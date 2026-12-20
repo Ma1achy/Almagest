@@ -115,28 +115,38 @@ const GAMER_ROT = array<mat3x3f, 16>(
 const GAMER_LAC = array<f32, 16>(1.026422876, 0.975344016, 1.029972231, 0.971604736, 1.020229898, 1.009608518, 0.995778871, 0.972968732, 1.032569132, 0.973499101, 0.978477624, 0.997207780, 1.031029978, 0.977860153, 1.029337512, 1.002961750);
 // END GENERATED
 
-fn gamer_hash(i: vec3i) -> u32 {
-  var v = vec3u(i) * 1664525u + 1013904223u;
+// C1: the affine part of the integer hash is separable. Advancing one
+// lattice cell adds 1664525 modulo 2^32, even across zero. The remaining
+// PCG mixing and corner accumulation order are identical to gamer.ts.
+fn gamer_mix(seed: vec3u) -> u32 {
+  var v = seed;
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
   v = v ^ (v >> vec3u(16u));
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
   return v.x ^ v.y ^ v.z;
 }
-const GAMER_G = array<vec3f, 12>(
-  vec3f(1, 1, 0), vec3f(-1, 1, 0), vec3f(1, -1, 0), vec3f(-1, -1, 0),
-  vec3f(1, 0, 1), vec3f(-1, 0, 1), vec3f(1, 0, -1), vec3f(-1, 0, -1),
-  vec3f(0, 1, 1), vec3f(0, -1, 1), vec3f(0, 1, -1), vec3f(0, -1, -1),
-);
-// Gradient noise: integer lattice hash, quintic fade, 12 edge gradients.
+
+// The twelve edge gradients come in xy, xz and yz quartets with the
+// two low bits selecting the signs of the two nonzero components.
+fn gamer_gradient(g: u32, d: vec3f) -> f32 {
+  let a = select(d.x, d.y, g >= 8u);
+  let b = select(d.z, d.y, g < 4u);
+  return select(a, -a, (g & 1u) != 0u) + select(b, -b, (g & 2u) != 0u);
+}
+
 fn gamer_noise(p: vec3f) -> f32 {
-  let i = vec3i(floor(p));
-  let f = p - floor(p);
+  let cell = floor(p);
+  let f = p - cell;
   let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  let lo = vec3u(vec3i(cell)) * 1664525u + 1013904223u;
+  let hi = lo + vec3u(1664525u);
   var n = 0.0;
   for (var c = 0u; c < 8u; c++) {
-    let o = vec3u(c & 1u, (c >> 1u) & 1u, (c >> 2u) & 1u);
-    let w = select(1.0 - u, u, o == vec3u(1u));
-    n += w.x * w.y * w.z * dot(GAMER_G[gamer_hash(i + vec3i(o)) % 12u], f - vec3f(o));
+    let corner = (vec3u(c) & vec3u(1u, 2u, 4u)) != vec3u(0u);
+    let g = gamer_mix(select(lo, hi, corner)) % 12u;
+    let w = select(1.0 - u, u, corner);
+    let d = f - select(vec3f(0.0), vec3f(1.0), corner);
+    n += w.x * w.y * w.z * gamer_gradient(g, d);
   }
   return n;
 }
