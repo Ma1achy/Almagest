@@ -78,10 +78,7 @@ describe('gas-backed catalogue', () => {
     expect(scene.emittedIr1e6Lsun / scene.absorbedBol1e6Lsun).toBeCloseTo(1, 6);
   });
 
-  // Known failure: with the feather law refitted without held-out
-  // galaxies (0.36 + 0.073 R kpc) the dust scale length measures
-  // 0.99976 Rd. The floor stays; it is not re-derived.
-  it.fails('keeps the dust scale length beyond the stellar one', () => {
+  it('keeps the dust scale length beyond the stellar one', () => {
     expect(catalogueMetrics(generateProceduralSplats(p)).face.scaleOverRd).toBeGreaterThan(1);
   });
 
@@ -467,8 +464,8 @@ describe('gas-backed catalogue', () => {
   // Nebular S0: alpha_B is Storey & Hummer at 10^4 K, 100 cm^-3 (Strömgren radii).
   // Composition: D/G from the depleted solid phase (physics/abundances.ts).
   it.each([
-    ['spiral', '7b25f31db89399b5d4cc1ea45c8bc05374f30592078992cf691c816ab6f4f68b'],
-    ['barred', '9d99f4b57aff225fc69bc848034e0a5a69aa9c2a35a8a68e01f77b1eadc4f578'],
+    ['spiral', '46f43dd9b370b6d260477a2c450678b0cc65311150f8055a2493c301f2add2ad'],
+    ['barred', '94516c8cbd82b65247d210d146e04f1a6942513b185464260b2905428e8af8ee'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats: records } = generateProceduralSplats(PRESETS[name]);
     const splats = legacyCatalogueBytes(records);
