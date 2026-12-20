@@ -546,7 +546,6 @@ export class VtTwin {
     const j: V3 = [0, 0, 0];
     if (!(mask & VT_LIGHT)) return j;
     const fr = this.row(0), alb = this.row(1), gg = this.row(2), ir = this.row(3);
-    const ms = 0.59 * clamp(this.row(4)[0], 0.2, 1.6);
     const kd = x.kappa[0] + x.kappa[1] + x.kappa[2] + x.kappa[3] + x.kappaClumped + x.kappaHalo;
     if (kd <= 0 || fr[3] <= 0) return j;
     const sys = x.sys, lw = this.localPerWorld(sys), pl = this.toLocal(sys, x.p);
@@ -561,10 +560,7 @@ export class VtTwin {
       const tau = x.shadow[g]!, flux = 1 / (12.566370614 * r2);
       const kv = this.dirToView(sys, r), kl = Math.hypot(...kv);
       const cosang = (kv[0] * out[0] + kv[1] * out[1] + kv[2] * out[2]) / kl;
-      for (let b = 0; b < 3; b++) {
-        const a0 = Math.exp(-fr[b]! * tau);
-        sca[b] = sca[b]! + lum[b]! * flux * VtTwin.hg(cosang, gg[b]!) * (a0 + ms * alb[b]! * Math.exp(-0.45 * fr[b]! * tau) * (1 - a0));
-      }
+      for (let b = 0; b < 3; b++) sca[b] = sca[b]! + lum[b]! * flux * VtTwin.hg(cosang, gg[b]!) * Math.exp(-fr[b]! * tau);
       absorbed += lum[3] * flux * Math.exp(-tau);
     }
     for (let b = 0; b < 3; b++) j[b] = j[b]! + kd * fr[b]! * fr[3] * alb[b]! * sca[b]! * alb[3];

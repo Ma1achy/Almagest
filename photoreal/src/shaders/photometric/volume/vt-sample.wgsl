@@ -570,7 +570,6 @@ fn vt_emit3(x: VtPhys, ray_dir: vec3f, fp: f32, mask: u32) -> vec3f {
   let alb = vt_tables[1];
   let gg = vt_tables[2];
   let ir = vt_tables[3];
-  let ms = 0.59 * clamp(vt_tables[4].x, 0.2, 1.6);
   let kd = x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped + x.kappa_halo;
   if (kd <= 0.0 || fr.w <= 0.0) { return j; }
   let sys = x.sys;
@@ -591,10 +590,10 @@ fn vt_emit3(x: VtPhys, ray_dir: vec3f, fp: f32, mask: u32) -> vec3f {
     let kin = normalize(vt_systems[sys].view_from_local * vec4f(rl, 0.0));
     let cosang = dot(kin, out_dir);
     let ph = vec3f(vt_hg(cosang, gg.x), vt_hg(cosang, gg.y), vt_hg(cosang, gg.z));
-    // Single scattering plus the second order (deposit's scatter_one: 0.5 x 1.18 albedo,
-    // the column 0.45 deep), with the light group's own shadow.
-    let a0 = exp(-fr.xyz * tau);
-    sca += lum.xyz * flux * ph * (a0 + ms * alb.xyz * exp(-0.45 * fr.xyz * tau) * (1.0 - a0));
+    // Single scattering through the light group's own shadow. Multiple
+    // scattering comes later as successive orders on the light cache (no
+    // empirical second-order boost).
+    sca += lum.xyz * flux * ph * exp(-fr.xyz * tau);
     absorbed += lum.w * flux * exp(-tau);
   }
   let kb = kd * fr.xyz * fr.w;
