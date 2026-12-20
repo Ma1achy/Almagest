@@ -204,14 +204,20 @@ export class DustVolume {
    * The LOD weights were rewritten. A new pose recomputes them all, though
    * most poses change none, so the deposit is redone only when one differs.
    */
-  noteLodWeights(w: Float32Array, n: number): void {
+  noteLodWeights(w: Float32Array, n: number) {
     if (this.lodCopy.length < n) this.lodCopy = new Float32Array(Math.max(n, this.lodCopy.length * 2));
-    let same = n === this.lodCount;
+    const common = Math.max(0, Math.min(n, this.lodCount));
+    let first = common, end = n > common ? n : 0;
     for (let i = 0; i < n; i++) {
-      if (this.lodCopy[i] !== w[i]) { same = false; this.lodCopy[i] = w[i]!; }
+      if (!Object.is(this.lodCopy[i], w[i])) {
+        first = Math.min(first, i);
+        end = Math.max(end, i + 1);
+        this.lodCopy[i] = w[i]!;
+      }
     }
+    if (n !== this.lodCount || first < end) this.dataVersion++;
     this.lodCount = n;
-    if (!same) this.dataVersion++;
+    return { first, end };
   }
   /**
    * The frame's volumetric uniform and observation floats. The deposit is per

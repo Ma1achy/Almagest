@@ -1392,12 +1392,18 @@ export class RenderResources {
     );
   }
 
+  private weightBuffer?: GPUBuffer;
+
   private uploadPopulationWeights(first: number, end: number, members = 0) {
     const weights = this.populationWeights.compute(this.currentData!.resolvedStarLum1e6LsunR,
       this.residentStars!, this.dynamicStarsCpu, this.lodWeightsCpu, first, end, members);
     this.clusters.writeWeights(weights, end);
-    this.device!.queue.writeBuffer(this.lodWeightsBuf!, 0, weights.buffer as ArrayBuffer, 0, weights.byteLength);
-    this.dustVolume.noteLodWeights(weights, weights.length);
+    const dirty = this.dustVolume.noteLodWeights(weights, weights.length);
+    const same = this.weightBuffer === this.lodWeightsBuf;
+    const lo = same ? dirty.first : 0, hi = same ? dirty.end : weights.length;
+    if (lo < hi) this.device!.queue.writeBuffer(this.lodWeightsBuf!, lo * 4,
+      weights.buffer as ArrayBuffer, lo * 4, (hi - lo) * 4);
+    this.weightBuffer = this.lodWeightsBuf!;
   }
 
   private writeObsAndLutBuffers(
@@ -1598,8 +1604,7 @@ export class RenderResources {
       } else {
         this.uploadPopulationWeights(this.currentData!.count + this.hierarchy.childPoolCapacity, activeSlots, stars.count);
       }
-      if (stars.count) this.device.queue.writeBuffer(this.splatsBuf!, activeSlots * RADIATIVE_SPLAT_3D_BYTES,
-        stars.buf.buffer, 0, stars.count * RADIATIVE_SPLAT_3D_BYTES);
+      this.clusters.upload(this.device.queue, this.splatsBuf!, activeSlots);
       activeSlots += stars.count;
     }
     // Append resolved field stars after the independently normalised
@@ -2115,6 +2120,7 @@ export class RenderResources {
     const resident = buffer === this.splatsBuf && !this.residualsDirtyFromFixture &&
       prior?.count === data.count && this.residentStars === baseStars;
     this.residentStars = baseStars;
+    this.populationWeights.setResident(baseStars);
     if (baseCount > 0 && !resident) {
       this.device.queue.writeBuffer(
         this.splatsBuf!,
@@ -3198,6 +3204,7 @@ export class RenderResources {
     this.residualsDirtyFromFixture = true;
     const ones = new Float32Array(new ArrayBuffer(fix.numSplats * 4));
     ones.fill(1.0);
+    this.weightBuffer = undefined;
     this.device.queue.writeBuffer(this.lodWeightsBuf!, 0, ones);
     this.dustVolume.markInputsChanged();
 

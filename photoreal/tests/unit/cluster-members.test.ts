@@ -223,3 +223,22 @@ describe('young cluster members', () => {
     expect(Math.abs(sum / s.lum1e6LsunR - 1)).toBeLessThan(.03);
   });
 });
+
+it('keeps GPU member slots exact through fade, seed, relocation and buffer replacement', () => {
+  const frame = new ClusterFrame(generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params).splats);
+  const camera = {...defaultCamera(1280, 800), orbitDistance: 100, zoom: 8};
+  const memory = new Uint8Array(frame.members.buf.byteLength + 1024);
+  const queue = { writeBuffer(_: GPUBuffer, offset: number, data: ArrayBuffer, start: number, length: number) {
+    memory.set(new Uint8Array(data, start, length), offset);
+  }};
+  let buffer = {} as GPUBuffer;
+  for (const [seed, limit, start] of [[7, .01, 0], [7, 1e6, 0], [8, .01, 0], [8, .01, 5], [8, .01, 5]] as const) {
+    if (start && memory[0] === 255) buffer = {} as GPUBuffer;
+    if (start) memory.fill(255);
+    frame.update(camera, seed, limit, 4.73, 4);
+    frame.upload(queue as GPUQueue, buffer, start);
+    const src = new Uint8Array(frame.members.buf.buffer, 0, frame.members.count * 64);
+    expect(src.length).toBeGreaterThan(0);
+    expect(src.every((b, i) => memory[start * 64 + i] === b)).toBe(true);
+  }
+});

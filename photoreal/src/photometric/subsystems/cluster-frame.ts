@@ -131,6 +131,30 @@ export class ClusterFrame {
   private lastView = '';
   activeCount = 0;
   private highWater = 0;
+  private uploadedAt = -1;
+  private dirtyStart = CAPACITY;
+  private dirtyEnd = 0;
+
+  private changed(slot: number) {
+    this.dirtyStart = Math.min(this.dirtyStart, slot);
+    this.dirtyEnd = Math.max(this.dirtyEnd, slot + 1);
+  }
+
+  /** The preceding dynamic block may grow or shrink. Moving the cluster
+   * block invalidates all its slots, including the dark ones. */
+  upload(queue: GPUQueue, buffer: GPUBuffer, start: number) {
+    const moved = start !== this.uploadedAt || buffer !== this.uploadedBuffer;
+    const lo = moved ? 0 : this.dirtyStart;
+    const hi = moved ? this.members.count : this.dirtyEnd;
+    const bytes = STRIDE * 4;
+    if (hi > lo) queue.writeBuffer(buffer, (start + lo) * bytes,
+      this.members.buf.buffer, lo * bytes, (hi - lo) * bytes);
+    this.uploadedAt = start;
+    this.uploadedBuffer = buffer;
+    this.dirtyStart = CAPACITY;
+    this.dirtyEnd = 0;
+  }
+  private uploadedBuffer?: GPUBuffer;
 
   constructor(splats: Float32Array, private readonly ctx?: GalaxyStructureContext) {
     this.sources = clusterUnresolvedSources(splats);
@@ -266,7 +290,12 @@ export class ClusterFrame {
       // Regenerate on reassignment or seed change. Only flux varies with view.
       if (slot !== undefined && this.placementSeeds[slot] === seed) {
         const light = this.lights[n]!;
-        writer.buf[slot * STRIDE + Word.log_amp] = light > 20 ? light : Math.log(Math.expm1(light));
+        const pos = slot * STRIDE + Word.log_amp;
+        const value = Math.fround(light > 20 ? light : Math.log(Math.expm1(light)));
+        if (!Object.is(value, writer.buf[pos])) {
+          this.changed(slot);
+          writer.buf[pos] = value;
+        }
         continue;
       }
       if (slot === undefined) {
@@ -279,12 +308,16 @@ export class ClusterFrame {
         this.highWater = Math.max(this.highWater,slot+1);
       }
       this.placementSeeds[slot] = seed;
+      this.changed(slot);
       writer.count = slot;
       place(writer, s, seed, j, this.lights[n]!);
     }
     writer.count = this.highWater;
     for (let k = 0; k < this.highWater; k++)
-      if (!this.used[k]) writer.buf[k*STRIDE+Word.log_amp] = -200;
+      if (!this.used[k] && writer.buf[k*STRIDE+Word.log_amp] !== -200) {
+        this.changed(k);
+        writer.buf[k*STRIDE+Word.log_amp] = -200;
+      }
     return this.sources;
   }
 

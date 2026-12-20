@@ -129,3 +129,20 @@ it('reuses its buffers and softplus cache with the weights of a fresh call', () 
     expect(Array.from(reused.compute(7, base, dynamic, fades, first, slots, 3))).toEqual(Array.from(fresh));
   }
 });
+
+it('folds the immutable catalogue before the moving stars without changing f32 weights', () => {
+  const cached = new PopulationWeights();
+  const dynamic = Float32Array.from({ length: 12 * stride }, (_, i) => Math.sin(i) * 25);
+  const fades = Float32Array.from({ length: 80 }, (_, i) => i / 80);
+  for (const count of [15, 0, 37]) {
+    const base = Float32Array.from({ length: count * stride }, (_, i) => Math.cos(i) * 25);
+    cached.setResident(base);
+    for (const n of [0, 10, 3, 12]) {
+      dynamic[Word.log_amp] = n;
+      const end = 7 + count + n;
+      const reference = populationWeights(200, base, dynamic, fades, 7, end, 2);
+      const got = cached.compute(200, base, dynamic, fades, 7, end, 2);
+      expect(new Uint32Array(got.buffer, 0, got.length)).toEqual(new Uint32Array(reference.buffer, 0, reference.length));
+    }
+  }
+});
