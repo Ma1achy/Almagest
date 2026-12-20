@@ -323,8 +323,12 @@ export class TelescopePass {
     // interpolated back. The transforms see only the coarse grid.
     const gw = Math.ceil(width / decimate), gh = Math.ceil(height / decimate);
     const gstride = decimate > 1 ? Math.ceil(gw / 16) * 16 : this.stride;
+    // A single decimated layer needs no full-size output until upsample.
+    // Its reduced source is dead by then.
     const planes: Planes = decimate > 1
-      ? [work('coarse scene', gstride * gh * 16), work('coarse result', gstride * gh * 16)] : [this.input, this.result];
+      ? [this.layers ? work('coarse scene', gstride * gh * 16) : this.result,
+         work('coarse result', gstride * gh * 16)]
+      : [this.input, this.result];
     const tiles = Math.ceil(gw / step);
     const outputs = tiles * Math.ceil(gh / step);
     // A source tile starts a quarter-transform before its output. Include
@@ -337,9 +341,9 @@ export class TelescopePass {
     // tile in eight bits.
     const capacity = Math.min(
       sources,
-      // A narrow tile is independent through both transforms. Finish it
-      // before its spectra leave cache (about 3 MiB per RGB batch).
-      wide ? 24 : n === 256 ? 4 : 1,
+      // A reduced image needs only one RGB tile of scratch. Keep the
+      // full batch on native grids to amortise dispatch boundaries.
+      wide ? 24 : decimate > 1 ? 1 : sources,
       Math.floor(Math.min(device.limits.maxStorageBufferBindingSize ?? Infinity, (wide ? 100 : 32) * 1024 * 1024) / (channels * bytes)),
     );
     const scratch = work('scratch', r ? capacity * channels * bytes : 16);

@@ -268,7 +268,11 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
     (camera.virtualCamera || (!!approximate && !layers && kernels.every(symmetric3x3)));
   const r = grid.bypass || direct ? 0 : kernels[0]!.radius;
   const n = transformSize(r);
-  const wide = r > n / 4;
+  // Smooth decimated kernels just beyond the quarter-line threshold
+  // still fit one transfer per band. Trade a shorter valid span for
+  // avoiding all the shifted spectra and their accumulator.
+  const compact = decimate > 1 && !layers && r > n / 4 && 3*r <= n;
+  const wide = r > n / 4 && !compact;
   const step = wide ? n / 2 : n - 2 * r;
   const bytes = (n / 2 + 1) * n * 8;
   const channels = wide ? 1 : 3;
@@ -311,7 +315,7 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
           for (let c = 0; c < 3; c++) {
             const kernel = kernels[3 * layer + c]!;
             tables.set(integralImage(normalisation[3 * layer + c]!), c * side * side);
-            for (const block of kernelBlocks(kernel, width, height, n))
+            for (const block of kernelBlocks(kernel, width, height, n, compact))
               spectra.set(block.otf, (c * bytes) / 4);
           }
           entry = { sums: tables, groups: [{ first: 0, count: 1, packed: spectra }], blocks: [{ dx: 0, dy: 0, group: 0 }] };

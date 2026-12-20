@@ -181,7 +181,7 @@ export function grainKernel(pitch: number, silver: boolean, scale=1) {
 //   990-999  free
 //   1000-1002 interimage rows; 1003 signed mid gamma              (film-stocks)
 //   1004     scanner film term; 1005 scanner black point          (film-stocks)
-//   1006     speed layers, scanner flare, line amplitude flag
+//   1006     speed layers, scanner flare, line amplitude flag, grain in density
 //   1007-1019 free
 //   1020     instant dye/white/veil blur                          (film-instant)
 //   1021-1023 flat-field transport response

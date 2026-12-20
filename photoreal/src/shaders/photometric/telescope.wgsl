@@ -266,10 +266,10 @@ fn twist(value: vec4f, frequency: u32, inverse: bool) -> vec4f {
   let root = roots[frequency];
   return value*root.x + vec4f(-value.y,value.x,-value.w,value.z)*select(root.y,-root.y,inverse);
 }
-fn fft2(i: u32, inverse: bool) {
+fn fft2(i: u32, inverse: bool, first: u32) {
   let q = N/4u;
   var h = 1u;
-  for (h=1u; h <= q; h *= 4u) {
+  for (h=first; h <= q; h *= 4u) {
     workgroupBarrier();
     let j = i & (h-1u);
     let a = 4u*(i-j)+j;
@@ -419,12 +419,29 @@ fn rows3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: v
     }
     return;
   }
-  for (var x=lane; x<n; x+=LANES) {
-    let v = source3(origin+vec2<i32>(i32(x),i32(g.x)));
-    line[rowIndex(x)] = v.xy;
-    line2[rowIndex(x)] = vec2<f32>(v.z,0);
+  if (N==512u) {
+    // The first four bit-reversed inputs are separated by half and
+    // quarter lines. Load contiguous quarters and permute only the
+    // butterfly outputs. No shared-memory round trip for stage one.
+    let p = origin+vec2i(i32(lane),i32(g.x));
+    let u = vec4f(source3(p),0);
+    let v = vec4f(source3(p+vec2i(i32(N/2u),0)),0);
+    let w = vec4f(source3(p+vec2i(i32(N/4u),0)),0);
+    let t = vec4f(source3(p+vec2i(i32(3u*N/4u),0)),0);
+    let a = reversed(lane);
+    let odd = twist(w-t,N/4u,false);
+    storePair(a,(u+v)+(w+t));
+    storePair(a+1u,(u-v)+odd);
+    storePair(a+2u,(u+v)-(w+t));
+    storePair(a+3u,(u-v)-odd);
+  } else {
+    for (var x=lane; x<n; x+=LANES) {
+      let v = source3(origin+vec2<i32>(i32(x),i32(g.x)));
+      line[rowIndex(x)] = v.xy;
+      line2[rowIndex(x)] = vec2<f32>(v.z,0);
+    }
   }
-  fft2(lane,false);
+  fft2(lane,false,select(1u,4u,N==512u));
   for (var x=lane; x<=n/2u; x+=LANES) {
     let z = line[x];
     let m = line[(n-x)%n];
@@ -455,7 +472,7 @@ fn finish3(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g:
       line2[rowIndex(n-x)] = vec2f(b.x,-b.y);
     }
   }
-  fft2(lane,true);
+  fft2(lane,true,1u);
   for (var x=lane; x<cfg.step; x+=LANES) {
     let p = origin+vec2<u32>(x,g.x);
     if (all(p<cfg.size)) {

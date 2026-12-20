@@ -5,8 +5,7 @@ import type {Medium} from './device';
 
 interface Level {
   field:GPUBuffer;
-  result:GPUBuffer[];
-  slice?:number;
+  result:GPUBufferBinding[];
   taps:GPUBuffer;
   info:GPUBuffer;
   width:number;
@@ -57,6 +56,7 @@ export class HalationPass {
   private convolve:GPUComputePipeline;
   private layered:GPUComputePipeline;
   private levels:Level[]=[];
+  private owned:GPUBuffer[]=[];
   private key='';
   private flat=new Float32Array(12);
   // Bind groups by pipeline and buffer identities, rebuilt with the levels.
@@ -94,10 +94,8 @@ export class HalationPass {
   }
 
   destroy() {
-    this.levels.forEach(({field,result,taps,info},i)=>{
-      if (i) { field.destroy(); if (!this.levels[i]!.slice) result.forEach(b=>b.destroy()); }
-      taps.destroy(); info.destroy();
-    });
+    for (const buffer of this.owned) buffer.destroy();
+    this.owned=[];
     this.levels=[];
     this.groups.clear();
     this.key='';
@@ -113,8 +111,11 @@ export class HalationPass {
       const plans=exact.map((p,speed)=>({flat:p.flat,levels:kept.map(rows=>rows[speed]!)}));
       const {flat,levels}=plans[0]!;
       this.flat=flat;
-      const buffer=(size:number,usage:number=GPUBufferUsage.STORAGE)=>this.device.createBuffer({
-        size,usage:usage|GPUBufferUsage.COPY_DST});
+      const buffer=(size:number,usage:number=GPUBufferUsage.STORAGE)=>{
+        const b=this.device.createBuffer({size,usage:usage|GPUBufferUsage.COPY_DST});
+        this.owned.push(b);
+        return b;
+      };
       let width=params[0]!, height=params[1]!;
       this.destroy();
       levels.forEach((values,i)=>{
@@ -131,13 +132,24 @@ export class HalationPass {
           if(row.length!==values.length) throw Error('Inconsistent film stencil layout');
           if(row.length) this.device.queue.writeBuffer(taps,speed*row.byteLength,row);
         });
-        // The prefix workspace is idle between project and the lens.
-        // Store the largest coarse level in disjoint aligned ranges.
+        // Reduction finishes before synthesis runs from coarse to fine.
+        // The first two reductions can use the unused full-resolution
+        // output and prefix workspace. Synthesis reads level 2 before
+        // overwriting rows with level 1, then writes the final outputs.
+        const incident=i===1 ? result[0] : i===2 ? rows : undefined;
+        const workspace=i===1 ? rows : i===2 ? result[1] : undefined;
+        const bytes=width*height*16;
         const alignment=this.device.limits.minStorageBufferOffsetAlignment;
-        const pitch=Math.ceil(width*height*16/alignment)*alignment;
-        const slice=i===1 && rows && pitch*result.length<=rows.size ? pitch : undefined;
-        this.levels.push({width,height,stride,info,taps,slice,
-          field:i ? buffer(width*height*16) : field,result:i ? result.map(()=>slice ? rows! : buffer(width*height*16)) : result});
+        const pitch=Math.ceil(bytes/alignment)*alignment;
+        const images=result.map((b,speed):GPUBufferBinding=>{
+          if (!i) return {buffer:b};
+          if (workspace && pitch*result.length<=workspace.size) {
+            return {buffer:workspace,offset:speed*pitch,size:bytes};
+          }
+          return {buffer:buffer(bytes)};
+        });
+        this.levels.push({width,height,stride,info,taps,
+          field:i ? incident ?? buffer(bytes) : field,result:images});
         width=Math.ceil(width/2); height=Math.ceil(height/2);
       });
       this.key=key;
@@ -147,7 +159,7 @@ export class HalationPass {
   }
 
   encode(pass:GPUComputePassEncoder,meter:GPUBuffer,dispatch:GPUBuffer) {
-    const run=(pipeline:GPUComputePipeline,l:Level,buffers:GPUBuffer[])=>{
+    const run=(pipeline:GPUComputePipeline,l:Level,buffers:(GPUBuffer|GPUBufferBinding)[])=>{
       pass.setPipeline(pipeline);
       const id=(o:object)=>{
         let n=this.ids.get(o);
@@ -158,14 +170,7 @@ export class HalationPass {
       let group=this.groups.get(key);
       if (!group) {
         group=this.device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
-          entries:buffers.map((buffer,binding)=>{
-            const level = binding===2 || binding===6 || binding===7 ? l :
-              binding===5 || binding===8 || binding===9 ? this.levels[this.levels.indexOf(l)+1] : undefined;
-            const speed = binding===2 || binding===5 ? 0 : binding===6 || binding===8 ? 1 : 2;
-            const slice = level?.slice;
-            return {binding,resource:slice && level.result[speed]===buffer ?
-              {buffer,offset:speed*slice,size:slice} : {buffer}};
-          })});
+          entries:buffers.map((b,binding)=>({binding,resource:'buffer' in b ? b : {buffer:b}}))});
         this.groups.set(key,group);
       }
       pass.setBindGroup(0,group);

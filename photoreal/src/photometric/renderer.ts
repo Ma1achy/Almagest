@@ -541,7 +541,8 @@ export class RenderResources {
   private tileEntriesBuf: GPUBuffer | null = null;
   private allocatedTiles = 0;
 
-  private fgEmissionBuf: GPUBuffer | null = null;
+  private separateEmission: GPUBuffer | null = null;
+  private get fgEmissionBuf() { return this.separateEmission ?? this.telescope!.result; }
   private fgTransBuf: GPUBuffer | null = null;
   private allocatedPixels = 0;
 
@@ -1120,7 +1121,31 @@ export class RenderResources {
     return this.mobile && input.size >= this.tileEntriesBuf!.size ? input : this.tileEntriesBuf!;
   }
 
-  private ensureViewportBuffers(width: number, height: number, overdraw = false): {
+  // In a single-layer display the raster dies as soon as the scene
+  // reaches input. The PSF can overwrite it with the output. Filters
+  // accumulate across rasters and film uses both planes simultaneously.
+  private ensureEmission(share: boolean) {
+    const padded = this.telescope!.result.size / 16;
+    if (share) {
+      if (!this.separateEmission) return;
+      this.separateEmission.destroy();
+      this.separateEmission = null;
+      this.allocatedPixels = 0;
+    } else {
+      const cap = Math.max(padded,65536);
+      if (this.separateEmission && this.allocatedPixels >= cap &&
+          (!this.mobile || this.allocatedPixels <= 2*cap)) return;
+      this.separateEmission?.destroy();
+      this.separateEmission = this.device!.createBuffer({
+        size: cap * 16,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+      });
+      this.allocatedPixels = cap;
+    }
+    this.invalidateBindGroups();
+  }
+
+  private ensureViewportBuffers(width: number, height: number, overdraw = false, display = false): {
     tilesX: number;
     tilesY: number;
     numTiles: number;
@@ -1176,18 +1201,7 @@ export class RenderResources {
         changed = true;
       }
 
-      const padded = Math.ceil(width / 16) * 16 * height;
-      if (!this.fgEmissionBuf || this.allocatedPixels < padded ||
-          (this.mobile && this.allocatedPixels > 2*Math.max(padded,65536))) {
-        const capPix = Math.max(padded, 65536);
-        this.fgEmissionBuf?.destroy();
-        this.fgEmissionBuf = this.device.createBuffer({
-          size: capPix * 16,
-          usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
-        });
-        this.allocatedPixels = capPix;
-        changed = true;
-      }
+      if (!display) this.ensureEmission(false);
       // Only debug mode 5 writes or reads the overdraw plane.
       const bytes = overdraw ? numPixels * 16 : 16;
       if (this.fgTransBuf?.size !== bytes) {
@@ -2338,7 +2352,7 @@ export class RenderResources {
     const data = this.currentData!;
     const w = Math.max(64, Math.floor(camera.width));
     const h = Math.max(64, Math.floor(camera.height));
-    const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h, obs.shaderDebugMode === 5);
+    const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h, obs.shaderDebugMode === 5, true);
     const film = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode
       ? obs.filmDevice : undefined;
     if (film) {
@@ -2471,6 +2485,7 @@ export class RenderResources {
     );
     const tAfterUni = performance.now();
 
+    this.ensureEmission(this.mobile && !film && !this.supplements.length);
     this.ensureBindGroups();
     // Dust march groups over the submit budget go to the queue as they are encoded.
     const clock = this.dustVolume.clock;

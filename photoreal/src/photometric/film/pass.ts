@@ -1,3 +1,4 @@
+import {deviceMemoryBudget} from '../gpu/memory-budget';
 import {HalationPass} from './halation-pass';
 import {controlOptics} from './halation';
 import type { Lease } from '../gpu/context';
@@ -77,7 +78,7 @@ export class FilmPass {
   get scratch() { return this.workspace.result; }
   private get rows() { return this.workspace.input; }
   private grain: GPUBuffer;
-  private fieldNoise: GPUBuffer;
+  private fieldNoise?: GPUBuffer;
   private grainParams?: Float32Array;
   private lastFrame?: FilmFrame;
   private params!: Float32Array<ArrayBuffer>;
@@ -112,7 +113,7 @@ export class FilmPass {
     this.sceneInput = allocate();
     this.state = allocate(64);
     this.dispatch = device.createBuffer({size:21*16,usage:GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT});
-    this.fieldNoise = allocate();
+    if (!deviceMemoryBudget().mobile) this.fieldNoise = allocate();
     this.instant = allocate(4*4*instantRows);
     this.ambient = allocate(16);
     const cache = filmPipelines(device);
@@ -178,13 +179,14 @@ export class FilmPass {
   destroy() {
     this.transport.destroy();
     this.releaseLayers();
+    this.fieldNoise?.destroy();
     this.unprocessed?.destroy();
     if (!this.borrowed) {
       this.scratch.destroy();
       this.rows.destroy();
     }
     for (const buffer of [this.parameters,this.meter,this.density,this.grain,this.sceneInput,
-      this.instant,this.ambient,this.fieldNoise,this.state,this.dispatch]) buffer.destroy();
+      this.instant,this.ambient,this.state,this.dispatch]) buffer.destroy();
   }
 
   // The session has verified the scene, camera, crop, stock and noise seed.
@@ -228,6 +230,7 @@ export class FilmPass {
     // In the volume viewer, scene alpha stores optical depth. Only a
     // source with an explicit spectral line supplies a fourth amplitude.
     params[1006*4+2] = Number(!!frame.lineNm);
+    params[1006*4+3] = Number(!this.fieldNoise);
     if (scannerFlare) params[1006*4+1]=.003;
     // The foreground raster is dead once the scene texture is complete.
     // Project is the last reader of sceneInput. A borrowed layered camera
@@ -273,7 +276,8 @@ export class FilmPass {
         buf===this.sceneInput ? 's' : buf===this.rows ? 'r' : this.extra.indexOf(buf!)).join(',');
       const cached = this.groups.get(key);
       if (cached) return cached;
-      const resources = [this.parameters,input,output,this.meter,this.rows,this.grain,this.instant,this.ambient,this.fieldNoise,this.state,this.dispatch];
+      const resources = [this.parameters,input,output,this.meter,this.rows,this.grain,this.instant,this.ambient,this.fieldNoise ?? this.state,this.state,this.dispatch];
+      if (name==='grain_field' && !this.fieldNoise) resources[8] = a;
       if (name==='negative') {
         resources[6] = this.extra[0] ?? input;
         resources[7] = this.extra[1] ?? input;
@@ -293,7 +297,7 @@ export class FilmPass {
       if (resume) pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
       else if (name==='meter') pass.dispatchWorkgroups(1);
       else if (name==='meter_tiles') pass.dispatchWorkgroups(Math.min(256,this.width*this.height));
-      else if (name==='grain_field' || name==='compare_scene' ||
+      else if ((name==='grain_field' && this.fieldNoise) || name==='compare_scene' ||
                ((name==='print' || name==='scanner_light') && this.borrowed)) {
         pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
       } else {
@@ -335,7 +339,10 @@ export class FilmPass {
       // Width and height are immutable. Only pitch, exposure seed, radius
       // and the radial weights affect this field, even across stock changes.
       const prev = this.grainParams;
-      if (!prev || (prev!==params && (prev[2]!==params[2] || prev[39]!==params[39] ||
+      // On phones, generate into density after the last lens read. Each
+      // negative invocation consumes only its own grain before overwriting
+      // it. Dispatch indirectly so a cache hit leaves density intact.
+      if (!this.fieldNoise || !prev || (prev!==params && (prev[2]!==params[2] || prev[39]!==params[39] ||
           prev[787*4]!==params[787*4] || params.subarray(788*4,985*4).some((v,i)=>v!==prev[788*4+i])))) {
         run('grain_field',a);
         this.grainParams = params;

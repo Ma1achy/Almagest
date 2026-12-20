@@ -615,7 +615,9 @@ fn characteristic(k:i32,x:f32) -> f32 {
 }
 fn develop(x: vec3f,mid:vec3f,low:vec3f,p:vec2i) -> vec3f {
   var d = vec3f(0);
-  let noise = fieldNoise[idx(p)].rgb;
+  var noise: vec3f;
+  if (cfg[1006].w>0.) { noise = dst[idx(p)].rgb; }
+  else { noise = fieldNoise[idx(p)].rgb; }
   // Neighbour densities are independent of the layer being inhibited.
   var actual = vec3f(0);
   if (cfg[1000].w>0.) {
