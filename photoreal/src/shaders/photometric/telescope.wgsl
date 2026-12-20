@@ -560,6 +560,14 @@ fn sceneFlux(p: vec2<u32>) -> vec3<f32> {
   return vec3<f32>(flux(scene[i]),flux(scene[i+1u]),flux(scene[i+2u]));
 }
 
+// Direct convolution addresses entire pixels. These views use the same
+// bindings as the scalar FFT entry points, with one aligned load per tap.
+@group(0) @binding(1) var<storage, read_write> direct_scene: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> direct_result: array<vec4f>;
+fn direct_flux(v: vec3f) -> vec3f {
+  return vec3f(flux(v.x),flux(v.y),flux(v.z));
+}
+
 @compute @workgroup_size(8,8)
 fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy>=cfg.size)) { return; }
@@ -570,7 +578,8 @@ fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
   let b = bitcast<vec2<f32>>(vec2u(cfg.margin,cfg.batch));
   let side = vec3<f32>(r.x,g.x,b.x);
   let corner = vec3<f32>(r.y,g.y,b.y);
-  let centre = sceneFlux(id.xy);
+  let pixel = direct_scene[id.y*cfg.stride+id.x];
+  let centre = direct_flux(pixel.xyz);
   var value = centre;
   // Read each neighbour once for all three bands.
   if (any(side > vec3<f32>(0))) {
@@ -579,15 +588,11 @@ fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
         let p = vec2<i32>(id.xy)+vec2<i32>(x,y);
         if ((x == 0 && y == 0) || any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { continue; }
         let w = select(side,corner,vec3<bool>(x*y != 0));
-        value += (sceneFlux(vec2<u32>(p))-centre)*select(vec3<f32>(0),w,side > vec3<f32>(0));
+        value += (direct_flux(direct_scene[u32(p.y)*cfg.stride+u32(p.x)].xyz)-centre)*select(vec3<f32>(0),w,side > vec3<f32>(0));
       }
     }
   }
-  let o = 4u*(id.y*cfg.size.x+id.x);
-  result[o] = value.x;
-  result[o+1u] = value.y;
-  result[o+2u] = value.z;
-  result[o+3u] = scene[4u*(id.y*cfg.stride+id.x)+3u];
+  direct_result[id.y*cfg.size.x+id.x] = vec4f(value,pixel.w);
 }
 
 // One group finds the brightest optical peak across all filters. Reuse FFT

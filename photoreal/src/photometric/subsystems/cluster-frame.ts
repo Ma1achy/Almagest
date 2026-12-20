@@ -117,6 +117,7 @@ export class ClusterFrame {
   private readonly ranks: Uint32Array;
   private readonly used: Uint8Array;
   private readonly keys: Float64Array;
+  private readonly placementSeeds: Float64Array;
   // Foreground tau and brightness per source with the eye and near clip
   // they were integrated for. Turning the camera in place, or moving it by
   // under 1% of a cluster's range, reuses them. A live frame refreshes at
@@ -138,6 +139,7 @@ export class ClusterFrame {
     this.owners = new Int32Array(this.members.capacity);
     this.lights = new Float64Array(this.members.capacity);
     this.ranks = new Uint32Array(this.members.capacity);
+    this.placementSeeds = new Float64Array(this.members.capacity);
     this.keys = new Float64Array(this.members.capacity).fill(-1);
     this.used = new Uint8Array(this.members.capacity);
     this.beams = new Float64Array(this.sources.length);
@@ -259,6 +261,13 @@ export class ClusterFrame {
       const s = this.sources[this.owners[n]!]!, j = this.ranks[n]!;
       const key = s.slot * CAPACITY + j;
       let slot = this.slots.get(key);
+      // The slot retains its position and spectrum through dark frames.
+      // Regenerate on reassignment or seed change. Only flux varies with view.
+      if (slot !== undefined && this.placementSeeds[slot] === seed) {
+        const light = this.lights[n]!;
+        writer.buf[slot * STRIDE + Word.log_amp] = light > 20 ? light : Math.log(Math.expm1(light));
+        continue;
+      }
       if (slot === undefined) {
         while (this.used[free]) free++;
         slot = free++;
@@ -268,6 +277,7 @@ export class ClusterFrame {
         this.used[slot] = 1;
         this.highWater = Math.max(this.highWater,slot+1);
       }
+      this.placementSeeds[slot] = seed;
       writer.count = slot;
       place(writer, s, seed, j, this.lights[n]!);
     }

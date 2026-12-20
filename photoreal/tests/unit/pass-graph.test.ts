@@ -3,6 +3,7 @@ import {
   FRAME_RESOURCES,
   LINEAR_TAPS,
   createFrameContext,
+  composeDisplayPass,
   displayGraph,
   fixtureGraph,
   linearGraph,
@@ -17,7 +18,7 @@ function fakeBindings(): FrameBindings {
   const names = [
     'lodPipe', 'clearTilesPipe', 'clearBg', 'cullCountPipe', 'cullBg', 'prefixTilesPipe', 'prefixBg', 'scatterTilesPipe', 'scatterBg',
     'spillPipe', 'spillBg', 'spillDispatch',
-    'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg',
+    'shortSortPipe', 'shortSortBg', 'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg',
     'autoExpClearPipe',
     'autoExpClearBg', 'autoExpHistPipe', 'autoExpHistBg', 'autoExpAdaptPipe', 'autoExpAdaptBg',
     'sceneTilesPipe', 'sceneTilesBg', 'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
@@ -47,6 +48,7 @@ function recordingEncoder(trace: string[]): GPUCommandEncoder {
       trace.push(`  dispatch ${[x, y, z].filter((v) => v !== undefined).join(',')}`),
     dispatchWorkgroupsIndirect: (buffer: unknown, offset: number) =>
       trace.push(`  indirect ${String(buffer)}@${offset}`),
+    executeBundles: (bundles: GPURenderBundle[]) => trace.push('  bundles ' + bundles.join(',')),
     draw: (n: number) => trace.push(`  draw ${n}`),
     end: () => trace.push('  end'),
   };
@@ -112,6 +114,21 @@ describe('frame graphs', () => {
     expect(displayGraph.plan(ctx())).not.toContain('lod-spawn');
   });
 
+  it('replays the display bundle only with its original detector bindings', () => {
+    const trace: string[] = [];
+    const c = ctx({displayTarget: 'canvas' as unknown as GPUTextureView});
+    c.b.displayBundle = 'display' as unknown as GPURenderBundle;
+    composeDisplayPass.encode(recordingEncoder(trace), c);
+    expect(trace).toContain('  bundles display');
+    trace.length = 0;
+    c.b.cells = {expose: 'expose', write: 'write', display: 'cells', read: 'read',
+      x: 1, y: 1, phases: 1} as unknown as FrameBindings['cells'];
+    composeDisplayPass.encode(recordingEncoder(trace), c);
+    expect(trace).not.toContain('  bundles display');
+    expect(trace).toContain('  pipe cells');
+    expect(trace).toContain('  bg0 read');
+  });
+
   it('encode a full display frame command for command', () => {
     const trace: string[] = [];
     const c = ctx({
@@ -141,7 +158,7 @@ describe('frame graphs', () => {
       'compute ts30', '  end', 'compute ts29', '  end',
       ...cp(9, 'prefixTilesPipe', 'prefixBg', '1'),
       ...cp(10, 'scatterTilesPipe', 'scatterBg', '16,32,1'),
-      'compute ts11', '  pipe sortTilesPipe', '  bg0 sortBg', '  indirect spillDispatch@12', '  end',
+      'compute ts11', '  pipe shortSortPipe', '  bg0 shortSortBg', '  dispatch 4,3', '  pipe sortTilesPipe', '  bg0 sortBg', '  indirect spillDispatch@12', '  end',
       ...cp(12, 'rasterTilesPipe', 'rasterBg', '4,3,4').slice(0, -1),
       '  pipe spillPipe', '  bg0 spillBg', '  indirect spillDispatch@0', '  end',
       ...cp(19, 'sceneTilesPipe', 'sceneTilesBg', '8,6,1'),

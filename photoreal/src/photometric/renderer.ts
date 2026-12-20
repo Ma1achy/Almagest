@@ -458,6 +458,8 @@ export class RenderResources {
   private cullCountPipe: GPUComputePipeline | null = null;
   private prefixTilesPipe: GPUComputePipeline | null = null;
   private scatterTilesPipe: GPUComputePipeline | null = null;
+  private shortSortPipe!: GPUComputePipeline;
+  private shortSortBg: GPUBindGroup | null = null;
   private sortTilesPipe: GPUComputePipeline | null = null;
   private rasterTilesPipe: GPUComputePipeline | null = null;
   private autoExpClearPipe: GPUComputePipeline | null = null;
@@ -558,6 +560,7 @@ export class RenderResources {
   private autoExpClearBg: GPUBindGroup | null = null;
   private autoExpHistBg: GPUBindGroup | null = null;
   private autoExpAdaptBg: GPUBindGroup | null = null;
+  private displayBundle?: GPURenderBundle;
   private skyDisplayBg: GPUBindGroup | null = null;
   private skyLinearBg: GPUBindGroup | null = null;
 
@@ -768,12 +771,14 @@ export class RenderResources {
     this.cullBg = null;
     this.prefixBg = null;
     this.scatterBg = null;
+    this.shortSortBg = null;
     this.sortBg = null;
     this.rasterBg = null;
     this.spillBg = null;
     this.autoExpClearBg = null;
     this.autoExpHistBg = null;
     this.autoExpAdaptBg = null;
+    this.displayBundle = undefined;
     this.skyDisplayBg = null;
     this.skyLinearBg = null;
   }
@@ -893,6 +898,9 @@ export class RenderResources {
     }));
 
     const tiles = device.createShaderModule({ code: resolveShaderImports(tileRadiativeRasterWgsl) });
+    this.shortSortPipe = this.lease!.scope('Pipeline shortSortPipe', () => device.createComputePipeline({
+      layout: 'auto', compute: { module: tiles, entryPoint: 'sort_short' },
+    }));
     this.sortTilesPipe = this.lease!.scope('Pipeline sortTilesPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: { module: tiles, entryPoint: 'sort_tiles',
@@ -1276,6 +1284,10 @@ export class RenderResources {
         layout: pipe.getBindGroupLayout(0),
         entries: [...entries, {binding: 12, resource: {buffer}}],
       }));
+    this.shortSortBg = dev.createBindGroup({
+      layout: this.shortSortPipe.getBindGroupLayout(0),
+      entries: [...sortEntries, bounds],
+    });
     this.sortBg = dev.createBindGroup({
       layout: this.sortTilesPipe!.getBindGroupLayout(0),
       entries: [...sortEntries, bounds],
@@ -1338,6 +1350,14 @@ export class RenderResources {
       layout: this.skyDisplayPipe!.getBindGroupLayout(0),
       entries: [...outputEntries, ...this.displayLuts[this.gamut]],
     });
+
+    // Only the attachment changes between frames. Rebuild with the bindings
+    // on a resize, output format change or device replacement.
+    const bundle = dev.createRenderBundleEncoder({ colorFormats: [this.format] });
+    bundle.setPipeline(this.skyDisplayPipe!);
+    bundle.setBindGroup(0, this.skyDisplayBg);
+    bundle.draw(3);
+    this.displayBundle = bundle.finish();
 
     // The display graph has consumed its entire unfiltered scene by now.
     const cells = {buffer: this.telescope!.input};
@@ -2208,6 +2228,8 @@ export class RenderResources {
     b.prefixBg = this.prefixBg!;
     b.scatterTilesPipe = this.scatterTilesPipe!;
     b.scatterBg = this.scatterBg!;
+    b.shortSortPipe = this.shortSortPipe;
+    b.shortSortBg = this.shortSortBg!;
     b.sortTilesPipe = this.sortTilesPipe!;
     b.sortBg = this.sortBg!;
     b.rasterTilesPipe = this.rasterTilesPipe!;
@@ -2224,6 +2246,7 @@ export class RenderResources {
     b.opticsPipe = this.opticsPipe;
     b.opticsBg = this.opticsBg;
     b.cells = undefined;
+    b.displayBundle = this.displayBundle;
     b.skyDisplayPipe = this.skyDisplayPipe!;
     b.skyDisplayBg = this.skyDisplayBg!;
     b.sceneTilesPipe = this.sceneTilesPipe;

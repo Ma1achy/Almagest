@@ -179,7 +179,7 @@ fn sort_tiles(
   @builtin(workgroup_id) wid: vec3<u32>,
   @builtin(local_invocation_index) tid: u32,
 ) {
-  // The prefix pass lists the tiles holding two or more entries after
+  // The prefix pass lists the tiles exceeding SHORT_SORT_LIMIT after
   // the offsets, followed by their count.
   let num_tiles = u32(obs.tile_cfg.z);
   let index = wid.y * SORT_GROUPS_X + wid.x;
@@ -202,5 +202,37 @@ fn sort_tiles(
   let sorted = sort_tile(off, cnt, tid);
   if (tid == 0u && sorted != off) {
     tile_offsets[tile_id] = sorted;
+  }
+}
+
+// Short lists need only the key and the saturated depth per lane.
+// A separate dispatch avoids allocating 16 KiB for every small sort.
+var<workgroup> short_keys: array<vec2u, SHORT_SORT_LIMIT>;
+
+@compute @workgroup_size(SHORT_SORT_LIMIT)
+fn sort_short(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_index) tid: u32) {
+  let tile = wid.y * u32(obs.tile_cfg.x) + wid.x;
+  let count = tile_cursors[tile];
+  let off = tile_offsets[tile];
+  let live = count > 1u && count <= SHORT_SORT_LIMIT && off != DEFERRED_TILE && tid < count;
+  if (live) {
+    let key = tile_entries[off + tid];
+    var depth = 0u;
+    if (wide_tile_indices(obs.counts_pad.x)) {
+      depth = min(tile_bounds[key].z & 0x1fffu, 8190u);
+    }
+    short_keys[tid] = vec2u(depth, key);
+  }
+  workgroupBarrier();
+  // All storage reads must finish before any lane overwrites its slice.
+  storageBarrier();
+  if (live) {
+    let key = short_keys[tid];
+    var rank = 0u;
+    for (var i = 0u; i < count; i++) {
+      let other = short_keys[i];
+      rank += u32(other.x < key.x || (other.x == key.x && other.y < key.y));
+    }
+    tile_entries[off + rank] = key.y;
   }
 }

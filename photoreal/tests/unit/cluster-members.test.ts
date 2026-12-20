@@ -29,6 +29,12 @@ describe('young cluster members', () => {
     expect(frame.members.count).toBe(n);
     frame.update(cam,7,deep,4.73,4);
     expect(frame.members.buf.slice(0,n*16)).toEqual(stars);
+    // A reused rank keeps its slot, but a seed change must redraw its
+    // position. Returning to the first seed must restore even dark slots.
+    frame.update(cam,8,deep,4.73,4);
+    expect(frame.members.buf.slice(0,n*16)).not.toEqual(stars);
+    frame.update(cam,7,deep,4.73,4);
+    expect(frame.members.buf.slice(0,n*16)).toEqual(stars);
   });
 
   it('reuses the foreground column while the eye stays within 1% of the range', () => {

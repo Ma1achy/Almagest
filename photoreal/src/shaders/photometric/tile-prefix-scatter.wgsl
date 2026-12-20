@@ -63,7 +63,7 @@ fn prefix_sum_tiles(@builtin(local_invocation_index) tid: u32) {
     let count = tile_counts[2u * t] + tile_counts[2u * t + 1u];
     part = advance_prefix(part, count, max_pairs);
     peak = max(peak, count);
-    sorts += u32(count > 1u);
+    sorts += u32(count > SHORT_SORT_LIMIT);
   }
   sh_part[tid] = part;
   sh_peak[tid] = peak;
@@ -89,8 +89,8 @@ fn prefix_sum_tiles(@builtin(local_invocation_index) tid: u32) {
     spill_dispatch[0] = workers;
     spill_dispatch[1] = 1u;
     spill_dispatch[2] = 1u;
-    // Sort visits only tiles that hold two or more entries (any other list
-    // is already in order). Their ids follow the offsets, then their count.
+    // Short lists use a separate rank sort. Only longer lists use
+    // the indirect sort. Their ids follow the offsets, then their count.
     spill_dispatch[3] = min(groups, SORT_GROUPS_X);
     spill_dispatch[4] = (groups + SORT_GROUPS_X - 1u) / SORT_GROUPS_X;
     spill_dispatch[5] = 1u;
@@ -103,7 +103,7 @@ fn prefix_sum_tiles(@builtin(local_invocation_index) tid: u32) {
   for (var t = start_t; t < end_t; t++) {
     let count = tile_counts[2u * t] + tile_counts[2u * t + 1u];
     tile_offsets[t] = batch_offset(prefix, count, max_pairs);
-    if (count > 1u) {
+    if (count > SHORT_SORT_LIMIT) {
       tile_offsets[next_sort] = t;
       next_sort++;
     }

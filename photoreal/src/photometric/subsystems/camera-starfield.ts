@@ -1740,6 +1740,8 @@ export class CameraStarfieldRefiner {
 
           // Per-primitive continuous radial + projected-pixel-size cross-fade weight!
           // Reaches exact 0.0000 inside 1.96 * cs (< 2.0 * cs 5x5x5 wall) => ZERO cell-boundary popping!
+          // Scene coordinates are bounded. Avoid scaled hypot in the inner loop.
+          const distance = (x: number, y: number, z: number) => Math.sqrt(x*x + y*y + z*z);
           const invCs = 1.0 / cs;
           let maxWInCell = 0.0;
           for (let pIdx = 0; pIdx < countToCopy; pIdx++) {
@@ -1747,16 +1749,16 @@ export class CameraStarfieldRefiner {
             const px = block[bo] ?? 0;
             const py = block[bo + 1] ?? 0;
             const pz = block[bo + 2] ?? 0;
-            let wRad = (1.0 - smoothstep01(1.16, 1.96, Math.hypot(px - lFx, py - lFy, pz - lFz) * invCs)) * lobeScale;
+            let wRad = (1.0 - smoothstep01(1.16, 1.96, distance(px - lFx, py - lFy, pz - lFz) * invCs)) * lobeScale;
             if (wBulgeLobe > 1e-3 && lobe === 0) {
-              const wBulgePrim = wBulgeLobe * (1.0 - smoothstep01(1.16, 1.96, Math.hypot(px, py, pz) * invCs));
+              const wBulgePrim = wBulgeLobe * (1.0 - smoothstep01(1.16, 1.96, distance(px, py, pz) * invCs));
               if (wBulgePrim > wRad) wRad = wBulgePrim;
             }
             if (wRad <= 0.0) {
               outWeights[weightStartIdx + written + pIdx] = 0.0;
               continue;
             }
-            const dEyePrim = Math.hypot(px - eyeX, py - eyeY, pz - eyeZ);
+            const dEyePrim = distance(px - eyeX, py - eyeY, pz - eyeZ);
             // SO(3) rotation-invariant & Orbit/Fly-identical 3D Euclidean distance from camera eye!
             const sP = 1/pixelFootprint(Math.max(dEyePrim,nearClip),focalPx);
             const cellPx = sP * cs;

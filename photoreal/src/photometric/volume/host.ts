@@ -127,6 +127,7 @@ export class VtHost {
   private flatAtlas: GPUTexture;
   private lastIr = '';
   private irBlocks = 0;
+  private readonly lightBindings = new WeakMap<GPUBuffer, GPUBindGroup[]>();
   private tableRows = new Float32Array(4 * VT_FRAME_ROWS);
   /** CPU-side misses: content a view wanted that could not get a brick (with the GPU counter: contentMiss). */
   get missed(): number { return this.scene?.res.missed ?? 0; }
@@ -371,8 +372,14 @@ export class VtHost {
     if ((deposited || !sc.lightsFrozen) && radiation && radiationValid) {
       const p = enc.beginComputePass({ label: 'vt light groups' });
       p.setPipeline(this.lightGroupsPipe);
-      p.setBindGroup(0, this.device.createBindGroup({ layout: this.lgLayout, entries: [
-        { binding: 12, resource: { buffer: radiation } }, { binding: 13, resource: { buffer: this.lgParams[sc.lightsFrozen ? 1 : 0]! } },
+      let bindings = this.lightBindings.get(radiation);
+      if (!bindings) {
+        bindings = [];
+        this.lightBindings.set(radiation, bindings);
+      }
+      const phase = sc.lightsFrozen ? 1 : 0;
+      p.setBindGroup(0, bindings[phase] ??= this.device.createBindGroup({ layout: this.lgLayout, entries: [
+        { binding: 12, resource: { buffer: radiation } }, { binding: 13, resource: { buffer: this.lgParams[phase]! } },
         { binding: 14, resource: { buffer: this.tables } }, { binding: 15, resource: { buffer: this.systems } }] }));
       p.dispatchWorkgroups(sc.content.length);
       p.end();

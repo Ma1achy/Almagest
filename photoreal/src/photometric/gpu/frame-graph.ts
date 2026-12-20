@@ -30,6 +30,8 @@ export interface FrameBindings {
   prefixBg: GPUBindGroup;
   scatterTilesPipe: GPUComputePipeline;
   scatterBg: GPUBindGroup;
+  shortSortPipe: GPUComputePipeline;
+  shortSortBg: GPUBindGroup;
   sortTilesPipe: GPUComputePipeline;
   sortBg: GPUBindGroup;
   rasterTilesPipe: GPUComputePipeline;
@@ -52,6 +54,7 @@ export interface FrameBindings {
     y: number;
     phases: number;
   };
+  displayBundle?: GPURenderBundle;
   skyDisplayPipe: GPURenderPipeline;
   skyDisplayBg: GPUBindGroup;
   opticsPipe: GPURenderPipeline;
@@ -315,7 +318,7 @@ function dispatchBands(pass: GPUComputePassEncoder, ctx: FrameContext, groups: G
   }
 }
 
-/** One workgroup per tile with two or more entries, counted by the prefix pass. */
+/** Rank short lists directly, then use the prefix index for longer runs. */
 export const sortTilesPass: FramePass = {
   name: 'sort-tiles',
   reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'tileEntries', 'spillDispatch'],
@@ -323,6 +326,9 @@ export const sortTilesPass: FramePass = {
   timestampSlots: [11],
   encode: (enc, ctx) => {
     const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(11, ctx.tsOn) });
+    p.setPipeline(ctx.b.shortSortPipe);
+    p.setBindGroup(0, ctx.b.shortSortBg);
+    p.dispatchWorkgroups(ctx.tilesX, ctx.tilesY);
     p.setPipeline(ctx.b.sortTilesPipe);
     p.setBindGroup(0, ctx.b.sortBg);
     p.dispatchWorkgroupsIndirect(ctx.b.spillDispatch, 12);
@@ -428,9 +434,13 @@ export const composeDisplayPass: FramePass = {
         querySet: stamps.querySet, endOfPassWriteIndex: stamps.endOfPassWriteIndex,
       } : stamps,
     });
-    p.setPipeline(cells?.display ?? ctx.b.skyDisplayPipe);
-    p.setBindGroup(0, cells?.read ?? ctx.b.skyDisplayBg);
-    p.draw(3);
+    if (!cells && ctx.b.displayBundle) {
+      p.executeBundles([ctx.b.displayBundle]);
+    } else {
+      p.setPipeline(cells?.display ?? ctx.b.skyDisplayPipe);
+      p.setBindGroup(0, cells?.read ?? ctx.b.skyDisplayBg);
+      p.draw(3);
+    }
     p.end();
   },
 };

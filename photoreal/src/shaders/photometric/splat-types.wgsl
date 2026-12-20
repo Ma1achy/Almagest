@@ -8,6 +8,7 @@ const VOLUME_CLUSTER = 7u;
 // The legacy minimum intrinsic width also bounds the extinction volume.
 const MIN_SPLAT_SCALE = 0.008;
 
+const SHORT_SORT_LIMIT = 64u;
 const TILE_PRIM_INDEX_MASK: u32 = (1u << TILE_PRIM_INDEX_BITS) - 1u;
 
 fn pack_tile_entry(depth13: u32, prim_idx: u32) -> u32 {
