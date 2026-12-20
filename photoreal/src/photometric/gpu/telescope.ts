@@ -307,7 +307,9 @@ export class TelescopePass {
     // tile in eight bits.
     const capacity = Math.min(
       sources,
-      wide ? 24 : sources,
+      // A narrow tile is independent through both transforms. Finish it
+      // before its spectra leave cache (about 3 MiB per RGB batch).
+      wide ? 24 : n === 256 ? 4 : 1,
       Math.floor(Math.min(device.limits.maxStorageBufferBindingSize ?? Infinity, (wide ? 100 : 32) * 1024 * 1024) / (channels * bytes)),
     );
     const scratch = work('scratch', r ? capacity * channels * bytes : 16);
