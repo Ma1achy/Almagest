@@ -992,6 +992,332 @@ fn ks_tile_gid(q: u32, wg_x: u32, lid: vec2<u32>) -> vec2<u32> {
   return vec2<u32>(tx * 16u + lid.x, ty * 2u + lid.y + band.x);
 }
 
+// ------------------------------------------------------------ span-outside bounds & outer star gap
+// Used ONLY by ks_classify, ks_light, and ks_denseN (plus stateless ks_star_gap_outer
+// outside ks_dense1's inner loop). Zero live registers added to ks_dense1's inner dust loop.
+
+fn ks_step_self(x: vec3f) -> vec3f {
+  let small = vec3f(1.0) - 0.5 * x + (x * x) * 0.16666667;
+  let safe_x = max(x, vec3f(1e-4));
+  return select((vec3f(1.0) - exp(-min(x, vec3f(60.0)))) / safe_x, small, x < vec3f(1e-3));
+}
+
+fn ks_star_ps_scale(q: vec3f, u: vec3f, re: f32, flat: f32, n_idx: f32, bn: f32, slope: f32) -> f32 {
+  let inv_f = 1.0 / max(flat, 0.1);
+  let inv_r = 1.0 / max(re, 1e-4);
+  let a = vec3f(q.xy, q.z * inv_f) * inv_r;
+  let v = vec3f(u.xy, u.z * inv_f) * inv_r;
+  let vv = dot(v, v);
+  if (vv <= 1e-24) { return 1e20; }
+  let R = max(length(a), 0.1);
+  let V = sqrt(vv);
+  let alpha = slope + (bn / max(n_idx, 0.5)) * pow(R, 1.0 / max(n_idx, 0.5));
+  return R / (V * sqrt(alpha * alpha + 2.0 * alpha));
+}
+
+// Stateless outer stellar gap: skips intergalactic voids between per-galaxy clip boxes
+// and integrates smooth outer Prugniel-Simien halos/bulges with curvature-bounded 2-point GL.
+// Zero persistent var<private> arrays live across any dust march loop.
+fn ks_star_gap_outer(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, jitter: f32) -> vec3f {
+  if (end <= begin) { return vec3f(0.0); }
+  let n = u32(clips[0].cfg.x);
+  let n_gal = min(u32(clips[0].cfg.z), 4u);
+  var gt0 = vec4f(1.0);
+  var gt1 = vec4f(0.0);
+  for (var g = 0u; g < n_gal; g++) {
+    let a = local_position(g, eye);
+    let u = vec3f(dot(dir, clips[g].lv[0].xyz), dot(dir, clips[g].lv[1].xyz), dot(dir, clips[g].lv[2].xyz));
+    let di = 1.0 / select(u, vec3f(1e-12), abs(u) < vec3f(1e-12));
+    let lo = (-clips[g].cfg.w - a) * di;
+    let hi = (clips[g].cfg.w - a) * di;
+    let en = min(lo, hi);
+    let ex = max(lo, hi);
+    let ta = max(begin, max(en.x, max(en.y, en.z)));
+    let tb = min(end, min(ex.x, min(ex.y, ex.z)));
+    if (tb > ta) { gt0[g] = ta; gt1[g] = tb; }
+  }
+  let fp_rate = 2.0 * d_len / obs.reserved0.y;
+  let k = obs.k_ext_flags.xyz;
+  let atten = exp(-min(k * tau, vec3f(60.0)));
+  let grow = 2.0 * occ_grow(tau);
+  let inv_dlen = 1.0 / d_len;
+  var j = vec3f(0.0);
+  var t = begin;
+  for (var i = 0u; i < DV_MAX_STEPS && t < end; i++) {
+    var seg_end = end;
+    var in_box = false;
+    var next_enter = end;
+    for (var g = 0u; g < n_gal; g++) {
+      let a = gt0[g];
+      let b = gt1[g];
+      if (b <= a) { continue; }
+      if (t >= a && t < b) {
+        in_box = true;
+        seg_end = min(seg_end, b);
+      } else if (a > t) {
+        next_enter = min(next_enter, a);
+        seg_end = min(seg_end, a);
+      }
+    }
+    if (!in_box) {
+      t = min(next_enter, end);
+      continue;
+    }
+    let fp = max(t + obs.screen_cfg.z, 0.0) * fp_rate;
+    let step = max(grow * dv_level_w(eye + dir * t) * inv_dlen, fp * inv_dlen) * u_acc.cfg.y;
+    if (seg_end - t > 2.2 * step) {
+      var smooth_outer = true;
+      var t_lim = seg_end;
+      var l_char = 1e20;
+      for (var g = 0u; g < n_gal; g++) {
+        if (!(t >= gt0[g] && t < gt1[g])) { continue; }
+        if (clips[g].spheroid.w > 0.0) { continue; }
+        let qt = local_position(g, eye + dir * t);
+        let qe = local_position(g, eye + dir * seg_end);
+        let ug = vec3f(dot(dir, clips[g].lv[0].xyz), dot(dir, clips[g].lv[1].xyz), dot(dir, clips[g].lv[2].xyz));
+        let h = max(0.01, clips[g].disc.w);
+        let r_max = max(length(qt.xy), length(qe.xy));
+        let rw = max(r_max - 1.0, 0.0);
+        let wmax = abs(clips[g].shape.z) * 0.1 * rw * rw;
+        let z_guard = wmax + 14.0 * h + 0.15;
+        let halo = clips[g].halo;
+        let r_halo = length(vec3f(qt.xy, qt.z / max(halo.y, 0.2))) / max(halo.x, 0.1);
+        if (abs(qt.z) <= z_guard || r_halo < 0.6) { smooth_outer = false; break; }
+        if (qt.z > z_guard && ug.z < -1e-9) {
+          t_lim = min(t_lim, t + (z_guard - qt.z) / ug.z);
+        } else if (qt.z < -z_guard && ug.z > 1e-9) {
+          t_lim = min(t_lim, t + (-z_guard - qt.z) / ug.z);
+        }
+        let fit_h = clips[g].halo_fit;
+        var lh = ks_star_ps_scale(qt, ug, halo.x, halo.y, halo.z, fit_h.x, fit_h.y);
+        let s_try = min(3.0 * lh, t_lim - t);
+        let ah = vec3f(qt.xy, qt.z / max(halo.y, 0.2));
+        let vh = vec3f(ug.xy, ug.z / max(halo.y, 0.2));
+        let vhv = dot(vh, vh);
+        if (vhv > 1e-24 && dot(ah, vh) < 0.0) {
+          let sc = clamp(-dot(ah, vh) / vhv, 0.0, s_try);
+          lh = min(lh, ks_star_ps_scale(qt + ug * sc, ug, halo.x, halo.y, halo.z, fit_h.x, fit_h.y));
+        }
+        l_char = min(l_char, lh);
+        let bulge = clips[g].bulge;
+        if (bulge.w < 0.999) {
+          let re = max(0.025, bulge.x);
+          let flat = max(0.2, bulge.y);
+          let fit_b = clips[g].spheroid.xyz;
+          var lb = ks_star_ps_scale(qt, ug, re, flat, bulge.z, fit_b.x, fit_b.y);
+          let ab = vec3f(qt.xy, qt.z / flat);
+          let vb = vec3f(ug.xy, ug.z / flat);
+          let vbv = dot(vb, vb);
+          if (vbv > 1e-24 && dot(ab, vb) < 0.0) {
+            let sc = clamp(-dot(ab, vb) / vbv, 0.0, min(3.0 * lb, t_lim - t));
+            lb = min(lb, ks_star_ps_scale(qt + ug * sc, ug, re, flat, bulge.z, fit_b.x, fit_b.y));
+          }
+          l_char = min(l_char, lb);
+        }
+      }
+      let dt_macro = min(3.0 * l_char, t_lim - t);
+      if (smooth_outer && dt_macro > 2.2 * step) {
+        let t1 = t + 0.211324865 * dt_macro;
+        let t2 = t + 0.788675135 * dt_macro;
+        let hw = 0.5 * dt_macro * d_len;
+        let fp1 = max(max(t1 + obs.screen_cfg.z, 0.0) * fp_rate, u_acc.cfg.x * hw);
+        let fp2 = max(max(t2 + obs.screen_cfg.z, 0.0) * fp_rate, u_acc.cfg.x * hw);
+        let add1 = star_emis(eye + dir * t1, fp1) * hw;
+        let add2 = star_emis(eye + dir * t2, fp2) * hw;
+        j += add1 + add2;
+        dv_moment(add1 * atten, t1);
+        dv_moment(add2 * atten, t2);
+        t += dt_macro;
+        continue;
+      }
+    }
+    let dt = min(step, seg_end - t);
+    let tm = t + jitter * dt;
+    let add = star_emis(eye + dir * tm, max(fp, u_acc.cfg.x * dt * d_len)) * (dt * d_len);
+    j += add;
+    dv_moment(add * atten, tm);
+    t += dt;
+  }
+  return j * atten;
+}
+
+// Verify node n0 and reachable coarser ancestors (>= lv_min plus one blend parent)
+// are resident, VT_BOUNDED and cavity-free; return (ok, halo_lo, halo_hi).
+fn vt_halo_chain(sys: u32, n0: u32, lv_min: i32) -> vec3f {
+  var cur = n0;
+  var h_lo = 1e30;
+  var h_hi = 0.0;
+  var extra = false;
+  for (var i = 0; i < 8 && cur != VT_NONE; i++) {
+    let nd = vt_nodes[cur];
+    let has_cav = nd.prims != 0u &&
+      (vt_prims_buf[nd.prims & 0xFFFFFu].kind_flags & 0xFFu) == VT_PRIM_CAVITY;
+    if ((nd.dust & VT_BOUNDED) == 0u || (nd.dust & VT_RESIDENT) == 0u ||
+        (nd.dust & VT_SLOT_MASK) == VT_NO_SLOT || has_cav) {
+      return vec3f(0.0);
+    }
+    let hb = unpack2x16float(nd.stats) * nd.scale_dust;
+    h_lo = min(h_lo, hb.x);
+    h_hi = max(h_hi, hb.y);
+    let lv = vt_node_level(nd);
+    if (extra || lv < lv_min) { break; }
+    if (lv == lv_min) { extra = true; }
+    let up = vt_node_parent(nd);
+    if (up == VT_NO_PARENT) { break; }
+    cur = up;
+  }
+  return vec3f(1.0, min(h_lo, h_hi), h_hi);
+}
+
+struct VtSubBound { tau_disc: f32, tau_halo: f32, tau_halo_var: f32, halo_len: f32, xy_len: f32, neb_max: f32, d_max: f32, smooth_disc: bool }
+
+fn vt_subspan_bound(span: VtSpan, ray: VtRay, ta: f32, tb: f32, k_hi: f32, dust_on: f32) -> VtSubBound {
+  var tau_disc = 0.0;
+  var tau_halo = 0.0;
+  var tau_halo_var = 0.0;
+  var halo_len = 0.0;
+  var xy_len = 0.0;
+  var neb_max = 0.0;
+  var smooth_disc = true;
+  let d_scale = k_hi * max(dust_on, 1.0);
+  for (var k = 0u; k < span.n; k++) {
+    let sys = span.sys[k];
+    let nd = vt_nodes[span.node[k]];
+    let lw = vt_local_per_world(sys);
+    let ol = vt_to_local(sys, ray.o);
+    let dl = vt_dir_to_local(sys, ray.d);
+    let dl_len = length(dl);
+    let len_loc = (tb - ta) * dl_len;
+    let za = ol.z + dl.z * ta;
+    let zb = ol.z + dl.z * tb;
+    let z_lo = min(za, zb);
+    let z_hi = max(za, zb);
+    let dz = abs(zb - za);
+    let c_fast = bitcast<f32>(nd.star);
+    let c_slow = nd.scale_star;
+    let c_young = bitcast<f32>(nd.emis);
+    if (c_fast > 0.0 || c_slow > 0.0 || c_young > 0.0) {
+      let z0 = unpack2x16float(nd.stars);
+      let d_min = max(0.0, max(z_lo - z0.y, z0.x - z_hi));
+      let hh = unpack2x16float(nd.curv);
+      let h_dig = vt_tables[vt_systems[sys].tables.x + 14u].x;
+      let fpl_min = max(span_fp(ray, ta), vt_frame.pix.y) * lw;
+      let phi_max = vt_phi_max(sys, fpl_min);
+      if (phi_max > 1.0) { smooth_disc = false; }
+      xy_len = max(xy_len, (tb - ta) * length(dl.xy));
+      var k_fast_int: f32;
+      var k_slow_int: f32;
+      var dig_int: f32;
+      if (d_min > 0.0) {
+        k_fast_int = c_fast * exp(-d_min / hh.x) * vt_phi1(dz / hh.x) * len_loc;
+        k_slow_int = c_slow * exp(-d_min / hh.y) * vt_phi1(dz / hh.y) * len_loc;
+        dig_int = c_young * (0.505 / h_dig) * exp(-d_min / h_dig) * vt_phi1(dz / h_dig) * len_loc * lw * lw;
+      } else {
+        k_fast_int = c_fast * 0.25 * len_loc;
+        k_slow_int = c_slow * len_loc;
+        dig_int = c_young * (0.505 / h_dig) * len_loc * lw * lw;
+      }
+      tau_disc += (k_fast_int + k_slow_int) * phi_max;
+      let h_h2_ub = 1.813799364 * hh.x;
+      let hii_peak = select(1e6, 0.243 / d_min, d_min > 1e-4);
+      let hii_int = c_young * hii_peak * exp(-0.25 * (d_min / h_h2_ub) * (d_min / h_h2_ub)) * len_loc * lw * lw;
+      neb_max += hii_int + dig_int;
+    }
+    let hc = vt_halo_chord(sys, ol, dl);
+    let ha = max(ta, hc.x);
+    let hb = min(tb, hc.y);
+    if (hb > ha) {
+      let fp_end = span_fp(ray, hb);
+      let fpl_max = max(max(fp_end, u_acc.cfg.x * min((hb - ha) * length(ray.d), max(fp_end, 0.35))), vt_frame.pix.y) * lw;
+      let lv_min = i32(floor(vt_level(fpl_max, sys)));
+      let ch = vt_halo_chain(sys, span.node[k], lv_min);
+      if (ch.x == 0.0) { return VtSubBound(1e30, 1e30, 1e30, 1e30, 1e30, 1e30, 1e30, false); }
+      if (ch.z > 0.0) {
+        let hmean = vt_halo_mean_exp(sys, ol.z + dl.z * ha, ol.z + dl.z * hb);
+        let lh = (hb - ha) * dl_len;
+        tau_halo += ch.z * hmean * lh;
+        tau_halo_var += max(ch.z - ch.y, 0.0) * hmean * lh;
+        halo_len = max(halo_len, lh);
+      }
+    }
+  }
+  return VtSubBound(tau_disc, tau_halo, tau_halo_var, halo_len, xy_len, neb_max, (tau_disc + tau_halo) * d_scale, smooth_disc);
+}
+
+fn vt_block_count(b: VtSubBound, k_hi: f32, dust_on: f32, stars_on: bool) -> u32 {
+  let d_scale = k_hi * max(dust_on, 1.0);
+  if (b.tau_disc == 0.0 && b.tau_halo == 0.0 && (!stars_on || b.neb_max == 0.0)) { return 0u; }
+  if (b.d_max < DV_TRANSPARENT) { return 1u; }
+  let d_disc = b.tau_disc * d_scale;
+  if (d_disc >= DV_TRANSPARENT) {
+    if (!b.smooth_disc || b.d_max > 0.06) { return 99u; }
+    let n_em = ceil(b.d_max / 0.01);
+    let n_xy = ceil(b.xy_len / 0.35);
+    let n_curv = b.halo_len * sqrt(160.0 * b.tau_halo_var * d_scale);
+    return u32(max(1.0, ceil(max(max(n_em, n_xy), n_curv))));
+  }
+  let d_halo = b.tau_halo * d_scale;
+  let n_em = ceil(d_halo / 0.015);
+  let n_curv = b.halo_len * sqrt(160.0 * b.tau_halo_var * d_scale);
+  return u32(max(1.0, ceil(max(n_em, n_curv))));
+}
+
+fn ks_span_can_bound(span: VtSpan, ray: VtRay, d_len: f32) -> bool {
+  let len = span.t1 - span.t0;
+  for (var k = 0u; k < span.n; k++) {
+    let sys_k = span.sys[k];
+    let nd_k = vt_nodes[span.node[k]];
+    let lw_k = vt_local_per_world(sys_k);
+    let fp_end = span_fp(ray, span.t1);
+    let fpl_max = max(max(fp_end, u_acc.cfg.x * min(len * d_len, max(fp_end, 0.35))), vt_frame.pix.y) * lw_k;
+    if ((bitcast<f32>(nd_k.star) > 0.0 || nd_k.scale_star > 0.0 || bitcast<f32>(nd_k.emis) > 0.0) &&
+        fpl_max > VT_BOUND_FP) { return false; }
+    let lv_min = i32(floor(vt_level(fpl_max, sys_k)));
+    if (vt_halo_chain(sys_k, span.node[k], lv_min).x == 0.0) { return false; }
+  }
+  return true;
+}
+
+fn ks_emit_block(tile_wg: u32, li: u32, g: KsGeom, span: VtSpan, ray: VtRay, ta: f32, tb: f32, pure_halo: bool, dust_on: f32) {
+  let bc = vt_block_column_dense(span, ray, ta, tb, pure_halo, g.stars_on);
+  let c = bc.x;
+  var add = vec3f(0.0);
+  if (g.stars_on) { add = bc.y * neb_hii + bc.z * neb_dig; }
+  var tm = ta + g.jit_x * (tb - ta);
+  if (pure_halo && span.n == 1u) {
+    let sys = span.sys[0];
+    let hc = vt_halo_chord(sys, vt_to_local(sys, ray.o), vt_dir_to_local(sys, ray.d));
+    let ha = max(ta, hc.x);
+    let hb = min(tb, hc.y);
+    if (hb > ha) { tm = ha + g.jit_x * (hb - ha); }
+  }
+  if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
+    add += dv_froxel(tm) * c;
+  }
+  if (c > 0.0 || any(add != vec3f(0.0))) {
+    let dtau = c * dust_on;
+    if (m_cursor < min(ta, m_far)) {
+      m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, min(ta, m_far), m_tau, g.jit_x);
+      m_cursor = min(ta, m_far);
+    }
+    if (m_cursor < min(tb, m_far)) {
+      let sg = ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, min(tb, m_far), m_tau, g.jit_x);
+      m_emis += sg * ks_step_self(obs.k_ext_flags.xyz * dtau);
+      m_cursor = min(tb, m_far);
+    }
+    ks_interval(tile_wg, li, ta, tb, dtau, add, tm);
+  }
+}
+
+fn ks_emit_blocks(tile_wg: u32, li: u32, g: KsGeom, span: VtSpan, ray: VtRay, ta: f32, tb: f32, n_sub: u32, pure_halo: bool, dust_on: f32) {
+  let dt = (tb - ta) / f32(n_sub);
+  for (var s = 0u; s < n_sub; s++) {
+    let u0 = ta + f32(s) * dt;
+    let u1 = select(u0 + dt, tb, s + 1u == n_sub);
+    ks_emit_block(tile_wg, li, g, span, ray, u0, u1, pure_halo, dust_on);
+  }
+}
+
 // Multi-system octree scan for classification only (no sampling, no vt_stats).
 fn ks_classify_multi(g: KsGeom, k_hi: f32, dust_on: f32) -> u32 {
   let ray = VtRay(g.eye, g.near, g.dir, 1e20, g.fp0, g.fp_rate, g.jit_x, 0.0);
@@ -1069,15 +1395,23 @@ fn ks_classify_multi(g: KsGeom, k_hi: f32, dust_on: f32) -> u32 {
           return 4u;
         }
       }
-      if (sn > 1u) {
-        any_dense = true;
-      } else {
-        let nd0 = vt_nodes[node0];
-        let owner = nd0.dust & VT_SLOT_MASK;
-        let kmax = unpack2x16float(nd0.kappa).y * vt_local_per_world(sys0);
-        if (!(owner != VT_NO_SLOT && kmax * (st1 - t) * g.d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT)) {
-          any_dense = true;
+      if (!any_dense) {
+        var cspan: VtSpan;
+        cspan.t0 = t; cspan.t1 = st1; cspan.n = sn;
+        for (var k = 0u; k < sn; k++) { cspan.sys[k] = sp_sys[k]; cspan.node[k] = sp_node[k]; }
+        var light_ok = false;
+        if (ks_span_can_bound(cspan, ray, g.d_len)) {
+          let b0 = vt_subspan_bound(cspan, ray, t, st1, k_hi, dust_on);
+          if (vt_block_count(b0, k_hi, dust_on, g.stars_on) <= 8u) { light_ok = true; }
+        } else if (sn == 1u) {
+          let nd0 = vt_nodes[node0];
+          let owner = nd0.dust & VT_SLOT_MASK;
+          let kmax = unpack2x16float(nd0.kappa).y * vt_local_per_world(sys0);
+          if (owner != VT_NO_SLOT && kmax * (st1 - t) * g.d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT) {
+            light_ok = true;
+          }
         }
+        if (!light_ok) { any_dense = true; }
       }
     }
     t = st1;
@@ -1176,10 +1510,20 @@ fn ks_classify(
                 let nd = vt_nodes[c_node];
                 if ((nd.dust & VT_EMPTY) == 0u || nd.prims != 0u) {
                   if (ks_node_hits_prim(c_node, ol, dl, t, t1)) { any_prims = true; break; }
-                  let owner = nd.dust & VT_SLOT_MASK;
-                  let kmax = unpack2x16float(nd.kappa).y * lw;
-                  if (!(owner != VT_NO_SLOT && kmax * (t1 - t) * g.d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT)) {
-                    any_dense = true;
+                  if (!any_dense) {
+                    let owner = nd.dust & VT_SLOT_MASK;
+                    let kmax = unpack2x16float(nd.kappa).y * lw;
+                    var light_ok = owner != VT_NO_SLOT && kmax * (t1 - t) * g.d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT;
+                    if (!light_ok && (nd.dust & VT_BOUNDED) != 0u) {
+                      let ray1 = VtRay(g.eye, g.near, g.dir, 1e20, g.fp0, g.fp_rate, g.jit_x, 0.0);
+                      var cspan: VtSpan;
+                      cspan.t0 = t; cspan.t1 = t1; cspan.n = 1u; cspan.sys[0] = hit_sys; cspan.node[0] = c_node;
+                      if (ks_span_can_bound(cspan, ray1, g.d_len)) {
+                        let b0 = vt_subspan_bound(cspan, ray1, t, t1, k_hi, dust_on);
+                        if (vt_block_count(b0, k_hi, dust_on, g.stars_on) <= 8u) { light_ok = true; }
+                      }
+                    }
+                    if (!light_ok) { any_dense = true; }
                   }
                 }
               }
@@ -1204,7 +1548,7 @@ fn ks_classify(
   }
 }
 
-// Queue 0: light tiles (certified transparent/halo spans + star gaps; zero GAMER, zero prims).
+// Queue 0: light tiles (certified halo/smooth-disc blocks + outer star gaps; zero GAMER, zero prims).
 @compute @workgroup_size(16, 2, 1)
 fn ks_light(
   @builtin(workgroup_id) wg_id: vec3<u32>,
@@ -1216,7 +1560,12 @@ fn ks_light(
   if (gid.x >= band.w || gid.y >= band.x + band.y || gid.x >= dims.x || gid.y >= dims.y) { return; }
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let g = ks_ray_geom(gid);
+  let k_ext = obs.k_ext_flags.xyz;
+  let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
   let dust_on = obs.flux_cfg.w;
+  let d_scale = k_hi * max(dust_on, 1.0);
+  neb_hii = bitcast<vec3f>(vec3u(peak[0], peak[1], peak[2]));
+  neb_dig = bitcast<vec3f>(vec3u(peak[3], peak[4], peak[5]));
   var steps = 0u;
   let walk = vt_frame.epoch.z > 0u && (g.stars_on || dust_on > 0.0 || obs.counts_pad.z == 2u);
   if (walk) {
@@ -1235,11 +1584,22 @@ fn ks_light(
       if (m_lvl < 0 && owner != VT_NO_SLOT) {
         m_lvl = max(vt_node_level(page) - vt_systems[span.sys[0]].root_lo.w, 0);
       }
+      if (ks_span_can_bound(span, ray, g.d_len)) {
+        let b0 = vt_subspan_bound(span, ray, span.t0, span.t1, k_hi, dust_on);
+        let n0 = vt_block_count(b0, k_hi, dust_on, g.stars_on);
+        if (n0 == 0u) { continue; }
+        if (n0 <= 8u) {
+          steps += n0;
+          let ph0 = b0.tau_disc * d_scale < 1e-5 && (!g.stars_on || b0.neb_max < 1e-6);
+          ks_emit_blocks(wg_id.x, li, g, span, ray, span.t0, span.t1, n0, ph0, dust_on);
+          continue;
+        }
+      }
       steps += 1u;
       let c = vt_sheet_column_dense1(span.sys[0], span.node[0], g.eye, g.dir, g.fp0, g.fp_rate, span.t0, span.t1);
       if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
         if (m_cursor < min(span.t1, m_far)) {
-          m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, min(span.t1, m_far), m_tau, g.jit_x);
+          m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, min(span.t1, m_far), m_tau, g.jit_x);
           m_cursor = min(span.t1, m_far);
         }
         let tm = span.t0 + g.jit_x * (span.t1 - span.t0);
@@ -1250,7 +1610,7 @@ fn ks_light(
     return;
   }
   if (m_cursor < m_far && g.k_term * m_tau <= g.term_tau) {
-    m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, m_far, m_tau, g.jit_x);
+    m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, m_far, m_tau, g.jit_x);
   }
   ks_write_output(gid, wg_id.x, li, steps, g);
 }
@@ -1329,7 +1689,7 @@ fn ks_dense1(
         let c = vt_sheet_column_dense1(sys, c_node, g.eye, g.dir, g.fp0, g.fp_rate, s_t0, s_t1);
         if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
           if (m_cursor < min(s_t1, m_far)) {
-            m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, min(s_t1, m_far), m_tau, g.jit_x);
+            m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, min(s_t1, m_far), m_tau, g.jit_x);
             m_cursor = min(s_t1, m_far);
           }
           let tm = s_t0 + g.jit_x * len;
@@ -1338,7 +1698,7 @@ fn ks_dense1(
         continue;
       }
       if (m_cursor < min(s_t0, m_far)) {
-        m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, min(s_t0, m_far), m_tau, g.jit_x);
+        m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, min(s_t0, m_far), m_tau, g.jit_x);
       }
       m_cursor = max(m_cursor, min(s_t1, m_far));
       let pc = vt_make_page_cache(page);
@@ -1371,12 +1731,14 @@ fn ks_dense1(
     }
   }
   if (m_cursor < m_far && g.k_term * m_tau <= g.term_tau) {
-    m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, m_far, m_tau, g.jit_x);
+    m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, m_far, m_tau, g.jit_x);
   }
   ks_write_output(gid, wg_id.x, li, steps, g);
 }
 
-// Queue 2: multi-system prim-free dense dust tiles (antennae, minor, triple overlaps).
+// Queue 2: multi-system prim-free dense dust tiles (antennae, minor, triple).
+// Kept free of span-outside slab-splitting / block integration so it stays below
+// the M3 register-occupancy cliff; certified halo/smooth-disc tiles run in ks_light.
 @compute @workgroup_size(16, 2, 1)
 fn ks_denseN(
   @builtin(workgroup_id) wg_id: vec3<u32>,
@@ -1419,7 +1781,7 @@ fn ks_denseN(
       let c = vt_sheet_column_dense1(span.sys[0], span.node[0], g.eye, g.dir, g.fp0, g.fp_rate, span.t0, span.t1);
       if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
         if (m_cursor < min(span.t1, m_far)) {
-          m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, min(span.t1, m_far), m_tau, g.jit_x);
+          m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, min(span.t1, m_far), m_tau, g.jit_x);
           m_cursor = min(span.t1, m_far);
         }
         let tm = span.t0 + g.jit_x * len;
@@ -1428,7 +1790,7 @@ fn ks_denseN(
       continue;
     }
     if (m_cursor < min(span.t0, m_far)) {
-      m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, min(span.t0, m_far), m_tau, g.jit_x);
+      m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, min(span.t0, m_far), m_tau, g.jit_x);
     }
     m_cursor = max(m_cursor, min(span.t1, m_far));
     let pc = vt_make_page_cache(page);
@@ -1469,7 +1831,7 @@ fn ks_denseN(
     }
   }
   if (m_cursor < m_far && g.k_term * m_tau <= g.term_tau) {
-    m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, m_far, m_tau, g.jit_x);
+    m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, m_far, m_tau, g.jit_x);
   }
   ks_write_output(gid, wg_id.x, li, steps, g);
 }

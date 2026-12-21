@@ -20,6 +20,8 @@ const VT_SLOT_MASK: u32 = 0xFFFFFu;
 const VT_FLAT: u32 = 0x400000u;
 const VT_RESIDENT: u32 = 0x800000u;
 const VT_EMPTY: u32 = 0x1000000u;
+const VT_BOUNDED: u32 = 0x4000000u;
+const VT_BOUND_FP: f32 = 0.5;
 const VT_NONE: u32 = 0xFFFFFFFFu;
 // Rows of vt_tables (volume/layout.ts).
 const VT_FRAME_ROWS: u32 = 8u;

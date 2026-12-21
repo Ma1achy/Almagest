@@ -53,6 +53,7 @@ struct VtFillComp {
 @group(0) @binding(1) var<storage, read_write> f_staging: array<u32>;
 @group(0) @binding(3) var<storage, read> f_data: array<vec4f>;
 @group(0) @binding(5) var t_gmap: texture_2d_array<f32>;                // rgba32float, mip chain
+@group(0) @binding(6) var<storage, read> f_bounds: array<vec4f>;       // gas.ts, pairs of radial extrema
 // Per-system fill rows (volume/fill-tables.ts VtFillRow), at f_data[8 system]:
 //   0 x first comp row (u32 bits), y comps (u32 bits), z total 12+log(O/H), w first gas row (u32 bits)
 //   1 cavity centre xyz (local), w in-plane radius (solar blend over [r, 2r]; 0 = off)
@@ -141,12 +142,95 @@ fn vt_fill_texel_pos(node: VtNode, flat: bool, t: u32) -> vec3f {
 
 var<workgroup> wg_max: array<atomic<u32>, 2>;   // f32 bits (non-negative): max amplitude, max kappa
 var<workgroup> wg_min: atomic<u32>;             // min kappa
+var<workgroup> wg_halo: array<atomic<u32>, 2>;  // f32 bits (non-negative): min/max stored r16f halo (unprofiled / scale_dust)
+
+// Conservative per-node disc & halo bounds (reusing 6 idle VtNode words under VT_BOUNDED).
+fn vt_bound_disc(node: VtNode, cr: u32, dst: u32, halo_lo: f32, halo_hi: f32) -> u32 {
+  let info = bitcast<vec4u>(f_data[cr + 4u]);
+  if ((info.y & 1u) == 0u || any(f_data[cr].xyz != vec3f(1,0,0)) ||
+      any(f_data[cr+1u].xyz != vec3f(0,1,0)) || any(f_data[cr+2u].xyz != vec3f(0,0,1)) ||
+      any(f_data[cr+3u].xyz != vec3f(0)) || any(f_data[cr+5u].xy != vec2f(1))) { return 0u; }
+  if (!(halo_lo >= 0.0 && halo_hi >= halo_lo && halo_hi < 65000.0)) { return 0u; }
+  let h_lo_pad = select(0.0, max(0.0, halo_lo * 0.998 - 1e-6), halo_lo > 0.0);
+  let h_hi_pad = select(0.0, halo_hi * 1.002 + 1e-6, halo_hi > 0.0);
+  let g = u_gas.geom;
+  let edge = vt_edge(vt_node_level(node));
+  let mid = abs(vt_box_lo(node).xy + 0.5 * edge);
+  let r = vec2f(length(max(mid - 0.501 * edge, vec2f(0))), length(mid + 0.501 * edge));
+  let u = log(max(r, vec2f(1e-9)) / g.x) / g.y;
+  if (u.x > 1.001) {
+    f_acc[dst] = 0.0;
+    f_acc[dst + 1u] = 0.0;
+    f_acc[dst + 2u] = 0.0;
+    f_acc[dst + 3u] = bitcast<f32>(pack2x16float(vec2f(0.0, 0.0)));
+    f_acc[dst + 4u] = bitcast<f32>(pack2x16float(vec2f(1.0, 1.0)));
+    f_acc[dst + 5u] = bitcast<f32>(pack2x16float(vec2f(h_lo_pad, h_hi_pad)));
+    return VT_BOUNDED;
+  }
+  let layer = info.x * 1024u;
+  var max_a = vec4f(-1e30);
+  var zmin = 1e30;
+  var zmax = -1e30;
+  var ymax = -1e30;
+  var pmin = 1e30;
+  let texel = max(r.x, 1e-9) * max(g.y / g.z, 6.283185307 / g.w);
+  let last = min(textureNumLevels(t_gmap) - 1u, u32(ceil(max(0.0, log2(1.01 * VT_BOUND_FP / texel)))));
+  for (var m = 0u; m <= last; m++) {
+    let n = u32(g.z) >> m;
+    let rows = vec2u(clamp(floor(u * f32(n)) + vec2f(-1, 1), vec2f(0), vec2f(f32(n-1u))));
+    for (var x = rows.x; x <= rows.y; x++) {
+      let i = 2u * (layer + 1024u - (1024u >> m) + x);
+      let ma = f_bounds[i];
+      let ab = f_bounds[i + 1u];
+      max_a = max(max_a, ma);
+      zmin = min(zmin, ab.x);
+      zmax = max(zmax, ab.y);
+      ymax = max(ymax, ab.z);
+      pmin = min(pmin, ab.w);
+    }
+  }
+  let rows = vec2u(clamp(floor(u * 64.0) + vec2f(-1, 1), vec2f(0), vec2f(63)));
+  var h_lo = vec3f(1e30);
+  var h_hi = vec3f(-1e30);
+  for (var x = rows.x; x <= rows.y; x++) {
+    let h = u_gas.rows[2u * x].xyz;
+    h_lo = min(h_lo, h);
+    h_hi = max(h_hi, h);
+  }
+  let h_lift = u_gas.misc.x;
+  let h_dig = u_gas.misc.z;
+  let h_cold_e = max(h_hi.x, h_hi.y) / 1.813799364;
+  let h_warm_e = h_hi.z / 1.813799364;
+  if (!(all(h_lo > vec3f(0.0)) && h_cold_e < 100.0 && h_warm_e < 100.0 && h_lift > 0.0 && h_lift < 100.0 &&
+        h_dig > 0.0 && h_dig < 100.0 && pmin >= 0.0 && ymax >= 0.0 &&
+        zmin > -100.0 && zmax < 100.0 && all(max_a < vec4f(1e6)) && ymax < 1e6)) { return 0u; }
+  let warm_in_fast = h_warm_e <= h_lift;
+  let h_fast = select(h_cold_e, max(h_cold_e, h_warm_e), warm_in_fast);
+  let h_slow = select(max(h_warm_e, h_lift), h_lift, warm_in_fast);
+  let k_cold = 1.82 * (max_a.x / h_lo.x + max_a.y / h_lo.y);
+  let k_warm = 1.82 * (max_a.z / h_lo.z);
+  let k_lift = 0.505 * (max_a.w / h_lift);
+  let c_fast = k_cold + select(0.0, k_warm, warm_in_fast);
+  let c_slow = k_lift + select(k_warm, 0.0, warm_in_fast);
+  let c_young = 1.002 * ymax;
+  let pad = max(abs(zmin), abs(zmax)) * 0.002 + 1e-5;
+  f_acc[dst] = c_fast;
+  f_acc[dst + 1u] = c_slow;
+  f_acc[dst + 2u] = c_young;
+  f_acc[dst + 3u] = bitcast<f32>(pack2x16float(vec2f(zmin - pad, zmax + pad)));
+  f_acc[dst + 4u] = bitcast<f32>(pack2x16float(vec2f(h_fast * 1.002 + 1e-6, h_slow * 1.002 + 1e-6)));
+  f_acc[dst + 5u] = bitcast<f32>(pack2x16float(vec2f(h_lo_pad, h_hi_pad)));
+  return VT_BOUNDED;
+}
 
 @compute @workgroup_size(64)
 fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u32) {
   let ji = wg.x;
   let job = f_jobs[ji];
-  if (li == 0u) { atomicStore(&wg_max[0], 0u); atomicStore(&wg_max[1], 0u); atomicStore(&wg_min, 0x7F7FFFFFu); }
+  if (li == 0u) {
+    atomicStore(&wg_max[0], 0u); atomicStore(&wg_max[1], 0u); atomicStore(&wg_min, 0x7F7FFFFFu);
+    atomicStore(&wg_halo[0], 0x7F7FFFFFu); atomicStore(&wg_halo[1], 0u);
+  }
   workgroupBarrier();
   vt_load(job.system);
   let node = vt_nodes[job.node];
@@ -244,9 +328,15 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     let t0 = yz * VT_STORED + 2u * xp;
     let h0 = f_acc[acc0 + t0 * VT_ACC_TEXEL + 5u] * inv;
     let h1 = f_acc[acc0 + (t0 + 1u) * VT_ACC_TEXEL + 5u] * inv;
+    let hy0 = max(h0, 0.0);
+    let hy1 = max(h1, 0.0);
+    atomicMin(&wg_halo[0], bitcast<u32>(min(hy0, hy1)));
+    atomicMax(&wg_halo[1], bitcast<u32>(max(hy0, hy1)));
     let o = yz * (VT_STAGE_ROW_BYTES / 4u) + xp;
     f_staging[s0 + o] = pack2x16float(vec2f(h0, h1));
   }
+  workgroupBarrier();
+  storageBarrier();
   if (li == 0u) {
     let kmax = bitcast<f32>(atomicLoad(&wg_max[1]));
     let kmin = min(bitcast<f32>(atomicLoad(&wg_min)), kmax);
@@ -256,7 +346,13 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     f_acc[rb] = scale;
     f_acc[rb + 1u] = bitcast<f32>(pack2x16float(vec2f(kmin, kmax)));
     f_acc[rb + 2u] = bitcast<f32>(pack2x16float(vec2f(65504.0, 65504.0)));
-    f_acc[rb + 3u] = bitcast<f32>(empty);
+    var flags = empty;
+    if (ncomp == 1u) {
+      let h_hi = bitcast<f32>(atomicLoad(&wg_halo[1]));
+      let h_lo = min(bitcast<f32>(atomicLoad(&wg_halo[0])), h_hi);
+      flags |= vt_bound_disc(node, first, acc0, h_lo, h_hi);
+    }
+    f_acc[rb + 3u] = bitcast<f32>(flags);
   }
 }
 
@@ -274,11 +370,22 @@ fn vt_node_apply(@builtin(global_invocation_id) gid: vec3u) {
   }
   if (job.kind == VT_JOB_DUST) {
     var w = (job.slot | VT_RESIDENT) & ~VT_EMPTY;
-    if (r.w != 0u) { w |= VT_EMPTY; }
+    if ((r.w & 1u) != 0u) { w |= VT_EMPTY; }
+    if ((r.w & VT_BOUNDED) != 0u) {
+      w |= VT_BOUNDED;
+      let src = i * VT_ACC_JOB;
+      f_nodes[job.node].star = bitcast<u32>(f_acc[src]);
+      f_nodes[job.node].scale_star = f_acc[src + 1u];
+      f_nodes[job.node].emis = bitcast<u32>(f_acc[src + 2u]);
+      f_nodes[job.node].stars = bitcast<u32>(f_acc[src + 3u]);
+      f_nodes[job.node].curv = bitcast<u32>(f_acc[src + 4u]);
+      f_nodes[job.node].stats = bitcast<u32>(f_acc[src + 5u]);
+    } else {
+      f_nodes[job.node].curv = r.z;
+    }
     f_nodes[job.node].dust = w;
     f_nodes[job.node].scale_dust = bitcast<f32>(r.x);
     f_nodes[job.node].kappa = r.y;
-    f_nodes[job.node].curv = r.z;
   }
 }
 

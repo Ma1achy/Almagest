@@ -150,6 +150,8 @@ export class DustVolume {
   private blue: GPUBuffer | null = null;
   /** The field is flat (unit) until the worker's bake arrives. */
   private tileReady = false;
+  /** Exact per-band-prefix GAMER LUT upper bounds [all4, 1band, 2bands, 3bands]. */
+  private gamerBounds: [number, number, number, number] | null = null;
   radiation: GPUBuffer | null = null;
   /** Band SEDs of the eight populations (peak[8..31]). */
   starPeak: GPUBuffer | null = null;
@@ -436,7 +438,25 @@ export class DustVolume {
     // Baked at build time (tools/gamer-lut.ts), 128 KiB. Until it arrives the
     // field is flat (unit mean), which is the right image for that moment.
     void fetch(gamerLutUrl).then(r => r.arrayBuffer()).then(buf => {
-      device.queue.writeTexture({ texture: this.tile! }, new Uint16Array(buf), { bytesPerRow: LUT_N * 2, rowsPerImage: LUT_N }, [LUT_N, LUT_N, LUT_NA]);
+      const u16 = new Uint16Array(buf);
+      device.queue.writeTexture({ texture: this.tile! }, u16, { bytesPerRow: LUT_N * 2, rowsPerImage: LUT_N }, [LUT_N, LUT_N, LUT_NA]);
+      const slice = LUT_N * LUT_N;
+      const logs = [0, 0, 0, 0];
+      for (let b = 0; b < LUT_NA; b++) {
+        let hi = 0;
+        for (let i = 0; i < slice; i++) {
+          const h = u16[b * slice + i]!, e = (h >> 10) & 31, m = h & 1023;
+          const v = (h >= 32768 ? -1 : 1) * (e === 0 ? m * 2 ** -24 : (1024 + m) * 2 ** (e - 25));
+          if (Number.isFinite(v) && v > hi) hi = v;
+        }
+        logs[b] = hi;
+      }
+      const p1 = Math.exp(logs[0]!) * 1.0002;
+      const p2 = Math.exp(logs[0]! + logs[1]!) * 1.0002;
+      const p3 = Math.exp(logs[0]! + logs[1]! + logs[2]!) * 1.0002;
+      const p4 = Math.exp(logs[0]! + logs[1]! + logs[2]! + logs[3]!) * 1.0002;
+      this.gamerBounds = [p4, p1, p2, p3];
+      this.vt?.setGamerBounds(this.gamerBounds);
       this.tileReady = true;
       // Redraw on arrival: an idle on-demand view would otherwise keep the flat field.
       (globalThis as { __dustFieldReady?: boolean }).__dustFieldReady = true;
@@ -565,6 +585,7 @@ export class DustVolume {
     if (this.marchBgs.length) return;
     if (!this.vt) {
       this.vt = new VtHost(dev, this.tile!, turbulence, repeat);
+      if (this.gamerBounds) this.vt.setGamerBounds(this.gamerBounds);
       this.vt.onReady = () => globalThis.dispatchEvent?.(new Event('rosse:vt-ready'));
       if (this.pendingScene) this.vt.setScene(this.pendingScene);
       const module = dev.createShaderModule({ code: this.marchCode, label: 'dust march' });

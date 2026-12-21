@@ -129,6 +129,9 @@ export class VtHost {
   private irBlocks = 0;
   private readonly lightBindings = new WeakMap<GPUBuffer, GPUBindGroup[]>();
   private tableRows = new Float32Array(4 * VT_FRAME_ROWS);
+  /** Exact footprint-banded GAMER LUT upper bounds [all4, 1band, 2bands, 3bands] in vt_tables[5]. Fail closed until LUT arrives. */
+  private gamerBounds: [number, number, number, number] = [1e30, 1e30, 1e30, 1e30];
+  setGamerBounds(b: readonly [number, number, number, number]) { this.gamerBounds = [b[0], b[1], b[2], b[3]]; }
   /** CPU-side misses: content a view wanted that could not get a brick (with the GPU counter: contentMiss). */
   get missed(): number { return this.scene?.res.missed ?? 0; }
   readonly ready: Promise<void>;
@@ -320,6 +323,7 @@ export class VtHost {
     r.set([vol[8] ?? 0, vol[9] ?? 0, vol[10] ?? 0, VT_LIGHT_GROUPS], 8);
     r.set([DUST_ABS_BOL_OVER_V, dustIrFluxScale(this.scene?.kpcPerUnit ?? 1), DUST_Q_PAH_DEFAULT, dustOn > 0 ? 1 : 0], 12);
     r.set([vol[2] ?? 0, 0, 0, 0], 16);
+    r.set(this.gamerBounds, 20);
     this.device.queue.writeBuffer(this.tables, 0, r as Float32Array<ArrayBuffer>);
   }
 
@@ -369,7 +373,7 @@ export class VtHost {
     sc.pendingLight.push(...jobs.filter(j => j.kind === 2));
     if (dust.length) {
       sc.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: sc.fillData, gasMaps: sc.gas.maps,
-        wisp: this.wisp, wispSampler: this.wispSampler, nodes: this.nodes });
+        gasBounds: sc.gas.bounds, wisp: this.wisp, wispSampler: this.wispSampler, nodes: this.nodes });
     }
     // Every deposit rewrites the groups' band flux (each filter deposits its
     // own bands); the first also places them, and they then hold (the light
