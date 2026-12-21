@@ -23,18 +23,8 @@
 // One filtered read per resolved band. Stop as soon as even the longest
 // wavelength in a band would fall below two samples per cycle.
 
-// Item 7 toggle: cache octave 0-1 lattice cell 8-corner 4-bit gradients across consecutive steps (bit-exact).
-override RW_CELL_CACHE: bool = false;
-// Item 9 toggle: separately toggled vectorised triple32 lattice hash for GAMER (changes noise values; LUT-verified).
+// Vectorised triple32 lattice hash toggle (evaluated in Stage 2).
 override RW_FAST_HASH: bool = false;
-
-var<private> gc_c0: vec3i;
-var<private> gc_g0: u32;
-var<private> gc_c1: vec3i;
-var<private> gc_g1: u32;
-var<private> gc_valid: u32 = 0u;
-
-fn gamer_cache_reset() { gc_valid = 0u; }
 
 struct DustFieldParams {
   scale: vec4f,   // x top period (scene units), y period ratio, z shear multiplier (turnovers; B stretch), w vertical compression
@@ -209,68 +199,7 @@ fn gamer_noise_fast(p: vec3f) -> f32 {
   return mix(y.x, y.y, u.x);
 }
 
-fn gamer_pack_grad(h: u32) -> u32 {
-  let r = (h >> 2u) * 0x55555556u;
-  return (h & 3u) | select(0u, 4u, r < 0x40000000u) | select(0u, 8u, r >= 0x80000000u);
-}
-
-fn gamer_cell_pack(ic: vec3i) -> u32 {
-  var bits = 0u;
-  if (RW_FAST_HASH) {
-    let iu = vec3u(ic);
-    for (var c = 0u; c < 8u; c++) {
-      let o = vec3u(c & 1u, (c >> 1u) & 1u, (c >> 2u) & 1u);
-      bits |= gamer_pack_grad(gamer_fast_hash(iu + o)) << (4u * c);
-    }
-    return bits;
-  }
-  let lo = vec3u(ic) * 1664525u + 1013904223u;
-  let hi = lo + vec3u(1664525u);
-  for (var c = 0u; c < 8u; c++) {
-    let corner = (vec3u(c) & vec3u(1u, 2u, 4u)) != vec3u(0u);
-    let g = gamer_mix(select(lo, hi, corner));
-    bits |= gamer_pack_grad(g) << (4u * c);
-  }
-  return bits;
-}
-
-fn gamer_eval_packed(bits: u32, f: vec3f, u: vec3f) -> f32 {
-  var n = 0.0;
-  for (var c = 0u; c < 8u; c++) {
-    let corner = (vec3u(c) & vec3u(1u, 2u, 4u)) != vec3u(0u);
-    let code = (bits >> (4u * c)) & 0xFu;
-    let w = select(1.0 - u, u, corner);
-    let d = f - select(vec3f(0.0), vec3f(1.0), corner);
-    let a = select(d.x, d.y, (code & 8u) != 0u);
-    let b = select(d.z, d.y, (code & 4u) != 0u);
-    let pr = select(a, -a, (code & 1u) != 0u) + select(b, -b, (code & 2u) != 0u);
-    n += w.x * w.y * w.z * pr;
-  }
-  return n;
-}
-
-fn gamer_noise_oct(p: vec3f, k: u32) -> f32 {
-  if (RW_CELL_CACHE && k < 2u) {
-    let cell = floor(p);
-    let ic = vec3i(cell);
-    let f = p - cell;
-    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    if (k == 0u) {
-      if ((gc_valid & 1u) == 0u || any(ic != gc_c0)) {
-        gc_c0 = ic;
-        gc_g0 = gamer_cell_pack(ic);
-        gc_valid |= 1u;
-      }
-      return gamer_eval_packed(gc_g0, f, u);
-    } else {
-      if ((gc_valid & 2u) == 0u || any(ic != gc_c1)) {
-        gc_c1 = ic;
-        gc_g1 = gamer_cell_pack(ic);
-        gc_valid |= 2u;
-      }
-      return gamer_eval_packed(gc_g1, f, u);
-    }
-  }
+fn gamer_noise_oct(p: vec3f) -> f32 {
   if (RW_FAST_HASH) { return gamer_noise_fast(p); }
   return gamer_noise(p);
 }
@@ -305,7 +234,7 @@ fn gamer_band(q: vec3f, fp: vec2f, stretch: f32, b: u32, f0: f32) -> GamerBand {
     if (w.x > 0.0) {
       resolved.x = true;
       resolved.y = resolved.y || w.y > 0.;
-      sum += w * ak * gamer_noise_oct(GAMER_ROT[k] * (q * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz, k);
+      sum += w * ak * gamer_noise_oct(GAMER_ROT[k] * (q * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz);
     }
     frequency *= scale.y * GAMER_LAC[k];
   }

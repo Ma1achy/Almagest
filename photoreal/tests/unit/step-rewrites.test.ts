@@ -24,14 +24,14 @@ function lcg(seed: number) {
 }
 
 describe('step-rewrites verification', () => {
-  test('Item 4: sheet_fast conserves unit integral and fixes tail cancellation', () => {
-    const fn = stellarField.match(/fn sheet_fast[\s\S]*?\n\}/)![0];
+  test('Item 4: sheet conserves unit integral and fixes tail cancellation', () => {
+    const fn = stellarField.match(/fn sheet\([\s\S]*?\n\}/)![0];
     for (const dz of [0.005, 0.01, 0.05, 0.25]) {
       const code = `${fn}
 @group(0) @binding(0) var<storage, read_write> result: array<f32>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) gid: vec3u) {
   let dz = ${dz};
-  result[gid.x] = dz * sheet_fast((f32(gid.x) - 63.75) * dz, 0.02, dz);
+  result[gid.x] = dz * sheet((f32(gid.x) - 63.75) * dz, 0.02, dz);
 }`;
       const result = new Float32Array(128);
       new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 128, { 0: [result] });
@@ -41,7 +41,7 @@ describe('step-rewrites verification', () => {
     const tailCode = `${fn}
 @group(0) @binding(0) var<storage, read_write> result: array<f32>;
 @compute @workgroup_size(1) fn main() {
-  result[0] = sheet_fast(8.0, 1.0, 0.01);
+  result[0] = sheet(8.0, 1.0, 0.01);
 }`;
     const tail = new Float32Array(1);
     new WgslExec(new WgslParser().parse(tailCode)).dispatchWorkgroups('main', 1, { 0: [tail] });

@@ -14,7 +14,6 @@ import { stellarPattern, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
 import { VtHost, type VtSceneInput } from './volume/host';
-import { defaultStepRewrites, marchRewriteConstants, STEP_REWRITE_COMPACT_MEM } from './step-rewrites';
 
 export const DV_N = 128;
 export const DV_NZ = 64;
@@ -148,8 +147,6 @@ export class DustVolume {
   private obsNow: Float32Array | null = null;
   private volNow: Float32Array | null = null;
   private pendingScene: VtSceneInput | null = null;
-  /** Per-step march rewrite bitmask (0 = exact base f3835eb7 behavior). */
-  stepRewrites = defaultStepRewrites();
   /** Telemetry runs: count spans, samples and step caps (VT_FLAG_COUNT). */
   vtCount = false;
   /** The stellar grid has deposited at least once (its regions light the tree). */
@@ -451,13 +448,13 @@ export class DustVolume {
     const dev = this.device!;
     if (this.marchBgs.length) return;
     if (!this.vt) {
-      this.vt = new VtHost(dev, this.tile!, turbulence, repeat, (this.stepRewrites & STEP_REWRITE_COMPACT_MEM) !== 0);
+      this.vt = new VtHost(dev, this.tile!, turbulence, repeat);
       this.vt.onReady = () => globalThis.dispatchEvent?.(new Event('rosse:vt-ready'));
       if (this.pendingScene) this.vt.setScene(this.pendingScene);
       const module = dev.createShaderModule({ code: this.marchCode, label: 'dust march' });
       this.marchPipe = dev.createComputePipeline({
         layout: dev.createPipelineLayout({ bindGroupLayouts: [this.marchLayout!, this.vt.layout, this.bandLayout!] }),
-        compute: { module, entryPoint: 'main', constants: marchRewriteConstants(this.stepRewrites) },
+        compute: { module, entryPoint: 'main' },
       });
       this.froxelPipe = dev.createComputePipeline({
         layout: dev.createPipelineLayout({ bindGroupLayouts: [this.froxelLayout!, this.vt.layout] }),

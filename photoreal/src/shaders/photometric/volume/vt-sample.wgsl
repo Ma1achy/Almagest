@@ -17,15 +17,6 @@
 // #import ./vt-neb.wgsl
 // #import ./dust-ir.wgsl
 
-// Item 1 toggle: guard solar-layer, halo, and nebular exp() with real branches and reuse sech2(d, h.x).
-override RW_SOLAR_BRANCH: bool = false;
-// Item 2 toggle: skip dead t_c2 brick reads in the march and share r/u/gas_row between vt_heights and vt_gas_direct.
-override RW_DEAD_WORK: bool = false;
-// Item 6 toggle: lean march sampler, hoisted span page UVW, compact hit list, shorter live ranges.
-override RW_REGS: bool = false;
-// Item 8 toggle: drop c0/c2 atlases and store halo-only c1 as r16float (channel .x instead of .y).
-override RW_COMPACT_MEM: bool = false;
-
 struct VtRay {
   o: vec3f, t0: f32,       // camera-relative origin; entry t
   d: vec3f, t1: f32,       // un-normalised direction (axial t, as live; d_len = |d|); exit t
@@ -76,7 +67,6 @@ var<private> vt_sys_row: u32;
 fn vt_load(sys: u32) {
   if (sys == vt_loaded) { return; }
   vt_loaded = sys;
-  if (RW_CELL_CACHE) { gamer_cache_reset(); }
   let r = vt_systems[sys].tables.x;
   vt_sys_row = r;
   // Field by field (the WGSL interpreter in the unit tests drops array-valued constructor args).
@@ -257,11 +247,10 @@ fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights 
 
 // ------------------------------------------------------------ bricks
 // Every atlas read goes through these two (tests substitute CPU trilinear).
-// i: 1 C1, 2 C2, 3 L0, 4 L1 (C0 is fill-side only, not bound).
+// i: 1 C1 (halo-only r16float), 3 L0, 4 L1 (C0/C2 removed).
 fn vt_atlas(i: u32, uvw: vec3f) -> vec4f {
   switch i {
     case 1u: { return textureSampleLevel(t_c1, s_vt, uvw, 0.0); }
-    case 2u: { return textureSampleLevel(t_c2, s_vt, uvw, 0.0); }
     case 3u: { return textureSampleLevel(t_l0, s_vt, uvw, 0.0); }
     default: { return textureSampleLevel(t_l1, s_vt, uvw, 0.0); }
   }
@@ -299,26 +288,16 @@ fn vt_dust_owner(n0: u32) -> u32 {
   return VT_NONE;
 }
 
-struct VtDustTexels { c0: vec4f, c1: vec4f, c2: vec4f }
-fn vt_fetch_dust(n: u32, pl: vec3f) -> VtDustTexels {
+fn vt_fetch_dust(n: u32, pl: vec3f) -> f32 {
   let o = vt_dust_owner(n);
-  if (o == VT_NONE) { return VtDustTexels(vec4f(0.0), vec4f(0.0), vec4f(0.0, 1.0, 0.0, 0.0)); }
+  if (o == VT_NONE) { return 0.0; }
   return vt_read_page(vt_nodes[o], pl);
 }
 
-fn vt_read_page(node: VtNode, pl: vec3f) -> VtDustTexels {
+fn vt_read_page(node: VtNode, pl: vec3f) -> f32 {
   let uvw = vt_uvw(node.dust, node, pl, vt_atlas_dims(1u));
-  let s = node.scale_dust;
-  let c1 = vt_atlas(1u, uvw);
-  if (RW_DEAD_WORK || RW_COMPACT_MEM) {
-    // Only circumgalactic halo is read by the march (c1.x when r16float compact, c1.y when rgba16float).
-    let halo = select(c1.y, c1.x, RW_COMPACT_MEM) * s;
-    return VtDustTexels(vec4f(0.0), vec4f(0.0, halo, 0.0, 0.0), vec4f(0.0));
-  }
-  let ju = vt_tables[vt_sys_row + 14u].y;
-  // C0 (sheet amplitudes) and C2.xy (d, h multiplier) are fill-side only: the
-  // node bounds. The sampler reads them from the gas maps (vt_gas_direct).
-  return VtDustTexels(vec4f(0.0), vec4f(c1.xy * s, c1.zw * (s * ju)), vt_atlas(2u, uvw));
+  // C1 is halo-only r16float (channel .x).
+  return vt_atlas(1u, uvw).x * node.scale_dust;
 }
 
 fn vt_light_owner(n0: u32) -> u32 {
@@ -401,11 +380,8 @@ struct VtCavity { f: f32, blend: f32, wall: f32, sol: vec4f, plane: f32, h: vec3
 // halo over this profile, so coarse bricks carry its vertical shape exactly.
 fn vt_halo_profile(sys: u32, pl: vec3f) -> f32 {
   let r = vt_tables[vt_systems[sys].tables.x + 15u];
-  if (RW_SOLAR_BRANCH) {
-    if (r.z <= 0.0) { return 1.0; }
-    return exp(-abs(pl.z - r.y) / r.z);
-  }
-  return select(1.0, exp(-abs(pl.z - r.y) / max(r.z, 1e-6)), r.z > 0.0);
+  if (r.z <= 0.0) { return 1.0; }
+  return exp(-abs(pl.z - r.y) / r.z);
 }
 
 // The halo's ellipsoid (system row 15: x in-plane semi-axis about the local
@@ -688,25 +664,16 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     var halo_c1 = 0.0;
     if (direct) {
       let uvw = pc.base + clamp(rel, vec3f(0.0), vec3f(1.0)) * pc.step;
-      let c1v = vt_atlas(1u, uvw);
-      halo_c1 = select(c1v.y, c1v.x, RW_COMPACT_MEM) * pc.scale;
+      halo_c1 = vt_atlas(1u, uvw).x * pc.scale;
     } else {
-      halo_c1 = vt_fetch_dust(n, pl).c1.y;
+      halo_c1 = vt_fetch_dust(n, pl);
     }
     if (w > 0.0) {
-      halo_c1 = mix(halo_c1, vt_fetch_dust(up, pl).c1.y, w);
+      halo_c1 = mix(halo_c1, vt_fetch_dust(up, pl), w);
     }
-    var hs: VtHeights;
-    var gd: VtGasDirect;
-    if (RW_DEAD_WORK) {
-      let gh = vt_gas_direct_with_heights(sys, pl, fpl);
-      gd = gh.gd;
-      hs = gh.hs;
-    } else {
-      hs = vt_heights(pl);
-      vt_hint = vec3f(1e30, 1e30, min(hs.h.x, min(hs.h.y, hs.h.z)));
-      gd = vt_gas_direct(sys, pl, fpl);
-    }
+    let gh = vt_gas_direct_with_heights(sys, pl, fpl);
+    let gd = gh.gd;
+    let hs = gh.hs;
     bound = min(bound, max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x));
     let d = gd.d;
     let h = hs.h;
@@ -718,22 +685,14 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
       phi = pair.x;
       detail = pair.x / max(1e-3, pair.y);
     }
-    if (RW_SOLAR_BRANCH) {
-      let s0 = vt_sech2(d, h.x);
-      let w_map = phi * (1.0 - cav.blend);
-      var ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * w_map;
-      if (cav.blend > 0.0) {
-        let lay = vt_solar_layer(cav, pl.z, h.w) * detail;
-        ksum += lay.x + lay.y + lay.z + lay.w;
-      }
-      kd += ksum * (cav.f * lw) + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
-    } else {
-      let kap = vec4f(gd.a.x * vt_sech2(d, h.x), gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * (phi * (1.0 - cav.blend));
-      let lay = select(vec4f(0.0), vt_solar_layer(cav, pl.z, h.w) * detail, cav.blend > 0.0);
-      let ks = (kap + lay) * (cav.f * lw);
-      kd += ks.x + ks.y + ks.z + ks.w + gd.clumped * vt_sech2(d, h.x) * phi * (1.0 - cav.blend) * cav.f * lw;
-      kd += halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
+    let s0 = vt_sech2(d, h.x);
+    let w_map = phi * (1.0 - cav.blend);
+    var ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * w_map;
+    if (cav.blend > 0.0) {
+      let lay = vt_solar_layer(cav, pl.z, h.w) * detail;
+      ksum += lay.x + lay.y + lay.z + lay.w;
     }
+    kd += ksum * (cav.f * lw) + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
     if ((mask & VT_NEB) != 0u) {
       let l3 = lw * lw * lw;
       neb += vec2f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3);
@@ -785,32 +744,18 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       }
     }
     if ((mask & (VT_DUST | VT_NEB)) != 0u) {
-      var b: VtDustTexels;
-      if (direct) { b = vt_read_page(page, pl); }
-      else { b = vt_fetch_dust(n, pl); }
+      var halo_c1 = 0.0;
+      if (direct) { halo_c1 = vt_read_page(page, pl); }
+      else { halo_c1 = vt_fetch_dust(n, pl); }
       if (w > 0.0) {
-        let a = vt_fetch_dust(up, pl);
-        if (RW_DEAD_WORK) {
-          b.c1.y = mix(b.c1.y, a.c1.y, w);
-        } else {
-          b = VtDustTexels(mix(b.c0, a.c0, w), mix(b.c1, a.c1, w), mix(b.c2, a.c2, w));
-        }
+        halo_c1 = mix(halo_c1, vt_fetch_dust(up, pl), w);
       }
-      var hs: VtHeights;
-      var gd: VtGasDirect;
-      if (RW_DEAD_WORK) {
-        let gh = vt_gas_direct_with_heights(sys, pl, fpl);
-        gd = gh.gd;
-        hs = gh.hs;
-      } else {
-        hs = vt_heights(pl);
-        vt_hint = vec3f(1e30, 1e30, min(hs.h.x, min(hs.h.y, hs.h.z)));
-        gd = vt_gas_direct(sys, pl, fpl);
-      }
+      let gh = vt_gas_direct_with_heights(sys, pl, fpl);
+      let gd = gh.gd;
+      let hs = gh.hs;
       bound=min(bound,max(vt_hint.z*vt_hint.y,0.5*vt_hint.x));
       let d = gd.d;
       let h = hs.h;
-      let m = 1.0;
       let cav = vt_cavity(s.node[k], pl);
       // Phi multiplies the map's share ((1 - blend) x the bricks); inside the
       // Local Bubble's blend radius the plane-parallel solar layer's share keeps only
@@ -825,28 +770,19 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       }
       if (k == 0u) { x.phi = vec2f(mix(phi, detail, cav.blend), phi); }
       if ((mask & VT_DUST) != 0u) {
-        if (RW_SOLAR_BRANCH) {
-          let s0 = vt_sech2(d, h.x);
-          let w_map = phi * (1.0 - cav.blend);
-          let kap = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * w_map;
-          var layer = vec4f(0.0);
-          if (cav.blend > 0.0) { layer = vt_solar_layer(cav, pl.z, hs.h.w) * detail; }
-          x.kappa += (kap + layer) * (cav.f * lw);
-          x.kappa_clumped += gd.clumped * s0 * w_map * cav.f * lw;
-          x.kappa_halo += b.c1.y * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
-        } else {
-          let kap = vec4f(gd.a.x * vt_sech2(d, h.x), gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * (phi * (1.0 - cav.blend));
-          let layer = select(vec4f(0.0), vt_solar_layer(cav, pl.z, hs.h.w) * detail, cav.blend > 0.0);
-          x.kappa += (kap + layer) * (cav.f * lw);
-          x.kappa_clumped += gd.clumped * vt_sech2(d, h.x) * phi * (1.0 - cav.blend) * cav.f * lw;
-          // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).
-          x.kappa_halo += b.c1.y * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
-        }
+        let s0 = vt_sech2(d, h.x);
+        let w_map = phi * (1.0 - cav.blend);
+        let kap = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * w_map;
+        var layer = vec4f(0.0);
+        if (cav.blend > 0.0) { layer = vt_solar_layer(cav, pl.z, hs.h.w) * detail; }
+        x.kappa += (kap + layer) * (cav.f * lw);
+        x.kappa_clumped += gd.clumped * s0 * w_map * cav.f * lw;
+        // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).
+        x.kappa_halo += halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
       }
       if ((mask & VT_NEB) != 0u) {
         let l3 = lw * lw * lw;
-        x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig * m) * l3, 0.0, 0.0);
-        if (!RW_DEAD_WORK && k == 0u) { x.neb = vec4f(x.neb.xy, b.c2.w, b.c2.z); }
+        x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3, 0.0, 0.0);
       }
     }
     if ((mask & VT_LIGHT) != 0u && k == 0u) {
@@ -1012,7 +948,7 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
     let lv = i32(floor(vt_level(fpl, sys)));
     let n = vt_locate(sys, s.node[k], pm, lv);
     if (n == VT_NONE) { continue; }
-    let b = vt_fetch_dust(n, pm);
+    let halo_c1 = vt_fetch_dust(n, pm);
     let gm = vt_gas_direct(sys, pm, fpl);
     let da = vt_gas_direct(sys, ol + dl * ta, fpl).d;
     let db = vt_gas_direct(sys, ol + dl * tb, fpl).d;
@@ -1049,7 +985,7 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
     if (cv.blend > 0.0) {
       lay = (vt_solar_layer(cv, (ol + dl * ta).z, hs.h.w) + 4.0 * vt_solar_layer(cv, pm.z, hs.h.w) + vt_solar_layer(cv, (ol + dl * tb).z, hs.h.w)) * (len / 6.0);
     }
-    col += ((gm.a * f + vec4f(gm.clumped * f.x, 0.0, 0.0, 0.0)) * (1.0 - cv.blend) + lay) * cav + vec4f(0.0, 0.0, 0.0, b.c1.y * len * hp / 6.0);
+    col += ((gm.a * f + vec4f(gm.clumped * f.x, 0.0, 0.0, 0.0)) * (1.0 - cv.blend) + lay) * cav + vec4f(0.0, 0.0, 0.0, halo_c1 * len * hp / 6.0);
   }
   return col;
 }

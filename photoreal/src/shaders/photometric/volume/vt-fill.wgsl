@@ -234,34 +234,18 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
   // f16 holds up to 65504: map the brick maximum to 1024 (about 1e-3 relative below it).
   let scale = select(1.0, amax / 1024.0, amax > 0.0);
   let inv = 1.0 / scale;
-  // Pass 3: encode staging rows (r16float halo-only C1 when RW_COMPACT_MEM, else rgba16float C0, C1, C2).
-  if (RW_COMPACT_MEM) {
-    let s0 = ji * VT_STAGE_BRICK_U32;
-    let half_row = VT_STORED / 2u;
-    let half_count = half_row * VT_STORED * nz;
-    for (var pair = li; pair < half_count; pair += 64u) {
-      let xp = pair % half_row;
-      let yz = pair / half_row;
-      let t0 = yz * VT_STORED + 2u * xp;
-      let h0 = f_acc[acc0 + t0 * VT_ACC_TEXEL + 5u] * inv;
-      let h1 = f_acc[acc0 + (t0 + 1u) * VT_ACC_TEXEL + 5u] * inv;
-      let o = yz * (VT_STAGE_ROW_BYTES / 4u) + xp;
-      f_staging[s0 + o] = pack2x16float(vec2f(h0, h1));
-    }
-  } else {
-    let s0 = ji * 3u * VT_STAGE_BRICK_U32;
-    for (var t = li; t < count; t += 64u) {
-      let b = acc0 + t * VT_ACC_TEXEL;
-      let x = t % VT_STORED;
-      let yz = t / VT_STORED;   // y + 18 z: row index
-      let o = yz * (VT_STAGE_ROW_BYTES / 4u) + 2u * x;
-      let c0 = vec4f(f_acc[b], f_acc[b + 1u], f_acc[b + 2u], f_acc[b + 3u]) * inv;
-      let c1 = vec4f(f_acc[b + 4u] * inv, f_acc[b + 5u] * inv, 0.0, 0.0);
-      let c2 = vec4f(f_acc[b + 8u], f_acc[b + 9u], f_acc[b + 10u], 0.0);
-      f_staging[s0 + o] = pack2x16float(c0.xy); f_staging[s0 + o + 1u] = pack2x16float(c0.zw);
-      f_staging[s0 + VT_STAGE_BRICK_U32 + o] = pack2x16float(c1.xy); f_staging[s0 + VT_STAGE_BRICK_U32 + o + 1u] = pack2x16float(c1.zw);
-      f_staging[s0 + 2u * VT_STAGE_BRICK_U32 + o] = pack2x16float(c2.xy); f_staging[s0 + 2u * VT_STAGE_BRICK_U32 + o + 1u] = pack2x16float(c2.zw);
-    }
+  // Pass 3: encode staging rows (r16float halo-only C1).
+  let s0 = ji * VT_STAGE_BRICK_U32;
+  let half_row = VT_STORED / 2u;
+  let half_count = half_row * VT_STORED * nz;
+  for (var pair = li; pair < half_count; pair += 64u) {
+    let xp = pair % half_row;
+    let yz = pair / half_row;
+    let t0 = yz * VT_STORED + 2u * xp;
+    let h0 = f_acc[acc0 + t0 * VT_ACC_TEXEL + 5u] * inv;
+    let h1 = f_acc[acc0 + (t0 + 1u) * VT_ACC_TEXEL + 5u] * inv;
+    let o = yz * (VT_STAGE_ROW_BYTES / 4u) + xp;
+    f_staging[s0 + o] = pack2x16float(vec2f(h0, h1));
   }
   if (li == 0u) {
     let kmax = bitcast<f32>(atomicLoad(&wg_max[1]));

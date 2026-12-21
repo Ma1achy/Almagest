@@ -46,10 +46,10 @@ export class VtFill {
   private staging: GPUBuffer;
   private acc: GPUBuffer;
   ready: Promise<void>;
-  constructor(private device: GPUDevice, private pool: VtPool, private compact = pool.compact) {
+  constructor(private device: GPUDevice, private pool: VtPool) {
     const S = GPUBufferUsage.STORAGE;
     this.jobs = device.createBuffer({ label: 'vt fill jobs', size: 16 * VT_FILL_BATCH, usage: S | GPUBufferUsage.COPY_DST });
-    this.staging = device.createBuffer({ label: 'vt fill staging', size: (compact ? 1 : 3) * STAGE_BRICK_BYTES * VT_FILL_BATCH, usage: S | GPUBufferUsage.COPY_SRC });
+    this.staging = device.createBuffer({ label: 'vt fill staging', size: STAGE_BRICK_BYTES * VT_FILL_BATCH, usage: S | GPUBufferUsage.COPY_SRC });
     this.acc = device.createBuffer({ label: 'vt fill acc', size: (ACC_JOB_BYTES + 16) * VT_FILL_BATCH, usage: S });
     const module = device.createShaderModule({ code: VT_FILL_WGSL, label: 'vt-fill' });
     const C = GPUShaderStage.COMPUTE;
@@ -62,7 +62,7 @@ export class VtFill {
     this.bglApply = device.createBindGroupLayout({ label: 'vt apply g0', entries: [ro(0), rw(10), rw(11)] });
     this.ready = Promise.all([
       device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.bgl0, this.bgl1] }),
-        compute: { module, entryPoint: 'fill_dust', constants: { RW_COMPACT_MEM: compact ? 1 : 0 } }, label: 'vt fill_dust' }),
+        compute: { module, entryPoint: 'fill_dust' }, label: 'vt fill_dust' }),
       device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.bglApply] }),
         compute: { module, entryPoint: 'vt_node_apply' }, label: 'vt node_apply' }),
     ]).then(([f, a]) => { this.fillPipe = f; this.applyPipe = a; });
@@ -105,15 +105,9 @@ export class VtFill {
         const slot = j.slot & VT_SLOT_MASK, flat = (j.slot & VT_FLAT) !== 0, sub = (j.slot >>> VT_SUB_SHIFT) & 3;
         const o = this.pool.origin({ group: 'dust', slot, sub, flat });
         const depth = flat ? VT_FLAT_STORED_Z : VT_STORED;
-        if (this.compact) {
-          enc.copyBufferToTexture(
-            { buffer: this.staging, offset: i * STAGE_BRICK_BYTES, bytesPerRow: 256, rowsPerImage: VT_STORED },
-            { texture: this.pool.c1, origin: o }, [VT_STORED, VT_STORED, depth]);
-        } else {
-          [this.pool.c0!, this.pool.c1, this.pool.c2!].forEach((t, a) => enc.copyBufferToTexture(
-            { buffer: this.staging, offset: (3 * i + a) * STAGE_BRICK_BYTES, bytesPerRow: 256, rowsPerImage: VT_STORED },
-            { texture: t, origin: o }, [VT_STORED, VT_STORED, depth]));
-        }
+        enc.copyBufferToTexture(
+          { buffer: this.staging, offset: i * STAGE_BRICK_BYTES, bytesPerRow: 256, rowsPerImage: VT_STORED },
+          { texture: this.pool.c1, origin: o }, [VT_STORED, VT_STORED, depth]);
       });
     }
   }

@@ -5,11 +5,6 @@
 // #import ./stellar-field.wgsl
 // #import ./volume/vt-sample.wgsl
 
-// Item 3 toggle: algebraic dv_level_w (no log2/exp2) and per-ray hoisted dv_froxel.
-override RW_LEVEL_FROXEL: bool = false;
-// Item 5 toggle: incremental transmittance m_trans *= exp(-k_ext * dtau) instead of recomputing exp(-k_ext * m_tau).
-override RW_TRANS: bool = false;
-
 // Half-resolution front-to-back march. Dust, gas, scattered light and dust
 // IR are read through the VolumeSampler (volume/vt-sample.wgsl, group 1):
 // the sparse brick tree's spans (vt_next skips empty nodes), the sampler's
@@ -111,16 +106,10 @@ fn dv_froxel_range() -> vec2f {
 var<private> dv_fr: vec2f;
 var<private> dv_fr_uv: vec2f;
 var<private> dv_fr_log: vec2f;
-fn dv_froxel(xh: vec2f, t: f32) -> vec3f {
-  if (RW_LEVEL_FROXEL) {
-    let a = max(t + obs.screen_cfg.z, dv_fr.x);
-    let w = log2(a) * dv_fr_log.x + dv_fr_log.y;
-    return textureSampleLevel(t_froxel, s_lv, vec3f(dv_fr_uv, w), 0.0).xyz;
-  }
-  let dims = vec3f(textureDimensions(t_froxel));
+fn dv_froxel(t: f32) -> vec3f {
   let a = max(t + obs.screen_cfg.z, dv_fr.x);
-  let w = log(a / dv_fr.x) / log(dv_fr.y / dv_fr.x);
-  return textureSampleLevel(t_froxel, s_lv, vec3f(xh / (u_acc.cfg.z * dims.xy), w), 0.0).xyz;
+  let w = log2(a) * dv_fr_log.x + dv_fr_log.y;
+  return textureSampleLevel(t_froxel, s_lv, vec3f(dv_fr_uv, w), 0.0).xyz;
 }
 
 // The finest level holding light bricks (volume/host.ts VT_LIGHT_LEVEL; a unit test pins it).
@@ -203,26 +192,18 @@ fn star_emis(p: vec3f, fp: f32) -> vec3f {
   }
   return j;
 }
-fn star_local(p: vec3f,fp:f32)->vec3f {
+fn star_local(p: vec3f, fp: f32) -> vec3f {
   let r = clips[stellar_sys].cfg.w;
   var surf = vec2f(0.0);
-  if (RW_STELLAR) {
-    let h = max(0.01, clips[stellar_sys].disc.w);
-    let rw = max(length(p.xy) - 1.0, 0.0);
-    let max_warp = abs(clips[stellar_sys].shape.z) * 0.1 * rw * rw;
-    if (abs(p.z) < 6.0 * h + fp + max_warp) {
-      let uv = (p.xy / r + 1.0) * 0.5;
-      if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
-        let n = f32(textureDimensions(t_star).x);
-        surf = textureSampleLevel(t_star, s_star, uv, i32(stellar_sys), log2(max(fp * n / (2.0 * r), 1.0))).xy;
-      }
+  let h = max(0.01, clips[stellar_sys].disc.w);
+  let rw = max(length(p.xy) - 1.0, 0.0);
+  let max_warp = abs(clips[stellar_sys].shape.z) * 0.1 * rw * rw;
+  if (abs(p.z) < 6.0 * h + fp + max_warp) {
+    let uv = (p.xy / r + 1.0) * 0.5;
+    if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
+      let n = f32(textureDimensions(t_star).x);
+      surf = textureSampleLevel(t_star, s_star, uv, i32(stellar_sys), log2(max(fp * n / (2.0 * r), 1.0))).xy;
     }
-    return stellar_emissivity(p, fp, fp, surf);
-  }
-  let n = f32(textureDimensions(t_star).x);
-  let uv = (p.xy / r + 1.0) * 0.5;
-  if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
-    surf = textureSampleLevel(t_star, s_star, uv, i32(stellar_sys),log2(max(fp * n / (2.0 * r), 1.0))).xy;
   }
   return stellar_emissivity(p, fp, fp, surf);
 }
@@ -251,20 +232,11 @@ fn dv_level_w(p:vec3f)->f32{
 }
 fn local_level(i:u32,p:vec3f)->f32{
   let q = abs(p);
-  let base = 61.44 * clips[i].lv[0].w;
-  if (RW_LEVEL_FROXEL) {
-    let inv_base = 1.0 / base;
-    let uz = 4.0 * q.z * inv_base;
-    let dz = min(uz, sqrt(8.0 * uz));
-    let uxy = max(q.x, q.y) * inv_base;
-    return clips[i].lv[0].w * clamp(max(uxy, dz), 1.0, 32.0);
-  }
-  let height = log2(max(1e-6, 4. * q.z / base));
-  let depth = min(height, .5 * (height + 3.));
-  // Continuous in the level (a whole level's jump draws a seam where the
-  // step and the GAMER filter halve).
-  let level = clamp(max(log2(max(1e-6, max(q.x, q.y) / base)), depth), 0., f32(DV_LEVELS - 1u));
-  return clips[i].lv[0].w * exp2(level);
+  let inv_base = 1.0 / (61.44 * clips[i].lv[0].w);
+  let uz = 4.0 * q.z * inv_base;
+  let dz = min(uz, sqrt(8.0 * uz));
+  let uxy = max(q.x, q.y) * inv_base;
+  return clips[i].lv[0].w * clamp(max(uxy, dz), 1.0, 32.0);
 }
 
 // Starlight across a gap with no dust (before, between and after the dust
@@ -276,42 +248,21 @@ fn local_level(i:u32,p:vec3f)->f32{
 // fraction of the step (as the dust samples are).
 fn star_gap(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, jitter: f32) -> vec3f {
   if (end <= begin) { return vec3f(0); }
-  let n = u32(clips[0].cfg.x);
   let fp_rate = 2. * d_len / obs.reserved0.y;
-  let xy_speed = length(dir.xy);
-  let k = obs.k_ext_flags.xyz;
-  let gap_trans = select(vec3f(1.0), m_trans, RW_TRANS);
+  let gap_trans = m_trans;
   var j = vec3f(0);
   var t = begin;
   for (var i = 0u; i < DV_MAX_STEPS && t < end; i++) {
     let fp = max(t + obs.screen_cfg.z, 0.) * fp_rate;
-    if (!RW_REGS) {
-      let q = abs(eye + dir*t);
-      let xy = max(q.x,q.y);
-      // The z span grows as 2^level through level three, then as
-      // 2^(2*level-3).
-      let base = 61.44*clips[0].lv[0].w;
-      let height = log2(max(1e-6, 4.*q.z/base));
-      let depth = min(height, .5*(height+3.));
-      let level = clamp(ceil(max(log2(max(1e-6,xy/base)),depth)),0.,f32(n-1u));
-      let lam = max(level, log2(max(1e-6,fp/clips[0].lv[0].w)));
-      let l = min(u32(lam), n - 1u);
-      let speed = max(xy_speed, abs(dir.z)/dv_aspect(l,true));
-    }
     let step = max(2. * occ_grow(tau) * dv_level_w(eye+dir*t) / d_len, fp / d_len) * u_acc.cfg.y;
     let dt = min(step, end - t);
     let tm = t + jitter * dt;
     let add = star_emis(eye + dir * tm, max(fp, u_acc.cfg.x * dt * d_len)) * (dt * d_len);
     j += add;
-    if (RW_TRANS) {
-      dv_moment(add * gap_trans, tm);
-    } else {
-      dv_moment(add * exp(-k * tau), tm);
-    }
+    dv_moment(add * gap_trans, tm);
     t += dt;
   }
-  if (RW_TRANS) { return j * gap_trans; }
-  return j * exp(-k*tau);
+  return j * gap_trans;
 }
 
 // The column is independent of the observing filters. Radiance can
@@ -359,34 +310,25 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32, stars_inline: bool
     m_emis += star_gap(m_eye, m_dir, m_dlen, m_cursor, min(b, m_far), m_tau, m_jit);
     m_cursor = min(b, m_far);
   }
-  if (RW_TRANS) {
-    if (dtau > 0.0) {
-      let x = k_ext * dtau;
-      let step_t = exp(-min(x, vec3f(60.0)));
-      if (any(add != vec3f(0.0))) {
-        let small = vec3f(1.0) - 0.5 * x + (x * x) * 0.16666667;
-        let safe_x = max(x, vec3f(1e-4));
-        let phi = select((vec3f(1.0) - step_t) / safe_x, small, x < vec3f(1e-3));
-        let e = m_trans * phi * add;
-        m_emis += e;
-        dv_moment(e, tm);
-      }
-      m_trans *= step_t;
-    } else {
-      if (any(add != vec3f(0.0))) {
-        let e = m_trans * add;
-        m_emis += e;
-        dv_moment(e, tm);
-      }
-      return;
-    }
-  } else {
+  if (dtau > 0.0) {
+    let x = k_ext * dtau;
+    let step_t = exp(-min(x, vec3f(60.0)));
     if (any(add != vec3f(0.0))) {
-      let e = exp(-k_ext * m_tau) * dv_step_self(k_ext * dtau) * add;
+      let small = vec3f(1.0) - 0.5 * x + (x * x) * 0.16666667;
+      let safe_x = max(x, vec3f(1e-4));
+      let phi = select((vec3f(1.0) - step_t) / safe_x, small, x < vec3f(1e-3));
+      let e = m_trans * phi * add;
       m_emis += e;
       dv_moment(e, tm);
     }
-    if (dtau <= 0.0) { return; }
+    m_trans *= step_t;
+  } else {
+    if (any(add != vec3f(0.0))) {
+      let e = m_trans * add;
+      m_emis += e;
+      dv_moment(e, tm);
+    }
+    return;
   }
   let next = m_tau + dtau;
   if (m_tau <= 0.0) { m_start = a; }
@@ -410,29 +352,10 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32, stars_inline: bool
 
 // A compact complex has a normalized Gaussian chord and its own
 // catalogue SED. Its depth participates in the same front-to-back walk.
-fn m_hit(h: VtPrimHit, dust_on: f32, emit: bool) {
-  if (h.kind == VT_PRIM_CLUSTER) {
-    if (emit) {
-      let index = u32(vt_prims_buf[h.prim].params.y);
-      var tr: vec3f;
-      if (RW_TRANS) { tr = m_trans; }
-      else { tr = exp(-obs.k_ext_flags.xyz * m_tau); }
-      let e = tr * cluster_sed[2u * index].xyz * h.j_rec;
-      m_emis += e;
-      dv_moment(e, h.t);
-    }
-  } else {
-    m_screen(h.t, h.tau_v * dust_on);
-  }
-}
-
 fn m_hit_march(h: VtMarchHit, dust_on: f32, emit: bool) {
   if (h.tag != 0xFFFFFFFFu) {
     if (emit) {
-      var tr: vec3f;
-      if (RW_TRANS) { tr = m_trans; }
-      else { tr = exp(-obs.k_ext_flags.xyz * m_tau); }
-      let e = tr * cluster_sed[2u * h.tag].xyz * h.val;
+      let e = m_trans * cluster_sed[2u * h.tag].xyz * h.val;
       m_emis += e;
       dv_moment(e, h.t);
     }
@@ -444,7 +367,7 @@ fn m_hit_march(h: VtMarchHit, dust_on: f32, emit: bool) {
 // A named cloud: a screen at its closest approach.
 fn m_screen(tc: f32, dtau: f32) {
   if (dtau <= 0.0) { return; }
-  if (RW_TRANS) { m_trans *= exp(-min(obs.k_ext_flags.xyz * dtau, vec3f(60.0))); }
+  m_trans *= exp(-min(obs.k_ext_flags.xyz * dtau, vec3f(60.0)));
   let next = m_tau + dtau;
   if (m_tau <= 0.0) { m_start = tc; }
   let k0 = m_k;
@@ -550,21 +473,10 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     let pix = 2.0 / focal; // half-resolution footprint per unit range
     dv_fr = dv_froxel_range();
     let xh = vec2f(xp, yp) * 0.5;
-    if (RW_LEVEL_FROXEL) {
-      let fdims = vec2f(textureDimensions(t_froxel).xy);
-      dv_fr_uv = xh / (u_acc.cfg.z * fdims);
-      let inv_log = 1.0 / log2(dv_fr.y / dv_fr.x);
-      dv_fr_log = vec2f(inv_log, -log2(dv_fr.x) * inv_log);
-    }
-    // The stellar grid's slab (outermost stellar level).
-    if (!RW_REGS) {
-      let inv = 1.0 / select(dir, vec3<f32>(1e-12), abs(dir) < vec3<f32>(1e-12));
-      let sb = dv_grid(n - 1u, true);
-      let sa = (sb.xyz - eye) * inv;
-      let se = (sb.xyz + dv_cell(n - 1u, true) * vec3f(128,128,64) - eye) * inv;
-      let enter = min(sa, se);
-      let leave = max(sa, se);
-    }
+    let fdims = vec2f(textureDimensions(t_froxel).xy);
+    dv_fr_uv = xh / (u_acc.cfg.z * fdims);
+    let inv_log = 1.0 / log2(dv_fr.y / dv_fr.x);
+    dv_fr_log = vec2f(inv_log, -log2(dv_fr.x) * inv_log);
     m_cursor=1e20;
     m_far=-1e20;
     for(var i=0u;i<u32(clips[0].cfg.z);i++){
@@ -597,86 +509,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
       let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, stars_on);
       neb_hii = bitcast<vec3f>(vec3u(peak[0], peak[1], peak[2]));
       neb_dig = bitcast<vec3f>(vec3u(peak[3], peak[4], peak[5]));
-      if (RW_REGS) {
-        var mhits: VtMarchHits;
-        loop {
-          if (steps >= DV_MAX_STEPS || k_term * m_tau > term_tau) { break; }
-          let span = vt_next(&cur, false);
-          if (span.n == 0u) {
-            if (span.t1 >= ray.t1) { break; }
-            continue;
-          }
-          let len = span.t1 - span.t0;
-          let np = vt_prims_march(span, ray, &mhits);
-          let page = vt_nodes[span.node[0]];
-          let owner = page.dust & VT_SLOT_MASK;
-          if (m_lvl < 0 && owner != VT_NO_SLOT) {
-            m_lvl = max(vt_node_level(page) - vt_systems[span.sys[0]].root_lo.w, 0);
-          }
-          if (np == 0u && span.n == 1u && owner != VT_NO_SLOT &&
-              span.kappa_max * len * d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT) {
-            steps += 1u;
-            let col = vt_sheet_column(span, ray, span.t0, span.t1);
-            let c = col.x + col.y + col.z + col.w;
-            if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
-              let tm = span.t0 + jit.x * len;
-              m_interval(span.t0, span.t1, c * dust_on, dv_froxel(xh, tm) * c, tm, false);
-            }
-            continue;
-          }
-          if (m_cursor < min(span.t0, m_far)) {
-            m_emis += star_gap(eye, dir, d_len, m_cursor, min(span.t0, m_far), m_tau, jit.x);
-          }
-          m_cursor = max(m_cursor, min(span.t1, m_far));
-          let pc = vt_make_page_cache(page);
-          let s_n = span.n;
-          let s_sys = vec4u(span.sys[0], span.sys[1], span.sys[2], span.sys[3]);
-          let s_node = vec4u(span.node[0], span.node[1], span.node[2], span.node[3]);
-          let t_end = span.t1;
-          var t = span.t0;
-          world_direction = dir;
-          var vert = 1e30;
-          for (var k = 0u; k < s_n; k++) {
-            let j = s_sys[k]; vt_load(j);
-            let d = vt_dir_to_local(j, dir);
-            vert = min(vert, m_sheet_step(j, vt_to_local(j, eye) + d * t, d, span_fp(ray, t) * vt_local_per_world(j)));
-          }
-          var hi = 0u;
-          let inv_dlen = 1.0 / d_len;
-          while (t < t_end) {
-            if (steps >= DV_MAX_STEPS) { break; }
-            steps += 1u;
-            let fp = span_fp(ray, t);
-            let along = 1.4 * max(fp, dv_level_w(eye + dir * t));
-            let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-            let dt = min(step_t, t_end - t);
-            while (hi < np && mhits.hit[hi].t < t + dt) {
-              m_hit_march(mhits.hit[hi], dust_on, stars_on);
-              hi += 1u;
-            }
-            let tm = t + jit.x * dt;
-            let step_w = dt * d_len;
-            let fpg = max(fp, u_acc.cfg.x * step_w);
-            let pt = eye + dir * tm;
-            let ms = vt_sample_march(s_n, s_sys, s_node, pt, fpg, mask, pc);
-            vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
-            let kd = ms.kd;
-            var add = vec3f(0.0);
-            if (stars_on) { add = (star_emis(pt, fpg) + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
-            if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(xh, tm) * (kd * step_w); }
-            if (kd > 0.0 || stars_on) {
-              m_interval(t, t + dt, kd * step_w * dust_on, add, tm, true);
-              if (k_term * m_tau > term_tau) { break; }
-            }
-            t += dt;
-          }
-          while (hi < np) {
-            m_hit_march(mhits.hit[hi], dust_on, stars_on);
-            hi += 1u;
-          }
-        }
-      } else {
-      var hits: VtPrimHits;
+      var mhits: VtMarchHits;
       loop {
         if (steps >= DV_MAX_STEPS || k_term * m_tau > term_tau) { break; }
         let span = vt_next(&cur, false);
@@ -685,15 +518,12 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           continue;
         }
         let len = span.t1 - span.t0;
-        let np = vt_prims(span, ray, &hits);
+        let np = vt_prims_march(span, ray, &mhits);
         let page = vt_nodes[span.node[0]];
         let owner = page.dust & VT_SLOT_MASK;
         if (m_lvl < 0 && owner != VT_NO_SLOT) {
           m_lvl = max(vt_node_level(page) - vt_systems[span.sys[0]].root_lo.w, 0);
         }
-        // A span too thin to dim anything: its exact smooth column, and one
-        // jittered sample (no GAMER) for its scattered light and IR, scaled
-        // to that column (halo, cone and cirrus stay lit).
         if (np == 0u && span.n == 1u && owner != VT_NO_SLOT &&
             span.kappa_max * len * d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT) {
           steps += 1u;
@@ -701,59 +531,50 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           let c = col.x + col.y + col.z + col.w;
           if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
             let tm = span.t0 + jit.x * len;
-            // Its light per unit kappa times its column (halo, cone and cirrus stay lit).
-            m_interval(span.t0, span.t1, c * dust_on, dv_froxel(xh, tm) * c, tm, false);
+            m_interval(span.t0, span.t1, c * dust_on, dv_froxel(tm) * c, tm, false);
           }
           continue;
         }
-        let sys = span.sys[0];
-        let lw = vt_local_per_world(sys);
-        let ol = vt_to_local(sys, eye);
-        let dl = vt_dir_to_local(sys, dir);
-        // No gaps inside a dense span, even at a screen. Every step
-        // includes its own stars. If extinction terminates this span,
-        // the tail test also suppresses any subsequent stellar gap.
         if (m_cursor < min(span.t0, m_far)) {
           m_emis += star_gap(eye, dir, d_len, m_cursor, min(span.t0, m_far), m_tau, jit.x);
         }
         m_cursor = max(m_cursor, min(span.t1, m_far));
-        var hi = 0u;
+        let pc = vt_make_page_cache(page);
+        let s_n = span.n;
+        let s_sys = vec4u(span.sys[0], span.sys[1], span.sys[2], span.sys[3]);
+        let s_node = vec4u(span.node[0], span.node[1], span.node[2], span.node[3]);
+        let t_end = span.t1;
         var t = span.t0;
-        // Across the sheets: from the span's entry, then from each sample's
-        // own distance and crossing rate (vt_hint).
-        world_direction=dir; vt_hint_dl=dl;
+        world_direction = dir;
         var vert = 1e30;
-        for(var k=0u;k<span.n;k++){
-          let j=span.sys[k];vt_load(j);
-          let d=vt_dir_to_local(j,dir);
-          vert=min(vert,m_sheet_step(j,vt_to_local(j,eye)+d*t,d,span_fp(ray,t)*vt_local_per_world(j)));
+        for (var k = 0u; k < s_n; k++) {
+          let j = s_sys[k]; vt_load(j);
+          let d = vt_dir_to_local(j, dir);
+          vert = min(vert, m_sheet_step(j, vt_to_local(j, eye) + d * t, d, span_fp(ray, t) * vt_local_per_world(j)));
         }
-        while (t < span.t1) {
+        var hi = 0u;
+        let inv_dlen = 1.0 / d_len;
+        while (t < t_end) {
           if (steps >= DV_MAX_STEPS) { break; }
           steps += 1u;
           let fp = span_fp(ray, t);
-          // Along the ray: 1.4 grid voxels of the level here (or footprints,
-          // if larger); across the
-          // sheets: m_sheet_step. Never below a footprint.
           let along = 1.4 * max(fp, dv_level_w(eye + dir * t));
-          let step_t = max(min(along / d_len, vert), fp / d_len) * u_acc.cfg.y;
-          let dt = min(step_t, span.t1 - t);
-          while (hi < np && hits.hit[hi].t < t + dt) {
-            m_hit(hits.hit[hi], dust_on, stars_on);
+          let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
+          let dt = min(step_t, t_end - t);
+          while (hi < np && mhits.hit[hi].t < t + dt) {
+            m_hit_march(mhits.hit[hi], dust_on, stars_on);
             hi += 1u;
           }
           let tm = t + jit.x * dt;
           let step_w = dt * d_len;
-          // The field is filtered to a fraction of the step where that is
-          // wider than the footprint (an eighth on a resolved first frame,
-          // a thirty-third on frames that are averaged).
           let fpg = max(fp, u_acc.cfg.x * step_w);
-          let x = vt_sample_page(span, eye + dir * tm, fpg, mask, page, true);
+          let pt = eye + dir * tm;
+          let ms = vt_sample_march(s_n, s_sys, s_node, pt, fpg, mask, pc);
           vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
-          let kd = x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped + x.kappa_halo;
+          let kd = ms.kd;
           var add = vec3f(0.0);
-          if (stars_on) { add = (star_emis(eye + dir * tm, fpg) + neb_emit3(x.neb)) * step_w; }
-          if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(xh, tm) * (kd * step_w); }
+          if (stars_on) { add = (star_emis(pt, fpg) + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
+          if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
             m_interval(t, t + dt, kd * step_w * dust_on, add, tm, true);
             if (k_term * m_tau > term_tau) { break; }
@@ -761,10 +582,9 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           t += dt;
         }
         while (hi < np) {
-          m_hit(hits.hit[hi], dust_on, stars_on);
+          m_hit_march(mhits.hit[hi], dust_on, stars_on);
           hi += 1u;
         }
-      }
       }
     }
     if (m_cursor < m_far && k_term * m_tau <= term_tau) {
