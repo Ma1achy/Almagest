@@ -18,6 +18,71 @@ import { VtHost, type VtSceneInput } from './volume/host';
 export const DV_N = 128;
 export const DV_NZ = 64;
 export const DV_LEVELS = 6;
+/** Max 16x2 tiles per kernel-split stripe (773 * 4 * 24000 = 74.2 MiB < 128 MiB default WebGPU limit). */
+const KS_MAX_TILES = 24000;
+const KS_TILE_U32S = 773; // 1 tile_cls + 4 tile queues + 768 Tile-SoA m_cross[24]
+const KS_PREP_WGSL = /* wgsl */`
+struct KsWork {
+  cnt: array<u32, 4>,
+  num: array<u32, 4>,
+  pad: array<u32, 8>,
+  data: array<u32>,
+}
+@group(0) @binding(0) var<storage, read_write> ks: KsWork;
+@group(0) @binding(1) var<storage, read_write> ind: array<u32, 16>;
+
+var<workgroup> wg_cnt: array<vec4u, 64>;
+var<workgroup> wg_off: array<vec4u, 64>;
+
+// Deterministic 2D-ordered tile compaction: preserves exact 2D screen order
+// across all four tile queues with zero global atomics.
+@compute @workgroup_size(64)
+fn prep_scan(@builtin(local_invocation_index) li: u32) {
+  let n_tiles = ks.pad[0];
+  let stride = ks.pad[1];
+  let chunk = (n_tiles + 63u) / 64u;
+  let lo = min(li * chunk, n_tiles);
+  let hi = min(lo + chunk, n_tiles);
+  var c = vec4u(0u);
+  for (var i = lo; i < hi; i++) {
+    let cls = ks.data[i];
+    if (cls == 1u) { c.x += 1u; }
+    else if (cls == 2u) { c.y += 1u; }
+    else if (cls == 3u) { c.z += 1u; }
+    else if (cls == 4u) { c.w += 1u; }
+  }
+  wg_cnt[li] = c;
+  workgroupBarrier();
+  if (li == 0u) {
+    var acc = vec4u(0u);
+    for (var k = 0u; k < 64u; k++) {
+      wg_off[k] = acc;
+      acc += wg_cnt[k];
+    }
+    ks.num[0] = acc.x; ks.num[1] = acc.y; ks.num[2] = acc.z; ks.num[3] = acc.w;
+    for (var q = 0u; q < 4u; q++) {
+      ind[4u * q + 0u] = ks.num[q];
+      ind[4u * q + 1u] = 1u;
+      ind[4u * q + 2u] = 1u;
+      ind[4u * q + 3u] = 0u;
+    }
+  }
+  workgroupBarrier();
+  var off = wg_off[li];
+  for (var i = lo; i < hi; i++) {
+    let cls = ks.data[i];
+    if (cls == 1u) { ks.data[stride + off.x] = i; off.x += 1u; }
+    else if (cls == 2u) { ks.data[2u * stride + off.y] = i; off.y += 1u; }
+    else if (cls == 3u) { ks.data[3u * stride + off.z] = i; off.z += 1u; }
+    else if (cls == 4u) { ks.data[4u * stride + off.w] = i; off.w += 1u; }
+  }
+}
+`;
+
+function defaultKernelSplit(): boolean {
+  if (typeof location === 'undefined') return true;
+  return new URLSearchParams(location.search).get('kernelSplit') !== '0';
+}
 /** Star map texels a side and the light-group regions' column grid (stellar-source.wgsl SS_MAP, SS_COLS). */
 export const SS_MAP = 1024;
 export const SS_COLS = 256;
@@ -89,6 +154,20 @@ export class DustVolume {
   /** Band SEDs of the eight populations (peak[8..31]). */
   starPeak: GPUBuffer | null = null;
   private marchPipe: GPUComputePipeline | null = null;
+  private ksPipes: {
+    prepScan: GPUComputePipeline;
+    classify: GPUComputePipeline; light: GPUComputePipeline; dense1: GPUComputePipeline;
+    denseN: GPUComputePipeline; prim: GPUComputePipeline;
+  } | null = null;
+  private ksBandLayout: GPUBindGroupLayout | null = null;
+  private ksPrepBg: GPUBindGroup | null = null;
+  private ksWorkBuf: GPUBuffer | null = null;
+  private ksIndirectBuf: GPUBuffer | null = null;
+  private ksStripeBufs = new Map<string, { buf: GPUBuffer; bg: GPUBindGroup }>();
+  private ksStripeRows = 0;
+  private ksMaxTiles = 0;
+  /** Split the march by work (light / dense-no-prim / prim) via indirect dispatch. ON by default; ?kernelSplit=0 reverts to monolithic. */
+  kernelSplit = defaultKernelSplit();
   private spatialPipe: GPUComputePipeline | null = null;
   /** The 3 x 3 tent publishes from mean into the raster's set. */
   private tentBg: GPUBindGroup | null = null;
@@ -333,6 +412,7 @@ export class DustVolume {
       { binding: 33, visibility: C, storageTexture: { access: 'write-only', format: 'rgba16float', viewDimension: '3d' } },
     ] });
     this.bandLayout = device.createBindGroupLayout({ label: 'dust march band', entries: [buf(0, 'uniform')] });
+    this.ksBandLayout = device.createBindGroupLayout({ label: 'dust march ks band', entries: [buf(0, 'uniform'), buf(1, 'storage')] });
     this.spatialPipe = pipe(shaders.spatial);
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
       const b = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -417,8 +497,44 @@ export class DustVolume {
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     this.halfW = w;
     this.halfH = h;
+    this.ensureKsBuffers(w, h);
     this.invalidate();
     return true;
+  }
+
+  private ensureKsBuffers(w: number, h: number): void {
+    const dev = this.device;
+    if (!dev || !this.ksBandLayout) return;
+    const gx = Math.max(1, Math.ceil(w / 16));
+    const maxGy = Math.max(1, Math.floor(KS_MAX_TILES / gx));
+    const stripeRows = Math.min(h, maxGy * 2);
+    const maxTiles = Math.ceil((gx * Math.ceil(stripeRows / 2)) / 64) * 64;
+    if (this.ksWorkBuf && this.ksMaxTiles === maxTiles && this.ksStripeRows === stripeRows) return;
+    this.ksWorkBuf?.destroy();
+    this.ksIndirectBuf?.destroy();
+    for (const { buf } of this.ksStripeBufs.values()) buf.destroy();
+    this.ksStripeBufs.clear();
+    this.ksStripeRows = stripeRows;
+    this.ksMaxTiles = maxTiles;
+    const workBytes = 64 + KS_TILE_U32S * 4 * maxTiles;
+    this.ksWorkBuf = dev.createBuffer({ label: 'ks work', size: workBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    this.ksIndirectBuf = dev.createBuffer({ label: 'ks indirect', size: 64, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST });
+    this.ksPrepBg = null;
+  }
+
+  private ksStripeBg(y0: number, rows: number): GPUBindGroup {
+    const key = `${y0}:${rows}`;
+    const hit = this.ksStripeBufs.get(key);
+    if (hit) return hit.bg;
+    const dev = this.device!;
+    const buf = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    dev.queue.writeBuffer(buf, 0, Uint32Array.of(y0, rows, this.ksMaxTiles, this.halfW));
+    const bg = dev.createBindGroup({
+      layout: this.ksBandLayout!,
+      entries: [{ binding: 0, resource: { buffer: buf } }, { binding: 1, resource: { buffer: this.ksWorkBuf! } }],
+    });
+    this.ksStripeBufs.set(key, { buf, bg });
+    return bg;
   }
 
   invalidate(): void {
@@ -456,6 +572,26 @@ export class DustVolume {
         layout: dev.createPipelineLayout({ bindGroupLayouts: [this.marchLayout!, this.vt.layout, this.bandLayout!] }),
         compute: { module, entryPoint: 'main' },
       });
+      const ksLayout = dev.createPipelineLayout({ bindGroupLayouts: [this.marchLayout!, this.vt.layout, this.ksBandLayout!] });
+      const ksPipe = (entryPoint: string) => dev.createComputePipeline({
+        layout: ksLayout,
+        compute: { module, entryPoint },
+      });
+      const prepMod = dev.createShaderModule({ code: KS_PREP_WGSL, label: 'ks prep' });
+      const prepLayout = dev.createBindGroupLayout({ label: 'ks prep', entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+      ] });
+      const prepPL = dev.createPipelineLayout({ bindGroupLayouts: [prepLayout] });
+      const prepPipe = (entryPoint: string) => dev.createComputePipeline({ layout: prepPL, compute: { module: prepMod, entryPoint } });
+      this.ksPipes = {
+        prepScan: prepPipe('prep_scan'),
+        classify: ksPipe('ks_classify'),
+        light: ksPipe('ks_light'),
+        dense1: ksPipe('ks_dense1'),
+        denseN: ksPipe('ks_denseN'),
+        prim: ksPipe('ks_prim'),
+      };
       this.froxelPipe = dev.createComputePipeline({
         layout: dev.createPipelineLayout({ bindGroupLayouts: [this.froxelLayout!, this.vt.layout] }),
         compute: { module, entryPoint: 'light_froxel' },
@@ -820,11 +956,57 @@ export class DustVolume {
         p.setBindGroup(1, this.vt!.bindGroup()!);
         p.dispatchWorkgroups(Math.ceil(this.froxelTex.width / 8), Math.ceil(this.froxelTex.height / 8), this.froxelTex.depthOrArrayLayers);
       }
-      p.setPipeline(this.marchPipe!);
-      p.setBindGroup(0, this.marchBgs[j]!);
-      p.setBindGroup(1, this.vt!.bindGroup()!);
-      p.setBindGroup(2, this.bandBgs[b]!);
-      p.dispatchWorkgroups(Math.ceil(this.halfW / 16), Math.ceil(rows / 2), 1);
+      const useKs = this.kernelSplit && this.ksPipes && this.ksWorkBuf && this.ksIndirectBuf && !(globalThis as { __dispatch11?: unknown }).__dispatch11;
+      if (useKs) {
+        const kp = this.ksPipes!;
+        if (!this.ksPrepBg) {
+          this.ksPrepBg = this.device!.createBindGroup({
+            layout: kp.prepScan.getBindGroupLayout(0),
+            entries: [
+              { binding: 0, resource: { buffer: this.ksWorkBuf! } },
+              { binding: 1, resource: { buffer: this.ksIndirectBuf! } },
+            ],
+          });
+        }
+        const mBg = this.marchBgs[j]!;
+        const vBg = this.vt!.bindGroup()!;
+        const pBg = this.ksPrepBg;
+        const ind = this.ksIndirectBuf!;
+        const sStep = Math.max(this.ksStripeRows, 2);
+        for (let sy = 0; sy < rows; sy += sStep) {
+          const sRows = Math.min(sStep, rows - sy);
+          const sBg = this.ksStripeBg(y0 + sy, sRows);
+          const gx = Math.ceil(this.halfW / 16);
+          const gy = Math.ceil(sRows / 2);
+          p.setPipeline(kp.classify);
+          p.setBindGroup(0, mBg);
+          p.setBindGroup(1, vBg);
+          p.setBindGroup(2, sBg);
+          p.dispatchWorkgroups(gx, gy, 1);
+
+          p.setPipeline(kp.prepScan);
+          p.setBindGroup(0, pBg);
+          p.dispatchWorkgroups(1, 1, 1);
+
+          p.setBindGroup(0, mBg);
+          p.setBindGroup(1, vBg);
+          p.setBindGroup(2, sBg);
+          p.setPipeline(kp.light);
+          p.dispatchWorkgroupsIndirect(ind, 0);
+          p.setPipeline(kp.dense1);
+          p.dispatchWorkgroupsIndirect(ind, 16);
+          p.setPipeline(kp.denseN);
+          p.dispatchWorkgroupsIndirect(ind, 32);
+          p.setPipeline(kp.prim);
+          p.dispatchWorkgroupsIndirect(ind, 48);
+        }
+      } else {
+        p.setPipeline(this.marchPipe!);
+        p.setBindGroup(0, this.marchBgs[j]!);
+        p.setBindGroup(1, this.vt!.bindGroup()!);
+        p.setBindGroup(2, this.bandBgs[b]!);
+        p.dispatchWorkgroups(Math.ceil(this.halfW / 16), Math.ceil(rows / 2), 1);
+      }
       if (j === 0 && last) {
         p.setPipeline(this.spatialPipe!);
         p.setBindGroup(0, this.tentBg!);

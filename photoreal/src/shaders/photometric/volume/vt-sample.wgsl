@@ -629,6 +629,181 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) -> u3
   return (*hits).n;
 }
 
+// Single-footprint GAMER field reading directly from vt_tables[sys_row] without
+// keeping the 32-float u_dust_field struct in per-thread private registers.
+// Uses the exact same dust_shear, gamer_resolve, gamer_noise, gamer_phi physics.
+fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
+  if (vt_tables[sys_row + 1u].x == 0.0) { return 1.0; }
+  let scale = vt_tables[sys_row];
+  let phase = vt_tables[sys_row + 2u].xyz;
+  let gamer_y = vt_tables[sys_row + 7u].y;
+  let sh = dust_shear(length(world.xy)) * scale.z;
+  let c = cos(sh.x);
+  let s = sin(sh.x);
+  let stretch = max(0.5 * (abs(sh.y) + sqrt(4.0 + sh.y * sh.y)), scale.w);
+  let q = vec3f(c * world.x - s * world.y, s * world.x + c * world.y, world.z * scale.w) / scale.x;
+  let fp = max(footprint, 0.0) / scale.x;
+  var phi = 1.0;
+  var f0 = 1.0;
+  for (var b = 0u; b < 4u; b++) {
+    if (scale.y >= 1.04 && fp * stretch * f0 >= 0.5) { break; }
+    let amp_b = vt_tables[sys_row + 3u + b];
+    var sum = 0.0;
+    var unresolved = 0.0;
+    var frequency = f0;
+    var resolved = false;
+    for (var j = 0u; j < 4u; j++) {
+      let k = 4u * b + j;
+      let ak = amp_b[j];
+      let w = gamer_resolve(fp * stretch * frequency);
+      unresolved += (1.0 - w * w) * ak * ak;
+      if (w > 0.0) {
+        resolved = true;
+        sum += w * ak * gamer_noise(GAMER_ROT[k] * (q * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
+      }
+      frequency *= scale.y * GAMER_LAC[k];
+    }
+    if (!resolved) { break; }
+    let sigma = min(1.0, sqrt(unresolved) * gamer_y);
+    phi *= gamer_phi(vec2f(sum, sigma), b);
+    f0 = frequency;
+  }
+  return phi;
+}
+
+// Single-system prim-free dense march sample: exact same physics as vt_sample_dense
+// for s_n == 1 without the loop or vec4u sys/node arrays.
+fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPageCache) -> VtMarchSample {
+  vt_sys_row = vt_systems[sys].tables.x;
+  let lw = vt_local_per_world(sys);
+  vt_hint_dl = vt_dir_to_local(sys, world_direction);
+  let pl = vt_to_local(sys, p);
+  let fpl = max(fp, vt_frame.pix.y) * lw;
+  let lev = vt_level(fpl, sys);
+  let lv = i32(floor(lev));
+  var direct = false;
+  var rel = vec3f(0.0);
+  if (pc.level_ok < lv) {
+    rel = (pl - pc.lo) * pc.inv_e;
+    direct = all(rel >= vec3f(0.0)) && all(rel < vec3f(1.0));
+  }
+  var n = snode;
+  var up = VT_NO_PARENT;
+  var w = 0.0;
+  if (!direct) {
+    n = vt_locate(sys, n, pl, lv);
+    if (n == VT_NONE) {
+      vt_hint = vec3f(0.0, 1.0, 1e30);
+      if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
+      return VtMarchSample(0.0, vec2f(0.0));
+    }
+    let node = vt_nodes[n];
+    up = vt_node_parent(node);
+    if (vt_node_level(node) == lv && up != VT_NO_PARENT && lev < f32(vt_max_level(sys))) {
+      w = 1.0 - (lev - f32(lv));
+    }
+  }
+  var halo_c1 = 0.0;
+  if (direct) {
+    let uvw = pc.base + clamp(rel, vec3f(0.0), vec3f(1.0)) * pc.step;
+    halo_c1 = vt_atlas(1u, uvw).x * pc.scale;
+  } else {
+    halo_c1 = vt_fetch_dust(n, pl);
+  }
+  if (w > 0.0) {
+    halo_c1 = mix(halo_c1, vt_fetch_dust(up, pl), w);
+  }
+  let gh = vt_gas_direct_with_heights(sys, pl, fpl);
+  let gd = gh.gd;
+  let hs = gh.hs;
+  let bound = max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
+  let d = gd.d;
+  let h = hs.h;
+  var phi = 1.0;
+  if ((mask & VT_GAMER) != 0u) {
+    phi = vt_dust_field(vt_sys_row, pl, fpl);
+  }
+  let s0 = vt_sech2(d, h.x);
+  let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * phi;
+  let kd = (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
+  var neb = vec2f(0.0);
+  if ((mask & VT_NEB) != 0u) {
+    let l3 = lw * lw * lw;
+    neb = vec2f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3);
+  }
+  vt_hint = vec3f(0.0, 1.0, bound);
+  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
+  return VtMarchSample(kd, neb);
+}
+
+// Prim-free dense march sample: exact same physics as vt_sample_march when every
+// active span node has zero primitives (no cavity, no solar layer, no coarse wall
+// GAMER footprint, and no 32-float private u_dust_field copy).
+fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mask: u32, pc: VtPageCache) -> VtMarchSample {
+  var kd = 0.0;
+  var neb = vec2f(0.0);
+  var bound = 1e30;
+  for (var k = 0u; k < s_n; k++) {
+    let sys = s_sys[k];
+    let snode = s_node[k];
+    vt_sys_row = vt_systems[sys].tables.x;
+    let lw = vt_local_per_world(sys);
+    vt_hint_dl = vt_dir_to_local(sys, world_direction);
+    let pl = vt_to_local(sys, p);
+    let fpl = max(fp, vt_frame.pix.y) * lw;
+    let lev = vt_level(fpl, sys);
+    let lv = i32(floor(lev));
+    var direct = false;
+    var rel = vec3f(0.0);
+    if (k == 0u && pc.level_ok < lv) {
+      rel = (pl - pc.lo) * pc.inv_e;
+      direct = all(rel >= vec3f(0.0)) && all(rel < vec3f(1.0));
+    }
+    var n = snode;
+    var up = VT_NO_PARENT;
+    var w = 0.0;
+    if (!direct) {
+      n = vt_locate(sys, n, pl, lv);
+      if (n == VT_NONE) { continue; }
+      let node = vt_nodes[n];
+      up = vt_node_parent(node);
+      if (vt_node_level(node) == lv && up != VT_NO_PARENT && lev < f32(vt_max_level(sys))) {
+        w = 1.0 - (lev - f32(lv));
+      }
+    }
+    var halo_c1 = 0.0;
+    if (direct) {
+      let uvw = pc.base + clamp(rel, vec3f(0.0), vec3f(1.0)) * pc.step;
+      halo_c1 = vt_atlas(1u, uvw).x * pc.scale;
+    } else {
+      halo_c1 = vt_fetch_dust(n, pl);
+    }
+    if (w > 0.0) {
+      halo_c1 = mix(halo_c1, vt_fetch_dust(up, pl), w);
+    }
+    let gh = vt_gas_direct_with_heights(sys, pl, fpl);
+    let gd = gh.gd;
+    let hs = gh.hs;
+    bound = min(bound, max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x));
+    let d = gd.d;
+    let h = hs.h;
+    var phi = 1.0;
+    if ((mask & VT_GAMER) != 0u) {
+      phi = vt_dust_field(vt_sys_row, pl, fpl);
+    }
+    let s0 = vt_sech2(d, h.x);
+    let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * phi;
+    kd += (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
+    if ((mask & VT_NEB) != 0u) {
+      let l3 = lw * lw * lw;
+      neb += vec2f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3);
+    }
+  }
+  vt_hint = vec3f(0.0, 1.0, bound);
+  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
+  return VtMarchSample(kd, neb);
+}
+
 fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mask: u32, pc: VtPageCache) -> VtMarchSample {
   var kd = 0.0;
   var neb = vec2f(0.0);
@@ -988,4 +1163,48 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
     col += ((gm.a * f + vec4f(gm.clumped * f.x, 0.0, 0.0, 0.0)) * (1.0 - cv.blend) + lay) * cav + vec4f(0.0, 0.0, 0.0, halo_c1 * len * hp / 6.0);
   }
   return col;
+}
+
+// Prim-free single-system smooth-mean column over [ta, tb]: exact same physics as
+// vt_sheet_column when the span has zero primitives (no vt_cavity, no vt_solar_layer,
+// no vt_load / u_dust_field).
+fn vt_sheet_column_dense1(sys: u32, snode: u32, ray_o: vec3f, ray_d: vec3f, fp0: f32, fp_rate: f32, ta: f32, tb: f32) -> f32 {
+  vt_sys_row = vt_systems[sys].tables.x;
+  let lw = vt_local_per_world(sys);
+  let ol = vt_to_local(sys, ray_o);
+  let dl = vt_dir_to_local(sys, ray_d);
+  let tm = 0.5 * (ta + tb);
+  let pm = ol + dl * tm;
+  let fpl = max(fp0 + fp_rate * tm, vt_frame.pix.y) * lw;
+  let lv = i32(floor(vt_level(fpl, sys)));
+  let n = vt_locate(sys, snode, pm, lv);
+  if (n == VT_NONE) { return 0.0; }
+  let halo_c1 = vt_fetch_dust(n, pm);
+  let gm = vt_gas_direct(sys, pm, fpl);
+  let da = vt_gas_direct(sys, ol + dl * ta, fpl).d;
+  let db = vt_gas_direct(sys, ol + dl * tb, fpl).d;
+  let len = (tb - ta) * length(dl);
+  let h = vt_heights(pm).h;
+  let dd = db - da;
+  var f: vec4f;
+  if (abs(dd) > 0.05 * min(h.x, min(h.y, min(h.z, h.w)))) {
+    let r = len / abs(dd);
+    f = vec4f(vt_sech2_cdf_diff(da, db, h.x), vt_sech2_cdf_diff(da, db, h.y),
+              vt_sech2_cdf_diff(da, db, h.z), vt_exp_cdf_diff(da, db, h.w)) * sign(dd) * r;
+  } else {
+    let d = 0.5 * (da + db);
+    let pa = vec4f(vt_sech2(da, h.x), vt_sech2(da, h.y), vt_sech2(da, h.z), vt_expp(da, h.w));
+    let pmv = vec4f(vt_sech2(d, h.x), vt_sech2(d, h.y), vt_sech2(d, h.z), vt_expp(d, h.w));
+    let pb = vec4f(vt_sech2(db, h.x), vt_sech2(db, h.y), vt_sech2(db, h.z), vt_expp(db, h.w));
+    f = (pa + 4.0 * pmv + pb) * (len / 6.0);
+  }
+  let hc = vt_halo_chord(sys, ol, dl);
+  let ha = max(ta, hc.x);
+  let hb = min(tb, hc.y);
+  var hp = 0.0;
+  if (hb > ha) {
+    hp = (vt_halo_profile(sys, ol + dl * ha) + 4.0 * vt_halo_profile(sys, ol + dl * (0.5 * (ha + hb))) + vt_halo_profile(sys, ol + dl * hb)) * ((hb - ha) / (tb - ta));
+  }
+  let col = gm.a * f + vec4f(gm.clumped * f.x, 0.0, 0.0, halo_c1 * len * hp / 6.0);
+  return col.x + col.y + col.z + col.w;
 }
