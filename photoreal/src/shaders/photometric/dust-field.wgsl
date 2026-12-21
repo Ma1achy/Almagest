@@ -23,6 +23,9 @@
 // One filtered read per resolved band. Stop as soon as even the longest
 // wavelength in a band would fall below two samples per cycle.
 
+// Vectorised triple32 lattice hash toggle (evaluated in Stage 2).
+override RW_FAST_HASH: bool = false;
+
 struct DustFieldParams {
   scale: vec4f,   // x top period (scene units), y period ratio, z shear multiplier (turnovers; B stretch), w vertical compression
   shape: vec4f,   // x structure on (0 = flat field), y core radius of the log-spiral default shear (scene units), z unused, w unused
@@ -115,21 +118,62 @@ const GAMER_ROT = array<mat3x3f, 16>(
 const GAMER_LAC = array<f32, 16>(1.026422876, 0.975344016, 1.029972231, 0.971604736, 1.020229898, 1.009608518, 0.995778871, 0.972968732, 1.032569132, 0.973499101, 0.978477624, 0.997207780, 1.031029978, 0.977860153, 1.029337512, 1.002961750);
 // END GENERATED
 
+// C1: the affine part of the integer hash is separable. Advancing one
+// lattice cell adds 1664525 modulo 2^32, even across zero. The remaining
+// PCG mixing and corner accumulation order are identical to gamer.ts.
+fn gamer_mix(seed: vec3u) -> u32 {
+  var v = seed;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v = v ^ (v >> vec3u(16u));
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return v.x ^ v.y ^ v.z;
+}
+
 // The twelve edge gradients (h % 12) come in xy, xz and yz quartets with
 // the two low bits selecting the signs of the two nonzero components.
 // h % 12 = 4 * ((h >> 2) % 3) + (h & 3). For y = h >> 2 < 2^30 the product
 // y * 0x55555556 mod 2^32 is (y % 3) * 0x55555556 + 2 * (y / 3), which lies
 // in [0, 0x2AAAAAAA), [0x55555556, 0x80000000) or [0xAAAAAAAC, 0xD5555556)
 // for remainders 0, 1, 2: the same quartet as h % 12, without a modulo.
-fn gamer_project4(h: vec4u, dx: vec4f, dy: vec4f, dz: vec4f) -> vec4f {
+fn gamer_project(h: u32, d: vec3f) -> f32 {
+  let r = (h >> 2u) * 0x55555556u;
+  let a = select(d.x, d.y, r >= 0x80000000u);
+  let b = select(d.z, d.y, r < 0x40000000u);
+  return select(a, -a, (h & 1u) != 0u) + select(b, -b, (h & 2u) != 0u);
+}
+
+fn gamer_noise(p: vec3f) -> f32 {
+  let cell = floor(p);
+  let f = p - cell;
+  let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  let lo = vec3u(vec3i(cell)) * 1664525u + 1013904223u;
+  let hi = lo + vec3u(1664525u);
+  var n = 0.0;
+  for (var c = 0u; c < 8u; c++) {
+    let corner = (vec3u(c) & vec3u(1u, 2u, 4u)) != vec3u(0u);
+    let g = gamer_mix(select(lo, hi, corner));
+    let w = select(1.0 - u, u, corner);
+    let d = f - select(vec3f(0.0), vec3f(1.0), corner);
+    n += w.x * w.y * w.z * gamer_project(g, d);
+  }
+  return n;
+}
+
+fn gamer_fast_hash(ic: vec3u) -> u32 {
+  var h = ic.x * 0x8da6b343u + ic.y * 0xd8163841u + ic.z * 0xcb1ab31fu;
+  h = (h ^ (h >> 16u)) * 0x7feb352du;
+  h = (h ^ (h >> 15u)) * 0x846ca68bu;
+  return h ^ (h >> 16u);
+}
+
+fn gamer_fast_project4(h: vec4u, dx: vec4f, dy: vec4f, dz: vec4f) -> vec4f {
   let r = (h >> vec4u(2u)) * 0x55555556u;
   let a = select(dx, dy, r >= vec4u(0x80000000u));
   let b = select(dz, dy, r < vec4u(0x40000000u));
   return select(a, -a, (h & vec4u(1u)) != vec4u(0u)) + select(b, -b, (h & vec4u(2u)) != vec4u(0u));
 }
 
-// Vectorised 2-round triple32 lattice hash + 12 edge gradients, quintic fade.
-fn gamer_noise(p: vec3f) -> f32 {
+fn gamer_noise_fast(p: vec3f) -> f32 {
   let cell = floor(p);
   let ic = vec3u(vec3i(cell));
   let f = p - cell;
@@ -148,11 +192,16 @@ fn gamer_noise(p: vec3f) -> f32 {
   hi = hi ^ (hi >> vec4u(16u));
   let dx = vec4f(f.x, f.x - 1.0, f.x, f.x - 1.0);
   let dy = vec4f(f.y, f.y, f.y - 1.0, f.y - 1.0);
-  let p0 = gamer_project4(lo, dx, dy, vec4f(f.z));
-  let p1 = gamer_project4(hi, dx, dy, vec4f(f.z - 1.0));
+  let p0 = gamer_fast_project4(lo, dx, dy, vec4f(f.z));
+  let p1 = gamer_fast_project4(hi, dx, dy, vec4f(f.z - 1.0));
   let z = mix(p0, p1, u.z);
   let y = mix(z.xy, z.zw, u.y);
   return mix(y.x, y.y, u.x);
+}
+
+fn gamer_noise_oct(p: vec3f) -> f32 {
+  if (RW_FAST_HASH) { return gamer_noise_fast(p); }
+  return gamer_noise(p);
 }
 
 // Resolution weight of an octave (gamer.ts gamerResolve).
@@ -185,7 +234,7 @@ fn gamer_band(q: vec3f, fp: vec2f, stretch: f32, b: u32, f0: f32) -> GamerBand {
     if (w.x > 0.0) {
       resolved.x = true;
       resolved.y = resolved.y || w.y > 0.;
-      sum += w * ak * gamer_noise(GAMER_ROT[k] * (q * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz);
+      sum += w * ak * gamer_noise_oct(GAMER_ROT[k] * (q * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz);
     }
     frequency *= scale.y * GAMER_LAC[k];
   }
