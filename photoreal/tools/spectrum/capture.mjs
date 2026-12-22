@@ -41,6 +41,14 @@ try {
       if (j.camera) s.setCamera(j.camera);
       return notes;
     }, job);
+    // The dust tree and the dust texture load after the scene; a picture before them has no dust and no gas.
+    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => {
+      const ready = globalThis.__vtReady === true && globalThis.__dustFieldReady === true, now = performance.now();
+      if (!ready) globalThis.__readySince = 0;
+      else globalThis.__readySince ||= now;
+      return ready && now - globalThis.__readySince > 1500;
+    }, null, { timeout: 90000, polling: 250 });
     await page.waitForTimeout(job.settle ?? 8000);
     await page.screenshot({ path: join(out, job.id + '.png') });
     writeFileSync(join(out, job.id + '.txt'), notes.join('\n'));

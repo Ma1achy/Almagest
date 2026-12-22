@@ -476,11 +476,11 @@ export class DustVolume {
   }
 
   /** The band tables of the display and the supplementary filters (dust IR per table). */
-  setLuts(tables: Float32Array[], key: string): void {
+  setLuts(tables: Float32Array[], key: string, hydrogenLine: readonly number[] = [0, 0, 0]): void {
     this.vt?.setLuts(tables, key);
-    this.lutTables = { tables, key };
+    this.lutTables = { tables, key, hydrogenLine };
   }
-  private lutTables: { tables: Float32Array[]; key: string } | null = null;
+  private lutTables: { tables: Float32Array[]; key: string; hydrogenLine: readonly number[] } | null = null;
 
   /** Per-splat emission buffer written by the cull. Returns true when reallocated. */
   ensureEmit(cap: number): boolean {
@@ -812,7 +812,7 @@ export class DustVolume {
       const obs = this.obsNow;
       if (obs) {
         const mode = new Uint32Array(obs.buffer, obs.byteOffset + 240, 4)[2] ?? 0;
-        this.vt.writeFrame([obs[36]!, obs[37]!, obs[38]!], obs[31]! > 0 || mode === 2 ? 1 : 0, this.volNow ?? new Float32Array(48));
+        this.vt.writeFrame([obs[36]!, obs[37]!, obs[38]!], obs[31]! > 0 || mode === 2 ? 1 : 0, this.volNow ?? new Float32Array(48), this.lutTables?.hydrogenLine);
       }
       const focal = obs?.[49] ?? 1000;
       if (deposited) this.radiationValid = true;

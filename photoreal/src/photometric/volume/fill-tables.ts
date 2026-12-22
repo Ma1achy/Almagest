@@ -163,9 +163,12 @@ export function vtSystemComps(sysRows: Float32Array, comps: Float32Array, gasBlo
   }
 }
 
-/** One gas layer's block of vt_tables (VT_GAS_BLOCK_ROWS rows): its GasMapParams. */
-export function vtGasBlock(gasParams: Float32Array): Float32Array {
-  return gasParams.slice(0, 4 * VT_GAS_BLOCK_ROWS);
+/** One gas layer's block of vt_tables (VT_GAS_BLOCK_ROWS rows): its GasMapParams, then hydrogen per dust. */
+export function vtGasBlock(gasParams: Float32Array, hydrogen: Float32Array): Float32Array {
+  const out = new Float32Array(4 * VT_GAS_BLOCK_ROWS);
+  out.set(gasParams.subarray(0, 4 * GAS_PARAM_VEC4));
+  out.set(hydrogen, 4 * GAS_PARAM_VEC4);
+  return out;
 }
 
 /**

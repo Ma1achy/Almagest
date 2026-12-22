@@ -116,6 +116,7 @@ import { generateProceduralSplats, type GeneratedSplatBuffers } from './procedur
 import {
   BAND_LUT_TOTAL_VEC4S,
   channelExposure,
+  hydrogenLineFlux,
   compileBandLut,
   idealSpectralView,
   compileLineTapLut,
@@ -1451,7 +1452,7 @@ export class RenderResources {
       tables.forEach((table, i) =>
         this.device!.queue.writeBuffer(this.bandLutBuf!, i * table.byteLength, table),
       );
-      this.dustVolume.setLuts(tables, lutKey);
+      this.dustVolume.setLuts(tables, lutKey, lineOnly ? undefined : hydrogenLineFlux(obs));
       this.device.queue.writeBuffer(
         this.bandLutBuf,
         4 * BAND_LUT_TOTAL_VEC4S * 16,

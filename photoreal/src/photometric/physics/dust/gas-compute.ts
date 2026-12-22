@@ -6,7 +6,7 @@ import { armPatterns, barFront, barSense, coldNormalisation, ringParameters, typ
 import { leroyPressure } from '../gas/pressure';
 import { MYR_PER_KPC_PER_KMS } from '../units';
 import { evalYoungMidplaneZ, LOCAL_DISC_KPC, ringSpurData, smoothstep01, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
-import { buildGasMaps, GAS_MAP_R, prepareGasMaps } from './gas-maps';
+import { buildGasMaps, DIG_GRID, DIG_HEIGHT_KPC, GAS_MAP_R, prepareGasMaps } from './gas-maps';
 
 const turn = Math.PI * 2;
 
@@ -56,7 +56,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
     data.push(
       r, sceneR, offset, n,
       row.atomic, row.diffuse, row.lifted, row.clumped,
-      row.ha, row.young, p.warmDust, pattern.weight,
+      row.digNorm, row.young, p.warmDust, pattern.weight,
       profile, centres.length, arms, direction,
       sin, compression, activity * barGate, smoothstep01(.25, 1, r / g.rd),
       capture, sheetWidth, sigma, Math.min(n / 2, Math.ceil(4 * sigma)),
@@ -70,7 +70,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
       pressure, self, p.pressureIndex, p.cnmPressure,
       coldNormalisation(g, r, pressure, capture), p.cnmMax, p.cnmIndex, patterns.length,
       warp > 1e-4 ? warp * dr * dr / (1 + .45 * dr * dr) : 0, ctx.warpAngleRad, waves, ctx.corrugation.waves.length,
-      smoothstep01(.7, 3, r) * ctx.corrugation.amplitudePc / (1000 * ctx.units.kpcPerUnit), heights, 0, 0,
+      smoothstep01(.7, 3, r) * ctx.corrugation.amplitudePc / (1000 * ctx.units.kpcPerUnit), heights, DIG_HEIGHT_KPC, header.lnSpan,
     );
   }
   return { ...header, data: new Float32Array(data), list: new Float32Array(list), count: patterns.length };
@@ -135,12 +135,13 @@ export async function createGasMapBuilder(device: GPUDevice) {
   const pipeline = (entryPoint: string) => device.createComputePipelineAsync({
     layout: 'auto', compute: { module, entryPoint }, label: entryPoint,
   });
-  const [rings, finish] = await Promise.all([pipeline('rings'), pipeline('finish')]);
+  const [rings, digGather, digSpread, finish] = await Promise.all([pipeline('rings'), pipeline('digGather'), pipeline('digSpread'), pipeline('finish')]);
   return (gas: AnalyticDiscGas, ctx = gas.frame, n = GAS_MAP_R): GasTextures => {
     if (!Number.isInteger(n) || n < 2 || n > 512 || (n & (n - 1))) throw new RangeError('Expected power of two, 2..512');
     const { data, list, params, clouds, count } = descriptors(gas, ctx, n);
     const rows = upload(device, data), sparse = upload(device, list);
     const weights = device.createBuffer({ size: 16 * n * n * count, usage: GPUBufferUsage.STORAGE });
+    const grid = Math.min(DIG_GRID, n), dig = device.createBuffer({ size: 8 * grid * grid, usage: GPUBufferUsage.STORAGE });
     const result = outputs(device, n, params, clouds);
     const encoder = device.createCommandEncoder();
     const dispatch = (pipe: GPUComputePipeline, entries: GPUBindGroupEntry[], x: number, y: number) => {
@@ -152,10 +153,13 @@ export async function createGasMapBuilder(device: GPUDevice) {
     };
     const common = [{ binding: 0, resource: { buffer: rows } }, { binding: 2, resource: { buffer: weights } }];
     dispatch(rings, [...common, { binding: 1, resource: { buffer: sparse } }], n, count);
-    dispatch(finish, [...common, { binding: 1, resource: { buffer: sparse } },
+    const layer = { binding: 5, resource: { buffer: dig } };
+    dispatch(digGather, [...common, layer], Math.ceil(grid / 8), Math.ceil(grid / 8));
+    dispatch(digSpread, [common[0]!, layer], Math.ceil(grid / 8), Math.ceil(grid / 8));
+    dispatch(finish, [...common, layer, { binding: 1, resource: { buffer: sparse } },
       { binding: 3, resource: result.map.createView() }, { binding: 4, resource: result.aux.createView() }], Math.ceil(n / 8), Math.ceil(n / 8));
     device.queue.submit([encoder.finish()]);
-    rows.destroy(); sparse.destroy(); weights.destroy();
+    rows.destroy(); sparse.destroy(); weights.destroy(); dig.destroy();
     return result;
   };
 }

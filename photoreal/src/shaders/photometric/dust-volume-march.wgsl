@@ -530,9 +530,10 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
       var cur = vt_begin(ray);
       let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
       // Light comes from the froxel (dv_froxel): no light bricks per sample.
-      let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, stars_on);
+      let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, stars_on) | select(0u, VT_HI, stars_on && any(vt_tables[4].yzw > vec3f(0.0)));
       neb_hii = bitcast<vec3f>(vec3u(peak[0], peak[1], peak[2]));
       neb_dig = bitcast<vec3f>(vec3u(peak[3], peak[4], peak[5]));
+      neb_hi = vt_tables[4].yzw;
       var mhits: VtMarchHits;
       loop {
         if (steps >= DV_MAX_STEPS || k_term * m_tau > term_tau) { break; }
@@ -597,7 +598,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
           let kd = ms.kd;
           var add = vec3f(0.0);
-          if (stars_on) { add = (star_emis(pt, fpg) + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
+          if (stars_on) { add = (star_emis(pt, fpg) + ms.neb.x * neb_hii + ms.neb.y * neb_dig + ms.neb.z * neb_hi) * step_w; }
           if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
             m_interval(t, t + dt, kd * step_w * dust_on, add, tm, true);
@@ -1304,10 +1305,10 @@ fn ks_span_can_bound(span: VtSpan, ray: VtRay, d_len: f32) -> bool {
 }
 
 fn ks_emit_block(tile_wg: u32, li: u32, g: KsGeom, span: VtSpan, ray: VtRay, ta: f32, tb: f32, pure_halo: bool, dust_on: f32) {
-  let bc = vt_block_column_dense(span, ray, ta, tb, pure_halo, g.stars_on);
+  let bc = vt_block_column_dense(span, ray, ta, tb, pure_halo, g.stars_on, g.stars_on && any(neb_hi > vec3f(0.0)));
   let c = bc.x;
   var add = vec3f(0.0);
-  if (g.stars_on) { add = bc.y * neb_hii + bc.z * neb_dig; }
+  if (g.stars_on) { add = bc.y * neb_hii + bc.z * neb_dig + bc.w * neb_hi; }
   var tm = ta + g.jit_x * (tb - ta);
   if (pure_halo && span.n == 1u) {
     let sys = span.sys[0];
@@ -1591,6 +1592,7 @@ fn ks_light(
   let d_scale = k_hi * max(dust_on, 1.0);
   neb_hii = bitcast<vec3f>(vec3u(peak[0], peak[1], peak[2]));
   neb_dig = bitcast<vec3f>(vec3u(peak[3], peak[4], peak[5]));
+  neb_hi = vt_tables[4].yzw;
   var steps = 0u;
   let walk = vt_frame.epoch.z > 0u && (g.stars_on || dust_on > 0.0 || obs.counts_pad.z == 2u);
   if (walk) {
@@ -1682,10 +1684,11 @@ fn ks_dense1(
     let k_ext = obs.k_ext_flags.xyz;
     let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
     let dust_on = obs.flux_cfg.w;
-    let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on);
+    let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && any(vt_tables[4].yzw > vec3f(0.0)));
     let inv_dlen = 1.0 / g.d_len;
     neb_hii = bitcast<vec3f>(vec3u(peak[0], peak[1], peak[2]));
     neb_dig = bitcast<vec3f>(vec3u(peak[3], peak[4], peak[5]));
+    neb_hi = vt_tables[4].yzw;
     world_direction = g.dir;
     var t_cur = select(t_in, max(t_in, g.near + vt_nudge(g.near, reach)), t_in > g.near);
     var c_node = VT_NONE;
@@ -1758,7 +1761,7 @@ fn ks_dense1(
           j_star = star_emis(g.eye + g.dir * tg, max(fp, u_acc.cfg.x * dg * g.d_len));
         }
         held = select(held + 1u, 0u, held + 1u == KS_STAR_STEPS);
-        if (g.stars_on) { add = (j_star + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
+        if (g.stars_on) { add = (j_star + ms.neb.x * neb_hii + ms.neb.y * neb_dig + ms.neb.z * neb_hi) * step_w; }
         if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
         if (kd > 0.0 || g.stars_on) {
           ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
@@ -1791,10 +1794,11 @@ fn ks_denseN(
   let k_ext = obs.k_ext_flags.xyz;
   let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
   let dust_on = obs.flux_cfg.w;
-  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on);
+  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && any(vt_tables[4].yzw > vec3f(0.0)));
   let inv_dlen = 1.0 / g.d_len;
   neb_hii = bitcast<vec3f>(vec3u(peak[0], peak[1], peak[2]));
   neb_dig = bitcast<vec3f>(vec3u(peak[3], peak[4], peak[5]));
+  neb_hi = vt_tables[4].yzw;
   world_direction = g.dir;
   let ray = VtRay(g.eye, g.near, g.dir, 1e20, g.fp0, g.fp_rate, g.jit_x, 0.0);
   var cur = vt_begin(ray);
@@ -1867,7 +1871,7 @@ fn ks_denseN(
         j_star = star_emis(g.eye + g.dir * tg, max(fp, u_acc.cfg.x * dg * g.d_len));
       }
       held = select(held + 1u, 0u, held + 1u == KS_STAR_STEPS);
-      if (g.stars_on) { add = (j_star + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
+      if (g.stars_on) { add = (j_star + ms.neb.x * neb_hii + ms.neb.y * neb_dig + ms.neb.z * neb_hi) * step_w; }
       if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {
         ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
@@ -1897,10 +1901,11 @@ fn ks_prim(
   let k_ext = obs.k_ext_flags.xyz;
   let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
   let dust_on = obs.flux_cfg.w;
-  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on);
+  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && any(vt_tables[4].yzw > vec3f(0.0)));
   let inv_dlen = 1.0 / g.d_len;
   neb_hii = bitcast<vec3f>(vec3u(peak[0], peak[1], peak[2]));
   neb_dig = bitcast<vec3f>(vec3u(peak[3], peak[4], peak[5]));
+  neb_hi = vt_tables[4].yzw;
   world_direction = g.dir;
   let ray = VtRay(g.eye, g.near, g.dir, 1e20, g.fp0, g.fp_rate, g.jit_x, 0.0);
   var cur = vt_begin(ray);
@@ -1980,7 +1985,7 @@ fn ks_prim(
         j_star = star_emis(g.eye + g.dir * tg, max(fp, u_acc.cfg.x * dg * g.d_len));
       }
       held = select(held + 1u, 0u, held + 1u == KS_STAR_STEPS);
-      if (g.stars_on) { add = (j_star + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
+      if (g.stars_on) { add = (j_star + ms.neb.x * neb_hii + ms.neb.y * neb_dig + ms.neb.z * neb_hi) * step_w; }
       if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {
         ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);

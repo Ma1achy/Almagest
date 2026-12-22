@@ -26,6 +26,10 @@ export const R_E = 2.8179403e-13;
 export const PC = 3.0856775814913673e18;
 export const KPC = 1e3 * PC;
 export const MSUN = 1.98841e33;
+/** Mass of a hydrogen atom, g. */
+export const M_H = 1.6735328e-24;
+/** tau_V per hydrogen of solar-metallicity gas, cm^2 (volume/dust-ir.ts). */
+export const TAU_V_PER_H = 4.88e-22;
 /** 13.6 eV in erg (hydrogen ionisation energy). */
 export const RYDBERG = 13.605693 * EV;
 export const T_CMB = 2.7255;

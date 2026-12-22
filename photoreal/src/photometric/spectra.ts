@@ -36,7 +36,8 @@ import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, stromgrenL
 import { lineFilterWeight } from './physics/gas/lines';
 import { params as gasParams } from './physics/data/params';
 import { channelTransport, type Passband } from './physics/spectrum/band';
-import { umOfNu } from './physics/spectrum/domain';
+import { H, M_H, MSUN, PC, TAU_V_PER_H, umOfNu } from './physics/spectrum/domain';
+import { H21 } from './physics/spectrum/lines';
 import { channelBand, channelNote, inTable, longWave, type ChannelNote } from './physics/spectrum/passband';
 
 interface BakedBandEntry {
@@ -410,8 +411,6 @@ function customBand(obs: ObsState, c: number): Passband | null {
 /** The default filter well inside the spectral table keeps the table's own quadrature. */
 const tableBand = (obs: ObsState, b: Passband, c: number) => obs.bandWidths?.[c] == null && inTable(b);
 
-/** tau_V per hydrogen of solar-metallicity gas, cm^2 (4.88e-22; dust-ir.ts). */
-const TAU_V_PER_H = 4.88e-22;
 /**
  * Extinction over tau_V, albedo and g of a channel. Gas is counted at the
  * solar gas-to-dust ratio until the march carries it by radius.
@@ -684,18 +683,42 @@ export const idealSpectralView = (obs: ObsState, cameraId: string) =>
   obs.surveyPreset === 'custom_lambda' && cameraId === 'ideal_space' && obs.presentMode === 1 &&
   (!obs.filmDevice || obs.filmDevice === 'telescope');
 
-/** Brightness of a typical disc in each channel: old stars, 5 % of young light with its gas, and dust that absorbs 30 %. */
-function discBrightness(lut: Float32Array) {
+/**
+ * 21 cm light of one hydrogen atom in each channel, nMgy: h nu A times the
+ * 3/4 of atoms in the upper state (h nu << k T_s), over the passband's width.
+ * Emission only: the line is treated as optically thin. Registered filters
+ * lie in the infrared or shorter, where it is zero.
+ */
+export function hydrogenLineFlux(obs: ObsState): [number, number, number] {
+  const perAtom = 0.75 * H * H21.nu * H21.A;
+  const area = 4 * Math.PI * (Math.max(obs.distanceMpc, 1e-6) * 1e6 * PC) ** 2;
+  return [0, 1, 2].map((c) => {
+    const b = customBand(obs, c);
+    return b ? (1 + obs.redshiftZ) * perAtom / area * lineResponse(b, H21.nu) / 3.631e-29 : 0;
+  }) as [number, number, number];
+}
+/** Mean flux density (per Hz) in a band of a line of unit power at nu, for the passband's equal steps in ln nu. */
+function lineResponse(b: Passband, nu: number) {
+  const n = b.nu.length, step = n > 1 ? Math.abs(Math.log(b.nu[n - 1]! / b.nu[0]!)) / (n - 1) : 0;
+  let k = 0;
+  for (let i = 1; i < n; i++) if (Math.abs(Math.log(b.nu[i]! / nu)) < Math.abs(Math.log(b.nu[k]! / nu))) k = i;
+  if (!step || Math.abs(Math.log(b.nu[k]! / nu)) > step / 2) return 0;
+  return b.weight[k]! / b.weight.reduce((s, x) => s + x, 0) / step / nu;
+}
+
+/** Brightness of a typical disc in each channel: old stars, 5 % of young light with its gas, dust that absorbs 30 %, and 0.2 Msun of neutral hydrogen per Lsun. */
+const HYDROGEN_PER_DISC = 0.2e6 * MSUN / M_H;
+function discBrightness(lut: Float32Array, line: readonly number[] = [0, 0, 0]) {
   const z = SED_TABLE.grids.log10_z_solar.indexOf(0), at = (v: number) => SED_TABLE.grids.log10_age_yr.reduce((b, x, i, a) => Math.abs(x - v) < Math.abs(a[b]! - v) ? i : b, 0);
   const old = z * BAND_LUT_N_AGE + at(9.7), young = z * BAND_LUT_N_AGE + at(6.6), bol = SED_TABLE.grids.bol_uv_nir_per_lr_cont[z]![at(9.7)]!;
   const dust = 2 * BAND_LUT_N_UMIN + SED_TABLE.grids.log10_u_min.indexOf(0), o = BAND_LUT_HEADER_VEC4S;
   return [0, 1, 2].map((c) => 0.95 * lut[4 * (o + old) + c]! + 0.05 * (lut[4 * (o + young) + c]! + lut[4 * (o + BAND_LUT_N_STAR + young) + c]!) +
-    0.3 * bol * lut[4 * (o + 2 * BAND_LUT_N_STAR + dust) + c]!);
+    0.3 * bol * lut[4 * (o + 2 * BAND_LUT_N_STAR + dust) + c]! + HYDROGEN_PER_DISC * line[c]!);
 }
 /** Per-channel exposure of the ideal view, relative to a disc in V; zero where the scene has no light to draw. */
 export function channelExposure(lut: Float32Array, obs: ObsState): [number, number, number] {
   const v = visualDisc * observedFluxScale(obs.distanceMpc, obs.redshiftZ);
-  return discBrightness(lut).map((s) => s > 0 ? v / s : 0) as [number, number, number];
+  return discBrightness(lut, hydrogenLineFlux(obs)).map((s) => s > 0 ? v / s : 0) as [number, number, number];
 }
 
 /** Balmer lines in the Case-B line taps: one line per channel, [R, G, B]. */

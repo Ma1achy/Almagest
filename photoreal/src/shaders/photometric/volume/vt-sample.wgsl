@@ -147,7 +147,8 @@ fn vt_gas_block_row(gb: u32, u: f32, k: u32) -> vec4f {
   let i = min(u32(floor(x)), u32(VT_GAS_TABLE - 2));
   return mix(vt_tables[gb + 4u + 2u * i + k], vt_tables[gb + 4u + 2u * (i + 1u) + k], x - f32(i));
 }
-struct VtGasDirect { a: vec4f, clumped: f32, d: f32, young: f32 }
+// young: star-forming weight; dig: the same light spread over the diffuse ionised layer (gas-maps.ts spreadDig).
+struct VtGasDirect { a: vec4f, clumped: f32, d: f32, young: f32, dig: f32 }
 // Step hint for a host march (private, not part of the contract): set
 // vt_hint_dl to the ray's local direction before vt_sample; vt_gas_direct
 // leaves the smallest |distance to a sheet| / |rate the ray crosses it| over
@@ -158,7 +159,7 @@ var<private> vt_hint: vec3f;
 // Face-on amplitudes per phase (H2, cold, warm, lifted; local units), clumped
 // H2, and d = z - z0 of the primary sheet at local pl, footprint fpl (local).
 fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
-  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0);
+  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0, 0.0);
   let r0 = vt_systems[sys].tables.x + VT_SYS_COMP;
   let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
   for (var c = 0u; c < nc; c++) {
@@ -185,6 +186,7 @@ fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
     g.clumped += aux.w * edge;
     // aux.z is SFR / total SFR per unit area (prepareGasMaps).
     g.young += aux.z * edge * geo.x * geo.x;
+    g.dig += aux.y * edge * geo.x * geo.x;
     if ((info.y & 1u) != 0u) { g.d = (q.z - aux.x) / geo.x; }
   }
   return g;
@@ -201,7 +203,7 @@ fn vt_heights(pl: vec3f) -> VtHeights {
 
 struct VtGasAndHeights { gd: VtGasDirect, hs: VtHeights }
 fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights {
-  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0);
+  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0, 0.0);
   let r0 = vt_sys_row + VT_SYS_COMP;
   let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
   let g_sys = vt_tables[vt_sys_row + 13u];
@@ -238,6 +240,7 @@ fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights 
     g.a += map * edge;
     g.clumped += aux.w * edge;
     g.young += aux.z * edge * geo.x * geo.x;
+    g.dig += aux.y * edge * geo.x * geo.x;
     if ((info.y & 1u) != 0u) { g.d = (q.z - aux.x) / geo.x; }
   }
   if (!got_h) { hs = vt_heights(pl); }
@@ -542,9 +545,25 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
   return span;
 }
 
+// Neutral hydrogen over dust optical depth in cold and warm HI, relative to
+// 1 / 4.88e-22 cm^2 (gas-maps.ts hydrogenPerDust): the gas-to-dust ratio by
+// radius of the primary disc. Read only when VT_HI is set (the 21 cm line).
+fn vt_hi_gain(pl: vec3f) -> vec2f {
+  let cr = vt_sys_row + VT_SYS_COMP;
+  let q = mat4x3f(vt_tables[cr].xyz, vt_tables[cr + 1u].xyz, vt_tables[cr + 2u].xyz, vt_tables[cr + 3u].xyz) * vec4f(pl, 1.0);
+  let gb = bitcast<vec4u>(vt_tables[cr + 4u]).z;
+  let u = log(max(length(q.xy), 1e-9) / vt_tables[gb].x) / vt_tables[gb].y;
+  let x = clamp(u * f32(VT_GAS_TABLE) - 0.5, 0.0, f32(VT_GAS_TABLE - 1));
+  let i = min(u32(floor(x)), u32(VT_GAS_TABLE - 2));
+  let r = gb + VT_GAS_HI;
+  let v = mix(vt_tables[r + i / 4u][i % 4u], vt_tables[r + (i + 1u) / 4u][(i + 1u) % 4u], x - f32(i));
+  return vec2f(v, v * vt_tables[r - 1u].z);
+}
+
 // Lean march-only sampler helpers (Item 6: avoids carrying 36-float VtPhys,
 // 20-word VtSpan, 16-word VtNode, and 80-word VtPrimHits across the inner loop).
-struct VtMarchSample { kd: f32, neb: vec2f }
+// neb: H II and diffuse ionised profiles, and neutral hydrogen (as dust depth per world unit times vt_hi_gain).
+struct VtMarchSample { kd: f32, neb: vec3f }
 struct VtPageCache {
   lo: vec3f,
   inv_e: f32,
@@ -695,7 +714,7 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
     if (n == VT_NONE) {
       vt_hint = vec3f(0.0, 1.0, 1e30);
       if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
-      return VtMarchSample(0.0, vec2f(0.0));
+      return VtMarchSample(0.0, vec3f(0.0));
     }
     let node = vt_nodes[n];
     up = vt_node_parent(node);
@@ -726,10 +745,14 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
   let s0 = vt_sech2(d, h.x);
   let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * phi;
   let kd = (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
-  var neb = vec2f(0.0);
+  var neb = vec3f(0.0);
   if ((mask & VT_NEB) != 0u) {
     let l3 = lw * lw * lw;
-    neb = vec2f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3);
+    neb = vec3f(gd.young * vt_gauss(d, h.x) * l3, gd.dig * vt_expp(d, hs.dig) * l3, 0.0);
+  }
+  if ((mask & VT_HI) != 0u) {
+    let g = vt_hi_gain(pl);
+    neb.z = (gd.a.y * vt_sech2(d, h.y) * g.x + gd.a.z * vt_sech2(d, h.z) * g.y) * phi * lw;
   }
   vt_hint = vec3f(0.0, 1.0, bound);
   if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
@@ -741,7 +764,7 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
 // GAMER footprint, and no 32-float private u_dust_field copy).
 fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mask: u32, pc: VtPageCache) -> VtMarchSample {
   var kd = 0.0;
-  var neb = vec2f(0.0);
+  var neb = vec3f(0.0);
   var bound = 1e30;
   for (var k = 0u; k < s_n; k++) {
     let sys = s_sys[k];
@@ -796,7 +819,11 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     kd += (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
     if ((mask & VT_NEB) != 0u) {
       let l3 = lw * lw * lw;
-      neb += vec2f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3);
+      neb += vec3f(gd.young * vt_gauss(d, h.x) * l3, gd.dig * vt_expp(d, hs.dig) * l3, 0.0);
+    }
+    if ((mask & VT_HI) != 0u) {
+      let g = vt_hi_gain(pl);
+      neb.z += (gd.a.y * vt_sech2(d, h.y) * g.x + gd.a.z * vt_sech2(d, h.z) * g.y) * phi * lw;
     }
   }
   vt_hint = vec3f(0.0, 1.0, bound);
@@ -806,7 +833,7 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
 
 fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mask: u32, pc: VtPageCache) -> VtMarchSample {
   var kd = 0.0;
-  var neb = vec2f(0.0);
+  var neb = vec3f(0.0);
   var bound = 1e30;
   for (var k = 0u; k < s_n; k++) {
     let sys = s_sys[k];
@@ -870,7 +897,13 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     kd += ksum * (cav.f * lw) + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
     if ((mask & VT_NEB) != 0u) {
       let l3 = lw * lw * lw;
-      neb += vec2f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3);
+      neb += vec3f(gd.young * vt_gauss(d, h.x) * l3, gd.dig * vt_expp(d, hs.dig) * l3, 0.0);
+    }
+    if ((mask & VT_HI) != 0u) {
+      let g = vt_hi_gain(pl);
+      var hi = vec2f(gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z)) * w_map;
+      if (cav.blend > 0.0) { hi += vt_solar_layer(cav, pl.z, h.w).yz * detail; }
+      neb.z += dot(hi, g) * (cav.f * lw);
     }
   }
   vt_hint = vec3f(0.0, 1.0, bound);
@@ -957,7 +990,7 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       }
       if ((mask & VT_NEB) != 0u) {
         let l3 = lw * lw * lw;
-        x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3, 0.0, 0.0);
+        x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.dig * vt_expp(d, hs.dig) * l3, 0.0, 0.0);
       }
     }
     if ((mask & VT_LIGHT) != 0u && k == 0u) {
@@ -1254,12 +1287,13 @@ fn vt_halo_mean_exp(sys: u32, za_loc: f32, zb_loc: f32) -> f32 {
 }
 
 // Prim-free homogeneous block column integrator for a certified sub-span [ta, tb].
-// Returns vec3f(tau_V, neb_hii_col, neb_dig_col). Uses r16float halo-only C1 directly
+// Returns vec4f(tau_V, neb_hii_col, neb_dig_col, neutral hydrogen col). Uses r16float halo-only C1 directly
 // without u_dust_field or vt_cavity.
-fn vt_block_column_dense(s: VtSpan, ray: VtRay, ta: f32, tb: f32, pure_halo: bool, want_neb: bool) -> vec3f {
+fn vt_block_column_dense(s: VtSpan, ray: VtRay, ta: f32, tb: f32, pure_halo: bool, want_neb: bool, want_hi: bool) -> vec4f {
   var tau = 0.0;
   var nhii = 0.0;
   var ndig = 0.0;
+  var nhi = 0.0;
   for (var k = 0u; k < s.n; k++) {
     let sys = s.sys[k];
     vt_sys_row = vt_systems[sys].tables.x;
@@ -1323,7 +1357,8 @@ fn vt_block_column_dense(s: VtSpan, ray: VtRay, ta: f32, tb: f32, pure_halo: boo
     }
     let dcol = gm.a * f + vec4f(gm.clumped * f.x, 0.0, 0.0, 0.0);
     tau += dcol.x + dcol.y + dcol.z + dcol.w;
-    if (want_neb && gm.young > 0.0) {
+    if (want_hi) { nhi += dot(dcol.yz, vt_hi_gain(pm)); }
+    if (want_neb && gm.young + gm.dig > 0.0) {
       let l2 = lw * lw;
       let dm = 0.5 * (da + db);
       let fg = (vt_gauss(da, h.x) + 4.0 * vt_gauss(dm, h.x) + vt_gauss(db, h.x)) * (len / 6.0);
@@ -1334,8 +1369,8 @@ fn vt_block_column_dense(s: VtSpan, ray: VtRay, ta: f32, tb: f32, pure_halo: boo
         fd = (vt_expp(da, hs.dig) + 4.0 * vt_expp(dm, hs.dig) + vt_expp(db, hs.dig)) * (len / 6.0);
       }
       nhii += gm.young * fg * l2;
-      ndig += gm.young * fd * l2;
+      ndig += gm.dig * fd * l2;
     }
   }
-  return vec3f(tau, nhii, ndig);
+  return vec4f(tau, nhii, ndig, nhi);
 }

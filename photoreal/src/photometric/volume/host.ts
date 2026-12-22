@@ -23,6 +23,7 @@ import { attachPrims, cavityPrim, cloudPrims, type VtPrimSource } from './prims'
 import { VtResidency, discContent, type V3, type VtContent, type VtEye, type VtFillJob } from './residency';
 import { VtTree } from './tree';
 import { GAS_PARAM_VEC4 } from '../physics/dust/gas-maps';
+import { KPC, TAU_V_PER_H } from '../physics/spectrum/domain';
 import { localCavity } from '../subsystems/local-ism';
 import { SUN_POSITION } from '../milky-way';
 import type { VtPlace } from './placement';
@@ -271,7 +272,7 @@ export class VtHost {
         rootLevel,maxLevel,halo:{z:hc[2],height:.78,r:hr,zExt:haloZ}});
       vtSystemComps(sysRows,comp,l=>gasRow+VT_GAS_BLOCK_ROWS*l);
       tables.set(sysRows,4*tableRow);
-      tables.set(vtGasBlock(layer.params),4*(gasRow+VT_GAS_BLOCK_ROWS*i));
+      tables.set(vtGasBlock(layer.params,layer.hydrogen),4*(gasRow+VT_GAS_BLOCK_ROWS*i));
       tree.addSystem({rotation:R,scale,translation:transform([0,0,0]),aabbLo:[-radius,-radius,-height],
         aabbHi:[radius,radius,height],rootLevel,maxLevel,kpcPerUnit:k,tableRow,lightRow:lightRow+i*VT_LIGHT_ROWS});
       content.push(sceneContent([{content:parts[i]!.content,R:identity,c:[0,0,0],s:1}],{c:hc,r:hr,z:haloZ},single?VT_CONTENT_CAP:-1));
@@ -322,14 +323,16 @@ export class VtHost {
    * Frame rows (bands, scattering, dust IR) and the dust IR table: from the
    * frame's band k(lambda), the volumetric uniform and the compiled band LUT.
    */
-  writeFrame(kExt: ArrayLike<number>, dustOn: number, vol: Float32Array) {
+  writeFrame(kExt: ArrayLike<number>, dustOn: number, vol: Float32Array, hydrogenLine: readonly number[] = [0, 0, 0]) {
     const r = this.tableRows;
     r.fill(0);
     r.set([kExt[0]!, kExt[1]!, kExt[2]!, dustOn], 0);
     r.set([vol[4] ?? 0, vol[5] ?? 0, vol[6] ?? 0, vol[0] ?? 0], 4);
     r.set([vol[8] ?? 0, vol[9] ?? 0, vol[10] ?? 0, VT_LIGHT_GROUPS], 8);
     r.set([DUST_ABS_BOL_OVER_V, dustIrFluxScale(this.scene?.kpcPerUnit ?? 1), DUST_Q_PAH_DEFAULT, dustOn > 0 ? 1 : 0], 12);
-    r.set([vol[2] ?? 0, 0, 0, 0], 16);
+    // Line light per hydrogen atom, times the atoms of one unit of dust depth over a world unit squared.
+    const atoms = (KPC * (this.scene?.kpcPerUnit ?? 1)) ** 2 / TAU_V_PER_H;
+    r.set([vol[2] ?? 0, ...hydrogenLine.map((x) => x * atoms)], 16);
     r.set(this.gamerBounds, 20);
     this.device.queue.writeBuffer(this.tables, 0, r as Float32Array<ArrayBuffer>);
   }

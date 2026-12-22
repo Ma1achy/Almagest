@@ -11,6 +11,9 @@ struct Row {
 @group(0) @binding(2) var<storage, read_write> weights: array<vec4f>;
 @group(0) @binding(3) var gas: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(4) var aux: texture_storage_2d<rgba32float, write>;
+// The diffuse ionised layer's source on a coarse, unwound log-polar grid:
+// weighted sources, then the spread light. Twin: gas-maps.ts spreadDig.
+@group(0) @binding(5) var<storage, read_write> dig: array<f32>;
 
 const TURN = 6.28318530718;
 fn wrap(x: f32) -> f32 { return x - TURN * round(x / TURN); }
@@ -173,6 +176,68 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
   }
 }
 
+fn digSide() -> u32 { return u32(round(sqrt(f32(arrayLength(&dig) / 2u)))); }
+fn youngAt(i: u32, j: i32, n: i32) -> f32 {
+  let k = i * u32(n) + u32(((j % n) + n) % n);
+  var w = weights[k].y;
+  if (rows[i].cnm.w > 1.) { w += weights[k + u32(n * n)].y; }
+  return w * rows[i].emission.y;
+}
+// Radius (kpc) and area (kpc^2) of a grid cell on ring i of m, from the map's innermost row.
+fn digRing(i: u32, m: u32, n: u32) -> vec2f {
+  let span = rows[0].corr.w;
+  let inner = rows[0].geom.x * exp(-.5 * span / f32(n));
+  let area = .5 * TURN * inner * inner * exp(2. * span * f32(i) / f32(m)) * (exp(2. * span / f32(m)) - 1.) / f32(m);
+  return vec2f(inner * exp(span * (f32(i) + .5) / f32(m)), area);
+}
+@compute @workgroup_size(8, 8)
+fn digGather(@builtin(global_invocation_id) id: vec3u) {
+  let m = digSide();
+  if (id.x >= m || id.y >= m) { return; }
+  let n = u32(rows[0].geom.w);
+  let b = n / m;
+  var sum = 0.; var total = 0.;
+  for (var i = id.x * b; i < (id.x + 1u) * b; i++) {
+    let w = exp(2. * rows[0].corr.w * (f32(i - id.x * b) + .5) / f32(n));
+    for (var q = 0u; q < b; q++) {
+      let phi = TURN * (f32(id.y) + (f32(q) + .5) / f32(b)) / f32(m);
+      let x = (phi - rows[i].geom.z) / TURN * f32(n) - .5;
+      let j = floor(x);
+      sum += w * mix(youngAt(i, i32(j), i32(n)), youngAt(i, i32(j) + 1, i32(n)), x - j);
+      total += w;
+    }
+  }
+  dig[id.x * m + id.y] = sum / total * digRing(id.x, m, n).y * rows[id.x * b].emission.x;
+}
+@compute @workgroup_size(8, 8)
+fn digSpread(@builtin(global_invocation_id) id: vec3u) {
+  let m = digSide();
+  if (id.x >= m || id.y >= m) { return; }
+  let n = u32(rows[0].geom.w);
+  let z = rows[0].corr.z;
+  let r = digRing(id.x, m, n).x;
+  var sum = 0.;
+  for (var i = 0u; i < m; i++) {
+    let s = digRing(i, m, n).x;
+    for (var j = 0u; j < m; j++) {
+      let d2 = (r - s) * (r - s) + 2. * r * s * (1. - cos(TURN * (f32(id.y) - f32(j)) / f32(m)));
+      let e = d2 + z * z;
+      sum += dig[i * m + j] / (e * sqrt(e));
+    }
+  }
+  dig[m * m + id.x * m + id.y] = sum * z / TURN;
+}
+fn digLayer(q: Row, id: vec2u, n: u32) -> f32 {
+  let m = digSide(); let mi = i32(m);
+  let x = clamp((f32(id.x) + .5) / f32(n) * f32(m) - .5, 0., f32(m - 1u));
+  let i = min(u32(x), m - 2u);
+  let y = phiAt(q, id.y) / TURN * f32(m) - .5;
+  let b = i32(floor(y));
+  let j0 = u32(((b % mi) + mi) % mi); let j1 = (j0 + 1u) % m;
+  let o = m * m + i * m;
+  return mix(mix(dig[o + j0], dig[o + j1], y - floor(y)), mix(dig[o + m + j0], dig[o + m + j1], y - floor(y)), x - f32(i));
+}
+
 @compute @workgroup_size(8, 8)
 fn finish(@builtin(global_invocation_id) id: vec3u) {
   let n = textureDimensions(gas).x;
@@ -192,5 +257,5 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
   if (q.corr.y > 0.) { z = data[u32(q.corr.y) - 1u + id.y]; }
   let hi = w.x * q.column.x;
   textureStore(gas, id.xy, vec4f(q.column.y*w.y, hi*w.z, hi*(1.-w.z)*q.emission.z, q.column.z*w.y));
-  textureStore(aux, id.xy, vec4f(z, q.emission.xy*w.y, q.column.w*w.y));
+  textureStore(aux, id.xy, vec4f(z, digLayer(q, id.xy, n), q.emission.y*w.y, q.column.w*w.y));
 }

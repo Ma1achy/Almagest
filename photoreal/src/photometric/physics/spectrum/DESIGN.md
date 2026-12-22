@@ -214,21 +214,26 @@ known well, so there are two runs: flat to 20 kpc, and falling by e in 3 kpc.
 
 Faults the radio view shows in the scene itself:
 
-- **The diffuse ionised layer is an extrusion of the star-forming map.** Its
-  light at height z is the young-star column straight below times exp(-z / 1 kpc)
-  (`vt-sample.wgsl`, `gd.young * vt_expp(d, hs.dig)`), so a peak 0.1 kpc wide
-  in the plane becomes a pillar 1 kpc tall. From the Sun this gives the streak
-  over the centre (the central molecular zone: 65 % of its light comes from
-  within 0.2 kpc of the centre, 3.8 times its surroundings at b = 5 deg) and
-  the one at l = -12 deg (star-forming gas 10-12 kpc away, near the far end of
-  the bar). Storage is not the cause: integrating the source map by hand gives
-  both. Ionising photons travel about as far sideways as up, and the scene's
-  other version of this layer (`reynoldsLayer`) already spreads its source over
-  2.5 kpc. The fix is to smooth the source of the layer in the plane by about its height.
-  The gas map can hold it: its H-alpha and young-star channels are proportional.
-  Not changed here, because it alters H-alpha in the existing presets.
-- **The 21 cm line is not drawn.** What a 21 cm channel shows is free-free
-  light of ionised gas. The note names the line as missing.
+- **The diffuse ionised layer was an extrusion of the star-forming map; fixed.**
+  Its light at height z was the young-star column straight below, so a peak
+  0.1 kpc wide in the plane became a pillar 1 kpc tall. From the Sun that gave
+  the streak over the centre (the central molecular zone) and the one at
+  l = -12 deg (star-forming gas near the far end of the bar). Integrating the
+  source map by hand gave both, so storage was not the cause. The layer's
+  source is now spread by the flux of ionising light through a plane at the
+  layer's own height, z / (2 pi (d^2 + z^2)^1.5) with z = 1 kpc
+  (`gas-maps.ts` `digKernel`); every photon stays in the disc. It is not
+  fitted. It changes H-alpha in the existing presets a little.
+- **The 21 cm line is now drawn**, from the neutral gas of the same maps: each
+  atom gives 3/4 h nu A, over the filter's width. It is optically thin:
+  self-absorption by cold gas is not modelled, and the note says so. Gas is
+  recovered from the dust maps by the disc's own dust-to-gas ratio at each
+  radius (`hydrogenPerDust`); the total matches the disc's hydrogen to 2 %.
+- **Far ultraviolet has almost no dust-scattered light.** Turning scattering
+  off changes the 0.15 um picture by less than 0.1 level of 255 on average,
+  yet GALEX and SPEAR see diffuse scattered light comparable to direct starlight.
+  Dust is lit by eight light groups, kpc away and shadowed, through light
+  bricks of about 0.5 kpc. It needs local light transport and is open.
 
 Disagreements that stand:
 
@@ -279,7 +284,7 @@ branch is a pipeline constant.
 | 3 | Cosmic-ray and field rows; synchrotron, pion, bremsstrahlung, inverse Compton | radio continuum and gamma sky | 1-2 radial table reads, ~20 operations. The halo makes rays 4 kpc taller, but smooth: a separate coarse analytic segment |
 | 4 | Binaries, pulsars, nucleus as points; remnants as shells | hard X-ray, most of the X-ray picture | none in the march; tens to hundreds of points |
 | 5 | Hot halo and superbubbles with a line table | soft X-ray diffuse sky | 1 analytic density, ~10 operations |
-| 6 | 21 cm and CO with velocity channels | line maps, self-absorption, rotation | v_los (1 table read) and one exponential per gas phase per channel: 9-12 exponentials for 3 velocity channels. A moment map is many frames |
+| 6 | 21 cm and CO with velocity channels (the optically thin 21 cm line is done) | line maps, self-absorption, rotation | v_los (1 table read) and one exponential per gas phase per channel: 9-12 exponentials for 3 velocity channels. A moment map is many frames |
 | 7 | X-ray dust halos, Compton blur, beams, counts | instrument layer | screen space; none in the march |
 
 Stage 2 before 3: without it the X-ray and low-frequency views are bright
@@ -372,23 +377,33 @@ distinct bands and nothing else from the composite. Weights leave the band
 table. Colour, levels, stretch, strength, order and combine are uniforms read
 each frame. Changing a band, or adding one that is not yet marched, marches.
 
-**More than three bands.** `displaySupplements` already marches again for each
-extra set of three, every frame, even with the camera still. Proposed:
+**More than three bands.** One march carries the light of every layer. The
+march lane is building this for the `channelMix` presets, which today walk the
+galaxy once more for each filter layer (GALEX and MIRI twice). Composites use
+that march and add none of their own. What they need from it:
 
-1. Group distinct bands in threes; each group is one march with its own kept
-   mean, so a still view stops marching. One to three bands: one march, as now.
-2. For layers split out of a blend this lowers today's cost. `jwst_miri` and
-   `galex` use three and two distinct filters but march twice now; split, they
-   march once. `phangs_jwst` uses five and marches three times; split, twice.
-3. In motion, keep every group's image and march one group per frame in turn,
-   moving the others with the temporal pass. This needs the reconstruction
-   work; until it lands every group marches each frame.
-4. Then measure a six-channel march. Positions, dust density and step choice
-   do not depend on band and would be shared. The march already writes four
-   storage textures, the portable limit, so six channels need a texture array
-   or a buffer. The gain is not known until timed.
+1. **At most six filters, each with its own opacity.** That is the largest
+   default recipe as layers: `roman_wfi` and `jwst_nircam_sw_lw` use six
+   distinct filters; `phangs_jwst` five; `phangs_hst`, `phangs_miri`,
+   `wise_press` and H-alpha as its own layer four; `jwst_miri` three; `galex`
+   two; every new default three, or one with a colour map.
+   **At most eight lights over three opacities** for the presets kept exactly
+   as today, where a filter that feeds two channels is dimmed by each
+   channel's averaged opacity: `phangs_jwst` and `phangs_miri` eight,
+   `roman_wfi` and `jwst_nircam_sw_lw` six, `jwst_miri` and `wise_press` five,
+   `galex` and `phangs_hst` four.
+2. Positions, dust density, steps and the light grid's geometry are shared.
+   Per layer: extinction, scattered light, transmission and the added light.
+   The ray ends when the most transparent layer is dark, so a clear band
+   (radio, far infrared) beside an optical one sets the length for all.
+3. A layer at strength 0 stays carried until removed, so turning it back up
+   is immediate. Adding a band marches once again; it does not add a march. Past
+   the most layers the march can hold, the interface says so and refuses.
+4. The march writes four storage textures today, the portable limit, so more
+   layers need a texture array or a buffer. That choice is the march lane's.
 
-Cost of each extra group of three. Times are quoted from
+The cost of the shared march is not known until timed. For scale, what a
+separate march would cost, which this avoids. Times are quoted from
 `bakeoff/kernel-split/REPORT.md` (march only, mean of ten scenes, M3), not
 measured with composites; the deposit and telescope passes come on top.
 
@@ -400,8 +415,7 @@ measured with composites; the deposit and telescope passes come on top.
 
 Memory at native size, calculated: 69 MB for the kept half-size march (three
 `rgba32float` images) and 46-91 MB for the full-size band image (`rgba16float`
-or `rgba32float`). Band tables are kilobytes. Limit: twelve bands, the four
-tables the renderer holds today.
+or `rgba32float`), for each three layers. Band tables are kilobytes.
 
 **Exposure.** Each band has its own meter, black and white, in its own surface
 brightness. Values are divided by the band's reference before they are stored
@@ -423,17 +437,16 @@ each to know the noise:
   shader path and same numbers; the target is no difference.
 - The nine presets with a `channelMix`: a layer's band may be a saved blend of
   filters, marched as one band with one averaged opacity, exactly as now. These
-  presets keep their blends, so they stay identical and still cost one march
-  per depth of the mix. The user can split a blend into separate layers; that
-  marches once, after which weights change at once. Splitting changes the
+  presets keep their blends, so they stay identical. The user can split a
+  blend into separate layers; that marches once more, after which weights
+  change at once. Splitting changes the
   picture, because each filter then has its own opacity. Largest change behind
   dust of optical depth 0 to 5 in V, calculated for one
   source at mid brightness, in display levels of 255: `phangs_jwst` 11,
   `roman_wfi` 10, `jwst_nircam_sw_lw` and `phangs_hst` 6, `phangs_miri` 4,
   `jwst_miri` 3, `wise_press` 2, the two GALEX presets 1.
 - `hst_true_halpha`: the H-alpha line stays inside the red band by default,
-  as now. Made into its own "lines only" layer it is a fourth band and a
-  second march.
+  as now. Made into its own "lines only" layer it is a fourth layer.
 
 ### Defaults
 
@@ -473,7 +486,7 @@ or curve ours. C: our rule. Rows marked * are new; the rest exist.
 | Fermi-LAT * | 0.3-1 / 1-3 / 3-300 GeV | ours | B | gamma-sky.net, arXiv:1709.04217 |
 | Low radio * | 72-103 / 103-134 / 139-170 MHz | ours | B | GLEAM first catalogue picture, ATNF |
 | Haslam 408 MHz * | one colour map | log | C | the map is published; no colour recipe found |
-| 21 cm * | one colour map of brightness | log | C now | HI4PI (2016) uses hue for gas speed and brightness for intensity; that needs the line and its speeds, so it waits for the 21 cm line |
+| 21 cm * | one colour map of brightness | log | C now | HI4PI (2016) uses hue for gas speed and brightness for intensity; the line is drawn now, but not its speeds |
 | CO 2.6 mm * | one colour map | log | C | no recipe confirmed; waits for the line |
 | Any other set | our rule | asinh | C | below |
 

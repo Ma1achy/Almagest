@@ -74,7 +74,8 @@ export function longWave(nu: number, log10U: readonly number[]) {
 }
 
 // ---------------------------------------------------------------- what is not drawn
-interface Gap { name: string; from: number; to: number; line?: true }
+/** A drawn line is named only when redshift moves it out of the filter. */
+interface Gap { name: string; from: number; to: number; line?: true; drawn?: true }
 const ev = (e: number) => e * EV / H;
 /**
  * Emission the renderer does not draw yet, by the frequencies (Hz) where it is
@@ -83,7 +84,7 @@ const ev = (e: number) => e * EV / H;
  */
 const EMISSION: Gap[] = [
   { name: 'synchrotron light of cosmic-ray electrons', from: 0, to: 3e11 },
-  { name: '21 cm hydrogen line', from: H21.nu * 0.999, to: H21.nu * 1.001, line: true },
+  { name: '21 cm hydrogen line', from: H21.nu * 0.999, to: H21.nu * 1.001, line: true, drawn: true },
   ...[1, 2, 3, 4, 5, 6, 7].map((j) => ({ name: `CO(${j}-${j - 1}) line`, from: coFrequency(j) * 0.999, to: coFrequency(j) * 1.001, line: true as const })),
   { name: 'cosmic microwave background', from: 1e8, to: 1e12 },
   { name: 'hot stars below 912 A', from: ev(13.6), to: ev(200) },
@@ -97,6 +98,7 @@ const EMISSION: Gap[] = [
   { name: 'pion decay', from: ev(1e7), to: ev(1e17) },
 ];
 const ABSORPTION: Gap[] = [
+  { name: '21 cm self-absorption by cold hydrogen', from: H21.nu * 0.999, to: H21.nu * 1.001, line: true },
   { name: 'free-free absorption by ionised gas', from: 0, to: 3e9 },
   { name: 'the plasma cutoff', from: 0, to: 1e4 },
   { name: 'gas-to-dust changes with radius (gas absorption assumes the solar ratio)', from: ev(13.6), to: ev(1e13) },
@@ -130,7 +132,7 @@ export const MAX_SPREAD = 2;
 export function channelNote(b: Passband, z = 0): ChannelNote {
   const lo = Math.min(...b.nu), hi = Math.max(...b.nu);
   const hit = (g: Gap[]) => g.flatMap((x) => {
-    if (hi >= x.from && lo <= x.to) return [x.name];
+    if (hi >= x.from && lo <= x.to) return x.drawn ? [] : [x.name];
     return x.line && hi / (1 + z) >= x.from && lo / (1 + z) <= x.to ? [`${x.name} (which redshift ${z.toFixed(3)} also moves out of this filter)`] : [];
   });
   // Judge the colour by the part of the filter above half its peak, not its wings.

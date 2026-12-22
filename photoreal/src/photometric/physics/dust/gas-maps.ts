@@ -7,6 +7,7 @@
 import { params as p } from '../data/params';
 import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas } from '../gas/gas-field';
 import { KAPPA_D } from '../gas/metallicity';
+import { MSUN, M_H, PC, TAU_V_PER_H } from '../spectrum/domain';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
 import { cloudComponents, type Complex } from '../../subsystems/local-ism';
 import { namedClouds } from './named-clouds';
@@ -29,7 +30,7 @@ export interface GasMaps {
   params: Float32Array;
   /** rgba per texel, row-major [r][phi - arm phase(r)]: face-on tau_V of diffuse H2, cold HI, warm HI, lifted. */
   map: Float32Array;
-  /** rgba per texel: r mid-plane z (scene units), g face-on H-alpha of star formation (10^41 erg/s per scene unit^2), b young-star weight (unit integral, per scene unit^2), a clumped molecular tau_V (face-on). */
+  /** rgba per texel: r mid-plane z (scene units), g face-on source of the diffuse ionised layer and b young-star weight (both unit integral, per scene unit^2), a clumped molecular tau_V (face-on). */
   aux: Float32Array;
   /** Named clouds, CLOUD_ROWS vec4s each (named-clouds.ts); the count is params[4 * (GAS_PARAM_VEC4 - 1)]. */
   clouds: Float32Array;
@@ -54,6 +55,77 @@ export const HALPHA_UNIT = 1e41;
 // height (Reynolds layer; Haffner+1999 ApJ 523 223).
 export const DIG_FRACTION = .5;
 export const DIG_HEIGHT_KPC = 1;
+/** Cells per side of the grid the layer's source is spread on; at z = 1 kpc cells under 1 kpc sum to within 0.2 %. */
+export const DIG_GRID = 64;
+/**
+ * Share of a point source's ionising light that crosses a unit area at
+ * height z and in-plane distance d: z / (2 pi (d^2 + z^2)^(3/2)), the flux
+ * through a plane, whole over the plane. Evaluated at the layer's scale
+ * height, so gas 1 kpc up is lit by the disc within about 1 kpc, not only by
+ * the stars directly beneath it.
+ */
+export const digKernel = (d2: number, z: number) => z / (2 * Math.PI * (d2 + z * z) ** 1.5);
+
+/** Hydrogen per cm^2 of 1 Msun/pc^2 of hydrogen. */
+const H_PER_SIGMA = MSUN / PC ** 2 / M_H;
+/**
+ * Hydrogen atoms per cold-phase dust depth of the HI maps at GAS_TABLE log
+ * radii, over 1 / TAU_V_PER_H: undoes the map's own dust-to-gas ratio, so
+ * the 21 cm line sees the gas of the model whatever its metallicity. Warm gas
+ * has a further 1 / warmDust (params). Zero where the disc has no dust.
+ */
+export function hydrogenPerDust(gas: AnalyticDiscGas, rMin: number, lnSpan: number) {
+  const t = gas.tables;
+  return Float32Array.from({ length: GAS_TABLE }, (_, i) => {
+    const { dg } = radialPair(t, rMin * t.kpcPerUnit * Math.exp(lnSpan * (i + .5) / GAS_TABLE));
+    return dg > 0 ? TAU_V_PER_H * H_PER_SIGMA / (p.helium * KAPPA_D * dg * (1 - t.ep)) : 0;
+  });
+}
+
+/** Per grid ring: 1 / the kernel's sum over the map, so every photon stays in the layer. */
+function digNorms(rMinKpc: number, lnSpan: number, m: number) {
+  const r = Float64Array.from({ length: m }, (_, i) => rMinKpc * Math.exp(lnSpan * (i + .5) / m));
+  const area = (i: number) => Math.PI * rMinKpc ** 2 * Math.exp(2 * lnSpan * i / m) * Math.expm1(2 * lnSpan / m) / m;
+  return Array.from(r, (s) => {
+    let sum = 0;
+    for (let i = 0; i < m; i++) for (let j = 0; j < m; j++)
+      sum += area(i) * digKernel(s * s + r[i]! ** 2 - 2 * s * r[i]! * Math.cos(2 * Math.PI * j / m), DIG_HEIGHT_KPC);
+    return 1 / sum;
+  });
+}
+
+/** Spread the young-star weight (map frame, [r][phi - arm phase]) over the layer. CPU twin of gas-maps.wgsl digGather, digSpread, finish. */
+function spreadDig(aux: Float32Array, offsets: readonly number[], nPhi: number, rMinKpc: number, lnSpan: number) {
+  const nR = offsets.length, m = Math.min(DIG_GRID, nR, nPhi), block = nR / m, sub = Math.max(1, nPhi / m), turn = 2 * Math.PI;
+  const norm = digNorms(rMinKpc, lnSpan, m), src = new Float64Array(m * m), out = new Float64Array(m * m);
+  const at = (i: number, phi: number) => {
+    const x = (phi - offsets[i]!) / turn * nPhi - .5, j = Math.floor(x), f = x - j, w = (k: number) => aux[4 * (i * nPhi + ((k % nPhi) + nPhi) % nPhi) + 2]!;
+    return w(j) + f * (w(j + 1) - w(j));
+  };
+  const r = (i: number) => rMinKpc * Math.exp(lnSpan * (i + .5) / m), cell = (i: number) => Math.PI * rMinKpc ** 2 * Math.exp(2 * lnSpan * i / m) * Math.expm1(2 * lnSpan / m) / m;
+  for (let I = 0; I < m; I++) for (let J = 0; J < m; J++) {
+    let s = 0, a = 0;
+    for (let i = I * block; i < (I + 1) * block; i++) {
+      const w = Math.exp(2 * lnSpan * (i + .5) / nR);
+      for (let q = 0; q < sub; q++) { s += w * at(i, turn * (J + (q + .5) / sub) / m); a += w; }
+    }
+    src[I * m + J] = s / a * cell(I) * norm[I]!;
+  }
+  for (let I = 0; I < m; I++) for (let J = 0; J < m; J++) {
+    let s = 0;
+    for (let i = 0; i < m; i++) {
+      const p = r(I) ** 2 + r(i) ** 2, q = 2 * r(I) * r(i);
+      for (let j = 0; j < m; j++) s += src[i * m + j]! * digKernel(p - q * Math.cos(turn * (J - j) / m), DIG_HEIGHT_KPC);
+    }
+    out[I * m + J] = s;
+  }
+  for (let i = 0; i < nR; i++) for (let j = 0; j < nPhi; j++) {
+    const x = Math.min(Math.max((i + .5) / nR * m - .5, 0), m - 1), a = Math.min(Math.floor(x), m - 2), f = x - a;
+    const y = (j + .5) / nPhi * m + offsets[i]! / turn * m - .5, b = Math.floor(y), g = y - b, wrap = (k: number) => ((k % m) + m) % m;
+    const v = (k: number) => out[k * m + wrap(b)]! * (1 - g) + out[k * m + wrap(b + 1)]! * g;
+    aux[4 * (i * nPhi + j) + 1] = v(a) + f * (v(a + 1) - v(a));
+  }
+}
 
 /** Log-density variance of supersonic isothermal turbulence. */
 export const logVariance = (mach: number) => Math.log(1 + p.drivingB ** 2 * mach * mach);
@@ -105,7 +177,7 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     sfrTotal += area * sfr;
     return { r, offset, atomic: kd * (1 - ep) * hi, diffuse: p.diffuseH2 * molecular,
       clumped: (1 - p.diffuseH2) * molecular, lifted: pair.dg ? KAPPA_D * h2 * lift * ep * t.dustMass : 0,
-      ha: HALPHA_PER_SFR / HALPHA_UNIT * sfr, young: sfr };
+      young: sfr, digNorm: 0 };
   });
   for (const c of clouds) {
     const width = Math.max(.3, 3 * c.sigma[0] * k);
@@ -114,18 +186,23 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     if (sum > 0) for (let i = 0; i < nR; i++) taken[i]! += c.mass * w[i]! / sum;
   }
   let removed = 0, wanted = 0;
+  const norms = digNorms(rMinKpc, lnSpan, Math.min(DIG_GRID, nR, nPhi));
   for (let i = 0; i < nR; i++) {
     const cut = Math.min(taken[i]!, rowMass[i]!);
     removed += cut;
     wanted += taken[i]!;
     rows[i]!.clumped *= rowMass[i]! > 0 ? 1 - cut / rowMass[i]! : 1;
     if (sfrTotal > 0) rows[i]!.young /= sfrTotal;
+    rows[i]!.digNorm = norms[Math.min(norms.length - 1, Math.floor(i * norms.length / nR))]!;
   }
   // Where a row had less clumped dust than its clouds, shrink them all.
   if (wanted > removed) for (const c of clouds) c.mass *= removed / wanted;
   const params = new Float32Array(4 * GAS_PARAM_VEC4);
   const components = clouds.flatMap(cloudComponents);
   params[4 * (GAS_PARAM_VEC4 - 1)] = components.length;
+  // H-alpha (10^41 erg/s) of the whole disc's star formation: multiplies the two unit-integral weights.
+  params[4 * (GAS_PARAM_VEC4 - 1) + 1] = HALPHA_PER_SFR / HALPHA_UNIT * sfrTotal;
+  params[4 * (GAS_PARAM_VEC4 - 1) + 2] = 1 / p.warmDust;
   params.set([rMinKpc / k, lnSpan, nR, nPhi], 0);
   const bubble = localBubble(ctx, k);
   if (bubble) params.set([...bubble.centre, bubble.radius, bubble.north, bubble.south, bubble.shell, 1], 4);
@@ -153,7 +230,9 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
 export function buildGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame, nR = GAS_MAP_R, nPhi = GAS_MAP_PHI,
   named = true): GasMaps {
   const { rows, ...header } = prepareGasMaps(gas, ctx, nR, nPhi, named);
-  return rasterRows(gas, ctx, rows, header, nPhi);
+  const maps = rasterRows(gas, ctx, rows, header, nPhi);
+  spreadDig(maps.aux, rows.map((q) => q.offset), nPhi, header.rMin * gas.kpcPerUnit, header.lnSpan);
+  return maps;
 }
 
 // Retain the original radial coordinates in the height table even for
@@ -192,7 +271,7 @@ function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
       map[o + 2] = (1 - cold) * p.warmDust * hi;
       map[o + 3] = row.lifted * h2;
       aux[o] = evalYoungMidplaneZ(ctx, r / t.kpcPerUnit, 2 * Math.PI * (j + .5) / nPhi + offset);
-      aux[o + 1] = row.ha * h2;
+      aux[o + 1] = row.young * h2;
       aux[o + 2] = row.young * h2;
       aux[o + 3] = row.clumped * h2;
     }

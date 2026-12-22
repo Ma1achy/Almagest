@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  BAND_LUT_HEADER_VEC4S as H, BAND_LUT_N_AGE as A, BAND_LUT_N_STAR as N, SURVEY_PRESETS, channelExposure, channelGrainOptics, channelNotes, compileBandLut,
+  BAND_LUT_HEADER_VEC4S as H, BAND_LUT_N_AGE as A, BAND_LUT_N_STAR as N, SURVEY_PRESETS, channelExposure, channelGrainOptics, channelNotes, compileBandLut, hydrogenLineFlux,
 } from '../../src/photometric/spectra';
 import type { ObsState } from '../../src/photometric/types';
 import { grainK } from '../../src/photometric/physics/dust/grain';
@@ -53,10 +53,24 @@ describe('continuous wavelength', () => {
     expect(co!.missingEmission.join()).toMatch(/CO\(1-0\) line/);
     expect(v!.missingEmission).toEqual([]);
   });
+  it('draws the 21 cm line with the power of the standard column', () => {
+    // N_HI = 1.813e18 int T_B dv for A = 2.8843e-15 /s (the usual 1.823e18 is for the older 2.868e-15): a sheet of N atoms per cm^2 against its brightness temperature, 2 k nu^2 / c^2 T.
+    const width = 0.001, [f, optical] = hydrogenLineFlux(obs([211061.14, 0.55, 1], [width, null, null]));
+    const N = 1e21, nu = 1.420405751768e9, dv = width * 2.99792458e5, T = N / 1.813e18 / dv;
+    const area = 4 * Math.PI * (10 * 3.0856775814913673e24) ** 2;
+    // Isotropic: 4 pi times the sheet's surface brightness is its emission per cm^2.
+    near(f * 3.631e-29 * area * N / (4 * Math.PI), 2 * 1.380649e-16 * nu ** 2 / 2.99792458e10 ** 2 * T, 0.005);
+    expect(optical).toBe(0);
+    // Redshift moves it out of a filter this narrow; no registered filter holds it.
+    expect(hydrogenLineFlux({ ...obs([211061.14, 1, 1], [width, null, null]), redshiftZ: 0.023 })[0]).toBe(0);
+    expect(hydrogenLineFlux({ ...obs([211061.14, 1, 1]), surveyPreset: 'sdss_opt' } as ObsState)).toEqual([0, 0, 0]);
+  });
   it('says what is missing instead of drawing it silently', () => {
     const [radio, optical, gamma] = channelNotes(obs([211061, 0.55, 1.24e-9], [0.001, null, 1]));
     expect(radio!.drawn).toBe(true);
-    expect(radio!.missingEmission.join()).toMatch(/synchrotron.*21 cm/);
+    expect(radio!.missingEmission.join()).toMatch(/synchrotron/);
+    expect(radio!.missingEmission.join()).not.toMatch(/21 cm/);
+    expect(radio!.missingAbsorption.join()).toMatch(/21 cm self-absorption/);
     expect(optical).toMatchObject({ drawn: true, missingEmission: [], missingAbsorption: [], split: 1 });
     expect(gamma!.drawn).toBe(false);
     expect(gamma!.missingEmission).toContain('pion decay');
