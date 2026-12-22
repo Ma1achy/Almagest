@@ -86,8 +86,8 @@ function foreground(ctx: GalaxyStructureContext) {
   const pc = 1000 * ctx.units.kpcPerUnit;
   const bubble = ctx.gas && localBubble(ctx, ctx.gas.tables.kpcPerUnit);
   const density = stellarProfile(ctx.params);
-  const luminance = (column: number) =>
-    column * ctx.params.intrinsicLum1e6LsunR * 1e6 / pc**2 * ab(4.65 + 21.572);
+  const unit = ctx.params.intrinsicLum1e6LsunR * 1e6 / pc**2 * ab(4.65 + 21.572);
+  const luminance = (column: number) => column * unit;
   return (center: readonly number[], x: number, y: number, z: number, range: number, near: number,
     limit: number, cutoff: number, corrected: (limit: number, tau: number, light: number) => number) => {
     // A scalar return is only a lower bound. Never cache one as a column.
@@ -102,7 +102,7 @@ function foreground(ctx: GalaxyStructureContext) {
       const step = (2*i + 1) * length / 256;
       const t = (i*i + i + .5) * length / (256*range);
       const a = center[0]! - x*t, b = center[1]! - y*t, c = center[2]! - z*t;
-      const radius = Math.hypot(a,b);
+      const radius = Math.sqrt(a*a + b*b);
       const dt = ctx.gas ? localDust(ctx,a,b,c,bubble,radius) * KAPPA_D * step * pc : 0;
       column += density(a,b,c,radius) * Math.exp(-tau - .5*dt) * step;
       tau += dt;
@@ -228,7 +228,7 @@ export class ClusterFrame {
         const s = this.sources[i]!;
         const x = s.center[0]-eye[0], y = s.center[1]-eye[1], z = s.center[2]-eye[2];
         const axis = (k: number) => rot[k]!*x + rot[k+1]!*y + rot[k+2]!*z;
-        const depth = -axis(6), radius = Math.max(...s.tidal);
+        const depth = -axis(6), radius = Math.max(s.tidal[0], s.tidal[1], s.tidal[2]);
         // Fade the scheduling margin beyond the tidal sphere. Crossing a
         // viewport edge must not reshuffle the limits of other clusters.
         const edge = Math.min(depth+radius, radius + (depth+radius)*camera.width/(2*focal)-Math.abs(axis(0)),

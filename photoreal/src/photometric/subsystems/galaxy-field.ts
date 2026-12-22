@@ -708,7 +708,7 @@ export function evalCorrugationZ(ctx: GalaxyStructureContext, x: number, y: numb
   const c = ctx.corrugation;
   if (!c?.amplitudePc) return 0;
   const kpc = ctx.units.kpcPerUnit, xk = x * kpc, yk = y * kpc;
-  const fraction = Math.abs(xk) >= 3 || Math.abs(yk) >= 3 ? 1 : smoothstep01(.7, 3, Math.hypot(xk, yk));
+  const fraction = Math.abs(xk) >= 3 || Math.abs(yk) >= 3 ? 1 : smoothstep01(.7, 3, Math.sqrt(xk * xk + yk * yk));
   if (!fraction) return 0;
   let sum = 0;
   for (let j = 0; j < c.waves.length; j += 3) sum += Math.sin(c.waves[j]! * xk + c.waves[j + 1]! * yk + c.waves[j + 2]!);
@@ -718,15 +718,15 @@ export function evalCorrugationZ(ctx: GalaxyStructureContext, x: number, y: numb
 export const LOCAL_DISC_KPC = 1.1;
 
 /** Mid-plane of the gas layer and of the stars it forms: the warp plus the corrugation. */
-export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: number): number {
-  const x = r * Math.cos(phi), y = r * Math.sin(phi);
+export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: number,
+  x = r * Math.cos(phi), y = r * Math.sin(phi)): number {
   const background = evalDiscWarpZ(ctx, r, phi) + evalCorrugationZ(ctx, x, y);
   const strength = ctx.params.localBubble ?? 0;
   if (!(strength > 0)) return background;
   const k = ctx.units.kpcPerUnit;
   const dx = x * k - gasPriors.sunR, dy = y * k;
   if (Math.abs(dx) >= LOCAL_DISC_KPC || Math.abs(dy) >= LOCAL_DISC_KPC) return background;
-  const d = Math.hypot(dx, dy);
+  const d = Math.sqrt(dx * dx + dy * dy);
   if (d >= LOCAL_DISC_KPC) return background;
   // Edenhofer 2024, tools/milky-way/complexes.py --plane. Dust-weighted
   // height in pc on a 1.1 kpc disc, polynomial in Cartesian coordinates.

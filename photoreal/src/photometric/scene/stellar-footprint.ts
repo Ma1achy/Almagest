@@ -359,20 +359,29 @@ export class StellarField {
           u = new Uint32Array(s.buffer);
         // Filter a complete cached list by this frustum, in its order.
         const filter = (q: Float32Array) => {
-          const words = new Uint32Array(q.buffer);
-          for (let i = 0; i < q.length && count < FIELD_CAP; i += stride) {
-            const x = q[i]! + q[i + 8]! - origin[0],
-              y = q[i + 1]! + q[i + 9]! - origin[1],
-              z = q[i + 2]! + q[i + 10]! - origin[2];
-            const distance = shift - x * r[6]! - y * r[7]! - z * r[8]!;
-            if (
-              Math.abs(x * r[0]! + y * r[1]! + z * r[2]!) > wx * distance ||
-              Math.abs(x * r[3]! + y * r[4]! + z * r[5]!) > wy * distance
-            )
-              continue;
-            const offset = count++ * stride;
-            for (let j = 0; j < stride; j++) u[offset + j] = words[i + j]!;
+          const words = new Uint32Array(q.buffer, q.byteOffset, q.length);
+          const [ox, oy, oz] = origin as [number, number, number];
+          const [r0, r1, r2, r3, r4, r5, r6, r7, r8] = r as unknown as
+            [number, number, number, number, number, number, number, number, number];
+          const room = FIELD_CAP * stride, end = q.length;
+          let to = count * stride;
+          for (let i = 0; i < end && to < room; i += stride) {
+            const x = q[i]! + q[i + 8]! - ox,
+              y = q[i + 1]! + q[i + 9]! - oy,
+              z = q[i + 2]! + q[i + 10]! - oz;
+            const distance = shift - x * r6 - y * r7 - z * r8;
+            const px = x * r0 + y * r1 + z * r2, lx = wx * distance;
+            if (px > lx || -px > lx) continue;
+            const py = x * r3 + y * r4 + z * r5, ly = wy * distance;
+            if (py > ly || -py > ly) continue;
+            for (let j = i, stop = i + stride; j < stop; j += 4, to += 4) {
+              u[to] = words[j]!;
+              u[to + 1] = words[j + 1]!;
+              u[to + 2] = words[j + 2]!;
+              u[to + 3] = words[j + 3]!;
+            }
           }
+          count = to / stride;
         };
         // A cached list covers any frustum inside its own: an optical
         // change or a small camera move filters it instead of a traversal.
