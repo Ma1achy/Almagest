@@ -32,8 +32,6 @@ import { TelescopePass } from './gpu/telescope';
 import type { PointSourceBuffer } from './gpu/scene-buffers';
 import {
   TURB_3D_RES,
-  DEFAULT_MAX_TILE_PAIRS,
-  TARGET_MAX_TILE_PAIRS,
 } from './generated/config';
 import {
   Word,
@@ -541,7 +539,10 @@ export class RenderResources {
   private tileBoundsBuf: GPUBuffer | null = null;
   private allocatedSplatSlots = 0;
   private residualsDirtyFromFixture = false;
-  maxTilePairs = DEFAULT_MAX_TILE_PAIRS;
+  // Pairs of a resolved star and a tile it covers. The busiest view inside the
+  // Milky Way needs 43,000. Tiles beyond the pool take the spill pass. A
+  // multiple of 256, so its f32 copy in obs.tile_cfg.w is exact.
+  maxTilePairs = 1 << 20;
 
   private tileCountsBuf: GPUBuffer | null = null;
   private tileOffsetsBuf: GPUBuffer | null = null;
@@ -805,21 +806,10 @@ export class RenderResources {
   }
 
   private buildResources(lease: Lease) {
-    const {device, tier} = lease;
+    const {device} = lease;
     this.device = device;
     this.hasFloat32Blendable = device.features.has('float32-blendable');
     this.hasTimestampQuery = device.features.has('timestamp-query');
-    const targetTileBytes = TARGET_MAX_TILE_PAIRS * TILE_ENTRY_BYTES / (4 ** tier);
-    const usableBytes = Math.min(
-      device.limits.maxStorageBufferBindingSize,
-      device.limits.maxBufferSize,
-      this.mobile ? 4 << 20 : targetTileBytes,
-    );
-    // Multiple of 256 so IEEE-754 f32 in obs.tile_cfg.w is 100% bit-exact up to 2^31!
-    this.maxTilePairs = Math.max(
-      1048576,
-      Math.floor(usableBytes / (TILE_ENTRY_BYTES * 256)) * 256,
-    );
     const ctx = this.canvas.getContext('webgpu');
     if (!ctx) throw new Error('WebGPU canvas unavailable');
     this.context = ctx;
@@ -1104,16 +1094,6 @@ export class RenderResources {
     this.invalidateBindGroups();
   }
 
-  // The final raster (including spill) consumes all sorted entries before
-  // scene composition overwrites the telescope input. Each filter rebuilds
-  // the lists. Keep a separate spill pool only for very small viewports.
-  private tilePool() {
-    const input = this.telescope!.input;
-    return this.mobile && input.size >= this.tileEntriesBuf!.size ? input : this.tileEntriesBuf!;
-  }
-
-  private poolPairs() { return Math.floor(this.tilePool().size / (256*TILE_ENTRY_BYTES))*256; }
-
   // In a single-layer display the raster dies as soon as the scene
   // reaches input. The PSF can overwrite it with the output. Filters
   // accumulate across rasters and film uses both planes simultaneously.
@@ -1302,7 +1282,7 @@ export class RenderResources {
         { binding: 2, resource: { buffer: this.tileCountsBuf! } },
         { binding: 3, resource: { buffer: this.tileOffsetsBuf! } },
         { binding: 4, resource: { buffer: this.spillDispatch! } },
-        { binding: 6, resource: { buffer: this.tilePool() } },
+        { binding: 6, resource: { buffer: this.tileEntriesBuf! } },
       ],
     });
 
@@ -1315,7 +1295,7 @@ export class RenderResources {
         { binding: 8, resource: { buffer: this.projPrimsBuf! } },
         { binding: 3, resource: { buffer: this.tileOffsetsBuf! } },
         { binding: 5, resource: { buffer: this.tileCursorsBuf! } },
-        { binding: 6, resource: { buffer: this.tilePool() } },
+        { binding: 6, resource: { buffer: this.tileEntriesBuf! } },
       ],
     });
 
@@ -1323,7 +1303,7 @@ export class RenderResources {
       { binding: 0, resource: { buffer: this.obsBuf! } },
       { binding: 2, resource: { buffer: this.tileOffsetsBuf! } },
       { binding: 3, resource: { buffer: this.tileCursorsBuf! } },
-      { binding: 4, resource: { buffer: this.tilePool() } },
+      { binding: 4, resource: { buffer: this.tileEntriesBuf! } },
     ];
     const bounds = { binding: 7, resource: { buffer: this.tileBoundsBuf! } };
     const bands = Math.ceil(this.telescope!.height / (TILE_SIZE_PX * TILE_ROWS));
@@ -1625,7 +1605,6 @@ export class RenderResources {
     // thresholds directly to nMgy/px loses diffuse light on fine grids.
     f32[30] = obs.presentMode === 1 ? displayAreaRatio(params, camera, obs) : 1;
     f32[31] = obs.enableDust ? 1.0 : 0.0;
-    if (this.mobile) this.maxTilePairs = this.poolPairs();
     f32[32] = tilesX; f32[33] = tilesY; f32[34] = numTiles; f32[35] = this.maxTilePairs;
     f32[36] = compiledLut.kExt[0]; f32[37] = compiledLut.kExt[1]; f32[38] = compiledLut.kExt[2]; f32[39] = obs.provenanceFilter;
 
@@ -1934,11 +1913,6 @@ export class RenderResources {
   private setPlaneFormat() {
     const flags = this.obsF32[75]! + 2 * Number(this.telescope!.packed);
     this.device!.queue.writeBuffer(this.obsBuf!, 75 * 4, new Float32Array([flags]));
-    if (this.mobile) {
-      // The tile pool may borrow a plane that has just changed size.
-      this.maxTilePairs = this.poolPairs();
-      this.device!.queue.writeBuffer(this.obsBuf!, 35 * 4, new Float32Array([this.maxTilePairs]));
-    }
   }
 
   // Post-optics scene-linear flux per render pixel (rgb), before the
@@ -2413,6 +2387,7 @@ export class RenderResources {
       ? obs.filmDevice : undefined;
     if (film) {
       this.telescope!.releaseTransfer();
+      this.telescope!.sizePlanes(false);
       camera = filmCamera(camera,film,obs.filmCrop,obs.filmPresentation);
       obs = {...obs, presentMode:1, autoExposure:false, preferHdrDisplay:false,
         cameraPreset:'ideal_space',exposureProgram:undefined,apertureDiameterM:undefined,

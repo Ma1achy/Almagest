@@ -353,9 +353,10 @@ export class TelescopePass {
     for (const buffer of this.pool.values()) buffer.destroy();
   }
 
-  // The result first holds the raster's light: a packed word and a dust
+  // Choose the planes' format. Film needs full floats. The result first
+  // holds the raster's light: a packed word and a dust
   // column per pixel on live frames (scene-tiles.wgsl).
-  private sizePlanes(packed: boolean) {
+  sizePlanes(packed: boolean) {
     const pixels = this.stride * this.height;
     if (this.input && this.packed === packed) return;
     this.packed = packed;
@@ -369,7 +370,6 @@ export class TelescopePass {
   // Film borrows input and result but never dispatches the PSF. Drop the
   // transfer, deposits and scratch while retaining compiled pipelines.
   releaseTransfer() {
-    this.sizePlanes(false);
     if (!this.key && !this.wanted) return;
     this.key = this.family = '';
     this.wanted = this.next = this.queued = undefined;
