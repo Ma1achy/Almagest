@@ -9,7 +9,9 @@ A view has three channels. Each channel is a passband: any centre and any
 width (`topHat(centreUm, dLn)`) or any throughput curve, so gamma, optical and
 21 cm can share a frame. Named instruments are presets that fill this in.
 `channelTransport(passband)` does every spectral integral on the CPU and
-returns a few numbers per channel; the shader never sees a wavelength.
+returns a few numbers per channel; the shader never sees a wavelength. It also
+returns `basis`: whether the band rests on measurement, theory or a trend
+carried past its fit.
 
 The default is an ideal telescope: no beam, no photon noise. Section 6 has the
 optional instrument layer.
@@ -133,6 +135,24 @@ array 1.4-46" at 21 cm), then photon counts. Noise is Poisson on counts for
 gamma and X-ray and radiometer noise (T_sys / sqrt(bandwidth x time)) for
 radio. Beam figures are from memory: check each when its preset is written.
 
+Counts for this galaxy at 1 Mpc, spread evenly over a 15 kpc disc, one e-fold
+of bandwidth, 1 m2 of perfect collector (sum of section 8's flat model):
+
+| Band | Photons / m2 / s | Time for 100 photons per arcsec2 |
+|---|---|---|
+| V | 8.9e8 | 3 s |
+| 1 keV | 68 | 1.4 years |
+| 5 keV | 17 | 5.7 years |
+| 100 keV | 0.05 | 1,900 years |
+| 1 MeV | 5.6e-3 | 17,000 years |
+| 1 GeV | 2.9e-5 | 3 million years |
+| 1 TeV | 3.3e-10 | 3e11 years |
+
+So real gamma images of a galaxy are a few photons per beam, and X-ray images
+are point sources over a sparse haze; the ideal view must be the default. In
+radio the galaxy is 39 Jy at 21 cm and noise per beam is
+2 k T_sys / (A sqrt(2 B t)): for 25 K, 1e4 m2, 100 MHz and an hour, 8 uJy.
+
 ## 7. What is checked against the sky and what is theory
 
 | Band | Standing |
@@ -187,21 +207,39 @@ Disagreements that stand:
 
 ## 9. Stages, cheapest first
 
-March cost is my estimate of added work per dense step, for a view that uses
-the feature. A view that does not use it pays nothing, provided section 4's
+March cost is an estimate of added operations per dense step, for a view that
+uses the feature. For scale, a dense step now reads the gas maps for each
+component, a radial height row, the halo brick, the dust-detail texture and
+light; no percentage is given because none has been timed. A view that does not use it pays nothing, provided section 4's
 branch is a pipeline constant.
 
 | | Stage | Gives | Added march cost |
 |---|---|---|---|
-| 1 | Fill `k_ext`, dust emission and free-free emission from `channelTransport`; any centre and width | 912 A to centimetre waves, continuous; free-free and dust sky | none: coefficients only |
-| 2 | Extinction terms: gas, free-free, vacuum; rescaled thresholds | soft X-ray and extreme UV shadows, MHz wall, PeV horizon | 1 table read + ~9 multiply-adds; ~5 % |
-| 3 | Cosmic-ray and field rows; synchrotron, pion, bremsstrahlung, inverse Compton | radio continuum and gamma sky | 1-2 table reads + ~20 operations; 5-10 %. The halo makes rays 4 kpc taller, but smooth: a separate coarse analytic segment |
+| 1 | Fill `k_ext` from `channelTransport`, and dust and free-free emission from a band average that is still to be written (`channelTransport` returns extinction only); any centre and width | 912 A to centimetre waves, continuous; free-free and dust sky | none: coefficients only |
+| 2 | Extinction terms: gas, free-free, vacuum; rescaled thresholds | soft X-ray and extreme UV shadows, MHz wall, PeV horizon | 1 radial table read (2 loads and a mix), ~9 multiply-adds |
+| 3 | Cosmic-ray and field rows; synchrotron, pion, bremsstrahlung, inverse Compton | radio continuum and gamma sky | 1-2 radial table reads, ~20 operations. The halo makes rays 4 kpc taller, but smooth: a separate coarse analytic segment |
 | 4 | Binaries, pulsars, nucleus as points; remnants as shells | hard X-ray, most of the X-ray picture | none in the march; tens to hundreds of points |
-| 5 | Hot halo and superbubbles with a line table | soft X-ray diffuse sky | ~5 % |
-| 6 | 21 cm and CO with velocity channels | line maps, self-absorption, rotation | v_los and one exponential per phase per channel: 15-30 % per frame of 3 velocity channels. A moment map is many frames |
+| 5 | Hot halo and superbubbles with a line table | soft X-ray diffuse sky | 1 analytic density, ~10 operations |
+| 6 | 21 cm and CO with velocity channels | line maps, self-absorption, rotation | v_los (1 table read) and one exponential per gas phase per channel: 9-12 exponentials for 3 velocity channels. A moment map is many frames |
 | 7 | X-ray dust halos, Compton blur, beams, counts | instrument layer | screen space; none in the march |
 
 Stage 2 before 3: without it the X-ray and low-frequency views are bright
 where they must be dark. In clear bands (radio, gamma) rays never end early,
 so those views cost what the galaxy costs with no opaque dust; that, not the
 arithmetic, is the likely budget risk and should be measured first.
+
+## 10. Data worth downloading (nothing has been)
+
+| File | Source | Size | Buys |
+|---|---|---|---|
+| `kext_albedo_WD_MW_3.1_60_D03.all`, `_4.0A_40_`, `_5.5A_30_` | B. Draine, Princeton | not checked | one grain model through X-ray and to 1 cm; replaces the joins at 912 A and 1 mm |
+| CHIANTI or AtomDB (APEC) line emissivities | chiantidatabase.org, atomdb.org | not checked; probably the largest | hot-gas lines: the biggest error here |
+| `gauntff.dat` | van Hoof et al. 2014, Cloudy site | not checked | Gaunt factor to better than 0.1 % instead of 2 % |
+| Verner & Yakovlev 1995 `table1.dat`; Verner 1996 `photo.dat` | University of Kentucky | 129 kB; 18 kB | metal edges by element, so abundances can vary |
+| Stellar spectra below 912 A (e.g. a hot-star atmosphere grid) | to be chosen | not checked | extreme-UV stars, now zero |
+| Fermi-LAT diffuse map, eROSITA all-sky maps, Haslam 408 MHz | NASA FSSC, MPE, NASA LAMBDA | not checked | sky comparisons for gamma, X-ray and radio |
+
+Known gaps not on that list: spectra of remnants, pulsars and the nucleus;
+511 keV and 26Al are not in the total spectrum; pair opacity on the galaxy's
+own infrared light and on the extragalactic background is not in
+`channelTransport`; nor is the plasma cutoff.

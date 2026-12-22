@@ -43,8 +43,8 @@ describe('domain', () => {
 
 describe('photoelectric absorption', () => {
   it('has the published threshold values', () => {
-    near(photoionisation('HI', 13.6), 6.30e-18, 0.01);     // Osterbrock & Ferland 2006, a_T = 6.30e-18
-    near(photoionisation('HeI', 24.59), 7.40e-18, 0.02);   // Samson et al. 1994: 7.40 Mb
+    near(photoionisation('HI', 13.6), 6.30e-18, 0.01);     // textbook value, recalled
+    near(photoionisation('HeI', 24.59), 7.40e-18, 0.02);   // Samson et al. 1994, 7.40 Mb, recalled
     near(photoionisation('HeII', 54.42), 6.30e-18 / 4, 0.01);   // Z^-2
     expect(photoionisation('HI', 13.59)).toBe(0);
   });
@@ -58,7 +58,7 @@ describe('photoelectric absorption', () => {
   });
 
   it('gives the standard total at 1 keV', () => {
-    // Wilms, Allen & McCray 2000 Fig. 1: sigma E^3 about 200-280e-24 with grains and gas at 1 keV.
+    // A wide band about the usual ISM value near 2e-22 cm^2 (recalled from Wilms et al. 2000 Fig. 1).
     const total = gasCrossSection(nuOfEv(1000)).photo + bethellBergin(1000, 2);
     expect(total).toBeGreaterThan(1.6e-22);
     expect(total).toBeLessThan(2.8e-22);
@@ -69,6 +69,22 @@ describe('photoelectric absorption', () => {
     for (const e of [30, 50, 1000, 1e4, 2 * MEC2_EV, 1e8]) near(step(gas, e), 1, 0.01);
     near(gas(13.7), 6.2e-18, 0.03);
     expect(gas(13.5)).toBe(0);
+  });
+});
+
+describe('basis', () => {
+  it('admits when a fit is carried past its range', () => {
+    const gas = (e: number) => gasCrossSection(nuOfEv(e)).basis;
+    expect(gas(20)).toBe('extrapolated');   // metals held flat below 30 eV
+    expect(gas(1000)).toBe('measured');
+    expect(gas(1.5e4)).toBe('extrapolated');   // E^-3 above 10 keV
+    expect(gas(1e6)).toBe('theory');           // all Compton
+    const band = (um: number) => channelTransport(topHat(um)).basis;
+    expect(band(0.55)).toBe('measured');
+    expect(band(0.062)).toBe('extrapolated');
+    expect(band(1e4)).toBe('extrapolated');
+    // Where dust is a trace, its extrapolation does not taint the band.
+    expect(band(1.24e-6)).toBe('theory');
   });
 });
 
@@ -171,7 +187,7 @@ describe('radio lines', () => {
   it('has the standard 21 cm column and CO coefficients', () => {
     near(1 / (h21OpacityPerColumn(100, 1) * 100), 1.823e18, 0.01);   // N = 1.823e18 Ts int tau dv
     near(coFrequency(1), 115.271e9, 1e-4);
-    near(coEinsteinA(1), 7.203e-8, 5e-3);   // LAMDA
+    near(coEinsteinA(1), 7.203e-8, 5e-3);   // LAMDA database values, recalled
     near(coEinsteinA(2), 6.910e-7, 5e-3);
   });
   it('shows cold gas in absorption against a warmer background', () => {

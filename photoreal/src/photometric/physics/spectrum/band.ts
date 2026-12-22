@@ -1,4 +1,4 @@
-import { nuOfUm, NU_MAX, NU_MIN } from './domain';
+import { nuOfUm, NU_MAX, NU_MIN, type Basis } from './domain';
 import { freeFreeOpacity } from './freefree';
 import { CMB, dustOptics, gasCrossSection, photonPairOpacity, type GasState } from './opacity';
 
@@ -28,25 +28,31 @@ export interface ChannelTransport {
   vacuum: number;
   /** Largest over smallest total extinction across the band, for a screen of 1e21 H cm^-2. Above ~2, split the band. */
   spread: number;
+  /** The weakest ground any sample of a carrier that matters rests on: gas or dust under 1 % of the extinction does not count. */
+  basis: Basis;
 }
 
 /** Photon-weighted transport coefficients of a passband. */
 export function channelTransport(b: Passband, oh = 8.69, rV = 3.1, Te = 8000): ChannelTransport {
   const state = (h2: number, hii: number): GasState => ({ h2, hii, oh });
   const s = { w: 0, k: 0, a: 0, g: 0, at: 0, mo: 0, io: 0, ff: 0, vac: 0, lo: Infinity, hi: 0 };
+  const rank: Basis[] = ['measured', 'theory', 'extrapolated'];
+  let worst = 0;
   b.nu.forEach((nu, i) => {
     const w = b.weight[i]!, d = dustOptics(nu, rV);
-    const at = gasCrossSection(nu, state(0, 0)).total;
+    const gas = gasCrossSection(nu, state(0, 0)), at = gas.total;
     s.w += w; s.k += w * d.k; s.a += w * d.k * d.albedo; s.g += w * d.k * d.albedo * d.g;
     s.at += w * at; s.mo += w * gasCrossSection(nu, state(1, 0)).total; s.io += w * gasCrossSection(nu, state(0, 1)).total;
     s.ff += w * freeFreeOpacity(nu, Te); s.vac += w * photonPairOpacity(nu, CMB);
     const total = at * 1e21 + d.k * 0.483;
+    if (d.k * 0.483 > 0.01 * total) worst = Math.max(worst, rank.indexOf(d.basis));
+    if (at * 1e21 > 0.01 * total) worst = Math.max(worst, rank.indexOf(gas.basis));
     s.lo = Math.min(s.lo, total); s.hi = Math.max(s.hi, total);
   });
   return {
     dust: { k: s.k / s.w, albedo: s.k > 0 ? s.a / s.k : 0, g: s.a > 0 ? s.g / s.a : 0 },
     gas: { atomic: s.at / s.w, molecular: s.mo / s.w, ionised: s.io / s.w },
-    freeFree: s.ff / s.w, vacuum: s.vac / s.w, spread: s.lo > 0 ? s.hi / s.lo : Infinity,
+    freeFree: s.ff / s.w, vacuum: s.vac / s.w, spread: s.lo > 0 ? s.hi / s.lo : Infinity, basis: rank[worst]!,
   };
 }
 

@@ -5,7 +5,7 @@ import {
 } from '../../src/photometric/physics/spectrum/cosmic-rays';
 import { C, EV, KPC, MEC2, NU_MAX, SIGMA_T, SpectralDomainError, brightnessK, integrateLog, nuOfEv } from '../../src/photometric/physics/spectrum/domain';
 import { CMB } from '../../src/photometric/physics/spectrum/opacity';
-import { HALO_GAS, cosmicXrayBackground, haloSoftEmissivity, lineDeficit, spinningDust, xrayBinarySpectrum } from '../../src/photometric/physics/spectrum/sources';
+import { HALO_GAS, haloSoftEmissivity, lineDeficit, spinningDust, xrayBinarySpectrum } from '../../src/photometric/physics/spectrum/sources';
 import { MW_COSMIC_RAYS, bandPower, galaxySpectrum, slabEscape } from '../../src/photometric/physics/spectrum/galaxy-spectrum';
 
 const near = (a: number, b: number, rel: number) => expect(Math.abs(a / b - 1), `${a} against ${b}`).toBeLessThan(rel);
@@ -50,8 +50,8 @@ describe('electron emission', () => {
   });
 
   it('gives the measured brightness of the radio sky at the pole', () => {
-    // Haslam et al. 408 MHz: about 17-20 K near the poles, of which 2.7 K is
-    // the CMB and 3-6 K extragalactic, leaves 9-14 K. The halo is 4 kpc.
+    // Haslam et al. 408 MHz, range recalled and not looked up: about 17-20 K near
+    // the poles, less 2.7 K CMB and 3-6 K extragalactic, leaves 9-14 K. The halo is 4 kpc.
     let i = 0;
     for (let j = 0; j < 40; j++) {
       const z = (j + 0.5) * 0.1, b = Math.hypot(5e-6 * Math.exp(-z / 4), 3e-6 * Math.exp(-z));
@@ -94,7 +94,6 @@ describe('hadronic gamma rays', () => {
   it('refuses beyond the domain', () => {
     expect(() => synchrotronEmissivity(NU_MAX * 1.1, 1e-6)).toThrow(SpectralDomainError);
     expect(() => inverseComptonEmissivity(10, CMB)).toThrow(SpectralDomainError);
-    expect(() => cosmicXrayBackground(nuOfEv(5e5))).toThrow(RangeError);
   });
 });
 

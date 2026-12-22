@@ -70,13 +70,5 @@ export function spinningDust(nu: number) {
 export const dustTail = (nu: number, nu0: number, T: number, beta: number) =>
   (nu / nu0) ** beta * planck(nu, T) / planck(nu0, T);
 
-// ---------------------------------------------------------------- backgrounds behind the galaxy
-/** Cosmic X-ray background, 3 keV - 60 keV fit of Gruber et al. 1999 (ApJ 520, 124): I_E = 7.877 E^-0.29 e^(-E / 41.13) keV / (keV cm^2 s sr). Held within 1-100 keV. */
-export function cosmicXrayBackground(nu: number) {
-  const keV = evOfNu(nu) / 1e3;
-  if (keV < 1 || keV > 100) throw new RangeError('cosmic X-ray background: fitted for 1-100 keV');
-  return 7.877 * keV ** -0.29 * Math.exp(-keV / 41.13) * H;
-}
-
 /** Hydrogen nuclei in a gas mass that includes helium (factor 1.36), solar masses. */
 export const hydrogenNuclei = (msun: number) => msun * MSUN / (1.36 * 1.00728 * MP);

@@ -38,6 +38,26 @@ const GROUPS: [string, string, Component[]][] = [
   ['Pion decay', '#6a4ce2', ['pion']], ['X-ray binaries', '#ec4647', ['binaries']],
 ];
 
+const LABEL: Record<string, string> = {
+  'synchrotron 1 MHz-100 GHz': 'published synchrotron', 'dust, all infrared': 'published infrared', 'starlight 0.1-8 um': 'published starlight',
+  'hot gas 0.5-2 keV': 'published hot gas', 'inverse Compton 0.01-100 MeV': 'published inverse Compton',
+  'pion decay 0.1-100 GeV': 'published pion decay', 'inverse Compton 0.1-100 GeV': 'published inverse Compton', 'bremsstrahlung 0.1-100 GeV': 'published bremsstrahlung',
+};
+
+/**
+ * What photon counting allows: this galaxy at 1 Mpc, light spread evenly over
+ * a disc of 15 kpc radius, in a band one e-fold wide, on 1 m^2 of perfect
+ * collector. Real images are peaked, so bright parts do far better.
+ */
+function counts(s: ReturnType<typeof galaxySpectrum>) {
+  const d = 1e3 * KPC, arcsec2 = Math.PI * (15 / 1e3 * 206264.806) ** 2;
+  return ([['V', nuOfUm(0.55)], ['1 keV', eV(1e3)], ['5 keV', eV(5e3)], ['100 keV', eV(1e5)], ['1 MeV', eV(1e6)], ['1 GeV', eV(1e9)], ['1 TeV', eV(1e12)], ['100 um', nuOfUm(100)], ['21 cm', 1.42e9], ['100 MHz', 1e8]] as const).map(([band, nu]) => {
+    const i = s.nu.findIndex((x) => x >= nu), p = GROUPS.reduce((q, g) => q + g[2].reduce((r, c) => r + s.power[c][i]!, 0), 0);
+    const rate = p / (evOfNu(nu) * 1.602177e-12) / (4 * Math.PI * d * d) * 1e4;
+    return { band, photonsPerM2S: rate, perArcsec2: rate / arcsec2, secondsFor100PerArcsec2: 100 * arcsec2 / rate, jansky: p / nu / (4 * Math.PI * d * d) * 1e23 };
+  });
+}
+
 function plot(s: ReturnType<typeof galaxySpectrum>) {
   const W = 1500, HT = 860, L = 90, R = 40, T = 150, B = 110, x0 = 5, x1 = 32.5, y0 = 33, y1 = 45;
   const X = (nu: number) => L + (Math.log10(nu) - x0) / (x1 - x0) * (W - L - R);
@@ -46,7 +66,7 @@ function plot(s: ReturnType<typeof galaxySpectrum>) {
     o.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${size}" fill="${fill}" text-anchor="${anchor}" ${extra}>${t}</text>`);
   o.push(`<rect width="${W}" height="${HT}" fill="#ffffff"/><clipPath id="c"><rect x="${L}" y="${T}" width="${W - L - R}" height="${HT - T - B}"/></clipPath>`);
   text(L, 36, 'Milky-Way-like galaxy, 100 kHz to 1 EeV: light that leaves the galaxy', 22, '#191919', 'start', 'font-weight="600"');
-  text(L, 60, 'Lines: this physics on the scene\'s own gas and stars. Black bars: published totals, before absorption, at their mean level across the band.', 14);
+  text(L, 60, 'Lines: this physics on the scene\'s own gas and stars. Labelled bars, in the same colours: published totals, before absorption, at their mean level across the band.', 14);
   GROUPS.forEach(([name, col], i) => { const x = L + (i % 4) * 230, y = 88 + Math.floor(i / 4) * 24; o.push(`<path d="M${x} ${y - 5}h26" stroke="${col}" stroke-width="3"/>`); text(x + 34, y, name, 14, '#191919'); });
   for (let e = y0; e <= y1; e += 2) { const y = Y(10 ** e); o.push(`<path d="M${L} ${y}H${W - R}" stroke="#e7e7e7"/>`); text(L - 10, y + 5, `10<tspan dy="-6" font-size="10">${e}</tspan>`, 14, '#666666', 'end'); }
   text(24, (T + HT - B) / 2, 'Power per e-fold of frequency (erg/s)', 14, '#666666', 'middle', `transform="rotate(-90 24 ${(T + HT - B) / 2})"`);
@@ -63,11 +83,16 @@ function plot(s: ReturnType<typeof galaxySpectrum>) {
   for (const c of CHECKS) {
     const w = Math.log(c.hi / c.lo), y = Y(c.pub / w), xm = (X(c.lo) + X(c.hi)) / 2;
     if (c.name.startsWith('all')) continue;
-    o.push(`<path d="M${X(c.lo)} ${y}H${X(c.hi)}M${xm} ${Y(c.range[0] / w)}V${Y(c.range[1] / w)}" stroke="#191919" stroke-width="2" fill="none"/>`);
+    o.push(`<path d="M${X(c.lo)} ${y}H${X(c.hi)}M${xm} ${Y(c.range[0] / w)}V${Y(c.range[1] / w)}" stroke="${GROUPS.find((g) => g[2].includes(c.comps[0]!))![1]}" stroke-width="4" stroke-opacity="0.75" fill="none"/>`);
+    const right = c.lo === eV(1e8);
+    text(right ? X(c.hi) + 8 : xm, right ? y + 5 : y - 10, LABEL[c.name] ?? '', 12, '#191919', right ? 'start' : 'middle');
   }
   text(L, HT - 22, 'Grey band: sum. Hot gas here has no metal lines, so it lies far below its published bar. Cosmic rays are flat outside the Sun\'s radius; if they fall, radio and gamma halve. Numbers and sources: milky-way-spectrum.json.', 13);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${HT}" viewBox="0 0 ${W} ${HT}" font-family="Helvetica, Arial, sans-serif">${o.join('\n')}</svg>`;
 }
+
+/** Emission measure of the ionised layer to the pole, cm^-6 pc: a typical H-alpha survey value, recalled and not looked up. */
+const POLE_EM = 1.4;
 
 /** From the Sun: columns through the scene's gas toward the centre and the pole, and what they do to light. */
 function linesOfSight(params: Parameters<typeof galaxySpectrum>[0]) {
@@ -107,14 +132,14 @@ function linesOfSight(params: Parameters<typeof galaxySpectrum>[0]) {
     return i;
   };
   let peak = 1e5, best = 0;
-  for (let nu = 1e5; nu < 1e8; nu *= 1.05) { const v = polar(nu, 1.4); if (v > best) { best = v; peak = nu; } }
+  for (let nu = 1e5; nu < 1e8; nu *= 1.05) { const v = polar(nu, POLE_EM); if (v > best) { best = v; peak = nu; } }
   return {
     centre: { ...gc, xrayTau1Ev: xray(gc) },
     centreWithoutInner300pc: { ...outside, xrayTau1Ev: xray(outside) },
     pole: { ...pole, xrayTau1Ev: xray(pole) },
     publishedNote: 'centre N_H (from X-ray sources) 6e22-1e23; pole N_HI about 1-3e20',
     h21PolePeakTau: pole.hi * h21OpacityPerColumn(250, gaussianProfile(0, 10)), h21CentrePeakTau: gc.hi * h21OpacityPerColumn(100, gaussianProfile(0, 30)),
-    synchrotronPole408MHzK: brightnessK(4.08e8, polar(4.08e8, 1.4)), polarTurnoverHz: peak, tauFreeFree1MHz: 1.4 * PC * freeFreeOpacity(1e6, 8000),
+    synchrotronPole408MHzK: brightnessK(4.08e8, polar(4.08e8, POLE_EM)), polarTurnoverHz: peak, tauFreeFree1MHz: POLE_EM * PC * freeFreeOpacity(1e6, 8000),
     centreTransmission2PeV: Math.exp(-r0 * KPC * photonPairOpacity(eV(2.2e15), CMB)),
   };
 }
@@ -132,6 +157,8 @@ export function main([out]: string[]) {
   for (const r of rows) console.log(r.band.padEnd(32), r.model.toExponential(2), r.modelFallingOuterDisc.toExponential(2), 'published', r.published.toExponential(2), 'ratio', r.ratio.toFixed(2), r.ratioFalling.toFixed(2), r.isInput ? '(input)' : '');
   const los = linesOfSight(params);
   console.log(flat.budget, los);
+  const photons = counts(flat);
+  console.table(photons);
   writeFileSync(`${out}/milky-way-spectrum.svg`, plot(flat));
-  writeFileSync(`${out}/milky-way-spectrum.json`, JSON.stringify({ rows, budget: flat.budget, linesOfSight: los, um: flat.nu.map(umOfNu), eV: flat.nu.map(evOfNu), power: flat.power, intrinsic: flat.intrinsic }, (_, v) => typeof v === 'number' ? Number(v.toPrecision(5)) : v));
+  writeFileSync(`${out}/milky-way-spectrum.json`, JSON.stringify({ rows, budget: flat.budget, linesOfSight: los, photonsAt1Mpc: photons, um: flat.nu.map(umOfNu), eV: flat.nu.map(evOfNu), power: flat.power, intrinsic: flat.intrinsic }, (_, v) => typeof v === 'number' ? Number(v.toPrecision(5)) : v));
 }

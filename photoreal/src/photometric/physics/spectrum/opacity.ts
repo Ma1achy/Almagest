@@ -138,7 +138,9 @@ const H2_OVER_H = 2.85 / 2, H2_EDGE = 15.43;
  * Extinction by gas, cm^2 per hydrogen nucleus. Continuum only: no Lyman or
  * Lyman-Werner lines, no carbon edge between 912 and 1101 A, so the
  * ultraviolet the renderer already draws is unchanged. Hydrogen's 13.6 eV
- * edge is a real jump. Above it every electron scatters as if free: for
+ * edge is a real jump. `basis` says where the number rests on a trend carried
+ * past its fit: metals at 13.6-30 eV, and photoelectric absorption above
+ * 10 keV while it is still over 1 % of the total. Above it every electron scatters as if free: for
  * hydrogen the coherent and incoherent parts sum to that exactly.
  */
 export function gasCrossSection(nu: number, s: GasState = ATOMIC) {
@@ -149,7 +151,9 @@ export function gasCrossSection(nu: number, s: GasState = ATOMIC) {
     HE_PER_H * ((1 - s.hii) * photoionisation('HeI', eV) + s.hii * photoionisation('HeII', eV)) + gasMetals(eV, s.oh);
   const scatter = (eV >= edge ? 1 + 2 * HE_PER_H : s.hii * (1 + HE_PER_H)) * kleinNishina(eV);
   const pair = eV > 2 * MEC2_EV ? pairOnAtom(eV, 'H') + HE_PER_H * pairOnAtom(eV, 'He') : 0;
-  return { photo, scatter, pair, total: photo + scatter + pair };
+  const total = photo + scatter + pair;
+  const basis: Basis = eV < edge ? 'theory' : eV < BB_LO ? 'extrapolated' : eV <= BB_HI ? 'measured' : photo > 0.01 * total ? 'extrapolated' : 'theory';
+  return { photo, scatter, pair, total, basis };
 }
 
 // ---------------------------------------------------------------- dust per unit tau_V
