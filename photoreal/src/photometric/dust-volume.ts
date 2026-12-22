@@ -418,10 +418,11 @@ export class DustVolume {
     this.spatialPipe = pipe(shaders.spatial);
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
       const b = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-      // cfg: the field filter as a fraction of the step (an eighth on the
-      // resolved first frame, a thirty-third on averaged frames); step scale 1;
-      // the light froxel's cell width in half-resolution texels.
-      device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1), j === 0 ? 0.12 : 0.03, 1, 0, 0));
+      // cfg: the field filter as a fraction of the step, the same on every
+      // frame: a narrower one on averaged frames brightens a view when the
+      // camera stops (mean transmittance over sharper samples; Sun x1.11);
+      // step scale 1; the light froxel's cell width in half-resolution texels.
+      device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1), 0.12, 1, 0, 0));
       this.accBufs.push(b);
     }
     this.ensureHalf(64, 64);
