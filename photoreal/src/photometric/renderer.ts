@@ -60,6 +60,7 @@ import dustVolumeSpatialWgsl from '../shaders/photometric/dust-volume-spatial.wg
 import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
 import { DustVolume } from './dust-volume';
 import splatLodWgsl from '../shaders/photometric/splat-lod.wgsl?raw';
+import { unpackLight } from './gpu/packed-light';
 import { skyAndLensingShaderCode, SKY_AND_LENSING_SOURCES } from './sky-and-lensing-shader';
 import { resolveWgslModule } from './gpu/wgsl-modules';
 import tileCullCountWgsl from '../shaders/photometric/tile-cull-count.wgsl?raw';
@@ -472,8 +473,9 @@ export class RenderResources {
   private skyLinearPipe: GPURenderPipeline | null = null;
   private exposeCells!: GPUComputePipeline;
   private displayCells!: GPURenderPipeline;
-  private cellWrite!: GPUBindGroup;
-  private cellRead!: GPUBindGroup;
+  private cellPlane?: GPUBuffer;
+  private cellWrite?: GPUBindGroup;
+  private cellRead?: GPUBindGroup;
   private skyShaderMod!: GPUShaderModule;
   private encoding: CanvasOutput['encoding'] = 'sdr';
   private outputRequest = '';
@@ -552,6 +554,7 @@ export class RenderResources {
   private allocatedTiles = 0;
 
   private separateEmission: GPUBuffer | null = null;
+  private boundResult?: GPUBuffer;
   private get fgEmissionBuf() { return this.separateEmission ?? this.telescope!.result; }
   private fgTransBuf: GPUBuffer | null = null;
   private allocatedPixels = 0;
@@ -1109,11 +1112,13 @@ export class RenderResources {
     return this.mobile && input.size >= this.tileEntriesBuf!.size ? input : this.tileEntriesBuf!;
   }
 
+  private poolPairs() { return Math.floor(this.tilePool().size / (256*TILE_ENTRY_BYTES))*256; }
+
   // In a single-layer display the raster dies as soon as the scene
   // reaches input. The PSF can overwrite it with the output. Filters
   // accumulate across rasters and film uses both planes simultaneously.
   private ensureEmission(share: boolean) {
-    const padded = this.telescope!.result.size / 16;
+    const padded = Math.ceil(this.telescope!.width / 16) * 16 * this.telescope!.height;
     if (share) {
       if (!this.separateEmission) return;
       this.separateEmission.destroy();
@@ -1131,6 +1136,37 @@ export class RenderResources {
       this.allocatedPixels = cap;
     }
     this.invalidateBindGroups();
+  }
+
+  // Detector cells wider than two pixels, at four floats each.
+  private ensureCells(count: number) {
+    const dev = this.device!, size = 16 * count;
+    if (!this.cellPlane || this.cellPlane.size < size || this.cellPlane.size > 4 * size) {
+      this.cellPlane?.destroy();
+      this.cellPlane = dev.createBuffer({ size: Math.ceil(1.25 * size / 16) * 16, usage: GPUBufferUsage.STORAGE });
+      this.cellWrite = this.cellRead = undefined;
+    }
+    if (this.cellWrite) return;
+    const cells = { buffer: this.cellPlane };
+    this.cellWrite = dev.createBindGroup({
+      layout: this.exposeCells.getBindGroupLayout(0),
+      entries: [...this.outputEntries(), { binding: 19, resource: cells }],
+    });
+    this.cellRead = dev.createBindGroup({
+      layout: this.displayCells.getBindGroupLayout(0),
+      entries: [...this.outputEntries(), ...this.displayLuts[this.gamut], { binding: 20, resource: cells }],
+    });
+  }
+
+  // What every pass after the telescope reads.
+  private outputEntries(): GPUBindGroupEntry[] {
+    return [
+      { binding: 0, resource: { buffer: this.obsBuf! } },
+      { binding: 1, resource: { buffer: this.skyExtraBuf! } },
+      { binding: 12, resource: { buffer: this.telescope!.result } },
+      { binding: 14, resource: { buffer: this.autoExpStateBuf! } },
+      { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
+    ];
   }
 
   private ensureViewportBuffers(width: number, height: number, overdraw = false, display = false): {
@@ -1215,7 +1251,9 @@ export class RenderResources {
 
   private ensureBindGroups(): void {
     const dev = this.device;
-    if (!dev || this.rasterBg) return;
+    if (!dev || this.rasterBg && this.boundResult === this.telescope!.result) return;
+    this.boundResult = this.telescope!.result;
+    this.opticalFrame = null;
 
     for (let slot = 0; slot < MAX_LOD_PASSES; slot++) {
       this.lodPassBgs[slot] = dev.createBindGroup({
@@ -1354,7 +1392,7 @@ export class RenderResources {
       { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
     ];
 
-    const outputEntries = skyEntries.filter(({ binding }) => [0, 1, 12, 14, 15].includes(binding));
+    const outputEntries = this.outputEntries();
     this.opticsBg = dev.createBindGroup({
       layout: this.opticsPipe.getBindGroupLayout(0),
       entries: [...outputEntries, ...this.displayLuts[this.gamut]],
@@ -1372,16 +1410,7 @@ export class RenderResources {
     bundle.draw(3);
     this.displayBundle = bundle.finish();
 
-    // The display graph has consumed its entire unfiltered scene by now.
-    const cells = {buffer: this.telescope!.input};
-    this.cellWrite = dev.createBindGroup({
-      layout: this.exposeCells.getBindGroupLayout(0),
-      entries: [...outputEntries, {binding: 19, resource: cells}],
-    });
-    this.cellRead = dev.createBindGroup({
-      layout: this.displayCells.getBindGroupLayout(0),
-      entries: [...outputEntries, ...this.displayLuts[this.gamut], {binding: 20, resource: cells}],
-    });
+    this.cellWrite = this.cellRead = undefined;
     this.skyLinearBg = dev.createBindGroup({
       layout: this.skyLinearPipe!.getBindGroupLayout(0),
       entries: skyEntries.filter(({ binding }) => binding !== 14),
@@ -1596,7 +1625,7 @@ export class RenderResources {
     // thresholds directly to nMgy/px loses diffuse light on fine grids.
     f32[30] = obs.presentMode === 1 ? displayAreaRatio(params, camera, obs) : 1;
     f32[31] = obs.enableDust ? 1.0 : 0.0;
-    if (this.mobile) this.maxTilePairs = Math.floor(this.tilePool().size / (256*TILE_ENTRY_BYTES))*256;
+    if (this.mobile) this.maxTilePairs = this.poolPairs();
     f32[32] = tilesX; f32[33] = tilesY; f32[34] = numTiles; f32[35] = this.maxTilePairs;
     f32[36] = compiledLut.kExt[0]; f32[37] = compiledLut.kExt[1]; f32[38] = compiledLut.kExt[2]; f32[39] = obs.provenanceFilter;
 
@@ -1901,6 +1930,17 @@ export class RenderResources {
     }
   }
 
+  // Tell every pass which format the prepared telescope's planes have.
+  private setPlaneFormat() {
+    const flags = this.obsF32[75]! + 2 * Number(this.telescope!.packed);
+    this.device!.queue.writeBuffer(this.obsBuf!, 75 * 4, new Float32Array([flags]));
+    if (this.mobile) {
+      // The tile pool may borrow a plane that has just changed size.
+      this.maxTilePairs = this.poolPairs();
+      this.device!.queue.writeBuffer(this.obsBuf!, 35 * 4, new Float32Array([this.maxTilePairs]));
+    }
+  }
+
   // Post-optics scene-linear flux per render pixel (rgb), before the
   // detector and display. Tools use it to fit display transforms.
   async readTelescopeFlux(stride = 2) {
@@ -1910,11 +1950,11 @@ export class RenderResources {
     const buffer=dev.createBuffer({size:width*height*16,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
     try {
       const encoder=dev.createCommandEncoder();
-      encoder.copyBufferToBuffer(t.result,0,buffer,0,width*height*16);
+      encoder.copyBufferToBuffer(t.result,0,buffer,0,width*height*(t.packed ? 4 : 16));
       dev.queue.submit([encoder.finish()]);
       await this.lease!.map(buffer);
       this.lease!.check();
-      const src=new Float32Array(buffer.getMappedRange());
+      const src=t.packed ? unpackLight(new Uint32Array(buffer.getMappedRange(),0,width*height)) : new Float32Array(buffer.getMappedRange());
       const w=Math.floor(width/stride), h=Math.floor(height/stride);
       const data=new Float32Array(w*h*3);
       for (let y=0;y<h;y++) for (let x=0;x<w;x++) for (let c=0;c<3;c++)
@@ -2472,46 +2512,11 @@ export class RenderResources {
     );
     const tAfterUni = performance.now();
 
-    this.ensureEmission(this.mobile && !film && !this.supplements.length);
-    this.ensureBindGroups();
-    // Dust march groups over the submit budget go to the queue as they are encoded.
-    const clock = this.dustVolume.clock;
-    const {enc, cut} = splitEncoder(dev, (cmd, kind, ms, pixels, band) => {
-      dev.queue.submit([cmd]);
-      clock.track(dev.queue.onSubmittedWorkDone(), kind, ms, pixels, band);
-    });
-    this.stageLodSpawn(tasks, params.seed, data.count);
-    const tAfterLodCpu = performance.now();
-
     const dbg = obs.shaderDebugMode ?? 0;
-    const ctx = this.prepareFrameContext(
-      activeTotalSlots,
-      tilesX,
-      tilesY,
-      numTiles,
-      halfW,
-      halfH,
-      w,
-      h,
-      obs.presentMode === 1,
-      recordTimestamps,
-    );
-    ctx.telescope = this.telescope!;
-    ctx.cut = cut;
-    const pitch = this.camOpticsF32[24]!;
-    if (!film && !dbg && obs.presentMode === 1 && pitch >= 2) {
-      // Round outwards by one more cell than the GPU to allow for f32 division.
-      const x = 2*(Math.ceil(w/(2*pitch))+3);
-      const y = 2*(Math.ceil(h/(2*pitch))+3);
-      const phases = this.camOpticsF32[13] ? 1 : 4;
-      if (x*y*phases <= w*h) {
-        ctx.b.cells = {expose: this.exposeCells, write: this.cellWrite,
-          display: this.displayCells, read: this.cellRead, x: Math.ceil(x/8), y: Math.ceil(y/8), phases};
-      }
-    }
+    const telescope = this.telescope!;
     const supplements = !dbg && !this.opticalCamera.virtualCamera ? this.supplements : [];
-    if (!film && !supplements.length) ctx.telescope.releaseScene();
-    if (!film) ctx.telescope.prepare(
+    if (!film && !supplements.length) telescope.releaseScene();
+    if (!film) telescope.prepare(
       {
         supplements,
         bypass: !!dbg || obs.presentMode !== 1,
@@ -2528,6 +2533,44 @@ export class RenderResources {
       !dbg && obs.artefactMode === 'ghost',
       this.deferOptics && !collectDebug && !reference,
     );
+    this.setPlaneFormat();
+    this.ensureEmission(!film && !supplements.length);
+    this.ensureBindGroups();
+    // Dust march groups over the submit budget go to the queue as they are encoded.
+    const clock = this.dustVolume.clock;
+    const {enc, cut} = splitEncoder(dev, (cmd, kind, ms, pixels, band) => {
+      dev.queue.submit([cmd]);
+      clock.track(dev.queue.onSubmittedWorkDone(), kind, ms, pixels, band);
+    });
+    this.stageLodSpawn(tasks, params.seed, data.count);
+    const tAfterLodCpu = performance.now();
+
+    const ctx = this.prepareFrameContext(
+      activeTotalSlots,
+      tilesX,
+      tilesY,
+      numTiles,
+      halfW,
+      halfH,
+      w,
+      h,
+      obs.presentMode === 1,
+      recordTimestamps,
+    );
+    ctx.telescope = telescope;
+    ctx.cut = cut;
+    const pitch = this.camOpticsF32[24]!;
+    if (!film && !dbg && obs.presentMode === 1 && pitch >= 2) {
+      // Round outwards by one more cell than the GPU to allow for f32 division.
+      const x = 2*(Math.ceil(w/(2*pitch))+3);
+      const y = 2*(Math.ceil(h/(2*pitch))+3);
+      const phases = this.camOpticsF32[13] ? 1 : 4;
+      if (x*y*phases <= w*h) {
+        this.ensureCells(x*y*phases);
+        ctx.b.cells = {expose: this.exposeCells, write: this.cellWrite!,
+          display: this.displayCells, read: this.cellRead!, x: Math.ceil(x/8), y: Math.ceil(y/8), phases};
+      }
+    }
     ctx.displayTarget = targetView;
     let tsMask = 0;
     if (film) {
@@ -3376,6 +3419,20 @@ export class RenderResources {
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
 
+    const optics = stage === 'optics' || stage === 'calibrated';
+    if (optics) {
+      this.telescope!.prepare(
+        {
+          pixelScaleArcsec: renderGrid(params, camLocal, obs).pixelScaleArcsec,
+          camera: this.opticalCamera,
+          survey: { id: obs.surveyPreset, bandIds: obs.bandIds, wavelengthsUm: resolveBandWavelengthsUm(linearSceneObs) },
+        },
+        points,
+        obs.artefactMode === 'ghost',
+      );
+      this.setPlaneFormat();
+    }
+
     let enc = this.device.createCommandEncoder();
     const ctx = this.prepareFrameContext(
       activeTotalSlots,
@@ -3388,18 +3445,7 @@ export class RenderResources {
       h,
       false,
     );
-    if (stage === 'optics' || stage === 'calibrated') {
-      ctx.telescope = this.telescope!;
-      ctx.telescope.prepare(
-        {
-          pixelScaleArcsec: renderGrid(params, camLocal, obs).pixelScaleArcsec,
-          camera: this.opticalCamera,
-          survey: { id: obs.surveyPreset, bandIds: obs.bandIds, wavelengthsUm: resolveBandWavelengthsUm(linearSceneObs) },
-        },
-        points,
-        obs.artefactMode === 'ghost',
-      );
-    }
+    if (optics) ctx.telescope = this.telescope!;
     // A capture is the converged dust march: every accumulated frame at once,
     // in submits within the GPU budget, waiting for each before the next.
     const graph = linTex ? linearGraph : fixtureGraph;

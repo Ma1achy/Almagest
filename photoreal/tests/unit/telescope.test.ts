@@ -1,7 +1,8 @@
 import { serialFFT } from './telescope-serial';
 import aces from '../../src/shaders/photometric/sky-and-lensing/aces.wgsl?raw';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import telescope from '../../src/shaders/photometric/telescope.wgsl?raw';
+import telescopeStages from '../../src/shaders/photometric/telescope.wgsl?raw';
+import floatPlanes from '../../src/shaders/photometric/light-planes.wgsl?raw';
 import records from '../../src/shaders/photometric/scene-buffers.wgsl?raw';
 import detector from '../../src/shaders/photometric/sky-and-lensing/detector.wgsl?raw';
 import display from '../../src/shaders/photometric/sky-and-lensing/display.wgsl?raw';
@@ -38,6 +39,8 @@ import type { OpticalGrid } from '../../src/photometric/observe/psf';
 // The synchronous FFT cases can occupy a worker for over a minute.
 // Let Vitest acknowledge progress between cases, as in splat.test.ts.
 afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
+
+const telescope = floatPlanes + '\n' + telescopeStages;
 
 const sum = (a: Float64Array) => a.reduce((s, x) => s + x, 0);
 
@@ -408,6 +411,7 @@ it('bleeds a saturated optical image only along the enabled CCD column', () => {
     var<private> u_cam_opt:Camera;
     var<private> u_sky:Sky;
     @group(0) @binding(0) var<storage,read> telescope_flux:array<vec4<f32>>;
+    fn telescope_pixel(i:u32) -> vec4f { return telescope_flux[i]; }
     @group(0) @binding(1) var<storage,read_write> pixels:array<vec4<f32>>;
     ${detector.slice(detector.indexOf('fn optical_at'), detector.indexOf('fn expose'))}
     @compute @workgroup_size(1)

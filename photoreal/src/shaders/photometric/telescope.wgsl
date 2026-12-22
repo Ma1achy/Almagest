@@ -1,4 +1,5 @@
 // #import ./scene-buffers.wgsl
+// #import ./light-planes.wgsl
 
 struct Params {
   size: vec2<u32>,
@@ -26,9 +27,6 @@ struct Params {
   core: array<vec4f,6>,
 }
 @group(0) @binding(0) var<uniform> cfg: Params;
-// Whole pixels: one aligned load or store each.
-@group(0) @binding(1) var<storage, read_write> scene: array<vec4f>;
-@group(0) @binding(2) var<storage, read_write> result: array<vec4f>;
 @group(0) @binding(3) var<storage, read_write> scratch: array<vec2<f32>>;
 @group(0) @binding(4) var<storage, read> transfer: array<vec2<f32>>;
 @group(0) @binding(5) var<storage, read> sums: array<f32>;
@@ -46,7 +44,7 @@ fn isolateRaster(@builtin(global_invocation_id) id: vec3<u32>) {
   let p = id.y*cfg.size.x+id.x;
   let raw = vec4f(transfer[2u*p],transfer[2u*p+1u]);
   let rgb = flux3(raw.xyz);
-  scene[id.y*cfg.stride+id.x] = vec4f(rgb,raw.w);
+  setScene(id.y*cfg.stride+id.x,vec4f(rgb,raw.w));
   saveFilter(p,rgb);
 }
 
@@ -63,7 +61,7 @@ fn separate(@builtin(global_invocation_id) id: vec3<u32>) {
   if (any(id.xy >= cfg.size)) { return; }
   let p = id.y*cfg.size.x+id.x;
   let i = id.y*cfg.stride+id.x;
-  let pixel = scene[i];
+  let pixel = sceneAt(i);
   let rgb = pixel.xyz;
   // The isolation buffer is bound only during separation. FFT dispatches
   // use this storage slot for spectral sums to stay within eight bindings.
@@ -72,7 +70,7 @@ fn separate(@builtin(global_invocation_id) id: vec3<u32>) {
   } else {
     let saved = vec3<f32>(acc[2u*p],acc[2u*p+1u].x);
     let primary = max(rgb-saved,vec3<f32>(0));
-    scene[i] = vec4f(primary,pixel.w);
+    setScene(i,vec4f(primary,pixel.w));
   }
 }
 
@@ -156,7 +154,10 @@ fn mergeDeposits(@builtin(global_invocation_id) id: vec3<u32>) {
       added[b] = f32(top)*unit + f32(hi) + f32(lo)/unit;
     }
   }
-  if (any(added > vec3f(0))) { scene[id.y*cfg.stride+id.x] += vec4f(added,0); }
+  if (any(added > vec3f(0))) {
+    let i = id.y*cfg.stride+id.x;
+    setScene(i,sceneAt(i)+vec4f(added,0));
+  }
 }
 
 fn prefix(p: vec2<u32>, channel: u32) -> f32 {
@@ -499,8 +500,9 @@ fn finishedPixel(x: u32) -> vec3f {
 fn writePixel(p: vec2u, rgb: vec3f) {
   let index = p.y*cfg.size.x+p.x;
   var light = rgb;
-  if (cfg.first != 1u) { light += result[index].xyz; }
-  result[index] = vec4f(light,scene[p.y*cfg.stride+p.x].w);
+  if (cfg.signedWing==1u) { setWing(index,light); return; }
+  if (cfg.first != 1u) { light += resultAt(index); }
+  setResult(index,light,p.y*cfg.stride+p.x);
 }
 
 // A smooth PSF is convolved on cells of cfg.step pixels. Sum the flux of
@@ -522,7 +524,7 @@ fn decimate(@builtin(global_invocation_id) id: vec3<u32>) {
       }
     }
   }
-  result[id.y*cfg.tiles+id.x] = vec4f(sum,0);
+  setCell(id.y*cfg.tiles+id.x,sum);
 }
 
 // Interpolate the coarse result (binding 5, cfg.tiles cells per row) between
@@ -559,11 +561,11 @@ fn upsample(@builtin(global_invocation_id) id: vec3<u32>) {
   let index = id.y*cfg.size.x+id.x;
   rgb = max(rgb,vec3<f32>(0));
   if (cfg.first==1u) { rgb += opticalPixel(index); }
-  result[index] = vec4f(rgb,scene[id.y*cfg.stride+id.x].w);
+  setResult(index,rgb,id.y*cfg.stride+id.x);
 }
 
 fn sceneFlux(p: vec2<u32>) -> vec3<f32> {
-  return flux3(scene[p.y*cfg.stride+p.x].xyz);
+  return flux3(sceneAt(p.y*cfg.stride+p.x).xyz);
 }
 
 // Direct jobs reuse the six FFT scheduling words for RGB side/corner
@@ -581,8 +583,7 @@ fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
   let weights = pinholeWeights();
   let side = weights[0];
   let corner = weights[1];
-  let pixel = scene[id.y*cfg.stride+id.x];
-  let centre = flux3(pixel.xyz);
+  let centre = sceneFlux(id.xy);
   var value = centre;
   // Read each neighbour once for all three bands.
   if (any(side > vec3<f32>(0))) {
@@ -591,11 +592,11 @@ fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
         let p = vec2<i32>(id.xy)+vec2<i32>(x,y);
         if ((x == 0 && y == 0) || any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { continue; }
         let w = select(side,corner,vec3<bool>(x*y != 0));
-        value += (flux3(scene[u32(p.y)*cfg.stride+u32(p.x)].xyz)-centre)*select(vec3<f32>(0),w,side > vec3<f32>(0));
+        value += (sceneFlux(vec2u(p))-centre)*select(vec3<f32>(0),w,side > vec3<f32>(0));
       }
     }
   }
-  result[id.y*cfg.size.x+id.x] = vec4f(value,pixel.w);
+  setResult(id.y*cfg.size.x+id.x,value,id.y*cfg.stride+id.x);
 }
 
 // One group finds the brightest optical peak across all filters. Reuse FFT
@@ -603,7 +604,7 @@ fn pinhole(@builtin(global_invocation_id) id: vec3<u32>) {
 var<workgroup> peaks: array<vec2<u32>,256>;
 
 fn opticalPixel(p: u32) -> vec3<f32> {
-  return result[p].xyz;
+  return resultAt(p);
 }
 
 @compute @workgroup_size(256)
@@ -646,7 +647,7 @@ fn splitReflection(@builtin(local_invocation_index) lane: u32) {
       // Effective coating reflectance in the three bands.
       let loss = max(opticalPixel(i)-sky,vec3<f32>(0))*vec3<f32>(sums[0],sums[1],sums[2]);
       light += loss;
-      result[i] -= vec4f(loss,0);
+      setResult(i,resultAt(i)-loss,u32(q.y)*cfg.stride+u32(q.x));
     }
   }
   scratch[0] = light.xy;
@@ -662,5 +663,6 @@ fn reflectPupil(@builtin(global_invocation_id) id: vec3<u32>) {
   let q = mirror + id.xy - side/2u;
   if (any(q >= cfg.size)) { return; }
   let light = vec3<f32>(scratch[0],scratch[1].x) * sums[3u+id.y*side+id.x];
-  result[q.y*cfg.size.x+q.x] += vec4f(light,0);
+  let i = q.y*cfg.size.x+q.x;
+  setResult(i,resultAt(i)+light,q.y*cfg.stride+q.x);
 }

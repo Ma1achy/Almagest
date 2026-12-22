@@ -65,7 +65,7 @@ fn particle_charge(p: vec2f, seed: u32, area: f32) -> vec3f {
 
 fn optical_at(p: vec2<f32>) -> vec3<f32> {
   let xy = vec2<u32>(clamp(floor(p),vec2<f32>(0),obs.screen_cfg.xy-1.0));
-  return telescope_flux[xy.y*u32(obs.screen_cfg.x)+xy.x].xyz;
+  return telescope_pixel(xy.y*u32(obs.screen_cfg.x)+xy.x).xyz;
 }
 
 // Integrate the optical image over the same footprint for every fragment

@@ -40,7 +40,7 @@ fn down2(@builtin(global_invocation_id) id: vec3u, @builtin(workgroup_id) g: vec
     let row = (2u*at.y+y)*18u+2u*at.x;
     sum += TENT[y]*(.25*(fine[row]+fine[row+3u])+.75*(fine[row+1u]+fine[row+2u]));
   }
-  result[id.y*cfg.tiles+id.x] = vec4f(sum,0);
+  setCell(id.y*cfg.tiles+id.x,sum);
 }
 
 // Binding 5 holds the coarse image as whole vec4 pixels, cfg.tiles per row.
@@ -115,5 +115,5 @@ fn up2(@builtin(global_invocation_id) id: vec3u) {
   let n = c+select(vec2i(-1),vec2i(1),(id.xy&vec2u(1))==vec2u(1));
   let light = .25*(.75*(.75*coarsePixel(c)+.25*coarsePixel(vec2i(n.x,c.y)))+
     .25*(.75*coarsePixel(vec2i(c.x,n.y))+.25*coarsePixel(n)));
-  result[id.y*cfg.size.x+id.x] = vec4f(light,0);
+  setWing(id.y*cfg.size.x+id.x,light);
 }

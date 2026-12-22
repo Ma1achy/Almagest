@@ -4,7 +4,8 @@
 // The display frame's scene in one pass: the tiled deep field and the
 // linear scene radiance, written straight into the telescope's input plane
 // (rows padded to 16 pixels) with no render target, copy or borrowed plane.
-@group(0) @binding(16) var<storage,read_write> scene_plane: array<vec4f>;
+// A pixel is one packed word on live frames and four floats otherwise.
+@group(0) @binding(16) var<storage,read_write> scene_plane: array<u32>;
 
 // Smooth sky on cells of two pixels: the wide components of the deep field,
 // its unresolved mean and the cosmic web. `scene_tiles` interpolates it.
@@ -68,8 +69,8 @@ fn local_candidates(id: vec2u, tid: u32) {
 
 fn foreground(id: vec2u) -> vec4f {
   let tile = id.y/16u*u32(obs.tile_cfg.x)+id.x/16u;
-  if (obs.low_down.w == 0. || tile_counts[tile] != 0u) {
-    return fg_emission[id.y*u32(obs.screen_cfg.x)+id.x];
+  if (!composes_empty(obs) || tile_counts[tile] != 0u) {
+    return raster_light(id.y*u32(obs.screen_cfg.x)+id.x);
   }
   let px = id.x;
   let py = id.y;
@@ -108,5 +109,9 @@ fn scene_tiles(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocati
   web_colour_here = vec4f(workgroupUniformLoad(&shared_web),1);
   if (any(id.xy >= vec2u(obs.screen_cfg.xy))) { return; }
   let stride = (u32(obs.screen_cfg.x)+15u)/16u*16u;
-  scene_plane[id.y*stride+id.x] = scene_radiance(vec2f(id.xy)+.5,foreground(id.xy));
+  let i = id.y*stride+id.x;
+  let light = scene_radiance(vec2f(id.xy)+.5,foreground(id.xy));
+  if (packs_light(obs)) { scene_plane[i] = pack_light(light.xyz); return; }
+  let words = bitcast<vec4u>(light);
+  for (var c=0u; c<4u; c++) { scene_plane[4u*i+c] = words[c]; }
 }
