@@ -735,7 +735,9 @@ fn ks_noise(fade: vec2f, t: f32) -> f32 { return clamp((fade.y - t) / max(fade.y
 // Steps lengthen up to this many times where the noise is gone: nothing the dust
 // does there shows. Light from gas (its share of the light at the last step)
 // holds them back, and the sheet's own limit (vert) always applies.
-const KS_FAR_STEP: f32 = 4.0;
+// Held at 1: longer steps also thin the starlight samples, which draws faint
+// bands in smooth near-infrared sky.
+const KS_FAR_STEP: f32 = 1.0;
 fn ks_far_step(fade: vec2f, t: f32, gas: f32) -> f32 {
   return mix(KS_FAR_STEP, 1.0, max(ks_noise(fade, t), gas));
 }
