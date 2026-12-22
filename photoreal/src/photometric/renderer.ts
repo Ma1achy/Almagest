@@ -56,6 +56,9 @@ import stellarSpectraWgsl from '../shaders/photometric/stellar-spectra.wgsl?raw'
 import stellarSourceWgsl from '../shaders/photometric/stellar-source.wgsl?raw';
 import dustVolumeMarchWgsl from '../shaders/photometric/dust-volume-march.wgsl?raw';
 import dustVolumeSpatialWgsl from '../shaders/photometric/dust-volume-spatial.wgsl?raw';
+import dustClosureWgsl from '../shaders/photometric/dust-closure.wgsl?raw';
+import dustClosureMarchWgsl from '../shaders/photometric/dust-closure-march.wgsl?raw';
+import dustClosureReadWgsl from '../shaders/photometric/dust-closure-read.wgsl?raw';
 import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
 import { DustVolume } from './dust-volume';
 import splatLodWgsl from '../shaders/photometric/splat-lod.wgsl?raw';
@@ -154,6 +157,7 @@ function resolveShaderImports(src: string): string {
     'tile-sort.wgsl': tileSortWgsl,
     'dust-volume-common.wgsl': dustVolumeCommonWgsl,
     'dust-volume-jitter.wgsl': dustVolumeJitterWgsl,
+    'dust-closure.wgsl': dustClosureWgsl,
     'dust-volume-integrate.wgsl': dustVolumeIntegrateWgsl,
     'stellar-field.wgsl': stellarFieldWgsl,
     'dust-field.wgsl': dustFieldWgsl,
@@ -836,6 +840,8 @@ export class RenderResources {
       // The VolumeSampler library is inlined (dust-field.wgsl through the resolver).
       march: resolveShaderImports(dustVolumeMarchWgsl.replace('// #import ./volume/vt-sample.wgsl', `// #import ./dust-field.wgsl\n${VT_SAMPLER_WGSL}`)),
       spatial: dustVolumeSpatialWgsl,
+      closureMarch: resolveShaderImports(dustClosureMarchWgsl),
+      closureRead: resolveShaderImports(dustClosureReadWgsl),
     }));
     const bakePipe = this.lease!.scope('Pipeline bakePipe', () => device.createComputePipeline({
       layout: 'auto',
@@ -1643,7 +1649,7 @@ export class RenderResources {
     this.owner.sanitise(f32.subarray(0, 60));
     this.owner.sanitise(f32.subarray(64));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
-    this.dustVolume.noteInputs(this.dustVolumeVol, this.obsF32, this.camOpticsF32, position);
+    this.dustVolume.noteInputs(this.dustVolumeVol, this.obsF32, this.camOpticsF32, position, effCamera);
     return activeSlots;
   }
 

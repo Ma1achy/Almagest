@@ -65,8 +65,8 @@ Object.defineProperty(f0, 'runAutoExposure', { configurable: true, get: () => !f
 const units = d.encodeUnits
 const refining = t => !t || t.hierarchy?.spawnsThisFrame > 0 || t.starfield?.budgetExhausted || t.starfield?.fadingIn
 // Bring the tree, stars and lens up to date for a pose without paying for its marches.
-async function settle(pose) {
-  frozen = false; d.encodeUnits = () => {}
+async function settle(pose, hold = false) { // hold: keep the exposure
+  if (!hold) frozen = false; d.encodeUnits = () => {}
   try {
     let calm = 0
     for (let i = 0; i < 200 && calm < 4; i++) {
@@ -81,6 +81,7 @@ async function settle(pose) {
 // Draw what the raster's half-resolution planes hold now, and read the canvas.
 function shot(pose) {
   o.opticalFrame = null; const e = d.encode
+  if (d.pages) { const c = dev.createCommandEncoder(); d.publish(c); q.submit([c.finish()]) }
   d.encode = () => ({ deposited: false, marched: false })
   try { frame(pose) } finally { d.encode = e }
   if (canvas.width !== W || canvas.height !== H) throw Error('canvas ' + canvas.width)

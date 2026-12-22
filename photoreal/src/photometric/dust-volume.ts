@@ -14,6 +14,7 @@ import { stellarPattern, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
 import { VtHost, type VtSceneInput } from './volume/host';
+import { CLOSURE_DEFAULTS, ClosurePages, closurePipes, type ClosurePipes } from './volume/closure';
 
 export const DV_N = 128;
 export const DV_NZ = 64;
@@ -83,6 +84,11 @@ function defaultKernelSplit(): boolean {
   if (typeof location === 'undefined') return true;
   return new URLSearchParams(location.search).get('kernelSplit') !== '0';
 }
+/** ?closure=1 or 0 sets closure pages; a JSON object sets their options. */
+function closureQuery(): Partial<typeof CLOSURE_DEFAULTS> {
+  const q = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('closure');
+  return !q ? {} : q.startsWith('{') ? { on: true, ...JSON.parse(q) } : { on: q !== '0' };
+}
 /** Star map texels a side and the light-group regions' column grid (stellar-source.wgsl SS_MAP, SS_COLS). */
 export const SS_MAP = 1024;
 export const SS_COLS = 256;
@@ -124,6 +130,9 @@ export interface DustVolumeShaders {
   source: string;
   march: string;
   spatial: string;
+  /** Closure pages (volume/closure.ts): what they append to the march, and their reader. */
+  closureMarch: string;
+  closureRead: string;
 }
 
 export class DustVolume {
@@ -237,6 +246,16 @@ export class DustVolume {
    * there directly. Phase one consumes it and writes `mean`. Later phases
    * read `mean` and write `half` before saving the updated mean.
    */
+  /** Pages a moving distant camera reads instead of marching. With `on` false the planes and the march are as without them. */
+  closure = { ...CLOSURE_DEFAULTS, ...closureQuery() };
+  private pages: ClosurePages | null = null;
+  private closurePipes: ClosurePipes | null = null;
+  private closureCode = { march: '', read: '' };
+  private closureFillBg: GPUBindGroup | null = null;
+  private camera: CameraState | null = null;
+  /** The raster shows planes read from a page until the still camera's mean is whole. */
+  private paged = false;
+  get closureStats() { return this.pages && { ...this.pages.stats, bytes: this.pages.bytes }; }
   private half: GPUTexture[] = [];
   private mean: GPUTexture[] = [];
   /**
@@ -319,7 +338,8 @@ export class DustVolume {
    * the shadows the deposit samples change by the resampling only, so a
    * drift under a quarter voxel does not redo the deposit.
    */
-  noteInputs(vol: Float32Array | null, obs: Float32Array, optics: Float32Array, eye: readonly number[]): void {
+  noteInputs(vol: Float32Array | null, obs: Float32Array, optics: Float32Array, eye: readonly number[], camera: CameraState | null = null): void {
+    this.camera = camera;
     this.obsNow = obs;
     this.volNow = vol;
     const counts = new Uint32Array(obs.buffer, obs.byteOffset + 240, 4);
@@ -394,6 +414,7 @@ export class DustVolume {
         { binding: 6, resource: { buffer: this.columns } }] }),
     };
     this.marchCode = shaders.march;
+    this.closureCode = { march: `${shaders.march}\n${shaders.closureMarch}`, read: shaders.closureRead };
     const tex = (binding: number, sampleType: GPUTextureSampleType, viewDimension: GPUTextureViewDimension): GPUBindGroupLayoutEntry =>
       ({ binding, visibility: C, texture: { sampleType, viewDimension } });
     const store = (binding: number): GPUBindGroupLayoutEntry =>
@@ -504,6 +525,9 @@ export class DustVolume {
       format: 'rgba32float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
     }));
+    this.pages?.destroy();
+    this.pages = null;
+    this.paged = false;
     this.half = make();
     this.mean = make();
     this.depth?.destroy();
@@ -576,7 +600,7 @@ export class DustVolume {
 
   /** Raster bindings 19..21. */
   rasterEntries(): GPUBindGroupEntry[] {
-    return this.half.map((t, i) => ({ binding: 19 + i, resource: t.createView() }));
+    return (this.pages?.shown ?? this.half).map((t, i) => ({ binding: 19 + i, resource: t.createView() }));
   }
 
   bind(obs: GPUBuffer, _vol: GPUBuffer, splats: GPUBuffer, _residuals: GPUBuffer, lodWeights: GPUBuffer,
@@ -618,6 +642,14 @@ export class DustVolume {
         compute: { module, entryPoint: 'light_froxel' },
       });
     }
+    if (this.closure.on && this.clipBuf) {
+      this.pages?.destroy();
+      this.paged = false;
+      const host = { code: this.closureCode.march, readCode: this.closureCode.read, marchLayout: this.marchLayout!, vtLayout: this.vt.layout, froxelLayout: this.froxelLayout!, froxelPipe: this.froxelPipe!, halton };
+      this.pages = new ClosurePages(dev, this.halfW, this.halfH, host,
+        { clip: this.clipBuf, emit: this.dustEmit!, sampler: this.sampler!, peak: this.starPeak!, starMap: this.starMap!, mapSampler: this.mapSampler!, blue: this.blue!,
+          froxelTile: this.froxel.tile, froxelSlices: this.froxel.slices }, this.closurePipes ??= closurePipes(dev, host), this.closure);
+    }
     this.spectraBg = dev.createBindGroup({ layout: this.spectraLayout!, entries: [
       { binding: 0, resource: { buffer: obs } }, { binding: 1, resource: { buffer: this.clipBuf! } },
       { binding: 3, resource: { buffer: splats } }, { binding: 5, resource: { buffer: lodWeights } },
@@ -638,9 +670,7 @@ export class DustVolume {
       { binding: 33, resource: this.froxelTex!.createView() },
     ] });
     this.froxelDirty = true;
-    this.marchBgs = this.accBufs.map((acc, phase) => {
-      const [out, prev] = phase < 2 ? [this.mean, this.half] : [this.half, this.mean];
-      return dev.createBindGroup({
+    const marchBg = (acc: GPUBuffer, out: GPUTexture[], prev: GPUTexture[]) => dev.createBindGroup({
         layout: this.marchLayout!,
         entries: [
           { binding: 0, resource: { buffer: obs } },
@@ -658,7 +688,8 @@ export class DustVolume {
           { binding: 32, resource: this.froxelTex!.createView() },
         ],
       });
-    });
+    this.marchBgs = this.accBufs.map((acc, phase) => phase < 2 ? marchBg(acc, this.mean, this.half) : marchBg(acc, this.half, this.mean));
+    this.closureFillBg = this.pages ? marchBg(this.accBufs[0]!, this.pages.shown, this.half) : null;
   }
 
   /**
@@ -757,6 +788,7 @@ export class DustVolume {
         t.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
         t.end();
       }
+      this.publish(enc);
       if (cacheable) {
         this.lastMarch = marchKey;
         this.filtered = false;
@@ -819,6 +851,17 @@ export class DustVolume {
       this.vt.encode(enc, this.eye, this.velocity, 2 / Math.max(focal, 1e-6), this.radiation, deposited, this.radiationValid, this.vtCount);
       this.vt.selectIr(enc, layer < 0 ? 0 : layer + 1);
     }
+    if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge) {
+      const key = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}`;
+      if (march && this.pages.frame(enc, this.camera, this.obsNow!, key, this.vt!.bindGroup()!, this.froxelBg!, this.froxelTex!, this.closureFillBg!)) {
+        // The still camera's own mean starts from here, out of sight until it is whole.
+        this.paged = true;
+        this.accFrames = this.stillFrames = 0;
+        this.filtered = false;
+        return { deposited, marched: false };
+      }
+    }
+    if (march) this.paged = false;
     // A change restarts the running mean; once it holds every frame, the
     // march stops and the result stays bit-identical.
     if (march) this.accFrames = this.stillFrames = 0;
@@ -958,6 +1001,7 @@ export class DustVolume {
   private encodeUnits(enc: GPUCommandEncoder, units: [number, number][],
     marchTimestamps: GPUComputePassTimestampWrites | undefined): void {
     const bands = this.bandCount;
+    let publish = false;
     for (const [j, b] of units) {
       const last = b === bands - 1;
       const first = j === this.timedFrame;
@@ -1035,6 +1079,7 @@ export class DustVolume {
       }
       p.end();
       if (!last) continue;
+      if (this.pages && (!this.paged || j === DV_ACC_FRAMES - 1)) publish = true;
       // Phase zero already published the tent. Phase one reads that
       // result even across submit boundaries, then leaves the mean in place.
       if (j === 0) continue;
@@ -1051,5 +1096,18 @@ export class DustVolume {
         t.end();
       }
     }
+    if (publish) this.publish(enc);
+  }
+
+  /** With pages the raster reads their planes: bring the march's there. */
+  private publish(enc: GPUCommandEncoder): void {
+    this.pages?.shown.forEach((t, i) => enc.copyTextureToTexture({ texture: this.half[i]! }, { texture: t }, [this.halfW, this.halfH, 1]));
+    this.paged = false;
+  }
+
+  /** What a page depends on besides the camera and the tree's refinement. */
+  private dustKey(): string {
+    const o = this.obsNow!, counts = new Uint32Array(o.buffer, o.byteOffset + 240, 4);
+    return [o[27], o[31], o[36], o[37], o[38], o[39], counts[2], counts[3], this.halfW, this.halfH].join();
   }
 }

@@ -1,5 +1,22 @@
 #!/bin/zsh
 # run.sh <script.js> '<json>' ... from photoreal/. One lock hold, at most 15 minutes.
-export CC_OUT="${CC_OUT:-$LAB/tmp/bakeoff/closure-cache}" 
+# A waiter whose ticket has vanished never gets the lock (seen three times): start that one again.
+export CC_OUT="${CC_OUT:-$LAB/tmp/bakeoff/closure-cache}"
 export TMPDIR="$CC_OUT/tmp"; mkdir -p "$TMPDIR"
-exec zsh "$LAB/tmp/gpulock.sh" perl -e 'alarm shift; exec @ARGV' 880 node tools/closure-cache/run.mjs "$@"
+MARK="$TMPDIR/acquired-$$"; rm -f "$MARK"
+# One of these at a time: a run holds up to 3 GB of textures and two have lost the GPU process.
+while ! mkdir "$TMPDIR/one" 2>/dev/null; do kill -0 $(cat "$TMPDIR/one/pid" 2>/dev/null || echo $$) 2>/dev/null || rm -rf "$TMPDIR/one"; sleep 2; done
+echo $$ > "$TMPDIR/one/pid"
+while true; do
+  zsh "$LAB/tmp/gpulock.sh" perl -e 'my $m = shift; open(my $f, ">", $m); close $f; alarm shift; exec @ARGV' "$MARK" 880 node tools/closure-cache/run.mjs "$@" &
+  WAITER=$!
+  trap 'kill -TERM $WAITER 2>/dev/null; rm -rf "$MARK" "$TMPDIR/one"; exit 143' INT TERM HUP
+  sleep 8; LOST=0
+  while [ ! -e "$MARK" ] && kill -0 $WAITER 2>/dev/null; do
+    if ls "$LAB/tmp/gpuq-v3" | grep -q -- "-$WAITER\$"; then LOST=0; else LOST=$((LOST+1)); fi
+    [ $LOST -ge 5 ] && break
+    sleep 3
+  done
+  if [ ! -e "$MARK" ] && kill -0 $WAITER 2>/dev/null; then echo "ticket lost, queueing again"; kill -TERM $WAITER; wait $WAITER; continue; fi
+  wait $WAITER; RC=$?; rm -rf "$MARK" "$TMPDIR/one"; exit $RC
+done

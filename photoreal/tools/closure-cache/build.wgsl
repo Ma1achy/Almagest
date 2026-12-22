@@ -8,7 +8,7 @@
 struct CcParams {
   centre: vec4f,             // xyz = cut centre, or plane normal (flag 8), w = field filter (fraction of the step)
   radii: array<vec4f, 4>,    // 15 interior cuts, ascending
-  phase: vec4u,              // x first point, y points, z flags (1: mean transmission, 2: no dust light, 4: march on behind opaque dust, 8: planes), w range (first segment | end segment << 8; 0 all) | grid step << 16 (march texels a stored ray covers along each axis; 0 is 1)
+  phase: vec4u,              // x first point, y points, z flags (1: mean transmission, 2: no dust light, 4: march on behind opaque dust, 8: planes, 16: attenuate the whole ray before averaging), w range (first segment | end segment << 8; 0 all) | grid step << 16 (march texels a stored ray covers along each axis; 0 is 1)
   jitter: array<vec4f, 64>,
 }
 @group(2) @binding(2) var<uniform> ccp: CcParams;
@@ -247,6 +247,11 @@ fn cc_main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   for (var j = 0u; j < CC_K; j++) { cs_n[j] = 0u; }
   for (var p = 0u; p < ccp.phase.y; p++) {
     cc_ray(gid, cc_point(gid, ccp.phase.x + p));
+    if ((ccp.phase.z & 16u) != 0u) { // whole ray, same cuts: attenuate before averaging
+      var tr = vec3f(1.0); var e = vec3f(0.0); var t = 0.0;
+      for (var j = 0u; j < CC_K; j++) { e += tr * cs_E[j]; tr *= exp(-obs.k_ext_flags.xyz * cs_tau[j]); t += cs_tau[j]; cs_E[j] = vec3f(0.0); cs_tau[j] = 0.0; }
+      cs_E[0] = e; cs_tau[0] = t;
+    }
     var behind = 0.0;
     for (var q = CC_K; q > 0u; q--) {
       let j = q - 1u;
