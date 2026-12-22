@@ -114,25 +114,8 @@ fn dv_froxel(t: f32) -> vec3f {
 
 // The finest level holding light bricks (volume/host.ts VT_LIGHT_LEVEL; a unit test pins it).
 const DV_LIGHT_LEVEL: i32 = 1;
-@compute @workgroup_size(8, 8, 1)
-fn light_froxel(@builtin(global_invocation_id) id: vec3<u32>) {
-  let g = id + vec3u(0u, 0u, u32(u_acc.cfg.w)); // a closure page fills a few layers a frame
-  let dims = textureDimensions(out_froxel);
-  if (any(g >= dims)) { return; }
-  let focal = obs.reserved0.y;
-  let xp = 2.0 * (f32(g.x) + 0.5) * u_acc.cfg.z;
-  let yp = 2.0 * (f32(g.y) + 0.5) * u_acc.cfg.z;
-  let d_v = vec3f((xp - obs.cam_r0.w) / focal, (yp - obs.cam_r1.w) / focal, -1.0);
-  let d_len = length(d_v);
-  let dir = vec3f(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
-  let shift = obs.screen_cfg.z;
-  let pan = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
-  let o_v = vec3f(d_v.xy * shift, 0.0);
-  let eye = pan + vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
-  let r = dv_froxel_range();
-  let a = r.x * pow(r.y / r.x, (f32(g.z) + 0.5) / f32(dims.z));
-  let p = eye + dir * (a - shift);
-  let fp = a * d_len * 2.0 / focal;
+// Light per unit kappa at a point, scattered along dir.
+fn froxel_light(p: vec3f, dir: vec3f, fp: f32) -> vec3f {
   var j = vec3f(0.0);
   for (var s = 0u; s < vt_frame.epoch.z; s++) {
     let pl = vt_to_local(s, p);
@@ -166,7 +149,28 @@ fn light_froxel(@builtin(global_invocation_id) id: vec3<u32>) {
     // read took only the span's first system's).
     j += vt_emit3(x, dir, fp, VT_LIGHT);
   }
-  textureStore(out_froxel, g, vec4f(j, 0.0));
+  return j;
+}
+@compute @workgroup_size(8, 8, 1)
+fn light_froxel(@builtin(global_invocation_id) id: vec3<u32>) {
+  let g = id + vec3u(0u, 0u, u32(u_acc.cfg.w)); // a closure page fills a few layers a frame
+  let dims = textureDimensions(out_froxel);
+  if (any(g >= dims)) { return; }
+  let focal = obs.reserved0.y;
+  let xp = 2.0 * (f32(g.x) + 0.5) * u_acc.cfg.z;
+  let yp = 2.0 * (f32(g.y) + 0.5) * u_acc.cfg.z;
+  let d_v = vec3f((xp - obs.cam_r0.w) / focal, (yp - obs.cam_r1.w) / focal, -1.0);
+  let d_len = length(d_v);
+  let dir = vec3f(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
+  let shift = obs.screen_cfg.z;
+  let pan = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
+  let o_v = vec3f(d_v.xy * shift, 0.0);
+  let eye = pan + vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
+  let r = dv_froxel_range();
+  let a = r.x * pow(r.y / r.x, (f32(g.z) + 0.5) / f32(dims.z));
+  let p = eye + dir * (a - shift);
+  let fp = a * d_len * 2.0 / focal;
+  textureStore(out_froxel, g, vec4f(froxel_light(p, dir, fp), 0.0));
 }
 
 // Luminance moments of the emission over depth: sum w, w t, w t^2. Moments

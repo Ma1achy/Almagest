@@ -5,6 +5,7 @@
 @group(2) @binding(2) var<uniform> cl: ClosureU;
 @group(0) @binding(12) var cl_out_dist: texture_storage_2d_array<r32float, write>;
 @group(0) @binding(30) var cl_out_seg: texture_storage_2d_array<rgba16float, write>;
+@group(0) @binding(34) var cl_out_turn: texture_storage_2d_array<rgba16float, write>;
 
 fn cl_point(g: vec2u, p: u32) -> vec3f {
   var r: vec3<u32>;
@@ -63,6 +64,28 @@ fn cl_mean(gid: vec2u, first: u32, n: u32, origin: vec3f, part: u32) {
     cl_dist[j] = select(1e30, M[j].y / max(M[j].x, 1e-30), M[j].x > 0.0);
     // A weight lost to rounding must not send the reader outside the content.
     if (cl.cuts.w <= 0.0 && M[j].x > 0.0) { cl_dist[j] = clamp(cl_dist[j], cl.lim.x, cl.lim.y); }
+  }
+}
+
+// Dust scatters light mostly forwards, so what a page stores fades and brightens as the view turns. Per light cell
+// and segment: the change of light per unit kappa from the page's view axis to the one at the end of its use.
+@compute @workgroup_size(8, 8, 1)
+fn cl_turn(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= textureDimensions(cl_out_turn))) { return; }
+  let xp = 2.0 * (vec2f(id.xy) + 0.5) * u_acc.cfg.z;
+  m_aim(xp, 0.5);
+  let origin = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
+  let o = m_eye - origin;
+  let end = m_dir + cl.page.r2.xyz - cl.turn.xyz;
+  let fp_rate = m_dlen * 2.0 / obs.reserved0.y;
+  for (var k = 0u; k < CL_K; k++) {
+    // The dust is near the joins: a segment's middle, or its join when it is an outer one.
+    let a = cl_cut(o, m_dir, max(k, 1u)); let b = cl_cut(o, m_dir, min(k + 1u, CL_K - 1u));
+    let t = 0.5 * (a + b);
+    let p = m_eye + m_dir * t;
+    let fp = max(t + obs.screen_cfg.z, 0.0) * fp_rate;
+    let dj = froxel_light(p, end, fp) - froxel_light(p, m_dir, fp);
+    textureStore(cl_out_turn, id.xy, k, vec4f(dj * cl.lim.w, 0.0));
   }
 }
 

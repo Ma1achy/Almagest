@@ -22,6 +22,7 @@ struct ClosureU {
   k_ext: vec4f,       // w = source area (flux_cfg.y)
   grid: vec4u,        // slice, slices, first point, points
   plane: vec4f,       // xyz normal of the join planes, towards the camera: a disc's, or the page's view axis; w weight of smooth starlight in a segment's depth
+  turn: vec4f,        // xyz view axis at the end of the page's use (its own when held), w how far towards it this frame's has turned
   jitter: array<vec4f, 32>,
 }
 struct ClosureRay { o: vec3f, d: vec3f }
