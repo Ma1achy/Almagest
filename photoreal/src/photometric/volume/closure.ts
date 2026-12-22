@@ -42,13 +42,15 @@ export interface ClosureOptions {
   meanDepth: boolean;
   /** Half-thickness of a disc's dust layer, for the planes a page's segments join at (0: planes facing the camera). */
   slab: number;
+  /** Weight of smooth starlight in a segment's depth, against 1 for dust, clusters and nebulae. */
+  smooth: number;
   /** Read pages of fewer than 4 points through a 3 x 3 tent, as a moving frame without pages is (always so inside a galaxy). */
   tent: boolean;
   /** Most texels a page may extend past each edge of the frame; it marches only those its use needs. */
   margin: number;
 }
 export const CLOSURE_DEFAULTS: ClosureOptions = {
-  on: true, inside: false, minFrames: 2, maxFrames: 64, share: 1 / 56, maxPoints: 16, maxTurnDeg: 8, maxZoom: 0.15, margin: 96, near: 0.35, maxTravel: 0.05, meanDepth: false, slab: 0.08, tent: false,
+  on: true, inside: false, minFrames: 2, maxFrames: 64, share: 1 / 56, maxPoints: 16, maxTurnDeg: 8, maxZoom: 0.15, margin: 96, near: 0.35, maxTravel: 0.05, meanDepth: false, slab: 0.08, smooth: 0.1, tent: false,
 };
 
 type Quat = [number, number, number, number];
@@ -273,7 +275,7 @@ export class ClosurePages {
     f.set(R ? [1, 2, 3].map(i => R * (RIM / R) ** (i / PLANES)) : p.cuts, 32); f[35] = R;
     f.set([R ? 1e-5 : NEAR, R ? 40 : FAR, +((R > 0 || this.options.tent) && p.points < 4), LIGHT, this.pw, this.ph, DEPTH, this.options.meanDepth ? 1 : 0, ...p.need, obs[36]!, obs[37]!, obs[38]!, obs[29]!], 36);
     new Uint32Array(f.buffer).set([slice, p.slices, 0, p.points], 52);
-    f.set(p.plane, 56); f.set(this.jitter, 60); f[63] = old;
+    f.set(p.plane, 56); f[59] = this.options.smooth; f.set(this.jitter, 60); f[63] = old;
     this.dev.queue.writeBuffer(to.u, 0, f);
   }
   private start(p: Page, camera: CameraState, key: string, points: number, slices: number, obs: Float32Array, uses: CameraState[] = [], lead = 0): void {

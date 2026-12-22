@@ -21,7 +21,7 @@ struct ClosureU {
   need: vec4f,        // the texels this page marches: x0, y0, x1, y1 (exclusive)
   k_ext: vec4f,       // w = source area (flux_cfg.y)
   grid: vec4u,        // slice, slices, first point, points
-  plane: vec4f,       // xyz normal of the join planes, towards the camera: a disc's, or the page's view axis
+  plane: vec4f,       // xyz normal of the join planes, towards the camera: a disc's, or the page's view axis; w weight of smooth starlight in a segment's depth
   jitter: array<vec4f, 32>,
 }
 struct ClosureRay { o: vec3f, d: vec3f }

@@ -5,8 +5,8 @@ const out = { view: args.view, off, sets: args.sets, rows: [] }, use = pg.frame,
 pg.frame = () => false; await settle(pose(start)); await production(pose(start), 16); await meter(pose(start))
 for (const n of off) {
   const at = pose(start + n); pg.frame = () => false
-  const ref = await still(at), today = await production(at, 1), t = shiftFit(ref, today)
-  log(n, 'today', t.all, t.worst, t.rms, t.low); out.rows.push({ n, set: null, ...t })
+  const ref = await still(at), today = await production(at, 1), t = { ...shiftFit(ref, today), ...shifts(ref, today) }
+  log(n, 'today', 'fine', t.fine, 'smooth', t.smooth, 'rms', t.rms); out.rows.push({ n, set: null, ...t })
   if (args.png?.includes(n)) { await png(`shift-${args.view}${args.tag ? '-' + args.tag : ''}-${n}-ref`, ref, box); await png(`shift-${args.view}${args.tag ? '-' + args.tag : ''}-${n}-old`, today, box) }
   for (const [j, s] of args.sets.entries()) {
     Object.assign(pg.options, base, s, { maxTurnDeg: 90, maxZoom: 9 }); pg.reset(); pg.frame = use
@@ -16,7 +16,7 @@ for (const n of off) {
     pg.history = [structuredClone(pose(start + n - 1))]; const w0 = pg.stats.whole
     d.lastMarch = ''; o.opticalFrame = null; frame(at); ctx.drawImage(canvas, 0, 0); const x = ctx.getImageData(0, 0, W, H).data; await idle(); check()
     if (pg.stats.whole !== w0 || !d.paged) throw Error('the page was not read')
-    const f = shiftFit(ref, x), c = compare(ref, x); log(n, s, f.all, 'worst', f.worst, 'rms', f.rms, f.low, 'over2', +(100 * c.over2).toFixed(2)); out.rows.push({ n, set: s, ...f, over2: c.over2 })
+    const f = { ...shiftFit(ref, x), ...shifts(ref, x) }, c = compare(ref, x); log(n, s, 'fine', f.fine, 'smooth', f.smooth, 'rms', f.rms, 'over2', +(100 * c.over2).toFixed(2)); out.rows.push({ n, set: s, ...f, over2: c.over2 })
     if (args.png?.includes(n)) await png(`shift-${args.view}${args.tag ? '-' + args.tag : ''}-${n}-${j}`, x, box)
   }
   await window.ccPart(JSON.stringify(out))

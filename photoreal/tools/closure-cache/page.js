@@ -121,15 +121,17 @@ function compare(a, b, fail, idx) {
   return out
 }
 // Displacement of image b against a in pixels, by region: least squares of the smoothed difference on a's gradient.
-function shiftFit(a, b, nx = 6, ny = 4, r = 2) {
-  const N = W * H, A = new Float32Array(N), D = new Float32Array(N), t = new Float32Array(N), n = 2 * r + 1
+// r: blur; fine: subtract a blur of 2 * r + 7 texels first, which leaves lanes and clumps.
+function shiftFit(a, b, nx = 6, ny = 4, r = 2, fine = false) {
+  const N = W * H, A = new Float32Array(N), D = new Float32Array(N), t = new Float32Array(N)
   let s2 = 0, lo2 = 0
   for (let p = 0, i = 0; p < N; p++, i += 4) { A[p] = .2126 * a[i] + .7152 * a[i + 1] + .0722 * a[i + 2]; D[p] = .2126 * b[i] + .7152 * b[i + 1] + .0722 * b[i + 2] - A[p]; s2 += D[p] * D[p] }
-  const blur = x => {
+  const blur = (x, r) => { const n = 2 * r + 1
     for (let y = 0; y < H; y++) { let s = 0; for (let k = 0; k < n; k++) s += x[y * W + k]; for (let i = r; i < W - r; i++) { t[y * W + i] = s / n; s += (x[y * W + i + r + 1] ?? 0) - x[y * W + i - r] } }
     for (let i = r; i < W - r; i++) { let s = 0; for (let k = 0; k < n; k++) s += t[k * W + i]; for (let y = r; y < H - r; y++) { x[y * W + i] = s / n; s += (t[(y + r + 1) * W + i] ?? 0) - t[(y - r) * W + i] } }
   }
-  blur(A); blur(D); const S = Array.from({ length: nx * ny + 1 }, () => new Float64Array(5)), m = r + 2
+  if (fine) for (const x of [A, D]) { const y = x.slice(); blur(y, r + 6); blur(y, r + 6); for (let p = 0; p < N; p++) x[p] -= y[p] }
+  blur(A, r); blur(D, r); const S = Array.from({ length: nx * ny + 1 }, () => new Float64Array(5)), m = fine ? 40 : r + 2
   for (let y = m; y < H - m; y++) for (let x = m; x < W - m; x++) {
     const p = y * W + x, gx = .5 * (A[p + 1] - A[p - 1]), gy = .5 * (A[p + W] - A[p - W]), e = D[p]; lo2 += e * e
     if (gx * gx + gy * gy > 100) continue // point stars and the frame's edge
@@ -139,6 +141,8 @@ function shiftFit(a, b, nx = 6, ny = 4, r = 2) {
   const regions = S.slice(0, nx * ny).map(solve), len = regions.filter(Boolean).map(x => Math.hypot(...x))
   return { all: solve(S[nx * ny]), worst: len.length ? +Math.max(...len).toFixed(2) : 0, rms: +Math.sqrt(s2 / N).toFixed(3), low: +Math.sqrt(lo2 / N).toFixed(3), regions }
 }
+// Lanes and clumps, then smooth light: [shift, worst region, rms]
+const shifts = (a, b) => { const f = shiftFit(a, b, 6, 4, 1, true), s = shiftFit(a, b, 6, 4, 12); return { fine: [f.all, f.worst, f.low], smooth: [s.all, s.worst, s.low], fineRegions: f.regions } }
 async function png(name, x, box = [0, 0, W, H], gain) {
   const c = document.createElement('canvas'); c.width = box[2]; c.height = box[3]
   const im = new ImageData(new Uint8ClampedArray(x), W, H), g = c.getContext('2d'); g.putImageData(im, -box[0], -box[1])

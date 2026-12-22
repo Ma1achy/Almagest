@@ -21,6 +21,7 @@ fn cl_ray_march(gid: vec2u, jit: vec3f, origin: vec3f, part: u32) {
   let xp = vec2f(gid) * 2.0 + 2.0 * jit.yz;
   m_aim(xp, jit.x);
   sg_reset();
+  sg_smooth = cl.plane.w;
   let near = obs.reserved0.z - obs.screen_cfg.z;
   var r0 = near;
   var r1 = 1e20;

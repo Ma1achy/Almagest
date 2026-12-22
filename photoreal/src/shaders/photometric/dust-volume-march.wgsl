@@ -247,8 +247,8 @@ fn local_level(i:u32,p:vec3f)->f32{
 override DV_SEGMENTED: bool = false;
 const DV_SEGMENTS: u32 = 4u;
 // Weight of smooth starlight in a segment's depth, against 1 for the thin
-// dust, clusters and nebulae: starlight is thick and shows no displacement.
-const DV_SMOOTH: f32 = 1e-3;
+// dust, clusters and nebulae: it is thick and shows little displacement.
+var<private> sg_smooth: f32;
 var<private> sg_end: array<f32, 4>;   // end of each segment in t (last: 1e30)
 var<private> sg_i: u32;
 var<private> sg_tr: vec3f;            // transmittance since this segment's front
@@ -312,7 +312,7 @@ fn star_gap(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, 
     let tm = t + jitter * dt;
     let add = star_emis(eye + dir * tm, max(fp, u_acc.cfg.x * dt * d_len)) * (dt * d_len);
     j += add;
-    sg_light(add, tm, DV_SMOOTH);
+    sg_light(add, tm, sg_smooth);
     dv_moment(add * gap_trans, tm);
     t += dt;
   }
@@ -633,7 +633,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
             var detail = 1.0;
-            if (DV_SEGMENTED) { detail = 1.0 - (1.0 - DV_SMOOTH) * min(1.0, dv_lum(stars) * step_w / max(dv_lum(add), 1e-30)); }
+            if (DV_SEGMENTED) { detail = 1.0 - (1.0 - sg_smooth) * min(1.0, dv_lum(stars) * step_w / max(dv_lum(add), 1e-30)); }
             m_interval(t, t + dt, kd * step_w * dust_on, add, tm, true, detail);
             if (k_term * m_tau > term_tau) { break; }
           }
