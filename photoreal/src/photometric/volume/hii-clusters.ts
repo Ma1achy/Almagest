@@ -38,8 +38,8 @@ const CLUMP_EFFICIENCY = 0.2;
  * [D]) and 0.05 of its mass in stars (Milky Way star-forming clouds 0.02-0.08, Murray 2011 [M, recalled]).
  */
 const CLOUD_N = 100, CLOUD_EFFICIENCY = 0.05;
-/** Both take their gas from around them: the disc's gas is thinned by up to this share [A] over this many cloud sigmas. */
-const DRAWN = 0.9, DRAWN_SIGMAS = 2.5;
+/** A giant cloud ends this many of its sigmas out; up to this share [A] of the disc's gas inside went into it. */
+const DRAWN = 0.9, CLOUD_SIGMAS = 3;
 /** The cluster sits this many cloud sigmas off its centre, on the thin side [A]: regions are bowls, not balls. */
 const OFFSET = 1;
 
@@ -56,6 +56,8 @@ export interface HiiCluster {
   nPeak: number; sigmaPc: number;
   /** Giant cloud of its complex: centre (scene units) and Gaussian sigma (pc). */
   cloudAt: V3; cloudPc: number;
+  /** The complex's widest region draws its giant cloud. */
+  host?: boolean;
 }
 
 const normal = (seed: number, i: number, lane: number) =>
@@ -103,6 +105,8 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: DustFieldParams, donors:
       const host = regions.find(r => Math.hypot(...r.centre.map((x, a) => x - c.centre[a]!)) / pc < spitzer(r.q, CLOUD_N, r.ageMyr) + spitzer(c.q, CLOUD_N, c.ageMyr));
       if (host) { host.q += c.q; host.massMsun += c.massMsun; } else regions.push(c);
     }
+    const size = (c: HiiCluster) => spitzer(c.q, CLOUD_N, c.ageMyr), bright = regions.filter(r => r.q >= HII_MIN_Q);
+    if (bright.length) bright.reduce((a, b) => size(b) > size(a) ? b : a).host = true;
     for (const r of regions) if (r.q >= HII_MIN_Q) clusters.push(r); else smoothQ += r.q;
     const rest = clusterQ(left, d.ageMyr);
     q += drawn + rest; smoothQ += rest;
@@ -118,12 +122,12 @@ export type SceneMean = (p: V3) => number;
 /**
  * Gas around a cluster: the scene's own field on the disc's mean gas plus two
  * smooth Gaussians, the cluster's birth clump and its complex's giant cloud:
- *   n = field x (mean (1 - drawn e^(-w/2)) + peak e^(-q/2) + giant e^(-g/2)).
- * They add mass, never structure, and take it from the disc's gas around them.
+ *   n = field x (mean (1 - drawn (1 - x^2)^2) + peak e^(-q/2) + giant (e^(-4.5 x^2) - e^-4.5)), x = distance / wide.
+ * They add mass, never structure, and use up the disc's gas they lie in.
  * The clump centre lies up the gradient of the gas, so the thin side opens.
  * All offsets in pc from the star.
  */
-export interface BirthCloud { at: V3; sigma: number; peak: number; giantAt: V3; giant: number; giantPeak: number; wide: number; drawn: number }
+export interface BirthCloud { at: V3; sigma: number; peak: number; giantAt: V3; giantPeak: number; wide: number; drawn: number }
 export function birthCloud(c: HiiCluster, pcPerUnit: number, field: SceneField, mean: SceneMean): BirthCloud {
   const s = c.sigmaPc, u = 1 / pcPerUnit, g: V3 = [0, 0, 0];
   const at = (o: V3): V3 => [c.centre[0] + o[0] * u, c.centre[1] + o[1] * u, c.centre[2] + o[2] * u];
@@ -134,19 +138,21 @@ export function birthCloud(c: HiiCluster, pcPerUnit: number, field: SceneField, 
   const n = Math.hypot(...g) || 1, cloud = g.map(x => x / n * OFFSET * s) as V3;
   const giantAt = c.cloudAt.map((x, a) => (x - c.centre[a]!) * pcPerUnit) as V3;
   // The peaks are densities of the clouds themselves, so the field's own height there is divided out.
-  const giantField = Math.max(1, field(at(giantAt), c.cloudPc * u)), wide = DRAWN_SIGMAS * c.cloudPc;
-  const mass = CLOUD_N * c.cloudPc ** 3 + c.nPeak * s ** 3;
+  const giantField = Math.max(1, field(at(giantAt), c.cloudPc * u)), wide = CLOUD_SIGMAS * c.cloudPc;
+  // Sizes of the two shapes' integrals: cloud 14.6 sigma^3, clump (2 pi)^1.5 s^3, thinned gas 0.957 wide^3.
+  const mass = 14.6 * CLOUD_N * c.cloudPc ** 3 + (2 * Math.PI) ** 1.5 * c.nPeak * s ** 3;
   return { at: cloud, sigma: s, peak: c.nPeak / Math.max(1, field(at(cloud), 2 * s * u)),
-    giantAt, giant: c.cloudPc, giantPeak: CLOUD_N / giantField, wide,
-    drawn: Math.min(DRAWN, mass / giantField / (wide ** 3 * Math.max(1e-3, mean(at(giantAt))))) };
+    giantAt, giantPeak: CLOUD_N / giantField, wide,
+    drawn: Math.min(DRAWN, mass / giantField / (0.957 * wide ** 3 * Math.max(1e-3, mean(at(giantAt))))) };
 }
 export function birthGas(c: HiiCluster, pcPerUnit: number, field: SceneField, mean: SceneMean) {
   const b = birthCloud(c, pcPerUnit, field, mean), u = 1 / pcPerUnit;
   const density: GasDensity = (d, r, width) => {
     const p: V3 = [c.centre[0] + d[0] * r * u, c.centre[1] + d[1] * r * u, c.centre[2] + d[2] * r * u];
     const from = (o: V3) => (d[0] * r - o[0]) ** 2 + (d[1] * r - o[1]) ** 2 + (d[2] * r - o[2]) ** 2, g = from(b.giantAt);
-    return field(p, width * u) * (mean(p) * (1 - b.drawn * Math.exp(-0.5 * g / b.wide ** 2))
-      + b.peak * Math.exp(-0.5 * from(b.at) / b.sigma ** 2) + b.giantPeak * Math.exp(-0.5 * g / b.giant ** 2));
+    const x = g / b.wide ** 2;
+    return field(p, width * u) * (mean(p) * (1 - b.drawn * Math.max(0, 1 - x) ** 2)
+      + b.peak * Math.exp(-0.5 * from(b.at) / b.sigma ** 2) + b.giantPeak * Math.max(0, Math.exp(-4.5 * x) - Math.exp(-4.5)) / (1 - Math.exp(-4.5)));
   };
   return { density, ...b };
 }

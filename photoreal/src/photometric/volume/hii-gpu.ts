@@ -19,7 +19,7 @@ export const VT_HII_MAX = 4096;
 /** V optical depth per pc of 1 H per cm^3 at solar dust (4.88e-22 cm^2 per H, gas-maps.ts). */
 const TAU_PER_H = 4.88e-22 * 3.085677581e18;
 /** Atlas cells: maps of each size, and the radius in pixels from which a region wants that size. */
-const ATLAS = { width: 2048, height: 1568 };
+const ATLAS = { width: 2048, height: 1592 };
 const SIZES = [{ n: 512, count: 2, px: 220 }, { n: 256, count: 10, px: 80 }, { n: 128, count: 40, px: 6 }] as const;
 const WORK_FLOATS = 32 * 32 * 48 + 8 * 512 * 512 + 8 * 512 * 512 * 4 / 3 + 64;
 const JOB_BYTES = 256;
@@ -42,7 +42,8 @@ export function hiiScene(ctxs: GalaxyStructureContext[], firstRow: number): HiiS
   });
   const rows = new Float32Array(4 * VT_HII_ROWS * regions.length);
   regions.forEach((r, i) => {
-    const o = 4 * VT_HII_ROWS * i, q49 = r.c.q / 1e49, reach = 1.2 * r.rMax, e = reach / r.pc, c = r.c.centre;
+    const o = 4 * VT_HII_ROWS * i, q49 = r.c.q / 1e49, reach = 1.2 * r.rMax, c = r.c.centre;
+    const e = (r.c.host ? Math.max(reach, Math.hypot(...r.c.cloudAt.map((x, a) => (x - c[a]!) * r.pc)) + 3 * r.c.cloudPc) : reach) / r.pc;
     rows.set([r.radius, 0.7 * q49, 0.75, 0.85 * r.rMax], o);
     rows.set([0, TAU_PER_H * 10 ** r.c.logZ, line, line * q49], o + 12);
     rows.set([0, 1, 0, reach], o + 20);
@@ -147,12 +148,12 @@ export class VtHii {
       F.set([...c.centre, pc, ...cloud.at, cloud.sigma, q49, Math.max(c.ageMyr, 0.02), r.rMax, d2g,
         cloud.peak * tau, tau, (1 - 3 * V) / -4 / V], o);
       U.set([l, n, r.system, width], o + 15);
-      F.set([cloud.giantPeak * tau, ...cloud.giantAt, cloud.giant, cloud.wide, cloud.drawn], o + 19);
+      F.set([cloud.giantPeak * tau, ...cloud.giantAt, c.cloudPc, cloud.wide, cloud.drawn], o + 19);
     }
     Q.writeBuffer(this.jobs, job * block.byteLength, block);
     const line = HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0);
     Q.writeBuffer(tables, row + 16, new Float32Array([s.x, s.y, n, 1, ...cloud.at, cloud.sigma, cloud.peak * tau, tau, line, line * q49,
-      ...cloud.giantAt, cloud.giant, cloud.giantPeak * tau, cloud.wide, cloud.drawn, 1.2 * r.rMax]));
+      ...cloud.giantAt, c.cloudPc, ...(c.host ? [cloud.giantPeak * tau, cloud.wide, cloud.drawn] : [0, 0, 0]), 1.2 * r.rMax]));
     const p = enc.beginComputePass({ label: 'hii front map' });
     p.setBindGroup(1, group);
     const run = (name: (typeof ENTRIES)[number], x: number, y: number, level = 0) => {

@@ -77,6 +77,8 @@ export interface GeneratedSplatBuffers {
   /** A composed scene's galaxies and where each sits (the brick tree's components). */
   galaxies?: { ctx: GalaxyStructureContext; place: VtPlace }[];
   resolvedStarLum1e6LsunR: number;
+  /** Line light handed from packets to the regions that have front maps (structureCtx.hii). */
+  mappedLineLum1e6LsunR: number;
   absorbedBol1e6Lsun: number;
   emittedIr1e6Lsun: number;
   /** Pre-redistribution integral of τ_V in canonical scene units squared. */
@@ -195,6 +197,7 @@ export function assembleScene(
   const smp = newMapSample();
   let offset = 0;
   let resolved = 0;
+  let mapped = 0;
   let absorbed = 0;
   let emittedIr = 0;
   scene.galaxies.forEach((g, gi) => {
@@ -223,6 +226,7 @@ export function assembleScene(
       donors.push({ ...d, macroIndex: d.macroIndex + offset, positionHr: [x[0]!, x[1]!, x[2]!] });
     }
     resolved += part.resolvedStarLum1e6LsunR;
+    mapped += part.mappedLineLum1e6LsunR;
     absorbed += part.absorbedBol1e6Lsun;
     emittedIr += part.emittedIr1e6Lsun;
     offset += part.count;
@@ -245,6 +249,7 @@ export function assembleScene(
       return { ctx: own.gas ? own : buildGalaxyStructureContext(g.spec.params, true), place: vtPlace(g.map) };
     }),
     resolvedStarLum1e6LsunR: resolved,
+    mappedLineLum1e6LsunR: mapped,
     absorbedBol1e6Lsun: absorbed,
     emittedIr1e6Lsun: emittedIr,
     dustColumnBudget: parts.reduce((sum, part) => sum + part.dustColumnBudget, 0),
@@ -346,6 +351,7 @@ export function generateGalaxySplats(
       count: cnt,
       structureCtx: ctx,
       resolvedStarLum1e6LsunR: 0,
+      mappedLineLum1e6LsunR: 0,
       absorbedBol1e6Lsun: 0,
       emittedIr1e6Lsun: 0,
       dustColumnBudget: 0,
@@ -608,6 +614,7 @@ export function generateGalaxySplats(
     count: finalCount,
     structureCtx: ctx,
     resolvedStarLum1e6LsunR: resolvedStarLum,
+    mappedLineLum1e6LsunR: ctx.gas?.ionised?.mapped ?? 0,
     absorbedBol1e6Lsun: absorbedBol,
     emittedIr1e6Lsun: nDustMaxPool > 0 ? absorbedBol : 0,
     hRDust: balance?.hR ?? DUST_RD_RATIO * SCENE_RD,

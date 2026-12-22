@@ -865,7 +865,7 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0:
       let near = oc + ts * dl;
       let fp = (fp0 + fp_rate * max(ts, 0.0)) * lw;
       let rl = g.x / q.params.y;
-      let reach = select(5.5 * sqrt(0.2 * rl * rl + 0.25 * fp * fp), max(5.5 * 0.45 * rl, 1.4 * g.w / q.params.y), vt_tables[row + 1u].z > 0.0 && rl > 7.0 * fp);
+      let reach = select(5.5 * sqrt(0.2 * rl * rl + 0.25 * fp * fp), max(5.5 * 0.45 * rl, hii_reach(row) / q.params.y), vt_tables[row + 1u].z > 0.0 && rl > 7.0 * fp);
       let lim = min(reach, q.params.z);
       if (dot(near, near) <= lim * lim) { return true; }
       continue;
