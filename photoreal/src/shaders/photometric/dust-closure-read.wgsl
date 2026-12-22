@@ -19,9 +19,15 @@
 fn fetch(h: vec2f, k: u32, size: vec2f) -> vec4f {
   if (cl.lim.z > 0.0) {
     // Where a point or two is grain: four reads half a texel off centre are the moving frame's 3 x 3 tent.
+    // Dust is averaged as transmittance: the mean depth would darken the rim of a lane.
     let uv = (h + 0.5) / size; let e = 0.5 / size;
-    return 0.25 * (textureSampleLevel(t_seg, s_seg, uv - e, k, 0.0) + textureSampleLevel(t_seg, s_seg, uv + vec2f(e.x, -e.y), k, 0.0)
-      + textureSampleLevel(t_seg, s_seg, uv + vec2f(-e.x, e.y), k, 0.0) + textureSampleLevel(t_seg, s_seg, uv + e, k, 0.0));
+    let kv = max((cl.k_ext.x + cl.k_ext.y + cl.k_ext.z) / 3.0, 1e-12); // as the page stores it (cl_mean)
+    var m = vec4f(0.0);
+    for (var i = 0u; i < 4u; i++) {
+      let x = textureSampleLevel(t_seg, s_seg, uv + e * (2.0 * vec2f(f32(i & 1u), f32(i >> 1u)) - 1.0), k, 0.0);
+      m += 0.25 * vec4f(x.xyz, exp(-kv * x.w));
+    }
+    return vec4f(m.xyz, max(0.0, -log(max(m.w, 1e-30)) / kv));
   }
   let b = floor(h); let f = h - b; let i = vec2i(b); let top = vec2i(size) - 1;
   let w0 = f * (-0.5 + f * (1.0 - 0.5 * f)); let w1 = 1.0 + f * f * (-2.5 + 1.5 * f);

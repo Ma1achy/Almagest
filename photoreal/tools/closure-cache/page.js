@@ -4,6 +4,7 @@ const o = r.resources ?? r, d = r.dustVolume ?? o.dustVolume
 const dev = r.device, q = dev.queue, idle = () => q.onSubmittedWorkDone()
 const log = (...a) => console.log('CC', ...a.map(x => typeof x === 'string' ? x : JSON.stringify(x)))
 let gpuError; dev.addEventListener('uncapturederror', e => { gpuError ??= e.error.message; log('GPUERR ' + e.error.message.slice(0, 900)) })
+dev.lost.then(i => { gpuError ??= 'device lost: ' + i.message; log('LOST ' + i.reason + ' ' + i.message) })
 const check = () => { if (gpuError) throw Error(gpuError) }
 v.setGuiVisible?.(false)
 const draw = r.render.bind(r); r.render = () => v.getState().lastTelemetry
