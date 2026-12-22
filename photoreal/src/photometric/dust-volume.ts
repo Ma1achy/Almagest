@@ -13,6 +13,7 @@ import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
 import { stellarPattern, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
+import { lightLayers, LAYER_PEAK_WORDS, LAYER_SPECTRA_WORDS, MAX_LIGHT_LAYERS } from './light-layers';
 import { VtHost, type VtSceneInput } from './volume/host';
 
 export const DV_N = 128;
@@ -78,6 +79,18 @@ fn prep_scan(@builtin(local_invocation_index) li: u32) {
   }
 }
 `;
+
+/** The march's pixel kernels, in dispatch order after the tile classification. */
+const KERNELS = { classify: 'ks_classify', tail: 'ks_tail', light: 'ks_light', dense1: 'ks_dense1', denseN: 'ks_denseN', prim: 'ks_prim' } as const;
+type MarchKernels = Record<keyof typeof KERNELS, GPUComputePipeline>;
+interface LayerSet {
+  key: string;
+  /** Packet emission, band spectra with opacities, and light froxels of every layer. */
+  emit: GPUBuffer; peak: GPUBuffer; froxel: GPUTexture;
+  /** tau and emission per layer. */
+  out: GPUTexture;
+  bg: GPUBindGroup | null;
+}
 
 function defaultKernelSplit(): boolean {
   if (typeof location === 'undefined') return true;
@@ -209,6 +222,7 @@ export class DustVolume {
   private marchCode = '';
   private marchLayout: GPUBindGroupLayout | null = null;
   private bandLayout: GPUBindGroupLayout | null = null;
+  private layersLayout: GPUBindGroupLayout | null = null;
   /** Reprojection depth of this frame's march (reconstruction contract; not accumulated). */
   depth: GPUTexture | null = null;
   /**
@@ -248,6 +262,13 @@ export class DustVolume {
    * keeps a copy of its mean, the march key and the phases it holds.
    */
   private kept = new Map<number, { key: string; frames: number; tex: GPUTexture[] }>();
+  /** Layers whose copy the shared march just wrote: good for one read, whatever the tree did since. */
+  private fresh = new Set<number>();
+  /** Kernels of the march that carries several layers, by layer count ('wait' while they compile). */
+  private layerPipes = new Map<number, 'wait' | MarchKernels>();
+  /** One slot per layer for what the shared march reads and writes apart from the display's own march. */
+  private layerSet: LayerSet | null = null;
+  private obsBuffer: GPUBuffer | null = null;
   /** Frames in the running mean since the march inputs last changed. */
   private accFrames = 0;
   /** Display frames since the march inputs last changed. */
@@ -404,7 +425,7 @@ export class DustVolume {
       ({ binding, visibility: C, texture: { sampleType, viewDimension } });
     const store = (binding: number): GPUBindGroupLayoutEntry =>
       ({ binding, visibility: C, storageTexture: { access: 'write-only', format: 'rgba32float', viewDimension: '2d' } });
-    this.marchLayout = device.createBindGroupLayout({ label: 'dust march', entries: [
+    const marchEntries: GPUBindGroupLayoutEntry[] = [
       buf(0, 'uniform'), buf(1, 'uniform'),
       { binding: 9, visibility: C, sampler: { type: 'filtering' } },
       buf(6, 'read-only-storage'), buf(10, 'read-only-storage'),
@@ -414,7 +435,10 @@ export class DustVolume {
       tex(27, 'unfilterable-float', '2d'), tex(28, 'unfilterable-float', '2d'), tex(29, 'unfilterable-float', '2d'),
       store(30), buf(31, 'uniform'),
       tex(32, 'float', '3d'),
-    ] });
+    ];
+    this.marchLayout = device.createBindGroupLayout({ label: 'dust march', entries: marchEntries });
+    this.layersLayout = device.createBindGroupLayout({ label: 'dust march, layers', entries: marchEntries.map(e => e.binding === 14
+      ? { ...e, storageTexture: { ...e.storageTexture!, viewDimension: '2d-array' } } : e) });
     this.froxelLayout = device.createBindGroupLayout({ label: 'light froxel', entries: [
       buf(0, 'uniform'), buf(26, 'uniform'),
       { binding: 33, visibility: C, storageTexture: { access: 'write-only', format: 'rgba16float', viewDimension: '3d' } },
@@ -485,6 +509,7 @@ export class DustVolume {
   setLuts(tables: Float32Array[], key: string): void {
     this.vt?.setLuts(tables, key);
     this.lutTables = { tables, key };
+    if (tables.length === 1) this.freeLayerSet();
   }
   private lutTables: { tables: Float32Array[]; key: string } | null = null;
 
@@ -493,7 +518,7 @@ export class DustVolume {
     if (this.dustEmit && this.emitCap >= cap) return false;
     this.dustEmit?.destroy();
     // Two words per packet: emission (and the scattered light, once added), then F and S.
-    this.dustEmit = this.device!.createBuffer({ size: Math.max(cap, 1) * 32, usage: GPUBufferUsage.STORAGE });
+    this.dustEmit = this.device!.createBuffer({ size: Math.max(cap, 1) * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     this.emitCap = cap;
     this.invalidate();
     return true;
@@ -520,7 +545,7 @@ export class DustVolume {
     for (const b of this.accBufs) this.device!.queue.writeBuffer(b, 24, Float32Array.of(T));
     this.froxelTex = this.device!.createTexture({ label: 'light froxel', dimension: '3d', format: 'rgba16float',
       size: [Math.ceil(w / T), Math.ceil(h / T), this.froxel.slices],
-      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     this.halfW = w;
     this.halfH = h;
     this.ensureKsBuffers(w, h);
@@ -567,6 +592,8 @@ export class DustVolume {
     this.lastDeposit = '';
     this.lastMarch = '';
     for (const k of this.kept.values()) k.key = '';
+    this.fresh.clear();
+    if (this.layerSet) this.layerSet.bg = null;
     this.spectraBg = null;
     this.marchBgs = [];
     this.tentBg = null;
@@ -589,6 +616,7 @@ export class DustVolume {
     turbulence: GPUTextureView, repeat: GPUSampler): void {
     const dev = this.device!;
     if (this.marchBgs.length) return;
+    this.obsBuffer = obs;
     if (!this.vt) {
       this.vt = new VtHost(dev, this.tile!, turbulence, repeat);
       if (this.gamerBounds) this.vt.setGamerBounds(this.gamerBounds);
@@ -613,12 +641,7 @@ export class DustVolume {
       const prepPipe = (entryPoint: string) => dev.createComputePipeline({ layout: prepPL, compute: { module: prepMod, entryPoint } });
       this.ksPipes = {
         prepScan: prepPipe('prep_scan'),
-        classify: ksPipe('ks_classify'),
-        light: ksPipe('ks_light'),
-        dense1: ksPipe('ks_dense1'),
-        denseN: ksPipe('ks_denseN'),
-        prim: ksPipe('ks_prim'),
-        tail: ksPipe('ks_tail'),
+        ...Object.fromEntries(Object.entries(KERNELS).map(([k, entry]) => [k, ksPipe(entry)])) as MarchKernels,
       };
       this.froxelPipe = dev.createComputePipeline({
         layout: dev.createPipelineLayout({ bindGroupLayouts: [this.froxelLayout!, this.vt.layout] }),
@@ -648,25 +671,129 @@ export class DustVolume {
     this.froxelDirty = true;
     this.marchBgs = this.accBufs.map((acc, phase) => {
       const [out, prev] = phase < 2 ? [this.mean, this.half] : [this.half, this.mean];
-      return dev.createBindGroup({
-        layout: this.marchLayout!,
-        entries: [
-          { binding: 0, resource: { buffer: obs } },
-          { binding: 1, resource: { buffer: this.clipBuf! } },
-          { binding: 9, resource: this.sampler! },
-          ...out.map((t, i) => ({ binding: 12 + i, resource: t.createView() })),
-          { binding: 6, resource: { buffer: this.dustEmit! } },
-          { binding: 10, resource: { buffer: this.starPeak! } },
-          { binding: 20, resource: this.starMap!.createView() },
-          { binding: 21, resource: this.mapSampler! },
-          { binding: 26, resource: { buffer: acc } },
-          ...prev.map((t, i) => ({ binding: 27 + i, resource: t.createView() })),
-          { binding: 31, resource: { buffer: this.blue! } },
-          { binding: 30, resource: this.depth!.createView() },
-          { binding: 32, resource: this.froxelTex!.createView() },
-        ],
-      });
+      return this.marchBindGroup(this.marchLayout!, acc, out.map(t => t.createView()), prev, this.dustEmit!, this.starPeak!, this.froxelTex!);
     });
+  }
+
+  private marchBindGroup(layout: GPUBindGroupLayout, acc: GPUBuffer, out: GPUTextureView[], prev: GPUTexture[],
+    emit: GPUBuffer, peak: GPUBuffer, froxel: GPUTexture): GPUBindGroup {
+    return this.device!.createBindGroup({ layout, entries: [
+      { binding: 0, resource: { buffer: this.obsBuffer! } },
+      { binding: 1, resource: { buffer: this.clipBuf! } },
+      { binding: 9, resource: this.sampler! },
+      ...out.map((view, i) => ({ binding: 12 + i, resource: view })),
+      { binding: 6, resource: { buffer: emit } },
+      { binding: 10, resource: { buffer: peak } },
+      { binding: 20, resource: this.starMap!.createView() },
+      { binding: 21, resource: this.mapSampler! },
+      { binding: 26, resource: { buffer: acc } },
+      ...prev.map((t, i) => ({ binding: 27 + i, resource: t.createView() })),
+      { binding: 31, resource: { buffer: this.blue! } },
+      { binding: 30, resource: this.depth!.createView() },
+      { binding: 32, resource: froxel.createView() },
+    ] });
+  }
+
+  private freeLayerSet(): void {
+    const s = this.layerSet;
+    if (!s) return;
+    s.emit.destroy(); s.peak.destroy(); s.froxel.destroy(); s.out.destroy();
+    this.layerSet = null;
+  }
+
+  /** The buffers and kernels of an n-layer march, or null while they compile or where they cannot fit. */
+  private layersReady(n: number): { set: LayerSet; pipes: MarchKernels } | null {
+    const dev = this.device!, fx = this.froxelTex!;
+    if (n > MAX_LIGHT_LAYERS || n * this.emitCap * 32 > dev.limits.maxStorageBufferBindingSize
+      || n * fx.depthOrArrayLayers > dev.limits.maxTextureDimension3D) return null;
+    const pipes = this.layerPipes.get(n);
+    if (!pipes) {
+      this.layerPipes.set(n, 'wait');
+      // A shader this device refuses must not take the frame down: the layers can march alone.
+      dev.pushErrorScope('validation');
+      const module = dev.createShaderModule({ code: lightLayers(this.marchCode, n), label: `dust march, ${n} layers` });
+      void dev.popErrorScope();
+      const layout = dev.createPipelineLayout({ bindGroupLayouts: [this.layersLayout!, this.vt!.layout, this.ksBandLayout!] });
+      void Promise.all(Object.entries(KERNELS).map(async ([k, entryPoint]) =>
+        [k, await dev.createComputePipelineAsync({ layout, compute: { module, entryPoint } })] as const))
+        .then(all => { this.layerPipes.set(n, Object.fromEntries(all) as MarchKernels); })
+        .catch((e: unknown) => console.error('The march for several filter layers did not compile; each layer marches alone.', e));
+    }
+    if (!pipes || pipes === 'wait') return null;
+    const key = `${n}|${this.emitCap}|${this.halfW}x${this.halfH}|${fx.width}x${fx.height}x${fx.depthOrArrayLayers}`;
+    if (this.layerSet?.key !== key) {
+      this.freeLayerSet();
+      this.layerSet = {
+        key, bg: null,
+        emit: dev.createBuffer({ label: 'layer emission', size: n * Math.max(this.emitCap, 1) * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
+        peak: dev.createBuffer({ label: 'layer spectra', size: n * LAYER_PEAK_WORDS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
+        froxel: dev.createTexture({ label: 'layer light froxels', dimension: '3d', format: 'rgba16float',
+          size: [fx.width, fx.height, n * fx.depthOrArrayLayers], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }),
+        out: dev.createTexture({ label: 'layer light', format: 'rgba32float', size: [this.halfW, this.halfH, n],
+          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC }),
+      };
+    }
+    const set = this.layerSet!;
+    set.bg ??= this.marchBindGroup(this.layersLayout!, this.accBufs[0]!,
+      [this.mean[0]!.createView(), this.mean[1]!.createView(), set.out.createView({ dimension: '2d-array' })],
+      this.half, set.emit, set.peak, set.froxel);
+    return { set, pipes };
+  }
+
+  /**
+   * One march for every filter layer of a blended picture: `count`
+   * supplementary layers, then the display. The rays, dust samples and steps
+   * are the same for all; each layer brings its own light and opacity.
+   * `source` selects a layer and writes its packet emission. Each layer's
+   * result lands in its kept copy, which its encode() then finds. Returns
+   * false where the layers must march one by one: the copies still hold, a
+   * capture converges, or the kernels are not compiled yet.
+   */
+  encodeLayers(enc: GPUCommandEncoder, activeSlots: number, count: number, source: (layer: number) => void,
+    depositTimestamps: GPUComputePassTimestampWrites | undefined, marchTimestamps: GPUComputePassTimestampWrites | undefined,
+    cut?: SubmitCut): boolean {
+    this.fresh.clear();
+    if (!this.enabled || this.converge || !this.vt || !this.useKernels()) return false;
+    const layers = [...Array.from({ length: count }, (_, i) => i), -1];
+    const holds = (layer: number) => {
+      const k = this.kept.get(layer);
+      return !!k && k.key === this.marchKey(this.depositKey(activeSlots, layer));
+    };
+    if (layers.every(holds)) return false;
+    const ready = this.layersReady(layers.length);
+    if (!ready) return false;
+    const { set, pipes } = ready, fx = this.froxelTex!, size = [this.halfW, this.halfH, 1];
+    const keys = layers.map((layer, i) => {
+      const depKey = this.depositKey(activeSlots, layer), key = this.marchKey(depKey);
+      source(layer);
+      this.prepare(enc, layer, true, i === 0 ? depositTimestamps : undefined);
+      this.lastDeposit = depKey;
+      const p = enc.beginComputePass();
+      this.fillFroxel(p);
+      p.end();
+      enc.copyTextureToTexture({ texture: fx }, { texture: set.froxel, origin: [0, 0, i * fx.depthOrArrayLayers] },
+        [fx.width, fx.height, fx.depthOrArrayLayers]);
+      if (activeSlots) enc.copyBufferToBuffer(this.dustEmit!, 0, set.emit, i * this.emitCap * 32, activeSlots * 32);
+      const words = 4 * i * LAYER_PEAK_WORDS;
+      enc.copyBufferToBuffer(this.starPeak!, 0, set.peak, words, 4 * LAYER_SPECTRA_WORDS);
+      enc.copyBufferToBuffer(this.obsBuffer!, 36 * 4, set.peak, words + 4 * LAYER_SPECTRA_WORDS, 16);
+      return key;
+    });
+    this.froxelDirty = false;
+    const plan = this.planBands();
+    this.timedFrame = this.lastFrame = 0;
+    this.accFrames = 1;
+    this.stillFrames = 0;
+    this.encodeMarches(enc, marchGroups(0, 1, plan), marchTimestamps, true, cut, false, { pipes, bg: set.bg! });
+    layers.forEach((layer, i) => {
+      enc.copyTextureToTexture({ texture: set.out, origin: [0, 0, i] }, { texture: this.mean[2]! }, size);
+      const t = enc.beginComputePass();
+      this.tent(t);
+      t.end();
+      this.keep(enc, layer, keys[i]!, 1);
+      this.fresh.add(layer);
+    });
+    return true;
   }
 
   /**
@@ -721,67 +848,20 @@ export class DustVolume {
     }
   }
 
-  /**
-   * Deposit and resolve every level (coarsest first) in one timed pass, then march in another.
-   * `cacheable` false (per-filter passes, whose emission differs) does not
-   * accumulate. A supplementary `layer` keys the levels by its own emission;
-   * without one, an uncached call always rebuilds.
-   * The marches go in submits of at most SUBMIT_BUDGET_MS of GPU time: `cut`
-   * submits what is encoded so far and continues in a new encoder. Without
-   * `cut`, `defer` leaves the later groups for encodeGroup(); with neither,
-   * every march is encoded here.
-   * Returns which of the two passes ran; a skipped pass writes no timestamps.
-   */
-  encode(
-    enc: GPUCommandEncoder,
-    activeSlots: number,
-    depositTimestamps: GPUComputePassTimestampWrites | undefined,
-    marchTimestamps: GPUComputePassTimestampWrites | undefined,
-    cacheable = true,
-    layer = -1,
-    cut?: SubmitCut,
-    defer = false,
-  ): { deposited: boolean; marched: boolean } {
-    const slots = activeSlots;
-    const depKey = `${String(this.lutKey)}|${this.dataVersion}|${slots}|${this.enabled}|${Array.prototype.join.call(this.clipF32.subarray(0, 28))}|${this.depKeyIn}|${layer}`;
-    const marchKey = `${depKey}|${this.marchKeyIn}|${this.tileReady}|${this.halfW}x${this.halfH}|${this.vt?.version ?? ''}`;
-    // Supplementary layers and the display march after them share the
-    // levels and `half`. A layer whose inputs hold restores its own copy, so
-    // a refining frame redoes neither the deposits nor the marches.
-    const shared = this.enabled && (layer >= 0 || this.filtered);
-    const kept = shared ? this.kept.get(layer) : undefined;
-    const need = layer < 0 && this.converge ? DV_ACC_FRAMES : 1;
-    if (kept && kept.key === marchKey && kept.frames >= need) {
-      for (let i = 0; i < 3; i++) {
-        enc.copyTextureToTexture({ texture: kept.tex[i]! }, { texture: this.mean[i]! }, [this.halfW, this.halfH, 1]);
-        enc.copyTextureToTexture({ texture: kept.tex[i]! }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]);
-      }
-      // A partial mean reaches the raster through the tent (encodeUnits);
-      // a one-frame mean is frame 0's tent already.
-      if (kept.frames > 1 && kept.frames < DV_ACC_FRAMES && this.tentBg) {
-        const t = enc.beginComputePass();
-        t.setPipeline(this.spatialPipe!);
-        t.setBindGroup(0, this.tentBg);
-        t.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
-        t.end();
-      }
-      if (cacheable) {
-        this.lastMarch = marchKey;
-        this.filtered = false;
-        this.accFrames = DV_ACC_FRAMES;
-      } else {
-        this.lastMarch = '';
-        this.filtered = true;
-      }
-      return { deposited: false, marched: false };
-    }
-    const keyed = cacheable || layer >= 0;
-    const deposit = !keyed || depKey !== this.lastDeposit;
-    const march = deposit || shared || marchKey !== this.lastMarch;
-    this.lastDeposit = keyed ? depKey : '';
-    this.lastMarch = cacheable ? marchKey : '';
+  private depositKey(slots: number, layer: number): string {
+    return `${String(this.lutKey)}|${this.dataVersion}|${slots}|${this.enabled}|${Array.prototype.join.call(this.clipF32.subarray(0, 28))}|${this.depKeyIn}|${layer}`;
+  }
+
+  private marchKey(depKey: string): string {
+    return `${depKey}|${this.marchKeyIn}|${this.tileReady}|${this.halfW}x${this.halfH}|${this.vt?.version ?? ''}`;
+  }
+
+  /** A layer's light: its spectra and light-group sources, then the tree's fills. Returns whether it deposited. */
+  private prepare(enc: GPUCommandEncoder, layer: number, deposit: boolean,
+    depositTimestamps: GPUComputePassTimestampWrites | undefined): boolean {
     // Disabled: the march writes an empty volume without reading the levels.
-    if (this.enabled && deposit) {
+    const deposited = this.enabled && deposit;
+    if (deposited) {
       if (this.mapDirty) enc.clearBuffer(this.modelKeys);
       // The populations' band SEDs, then (once per pattern) the star map,
       // then the light groups' sources from the same field.
@@ -815,7 +895,6 @@ export class DustVolume {
       d.dispatchWorkgroups(this.starCount);
       d.end();
     }
-    const deposited = this.enabled && deposit;
     // The tree: residency, fills and light groups, before any march reads it.
     if (this.vt) {
       if (this.lutTables) this.vt.setLuts(this.lutTables.tables, this.lutTables.key);
@@ -829,6 +908,114 @@ export class DustVolume {
       this.vt.encode(enc, this.eye, this.velocity, 2 / Math.max(focal, 1e-6), this.radiation, deposited, this.radiationValid, this.vtCount);
       this.vt.selectIr(enc, layer < 0 ? 0 : layer + 1);
     }
+    return deposited;
+  }
+
+  private useKernels(): boolean {
+    return !!(this.kernelSplit && this.ksPipes && this.ksWorkBuf && this.ksIndirectBuf && !(globalThis as { __dispatch11?: unknown }).__dispatch11);
+  }
+
+  private fillFroxel(p: GPUComputePassEncoder): void {
+    const fx = this.froxelTex!;
+    p.setPipeline(this.froxelPipe!);
+    p.setBindGroup(0, this.froxelBg!);
+    p.setBindGroup(1, this.vt!.bindGroup()!);
+    p.dispatchWorkgroups(Math.ceil(fx.width / 8), Math.ceil(fx.height / 8), fx.depthOrArrayLayers);
+  }
+
+  /** The mean through the tent, into the raster's set. */
+  private tent(p: GPUComputePassEncoder): void {
+    p.setPipeline(this.spatialPipe!);
+    p.setBindGroup(0, this.tentBg!);
+    p.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
+  }
+
+  private planBands() {
+    const plan = marchPlan(this.clock.marchMs(this.halfW * this.halfH));
+    // Bands are whole march rows: no more than the height has.
+    plan.bands = Math.ceil(this.halfH / bandRows(this.halfH, plan.bands));
+    this.ensureBands(plan.bands);
+    return plan;
+  }
+
+  /** Encode march groups, each its own submit once one submit cannot hold the frame. */
+  private encodeMarches(enc: GPUCommandEncoder, groups: [number, number][][], ts: GPUComputePassTimestampWrites | undefined,
+    deposited: boolean, cut: SubmitCut | undefined, defer: boolean, layers?: { pipes: MarchKernels; bg: GPUBindGroup }): void {
+    // One group fits the budget with the deposit and the rest of the frame
+    // (a fast device): one submit, as before. Otherwise each group is its own,
+    // as is a march the clock asks to measure.
+    const split = (groups.length > 1 || this.clock.probe) && (cut !== undefined || defer);
+    if (split && deposited) cut?.('deposit', this.clock.estimate('deposit'), 0);
+    for (let g = 0; g < groups.length; g++) {
+      if (split && !cut && g > 0) {
+        this.deferred = groups.slice(g);
+        this.deferredTs = ts;
+        break;
+      }
+      this.encodeUnits(enc, groups[g]!, ts, layers);
+      const pixels = this.groupPixels(groups[g]!);
+      if (split && cut) cut('march', pixels * this.clock.msPerPixel, pixels, this.groupBand(groups[g]!));
+      else this.frameMarch = { pixels: this.frameMarch.pixels + pixels, band: this.groupBand(groups[g]!) };
+    }
+  }
+
+  /**
+   * Deposit and resolve every level (coarsest first) in one timed pass, then march in another.
+   * `cacheable` false (per-filter passes, whose emission differs) does not
+   * accumulate. A supplementary `layer` keys the levels by its own emission;
+   * without one, an uncached call always rebuilds.
+   * The marches go in submits of at most SUBMIT_BUDGET_MS of GPU time: `cut`
+   * submits what is encoded so far and continues in a new encoder. Without
+   * `cut`, `defer` leaves the later groups for encodeGroup(); with neither,
+   * every march is encoded here.
+   * Returns which of the two passes ran; a skipped pass writes no timestamps.
+   */
+  encode(
+    enc: GPUCommandEncoder,
+    activeSlots: number,
+    depositTimestamps: GPUComputePassTimestampWrites | undefined,
+    marchTimestamps: GPUComputePassTimestampWrites | undefined,
+    cacheable = true,
+    layer = -1,
+    cut?: SubmitCut,
+    defer = false,
+  ): { deposited: boolean; marched: boolean } {
+    const depKey = this.depositKey(activeSlots, layer);
+    const marchKey = this.marchKey(depKey);
+    // Supplementary layers and the display march after them share the
+    // levels and `half`. A layer whose inputs hold restores its own copy, so
+    // a refining frame redoes neither the deposits nor the marches.
+    const shared = this.enabled && (layer >= 0 || this.filtered);
+    const kept = shared ? this.kept.get(layer) : undefined;
+    const need = layer < 0 && this.converge ? DV_ACC_FRAMES : 1;
+    if (kept && (this.fresh.delete(layer) || kept.key === marchKey) && kept.frames >= need) {
+      for (let i = 0; i < 3; i++) {
+        enc.copyTextureToTexture({ texture: kept.tex[i]! }, { texture: this.mean[i]! }, [this.halfW, this.halfH, 1]);
+        enc.copyTextureToTexture({ texture: kept.tex[i]! }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]);
+      }
+      // A partial mean reaches the raster through the tent (encodeUnits);
+      // a one-frame mean is frame 0's tent already.
+      if (kept.frames > 1 && kept.frames < DV_ACC_FRAMES && this.tentBg) {
+        const t = enc.beginComputePass();
+        this.tent(t);
+        t.end();
+      }
+      if (cacheable) {
+        this.lastMarch = marchKey;
+        this.filtered = false;
+        this.accFrames = DV_ACC_FRAMES;
+      } else {
+        this.lastMarch = '';
+        this.filtered = true;
+      }
+      return { deposited: false, marched: false };
+    }
+    const keyed = cacheable || layer >= 0;
+    const deposit = !keyed || depKey !== this.lastDeposit;
+    const march = deposit || shared || marchKey !== this.lastMarch;
+    this.lastDeposit = keyed ? depKey : '';
+    this.lastMarch = cacheable ? marchKey : '';
+    const deposited = this.prepare(enc, layer, deposit, depositTimestamps);
     // A change restarts the running mean; once it holds every frame, the
     // march stops and the result stays bit-identical.
     if (march) this.accFrames = this.stillFrames = 0;
@@ -841,34 +1028,16 @@ export class DustVolume {
     // Amortise raster, telescope and presentation work over several
     // samples once the camera holds: as many as one submit's GPU budget
     // takes. A moving camera marches once. Preserve the jitter sequence.
-    const plan = marchPlan(this.clock.marchMs(this.halfW * this.halfH));
-    // Bands are whole march rows: no more than the height has.
-    plan.bands = Math.ceil(this.halfH / bandRows(this.halfH, plan.bands));
+    const plan = this.planBands();
     const batch = this.converge ? DV_ACC_FRAMES : this.accFrames ? plan.perSubmit : 1;
     const frames = cacheable ? Math.min(batch, DV_ACC_FRAMES - this.accFrames) : 1;
     const groups = marchGroups(this.accFrames, frames, plan);
     this.timedFrame = this.accFrames;
     this.accFrames += frames;
     this.lastFrame = this.accFrames - 1;
-    this.ensureBands(plan.bands);
     // The light froxel for this camera, bands and tree: once, in the first march pass encoded next.
     this.froxelDirty = true;
-    // One group fits the budget with the deposit and the rest of the frame
-    // (a fast device): one submit, as before. Otherwise each group is its own,
-    // as is a march the clock asks to measure.
-    const split = (groups.length > 1 || this.clock.probe) && (cut !== undefined || defer);
-    if (split && deposited) cut?.('deposit', this.clock.estimate('deposit'), 0);
-    for (let g = 0; g < groups.length; g++) {
-      if (split && !cut && g > 0) {
-        this.deferred = groups.slice(g);
-        this.deferredTs = marchTimestamps;
-        break;
-      }
-      this.encodeUnits(enc, groups[g]!, marchTimestamps);
-      const pixels = this.groupPixels(groups[g]!);
-      if (split && cut) cut('march', pixels * this.clock.msPerPixel, pixels, this.groupBand(groups[g]!));
-      else this.frameMarch = { pixels: this.frameMarch.pixels + pixels, band: this.groupBand(groups[g]!) };
-    }
+    this.encodeMarches(enc, groups, marchTimestamps, deposited, cut, defer);
     if (shared) {
       // The layer's copy holds the whole mean: after the last deferred group.
       const frames = this.accFrames;
@@ -966,7 +1135,7 @@ export class DustVolume {
    * more after each camera stop.
    */
   private encodeUnits(enc: GPUCommandEncoder, units: [number, number][],
-    marchTimestamps: GPUComputePassTimestampWrites | undefined): void {
+    marchTimestamps: GPUComputePassTimestampWrites | undefined, layers?: { pipes: MarchKernels; bg: GPUBindGroup }): void {
     const bands = this.bandCount;
     for (const [j, b] of units) {
       const last = b === bands - 1;
@@ -982,14 +1151,10 @@ export class DustVolume {
       if (this.froxelDirty && this.froxelPipe && this.froxelTex) {
         // Inside the march's (timed) pass: the froxel is part of the march's cost.
         this.froxelDirty = false;
-        p.setPipeline(this.froxelPipe);
-        p.setBindGroup(0, this.froxelBg!);
-        p.setBindGroup(1, this.vt!.bindGroup()!);
-        p.dispatchWorkgroups(Math.ceil(this.froxelTex.width / 8), Math.ceil(this.froxelTex.height / 8), this.froxelTex.depthOrArrayLayers);
+        this.fillFroxel(p);
       }
-      const useKs = this.kernelSplit && this.ksPipes && this.ksWorkBuf && this.ksIndirectBuf && !(globalThis as { __dispatch11?: unknown }).__dispatch11;
-      if (useKs) {
-        const kp = this.ksPipes!;
+      if (this.useKernels()) {
+        const kp = { ...this.ksPipes!, ...layers?.pipes };
         if (!this.ksPrepBg) {
           this.ksPrepBg = this.device!.createBindGroup({
             layout: kp.prepScan.getBindGroupLayout(0),
@@ -999,7 +1164,7 @@ export class DustVolume {
             ],
           });
         }
-        const mBg = this.marchBgs[j]!;
+        const mBg = layers?.bg ?? this.marchBgs[j]!;
         const vBg = this.vt!.bindGroup()!;
         const pBg = this.ksPrepBg;
         const ind = this.ksIndirectBuf!;
@@ -1015,7 +1180,7 @@ export class DustVolume {
           p.setBindGroup(2, sBg);
           p.dispatchWorkgroups(gx, gy, 1);
           p.setPipeline(kp.tail);
-          p.dispatchWorkgroups(Math.ceil(gx / 8), Math.ceil(gy / 4), 1);
+          p.dispatchWorkgroups(Math.ceil(gx / 8), Math.ceil(gy / 16), 1);
 
           p.setPipeline(kp.prepScan);
           p.setBindGroup(0, pBg);
@@ -1040,10 +1205,9 @@ export class DustVolume {
         p.setBindGroup(2, this.bandBgs[b]!);
         p.dispatchWorkgroups(Math.ceil(this.halfW / 16), Math.ceil(rows / 2), 1);
       }
-      if (j === 0 && last) {
-        p.setPipeline(this.spatialPipe!);
-        p.setBindGroup(0, this.tentBg!);
-        p.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
+      // Several layers go through the tent one at a time (encodeLayers).
+      if (j === 0 && last && !layers) {
+        this.tent(p);
       }
       p.end();
       if (!last) continue;
@@ -1057,9 +1221,7 @@ export class DustVolume {
       }
       if (j === this.lastFrame && j < DV_ACC_FRAMES - 1) {
         const t = enc.beginComputePass();
-        t.setPipeline(this.spatialPipe!);
-        t.setBindGroup(0, this.tentBg!);
-        t.dispatchWorkgroups(Math.ceil(this.halfW / 8), Math.ceil(this.halfH / 8), 1);
+        this.tent(t);
         t.end();
       }
     }

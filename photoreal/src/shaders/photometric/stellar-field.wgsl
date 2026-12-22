@@ -71,10 +71,14 @@ fn patterns(p: vec3f, phase: f32, voxel: f32) -> vec2f {
     mix(1., clusters, 1.-smoothstep(.04, .15, voxel)));
 }
 
-fn spectrum(pop: u32) -> vec3f {
-  let i = 32u*stellar_sys + 8u+3u*pop;
-  return bitcast<vec3f>(vec3u(peak[i], peak[i+1u], peak[i+2u]));
-}
+// #light-layers begin
+// The light one ray carries: three bands per filter layer. One layer here;
+// light-layers.ts writes this block for a march that carries several.
+alias Light = vec3f;
+fn l_zero() -> Light { return vec3f(0.0); }
+fn l_peak(i: u32) -> Light { return bitcast<vec3f>(vec3u(peak[i], peak[i+1u], peak[i+2u])); }
+// #light-layers end
+fn spectrum(pop: u32) -> Light { return l_peak(32u*stellar_sys + 8u+3u*pop); }
 
 // Unit integral over height. Average across the voxel for thin layers.
 // Cancellation-free branchless exp2 sheet integral (max rel err <= 3.49e-6 vs fp64).
@@ -194,8 +198,8 @@ fn halo_density(p: vec3f, voxel: f32) -> f32 {
 }
 
 // Band emissivity of the eight stellar populations at p.
-fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec2f) -> vec3f {
-  if (clips[stellar_sys].spheroid.w > 0.) { return vec3f(0); }
+fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec2f) -> Light {
+  if (clips[stellar_sys].spheroid.w > 0.) { return l_zero(); }
   let disc = disc_density(p, dz, surf);
   var j = spectrum(4u) * disc.x;
   if (disc.w > 0.) {
@@ -211,6 +215,6 @@ fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec2f) -> vec3f {
 
 // The whole field at p, its disc modulation evaluated in place (fills and
 // tests; the march reads the modulation from the star map).
-fn stellar_density(p: vec3f, voxel: f32, dz: f32) -> vec3f {
+fn stellar_density(p: vec3f, voxel: f32, dz: f32) -> Light {
   return stellar_emissivity(p, voxel, dz, stellar_disc_surface(p.xy, voxel));
 }
