@@ -607,6 +607,9 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           vert = min(vert, m_sheet_step(j, vt_to_local(j, eye) + d * t, d, span_fp(ray, t) * vt_local_per_world(j)));
         }
         var hi = 0u;
+        var held = 0u;
+        var j_star = vec3f(0.0);
+        var star_i = sg_i;
         let inv_dlen = 1.0 / d_len;
         while (t < t_end) {
           if (steps >= DV_MAX_STEPS) { break; }
@@ -629,7 +632,14 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           let kd = ms.kd;
           var add = vec3f(0.0);
           var stars = vec3f(0.0);
-          if (stars_on) { stars = star_emis(pt, fpg); add = (stars + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
+          if (DV_SEGMENTED && star_i != sg_i) { held = 0u; star_i = sg_i; } // a segment keeps its own light
+          if (stars_on && held == 0u) {
+            let dg = min(min(step_t * f32(KS_STAR_STEPS), t_end - t), sg_room(t));
+            let tg = t + m_jit * dg;
+            j_star = star_emis(eye + dir * tg, max(fp, u_acc.cfg.x * dg * d_len));
+          }
+          held = select(held + 1u, 0u, held + 1u == KS_STAR_STEPS);
+          if (stars_on) { stars = j_star; add = (stars + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
           if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
             var detail = 1.0;
