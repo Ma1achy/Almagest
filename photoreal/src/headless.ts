@@ -1,4 +1,4 @@
-import { runFrameLoop } from './session/frame-loop';
+import { missingLight, runFrameLoop } from './session/frame-loop';
 // Headless entry (headless.html): one RendererSession on a bare canvas, with no UI, banner or
 // stamp. Batch tools drive it through window.__galaxySession; Galaxy-JEPA's
 // tools/realism_loop/webgpu_batch_render.mjs does so when a batch spec sets `entry: "headless"`.
@@ -34,6 +34,8 @@ export interface HeadlessSessionApi {
   readback: (options?: LinearReadbackOptions) => Promise<EncodedReadback>;
   state: () => SessionState;
   telemetry: () => RendererSession['telemetry'];
+  /** Any three channels, 100 Hz to 1e20 eV; returns what the picture leaves out. */
+  observeBands: (channels: Parameters<RendererSession['observeBands']>[0]) => string[];
 }
 
 declare global {
@@ -76,6 +78,10 @@ async function boot(): Promise<void> {
     readback: async (options) => encodeReadback(await session.readback(options)),
     state: () => ({ params: session.params, camera: session.camera, obs: session.obs }),
     telemetry: () => session.telemetry,
+    observeBands: (channels) => {
+      session.observeBands(channels);
+      return missingLight(session);
+    },
   };
 
   let lastFrameTime = performance.now();

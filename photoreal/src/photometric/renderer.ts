@@ -115,7 +115,9 @@ import {
 import { generateProceduralSplats, type GeneratedSplatBuffers } from './procedural';
 import {
   BAND_LUT_TOTAL_VEC4S,
+  channelExposure,
   compileBandLut,
+  idealSpectralView,
   compileLineTapLut,
   displayStretch,
   transportKey,
@@ -162,6 +164,10 @@ function resolveShaderImports(src: string): string {
   });
 }
 
+/** Optics of the ideal view at any wavelength (idealSpectralView): the ideal camera's in V. */
+const IDEAL_VIEW_UM: [number, number, number] = [0.55, 0.55, 0.55];
+/** Range of the background galaxy and foreground star spectra, um. */
+const SKY_MODEL_UM = [0.0912, 1000] as const;
 const TILE_ENTRY_BYTES = Uint32Array.BYTES_PER_ELEMENT;
 // Four pairs per supplementary layer leave the primary graph's slots intact.
 const FILTER_SLOTS = [20, 24];
@@ -569,8 +575,8 @@ export class RenderResources {
   private opticalView = '';
   private opticalFrame: FrameTelemetry | null = null;
   private filmSceneKey?: string;
-  private readonly camOpticsF32 = new Float32Array(60);
-  private readonly autoExpUniF32 = new Float32Array(40);
+  private readonly camOpticsF32 = new Float32Array(64);
+  private readonly autoExpUniF32 = new Float32Array(44);
   private lastAutoExpEnabled = false;
   private prevSpotPx: [number, number] | null = null;
   private readonly lodUniBytes = new ArrayBuffer(32);
@@ -1514,6 +1520,10 @@ export class RenderResources {
       lensSky.lensCfg0[0]! < .5 && lensSky.skyCfg[0]! > .5 && lensSky.extraUniformF32[13]! > .0001 &&
       grid.pixelScaleArcsec < .35;
     lensSky.extraUniformF32[26] = Number(this.tileField);
+    // Channels where the background galaxies and stars have no model: hide
+    // them there instead of holding their last known colour.
+    lensSky.extraUniformF32[34] = obs.surveyPreset !== 'custom_lambda' ? 0 :
+      fieldWaves.reduce((m, um, c) => m + (um < SKY_MODEL_UM[0] || um > SKY_MODEL_UM[1] ? 1 << c : 0), 0);
     this.device.queue.writeBuffer(this.skyExtraBuf, 0, lensSky.extraUniformF32);
 
     if (fixture) {
@@ -1736,7 +1746,13 @@ export class RenderResources {
     co[40] = fNumber;
     co[41] = effCamCfg.exposureTimeSec;
     co[5] = calibrated ? 1 : 0;
-    const bands = resolveBandWavelengthsUm({...obs, presentMode: 2});
+    // The ideal view at any wavelength has no beam or photon count of its
+    // own: its optics are the ideal camera's in V.
+    const idealView = idealSpectralView(obs, presetId);
+    const balance = idealView && this.cachedLut ? channelExposure(this.cachedLut.lut, obs) : [1, 1, 1];
+    co.set([...balance, Number(idealView)], 60);
+    this.autoExpUniF32.set([...balance, Number(idealView)], 40);
+    const bands = idealView ? IDEAL_VIEW_UM : resolveBandWavelengthsUm({...obs, presentMode: 2});
     const frame = obs.detectorFrame ?? (obs.freezeDetectorNoise ? this.catalogue.detectorFrame
       : exposureSeed(camera, effCamCfg, bands));
     if (obs.presentMode === 1) this.catalogue.detectorFrame = frame;
@@ -2486,7 +2502,7 @@ export class RenderResources {
         survey: {
           id: obs.surveyPreset,
           bandIds: obs.bandIds,
-          wavelengthsUm: resolveBandWavelengthsUm({ ...obs, presentMode: 2 }),
+          wavelengthsUm: idealSpectralView(obs, this.opticalCamera.presetId) ? IDEAL_VIEW_UM : resolveBandWavelengthsUm({ ...obs, presentMode: 2 }),
         },
       },
       points,

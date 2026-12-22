@@ -378,7 +378,7 @@ export function createSchema(session: RendererSession, actions: {
   const telescopeStart = controls.length;
   defaults = {};
   add('log10LambdaUm', 'Wavelength', {
-    visibleWhen: () => obs.surveyPreset === 'custom_lambda', logarithmic: true, unit: 'µm', range: [.12, 500, .001],
+    visibleWhen: () => obs.surveyPreset === 'custom_lambda', logarithmic: true, unit: 'µm', range: [1e-18, 1e12, 1e-20],
     read: () => obs.bandWavelengthsUm[1], write: v => session.applyContinuousWavelength(Number(v)),
     caption: () => regimeLabelForWavelength(obs.bandWavelengthsUm[1]),
     help: 'Centre wavelength on a logarithmic scale. Enter the value in micrometres.',

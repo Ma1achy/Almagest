@@ -208,9 +208,32 @@ fn star_local(p: vec3f, fp: f32) -> vec3f {
   return stellar_emissivity(p, fp, fp, surf);
 }
 
-// Absolute crossing levels recorded during the march (0.002 * 1.5^j).
+// Depth of the drawn bands against V. The column is always carried as tau_V;
+// `hi` and `lo` are the most and least opaque band's extinction over it.
+// `scale` is 1 for every band the dust alone sets (k <= DV_BAND_K_DUST), and
+// grows past it (gas below 912 A), so that rules written in tau_V can be read
+// in the depth the picture sees. A step rule that follows the band belongs
+// here too.
+struct DvBandDepth { hi: f32, lo: f32, scale: f32 }
+const DV_BAND_K_DUST: f32 = 6.0;
+fn dv_band_depth(k: vec3f) -> DvBandDepth {
+  let hi = max(k.x, max(k.y, k.z));
+  return DvBandDepth(hi, min(k.x, min(k.y, k.z)), max(hi / DV_BAND_K_DUST, 1.0));
+}
+
+// Crossing levels recorded during the march, in tau_V: 24 from 0.002 to 22
+// (0.002 * 1.5^j). When a band is more opaque than dust makes it the first
+// level falls by `scale` and the ratio widens, so the same 24 reach from its
+// surface to the depth where the clearer bands end.
 const DV_CROSS: u32 = 24u;
-fn dv_cross_level(j: u32) -> f32 { return 0.002 * pow(1.5, f32(j)); }
+var<private> dv_cross_first: f32 = 0.002;
+var<private> dv_cross_ratio: f32 = 1.5;
+fn dv_cross_begin() {
+  let s = dv_band_depth(obs.k_ext_flags.xyz).scale;
+  dv_cross_first = 0.002 / s;
+  dv_cross_ratio = select(1.5, 1.5 * pow(s, 1.0 / 23.0), s > 1.0);
+}
+fn dv_cross_level(j: u32) -> f32 { return dv_cross_first * pow(dv_cross_ratio, f32(j)); }
 // Hang guard (counted: step-cap hits are telemetry, never a correctness device).
 const DV_MAX_STEPS: u32 = 1024u;
 
@@ -432,6 +455,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   let dims = textureDimensions(out_t);
   if (gid.x >= dims.x || gid.y >= dims.y) { return; }
   m_k = 0u;
+  dv_cross_begin();
   m_threshold = dv_cross_level(0u);
   m_tau = 0.0;
   m_trans = vec3f(1.0);
@@ -756,6 +780,7 @@ fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
   let inv_log = 1.0 / log2(dv_fr.y / dv_fr.x);
   dv_fr_log = vec2f(inv_log, -log2(dv_fr.x) * inv_log);
   m_k = 0u;
+  dv_cross_begin();
   m_threshold = dv_cross_level(0u);
   m_tau = 0.0;
   m_trans = vec3f(1.0);

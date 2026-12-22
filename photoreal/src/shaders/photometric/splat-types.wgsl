@@ -635,6 +635,9 @@ struct CameraOpticsUniform {
   band_read: vec4f, // RGB read RMS, w inverse squared field radius in native pixels
   band_well: vec4f, // linear charge limit, w horizontal boundary shift/e-
   band_dark: vec4f, // thermal electrons per integration, w vertical boundary shift/e-
+  // Ideal view at any wavelength: xyz exposure of each channel, w = on.
+  // Off, the display is the instrument's own.
+  channel_exposure: vec4f,
 }
 
 // Class 2 at a point bulge nucleus also locates the narrow-line gas.

@@ -3,6 +3,7 @@ import type { RenderResources } from './renderer';
 import { graphicsStatus, showStatus } from '../status-banner';
 import { makeDefaultObs } from '../session/defaults';
 import { SURVEY_PRESETS } from './spectra';
+import { channelBand } from './physics/spectrum/passband';
 import type { GeneratedSplatBuffers } from './procedural';
 import type { ObsState, ProceduralGalaxyParams } from './types';
 
@@ -10,6 +11,11 @@ type Args<K extends keyof RenderResources> = RenderResources[K] extends (...args
 
 // Keep viewer and inspector references stable. Everything reachable through
 // resources, including frame-graph bindings and pending maps, is disposable.
+/** A custom channel the physics covers (100 Hz to 1e20 eV). */
+function drawable(um: number, width?: number | null) {
+  try { channelBand(um, width); return true; } catch { return false; }
+}
+
 export class RendererOwner {
   // Frozen detector noise belongs to the observation, across device generations.
   private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers; detectorFrame: number} = {detectorFrame: 0};
@@ -120,7 +126,7 @@ export class RendererOwner {
     if ((obs.surveyPreset === 'custom_bands' || obs.surveyPreset === 'custom_lambda' ||
         Object.hasOwn(SURVEY_PRESETS, obs.surveyPreset)) &&
         obs.bandIds?.length === 3 && obs.bandWavelengthsUm?.length === 3 &&
-        obs.bandWavelengthsUm.every(n => Number.isFinite(n) && n > 0)) return obs;
+        obs.bandWavelengthsUm.every((n, c) => Number.isFinite(n) && n > 0 && (obs.surveyPreset !== 'custom_lambda' || drawable(n, obs.bandWidths?.[c])))) return obs;
     this.gpu.notice('Invalid filter data. Using embedded survey filters.');
     const {surveyPreset, bandIds, bandWavelengthsUm} = makeDefaultObs();
     return {...obs, surveyPreset, bandIds, bandWavelengthsUm};

@@ -22,6 +22,8 @@ struct AutoExposureUniform {
   // Display levels for every program: x = black quantile, y = white
   // quantile, z = white margin (white level / quantile level).
   tone: vec4f,
+  // xyz exposure of each channel in the ideal view, w = on.
+  channel_exposure: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
@@ -71,6 +73,7 @@ fn build_lum_histogram(
         }
       }
       em *= 1.0/16.0;
+      if (u_ae.channel_exposure.w > 0.5) { em *= u_ae.channel_exposure.xyz; }
       let c_w = em * obs.display_weights.xyz;
       var lum = dot(c_w, vec3f(0.212639006, 0.715168679, 0.072192315));
 

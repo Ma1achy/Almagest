@@ -2,6 +2,7 @@ import type { ObsState, PersistentGalaxyState } from '../photometric/types';
 import { PHYSICAL_CAMERA_PRESETS } from '../photometric/camera-optics';
 import { REGISTERED_BANDS, SURVEY_PRESETS } from '../photometric/spectra';
 import { continuousWavelengthTriplet } from '../session/defaults';
+import { CENTRE_UM, wavelengthLabel } from '../photometric/physics/spectrum/passband';
 import { normaliseFilm } from '../photometric/film/rig';
 
 export const surveys = {
@@ -83,8 +84,8 @@ export function restoreGraph(state: Saved) {
   if (typeof lambda==='number' && !obs.bandWavelengthsUm && (!survey || survey==='custom_lambda')) {
     obs.surveyPreset='custom_lambda';
     obs.bandIds=['custom_r','custom_g','custom_b'];
-    obs.bandWavelengthsUm=continuousWavelengthTriplet(Math.min(500,Math.max(.12,lambda)));
-    obs.bandLabels=obs.bandWavelengthsUm.map(v=>v.toFixed(2)+' µm') as ObsState['bandLabels'];
+    obs.bandWavelengthsUm=continuousWavelengthTriplet(Math.min(CENTRE_UM[1],Math.max(CENTRE_UM[0],lambda)));
+    obs.bandLabels=obs.bandWavelengthsUm.map(wavelengthLabel) as ObsState['bandLabels'];
   }
   const linear=old('linearCanonical');
   if (typeof linear==='boolean') obs.presentMode ??= linear ? 0 : 1;

@@ -40,6 +40,7 @@ import {
   MERGER_MAX_MTIME,
 } from '../photometric/sim/merger-sim';
 import { REGISTERED_BANDS, SURVEY_PRESETS } from '../photometric/spectra';
+import { CENTRE_UM, channelBand, wavelengthLabel } from '../photometric/physics/spectrum/passband';
 import { tierBudgets } from '../photometric/subsystems/galaxy-field';
 import type {
   DebugOverlayConfig,
@@ -54,6 +55,9 @@ import {
   makeDefaultDebugConfig,
   makeDefaultObs,
 } from './defaults';
+
+/** One channel of `observeBands`. */
+export interface ChannelChoice { um: number; width?: number | null }
 
 export type BackendKind = Awaited<ReturnType<PhotometricGalaxyRenderer['init']>>;
 
@@ -449,22 +453,28 @@ export class RendererSession {
     this.markDirty();
   }
 
-  /** Observe three bands around `centerUm` (clamped to 0.12-500 µm); returns the clamped centre. */
+  /** Observe three neighbouring bands about `centerUm`, held inside the spectrum's physical ends (`CENTRE_UM`); returns the centre used. */
   applyContinuousWavelength(centerUm: number): number {
-    const clamped = Math.min(Math.max(centerUm, 0.12), 500.0);
-    const trip = continuousWavelengthTriplet(clamped);
+    const centre = Math.min(Math.max(centerUm, CENTRE_UM[0]), CENTRE_UM[1]);
+    this.observeBands(continuousWavelengthTriplet(centre).map((um) => ({ um })) as [ChannelChoice, ChannelChoice, ChannelChoice]);
+    return centre;
+  }
+
+  /**
+   * Observe any three channels: a centre (um) and a width in ln(wavelength)
+   * each, from 100 Hz radio to 1e20 eV gamma rays, in any mix. Without a
+   * width the filter is the default 14 % Gaussian. Throws outside that range.
+   */
+  observeBands(channels: readonly [ChannelChoice, ChannelChoice, ChannelChoice]): void {
+    for (const { um, width } of channels) channelBand(um, width);
     const obs = this.obs;
     obs.surveyPreset = 'custom_lambda';
     obs.halphaNarrowbandWeight = 0;
     obs.bandIds = ['custom_r', 'custom_g', 'custom_b'];
-    obs.bandWavelengthsUm = trip;
-    obs.bandLabels = [
-      `${trip[0].toFixed(2)} µm`,
-      `${trip[1].toFixed(2)} µm`,
-      `${trip[2].toFixed(2)} µm`,
-    ];
+    obs.bandWavelengthsUm = channels.map((c) => c.um) as [number, number, number];
+    obs.bandWidths = channels.some((c) => c.width != null) ? channels.map((c) => c.width ?? null) as ObsState['bandWidths'] : undefined;
+    obs.bandLabels = channels.map((c) => wavelengthLabel(c.um)) as [string, string, string];
     this.markDirty();
-    return clamped;
   }
 
   // ------------------------------------------------------------------ camera

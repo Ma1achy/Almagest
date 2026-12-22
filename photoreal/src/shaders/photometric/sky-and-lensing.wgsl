@@ -121,6 +121,11 @@ fn scene_radiance(pos: vec2<f32>, em: vec4f) -> vec4<f32> {
       i_total = scene_galactic_cirrus(i_total, eye_3d, dir_unlens, lam_um, seed, cirrus_str, in_disc_w);
     }
 
+    let unmodelled = u32(u_sky.foreground_cfg.z);
+    if (unmodelled > 0u) {
+      i_total = select(i_total,i_fg,(vec3u(unmodelled) & vec3u(1u,2u,4u)) != vec3u(0u));
+    }
+
     if (u_sky.artefact_cfg.x == 1.0) {
       i_total += satellite_trail(p_px, seed);
     }

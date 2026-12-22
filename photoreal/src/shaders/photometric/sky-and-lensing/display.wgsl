@@ -64,7 +64,16 @@ fn display_levels() -> vec2f {
 }
 
   // HDR Exposure (incorporating GPU log2-luminance histogram auto-exposure & physical aperture/exposure radiometry!)
+// Scene value of the frame's metered white: 0.9 on the ACES tone scale.
+const IDEAL_VIEW_WHITE: f32 = 1.6;
 fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec3f) -> vec3<f32> {
+  if (u_cam_opt.channel_exposure.w > 0.5) {
+    // Ideal view at any wavelength: the noiseless image, each channel at its
+    // own exposure, between the frame's metered black and white.
+    let levels = display_levels();
+    let rgb = black_point(expected*u_cam_opt.channel_exposure.xyz,levels.x);
+    return select(vec3f(0),max(vec3f(0),rgb)*(IDEAL_VIEW_WHITE/max(levels.y,1e-30)),levels.y>0.) + extra_disp_rgb;
+  }
   if (u_cam_opt.exposure.w>2.5) {
     // The tap is calibrated per filter. A common electrons/nMgy
     // factor preserves the eye's mesopic threshold and fallback scale.

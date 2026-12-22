@@ -35,6 +35,9 @@ import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics
 import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, stromgrenLogU } from './physics/gas/nebula';
 import { lineFilterWeight } from './physics/gas/lines';
 import { params as gasParams } from './physics/data/params';
+import { channelTransport, type Passband } from './physics/spectrum/band';
+import { umOfNu } from './physics/spectrum/domain';
+import { channelBand, channelNote, inTable, longWave, type ChannelNote } from './physics/spectrum/passband';
 
 interface BakedBandEntry {
   svo_filter_id: string;
@@ -214,7 +217,8 @@ export function channelGrainOptics(obs: ObsState, restUm: readonly [number, numb
   return restUm.map((lam, c) => {
     const id = obs.bandIds[c] ?? '';
     const band = !mixed && obs.surveyPreset !== 'custom_lambda' && bands.has(id) ? bandGrainOptics(id, obs.redshiftZ) : null;
-    return band ?? grainOptics(lam);
+    const custom = band ? null : customBand(obs, c);
+    return band ?? (custom && !tableBand(obs, custom, c) ? channelExtinction(custom) : grainOptics(lam));
   }) as [BandOptics, BandOptics, BandOptics];
 }
 
@@ -397,6 +401,81 @@ function scrubberBandTables(
   return integrateSed(w, attenuationKLambda(lamObsUm / (1 + redshiftZ)));
 }
 
+/** The rest-frame filter of a custom channel at any wavelength, or null where a registered filter or film layer sets it. */
+function customBand(obs: ObsState, c: number): Passband | null {
+  if (obs.surveyPreset !== 'custom_lambda') return null;
+  const b = channelBand(obs.bandWavelengthsUm[c]!, obs.bandWidths?.[c]);
+  return { nu: b.nu.map((nu) => nu * (1 + obs.redshiftZ)), weight: b.weight };
+}
+/** The default filter well inside the spectral table keeps the table's own quadrature. */
+const tableBand = (obs: ObsState, b: Passband, c: number) => obs.bandWidths?.[c] == null && inTable(b);
+
+/** tau_V per hydrogen of solar-metallicity gas, cm^2 (4.88e-22; dust-ir.ts). */
+const TAU_V_PER_H = 4.88e-22;
+/**
+ * Extinction over tau_V, albedo and g of a channel. Gas is counted at the
+ * solar gas-to-dust ratio until the march carries it by radius.
+ */
+function channelExtinction(b: Passband): BandOptics {
+  const t = channelTransport(b), gas = t.gas.atomic / TAU_V_PER_H, k = t.dust.k + gas;
+  return { k, albedo: k > 0 ? t.dust.k * t.dust.albedo / k : 0, g: t.dust.g };
+}
+
+/** What each channel leaves out, for the interface and for exports. Registered filters lie inside the drawn range. */
+export function channelNotes(obs: ObsState): (ChannelNote | null)[] {
+  return [0, 1, 2].map((c) => { const b = customBand(obs, c); return b && channelNote(b); });
+}
+
+/**
+ * Band averages at any wavelength. Inside the table: its spectra. Past 1 mm:
+ * the same stars, ionised gas and dust carried on by their own laws, plus
+ * spinning dust. Below 912 A the scene has no light to give, and says so
+ * (channelNotes).
+ */
+function anyBandTables(b: Passband): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; kExt: number } {
+  const grid = SED_TABLE.scrubber.wavelength_um, last = grid.length - 1, logU = SED_TABLE.grids.log10_u_min;
+  const w = new Float64Array(grid.length);
+  const tail = { star: 0, neb: 0, dust: logU.map(() => 0), spin: logU.map(() => 0) };
+  const total = b.weight.reduce((x, y) => x + y, 0);
+  b.nu.forEach((nu, i) => {
+    const um = umOfNu(nu), q = b.weight[i]! / total;
+    if (um < 0.0911267) return;
+    if (um > grid[last]!) {
+      const l = longWave(nu, logU);
+      tail.star += q * l.star; tail.neb += q * l.neb;
+      logU.forEach((_, u) => { tail.dust[u]! += q * l.dust[u]!; tail.spin[u]! += q * l.spin[u]! / SED_TABLE.units.lum_1e6_lsun_r_to_nmgy_mpc2; });
+      return;
+    }
+    const x = Math.min(Math.max(Math.log(um / grid[0]!) / Math.log(grid[last]! / grid[0]!) * last, 0), last - 1e-9), j = Math.floor(x);
+    w[j]! += q * (1 - (x - j)); w[j + 1]! += q * (x - j);
+  });
+  const dot = (v: number[]) => { let s = 0; for (let l = 0; l <= last; l++) s += w[l]! * v[l]!; return s; };
+  const s = SED_TABLE.scrubber, edge = b.nu.length > 1 ? Math.log(b.nu[b.nu.length - 1]! / b.nu[0]!) / (b.nu.length - 1) / 2 : 0;
+  // Samples sit mid-cell, so the band reaches half a cell past the end ones.
+  const lo = b.nu[0]! * Math.exp(-Math.abs(edge)), hi = b.nu[b.nu.length - 1]! * Math.exp(Math.abs(edge)), dln = Math.abs(Math.log(hi / lo));
+  // A line inside the band adds its flux over the band's width.
+  const inside = (um: number) => { const nu = 2.99792458e14 / um; return dln > 0 && nu >= Math.min(lo, hi) && nu < Math.max(lo, hi); };
+  const neb = nebularTable((um) => {
+    if (!inside(um)) return 0;
+    let k = 0;
+    while (k < b.nu.length - 1 && Math.abs(Math.log(b.nu[k + 1]! * um / 2.99792458e14)) <= Math.abs(Math.log(b.nu[k]! * um / 2.99792458e14))) k++;
+    return b.weight[k]! / total / (dln / b.nu.length);
+  }, w);
+  const dust = (t: number[][][]) => t.map((row) => row.map((v, u) => dot(v) + v[last]! * tail.dust[u]! + tail.spin[u]!));
+  return {
+    sc: s.star_cont.map((row) => row.map((v) => dot(v) + v[last]! * tail.star)),
+    sn: neb.map((row, z) => row.map((v, a) => v + (raw.grids.log10_age_yr[a]! <= NEB_MAX_LOG_AGE ? NEB_CONT[z]![a]![last]! * tail.neb : 0))),
+    dd: dust(s.dust_diff), dp: dust(s.dust_pdr),
+    kExt: channelExtinction(b).k,
+  };
+}
+
+/** A custom channel: the table's quadrature for the default filter inside it, the general average otherwise. */
+function customTables(obs: ObsState, c: number) {
+  const b = customBand(obs, c);
+  return b && !tableBand(obs, b, c) ? anyBandTables(b) : scrubberBandTables(obs.bandWavelengthsUm[c] ?? 0.55, obs.redshiftZ);
+}
+
 function integrateSed(w: Float64Array, kExt: number) {
   const dot3 = (cube: number[][][]): number[][] =>
     cube.map((mat) =>
@@ -457,7 +536,7 @@ const NARROWBAND_DISPLAY = [1, 0, 0] as const;
  */
 export function transportKey(obs: ObsState): string {
   return [obs.filmDevice ?? '', obs.presentMode, obs.surveyPreset, obs.bandIds.join(','),
-    obs.bandWavelengthsUm.join(','), obs.distanceMpc, obs.redshiftZ, obs.halphaNarrowbandWeight ?? ''].join(':');
+    obs.bandWavelengthsUm.join(','), obs.bandWidths?.join(',') ?? '', obs.distanceMpc, obs.redshiftZ, obs.halphaNarrowbandWeight ?? ''].join(':');
 }
 
 /** Display-only stretch terms, evaluated every frame from the observation. */
@@ -565,12 +644,11 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
       }
     } else {
       const bid = obs.bandIds[c] ?? '';
-      const lam = obs.bandWavelengthsUm[c] ?? 0.55;
       const layer = stock && layerBasis(stock,c,SED_TABLE.scrubber.wavelength_um,obs.redshiftZ);
       const tab = layer ? integrateSed(layer.weights,attenuationKLambda(layer.restUm)) :
         obs.surveyPreset !== 'custom_lambda' && bands.has(bid)
           ? interpBandZ(bid, obs.redshiftZ, fspsOnly)
-          : scrubberBandTables(lam, obs.redshiftZ);
+          : customTables(obs, c);
       kExt[c] = tab.kExt;
 
       // Rest-frame narrowband supplement in the red display channel.
@@ -595,6 +673,29 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
   }
 
   return { lut, kExt, ...displayStretch(obs) };
+}
+
+/**
+ * The ideal view: a custom wavelength on the ideal camera. No beam and no
+ * photon noise; each channel is exposed on its own, so a mix across regimes
+ * shows all three. A beam or noise comes with an instrument instead.
+ */
+export const idealSpectralView = (obs: ObsState, cameraId: string) =>
+  obs.surveyPreset === 'custom_lambda' && cameraId === 'ideal_space' && obs.presentMode === 1 &&
+  (!obs.filmDevice || obs.filmDevice === 'telescope');
+
+/** Brightness of a typical disc in each channel: old stars, 5 % of young light with its gas, and dust that absorbs 30 %. */
+function discBrightness(lut: Float32Array) {
+  const z = SED_TABLE.grids.log10_z_solar.indexOf(0), at = (v: number) => SED_TABLE.grids.log10_age_yr.reduce((b, x, i, a) => Math.abs(x - v) < Math.abs(a[b]! - v) ? i : b, 0);
+  const old = z * BAND_LUT_N_AGE + at(9.7), young = z * BAND_LUT_N_AGE + at(6.6), bol = SED_TABLE.grids.bol_uv_nir_per_lr_cont[z]![at(9.7)]!;
+  const dust = 2 * BAND_LUT_N_UMIN + SED_TABLE.grids.log10_u_min.indexOf(0), o = BAND_LUT_HEADER_VEC4S;
+  return [0, 1, 2].map((c) => 0.95 * lut[4 * (o + old) + c]! + 0.05 * (lut[4 * (o + young) + c]! + lut[4 * (o + BAND_LUT_N_STAR + young) + c]!) +
+    0.3 * bol * lut[4 * (o + 2 * BAND_LUT_N_STAR + dust) + c]!);
+}
+/** Per-channel exposure of the ideal view, relative to a disc in V; zero where the scene has no light to draw. */
+export function channelExposure(lut: Float32Array, obs: ObsState): [number, number, number] {
+  const v = visualDisc * observedFluxScale(obs.distanceMpc, obs.redshiftZ);
+  return discBrightness(lut).map((s) => s > 0 ? v / s : 0) as [number, number, number];
 }
 
 /** Balmer lines in the Case-B line taps: one line per channel, [R, G, B]. */
@@ -702,6 +803,12 @@ function stellarGrid(log10AgeYr: number, log10ZSolar: number, fNeb: number, grid
   const fn = Math.min(Math.max(fNeb, 0), 1);
   return (1 - fn) * bc + fn * bn;
 }
+
+// A disc of 1e6 L_sun,r in V, in the table's unit.
+const visualDisc = (() => {
+  const obs = { surveyPreset: 'custom_lambda', bandIds: ['', '', ''], bandWavelengthsUm: [0.55, 0.55, 0.55], distanceMpc: 1, redshiftZ: 0, presentMode: 2 } as unknown as ObsState;
+  return discBrightness(compileBandLut(obs).lut)[1]! / observedFluxScale(1, 0);
+})();
 
 // Each additional raster holds at most one filter per channel. Keep the
 // display LUT intact for extinction, culling and exposure metering.
