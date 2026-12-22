@@ -1698,6 +1698,11 @@ fn ks_light(
   ks_write_output(gid, wg_id.x, li, steps, g);
 }
 
+// Starlight varies slowly against the dust, so one jittered point serves
+// this many steps. Averaged over the jitter that is exact; interpolating
+// between fixed points is not, across a thin disc.
+const KS_STAR_STEPS: u32 = 2u;
+
 // Queue 1 (HOT): single-system prim-free dense dust tiles (intact 16x2 screen tiles).
 // 100% scalar cursor (zero VtCursor/VtSpan/VtMarchHits/m_cross/knots/u_dust_field/
 // vt_cavity/vt_solar_layer/vt_prims_march).
@@ -1788,6 +1793,8 @@ fn ks_dense1(
       var t = s_t0;
       vt_sys_row = vt_systems[sys].tables.x;
       var vert = m_sheet_step(sys, ol + dl * t, dl, max(g.fp0 + g.fp_rate * t, 0.0) * lw);
+      var held = 0u;
+      var j_star = vec3f(0.0);
       while (t < s_t1) {
         if (steps >= DV_MAX_STEPS) { break; }
         steps += 1u;
@@ -1803,7 +1810,13 @@ fn ks_dense1(
         vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
         let kd = ms.kd;
         var add = vec3f(0.0);
-        if (g.stars_on) { add = (star_emis(pt, fpg) + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
+        if (g.stars_on && held == 0u) {
+          let dg = min(step_t * f32(KS_STAR_STEPS), s_t1 - t);
+          let tg = t + g.jit_x * dg;
+          j_star = star_emis(g.eye + g.dir * tg, max(fp, u_acc.cfg.x * dg * g.d_len));
+        }
+        held = select(held + 1u, 0u, held + 1u == KS_STAR_STEPS);
+        if (g.stars_on) { add = (j_star + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
         if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
         if (kd > 0.0 || g.stars_on) {
           ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
@@ -1889,6 +1902,8 @@ fn ks_denseN(
       let d = vt_dir_to_local(j, g.dir);
       vert = min(vert, m_sheet_step(j, vt_to_local(j, g.eye) + d * t, d, max(g.fp0 + g.fp_rate * t, 0.0) * vt_local_per_world(j)));
     }
+    var held = 0u;
+    var j_star = vec3f(0.0);
     while (t < t_end) {
       if (steps >= DV_MAX_STEPS) { break; }
       steps += 1u;
@@ -1904,7 +1919,13 @@ fn ks_denseN(
       vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
       let kd = ms.kd;
       var add = vec3f(0.0);
-      if (g.stars_on) { add = (star_emis(pt, fpg) + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
+      if (g.stars_on && held == 0u) {
+        let dg = min(step_t * f32(KS_STAR_STEPS), t_end - t);
+        let tg = t + g.jit_x * dg;
+        j_star = star_emis(g.eye + g.dir * tg, max(fp, u_acc.cfg.x * dg * g.d_len));
+      }
+      held = select(held + 1u, 0u, held + 1u == KS_STAR_STEPS);
+      if (g.stars_on) { add = (j_star + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
       if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {
         ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
@@ -1990,6 +2011,8 @@ fn ks_prim(
       vert = min(vert, m_sheet_step(j, vt_to_local(j, g.eye) + d * t, d, span_fp(ray, t) * vt_local_per_world(j)));
     }
     var hi = 0u;
+    var held = 0u;
+    var j_star = vec3f(0.0);
     while (t < t_end) {
       if (steps >= DV_MAX_STEPS) { break; }
       steps += 1u;
@@ -2009,7 +2032,13 @@ fn ks_prim(
       vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
       let kd = ms.kd;
       var add = vec3f(0.0);
-      if (g.stars_on) { add = (star_emis(pt, fpg) + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
+      if (g.stars_on && held == 0u) {
+        let dg = min(step_t * f32(KS_STAR_STEPS), t_end - t);
+        let tg = t + g.jit_x * dg;
+        j_star = star_emis(g.eye + g.dir * tg, max(fp, u_acc.cfg.x * dg * g.d_len));
+      }
+      held = select(held + 1u, 0u, held + 1u == KS_STAR_STEPS);
+      if (g.stars_on) { add = (j_star + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
       if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {
         ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
