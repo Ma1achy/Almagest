@@ -12,6 +12,47 @@
 // the ray's normal plane, so its change is at most distance * sin(angle).
 var<workgroup> visible: array<atomic<u32>,2>;
 var<workgroup> shared_web: vec3f;
+var<workgroup> web_corners: array<vec2f,4>;
+// Foreground stars near the group, in lattice order.
+var<workgroup> field_stars: array<FieldStar,64>;
+var<workgroup> star_mask: array<atomic<u32>,2>;
+
+// One 8x8 group covers a fraction of a lattice site in most views. Hash
+// the sites once and keep only stars that can reach one of its pixels.
+fn list_stars(id: vec2u, tid: u32) {
+  let pitch = sqrt(obs.flux_cfg.x);
+  if (u_sky.foreground_cfg.x<=.5 || pitch>=1.75) { return; }
+  let centre = pixel_to_world_dir(vec2f(id/8u*8u)+4.);
+  let spread = 5./obs.reserved0.y+4e-6;
+  let extent = 3.25*pitch;
+  let sites = star_sites(centre,extent/206264.806,spread);
+  let n = vec3u(sites[1]-sites[0])+1u;
+  let count = n.x*n.y*n.z;
+  if (count>64u) { return; }
+  if (tid<count) {
+    let site = sites[0]+vec3i(vec3u(tid%n.x,(tid/n.x)%n.y,tid/(n.x*n.y)));
+    let star = field_star(site,centre,extent+spread*206264.806,obs.counts_pad.y);
+    if (star.centre.w>0.) {
+      field_stars[tid] = star;
+      atomicOr(&star_mask[tid/32u],1u<<(tid%32u));
+    }
+  }
+  stars_here = vec4f(0,0,0,1);
+}
+
+fn sum_stars(p_px: vec2f) {
+  if (stars_here.w==0.) { return; }
+  var mask = vec2u(atomicLoad(&star_mask[0]),atomicLoad(&star_mask[1]));
+  if (all(mask==vec2u(0))) { return; }
+  let pitch = sqrt(obs.flux_cfg.x);
+  let dir = pixel_to_world_dir(p_px);
+  while (any(mask!=vec2u(0))) {
+    let word = select(0u,1u,mask.x==0u);
+    let i = word*32u+firstTrailingBit(mask[word]);
+    mask[word] = mask[word] & (mask[word] - 1u);
+    stars_here += vec4f(star_light(field_stars[i],dir,pitch),0);
+  }
+}
 
 fn local_candidates(id: vec2u, tid: u32) {
   let base = u32(field[3].w);
@@ -70,8 +111,16 @@ fn scene_tiles(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocati
   if (obs.sky_cfg.x>.5 && u_sky.wave_and_flags.y>1e-4) { local_candidates(id.xy,tid); }
   if (u_sky.sky_fx_cfg.z > .5) { tiled_sky_here = vec4f(tiled_field(id,tid),1); }
   if (tid == 0u) { shared_web = web_colour(); }
+  list_stars(id.xy,tid);
+  if (tid<4u) {
+    let dir = pixel_to_world_dir(vec2f(id.xy/8u*8u+8u*vec2u(tid&1u,tid>>1u)));
+    web_corners[tid] = cosmic_web(dir,dir,camera_eye_world_3d(obs),obs.counts_pad.y);
+  }
   web_colour_here = vec4f(workgroupUniformLoad(&shared_web),1);
   if (any(id.xy >= vec2u(obs.screen_cfg.xy))) { return; }
+  sum_stars(vec2f(id.xy)+.5);
+  let at = (vec2f(id.xy%8u)+.5)/8.;
+  web_here = vec3f(mix(mix(web_corners[0],web_corners[1],at.x),mix(web_corners[2],web_corners[3],at.x),at.y),1);
   let stride = (u32(obs.screen_cfg.x)+15u)/16u*16u;
   scene_plane[id.y*stride+id.x] = scene_radiance(vec2f(id.xy)+.5,foreground(id.xy));
 }

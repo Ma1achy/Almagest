@@ -155,20 +155,27 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
     let total = ideal_counts(mean*f32(count),key,seed);
     return (total/f32(count)-background)/conversion;
   }
-  // Long, aligned CMOS sequences. Far from saturation the Poisson
-  // charges add exactly and the summed Gaussian read variance is Nσ².
-  // Aggregate quantisation as for a spatial bin above one native pixel.
+  // ACS/WFC: ~2% of pixels affected per 1000 s, about nine pixels
+  // per primary track at the adopted event flux (docs/cosmic-rays.md).
+  let maskProbability = 1.-exp(-9.*u_cam_opt.opt3.x*auto_exp_ro[0]);
+  // Far from saturation the Poisson charges of a stack add exactly and the
+  // summed Gaussian read variance is Nσ². Draw the whole stack at once and
+  // aggregate quantisation as for a spatial bin above one native pixel.
   // Retain the full per-frame path for particles and possible overflow.
-  if (count>64u && u_cam_opt.exposure.w==1. && all(well>vec3f(0)) &&
-      u_sky.artefact_cfg.x!=3. && all(mean+12.*sqrt(mean)<well)) {
-    let samples=area*f32(count);
-    let electronic=sqrt(samples*read_rms*read_rms+(samples-1.)*gain*gain/12.);
+  let reads = (count+phases-1u-phase)/phases;
+  if (reads>1u && all(well>vec3f(0)) && u_sky.artefact_cfg.x!=3. && all(mean+12.*sqrt(mean)<well)) {
+    let seed = pcg3d_sky(obs.counts_pad.y,u_cam_opt.frame,phase).x;
     var recorded=vec3f(0);
     for (var b=0u; b<3u; b++) {
-      let h=pcg3d_sky(key.x,key.y,obs.counts_pad.y ^ u_cam_opt.frame ^ (b*0x9e3779b9u));
+      let h=pcg3d_sky(key.x,key.y,seed ^ (b*0x9e3779b9u));
+      var kept=f32(reads);
+      // Reads lost to particle masks, at least one surviving.
+      if (phases>1u) { kept -= min(kept-1.,small_count(kept*maskProbability,pcg3d_sky(h.x,h.y,seed))); }
+      let samples=area*kept;
+      let electronic=sqrt(samples*read_rms[b]*read_rms[b]+(samples-1.)*gain[b]*gain[b]/12.);
       let g=normal_pair(h);
-      let charge=photon_count(mean[b]*samples,h);
-      recorded[b]=round((charge+electronic[b]*g.y)/gain[b])*gain[b]/samples;
+      let charge=photon_draw(mean[b]*samples,h,g.x);
+      recorded[b]=round((charge+electronic*g.y)/gain[b])*gain[b]/samples;
     }
     return (recorded-background)/conversion;
   }
@@ -180,9 +187,6 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
   let electronic = sqrt(read_rms*read_rms*area + (area - 1.0)*gain*gain/12.0);
   let expected = select(mean, min(mean,well),well > vec3f(0));
   let limit = expected*area + 5.0*sqrt(expected*area + electronic*electronic + gain*gain/12.0) + 3.0;
-  // ACS/WFC: ~2% of pixels affected per 1000 s, about nine pixels
-  // per primary track at the adopted event flux (docs/cosmic-rays.md).
-  let maskProbability = 1.-exp(-9.*u_cam_opt.opt3.x*auto_exp_ro[0]);
   for (var e = phase; e < count; e += phases) {
     let seed = pcg3d_sky(obs.counts_pad.y,u_cam_opt.frame,e).x;
     var hit = vec3<f32>(0);
@@ -198,7 +202,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
       let masked = phases>1u && u_sky.artefact_cfg.x!=3. &&
         u32_to_u01(pcg3d_sky(h.x,h.y,seed).z)<maskProbability;
       let g = normal_pair(h);
-      let charge = photon_count(mean[b]*area,h) + hit[b];
+      let charge = photon_draw(mean[b]*area,h,g.x) + hit[b];
       var sample = charge;
       if (well[b] > 0.0) {
         let voltage = min(charge, well[b]*area) + electronic[b]*g.y;

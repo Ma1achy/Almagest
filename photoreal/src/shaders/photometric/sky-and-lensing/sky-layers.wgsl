@@ -15,6 +15,15 @@ fn eval_cosmic_web_3d(u_dir: vec3<f32>, seed: u32) -> f32 {
   return pow(ridge, 2.15);
 }
 
+// The far and the middle shell of the web behind one ray.
+fn cosmic_web(dir_inf: vec3<f32>, dir_mid: vec3<f32>, eye_3d: vec3<f32>, seed: u32) -> vec2f {
+  let mid = intersect_world_shell_3d(eye_3d, dir_mid, 152.0).u_dir;
+  return vec2f(eval_cosmic_web_3d(dir_inf, seed ^ 0x10203040u), eval_cosmic_web_3d(mid, seed ^ 0x50607080u));
+}
+// Its texels span about two degrees. The fused scene pass samples the
+// corners of its 8x8 group and interpolates.
+var<private> web_here: vec3f;
+
 // Fast 2-tap hardware-trilinear Galactic Integrated Flux Nebula (IFN) dust cirrus
 fn eval_galactic_cirrus_3d(u_dir: vec3<f32>, persp_scale: f32, lam_um: f32, seed: u32, strength: f32) -> vec4<f32> {
   if (strength <= 1e-3) {
@@ -127,38 +136,62 @@ fn star_magnitude(rank:f32, counts:array<f32,6>) -> f32 {
   return 21.-2.*log(max(.0001,2.-rank/counts[5]));
 }
 
-fn foreground_stars(dir:vec3f,pitch:f32,seed:u32) -> vec3f {
-  // A fixed sphere and random density rank keep positions stationary
-  // through camera, latitude and exposure edits.
-  let radius = 13000.;
-  let most = 2.*star_count_total(u_sky.wave_and_flags.w);
-  let per_degree = radius*radius/3282.80635;
-  let pos = dir*radius;
-  let extent = 3.25*pitch;
-  let reach = .52*abs(dir)+vec3f(.02+extent*radius/206264.806);
-  let lo = vec3i(floor(pos-reach));
-  let hi = vec3i(floor(pos+reach));
-  var sky = vec3f(0);
+// A fixed sphere and random density rank keep positions stationary
+// through camera, latitude and exposure edits.
+const STAR_SPHERE = 13000.;
+struct FieldStar {
+  centre: vec4f,
+  flux: vec4f,
+}
 
-  for (var z=lo.z; z<=hi.z; z++) {
-    for (var y=lo.y; y<=hi.y; y++) {
-      for (var x=lo.x; x<=hi.x; x++) {
-        let h = pcg3d_voxel(x,y,z,seed+3u*821u);
-        let rank = u32_to_u01(h.x)*per_degree;
-        if (rank>=most) { continue; }
-        let a = pcg3d_sky(h.x,h.y,h.z);
-        let q = vec3f(f32(x),f32(y),f32(z))+vec3f(u32_to_u01(h.y),u32_to_u01(h.z),u32_to_u01(a.x));
-        let r = length(q);
-        if (abs(r-radius)>=.5) { continue; }
-        let centre = q/r;
-        let delta = (dir-centre)*206264.806;
-        let dist = dot(delta,delta);
-        if (dist>extent*extent) { continue; }
-        let mag = star_magnitude(rank,star_counts(u_sky.wave_and_flags.w));
-        let l = max(vec3f(.1),u_sky.band_lambdas_mode.xyz);
-        let c = 14388.0/(3000.+4800.*pow(u32_to_u01(a.z),1.+smoothstep(14.,23.,mag)));
-        let colour = pow(vec3f(.64)/l,vec3f(3))*(exp(c/.64)-1.0)/(exp(vec3f(c)/l)-1.0);
-        sky += colour*pow(10.0,.4*(22.5-mag))*field_gauss(vec2f(sqrt(dist),0),vec2f(0),pitch);
+// The lattice sites that can hold a star within `angle` radians of a ray,
+// or of any ray at most `spread` radians from it.
+fn star_sites(dir:vec3f, angle:f32, spread:f32) -> array<vec3i,2> {
+  let pos = dir*STAR_SPHERE;
+  let reach = .52*(abs(dir)+vec3f(spread))+vec3f(.02+(angle+spread)*STAR_SPHERE);
+  return array<vec3i,2>(vec3i(floor(pos-reach)),vec3i(floor(pos+reach)));
+}
+
+// The star of one lattice site; centre.w is 0 where there is none within
+// `extent` arcseconds of the ray.
+fn field_star(site:vec3i, dir:vec3f, extent:f32, seed:u32) -> FieldStar {
+  let none = FieldStar(vec4f(0),vec4f(0));
+  let h = pcg3d_voxel(site.x,site.y,site.z,seed+3u*821u);
+  let rank = u32_to_u01(h.x)*(STAR_SPHERE*STAR_SPHERE/3282.80635);
+  if (rank>=2.*star_count_total(u_sky.wave_and_flags.w)) { return none; }
+  let a = pcg3d_sky(h.x,h.y,h.z);
+  let q = vec3f(site)+vec3f(u32_to_u01(h.y),u32_to_u01(h.z),u32_to_u01(a.x));
+  let r = length(q);
+  if (abs(r-STAR_SPHERE)>=.5) { return none; }
+  let centre = q/r;
+  let delta = (dir-centre)*206264.806;
+  if (dot(delta,delta)>extent*extent) { return none; }
+  let mag = star_magnitude(rank,star_counts(u_sky.wave_and_flags.w));
+  let l = max(vec3f(.1),u_sky.band_lambdas_mode.xyz);
+  let c = 14388.0/(3000.+4800.*pow(u32_to_u01(a.z),1.+smoothstep(14.,23.,mag)));
+  let colour = pow(vec3f(.64)/l,vec3f(3))*(exp(c/.64)-1.0)/(exp(vec3f(c)/l)-1.0);
+  return FieldStar(vec4f(centre,1),vec4f(colour*pow(10.0,.4*(22.5-mag)),0));
+}
+
+fn star_light(star:FieldStar, dir:vec3f, pitch:f32) -> vec3f {
+  let delta = (dir-star.centre.xyz)*206264.806;
+  let dist = dot(delta,delta);
+  let extent = 3.25*pitch;
+  if (star.centre.w==0. || dist>extent*extent) { return vec3f(0); }
+  return star.flux.rgb*field_gauss(vec2f(sqrt(dist),0),vec2f(0),pitch);
+}
+
+// The fused scene pass sums its workgroup's own short list (scene-tiles.wgsl).
+var<private> stars_here: vec4f;
+fn foreground_stars(dir:vec3f,pitch:f32,seed:u32) -> vec3f {
+  if (stars_here.w>0.) { return stars_here.xyz; }
+  let extent = 3.25*pitch;
+  let sites = star_sites(dir,extent/206264.806,0.);
+  var sky = vec3f(0);
+  for (var z=sites[0].z; z<=sites[1].z; z++) {
+    for (var y=sites[0].y; y<=sites[1].y; y++) {
+      for (var x=sites[0].x; x<=sites[1].x; x++) {
+        sky += star_light(field_star(vec3i(x,y,z),dir,extent,seed),dir,pitch);
       }
     }
   }
@@ -492,16 +525,16 @@ fn scene_background_sky(
       source_pixel = p_px-.5*d/(pitch*sqrt(dot(d,d)+4.0));
       dir_bg_inf = pixel_to_world_dir(source_pixel);
     }
-    let web_inf = eval_cosmic_web_3d(dir_bg_inf, seed ^ 0x10203040u);
-    let hit_web_mid = intersect_world_shell_3d(eye_3d, dir_bg_mid, 152.0);
-    let web_mid = eval_cosmic_web_3d(hit_web_mid.u_dir, seed ^ 0x50607080u);
+    var web = web_here.xy;
+    if (web_here.z == 0. || has_lens) { web = cosmic_web(dir_bg_inf, dir_bg_mid, eye_3d, seed); }
+    let web_inf = web.x;
 
     let void_sky = vec3<f32>(0.00004, 0.00004, 0.00005) * min(dens, 0.45);
     var web_col = web_colour_here.xyz;
     if (web_colour_here.w == 0.) { web_col = web_colour(); }
     // Linearly responsive deep-field density with smooth C1 ramp near 0 (dens_raw == 0 => exact 0.000 pitch-black!)
     let dens_eff = dens_raw * smoothstep(0.0, 0.06, dens_raw);
-    i_bg = void_sky + web_col * (pow(0.45 * web_inf + 0.55 * web_mid, 1.65) * min(dens_eff, 1.35));
+    i_bg = void_sky + web_col * (pow(0.45 * web.x + 0.55 * web.y, 1.65) * min(dens_eff, 1.35));
 
     // D4 uses measured apparent counts at the default Scene density.
     if (u_sky.sky_fx_cfg.z > .5) {
