@@ -239,7 +239,8 @@ Faults the radio view shows in the scene itself:
 - **Dust light shows horizontal stripes on a tilted disc seen from outside; open.**
   They repeat every 32 pixels at 1512 wide, one cell of the light froxel (48
   across). The light near the plane is a thin ridge, and blending between
-  cells whose rays meet it at different depths dims the gap. It is the shared
+  cells whose rays meet it at different depths dims the gap. Checked at 250 um:
+  96 cells halve the spacing and weaken them; 512 depth slices sharpen them. It is the shared
   march's grid, so named infrared presets have it too wherever dust light
   leads; the visible bands hide it under starlight.
 - **Far ultraviolet has almost no dust-scattered light.** Turning scattering
