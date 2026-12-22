@@ -949,7 +949,7 @@ export class CameraStarfieldRefiner {
   private lastMemoWeightsRef: Float32Array | null = null;
   private lastMemoSourceAnchorsRef: Int32Array | undefined;
 
-  constructor(private readonly trackYoungAnchors = false, private readonly maxCachedCells = 4096,
+  constructor(private readonly trackYoungAnchors = false, private readonly maxCachedCells = 8192,
     historyBytes = 24 << 20) {
     this.stars = new EditCache(historyBytes);
   }
@@ -998,18 +998,17 @@ export class CameraStarfieldRefiner {
 
   /**
    * Off-thread Web Worker helper: generate up to `maxNewCells` octree cells along `camera` + velocity lookahead
-   * that are not yet in `knownKeys`, returning raw transferable `ArrayBuffer`s.
+   * that are not yet in `known`, returning raw transferable `ArrayBuffer`s. `known` gains every cell met.
    */
   generatePrefetchCellsForPoses(
     poses: readonly CameraState[],
-    knownKeys: ReadonlySet<number>,
+    known: Set<number>,
     maxNewCells = 36,
     shard = 0,
     shards = 1,
   ): PrefetchedStarfieldCell[] {
     const out: PrefetchedStarfieldCell[] = [];
     if (!this.ctx || poses.length === 0) return out;
-    const seen = new Set<number>(knownKeys);
 
     for (let pIdx = 0; pIdx < poses.length && out.length < maxNewCells; pIdx++) {
       const camera = poses[pIdx]!;
@@ -1084,8 +1083,10 @@ export class CameraStarfieldRefiner {
                 Math.abs(rCam[3]! * vx + rCam[4]! * vy + rCam[5]! * vz) * k > camera.height / 2 + pad) continue;
             }
             const key53 = encodeCellKey53(lt.level, ix, iy, iz);
-            if (seen.has(key53)) continue;
-            seen.add(key53);
+            // Move a cell still in view to the young end.
+            const held = known.delete(key53);
+            known.add(key53);
+            if (held) continue;
             const { block, sourceAnchors } = this.getOrGenerateOctreeCell(lt.level, ix, iy, iz, cs);
             const copy = new Float32Array(new ArrayBuffer(block.byteLength));
             copySplatRecords(copy, 0, block, block.length / RADIATIVE_SPLAT_3D_FLOATS);
@@ -1096,10 +1097,6 @@ export class CameraStarfieldRefiner {
       }
     }
     return out;
-  }
-
-  cachedKeys(): Float64Array {
-    return Float64Array.from(this.cellCache.keys());
   }
 
   getModelKey(): string {

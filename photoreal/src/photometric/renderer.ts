@@ -601,7 +601,6 @@ export class RenderResources {
   private readonly workers: Prefetch[] = [];
   get prefetch(): Prefetch | undefined { return this.workers[0]; }
   private lastFieldPose = '';
-  private lastFieldMs = -1e9;
   private previousCameraMs = 0;
   private previousCamera?: CameraState;
   private readonly populationWeights = new PopulationWeights();
@@ -2391,8 +2390,8 @@ export class RenderResources {
     if (USE_GAS_FIELD && this.prefetch?.available && !film && projectedFraction(effCam)) {
       const reserved = resolvedStarFracOf(params, data.structureCtx);
       const wants = moving ? this.stellarField.wants(cameraAhead(last, effCam, within(120, 6))) : [];
-      const still = this.stellarField.pointing !== this.lastFieldPose &&
-        (!moving || tAfterSf - this.lastFieldMs >= 250);
+      // At rest, prepare the lists a jump in focal length would need.
+      const still = !moving && this.stellarField.pointing !== this.lastFieldPose;
       if ((wants.length || still) && (this.workerStellarData !== data || this.workerStellarKey !== this.lastModelKey)) {
         this.workerStellarData = data;
         this.workerStellarKey = this.lastModelKey;
@@ -2404,7 +2403,6 @@ export class RenderResources {
       if (wants.length) this.prefetch.post({ type: 'stellarRefill', modelKey: this.lastModelKey, wants, reserved });
       else if (still) {
         this.lastFieldPose = this.stellarField.pointing;
-        this.lastFieldMs = tAfterSf;
         this.prefetch.post({ type: 'stellarCones', modelKey: this.lastModelKey, camera: effCam, reserved });
       }
     }
@@ -2412,7 +2410,7 @@ export class RenderResources {
     if (moving && this.workers.some(worker => worker.available)) {
       // Small cells last less than a frame, so ask for every frame ahead.
       const poses = Array.from({ length: within(250, 14) }, (_, i) => cameraAhead(last, effCam, i + 1));
-      const knownKeys = this.starfield.cachedKeys(), modelKey = this.lastModelKey;
+      const modelKey = this.lastModelKey;
       this.workers.forEach((worker, shard) => {
         if (!worker.available) return;
         // Structured cloning the gas tables and anchors is useful only
@@ -2421,7 +2419,7 @@ export class RenderResources {
           worker.post({ type: 'setContext', modelKey, ctx: data.structureCtx });
           this.workerModelKeys[shard] = modelKey;
         }
-        worker.post({ type: 'prefetch', modelKey, poses, knownKeys, maxNewCells: 250, shard, shards: this.workers.length });
+        worker.post({ type: 'prefetch', modelKey, poses, maxNewCells: 250, shard, shards: this.workers.length });
       });
     }
 

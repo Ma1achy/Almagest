@@ -39,7 +39,6 @@ export type LodWorkerRequest =
       type: 'prefetch';
       modelKey: string;
       poses: CameraState[];
-      knownKeys: Float64Array;
       maxNewCells?: number;
       /** This worker's share of the lattice: cells whose index sum is `shard` modulo `shards`. */
       shard?: number;
@@ -56,6 +55,9 @@ export interface LodWorkerResponse {
 let trackYoungAnchors = false;
 let workerRefiner = new CameraStarfieldRefiner();
 const field = new StellarField();
+// Cells the main thread should still hold, oldest first.
+const sent = new Set<number>();
+const SENT = 3500;
 let stellar: { modelKey: string; data: StellarPackets } | undefined;
 
 self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
@@ -86,6 +88,7 @@ self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
       trackYoungAnchors = requested;
       workerRefiner = new CameraStarfieldRefiner(trackYoungAnchors);
     }
+    sent.clear();
     workerRefiner.setWorkerContext(msg.modelKey, msg.ctx);
     return;
   }
@@ -96,13 +99,16 @@ self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
       self.postMessage({ type: 'prefetchedCells', modelKey: msg.modelKey, entries: [] } satisfies LodWorkerResponse);
       return;
     }
-    const known = new Set<number>(msg.knownKeys);
     const entries = workerRefiner.generatePrefetchCellsForPoses(
       msg.poses,
-      known,
+      sent,
       msg.maxNewCells ?? 36,
       msg.shard, msg.shards,
     );
+    for (const key of sent) {
+      if (sent.size <= SENT) break;
+      sent.delete(key);
+    }
     // Empty batches also acknowledge completion so the scheduler can issue another request.
     const resp: LodWorkerResponse = {
       type: 'prefetchedCells',

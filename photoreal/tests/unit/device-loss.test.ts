@@ -179,7 +179,7 @@ it('replays a timed-out cell request once and falls back after worker error', as
   const notice = vi.fn();
   const restarts: string[] = [];
   const worker = new Prefetch(vi.fn(), notice, reason => restarts.push(reason));
-  worker.post({type:'prefetch', modelKey:'scene', knownKeys:new Float64Array(0), poses:[]});
+  worker.post({type:'prefetch', modelKey:'scene', poses:[]});
   await vi.advanceTimersByTimeAsync(10000);
   expect(workers[1]?.postMessage).toHaveBeenCalledOnce();
   workers[1]!.onerror!(new Event('error') as ErrorEvent);
