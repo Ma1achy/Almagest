@@ -67,6 +67,7 @@ import tileRadiativeRasterWgsl from '../shaders/photometric/tile-radiative-raste
 import tileSortWgsl from '../shaders/photometric/tile-sort.wgsl?raw';
 import defaultsRaw from './procedural_defaults.json';
 import {
+  cameraAhead,
   cameraFocalPx,
   cameraViewKey,
   cameraFrame,
@@ -111,7 +112,6 @@ import {
   FourArySplatHierarchy,
   type HierarchyStats,
 } from './lod-cache';
-import type { LodWorkerRequest } from './lod-worker';
 import { generateProceduralSplats, type GeneratedSplatBuffers } from './procedural';
 import {
   BAND_LUT_TOTAL_VEC4S,
@@ -599,8 +599,9 @@ export class RenderResources {
   private dustVolumeVol: Float32Array | null = null;
   readonly prefetch?: Prefetch;
   private lastFieldPose = '';
-  private lastPrefetchTimeMs = -1e9;
-  private previousFlyPos?: CameraState['flyPos'];
+  private lastFieldMs = -1e9;
+  private previousCameraMs = 0;
+  private previousCamera?: CameraState;
   private readonly populationWeights = new PopulationWeights();
   private lodWeightsCpu = new Float32Array(0);
   private dynamicStarsCpu = new Float32Array(0);
@@ -2354,10 +2355,6 @@ export class RenderResources {
     const tAfterHier = performance.now();
 
     const baseStarEnd = macroAndLodSlots + this.currentBaseStarCount;
-    const vel = effCam.flyVel;
-    const hasLiveVelocity =
-      Boolean(vel) &&
-      (vel![0] * vel![0] + vel![1] * vel![1] + vel![2] * vel![2] > 1e-8);
     const sfStats = this.starfield.updateDynamicOctree(
       effCam,
       this.dynamicStarsCpu,
@@ -2376,10 +2373,25 @@ export class RenderResources {
       this.uploadPopulationWeights(macroAndLodSlots, activeTotalSlots);
     }
 
+    // The next frames repeat this one's camera step, in any mode. A wrong
+    // guess wastes worker time: the frame itself always completes for the
+    // real eye.
+    const last = this.previousCamera;
+    const stepMs = tCpu0 - this.previousCameraMs;
+    this.previousCamera = film ? undefined : { ...effCam };
+    this.previousCameraMs = tCpu0;
+    const moving = !!last && !film && last.width === effCam.width && last.height === effCam.height &&
+      last.mode === effCam.mode && cameraViewKey(last) !== cameraViewKey(effCam);
+    // Frames that start within `ms`, at least two and at most `most`.
+    const within = (ms: number, most: number) => Math.min(most, Math.max(2, Math.floor(ms / Math.max(stepMs, 1))));
+
     if (USE_GAS_FIELD && this.prefetch?.available && !film && obs.focalLengthM &&
-        projectedFraction(effCam) === 1 && this.stellarField.pointing !== this.lastFieldPose) {
-      this.lastFieldPose = this.stellarField.pointing;
-      if (this.workerStellarData !== data || this.workerStellarKey !== this.lastModelKey) {
+        projectedFraction(effCam) === 1) {
+      const reserved = resolvedStarFracOf(params, data.structureCtx);
+      const wants = moving ? this.stellarField.wants(cameraAhead(last, effCam, within(120, 6))) : [];
+      const still = this.stellarField.pointing !== this.lastFieldPose &&
+        (!moving || tAfterSf - this.lastFieldMs >= 250);
+      if ((wants.length || still) && (this.workerStellarData !== data || this.workerStellarKey !== this.lastModelKey)) {
         this.workerStellarData = data;
         this.workerStellarKey = this.lastModelKey;
         this.prefetch.post({
@@ -2387,61 +2399,25 @@ export class RenderResources {
           data: {splats:data.splats, count:data.count, structureCtx:{params:data.structureCtx.params}},
         });
       }
-      this.prefetch.post({
-        type: 'stellarCones', modelKey: this.lastModelKey, camera: effCam,
-        reserved: resolvedStarFracOf(params, data.structureCtx),
-      });
+      if (wants.length) this.prefetch.post({ type: 'stellarRefill', modelKey: this.lastModelKey, wants, reserved });
+      else if (still) {
+        this.lastFieldPose = this.stellarField.pointing;
+        this.lastFieldMs = tAfterSf;
+        this.prefetch.post({ type: 'stellarCones', modelKey: this.lastModelKey, camera: effCam, reserved });
+      }
     }
 
-    // Scripted flights can supply successive positions without a velocity.
-    // Predict one step only after a cache miss. A wrong prediction can waste
-    // worker time, but the synchronous cut always completes for the real eye.
-    const pos = effCam.mode === 'fly' && !film ? effCam.flyPos : undefined;
-    const prev = this.previousFlyPos;
-    this.previousFlyPos = pos && [...pos];
-    const predict = !hasLiveVelocity && sfStats.cellMisses > 0 && pos && prev &&
-      (pos[0] !== prev[0] || pos[1] !== prev[1] || pos[2] !== prev[2]);
-    if (
-      (hasLiveVelocity || predict) &&
-      this.prefetch?.available &&
-      tAfterSf - this.lastPrefetchTimeMs >= 32
-    ) {
+    if (moving && this.prefetch?.available) {
       // Structured cloning the gas tables and anchors is useful only
       // when we actually predict a flight. Worker messages are FIFO.
       if (this.currentData && this.workerModelKey !== this.lastModelKey) {
         this.prefetch.post({ type: 'setContext', modelKey: this.lastModelKey, ctx: this.currentData.structureCtx });
         this.workerModelKey = this.lastModelKey;
       }
-      this.lastPrefetchTimeMs = tAfterSf;
-      const poses: CameraState[] = [{ ...effCam, flyVel: undefined, goToFlight: null }];
-      if (predict) {
-        poses[0]!.flyPos = [2*pos[0]-prev[0], 2*pos[1]-prev[1], 2*pos[2]-prev[2]];
-      } else if (effCam.flyPos) {
-        const [px, py, pz] = effCam.flyPos;
-        const [vx, vy, vz] = vel!;
-        poses.push(
-          {
-            ...effCam,
-            flyPos: [px + vx * 0.14, py + vy * 0.14, pz + vz * 0.14],
-            flyVel: undefined,
-            goToFlight: null,
-          },
-          {
-            ...effCam,
-            flyPos: [px + vx * 0.34, py + vy * 0.34, pz + vz * 0.34],
-            flyVel: undefined,
-            goToFlight: null,
-          },
-        );
-      }
-      const req: LodWorkerRequest = {
-        type: 'prefetch',
-        modelKey: this.lastModelKey,
-        poses,
-        knownKeys: this.starfield.getCachedKeyList(4096),
-        maxNewCells: predict ? 256 : 32,
-      };
-      this.prefetch.post(req);
+      // Small cells last less than a frame, so ask for every frame ahead.
+      const poses = Array.from({ length: within(250, 14) }, (_, i) => cameraAhead(last, effCam, i + 1));
+      this.prefetch.post({ type: 'prefetch', modelKey: this.lastModelKey, poses,
+        knownKeys: this.starfield.cachedKeys(), maxNewCells: 400 });
     }
 
     const previousFilmScene = this.filmSceneKey;

@@ -1017,7 +1017,7 @@ export class CameraStarfieldRefiner {
       const r22 = rCam[8] ?? 1;
 
       const focalPx = cameraFocalPx(camera);
-      const [eyeX,eyeY,eyeZ] = cameraFrame(camera).eye;
+      const { eye: [eyeX, eyeY, eyeZ], origin: [origX, origY, origZ], shift } = cameraFrame(camera);
       const nearClip = Math.max(camera.nearClip ?? .012,1.5e-4);
       const fwdX = -r20;
       const fwdY = -r21;
@@ -1070,6 +1070,16 @@ export class CameraStarfieldRefiner {
             const by = Math.max(iy * cs - lFy, 0.0, lFy - (iy + 1) * cs);
             const bz = Math.max(iz * cs - lFz, 0.0, lFz - (iz + 1) * cs);
             if (bx * bx + by * by + bz * bz >= (cellReach(lt.level) * cs) ** 2) continue;
+            // The frame's own viewport test, a little wider for a bent path.
+            const vx = (ix + .5) * cs - origX, vy = (iy + .5) * cs - origY, vz = (iz + .5) * cs - origZ;
+            const radius = (lt.level >= binaryLevel ? .897 : .867) * cs;
+            const depth = shift - r20 * vx - r21 * vy - r22 * vz;
+            if (depth + radius <= nearClip) continue;
+            if (depth > radius + nearClip) {
+              const pad = 1.5 * radius * focalPx / Math.max(depth - radius, nearClip) + 40, k = focalPx / depth;
+              if (Math.abs(rCam[0]! * vx + rCam[1]! * vy + rCam[2]! * vz) * k > camera.width / 2 + pad ||
+                Math.abs(rCam[3]! * vx + rCam[4]! * vy + rCam[5]! * vz) * k > camera.height / 2 + pad) continue;
+            }
             const key53 = encodeCellKey53(lt.level, ix, iy, iz);
             if (seen.has(key53)) continue;
             seen.add(key53);
@@ -1085,13 +1095,8 @@ export class CameraStarfieldRefiner {
     return out;
   }
 
-  getCachedKeyList(maxKeys = 3000): number[] {
-    const out: number[] = [];
-    for (const k of this.cellCache.keys()) {
-      out.push(k);
-      if (out.length >= maxKeys) break;
-    }
-    return out;
+  cachedKeys(): Float64Array {
+    return Float64Array.from(this.cellCache.keys());
   }
 
   getModelKey(): string {
