@@ -377,9 +377,9 @@ extra set of three, every frame, even with the camera still. Proposed:
 
 1. Group distinct bands in threes; each group is one march with its own kept
    mean, so a still view stops marching. One to three bands: one march, as now.
-2. This lowers some existing costs. `jwst_miri` and `galex` use three and two
-   distinct bands but march twice today; `phangs_jwst` uses five and marches
-   three times, and would need two.
+2. For layers split out of a blend this lowers today's cost. `jwst_miri` and
+   `galex` use three and two distinct filters but march twice now; split, they
+   march once. `phangs_jwst` uses five and marches three times; split, twice.
 3. In motion, keep every group's image and march one group per frame in turn,
    moving the others with the temporal pass. This needs the reconstruction
    work; until it lands every group marches each frame.
@@ -421,10 +421,19 @@ each to know the noise:
 
 - Three-band presets, film, true colour and the ideal optical view: same
   shader path and same numbers; the target is no difference.
-- The nine presets with a `channelMix` will differ slightly. Today a mixed
-  channel uses one averaged dust opacity and one filter's detector constants
-  for several filters. Separate bands use each filter's own. To keep them
-  exactly, those nine would have to hold on to the old averaging.
+- The nine presets with a `channelMix`: a layer's band may be a saved blend of
+  filters, marched as one band with one averaged opacity, exactly as now. These
+  presets keep their blends, so they stay identical and still cost one march
+  per depth of the mix. The user can split a blend into separate layers; that
+  marches once, after which weights change at once. Splitting changes the
+  picture, because each filter then has its own opacity. Largest change behind
+  dust of optical depth 0 to 5 in V, calculated for one
+  source at mid brightness, in display levels of 255: `phangs_jwst` 11,
+  `roman_wfi` 10, `jwst_nircam_sw_lw` and `phangs_hst` 6, `phangs_miri` 4,
+  `jwst_miri` 3, `wise_press` 2, the two GALEX presets 1.
+- `hst_true_halpha`: the H-alpha line stays inside the red band by default,
+  as now. Made into its own "lines only" layer it is a fourth band and a
+  second march.
 
 ### Defaults
 
@@ -441,18 +450,22 @@ or curve ours. C: our rule. Rows marked * are new; the rest exist.
 | Gaia | RP / G / BP | not published | B | ESA EDR3 sky in colour: total, blue and red light; channel order from a secondary source |
 | Hubble broad band | F814W / F606W / F435W | asinh, then our press fit | B | chromatic order: Rector et al. 2007, astro-ph/0412138 |
 | Hubble narrow band * | [S II] F673N / H-alpha F657N / [O III] F502N | per layer | B | Hester et al. 1996; NASA 2014 WFC3 release of M16 |
-| JWST | longest red, middle green, shortest blue; extra filters orange, teal, purple | per layer | B | NASA, "How are Webb's full-color images made" |
-| JWST MIRI four layer | F2100W red, F1130W orange, F770W cyan, F1000W brightness | per layer | B | Lee et al. 2023, figs 7-8 (recipe only) |
+| JWST (`jwst_nircam*`, `jwst_miri`, `jwst_feast_rgb`) | longest red, middle green, shortest blue; extra filters orange, teal, purple | per layer | B | NASA, "How are Webb's full-color images made" |
+| JWST MIRI four layer (`phangs_miri`; today without the brightness layer) | F2100W red, F1130W orange, F770W cyan, F1000W brightness | per layer | B | Lee et al. 2023, figs 7-8 (recipe only) |
 | Euclid | H / Y / VIS, VIS optionally as brightness | asinh | B | Cuillandre et al. 2024, arXiv:2405.13496 |
-| Roman | F213 / F158 / F062 and variants | per layer | B or C | NASA Fornax A release; others our rule |
+| Roman (`roman_fornax_rgb`) | F213 / F158 / F062 | press fit | B | NASA Fornax A release |
+| Roman others, Roman + JWST | longest to shortest | asinh | C | none found |
 | 2MASS | Ks / H / J | linear or asinh | B | IPAC 2MASS gallery |
 | VISTA | Ks / J / Y | asinh | C | none found |
 | DIRBE * | 3.5 / 2.2 / 1.25 um | ours | B | NASA Multiwavelength Milky Way |
 | GALEX | NUV / 0.8 NUV + 0.2 FUV / FUV | asinh per band | A (scale not given) | Gil de Paz et al. 2007, astro-ph/0606440, sec. 4.1 |
-| WISE | 22 red, 12 green, 4.6 cyan, 3.4 blue | ours | B | WISE all-sky gallery, wise.ssl.berkeley.edu/gallery_allsky.html |
+| WISE (`wise_press`) | 22 red, 12 green, 4.6 cyan, 3.4 blue | ours | B | WISE all-sky gallery, wise.ssl.berkeley.edu/gallery_allsky.html |
+| WISE without 22 um (`wise`) | 12 / 4.6 / 3.4 um | ours | C | none found |
+| Spitzer IRAC (`spitzer_irac`) | 8.0 / 4.5 / 3.6 um | asinh | C | no recipe confirmed |
 | Spitzer plane * | 24 / 8 / 3.6 um | ours | B | ssc2008-11a (GLIMPSE and MIPSGAL) |
 | IRAS * | 100 / 60 / 12 um | ours | B | NASA Multiwavelength Milky Way |
-| Herschel | 350 / 160 / 70 um; the preset now uses 250 for red | ours | B | ESA 57756; Molinari et al. 2010, arXiv:1005.3317 |
+| Herschel (existing) | 250 / 160 / 70 um | ours | B | Li Causi et al. 2016 (SPIE; Hi-GAL plane viewer) |
+| Herschel plane * | 350 / 160 / 70 um | ours | B | ESA 57756; Molinari et al. 2010, arXiv:1005.3317 |
 | Planck single band * | one colour map | log10((y + sqrt(y^2+4))/2), that is asinh(y/2)/ln 10 | B (colour points ours) | Planck high dynamic range palette, 22-353 GHz |
 | ROSAT * | 0.25 / 0.75 / 1.5 keV | ours | B | NASA Multiwavelength Milky Way; Snowden et al. 1997 |
 | eROSITA * | 0.3-0.6 / 0.6-1.0 / 1.0-2.3 keV | ours | B | MPE eRASS1 press kit (the DR1 half-sky maps use 0.2-0.5 / 0.5-1 / 1-2) |
