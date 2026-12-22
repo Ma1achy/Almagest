@@ -10,7 +10,6 @@
 @group(0) @binding(9) var t_old_a: texture_2d<f32>;
 @group(0) @binding(10) var t_old_b: texture_2d<f32>;
 @group(0) @binding(11) var t_old_t: texture_2d<f32>;
-@group(0) @binding(12) var t_turn: texture_2d_array<f32>; // change of the dust's light over the page's use (cl_turn)
 @group(0) @binding(4) var out_a: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(5) var out_b: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(6) var out_t: texture_storage_2d<rgba32float, write>;
@@ -101,15 +100,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
       h = cl_project(o + d * s);
     }
     let c = fetch(h, k, size);
-    let through = exp(-cl.k_ext.xyz * c.w);
-    var light = c.xyz;
-    if (cl.turn.w != 0.0 && c.w > 0.0) {
-      // Light J per unit kappa along a segment adds J (1 - e^-k tau) / k.
-      let dj = textureSampleLevel(t_turn, s_seg, (h + 0.5) / size, k, 0.0).xyz * cl.turn.w;
-      light = max(light + dj * (1.0 - through) / max(cl.k_ext.xyz, vec3f(1e-12)), vec3f(0.0));
-    }
-    E += tr * light;
-    tr *= through;
+    E += tr * c.xyz;
+    tr *= exp(-cl.k_ext.xyz * c.w);
     cl_tau[k + 1u] = c.w; cl_pos[k + 1u] = s; cl_wid[k + 1u] = max(min(s - s0, s1 - s), 0.0);
     s0 = s1;
   }

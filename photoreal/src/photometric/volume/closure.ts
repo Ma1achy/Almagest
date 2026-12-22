@@ -26,6 +26,7 @@ const MAX_LEAD = 6;          // most frames a page's light, and the fade from th
 // Pages of fewer slices are shown so briefly that the grain of one point flickers: they are read through the 3 x 3
 // tent a moving frame without pages is drawn through (always so inside a galaxy).
 const SHORT = 16;
+const WHOLE = 16;            // submits a page marched at once is spread over: one long submit can cost the device
 const STILL = 16;            // frames a held camera takes to prepare its page
 
 export interface ClosureOptions {
@@ -151,18 +152,16 @@ interface Page {
   need: number[];
   /** Normal and offsets of the planes its segments join at, about its origin. */
   plane: number[]; cuts: number[];
-  /** View axis at the end of its use, for the turn of the dust's light. */
-  end: number[];
   /** Image scale relative to its camera's: below 1 when its use needs more than the margin holds. */
   scale: number;
   obs: GPUBuffer; acc: GPUBuffer; u: GPUBuffer;
-  froxel: GPUTexture; seg: GPUTexture; dist: GPUTexture; turn: GPUTexture;
+  froxel: GPUTexture; seg: GPUTexture; dist: GPUTexture;
   froxelBg: GPUBindGroup; buildBg: GPUBindGroup; buildU: GPUBindGroup; readBg: GPUBindGroup; fillU: GPUBindGroup;
   /** Draws this page into the scratch planes. */
   oldBg: GPUBindGroup;
 }
 /** What the reader needs of a page. */
-type Shown = Pick<Page, 'camera' | 'need' | 'scale' | 'points' | 'slices' | 'plane' | 'cuts' | 'end'>;
+type Shown = Pick<Page, 'camera' | 'need' | 'scale' | 'points' | 'slices' | 'plane' | 'cuts'>;
 /** What the march host lends: its scene bindings and pipelines. */
 export interface ClosureHost {
   code: string;
@@ -188,17 +187,16 @@ export function closurePipes(dev: GPUDevice, host: ClosureHost) {
   const smp = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: V, sampler: { type: 'filtering' } });
   const out = (binding: number, format: GPUTextureFormat): GPUBindGroupLayoutEntry => ({ binding, visibility: V, storageTexture: { access: 'write-only', format, viewDimension: '2d-array' } });
   const buildL = dev.createBindGroupLayout({ label: 'closure build', entries: [buf(0, 'uniform'), buf(1, 'uniform'), buf(6, 'read-only-storage'), smp(9), buf(10, 'read-only-storage'),
-    out(12, 'r32float'), out(30, 'rgba16float'), out(34, 'rgba16float'), tex(20, '2d-array'), smp(21), buf(26, 'uniform'), buf(31, 'uniform'), tex(32, '3d')] });
+    out(12, 'r32float'), out(30, 'rgba16float'), tex(20, '2d-array'), smp(21), buf(26, 'uniform'), buf(31, 'uniform'), tex(32, '3d')] });
   const uL = dev.createBindGroupLayout({ label: 'closure page', entries: [buf(2, 'uniform')] });
   const module = dev.createShaderModule({ code: host.code, label: 'closure march' });
   const constants = { DV_SEGMENTED: 1 };
   const layout = (g: GPUBindGroupLayout) => dev.createPipelineLayout({ bindGroupLayouts: [g, host.vtLayout, uL] });
   const buildPipe = dev.createComputePipeline({ layout: layout(buildL), compute: { module, entryPoint: 'cl_build', constants } });
-  const turnPipe = dev.createComputePipeline({ layout: layout(buildL), compute: { module, entryPoint: 'cl_turn', constants } });
   const fillPipe = dev.createComputePipeline({ layout: layout(host.marchLayout), compute: { module, entryPoint: 'cl_fill', constants } });
   const nearPipe = dev.createComputePipeline({ layout: layout(host.marchLayout), compute: { module, entryPoint: 'cl_near', constants } });
   const readPipe = dev.createComputePipeline({ layout: 'auto', compute: { module: dev.createShaderModule({ code: host.readCode, label: 'closure read' }), entryPoint: 'main' } });
-  return { buildL, uL, buildPipe, turnPipe, fillPipe, nearPipe, readPipe };
+  return { buildL, uL, buildPipe, fillPipe, nearPipe, readPipe };
 }
 
 export class ClosurePages {
@@ -212,7 +210,6 @@ export class ClosurePages {
   private front: Page;
   private back: Page;
   private readonly buildPipe: GPUComputePipeline;
-  private readonly turnPipe: GPUComputePipeline;
   private readonly fillPipe: GPUComputePipeline;
   private readonly nearPipe: GPUComputePipeline;
   private readonly readPipe: GPUComputePipeline;
@@ -237,7 +234,7 @@ export class ClosurePages {
     const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
     this.shown = [0, 1, 2].map(i => dev.createTexture({ label: `dust planes ${i}`, size: [w, h], format: 'rgba32float', usage: usage | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC }));
     const { buildL, uL } = pipes;
-    this.buildPipe = pipes.buildPipe; this.turnPipe = pipes.turnPipe; this.fillPipe = pipes.fillPipe; this.nearPipe = pipes.nearPipe; this.readPipe = pipes.readPipe;
+    this.buildPipe = pipes.buildPipe; this.fillPipe = pipes.fillPipe; this.nearPipe = pipes.nearPipe; this.readPipe = pipes.readPipe;
     const linear = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     const uniform = (size: number) => dev.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const T = scene.froxelTile, arr = { dimension: '2d-array' as const };
@@ -247,17 +244,16 @@ export class ClosurePages {
       const froxel = dev.createTexture({ label: 'page froxel', dimension: '3d', format: 'rgba16float', size: [Math.ceil(this.pw / T), Math.ceil(this.ph / T), scene.froxelSlices], usage });
       const seg = dev.createTexture({ label: 'closure light', size: [this.pw, this.ph, PLANES], format: 'rgba16float', usage: usage | GPUTextureUsage.COPY_SRC });
       const dist = dev.createTexture({ label: 'closure depth', size: [this.pw, this.ph, PLANES], format: 'r32float', usage: usage | GPUTextureUsage.COPY_SRC });
-      const turn = dev.createTexture({ label: 'page light turn', size: [froxel.width, froxel.height, PLANES], format: 'rgba16float', usage });
       const bg = (l: GPUBindGroupLayout, e: [number, GPUBindingResource][]) => dev.createBindGroup({ layout: l, entries: e.map(([binding, resource]) => ({ binding, resource })) });
-      const read = (out: GPUTexture[], old: GPUTexture[]) => bg(this.readPipe.getBindGroupLayout(0), [[0, { buffer: u }], [1, seg.createView(arr)], [2, dist.createView(arr)], [3, linear], [12, turn.createView(arr)],
+      const read = (out: GPUTexture[], old: GPUTexture[]) => bg(this.readPipe.getBindGroupLayout(0), [[0, { buffer: u }], [1, seg.createView(arr)], [2, dist.createView(arr)], [3, linear],
         [7, scene.nearPlanes[0]!.createView()], [8, scene.nearPlanes[1]!.createView()],
         ...out.map((t, i): [number, GPUBindingResource] => [4 + i, t.createView()]), ...old.map((t, i): [number, GPUBindingResource] => [9 + i, t.createView()])]);
       const group2 = bg(uL, [[2, { buffer: u }]]);
       return {
-        camera: null, key: '', points: 0, slices: 1, done: 0, lead: 0, need: [0, 0, 0, 0], plane: [0, 0, 1], cuts: CUTS, end: [0, 0, 1], scale: 1, obs, acc, u, froxel, seg, dist, turn,
+        camera: null, key: '', points: 0, slices: 1, done: 0, lead: 0, need: [0, 0, 0, 0], plane: [0, 0, 1], cuts: CUTS, scale: 1, obs, acc, u, froxel, seg, dist,
         froxelBg: bg(host.froxelLayout, [[0, { buffer: obs }], [26, { buffer: acc }], [33, froxel.createView()]]),
         buildBg: bg(buildL, [[0, { buffer: obs }], [1, { buffer: scene.clip }], [6, { buffer: scene.emit }], [9, scene.sampler], [10, { buffer: scene.peak }],
-          [12, dist.createView(arr)], [30, seg.createView(arr)], [34, turn.createView(arr)], [20, scene.starMap.createView()], [21, scene.mapSampler], [26, { buffer: acc }], [31, { buffer: scene.blue }], [32, froxel.createView()]]),
+          [12, dist.createView(arr)], [30, seg.createView(arr)], [20, scene.starMap.createView()], [21, scene.mapSampler], [26, { buffer: acc }], [31, { buffer: scene.blue }], [32, froxel.createView()]]),
         buildU: group2, fillU: group2,
         readBg: read(this.shown, scene.oldPlanes), oldBg: read(scene.oldPlanes, this.shown),
       };
@@ -269,7 +265,7 @@ export class ClosurePages {
 
   destroy(): void {
     for (const t of this.shown) t.destroy();
-    for (const p of [this.front, this.back]) { for (const t of [p.froxel, p.seg, p.dist, p.turn]) t.destroy(); for (const b of [p.obs, p.acc, p.u]) b.destroy(); }
+    for (const p of [this.front, this.back]) { for (const t of [p.froxel, p.seg, p.dist]) t.destroy(); for (const b of [p.obs, p.acc, p.u]) b.destroy(); }
   }
   /** Bytes of the pages and planes. */
   get bytes(): number { return 2 * PLANES * this.pw * this.ph * 12 + 3 * this.w * this.h * 16; }
@@ -291,9 +287,7 @@ export class ClosurePages {
     const reach = R ? 0 : sceneReach(p.camera!, this.discs);
     f.set([R ? 1e-5 : -reach, R ? 40 : reach, +((R > 0 || p.slices > 1 && p.slices < SHORT) && p.points < 4), LIGHT, this.pw, this.ph, DEPTH, this.options.meanDepth ? 1 : 0, ...p.need, obs[36]!, obs[37]!, obs[38]!, obs[29]!], 36);
     new Uint32Array(f.buffer).set([slice, p.slices, 0, p.points], 52);
-    f.set(p.plane, 56); f[59] = this.options.smooth; f.set(this.jitter, 64); f[67] = old;
-    const axis = (c: CameraState) => [...cameraRotationMatrix(c)].slice(6), a = axis(p.camera!), n = axis(now), e = p.end.map((x, i) => x - a[i]!), l = e.reduce((s, x) => s + x * x, 0);
-    f.set(p.end, 60); f[63] = R || l < 1e-10 ? 0 : Math.max(-1.25, Math.min(1.25, e.reduce((s, x, i) => s + x * (n[i]! - a[i]!), 0) / l));
+    f.set(p.plane, 56); f[59] = this.options.smooth; f.set(this.jitter, 60); f[63] = old;
     this.dev.queue.writeBuffer(to.u, 0, f);
   }
   private start(p: Page, camera: CameraState, key: string, points: number, slices: number, obs: Float32Array, uses: CameraState[] = [], lead = 0): void {
@@ -313,7 +307,7 @@ export class ClosurePages {
     o[3]! += m; o[7]! += m; o[24]! += 2 * m; o[25]! += 2 * m; o[11]! *= scale; o[49]! *= scale;
     this.dev.queue.writeBuffer(p.obs, 0, o.buffer as ArrayBuffer, o.byteOffset, o.byteLength);
     this.dev.queue.writeBuffer(p.acc, 16, Float32Array.of(points > 1 ? 0.03 : 0.12)); // the field filter, as in the production march
-    Object.assign(p, { camera, key, points, slices, done: 0, need, scale, lead, end: [...cameraRotationMatrix(uses.at(-1) ?? camera)].slice(6), ...pageJoins(camera, this.discs, this.options.slab) });
+    Object.assign(p, { camera, key, points, slices, done: 0, need, scale, lead, ...pageJoins(camera, this.discs, this.options.slab) });
   }
   private build(pass: GPUComputePassEncoder, p: Page, vt: GPUBindGroup): void {
     const parts = Math.max(1, p.lead);
@@ -326,13 +320,20 @@ export class ClosurePages {
       if (p.lead) { p.done++; return; }
     }
     pass.setBindGroup(0, p.buildBg); pass.setBindGroup(1, vt); pass.setBindGroup(2, p.buildU);
-    if (p.done === p.lead) {
-      pass.setPipeline(this.turnPipe);
-      pass.dispatchWorkgroups(Math.ceil(p.turn.width / 8), Math.ceil(p.turn.height / 8));
-    }
     pass.setPipeline(this.buildPipe);
     pass.dispatchWorkgroups(Math.ceil(this.pw / 16), Math.ceil(Math.ceil(this.ph / 2) / p.slices));
     p.done++;
+  }
+
+  /** March every slice of a started page now, a submit each. */
+  private marchWhole(enc: GPUCommandEncoder, p: Page, camera: CameraState, obs: Float32Array, vt: GPUBindGroup, cut?: () => void): void {
+    for (let s = 0; s < p.slices; s++) {
+      this.writePage(p, camera, obs, s);
+      const pass = enc.beginComputePass();
+      this.build(pass, p, vt);
+      pass.end();
+      cut?.();
+    }
   }
 
   /** The camera of a frame that does not use pages: motion is judged from it. */
@@ -347,7 +348,7 @@ export class ClosurePages {
    * the caller marches, as it does with pages off.
    */
   frame(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, key: string, vt: GPUBindGroup, froxelBg: GPUBindGroup, froxel: GPUTexture, fillBg: GPUBindGroup, nearBg: GPUBindGroup,
-    timestampWrites?: GPUComputePassTimestampWrites): boolean {
+    timestampWrites?: GPUComputePassTimestampWrites, cut?: () => void): boolean {
     const o = this.options, last = this.history.at(-1), first = this.history[0];
     if (!last || !first || !usable(camera, o) || last.width !== camera.width || last.height !== camera.height) { this.reset(); this.note(camera); return false; }
     const jump = closureAge(last, camera, o, this.axes);
@@ -357,19 +358,20 @@ export class ClosurePages {
     // Motion per frame, over the last few frames.
     const ahead = (n: number) => extrapolateCamera(first, camera, n / before);
     this.stats.frames++;
-    const pass = enc.beginComputePass({ timestampWrites });
     if (this.front.key !== key) this.front.camera = null;
     if (this.back.key !== key) this.back.camera = null;
-    if (!this.front.camera || closureAge(this.front.camera, camera, o, this.axes) > 1) {
+    const usablePage = !!this.front.camera && closureAge(this.front.camera, camera, o, this.axes) <= 1;
+    if (!usablePage) {
       // Nothing usable: one whole page of one point, what a moving frame costs without pages.
       const p = this.front;
-      this.start(p, structuredClone(camera), key, 1, 1, obs, [camera, ahead(o.maxFrames)]);
-      this.writePage(p, camera, obs, 0);
-      this.build(pass, p, vt);
+      this.start(p, structuredClone(camera), key, 1, cut ? WHOLE : 1, obs, [camera, ahead(o.maxFrames)]);
+      this.marchWhole(enc, p, camera, obs, vt, cut);
       this.stats.whole++;
       this.moving = false;
       this.back.camera = null; this.old = null;
-    } else {
+    }
+    const pass = enc.beginComputePass({ timestampWrites });
+    if (usablePage) {
       const speed = closureAge(ahead(1), camera, o, this.axes);
       const b = this.back;
       // Abandon a page whose camera the motion no longer passes.
@@ -379,7 +381,7 @@ export class ClosurePages {
         const span = Math.round(Math.min(o.maxFrames, Math.max(o.minFrames, 1 / Math.max(speed, 1e-9))));
         // The first page of a move takes half as long: the one shown meanwhile was not made for it.
         // And no longer than the one shown will last: past that a whole page is marched at once.
-        const left = Math.floor((1 - closureAge(this.front.camera, camera, o, this.axes)) / Math.max(speed, 1e-9));
+        const left = Math.floor((1 - closureAge(this.front.camera!, camera, o, this.axes)) / Math.max(speed, 1e-9));
         const total = Math.max(1, Math.min(this.moving ? span : Math.round(span / 2), left));
         // Its first frames march only its light, and leave the page before it readable to fade from.
         const lead = distant(camera) && total >= 8 ? Math.min(MAX_LEAD, Math.round(total / 8)) : 0, slices = total - lead;
@@ -390,8 +392,8 @@ export class ClosurePages {
       }
       const swap = b.done + 1 === b.lead + b.slices;
       if (swap) {
-        const { camera: c, need, scale, points, slices, plane, cuts, end } = this.front;
-        this.old = distant(camera) && b.lead ? { camera: c, need, scale, points, slices, plane, cuts, end } : null;
+        const { camera: c, need, scale, points, slices, plane, cuts } = this.front;
+        this.old = distant(camera) && b.lead ? { camera: c, need, scale, points, slices, plane, cuts } : null;
         this.fade = 0; this.fades = b.lead + 1;
       }
       // The page before stays readable until the next one writes its first texel.
@@ -475,5 +477,5 @@ export class ClosurePages {
     return distant(p.camera!) && b[0] >= p.need[0]! + 1.01 && b[1] >= p.need[1]! + 1.01 && b[2] <= p.need[2]! - 2.01 && b[3] <= p.need[3]! - 2.01;
   }
 }
-// now, page, cuts, lim, size, need, k_ext, grid, plane, turn, jitter
-const U_FLOATS = 64 + 4 * POINTS;
+// now, page, cuts, lim, size, need, k_ext, grid, plane, jitter
+const U_FLOATS = 60 + 4 * POINTS;

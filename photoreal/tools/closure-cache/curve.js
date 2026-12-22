@@ -17,8 +17,7 @@ for (let r = 0; r < 4; r++) for (const j of r & 1 ? sets.keys().toArray().revers
   }
   Object.assign(pg.options, base, s); pg.frame = own; pg.reset()
   // The first page, as a held camera would have prepared it.
-  await one(0); pg.start(pg.front, structuredClone(pose(0)), d.closureKey, 1, 1, d.obsNow); pg.writePage(pg.front, pose(0), d.obsNow, 0)
-  { const e = dev.createCommandEncoder(), p = e.beginComputePass(); pg.build(p, pg.front, d.vt.bindGroup()); p.end(); q.submit([e.finish()]); await idle() }
+  await one(0); pg.start(pg.front, structuredClone(pose(0)), d.closureKey, 1, 16, d.obsNow); await wholePage(pg.front)
   const n = args.n ?? 80; for (let i = 1; i < n; i++) { const w0 = pg.stats.whole, x = await one(i); acc[j].ms.push(x.ms); acc[j].gpu.push(x.gpu); acc[j].first.push(pg.stats.whole - w0) }
   acc[j].slices = pg.stats.slices; acc[j].points = pg.stats.points
 }

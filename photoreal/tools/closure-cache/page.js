@@ -49,6 +49,7 @@ function poseAt(track, n) {
   if (track === 'script') { const c = structuredClone(flight[anchorPose + n]); return c }
   const c = structuredClone(A)
   if (step.pos) c.flyPos = A.flyPos.map((x, i) => x + n * step.pos[i])
+  else if (args.only) { const m = Math.max(0, n - (args.at ?? 0)), b = Math.min(n, args.at ?? 0), za = b + (args.only === 'az' ? 0 : m); c.azDeg += (b + (args.only === 'az' ? m : 0)) * step.az; c.zoom *= 1 + za * step.zoom; if (c.focalLength_mm) c.focalLength_mm *= 1 + za * step.zoom } // past `at`, only the turn or only the zoom
   else { c.azDeg += n * step.az; c.zoom *= 1 + n * step.zoom; if (c.focalLength_mm) c.focalLength_mm *= 1 + n * step.zoom }
   return c
 }
@@ -144,6 +145,11 @@ function shiftFit(a, b, nx = 6, ny = 4, r = 2, fine = false) {
 }
 // Lanes and clumps, then smooth light: [shift, worst region, rms]
 const shifts = (a, b) => { const f = shiftFit(a, b, 6, 4, 1, true), s = shiftFit(a, b, 6, 4, 12); return { fine: [f.all, f.worst, f.low], smooth: [s.all, s.worst, s.low], fineRegions: f.regions } }
+// Soft patches: the error's mean over 24 px cells; the worst, and the % of cells over 1 level.
+const low = (a, b) => { const s = 24, nx = W / s, ny = Math.floor(H / s), g = new Float64Array(nx * ny * 3); let worst = [0, 0, 0], big = 0, m = 0
+  for (let y = 0; y < ny * s; y++) for (let x = 0; x < W; x++) for (let c = 0, i = 4 * (y * W + x), k = 3 * (Math.floor(y / s) * nx + Math.floor(x / s)); c < 3; c++) g[k + c] += Math.max(-12, Math.min(12, b[i + c] - a[i + c])) / s / s
+  let where; for (let k = 0; k < g.length; k += 3) { const v = Math.max(Math.abs(g[k]), Math.abs(g[k + 1]), Math.abs(g[k + 2])); big += v > 1; if (v > m) { m = v; worst = [g[k], g[k + 1], g[k + 2]].map(z => +z.toFixed(2)); where = [(k / 3 % nx) * s, Math.floor(k / 3 / nx) * s] } }
+  return { worst, where, over1: +(300 * big / g.length).toFixed(2) } }
 // Steps or edges over the whole frame: largest change between neighbouring 8-texel means of the error, down the rows and along the columns.
 function seams(a, b) {
   const row = new Float64Array(H), col = new Float64Array(W)
@@ -241,3 +247,7 @@ async function layerStats(set) { // steps and light by segment
 }
 log('ready', args.view, { inside, D, step, radii: radii.map(x => +x.toPrecision(3)), eyeA, focal: cam.cameraFocalPx(A), near: d.obsNow[50], shift: d.obsNow[26] })
 if (d.closure?.on && !d.pages) await settle(args.track === 'in' ? poseAt('in', 0) : A) // pages are made for the first camera that uses them
+
+// A page marched at once for the scene and camera d.obsNow holds: a submit a slice, as the renderer does.
+async function wholePage(p, points = 1) { for (let i = 0; i < p.slices; i++) { pg_write(p, i); const e = dev.createCommandEncoder(), c = e.beginComputePass(); d.pages.build(c, p, d.vt.bindGroup()); c.end(); q.submit([e.finish()]); await idle() } check() }
+const pg_write = (p, i) => d.pages.writePage(p, p.camera, d.obsNow, i)

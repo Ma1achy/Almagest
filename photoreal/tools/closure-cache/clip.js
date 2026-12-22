@@ -27,6 +27,7 @@ if (args.stop) { // hold still: the page stays up until the mean of 16 replaces 
   const ref = await still(last)
   out.stop = { step: compare(held[0], held[1]), closures: compare(ref, soon), today: compare(ref, today), final: compare(ref, held[1]) }; log('stop', Object.fromEntries(Object.entries(out.stop).map(([k, x]) => [k, [x.p99, +(100 * x.over2).toFixed(2)]])))
   const t = `clip-${args.view}${args.tag ? "-" + args.tag : ""}-${args.track}-${speed}-stop`; await png(t + '-old', today, box); await png(t + '-new', soon, box); await png(t + '-ref', ref, box); await png(t + '-final', held[1], box)
+  if (args.whole !== undefined) await png(t + '-whole-final', held[1]) // the settled still
 }
 pg.frame = () => false
 let pr, pp, pb
@@ -36,8 +37,8 @@ const flick = (a, ra, b, rb) => { let s = 0; for (let i = 0; i < a.length; i++) 
 for (let k = 0; k < n; k++) {
   const p = pose(warm + k); const ref = await still(p), base = await production(p, 1), x = got[k]
   const row = { k, page: compare(ref, x), base: compare(ref, base) }; if (k) { row.flickPage = flick(pp, pr, x, ref); row.flickBase = flick(pb, pr, base, ref); row.jumpPage = jump(pp, pr, x, ref); row.jumpBase = jump(pb, pr, base, ref) }
-  row.shiftPage = shifts(ref, x); row.shiftBase = shifts(ref, base); row.seamPage = seams(ref, x); row.seamBase = seams(ref, base); const sh = z => [z.fine, z.smooth]
-  out.rows.push(row); log(k, sh(row.shiftPage), sh(row.shiftBase), tr[k], [row.page.p99, (100 * row.page.over2).toFixed(2)], [row.base.p99, (100 * row.base.over2).toFixed(2)], 'flicker', row.flickPage?.toFixed(2), row.flickBase?.toFixed(2), 'jump', row.jumpPage, row.jumpBase)
+  row.shiftPage = shifts(ref, x); row.shiftBase = shifts(ref, base); row.seamPage = seams(ref, x); row.seamBase = seams(ref, base); row.lowPage = low(ref, x); row.lowBase = low(ref, base); const sh = z => [z.fine, z.smooth]
+  out.rows.push(row); log(k, sh(row.shiftPage), sh(row.shiftBase), tr[k], [row.page.p99, (100 * row.page.over2).toFixed(2)], [row.base.p99, (100 * row.base.over2).toFixed(2)], 'flicker', row.flickPage?.toFixed(2), row.flickBase?.toFixed(2), 'jump', row.jumpPage, row.jumpBase, 'patch', row.lowPage.worst, row.lowPage.over1, 'today', row.lowBase.worst, row.lowBase.over1)
   const t = `clip-${args.view}${args.tag ? "-" + args.tag : ""}-${args.track}-${speed}-${String(k).padStart(2, '0')}`; await png(t + '-old', base, box); await png(t + '-new', x, box); await png(t + '-ref', ref, box)
   log(k, 'seams', row.seamPage.rows, row.seamPage.cols, 'today', row.seamBase.rows, row.seamBase.cols)
   if (k === (args.whole ?? 0)) { await png(t + '-whole-new', x); await png(t + '-whole-ref', ref); await png(t + '-whole-old', base) }

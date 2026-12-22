@@ -13,12 +13,14 @@ const dist = mkdtempSync(join(T, 'dist-'))
 const cfg = { root, envDir: false, cacheDir: join(T, 'vite'), configLoader: 'runner', logLevel: 'error', build: { outDir: dist, sourcemap: false }, plugins: [{ name: 'cc', enforce: 'pre',
   buildStart() { for (const [f, n] of [['tests/motion-paths.ts', 'motion'], ['src/bench/scenarios.ts', 'scenarios'], ['src/rosse-core/camera.ts', 'cam']]) this.emitFile({ type: 'chunk', id: join(root, f), fileName: 'cc-' + n + '.js', preserveSignature: 'strict' }) },
   // Mean detector flux: shot noise would be counted as error.
-  load(id) { if (!id.endsWith('/photometric/sky-and-lensing.wgsl?raw')) return
-    const a = read(id.split('?')[0], 'utf8'), b = a.replace('observed = detector_image(p_px);', 'observed = filtered.xyz;'); if (a === b) throw Error('detector hook'); return 'export default ' + JSON.stringify(b) } }] }
+  // CC_CELLS: another number of light cells across the view.
+  load(id) { if (process.env.CC_CELLS && id.endsWith('/photometric/dust-volume.ts')) { const a = read(id, 'utf8'), b = a.replace('cells: 48,', `cells: ${process.env.CC_CELLS},`); if (a === b) throw Error('cells hook'); return b }
+    if (!id.endsWith('/photometric/sky-and-lensing.wgsl?raw')) return
+    const a = read(id.split('?')[0], 'utf8'), b = a.replace('observed = detector_image(p_px,filtered.xyz);', 'observed = filtered.xyz;'); if (a === b) throw Error('detector hook'); return 'export default ' + JSON.stringify(b) } }] }
 let server, browser, bad = 0
 try {
   await build(cfg); server = await preview({ ...cfg, preview: { host: '127.0.0.1', port: 0 } })
-  browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
+  browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CC_ARGS ?? '').split(' ').filter(Boolean)] })
   for (const j of jobs) {
     const args = JSON.parse(j), tag = [script.replace('.js', ''), args.view, args.track, args.tag].filter(Boolean).join('-'), t0 = Date.now()
     const p = await browser.newPage({ viewport: { width: 1512, height: 945 }, deviceScaleFactor: 2 })
