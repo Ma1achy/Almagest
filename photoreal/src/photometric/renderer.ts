@@ -125,7 +125,7 @@ import {
   resolveBandWavelengthsUm,
 } from './spectra';
 import {
-  CameraStarfieldRefiner, starInputs,
+  CameraStarfieldRefiner, HELD_CELLS, starInputs,
   type CameraStarfieldStats,
   type OctreeCellDebugBox,
 } from './subsystems/camera-starfield';
