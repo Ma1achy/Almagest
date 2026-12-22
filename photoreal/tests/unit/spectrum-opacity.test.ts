@@ -43,8 +43,8 @@ describe('domain', () => {
 
 describe('photoelectric absorption', () => {
   it('has the published threshold values', () => {
-    near(photoionisation('HI', 13.6), 6.30e-18, 0.01);     // textbook value, recalled
-    near(photoionisation('HeI', 24.59), 7.40e-18, 0.02);   // Samson et al. 1994, 7.40 Mb, recalled
+    near(photoionisation('HI', 13.6), 6.346e-18, 1e-3);     // Verner et al. 1996 photo.dat, evaluated from the file
+    near(photoionisation('HeI', 24.59), 7.435e-18, 1e-3);   // the same file
     near(photoionisation('HeII', 54.42), 6.30e-18 / 4, 0.01);   // Z^-2
     expect(photoionisation('HI', 13.59)).toBe(0);
   });
@@ -58,10 +58,9 @@ describe('photoelectric absorption', () => {
   });
 
   it('gives the standard total at 1 keV', () => {
-    // A wide band about the usual ISM value near 2e-22 cm^2 (recalled from Wilms et al. 2000 Fig. 1).
+    // Wilms, Allen & McCray 2000 (astro-ph/0008425) Fig. 1 reads 1.78e-22 cm^2 there, grains included.
     const total = gasCrossSection(nuOfEv(1000)).photo + bethellBergin(1000, 2);
-    expect(total).toBeGreaterThan(1.6e-22);
-    expect(total).toBeLessThan(2.8e-22);
+    near(total, 1.78e-22, 0.3);
   });
 
   it('jumps only at real edges', () => {
@@ -187,7 +186,7 @@ describe('radio lines', () => {
   it('has the standard 21 cm column and CO coefficients', () => {
     near(1 / (h21OpacityPerColumn(100, 1) * 100), 1.823e18, 0.01);   // N = 1.823e18 Ts int tau dv
     near(coFrequency(1), 115.271e9, 1e-4);
-    near(coEinsteinA(1), 7.203e-8, 5e-3);   // LAMDA database values, recalled
+    near(coEinsteinA(1), 7.203e-8, 5e-3);   // LAMDA (Cloudy c25 data/lamda/co@neufeld.dat)
     near(coEinsteinA(2), 6.910e-7, 5e-3);
   });
   it('shows cold gas in absorption against a warmer background', () => {

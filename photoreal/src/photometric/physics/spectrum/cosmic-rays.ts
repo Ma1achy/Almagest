@@ -54,6 +54,9 @@ export function effectiveProtonFlux(t: number) {
  * Local interstellar electrons plus positrons, m^-2 s^-1 sr^-1 GeV^-1.
  * Bisschoff et al. 2019 Eqs. 12-13 to 100 GeV; above, the slopes and break
  * DAMPE measured (Nature 552, 63: 3.1 to 3.9 at 0.9 TeV), joined in value.
+ * Nothing measures 0.08-1 GeV directly: Voyager stops below it and the Sun
+ * holds it back at Earth. Fermi's local gamma rays prefer 3-10 times fewer
+ * electrons there (Casandjian 2015), 408 MHz radio does not; DESIGN.md sec. 8.
  */
 export function electronLIS(t: number): number {
   const me = MEC2_EV / 1e9;

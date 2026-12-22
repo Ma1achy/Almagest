@@ -18,7 +18,7 @@ export const haloSoftEmissivity = () =>
 /**
  * 4 pi j_nu / (n_e n_H) of hot gas, continuum only (free-free on H and He).
  * Below about 1e7 K the metal lines outshine this; `lineDeficit` says by how
- * much in the 0.5-2 keV band. A line table (AtomDB) replaces it.
+ * much in the 0.5-2 keV band. ElementEmissivity (AtomDB) has them.
  */
 export const hotGasContinuum = (nu: number, T: number) =>
   freeFreeEmissivity(nu, T, 1) + 0.0977 * freeFreeEmissivity(nu, T, 2);

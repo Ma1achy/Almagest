@@ -1,7 +1,28 @@
 # One renderer, 100 Hz to 1e20 eV
 
-Status: design plus CPU physics. Nothing here is wired to the march yet, and
-no march cost below has been measured; costs are operation counts.
+Status: stage 1 is in the renderer; the rest is CPU physics and design. No
+march cost below has been measured; costs are operation counts.
+
+Built in stage 1:
+
+- `session.observeBands([{um, width}, ...])`: any centre and width per channel,
+  100 Hz to 1e20 eV, in any mix. The Observe graph has a centre and a width for
+  each channel. Registered bands still use their own filter curves and tables.
+- Emission: the galaxy's one emission table, averaged over the filter
+  (`anyBandTables`). Past 1 mm it continues as Rayleigh-Jeans starlight,
+  free-free at 8000 K, and thermal plus spinning dust. Below 912 A it is empty.
+- Extinction: dust, plus gas at the solar gas-to-dust ratio, as one number per
+  channel. Free-free absorption is stage 2.
+- `channelNotes` says on screen which emission and absorption a channel lacks,
+  and when a band spans extinctions that differ by more than 2 times, how many
+  parts to split it in. It warns; it does not split by itself.
+- The march's first surface crossing scales with the most opaque channel's
+  extinction over V beyond what dust can reach (`dv_band_depth`). It is 1 for
+  every dust band, so those views do not change. The step rule can read the
+  same function.
+- An ideal view of custom wavelengths has no beam and no photon noise, and
+  exposes each channel by itself. Channels whose light differs by 1e10 could
+  not share a frame otherwise, so colour compares shapes, not power.
 
 ## 1. The setting
 
@@ -26,7 +47,7 @@ optional instrument layer.
 | Gamma, 0.1 GeV-10 TeV | pion decay, bremsstrahlung (both gas x cosmic rays), inverse Compton (radiation x electrons), pulsars | pairs on nuclei; clear below about 1e25 H/cm2 | gas, starlight and dust fields | cosmic rays, pulsars, nucleus |
 | MeV | inverse Compton, bremsstrahlung, 511 keV, 26Al | Compton scattering, which moves photons more than it removes them | gas, young stars | electrons, positron map |
 | Hard X-ray, 10-300 keV | X-ray binaries, nucleus | Compton; metals below 20 keV | stellar mass, star formation | point sources, nucleus |
-| Soft X-ray, 0.1-10 keV | hot gas (mostly metal lines), binaries, supernova remnants, nucleus | photoelectric on H, He, metals in gas and grains; dust scatters into halos 360"/E(keV) wide | gas and dust | hot gas, sources, line table |
+| Soft X-ray, 0.1-10 keV | hot gas (mostly metal lines), binaries, supernova remnants, nucleus | photoelectric on H, He, metals in gas and grains; dust scatters into halos 360"/E(keV) wide | gas and dust | hot gas, sources |
 | Extreme UV, 13.6-100 eV | hot stars, hot gas | H and He photoionisation: 100-400 times the V extinction | gas | stellar spectra below 912 A |
 | UV to infrared | as now | as now, unchanged | all | - |
 | Submillimetre | dust | dust (kappa ~ lambda^-1.68) | dust | - |
@@ -104,7 +125,7 @@ All share the march; each is a coefficient per channel times a density.
 | Pion decay, bremsstrahlung | n_H x cosmic-ray(R, z) x coefficient | two radial rows, one height |
 | Synchrotron | electrons(R, z) x B^p; p from the CPU spectrum | field: three radial rows and a height |
 | Inverse Compton | electrons(R, z) x (CMB + light field) | reuses the light froxels |
-| Hot gas | n_e^2 x Lambda(band, T) | an analytic halo; bubbles where young clusters are |
+| Hot gas | n_e n_H x Lambda(band, T) from `ElementEmissivity` | an analytic halo; bubbles where young clusters are |
 | 21 cm, CO | n x profile(v - v_los) with opacity | none; v_los from the rotation curve |
 | Binaries, pulsars, remnants, nucleus | points and small shells | the point-source pass and existing primitives |
 
@@ -131,9 +152,11 @@ lambda^2.2; not modelled), and X-ray dust halos are part of the scene.
 
 Real instruments are optional presets on the same layer: a beam (Fermi-LAT
 0.8 deg at 1 GeV, 3.5 deg at 100 MeV; eROSITA 26"; Chandra 0.5"; a VLA-like
-array 1.4-46" at 21 cm), then photon counts. Noise is Poisson on counts for
+array 1.3-46" at 1.5 GHz), then photon counts. Noise is Poisson on counts for
 gamma and X-ray and radiometer noise (T_sys / sqrt(bandwidth x time)) for
-radio. Beam figures are from memory: check each when its preset is written.
+radio. Checked against the observatories' pages: LAT below 3.5 deg at
+100 MeV and 0.15 deg above 10 GeV, Chandra 0.5", VLA 1.3-46". Not found in a
+readable source, so still from memory: LAT at 1 GeV and eROSITA.
 
 Counts for this galaxy at 1 Mpc, spread evenly over a 15 kpc disc, one e-fold
 of bandwidth, 1 m2 of perfect collector (sum of section 8's flat model):
@@ -159,12 +182,12 @@ radio the galaxy is 39 Jy at 21 cm and noise per beam is
 |---|---|
 | UV to 1 mm | measured; the renderer's own calibrated tables, untouched |
 | 1 mm-1 cm | dust slope measured to 10 %; spinning dust amplitude measured, spectral width assumed |
-| 408 MHz | local emission gives 12.7 K at the pole; the measured Galactic part is about 9-14 K |
+| 408 MHz | local emission gives 12.7 K at the pole. The map has 18.6 K (north) and 20.9 K (south) within 10 deg of the poles; less 2.7 K CMB and 3-6 K extragalactic, 10-15 K. The extragalactic part is recalled, and one published fit is twice as large |
 | 21 cm, CO | atomic constants exact; excitation temperatures are the scene's |
 | 1-30 MHz | theory; turnover at 2 MHz against 3-5 MHz measured over the whole sky |
 | Below 1 MHz | theory only |
 | 13.6-100 eV | absorption measured in the laboratory; almost no sky data, since the ISM is opaque |
-| 0.1-10 keV | absorption from published fits; hot-gas brightness is an input; X-ray sky maps not compared |
+| 0.1-10 keV | absorption from published fits, 13 % above Wilms et al. 2000 at 1 keV; hot-gas lines from AtomDB; X-ray sky maps not compared |
 | 10 keV-30 MeV | theory, with the binaries' totals as input |
 | 50 MeV-50 GeV | compared with Fermi-LAT's emissivity per atom: 80 % too bright at 93 MeV, 20 % at 0.5 GeV, within 10 % near 0.9 GeV, 25-35 % too faint at 2-40 GeV |
 | 1 TeV-1 PeV | theory. LHAASO sees about 3 times the usual hadronic prediction toward the inner galaxy; not reproduced |
@@ -187,16 +210,31 @@ known well, so there are two runs: flat to 20 kpc, and falling by e in 3 kpc.
 | Bremsstrahlung 0.1-100 GeV | 0.88e38 (0.46-1.08) | 6.5 x | 3.2 x |
 | All gamma 0.1-100 GeV | 9.12e38 (6.7-10.3) | 2.5 x | 1.4 x |
 | Binaries 2-10 keV | 2.7e39 | 0.96 x (an input) | |
-| Hot gas 0.5-2 keV | 0.8-5e39 | 0.003 x | |
+| Hot gas 0.5-2 keV | 2.5e39 (0.8-5) | 0.16 x | 0.16 x |
 
 Disagreements that stand:
 
-- **Bremsstrahlung is about 3 times too bright** even with the falling disc,
-  and too bright locally. Its cross-section conserves energy to 1 %, so the
-  low-energy electron spectrum (or its use across the whole galaxy) is
-  suspect. The published totals use older spectra than the Voyager 1 fit here.
-- **Hot gas is 400 times too faint.** Two causes: no metal lines (58 times,
-  a missing data table) and no bulge or dense centre.
+- **Bremsstrahlung is about 3 times too bright: the electrons between 0.1 and
+  3 GeV are the cause.** Divided by pion decay, which cancels gas mass and
+  cosmic-ray map, it is 0.42 here against 0.136 published. The formula was
+  checked against the paper and the cross-section conserves energy to 1 %.
+  Replacing only the electrons by those Casandjian (2015) fitted to Fermi's
+  local gamma rays gives 0.147; injecting Strong et al.'s own electrons into a
+  one-zone galaxy gives 0.20-0.30 of our level (primaries only; theirs is 0.22).
+  Our spectrum (Bisschoff et al. 2019) is 10 times theirs at 0.1 GeV, 2.7 at
+  1 GeV and equal at 35 GeV. No detector sees that gap directly: Voyager stops
+  near 80 MeV, and at Earth the Sun holds these particles back. The evidence
+  conflicts: Fermi's local emissivity wants the fewer electrons, but with them
+  the 408 MHz sky at the pole is 6 K, not 10-15 K, for this field and halo.
+  Nothing was changed. The choice belongs to stage 3, with the field.
+- **Hot gas is 6 times too faint over the galaxy; its lines are no longer
+  missing.** At the local halo's 2.2e6 K the table gives 1.08 times the
+  emissivity implied by Henley & Shelton's brightness and emission measure,
+  with the scene's abundances and nothing adjusted (0.78 with Asplund 2021
+  solar, 1.28 with Anders & Grevesse 1989). They fitted that emission measure
+  with a plasma model of the same family, so this checks our table and units,
+  not the sky. What remains is geometry: only the local layer is counted, with
+  no bulge and no bubbles.
 - **The falling disc is not a fit.** It was tried as a bracket and happens to
   match; choosing it for that reason would be tuning.
 - Ionising photons: 1.5e53/s in the scene against 3.2e53 published, so
@@ -228,18 +266,51 @@ where they must be dark. In clear bands (radio, gamma) rays never end early,
 so those views cost what the galaxy costs with no opaque dust; that, not the
 arithmetic, is the likely budget risk and should be measured first.
 
-## 10. Data worth downloading (nothing has been)
+## 10. The element table
 
-| File | Source | Size | Buys |
-|---|---|---|---|
-| `kext_albedo_WD_MW_3.1_60_D03.all`, `_4.0A_40_`, `_5.5A_30_` | B. Draine, Princeton | not checked | one grain model through X-ray and to 1 cm; replaces the joins at 912 A and 1 mm |
-| CHIANTI or AtomDB (APEC) line emissivities | chiantidatabase.org, atomdb.org | not checked; probably the largest | hot-gas lines: the biggest error here |
-| `gauntff.dat` | van Hoof et al. 2014, Cloudy site | not checked | Gaunt factor to better than 0.1 % instead of 2 % |
-| Verner & Yakovlev 1995 `table1.dat`; Verner 1996 `photo.dat` | University of Kentucky | 129 kB; 18 kB | metal edges by element, so abundances can vary |
-| Stellar spectra below 912 A (e.g. a hot-star atmosphere grid) | to be chosen | not checked | extreme-UV stars, now zero |
-| Fermi-LAT diffuse map, eROSITA all-sky maps, Haslam 408 MHz | NASA FSSC, MPE, NASA LAMBDA | not checked | sky comparisons for gamma, X-ray and radio |
+`data/element-emissivity.u16`, 2.9 MB (2.1 MB compressed): 30 elements, H to
+Zn, by 51 temperatures (1e4-1e9 K, 0.1 dex) by 945 photon energies (1 mm to
+200 keV, 2 % wide), lines plus continuum, per n_e n_H at abundance 1.
+`elementWeights` takes the scene's ten elements and keeps the others at their
+solar ratio to iron. `ElementEmissivity.channel(passband)` returns 51 numbers.
 
-Known gaps not on that list: spectra of remnants, pulsars and the nucleus;
+- Source: AtomDB 3.1.3; cobalt lines from CHIANTI 11.0.2; free-free below
+  1.5 eV from van Hoof et al. 2014. At the 1.5 eV join AtomDB is 1.00 times
+  free-free for hydrogen at 1e8 K, 1.06 at 1e6 K and 1.46 at 1e5 K, where the
+  recombination light left out below the join matters.
+- Li, Be, B and Cu have continuum and unresolved lines only. Left out:
+  gallium and beyond (NIST lists their wavelengths, but no source here has
+  collision rates), and molecules.
+- CHIANTI over AtomDB, lines, solar mix: 0.86-0.96 at 0.5-2 keV between 3e5
+  and 1e8 K; 0.91-0.92 at 2-10 keV above 4e6 K; 0.64-1.5 at 0.1-0.5 keV above 3e5 K; up to
+  2.0 at 13.6-100 eV near 2e6 K, where iron ions of the two ionisation
+  balances differ. For C N O Ne Mg Si S Fe, in bands where each shines, the
+  middle 80 % of ratios are 0.81-1.19. Rarer elements scatter far more:
+  CHIANTI lacks many of their ions. CHIANTI was solved here at low density
+  without proton excitation, so part of the spread is that solver.
+- Against NIST, 94-100 % of the strong-line light of He, C, N, O, Ne, Na, Al,
+  Si, S and Fe has a line of the same ion within 0.3 %. Ca, Cl and V: 33-39 %.
+- Assumes ionisation equilibrium and thin gas. Filters narrower than 2 % see
+  bin averages. Gas lit by stars stays with the nebular tables.
+- March cost: none if the hot gas has one temperature (three uniforms).
+  Otherwise one filtered read of a 51-texel table per dense step. Not wired.
+
+## 11. Checks against downloaded tables
+
+| Value | Result |
+|---|---|
+| H, He, He+ photoionisation | equal to Verner et al. 1996 `photo.dat` at six energies |
+| CO(1-0), (2-1) transition rates | equal to LAMDA |
+| Emission measure to the pole | 1.406 (Hill et al. 2008) |
+| Gaunt factors | 1.3 % mean difference from the full table; worst where kT is relativistic and h nu = 100 kT |
+| Dust, 0.1 um to 9 mm | within 3 % of Draine's D03 file |
+| Dust, 0.012-0.05 um | 1.4-1.6 times D03; gas dominates there |
+| Dust, 1-10 keV | 0.88 times D03 |
+
+Replacing the dust joins below 912 A by the D03 file is a small open task.
+Still to choose: stellar spectra below 912 A, and sky maps for gamma and X-ray.
+
+Known gaps: spectra of remnants, pulsars and the nucleus;
 511 keV and 26Al are not in the total spectrum; pair opacity on the galaxy's
 own infrared light and on the extragalactic background is not in
 `channelTransport`; nor is the plasma cutoff.

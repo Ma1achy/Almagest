@@ -2,12 +2,17 @@
 // band luminosities against published ones, one plot, and lines of sight from
 // the Sun.
 //   node tools/spectrum/run.mjs tools/spectrum/milky-way.ts <output directory>
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { findScenario } from '../../src/photometric/presets';
 import { MILKY_WAY } from '../../src/photometric/milky-way';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { synchrotronEmissivity } from '../../src/photometric/physics/spectrum/cosmic-rays';
-import { KPC, MSUN, MP, PC, brightnessK, evOfNu, nuOfEv, nuOfUm, umOfNu } from '../../src/photometric/physics/spectrum/domain';
+import { composition } from '../../src/photometric/physics/abundances';
+import { params as calibration } from '../../src/photometric/physics/data/params';
+import { topHat } from '../../src/photometric/physics/spectrum/band';
+import { bremsEmissivity, electronLIS, pionEmissivity, synchrotronEmissivity } from '../../src/photometric/physics/spectrum/cosmic-rays';
+import { KPC, MSUN, MP, PC, brightnessK, evOfNu, integrateLog, nuOfEv, nuOfUm, umOfNu } from '../../src/photometric/physics/spectrum/domain';
+import { ElementEmissivity, elementWeights } from '../../src/photometric/physics/spectrum/element-emissivity';
+import { HALO_GAS, haloSoftEmissivity, hotGasContinuum } from '../../src/photometric/physics/spectrum/sources';
 import { freeFreeOpacity } from '../../src/photometric/physics/spectrum/freefree';
 import { MW_COSMIC_RAYS, bandPower, galaxySpectrum, type Component } from '../../src/photometric/physics/spectrum/galaxy-spectrum';
 import { gaussianProfile, h21OpacityPerColumn } from '../../src/photometric/physics/spectrum/lines';
@@ -87,11 +92,11 @@ function plot(s: ReturnType<typeof galaxySpectrum>) {
     const right = c.lo === eV(1e8);
     text(right ? X(c.hi) + 8 : xm, right ? y + 5 : y - 10, LABEL[c.name] ?? '', 12, '#191919', right ? 'start' : 'middle');
   }
-  text(L, HT - 22, 'Grey band: sum. Hot gas here has no metal lines, so it lies far below its published bar. Cosmic rays are flat outside the Sun\'s radius; if they fall, radio and gamma halve. Numbers and sources: milky-way-spectrum.json.', 13);
+  text(L, HT - 22, 'Grey band: sum. Hot gas is the local layer only, with no bulge, so it lies below its published bar. Cosmic rays are flat outside the Sun\'s radius; if they fall, radio and gamma halve. Numbers and sources: milky-way-spectrum.json.', 13);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${HT}" viewBox="0 0 ${W} ${HT}" font-family="Helvetica, Arial, sans-serif">${o.join('\n')}</svg>`;
 }
 
-/** Emission measure of the ionised layer to the pole, cm^-6 pc: a typical H-alpha survey value, recalled and not looked up. */
+/** Emission measure of the ionised layer to the pole, cm^-6 pc: WHAM's lognormal centre, 1.406 (Hill et al. 2008, arXiv:0805.0155, Table 1). */
 const POLE_EM = 1.4;
 
 /** From the Sun: columns through the scene's gas toward the centre and the pole, and what they do to light. */
@@ -144,12 +149,34 @@ function linesOfSight(params: Parameters<typeof galaxySpectrum>[0]) {
   };
 }
 
+/**
+ * Why bremsstrahlung is bright: the ratio to pion decay needs no gas mass or
+ * cosmic-ray map. Strong et al. 2010 have 0.136. The second spectrum is the
+ * one Casandjian 2015 (arXiv:1506.00047, sec. 9.3 and Table 4) fitted to
+ * Fermi's local gamma rays; both use the same cross-section here.
+ */
+function electronCheck() {
+  const gamma = (t: number) => 380 * (t + (t + 4) ** -0.5) ** -3.22;
+  const power = (q: (e: number) => number) => integrateLog((e) => e * q(e), 0.1, 100, 60);
+  const pion = power(pionEmissivity);
+  return { voyagerPamela: power((e) => bremsEmissivity(e)) / pion, fermiLocalGas: power((e) => bremsEmissivity(e, gamma)) / pion,
+    fluxRatioAt: [0.1, 0.3, 1, 3, 10].map((t) => [t, electronLIS(t) / gamma(t)]) };
+}
+
 export function main([out]: string[]) {
   if (!out) throw new Error('give an output directory');
   mkdirSync(out, { recursive: true });
   const params = findScenario('milky_way')!.params;
   const n = 420, nus = Array.from({ length: n }, (_, i) => 1e5 * (eV(1e18) / 1e5) ** (i / (n - 1)));
-  const flat = galaxySpectrum(params, nus), falling = galaxySpectrum(params, nus, { ...MW_COSMIC_RAYS, rScaleOuter: 3 });
+  const file = readFileSync('src/photometric/physics/data/element-emissivity.u16');
+  const table = new ElementEmissivity(new Uint16Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.length)),
+    elementWeights(composition(calibration.solarOH, 'ionised', 1e-3, 0)));
+  const step = Math.log(nus[1]! / nus[0]!);
+  // Averaged over one step of the plot, so that no line falls between two points.
+  const hot = (nu: number) => evOfNu(nu) > 1.24e-3 && evOfNu(nu) < 1.8e5 ? table.mean(topHat(umOfNu(nu), step), HALO_GAS.T) : hotGasContinuum(nu, HALO_GAS.T);
+  const flat = galaxySpectrum(params, nus, MW_COSMIC_RAYS, hot), falling = galaxySpectrum(params, nus, { ...MW_COSMIC_RAYS, rScaleOuter: 3 }, hot);
+  console.log('0.5-2 keV emissivity over measured', table.power(500, 2000, HALO_GAS.T) / haloSoftEmissivity());
+  console.log('bremsstrahlung over pion decay, 0.1-100 GeV, per atom', electronCheck());
   const rows = CHECKS.map((c) => {
     const at = (s: typeof flat) => bandPower(s, c.comps, c.lo, c.hi, c.which);
     return { band: c.name, model: at(flat), modelFallingOuterDisc: at(falling), published: c.pub, range: c.range, ratio: at(flat) / c.pub, ratioFalling: at(falling) / c.pub, source: c.source, isInput: !!c.input };

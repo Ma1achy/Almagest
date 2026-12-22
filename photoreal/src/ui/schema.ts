@@ -18,6 +18,8 @@ import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merge
 import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from '../photometric/presets';
 import { REGISTERED_BANDS } from '../photometric/spectra';
 import { PHYSICAL_CAMERA_PRESETS, resolveCameraPresetForState } from '../photometric/camera-optics';
+import { CENTRE_UM, DEFAULT_BAND_SIGMA } from '../photometric/physics/spectrum/passband';
+import type { ChannelChoice } from '../session/renderer-session';
 import { regimeLabelForWavelength } from '../session/defaults';
 import { viewpoints } from './viewpoints';
 
@@ -392,6 +394,16 @@ export function createSchema(session: RendererSession, actions: {
         session.customBands[i] = String(value);
         session.applySurveyPreset('custom_bands');
       }});
+    // Any centre and width per channel, in any mix.
+    const channel = (patch: Partial<ChannelChoice>) => session.observeBands([0, 1, 2].map((k) => ({
+      um: obs.bandWavelengthsUm[k]!, width: obs.bandWidths?.[k] ?? null, ...(k === i ? patch : {}),
+    })) as [ChannelChoice, ChannelChoice, ChannelChoice]);
+    add('lambda' + name[0], name + ' centre', {visibleWhen: () => obs.surveyPreset === 'custom_lambda', logarithmic: true, unit: 'µm', range: [1e-18, 1e12, 1e-20],
+      read: () => obs.bandWavelengthsUm[i]!, write: v => channel({um: Math.min(Math.max(Number(v), CENTRE_UM[0]), CENTRE_UM[1])}),
+      caption: () => regimeLabelForWavelength(obs.bandWavelengthsUm[i]!), help: 'Centre wavelength of the ' + name.toLowerCase() + ' channel alone.'});
+    add('width' + name[0], name + ' width', {visibleWhen: () => obs.surveyPreset === 'custom_lambda', logarithmic: true, unit: 'e-folds', range: [.001, 4, .001],
+      read: () => obs.bandWidths?.[i] ?? DEFAULT_BAND_SIGMA * 2.355, write: v => channel({width: Number(v)}),
+      help: 'Top-hat width in ln(wavelength). Until it is set the filter is a 14 % Gaussian.'});
   });
 
   const instrument = () => PHYSICAL_CAMERA_PRESETS[resolveCameraPresetForState(

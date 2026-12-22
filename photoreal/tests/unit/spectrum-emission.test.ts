@@ -50,8 +50,9 @@ describe('electron emission', () => {
   });
 
   it('gives the measured brightness of the radio sky at the pole', () => {
-    // Haslam et al. 408 MHz, range recalled and not looked up: about 17-20 K near
-    // the poles, less 2.7 K CMB and 3-6 K extragalactic, leaves 9-14 K. The halo is 4 kpc.
+    // Haslam 408 MHz (Remazeilles et al. 2014 map) within 10 deg of the poles: 18.6 K north,
+    // 20.9 K south. Less 2.7 K CMB and 3-6 K extragalactic (recalled; ARCADE's fit is about
+    // 12 K) leaves 10-15 K. The halo is 4 kpc.
     let i = 0;
     for (let j = 0; j < 40; j++) {
       const z = (j + 0.5) * 0.1, b = Math.hypot(5e-6 * Math.exp(-z / 4), 3e-6 * Math.exp(-z));
