@@ -111,6 +111,16 @@ export function closureAge(a: CameraState, b: CameraState, o: ClosureOptions, ax
   return Math.max(turn / allow, Math.abs(Math.log(scale(a) / scale(b))) / o.maxZoom);
 }
 
+/**
+ * Frames to spread a page over: `want`, or fewer if the page shown, made for camera `shown`, is too old before that.
+ * Its age falls until the motion passes its camera, then grows.
+ */
+export function buildFrames(want: number, shown: CameraState, ahead: (n: number) => CameraState, o: ClosureOptions, axes: readonly (readonly number[])[] = []): number {
+  let n = Math.max(1, want);
+  while (n > 1 && closureAge(shown, ahead(n), o, axes) > 1) n--;
+  return n;
+}
+
 /** The camera's part of the observation uniform (view_projection.wgsl ObsUniform). */
 export function writeObsCamera(f: Float32Array, camera: CameraState): void {
   const r = cameraRotationMatrix(camera), { origin, shift, eye } = cameraFrame(camera), focal = cameraFocalPx(camera);
@@ -381,8 +391,7 @@ export class ClosurePages {
         const span = Math.round(Math.min(o.maxFrames, Math.max(o.minFrames, 1 / Math.max(speed, 1e-9))));
         // The first page of a move takes half as long: the one shown meanwhile was not made for it.
         // And no longer than the one shown will last: past that a whole page is marched at once.
-        const left = Math.floor((1 - closureAge(this.front.camera!, camera, o, this.axes)) / Math.max(speed, 1e-9));
-        const total = Math.max(1, Math.min(this.moving ? span : Math.round(span / 2), left));
+        const total = buildFrames(this.moving ? span : Math.round(span / 2), this.front.camera!, ahead, o, this.axes);
         // Its first frames march only its light, and leave the page before it readable to fade from.
         const lead = distant(camera) && total >= 8 ? Math.min(MAX_LEAD, Math.round(total / 8)) : 0, slices = total - lead;
         const points = Math.min(o.maxPoints, Math.max(1, Math.round(slices * o.share)));

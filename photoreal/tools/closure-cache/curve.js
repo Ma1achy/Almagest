@@ -4,7 +4,7 @@ const qs = dev.createQuerySet({ type: 'timestamp', count: 2 }), res = dev.create
 const T = { querySet: qs, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 }
 await settle(pose(0)); await meter(pose(0))
 const stamp = [] // wall clock at the end of every frame, to set beside other users of the GPU
-let timed = false; const own = (...a) => { const r = use.call(pg, ...a, T); timed ||= r; return r }
+let timed = false; const own = (...a) => { const r = use.call(pg, ...a.slice(0, 9), T, a[10]); timed ||= r; return r }
 async function one(i) { timed = false; o.opticalFrame = null; const t = performance.now(); frame(pose(i)); await idle(); const ms = performance.now() - t; stamp.push([Date.now(), +ms.toFixed(1)]); check()
   let gpu = null; if (timed) { const e = dev.createCommandEncoder(); e.resolveQuerySet(qs, 0, 2, res, 0); e.copyBufferToBuffer(res, 0, rb, 0, 16); q.submit([e.finish()]); await rb.mapAsync(1); const x = new BigUint64Array(rb.getMappedRange()); gpu = Number(x[1] - x[0]) / 1e6; rb.unmap() } return { ms, gpu } }
 const q3 = a => { a = a.filter(x => x !== null).sort((x, y) => x - y); return a.length ? [a[a.length >> 1], a[Math.floor(a.length * .95)], a.at(-1)].map(x => +x.toFixed(1)) : null }

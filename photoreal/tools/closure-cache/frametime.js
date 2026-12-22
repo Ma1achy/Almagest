@@ -4,7 +4,7 @@ const pg = d.pages, use = pg.frame, speed = args.v ?? 1, n = args.block ?? 64, p
 const qs = dev.createQuerySet({ type: 'timestamp', count: 2 }), res = dev.createBuffer({ size: 256, usage: 516 }), rb = dev.createBuffer({ size: 256, usage: 9 })
 const T = { querySet: qs, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 }
 await settle(pose(0)); await meter(pose(0))
-let timed = false; const orig = (...a) => { const r = use.call(pg, ...a, T); timed ||= r; return r }
+let timed = false; const orig = (...a) => { const r = use.call(pg, ...a.slice(0, 9), T, a[10]); timed ||= r; return r }
 async function one(i) { timed = false; o.opticalFrame = null; const t = performance.now(); frame(pose(i)); const cpu = performance.now() - t; await idle(); const ms = performance.now() - t; check()
   let gpu = null; if (timed) { const e = dev.createCommandEncoder(); e.resolveQuerySet(qs, 0, 2, res, 0); e.copyBufferToBuffer(res, 0, rb, 0, 16); q.submit([e.finish()]); await rb.mapAsync(1); const x = new BigUint64Array(rb.getMappedRange()); gpu = Number(x[1] - x[0]) / 1e6; rb.unmap() }
   return { ms, cpu, gpu } }
