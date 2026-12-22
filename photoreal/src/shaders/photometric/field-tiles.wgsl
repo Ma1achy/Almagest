@@ -46,7 +46,11 @@ fn tiled_field(id: vec3u, tid: u32) -> vec3f {
     if (i<b.y) { candidates[tid] = cone_source(base,header,b.x+i); }
     workgroupBarrier();
     for (var j=0u; j<16u && start+j<myBin.y; j++) {
-      sum += cone_light(candidates[slot*16u+j],pixel,pitch);
+      // Test the support before copying the whole source.
+      let at = slot*16u+j;
+      let delta = pixel-candidates[at].pos.xy;
+      let reach = candidates[at].axes.w;
+      if (dot(delta,delta) < reach*reach) { sum += cone_light(candidates[at],pixel,pitch); }
     }
     workgroupBarrier();
   }

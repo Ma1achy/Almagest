@@ -327,7 +327,8 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
       bytes: pyramidLayers.reduce((s, p) => s + p.bytes, 0),
     };
   }
-  const step = n - 2 * r;
+  // Whole 4x4 metering blocks per tile (telescope-meter.wgsl).
+  const step = (n - 2 * r) & ~3;
   const bytes = (n / 2 + 1) * n * 8;
   const pinhole: number[][] = [];
   const slots: number[][] = [];

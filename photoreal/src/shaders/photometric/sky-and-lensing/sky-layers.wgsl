@@ -102,12 +102,17 @@ fn star_counts(latitude:f32) -> array<f32,6> {
   let mid = array<f32,6>(155,525,1350,2050,3100,4600);
   let high = array<f32,6>(81,281,719,1101,1694,2967);
   var counts:array<f32,6>;
-  for(var i=0;i<6;i++) {
-    let disc = smoothstep(0.,1.,clamp((latitude-26.1)/14.,0.,1.));
-    counts[i] = mix(mix(low[i],mid[i],disc),high[i],smoothstep(40.1,68.6,latitude));
-  }
+  for(var i=0;i<6;i++) { counts[i] = count_at(latitude,low[i],mid[i],high[i]); }
   return counts;
 }
+
+fn count_at(latitude:f32, low:f32, mid:f32, high:f32) -> f32 {
+  let disc = smoothstep(0.,1.,clamp((latitude-26.1)/14.,0.,1.));
+  return mix(mix(low,mid,disc),high,smoothstep(40.1,68.6,latitude));
+}
+
+// The last cumulative count alone, which rejects most lattice sites.
+fn star_count_total(latitude:f32) -> f32 { return count_at(latitude,23906,4600,2967); }
 
 fn star_magnitude(rank:f32, counts:array<f32,6>) -> f32 {
   let edges = array<f32,6>(14,16,18,19,20,21);
@@ -126,7 +131,7 @@ fn foreground_stars(dir:vec3f,pitch:f32,seed:u32) -> vec3f {
   // A fixed sphere and random density rank keep positions stationary
   // through camera, latitude and exposure edits.
   let radius = 13000.;
-  let counts = star_counts(u_sky.wave_and_flags.w);
+  let most = 2.*star_count_total(u_sky.wave_and_flags.w);
   let per_degree = radius*radius/3282.80635;
   let pos = dir*radius;
   let extent = 3.25*pitch;
@@ -140,7 +145,7 @@ fn foreground_stars(dir:vec3f,pitch:f32,seed:u32) -> vec3f {
       for (var x=lo.x; x<=hi.x; x++) {
         let h = pcg3d_voxel(x,y,z,seed+3u*821u);
         let rank = u32_to_u01(h.x)*per_degree;
-        if (rank>=2.*counts[5]) { continue; }
+        if (rank>=most) { continue; }
         let a = pcg3d_sky(h.x,h.y,h.z);
         let q = vec3f(f32(x),f32(y),f32(z))+vec3f(u32_to_u01(h.y),u32_to_u01(h.z),u32_to_u01(a.x));
         let r = length(q);
@@ -149,7 +154,7 @@ fn foreground_stars(dir:vec3f,pitch:f32,seed:u32) -> vec3f {
         let delta = (dir-centre)*206264.806;
         let dist = dot(delta,delta);
         if (dist>extent*extent) { continue; }
-        let mag = star_magnitude(rank,counts);
+        let mag = star_magnitude(rank,star_counts(u_sky.wave_and_flags.w));
         let l = max(vec3f(.1),u_sky.band_lambdas_mode.xyz);
         let c = 14388.0/(3000.+4800.*pow(u32_to_u01(a.z),1.+smoothstep(14.,23.,mag)));
         let colour = pow(vec3f(.64)/l,vec3f(3))*(exp(c/.64)-1.0)/(exp(vec3f(c)/l)-1.0);
@@ -188,6 +193,11 @@ fn cone_light(hit:ConeSource, pixel:vec2f, pitch:f32) -> vec3f {
   let profile = field_profile(uv,source.w*pos.z,hit.shape,pitch,axes.z);
   return (1.-smoothstep(.8,1.,d2))*pos.z*pos.z*source.rgb*profile;
 }
+
+// One colour for the whole frame. The fused scene pass shares it across a
+// workgroup; elsewhere each pixel evaluates it.
+var<private> web_colour_here: vec4f;
+fn web_colour() -> vec3f { return k_corrected_3band_rgb(0.85, 0u) * 0.00065; }
 
 // The fused scene pass computes the tiled field in the same invocation;
 // the separate scene pass reads it from the borrowed telescope plane.
@@ -487,7 +497,8 @@ fn scene_background_sky(
     let web_mid = eval_cosmic_web_3d(hit_web_mid.u_dir, seed ^ 0x50607080u);
 
     let void_sky = vec3<f32>(0.00004, 0.00004, 0.00005) * min(dens, 0.45);
-    let web_col = k_corrected_3band_rgb(0.85, 0u) * 0.00065;
+    var web_col = web_colour_here.xyz;
+    if (web_colour_here.w == 0.) { web_col = web_colour(); }
     // Linearly responsive deep-field density with smooth C1 ramp near 0 (dens_raw == 0 => exact 0.000 pitch-black!)
     let dens_eff = dens_raw * smoothstep(0.0, 0.06, dens_raw);
     i_bg = void_sky + web_col * (pow(0.45 * web_inf + 0.55 * web_mid, 1.65) * min(dens_eff, 1.35));

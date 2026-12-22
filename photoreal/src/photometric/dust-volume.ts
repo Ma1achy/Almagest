@@ -83,9 +83,10 @@ function defaultKernelSplit(): boolean {
   if (typeof location === 'undefined') return true;
   return new URLSearchParams(location.search).get('kernelSplit') !== '0';
 }
-/** Star map texels a side and the light-group regions' column grid (stellar-source.wgsl SS_MAP, SS_COLS). */
+/** Star map texels a side (stellar-source.wgsl SS_MAP). */
 export const SS_MAP = 1024;
-export const SS_COLS = 256;
+/** Catalogue slices of the spectra pass (stellar-spectra.wgsl SLICES). */
+export const SPECTRA_SLICES = 32;
 /**
  * Frames in the march's running mean (one Halton cycle). Each samples every
  * segment at a jittered point and the ray at a jittered point of its 2x2
@@ -136,12 +137,14 @@ export class DustVolume {
   private mapSampler: GPUSampler | null = null;
   /** The map must be refilled (its pattern or extent changed). */
   private mapDirty = true;
-  private columnKeys!: GPUBuffer;
+  private modelKeys!: GPUBuffer;
   private mapHalf = 0;
-  /** Per column of the galaxy box: band luminosity and moments (light-group regions). */
-  private columns: GPUBuffer | null = null;
-  private sourcePipes: { check: GPUComputePipeline; map: GPUComputePipeline; mip: GPUComputePipeline; columns: GPUComputePipeline; regions: GPUComputePipeline } | null = null;
-  private sourceBgs: { check: GPUBindGroup; map: GPUBindGroup; mips: GPUBindGroup[]; columns: GPUBindGroup; regions: GPUBindGroup } | null = null;
+  /** Per light-group region and population: volume integral and moments. */
+  private basis: GPUBuffer | null = null;
+  private partialSums: GPUBuffer | null = null;
+  private spectraMergePipe: GPUComputePipeline | null = null;
+  private sourcePipes: { check: GPUComputePipeline; map: GPUComputePipeline; mip: GPUComputePipeline; basis: GPUComputePipeline; regions: GPUComputePipeline } | null = null;
+  private sourceBgs: { check: GPUBindGroup; map: GPUBindGroup; mips: GPUBindGroup[]; basis: GPUBindGroup; regions: GPUBindGroup } | null = null;
   private spectraLayout: GPUBindGroupLayout | null = null;
   private spectraBg: GPUBindGroup | null = null;
   private clipBuf: GPUBuffer | null = null;
@@ -354,12 +357,16 @@ export class DustVolume {
     const buf = (binding: number, type: GPUBufferBindingType): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type } });
     this.spectraLayout = device.createBindGroupLayout({ label: 'stellar spectra', entries: [
       buf(0, 'uniform'), buf(1, 'uniform'), buf(3, 'read-only-storage'), buf(5, 'read-only-storage'),
-      buf(6, 'storage'), buf(11, 'storage'),
+      buf(6, 'storage'), buf(11, 'storage'), buf(12, 'storage'),
     ] });
-    this.spectraPipe = device.createComputePipeline({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [this.spectraLayout] }),
-      compute: { module: device.createShaderModule({ code: shaders.spectra, label: 'stellar spectra' }), entryPoint: 'spectra' },
+    const spectraModule = device.createShaderModule({ code: shaders.spectra, label: 'stellar spectra' });
+    const spectraPipe = (entryPoint: string) => device.createComputePipeline({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [this.spectraLayout!] }),
+      compute: { module: spectraModule, entryPoint },
     });
+    this.spectraPipe = spectraPipe('spectra');
+    this.spectraMergePipe = spectraPipe('spectra_merge');
+    this.partialSums = device.createBuffer({ size: 4 * SPECTRA_SLICES * 10 * 16, usage: GPUBufferUsage.STORAGE });
     this.radiation = device.createBuffer({ size: 64 * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     // The star map and the light groups' sources (stellar-source.wgsl).
     const mips = Math.log2(SS_MAP) + 1;
@@ -367,31 +374,30 @@ export class DustVolume {
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     this.mapSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear',
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-    this.columns = device.createBuffer({ size: SS_COLS * SS_COLS * 128, usage: GPUBufferUsage.STORAGE });
+    this.basis = device.createBuffer({ size: 4 * 16 * 8 * 32, usage: GPUBufferUsage.STORAGE });
     const src = device.createShaderModule({ code: shaders.source, label: 'stellar source' });
     const sp = (entryPoint: string) => device.createComputePipeline({ layout: 'auto', compute: { module: src, entryPoint } });
-    const pipes = this.sourcePipes = { check: sp('check_columns'), map: sp('star_map'), mip: sp('star_mip'), columns: sp('star_columns'), regions: sp('star_regions') };
+    const pipes = this.sourcePipes = { check: sp('check_model'), map: sp('star_map'), mip: sp('star_mip'), basis: sp('star_basis'), regions: sp('star_regions') };
     const level = (m: number) => this.starMap!.createView({ baseMipLevel: m, mipLevelCount: 1 });
-    // ColumnKey per system: two flags, 24 spectral words, eight vec4s.
-    this.columnKeys = device.createBuffer({
-      size: 4 * (2 + 24 + 8 * 4) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    // ModelKey per system: two flags, eight vec4s.
+    this.modelKeys = device.createBuffer({
+      size: 4 * (2 + 8 * 4) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
     this.sourceBgs = {
       check: device.createBindGroup({ layout: pipes.check.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 1, resource: { buffer: this.starPeak! } },
-        { binding: 7, resource: { buffer: this.columnKeys } }] }),
+        { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 7, resource: { buffer: this.modelKeys } }] }),
       map: device.createBindGroup({ layout: pipes.map.getBindGroupLayout(0), entries: [
         { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 3, resource: level(0) }] }),
       mips: Array.from({ length: mips - 1 }, (_, m) => device.createBindGroup({ layout: pipes.mip.getBindGroupLayout(0), entries: [
         { binding: 3, resource: level(m + 1) }, { binding: 4, resource: level(m) }] })),
-      columns: device.createBindGroup({ layout: pipes.columns.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 1, resource: { buffer: this.starPeak! } },
-        { binding: 7, resource: { buffer: this.columnKeys } },
+      basis: device.createBindGroup({ layout: pipes.basis.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 7, resource: { buffer: this.modelKeys } },
         { binding: 4, resource: this.starMap.createView() }, { binding: 5, resource: this.mapSampler },
-        { binding: 6, resource: { buffer: this.columns } }] }),
+        { binding: 6, resource: { buffer: this.basis } }] }),
       regions: device.createBindGroup({ layout: pipes.regions.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 2, resource: { buffer: this.radiation } },
-        { binding: 6, resource: { buffer: this.columns } }] }),
+        { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 1, resource: { buffer: this.starPeak! } },
+        { binding: 2, resource: { buffer: this.radiation } },
+        { binding: 6, resource: { buffer: this.basis } }] }),
     };
     this.marchCode = shaders.march;
     const tex = (binding: number, sampleType: GPUTextureSampleType, viewDimension: GPUTextureViewDimension): GPUBindGroupLayoutEntry =>
@@ -622,6 +628,7 @@ export class DustVolume {
       { binding: 0, resource: { buffer: obs } }, { binding: 1, resource: { buffer: this.clipBuf! } },
       { binding: 3, resource: { buffer: splats } }, { binding: 5, resource: { buffer: lodWeights } },
       { binding: 6, resource: { buffer: this.dustEmit! } }, { binding: 11, resource: { buffer: this.starPeak! } },
+      { binding: 12, resource: { buffer: this.partialSums! } },
     ] });
     // Both the first sample and subsequent partial means publish in
     // the same direction. No full-plane copy on a camera change.
@@ -774,13 +781,15 @@ export class DustVolume {
     this.lastMarch = cacheable ? marchKey : '';
     // Disabled: the march writes an empty volume without reading the levels.
     if (this.enabled && deposit) {
-      if (this.mapDirty) enc.clearBuffer(this.columnKeys);
+      if (this.mapDirty) enc.clearBuffer(this.modelKeys);
       // The populations' band SEDs, then (once per pattern) the star map,
       // then the light groups' sources from the same field.
       const d = enc.beginComputePass({ timestampWrites: depositTimestamps });
       d.setBindGroup(0, this.spectraBg!);
       d.setPipeline(this.spectraPipe!);
-      d.dispatchWorkgroups(10,this.starCount);
+      d.dispatchWorkgroups(SPECTRA_SLICES,this.starCount);
+      d.setPipeline(this.spectraMergePipe!);
+      d.dispatchWorkgroups(1,this.starCount);
       const P = this.sourcePipes!, B = this.sourceBgs!;
       if (this.mapDirty) {
         this.mapDirty = false;
@@ -797,12 +806,12 @@ export class DustVolume {
       d.setPipeline(P.check);
       d.setBindGroup(0, B.check);
       d.dispatchWorkgroups(this.starCount);
-      d.setPipeline(P.columns);
-      d.setBindGroup(0, B.columns);
-      d.dispatchWorkgroups(SS_COLS / 8, SS_COLS / 8,this.starCount);
+      d.setPipeline(P.basis);
+      d.setBindGroup(0, B.basis);
+      d.dispatchWorkgroups(16,this.starCount);
       d.setPipeline(P.regions);
       d.setBindGroup(0, B.regions);
-      d.dispatchWorkgroups(16,this.starCount);
+      d.dispatchWorkgroups(this.starCount);
       d.end();
     }
     const deposited = this.enabled && deposit;

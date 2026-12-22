@@ -6,6 +6,8 @@ import brightShader from '../../shaders/photometric/telescope-bright.wgsl?raw';
 import splatTypes from '../../shaders/photometric/splat-types.wgsl?raw';
 import abiWgsl from '../../shaders/photometric/generated/abi.wgsl?raw';
 import constantsWgsl from '../../shaders/photometric/generated/constants.wgsl?raw';
+import meterShader from '../../shaders/photometric/telescope-meter.wgsl?raw';
+import meterBins from '../../shaders/photometric/meter-bins.wgsl?raw';
 import records from '../../shaders/photometric/scene-buffers.wgsl?raw';
 import { resolveWgslModule } from './wgsl-modules';
 import { computeCameraPixelScaleArcsec } from '../camera-optics';
@@ -33,7 +35,9 @@ const stages = [
 type Call = [(typeof stages)[number], number, number, number];
 type Block = { dx: number; dy: number; transfer: GPUBuffer };
 type Group = { first: number; count: number; transfer: GPUBuffer };
-type Job = { layer: number; group: GPUBindGroup; offset: number; calls: Call[]; pipeSet?: GPUComputePipeline[] };
+type Job = { layer: number; group: GPUBindGroup; meterGroup?: GPUBindGroup; offset: number; calls: Call[]; pipeSet?: GPUComputePipeline[] };
+/** The last stages that can meter the image as they write it (telescope-meter.wgsl). */
+type Metered = 'pinholeMeter' | 'finish3Meter';
 type Planes = [scene: GPUBuffer, result: GPUBuffer];
 type Prefetch = { parts: unknown[]; at: number; step: number };
 // CPU copies of recent transfer plans. One wide HST plan is about 80 MiB.
@@ -90,6 +94,13 @@ export class TelescopePass {
   }
   private readonly pipelinesFor: (n: number) => GPUComputePipeline[];
   private pipelines: GPUComputePipeline[] = [];
+  private readonly meterFor: (stage: Metered, n: number) => GPUComputePipeline;
+  private readonly meterLayouts: [image: GPUBindGroupLayout, meter: GPUBindGroupLayout];
+  private meterGroup?: GPUBindGroup;
+  /** Of the prepared plan: its last pass can fill the light meter's bins. */
+  private meterStage?: { stage: Metered; n: number };
+  /** The last encode filled the light meter's bins. */
+  metered = false;
   private buffers: GPUBuffer[] = [];
   // Work buffers keyed by role and size. A new plan of the same shape,
   // such as the next zoom step, keeps them instead of reallocating.
@@ -143,12 +154,16 @@ export class TelescopePass {
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE,
     });
     this.result = device.createBuffer({ size: this.stride * height * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
-    const module = device.createShaderModule({
-      code: resolveWgslModule('telescope.wgsl', {
-        'telescope.wgsl': shader,
-        'scene-buffers.wgsl': records,
-      }),
-    });
+    const sources = {
+      'telescope.wgsl': shader,
+      'telescope-meter.wgsl': meterShader,
+      'meter-bins.wgsl': meterBins,
+      'splat-types.wgsl': splatTypes,
+      'generated/abi.wgsl': abiWgsl,
+      'generated/constants.wgsl': constantsWgsl,
+      'scene-buffers.wgsl': records,
+    };
+    const module = device.createShaderModule({ code: resolveWgslModule('telescope.wgsl', sources) });
     this.layout = device.createBindGroupLayout({
       entries: Array.from({ length: 9 }, (_, binding) => ({
         binding,
@@ -222,6 +237,28 @@ export class TelescopePass {
       layout: device.createPipelineLayout({ bindGroupLayouts: [this.brightExtractLayout] }),
       compute: { module: brightModule, entryPoint: 'extractBrightStars' },
     });
+    // Five storage buffers: scene, result, scratch, roots and the bins.
+    const entry = (binding: number, type: GPUBufferBindingType, hasDynamicOffset = false) =>
+      ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type, hasDynamicOffset } });
+    this.meterLayouts = [
+      device.createBindGroupLayout({ entries: [entry(0, 'uniform', true), entry(1, 'storage'), entry(2, 'storage'),
+        entry(3, 'storage'), entry(6, 'read-only-storage')] }),
+      device.createBindGroupLayout({ entries: [entry(0, 'uniform'), entry(1, 'uniform'), entry(2, 'storage')] }),
+    ];
+    const meterLayout = device.createPipelineLayout({ bindGroupLayouts: this.meterLayouts });
+    let meterModule: GPUShaderModule | undefined;
+    const meterCache = new Map<string, GPUComputePipeline>();
+    this.meterFor = (stage, n) => {
+      const key = stage === 'pinholeMeter' ? stage : stage + n;
+      let pipe = meterCache.get(key);
+      if (!pipe) {
+        meterModule ??= device.createShaderModule({ code: resolveWgslModule('telescope-meter.wgsl', sources) });
+        pipe = pipeline({ layout: meterLayout, compute: { module: meterModule, entryPoint: stage,
+          constants: stage === 'finish3Meter' ? { N: n, LANES: n / 4 } : undefined } });
+        meterCache.set(key, pipe);
+      }
+      return pipe;
+    };
     this.pipelinesFor = (n) => {
       let set = cache.get(n);
       if (!set) {
@@ -256,6 +293,12 @@ export class TelescopePass {
       pipeline({ layout: pointLayout, compute: { module, entryPoint } });
     this.deposit = pointPipeline('deposit');
     this.mergeDeposits = pointPipeline('mergeDeposits');
+  }
+
+  /** The light meter's camera, program and bins, for encode({ meter }). */
+  bindMeter(obs: GPUBuffer, program: GPUBuffer, bins: GPUBuffer) {
+    this.meterGroup = this.device.createBindGroup({ layout: this.meterLayouts[1],
+      entries: [obs, program, bins].map((buffer, binding) => ({ binding, resource: { buffer } })) });
   }
 
   destroy() {
@@ -416,6 +459,10 @@ export class TelescopePass {
     const isolated = work('isolated', this.layers ? width * height * 16 : 16);
     const { r, n, step, decimate } = plan;
     this.dropPyramid();
+    // A later stage would change the image after it was metered. At 1024 the
+    // two transform lines already fill the workgroup memory limit.
+    this.meterStage = this.layers || ghost || plan.pyramid || plan.wing || decimate > 1 || n > 512 ? undefined
+      : { stage: r ? 'finish3Meter' : 'pinholeMeter', n };
     if (plan.pyramid) {
       this.activePyramid = plan.pyramid;
       const pyrLayers = plan.pyramidLayers ?? [plan.pyramid];
@@ -537,7 +584,7 @@ export class TelescopePass {
           tiles,
           tiles,
           batch,
-          r,
+          (n - step) / 2,
           batch,
           0,
         ]);
@@ -613,7 +660,12 @@ export class TelescopePass {
       const key = buffers.map(id).join();
       let group = groups.get(key);
       if (!group) groups.set(key, group = this.bind(buffers));
-      this.jobs.push({ layer, group, offset: index * stride, calls });
+      const last = calls.at(-1)![0];
+      const meterGroup = this.meterStage && (last === 'pinhole' || last === 'finish3')
+        ? device.createBindGroup({ layout: this.meterLayouts[0], entries: [0, 1, 2, 3, 6].map(binding => ({
+          binding, resource: { buffer: buffers[binding]!, size: binding ? undefined : 192 } })) })
+        : undefined;
+      this.jobs.push({ layer, group, meterGroup, offset: index * stride, calls });
     }
     for (const [key, buffer] of this.pool) if (!kept.has(key)) buffer.destroy();
     this.pool = kept;
@@ -1103,7 +1155,10 @@ export class TelescopePass {
     raster?: GPUBuffer,
     // The scene was written straight into the input plane.
     direct = false,
+    // Fill the light meter's bins too, where the plan allows it.
+    meter = false,
   ) {
+    this.metered = Boolean(meter && this.meterStage && this.meterGroup);
     if (raster) {
       if (this.raster !== raster) {
         const buffers = this.rasterBindings!.slice();
@@ -1128,6 +1183,15 @@ export class TelescopePass {
       pass.setBindGroup(0, direct ? this.rasterGroup! : job.group, [job.offset]);
       const pipes = job.pipeSet ?? this.pipelines;
       for (const [stage, x, y, z] of job.calls) {
+        if (this.metered && job.meterGroup && (stage === 'pinhole' || stage === 'finish3')) {
+          const { stage: metered, n } = this.meterStage!;
+          pass.setPipeline(this.meterFor(metered, n));
+          pass.setBindGroup(0, job.meterGroup, [job.offset]);
+          pass.setBindGroup(1, this.meterGroup!);
+          if (stage === 'pinhole') pass.dispatchWorkgroups(Math.ceil(this.width / 16), Math.ceil(this.height / 8));
+          else pass.dispatchWorkgroups(x / 4, y);
+          continue;
+        }
         pass.setPipeline(pipes[stages.indexOf(direct ? 'isolateRaster' : stage)]!);
         pass.dispatchWorkgroups(x, y, z);
       }

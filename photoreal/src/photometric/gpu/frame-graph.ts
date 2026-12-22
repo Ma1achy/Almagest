@@ -405,13 +405,15 @@ export const autoExposurePass: FramePass = {
   encode: (enc, ctx) => {
     const b = ctx.b;
     const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(18, ctx.tsOn) });
-    p.setPipeline(b.autoExpHistPipe);
-    p.setBindGroup(0, b.autoExpHistBg);
-    p.dispatchWorkgroups(
-      Math.max(1, Math.ceil(ctx.width / 64)),
-      Math.max(1, Math.ceil(ctx.height / 64)),
-      1,
-    );
+    if (!ctx.telescope?.metered) {
+      p.setPipeline(b.autoExpHistPipe);
+      p.setBindGroup(0, b.autoExpHistBg);
+      p.dispatchWorkgroups(
+        Math.max(1, Math.ceil(ctx.width / 64)),
+        Math.max(1, Math.ceil(ctx.height / 64)),
+        1,
+      );
+    }
 
     p.setPipeline(b.autoExpAdaptPipe);
     p.setBindGroup(0, b.autoExpAdaptBg);
@@ -620,7 +622,7 @@ export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.displa
   [lodSpawnPass, ...TELESCOPE_PASSES, sceneTilesPass,
     // The scene already sits in the telescope input: no copy.
     { ...telescopePass, encode: (enc, ctx) => ctx.telescope!.encode(enc, ctx.timestampWrites(13, ctx.tsOn),
-      ctx.filterLayer, ctx.filterRaster, true) },
+      ctx.filterLayer, ctx.filterRaster, true, ctx.runAutoExposure) },
     autoExposurePass, composeDisplayPass],
   { display: { resource: 'displayTarget' } },
 );

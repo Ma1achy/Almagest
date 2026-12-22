@@ -137,8 +137,10 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       // Smooth black point in units of combined sky shot noise. Keep
       // signed calibrated data, source colours and bright knots intact.
       let dose = exposure_dose();
-      let rms = sqrt(u_cam_opt.background.xyz/max(1e-12,dose*auto_exp_ro[4]))
-                / max(vec3f(1e-12),u_cam_opt.conversion.xyz);
+      let electrons = max(vec3f(1e-12),u_cam_opt.conversion.xyz);
+      let gathered = max(1e-12,dose*auto_exp_ro[4]);
+      let rms = sqrt(u_cam_opt.background.xyz/gathered)/electrons;
+      let pixel = sqrt(obs.flux_cfg.x);
       // Estimate significance on a fixed multiple of the diffraction
       // scale. With a fixed pupil resizing
       // cannot switch a real source on or off. Use the expected signal
@@ -147,7 +149,7 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       // of just one read here erased real diffuse light in deep stacks.
       // At wide angles a diffraction element can be smaller than a
       // pixel. The smallest independent detection is still one pixel.
-      let aperture = max(1.,u_cam_opt.opt0.y/sqrt(obs.flux_cfg.x));
+      let aperture = max(1.,u_cam_opt.opt0.y/pixel);
       let sn = aperture*dot(expected,vec3f(1))/max(length(rms),1e-12);
       // Gradual toe, with no threshold crossing at a pixel boundary.
       let knee2 = 20.*20.;
@@ -157,18 +159,19 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
       // XDF masked offsets / blurred RMS). Use one achromatic display
       // gain fitted to the red RMS, leaving the detector colours intact.
       // Surface-brightness noise scales inversely with pixel width.
-      let skyGain = .38*min(1.,sqrt(obs.flux_cfg.x)/.19);
+      let skyGain = .38*min(1.,pixel/.19);
       let residual = i_total-expected;
       let sky = skyGain*(residual-.28*rms);
       signal = expected*trust + mix(sky,residual,trust*trust);
-      {
+      // Retain the XDF sky calibration on fine survey grids.
+      let wide = smoothstep(.3,3.,pixel);
+      if (wide > 0.) {
         // In Navigate, Auto can meter almost empty sky at maximum ISO.
         // Diffraction-aperture significance above is not the S/N of a
         // detector pixel. Estimate that separately from sky + source
         // Poisson variance. Use the expected counts so positive noise
         // excursions cannot select themselves into the preview.
-        let variance = rms*rms + expected /
-          max(vec3f(1e-12),u_cam_opt.conversion.xyz*dose*auto_exp_ro[4]);
+        let variance = rms*rms + expected/(electrons*gathered);
         let total = dot(expected,vec3f(1));
         let sn2 = total*total / max(1e-24,dot(variance,vec3f(1)));
         // Pool the three bands for faint detections. Restore independent
@@ -176,8 +179,6 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
         // retain the independent native detector samples.
         let grey = vec3f(dot(residual,vec3f(1./3.)));
         let grain = mix(grey,residual,sn2/(sn2+400.));
-        // Retain the XDF sky calibration on fine survey grids.
-        let wide = smoothstep(.3,3.,sqrt(obs.flux_cfg.x));
         // At coarse sampling unresolved galaxies merge to a pedestal.
         // Set black at the low sky quantile outside the disc. Inside,
         // diffuse starlight fills the frame and is part of the subject.
@@ -188,13 +189,15 @@ fn display_exposure(i_total: vec3<f32>, extra_disp_rgb: vec3<f32>, expected: vec
         // Compress the range of resolved starlight before the ACES toe.
         // Use the expected diffuse light for the gain, so positive noise
         // excursions cannot open the shadows. Leave the sky residual alone.
-        let y = dot(diffuse*obs.display_weights.xyz,vec3f(.2126,.7152,.0722))
-                * (1.08e-4*key*H/obs.flux_cfg.x);
-        // One third stop of fill, rolling into a square-root response
-        // below the low key. Bound the slope at the foot of the curve.
-        let toe = .06/max(.001,y);
-        let gain = 1.26*pow(1.+toe*toe*toe*toe,.125);
-        signal += wide*disc*diffuse*(gain-1.);
+        if (disc > 0.) {
+          let y = dot(diffuse*obs.display_weights.xyz,vec3f(.2126,.7152,.0722))
+                  * (1.08e-4*key*H/obs.flux_cfg.x);
+          // One third stop of fill, rolling into a square-root response
+          // below the low key. Bound the slope at the foot of the curve.
+          let toe = .06/max(.001,y);
+          let gain = 1.26*sqrt(sqrt(sqrt(1.+toe*toe*toe*toe)));
+          signal += wide*disc*diffuse*(gain-1.);
+        }
       }
     }
     // Exposure sets the luminance scale. The ACS display still needs

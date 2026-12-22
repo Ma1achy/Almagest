@@ -245,13 +245,14 @@ fn retinal_image(p: vec2<f32>, centre: vec2<f32>, pitch: f32, units: f32) -> vec
   return flux+noise/sqrt(weight);
 }
 
-fn detector_image(p: vec2<f32>) -> vec3<f32> {
+// `flux` is the optical image at p, already in hand.
+fn detector_image(p: vec2<f32>, flux: vec3f) -> vec3<f32> {
   let pitch = u_cam_opt.sampling.x;
   let centre = obs.screen_cfg.xy*0.5;
   // Ideal pixels coincide exactly with the raster, even on odd-sized tiers.
   // Centre-relative binning would straddle two pixels on an odd axis.
   if (u_cam_opt.opt1.x > 0.5) {
-    return expose(vec2<i32>(floor(p)-floor(centre)),optical_at(p),1.0,1.0,1.0,0u,1u);
+    return expose(vec2<i32>(floor(p)-floor(centre)),flux,1.0,1.0,1.0,0u,1u);
   }
   let units = u_cam_opt.sampling.y;
   let lo = (p-0.5-centre)/pitch;
@@ -260,7 +261,7 @@ fn detector_image(p: vec2<f32>) -> vec3<f32> {
   // A very wide field can contain millions of native pixels per fragment.
   // Bin independent charges analytically in that limit (uniform illumination).
   if (pitch < 0.25) {
-    return expose(vec2<i32>(floor(lo)),optical_at(p),units,1.0/(pitch*pitch),pitch,0u,1u);
+    return expose(vec2<i32>(floor(lo)),flux,units,1.0/(pitch*pitch),pitch,0u,1u);
   }
   // Space CCDs: repeat a half-native-pixel box dither. Integrate the scene
   // once per phase, then drizzle each group onto the common sky grid.
@@ -339,14 +340,14 @@ fn resample_phase(centre: vec2f, lo: vec2f, pitch: f32, units: f32, phase: u32, 
 // the unresampled calibrated detector available for linear readback.
 fn stack_preview(p: vec2f) -> vec3f {
   if (u_cam_opt.opt1.x < .5 || u_cam_opt.sampling.w <= 1.0) {
-    return detector_image(p);
+    return detector_image(p,optical_at(p));
   }
   var flux = vec3f(0);
   for (var y = -1; y <= 1; y++) {
     for (var x = -1; x <= 1; x++) {
       let weight = select(.125,.75,x==0)*select(.125,.75,y==0);
       let q = clamp(p+vec2f(f32(x),f32(y)),vec2f(.5),obs.screen_cfg.xy-.5);
-      flux += weight*detector_image(q);
+      flux += weight*detector_image(q,optical_at(q));
     }
   }
   return flux;

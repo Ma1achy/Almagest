@@ -46,6 +46,7 @@ import { checkPrimitiveCapacity } from './gpu/primitive-capacity';
 import { SPILL_RUN_SIZE, summariseTiles } from './gpu/tile-diagnostics';
 import rngWgsl from '../rosse-core/rng.wgsl?raw';
 import noiseWgsl from '../rosse-core/noise.wgsl?raw';
+import meterBinsWgsl from '../shaders/photometric/meter-bins.wgsl?raw';
 import autoExposureHistWgsl from '../shaders/photometric/auto-exposure-hist.wgsl?raw';
 import bakeTurbulence3dWgsl from '../shaders/photometric/bake-turbulence-3d.wgsl?raw';
 import dustVolumeCommonWgsl from '../shaders/photometric/dust-volume-common.wgsl?raw';
@@ -151,6 +152,7 @@ function resolveShaderImports(src: string): string {
     ...SKY_AND_LENSING_SOURCES,
     'entry.wgsl': gasShader(src, USE_GAS_FIELD),
     'field-tiles.wgsl': fieldTiles,
+    'meter-bins.wgsl': meterBinsWgsl,
     'tile-sort.wgsl': tileSortWgsl,
     'dust-volume-common.wgsl': dustVolumeCommonWgsl,
     'dust-volume-jitter.wgsl': dustVolumeJitterWgsl,
@@ -1315,6 +1317,7 @@ export class RenderResources {
         { binding: 3, resource: { buffer: this.autoExpHistBuf! } },
       ],
     });
+    this.telescope!.bindMeter(this.obsBuf!, this.autoExpUniformBuf!, this.autoExpHistBuf!);
     this.autoExpAdaptBg = dev.createBindGroup({
       layout: this.autoExpAdaptPipe!.getBindGroupLayout(0),
       entries: [

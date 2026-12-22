@@ -74,8 +74,17 @@ fn small_count(mu: f32, h: vec3u) -> f32 {
     return 0.;
   }
   var p = exp(-mu);
+  // Most dark pixels hold no more than three electrons.
+  if (left < p) { return 0.; }
+  left -= p; p *= mu;
+  if (left < p) { return 1.; }
+  left -= p; p *= mu*.5;
+  if (left < p) { return 2.; }
+  left -= p; p *= mu/3.;
+  if (left < p) { return 3.; }
+  left -= p; p *= mu*.25;
   let m2 = mu*mu;
-  for (var k=0.; k<40.; k+=4.) {
+  for (var k=4.; k<40.; k+=4.) {
     let p1 = p*mu/(k+1.);
     let p2 = p*m2/((k+1.)*(k+2.));
     let p3 = p2*mu/(k+3.);
