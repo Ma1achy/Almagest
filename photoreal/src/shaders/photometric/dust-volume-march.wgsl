@@ -43,8 +43,8 @@
 // dv_jitter; jit.w = weight of this frame in the running mean (1 for a
 // frame that reads no mean: the first after a change, which the spatial
 // pass then resolves, or a frame for the reconstruction). cfg.x = the
-// field filter as a fraction of the step (0.12 on every frame, so a still
-// view keeps the brightness of a moving one); cfg.y = step length scale (1 marches
+// field filter as a fraction of the step (0.12 on a resolved first frame,
+// 0.03 on frames that are averaged); cfg.y = step length scale (1 marches
 // every step; the reconstruction may take fewer samples).
 struct DvAcc {
   jit: vec4<f32>,
