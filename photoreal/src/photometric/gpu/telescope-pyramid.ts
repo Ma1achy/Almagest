@@ -156,6 +156,10 @@ function splitOneLevel(
     const tRow = (y + rKe) * kSide + rKe;
     const kRow = (y + R) * side + R;
     for (let x = -R; x <= R; x++) {
+      if (Math.abs(x) >= rHi || Math.abs(y) >= rHi) {
+        tPad[tRow + x] = K[kRow + x]!;
+        continue;
+      }
       const rr = Math.hypot(x, y);
       if (rr <= rLo) continue;
       const u = rr >= rHi ? 1 : (rr - rLo) / span;
@@ -163,10 +167,18 @@ function splitOneLevel(
       tPad[tRow + x] = w * K[kRow + x]!;
     }
   }
-  const tmpP = new Float64Array(kSide * kSide);
-  convolve1dH(tPad, tmpP, kSide, kSide, g1d);
-
+  // Only every d-th column is read: filter those alone.
   const cSide = 2 * rc + 1;
+  const tmpP = new Float64Array(cSide * kSide);
+  for (let y = 0; y < kSide; y++)
+    for (let cx = 0; cx < cSide; cx++) {
+      const px = (cx - rc) * d + rKe;
+      let sum = 0;
+      for (let dd = Math.max(-rg, -px); dd <= Math.min(rg, kSide - 1 - px); dd++)
+        sum += tPad[y * kSide + px + dd]! * g1d[rg - dd]!;
+      tmpP[y * cSide + cx] = sum;
+    }
+
   const bc = new Float64Array(cSide * cSide);
   for (let cy = -rc; cy <= rc; cy++) {
     const py = cy * d + rKe;
@@ -175,8 +187,8 @@ function splitOneLevel(
     const bRow = (cy + rc) * cSide + rc;
     for (let dd = d0; dd <= d1; dd++) {
       const w = g1d[rg - dd]!;
-      const sRow = (py + dd) * kSide + rKe;
-      for (let cx = -rc; cx <= rc; cx++) bc[bRow + cx]! += tmpP[sRow + cx * d]! * w;
+      const sRow = (py + dd) * cSide + rc;
+      for (let cx = -rc; cx <= rc; cx++) bc[bRow + cx]! += tmpP[sRow + cx]! * w;
     }
   }
 
