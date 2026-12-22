@@ -8,9 +8,11 @@
 //    box, with a box-filtered mip chain. The march reads it at its footprint
 //    and evaluates the rest of stellar_emissivity (vertical sheets, thick
 //    disc, bulge, bar, halo) in closed form at the sample.
-//  - star_columns / star_regions: the light groups' sources (16 regions of
-//    the galaxy box, merged to 8 by light_groups), integrated from the same
-//    field: luminosity, luminosity-weighted centroid and spread per region.
+//  - star_basis / star_regions: the light groups' sources (16 regions of
+//    the galaxy box, merged to 8 by light_groups), from the same field:
+//    luminosity, luminosity-weighted centroid and spread per region. Each
+//    population's volume integrals are taken once per system version;
+//    every frame weights them with the current band SEDs.
 // Band SEDs (spectrum(pop), peak[8..31]) come from the spectra pass.
 
 @group(0) @binding(0) var<uniform> clips: array<DustClip,4>;
@@ -19,9 +21,11 @@
 @group(0) @binding(3) var out_map: texture_storage_2d_array<rgba16float, write>;
 @group(0) @binding(4) var t_map: texture_2d_array<f32>;
 @group(0) @binding(5) var s_map: sampler;
-@group(0) @binding(6) var<storage, read_write> columns: array<vec4f>;
+// Per system, region and population: the integrals of (p, p.p) and of 1,
+// weighted by the population's unit-luminosity density.
+@group(0) @binding(6) var<storage, read_write> basis: array<vec4f>;
 
-// Map texels per side at mip 0 and the regions' column grid.
+// Map texels per side at mip 0 and the regions' integration grid.
 const SS_MAP: u32 = 1024u;
 const SS_COLS: u32 = 256u;
 const SS_ZS: u32 = 64u;
@@ -57,20 +61,19 @@ fn ss_surf(p: vec2f, fp: f32) -> vec2f {
   return textureSampleLevel(t_map, s_map, uv, i32(stellar_sys),lod).xy;
 }
 
-// Column integrals use the local galaxy model and the face-on map.
-// The host clears validity whenever it rebuilds that map. Compare every
-// other input by bits, including the system extent and the eight SEDs.
-// Rigid placement is applied later, outside this local integral.
-struct ColumnKey {
+// The integrals use the local galaxy model and the face-on map. The host
+// clears validity whenever it rebuilds that map. Compare every other input
+// by bits, including the system extent. The spectra are applied later, and
+// so is rigid placement.
+struct ModelKey {
   valid: u32,
   dirty: u32,
-  bands: array<u32,24>,
   model: array<u32,32>,
 }
-@group(0) @binding(7) var<storage,read_write> keys: array<ColumnKey,4>;
+@group(0) @binding(7) var<storage,read_write> keys: array<ModelKey,4>;
 
 @compute @workgroup_size(1)
-fn check_columns(@builtin(global_invocation_id) id: vec3u) {
+fn check_model(@builtin(global_invocation_id) id: vec3u) {
   let sys = id.x;
   var dirty = keys[sys].valid == 0u;
   let model = array<vec4f,8>(
@@ -81,72 +84,86 @@ fn check_columns(@builtin(global_invocation_id) id: vec3u) {
     dirty = dirty || keys[sys].model[k] != word;
     keys[sys].model[k] = word;
   }
-  for (var k = 0u; k < 24u; k++) {
-    let word = peak[32u*sys+8u+k];
-    dirty = dirty || keys[sys].bands[k] != word;
-    keys[sys].bands[k] = word;
-  }
   keys[sys].valid = 1u;
   keys[sys].dirty = u32(dirty);
 }
 
-// Per column of the galaxy box: band emissivity summed over z, and the
-// luminosity-weighted moments (p, p.p).
-@compute @workgroup_size(8, 8)
-fn star_columns(@builtin(global_invocation_id) gid: vec3u) {
-  if (keys[gid.z].dirty == 0u) { return; }
-  stellar_sys=gid.z; if (gid.x >= SS_COLS || gid.y >= SS_COLS) { return; }
-  let r = ss_half();
-  let cxy = 2.0 * r / f32(SS_COLS);
-  let cz = 2.0 * r / f32(SS_ZS);
-  let xy = vec2f(-r) + (vec2f(gid.xy) + 0.5) * cxy;
-  let surf = ss_surf(xy, cxy);
-  var rgb = vec3f(0.0);
-  var m = vec4f(0.0);
-  for (var k = 0u; k < SS_ZS; k++) {
-    let p = vec3f(xy, -r + (f32(k) + 0.5) * cz);
-    let j = stellar_emissivity(p, cxy, cz, surf);
-    rgb += j;
-    m += vec4f(p, dot(p, p)) * (j.x + j.y + j.z);
-  }
-  let c = gid.x + SS_COLS * (gid.y+SS_COLS*gid.z);
-  columns[2u * c] = vec4f(rgb * (cxy * cxy * cz), 0.0);
-  columns[2u * c + 1u] = m * (cxy * cxy * cz);
-}
-
-var<workgroup> sums: array<vec3f, 256>;
+var<workgroup> volumes: array<f32, 256>;
 var<workgroup> moments: array<vec4f, 256>;
+var<workgroup> dirty_model: u32;
 
 // Sixteen regions (4 x 4 in the plane; the central ones narrow, as the
-// stellar grid's were), each a point group with a Gaussian spread.
+// stellar grid's were), one workgroup each.
 @compute @workgroup_size(256)
-fn star_regions(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) lane: u32) {
-  stellar_sys=group.y; let edges = array<u32, 5>(0u, 120u, 128u, 136u, 256u);
+fn star_basis(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) lane: u32) {
+  if (lane == 0u) { dirty_model = keys[group.y].dirty; }
+  if (workgroupUniformLoad(&dirty_model) == 0u) { return; }
+  stellar_sys = group.y;
+  let edges = array<u32, 5>(0u, 120u, 128u, 136u, 256u);
   let x = group.x % 4u;
   let y = group.x / 4u;
   let w = edges[x + 1u] - edges[x];
   let area = w * (edges[y + 1u] - edges[y]);
-  var rgb = vec3f(0.0);
-  var m = vec4f(0.0);
+  let r = ss_half();
+  let cxy = 2.0 * r / f32(SS_COLS);
+  let cz = 2.0 * r / f32(SS_ZS);
+  var vol: array<f32, 8>;
+  var mom: array<vec4f, 8>;
   for (var i = lane; i < area; i += 256u) {
-    let c = group.y*SS_COLS*SS_COLS+(edges[x] + i % w) + SS_COLS * (edges[y] + i / w);
-    rgb += columns[2u * c].xyz;
-    m += columns[2u * c + 1u];
-  }
-  sums[lane] = rgb;
-  moments[lane] = m;
-  for (var stride = 128u; stride > 0u; stride >>= 1u) {
-    workgroupBarrier();
-    if (lane < stride) {
-      sums[lane] += sums[lane + stride];
-      moments[lane] += moments[lane + stride];
+    let xy = vec2f(-r) + (vec2f(vec2u(edges[x] + i % w, edges[y] + i / w)) + 0.5) * cxy;
+    let surf = ss_surf(xy, cxy);
+    for (var k = 0u; k < SS_ZS; k++) {
+      let p = vec3f(xy, -r + (f32(k) + 0.5) * cz);
+      let disc = disc_density(p, cz, surf);
+      let part = disc_split(disc.w);
+      let density = array<f32, 8>(
+        bulge_density(p, cxy, cz), halo_density(p, cxy), bar_density(p, cz), disc.y * part.x,
+        disc.x, disc.z * part.x, disc.y * part.y, disc.z * part.y);
+      let q = vec4f(p, dot(p, p));
+      for (var pop = 0u; pop < 8u; pop++) {
+        vol[pop] += density[pop];
+        mom[pop] += q * density[pop];
+      }
     }
   }
-  if (lane == 0u) {
-    let r = ss_half();
-    let cell = vec3f(2.0 * r / f32(SS_COLS), 2.0 * r / f32(SS_COLS), 2.0 * r / f32(SS_ZS));
-    let mean = moments[0] / max(dot(sums[0], vec3f(1.0)), 1e-30);
-    let variance = max(mean.w - dot(mean.xyz, mean.xyz), dot(cell, cell) / 12.0);
-    radiation[16u*group.y+group.x] = VolumetricLightSource(vec4f(mean.xyz, variance), vec4f(sums[0] / 12.566371, 0.0));
+  let base = (group.y * 16u + group.x) * 16u;
+  let cell = cxy * cxy * cz;
+  for (var pop = 0u; pop < 8u; pop++) {
+    workgroupBarrier();
+    volumes[lane] = vol[pop];
+    moments[lane] = mom[pop];
+    for (var stride = 128u; stride > 0u; stride >>= 1u) {
+      workgroupBarrier();
+      if (lane < stride) {
+        volumes[lane] += volumes[lane + stride];
+        moments[lane] += moments[lane + stride];
+      }
+    }
+    if (lane == 0u) {
+      basis[base + 2u * pop] = moments[0] * cell;
+      basis[base + 2u * pop + 1u] = vec4f(volumes[0] * cell, 0.0, 0.0, 0.0);
+    }
   }
+}
+
+// Each region is a point group with a Gaussian spread.
+@compute @workgroup_size(16)
+fn star_regions(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) region: u32) {
+  stellar_sys = group.x;
+  let base = (group.x * 16u + region) * 16u;
+  var rgb = vec3f(0.0);
+  var m = vec4f(0.0);
+  // A transformed system's stars are deposited on the grid instead.
+  if (clips[group.x].spheroid.w <= 0.0) {
+    for (var pop = 0u; pop < 8u; pop++) {
+      let light = spectrum(pop);
+      rgb += light * basis[base + 2u * pop + 1u].x;
+      m += (light.x + light.y + light.z) * basis[base + 2u * pop];
+    }
+  }
+  let r = ss_half();
+  let cell = vec3f(2.0 * r / f32(SS_COLS), 2.0 * r / f32(SS_COLS), 2.0 * r / f32(SS_ZS));
+  let mean = m / max(dot(rgb, vec3f(1.0)), 1e-30);
+  let variance = max(mean.w - dot(mean.xyz, mean.xyz), dot(cell, cell) / 12.0);
+  radiation[16u*group.x+region] = VolumetricLightSource(vec4f(mean.xyz, variance), vec4f(rgb / 12.566371, 0.0));
 }

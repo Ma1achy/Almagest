@@ -31,7 +31,9 @@ function mix(x: number) {
   return (x ^ (x >>> 16)) >>> 0;
 }
 
-const radii = cohorts.flat().map((s) => s.re);
+// Where each source ends, in Re: discs of low index fall off as Gaussians, so
+// under half a percent of the light lies beyond any of these.
+const supports = cohorts.flat().map((s) => s.re * (s.n > 1.5 ? 5.5 : s.n > 0.8 ? 4.8 : 4));
 const tile = 16;
 export const coneBytes = 16 * 1024 * 1024;
 
@@ -47,7 +49,7 @@ export interface Pointing {
 
 // The sky samples of a cell depend only on the seed and density, never on
 // the camera. Keep their world positions, fixed tangents, catalogue index,
-// phase and 5.5 Re so a moving camera only reprojects. Each latitude strip
+// phase and support so a moving camera only reprojects. Each latitude strip
 // holds one padded run of cells, keyed by the unwrapped longitude index
 // (which sets the sampled phi), so a slow pan reads them in place.
 const stride = 9;
@@ -133,7 +135,7 @@ function sampleRun(slice: number, i: number, start: number, end: number, n: numb
         sampled[at++] = (rho / R) * north;
         sampled[at++] = idx;
         sampled[at++] = phase;
-        sampled[at++] = 5.5 * radii[(idx - 4) / 2]!;
+        sampled[at++] = supports[(idx - 4) / 2]!;
       }
     }
   }

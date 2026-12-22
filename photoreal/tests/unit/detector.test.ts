@@ -23,17 +23,17 @@ it('counts photons and independent readouts before averaging the stack', () => {
   expect((b.noiseSigmaElectrons/8)**2).toBeCloseTo(a.noiseSigmaElectrons**2 / 8);
 });
 
-// Stratify the low-count quantiles. PTRS uses fresh hashes on rejection,
-// so run a larger deterministic sample there.
+// Stratify the low-count quantiles. Larger means draw a normal from other
+// bits, so run a larger deterministic sample there.
 it.each([.5, 5, 9.9, 10, 50, 5000])('samples the Poisson moments at %f electrons', mu => {
   const n = mu < 10 ? 1024 : 16384;
   // WgslExec sign-extends right shifts, even on u32. Unsigned integer
   // division has exactly the shader's logical shift semantics.
-  const code = detector.replace('v >> 8u', 'v / 256u') + `
+  const code = detector.replaceAll('>> 16u', '/ 65536u').replace('v >> 8u', 'v / 256u') + `
     @group(0) @binding(0) var<storage,read_write> result:array<f32>;
     @compute @workgroup_size(1)
     fn main(@builtin(global_invocation_id) id:vec3<u32>){
-      let h = vec3u(id.x,7123u,(2u*id.x+1u)*${2**31/n}u);
+      let h = vec3u(pcg3d_sky(id.x,7123u,1u).xy,(2u*id.x+1u)*${2**31/n}u);
       result[id.x] = photon_count(${mu.toFixed(1)},h);
     }`;
   const output = new Float32Array(n);
@@ -44,8 +44,7 @@ it.each([.5, 5, 9.9, 10, 50, 5000])('samples the Poisson moments at %f electrons
   expect(Math.abs(variance/mu-1)).toBeLessThan(.04);
 });
 
-// Rejection consumes a variable number of proposals. Test the actual
-// per-band retry loop and scale the mean tolerance in standard errors.
+// Three bands share one hash. Scale the mean tolerance in standard errors.
 it.each([10, 64, 5000])('preserves integer ideal-counter moments at %i electrons', mu => {
   const n = 8192;
   const code = detector.replaceAll('>> 16u', '/ 65536u').replace('v >> 8u', 'v / 256u') + `
@@ -248,18 +247,36 @@ it('projects the Euclid infrared detectors onto the VIS grid and leaves custom f
   expect(bandCamera(PHYSICAL_CAMERA_PRESETS.hst_acs,obs.surveyPreset,survey.wavelengthsUm[0])).toBe(PHYSICAL_CAMERA_PRESETS.hst_acs);
 });
 
-it('accepts a zero-electron proposal only below its Poisson likelihood threshold', () => {
-  // At mu=10 and u+1/2=.027, PTRS proposes zero. Its acceptance
-  // boundary is exp(-10) * (a/.027^2 + b) / inv_alpha = .0079344.
-  const bits = (x: number) => Math.floor(x*2**32);
+it('inverts the Poisson distribution at means from ten up without a jump between draws', () => {
+  const n = 801, step = .01, means = [10, 10.01, 40, 40.01];
   const code = detector.replace('v >> 8u', 'v / 256u') + `
     @group(0) @binding(0) var<storage,read_write> result:array<f32>;
     @compute @workgroup_size(1)
-    fn main(){
-      result[0] = ideal_proposal(10.,vec3u(${bits(.027)}u,${bits(.0079)}u,0u));
-      result[1] = ideal_proposal(10.,vec3u(${bits(.027)}u,${bits(.0080)}u,0u));
+    fn main(@builtin(global_invocation_id) id:vec3u){
+      let z = vec3f((f32(id.x)-${(n-1)/2}.)*${step});
+      result[2u*id.x] = poisson_quantile(vec3f(${means[0]}.),z).x;
+      result[2u*id.x+1u] = poisson_quantile(vec3f(${means[1]}),z).x;
+      result[2u*(id.x+${n}u)] = poisson_quantile(vec3f(${means[2]}.),z).x;
+      result[2u*(id.x+${n}u)+1u] = poisson_quantile(vec3f(${means[3]}),z).x;
     }`;
-  const out = new Float32Array(2);
-  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, {0:[out]});
-  expect(Array.from(out)).toEqual([0,-1]);
+  const out = new Float32Array(4*n);
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', n, {0:[out]});
+  // Normal tail by its continued series, good to 1e-7 here.
+  const phi = (z: number) => {
+    let sum = z, term = z;
+    for (let k=1; k<120; k++) { term *= z*z/(2*k+1); sum += term; }
+    return .5+sum*Math.exp(-z*z/2)/Math.sqrt(2*Math.PI);
+  };
+  for (const [m, mu] of [means[0]!, means[2]!].entries()) {
+    let wrong = 0;
+    for (let i=0; i<n; i++) {
+      const z = (i-(n-1)/2)*step, u = phi(z), got = out[2*(i+m*n)]!;
+      let k = 0, p = Math.exp(-mu), cdf = p;
+      while (cdf < u && k < 200) { p *= mu/++k; cdf += p; }
+      expect(Math.abs(got-k)).toBeLessThanOrEqual(1);
+      wrong += Number(got!==k)*Math.exp(-z*z/2)*step/Math.sqrt(2*Math.PI);
+      expect(Math.abs(out[2*(i+m*n)+1]!-got)).toBeLessThanOrEqual(1);
+    }
+    expect(wrong).toBeLessThan(.02);
+  }
 });

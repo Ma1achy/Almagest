@@ -218,6 +218,14 @@ const DV_CROSS: u32 = 24u;
 fn dv_cross_level(j: u32) -> f32 { return 0.002 * pow(1.5, f32(j)); }
 // Hang guard (counted: step-cap hits are telemetry, never a correctness device).
 const DV_MAX_STEPS: u32 = 1024u;
+// A step cut short by a cell edge goes on in the next cell: 'left' is its
+// remaining length in ray t. Restarting there would put neighbouring rays on
+// one sampling pattern, which aliases against the tightly wound dust near the
+// centre as vertical ripples (frame averaging keeps them). Joining a short
+// remainder to the next step would be a jump that draws a visible edge.
+fn dv_plan(step_t: f32, left: f32) -> f32 {
+  return select(step_t, clamp(left, 0.05 * step_t, step_t), left > 0.0);
+}
 
 // Least-opaque-band extinction rate of this ray (dv_termination_rate).
 var<private> occ_k: f32;
@@ -562,6 +570,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
     let dust_on = obs.flux_cfg.w;
     let walk = vt_frame.epoch.z > 0u && (stars_on || dust_on > 0.0 || obs.counts_pad.z == 2u);
     var steps = 0u;
+    var left = 0.0;
     if (walk) {
       let fp_rate = d_len * pix;
       var ray = VtRay(eye, r0, dir, r1, shift * fp_rate, fp_rate, m_jit, 0.0);
@@ -631,8 +640,10 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           let fp = span_fp(ray, t);
           let along = 1.4 * max(fp, dv_level_w(eye + dir * t));
           let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
+          let plan = dv_plan(step_t, left);
           sg_at(t);
-          let dt = min(min(step_t, t_end - t), sg_room(t));
+          let dt = min(min(plan, t_end - t), sg_room(t));
+          left = plan - dt;
           while (hi < np && mhits.hit[hi].t < t + dt) {
             m_hit_march(mhits.hit[hi], dust_on, stars_on);
             hi += 1u;
@@ -648,7 +659,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           var stars = vec3f(0.0);
           if (DV_SEGMENTED && star_i != sg_i) { held = 0u; star_i = sg_i; } // a segment keeps its own light
           if (stars_on && held == 0u) {
-            let dg = min(min(step_t * f32(KS_STAR_STEPS), t_end - t), sg_room(t));
+            let dg = min(min(plan + step_t * f32(KS_STAR_STEPS - 1u), t_end - t), sg_room(t));
             let tg = t + m_jit * dg;
             j_star = star_emis(eye + dir * tg, max(fp, u_acc.cfg.x * dg * d_len));
           }
@@ -1907,6 +1918,7 @@ fn ks_dense1(
     if (b > a) { found = true; sys = s; t_in = a; t_out = b; break; }
   }
   var steps = 0u;
+  var left = 0.0;
   if (!found) {
     if (m_cursor >= m_far) { return; }
   } else {
@@ -1981,7 +1993,9 @@ fn ks_dense1(
         let fp = max(g.fp0 + g.fp_rate * t, 0.0);
         let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
         let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-        let dt = min(step_t, s_t1 - t);
+        let plan = dv_plan(step_t, left);
+        let dt = min(plan, s_t1 - t);
+        left = plan - dt;
         let tm = t + g.jit_x * dt;
         let step_w = dt * g.d_len;
         let fpg = max(fp, u_acc.cfg.x * step_w);
@@ -1992,7 +2006,7 @@ fn ks_dense1(
         let kd = ms.kd;
         var add = vec3f(0.0);
         if (g.stars_on && held == 0u) {
-          let dg = min(step_t * f32(KS_STAR_STEPS), s_t1 - t);
+          let dg = min(plan + step_t * f32(KS_STAR_STEPS - 1u), s_t1 - t);
           let tg = t + g.jit_x * dg;
           j_star = star_emis(g.eye + g.dir * tg, max(fp, u_acc.cfg.x * dg * g.d_len));
         }
@@ -2044,6 +2058,7 @@ fn ks_denseN(
   var cur = vt_begin(ray);
   if (cur.n_inst == 0u && m_cursor >= m_far) { return; }
   var steps = 0u;
+  var left = 0.0;
   loop {
     if (steps >= DV_MAX_STEPS || g.k_term * m_tau > g.term_tau) { break; }
     let span = vt_next(&cur, false);
@@ -2098,7 +2113,9 @@ fn ks_denseN(
       let fp = max(g.fp0 + g.fp_rate * t, 0.0);
       let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
       let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-      let dt = min(step_t, t_end - t);
+      let plan = dv_plan(step_t, left);
+      let dt = min(plan, t_end - t);
+      left = plan - dt;
       let tm = t + g.jit_x * dt;
       let step_w = dt * g.d_len;
       let fpg = max(fp, u_acc.cfg.x * step_w);
@@ -2109,7 +2126,7 @@ fn ks_denseN(
       let kd = ms.kd;
       var add = vec3f(0.0);
       if (g.stars_on && held == 0u) {
-        let dg = min(step_t * f32(KS_STAR_STEPS), t_end - t);
+        let dg = min(plan + step_t * f32(KS_STAR_STEPS - 1u), t_end - t);
         let tg = t + g.jit_x * dg;
         j_star = star_emis(g.eye + g.dir * tg, max(fp, u_acc.cfg.x * dg * g.d_len));
       }
@@ -2158,6 +2175,7 @@ fn ks_prim(
   var cur = vt_begin(ray);
   if (cur.n_inst == 0u && m_cursor >= m_far) { return; }
   var steps = 0u;
+  var left = 0.0;
   var mhits: VtMarchHits;
   loop {
     if (steps >= DV_MAX_STEPS || g.k_term * m_tau > g.term_tau) { break; }
@@ -2215,7 +2233,9 @@ fn ks_prim(
       let fp = span_fp(ray, t);
       let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
       let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-      let dt = min(step_t, t_end - t);
+      let plan = dv_plan(step_t, left);
+      let dt = min(plan, t_end - t);
+      left = plan - dt;
       while (hi < np && mhits.hit[hi].t < t + dt) {
         ks_hit_march(wg_id.x, li, mhits.hit[hi], dust_on, g.stars_on);
         hi += 1u;
@@ -2230,7 +2250,7 @@ fn ks_prim(
       let kd = ms.kd;
       var add = vec3f(0.0);
       if (g.stars_on && held == 0u) {
-        let dg = min(step_t * f32(KS_STAR_STEPS), t_end - t);
+        let dg = min(plan + step_t * f32(KS_STAR_STEPS - 1u), t_end - t);
         let tg = t + g.jit_x * dg;
         j_star = star_emis(g.eye + g.dir * tg, max(fp, u_acc.cfg.x * dg * g.d_len));
       }
