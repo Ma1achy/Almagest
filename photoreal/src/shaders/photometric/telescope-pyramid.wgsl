@@ -27,15 +27,15 @@ struct PyramidParams {
 }
 
 struct BrightStar {
-  pos: vec2<f32>,      // exact pixel-center coordinate (cx - 0.5, cy - 0.5)
+  pos: vec2<f32>,      // in pixel indices: a star on a pixel centre is integral
   rAct: i32,
   pad0: u32,
-  flux: vec4<f32>,     // .xyz = box-mass-normalized flux per band
+  flux: vec4<f32>,     // .xyz per band, scaled by footprint_gain (telescope-bright.wgsl)
 }
 
 struct BrightList {
   count: u32,
-  cap: u32,
+  pad0: u32,
   pad1: u32,
   pad2: u32,
   items: array<BrightStar>,
@@ -572,6 +572,13 @@ fn conv64Rgb(
 //   Processes 32x32 tiles with 100% SIMD-coalesced 12 B/texel exactKernel reads.
 // -----------------------------------------------------------------------------
 
+// Cubic B-spline weights at pixels -1, 0, 1, 2 from the base pixel: the
+// raster's star footprint, so a star looks the same on either path.
+fn stellar_weights(f: f32) -> vec4<f32> {
+  let g = 1.0f - f;
+  return vec4<f32>(g*g*g, 4.0f - f*f*(6.0f - 3.0f*f), 4.0f - g*g*(6.0f - 3.0f*g), f*f*f) / 6.0f;
+}
+
 var<workgroup> bgScan: array<vec2<u32>, 256>;
 var<workgroup> bgPos: array<vec2<f32>, 128>;
 var<workgroup> bgMeta: array<vec4<f32>, 128>; // (rAct, flux.r, flux.g, flux.b)
@@ -583,8 +590,7 @@ fn brightGather(
   @builtin(workgroup_id) wg: vec3<u32>,
 ) {
   if (tid == 0u) {
-    let cap = select(cfg.maxBright, min(cfg.maxBright, brightList.cap), brightList.cap > 0u);
-    bgCount = min(brightList.count, cap);
+    bgCount = min(brightList.count, cfg.maxBright);
   }
   let totalBright = workgroupUniformLoad(&bgCount);
   if (totalBright == 0u) {
@@ -616,8 +622,8 @@ fn brightGather(
       if (bIdx < totalBright) {
         star = brightList.items[bIdx];
         let baseP = vec2<i32>(floor(star.pos));
-        let bMin = baseP - vec2<i32>(star.rAct);
-        let bMax = baseP + vec2<i32>(star.rAct + 1);
+        let bMin = baseP - vec2<i32>(star.rAct + 1);
+        let bMax = baseP + vec2<i32>(star.rAct + 2);
         if (all(bMax >= tileMin) && all(bMin <= tileMax)) {
           keep = 1u;
         }
@@ -652,65 +658,35 @@ fn brightGather(
           let baseP = vec2<i32>(floor(sp));
           let fr = sp - vec2<f32>(baseP);
           let dx = dstX - baseP.x;
-          if (dx >= -rAct && dx <= rAct + 1) {
-            let flux = sMeta.yzw;
-            if (fr.x == 0.0f && fr.y == 0.0f) {
-              if (dx <= rAct) {
-                let kx = dx + rHf;
-                for (var k = 0u; k < 4u; k = k + 1u) {
-                  let dstY = tileOutOrigin.y + i32(lyBase + k);
-                  if (dstY < i32(cfg.dstSize.y)) {
-                    let dy = dstY - baseP.y;
-                    if (abs(dy) <= rAct) {
-                      let kOff = 3u * u32((dy + rHf) * kSide + kx);
-                      let kv = vec3<f32>(exactKernel[kOff], exactKernel[kOff + 1u], exactKernel[kOff + 2u]);
-                      addRgb[k] = addRgb[k] + flux * kv;
-                    }
-                  }
-                }
-              }
-            } else {
-              let wx0 = 1.0f - fr.x;
-              let wx1 = fr.x;
-              let wy0 = 1.0f - fr.y;
-              let wy1 = fr.y;
-              let inX0 = abs(dx) <= rAct;
-              let inX1 = abs(dx - 1) <= rAct;
-              let kx0 = dx + rHf;
-              let kx1 = dx - 1 + rHf;
-              for (var k = 0u; k < 4u; k = k + 1u) {
-                let dstY = tileOutOrigin.y + i32(lyBase + k);
-                if (dstY < i32(cfg.dstSize.y)) {
-                  let dy = dstY - baseP.y;
-                  if (dy >= -rAct && dy <= rAct + 1) {
-                    var kv = vec3<f32>(0.0f);
-                    if (abs(dy) <= rAct) {
-                      let row0 = (dy + rHf) * kSide;
-                      if (inX0) {
-                        let o = 3u * u32(row0 + kx0);
-                        kv = kv + (wx0 * wy0) * vec3<f32>(exactKernel[o], exactKernel[o + 1u], exactKernel[o + 2u]);
-                      }
-                      if (inX1) {
-                        let o = 3u * u32(row0 + kx1);
-                        kv = kv + (wx1 * wy0) * vec3<f32>(exactKernel[o], exactKernel[o + 1u], exactKernel[o + 2u]);
-                      }
-                    }
-                    if (abs(dy - 1) <= rAct) {
-                      let row1 = (dy - 1 + rHf) * kSide;
-                      if (inX0) {
-                        let o = 3u * u32(row1 + kx0);
-                        kv = kv + (wx0 * wy1) * vec3<f32>(exactKernel[o], exactKernel[o + 1u], exactKernel[o + 2u]);
-                      }
-                      if (inX1) {
-                        let o = 3u * u32(row1 + kx1);
-                        kv = kv + (wx1 * wy1) * vec3<f32>(exactKernel[o], exactKernel[o + 1u], exactKernel[o + 2u]);
-                      }
-                    }
-                    addRgb[k] = addRgb[k] + flux * kv;
-                  }
+          if (dx < -rAct - 1 || dx > rAct + 2) { continue; }
+          let dy0 = tileOutOrigin.y + i32(lyBase) - baseP.y;
+          if (dy0 + 3 < -rAct - 1 || dy0 > rAct + 2) { continue; }
+          // Footprint weights on the four columns and rows, inside the frame.
+          var wx = stellar_weights(fr.x);
+          var wy = stellar_weights(fr.y);
+          for (var t = 0; t < 4; t = t + 1) {
+            let q = baseP + t - 1;
+            if (q.x < 0 || q.x >= i32(cfg.dstSize.x) || abs(dx + 1 - t) > rAct) { wx[t] = 0.0f; }
+            if (q.y < 0 || q.y >= i32(cfg.dstSize.y)) { wy[t] = 0.0f; }
+          }
+          // Seven kernel rows serve this lane's four pixels.
+          var rows: array<vec3<f32>, 7>;
+          for (var m = 0; m < 7; m = m + 1) {
+            let ky = dy0 - 2 + m;
+            var acc = vec3<f32>(0.0f);
+            if (abs(ky) <= rAct) {
+              let row = (ky + rHf) * kSide + rHf + dx + 1;
+              for (var t = 0; t < 4; t = t + 1) {
+                if (wx[t] > 0.0f) {
+                  let o = 3u * u32(row - t);
+                  acc += wx[t] * vec3<f32>(exactKernel[o], exactKernel[o + 1u], exactKernel[o + 2u]);
                 }
               }
             }
+            rows[m] = acc;
+          }
+          for (var k = 0; k < 4; k = k + 1) {
+            addRgb[k] += sMeta.yzw * (wy.x * rows[k + 3] + wy.y * rows[k + 2] + wy.z * rows[k + 1] + wy.w * rows[k]);
           }
         }
       }

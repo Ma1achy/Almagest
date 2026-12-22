@@ -12,8 +12,6 @@ import {
   type PyramidTransfer,
 } from './telescope-pyramid';
 
-export type PyramidMode = 'wide' | 'all';
-
 // The CPU half of a telescope plan: kernels, summed-area tables and
 // transfer spectra. It holds no GPU objects, so a worker can build it
 // while the main thread keeps drawing with the previous plan.
@@ -257,8 +255,7 @@ export function edgeMasses(prefix: Float32Array, r: number, width: number, heigh
 }
 
 export function buildTransferPlan(grid: OpticalGrid, width: number, height: number,
-  _limits: TransferLimits, pupils?: Map<string, Float32Array>, approximate: boolean | number = false,
-  pyramidMode: PyramidMode = 'wide'): TransferPlan {
+  _limits: TransferLimits, pupils?: Map<string, Float32Array>, approximate: boolean | number = false): TransferPlan {
   const { camera } = grid;
   const layers = grid.supplements?.length ?? 0;
   const rawKernels = grid.bypass ? [] : telescopeKernels(grid, Math.max(width, height) - 1, pupils);
@@ -308,8 +305,7 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
   // avoiding all the shifted spectra and their accumulator.
   const compact = decimate > 1 && !layers && r > n / 4 && 3*r <= n;
   const wide = r > n / 4 && !compact;
-  const usePyramid = !grid.bypass && !direct && rawKernels.length >= 3 &&
-    (wide || (pyramidMode === 'all' && r > 0 && decimate === 1));
+  const usePyramid = !grid.bypass && !direct && rawKernels.length >= 3 && wide;
   if (usePyramid) {
     const pyramidLayers: PyramidTransfer[] = [];
     for (let layer = 0; layer <= layers; layer++) {

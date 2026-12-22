@@ -384,37 +384,6 @@ function buildSumsTable(bands: Float64Array[], R: number, stride: number): {
   return { sums, sumsRadius, interiorMass };
 }
 
-/**
- * Exact 4-tap inside-frame box mass for a source at `(x, y)` with active radius `rAct`
- * (matches `telescope-pyramid.wgsl` `edgeMass3`).
- */
-export function pyramidBoxMass(
-  sums: Float32Array,
-  sumsRadius: number,
-  sumsStride: number,
-  W: number,
-  H: number,
-  x: number,
-  y: number,
-  rAct: number,
-  band: number,
-): number {
-  const ps = 2 * sumsRadius + 2;
-  const base = band * ps * ps;
-  const rs = sumsStride === 1 ? rAct : Math.ceil(rAct / sumsStride);
-  const sx = sumsStride === 1 ? x : x >> 1;
-  const sy = sumsStride === 1 ? y : y >> 1;
-  const sw = sumsStride === 1 ? W : (W + 1) >> 1;
-  const sh = sumsStride === 1 ? H : (H + 1) >> 1;
-  const loX = Math.max(0, Math.max(sumsRadius - rs, sumsRadius - sx));
-  const hiX = Math.min(2 * sumsRadius + 1, Math.min(sumsRadius + rs + 1, sw + sumsRadius - sx));
-  const loY = Math.max(0, Math.max(sumsRadius - rs, sumsRadius - sy));
-  const hiY = Math.min(2 * sumsRadius + 1, Math.min(sumsRadius + rs + 1, sh + sumsRadius - sy));
-  if (loX >= hiX || loY >= hiY) return 1e-20;
-  const diff = sums[base + loY * ps + loX]! - sums[base + hiY * ps + loX]!;
-  return Math.max(1e-20, sums[base + hiY * ps + hiX]! + (diff - sums[base + loY * ps + hiX]!));
-}
-
 /** Build a complete Stage B/C/D fitted multi-resolution pyramid transfer from 3 exact untrimmed RGB kernels. */
 export function buildPyramidTransfer(kernels: Kernel[]): PyramidTransfer {
   if (kernels.length !== 3) throw new Error(`Expected 3 RGB kernels, got ${kernels.length}`);

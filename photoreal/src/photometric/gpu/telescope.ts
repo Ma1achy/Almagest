@@ -10,7 +10,7 @@ import records from '../../shaders/photometric/scene-buffers.wgsl?raw';
 import { resolveWgslModule } from './wgsl-modules';
 import { computeCameraPixelScaleArcsec } from '../camera-optics';
 import type { OpticalGrid } from '../observe/psf';
-import { buildTransferPlan, type PyramidMode, type TransferPlan } from './telescope-plan';
+import { buildTransferPlan, type TransferPlan } from './telescope-plan';
 import type { PyramidTransfer } from './telescope-pyramid';
 import { deviceMemoryBudget } from './memory-budget';
 import { POINT_SOURCE_BYTES, type PointSourceBuffer } from './scene-buffers';
@@ -68,40 +68,25 @@ export class TelescopePass {
   private readonly pyramidRestrict: GPUComputePipeline;
   private readonly pyramidConv64: GPUComputePipeline;
   private readonly pyramidBrightGather: GPUComputePipeline;
-  private readonly brightDepositLayout: GPUBindGroupLayout;
   private readonly brightExtractLayout: GPUBindGroupLayout;
-  private readonly brightDepositPipe: GPUComputePipeline;
   private readonly brightExtractPipe: GPUComputePipeline;
   private readonly brightExtractParams: GPUBuffer;
-  private readonly brightDepositParams: GPUBuffer;
-  private readonly fallbackAutoExp: GPUBuffer;
   private pyrSumsExactBuf?: GPUBuffer;
   private pyrEnvKBuf?: GPUBuffer;
-  private brightDepositGroup?: GPUBindGroup;
   private brightExtracted = false;
-  private manualBrightStars = false;
   readonly brightBuf: GPUBuffer;
   readonly maxBright = 16384;
-  /** Optional cap override for Stage C forced-overflow testing (defaults to maxBright). */
-  brightMaxOverride?: number;
-  /** Minimum flux / whiteSpan threshold for routing an unresolved star into exact brightGather. */
-  brightThresh = 0.5;
-  /** Fallback white span (nMgy) when auto_exp_state has not metered levels yet. */
-  brightFallbackWhite = 1.0;
-  /** Optional renderer auto_exp_state buffer used for display-level threshold scaling. */
-  autoExpStateBuf?: GPUBuffer;
+  /**
+   * Flux over the display's white span above which an unresolved star takes the
+   * exact kernel. Below it the pyramid's own kernel error stays under two display
+   * levels at every subpixel phase (JWST NIRCam, the worst wide camera).
+   */
+  brightThresh = 8;
   /** Active pyramid transfer metadata (sumsExact, envK, rEe998, hfRadius) when pyramid is active. */
   activePyramid?: PyramidTransfer;
   /** Number of supplementary filter layers active on the prepared plan (0 for single-layer frames). */
   get layerCount() {
     return this.layers;
-  }
-  /** Tier policy: 'pyramid-wide' (default: pyramid replaces wide FFT, narrow stays on 3-band FFT) or 'pyramid' (all FFT kernels). */
-  transform: 'pyramid-wide' | 'pyramid' = 'pyramid-wide';
-  /** Enable bright-star exact-kernel gather on native pyramid level. */
-  pyramidBrightEnable = true;
-  private get pyramidMode(): PyramidMode {
-    return this.transform === 'pyramid' ? 'all' : 'wide';
   }
   private readonly pipelinesFor: (n: number) => GPUComputePipeline[];
   private pipelines: GPUComputePipeline[] = [];
@@ -209,14 +194,6 @@ export class TelescopePass {
       size: 48,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
-    this.brightDepositParams = device.createBuffer({
-      size: 48,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-    });
-    this.fallbackAutoExp = device.createBuffer({
-      size: 32,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
     const brightModule = device.createShaderModule({
       code: resolveWgslModule('telescope-bright.wgsl', {
         'telescope-bright.wgsl': brightShader,
@@ -225,21 +202,6 @@ export class TelescopePass {
         'generated/constants.wgsl': constantsWgsl,
         'scene-buffers.wgsl': records,
       }),
-    });
-    this.brightDepositLayout = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
-        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-        { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        { binding: 5, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        { binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-      ],
-    });
-    this.brightDepositPipe = pipeline({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [this.brightDepositLayout] }),
-      compute: { module: brightModule, entryPoint: 'depositPyramid' },
     });
     this.brightExtractLayout = device.createBindGroupLayout({
       entries: [
@@ -304,8 +266,6 @@ export class TelescopePass {
     this.pointParams.destroy();
     this.brightBuf.destroy();
     this.brightExtractParams.destroy();
-    this.brightDepositParams.destroy();
-    this.fallbackAutoExp.destroy();
     this.deposits?.destroy();
     this.releaseScene();
     this.input.destroy();
@@ -334,6 +294,13 @@ export class TelescopePass {
     this.pool.clear();
     this.buffers = [];
     this.jobs = [];
+    this.dropPyramid();
+  }
+
+  // The star extraction binds plan buffers: forget them with the plan.
+  private dropPyramid() {
+    this.activePyramid = this.pyrSumsExactBuf = this.pyrEnvKBuf = undefined;
+    this.brightExtracted = false;
   }
 
   // Both inputs must be integrated flux per grid cell. G4/S must deduct the
@@ -363,8 +330,7 @@ export class TelescopePass {
     // with every zoom step like any other, so it is built in the worker too.
     const deferred = defer && !grid.bypass;
     const kernelScale = deferred ? 2 ** (Math.round(Math.log2(scale) * 64) / 64) : scale;
-    const parts = [
-      kernelScale,
+    const optics = [
       ghost,
       grid.bypass, grid.monochromatic,
       camera.presetId, grid.survey.id,
@@ -380,12 +346,10 @@ export class TelescopePass {
       camera.seeingFwhmArcsec,
       wavelengths,
       grid.supplements?.map(({ wavelengths, narrow }) => [wavelengths, narrow]),
-      // Live frames may trim the far wing and coarsen a smooth PSF. Keep
-      // the exact plan of a still meanwhile, as for any change of scale.
-      deferred,
-      this.transform,
-      this.pyramidBrightEnable,
     ];
+    // Live frames may trim the far wing and coarsen a smooth PSF. Keep
+    // the exact plan of a still meanwhile, as for any change of scale.
+    const parts = [kernelScale, ...optics, deferred];
     const key = JSON.stringify(parts);
     if (key === this.key) {
       // A zoom reversal may return to the active scale before the reply.
@@ -394,7 +358,7 @@ export class TelescopePass {
       return this.preparePoints(points);
     }
     const at = 0;
-    const family = JSON.stringify(parts.slice(1, -1));
+    const family = JSON.stringify(optics);
     const kernelGrid = { ...grid, pixelScaleArcsec: kernelScale };
     let plan = this.plans.get(key);
     if (plan) {
@@ -410,7 +374,7 @@ export class TelescopePass {
         const step = Math.sign(kernelScale - this.kernelScale);
         if (this.request(key, kernelGrid, { parts, at, step })) return this.preparePoints(points);
       }
-      plan = buildTransferPlan(kernelGrid, width, height, device.limits, this.pupils, deferred, this.pyramidMode);
+      plan = buildTransferPlan(kernelGrid, width, height, device.limits, this.pupils, deferred);
       this.store(key, plan);
     }
     this.wanted = undefined;
@@ -451,10 +415,7 @@ export class TelescopePass {
     const dummy = work('dummy', POINT_SOURCE_BYTES);
     const isolated = work('isolated', this.layers ? width * height * 16 : 16);
     const { r, n, step, decimate } = plan;
-    this.activePyramid = undefined;
-    this.pyrSumsExactBuf = undefined;
-    this.pyrEnvKBuf = undefined;
-    this.brightDepositGroup = undefined;
+    this.dropPyramid();
     if (plan.pyramid) {
       this.activePyramid = plan.pyramid;
       const pyrLayers = plan.pyramidLayers ?? [plan.pyramid];
@@ -738,7 +699,7 @@ export class TelescopePass {
     const { maxStorageBufferBindingSize, maxBufferSize } = this.device.limits;
     try {
       this.worker!.postMessage({ key, grid, width: this.width, height: this.height,
-        limits: { maxStorageBufferBindingSize, maxBufferSize }, approximate: true, pyramidMode: this.pyramidMode });
+        limits: { maxStorageBufferBindingSize, maxBufferSize }, approximate: true });
     } catch {
       return false;
     }
@@ -774,7 +735,6 @@ export class TelescopePass {
     if (records !== this.points) {
       this.points = records;
       this.pointGroup = undefined;
-      this.brightDepositGroup = undefined;
       if (records) {
         if (this.width * this.height * 36 > this.device.limits.maxStorageBufferBindingSize ||
             records.size > this.device.limits.maxStorageBufferBindingSize) {
@@ -805,60 +765,19 @@ export class TelescopePass {
         new Uint32Array([this.width, this.height, 0, 0, 0, 0, 0, 0, 0, 0, this.count, this.stride]),
       );
     }
-    if (records && this.deposits && this.activePyramid && this.pyrSumsExactBuf && this.pyrEnvKBuf) {
-      this.brightDepositGroup = this.device.createBindGroup({
-        layout: this.brightDepositLayout,
-        entries: [
-          { binding: 0, resource: { buffer: this.brightDepositParams } },
-          { binding: 1, resource: { buffer: this.brightBuf } },
-          { binding: 2, resource: { buffer: this.pyrSumsExactBuf } },
-          { binding: 3, resource: { buffer: this.pyrEnvKBuf } },
-          { binding: 4, resource: { buffer: this.autoExpStateBuf ?? this.fallbackAutoExp } },
-          { binding: 5, resource: { buffer: records } },
-          { binding: 6, resource: { buffer: this.deposits } },
-        ],
-      });
-    } else {
-      this.brightDepositGroup = undefined;
-    }
   }
 
-  private writeBrightParams(buf: GPUBuffer, count: number, fluxCfgX: number, useAutoExp: boolean) {
+  private writeBrightParams(count: number) {
     const pyr = this.activePyramid!;
-    const maxB = this.brightMaxOverride !== undefined
-      ? Math.min(Math.max(0, this.brightMaxOverride), this.maxBright)
-      : this.maxBright;
     const raw = new ArrayBuffer(48);
-    const u = new Uint32Array(raw);
-    const f = new Float32Array(raw);
-    u[0] = this.width;
-    u[1] = this.height;
-    u[2] = count;
-    u[3] = maxB;
-    u[4] = pyr.sumsRadius;
-    u[5] = pyr.sumsStride;
-    u[6] = pyr.hfRadius;
-    u[7] = pyr.rEe998;
-    f[8] = this.brightThresh;
-    f[9] = this.brightFallbackWhite;
-    f[10] = fluxCfgX;
-    u[11] = useAutoExp ? 1 : 0;
-    this.device.queue.writeBuffer(buf, 0, raw);
-    this.device.queue.writeBuffer(this.brightBuf, 4, new Uint32Array([maxB]));
+    new Uint32Array(raw).set([this.width, this.height, count, this.maxBright,
+      pyr.sumsRadius, pyr.sumsStride, pyr.hfRadius, pyr.rEe998]);
+    new Float32Array(raw)[8] = this.brightThresh;
+    this.device.queue.writeBuffer(this.brightExtractParams, 0, raw);
   }
 
   private depositPoints(pass: GPUComputePassEncoder) {
     if (!this.pointGroup) return;
-    if (this.activePyramid && this.pyramidBrightEnable && this.brightDepositGroup) {
-      this.writeBrightParams(this.brightDepositParams, this.count, 1.0, !!this.autoExpStateBuf);
-      pass.setBindGroup(0, this.brightDepositGroup);
-      pass.setPipeline(this.brightDepositPipe);
-      pass.dispatchWorkgroups(Math.ceil(this.count / 64));
-      pass.setBindGroup(0, this.pointGroup);
-      pass.setPipeline(this.mergeDeposits);
-      pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
-      return;
-    }
     pass.setBindGroup(0, this.pointGroup);
     pass.setPipeline(this.deposit);
     pass.dispatchWorkgroups(Math.ceil(this.count / 64));
@@ -867,9 +786,8 @@ export class TelescopePass {
   }
 
   /**
-   * Stage C: Extract bright unresolved stars directly from renderer `proj_prims` (after
-   * `dustVolumePass`, before `rasterTilesPass`). Overflow stars remain untouched in `proj_prims`
-   * so `tile-radiative-raster` deposits them into the pyramid with 100% flux conservation.
+   * Move bright unresolved stars from the raster's `proj_prims` to the exact-kernel gather
+   * (after `dustVolumePass`, before the raster). A star without a list slot stays in the raster.
    */
   encodeExtractBrightStars(
     enc: GPUCommandEncoder,
@@ -882,13 +800,11 @@ export class TelescopePass {
       activeSlots: number;
     },
   ) {
-    if (!this.activePyramid || !this.pyramidBrightEnable || !this.pyrSumsExactBuf || !this.pyrEnvKBuf) return;
-    this.autoExpStateBuf = args.autoExpStateBuf;
+    if (!this.activePyramid || !this.pyrSumsExactBuf || !this.pyrEnvKBuf) return;
     enc.clearBuffer(this.brightBuf, 0, 4);
-    this.manualBrightStars = false;
     this.brightExtracted = true;
     if (args.activeSlots <= 0) return;
-    this.writeBrightParams(this.brightExtractParams, args.activeSlots, 1.0, true);
+    this.writeBrightParams(args.activeSlots);
     const bg = this.device.createBindGroup({
       layout: this.brightExtractLayout,
       entries: [
@@ -910,16 +826,6 @@ export class TelescopePass {
     pass.setBindGroup(0, bg);
     pass.dispatchWorkgroups(Math.ceil(args.activeSlots / 64));
     pass.end();
-  }
-
-  /** Populate the bright-star buffer directly (each star: 8 words = [fx,fy,rAct,0, rx,ry,rz,0]). */
-  setPyramidBrightStars(stars: ArrayBufferView | null, count: number) {
-    const n = Math.min(Math.max(0, count), this.maxBright);
-    this.manualBrightStars = n > 0;
-    this.device.queue.writeBuffer(this.brightBuf, 0, new Uint32Array([n, 0, 0, 0]));
-    if (stars && n > 0) {
-      this.device.queue.writeBuffer(this.brightBuf, 16, stars.buffer as ArrayBuffer, stars.byteOffset, n * 32);
-    }
   }
 
   private buildPyramid(
@@ -1098,7 +1004,7 @@ export class TelescopePass {
       }
 
       // 4. Dedicated high-occupancy bright-star exact-kernel gather on primary native level
-      if (isPrimary && this.pyramidBrightEnable && levels >= 2) {
+      if (isPrimary) {
         addPyr('brightGather', Math.ceil(width / 32), Math.ceil(height / 32), this.input, this.result, otfBufs[0]!, dummy, {
           srcW: width, srcH: height, dstW: width, dstH: height,
           srcStride: this.stride, dstStride: width, padCells: 0, coarsePadCells: 0,
@@ -1211,7 +1117,7 @@ export class TelescopePass {
         { buffer: this.input, bytesPerRow: this.stride * 16 },
         [this.width, this.height],
       );
-    if (this.activePyramid && this.pyramidBrightEnable && !this.brightExtracted && !this.manualBrightStars) {
+    if (this.activePyramid && !this.brightExtracted) {
       enc.clearBuffer(this.brightBuf, 0, 4);
     }
     const pass = enc.beginComputePass({ label: 'Telescope PSF', timestampWrites });
@@ -1229,34 +1135,5 @@ export class TelescopePass {
     }
     pass.end();
     this.brightExtracted = false;
-  }
-
-  /** Encode each dispatch as its own timestamped compute pass for per-stage profiling. */
-  encodePerDispatch(enc: GPUCommandEncoder, querySet: GPUQuerySet, layer = this.layers): string[] {
-    const labels: string[] = [];
-    for (const job of this.jobs) {
-      if (job.layer !== layer) continue;
-      const pipes = job.pipeSet ?? this.pipelines;
-      for (const [stage, x, y, z] of job.calls) {
-        const i = 2 * labels.length;
-        labels.push(`${stage}(${x}x${y}x${z})`);
-        const pass = enc.beginComputePass({
-          timestampWrites: { querySet, beginningOfPassWriteIndex: i, endOfPassWriteIndex: i + 1 },
-        });
-        pass.setBindGroup(0, job.group, [job.offset]);
-        pass.setPipeline(pipes[stages.indexOf(stage)]!);
-        pass.dispatchWorkgroups(x, y, z);
-        pass.end();
-      }
-    }
-    return labels;
-  }
-
-  /** Total GPU buffer bytes currently owned by the active plan + work pool (excluding input/result). */
-  gpuMemoryBytes(): number {
-    let bytes = this.brightBuf.size;
-    for (const b of this.buffers) bytes += b.size;
-    for (const b of this.pool.values()) bytes += b.size;
-    return bytes;
   }
 }

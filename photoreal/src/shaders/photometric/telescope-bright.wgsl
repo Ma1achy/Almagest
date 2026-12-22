@@ -1,15 +1,9 @@
 // #import ./splat-types.wgsl
-// #import ./scene-buffers.wgsl
 
-// Source-driven bright-star routing for the anti-aliased pyramid PSF pass (Stage C):
-//   - depositPyramid: routes bright PointSource records directly to brightList (exact kernel),
-//                     falling back to Q64.32 pixel deposits for faint stars AND on list overflow
-//                     so 100% of stellar flux is conserved.
-//   - extractBrightStars: extracts bright unresolved point stars directly from proj_prims
-//                         (after dustVolumePass, before rasterTilesPass), evaluating exact
-//                         dust-column transmittance and suppressing rasterization only when a
-//                         brightList slot is secured; overflow stars remain in proj_prims and
-//                         are rasterized into the pyramid with zero flux loss.
+// Takes unresolved stars too bright for the pyramid's kernel error out of the
+// raster (after the dust march, before the tile lists) and lists them for the
+// exact-kernel gather. A star is suppressed only once it holds a list slot;
+// overflow stays in the raster, so no flux is lost.
 
 struct BrightExtractParams {
   size: vec2<u32>,
@@ -20,9 +14,9 @@ struct BrightExtractParams {
   hfRadius: u32,
   rEe998: u32,
   thresh: f32,
-  fallbackWhite: f32,
-  fluxCfgX: f32,
-  flags: u32,          // bit0: useAutoExpState
+  pad0: u32,
+  pad1: u32,
+  pad2: u32,
 }
 
 struct BrightStar {
@@ -46,10 +40,6 @@ struct BrightListRW {
 @group(0) @binding(3) var<storage, read> envK: array<f32>;
 @group(0) @binding(4) var<storage, read> autoExpState: array<f32>;
 
-// PointSourceBuffer bindings (depositPyramid: 6 storage buffers total <= 8 limit)
-@group(0) @binding(5) var<storage, read> points: array<PointSource>;
-@group(0) @binding(6) var<storage, read_write> deposits: array<atomic<u32>>;
-
 // Renderer star-pass bindings (extractBrightStars: 6 storage buffers total <= 8 limit)
 @group(0) @binding(7) var<uniform> obs: ObsUniform;
 @group(0) @binding(8) var<storage, read_write> proj_prims: array<TileProjectedPrim>;
@@ -57,9 +47,6 @@ struct BrightListRW {
 @group(0) @binding(10) var t_dv_a: texture_2d<f32>;
 @group(0) @binding(11) var t_dv_b: texture_2d<f32>;
 @group(0) @binding(12) var t_dv_t: texture_2d<f32>;
-
-const UNIT_Q32 = 4294967296.0f;
-const DEPOSIT_WORDS = 9u;
 
 fn isFiniteF32(v: f32) -> bool {
   return (bitcast<u32>(v) & 0x7f800000u) != 0x7f800000u;
@@ -71,27 +58,6 @@ fn cleanFlux3(v: vec3<f32>) -> vec3<f32> {
     select(0.0f, v.y, isFiniteF32(v.y) && v.y > 0.0f),
     select(0.0f, v.z, isFiniteF32(v.z) && v.z > 0.0f),
   );
-}
-
-fn addFluxDeposit(pixel: u32, band: u32, amount: f32) {
-  if (!isFiniteF32(amount) || !(amount > 0.0f)) { return; }
-  var top = floor(amount / UNIT_Q32);
-  var rest = amount - top * UNIT_Q32;
-  if (rest >= UNIT_Q32) { top += 1.0f; rest -= UNIT_Q32; }
-  let whole = floor(rest);
-  let hi = u32(whole);
-  let lo = u32(min(round((rest - whole) * UNIT_Q32), 4294967040.0f));
-  let i = pixel + 3u * band;
-  let old = atomicAdd(&deposits[i], lo);
-  let carry = select(0u, 1u, old > 0xffffffffu - lo);
-  let increment = hi + carry;
-  var carry2 = 0u;
-  if (increment != 0u) {
-    let prior = atomicAdd(&deposits[i + 1u], increment);
-    carry2 = select(0u, 1u, prior > 0xffffffffu - increment);
-  }
-  let upper = u32(top) + carry2;
-  if (upper != 0u) { atomicAdd(&deposits[i + 2u], upper); }
 }
 
 fn sumsPrefixAt(p: vec2<u32>, ch: u32, side: u32) -> f32 {
@@ -124,21 +90,32 @@ fn boxMassAt(px: i32, py: i32, rAct: i32) -> vec3<f32> {
   return max(m, vec3<f32>(1.0e-20f));
 }
 
-fn subpixelBoxMass(p: vec2<f32>, rAct: i32) -> vec3<f32> {
+// The raster's star footprint (tile-radiative-raster.wgsl stellar_weight).
+fn stellar_weight(offset: f32) -> f32 {
+  let x = abs(offset);
+  let tail = max(0.0, 2.0 - x);
+  return select(tail*tail*tail, 4.0 - x*x*(6.0 - 3.0*x), x < 1.0) / 6.0;
+}
+
+// The gather spreads a star over the same sixteen pixels as the raster and
+// skips those outside the frame. Return the factor that leaves, per band, the
+// light the raster and the pyramid would leave in the frame. A catalogue star
+// keeps its whole flux at a clipped edge.
+fn footprint_gain(p: vec2<f32>, rAct: i32, catalogue: bool) -> vec3<f32> {
   let base = vec2<i32>(floor(p));
-  let fr = p - vec2<f32>(base);
-  if (fr.x == 0.0f && fr.y == 0.0f) {
-    return boxMassAt(base.x, base.y, rAct);
+  var inside = 0.0f;
+  var kept = vec3<f32>(0.0f);
+  for (var j = -1; j <= 2; j++) {
+    for (var i = -1; i <= 2; i++) {
+      let q = base + vec2<i32>(i, j);
+      if (any(q < vec2<i32>(0)) || any(q >= vec2<i32>(cfg.size))) { continue; }
+      let w = stellar_weight(f32(q.x) - p.x) * stellar_weight(f32(q.y) - p.y);
+      if (w == 0.0f) { continue; }
+      inside += w;
+      kept += w * boxMassAt(q.x, q.y, rAct);
+    }
   }
-  let w00 = (1.0f - fr.x) * (1.0f - fr.y);
-  let w10 = fr.x * (1.0f - fr.y);
-  let w01 = (1.0f - fr.x) * fr.y;
-  let w11 = fr.x * fr.y;
-  var m = w00 * boxMassAt(base.x, base.y, rAct);
-  if (w10 > 0.0f) { m = m + w10 * boxMassAt(base.x + 1, base.y, rAct); }
-  if (w01 > 0.0f) { m = m + w01 * boxMassAt(base.x, base.y + 1, rAct); }
-  if (w11 > 0.0f) { m = m + w11 * boxMassAt(base.x + 1, base.y + 1, rAct); }
-  return max(m, vec3<f32>(1.0e-20f));
+  return select(inside, 1.0f, catalogue) / max(kept, vec3<f32>(1.0e-20f));
 }
 
 fn pickActiveRadius(sPeak: f32) -> u32 {
@@ -156,57 +133,11 @@ fn pickActiveRadius(sPeak: f32) -> u32 {
   return lo;
 }
 
-fn resolveWhiteSpan(fluxScale: f32) -> f32 {
-  if ((cfg.flags & 1u) != 0u) {
-    let black = autoExpState[5] * fluxScale;
-    let white = autoExpState[6] * fluxScale;
-    if (white > black) {
-      return white - black;
-    }
-    if (autoExpState[2] > 0.0f && fluxScale > 0.0f) {
-      return autoExpState[2] * 10.0f * fluxScale;
-    }
-  }
-  return max(cfg.fallbackWhite, 1.0e-20f);
-}
-
-@compute @workgroup_size(64)
-fn depositPyramid(@builtin(global_invocation_id) id: vec3<u32>) {
-  if (id.x >= cfg.count) { return; }
-  let star = points[id.x];
-  if (any(star.positionPx < vec2<f32>(0.0f)) || any(star.positionPx >= vec2<f32>(cfg.size))) {
-    return;
-  }
-  let f = cleanFlux3(star.fluxNmgy);
-  if (all(f == vec3<f32>(0.0f))) { return; }
-
-  let p = clamp(star.positionPx - 0.5f, vec2<f32>(0.0f), vec2<f32>(cfg.size - 1u));
-  let whiteSpan = resolveWhiteSpan(cfg.fluxCfgX);
-  let sPeak = max(f.x, max(f.y, f.z)) / max(whiteSpan, 1.0e-20f);
-
-  if (cfg.maxBright > 0u && sPeak > cfg.thresh) {
-    let slot = atomicAdd(&brightList.count, 1u);
-    if (slot < cfg.maxBright) {
-      let rAct = i32(pickActiveRadius(sPeak));
-      let m = subpixelBoxMass(p, rAct);
-      brightList.items[slot] = BrightStar(p, rAct, 0u, vec4<f32>(f / m, 0.0f));
-      return;
-    }
-  }
-
-  // Faint star OR brightList overflow: CIC deposit into pyramid input so 100% of flux is conserved.
-  let fr = fract(p);
-  for (var y = 0u; y < 2u; y = y + 1u) {
-    for (var x = 0u; x < 2u; x = x + 1u) {
-      let w = select(1.0f - fr.x, fr.x, x == 1u) * select(1.0f - fr.y, fr.y, y == 1u);
-      if (w == 0.0f) { continue; }
-      let pos = vec2<u32>(p) + vec2<u32>(x, y);
-      let pixel = DEPOSIT_WORDS * (pos.y * cfg.size.x + pos.x);
-      for (var b = 0u; b < 3u; b = b + 1u) {
-        addFluxDeposit(pixel, b, w * f[b]);
-      }
-    }
-  }
+fn white_span(fluxScale: f32) -> f32 {
+  let black = autoExpState[5] * fluxScale;
+  let white = autoExpState[6] * fluxScale;
+  if (white > black) { return white - black; }
+  return autoExpState[2] * 10.0f * fluxScale;
 }
 
 fn dvTauAt(pxf: f32, pyf: f32, depth: f32) -> f32 {
@@ -256,19 +187,21 @@ fn extractBrightStars(@builtin(global_invocation_id) id: vec3<u32>) {
 
   let cx = pl.mu_qmax.x;
   let cy = pl.mu_qmax.y;
-  if (cx < 0.0f || cy < 0.0f || cx >= f32(cfg.size.x) || cy >= f32(cfg.size.y)) {
-    return;
-  }
+  let p = vec2<f32>(cx, cy) - 0.5f;
+  // A star leaves the frame with its footprint, not with its centre.
+  let near = clamp(round(p), vec2<f32>(0.0f), vec2<f32>(cfg.size) - 1.0f);
+  if (any(abs(p - near) >= vec2<f32>(2.0f))) { return; }
 
-  let p = clamp(vec2<f32>(cx, cy) - 0.5f, vec2<f32>(0.0f), vec2<f32>(cfg.size - 1u));
   let tau = dvTauAt(p.x, p.y, pl.a_row2.w);
   let attScale = select(1.0f, 1.0f - pl.mu_qmax.z, pl.mu_qmax.z > 0.0f);
   let transmission = exp(-obs.k_ext_flags.xyz * tau * attScale);
   let flux = cleanFlux3(transmission * pl.flux_arch.xyz);
   if (all(flux == vec3<f32>(0.0f))) { return; }
 
-  let whiteSpan = resolveWhiteSpan(obs.flux_cfg.x);
-  let sPeak = max(flux.x, max(flux.y, flux.z)) / max(whiteSpan, 1.0e-20f);
+  // An unmetered frame has no white level yet: leave every star in the raster.
+  let white = white_span(obs.flux_cfg.x);
+  if (!(white > 0.0f)) { return; }
+  let sPeak = max(flux.x, max(flux.y, flux.z)) / white;
   if (sPeak <= cfg.thresh) { return; }
 
   let slot = atomicAdd(&brightList.count, 1u);
@@ -278,8 +211,8 @@ fn extractBrightStars(@builtin(global_invocation_id) id: vec3<u32>) {
   }
 
   let rAct = i32(pickActiveRadius(sPeak));
-  let m = subpixelBoxMass(p, rAct);
-  brightList.items[slot] = BrightStar(p, rAct, 0u, vec4<f32>(flux / m, 0.0f));
+  let gain = footprint_gain(p, rAct, pl.mu_qmax.z > 0.0f);
+  brightList.items[slot] = BrightStar(p, rAct, 0u, vec4<f32>(flux * gain, 0.0f));
   // Suppress rasterization in tile-radiative-raster.wgsl (r2_px <= -1.0 is always false).
   proj_prims[idx].mu_qmax.w = -1.0f;
 }
