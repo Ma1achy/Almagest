@@ -115,10 +115,16 @@ self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
       modelKey: msg.modelKey,
       entries,
     };
-    const transfer = entries.flatMap(e => e.sourceAnchors ? [e.buffer, e.sourceAnchors] : [e.buffer]);
-    (self as unknown as { postMessage: (m: LodWorkerResponse, t: Transferable[]) => void }).postMessage(
-      resp,
-      transfer,
-    );
+    // One transfer for the batch: receiving hundreds of small buffers
+    // cost the renderer more than drawing with them.
+    const batch = new Uint8Array(entries.reduce((n, e) => n + e.buffer.byteLength, 0));
+    let offset = 0;
+    for (const e of entries) {
+      const bytes = e.buffer.byteLength;
+      batch.set(new Uint8Array(e.buffer), offset);
+      Object.assign(e, { buffer: batch.buffer, offset, bytes });
+      offset += bytes;
+    }
+    self.postMessage(resp, { transfer: [batch.buffer, ...entries.flatMap(e => e.sourceAnchors ? [e.sourceAnchors] : [])] });
   }
 };

@@ -526,7 +526,10 @@ function ensureBaseStarScratch(n: number): Float32Array {
 
 export interface PrefetchedStarfieldCell {
   key53: number;
+  /** One buffer may hold a whole batch: this cell is `bytes` long from `offset`. */
   buffer: ArrayBuffer;
+  offset?: number;
+  bytes?: number;
   /** Indices into the same modelKey's frozen anchors. -1 marks no young-cluster owner. */
   sourceAnchors?: ArrayBuffer;
 }
@@ -983,15 +986,16 @@ export class CameraStarfieldRefiner {
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i]!;
       if (!this.cellCache.has(e.key53)) {
+        const bytes = e.bytes ?? e.buffer.byteLength;
         let sourceAnchors: Int32Array | undefined;
-        if (e.buffer.byteLength % RADIATIVE_SPLAT_3D_BYTES !== 0) throw new Error('Truncated worker splat block');
-        if (this.trackYoungAnchors && e.buffer.byteLength !== 0) {
-          const n = e.buffer.byteLength / (RADIATIVE_SPLAT_3D_FLOATS * Float32Array.BYTES_PER_ELEMENT);
+        if (bytes % RADIATIVE_SPLAT_3D_BYTES !== 0) throw new Error('Truncated worker splat block');
+        if (this.trackYoungAnchors && bytes !== 0) {
+          const n = bytes / (RADIATIVE_SPLAT_3D_FLOATS * Float32Array.BYTES_PER_ELEMENT);
           if (!Number.isInteger(n) || e.sourceAnchors?.byteLength !== n * Int32Array.BYTES_PER_ELEMENT) continue;
           sourceAnchors = new Int32Array(e.sourceAnchors);
           if (sourceAnchors.some(id => id !== -1 && this.ctx?.anchors[id]?.kind !== 1)) continue;
         }
-        this.insertCache(e.key53, new Float32Array(e.buffer), sourceAnchors);
+        this.insertCache(e.key53, bytes ? new Float32Array(e.buffer, e.offset ?? 0, bytes / 4) : EMPTY_CELL_F32, sourceAnchors);
         added++;
       }
     }
