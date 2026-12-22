@@ -18,6 +18,8 @@ const STAGES = [
   'src/photometric/lensing.ts',
   'src/photometric/renderer.ts',
   'src/shaders/photometric/telescope.wgsl',
+  'src/shaders/photometric/telescope-meter.wgsl',
+  'src/shaders/photometric/meter-bins.wgsl',
   'src/shaders/photometric/auto-exposure-hist.wgsl',
   'src/shaders/photometric/sky-and-lensing/detector.wgsl',
   'src/shaders/photometric/sky-and-lensing/optics.wgsl',

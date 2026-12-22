@@ -11,6 +11,7 @@
 // centre is sqrt(2)*3.5 pixels away. The residual is a projection onto
 // the ray's normal plane, so its change is at most distance * sin(angle).
 var<workgroup> visible: array<atomic<u32>,2>;
+var<workgroup> shared_web: vec3f;
 
 fn local_candidates(id: vec2u, tid: u32) {
   let base = u32(field[3].w);
@@ -68,6 +69,8 @@ fn foreground(id: vec2u) -> vec4f {
 fn scene_tiles(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) tid: u32) {
   if (obs.sky_cfg.x>.5 && u_sky.wave_and_flags.y>1e-4) { local_candidates(id.xy,tid); }
   if (u_sky.sky_fx_cfg.z > .5) { tiled_sky_here = vec4f(tiled_field(id,tid),1); }
+  if (tid == 0u) { shared_web = web_colour(); }
+  web_colour_here = vec4f(workgroupUniformLoad(&shared_web),1);
   if (any(id.xy >= vec2u(obs.screen_cfg.xy))) { return; }
   let stride = (u32(obs.screen_cfg.x)+15u)/16u*16u;
   scene_plane[id.y*stride+id.x] = scene_radiance(vec2f(id.xy)+.5,foreground(id.xy));

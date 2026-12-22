@@ -155,20 +155,27 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
     let total = ideal_counts(mean*f32(count),key,seed);
     return (total/f32(count)-background)/conversion;
   }
-  // Long, aligned CMOS sequences. Far from saturation the Poisson
-  // charges add exactly and the summed Gaussian read variance is Nσ².
-  // Aggregate quantisation as for a spatial bin above one native pixel.
+  // ACS/WFC: ~2% of pixels affected per 1000 s, about nine pixels
+  // per primary track at the adopted event flux (docs/cosmic-rays.md).
+  let maskProbability = 1.-exp(-9.*u_cam_opt.opt3.x*auto_exp_ro[0]);
+  // Far from saturation the Poisson charges of a stack add exactly and the
+  // summed Gaussian read variance is Nσ². Draw the whole stack at once and
+  // aggregate quantisation as for a spatial bin above one native pixel.
   // Retain the full per-frame path for particles and possible overflow.
-  if (count>64u && u_cam_opt.exposure.w==1. && all(well>vec3f(0)) &&
-      u_sky.artefact_cfg.x!=3. && all(mean+12.*sqrt(mean)<well)) {
-    let samples=area*f32(count);
-    let electronic=sqrt(samples*read_rms*read_rms+(samples-1.)*gain*gain/12.);
+  let reads = (count+phases-1u-phase)/phases;
+  if (reads>1u && all(well>vec3f(0)) && u_sky.artefact_cfg.x!=3. && all(mean+12.*sqrt(mean)<well)) {
+    let seed = pcg3d_sky(obs.counts_pad.y,u_cam_opt.frame,phase).x;
     var recorded=vec3f(0);
     for (var b=0u; b<3u; b++) {
-      let h=pcg3d_sky(key.x,key.y,obs.counts_pad.y ^ u_cam_opt.frame ^ (b*0x9e3779b9u));
+      let h=pcg3d_sky(key.x,key.y,seed ^ (b*0x9e3779b9u));
+      var kept=f32(reads);
+      // Reads lost to particle masks, at least one surviving.
+      if (phases>1u) { kept -= min(kept-1.,small_count(kept*maskProbability,pcg3d_sky(h.x,h.y,seed))); }
+      let samples=area*kept;
+      let electronic=sqrt(samples*read_rms[b]*read_rms[b]+(samples-1.)*gain[b]*gain[b]/12.);
       let g=normal_pair(h);
-      let charge=photon_count(mean[b]*samples,h);
-      recorded[b]=round((charge+electronic[b]*g.y)/gain[b])*gain[b]/samples;
+      let charge=photon_draw(mean[b]*samples,h,g.x);
+      recorded[b]=round((charge+electronic*g.y)/gain[b])*gain[b]/samples;
     }
     return (recorded-background)/conversion;
   }
@@ -180,9 +187,6 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
   let electronic = sqrt(read_rms*read_rms*area + (area - 1.0)*gain*gain/12.0);
   let expected = select(mean, min(mean,well),well > vec3f(0));
   let limit = expected*area + 5.0*sqrt(expected*area + electronic*electronic + gain*gain/12.0) + 3.0;
-  // ACS/WFC: ~2% of pixels affected per 1000 s, about nine pixels
-  // per primary track at the adopted event flux (docs/cosmic-rays.md).
-  let maskProbability = 1.-exp(-9.*u_cam_opt.opt3.x*auto_exp_ro[0]);
   for (var e = phase; e < count; e += phases) {
     let seed = pcg3d_sky(obs.counts_pad.y,u_cam_opt.frame,e).x;
     var hit = vec3<f32>(0);
@@ -198,7 +202,7 @@ fn expose(cell: vec2<i32>, flux: vec3<f32>, units: f32, area: f32, pitch: f32, p
       let masked = phases>1u && u_sky.artefact_cfg.x!=3. &&
         u32_to_u01(pcg3d_sky(h.x,h.y,seed).z)<maskProbability;
       let g = normal_pair(h);
-      let charge = photon_count(mean[b]*area,h) + hit[b];
+      let charge = photon_draw(mean[b]*area,h,g.x) + hit[b];
       var sample = charge;
       if (well[b] > 0.0) {
         let voltage = min(charge, well[b]*area) + electronic[b]*g.y;
@@ -245,13 +249,14 @@ fn retinal_image(p: vec2<f32>, centre: vec2<f32>, pitch: f32, units: f32) -> vec
   return flux+noise/sqrt(weight);
 }
 
-fn detector_image(p: vec2<f32>) -> vec3<f32> {
+// `flux` is the optical image at p, already in hand.
+fn detector_image(p: vec2<f32>, flux: vec3f) -> vec3<f32> {
   let pitch = u_cam_opt.sampling.x;
   let centre = obs.screen_cfg.xy*0.5;
   // Ideal pixels coincide exactly with the raster, even on odd-sized tiers.
   // Centre-relative binning would straddle two pixels on an odd axis.
   if (u_cam_opt.opt1.x > 0.5) {
-    return expose(vec2<i32>(floor(p)-floor(centre)),optical_at(p),1.0,1.0,1.0,0u,1u);
+    return expose(vec2<i32>(floor(p)-floor(centre)),flux,1.0,1.0,1.0,0u,1u);
   }
   let units = u_cam_opt.sampling.y;
   let lo = (p-0.5-centre)/pitch;
@@ -260,7 +265,7 @@ fn detector_image(p: vec2<f32>) -> vec3<f32> {
   // A very wide field can contain millions of native pixels per fragment.
   // Bin independent charges analytically in that limit (uniform illumination).
   if (pitch < 0.25) {
-    return expose(vec2<i32>(floor(lo)),optical_at(p),units,1.0/(pitch*pitch),pitch,0u,1u);
+    return expose(vec2<i32>(floor(lo)),flux,units,1.0/(pitch*pitch),pitch,0u,1u);
   }
   // Space CCDs: repeat a half-native-pixel box dither. Integrate the scene
   // once per phase, then drizzle each group onto the common sky grid.
@@ -339,14 +344,14 @@ fn resample_phase(centre: vec2f, lo: vec2f, pitch: f32, units: f32, phase: u32, 
 // the unresampled calibrated detector available for linear readback.
 fn stack_preview(p: vec2f) -> vec3f {
   if (u_cam_opt.opt1.x < .5 || u_cam_opt.sampling.w <= 1.0) {
-    return detector_image(p);
+    return detector_image(p,optical_at(p));
   }
   var flux = vec3f(0);
   for (var y = -1; y <= 1; y++) {
     for (var x = -1; x <= 1; x++) {
       let weight = select(.125,.75,x==0)*select(.125,.75,y==0);
       let q = clamp(p+vec2f(f32(x),f32(y)),vec2f(.5),obs.screen_cfg.xy-.5);
-      flux += weight*detector_image(q);
+      flux += weight*detector_image(q,optical_at(q));
     }
   }
   return flux;
