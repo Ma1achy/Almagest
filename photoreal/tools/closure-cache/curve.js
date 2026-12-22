@@ -11,6 +11,9 @@ const out = { view: args.view, speed, rows: [] }, sets = [null, ...args.sets], a
 for (let r = 0; r < 4; r++) for (const j of r & 1 ? sets.keys().toArray().reverse() : sets.keys()) {
   const s = sets[j]
   if (!s) { pg.frame = () => false; for (let i = 0; i < 9; i++) { const x = await one(10 + i); if (i) acc[j].ms.push(x.ms) } continue }
+  if (s.none) { // the same frames with no dust work at all
+    pg.frame = () => false; d.encodeUnits = () => {}; await one(0); for (let i = 1; i < (args.n ?? 80); i++) acc[j].ms.push((await one(i)).ms); d.encodeUnits = units; continue
+  }
   Object.assign(pg.options, base, s); pg.frame = own; pg.reset()
   // The first page, as a held camera would have prepared it.
   await one(0); pg.start(pg.front, structuredClone(pose(0)), d.closureKey, 1, 1, d.obsNow); pg.writePage(pg.front, pose(0), d.obsNow, 0)
