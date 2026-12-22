@@ -6,14 +6,18 @@ import {
   transformSize,
   kernelBlocks,
 } from '../observe/psf';
+import {
+  buildPyramidTransfer,
+  pyramidTransferBuffers,
+  type PyramidTransfer,
+} from './telescope-pyramid';
 
 // The CPU half of a telescope plan: kernels, summed-area tables and
 // transfer spectra. It holds no GPU objects, so a worker can build it
 // while the main thread keeps drawing with the previous plan.
 export type TransferEntry = {
   sums: Float32Array<ArrayBuffer>;
-  // Wide kernels pack shifted transfers per binding. Narrow kernels carry
-  // all three channel spectra in one transfer.
+  // Narrow kernels carry all three channel spectra in one transfer.
   groups: { first: number; count: number; packed: Float32Array<ArrayBuffer> }[];
   blocks: { dx: number; dy: number; group: number }[];
 };
@@ -23,6 +27,10 @@ export type TransferPlan = {
   decimate: number;
   // Live ACS uses the same transform size and scratch for both scales.
   wing?: { decimate: number; radius: number; fullRadius: number; transfer: Float32Array<ArrayBuffer> };
+  // Multi-resolution anti-aliased pyramid for wide kernels (replaces wide partitioned FFT).
+  pyramid?: PyramidTransfer;
+  /** Per-layer pyramids when supplementary filter layers are active on a wide kernel. */
+  pyramidLayers?: PyramidTransfer[];
   r: number;
   n: number;
   wide: boolean;
@@ -30,7 +38,7 @@ export type TransferPlan = {
   layers: number;
   // Pinhole weights per layer, for the virtual 3x3 path.
   pinhole: number[][];
-  // Entry for each layer and band step, or -1 for an empty supplement band.
+  // Entry for each layer, or -1 for an empty layer.
   slots: number[][];
   entries: TransferEntry[];
   bytes: number;
@@ -246,11 +254,20 @@ export function edgeMasses(prefix: Float32Array, r: number, width: number, heigh
   return masses;
 }
 
+/** The transform length for a kernel on this grid. A longer line wastes less of
+ * each tile on the overlap, unless the grid leaves most of a tile empty. */
+export function transferSize(radius: number, width: number, height: number) {
+  const n = transformSize(radius);
+  const work = (n: number) => Math.ceil(width / (n - 2 * radius)) * Math.ceil(height / (n - 2 * radius)) * n * n * Math.log2(n);
+  return n === 256 && work(512) < work(256) ? 512 : n;
+}
+
 export function buildTransferPlan(grid: OpticalGrid, width: number, height: number,
-  limits: TransferLimits, pupils?: Map<string, Float32Array>, approximate: boolean | number = false): TransferPlan {
+  _limits: TransferLimits, pupils?: Map<string, Float32Array>, approximate: boolean | number = false): TransferPlan {
   const { camera } = grid;
   const layers = grid.supplements?.length ?? 0;
-  let kernels = grid.bypass ? [] : telescopeKernels(grid, Math.max(width, height) - 1, pupils);
+  const rawKernels = grid.bypass ? [] : telescopeKernels(grid, Math.max(width, height) - 1, pupils);
+  let kernels = rawKernels;
   let decimate = 1;
   // The ideal 3x3 transfer is exact and cheap: never approximate it.
   if (approximate && kernels.length && kernels[0]!.radius > 1) {
@@ -290,74 +307,77 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
   const direct = kernels.length > 0 && kernels[0]!.radius === 1 &&
     (camera.virtualCamera || (!!approximate && !layers && kernels.every(symmetric3x3)));
   const r = grid.bypass || direct ? 0 : kernels[0]!.radius;
-  const n = transformSize(r);
+  const n = transferSize(r, width, height);
   // Smooth decimated kernels just beyond the quarter-line threshold
   // still fit one transfer per band. Trade a shorter valid span for
   // avoiding all the shifted spectra and their accumulator.
   const compact = decimate > 1 && !layers && r > n / 4 && 3*r <= n;
   const wide = r > n / 4 && !compact;
-  const step = wide ? n / 2 : n - 2 * r;
+  const usePyramid = !grid.bypass && !direct && rawKernels.length >= 3 && wide;
+  if (usePyramid) {
+    const pyramidLayers: PyramidTransfer[] = [];
+    for (let layer = 0; layer <= layers; layer++) {
+      pyramidLayers.push(buildPyramidTransfer(rawKernels.slice(3 * layer, 3 * layer + 3)));
+    }
+    const primary = pyramidLayers[layers]!;
+    return {
+      decimate: 1,
+      pyramid: primary,
+      pyramidLayers: layers > 0 ? pyramidLayers : undefined,
+      r: primary.fullRadius,
+      n: 64,
+      wide: false,
+      step: 32,
+      layers,
+      pinhole: Array.from({ length: layers + 1 }, () => []),
+      slots: Array.from({ length: layers + 1 }, () => []),
+      entries: [],
+      bytes: pyramidLayers.reduce((s, p) => s + p.bytes, 0),
+    };
+  }
+  // Whole 4x4 metering blocks per tile (telescope-meter.wgsl).
+  const step = (n - 2 * r) & ~3;
   const bytes = (n / 2 + 1) * n * 8;
-  const channels = wide ? 1 : 3;
   const pinhole: number[][] = [];
   const slots: number[][] = [];
   const entries: TransferEntry[] = [];
-  const cache = new Map<Kernel, number>();
   let sum = 0;
   for (let layer = 0; layer <= layers; layer++) {
     pinhole.push(!r && !grid.bypass && direct
       ? kernels.slice(3*layer,3*layer+3).flatMap(k => [k.flux[1]!, k.flux[0]!]) : []);
     slots.push([]);
     if (!r) continue;
-    for (let band = 0; band < 3; band += channels) {
-      // A missing mix term has an all-zero LUT and supplements never
-      // receive sky or in-scattering.
-      if (wide && grid.supplements?.[layer]?.wavelengths[band] === 0) { slots[layer]!.push(-1); continue; }
-      const k = kernels[3 * layer + band]!;
-      let index = wide ? cache.get(k) : undefined;
-      if (index === undefined) {
-        let entry: TransferEntry;
-        if (wide) {
-          // Pack as many shifted transfers per binding as the device allows.
-          const per = Math.max(1, Math.floor(Math.min(limits.maxStorageBufferBindingSize ?? Infinity,
-            limits.maxBufferSize ?? Infinity) / bytes));
-          const otfs = [...kernelBlocks(k, width, height, n)];
-          entry = { sums: Float32Array.from(integralImage(k)), groups: [], blocks: [] };
-          for (let first = 0; first < otfs.length; first += per) {
-            const part = otfs.slice(first, first + per);
-            const packed = new Float32Array((part.length * bytes) / 4);
-            part.forEach(({ otf }, i) => packed.set(otf, (i * bytes) / 4));
-            const group = entry.groups.length;
-            entry.groups.push({ first, count: part.length, packed });
-            for (const { cx, cy } of part) entry.blocks.push({ dx: cx / step, dy: cy / step, group });
-          }
-        } else {
-          const side = 2 * fullRadius + 2;
-          const tables = new Float32Array(3 * side * side);
-          const spectra = new Float32Array((3 * bytes) / 4);
-          for (let c = 0; c < 3; c++) {
-            const kernel = kernels[3 * layer + c]!;
-            tables.set(integralImage(normalisation[3 * layer + c]!), c * side * side);
-            for (const block of kernelBlocks(kernel, width, height, n, compact))
-              spectra.set(block.otf, (c * bytes) / 4);
-          }
-          const sums = decimate > 1 && width*height < side*side
-            ? edgeMasses(tables, fullRadius, width, height) : tables;
-          entry = { sums, groups: [{ first: 0, count: 1, packed: spectra }], blocks: [{ dx: 0, dy: 0, group: 0 }] };
-        }
-        index = entries.push(entry) - 1;
-        sum += entry.sums.byteLength + entry.groups.reduce((s, g) => s + g.packed.byteLength, 0);
-        if (wide) cache.set(k, index);
-      }
-      slots[layer]!.push(index);
+    const side = 2 * fullRadius + 2;
+    const tables = new Float32Array(3 * side * side);
+    const spectra = new Float32Array((3 * bytes) / 4);
+    for (let c = 0; c < 3; c++) {
+      const kernel = kernels[3 * layer + c]!;
+      tables.set(integralImage(normalisation[3 * layer + c]!), c * side * side);
+      for (const block of kernelBlocks(kernel, width, height, n, compact))
+        spectra.set(block.otf, (c * bytes) / 4);
     }
+    const sums = decimate > 1 && width*height < side*side
+      ? edgeMasses(tables, fullRadius, width, height) : tables;
+    const entry: TransferEntry = {
+      sums,
+      groups: [{ first: 0, count: 1, packed: spectra }],
+      blocks: [{ dx: 0, dy: 0, group: 0 }],
+    };
+    const index = entries.push(entry) - 1;
+    sum += entry.sums.byteLength + entry.groups.reduce((s, g) => s + g.packed.byteLength, 0);
+    slots[layer]!.push(index);
   }
-  return { decimate, wing, r, n, wide, step, layers, pinhole, slots, entries, bytes: sum + (wing?.transfer.byteLength ?? 0) };
+  return { decimate, wing, r, n, wide: false, step, layers, pinhole, slots, entries, bytes: sum + (wing?.transfer.byteLength ?? 0) };
 }
 
 /** Buffers to transfer from a worker without copying. */
 export function transferBuffers(plan: TransferPlan) {
   const buffers = plan.entries.flatMap(e => [e.sums.buffer, ...e.groups.map(g => g.packed.buffer)]);
   if (plan.wing) buffers.push(plan.wing.transfer.buffer);
+  if (plan.pyramidLayers) {
+    for (const p of plan.pyramidLayers) buffers.push(...pyramidTransferBuffers(p));
+  } else if (plan.pyramid) {
+    buffers.push(...pyramidTransferBuffers(plan.pyramid));
+  }
   return buffers;
 }
