@@ -106,7 +106,9 @@ export interface GalaxySpectrum {
   budget: Record<string, number>;
 }
 
-export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr = MW_COSMIC_RAYS): GalaxySpectrum {
+export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr = MW_COSMIC_RAYS,
+  /** 4 pi j_nu / (n_e n_H) of the hot gas: continuum alone unless an ElementEmissivity is given. */
+  hot = (nu: number) => hotGasContinuum(nu, HALO_GAS.T)): GalaxySpectrum {
   const gas = buildGalaxyStructureContext(params).gas!;
   const k = gas.kpcPerUnit, g = gas.tables.profiles, rd = MILKY_WAY.thinDisc.scaleLengthKpc;
   const nR = 48, rMax = 30, dR = rMax / nR;
@@ -205,7 +207,7 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
     put('dust', (i) => heated[i]!.p * dustLnu(nu, Math.max(heated[i]!.u, 0.1)), slab);
     put('spinning', (i) => 4 * Math.PI * (nu < 3e12 && nu > 1e8 ? spinningDust(nu) : 0) * rings[i]!.tau * rings[i]!.cm2, slab);
     put('ionised', (i) => freeFreeEmissivity(nu, Te) * emColumn(rings[i]!) * rings[i]!.cm2, slab);
-    put('hot', (i) => i ? 0 : hotGasContinuum(nu, HALO_GAS.T) * hotEm, () => 1);
+    put('hot', (i) => i ? 0 : hot(nu) * hotEm, () => 1);
     const syn = new Float64Array(nR);
     if (nu < 1e19) {
       // Emissivity on a small grid of field strength, then summed over the halo.
