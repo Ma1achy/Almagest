@@ -629,6 +629,9 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) -> u3
   return (*hits).n;
 }
 
+// Share of the density noise the march's samplers keep (1 all, 0 its mean).
+var<private> vt_noise: f32 = 1.0;
+
 // Single-footprint GAMER field reading directly from vt_tables[sys_row] without
 // keeping the 32-float u_dust_field struct in per-thread private registers.
 // Uses the exact same dust_shear, gamer_resolve, gamer_noise, gamer_phi physics.
@@ -720,8 +723,8 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
   let d = gd.d;
   let h = hs.h;
   var phi = 1.0;
-  if ((mask & VT_GAMER) != 0u && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-    phi = vt_dust_field(vt_sys_row, pl, fpl);
+  if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
+    phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
   }
   let s0 = vt_sech2(d, h.x);
   let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * phi;
@@ -788,8 +791,8 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     let d = gd.d;
     let h = hs.h;
     var phi = 1.0;
-    if ((mask & VT_GAMER) != 0u && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-      phi = vt_dust_field(vt_sys_row, pl, fpl);
+    if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
+      phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
     let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * phi;
@@ -855,10 +858,10 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     let cav = vt_cavity(snode, pl);
     var phi = 1.0;
     var detail = 1.0;
-    if ((mask & VT_GAMER) != 0u) {
+    if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
       let pair = dust_pair(pl, vec2f(fpl, max(fpl, cav.wall)));
-      phi = pair.x;
-      detail = pair.x / max(1e-3, pair.y);
+      phi = mix(1.0, pair.x, vt_noise);
+      detail = mix(1.0, pair.x / max(1e-3, pair.y), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
     let w_map = phi * (1.0 - cav.blend);

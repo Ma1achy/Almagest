@@ -19,9 +19,9 @@ import { CLOSURE_DEFAULTS, ClosurePages, closurePipes, usable, type ClosurePipes
 export const DV_N = 128;
 export const DV_NZ = 64;
 export const DV_LEVELS = 6;
-/** Max 16x2 tiles per kernel-split stripe (773 * 4 * 24000 = 74.2 MiB < 128 MiB default WebGPU limit). */
+/** Max 16x2 tiles per kernel-split stripe (778 * 4 * 24000 = 71.2 MiB < 128 MiB default WebGPU limit). */
 const KS_MAX_TILES = 24000;
-const KS_TILE_U32S = 773; // 1 tile_cls + 4 tile queues + 768 Tile-SoA m_cross[24]
+const KS_TILE_U32S = 778; // 1 tile_cls + 4 tile queues + 768 Tile-SoA m_cross[24] + 5 noise fade depths
 const KS_PREP_WGSL = /* wgsl */`
 struct KsWork {
   cnt: array<u32, 4>,
@@ -168,7 +168,7 @@ export class DustVolume {
   private ksPipes: {
     prepScan: GPUComputePipeline;
     classify: GPUComputePipeline; light: GPUComputePipeline; dense1: GPUComputePipeline;
-    denseN: GPUComputePipeline; prim: GPUComputePipeline;
+    denseN: GPUComputePipeline; prim: GPUComputePipeline; tail: GPUComputePipeline;
   } | null = null;
   private ksBandLayout: GPUBindGroupLayout | null = null;
   private ksPrepBg: GPUBindGroup | null = null;
@@ -646,6 +646,7 @@ export class DustVolume {
         dense1: ksPipe('ks_dense1'),
         denseN: ksPipe('ks_denseN'),
         prim: ksPipe('ks_prim'),
+        tail: ksPipe('ks_tail'),
       };
       this.froxelPipe = dev.createComputePipeline({
         layout: dev.createPipelineLayout({ bindGroupLayouts: [this.froxelLayout!, this.vt.layout] }),
@@ -1062,6 +1063,8 @@ export class DustVolume {
           p.setBindGroup(1, vBg);
           p.setBindGroup(2, sBg);
           p.dispatchWorkgroups(gx, gy, 1);
+          p.setPipeline(kp.tail);
+          p.dispatchWorkgroups(Math.ceil(gx / 8), Math.ceil(gy / 4), 1);
 
           p.setPipeline(kp.prepScan);
           p.setBindGroup(0, pBg);
