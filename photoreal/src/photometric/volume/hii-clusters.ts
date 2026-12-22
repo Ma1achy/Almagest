@@ -71,16 +71,18 @@ export function clusterMass(total: number, k: number) {
   return 1 / ((k + 0.5) / A + 1 / top);
 }
 
-export interface HiiPopulation { clusters: HiiCluster[]; q: number; smoothQ: number }
-/** Clusters bright enough for a nebula of their own. smoothQ: ionising light of the rest. */
+/** smoothQ: ionising light of clusters too faint for a nebula of their own. massShare: the others' share of the young stars' mass. */
+export interface HiiPopulation { clusters: HiiCluster[]; q: number; smoothQ: number; mass: number; massShare: number }
+/** Clusters bright enough for a nebula of their own. */
 export function hiiClusters(gas: AnalyticDiscGas, dust: DustFieldParams, donors: readonly ObRootDonor[]): HiiPopulation {
   const seed = gas.frame.params.seed >>> 0, clusters: HiiCluster[] = [];
   const pc = 1 / (1000 * gas.kpcPerUnit);
-  let q = 0, smoothQ = 0;
+  let q = 0, smoothQ = 0, born = 0;
   for (const d of donors) {
     if (d.ageMyr > 12) continue;
+    born += d.birthMsun;
     const slot = d.id.candidateIndex, key = 7919 * slot + 104729 * (d.id.generation ?? 0);
-    const born = d.positionHr.map((x, a) => x - d.movedHr[a]!) as V3;
+    const site = d.positionHr.map((x, a) => x - d.movedHr[a]!) as V3;
     const cloudPc = Math.cbrt(d.birthMsun / CLOUD_EFFICIENCY / (CLOUD_N * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI);
     const here: HiiCluster[] = [];
     let left = d.birthMsun, drawn = 0;
@@ -92,10 +94,10 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: DustFieldParams, donors:
       drawn += now;
       if (now < 1e-3 * HII_MIN_Q) continue;
       const nPeak = BIRTH_N * Math.exp(BIRTH_SIGMA * Math.min(2.5, Math.max(-2.5, normal(seed, i, 1))));
-      const place = clump(dust, seed, i, born, pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
+      const place = clump(dust, seed, i, site, pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
       const cloud = m / CLUMP_EFFICIENCY;
       here.push({ id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
-        centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: born, cloudPc,
+        centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc,
         nPeak, sigmaPc: Math.cbrt(cloud / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
     }
     // Fronts that run into each other make one region round the brightest cluster, as catalogues count them.
@@ -111,7 +113,8 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: DustFieldParams, donors:
     const rest = clusterQ(left, d.ageMyr);
     q += drawn + rest; smoothQ += rest;
   }
-  return { clusters, q, smoothQ };
+  const mass = clusters.reduce((a, c) => a + c.massMsun, 0);
+  return { clusters, q, smoothQ, mass, massShare: mass / Math.max(born, 1) };
 }
 
 /** The scene's density structure: unit-mean field at a scene point and footprint (scene units). */

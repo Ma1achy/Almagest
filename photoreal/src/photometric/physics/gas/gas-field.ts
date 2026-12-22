@@ -823,7 +823,7 @@ export class AnalyticDiscGas implements GasField {
   referenceDensity = 0;
   // Unattenuated, pre-template ionisation ledger. The emitting regions
   // are sub-resolution tracers, not additional gravitating mass.
-  ionised = { photons: 0, diffuse: 0, ha: 0, hb: 0, hydrogen: 0, mapped: 0 };
+  ionised = { photons: 0, diffuse: 0, ha: 0, hb: 0, hydrogen: 0, mapped: 0, mappedStars: 0 };
   catalogue?: ReturnType<typeof import('../../subsystems/gas-dust').emitGasFieldDust>['diagnostics'];
   readonly tables: GasFieldTables;
   readonly kpcPerUnit: number;

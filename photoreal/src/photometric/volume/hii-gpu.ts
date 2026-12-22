@@ -25,7 +25,7 @@ const WORK_FLOATS = 32 * 32 * 48 + 8 * 512 * 512 + 8 * 512 * 512 * 4 / 3 + 64;
 const JOB_BYTES = 256;
 
 export interface HiiScene { regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
-interface Region { c: HiiCluster; ctx: GalaxyStructureContext; system: number; rMax: number; radius: number; pc: number; slot: Slot | null }
+interface Region { c: HiiCluster; stars: number; ctx: GalaxyStructureContext; system: number; rMax: number; radius: number; pc: number; slot: Slot | null }
 interface Slot { x: number; y: number; n: number; region: Region | null }
 
 const rMaxOf = (c: HiiCluster) => Math.max(8 * c.sigmaPc, 2.5 * c.cloudPc, 30);
@@ -38,14 +38,14 @@ export function hiiScene(ctxs: GalaxyStructureContext[], firstRow: number): HiiS
     if (!ctx.hii || !ctx.gas) return;
     const pc = 1000 * ctx.gas.kpcPerUnit;
     for (const c of ctx.hii.clusters) if (regions.length < VT_HII_MAX)
-      regions.push({ c, ctx, system, rMax: rMaxOf(c), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null });
+      regions.push({ c, stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, ctx, system, rMax: rMaxOf(c), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null });
   });
   const rows = new Float32Array(4 * VT_HII_ROWS * regions.length);
   regions.forEach((r, i) => {
     const o = 4 * VT_HII_ROWS * i, q49 = r.c.q / 1e49, reach = 1.2 * r.rMax, c = r.c.centre;
     const e = (r.c.host ? Math.max(reach, Math.hypot(...r.c.cloudAt.map((x, a) => (x - c[a]!) * r.pc)) + 3 * r.c.cloudPc) : reach) / r.pc;
     rows.set([r.radius, 0.7 * q49, 0.75, 0.85 * r.rMax], o);
-    rows.set([0, TAU_PER_H * 10 ** r.c.logZ, line, line * q49], o + 12);
+    rows.set([0, TAU_PER_H * 10 ** r.c.logZ, line, r.stars], o + 12);
     rows.set([0, 1, 0, reach], o + 20);
     prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, e, r.system],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
@@ -152,7 +152,7 @@ export class VtHii {
     }
     Q.writeBuffer(this.jobs, job * block.byteLength, block);
     const line = HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0);
-    Q.writeBuffer(tables, row + 16, new Float32Array([s.x, s.y, n, 1, ...cloud.at, cloud.sigma, cloud.peak * tau, tau, line, line * q49,
+    Q.writeBuffer(tables, row + 16, new Float32Array([s.x, s.y, n, 1, ...cloud.at, cloud.sigma, cloud.peak * tau, tau, line, r.stars,
       ...cloud.giantAt, c.cloudPc, ...(c.host ? [cloud.giantPeak * tau, cloud.wide, cloud.drawn] : [0, 0, 0]), 1.2 * r.rMax]));
     const p = enc.beginComputePass({ label: 'hii front map' });
     p.setBindGroup(1, group);

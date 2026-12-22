@@ -152,7 +152,7 @@ export class VtHost {
     this.systems = buf('vt systems', 256 * 4, S | CD);
     this.nodes = buf('vt nodes', MAX_NODES * VT_NODE_WORDS * 4, S | CD | CS);
     this.prims = buf('vt prims', 96 * 4096, S | CD);
-    this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + 4 * (VT_SYSTEM_ROWS + VT_LIGHT_ROWS + VT_GAS_BLOCK_ROWS) + VT_HII_ROWS * VT_HII_MAX), S | CD);
+    this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + 4 * (VT_SYSTEM_ROWS + VT_LIGHT_ROWS + VT_GAS_BLOCK_ROWS) + VT_HII_ROWS * VT_HII_MAX), S | CD | CS);
     this.hii = new VtHii(device, this.layout);
     this.comp = buf('vt comp', 16 * VT_COMP_ROWS, U | CD);
     this.frame = buf('vt frame', VT_FRAME_BYTES, U | CD);
@@ -365,6 +365,12 @@ export class VtHost {
   setNebula(rows: Float32Array[]) {
     this.colours = rows.slice(0, 4);
     this.colours.forEach((r, i) => this.device.queue.writeBuffer(this.coloursAll, 64 * i, r as Float32Array<ArrayBuffer>));
+  }
+
+  /** The rows l_nebula reads, for a march that carries several layers. */
+  copyNebula(enc: GPUCommandEncoder, block: number, to: GPUBuffer, at: number) {
+    enc.copyBufferToBuffer(this.coloursAll, 64 * Math.min(block, this.colours.length - 1), to, at, 64);
+    enc.copyBufferToBuffer(this.tables, 16, to, at + 64, 32);
   }
 
   /** Select the dust IR rows of band table `block` for the marches encoded next. */

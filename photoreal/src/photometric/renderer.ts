@@ -99,6 +99,8 @@ import {
   displayGraph,
   dustVolumePass,
   filmSceneGraph,
+  clearTilesPass,
+  cullCountPass,
   filterGraph,
   fixtureGraph,
   linearGraph,
@@ -958,7 +960,7 @@ export class RenderResources {
 
     this.obsBuf = device.createBuffer({
       size: this.obsBytes.byteLength,
-      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     this.fieldKey = '';
     this.localKey = '';
@@ -2564,6 +2566,13 @@ export class RenderResources {
           27 * 4,
           4,
         );
+      // The layers share one march where it can carry them; each then finds its own result.
+      const sourceCtx = { ...ctx, tsOn: false };
+      if (this.dustVolume.encodeLayers(enc, ctx.activeSlots, supplements.length, (layer) => {
+        selectLayer(layer + 1);
+        clearTilesPass.encode(enc, sourceCtx);
+        cullCountPass.encode(enc, sourceCtx);
+      }, ctx.timestampWrites(30, ctx.tsOn), ctx.timestampWrites(29, ctx.tsOn), cut) && ctx.tsOn) tsMask |= (1 << 29) | (1 << 30);
       for (let i = 0; i < supplements.length; i++) {
         selectLayer(i + 1);
         const stationary = this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0;

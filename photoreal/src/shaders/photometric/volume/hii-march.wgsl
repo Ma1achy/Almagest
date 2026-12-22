@@ -21,12 +21,9 @@ const HII_RECOMB: f32 = 7.61e-7;
 // Below this radius in pixels a region is a Gaussian of the same light; the map is full at twice it.
 const HII_MIN_PX: f32 = 7.0;
 
-// Every region's line light together, per 1e6 Lsun r: the far Gaussians share one colour.
-fn hii_far_colour() -> vec3f { return vt_tables[HII_COLOUR].xyz + vt_tables[HII_COLOUR + 1u].xyz + vt_tables[HII_COLOUR + 2u].xyz; }
-
 struct HiiKnot { r: f32, front: f32, k: f32, w: f32, used: f32, soft: f32, swept: f32, wall: f32, closed: f32 }
 struct HiiActive { row: u32, own: f32, t0: f32, t1: f32, scale: f32, oc: vec3f, dl: vec3f, show: f32, held: bool, knot: HiiKnot }
-struct HiiLight { add: vec3f, dust: f32, keep: f32, sca: vec3f }
+struct HiiLight { add: Light, dust: f32, keep: f32, sca: Light }
 
 var<private> hii_n: u32 = 0u;
 var<private> hii_at: array<HiiActive, 6>;
@@ -168,14 +165,13 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
 // Light and dust of every region on this span over [ta, tb]. dust: V optical
 // depth added; keep: share of the disc's own dust left (its gas is swept out).
 fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
-  var o = HiiLight(vec3f(0.0), 0.0, 1.0, vec3f(0.0));
+  var o = HiiLight(l_zero(), 0.0, 1.0, l_zero());
   // Gas is shared: a cloud is cut by every front, so clouds, walls and cavities are summed first.
   var clouds = 0.0;
   var dense = 0.0;
   var open = 1.0;
-  var flux = vec3f(0.0);
-  let k3 = vt_tables[0].xyz;
-  let gg = vt_tables[2].xyz;
+  var flux = l_zero();
+  let k3 = l_ext();
   for (var i = 0u; i < hii_n; i++) {
     let h = &hii_at[i];
     let t0 = max(ta, (*h).t0);
@@ -231,8 +227,8 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     if (glow > 0.0) {
       let s = 0.5 * (hii_left(K, w, 1.0 - d0 / R, V) + hii_left(K, w, 1.0 - d1 / R, V));
       let L = hii_layers(s);
-      let c = L.x * vt_tables[HII_COLOUR].xyz + L.y * vt_tables[HII_COLOUR + 1u].xyz + L.z * vt_tables[HII_COLOUR + 2u].xyz;
-      o.add += (*h).show * lum.z * glow * ds * per_world * per_world * c;
+      let c = l_nebula(0u) * L.x + l_nebula(1u) * L.y + l_nebula(2u) * L.z;
+      o.add += c * ((*h).show * lum.z * glow * ds * per_world * per_world);
     }
     // Share of the step inside the front, softened like the glow.
     let inside = window * select(1.0 - 0.5 * exp(-min(dm / a, 80.0)), 0.5 * exp(max(dm / a, -80.0)), dm < 0.0);
@@ -256,11 +252,10 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let rm = max(0.5 * (A.r + B.r), 0.02 * R);
     let through = nw * lum.y * W * (1.0 - exp(min(dm, 0.0) / W));
     let mu = dot(star / max(rs, 1e-6), -normalize((*h).dl));
-    let hg = (1.0 - gg * gg) / pow(max(1.0 + gg * gg - 2.0 * gg * mu, vec3f(1e-3)), vec3f(1.5));
-    flux += (*h).show * hg * exp(-k3 * through) * lum.w * per_world * per_world / (12.566371 * rm * rm);
+    flux += l_mul(l_phase(mu), l_attn(k3, through, 60.0)) * ((*h).show * window * lum.w * per_world * per_world / (12.566371 * rm * rm));
   }
   o.keep *= open;
   o.dust = clouds * open + dense;
-  o.sca = flux * (o.dust + kd * o.keep * (tb - ta) * length(ray.d)) * vt_tables[1].xyz * k3 * vt_tables[HII_COLOUR + 3u].xyz;
+  o.sca = l_mul(l_mul(flux, l_nebula(4u)), l_mul(k3, l_nebula(3u))) * (o.dust + kd * o.keep * (tb - ta) * length(ray.d));
   return o;
 }
