@@ -471,6 +471,8 @@ function writePoint(writer: SplatBufferWriter, x: number, y: number, z: number,
 }
 
 const maxFieldStars = 76;
+/** Cells the renderer keeps, least recently seen dropped first. */
+export const HELD_CELLS = 8192;
 
 // Reusable SoA scratch buffer for baseStars generation (zero 24,000-object heap churn!)
 let baseStarScratchCap = 0;
@@ -949,7 +951,7 @@ export class CameraStarfieldRefiner {
   private lastMemoWeightsRef: Float32Array | null = null;
   private lastMemoSourceAnchorsRef: Int32Array | undefined;
 
-  constructor(private readonly trackYoungAnchors = false, private readonly maxCachedCells = 8192,
+  constructor(private readonly trackYoungAnchors = false, private readonly maxCachedCells = HELD_CELLS,
     historyBytes = 24 << 20) {
     this.stars = new EditCache(historyBytes);
   }

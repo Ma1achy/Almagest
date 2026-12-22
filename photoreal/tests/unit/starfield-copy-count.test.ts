@@ -13,7 +13,7 @@ it('packs independent coarse and binary cells when reusing the point writer', as
   const model = generateProceduralSplats({ ...PRESETS.spiral, ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE });
   const camera: CameraState = {
     inclDeg: 0, azDeg: 0, paDeg: 0, winding: 1, zoom: 1, width: 1280, height: 860,
-    baseScale256: 58.327, panGal: [0, 0, 0], ...sunPose(0, 0, 40), flyPos: [0, 0, 0],
+    baseScale256: 58.327, panGal: [0, 0, 0], ...sunPose(0, 0, 40), flyPos: [0, 0, 0], nearClip: 1.5e-4,
   };
   const worker = new CameraStarfieldRefiner(true);
   worker.setWorkerContext('centre', model.structureCtx);

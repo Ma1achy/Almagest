@@ -717,7 +717,7 @@ export class RenderResources {
     private readonly lease?: Lease) {
     this.canvas = canvas;
     this.hierarchy = hierarchy;
-    this.starfield = new CameraStarfieldRefiner(false, lease?.tier ? 1024 : 4096);
+    this.starfield = new CameraStarfieldRefiner(false, lease?.tier ? 1024 : HELD_CELLS);
     this.spawnTasksWords = new Uint32Array(Math.max(1024, this.hierarchy.maxSpawnsPerFrame) * 4);
     // The worker has its own URL. Non-default experiment flags must
     // stay on the path which loaded the page's galaxy model.

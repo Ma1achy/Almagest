@@ -7,7 +7,7 @@
 import { StellarField, type StellarCones, type StellarPackets, type StellarRefill } from './scene/stellar-footprint';
 import type { CameraState } from '../rosse-core/camera';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
-import { CameraStarfieldRefiner, type PrefetchedStarfieldCell } from './subsystems/camera-starfield';
+import { CameraStarfieldRefiner, HELD_CELLS, type PrefetchedStarfieldCell } from './subsystems/camera-starfield';
 
 export type LodWorkerRequest =
   | {
@@ -55,9 +55,9 @@ export interface LodWorkerResponse {
 let trackYoungAnchors = false;
 let workerRefiner = new CameraStarfieldRefiner();
 const field = new StellarField();
-// Cells the main thread should still hold, oldest first.
+// Cells the renderer should still hold, oldest first. Forget them before
+// it can, or it would have to make them itself.
 const sent = new Set<number>();
-const SENT = 3500;
 let stellar: { modelKey: string; data: StellarPackets } | undefined;
 
 self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
@@ -106,7 +106,7 @@ self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
       msg.shard, msg.shards,
     );
     for (const key of sent) {
-      if (sent.size <= SENT) break;
+      if (sent.size <= .8 * HELD_CELLS / (msg.shards ?? 1)) break;
       sent.delete(key);
     }
     // Empty batches also acknowledge completion so the scheduler can issue another request.
