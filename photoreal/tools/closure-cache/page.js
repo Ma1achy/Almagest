@@ -35,8 +35,8 @@ const step = (() => {
 })()
 const flyA = inside ? A : cam.toUnifiedPinholeCamera(A)
 function poseAt(track, n) {
-  if (track === 'rot') { // about the camera's vertical axis, 0.003 rad per frame (the WASD script's yaw)
-    const c = structuredClone(flyA), m = cam.cameraRotationMatrix(flyA), C = Math.cos(.003 * n), S = Math.sin(.003 * n), R = new Float64Array(9)
+  if (track === 'rot') { // about the camera's vertical axis, 7.8 px per frame: the WASD script's 0.003 rad at the Sun's lens
+    const c = structuredClone(flyA), m = cam.cameraRotationMatrix(flyA), A1 = 7.8 * n / cam.cameraFocalPx(flyA), C = Math.cos(A1), S = Math.sin(A1), R = new Float64Array(9)
     for (let i = 0; i < 3; i++) { R[i] = C * m[i] + S * m[6 + i]; R[3 + i] = m[3 + i]; R[6 + i] = C * m[6 + i] - S * m[i] }
     c.flyQuat = cam.mat3ToQuat(R); return c
   }
@@ -48,13 +48,15 @@ function poseAt(track, n) {
 }
 const anchorCam = args.track === 'rot' ? flyA : A
 const eyeA = cam.cameraEye(A), D = Math.hypot(...eyeA)
-const camRow = c => { const m = cam.cameraRotationMatrix(c), e = cam.cameraEye(c), f = cam.cameraFrame(c)
-  return [m[0], m[1], m[2], d.obsNow[3], m[3], m[4], m[5], d.obsNow[7], m[6], m[7], m[8], cam.cameraFocalPx(c), e[0] - eyeA[0], e[1] - eyeA[1], e[2] - eyeA[2], f.shift] }
+const originA = cam.cameraFrame(anchorCam).origin, normalA = [...cam.cameraRotationMatrix(anchorCam)].slice(6)
+const camRow = c => { const m = cam.cameraRotationMatrix(c), f = cam.cameraFrame(c)
+  return [m[0], m[1], m[2], d.obsNow[3], m[3], m[4], m[5], d.obsNow[7], m[6], m[7], m[8], cam.cameraFocalPx(c), ...f.origin.map((x, i) => x - originA[i]), f.shift] }
 
-// Cuts: inside, distances in equal ratios (equal parallax spread per segment); outside, even across the discs.
-const span = args.view === 'triple' ? 2.4 : 3.2
-const radii = inside ? Array.from({ length: 15 }, (_, i) => .008 * (6 / .008) ** (i / 14)) : Array.from({ length: 15 }, (_, i) => D - span + 2 * span * i / 14)
-const FAR = inside ? 40 : D + 40
+// Cuts: inside, distances in equal ratios (equal parallax spread per segment); outside, planes even across the discs.
+const span = args.view === 'triple' ? 2 : 2.8
+const radii = Array.from({ length: 15 }, (_, i) => inside ? .008 * (6 / .008) ** (i / 14) : span - 2 * span * i / 14)
+const planeAt = inside ? 0 : normalA.reduce((a, x, i) => a + x * originA[i], 0) // plane offsets are from the scene origin
+const LIM = inside ? [1e-5, 40] : [-60, 60]
 
 // ------------------------------------------------------------ frames
 const frame = pose => draw(st.params, pose, st.obs, false, false, false, undefined, undefined, false, null, true)
@@ -140,11 +142,11 @@ const accB = ub(32, Float32Array.of(0, 0, 0, 1, .03, 1, d.froxel.tile, 0))
 const bandB = Array.from({ length: Math.ceil(h / 2) }, (_, i) => ub(16, Uint32Array.of(i * 2, 0, 0, 0))) // one per tile row
 const ccB = ub(16 + 64 + 16 + 1024)
 const FULL = new Float32Array(16).fill(1e6)
-async function build(set, { first = 0, n = 16, filter = .03, flags = 1, cuts = true } = {}) {
+async function build(set, { first = 0, n = 16, filter = .03, flags = 1, cuts = true, range = 0, time = false } = {}) {
   if (n > 64) throw Error('one dispatch holds 64')
   const rows = 2 * Math.max(1, Math.round(h / (16 + 2 * n) / 2)), BANDS = Math.ceil(h / rows)
   const f = new Float32Array(280), u = new Uint32Array(f.buffer)
-  f.set([...eyeA, filter]); f.set(cuts ? radii : FULL.subarray(0, 15), 4); u.set([0, n, flags, 0], 20)
+  f.set([...(inside ? eyeA : normalA), filter]); f.set(cuts ? radii : inside ? FULL.subarray(0, 15) : FULL.map(x => -x).subarray(0, 15), 4); u.set([0, n, flags | (inside ? 0 : 8), range], 20)
   for (let i = 0; i < n; i++) f.set([halton(first + i + 1, 5), halton(first + i + 1, 2), halton(first + i + 1, 3), 0], 24 + 4 * i)
   q.writeBuffer(ccB, 0, f)
   const view = t => t.createView({ dimension: '2d-array' })
@@ -172,10 +174,13 @@ async function merge(src, dst, G) {
   p.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)); p.end(); q.submit([e.finish()]); await idle(); check()
 }
 const DEPTH = 1, CUBIC = 2, FRESHKNOT = 4, NEAREST = 8
+function camUniform(pose) {
+  const u = new Float32Array(64); u.set(camRow(pose)); u.set(camRow(anchorCam), 16)
+  u.set(inside ? radii : radii.map(x => x - planeAt), 32); u.set([...d.obsNow.subarray(36, 39), d.obsNow[29]], 48)
+  u.set([...LIM, inside ? 1 : 0, 0], 56); u.set([...normalA, inside ? 0 : 1], 60); return u
+}
 async function compose(pose, now, old, { G = 2, mask = 0, flags = DEPTH, tent = false } = {}) {
-  const u = new Float32Array(64), i = new Uint32Array(u.buffer)
-  u.set(camRow(pose)); u.set(camRow(anchorCam).map((x, k) => k === 15 ? 0 : x), 16)
-  u.set(radii, 32); u.set([...d.obsNow.subarray(36, 39), d.obsNow[29]], 48); i.set([G, mask, flags, 0], 52); u.set([1e-5, FAR, inside ? 1 : 0, 0], 56)
+  const u = camUniform(pose); new Uint32Array(u.buffer).set([G, mask, flags, 0], 52)
   q.writeBuffer(comB, 0, u)
   const out = tent ? d.mean : d.half
   const e = dev.createCommandEncoder(); e.clearBuffer(missB)

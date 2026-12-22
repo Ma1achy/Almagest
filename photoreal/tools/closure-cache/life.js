@@ -1,10 +1,10 @@
 // Lifetime on whole frames. The anchor's cached segments are reprojected to later cameras and
 // compared, on the displayed 8-bit frame, with a set built there from different samples.
 const track = args.track, ds = args.d, KF = 8
-const pose0 = poseAt(track, 0), out = { view: args.view, track, step, D, radii, eyeA, focal: cam.cameraFocalPx(A), d: [] }
+const pose0 = poseAt(track, 0), out = { view: args.view, track, step, D, radii, eyeA, anchorPose, focal: cam.cameraFocalPx(A), d: [] }
 const R = newSet(), A64 = newSet(), S = newSet(), a8 = newSet(8), a4 = newSet(4), a8_16 = newSet(8), p8 = newSet(8)
 const NA = args.n ?? 64
-await build(A64, { n: NA }); await merge(A64, a8, 2); await merge(A64, a4, 4)
+await build(A64, { n: NA, flags: args.flags ?? 1 }); await merge(A64, a8, 2); await merge(A64, a4, 4)
 out.steps = (await layerStats(A64)).map(x => x / NA)
 await build(S, { n: 16 }); await merge(S, a8_16, 2)
 await build(S, { n: 1, filter: .12 }); await merge(S, p8, 2)

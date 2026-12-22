@@ -1,12 +1,13 @@
 // Compose segments front to back for a camera: group k from the cached (anchor)
 // set when bit k of `mask` is set, otherwise from the set built for this camera.
-struct Cam { r0: vec4f, r1: vec4f, r2: vec4f, eye: vec4f } // rows, w = cx, cy, focal; eye relative to the anchor eye, w = shift
+struct Cam { r0: vec4f, r1: vec4f, r2: vec4f, eye: vec4f } // rows, w = cx, cy, focal; eye = rebased origin relative to the anchor's, w = axial shift
 struct P {
   now: Cam, old: Cam,
   radii: array<vec4f, 4>,
   k_ext: vec4f,       // w = flux_cfg.y (source area)
   cfg: vec4u,         // x group size (cached layers per 16), y mask, z flags, w unused
-  lim: vec4f,         // x near, y far
+  lim: vec4f,         // x near, y far (axial, rebased)
+  plane: vec4f,       // xyz normal of planar cuts, w = 1 for planes, 0 for spheres about the anchor eye
 }
 @group(0) @binding(0) var<uniform> u: P;
 @group(0) @binding(1) var new_seg: texture_2d_array<f32>;
@@ -26,22 +27,26 @@ fn cut(o: vec3f, d: vec3f, j: u32) -> f32 {
   if (j == 0u) { return u.lim.x; }
   if (j == 16u) { return u.lim.y; }
   let R = u.radii[(j - 1u) / 4u][(j - 1u) % 4u];
-  let b = dot(o, d);
-  let q = b * b - (dot(o, o) - R * R);
-  return select(u.lim.x, clamp(-b + sqrt(max(q, 0.0)), u.lim.x, u.lim.y), q > 0.0);
+  if (u.plane.w > 0.5) { return clamp((R - dot(u.plane.xyz, o)) / dot(u.plane.xyz, d), u.lim.x, u.lim.y); }
+  let a = dot(d, d); let b = dot(o, d);
+  let q = b * b - a * (dot(o, o) - R * R);
+  return select(u.lim.x, clamp((-b + sqrt(max(q, 0.0))) / a, u.lim.x, u.lim.y), q > 0.0);
 }
 // Half-resolution texel coordinate (integers at texel centres) in the anchor view.
 fn project(p: vec3f) -> vec3f {
   let q = p - u.old.eye.xyz;
-  let z = -dot(q, u.old.r2.xyz);
+  let z = u.old.eye.w - dot(q, u.old.r2.xyz);
   let a = vec2f(u.old.r0.w, u.old.r1.w) + u.old.r2.w * vec2f(dot(q, u.old.r0.xyz), dot(q, u.old.r1.xyz)) / max(z, 1e-9);
   let h = 0.5 * a - 0.5;
   let n = round(h);
   return vec3f(select(h, n, abs(h - n) < vec2f(2e-3)), z);
 }
-fn old_ray(h: vec2f) -> vec3f {
-  let a = (2.0 * h + 1.0 - vec2f(u.old.r0.w, u.old.r1.w)) / u.old.r2.w;
-  return normalize(u.old.r0.xyz * a.x + u.old.r1.xyz * a.y - u.old.r2.xyz);
+struct Ray { o: vec3f, d: vec3f }
+// The renderer's own parametrisation: a point near the content plus axial depth, precise for a distant eye.
+fn ray(c: Cam, h: vec2f) -> Ray {
+  let a = (2.0 * h + 1.0 - vec2f(c.r0.w, c.r1.w)) / c.r2.w;
+  let s = c.r0.xyz * a.x + c.r1.xyz * a.y;
+  return Ray(c.eye.xyz + s * c.eye.w, s - c.r2.xyz);
 }
 fn cubic(f: f32) -> vec4f {
   let f2 = f * f; let f3 = f2 * f;
@@ -66,10 +71,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let dims = vec2i(textureDimensions(out_t));
   let g = vec2i(id.xy);
   if (any(g >= dims)) { return; }
-  let dv = vec3f((2.0 * vec2f(g) + 1.0 - vec2f(u.now.r0.w, u.now.r1.w)) / u.now.r2.w, -1.0);
-  let dl = length(dv);
-  let d = (u.now.r0.xyz * dv.x + u.now.r1.xyz * dv.y - u.now.r2.xyz) / dl;
-  let o = u.now.eye.xyz;
+  let now = ray(u.now, vec2f(g));
+  let o = now.o; let d = now.d; let dl = length(d);
   let G = u.cfg.x;
   var E = vec3f(0.0);
   var tr = vec3f(1.0);
@@ -89,8 +92,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
         for (var it = 0; it < 3; it++) {
           let q = clamp(vec2i(round(h.xy)), vec2i(0), dims - 1);
           let r = textureLoad(old_dist, q, k, 0).x;
-          if (r <= 0.0) { break; }
-          s = clamp(dot(u.old.eye.xyz + old_ray(vec2f(q)) * r - o, d), s0, max(s1, s0));
+          if (r > 1e29) { break; }
+          let a = ray(u.old, vec2f(q));
+          s = clamp(dot(a.o + a.d * r - o, d) / (dl * dl), s0, max(s1, s0));
           h = project(o + d * s);
         }
       }
@@ -110,7 +114,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
         if (!cached) { E += tr * c.xyz; tr *= exp(-u.k_ext.xyz * c.w); }
         if (c.w <= 0.0) { continue; }
         let a = cut(o, d, j); let b = cut(o, d, j + 1u);
-        let r = clamp(textureLoad(new_dist, g, j, 0).x, a, max(a, b));
+        let v = textureLoad(new_dist, g, j, 0).x;
+        let r = select(clamp(v, a, max(a, b)), 0.5 * (a + b), v > 1e29);
         tau[n] = c.w; pos[n] = r; wid[n] = max(min(r - a, b - r), 0.0); n += 1u;
       }
     }
@@ -129,7 +134,6 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
       acc += tau[j]; last = hi;
     }
     while (q < 8u) { K[q] = last; q += 1u; }
-    for (var j = 0u; j < 8u; j++) { K[j] = K[j] / dl - u.now.eye.w; }
   }
   textureStore(out_a, g, vec4f(K[0], K[1], K[2], K[3]));
   textureStore(out_b, g, vec4f(K[4], K[5], K[6], K[7]));

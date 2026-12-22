@@ -1,13 +1,14 @@
 // Appended to the resolved march source. cc_main is dust-volume-march.wgsl main
 // with the same physics functions, split into depth segments: every step, gap
 // and thin column ends at a segment cut, and light is attenuated only by the
-// dust since the segment's own front. Cuts are spheres about one world point
-// (the anchor eye), so two cameras share them. Averages `phase.y` jitter points
+// dust since the segment's own front. Cuts are fixed in the world, so two
+// cameras share them: spheres about the anchor eye inside a galaxy, planes
+// facing the anchor camera for a distant one (a sphere there loses f32 depth). Averages `phase.y` jitter points
 // in one dispatch.
 struct CcParams {
-  centre: vec4f,             // xyz = cut centre (scene), w = field filter (fraction of the step)
+  centre: vec4f,             // xyz = cut centre, or plane normal (flag 8), w = field filter (fraction of the step)
   radii: array<vec4f, 4>,    // 15 interior cuts, ascending
-  phase: vec4u,              // x first point, y points, z flags (1: mean transmission, 2: no dust light)
+  phase: vec4u,              // x first point, y points, z flags (1: mean transmission, 2: no dust light, 4: march on behind opaque dust, 8: planes), w range (first segment | end segment << 8; 0 all)
   jitter: array<vec4f, 64>,
 }
 @group(2) @binding(2) var<uniform> ccp: CcParams;
@@ -24,7 +25,6 @@ var<private> cs_tau: array<f32, 16>;
 var<private> cs_me: array<vec2f, 16>; // emission luminance, times distance
 var<private> cs_ma: array<vec2f, 16>; // absorbed fraction, times distance
 var<private> cs_n: array<u32, 16>;
-var<private> cc_shift: f32;
 
 fn cc_at(t: f32) {
   while (cs_i < CC_K - 1u && t >= ct[cs_i]) { cs_i += 1u; cs_tr = vec3f(1.0); }
@@ -33,15 +33,14 @@ fn cc_next(t: f32) -> f32 {
   for (var j = cs_i; j < CC_K; j++) { if (ct[j] > t) { return ct[j]; } }
   return 1e30;
 }
-fn cc_s(t: f32) -> f32 { return (t + cc_shift) * m_dlen; }
 fn cc_light(e: vec3f, t: f32) {
   cs_E[cs_i] += e;
   let w = dv_lum(e);
-  cs_me[cs_i] += vec2f(w, w * cc_s(t));
+  cs_me[cs_i] += vec2f(w, w * t);
 }
 fn cc_dust(dtau: f32, step_t: vec3f, t: f32) {
   let w = dv_lum(cs_tr * (vec3f(1.0) - step_t));
-  cs_ma[cs_i] += vec2f(w, w * cc_s(t));
+  cs_ma[cs_i] += vec2f(w, w * t);
   cs_tr *= step_t;
   cs_tau[cs_i] += dtau;
   m_tau += dtau;
@@ -100,7 +99,7 @@ fn cc_ray(gid: vec2u, jit: vec3f) {
   let pan = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
   let o_v = vec3f(d_v.xy * shift, 0.0);
   let eye = pan + vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
-  m_eye = eye; m_dir = dir; m_dlen = d_len; cc_shift = shift;
+  m_eye = eye; m_dir = dir; m_dlen = d_len;
   m_tau = 0.0; cs_i = 0u; cs_tr = vec3f(1.0);
   for (var j = 0u; j < CC_K; j++) { cs_E[j] = vec3f(0.0); cs_tau[j] = 0.0; cs_me[j] = vec2f(0.0); cs_ma[j] = vec2f(0.0); }
   let near = obs.reserved0.z - shift;
@@ -109,14 +108,18 @@ fn cc_ray(gid: vec2u, jit: vec3f) {
   let qb = dot(oc, dir);
   for (var j = 0u; j < CC_K - 1u; j++) {
     let R = ccp.radii[j / 4u][j % 4u];
+    if ((ccp.phase.z & 8u) != 0u) { ct[j] = max(near, (R - dot(ccp.centre.xyz, eye)) / dot(ccp.centre.xyz, dir)); continue; }
     let q = qb * qb - qa * (dot(oc, oc) - R * R);
     ct[j] = select(near, max(near, (-qb + sqrt(max(q, 0.0))) / qa), q > 0.0);
   }
   ct[CC_K - 1u] = 1e30;
+  let seg_lo = ccp.phase.w & 255u; let seg_hi = ccp.phase.w >> 8u;
+  let r0 = select(near, ct[max(seg_lo, 1u) - 1u], seg_lo > 0u);
+  let r1 = select(1e20, ct[max(seg_hi, 1u) - 1u], seg_hi > 0u && seg_hi < CC_K);
   let k_ext = obs.k_ext_flags.xyz;
   let k_term = dv_termination_rate(k_ext, false);
-  let term_tau = dv_termination_tau();
-  occ_k = k_term;
+  let term_tau = select(dv_termination_tau(), 1e9, (ccp.phase.z & 4u) != 0u);
+  occ_k = select(k_term, 0.0, (ccp.phase.z & 4u) != 0u);
   let pix = 2.0 / focal;
   dv_fr = dv_froxel_range();
   dv_fr_uv = vec2f(xp, yp) * 0.5 / (u_acc.cfg.z * vec2f(textureDimensions(t_froxel).xy));
@@ -133,14 +136,15 @@ fn cc_ray(gid: vec2u, jit: vec3f) {
     if (t1 > t0) { m_cursor = min(m_cursor, t0); m_far = max(m_far, t1); }
   }
   let stars_on = !(clips[0].spheroid.w > 0.);
+  m_cursor = max(m_cursor, r0); m_far = min(m_far, r1);
   if (!stars_on) { m_cursor = m_far; }
   let dust_on = obs.flux_cfg.w;
   let lit = (ccp.phase.z & 2u) == 0u;
   var steps = 0u;
-  var stop = near;
+  var stop = r0;
   if (vt_frame.epoch.z > 0u && (stars_on || dust_on > 0.0)) {
     let fp_rate = d_len * pix;
-    var ray = VtRay(eye, near, dir, 1e20, shift * fp_rate, fp_rate, jit.x, 0.0);
+    var ray = VtRay(eye, r0, dir, r1, shift * fp_rate, fp_rate, jit.x, 0.0);
     var cur = vt_begin(ray);
     let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
     let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, stars_on);
@@ -255,7 +259,7 @@ fn cc_main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     var tau = T[j] / n;
     if ((ccp.phase.z & 1u) != 0u) { tau = max(0.0, -log(max(tau, 1e-30)) / kv); }
     textureStore(cc_seg, gid, j, vec4f(E[j] / n, tau));
-    textureStore(cc_dist, gid, j, vec4f(select(0.0, M[j].y / max(M[j].x, 1e-30), M[j].x > 0.0), 0.0, 0.0, 0.0));
+    textureStore(cc_dist, gid, j, vec4f(select(1e30, M[j].y / max(M[j].x, 1e-30), M[j].x > 0.0), 0.0, 0.0, 0.0));
     textureStore(cc_steps, gid, j, vec4u(cs_n[j], 0u, 0u, 0u));
   }
 }

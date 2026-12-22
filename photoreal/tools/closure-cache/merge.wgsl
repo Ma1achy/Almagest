@@ -19,12 +19,12 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
       let w = lum(c.xyz) + lum((1.0 - T) * behind);
       let r = textureLoad(dist, g, j, 0).x;
       // Everything farther is seen through this segment.
-      m = m * lum(T) + vec2f(w, w * r) * select(0.0, 1.0, r > 0.0);
+      m = m * lum(T) + vec2f(w, w * min(r, 1e6)) * select(0.0, 1.0, r < 1e29);
       E = c.xyz + T * E;
       behind = c.xyz + T * behind;
       tau += c.w;
     }
     textureStore(out_seg, g, k, vec4f(E, tau));
-    textureStore(out_dist, g, k, vec4f(select(0.0, m.y / max(m.x, 1e-30), m.x > 0.0), 0.0, 0.0, 0.0));
+    textureStore(out_dist, g, k, vec4f(select(1e30, m.y / max(m.x, 1e-30), m.x > 0.0), 0.0, 0.0, 0.0));
   }
 }
