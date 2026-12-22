@@ -229,6 +229,19 @@ Faults the radio view shows in the scene itself:
   self-absorption by cold gas is not modelled, and the note says so. Gas is
   recovered from the dust maps by the disc's own dust-to-gas ratio at each
   radius (`hydrogenPerDust`); the total matches the disc's hydrogen to 2 %.
+- **Clear bands were sampled by whole tree nodes; fixed for custom wavelengths.**
+  The march reads a span as one column when the drawn bands barely see its
+  dust. That is right for absorption, but in the radio nearly every span
+  passes, and such a column holds no ionised-gas or line light. A view with a
+  custom wavelength past about 2.5 um is now never judged clearer than V
+  (`dv_step_k`). Named infrared
+  presets keep the old rule and so keep their pictures and their cost.
+- **Dust light shows horizontal stripes on a tilted disc seen from outside; open.**
+  They repeat every 32 pixels at 1512 wide, one cell of the light froxel (48
+  across). The light near the plane is a thin ridge, and blending between
+  cells whose rays meet it at different depths dims the gap. It is the shared
+  march's grid, so named infrared presets have it too wherever dust light
+  leads; the visible bands hide it under starlight.
 - **Far ultraviolet has almost no dust-scattered light.** Turning scattering
   off changes the 0.15 um picture by less than 0.1 level of 255 on average,
   yet GALEX and SPEAR see diffuse scattered light comparable to direct starlight.

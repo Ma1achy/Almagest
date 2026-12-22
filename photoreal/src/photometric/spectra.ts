@@ -697,6 +697,13 @@ export function hydrogenLineFlux(obs: ObsState): [number, number, number] {
     return b ? (1 + obs.redshiftZ) * perAtom / area * lineResponse(b, H21.nu) / 3.631e-29 : 0;
   }) as [number, number, number];
 }
+/**
+ * True when a custom channel sees through the dust (k under 0.1, past about
+ * 2.5 um) and so draws the gas and dust themselves. The march then steps for
+ * their light instead of skipping spans that hardly absorb.
+ */
+export const drawsClearGas = (obs: ObsState, kExt: readonly number[]) =>
+  obs.surveyPreset === 'custom_lambda' && kExt.some((k) => k < 0.1);
 /** Mean flux density (per Hz) in a band of a line of unit power at nu, for the passband's equal steps in ln nu. */
 function lineResponse(b: Passband, nu: number) {
   const n = b.nu.length, step = n > 1 ? Math.abs(Math.log(b.nu[n - 1]! / b.nu[0]!)) / (n - 1) : 0;

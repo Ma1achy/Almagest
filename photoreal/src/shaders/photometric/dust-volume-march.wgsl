@@ -221,6 +221,14 @@ fn dv_band_depth(k: vec3f) -> DvBandDepth {
   return DvBandDepth(hi, min(k.x, min(k.y, k.z)), max(hi / DV_BAND_K_DUST, 1.0));
 }
 
+// Extinction over tau_V that spans, blocks and tile classes are judged by. A
+// span nearly clear in every band is read as one column, without its line and
+// nebular light. That is sound where dust only absorbs, not where a clear band
+// draws the gas itself (21 cm, free-free, far-infrared dust). A view with such
+// a custom band (vt_tables[6].x = 1, host.ts writeFrame) is judged no clearer
+// than V.
+fn dv_step_k(k: vec3f) -> f32 { return max(max(k.x, max(k.y, k.z)), vt_tables[6].x); }
+
 // Crossing levels recorded during the march, in tau_V: 24 from 0.002 to 22
 // (0.002 * 1.5^j). When a band is more opaque than dust makes it the first
 // level falls by `scale` and the ratio widens, so the same 24 reach from its
@@ -528,7 +536,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
       let fp_rate = d_len * pix;
       var ray = VtRay(eye, near, dir, 1e20, shift * fp_rate, fp_rate, jit.x, 0.0);
       var cur = vt_begin(ray);
-      let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
+      let k_hi = dv_step_k(k_ext);
       // Light comes from the froxel (dv_froxel): no light bricks per sample.
       let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, stars_on) | select(0u, VT_HI, stars_on && any(vt_tables[4].yzw > vec3f(0.0)));
       neb_hii = bitcast<vec3f>(vec3u(peak[0], peak[1], peak[2]));
@@ -1508,7 +1516,7 @@ fn ks_classify(
           if (c_cur < c_far) { cls = 1u; } else { ks_write_empty(gid); }
         } else {
           let k_ext = obs.k_ext_flags.xyz;
-          let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
+          let k_hi = dv_step_k(k_ext);
           if (n_hit == 1u) {
             let ol = vt_to_local(hit_sys, g.eye);
             let dl = vt_dir_to_local(hit_sys, g.dir);
@@ -1587,7 +1595,7 @@ fn ks_light(
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let g = ks_ray_geom(gid);
   let k_ext = obs.k_ext_flags.xyz;
-  let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
+  let k_hi = dv_step_k(k_ext);
   let dust_on = obs.flux_cfg.w;
   let d_scale = k_hi * max(dust_on, 1.0);
   neb_hii = bitcast<vec3f>(vec3u(peak[0], peak[1], peak[2]));
@@ -1682,7 +1690,7 @@ fn ks_dense1(
     let dl_len = max(length(dl), 1e-30);
     let reach = length(ol) / dl_len;
     let k_ext = obs.k_ext_flags.xyz;
-    let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
+    let k_hi = dv_step_k(k_ext);
     let dust_on = obs.flux_cfg.w;
     let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && any(vt_tables[4].yzw > vec3f(0.0)));
     let inv_dlen = 1.0 / g.d_len;
@@ -1792,7 +1800,7 @@ fn ks_denseN(
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let g = ks_ray_geom(gid);
   let k_ext = obs.k_ext_flags.xyz;
-  let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
+  let k_hi = dv_step_k(k_ext);
   let dust_on = obs.flux_cfg.w;
   let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && any(vt_tables[4].yzw > vec3f(0.0)));
   let inv_dlen = 1.0 / g.d_len;
@@ -1899,7 +1907,7 @@ fn ks_prim(
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let g = ks_ray_geom(gid);
   let k_ext = obs.k_ext_flags.xyz;
-  let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
+  let k_hi = dv_step_k(k_ext);
   let dust_on = obs.flux_cfg.w;
   let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && any(vt_tables[4].yzw > vec3f(0.0)));
   let inv_dlen = 1.0 / g.d_len;

@@ -35,10 +35,12 @@ try {
     const notes = await page.evaluate((j) => {
       const s = window.__galaxySession;
       s.setScene({ preset: j.preset ?? 'milky_way', params: j.params });
+      const view = structuredClone(s.state().camera);
       if (j.survey) s.setInstrument({ surveyPreset: j.survey });
       s.setInstrument({ obs: { freezeDetectorNoise: true, ...j.obs } });
       const notes = j.bands ? s.observeBands(j.bands) : [];
-      if (j.camera) s.setCamera(j.camera);
+      // A new distance moves the camera to frame the target: go back to the preset's own view.
+      s.setCamera(j.camera ?? view);
       return notes;
     }, job);
     // The dust tree and the dust texture load after the scene; a picture before them has no dust and no gas.

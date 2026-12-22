@@ -84,7 +84,8 @@ export const VtPrimSlot = {
  *   1 single-scattering albedo per band xyz, w multiple-scattering factor f_ms
  *   2 HG asymmetry g per band xyz, w light groups in use
  *   3 dust IR: band emission per unit absorbed power at U = 1 xyz, w U slope (log-log)
- *   4..7 reserved
+ *   4 x multiple-scatter boost, yzw 21 cm light per unit of dust depth and hydrogen per dust, per band
+ *   5 GAMER bounds; 6 x least extinction over tau_V the step rules assume; 7 reserved
  */
 export const VT_FRAME_ROWS = 8;
 /**

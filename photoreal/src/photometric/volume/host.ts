@@ -323,7 +323,7 @@ export class VtHost {
    * Frame rows (bands, scattering, dust IR) and the dust IR table: from the
    * frame's band k(lambda), the volumetric uniform and the compiled band LUT.
    */
-  writeFrame(kExt: ArrayLike<number>, dustOn: number, vol: Float32Array, hydrogenLine: readonly number[] = [0, 0, 0]) {
+  writeFrame(kExt: ArrayLike<number>, dustOn: number, vol: Float32Array, hydrogenLine: readonly number[] = [0, 0, 0], stepK = 0) {
     const r = this.tableRows;
     r.fill(0);
     r.set([kExt[0]!, kExt[1]!, kExt[2]!, dustOn], 0);
@@ -334,6 +334,7 @@ export class VtHost {
     const atoms = (KPC * (this.scene?.kpcPerUnit ?? 1)) ** 2 / TAU_V_PER_H;
     r.set([vol[2] ?? 0, ...hydrogenLine.map((x) => x * atoms)], 16);
     r.set(this.gamerBounds, 20);
+    r[24] = stepK;
     this.device.queue.writeBuffer(this.tables, 0, r as Float32Array<ArrayBuffer>);
   }
 
