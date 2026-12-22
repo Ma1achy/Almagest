@@ -161,23 +161,6 @@ fn prefix(p: vec2<u32>, channel: u32) -> f32 {
   return sums[(channel*side+p.y)*side+p.x];
 }
 
-fn source(p: vec2<i32>, channel: u32) -> f32 {
-  if (any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { return 0.0; }
-  let r = i32(cfg.radius);
-  let lo = vec2<u32>(max(vec2<i32>(0),vec2<i32>(r)-p));
-  let hi = vec2<u32>(min(vec2<i32>(2*r+1),vec2<i32>(cfg.size)+r-p));
-  // Away from the frame edges the whole kernel lands inside: one lookup.
-  var mass = prefix(hi,channel);
-  if (any(lo > vec2<u32>(0)) || any(hi < vec2<u32>(u32(2*r+1)))) {
-    mass += prefix(lo,channel)-prefix(vec2<u32>(lo.x,hi.y),channel)-prefix(vec2<u32>(hi.x,lo.y),channel);
-  }
-  let i = u32(p.y)*cfg.stride+u32(p.x);
-  let v = scene[4u*i+cfg.band+channel];
-  // A transform spreads every input over its whole tile: one non-finite or
-  // negative pixel would paint a square. Such a pixel carries no flux.
-  return flux(v) / mass;
-}
-
 // All three bands of one source pixel, read once.
 fn source3(p: vec2<i32>) -> vec3<f32> {
   if (any(p < vec2<i32>(0)) || any(p >= vec2<i32>(cfg.size))) { return vec3<f32>(0); }
@@ -307,23 +290,6 @@ fn fft2(i: u32, inverse: bool, first: u32) {
 fn area() -> u32 { return (N/2u+1u)*N; }
 fn base(g: vec3<u32>) -> u32 { return (g.z*cfg.batch+g.y)*area(); }
 
-@compute @workgroup_size(LANES)
-fn rows(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let n = N;
-  let tile = cfg.start+g.y;
-  let origin = vec2<i32>(vec2<u32>(tile%cfg.sourceTiles,tile/cfg.sourceTiles)*cfg.step)-i32(cfg.margin);
-  // Outer partitions may contain only a strip of the image.
-  if (u32(origin.y+i32(g.x))>=cfg.size.y) {
-    for (var x=lane; x<=n/2u; x+=LANES) { scratch[base(g)+x*n+g.x] = vec2<f32>(0); }
-    return;
-  }
-  for (var x=lane; x<n; x+=LANES) {
-    line[reversed(x)] = vec2<f32>(source(origin+vec2<i32>(i32(x),i32(g.x)),g.z),0);
-  }
-  fft(lane,false);
-  for (var x=lane; x<=n/2u; x+=LANES) { scratch[base(g)+x*n+g.x] = line[x]; }
-}
-
 fn forward(lane: u32, offset: u32) {
   for (var y=lane; y<N; y+=LANES) { line[reversed(y)] = scratch[offset+y]; }
   fft(lane,false);
@@ -417,67 +383,6 @@ fn columns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g:
   for (var t=0u; t<8u; t++) {
     let y = lane+t*stride;
     if (y>=pad && y<pad+cfg.step) { scratch[offset+y] = resultColumn[t]; }
-  }
-}
-
-// A wide PSF is a sum of shifted kernels. Each source spectrum is shared
-// across all shifts and each output needs only one inverse transform.
-@compute @workgroup_size(LANES)
-fn spectra(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let offset = base(g)+g.x*N;
-  forward(lane,offset);
-  for (var y=lane; y<N; y+=LANES) { scratch[offset+y] = line[y]; }
-}
-
-// Fused accumulate: each output spectrum sums its shifted kernels in
-// registers, in block order, and touches the accumulator once. Binding 5
-// holds [first, count] per output, then block*256+source per term.
-@compute @workgroup_size(128)
-fn gather(@builtin(global_invocation_id) id: vec3<u32>) {
-  let a = area();
-  let head = u32(sums[2u*id.y]);
-  let terms = u32(sums[2u*id.y+1u]);
-  let slot = id.y*a+id.x;
-  var total = select(acc[slot],vec2<f32>(0),cfg.initialise==1u);
-  for (var i=0u; i<terms; i++) {
-    let term = u32(sums[head+i]);
-    let origin = (term%256u)*a+id.x;
-    let shift = (term/256u)*a+id.x;
-    total = total+product(scratch[origin],transfer[shift]);
-  }
-  acc[slot] = total;
-}
-
-@compute @workgroup_size(LANES)
-fn inverseColumns(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let offset = base(g)+g.x*N;
-  for (var y=lane; y<N; y+=LANES) { line[reversed(y)] = acc[offset+y]; }
-  fft(lane,true);
-  for (var y=lane; y<N; y+=LANES) { scratch[offset+y] = line[y]; }
-}
-
-@compute @workgroup_size(LANES)
-fn finish(@builtin(local_invocation_index) lane: u32, @builtin(workgroup_id) g: vec3<u32>) {
-  let n = N;
-  let pad = (n-cfg.step)/2u;
-  let tile = cfg.outputStart+g.y;
-  let origin = vec2<u32>(tile%cfg.tiles,tile/cfg.tiles)*cfg.step;
-  if (origin.y+g.x>=cfg.size.y) { return; }
-  // After the vertical inverse each row again represents a real signal.
-  for (var x=lane; x<n; x+=LANES) {
-    let v = scratch[base(g)+min(x,n-x)*n+g.x+pad];
-    line[reversed(x)] = vec2<f32>(v.x,select(v.y,-v.y,x>n/2u));
-  }
-  fft(lane,true);
-  for (var x=lane; x<cfg.step; x+=LANES) {
-    let p = origin+vec2<u32>(x,g.x);
-    if (all(p<cfg.size)) {
-      let index = 4u*(p.y*cfg.size.x+p.x);
-      let b = cfg.band+g.z;
-      let flux = max(0.0,line[x+pad].x/f32(n*n));
-      result[index+b] = select(result[index+b],0.0,cfg.first==1u)+flux;
-      if (b==0u) { result[index+3u] = scene[4u*(p.y*cfg.stride+p.x)+3u]; }
-    }
   }
 }
 

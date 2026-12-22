@@ -62,6 +62,12 @@ export interface FrameBindings {
   skyLinearPipe: GPURenderPipeline;
   skyLinearBg: GPUBindGroup;
   fgEmissionBuf: GPUBuffer;
+  brightExtractArgs?: {
+    obsBuf: GPUBuffer;
+    projPrimsBuf: GPUBuffer;
+    tileBoundsBuf: GPUBuffer;
+    autoExpStateBuf: GPUBuffer;
+  };
 }
 
 /** One LOD spawn dispatch: a run of tasks at one child level, with its uniform slot. */
@@ -282,6 +288,33 @@ export const dustVolumePass: FramePass = {
       true, -1, ctx.cut, ctx.deferDust);
     // A cached frame reports 0 for the pass it skipped, not the last run's time.
     return { skipped: (r.deposited ? 0 : 1 << 30) | (r.marched ? 0 : 1 << 29) };
+  },
+};
+
+/** Pass 1e: Extract bright unresolved point stars from projPrims into pyramid brightList. */
+export const extractBrightStarsPass: FramePass = {
+  name: 'extract-bright-stars',
+  reads: ['obs', 'projPrims', 'tileBounds', 'dustVolume', 'autoExpState'],
+  writes: ['projPrims'],
+  enabled: (ctx) =>
+    !!ctx.telescope?.activePyramid &&
+    ctx.telescope.pyramidBrightEnable &&
+    ctx.telescope.layerCount === 0 &&
+    !ctx.filterRaster &&
+    !!ctx.b.brightExtractArgs,
+  encode: (enc, ctx) => {
+    const a = ctx.b.brightExtractArgs!;
+    const dv = ctx.b.dustVolume.rasterEntries();
+    if (dv.length !== 3) return;
+    ctx.telescope!.encodeExtractBrightStars(enc, {
+      ...a,
+      dvViews: [
+        dv[0]!.resource as GPUTextureView,
+        dv[1]!.resource as GPUTextureView,
+        dv[2]!.resource as GPUTextureView,
+      ],
+      activeSlots: ctx.activeSlots,
+    });
   },
 };
 
@@ -553,6 +586,7 @@ export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
   clearTilesPass,
   cullCountPass,
   dustVolumePass,
+  extractBrightStarsPass,
   prefixTilesPass,
   scatterTilesPass,
   sortTilesPass,
