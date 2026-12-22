@@ -262,7 +262,7 @@ export class DustVolume {
    * keeps a copy of its mean, the march key and the phases it holds.
    */
   private kept = new Map<number, { key: string; frames: number; tex: GPUTexture[] }>();
-  /** Layers whose copy the shared march wrote this frame: good whatever the tree did since. */
+  /** Layers whose copy the shared march just wrote: good for one read, whatever the tree did since. */
   private fresh = new Set<number>();
   /** Kernels of the march that carries several layers, by layer count ('wait' while they compile). */
   private layerPipes = new Map<number, 'wait' | MarchKernels>();
@@ -988,7 +988,7 @@ export class DustVolume {
     const shared = this.enabled && (layer >= 0 || this.filtered);
     const kept = shared ? this.kept.get(layer) : undefined;
     const need = layer < 0 && this.converge ? DV_ACC_FRAMES : 1;
-    if (kept && (kept.key === marchKey || this.fresh.has(layer)) && kept.frames >= need) {
+    if (kept && (this.fresh.delete(layer) || kept.key === marchKey) && kept.frames >= need) {
       for (let i = 0; i < 3; i++) {
         enc.copyTextureToTexture({ texture: kept.tex[i]! }, { texture: this.mean[i]! }, [this.halfW, this.halfH, 1]);
         enc.copyTextureToTexture({ texture: kept.tex[i]! }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]);
