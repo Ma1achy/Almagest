@@ -510,3 +510,43 @@ order; each layer normalised by its own meter; add; asinh. One band alone is
 neutral grey until a colour map is chosen. It follows the chromatic order of
 Rector et al. 2007 sec. 3.2.1, extended beyond visible light, and is labelled
 "Rosse default".
+
+## 13. Starlight on dust (proposed, not built)
+
+**Fault today.** `light_groups` replaces all starlight by eight points close
+to the plane, and `vt_emit3` dims each along one straight line. Near the plane
+that line stays inside the dust for kiloparsecs. In the Milky Way scene the
+light on dust at the mid-plane is 0.0 to 0.03 of the right direct value at
+seven of eight test places (0.49 at the eighth). The points' positions and
+heating shares also follow the displayed band, so the dust temperature
+changes with the wavelength being looked at.
+
+**Field.** One smooth table in the galaxy frame, filled once per scene
+version and independent of camera and band:
+
+- axes: log radius, arm phase (the dust map's own rows), signed height above
+  the warped dust plane with nodes packed to the plane;
+- contents: for four age groups (young, field, thick disc, bulge + bar + halo)
+  and a few dust opacities, the mean light and its direction terms;
+- each frame, or when the band changes, a small pass weights the opacities and
+  groups into the displayed bands and into fixed heating bands (far UV, near
+  UV, optical, near infrared). Heating never depends on the displayed band.
+
+The displayed-band sum uses the band's extinction, albedo and phase; heating
+sums absorption over the starlight spectrum. Light scattered once or more is
+added by repeating the march with the table's own scattered light as source,
+until absorbed + escaped = emitted.
+
+**Direction.** First order is no better than none (median error 26 %). Second
+order gives 7 % median and 45 % worst, third 5.5 % and 23 %, at g = 0.6. The
+worst cases look towards the centre from outside, so the edge-on view needs
+second order plus a forward lobe, or third order. Not yet tested at other g.
+
+**Size, from one interpolation test (36 random places, 1.5 to 10 kpc, direct
+light).** 64 radii x 64 phases x 12 heights: V median 1.5 %, 90th percentile
+5 %, worst 8 %; at 2.8 times V opacity 2.5 %, 10 %, 19 %. 48 x 32 x 12 had one
+place wrong by a factor of 6. Cost and memory are not measured.
+
+**Young clusters.** The 365 compact H II packets carry their own stars, and
+these light no dust today. They become local lights with their own spectrum
+and distance; the smooth young group keeps only what is not in them.
