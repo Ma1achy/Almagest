@@ -762,9 +762,49 @@ it('builds and transfers narrow and wide plans in the worker module', async () =
       { ...TELESCOPE_PRESETS.hst, pixelScaleArcsec: .5 },
       { ...TELESCOPE_PRESETS.jwst, pixelScaleArcsec: .03 },
     ];
-    grids.forEach((grid, i) => scope.onmessage!({ data: { key: String(i), grid, width: 64, height: 64, limits: {}, approximate: true } }));
+    grids.forEach((grid, i) => scope.onmessage!({ data: { key: String(i), grid, width: 272, height: 32, limits: {}, approximate: true } }));
     expect(replies.map(r => r.key)).toEqual(['0', '1']);
-    grids.forEach((grid, i) => expect(replies[i]!.plan).toEqual(buildTransferPlan(grid, 64, 64, {}, undefined, true)));
+    grids.forEach((grid, i) => expect(replies[i]!.plan).toEqual(buildTransferPlan(grid, 272, 32, {}, undefined, true)));
+    expect(replies.map(r => Boolean(r.plan.pyramid))).toEqual([false, true]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('never binds a writable buffer twice in one dispatch', () => {
+  const groups: { layout: unknown; buffers: unknown[] }[] = [];
+  const device = {
+    limits: { minUniformBufferOffsetAlignment: 256, maxComputeWorkgroupsPerDimension: 65535 },
+    createTexture: vi.fn(),
+    createShaderModule: vi.fn(),
+    createBindGroupLayout: (d: GPUBindGroupLayoutDescriptor) => d,
+    createPipelineLayout: vi.fn(),
+    createComputePipeline: ({ compute }: { compute: { entryPoint: string } }) => compute.entryPoint,
+    createBuffer: ({ size }: GPUBufferDescriptor) => ({ size, destroy: vi.fn() }),
+    createBindGroup: ({ layout, entries }: GPUBindGroupDescriptor) => {
+      groups.push({ layout, buffers: [...entries].map(e => (e.resource as GPUBufferBinding).buffer) });
+      return {};
+    },
+    queue: { writeBuffer: vi.fn() },
+  } as unknown as GPUDevice;
+  vi.stubGlobal('GPUBufferUsage', {}).stubGlobal('GPUTextureUsage', {}).stubGlobal('GPUShaderStage', {});
+  try {
+    const jwst = { ...TELESCOPE_PRESETS.jwst, pixelScaleArcsec: .03 };
+    const layered = { ...jwst, supplements: [{ wavelengths: jwst.survey.wavelengthsUm, narrow: false }] };
+    const hst = { ...TELESCOPE_PRESETS.hst, pixelScaleArcsec: .5 };
+    for (const grid of [jwst, layered, hst, { ...hst, supplements: layered.supplements }]) {
+      groups.length = 0;
+      const pass = new TelescopePass(device, 272, 32);
+      pass.prepare(grid, undefined, false, true);
+      // A raster drawn straight into the pass replaces one read-only binding.
+      const raster = (pass as unknown as { rasterBindings?: unknown[] }).rasterBindings;
+      const all = groups.map(g => g.buffers).filter(b => b.length === 9);
+      if (raster) all.push(raster);
+      expect(all.length).toBeGreaterThan(0);
+      expect(Boolean((pass as unknown as { activePyramid?: object }).activePyramid)).toBe(grid.camera === jwst.camera);
+      for (const b of all) for (const w of [1, 2, 3, 8])
+        expect(b.filter(other => other === b[w])).toHaveLength(1);
+    }
   } finally {
     vi.unstubAllGlobals();
   }

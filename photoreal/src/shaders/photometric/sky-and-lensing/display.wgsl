@@ -29,13 +29,14 @@ fn colormap_turbo(t_in: f32) -> vec3<f32> {
 // Black point at the sky background, on luminance so colour is kept.
 // `black` is in the units of `c`. The toe is a hyperbola one fifth of the
 // black level wide: no threshold, and noise at the sky level survives.
+// Below half the black level the gain holds. Dividing by a luminance near
+// zero would turn opposite noise in two bands into one bright pixel.
 fn black_point(c: vec3f, black: f32) -> vec3f {
   if (black <= 0.0) { return c; }
   let y = dot(c,vec3f(0.212639,0.715169,0.072192));
-  if (y <= 0.0) { return vec3f(0); }
   let d = y-black;
   let e = .2*black;
-  return c*(.5*(d+sqrt(d*d+e*e))/y);
+  return c*(.5*(d+sqrt(d*d+e*e))/max(y,.5*black));
 }
 
 // RMS of a blank calibrated render pixel, in nMgy. Sky and dark are

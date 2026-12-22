@@ -456,6 +456,8 @@ export class TelescopePass {
     };
     this.layers = grid.supplements?.length ?? 0;
     const dummy = work('dummy', POINT_SOURCE_BYTES);
+    // Stands in for a writable binding: a pass may not also read that buffer.
+    const unused = work('unused', 16);
     const isolated = work('isolated', this.layers ? width * height * 16 : 16);
     const { r, n, step, decimate } = plan;
     this.dropPyramid();
@@ -472,13 +474,14 @@ export class TelescopePass {
         work,
         upload,
         dummy,
+        unused,
         isolated,
         ghost ? { camera, wavelengths } : undefined,
       );
       for (const [k, buffer] of this.pool) if (!kept.has(k)) buffer.destroy();
       this.pool = kept;
       this.rasterBindings = uSep
-        ? [uSep, this.input, this.result, dummy, dummy, dummy, dummy, dummy, isolated]
+        ? [uSep, this.input, this.result, unused, dummy, dummy, dummy, dummy, isolated]
         : undefined;
       this.raster = undefined;
       this.rasterGroup = undefined;
@@ -886,6 +889,7 @@ export class TelescopePass {
     work: (role: string, size: number, fill?: () => Float32Array<ArrayBuffer>) => GPUBuffer,
     upload: (data: Float32Array<ArrayBuffer>) => GPUBuffer,
     dummy: GPUBuffer,
+    unused: GPUBuffer,
     isolated: GPUBuffer,
     ghost?: { camera: OpticalGrid['camera']; wavelengths: readonly number[] },
   ): GPUBuffer | undefined {
@@ -911,7 +915,7 @@ export class TelescopePass {
       const pyr = pyrLayers[layer]!;
       const isPrimary = layer === this.layers;
       if (uSep) {
-        const sepGroup = this.bind([uSep, this.input, this.result, dummy, dummy, dummy, dummy, dummy, isolated]);
+        const sepGroup = this.bind([uSep, this.input, this.result, unused, dummy, dummy, dummy, dummy, isolated]);
         this.jobs.push({
           layer,
           group: sepGroup,
@@ -1134,7 +1138,7 @@ export class TelescopePass {
       reflection.set(pupil, 3);
       const uGhost = allocate(Math.ceil(192 / alignment) * alignment, GPUBufferUsage.UNIFORM);
       device.queue.writeBuffer(uGhost, 0, new Int32Array([width, height, 0, 0, side]));
-      const ghostGroup = this.bind([uGhost, this.input, this.result, dummy, allocate(16), upload(reflection), dummy, dummy, dummyAcc]);
+      const ghostGroup = this.bind([uGhost, this.input, this.result, unused, allocate(16), upload(reflection), dummy, dummy, dummyAcc]);
       this.jobs.push({
         layer: this.layers,
         group: ghostGroup,
