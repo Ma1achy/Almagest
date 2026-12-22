@@ -215,6 +215,12 @@ fn cone_source(base:u32, header:vec4f, entry:u32) -> ConeSource {
   return ConeSource(pos,field[j+1u],field[idx],field[idx+1u]);
 }
 
+// Image position, support radius and list entry of a source.
+fn cone_reach(base:u32, header:vec4f, entry:u32) -> vec4f {
+  let j = base+u32(header.z+field[base+entry/4u][entry%4u]);
+  return vec4f(field[j].xy,field[j+1u].w,f32(entry));
+}
+
 fn cone_light(hit:ConeSource, pixel:vec2f, pitch:f32) -> vec3f {
   let pos = hit.pos;
   let axes = hit.axes;

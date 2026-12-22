@@ -254,6 +254,14 @@ export function edgeMasses(prefix: Float32Array, r: number, width: number, heigh
   return masses;
 }
 
+/** The transform length for a kernel on this grid. A longer line wastes less of
+ * each tile on the overlap, unless the grid leaves most of a tile empty. */
+export function transferSize(radius: number, width: number, height: number) {
+  const n = transformSize(radius);
+  const work = (n: number) => Math.ceil(width / (n - 2 * radius)) * Math.ceil(height / (n - 2 * radius)) * n * n * Math.log2(n);
+  return n === 256 && work(512) < work(256) ? 512 : n;
+}
+
 export function buildTransferPlan(grid: OpticalGrid, width: number, height: number,
   _limits: TransferLimits, pupils?: Map<string, Float32Array>, approximate: boolean | number = false): TransferPlan {
   const { camera } = grid;
@@ -299,7 +307,7 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
   const direct = kernels.length > 0 && kernels[0]!.radius === 1 &&
     (camera.virtualCamera || (!!approximate && !layers && kernels.every(symmetric3x3)));
   const r = grid.bypass || direct ? 0 : kernels[0]!.radius;
-  const n = transformSize(r);
+  const n = transferSize(r, width, height);
   // Smooth decimated kernels just beyond the quarter-line threshold
   // still fit one transfer per band. Trade a shorter valid span for
   // avoiding all the shifted spectra and their accumulator.

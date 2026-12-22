@@ -56,7 +56,7 @@ fn pinholeMeter(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_inv
     let p = vec2i(corner+vec2u(i%w,i/w))-1;
     near[i] = vec3f(-1);
     if (all(p>=vec2i(0)) && all(p<vec2i(cfg.size))) {
-      near[i] = direct_flux(direct_scene[u32(p.y)*cfg.stride+u32(p.x)].xyz);
+      near[i] = flux3(scene[u32(p.y)*cfg.stride+u32(p.x)].xyz);
     }
   }
   workgroupBarrier();
@@ -69,7 +69,7 @@ fn pinholeMeter(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_inv
       if (k==4u || v.x<0.) { continue; }
       value += (v-centre)*select(weights[1u-k%2u],vec3f(0),weights[0]<=vec3f(0));
     }
-    direct_result[id.y*cfg.size.x+id.x] = vec4f(value,direct_scene[id.y*cfg.stride+id.x].w);
+    result[id.y*cfg.size.x+id.x] = vec4f(value,scene[id.y*cfg.stride+id.x].w);
     seen[lane] = max(value,vec3f(0));
   }
   workgroupBarrier();
