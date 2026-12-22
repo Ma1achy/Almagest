@@ -246,27 +246,31 @@ fn local_level(i:u32,p:vec3f)->f32{
 // constant is false in every other pipeline, and the hooks compile away.
 override DV_SEGMENTED: bool = false;
 const DV_SEGMENTS: u32 = 4u;
-// Weight of smooth starlight in a segment's depth, against 1 for the thin
-// dust, clusters and nebulae: it is thick and shows little displacement.
-var<private> sg_smooth: f32;
 var<private> sg_end: array<f32, 4>;   // end of each segment in t (last: 1e30)
 var<private> sg_i: u32;
 var<private> sg_tr: vec3f;            // transmittance since this segment's front
 var<private> sg_E: array<vec3f, 4>;
 var<private> sg_tau: array<f32, 4>;
-// A segment has one depth: where what it shows detail of is. Dust counts by the
-// light it takes from the picture. Step i of the dust, dtau_i deep, takes
-// (e^dtau_i - 1) of all the light seen from behind it, so each bit of seen
-// light credits the dust passed so far.
-var<private> sg_me: array<vec2f, 4>;  // weight, times distance
-var<private> sg_ma: array<vec2f, 4>;  // sum of e^dtau_i - 1 over the dust passed, times distance
+// A segment has one depth: where the detail it shows is. Of overlapping clouds
+// the eye follows the one of most contrast, so depths are weighted by contrast
+// squared. Step i of the dust takes a_i = e^dtau_i - 1 of all the light seen
+// from behind it, V - F_i: V the light seen in all, F_i that from in front.
+// V is known only at the end, so (a_i (V - F_i))^2 is kept as its three terms.
+var<private> sg_F: f32;                // light seen so far in this segment
+var<private> sg_V: array<f32, 4>;      // and in each when it ended
+var<private> sg_q0: array<vec2f, 4>;   // sum of a^2, times distance
+var<private> sg_q1: array<vec2f, 4>;   // a^2 F
+var<private> sg_q2: array<vec2f, 4>;   // a^2 F^2, and compact light squared
+var<private> sg_me: array<vec2f, 4>;   // smooth starlight, times distance
+// Weight of smooth starlight's contrast, against 1 for dust, clusters and nebulae.
+var<private> sg_smooth: f32;
 fn sg_reset() {
-  sg_i = 0u; sg_tr = vec3f(1.0);
-  for (var j = 0u; j < DV_SEGMENTS; j++) { sg_E[j] = vec3f(0.0); sg_tau[j] = 0.0; sg_me[j] = vec2f(0.0); sg_ma[j] = vec2f(0.0); }
+  sg_i = 0u; sg_tr = vec3f(1.0); sg_F = 0.0;
+  for (var j = 0u; j < DV_SEGMENTS; j++) { sg_E[j] = vec3f(0.0); sg_tau[j] = 0.0; sg_V[j] = 0.0; sg_q0[j] = vec2f(0.0); sg_q1[j] = vec2f(0.0); sg_q2[j] = vec2f(0.0); sg_me[j] = vec2f(0.0); }
 }
 fn sg_at(t: f32) {
   if (!DV_SEGMENTED) { return; }
-  while (sg_i < DV_SEGMENTS - 1u && t >= sg_end[sg_i]) { sg_i += 1u; sg_tr = vec3f(1.0); }
+  while (sg_i < DV_SEGMENTS - 1u && t >= sg_end[sg_i]) { sg_i += 1u; sg_tr = vec3f(1.0); sg_F = 0.0; }
 }
 // What is left of the segment holding t (after sg_at).
 fn sg_room(t: f32) -> f32 {
@@ -282,11 +286,17 @@ fn sg_light(e: vec3f, t: f32, detail: f32) {
   if (!DV_SEGMENTED) { return; }
   sg_E[sg_i] += sg_tr * e;
   let w = dv_lum(sg_tr * e);
-  sg_me[sg_i] += w * (detail * vec2f(1.0, t) + sg_ma[sg_i]);
+  let c = w * detail;
+  sg_me[sg_i] += (w - c) * vec2f(1.0, t);
+  sg_q2[sg_i] += c * c * vec2f(1.0, t);
+  sg_F += w;
+  sg_V[sg_i] = sg_F;
 }
 fn sg_dust(dtau: f32, step_t: vec3f, t: f32) {
   if (!DV_SEGMENTED) { return; }
-  sg_ma[sg_i] += (exp(min(dv_lum(obs.k_ext_flags.xyz) * dtau, 20.0)) - 1.0) * vec2f(1.0, t);
+  let a = exp(min(dv_lum(obs.k_ext_flags.xyz) * dtau, 8.0)) - 1.0; // deeper and V - F is lost to rounding
+  let q = a * a * vec2f(1.0, t);
+  sg_q0[sg_i] += q; sg_q1[sg_i] += q * sg_F; sg_q2[sg_i] += q * sg_F * sg_F;
   sg_tr *= step_t;
   sg_tau[sg_i] += dtau;
 }
@@ -312,7 +322,7 @@ fn star_gap(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, 
     let tm = t + jitter * dt;
     let add = star_emis(eye + dir * tm, max(fp, u_acc.cfg.x * dt * d_len)) * (dt * d_len);
     j += add;
-    sg_light(add, tm, sg_smooth);
+    sg_light(add, tm, 0.0);
     dv_moment(add * gap_trans, tm);
     t += dt;
   }
@@ -643,7 +653,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
             var detail = 1.0;
-            if (DV_SEGMENTED) { detail = 1.0 - (1.0 - sg_smooth) * min(1.0, dv_lum(stars) * step_w / max(dv_lum(add), 1e-30)); }
+            if (DV_SEGMENTED) { detail = 1.0 - min(1.0, dv_lum(stars) * step_w / max(dv_lum(add), 1e-30)); }
             m_interval(t, t + dt, kd * step_w * dust_on, add, tm, true, detail);
             if (k_term * m_tau > term_tau) { break; }
           }

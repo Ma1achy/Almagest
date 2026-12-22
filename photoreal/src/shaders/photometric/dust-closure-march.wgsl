@@ -51,13 +51,18 @@ fn cl_mean(gid: vec2u, first: u32, n: u32, origin: vec3f, part: u32) {
       let tr = exp(-kv * sg_tau[j]);
       cl_E[j] += sg_E[j] / f32(n);
       T[j] += select(tr, sg_tau[j], cl.size.w > 0.5) / f32(n);
-      M[j] += sg_me[j] + sg_ma[j] * tr * behind;
+      let V = sg_V[j] + tr * behind;
+      // Dust and clusters by the contrast they show squared, smooth light by a little of its own.
+      let w = V * (V * sg_q0[j] - 2.0 * sg_q1[j]) + sg_q2[j] + sg_smooth * sg_smooth * sg_me[j].x * sg_me[j];
+      M[j] += select(vec2f(0.0), w, w.x > 0.0);
       behind = dv_lum(sg_E[j]) + tr * behind;
     }
   }
   for (var j = 0u; j < CL_K; j++) {
     cl_od[j] = select(max(0.0, -log(max(T[j], 1e-30)) / kv), T[j], cl.size.w > 0.5);
     cl_dist[j] = select(1e30, M[j].y / max(M[j].x, 1e-30), M[j].x > 0.0);
+    // A weight lost to rounding must not send the reader outside the content.
+    if (cl.cuts.w <= 0.0 && M[j].x > 0.0) { cl_dist[j] = clamp(cl_dist[j], -cl.size.z, cl.size.z); }
   }
 }
 

@@ -15,7 +15,7 @@ const ctx = copy.getContext('2d', { willReadFrequently: true })
 const halton = (i, b) => { let f = 1, x = 0; for (let n = i; n > 0; n = Math.floor(n / b)) { f /= b; x += f * (n % b) } return x }
 
 // ------------------------------------------------------------ scene and cameras
-const VIEWS = { sun: ['sun', 26], arm: ['arm', 26], disc: ['disc', 26], disc60: ['disc', 60], edge: ['edge', 26], face: ['face', 26], i60: ['i60', 26], triple: ['triple', 26] }
+const VIEWS = { sun: ['sun', 26], arm: ['arm', 26], disc: ['disc', 26], disc60: ['disc', 60], edge: ['edge', 26], face: ['face', 26], i60: ['i60', 26], triple: ['triple', 26], antennae: ['antennae', 26], minor: ['minor', 26] }
 const [sceneId, anchorPose] = VIEWS[args.view]
 const def = scen.SCENES.find(s => s.id === sceneId)
 v.setPreset(def.preset)
@@ -143,6 +143,13 @@ function shiftFit(a, b, nx = 6, ny = 4, r = 2, fine = false) {
 }
 // Lanes and clumps, then smooth light: [shift, worst region, rms]
 const shifts = (a, b) => { const f = shiftFit(a, b, 6, 4, 1, true), s = shiftFit(a, b, 6, 4, 12); return { fine: [f.all, f.worst, f.low], smooth: [s.all, s.worst, s.low], fineRegions: f.regions } }
+// Steps or edges over the whole frame: largest change between neighbouring 8-texel means of the error, down the rows and along the columns.
+function seams(a, b) {
+  const row = new Float64Array(H), col = new Float64Array(W)
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) { const e = (b[i] + b[i + 1] + b[i + 2] - a[i] - a[i + 1] - a[i + 2]) / 3; row[y] += e / W; col[x] += e / H }
+  const step = v => { let m = 0, at = 0; for (let i = 8; i + 8 <= v.length; i++) { let s = 0; for (let k = 0; k < 8; k++) s += (v[i + k] - v[i - 1 - k]) / 8; if (Math.abs(s) > Math.abs(m)) { m = s; at = i } } return [+m.toFixed(3), at] }
+  return { rows: step(row), cols: step(col), rowMeans: [...row].map(x => +x.toFixed(3)), colMeans: [...col].map(x => +x.toFixed(3)) }
+}
 async function png(name, x, box = [0, 0, W, H], gain) {
   const c = document.createElement('canvas'); c.width = box[2]; c.height = box[3]
   const im = new ImageData(new Uint8ClampedArray(x), W, H), g = c.getContext('2d'); g.putImageData(im, -box[0], -box[1])

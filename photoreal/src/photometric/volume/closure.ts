@@ -20,6 +20,9 @@ const DEPTH = 4;             // half-depth of the content, for what the page cov
 const LIGHT = 1e-3;          // store scale of the light (rgba16float)
 const HISTORY = 8;
 const MAX_LEAD = 6;          // most frames a page's light, and the fade from the page before, take
+// Pages of fewer slices are shown so briefly that the grain of one point flickers: they are read through the 3 x 3
+// tent a moving frame without pages is drawn through (always so inside a galaxy).
+const SHORT = 16;
 const STILL = 16;            // frames a held camera takes to prepare its page
 
 export interface ClosureOptions {
@@ -44,13 +47,11 @@ export interface ClosureOptions {
   slab: number;
   /** Weight of smooth starlight in a segment's depth, against 1 for dust, clusters and nebulae. */
   smooth: number;
-  /** Read pages of fewer than 4 points through a 3 x 3 tent, as a moving frame without pages is (always so inside a galaxy). */
-  tent: boolean;
   /** Most texels a page may extend past each edge of the frame; it marches only those its use needs. */
   margin: number;
 }
 export const CLOSURE_DEFAULTS: ClosureOptions = {
-  on: true, inside: false, minFrames: 2, maxFrames: 64, share: 1 / 56, maxPoints: 16, maxTurnDeg: 8, maxZoom: 0.15, margin: 96, near: 0.35, maxTravel: 0.05, meanDepth: false, slab: 0.08, smooth: 0.1, tent: false,
+  on: true, inside: false, minFrames: 2, maxFrames: 64, share: 1 / 56, maxPoints: 16, maxTurnDeg: 8, maxZoom: 0.15, margin: 96, near: 0.35, maxTravel: 0.05, meanDepth: false, slab: 0.08, smooth: 0.1,
 };
 
 type Quat = [number, number, number, number];
@@ -273,7 +274,7 @@ export class ClosurePages {
     f.set(this.cameraRow(now, origin, 0)); f.set(this.cameraRow(p.camera!, origin, this.options.margin, p.scale), 16);
     const R = distant(p.camera!) ? 0 : this.options.near;
     f.set(R ? [1, 2, 3].map(i => R * (RIM / R) ** (i / PLANES)) : p.cuts, 32); f[35] = R;
-    f.set([R ? 1e-5 : NEAR, R ? 40 : FAR, +((R > 0 || this.options.tent) && p.points < 4), LIGHT, this.pw, this.ph, DEPTH, this.options.meanDepth ? 1 : 0, ...p.need, obs[36]!, obs[37]!, obs[38]!, obs[29]!], 36);
+    f.set([R ? 1e-5 : NEAR, R ? 40 : FAR, +((R > 0 || p.slices > 1 && p.slices < SHORT) && p.points < 4), LIGHT, this.pw, this.ph, DEPTH, this.options.meanDepth ? 1 : 0, ...p.need, obs[36]!, obs[37]!, obs[38]!, obs[29]!], 36);
     new Uint32Array(f.buffer).set([slice, p.slices, 0, p.points], 52);
     f.set(p.plane, 56); f[59] = this.options.smooth; f.set(this.jitter, 60); f[63] = old;
     this.dev.queue.writeBuffer(to.u, 0, f);

@@ -36,9 +36,11 @@ const flick = (a, ra, b, rb) => { let s = 0; for (let i = 0; i < a.length; i++) 
 for (let k = 0; k < n; k++) {
   const p = pose(warm + k); const ref = await still(p), base = await production(p, 1), x = got[k]
   const row = { k, page: compare(ref, x), base: compare(ref, base) }; if (k) { row.flickPage = flick(pp, pr, x, ref); row.flickBase = flick(pb, pr, base, ref); row.jumpPage = jump(pp, pr, x, ref); row.jumpBase = jump(pb, pr, base, ref) }
-  row.shiftPage = shifts(ref, x); row.shiftBase = shifts(ref, base); const sh = z => [z.fine, z.smooth]
+  row.shiftPage = shifts(ref, x); row.shiftBase = shifts(ref, base); row.seamPage = seams(ref, x); row.seamBase = seams(ref, base); const sh = z => [z.fine, z.smooth]
   out.rows.push(row); log(k, sh(row.shiftPage), sh(row.shiftBase), tr[k], [row.page.p99, (100 * row.page.over2).toFixed(2)], [row.base.p99, (100 * row.base.over2).toFixed(2)], 'flicker', row.flickPage?.toFixed(2), row.flickBase?.toFixed(2), 'jump', row.jumpPage, row.jumpBase)
   const t = `clip-${args.view}${args.tag ? "-" + args.tag : ""}-${args.track}-${speed}-${String(k).padStart(2, '0')}`; await png(t + '-old', base, box); await png(t + '-new', x, box); await png(t + '-ref', ref, box)
+  log(k, 'seams', row.seamPage.rows, row.seamPage.cols, 'today', row.seamBase.rows, row.seamBase.cols)
+  if (k === (args.whole ?? 0)) { await png(t + '-whole-new', x); await png(t + '-whole-ref', ref); await png(t + '-whole-old', base) }
   pr = ref; pp = x; pb = base; await window.ccPart(JSON.stringify(out))
 }
 return out
