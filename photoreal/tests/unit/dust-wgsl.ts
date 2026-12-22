@@ -26,6 +26,9 @@ export function sampleDust(depth: number): Float32Array {
 // Execute the march's rate selection with the same WGSL interpreter as dv_tau.
 export function terminationRates(): Float32Array {
   const code = `
+    alias Light = vec3f;
+    ${march.match(/fn b_lo.*\n/)![0]}
+    ${march.match(/fn l_lo.*\n/)![0]}
     ${march.match(/fn dv_termination_rate[\s\S]*?\n}/)![0]}
     @group(0) @binding(0) var<storage, read_write> result: array<f32>;
     @compute @workgroup_size(1) fn main() {
