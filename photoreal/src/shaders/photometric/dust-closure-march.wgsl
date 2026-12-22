@@ -18,8 +18,8 @@ fn cl_point(g: vec2u, p: u32) -> vec3f {
 // `origin` is the page's ray origin in the frame of this uniform's camera. part 0: the whole ray, split at the joins;
 // 1: what a page inside a galaxy stores; 2: what it leaves to each frame.
 fn cl_ray_march(gid: vec2u, jit: vec3f, origin: vec3f, part: u32) {
-  let xh = vec2f(gid) + jit.yz;
-  m_aim(xh, jit.x);
+  let xp = vec2f(gid) * 2.0 + 2.0 * jit.yz;
+  m_aim(xp, jit.x);
   sg_reset();
   let near = obs.reserved0.z - obs.screen_cfg.z;
   var r0 = near;
@@ -29,7 +29,7 @@ fn cl_ray_march(gid: vec2u, jit: vec3f, origin: vec3f, part: u32) {
   if (part == 1u) { r0 = max(near, rim); }
   if (part == 2u) { r1 = max(near, rim); }
   for (var j = 0u; j < CL_K; j++) { sg_end[j] = select(max(r0, cl_cut(o, m_dir, j + 1u)), 1e30, part == 2u || j == CL_K - 1u); }
-  _ = m_march(xh, r0, r1);
+  _ = m_march(xp, r0, r1);
 }
 
 var<private> cl_od: array<f32, 4>;
@@ -50,7 +50,7 @@ fn cl_mean(gid: vec2u, first: u32, n: u32, origin: vec3f, part: u32) {
       let tr = exp(-kv * sg_tau[j]);
       cl_E[j] += sg_E[j] / f32(n);
       T[j] += select(tr, sg_tau[j], cl.size.w > 0.5) / f32(n);
-      M[j] += sg_me[j] + sg_ma[j] * (behind + (1.0 - DV_SMOOTH) * dv_lum(sg_E[j]));
+      M[j] += sg_me[j] + sg_ma[j] * tr * behind;
       behind = dv_lum(sg_E[j]) + tr * behind;
     }
   }

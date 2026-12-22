@@ -863,7 +863,7 @@ export class DustVolume {
       this.vt.selectIr(enc, layer < 0 ? 0 : layer + 1);
     }
     if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge) {
-      this.pages.axes = this.pendingScene?.galaxies.map(g => g.place.rotation.slice(6, 9)) ?? [];
+      this.pages.discs = this.pendingScene?.galaxies.map(g => g.place) ?? [];
       const key = this.closureKey = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}`;
       if (march && this.pages.frame(enc, this.camera, this.obsNow!, key, this.vt!.bindGroup()!, this.froxelBg!, this.froxelTex!, this.closureFillBg!, this.closureNearBg!)) {
         // The still camera's own mean starts from here, out of sight until it is whole.

@@ -1,8 +1,9 @@
 // Closure pages (photometric/volume/closure.ts). A page holds, for one camera,
 // the light and optical depth of a few depth segments along every
 // half-resolution ray, each attenuated only by the dust since its own front.
-// Segments join at surfaces fixed in the world: planes facing the page's camera
-// when it is distant, spheres about its eye inside a galaxy. A nearby camera
+// Segments join at surfaces fixed in the world: planes parallel to the disc,
+// with its dust layer between them, when the camera is distant (facing the camera
+// when a disc is edge-on), spheres about its eye inside a galaxy. A nearby camera
 // reads each one at its own parallax and attenuates it afresh. Inside, what is
 // nearer than the first sphere is marched every frame.
 // Shared by the page march (dust-closure-march.wgsl) and the reader
@@ -14,12 +15,13 @@ struct ClosureCam { r0: vec4f, r1: vec4f, r2: vec4f, at: vec4f }
 struct ClosureU {
   now: ClosureCam,
   page: ClosureCam,
-  cuts: vec4f,        // xyz joins: planes along the page's view axis from its origin, or radii about it; w radius marched every frame (0: planes)
+  cuts: vec4f,        // xyz joins: planes along `plane` from the page's origin, front first, or radii about it; w radius marched every frame (0: planes)
   lim: vec4f,         // x, y near and far (axial, from the origin), z 1: read light through a 3 x 3 tent, w light scale of the store
   size: vec4f,        // xy the page's march texels, z half-depth of the content about the origin, w 1: average optical depth over the points, 0: transmittance
   need: vec4f,        // the texels this page marches: x0, y0, x1, y1 (exclusive)
   k_ext: vec4f,       // w = source area (flux_cfg.y)
   grid: vec4u,        // slice, slices, first point, points
+  plane: vec4f,       // xyz normal of the join planes, towards the camera: a disc's, or the page's view axis
   jitter: array<vec4f, 32>,
 }
 struct ClosureRay { o: vec3f, d: vec3f }
@@ -45,7 +47,7 @@ fn cl_cut(o: vec3f, d: vec3f, j: u32) -> f32 {
   }
   if (j == 0u) { return cl.lim.x; }
   if (j >= CL_K) { return cl.lim.y; }
-  let n = cl.page.r2.xyz;
+  let n = cl.plane.xyz;
   return clamp((cl.cuts[j - 1u] - dot(n, o)) / dot(n, d), cl.lim.x, cl.lim.y);
 }
 // March texel of a point (relative to the page's origin) in the page.

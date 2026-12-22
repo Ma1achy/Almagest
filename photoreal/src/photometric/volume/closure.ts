@@ -13,7 +13,7 @@ import { cameraFocalPx, cameraFrame, cameraRotationMatrix, type CameraState } fr
 
 const PLANES = 4;            // depth segments (dust-closure.wgsl CL_K)
 const POINTS = 32;           // jitter points in the uniform
-const CUTS = [1.4, 0, -1.4]; // planes facing the page's camera, scene units about its origin, front first
+const CUTS = [1.4, 0, -1.4]; // planes facing the page's camera, scene units about its origin, front first: for a disc seen edge-on
 const RIM = 6;               // inside: joins in equal ratios from `near` to here
 const NEAR = -60, FAR = 60;  // axial range about the origin
 const DEPTH = 4;             // half-depth of the content, for what the page covers
@@ -40,13 +40,15 @@ export interface ClosureOptions {
   maxZoom: number;
   /** Average optical depth over a page's points instead of transmittance. */
   meanDepth: boolean;
+  /** Half-thickness of a disc's dust layer, for the planes a page's segments join at (0: planes facing the camera). */
+  slab: number;
   /** Read pages of fewer than 4 points through a 3 x 3 tent, as a moving frame without pages is (always so inside a galaxy). */
   tent: boolean;
   /** Most texels a page may extend past each edge of the frame; it marches only those its use needs. */
   margin: number;
 }
 export const CLOSURE_DEFAULTS: ClosureOptions = {
-  on: true, inside: false, minFrames: 2, maxFrames: 64, share: 1 / 56, maxPoints: 16, maxTurnDeg: 8, maxZoom: 0.15, margin: 96, near: 0.35, maxTravel: 0.05, meanDepth: false, tent: false,
+  on: true, inside: false, minFrames: 2, maxFrames: 64, share: 1 / 56, maxPoints: 16, maxTurnDeg: 8, maxZoom: 0.15, margin: 96, near: 0.35, maxTravel: 0.05, meanDepth: false, slab: 0.08, tent: false,
 };
 
 type Quat = [number, number, number, number];
@@ -110,6 +112,24 @@ export function writeObsCamera(f: Float32Array, camera: CameraState): void {
   f[48] = Math.hypot(...eye); f[49] = focal;
 }
 
+export interface Disc { rotation: readonly number[]; scale: number; centre: readonly number[] }
+
+/**
+ * Where a page's segments join. Dust lies in a thin layer and starlight in a thick one, and they shift differently
+ * as the view turns: planes along the disc give the layer's two halves, and the light either side, their own depths.
+ */
+export function pageJoins(camera: CameraState, discs: readonly Disc[], slab: number): { plane: number[]; cuts: number[] } {
+  const r = cameraRotationMatrix(camera), axis = [r[6]!, r[7]!, r[8]!], d = discs[0], o = cameraFrame(camera).origin;
+  const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  if (d && slab > 0 && distant(camera)) {
+    const m = d.rotation.slice(6, 9), k = Math.sign(dot(m, axis)) / Math.hypot(m[0]!, m[1]!, m[2]!), n = m.map(x => x * k), at = dot(n, d.centre) - dot(n, o);
+    const flat = discs.every(e => Math.abs(dot(n, e.rotation.slice(6, 9))) > 0.999 && Math.abs(dot(n, e.centre) - dot(n, o) - at) < 0.02);
+    // Every ray of the frame must cross them from the same side.
+    if (flat && dot(n, axis) > 0.15 + Math.hypot(camera.width, camera.height) / (2 * cameraFocalPx(camera))) return { plane: n, cuts: [1, 0, -1].map(j => at + j * slab * d.scale) };
+  }
+  return { plane: axis, cuts: CUTS };
+}
+
 interface Page {
   camera: CameraState | null;
   key: string;
@@ -117,6 +137,8 @@ interface Page {
   /** Frames before the first slice, which march the light froxel a few layers at a time. */
   lead: number;
   need: number[];
+  /** Normal and offsets of the planes its segments join at, about its origin. */
+  plane: number[]; cuts: number[];
   /** Image scale relative to its camera's: below 1 when its use needs more than the margin holds. */
   scale: number;
   obs: GPUBuffer; acc: GPUBuffer; u: GPUBuffer;
@@ -126,7 +148,7 @@ interface Page {
   oldBg: GPUBindGroup;
 }
 /** What the reader needs of a page. */
-type Shown = Pick<Page, 'camera' | 'need' | 'scale' | 'points' | 'slices'>;
+type Shown = Pick<Page, 'camera' | 'need' | 'scale' | 'points' | 'slices' | 'plane' | 'cuts'>;
 /** What the march host lends: its scene bindings and pipelines. */
 export interface ClosureHost {
   code: string;
@@ -185,8 +207,9 @@ export class ClosurePages {
   private fades = 0;
   /** The front page was predicted from the motion under way. */
   private moving = false;
-  /** Disc normals of the scene's galaxies. */
-  axes: number[][] = [];
+  /** The scene's discs: rotation (rows, the last its normal), scale and centre. */
+  discs: Disc[] = [];
+  private get axes(): number[][] { return this.discs.map(d => d.rotation.slice(6, 9)); }
   private readonly jitter = new Float32Array(4 * POINTS);
   /** Counters for tests and timing: whole pages marched at once, pages swapped in, frames with entering rays. */
   readonly stats = { frames: 0, whole: 0, pages: 0, fills: 0, points: 0, slices: 0 };
@@ -214,7 +237,7 @@ export class ClosurePages {
         ...out.map((t, i): [number, GPUBindingResource] => [4 + i, t.createView()]), ...old.map((t, i): [number, GPUBindingResource] => [9 + i, t.createView()])]);
       const group2 = bg(uL, [[2, { buffer: u }]]);
       return {
-        camera: null, key: '', points: 0, slices: 1, done: 0, lead: 0, need: [0, 0, 0, 0], scale: 1, obs, acc, u, froxel, seg, dist,
+        camera: null, key: '', points: 0, slices: 1, done: 0, lead: 0, need: [0, 0, 0, 0], plane: [0, 0, 1], cuts: CUTS, scale: 1, obs, acc, u, froxel, seg, dist,
         froxelBg: bg(host.froxelLayout, [[0, { buffer: obs }], [26, { buffer: acc }], [33, froxel.createView()]]),
         buildBg: bg(buildL, [[0, { buffer: obs }], [1, { buffer: scene.clip }], [6, { buffer: scene.emit }], [9, scene.sampler], [10, { buffer: scene.peak }],
           [12, dist.createView(arr)], [30, seg.createView(arr)], [20, scene.starMap.createView()], [21, scene.mapSampler], [26, { buffer: acc }], [31, { buffer: scene.blue }], [32, froxel.createView()]]),
@@ -247,10 +270,10 @@ export class ClosurePages {
     const f = new Float32Array(U_FLOATS), origin = cameraFrame(p.camera!).origin;
     f.set(this.cameraRow(now, origin, 0)); f.set(this.cameraRow(p.camera!, origin, this.options.margin, p.scale), 16);
     const R = distant(p.camera!) ? 0 : this.options.near;
-    f.set(R ? [1, 2, 3].map(i => R * (RIM / R) ** (i / PLANES)) : CUTS, 32); f[35] = R;
+    f.set(R ? [1, 2, 3].map(i => R * (RIM / R) ** (i / PLANES)) : p.cuts, 32); f[35] = R;
     f.set([R ? 1e-5 : NEAR, R ? 40 : FAR, +((R > 0 || this.options.tent) && p.points < 4), LIGHT, this.pw, this.ph, DEPTH, this.options.meanDepth ? 1 : 0, ...p.need, obs[36]!, obs[37]!, obs[38]!, obs[29]!], 36);
     new Uint32Array(f.buffer).set([slice, p.slices, 0, p.points], 52);
-    f.set(this.jitter, 56); f[59] = old;
+    f.set(p.plane, 56); f.set(this.jitter, 60); f[63] = old;
     this.dev.queue.writeBuffer(to.u, 0, f);
   }
   private start(p: Page, camera: CameraState, key: string, points: number, slices: number, obs: Float32Array, uses: CameraState[] = [], lead = 0): void {
@@ -270,7 +293,7 @@ export class ClosurePages {
     o[3]! += m; o[7]! += m; o[24]! += 2 * m; o[25]! += 2 * m; o[11]! *= scale; o[49]! *= scale;
     this.dev.queue.writeBuffer(p.obs, 0, o.buffer as ArrayBuffer, o.byteOffset, o.byteLength);
     this.dev.queue.writeBuffer(p.acc, 16, Float32Array.of(points > 1 ? 0.03 : 0.12)); // the field filter, as in the production march
-    Object.assign(p, { camera, key, points, slices, done: 0, need, scale, lead });
+    Object.assign(p, { camera, key, points, slices, done: 0, need, scale, lead, ...pageJoins(camera, this.discs, this.options.slab) });
   }
   private build(pass: GPUComputePassEncoder, p: Page, vt: GPUBindGroup): void {
     const parts = Math.max(1, p.lead);
@@ -341,8 +364,8 @@ export class ClosurePages {
       }
       const swap = b.done + 1 === b.lead + b.slices;
       if (swap) {
-        const { camera: c, need, scale, points, slices } = this.front;
-        this.old = distant(camera) && b.lead ? { camera: c, need, scale, points, slices } : null;
+        const { camera: c, need, scale, points, slices, plane, cuts } = this.front;
+        this.old = distant(camera) && b.lead ? { camera: c, need, scale, points, slices, plane, cuts } : null;
         this.fade = 0; this.fades = b.lead + 1;
       }
       // The page before stays readable until the next one writes its first texel.
@@ -427,4 +450,4 @@ export class ClosurePages {
   }
 }
 // now, page, cuts, lim, size, need, k_ext, grid, jitter
-const U_FLOATS = 56 + 4 * POINTS;
+const U_FLOATS = 60 + 4 * POINTS;

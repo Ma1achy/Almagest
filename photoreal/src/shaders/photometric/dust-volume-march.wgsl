@@ -254,8 +254,12 @@ var<private> sg_i: u32;
 var<private> sg_tr: vec3f;            // transmittance since this segment's front
 var<private> sg_E: array<vec3f, 4>;
 var<private> sg_tau: array<f32, 4>;
-var<private> sg_me: array<vec2f, 4>;  // light that shows detail, times distance
-var<private> sg_ma: array<vec2f, 4>;  // absorbed fraction, times distance
+// A segment has one depth: where what it shows detail of is. Dust counts by the
+// light it takes from the picture. Step i of the dust, dtau_i deep, takes
+// (e^dtau_i - 1) of all the light seen from behind it, so each bit of seen
+// light credits the dust passed so far.
+var<private> sg_me: array<vec2f, 4>;  // weight, times distance
+var<private> sg_ma: array<vec2f, 4>;  // sum of e^dtau_i - 1 over the dust passed, times distance
 fn sg_reset() {
   sg_i = 0u; sg_tr = vec3f(1.0);
   for (var j = 0u; j < DV_SEGMENTS; j++) { sg_E[j] = vec3f(0.0); sg_tau[j] = 0.0; sg_me[j] = vec2f(0.0); sg_ma[j] = vec2f(0.0); }
@@ -277,13 +281,12 @@ fn sg_next(t: f32) -> f32 {
 fn sg_light(e: vec3f, t: f32, detail: f32) {
   if (!DV_SEGMENTED) { return; }
   sg_E[sg_i] += sg_tr * e;
-  let w = dv_lum(sg_tr * e) * detail;
-  sg_me[sg_i] += vec2f(w, w * t);
+  let w = dv_lum(sg_tr * e);
+  sg_me[sg_i] += w * (detail * vec2f(1.0, t) + sg_ma[sg_i]);
 }
 fn sg_dust(dtau: f32, step_t: vec3f, t: f32) {
   if (!DV_SEGMENTED) { return; }
-  let w = dv_lum(sg_tr * (vec3f(1.0) - step_t));
-  sg_ma[sg_i] += vec2f(w, w * t);
+  sg_ma[sg_i] += (exp(min(dv_lum(obs.k_ext_flags.xyz) * dtau, 20.0)) - 1.0) * vec2f(1.0, t);
   sg_tr *= step_t;
   sg_tau[sg_i] += dtau;
 }
@@ -482,11 +485,11 @@ fn m_sheet_step(sys: u32, pl: vec3f, dl: vec3f, fpl: f32) -> f32 {
 const DV_PHI_MAX: f32 = 8.0;
 const DV_TRANSPARENT: f32 = 1e-3;
 
-// The ray of half-resolution texel position xh (its samples at m_jit of each step).
-fn m_aim(xh: vec2f, jitter: f32) {
+// The ray through full-resolution position xp (its samples at m_jit of each step).
+fn m_aim(xp: vec2f, jitter: f32) {
   let focal = obs.reserved0.y;
   m_jit = jitter;
-  let d_v = vec3<f32>((2.0 * xh.x - obs.cam_r0.w) / focal, (2.0 * xh.y - obs.cam_r1.w) / focal, -1.0);
+  let d_v = vec3<f32>((xp.x - obs.cam_r0.w) / focal, (xp.y - obs.cam_r1.w) / focal, -1.0);
   m_dlen = length(d_v);
   m_dir = vec3<f32>(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
   let pan = vec3<f32>(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
@@ -505,7 +508,7 @@ fn m_aim(xh: vec2f, jitter: f32) {
 }
 
 // March the aimed ray between r0 and r1: every pipeline's ray but the split kernels'. Returns the steps taken.
-fn m_march(xh: vec2f, r0: f32, r1: f32) -> u32 {
+fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
     let eye = m_eye; let dir = m_dir; let d_len = m_dlen;
     let shift = obs.screen_cfg.z;
     let near = obs.reserved0.z - shift;
@@ -517,7 +520,7 @@ fn m_march(xh: vec2f, r0: f32, r1: f32) -> u32 {
     let pix = 2.0 / obs.reserved0.y; // half-resolution footprint per unit range
     dv_fr = dv_froxel_range();
     let fdims = vec2f(textureDimensions(t_froxel).xy);
-    dv_fr_uv = xh / (u_acc.cfg.z * fdims);
+    dv_fr_uv = xp * 0.5 / (u_acc.cfg.z * fdims);
     let inv_log = 1.0 / log2(dv_fr.y / dv_fr.x);
     dv_fr_log = vec2f(inv_log, -log2(dv_fr.x) * inv_log);
     m_cursor=1e20;
@@ -685,11 +688,11 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   let n = u32(clips[0].cfg.x);
   if (clips[0].cfg.y > 0.5 && n > 0u) {
     let jit = dv_jitter(gid.xy);
-    let xh = vec2f(gid.xy) + jit.yz;
-    m_aim(xh, jit.x);
+    let xp = vec2f(f32(gid.x) * 2.0 + 2.0 * jit.y, f32(gid.y) * 2.0 + 2.0 * jit.z);
+    m_aim(xp, jit.x);
     let near = obs.reserved0.z - obs.screen_cfg.z;
     dv_ref = near;
-    let steps = m_march(xh, near, 1e20);
+    let steps = m_march(xp, near, 1e20);
     if (steps >= DV_MAX_STEPS && (vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.overlap_drop, 0x10000u); }
     // The deposit and the light rows are per unit source area.
     emis_scale = obs.flux_cfg.y / (m_dlen * m_dlen * m_dlen);

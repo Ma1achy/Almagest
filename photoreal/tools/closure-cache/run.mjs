@@ -11,8 +11,6 @@ SRC.read = read(join(root, 'src/shaders/photometric/dust-closure-read.wgsl'), 'u
 const body = read(join(here, 'page.js'), 'utf8') + '\n' + read(join(here, script), 'utf8')
 const dist = mkdtempSync(join(T, 'dist-'))
 const cfg = { root, envDir: false, cacheDir: join(T, 'vite'), configLoader: 'runner', logLevel: 'error', build: { outDir: dist, sourcemap: false }, plugins: [{ name: 'cc', enforce: 'pre',
-  // CC_SMOOTH=1 builds with the first depth weight, all light alike.
-  transform(code, id) { return process.env.CC_SMOOTH && id.includes('dust-volume-march.wgsl') ? code.replace('DV_SMOOTH: f32 = 1e-3', 'DV_SMOOTH: f32 = ' + (+process.env.CC_SMOOTH).toFixed(4)) : undefined },
   buildStart() { for (const [f, n] of [['tests/motion-paths.ts', 'motion'], ['src/bench/scenarios.ts', 'scenarios'], ['src/rosse-core/camera.ts', 'cam']]) this.emitFile({ type: 'chunk', id: join(root, f), fileName: 'cc-' + n + '.js', preserveSignature: 'strict' }) },
   // Mean detector flux: shot noise would be counted as error.
   load(id) { if (!id.endsWith('/photometric/sky-and-lensing.wgsl?raw')) return
