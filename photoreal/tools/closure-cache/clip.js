@@ -1,13 +1,19 @@
-// Consecutive frames across a page change, pages and today's march, against a 64-point reference of each frame.
+// Consecutive frames across a stretch of a motion, pages and today's march, against a 64-point reference of each frame.
 // flicker = RMS over pixels of the frame-to-frame change of the error, in display levels.
-const speed = args.v ?? 1, n = args.n ?? 12, warm = args.warm ?? 96, pg = d.pages, use = pg?.frame, pose = i => poseAt(args.track, i * speed)
+// swap: run on past warm to the next page change and keep n frames about it.
+let warm = args.warm ?? 96, n = args.n ?? 12, end = args.swap ? warm + 140 : warm + n
+const speed = args.v ?? 1, pg = d.pages, use = pg?.frame, pose = i => poseAt(args.track, i * speed)
 const R = newSet(), out = { view: args.view, track: args.track, speed, options: pg.options, rows: [] }, box = args.box ?? [1060, 660, 900, 560]
 pg.frame = () => false; await settle(pose(0)); await build(R, { first: 64, n: 64 }); await compose(pose(0), R, R); await meter(pose(0))
 pg.frame = use; pg.reset(); const got = [], tr = []
-for (let i = 0; i < warm + n; i++) {
+for (let i = 0; i < end; i++) {
   const b = { ...pg.stats }; o.opticalFrame = null; frame(pose(i)); if (i >= warm) { ctx.drawImage(canvas, 0, 0); got.push(ctx.getImageData(0, 0, W, H).data) }
   await idle(); check(); if (i >= warm) tr.push([pg.stats.whole - b.whole, pg.stats.pages - b.pages, pg.stats.fills - b.fills])
+  if (args.swap && got.length > n) { got.shift(); tr.shift() }
+  if (args.swap && end === warm + 140 && i >= warm && pg.stats.pages > b.pages) end = i + 1 + (n >> 1)
+  if (args.swap && i === end - 1) warm = end - got.length
 }
+if (args.swap && !tr.some(t => t[1])) throw Error('no page change seen')
 out.stats = { ...pg.stats }; out.trace = tr
 if (args.stop) { // hold still: the page stays up until the mean of 16 replaces it
   const last = pose(warm + n - 1), held = []
