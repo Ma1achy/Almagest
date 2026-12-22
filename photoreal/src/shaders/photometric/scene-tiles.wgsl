@@ -6,6 +6,34 @@
 // (rows padded to 16 pixels) with no render target, copy or borrowed plane.
 @group(0) @binding(16) var<storage,read_write> scene_plane: array<vec4f>;
 
+// Smooth sky on cells of two pixels: the wide components of the deep field,
+// its unresolved mean and the cosmic web. `scene_tiles` interpolates it.
+// Radiance is scaled into the half-float range.
+const CELL_SCALE = 64.;
+@group(0) @binding(23) var sky_cells_out: texture_storage_2d<rgba16float,write>;
+@group(0) @binding(24) var sky_cells: texture_2d<f32>;
+@group(0) @binding(25) var s_cells: sampler;
+
+@compute @workgroup_size(8,8)
+fn sky_cells_pass(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) tid: u32) {
+  let p_px = vec2f(id.xy)*2.+1.;
+  field_part = FIELD_CELLS;
+  var sky = tiled_field(p_px,tid);
+  field_part = FIELD_WHOLE;
+  if (tid == 0u) { shared_web = web_colour(); }
+  web_colour_here = vec4f(workgroupUniformLoad(&shared_web),1);
+  if (any(id.xy >= textureDimensions(sky_cells_out))) { return; }
+  let density = clamp(u_sky.wave_and_flags.y,0.,2.5);
+  if (obs.sky_cfg.x > .5 && density > 1e-4) {
+    let alpha = total_lens_deflection_px(p_px);
+    let dir = pixel_to_world_dir(p_px-alpha);
+    let dens = select(density,density*(density/.35),density<.35);
+    let web = eval_cosmic_web_3d(dir,obs.counts_pad.y ^ 0x10203040u);
+    sky += web_sky(web,pixel_to_world_dir(p_px-alpha*.65),camera_eye_world_3d(obs),dens,density*smoothstep(0.,.06,density),obs.counts_pad.y);
+  }
+  textureStore(sky_cells_out,id.xy,vec4f(min(sky*CELL_SCALE,vec3f(65000)),1));
+}
+
 // Each lane tests one nearby galaxy against the entire bundle of rays.
 // A normalised pinhole ray moves at most 1/f per pixel. The furthest
 // centre is sqrt(2)*3.5 pixels away. The residual is a projection onto
@@ -68,7 +96,14 @@ fn foreground(id: vec2u) -> vec4f {
 @compute @workgroup_size(8,8)
 fn scene_tiles(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) tid: u32) {
   if (obs.sky_cfg.x>.5 && u_sky.wave_and_flags.y>1e-4) { local_candidates(id.xy,tid); }
-  if (u_sky.sky_fx_cfg.z > .5) { tiled_sky_here = vec4f(tiled_field(id,tid),1); }
+  if (u_sky.sky_fx_cfg.z > .5) {
+    let p_px = vec2f(id.xy)+.5;
+    field_part = FIELD_PIXELS;
+    let sharp = tiled_field(p_px,tid);
+    field_part = FIELD_WHOLE;
+    let smooth_sky = textureSampleLevel(sky_cells,s_cells,p_px*.5/vec2f(textureDimensions(sky_cells)),0.).rgb/CELL_SCALE;
+    tiled_sky_here = vec4f(sharp+smooth_sky,1);
+  }
   if (tid == 0u) { shared_web = web_colour(); }
   web_colour_here = vec4f(workgroupUniformLoad(&shared_web),1);
   if (any(id.xy >= vec2u(obs.screen_cfg.xy))) { return; }

@@ -20,6 +20,10 @@ struct Params {
   margin: u32,
   batch: u32,
   initialise: u32,
+  // A wing's kernel may dip below zero where the core overshoots.
+  signedWing: u32,
+  // Core weights per band and symmetry orbit (telescope-split.wgsl).
+  core: array<vec4f,6>,
 }
 @group(0) @binding(0) var<uniform> cfg: Params;
 // Whole pixels: one aligned load or store each.
@@ -488,7 +492,8 @@ fn finishRow(lane: u32, slot: u32, row: u32) {
 
 fn finishedPixel(x: u32) -> vec3f {
   let at = x+(N-cfg.step)/2u;
-  return max(vec3f(0),vec3f(line[at],line2[at].x)/f32(N*N));
+  let light = vec3f(line[at],line2[at].x)/f32(N*N);
+  return select(max(vec3f(0),light),light,cfg.signedWing==1u);
 }
 
 fn writePixel(p: vec2u, rgb: vec3f) {

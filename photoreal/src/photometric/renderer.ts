@@ -504,6 +504,11 @@ export class RenderResources {
   private obsBuf: GPUBuffer | null = null;
   private sceneTilesPipe!: GPUComputePipeline;
   private sceneTilesBg!: GPUBindGroup;
+  private skyCellsPipe!: GPUComputePipeline;
+  private skyCellsBg!: GPUBindGroup;
+  /** The smooth sky behind the galaxy on cells of two pixels (scene-tiles.wgsl). */
+  private skyCells?: GPUTexture;
+  private skyCellsSampler!: GPUSampler;
   private tileField = false;
   private fieldBuffer!: GPUBuffer;
   private fieldKey = '';
@@ -932,10 +937,14 @@ export class RenderResources {
     }));
 
     const skyMod = device.createShaderModule({ code: skyAndLensingShaderCode() });
+    const sceneMod = device.createShaderModule({ code: resolveShaderImports(sceneTiles) });
     this.sceneTilesPipe = this.lease!.scope('Pipeline scene tiles', () => device.createComputePipeline({
-      layout: 'auto',
-      compute: { module: device.createShaderModule({code: resolveShaderImports(sceneTiles)}), entryPoint: 'scene_tiles' },
+      layout: 'auto', compute: { module: sceneMod, entryPoint: 'scene_tiles' },
     }));
+    this.skyCellsPipe = this.lease!.scope('Pipeline sky cells', () => device.createComputePipeline({
+      layout: 'auto', compute: { module: sceneMod, entryPoint: 'sky_cells_pass' },
+    }));
+    this.skyCellsSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.exposeCells = this.lease!.scope('Pipeline detector cells', () => device.createComputePipeline({
       layout: 'auto', compute: {module: skyMod, entryPoint: 'expose_cells'},
     }));
@@ -1145,6 +1154,9 @@ export class RenderResources {
       let changed = false;
       if (this.telescope?.width !== width || this.telescope.height !== height) {
         this.telescope?.destroy();
+        this.skyCells?.destroy();
+        this.skyCells = this.device.createTexture({ size: [Math.ceil(width / 2), Math.ceil(height / 2)], format: 'rgba16float',
+          usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
         this.telescope = new TelescopePass(this.device, width, height, this.lease,
           this.mobile ? () => this.tileEntriesBuf! : undefined);
         this.telescope.onPlan = () => {
@@ -1377,7 +1389,14 @@ export class RenderResources {
       entries: [...skyEntries.filter(({ binding }) => binding !== 14),
         { binding: 16, resource: { buffer: this.telescope!.input } },
         this.dustVolume.rasterEntries()[2]!,
-        { binding: 22, resource: { buffer: this.tileCursorsBuf! } }],
+        { binding: 22, resource: { buffer: this.tileCursorsBuf! } },
+        { binding: 24, resource: this.skyCells!.createView() },
+        { binding: 25, resource: this.skyCellsSampler }],
+    });
+    this.skyCellsBg = dev.createBindGroup({
+      layout: this.skyCellsPipe.getBindGroupLayout(0),
+      entries: [...skyEntries.filter(({ binding }) => [0, 1, 4, 6, 7].includes(binding)),
+        { binding: 23, resource: this.skyCells!.createView() }],
     });
   }
 
@@ -2241,6 +2260,8 @@ export class RenderResources {
     b.skyDisplayBg = this.skyDisplayBg!;
     b.sceneTilesPipe = this.sceneTilesPipe;
     b.sceneTilesBg = this.sceneTilesBg;
+    b.skyCellsPipe = this.skyCellsPipe;
+    b.skyCellsBg = this.skyCellsBg;
     b.skyLinearPipe = this.skyLinearPipe!;
     b.skyLinearBg = this.skyLinearBg!;
     b.fgEmissionBuf = this.fgEmissionBuf!;

@@ -840,12 +840,19 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     const pass = new TelescopePass(device, 16, 16);
     const ready = vi.fn();
     pass.onPlan = ready;
-    // The first plan is built in place, so the first frame is complete.
+    // Real optics are slow. The first frame draws Gaussians of the right width.
     pass.prepare(at(.5), undefined, false, true);
-    expect(build).toHaveBeenCalledTimes(1);
+    expect(build).not.toHaveBeenCalled();
+    expect(pass.pending).toBe(true);
+    const first = posts.shift()!;
+    worker!.onmessage({ data: { key: first.key, plan: buildTransferPlan(first.grid, first.width, first.height, first.limits) } });
+    expect(ready).toHaveBeenCalledTimes(1);
+    pass.prepare(at(.5), undefined, false, true);
     expect(pass.pending).toBe(false);
+    ready.mockClear();
+    build.mockClear();
     pass.prepare(at(.55), undefined, false, true);
-    expect(build).toHaveBeenCalledTimes(1);
+    expect(build).not.toHaveBeenCalled();
     expect(pass.pending).toBe(true);
     expect(posts.map(m => m.grid.pixelScaleArcsec)).toEqual([2 ** (Math.round(Math.log2(.55) * 64) / 64)]);
     const reply = ({ key, grid, width, height, limits }: Message) =>
@@ -873,8 +880,9 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     expect(pass.pending).toBe(false);
     // A jump beyond a quarter octave is never drawn with the old plan.
     pass.prepare(at(1.2), undefined, false, true);
-    expect(build).toHaveBeenCalledTimes(2);
-    expect(pass.pending).toBe(false);
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(pass.pending).toBe(true);
+    expect(JSON.stringify(posts.at(-1)!.grid.pixelScaleArcsec)).toBe(JSON.stringify(2 ** (Math.round(Math.log2(1.2) * 64) / 64)));
   } finally {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
