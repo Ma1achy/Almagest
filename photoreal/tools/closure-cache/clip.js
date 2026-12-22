@@ -1,10 +1,10 @@
-// Consecutive frames across a stretch of a motion, pages and today's march, against a 64-point reference of each frame.
+// Consecutive frames across a stretch of a motion, pages and today's march, against a still image (16-point mean) of each frame.
 // flicker = RMS over pixels of the frame-to-frame change of the error, in display levels.
 // swap: run on past warm to the next page change and keep n frames, `before` of them ahead of it.
 let warm = args.warm ?? 96, n = args.n ?? 12, before = args.before ?? 2, end = args.swap ? warm + 140 : warm + n, seen = 0
 const speed = args.v ?? 1, pg = d.pages, use = pg?.frame, pose = i => poseAt(args.track, i * speed)
-const R = newSet(), out = { view: args.view, track: args.track, speed, options: pg.options, rows: [] }, box = args.box ?? [1060, 660, 900, 560]
-pg.frame = () => false; await settle(pose(0)); await build(R, { first: 64, n: 64 }); await compose(pose(0), R, R); await meter(pose(0))
+const out = { view: args.view, track: args.track, speed, options: pg.options, rows: [] }, box = args.box ?? [1060, 660, 900, 560]
+pg.frame = () => false; await settle(pose(0)); await production(pose(0), 16); await meter(pose(0))
 if (args.time) { // frame times of the same motion, nothing read back
   pg.frame = use; pg.reset(); out.ms = []; out.paged = []
   for (let i = 0; i < args.time; i++) { o.opticalFrame = null; const t = performance.now(); frame(pose(i)); await idle(); out.ms.push(+(performance.now() - t).toFixed(1)); out.paged.push(+d.paged) }
@@ -24,7 +24,7 @@ if (args.stop) { // hold still: the page stays up until the mean of 16 replaces 
   const last = pose(warm + n - 1), held = []; let soon
   for (let k = 0; k < 200 && (d.accFrames < 16 || k < 6); k++) { o.opticalFrame = null; frame(last); ctx.drawImage(canvas, 0, 0); await idle(); held.push(ctx.getImageData(0, 0, W, H).data); if (k === 3) soon = held.at(-1); if (held.length > 2) held.splice(0, 1) }
   pg.frame = () => false; const today = await production(last, 4)
-  await settle(last, true); await build(R, { first: 64, n: 64 }); await compose(last, R, R); const ref = await grab(last)
+  const ref = await still(last)
   out.stop = { step: compare(held[0], held[1]), closures: compare(ref, soon), today: compare(ref, today), final: compare(ref, held[1]) }; log('stop', Object.fromEntries(Object.entries(out.stop).map(([k, x]) => [k, [x.p99, +(100 * x.over2).toFixed(2)]])))
   const t = `clip-${args.view}${args.tag ? "-" + args.tag : ""}-${args.track}-${speed}-stop`; await png(t + '-old', today, box); await png(t + '-new', soon, box); await png(t + '-ref', ref, box); await png(t + '-final', held[1], box)
 }
@@ -34,7 +34,7 @@ let pr, pp, pb
 const jump = (a, ra, b, rb) => { let c = 0; for (let i = 0; i < a.length; i += 4) { let m = 0; for (let k = 0; k < 3; k++) m = Math.max(m, Math.abs((b[i + k] - rb[i + k]) - (a[i + k] - ra[i + k]))); c += m > 4 } return +(400 * c / a.length).toFixed(2) }
 const flick = (a, ra, b, rb) => { let s = 0; for (let i = 0; i < a.length; i++) if (i % 4 < 3) { const x = (b[i] - rb[i]) - (a[i] - ra[i]); s += x * x } return Math.sqrt(s / (.75 * a.length)) }
 for (let k = 0; k < n; k++) {
-  const p = pose(warm + k); await settle(p, true); await build(R, { first: 64, n: 64 }); await compose(p, R, R); const ref = await grab(p), base = await production(p, 1), x = got[k]
+  const p = pose(warm + k); const ref = await still(p), base = await production(p, 1), x = got[k]
   const row = { k, page: compare(ref, x), base: compare(ref, base) }; if (k) { row.flickPage = flick(pp, pr, x, ref); row.flickBase = flick(pb, pr, base, ref); row.jumpPage = jump(pp, pr, x, ref); row.jumpBase = jump(pb, pr, base, ref) }
   row.shiftPage = shiftFit(ref, x); row.shiftBase = shiftFit(ref, base); const sh = z => [z.all, z.worst, z.rms, z.low]
   out.rows.push(row); log(k, sh(row.shiftPage), sh(row.shiftBase), tr[k], [row.page.p99, (100 * row.page.over2).toFixed(2)], [row.base.p99, (100 * row.base.over2).toFixed(2)], 'flicker', row.flickPage?.toFixed(2), row.flickBase?.toFixed(2), 'jump', row.jumpPage, row.jumpBase)

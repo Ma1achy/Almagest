@@ -64,6 +64,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   var E = vec3f(0.0);
   var tr = vec3f(1.0);
   var s0 = cl_cut(o, d, 0u);
+  // First guess of a depth outside: the outer segments run far past the content, so stay near their joins. Where the
+  // page is empty the guess stands, and a far one would read some other part of the galaxy.
+  let lo = cl_cut(o, d, 1u) - 0.2; let hi = cl_cut(o, d, CL_K - 1u) + 0.2;
   if (cl.cuts.w > 0.0) {
     // One point a ray, through the 3 x 3 tent every moving frame is drawn through (dust-volume-spatial.wgsl).
     var c = vec4f(0.0); var m = vec2f(0.0);
@@ -80,7 +83,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   }
   for (var k = 0u; k < CL_K; k++) {
     let s1 = max(cl_cut(o, d, k + 1u), s0);
-    var s = select(0.5 * (s0 + s1), 2.0 * s0 * s1 / max(s0 + s1, 1e-9), cl.cuts.w > 0.0);
+    var s = select(0.5 * (max(s0, lo) + min(s1, hi)), 2.0 * s0 * s1 / max(s0 + s1, 1e-9), cl.cuts.w > 0.0);
     var h = cl_project(o + d * s);
     for (var it = 0; it < 2; it++) {
       let q = clamp(vec2i(round(h)), vec2i(0), vec2i(size) - 1);

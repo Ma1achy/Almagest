@@ -94,6 +94,8 @@ function shot(pose) {
   return ctx.getImageData(0, 0, W, H).data
 }
 async function grab(pose) { const x = shot(pose); await idle(); check(); return x }
+// The still image at a pose: today's 16-point mean. Needs no textures of its own, unlike a 64-point set.
+async function still(pose) { const f = d.pages?.frame; if (d.pages) d.pages.frame = () => false; try { await settle(pose, true); return await production(pose, 16) } finally { if (d.pages) d.pages.frame = f } }
 async function meter(pose) { // let exposure settle on the planes as they stand, then hold it
   frozen = false; let last, n = 0
   for (; n < 40; n++) { const x = await grab(pose); let s = 0; for (let i = 1; i < x.length; i += 64) s += x[i]; if (n > 3 && s === last) break; last = s }

@@ -1,11 +1,11 @@
 // One page read at its own camera, then at growing offsets: where does the picture land? Fitted shift against a
-// 64-point reference at each offset, for a list of page options (points: a page's points).
+// still image (16-point mean) at each offset, for a list of page options (points: a page's points).
 const pg = d.pages, base = { ...pg.options }, off = args.off ?? [0, 4, 8, 16, 24], pose = i => poseAt('move', i), start = args.at ?? 0
-const R = newSet(), out = { view: args.view, off, sets: args.sets, rows: [] }, use = pg.frame, box = args.box ?? [1060, 660, 900, 560]
-pg.frame = () => false; await settle(pose(start)); await build(R, { first: 64, n: 64 }); await compose(pose(start), R, R); await meter(pose(start))
+const out = { view: args.view, off, sets: args.sets, rows: [] }, use = pg.frame, box = args.box ?? [1060, 660, 900, 560]
+pg.frame = () => false; await settle(pose(start)); await production(pose(start), 16); await meter(pose(start))
 for (const n of off) {
   const at = pose(start + n); pg.frame = () => false
-  await settle(at, true); await build(R, { first: 64, n: 64 }); await compose(at, R, R); const ref = await grab(at), today = await production(at, 1), t = shiftFit(ref, today)
+  const ref = await still(at), today = await production(at, 1), t = shiftFit(ref, today)
   log(n, 'today', t.all, t.worst, t.rms, t.low); out.rows.push({ n, set: null, ...t })
   if (args.png?.includes(n)) { await png(`shift-${args.view}${args.tag ? '-' + args.tag : ''}-${n}-ref`, ref, box); await png(`shift-${args.view}${args.tag ? '-' + args.tag : ''}-${n}-old`, today, box) }
   for (const [j, s] of args.sets.entries()) {
