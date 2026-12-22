@@ -7,6 +7,7 @@ const OUT = process.env.CC_OUT, T = process.env.TMPDIR, root = process.cwd(), he
 const [script, ...jobs] = process.argv.slice(2)
 for (const x of ['raw', 'images']) mkdirSync(join(OUT, x), { recursive: true })
 const SRC = Object.fromEntries(['build', 'compose', 'merge', 'warm'].map(n => [n, read(join(here, n + '.wgsl'), 'utf8')]))
+SRC.read = read(join(root, 'src/shaders/photometric/dust-closure-read.wgsl'), 'utf8').replace(/^\/\/ #import .*$/m, read(join(root, 'src/shaders/photometric/dust-closure.wgsl'), 'utf8'))
 const body = read(join(here, 'page.js'), 'utf8') + '\n' + read(join(here, script), 'utf8')
 const dist = mkdtempSync(join(T, 'dist-'))
 const cfg = { root, envDir: false, cacheDir: join(T, 'vite'), configLoader: 'runner', logLevel: 'error', build: { outDir: dist, sourcemap: false }, plugins: [{ name: 'cc', enforce: 'pre',

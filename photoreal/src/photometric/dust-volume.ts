@@ -252,6 +252,8 @@ export class DustVolume {
   private closurePipes: ClosurePipes | null = null;
   private closureCode = { march: '', read: '' };
   private closureFillBg: GPUBindGroup | null = null;
+  private closureNearBg: GPUBindGroup | null = null;
+  private closureKey = '';
   private camera: CameraState | null = null;
   /** The raster shows planes read from a page until the still camera's mean is whole. */
   private paged = false;
@@ -595,7 +597,8 @@ export class DustVolume {
 
   /** The march is still accumulating frames: keep drawing until it holds. */
   get accumulating(): boolean {
-    return this.enabled && ((this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES) || (this.vt !== null && !this.vt.settled));
+    return this.enabled && ((this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES) || (this.vt !== null && !this.vt.settled)
+      || (!!this.pages && !!this.camera && this.closureKey !== '' && !this.pages.ready(this.camera, this.closureKey)));
   }
 
   /** Raster bindings 19..21. */
@@ -647,7 +650,7 @@ export class DustVolume {
       this.paged = false;
       const host = { code: this.closureCode.march, readCode: this.closureCode.read, marchLayout: this.marchLayout!, vtLayout: this.vt.layout, froxelLayout: this.froxelLayout!, froxelPipe: this.froxelPipe!, halton };
       this.pages = new ClosurePages(dev, this.halfW, this.halfH, host,
-        { clip: this.clipBuf, emit: this.dustEmit!, sampler: this.sampler!, peak: this.starPeak!, starMap: this.starMap!, mapSampler: this.mapSampler!, blue: this.blue!,
+        { clip: this.clipBuf, emit: this.dustEmit!, sampler: this.sampler!, peak: this.starPeak!, starMap: this.starMap!, mapSampler: this.mapSampler!, blue: this.blue!, nearPlanes: this.mean,
           froxelTile: this.froxel.tile, froxelSlices: this.froxel.slices }, this.closurePipes ??= closurePipes(dev, host), this.closure);
     }
     this.spectraBg = dev.createBindGroup({ layout: this.spectraLayout!, entries: [
@@ -689,6 +692,7 @@ export class DustVolume {
         ],
       });
     this.marchBgs = this.accBufs.map((acc, phase) => phase < 2 ? marchBg(acc, this.mean, this.half) : marchBg(acc, this.half, this.mean));
+    this.closureNearBg = this.pages ? marchBg(this.accBufs[0]!, this.mean, this.half) : null;
     this.closureFillBg = this.pages ? marchBg(this.accBufs[0]!, this.pages.shown, this.half) : null;
   }
 
@@ -852,8 +856,9 @@ export class DustVolume {
       this.vt.selectIr(enc, layer < 0 ? 0 : layer + 1);
     }
     if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge) {
-      const key = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}`;
-      if (march && this.pages.frame(enc, this.camera, this.obsNow!, key, this.vt!.bindGroup()!, this.froxelBg!, this.froxelTex!, this.closureFillBg!)) {
+      this.pages.axes = this.pendingScene?.galaxies.map(g => g.place.rotation.slice(6, 9)) ?? [];
+      const key = this.closureKey = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}`;
+      if (march && this.pages.frame(enc, this.camera, this.obsNow!, key, this.vt!.bindGroup()!, this.froxelBg!, this.froxelTex!, this.closureFillBg!, this.closureNearBg!)) {
         // The still camera's own mean starts from here, out of sight until it is whole.
         this.paged = true;
         this.accFrames = this.stillFrames = 0;
@@ -862,6 +867,8 @@ export class DustVolume {
       }
     }
     if (march) this.paged = false;
+    else if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && this.accFrames >= DV_ACC_FRAMES && !this.deferred.length)
+      this.pages.still(enc, this.camera, this.obsNow!, this.closureKey, this.vt!.bindGroup()!);
     // A change restarts the running mean; once it holds every frame, the
     // march stops and the result stays bit-identical.
     if (march) this.accFrames = this.stillFrames = 0;

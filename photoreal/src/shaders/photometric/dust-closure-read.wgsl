@@ -4,6 +4,8 @@
 @group(0) @binding(1) var t_seg: texture_2d_array<f32>;
 @group(0) @binding(2) var t_dist: texture_2d_array<f32>;
 @group(0) @binding(3) var s_seg: sampler;
+@group(0) @binding(7) var t_near: texture_2d<f32>;   // light and optical depth marched this frame, inside a galaxy
+@group(0) @binding(8) var t_near_d: texture_2d<f32>; // x its depth
 @group(0) @binding(4) var out_a: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(5) var out_b: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(6) var out_t: texture_storage_2d<rgba32float, write>;
@@ -36,10 +38,24 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!cl_covered(o, d, size)) { return; }
   var E = vec3f(0.0);
   var tr = vec3f(1.0);
-  var s0 = cl.lim.x;
+  var s0 = cl_cut(o, d, 0u);
+  if (cl.cuts.w > 0.0) {
+    // One point a ray, through the 3 x 3 tent every moving frame is drawn through (dust-volume-spatial.wgsl).
+    var c = vec4f(0.0); var m = vec2f(0.0);
+    for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+      let q = clamp(vec2i(id.xy) + vec2i(i, j), vec2i(0), vec2i(dims) - 1);
+      let w = f32(2 - abs(i)) * f32(2 - abs(j)) / 16.0;
+      let x = textureLoad(t_near, q, 0); let r = textureLoad(t_near_d, q, 0).x;
+      c += w * x;
+      if (r < 1e29) { m += w * x.w * vec2f(r, 1.0); }
+    } }
+    E = c.xyz * cl.lim.w; tr = exp(-cl.k_ext.xyz * c.w);
+    let r = select(0.5 * s0, m.x / max(m.y, 1e-30), m.y > 0.0);
+    cl_tau[0] = c.w; cl_pos[0] = min(r, s0); cl_wid[0] = max(min(cl_pos[0], s0 - cl_pos[0]), 0.0);
+  }
   for (var k = 0u; k < CL_K; k++) {
     let s1 = max(cl_cut(o, d, k + 1u), s0);
-    var s = 0.5 * (s0 + s1);
+    var s = select(0.5 * (s0 + s1), 2.0 * s0 * s1 / max(s0 + s1, 1e-9), cl.cuts.w > 0.0);
     var h = cl_project(o + d * s);
     for (var it = 0; it < 2; it++) {
       let q = clamp(vec2i(round(h)), vec2i(0), vec2i(size) - 1);
@@ -52,11 +68,11 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     let c = fetch(h, k, size);
     E += tr * c.xyz;
     tr *= exp(-cl.k_ext.xyz * c.w);
-    cl_tau[k] = c.w; cl_pos[k] = s; cl_wid[k] = max(min(s - s0, s1 - s), 0.0);
+    cl_tau[k + 1u] = c.w; cl_pos[k + 1u] = s; cl_wid[k + 1u] = max(min(s - s0, s1 - s), 0.0);
     s0 = s1;
   }
   let K = cl_knots();
   textureStore(out_a, id.xy, vec4f(K[0], K[1], K[2], K[3]));
   textureStore(out_b, id.xy, vec4f(K[4], K[5], K[6], K[7]));
-  textureStore(out_t, id.xy, vec4f(cl_tau[0] + cl_tau[1] + cl_tau[2] + cl_tau[3], E * cl.k_ext.w / (cl.lim.w * dl2 * sqrt(dl2))));
+  textureStore(out_t, id.xy, vec4f(cl_tau[0] + cl_tau[1] + cl_tau[2] + cl_tau[3] + cl_tau[4], E * cl.k_ext.w / (cl.lim.w * dl2 * sqrt(dl2))));
 }

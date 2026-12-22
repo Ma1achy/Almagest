@@ -1,8 +1,10 @@
-// Closure pages for a distant camera (photometric/volume/closure.ts). A page
-// holds, for one camera, the light and optical depth of a few depth segments
-// along every half-resolution ray, each attenuated only by the dust since its
-// own front. Segments join at planes facing the page's camera, so a nearby
-// camera reads each one at its own parallax and attenuates it afresh.
+// Closure pages (photometric/volume/closure.ts). A page holds, for one camera,
+// the light and optical depth of a few depth segments along every
+// half-resolution ray, each attenuated only by the dust since its own front.
+// Segments join at surfaces fixed in the world: planes facing the page's camera
+// when it is distant, spheres about its eye inside a galaxy. A nearby camera
+// reads each one at its own parallax and attenuates it afresh. Inside, what is
+// nearer than the first sphere is marched every frame.
 // Shared by the page march (dust-closure-march.wgsl) and the reader
 // (dust-closure-read.wgsl); each binds ClosureU as `cl`.
 const CL_K: u32 = 4u;
@@ -12,7 +14,7 @@ struct ClosureCam { r0: vec4f, r1: vec4f, r2: vec4f, at: vec4f }
 struct ClosureU {
   now: ClosureCam,
   page: ClosureCam,
-  cuts: vec4f,        // the three planes, along the page's view axis from its origin
+  cuts: vec4f,        // xyz joins: planes along the page's view axis from its origin, or radii about it; w radius marched every frame (0: planes)
   lim: vec4f,         // x, y near and far (axial, from the origin), z field filter (fraction of a step), w light scale of the store
   size: vec4f,        // xy the page's march texels, z half-depth of the content about the origin
   k_ext: vec4f,       // w = source area (flux_cfg.y)
@@ -27,8 +29,19 @@ fn cl_ray(c: ClosureCam, h: vec2f) -> ClosureRay {
   let s = c.r0.xyz * a.x + c.r1.xyz * a.y;
   return ClosureRay(c.at.xyz + s * c.at.w, s - c.r2.xyz);
 }
+// Where a ray from inside a sphere about the page's origin leaves it.
+fn cl_exit(o: vec3f, d: vec3f, R: f32) -> f32 {
+  let a = dot(d, d); let b = dot(o, d);
+  return max((-b + sqrt(max(b * b - a * (dot(o, o) - R * R), 0.0))) / a, cl.lim.x);
+}
 // Front of segment j on a ray relative to the page's origin.
 fn cl_cut(o: vec3f, d: vec3f, j: u32) -> f32 {
+  if (cl.cuts.w > 0.0) {
+    if (j >= CL_K) { return cl.lim.y; }
+    var R = cl.cuts.w;
+    if (j > 0u) { R = cl.cuts[j - 1u]; }
+    return cl_exit(o, d, R);
+  }
   if (j == 0u) { return cl.lim.x; }
   if (j >= CL_K) { return cl.lim.y; }
   let n = cl.page.r2.xyz;
@@ -42,22 +55,31 @@ fn cl_project(p: vec3f) -> vec2f {
 }
 // The page holds this ray's content: its nearest and farthest points lie inside.
 fn cl_covered(o: vec3f, d: vec3f, dims: vec2f) -> bool {
+  if (cl.cuts.w > 0.0) {
+    // A line's image is a line: its two ends decide.
+    let p = o + d * cl_exit(o, d, cl.cuts.w); let q = o + d * cl.lim.y;
+    if (min(-dot(p, cl.page.r2.xyz), -dot(q, cl.page.r2.xyz)) <= 0.0) { return false; }
+    let u = cl_project(p); let v = cl_project(q);
+    return all(min(u, v) >= vec2f(1.0)) && all(max(u, v) <= dims - 2.0);
+  }
   let a = cl_project(o - d * cl.size.z);
   let b = cl_project(o + d * cl.size.z);
   return all(min(a, b) >= vec2f(1.0)) && all(max(a, b) <= dims - 2.0);
 }
 
+// Slot 0 is the part marched this frame, then the page's segments.
+const CL_N: u32 = 5u;
 // Depths at even steps of optical depth, for the light of stars in the dust.
-var<private> cl_tau: array<f32, 4>;
-var<private> cl_pos: array<f32, 4>;
-var<private> cl_wid: array<f32, 4>;
+var<private> cl_tau: array<f32, 5>;
+var<private> cl_pos: array<f32, 5>;
+var<private> cl_wid: array<f32, 5>;
 fn cl_knots() -> array<f32, 8> {
   var K: array<f32, 8>;
   var total = 0.0;
-  for (var j = 0u; j < CL_K; j++) { total += cl_tau[j]; }
+  for (var j = 0u; j < CL_N; j++) { total += cl_tau[j]; }
   if (total <= 0.0) { return K; }
   var acc = 0.0; var q = 0u; var last = 0.0;
-  for (var j = 0u; j < CL_K; j++) {
+  for (var j = 0u; j < CL_N; j++) {
     if (cl_tau[j] <= 0.0) { continue; }
     let lo = cl_pos[j] - cl_wid[j]; let hi = cl_pos[j] + cl_wid[j];
     while (q < 8u && total * f32(q) / 7.0 <= acc + cl_tau[j]) {
