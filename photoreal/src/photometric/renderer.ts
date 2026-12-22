@@ -2241,6 +2241,15 @@ export class RenderResources {
     b.skyLinearPipe = this.skyLinearPipe!;
     b.skyLinearBg = this.skyLinearBg!;
     b.fgEmissionBuf = this.fgEmissionBuf!;
+    b.brightExtractArgs =
+      this.obsBuf && this.projPrimsBuf && this.tileBoundsBuf && this.autoExpStateBuf
+        ? {
+            obsBuf: this.obsBuf,
+            projPrimsBuf: this.projPrimsBuf,
+            tileBoundsBuf: this.tileBoundsBuf,
+            autoExpStateBuf: this.autoExpStateBuf,
+          }
+        : undefined;
   }
 
   /**
