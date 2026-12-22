@@ -115,7 +115,8 @@ fn dv_froxel(t: f32) -> vec3f {
 // The finest level holding light bricks (volume/host.ts VT_LIGHT_LEVEL; a unit test pins it).
 const DV_LIGHT_LEVEL: i32 = 1;
 @compute @workgroup_size(8, 8, 1)
-fn light_froxel(@builtin(global_invocation_id) g: vec3<u32>) {
+fn light_froxel(@builtin(global_invocation_id) id: vec3<u32>) {
+  let g = id + vec3u(0u, 0u, u32(u_acc.cfg.w)); // a closure page fills a few layers a frame
   let dims = textureDimensions(out_froxel);
   if (any(g >= dims)) { return; }
   let focal = obs.reserved0.y;
@@ -239,6 +240,54 @@ fn local_level(i:u32,p:vec3f)->f32{
   return clips[i].lv[0].w * clamp(max(uxy, dz), 1.0, 32.0);
 }
 
+// ------------------------------------------------------------ segments
+// A closure page (dust-closure-march.wgsl) wants the same ray cut into depth
+// segments, each lit and dimmed only by what lies past its own front. This
+// constant is false in every other pipeline, and the hooks compile away.
+override DV_SEGMENTED: bool = false;
+const DV_SEGMENTS: u32 = 4u;
+// Weight of smooth starlight in a segment's depth, against 1 for the thin
+// dust, clusters and nebulae: starlight is thick and shows no displacement.
+const DV_SMOOTH: f32 = 1e-3;
+var<private> sg_end: array<f32, 4>;   // end of each segment in t (last: 1e30)
+var<private> sg_i: u32;
+var<private> sg_tr: vec3f;            // transmittance since this segment's front
+var<private> sg_E: array<vec3f, 4>;
+var<private> sg_tau: array<f32, 4>;
+var<private> sg_me: array<vec2f, 4>;  // light that shows detail, times distance
+var<private> sg_ma: array<vec2f, 4>;  // absorbed fraction, times distance
+fn sg_reset() {
+  sg_i = 0u; sg_tr = vec3f(1.0);
+  for (var j = 0u; j < DV_SEGMENTS; j++) { sg_E[j] = vec3f(0.0); sg_tau[j] = 0.0; sg_me[j] = vec2f(0.0); sg_ma[j] = vec2f(0.0); }
+}
+fn sg_at(t: f32) {
+  if (!DV_SEGMENTED) { return; }
+  while (sg_i < DV_SEGMENTS - 1u && t >= sg_end[sg_i]) { sg_i += 1u; sg_tr = vec3f(1.0); }
+}
+// What is left of the segment holding t (after sg_at).
+fn sg_room(t: f32) -> f32 {
+  if (!DV_SEGMENTED) { return 1e30; }
+  return sg_end[sg_i] - t;
+}
+fn sg_next(t: f32) -> f32 {
+  if (!DV_SEGMENTED) { return 1e30; }
+  for (var j = sg_i; j < DV_SEGMENTS; j++) { if (sg_end[j] > t) { return sg_end[j]; } }
+  return 1e30;
+}
+fn sg_light(e: vec3f, t: f32, detail: f32) {
+  if (!DV_SEGMENTED) { return; }
+  sg_E[sg_i] += sg_tr * e;
+  let w = dv_lum(sg_tr * e) * detail;
+  sg_me[sg_i] += vec2f(w, w * t);
+}
+fn sg_dust(dtau: f32, step_t: vec3f, t: f32) {
+  if (!DV_SEGMENTED) { return; }
+  let w = dv_lum(sg_tr * (vec3f(1.0) - step_t));
+  sg_ma[sg_i] += vec2f(w, w * t);
+  sg_tr *= step_t;
+  sg_tau[sg_i] += dtau;
+}
+
 // Starlight across a gap with no dust (before, between and after the dust
 // spans): stars only, attenuated by the column in front. Steps of two
 // voxels of the stellar level geometry there (dv_level_w's levels grow
@@ -255,10 +304,12 @@ fn star_gap(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, 
   for (var i = 0u; i < DV_MAX_STEPS && t < end; i++) {
     let fp = max(t + obs.screen_cfg.z, 0.) * fp_rate;
     let step = max(2. * occ_grow(tau) * dv_level_w(eye+dir*t) / d_len, fp / d_len) * u_acc.cfg.y;
-    let dt = min(step, end - t);
+    sg_at(t);
+    let dt = min(min(step, end - t), sg_room(t));
     let tm = t + jitter * dt;
     let add = star_emis(eye + dir * tm, max(fp, u_acc.cfg.x * dt * d_len)) * (dt * d_len);
     j += add;
+    sg_light(add, tm, DV_SMOOTH);
     dv_moment(add * gap_trans, tm);
     t += dt;
   }
@@ -304,12 +355,13 @@ var<private> m_jit: f32;
 
 // Transparent intervals integrate stars as a gap up to their back face.
 // Dense spans handle the leading gap once and carry stars in each step.
-fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32, stars_inline: bool) {
+fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32, stars_inline: bool, detail: f32) {
   let k_ext = obs.k_ext_flags.xyz;
   if (!stars_inline && m_cursor < min(b, m_far)) {
     m_emis += star_gap(m_eye, m_dir, m_dlen, m_cursor, min(b, m_far), m_tau, m_jit);
     m_cursor = min(b, m_far);
   }
+  sg_at(a);
   if (dtau > 0.0) {
     let x = k_ext * dtau;
     let step_t = exp(-min(x, vec3f(60.0)));
@@ -319,13 +371,16 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32, stars_inline: bool
       let phi = select((vec3f(1.0) - step_t) / safe_x, small, x < vec3f(1e-3));
       let e = m_trans * phi * add;
       m_emis += e;
+      sg_light(phi * add, tm, detail);
       dv_moment(e, tm);
     }
+    sg_dust(dtau, step_t, tm);
     m_trans *= step_t;
   } else {
     if (any(add != vec3f(0.0))) {
       let e = m_trans * add;
       m_emis += e;
+      sg_light(add, tm, detail);
       dv_moment(e, tm);
     }
     return;
@@ -357,6 +412,7 @@ fn m_hit_march(h: VtMarchHit, dust_on: f32, emit: bool) {
     if (emit) {
       let e = m_trans * cluster_sed[2u * h.tag].xyz * h.val;
       m_emis += e;
+      sg_light(cluster_sed[2u * h.tag].xyz * h.val, h.t, 1.0);
       dv_moment(e, h.t);
     }
   } else {
@@ -367,7 +423,9 @@ fn m_hit_march(h: VtMarchHit, dust_on: f32, emit: bool) {
 // A named cloud: a screen at its closest approach.
 fn m_screen(tc: f32, dtau: f32) {
   if (dtau <= 0.0) { return; }
-  m_trans *= exp(-min(obs.k_ext_flags.xyz * dtau, vec3f(60.0)));
+  let dim = exp(-min(obs.k_ext_flags.xyz * dtau, vec3f(60.0)));
+  sg_dust(dtau, dim, tc);
+  m_trans *= dim;
   let next = m_tau + dtau;
   if (m_tau <= 0.0) { m_start = tc; }
   let k0 = m_k;
@@ -424,13 +482,16 @@ fn m_sheet_step(sys: u32, pl: vec3f, dl: vec3f, fpl: f32) -> f32 {
 const DV_PHI_MAX: f32 = 8.0;
 const DV_TRANSPARENT: f32 = 1e-3;
 
-// A shallow group keeps rays at similar disc latitudes together.
-// Match the march dispatch in DustVolume.encode.
-@compute @workgroup_size(16, 2, 1)
-fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
-  let gid = vec3<u32>(local_gid.x, local_gid.y + band.x, local_gid.z);
-  let dims = textureDimensions(out_t);
-  if (gid.x >= dims.x || gid.y >= dims.y) { return; }
+// The ray of half-resolution texel position xh (its samples at m_jit of each step).
+fn m_aim(xh: vec2f, jitter: f32) {
+  let focal = obs.reserved0.y;
+  m_jit = jitter;
+  let d_v = vec3<f32>((2.0 * xh.x - obs.cam_r0.w) / focal, (2.0 * xh.y - obs.cam_r1.w) / focal, -1.0);
+  m_dlen = length(d_v);
+  m_dir = vec3<f32>(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
+  let pan = vec3<f32>(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
+  let o_v = vec3<f32>(d_v.xy * obs.screen_cfg.z, 0.0);
+  m_eye = pan + vec3<f32>(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
   m_k = 0u;
   m_threshold = dv_cross_level(0u);
   m_tau = 0.0;
@@ -441,38 +502,20 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
   m_finish = 0.0;
   m_tail_m = 0.0;
   m_tail_c = 0.0;
-  dv_mom = vec3f(0.0);
-  dv_ref = 0.0;
-  var emis_scale = 0.0;
-  var ka = vec4<f32>(0.0);
-  var kb = vec4<f32>(0.0);
-  let n = u32(clips[0].cfg.x);
-  if (clips[0].cfg.y > 0.5 && n > 0u) {
-    let focal = obs.reserved0.y;
-    let jit = dv_jitter(gid.xy);
-    m_jit = jit.x;
-    let xp = f32(gid.x) * 2.0 + 2.0 * jit.y;
-    let yp = f32(gid.y) * 2.0 + 2.0 * jit.z;
-    let d_v = vec3<f32>((xp - obs.cam_r0.w) / focal, (yp - obs.cam_r1.w) / focal, -1.0);
-    let d_len = length(d_v);
-    let dir = vec3<f32>(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
+}
+
+// March the aimed ray between r0 and r1: every pipeline's ray but the split kernels'. Returns the steps taken.
+fn m_march(xh: vec2f, r0: f32, r1: f32) -> u32 {
+    let eye = m_eye; let dir = m_dir; let d_len = m_dlen;
     let shift = obs.screen_cfg.z;
-    let pan = vec3<f32>(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
-    let o_v = vec3<f32>(d_v.xy * shift, 0.0);
-    let eye = pan + vec3<f32>(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
-    m_eye = eye;
-    m_dir = dir;
-    m_dlen = d_len;
     let near = obs.reserved0.z - shift;
-    dv_ref = near;
     let k_ext = obs.k_ext_flags.xyz;
     let column = obs.counts_pad.z == 2u && (obs.counts_pad.w & 0x100u) != 0u;
     let k_term = dv_termination_rate(k_ext, column);
     let term_tau = dv_termination_tau();
     occ_k = k_term;
-    let pix = 2.0 / focal; // half-resolution footprint per unit range
+    let pix = 2.0 / obs.reserved0.y; // half-resolution footprint per unit range
     dv_fr = dv_froxel_range();
-    let xh = vec2f(xp, yp) * 0.5;
     let fdims = vec2f(textureDimensions(t_froxel).xy);
     dv_fr_uv = xh / (u_acc.cfg.z * fdims);
     let inv_log = 1.0 / log2(dv_fr.y / dv_fr.x);
@@ -493,6 +536,8 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     // No unresolved stars: column readbacks, a debug view, a placed system
     // (its field is zero until it has its own subtree, step 3b).
     let stars_on = !(column || clips[0].spheroid.w > 0. || (obs.counts_pad.z == 1u && obs.counts_pad.w == 6u));
+    m_cursor = max(m_cursor, r0);
+    m_far = min(m_far, r1);
     if (!stars_on) { m_cursor = m_far; }
     // Dust physics runs for the display with dust on and for every
     // readback (emissionNoDust keeps the dust's own light, without its
@@ -502,7 +547,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     var steps = 0u;
     if (walk) {
       let fp_rate = d_len * pix;
-      var ray = VtRay(eye, near, dir, 1e20, shift * fp_rate, fp_rate, jit.x, 0.0);
+      var ray = VtRay(eye, r0, dir, r1, shift * fp_rate, fp_rate, m_jit, 0.0);
       var cur = vt_begin(ray);
       let k_hi = max(k_ext.x, max(k_ext.y, k_ext.z));
       // Light comes from the froxel (dv_froxel): no light bricks per sample.
@@ -526,17 +571,23 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
         }
         if (np == 0u && span.n == 1u && owner != VT_NO_SLOT &&
             span.kappa_max * len * d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT) {
-          steps += 1u;
-          let col = vt_sheet_column(span, ray, span.t0, span.t1);
-          let c = col.x + col.y + col.z + col.w;
-          if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
-            let tm = span.t0 + jit.x * len;
-            m_interval(span.t0, span.t1, c * dust_on, dv_froxel(tm) * c, tm, false);
+          var ta = span.t0;
+          loop {
+            let tb = min(span.t1, sg_next(ta));
+            steps += 1u;
+            let col = vt_sheet_column(span, ray, ta, tb);
+            let c = col.x + col.y + col.z + col.w;
+            if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
+              let tm = ta + m_jit * (tb - ta);
+              m_interval(ta, tb, c * dust_on, dv_froxel(tm) * c, tm, false, 1.0);
+            }
+            ta = tb;
+            if (!DV_SEGMENTED || ta >= span.t1) { break; }
           }
           continue;
         }
         if (m_cursor < min(span.t0, m_far)) {
-          m_emis += star_gap(eye, dir, d_len, m_cursor, min(span.t0, m_far), m_tau, jit.x);
+          m_emis += star_gap(eye, dir, d_len, m_cursor, min(span.t0, m_far), m_tau, m_jit);
         }
         m_cursor = max(m_cursor, min(span.t1, m_far));
         let pc = vt_make_page_cache(page);
@@ -560,12 +611,13 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           let fp = span_fp(ray, t);
           let along = 1.4 * max(fp, dv_level_w(eye + dir * t));
           let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-          let dt = min(step_t, t_end - t);
+          sg_at(t);
+          let dt = min(min(step_t, t_end - t), sg_room(t));
           while (hi < np && mhits.hit[hi].t < t + dt) {
             m_hit_march(mhits.hit[hi], dust_on, stars_on);
             hi += 1u;
           }
-          let tm = t + jit.x * dt;
+          let tm = t + m_jit * dt;
           let step_w = dt * d_len;
           let fpg = max(fp, u_acc.cfg.x * step_w);
           let pt = eye + dir * tm;
@@ -573,10 +625,13 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
           let kd = ms.kd;
           var add = vec3f(0.0);
-          if (stars_on) { add = (star_emis(pt, fpg) + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
+          var stars = vec3f(0.0);
+          if (stars_on) { stars = star_emis(pt, fpg); add = (stars + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
           if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
-            m_interval(t, t + dt, kd * step_w * dust_on, add, tm, true);
+            var detail = 1.0;
+            if (DV_SEGMENTED) { detail = 1.0 - (1.0 - DV_SMOOTH) * min(1.0, dv_lum(stars) * step_w / max(dv_lum(add), 1e-30)); }
+            m_interval(t, t + dt, kd * step_w * dust_on, add, tm, true, detail);
             if (k_term * m_tau > term_tau) { break; }
           }
           t += dt;
@@ -588,13 +643,14 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
       }
     }
     if (m_cursor < m_far && k_term * m_tau <= term_tau) {
-      m_emis += star_gap(eye, dir, d_len, m_cursor, m_far, m_tau, jit.x);
+      m_emis += star_gap(eye, dir, d_len, m_cursor, m_far, m_tau, m_jit);
     }
     // Radiance ended early. Splats behind still need the column that the
     // e^-11 march gave them, or bright stars show through the lane: carry
     // the rest up to that depth as a screen where the march stopped.
     let deep = 11.0 / max(k_term, 1e-12);
     if (k_term * m_tau > term_tau && m_tau < deep) {
+      sg_dust(deep - m_tau, exp(-min(k_ext * (deep - m_tau), vec3f(60.0))), m_finish);
       let k0 = m_k;
       while (m_k < DV_CROSS && deep >= m_threshold) {
         m_cross[m_k] = m_finish;
@@ -610,9 +666,33 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
       }
       m_tau = deep;
     }
+    return steps;
+}
+
+// A shallow group keeps rays at similar disc latitudes together.
+// Match the march dispatch in DustVolume.encode.
+@compute @workgroup_size(16, 2, 1)
+fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
+  let gid = vec3<u32>(local_gid.x, local_gid.y + band.x, local_gid.z);
+  let dims = textureDimensions(out_t);
+  if (gid.x >= dims.x || gid.y >= dims.y) { return; }
+  m_aim(vec2f(0.0), 0.0);
+  dv_mom = vec3f(0.0);
+  dv_ref = 0.0;
+  var emis_scale = 0.0;
+  var ka = vec4<f32>(0.0);
+  var kb = vec4<f32>(0.0);
+  let n = u32(clips[0].cfg.x);
+  if (clips[0].cfg.y > 0.5 && n > 0u) {
+    let jit = dv_jitter(gid.xy);
+    let xh = vec2f(gid.xy) + jit.yz;
+    m_aim(xh, jit.x);
+    let near = obs.reserved0.z - obs.screen_cfg.z;
+    dv_ref = near;
+    let steps = m_march(xh, near, 1e20);
     if (steps >= DV_MAX_STEPS && (vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.overlap_drop, 0x10000u); }
     // The deposit and the light rows are per unit source area.
-    emis_scale = obs.flux_cfg.y / (d_len * d_len * d_len);
+    emis_scale = obs.flux_cfg.y / (m_dlen * m_dlen * m_dlen);
     m_emis *= emis_scale;
     // Depth at each seventh of the column, interpolating the crossings.
     var knots = array<f32, 8>(0., 0., 0., 0., 0., 0., 0., 0.);

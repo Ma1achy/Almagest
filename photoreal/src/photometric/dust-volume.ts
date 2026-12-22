@@ -14,7 +14,7 @@ import { stellarPattern, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
 import { VtHost, type VtSceneInput } from './volume/host';
-import { CLOSURE_DEFAULTS, ClosurePages, closurePipes, type ClosurePipes } from './volume/closure';
+import { CLOSURE_DEFAULTS, ClosurePages, closurePipes, usable, type ClosurePipes } from './volume/closure';
 
 export const DV_N = 128;
 export const DV_NZ = 64;
@@ -249,6 +249,8 @@ export class DustVolume {
   /** Pages a moving distant camera reads instead of marching. With `on` false the planes and the march are as without them. */
   closure = { ...CLOSURE_DEFAULTS, ...closureQuery() };
   private pages: ClosurePages | null = null;
+  /** A camera that uses pages has been seen at this size: they are allocated then, not before. */
+  private wantPages = false;
   private closurePipes: ClosurePipes | null = null;
   private closureCode = { march: '', read: '' };
   private closureFillBg: GPUBindGroup | null = null;
@@ -339,9 +341,12 @@ export class DustVolume {
    * by a fraction of a voxel as the camera orbits (cameraFrame's origin);
    * the shadows the deposit samples change by the resampling only, so a
    * drift under a quarter voxel does not redo the deposit.
+   * True when the camera is the first to use closure pages: the raster must bind again.
    */
-  noteInputs(vol: Float32Array | null, obs: Float32Array, optics: Float32Array, eye: readonly number[], camera: CameraState | null = null): void {
+  noteInputs(vol: Float32Array | null, obs: Float32Array, optics: Float32Array, eye: readonly number[], camera: CameraState | null = null): boolean {
     this.camera = camera;
+    const first = this.closure.on && !this.wantPages && !!camera && usable(camera, this.closure);
+    this.wantPages ||= first;
     this.obsNow = obs;
     this.volNow = vol;
     const counts = new Uint32Array(obs.buffer, obs.byteOffset + 240, 4);
@@ -355,6 +360,7 @@ export class DustVolume {
     // orientation, subpixel phase, the live meter and detector noise.
     dep += `|${eye}|${obs[28]},${obs[29]},${obs[49]},${optics[1]}|${j(optics.subarray(16,28))}`;
     this.depKeyIn = dep;
+    return first;
   }
 
   init(
@@ -529,6 +535,7 @@ export class DustVolume {
     }));
     this.pages?.destroy();
     this.pages = null;
+    this.wantPages = false;
     this.paged = false;
     this.half = make();
     this.mean = make();
@@ -645,12 +652,12 @@ export class DustVolume {
         compute: { module, entryPoint: 'light_froxel' },
       });
     }
-    if (this.closure.on && this.clipBuf) {
+    if (this.closure.on && this.wantPages && this.clipBuf) {
       this.pages?.destroy();
       this.paged = false;
       const host = { code: this.closureCode.march, readCode: this.closureCode.read, marchLayout: this.marchLayout!, vtLayout: this.vt.layout, froxelLayout: this.froxelLayout!, froxelPipe: this.froxelPipe!, halton };
       this.pages = new ClosurePages(dev, this.halfW, this.halfH, host,
-        { clip: this.clipBuf, emit: this.dustEmit!, sampler: this.sampler!, peak: this.starPeak!, starMap: this.starMap!, mapSampler: this.mapSampler!, blue: this.blue!, nearPlanes: this.mean,
+        { clip: this.clipBuf, emit: this.dustEmit!, sampler: this.sampler!, peak: this.starPeak!, starMap: this.starMap!, mapSampler: this.mapSampler!, blue: this.blue!, nearPlanes: this.mean, oldPlanes: this.half,
           froxelTile: this.froxel.tile, froxelSlices: this.froxel.slices }, this.closurePipes ??= closurePipes(dev, host), this.closure);
     }
     this.spectraBg = dev.createBindGroup({ layout: this.spectraLayout!, entries: [

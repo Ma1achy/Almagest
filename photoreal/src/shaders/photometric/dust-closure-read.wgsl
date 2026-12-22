@@ -6,6 +6,10 @@
 @group(0) @binding(3) var s_seg: sampler;
 @group(0) @binding(7) var t_near: texture_2d<f32>;   // light and optical depth marched this frame, inside a galaxy
 @group(0) @binding(8) var t_near_d: texture_2d<f32>; // x its depth
+// The page shown before, drawn for this frame, while the new one fades in.
+@group(0) @binding(9) var t_old_a: texture_2d<f32>;
+@group(0) @binding(10) var t_old_b: texture_2d<f32>;
+@group(0) @binding(11) var t_old_t: texture_2d<f32>;
 @group(0) @binding(4) var out_a: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(5) var out_b: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(6) var out_t: texture_storage_2d<rgba32float, write>;
@@ -13,8 +17,8 @@
 // Catmull-Rom from nine bilinear reads, held to the range of the four nearest
 // texels: a plain bilinear read blurs compact clusters, and an unheld cubic rings around them.
 fn fetch(h: vec2f, k: u32, size: vec2f) -> vec4f {
-  if (cl.cuts.w > 0.0 && cl.grid.w < 4u) {
-    // Inside a galaxy a point or two is grain: four reads half a texel off centre are the moving frame's 3 x 3 tent.
+  if (cl.lim.z > 0.0) {
+    // Where a point or two is grain: four reads half a texel off centre are the moving frame's 3 x 3 tent.
     let uv = (h + 0.5) / size; let e = 0.5 / size;
     return 0.25 * (textureSampleLevel(t_seg, s_seg, uv - e, k, 0.0) + textureSampleLevel(t_seg, s_seg, uv + vec2f(e.x, -e.y), k, 0.0)
       + textureSampleLevel(t_seg, s_seg, uv + vec2f(-e.x, e.y), k, 0.0) + textureSampleLevel(t_seg, s_seg, uv + e, k, 0.0));
@@ -34,6 +38,17 @@ fn fetch(h: vec2f, k: u32, size: vec2f) -> vec4f {
   return clamp(s, min(min(c0, c1), min(c2, c3)), max(max(c0, c1), max(c2, c3)));
 }
 
+// Depth of the content at texel h; through the tent, the mean of the four nearest, or one-point depths scatter the light.
+fn depth(h: vec2f, k: u32, top: vec2i) -> f32 {
+  if (cl.lim.z <= 0.0) { return textureLoad(t_dist, clamp(vec2i(round(h)), vec2i(0), top), k, 0).x; }
+  let b = vec2i(floor(h)); var m = vec2f(0.0);
+  for (var i = 0; i < 4; i++) {
+    let r = textureLoad(t_dist, clamp(b + vec2i(i & 1, i >> 1u), vec2i(0), top), k, 0).x;
+    if (r < 1e29) { m += vec2f(r, 1.0); }
+  }
+  return select(1e30, m.x / max(m.y, 1.0), m.y > 0.0);
+}
+
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let dims = textureDimensions(out_t);
@@ -41,7 +56,11 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let ray = cl_ray(cl.now, vec2f(id.xy));
   let o = ray.o; let d = ray.d; let dl2 = dot(d, d);
   let size = vec2f(textureDimensions(t_seg));
-  if (!cl_covered(o, d)) { return; }
+  let old = cl.jitter[0].w; // weight of the page shown before; below 0: this pass draws that page
+  if (!cl_covered(o, d)) {
+    if (old < 0.0) { textureStore(out_t, id.xy, vec4f(-1.0)); }
+    return;
+  }
   var E = vec3f(0.0);
   var tr = vec3f(1.0);
   var s0 = cl_cut(o, d, 0u);
@@ -65,7 +84,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     var h = cl_project(o + d * s);
     for (var it = 0; it < 2; it++) {
       let q = clamp(vec2i(round(h)), vec2i(0), vec2i(size) - 1);
-      let r = textureLoad(t_dist, q, k, 0).x;
+      let r = depth(h, k, vec2i(size) - 1);
       if (r > 1e29) { break; }
       let a = cl_ray(cl.page, vec2f(q));
       s = clamp(dot(a.o + a.d * r - o, d) / dl2, s0, s1);
@@ -78,7 +97,20 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     s0 = s1;
   }
   let K = cl_knots();
-  textureStore(out_a, id.xy, vec4f(K[0], K[1], K[2], K[3]));
-  textureStore(out_b, id.xy, vec4f(K[4], K[5], K[6], K[7]));
-  textureStore(out_t, id.xy, vec4f(cl_tau[0] + cl_tau[1] + cl_tau[2] + cl_tau[3] + cl_tau[4], E * cl.k_ext.w / (cl.lim.w * dl2 * sqrt(dl2))));
+  var a = vec4f(K[0], K[1], K[2], K[3]);
+  var b = vec4f(K[4], K[5], K[6], K[7]);
+  var t = vec4f(cl_tau[0] + cl_tau[1] + cl_tau[2] + cl_tau[3] + cl_tau[4], E * cl.k_ext.w / (cl.lim.w * dl2 * sqrt(dl2)));
+  if (old > 0.0) {
+    let q = textureLoad(t_old_t, id.xy, 0);
+    if (q.x >= 0.0) {
+      if (q.x > 0.0) {
+        let w = select(1.0, old, t.x > 0.0); // no dust, no depths to mix
+        a = mix(a, textureLoad(t_old_a, id.xy, 0), w); b = mix(b, textureLoad(t_old_b, id.xy, 0), w);
+      }
+      t = mix(t, q, old);
+    }
+  }
+  textureStore(out_a, id.xy, a);
+  textureStore(out_b, id.xy, b);
+  textureStore(out_t, id.xy, t);
 }

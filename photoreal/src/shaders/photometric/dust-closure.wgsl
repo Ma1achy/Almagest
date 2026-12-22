@@ -15,7 +15,7 @@ struct ClosureU {
   now: ClosureCam,
   page: ClosureCam,
   cuts: vec4f,        // xyz joins: planes along the page's view axis from its origin, or radii about it; w radius marched every frame (0: planes)
-  lim: vec4f,         // x, y near and far (axial, from the origin), z field filter (fraction of a step), w light scale of the store
+  lim: vec4f,         // x, y near and far (axial, from the origin), z 1: read light through a 3 x 3 tent, w light scale of the store
   size: vec4f,        // xy the page's march texels, z half-depth of the content about the origin, w 1: average optical depth over the points, 0: transmittance
   need: vec4f,        // the texels this page marches: x0, y0, x1, y1 (exclusive)
   k_ext: vec4f,       // w = source area (flux_cfg.y)

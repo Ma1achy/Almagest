@@ -40,13 +40,18 @@ function poseAt(track, n) {
     for (let i = 0; i < 3; i++) { R[i] = C * m[i] + S * m[6 + i]; R[3 + i] = m[3 + i]; R[6 + i] = C * m[6 + i] - S * m[i] }
     c.flyQuat = cam.mat3ToQuat(R); return c
   }
+  if (track === 'in') { // straight at the middle of the scene with an ordinary lens: pages stop where the camera frame starts to shift, 12 units out
+    const c = structuredClone(flyA), m = cam.cameraRotationMatrix(flyA), t = (args.from ?? 14) - (args.rate ?? .04) * n
+    c.flyPos = [0, 1, 2].map(i => m[6 + i] * t); c.fovYDeg = args.fov ?? 20; delete c.focalLength_mm; delete c.sensorShortMm; c.nearClip = .01
+    return c
+  }
   if (track === 'script') { const c = structuredClone(flight[anchorPose + n]); return c }
   const c = structuredClone(A)
   if (step.pos) c.flyPos = A.flyPos.map((x, i) => x + n * step.pos[i])
   else { c.azDeg += n * step.az; c.zoom *= 1 + n * step.zoom; if (c.focalLength_mm) c.focalLength_mm *= 1 + n * step.zoom }
   return c
 }
-const anchorCam = args.track === 'rot' ? flyA : A
+const anchorCam = args.track === 'rot' ? flyA : args.track === 'in' ? poseAt('in', 0) : A
 const eyeA = cam.cameraEye(A), D = Math.hypot(...eyeA)
 const originA = cam.cameraFrame(anchorCam).origin, normalA = [...cam.cameraRotationMatrix(anchorCam)].slice(6)
 const camRow = c => { const m = cam.cameraRotationMatrix(c), f = cam.cameraFrame(c)
@@ -112,6 +117,25 @@ function compare(a, b, fail, idx) {
   const out = { med: pct(.5), p90: pct(.9), p99: pct(.99), p999: pct(.999), max: pct(1), over2: 1 - (hist[0] + hist[1] + hist[2]) / N, bias: bias / (3 * N) }
   if (fail) { let n = 0; for (let p = 0; p < N; p++) n += fail[p] === 255; out.alive = n / N }
   return out
+}
+// Displacement of image b against a in pixels, by region: least squares of the smoothed difference on a's gradient.
+function shiftFit(a, b, nx = 6, ny = 4, r = 2) {
+  const N = W * H, A = new Float32Array(N), D = new Float32Array(N), t = new Float32Array(N), n = 2 * r + 1
+  let s2 = 0, lo2 = 0
+  for (let p = 0, i = 0; p < N; p++, i += 4) { A[p] = .2126 * a[i] + .7152 * a[i + 1] + .0722 * a[i + 2]; D[p] = .2126 * b[i] + .7152 * b[i + 1] + .0722 * b[i + 2] - A[p]; s2 += D[p] * D[p] }
+  const blur = x => {
+    for (let y = 0; y < H; y++) { let s = 0; for (let k = 0; k < n; k++) s += x[y * W + k]; for (let i = r; i < W - r; i++) { t[y * W + i] = s / n; s += (x[y * W + i + r + 1] ?? 0) - x[y * W + i - r] } }
+    for (let i = r; i < W - r; i++) { let s = 0; for (let k = 0; k < n; k++) s += t[k * W + i]; for (let y = r; y < H - r; y++) { x[y * W + i] = s / n; s += (t[(y + r + 1) * W + i] ?? 0) - t[(y - r) * W + i] } }
+  }
+  blur(A); blur(D); const S = Array.from({ length: nx * ny + 1 }, () => new Float64Array(5)), m = r + 2
+  for (let y = m; y < H - m; y++) for (let x = m; x < W - m; x++) {
+    const p = y * W + x, gx = .5 * (A[p + 1] - A[p - 1]), gy = .5 * (A[p + W] - A[p - W]), e = D[p]; lo2 += e * e
+    if (gx * gx + gy * gy > 100) continue // point stars and the frame's edge
+    for (const q of [S[nx * ny], S[Math.floor(y * ny / H) * nx + Math.floor(x * nx / W)]]) { q[0] += gx * gx; q[1] += gx * gy; q[2] += gy * gy; q[3] -= gx * e; q[4] -= gy * e }
+  }
+  const solve = q => { const g = q[0] * q[2] - q[1] * q[1]; return g > 1e-3 * (q[0] + q[2]) ** 2 && q[0] + q[2] > 2e3 ? [(q[2] * q[3] - q[1] * q[4]) / g, (q[0] * q[4] - q[1] * q[3]) / g].map(x => +x.toFixed(2)) : null }
+  const regions = S.slice(0, nx * ny).map(solve), len = regions.filter(Boolean).map(x => Math.hypot(...x))
+  return { all: solve(S[nx * ny]), worst: len.length ? +Math.max(...len).toFixed(2) : 0, rms: +Math.sqrt(s2 / N).toFixed(3), low: +Math.sqrt(lo2 / N).toFixed(3), regions }
 }
 async function png(name, x, box = [0, 0, W, H], gain) {
   const c = document.createElement('canvas'); c.width = box[2]; c.height = box[3]
@@ -202,3 +226,4 @@ async function layerStats(set) { // steps and light by segment
   b.unmap(); b.destroy(); return out
 }
 log('ready', args.view, { inside, D, step, radii: radii.map(x => +x.toPrecision(3)), eyeA, focal: cam.cameraFocalPx(A), near: d.obsNow[50], shift: d.obsNow[26] })
+if (d.closure?.on && !d.pages) await settle(args.track === 'in' ? poseAt('in', 0) : A) // pages are made for the first camera that uses them
