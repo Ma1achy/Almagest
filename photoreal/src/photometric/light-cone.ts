@@ -64,27 +64,30 @@ function sampleRun(slice: number, i: number, start: number, end: number, n: numb
   const held = runs[slice]!.get(i);
   if (held && held.first <= start && end <= held.last) return held;
   // Pad only a run the view is sliding along; a jump pays the plain range.
+  // Pad only the side it slides towards.
   const pad = held && held.first <= end + 1 && start <= held.last + 1 ? end - start + 1 : 0;
-  const first = start - pad,
-    last = end + pad;
+  const first = held && start < held.first ? start - pad : start,
+    last = held && end > held.last ? end + pad : end;
   const { radius: R, chi, indices } = cone[slice]!;
   const offsets = new Int32Array(last - first + 2);
+  // Carry the cells this run shares with the last one, in one block.
+  const from = held ? Math.max(first, held.first) : 0, to = held ? Math.min(last, held.last) : -1;
   let at = 0;
   for (let j = first; j <= last; j++) {
-    offsets[j - first] = at;
-    if (held && held.first <= j && j <= held.last) {
-      // Carry the cells this run shares with the last one.
-      const from = held.offsets[j - held.first]!,
-        to = held.offsets[j - held.first + 1]!;
-      while (at + to - from > sampled.length) {
+    if (held && j === from && from <= to) {
+      const begin = held.offsets[from - held.first]!, end = held.offsets[to - held.first + 1]!;
+      while (at + end - begin > sampled.length) {
         const larger = new Float64Array(sampled.length * 2);
         larger.set(sampled);
         sampled = larger;
       }
-      sampled.set(held.samples.subarray(from, to), at);
-      at += to - from;
+      sampled.set(held.samples.subarray(begin, end), at);
+      for (let k = from; k <= to; k++) offsets[k - first] = held.offsets[k - held.first]! - begin + at;
+      at += end - begin;
+      j = to;
       continue;
     }
+    offsets[j - first] = at;
     let state = mix(
       seed ^
         Math.imul(i, 73856093) ^
@@ -169,6 +172,7 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
   const fx = -r[6]!,
     fy = -r[7]!,
     fz = -r[8]!;
+  const r0 = r[0]!, r1 = r[1]!, r2 = r[2]!, r3 = r[3]!, r4 = r[4]!, r5 = r[5]!;
   const b = ex * fx + ey * fy + ez * fz,
     e2 = ex * ex + ey * ey + ez * ez;
   const half = (Math.hypot(width, height) * 0.5) / focal;
@@ -248,8 +252,8 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
           const depth = x * fx + y * fy + z * fz;
           if (depth <= 0) continue;
           const scale = chi / depth;
-          const px = width / 2 + (focal * (x * r[0]! + y * r[1]! + z * r[2]!)) / depth;
-          const py = height / 2 + (focal * (x * r[3]! + y * r[4]! + z * r[5]!)) / depth;
+          const px = width / 2 + (focal * (x * r0 + y * r1 + z * r2)) / depth;
+          const py = height / 2 + (focal * (x * r3 + y * r4 + z * r5)) / depth;
           const support = Math.max(3.25, (c[o + 8]! * scale) / pitch);
           if (
             px + support < 0 ||
@@ -263,8 +267,8 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
           const ax = c[o + 3]!,
             ay = c[o + 4]!,
             az = c[o + 5]!;
-          const tx = ax * r[0]! + ay * r[1]! + az * r[2]!;
-          const ty = ax * r[3]! + ay * r[4]! + az * r[5]!;
+          const tx = ax * r0 + ay * r1 + az * r2;
+          const ty = ax * r3 + ay * r4 + az * r5;
           const length = Math.sqrt(tx * tx + ty * ty);
           const left = Math.max(0, Math.floor((px - support) / tile));
           const right = Math.min(nx - 1, Math.floor((px + support) / tile));

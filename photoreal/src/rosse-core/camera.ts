@@ -325,6 +325,27 @@ export function cameraRotationMatrix(cam: CameraState): Float64Array {
   return r;
 }
 
+/** Where the camera will be `k` frames on if the last step repeats. */
+export function cameraAhead(prev: CameraState, cam: CameraState, k: number): CameraState {
+  const on = (a: number, b: number) => b + k * (b - a);
+  const turn = (a: number, b: number) => b + k * (((b - a) % 360 + 540) % 360 - 180);
+  // Distances and focal lengths change by ratios.
+  const scale = (a?: number, b?: number) => a && b && a > 0 && b > 0 ? b * (b / a) ** k : b;
+  const out: CameraState = { ...cam, flyVel: undefined, goToFlight: null,
+    inclDeg: on(prev.inclDeg, cam.inclDeg), azDeg: turn(prev.azDeg, cam.azDeg), paDeg: turn(prev.paDeg, cam.paDeg),
+    panGal: cam.panGal.map((x, i) => on(prev.panGal[i]!, x)) as CameraState['panGal'],
+    orbitDistance: scale(prev.orbitDistance, cam.orbitDistance),
+    focalLength_mm: scale(prev.focalLength_mm, cam.focalLength_mm),
+    zoom: scale(prev.zoom, cam.zoom)!, fovYDeg: cam.fovYDeg };
+  if (cam.flyPos && prev.flyPos) out.flyPos = cam.flyPos.map((x, i) => on(prev.flyPos![i]!, x)) as CameraState['flyPos'];
+  if (cam.flyQuat && prev.flyQuat) {
+    const p = prev.flyQuat, s = cam.flyQuat.reduce((a, x, i) => a + x * p[i]!, 0) < 0 ? -1 : 1;
+    const q = cam.flyQuat.map((x, i) => on(s * p[i]!, x)), n = Math.hypot(...q);
+    if (n > 0) out.flyQuat = q.map(x => x / n) as CameraState['flyQuat'];
+  }
+  return out;
+}
+
 export function cameraViewKey(cam: CameraState) {
   return [cam.width,cam.height,...cameraRotationMatrix(cam),...cameraEye(cam),cameraFocalPx(cam),
     cam.nearClip,cam.baseScale256].join('/');

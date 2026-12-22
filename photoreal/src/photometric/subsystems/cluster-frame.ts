@@ -79,6 +79,12 @@ function place(writer: SplatBufferWriter, s: ClusterUnresolvedSource, seed: numb
   if (lum < 1e-8) writer.buf[(writer.count - 1) * STRIDE + Word.log_amp] = Math.log(Math.expm1(lum));
 }
 
+// Most clusters near the plane are hidden by dust many times over. Such a
+// verdict stands while the eye moves by less than this share of the range:
+// no member is drawn either way, so the picture never depends on the path.
+const DARK_MARGIN = 2;
+const DARK_TRAVEL = .01;
+
 // The detection limit applies at the observer. Estimate the intervening
 // column from the same continuous gas table used to populate the volume.
 // This only selects the split. Transport applies the extinction exactly once.
@@ -86,8 +92,8 @@ function foreground(ctx: GalaxyStructureContext) {
   const pc = 1000 * ctx.units.kpcPerUnit;
   const bubble = ctx.gas && localBubble(ctx, ctx.gas.tables.kpcPerUnit);
   const density = stellarProfile(ctx.params);
-  const luminance = (column: number) =>
-    column * ctx.params.intrinsicLum1e6LsunR * 1e6 / pc**2 * ab(4.65 + 21.572);
+  const unit = ctx.params.intrinsicLum1e6LsunR * 1e6 / pc**2 * ab(4.65 + 21.572);
+  const luminance = (column: number) => column * unit;
   return (center: readonly number[], x: number, y: number, z: number, range: number, near: number,
     limit: number, cutoff: number, corrected: (limit: number, tau: number, light: number) => number) => {
     // A scalar return is only a lower bound. Never cache one as a column.
@@ -97,19 +103,21 @@ function foreground(ctx: GalaxyStructureContext) {
     // detector already includes the column inside the near clip.
     const length = Math.max(0, Math.min(range - near, 6, 3 * range / Math.max(.001, Math.abs(z))));
     // Quadratic spacing resolves the thin gas layer at the source.
-    let tau = 0, column = 0;
+    let tau = 0, column = 0, crossed = false;
     for (let i = 15; i >= 0; i--) {
       const step = (2*i + 1) * length / 256;
       const t = (i*i + i + .5) * length / (256*range);
       const a = center[0]! - x*t, b = center[1]! - y*t, c = center[2]! - z*t;
-      const radius = Math.hypot(a,b);
+      const radius = Math.sqrt(a*a + b*b);
       const dt = ctx.gas ? localDust(ctx,a,b,c,bubble,radius) * KAPPA_D * step * pc : 0;
       column += density(a,b,c,radius) * Math.exp(-tau - .5*dt) * step;
       tau += dt;
       // Both foreground photons and dust can only raise the threshold.
       if (i > 0 && (i & 1) === 0) {
         const lower = corrected(limit, tau, luminance(column));
-        if (lower >= cutoff) return lower;
+        // One more pair usually proves a hidden cluster dark by a margin.
+        if (lower >= DARK_MARGIN * cutoff || (lower >= cutoff && crossed)) return lower;
+        crossed = lower >= cutoff;
       }
     }
     return { tau, brightness: luminance(column) };
@@ -143,6 +151,9 @@ export class ClusterFrame {
   // Turning in place can reuse foreground integrals. Reusing a nearby
   // eye instead makes the detection threshold depend on the flight path.
   private readonly fronts: Float64Array;
+  /** Per cluster: the eye of its last dark verdict and the limit's lower bound over the clear one. */
+  private readonly dark: Float64Array;
+  private darkKey = '';
   private readonly integrate?: ReturnType<typeof foreground>;
   private lastView = '';
   activeCount = 0;
@@ -193,6 +204,7 @@ export class ClusterFrame {
     this.beams = new Float64Array(this.sources.length);
     this.limits = new Float64Array(this.sources.length);
     this.fronts = new Float64Array(6 * this.sources.length).fill(NaN);
+    this.dark = new Float64Array(4 * this.sources.length).fill(NaN);
   }
 
   /** Returns the same sources consumed by clusterUnresolvedEmissivity.
@@ -216,6 +228,11 @@ export class ClusterFrame {
         this.firstLight[i] = Math.min(this.functions[i]!.luminosity(rank), .9 * this.totals[i]!);
       }
     }
+    const darkKey = [near,seed,limitNmgy,beamPixels,detector?.area,detector?.co[17],detector?.co[27]].join('/');
+    if (darkKey !== this.darkKey) {
+      this.darkKey = darkKey;
+      this.dark.fill(NaN);
+    }
     const capacity = Math.max(0, CAPACITY - this.sources.length);
     let demand: number;
     // If the first draw is already too faint, a lower bound on the limit
@@ -228,7 +245,7 @@ export class ClusterFrame {
         const s = this.sources[i]!;
         const x = s.center[0]-eye[0], y = s.center[1]-eye[1], z = s.center[2]-eye[2];
         const axis = (k: number) => rot[k]!*x + rot[k+1]!*y + rot[k+2]!*z;
-        const depth = -axis(6), radius = Math.max(...s.tidal);
+        const depth = -axis(6), radius = Math.max(s.tidal[0], s.tidal[1], s.tidal[2]);
         // Fade the scheduling margin beyond the tidal sphere. Crossing a
         // viewport edge must not reshuffle the limits of other clusters.
         const edge = Math.min(depth+radius, radius + (depth+radius)*camera.width/(2*focal)-Math.abs(axis(0)),
@@ -253,8 +270,15 @@ export class ClusterFrame {
             // At most one projected beam makes demand independent of the
             // luminosity function. Above its ceiling the expected count is zero.
             const cutoff = exact && beams > 1 ? lf.top : this.firstLight[i]!;
-            const front = this.integrate(s.center,x,y,z,range,near,limit,cutoff,corrected);
+            const held = this.dark, h = 4*i;
+            const mx = eye[0]!-held[h]!, my = eye[1]!-held[h+1]!, mz = eye[2]!-held[h+2]!;
+            const bound = limit * held[h+3]!;
+            const front = !exact && bound >= DARK_MARGIN * cutoff && mx*mx+my*my+mz*mz <= (DARK_TRAVEL*range)**2 ? bound
+              : this.integrate(s.center,x,y,z,range,near,limit,cutoff,corrected);
             if (typeof front === 'number') {
+              if (front !== bound && front >= DARK_MARGIN * cutoff) {
+                held[h] = eye[0]!; held[h+1] = eye[1]!; held[h+2] = eye[2]!; held[h+3] = front / limit;
+              }
               limit = front;
               if (beams > 1 && limit < lf.top) deferred = true;
             } else {

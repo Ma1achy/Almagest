@@ -471,6 +471,8 @@ function writePoint(writer: SplatBufferWriter, x: number, y: number, z: number,
 }
 
 const maxFieldStars = 76;
+/** Cells the renderer keeps, least recently seen dropped first. */
+export const HELD_CELLS = 8192;
 
 // Reusable SoA scratch buffer for baseStars generation (zero 24,000-object heap churn!)
 let baseStarScratchCap = 0;
@@ -524,7 +526,10 @@ function ensureBaseStarScratch(n: number): Float32Array {
 
 export interface PrefetchedStarfieldCell {
   key53: number;
+  /** One buffer may hold a whole batch: this cell is `bytes` long from `offset`. */
   buffer: ArrayBuffer;
+  offset?: number;
+  bytes?: number;
   /** Indices into the same modelKey's frozen anchors. -1 marks no young-cluster owner. */
   sourceAnchors?: ArrayBuffer;
 }
@@ -949,7 +954,7 @@ export class CameraStarfieldRefiner {
   private lastMemoWeightsRef: Float32Array | null = null;
   private lastMemoSourceAnchorsRef: Int32Array | undefined;
 
-  constructor(private readonly trackYoungAnchors = false, private readonly maxCachedCells = 4096,
+  constructor(private readonly trackYoungAnchors = false, private readonly maxCachedCells = HELD_CELLS,
     historyBytes = 24 << 20) {
     this.stars = new EditCache(historyBytes);
   }
@@ -981,15 +986,16 @@ export class CameraStarfieldRefiner {
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i]!;
       if (!this.cellCache.has(e.key53)) {
+        const bytes = e.bytes ?? e.buffer.byteLength;
         let sourceAnchors: Int32Array | undefined;
-        if (e.buffer.byteLength % RADIATIVE_SPLAT_3D_BYTES !== 0) throw new Error('Truncated worker splat block');
-        if (this.trackYoungAnchors && e.buffer.byteLength !== 0) {
-          const n = e.buffer.byteLength / (RADIATIVE_SPLAT_3D_FLOATS * Float32Array.BYTES_PER_ELEMENT);
+        if (bytes % RADIATIVE_SPLAT_3D_BYTES !== 0) throw new Error('Truncated worker splat block');
+        if (this.trackYoungAnchors && bytes !== 0) {
+          const n = bytes / (RADIATIVE_SPLAT_3D_FLOATS * Float32Array.BYTES_PER_ELEMENT);
           if (!Number.isInteger(n) || e.sourceAnchors?.byteLength !== n * Int32Array.BYTES_PER_ELEMENT) continue;
           sourceAnchors = new Int32Array(e.sourceAnchors);
           if (sourceAnchors.some(id => id !== -1 && this.ctx?.anchors[id]?.kind !== 1)) continue;
         }
-        this.insertCache(e.key53, new Float32Array(e.buffer), sourceAnchors);
+        this.insertCache(e.key53, bytes ? new Float32Array(e.buffer, e.offset ?? 0, bytes / 4) : EMPTY_CELL_F32, sourceAnchors);
         added++;
       }
     }
@@ -998,16 +1004,17 @@ export class CameraStarfieldRefiner {
 
   /**
    * Off-thread Web Worker helper: generate up to `maxNewCells` octree cells along `camera` + velocity lookahead
-   * that are not yet in `knownKeys`, returning raw transferable `ArrayBuffer`s.
+   * that are not yet in `known`, returning raw transferable `ArrayBuffer`s. `known` gains every cell met.
    */
   generatePrefetchCellsForPoses(
     poses: readonly CameraState[],
-    knownKeys: ReadonlySet<number>,
+    known: Set<number>,
     maxNewCells = 36,
+    shard = 0,
+    shards = 1,
   ): PrefetchedStarfieldCell[] {
     const out: PrefetchedStarfieldCell[] = [];
     if (!this.ctx || poses.length === 0) return out;
-    const seen = new Set<number>(knownKeys);
 
     for (let pIdx = 0; pIdx < poses.length && out.length < maxNewCells; pIdx++) {
       const camera = poses[pIdx]!;
@@ -1017,7 +1024,7 @@ export class CameraStarfieldRefiner {
       const r22 = rCam[8] ?? 1;
 
       const focalPx = cameraFocalPx(camera);
-      const [eyeX,eyeY,eyeZ] = cameraFrame(camera).eye;
+      const { eye: [eyeX, eyeY, eyeZ], origin: [origX, origY, origZ], shift } = cameraFrame(camera);
       const nearClip = Math.max(camera.nearClip ?? .012,1.5e-4);
       const fwdX = -r20;
       const fwdY = -r21;
@@ -1070,9 +1077,22 @@ export class CameraStarfieldRefiner {
             const by = Math.max(iy * cs - lFy, 0.0, lFy - (iy + 1) * cs);
             const bz = Math.max(iz * cs - lFz, 0.0, lFz - (iz + 1) * cs);
             if (bx * bx + by * by + bz * bz >= (cellReach(lt.level) * cs) ** 2) continue;
+            if (((ix + iy + iz) % shards + shards) % shards !== shard) continue;
+            // The frame's own viewport test, a little wider for a bent path.
+            const vx = (ix + .5) * cs - origX, vy = (iy + .5) * cs - origY, vz = (iz + .5) * cs - origZ;
+            const radius = (lt.level >= binaryLevel ? .897 : .867) * cs;
+            const depth = shift - r20 * vx - r21 * vy - r22 * vz;
+            if (depth + radius <= nearClip) continue;
+            if (depth > radius + nearClip) {
+              const pad = 1.5 * radius * focalPx / Math.max(depth - radius, nearClip) + 40, k = focalPx / depth;
+              if (Math.abs(rCam[0]! * vx + rCam[1]! * vy + rCam[2]! * vz) * k > camera.width / 2 + pad ||
+                Math.abs(rCam[3]! * vx + rCam[4]! * vy + rCam[5]! * vz) * k > camera.height / 2 + pad) continue;
+            }
             const key53 = encodeCellKey53(lt.level, ix, iy, iz);
-            if (seen.has(key53)) continue;
-            seen.add(key53);
+            // Move a cell still in view to the young end.
+            const held = known.delete(key53);
+            known.add(key53);
+            if (held) continue;
             const { block, sourceAnchors } = this.getOrGenerateOctreeCell(lt.level, ix, iy, iz, cs);
             const copy = new Float32Array(new ArrayBuffer(block.byteLength));
             copySplatRecords(copy, 0, block, block.length / RADIATIVE_SPLAT_3D_FLOATS);
@@ -1081,15 +1101,6 @@ export class CameraStarfieldRefiner {
           }
         }
       }
-    }
-    return out;
-  }
-
-  getCachedKeyList(maxKeys = 3000): number[] {
-    const out: number[] = [];
-    for (const k of this.cellCache.keys()) {
-      out.push(k);
-      if (out.length >= maxKeys) break;
     }
     return out;
   }

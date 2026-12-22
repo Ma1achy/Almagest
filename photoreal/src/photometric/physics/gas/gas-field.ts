@@ -769,9 +769,10 @@ export function bubbleFactor(b: Bubble | null, x: number, y: number, z: number) 
   // of the longest semiaxis. The smoothstep has a minimum width of 1e-6.
   const outside = Math.max(b.radius, b.north, b.south) + Math.max(b.shell, 1e-6);
   if (Math.abs(dx) > outside || Math.abs(dy) > outside || Math.abs(dz) > outside) return 1;
-  const q = Math.hypot(Math.hypot(dx, dy) / b.radius, dz / (dz > 0 ? b.north : b.south));
+  const plane = dx * dx + dy * dy, h = dz / (dz > 0 ? b.north : b.south);
+  const q = Math.sqrt(plane / (b.radius * b.radius) + h * h);
   if (!q) return 0;
-  const offset = Math.hypot(dx, dy, dz) * (1 - 1 / q);
+  const offset = Math.sqrt(plane + dz * dz) * (1 - 1 / q);
   return smoothstep01(-b.shell / 2, b.shell / 2, offset);
 }
 
@@ -792,7 +793,7 @@ function layerDensity(a: Layer, b: Layer, blend: number, height: number, sigma: 
 function density(t: GasFieldTables, ctx: GalaxyStructureContext, x: number, y: number, z: number,
   phase?: Phase, bubble?: Bubble | null, radius = Math.hypot(x, y)) {
   const r = radius * t.kpcPerUnit, phi = Math.atan2(y, x);
-  const height = Math.abs(z - evalYoungMidplaneZ(ctx, radius, phi)) * t.kpcPerUnit * 1000;
+  const height = Math.abs(z - evalYoungMidplaneZ(ctx, radius, phi, x, y)) * t.kpcPerUnit * 1000;
   const v = verticalPair(t.vertical, r), pair = radialPair(t, r);
   // atan2 is already within half a turn. Share both interpolation
   // coordinates across the atomic, molecular and dust carrier fields.
