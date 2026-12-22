@@ -45,7 +45,12 @@ const lfWeights = (() => {
   return Float64Array.from({ length: bins }, (_, i) => sampleStarPowerLawLf((i + 0.5) / bins, 10) / peak);
 })();
 const totalWeight = lfWeights.reduce((sum, l) => sum + l, 0);
+let lastMoment = { resolvedLight: NaN, value: 0 };
 export function unresolvedMoment(resolvedLight: number): number {
+  if (lastMoment.resolvedLight !== resolvedLight) lastMoment = { resolvedLight, value: tailMoment(resolvedLight) };
+  return lastMoment.value;
+}
+function tailMoment(resolvedLight: number): number {
   let remaining = totalWeight * (1 - resolvedLight);
   let first = 0,
     second = 0;

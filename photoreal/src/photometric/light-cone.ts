@@ -64,9 +64,10 @@ function sampleRun(slice: number, i: number, start: number, end: number, n: numb
   const held = runs[slice]!.get(i);
   if (held && held.first <= start && end <= held.last) return held;
   // Pad only a run the view is sliding along; a jump pays the plain range.
+  // Pad only the side it slides towards.
   const pad = held && held.first <= end + 1 && start <= held.last + 1 ? end - start + 1 : 0;
-  const first = start - pad,
-    last = end + pad;
+  const first = held && start < held.first ? start - pad : start,
+    last = held && end > held.last ? end + pad : end;
   const { radius: R, chi, indices } = cone[slice]!;
   const offsets = new Int32Array(last - first + 2);
   // Carry the cells this run shares with the last one, in one block.

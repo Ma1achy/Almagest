@@ -66,8 +66,33 @@ export type StellarPackets = Pick<GeneratedSplatBuffers, 'splats' | 'count'> & {
 // A cone's view frustum: the pivot, the apex distance in front of it along
 // the third camera row, and the rotation (cameraFrame, cameraRotationMatrix).
 type Frame = { origin: readonly number[]; shift: number; r: ArrayLike<number> };
-type Cone = { wx: number; wy: number; records: Float32Array; frame: Frame };
+type Cone = { wx: number; wy: number; records: Float32Array; frame: Frame; blocks?: Float64Array };
 export type StellarCones = { pose: string; cones: Cone[] };
+/** One LF bin's list to rebuild ahead of the view. */
+export type StellarRefill = { bin: number; wx: number; wy: number; frame: Frame };
+
+// Bounding spheres of each run of BLOCK records. A list keeps catalogue
+// order, which follows the density tree, so runs are compact.
+const BLOCK = 64;
+function blocksOf(cone: Pick<Cone, 'records' | 'blocks'>): Float64Array {
+  if (cone.blocks) return cone.blocks;
+  const q = cone.records, n = q.length / stride;
+  const out = new Float64Array(4 * Math.ceil(n / BLOCK));
+  for (let k = 0, o = 0; k < n; k += BLOCK, o += 4) {
+    const end = Math.min(n, k + BLOCK) * stride;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let i = k * stride; i < end; i += stride) {
+      const x = q[i]! + q[i + 8]!, y = q[i + 1]! + q[i + 9]!, z = q[i + 2]! + q[i + 10]!;
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+    const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+    out[o] = (x0 + x1) / 2; out[o + 1] = (y0 + y1) / 2; out[o + 2] = (z0 + z1) / 2;
+    out[o + 3] = Math.sqrt(dx * dx + dy * dy + dz * dz) / 2;
+  }
+  return cone.blocks = out;
+}
 
 function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) {
   const s = data.splats,
@@ -164,6 +189,8 @@ export class StellarField {
   private superset = new Float32Array(0);
   // Frames left before an LF bin too crowded for a wider list tries again.
   private crowded = new Int32Array(fieldLF(0).length);
+  // Part of such a bin: enough of it in view proves the rest cannot be drawn.
+  private crowd: (Pick<Cone, 'records' | 'blocks'> | undefined)[] = [];
   // Remaining first moment and RMS in units of the original SSP.
   residual = 1;
   readonly fades = new Float64Array(fieldLF(0).length);
@@ -314,6 +341,7 @@ export class StellarField {
       this.extentOf = undefined;
       this.cones = [];
       this.crowded.fill(0);
+      this.crowd = [];
       this.data = data;
     }
     this.residual = 1;
@@ -358,14 +386,47 @@ export class StellarField {
         const s = this.records,
           u = new Uint32Array(s.buffer);
         // Filter a complete cached list by this frustum, in its order.
-        const filter = (q: Float32Array) => {
+        const [ox, oy, oz] = origin as [number, number, number];
+        const [r0, r1, r2, r3, r4, r5, r6, r7, r8] = r as unknown as
+          [number, number, number, number, number, number, number, number, number];
+        // Each edge plane's distance function changes by at most these
+        // factors per unit length: whole blocks are in, out, or undecided.
+        const sx = Math.sqrt(1 + wx * wx) * (1 + 1e-9), sy = Math.sqrt(1 + wy * wy) * (1 + 1e-9);
+        const place = (m: Float64Array, o: number) => {
+          const x = m[o]! - ox, y = m[o + 1]! - oy, z = m[o + 2]! - oz, radius = m[o + 3]!;
+          const distance = shift - x * r6 - y * r7 - z * r8;
+          const slack = 1e-12 * (Math.abs(shift) + Math.abs(x) + Math.abs(y) + Math.abs(z));
+          const ix = wx * distance - Math.abs(x * r0 + y * r1 + z * r2);
+          const iy = wy * distance - Math.abs(x * r3 + y * r4 + z * r5);
+          const ax = radius * sx + slack, ay = radius * sy + slack;
+          return ix < -ax || iy < -ay ? -1 : ix > ax && iy > ay ? 1 : 0;
+        };
+        // A list too long to draw is dropped whole. Prove that from any
+        // stars known to be in view, before copying or generating one.
+        const full = (list: Pick<Cone, 'records' | 'blocks'> | undefined) => {
+          if (!list) return false;
+          const m = blocksOf(list), n = list.records.length / stride, room = FIELD_CAP - count;
+          if (n < room) return false;
+          let sure = 0;
+          for (let k = 0, o = 0; k < n && sure < room; k += BLOCK, o += 4)
+            if (place(m, o) > 0) sure += Math.min(BLOCK, n - k);
+          return sure >= room;
+        };
+        const filter = (list: Cone) => {
+          const q = list.records, m = blocksOf(list);
           const words = new Uint32Array(q.buffer, q.byteOffset, q.length);
-          const [ox, oy, oz] = origin as [number, number, number];
-          const [r0, r1, r2, r3, r4, r5, r6, r7, r8] = r as unknown as
-            [number, number, number, number, number, number, number, number, number];
-          const room = FIELD_CAP * stride, end = q.length;
+          const room = FIELD_CAP * stride, last = q.length;
           let to = count * stride;
-          for (let i = 0; i < end && to < room; i += stride) {
+          for (let start = 0, o = 0; start < last && to < room; start += BLOCK * stride, o += 4) {
+          const end = Math.min(last, start + BLOCK * stride), where = place(m, o);
+          if (where < 0) continue;
+          if (where > 0) {
+            const stop = Math.min(end, start + room - to);
+            u.set(words.subarray(start, stop), to);
+            to += stop - start;
+            continue;
+          }
+          for (let i = start; i < end && to < room; i += stride) {
             const x = q[i]! + q[i + 8]! - ox,
               y = q[i + 1]! + q[i + 9]! - oy,
               z = q[i + 2]! + q[i + 10]! - oz;
@@ -381,16 +442,19 @@ export class StellarField {
               u[to + 3] = words[j + 3]!;
             }
           }
+          }
           count = to / stride;
         };
         // A cached list covers any frustum inside its own: an optical
         // change or a small camera move filters it instead of a traversal.
         let cone = this.cones[b];
-        if (cone && covers(cone, origin, shift, r, wx, wy, this.box(data, lf))) filter(cone.records);
+        if (!prefetch && (full(cone) || full(this.crowd[b]))) count = FIELD_CAP;
+        else if (cone && covers(cone, origin, shift, r, wx, wy, this.box(data, lf))) filter(cone);
         else if (prefetch || this.crowded[b]! > 0) {
           if (!prefetch) this.crowded[b]!--;
           count = this.generate(data, lf, b, origin, shift, r, wx, wy, s, count, FIELD_CAP);
           if (count < FIELD_CAP) this.cones[b] = { wx, wy, frame, records: s.slice(begin * stride, count * stride) };
+          else if (!prefetch) this.crowd[b] = { records: s.slice(begin * stride, count * stride) };
         } else {
           // Build one wider list for this and the next few poses.
           const gx = wx * (1 + REUSE_MARGIN),
@@ -399,10 +463,12 @@ export class StellarField {
           const n = this.generate(data, lf, b, origin, shift, r, gx, gy, this.superset, 0, SUPERSET_CAP);
           if (n < SUPERSET_CAP) {
             cone = this.cones[b] = { wx: gx, wy: gy, frame, records: this.superset.slice(0, n * stride) };
-            filter(cone.records);
+            this.crowd[b] = undefined;
+            filter(cone);
           } else {
             // Too crowded to widen: traverse this frustum for a while.
             this.crowded[b] = 30;
+            this.crowd[b] = { records: this.superset.slice() };
             count = this.generate(data, lf, b, origin, shift, r, wx, wy, s, count, FIELD_CAP);
             if (count < FIELD_CAP) this.cones[b] = { wx, wy, frame, records: s.slice(begin * stride, count * stride) };
           }
