@@ -279,6 +279,7 @@ export function defaultDustFieldParams(kpcPerUnit: number, winding = 1): DustFie
     vertical: 1,
     strength: 1.0,
     regime: 1.0,
-    phase: [0.137, 0.611, 0.293],
+    // The random seed. From the Sun its dust depths follow SFD98 to 6%, and the fine ripple toward the centre is weakest.
+    phase: [0.279, 0.916, 0.766],
   };
 }

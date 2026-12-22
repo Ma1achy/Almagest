@@ -1,4 +1,4 @@
-// Real-GPU parity for the GAMER dust field: gamer_hash and gamer_noise rely on
+// Real-GPU parity for the GAMER dust field: gamer_noise relies on
 // u32 wrap-around, which the WGSL interpreter in the unit suite cannot run.
 // Evaluates every band's gamer_sum and dust_field on the GPU at random points and
 // footprints and compares with the CPU twin (physics/dust/gamer.ts).
