@@ -16,7 +16,7 @@ const ctx = copy.getContext('2d', { willReadFrequently: true })
 const halton = (i, b) => { let f = 1, x = 0; for (let n = i; n > 0; n = Math.floor(n / b)) { f /= b; x += f * (n % b) } return x }
 
 // ------------------------------------------------------------ scene and cameras
-const VIEWS = { sun: ['sun', 26], arm: ['arm', 26], disc: ['disc', 26], disc60: ['disc', 60], edge: ['edge', 26], face: ['face', 26], i60: ['i60', 26], triple: ['triple', 26], antennae: ['antennae', 26], minor: ['minor', 26] }
+const VIEWS = { close: ['close', 26], sun: ['sun', 26], arm: ['arm', 26], disc: ['disc', 26], disc60: ['disc', 60], edge: ['edge', 26], face: ['face', 26], i60: ['i60', 26], triple: ['triple', 26], antennae: ['antennae', 26], minor: ['minor', 26] }
 const [sceneId, anchorPose] = VIEWS[args.view]
 const def = scen.SCENES.find(s => s.id === sceneId)
 v.setPreset(def.preset)

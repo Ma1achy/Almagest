@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cameraFocalPx, cameraRotationMatrix, defaultCamera, toUnifiedPinholeCamera } from '../../src/rosse-core/camera';
-import { CLOSURE_DEFAULTS, closureAge, extrapolateCamera, pageJoins } from '../../src/photometric/volume/closure';
+import { CLOSURE_DEFAULTS, closureAge, extrapolateCamera, pageJoins, sceneReach } from '../../src/photometric/volume/closure';
 
 const at = (n: number) => { const c = defaultCamera(1200, 800); c.azDeg += n * 0.5; c.zoom *= 1.003 ** n; c.panGal[0] += n * 0.01; return c; };
 const near = (a: ArrayLike<number>, b: ArrayLike<number>) => { for (let i = 0; i < a.length; i++) expect(a[i]).toBeCloseTo(b[i]!, 6); };
@@ -34,6 +34,12 @@ describe('closure pages', () => {
     expect(j.cuts[0]! - j.cuts[2]!).toBeCloseTo(0.2, 9);
     near(pageJoins(c, [disc(side)], 0.1).plane, view);
     near(pageJoins(c, [disc(tip), disc(tip, view)], 0.1).plane, view); // two discs apart
+  });
+  it('reaches the light of every disc of a scene', () => {
+    const c = at(0); c.panGal = [0, 0, 0];
+    const disc = (x: number, scale: number) => ({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale, centre: [x, 0, 0] });
+    expect(sceneReach(c, [disc(0, 1), disc(3, 0.5)])).toBeCloseTo(8 * Math.sqrt(3), 6);
+    expect(sceneReach(c, [disc(20, 1)])).toBeGreaterThanOrEqual(28);
   });
   it('is on for distant cameras only', () => { expect(CLOSURE_DEFAULTS.on).toBe(true); expect(CLOSURE_DEFAULTS.inside).toBe(false); });
 });

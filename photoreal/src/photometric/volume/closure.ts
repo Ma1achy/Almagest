@@ -6,6 +6,9 @@
  * slice a frame, for the camera predicted at the middle of its use, so a
  * frame pays a small fixed part of a march. Shaders: dust-closure*.wgsl.
  *
+ * Storing light and opacity per depth segment of each ray for reuse from new
+ * views follows volumetric depth images (Frey, Sadlo and Ertl 2013).
+ *
  * Inside a galaxy near dust outruns any page, so the part of each ray within
  * `near` of the page's eye is marched every frame and only the rest is read.
  */
@@ -15,8 +18,8 @@ const PLANES = 4;            // depth segments (dust-closure.wgsl CL_K)
 const POINTS = 32;           // jitter points in the uniform
 const CUTS = [1.4, 0, -1.4]; // planes facing the page's camera, scene units about its origin, front first: for a disc seen edge-on
 const RIM = 6;               // inside: joins in equal ratios from `near` to here
-const NEAR = -60, FAR = 60;  // axial range about the origin
 const DEPTH = 4;             // half-depth of the content, for what the page covers
+const BOX = 8;               // half-width of a galaxy's box in its own units (dust-volume.ts): light lies no deeper
 const LIGHT = 1e-3;          // store scale of the light (rgba16float)
 const HISTORY = 8;
 const MAX_LEAD = 6;          // most frames a page's light, and the fade from the page before, take
@@ -131,6 +134,12 @@ export function pageJoins(camera: CameraState, discs: readonly Disc[], slab: num
     if (flat && dot(n, axis) > 0.15 + Math.hypot(camera.width, camera.height) / (2 * cameraFocalPx(camera))) return { plane: n, cuts: [1, 0, -1].map(j => at + j * slab * d.scale) };
   }
   return { plane: axis, cuts: CUTS };
+}
+
+/** Greatest distance along any view of light from the camera's origin. */
+export function sceneReach(camera: CameraState, discs: readonly Disc[]): number {
+  const o = cameraFrame(camera).origin;
+  return Math.max(DEPTH, ...(discs.length ? discs : [{ scale: 1, centre: [0, 0, 0] }]).map(d => Math.hypot(...d.centre.map((x, i) => x - o[i]!)) + Math.sqrt(3) * BOX * d.scale));
 }
 
 interface Page {
@@ -261,7 +270,7 @@ export class ClosurePages {
   get bytes(): number { return 2 * PLANES * this.pw * this.ph * 12 + 3 * this.w * this.h * 16; }
 
   /** The scene, bands or camera jumped: nothing held describes them. */
-  reset(): void { this.front.camera = this.back.camera = null; this.old = null; this.history = []; }
+  reset(): void { this.front.camera = this.back.camera = null; this.old = null; this.history = []; this.moving = false; }
 
   private cameraRow(c: CameraState, origin: readonly number[], margin: number, scale = 1): number[] {
     const r = cameraRotationMatrix(c), f = cameraFrame(c);
@@ -274,7 +283,8 @@ export class ClosurePages {
     f.set(this.cameraRow(now, origin, 0)); f.set(this.cameraRow(p.camera!, origin, this.options.margin, p.scale), 16);
     const R = distant(p.camera!) ? 0 : this.options.near;
     f.set(R ? [1, 2, 3].map(i => R * (RIM / R) ** (i / PLANES)) : p.cuts, 32); f[35] = R;
-    f.set([R ? 1e-5 : NEAR, R ? 40 : FAR, +((R > 0 || p.slices > 1 && p.slices < SHORT) && p.points < 4), LIGHT, this.pw, this.ph, DEPTH, this.options.meanDepth ? 1 : 0, ...p.need, obs[36]!, obs[37]!, obs[38]!, obs[29]!], 36);
+    const reach = R ? 0 : sceneReach(p.camera!, this.discs);
+    f.set([R ? 1e-5 : -reach, R ? 40 : reach, +((R > 0 || p.slices > 1 && p.slices < SHORT) && p.points < 4), LIGHT, this.pw, this.ph, DEPTH, this.options.meanDepth ? 1 : 0, ...p.need, obs[36]!, obs[37]!, obs[38]!, obs[29]!], 36);
     new Uint32Array(f.buffer).set([slice, p.slices, 0, p.points], 52);
     f.set(p.plane, 56); f[59] = this.options.smooth; f.set(this.jitter, 60); f[63] = old;
     this.dev.queue.writeBuffer(to.u, 0, f);
@@ -357,7 +367,9 @@ export class ClosurePages {
         // A page is shown while the next is marched, `span` frames: its camera is the one in the middle of them.
         const span = Math.round(Math.min(o.maxFrames, Math.max(o.minFrames, 1 / Math.max(speed, 1e-9))));
         // The first page of a move takes half as long: the one shown meanwhile was not made for it.
-        const total = this.moving ? span : Math.max(1, Math.round(span / 2));
+        // And no longer than the one shown will last: past that a whole page is marched at once.
+        const left = Math.floor((1 - closureAge(this.front.camera, camera, o, this.axes)) / Math.max(speed, 1e-9));
+        const total = Math.max(1, Math.min(this.moving ? span : Math.round(span / 2), left));
         // Its first frames march only its light, and leave the page before it readable to fade from.
         const lead = distant(camera) && total >= 8 ? Math.min(MAX_LEAD, Math.round(total / 8)) : 0, slices = total - lead;
         const points = Math.min(o.maxPoints, Math.max(1, Math.round(slices * o.share)));

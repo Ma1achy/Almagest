@@ -62,7 +62,7 @@ fn cl_mean(gid: vec2u, first: u32, n: u32, origin: vec3f, part: u32) {
     cl_od[j] = select(max(0.0, -log(max(T[j], 1e-30)) / kv), T[j], cl.size.w > 0.5);
     cl_dist[j] = select(1e30, M[j].y / max(M[j].x, 1e-30), M[j].x > 0.0);
     // A weight lost to rounding must not send the reader outside the content.
-    if (cl.cuts.w <= 0.0 && M[j].x > 0.0) { cl_dist[j] = clamp(cl_dist[j], -cl.size.z, cl.size.z); }
+    if (cl.cuts.w <= 0.0 && M[j].x > 0.0) { cl_dist[j] = clamp(cl_dist[j], cl.lim.x, cl.lim.y); }
   }
 }
 
