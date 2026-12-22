@@ -127,8 +127,8 @@ async function pipeline(code, entryPoint, layout = 'auto') {
 }
 const V = GPUShaderStage.COMPUTE
 const ub = (n, data) => { const b = dev.createBuffer({ size: n, usage: 72 }); if (data) q.writeBuffer(b, 0, data); return b }
-const arr = (format, n) => dev.createTexture({ size: [w, h, n], format, usage: 15 })
-const newSet = (n = 16) => ({ seg: arr('rgba32float', n), dist: arr('r32float', n), steps: n === 16 ? arr('r32uint', n) : null, n })
+const arr = (format, n, g = 1) => dev.createTexture({ size: [Math.ceil(w / g), Math.ceil(h / g), n], format, usage: 15 })
+const newSet = (n = 16, g = 1) => ({ seg: arr('rgba32float', n, g), dist: arr('r32float', n, g), steps: n === 16 ? arr('r32uint', n, g) : null, n, g })
 const storeA = (binding, format) => ({ binding, visibility: V, storageTexture: { access: 'write-only', format, viewDimension: '2d-array' } })
 const bufE = (binding, type) => ({ binding, visibility: V, buffer: { type } })
 const texE = (binding, sampleType, viewDimension) => ({ binding, visibility: V, texture: { sampleType, viewDimension } })
@@ -146,7 +146,7 @@ async function build(set, { first = 0, n = 16, filter = .03, flags = 1, cuts = t
   if (n > 64) throw Error('one dispatch holds 64')
   const rows = 2 * Math.max(1, Math.round(h / (16 + 2 * n) / 2)), BANDS = Math.ceil(h / rows)
   const f = new Float32Array(280), u = new Uint32Array(f.buffer)
-  f.set([...(inside ? eyeA : normalA), filter]); f.set(cuts ? radii : inside ? FULL.subarray(0, 15) : FULL.map(x => -x).subarray(0, 15), 4); u.set([0, n, flags | (inside ? 0 : 8), range], 20)
+  f.set([...(inside ? eyeA : normalA), filter]); f.set(cuts ? radii : inside ? FULL.subarray(0, 15) : FULL.map(x => -x).subarray(0, 15), 4); u.set([0, n, flags | (inside ? 0 : 8), range | set.g << 16], 20)
   for (let i = 0; i < n; i++) f.set([halton(first + i + 1, 5), halton(first + i + 1, 2), halton(first + i + 1, 3), 0], 24 + 4 * i)
   q.writeBuffer(ccB, 0, f)
   const view = t => t.createView({ dimension: '2d-array' })
@@ -177,10 +177,10 @@ const DEPTH = 1, CUBIC = 2, FRESHKNOT = 4, NEAREST = 8
 function camUniform(pose) {
   const u = new Float32Array(64); u.set(camRow(pose)); u.set(camRow(anchorCam), 16)
   u.set(inside ? radii : radii.map(x => x - planeAt), 32); u.set([...d.obsNow.subarray(36, 39), d.obsNow[29]], 48)
-  u.set([...LIM, inside ? 1 : 0, 0], 56); u.set([...normalA, inside ? 0 : 1], 60); return u
+  u.set([...LIM, inside ? 1 : 0, 1], 56); u.set([...normalA, inside ? 0 : 1], 60); return u
 }
 async function compose(pose, now, old, { G = 2, mask = 0, flags = DEPTH, tent = false } = {}) {
-  const u = camUniform(pose); new Uint32Array(u.buffer).set([G, mask, flags, 0], 52)
+  const u = camUniform(pose); u[59] = old.g; new Uint32Array(u.buffer).set([G, mask, flags, 0], 52)
   q.writeBuffer(comB, 0, u)
   const out = tent ? d.mean : d.half
   const e = dev.createCommandEncoder(); e.clearBuffer(missB)

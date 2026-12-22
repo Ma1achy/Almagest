@@ -8,7 +8,7 @@
 struct CcParams {
   centre: vec4f,             // xyz = cut centre, or plane normal (flag 8), w = field filter (fraction of the step)
   radii: array<vec4f, 4>,    // 15 interior cuts, ascending
-  phase: vec4u,              // x first point, y points, z flags (1: mean transmission, 2: no dust light, 4: march on behind opaque dust, 8: planes), w range (first segment | end segment << 8; 0 all)
+  phase: vec4u,              // x first point, y points, z flags (1: mean transmission, 2: no dust light, 4: march on behind opaque dust, 8: planes), w range (first segment | end segment << 8; 0 all) | grid step << 16 (march texels a stored ray covers along each axis; 0 is 1)
   jitter: array<vec4f, 64>,
 }
 @group(2) @binding(2) var<uniform> ccp: CcParams;
@@ -90,8 +90,9 @@ fn cc_point(g: vec2u, p: u32) -> vec3f {
 fn cc_ray(gid: vec2u, jit: vec3f) {
   let focal = obs.reserved0.y;
   m_jit = jit.x;
-  let xp = f32(gid.x) * 2.0 + 2.0 * jit.y;
-  let yp = f32(gid.y) * 2.0 + 2.0 * jit.z;
+  let px = 2.0 * f32(max(ccp.phase.w >> 16u, 1u));
+  let xp = (f32(gid.x) + jit.y) * px;
+  let yp = (f32(gid.y) + jit.z) * px;
   let d_v = vec3f((xp - obs.cam_r0.w) / focal, (yp - obs.cam_r1.w) / focal, -1.0);
   let d_len = length(d_v);
   let dir = vec3f(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
@@ -113,7 +114,7 @@ fn cc_ray(gid: vec2u, jit: vec3f) {
     ct[j] = select(near, max(near, (-qb + sqrt(max(q, 0.0))) / qa), q > 0.0);
   }
   ct[CC_K - 1u] = 1e30;
-  let seg_lo = ccp.phase.w & 255u; let seg_hi = ccp.phase.w >> 8u;
+  let seg_lo = ccp.phase.w & 255u; let seg_hi = (ccp.phase.w >> 8u) & 255u;
   let r0 = select(near, ct[max(seg_lo, 1u) - 1u], seg_lo > 0u);
   let r1 = select(1e20, ct[max(seg_hi, 1u) - 1u], seg_hi > 0u && seg_hi < CC_K);
   let k_ext = obs.k_ext_flags.xyz;

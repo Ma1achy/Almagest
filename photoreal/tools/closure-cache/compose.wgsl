@@ -6,7 +6,7 @@ struct P {
   radii: array<vec4f, 4>,
   k_ext: vec4f,       // w = flux_cfg.y (source area)
   cfg: vec4u,         // x group size (cached layers per 16), y mask, z flags, w unused
-  lim: vec4f,         // x near, y far (axial, rebased)
+  lim: vec4f,         // x near, y far (axial, rebased), z 1 inside, w march texels per stored ray along each axis
   plane: vec4f,       // xyz normal of planar cuts, w = 1 for planes, 0 for spheres about the anchor eye
 }
 @group(0) @binding(0) var<uniform> u: P;
@@ -37,14 +37,14 @@ fn project(p: vec3f) -> vec3f {
   let q = p - u.old.eye.xyz;
   let z = u.old.eye.w - dot(q, u.old.r2.xyz);
   let a = vec2f(u.old.r0.w, u.old.r1.w) + u.old.r2.w * vec2f(dot(q, u.old.r0.xyz), dot(q, u.old.r1.xyz)) / max(z, 1e-9);
-  let h = 0.5 * a - 0.5;
+  let h = 0.5 * a / u.lim.w - 0.5;
   let n = round(h);
   return vec3f(select(h, n, abs(h - n) < vec2f(2e-3)), z);
 }
 struct Ray { o: vec3f, d: vec3f }
 // The renderer's own parametrisation: a point near the content plus axial depth, precise for a distant eye.
-fn ray(c: Cam, h: vec2f) -> Ray {
-  let a = (2.0 * h + 1.0 - vec2f(c.r0.w, c.r1.w)) / c.r2.w;
+fn ray(c: Cam, h: vec2f, step: f32) -> Ray {
+  let a = ((2.0 * h + 1.0) * step - vec2f(c.r0.w, c.r1.w)) / c.r2.w;
   let s = c.r0.xyz * a.x + c.r1.xyz * a.y;
   return Ray(c.eye.xyz + s * c.eye.w, s - c.r2.xyz);
 }
@@ -71,7 +71,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let dims = vec2i(textureDimensions(out_t));
   let g = vec2i(id.xy);
   if (any(g >= dims)) { return; }
-  let now = ray(u.now, vec2f(g));
+  let now = ray(u.now, vec2f(g), 1.0);
   let o = now.o; let d = now.d; let dl = length(d);
   let G = u.cfg.x;
   var E = vec3f(0.0);
@@ -80,6 +80,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   var pos: array<f32, 16>;
   var wid: array<f32, 16>;
   var n = 0u;
+  let odims = vec2i(textureDimensions(old_seg));
   let old_knots = (u.cfg.z & F_FRESHKNOT) == 0u;
   for (var k = 0u; k * G < 16u; k++) {
     let s0 = cut(o, d, k * G);
@@ -90,19 +91,19 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
       var h = project(o + d * s);
       if ((u.cfg.z & F_DEPTH) != 0u) {
         for (var it = 0; it < 3; it++) {
-          let q = clamp(vec2i(round(h.xy)), vec2i(0), dims - 1);
+          let q = clamp(vec2i(round(h.xy)), vec2i(0), odims - 1);
           let r = textureLoad(old_dist, q, k, 0).x;
           if (r > 1e29) { break; }
-          let a = ray(u.old, vec2f(q));
+          let a = ray(u.old, vec2f(q), u.lim.w);
           s = clamp(dot(a.o + a.d * r - o, d) / (dl * dl), s0, max(s1, s0));
           h = project(o + d * s);
         }
       }
-      if (h.z <= 0.0 || any(h.xy < vec2f(-0.5)) || any(h.xy > vec2f(dims) - 0.5)) {
+      if (h.z <= 0.0 || any(h.xy < vec2f(-0.5)) || any(h.xy > vec2f(odims) - 0.5)) {
         cached = false;
         atomicAdd(&miss[k], 1u);
       } else {
-        let c = fetch(h.xy, i32(k), dims);
+        let c = fetch(h.xy, i32(k), odims);
         E += tr * c.xyz;
         tr *= exp(-u.k_ext.xyz * c.w);
         if (old_knots) { tau[n] = c.w; pos[n] = s; wid[n] = max(min(s - s0, s1 - s), 0.0); n += 1u; }
