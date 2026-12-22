@@ -26,5 +26,5 @@ describe('closure pages', () => {
     expect(closureAge(a, a, o)).toBe(0);
     expect(edge).toBeGreaterThanOrEqual(face);
   });
-  it('is off unless asked for', () => expect(CLOSURE_DEFAULTS.on).toBe(false));
+  it('is on for distant cameras only', () => { expect(CLOSURE_DEFAULTS.on).toBe(true); expect(CLOSURE_DEFAULTS.inside).toBe(false); });
 });

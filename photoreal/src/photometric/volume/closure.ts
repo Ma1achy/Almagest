@@ -23,6 +23,8 @@ const STILL = 16;            // frames a held camera takes to prepare its page
 
 export interface ClosureOptions {
   on: boolean;
+  /** Also use pages inside a galaxy. Off until they match a corrected reference there. */
+  inside: boolean;
   /** Frames a page takes to march, and is then shown for. */
   minFrames: number;
   maxFrames: number;
@@ -41,7 +43,7 @@ export interface ClosureOptions {
   margin: number;
 }
 export const CLOSURE_DEFAULTS: ClosureOptions = {
-  on: false, minFrames: 2, maxFrames: 64, share: 1 / 56, maxPoints: 16, maxTurnDeg: 8, maxZoom: 0.15, margin: 96, near: 0.35, maxTravel: 0.05, meanDepth: false,
+  on: true, inside: false, minFrames: 2, maxFrames: 64, share: 1 / 56, maxPoints: 16, maxTurnDeg: 8, maxZoom: 0.15, margin: 96, near: 0.35, maxTravel: 0.05, meanDepth: false,
 };
 
 type Quat = [number, number, number, number];
@@ -76,8 +78,8 @@ export function extrapolateCamera(a: CameraState, b: CameraState, n: number): Ca
 }
 
 const distant = (c: CameraState) => { const f = cameraFrame(c); return f.shift === f.axial; };
-/** The camera uses pages: distant, or well inside; not on the way between the two parametrisations. */
-const usable = (c: CameraState) => distant(c) || cameraFrame(c).shift === 0;
+/** The camera uses pages: distant, or (with `inside`) well inside; not on the way between the two parametrisations. */
+const usable = (c: CameraState, o: ClosureOptions) => distant(c) || (o.inside && cameraFrame(c).shift === 0);
 
 /** Turn of the view axis and change of image scale between two cameras, as a fraction of what a page allows. */
 export function closureAge(a: CameraState, b: CameraState, o: ClosureOptions, axes: readonly (readonly number[])[] = []): number {
@@ -276,7 +278,7 @@ export class ClosurePages {
   frame(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, key: string, vt: GPUBindGroup, froxelBg: GPUBindGroup, froxel: GPUTexture, fillBg: GPUBindGroup, nearBg: GPUBindGroup,
     timestampWrites?: GPUComputePassTimestampWrites): boolean {
     const o = this.options, last = this.history.at(-1), first = this.history[0];
-    if (!last || !first || !usable(camera) || last.width !== camera.width || last.height !== camera.height) { this.reset(); this.note(camera); return false; }
+    if (!last || !first || !usable(camera, o) || last.width !== camera.width || last.height !== camera.height) { this.reset(); this.note(camera); return false; }
     const jump = closureAge(last, camera, o, this.axes);
     const before = this.history.length;
     this.note(camera);
@@ -344,7 +346,7 @@ export class ClosurePages {
 
   /** A held camera has a page of its own, so the next move starts without a whole march. */
   ready(camera: CameraState, key: string): boolean {
-    return !usable(camera) || (this.front.key === key && !!this.front.camera && closureAge(this.front.camera, camera, this.options, this.axes) < 0.05);
+    return !usable(camera, this.options) || (this.front.key === key && !!this.front.camera && closureAge(this.front.camera, camera, this.options, this.axes) < 0.05);
   }
   /** March a slice of the held camera's page, once its own mean is whole. */
   still(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, key: string, vt: GPUBindGroup): void {
