@@ -224,16 +224,19 @@ Disagreements that stand:
   Our spectrum (Bisschoff et al. 2019) is 10 times theirs at 0.1 GeV, 2.7 at
   1 GeV and equal at 35 GeV. No detector sees that gap directly: Voyager stops
   near 80 MeV, and at Earth the Sun holds these particles back. The evidence
-  conflicts: Fermi's local emissivity wants the fewer electrons, but with them
+  conflicts. At 93 MeV pion decay plus bremsstrahlung is 1.48e-24 MeV/s/sr per
+  atom with ours and 0.72 with Casandjian's, against 0.82 measured, though that
+  paper calls its low-energy electrons poorly constrained. But with them
   the 408 MHz sky at the pole is 6 K, not 10-15 K, for this field and halo.
   Nothing was changed. The choice belongs to stage 3, with the field.
 - **Hot gas is 6 times too faint over the galaxy; its lines are no longer
   missing.** At the local halo's 2.2e6 K the table gives 1.08 times the
   emissivity implied by Henley & Shelton's brightness and emission measure,
   with the scene's abundances and nothing adjusted (0.78 with Asplund 2021
-  solar, 1.28 with Anders & Grevesse 1989). They fitted that emission measure
-  with a plasma model of the same family, so this checks our table and units,
-  not the sky. What remains is geometry: only the local layer is counted, with
+  solar). Like for like it is 1.28: they fitted the emission measure with a
+  Raymond & Smith plasma at Anders & Grevesse abundances. So agreement is good
+  to about 30 %, and it checks our table and units, not the sky. Iron is 17 %
+  of this light, and CHIANTI's iron is 7 times fainter at this temperature. What remains is geometry: only the local layer is counted, with
   no bulge and no bubbles.
 - **The falling disc is not a fit.** It was tried as a bracket and happens to
   match; choosing it for that reason would be tuning.
@@ -253,7 +256,7 @@ branch is a pipeline constant.
 
 | | Stage | Gives | Added march cost |
 |---|---|---|---|
-| 1 | Fill `k_ext` from `channelTransport`, and dust and free-free emission from a band average that is still to be written (`channelTransport` returns extinction only); any centre and width | 912 A to centimetre waves, continuous; free-free and dust sky | none: coefficients only |
+| 1 | Fill `k_ext` from `channelTransport`, and dust and free-free emission from the band average; any centre and width | 912 A to centimetre waves, continuous; free-free and dust sky | none: coefficients only |
 | 2 | Extinction terms: gas, free-free, vacuum; rescaled thresholds | soft X-ray and extreme UV shadows, MHz wall, PeV horizon | 1 radial table read (2 loads and a mix), ~9 multiply-adds |
 | 3 | Cosmic-ray and field rows; synchrotron, pion, bremsstrahlung, inverse Compton | radio continuum and gamma sky | 1-2 radial table reads, ~20 operations. The halo makes rays 4 kpc taller, but smooth: a separate coarse analytic segment |
 | 4 | Binaries, pulsars, nucleus as points; remnants as shells | hard X-ray, most of the X-ray picture | none in the march; tens to hundreds of points |
@@ -274,17 +277,20 @@ Zn, by 51 temperatures (1e4-1e9 K, 0.1 dex) by 945 photon energies (1 mm to
 `elementWeights` takes the scene's ten elements and keeps the others at their
 solar ratio to iron. `ElementEmissivity.channel(passband)` returns 51 numbers.
 
-- Source: AtomDB 3.1.3; cobalt lines from CHIANTI 11.0.2; free-free below
+- Source: AtomDB 3.1.3; cobalt and zinc lines from CHIANTI 11.0.2, because
+  AtomDB lists almost none; free-free below
   1.5 eV from van Hoof et al. 2014. At the 1.5 eV join AtomDB is 1.00 times
   free-free for hydrogen at 1e8 K, 1.06 at 1e6 K and 1.46 at 1e5 K, where the
   recombination light left out below the join matters.
-- Li, Be, B and Cu have continuum and unresolved lines only. Left out:
+- Li, Be, B and Cu have continuum and unresolved lines only; F, Sc and V have
+  far fewer lines than their neighbours. Left out:
   gallium and beyond (NIST lists their wavelengths, but no source here has
   collision rates), and molecules.
 - CHIANTI over AtomDB, lines, solar mix: 0.86-0.96 at 0.5-2 keV between 3e5
   and 1e8 K; 0.91-0.92 at 2-10 keV above 4e6 K; 0.64-1.5 at 0.1-0.5 keV above 3e5 K; up to
-  2.0 at 13.6-100 eV near 2e6 K, where iron ions of the two ionisation
-  balances differ. For C N O Ne Mg Si S Fe, in bands where each shines, the
+  2.0 at 13.6-100 eV near 2e6 K. That is iron's ionisation balance: at 6e6 K
+  the main Fe XVII lines agree within 4 %, but at 2.5e6 K CHIANTI has half as
+  much Fe XVII light and 4-8 times as much Fe XIV and Fe XV. For C N O Ne Mg Si S Fe, in bands where each shines, the
   middle 80 % of ratios are 0.81-1.19. Rarer elements scatter far more:
   CHIANTI lacks many of their ions. CHIANTI was solved here at low density
   without proton excitation, so part of the spread is that solver.

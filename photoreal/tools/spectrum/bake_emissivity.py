@@ -3,7 +3,8 @@
   python3 bake_emissivity.py ATOMDB.npz CHIANTI.npz CHIANTI_IONEQ GAUNT_DIR OUT_DIR
 
 The two .npz files come from atomdb_table.py and chianti_lines.py. AtomDB is
-used throughout, except that it has no cobalt lines: those are CHIANTI's. APEC's continuum starts at 1.5 eV; the
+used throughout, except for cobalt and zinc: it lists 0 and 534 lines of them
+(tens of thousands for their neighbours), so those lines are CHIANTI's. APEC's continuum starts at 1.5 eV; the
 bins below hold free-free, from the Gaunt factors of van Hoof et al. 2014
 (MNRAS 444, 420; files gauntff_merged_Z*.dat) and the ion fractions of
 CHIANTI. Recombination and two-photon light below 1.5 eV is left out. No raw
@@ -72,7 +73,8 @@ def main(src, chianti, ion_path, gaunt_dir, dest):
     a = np.load(src)
     ff = free_free(ion_path, gaunt_dir)
     line = a['line'].copy()
-    line[26] = np.load(chianti)['lines'][26]
+    for z in (27, 30):
+        line[z - 1] = np.load(chianti)['lines'][z - 1]
     low = EDGES[1:] <= FIRST * 1.02
     s = np.flatnonzero(~low)[0]
     for lt in (5, 6, 6.3, 7, 8):
@@ -86,7 +88,7 @@ def main(src, chianti, ion_path, gaunt_dir, dest):
     q[ok] = 1 + np.round((np.log10(table[ok]) - LOG_LO) / (LOG_HI - LOG_LO) * 65534)
     q.tofile(f'{dest}/element-emissivity.u16')
     json.dump({
-        'source': 'AtomDB 3.1.3 (APEC; Smith et al. 2001, Foster et al. 2012), collisional ionisation equilibrium, low density; cobalt lines from CHIANTI 11.0.2; free-free below 1.5 eV from van Hoof et al. 2014 and CHIANTI 11.0.2 ion fractions',
+        'source': 'AtomDB 3.1.3 (APEC; Smith et al. 2001, Foster et al. 2012), collisional ionisation equilibrium, low density; cobalt and zinc lines from CHIANTI 11.0.2; free-free below 1.5 eV from van Hoof et al. 2014 and CHIANTI 11.0.2 ion fractions',
         'units': 'erg cm^3 s^-1 per n_e n_H in each energy bin, element at n_X / n_H = 1',
         'order': 'element, temperature, energy; uint16 little endian; 0 = zero, else log10 = logLo + (v - 1) / 65534 (logHi - logLo)',
         'elements': [x.capitalize() for x in SYMBOLS],
