@@ -214,7 +214,8 @@ fn cl_ray_march(gid: vec2u, jit: vec3f, origin: vec3f, part: u32) {
 }
 
 var<private> cl_od: array<f32, 4>;
-// Mean over the page's points of one texel's ray. Dust is averaged as transmission: averaging tau darkens the image.
+// Mean over the page's points of one texel's ray. Dust is averaged as transmittance or as optical depth (size.w);
+// the second is darker by 4 levels at the Sun, and which is right there is open.
 var<private> cl_E: array<vec3f, 4>;
 var<private> cl_dist: array<f32, 4>;
 fn cl_mean(gid: vec2u, first: u32, n: u32, origin: vec3f, part: u32) {
@@ -229,13 +230,13 @@ fn cl_mean(gid: vec2u, first: u32, n: u32, origin: vec3f, part: u32) {
       let j = q - 1u;
       let tr = exp(-kv * cs_tau[j]);
       cl_E[j] += cs_E[j] / f32(n);
-      T[j] += tr / f32(n);
+      T[j] += select(tr, cs_tau[j], cl.size.w > 0.5) / f32(n);
       M[j] += cs_me[j] + cs_ma[j] * behind;
       behind = dv_lum(cs_E[j]) + tr * behind;
     }
   }
   for (var j = 0u; j < CL_K; j++) {
-    cl_od[j] = max(0.0, -log(max(T[j], 1e-30)) / kv);
+    cl_od[j] = select(max(0.0, -log(max(T[j], 1e-30)) / kv), T[j], cl.size.w > 0.5);
     cl_dist[j] = select(1e30, M[j].y / max(M[j].x, 1e-30), M[j].x > 0.0);
   }
 }
@@ -244,7 +245,7 @@ fn cl_mean(gid: vec2u, first: u32, n: u32, origin: vec3f, part: u32) {
 @compute @workgroup_size(16, 2, 1)
 fn cl_build(@builtin(global_invocation_id) id: vec3u) {
   let gid = vec2u(id.x, 2u * (cl.grid.y * (id.y / 2u) + cl.grid.x) + (id.y & 1u));
-  if (any(gid >= textureDimensions(cl_out_seg))) { return; }
+  if (any(vec2f(gid) < cl.need.xy) || any(vec2f(gid) >= cl.need.zw)) { return; }
   cl_mean(gid, cl.grid.z, cl.grid.w, vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w), select(0u, 1u, cl.cuts.w > 0.0));
   for (var j = 0u; j < CL_K; j++) {
     textureStore(cl_out_seg, gid, j, vec4f(cl_E[j] * cl.lim.w, cl_od[j]));
@@ -257,9 +258,9 @@ fn cl_build(@builtin(global_invocation_id) id: vec3u) {
 fn cl_fill(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= textureDimensions(out_t))) { return; }
   let ray = cl_ray(cl.now, vec2f(id.xy));
-  if (cl_covered(ray.o, ray.d, cl.size.xy)) { return; }
+  if (cl_covered(ray.o, ray.d)) { return; }
   let origin = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w) - cl.now.at.xyz;
-  cl_mean(id.xy, 0u, select(4u, 1u, cl.cuts.w > 0.0), origin, 0u);
+  cl_mean(id.xy, 0u, select(2u, 1u, cl.cuts.w > 0.0), origin, 0u);
   var E = vec3f(0.0);
   var tr = vec3f(1.0);
   for (var k = 0u; k < CL_K; k++) {

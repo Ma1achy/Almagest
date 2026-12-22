@@ -13,6 +13,12 @@
 // Catmull-Rom from nine bilinear reads, held to the range of the four nearest
 // texels: a plain bilinear read blurs compact clusters, and an unheld cubic rings around them.
 fn fetch(h: vec2f, k: u32, size: vec2f) -> vec4f {
+  if (cl.cuts.w > 0.0 && cl.grid.w < 4u) {
+    // Inside a galaxy a point or two is grain: four reads half a texel off centre are the moving frame's 3 x 3 tent.
+    let uv = (h + 0.5) / size; let e = 0.5 / size;
+    return 0.25 * (textureSampleLevel(t_seg, s_seg, uv - e, k, 0.0) + textureSampleLevel(t_seg, s_seg, uv + vec2f(e.x, -e.y), k, 0.0)
+      + textureSampleLevel(t_seg, s_seg, uv + vec2f(-e.x, e.y), k, 0.0) + textureSampleLevel(t_seg, s_seg, uv + e, k, 0.0));
+  }
   let b = floor(h); let f = h - b; let i = vec2i(b); let top = vec2i(size) - 1;
   let w0 = f * (-0.5 + f * (1.0 - 0.5 * f)); let w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
   let w2 = f * (0.5 + f * (2.0 - 1.5 * f)); let w3 = f * f * (-0.5 + 0.5 * f);
@@ -35,7 +41,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let ray = cl_ray(cl.now, vec2f(id.xy));
   let o = ray.o; let d = ray.d; let dl2 = dot(d, d);
   let size = vec2f(textureDimensions(t_seg));
-  if (!cl_covered(o, d, size)) { return; }
+  if (!cl_covered(o, d)) { return; }
   var E = vec3f(0.0);
   var tr = vec3f(1.0);
   var s0 = cl_cut(o, d, 0u);

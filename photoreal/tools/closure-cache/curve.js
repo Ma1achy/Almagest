@@ -18,5 +18,5 @@ for (let r = 0; r < 4; r++) for (const j of r & 1 ? sets.keys().toArray().revers
   const n = args.n ?? 80; for (let i = 1; i < n; i++) { const w0 = pg.stats.whole, x = await one(i); acc[j].ms.push(x.ms); acc[j].gpu.push(x.gpu); acc[j].first.push(pg.stats.whole - w0) }
   acc[j].slices = pg.stats.slices; acc[j].points = pg.stats.points
 }
-sets.forEach((s, j) => { const a = acc[j], row = { set: s, slices: a.slices, points: a.points, frame: q3(a.ms), pass: q3(a.gpu), whole: a.first.reduce((x, y) => x + y, 0) }; out.rows.push(row); log(row) })
+sets.forEach((s, j) => { const a = acc[j], row = { set: s, slices: a.slices, points: a.points, frame: q3(a.ms), pass: q3(a.gpu), whole: a.first.reduce((x, y) => x + y, 0) }; log(row); out.rows.push({ ...row, all_ms: a.ms, all_pass: a.gpu }) })
 return out

@@ -16,7 +16,8 @@ struct ClosureU {
   page: ClosureCam,
   cuts: vec4f,        // xyz joins: planes along the page's view axis from its origin, or radii about it; w radius marched every frame (0: planes)
   lim: vec4f,         // x, y near and far (axial, from the origin), z field filter (fraction of a step), w light scale of the store
-  size: vec4f,        // xy the page's march texels, z half-depth of the content about the origin
+  size: vec4f,        // xy the page's march texels, z half-depth of the content about the origin, w 1: average optical depth over the points, 0: transmittance
+  need: vec4f,        // the texels this page marches: x0, y0, x1, y1 (exclusive)
   k_ext: vec4f,       // w = source area (flux_cfg.y)
   grid: vec4u,        // slice, slices, first point, points
   jitter: array<vec4f, 32>,
@@ -54,17 +55,18 @@ fn cl_project(p: vec3f) -> vec2f {
   return 0.5 * a - 0.5;
 }
 // The page holds this ray's content: its nearest and farthest points lie inside.
-fn cl_covered(o: vec3f, d: vec3f, dims: vec2f) -> bool {
+fn cl_covered(o: vec3f, d: vec3f) -> bool {
+  let lo = cl.need.xy + 1.0; let hi = cl.need.zw - 2.0;
   if (cl.cuts.w > 0.0) {
     // A line's image is a line: its two ends decide.
     let p = o + d * cl_exit(o, d, cl.cuts.w); let q = o + d * cl.lim.y;
     if (min(-dot(p, cl.page.r2.xyz), -dot(q, cl.page.r2.xyz)) <= 0.0) { return false; }
     let u = cl_project(p); let v = cl_project(q);
-    return all(min(u, v) >= vec2f(1.0)) && all(max(u, v) <= dims - 2.0);
+    return all(min(u, v) >= lo) && all(max(u, v) <= hi);
   }
   let a = cl_project(o - d * cl.size.z);
   let b = cl_project(o + d * cl.size.z);
-  return all(min(a, b) >= vec2f(1.0)) && all(max(a, b) <= dims - 2.0);
+  return all(min(a, b) >= lo) && all(max(a, b) <= hi);
 }
 
 // Slot 0 is the part marched this frame, then the page's segments.
