@@ -1600,13 +1600,14 @@ fn ks_classify(
   }
 }
 
-// Noise fade depths of a tile (ks_fade), from its centre ray: one invocation a
-// tile. Uses the smooth dust column only, so they move smoothly with the camera.
+// Noise fade depths of a tile (ks_fade), from the centre ray of KS_TAIL_ROWS
+// tiles stacked into one block of 16 x 8 pixels. Uses the smooth dust column only, so they move smoothly with the camera.
 // At transmittance T to depth t the noise is gone when both
 //   T (1 - exp(-k S)) <= eps      (S: dust column beyond t)
 //   T D <= eps E                  (D: dust light from beyond t, E: the ray's light)
 // Each system gets an equal share of eps.
 const KS_TAIL_SUB: u32 = 4u;
+const KS_TAIL_ROWS: u32 = 4u;
 fn ks_tail_node(sys: u32, at: ptr<function, u32>, ol: vec3f, dl: vec3f, g: KsGeom, t: f32, t_out: f32, reach: f32) -> f32 {
   let tq = t + vt_nudge(t, reach);
   let lev = i32(floor(vt_level((g.fp0 + g.fp_rate * tq) * vt_local_per_world(sys), sys)));
@@ -1619,11 +1620,13 @@ fn ks_tail_node(sys: u32, at: ptr<function, u32>, ol: vec3f, dl: vec3f, g: KsGeo
 fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
   let gx = (band.w + 15u) / 16u;
   let gy = (band.y + 1u) / 2u;
-  if (id.x >= gx || id.y >= gy) { return; }
-  let tile = id.y * gx + id.x;
-  if (ks.data[tile] < 2u) { return; }
-  let slot = 773u * band.z + tile * KS_FADE;
-  let g = ks_ray_geom(vec2<u32>(min(id.x * 16u + 8u, band.w - 1u), band.x + min(id.y * 2u + 1u, band.y - 1u)));
+  let row = id.y * KS_TAIL_ROWS;
+  if (id.x >= gx || row >= gy) { return; }
+  let rows = min(KS_TAIL_ROWS, gy - row);
+  var dense = false;
+  for (var i = 0u; i < rows; i++) { dense = dense || ks.data[(row + i) * gx + id.x] >= 2u; }
+  if (!dense) { return; }
+  let g = ks_ray_geom(vec2<u32>(min(id.x * 16u + 8u, band.w - 1u), band.x + min(2u * row + rows, band.y - 1u)));
   let k_ext = obs.k_ext_flags.xyz;
   let ns = vt_frame.epoch.z;
   var sw = array<f32, 5>(g.near, g.near, g.near, g.near, g.near);
@@ -1709,7 +1712,10 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
       if (pass_i == 1u) { for (var j = 0u; j < 4u; j++) { sw[j] = max(sw[j], end[j]); } }
     }
   }
-  for (var j = 0u; j < KS_FADE; j++) { ks.data[slot + j] = bitcast<u32>(sw[j]); }
+  for (var i = 0u; i < rows; i++) {
+    let slot = 773u * band.z + ((row + i) * gx + id.x) * KS_FADE;
+    for (var j = 0u; j < KS_FADE; j++) { ks.data[slot + j] = bitcast<u32>(sw[j]); }
+  }
 }
 
 // Queue 0: light tiles (certified halo/smooth-disc blocks + outer star gaps; zero GAMER, zero prims).

@@ -1006,7 +1006,7 @@ export class DustVolume {
           p.setBindGroup(2, sBg);
           p.dispatchWorkgroups(gx, gy, 1);
           p.setPipeline(kp.tail);
-          p.dispatchWorkgroups(Math.ceil(gx / 8), Math.ceil(gy / 4), 1);
+          p.dispatchWorkgroups(Math.ceil(gx / 8), Math.ceil(gy / 16), 1);
 
           p.setPipeline(kp.prepScan);
           p.setBindGroup(0, pBg);
