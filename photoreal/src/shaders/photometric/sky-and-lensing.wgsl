@@ -158,14 +158,14 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   let filtered = telescope_flux[py*u32(obs.screen_cfg.x)+px];
   let debug_mode = obs.counts_pad.w;
   if (obs.counts_pad.z == 2u && u_cam_opt.opt1.y > 0.5) {
-    return vec4<f32>(detector_image(input.pos.xy),filtered.w);
+    return vec4<f32>(detector_image(input.pos.xy,optical_at(input.pos.xy)),filtered.w);
   }
   if (obs.counts_pad.z != 1u || debug_mode == 1u || debug_mode == 2u || debug_mode == 5u) {
     return filtered;
   }
   let p_px = address + 0.5;
   var observed = filtered.xyz;
-  if (debug_mode == 0u) { observed = detector_image(p_px); }
+  if (debug_mode == 0u) { observed = detector_image(p_px,filtered.xyz); }
   return develop_display(input,p_px,filtered,observed);
 }
 

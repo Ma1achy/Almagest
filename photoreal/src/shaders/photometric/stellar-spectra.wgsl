@@ -11,6 +11,7 @@
 @group(0) @binding(5) var<storage, read> lod_weights: array<f32>;
 @group(0) @binding(6) var<storage, read_write> dust_emit: array<vec4<f32>>;
 @group(0) @binding(11) var<storage, read_write> peak: array<u32, 128>;
+@group(0) @binding(12) var<storage, read_write> partial_sums: array<vec4f>;
 
 // The catalogue retains the mass/age quadrature, heating samples and
 // resolved member anchors. Only its integrated spectra enter host fields.
@@ -37,50 +38,60 @@ fn population(sp: RadiativeSplat3D) -> u32 {
   return 8u;
 }
 
+// Read the catalogue once per system for all ten sums (eight populations,
+// two gas), in 32 slices, then add the slices in a fixed order.
+const SLICES: u32 = 32u;
 var<workgroup> sums: array<vec3f, 256>;
+
 @compute @workgroup_size(256)
 fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) lane: u32) {
-  var total = vec3f(0);
-  for (var i = lane; i < obs.counts_pad.x; i += 256u) {
+  let sys = group.y;
+  let size = (obs.counts_pad.x + SLICES - 1u) / SLICES;
+  let end = min((group.x + 1u) * size, obs.counts_pad.x);
+  let filter_id = i32(obs.k_ext_flags.w);
+  var total: array<vec3f, 10>;
+  for (var i = group.x * size + lane; i < end; i += 256u) {
     if (lod_weights[i] <= 0.) { continue; }
+    let light = dust_emit[2u*i].xyz;
+    if (all(light == vec3f(0))) { continue; }
     let sp = base_splats[i];
-    if(group.y != min(sp.seed_id >> 24u,u32(clips[0].cfg.z)-1u)){continue;} let filter_id = i32(obs.k_ext_flags.w);
+    if (sys != min(sp.seed_id >> 24u,u32(clips[0].cfg.z)-1u)) { continue; }
     if (filter_id >= 0 && i32(meta_provenance(sp.meta_word)) != filter_id) { continue; }
     // The gas catalogue partitions compact fronts and escaped photons
     // before band projection. Keep its two sums out of stellar populations.
     if (meta_archetype(sp.meta_word) == ARCHETYPE_HII_NEBULA) {
       // Compact gas and its associated continuum are evaluated on
       // their cluster primitive, never again on the smooth sheet.
-      let detail = splat_scores(sp).w;
-      if (detail >= 2.0) { continue; }
-      let gas = select(9u, 8u, sp.dust_or_neb < 1.0);
-      if (group.x == gas) { total += dust_emit[2u*i].xyz; }
+      if (splat_scores(sp).w < 2.0) { total[select(9u, 8u, sp.dust_or_neb < 1.0)] += light; }
       continue;
     }
-    if (group.x >= 8u) { continue; }
     let pop = population(sp);
     if (pop == 3u || pop == 5u) {
       // Complementary weights keep a moving association continuous and
       // preserve its entire SED. Inner slots 6/7 pair with outer 3/5.
-      let inner = 1. - smoothstep(.33,.73,length(local_position(group.y,sp.pos.xyz).xy));
-      if (group.x == pop) { total += (1.-inner)*dust_emit[2u*i].xyz; }
-      if (group.x == select(6u,7u,pop == 5u)) { total += inner*dust_emit[2u*i].xyz; }
-    } else if (pop == group.x) {
-      total += dust_emit[2u*i].xyz;
+      let inner = 1. - smoothstep(.33,.73,length(local_position(sys,sp.pos.xyz).xy));
+      total[pop] += (1.-inner)*light;
+      total[select(6u,7u,pop == 5u)] += inner*light;
+    } else if (pop < 8u) {
+      total[pop] += light;
     }
   }
-  sums[lane] = total;
-  for (var stride = 128u; stride > 0u; stride >>= 1u) {
+  for (var k = 0u; k < 10u; k++) {
     workgroupBarrier();
-    if (lane < stride) { sums[lane] += sums[lane + stride]; }
-  }
-  if (lane == 0u) {
-    let flux = sums[0];
-    if (group.x >= 8u) {
-      let offset = 3u * (group.x - 8u);
-      for (var c = 0u; c < 3u; c++) { peak[32u*group.y+offset+c] = bitcast<u32>(flux[c]); }
-      return;
+    sums[lane] = total[k];
+    for (var stride = 128u; stride > 0u; stride >>= 1u) {
+      workgroupBarrier();
+      if (lane < stride) { sums[lane] += sums[lane + stride]; }
     }
-    for (var j = 0u; j < 3u; j++) { peak[32u*group.y+8u+3u*group.x+j] = bitcast<u32>(flux[j]); }
+    if (lane == 0u) { partial_sums[(sys*SLICES+group.x)*10u+k] = vec4f(sums[0], 0.); }
   }
+}
+
+@compute @workgroup_size(10)
+fn spectra_merge(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) k: u32) {
+  let sys = group.y;
+  var flux = vec3f(0);
+  for (var i = 0u; i < SLICES; i++) { flux += partial_sums[(sys*SLICES+i)*10u+k].xyz; }
+  let offset = 32u*sys + select(8u+3u*k, 3u*(k-8u), k >= 8u);
+  for (var c = 0u; c < 3u; c++) { peak[offset+c] = bitcast<u32>(flux[c]); }
 }

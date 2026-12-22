@@ -79,6 +79,48 @@ test('film PSF matrix',async({page},info)=>{
 });
 
 
+// The interpreter behind the unit tests has no workgroup barriers, so the pyramid
+// and the bright-star gather are only ever executed here.
+for (const survey of ['jwst_nircam','euclid_ero','sdss_opt'] as const) test('wide PSF of '+survey+' on both star paths',async({page})=>{
+  test.setTimeout(300000);
+  await start(page);
+  const {active,rows} = await page.evaluate(async survey=>{
+    const path = '/psf-bench.js';
+    const module:typeof import('./psf/bench') = await import(path);
+    return module.wide(survey);
+  },survey);
+  expect(active).toBe(true);
+  for (const {at,raster,gather} of rows) for (const k of [0,1,2]) {
+    const label = survey+' '+at+' band '+k;
+    // Within a few pixels of the frame edge both paths renormalise the cut
+    // kernel approximately: per footprint in the gather, per cell in the pyramid.
+    const edge = at.some(x=>x<3 || x>300);
+    // The gather is the kernel itself, cut where it is invisible.
+    if (!edge) expect.soft(gather[k]!.max,label).toBeLessThan(5e-5);
+    if (!edge) expect.soft(raster[k]!.max,label).toBeLessThan(5e-4);
+    expect.soft(Math.abs(raster[k]!.flux),label+' raster').toBeLessThan(edge ? .015 : 5e-5);
+    expect.soft(Math.abs(gather[k]!.flux),label+' gather').toBeLessThan(edge ? .015 : 5e-5);
+    // A star crossing the threshold must not jump.
+    expect.soft(Math.abs(raster[k]!.peak-gather[k]!.peak),label).toBeLessThan(edge ? .07 : .02);
+  }
+});
+
+// 30 arcsec pixels take the direct 3x3 kernel, the others the transform.
+for (const scale of [30,1,.4]) test('metering last pass at '+scale+' arcsec',async({page})=>{
+  test.setTimeout(300000);
+  await start(page);
+  const result = await page.evaluate(async scale=>{
+    const path = '/psf-bench.js';
+    const module:typeof import('./psf/bench') = await import(path);
+    return module.meter('hst_acs_bvi',scale);
+  },scale);
+  expect(result.fused).toEqual([false,true]);
+  expect(result.error).toBeLessThan(2e-6);
+  expect(result.blocks).toBe(75*51);
+  // Rounding may move a block or two to the next bin.
+  result.moved.forEach((v,i)=>expect(v,String(i)).toBeLessThanOrEqual(1e-3*result.total[i]!));
+});
+
 test('Euclid and IRAC folded intensities at measured axes',async({},info)=>{
   test.setTimeout(120000);
   const out = dir ?? info.outputPath('psf');
