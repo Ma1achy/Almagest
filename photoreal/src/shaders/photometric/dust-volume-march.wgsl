@@ -360,10 +360,14 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: vec3f, tm: f32, stars_inline: bool
 
 // A compact complex has a normalized Gaussian chord and its own
 // catalogue SED. Its depth participates in the same front-to-back walk.
+fn dv_hit_colour(tag: u32) -> vec3f {
+  if (tag == VT_HIT_HII) { return hii_far_colour(); }
+  return cluster_sed[2u * tag].xyz;
+}
 fn m_hit_march(h: VtMarchHit, dust_on: f32, emit: bool) {
   if (h.tag != 0xFFFFFFFFu) {
     if (emit) {
-      let e = m_trans * cluster_sed[2u * h.tag].xyz * h.val;
+      let e = m_trans * dv_hit_colour(h.tag) * h.val;
       m_emis += e;
       dv_moment(e, h.t);
     }
@@ -838,7 +842,7 @@ fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
 
 // Exact conservative ray-vs-prim test for classification (zero false negatives).
 // Checks cavity cylinder (2*a + shell) and exact ellipsoid qq <= 30 for clouds/clusters.
-fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32) -> bool {
+fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0: f32, fp_rate: f32, lw: f32) -> bool {
   let pr = vt_prim_range(node_idx);
   if (pr.y == 0u) { return false; }
   for (var i = 0u; i < pr.y; i++) {
@@ -851,6 +855,19 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32) -> b
       let ts = clamp(-dot(oc, dl.xy) / max(vv, 1e-30), t0, t1);
       let d = oc + dl.xy * ts;
       if (dot(d, d) <= r * r) { return true; }
+      continue;
+    }
+    if (kind == VT_PRIM_HII) {
+      let row = u32(q.params.x);
+      let g = vt_tables[row];
+      let oc = ol - q.centre;
+      let ts = clamp(-dot(oc, dl) / max(dot(dl, dl), 1e-30), t0, t1);
+      let near = oc + ts * dl;
+      let fp = (fp0 + fp_rate * max(ts, 0.0)) * lw;
+      let rl = g.x / q.params.y;
+      let reach = select(5.5 * sqrt(0.2 * rl * rl + 0.25 * fp * fp), max(5.5 * 0.45 * rl, 1.4 * g.w / q.params.y), vt_tables[row + 1u].z > 0.0 && rl > 7.0 * fp);
+      let lim = min(reach, q.params.z);
+      if (dot(near, near) <= lim * lim) { return true; }
       continue;
     }
     if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }
@@ -936,7 +953,7 @@ fn ks_screen(tile_wg: u32, li: u32, tc: f32, dtau: f32) {
 fn ks_hit_march(tile_wg: u32, li: u32, h: VtMarchHit, dust_on: f32, emit: bool) {
   if (h.tag != 0xFFFFFFFFu) {
     if (emit) {
-      let e = m_trans * cluster_sed[2u * h.tag].xyz * h.val;
+      let e = m_trans * dv_hit_colour(h.tag) * h.val;
       m_emis += e;
       dv_moment(e, h.t);
     }
@@ -1443,7 +1460,7 @@ fn ks_classify_multi(g: KsGeom, k_hi: f32, dust_on: f32) -> u32 {
     if (sn > 0u && !all_empty) {
       for (var k = 0u; k < sn; k++) {
         let sk = sp_sys[k];
-        if (ks_node_hits_prim(sp_node[k], vt_to_local(sk, ray.o), vt_dir_to_local(sk, ray.d), t, st1)) {
+        if (ks_node_hits_prim(sp_node[k], vt_to_local(sk, ray.o), vt_dir_to_local(sk, ray.d), t, st1, ray.fp0, ray.fp_rate, vt_local_per_world(sk))) {
           return 4u;
         }
       }
@@ -1561,7 +1578,7 @@ fn ks_classify(
               if (c_node != VT_NONE) {
                 let nd = vt_nodes[c_node];
                 if ((nd.dust & VT_EMPTY) == 0u || nd.prims != 0u) {
-                  if (ks_node_hits_prim(c_node, ol, dl, t, t1)) { any_prims = true; break; }
+                  if (ks_node_hits_prim(c_node, ol, dl, t, t1, g.fp0, g.fp_rate, lw)) { any_prims = true; break; }
                   if (!any_dense) {
                     let owner = nd.dust & VT_SLOT_MASK;
                     let kmax = unpack2x16float(nd.kappa).y * lw;
@@ -1663,6 +1680,21 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
           for (var k = 0u; k < pr.y; k++) {
             let q = vt_prims_buf[pr.x + k];
             let kind = q.kind_flags & 0xFFu;
+            if (kind == VT_PRIM_HII && vt_tables[u32(q.params.x) + 1u].z > 0.0) {
+              // A mapped region keeps the noise that shaped it.
+              let oc3 = ol - q.centre;
+              let a3 = max(dot(dl, dl), 1e-30);
+              let b3 = dot(oc3, dl);
+              let disc3 = b3 * b3 - a3 * (dot(oc3, oc3) - q.params.z * q.params.z);
+              if (disc3 > 0.0 && b3 < 0.0) {
+                let fp3 = (g.fp0 - g.fp_rate * b3 / a3) * vt_local_per_world(s);
+                if (vt_tables[u32(q.params.x)].x > 7.0 * fp3 * q.params.y) {
+                  let ex3 = (sqrt(disc3) - b3) / a3;
+                  for (var j = 0u; j < KS_FADE; j++) { sw[j] = max(sw[j], ex3); }
+                }
+              }
+              continue;
+            }
             if (kind != VT_PRIM_CAVITY) { continue; }
             // The local cavity's own dust layer and walls belong to ks_prim.
             let r = 1.02 * (2.0 * q.params.x + max(q.params.w, 0.0));
@@ -2079,12 +2111,13 @@ fn ks_prim(
     }
     let len = span.t1 - span.t0;
     let np = vt_prims_march(span, ray, &mhits);
+    let nh = select(0u, hii_begin(span, ray), g.stars_on || dust_on > 0.0);
     let page = vt_nodes[span.node[0]];
     let owner = page.dust & VT_SLOT_MASK;
     if (m_lvl < 0 && owner != VT_NO_SLOT) {
       m_lvl = max(vt_node_level(page) - vt_systems[span.sys[0]].root_lo.w, 0);
     }
-    if (np == 0u && span.n == 1u && owner != VT_NO_SLOT &&
+    if (np == 0u && nh == 0u && span.n == 1u && owner != VT_NO_SLOT &&
         span.kappa_max * len * g.d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT) {
       steps += 1u;
       let col = vt_sheet_column(span, ray, span.t0, span.t1);
@@ -2140,8 +2173,13 @@ fn ks_prim(
       vt_noise = ks_noise(fade, tm);
       let ms = vt_sample_march(s_n, s_sys, s_node, pt, fpg, mask, pc);
       vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
-      let kd = ms.kd;
+      var kd = ms.kd;
       var add = vec3f(0.0);
+      var near = HiiLight(vec3f(0.0), 0.0, 1.0, vec3f(0.0));
+      if (nh > 0u) {
+        near = hii_step(ray, t, t + dt, kd);
+        kd = kd * near.keep + near.dust / max(step_w, 1e-30);
+      }
       if (g.stars_on && held == 0u) {
         let dg = min(plan + step_t * f32(KS_STAR_STEPS - 1u), t_end - t);
         let tg = t + g.jit_x * dg;
@@ -2151,7 +2189,7 @@ fn ks_prim(
       if (g.stars_on) {
         let j_gas = ms.neb.x * neb_hii + ms.neb.y * neb_dig;
         gas = ks_gas_share(j_gas, j_star);
-        add = (j_star + j_gas) * step_w;
+        add = (j_star + j_gas) * step_w + near.add + near.sca * min(dust_on, 1.0);
       }
       if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {

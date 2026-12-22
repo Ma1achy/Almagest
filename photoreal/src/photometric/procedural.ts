@@ -1,3 +1,5 @@
+import { hiiClusters } from './volume/hii-clusters';
+import { sceneDust } from './physics/gas/birthplace';
 import { VolumeKind } from './types';
 import { emitFractalDustSubsystem as emitS0Dust } from './subsystems/s0-dust';
 import { absorbedLuminosity } from './physics/dust-budget';
@@ -470,6 +472,8 @@ export function generateGalaxySplats(
       exactBudgetMode,
     }, capture);
   }
+
+  if (ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records);
 
   if (early) {
     early(ctx, resolvedStarLum);

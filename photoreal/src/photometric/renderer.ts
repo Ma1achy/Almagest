@@ -117,7 +117,7 @@ import { generateProceduralSplats, type GeneratedSplatBuffers } from './procedur
 import {
   BAND_LUT_TOTAL_VEC4S,
   compileBandLut,
-  compileLineTapLut,
+  compileLineTapLut, nebularGroupLight, youngLight,
   displayStretch,
   transportKey,
   lineTapWavelengthsUm,
@@ -1448,7 +1448,12 @@ export class RenderResources {
       tables.forEach((table, i) =>
         this.device!.queue.writeBuffer(this.bandLutBuf!, i * table.byteLength, table),
       );
-      this.dustVolume.setLuts(tables, lutKey);
+      // A filter layer's own table has no split by ion: all its line light counts as hydrogen's.
+      this.dustVolume.setLuts(tables, lutKey, tables.map((table, i) => {
+        if (!i && !lineOnly && fixture !== 'raw') return nebularGroupLight(obs);
+        const { gas, stars } = youngLight(table);
+        return Float32Array.of(0, 0, 0, 0, ...gas, 0, 0, 0, 0, 0, ...stars, 0);
+      }));
       this.device.queue.writeBuffer(
         this.bandLutBuf,
         4 * BAND_LUT_TOTAL_VEC4S * 16,

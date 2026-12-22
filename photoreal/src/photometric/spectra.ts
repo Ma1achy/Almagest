@@ -252,14 +252,46 @@ const LINE_SHARE = raw.grids.log10_z_solar.map(logZ => raw.grids.log10_age_yr.ma
   return NEBULAR_LINES.map(name => [nebularRestUm(name), l[name] * nebularRestUm(name) / (l.Ha * nebularRestUm('Ha'))] as const);
 }));
 
+// Lines by the zone of an ionised region they come from; everything else is hydrogen-like.
+const HIGH_ION = /^(OIII|NeIII|HeI)/, LOW_ION = /^(OII|OI|NII|SII)\d/;
+type NebularGroup = 'high' | 'low' | 'none' | null;
+/** Set only inside nebularGroupLight: the lines nebularTable counts (null: all, with the continuum). */
+let nebularGroup: NebularGroup = null;
+const inGroup = NEBULAR_LINES.map(n => HIGH_ION.test(n) ? 'high' : LOW_ION.test(n) ? 'low' : 'mid');
+
+/**
+ * Band light per 1e6 Lsun r of young gas at log age 6.3 and solar metals: the high-ion lines, hydrogen with the
+ * nebular continuum, the low-ion lines, then the stars. The three gas rows add up to the table the packets use.
+ */
+export function nebularGroupLight(obs: ObsState): Float32Array {
+  const rowOf = (group: NebularGroup) => {
+    nebularGroup = group;
+    try { return youngLight(compileBandLut(obs).lut); } finally { nebularGroup = null; }
+  };
+  const all = rowOf(null), none = rowOf('none'), high = rowOf('high'), low = rowOf('low');
+  const out = new Float32Array(16);
+  for (let c = 0; c < 3; c++) {
+    const h = high.gas[c]! - none.gas[c]!, l = low.gas[c]! - none.gas[c]!;
+    out[c] = h; out[4 + c] = all.gas[c]! - h - l; out[8 + c] = l; out[12 + c] = all.stars[c]!;
+  }
+  return out;
+}
+export const NEBULA_LOG_AGE = 6.3;
+/** Gas and star rows of a compiled band table at NEBULA_LOG_AGE and solar metals. */
+export function youngLight(lut: Float32Array) {
+  const at = (offset: number, c: number) => stellarGrid(NEBULA_LOG_AGE, 0, 0, SED_TABLE.grids.log10_z_solar.map((_, z) =>
+    SED_TABLE.grids.log10_age_yr.map((_a, a) => lut[4 * (offset + z * BAND_LUT_N_AGE + a) + c]!)));
+  return { stars: [0, 1, 2].map(c => at(BAND_LUT_HEADER_VEC4S, c)), gas: [0, 1, 2].map(c => at(BAND_LUT_HEADER_VEC4S + BAND_LUT_N_STAR, c)) };
+}
+
 function nebularTable(lineWeight: (restUm: number) => number, contWeights: Float64Array) {
   return LINE_SHARE.map((row, iz) => row.map((lines, ia) => {
     let cont = 0;
     const spec = NEB_CONT[iz]![ia]!;
     for (let l = 0; l < contWeights.length; l++) cont += spec[l]! * contWeights[l]!;
     let line = 0;
-    for (const [um, share] of lines) line += share * lineWeight(um);
-    return (raw.grids.log10_age_yr[ia]! <= NEB_MAX_LOG_AGE ? cont : 0) + (HA_E[iz]?.[ia] ?? 0) * line;
+    lines.forEach(([um, share], i) => { if (!nebularGroup || inGroup[i] === nebularGroup) line += share * lineWeight(um); });
+    return (!nebularGroup && raw.grids.log10_age_yr[ia]! <= NEB_MAX_LOG_AGE ? cont : 0) + (HA_E[iz]?.[ia] ?? 0) * line;
   }));
 }
 

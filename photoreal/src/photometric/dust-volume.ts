@@ -482,11 +482,12 @@ export class DustVolume {
   }
 
   /** The band tables of the display and the supplementary filters (dust IR per table). */
-  setLuts(tables: Float32Array[], key: string): void {
+  setLuts(tables: Float32Array[], key: string, nebula: Float32Array[]): void {
     this.vt?.setLuts(tables, key);
-    this.lutTables = { tables, key };
+    this.vt?.setNebula(nebula);
+    this.lutTables = { tables, key, nebula };
   }
-  private lutTables: { tables: Float32Array[]; key: string } | null = null;
+  private lutTables: { tables: Float32Array[]; key: string; nebula: Float32Array[] } | null = null;
 
   /** Per-splat emission buffer written by the cull. Returns true when reallocated. */
   ensureEmit(cap: number): boolean {
@@ -593,6 +594,7 @@ export class DustVolume {
       this.vt = new VtHost(dev, this.tile!, turbulence, repeat);
       if (this.gamerBounds) this.vt.setGamerBounds(this.gamerBounds);
       this.vt.onReady = () => globalThis.dispatchEvent?.(new Event('rosse:vt-ready'));
+      if (this.lutTables) this.vt.setNebula(this.lutTables.nebula);
       if (this.pendingScene) this.vt.setScene(this.pendingScene);
       const module = dev.createShaderModule({ code: this.marchCode, label: 'dust march' });
       this.marchPipe = dev.createComputePipeline({

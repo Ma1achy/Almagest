@@ -554,6 +554,7 @@ struct VtPageCache {
   level_ok: i32, // vt_node_level(page), or 0x7FFFFFFF if direct fast path disabled
 }
 struct VtMarchHit { t: f32, val: f32, tag: u32 } // tag == 0xFFFFFFFFu -> cloud (val=tau_v), else cluster SED index (val=j_rec)
+const VT_HIT_HII: u32 = 0xFFFFFFFEu;
 struct VtMarchHits { n: u32, hit: array<VtMarchHit, 16> }
 
 fn vt_make_page_cache(page: VtNode) -> VtPageCache {
@@ -576,6 +577,26 @@ fn vt_make_page_cache(page: VtNode) -> VtPageCache {
   return VtPageCache(vec3f(page.cell.xyz) * e, 1.0 / e, base, page.scale_dust, step, lev);
 }
 
+// The field value vt_sample_march last used.
+var<private> vt_phi: f32 = 1.0;
+
+// Distant H II region: a Gaussian of a uniform ball's rms width, never narrower than the pixel.
+// x: closest approach t, y: light column per world area (1e6 Lsun r; 0 = missed).
+fn vt_hii_far(q: VtPrim, oc: vec3f, dl: vec3f, fp0: f32, fp_rate: f32, lw: f32) -> vec2f {
+  let row = u32(q.params.x);
+  let g = vt_tables[row];
+  let vv = max(dot(dl, dl), 1e-30);
+  let ts = -dot(oc, dl) / vv;
+  let near = oc + ts * dl;
+  let fp = (fp0 + fp_rate * max(ts, 0.0)) * lw;
+  let rl = g.x / q.params.y;
+  let s2 = 0.2 * rl * rl + 0.25 * fp * fp;
+  let dd = dot(near, near);
+  if (dd > min(30.0 * s2, q.params.z * q.params.z)) { return vec2f(ts, 0.0); }
+  let show = vt_tables[row + 1u].w * smoothstep(7.0, 14.0, rl / max(fp, 1e-30));
+  return vec2f(ts, (1.0 - show) * vt_tables[row + 3u].z * g.y * g.z * exp(-0.5 * dd / s2) / (6.283185307 * s2) * lw * lw);
+}
+
 fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) -> u32 {
   (*hits).n = 0u;
   for (var k = 0u; k < s.n; k++) {
@@ -589,6 +610,29 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) -> u3
     for (var i = 0u; i < pr.y; i++) {
       let q = vt_prims_buf[pr.x + i];
       let kind = q.kind_flags & 0xFFu;
+      if (kind == VT_PRIM_HII) {
+        let far = vt_hii_far(q, ol - q.centre, dl, ray.fp0, ray.fp_rate, lw);
+        if (far.y <= 0.0 || far.x < s.t0 || far.x >= s.t1) { continue; }
+        // All share one colour, so a full list adds to its nearest entry.
+        var at = 0u;
+        var best = 1e30;
+        for (var j = 0u; j < (*hits).n; j++) {
+          if ((*hits).hit[j].tag != VT_HIT_HII) { continue; }
+          let gap = abs((*hits).hit[j].t - far.x);
+          if (gap < best) { best = gap; at = j; }
+        }
+        if ((*hits).n >= 12u && best < 1e30) { (*hits).hit[at].val += far.y; continue; }
+        if ((*hits).n >= 16u) { continue; }
+        var j = (*hits).n;
+        while (j > 0u) {
+          if (!((*hits).hit[j - 1u].t > far.x)) { break; }
+          (*hits).hit[j] = (*hits).hit[j - 1u];
+          j -= 1u;
+        }
+        (*hits).hit[j] = VtMarchHit(far.x, far.y, VT_HIT_HII);
+        (*hits).n += 1u;
+        continue;
+      }
       if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }
       let m = q.rows;
       let oc = ol - q.centre;
@@ -861,6 +905,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
       let pair = dust_pair(pl, vec2f(fpl, max(fpl, cav.wall)));
       phi = mix(1.0, pair.x, vt_noise);
+      vt_phi = phi;
       detail = mix(1.0, pair.x / max(1e-3, pair.y), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
