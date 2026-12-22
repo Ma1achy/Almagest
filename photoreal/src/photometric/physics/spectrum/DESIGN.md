@@ -338,3 +338,135 @@ Known gaps: spectra of remnants, pulsars and the nucleus;
 511 keV and 26Al are not in the total spectrum; pair opacity on the galaxy's
 own infrared light and on the extragalactic background is not in
 `channelTransport`; nor is the plasma cutoff.
+
+## 12. Colour and composites (proposed, not built)
+
+**One model.** A composite is a list of layers plus one final curve.
+`SURVEY_PRESETS` becomes the saved list of composites; `press.ts` releases,
+`channelMix`, `displayWeightsRgb`, `displayGain`, `luptonQ` and `stretch`
+become fields of it. Nothing runs beside it.
+
+| Layer field | Values |
+|---|---|
+| band | a registered filter, or centre and width; optional "lines only" (today's `nebularDeltaOnly` and the H-alpha weight) |
+| colour | hue and saturation, a colour map (inferno and turbo exist in `display.wgsl`), or R, G, B weights |
+| black, white | automatic from that band's own meter, or fixed in surface brightness |
+| gain, strength | numbers; strength 0 hides the layer |
+| stretch | linear, asinh (Q), log, power |
+| combine | add, screen, brightness only |
+
+Final curve: Lupton asinh on brightness, the Legacy `sdss_rgb` curve, a press
+fit, or none.
+
+**Order.** March -> one linear image per band -> telescope and detector per
+band -> layer levels -> layer stretch -> colour -> combine -> final curve ->
+gamut fit. Nothing after the detector is read by the physics. In a Lupton
+composite the layers stay linear, are added, and only the final curve bends
+them, so a colour ratio keeps its hue. Screen needs layers between 0 and 1, so
+it follows the layer stretch. "Brightness only" replaces the brightness of the
+layers below and keeps their colour (Euclid's VIS layer, the F1000W layer of
+Lee et al. 2023).
+
+**No new march for a colour edit.** `transportKey` holds the sorted list of
+distinct bands and nothing else from the composite. Weights leave the band
+table. Colour, levels, stretch, strength, order and combine are uniforms read
+each frame. Changing a band, or adding one that is not yet marched, marches.
+
+**More than three bands.** `displaySupplements` already marches again for each
+extra set of three, every frame, even with the camera still. Proposed:
+
+1. Group distinct bands in threes; each group is one march with its own kept
+   mean, so a still view stops marching. One to three bands: one march, as now.
+2. This lowers some existing costs. `jwst_miri` and `galex` use three and two
+   distinct bands but march twice today; `phangs_jwst` uses five and marches
+   three times, and would need two.
+3. In motion, keep every group's image and march one group per frame in turn,
+   moving the others with the temporal pass. This needs the reconstruction
+   work; until it lands every group marches each frame.
+4. Then measure a six-channel march. Positions, dust density and step choice
+   do not depend on band and would be shared. The march already writes four
+   storage textures, the portable limit, so six channels need a texture array
+   or a buffer. The gain is not known until timed.
+
+Cost of each extra group of three. Times are quoted from
+`bakeoff/kernel-split/REPORT.md` (march only, mean of ten scenes, M3), not
+measured with composites; the deposit and telescope passes come on top.
+
+| | March | Range |
+|---|---|---|
+| Native 3024x1890, every ray | 382 ms | 111-764 ms |
+| 1280x860, every ray | 74 ms | 31-149 ms |
+| Native, one ray in 64 | 7.1 ms | 5.4-10.1 ms |
+
+Memory at native size, calculated: 69 MB for the kept half-size march (three
+`rgba32float` images) and 46-91 MB for the full-size band image (`rgba16float`
+or `rgba32float`). Band tables are kilobytes. Limit: twelve bands, the four
+tables the renderer holds today.
+
+**Exposure.** Each band has its own meter, black and white, in its own surface
+brightness. Values are divided by the band's reference before they are stored
+in half floats, so gamma rays and radio can share one picture. A lock joins the
+exposure of chosen layers, for composites whose colour ratios carry meaning
+(all Lupton ones). The ideal view's present `channelExposure` is this with
+three layers.
+
+**Editing.** A Layers list in the Display stage of the observe graph: add,
+remove, reorder, edit, reset one layer or all. `obs.composite` is absent until
+something is edited; reset removes it. It goes in the link, the PNG metadata
+and undo history with the other observation fields. "Save" stores a named list
+in the browser; export and import are the same JSON.
+
+**Existing pictures.** Checked preset by preset against today's build, twice
+each to know the noise:
+
+- Three-band presets, film, true colour and the ideal optical view: same
+  shader path and same numbers; the target is no difference.
+- The nine presets with a `channelMix` will differ slightly. Today a mixed
+  channel uses one averaged dust opacity and one filter's detector constants
+  for several filters. Separate bands use each filter's own. To keep them
+  exactly, those nine would have to hold on to the old averaging.
+
+### Defaults
+
+A: bands, colours and curve published. B: bands and colours published, weights
+or curve ours. C: our rule. Rows marked * are new; the rest exist.
+
+| Composite | Red / green / blue | Curve | Level | Source |
+|---|---|---|---|---|
+| SDSS | i / r / g | asinh on mean brightness, Q 8 | B (preset weights are ours) | Lupton et al. 2004, astro-ph/0312483; SkyServer mapping, sdss4.org/dr17/imaging/jpg-images-on-skyserver |
+| Legacy Surveys | z 2.2 / r 3.4 / g 6.0 | +0.03, asinh(20 I)/sqrt 20 | A | legacypipe `sdss_rgb` (recorded as verified in `registry.json`) |
+| Pan-STARRS | y / i / g | not published | B | PS1 image cutout service (`registry.json`) |
+| HSC, Rubin | i / r / g | Lupton-type; constants not published | B | hscMap; Rubin DP1 colour maps (`registry.json`) |
+| DES, KiDS, CFHT | i / r / g | asinh | C | none found |
+| Gaia | RP / G / BP | not published | B | ESA EDR3 sky in colour: total, blue and red light; channel order from a secondary source |
+| Hubble broad band | F814W / F606W / F435W | asinh, then our press fit | B | chromatic order: Rector et al. 2007, astro-ph/0412138 |
+| Hubble narrow band * | [S II] F673N / H-alpha F657N / [O III] F502N | per layer | B | Hester et al. 1996; NASA 2014 WFC3 release of M16 |
+| JWST | longest red, middle green, shortest blue; extra filters orange, teal, purple | per layer | B | NASA, "How are Webb's full-color images made" |
+| JWST MIRI four layer | F2100W red, F1130W orange, F770W cyan, F1000W brightness | per layer | B | Lee et al. 2023, figs 7-8 (recipe only) |
+| Euclid | H / Y / VIS, VIS optionally as brightness | asinh | B | Cuillandre et al. 2024, arXiv:2405.13496 |
+| Roman | F213 / F158 / F062 and variants | per layer | B or C | NASA Fornax A release; others our rule |
+| 2MASS | Ks / H / J | linear or asinh | B | IPAC 2MASS gallery |
+| VISTA | Ks / J / Y | asinh | C | none found |
+| DIRBE * | 3.5 / 2.2 / 1.25 um | ours | B | NASA Multiwavelength Milky Way |
+| GALEX | NUV / 0.8 NUV + 0.2 FUV / FUV | asinh per band | A (scale not given) | Gil de Paz et al. 2007, astro-ph/0606440, sec. 4.1 |
+| WISE | 22 red, 12 green, 4.6 cyan, 3.4 blue | ours | B | WISE all-sky gallery, wise.ssl.berkeley.edu/gallery_allsky.html |
+| Spitzer plane * | 24 / 8 / 3.6 um | ours | B | ssc2008-11a (GLIMPSE and MIPSGAL) |
+| IRAS * | 100 / 60 / 12 um | ours | B | NASA Multiwavelength Milky Way |
+| Herschel | 350 / 160 / 70 um; the preset now uses 250 for red | ours | B | ESA 57756; Molinari et al. 2010, arXiv:1005.3317 |
+| Planck single band * | one colour map | log10((y + sqrt(y^2+4))/2), that is asinh(y/2)/ln 10 | B (colour points ours) | Planck high dynamic range palette, 22-353 GHz |
+| ROSAT * | 0.25 / 0.75 / 1.5 keV | ours | B | NASA Multiwavelength Milky Way; Snowden et al. 1997 |
+| eROSITA * | 0.3-0.6 / 0.6-1.0 / 1.0-2.3 keV | ours | B | MPE eRASS1 press kit (the DR1 half-sky maps use 0.2-0.5 / 0.5-1 / 1-2) |
+| Chandra centre * | 1-3 / 3-5 / 5-8 keV | ours | B | Chandra 2002 Galactic centre release; Wang et al. 2002 |
+| Fermi-LAT * | 0.3-1 / 1-3 / 3-300 GeV | ours | B | gamma-sky.net, arXiv:1709.04217 |
+| Low radio * | 72-103 / 103-134 / 139-170 MHz | ours | B | GLEAM first catalogue picture, ATNF |
+| Haslam 408 MHz * | one colour map | log | C | the map is published; no colour recipe found |
+| 21 cm * | one colour map of brightness | log | C now | HI4PI (2016) uses hue for gas speed and brightness for intensity; that needs the line and its speeds, so it waits for the 21 cm line |
+| CO 2.6 mm * | one colour map | log | C | no recipe confirmed; waits for the line |
+| Any other set | our rule | asinh | C | below |
+
+**Our rule**, for bands with no recipe: sort by wavelength; the longest is red
+(hue 0), the shortest blue (hue 240), the others evenly spaced between them in
+order; each layer normalised by its own meter; add; asinh. One band alone is
+neutral grey until a colour map is chosen. It follows the chromatic order of
+Rector et al. 2007 sec. 3.2.1, extended beyond visible light, and is labelled
+"Rosse default".
