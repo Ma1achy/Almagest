@@ -750,6 +750,26 @@ it('exchanges equal and opposite charge across a DECam N1 boundary',()=>{
   expect(cells[8]).toBeCloseTo(-125,3);
 });
 
+it('builds and transfers narrow and wide plans in the worker module', async () => {
+  const replies: { key: string; plan: ReturnType<typeof buildTransferPlan> }[] = [];
+  const scope: { onmessage?: (event: { data: unknown }) => void; postMessage: (data: never, transfer: ArrayBuffer[]) => void } = {
+    postMessage: (data, transfer) => { replies.push(structuredClone(data, { transfer })); },
+  };
+  vi.stubGlobal('self', scope);
+  try {
+    await import('../../src/photometric/gpu/telescope-worker');
+    const grids = [
+      { ...TELESCOPE_PRESETS.hst, pixelScaleArcsec: .5 },
+      { ...TELESCOPE_PRESETS.jwst, pixelScaleArcsec: .03 },
+    ];
+    grids.forEach((grid, i) => scope.onmessage!({ data: { key: String(i), grid, width: 64, height: 64, limits: {}, approximate: true } }));
+    expect(replies.map(r => r.key)).toEqual(['0', '1']);
+    grids.forEach((grid, i) => expect(replies[i]!.plan).toEqual(buildTransferPlan(grid, 64, 64, {}, undefined, true)));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('draws with the previous plan while a worker builds the next scale', () => {
   const device = {
     limits: { minUniformBufferOffsetAlignment: 256, maxComputeWorkgroupsPerDimension: 65535 },
