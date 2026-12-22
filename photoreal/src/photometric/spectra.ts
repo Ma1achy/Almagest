@@ -423,7 +423,7 @@ function channelExtinction(b: Passband): BandOptics {
 
 /** What each channel leaves out, for the interface and for exports. Registered filters lie inside the drawn range. */
 export function channelNotes(obs: ObsState): (ChannelNote | null)[] {
-  return [0, 1, 2].map((c) => { const b = customBand(obs, c); return b && channelNote(b); });
+  return [0, 1, 2].map((c) => { const b = customBand(obs, c); return b && channelNote(b, obs.redshiftZ); });
 }
 
 /**

@@ -46,6 +46,13 @@ describe('continuous wavelength', () => {
     near(whole.neb, parts.reduce((s, p) => s + p.neb, 0) / 4, 0.05);
   });
 
+  it('names the 21 cm line even when redshift takes it out of a filter set on its rest wavelength', () => {
+    const o = { ...obs([211061, 0.55, 2600.76], [0.001, null, 0.001]), redshiftZ: 0.023 };
+    const [hi, v, co] = channelNotes(o);
+    expect(hi!.missingEmission.join()).toMatch(/21 cm hydrogen line \(which redshift 0.023/);
+    expect(co!.missingEmission.join()).toMatch(/CO\(1-0\) line/);
+    expect(v!.missingEmission).toEqual([]);
+  });
   it('says what is missing instead of drawing it silently', () => {
     const [radio, optical, gamma] = channelNotes(obs([211061, 0.55, 1.24e-9], [0.001, null, 1]));
     expect(radio!.drawn).toBe(true);

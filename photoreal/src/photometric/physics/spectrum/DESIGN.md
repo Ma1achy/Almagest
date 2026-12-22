@@ -212,6 +212,24 @@ known well, so there are two runs: flat to 20 kpc, and falling by e in 3 kpc.
 | Binaries 2-10 keV | 2.7e39 | 0.96 x (an input) | |
 | Hot gas 0.5-2 keV | 2.5e39 (0.8-5) | 0.16 x | 0.16 x |
 
+Faults the radio view shows in the scene itself:
+
+- **The diffuse ionised layer is an extrusion of the star-forming map.** Its
+  light at height z is the young-star column straight below times exp(-z / 1 kpc)
+  (`vt-sample.wgsl`, `gd.young * vt_expp(d, hs.dig)`), so a peak 0.1 kpc wide
+  in the plane becomes a pillar 1 kpc tall. From the Sun this gives the streak
+  over the centre (the central molecular zone: 65 % of its light comes from
+  within 0.2 kpc of the centre, 3.8 times its surroundings at b = 5 deg) and
+  the one at l = -12 deg (star-forming gas 10-12 kpc away, near the far end of
+  the bar). Storage is not the cause: integrating the source map by hand gives
+  both. Ionising photons travel about as far sideways as up, and the scene's
+  other version of this layer (`reynoldsLayer`) already spreads its source over
+  2.5 kpc. The fix is to smooth the source of the layer in the plane by about its height.
+  The gas map can hold it: its H-alpha and young-star channels are proportional.
+  Not changed here, because it alters H-alpha in the existing presets.
+- **The 21 cm line is not drawn.** What a 21 cm channel shows is free-free
+  light of ionised gas. The note names the line as missing.
+
 Disagreements that stand:
 
 - **Bremsstrahlung is about 3 times too bright: the electrons between 0.1 and

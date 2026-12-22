@@ -74,7 +74,7 @@ export function longWave(nu: number, log10U: readonly number[]) {
 }
 
 // ---------------------------------------------------------------- what is not drawn
-interface Gap { name: string; from: number; to: number }
+interface Gap { name: string; from: number; to: number; line?: true }
 const ev = (e: number) => e * EV / H;
 /**
  * Emission the renderer does not draw yet, by the frequencies (Hz) where it is
@@ -83,8 +83,8 @@ const ev = (e: number) => e * EV / H;
  */
 const EMISSION: Gap[] = [
   { name: 'synchrotron light of cosmic-ray electrons', from: 0, to: 3e11 },
-  { name: '21 cm hydrogen line', from: H21.nu * 0.999, to: H21.nu * 1.001 },
-  ...[1, 2, 3, 4, 5, 6, 7].map((j) => ({ name: `CO(${j}-${j - 1}) line`, from: coFrequency(j) * 0.999, to: coFrequency(j) * 1.001 })),
+  { name: '21 cm hydrogen line', from: H21.nu * 0.999, to: H21.nu * 1.001, line: true },
+  ...[1, 2, 3, 4, 5, 6, 7].map((j) => ({ name: `CO(${j}-${j - 1}) line`, from: coFrequency(j) * 0.999, to: coFrequency(j) * 1.001, line: true as const })),
   { name: 'cosmic microwave background', from: 1e8, to: 1e12 },
   { name: 'hot stars below 912 A', from: ev(13.6), to: ev(200) },
   { name: 'hot gas', from: ev(13.6), to: ev(2e4) },
@@ -126,9 +126,13 @@ export interface ChannelNote {
 }
 export const MAX_SPREAD = 2;
 
-export function channelNote(b: Passband): ChannelNote {
+/** `b` is the band in the galaxy's frame. A line also counts if a filter set on its rest wavelength misses it only through the redshift z. */
+export function channelNote(b: Passband, z = 0): ChannelNote {
   const lo = Math.min(...b.nu), hi = Math.max(...b.nu);
-  const hit = (g: Gap[]) => g.filter((x) => hi >= x.from && lo <= x.to).map((x) => x.name);
+  const hit = (g: Gap[]) => g.flatMap((x) => {
+    if (hi >= x.from && lo <= x.to) return [x.name];
+    return x.line && hi / (1 + z) >= x.from && lo / (1 + z) <= x.to ? [`${x.name} (which redshift ${z.toFixed(3)} also moves out of this filter)`] : [];
+  });
   // Judge the colour by the part of the filter above half its peak, not its wings.
   const top = Math.max(...b.weight), half = b.nu.map((nu, i) => [nu, b.weight[i]!] as const).filter(([, w]) => w >= top / 2);
   const t = channelTransport({ nu: half.map((x) => x[0]), weight: half.map((x) => x[1]) });
