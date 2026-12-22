@@ -506,7 +506,7 @@ export class RenderResources {
   private fieldBuffer!: GPUBuffer;
   private fieldKey = '';
   private localKey = '';
-  private workerModelKey = '';
+  private readonly workerModelKeys: string[] = [];
   // Catalogue resident in the worker for stellarCones requests.
   private workerStellarData?: object;
   private workerStellarKey = '';
@@ -597,7 +597,9 @@ export class RenderResources {
   }
   /** The frame's compiled volumetric uniform (dust volume cache key). */
   private dustVolumeVol: Float32Array | null = null;
-  readonly prefetch?: Prefetch;
+  // The first also builds star lists. Together they share the cell lattice.
+  private readonly workers: Prefetch[] = [];
+  get prefetch(): Prefetch | undefined { return this.workers[0]; }
   private lastFieldPose = '';
   private lastFieldMs = -1e9;
   private previousCameraMs = 0;
@@ -735,21 +737,22 @@ export class RenderResources {
       } catch { this.stopBuilder(); }
     }
     if (lease && !lease.tier && typeof Worker !== 'undefined') {
-      this.prefetch = new Prefetch(msg => {
+      const cores = navigator.hardwareConcurrency ?? 4;
+      for (let i = 0; i < (cores > 4 ? 2 : 1); i++) this.workers.push(new Prefetch(msg => {
         if (msg.field) {
           if (msg.modelKey === this.lastModelKey) this.stellarField.ingest(msg.field);
         } else this.starfield.ingestPrefetchedCells(msg.modelKey, msg.entries);
       }, owner.notice, reason => {
         owner.workerRestarts++;
         owner.workerReason = reason;
-      }, () => heapPressured());
+      }, () => heapPressured()));
     }
   }
 
   dispose() {
     this.film?.destroy();
     this.previewFilm?.destroy();
-    this.prefetch?.stop();
+    for (const worker of this.workers) worker.stop();
     this.builder?.terminate();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
     this.hierarchy.clearCache();
@@ -2385,8 +2388,7 @@ export class RenderResources {
     // Frames that start within `ms`, at least two and at most `most`.
     const within = (ms: number, most: number) => Math.min(most, Math.max(2, Math.floor(ms / Math.max(stepMs, 1))));
 
-    if (USE_GAS_FIELD && this.prefetch?.available && !film && obs.focalLengthM &&
-        projectedFraction(effCam) === 1) {
+    if (USE_GAS_FIELD && this.prefetch?.available && !film && projectedFraction(effCam)) {
       const reserved = resolvedStarFracOf(params, data.structureCtx);
       const wants = moving ? this.stellarField.wants(cameraAhead(last, effCam, within(120, 6))) : [];
       const still = this.stellarField.pointing !== this.lastFieldPose &&
@@ -2407,17 +2409,20 @@ export class RenderResources {
       }
     }
 
-    if (moving && this.prefetch?.available) {
-      // Structured cloning the gas tables and anchors is useful only
-      // when we actually predict a flight. Worker messages are FIFO.
-      if (this.currentData && this.workerModelKey !== this.lastModelKey) {
-        this.prefetch.post({ type: 'setContext', modelKey: this.lastModelKey, ctx: this.currentData.structureCtx });
-        this.workerModelKey = this.lastModelKey;
-      }
+    if (moving && this.workers.some(worker => worker.available)) {
       // Small cells last less than a frame, so ask for every frame ahead.
       const poses = Array.from({ length: within(250, 14) }, (_, i) => cameraAhead(last, effCam, i + 1));
-      this.prefetch.post({ type: 'prefetch', modelKey: this.lastModelKey, poses,
-        knownKeys: this.starfield.cachedKeys(), maxNewCells: 400 });
+      const knownKeys = this.starfield.cachedKeys(), modelKey = this.lastModelKey;
+      this.workers.forEach((worker, shard) => {
+        if (!worker.available) return;
+        // Structured cloning the gas tables and anchors is useful only
+        // when we actually predict a flight. Worker messages are FIFO.
+        if (this.workerModelKeys[shard] !== modelKey) {
+          worker.post({ type: 'setContext', modelKey, ctx: data.structureCtx });
+          this.workerModelKeys[shard] = modelKey;
+        }
+        worker.post({ type: 'prefetch', modelKey, poses, knownKeys, maxNewCells: 250, shard, shards: this.workers.length });
+      });
     }
 
     const previousFilmScene = this.filmSceneKey;

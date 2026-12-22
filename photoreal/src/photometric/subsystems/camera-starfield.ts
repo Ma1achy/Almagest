@@ -1004,6 +1004,8 @@ export class CameraStarfieldRefiner {
     poses: readonly CameraState[],
     knownKeys: ReadonlySet<number>,
     maxNewCells = 36,
+    shard = 0,
+    shards = 1,
   ): PrefetchedStarfieldCell[] {
     const out: PrefetchedStarfieldCell[] = [];
     if (!this.ctx || poses.length === 0) return out;
@@ -1070,6 +1072,7 @@ export class CameraStarfieldRefiner {
             const by = Math.max(iy * cs - lFy, 0.0, lFy - (iy + 1) * cs);
             const bz = Math.max(iz * cs - lFz, 0.0, lFz - (iz + 1) * cs);
             if (bx * bx + by * by + bz * bz >= (cellReach(lt.level) * cs) ** 2) continue;
+            if (((ix + iy + iz) % shards + shards) % shards !== shard) continue;
             // The frame's own viewport test, a little wider for a bent path.
             const vx = (ix + .5) * cs - origX, vy = (iy + .5) * cs - origY, vz = (iz + .5) * cs - origZ;
             const radius = (lt.level >= binaryLevel ? .897 : .867) * cs;

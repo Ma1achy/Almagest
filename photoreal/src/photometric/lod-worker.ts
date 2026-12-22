@@ -41,6 +41,9 @@ export type LodWorkerRequest =
       poses: CameraState[];
       knownKeys: Float64Array;
       maxNewCells?: number;
+      /** This worker's share of the lattice: cells whose index sum is `shard` modulo `shards`. */
+      shard?: number;
+      shards?: number;
     };
 
 export interface LodWorkerResponse {
@@ -98,6 +101,7 @@ self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
       msg.poses,
       known,
       msg.maxNewCells ?? 36,
+      msg.shard, msg.shards,
     );
     // Empty batches also acknowledge completion so the scheduler can issue another request.
     const resp: LodWorkerResponse = {

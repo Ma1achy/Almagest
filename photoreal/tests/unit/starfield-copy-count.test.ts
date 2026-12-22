@@ -21,14 +21,17 @@ it('packs independent coarse and binary cells when reusing the point writer', as
   const first = sample(), cached = sample();
   let binaries = 0;
   for (const level of [2, 8]) {
-    const key = encodeCellKey53(level, 0, 0, 0);
+    // Any cell touching the eye that is in view.
+    const at = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [-(i & 1), -(i >> 1 & 1), -(i >> 2)] as const)
+      .find(([x, y, z]) => first.some(c => c.key53 === encodeCellKey53(level, x, y, z) && c.buffer.byteLength))!;
+    const key = encodeCellKey53(level, ...at);
     const cell = first.find(c => c.key53 === key)!;
     const words = new Uint32Array(cell.buffer);
     expect(words.length).toBeGreaterThan(0);
     expect(Buffer.from(cell.buffer).equals(Buffer.from(cached.find(c => c.key53 === key)!.buffer))).toBe(true);
     expect(new Int32Array(cell.sourceAnchors!)).toEqual(new Int32Array(words.length / RADIATIVE_SPLAT_3D_FLOATS).fill(-1));
     for (let i = 0; i < words.length; i += RADIATIVE_SPLAT_3D_FLOATS) {
-      const rank = (words[i + Word.seed_id]! - hashCellKey(level, 0, 0, 0)) >>> 0;
+      const rank = (words[i + Word.seed_id]! - hashCellKey(level, ...at)) >>> 0;
       if (rank >= 1500) {
         expect(level).toBe(8);
         binaries++;
