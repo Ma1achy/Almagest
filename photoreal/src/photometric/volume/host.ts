@@ -106,6 +106,8 @@ interface VtScene {
   content: VtContent[]; prims: VtPrimSource[][]; fillData: GPUBuffer; kpcPerUnit: number; lBol: number;
   lightRow: number; lightsFrozen: boolean; pendingLight: VtFillJob[]; primsAt: number; maxLevel: number;
   bg?: GPUBindGroup;
+  /** Writes this scene's rows into the buffers every scene shares. Only for the scene that is shown. */
+  commit: () => void;
 }
 
 export class VtHost {
@@ -198,6 +200,9 @@ export class VtHost {
     this.built = this.build(inp).then(sc => {
       if (this.building !== inp.key) { if (sc) this.destroyScene(sc); return; }
       if (this.scene) this.destroyScene(this.scene);
+      // Builds overlap and can finish out of order, and the previous scene
+      // renders meanwhile: the shared buffers change with the swap, not before.
+      sc?.commit();
       this.scene = sc;
       this.emptyKey = sc ? '' : inp.key;
       this.fills = 0;
@@ -289,22 +294,24 @@ export class VtHost {
         cone:[vol[24]??0,vol[25]??0,vol[26]??1,vol[27]??1],bound:hr},wisp:{frequency:.34,on:true}});
       return {rows,comps:comp};
     });
-    Q.writeBuffer(this.tables,0,tables);
     const packed = vtFillData(fills,gals.map((_,i)=>gas.layers[i]!.params));
     const fillData = dev.createBuffer({label:'vt fill data',size:packed.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
     Q.writeBuffer(fillData,0,packed as Float32Array<ArrayBuffer>);
-    Q.writeBuffer(this.systems, 0, tree.systemBuffer() as Float32Array<ArrayBuffer>);
     const pool = new VtPool(dev, VT_BUDGET);
     const res = new VtResidency(tree, pool, maxLevel);
     const fill = new VtFill(dev, pool);
     await fill.ready;
-    Q.writeBuffer(this.stats, 0, new Uint32Array(4));
-    for (const [i, b] of this.lgParams.entries()) {
-      Q.writeBuffer(b, 0, new Uint32Array([lightRow, gals.length, VT_LIGHT_GROUPS, i]));
-      Q.writeBuffer(b, 16, new Float32Array([inp.lBol, 0, 0, 0]));
-    }
+    const commit = () => {
+      Q.writeBuffer(this.tables, 0, tables);
+      Q.writeBuffer(this.systems, 0, tree.systemBuffer() as Float32Array<ArrayBuffer>);
+      Q.writeBuffer(this.stats, 0, new Uint32Array(4));
+      for (const [i, b] of this.lgParams.entries()) {
+        Q.writeBuffer(b, 0, new Uint32Array([lightRow, gals.length, VT_LIGHT_GROUPS, i]));
+        Q.writeBuffer(b, 16, new Float32Array([inp.lBol, 0, 0, 0]));
+      }
+    };
     return { key: inp.key, tree, pool, res, fill, gas, content, prims, fillData, kpcPerUnit: k, lBol: inp.lBol,
-      lightRow, lightsFrozen: false, pendingLight: [], primsAt: -1, maxLevel };
+      lightRow, lightsFrozen: false, pendingLight: [], primsAt: -1, maxLevel, commit };
   }
 
   private destroyScene(sc: VtScene) {
