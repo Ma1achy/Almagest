@@ -14,7 +14,7 @@ it('limits the measured Milky Way CO dispersion to the ring model', () => {
   const gas = (id: string) => buildGalaxyStructureContext(findScenario(id)!.params).gas!.tables.profiles;
   const mw = gas('milky_way'), spiral = gas('spiral');
   for (const radius of [.25, .5, 1]) {
-    expect(dispersionH2(radius, mw)).toBe(5.5);
+    expect(dispersionH2(radius, mw)).toBe(4.5);  // Marasco+2017 arXiv:1707.00743: 4.4 +- 1.2 km/s
     expect(dispersionH2(radius, spiral)).toBeCloseTo(dispersionHI(radius) / 1.4, 6);
   }
 });
