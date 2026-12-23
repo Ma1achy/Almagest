@@ -84,11 +84,11 @@ export const VtPrimSlot = {
  *   2 HG asymmetry g per band xyz, w light groups in use
  *   3 dust IR: band emission per unit absorbed power at U = 1 xyz, w U slope (log-log)
  *   4..7 reserved, but 6: the H II regions' first row and count (light_froxel, hii-light.wgsl)
- *   8..11 band light per 1e6 Lsun r of the H II line groups (high-ion, hydrogen + continuum, low-ion) and young stars
+ *   8..11 band light per 1e6 Lsun r of the H II line groups (high-ion, hydrogen + continuum, [N II] and [O II]) and young stars; w of the first three: [S II] and [O I]
  */
 export const VT_FRAME_ROWS = 12;
 /** Rows of one H II region (hii-march.wgsl), after the gas blocks. */
-export const VT_HII_ROWS = 11;
+export const VT_HII_ROWS = 12;
 /**
  * System block (VT_SYSTEM_ROWS rows from VtSystem.tables.x):
  *   0..7   DustFieldParams (dust-field.wgsl, 8 vec4)

@@ -2,8 +2,10 @@
 // of a region hold) and by the maker of the stored sum (hii-sum-fill.wgsl).
 @group(1) @binding(24) var t_hii: texture_2d_array<f32>;
 
-const HII_ROWS: u32 = 11u;
+const HII_ROWS: u32 = 12u;
 const HII_COLOUR: u32 = 8u;
+// Mean of the [S II] group's share over a region's photons, 0.028 ln(1 + 1 / 0.028) (hii-clusters.ts RIM_MEAN).
+const HII_RIM_MEAN: f32 = 0.100889;
 const HII_MAX: u32 = 12u;
 // alphaB x (cm per pc)^3 / 1e49.
 const HII_RECOMB: f32 = 7.61e-7;
@@ -214,15 +216,15 @@ fn hii_clumps(phi: f32, fp: f32, front: f32) -> f32 {
   return pow(max(phi, 1e-6), p) * pow(0.55 + 0.45 * fp / (fp + 12.0), -p * (1.0 - p) / 0.24);
 }
 // Which lines shine at a share s of the photons left, at rho of the front's radius, in gas x times as dense as around it.
-// High-ion ones need photons above 35 eV, many for each atom: thin gas near the star. Low-ion ones take the rest, and a
-// thin rim at the front. Each group's mean over a region's photons is 1 (hii-clusters.ts, highShare, meanHigh, RIM), so
-// the region keeps its own totals.
-fn hii_layers(row: u32, s: f32, rho: f32, x: f32) -> vec3f {
+// High-ion ones need photons above 35 eV, many for each atom: thin gas near the star. [N II] and [O II] take the rest and
+// grow as the light runs out; [S II] (w) shines only at the last of it. Each group's mean over a region's photons is 1
+// (hii-clusters.ts, highShare, lowShare, rimShare), so the region keeps its own totals.
+fn hii_layers(row: u32, s: f32, rho: f32, x: f32) -> vec4f {
   let own = vt_tables[row + 7u];
   let r = pow(1.0 - own.z, 0.3333333) / max(rho, 0.05);
   let u = s / own.z * r * r / max(x, 0.02);
   let hi = u * u / (1.0 + u * u);
-  return vec3f(hi / own.w, 1.0, (1.0 - hi + 0.35 * exp(-s / 0.08)) / (1.028 - own.w));
+  return vec4f(hi / own.w, 1.0, (1.0 - hi) / ((1.0 + s / 0.15) * vt_tables[row + 11u].y), 1.0 / (1.0 + s / 0.028));
 }
 
 // No front of a mapped region goes beyond this radius (pc; hii-build's cap with room for the stirring).

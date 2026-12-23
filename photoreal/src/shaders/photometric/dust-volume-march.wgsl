@@ -124,6 +124,8 @@ fn l_froxel(uvw: vec3f) -> Light { let f = textureSampleLevel(t_froxel, s_lv, uv
 fn l_cluster(tag: u32) -> Light { return cluster_sed[2u * tag].xyz; }
 // Per 1e6 Lsun r: the three nebular line groups (0-2) and young stars (3); then dust albedo (4) and asymmetry (5).
 fn l_nebula(i: u32) -> Light { return vt_tables[select(HII_COLOUR + i, i - 3u, i > 3u)].xyz; }
+// ... and the lines of the last of the light, [S II] and [O I].
+fn l_rim() -> Light { return vec3f(vt_tables[HII_COLOUR].w, vt_tables[HII_COLOUR + 1u].w, vt_tables[HII_COLOUR + 2u].w); }
 // Phase function of dust, times 4 pi.
 fn l_phase(mu: f32) -> Light { return b_phase(vt_tables[2].xyz, mu); }
 // Componentwise operations.
@@ -468,7 +470,7 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: Light, tm: f32, stars_inline: bool
 
 fn m_glow_colour(tag: u32) -> Light {
   if (tag == VT_GLOW_YOUNG) { return l_nebula(3u); }
-  if (tag >= VT_GLOW_HII) { return hii_lines(tag - VT_GLOW_HII, vec3f(1.0)); }
+  if (tag >= VT_GLOW_HII) { return hii_lines(tag - VT_GLOW_HII, vec4f(vec3f(1.0), HII_RIM_MEAN)); }
   return l_cluster(tag);
 }
 // Clusters' light between the last call and t1: a compact complex has a

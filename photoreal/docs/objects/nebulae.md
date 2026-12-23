@@ -114,6 +114,20 @@ How far the front is moved is the eddy's speed over the front's own. Eddies: s =
 - Points are carried along the flow in small steps and the result is stored once, for L / 4; a weaker eddy takes its share of that path in a straight line, 0.033 L rms from the true one at 1/8 (M). Folded volume at 1/4: 1 % (stored grid 64^3).
 - Large eddies: strength from the region's age alone, since the gas's part of the law is at the bound. One read. Small ones: strength from the gas at the front that way, taken from the map read that is needed anyway; they move a point by less than half a map texel, so the map is not read twice. Read only near the front and when wider than a pixel. The most is 2 reads a front, the older version took 6.
 
+### Which lines shine where
+
+A region's totals in [O III], [N II] and [S II] come from the Byler+2017 grid at its own age, metals and U. Where in the region each shines follows the share s of the star's light that is left:
+
+| Lines | Share | From |
+|---|---|---|
+| [O III], He I | O++ share X^2 / (1 + X^2), X from s and the gas's own density | hottest star's zone edge |
+| [N II], [O II] | (1 - O++ share) / (1 + s / 0.15) | fit (D), 24 % rms |
+| [S II], [O I] | 1 / (1 + s / 0.028) | fit (D), 36 % rms |
+
+The fits are to our own one-dimensional balance of ionisation and heat (branch cloud/nebula-physics, `tables/zones.json`: stars of 32 to 45 kK, log U -2.1 and -2.5, 30 to 5000 cm^-3). They replace a rim of set strength and width that [N II] and [S II] shared.
+
+**Known fault**: the grid's [S II] is too strong. Ours over measured: M16 0.40 over 0.18, M20 0.72 over 0.16. The [N II] is nearer: 0.42 over 0.53, 0.61 over 0.39. Our own balance gives [S II] / [N II] of 0.65 in one case, the grid about 1, the two regions 0.34 and 0.41. Not corrected by hand.
+
 ### History (`regionHistory`, `FrontPast` in `front.ts`, `hb_past`)
 
 Each step outward uses the light and the pressures of the time the front was there.

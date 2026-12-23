@@ -119,14 +119,14 @@ const filling = (rPc: number) => Math.min(0.3, Math.max(0.01, 0.03 * (30 / rPc) 
  * A region's own [O III] and [N II] light over H-alpha, against the reference region behind the band tables (2 Myr, solar
  * metals, log U of 1e50 photons/s in 10 cm^-3). Same photoionisation grid (Byler+2017), read at this region's age, metals
  * and ionisation parameter U = Q / (4 pi R^2 n c): hot young stars close to dense gas are strong in [O III], old wide ones
- * in [N II]. He I follows [O III] here and [S II] follows [N II] [A: same sense and similar range over the grid].
+ * in [N II] and [S II]. He I follows [O III] here [A: same sense and similar range over the grid].
  */
 export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others'>) {
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr);
   const u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * ionisedDensity(q, R) / Math.sqrt(filling(R)) * 2.998e10));
   const at = (log10U: number, ageMyr: number, logZ: number) => {
     const l = nebularLines({ q: 1, log10U, oh: gasParams.solarOH + logZ, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3: 10 });
-    return [l.OIII5007 / l.Ha, l.NII6584 / l.Ha] as const;
+    return [l.OIII5007 / l.Ha, l.NII6584 / l.Ha, (l.SII6716 + l.SII6731) / l.Ha] as const;
   };
   // The grid has every kind of star; a small cluster lacks the hottest, whose photons above 35 eV make O++.
   const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0);
@@ -135,9 +135,9 @@ export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | '
   // Gas not in O++ is in O+ and N+: the [N II] of the same grid where its [O III] is this low.
   let low = u;
   while (low > -4 && at(low, c.ageMyr, c.logZ)[0] > o3) low -= 0.05;
-  const n2 = at(low, c.ageMyr, c.logZ)[1], ref = at(stromgrenLogU(1e50, 10), 2, 0);
+  const [, n2, s2] = at(low, c.ageMyr, c.logZ), ref = at(stromgrenLogU(1e50, 10), 2, 0);
   const edge = o3Edge(starTeff(hot), u);
-  return { high: o3 / ref[0], low: n2 / ref[1], edge, mean: meanHigh(edge), log10U: u, o3, n2, hot };
+  return { high: o3 / ref[0], low: n2 / ref[1], rim: s2 / ref[2], edge, ...meanShares(edge), log10U: u, o3, n2, s2, hot };
 }
 /**
  * Share of the gas's doubly ionised oxygen where a share s of the star's photons is left, at rho of the front's radius,
@@ -148,16 +148,25 @@ export const highShare = (s: number, rho: number, x: number, edge: number) => {
   const r = Math.cbrt(1 - edge) / rho, X = s / edge * r * r / x;
   return X * X / (1 + X * X);
 };
-/** S+ sits in a thin rim at the front: its extra low-ion light there [A]. */
-export const RIM = { light: 0.35, depth: 0.08 };
-/** Mean of highShare over a region's photons (even gas, clumped like the dust field: ln x of rms 0.9 [M, field at 0.35 of a step]). */
-const meanHigh = (edge: number) => {
-  let sum = 0;
+/**
+ * Lines of gas with a share s of its photons left, over the hydrogen there. N+ (and O+) is what O++ leaves, and shines more
+ * the less light is left; S+ is made into S++ by light of 23 eV, so it shines only where nearly all the light is used up.
+ * Both laws are fits [D] to our own balance of ionisation and heat in one dimension (cloud/nebula-physics, tables/zones.json:
+ * stars of 32 to 45 kK, log U -2.1 and -2.5, 30 to 5000 cm^-3): rms error 36 % for [S II], 24 % for [N II], for s under a half, where nearly all of it is.
+ */
+export const lowShare = (s: number, high: number) => (1 - high) / (1 + s / LOW_DEPTH);
+export const rimShare = (s: number) => 1 / (1 + s / RIM_DEPTH);
+const LOW_DEPTH = 0.15, RIM_DEPTH = 0.028;
+/** Mean of rimShare over a region's photons. */
+export const RIM_MEAN = RIM_DEPTH * Math.log(1 + 1 / RIM_DEPTH);
+/** Means of highShare and lowShare over a region's photons (even gas, clumped like the dust field: ln x of rms 0.9 [M, field at 0.35 of a step]). */
+const meanShares = (edge: number) => {
+  let mean = 0, meanLow = 0;
   for (let i = 0; i < 40; i++) for (const [z, w] of [[-1.7321, 1 / 6], [0, 2 / 3], [1.7321, 1 / 6]] as const) {
-    const s = (i + 0.5) / 40;
-    sum += w * highShare(s, Math.cbrt(1 - s), Math.exp(0.9 * z), edge) / 40;
+    const s = (i + 0.5) / 40, h = highShare(s, Math.cbrt(1 - s), Math.exp(0.9 * z), edge);
+    mean += w * h / 40; meanLow += w * lowShare(s, h) / 40;
   }
-  return Math.max(sum, 0.02);
+  return { mean: Math.max(mean, 0.02), meanLow };
 };
 /** Rms distance of a region's ionising stars from its centre, pc an axis. */
 export const sourceSpread = (c: HiiCluster, pcPerUnit: number) => {

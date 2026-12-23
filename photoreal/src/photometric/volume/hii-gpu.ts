@@ -14,7 +14,7 @@ import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_HII_BUILD_WGSL } from './fill';
 import type { SumRegion } from './hii-sum';
 import { CRAFT_BLOCK, CRAFT_MIN_MAP, craftRegion, type CraftedRegion } from './crafted-gpu';
-import { birthCloud, birthGas, CLOUD_N, clusterStars, discMean, frontAge, frontPast, frontReach, leakedPhotons, meanFront, lineMix, regionPast, sourceSpread, type BirthCloud, type HiiCluster } from './hii-clusters';
+import { birthCloud, birthGas, CLOUD_N, clusterStars, discMean, frontAge, frontPast, frontReach, leakedPhotons, meanFront, lineMix, regionPast, RIM_MEAN, sourceSpread, type BirthCloud, type HiiCluster } from './hii-clusters';
 import { VT_HII_ROWS, VtPrimKind } from './layout';
 import type { VtPrimSource } from './prims';
 
@@ -40,6 +40,8 @@ interface Slot { x: number; y: number; n: number; region: Region | null }
 
 
 const mixRow = (c: HiiCluster) => { const m = lineMix(c); return [m.high, m.low, m.edge, m.mean]; };
+/** [S II] over the reference region's, over its mean share; mean share of the [N II] zone. */
+const rimRow = (c: HiiCluster) => { const m = lineMix(c); return [m.rim / RIM_MEAN, m.meanLow]; };
 
 /** Prims and first table rows of a galaxy's regions (system-local coordinates are the galaxy's own). */
 export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }[], firstRow: number): HiiScene {
@@ -64,6 +66,7 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     // From afar one column through the field holds the complex's whole gas.
     rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, g && g.pull > 0 ? g.reach : 0, g?.pad ?? 0, reach], o + 20);
     rows.set([0, 1, 1, r.stars + (r.c.around ?? 0), ...mixRow(r.c), ...c, out[i]!, r.pc, r.system, halo[i]!, WALL_TAU * r.radius * tau], o + 24);
+    rows.set(rimRow(r.c), o + 44);
     if (r.live) rows.set([r.c.eddy / (C_II / 1e5), r.c.eddy * KMS_MYR * Math.max(r.c.ageMyr, 0.02)], o + 42);
     prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, e, r.plane],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });

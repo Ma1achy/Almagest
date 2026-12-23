@@ -62,10 +62,10 @@ if (job === undefined) {
     const img = new Float32Array(3 * size * size);
     const cx = mid.reduce((t, w, m) => t + w * right[m]!, 0) + (crop ? (2 * crop[0] - 1) * whole + half : 0), cy = mid.reduce((t, w, m) => t + w * up[m]!, 0) - (crop ? (2 * crop[1] - 1) * whole + half : 0);
     const y0 = strips ? Math.floor(size * (rows[0] * of + k) / (rows[1] * of)) : 0, y1 = strips ? Math.floor(size * (rows[0] * of + k + 1) / (rows[1] * of)) : size;
-    const parts = process.env.PARTS ? new Float32Array(18 * size * size) : null;
+    const parts = process.env.PARTS ? new Float32Array(21 * size * size) : null;
     let steps = 0;
     for (let y = y0; y < y1; y++) for (let x = 0; x < size; x++) {
-      if (parts) p.parts = new Float64Array(18);
+      if (parts) p.parts = new Float64Array(21);
       const a = (x + 0.5) * pix - half + cx, b = half - (y + 0.5) * pix + cy, o = [0, 1, 2].map(m => a * right[m]! + b * up[m]!) as V3, noise = 0.5 + Number(process.env.JITTER ?? 0) * (((52.9829189 * ((0.06711056 * x + 0.00583715 * y) % 1)) % 1 + 1) % 1 - 0.5);
       // Each pixel's samples start at their own depth, as the renderer's do: shared depths print contour lines on grazed walls.
       const own = random(sc.seed, x + size * y, 9001);
@@ -75,7 +75,7 @@ if (job === undefined) {
         for (let m = 0; m < 3; m++) img[3 * (x + size * y) + m]! += out5[m]! / SPP;
         steps += out5[4]! / SPP;
       }
-      if (parts) for (let m = 0; m < 18; m++) parts[m + 18 * (x + size * y)] = p.parts![m]! / SPP;
+      if (parts) for (let m = 0; m < 21; m++) parts[m + 21 * (x + size * y)] = p.parts![m]! / SPP;
     }
     p.parts = null;
     const lum = sc.stars * c.massMsun, stars = g.stars.map(s => {
@@ -86,7 +86,7 @@ if (job === undefined) {
     for (let q2 = 0; q2 < img.length; q2 += 3) img.set(sc.toRgb([img[q2]!, img[q2 + 1]!, img[q2 + 2]!]), q2);
     for (const s of stars) s.rgb = sc.toRgb(s.rgb);
     const name = path.join(out!, `${String(i).padStart(2, '0')}${crafted ? 'b' : 'a'}`);
-    if (parts) fs.writeFileSync(strips ? `${name}.p${String(rows[0] * of + k).padStart(2, '0')}` : `${name}.parts`, Buffer.from(parts.buffer, 72 * size * y0, 72 * size * (y1 - y0)));
+    if (parts) fs.writeFileSync(strips ? `${name}.p${String(rows[0] * of + k).padStart(2, '0')}` : `${name}.parts`, Buffer.from(parts.buffer, 84 * size * y0, 84 * size * (y1 - y0)));
     fs.writeFileSync(strips ? `${name}.r${String(rows[0] * of + k).padStart(2, '0')}` : `${name}.f32`, Buffer.from(img.buffer, strips ? 12 * size * y0 : 0, 12 * size * (y1 - y0)));
     fs.writeFileSync(`${name}.json`, JSON.stringify({ id: c.id, size, half, dir, centre: c.centre, pc: sc.pc, live: hasCrafted(sc.seed, c.key, c.ageMyr), meanR: g.map.meanR, ageMyr: c.ageMyr, q49: c.q / 1e49, massMsun: c.massMsun, nII: g.map.nII, steps: steps / size / size, stars,
       share: g.craft?.share ?? 0, balance: g.craftMap?.balance ?? 1, pieces: g.craft?.pieces.map(p2 => `${p2.kind}:${p2.segments.length}`) ?? [], seconds: (Date.now() - start) / 1000 }));

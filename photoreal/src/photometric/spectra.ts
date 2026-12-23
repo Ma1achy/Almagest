@@ -264,26 +264,27 @@ const LINE_SHARE = raw.grids.log10_z_solar.map(logZ => raw.grids.log10_age_yr.ma
 }));
 
 // Lines by the zone of an ionised region they come from; everything else is hydrogen-like.
-const HIGH_ION = /^(OIII|NeIII|HeI)/, LOW_ION = /^(OII|OI|NII|SII)\d/;
-type NebularGroup = 'high' | 'low' | 'none' | null;
+const HIGH_ION = /^(OIII|NeIII|HeI)/, LOW_ION = /^(OII|NII)\d/, RIM_ION = /^(OI|SII)\d/;
+type NebularGroup = 'high' | 'low' | 'rim' | 'none' | null;
 /** Set only inside nebularGroupLight: the lines nebularTable counts (null: all, with the continuum). */
 let nebularGroup: NebularGroup = null;
-const inGroup = NEBULAR_LINES.map(n => HIGH_ION.test(n) ? 'high' : LOW_ION.test(n) ? 'low' : 'mid');
+const inGroup = NEBULAR_LINES.map(n => HIGH_ION.test(n) ? 'high' : LOW_ION.test(n) ? 'low' : RIM_ION.test(n) ? 'rim' : 'mid');
 
 /**
  * Band light per 1e6 Lsun r of young gas at log age 6.3 and solar metals: the high-ion lines, hydrogen with the
- * nebular continuum, the low-ion lines, then the stars. The three gas rows add up to the table the packets use.
+ * nebular continuum, [N II] and [O II], then the stars; [S II] and [O I], which come from the last of the light, are the
+ * fourth numbers of the first three rows. The gas rows add up to the table the packets use.
  */
 export function nebularGroupLight(obs: ObsState): Float32Array {
   const rowOf = (group: NebularGroup) => {
     nebularGroup = group;
     try { return youngLight(compileBandLut(obs).lut); } finally { nebularGroup = null; }
   };
-  const all = rowOf(null), none = rowOf('none'), high = rowOf('high'), low = rowOf('low');
+  const all = rowOf(null), none = rowOf('none'), high = rowOf('high'), low = rowOf('low'), rim = rowOf('rim');
   const out = new Float32Array(16);
   for (let c = 0; c < 3; c++) {
-    const h = high.gas[c]! - none.gas[c]!, l = low.gas[c]! - none.gas[c]!;
-    out[c] = h; out[4 + c] = all.gas[c]! - h - l; out[8 + c] = l; out[12 + c] = all.stars[c]!;
+    const h = high.gas[c]! - none.gas[c]!, l = low.gas[c]! - none.gas[c]!, r = rim.gas[c]! - none.gas[c]!;
+    out[c] = h; out[4 + c] = all.gas[c]! - h - l - r; out[4 * c + 3] = r; out[8 + c] = l; out[12 + c] = all.stars[c]!;
   }
   return out;
 }

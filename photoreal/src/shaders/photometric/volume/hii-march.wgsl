@@ -27,10 +27,10 @@ struct HiiLight { add: Light, dust: f32, keep: f32, sca: Light }
 var<private> hii_n: u32 = 0u;
 var<private> hii_at: array<HiiActive, 12>;
 
-// Line light per 1e6 Lsun r of hydrogen light for a mix of the three groups.
-fn hii_lines(row: u32, mix: vec3f) -> Light {
+// Line light per 1e6 Lsun r of hydrogen light for a mix of the four groups.
+fn hii_lines(row: u32, mix: vec4f) -> Light {
   let own = vt_tables[row + 7u];
-  return l_nebula(0u) * (mix.x * own.x) + l_nebula(1u) * mix.y + l_nebula(2u) * (mix.z * own.y);
+  return l_nebula(0u) * (mix.x * own.x) + l_nebula(1u) * mix.y + l_nebula(2u) * (mix.z * own.y) + l_rim() * (mix.w * vt_tables[row + 11u].x);
 }
 // ... and with its complex's giant cloud, if it carries that.
 fn hii_weight(row: u32) -> f32 { let m = vt_tables[row + 5u]; return select(0.0, m.y, m.x > 0.0); }
@@ -231,7 +231,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     }
     let small = crf_bodies(i, t1 * (*h).scale);
     if (small.x + small.y > 0.0) {
-      o.add += hii_lines(row, vec3f(0.3 * small.x, small.x + small.y, 2.0 * small.y)) * ((*h).show * lum.z * per_world * per_world);
+      o.add += hii_lines(row, vec4f(0.3 * small.x, small.x + small.y, 2.0 * small.y, 2.0 * HII_RIM_MEAN * small.y)) * ((*h).show * lum.z * per_world * per_world);
     }
     if (glow > 0.0) {
       // Of all the star's photons in this direction. Where many leak, none of the gas is near the edge of ionisation
@@ -272,7 +272,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let mu = dot(star / max(rs, 1e-6), -normalize((*h).dl));
     let reach = l_mul(l_phase(mu), l_attn(k3, through, 60.0)) * (cr.star * (*h).show * bound * per_world * per_world / 12.566371);
     // The gas's own line light falls on the cloud too, from a body as wide as the region.
-    flux += l_mul(reach, l_nebula(3u)) * (craft.w / (rm * rm)) + l_mul(reach, hii_lines(row, vec3f(1.0))) * (lum.z * g.y * g.z / (rs * rs + 0.5 * R * R));
+    flux += l_mul(reach, l_nebula(3u)) * (craft.w / (rm * rm)) + l_mul(reach, hii_lines(row, vec4f(vec3f(1.0), HII_RIM_MEAN))) * (lum.z * g.y * g.z / (rs * rs + 0.5 * R * R));
   }
   o.keep *= open;
   o.dust = (clouds + walls) * open + dense;
@@ -358,7 +358,8 @@ fn hii_shine(row: u32, at: vec3f, d: vec3f, t0: f32, t1: f32, half: f32, kappa: 
   let k = vt_tables[0].xyz;
   let lum = vt_tables[row + 3u];
   let mix7 = vt_tables[row + 7u];
-  let lines = vt_tables[HII_COLOUR].xyz * mix7.x + vt_tables[HII_COLOUR + 1u].xyz + vt_tables[HII_COLOUR + 2u].xyz * mix7.y;
+  let lines = vt_tables[HII_COLOUR].xyz * mix7.x + vt_tables[HII_COLOUR + 1u].xyz + vt_tables[HII_COLOUR + 2u].xyz * mix7.y
+    + vec3f(vt_tables[HII_COLOUR].w, vt_tables[HII_COLOUR + 1u].w, vt_tables[HII_COLOUR + 2u].w) * (vt_tables[row + 11u].x * HII_RIM_MEAN);
   let light = vt_tables[HII_COLOUR + 3u].xyz * vt_tables[row + 6u].w + lines * (lum.z * g.y * g.z);
   let through = b_attn(k, wall + kappa * max(r - lit, 0.0), 60.0) * b_phase(vt_tables[2].xyz, -dot(pos / r, u));
   return vec4f(light * through * (all * per_world * per_world / 12.566371), halo * open * vt_tables[row + 9u].z);
