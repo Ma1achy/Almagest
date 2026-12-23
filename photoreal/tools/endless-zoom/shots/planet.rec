@@ -1,5 +1,6 @@
 # another star's planet as the home world shows it from 3.62 pc: the world, coast and weather of cloud/one-world-2, morning light, seen straight down
-use=/tmp/claude-0/-home-user-Rosse/70c0a976-0324-5002-9f4e-8befc55530db/scratchpad/ow/photoreal/tools/objects/one-world/world/shots/home.rec
+# copied beside home.rec by planet_pages.sh
+use=home.rec
 abs=1
 aa=1
 sun=42
