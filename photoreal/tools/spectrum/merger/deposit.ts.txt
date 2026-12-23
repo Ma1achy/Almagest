@@ -19,7 +19,9 @@ it('deposit', () => {
       const column = (x: number, y: number) => { const r = Math.hypot(x, y); return prof.sigmaH2(r) + prof.sigmaHI(r); };
       // texel sums: weight, x, y, z, x2 + y2, z2, kernel, and the parcels' mass as a density (27 texels, unit sum: nothing is lost)
       const cells = new Map<number, Float64Array>(), key = (a: number, b: number, c: number) => (a + 512) * 1048576 + (b + 512) * 1024 + (c + 512);
-      const rMax = 25, h = 1.25 * texel; let parcels = 0, writes = 0, massIn = 0; const list: number[] = [];
+      // All the gas: out to where its column falls under .05 M_sun / pc^2.
+      let rMax = 25; while (rMax < 80 && column(rMax, 0) > .05) rMax++;
+      const h = 1.25 * texel; let parcels = 0, writes = 0, massIn = 0; const list: number[] = [];
       const t0 = performance.now();
       const put = (r: number, f: number, dA: number) => {
         const x = r * Math.cos(f), y = r * Math.sin(f), o = world(x, y, 0), s = wk / k, J = Array.from(o.J as Float64Array, v => v * s) as number[], c = o.x.map((v: number) => v * wk) as number[];
@@ -46,7 +48,7 @@ it('deposit', () => {
         }
       };
       // Parcels no wider than .7 texel where they land.
-      const nR = 100, nF = 200, dr = rMax / nR, df = 2 * Math.PI / nF;
+      const nR = 4 * rMax, nF = 200, dr = rMax / nR, df = 2 * Math.PI / nF;
       for (let i = 0; i < nR; i++) for (let j = 0; j < nF; j++) { const r = (i + .5) * dr, f = (j + .5) * df, o = world(r * Math.cos(f), r * Math.sin(f), 0), J = Array.from(o.J as Float64Array, v => v * wk / k) as number[];
         const c = Math.cos(f), s = Math.sin(f), len = (a: number, b: number) => Math.hypot(J[0]! * a + J[1]! * b, J[3]! * a + J[4]! * b, J[6]! * a + J[7]! * b);
         const nu = Math.min(24, Math.ceil(len(c, s) * dr / (.7 * texel))), nv = Math.min(24, Math.ceil(len(-s, c) * r * df / (.7 * texel)));
