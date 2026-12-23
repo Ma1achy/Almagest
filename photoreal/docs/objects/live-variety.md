@@ -68,13 +68,15 @@ Counted in the shaders themselves, software WebGPU, one shell wider than the vie
 | | `variety-2` default | Cheap | **Now** | Reference |
 |---|---|---|---|---|
 | Settings | - | `RM_PRESS` -1e6 | `RM_PRESS` -14 | 90 places, stride 0.4 |
-| Reads a ray, mean | 74 | 29 to 32 | **33 to 41** | 82 |
-| Reads a ray, 95 % | 89 | 33 to 38 | **43 to 46** | 94 |
+| Reads a ray, mean | 74 | 29 to 33 | **31 to 41** | 82 |
+| Reads a ray, 95 % | 89 | 33 to 38 | **35 to 46** | 94 |
 | Places looked at | 31 | 23 | 26 | 57 |
 | Pieces whose light is worked out | 4.3 | 2.7 | 3.7 | 6.2 |
-| Difference from the reference after a blur of 1.2 pixels | 18 % | 4 to 7 % | **4 %** | 0 |
+| Difference from the reference after a blur of 1.2 pixels | 18 % | 5, 8, 4 % | **2, 9, 4 %** | 0 |
 
-(Three remnants: 10, 25, 27 of the new sheet. `variety-2` measured other three, since births have moved.) The budget of 40 is met on the mean ray of two of the three and missed by a pixel's worth of reads on the third and in the 95th percentile. The whole object, limb and all, takes 30 to 45 on the mean and up to 70 at the 95th percentile: rays along a folded rim cross it several times. A pulsar nebula inside a remnant is four shells deep and costs 86.
+(Three remnants: 10, 25, 27 of the new sheet, in that order in the last row.)
+
+The cheap setting keeps every ray class under 40 and is as near to the reference on two of the three; on remnant 10 it is off by 5 % where the default is off by 2 %. The default stays at -14 for the picture's sake, and `RM_PRESS` in `remnant-march.wgsl` is the one number to change should a real card ask for it. ( `variety-2` measured other three, since births have moved.) The budget of 40 is met on the mean ray of two of the three and missed by one read on the third, and by 3 to 6 at their 95th percentile. The whole object, limb and all, takes 30 to 45 on the mean and up to 70 at the 95th percentile: rays along a folded rim cross it several times. A pulsar nebula inside a remnant is four shells deep and costs 86.
 
 **Both ideas were tried.**
 
@@ -104,9 +106,9 @@ So the shape map alone was kept. Refining a kept crossing would only pay with a 
 
 | | Light | Change, small sizes | Change, large | Least |
 |---|---|---|---|---|
-| Remnant 25 | 1.00 to 1.05 | 0.036 to 0.073 | 0.049 | 0.035 to 0.076 |
-| Bubble 9 | 0.95 to 1.03 | 0.04 to 0.08 | 0.08 to 0.14 | 0.04 to 0.07 |
-| Planetary nebula 3 | 0.96 to 1.02 | 0.053 to 0.085 | 0.018 to 0.036 | 0.049 to 0.066 |
+| Remnant 25 | 1.00 to 1.05 | 0.035 to 0.073 | 0.040 to 0.044 | 0.032 to 0.076 |
+| Bubble 9 | 0.97 to 1.02 | 0.044 to 0.077 | 0.068 to 0.077 | 0.041 to 0.076 |
+| Planetary nebula 3 | 0.96 to 1.02 | 0.053 to 0.085 | 0.018 to 0.036 | 0.016 to 0.089 |
 
 Two faults showed up here and are cured. Nebulae of 4 to 10 pixels lost up to a quarter of their [N II] and flickered by 0.22 (one map, no coarser one; the note of `variety-2` had the flicker): each map now has a coarse copy. Bubbles gained 15 % up close, since strands had been weighed at a texel's width and drawn at a pixel's.
 
@@ -136,6 +138,34 @@ In the renderer itself the filters it knows hold no [S II] or [O III] narrow ban
 | 2 | strands broken into dashes, the noise's square grid in the Crab-like net, bubbles all of one gravel, fog beyond the net | slower brightness along a strand; lines off the noise's nought; grain differs from bubble to bubble |
 | 3 | contour loops where strands met their axis's pole, a dot on bow noses, nebulae soft | poles faded; Wilkin's series at the nose; threads from the stirring tile |
 | 4 (1600 px) | saw-toothed, crowded lines (remnant 10) | lines dim where they crowd closer than the map can hold |
-| 5 | @@R5 | - |
+| 5 (1600 px) | bright strokes on the faces of shells, like worms or lightning (remnants 8, 10, 18, bubbles 12, 23); globules like crumbs of confetti; seven of a hundred nebulae black | strands stand out from their sheet by a third as much, so they show where the sheet is seen edge-on; globules with whole heads and longer tails; see below |
+
+**Two faults the sheet of a hundred brought out.** The densest [N II] knots of a nebula reach 118,000 in the map's units; a half float ends at 65,504, so the map held infinity and the pixel was lost, in the renderer too. Maps now count in 64ths of that (`PN_UNIT`, with a test that fails without it). And the picture tool itself ran past single precision for the smallest, brightest nebulae; it now writes in 1e30 erg/s/pc^2.
+
+@@FLIGHT
+
+## 5. Choices made without asking
+
+- Planetary nebulae are placed in every galaxy, ellipticals too, as in `variety-2`; so an elliptical's picture changes unless they are switched off with the scene's own switch.
+- The camera's blue weights were left alone as told; so [O III] looks as `backup/octree` draws it, less blue-green than in `variety-2`.
+- The rework of the H II regions on `cloud/variety-2` was left there: today's engine has its own.
+- `RM_PRESS` at -14, not at the cheapest: five more reads a ray, which pay on one remnant of three. A close call; see section 2.
+- Globules are drawn for one nebula at a time, the largest on the screen; the others keep that light in their body.
+
+## 6. What still gives it away
+
+1. Remnants with a side blown out into thin gas (22, 28, 46, 59, 94 on the sheet) still end there in parallel tufts, like a torn brush.
+2. The threads of planetary nebulae have one size and curl alike everywhere, which reads as wool at full size.
+3. A few short strokes are left on faces: the middle of remnant 10, the nose of bow 23, the white knot of bubble 12.
+4. The faces of remnants are cloudy where real ones are sheets seen edge-on; a real Cygnus Loop is nearly empty between its filaments.
+5. Bubbles of one kind share a texture, as clumps come from one noise at two scales.
+6. Close to a nebula a single frame shows a fine net of dots from the step's jitter; the march's 16 frames average it away, a moving picture has fewer.
+7. In the galaxy itself a remnant's light is weaker than the H II regions round it. That is so in the sky too, but it needs a narrow filter to be found.
+
+## 7. Checks
+
+- Types clean; 70 shader files valid; unit suite: @@UNIT
+- The browser tests that need a graphics card were not run here.
+- Not measured: time on a real card, and memory traffic. The targets of 3 ms and 0.1 ms are open until `BENCH.md` is followed.
 
 Pictures: branch `cloud/live-variety-images`.

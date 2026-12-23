@@ -24,7 +24,7 @@ const RM_MIN_PX: f32 = 3.0;
 const RM_LEAN: f32 = 1.05;
 const RM_STRIDE: f32 = 0.92;
 // How soon a side is pressed to reach its end: 0, gradually from the start; far below 0, evenly all along.
-// Reads a ray [M, three shells wider than the view]: this 38, difference from the reference 4 %; -1e6: 31, 6 %; RM_KNOTS 90 with RM_STRIDE 0.4, the reference: 82.
+// Reads a ray [M, three shells wider than the view]: this 36, difference from the reference 2 to 9 %; -1e6: 31, 4 to 8 %; RM_KNOTS 90 with RM_STRIDE 0.4, the reference: 82.
 const RM_PRESS: f32 = -14.0;
 // A box pixel's variance, with the pixel filter's.
 const RM_PIXEL: f32 = 0.16;
