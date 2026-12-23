@@ -28,7 +28,7 @@ a.plot(np.arange(22.5, 30), F, "o", ms=8, color=ORANGE, label="Hubble, F606W (ta
 s = np.arange(12.5, 17.6)
 a.plot(s, 90 * (1 - 10**-0.6) * 10 ** (0.6 * (s + 0.5 - 17.77)), "s", ms=8, color=AQUA, label="Slope 0.6 through 90 per deg² at r < 17.77 (Strauss+ 2002)")
 a.set(title="Galaxies per square degree and magnitude", xlabel="magnitude")
-a.legend(loc="upper left")
+a.legend(loc="lower right")
 
 a = ax[0, 1]
 rows = np.array(P["r light function: M_r, all, quiet, active"])
@@ -86,7 +86,7 @@ for tag, z in (("z05", 0.5), ("z1", 1), ("z2", 2)):
     f = glob.glob(f"{dumps}/{tag}_*.f64")
     if f:
         zs.append(z)
-        q.append(people(load(f), 128**3))
+        q.append(people(load(f), 128**3, z))
 a = ax[1, 0]
 for i, (name, col) in enumerate((("10^10", AQUA), ("10^10.5", BLUE), ("10^11", ORANGE))):
     a.plot(zs, [p["quiet share by log M* 9.5 10 10.5 11"][i + 1] for p in q], "-o", ms=8, color=col, label=f"{name} Suns")

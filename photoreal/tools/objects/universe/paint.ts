@@ -39,8 +39,8 @@ export function draw(img: Float32Array, cam: Camera, r: GalaxyRecord, d: Vec3, q
       // two directions of spread, plus lens and streak
       const A = (width * p.half * px) ** 2, B = A * p.axis ** 2, vx = streak ? streak[0] ** 2 / 12 : 0, vy = streak ? streak[1] ** 2 / 12 : 0, vxy = streak ? streak[0] * streak[1] / 12 : 0;
       const xx = A * ex * ex + B * ey * ey + blur * blur + vx, yy = A * ey * ey + B * ex * ex + blur * blur + vy, xy = (A - B) * ex * ey + vxy, det = xx * yy - xy * xy, amp = flux * share / (2 * Math.PI * Math.sqrt(det));
-      const rx = 4 * Math.sqrt(xx), ry = 4 * Math.sqrt(yy), x0 = Math.max(0, Math.floor(cx - rx)), x1 = Math.min(cam.w - 1, Math.ceil(cx + rx)), y0 = Math.max(0, Math.floor(cy - ry)), y1 = Math.min(cam.h - 1, Math.ceil(cy + ry));
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const u = x - cx, v = y - cy, e = (yy * u * u - 2 * xy * u * v + xx * v * v) / det; if (e > 16) continue; const g = amp * Math.exp(-0.5 * e), o = 3 * (y * cam.w + x); img[o]! += g * c[0]; img[o + 1]! += g * c[1]; img[o + 2]! += g * c[2]; }
+      const rx = 5.5 * Math.sqrt(xx), ry = 5.5 * Math.sqrt(yy), x0 = Math.max(0, Math.floor(cx - rx)), x1 = Math.min(cam.w - 1, Math.ceil(cx + rx)), y0 = Math.max(0, Math.floor(cy - ry)), y1 = Math.min(cam.h - 1, Math.ceil(cy + ry));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const u = x - cx, v = y - cy, e = (yy * u * u - 2 * xy * u * v + xx * v * v) / det; if (e > 30) continue; const g = amp * Math.exp(-0.5 * e), o = 3 * (y * cam.w + x); img[o]! += g * c[0]; img[o + 1]! += g * c[1]; img[o + 2]! += g * c[2]; }
     }
   }
 }

@@ -428,9 +428,8 @@ export class Sky implements Catalogue {
     const m = momentAt(KNOTS[k]!), light: number[] = [], weight: number[] = [], N = 260, lo = Math.log10(LEAST[2]!), hi = 15.4, step = (hi - lo) / N;
     for (let i = 0; i < N; i++) {
       const n = child({ hi: 7001, lo: k }, i), logM = lo + (i + uniform(n, 70)) * step, w = haloCount(10 ** logM, 1) * step * Math.LN10;
-      const path = haloPath(10 ** logM, 0, Math.exp(LAW.growthSpread * Math.max(-2.6, Math.min(2.6, normal(n, 76))) - LAW.growthSpread ** 2 / 2)), all = family(n, path, m, LEAST[2]!);
-      const rest = all.length - 1, keep = Math.min(1, 24 / Math.max(1, rest));
-      all.forEach((q, j) => { if (j && uniform(q.name, 93) > keep) return; const g = recordOf(q, m); for (const b of BAND_NAMES) light.push(g.seen[b]); weight.push(j ? w / keep : w); });
+      const path = haloPath(10 ** logM, 0, Math.exp(LAW.growthSpread * Math.max(-2.6, Math.min(2.6, normal(n, 76))) - LAW.growthSpread ** 2 / 2)), keep = Math.min(1, 30 / (0.15 * (10 ** logM / LEAST[2]!) ** 0.95));
+      family(n, path, m, LEAST[2]!, keep).forEach((q, j) => { const g = recordOf(q, m); for (const b of BAND_NAMES) light.push(g.seen[b]); weight.push(j ? w / keep : w); });
     }
     return this.fair[k] = { light: Float32Array.from(light), weight: Float32Array.from(weight) };
   }

@@ -83,7 +83,7 @@ function early(name: string, z: number, logStars: [number, number]): Scene | nul
   let r = s.recordNow(at, etaOf(z));
   for (let i = 0; i < 3; i++) r = s.recordNow(at, ETA_NOW - len(sub(mpcOf(r.place), home)));
   const g = mpcOf(r.place);
-  return scene(name, `A galaxy as it was at redshift ${z}, from beside it, the clock stopped at home`, at, add(g, unit([1, -0.3, 0.6]), z > 5 ? 0.09 : 0.18), g, 60, { ...facts({ r, x: g }), sfr: +r.galaxy.sfr.toFixed(1) }, stopped);
+  return scene(name, `A galaxy as it was at redshift ${z}, from beside it, the clock stopped at home`, at, add(g, unit([1, -0.3, 0.6]), 0.06 * (1 + z)), g, 60, { ...facts({ r, x: g }), sfr: +r.galaxy.sfr.toFixed(1) }, stopped);
 }
 function empty(name: string, z: number, what: string): Scene { const x = add(home, OUT, chiAt(z)); return scene(name, what, null, x, add(x, OUT), 60, { z }, stopped); }
 

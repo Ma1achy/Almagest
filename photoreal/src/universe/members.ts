@@ -62,11 +62,12 @@ const BINS = 15;
 const binsFor = (top: number, least: number) => Math.max(1, Math.min(BINS, Math.ceil(2.5 * Math.log10(top / least)) + 1));
 
 /** The family of one halo at a moment: the central galaxy first, then all that fall in by now and have not merged, down to
- *  a halo mass of `least` (each at the time it fell in). Leaving more out changes none of the others. */
-export function family(name: Name, path: Path, m: Moment, least: number): Member[] {
+ *  a halo mass of `least` (each at the time it fell in), or a fair share `keep` of them with all that is theirs.
+ *  Leaving more out changes none of the others. */
+export function family(name: Name, path: Path, m: Moment, least: number, keep = 1): Member[] {
   const out: Member[] = [{ name, path, slots: [], at: [0, 0, 0] }], top = path.mass(0);
   if (top * 0.999 < least) return out;
-  for (const a of arrivals(name, path, T_NOW, { bins: binsFor(top, least), least })) {
+  for (const a of arrivals(name, path, T_NOW, { bins: binsFor(top, least), least, keep })) {
     if (a.merges <= m.t) continue;
     const own = pathOf(a.name, a.halo, a.z), at = orbit(a, path, m);
     out.push({ name: a.name, path: own, slots: [a.slot], from: a, into: path, at });

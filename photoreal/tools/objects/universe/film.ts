@@ -77,7 +77,7 @@ for (let n = from; n < to; n++) {
   const mean: Vec3 = [0, 0, 0], tiny = 1 / (4 * Math.PI) / cam.scale ** 2 * cam.scale ** 2;
   for (let q = 0, dr = 60; q < 200; q++) { const r = (q + 0.5) * dr, zz = zAtChi(d0 + r); if (zz > 14) break; const a = 1 / (1 + zz), ratio = Math.min(1, a / aCam), g = glow(zz), k = tiny * dr * ratio ** 4 / a ** 2 / cam.scale ** 2; for (let c = 0; c < 3; c++) mean[c]! += k * g[c]! * ratio ** (1.2 * (2 - c) / 2) * (1 - 0.35 * single); }
   // first light: black body at 2.7255 (1 + z), the exposure closing as it brightens like an eye that adapts
-  const T = 2.7255 * (1 + z), body = planck(T), bright = Math.max(...body), seen = bright > 0 ? smooth(640, 1500, T) * 5 : 0, light = mode === 'group' ? 1.2e6 : 1.5e6;
+  const T = 2.7255 * (1 + z), body = planck(T), bright = Math.max(...body), seen = bright > 0 ? smooth(640, 1500, T) * 5 : 0, light = (mode === 'group' ? 2.5e5 : 4e5) * (1600 / W) ** 2;
   for (let o = 0; o < img.length; o += 3) for (let c = 0; c < 3; c++) img[o + c]! += mean[c]! + (seen ? seen * light * body[c]! / bright : 0);
   const out = develop(img, light);
   let sum = 0;

@@ -24,7 +24,7 @@ def schechter(m, M, *pairs):
     return np.log(10) * np.exp(-x) * sum(p * x ** (a + 1) for p, a in pairs)
 
 
-def people(d, V):
+def people(d, V, z=0.0):
     o = {}
     Mr = 4.65 - 2.5 * np.log10(d["r"])
     quiet = d["sfr"] - d["ms"] < -11
@@ -63,21 +63,21 @@ def people(d, V):
     o["nearest galaxy over 10^10.4 to a Milky Way halo, Mpc: 5, 25, 50, 75 %"] = np.percentile(nn, [5, 25, 50, 75]).round(2).tolist()
     o["share with it at 0.5 to 1 Mpc"] = round(((nn > 0.5) & (nn < 1)).mean(), 3)
     ms, best = d["ms"][big], 0
-    pr = cKDTree(p[:, :2]).query_pairs(20e-3 / H, output_type="ndarray")
+    pr = cKDTree(p[:, :2]).query_pairs(20e-3 / H * (1 + z), output_type="ndarray")
     ok = (abs(ms[pr[:, 0]] - ms[pr[:, 1]]) < 0.48) & (abs(p[pr[:, 0], 2] - p[pr[:, 1], 2]) < 7)
     o["share over 10^10 in a pair (1:3, 20 kpc/h on the sky)"] = round(len(np.unique(pr[ok])) / big.sum(), 4)
     o["share over 10^10 disturbed; joining 1:4 within 1 Gyr"] = [round((d["dist"][big] > 0.5).mean(), 3), round((d["tnext"][big] < 1).mean(), 3)]
     # Hickson-like: four within 3 mag, all inside a circle of 100 kpc/h, none as bright within three times that
     bright = np.flatnonzero(Mr < -19.5)
     T, P = cKDTree(X[bright]), X[bright]
-    near = T.query_ball_point(P, 0.1 / H)
+    near = T.query_ball_point(P, 0.1 / H * (1 + z))
     groups = {tuple(sorted(g)) for g in near if len(g) >= 4}
-    lone = [g for g in groups if len(T.query_ball_point(P[list(g)].mean(0), 0.25 / H)) <= len(g)]
+    lone = [g for g in groups if len(T.query_ball_point(P[list(g)].mean(0), 0.25 / H * (1 + z))) <= len(g)]
     o["compact groups per Mpc^3; share of galaxies over M_r -19.5 in them"] = [float(f"{len(lone) / V:.1e}"), round(len({i for g in lone for i in g}) / len(bright), 4)]
     o["star formation, log Msun/yr/Mpc^3"] = round(float(np.log10((10 ** d["sfr"]).sum() / V)), 2)
     return o
 
 
 if __name__ == "__main__":
-    for k, v in people(load(sys.argv[3:]), float(sys.argv[1])).items():
+    for k, v in people(load(sys.argv[3:]), float(sys.argv[1]), float(sys.argv[2])).items():
         print(k + ":", v)
