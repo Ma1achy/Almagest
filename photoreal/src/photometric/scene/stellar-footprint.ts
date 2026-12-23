@@ -26,7 +26,8 @@ function smooth(t: number) {
   return t * t * (3 - 2 * t);
 }
 export function projectedFraction(camera: CameraState) {
-  return smooth(cameraFrame(camera).shift / 12);
+  // Aimed or not, the same stars: an aim only moves the numeric origin.
+  return smooth(cameraFrame({ ...camera, aim: undefined }).shift / 12);
 }
 
 export const FIELD_CAP = 65536;
