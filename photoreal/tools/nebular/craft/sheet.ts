@@ -19,6 +19,13 @@ const only = process.env.ONLY?.split(',').map(Number);
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: V3): V3 => { const l = Math.hypot(...a); return a.map(x => x / l) as V3; };
 
+/** IDS=a,b: those clusters' regions (the one that holds the cluster, else the brightest of its complex), to follow a region through a change. */
+function named(sc: ReturnType<typeof scene>, n: number) {
+  const ids = process.env.IDS?.split(',');
+  if (!ids) return unpicked(sc, Math.max(24, n));
+  return ids.map(id => sc.clusters.find(c => c.id === id || c.others.some(o => o.id === id))
+    ?? sc.clusters.filter(c => c.id.startsWith(id.split('.').slice(0, 2).join('.') + '.')).sort((a, b) => b.q - a.q)[0]!).filter(Boolean);
+}
 if (job === undefined) {
   fs.mkdirSync(out!, { recursive: true });
   const cores = Number(process.env.CORES ?? 4);
@@ -27,7 +34,7 @@ if (job === undefined) {
       .on('exit', c => c ? bad(new Error(`worker ${k}: ${c}`)) : ok());
   })));
 } else {
-  const [k, of] = job.split('/').map(Number) as [number, number], sc = scene(seed), all = unpicked(sc, Math.max(24, count + first)), out5 = new Float64Array(5);
+  const [k, of] = job.split('/').map(Number) as [number, number], sc = scene(seed), all = named(sc, count + first), out5 = new Float64Array(5);
   const list = Array.from({ length: count }, (_, i) => i + first).filter(i => !only || only.includes(i));
   for (let q = 0; q < list.length; q++) for (const crafted of [false, true]) {
     const i = list[q]!;

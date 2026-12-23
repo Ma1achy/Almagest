@@ -776,15 +776,12 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
   let drive = vt_tables[sys_row + 1u].zw;
   let radius = length(world.xy);
   let sh = dust_shear(radius) * scale.z;
-  let c = cos(sh.x);
-  let s = sin(sh.x);
-  let stretch = max(0.5 * (abs(sh.y) + sqrt(4.0 + sh.y * sh.y)), scale.w);
-  let q = vec3f(c * world.x - s * world.y, s * world.x + c * world.y, world.z * scale.w) / scale.x;
+  let p = vec3f(world.xy, world.z * scale.w) / scale.x;
   let fp = max(footprint, 0.0) / scale.x;
   var phi = 1.0;
   var f0 = 1.0;
   for (var b = 0u; b < 4u; b++) {
-    if (scale.y >= 1.04 && fp * stretch * f0 >= 0.5) { break; }
+    if (scale.y >= 1.04 && fp * max(dust_eddy_stretch(sh.y, f0), scale.w) * f0 >= 0.5) { break; }
     let amp_b = vt_tables[sys_row + 3u + b];
     var sum = 0.0;
     var unresolved = 0.0;
@@ -794,12 +791,13 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
     for (var j = 0u; j < 4u; j++) {
       let k = 4u * b + j;
       let ak = amp_b[j] * gamer_drive(b, radius, drive, frequency);
-      let w = gamer_resolve(fp * stretch * frequency);
+      let frame = dust_eddy_frame(p, sh, frequency);
+      let w = gamer_resolve(fp * max(frame.w, scale.w) * frequency);
       driven += ak * ak;
       unresolved += (1.0 - w * w) * ak * ak;
       if (w > 0.0) {
         resolved = true;
-        sum += w * ak * gamer_noise(GAMER_ROT[k] * (q * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
+        sum += w * ak * gamer_noise(GAMER_ROT[k] * (frame.xyz * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
       }
       frequency *= scale.y * GAMER_LAC[k];
     }

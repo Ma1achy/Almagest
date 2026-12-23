@@ -15,22 +15,26 @@ export function fastField(p: SceneDust) {
     for (let i = 0; i < 3; i++) M[12 * k + 9 + i] = 17 * GAMER_OFFSETS[k]![i]! + 31 * p.phase[i]!;
   }
   void GAMER_LACUNARITY;
+  const age = f.map(x => Math.max(x, 1) ** (-2 / 3));
   const c2 = p.core * p.core;
   const one = (wx: number, wy: number, up: number, footprint: number, ln?: Float64Array) => {
     const wz = up - p.plane(wx, wy), r2 = wx * wx + wy * wy, radius = Math.sqrt(r2), own = shear?.(radius);
     const theta = (own ? own[0] : 0.5 * Math.log((r2 + c2) / c2)) * p.shear, g = (own ? own[1] : r2 / (r2 + c2)) * p.shear;
-    const cs = Math.cos(theta), sn = Math.sin(theta), stretch = Math.max(0.5 * (Math.abs(g) + Math.sqrt(4 + g * g)), p.vertical);
-    const x = cs * wx - sn * wy, y = sn * wx + cs * wy, z = wz * p.vertical, fp = footprint / p.topPeriod * stretch;
+    const z = wz * p.vertical, fp0 = footprint / p.topPeriod;
     let log = 0;
     for (let b = 0; b < GAMER_BANDS; b++) {
-      let sum = 0, un = 0;
+      let sum = 0, un = 0, driven = 0;
       for (let k = b * GAMER_BAND; k < (b + 1) * GAMER_BAND; k++) {
-        const t = Math.min(1, Math.max(0, (fp * f[k]! - 0.25) / 0.25)), w = (1 - t * t * (3 - 2 * t)) * gamerDrive(b, radius, p.drive ?? [0, 0], f[k]!), a = band[k]!, o = 12 * k;
+        const gk = g * age[k]!, fp = fp0 * Math.max(0.5 * (Math.abs(gk) + Math.sqrt(4 + gk * gk)), p.vertical);
+        const t = Math.min(1, Math.max(0, (fp * f[k]! - 0.25) / 0.25)), w = 1 - t * t * (3 - 2 * t), a = band[k]! * gamerDrive(b, radius, p.drive ?? [0, 0], f[k]!), o = 12 * k;
+        driven += a * a;
         un += (1 - w * w) * a * a;
         if (w <= 0) continue;
+        const cs = Math.cos(theta * age[k]!), sn = Math.sin(theta * age[k]!), x = cs * wx - sn * wy, y = sn * wx + cs * wy;
         sum += w * a * gamerNoise(M[o]! * x + M[o + 1]! * y + M[o + 2]! * z + M[o + 9]!, M[o + 3]! * x + M[o + 4]! * y + M[o + 5]! * z + M[o + 10]!, M[o + 6]! * x + M[o + 7]! * y + M[o + 8]! * z + M[o + 11]!);
       }
-      const su = Math.min(1, Math.sqrt(un) * GAMER_OCTAVE_RMS);
+      sum /= GAMER_OCTAVE_RMS * Math.sqrt(driven);
+      const su = Math.min(1, Math.sqrt(un / driven));
       if (ln) ln[b] = 0;
       if (su >= 1) break;
       const u = Math.min(LUT_N - 1, Math.max(0, Math.sqrt(Math.min(Math.abs(sum + gamerLevel(GAMER_DEFAULTS, b)), LUT_ZMAX) / LUT_ZMAX) * LUT_N - 0.5)), v = su * (LUT_N - 1);

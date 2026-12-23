@@ -24,7 +24,7 @@
 
 import { randF32 } from '../../../rosse-core/rng';
 import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
-import { dustFrame, type DustFieldParams, type ShearFn } from './field';
+import { eddyFrame, eddyShear, type DustFieldParams, type ShearFn } from './field';
 
 // ---------------------------------------------------------------- octave table
 // 16 octaves from the top period (0.35 kpc) reach ~0.01 pc at lacunarity 2,
@@ -188,22 +188,22 @@ export interface GamerSample { zr: number; su: number }
  * contributes w a P to z_r and (1 - w^2) a^2 rms^2 to the unresolved variance.
  */
 export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn): GamerSample[] {
-  const { q, stretch } = dustFrame(p, world, shear);
   const { f, band } = gamerSpectrum(g, p.ratio);
-  const x = q[0] / p.topPeriod, y = q[1] / p.topPeriod, zq = q[2] / p.topPeriod;
+  const twist = eddyShear(p, world, shear);
   const fp = footprint / p.topPeriod;
   const out: GamerSample[] = [];
   for (let b = 0; b < GAMER_BANDS; b++) {
     let sum = 0, unresolved = 0, driven = 0;
     for (let k = b * GAMER_BAND; k < (b + 1) * GAMER_BAND; k++) {
       // One global anisotropy (p.vertical, inside dustFrame), as in GAMER.
+      const { q, stretch } = eddyFrame(p, world, twist, f[k]!);
       const w = gamerResolve(fp * Math.max(stretch, p.vertical) * f[k]!) / Math.sqrt(1 + (p.depth ?? 0) / p.topPeriod * f[k]!);
       const ak = band[k]! * gamerDrive(b, Math.hypot(world[0], world[1]), p.drive ?? [0, 0], f[k]!);
       driven += ak * ak;
       unresolved += (1 - w * w) * ak * ak;
       if (w <= 0) continue;
       const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!;
-      const px = x * f[k]!, py = y * f[k]!, pz = zq * f[k]!;
+      const fk = f[k]! / p.topPeriod, px = q[0] * fk, py = q[1] * fk, pz = q[2] * fk;
       sum += w * ak * gamerNoise(
         R[0]! * px + R[1]! * py + R[2]! * pz + 17 * o[0]! + 31 * p.phase[0]!,
         R[3]! * px + R[4]! * py + R[5]! * pz + 17 * o[1]! + 31 * p.phase[1]!,
