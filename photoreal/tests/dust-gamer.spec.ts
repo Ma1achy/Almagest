@@ -83,10 +83,16 @@ test('GAMER dust field matches its CPU twin on the GPU', async ({ page }) => {
 
   expect(LUT.length).toBe(2 * LUT_N * LUT_N * LUT_NA);
   const dz: number[] = [], dsu: number[] = [], dphi: number[] = [];
+  // Per band, GPU against CPU, and the CPU against itself one f32 step of the position away: what rounding alone does.
+  const band = [0, 1, 2, 3].map(() => ({ gpu: [] as number[], step: [] as number[] })), density = { gpu: [] as number[], step: [] as number[] };
   for (let i = 0; i < n; i++) {
     const w = [pts[4 * i]!, pts[4 * i + 1]!, pts[4 * i + 2]!] as const, fp = pts[4 * i + 3]!;
     const c = gamerSum(P, GAMER_DEFAULTS, w, fp);
+    const ulp = (v: number) => 2 ** (Math.floor(Math.log2(Math.max(Math.abs(v), 1e-6))) - 23) * (r() < .5 ? -1 : 1);
+    const near = gamerSum(P, GAMER_DEFAULTS, [w[0] + ulp(w[0]), w[1] + ulp(w[1]), w[2] + ulp(w[2])], fp);
     c.forEach((b, k) => {
+      band[k]!.gpu.push(Math.abs(out[12 * i + 2 * k]! - b.zr));
+      band[k]!.step.push(Math.abs(near[k]!.zr - b.zr));
       dz.push(Math.abs(out[12 * i + 2 * k]! - b.zr));
       dsu.push(Math.abs(out[12 * i + 2 * k + 1]! - b.su));
     });
@@ -96,10 +102,16 @@ test('GAMER dust field matches its CPU twin on the GPU', async ({ page }) => {
     // octave at 9 kpc, amplified up to alpha / 2 floor = 10 near a ridge.)
     const gpuBands = [0, 1, 2, 3].map(k => ({ zr: out[12 * i + 2 * k]!, su: out[12 * i + 2 * k + 1]! }));
     dphi.push(Math.abs(Math.log(out[12 * i + 8]! / gamerPhi(gpuBands, GAMER_DEFAULTS))));
+    const own = Math.log(gamerPhi(c, GAMER_DEFAULTS));
+    density.gpu.push(Math.abs(Math.log(gamerPhi(gpuBands, GAMER_DEFAULTS)) - own));
+    density.step.push(Math.abs(Math.log(gamerPhi(near, GAMER_DEFAULTS)) - own));
     void dustField;
   }
   const q = (a: number[], f: number) => [...a].sort((x, y) => x - y)[Math.floor(f * (a.length - 1))]!;
   console.log(`gamer parity |dz| med ${q(dz, .5).toExponential(2)} p99 ${q(dz, .99).toExponential(2)}; |dsu| p99 ${q(dsu, .99).toExponential(2)}; |dln phi| med ${q(dphi, .5).toExponential(2)} p99 ${q(dphi, .99).toExponential(2)}`);
+  const show = (a: number[]) => [.5, .9, .99].map(f => q(a, f).toExponential(1)).join(' ');
+  band.forEach((b, k) => console.log(`gamer band ${k} |dz| p50 p90 p99: gpu ${show(b.gpu)} | one f32 step ${show(b.step)}`));
+  console.log(`gamer |dln density| p50 p90 p99: gpu ${show(density.gpu)} | one f32 step ${show(density.step)}`);
   expect(q(dz, 0.5)).toBeLessThan(2e-3);
   expect(q(dz, 0.99)).toBeLessThan(3e-2);
   expect(q(dsu, 0.99)).toBeLessThan(1e-3);
