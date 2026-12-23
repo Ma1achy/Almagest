@@ -6,12 +6,12 @@
  * (gas/vertical.ts) and its mid-plane, corrugation and all. Passing clouds then
  * heat them: 23.8 (t / 10 Gyr)^.445 km/s (Aumer & Binney 2009, arXiv
  * 0905.2512, table 6). Weighted by the light each age still gives, the group of
- * 100 Myr to 1 Gyr moves at 5.8 km/s near the Sun against the gas's 5.5. The
+ * 100 Myr to 1 Gyr moves at 5.8 km/s near the Sun against the gas's 4.5. The
  * same heating is added to the gas's speed at other radii [assumed], and in
  * one pull a thin layer's height goes as its speed.
- * Near the Sun: z0 of 107 and 115 pc. Measured: 100 pc for A dwarfs (Bovy 2017,
+ * Near the Sun: z0 of 84 and 111 pc. Measured: 100 pc for A dwarfs (Bovy 2017,
  * arXiv 1704.05063, whose z_d is half of z0). Cepheids inside 8 kpc have a half
- * width at half density of 51 pc (Skowron+ 2019, arXiv 1806.10653), here 64
+ * width at half density of 51 pc (Skowron+ 2019, arXiv 1806.10653), here 50
  * at 6 kpc, and flare outward as the atomic gas does.
  * Older stars, and those of 100 Myr on, have crossed the plane too often to
  * follow a ripple and keep the warp.

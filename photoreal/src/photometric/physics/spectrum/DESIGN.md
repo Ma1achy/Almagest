@@ -1024,7 +1024,7 @@ scale height of the old light is one number, 300 pc, though its younger half lie
 
 **One warp and one corrugation.** `physics/stellar-layers.ts` gives the mid-planes and heights of the stars under 1 Gyr. The march, the light tables and the near stars read the same rule.
 Stars under 100 Myr have the molecular layer's height and plane. Those of 100 Myr to 1 Gyr add the measured heating, 23.8 (t / 10 Gyr)^.445 km/s (Aumer & Binney 2009, table 6), in the same pull.
-The two sech² heights near the Sun are 107 and 115 pc: measured, 100 pc for A dwarfs (Bovy 2017). They are 5–8 % apart at any radius. Derived: heights at other radii. Assumed: the same heating at all radii.
+The two sech² heights near the Sun are 84 and 111 pc: measured, 100 pc for A dwarfs (Bovy 2017). At 6 kpc the young stars' half width at half density is 50 pc: Cepheids, 51 pc (Skowron+ 2019). Derived: heights at other radii. Assumed: the same heating at all radii.
 
 **Near stars.** `subsystems/near-groups.ts` lists the points near the eye, `near-field.ts` those of them over 100 Myr.
 - The limit is r = 12 for a pixel of 47.6″ (11 in a 40° view 1,890 pixels high, 131,072 stars at most) and follows the solid angle of a pixel and the faintest star the exposure can show. Where the view holds more than the list, the limit gives way, smoothly with place and pointing.

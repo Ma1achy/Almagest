@@ -25,7 +25,8 @@ describe('stars under 1 Gyr stand in the gas they were born from', () => {
     const k = mw.gas!.kpcPerUnit, pc = (kpc: number) => youngHeight(mw)(kpc / k).map(h => h * k * 1000);
     expect(pc(8.2)[1]).toBeGreaterThan(80); expect(pc(8.2)[1]).toBeLessThan(120);   // A dwarfs: 100 pc (Bovy 2017)
     expect(pc(6)[0]! * .881).toBeGreaterThan(40); expect(pc(6)[0]! * .881).toBeLessThan(70);  // Cepheids: 51 pc
-    expect(pc(8.2)[1]! / pc(8.2)[0]!).toBeCloseTo(1.05, 1);
+    // The gas moves at 4.5 km/s, stars of 100 Myr to 1 Gyr at 5.8, and a thin layer's height goes as its speed.
+    expect(pc(8.2)[1]! / pc(8.2)[0]!).toBeCloseTo(1.32, 1);
   });
 
   it('shares the dust mid-plane of the gas maps', () => {
