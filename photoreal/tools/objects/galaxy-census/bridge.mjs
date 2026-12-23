@@ -7,7 +7,7 @@ const src = new URL('../../../src/photometric/census/', import.meta.url).href;
 const { galaxy, haloPath, growthSpeed, tablePath, newPast, STEPS, TIMES } = await import(src + 'galaxy.ts');
 const { BAND_NAMES } = await import(src + 'starlight.ts');
 const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'irregular', 'clumpy', 'compact', 'merger'];
-const plain = ['z', 't', 'halo', 'growth', 'infall', 'stars', 'sfr', 'smoothSfr', 'quietSince', 'offset', 'hi', 'h2', 'dust', 'oxygen', 'iron', 'gradient', 'age', 'lightAge',
+const plain = ['z', 't', 'halo', 'growth', 'infall', 'stars', 'sfr', 'smoothSfr', 'quietSince', 'offset', 'hi', 'h2', 'dust', 'oxygen', 'metals', 'gradient', 'age', 'lightAge',
   'bulge', 'discScale', 'bulgeRadius', 'radius', 'gasScale', 'spin', 'speed', 'dispersion', 'settled', 'clumpy', 'thickness', 'spheroidAxis', 'arms', 'pitch', 'armStrength', 'flocculence',
   'bar', 'barLength', 'ring', 'outerRing', 'blackHole', 'eddington', 'activeErg', 'disturbed', 'major', 'av'];
 const past = process.argv.includes('--past');

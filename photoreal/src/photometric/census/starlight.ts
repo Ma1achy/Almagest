@@ -2,7 +2,7 @@
 // a far dot and a near disc shine with the same stars.
 import sed from '../default_sed_v2.json';
 
-/** Bands kept for every galaxy, micron. K stands at 2.0 um, Webb's F200W. */
+/** Bands kept for every galaxy, micron. K stands at 2.0 um, Webb's F200W. True filter integrals, but u and z single wavelengths. */
 export const BANDS = { fuv: 0.1539, nuv: 0.2316, u: 0.355, g: 0.4686, r: 0.6166, i: 0.748, z: 0.893, k: 1.99 } as const;
 export type Band = keyof typeof BANDS;
 export const BAND_NAMES = Object.keys(BANDS) as Band[];
@@ -26,10 +26,12 @@ const CUM = new Float64Array(NZ * NA * NB);
 {
   const at = BAND_NAMES.map(b => weights(BANDS[b]));
   const star = sed.scrubber.star_cont as number[][][], neb = sed.scrubber.star_neb_delta as number[][][];
+  const filters = sed.bands as unknown as Record<string, { star_cont_by_z: number[][][]; star_neb_delta_by_z: number[][][] }>;
+  const known: Partial<Record<Band, string>> = { fuv: 'galex.fuv', nuv: 'galex.nuv', g: 'sdss.g', r: 'sdss.r', i: 'sdss.i', k: 'jwst.nircam.f200w' };
   const ml = grid.mass_to_light_r_solar as number[][];
   for (let z = 0; z < NZ; z++) for (let b = 0; b < NB; b++) {
-    const [i, f] = at[b]!;
-    const one = (a: number) => ((star[z]![a]![i - 1]! + neb[z]![a]![i - 1]!) * (1 - f) + (star[z]![a]![i]! + neb[z]![a]![i]!) * f) / ml[z]![a]!;
+    const [i, f] = at[b]!, q = filters[known[BAND_NAMES[b]!] ?? ''];
+    const one = (a: number) => q ? (q.star_cont_by_z[0]![z]![a]! + q.star_neb_delta_by_z[0]![z]![a]!) / ml[z]![a]! : ((star[z]![a]![i - 1]! + neb[z]![a]![i - 1]!) * (1 - f) + (star[z]![a]![i]! + neb[z]![a]![i]!) * f) / ml[z]![a]!;
     let sum = one(0) * 10 ** logAge[0]!;
     CUM[(z * NA) * NB + b] = sum;
     for (let a = 1; a < NA; a++) {

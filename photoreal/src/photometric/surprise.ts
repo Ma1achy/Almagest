@@ -1,5 +1,8 @@
 import { stellarBudget, absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { ALL_SCENARIOS, ROSSE_45_SCENARIOS, type GalaxyScenarioSpec } from './presets';
+import { drawnParams } from './census/drawn';
+import type { Galaxy } from './census/galaxy';
+import { showcase, trueDraw, type Wish } from './census/population';
 import { MERGER_DEFAULT_MTIME } from './sim/merger-sim';
 import type { MergerGalaxyType, ObsState, ProceduralGalaxyParams } from './types';
 
@@ -49,6 +52,21 @@ export interface SurpriseGalaxyResult {
   obsPatch: Partial<ObsState>;
 }
 
+/** `?census=1`: Surprise picks a galaxy that exists in the census (docs/galaxy-census.md). Off until the owner has seen it. */
+export const USE_CENSUS = new URLSearchParams(globalThis.location?.search).get('census') === '1';
+const NEAREST: Record<Galaxy['kind'], string> = {
+  spiral: 'spiral', 'barred spiral': 'barred', lenticular: 'quenched_s0', elliptical: 'elliptical', irregular: 'dwarf_irr', clumpy: 'clumpy_vdi', compact: 'clumpy_vdi', merger: 'antennae_merger',
+};
+/** A census galaxy with a random view. `mode` "true" draws in proportion to nature. */
+export function censusGalaxy(r: () => number, mode: 'showcase' | 'true' = 'showcase', wish: Wish = {}): SurpriseGalaxyResult & { galaxy: Galaxy } {
+  const g = (mode === 'true' ? trueDraw : showcase)(Math.floor(r() * 4294967296), wish);
+  const baseScenario = ALL_SCENARIOS.find(s => s.id === NEAREST[g.kind]) ?? ALL_SCENARIOS[0]!;
+  return {
+    galaxy: g, baseScenario, params: drawnParams(g), obsPatch: { artefactMode: 'none' },
+    camera: { inclDeg: Math.acos(r()) * 180 / Math.PI, azDeg: Math.round((r() - 0.5) * 180), paDeg: Math.round((r() - 0.5) * 180), zoom: 0.9 },
+  };
+}
+
 /**
  * Port of Ma1achy/Rosse `src/ui/surprise.ts`: picks from the 45 Rosse + TNG50 astrophysical
  * archetypes and draws fresh physical orientation, chirality, pitch, bar/ring/bulge morphology,
@@ -56,7 +74,9 @@ export interface SurpriseGalaxyResult {
  */
 export function generateSurpriseGalaxy(
   r: () => number = Math.random,
+  census = USE_CENSUS,
 ): SurpriseGalaxyResult {
+  if (census) return censusGalaxy(r);
   // Exclude pure calibration-only artefact exposures from base draw so Surprise always produces a rich scene.
   // An in-situ observer (the Milky Way from the Sun) or a real galaxy at its
   // measured distance is one measured galaxy, not a population draw.
