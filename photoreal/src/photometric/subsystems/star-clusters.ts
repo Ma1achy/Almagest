@@ -391,7 +391,6 @@ export function emitStarClustersSubsystem(
         const radius = site ? site.r / gas.kpcPerUnit : hub?.rShock ?? .1 + 2 * u1;
         const phi = site?.phi ?? hub?.phiShock ?? u0 * 2 * Math.PI;
         const r = radius * gas.kpcPerUnit;
-        const column = Math.max(0, gas.sigma('H2', r, phi));
         const kin = evalSpiralKinematics(ctx, radius);
         // Born in a dense clump and carried round with it. The stars leave as
         // the cloud is cleared (Corbelli+2017, M33), then drift
@@ -405,11 +404,11 @@ export function emitStarClustersSubsystem(
         y = st * born[0] + ct * born[1] + g2 * dispersion;
         z = born[2] + g3 * dispersion * .32;
         moved = [x - born[0], y - born[1], z - born[2]];
-        // Suppress ordinary births in the dynamically hot spheroid.
-        // Nuclear rings explicitly restore an inner star-forming population.
+        // Every site stands for the same molecular mass, and stars form in proportion to it (one depletion time), as the
+        // gas maps' young light does. A hot spheroid's tides hold that back; by how much is assumed (a factor of two). A
+        // nuclear ring is where they do not.
         const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
-        const formation = 1 - hot * (1 - smoothstep01(.65, 1.6, Math.hypot(x, y) / Math.max(.06, p.bulgeSize)));
-        w = (.00001 + .99999 * formation) * column / (column + 5) * evalQuench(radius);
+        w = (1 - .5 * hot * (1 - smoothstep01(.65, 1.6, Math.hypot(x, y) / Math.max(.06, p.bulgeSize)))) * evalQuench(radius);
         logZ = oh12(gas.tables.profiles, r) - 8.69;
         obTang = downstream + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
       } else if (wEllDusty > 1e-3 && uRole < wEllDusty) {
@@ -568,7 +567,8 @@ export function emitStarClustersSubsystem(
       // Return the light to active sites at the ends and in the arms.
       const shear = smoothstep01(.3, 1, p.bar) * (1 - smoothstep01(.35, .95, radius / Math.max(.25, p.barLen)));
       w *= 1 - .86 * shear * (1 - ctx.wEllip);
-      const edge = smoothstep01(1.05, 2.35, radius);
+      // Hosts without gas maps draw sites past their stars; the maps' own H2 profile already ends the disc.
+      const edge = ctx.gas ? 0 : smoothstep01(1.05, 2.35, radius);
       const birth = w * mass * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
       birthSum += birth;
       births.push(birth);
