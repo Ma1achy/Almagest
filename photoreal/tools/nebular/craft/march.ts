@@ -23,7 +23,7 @@ const solidOf = (t: number, n: number) => { const a = (2 * (t % n) + 1) / n - 1,
 /** Length of the steps inside a region against the shader's (test only). */
 const READ_DEPTH = Number(process.env.READ_DEPTH ?? 0.05);
 const PACE = process.env.PACE !== '0', SPLIT = Number(process.env.SPLIT ?? 0);
-const MOVE = Number(process.env.MOVE ?? 0), SLOPE = Number(process.env.SLOPE ?? 0), LEAN = Number(process.env.LEAN ?? 0);
+const MOVE = Number(process.env.MOVE ?? 0), SLOPE = Number(process.env.SLOPE ?? 0), LEAN = Number(process.env.LEAN ?? 0), REACH = Number(process.env.REACH ?? 0);
 export let splits = 0, probes = 0;
 const [STEP, NEAR, MID, FREE, CAP, HOLE] = ['STEP', 'NEAR', 'MID', 'FREE', 'CAP', 'HOLE'].map(k => Number(process.env[k] ?? 1)) as [number, number, number, number, number, number];
 export class Painter {
@@ -119,10 +119,12 @@ export class Painter {
       steps++;
       const x0 = o[0] + t * v[0], y0 = o[1] + t * v[1], z0 = o[2] + t * v[2], r = Math.sqrt(x0 * x0 + y0 * y0 + z0 * z0), inner = r <= this.lit;
       let dt: number, fine = 0;
+      // Cosine between the ray and the way to the star. The front cannot come nearer faster than its lean allows at this angle.
+      const radial = Math.min(1, Math.abs(x0 * v[0] + y0 * v[1] + z0 * v[2]) / Math.max(r, 1e-6));
       if (!inner) dt = Math.min(Math.max(r - this.lit, 0.05 * this.lit), 0.25 * r);
       else {
         const front = held ? Math.min(Math.abs(A[1]! - A[0]!), A[12]! > 0 ? Math.abs(A[9]! - A[13]!) : 1e9) : 0;
-        dt = Math.min(Math.max(1.5 * pix, (front < 1.5 * tex * r ? 0.35 * NEAR : 0.7 * MID) * tex * r, 0.4 * FREE * Math.max(0, front - 1.5 * tex * r) / (held && SLOPE > 0 ? Math.hypot(1, SLOPE * A[14]! + LEAN) : 1)), 0.1 * CAP * this.lit); if (held && A[3]! > 0.02) dt = Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r, HOLE * 0.5 * Math.abs(A[0]! - A[3]! * A[1]!), HOLE * 0.12 * A[3]! * A[1]!)); fine = 0.6 * Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r));
+        dt = Math.min(Math.max(1.5 * pix, (front < 1.5 * tex * r ? 0.35 * NEAR : 0.7 * MID) * tex * r, (REACH > 0 && held ? REACH / (radial + Math.max(LEAN, SLOPE * A[14]!) * Math.sqrt(1 - radial * radial)) : 0.4 * FREE / (held && SLOPE > 0 ? Math.hypot(1, SLOPE * A[14]! + LEAN) : 1)) * Math.max(0, front - 1.5 * tex * r)), 0.1 * CAP * this.lit); if (held && A[3]! > 0.02) dt = Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r, HOLE * 0.5 * Math.abs(A[0]! - A[3]! * A[1]!), HOLE * 0.12 * A[3]! * A[1]!)); fine = 0.6 * Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r));
       }
       // Each ray has its own pace, as in hii_limit: equal steps print the same error beside the same error, as ribs.
       if (inner) dt *= STEP * (PACE ? 0.7 + 0.6 * noise : 1);

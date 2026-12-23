@@ -118,7 +118,24 @@ About 11,500 regions (cloud/nebula-census) in place of the 391 that the fixed sl
 
 Rule 1 is not optional: a node's word holds at most 4,095 prims and the root would hold all 11,500; `attachPrims` throws. Main risk: rule 1 needs a brick channel that the layered march also reads. That joint is shared with exp/full-spectrum.
 
-## 9. Known gaps
+## 9. One front for every lit shell (joint agreed, not built)
+
+H II regions (this branch) and remnants, wind shells and planetary nebulae (`cloud/variety-2`, 5df7243f, read but not run here) already share the shape: ln R over an octahedral map, folded by the same stirring tile. They differ in the light. So the shape is shared and the light profile is a parameter; neither map replaces the other.
+
+| Part | Here (`hii-march.wgsl`, `hii-build.wgsl`) | Remnants (`remnant-march.wgsl`, `remnant-build.wgsl`) | Joint form |
+|---|---|---|---|
+| Direction to map | `hii_oct` | `hii_oct` (already ours) | keep |
+| Atlas read | `hii_level`, `hii_smooth` (two texels, exact loads) | `rm_level`, `rm_cubic` (one texel, filtered) | one atlas; a front owns 1 or 2 texels per direction |
+| Front read | `hii_knot` -> `HiiKnot` (r, front, layer numbers) | `rm_knot` -> `RmKnot` (gap, r, light) | one read giving r, ln R, its lean and the variance lost to filtering; the rest is the profile's |
+| Folds below the map | `hii_stir` moves the point; `hii_shift` by the dust's own clumps | radial wrinkles in `rm_knot` | the profile's choice: a shell in the clouds uses the clumps |
+| Free step | `hii_limit` | in `rm_side` (`RM_LEAN`, `RM_STRIDE`) | gap over (c + lean sqrt(1 - c^2)), c the cosine between ray and radius; the lean read from the map, not a constant |
+| Light of a piece | `hii_edge_mean`, `hii_volume`: filled volume, wind hollow, ionisation layers, wall | `rm_piece`, `rm_layer`: thin sheet | the parameter: a profile kind per region |
+| Where the light goes | into the step (`hii_step`), which the dust reads | a list of glows per span (`rm_glow`) | open: a thick volume needs the step, a sheet is cheaper as a glow |
+| CPU twin | `volume/hii-map.ts` `sampleHii`, `walkHii` | `volume/remnant-map.ts` `sampleShell`, `walkShell` | one sampler, one walk, two profiles |
+
+Order: the shared free step first, then the read, the atlas last. Not to be merged before the remnant code runs on this engine.
+
+## 10. Known gaps
 
 - **The dust pattern does not age.** With time running, stars and births follow the disc's rotation, but the pattern stands still in the galaxy's frame. Over long runs clusters drift off the dust they were born in, and no cloud disperses. Recorded, not fixed.
 - In a merger the pattern travels and turns with its galaxy (`tests/unit/dust-moves-with-galaxy.test.ts`, on the CPU twin). Tidal stretching does not reach it: the tree keeps only each galaxy's rigid core.
