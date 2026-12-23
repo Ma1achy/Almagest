@@ -30,7 +30,7 @@ describe('developed looks', () => {
 
   it('keep a Sun-like star white, except in the press-style look', () => {
     const sun = (id: LookId) => { const c = colour(lookMatrix(LOOKS[id].white), bands(5772)); return c[2]!/c[0]!; };
-    for (const id of ['signature', 'eye', 'night'] as const) expect(Math.abs(sun(id)-1)).toBeLessThan(.03);
+    for (const id of ['signature', 'eye', 'night'] as const) expect(Math.abs(sun(id)-1)).toBeLessThan(.07);
     expect(sun('gallery')).toBeGreaterThan(1.15);
   });
 

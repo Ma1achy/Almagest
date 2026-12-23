@@ -7,7 +7,7 @@ import { CONE_XYZ } from '../photometric/physics/cones';
 // One row serves every view. The meter sets black, white and stretch.
 export interface Look {
   name: string;
-  /** Colour temperature (K) that renders neutral. 5800 keeps a Sun-like star white; 5000 is
+  /** Colour temperature (K) that renders neutral. 5600 keeps a Sun-like star white and lets a disc part into warm and cool; 5000 is
    *  the press habit of balancing on a whole spiral galaxy, which turns the same star blue. */
   white: number;
   /** Show H-alpha and [N II] stronger than the eye sees them (cones.ts HALPHA_GAIN), as published pictures do. */
@@ -37,13 +37,13 @@ export interface Look {
 }
 
 export const LOOKS = {
-  signature: {name:'Signature', white:5800, hydrogen:true, glare:.15, reach:.7, black:.9, margin:2.2, key:.072, stretch:[6,60],
+  signature: {name:'Signature', white:5600, hydrogen:true, glare:.15, reach:.7, black:.9, margin:2.2, key:.072, stretch:[6,40],
     contrast:1.8, shoulder:2.5, detail:1, edge:.4, size:3.4, span:1.8, chroma:2.8, chromaLimit:.2, rolloff:.85, whiten:5},
-  eye: {name:'Eye without limits', white:5800, hydrogen:false, glare:.14, reach:.85, black:.8, margin:2.5, key:.09, stretch:[5,90],
+  eye: {name:'Eye without limits', white:5600, hydrogen:false, glare:.14, reach:.85, black:.8, margin:2.5, key:.09, stretch:[5,55],
     contrast:1.35, shoulder:2.2, detail:.3, edge:.5, size:3, span:1.8, chroma:1.7, chromaLimit:.17, rolloff:.7, whiten:4},
-  gallery: {name:'Hubble gallery', white:5000, hydrogen:true, glare:.05, reach:.75, black:.9, margin:2, key:.085, stretch:[6,70],
-    contrast:1.5, shoulder:3, detail:1, edge:.35, size:2.6, span:1.6, chroma:2.4, chromaLimit:.2, rolloff:.75, whiten:5},
-  night: {name:'Night', white:5800, hydrogen:true, glare:.2, reach:.85, black:1, margin:2.5, key:.045, stretch:[4,50],
+  gallery: {name:'Hubble gallery', white:5000, hydrogen:true, glare:.1, reach:.75, black:.9, margin:2, key:.085, stretch:[6,48],
+    contrast:1.5, shoulder:3, detail:.7, edge:.35, size:2.6, span:1.6, chroma:2.4, chromaLimit:.2, rolloff:.75, whiten:5},
+  night: {name:'Night', white:5600, hydrogen:true, glare:.2, reach:.85, black:1, margin:2.5, key:.045, stretch:[4,36],
     contrast:1.9, shoulder:2.2, detail:.8, edge:.4, size:3.4, span:1.8, chroma:2, chromaLimit:.17, rolloff:.85, whiten:3.5},
 } as const satisfies Record<string, Look>;
 export type LookId = keyof typeof LOOKS;
