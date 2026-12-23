@@ -4,7 +4,7 @@
 A march texel covers 2x2 pixels. `reads`: linear reads of the flow texture; `looks`: reads of the block map."""
 import json, struct, sys, zlib
 import numpy as np
-STEP, FOOT, MAP_LEVEL = 1.5, .5, 2.  # flow.wgsl FL_STEP, FL_FOOT, FL_MAP_LEVEL
+STEP, FOOT, MAP_LEVEL, SMALL = 1.5, .5, 2., 75.  # flow.wgsl FL_STEP, FL_FOOT, FL_MAP_LEVEL, FL_SMALL
 
 
 def read(path):
@@ -36,9 +36,9 @@ def blockmap(a):
 
 def walk(h, maps, o, d, texel, every_block=False):
     """Rays o + d t in cells (d of length 1), a texel of the march `texel` cells wide. Reads and looks per ray."""
-    N = np.array(h['dims'], float); inv = 1 / np.where(np.abs(d) < 1e-9, 1e-9, d); a, b = -o * inv, (N - o) * inv; t = np.minimum(a, b).max(1); e = np.maximum(a, b).min(1); reads, looks = np.zeros(len(o), int), np.zeros(len(o), int); lod = np.clip(np.log2(max(texel * FOOT, 1)), 0, h['levels'] - 1); M = maps[0] if lod <= 1 else maps[1]; live = np.nonzero(e > t)[0]; hit = e > t
+    N = np.array(h['dims'], float); inv = 1 / np.where(np.abs(d) < 1e-9, 1e-9, d); a, b = -o * inv, (N - o) * inv; t = np.minimum(a, b).max(1); e = np.maximum(a, b).min(1); reads, looks = np.zeros(len(o), int), np.zeros(len(o), int); small = np.clip(2 - N[0] / (texel * SMALL), 0, 1); lod = np.clip(np.log2(max(texel * (FOOT + (1.25 - FOOT) * small), 1)), 0, h['levels'] - 1); M = maps[0] if lod <= 1 else maps[1]; live = np.nonzero(e > t)[0]; hit = e > t
     while len(live):
-        q = o[live] + d[live] * t[live, None]; step = np.full(len(live), STEP * 2**lod); skip = np.zeros(len(live), bool)
+        q = o[live] + d[live] * t[live, None]; step = np.full(len(live), STEP * (1 - .5 * small) * 2**lod); skip = np.zeros(len(live), bool)
         if lod <= MAP_LEVEL and not every_block:
             looks[live] += 1; b = np.clip((q // 8).astype(int), 0, (N / 8).astype(int) - 1); k = M[b[:, 2], b[:, 1], b[:, 0]]; skip = k > 0; face = np.where(d[live] > 0, b + k[:, None], b - k[:, None] + 1) * 8.; run = np.where(np.abs(d[live]) < 1e-9, 1e9, (face - q) * inv[live]).min(1); step = np.where(skip, np.maximum(run, 0) + .02, step)
         reads[live] += ~skip; t[live] += step; live = live[t[live] < e[live]]

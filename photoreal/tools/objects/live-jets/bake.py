@@ -12,7 +12,7 @@ import json, os, struct, sys, zlib
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'jets-2'))
 
-LEVELS = 5    # level 4: a cell of 16
+LEVELS = 6    # level 5: a cell of 32, a texel of the march when the jet is 48 pixels long
 BLOCK = 8
 DECADES = 4.2  # of light kept below the brightest cell
 HAZE = 10**-4.  # taken off every cell, in units of its line's brightest: a thin glow over the whole box would leave no block empty
@@ -78,7 +78,7 @@ def strings(v, n=64, seed=0):
 
 
 def write(path, v, meta, decades=DECADES):
-    """v [4][z][y][x], light per volume and dust (tau_V a cell); sides multiples of 16."""
+    """v [4][z][y][x], light per volume and dust (tau_V a cell); sides multiples of 32."""
     cs, full, sums = levels(v, decades); body = b''; filled = []
     for c in cs: b, f = pack(c); body += b; filled.append(int(f.sum()))
     z = zlib.compressobj(9, zlib.DEFLATED, -15); data = z.compress(body) + z.flush(); share = [float(1 / s) if s > 0 else 0. for s in sums[:3]]
@@ -92,10 +92,10 @@ def lift(v, haze=HAZE):
 
 
 def crop(v, star, keep=1e-5):
-    """Smallest box that holds the light, sides multiples of 16. Returns it and the star's place in it."""
+    """Smallest box that holds the light, sides multiples of 32. Returns it and the star's place in it."""
     m = v[:3] > v[:3].max((1, 2, 3), keepdims=True) * keep; out = []; at = []
     for ax, s in zip((3, 2, 1), star):
-        q = np.nonzero(m.any(tuple(i for i in range(4) if i != ax)))[0]; lo, hi = q.min(), q.max() + 1; n = int(np.ceil((hi - lo) / 16) * 16); lo -= (n - (hi - lo)) // 2; out.append((lo, n)); at.append(float(s - lo))
+        q = np.nonzero(m.any(tuple(i for i in range(4) if i != ax)))[0]; lo, hi = q.min(), q.max() + 1; n = int(np.ceil((hi - lo) / 32) * 32); lo -= (n - (hi - lo)) // 2; out.append((lo, n)); at.append(float(s - lo))
     (x, nx), (y, ny), (z, nz) = out; w = np.zeros((4, nz, ny, nx), np.float32); g = [slice(max(0, a), min(a + n, m)) for (a, n), m in zip((out[2], out[1], out[0]), v.shape[1:])]; w[(slice(None),) + tuple(slice(s.start - a, s.stop - a) for s, (a, n) in zip(g, (out[2], out[1], out[0])))] = v[(slice(None),) + tuple(g)]; return w, at
 
 

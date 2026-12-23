@@ -19,6 +19,11 @@ const FL_STEP: f32 = 1.5;
 // Share of the march's half-resolution footprint that one read filters. Half: a still
 // view averages sixteen points over the footprint, so the read itself stays sharper.
 const FL_FOOT: f32 = 0.5;
+// A flow this many texels long or shorter is read over its whole footprint and in steps half
+// as long: a moving view has one sample a texel, and its light must not depend on where that
+// falls. It reads the middle of each step: too few steps to average a random place.
+// From twice this length on, the values above hold.
+const FL_SMALL: f32 = 75.0;
 // The block map serves levels up to this one. A coarser read reaches past a block.
 const FL_MAP_LEVEL: f32 = 2.0;
 const FL_BLOCK: f32 = 8.0;
@@ -119,13 +124,16 @@ fn fl_step(a: f32, e: f32, fp: f32, d_len: f32, jitter: f32, lit: bool) -> FlSte
   var end = e;
   var inside = 0u;
   var lod: array<f32, 4>;
+  var at: array<f32, 4>;  // where in the step to read
   for (var i = 0u; i < fl_n; i++) {
     let h = fl_h[i];
     if (a >= h.t1) { continue; }
     if (a < h.t0) { end = min(end, h.t0); continue; }
     end = min(end, h.t1);
     let f = vt_flows[h.f];
-    lod[i] = clamp(log2(max(fp * FL_FOOT / f.light.w, 1.0)), 0.0, f.at.w);
+    let small = clamp(2.0 - f.bx.w * f.light.w / max(fp * FL_SMALL, 1e-30), 0.0, 1.0);
+    lod[i] = clamp(log2(max(fp * mix(FL_FOOT, 1.25, small) / f.light.w, 1.0)), 0.0, f.at.w);
+    at[i] = mix(jitter, 0.5, small);
     if (lod[i] <= FL_MAP_LEVEL) {
       let q = h.ray.o + h.ray.d * (a - h.ray.tc);
       let last = vec3i(vec3f(f.bx.w, f.by.w, f.bz.w) / FL_BLOCK) - 1;
@@ -139,7 +147,7 @@ fn fl_step(a: f32, e: f32, fp: f32, d_len: f32, jitter: f32, lit: bool) -> FlSte
         continue;
       }
     }
-    end = min(end, a + FL_STEP * exp2(lod[i]) / h.ray.rate * u_acc.cfg.y);
+    end = min(end, a + FL_STEP * (1.0 - 0.5 * small) * exp2(lod[i]) / h.ray.rate * u_acc.cfg.y);
     inside |= 1u << i;
   }
   var done = FlStep(min(max(end, a + abs(a) * 2.4e-7), e), 0.0, l_zero());
@@ -148,7 +156,7 @@ fn fl_step(a: f32, e: f32, fp: f32, d_len: f32, jitter: f32, lit: bool) -> FlSte
     if ((inside & (1u << i)) == 0u) { continue; }
     let h = fl_h[i];
     let f = vt_flows[h.f];
-    let q = h.ray.o + h.ray.d * (a + jitter * dt - h.ray.tc) + fl_soften(fp, f.light.w, jitter);
+    let q = h.ray.o + h.ray.d * (a + at[i] * dt - h.ray.tc) + fl_soften(fp, f.light.w, jitter);
     let c = textureSampleLevel(t_flow, s_flow, (f.at.xyz + q) / vec3f(textureDimensions(t_flow)), lod[i]);
     let v = fl_decode(c, f.code.w);
     done.tau += v.w * f.light.z * dt * h.ray.rate;
