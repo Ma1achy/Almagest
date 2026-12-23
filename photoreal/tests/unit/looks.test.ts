@@ -36,7 +36,7 @@ describe('developed looks', () => {
   });
 
   it('show the scene at rest in a look only, and leave its flux and every instrument alone', () => {
-    const obs = (patch: object) => { const o = structuredClone(defaultSessionState().obs); o.distanceMpc = 100; o.redshiftZ = .023; return Object.assign(o, patch); };
+    const obs = (patch: object) => { const o = structuredClone(defaultSessionState(800, 500).obs); o.distanceMpc = 100; o.redshiftZ = .023; return Object.assign(o, patch); };
     const at = obs({}); installLook(at, 'signature');
     const moving = { ...at, showAtRest: false }, still = { ...at, redshiftZ: 0 };
     const lut = (o: typeof at) => Array.from(compileBandLut(o).lut);

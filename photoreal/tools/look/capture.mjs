@@ -1,7 +1,7 @@
 // Pictures and linear band images of fixed views, through the headless session:
 //   node tools/look/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, preset?, view? (a flight of tests/motion-paths.ts, at `pose`, 26), camera?, params?, obs?, width?, height?, dpr?, settle?,
-//   shots?: [{id, look?, survey?, press?, obs?}], time?: [shots to time], poses?: [linear images along the flight], linear?: [[band, band, band], ...], root? (another checkout)}.
+//   shots?: [{id, look?, survey?, press?, obs?}], time?: [shots to time], clip?: [shots to film along the flight], poses?: [linear images along the flight], linear?: [[band, band, band], ...], root? (another checkout)}.
 // Linear images are written as planar float32, nMgy per pixel after the telescope: ID.BAND.f32.
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
@@ -92,6 +92,37 @@ try {
         await page.waitForTimeout(job.settle ?? 1000);
         await ready(page);
         await page.screenshot({ path: join(out, `${job.id}-${shot.id}.png`) });
+      }
+      // A flight at true speed, sampled 15 times a second from the canvas: shows exposure pumping.
+      for (const shot of job.clip ?? []) {
+        const shots = await page.evaluate(async ([j, x]) => {
+          const m = await import('/tests/motion-paths.ts'), g = await import('/src/graph/observe.ts'), s = window.__galaxySession, o = {};
+          s.setInstrument({ obs: { look: undefined, ...window.__ideal } });
+          if (x.look) { g.installLook(o, x.look); s.setInstrument({ obs: o }); }
+          const path = m.trajectory(j.view, structuredClone(window.__origin)), size = { width: innerWidth * devicePixelRatio, height: innerHeight * devicePixelRatio };
+          const canvas = document.getElementById('galaxy-canvas'), frames = [], raf = () => new Promise((r) => requestAnimationFrame(r));
+          s.setCamera({ ...path[0].pose, ...size });
+          for (let i = 0; i < 240; i++) await raf();
+          const start = performance.now(), end = path.findIndex((p) => p.hold);
+          let next = 0;
+          for (;;) {
+            const i = Math.floor((performance.now() - start) * .06);
+            if (i >= end) break;
+            s.setCamera({ ...path[i].pose, ...size });
+            await raf();
+            if (i >= next) { frames.push(createImageBitmap(canvas, { resizeWidth: 1008, resizeHeight: 630 })); next = i + 4; }
+          }
+          const out = [];
+          for (const f of await Promise.all(frames)) {
+            const c = new OffscreenCanvas(1008, 630); c.getContext('2d').drawImage(f, 0, 0); f.close();
+            const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: .93 })).arrayBuffer());
+            let t = ''; for (let k = 0; k < b.length; k += 8192) t += String.fromCharCode(...b.subarray(k, k + 8192));
+            out.push(btoa(t));
+          }
+          return out;
+        }, [job, shot]);
+        shots.forEach((b, i) => writeFileSync(join(out, `${job.id}-${shot.id}-${String(i).padStart(3, '0')}.jpg`), Buffer.from(b, 'base64')));
+        console.log('CLIP', job.id, shot.id, shots.length, 'frames');
       }
       // GPU time of the display passes with the camera turning, one block per shot, repeated.
       for (let rep = 0; rep < (job.time ? 3 : 0); rep++) for (const shot of job.time) {
