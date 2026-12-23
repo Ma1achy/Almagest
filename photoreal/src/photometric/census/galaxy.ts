@@ -181,7 +181,7 @@ const FEND = FZ.map(reach), FMID = FM.map(reach);
 const brisk = (path: Path, k: number) => path.law ? Math.exp(-1.33 * Math.log(Math.max(0.35, path.law.at + path.law.pull * FMID[k]!))) : Math.exp(0.133 * Math.log(path.mass(FM[k]!) / 1e12));
 const HUB = FM.map(expansion);
 const GROW = Float64Array.from({ length: FALLS }, (_, k) => (1 + FM[k]!) ** 0.0993 * (FZ[k]! - FZ[k + 1]!));
-export interface Arrival { name: Name; ratio: number; halo: number; z: number; t: number; merges: number; turn: number }
+export interface Arrival { name: Name; /** Its number among this halo's arrivals, for good: an address. */ slot: number; ratio: number; halo: number; z: number; t: number; merges: number; turn: number }
 function poisson(mean: number, u: number) {
   if (mean > 60) return Math.max(0, Math.round(mean + Math.sqrt(mean) * normal({ hi: 0, lo: (u * 4294967296) >>> 0 }, 3)));
   let p = Math.exp(-mean), s = p, k = 0;
@@ -219,7 +219,7 @@ function gather(n: Name, path: Path, until: number, bins: number, from: number, 
         if (merges > late || (alive && merges <= until)) continue;
         const zi = redshiftOn(k, t), halo = ratio * (l ? 1e12 * tenPower(1 / Math.max(0.35, l.at + l.pull * (FEND[k]! + (zi - FZ[k]!) * 1.11 - 0.11 * Math.log((1 + zi) / (1 + FZ[k]!))))) : path.mass(zi));
         if (halo < least) continue;
-        out.push({ name: child(c, 3), ratio, halo, z: zi, t, merges, turn });
+        out.push({ name: child(c, 3), slot, ratio, halo, z: zi, t, merges, turn });
       }
     }
   }

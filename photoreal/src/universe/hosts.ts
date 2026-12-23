@@ -1,0 +1,199 @@
+// Every halo that stands alone today, tile by tile: large ones are peaks (peaks.ts),
+// smaller ones follow a law. Each also stands for its own past: what it was at any
+// earlier time, and all that ever fell into it (members.ts).
+//
+// The law for small haloes. In a cell of 1 Mpc that no peak owns, haloes of mass M are
+// drawn at a rate  n(M) e^(a d) / W(a),  d the density in a ball of 2.6e12 Suns there.
+// n is Sheth & Tormen (1999); a(M) is chosen so that their clustering is that of Tinker
+// et al. (2010). W and the clustering of each a are averages over the share of space left
+// by the peaks, measured on 64 tiles of level 9 (1.7e7 Mpc^3): tools/objects/universe/cal.ts.
+// It costs a thousandth of finding them as peaks.
+import { child, uniform, type Name } from '../photometric/census/chance';
+import { LAW, haloPath, type Path } from '../photometric/census/galaxy';
+import { TILE, type Vec3 } from './interface';
+import { growth2, haloBias, haloCount, massIn, radiusOf } from './cosmology';
+import { exp, log, pow } from './det';
+import { RADII, sample, spacing } from './field';
+import { hashCell } from './noise';
+import { FINEST, type Knot } from './web';
+
+export const D2_NOW = growth2(0);
+/** Levels of the law, and their least mass: 10, 11, 12. The top is where peaks take over. */
+export const LAW_LEVELS = [10, 11, 12] as const, LEAST = [3e11, 3.3e10, 4e9] as const;
+export const DEEPEST = 12;
+
+/** Share of all haloes that are peaks of level 9, by log10 mass: measured on the same tiles. */
+const FOUND_FROM = 12.3, FOUND = [0, 0.1, 0.23, 0.38, 0.53, 0.67, 0.78, 0.87, 0.95, 1];
+export function foundAsPeaks(logM: number) {
+  const x = (logM - FOUND_FROM) / 0.1;
+  if (x <= 0) return 0;
+  if (x >= FOUND.length - 1) return 1;
+  const i = Math.floor(x);
+  return FOUND[i]! + (FOUND[i + 1]! - FOUND[i]!) * (x - i);
+}
+// a, mean weight over all space, and the clustering (Lagrangian bias) it gives.
+const TILTS = [
+  [-0.5, 1.3959, -0.491], [-0.4, 1.1629, -0.429], [-0.3, 0.9954, -0.369], [-0.2, 0.8743, -0.313], [-0.1, 0.7872, -0.259],
+  [0, 0.7257, -0.208], [0.1, 0.6842, -0.159], [0.2, 0.659, -0.113], [0.3, 0.6477, -0.069], [0.4, 0.6489, -0.028], [0.5, 0.6621, 0.012], [0.6, 0.6874, 0.051],
+] as const;
+function tiltFor(bias: number) {
+  let i = 0;
+  while (i < TILTS.length - 2 && TILTS[i + 1]![2] < bias) i++;
+  const [a0, w0, b0] = TILTS[i]!, [a1, w1, b1] = TILTS[i + 1]!, f = Math.max(0, Math.min(1, (bias - b0) / (b1 - b0)));
+  return { a: a0 + (a1 - a0) * f, w: w0 + (w1 - w0) * f };
+}
+
+const D_LO = -4, D_STEP = 0.05, D_N = 241, PARTS = 12;
+interface LawTable { rate: Float64Array; share: Float64Array; logM: Float64Array; step: number }
+let laws: LawTable[] | undefined;
+/** For each law level: haloes per cell against density, and how they split by mass. */
+function lawTables(): LawTable[] {
+  return laws ??= LAW_LEVELS.map((_, q) => {
+    const lo = Math.log10(LEAST[q]!), hi = q ? Math.log10(LEAST[q - 1]!) : FOUND_FROM + 0.1 * (FOUND.length - 1), step = (hi - lo) / PARTS;
+    const logM = Float64Array.from({ length: PARTS }, (_, i) => lo + i * step), rate = new Float64Array(D_N), share = new Float64Array(D_N * PARTS);
+    logM.forEach((l, i) => {
+      const M = pow(10, l + step / 2), n = haloCount(M, 1) * step * Math.LN10 * (1 - foundAsPeaks(l + step / 2)), t = tiltFor(haloBias(M, 1) - 1);
+      for (let d = 0; d < D_N; d++) { const v = n / t.w * exp(t.a * (D_LO + d * D_STEP)); rate[d]! += v; share[d * PARTS + i] = rate[d]!; }
+    });
+    return { rate, share, logM, step };
+  });
+}
+
+/** Haloes of one tile. `at` is today's place, Mpc from the tile's low corner. */
+export interface HostTile {
+  level: number; cell: Vec3; corner: Vec3; count: number;
+  name: Uint32Array; at: Float64Array; pull: Float32Array; pull2: Float32Array;
+  /** log10 mass today, and speed of growth over the mean. */ logM: Float32Array; speed: Float32Array;
+  born: Float32Array; slot: Uint8Array; lattice: Int32Array;
+  /** Where they lie, at any time, Mpc: low corner, high corner. */ box: Float64Array;
+  /** Largest mass today. */ top: number;
+  /** For each of the eight tiles below, where its haloes can lie. */ below?: Float64Array;
+}
+export const hostBytes = (t: HostTile) => 400 + t.count * (8 + 24 + 12 + 12 + 4 + 4 + 4 + 1 + 12);
+
+interface Row { name: Name; x: Vec3; p: Vec3; p2: Vec3; logM: number; speed: number; born: number; slot: number; cell: Vec3 }
+function gather(level: number, cell: Vec3, rows: Row[]): HostTile {
+  const n = rows.length, h = spacing(level) * TILE, box = Float64Array.of(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity);
+  const t: HostTile = {
+    level, cell, corner: cell.map(c => c * h) as Vec3, count: n, name: new Uint32Array(2 * n), at: new Float64Array(3 * n), pull: new Float32Array(3 * n), pull2: new Float32Array(3 * n),
+    logM: new Float32Array(n), speed: new Float32Array(n), born: new Float32Array(n), slot: new Uint8Array(n), lattice: new Int32Array(3 * n), box, top: 0,
+  };
+  // heaviest first, so that a search for bright ones can stop early
+  rows.sort((a, b) => b.logM - a.logM || a.name.hi - b.name.hi || a.name.lo - b.name.lo);
+  rows.forEach((r, i) => {
+    t.name[2 * i] = r.name.hi; t.name[2 * i + 1] = r.name.lo; t.logM[i] = r.logM; t.speed[i] = r.speed; t.born[i] = r.born; t.slot[i] = r.slot;
+    t.pull.set(r.p, 3 * i); t.pull2.set(r.p2, 3 * i); t.lattice.set(r.cell, 3 * i);
+    for (let a = 0; a < 3; a++) {
+      const now = r.x[a]! + t.pull[3 * i + a]! + t.pull2[3 * i + a]! * D2_NOW;
+      t.at[3 * i + a] = now;
+      box[a] = Math.min(box[a]!, r.x[a]!, now); box[a + 3] = Math.max(box[a + 3]!, r.x[a]!, now);
+    }
+  });
+  if (n) for (let a = 0; a < 3; a++) { box[a]! += t.corner[a]!; box[a + 3]! += t.corner[a]!; }
+  t.top = n ? pow(10, t.logM[0]!) : 0;
+  return t;
+}
+
+/** Mean and spread of ln(growth steps per doubling of mass) by step of the ladder, measured: how fast the web says a halo grows. */
+const PACE = [-0.797, -0.595, -0.545], PACE_SPREAD = 0.342;
+export const pathFor = (logM: number, speed: number): Path => haloPath(pow(10, logM), 0, speed);
+
+/** The haloes of a level from 6 to 9: its patches that nothing has swallowed by today. */
+export function peakHosts(k: Knot, seed: number): HostTile {
+  const { peaks: p, level, cell } = k, rows: Row[] = [], h = spacing(level);
+  k.patches.forEach(({ i, end }, q) => {
+    const D = p.born[i]!, next = p.next[i]!, rung = p.rung[i]! as 0 | 1 | 2;
+    if (D > 1 || end <= 1) return;
+    const c = [0, 1, 2].map(a => p.cell[3 * i + a]! + cell[a]! * TILE) as Vec3;
+    // the name of early-universe: its step on the whole ladder, and its cell
+    const name = hashCell(seed, 3 * level - rung, ...c);
+    const steps = log(next / D) / Math.LN2, on = Math.max(0, Math.min(1, -log(D) / log(next / D)));
+    // masses come in steps of two: each is spread within its step, for its whole life
+    const logM = Math.log10(massIn(RADII[rung] * h)) + Math.log10(2) * (on + uniform(name, 70) - 0.5) + 0.7 * Math.max(0, -Math.log10(next));
+    const fast = Math.max(-2.6, Math.min(2.6, (PACE[rung]! - log(steps)) / PACE_SPREAD));
+    rows.push({ name, x: [p.x[i]!, p.y[i]!, p.z[i]!], p: [k.pull[3 * q]!, k.pull[3 * q + 1]!, k.pull[3 * q + 2]!], p2: [k.pull2[3 * q]!, k.pull2[3 * q + 1]!, k.pull2[3 * q + 2]!], logM, speed: exp(LAW.growthSpread * fast - LAW.growthSpread ** 2 / 2), born: D, slot: rung, cell: c });
+  });
+  const t = gather(level, cell, rows);
+  t.below = reachBelow(k);
+  return t;
+}
+/** Where haloes of the eight tiles below can lie at any time: their own cells, moved by the least and most pull there. */
+function reachBelow(k: Knot) {
+  const out = new Float64Array(48), h = spacing(k.level), { total: f } = k, half = TILE / 2;
+  for (let o = 0; o < 8; o++) {
+    const c = [(o >> 2) & 1, (o >> 1) & 1, o & 1], from = c.map((v, a) => (k.cell[a]! * TILE + v * half) - f.lo[a]!);
+    for (let a = 0; a < 3; a++) {
+      let lo = 0, hi = 0;
+      const d = f.data[a + 1]!;
+      for (let x = 0; x <= half; x += 2) for (let y = 0; y <= half; y += 2) for (let z = 0; z <= half; z += 2) { const v = d[((from[0]! + x) * f.n + from[1]! + y) * f.n + from[2]! + z]!; if (v < lo) lo = v; if (v > hi) hi = v; }
+      // waves finer than this level, and the second-order pull, add a few Mpc
+      const edge = (k.cell[a]! * TILE + c[a]! * half) * h;
+      out[o * 6 + a] = edge + lo * f.scale[a + 1]! - 5; out[o * 6 + a + 3] = edge + half * h + hi * f.scale[a + 1]! + 5;
+    }
+  }
+  return out;
+}
+
+const masks = new WeakMap<Knot, Uint8Array>();
+/** Cells of a level-9 tile that belong to a larger halo. */
+function owned(k: Knot) {
+  const old = masks.get(k);
+  if (old) return old;
+  const m = new Uint8Array(TILE ** 3), h = spacing(FINEST), own = k.peaks.corner;
+  for (const { p } of k.chain) for (let i = 0; i < p.count; i++) {
+    const D = p.born[i]!, next = p.next[i]!;
+    if (!p.real[i] || D > 1) continue;
+    const on = Math.min(1, -log(D) / log(next / D)), R = radiusOf(massIn(p.radius[i]!) * pow(2, on) * pow(Math.max(1 / next, 1), 0.7)) / h;
+    const x = [p.x[i]!, p.y[i]!, p.z[i]!].map((v, a) => (v + p.corner[a]! - own[a]!) / h), lo = x.map(v => Math.max(0, Math.ceil(v - R))), hi = x.map(v => Math.min(TILE - 1, Math.floor(v + R)));
+    for (let a = lo[0]!; a <= hi[0]!; a++) for (let b = lo[1]!; b <= hi[1]!; b++) for (let c = lo[2]!; c <= hi[2]!; c++) if ((a - x[0]!) ** 2 + (b - x[1]!) ** 2 + (c - x[2]!) ** 2 < R * R) m[(a * TILE + b) * TILE + c] = 1;
+  }
+  masks.set(k, m);
+  return m;
+}
+/** The haloes of a level from 10 to 12: the part of its level-9 tile `k` that this tile covers. */
+export function lawHosts(k: Knot, level: number, cell: Vec3, seed: number): HostTile {
+  const q = level - LAW_LEVELS[0], law = lawTables()[q]!, mask = owned(k), g = k.ground!, down = 2 ** (level - FINEST), wide = TILE / down, rows: Row[] = [];
+  const from = cell.map(c => c * wide) as Vec3, base = k.cell.map(c => c * TILE) as Vec3, fine = down;
+  for (let x = from[0]; x < from[0] + wide; x++) for (let y = from[1]; y < from[1] + wide; y++) for (let z = from[2]; z < from[2] + wide; z++) {
+    const o = ((x - base[0]) * TILE + y - base[1]) * TILE + z - base[2];
+    if (mask[o]) continue;
+    const d = Math.max(0, Math.min(D_N - 1, Math.round((g.data[0]![o]! * g.scale[0]! - D_LO) / D_STEP))), rate = law.rate[d]!, n = hashCell(seed, 200 + q, x, y, z);
+    let u = (n.hi + 0.5) / 4294967296 - (1 - rate + rate * rate / 2);
+    if (u <= -rate * rate * rate) continue;
+    // Poisson
+    let p = exp(-rate), count = 0;
+    for (u = (n.hi + 0.5) / 4294967296; u > p && count < 60; count++) { u -= p; p *= rate / (count + 1); }
+    for (let i = 0; i < count; i++) {
+      const name = child(n, i), v = uniform(name, 71) * rate, row = d * PARTS;
+      let j = 0;
+      while (j < PARTS - 1 && law.share[row + j]! < v) j++;
+      const at: Vec3 = [x + uniform(name, 72) - 0.5, y + uniform(name, 73) - 0.5, z + uniform(name, 74) - 0.5];
+      const s = 0.25;                      // the pull of second order lies on level 7
+      rows.push({
+        name, x: at.map((w, a) => w - cell[a]! * wide) as Vec3, p: [sample(k.total, 1, ...at), sample(k.total, 2, ...at), sample(k.total, 3, ...at)],
+        p2: [sample(k.tide, 0, at[0] * s, at[1] * s, at[2] * s), sample(k.tide, 1, at[0] * s, at[1] * s, at[2] * s), sample(k.tide, 2, at[0] * s, at[1] * s, at[2] * s)],
+        logM: law.logM[j]! + law.step * uniform(name, 75), speed: exp(LAW.growthSpread * Math.max(-2.6, Math.min(2.6, gauss(name))) - LAW.growthSpread ** 2 / 2), born: 0, slot: i,
+        // its address: the cell of its own level nearest to it, inside the coarse cell it was drawn in
+        cell: at.map((w, a) => { const c = [x, y, z][a]!; return c * fine + Math.max(0, Math.min(fine - 1, Math.floor((w - c + 0.5) * fine))); }) as Vec3,
+      });
+    }
+  }
+  const t = gather(level, cell, rows);
+  if (level < DEEPEST) t.below = lawBelow(k, level, cell);
+  return t;
+}
+/** Sum of uniforms: near enough to a normal draw, and the same everywhere. */
+const gauss = (n: Name) => (uniform(n, 76) + uniform(n, 77) + uniform(n, 78) + uniform(n, 79) - 2) * 1.7320508;
+function lawBelow(k: Knot, level: number, cell: Vec3) {
+  const out = new Float64Array(48), wide = TILE / 2 ** (level + 1 - FINEST), f = k.total;
+  for (let o = 0; o < 8; o++) {
+    const c = [(o >> 2) & 1, (o >> 1) & 1, o & 1], from = c.map((v, a) => (2 * cell[a]! + v) * wide);
+    for (let a = 0; a < 3; a++) {
+      let lo = 0, hi = 0;
+      const d = f.data[a + 1]!, s = from.map((v, b) => v - f.lo[b]!);
+      for (let x = 0; x <= wide; x += 2) for (let y = 0; y <= wide; y += 2) for (let z = 0; z <= wide; z += 2) { const v = d[((s[0]! + x) * f.n + s[1]! + y) * f.n + s[2]! + z]!; if (v < lo) lo = v; if (v > hi) hi = v; }
+      out[o * 6 + a] = from[a]! + lo * f.scale[a + 1]! - 4; out[o * 6 + a + 3] = from[a]! + wide + hi * f.scale[a + 1]! + 4;
+    }
+  }
+  return out;
+}

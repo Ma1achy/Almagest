@@ -49,6 +49,7 @@ export interface Cone extends Clock {
   /** Cosine of the half angle; -1 is the whole sphere. */ cosHalf: number;
   /** Nearest and farthest comoving distance from the apex. */ chi: [number, number];
   cut: Cut;
+  /** (+) Answer at once from the tiles held; make none. The answer says whether any were missing. */ heldOnly?: boolean;
 }
 
 /** Haloes whose Lagrangian cell lies in one tile, as they are for all time. Pure function of (seed, level, cell). */
@@ -86,7 +87,7 @@ export const KNOTS: Float64Array = (() => {
  *  12    u8  x4  disc height over length, spheroid axis, arm strength, bar length over disc length / 2, all / 255
  *  13    u8  x4  dust depth (V) of the open disc * 20, of the birth clouds * 20, dust temperature K, arms
  *  14    u16 x2  log dust power (Lsun), log radio power at 1.4 GHz (W/Hz)
- *  15    u16 x2  log X-ray power 2-10 keV (erg/s), log nucleus (erg/s)
+ *  15    u16 x2  log X-ray power 2-10 keV, log nucleus (both 1e30 erg/s)
  *  "log" is round(1000 (log10 x + 5)), 0 for nothing. Light: r-band Suns before dust. */
 export const ENTRY_BYTES = 64;
 export const LOG_STEP = 1000, LOG_ZERO = 5;
@@ -94,6 +95,7 @@ export const LOG_STEP = 1000, LOG_ZERO = 5;
 /** One batch, brightest first. */
 export interface FarEntries {
   count: number;
+  /** Tiles that would have been needed and were not held (only with `heldOnly`). */ missing: number;
   /** count x ENTRY_BYTES: copy to a storage buffer. */ gpu: ArrayBuffer;
   /** hi, lo. */ name: Uint32Array;
   /** Light in the eight rest bands after dust, count x 8: exactly `Galaxy.seen` at the time seen. */ light: Float32Array;
@@ -124,6 +126,9 @@ export interface Wish {
   /** How far to look, Mpc. */ reach?: number;
 }
 
+/** A change laid over the universe: other values for one galaxy, or its removal. */
+export interface Edit { id: string; at: Address; set?: Partial<Galaxy>; hide?: boolean }
+
 export interface Catalogue {
   readonly cosmology: Cosmology;
   tile(key: LatticeCell): Promise<HaloTile>;
@@ -142,6 +147,7 @@ export interface Catalogue {
   density(key: LatticeCell, eta: number): Promise<Float32Array>;
   locate(name: Name, hint?: LatticeCell): Promise<Address | null>;
   pick(wish: Wish, near?: Place): Promise<Address>;
+  /** All edits, replacing those before; seen by every question. */ edits(list: Edit[]): void;
   /** (+) The tiles held, to save beside a planned flight, and to give back. */
   save(): ArrayBuffer; load(saved: ArrayBuffer): void;
   /** (+) Bytes held, and seconds spent making tiles. */ cost(): { bytes: number; tiles: number; seconds: number };
