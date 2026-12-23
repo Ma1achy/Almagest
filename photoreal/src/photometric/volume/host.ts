@@ -214,10 +214,11 @@ export class VtHost {
       // renders meanwhile: the shared buffers change with the swap, not before.
       sc?.commit();
       this.scene = sc;
+      this.failed = null;
       this.emptyKey = sc ? '' : inp.key;
       this.fills = 0;
       this.onReady?.();
-    }).catch(e => { console.error('vt scene build failed', e); });
+    }).catch(e => { if (this.building === inp.key) this.failed = `the scene was not built: ${e}`; console.error('vt scene build failed', e); });
     (globalThis as { __vtReady?: boolean }).__vtReady = false;
   }
 
@@ -533,6 +534,11 @@ export class VtHost {
   private lost: string | null = null;
   private misplaced: string | null = null;
   private refused: string | null = null;
+  private failed: string | null = null;
+  /** Why galaxies are missing from the picture, if they are: an empty sky may not pass for a view. */
+  get trouble(): string | null { return this.refused ?? this.failed; }
+  /** Galaxies the march reads. */
+  get galaxies(): number { return this.refused ? 0 : this.scene?.tree.roots.length ?? 0; }
   private cut = 0;
   private watching = false;
   /** Rays the march gave up on are a fault somewhere before it. They are said aloud, now and then. */
@@ -540,9 +546,9 @@ export class VtHost {
     if (this.watching) return;
     this.watching = true;
     try {
-      const { walkCut, stepCut } = await this.readStats();
-      if (walkCut > this.cut) console.error(`vt: ${walkCut} rays were cut short: their walk through the tree did not end (${stepCut} more by their steps)`);
-      this.cut = walkCut;
+      const { walkCut, singleCut, stepCut } = await this.readStats(), cut = walkCut + singleCut;
+      if (cut > this.cut) console.error(`vt: ${cut} rays were cut short: their walk through the tree did not end (${stepCut} more by their steps)`);
+      this.cut = cut;
     } catch { /* The device is gone. */ } finally { this.watching = false; }
   }
 

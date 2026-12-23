@@ -649,13 +649,15 @@ export class RenderResources {
 
   private readonly history = new EditCache<GeneratedSplatBuffers>(20 << 20);
 
-  /** The march's counters over what `draw` draws (volume/bindings.ts VtStatsWord). */
-  async countWalks(draw: () => Promise<unknown>) {
+  /** The march's counters (volume/bindings.ts VtStatsWord) since the scene was made, or, with their longest walks, over what `draw` draws. */
+  async marchReport(draw?: () => Promise<unknown>) {
     const volume = this.dustVolume;
-    volume.vt?.resetStats();
-    volume.vtCount = true;
-    try { await draw(); await this.waitForGpuIdle(); } finally { volume.vtCount = false; }
-    return volume.vt ? volume.vt.readStats() : null;
+    if (draw) {
+      volume.vt?.resetStats();
+      volume.vtCount = true;
+      try { await draw(); await this.waitForGpuIdle(); } finally { volume.vtCount = false; }
+    }
+    return volume.vt ? { ...await volume.vt.readStats(), trouble: volume.vt.trouble, galaxies: volume.vt.galaxies } : null;
   }
   private residentStars?: Float32Array;
   private lastModelKey = '';

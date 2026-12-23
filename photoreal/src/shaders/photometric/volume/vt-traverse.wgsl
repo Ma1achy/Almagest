@@ -79,7 +79,8 @@ struct VtStats {
   content_miss: atomic<u32>, overlap_drop: atomic<u32>, spans: atomic<u32>, samples: atomic<u32>,
   walk_cut: atomic<u32>, step_cut: atomic<u32>,      // rays cut short by the cap on their spans and on their steps: always counted
   most_spans: atomic<u32>, most_idle: atomic<u32>,   // the longest walk, and the most answers without a span on one (VT_FLAG_COUNT)
-  most_single: atomic<u32>,                          // the longest walk of the march through one galaxy (ks_dense1), which has a cap of its own
+  most_single: atomic<u32>, single_cut: atomic<u32>, // the same two of the march through one galaxy (ks_dense1), which has a cap of its own
+  rays: atomic<u32>,                                 // rays marched to their end (VT_FLAG_COUNT)
 }
 
 @group(1) @binding(0) var<storage, read> vt_systems: array<VtSystem>;

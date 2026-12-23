@@ -293,7 +293,7 @@ const DV_CROSS: u32 = 24u;
 fn dv_cross_level(j: u32) -> f32 { return 0.002 * pow(1.5, f32(j)); }
 // Hang guard (counted: step-cap hits are telemetry, never a correctness device).
 const DV_MAX_STEPS: u32 = 1024u;
-// Spans of a ray through one galaxy (ks_dense1); one cut short there is counted (vt_stats.walk_cut).
+// Spans of a ray through one galaxy (ks_dense1); one cut short there is counted (vt_stats.single_cut).
 const KS_MAX_SPANS: u32 = 256u;
 // A step cut short by a cell edge goes on in the next cell: 'left' is its
 // remaining length in ray t. Restarting there would put neighbouring rays on
@@ -805,6 +805,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     dv_ref = near;
     let steps = m_march(xp, near, 1e20);
     if (steps >= DV_MAX_STEPS) { atomicAdd(&vt_stats.step_cut, 1u); }
+  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.rays, 1u); }
     // The deposit and the light rows are per unit source area.
     emis_scale = obs.flux_cfg.y / (m_dlen * m_dlen * m_dlen);
     m_emis *= emis_scale;
@@ -1152,6 +1153,7 @@ fn ks_write_output(gid: vec2<u32>, tile_wg: u32, li: u32, steps: u32, g: KsGeom)
     m_tau = deep;
   }
   if (steps >= DV_MAX_STEPS) { atomicAdd(&vt_stats.step_cut, 1u); }
+  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.rays, 1u); }
   let emis_scale = obs.flux_cfg.y / (g.d_len * g.d_len * g.d_len);
   m_emis *= emis_scale;
   let last_cx = select(m_start, ks_cross_r(tile_wg, li, max(m_k, 1u) - 1u), m_k > 0u);
@@ -1993,7 +1995,7 @@ fn ks_dense1(
     var c_node = VT_NONE;
     for (var it = 0u; ; it++) {
       if (t_cur >= t_out || steps >= DV_MAX_STEPS || g.k_term * m_tau > g.term_tau) { break; }
-      if (it >= KS_MAX_SPANS) { atomicAdd(&vt_stats.walk_cut, 1u); break; }
+      if (it >= KS_MAX_SPANS) { atomicAdd(&vt_stats.single_cut, 1u); break; }
       if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicMax(&vt_stats.most_single, it + 1u); }
       let tq = t_cur + vt_nudge(t_cur, reach);
       let fp_q = g.fp0 + g.fp_rate * tq;
