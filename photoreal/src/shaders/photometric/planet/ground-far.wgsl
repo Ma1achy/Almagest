@@ -25,8 +25,19 @@ fn ground_light(p: vec3f, d: vec3f, foot: f32) -> vec3f {
     let soil = rgb(vec4f(0.085, 0.165, 0.30, 0.36)) * (1.0 + 0.10 * n1 + 0.06 * n2); let grass = rgb(vec4f(0.030, 0.060, 0.065, 0.10)) * (1.0 + 0.15 * n2) + 0.035 * K.green.rgb; let tree = rgb(vec4f(0.018, 0.026, 0.026, 0.055)) + 0.018 * K.green.rgb;
     let al = mix(mix(mix(soil, grass, green), tree, trees), rgb(vec4f(0.80, 0.82, 0.80, 0.77)), snow); return al / PI * (sun * m * thru + lit_);
   }
+  return sea_light(p, d, n0, L, h, n1, n2, sun, lit_, thru, beam, mu0, mv);
+}
+/// Sea seen from far enough that its waves are only a spread of slopes. h: metres, negative.
+fn sea_light(p: vec3f, d: vec3f, n0: vec3f, L: Land, h: f32, n1: f32, n2: f32, sun: vec3f, lit_: vec3f, thru: f32, beam: f32, mu0: f32, mv: f32) -> vec3f {
+  let v = -d; let mv0 = max(mu0, 0.0);
   let ice = smoothstep(263.0, 259.5, L.a.w + 1.2 * n1 + 0.8 * n2); let shallow = exp(h / 25.0); let w = clamp(L.b.z, 1.5, 16.0) * (1.0 + 0.12 * n1); let m2 = 0.003 + 0.00512 * w; let hv = normalize(v + P.star.xyz); let cb = max(dot(hv, n0), 1e-3); let ci = clamp(dot(hv, v), 0.0, 1.0);
   let pr = exp(-((1.0 - cb * cb) / (cb * cb)) / m2) / (PI * m2); let gl = select(0.0, (0.02 + 0.98 * pow(1.0 - ci, 5.0)) * pr / (4.0 * (mv + 0.03) * pow(cb, 4.0)), mu0 > 0.0); let foam = min(2.95e-6 * pow(w, 3.52), 0.05) * 0.5; let fs = 0.02 + 0.98 * pow(1.0 - mv, 5.0) / (1.0 + 22.0 * m2 * (1.0 - mv));
   let wat = mix(rgb(vec4f(0.050, 0.022, 0.0025, 0.0004)), rgb(vec4f(0.10, 0.20, 0.10, 0.03)), shallow * 0.7) + foam; let up = sun * mv0 * thru + lit_;
   let s = wat / PI * up + sun * beam * gl + fs * mean_at(0.02, mu0) * 1.4 * (0.3 + 0.7 * thru); return mix(s, rgb(vec4f(0.62, 0.66, 0.60, 0.50)) / PI * up, ice);
+}
+/// Ground from the solid passes under this sky: what they found, lit by star, sky and what cloud lets through.
+fn solid_light(p: vec3f, d: vec3f, g: vec4f, c: vec4f, foot: f32) -> vec3f {
+  let n0 = up_at(p); let mu0 = dot(n0, P.star.xyz); let z = max(height_of(p), 0.0); let ts = shade_at(p, z).x; let sun = sun_at(z, mu0); let thru = 1.0 / (1.0 + 0.105 * ts * max(mu0, 0.1)); let lit_ = skyfall(mu0) * (0.35 + 0.65 * thru);
+  if (g.a < 0.75) { let body = to_body(p); return sea_light(p, d, n0, land_at(p, 0.0), -1000.0 * g.r, fbm(0u, 11u, 60.0, 0.55, body, foot), 0.0, sun, lit_, thru, exp(-ts * 0.55), mu0, max(dot(n0, -d), 0.02)); }
+  let al = c.rgb * c.rgb; let bounce = (1.0 - c.a) * al * (max(mu0, 0.0) * sun * thru * 0.6 + lit_ * 0.5); return sun * thru * g.rgb + al / PI * (lit_ * c.a + bounce);
 }

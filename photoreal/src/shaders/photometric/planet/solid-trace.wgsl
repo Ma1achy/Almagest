@@ -1,11 +1,11 @@
 // The ground a pixel sees, at full resolution, and its light. Pages that are missing are asked for; the coarser page stands in.
 // #import ./common.wgsl
-// #import ./air-common.wgsl
 // #import ./solid-common.wgsl
 @group(1) @binding(5) var t_seen: texture_2d_array<f32>;   // share of the star in view, share of the sky
 @group(2) @binding(0) var t_start: texture_2d<f32>;
 @group(2) @binding(1) var o_dist: texture_storage_2d<r32float, write>;
 @group(2) @binding(2) var o_ground: texture_storage_2d<rgba16float, write>;
+@group(2) @binding(4) var o_colour: texture_storage_2d<rgba8unorm, write>;   // under air: square root of reflectance, share of the sky
 struct Ask { count: atomic<u32>, lost: atomic<u32>, steps: atomic<u32>, looks: atomic<u32>, hits: atomic<u32>, rays: atomic<u32>, a: u32, b: u32, keys: array<vec2u> }
 @group(2) @binding(3) var<storage, read_write> ask: Ask;
 override AIR: bool = false; override COUNT: bool = false;
@@ -33,20 +33,21 @@ fn rough(n: vec3f, l: vec3f, v: vec3f, s2: f32, alb: vec3f) -> vec3f {
     if (hit) { var a = last; var b = t; for (var i = 0; i < 6; i++) { let m = 0.5 * (a + b); let q = o + d * m; let z = high_b(q); if (z - ground_fine(turn(q, z), rate * m) > 0.0) { a = m; } else { b = m; } } t = b; }
   }
   if (COUNT) { atomicAdd(&ask.rays, 1u); atomicAdd(&ask.steps, n); }
-  if (!hit) { textureStore(o_dist, id.xy, vec4f(0.0)); textureStore(o_ground, id.xy, vec4f(0.0)); return; }
+  if (!hit) { textureStore(o_dist, id.xy, vec4f(0.0)); textureStore(o_ground, id.xy, vec4f(0.0)); textureStore(o_colour, id.xy, vec4f(0.0)); return; }
   let q = o + d * t; let z = high_b(q); let D = turn(q, z); let texel = max(rate * t, 4e-6); let l = level_for(texel); let la = floor(l); let up = normalize(S.n.xyz + D);
   // slope from both levels, a texel apart
-  var grad = vec3f(0.0); var alb = vec4f(0.0); var seen = vec2f(0.0); var lost = 0.0; let w = want(D, 0);
+  var grad = vec3f(0.0); var alb = vec4f(0.0); var seen = vec2f(0.0); var lost = 0.0; var raw = 0.0; let w = want(D, 0);
   for (var k = 0; k < 2; k++) { let wt = select(1.0 - (l - la), l - la, k == 1); if (wt < 0.02) { continue; } let lv = i32(la) + k; let s = find(D, lv); if (!s.ok) { continue; }
     if (s.level < min(lv, i32(S.shell.z)) && all(id.xy % vec2u(u32(S.law.w)) == vec2u(P.frame.x % u32(S.law.w), (P.frame.x / u32(S.law.w)) % u32(S.law.w)))) { request(want(D, lv)); }
     let g = vec2f(tall(s, vec2f(0.8, 0.0)).x - tall(s, vec2f(-0.8, 0.0)).x, tall(s, vec2f(0.0, 0.8)).x - tall(s, vec2f(0.0, -0.8)).x) / (1.6 * slots[s.slot].texel);
     // height as a function of two components of the direction: its gradient over the sphere
     let i = w.face / 2u; var gv = vec3f(0.0); gv[(i + 1u) % 3u] = g.x; gv[(i + 2u) % 3u] = g.y; grad += wt * (gv - up * dot(gv, up));
-    let uv = s.at / ATLAS; looks += 2u; let a = textureSampleLevel(t_look, s_lin, uv, s.layer, 0.0); alb += wt * vec4f(a.rgb * a.rgb, a.a); seen += wt * textureSampleLevel(t_seen, s_lin, uv, s.layer, 0.0).xy; lost += wt * tall(s, vec2f(0.0)).y; }
+    let uv = s.at / ATLAS; looks += 2u; let a = textureSampleLevel(t_look, s_lin, uv, s.layer, 0.0); alb += wt * vec4f(a.rgb * a.rgb, a.a); seen += wt * textureSampleLevel(t_seen, s_lin, uv, s.layer, 0.0).xy; let hv = tall(s, vec2f(0.0)); lost += wt * hv.y; raw += wt * hv.x; }
   let nn = normalize(up - grad); let star = S.star.xyz; let v = -d; let mu = dot(up, star); var light = vec3f(0.0); let vr = min(lost + 0.5 * alb.a, 0.5);
   let direct = rough(nn, star, v, vr, alb.rgb) * seen.x;
-  if (AIR) { let sun = sun_at(max(z, 0.0), mu); let sky = mean_at(max(z, 0.0), mu) * PI; light = (sun * direct + alb.rgb * (sky * seen.y + (1.0 - seen.y) * alb.rgb * (max(mu, 0.0) * sun * 0.6 + sky * 0.5))) / PI; }
+  // under air the frame pass adds the light of star, sky and cloud: here only how much of the star's light the ground sends on. Alpha: 1 land, 0.5 sea
+  let sea = S.law.z > 0.5 && raw < 0.0; if (AIR) { light = direct / PI; if (sea) { light = vec3f(-raw); } }
   else { light = (direct + alb.rgb * (1.0 - seen.y) * alb.rgb * max(mu, 0.0) * 0.6) / PI; }
   if (COUNT) { atomicAdd(&ask.hits, 1u); atomicAdd(&ask.looks, looks); }
-  textureStore(o_dist, id.xy, vec4f(t, 0.0, 0.0, 0.0)); textureStore(o_ground, id.xy, vec4f(light, 1.0));
+  textureStore(o_dist, id.xy, vec4f(t, 0.0, 0.0, 0.0)); textureStore(o_ground, id.xy, vec4f(light, select(1.0, 0.5, sea))); textureStore(o_colour, id.xy, vec4f(sqrt(alb.rgb), seen.y));
 }

@@ -5,7 +5,7 @@ struct Solid {
   n: vec4f,              // N; w: radius km
   star: vec4f,           // toward the star, body axes; w: its angular radius
   shell: vec4f,          // highest ground km, detail (texels a pixel), ladder of levels: finest, soil surge
-  law: vec4f,            // soil 0/1, surge width, side of the coarse start grid, request every n-th pixel
+  law: vec4f,            // soil 0/1, surge width, sea fills what lies below zero 0/1, request every n-th pixel
   whole: array<vec4i, 26>,  // a level's page number of N along each axis
   part: array<vec4f, 26>,   // and the rest
 }
@@ -37,8 +37,10 @@ fn find(D: vec3f, level: i32) -> Spot {
   return s;
 }
 fn tall(s: Spot, off: vec2f) -> vec2f { if (!s.ok) { return vec2f(0.0); } looks++; let v = textureSampleLevel(t_high, s_lin, (s.at + off) / ATLAS, s.layer, 0.0).xy; return vec2f(slots[s.slot].mid + v.x * 0.001, v.y); }
+/// What a ray meets: the ground, or the level sea over it.
+fn lid(h: f32) -> f32 { return select(h, max(h, 0.0), S.law.z > 0.5); }
 fn level_for(texel: f32) -> f32 { return clamp(log2(2.0 * S.n.w / (SIDE * max(texel, 1e-9))), 0.0, S.shell.z); }
-fn ground_at(D: vec3f, texel: f32) -> f32 { return tall(find(D, i32(round(level_for(texel)))), vec2f(0.0)).x; }
+fn ground_at(D: vec3f, texel: f32) -> f32 { return lid(tall(find(D, i32(round(level_for(texel)))), vec2f(0.0)).x); }
 /// Blended between the two nearest levels: a change of level is a slow morph.
-fn ground_fine(D: vec3f, texel: f32) -> f32 { let l = level_for(texel); let a = floor(l); let h = tall(find(D, i32(a)), vec2f(0.0)).x; if (l - a < 0.02) { return h; } return mix(h, tall(find(D, i32(a) + 1), vec2f(0.0)).x, l - a); }
+fn ground_fine(D: vec3f, texel: f32) -> f32 { let l = level_for(texel); let a = floor(l); let h = tall(find(D, i32(a)), vec2f(0.0)).x; if (l - a < 0.02) { return lid(h); } return lid(mix(h, tall(find(D, i32(a) + 1), vec2f(0.0)).x, l - a)); }
 fn span_to(o: vec3f, d: vec3f, h: f32) -> vec2f { let R = S.n.w; let b = dot(S.n.xyz, d) * R + dot(o, d); let z = high_b(o); let c = (z - h) * (z + h + 2.0 * R); var q = b * b - c; if (z > 2000.0) { let m = length((S.n.xyz * R + o) - d * b); q = (R + h - m) * (R + h + m); } if (q <= 0.0) { return vec2f(1.0, -1.0); } let s = sqrt(q); if (b < 0.0) { return vec2f(c / (-b + s), -b + s); } return vec2f(-b - s, -c / (b + s)); }

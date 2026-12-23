@@ -12,6 +12,7 @@ export async function seaShot(o: { frames: number; dt: number; ss: number; out: 
     const q = new Uint16Array(b.getMappedRange()), img = new Float32Array(s.W * s.H * 4), k = 1 / o.ss ** 2; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * row / 2 + x * 4, p = ((y / o.ss | 0) * s.W + (x / o.ss | 0)) * 4, a = F(q[i + 3]!); for (let c = 0; c < 3; c++) img[p + c]! += k * (a > 0.5 ? F(q[i + c]!) : F(s.clear[p + c]!)); img[p + 3]! += k * a; } b.destroy();
     const body = new Uint8Array(8 + img.byteLength); new Uint32Array(body.buffer, 0, 2).set([s.W, s.H]); body.set(new Uint8Array(img.buffer), 8); await fetch(`/out/${o.out}${o.frames > 1 ? '-' + String(n).padStart(3, '0') : ''}.lin`, { method: 'POST', body });
   }
-  return { ms: [t1 - t0, performance.now() - t1].map(Math.round), megabytes: Math.round(sea.bytes / 1048576), triangles: sea.triangles, bands: s.plan.bands.length, Hs: s.plan.Hs };
+  const lb = dev.createBuffer({ size: 8192, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), le = dev.createCommandEncoder(); le.copyBufferToBuffer(sea.levels, 0, lb, 0, 8192); dev.queue.submit([le.finish()]); await lb.mapAsync(GPUMapMode.READ); const lv = new Float32Array(lb.getMappedRange());
+  return { fold: [0, 1, 2, 3].map(q => [20, 75, 200].map(b => +lv[q * 512 + b]!.toFixed(3))), sg: +s.plan.foam.sg.toFixed(4), ms: [t1 - t0, performance.now() - t1].map(Math.round), megabytes: Math.round(sea.bytes / 1048576), triangles: sea.triangles, bands: s.plan.bands.length, Hs: s.plan.Hs };
 }
 Object.assign(globalThis, { seaShot });

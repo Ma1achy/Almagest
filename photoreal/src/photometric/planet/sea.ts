@@ -21,7 +21,7 @@ export class SeaRender {
     this.out = make('sea light', 'rgba16float', [w, h, 1], S | W | GPUTextureUsage.COPY_SRC); const put = (t: GPUTexture, d: Uint16Array, m = 0) => dev.queue.writeTexture({ texture: t, mipLevel: m }, d as Uint16Array<ArrayBuffer>, { bytesPerRow: (t.width >> m) * 8, rowsPerImage: t.height >> m }, [t.width >> m, t.height >> m, t.depthOrArrayLayers]);
     put(this.t.wind!, p.wind.data); sky.dome.mips.forEach((d, m) => put(this.t.dome!, d, m)); put(this.t.haze!, sky.haze.data); put(this.t.share!, sky.share.data);
     const buf = (n: number, usage: number, data?: Float32Array) => { this.bytes += n; const b = dev.createBuffer({ size: n, usage: usage | B.COPY_DST }); if (data) dev.queue.writeBuffer(b, 0, data as Float32Array<ArrayBuffer>); return b; };
-    this.u = buf(BYTES, B.UNIFORM); this.b = { amp: buf(p.amp.byteLength, B.STORAGE, p.amp), half: buf(N * p.n * p.n * 32, B.STORAGE), table: buf(p.table.byteLength, B.STORAGE, p.table), rows: buf(8 * 8192, B.STORAGE), bins: buf(4096 * 4, B.STORAGE), level: buf(512 * 4 * 4, B.STORAGE), step: buf(16, B.UNIFORM) };
+    this.u = buf(BYTES, B.UNIFORM); this.b = { amp: buf(p.amp.byteLength, B.STORAGE, p.amp), half: buf(N * p.n * p.n * 32, B.STORAGE), table: buf(p.table.byteLength, B.STORAGE, p.table), rows: buf(8 * 8192, B.STORAGE), bins: buf(4096 * 4, B.STORAGE), level: buf(512 * 4 * 4, B.STORAGE | B.COPY_SRC), step: buf(16, B.UNIFORM) };
   }
   private async build(src: SeaSources) {
     const d = this.dev, C = GPUShaderStage.COMPUTE, V = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, t = this.t, b = this.b, levels = Math.log2(this.p.n) - 2; type E = GPUBindGroupLayoutEntry; const A = '2d-array' as const;
@@ -63,5 +63,7 @@ export class SeaRender {
     if (c.z < 250) { r.setPipeline(this.mesh); this.bind.mesh!.forEach((g, i) => r.setBindGroup(i, g)); r.draw(2 * (Math.ceil(this.w * 1.1 / this.spacing) + 1), this.rows - 1); } r.end();
     const l = enc.beginComputePass({ label: 'sea light', timestampWrites: stamps?.('sea light') } as GPUComputePassDescriptor); l.setPipeline(this.pipes.light!); this.bind.light!.forEach((g, i) => l.setBindGroup(i, g)); l.dispatchWorkgroups(Math.ceil(this.w / 8), Math.ceil(this.h / 8)); l.end();
   }
+  /** Fold levels by share covered, for checks. */
+  get levels() { return this.b.level!; }
   destroy() { for (const t of [...Object.values(this.t), this.out]) t.destroy(); for (const b of [...Object.values(this.b), this.u]) b.destroy(); }
 }
