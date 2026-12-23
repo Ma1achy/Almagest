@@ -272,7 +272,7 @@ export function nebulaMap(N: Nebula, n: number, m: number): NebulaMap {
       const s = 0.88 * S[o]! + 0.03 * (S[near[0]! * m + k]! + S[near[1]! * m + k]! + S[near[2]! * m + k]! + S[near[3]! * m + k]!);
       const U = s * N.q / (max(d, 1e-6) * r * r), ion = U / (U + 0.012 * N.uLow), helium = H1[o]! / (H1[o]! + 0.05), low = 1 - helium / (1 + (U / (0.25 * N.uLow)) ** -1.8), he = H[o]! / (H[o]! + 0.05), em = d * d * ion;
       const vol = share[c]! / whole * holds[k]!, q = 4 * (k * nn + c);
-      const out = [em * 13 * N.hot * (1 - low) * (1 - 0.62 * he), em, em * ion * low * (5.5 * N.hot ** 0.75 * N.nitrogen + 1.6 * low), em * he * 0.9];
+      const out = [em * 13 * N.hot * (1 - low) * (1 - 0.92 * he), em, em * ion * low * (5.5 * N.hot ** 0.75 * N.nitrogen + 1.6 * low), em * he * 1.1];
       for (let a = 0; a < 4; a++) { light[q + a] = out[a]!; totals[a]! += out[a]! * vol; }
       rms += em * vol * (r / R) ** 2;
     }

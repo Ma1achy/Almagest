@@ -265,7 +265,7 @@ static Lines shine(const Nebula& N, double rho, double r, double s, double sHe, 
   double U = s * unitU / (max(rho, 1e-6) * r * r);
   double ion = U / (U + 0.012 * N.uLow), helium = sHe1 / (sHe1 + 0.05), low = 1 - helium / (1 + std::pow(U / (0.25 * N.uLow), -1.8)), he = sHe / (sHe + 0.05);
   double em = rho * rho * ion;
-  Lines L; L.he = em * he * 0.9; L.hb = em; L.o3 = em * 13 * N.hot * (1 - low) * (1 - 0.62 * he); L.n2 = em * 5.5 * std::pow(N.hot, 0.75) * N.nitrogen * low * ion; L.s2 = em * 1.6 * low * low * ion;
+  Lines L; L.he = em * he * 1.1; L.hb = em; L.o3 = em * 13 * N.hot * (1 - low) * (1 - 0.92 * he); L.n2 = em * 5.5 * std::pow(N.hot, 0.75) * N.nitrogen * low * ion; L.s2 = em * 1.6 * low * low * ion;
   L.dust = N.dust * rho * (0.06 + 0.94 * (1 - ion)); return L;
 }
 static Grid fill(const Nebula& N, int n, int m) {

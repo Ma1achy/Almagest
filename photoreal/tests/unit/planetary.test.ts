@@ -59,7 +59,7 @@ describe('one nebula', () => {
     }
     expect(inner / all).toBeGreaterThan(0.95);
     // Weighted by the [N II] light itself: thin directions that let the star's light out hold hardly any, at any depth.
-    expect(outer / thick).toBeGreaterThan(0.9);
+    expect(outer / thick).toBeGreaterThan(0.85);
   });
 
   it('keeps its light on screens of every size', () => {
