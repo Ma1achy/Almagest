@@ -215,6 +215,16 @@ export function texelShare(i: number, j: number, n: number) {
   return (x * x + y * y + z * z) ** -1.5 / (PI * n * n);
 }
 
+/** Volume each of m radial slices stands for when a map is read by interpolating between slices (unit ball: 4 pi / 3). */
+export function sliceVolumes(m: number) {
+  const holds = new Float64Array(m);
+  for (let i = 0; i < 16 * m; i++) {
+    const x = (i + 0.5) / (16 * m), q = min(m - 1, max(0, x * m - 0.5)), k = floor(q), v = 4 / 3 * PI * (((i + 1) / (16 * m)) ** (3 * PN_POWER) - (i / (16 * m)) ** (3 * PN_POWER));
+    holds[k]! += v * (1 - q + k); if (q > k) holds[k + 1]! += v * (q - k);
+  }
+  return holds;
+}
+
 export interface NebulaMap {
   n: number; m: number;
   /** n x n directions (x fastest) x m radii (slowest), 4 floats: high ions, hydrogen, low ions, He II. Each integrates to 1 over the grid's unit ball. */
@@ -256,12 +266,7 @@ export function nebulaMap(N: Nebula, n: number, m: number): NebulaMap {
   const at = (i: number, j: number) => { const p = octUv(octDir((i + 0.5) / n, (j + 0.5) / n)); return min(n - 1, floor(p[1] * n)) * n + min(n - 1, floor(p[0] * n)); };
   const step = max(1, floor(n / 60));
   const light = new Float32Array(4 * nn * m), totals: [number, number, number, number] = [0, 0, 0, 0];
-  // Volume each radial slice stands for when the map is read by interpolating between slices (unit ball: 4 pi / 3).
-  const holds = new Float64Array(m);
-  for (let i = 0; i < 16 * m; i++) {
-    const x = (i + 0.5) / (16 * m), q = min(m - 1, max(0, x * m - 0.5)), k = floor(q), v = 4 / 3 * PI * (((i + 1) / (16 * m)) ** (3 * PN_POWER) - (i / (16 * m)) ** (3 * PN_POWER));
-    holds[k]! += v * (1 - q + k); if (q > k) holds[k + 1]! += v * (q - k);
-  }
+  const holds = sliceVolumes(m);
   let rms = 0;
   for (let c = 0; c < nn; c++) {
     const i = c % n, j = floor(c / n), near = i >= step && j >= step && i < n - step && j < n - step

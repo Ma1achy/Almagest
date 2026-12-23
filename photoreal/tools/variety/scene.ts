@@ -18,7 +18,7 @@ import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { VT_SHELL_BUILD_WGSL } from '../../src/photometric/volume/fill';
 import { VT_EYE_ROW, VT_FRAME_ROWS as F, VT_PN_ROWS, VT_SHELL_ROWS, VT_SYSTEM_ROWS } from '../../src/photometric/volume/layout';
 import { LIGHT_ATLAS, lightBox, SHAPE_ATLAS, shapeBox, SHELL_SIZES, shellCellBytes, shellJob, shellPasses, shellRows, shellWorkFloats, sizeRow } from '../../src/photometric/volume/remnant-gpu';
-import { globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, PN_GLOBULE_ROWS } from '../../src/photometric/volume/pn-gpu';
+import { coarseAt, globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, PN_GLOBULE_ROWS } from '../../src/photometric/volume/pn-gpu';
 import { PN_FLOATS } from '../../src/photometric/physics/planetary/population';
 import { pnTexels } from '../../src/photometric/volume/pn-map';
 import { fineCentre } from '../../src/photometric/volume/prims';
@@ -89,7 +89,7 @@ const pnOrder = pn ? Array.from({ length: pn.count }, (_, i) => i).sort((a, b) =
 /** Eyes stand this many radii off in pictures. */
 const FAR = 30;
 function pnObject(index: number) {
-  const i = pnOrder[index]!, id = pn!.ids[i]!, o = i * PN_FLOATS, d = pn!.data, c: V3 = [d[o]!, d[o + 1]!, d[o + 2]!], r = d[o + 3]!, slot = pnSlots()[want.n >= 256 ? 0 : 1]!;
+  const i = pnOrder[index]!, id = pn!.ids[i]!, o = i * PN_FLOATS, d = pn!.data, c: V3 = [d[o]!, d[o + 1]!, d[o + 2]!], r = d[o + 3]!, slots3 = pnSlots(), slot = slots3[want.n >= 256 ? 0 : 1]!;
   const { rows, prims } = pnPrims(pn!, { singles: Uint32Array.of(i), groups: new Float64Array(0) }, base), t = pnTexels(id, slot.n, slot.m), u = (k: number) => mix(id + 977 * (k + 1) + 7919 * (want.view ?? 0)) / 2 ** 32;
   const z = 2 * u(0) - 1, a = 2 * Math.PI * u(1), q = Math.sqrt(1 - z * z), view = [q * Math.cos(a), q * Math.sin(a), z], roll = 2 * Math.PI * u(2);
   rows.set([slot.x, slot.y, t.n, t.m, t.rOutPc, t.rmsPc, r], 4);
@@ -98,7 +98,7 @@ function pnObject(index: number) {
   // Dust in front: one column an object, median 0.8 mag [A].
   const av = 0.8 * Math.exp(0.8 * Math.sqrt(-2 * Math.log(u(3))) * Math.cos(2 * Math.PI * u(4)));
   return { index, id: `n${id}`, view, roll, centre: c, own: 1, reachPc, globules: knots ? { first, rows: Array.from(knots) } : null,
-    prims: [{ kind: 'pn', row: base, rows: Array.from(rows), prim: primFloats(c, prims[0]!.params!), origin: [slot.x, slot.y, 0], size: [slot.n + 2, slot.n + 2, slot.m], texels: b64(t.texels) }],
+    prims: [{ kind: 'pn', row: base, rows: Array.from(rows), prim: primFloats(c, prims[0]!.params!), origin: [slot.x, slot.y, 0], size: [slot.n + 2, slot.n + 2, slot.m], texels: b64(t.texels), coarse: b64(t.coarse), coarseAt: [...coarseAt(slots3.indexOf(slot))] }],
     facts: { id: `n${id}`, radiusPc: r, ha: d[o + 5], o3: d[o + 4], n2: d[o + 6], dust: { half: reachPc, n: 2, av: [av, av, av, av] } } };
 }
 /** bench.html's cases: one large remnant, thirty small ones side by side, one large planetary nebula with globules. */

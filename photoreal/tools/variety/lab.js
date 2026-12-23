@@ -34,7 +34,8 @@ export async function lab(sc) {
   const read = async (b, size) => { const r = d.createBuffer({ size, usage: U.MAP_READ | U.COPY_DST }), e = d.createCommandEncoder(); e.copyBufferToBuffer(b, 0, r, 0, size); d.queue.submit([e.finish()]); await r.mapAsync(GPUMapMode.READ); const a = r.getMappedRange().slice(0); r.destroy(); return a; };
   const own = p => 16 * p.row;
   async function build(p) {
-    if (p.kind !== 'shell') { d.queue.writeTexture({ texture: pn, origin: p.origin }, new Uint16Array(words(p.texels)), { bytesPerRow: 8 * p.size[0], rowsPerImage: p.size[1] }, p.size); return; }
+    if (p.kind !== 'shell') { d.queue.writeTexture({ texture: pn, origin: p.origin }, new Uint16Array(words(p.texels)), { bytesPerRow: 8 * p.size[0], rowsPerImage: p.size[1] }, p.size);
+      d.queue.writeTexture({ texture: pn, origin: p.coarseAt }, new Uint16Array(words(p.coarse)), { bytesPerRow: 8 * 34, rowsPerImage: 34 }, [34, 34, 20]); return; }
     const work = d.createBuffer({ size: 4 * p.work, usage: S }), cells = d.createBuffer({ size: p.cells, usage: S }), state = d.createBuffer({ size: 48, usage: S }), jobs = buf(new Uint8Array(words(p.job)), U.UNIFORM);
     const bind = d.createBindGroup({ layout: jobL, entries: [{ binding: 0, resource: { buffer: jobs, size: 256 } }, ...[work, cells, state].map((buffer, i) => ({ binding: i + 1, resource: { buffer } }))] });
     const e = d.createCommandEncoder();

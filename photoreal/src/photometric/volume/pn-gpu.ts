@@ -8,7 +8,7 @@ import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { planetaryNebulae, PN_FLOATS } from '../physics/planetary/population';
 import { drawNebula, globules, GLOBULES_MAX } from '../physics/planetary/shape';
 import { VT_PN_ROWS, VtPrimKind } from './layout';
-import type { PnTexels } from './pn-map';
+import { PN_COARSE, type PnTexels } from './pn-map';
 import { fineCentre, type VtPrimSource } from './prims';
 
 type V3 = [number, number, number];
@@ -24,6 +24,9 @@ const SIZES = [{ n: 160, m: 60, px: 60, at: [[0, 0]] }, { n: 96, m: 40, px: 5, a
 export const PN_ATLAS = [358, 196, 60] as const;
 /** Where each map sits in the atlas. */
 export const pnSlots = () => SIZES.flatMap(({ n, m, at }) => at.map(([x, y]) => ({ x, y, n, m })));
+
+/** Where the coarse copy of slot i sits: behind the small maps (PN_COARSE in pn-march.wgsl). */
+export const coarseAt = (i: number) => [162 + 34 * i, 0, 40] as const;
 
 /** The sky grid of one nebula's globules: PN_CELLS squared cells and a list of PN_LISTED places (pn-march.wgsl). */
 const CELLS = 40, LISTED = 6144;
@@ -269,6 +272,8 @@ export class VtPn {
       if (!s) { this.tell(); return; }
       this.waiting.delete(t.job);
       this.device.queue.writeTexture({ texture: this.atlas, origin: [s.x, s.y, 0] }, t.texels, { bytesPerRow: 8 * (t.n + 2), rowsPerImage: t.n + 2 }, [t.n + 2, t.n + 2, t.m]);
+      const c = PN_COARSE, w = c.n + 2;
+      this.device.queue.writeTexture({ texture: this.atlas, origin: [...coarseAt(this.slots.indexOf(s))] }, t.coarse, { bytesPerRow: 8 * w, rowsPerImage: w }, [w, w, c.m]);
       s.map = t; this.link(tables, s); this.built++; this.tell();
     };
     this.worker.onerror = e => { console.error('planetary nebula worker failed', e.message); for (const s of this.waiting.values()) s.map = null; this.waiting.clear(); this.tell(); };

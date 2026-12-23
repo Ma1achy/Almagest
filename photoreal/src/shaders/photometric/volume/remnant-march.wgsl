@@ -24,7 +24,8 @@ const RM_MIN_PX: f32 = 3.0;
 const RM_LEAN: f32 = 1.05;
 const RM_STRIDE: f32 = 0.92;
 // How soon a side is pressed to reach its end: 0, gradually from the start; far below 0, evenly all along.
-const RM_PRESS: f32 = -3.0;
+// Reads a ray [M, three shells wider than the view]: this 38, difference from the reference 4 %; -1e6: 31, 6 %; RM_KNOTS 90 with RM_STRIDE 0.4, the reference: 82.
+const RM_PRESS: f32 = -14.0;
 // A box pixel's variance, with the pixel filter's.
 const RM_PIXEL: f32 = 0.16;
 // Half width of a strand (mean radii): 0.0003-0.002 in the Cygnus Loop, so the pixel nearly always sets it.
@@ -108,7 +109,7 @@ struct RmSide { row: u32, lag: f32, px: f32, oc: vec3f, dl: vec3f, ta: f32 }
 fn rm_piece(o: ptr<function, RmSum>, e: RmSide, A: RmKnot, B: RmKnot, t0: f32, t1: f32, len: f32) {
   let w = sqrt(RM_PIXEL * e.px * e.px + 0.5 * (A.wide + B.wide));
   // Both ends well to one side of the layer: no light.
-  if (min(A.f, B.f) > 3.5 * w || max(A.f, B.f) + e.lag < -3.5 * w) { return; }
+  if (min(A.f, B.f) > 2.9 * w || max(A.f, B.f) + e.lag < -2.9 * w) { return; }
   // A long step whose two ends both lie on the front has left it in between: only what the front can fill counts.
   let area = min(len, 8.0 * (abs(A.f - B.f) + 3.0 * w)) / (A.r * B.r);
   let v = area * vec2f(rm_layer(A.f + e.lag, B.f + e.lag, w), rm_layer(A.f, B.f, w));

@@ -7,7 +7,7 @@ import { octDecode, octEncode, octWrap } from '../physics/nebular/octa';
 type V3 = readonly [number, number, number];
 /** Channels: ln of radius over the mean, then low ions, H-alpha and [O III] per direction (mean 1). slope: of its wrinkles. */
 export interface ShellMap { slope: number; levels: { n: number; data: Float64Array }[]; min: number; max: number }
-export const SHELL_KNOTS = 24, SHELL_CLOSE = 4, SHELL_PRESS = -3;
+export const SHELL_KNOTS = 24, SHELL_CLOSE = 4, SHELL_PRESS = -14;
 /** Steepest a front stands to its radius, wrinkles included (RM_LEAN). */
 export const SHELL_LEAN = 1.05;
 /** knots: places looked at; fetches: map reads (one a place, one or two for each lit piece). */
@@ -112,7 +112,7 @@ export function walkShell(m: ShellMap, R: number, o: V3, v: V3, px: number, t0 =
       const h = Math.max(0.92 * Math.max(0.45, 1 - 2 * px / A.r) * gap / A.turn, Math.min(1.8 * Math.max(px, d), 0.08 * A.r), (tb - t) / (SHELL_KNOTS - k) * Math.min(1, Math.max(0, (k - SHELL_PRESS) / (SHELL_KNOTS - 1 - SHELL_PRESS)))), u = Math.min(tb, t + h), B = at(u);
       const piece = (P: typeof A, Q: typeof A, p: number, q: number) => {
         const w = Math.sqrt(0.16 * px * px + 0.5 * (P.wide + Q.wide));
-        if (Math.min(P.f, Q.f) > 3.5 * w || Math.max(P.f, Q.f) + lag < -3.5 * w) return;
+        if (Math.min(P.f, Q.f) > 2.9 * w || Math.max(P.f, Q.f) + lag < -2.9 * w) return;
         const e = Math.min(q - p, 8 * (Math.abs(P.f - Q.f) + 3 * w)) / (P.r * Q.r) / (4 * Math.PI);
         // The light of the place where the ray meets the front, or comes nearest to it.
         const x = p + (q - p) * (P.f * Q.f < 0 ? P.f / (P.f - Q.f) : Math.abs(P.f) < Math.abs(Q.f) ? 0 : 1), z = place(x), s = sampleShell(m, z.d, px / z.r);

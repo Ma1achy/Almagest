@@ -15,6 +15,9 @@ const PN_STEP: f32 = 0.04;
 const PN_STEPS: f32 = 32.0;
 // Inner over outer radius of the plain shell.
 const PN_INNER: f32 = 0.62;
+// Every map has a coarse copy of 32 x 32 directions and 20 slices for a nebula of few pixels, in the atlas behind the small maps.
+const PN_COARSE: vec4f = vec4f(162.0, 0.0, 32.0, 20.0);
+const PN_COARSE_Z: f32 = 40.0;
 const PN_CELLS: u32 = 40u;
 const PN_LISTED: u32 = 6144u;
 
@@ -24,11 +27,11 @@ fn vt_oct(d: vec3f) -> vec2f {
   return 0.5 * select((1.0 - abs(q.yx)) * s, q, d.z >= 0.0) + 0.5;
 }
 
-// Light per unit volume at p (grid radius 1).
-fn pn_light(m: vec4f, p: vec3f) -> vec3f {
+// Light per unit volume at p (grid radius 1), from a map at `m` (corner x, y, directions, slices) that starts at slice z0.
+fn pn_light(m: vec4f, z0: f32, p: vec3f) -> vec3f {
   let r = length(p);
   if (r >= 1.0) { return vec3f(0.0); }
-  let z = clamp(pow(r, 1.0 / 1.3) * m.w, 0.5, m.w - 0.5);
+  let z = z0 + clamp(pow(r, 1.0 / 1.3) * m.w, 0.5, m.w - 0.5);
   let uv = m.xy + 1.0 + vt_oct(p / max(r, 1e-9)) * m.z;
   return textureSampleLevel(t_pn, s_vt, vec3f(uv, z) / vec3f(textureDimensions(t_pn)), 0.0).xyz;
 }
@@ -139,17 +142,23 @@ fn pn_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f, dl
     let chord = (t1 - t0) * speed / R;
     let px = fp / R;
     // Never so long that a step passes over the part that holds the light (g.y: its rms radius).
-    let n = clamp(ceil(chord / max(min(1.5 * px, 0.4 * g.y / g.x), PN_STEP)), 4.0, PN_STEPS);
+    let n = clamp(ceil(chord / max(min(1.5 * px, 0.4 * g.y / g.x), PN_STEP)), 8.0, PN_STEPS);
     let dt = (t1 - t0) / n;
     // Eddies too fine for the map (texels of 3.5 / n) push its gas about, and gather it into thin sheets that are threads
     // where they are seen edge-on. One read of the stirring tile a lit place does both: the push of one place serves the next.
     let size = 6.0 / map.z;
     let show_eddy = 1.0 - smoothstep(0.05, 0.25, px / size);
+    // The coarse copy where a pixel is wider than the map's own texels, both for a stretch between.
+    let wide = smoothstep(4.0, 9.0, px * map.z);
+    let slot = select(1.0 + f32(map.x > 200.0) + 2.0 * f32(map.y > 0.0), 0.0, map.x < 1.0);
+    let coarse = PN_COARSE + vec4f(34.0 * slot, 0.0, 0.0, 0.0);
     let phase = fract(f32(row) * vec3f(0.6180339, 0.7548777, 0.5698403));
     var push = vec3f(0.0);
     for (var i = 0.0; i < n; i += 1.0) {
       let p = (oc + (t0 + (i + ray.jitter) * dt) * dl) / R;
-      var e = pn_light(map, p + push);
+      var e = vec3f(0.0);
+      if (wide < 1.0) { e = (1.0 - wide) * pn_light(map, 0.0, p + push); }
+      if (wide > 0.0) { e += wide * pn_light(coarse, PN_COARSE_Z, p); }
       if (show_eddy > 0.0 && e.x + e.y + e.z > 0.02) {
         let w = pn_stir(p.zxy / (6.5 * size) + phase);
         push = (0.16 * size * show_eddy) * w.yzx;

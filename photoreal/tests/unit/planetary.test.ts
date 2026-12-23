@@ -3,9 +3,10 @@ import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { stellarBudget } from '../../src/photometric/physics/galaxy-model';
 import { haLum, o3Lum, planetaryNebulae, pnlfCount, pnlfMag, PN_CUTOFF, PN_FLOATS, PNLF_SLOPE, PNLF_SPAN, type PnPopulation } from '../../src/photometric/physics/planetary/population';
-import { drawNebula, globules, nebulaClass, nebulaGas, nebulaMap, octDir, octUv, rnd, texelShare } from '../../src/photometric/physics/planetary/shape';
+import { drawNebula, globules, nebulaClass, nebulaGas, nebulaMap, octDir, octUv, rnd, sliceVolumes, texelShare } from '../../src/photometric/physics/planetary/shape';
 import { choosePn, globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, type PnGalaxy } from '../../src/photometric/volume/pn-gpu';
-import { pnChord, pnSteps, pnTexels } from '../../src/photometric/volume/pn-map';
+import { f16BitsToF32 } from '../../src/photometric/procedural-half';
+import { PN_COARSE, pnChord, pnSteps, pnTexels } from '../../src/photometric/volume/pn-map';
 import { VT_PN_ROWS, VtNodeWord } from '../../src/photometric/volume/layout';
 import { attachPrims } from '../../src/photometric/volume/prims';
 import { VtTree } from '../../src/photometric/volume/tree';
@@ -94,7 +95,7 @@ describe('one nebula', () => {
   it('never needs more than 32 steps', () => {
     expect(pnSteps(2, 1, 1e-9)).toBe(32);
     expect(pnSteps(2, 1, 0.1)).toBe(14);
-    expect(pnSteps(0.01, 1, 1e-9)).toBe(4);
+    expect(pnSteps(0.01, 1, 1e-9)).toBe(8);
   });
 });
 
@@ -205,4 +206,13 @@ it('adds up a whole elliptical without running past single precision', () => {
   let all = 0; for (let i = 0; i < g.count; i++) all += g.data[i * PN_FLOATS + 5]!;
   let drawn = 0; for (let k = 0; k < rows.length; k += 4 * VT_PN_ROWS) drawn += rows[k + 1]!;
   expect(drawn * g.unit[1] / all).toBeCloseTo(1, 4);
+});
+
+it('keeps the whole of every light in the coarse copy of a map', () => {
+  for (const [n, m] of [[96, 40], [160, 60]] as const) {
+    const t = pnTexels(5, n, m), C = PN_COARSE, vol = sliceVolumes(C.m), sum = [0, 0, 0];
+    for (let k = 0; k < C.m; k++) for (let j = 0; j < C.n; j++) for (let i = 0; i < C.n; i++) for (let c = 0; c < 3; c++)
+      sum[c]! += f16BitsToF32(t.coarse[4 * ((k * (C.n + 2) + j + 1) * (C.n + 2) + i + 1) + c]!) * texelShare(i, j, C.n) * vol[k]!;
+    for (const x of sum) expect(x).toBeCloseTo(1, 1.7);
+  }
 });

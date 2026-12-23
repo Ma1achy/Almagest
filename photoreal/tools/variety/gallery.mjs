@@ -2,18 +2,10 @@
 //   node tools/variety/gallery.mjs OUT/ PX '{"class":"remnants","from":0,"count":100,"n":256}' [room, 1.25] [rays a pixel, 1] [march]
 // Writes OUT/<i>.f32 (px x px x 8 floats: [O III], H-alpha, [N II], [S II] with [O I] in erg/s/pc^2, starlight in Lsun r/pc^2; reads,
 // places and lit pieces a ray) and <i>.json. Several of these may run side by side.
-import { execFileSync } from 'node:child_process';
-import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path';
-import { createRequire } from 'node:module';
-const { chromium } = createRequire(import.meta.url)('playwright');
+import fs from 'node:fs'; import path from 'node:path';
+import { openLab } from './open.mjs';
 const [, , out, size, wants, room = '1.25', rays = '1', march = 'plain'] = process.argv;
-const here = path.dirname(new URL(import.meta.url).pathname), root = path.resolve(here, '../..');
-const scene = execFileSync('npx', ['vite-node', 'tools/variety/scene.ts', wants], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
-const server = http.createServer((q, s) => { const [type, body] = { '/scene': ['application/json', scene], '/lab.js': ['text/javascript', fs.readFileSync(path.join(here, 'lab.js'))] }[q.url] ?? ['text/html', '<html></html>']; s.setHeader('content-type', type); s.end(body); }).listen(0);
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined), args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--use-vulkan=swiftshader', '--no-sandbox'] });
-const page = await browser.newPage(); page.setDefaultTimeout(900000);
-page.on('console', m => console.log(m.text())); page.on('pageerror', e => console.log(String(e)));
-await page.goto(`http://127.0.0.1:${server.address().port}/`);
+const { page, close } = await openLab(wants);
 await page.evaluate(async () => {
   const { lab } = await import('/lab.js'), sc = await (await fetch('/scene')).json(), L = await lab(sc), PC = sc.pcPerUnit, scale = [...sc.units.map(x => x / PC ** 2), 1, 1, 1];
   window.draw = async (k, px, room, rays, march) => {
@@ -43,4 +35,4 @@ for (let k = 0, m = await page.evaluate(() => window.count); k < m; k++) {
   fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, `${b.index}.f32`), Buffer.from(b.data, 'base64')); fs.writeFileSync(path.join(out, `${b.index}.json`), JSON.stringify(b.facts));
   console.log(`${b.index} ${b.facts.id} R ${b.facts.radiusPc.toFixed(2)} pc, light ${JSON.stringify(b.facts.drawn)}, ${JSON.stringify(b.facts.reads)}, ${b.facts.ms} ms`);
 }
-await browser.close(); server.close();
+await close();
