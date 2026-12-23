@@ -67,6 +67,8 @@ try {
   }, process.env.FULL === '1');
   // A pipeline the app gives up on is reported here, not as an uncaptured error.
   const said = new Set(); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text()) && /GPU|pipeline|failed/i.test(m.text())) said.add(m.text().slice(0, 900)); });
+  // An error thrown inside a frame leaves the scene unbuilt with no word on the console.
+  page.on('pageerror', e => said.add(`page: ${e.stack ?? e.message}`.slice(0, 900)));
   if (process.env.VERBOSE) { page.on('console', m => console.log('[page]', m.type(), m.text().slice(0, 300))); page.on('pageerror', e => console.log('[error]', e.message.slice(0, 300))); }
   await page.goto(`${server.resolvedUrls.local[0]}headless.html`);
   await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
@@ -76,13 +78,15 @@ try {
   states.splice(1, 0, { built: true, camera: {mode: 'fly', flyPos: [0.4177, 0.4589, 0.0017], flyQuat: [-0.2448, -0.5183, 0.741, -0.3499], flyBankRad: 0, fovYDeg: 50, flyVel: [0, 0, 0], nearClip: 1e-05} });
   // Near a planet under two suns: the layer in front of the galaxy.
   states.splice(2, 0, { system: 'near', camera: { nearClip: undefined } });
+  // From outside again, with everything loaded: only a distant camera asks for the pages.
+  states.push({ preset: 'milky_way', path: 'face' });
   const NEEDED = ['body trace', 'layer front', 'dust march', ...(regions ? ['hii-build'] : []), 'vt-fill (light)', 'look', 'closure march', 'closure read'];
   // Files no pipeline asks for. Any other that is missing is a fault: a clean result must mean every shader was read.
   const ABSENT = ['photometric/dust-composition.wgsl', 'photometric/body/ground.wgsl'];
   let last = -1;
   await page.waitForFunction((regions) => { const all = [...globalThis.__wgsl.keys()].join('\n'); return /fn ks_/.test(all) && (!regions || /fn hb_march/.test(all)); }, regions, { timeout: 240000, polling: 500 }).catch(() => console.error('The dust march or the nebula build never asked for its shader.'));
   for (const s of states) {
-    await page.evaluate(async x => { const g = window.__galaxySession; if (x.system) { const [t, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map(f => import(f))), scene = b.twoSuns(); g.setBodies(scene); x.camera = t.poses(scene, u.galaxyScale(g.state().params))[x.system]; } else g.setBodies(null); if (x.preset) g.setScene({ preset: x.preset }); if (x.survey) g.setInstrument({ surveyPreset: x.survey }); if (x.obs) g.setInstrument({ obs: x.obs }); if (x.camera) g.setCamera(x.camera); }, s).catch(e => console.log('state', JSON.stringify(s), String(e).split('\n')[0]));
+    await page.evaluate(async x => { const g = window.__galaxySession; if (x.system) { const [t, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map(f => import(f))), scene = b.twoSuns(); g.setBodies(scene); x.camera = t.poses(scene, u.galaxyScale(g.state().params))[x.system]; } else g.setBodies(null); if (x.preset) g.setScene({ preset: x.preset }); if (x.survey) g.setInstrument({ surveyPreset: x.survey }); if (x.obs) g.setInstrument({ obs: x.obs }); if (x.path) x.camera = (await import('/tests/motion-paths.ts')).origin(x.path, g.state().params); if (x.camera) g.setCamera(x.camera); }, s).catch(e => console.log('state', JSON.stringify(s), String(e).split('\n')[0]));
     if (s.built) await page.waitForFunction((regions) => globalThis.__vtReady === true && !(regions && [...globalThis.__gpuIdle].includes('hb_store')), regions, { timeout: 240000, polling: 500 }).catch(() => { failed++; console.error('The scene was never built.'); });
     if (s.system) await page.waitForFunction(() => globalThis.__gpuRan.layer, null, { timeout: 240000, polling: 500 }).catch(() => { failed++; console.error('The star system never ran.'); });
     for (let quiet = 0; quiet < 6;) { await page.waitForTimeout(500); const n = await page.evaluate(() => globalThis.__wgsl.size); quiet = n === last ? quiet + 1 : 0; last = n; }
