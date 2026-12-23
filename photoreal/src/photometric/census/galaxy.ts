@@ -26,7 +26,7 @@ export const LAW = {
   wait: 3.263, waitMass: -0.148, waitZ: -1.0, endGyr: 0.6,
   // Discs follow their halo.
   size: 0.0205, sizeZ: 0.05, sizeSpread: 0.17, sizeTop: 13.2,
-  dense: 0.5, inward: 0.22, destroy: 1.0, icl: 0.438,
+  dense: 0.5, puff: 0.3, inward: 0.22, destroy: 1.0, icl: 0.438,
   /** Sinking of satellites, over the published time. */
   sink: 1.3, barTop: 0.62, dustScale: 1,
 };
@@ -183,7 +183,7 @@ export interface Galaxy {
   light: Record<Band, number>; seen: Record<Band, number>; av: number;
   kind: Kind;
 }
-export type Kind = 'spiral' | 'barred spiral' | 'lenticular' | 'elliptical' | 'irregular' | 'clumpy' | 'compact' | 'merger';
+export type Kind = 'spiral' | 'barred spiral' | 'lenticular' | 'elliptical' | 'irregular' | 'clumpy' | 'compact' | 'merger' | 'disc';
 
 export interface Ask { name: Name; path: Path; /** Gyr after the start. */ t: number; /** Gyr; when it fell into `host`. */ infall?: number; host?: number; past?: Past }
 
@@ -256,6 +256,8 @@ export function galaxy(ask: Ask): Galaxy {
       bulge += inner;
     }
     stars += made;
+    // countless small companions, too small to follow one by one, puff up a quiet galaxy as its halo grows
+    if (t0 > quietAt && t0 < infall) bulgeR *= (path.mass(t1 > infall ? zIn : z1) / path.mass(Z[k]!)) ** LAW.puff;
     // a gas-rich disc that falls quiet on its own shrinks into a dense knot first (red nuggets)
     if (quietAt >= t0 && quietAt < t1 && !(quietAt > infall)) {
       const wet = Math.min(0.85, 0.9 * sfr * moleculeTime(logM, zm, 0) * 1e9 / stars + 0.12), sunk = wet * (stars - bulge), r = 0.3 * rd;
@@ -275,8 +277,10 @@ export function galaxy(ask: Ask): Galaxy {
       if (sum > 0) {
         // small dry companions are torn apart outside and bring no binding: size grows as mass squared;
         // equals bring their own. New stars from gas sink and tighten it.
-        const energy = m1 * m1 / r1 + kept * kept / r2 * smooth(0.1, 0.5, mu);
-        bulgeR = Math.max(0.05, sum * sum / energy) / (1 + 2.5 * flash / sum);
+        const energy = m1 * m1 / r1 + kept * kept / r2 * smooth(0.2, 1, mu);
+        // what is torn off on the way still heats the rest
+        const all = m1 + 0.5 * (kept + m2);
+        bulgeR = Math.max(0.05, all * all / energy) / (1 + 2.5 * flash / sum);
       }
       bulge += hit + kept + flash; stars += kept + flash;
       ageSum += kept * tm * 0.8 + flash * tm;
@@ -346,7 +350,9 @@ export function galaxy(ask: Ask): Galaxy {
   const bt = Math.max(0.01, Math.min(0.99, bulge / stars));
   // stars move outward a little with time: half way between birth place and light today
   const discScale = Math.exp(0.5 * logR / Math.max(1, discMass) + 0.5 * logRL / Math.max(1e-9, discLight)) * 1.12;
-  const bulgeRadius = Math.max(0.08, bulgeR * 10 ** (0.1 * normal(n, 10)));
+  // no spheroid outgrows the dense heart of its halo
+  // (and a small bulge stays well inside its disc)
+  const widest = Math.min(0.04 * r200(haloNow, zh), discScale * (0.25 + 3 * Math.max(0, bt - 0.2) / (1.001 - bt))), bulgeRadius = Math.max(0.08, bulgeR / (1 + (bulgeR / widest) ** 3) ** (1 / 3) * 10 ** (0.05 * normal(n, 10)));
   // half-light radius of disc plus bulge: within 4 % of the sum of the two profiles
   const radius = halfRadius(bt, 1.678 * discScale, bulgeRadius);
   const gasScale = discScale * 1.25;
@@ -382,7 +388,7 @@ export function galaxy(ask: Ask): Galaxy {
   const ledd = 10 ** (-3.1 + 0.75 * flicker(n, 28, now, 0.02) + 0.5 * normal(n, 15) + 0.35 * Math.max(-2, Math.min(1, offset)) + 0.28 * Math.min(z, 5));
   const eddington = Math.min(3, ledd);
   const kind: Kind = disturbed > 0.55 ? 'merger' : !disc ? (settled > 0.5 || logM > 10 || dead > 0.5 ? 'elliptical' : 'compact')
-    : dead > 0.5 ? (settled > 0.35 ? 'lenticular' : 'elliptical') : arms === 0 ? (clumpy > 0.33 ? 'clumpy' : 'irregular')
+    : dead > 0.5 ? (settled > 0.35 ? 'lenticular' : 'elliptical') : arms === 0 ? (clumpy > 0.33 ? 'clumpy' : logM > 9.4 && settled > 0.5 ? 'disc' : 'irregular')
       : bar ? 'barred spiral' : 'spiral';
   return {
     name: n, z, t: now, halo: haloNow, growth: fallen ? 0 : path.slope(z), host: ask.host ?? haloNow, satellite: fallen, infall: fallen ? infall : 0,
@@ -390,7 +396,7 @@ export function galaxy(ask: Ask): Galaxy {
     gradient: logM < 9 ? -0.02 / discScale : -0.12 / (1.678 * discScale) * settled,
     age: now - ageSum / stars, lightAge: ageL / Math.max(1e-9, discLight), bulge: bt, discScale, bulgeRadius, radius, gasScale,
     spin: 0.035 * 10 ** (spread * spinN), speed: u, dispersion: gasSpread(z), settled, clumpy,
-    thickness: Math.max(0.09, Math.min(0.6, (0.09 + 0.75 / order + 0.1 * smooth(10, 8.5, logM)) * 10 ** (0.12 * normal(n, 17)))),
+    thickness: Math.max(0.09, Math.min(0.6, (0.05 + 1.55 / order + 0.08 * smooth(10, 8.5, logM)) * 10 ** (0.12 * normal(n, 17)))),
     spheroidAxis: Math.max(0.35, Math.min(0.98, 0.72 + 0.12 * normal(n, 18) + 0.08 * smooth(11, 11.6, logM))),
     arms, pitch: 8 + 10 * gasRich + 9 * uniform(n, 19) + 3 * (1 - bt), armStrength: arms ? 0.45 + 0.5 * uniform(n, 20) : 0,
     flocculence: Math.min(1, 0.1 + 0.6 * gasRich + 0.3 * uniform(n, 21)),

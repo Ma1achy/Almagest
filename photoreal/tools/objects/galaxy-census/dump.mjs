@@ -3,7 +3,7 @@ import './hooks.mjs';
 import { writeFileSync } from 'node:fs';
 const src = new URL('../../../src/photometric/census/', import.meta.url).href;
 const { sampleSpace } = await import(src + 'population.ts'), { colour, magnitude } = await import(src + 'galaxy.ts');
-const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'irregular', 'clumpy', 'compact', 'merger'];
+const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'irregular', 'clumpy', 'compact', 'merger', 'disc'];
 const F = ['stars', 'sfr', 'offset', 'hi', 'h2', 'dust', 'oxygen', 'metals', 'age', 'lightAge', 'bulge', 'discScale', 'bulgeRadius', 'radius', 'spin', 'speed', 'dispersion', 'settled', 'clumpy', 'thickness', 'spheroidAxis',
   'arms', 'bar', 'ring', 'outerRing', 'blackHole', 'eddington', 'disturbed', 'major', 'av', 'halo', 'host'];
 const [z, hosts, file, seed] = process.argv.slice(2), start = performance.now();

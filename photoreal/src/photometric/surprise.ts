@@ -55,7 +55,7 @@ export interface SurpriseGalaxyResult {
 /** `?census=1`: Surprise picks a galaxy that exists in the census (docs/galaxy-census.md). Off until the owner has seen it. */
 export const USE_CENSUS = new URLSearchParams(globalThis.location?.search).get('census') === '1';
 const NEAREST: Record<Galaxy['kind'], string> = {
-  spiral: 'spiral', 'barred spiral': 'barred', lenticular: 'quenched_s0', elliptical: 'elliptical', irregular: 'dwarf_irr', clumpy: 'clumpy_vdi', compact: 'clumpy_vdi', merger: 'antennae_merger',
+  spiral: 'spiral', 'barred spiral': 'barred', lenticular: 'quenched_s0', elliptical: 'elliptical', irregular: 'dwarf_irr', clumpy: 'clumpy_vdi', compact: 'clumpy_vdi', merger: 'antennae_merger', disc: 'spiral',
 };
 /** A census galaxy with a random view. `mode` "true" draws in proportion to nature. */
 export function censusGalaxy(r: () => number, mode: 'showcase' | 'true' = 'showcase', wish: Wish = {}): SurpriseGalaxyResult & { galaxy: Galaxy } {

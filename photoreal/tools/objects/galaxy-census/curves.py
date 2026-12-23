@@ -12,7 +12,7 @@ src, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 INK, SOFT, OURS, OLD, THIRD = "#191919", "#666666", "#257de0", "#f47230", "#00b894"
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 12, "axes.edgecolor": "#bbbbbb", "axes.labelcolor": INK, "text.color": INK, "xtick.color": SOFT, "ytick.color": SOFT,
                      "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.color": "#ececec", "axes.titlesize": 13, "axes.titleweight": "bold", "axes.titlelocation": "left", "lines.linewidth": 2, "legend.frameon": False, "legend.fontsize": 10.5})
-KINDS = ["spiral", "barred spiral", "lenticular", "elliptical", "irregular", "clumpy", "compact", "merger"]
+KINDS = ["spiral", "barred spiral", "lenticular", "elliptical", "irregular", "clumpy", "compact", "merger", "disc"]
 
 
 class Epoch:
@@ -86,7 +86,7 @@ mid = (bins[1:] + bins[:-1]) / 2
 lg = lambda v: np.log10(np.maximum(v, 1e-9))
 
 # 1: who exists -------------------------------------------------------------------
-f, a = page(2, 4, "How many galaxies of each mass, today and back in time", "Points: surveys. Blue: the census, blurred by the survey's own mass error. Orange: today's rules (Surprise today; deep field further back), scaled to the same total.")
+f, a = page(2, 4, "How many galaxies of each mass, today and back in time", "Points: surveys. Blue: the census, blurred by the survey's own mass error. Orange: today's rules (Surprise today; deep field further back), scaled to meet the points at 10^10.25 M☉.")
 for ax, row in zip(a, D["massFunction"]["all"]):
     e = near(row["z"]); v = lg(sh(e, e.weight > 0)); ax.plot(mid, v, color=OURS, label="After: census")
     x, y, s = zip(*[(m + .029, p - .044, max(q, .05)) for m, p, q in zip(D["massFunction"]["mass"], row["phi"], row["err"]) if p is not None])
@@ -171,7 +171,7 @@ big = lambda q: (q.m > 10) & (q.bulge < .7)
 for ax, key, fn, t in ((a[5], "bars", lambda q: (q.weight * (q.bar > 0))[big(q)].sum() / q.weight[big(q)].sum(), "Barred share of big discs"), (a[6], "clumpy", lambda q: (q.weight * (q.clumpy > .33))[(q.m > 9.5) & ~q.quiet].sum() / q.weight[(q.m > 9.5) & ~q.quiet].sum(), "Clumpy share, star-forming")):
     d = D[key]; ax.fill_between(d["z"], d["low"], d["high"], color="#999999", alpha=.35, lw=0, label="Measured range"); y = [fn(q) for q in E.values()]; ax.plot(zs[zs < 5], np.array(y)[zs < 5], color=OURS); ax.set(title=t, ylim=(0, 1), xlabel="redshift"); report[key] = [round(float(np.interp(z, zs, y)), 2) for z in d["z"]]
 a[5].plot(0.03, (B[5][(B[0] > 1e10) & (B[4] < .7)] > 0).mean(), "D", color=OLD, ms=9, label="Before: Surprise"); a[5].legend()
-ax = a[7]; left = np.zeros(len(E)); pal = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
+ax = a[7]; left = np.zeros(len(E)); pal = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647", "#9aa0a6"]
 for i, k in enumerate(KINDS):
     y = np.array([(q.weight * (q.kind == i))[q.m > 9.5].sum() / q.weight[q.m > 9.5].sum() for q in E.values()]); ax.bar(range(len(E)), y, .78, left * 0 + left, color=pal[i], edgecolor="white", lw=1.5, label=k); left += y
 ax.set_xticks(range(len(E)), [f"{z:g}" for z in E], fontsize=9, rotation=45); ax.set(title="Kinds above 10^9.5 M☉", xlabel="redshift", ylim=(0, 1.0)); ax.grid(False); ax.legend(loc="upper left", bbox_to_anchor=(1, 1), fontsize=9.5)
