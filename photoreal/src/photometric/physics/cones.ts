@@ -24,7 +24,7 @@ const CONES_XYZ: Mat3 = [[1.9101968, -1.1121239, .2019080], [.3709501, .6290543,
  * region is a pale lilac to it. Published colour pictures add an H-alpha
  * exposure to the red image; this is that exposure, in the line's own hue.
  */
-export const HALPHA_GAIN = 5;
+export const HALPHA_GAIN = 4;
 
 const lines = Array.from({length: 401}, (_, i) => .38 + .001*i);
 const cones = CONES.map(row => {
