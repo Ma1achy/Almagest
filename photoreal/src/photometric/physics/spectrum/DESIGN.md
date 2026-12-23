@@ -779,7 +779,7 @@ texel, where its gas came from need the map inverted. At 10 Myr and .5 kpc nodes
 Torn gas has no smooth inverse to find. At 3 Myr, before tearing, 98 % was right.
 
 **Parcels go forward instead** (CPU test in `tools/spectrum/merger/`). The disc is cut
-into parcels of equal map area. Each goes through `TidalMap` once and leaves, on
+into parcels no wider than .7 texel where they land. Each goes through `TidalMap` once and leaves, on
 the texels round its new place, its mass and its mass times the linearised place
 of origin, with the square of that place. A texel then holds the gas that is
 there, and where it came from as a mean and a spread. Gas is never lost: what is
@@ -793,7 +793,7 @@ laid down is the parcels' own mass.
   there the origin is right to .04-.08 of a map cell at the median. At 3 Myr all
   of it has, with 59,000 calls.
 - Mass drawn over mass of the parcels at 3 Myr: .991, the same within 8 kpc, from
-  8 to 20 and beyond. The rest is a kernel cut at the bricks' edge.
+  8 to 20 and beyond. The missing .9 % is not traced yet.
 
 **On the GPU** (on paper; no shader yet). Portable WGSL has no atomic floats. Two
 ways: add in fixed point with atomic integers, or sort the parcels into bricks and
