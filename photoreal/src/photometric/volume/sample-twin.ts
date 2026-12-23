@@ -82,7 +82,7 @@ function f16Unpack(w: number): [number, number] {
 
 // ------------------------------------------------------------ traversal (vt-traverse.wgsl)
 /** vt-sample.wgsl VT_CALM. */
-export const VT_CALM = .81;
+export const VT_CALM = 0;
 
 export class VtTwin {
   stats = vtStats();

@@ -175,8 +175,8 @@ fn gamer_drive(b: u32, r: f32, drive: vec2f, frequency: f32) -> f32 {
 // octaves (driven) divides it. Returns the pair's length and rms unresolved sigma.
 // Each sum is first standardised (gamer_unit).
 // Which of the two sums octave j belongs to, as a unit vector (no indexing by a variable: slow in registers).
-fn gamer_own(j: u32) -> vec2f { return select(vec2f(1.0, 0.0), vec2f(0.0, 1.0), ((j ^ (j >> 1u)) & 1u) != 0u); }
-fn gamer_unit(sums: vec2f, driven: vec2f, octave_rms: f32) -> vec2f { return sums * inverseSqrt(driven) / octave_rms; }
+fn gamer_own(j: u32) -> vec2f { return vec2f(1.0, 0.0); }
+fn gamer_unit(sums: vec2f, driven: vec2f, octave_rms: f32) -> vec2f { return vec2f(sums.x * inverseSqrt(driven.x) / octave_rms, 0.0); }
 
 // Small strands run along the large ones they belong to. The finer bands are read
 // at a place shifted by the coarser bands' two sums, which squeezes them where the
@@ -185,12 +185,12 @@ fn gamer_unit(sums: vec2f, driven: vec2f, octave_rms: f32) -> vec2f { return sum
 // combed the cloud one way: that shift is left out there (alignment of the strands .22 -> .06). At 0.03 [assumed] the squeeze is 1.1 at
 // one sigma, 1.2 at two, which the filter allows for. The contrast of the clouds does
 // not depend on it.
-const GAMER_WARP: f32 = 0.03;
-const GAMER_SQUEEZE: f32 = 1.2;
+const GAMER_WARP: f32 = 0.0;
+const GAMER_SQUEEZE: f32 = 1.0;
 fn gamer_shift(z: vec2f, f0: f32) -> vec3f { return (z.x * vec3f(0.36, 0.48, 0.8) + z.y * vec3f(0.8, -0.6, 0.0)) * (GAMER_WARP / f0); }
 
 fn gamer_pair(z: vec2f, unresolved: vec2f, driven: vec2f) -> vec2f {
-  return vec2f(length(z), min(1.0, sqrt(0.5 * dot(unresolved, 1.0 / driven))));
+  return vec2f(length(z), min(1.0, sqrt(unresolved.x / driven.x)));
 }
 
 // Length of path one read stands for (scene units), 0 for a point. An octave of
@@ -210,13 +210,13 @@ var<private> gamer_depth: f32 = 0.0;
 const GAMER_LAC_AGE = array<f32, 16>(0.982763726, 1.016782628, 0.980504646, 1.019389724, 0.986736748, 0.993645178, 1.002824022, 1.018436786, 0.978859984, 1.018066851, 1.014610613, 1.001865822, 0.979833924, 1.015037686, 0.980907677, 0.998030361);
 fn dust_eddy_step(ratio: f32) -> f32 { return pow(ratio, -0.6666667); }
 fn dust_eddy_stretch(strain: f32, age: f32) -> f32 {
-  let g = strain * min(age, 1.0);
+  let g = strain * 1.0;
   return 0.5 * (abs(g) + sqrt(4.0 + g * g));
 }
 // p: scene point over the top period, z already compressed; angle: the largest eddies'. The point in the frame of
 // an octave of that age. Twin: eddyFrame in field.ts.
 fn dust_eddy_frame(p: vec3f, angle: f32, age: f32) -> vec3f {
-  let a = angle * min(age, 1.0);
+  let a = angle * 1.0;
   let c = cos(a);
   let s = sin(a);
   return vec3f(c * p.x - s * p.y, s * p.x + c * p.y, p.z);

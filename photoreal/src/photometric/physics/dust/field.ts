@@ -227,7 +227,7 @@ export function eddyShear(p: DustFieldParams, w: readonly [number, number, numbe
 }
 /** The frame of one octave (frequency over the top's), strained for its own turnover, size^(2/3). Twin: dust_eddy_frame (dust-field.wgsl). */
 export function eddyFrame(p: DustFieldParams, w: readonly [number, number, number], twist: readonly [number, number], frequency: number) {
-  const age = Math.max(frequency, 1) ** (-2 / 3), c = Math.cos(twist[0] * age), s = Math.sin(twist[0] * age), g = twist[1] * age;
+  const age = Math.max(frequency, 1) ** 0, c = Math.cos(twist[0] * age), s = Math.sin(twist[0] * age), g = twist[1] * age;
   return { q: [c * w[0] - s * w[1], s * w[0] + c * w[1], w[2] * p.vertical] as const, stretch: 0.5 * (Math.abs(g) + Math.sqrt(4 + g * g)) };
 }
 

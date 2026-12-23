@@ -660,7 +660,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
 // It is hot enough to keep the contrast of a slow turbulence (gas-maps.ts CALM),
 // until bubbles of hot gas break it up where stars form (VtGasDirect.calm). The
 // cold phases, molecular gas in or out of clouds too, take all of the noise.
-const VT_CALM: f32 = 0.81;
+const VT_CALM: f32 = 0.0;
 // The noise for H2 outside clouds, cold HI, warm HI and lifted gas.
 // phi: vt_dust_field's pair.
 // The noise of the last sample's disc dust, for the shade it lies in (dv_step_light).
