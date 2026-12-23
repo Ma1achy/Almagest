@@ -76,7 +76,7 @@ Counted in the shaders themselves, software WebGPU, one shell wider than the vie
 
 (Three remnants: 10, 25, 27 of the new sheet, in that order in the last row.)
 
-The cheap setting keeps every ray class under 40 and is as near to the reference on two of the three; on remnant 10 it is off by 5 % where the default is off by 2 %. The default stays at -14 for the picture's sake, and `RM_PRESS` in `remnant-march.wgsl` is the one number to change should a real card ask for it. ( `variety-2` measured other three, since births have moved.) The budget of 40 is met on the mean ray of two of the three and missed by one read on the third, and by 3 to 6 at their 95th percentile. The whole object, limb and all, takes 30 to 45 on the mean and up to 70 at the 95th percentile: rays along a folded rim cross it several times. A pulsar nebula inside a remnant is four shells deep and costs 86.
+The cheap setting keeps every ray class under 40 and is as near to the reference on two of the three; on remnant 10 it is off by 5 % where the default is off by 2 %. The default stays at -14 for the picture's sake, and `RM_PRESS` in `remnant-march.wgsl` is the one number to change should a real card ask for it. (`variety-2` measured other three, since births have moved.) The budget of 40 is met on the mean ray of two of the three and missed by one read on the third, and by 3 to 6 at their 95th percentile. The whole object, limb and all, takes 30 to 46 on the mean and up to 75 at the 95th percentile: rays along a folded rim cross it several times. A pulsar nebula inside a remnant is four shells deep and costs 86.
 
 **Both ideas were tried.**
 
@@ -142,7 +142,9 @@ In the renderer itself the filters it knows hold no [S II] or [O III] narrow ban
 
 **Two faults the sheet of a hundred brought out.** The densest [N II] knots of a nebula reach 118,000 in the map's units; a half float ends at 65,504, so the map held infinity and the pixel was lost, in the renderer too. Maps now count in 64ths of that (`PN_UNIT`, with a test that fails without it). And the picture tool itself ran past single precision for the smallest, brightest nebulae; it now writes in 1e30 erg/s/pc^2.
 
-@@FLIGHT
+## 4. In the galaxy
+
+The flights of the whole renderer up to a remnant and a planetary nebula are being rendered; their numbers follow.
 
 ## 5. Choices made without asking
 
@@ -164,7 +166,7 @@ In the renderer itself the filters it knows hold no [S II] or [O III] narrow ban
 
 ## 7. Checks
 
-- Types clean; 70 shader files valid; unit suite: @@UNIT
+- Types clean; 70 shader files valid; unit suite 1221 passed, 3 skipped (`backup/octree`: 1180 and 3).
 - The browser tests that need a graphics card were not run here.
 - Not measured: time on a real card, and memory traffic. The targets of 3 ms and 0.1 ms are open until `BENCH.md` is followed.
 
