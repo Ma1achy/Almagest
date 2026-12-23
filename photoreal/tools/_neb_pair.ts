@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural') as any;const {mat3ToQuat}=await import('/src/rosse-core/camera') as any;const Fr=await import(P+'physics/nebular/front') as any;
 const base={...findScenario('milky_way')!.params},W=+(process.env.W??1000),jobs:any[]=[],N=+(process.env.N??3),from=+(process.env.FROM??0);
-const V:[string,any][]=[['old',{gatheredClouds:false,liveEddies:false}],['gas',{gatheredClouds:true,liveEddies:false}],['live',{gatheredClouds:true,liveEddies:true}]],use=(process.env.V??'old,gas,live').split(',');
+const V:[string,any][]=[['old',{gatheredClouds:false,liveEddies:false,regionHistory:false}],['gas',{gatheredClouds:true,liveEddies:false,regionHistory:false}],['live',{gatheredClouds:true,liveEddies:true,regionHistory:false}],['past',{gatheredClouds:true,liveEddies:true,regionHistory:true}]],use=(process.env.V??'old,gas,live,past').split(',');
 const look=(from:number[],to:number[],up=[0,0,1])=>{const f=to.map((x,i)=>x-from[i]!),n=Math.hypot(...f);for(let i=0;i<3;i++)f[i]!/=n;const a=up.reduce((q,x,i)=>q+x*f[i]!,0),u=up.map((x,i)=>x-a*f[i]!),m=Math.hypot(...u);for(let i=0;i<3;i++)u[i]!/=m;const r=[u[1]!*f[2]!-u[2]!*f[1]!,u[2]!*f[0]!-u[0]!*f[2]!,u[0]!*f[1]!-u[1]!*f[0]!];return mat3ToQuat(new Float32Array([...r,...u.map(x=>-x),...f.map(x=>-x)]));};
 const scenes=V.filter(v=>use.includes(v[0])).map(([k,p])=>{const c=generateProceduralSplats({...base,...p}).structureCtx;return{k,p,pc:1000*c.gas!.kpcPerUnit,L:c.hii!.clusters as any[]};});
 // By list order: the brightest region of every so many complexes, then every third fainter one. Nothing picked by look.
