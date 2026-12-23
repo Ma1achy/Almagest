@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { findScenario } from '../../src/photometric/presets';
+import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { evalYoungMidplaneZ } from '../../src/photometric/subsystems/galaxy-field';
+import { verticalAt } from '../../src/photometric/physics/gas/vertical';
+import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
+import { starLayers, starLayerFace, layerReach, youngHeight, LAYER_MAP } from '../../src/photometric/physics/stellar-layers';
+
+const mw = generateProceduralSplats(findScenario('milky_way')!.params as never).structureCtx;
+const spiral = generateProceduralSplats(PRESETS.spiral as never).structureCtx;
+
+describe('stars under 1 Gyr stand in the gas they were born from', () => {
+  it('has the molecular layer\'s height at every radius', () => {
+    for (const ctx of [mw, spiral]) {
+      const k = ctx.gas!.kpcPerUnit, h = youngHeight(ctx);
+      for (const kpc of [2, 4, 8, 12, 16]) {
+        const rms = h(kpc / k) * Math.PI / Math.sqrt(12) * k * 1000;
+        expect(Math.abs(rms / verticalAt(ctx.gas!.tables!.vertical, kpc).H2.rms - 1)).toBeLessThan(.02);
+      }
+      expect(h(16 / k)).toBeGreaterThan(2 * h(6 / k));
+    }
+  });
+
+  it('shares the dust mid-plane of the gas maps', () => {
+    for (const ctx of [mw, spiral]) {
+      const m = buildGasMaps(ctx.gas!, 64, 64), k = ctx.gas!.kpcPerUnit, n = 64;
+      let worst = 0;
+      for (let i = 0; i < 400; i++) {
+        const a = 5 + (i * 37) % 55, j = (i * 101) % n, r = m.rMin * Math.exp((a + .5) / n * m.lnSpan);
+        if (r > 3.4) continue;
+        // The maps' azimuth is counted from their rows' winding (params row w).
+        const u = Math.min(62.999, Math.max(0, (a + .5) / n * 64 - .5)), q = Math.floor(u);
+        const turn = m.params[16 + 8 * q + 3]! * (1 - u + q) + m.params[16 + 8 * (q + 1) + 3]! * (u - q);
+        const phi = turn + (j + .5) / n * 2 * Math.PI;
+        const z = starLayers(ctx, 1, () => [r * Math.cos(phi), r * Math.sin(phi)])[0]!;
+        worst = Math.max(worst, Math.abs(z - m.aux[4 * (a * n + j)]!) * k * 1000);
+      }
+      expect(worst).toBeLessThan(3);   // pc
+    }
+  });
+
+  it('keeps the planes within the bound the march tests, and the map within 3 pc of the rule', () => {
+    const half = 4, map = starLayerFace(mw, half), reach = layerReach(mw, half * Math.SQRT2), k = mw.gas!.kpcPerUnit;
+    const f = (h: number) => (h & 0x8000 ? -1 : 1) * ((h >> 10) & 31 ? 2 ** (((h >> 10) & 31) - 15) * (1 + (h & 1023) / 1024) : 2 ** -24 * (h & 1023));
+    for (let o = 0; o < 4000; o++) {
+      const i = (o * 7919) % LAYER_MAP ** 2, x = (i % LAYER_MAP + .5) * 2 * half / LAYER_MAP - half, y = (Math.floor(i / LAYER_MAP) + .5) * 2 * half / LAYER_MAP - half;
+      const z = evalYoungMidplaneZ(mw, Math.hypot(x, y), Math.atan2(y, x), x, y);
+      expect(Math.abs(z)).toBeLessThan(reach);
+      expect(Math.abs(f(map[4 * i]!) - z) * k * 1000).toBeLessThan(3);
+    }
+  });
+});

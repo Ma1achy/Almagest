@@ -244,7 +244,7 @@ export interface ClosureHost {
   halton: (i: number, b: number) => number;
 }
 export interface ClosureScene {
-  clip: GPUBuffer; emit: GPUBuffer; sampler: GPUSampler; peak: GPUBuffer; starMap: GPUTexture; mapSampler: GPUSampler; blue: GPUBuffer;
+  clip: GPUBuffer; emit: GPUBuffer; sampler: GPUSampler; peak: GPUBuffer; starMap: GPUTexture; starLayers: GPUTexture; mapSampler: GPUSampler; blue: GPUBuffer;
   /** Scratch planes for the part marched every frame. */
   nearPlanes: GPUTexture[];
   /** Scratch planes for the page shown before, while the new one fades in. */
@@ -259,7 +259,7 @@ export function closurePipes(dev: GPUDevice, host: ClosureHost) {
   const smp = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: V, sampler: { type: 'filtering' } });
   const out = (binding: number, format: GPUTextureFormat): GPUBindGroupLayoutEntry => ({ binding, visibility: V, storageTexture: { access: 'write-only', format, viewDimension: '2d-array' } });
   const buildL = dev.createBindGroupLayout({ label: 'closure build', entries: [buf(0, 'uniform'), buf(1, 'uniform'), buf(6, 'read-only-storage'), smp(9), buf(10, 'read-only-storage'),
-    out(12, 'r32float'), out(30, 'rgba16float'), tex(20, '2d-array'), smp(21), buf(26, 'uniform'), buf(31, 'uniform'), tex(32, '3d')] });
+    out(12, 'r32float'), out(30, 'rgba16float'), tex(20, '2d-array'), tex(33, '2d-array'), smp(21), buf(26, 'uniform'), buf(31, 'uniform'), tex(32, '3d')] });
   const uL = dev.createBindGroupLayout({ label: 'closure page', entries: [buf(2, 'uniform')] });
   const module = dev.createShaderModule({ code: host.code, label: 'closure march' });
   const constants = { DV_SEGMENTED: 1 };
@@ -325,7 +325,7 @@ export class ClosurePages {
         ...out.map((t, i): [number, GPUBindingResource] => [4 + i, t.createView()]), ...old.map((t, i): [number, GPUBindingResource] => [9 + i, t.createView()])]);
       const group2 = bg(uL, [[2, { buffer: u }]]);
       const build = (table: GPUTexture, d: GPUTexture, s: GPUTexture) => bg(buildL, [[0, { buffer: obs }], [1, { buffer: scene.clip }], [6, { buffer: scene.emit }], [9, scene.sampler], [10, { buffer: scene.peak }],
-        [12, d.createView(arr)], [30, s.createView(arr)], [20, scene.starMap.createView()], [21, scene.mapSampler], [26, { buffer: acc }], [31, { buffer: scene.blue }], [32, table.createView()]]);
+        [12, d.createView(arr)], [30, s.createView(arr)], [20, scene.starMap.createView()], [33, scene.starLayers.createView()], [21, scene.mapSampler], [26, { buffer: acc }], [31, { buffer: scene.blue }], [32, table.createView()]]);
       const p: Page = {
         camera: null, key: '', points: 0, tent: false, rows: [], pairs: 1, done: 0, lead: 0, need: [0, 0, 0, 0], plane: [0, 0, 1], cuts: CUTS, scale: 1, obs, acc, u, seg, dist,
         buildBg: null, stripBg: null, bind: (table) => { p.buildBg = build(table, dist, seg); p.stripBg = build(table, this.strip.dist, this.strip.seg); },

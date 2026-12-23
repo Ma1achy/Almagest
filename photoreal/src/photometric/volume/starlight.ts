@@ -22,6 +22,7 @@ import fieldSrc from '../../shaders/photometric/dust-field.wgsl?raw';
 import { VT_SAMPLER_WGSL } from './fill';
 import type { VtGasMaps } from './gas';
 import type { VtPlace } from './placement';
+import { starLayers } from '../physics/stellar-layers';
 import { half, youngClass, youngPolar, youngSources } from './young-map';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, Word, metaArchetype, metaComponent } from '../generated/abi';
 import { VolumeKind } from '../types';
@@ -251,7 +252,12 @@ export class Starlight {
     const young = dev.createBuffer({ label: 'starlight associations', size: n * BAKE[0] * BAKE[1] * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     if (catalogue) galaxies.forEach((g, s) => dev.queue.writeBuffer(young, s * BAKE[0] * BAKE[1] * 8,
       youngPolar(g.ctx.young ?? youngSources(catalogue.splats, catalogue.count, s, n, g.place), BAKE[0], BAKE[1], BAKE_R0, BAKE_LN)));
-    const temporary = () => { for (const x of [clips, young, sf, dust, stars, ...source, ...jobs]) x.destroy(); };
+    const layers = dev.createBuffer({ label: 'starlight layers', size: n * BAKE[0] * BAKE[1] * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    galaxies.forEach((g, s) => dev.queue.writeBuffer(layers, s * BAKE[0] * BAKE[1] * 16, starLayers(g.ctx, BAKE[0] * BAKE[1], i => {
+      const a = (i % BAKE[0] + .5) / BAKE[0] * 2 * Math.PI, r = BAKE_R0 * Math.exp(BAKE_LN * (Math.floor(i / BAKE[0]) + .5) / BAKE[1]);
+      return [r * Math.cos(a), r * Math.sin(a)];
+    })));
+    const temporary = () => { for (const x of [clips, young, layers, sf, dust, stars, ...source, ...jobs]) x.destroy(); };
     const began = performance.now(), stats = { ms: 0, slices: 0, longest: 0 };
     const run = async (pipe: GPUComputePipeline, bg: GPUBindGroup, count: [number, number, number]) => {
       const enc = dev.createCommandEncoder({ label: 'starlight fill' });
@@ -283,7 +289,7 @@ export class Starlight {
       const bakeBg = dev.createBindGroup({ layout: this.bake.getBindGroupLayout(0), entries: [
         { binding: 0, resource: { buffer: clips } }, { binding: 2, resource: { buffer: sf } }, { binding: 3, resource: job(first, s, 0, 0) }, { binding: 4, resource: { buffer: gas.params } },
         { binding: 5, resource: gas.maps.createView({ dimension: '2d-array' }) }, { binding: 6, resource: this.wrapV },
-        { binding: 7, resource: dust.createView() }, { binding: 8, resource: stars.createView() }, { binding: 15, resource: { buffer: young } }] });
+        { binding: 7, resource: dust.createView() }, { binding: 8, resource: stars.createView() }, { binding: 15, resource: { buffer: young } }, { binding: 16, resource: { buffer: layers } }] });
       rings.took(count, await run(this.bake, bakeBg, [BAKE[0] / 8, Math.ceil(count / 8), 1]));
       first += count;
     }

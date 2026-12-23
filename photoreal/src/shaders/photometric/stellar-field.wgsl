@@ -74,23 +74,18 @@ const SECH2: f32 = 1.4426950;
 struct DiscLight { thick: f32, old: f32, young: vec3f }
 
 // Disc populations: thick disc, thin disc over 1 Gyr, and in the thin young
-// layer the knots, the skirt and the stars of 100 Myr to 1 Gyr. The last stand
-// .29 as high as the older disc by their vertical speeds (Aumer & Binney 2009
-// at .4 and 5 Gyr, in that disc's own pull); the layer's .25.
-fn disc_density(p: vec3f, dz: f32, surf: vec4f) -> DiscLight {
+// layer the knots, the skirt and the stars of 100 Myr to 1 Gyr. `lay`: the
+// mid-planes of the gas and of the older disc, and that layer's height
+// (physics/stellar-layers.ts).
+fn disc_density(p: vec3f, dz: f32, surf: vec4f, lay: vec3f) -> DiscLight {
   let r = length(p.xy);
   let h = max(.01, clips[stellar_sys].disc.w);
-  var warp = 0.0;
-  let shape = clips[stellar_sys].shape;
-  if (r > 1.0 && shape.z != 0.0) {
-    let rw = r - 1.0;
-    warp = shape.z * 0.1 * (rw * rw) * ((p.y * cos(shape.w) - p.x * sin(shape.w)) / r);
-  }
-  let z = p.z - warp;
+  let z = p.z - lay.y;
   let thick = .423;
   let old = exp(-r/thick)*sheet(z, 2.15 * SECH2 * h, dz)/(6.283185*thick*thick);
-  if (abs(z) >= 8.*h+dz) { return DiscLight(old, 0., vec3f(0.)); }
-  return DiscLight(old, surf.x*sheet(z,.68*SECH2*h,dz), surf.yzw*sheet(z,.25*h,dz));
+  if (min(abs(z), abs(p.z - lay.x)) >= 8.*h+dz) { return DiscLight(old, 0., vec3f(0.)); }
+  let young = sheet(p.z - lay.x, lay.z, dz);
+  return DiscLight(old, surf.x*sheet(z,.68*SECH2*h,dz), surf.yzw*vec3f(young, young, sheet(z,lay.z,dz)));
 }
 
 fn bulge_scale() -> f32 { return max(.015, clips[stellar_sys].bulge.x / 1.678); }
@@ -156,9 +151,9 @@ fn halo_density(p: vec3f, voxel: f32) -> f32 {
 }
 
 // Band emissivity of the eight stellar populations at p.
-fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f) -> Light {
+fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f, lay: vec3f) -> Light {
   if (clips[stellar_sys].spheroid.w > 0.) { return l_zero(); }
-  let disc = disc_density(p, dz, surf);
+  let disc = disc_density(p, dz, surf, lay);
   var j = spectrum(4u) * disc.thick;
   if (disc.old > 0.) {
     j += spectrum(3u)*disc.old + spectrum(5u)*disc.young.x + spectrum(7u)*disc.young.y + spectrum(6u)*disc.young.z;

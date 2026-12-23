@@ -26,6 +26,8 @@
 
 @group(0) @binding(15) var<storage, read> young: array<vec2f>; // the young stars' light per unit area on the grid's rings (young-map.ts)
 
+@group(0) @binding(16) var<storage, read> layers: array<vec4f>; // where they stand (physics/stellar-layers.ts), one row of azimuths a ring
+
 // #import ./starlight-table.wgsl
 
 struct SfFill {
@@ -106,7 +108,7 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
     }
     let h = SF_HEIGHTS * row.x;
     let p = vec3f(xy, z);
-    let disc = disc_density(p, dz, surf);
+    let disc = disc_density(p, dz, surf, layers[(sys*u32(SFB.y) + g.y)*u32(SFB.x) + g.x].xyz);
     let stars = vec4f(
       dot(disc.young.xy, vec2f(share1.y, share1.w)),
       disc.old * share0.w + disc.young.z * share1.z,

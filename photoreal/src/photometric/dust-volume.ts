@@ -11,6 +11,7 @@ import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
 import { youngFace, youngSources } from './volume/young-map';
+import { LAYER_MAP, starLayerFace } from './physics/stellar-layers';
 import { stellarPattern, NEAR_ROWS, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
@@ -154,6 +155,8 @@ export class DustVolume {
    * over the galaxy box, SS_MAP texels a side, box-filtered mips.
    */
   private starMap: GPUTexture | null = null;
+  /** Where the disc's stars stand over the same box (physics/stellar-layers.ts). */
+  private starLayers: GPUTexture | null = null;
   private mapSampler: GPUSampler | null = null;
   /** The map must be refilled (its pattern or extent changed). */
   private mapDirty = true;
@@ -414,6 +417,8 @@ export class DustVolume {
     const mips = Math.log2(SS_MAP) + 1;
     this.starMap = device.createTexture({ label: 'star map', size: [SS_MAP, SS_MAP, 4], format: 'rgba16float', mipLevelCount: mips,
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+    this.starLayers = device.createTexture({ label: 'star layers', size: [LAYER_MAP, LAYER_MAP, 4], format: 'rgba16float',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.mapSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear',
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
     const src = device.createShaderModule({ code: shaders.source, label: 'stellar source' });
@@ -429,6 +434,9 @@ export class DustVolume {
         }
         for (let i = 0; i < this.starCount; i++) device.queue.writeBuffer(this.youngBuf, i * SS_MAP * SS_MAP * 8,
           youngFace(this.young[i] ?? new Float32Array(0), SS_MAP, this.starCount > 1 ? 8 : this.mapHalf));
+        const systems = this.pendingScene?.galaxies.filter(g => g.ctx.gas) ?? [];
+        for (let i = 0; i < this.starCount; i++) device.queue.writeTexture({ texture: this.starLayers!, origin: [0, 0, i] },
+          starLayerFace(systems[i]?.ctx ?? this.armContext, this.starCount > 1 ? 8 : this.mapHalf), { bytesPerRow: LAYER_MAP * 8 }, [LAYER_MAP, LAYER_MAP]);
         return device.createBindGroup({ layout: pipes.map.getBindGroupLayout(0), entries: [
           { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 2, resource: { buffer: this.youngBuf } }, { binding: 3, resource: level(0) }] });
       },
@@ -446,7 +454,7 @@ export class DustVolume {
       { binding: 9, visibility: C, sampler: { type: 'filtering' } },
       buf(6, 'read-only-storage'), buf(10, 'read-only-storage'),
       store(12), store(13), store(14),
-      tex(20, 'float', '2d-array'), { binding: 21, visibility: C, sampler: { type: 'filtering' } },
+      tex(20, 'float', '2d-array'), tex(33, 'float', '2d-array'), { binding: 21, visibility: C, sampler: { type: 'filtering' } },
       buf(26, 'uniform'),
       tex(27, 'unfilterable-float', '2d'), tex(28, 'unfilterable-float', '2d'), tex(29, 'unfilterable-float', '2d'),
       store(30), buf(31, 'uniform'),
@@ -665,7 +673,7 @@ export class DustVolume {
       const host = { code: this.closureCode.march, readCode: this.closureCode.read, marchLayout: this.marchLayout!, vtLayout: this.vt.layout, halton,
         light: (p: GPUComputePassEncoder, camera: CameraState) => this.lightTable(p, camera) };
       this.pages = new ClosurePages(dev, this.halfW, this.halfH, host,
-        { clip: this.clipBuf, emit: this.dustEmit!, sampler: this.sampler!, peak: this.starPeak!, starMap: this.starMap!, mapSampler: this.mapSampler!, blue: this.blue!, nearPlanes: this.mean, oldPlanes: this.half }, this.closurePipes ??= closurePipes(dev, host), this.closure);
+        { clip: this.clipBuf, emit: this.dustEmit!, sampler: this.sampler!, peak: this.starPeak!, starMap: this.starMap!, starLayers: this.starLayers!, mapSampler: this.mapSampler!, blue: this.blue!, nearPlanes: this.mean, oldPlanes: this.half }, this.closurePipes ??= closurePipes(dev, host), this.closure);
     }
     this.spectraBg = dev.createBindGroup({ layout: this.spectraLayout!, entries: [
       { binding: 0, resource: { buffer: obs } }, { binding: 1, resource: { buffer: this.clipBuf! } },
@@ -710,6 +718,7 @@ export class DustVolume {
       { binding: 6, resource: { buffer: emit } },
       { binding: 10, resource: { buffer: peak } },
       { binding: 20, resource: this.starMap!.createView() },
+      { binding: 33, resource: this.starLayers!.createView() },
       { binding: 21, resource: this.mapSampler! },
       { binding: 26, resource: { buffer: acc } },
       ...prev.map((t, i) => ({ binding: 27 + i, resource: t.createView() })),

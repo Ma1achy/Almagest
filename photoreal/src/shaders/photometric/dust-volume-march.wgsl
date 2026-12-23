@@ -38,6 +38,7 @@
 // the galaxy box (half-size clips[0].cfg.w), box-filtered mips.
 @group(0) @binding(20) var t_star: texture_2d_array<f32>;
 @group(0) @binding(21) var s_star: sampler;
+@group(0) @binding(33) var t_star_layers: texture_2d_array<f32>; // physics/stellar-layers.ts
 // Temporal accumulation (DustVolume.encode). jit.xyz = this frame's point
 // of the Halton(5, 2, 3) sequence (step, x, y in [0, 1)), rotated per texel by
 // dv_jitter; jit.w = weight of this frame in the running mean (1 for a
@@ -208,13 +209,13 @@ fn star_local(p: vec3f, fp: f32, world: vec3f) -> Light {
   let r = clips[stellar_sys].cfg.w;
   var surf = vec4f(0.0);
   let h = max(0.01, clips[stellar_sys].disc.w);
-  let rw = max(length(p.xy) - 1.0, 0.0);
-  let max_warp = abs(clips[stellar_sys].shape.z) * 0.1 * rw * rw;
-  if (abs(p.z) < 8.0 * h + fp + max_warp) {
+  var lay = vec3f(0.0, 0.0, 1.0);
+  if (abs(p.z) < 8.0 * h + fp + clips[stellar_sys].shape.z) {
     let uv = (p.xy / r + 1.0) * 0.5;
     if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
       let n = f32(textureDimensions(t_star).x);
       surf = textureSampleLevel(t_star, s_star, uv, i32(stellar_sys), log2(max(fp * n / (2.0 * r), 1.0)));
+      lay = textureSampleLevel(t_star_layers, s_star, uv, i32(stellar_sys), 0.0).xyz;
     }
   }
   // Young stars near the eye are drawn one by one (subsystems/near-groups.ts); the field keeps the rest.
@@ -227,7 +228,7 @@ fn star_local(p: vec3f, fp: f32, world: vec3f) -> Light {
       surf = vec4f(surf.x, surf.yz * keep.xy, surf.w);
     }
   }
-  return stellar_emissivity(p, fp, fp, surf);
+  return stellar_emissivity(p, fp, fp, surf, lay);
 }
 
 // Depth of the drawn bands against V. The column is always carried as tau_V;
@@ -1247,13 +1248,9 @@ fn ks_star_gap_outer(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, t
         if (!(t >= gt0[g] && t < gt1[g])) { continue; }
         if (clips[g].spheroid.w > 0.0) { continue; }
         let qt = local_position(g, eye + dir * t);
-        let qe = local_position(g, eye + dir * seg_end);
         let ug = vec3f(dot(dir, clips[g].lv[0].xyz), dot(dir, clips[g].lv[1].xyz), dot(dir, clips[g].lv[2].xyz));
         let h = max(0.01, clips[g].disc.w);
-        let r_max = max(length(qt.xy), length(qe.xy));
-        let rw = max(r_max - 1.0, 0.0);
-        let wmax = abs(clips[g].shape.z) * 0.1 * rw * rw;
-        let z_guard = wmax + 14.0 * h + 0.15;
+        let z_guard = clips[g].shape.z + 14.0 * h + 0.15;
         let halo = clips[g].halo;
         let r_halo = length(vec3f(qt.xy, qt.z / max(halo.y, 0.2))) / max(halo.x, 0.1);
         if (abs(qt.z) <= z_guard || r_halo < 0.6) { smooth_outer = false; break; }

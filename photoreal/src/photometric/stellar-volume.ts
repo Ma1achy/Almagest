@@ -1,3 +1,4 @@
+import { layerReach } from './physics/stellar-layers';
 import { ciottiSersicBn } from './subsystems/diffuse-stellar';
 import { BAR_Q } from './physics/stellar-bar';
 import { middleDepth, lightByAge, shapeOf } from './physics/stellar-ages';
@@ -62,7 +63,7 @@ export function stellarPattern(ctx?: GalaxyStructureContext, radius = Infinity) 
     Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q)),
     bulgeRe, p.bulgeFlat, index, p.bpPseudobulge ?? 0,
     n, 0, p.armWidth, p.thick,
-    ctx.wBar, p.seed % 1024, p.warpStrength ?? 0, (p.warpAngleDeg ?? 0) * Math.PI / 180,
+    ctx.wBar, p.seed % 1024, layerReach(ctx, radius), 0,
     ...bulge.slice(0, 3), Number(!!ctx.placedPopulations),
   ]);
   // Match the extended stellar envelope used by the heating quadrature.

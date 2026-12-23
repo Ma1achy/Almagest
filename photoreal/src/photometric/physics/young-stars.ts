@@ -25,8 +25,9 @@ import { KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from './galaxy-mode
 import { MYR_PER_KPC_PER_KMS } from './units';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
-import { evalDiscWarpZ, evalSpiralKinematics, type GalaxyStructureContext } from '../subsystems/galaxy-field';
+import { evalSpiralKinematics, evalYoungMidplaneZ, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { birthFactor } from '../subsystems/star-clusters';
+import { youngHeight } from './stellar-layers';
 
 export const GROUP_MIN = 1e3, GROUP_MAX = 1e5;
 const CLOUD_SPEED = 7.8, LEAVE_SPEED = 3, BIRTH_SIZE = .02;
@@ -57,6 +58,7 @@ export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; 
   const mean = GROUP_MIN * Math.log(GROUP_MAX / GROUP_MIN) / (1 - GROUP_MIN / GROUP_MAX);
   const n = Math.min(MOST, Math.ceil(formed / mean)), rows: number[] = [], stars: number[] = [], total = [0, 0];
   const normal = (id: number, j: number) => Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, id, j)))) * Math.cos(2 * Math.PI * random(seed, id, j + 1));
+  const height = youngHeight(ctx);
   let site = { r: 0, phi: 0 };
   // The kinematics' clock runs in steps of 20 Myr; without a rotation table its rates are per step already.
   const rate = ctx.potential?.table ? 20 / MYR_PER_KPC_PER_KMS : 1, speed = 20 / MYR_PER_KPC_PER_KMS / k;
@@ -87,9 +89,9 @@ export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; 
       const r = Math.abs(r0 + dr), phi = phase - ctx.winding * ahead / Math.max(r0, .02);
       const x = r * Math.cos(phi), y = r * Math.sin(phi), l = light * birthFactor(ctx, r0, x, y);
       rows.push(x, y, size, old ? 0 : l, old ? l : 0);
-      // The young layer's own height (stellar-field.wgsl disc_density: sech^2 of .25).
+      // The young layer's own height and mid-plane, as in the field (stellar-field.wgsl disc_density).
       const u = 2 * randF32(seed, STREAM_PHOTO_KNOTS, stars.length / 2, 90) - 1;
-      stars.push(6 + Math.log10(Math.max(1, age)), evalDiscWarpZ(ctx, r, phi) + .25 * Math.max(.01, ctx.params.thick) * Math.atanh(Math.max(-.999, Math.min(.999, u))));
+      stars.push(6 + Math.log10(Math.max(1, age)), evalYoungMidplaneZ(ctx, r, phi, x, y) + height(r) * Math.atanh(Math.max(-.999, Math.min(.999, u))));
       total[old ? 1 : 0]! += l;
     }
   }
