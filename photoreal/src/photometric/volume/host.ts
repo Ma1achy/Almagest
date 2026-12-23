@@ -71,7 +71,7 @@ export function vtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
   const t3 = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, texture: { viewDimension: '3d' } });
   return device.createBindGroupLayout({ label: 'vt group', entries: [
     ro(B.systems), ro(B.nodes), ro(B.prims), ro(B.tables), un(B.comp), un(B.frame),
-    t3(B.c1), t3(B.l0), t3(B.l1), t3(B.gamerLut),
+    t3(B.c1), t3(B.l0), t3(B.l1), t3(B.gamerLut), t3(B.stir),
     { binding: B.sampler, visibility: C, sampler: { type: 'filtering' } },
     { binding: B.stats, visibility: C, buffer: { type: 'storage' } },
     un(B.neb), un(B.nebFrame), un(B.dustIr),
@@ -256,7 +256,7 @@ export class VtHost {
     const lightRow = VT_FRAME_ROWS + VT_SYSTEM_ROWS * gals.length;
     const gasRow = lightRow + VT_LIGHT_ROWS * gals.length;
     const hiiRow = gasRow + VT_GAS_BLOCK_ROWS * gals.length;
-    const hii = hiiScene(gals.map(g => g.ctx), hiiRow);
+    const hii = hiiScene(gals.map((g, i) => ({ ctx: g.ctx, kept: gas.layers[i]!.kept })), hiiRow);
     const tables = new Float32Array(4 * hiiRow + hii.rows.length);
     tables.set(hii.rows, 4 * hiiRow);
     const prims: VtPrimSource[][] = [];
@@ -508,7 +508,7 @@ export class VtHost {
       { binding: B.dustIr, resource: { buffer: this.dustIr } },
       { binding: B.gas, resource: (sc?.gas.maps ?? this.flatMaps).createView({ dimension: '2d-array' }) },
       { binding: B.gasSampler, resource: this.gasSampler },
-      { binding: B.hii, resource: this.hii.atlas.createView({ dimension: '2d-array' }) },
+      { binding: B.hii, resource: this.hii.atlas.createView({ dimension: '2d-array' }) }, { binding: B.stir, resource: this.hii.stir.createView({ dimension: '3d' }) },
     ] });
     if (sc) sc.bg = bg;
     return bg;

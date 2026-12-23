@@ -11,7 +11,7 @@
 //                                       `fine` but not at `coarse` (unit mean;
 //                                       F(fp) = band(fp, l) band(l, inf))
 //   dust_s2_band(world, fine, coarse)   their log-density variance
-//   H-alpha (both j_gas channels and aux.y) uses units of 10^41 erg/s
+//   H-alpha (both j_gas channels) uses units of 10^41 erg/s
 //   to fit f32. Apply the scale in the host flux conversion.
 //   gas_emission(world, footprint)      (j_gas smooth, j_gas residual,
 //                                       j_young smooth, j_young residual)
@@ -30,9 +30,9 @@
 //                                   (x radial, y azimuth): tau_V of H2, cold
 //                                   HI, warm HI, lifted
 //   fn gas_aux(i: vec2i) -> vec4f   same grid: x mid-plane z (scene units),
-//                                   y face-on H-alpha of star formation
-//                                   (10^41 erg/s per scene unit^2), z young-star
-//                                   weight (unit integral, per scene unit^2),
+//                                   y source of the diffuse ionised
+//                                   layer, z young-star weight (both unit
+//                                   integral, per scene unit^2),
 //                                   w clumped molecular tau_V (face-on)
 //   fn gas_cloud(i: i32) -> vec4f   row i of the named-cloud buffer (named-clouds.ts,
 //                                   gas-maps.ts packClouds): 4 rows per cloud, count
@@ -54,7 +54,7 @@ struct GasMapParams {
   // Per radial row: [2 k] rms heights of H2, cold HI, warm HI; [2 k + 1]
   // their log-density variance ln(1 + b^2 M^2), and the lifted gas's.
   rows: array<vec4f, 128>,  // [2 k].w: arm phase (rad) of the rows' frame
-  clouds: vec4f,    // x named clouds in gas_cloud
+  clouds: vec4f,    // x named clouds in gas_cloud, y H-alpha of the disc (10^41 erg/s)
 }
 
 fn gas_bilinear_map(u: f32, v: f32) -> vec4f {
@@ -139,8 +139,8 @@ fn dust_phases(p: vec3f) -> DustPhases {
   var res: DustPhases;
   res.rho = vec4f(m.xyz * layer, m.w * exp(-abs(dz) / he) / (2.0 * he)) * b;
   res.variance = gas_row(u, 1);
-  res.hii = aux.y * (1.0 - u_gas.misc.w) * g.x * edge;
-  res.dig = aux.y * u_gas.misc.w * edge * exp(-abs(dz) / hd) / (2.0 * hd);
+  res.hii = aux.z * u_gas.clouds.y * (1.0 - u_gas.misc.w) * g.x * edge;
+  res.dig = aux.y * u_gas.clouds.y * u_gas.misc.w * edge * exp(-abs(dz) / hd) / (2.0 * hd);
   res.young = aux.z * g.x * edge;
   res.clumped = aux.w * layer.x * b;
   return res;

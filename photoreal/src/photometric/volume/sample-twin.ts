@@ -281,8 +281,8 @@ export class VtTwin {
     return a.map((v, c) => mix(v, b[c]!, x - i)) as V4;
   }
   /** vt_gas_direct: amplitudes per phase, clumped H2 and d at local pl, footprint fpl (local). */
-  gasDirect(sys: number, pl: V3, fpl: number): { a: V4; clumped: number; d: number; young: number } {
-    const g = { a: [0, 0, 0, 0] as V4, clumped: 0, d: 0, young: 0 };
+  gasDirect(sys: number, pl: V3, fpl: number): { a: V4; clumped: number; d: number; young: number; dig: number } {
+    const g = { a: [0, 0, 0, 0] as V4, clumped: 0, d: 0, young: 0, dig: 0 };
     const r0 = this.sysU(sys, VtSystemFloat.tables) + VtSysRow.comps;
     const tu = new Uint32Array(this.tree.tables.buffer, this.tree.tables.byteOffset, this.tree.tables.length);
     const nc = Math.min(tu[4 * (r0 + 4) + 3]!, VT_MAX_COMP);
@@ -310,6 +310,7 @@ export class VtTwin {
       for (let ch = 0; ch < 4; ch++) g.a[ch] = g.a[ch]! + map[ch]! * edge;
       g.clumped += aux[3] * edge;
       g.young += aux[2] * edge * geo[0] ** 2;
+      g.dig += aux[1] * edge * geo[0] ** 2;
       if (info[1]! & 1) g.d = (q[2] - aux[0]) / geo[0];
     }
     return g;
@@ -524,7 +525,7 @@ export class VtTwin {
         if (mask & VT_NEB) {
           const l3 = lw ** 3;
           x.neb[0] += gd.young * VtTwin.gauss(d, h[0]) * l3;
-          x.neb[1] += gd.young * VtTwin.expp(d, hs.dig) * l3;
+          x.neb[1] += gd.dig * VtTwin.expp(d, hs.dig) * l3;
         }
       }
       if ((mask & VT_LIGHT) && k === 0) {

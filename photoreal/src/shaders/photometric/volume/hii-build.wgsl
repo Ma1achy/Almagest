@@ -9,7 +9,7 @@ struct HiiJob {
   peak: f32, tau_h: f32, open_x: f32, level: u32,
   n: u32, sys: u32, row_words: u32, giant_peak: f32,
   giant: vec4f,                    // its complex's giant cloud: centre from the star, sigma (pc)
-  wide: f32, drawn: f32, _p0: f32, _p1: f32,
+  wide: f32, _pw: f32, _p0: f32, _p1: f32,
 }
 @group(0) @binding(0) var<uniform> job: HiiJob;
 @group(0) @binding(1) var<storage, read_write> work: array<f32>;
@@ -24,7 +24,8 @@ const HB_RMIN: f32 = 0.05;
 const HB_A: f32 = 7.61e-7;         // alphaB pc^3 / 1e49
 const HB_CII: f32 = 11.659;        // pc / Myr
 const HB_FLASH: f32 = 3068.0;
-const HB_OPEN_K: f32 = -4.0;
+const HB_FILL: f32 = 1.1;
+const HB_REACH: f32 = 2.6;
 const HB_WORK0: u32 = 49152u;      // 32 x 32 x 48
 
 fn hb_oct(u: vec2f) -> vec3f {
@@ -57,9 +58,7 @@ fn hb_gas(d: vec3f, r: f32, width: f32) -> f32 {
   let b = d * r - job.giant.xyz;
   let bb = dot(b, b);
   let clouds = job.peak * exp(-0.5 * min(dot(o, o), 80.0)) + job.giant_peak * max(exp(-4.5 * bb / (job.wide * job.wide)) - 0.011109, 0.0) / 0.988891;
-  let rest = max(1.0 - bb / (job.wide * job.wide), 0.0);
-  let kept = 1.0 - job.drawn * rest * rest;
-  return vt_dust_field(vt_sys_row, pl, fpl) * (disc / job.pc * kept + clouds) / job.tau_h;
+  return vt_dust_field(vt_sys_row, pl, fpl) * (disc / job.pc + clouds) / job.tau_h;
 }
 fn hb_edge(s: u32, steps: u32) -> f32 { return HB_RMIN * exp(f32(s) / f32(steps) * log(job.r_max / HB_RMIN)); }
 fn hb_outflow(x: f32) -> f32 {
@@ -170,7 +169,8 @@ fn hb_mean(@builtin(local_invocation_index) li: u32) {
   }
 }
 
-fn hb_front(i: vec2u) -> u32 { return HB_WORK0 + 8u * (i.x + job.n * i.y); }
+// Front, how it stopped, mean radius of use, share used, column; then the same after hb_fill.
+fn hb_front(i: vec2u) -> u32 { return HB_WORK0 + 10u * (i.x + job.n * i.y); }
 @compute @workgroup_size(8, 8)
 fn hb_march(@builtin(global_invocation_id) id: vec3u) {
   vt_load(job.sys);
@@ -186,38 +186,40 @@ fn hb_march(@builtin(global_invocation_id) id: vec3u) {
     let r = sqrt(e0 * e1);
     hb_advance(&q, hb_gas(d, r, width * r), e0, e1, c, mean_r, state[1].y, qh);
   }
-  let m = select(0.75, q.m1 / max(q.used, 1e-20) / q.r, q.used > 0.0);
-  if (q.hit == 0u) { q.r = m * q.r / job.open_x; }
+  var m = select(0.75, q.m1 / max(q.used, 1e-20) / q.r, q.used > 0.0);
+  if (q.hit == 0u) {
+    q.r = m * q.r / job.open_x;
+    m = job.open_x;
+  }
   let o = hb_front(id.xy);
-  work[o] = min(q.r, 0.85 * job.r_max);
+  let cap = min(HB_REACH * mean_r, 0.85 * job.r_max);
+  work[o] = q.r / pow(1.0 + pow(q.r / cap, 4.0), 0.25);
   work[o + 1u] = f32(q.hit);
   work[o + 2u] = m;
   work[o + 3u] = select(min(q.used, 1.0), 1.0, q.hit == 1u || q.thin >= 1.0);
-  work[o + 4u] = q.col;
+  work[o + 4u] = q.col * pow(work[o] / q.r, 3.0);
 }
 
-// Light scattered and re-emitted inside the region fills narrow shadows: each
-// direction takes the middle front of its 3 x 3 patch (front.ts).
+// Light scattered and re-emitted inside the region fills narrow shadows:
+// neighbouring directions share their fronts (front.ts).
 @compute @workgroup_size(8, 8)
 fn hb_fill(@builtin(global_invocation_id) id: vec3u) {
-  var r: array<f32, 9>;
-  var at: array<u32, 9>;
-  for (var k = 0; k < 9; k++) {
-    let o = hb_front(hb_wrap(vec2i(id.xy) + vec2i(k % 3, k / 3) - 1, i32(job.n)));
-    let v = work[o];
-    var j = k;
-    while (j > 0) {
-      if (!(r[j - 1] > v || (r[j - 1] == v && at[j - 1] > o))) { break; }
-      r[j] = r[j - 1];
-      at[j] = at[j - 1];
-      j -= 1;
-    }
-    r[j] = v;
-    at[j] = o;
+  var sum = array<f32, 5>(0.0, 0.0, 0.0, 0.0, 0.0);
+  var ws = 0.0;
+  for (var k = 0; k < 25; k++) {
+    let q = vec2i(k % 5, k / 5) - 2;
+    let o = hb_front(hb_wrap(vec2i(id.xy) + q, i32(job.n)));
+    let w = exp(-0.5 * f32(q.x * q.x + q.y * q.y) / (HB_FILL * HB_FILL));
+    sum[0] += w * log(work[o]);
+    sum[1] += w * select(0.0, 1.0, work[o + 1u] == 1.0);
+    sum[2] += w * work[o + 2u];
+    sum[3] += w * work[o + 3u];
+    sum[4] += w * work[o + 4u];
+    ws += w;
   }
-  work[hb_front(id.xy) + 5u] = f32((at[4] - HB_WORK0) / 8u);
+  let o = hb_front(id.xy);
+  for (var c = 0u; c < 5u; c++) { work[o + 5u + c] = sum[c] / ws; }
 }
-fn hb_from(i: vec2u) -> u32 { return HB_WORK0 + 8u * u32(work[hb_front(i) + 5u]); }
 
 fn hb_solve(m: f32) -> f32 {
   var lo = -30.0;
@@ -236,22 +238,22 @@ fn hb_solve(m: f32) -> f32 {
 }
 // Offset of map level l in the packed data, floats.
 fn hb_levels(l: u32) -> u32 {
-  var o = HB_WORK0 + 8u * job.n * job.n;
+  var o = HB_WORK0 + 10u * job.n * job.n;
   for (var i = 0u; i < l; i++) { o += 8u * (job.n >> i) * (job.n >> i); }
   return o;
 }
-fn hb_ln(p: vec2i) -> f32 { return log(work[hb_from(hb_wrap(p, i32(job.n)))]); }
+fn hb_ln(p: vec2i) -> f32 { return work[hb_front(hb_wrap(p, i32(job.n))) + 5u]; }
 @compute @workgroup_size(8, 8)
 fn hb_shape(@builtin(global_invocation_id) id: vec3u) {
-  let o = hb_from(id.xy);
+  let o = hb_front(id.xy);
   let p = vec2i(id.xy);
-  let r = work[o];
-  let kind = u32(work[o + 1u]);
+  let r = exp(work[o + 5u]);
+  let shut = work[o + 6u];
+  let col = work[o + 9u];
   let h2 = 12.566371 * hb_share(id.xy, job.n);
   let lap = (hb_ln(p - vec2i(1, 0)) + hb_ln(p + vec2i(1, 0)) + hb_ln(p - vec2i(0, 1)) + hb_ln(p + vec2i(0, 1)) - 4.0 * log(r)) / h2;
   let convex = clamp(0.5 * lap - 1.0, 0.0, 0.5 / sqrt(h2));
-  var k = HB_OPEN_K;
-  if (kind == 1u) { k = 1.0 + convex / 0.12; } else if (kind == 2u) { k = hb_solve(work[o + 2u]); }
+  let k = mix(hb_solve(work[o + 7u]), 1.0 + convex / 0.12, shut);
   let mean_r = state[0].x;
   let here = state[1].y * pow(r / mean_r, -1.5);
   let energy = 28.0 * pow(job.q49 / state[1].z, 0.2) * pow(job.age, 0.6);
@@ -259,18 +261,18 @@ fn hb_shape(@builtin(global_invocation_id) id: vec3u) {
   let leak = job.age / 0.5;
   let wind = select(push + (energy - push) * exp(-leak * leak), energy, energy <= push);
   let w = min(0.8, wind / r);
-  let inside = min(work[o + 4u], here * r * r * r / 3.0 * (1.0 - w * w * w));
-  let swept = select(0.0, (work[o + 4u] - inside) / (r * r), kind == 1u);
+  let inside = min(col, here * r * r * r / 3.0 * (1.0 - w * w * w));
+  let swept = (col - inside) / (r * r);
   let wall = min(0.3 * r, max(swept / (here * 20.8), 1e-3 * r));
   let l = hb_levels(0u) + 8u * (id.x + job.n * id.y);
   work[l] = log(r / mean_r);
   work[l + 1u] = 0.0;
   work[l + 2u] = k;
   work[l + 3u] = w;
-  work[l + 4u] = work[o + 3u];
+  work[l + 4u] = work[o + 8u];
   work[l + 5u] = log(swept + 1e-3);
   work[l + 6u] = wall / r;
-  work[l + 7u] = select(0.0, 1.0, kind == 1u);
+  work[l + 7u] = shut;
 }
 
 @compute @workgroup_size(8, 8)

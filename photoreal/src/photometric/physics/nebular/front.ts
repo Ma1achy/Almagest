@@ -185,6 +185,8 @@ const V_FLASH = 3e8;
 const WALL_SIGMA = 2.5e5;
 /** Outward fade of an open side, e-folds from the star to the end of the map: 0.02 of the light per volume is left there. */
 const OPEN_K = -4;
+/** Width (map texels) over which neighbouring directions share a front, and the longest front over the mean one [A]. */
+const FILL = 1.1, REACH = 2.6;
 /** Thickness of gas boiling off a convex wall: 0.12 of the radius of curvature (Henney+2005 [R]). */
 const CONVEX = 0.12;
 
@@ -250,13 +252,27 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
   const V0 = shellVolume(OPEN_K, 0), x0 = (1 - 3 * V0) / OPEN_K / V0;
   for (let t = 0; t < N; t++) if (!kind[t]) out.R[t] = out.K[t]! * out.R[t]! / x0;
   // Light scattered and re-emitted inside the region reaches round a clump and fills its shadow within a few of its
-  // own widths, so one narrow ray cannot stand alone: each direction takes the middle front of its 3 x 3 patch.
-  const from = Uint32Array.from({ length: N }, (_, t) => {
-    const near: number[] = [];
-    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const [i, j] = octWrap(t % n + a, Math.floor(t / n) + b, n); near.push(i + n * j); }
-    return near.sort((a, b) => out.R[a]! - out.R[b]! || a - b)[4]!;
-  });
-  for (const a of [out.R, out.K, out.absorbed, out.closed, kind]) a.set(a.slice().map((_, t) => a[from[t]!]!));
+  // own widths, so one narrow ray cannot stand alone: directions share their neighbours' fronts over FILL texels.
+  // A front also fades out toward the end of the map instead of being cut there.
+  const cap = Math.min(REACH * meanR, 0.85 * src.rMax), col = new Float32Array(N);
+  for (let t = 0; t < N; t++) {
+    const R = out.R[t]! / (1 + (out.R[t]! / cap) ** 4) ** 0.25;
+    for (let s = 0; s < steps && edge[s]! < R; s++) col[t]! += gas[t * steps + s]! * (Math.min(R, edge[s + 1]!) ** 3 - edge[s]! ** 3) / 3;
+    out.R[t] = Math.log(R);
+    if (!kind[t]) out.K[t] = x0;
+  }
+  for (const a of [out.R, out.K, out.absorbed, out.closed, col]) {
+    const was = a.slice();
+    for (let t = 0; t < N; t++) {
+      let sum = 0, w = 0;
+      for (let b = -2; b <= 2; b++) for (let c = -2; c <= 2; c++) {
+        const [i, j] = octWrap(t % n + b, Math.floor(t / n) + c, n), g = Math.exp(-0.5 * (b * b + c * c) / FILL ** 2);
+        sum += g * was[i + n * j]!; w += g;
+      }
+      a[t] = sum / w;
+    }
+  }
+  for (let t = 0; t < N; t++) { out.R[t] = Math.exp(out.R[t]!); }
   // Glow thickness. Behind a wall: from the curvature of the front there
   // (convex toward the star = thin and bright). Elsewhere: match the mean
   // radius of the absorbing gas.
@@ -268,17 +284,15 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
     const lap = (at(i - 1, j) + at(i + 1, j) + at(i, j - 1) + at(i, j + 1) - 4 * at(i, j)) / h2;
     // Mean curvature of r = R(Omega): (lap ln R / 2 - 1) / R for small slopes.
     const convex = Math.max(0, Math.min(lap / 2 - 1, 0.5 / Math.sqrt(h2)));
-    const x = kind[t] === 1 ? 1 + convex / CONVEX : kind[t] === 2 ? solveMean(out.K[t]!) : OPEN_K;
+    const thin = solveMean(out.K[t]!), x = thin + out.closed[t]! * (1 + convex / CONVEX - thin);
     // Wind hollow. Leaking: push against the sector's own warm pressure,
     // nII ~ R^-1.5, so radius ~ R^(3/4). Never more than 0.8 of the front.
     const local = out.nII * (R / meanR) ** -1.5;
     out.w[t] = Math.min(0.8, windRadius(src.q, nAround, local, src.ageMyr) / R);
     out.K[t] = x;
     // Swept wall: everything that was inside the front and is not ionised gas now.
-    let col = 0;
-    for (let s = 0; s < steps && edge[s]! < R; s++) col += gas[from[t]! * steps + s]! * (Math.min(R, edge[s + 1]!) ** 3 - edge[s]! ** 3) / 3;
-    const inside = Math.min(col, local * R ** 3 / 3 * (1 - out.w[t]! ** 3));
-    out.swept[t] = kind[t] === 1 ? (col - inside) / (R * R) * PC_CM : 0;
+    const inside = Math.min(col[t]!, local * R ** 3 / 3 * (1 - out.w[t]! ** 3));
+    out.swept[t] = (col[t]! - inside) / (R * R) * PC_CM;
     const nWall = local * (C_II / WALL_SIGMA) ** 2;
     out.wall[t] = Math.min(0.3 * R, Math.max(out.swept[t]! / nWall / PC_CM, 1e-3 * R));
   }

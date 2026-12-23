@@ -51,7 +51,7 @@ describe('VolumeSampler v1 layout', () => {
       expect(v.group).toBe(VT_GROUP);
       bound.set(v.name, v.binding);
     }
-    const names: Record<Exclude<keyof typeof VT_BINDINGS, 'hii'>, string> = {
+    const names: Record<Exclude<keyof typeof VT_BINDINGS, 'hii' | 'stir'>, string> = {
       systems: 'vt_systems', nodes: 'vt_nodes', prims: 'vt_prims_buf', tables: 'vt_tables', ssp: 'vt_ssp',
       frame: 'vt_frame', c1: 't_c1', s0: 't_s0', s1: 't_s1', s2: 't_s2', l0: 't_l0', l1: 't_l1',
       sampler: 's_vt', gamerLut: 't_gamer_lut', stats: 'vt_stats', s3: 't_s3',

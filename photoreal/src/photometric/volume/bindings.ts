@@ -13,6 +13,8 @@ export const VT_BINDINGS = {
   dustIr: 21, gas: 22, gasSampler: 23,
   /** H II front maps (hii-march.wgsl): 2d-array of two rgba16float layers. */
   hii: 24,
+  /** Stirring of ionised gas (physics/nebular/stir.ts): periodic 64^3 displacement tile. */
+  stir: 25,
 } as const;
 
 /** Atlas formats per channel group. C1 holds halo-only r16float; S2 is [M/H] (amendment A1). */
