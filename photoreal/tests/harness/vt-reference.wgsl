@@ -158,8 +158,12 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     // Rays start at the Sun (sunRays); prims.ts measures the beam from SUN_POSITION when the cavity is on.
     let beam = select(1e20, tan(radians(2.0)) * distance(cen.xyz, o), r_cfg[9].w > 0.0);
     let coarse = max(fine, min(2.0 * smax, beam));
-    let pair = dust_pair(dust_point(p, p.z - cen.z), vec2f(fine, coarse));
-    let detail = pair.x / max(pair.y, 1e-3);
+    var detail = 0.0;
+    for (var i = -1; i <= 1; i++) {
+      let at = p + f32(i) * 1.2247449 / sqrt(vv) * dir;
+      let pair = dust_pair(dust_point(at, at.z - cen.z), vec2f(fine, coarse));
+      detail += pair.x / max(pair.y, 1e-3) / 3.0;
+    }
     local += cen.w / (6.283185307 * sprod) * exp(-0.5 * q) / sqrt(vv) * detail;
   }
   // Gas-map named clouds (dust_clouds): Gaussian ellipsoids broadened by

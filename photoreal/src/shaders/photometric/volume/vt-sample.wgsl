@@ -192,6 +192,21 @@ fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
 }
 
 // Layer heights at a local point (local units): H2, cold, warm, lifted; and DIG.
+// Structure of a named cloud's column over its smooth mean. The column runs
+// through the whole cloud, so it averages three places along the ray, at 0 and
+// +-1.22 sigma (`along`: 1 sigma of path): equal weights, right to third order
+// for a Gaussian. One place alone is a cut through the pattern, and drew its
+// thin walls as black threads. Twin: VtTwin.cloudDetail.
+fn vt_cloud_detail(pl: vec3f, along: vec3f, z: f32, fp: vec2f) -> f32 {
+  var sum = 0.0;
+  for (var i = -1; i <= 1; i++) {
+    let p = pl + f32(i) * 1.2247449 * along;
+    let pair = dust_pair(dust_point(p, p.z - z), fp);
+    sum += pair.x / max(pair.y, 1e-3);
+  }
+  return sum / 3.0;
+}
+
 struct VtHeights { h: vec4f, dig: f32 }
 fn vt_heights(pl: vec3f) -> VtHeights {
   let g = vt_tables[vt_sys_row + 13u];
@@ -561,8 +576,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) -> u3
       if (kind == VT_PRIM_CLOUD) {
         let fine = max(fp, 0.02 * s_big);
         let coarse = max(fine, min(2.0 * s_big, q.params.y));
-        let pair = dust_pair(dust_point(pl, pl.z - q.centre.z), vec2f(fine, coarse));
-        detail = pair.x / max(pair.y, 1e-3);
+        detail = vt_cloud_detail(pl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse));
       }
       let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
       var j = (*hits).n;
@@ -1010,8 +1024,7 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
       if (kind == VT_PRIM_CLOUD) {
         let fine = max(fp, 0.02 * s_big);
         let coarse = max(fine, min(2.0 * s_big, q.params.y));
-        let pair = dust_pair(dust_point(pl, pl.z - q.centre.z), vec2f(fine, coarse));
-        detail = pair.x / max(pair.y, 1e-3);
+        detail = vt_cloud_detail(pl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse));
       }
       let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
       var j = (*hits).n;
