@@ -162,18 +162,28 @@ fn gamer_resolve(width: f32) -> f32 {
 
 // The largest eddies follow the layer's height, close to a straight line in
 // radius (drive: shape.zw). Octaves wider than they are drop out and the rest
-// take their variance (gamer_norm): the same turbulence, driven at a smaller
-// size. Twin: gamerDrive in gamer.ts.
+// take their variance: the same turbulence, driven at a smaller size.
+// Twin: gamerDrive in gamer.ts.
 fn gamer_drive(b: u32, r: f32, drive: vec2f, frequency: f32) -> f32 {
   if (b > 0u || r >= drive.x) { return 1.0; }
-  return 1.0 - smoothstep(1.0, 2.0, 1.0 / (max(mix(drive.y, 1.0, r / drive.x), 0.125) * frequency));
+  return 1.0 - smoothstep(1.0, 2.0, 1.0 / (max(mix(drive.y, 1.0, r / drive.x), 0.25) * frequency));
 }
 
-fn gamer_norm(b: u32, driven: f32, octave_rms: f32) -> f32 { return select(1.0, 1.0 / (octave_rms * sqrt(driven)), b == 0u); }
+// A band's four octaves make two sums, 0 and 3, 1 and 2 (gamer.ts GAMER_PAIR). The
+// density peaks where both are 0, which is on lines; one sum alone is 0 on closed
+// surfaces, and its columns are nets with round holes. The variance in each sum's
+// octaves (driven) divides it. Returns the pair's length and rms unresolved sigma.
+fn gamer_pair(sums: vec2f, unresolved: vec2f, driven: vec2f, octave_rms: f32) -> vec2f {
+  return vec2f(sqrt(dot(sums * sums, 1.0 / driven)) / octave_rms, min(1.0, sqrt(0.5 * dot(unresolved, 1.0 / driven))));
+}
 
 // Length of path one read stands for (scene units), 0 for a point. An octave of
-// period p keeps p / (p + depth) of its variance in a mean over that path and
-// the rest counts as unresolved, so walls seen in projection are soft.
+// period p keeps (1 + depth / p)^-0.2 of its variance in that read and the rest
+// counts as unresolved. A mean of the noise itself would keep 1 / (1 + depth / p),
+// but the density peaks on thin lines, and a column of it stays rough: with 0.2 the
+// 16 largest clouds have rms 0.05 0.10 0.16 of ln column at 1-2, 2-4 and 4-8 pc,
+// Ophiuchus (Planck) 0.09 0.11 0.14.
+const GAMER_PATH: f32 = -0.1;
 var<private> gamer_depth: f32 = 0.0;
 
 // The local shell and measured clouds need two conditional means at
@@ -188,29 +198,29 @@ struct GamerBand {
 
 fn gamer_band(q: vec3f, fp: vec2f, stretch: f32, b: u32, f0: f32) -> GamerBand {
   let scale = u_dust_field.scale;
-  var sum = vec2f(0);
-  var unresolved = vec2f(0);
-  var driven = 0.0;
+  var sum = array<vec2f, 2>();
+  var unresolved = array<vec2f, 2>();
+  var driven = vec2f(0);
   var frequency = f0;
   var resolved = vec2<bool>(false);
   for (var j = 0u; j < 4u; j++) {
     let k = 4u * b + j;
+    let h = (j ^ (j >> 1u)) & 1u;
     let ak = u_dust_field.amp[b][j] * gamer_drive(b, length(q.xy) * scale.x, u_dust_field.shape.zw, frequency);
-    driven += ak * ak;
+    driven[h] += ak * ak;
     let width = fp * stretch * frequency;
-    let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y)) * inverseSqrt(1.0 + gamer_depth / scale.x * frequency);
-    unresolved += (1.0 - w * w) * ak * ak;
+    let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y)) * pow(1.0 + gamer_depth / scale.x * frequency, GAMER_PATH);
+    unresolved[h] += (1.0 - w * w) * ak * ak;
     if (w.x > 0.0) {
       resolved.x = true;
       resolved.y = resolved.y || w.y > 0.;
-      sum += w * ak * gamer_noise(GAMER_ROT[k] * (q * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz);
+      sum[h] += w * ak * gamer_noise(GAMER_ROT[k] * (q * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz);
     }
     frequency *= scale.y * GAMER_LAC[k];
   }
-  let norm = gamer_norm(b, driven, u_dust_field.gamer.y);
-  sum *= norm;
-  let sigma = min(vec2f(1), sqrt(unresolved) * u_dust_field.gamer.y * norm);
-  return GamerBand(vec2f(sum.x,sigma.x), vec2f(sum.y,sigma.y), select(-1., frequency, resolved.x), resolved.y);
+  let rms = u_dust_field.gamer.y;
+  return GamerBand(gamer_pair(vec2f(sum[0].x, sum[1].x), vec2f(unresolved[0].x, unresolved[1].x), driven, rms),
+    gamer_pair(vec2f(sum[0].y, sum[1].y), vec2f(unresolved[0].y, unresolved[1].y), driven, rms), select(-1., frequency, resolved.x), resolved.y);
 }
 
 // Per-band (z_r, sigma_u) for the parity spec: band b at a world point.
@@ -228,11 +238,9 @@ fn gamer_sum(world: vec3f, footprint: f32, b: u32) -> vec2f {
 // host sampler repeats.
 const GAMER_LUT_N: f32 = 64.0;
 const GAMER_LUT_NA: f32 = 4.0;
-// One LUT slice per band, baked at that band's filament power.
-// The first band peaks off its noise's zero surfaces, which close round cells (gamer.ts topLevel).
-const GAMER_TOP_LEVEL: f32 = 0.7;
+// One LUT slice per band, baked at that band's filament power and floor.
 fn gamer_phi(zs: vec2f, band: u32) -> f32 {
-  let u = sqrt(min(abs(zs.x + select(0.0, GAMER_TOP_LEVEL, band == 0u)), 8.0) / 8.0);
+  let u = sqrt(min(zs.x, 8.0) / 8.0);
   let w = (f32(band) + 0.5) / GAMER_LUT_NA;
   // Rows sit at sigma_u = j / (N - 1), so sigma_u maps to texel centres exactly.
   let v = (clamp(zs.y, 0.0, 1.0) * (GAMER_LUT_N - 1.0) + 0.5) / GAMER_LUT_N;

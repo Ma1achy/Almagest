@@ -50,8 +50,7 @@ const SOUND = { H2: .19, HIcold: .8, HIwarm: 7.2 } as const;
  * contrast over the cold gas's, which the turbulent field has (rms 5.9; b M =
  * 6.1): isothermal turbulence has an rms of b M in both, so the contrast is
  * the ratio of their Mach numbers, taken at 0.6 R25 (0.13 to 0.22 over a disc).
- * The molecular gas outside clouds, seen only on scales above 1.3 kpc
- * (diffuseH2, Pety+2013), takes the same share (assumed).
+ * The molecular gas is colder still (0.2 km/s), so it has none.
  */
 export const CALM = 1 - dispersionHI(.6) / SOUND.HIwarm / (p.sigmaCold / SOUND.HIcold);
 /**
