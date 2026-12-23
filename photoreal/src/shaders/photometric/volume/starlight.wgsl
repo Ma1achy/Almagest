@@ -125,8 +125,8 @@ fn toward_eye(@builtin(global_invocation_id) id: vec3u) {
   let r1 = vt_tables[row + 1u];
   let r2 = vt_tables[row + 2u];
   let t = 2.0 * f32(id.x) / (SFE_DIM.x - 1.0) - 1.0;
-  let a = 3.141592654 * sign(t) * sfe_unpack(abs(t), r0.z);
-  let away = r1.xy * cos(a) + vec2f(-r1.y, r1.x) * sin(a);
+  let a = sfe_turn_at(sign(t) * sfe_unpack(abs(t), r0.z));
+  let away = r1.xy * a.x + vec2f(-r1.y, r1.x) * a.y;
   let d = max(r0.w * sfe_unpack(f32(id.y) / (SFE_DIM.y - 1.0), r1.z), 1e-4);
   let q = 2.0 * (f32(id.z % dim.z) + 0.5) / SFE_DIM.z - 1.0;
   let pl = vec3f(r0.xy + away * d, sfe_height_at(q));

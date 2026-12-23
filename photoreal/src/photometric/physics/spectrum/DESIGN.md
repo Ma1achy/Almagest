@@ -240,9 +240,9 @@ Faults the radio view shows in the scene itself:
   48-cell view grid that held the light. That grid is gone: the light now sits
   on a table around the galaxy (section 13). The dark lines above and below the
   plane from inside went with it.
-- **Far ultraviolet scattered light is to be checked again.** It was nearly
-  absent because eight shadowed lights stood for all stars; section 13 replaces
-  them, and the young stars now carry the light their rate implies (below).
+- **Far ultraviolet scattered light; improved.** It was nearly absent
+  because eight shadowed lights stood for all stars; section 13 replaces them,
+  and it now fills the sky from inside. Not compared with GALEX.
 - **Young stars follow the star formation rate; fixed.** The scene budgeted the
   right r light for the last 126 Myr but drew most of it as old disc stars, so
   the far ultraviolet was 2.6 of the 6.7 (1e9 L_sun, 0.1-0.2 um) that Kennicutt
@@ -578,6 +578,19 @@ counts once. The surroundings are even dust and scatter evenly in direction.
 placement and is filled again when it changes. Where galaxies overlap, the
 nearer one's table answers; both hold all the light. A stream or tail outside
 its core has no dust in the tree and is not lit.
+
+**Measured** (Milky Way scene, M3 Pro; march at 1280 x 860, GPU time alone).
+
+- Absorbed share of the light at the four opacities, GPU table against the CPU
+  solver with the same rays: within 1.4 % for all four groups (young 0.071,
+  0.172, 0.361, 0.734). The solver itself is 0 to 8 % above a photon run.
+- Fill 0.5 to 1.1 s in slices, longest 0.1 s; the old scene stays up meanwhile.
+  A band or camera change costs only the two small passes.
+- March: 28.0 ms against 26.0 tilted from outside; edge-on 53.4 against 55.9,
+  within the scatter. The table sample is at most 0.7 ms of it. From inside,
+  one usable pair: 26.6 against 29.2.
+- Memory per galaxy (by size): 14.2 MB table, 3.1 MB bands, 1.6 MB eye. The
+  light bricks it replaces took about 25 MB at 1536 slots, the grid 1.5 MB.
 
 **Assumed.** Starlight moves through the mean dust, not between its clumps.
 One spectrum per age group is shared by all galaxies of a scene. Dust glow does

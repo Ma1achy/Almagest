@@ -21,16 +21,28 @@ fn sfe_pack(x: f32, s: f32) -> f32 { return (1.0 + s) * x / (x + s); }
 fn sfe_unpack(t: f32, s: f32) -> f32 { return s * t / (1.0 + s - t); }
 fn sfe_edge(t: f32, n: f32) -> f32 { return (0.5 + t * (n - 1.0)) / n; }
 
-// Height coordinate in [-1, 1]: 13 nodes a side pack to SFE_H up to 475 pc,
-// three more are spaced evenly in log height up to 6 kpc.
+// Height coordinate in [-1, 1]: three quarters of the nodes pack to SFE_H (the
+// dust layers), the rest to ten times that (the light above them). The march
+// calls this at every sample, so it has no logarithm; its inverse is a quadratic.
+const SFE_H2: f32 = 0.2;
 fn sfe_height(z: f32) -> f32 {
-  let x = abs(z) / SFE_H;
-  let w = select(12.5 + 1.18036 * log(max(x, 1e-9) * 0.2), 15.0 * x / (1.0 + x), x < 5.0);
-  return sign(z) * w / 16.0;
+  let a = abs(z);
+  return z * (0.75 / (a + SFE_H) + 0.25 / (a + SFE_H2));
 }
 fn sfe_height_at(q: f32) -> f32 {
-  let w = 16.0 * abs(q);
-  return sign(q) * SFE_H * select(5.0 * exp((w - 12.5) / 1.18036), w / max(15.0 - w, 1e-3), w < 12.5);
+  let a = 1.0 - abs(q);
+  let b = 0.75 * SFE_H2 + 0.25 * SFE_H - abs(q) * (SFE_H + SFE_H2);
+  return sign(q) * (sqrt(b * b + 4.0 * a * abs(q) * SFE_H * SFE_H2) - b) / (2.0 * a);
+}
+// Azimuth in [-1, 1] of a vector, zero along x: even along a square, not a
+// circle, which needs no arctangent.
+fn sfe_turn(v: vec2f) -> f32 {
+  let t = 0.5 - 0.5 * v.x / max(abs(v.x) + abs(v.y), 1e-9);
+  return select(t, -t, v.y < 0.0);
+}
+fn sfe_turn_at(t: f32) -> vec2f {
+  let x = 1.0 - 2.0 * abs(t);
+  return normalize(vec2f(x, sign(t) * (1.0 - abs(x))));
 }
 
 fn sfe_uvw(sys: u32, pl: vec3f) -> vec3f {
@@ -38,7 +50,7 @@ fn sfe_uvw(sys: u32, pl: vec3f) -> vec3f {
   let r0 = vt_tables[row];
   let r1 = vt_tables[row + 1u];
   let v = pl.xy - r0.xy;
-  let t = atan2(r1.x * v.y - r1.y * v.x, dot(v, r1.xy)) / 3.141592654;
+  let t = sfe_turn(vec2f(dot(v, r1.xy), r1.x * v.y - r1.y * v.x));
   let u = 0.5 + 0.5 * sign(t) * sfe_pack(abs(t), r0.z);
   let d = sfe_pack(min(length(v) / r0.w, 1.0), r1.z);
   let w = clamp(0.5 * (sfe_height(pl.z) + 1.0), 0.5 / SFE_DIM.z, 1.0 - 0.5 / SFE_DIM.z);
