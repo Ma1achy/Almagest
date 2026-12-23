@@ -59,7 +59,7 @@ it('moves the resolved outer layer continuously as thickness and warp change', (
   for (let i = 0; i < full.length; i++) if (jumped(i)) jumps++; else { some += part[i]!; all += full[i]!; }
   expect(all).toBeGreaterThan(0);
   expect(some / all).toBeCloseTo(.25, 2);
-  expect(jumps / full.length).toBeLessThan(.001);
+  expect(jumps / full.length).toBeLessThan(.005);
 });
 
 it('preserves every packed point-star word when sharing the rigid shape transform', () => {

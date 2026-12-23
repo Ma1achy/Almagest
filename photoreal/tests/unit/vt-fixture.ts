@@ -80,7 +80,8 @@ export function lcg(seed: number) {
 
 export interface Fixture { tree: VtTree; twin: VtTwinTree; prims: Float32Array; tables: Float32Array; missNode: number }
 
-export function buildFixture(): Fixture {
+/** pose: where the galaxy stands; structure: strength of the dust pattern (off by default: GAMER hashing is GPU-only). */
+export function buildFixture(pose?: { rotation: number[]; scale: number; translation: V3 }, structure = 0): Fixture {
   const tree = new VtTree();
   const half = 3.2;
   const root = vtRootLevel(half);
@@ -88,7 +89,7 @@ export function buildFixture(): Fixture {
   const sys = tree.addSystem({
     // R = Rx(asin 0.28) Rz(0.3), orthonormal.
     rotation: [c, -s, 0, s * 0.96, c * 0.96, -0.28, s * 0.28, c * 0.28, 0.96],
-    scale: 1.25, translation: [0.4, -0.3, 0.05],
+    scale: 1.25, translation: [0.4, -0.3, 0.05], ...pose,
     aabbLo: [-half, -half, -0.8], aabbHi: [half, half, 0.8], rootLevel: root, maxLevel: root + 4, kpcPerUnit: 4.7,
     tableRow: VT_FRAME_ROWS, lightRow: VT_FRAME_ROWS + VT_SYSTEM_ROWS,
   });
@@ -136,7 +137,7 @@ export function buildFixture(): Fixture {
   setRow(4, [1.1, 0, 0, 0]);
   const S = VT_FRAME_ROWS;
   // DustFieldParams with structure off (shape.x = 0): GAMER hashing is GPU-only.
-  setRow(S + 0, [0.075, 2, 0.8, 1]); setRow(S + 1, [0, 0.2, 0, 0]); setRow(S + 2, [0.137, 0.611, 0.293, 0]);
+  setRow(S + 0, [0.075, 2, 0.8, 1]); setRow(S + 1, [structure, 0.2, 0, 0]); setRow(S + 2, [0.137, 0.611, 0.293, 0]);
   setRow(S + 7, [2, 0.27, 0.7, 0]);
   for (let i = 0; i < 16; i++) tables[4 * (S + 8) + i] = 0.1 * Math.log(1 + i);
   setRow(S + 12, [1, 3, 4.7, 0.8]);

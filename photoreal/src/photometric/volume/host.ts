@@ -25,7 +25,7 @@ import { VtTree } from './tree';
 import { GAS_PARAM_VEC4 } from '../physics/dust/gas-maps';
 import { localCavity } from '../subsystems/local-ism';
 import { SUN_POSITION } from '../milky-way';
-import type { VtPlace } from './placement';
+import { vtPose, type VtPlace } from './placement';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { clusterPrims } from './cluster';
 import { hiiScene, HII_TABLE_ROWS, VtHii } from './hii-gpu';
@@ -283,7 +283,7 @@ export class VtHost {
       vtSystemComps(sysRows,comp,l=>gasRow+VT_GAS_BLOCK_ROWS*l);
       tables.set(sysRows,4*tableRow);
       tables.set(vtGasBlock(layer.params),4*(gasRow+VT_GAS_BLOCK_ROWS*i));
-      tree.addSystem({rotation:R,scale,translation:transform([0,0,0]),aabbLo:[-radius,-radius,-height],
+      tree.addSystem({...vtPose(place),aabbLo:[-radius,-radius,-height],
         aabbHi:[radius,radius,height],rootLevel,maxLevel,kpcPerUnit:k,tableRow,lightRow:lightRow+i*VT_LIGHT_ROWS});
       content.push(sceneContent([{content:parts[i]!.content,R:identity,c:[0,0,0],s:1}],{c:hc,r:hr,z:haloZ},single?VT_CONTENT_CAP:-1));
       const list:VtPrimSource[]=[];

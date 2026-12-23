@@ -80,4 +80,8 @@ Molecular clouds within 1.2 kpc of an arm's shock used to be drawn onto its line
 
 ## 7. Known gaps
 
+- **The dust pattern does not age.** With time running, stars and births follow the disc's rotation, but the pattern stands still in the galaxy's frame. Over long runs clusters drift off the dust they were born in, and no cloud disperses. Recorded, not fixed.
+- The pattern is read at absolute height in the galaxy, not height above the warped midplane, so moving the warp slider moves the disc through it. Being fixed on exp/full-spectrum.
+- In a merger the pattern travels and turns with its galaxy (`tests/unit/dust-moves-with-galaxy.test.ts`, on the CPU twin). Tidal stretching does not reach it: the tree keeps only each galaxy's rigid core.
+
 Bow shocks round runaway stars, planetary nebulae, small grains (destroyed inside, bright in the skin), streaming skins. Everything here rests on Milky Way, M31, M33, LMC and SMC data only. Tools: `tools/nebular/craft` draws unpicked regions on the CPU as the shader does, except the line ratios per region.
