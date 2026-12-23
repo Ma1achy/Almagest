@@ -4,7 +4,7 @@
  */
 
 import { smoothstep01, type GalaxyStructureContext } from '../subsystems/galaxy-field';
-import { galaxyInput, stellarBudget, youngParts } from '../physics/galaxy-model';
+import { galaxyInput, MIDDLE, stellarBudget, youngParts } from '../physics/galaxy-model';
 import type { ProceduralGalaxyParams } from '../types';
 
 /** Star-formation activity of an isolated galaxy spec. */
@@ -54,7 +54,7 @@ export function stellarLight(p: ProceduralGalaxyParams, ctx: GalaxyStructureCont
   const resolved = resolvedStarFracOf(p, ctx);
   const clusters = p.enableStarClusters !== false && !p.scaffoldOnly;
   const activity = sfActivityOf(p);
-  // Stars of the last 126 Myr, formed at the rate the gas sets (H2 mass over
+  // Stars of the last 100 Myr, formed at the rate the gas sets (H2 mass over
   // its depletion time), the rate behind the H alpha light too. Without a gas
   // model the reference mix gives their light. `youngPlace` says where each age is drawn.
   const parts = youngParts(), all = parts.reduce((t, y) => t + y.light, 0), gas = galaxyInput(p).phases;
@@ -64,12 +64,8 @@ export function stellarLight(p: ProceduralGalaxyParams, ctx: GalaxyStructureCont
   const sites = smoothstep01(0, .05, activity);
   // The camera samples just the bright tail of the field population.
   // Its unresolved members retain the same effective spectrum in the disc.
-  // Bar shear reduces the share of recently dispersed stars. Return
-  // the light to the mass-bearing population before splitting the LF.
-  const trapped = smoothstep01(.1, .9, p.bar) * (1 - ctx.wEllip);
-  const fieldDisc = Math.min(.21, .032 + (.155 - .055 * trapped) * activity ** .85 + .022 * (1 - p.bulge));
-  const field = p.scaffoldOnly ? 0 : disc * (1 - ctx.wEllip) *
-    (fieldDisc - (resolved > 0 ? brightTail(activity) : 0));
+  // The stars of 100 Myr to 1 Gyr, born at the same rate held steady (stellar-ages.ts).
+  const field = p.scaffoldOnly ? 0 : Math.max(0, Math.min(disc * .8 - recent, recent * MIDDLE.light / all) - (resolved > 0 ? disc * (1 - ctx.wEllip) * brightTail(activity) : 0));
   const fieldAge = 9.9 * ctx.wEllip + (1 - ctx.wEllip) * (9.45 - .65 * activity);
   // Live associations retain their birth clock.
   const ob = clusters ? sites * recent * parts[1]!.light / all : 0;

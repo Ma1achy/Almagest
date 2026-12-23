@@ -28,7 +28,6 @@ fn population(sp: RadiativeSplat3D) -> u32 {
     if (c == COMPONENT_BAR) { return 2u; }
     return select(3u, 5u, c == COMPONENT_CLUMP);
   }
-  // Inner and outer spectra retain radial abundance and age differences.
   if (a == VOLUME_CLUSTER && c == COMPONENT_CLUMP) { return 5u; }
   if (a != VOLUME_STELLAR || (sp.seed_id & 0xffffffu) >= 500000u) { return 8u; }
   if (c == COMPONENT_BULGE) { return 0u; }
@@ -38,14 +37,15 @@ fn population(sp: RadiativeSplat3D) -> u32 {
   return 8u;
 }
 
-// Young stars keep one spectrum by age: knots under 20 Myr (5) and the skirt
-// they leave behind them (7). The disc's field slots (3 of 5) under 8.11 hold the skirt's
-// stars of up to 126 Myr. Same rule as volume/young-map.ts youngClass.
+// The thin disc's stars by age: knots under 10 Myr (5), the skirt they leave
+// behind them to 100 Myr (7), 100 Myr-1 Gyr (6) and older (3). The disc's field
+// slots (3 of 5) hold the skirt's dispersed stars. The margins take in the
+// rounding of the packed age. Same rule as volume/young-map.ts youngClass.
 fn population_aged(sp: RadiativeSplat3D) -> u32 {
   let pop = population(sp);
   let age = unpack2x16float(sp.spec01).x;
-  if (pop == 5u || (pop == 3u && (sp.seed_id & 0xffffffu) % 5u == 3u && age < 8.11)) { return select(7u, 5u, age < 7.30103); }
-  return pop;
+  if (pop == 5u || (pop == 3u && (sp.seed_id & 0xffffffu) % 5u == 3u && age < 8.002)) { return select(7u, 5u, age < 7.); }
+  return select(pop, 6u, pop == 3u && age < 9.002);
 }
 
 // Read the catalogue once per system for all ten sums (eight populations,
@@ -76,15 +76,7 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
       continue;
     }
     let pop = population_aged(sp);
-    if (pop == 3u) {
-      // Complementary weights keep a moving association continuous and
-      // preserve its entire SED. Inner slot 6 pairs with outer 3.
-      let inner = 1. - smoothstep(.33,.73,length(local_position(sys,sp.pos.xyz).xy));
-      total[pop] += (1.-inner)*light;
-      total[6u] += inner*light;
-    } else if (pop < 8u) {
-      total[pop] += light;
-    }
+    if (pop < 8u) { total[pop] += light; }
   }
   for (var k = 0u; k < 10u; k++) {
     workgroupBarrier();

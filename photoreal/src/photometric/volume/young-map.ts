@@ -1,6 +1,6 @@
 /**
  * Where the light of a galaxy's young stars lies in its disc, on a face-on
- * map: knots under 20 Myr and the older skirt (populations 5 and 7 of
+ * map: knots under 10 Myr and the older skirt (populations 5 and 7 of
  * stellar-spectra.wgsl). A gas disc has its own groups (physics/young-stars.ts);
  * other hosts lay down their catalogue rows.
  */
@@ -15,10 +15,11 @@ export const half = (h: number) => {
   return e ? s * 2 ** (e - 15) * (1 + m / 1024) : s * 2 ** -14 * m / 1024;
 };
 
-/** Population of a row: young disc stars and associations are knots (5) or skirt (7) by their age. Same rule as stellar-spectra.wgsl population_aged. */
+/** Population of a row by its age: knots (5) and skirt (7) under 100 Myr, the disc's other stars under (6) and over (3) 1 Gyr.
+ * The margins take in the rounding of the packed age. Same rule as stellar-spectra.wgsl population_aged. */
 export function youngClass(pop: number, id: number, logAge: number): number {
-  if (pop === 5 || (pop === 3 && id % 5 === 3 && logAge < 8.11)) return logAge < Math.log10(KNOT_LIFE) + 6 ? 5 : 7;
-  return pop;
+  if (pop === 5 || (pop === 3 && id % 5 === 3 && logAge < 8.002)) return logAge < Math.log10(KNOT_LIFE) + 6 ? 5 : 7;
+  return pop === 3 && logAge < 9.002 ? 6 : pop;
 }
 
 /** Rows of x, y, sigma, and the shares of the knots' and of the skirt's light (each adds to 1). */

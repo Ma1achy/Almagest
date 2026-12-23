@@ -1,6 +1,6 @@
 /**
- * Stars of the last 126 Myr as groups, each born from the molecular gas and
- * carried to where it is now: the source of a disc's blue arms. Under 20 Myr
+ * Stars of the last 100 Myr as groups, each born from the molecular gas and
+ * carried to where it is now: the source of a disc's blue arms. Under 10 Myr
  * they are knots beside the gas; older ones make a smooth skirt, turned past
  * the arm by the rotation and spread by their own motions. One law for all ages.
  *
@@ -15,8 +15,9 @@
  *    the clouds' own random speed, 7.8 km/s (Stark & Brand 1989).
  *  * A group's stars leave it at 3 km/s [assumed; measured associations 2-5].
  *    Epicycles hold them within about 3 km/s / kappa across the disc; along it
- *    they shear into a stream, followed as STREAMS parts once past 20 Myr.
+ *    they shear into a stream, followed as STREAMS parts once past 10 Myr.
  */
+import { AGE_EDGES } from './stellar-ages';
 import { gathered, molecularSite, random } from './gas/clouds';
 import { lightPerFormed, youngPlace, YOUNG_LIFE } from './galaxy-model';
 import { MYR_PER_KPC_PER_KMS } from './units';
@@ -25,7 +26,7 @@ import { birthFactor } from '../subsystems/star-clusters';
 
 export const GROUP_MIN = 1e3, GROUP_MAX = 1e5;
 /** Age that parts knots from skirt, Myr: the two spectra of the young stars (stellar-spectra.wgsl). */
-export const KNOT_LIFE = 20;
+export const KNOT_LIFE = AGE_EDGES[0];
 const CLOUD_SPEED = 7.8, LEAVE_SPEED = 3, BIRTH_SIZE = .02;
 /** Most groups followed. A galaxy that forms more has each stand for several. */
 const MOST = 40000, STREAMS = 4;

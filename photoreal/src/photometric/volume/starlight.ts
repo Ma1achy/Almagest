@@ -45,7 +45,7 @@ const CELLS = SF_DIM[0] * SF_DIM[1] * SF_DIM[2];
 /** GPU time one slice of the fill aims for (ms). Frames run between slices, and other programs share the screen even when none does yet. */
 const SLICE_MS = 5;
 
-/** Age groups: young clusters, field stars, thick disc, bulge with bar and halo. */
+/** Age groups: young clusters, thin disc over 100 Myr, thick disc, bulge with bar and halo. */
 export const SF_GROUPS = 4;
 export const SF_POP_GROUP = [3, 3, 3, 1, 2, 0, 1, 0] as const;
 /** Opacities (over V's) the absorbed power is summed at. */
@@ -104,11 +104,7 @@ export function starlightBudget(splats: Float32Array, count: number, galaxies: n
       t[a]! += l * (1 - fa) * (1 - fz); t[a + 1]! += l * fa * (1 - fz);
       t[b]! += l * (1 - fa) * fz; t[b + 1]! += l * fa * fz;
     };
-    if (pop === 3) {
-      const t = Math.min(1, Math.max(0, (Math.hypot(splats[o]!, splats[o + 1]!) - .33) / .4)), inner = 1 - t * t * (3 - 2 * t);
-      add(pop, lr * (1 - inner));
-      add(6, lr * inner);
-    } else add(pop, lr);
+    add(pop, lr);
   }
   // Per spectral node: light, and light times the dust's absorption shared between the opacities.
   const bins = lam.map((l, i) => {

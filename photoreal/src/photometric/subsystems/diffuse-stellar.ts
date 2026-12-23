@@ -793,7 +793,7 @@ export function emitDiffuseStellarSubsystem(
     // Reserve a fixed thin-disc lane for the unresolved field. Keep the
     // thick (0) and spiral segment (1) lanes in the mass solve.
     const isField = (i: number) => field + dispersed > 0 && i % 5 === 3;
-    // One in three of its slots holds the stars of the last 126 Myr that have
+    // One in three of its slots holds the stars of the last 100 Myr that have
     // left their associations.
     const isYoung = (i: number) => dispersed > 0 && i % 15 === 3;
     let youngSum = 0, youngMass = 0;
@@ -1104,10 +1104,6 @@ export function emitDiffuseStellarSubsystem(
         // Recently dispersed stars form over a longer radial scale
         // than the mass-bearing disc. Their birth abundance follows
         // the midplane. Suppress the youngest tail inside the bar.
-        const inner = 1 - smoothstep01(1, breakRadius, r / SCENE_RD);
-        // A spread in dissolution ages keeps the bright tail of the
-        // luminosity function even when the mean approaches 1 Gyr.
-        logAge = light.fieldAge + light.activity * (.32 * inner + .72 * (uPop - .5));
         logZ = Math.max(-1.45, Math.min(.25, .08 + massMetallicity - .35 * Math.min(r, 2) - outer));
         if (isYoung(i)) {
           // Steady births: even in age, each slot weighted by its light then.
@@ -1118,7 +1114,10 @@ export function emitDiffuseStellarSubsystem(
           youngSum += normW;
           youngMass += normW * ml;
         } else {
+          const a = YOUNG_LIFE + (1000 - YOUNG_LIFE) * randF32(seed, STREAM_PHOTO_VARIATION, 58, i);
+          logAge = 6 + Math.log10(a);
           ml = stellarML(logAge, logZ);
+          normW /= stellarML(logAge, 0);
           fieldSum += normW;
           fieldMass += normW * ml;
         }

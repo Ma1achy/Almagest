@@ -1,5 +1,6 @@
 import { ciottiSersicBn } from './subsystems/diffuse-stellar';
 import { BAR_Q } from './physics/stellar-bar';
+import { middleDepth, shapeOf, steadyBirths } from './physics/stellar-ages';
 import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from './subsystems/galaxy-field';
 
 // DustClip ends with five header vectors, 256 arm rows and two halo vectors.
@@ -42,7 +43,7 @@ export function stellarPattern(ctx?: GalaxyStructureContext) {
   table.set([
     Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q)),
     p.bulgeSize * (1 + .45 * ctx.wEllip), p.bulgeFlat, index, p.bpPseudobulge ?? 0,
-    n, p.scaffoldOnly ? 0 : armDepth(p.armStrength, ctx.wFlocc), p.armWidth, p.thick,
+    n, 0, p.armWidth, p.thick,
     ctx.wBar, p.seed % 1024, p.warpStrength ?? 0, (p.warpAngleDeg ?? 0) * Math.PI / 180,
     ...spheroidFit(index), Number(!!ctx.placedPopulations),
   ]);
@@ -52,12 +53,15 @@ export function stellarPattern(ctx?: GalaxyStructureContext) {
   const haloN = 1.6 + .8*icl;
   table.set([1.75 + .9*icl, Math.max(p.bulgeFlat*.95, .52), haloN, .25,
     ...spheroidFit(haloN), 0], table.length - 8);
-  // Interpolate the unwrapped phases before taking the angular distance.
+  // Each row: eight unwrapped arm phases (interpolated before taking the angular distance), then for the stars over and
+  // under 1 Gyr their light over exp(-r / SCENE_RD), and the depth of their arms (physics/stellar-ages.ts).
+  const ages = steadyBirths(ctx), old = shapeOf(ages, 3), middle = shapeOf(ages, 2), depth = p.scaffoldOnly ? 0 : armDepth(p.armStrength, ctx.wFlocc);
   for (let i = 0; i < 256; i++) {
     const r = i / 64;
     const j = 20 + 12 * i;
     for (let a = 0; a < n; a++) table[j + a] = spiralArmAngleAtR(ctx, a, r);
-    table[j + 8] = evalSpiralKinematics(ctx, Math.max(.01, r)).dustPhaseRad;
+    const kin = evalSpiralKinematics(ctx, Math.max(.01, r));
+    table.set([old[i]!, middle[i]!, depth, middleDepth(depth, n, ctx.tanPitch, kin.kappa / kin.omega)], j + 8);
   }
   return table;
 }

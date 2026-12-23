@@ -27,7 +27,8 @@ fn star_map(@builtin(global_invocation_id) gid: vec3u) {
   let r = ss_half();
   let texel = 2.0 * r / f32(SS_MAP);
   let p = vec2f(-r) + (vec2f(gid.xy) + 0.5) * texel;
-  textureStore(out_map, vec2i(gid.xy), i32(gid.z), vec4f(stellar_disc_surface(p), young[(gid.z*SS_MAP + gid.y)*SS_MAP + gid.x], 0.0));
+  let disc = stellar_disc_surface(p);
+  textureStore(out_map, vec2i(gid.xy), i32(gid.z), vec4f(disc.x, young[(gid.z*SS_MAP + gid.y)*SS_MAP + gid.x], disc.y));
 }
 
 // One mip from the level above (t_map is that level's view).

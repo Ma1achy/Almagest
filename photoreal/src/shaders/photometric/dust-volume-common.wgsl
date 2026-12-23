@@ -22,7 +22,7 @@ const DV_MIN_SCALE: f32 = 1e-6;
 
 struct ArmRow {
   phase: array<vec4f, 2>,
-  shock: vec4f,
+  ages: vec4f, // light shape and arm depth of the stars over and under 1 Gyr (stellar-volume.ts)
 }
 struct DustClip {
   lv: array<vec4<f32>, 6>, // xyz = minimum corner (galaxy frame), w = xy voxel size
