@@ -126,7 +126,9 @@ A region's totals in [O III], [N II] and [S II] come from the Byler+2017 grid at
 
 The fits are to our own one-dimensional balance of ionisation and heat (branch cloud/nebula-physics, `tables/zones.json`: stars of 32 to 45 kK, log U -2.1 and -2.5, 30 to 5000 cm^-3). They replace a rim of set strength and width that [N II] and [S II] shared.
 
-**Known fault**: the grid's [S II] is too strong. Ours over measured: M16 0.40 over 0.18, M20 0.72 over 0.16. The [N II] is nearer: 0.42 over 0.53, 0.61 over 0.39. Our own balance gives [S II] / [N II] of 0.65 in one case, the grid about 1, the two regions 0.34 and 0.41. Not corrected by hand.
+The grid is for thin gas, and collisions put [S II] out first: in our balance [S II] / [N II] is 0.65, 0.54 and 0.18 at 30, 300 and 5000 cm^-3. The grid's [S II] is taken times 0.72 / (1 + n / 2100), with the region's own density (D).
+
+Whole regions against slits on bright spots (M), so a loose test: M16 [O III] 0.38 for 0.28, [N II] 0.42 for 0.53, [S II] 0.27 for 0.18. M20 0.13 for 0.21, 0.61 for 0.39, 0.49 for 0.16. **Still too strong in [S II]**, most in small regions, and dense young ones (Orion, NGC 3603) come out with far too little [O III]. Not corrected by hand.
 
 ### History (`regionHistory`, `FrontPast` in `front.ts`, `hb_past`)
 

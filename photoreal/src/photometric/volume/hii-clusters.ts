@@ -123,7 +123,7 @@ const filling = (rPc: number) => Math.min(0.3, Math.max(0.01, 0.03 * (30 / rPc) 
  */
 export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others'>) {
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr);
-  const u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * ionisedDensity(q, R) / Math.sqrt(filling(R)) * 2.998e10));
+  const n = ionisedDensity(q, R) / Math.sqrt(filling(R)), u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * n * 2.998e10));
   const at = (log10U: number, ageMyr: number, logZ: number) => {
     const l = nebularLines({ q: 1, log10U, oh: gasParams.solarOH + logZ, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3: 10 });
     return [l.OIII5007 / l.Ha, l.NII6584 / l.Ha, (l.SII6716 + l.SII6731) / l.Ha] as const;
@@ -135,7 +135,10 @@ export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | '
   // Gas not in O++ is in O+ and N+: the [N II] of the same grid where its [O III] is this low.
   let low = u;
   while (low > -4 && at(low, c.ageMyr, c.logZ)[0] > o3) low -= 0.05;
-  const [, n2, s2] = at(low, c.ageMyr, c.logZ), ref = at(stromgrenLogU(1e50, 10), 2, 0);
+  const [, n2, thin] = at(low, c.ageMyr, c.logZ), ref = at(stromgrenLogU(1e50, 10), 2, 0);
+  // The grid is for thin gas; collisions put [S II] out first. [S II] / [N II] of our own balance (tables/zones.json) at
+  // 30, 300 and 5000 cm^-3: 0.65, 0.54, 0.18 of [N II], this times the grid's 0.6, 0.55 and 0.18 [D].
+  const s2 = thin * 0.72 / (1 + n / 2100);
   const edge = o3Edge(starTeff(hot), u);
   return { high: o3 / ref[0], low: n2 / ref[1], rim: s2 / ref[2], edge, ...meanShares(edge), log10U: u, o3, n2, s2, hot };
 }
