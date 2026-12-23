@@ -63,11 +63,11 @@ it('gives a few per cent of the absorbed light back in the red', () => {
   const g = generateProceduralSplats(findScenario('milky_way')!.params), b = starlightBudget(g.splats, g.count, 1);
   const sum = (x: number[]) => x.reduce((a, c) => a + c, 0);
   b.glow.forEach((x, i) => x.forEach((v, j) => expect(v).toBeLessThanOrEqual(b.heat[i]![j]! * RED_GLOW.yield * RED_GLOW.below / RED_GLOW.um)));
-  // Gordon+1998: 3 % of all the energy dust gives out near the Sun, 4 +- 1 % of what it absorbs.
+  // Of all the energy dust gives out: .5 and 1.8 % (Chellew+2022, north and south), 3 % (Gordon+1998).
   const share = sum(b.glow.map(sum)) / sum(b.heat.map(sum));
   console.log('red glow over absorbed power', b.glow.map((x, i) => sum(x) / sum(b.heat[i]!)), share);
-  expect(share).toBeGreaterThan(.02);
-  expect(share).toBeLessThan(.05);
+  expect(share).toBeGreaterThan(.01);
+  expect(share).toBeLessThan(.03);
 });
 
 it('puts the red glow in the red filter alone', () => {
