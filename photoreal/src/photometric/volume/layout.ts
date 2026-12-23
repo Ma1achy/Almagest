@@ -6,9 +6,9 @@
  */
 import { VT_LEVEL_BIAS } from './lattice';
 
-/** VtNode: 16 words, 64 B. */
-export const VT_NODE_WORDS = 16;
-export const VT_NODE_BYTES = 64;
+/** VtNode: 20 words, 80 B. */
+export const VT_NODE_WORDS = 20;
+export const VT_NODE_BYTES = 80;
 /** Word offsets inside a node (u32 view; floats are bit-cast). */
 export const VtNodeWord = {
   ix: 0, iy: 1, iz: 2,
@@ -16,6 +16,8 @@ export const VtNodeWord = {
   levelParent: 3,
   child: 4, dust: 5, star: 6, light: 7, prims: 8, kappa: 9, emis: 10, curv: 11,
   scaleDust: 12, scaleStar: 13, stats: 14, stars: 15,
+  /** Stored sum of the regions (hii-sum.ts): slot + 1 in use, slot + 1 of the next set, first child only it reads, bit 0: a node below holds one. */
+  sum: 16, sumNext: 17, sumChild: 18, sumBelow: 19,
 } as const;
 
 export const VT_NO_PARENT = 0xffffff;
@@ -86,7 +88,7 @@ export const VtPrimSlot = {
  */
 export const VT_FRAME_ROWS = 12;
 /** Rows of one H II region (hii-march.wgsl), after the gas blocks. */
-export const VT_HII_ROWS = 10;
+export const VT_HII_ROWS = 11;
 /**
  * System block (VT_SYSTEM_ROWS rows from VtSystem.tables.x):
  *   0..7   DustFieldParams (dust-field.wgsl, 8 vec4)

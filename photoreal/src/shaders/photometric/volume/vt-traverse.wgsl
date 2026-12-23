@@ -59,6 +59,8 @@ struct VtNode {
   scale_star: f32,
   stats: u32,
   stars: u32,
+  sum: vec4u,       // stored sum of the regions (hii-sum.wgsl): slot + 1 in use, slot + 1 of the next set, first child
+                    // that only the sum reads, bit 0: a node below holds one
 }
 struct VtPrim {
   centre: vec3f, kind_flags: u32,  // kind in bits 0..7 (layout.ts VtPrimKind)

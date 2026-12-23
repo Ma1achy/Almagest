@@ -1,12 +1,14 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import march from '../../src/shaders/photometric/volume/hii-march.wgsl?raw';
+import front from '../../src/shaders/photometric/volume/hii-front.wgsl?raw';
+import marchOnly from '../../src/shaders/photometric/volume/hii-march.wgsl?raw';
 import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { leakedPhotons, meanFront, shareFronts, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
 import { hiiScene } from '../../src/photometric/volume/hii-gpu';
 import { VT_HII_ROWS } from '../../src/photometric/volume/layout';
 
+const march = front + marchOnly;
 const fn = (name: string) => { const i = march.indexOf(`fn ${name}(`); return march.slice(i, march.indexOf('\n}', i) + 2); };
 
 it('averages a region\'s light along a ray exactly: cells add up to the whole, and to nothing past its reach', () => {

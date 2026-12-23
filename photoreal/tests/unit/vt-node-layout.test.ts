@@ -18,7 +18,7 @@ const struct = (n: string) => reflect.structs.find(s => s.name === n)!;
 describe('VolumeSampler v1 layout', () => {
   test('struct sizes', () => {
     expect(struct('VtNode').size).toBe(VT_NODE_BYTES);
-    expect(VT_NODE_BYTES).toBe(64);
+    expect(VT_NODE_BYTES).toBe(80);
     expect(struct('VtSystem').size).toBe(VT_SYSTEM_BYTES);
     expect(struct('VtPrim').size).toBe(VT_PRIM_BYTES);
     expect(VT_PRIM_BYTES).toBe(96);
@@ -35,6 +35,7 @@ describe('VolumeSampler v1 layout', () => {
     expect(off(node, 'prims') / 4).toBe(VtNodeWord.prims);
     expect(off(node, 'scale_dust') / 4).toBe(VtNodeWord.scaleDust);
     expect(off(node, 'stars') / 4).toBe(VtNodeWord.stars);
+    expect(off(node, 'sum') / 4).toBe(VtNodeWord.sum);
     const sys = struct('VtSystem').members;
     for (const [n, k] of [['local_from_view', 'localFromView'], ['view_from_local', 'viewFromLocal'], ['aabb_lo', 'aabbLo'],
       ['aabb_hi', 'aabbHi'], ['root', 'root'], ['root_lo', 'rootLo'], ['tables', 'tables'], ['key', 'key']] as const) {
@@ -51,7 +52,7 @@ describe('VolumeSampler v1 layout', () => {
       expect(v.group).toBe(VT_GROUP);
       bound.set(v.name, v.binding);
     }
-    const names: Record<Exclude<keyof typeof VT_BINDINGS, 'hii' | 'stir'>, string> = {
+    const names: Record<Exclude<keyof typeof VT_BINDINGS, 'hii' | 'stir' | 'sum'>, string> = {
       systems: 'vt_systems', nodes: 'vt_nodes', prims: 'vt_prims_buf', tables: 'vt_tables', ssp: 'vt_ssp',
       frame: 'vt_frame', c1: 't_c1', s0: 't_s0', s1: 't_s1', s2: 't_s2', l0: 't_l0', l1: 't_l1',
       sampler: 's_vt', gamerLut: 't_gamer_lut', stats: 'vt_stats', s3: 't_s3',

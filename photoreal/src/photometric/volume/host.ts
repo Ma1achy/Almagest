@@ -29,6 +29,7 @@ import { vtPose, type VtPlace } from './placement';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { clusterPrims } from './cluster';
 import { hiiScene, HII_TABLE_ROWS, VtHii, type HiiScene } from './hii-gpu';
+import { VtSum, type SumRegion } from './hii-sum';
 import { reviveGas } from './revive';
 
 /**
@@ -71,7 +72,7 @@ export function vtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
   const t3 = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, texture: { viewDimension: '3d' } });
   return device.createBindGroupLayout({ label: 'vt group', entries: [
     ro(B.systems), ro(B.nodes), ro(B.prims), ro(B.tables), un(B.comp), un(B.frame),
-    t3(B.c1), t3(B.l0), t3(B.l1), t3(B.gamerLut), t3(B.stir),
+    t3(B.c1), t3(B.l0), t3(B.l1), t3(B.gamerLut), t3(B.stir), t3(B.sum),
     { binding: B.sampler, visibility: C, sampler: { type: 'filtering' } },
     { binding: B.stats, visibility: C, buffer: { type: 'storage' } },
     un(B.neb), un(B.nebFrame), un(B.dustIr),
@@ -121,6 +122,8 @@ export class VtHost {
   private lightGroupsPipe!: GPUComputePipeline; private fillLightPipe!: GPUComputePipeline;
   private lgLayout: GPUBindGroupLayout; private flLayout: GPUBindGroupLayout;
   private readonly hii: VtHii;
+  private readonly sum: VtSum;
+  private sumRegions: SumRegion[] = [];
   private colours: Float32Array[] = [];
   private coloursAll: GPUBuffer;
   private scene: VtScene | null = null;
@@ -154,6 +157,7 @@ export class VtHost {
     this.prims = buf('vt prims', 96 * 4096, S | CD);
     this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + 4 * (VT_SYSTEM_ROWS + VT_LIGHT_ROWS + VT_GAS_BLOCK_ROWS) + HII_TABLE_ROWS), S | CD | CS);
     this.hii = new VtHii(device, this.layout);
+    this.sum = new VtSum(device, this.layout);
     this.comp = buf('vt comp', 16 * VT_COMP_ROWS, U | CD);
     this.frame = buf('vt frame', VT_FRAME_BYTES, U | CD);
     this.stats = buf('vt stats', VT_STATS_BYTES, S | CD | CS);
@@ -176,10 +180,10 @@ export class VtHost {
       { binding: 0, visibility: C, buffer: { type: 'read-only-storage' } }, { binding: 1, visibility: C, buffer: { type: 'storage' } }] });
     const module = device.createShaderModule({ code: VT_FILL_WGSL, label: 'vt-fill (light)' });
     this.ready = Promise.all([
-      this.hii.ready,
+      this.hii.ready, this.sum.ready,
       device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.lgLayout] }), compute: { module, entryPoint: 'light_groups' } }),
       device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.flLayout, this.layout] }), compute: { module, entryPoint: 'fill_light' } }),
-    ]).then(([, a, b]) => { this.lightGroupsPipe = a; this.fillLightPipe = b; });
+    ]).then(([, , a, b]) => { this.lightGroupsPipe = a; this.fillLightPipe = b; });
   }
 
   private built: Promise<void> = Promise.resolve();
@@ -197,7 +201,7 @@ export class VtHost {
   get sceneKey(): string { return this.scene?.key ?? this.emptyKey; }
   get lightsFrozen(): boolean { return this.scene?.lightsFrozen ?? true; }
   /** Built, lit and every requested light brick filled: what a converged capture waits for. */
-  get settled(): boolean { return this.active && this.building === this.sceneKey && this.lightsFrozen && !(this.scene?.pendingLight.length); }
+  get settled(): boolean { return this.active && this.building === this.sceneKey && this.lightsFrozen && !(this.scene?.pendingLight.length) && !this.sum.busy; }
   /** Changes whenever what the march reads changes (scene, light groups, filled bricks). */
   get version(): string { return `${this.sceneKey}|${this.lightsFrozen}|${this.fills}`; }
 
@@ -316,6 +320,7 @@ export class VtHost {
     const commit = () => {
       Q.writeBuffer(this.tables, 0, tables);
       this.hii.setScene(hii);
+      this.sum.reset(); this.sumRegions = this.hii.sumRegions();
       Q.writeBuffer(this.systems, 0, tree.systemBuffer() as Float32Array<ArrayBuffer>);
       Q.writeBuffer(this.stats, 0, new Uint32Array(4));
       for (const [i, b] of this.lgParams.entries()) {
@@ -403,8 +408,15 @@ export class VtHost {
       return sc.res.select(i,c,local,{frame,lightLevel:sc.content.length>1?0:VT_LIGHT_LEVEL});
     });
     this.upload(sc);
-    this.fills += this.hii.encode(enc, this.bindGroup()!, this.tables, sc.tree.systems.map(m =>
-      [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3), pix);
+    const at = sc.tree.systems.map(m => [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
+    const maps = this.hii.encode(enc, this.bindGroup()!, this.tables, at, pix);
+    this.fills += maps;
+    if (maps) this.sumRegions = this.hii.sumRegions();
+    if (this.sum.encode(enc, this.bindGroup()!, sc.tree, this.tables, (globalThis as { __noSum?: boolean }).__noSum ? [] : this.sumRegions, // TEMP-DEBUG switch
+      r => r.front / r.pc / Math.max(pix * Math.hypot(...at[r.system]!.map((x, a) => x - r.centre[a]!)), 1e-12), performance.now())) this.fills++;
+    this.upload(sc);
+    ff[6] = this.sum.fade;
+    this.device.queue.writeBuffer(this.frame, 0, f);
     const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;
     sc.pendingLight.push(...jobs.filter(j => j.kind === 2));
@@ -510,6 +522,7 @@ export class VtHost {
       { binding: B.gas, resource: (sc?.gas.maps ?? this.flatMaps).createView({ dimension: '2d-array' }) },
       { binding: B.gasSampler, resource: this.gasSampler },
       { binding: B.hii, resource: this.hii.atlas.createView({ dimension: '2d-array' }) }, { binding: B.stir, resource: this.hii.stir.createView({ dimension: '3d' }) },
+      { binding: B.sum, resource: v3(this.sum.atlas) },
     ] });
     if (sc) sc.bg = bg;
     return bg;
@@ -612,11 +625,11 @@ export class VtHost {
   }
 
   /** Pool use (slots) and residency for telemetry. */
-  poolStats() { return this.scene ? { ...this.scene.pool.bytes(), nodes: this.scene.tree.count, evicted: this.scene.res.evicted, select: this.scene.res.stats } : null; }
+  poolStats() { return this.scene ? { sum: this.sum.bricks(), ...this.scene.pool.bytes(), nodes: this.scene.tree.count, evicted: this.scene.res.evicted, select: this.scene.res.stats } : null; }
 
   destroy() {
     if (this.scene) this.destroyScene(this.scene);
-    this.hii.destroy();
+    this.hii.destroy(); this.sum.destroy();
     for (const b of [this.coloursAll, this.systems, this.nodes, this.prims, this.tables, this.comp, this.frame, this.stats, this.neb, this.nebFrame, this.dustIr, this.dustIrAll, ...this.lgParams, this.lightStaging]) b.destroy();
   }
 }

@@ -5,10 +5,10 @@ const hc=await import(P+'volume/hii-clusters') as any,Fr=await import(P+'physics
 const s=generateProceduralSplats({...findScenario('milky_way')!.params}),c=s.structureCtx,pc=1000*c.gas!.kpcPerUnit,dd=sceneDust(c),mean=hc.discMean(c,c.gas!),field=sceneField(dd);
 const A=2.59e-13,PC=3.0857e18,n=48,out:any[]=[],all=c.hii!.clusters;
 // one in k of all, and every bright one on top (weight says how many each stands for)
-const want=+(process.env.N||100),every=Math.max(1,Math.floor(all.length/want));
+const want=+(process.env.FAINT||80),every=Math.max(1,Math.floor(all.length/want));
 const pick=all.map((x:any,i:number)=>({x,w:i%every===0?every:0})).filter((p:any)=>p.w||(p.x.q>1e50)).map((p:any)=>p.x.q>1e50?{...p,w:1}:p);
 const off=process.env.PUSH==='0';
-let left=0;for(const {x,w} of pick){if(done.has(x.id))continue;if(Date.now()-T0>480e3){left++;continue;}
+let left=0;for(const {x,w} of pick){if(done.has(x.id)||(process.env.FAINT&&x.q>1e50))continue;if(Date.now()-T0>480e3){left++;continue;}
  const age=Math.max(x.ageMyr,.02),b=hc.birthGas(x,pc,field,mean),rMax=hc.frontReach(x);
  const m=Fr.buildFrontMap({q:x.q,ageMyr:age,rMax,spread:hc.sourceSpread(x,pc),dustToGas:10**x.logZ,...(off?{force:0}:{})},b.density,n,56);
  const cap=Math.min(2.6*m.meanR,.85*rMax),J0=3*m.qH/(4*Math.PI*A*PC**3);
