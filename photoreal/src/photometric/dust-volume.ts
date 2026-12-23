@@ -820,13 +820,14 @@ export class DustVolume {
     u[24] = DV_LEVELS;
     u[25] = enabled && (vol[15] ?? 0) > 0 ? 1 : 0;
     u[26] = 1;
-    // The star map's half-size: the outermost stellar level's xy half-span.
+    // The star map's half-size, and the radius the starlight ends inside: the
+    // outermost stellar level's xy half-span.
     u[27] = (DV_N / 2) * u[(DV_LEVELS - 1) * 4 + 3]!;
-    if (u[27] !== this.mapHalf) { this.mapHalf = u[27]!; this.mapDirty = true; }
-    if (this.armContext !== ctx) {
+    if (this.armContext !== ctx || u[27] !== this.mapHalf) {
+      this.mapHalf = u[27]!;
       this.armContext = ctx;
       this.markInputsChanged();
-      this.pattern = stellarPattern(ctx); this.stellarModels=[];
+      this.pattern = stellarPattern(ctx, this.mapHalf); this.stellarModels=[];
       this.mapDirty = true;
     }
     u.set(this.pattern, 28);
@@ -842,7 +843,7 @@ export class DustVolume {
       if(g && systems.length>1){
         u[27]=8;
         for(let l=0;l<DV_LEVELS;l++)u[4*l+3]=16/DV_N/2**(DV_LEVELS-1-l);
-        u.set(this.stellarModels[i]??=stellarPattern(g.ctx),28);
+        u.set(this.stellarModels[i]??=stellarPattern(g.ctx,u[27]),28);
       }
       queue.writeBuffer(this.clipBuf!,i*u.byteLength,u);
     }
