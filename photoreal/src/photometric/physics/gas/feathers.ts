@@ -18,10 +18,10 @@ import { armScatter } from './disc-structure';
  * line through the other 12 galaxies' 46 spacings, 0.36 + 0.073 R (rms 0.32).
  */
 const SPACING = .36, SPACING_R = .073;
-/** Share of the way to the next arm that a feather reaches, and its length along the flow at most, kpc. Assumed: from a stub to nearly across. */
-const REACH = [.25, .85] as const, LONGEST = 4;
+/** Share of the way to the next arm that a feather reaches, and how far from the arm it goes at most, kpc. Assumed: from a stub to nearly across. */
+const REACH = [.3, .95] as const, LONGEST = 3;
 /** Peak column over the gas around it, just outside the arm. Assumed. */
-const CONTRAST = [1, 4] as const;
+const CONTRAST = [.8, 3.2] as const;
 /** Thickness (1 sigma) over the arm's own scatter: 100 pc at the Sun. Assumed. */
 const THICKNESS = .3;
 const STEPS = 512, MAX_SITES = 512, turn = 2 * Math.PI;
@@ -97,14 +97,14 @@ export function feathersAt(ctx: GalaxyStructureContext, m: GalaxyPotential, r: n
   if (t === undefined) cache.set(ctx, t = build(ctx, m));
   // No gas crosses the pattern at corotation, so no feather does.
   if (!t || r <= t.lo || r >= t.hi || !(strength > 0)) return [];
-  const k = m.kpcPerUnit, out: Crossing[] = [], arms = ctx.arms.length, d = read(t.omega, t, r) - t.pattern;
+  const k = m.kpcPerUnit, out: Crossing[] = [], arms = ctx.arms.length, sin = ctx.tanPitch / Math.hypot(1, ctx.tanPitch), d = read(t.omega, t, r) - t.pattern;
   // Shocks make feathers: none where the gas hardly moves through the arm (corotation).
   const kin = evalSpiralKinematics(ctx, r / k), live = strength * smoothstep01(.05, .3, kin.shockGate);
   if (!live) return out;
   const edge = Math.min(1, (r - t.lo) / (.1 * t.lo), (t.hi - r) / (.1 * t.hi)), h = .005 * r, sense = -ctx.winding * Math.sign(d);
   const angles = new Map<number, [number, number]>();
   for (const s of t.bins[Math.min(63, Math.floor(64 * Math.log(r / t.lo) / t.span))]!) {
-    const lag = lagAt(t, s, r), full = s.reach * Math.min(turn / arms, LONGEST / r);
+    const lag = lagAt(t, s, r), full = s.reach * Math.min(turn / arms, LONGEST / (r * sin));
     if (!(lag > 0 && lag < full)) continue;
     let arm = angles.get(s.arm);
     if (!arm) {
