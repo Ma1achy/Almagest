@@ -59,7 +59,7 @@ try {
     for (const view of job.shots ? job.views ?? [null] : []) {
       const pose = view?.camera ?? await page.evaluate(() => structuredClone(window.__galaxySession.state().camera));
       for (const shot of job.shots) {
-        await page.evaluate(([x, c]) => { const s = window.__galaxySession; globalThis.__nebLines = x.lines ?? 0; globalThis.__hsDbg = x.dbg ?? 0; if (x.survey) s.setInstrument({ surveyPreset: x.survey }); if (x.obs) s.setInstrument({ obs: x.obs }); s.const e = structuredClone(c); e.flyPos[0] += 1e-6 * (1 + (x.dbg ?? 0)); s.setCamera(e); }, [shot, pose]);
+        await page.evaluate(([x, c]) => { const s = window.__galaxySession; globalThis.__nebLines = x.lines ?? 0; globalThis.__hsDbg = x.dbg ?? 0; if (x.survey) s.setInstrument({ surveyPreset: x.survey }); if (x.obs) s.setInstrument({ obs: x.obs }); if (x.raise) s.setInstrument({ obs: { autoExposure: false, exposureScale: s.state().obs.exposureScale * x.raise } }); const e = structuredClone(c); e.flyPos[0] += 1e-6 * (1 + (x.dbg ?? 0)); s.setCamera(e); }, [shot, pose]);
         await page.waitForTimeout(1500);
         await page.waitForFunction(() => window.__galaxySession.telemetry()?.dustAccumulating === false, null, { timeout: 60000, polling: 250 }).catch(() => console.log(job.id, 'still accumulating'));
         await page.waitForTimeout(800);

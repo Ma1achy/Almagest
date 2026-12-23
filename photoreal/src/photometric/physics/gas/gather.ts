@@ -52,7 +52,7 @@ export function gatherPoint(g: Gather, p: V3, pcPerUnit: number, out: Float64Arr
 }
 
 /** The cloud of mass Msun round `at`. n(p, width): the scene's gas (H cm^-3) read at a width in scene units. */
-export function gather(at: V3, mass: number, pressure: number, pcPerUnit: number, n: (p: V3, width: number) => number): Gather {
+export function gather(at: V3, mass: number, pressure: number, pcPerUnit: number, n: (p: V3, width: number) => number, left = LEFT): Gather {
   const column = boundColumn(pressure), radius = Math.sqrt(mass / Math.PI / column), u = 1 / pcPerUnit;
   // Radius that holds the cloud's mass now: shells outward, evenly spread points on each.
   const K = 24, N = 48, far = 6 * radius;
@@ -73,7 +73,7 @@ export function gather(at: V3, mass: number, pressure: number, pcPerUnit: number
   let reach = 2 * radius, pull = 0;
   for (let i = 0; i < 30; i++) {
     pull = (from ** 3 - radius ** 3) / (radius * (1 - (radius / reach) ** 2)) ** 2;
-    reach += 0.6 * (Math.max(1.6 * radius, 0.2722 * pull / (1 - LEFT)) - reach);
+    reach += 0.6 * (Math.max(1.6 * radius, 0.2722 * pull / (1 - left)) - reach);
   }
   return { at, pull, reach, mass, radius, column, from };
 }
