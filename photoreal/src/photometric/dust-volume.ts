@@ -6,7 +6,7 @@
  * version (stellar-source.wgsl). One march integrates both and records
  * transmittance for point stars.
  */
-import { cameraEye, type CameraState } from '../rosse-core/camera';
+import { cameraFrame, type CameraState } from '../rosse-core/camera';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
@@ -246,6 +246,8 @@ export class DustVolume {
   /** The froxel must be filled before the next march dispatch (the camera, bands or tree may have changed). */
   private froxelDirty = true;
   private eye: [number, number, number] = [0, 0, 0];
+  /** The camera origin the march's points are relative to (cameraFrame). */
+  private origin: [number, number, number] = [0, 0, 0];
   private velocity: [number, number, number] = [0, 0, 0];
   private eyeAt = -1;
   private obsNow: Float32Array | null = null;
@@ -478,7 +480,7 @@ export class DustVolume {
     this.ksBandLayout = device.createBindGroupLayout({ label: 'dust march ks band', entries: [buf(0, 'uniform'), buf(1, 'storage')] });
     this.spatialPipe = pipe(shaders.spatial);
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
-      const b = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const b = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // cfg: the field filter as a fraction of the step (an eighth on the
       // resolved first frame, a thirty-third on averaged frames); step scale 1;
       // the light froxel's cell width in half-resolution texels.
@@ -657,6 +659,7 @@ export class DustVolume {
       this.vt = new VtHost(dev, this.tile!, turbulence, repeat);
       if (this.gamerBounds) this.vt.setGamerBounds(this.gamerBounds);
       this.vt.onReady = () => globalThis.dispatchEvent?.(new Event('rosse:vt-ready'));
+      this.vt.setOrigin(this.origin);
       if (this.pendingScene) this.vt.setScene(this.pendingScene);
       const module = dev.createShaderModule({ code: this.marchCode, label: 'dust march' });
       this.marchPipe = dev.createComputePipeline({
@@ -850,7 +853,9 @@ export class DustVolume {
    * box (within a factor of two), so zooming never re-voxelises them.
    */
   writeUniforms(queue: GPUQueue, camera: CameraState, vol: Float32Array, enabled: boolean, ctx?: GalaxyStructureContext): void {
-    const eye = cameraEye(camera);
+    const {eye,origin} = cameraFrame(camera);
+    this.origin = origin;
+    this.vt?.setOrigin(origin);
     // Residency prefetches along the camera's velocity (BRICKS 6.2).
     const now = performance.now() / 1000;
     if (this.eyeAt >= 0 && now > this.eyeAt) {
@@ -892,7 +897,11 @@ export class DustVolume {
         for(let l=0;l<DV_LEVELS;l++)u[4*l+3]=16/DV_N/2**(DV_LEVELS-1-l);
         u.set(this.stellarModels[i]??=stellarPattern(g.ctx,u[27]),28);
       }
-      queue.writeBuffer(this.clipBuf!,i*u.byteLength,u);
+      // Relative to the camera origin, for the march only: not in clipF32,
+      // which keys the deposit.
+      const clip=u.slice();
+      clip.set((c?.centre??[0,0,0]).map((x,j)=>x-origin[j]!),16);
+      queue.writeBuffer(this.clipBuf!,i*u.byteLength,clip);
     }
   }
 

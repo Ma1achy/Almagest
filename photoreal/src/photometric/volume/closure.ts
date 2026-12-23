@@ -318,7 +318,7 @@ export class ClosurePages {
     this.stripU = uniform(U_FLOATS * 4);
     this.stripGroup = dev.createBindGroup({ layout: uL, entries: [{ binding: 2, resource: { buffer: this.stripU } }] });
     const page = (): Page => {
-      const obs = uniform(304), acc = uniform(32), u = uniform(U_FLOATS * 4);
+      const obs = uniform(304), acc = uniform(48), u = uniform(U_FLOATS * 4);
       dev.queue.writeBuffer(acc, 0, Float32Array.of(0, 0, 0, 1, 0.12, 1, T, 0));
       const froxel = dev.createTexture({ label: 'page froxel', dimension: '3d', format: 'rgba16float', size: [Math.ceil(this.pw / T), Math.ceil(this.ph / T), scene.froxelSlices], usage });
       const seg = dev.createTexture({ label: 'closure light', size: [this.pw, this.ph, PLANES], format: 'rgba16float', usage: usage | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
@@ -373,6 +373,8 @@ export class ClosurePages {
     new Uint32Array(f.buffer).set(build ? [build.rows[build.done - 1] ?? 0, build.pairs, pairStep(build.pairs), p.points] : [0, 1, 1, p.points], 52);
     f.set(p.plane, 56); f[59] = this.options.smooth; f.set(this.jitter, 60); f[63] = old; f[67] = +(to.u === this.stripU);
     this.dev.queue.writeBuffer(to.u, 0, f);
+    // The tree is seen from the live origin (VtHost.setOrigin); a page marches from its own.
+    if (build) { const live = cameraFrame(now).origin; this.dev.queue.writeBuffer(build.acc, 32, Float32Array.from(origin, (x, i) => x - live[i]!)); }
   }
   private start(p: Page, camera: CameraState, key: string, points: number, frames: number, obs: Float32Array, uses: CameraState[] = [], lead = 0, tent = false): void {
     let need = [0, 0, this.pw, this.ph], scale = 1;
