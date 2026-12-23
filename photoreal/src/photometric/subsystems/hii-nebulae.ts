@@ -42,7 +42,8 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   const sites = [];
   let photons = 0;
   const bubbles: GalaxyStructureContext['superbubbles'] = [];
-  const rate = absorbedRate(gas, activity);
+  // The gas sets the rate. The slider only hides the regions near 0, as it does their stars (scene/populations.ts).
+  const rate = absorbedRate(gas, smoothstep01(0, .05, activity));
   const reynolds = gas.tables.profiles.ring !== undefined;
   // The regions within 1 kpc of the Sun are the measured ones; a drawn one there would count twice.
   const measured = reynolds ? Math.min(1, gas.frame.params.localIsm ?? 0) : 0;

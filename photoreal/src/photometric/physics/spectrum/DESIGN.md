@@ -919,8 +919,8 @@ FSPS gives 136, 159, 162, 129 and 99; the scenes draw 92 and 88 over 12 Myr.
     youngest stars, which here belongs to the H II regions (9.9e8 against 5.7e8 L_sun
     per M_sun/yr).
   - The present rate is the mean of the last 10 Myr, the rate H II regions show. With
-    the census's own latest step, a quiet galaxy's H II light came out 3.4 times
-    what its gas allows.
+    the census's own latest step, the starlight (not the lines) of a quiet galaxy's
+    regions came out too bright for its gas: 4.4 times in M31.
   - The pool of 1,200 galaxies is baked (67 kB); drawing it took 0.1-0.4 s.
   Milky Way: births .90 (10-100 Myr) and 1.24 (100 Myr-1 Gyr) of today's rate; scale
   lengths 1.28 and .92 of the disc's. Not read: the census's clumping, drift, height
@@ -935,6 +935,18 @@ FSPS gives 136, 159, 162, 129 and 99; the scenes draw 92 and 88 over 12 Myr.
   42,000 in the ring and inner disc, of 65,536 at most.
 - **Assumed:** a fifth of a young complex lies outside its gas; half of an
   association is gone by 36 Myr (this decides which rows can be seen as objects).
+
+**H alpha.** Kennicutt & Evans 2012: 1.86e41 erg/s per M_sun/yr when hydrogen takes
+every ionising photon. Ours takes .65; dust inside the regions and escape take the
+rest (assumed). The gas of every disc now gives .649 of the full relation before
+the disc's own dust. It was .649 in the Milky Way and .546 elsewhere (.48 in the
+barred scene), because the young-star slider scaled the photons a second time. The
+lines as drawn sum to .61-.63: a few regions reach the most their stars can give.
+
+**Births on dense gas.** Over 40 seeds, sites on H2 denser than their ring's mean,
+arms and lanes alone: .73 in the spiral (.67-.82), .63 in the barred disc (.51-.76);
+at random places .29 and .31, never above .38. Counting the finer patches as well
+changes the medians by less than .01.
 
 ## 17. Where the march takes its light
 

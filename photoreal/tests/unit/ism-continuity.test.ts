@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../src/photometric/generated/config';
 import { shockSite } from '../../src/photometric/physics/gas/gas-field';
 import { featherPaths } from '../../src/photometric/physics/gas/feathers';
-import { gathered, molecularSite } from '../../src/photometric/physics/gas/clouds';
+import { randF32 } from '../../src/rosse-core/rng';
+import { molecularSite } from '../../src/photometric/physics/gas/clouds';
 import { columnArea } from '../../src/photometric/physics/dust-budget';
 import {
   evalSpiralKinematics, spiralArmAngleAtR, buildGalaxyStructureContext as build,
@@ -279,8 +280,8 @@ describe('gas-backed catalogue', () => {
       }
       return sums.map(sum => sum / total);
     };
-    // Share of the light on H2 denser than the mean of its own ring, with the maps' patches and complexes the sites follow.
-    const h2 = (r: number, phi: number) => gas.sigma('H2', r, phi) * gathered(gas, r, phi);
+    // On H2 denser than the mean of its own ring: arms and lanes only, not the finer patches the sites also follow.
+    const h2 = (r: number, phi: number) => gas.sigma('H2', r, phi);
     const dense = (rotated: boolean) => {
       let total = 0, sum = 0;
       for (const k of knots) {
@@ -293,7 +294,16 @@ describe('gas-backed catalogue', () => {
       }
       return sum / total;
     };
-    return { real: fractions(false), control: fractions(true), dense: dense(false), denseControl: dense(true) };
+    let born = 0, random = 0, sites = 0;
+    for (let i = 0; i < 400; i++) {
+      const q = molecularSite(gas, i, p.seed >>> 0);
+      if (q.r / gas.kpcPerUnit < .35) continue;
+      let mean = 0;
+      for (let j = 0; j < 64; j++) mean += h2(q.r, j * Math.PI / 32) / 64;
+      sites++; born += Number(h2(q.r, q.phi) > mean);
+      random += Number(h2(q.r, 2 * Math.PI * randF32(p.seed, 77, i, 3)) > mean);
+    }
+    return { real: fractions(false), control: fractions(true), dense: dense(false), denseControl: dense(true), born: born / sites, random: random / sites };
   }
 
   it('concentrates compact H II light near molecular lanes at fixed radius', () => {
@@ -319,7 +329,12 @@ describe('gas-backed catalogue', () => {
     // A disc can hold most of its young light in some twenty regions, and the packets know nothing
     // of the maps' patches the regions sit in, so single seeds are checked against the gas itself.
     console.log(name, 'on dense H2', samples.map(s => s.dense), 'quarter turn', samples.map(s => s.denseControl));
-    for (const s of samples) expect(s.dense).toBeGreaterThan(.6);
+    // Over 40 seeds: births (counted singly) on dense gas .67-.82 in the spiral, .51-.76 in the barred disc, and
+    // .20-.38 at random places of the same rings. Seven to sixty regions hold most of a disc's light, so its
+    // share scatters more: from .47 in both, medians .88 and .83.
+    const least = name === 'spiral' ? .6 : .45;
+    for (const s of samples) { expect(s.dense).toBeGreaterThan(.45); expect(s.born).toBeGreaterThan(least); expect(s.random).toBeLessThan(.42); }
+    expect(samples.map(s => s.dense).sort((a, b) => a - b)[3]!).toBeGreaterThan(.7);
     const mean = (key: 'dense' | 'denseControl') => samples.reduce((q, s) => q + s[key], 0) / samples.length;
     expect(mean('dense')).toBeGreaterThan(2 * mean('denseControl'));
   }, 30000);
@@ -469,8 +484,8 @@ describe('gas-backed catalogue', () => {
   // Nebular S0: alpha_B is Storey & Hummer at 10^4 K, 100 cm^-3 (Strömgren radii).
   // Composition: D/G from the depleted solid phase (physics/abundances.ts).
   it.each([
-    ['spiral', '3c04babfec458852f13305710332bbe7fc60fda71c8d1e4a93cec6d20e512f83'],
-    ['barred', '1430464f9a4082c9df6ac6c20e34d32575cc6d745883f4f307c0aae7713a8f82'],
+    ['spiral', 'cbdc5868e1d968b453cd8a6ba644ca547a7ef732d7a024395edf41fa8bcd1a9d'],
+    ['barred', '7231f4a94193c29af3854ab5f666e50e82670c755e3f5190603471a2b065f1d3'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats: records } = generateProceduralSplats(PRESETS[name]);
     const splats = legacyCatalogueBytes(records);

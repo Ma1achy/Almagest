@@ -37,6 +37,13 @@ it('has the young light per mass of a published population', () => {
   }
 });
 
+it.each([['milky_way'], ['real_m31'], ['barred']])('gives %s the H alpha of its star formation rate', id => {
+  const p = findScenario(id)!.params, ctx = generateProceduralSplats(p).structureCtx, gas = galaxyInput(p).phases!;
+  // Kennicutt & Evans 2012: 1.86e41 erg/s per Msun/yr when hydrogen takes every ionising photon. Here it takes .65;
+  // dust in the regions and escape take the rest (assumed).
+  expect(ctx.gas!.ionised!.ha / (gas.mH2 / gas.depletion) / 1.862e41).toBeCloseTo(.65, 2);
+});
+
 it.each([['milky_way', findScenario('milky_way')!.params], ['spiral', PRESETS.spiral]] as const)(
   'draws all of it in %s, by the stars that light the gas', (name, p) => {
     const ctx = buildGalaxyStructureContext(p, true), gas = galaxyInput(p).phases!, sfr = gas.mH2 / gas.depletion;

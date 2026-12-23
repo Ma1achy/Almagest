@@ -503,7 +503,8 @@ export function emitDiffuseStellarSubsystem(
     const sc = nBudget / 8400;
     nBulge = wBulge > 1e-5 ? Math.max(48, Math.round(220 * sc)) : 0;
     nHalo = wHalo > 1e-5 ? Math.max(32, Math.round(64 * sc)) : 0;
-    nDisc = wDisc + field > 1e-5 ? Math.max(128, Math.round(2200 * sc)) : 0;
+    // A faint disc (an elliptical's last stars, .3 % of its light) takes few rows.
+    nDisc = wDisc + field > 1e-5 ? Math.max(128, Math.round(2200 * sc * Math.min(1, (wDisc + field) / .05))) : 0;
     nBarMax = Math.max(32, Math.round(640 * sc));
     nRingMax = Math.max(32, Math.round(520 * sc));
     nCollMax = Math.max(32, Math.round(720 * sc));
