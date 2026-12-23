@@ -192,7 +192,7 @@ The dust in front was tested by taking it away: it dims the nebula by 0.3 mag in
 
 ## 7. Checks
 
-- Types clean; 70 shader files valid; unit suite 1221 passed, 3 skipped (`backup/octree`: 1180 and 3).
+- Types clean; 70 shader files valid; unit suite 1223 passed, 3 skipped (`backup/octree`: 1180 and 3). The merger test in `splat.test.ts` needs about a minute and runs into its 60 s limit when other work shares the machine; it passes alone.
 - The browser tests that need a graphics card were not run here.
 - Not measured: time on a real card, and memory traffic. The targets of 3 ms and 0.1 ms are open until `BENCH.md` is followed.
 
