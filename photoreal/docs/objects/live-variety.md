@@ -23,16 +23,15 @@ Dropped with the old branch: H II front maps and their build and march, birth cl
 
 | Where | What |
 |---|---|
-<!-- joints -->
 | `src/photometric/procedural.ts:463` | places remnants and bubbles, once the clusters are born |
 | `src/photometric/subsystems/star-clusters.ts:657` | stars formed and age of each complex, for the rates |
 | `src/photometric/physics/gas/scene-gas.ts:18` | the gas a shell meets, on the CPU |
 | `src/photometric/volume/host.ts:285` | rows and prims of the shells, in the scene build |
 | `src/photometric/volume/host.ts:286` | the nebulae of each galaxy |
-| `src/photometric/volume/host.ts:466` | each frame: eye in two parts, choice of nebulae, their maps, shells' maps |
-| `src/photometric/volume/host.ts:480` | captures wait for the maps of their view |
-| `src/photometric/volume/host.ts:393` | colours of nebular light into the frame rows |
-| `src/photometric/dust-volume.ts:543` | the same per filter layer; `copyNebula` in `layersReady`'s march |
+| `src/photometric/volume/host.ts:468` | each frame: eye in two parts, choice of nebulae, their maps, shells' maps |
+| `src/photometric/volume/host.ts:488` | captures wait for the maps of their view |
+| `src/photometric/volume/host.ts:394` | colours of nebular light into the frame rows |
+| `src/photometric/dust-volume.ts:547` | the same per filter layer; `copyNebula` in `layersReady`'s march |
 | `src/photometric/renderer.ts:1500` | colours from the display's own bands |
 | `src/photometric/spectra.ts:281` | light of each ion group and of young stars, 5 rows |
 | `src/photometric/light-layers.ts:45` | the same rows in a march of several filter layers |
@@ -46,7 +45,6 @@ Dropped with the old branch: H II front maps and their build and march, birth cl
 | `src/shaders/photometric/dust-volume-march.wgsl:514` | their light joins the ray, behind the dust in front of it |
 | `src/shaders/photometric/dust-volume-march.wgsl:1034` | tiles that see one go to the prim kernel |
 | New files | `volume/remnants.ts`, `remnant-gpu.ts`, `remnant-map.ts`, `pn-gpu.ts`, `pn-map.ts`, `pn-worker.ts`; `physics/nebular/` (`remnant`, `shock`, `surroundings`, `stir`, `octa`), `physics/planetary/`; shaders `remnant-build`, `remnant-march`, `pn-march` |
-<!-- end -->
 
 ### Views without these objects
 
@@ -154,7 +152,22 @@ In the renderer itself the filters it knows hold no [S II] or [O III] narrow ban
 
 Planetary nebulae had the same in small: a map was asked for at 5 pixels, though it shows from 3 on. It is asked for at 2 now. And where an object moves to a finer map, the old one stays until the new one is there (`remnant-gpu.ts`, `pn-gpu.ts`, with a test); before, it left first, and a plain disc would have flashed between.
 
-@@NUMBERS
+`steady.py` on the final frames (M). Light: F658N less starlight, inside 1.15 radii, less the ring round it, times the distance squared. "Nearer": the same place 1.5 % closer, after scaling; what is left is parallax, finer detail and any jump.
+
+| Radii away | Remnant: radius, pixels | Light | Nearer: mean, largest | Nebula: light | Nearer: mean, largest |
+|---|---|---|---|---|---|
+| 30.0 | 4.9 | 1 | 0.03, 0.13 | 1 | 0.12, 0.69 (a star passes) |
+| 22.4 | 6.6 | 1.16 | | 1.22 | |
+| 16.8 | 8.9 | 1.12 | | 1.27 | |
+| 12.6 | 11.9 | 1.18 | 0.06, 0.12 | 1.19 | 0.04, 0.09 |
+| 9.4 | 15.9 | 1.15 | | 1.16 | |
+| 7.0 | 21.3 | 1.20 | | 1.15 | |
+| 5.3 | 28.8 | 1.22 | 0.09, 0.22 | 1.11 | 0.04, 0.08 |
+| 3.9 | 39.0 | 1.29 | | 1.07 | |
+
+From 22 radii on the light holds within 8 % of its middle for the remnant and 9 % for the nebula, dust and neighbours in the ring included; the farthest frame is low, where the object is five pixels across a crowded field. The lab's figures in section 2 hold the light alone, within 5 %. Between two frames of the film itself (a quarter nearer each) the largest change of a pixel is 0.96 to 1.00 of the brightest, for stars move across; that number says nothing about the objects, which is why the close twins were made.
+
+The dust in front was tested by taking it away: it dims the nebula by 0.3 mag in F658N at 22 radii and by 0.4 at 7. The `av` that `flight.ts` prints is a rough guess and was three times too high far out.
 
 **The near plane.** The engine draws nothing nearer than 1.5e-4 scene units (`renderer.ts`, the same line in `backup/octree`), which is 0.71 pc in this galaxy. A nebula of 0.3 pc loses its near half from 2.4 radii on; compared with the CPU twin, everything beyond the plane is right. The rule belongs to the march and the star passes, so it was left alone, and the nebula's film ends at 2.9 radii. To fly closer, lower that floor.
 
