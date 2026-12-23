@@ -50,7 +50,8 @@ export const wanderWidth = (r: number) => Math.sqrt(1 - ARM_CORE ** 2) * armScat
 export interface DiscStructure { twist: number; offset: readonly [number, number]; sun: number }
 export function discStructure(ctx: GalaxyStructureContext): DiscStructure {
   const seed = ctx.params.seed >>> 0;
-  return { twist: ctx.winding * STRUCTURE_TWIST,
+  // Trailing like the arms, phi = winding ln(r) / tan(pitch).
+  return { twist: -ctx.winding * STRUCTURE_TWIST,
     offset: [61 * randF32(seed, STREAM_PHOTO_DUST, 0, 62), 61 * randF32(seed, STREAM_PHOTO_DUST, 1, 62)],
     // The disc round the Sun is measured (named-clouds.ts, local-ism.ts).
     sun: (ctx.params.localBubble ?? 0) > 0 ? 1 : 0 };

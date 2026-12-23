@@ -168,7 +168,7 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
   const shift = new Float64Array(GAS_TABLE);
   for (let row = 0; row < GAS_TABLE; row++) {
     const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE);
-    shift[row] = -ctx.winding * (STRUCTURE_TWIST + HOLE_TWIST) / 2 * Math.log(r);
+    shift[row] = ctx.winding * (STRUCTURE_TWIST + HOLE_TWIST) / 2 * Math.log(r);
   }
   const shiftAt = (u: number) => {
     const x = Math.min(Math.max(u * GAS_TABLE - .5, 0), GAS_TABLE - 1);

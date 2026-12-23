@@ -13,7 +13,7 @@ import { dispersionHI, solveVertical, verticalPair } from './vertical';
 import { discStructure, holesAt, holeSetting, LANE_SIGMA, laneWidth, LOG_SIGMA, patchGain, structureAt, wanderWidth } from './disc-structure';
 import { featherSum, feathersAt } from './feathers';
 import {
-  buildGalaxyStructureContext, evalSpurPoint, evalYoungMidplaneZ, evalSpiralKinematics,
+  buildGalaxyStructureContext, evalYoungMidplaneZ, evalSpiralKinematics,
   evalFlocculentResponse, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext,
 } from '../../subsystems/galaxy-field';
 
@@ -161,7 +161,8 @@ export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, 
   const qs = Math.min(limit, p.qsBase + p.qsSlope * ctx.params.armStrength);
   const response = armResponse(mach, qs, m.sample('gamma', r), sin, turn * r * omega * sin / (arms * p.cEff), arms);
   const phase = evalSpiralKinematics(ctx, sceneR).dustPhaseRad;
-  const drift = ctx.winding * (omega - pattern) * p.lifetime / MYR_PER_KPC_PER_KMS;
+  // Trailing arms run as phi = winding ln(r) / tan(pitch), so the gas turns against winding (evalSpiralKinematics).
+  const drift = -ctx.winding * (omega - pattern) * p.lifetime / MYR_PER_KPC_PER_KMS;
   const activity = ctx.armsEff ? Math.max(0, Math.min(1, ctx.params.armStrength)) * (1 - ctx.wFlocc) : 0;
   const ring = Math.max(.1, ctx.params.ringR);
   const oval = .12 * ctx.wBar;
@@ -184,7 +185,8 @@ export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, 
   const capture = g.ring ? .14 * smoothstep01(0, .05, activity * barGate * qs)
     * smoothstep01(1, 2, Math.abs(mach) * p.cEff / .8) : 0;
   const structure = discStructure(ctx), lane = laneWidth(r), wander = wanderWidth(r) / leverArm(ctx, r), cell = turn * r / n;
-  const direction = ctx.winding * Math.sign(mach) * arms * bins / turn;
+  // The response table runs along the flow: a sharp front, then the wake downstream.
+  const direction = -ctx.winding * Math.sign(mach) * arms * bins / turn;
   // Clusters that open the holes formed in the arm and have drifted on.
   const holes = holeSetting(g.sigmaH2(r) * 1e9 / g.masses.depletion, dispersionHI(r / g.r25) / m.sample('nuZ', r));
   const feathers = feathersAt(ctx, m, r, activity * barGate, cell);
@@ -407,33 +409,7 @@ function front(c: GalaxyStructureContext, k: number, r: number, phaseShift: numb
   return centre + width * structureAt(s, r, first, 0).shift;
 }
 
-export function featherFrame(c: GalaxyStructureContext) {
-  const scale = c.units.kpcPerUnit;
-  const length = Math.max(.25, c.params.barLen);
-  // Feather spacing along the arm, from Mandowara et al. (2022),
-  // table 4 (La Vigne et al. 2006 remeasured), held-out galaxies
-  // (NGC 628, 1300, 4736, 5055, 5236) removed: a least-squares line
-  // through the other 12 galaxies' 46 spacings gives 0.36 kpc +
-  // 0.073 R (rms 0.32 kpc). Integrate dR/dn = sin(pitch) * that.
-  // Keep launch ranks fixed during edits, fading at corotation.
-  const start = .22 + c.wBar * (length - .22);
-  const pitch = Math.atan(c.tanPitch);
-  let rank = 0;
-  const spurs = c.spurs.map((sp, i) => {
-    // A renewal process lets groups and gaps persist across edits.
-    if (!i || c.spurs[i - 1]!.armIdx !== sp.armIdx) rank = 0;
-    rank += (rank ? 1 : .5) * (.30 + 1.14 * randF32(c.params.seed, STREAM_PHOTO_DUST, i, 56));
-    const r0 = start + (start + .36 / (.073 * scale)) * Math.expm1(.073 * Math.sin(pitch) * rank);
-    const kinematics = evalSpiralKinematics(c, r0);
-    return { ...sp, r0, kinematics, length: (.48 + 1.18 * randF32(c.params.seed, STREAM_PHOTO_DUST, i, 57)) / scale,
-      launch: front(c, sp.armIdx, r0 * scale, kinematics.dustPhaseRad) - kinematics.dustPhaseRad };
-  });
-  return { ...c, spurs };
-}
-
 function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas) {
-  const frame = featherFrame(c);
-  const { spurs } = frame;
   const pitch = Math.atan(c.tanPitch);
   const length = Math.max(.25, c.params.barLen);
   // The lane is the leading density ridge of the damped bar flow, from
@@ -482,22 +458,8 @@ function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas) {
       at += (p.barSpurGap + p.barSpurGap * 1.5 * randF32(c.params.seed, STREAM_PHOTO_DUST, n++, 59)) * length;
     }
   }
-  // Bucket by radial support so the hot path visits only local spurs.
-  const byRadius = new Map<number, { i: number; dr: number }[]>();
-  for (const [i, sp] of spurs.entries()) {
-    const dr = Math.tanh(8 * sp.kinematics.deltaOmega / sp.kinematics.omega) * sp.length;
-    // Keep only the outward branch. The capture fades to zero
-    // before a rank crosses corotation, even during a pitch edit.
-    if (dr <= 0) continue;
-    const end = sp.r0 + dr;
-    for (let j = Math.floor(10 * Math.min(sp.r0, end)); j <= 10 * Math.max(sp.r0, end); j++) {
-      let list = byRadius.get(j);
-      if (!list) byRadius.set(j, list = []);
-      list.push({ i, dr });
-    }
-  }
   const patternSpeed = field.model.sample('omega', c.rCorotation * field.kpcPerUnit);
-  return { frame, length, bar, barSpurs, byRadius, pitch, sin: Math.sin(pitch), patternSpeed };
+  return { frame: c, length, bar, barSpurs, pitch, sin: Math.sin(pitch), patternSpeed };
 }
 
 const geometry = new WeakMap<AnalyticDiscGas, ReturnType<typeof laneGeometryWithWeights>>();
@@ -514,7 +476,7 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
     const t = angle - phi;
     return t - turn * Math.round(t / turn);
   };
-  for (const { frame: c, weight, length, bar, barSpurs, byRadius, pitch, sin, patternSpeed } of patterns) {
+  for (const { frame: c, weight, length, bar, barSpurs, pitch, sin, patternSpeed } of patterns) {
     const u = radius / length;
     const barred = c.wBar * (1 - smoothstep01(.96, 1.08, u));
     const kin = evalSpiralKinematics(c, radius);
@@ -565,34 +527,15 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
       attract(offset(angle + Math.PI), reach, .98 * strength, tangent);
     }
     if (!activity || !c.armsEff) continue;
-    if (feather && c.spurs.length) {
-      const reach = Math.min(1.1, 2.65 / r);
-      for (const { i, dr } of byRadius.get(Math.floor(10 * radius)) ?? []) {
+    if (feather && c.armsEff) {
+      // The same curves as the gas maps draw (feathers.ts), wandering with their arms.
+      const reach = Math.min(1.1, 1.2 / r), bow = wanderWidth(r) / leverArm(c, r) * structureAt(discStructure(c), r, phi, 0).shift;
+      for (const f of feathersAt(c, field.model, r, 1)) {
         // Interleaved streams follow separate trajectories where
         // adjacent captures overlap. Averaging them fills the gaps.
-        if (i % 2 !== stream) continue;
-        const sp = c.spurs[i]!;
-        const launch = sp.kinematics!;
-        const s = (radius - sp.r0) / dr;
-        if (!(s > 0 && s < 1)) continue;
-        const pt = evalSpurPoint(c, i, s);
-        const d = offset(pt.phi);
-        if (Math.abs(d) >= reach) continue;
-        // Shut off capture if shear brings a trajectory back across
-        // the actual perturbed front, including at the bar transition.
-        const host = front(c, sp.armIdx, r, kin.dustPhaseRad);
-        const lag = c.winding * (host - pt.phi);
-        // Stop before material could form an upstream branch of the
-        // next arm. Use unwrapped phase so old paths cannot reappear.
-        const trailing = smoothstep01(0, .09, lag * r * sin) *
-          (1 - smoothstep01(.35, .5, lag * c.armsEff / turn));
-        const relative = pt.tangentAngle - pt.phi;
-        const tangent = Math.atan2(Math.sin(relative), Math.cos(relative)) - c.winding * Math.PI / 2;
-        // As the radial drift changes sign, a vanishing spur must
-        // lose its capture width too.
-        const fade = smoothstep01(0, .06, dr) *
-          trailing * (1 - smoothstep01(.55, 1, s));
-        attract(d, reach, activity * fade * (.95 + .05 * launch.shockGate), tangent);
+        if (f.site % 2 !== stream) continue;
+        const relative = -c.winding * Math.atan2(1, c.winding * r * f.slope);
+        attract(offset(f.phi + bow), reach, activity * smoothstep01(0, .6, f.gain), relative);
       }
     } else {
       const reach = Math.min(Math.PI, 3.8 / c.armsEff, 1.22 / (sin * r));
