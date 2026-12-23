@@ -4,7 +4,7 @@ pops or crawls changes much more than it is wrong. jit=fixed: one jitter for all
 Every position has its own reference (1/16 step, 4 phases). JSON in <out>/<TAG>.json, picture: columns settings, rows positions (30x change)."""
 import sys,os,subprocess
 from score import *
-D,O,V,F,B,M,N=sys.argv[1:8]; S=sys.argv[8:]; N=int(N); T=os.environ.get('TAG','motion'); M=np.array([float(x) for x in M.split(',')]); bl=snap(B); k=json.load(open(os.path.join(H,'tone.json')))[V.rstrip('0123456789')]
+D,O,V,F,B,M,N=sys.argv[1:8]; S=sys.argv[8:]; N=int(N); T=os.environ.get('TAG','motion'); M=np.array([float(x) for x in M.split(',')]); bl=snap(B); K=json.load(open(os.path.join(H,'tone.json'))); k=K.get(V) or K[V.rstrip('0123456789')]
 R={}
 for jit in ('fixed','run'):
     E=[]

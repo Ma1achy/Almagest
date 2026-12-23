@@ -1827,6 +1827,10 @@ fn ks_knot(sys: u32, node: u32, g: KsGeom, t: f32, fp: f32) -> KsLight {
   let k = vt_gas_at(sys, node, pl, fpl, slow).k;
   return KsLight(e, dv_froxel(t), slow, (k.x + k.y) * obs.flux_cfg.w * g.d_len);
 }
+// The walk's step from the plain march's. It starts short at the camera and grows
+// with distance: the light there is kept in slices of log distance, and through
+// thick dust the first few steps are all that is seen.
+fn ks_walk_step(plain: f32, t: f32) -> f32 { return min(plain * u_acc.walk.w, max(0.25 * plain, 0.5 * t)); }
 // Dust samples in a step of smooth optical depth dtau. What a step's noise can
 // change in the picture is about k dtau e^(-k tau), k the opacity of whichever
 // shown band has most; samples go in proportion, one each walk.y of it. So they
@@ -1971,7 +1975,8 @@ fn ks_dense1(
         steps += 1u;
         let fp = max(g.fp0 + g.fp_rate * t, 0.0);
         let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
-        let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y * select(1.0, u_acc.walk.w, u_acc.walk.x > 0.0);
+        var step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
+        if (u_acc.walk.x > 0.0) { step_t = ks_walk_step(step_t, t); }
         let plan = dv_plan(step_t, left);
         let dt = min(plan, s_t1 - t);
         left = plan - dt;
@@ -2227,7 +2232,8 @@ fn ks_prim(
       steps += 1u;
       let fp = span_fp(ray, t);
       let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
-      let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y * select(1.0, u_acc.walk.w, walk);
+      var step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
+      if (walk) { step_t = ks_walk_step(step_t, t); }
       let plan = dv_plan(step_t, left);
       let dt = min(plan, t_end - t);
       left = plan - dt;
