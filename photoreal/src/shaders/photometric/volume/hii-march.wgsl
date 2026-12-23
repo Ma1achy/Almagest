@@ -418,8 +418,11 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     open *= 1.0 - (*h).show * inside;
     // Starlight here, dimmed by the wall it has come through.
     let rm = max(0.5 * (A.r + B.r), 0.02 * R);
+    // Before the wall it crosses the ionised gas, whose density goes as the root of its glow: e^(-k d / 2).
+    let half_k = max(0.5 * k, 1e-3 / R);
+    let crossed = sqrt(J / HII_RECOMB) * lum.y * max(exp(-half_k * clamp(dm, 0.0, D)) - exp(-half_k * D), 0.0) / half_k;
     // Gas past the front is taken as dense all the way as it is here.
-    let through = nw * lum.y * W * (1.0 - exp(min(dm, 0.0) / W)) + max(-dm, 0.0) * (here / per_world * (1.0 - inside) + clouds / max(ds, 1e-20)) + cr.over * lum.y;
+    let through = crossed + nw * lum.y * W * (1.0 - exp(min(dm, 0.0) / W)) + max(-dm, 0.0) * (here / per_world * (1.0 - inside) + clouds / max(ds, 1e-20)) + cr.over * lum.y;
     let mu = dot(star / max(rs, 1e-6), -normalize((*h).dl));
     let reach = l_mul(l_phase(mu), l_attn(k3, through, 60.0)) * (cr.star * (*h).show * bound * per_world * per_world / 12.566371);
     // The gas's own line light falls on the cloud too, from a body as wide as the region.

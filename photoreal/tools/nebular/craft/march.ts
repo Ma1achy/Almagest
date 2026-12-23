@@ -177,7 +177,8 @@ export class Painter {
         dust = (disc + clouds) * (1 - inside) + wall + ion + kept;
         const rm = Math.max(0.5 * (A[0]! + B[0]!), 0.02 * R), skinned = c * shade * nc * tau * Math.max(-0.5 * ((cA > 0 ? A[9]! : B[9]!) - A[13]! + (cB > 0 ? B[9]! : A[9]!) - B[13]!), 0);
         if (this.parts) { this.parts[15]! += ion * dt; this.parts[16]! += wall * dt; this.parts[17]! += (disc + clouds) * (1 - inside) * dt; }
-        const through = nw * tau * W * (1 - Math.exp(Math.min(dm, 0) / W)) + Math.max(-dm, 0) * (disc * (1 - inside) + clouds) + skinned;
+        const half = Math.max(0.5 * k, 1e-3 / R), crossed = Math.sqrt(J / RECOMB) * tau * Math.max(Math.exp(-half * clamp(dm, 0, D)) - Math.exp(-half * D), 0) / half;
+        const through = crossed + nw * tau * W * (1 - Math.exp(Math.min(dm, 0) / W)) + Math.max(-dm, 0) * (disc * (1 - inside) + clouds) + skinned;
         const mu = -(x * v[0] + y * v[1] + z * v[2]) / Math.max(Math.sqrt(x * x + y * y + z * z), 1e-6), base = window / (4 * Math.PI) * (1 - c * behind) * dust * dt, ofStars = lum / (rm * rm), ofGas = sc.line * this.qH * this.shareUsed / (r * r + 0.5 * R * R);
         for (let b = 0; b < 3; b++) {
           const q = kx[b]!, f = base * Math.exp(-Math.min(q.k * through, 60)) * (1 - q.g * q.g) / Math.max(1 + q.g * q.g - 2 * q.g * mu, 1e-3) ** 1.5 * (col[12 + b]! * ofStars + (col[b]! * this.mix.high + col[4 + b]! + col[8 + b]! * this.mix.low) * ofGas) * q.k * q.albedo;

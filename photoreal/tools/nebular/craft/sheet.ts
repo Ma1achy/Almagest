@@ -68,7 +68,7 @@ if (job === undefined) {
       if (parts) p.parts = new Float64Array(18);
       const a = (x + 0.5) * pix - half + cx, b = half - (y + 0.5) * pix + cy, o = [0, 1, 2].map(m => a * right[m]! + b * up[m]!) as V3, noise = 0.5 + Number(process.env.JITTER ?? 0) * (((52.9829189 * ((0.06711056 * x + 0.00583715 * y) % 1)) % 1 + 1) % 1 - 0.5);
       // Each pixel's samples start at their own depth, as the renderer's do: shared depths print contour lines on grazed walls.
-      const own = ((52.9829189 * ((0.06711056 * x + 0.00583715 * y) % 1)) % 1 + 1) % 1;
+      const own = random(sc.seed, x + size * y, 9001);
       const l = Math.sqrt(Math.max(reach * reach - a * a - b * b, 0));
       for (let k2 = 0; k2 < SPP; k2++) {
         p.ray([0, 1, 2].map(m => o[m]! + pix * ((0.7549 * k2 % 1 - 0.5) * right[m]! + (0.5698 * k2 % 1 - 0.5) * up[m]!)) as V3, dir, -l, l, pix, SPP > 1 ? (own + k2 / SPP) % 1 : noise, out5);
