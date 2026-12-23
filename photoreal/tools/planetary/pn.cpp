@@ -301,7 +301,7 @@ int main(int c, char** v) {
   V x = N.up, y = cross(N.view, x), z = N.view; double ext = 0;
   for (int i = 0; i < 4000; i++) { V d = randDir(5, 2 * i); for (auto& s : N.shells) if (s.body > 0.09) { V p = d * (surface(s, d) * s.thick); ext = max(ext, max(std::fabs(dot(p, x)), std::fabs(dot(p, y)))); } }
   for (auto& a : N.ansae) { V p = a.dir * a.r; ext = max(ext, max(std::fabs(dot(p, x)), std::fabs(dot(p, y)))); }
-  double half = 1.16 * ext, px = 2 * half / size;
+  double half = 1.16 * ext * (1 + 0.3 * N.ismPush), px = 2 * half / size;
   vector<float> img((size_t)size * size * 5);
   #pragma omp parallel for schedule(dynamic, 8)
   for (int j = 0; j < size; j++) { vector<float> f(CH); for (int i = 0; i < size; i++) {

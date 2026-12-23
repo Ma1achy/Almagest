@@ -123,10 +123,10 @@ describe('a galaxy of them', () => {
   it('sits in the old disc, bipolar ones lower', () => {
     const kpc = ctx.gas!.kpcPerUnit, mean: Record<string, number[]> = { bipolar: [], round: [] };
     for (let i = 0; i < p.count; i++) if (Math.hypot(at(i, 0), at(i, 1)) > 1.1) mean[nebulaClass(p.ids[i]!).kind]?.push(Math.abs(at(i, 2) - evalDiscWarpZ(ctx, Math.hypot(at(i, 0), at(i, 1)), Math.atan2(at(i, 1), at(i, 0)))) * kpc);
-    // The median keeps the bulge's few high ones out; an exponential's is ln 2 of its height.
-    const avg = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]! / Math.LN2;
-    expect(avg(mean['bipolar']!) / 0.285).toBeCloseTo(1, 0.8);
-    expect(avg(mean['round']!) / 0.424).toBeCloseTo(1, 0.8);
+    const avg = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length;
+    // About 2000 and 1400 of them: 2 to 3 % noise.
+    expect(Math.abs(avg(mean['bipolar']!) / 0.285 - 1)).toBeLessThan(0.08);
+    expect(Math.abs(avg(mean['round']!) / 0.424 - 1)).toBeLessThan(0.08);
   });
   it('draws the [O III] function', () => {
     const mags = Array.from({ length: p.count }, (_, i) => -2.5 * Math.log10(at(i, 4) / o3Lum(0)));
