@@ -33,7 +33,7 @@ const FAINT = 1e-6 * 10 ** (.4 * (14.65 - LIMIT)), DIM = .4 * Math.LN10 * DUST;
 export const faintest = (kpc: number) => FAINT * Math.max(kpc * kpc, 1e-8) * Math.exp(DIM * kpc);
 const inReach = (x: number) => 1 - smoothstep01(.75, 1, x);
 
-/** Luminosity of the members of one group, brightest first, until `stop` says so (cluster-frame.ts law: a small group often has no bright star). */
+/** Hand `use` the luminosities of one group's members, brightest first, until it returns false (cluster-frame.ts law: a small group often has no bright star). */
 function members(seed: number, id: number, light: number, logAge: number, use: (l: number) => boolean) {
   const lf = clusterLuminosityFunction(light, logAge);
   let t = 0, left = ONE_STAR * light;
@@ -95,8 +95,9 @@ export function memberPlace(seed: number, id: number, j: number, sigmaPc: number
   for (let level = 0; level < 5; level++) {
     const u = draw(level), branch = u < .45 ? 0 : u < .75 ? 1 : u < .92 ? 2 : 3;
     key = (Math.imul(key ^ 0x5bd1e995, 0x9e3779b1) + 97 * level + branch + 1) >>> 0;
-    // Variance .6 .24 .096 ...: sizes fall by 1.6 a level, clumps nearly fill a third of theirs.
-    const own = .6 * .4 ** level, last = own * Math.exp(-ageMyr / (1.02 * sigmaPc * Math.sqrt(own)));
+    // Three even branches' worth a level (1 / sum of squared shares = 3.05) and sizes falling by 1.62
+    // give the dimension 2.3 of star-forming gas (Elmegreen & Falgarone 1996).
+    const own = .621 * .379 ** level, last = own * Math.exp(-ageMyr / (1.02 * sigmaPc * Math.sqrt(own)));
     smooth -= last;
     for (let k = 0; k < 3; k++) out[k]! += Math.sqrt(last) * normal(key, k);
   }

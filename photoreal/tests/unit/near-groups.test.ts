@@ -44,8 +44,8 @@ it('gives the points the light the field gives up, from any place', () => {
   }
   console.log('field keeps, knots / skirt:', Array.from({ length: NEAR_ROWS }, (_, i) => `${k[4 * i]!.toFixed(2)}/${k[4 * i + 1]!.toFixed(2)}`).join(' '));
   // Stars are drawn one by one: a place has the luck of its few brightest, the mean has not.
-  errors.forEach(e => expect(Math.abs(e)).toBeLessThan(.3));
-  expect(Math.abs(sum[0]! / sum[1]! - 1)).toBeLessThan(.07);
+  errors.forEach(e => expect(Math.abs(e)).toBeLessThan(.1));
+  expect(Math.abs(sum[0]! / sum[1]! - 1)).toBeLessThan(.03);
 }, 60000);
 
 it('hands stars over smoothly on the way to a group', () => {
@@ -83,5 +83,7 @@ it('places members in clumps of unit scatter that wash out with age', () => {
     return pairs;
   };
   console.log('close pairs at 2 and 90 Myr', close(2), close(90));
-  expect(close(2)).toBeGreaterThan(5 * close(90));
+  // A smooth group has 184 such pairs: 4/3 pi .2^3 / (4 pi)^1.5 of 200 x 1225.
+  expect(close(2)).toBeGreaterThan(2 * 184);
+  expect(close(90)).toBeLessThan(1.15 * 184);
 });
