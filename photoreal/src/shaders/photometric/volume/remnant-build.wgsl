@@ -25,6 +25,7 @@ const RB_THREADS: u32 = 3u;
 const RB_WIND: u32 = 4u;
 const RB_SKIN: u32 = 5u;
 const RB_BOW: u32 = 6u;
+const RB_STEEP: f32 = 1.4;         // greatest |d ln radius / d angle| of a front, about 55 degrees [A]
 const RB_DEPTH: f32 = 0.06;        // a front answers new gas over this share of its radius
 
 fn rb_oct(u: vec2f) -> vec3f {
@@ -186,16 +187,21 @@ fn rb_grow(@builtin(global_invocation_id) id: vec3u) {
     let r = work[t];
     let g = work[rb_plane(2u) + t];
     let e = rb_dir(q, job.m) - d;
-    best = max(best, r + g - r * r * dot(e, e) / (2.0 * g));
+    // The hot inside also closes round an obstacle from its sides, so the front never leans over further than RB_STEEP.
+    best = max(best, max(r + g - r * r * dot(e, e) / (2.0 * g), r * exp(-RB_STEEP * length(e))));
   }
   work[rb_plane(1u) + id.x + job.m * id.y] = best;
 }
 @compute @workgroup_size(8, 8)
 fn rb_ease(@builtin(global_invocation_id) id: vec3u) {
+  let p = vec2i(id.xy);
+  let g = vec2f(rb_at(1u, p + vec2i(1, 0)) - rb_at(1u, p - vec2i(1, 0)), rb_at(1u, p + vec2i(0, 1)) - rb_at(1u, p - vec2i(0, 1)));
+  // Where the front leans steeply over, its wavelets start too far apart to join and would leave a scallop at every texel.
+  let side = mix(0.06, 0.30, smoothstep(0.35, 0.9, length(g) / (2.0 * 3.5449077 / f32(job.m) * rb_at(1u, p))));
   var s = 0.0;
   for (var k = 0; k < 9; k++) {
     let o = vec2i(k % 3, k / 3) - 1;
-    s += rb_at(1u, vec2i(id.xy) + o) * select(0.06, 0.88, o.x == 0) * select(0.06, 0.88, o.y == 0);
+    s += rb_at(1u, p + o) * select(side, 1.0 - 2.0 * side, o.x == 0) * select(side, 1.0 - 2.0 * side, o.y == 0);
   }
   work[id.x + job.m * id.y] = s;
 }
@@ -277,14 +283,6 @@ fn rb_warp(q: vec3f, gain: f32) -> vec3f {
 fn rb_neutral(d: vec3f, gas: f32) -> f32 {
   return 0.35 * rb_fbm(1.5 * d + job.phase, 3u, 0.5) + 0.8 * gas + 0.6 * dot(d, job.field);
 }
-// Share of a direction's light where the front leans steeply over: there it slides past a cloud it could not pass, and its
-// own speed across itself is low. A map with one radius per direction cannot fold it round behind.
-fn rb_lean(d: vec3f, r: f32) -> f32 {
-  let u = normalize(cross(d, select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(d.x) < 0.7)));
-  let h = 3.5449077 / f32(job.m);
-  let g = vec2f(rb_front(normalize(d + h * u)).x - r, rb_front(normalize(d + h * cross(d, u))).x - r) / (h * r);
-  return smoothstep(0.22, 0.6, 1.0 / sqrt(1.0 + dot(g, g)));
-}
 struct RbShine { r: f32, ha: f32, o3: f32 }
 fn rb_shine(d: vec3f) -> RbShine {
   let F = rb_front(d);
@@ -304,7 +302,7 @@ fn rb_shine(d: vec3f) -> RbShine {
     // Oxygen and hydrogen cool over different depths, so they remember different gas: each has patches of its own.
     let x = x0 + 0.3 * rb_fbm(1.6 * st + ph, 4u, 0.5);
     let y = x0 + 0.3 * rb_fbm(1.7 * st + ph + vec3f(0.0, 30.0, 0.0), 4u, 0.5);
-    let hb = rb_lean(d, R) * 7.44 * pow(v7, 2.41) * n * R * R * smoothstep(0.5, 0.85, v7);
+    let hb = 7.44 * pow(v7, 2.41) * n * R * R * smoothstep(0.5, 0.85, v7);
     let ha = 3.0 * hb * (0.12 + 0.88 * w.y) * exp(0.45 * rb_fbm(2.5 * st + ph + vec3f(0.0, 60.0, 0.0), 4u, 0.55)) * smoothstep(-0.1, 0.7, x);
     let o3 = 6.7 * hb * (0.25 + 0.75 * w.y) * exp(0.45 * rb_fbm(2.5 * st + ph + vec3f(0.0, 90.0, 0.0), 4u, 0.55)) * smoothstep(-0.2, 0.5, y)
       * smoothstep(0.8, 1.2, v7) * (1.0 - 0.7 * smoothstep(1.0, 1.9, y));

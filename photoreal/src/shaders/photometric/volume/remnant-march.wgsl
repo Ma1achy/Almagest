@@ -14,7 +14,7 @@ const VT_GLOW_SHOCK: u32 = 0xFFFFFFFCu;   // hydrogen with strong low ions
 const VT_GLOW_O3: u32 = 0xFFFFFFFBu;
 const VT_GLOW_BALMER: u32 = 0xFFFFFFFAu;
 // Map reads a side may take; the last ones stretch to the end of the side.
-const RM_KNOTS: u32 = 20u;
+const RM_KNOTS: u32 = 24u;
 // Within this share of the radius from the front the map is read smoothly and with its fine wrinkles.
 const RM_NEAR: f32 = 0.03;
 // Low ions ([O II], [N II], [O I], [S II]) over the H II regions' own: about 2.5 of H-alpha behind a cooling shock [A].
@@ -122,7 +122,7 @@ fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc
     let px = (ray.fp0 + ray.fp_rate * max(t, 0.0)) * per;
     let d = sqrt(RM_PIXEL * px * px + A.wide);
     let gap = min(abs(A.f), abs(A.f + A.lag));
-    var h = max(0.6 * gap, min(1.8 * max(px, d), 0.08 * A.r)) / scale;
+    var h = max(0.45 * gap, min(1.8 * max(px, d), 0.08 * A.r)) / scale;
     h = max(h, (tb - t) / f32(RM_KNOTS - k));
     let u = min(tb, t + h);
     let B = rm_knot(row, oc + u * dl, px);

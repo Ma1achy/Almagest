@@ -6,7 +6,7 @@ type V3 = readonly [number, number, number];
 export interface ShellMap { levels: { n: number; data: Float64Array }[]; min: number; max: number }
 /** Within this share of the radius from the front the map is read smoothly. */
 export const SHELL_NEAR = 0.03;
-export const SHELL_KNOTS = 20;
+export const SHELL_KNOTS = 24;
 /** knots: places looked at; fetches: map reads (one far from the front, five near it, one or two at coarser levels). */
 export interface ShellSide { ha: number; o3: number; t: number; sd: number; knots: number; fetches: number }
 
@@ -97,7 +97,7 @@ export function layerMean(a: number, b: number, d: number) {
  * The two sides of a shell of mean radius R (pc) round the origin on a ray o + t v (|v| = 1), clipped to [t0, t1].
  * Light in units of the shell's own total, per pc^2 of sky.
  */
-export function walkShell(m: ShellMap, R: number, o: V3, v: V3, px: number, t0 = -1e9, t1 = 1e9, knots = SHELL_KNOTS, stride = 0.6, near = 1.8): ShellSide[] {
+export function walkShell(m: ShellMap, R: number, o: V3, v: V3, px: number, t0 = -1e9, t1 = 1e9, knots = SHELL_KNOTS, stride = 0.45, near = 1.8): ShellSide[] {
   const ts = -(o[0] * v[0] + o[1] * v[1] + o[2] * v[2]), nn = Math.max(0, o[0] ** 2 + o[1] ** 2 + o[2] ** 2 - ts * ts);
   const room = 2 * px + 0.02 * R, hi = R * m.max + room, lo = Math.max(0, R * m.min - room);
   if (nn >= hi * hi) return [];

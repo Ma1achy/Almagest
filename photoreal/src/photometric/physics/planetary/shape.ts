@@ -154,9 +154,9 @@ export function drawNebula(id: number): Nebula {
   }
   const N: Nebula = { seed: S, kind, radiusPc, shells, freq: lin(80, 1.6, 3.2), warp: lin(81, 0.03, 0.14) * (0.6 + 0.6 * old), clump: lin(82, 0.12, 0.6) + 0.3 * old * u(78),
     stretch: u(79) < 0.6 ? lin(83, 0.6, 1.1) : lin(83, 0.12, 0.6), threads: u(84) < 0.5 ? lin(85, 0.2, 0.9) : 0, lump: lin(86, 0.15, 0.6), fold: lin(77, 0.2, 1.2),
-    ism: randDir(S, 87), ismPush: min(1.15, (radiusPc / 0.9) ** 1.5 * 0.3 * exp(gauss(89))), q: 10 ** lin(90, -0.35, 0.5), qHe: 10 ** lin(91, -1.5, -0.25), uLow: 10 ** lin(92, -0.9, 0.15),
+    ism: randDir(S, 87), ismPush: min(1.15, (radiusPc / 0.9) ** 1.5 * 0.42 * exp(gauss(89))), q: 10 ** lin(90, -0.35, 0.5), qHe: 10 ** lin(91, -1.5, -0.25), uLow: 10 ** lin(92, -0.9, 0.15),
     nitrogen: bi ? lin(93, 1.2, 3.5) : lin(93, 0.6, 1.6), halo: 0.035 * 10 ** lin(95, -0.4, 0.4), ringAmp: u(96) < 0.35 ? lin(97, 0.5, 1.4) : 0, ringStep: lin(98, 0.12, 0.25), ringPhase: u(99),
-    lop: mad([0, 0, 0], randDir(S, 170), 0.16 * exp(0.8 * gauss(172))),
+    lop: mad([0, 0, 0], randDir(S, 170), 0.26 * exp(0.8 * gauss(172))),
     // One nebula in five has a close pair inside; most strong waists and some others keep the ring they threw off.
     torus: u(173) < (bi ? 0.45 : kind === 'multipolar' ? 0.3 : 0.12) ? lin(174, 1.5, 5) : 0, torusR: (bi ? m.core : 1) * lin(175, 0.45, 0.95), torusW: lin(176, 0.1, 0.3), torusAxis: unit(mad(axis, randDir(S, 177), 0.15)),
     haloR: 0, ansae: [], rOut: 0, edge: m.thick };
@@ -172,6 +172,7 @@ export function drawNebula(id: number): Nebula {
       N.rOut = max(N.rOut, (r + 3 * size) * 1.03);
     }
   }
+  N.haloR = max(N.haloR, 1.1 * N.rOut);
   return N;
 }
 

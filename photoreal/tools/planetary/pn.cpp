@@ -192,8 +192,8 @@ static Nebula draw(uint32_t seed) {
   N.threads = u(84) < 0.5 ? lin(85, 0.2, 0.9) : 0; N.lump = lin(86, 0.15, 0.6);
   N.fold = lin(77, 0.2, 1.2);
   N.ism = randDir(S, 87); // Ram pressure of the star's own motion, stronger once the shell has thinned: log-normal in speed and density.
-  N.ismPush = min(1.15, std::pow(N.radiusPc / 0.9, 1.5) * 0.3 * std::exp(1.0 * max(-2.0, min(2.0, gaussr(S, 89)))));
-  N.lop = randDir(S, 170) * (0.16 * std::exp(0.8 * max(-2.0, min(2.0, gaussr(S, 172)))));
+  N.ismPush = min(1.15, std::pow(N.radiusPc / 0.9, 1.5) * 0.42 * std::exp(1.0 * max(-2.0, min(2.0, gaussr(S, 89)))));
+  N.lop = randDir(S, 170) * (0.26 * std::exp(0.8 * max(-2.0, min(2.0, gaussr(S, 172)))));
   // One nebula in five has a close pair inside; most strong waists and some others keep the ring they threw off.
   N.torus = u(173) < (N.kind == "bipolar" ? 0.45 : N.kind == "multipolar" ? 0.3 : 0.12) ? lin(174, 1.5, 5) : 0; N.torusR = (N.kind == "bipolar" ? m.core : 1) * lin(175, 0.45, 0.95); N.torusW = lin(176, 0.1, 0.3); N.torusAxis = unit(axis + randDir(S, 177) * 0.15);
   N.q = std::pow(10, lin(90, -0.35, 0.5)); N.qHe = std::pow(10, lin(91, -1.5, -0.25)); N.uLow = std::pow(10, lin(92, -0.9, 0.15));
@@ -224,6 +224,7 @@ static Nebula draw(uint32_t seed) {
   V z = randDir(S, 151); N.view = z; N.up = unit(cross(z, std::fabs(z.z) < 0.9 ? V{0, 0, 1} : V{1, 0, 0}));
   N.up = rotate(N.up, z, 2 * M_PI * u(153));
   N.rOut = top * 1.08 / (1 - 0.5 * N.ismPush) * std::exp(0.35 * len(N.lop)); for (auto& a : N.ansae) N.rOut = max(N.rOut, (a.r + 3 * a.size) * 1.03);
+  N.haloR = max(N.haloR, 1.1 * N.rOut);
   return N;
 }
 
@@ -309,7 +310,7 @@ int main(int c, char** v) {
   Grid G = fill(N, n, m);
   // Frame: the shells' own extent on the sky.
   V x = N.up, y = cross(N.view, x), z = N.view; double ext = 0;
-  for (int i = 0; i < 4000; i++) { V d = randDir(5, 2 * i); for (auto& s : N.shells) if (s.body > 0.09) { V p = d * (surface(s, d) * s.thick); ext = max(ext, max(std::fabs(dot(p, x)), std::fabs(dot(p, y)))); } }
+  for (int i = 0; i < 4000; i++) { V d = randDir(5, 2 * i); for (auto& s : N.shells) if (s.body > 0.09 || s.rim > 0) { V p = d * (surface(s, d) * s.thick); ext = max(ext, max(std::fabs(dot(p, x)), std::fabs(dot(p, y)))); } }
   for (auto& a : N.ansae) { V p = a.dir * a.r; ext = max(ext, max(std::fabs(dot(p, x)), std::fabs(dot(p, y)))); }
   double half = 1.16 * ext * (1 + 0.55 * N.ismPush), px = 2 * half / size;
   vector<float> img((size_t)size * size * 5);

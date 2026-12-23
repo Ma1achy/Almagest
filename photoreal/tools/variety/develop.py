@@ -64,7 +64,7 @@ def develop(a, seed, stops=0, field=True, star=None):
     s = np.sort(gaussian_filter(y, n / 700).ravel())[::-1]; c = np.cumsum(s); white = s[np.searchsorted(c, .2 * c[-1])]
     lin = lin / max(white, 1e-300) * 1.6 * 2 ** stops
     if field: lin = lin + stars(n, seed, 1)
-    if star is not None: lin[n // 2 - 1:n // 2 + 1, n // 2 - 1:n // 2 + 1] += star * np.array([.6, .85, 1.5]) * 40 * (n / 1000) ** 2
+    if star is not None: lin[n // 2 - 1:n // 2 + 1, n // 2 - 1:n // 2 + 1] += star * np.array([.6, .85, 1.5]) * 160 * (n / 1000) ** 2
     lin = lin + np.random.default_rng(seed + 1).normal(0, .0025, lin.shape) + np.array([.0022, .0024, .003])
     return np.uint8(255 * np.clip(film(glare(lin)), 0, 1) + .5)
 
