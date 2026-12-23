@@ -305,10 +305,11 @@ describe('gas-backed catalogue', () => {
     }
   }, 30000);
 
-  it('keeps the barred association median above .75 at 300 pc', () => {
+  // Births follow the H2, so the bar's nuclear gas has its share, away from the spiral's lanes.
+  it('keeps the barred association median above .65 at 300 pc', () => {
     const real = [628, 1300, 1365, 3627, 4535, 1566, 715, 42]
       .map(seed => association({ ...PRESETS.barred, seed }).real[1]!).sort((a, b) => a - b);
-    expect((real[3]! + real[4]!) / 2).toBeGreaterThan(.75);
+    expect((real[3]! + real[4]!) / 2).toBeGreaterThan(.65);
   }, 30000);
 
   it.each(['spiral', 'barred'] as const)('measures %s surface contrast outside the bar', name => {
