@@ -148,7 +148,8 @@ export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, 
   const qs = Math.min(limit, p.qsBase + p.qsSlope * ctx.params.armStrength);
   const response = armResponse(mach, qs, m.sample('gamma', r), sin, turn * r * omega * sin / (arms * p.cEff), arms);
   const phase = evalSpiralKinematics(ctx, sceneR).dustPhaseRad;
-  const drift = ctx.winding * (omega - pattern) * p.lifetime / MYR_PER_KPC_PER_KMS;
+  // Trailing arms run as phi = winding ln(r) / tan(pitch), so the gas turns against winding (evalSpiralKinematics).
+  const drift = -ctx.winding * (omega - pattern) * p.lifetime / MYR_PER_KPC_PER_KMS;
   const activity = ctx.armsEff ? Math.max(0, Math.min(1, ctx.params.armStrength)) * (1 - ctx.wFlocc) : 0;
   const ring = Math.max(.1, ctx.params.ringR);
   const oval = .12 * ctx.wBar;
@@ -170,7 +171,8 @@ export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, 
   const capture = g.ring ? .14 * smoothstep01(0, .05, activity * barGate * qs)
     * smoothstep01(1, 2, Math.abs(mach) * p.cEff / .8) : 0;
   const sheetWidth = Math.hypot(.01 * turn / arms / Math.sqrt(turn), turn / n / Math.sqrt(12));
-  const direction = ctx.winding * Math.sign(mach) * arms * bins / turn;
+  // The response table runs along the flow: a sharp front, then the wake downstream.
+  const direction = -ctx.winding * Math.sign(mach) * arms * bins / turn;
   return { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, sheetWidth, direction };
 }
 

@@ -1,1 +1,250 @@
-[{"id": "zoom-5-edge-v", "preset": "milky_way", "width": 1512, "height": 945, "camera": {"mode": "fly", "flyPos": [-0.4397366750506486, 1.2336107302932084, 0.01383423923677329], "flyQuat": [0.3025131514219024, -0.1595731071633469, 0.4384235205573589, 0.8311480212989234], "flyBankRad": 0, "fovYDeg": 40, "flyVel": [0, 0, 0], "nearClip": 1e-05}, "root": "$LAB/tmp/bakeoff/nebulae/shoot/v/photoreal", "settle": 2000, "time": 9}, {"id": "zoom-5-edge-w", "preset": "milky_way", "width": 1512, "height": 945, "camera": {"mode": "fly", "flyPos": [-0.4397366750506486, 1.2336107302932084, 0.01383423923677329], "flyQuat": [0.3025131514219024, -0.1595731071633469, 0.4384235205573589, 0.8311480212989234], "flyBankRad": 0, "fovYDeg": 40, "flyVel": [0, 0, 0], "nearClip": 1e-05}, "root": "$LAB/tmp/bakeoff/nebulae/shoot/w/photoreal", "settle": 2000, "time": 9}, {"id": "zoom-4-nebula-v", "preset": "milky_way", "width": 1512, "height": 945, "camera": {"mode": "fly", "flyPos": [-0.4333984982624779, 1.239241586293465, 0.033285227035508784], "flyQuat": [0.3025131514219024, -0.1595731071633469, 0.4384235205573589, 0.8311480212989234], "flyBankRad": 0, "fovYDeg": 40, "flyVel": [0, 0, 0], "nearClip": 1e-05}, "root": "$LAB/tmp/bakeoff/nebulae/shoot/v/photoreal", "settle": 2000, "time": 9}, {"id": "zoom-4-nebula-w", "preset": "milky_way", "width": 1512, "height": 945, "camera": {"mode": "fly", "flyPos": [-0.4333984982624779, 1.239241586293465, 0.033285227035508784], "flyQuat": [0.3025131514219024, -0.1595731071633469, 0.4384235205573589, 0.8311480212989234], "flyBankRad": 0, "fovYDeg": 40, "flyVel": [0, 0, 0], "nearClip": 1e-05}, "root": "$LAB/tmp/bakeoff/nebulae/shoot/w/photoreal", "settle": 2000, "time": 9}, {"id": "zoom-3-complex-v", "preset": "milky_way", "width": 1512, "height": 945, "camera": {"mode": "fly", "flyPos": [-0.32627422779112303, 1.3125292427896698, 0.18796864537102106], "flyQuat": [0.3025131514219024, -0.1595731071633469, 0.4384235205573589, 0.8311480212989234], "flyBankRad": 0, "fovYDeg": 40, "flyVel": [0, 0, 0], "nearClip": 1e-05}, "root": "$LAB/tmp/bakeoff/nebulae/shoot/v/photoreal", "settle": 2000, "time": 9}, {"id": "zoom-3-complex-w", "preset": "milky_way", "width": 1512, "height": 945, "camera": {"mode": "fly", "flyPos": [-0.32627422779112303, 1.3125292427896698, 0.18796864537102106], "flyQuat": [0.3025131514219024, -0.1595731071633469, 0.4384235205573589, 0.8311480212989234], "flyBankRad": 0, "fovYDeg": 40, "flyVel": [0, 0, 0], "nearClip": 1e-05}, "root": "$LAB/tmp/bakeoff/nebulae/shoot/w/photoreal", "settle": 2000, "time": 9}, {"id": "sun-centre-v", "preset": "milky_way", "width": 1512, "height": 945, "camera": {"mode": "fly", "flyPos": [1.7346153846153847, 0, 0.0044], "flyQuat": [0.4993654526731051, -0.4993654526731051, 0.500633743046336, 0.5006337430463361], "flyBankRad": 0, "fovYDeg": 60, "flyVel": [0, 0, 0], "nearClip": 1e-05}, "root": "$LAB/tmp/bakeoff/nebulae/shoot/v/photoreal", "settle": 2000, "time": 9}, {"id": "sun-centre-w", "preset": "milky_way", "width": 1512, "height": 945, "camera": {"mode": "fly", "flyPos": [1.7346153846153847, 0, 0.0044], "flyQuat": [0.4993654526731051, -0.4993654526731051, 0.500633743046336, 0.5006337430463361], "flyBankRad": 0, "fovYDeg": 60, "flyVel": [0, 0, 0], "nearClip": 1e-05}, "root": "$LAB/tmp/bakeoff/nebulae/shoot/w/photoreal", "settle": 2000, "time": 9}]
+[
+ {
+  "id": "zoom-5-edge-v",
+  "preset": "milky_way",
+  "width": 1512,
+  "height": 945,
+  "camera": {
+   "mode": "fly",
+   "flyPos": [
+    0.49712197033647487,
+    0.7405059243395671,
+    0.0009413439520527134
+   ],
+   "flyQuat": [
+    0.3025131514219024,
+    -0.1595731071633469,
+    0.4384235205573589,
+    0.8311480212989234
+   ],
+   "flyBankRad": 0,
+   "fovYDeg": 40,
+   "flyVel": [
+    0,
+    0,
+    0
+   ],
+   "nearClip": 1e-05
+  },
+  "root": "$LAB/tmp/bakeoff/nebulae/shoot/v/photoreal",
+  "settle": 2000,
+  "time": 9
+ },
+ {
+  "id": "zoom-5-edge-w",
+  "preset": "milky_way",
+  "width": 1512,
+  "height": 945,
+  "camera": {
+   "mode": "fly",
+   "flyPos": [
+    0.49712197033647487,
+    0.7405059243395671,
+    0.0009413439520527134
+   ],
+   "flyQuat": [
+    0.3025131514219024,
+    -0.1595731071633469,
+    0.4384235205573589,
+    0.8311480212989234
+   ],
+   "flyBankRad": 0,
+   "fovYDeg": 40,
+   "flyVel": [
+    0,
+    0,
+    0
+   ],
+   "nearClip": 1e-05
+  },
+  "root": "$LAB/tmp/bakeoff/nebulae/shoot/w/photoreal",
+  "settle": 2000,
+  "time": 9
+ },
+ {
+  "id": "zoom-4-nebula-v",
+  "preset": "milky_way",
+  "width": 1512,
+  "height": 945,
+  "camera": {
+   "mode": "fly",
+   "flyPos": [
+    0.5072359845675236,
+    0.7421325908630123,
+    0.01198406262274794
+   ],
+   "flyQuat": [
+    0.3025131514219024,
+    -0.1595731071633469,
+    0.4384235205573589,
+    0.8311480212989234
+   ],
+   "flyBankRad": 0,
+   "fovYDeg": 40,
+   "flyVel": [
+    0,
+    0,
+    0
+   ],
+   "nearClip": 1e-05
+  },
+  "root": "$LAB/tmp/bakeoff/nebulae/shoot/v/photoreal",
+  "settle": 2000,
+  "time": 9
+ },
+ {
+  "id": "zoom-4-nebula-w",
+  "preset": "milky_way",
+  "width": 1512,
+  "height": 945,
+  "camera": {
+   "mode": "fly",
+   "flyPos": [
+    0.5072359845675236,
+    0.7421325908630123,
+    0.01198406262274794
+   ],
+   "flyQuat": [
+    0.3025131514219024,
+    -0.1595731071633469,
+    0.4384235205573589,
+    0.8311480212989234
+   ],
+   "flyBankRad": 0,
+   "fovYDeg": 40,
+   "flyVel": [
+    0,
+    0,
+    0
+   ],
+   "nearClip": 1e-05
+  },
+  "root": "$LAB/tmp/bakeoff/nebulae/shoot/w/photoreal",
+  "settle": 2000,
+  "time": 9
+ },
+ {
+  "id": "zoom-3-complex-v",
+  "preset": "milky_way",
+  "width": 1512,
+  "height": 945,
+  "camera": {
+   "mode": "fly",
+   "flyPos": [
+    0.6190957239257417,
+    0.8186599559294773,
+    0.1735053199616759
+   ],
+   "flyQuat": [
+    0.3025131514219024,
+    -0.1595731071633469,
+    0.4384235205573589,
+    0.8311480212989234
+   ],
+   "flyBankRad": 0,
+   "fovYDeg": 40,
+   "flyVel": [
+    0,
+    0,
+    0
+   ],
+   "nearClip": 1e-05
+  },
+  "root": "$LAB/tmp/bakeoff/nebulae/shoot/v/photoreal",
+  "settle": 2000,
+  "time": 9
+ },
+ {
+  "id": "zoom-3-complex-w",
+  "preset": "milky_way",
+  "width": 1512,
+  "height": 945,
+  "camera": {
+   "mode": "fly",
+   "flyPos": [
+    0.6190957239257417,
+    0.8186599559294773,
+    0.1735053199616759
+   ],
+   "flyQuat": [
+    0.3025131514219024,
+    -0.1595731071633469,
+    0.4384235205573589,
+    0.8311480212989234
+   ],
+   "flyBankRad": 0,
+   "fovYDeg": 40,
+   "flyVel": [
+    0,
+    0,
+    0
+   ],
+   "nearClip": 1e-05
+  },
+  "root": "$LAB/tmp/bakeoff/nebulae/shoot/w/photoreal",
+  "settle": 2000,
+  "time": 9
+ },
+ {
+  "id": "sun-centre-v",
+  "preset": "milky_way",
+  "width": 1512,
+  "height": 945,
+  "camera": {
+   "mode": "fly",
+   "flyPos": [
+    1.7346153846153847,
+    0,
+    0.0044
+   ],
+   "flyQuat": [
+    0.4993654526731051,
+    -0.4993654526731051,
+    0.500633743046336,
+    0.5006337430463361
+   ],
+   "flyBankRad": 0,
+   "fovYDeg": 60,
+   "flyVel": [
+    0,
+    0,
+    0
+   ],
+   "nearClip": 1e-05
+  },
+  "root": "$LAB/tmp/bakeoff/nebulae/shoot/v/photoreal",
+  "settle": 2000,
+  "time": 9
+ },
+ {
+  "id": "sun-centre-w",
+  "preset": "milky_way",
+  "width": 1512,
+  "height": 945,
+  "camera": {
+   "mode": "fly",
+   "flyPos": [
+    1.7346153846153847,
+    0,
+    0.0044
+   ],
+   "flyQuat": [
+    0.4993654526731051,
+    -0.4993654526731051,
+    0.500633743046336,
+    0.5006337430463361
+   ],
+   "flyBankRad": 0,
+   "fovYDeg": 60,
+   "flyVel": [
+    0,
+    0,
+    0
+   ],
+   "nearClip": 1e-05
+  },
+  "root": "$LAB/tmp/bakeoff/nebulae/shoot/w/photoreal",
+  "settle": 2000,
+  "time": 9
+ }
+]
