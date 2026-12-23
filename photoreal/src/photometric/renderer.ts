@@ -2014,21 +2014,22 @@ export class RenderResources {
     return [t,n,l,iso];
   }
 
-  async readExposurePlan(): Promise<[number,number,number,number,number]> {
+  /** Those four, the frames added up, and the black, white and stretch of the picture. */
+  async readExposurePlan(): Promise<[number, number, number, number, number, number, number, number]> {
     if (!this.device || !this.autoExpStateBuf) {
-      return [1,1,.24,0,1];
+      return [1, 1, .24, 0, 1, 0, 1, 0];
     }
     const rb = this.device.createBuffer({
-      size: 20,
+      size: 32,
       usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
     const enc = this.device.createCommandEncoder();
-    enc.copyBufferToBuffer(this.autoExpStateBuf, 0, rb, 0, 20);
+    enc.copyBufferToBuffer(this.autoExpStateBuf, 0, rb, 0, 32);
     this.device.queue.submit([enc.finish()]);
     await this.lease!.map(rb);
     this.lease!.check();
     const f = this.owner.sanitise(new Float32Array(rb.getMappedRange()));
-    const out: [number, number, number, number, number] = [f[0] ?? 1, f[1] ?? 1, f[2] ?? 0, f[3] ?? 0, f[4] ?? 1];
+    const out: [number, number, number, number, number, number, number, number] = [f[0]!, f[1]!, f[2]!, f[3]!, f[4]!, f[5]!, f[6]!, f[7]!];
     rb.unmap();
     rb.destroy();
     return out;

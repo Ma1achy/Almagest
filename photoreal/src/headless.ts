@@ -38,6 +38,8 @@ export interface HeadlessSessionApi {
   frameSeconds: (seconds?: number) => void;
   /** Keep the exposure the meter chose for the picture shown, for comparisons: [seconds, f-number]. */
   holdExposure: () => Promise<[number, number]>;
+  /** Seconds, f-number, metered light, ISO, frames, and the black, white and stretch the picture is shown with. */
+  exposure: () => Promise<number[]>;
   readback: (options?: LinearReadbackOptions) => Promise<EncodedReadback>;
   state: () => SessionState;
   telemetry: () => RendererSession['telemetry'];
@@ -87,6 +89,7 @@ async function boot(): Promise<void> {
       session.setObs({ exposureProgram: 'M', exposureTimeSec, iso, stackCount: Math.max(1, Math.round(stackCount)) });
       return [exposureTimeSec, fNumber];
     },
+    exposure: () => session.renderer.readExposurePlan(),
     readback: async (options) => encodeReadback(await session.readback(options)),
     state: () => ({ params: session.params, camera: session.camera, obs: session.obs }),
     telemetry: () => session.telemetry,

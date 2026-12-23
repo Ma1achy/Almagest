@@ -3,7 +3,7 @@
 // A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch},
 //   budget? (the suns' light into and out of the telescope pass, and how it falls off outside a disc),
 //   stops? longer or shorter than the exposure the meter chose; then? obs set after it is held (the picture shown first sets it),
-//   film? {legs, fps, up, ahead, below, meterAt, from, to, still, lossless}: frames `from` to `to` of the flight of tests/body/poses.ts, as they would be seen at `fps`.
+//   film? {legs, fps, up, ahead, below, meterAt, from, to, still, lossless, measure}: frames `from` to `to` of the flight of tests/body/poses.ts, as they would be seen at `fps`.
 //   Exposure and display levels follow the light, unless `meterAt` holds the exposure of one frame, or `still` the levels too. Without `up` the flight starts by day,
 //   sights? [[l, b]] with distances [pc], obs?, params?, preset?, width?, height?, hash? (keeps the linear light), png?, time?: frames, root? (another checkout, without bodies)}.
 // Prints one JSON line a job: SHA-256 of the linear light, and median GPU ms of every pass.
@@ -147,6 +147,15 @@ try {
         for (let i = 0; i <= to; i++) {
           const line = JSON.stringify(await page.evaluate((n) => window.__film(n), i));
           if (i < from) continue;
+          // The light itself: means of a block near each upper corner, before and after the telescope, and what the picture is shown with.
+          if (job.film.measure) (row.light ??= []).push([i, ...await page.evaluate(async () => {
+            const s = window.__galaxySession, out = [await s.exposure()];
+            for (const stage of ['scene', 'optics']) {
+              const r = await s.readback({ stage }), v = new Float32Array(Uint8Array.from(atob(r.b64), (c) => c.charCodeAt(0)).buffer), [, h, w] = r.shape;
+              out.push([.05, .8].map((x) => { const all = []; for (let y = h * .3 | 0; y < h * .4; y += 2) for (let c = w * x | 0; c < w * (x + .15); c += 2) all.push(v[w * h + y * w + c]); return +all.sort((a, b) => a - b)[all.length >> 1].toPrecision(4); }));
+            }
+            return out;
+          })]);
           lines.push(line);
           await page.screenshot({ path: join(dir, `${String(i).padStart(5, '0')}.${lossless ? 'png' : 'jpg'}`), ...!lossless && { type: 'jpeg', quality: 92 } });
         }
