@@ -289,9 +289,10 @@ fn gamer_phi(zs: vec2f, band: u32) -> f32 {
 
 // world in scene units (galaxy frame, z up); footprint = pixel size at the
 // sample in scene units. Returns a unit-mean density multiplier >= 0:
-// GAMER structure filtered to the footprint.
-fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f {
-  if (u_dust_field.shape.x == 0.0) { return vec2f(1); }
+// GAMER structure filtered to the footprint. xy: all bands at the two
+// footprints, zw: the first band alone, 350 to 44 pc.
+fn dust_pair(world: vec3f, footprint: vec2f) -> vec4f {
+  if (u_dust_field.shape.x == 0.0) { return vec4f(1); }
   let scale = u_dust_field.scale;
   let p = vec3f(world.xy, world.z * scale.w) / scale.x;
   let sh = dust_shear(length(world.xy)) * scale.z;
@@ -301,6 +302,7 @@ fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f {
   // GAMER band cascade: Phi = prod_b G(z_b, sigma_b) / M. A band with no
   // resolved octave filters to exactly 1, and so do all finer bands.
   var phi = vec2f(1);
+  var large = vec2f(1);
   var f0 = 1.0;
   for (var b = 0u; b < 4u; b++) {
     // GAMER_LAC >= 0.965, so at this ratio every octave is at least
@@ -313,9 +315,9 @@ fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f {
     if (r.has_coarse) { phi.y *= gamer_phi(r.coarse, b); }
     f0 = r.next;
     moved += r.shift;
-    if (b == 0u) { fp *= GAMER_SQUEEZE; }
+    if (b == 0u) { fp *= GAMER_SQUEEZE; large = phi; }
   }
-  return phi;
+  return vec4f(phi, large);
 }
 
 // Where a galaxy-frame point sits in the pattern. The gas is made in its own

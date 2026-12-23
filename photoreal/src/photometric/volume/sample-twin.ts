@@ -12,8 +12,8 @@
  * the interpreter parity (same atlas function) is exact to f32.
  */
 import { CLIPMAP_CELL } from '../generated/config';
-import { dustField, dustPoint, type DustFieldParams, type ShearFn } from '../physics/dust/field';
-import { GAMER_DEFAULTS, type GamerParams } from '../physics/dust/gamer';
+import { dustPoint, type DustFieldParams, type ShearFn } from '../physics/dust/field';
+import { GAMER_DEFAULTS, gamerPhi, gamerSum, type GamerParams, type GamerSample } from '../physics/dust/gamer';
 import { VT_INTERIOR, VT_LEVEL_BIAS } from './lattice';
 import {
   VT_EMPTY, VT_FLAT, VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_RESIDENT, VT_SLOT_MASK,
@@ -237,11 +237,12 @@ export class VtTwin {
     this.field!.depth = 0;
     return sum / 3;
   }
-  /** dust_pair: GAMER filtered at two footprints (local units). */
-  dustPair(pl: V3, fp: [number, number]): [number, number] {
+  /** dust_pair: GAMER filtered at two footprints (local units); all bands, then the first alone. */
+  dustPair(pl: V3, fp: [number, number]): V4 {
     const p = this.field!;
-    if (!(p.strength > 0)) return [1, 1];
-    return [dustField(p, null, pl, fp[0], this.shear, this.gamer), dustField(p, null, pl, fp[1], this.shear, this.gamer, fp[0])];
+    if (!(p.strength > 0)) return [1, 1, 1, 1];
+    const [a, b] = fp.map(x => gamerSum(p, this.gamer, pl, x, this.shear, fp[0])) as [GamerSample[], GamerSample[]];
+    return [gamerPhi(a, this.gamer, p.ratio), gamerPhi(b, this.gamer, p.ratio), gamerPhi(a[0]!, this.gamer, p.ratio), gamerPhi(b[0]!, this.gamer, p.ratio)];
   }
 
   // ---------------------------------------------------------- reconstruction kernels
@@ -506,19 +507,19 @@ export class VtTwin {
         const hs = this.heights(pl), gd = this.gasDirect(sys, pl, fpl), d = gd.d;
         const h = hs.h;
         const cav = this.cavity(s.node[k]!, pl);
-        let phi = 1, detail = 1;
+        let phi = [1, 1], detail = [1, 1];
         if ((mask & VT_GAMER) && (mask & VT_DUST)) {
           const pair = this.dustPair(dustPoint(pl, d), [fpl, Math.max(fpl, cav.wall)]);
-          phi = pair[0]; detail = pair[0] / Math.max(1e-3, pair[1]);
+          phi = [pair[0], pair[2]]; detail = [pair[0] / Math.max(1e-3, pair[1]), pair[2] / Math.max(1e-3, pair[3])];
         }
-        if (k === 0) x.phi = [mix(phi, detail, cav.blend), phi];
+        if (k === 0) x.phi = [mix(phi[0]!, detail[0]!, cav.blend), phi[0]!];
         if (mask & VT_DUST) {
           const kap = [gd.a[0] * VtTwin.sech2(d, h[0]), gd.a[1] * VtTwin.sech2(d, h[1]), gd.a[2] * VtTwin.sech2(d, h[2]), gd.a[3] * VtTwin.expp(d, h[3])];
           const layer = cav.blend > 0 ? VtTwin.solarLayer(cav, pl[2], hs.h[3]) : [0, 0, 0, 0];
           const calm = [0, 0, VT_CALM * Math.exp(-this.row(this.sysU(sys, VtSystemFloat.tables) + VtSysRow.misc2)[1] * gd.young), 0];
-          const of = (f: number, i: number) => mix(f, 1, calm[i]!);   // vt_phase_phi
+          const of = (f: number[], i: number) => mix(f[0]!, f[1]!, calm[i]!);   // vt_phase_phi
           kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + (v * of(phi, i) * (1 - cav.blend) + layer[i]! * of(detail, i)) * cav.f * lw; });
-          x.kappaClumped += gd.clumped * VtTwin.sech2(d, h[0]) * phi * (1 - cav.blend) * cav.f * lw;
+          x.kappaClumped += gd.clumped * VtTwin.sech2(d, h[0]) * phi[0]! * (1 - cav.blend) * cav.f * lw;
           x.kappaHalo += haloC1 * this.haloProfile(pl) * this.haloInside(pl) * lw;  // the halo is outside the disc ISM the cavity evacuates
         }
         if (mask & VT_NEB) {

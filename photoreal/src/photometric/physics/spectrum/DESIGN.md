@@ -972,3 +972,20 @@ changes the medians by less than .01.
   agrees with the GPU to 8.2e-5, 1.3e-3, .026 and .30 at the 99th percentile of the
   four bands, where one f32 step of position already moves them by 4.1e-5, 7.7e-4,
   .017 and .18.
+
+### Calm warm gas follows the large eddies
+
+The warm atomic gas keeps a calm share (gas-maps.ts CALM). That share used to take
+the noise's mean, so at 60 to 240 pc the dust was much too even: seen from the Sun
+the plane was a flat belt. It now takes the first band of the noise alone (350 to
+44 pc) and stays free of the fine filaments. No extra texture read. Spread of
+ln density per octave of scale within 390 pc, at 30 / 60 / 120 / 240 pc, and in all:
+
+| | 30 | 60 | 120 | 240 | all |
+|---|---|---|---|---|---|
+| Dust map of Edenhofer+2024 (measured) | .20 | .32 | .43 | .49 | 1.57 |
+| before | .19 | .22 | .19 | .19 | .84 |
+| now | .27 | .34 | .32 | .30 | 1.27 |
+
+The CPU trial averages seven places at the Sun's radius. 120 and 240 pc are still
+too even by a third: the noise has no octave above 350 pc.

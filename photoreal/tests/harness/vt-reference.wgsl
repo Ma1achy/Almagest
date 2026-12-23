@@ -40,7 +40,7 @@ fn dust_shear(r: f32) -> vec2f {
 }
 
 // Calm shares of the gas phases: vt-sample.wgsl vt_phase_phi and VtGasDirect.calm.
-fn ref_phase(phi: f32, calm: f32) -> vec4f { return vec4f(mix(phi, 1.0, 0.81), phi, mix(phi, 1.0, calm), phi); }
+fn ref_phase(phi: vec2f, calm: f32) -> vec4f { return vec4f(phi.x, phi.x, mix(phi.x, phi.y, calm), phi.x); }
 fn ref_calm(p: vec3f) -> f32 {
   let u = log(max(length(p.xy), 1e-9) / u_gas.geom.x) / u_gas.geom.y;
   let turns = (atan2(p.y, p.x) - gas_row(u, 0).w) / 6.283185307;
@@ -124,9 +124,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     let wall = select(1e20, max(fp, radius * r_cfg[10].w), blend > 0.);
     let pair = dust_pair(dust_point(p, ph.height), vec2f(fp, wall));
     let calm = ref_calm(p);
-    var density = dot(ph.rho, ref_phase(pair.x, calm)) + ph.clumped * pair.x;
+    var density = dot(ph.rho, ref_phase(pair.xz, calm)) + ph.clumped * pair.x;
     if (blend > 0.0) {
-      density = mix(density, dot(diffuse, ref_phase(pair.x / max(1e-3, pair.y), calm)), blend);
+      density = mix(density, dot(diffuse, ref_phase(pair.xz / max(vec2f(1e-3), pair.yw), calm)), blend);
     }
     disc += density * cavity * ds;
   }

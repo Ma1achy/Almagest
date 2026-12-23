@@ -623,13 +623,15 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
   }
 }
 
-// Calm share of warm gas: the part that takes the noise's mean, phi 1, not phi.
+// Calm share of warm gas: the part that takes the large eddies only (350 to 44 pc), not
+// their fine filaments.
 // It is hot enough to keep the contrast of a slow turbulence (gas-maps.ts CALM),
 // until bubbles of hot gas break it up where stars form (VtGasDirect.calm). The
 // cold phases, molecular gas in or out of clouds too, take all of the noise.
 const VT_CALM: f32 = 0.81;
 // The noise for H2 outside clouds, cold HI, warm HI and lifted gas.
-fn vt_phase_phi(phi: f32, calm: f32) -> vec4f { return vec4f(phi, phi, mix(phi, 1.0, calm), phi); }
+// phi: vt_dust_field's pair.
+fn vt_phase_phi(phi: vec2f, calm: f32) -> vec4f { return vec4f(phi.x, phi.x, mix(phi.x, phi.y, calm), phi.x); }
 
 // Share of the density noise the march's samplers keep (1 all, 0 its mean).
 var<private> vt_noise: f32 = 1.0;
@@ -637,8 +639,9 @@ var<private> vt_noise: f32 = 1.0;
 // Single-footprint GAMER field reading directly from vt_tables[sys_row] without
 // keeping the 32-float u_dust_field struct in per-thread private registers.
 // Uses the exact same dust_shear, gamer_resolve, gamer_noise, gamer_phi physics.
-fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
-  if (vt_tables[sys_row + 1u].x == 0.0) { return 1.0; }
+// x: all bands, y: the first band alone (dust_pair).
+fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> vec2f {
+  if (vt_tables[sys_row + 1u].x == 0.0) { return vec2f(1.0); }
   let scale = vt_tables[sys_row];
   let phase = vt_tables[sys_row + 2u].xyz;
   let gamer_y = vt_tables[sys_row + 7u].y;
@@ -649,6 +652,7 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
   var moved = vec3f(0.0);
   var fp = max(footprint, 0.0) / scale.x;
   var phi = 1.0;
+  var large = 1.0;
   var f0 = 1.0;
   for (var b = 0u; b < 4u; b++) {
     if (scale.y >= 1.04 && fp * max(dust_eddy_stretch(sh.y, f0), scale.w) * f0 >= 0.5) { break; }
@@ -676,10 +680,10 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
     let z = gamer_unit(sum, driven, gamer_y);
     phi *= gamer_phi(gamer_pair(z, unresolved, driven), b);
     moved += gamer_shift(z, f0);
-    if (b == 0u) { fp *= GAMER_SQUEEZE; }
+    if (b == 0u) { fp *= GAMER_SQUEEZE; large = phi; }
     f0 = frequency;
   }
-  return phi;
+  return vec2f(phi, large);
 }
 
 // Single-system prim-free dense march sample: exact same physics as vt_sample_dense
@@ -730,12 +734,12 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
   let bound = max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
   let d = gd.d;
   let h = hs.h;
-  var phi = 1.0;
+  var phi = vec2f(1.0);
   if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-    phi = mix(1.0, vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
+    phi = mix(vec2f(1.0), vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
   }
   let s0 = vt_sech2(d, h.x);
-  let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi;
+  let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi.x;
   let kd = (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
   var neb = vec3f(0.0);
   if ((mask & VT_NEB) != 0u) {
@@ -744,7 +748,7 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
   }
   if ((mask & VT_HI) != 0u) {
     let g = vt_hi_gain(pl);
-    neb.z = (gd.a.y * vt_sech2(d, h.y) * g.x * phi + gd.a.z * vt_sech2(d, h.z) * g.y * vt_phase_phi(phi, gd.calm).z) * lw;
+    neb.z = (gd.a.y * vt_sech2(d, h.y) * g.x * phi.x + gd.a.z * vt_sech2(d, h.z) * g.y * vt_phase_phi(phi, gd.calm).z) * lw;
   }
   vt_hint = vec3f(0.0, 1.0, bound);
   if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
@@ -802,12 +806,12 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     bound = min(bound, max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x));
     let d = gd.d;
     let h = hs.h;
-    var phi = 1.0;
+    var phi = vec2f(1.0);
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-      phi = mix(1.0, vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
+      phi = mix(vec2f(1.0), vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
-    let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi;
+    let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi.x;
     kd += (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
     if ((mask & VT_NEB) != 0u) {
       let l3 = lw * lw * lw;
@@ -815,7 +819,7 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     }
     if ((mask & VT_HI) != 0u) {
       let g = vt_hi_gain(pl);
-      neb.z += (gd.a.y * vt_sech2(d, h.y) * g.x * phi + gd.a.z * vt_sech2(d, h.z) * g.y * vt_phase_phi(phi, gd.calm).z) * lw;
+      neb.z += (gd.a.y * vt_sech2(d, h.y) * g.x * phi.x + gd.a.z * vt_sech2(d, h.z) * g.y * vt_phase_phi(phi, gd.calm).z) * lw;
     }
   }
   vt_hint = vec3f(0.0, 1.0, bound);
@@ -872,15 +876,15 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     let d = gd.d;
     let h = hs.h;
     let cav = vt_cavity(snode, pl);
-    var phi = 1.0;
-    var detail = 1.0;
+    var phi = vec2f(1.0);
+    var detail = vec2f(1.0);
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
       let pair = dust_pair(dust_point(pl, d), vec2f(fpl, max(fpl, cav.wall)));
-      phi = mix(1.0, pair.x, vt_noise);
-      detail = mix(1.0, pair.x / max(1e-3, pair.y), vt_noise);
+      phi = mix(vec2f(1.0), pair.xz, vt_noise);
+      detail = mix(vec2f(1.0), pair.xz / max(vec2f(1e-3), pair.yw), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
-    let w_map = phi * (1.0 - cav.blend);
+    let w_map = phi.x * (1.0 - cav.blend);
     let own = vt_phase_phi(phi, gd.calm) * (1.0 - cav.blend);
     var ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), own) + gd.clumped * s0 * w_map;
     if (cav.blend > 0.0) {
@@ -962,17 +966,17 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       // Local Bubble's blend radius the plane-parallel solar layer's share keeps only
       // structure below the wall scale (Phi / Phi_wall), so the large modes cannot
       // evacuate the wall (live dust-volume-march).
-      var phi = 1.0;
-      var detail = 1.0;
+      var phi = vec2f(1.0);
+      var detail = vec2f(1.0);
       if ((mask & VT_GAMER) != 0u && (mask & VT_DUST) != 0u) {
         let pair = dust_pair(dust_point(pl, d), vec2f(fpl, max(fpl, cav.wall)));
-        phi = pair.x;
-        detail = pair.x / max(1e-3, pair.y);
+        phi = pair.xz;
+        detail = pair.xz / max(vec2f(1e-3), pair.yw);
       }
-      if (k == 0u) { x.phi = vec2f(mix(phi, detail, cav.blend), phi); }
+      if (k == 0u) { x.phi = vec2f(mix(phi.x, detail.x, cav.blend), phi.x); }
       if ((mask & VT_DUST) != 0u) {
         let s0 = vt_sech2(d, h.x);
-        let w_map = phi * (1.0 - cav.blend);
+        let w_map = phi.x * (1.0 - cav.blend);
         let kap = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * vt_phase_phi(phi, gd.calm) * (1.0 - cav.blend);
         var layer = vec4f(0.0);
         if (cav.blend > 0.0) { layer = vt_solar_layer(cav, pl.z, hs.h.w) * vt_phase_phi(detail, gd.calm); }
