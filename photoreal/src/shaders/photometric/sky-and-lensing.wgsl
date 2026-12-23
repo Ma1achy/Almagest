@@ -127,6 +127,7 @@ fn scene_radiance(pos: vec2<f32>, em: vec4f) -> vec4<f32> {
     }
 
   }
+  if (has_layer(obs)) { i_total = with_layer(vec2u(px, py), i_fg, i_total); }
   return vec4<f32>(max(i_total, vec3<f32>(0.0)), tau_v);
 }
 

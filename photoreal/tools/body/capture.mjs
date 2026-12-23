@@ -1,0 +1,97 @@
+// The star system in the live renderer, through the headless session:
+//   node tools/body/capture.mjs OUTPUT_DIR jobs.json
+// A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], view? (a milky_way camera), bodies? (false: none), spheres? {id: patch},
+//   obs?, params?, preset?, width?, height?, hash?, png?, time?: frames, root? (another checkout, without bodies)}.
+// Prints one JSON line a job: SHA-256 of the canvas and of the linear light, and median GPU ms of every pass.
+import { chromium } from '@playwright/test';
+import { createServer } from 'vite';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const [out, jobFile] = process.argv.slice(2);
+if (!jobFile) throw Error('usage: capture.mjs OUTPUT_DIR jobs.json');
+mkdirSync(out, { recursive: true });
+const here = fileURLToPath(new URL('../..', import.meta.url)), servers = new Map();
+async function serve(root) {
+  if (!servers.has(root)) {
+    const server = await createServer({ root, configFile: false, envFile: false, cacheDir: join(out, `vite-${process.pid}-${servers.size}`),
+      define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
+      server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error' });
+    await server.listen();
+    servers.set(root, server);
+  }
+  return servers.get(root).resolvedUrls.local[0];
+}
+const ready = (page) => page.waitForFunction(() => {
+  const ok = globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && window.__galaxySession.telemetry()?.dustAccumulating === false, now = performance.now();
+  if (!ok) globalThis.__readySince = 0; else globalThis.__readySince ||= now;
+  return ok && now - globalThis.__readySince > 1500;
+}, null, { timeout: 90000, polling: 250 }).catch(() => console.log('not ready'));
+let browser, bad = 0;
+const software = process.env.SOFTWARE === '1';
+process.on('SIGTERM', () => { void browser?.close(); process.exit(1); });
+try {
+  browser = await chromium.launch({ channel: 'chrome', args: software
+    ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist', '--disable-crash-reporter']
+    : ['--use-angle=metal', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
+  for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
+    const page = await browser.newPage({ viewport: { width: (job.width ?? 3024) / 2, height: (job.height ?? 1890) / 2 }, deviceScaleFactor: 2 });
+    page.on('pageerror', (e) => console.error(job.id, e.message));
+    page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) console.error(job.id, m.text().slice(0, 1500)); });
+    try {
+      await page.goto(await serve(job.root ? resolve(job.root) : here) + 'headless.html');
+      await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
+      const at = await page.evaluate(async (j) => {
+        const s = window.__galaxySession;
+        s.setScene({ preset: j.preset ?? 'milky_way' });
+        if (j.params) s.setScene({ params: j.params });
+        s.setInstrument({ obs: { freezeDetectorNoise: true, ...j.obs } });
+        let info = null;
+        if (j.pose || j.far) {
+          const [m, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map((x) => import(x)));
+          const scene = b.twoSuns(), k = u.galaxyScale(s.state().params);
+          for (const sphere of scene.spheres) Object.assign(sphere, j.spheres?.[sphere.id]);
+          if (j.detailed !== undefined) scene.detailed = j.detailed;
+          if (j.bodies !== false) s.setBodies(scene);
+          if (j.pose) s.setCamera(m.poses(scene, k)[j.pose]);
+          else { const c = structuredClone(s.state().camera); m.distant(c, scene, k, ...j.far); s.setCamera(c); }
+          window.__scene = scene; info = s.state().camera.fovYDeg;
+        }
+        if (j.view) s.setCamera(j.view);
+        s.setCamera({ width: innerWidth * devicePixelRatio, height: innerHeight * devicePixelRatio });
+        return info;
+      }, job);
+      await ready(page);
+      await page.waitForTimeout(job.settle ?? 1200);
+      const row = { id: job.id, fov: at };
+      if (job.hash) Object.assign(row, await page.evaluate(async (bands) => {
+        const sum = async (b) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 24);
+        const c = document.getElementById('galaxy-canvas'), f = await createImageBitmap(c), o = new OffscreenCanvas(c.width, c.height).getContext('2d');
+        o.drawImage(f, 0, 0);
+        const px = o.getImageData(0, 0, c.width, c.height).data, r = await window.__galaxySession.readback({ stage: 'optics', ...bands && { bandIds: bands } });
+        return { size: [c.width, c.height], mean: px.reduce((a, v) => a + v, 0) / px.length, canvas: await sum(px), linear: await sum(new TextEncoder().encode(r.b64)) };
+      }, job.bands));
+      if (job.png !== false) await page.screenshot({ path: join(out, `${job.id}.png`) });
+      if (job.time) row.ms = await page.evaluate(async (n) => {
+        const s = window.__galaxySession, base = structuredClone(s.state().camera), rows = {}, q = base.flyQuat;
+        for (let i = 0; i < n; i++) {
+          // A slow turn: every pass runs again in every frame.
+          const a = 1e-5 * (i + 1), c = Math.cos(a), t = Math.sin(a);
+          s.setCamera({ flyQuat: [q[0] * c + q[3] * t, q[1] * c + q[2] * t, q[2] * c - q[1] * t, q[3] * c - q[0] * t] });
+          await new Promise((r) => requestAnimationFrame(r));
+          const g = s.telemetry()?.gpuPasses;
+          if (i < 30 || !g) continue;
+          for (const [k, v] of Object.entries({ ...g.subpasses, total: g.totalPassesMs, span: g.gpuSpanMs })) (rows[k] ??= []).push(v);
+        }
+        s.setCamera(base);
+        return Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, [+v.sort((a, b) => a - b)[v.length >> 1].toFixed(3), +v[Math.floor(v.length * .9)].toFixed(3)]]));
+      }, job.time);
+      console.log(JSON.stringify(row));
+    } catch (e) { bad++; console.log(job.id, 'FAILED', e.message.slice(0, 1500)); } finally { await page.close(); }
+  }
+} finally {
+  await browser?.close();
+  for (const s of servers.values()) await s.close();
+}
+process.exit(bad ? 1 : 0);

@@ -1,0 +1,102 @@
+// #import ../packed-light.wgsl
+// #import ./light.wgsl
+
+// The spheres of a star system, suns included, as one layer in front of the galaxy: its light, the share of what is
+// behind that passes, and its distance (docs/planet-architecture.md 2.11).
+
+struct View {
+  size: vec2f, focal: f32, omega: f32,   // pixels; steradians of the middle pixel
+  balls: u32, sources: u32, pad0: u32, pad1: u32,
+}
+@group(0) @binding(0) var<uniform> view: View;
+@group(0) @binding(5) var layer_light: texture_storage_2d<r32uint, write>;      // packed, nMgy a pixel
+@group(0) @binding(6) var layer_through: texture_storage_2d<rgba8unorm, write>; // rgb = share passing, a = coverage
+@group(0) @binding(7) var layer_dist: texture_storage_2d<r32float, write>;      // km along the ray, 0 = none
+
+const POINT_PX = 0.6;   // a smaller disc is drawn as a point with its light
+
+fn spline(offset: f32) -> f32 {
+  let x = abs(offset);
+  let tail = max(0.0, 2.0 - x);
+  return select(tail * tail * tail, 4.0 - x * x * (6.0 - 3.0 * x), x < 1.0) / 6.0;
+}
+
+// Radiance leaving the sphere at this normal, seen at cosine mu.
+fn leaving(b: Ball, normal: vec3f, mu: f32) -> vec3f {
+  if (b.star > 0.5) { return b.glow * (1.0 - b.albedo * (1.0 - mu)); }
+  var sum = vec3f(0.0);
+  for (var k = 0u; k < view.sources; k++) {
+    let l = light_at(BodyPoint(b.id, normal), k);
+    sum += l.light * max(dot(normal, l.dir), 0.0);
+  }
+  return b.glow + b.albedo * sum / 3.14159265;
+}
+
+// The mean over the face of a sphere too small to have a shape.
+fn whole_face(b: Ball) -> vec3f {
+  if (b.star > 0.5) { return b.glow * (1.0 - b.albedo / 3.0); }
+  let e1 = normalize(cross(select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), abs(b.dir.z) < 0.9), b.dir));
+  let e2 = cross(b.dir, e1);
+  var sum = vec3f(0.0);
+  for (var i = 0u; i < 32u; i++) {
+    let r2 = (f32(i) + 0.5) / 32.0;
+    let a = 2.39996323 * f32(i);
+    sum += leaving(b, sqrt(r2) * (cos(a) * e1 + sin(a) * e2) - sqrt(1.0 - r2) * b.dir, 1.0);
+  }
+  return sum / 32.0;
+}
+
+@compute @workgroup_size(8, 8)
+fn body_trace(@builtin(global_invocation_id) id: vec3u) {
+  if (any(vec2f(id.xy) >= view.size)) { return; }
+  let p = (vec2f(id.xy) + 0.5 - 0.5 * view.size) / view.focal;
+  let q = vec3f(p, -1.0);
+  let len = length(q);
+  let d = q / len;
+  let pixel = 1.0 / (view.focal * len * sqrt(len));   // root of the pixel's solid angle
+  var light = vec3f(0.0);
+  var through = 1.0;
+  var dist = 0.0;
+  for (var i = 0u; i < view.balls && through > 0.0; i++) {
+    let b = balls[i];
+    // The angle from the centre comes from the offset on the image plane, which holds in the narrowest field.
+    var m = cross(d, b.dir);
+    if (b.ahead > 0.5) {
+      let k = vec3f(b.at, -1.0);
+      let o = p - b.at;
+      m = vec3f(-o.y, o.x, o.x * k.y - o.y * k.x) / (len * length(k));
+    }
+    let sin_t = length(m);
+    let cos_t = dot(d, b.dir);
+    let r_px = asin(b.sin_a) / pixel;
+    if (r_px < POINT_PX) {
+      let o = (p - b.at) * view.focal;
+      if (b.ahead < 0.5 || any(abs(o) >= vec2f(2.0))) { continue; }
+      let c = 3.14159265 * r_px * r_px * spline(o.x) * spline(o.y);
+      light += through * c * whole_face(b);
+      if (dist == 0.0) { dist = b.dist; }
+      through *= 1.0 - c;
+      continue;
+    }
+    let narrow = b.sin_a < 0.7;
+    if (narrow && cos_t <= 0.0) { continue; }
+    // Angle inside the edge, in pixels.
+    let inside = select((cos_t - b.cos_a) / b.sin_a, (b.sin_a - sin_t) / b.cos_a, narrow) / pixel;
+    // The ramp's own width adds pi / 12 to a disc's area: take it off small ones.
+    let c = clamp(0.5 + inside - 1.0 / (24.0 * max(r_px, 0.5)), 0.0, 1.0);
+    if (c <= 0.0) { continue; }
+    let ct = max(cos_t, b.cos_a);
+    let half2 = max(select((cos_t - b.cos_a) * (cos_t + b.cos_a), (b.sin_a - sin_t) * (b.sin_a + sin_t), narrow), 0.0);
+    let half = b.dist * sqrt(half2);
+    let mu = min(half / b.radius, 1.0);
+    let away = cross(b.dir, m) / max(sin_t, 1e-30);   // across the ray, away from the centre
+    let side = normalize(select(away * cos_t - b.dir * sin_t, vec3f(1.0, 0.0, 0.0), sin_t == 0.0));
+    let normal = normalize(side * sqrt(max(1.0 - mu * mu, 0.0)) - d * mu);
+    light += through * c * leaving(b, normal, mu);
+    if (dist == 0.0) { dist = b.power / (b.dist * ct + half); }
+    through *= 1.0 - c;
+  }
+  textureStore(layer_light, id.xy, vec4u(pack_light(light * view.omega / (len * len * len)), 0u, 0u, 0u));
+  textureStore(layer_through, id.xy, vec4f(vec3f(through), 1.0 - through));
+  textureStore(layer_dist, id.xy, vec4f(dist, 0.0, 0.0, 0.0));
+}

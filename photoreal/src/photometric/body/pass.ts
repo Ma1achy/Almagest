@@ -1,0 +1,104 @@
+/** The star system's layer on the graphics card: what the galaxy's passes read of it (docs/planet-architecture.md 2.11, 3.3). */
+import traceWgsl from '../../shaders/photometric/body/trace.wgsl?raw';
+import lightWgsl from '../../shaders/photometric/body/light.wgsl?raw';
+import packedLightWgsl from '../../shaders/photometric/packed-light.wgsl?raw';
+import { cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
+import { resolveWgslModule } from '../gpu/wgsl-modules';
+import { bodyFrame, starsFrom, type Bands, type BodyFrame } from './frame';
+import type { BodyScene } from './scene';
+
+export const bodyTraceCode = () => resolveWgslModule('body/trace.wgsl', {
+  'body/trace.wgsl': traceWgsl, 'body/light.wgsl': lightWgsl, 'packed-light.wgsl': packedLightWgsl,
+});
+const M_PER_PC = 3.0856775814913673e16, SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
+/** Pixels kept round a covered disc where the march still runs: the raster and the tent read that far. */
+const MARGIN_PX = 8;
+
+export class BodyPass {
+  /** The system in the scene. Without one no pass runs, and every other pass draws as if this did not exist. */
+  scene: BodyScene | null = null;
+  frame: BodyFrame | null = null;
+  light!: GPUTexture; through!: GPUTexture; dist!: GPUTexture;
+  /** One texel: dust column and light in front of the system (front.wgsl). */
+  readonly front: GPUTexture;
+  /** For the observation uniform: on, scene units per km, where the star field starts (scene units). */
+  readonly cfg = new Float32Array(4);
+  /** Pixel of the nearest body and its depth from the eye, scene units. */
+  readonly at = new Float32Array(3);
+  /** Cones in which an opaque body near by hides the whole galaxy: direction on scene axes and cosine. */
+  readonly hidden = new Float32Array(8);
+  private readonly pipe: GPUComputePipeline;
+  private readonly view: GPUBuffer;
+  private buffers: GPUBuffer[] = [];
+  private bg: GPUBindGroup | null = null;
+
+  constructor(private readonly device: GPUDevice) {
+    this.pipe = device.createComputePipeline({ label: 'body trace', layout: 'auto',
+      compute: { module: device.createShaderModule({ code: bodyTraceCode(), label: 'body trace' }), entryPoint: 'body_trace' } });
+    this.view = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.front = device.createTexture({ label: 'layer front', size: [1, 1], format: 'rgba32float',
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+    this.size(1, 1);
+  }
+
+  /** True when the planes were made again: every pass that reads them must bind again. */
+  size(width: number, height: number): boolean {
+    if (!this.scene) width = height = 1;
+    if (this.light?.width === width && this.light.height === height) return false;
+    for (const t of [this.light, this.through, this.dist]) t?.destroy();
+    const make = (label: string, format: GPUTextureFormat) => this.device.createTexture({ label, format, size: [width, height],
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+    this.light = make('layer light', 'r32uint');
+    this.through = make('layer through', 'rgba8unorm');
+    this.dist = make('layer distance', 'r32float');
+    this.bg = null;
+    return true;
+  }
+
+  /** `near`: the star field's usual start, scene units. */
+  write(camera: CameraState, kpcPerUnit: number, near: number, solidAngleArcsec2: number, bands: Bands): void {
+    this.cfg.fill(0); this.at.fill(0); this.hidden.fill(0);
+    this.frame = null;
+    if (!this.scene) return;
+    const f = this.frame = bodyFrame(this.scene, camera, kpcPerUnit, bands), dev = this.device;
+    const focal = cameraFocalPx(camera), unitM = kpcPerUnit * 1e3 * M_PER_PC, w = camera.width, h = camera.height;
+    const view = new Float32Array([w, h, focal, solidAngleArcsec2 * SR_PER_ARCSEC2, 0, 0, 0, 0]);
+    new Uint32Array(view.buffer).set([f.order.length, f.sourceRow.length], 4);
+    dev.queue.writeBuffer(this.view, 0, view);
+    const data = [f.balls, f.sources, f.pairs, f.cover];
+    if (data.some((d, i) => this.buffers[i]?.size !== d.byteLength)) {
+      for (const b of this.buffers) b.destroy();
+      this.buffers = data.map(d => dev.createBuffer({ size: d.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
+      this.bg = null;
+    }
+    data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
+    this.bg ??= dev.createBindGroup({ layout: this.pipe.getBindGroupLayout(0), entries: [
+      { binding: 0, resource: { buffer: this.view } },
+      ...this.buffers.map((buffer, i) => ({ binding: 1 + i, resource: { buffer } })),
+      ...[this.light, this.through, this.dist].map((t, i) => ({ binding: 5 + i, resource: t.createView() })),
+    ] });
+    this.cfg.set([1, 1e3 / unitM, starsFrom(f, near * unitM) / unitM]);
+    const depth = -f.eyeKm[0]![2] * 1e3 / unitM;
+    if (depth > 0) this.at.set([w / 2 - f.eyeKm[0]![0] / f.eyeKm[0]![2] * focal, h / 2 - f.eyeKm[0]![1] / f.eyeKm[0]![2] * focal, depth]);
+    // The march can leave out what the largest two hide. Suns too: nothing shines through them.
+    const r = cameraRotationMatrix(camera), wide = f.eyeKm.map((c, i) => {
+      const d = Math.hypot(...c), margin = MARGIN_PX / focal;
+      return { c, d, a: Math.asin(Math.min(f.order[i]!.radiusM / 1e3 / d, 1)) - margin };
+    }).filter(x => x.a > 0 && x.d * 1e3 < near * unitM).sort((x, y) => y.a - x.a);
+    wide.slice(0, 2).forEach(({ c, d, a }, i) =>
+      this.hidden.set([0, 1, 2].map(k => (r[k]! * c[0] + r[3 + k]! * c[1] + r[6 + k]! * c[2]) / d).concat(Math.cos(a)), 4 * i));
+  }
+
+  encode(enc: GPUCommandEncoder, timestampWrites?: GPUComputePassTimestampWrites): void {
+    const p = enc.beginComputePass({ label: 'body trace', timestampWrites });
+    p.setPipeline(this.pipe);
+    p.setBindGroup(0, this.bg!);
+    p.dispatchWorkgroups(Math.ceil(this.light.width / 8), Math.ceil(this.light.height / 8));
+    p.end();
+  }
+
+  destroy(): void {
+    for (const t of [this.light, this.through, this.dist, this.front]) t.destroy();
+    for (const b of [this.view, ...this.buffers]) b.destroy();
+  }
+}

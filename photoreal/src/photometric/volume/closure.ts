@@ -318,7 +318,7 @@ export class ClosurePages {
     this.stripU = uniform(U_FLOATS * 4);
     this.stripGroup = dev.createBindGroup({ layout: uL, entries: [{ binding: 2, resource: { buffer: this.stripU } }] });
     const page = (): Page => {
-      const obs = uniform(304), acc = uniform(48), u = uniform(U_FLOATS * 4);
+      const obs = uniform(320), acc = uniform(80), u = uniform(U_FLOATS * 4);
       dev.queue.writeBuffer(acc, 0, Float32Array.of(0, 0, 0, 1, 0.12, 1, T, 0));
       const froxel = dev.createTexture({ label: 'page froxel', dimension: '3d', format: 'rgba16float', size: [Math.ceil(this.pw / T), Math.ceil(this.ph / T), scene.froxelSlices], usage });
       const seg = dev.createTexture({ label: 'closure light', size: [this.pw, this.ph, PLANES], format: 'rgba16float', usage: usage | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });

@@ -91,6 +91,7 @@ fn foreground(id: vec2u) -> vec4f {
     depth[c] = max(0., w * tt.x);
     emission = fma(vec3f(w), tt.yzw, emission);
   }
+  if (has_layer(obs)) { emission *= textureLoad(layer_through, id, 0).rgb; }
   return vec4f(emission, max(0., depth.x + depth.y) + max(0., depth.z + depth.w));
 }
 

@@ -15,6 +15,9 @@ const CHUNK_SIZE = 64u;
 @group(0) @binding(19) var t_dv_a: texture_2d<f32>;
 @group(0) @binding(20) var t_dv_b: texture_2d<f32>;
 @group(0) @binding(21) var t_dv_t: texture_2d<f32>;
+// The star system in front (body/trace.wgsl): the share that passes, and its distance in km.
+@group(0) @binding(22) var layer_through: texture_2d<f32>;
+@group(0) @binding(23) var layer_dist: texture_2d<f32>;
 
 // Dust no longer reaches the tile lists in the full scene (cull). Every
 // other contribution takes the volume's transmittance at its own depth.
@@ -132,6 +135,18 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let is_scatter_debug = debug_mode == 6u;
   var dv_pixel = vec4f(0);
   if (inside) { dv_pixel = dv_setup(px, py); }
+  // Light from behind a body is cut here, once: the march's and each star's.
+  var passes = vec3f(1);
+  var body_depth = 1e30;
+  if (has_layer(obs) && inside) {
+    let km = textureLoad(layer_dist, vec2u(px, py), 0).x;
+    if (km > 0.) {
+      passes = textureLoad(layer_through, vec2u(px, py), 0).rgb;
+      let slope = (vec2f(xp, yp) - .5 * obs.screen_cfg.xy) / obs.reserved0.y;
+      body_depth = km * obs.layer_cfg.y / sqrt(1. + dot(slope, slope)) - obs.screen_cfg.z;
+      dv_pixel = vec4f(dv_pixel.x, dv_pixel.yzw * passes);
+    }
+  }
   var accum_rgb = vec3<f32>(0.0);
   var overdraw = 0.;
   for (var base = 0u; base < tile_cnt; base += CHUNK_SIZE) {
@@ -173,6 +188,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             transmission = exp(-k_ext * dv_tau(mu_s.w) * (1. - mu_s.z));
           }
           let star = transmission * fq_s.xyz;
+          if (mu_s.w > body_depth) { accum_rgb += star * env_s * passes; overdraw += 1.0; continue; }
           accum_rgb += star * env_s;
           overdraw = overdraw + 1.0;
         }

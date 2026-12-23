@@ -254,6 +254,8 @@ export class TelescopePass {
         { binding: 10, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
         { binding: 11, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
         { binding: 12, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 13, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 14, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
       ],
     });
     this.brightExtractPipe = pipeline({
@@ -924,6 +926,7 @@ export class TelescopePass {
       tileBoundsBuf: GPUBuffer;
       autoExpStateBuf: GPUBuffer;
       dvViews: [GPUTextureView, GPUTextureView, GPUTextureView];
+      layerViews: [GPUTextureView, GPUTextureView];
       activeSlots: number;
     },
   ) {
@@ -946,6 +949,8 @@ export class TelescopePass {
         { binding: 10, resource: args.dvViews[0] },
         { binding: 11, resource: args.dvViews[1] },
         { binding: 12, resource: args.dvViews[2] },
+        { binding: 13, resource: args.layerViews[0] },
+        { binding: 14, resource: args.layerViews[1] },
       ],
     });
     const pass = enc.beginComputePass({ label: 'Telescope bright-star extract' });

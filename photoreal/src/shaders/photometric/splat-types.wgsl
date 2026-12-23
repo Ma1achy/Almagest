@@ -85,7 +85,7 @@ struct VolumetricUniform {
   dust_shear: array<vec4<f32>, 4>, // backtrace angle over one eddy turnover at R = w (k / 15)^2
 }
 
-// 304 bytes (19 x vec4) — Camera, tile grid, extinction, lensing, sky, and display configuration
+// 320 bytes (20 x vec4) — Camera, tile grid, extinction, lensing, sky, and display configuration
 struct ObsUniform {
   cam_r0: vec4<f32>,          // xyz = R[0,*]; w = cx (px)
   cam_r1: vec4<f32>,          // xyz = R[1,*]; w = cy (px)
@@ -106,9 +106,11 @@ struct ObsUniform {
   low_origin: vec4f, // xyz = origin residue, w = charge spread sigma (px)
   low_right: vec4f, // w = fraction of field continuum assigned to points
   low_down: vec4f, // w = 1 to compose empty tiles directly from the volume, plus 2 for packed light planes
+  layer_cfg: vec4f, // x = 1 with a star system in front (body/trace.wgsl), y = scene units per km, z = where the stars start
 }
 
 fn composes_empty(obs: ObsUniform) -> bool { return (u32(obs.low_down.w)&1u) != 0u; }
+fn has_layer(obs: ObsUniform) -> bool { return obs.layer_cfg.x > .5; }
 fn packs_light(obs: ObsUniform) -> bool { return (u32(obs.low_down.w)&2u) != 0u; }
 
 fn camera_eye_world_3d(obs: ObsUniform) -> vec3<f32> {

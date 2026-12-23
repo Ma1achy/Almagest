@@ -1,7 +1,5 @@
 import { optics } from '../rosse-core/optical-zoom';
 import { encodeReadback, type RendererSession, type EncodedReadback, type LinearReadbackOptions } from '../session/renderer-session';
-import { flightFrames } from '../photometric/scene/frames';
-import { galaxyScale } from '../photometric/scene/units';
 import { startGoToPoint3D, stepFlyCamera, type CameraControlMode, type CameraState, type FlyInputState } from '../rosse-core/camera';
 import type { DebugOverlayConfig, ObsState, ProceduralGalaxyParams, SurveyPresetId } from '../photometric/types';
 import { type PerfMonitorSnapshot } from '../photometric/perf-monitor';
@@ -279,7 +277,7 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
         },
         dtSec,
         renderer.getStructureAnchors(),
-        flightFrames(galaxyScale(session.params)),
+        session.flightFrames(),
       );
       markDirty();
     },

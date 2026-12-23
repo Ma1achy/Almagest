@@ -371,7 +371,7 @@ export function cameraAhead(prev: CameraState, cam: CameraState, k: number): Cam
 
 export function cameraViewKey(cam: CameraState) {
   return [cam.width,cam.height,...cameraRotationMatrix(cam),...cameraEye(cam),cameraFocalPx(cam),
-    cam.nearClip,cam.baseScale256].join('/');
+    cam.nearClip,cam.baseScale256,...(cam.place ? [cam.place.at.frame.id,...cam.place.at.offset] : [])].join('/');
 }
 
 // A resize samples the same field more finely. The sensor size is

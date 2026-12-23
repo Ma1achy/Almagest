@@ -7,6 +7,7 @@ import { runFrameLoop } from './session/frame-loop';
 
 import type { CameraControlMode, CameraState } from './rosse-core/camera';
 import type { ObsState, ProceduralGalaxyParams, SurveyPresetId } from './photometric/types';
+import type { BodyScene } from './photometric/body/scene';
 import { INITIAL_SCENARIO } from './photometric/generated/config';
 import {
   NO_FLY_INPUT,
@@ -31,6 +32,8 @@ export interface HeadlessSessionApi {
   setInstrument: (instrument: { surveyPreset?: SurveyPresetId; obs?: Partial<ObsState> }) => void;
   setCameraMode: (mode: CameraControlMode) => void;
   setCamera: (patch: Partial<CameraState>) => void;
+  /** Put a star system in the scene (photometric/body/scene.ts), or take it out. */
+  setBodies: (scene: BodyScene | null) => void;
   readback: (options?: LinearReadbackOptions) => Promise<EncodedReadback>;
   state: () => SessionState;
   telemetry: () => RendererSession['telemetry'];
@@ -73,6 +76,7 @@ async function boot(): Promise<void> {
       session.setCameraMode(mode);
     },
     setCamera: (patch) => session.setCamera(patch),
+    setBodies: (scene) => session.setBodies(scene),
     readback: async (options) => encodeReadback(await session.readback(options)),
     state: () => ({ params: session.params, camera: session.camera, obs: session.obs }),
     telemetry: () => session.telemetry,

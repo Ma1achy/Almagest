@@ -41,7 +41,7 @@ export async function wide(survey:keyof typeof SURVEY_PRESETS) {
   pass.prepare(grid);
   const active = !!pass.activePyramid;
   const kernels = telescopeKernels(grid,side-1);
-  const obs = new Float32Array(76);
+  const obs = new Float32Array(80);
   obs[28] = 1; // flux_cfg.x
   new Uint32Array(obs.buffer)[62] = 1; // counts_pad.z: physical display
   const state = new Float32Array(16);
@@ -50,7 +50,8 @@ export async function wide(survey:keyof typeof SURVEY_PRESETS) {
   const args = { obsBuf:make(obs,GPUBufferUsage.UNIFORM), autoExpStateBuf:make(state),
     tileBoundsBuf:make(new Float32Array(new Uint32Array([0,0,0,2]).buffer)),
     projPrimsBuf:make(new Float32Array(20)), activeSlots:1,
-    dvViews:[dust,dust,dust] as [GPUTextureView,GPUTextureView,GPUTextureView] };
+    dvViews:[dust,dust,dust] as [GPUTextureView,GPUTextureView,GPUTextureView],
+    layerViews:[dust,dust] as [GPUTextureView,GPUTextureView] };
   const rows = [];
   for (const at of phases) {
     const taps = footprint(at), inside = taps.reduce((s,t)=>s+t.w,0);

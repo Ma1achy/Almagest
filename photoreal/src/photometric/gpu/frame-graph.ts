@@ -14,6 +14,7 @@ import type { LookPass } from './look';
 import { type RasterVariantTap, type SessionLinearTap, STAGE_TAPS } from '../observe/stages';
 import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
 import type { DustVolume } from '../dust-volume';
+import type { BodyPass } from '../body/pass';
 import type { SubmitCut } from './submit-budget';
 
 export const MAX_LOD_PASSES = 5;
@@ -27,6 +28,7 @@ export interface FrameBindings {
   cullCountPipe: GPUComputePipeline;
   cullBg: GPUBindGroup;
   dustVolume: DustVolume;
+  body: BodyPass;
   prefixTilesPipe: GPUComputePipeline;
   prefixBg: GPUBindGroup;
   scatterTilesPipe: GPUComputePipeline;
@@ -71,6 +73,7 @@ export interface FrameBindings {
     projPrimsBuf: GPUBuffer;
     tileBoundsBuf: GPUBuffer;
     autoExpStateBuf: GPUBuffer;
+    layerViews: [GPUTextureView, GPUTextureView];
   };
 }
 
@@ -194,6 +197,10 @@ export const FRAME_RESOURCES = {
   // Dust clipmap levels, per-splat dust emission and the march outputs.
   dustEmit: pass(),
   dustVolume: pass('texture'),
+  // A star system in front of the galaxy: written and read only while the scene holds one.
+  bodies: upload(),
+  layer: persistent('texture'),
+  layerFront: persistent('texture'),
   fgEmission: pass(),
   fgTrans: pass(),
   autoExpHist: pass(),
@@ -281,6 +288,26 @@ export const cullCountPass: FramePass = {
     compute(enc, ctx, 6, ctx.b.cullCountPipe, ctx.b.cullBg, blocks(ctx.activeSlots)),
 };
 
+/** A star system's spheres and suns as one layer, before the march, which skips what they hide (slot 7). */
+export const bodyTracePass: FramePass = {
+  name: 'body-trace',
+  reads: ['bodies'],
+  writes: ['layer'],
+  timestampSlots: [7],
+  enabled: (ctx) => !!ctx.b.body.scene,
+  encode: (enc, ctx) => ctx.b.body.encode(enc, ctx.timestampWrites(7, ctx.tsOn)),
+};
+
+/** The dust and light between the eye and that system: a few rays (slot 8). */
+export const layerFrontPass: FramePass = {
+  name: 'layer-front',
+  reads: ['obs', 'bodies', 'dustEmit', 'turb3d', 'dustVolume'],
+  writes: ['layerFront'],
+  timestampSlots: [8],
+  enabled: (ctx) => !!ctx.b.body.scene,
+  encode: (enc, ctx) => ctx.b.dustVolume.encodeFront(enc, ctx.b.body.at, ctx.b.body.front, ctx.timestampWrites(8, ctx.tsOn)),
+};
+
 /** Pass 1d': dust clipmap deposit and resolve (slot 30), then the half-resolution dust march (slot 29). */
 export const dustVolumePass: FramePass = {
   name: 'dust-volume',
@@ -299,7 +326,7 @@ export const dustVolumePass: FramePass = {
 /** Pass 1e: Extract bright unresolved point stars from projPrims into pyramid brightList. */
 export const extractBrightStarsPass: FramePass = {
   name: 'extract-bright-stars',
-  reads: ['obs', 'projPrims', 'tileBounds', 'dustVolume', 'autoExpState'],
+  reads: ['obs', 'projPrims', 'tileBounds', 'dustVolume', 'autoExpState', 'layer'],
   writes: ['projPrims'],
   enabled: (ctx) =>
     !!ctx.telescope?.activePyramid &&
@@ -384,6 +411,7 @@ export const rasterTilesPass: FramePass = {
     'tileEntries',
     'tileBounds',
     'dustVolume',
+    'layer',
   ],
   writes: ['fgEmission', 'fgTrans', 'tileCursors', 'tileEntries'],
   timestampSlots: [12],
@@ -445,6 +473,8 @@ const COMPOSE_READS: readonly R[] = [
   'fgTrans',
   'turb3d',
   'camOptics',
+  'layer',
+  'layerFront',
 ];
 
 /** Pass 6: detector and tone mapping into the canvas (timestamp slot 16). */
@@ -611,7 +641,9 @@ export const fixtureReadbackPass: FramePass = {
 export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
   clearTilesPass,
   cullCountPass,
+  bodyTracePass,
   dustVolumePass,
+  layerFrontPass,
   prefixTilesPass,
   scatterTilesPass,
   sortTilesPass,

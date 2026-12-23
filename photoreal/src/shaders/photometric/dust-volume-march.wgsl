@@ -55,6 +55,8 @@ struct DvAcc {
   // xyz = the origin of this uniform's camera less the origin the tree is seen from. Zero but for a closure
   // page, which keeps its own camera while the live one moves on.
   at: vec4<f32>,
+  // Cones an opaque body near by fills: axis, cosine (0 = none). Nothing behind it is marched.
+  hidden: array<vec4<f32>, 2>,
 }
 @group(0) @binding(26) var<uniform> u_acc: DvAcc;
 @group(0) @binding(27) var prev_a: texture_2d<f32>;
@@ -1104,6 +1106,14 @@ fn ks_screen(tile_wg: u32, li: u32, tc: f32, dtau: f32) {
   m_tau = next;
 }
 
+fn ks_hidden(gid: vec2<u32>) -> bool {
+  if (u_acc.hidden[0].w <= 0.0) { return false; }
+  let v = vec3f((f32(gid.x) * 2.0 + 1.0 - obs.cam_r0.w) / obs.reserved0.y, (f32(gid.y) * 2.0 + 1.0 - obs.cam_r1.w) / obs.reserved0.y, -1.0);
+  let d = normalize(vec3f(dot(obs.inv_cam_r0.xyz, v), dot(obs.inv_cam_r1.xyz, v), dot(obs.inv_cam_r2.xyz, v)));
+  let b = u_acc.hidden[1];
+  return dot(d, u_acc.hidden[0].xyz) > u_acc.hidden[0].w || (b.w > 0.0 && dot(d, b.xyz) > b.w);
+}
+
 fn ks_write_empty(gid: vec2<u32>) {
   var ka = vec4f(0.0);
   var kb = vec4f(0.0);
@@ -1628,7 +1638,7 @@ fn ks_classify(
   var cls = 0u;
   if (valid) {
     let n = u32(clips[0].cfg.x);
-    if (clips[0].cfg.y <= 0.5 || n == 0u) {
+    if (clips[0].cfg.y <= 0.5 || n == 0u || ks_hidden(gid)) {
       ks_write_empty(gid);
     } else {
       let g = ks_ray_geom_basic(gid);
