@@ -45,13 +45,16 @@ The map looks out to max(8 clump sigmas, 2.5 cloud radii, 30 pc, 5 even-gas radi
 
 ## 4. In the march
 
-- One octree. A region is a primitive on its nodes like the named clouds. Its constants sit in `vt_tables`; maps in one atlas (2 of 512, 10 of 256, 40 of 128, 100 of 64 texels a side, by size on screen).
+- One octree. A region is a primitive on its nodes like the named clouds. Its constants sit in `vt_tables`; maps in one atlas (52 of 128 and 100 of 64 texels a side, by size on screen).
 - Glow: J e^(-k d), d = distance inside the front, minus the wind hollow; closed-form integral per march step.
 - **The map is read at 0.028 rad and no finer** (`HII_ANGLE`); all finer structure comes from the dust field where the gas is. A map holds one radius a direction, so its own fine detail can only be bumps on a ball or rays from the star. Read at 0.16 rad it gave plates, cells and contour waves (CPU pictures).
 - **Shift of the front by a clump**: each of the field's bands adds ln(fine / coarse) x its own size (`dust_lag`, no more than the patch); half of that, in pc, holds the front back or lets it on (`hii_shift`; sqrt(n) crossing time, D). The glow also goes as field^0.4 (A), normalised by that power's measured mean. The wind's surface is folded by the stirring instead.
 - **Neutral clumps inside the front**: gas much denser than the ionised gas at that distance stays dark, which gives lanes and globules in front of the light.
 - **Open directions have no end surface**: their light thins out from 0.35 of the largest front radius outward and the rest goes to the diffuse gas. Cut at a radius they drew a visible ball.
 - **Stirring** (D): eddies up to 0.4 R push the gas 0.088 L^1.5 pc before the map is read, one tile, two octaves.
+- **Light past the region's bounds** (`hii_shine`, in the light froxel, once a frame): star and line light on the wider dust as 1/r^2, dimmed by the region's wall in that direction (its map) and the mean dust on the way, tapered by (1 - r^2/R^2)^2. R is where the region's light falls to the mean of all regions' (68 to 700 pc, median 167; the factor 2 is A). The same light leaves the smooth light groups (`vt_smooth_left`), so it counts once. Averages along a cell are closed forms, so a small bright region neither flickers nor vanishes between cells. A small cloud out there does not shade its own far side.
+- **Leaked photons** raise the diffuse layer near their region the same way, by openness of the map, capped at 20 times the layer (A); what the cap holds back stays in the wide layer (47 % of the leaked light falls within reach, 23 % of it shows as halo).
+- **Dust outside every region keeps its fine walk**; before, any ray that met a region lost it and drew a smooth dome.
 - Steps shorten near a front (to about a texel or 1.5 pixels); field detail finer than 0.35 of that step is not read there.
 - Dust: gas inside the front is removed, the ionised gas keeps its dust, and the removed mass sits in the wall just outside.
 - **Own line ratios** (`lineMix`): each region's [O III] and [N II] come from the photoionisation grid at its own age, metals and ionisation parameter, less what its hottest living star cannot ionise; that star also sets how deep O++ reaches. Milky Way, quantiles 5/25/50/75/95: [O III]/Ha 0 / .04 / .12 / .29 / .60, [N II]/Ha .20 / .31 / .42 / .53 / .62.
@@ -74,11 +77,45 @@ The share kept and leaked in the ledger is a fit by age and brightness to 100 CP
 
 Interface with `exp/full-spectrum`: their "local lights" should be `ctx.hii` (position, mass, age, ionising light, metallicity). The wall term here is scattering only; their term owns dust heating.
 
-## 6. Arms
+## 6. Where regions are born
+
+By the galaxy's own H2 profile, each site standing for the same mass and forming stars in proportion. Milky Way, 391 regions: 14 % of them and 16 % of the ionising light lie beyond 9 kpc, with 20 % of the H2; 6 regions in the central kpc.
+
+Distance from the nearest arm's ridge, half of them within (kpc), against Reid+2019 (Gaussian sigma 336 + 36 (R - 8.15) pc, M; x 0.674, D) and an even spread:
+
+| R, kpc | 4-5 | 5-6 | 6-7 | 7-8 | 8-9 | 9-11 |
+|---|---|---|---|---|---|---|
+| Ours | .39 | .33 | .40 | .23 | .26 | .17 |
+| Reid | .14 | .16 | .19 | .21 | .23 | .27 |
+| Even | .37 | .45 | .53 | .61 | .69 | .82 |
+
+Right from 7 kpc out; inside 7 kpc about twice too wide, at 4-5 kpc no arm at all. The gas maps of exp/full-spectrum change the bar and arms there, so measure again after them before tightening anything.
+
+## 7. Arms
 
 Molecular clouds within 1.2 kpc of an arm's shock used to be drawn onto its line almost completely, which made a 12 pc wide straight dark thread kiloparsecs long. They now keep 0.4 of their distance (`ARM_GATHER` 0.6), about 0.19 kpc rms; the arms of the Milky Way are about 0.2 kpc wide at the Sun (Reid+2014, M).
 
-## 7. Known gaps
+## 8. The census in place of the slots (design, not built)
+
+About 11,500 regions (cloud/nebula-census) in place of the 391 that the fixed slots give. Numbers come from its second pass.
+
+1. **One list, one octree.** A region hangs on the nodes whose footprint resolves it. A node coarser than that carries its regions' light and cloud mass in its own brick, in the channels the young layer already uses, so a far view walks no lists. Flux: a region gives (1 - w) to the brick and w to its prim, w a smoothstep of radius over the node's footprint (1 to 2 pixels), read from the same blend between levels as the dust, so nothing pops.
+2. **Three sizes on screen:** above 6 pixels the front map; 1 to 6 the Gaussian of the same light and lines (built); below that the brick. The bricks hold the three line groups' shares, or far regions would lose their own hue.
+3. **Smooth layer** keeps only clusters fainter than the census limit; `smoothUsed` and `usedQ` already split it.
+4. **Near the camera** (3 kpc) members fainter than the limit come from the same draw in groups, as `pn-gpu.ts` does; one sort a move.
+
+| | now | census |
+|---|---|---|
+| Table rows, 160 bytes a region | 0.66 MB reserved | 1.8 MB |
+| Prims, 96 bytes on each node they touch (3 to 6 nodes, A) | under 0.4 MB | 3 to 7 MB; about a third with rule 1 |
+| Line shares in bricks | none | 2 channels; 0 if packed beside the young light |
+| Front maps | 58 MB, by size on screen | the same |
+| Froxel list | 391 tests a block | 11,500 a block, 35 million a frame: about 1 ms (estimate), less if the list is by node |
+| Draw of the population | 0.3 s | 0.4 to 3 s in the worker (census) |
+
+Rule 1 is not optional: a node's word holds at most 4,095 prims and the root would hold all 11,500; `attachPrims` throws. Main risk: rule 1 needs a brick channel that the layered march also reads. That joint is shared with exp/full-spectrum.
+
+## 9. Known gaps
 
 - **The dust pattern does not age.** With time running, stars and births follow the disc's rotation, but the pattern stands still in the galaxy's frame. Over long runs clusters drift off the dust they were born in, and no cloud disperses. Recorded, not fixed.
 - In a merger the pattern travels and turns with its galaxy (`tests/unit/dust-moves-with-galaxy.test.ts`, on the CPU twin). Tidal stretching does not reach it: the tree keeps only each galaxy's rigid core.
