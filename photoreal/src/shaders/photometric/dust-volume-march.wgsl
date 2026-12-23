@@ -1956,6 +1956,24 @@ fn ks_walk_n(dtau: f32, span: f32) -> f32 {
   let n = l_hi(l_mul(k, l_attn(k, m_tau, 60.0))) * dtau / w.y;
   return exp2(round(log2(clamp(min(n, w.z * span), 1.0, w.x))));
 }
+// Mean dust of a step inside a region (n reads of the pattern, the mean gas of its middle); sets hii_dust to the pattern's mean.
+fn ks_region_dust(sys: u32, node: u32, g: KsGeom, t: f32, dt: f32, fp: f32, n: f32) -> f32 {
+  let lw = vt_local_per_world(sys);
+  let d = vt_dir_to_local(sys, g.dir);
+  let h = dt / n;
+  let fpl = max(max(fp, u_acc.cfg.x * h * g.d_len), vt_frame.pix.y) * lw;
+  let mid = vt_to_local(sys, g.eye) + d * (t + 0.5 * dt);
+  vt_sys_row = vt_systems[sys].tables.x;
+  let gas = vt_gas_at(sys, node, mid, fpl, vt_slow(sys, node, mid, fpl));
+  var phi = vec2f(0.0);
+  for (var i = 0.0; i < n; i += 1.0) {
+    let s = (i + g.jit_x) * h - 0.5 * dt;
+    phi += vt_noise_at(sys, mid + d * s, gas.up + d.z * s, fpl, gas.k);
+  }
+  phi /= n;
+  hii_dust = phi.x;
+  return gas.k.x * phi.x + gas.k.y * phi.y + gas.k.z;
+}
 // One step [t, t + dt] between light a and b, `glow` the compact sources' light
 // in it. False: the ray is dark.
 fn ks_walk(tile_wg: u32, li: u32, sys: u32, node: u32, g: KsGeom, a: KsLight, b: KsLight, glow: Light, t: f32, dt: f32, fp: f32, fade: vec2f) -> bool {
@@ -2358,8 +2376,6 @@ fn ks_prim(
       var step_t = max(min(along * inv_dlen, min(vert, near_t)), fp * inv_dlen) * u_acc.cfg.y;
       let walk = walks && gap > 0.0;
       if (walk && !kept) { knot = ks_knot(s_sys.x, s_node.x, g, t, fp); kept = true; }
-      // Inside a region the dust is read as finely as the walk reads it.
-      if (nh > 0u && !walk) { step_t = max(step_t / ks_walk_n(seen * step_t, step_t * g.d_len / max(fp, 1e-30)), fp * inv_dlen); }
       if (walk) { step_t = ks_walk_step(step_t, select(u_acc.walk.w, min(u_acc.walk.w, 1.0), mhits.glows > 0u), t); }
       let plan = dv_plan(step_t, left);
       let dt = min(min(plan, t_end - t), select(1e30, gap, gap > 0.0));
@@ -2391,10 +2407,14 @@ fn ks_prim(
       var add = l_zero();
       var near = HiiLight(l_zero(), 0.0, 1.0, l_zero());
       if (nh > 0u) {
+        hii_dust = vt_phi;
+        // Inside a region the pattern is read as often as the walk reads it; the light, the fronts and the mean gas once a step.
+        let subs = select(1.0, ks_walk_n(seen * dt, step_w / max(fp, 1e-30)), walks);
+        if (subs > 1.0) { kd = ks_region_dust(s_sys.x, s_node.x, g, t, dt, fp, subs); }
         near = hii_step(ray, t, t + dt, kd);
         gap = hii_ahead(t + dt);
         kept = false;
-        seen = kd / clamp(vt_phi, 0.1, 10.0) * dust_on * g.d_len;
+        seen = kd / clamp(hii_dust, 0.1, 10.0) * dust_on * g.d_len;
         near_t = hii_limit(ray, t + dt);
         kd = kd * near.keep + near.dust / max(step_w, 1e-30);
       }

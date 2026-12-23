@@ -110,6 +110,8 @@ fn hii_patch(row: u32) -> f32 { return hii_texel(row) * exp2(hii_base(row)); }
 // The gas field at the last sample over its mean on that patch, and vt_lag there.
 var<private> hii_x: f32 = 1.0;
 var<private> hii_lag: f32 = 0.0;
+// The dust pattern's mean over the step, for the region's own clouds.
+var<private> hii_dust: f32 = 1.0;
 // How far dense gas holds the front back and thin gas lets it on, pc: a clump x times as dense takes sqrt(x) ~ 1 + ln(x) / 2
 // times as long to cross as its surroundings, so the front there lags by that share of the clump's own size. lag: vt_lag, pc.
 fn hii_shift(k: HiiKnot, lag: f32) -> f32 {
@@ -332,7 +334,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     if (more.y > 0.0) {
       let pg = star - vt_tables[row + 4u].xyz;
       let gg2 = dot(pg, pg);
-      giant = vt_phi * more.x * max(exp(-4.5 * gg2 / (more.y * more.y)) - 0.011109, 0.0) / 0.988891;
+      giant = hii_dust * more.x * max(exp(-4.5 * gg2 / (more.y * more.y)) - 0.011109, 0.0) / 0.988891;
       clouds += part * giant;
     }
     let rs = length(star);
@@ -371,7 +373,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let cr = crf_step(i, row, (*h).oc + t0 * (*h).dl, p1, star, foot, R, K, w, V, 0.5 * (A.used + B.used), g.y * craft.z);
     // Gas far denser than the ionised gas at this distance is still neutral: globules, lanes and pillar heads inside the front.
     let pm = star - cloud.xyz;
-    let own_cloud = vt_phi * lum.x * exp(-0.5 * min(dot(pm, pm) / (cloud.w * cloud.w), 80.0));
+    let own_cloud = hii_dust * lum.x * exp(-0.5 * min(dot(pm, pm) / (cloud.w * cloud.w), 80.0));
     clouds += part * own_cloud;
     let here_n = (kd * length(ray.d) / (*h).scale + own_cloud + giant) / lum.y;
     let warm = sqrt(3.0 * g.y / (12.566371 * HII_RECOMB * max(rs * rs * rs, 1e-6)));
