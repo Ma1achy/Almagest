@@ -3,7 +3,7 @@ import { ageAt, AGE_NOW, haloDensity, redshiftAt, RHO } from '../../src/photomet
 import { probit, uniform } from '../../src/photometric/census/chance';
 import { addLight, NB } from '../../src/photometric/census/starlight';
 import { drawnParams } from '../../src/photometric/census/drawn';
-import { arrivals, colour, galaxy, haloPath, LAW, newPast, tablePath, TIMES, type Galaxy } from '../../src/photometric/census/galaxy';
+import { arrivalAt, arrivals, colour, galaxy, haloPath, LAW, newPast, tablePath, TIMES, type Galaxy } from '../../src/photometric/census/galaxy';
 import { pathOf, sampleSpace, showcase, trueDraw } from '../../src/photometric/census/population';
 import { stellarBudget, galaxyInput } from '../../src/photometric/physics/galaxy-model';
 import { generateSurpriseGalaxy } from '../../src/photometric/surprise';
@@ -86,6 +86,16 @@ describe('one galaxy', () => {
     const p = pathOf(name(2), 1e13, 0), all = arrivals(name(2), p, 13, { bins: 8 }), big = arrivals(name(2), p, 13, { bins: 3 });
     const key = (a: { name: { hi: number; lo: number } }) => `${a.name.hi},${a.name.lo}`, set = new Set(all.map(key));
     expect(big.length).toBeGreaterThan(0); expect(big.every(a => set.has(key(a)))).toBe(true);
+  });
+});
+
+describe('one arrival by its number', () => {
+  it('is the one the whole list has, and there is none where the list has none', () => {
+    const n = name(8), p = pathOf(n, 3e13, 0), all = arrivals(n, p, 13.7, { bins: 9 }), slots = new Set(all.map(a => a.slot));
+    expect(all.length).toBeGreaterThan(50);
+    for (const a of all) expect(arrivalAt(n, p, a.slot)).toEqual(a);
+    let none = 0;
+    for (let s = 4096 * (4096 + 64 * 40); none < 40; s += 4096) if (!slots.has(s) && ((s / 4096) & 63) < 9) { expect(arrivalAt(n, p, s)).toBeUndefined(); none++; }
   });
 });
 

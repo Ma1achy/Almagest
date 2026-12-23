@@ -10,7 +10,7 @@
 // but by merging.
 import { child, uniform, type Name } from '../photometric/census/chance';
 import { ageAt as censusAge, expansion, HUBBLE_GYR, redshiftAt } from '../photometric/census/cosmos';
-import { arrivals, type Arrival, type Path } from '../photometric/census/galaxy';
+import { arrivalAt, arrivals, type Arrival, type Path } from '../photometric/census/galaxy';
 import { pathOf } from '../photometric/census/population';
 import type { Vec3 } from './interface';
 import { growth, radiusOf } from './cosmology';
@@ -84,8 +84,8 @@ export function family(name: Name, path: Path, m: Moment, least: number, keep = 
 export function memberAt(name: Name, path: Path, slots: readonly number[], m: Moment): Member | null {
   let at: Vec3 = [0, 0, 0], n = name, p = path, from: Arrival | undefined, into: Path | undefined, until = T_NOW;
   for (const s of slots) {
-    const a: Arrival | undefined = arrivals(n, p, until, { bins: BINS }).find(x => x.slot === s);
-    if (!a) return null;
+    const a: Arrival | undefined = arrivalAt(n, p, s);
+    if (!a || a.t >= until) return null;
     const w = orbit(a, p, m);
     at = [at[0] + w[0], at[1] + w[1], at[2] + w[2]]; from = a; into = p; until = a.t; n = a.name; p = pathOf(a.name, a.halo, a.z);
   }

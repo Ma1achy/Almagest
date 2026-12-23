@@ -193,6 +193,23 @@ function poisson(mean: number, u: number) {
 export function arrivals(n: Name, path: Path, until: number, { bins = 4, from = 0.8, least = 0, keep = 1, alive = false } = {}): Arrival[] {
   return gather(n, path, until, bins, from, least, keep, alive);
 }
+/** One arrival by its place in the list: rung k, mass bin j, and its own chance. None if it comes after `until` or merges outside (over, late]. */
+function arrive(n: Name, path: Path, k: number, j: number, slot: number, until = Infinity, over = -Infinity, late = Infinity): Arrival | undefined {
+  const l = path.law, hi = EDGE[j]!, lo = EDGE[j + 1]!, c = child(n, slot), t = FT[k]! + uniform(c, 1) * (FT[k + 1]! - FT[k]!), ratio = 1 / (1 / lo - uniform(c, 0) * (1 / lo - 1 / hi));
+  if (t >= until) return undefined;
+  // sinking time: Boylan-Kolchin, Ma & Quataert (2008)
+  const turn = 0.3 + 0.6 * uniform(c, 2), merges = t + LAW.sink * 0.216 * 0.1 * HUBBLE_GYR / HUB[k]! * Math.exp(1.9 * turn - 1.3 * Math.log(ratio)) / Math.log(1 + 1 / ratio);
+  if (merges > late || merges <= over) return undefined;
+  const zi = redshiftOn(k, t), halo = ratio * (l ? 1e12 * tenPower(1 / Math.max(0.35, l.at + l.pull * (FEND[k]! + (zi - FZ[k]!) * 1.11 - 0.11 * Math.log((1 + zi) / (1 + FZ[k]!))))) : path.mass(zi));
+  return { name: child(c, 3), slot, ratio, halo, z: zi, t, merges, turn };
+}
+/** The arrival with this slot, without listing the others; nothing if the halo has none there. */
+export function arrivalAt(n: Name, path: Path, slot: number): Arrival | undefined {
+  const lane = Math.floor(slot / 4096) - 4096, i = slot % 4096, k = lane >> 6, j = lane & 63;
+  if (lane < 0 || k >= FALLS || j >= RATE.length || FT[k + 1]! < 0.8) return undefined;
+  const near = brisk(path, k & ~3), next = brisk(path, Math.min(FALLS - 1, (k & ~3) + 4)), few = (near + (next - near) * (k & 3) / (k < 60 ? 4 : 3)) * GROW[k]! * RATE[j]!, u = uniform(n, 4096 + lane);
+  return u > 1 - few && i < poisson(few, u) ? arrive(n, path, k, j, slot) : undefined;
+}
 function gather(n: Name, path: Path, until: number, bins: number, from: number, least: number, keep: number, alive: boolean, late = Infinity): Arrival[] {
   const out: Arrival[] = [], l = path.law;
   let block = -1, near = 0, next = 0;
@@ -204,22 +221,16 @@ function gather(n: Name, path: Path, until: number, bins: number, from: number, 
     const top = least ? l ? 1e12 * tenPower(1 / Math.max(0.35, l.at + l.pull * FEND[k + 1]!)) : path.mass(FZ[k + 1]!) : 0;
     const rate = (near + (next - near) * (k & 3) / (k < 60 ? 4 : 3)) * GROW[k]!;
     for (let j = 0; j < bins; j++) {
-      const hi = EDGE[j]!, lo = EDGE[j + 1]!;
-      if (hi * top < least) break;
+      if (EDGE[j]! * top < least) break;
       const lane = 4096 + 64 * k + j, few = rate * RATE[j]!, u = uniform(n, lane);
       if (u <= 1 - few) continue;          // none: exp(-few) is never less
       const count = poisson(few, u);
       for (let i = 0; i < count; i++) {
         const slot = lane * 4096 + i;
         if (keep < 1 && uniform(n, slot) > keep) continue;
-        const c = child(n, slot), t = FT[k]! + uniform(c, 1) * (FT[k + 1]! - FT[k]!), ratio = 1 / (1 / lo - uniform(c, 0) * (1 / lo - 1 / hi));
-        if (t >= until) continue;
-        // sinking time: Boylan-Kolchin, Ma & Quataert (2008)
-        const turn = 0.3 + 0.6 * uniform(c, 2), merges = t + LAW.sink * 0.216 * 0.1 * HUBBLE_GYR / HUB[k]! * Math.exp(1.9 * turn - 1.3 * Math.log(ratio)) / Math.log(1 + 1 / ratio);
-        if (merges > late || (alive && merges <= until)) continue;
-        const zi = redshiftOn(k, t), halo = ratio * (l ? 1e12 * tenPower(1 / Math.max(0.35, l.at + l.pull * (FEND[k]! + (zi - FZ[k]!) * 1.11 - 0.11 * Math.log((1 + zi) / (1 + FZ[k]!))))) : path.mass(zi));
-        if (halo < least) continue;
-        out.push({ name: child(c, 3), slot, ratio, halo, z: zi, t, merges, turn });
+        const a = arrive(n, path, k, j, slot, until, alive ? until : -Infinity, late);
+        if (!a || a.halo < least) continue;
+        out.push(a);
       }
     }
   }
