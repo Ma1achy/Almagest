@@ -181,7 +181,9 @@ describe('gas maps', () => {
     }
     const clouds = namedClouds(gas, ctx);
     let named = 0;
-    for (let k = 0; k < b.params[4 * (GAS_PARAM_VEC4 - 1)]!; k++) named += b.clouds[16 * k + 3]!;
+    // All but the clouds measured round the Sun, which stand for the smooth layer there.
+    const near = b.params[4 * GAS_PARAM_VEC4 - 1]!;
+    for (let k = 0; k < b.params[4 * (GAS_PARAM_VEC4 - 1)]! - near; k++) named += b.clouds[16 * k + 3]!;
     expect((after + named) / before).toBeCloseTo(1, 4);
     expect(named / before).toBeGreaterThan(.05);
     // The 64 most massive GMCs plus the 17 nearby complexes; GMCs follow

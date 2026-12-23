@@ -13,6 +13,7 @@
 import { params as gas } from '../physics/data/params';
 import mixture from '../physics/data/cloud-mixture.json';
 import localIsm from '../physics/data/local-ism.json';
+import nearby from '../physics/data/near-clouds.json';
 import { MILKY_WAY, galacticDirection } from '../milky-way';
 
 /** The Sun in scene units for `kpcPerUnit`. */
@@ -77,6 +78,35 @@ export function localParents(kpcPerUnit: number): Complex[] {
     };
   });
 }
+
+/**
+ * The dust round the Sun that no complex accounts for, measured in 3D
+ * (near-clouds.json, tools/milky-way/near-clouds.py): the Great Rift and
+ * the clear windows are these clouds. They replace the model's cold gas
+ * and most of its warm gas there (nearShare), so nothing is counted twice.
+ */
+export function nearClouds(kpcPerUnit: number): Complex[] {
+  const sun = sunScene(kpcPerUnit), unit = 1 / (1000 * kpcPerUnit);
+  const basis = [galacticDirection(0, 0), galacticDirection(90, 0), galacticDirection(0, 90)];
+  const turn = (v: number[]) => [0, 1, 2].map(i => basis.reduce((s, e, a) => s + v[a]! * e[i]!, 0)) as Vec;
+  return nearby.parts.map(q => {
+    const major = turn(q.slice(7, 10)), rough = turn(q.slice(10, 13));
+    // Rounded in the table: square to the first axis again.
+    const along = rough.reduce((s, x, i) => s + x * major[i]!, 0), long = Math.hypot(...major);
+    const second = rough.map((x, i) => x - along * major[i]! / long ** 2), size = Math.hypot(...second);
+    const a = major.map(x => x / long), b = second.map(x => x / size);
+    return { name: 'near', centre: turn(q.slice(1, 4)).map((x, i) => sun[i]! + unit * x) as Vec,
+      axes: [a, b, [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!]],
+      sigma: q.slice(4, 7).map(x => x * unit) as Vec, mass: q[0]! * unit ** 2 };
+  });
+}
+/** Weight of the near clouds at an in-plane distance from the Sun (kpc): the model's own gas is left out by as much. Twin: gas-maps.wgsl near_share. */
+export function nearShare(distanceKpc: number) {
+  const [a, b] = nearby.fadePc as [number, number], t = Math.min(1, Math.max(0, (b - 1000 * distanceKpc) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+/** Share of the warm gas that stays a smooth layer among the near clouds: the floor of the measured map. */
+export const NEAR_WARM = nearby.warmKept;
 
 // tools/milky-way/complexes.py fits the Edenhofer 2024 posterior in the
 // parent's physical frame. Each row is mass share, three offsets and three

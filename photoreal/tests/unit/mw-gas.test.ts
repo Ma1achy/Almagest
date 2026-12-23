@@ -7,14 +7,14 @@ import { dispersionHI, dispersionH2 } from '../../src/photometric/physics/gas/ve
 import { atomicColumn } from '../../src/photometric/physics/gas/profiles';
 import { KPC, M_H, MSUN, TAU_V_PER_H } from '../../src/photometric/physics/spectrum/domain';
 import { buildGasMaps, GAS_PARAM_VEC4, GAS_TABLE, hydrogenPerDust, HALPHA_PER_SFR, HALPHA_UNIT } from '../../src/photometric/physics/dust/gas-maps';
-import { bubble, dustSmooth, solarLayer } from '../../src/photometric/physics/dust/density';
+import { bubble, cloudDensity, dustSmooth, solarLayer } from '../../src/photometric/physics/dust/density';
 import { radialSummary } from '../../src/photometric/dust-metrics';
 
 it('limits the measured Milky Way CO dispersion to the ring model', () => {
   const gas = (id: string) => buildGalaxyStructureContext(findScenario(id)!.params).gas!.tables.profiles;
   const mw = gas('milky_way'), spiral = gas('spiral');
   for (const radius of [.25, .5, 1]) {
-    expect(dispersionH2(radius, mw)).toBe(5.5);
+    expect(dispersionH2(radius, mw)).toBe(4.5);  // Marasco+2017 arXiv:1707.00743: 4.4 +- 1.2 km/s
     expect(dispersionH2(radius, spiral)).toBeCloseTo(dispersionHI(radius) / 1.4, 6);
   }
 });
@@ -122,14 +122,23 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
   expect(Math.sqrt(z2 / sum)).toBeGreaterThan(100);
   expect(Math.sqrt(z2 / sum)).toBeLessThan(200);
   // Planck GNILC polar apertures (tools/milky-way/sky.py). Check
-  // the smooth field independently of the packet renderer, with the
-  // same 25% A_V tolerance as the all-sky harness.
+  // the smooth field and the measured clouds that stand in it, against
+  // all-sky A_V.
+  // Clouds stand there now, so each value is the mean over the cap, 10 degrees round the pole.
   for (const [sign, av] of [[1, .04027], [-1, .03936]] as const) {
     let column = 0;
-    for (let d = 1; d < 3000; d += 2) {
-      column += dustSmooth(m, [8.2 / k, 0, (20.8 + sign*d) / (1000*k)]) * .002 / k;
+    for (const [tilt, n] of [[0, 1], [4, 6], [8, 12]] as const) for (let q = 0; q < n; q++) {
+      const s = Math.sin(tilt * Math.PI / 180), c = Math.cos(tilt * Math.PI / 180), a = 2 * Math.PI * q / n;
+      for (let d = 2; d < 3000; d += 4) {
+        const at = [(8.2 + d / 1000 * s * Math.cos(a)) / k, d / 1000 * s * Math.sin(a) / k, (20.8 + sign * d * c) / (1000 * k)] as const;
+        column += (dustSmooth(m, at) + cloudDensity(m, at, 0)) * .004 / k / 19;
+      }
     }
-    expect(Math.abs(1.086 * column / av - 1)).toBeLessThan(.25);
+    console.log('pole', sign, (1.086 * column).toFixed(4), av);
+    // The 3D map itself holds only .021 mag to the north and .015 to the south within 420 pc (Edenhofer+2024); the
+    // model's layer above it adds the rest. Planck sees all of the way out, and what is nearer than 69 pc.
+    expect(1.086 * column / av).toBeGreaterThan(.65);
+    expect(1.086 * column / av).toBeLessThan(1.25);
   }
   const profile = Array.from({ length: 16 }, (_, i) => {
     let tau = 0;

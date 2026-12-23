@@ -205,6 +205,7 @@ fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
 // mean: that mean, tau_V. The outskirts of a cloud, most of its area, are too thin
 // for their structure to show, and are left smooth.
 const VT_CLOUD_FAINT: f32 = 1e-3;
+const VT_CLOUD_LEAST: f32 = 1e-4; // tau_V: a cloud's column that is not worth a place in the span's list
 const VT_CLOUD_SHEAR: f32 = 0.4;  // 20 of 49 Myr (fill-tables.ts) [assumed]
 fn vt_cloud_detail(pl: vec3f, along: vec3f, z: f32, fp: vec2f, mean: f32) -> f32 {
   if (mean < VT_CLOUD_FAINT) { return 1.0; }
@@ -528,6 +529,10 @@ fn vt_hi_gain(pl: vec3f) -> vec2f {
 // Lean march-only sampler helpers (Item 6: avoids carrying 36-float VtPhys,
 // 20-word VtSpan, 16-word VtNode, and 80-word VtPrimHits across the inner loop).
 // neb: H II and diffuse ionised profiles, and neutral hydrogen (as dust depth per world unit times vt_hi_gain).
+// The part of a cloud's Gaussian column ahead of the ray's start, so a cloud thins out as the camera
+// passes through it. x: start less closest approach, in the cloud's sigmas along the ray.
+fn vt_cloud_ahead(x: f32) -> f32 { return 0.5 - vt_gauss_cdf(x, 1.0); }
+
 struct VtMarchSample { kd: f32, neb: vec3f }
 struct VtPageCache {
   lo: vec3f,
@@ -537,7 +542,7 @@ struct VtPageCache {
   step: vec3f,
   level_ok: i32, // vt_node_level(page), or 0x7FFFFFFF if direct fast path disabled
 }
-struct VtMarchHit { t: f32, val: f32 } // a cloud's column (tau_V), at closest approach
+struct VtMarchHit { t: f32, val: f32, hi: f32 } // a cloud's column (tau_V) and its neutral hydrogen (as neb.z of a sample, times path), at closest approach
 // A cluster's light along the ray: a Gaussian of column val centred on t, with
 // inverse width rate. at = the share of it already passed (vt_gauss_cdf).
 // The dust round a compact H II region glows with it, over a wider chord
@@ -607,21 +612,25 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
         (*hits).glows += 1u;
         continue;
       }
-      if (ts < s.t0 || ts >= s.t1 || (*hits).n >= 16u) { continue; }
-      let pl = ol + ts * dl;
+      let at = max(ts, ray.t0);
+      if (at < s.t0 || at >= s.t1 || (*hits).n >= 16u) { continue; }
+      let mean = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * vt_cloud_ahead((ray.t0 - ts) * sqrt(vv));
+      if (mean < VT_CLOUD_LEAST) { continue; }
+      let pl = ol + at * dl;
       let s_big = 1.0 / sqrt(min(dot(m[0], m[0]), min(dot(m[1], m[1]), dot(m[2], m[2]))));
-      let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
+      let fp = (ray.fp0 + ray.fp_rate * max(at, 0.0)) * lw;
       let fine = max(fp, 0.02 * s_big);
       let coarse = max(fine, min(2.0 * s_big, q.params.y));
-      let mean = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv);
       let col = mean * vt_cloud_detail(pl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse), mean);
       var j = (*hits).n;
       while (j > 0u) {
-        if (!((*hits).hit[j - 1u].t > ts)) { break; }
+        if (!((*hits).hit[j - 1u].t > at)) { break; }
         (*hits).hit[j] = (*hits).hit[j - 1u];
         j -= 1u;
       }
-      (*hits).hit[j] = VtMarchHit(ts, col);
+      var hydrogen = 0.0;
+      if (q.params.z > 0.0 && vt_tables[1].y > 0.0) { hydrogen = col * q.params.z * vt_hi_gain(pl).x; }
+      (*hits).hit[j] = VtMarchHit(at, col, hydrogen);
       (*hits).n += 1u;
     }
   }
@@ -1055,26 +1064,29 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
       // Distance at closest approach from the perpendicular part (no cancellation).
       let wq = u0 + ts * v;
       let qq = dot(wq, wq);
-      if (qq > 30.0 || ts < s.t0 || ts >= s.t1) { continue; }
-      if ((*hits).n >= 16u) { break; }
-      let pl = ol + ts * dl;
+      let at = select(ts, max(ts, ray.t0), kind == VT_PRIM_CLOUD);
+      if (qq > 30.0 || at < s.t0 || at >= s.t1) { continue; }
+      let pl = ol + at * dl;
       let s_big = 1.0 / sqrt(min(dot(m[0], m[0]), min(dot(m[1], m[1]), dot(m[2], m[2]))));
-      let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
-      let mean = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv);
+      let fp = (ray.fp0 + ray.fp_rate * max(at, 0.0)) * lw;
+      var mean = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv);
       var detail = 1.0;
       if (kind == VT_PRIM_CLOUD) {
+        mean *= vt_cloud_ahead((ray.t0 - ts) * sqrt(vv));
+        if (mean < VT_CLOUD_LEAST) { continue; }
         let fine = max(fp, 0.02 * s_big);
         let coarse = max(fine, min(2.0 * s_big, q.params.y));
         detail = vt_cloud_detail(pl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse), mean);
       }
+      if ((*hits).n >= 16u) { break; }
       let col = mean * detail;
       var j = (*hits).n;
       while (j > 0u) {
-        if (!((*hits).hit[j - 1u].t > ts)) { break; }
+        if (!((*hits).hit[j - 1u].t > at)) { break; }
         (*hits).hit[j] = (*hits).hit[j - 1u];
         j -= 1u;
       }
-      (*hits).hit[j] = VtPrimHit(ts, select(0.0, col, kind == VT_PRIM_CLOUD),
+      (*hits).hit[j] = VtPrimHit(at, select(0.0, col, kind == VT_PRIM_CLOUD),
         select(0.0, col * lw * lw, kind == VT_PRIM_CLUSTER), kind, pr.x + i);
       (*hits).n += 1u;
     }

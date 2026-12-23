@@ -224,7 +224,7 @@ export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [nu
       }
       square += sum * sum / driven;
       share += .5 * unresolved / driven;
-      shift.push(moved / Math.sqrt(driven) / GAMER_OCTAVE_RMS * GAMER_WARP / f[b * GAMER_BAND]!);
+      shift.push(moved / Math.sqrt(driven) / GAMER_OCTAVE_RMS * (b === 0 && p.depth ? 0 : GAMER_WARP) / f[b * GAMER_BAND]!);
     }
     x += .36 * shift[0]! + .8 * shift[1]!;
     y += .48 * shift[0]! - .6 * shift[1]!;

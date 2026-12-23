@@ -10,8 +10,9 @@ import { HOLE_TWIST, STRUCTURE_TWIST } from '../gas/disc-structure';
 import { KAPPA_D } from '../gas/metallicity';
 import { MSUN, M_H, PC, TAU_V_PER_H } from '../spectrum/domain';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
-import { cloudComponents, type Complex } from '../../subsystems/local-ism';
+import { cloudComponents, nearClouds, nearShare, NEAR_WARM, type Complex } from '../../subsystems/local-ism';
 import { namedClouds } from './named-clouds';
+import { MILKY_WAY } from '../../milky-way';
 import { dispersionHI, dispersionH2, verticalAt } from '../gas/vertical';
 import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
@@ -33,7 +34,7 @@ export interface GasMaps {
   map: Float32Array;
   /** rgba per texel: r mid-plane z (scene units), g face-on source of the diffuse ionised layer and b young-star weight (both unit integral, per scene unit^2), a clumped molecular tau_V (face-on). */
   aux: Float32Array;
-  /** Named clouds, CLOUD_ROWS vec4s each (named-clouds.ts); the count is params[4 * (GAS_PARAM_VEC4 - 1)]. */
+  /** Named clouds, CLOUD_ROWS vec4s each (named-clouds.ts); the count is params[4 * (GAS_PARAM_VEC4 - 1)], and the last params[4 * GAS_PARAM_VEC4 - 1] of them are the measured clouds near the Sun (nearClouds). */
   clouds: Float32Array;
   rMin: number;
   lnSpan: number;
@@ -216,7 +217,10 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
   // Where a row had less clumped dust than its clouds, shrink them all.
   if (wanted > removed) for (const c of clouds) c.mass *= removed / wanted;
   const params = new Float32Array(4 * GAS_PARAM_VEC4);
-  const components = clouds.flatMap(cloudComponents);
+  // The clouds measured round the Sun hold what the map leaves out there (rasterRows), so they take nothing from the rings.
+  const near = named && (ctx.params.localBubble ?? 0) > 0 ? nearClouds(k) : [];
+  const components = [...clouds.flatMap(cloudComponents), ...near];
+  params[4 * GAS_PARAM_VEC4 - 1] = near.length;
   params[4 * (GAS_PARAM_VEC4 - 1)] = components.length;
   // H-alpha (10^41 erg/s) of the whole disc's star formation: multiplies the two unit-integral weights.
   params[4 * (GAS_PARAM_VEC4 - 1) + 1] = HALPHA_PER_SFR / HALPHA_UNIT * sfrTotal;
@@ -269,7 +273,7 @@ function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
   rows: ReturnType<typeof prepareGasMaps>['rows'], header: Omit<GasMaps, 'map' | 'aux'>, nPhi: number): GasMaps {
   const nR = rows.length;
   const t = gas.tables, g = t.profiles;
-  const patterns = armPatterns(ctx);
+  const patterns = armPatterns(ctx), solar = (ctx.params.localBubble ?? 0) > 0, r0 = MILKY_WAY.r0Kpc;
   const map = new Float32Array(4 * nR * nPhi);
   const aux = new Float32Array(4 * nR * nPhi);
   for (const [i, row] of rows.entries()) {
@@ -284,14 +288,15 @@ function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
     }
     for (let j = 0; j < nPhi; j++) {
       const o = 4 * (i * nPhi + j), h2 = w.H2[j]!, hi = row.atomic * w.HI[j]!, cold = w.cold[j]!;
-      map[o] = row.diffuse * Math.max(0, (h2 - (1 - p.diffuseH2) * w.clumped[j]!) / p.diffuseH2);
-      map[o + 1] = cold * hi;
-      map[o + 2] = (1 - cold) * p.warmDust * hi;
+      const left = solar ? 1 - nearShare(Math.sqrt(Math.max(0, r * r + r0 * r0 - 2 * r * r0 * Math.cos(2 * Math.PI * (j + .5) / nPhi + offset)))) : 1;
+      map[o] = left * row.diffuse * Math.max(0, (h2 - (1 - p.diffuseH2) * w.clumped[j]!) / p.diffuseH2);
+      map[o + 1] = left * cold * hi;
+      map[o + 2] = (NEAR_WARM + (1 - NEAR_WARM) * left) * (1 - cold) * p.warmDust * hi;
       map[o + 3] = row.lifted * h2;
       aux[o] = evalYoungMidplaneZ(ctx, r / t.kpcPerUnit, 2 * Math.PI * (j + .5) / nPhi + offset);
       aux[o + 1] = row.young * h2;
       aux[o + 2] = row.young * h2;
-      aux[o + 3] = row.clumped * w.clumped[j]!;
+      aux[o + 3] = left * row.clumped * w.clumped[j]!;
     }
   }
   return { ...header, map, aux };

@@ -180,9 +180,9 @@ fn gamer_unit(sums: vec2f, driven: vec2f, octave_rms: f32) -> vec2f { return sum
 
 // Small strands run along the large ones they belong to. The finer bands are read
 // at a place shifted by the coarser bands' two sums, which squeezes them where the
-// sums change and so draws them out along the coarser lines. No extra read. A cloud
-// is small beside the coarsest band, whose squeeze is then the same all over it: at
-// 0.1 periods every cloud was combed one way. At 0.03 [assumed] the squeeze is 1.1 at
+// sums change and so draws them out along the coarser lines. No extra read. A named cloud
+// (gamer_depth) is small beside the coarsest band, whose squeeze is then the same all over it and
+// combed the cloud one way: that shift is left out there (alignment of the strands .22 -> .06). At 0.03 [assumed] the squeeze is 1.1 at
 // one sigma, 1.2 at two, which the filter allows for. The contrast of the clouds does
 // not depend on it.
 const GAMER_WARP: f32 = 0.03;
@@ -267,7 +267,7 @@ fn gamer_band(p: vec3f, moved: vec3f, fp: vec2f, sh: vec2f, b: u32, start: vec2f
   let z = gamer_unit(fine, driven, rms);
   return GamerBand(gamer_pair(z, left_fine, driven),
     gamer_pair(gamer_unit(coarse, driven, rms), left_coarse, driven),
-    vec2f(select(-1., frequency, resolved.x), age), gamer_shift(z, start.x), resolved.y);
+    vec2f(select(-1., frequency, resolved.x), age), select(gamer_shift(z, start.x), vec3f(0.0), b == 0u && gamer_depth > 0.0), resolved.y);
 }
 
 // Per-band (z_r, sigma_u) for the parity spec: band b at a world point.

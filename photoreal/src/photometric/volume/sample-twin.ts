@@ -569,20 +569,22 @@ export class VtTwin {
         const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         const vv = Math.max(dot(v, v), 1e-30), ts = -dot(u0, v) / vv;
         const wq = [u0[0] + ts * v[0], u0[1] + ts * v[1], u0[2] + ts * v[2]] as V3, qq = dot(wq, wq);
-        if (qq > 30 || ts < s.t0 || ts >= s.t1) continue;
+        const cloud = q.kind === VtPrimKind.CLOUD, at = cloud ? Math.max(ts, ray.t0) : ts;
+        if (qq > 30 || at < s.t0 || at >= s.t1) continue;
+        const mean = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * (.5 - VtTwin.gaussCdf((ray.t0 - ts) * Math.sqrt(vv), 1));
+        if (cloud && mean < 1e-4) continue;  // VT_CLOUD_LEAST
         if (hits.length >= 16) break;
-        const pl = ol.map((x, c) => x + ts * dl[c]!) as V3;
+        const pl = ol.map((x, c) => x + at * dl[c]!) as V3;
         if (q.kind === VtPrimKind.CLUSTER) {
           const jRec = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * lw * lw;
           hits.push({ t: ts, tauV: 0, jRec, kind: q.kind, prim: first + i });
           continue;
         }
         const sBig = 1 / Math.sqrt(Math.min(...q.rows.map(r => dot(r as V3, r as V3))));
-        const fp = (ray.fp0 + ray.fpRate * Math.max(ts, 0)) * lw;
+        const fp = (ray.fp0 + ray.fpRate * Math.max(at, 0)) * lw;
         const fine = Math.max(fp, 0.02 * sBig), coarse = Math.max(fine, Math.min(2 * sBig, q.params[1]));
-        const mean = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv);
         const detail = this.cloudDetail(pl, dl.map(x => x / Math.sqrt(vv)) as V3, q.centre[2]!, [fine, coarse], mean);
-        hits.push({ t: ts, tauV: mean * detail, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
+        hits.push({ t: at, tauV: mean * detail, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
       }
     }
     return hits.sort((a, b) => a.t - b.t);

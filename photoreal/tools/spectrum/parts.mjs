@@ -50,7 +50,7 @@ for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
         if (!ready) globalThis.__since = 0; else globalThis.__since ||= now; return ready && now - globalThis.__since > 2500; }, null, { timeout: 200000, polling: 250 });
       for (const [name, camera] of Object.entries(job.cameras)) {
         await page.evaluate((c) => window.__galaxySession.setCamera(c), camera);
-        await page.waitForTimeout(2500);
+        await page.waitForTimeout(job.settle ?? 8000); // the star list comes from a worker
         for (const part of group) {
           const r = await page.evaluate(([o]) => window.__galaxySession.readback(o), [{ width, height, stage: part.startsWith('tau') ? 'tauVColumn' : 'raster' }]);
           writeFileSync(join(out, `${job.id}-${name}-${part}.f32`), Buffer.from(r.b64, 'base64'));

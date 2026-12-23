@@ -106,6 +106,14 @@ fn dv_col_light(stars_on: bool) -> Light {
   if (vt_col.halo > 0.0) { j += dv_dust_light(vt_col.t_halo) * vt_col.halo; }
   return j;
 }
+// Light of a named cloud where the ray passes nearest its centre: its dust scatters and glows like any
+// other dust, and its atomic hydrogen has its line.
+fn dv_hit_light(h: VtMarchHit, stars_on: bool) -> Light {
+  var j = l_zero();
+  if (stars_on && h.hi > 0.0) { j = dv_gas_light(vec3f(0.0, 0.0, h.hi)); }
+  if (obs.flux_cfg.w > 0.0 || obs.counts_pad.z == 2u) { j += dv_dust_light(h.t) * h.val; }
+  return j;
+}
 // Column-weighted depth of that dust (t where the column is empty).
 fn dv_col_t(t: f32) -> f32 {
   let c = vt_col.disc + vt_col.halo;
@@ -516,30 +524,6 @@ fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32) -> Light {
 }
 
 // A named cloud: a screen at its closest approach.
-fn m_screen(tc: f32, dtau: f32) {
-  if (dtau <= 0.0) { return; }
-  let dim = l_attn(l_ext(), dtau, 60.0);
-  sg_dust(dtau, l_show(dim), tc);
-  m_trans = l_mul(m_trans, dim);
-  let next = m_tau + dtau;
-  if (m_tau <= 0.0) { m_start = tc; }
-  let k0 = m_k;
-  while (m_k < DV_CROSS && next >= m_threshold) {
-    m_cross[m_k] = tc;
-    m_k += 1u;
-    m_threshold = dv_cross_level(m_k);
-  }
-  if (m_k > k0) {
-    m_tail_m = next - dv_cross_level(m_k - 1u);
-    m_tail_c = m_tail_m * tc;
-  } else {
-    m_tail_m += dtau;
-    m_tail_c += dtau * tc;
-  }
-  m_finish = max(m_finish, tc);
-  m_tau = next;
-}
-
 // Step control (BRICKS 7.3, S1 rule; S2 replaces it with node curvature
 // bounds). Across the sheets: c_v of the thinnest layer height, or half the
 // distance to the nearest sheet when the ray is far from every one, over
@@ -711,7 +695,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           let dt = min(min(plan, t_end - t), sg_room(t));
           left = plan - dt;
           while (hi < np && mhits.hit[hi].t < t + dt) {
-            m_screen(mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
+            m_interval(mhits.hit[hi].t, mhits.hit[hi].t, mhits.hit[hi].val * dust_on, dv_hit_light(mhits.hit[hi], stars_on), mhits.hit[hi].t, true, 1.0);
             hi += 1u;
           }
           let tm = t + m_jit * dt;
@@ -742,7 +726,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           t += dt;
         }
         while (hi < np) {
-          m_screen(mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
+          m_interval(mhits.hit[hi].t, mhits.hit[hi].t, mhits.hit[hi].val * dust_on, dv_hit_light(mhits.hit[hi], stars_on), mhits.hit[hi].t, true, 1.0);
           hi += 1u;
         }
       }
@@ -1072,28 +1056,6 @@ fn ks_interval(tile_wg: u32, li: u32, a: f32, b: f32, dtau: f32, add: Light, tm:
     m_tail_c += dtau * 0.5 * (a + b);
   }
   m_finish = b;
-  m_tau = next;
-}
-
-fn ks_screen(tile_wg: u32, li: u32, tc: f32, dtau: f32) {
-  if (dtau <= 0.0) { return; }
-  m_trans = l_mul(m_trans, l_attn(l_ext(), dtau, 60.0));
-  let next = m_tau + dtau;
-  if (m_tau <= 0.0) { m_start = tc; }
-  let k0 = m_k;
-  while (m_k < DV_CROSS && next >= m_threshold) {
-    ks_cross_w(tile_wg, li, m_k, tc);
-    m_k += 1u;
-    m_threshold = dv_cross_level(m_k);
-  }
-  if (m_k > k0) {
-    m_tail_m = next - dv_cross_level(m_k - 1u);
-    m_tail_c = m_tail_m * tc;
-  } else {
-    m_tail_m += dtau;
-    m_tail_c += dtau * tc;
-  }
-  m_finish = max(m_finish, tc);
   m_tau = next;
 }
 
@@ -2260,7 +2222,7 @@ fn ks_prim(
       let dt = min(plan, t_end - t);
       left = plan - dt;
       while (hi < np && mhits.hit[hi].t < t + dt) {
-        ks_screen(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
+        ks_interval(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].t, mhits.hit[hi].val * dust_on, dv_hit_light(mhits.hit[hi], g.stars_on), mhits.hit[hi].t);
         hi += 1u;
       }
       let tm = t + g.jit_x * dt;
@@ -2287,7 +2249,7 @@ fn ks_prim(
       t += dt;
     }
     while (hi < np) {
-      ks_screen(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
+      ks_interval(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].t, mhits.hit[hi].val * dust_on, dv_hit_light(mhits.hit[hi], g.stars_on), mhits.hit[hi].t);
       hi += 1u;
     }
   }
