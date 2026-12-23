@@ -1,65 +1,27 @@
-// GAMER eq. 11. Divide by the angular mean for equally spaced arms.
-// The gas kinematics provide the signed shock offset and corotation.
-fn arms(xy: vec2f, dust: bool) -> vec2f {
+// Arms of the old and middle-aged disc: density of the stars over its mean on the
+// circle, broad like the wave they answer to. disc.y holds the depth (stellar-volume.ts,
+// from measured arm to interarm ratios); von Mises across the arm, ARM_K sharp, as arms
+// are more peaked than a sinusoid and narrower than the gaps (Rix & Rieke 1993).
+// The mean is exact for equally spaced arms.
+const ARM_K: f32 = 1.5;
+const ARM_MEAN: f32 = .367425; // exp(-ARM_K) I0(ARM_K)
+fn arms(xy: vec2f) -> f32 {
   let r = length(xy);
   let u = min(254.999, r * 64.);
   let i = u32(u);
   let f = fract(u);
-  let delta = select(0., mix(clips[stellar_sys].arms[i].shock.x, clips[stellar_sys].arms[i+1u].shock.x, f), dust);
-  let angle = atan2(xy.y, xy.x) - delta;
+  let angle = atan2(xy.y, xy.x);
   let n = clips[stellar_sys].disc.x;
-  let width = max(clips[stellar_sys].disc.z, .06);
-  let aw = select(1.6, 4.2, dust) / width;
+  let m = max(n, 1.);
   var ridge = 0.;
-  var twirl = 0.;
   for (var a = 0u; a < u32(ceil(n)); a++) {
     let t = mix(clips[stellar_sys].arms[i].phase[a/4u][a%4u], clips[stellar_sys].arms[i+1u].phase[a/4u][a%4u], f);
-    if (a == 0u) { twirl = t; }
-    let x = abs(fract((t-angle) * .15915494 + .5) - .5) * 2.;
-    ridge = max(ridge, pow(max(0., 1.-x), aw) * smoothstep(f32(a), f32(a+1u), n));
+    let x = min(abs(fract((t-angle) * .15915494 + .5) - .5) * m, .5);
+    ridge = max(ridge, exp(ARM_K*(cos(6.283185*x)-1.)) * smoothstep(f32(a), f32(a+1u), n));
   }
-  let m = max(n, 1.);
-  let mean = m * (1.-pow(1.-1./m, aw+1.))/(aw+1.);
   let start = mix(.12, clips[stellar_sys].bar.z, clips[stellar_sys].shape.x);
-  let strength = min(1., n) * clips[stellar_sys].disc.y * smoothstep(.7*start, start+.22, r);
-  return vec2f(mix(1., ridge/mean, strength * select(.90, .46, dust)), twirl);
-}
-
-// Smooth lattice noise with independent, repeatable phases for each octave.
-fn lattice(q: vec3f) -> f32 {
-  let b = vec3u(vec3i(floor(q)));
-  let h = b.x + 317u*b.y + 65537u*b.z;
-  var lo = h + vec4u(0, 1, 317, 318);
-  var hi = lo + 65537u;
-  lo = (lo ^ (lo >> vec4u(16))) * 0x7feb352du;
-  hi = (hi ^ (hi >> vec4u(16))) * 0x7feb352du;
-  lo = (lo ^ (lo >> vec4u(15))) * 0x846ca68bu;
-  hi = (hi ^ (hi >> vec4u(15))) * 0x846ca68bu;
-  let f = fract(q);
-  let w = f*f*(3.-2.*f);
-  let v = mix(vec4f(lo), vec4f(hi), w.z) * 2.32830644e-10 - .5;
-  let row = mix(v.xz, v.yw, w.x);
-  return mix(row.x, row.y, w.y);
-}
-
-// Eq. 5. Regularise the inverse at zero. Filter each octave
-// across a voxel, then fade unresolved contrast back to the mean.
-fn patterns(p: vec3f, phase: f32, voxel: f32) -> f32 {
-  let a = .48*phase;
-  let q = vec3f(mat2x2f(cos(a), -sin(a), sin(a), cos(a))*p.xy, p.z) + clips[stellar_sys].shape.y;
-  var disc = 0.;
-  for (var k = 1.; k <= 7.; k += 1.) {
-    let fd = k / 1.15;
-    let wd = 1.-smoothstep(.25, 1., voxel*fd);
-    if (wd > 0.) { disc += wd*lattice(q*fd + k*13.)/k; }
-  }
-  // The inverse changes the mean as high octaves fade: its reciprocal
-  // mean, sampled over 600k uniform lattice positions at the voxel sizes
-  // below. Restore unit mean before blending to preserve luminosity.
-  let oldNorm = array<f32, 11>(.16566,.16458,.16016,.15561,.14963,.14116,.13064,.11854,.10645,.09656,.09);
-  let d = clamp(voxel * 10., 0., 9.999);
-  let inv = mix(oldNorm[u32(d)], oldNorm[u32(d)+1u], fract(d)) / sqrt(.0081 + disc*disc);
-  return mix(1., inv, .38*(1.-smoothstep(.25, 1., voxel)));
+  let depth = min(1., n) * clips[stellar_sys].disc.y * smoothstep(.7*start, start+.22, r);
+  return mix(1., ridge/ARM_MEAN, depth);
 }
 
 fn spectrum(pop: u32) -> vec3f {
@@ -83,18 +45,15 @@ fn sheet(z: f32, h: f32, dz: f32) -> f32 {
   return num / ((1.0 + ea) * (1.0 + eb) * dz);
 }
 
-// Surface density of the field stars per unit area (exponential x arm ridge x
-// pattern contrast) at the mid-plane, filtered to `voxel`. Filled once per
-// system version into the face-on star map (stellar-source.wgsl) beside the
-// associations' own places (volume/young-map.ts); the march reads both at its
-// footprint. `surf` below: x = this, yz = the associations' light per unit
-// area with the outer and the inner spectrum, each of unit integral.
-fn stellar_disc_surface(p: vec2f, voxel: f32) -> f32 {
-  let r = length(p);
+// Surface density of the thin disc's stars older than 126 Myr per unit area
+// (exponential x arms). Filled once per system version into the face-on star
+// map (stellar-source.wgsl) beside the young stars' own places
+// (volume/young-map.ts); the march reads both at its footprint. `surf` below:
+// x = this, yz = the light per unit area of the knots (under 20 Myr) and of
+// the skirt (20-126 Myr), each of unit integral.
+fn stellar_disc_surface(p: vec2f) -> f32 {
   let rd = .55;
-  let warp = clips[stellar_sys].shape.z * .1 * pow(max(r-1., 0.), 2.) * sin(atan2(p.y,p.x)-clips[stellar_sys].shape.w);
-  let arm = arms(p, false);
-  return exp(-r/rd)*arm.x*patterns(vec3f(p, warp), arm.y, voxel)/(6.283185*rd*rd);
+  return exp(-length(p)/rd)*arms(p)/(6.283185*rd*rd);
 }
 
 // The populations' unit-luminosity densities at p (galaxy frame). The march
@@ -108,8 +67,8 @@ const SECH2: f32 = 1.4426950;
 
 struct DiscLight { old: f32, field: f32, young: vec2f, inner: f32 }
 
-// Disc populations: thick disc, field stars, associations (outer and inner
-// spectrum), and the inner spectrum's share of the field.
+// Disc populations: thick disc, field stars, young stars (knots and
+// skirt), and the inner spectrum's share of the field.
 fn disc_density(p: vec3f, dz: f32, surf: vec3f) -> DiscLight {
   let r = length(p.xy);
   let h = max(.01, clips[stellar_sys].disc.w);

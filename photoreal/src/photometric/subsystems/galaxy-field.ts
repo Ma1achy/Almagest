@@ -184,6 +184,8 @@ export interface GalaxyStructureContext {
   /** Corrugation of the gas layer and the stars born from it (evalCorrugationZ). Plain data for the worker. */
   corrugation: Corrugation;
   anchors: ClusterNebulaAnchor[];
+  /** Where the young stars of a gas disc are (physics/young-stars.ts). */
+  young?: Float32Array;
 }
 
 export function tierBudgets(

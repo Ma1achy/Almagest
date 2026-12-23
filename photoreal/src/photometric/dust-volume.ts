@@ -457,7 +457,7 @@ export class DustVolume {
   setScene(inp: VtSceneInput): void {
     if (inp.key !== this.pendingScene?.key || inp.catalogue?.splats !== this.pendingScene.catalogue?.splats) {
       const c = inp.catalogue, systems = inp.galaxies.filter(g => g.ctx.gas).slice(0, 4);
-      this.young = c ? (systems.length ? systems : inp.galaxies.slice(0, 1)).map((g, i, all) => youngSources(c.splats, c.count, i, all.length, g.place)) : [];
+      this.young = c ? (systems.length ? systems : inp.galaxies.slice(0, 1)).map((g, i, all) => g.ctx.young ?? youngSources(c.splats, c.count, i, all.length, g.place)) : [];
       this.mapDirty = true;
     }
     this.pendingScene = inp;

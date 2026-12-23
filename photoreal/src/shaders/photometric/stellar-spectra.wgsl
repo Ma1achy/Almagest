@@ -38,6 +38,16 @@ fn population(sp: RadiativeSplat3D) -> u32 {
   return 8u;
 }
 
+// Young stars keep one spectrum by age: knots under 20 Myr (5) and the skirt
+// they leave behind them (7). The disc's field slots (3 of 5) under 8.11 hold the skirt's
+// stars of up to 126 Myr. Same rule as volume/young-map.ts youngClass.
+fn population_aged(sp: RadiativeSplat3D) -> u32 {
+  let pop = population(sp);
+  let age = unpack2x16float(sp.spec01).x;
+  if (pop == 5u || (pop == 3u && (sp.seed_id & 0xffffffu) % 5u == 3u && age < 8.11)) { return select(7u, 5u, age < 7.30103); }
+  return pop;
+}
+
 // Read the catalogue once per system for all ten sums (eight populations,
 // two gas), in 32 slices, then add the slices in a fixed order.
 const SLICES: u32 = 32u;
@@ -65,13 +75,13 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
       if (splat_scores(sp).w < 2.0) { total[select(9u, 8u, sp.dust_or_neb < 1.0)] += light; }
       continue;
     }
-    let pop = population(sp);
-    if (pop == 3u || pop == 5u) {
+    let pop = population_aged(sp);
+    if (pop == 3u) {
       // Complementary weights keep a moving association continuous and
-      // preserve its entire SED. Inner slots 6/7 pair with outer 3/5.
+      // preserve its entire SED. Inner slot 6 pairs with outer 3.
       let inner = 1. - smoothstep(.33,.73,length(local_position(sys,sp.pos.xyz).xy));
       total[pop] += (1.-inner)*light;
-      total[select(6u,7u,pop == 5u)] += inner*light;
+      total[6u] += inner*light;
     } else if (pop < 8u) {
       total[pop] += light;
     }

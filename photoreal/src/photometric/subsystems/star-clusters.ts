@@ -36,6 +36,24 @@ export function associationClock(seed: number, index: number, timeMyr: number) {
   return { generation, ageMyr, weight: active / (1 + (ageMyr / 9) ** 1.25) };
 }
 
+/**
+ * What holds back or favours births at a radius, and light at the place (x, y) it has moved to: tides of a hot
+ * spheroid (by how much is assumed, a factor of two; a nuclear ring is where they do not), gas removed from the
+ * outer disc, shear along the bar.
+ */
+export function birthFactor(ctx: GalaxyStructureContext, birthRadius: number, x: number, y: number): number {
+  const p = ctx.params, q = p.quenchRadius ?? 0, radius = Math.hypot(x, y);
+  const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
+  const quench = 1 - smoothstep01(0, .22, q) * (1 - 1 / (1 + Math.exp(-(birthRadius - q) / .16)));
+  return (1 - .5 * hot * (1 - smoothstep01(.65, 1.6, radius / Math.max(.06, p.bulgeSize)))) * quench * barShear(ctx, radius);
+}
+
+/** Strong shear inhibits new associations along the bar shaft. */
+function barShear(ctx: GalaxyStructureContext, radius: number): number {
+  const p = ctx.params;
+  return 1 - .86 * smoothstep01(.3, 1, p.bar) * (1 - smoothstep01(.35, .95, radius / Math.max(.25, p.barLen))) * (1 - ctx.wEllip);
+}
+
 /** King concentrations log10(r_t / r_c): loose associations, young massive clusters, globulars. */
 const C_ASSOCIATION = 0.5, C_YOUNG = 1.0, C_GLOBULAR = 1.5;
 
@@ -394,10 +412,8 @@ export function emitStarClustersSubsystem(
         y = radius * Math.sin(downstream) + g2 * dispersion;
         z = evalYoungMidplaneZ(ctx, radius, downstream) + g3 * dispersion * .32;
         // Every site stands for the same molecular mass, and stars form in proportion to it (one depletion time), as the
-        // gas maps' young light does. A hot spheroid's tides hold that back; by how much is assumed (a factor of two). A
-        // nuclear ring is where they do not.
-        const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
-        w = (1 - .5 * hot * (1 - smoothstep01(.65, 1.6, Math.hypot(x, y) / Math.max(.06, p.bulgeSize)))) * evalQuench(radius);
+        // gas maps' young light does. The bar's shear is applied below, for every host.
+        w = birthFactor(ctx, radius, x, y) / barShear(ctx, Math.hypot(x, y));
         logZ = oh12(gas.tables.profiles, r) - 8.69;
         obTang = downstream + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
       } else if (wEllDusty > 1e-3 && uRole < wEllDusty) {
@@ -552,10 +568,7 @@ export function emitStarClustersSubsystem(
 
       const age = 6 + Math.log10(1 + clock.ageMyr);
       const radius = Math.hypot(x, y);
-      // Strong shear inhibits new associations along the bar shaft.
-      // Return the light to active sites at the ends and in the arms.
-      const shear = smoothstep01(.3, 1, p.bar) * (1 - smoothstep01(.35, .95, radius / Math.max(.25, p.barLen)));
-      w *= 1 - .86 * shear * (1 - ctx.wEllip);
+      w *= barShear(ctx, radius);
       // Hosts without gas maps draw sites past their stars; the maps' own H2 profile already ends the disc.
       const edge = ctx.gas ? 0 : smoothstep01(1.05, 2.35, radius);
       // Stars formed by this slot (relative), and the light of those drawn in the association at this age.

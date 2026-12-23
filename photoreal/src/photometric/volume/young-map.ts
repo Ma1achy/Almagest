@@ -1,29 +1,43 @@
 /**
- * Where the light of a galaxy's associations lies in its disc: their own
- * catalogue rows (population 5 and its inner part 7 of stellar-spectra.wgsl),
- * laid on a face-on map. The smooth stellar field draws from it what the
- * camera does not resolve, so an association is in one place from every
- * distance.
+ * Where the light of a galaxy's young stars lies in its disc, on a face-on
+ * map: knots under 20 Myr and the older skirt (populations 5 and 7 of
+ * stellar-spectra.wgsl). A gas disc has its own groups (physics/young-stars.ts);
+ * other hosts lay down their catalogue rows.
  */
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatComponent, Word, metaArchetype, metaComponent } from '../generated/abi';
 import { VolumeKind } from '../types';
+import { KNOT_LIFE } from '../physics/young-stars';
 import type { VtPlace } from './placement';
 
-/** Rows of x, y, sigma, and the shares of the outer and of the inner spectrum's light (each adds to 1). */
+/** Unpack a binary16. */
+export const half = (h: number) => {
+  const e = (h >> 10) & 31, m = h & 1023, s = h & 32768 ? -1 : 1;
+  return e ? s * 2 ** (e - 15) * (1 + m / 1024) : s * 2 ** -14 * m / 1024;
+};
+
+/** Population of a row: young disc stars and associations are knots (5) or skirt (7) by their age. Same rule as stellar-spectra.wgsl population_aged. */
+export function youngClass(pop: number, id: number, logAge: number): number {
+  if (pop === 5 || (pop === 3 && id % 5 === 3 && logAge < 8.11)) return logAge < Math.log10(KNOT_LIFE) + 6 ? 5 : 7;
+  return pop;
+}
+
+/** Rows of x, y, sigma, and the shares of the knots' and of the skirt's light (each adds to 1). */
 export function youngSources(splats: Float32Array, count: number, system: number, systems: number, place: VtPlace): Float32Array {
   const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length), out: number[] = [];
   const total = [0, 0], r = place.rotation;
   for (let i = 0; i < count; i++) {
-    const o = i * STRIDE, meta = words[o + Word.meta]!, amp = splats[o + Word.log_amp]!;
-    if (amp < -16 || metaComponent(meta) !== SplatComponent.CLUMP || metaArchetype(meta) !== VolumeKind.CLUSTER) continue;
-    if (Math.min(words[o + Word.seed_id]! >>> 24, systems - 1) !== system) continue;
+    const o = i * STRIDE, meta = words[o + Word.meta]!, amp = splats[o + Word.log_amp]!, seed = words[o + Word.seed_id]!;
+    if (amp < -16 || Math.min(seed >>> 24, systems - 1) !== system) continue;
+    const part = metaComponent(meta), kind = metaArchetype(meta);
+    const pop = youngClass(part === SplatComponent.CLUMP && kind === VolumeKind.CLUSTER ? 5
+      : part === SplatComponent.DISC && kind === VolumeKind.STELLAR ? 3 : -1, seed & 0xffffff, half(words[o + Word.spec01]! & 0xffff));
+    if (pop !== 5 && pop !== 7) continue;
     const d = [0, 1, 2].map(k => splats[o + k]! - place.centre[k]!);
     const [x, y] = [0, 1].map(k => (r[3 * k]! * d[0]! + r[3 * k + 1]! * d[1]! + r[3 * k + 2]! * d[2]!) / place.scale) as [number, number];
-    const light = amp > 20 ? amp : Math.log1p(Math.exp(amp));
-    const t = Math.min(1, Math.max(0, (Math.hypot(x, y) - .33) / .4)), outer = t * t * (3 - 2 * t);
-    const s = [0, 1, 2].reduce((v, k) => v * splats[o + Word.scale + k]!, 1);
-    out.push(x, y, Math.cbrt(Math.max(s, 0)) / place.scale, light * outer, light * (1 - outer));
-    total[0]! += light * outer; total[1]! += light * (1 - outer);
+    const light = amp > 20 ? amp : Math.log1p(Math.exp(amp)), c = pop === 5 ? 0 : 1;
+    const s = Math.cbrt([0, 1, 2].reduce((v, k) => v * splats[o + Word.scale + k]!, 1)) / place.scale;
+    out.push(x, y, c ? Math.max(s, .03) : s, c ? 0 : light, c ? light : 0);
+    total[c]! += light;
   }
   const rows = Float32Array.from(out);
   for (let i = 0; i < rows.length; i += 5) { rows[i + 3]! /= total[0] || 1; rows[i + 4]! /= total[1] || 1; }
@@ -49,13 +63,23 @@ function lay(map: Float32Array, nx: number, ny: number, x: number, y: number, sx
   });
 }
 
-/** Light per unit area on n x n texels over [-half, half]: two channels, outer and inner spectrum. */
+/** Light per unit area on n x n texels over [-half, half]: two channels, knots and skirt. */
 export function youngFace(rows: Float32Array, n: number, half: number): Float32Array<ArrayBuffer> {
-  const map = new Float32Array(2 * n * n), texel = 2 * half / n;
+  const map = new Float32Array(2 * n * n), texel = 2 * half / n, m = n / 2, wide = new Float32Array(2 * m * m);
   for (let i = 0; i < rows.length; i += 5) {
-    const s = Math.max(rows[i + 2]! / texel, .7);
-    lay(map, n, n, (rows[i]! + half) / texel - .5, (rows[i + 1]! + half) / texel - .5, s, s,
-      [rows[i + 3]! / texel ** 2, rows[i + 4]! / texel ** 2], false);
+    // What is wide enough goes on a map of half the detail.
+    const s = Math.max(rows[i + 2]! / texel, .7), z = s > 2.2 ? 2 : 1;
+    lay(z > 1 ? wide : map, n / z, n / z, (rows[i]! + half) / (texel * z) - .5, (rows[i + 1]! + half) / (texel * z) - .5, s / z, s / z,
+      [rows[i + 3]! / (texel * z) ** 2, rows[i + 4]! / (texel * z) ** 2], false);
+  }
+  for (let j = 0, k = 0; j < n; j++) {
+    const y = (j - .5) / 2, y0 = Math.floor(y), a = Math.max(y0, 0) * m, b = Math.min(y0 + 1, m - 1) * m, f = y - y0;
+    for (let i = 0; i < n; i++) {
+      const x = (i - .5) / 2, x0 = Math.floor(x), c = Math.max(x0, 0), d = Math.min(x0 + 1, m - 1), g = x - x0;
+      for (let e = 0; e < 2; e++, k++) {
+        map[k]! += (1 - f) * ((1 - g) * wide[2 * (a + c) + e]! + g * wide[2 * (a + d) + e]!) + f * ((1 - g) * wide[2 * (b + c) + e]! + g * wide[2 * (b + d) + e]!);
+      }
+    }
   }
   return map;
 }

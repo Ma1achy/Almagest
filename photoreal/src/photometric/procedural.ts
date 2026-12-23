@@ -12,6 +12,7 @@ import { fromVotesPhotometricFull, type Gz2CatalogExtras } from './from-votes-ph
 import { collideDust, deformSplatRange, mapPoint, newMapSample } from './scene/deformation';
 import { buildGalaxyScene, sceneDustBudget } from './scene/galaxy-spec';
 import { stellarLight, sfActivityOf } from './scene/populations';
+import { youngGroups } from './physics/young-stars';
 import { bolometricUvNirPerLr } from './spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
 import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
@@ -469,6 +470,7 @@ export function generateGalaxySplats(
       sfActivity,
       exactBudgetMode,
     }, capture);
+    ctx.young = youngGroups(ctx);
   }
 
   if (early) {

@@ -24,7 +24,7 @@
 @group(0) @binding(13) var out_source: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(14) var t_source: texture_3d<f32>;        // light scattered per unit tau_V, per group; opacities stacked in z
 
-@group(0) @binding(15) var<storage, read> young: array<vec2f>; // the associations' light per unit area on the grid's rings (young-map.ts)
+@group(0) @binding(15) var<storage, read> young: array<vec2f>; // the young stars' light per unit area on the grid's rings (young-map.ts)
 
 // #import ./starlight-table.wgsl
 
@@ -84,7 +84,7 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
   let lifted = gas_rows[q + 3u].x;
   let bc = gas_rows[q + 1u];
   let bs = gas_rows[q + 2u];
-  let surf = vec3f(stellar_disc_surface(xy, voxel), young[(sys*u32(SFB.y) + g.y)*u32(SFB.x) + g.x]);
+  let surf = vec3f(stellar_disc_surface(xy), young[(sys*u32(SFB.y) + g.y)*u32(SFB.x) + g.x]);
   let share0 = sf.share[2u * sys];
   let share1 = sf.share[2u * sys + 1u];
   for (var k = 0u; k < u32(SFB.z); k++) {

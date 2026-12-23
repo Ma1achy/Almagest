@@ -18,6 +18,17 @@ export function spheroidFit(index: number) {
   return [bn, slope, 24 / (4 * Math.PI * integral)] as const;
 }
 
+/**
+ * Depth of the old stars' arms (stellar-field.wgsl arms). Their arm to
+ * interarm light at 2 um is 1.32 in the Milky Way (Drimmel & Spergel 2001),
+ * whose arm strength here is .62, and 1.8-3 in M51 (Rix & Rieke 1993), as
+ * strong as arms get: 2.4 at strength 1. The power law between them is assumed.
+ * Flocculent arms are gas and young stars, so little of it is left there.
+ */
+export function armDepth(strength: number, flocculent: number) {
+  return .37 * Math.max(0, Math.min(1, strength)) ** 2.5 * (1 - .9 * flocculent);
+}
+
 export function stellarPattern(ctx?: GalaxyStructureContext) {
   const table = new Float32Array(STELLAR_PATTERN_FLOATS);
   if (!ctx) {
@@ -31,7 +42,7 @@ export function stellarPattern(ctx?: GalaxyStructureContext) {
   table.set([
     Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q)),
     p.bulgeSize * (1 + .45 * ctx.wEllip), p.bulgeFlat, index, p.bpPseudobulge ?? 0,
-    n, p.scaffoldOnly ? 0 : p.armStrength, p.armWidth, p.thick,
+    n, p.scaffoldOnly ? 0 : armDepth(p.armStrength, ctx.wFlocc), p.armWidth, p.thick,
     ctx.wBar, p.seed % 1024, p.warpStrength ?? 0, (p.warpAngleDeg ?? 0) * Math.PI / 180,
     ...spheroidFit(index), Number(!!ctx.placedPopulations),
   ]);
