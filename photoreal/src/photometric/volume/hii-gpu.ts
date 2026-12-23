@@ -28,7 +28,7 @@ const MAX_N = SIZES[0].n, WORK_FLOATS = 32 * 32 * 48 + 10 * MAX_N ** 2 + 8 * MAX
 const CELLS = Math.ceil((1.5 * MAX_N + 4) / 32) * 32 * (MAX_N + 8) * 2;
 const JOB_BYTES = 512;
 /** Gathered clouds a map's gas may come from (hii-build.wgsl, gk). */
-const BUILD_CLOUDS = 6;
+const BUILD_CLOUDS = 8;
 
 /** near: share of all leaked photons that the thin gas takes within reach of their own regions; reach: how far that is, pc, their mean (lightReach). */
 export interface HiiScene { nearLight: number; near: number; reach: number; regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }

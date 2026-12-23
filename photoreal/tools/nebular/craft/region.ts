@@ -14,6 +14,7 @@ import { stirTile, STIR_N } from '../../../src/photometric/physics/nebular/stir'
 import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../src/photometric/physics/nebular/crafted';
 import { buildCraftMap, type CraftMap } from '../../../src/photometric/physics/nebular/crafted-front';
 import { youngBodies, type YoungBodies } from '../../../src/photometric/physics/nebular/young';
+import { gatherPoint } from '../../../src/photometric/physics/gas/gather';
 import { fastField } from './field';
 
 export type V3 = [number, number, number];
@@ -43,7 +44,7 @@ const toRgb = (v: number[]) => {
   return XYZ_RGB.map(r => r.reduce((a, b, i) => a + b * X[i]!, 0));
 };
 export function scene(seed?: number) {
-  const st = defaultSessionState(256, 256), params = seed === undefined ? st.params : { ...st.params, seed };
+  const st = defaultSessionState(256, 256), params = { ...st.params, ...(seed === undefined ? {} : { seed }), gatheredClouds: process.env.GATHER !== '0' };
   const ctx = generateProceduralSplats(params).structureCtx, gas = ctx.gas!, pc = 1000 * gas.kpcPerUnit;
   // Through the eye's cones with the extra hydrogen exposure, as the Signature look sees it.
   const obs = { ...st.obs, redshiftZ: 0, look: 'signature' as const, showAtRest: true, bandIds: process.env.BANDS ? process.env.BANDS.split(',') as unknown as typeof EYE_BANDS : process.env.HYDROGEN === '1' ? EYE_BANDS : EYE_HA_BANDS },
@@ -65,17 +66,32 @@ export function unpicked(s: Scene, count: number) {
 
 export interface Region {
   c: HiiCluster; map: FrontMap; craft: CraftedGas | null; craftMap: CraftMap | null; rMax: number;
-  mean: (x: number, y: number, z: number) => number; cloud: ReturnType<typeof birthGas>; stars: { at: V3; light: number }[]; core: number; tau: number; young: YoungBodies | null;
+  mean: (x: number, y: number, z: number) => number;
+  /** Where the disc's gas now at a scene point came from: point, density factor, stretch (gather.wgsl). */
+  from: (x: number, y: number, z: number) => Float64Array;
+  /** Longest step that follows the clouds at a scene point, pc. */
+  pace: (x: number, y: number, z: number) => number; cloud: ReturnType<typeof birthGas>; stars: { at: V3; light: number }[]; core: number; tau: number; young: YoungBodies | null;
 }
 export function region(s: Scene, c: HiiCluster, crafted: boolean, n = 128, cache?: string): Region {
   // The disc's mean gas hardly changes over a region: read it once on a coarse grid.
-  const rMax = frontReach(c), G = 13, span = 1.3 * Math.max(rMax, 4 * c.cloudPc), grid = new Float64Array(G ** 3);
+  const rMax = frontReach(c), gathers = c.gathers ?? [], G = gathers.length ? 41 : 13, span = 1.3 * Math.max(rMax, 4 * c.cloudPc, ...gathers.map(g => 0.8 * g.reach + Math.hypot(...g.at.map((x, a) => x - c.centre[a]!)) * s.pc)), grid = new Float64Array(G ** 3);
   for (let k = 0; k < G; k++) for (let j = 0; j < G; j++) for (let i = 0; i < G; i++)
     grid[i + G * (j + G * k)] = s.mean([i, j, k].map((x, a) => c.centre[a]! + (2 * x / (G - 1) - 1) * span / s.pc) as V3);
   const mean = (x: number, y: number, z: number) => {
     const f = (v: number) => Math.min(G - 1.001, Math.max(0, (v / span + 1) * (G - 1) / 2)), a = f(x), b = f(y), d = f(z), i = Math.floor(a), j = Math.floor(b), k = Math.floor(d), p = a - i, q = b - j, r = d - k;
     const g = (x1: number, y1: number, z1: number) => grid[i + x1 + G * (j + y1 + G * (k + z1))]!;
     return (1 - r) * ((1 - q) * ((1 - p) * g(0, 0, 0) + p * g(1, 0, 0)) + q * ((1 - p) * g(0, 1, 0) + p * g(1, 1, 0))) + r * ((1 - q) * ((1 - p) * g(0, 0, 1) + p * g(1, 0, 1)) + q * ((1 - p) * g(0, 1, 1) + p * g(1, 1, 1)));
+  };
+  const moved = new Float64Array(5);
+  const from = (x: number, y: number, z: number) => {
+    moved[0] = x; moved[1] = y; moved[2] = z; moved[3] = moved[4] = 1;
+    for (const g of gathers) gatherPoint(g, [moved[0]!, moved[1]!, moved[2]!], s.pc, moved);
+    return moved;
+  };
+  const pace = (x: number, y: number, z: number) => {
+    let best = 1e9;
+    for (const g of gathers) { const q = Math.hypot(x - g.at[0], y - g.at[1], z - g.at[2]) * s.pc; best = Math.min(best, Math.max(q - g.reach, 0.3 * q + 0.004 * g.reach)); }
+    return 0.35 * best;
   };
   const local = (p: V3) => mean((p[0] - c.centre[0]) * s.pc, (p[1] - c.centre[1]) * s.pc, (p[2] - c.centre[2]) * s.pc);
   const cloud = birthGas(c, s.pc, (p, w) => s.field(p[0], p[1], p[2], w), local, s.kept);
@@ -88,7 +104,7 @@ export function region(s: Scene, c: HiiCluster, crafted: boolean, n = 128, cache
   const map = stored(cache && path.join(cache, `${s.seed}-${c.id}-${n}-${shells}.bin`), () => buildFrontMap(src, cloud.density, n, shells, 0.05));
   const craftMap = craft ? buildCraftMap(map, craft, s.tile) : null;
   const { stars, share } = clusterStars(c, s.seed, s.pc);
-  return { c, map, craft, craftMap, rMax, mean, cloud, stars, core: 1 - share, tau: TAU_PER_H * 10 ** c.logZ, young };
+  return { c, map, craft, craftMap, rMax, mean, from, pace, cloud, stars, core: 1 - share, tau: TAU_PER_H * 10 ** c.logZ, young };
 }
 /** Front maps take a while: keep them between runs. */
 const KEYS = ['R', 'K', 'w', 'absorbed', 'swept', 'wall', 'closed', 'solid'] as const;

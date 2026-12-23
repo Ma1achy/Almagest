@@ -10,7 +10,7 @@ struct HiiJob {
   n: u32, sys: u32, row_words: u32, giant_peak: f32,
   giant: vec4f,                    // its complex's giant cloud: centre from the star, sigma (pc)
   wide: f32, _pw: f32, spread: f32, _p1: f32,
-  gk: array<vec4f, 12>,            // gathered clouds, by row: birthplace (local units) and A; L (local units; 0: none)
+  gk: array<vec4f, 16>,            // gathered clouds, by row: birthplace (local units) and A; L (local units; 0: none)
 }
 @group(0) @binding(0) var<uniform> job: HiiJob;
 @group(0) @binding(1) var<storage, read_write> work: array<f32>;
@@ -67,7 +67,7 @@ fn hb_gas(d: vec3f, r: f32, width: f32) -> f32 {
 }
 fn hb_clouds() {
   gk_n = 0u;
-  for (var i = 0u; i < 6u; i++) {
+  for (var i = 0u; i < 8u; i++) {
     let l = job.gk[2u * i + 1u].x;
     if (l <= 0.0) { break; }
     gk_at[i] = GkCloud(job.gk[2u * i].xyz, job.gk[2u * i].w, l, i);

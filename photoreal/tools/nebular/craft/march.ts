@@ -140,24 +140,25 @@ export class Painter {
         const s = craftDensity(g.craft!, sc.tile, [x0, y0, z0], pix, this.s, ids); gap = s.gap;
         dt = Math.min(dt, Math.max(gap, 1.2 * pix));
       }
+      dt = Math.min(dt, Math.max(g.pace(cen[0] + x0 * u, cen[1] + y0 * u, cen[2] + z0 * u), 1.2 * pix));
       if (t + dt > t1) dt = t1 - t;
       const h = t + dt * noise, x = o[0] + h * v[0], y = o[1] + h * v[1], z = o[2] + h * v[2], width = Math.max(pix, inner ? fine : 0.35 * dt);
-      const wx = cen[0] + x * u, wy = cen[1] + y * u, wz = cen[2] + z * u; let phi = sc.field(wx, wy, wz, width * u);
+      const wx = cen[0] + x * u, wy = cen[1] + y * u, wz = cen[2] + z * u, m = g.from(wx, wy, wz), wx1 = m[0]!, wy1 = m[1]!, wz1 = m[2]!, dense = m[3]!, stretch = m[4]!; let phi = sc.field(wx1, wy1, wz1, width * u * stretch);
       const qx = x - at[0], qy = y - at[1], qz = z - at[2], gx = x - giant[0], gy = y - giant[1], gz = z - giant[2], gg = gx * gx + gy * gy + gz * gz;
-      const gasHere = g.mean(x, y, z), birth = g.cloud.peak * Math.exp(-0.5 * Math.min((qx * qx + qy * qy + qz * qz) / s2, 80)) + g.cloud.giantPeak * Math.max(Math.exp(-4.5 * gg / (wide * wide)) - 0.011109, 0) / 0.988891;
+      const gasHere = dense * g.mean((wx1 - cen[0]) / u, (wy1 - cen[1]) / u, (wz1 - cen[2]) / u), birth = g.cloud.peak * Math.exp(-0.5 * Math.min((qx * qx + qy * qy + qz * qz) / s2, 80)) + g.cloud.giantPeak * Math.max(Math.exp(-4.5 * gg / (wide * wide)) - 0.011109, 0) / 0.988891;
       // Thick dust is read several times a step and averaged, as ks_region_dust does: one read a step leaves black dots.
       const reads = 2 ** Math.round(Math.log2(clamp(Math.min(kx[0]!.k * T0 * (gasHere + birth) * tau * dt / READ_DEPTH, dt / pix), 1, 16)));
       if (reads > 1) {
         phi = 0;
-        for (let i = 0; i < reads; i++) { const q = (t + dt * (i + noise) / reads); phi += sc.field(cen[0] + (o[0] + q * v[0]) * u, cen[1] + (o[1] + q * v[1]) * u, cen[2] + (o[2] + q * v[2]) * u, width * u) / reads; }
+        for (let i = 0; i < reads; i++) { const q = (t + dt * (i + noise) / reads), m = g.from(cen[0] + (o[0] + q * v[0]) * u, cen[1] + (o[1] + q * v[1]) * u, cen[2] + (o[2] + q * v[2]) * u); phi += m[3]! / dense * sc.field(m[0]!, m[1]!, m[2]!, width * u * m[4]!) / reads; }
       }
       const disc = gasHere * phi * tau;
       const clouds = phi * tau * birth;
       const nc = ids.length ? craftDensity(g.craft!, sc.tile, [x, y, z], pix, this.s, ids).n : 0;
       let a0 = 0, a1 = 0, a2 = 0, dust = disc + clouds + nc * tau;
       if (inner) {
-        sc.field.pair(wx, wy, wz, width * u, Math.max(2 * tex * r, width) * u);
-        const wideField = lagOut.wide, clump = lagOut.lag * sc.pc;
+        sc.field.pair(wx1, wy1, wz1, width * u * stretch, Math.max(2 * tex * r, width) * u * stretch);
+        const wideField = lagOut.wide, clump = lagOut.lag * sc.pc / stretch;
         if (!held) { this.knot(x0, y0, z0, pix, A, craft); was = clump; }
         this.knot(o[0] + (t + dt) * v[0], o[1] + (t + dt) * v[1], o[2] + (t + dt) * v[2], pix, B, craft);
         held = true;
