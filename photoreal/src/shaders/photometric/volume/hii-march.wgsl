@@ -404,10 +404,12 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     // Gas past the front is taken as dense all the way as it is here.
     let through = nw * lum.y * W * (1.0 - exp(min(dm, 0.0) / W)) + max(-dm, 0.0) * (here / per_world * (1.0 - inside) + clouds / max(ds, 1e-20)) + cr.over * lum.y;
     let mu = dot(star / max(rs, 1e-6), -normalize((*h).dl));
-    flux += l_mul(l_phase(mu), l_attn(k3, through, 60.0)) * (cr.star * (*h).show * window * lum.w * per_world * per_world / (12.566371 * rm * rm));
+    let reach = l_mul(l_phase(mu), l_attn(k3, through, 60.0)) * (cr.star * (*h).show * window * per_world * per_world / 12.566371);
+    // The gas's own line light falls on the cloud too, from a body as wide as the region.
+    flux += l_mul(reach, l_nebula(4u)) * (lum.w / (rm * rm)) + l_mul(reach, hii_lines(row, vec3f(1.0))) * (lum.z * g.y * g.z / (rs * rs + 0.5 * R * R));
   }
   o.keep *= open;
   o.dust = clouds * open + dense;
-  o.sca = l_mul(l_mul(flux, l_nebula(4u)), l_mul(k3, l_nebula(3u))) * (o.dust + kd * o.keep * (tb - ta) * length(ray.d));
+  o.sca = l_mul(flux, l_mul(k3, l_nebula(3u))) * (o.dust + kd * o.keep * (tb - ta) * length(ray.d));
   return o;
 }

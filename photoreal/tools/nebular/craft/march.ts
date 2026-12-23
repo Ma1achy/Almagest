@@ -17,12 +17,15 @@ const mean = (d0: number, d1: number, k: number, a: number) => Math.abs(d1 - d0)
 const softplus = (x: number) => x > 30 ? x : x < -30 ? 0 : Math.log1p(Math.exp(x));
 const past = (x0: number, x1: number, s: number) => Math.abs(x1 - x0) < 0.02 * s ? 1 / (1 + Math.exp(-clamp((x0 + x1) / 2 / s, -40, 40))) : s * (softplus(x1 / s) - softplus(x0 / s)) / (x1 - x0);
 
+const solidOf = (t: number, n: number) => { const a = (2 * (t % n) + 1) / n - 1, b = (2 * Math.floor(t / n) + 1) / n - 1, x = Math.abs(a), y = Math.abs(b), z = 1 - x - y, u = z < 0 ? 1 - y : x, v = z < 0 ? 1 - x : y; return (u * u + v * v + z * z) ** -1.5; };
+
 export class Painter {
   readonly R0: number; readonly lit: number; readonly own: number;
   private readonly N: number; private readonly qH: number; private readonly L: number;
   private readonly swept: Float32Array; private readonly lnR: Float32Array;
   private readonly s: CraftSample = { n: 0, radius: 1, gap: 1e9 };
   readonly g: Region;
+  private readonly shareUsed: number;
   constructor(private sc: Scene, g: Region) {
     let m = g.map;
     // The map as the march reads it: the level whose texels are nearest to ANGLE.
@@ -35,6 +38,7 @@ export class Painter {
     const R = down(m.R, true), wall = down(m.wall.map((x, t) => x / m.R[t]!)).map((x, t) => x * R[t]!);
     m = { ...m, n, R, wall, K: down(m.K), w: down(m.w), absorbed: down(m.absorbed), swept: down(m.swept, true), closed: down(m.closed) };
     this.g = { ...g, map: m };
+    this.shareUsed = m.absorbed.reduce((a, x, t) => a + x * solidOf(t, n), 0) / m.absorbed.reduce((a, _, t) => a + solidOf(t, n), 0);
     this.R0 = m.meanR; this.N = m.n; this.qH = m.qH / 1e49 * (g.craftMap?.balance ?? 1) * (1 - (g.young?.caught ?? 0)); this.L = stirLength(m.meanR);
     this.lit = 1.3 * Math.min(2.6 * m.meanR, 0.85 * g.rMax); this.own = Math.max(this.lit, 5 * g.c.sigmaPc);
     this.swept = m.swept.map(x => x / 3.0857e18 * (1 - (g.craft?.share ?? 0))); this.lnR = m.R.map(x => Math.log(x));
@@ -157,9 +161,9 @@ export class Painter {
         dust = (disc + clouds) * (1 - inside) + wall + ion + kept;
         const rm = Math.max(0.5 * (A[0]! + B[0]!), 0.02 * R), skinned = c * shade * nc * tau * Math.max(-0.5 * ((cA > 0 ? A[9]! : B[9]!) - A[13]! + (cB > 0 ? B[9]! : A[9]!) - B[13]!), 0);
         const through = nw * tau * W * (1 - Math.exp(Math.min(dm, 0) / W)) + Math.max(-dm, 0) * (disc * (1 - inside) + clouds) + skinned;
-        const mu = -(x * v[0] + y * v[1] + z * v[2]) / Math.max(Math.sqrt(x * x + y * y + z * z), 1e-6), base = window * lum / (4 * Math.PI * rm * rm) * (1 - c * behind) * dust * dt;
+        const mu = -(x * v[0] + y * v[1] + z * v[2]) / Math.max(Math.sqrt(x * x + y * y + z * z), 1e-6), base = window / (4 * Math.PI) * (1 - c * behind) * dust * dt, ofStars = lum / (rm * rm), ofGas = sc.line * this.qH * this.shareUsed / (r * r + 0.5 * R * R);
         for (let b = 0; b < 3; b++) {
-          const q = kx[b]!, f = base * Math.exp(-Math.min(q.k * through, 60)) * (1 - q.g * q.g) / Math.max(1 + q.g * q.g - 2 * q.g * mu, 1e-3) ** 1.5 * col[12 + b]! * q.k * q.albedo;
+          const q = kx[b]!, f = base * Math.exp(-Math.min(q.k * through, 60)) * (1 - q.g * q.g) / Math.max(1 + q.g * q.g - 2 * q.g * mu, 1e-3) ** 1.5 * (col[12 + b]! * ofStars + (col[b]! + col[4 + b]! + col[8 + b]!) * ofGas) * q.k * q.albedo;
           if (b === 0) a0 += f; else if (b === 1) a1 += f; else a2 += f;
         }
         was = clump;

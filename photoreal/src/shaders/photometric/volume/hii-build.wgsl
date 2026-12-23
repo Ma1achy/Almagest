@@ -24,7 +24,8 @@ const HB_RMIN: f32 = 0.05;
 const HB_A: f32 = 7.61e-7;         // alphaB pc^3 / 1e49
 const HB_CII: f32 = 11.659;        // pc / Myr
 const HB_FLASH: f32 = 3068.0;
-const HB_FILL: f32 = 0.9;
+const HB_FILL: f32 = 0.05;          // radians, never under HB_FILL_TEXELS
+const HB_FILL_TEXELS: f32 = 0.9;
 const HB_REACH: f32 = 2.6;
 const HB_WORK0: u32 = 49152u;      // 32 x 32 x 48
 
@@ -220,10 +221,13 @@ fn hb_march(@builtin(global_invocation_id) id: vec3u) {
 fn hb_fill(@builtin(global_invocation_id) id: vec3u) {
   var sum = array<f32, 5>(0.0, 0.0, 0.0, 0.0, 0.0);
   var ws = 0.0;
-  for (var k = 0; k < 25; k++) {
-    let q = vec2i(k % 5, k / 5) - 2;
+  let fill = max(HB_FILL_TEXELS, HB_FILL * f32(job.n) / 3.5449077);
+  let wide = i32(min(ceil(2.0 * fill), 8.0));
+  let across = 2 * wide + 1;
+  for (var k = 0; k < across * across; k++) {
+    let q = vec2i(k % across, k / across) - wide;
     let o = hb_front(hb_wrap(vec2i(id.xy) + q, i32(job.n)));
-    let w = exp(-0.5 * f32(q.x * q.x + q.y * q.y) / (HB_FILL * HB_FILL));
+    let w = exp(-0.5 * f32(q.x * q.x + q.y * q.y) / (fill * fill));
     sum[0] += w * log(work[o]);
     sum[1] += w * work[o + 1u];
     sum[2] += w * work[o + 2u];

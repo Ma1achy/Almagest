@@ -185,8 +185,11 @@ const V_FLASH = 3e8;
 const WALL_SIGMA = 2.5e5;
 /** Outward fade of an open side, e-folds from the star to the end of the map: 0.02 of the light per volume is left there. */
 const OPEN_K = -4;
-/** Width (map texels) over which neighbouring directions share a front, and the longest front over the mean one [A]. */
-const FILL = 0.9, REACH = 2.6;
+/**
+ * Angle (rad) over which neighbouring directions share a front, never under FILL_TEXELS of the map, and the longest front
+ * over the mean one [A]. Shadows narrower than this are lit from the sides; left alone they stand as straight rays.
+ */
+const FILL = 0.05, FILL_TEXELS = 0.9, REACH = 2.6;
 /** Thickness of gas boiling off a convex wall: 0.12 of the radius of curvature (Henney+2005 [R]). */
 const CONVEX = 0.12;
 
@@ -253,7 +256,7 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
   const V0 = shellVolume(OPEN_K, 0), x0 = (1 - 3 * V0) / OPEN_K / V0;
   for (let t = 0; t < N; t++) if (!kind[t]) out.R[t] = out.K[t]! * out.R[t]! / x0;
   // Light scattered and re-emitted inside the region reaches round a clump and fills its shadow within a few of its
-  // own widths, so one narrow ray cannot stand alone: directions share their neighbours' fronts over FILL texels.
+  // own widths, so one narrow ray cannot stand alone: directions share their neighbours' fronts over FILL.
   // A front also fades out toward the end of the map instead of being cut there.
   const cap = Math.min(REACH * meanR, 0.85 * src.rMax), col = new Float32Array(N);
   for (let t = 0; t < N; t++) {
@@ -265,12 +268,13 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
     out.K[t] = kind[t] ? out.K[t]! + (x0 - out.K[t]!) * far : x0;
     out.closed[t]! *= 1 - far;
   }
+  const fill = Math.max(FILL_TEXELS, FILL * n / 3.5449077), wide = Math.min(8, Math.ceil(2 * fill));
   for (const a of [out.R, out.K, out.absorbed, out.closed, col]) {
     const was = a.slice();
     for (let t = 0; t < N; t++) {
       let sum = 0, w = 0;
-      for (let b = -2; b <= 2; b++) for (let c = -2; c <= 2; c++) {
-        const [i, j] = octWrap(t % n + b, Math.floor(t / n) + c, n), g = Math.exp(-0.5 * (b * b + c * c) / FILL ** 2);
+      for (let b = -wide; b <= wide; b++) for (let c = -wide; c <= wide; c++) {
+        const [i, j] = octWrap(t % n + b, Math.floor(t / n) + c, n), g = Math.exp(-0.5 * (b * b + c * c) / fill ** 2);
         sum += g * was[i + n * j]!; w += g;
       }
       a[t] = sum / w;

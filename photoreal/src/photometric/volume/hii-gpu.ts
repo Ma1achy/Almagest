@@ -22,9 +22,11 @@ import type { VtPrimSource } from './prims';
 type V3 = [number, number, number];
 export const VT_HII_MAX = 4096;
 /** Atlas cells: maps of each size, and the radius in pixels from which a region wants that size. */
-const ATLAS = { width: 2048, height: 1960 };
-const SIZES = [{ n: 512, count: 2, px: 220 }, { n: 256, count: 10, px: 80 }, { n: 128, count: 40, px: 20 }, { n: 64, count: 100, px: 3 }] as const;
-const WORK_FLOATS = 32 * 32 * 48 + 10 * 512 * 512 + 8 * 512 * 512 * 4 / 3 + 64;
+const ATLAS = { width: 2048, height: 1176 };
+// The march reads no finer than HII_ANGLE (hii-march.wgsl), a texel of the 128 map; what is finer comes from the dust field.
+const SIZES = [{ n: 128, count: 52, px: 20 }, { n: 64, count: 100, px: 3 }] as const;
+const MAX_N = SIZES[0].n, WORK_FLOATS = 32 * 32 * 48 + 10 * MAX_N ** 2 + 8 * MAX_N ** 2 * 4 / 3 + 64;
+const CELLS = Math.ceil((1.5 * MAX_N + 4) / 32) * 32 * (MAX_N + 8) * 2;
 const JOB_BYTES = 256;
 
 export interface HiiScene { regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
@@ -128,7 +130,7 @@ export class VtHii {
     if (this.work) return;
     const S = GPUBufferUsage.STORAGE, d = this.device;
     this.work = d.createBuffer({ label: 'hii work', size: 4 * Math.ceil(WORK_FLOATS), usage: S });
-    this.cells = d.createBuffer({ label: 'hii cells', size: 8 * 800 * 520 * 2, usage: S | GPUBufferUsage.COPY_SRC });
+    this.cells = d.createBuffer({ label: 'hii cells', size: 8 * CELLS, usage: S | GPUBufferUsage.COPY_SRC });
     this.state = d.createBuffer({ label: 'hii state', size: 32, usage: S | GPUBufferUsage.COPY_SRC });
     this.jobs = d.createBuffer({ label: 'hii jobs', size: JOB_BYTES * 8 * this.slots.length, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.bind = d.createBindGroup({ layout: this.layout, entries: [
@@ -146,7 +148,7 @@ export class VtHii {
     const seen = sc.regions.map(r => {
       const e = eyes[r.system]!, c = r.c.centre;
       return { r, px: r.radius / r.pc / Math.max(pix * Math.hypot(c[0] - e[0], c[1] - e[1], c[2] - e[2]), 1e-12) };
-    }).filter(s => s.px > SIZES[3].px).sort((a, b) => b.px - a.px);
+    }).filter(s => s.px > SIZES[SIZES.length - 1]!.px).sort((a, b) => b.px - a.px);
     const room = new Map<number, number>(SIZES.map(s => [s.n, s.count])), want = new Map<Region, number>();
     for (const { r, px } of seen) for (const s of SIZES) {
       // A held map stays until its region is well below the size's threshold: no rebuilding back and forth.
