@@ -127,7 +127,7 @@ if __name__ == "__main__":
                 X, Y = W / 2 + q[0] / px, H / 2 + 60 + q[1] / px
                 if -80 < X < W + 80 and -80 < Y < H + 80: one(img, g, X, Y, px)
             n = sum(g["stars"] > 1e9 for g in gs)
-            finish(img, out / "group.png", [], ("A group of galaxies, at true sizes and distances", f"One halo of 2.5·10¹³ Suns today: {len(gs)} galaxies, {n} above 10⁹ Suns of stars."), (100 / px, "100 kpc (326,000 light years)"))
+            finish(img, out / "group.png", [], ("A group of galaxies, at true sizes and distances", f"The inner part of one halo of 2.5·10¹³ Suns today. It holds {len(gs)} galaxies in all, {n} above 10⁹ Suns of stars."), (100 / px, "100 kpc (326,000 light years)"))
         if k == "pairs":                       # those about to join, in the share nature has them
             W, H = 3400, 1700; img = sky(H, W, 8); small = []; px = 95 / (W / 4)
             for j, b in enumerate((0, 8)):
