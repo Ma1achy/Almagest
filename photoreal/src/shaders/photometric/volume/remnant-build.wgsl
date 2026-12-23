@@ -1,0 +1,436 @@
+// Builds one shell's map (remnants, wind bubbles, pulsar nebulae): a front carried outward through the gas the
+// march draws, then what each direction shines. CPU study: tools/remnants/remnant.cpp. Laws: physics/nebular/remnant.ts.
+// The map holds the shell's shape and the light per direction with a mean of exactly 1: the total comes from the law.
+struct RbJob {
+  centre: vec3f, pc: f32,          // local units; pc per local unit
+  axis: vec3f, stretch: f32,
+  field: vec3f, along: f32,
+  phase: vec3f, slope: f32,
+  radius: f32, soft: f32, cover: f32, speed: f32,
+  kind: u32, n: u32, sys: u32, step: u32,
+  level: u32, row_words: u32, steps: u32, _p: u32,
+}
+@group(0) @binding(0) var<uniform> job: RbJob;
+@group(0) @binding(1) var<storage, read_write> work: array<f32>;
+@group(0) @binding(2) var<storage, read_write> cells: array<vec2u>;
+// Table row 0 of the shell; then what the passes hand on.
+@group(0) @binding(3) var<storage, read_write> state: array<vec4f, 3>;
+
+const RB_OLD: u32 = 0u;
+const RB_BALMER: u32 = 1u;
+const RB_EJECTA: u32 = 2u;
+const RB_THREADS: u32 = 3u;
+const RB_WIND: u32 = 4u;
+const RB_SKIN: u32 = 5u;
+const RB_DEPTH: f32 = 0.06;        // a front answers new gas over this share of its radius
+
+fn rb_oct(u: vec2f) -> vec3f {
+  let f = 2.0 * u - 1.0;
+  let z = 1.0 - abs(f.x) - abs(f.y);
+  let s = select(vec2f(-1.0), vec2f(1.0), f >= vec2f(0.0));
+  return vec3f(select((1.0 - abs(f.yx)) * s, f, z >= 0.0), z);
+}
+fn rb_dir(i: vec2u, n: u32) -> vec3f { return normalize(rb_oct((vec2f(i) + 0.5) / f32(n))); }
+// Solid angle of a texel, mean pi over the square.
+fn rb_solid(i: vec2u, n: u32) -> f32 {
+  let q = rb_oct((vec2f(i) + 0.5) / f32(n));
+  return pow(dot(q, q), -1.5);
+}
+fn rb_wrap(p: vec2i, n: i32) -> vec2u {
+  var q = p;
+  if (q.x < 0) { q = vec2i(-1 - q.x, n - 1 - q.y); } else if (q.x >= n) { q = vec2i(2 * n - 1 - q.x, n - 1 - q.y); }
+  if (q.y < 0) { q = vec2i(n - 1 - q.x, -1 - q.y); } else if (q.y >= n) { q = vec2i(n - 1 - q.x, 2 * n - 1 - q.y); }
+  return vec2u(q);
+}
+// Planes of the work buffer, each n x n floats: radius, next radius, step, ln gas met, speed; then gas, row sums, levels.
+fn rb_plane(k: u32) -> u32 { return k * job.n * job.n; }
+fn rb_rows() -> u32 { return rb_plane(5u) + job.n * job.n / 4u; }
+fn rb_levels(l: u32) -> u32 {
+  var o = rb_rows() + 8u * job.n;
+  for (var i = 0u; i < l; i++) { o += 4u * (job.n >> i) * (job.n >> i); }
+  return o;
+}
+fn rb_at(k: u32, p: vec2i) -> f32 { let q = rb_wrap(p, i32(job.n)); return work[rb_plane(k) + q.x + job.n * q.y]; }
+
+fn rb_ln_gas(d: vec3f, r: f32, width: f32) -> f32 {
+  let pl = job.centre + d * (r / job.pc);
+  let fpl = width / job.pc;
+  let gh = vt_gas_direct_with_heights(job.sys, pl, fpl);
+  let g = gh.gd;
+  let h = gh.hs.h;
+  let disc = g.a.y * vt_sech2(g.d, h.y) + g.a.z * vt_sech2(g.d, h.z) + g.a.w * vt_expp(g.d, h.w);
+  return job.soft * log((vt_dust_field(vt_sys_row, pl, fpl) + 0.02)) + log(max(disc, 1e-20));
+}
+fn rb_steps_r(s: f32) -> f32 { return job.radius * pow(4.0, s / f32(job.steps) - 1.0); }
+
+var<workgroup> rb_acc: array<f32, 256>;
+@compute @workgroup_size(256)
+fn rb_mean(@builtin(local_invocation_index) li: u32) {
+  vt_load(job.sys);
+  let z = 1.0 - (2.0 * f32(li) + 1.0) / 256.0;
+  let a = 2.39996323 * f32(li);
+  let d = vec3f(sqrt(1.0 - z * z) * vec2f(cos(a), sin(a)), z);
+  rb_acc[li] = rb_ln_gas(d, job.radius * pow(fract(f32(li) * 0.7548777 + 0.5), 1.0 / 3.0), 0.02 * job.radius) / 256.0;
+  workgroupBarrier();
+  for (var s = 128u; s > 0u; s >>= 1u) {
+    if (li < s) { rb_acc[li] += rb_acc[li + s]; }
+    workgroupBarrier();
+  }
+  if (li == 0u) { state[1] = vec4f(rb_acc[0], 0.0, 1.0, 0.0); }
+}
+@compute @workgroup_size(8, 8)
+fn rb_init(@builtin(global_invocation_id) id: vec3u) {
+  let t = id.x + job.n * id.y;
+  work[t] = rb_steps_r(0.0);
+  work[rb_plane(3u) + t] = 0.0;
+  work[rb_plane(4u) + t] = 1.0;
+}
+// The gas has no detail below its footprint, so half the map's grid is enough for it.
+@compute @workgroup_size(8, 8)
+fn rb_gas(@builtin(global_invocation_id) id: vec3u) {
+  vt_load(job.sys);
+  let h = job.n / 2u;
+  let p = 2 * vec2i(id.xy);
+  let r = 0.25 * (rb_at(0u, p) + rb_at(0u, p + vec2i(1, 0)) + rb_at(0u, p + vec2i(0, 1)) + rb_at(0u, p + vec2i(1, 1)));
+  work[rb_plane(5u) + id.x + h * id.y] = rb_ln_gas(rb_dir(id.xy, h), r, 3.5449077 / f32(h) * r) - state[1].x;
+}
+fn rb_gas_at(id: vec2u) -> f32 {
+  let h = i32(job.n / 2u);
+  let u = 0.5 * (vec2f(id) + 0.5) - 0.5;
+  let i = vec2i(floor(u));
+  let f = u - floor(u);
+  var s = 0.0;
+  for (var k = 0; k < 4; k++) {
+    let o = vec2i(k & 1, k >> 1u);
+    let q = rb_wrap(i + o, h);
+    let w = select(1.0 - f, f, o == vec2i(1));
+    s += w.x * w.y * work[rb_plane(5u) + q.x + u32(h) * q.y];
+  }
+  return s;
+}
+// Pressure is even inside, so each direction moves at n^-1/2, once its shock has settled into the gas.
+@compute @workgroup_size(8, 8)
+fn rb_push(@builtin(global_invocation_id) id: vec3u) {
+  let t = id.x + job.n * id.y;
+  let r = work[t];
+  let al = dot(rb_dir(id.xy, job.n), job.axis);
+  let step = rb_steps_r(f32(job.step) + 0.5) * 1.3862944 / f32(job.steps);
+  let g = rb_gas_at(id.xy);
+  let eq = exp(-0.5 * clamp(g, -3.2, 3.6)) * (1.0 + job.stretch * (1.5 * al * al - 0.5));
+  let k = select(1.0, 1.0 - exp(-step / (RB_DEPTH * r)), job.step > 0u);
+  let n = rb_plane(3u) + t;
+  let v = rb_plane(4u) + t;
+  work[n] = mix(work[n], g, k);
+  work[v] = mix(work[v], eq, k);
+  work[rb_plane(2u) + t] = max(0.02, work[v]) * step;
+}
+// Each point sends out its own wavelet (Hopf and Lax's solution): bulges grow round, dents turn into creases.
+@compute @workgroup_size(8, 8)
+fn rb_grow(@builtin(global_invocation_id) id: vec3u) {
+  let d = rb_dir(id.xy, job.n);
+  var best = 0.0;
+  for (var k = 0; k < 49; k++) {
+    let q = rb_wrap(vec2i(id.xy) + vec2i(k % 7, k / 7) - 3, i32(job.n));
+    let t = q.x + job.n * q.y;
+    let r = work[t];
+    let g = work[rb_plane(2u) + t];
+    let e = rb_dir(q, job.n) - d;
+    best = max(best, r + g - r * r * dot(e, e) / (2.0 * g));
+  }
+  work[rb_plane(1u) + id.x + job.n * id.y] = best;
+}
+@compute @workgroup_size(8, 8)
+fn rb_ease(@builtin(global_invocation_id) id: vec3u) {
+  var s = 0.0;
+  for (var k = 0; k < 9; k++) {
+    let o = vec2i(k % 3, k / 3) - 1;
+    s += rb_at(1u, vec2i(id.xy) + o) * select(0.125, 0.75, o.x == 0) * select(0.125, 0.75, o.y == 0);
+  }
+  work[id.x + job.n * id.y] = s;
+}
+
+fn rb_noise(p: vec3f) -> f32 { return gamer_noise(p) / 0.27; }
+fn rb_fbm(p0: vec3f, oct: u32, gain: f32) -> f32 {
+  var p = p0;
+  var s = 0.0;
+  var a = 1.0;
+  var t = 0.0;
+  for (var o = 0u; o < oct; o++) {
+    s += a * rb_noise(p + f32(o) * vec3f(7.1, 3.7, 1.3));
+    t += a * a;
+    a *= gain;
+    p *= 2.03;
+  }
+  return s / sqrt(t);
+}
+// Wrinkles of measured slope at every scale the map can hold: round bulges, sharp creases, drawn out along the field.
+// y: gas slid into the creases, as in thin cooled shells (mean about 1).
+fn rb_wrinkle(d: vec3f, top: f32) -> vec2f {
+  let p = d + job.field * (dot(d, job.field) * (job.along - 1.0));
+  let least = 5.0 * 3.5449077 / f32(job.n);
+  var s = 0.0;
+  var c = 0.0;
+  var cw = 0.0;
+  var a = 1.0;
+  var lam = top;
+  for (var o = 0u; o < 7u && lam > least; o++) {
+    let n = rb_noise(p / lam + job.phase + f32(o) * vec3f(5.3, 2.9, -1.7));
+    s += job.slope * lam * (0.75 * n + 0.45 * (abs(n) - 0.8));
+    if (o < 4u) {
+      let w = 0.14 + 0.05 * f32(o);
+      c += a * exp(-0.5 * n * n / (w * w)) / w;
+      cw += a;
+      a *= 0.8;
+    }
+    lam *= 0.52;
+  }
+  return vec2f(s, c / max(cw, 1e-6));
+}
+fn rb_hash(p: vec3i) -> u32 {
+  var h = bitcast<u32>(p.x) * 0x8da6b343u + bitcast<u32>(p.y) * 0xd8163841u + bitcast<u32>(p.z) * 0xcb1ab31fu;
+  h = (h ^ (h >> 16u)) * 0x7feb352du;
+  h = (h ^ (h >> 15u)) * 0x846ca68bu;
+  return h ^ (h >> 16u);
+}
+// Distance to the nearest cell edge, and that edge's own random brightness.
+fn rb_cells(p: vec3f) -> vec2f {
+  let c = floor(p);
+  var f = vec2f(1e9);
+  var h = vec2u(0u);
+  for (var k = 0; k < 27; k++) {
+    let o = vec3i(k % 3, (k / 3) % 3, k / 9) - 1;
+    let g = rb_hash(vec3i(c) + o);
+    let e = c + vec3f(o) + vec3f(f32(g & 1023u), f32((g >> 10u) & 1023u), f32((g >> 20u) & 1023u)) / 1023.0 - p;
+    let q = dot(e, e);
+    if (q < f.x) { f = vec2f(q, f.x); h = vec2u(g, h.x); } else if (q < f.y) { f.y = q; h.y = g; }
+  }
+  return vec2f(sqrt(f.y) - sqrt(f.x), f32(((h.x ^ h.y) * 0x9E3779B1u) >> 12u) / 1048575.0);
+}
+fn rb_thread_field(e: vec3f, scale: f32, seed: vec3f) -> f32 {
+  let q = e * scale + seed;
+  let w = vec3f(gamer_noise(2.3 * q), gamer_noise(2.3 * q + vec3f(5.0, 0.0, 3.0)), gamer_noise(2.3 * q + vec3f(0.0, 8.0, 6.0)));
+  return rb_fbm(q + 0.35 * w, 3u, 0.35);
+}
+// Angle from the nearest thread: the lines where a smooth field passes zero run long and never stop short.
+fn rb_thread(d: vec3f, scale: f32, seed: vec3f) -> f32 {
+  let u = normalize(cross(d, select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(d.x) < 0.7)));
+  let v = cross(d, u);
+  let c = rb_thread_field(d, scale, seed);
+  let g = vec2f(rb_thread_field(d + 0.004 * u, scale, seed) - c, rb_thread_field(d + 0.004 * v, scale, seed) - c) / 0.004;
+  return abs(c) / max(length(g), 0.8 * scale);
+}
+fn rb_warp(q: vec3f, gain: f32) -> vec3f {
+  return vec3f(rb_fbm(q, 5u, gain), rb_fbm(q + vec3f(9.0, 2.0, 4.0), 5u, gain), rb_fbm(q + vec3f(1.0, 8.0, 5.0), 5u, gain));
+}
+// ln of the column a direction has met over the column it needs to cool, to a constant (N_cool ~ v^4.2).
+fn rb_depth(t: u32, d: vec3f) -> f32 {
+  let more = 0.85 / max(job.soft, 0.1);
+  if (job.kind == RB_BALMER) { return 0.35 * rb_fbm(1.5 * d + job.phase, 3u, 0.5) + 0.8 * work[rb_plane(3u) + t] + 1.2 * dot(d, job.axis); }
+  return 0.4343 * (more * work[rb_plane(3u) + t] + 0.7 * dot(d, job.axis)) - 4.2 * 0.4343 * log(max(work[rb_plane(4u) + t], 1e-3));
+}
+struct RbShine { r: f32, ha: f32, o3: f32 }
+fn rb_shine(t: u32, d: vec3f) -> RbShine {
+  let R = work[t];
+  let ph = job.phase;
+  let gas = work[rb_plane(3u) + t];
+  let vel = work[rb_plane(4u) + t];
+  if (job.kind == RB_OLD) {
+    let w = rb_wrinkle(d, 0.45);
+    let st0 = d + job.field * (dot(d, job.field) * (job.along - 1.0));
+    let st = st0 + 0.10 * vec3f(rb_fbm(2.0 * d, 3u, 0.5), rb_fbm(2.0 * d + vec3f(4.0, 4.0, 1.0), 3u, 0.5), rb_fbm(2.0 * d + vec3f(8.0, 1.0, 4.0), 3u, 0.5));
+    // Oxygen and hydrogen cool over different depths, so they remember different gas: each has patches of its own.
+    let x0 = 0.8 * (rb_depth(t, d) - state[2].x);
+    let x = x0 + 0.4 * rb_fbm(1.6 * st + ph, 4u, 0.5);
+    let y = x0 + 0.4 * rb_fbm(1.7 * st + ph + vec3f(0.0, 30.0, 0.0), 4u, 0.5);
+    let more = 0.85 / job.soft;
+    let v7 = 0.01 * min(job.speed, 220.0) * vel;
+    let hb = pow(v7, 2.41) * exp(clamp(more * gas + 0.7 * dot(d, job.axis), -4.0, 3.0)) * R * R;
+    let ha = hb * (0.35 + 0.65 * w.y) * exp(0.45 * rb_fbm(2.5 * st + ph + vec3f(0.0, 60.0, 0.0), 4u, 0.55)) * smoothstep(0.0, 0.9, x);
+    let o3 = hb * (0.60 + 0.40 * w.y) * exp(0.45 * rb_fbm(2.5 * st + ph + vec3f(0.0, 90.0, 0.0), 4u, 0.55)) * smoothstep(-0.1, 0.7, y)
+      * smoothstep(0.7, 1.15, v7) * (1.0 - 0.8 * smoothstep(0.8, 1.6, y));
+    return RbShine(R * (1.0 + w.x), ha, o3 + 1e-4 * hb);
+  }
+  if (job.kind == RB_BALMER) {
+    let w = rb_wrinkle(d, 0.35);
+    let neutral = exp(3.2 * min(rb_depth(t, d) - state[2].x, 0.9)) * exp(0.3 * rb_fbm(5.0 * d + ph, 4u, 0.5)) + 0.01;
+    return RbShine(R * (1.0 + w.x), neutral * vel * R * R, 0.0);
+  }
+  if (job.kind == RB_EJECTA) {
+    // Ejecta lit by the reverse shock: walls of cavities 0.3-0.6 of the radius, broken into knots and crooked strands.
+    let q = 1.9 * d + ph;
+    let c = rb_cells(q + 0.11 * rb_warp(1.3 * q, 0.6));
+    let wd = 0.05 + 0.07 * c.y;
+    let wall = exp(-0.5 * c.x * c.x / (wd * wd));
+    let body = rb_fbm(6.0 * d + ph.yzx, 4u, 0.7);
+    let big = rb_fbm(1.1 * d + ph.zxy, 4u, 0.5) + 0.8 * dot(d, job.axis);
+    let z = rb_cells(17.0 * d + ph + 0.5 * vec3f(rb_fbm(13.0 * d, 3u, 0.5), rb_fbm(13.0 * d + vec3f(4.0), 3u, 0.5), rb_fbm(13.0 * d + vec3f(8.0), 3u, 0.5)));
+    let grain = exp(-0.5 * z.x * z.x / 0.0081) * pow(z.y, 1.5) + 0.5 * smoothstep(1.0, 2.4, rb_fbm(40.0 * d + ph, 2u, 0.8)) + 0.02;
+    let l = (wall * (0.15 + 1.2 * c.y) + 0.03) * smoothstep(-0.2, 0.7, big + 0.5 * body) * exp(body) * grain;
+    let s = smoothstep(-0.7, 0.7, rb_fbm(2.6 * d + ph.zyx, 5u, 0.65));
+    let r = job.radius * (1.0 + 0.09 * rb_fbm(1.2 * d + ph, 2u, 0.5) + 0.035 * rb_fbm(3.0 * d + ph.yxz, 2u, 0.5) + 0.12 * dot(d, job.axis) - 0.10 * min(c.x, 0.5));
+    return RbShine(r, l * s, l * (1.0 - 0.88 * s));
+  }
+  if (job.kind == RB_THREADS) {
+    let al = dot(d, job.axis);
+    let e1 = 1.0 + job.stretch;
+    let oval = (1.0 - 0.3 * job.stretch) / sqrt(al * al / (e1 * e1) + 1.0 - al * al);
+    let texel = 3.5449077 / f32(job.n);
+    var l = 0.0;
+    var hang = 0.0;
+    for (var m = 0u; m < 7u; m++) {
+      let sd = ph + f32(m) * vec3f(23.0, 5.0, 1.0);
+      let sc = select(select(5.6, 3.0, m < 6u), 1.55, m < 3u);
+      // Edges of warped cells: they branch, and never close into small rings.
+      let q0 = sc * d + sd;
+      let q = q0 + 0.20 * vec3f(rb_fbm(0.9 * q0, 4u, 0.5), rb_fbm(0.9 * q0 + vec3f(9.0, 2.0, 4.0), 4u, 0.5), rb_fbm(0.9 * q0 + vec3f(1.0, 8.0, 5.0), 4u, 0.5));
+      let e = 0.5 * rb_cells(q).x / sc;
+      let kn = rb_fbm(8.0 * d + sd, 4u, 0.7);
+      let b = exp(1.5 * min(rb_fbm(0.8 * sc * d + sd, 3u, 0.45), 1.5) - 1.2) * select(0.4, 1.0, m < 3u);
+      let w0 = select(0.0055, 0.0085, m < 3u) * pow(b, 0.35) * exp(0.3 * kn);
+      let w = max(w0, 0.6 * texel);
+      l += b * exp(0.4 * kn) * w0 / w * (exp(-0.5 * e * e / (w * w)) + 0.10 * exp(-e / (2.5 * w)));
+      hang = max(hang, exp(-e / 0.10) * min(b, 1.0));
+    }
+    // Threads hang inward from the skin, deepest where they are heaviest.
+    let r = job.radius * oval * (1.0 + 0.04 * rb_fbm(1.4 * d + ph, 3u, 0.5) + 0.04 * rb_fbm(1.8 * d + ph.yxz, 2u, 0.5) - 0.07 * hang);
+    let ion = smoothstep(-0.7, 0.9, rb_fbm(2.4 * d + ph.zxy, 5u, 0.6));
+    return RbShine(r, l * (1.0 - 0.7 * ion), l * (0.10 + 0.9 * ion));
+  }
+  let more = 0.6 / max(job.soft, 0.1);
+  let lop = dot(d, job.field);
+  let w = rb_wrinkle(d, 0.45);
+  if (job.kind == RB_SKIN) {
+    let big = rb_fbm(1.1 * d + ph.zxy, 4u, 0.5) + 0.5 * more * gas + 0.5 * lop;
+    return RbShine(R * (1.0 + w.x), 0.0, R * R * exp(1.8 * min(big, 1.3)));
+  }
+  // Swept slow wind, broken by the fast wind behind it: a net of dense strands between thin places.
+  var net = 0.0;
+  var dip = 0.0;
+  let texel = 3.5449077 / f32(job.n);
+  for (var m = 0u; m < 5u; m++) {
+    let sd = ph + f32(m) * vec3f(17.0, 0.0, 3.0);
+    let sc = select(select(11.0, 5.8, m < 4u), 2.7, m < 2u);
+    let e = rb_thread(d, sc, sd);
+    let b = exp(1.3 * min(rb_fbm(sc * d + sd, 4u, 0.6), 1.8) - 1.0);
+    let w0 = select(select(0.006, 0.009, m < 4u), 0.014, m < 2u) * pow(b, 0.4);
+    let wt = max(w0, 0.6 * texel);
+    net += b * w0 / wt * (exp(-0.5 * e * e / (wt * wt)) + 0.22 * exp(-e / (3.0 * wt))) * select(0.6, 1.0, m < 2u);
+    dip = max(dip, exp(-e / 0.06));
+  }
+  let al = dot(d, job.axis);
+  let big = rb_fbm(1.4 * d + ph.yzx, 4u, 0.5) + 0.6 * more * gas + 0.7 * lop;
+  let cut = 1.2 - 3.1 * job.cover;
+  let l = (0.02 + net) * exp(0.6 * more * gas + 0.7 * rb_fbm(7.0 * d + ph, 5u, 0.75)) * (0.35 + 1.8 * al * al) * smoothstep(cut, cut + 1.0, big) * R * R;
+  return RbShine(R * (1.0 + w.x + 0.03 * dip), l, l);
+}
+
+// Row sums: first of the front's depth (its mean and spread set which share of the directions shines), then of the light.
+@compute @workgroup_size(16)
+fn rb_sum_depth(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= job.n) { return; }
+  var s = vec3f(0.0);
+  for (var i = 0u; i < job.n; i++) {
+    let p = vec2u(i, id.x);
+    let x = rb_depth(i + job.n * id.x, rb_dir(p, job.n));
+    s += rb_solid(p, job.n) * vec3f(1.0, x, x * x);
+  }
+  let o = rb_rows() + 8u * id.x;
+  for (var c = 0u; c < 3u; c++) { work[o + c] = s[c]; }
+}
+@compute @workgroup_size(1)
+fn rb_cut() {
+  var s = vec3f(0.0);
+  for (var j = 0u; j < job.n; j++) { let o = rb_rows() + 8u * j; s += vec3f(work[o], work[o + 1u], work[o + 2u]); }
+  let m = s.y / s.x;
+  let sd = sqrt(max(s.z / s.x - m * m, 0.0));
+  // Normal quantile of 1 - cover (Tukey's lambda form, within 0.01 for 0.05 to 0.95).
+  let c = clamp(job.cover, 0.02, 0.98);
+  state[2].x = m + sd * 4.91 * (pow(1.0 - c, 0.14) - pow(c, 0.14));
+}
+@compute @workgroup_size(8, 8)
+fn rb_light(@builtin(global_invocation_id) id: vec3u) {
+  let t = id.x + job.n * id.y;
+  let s = rb_shine(t, rb_dir(id.xy, job.n));
+  let o = rb_levels(0u) + 4u * t;
+  work[o] = s.r;
+  work[o + 1u] = 0.0;
+  work[o + 2u] = s.ha;
+  work[o + 3u] = s.o3;
+}
+@compute @workgroup_size(16)
+fn rb_sum_light(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= job.n) { return; }
+  var s = vec4f(0.0);
+  var lo = 1e30;
+  var hi = 0.0;
+  for (var i = 0u; i < job.n; i++) {
+    let o = rb_levels(0u) + 4u * (i + job.n * id.x);
+    s += rb_solid(vec2u(i, id.x), job.n) * vec4f(1.0, work[o], work[o + 2u], work[o + 3u]);
+    lo = min(lo, work[o]);
+    hi = max(hi, work[o]);
+  }
+  let o = rb_rows() + 8u * id.x;
+  for (var c = 0u; c < 4u; c++) { work[o + c] = s[c]; }
+  work[o + 4u] = lo;
+  work[o + 5u] = hi;
+}
+@compute @workgroup_size(1)
+fn rb_total() {
+  var s = vec4f(0.0);
+  var lo = 1e30;
+  var hi = 0.0;
+  for (var j = 0u; j < job.n; j++) {
+    let o = rb_rows() + 8u * j;
+    s += vec4f(work[o], work[o + 1u], work[o + 2u], work[o + 3u]);
+    lo = min(lo, work[o + 4u]);
+    hi = max(hi, work[o + 5u]);
+  }
+  let mean = s.y / s.x;
+  state[1] = vec4f(mean, s.z / s.x, s.w / s.x, 0.0);
+  // The law sets the mean radius; the gas only its shape.
+  state[0] = vec4f(job.radius, job.radius * lo / mean, job.radius * hi / mean, 0.0);
+}
+@compute @workgroup_size(8, 8)
+fn rb_norm(@builtin(global_invocation_id) id: vec3u) {
+  let o = rb_levels(0u) + 4u * (id.x + job.n * id.y);
+  work[o] = log(work[o] / state[1].x);
+  work[o + 2u] /= max(state[1].y, 1e-30);
+  work[o + 3u] /= max(state[1].z, 1e-30);
+}
+@compute @workgroup_size(8, 8)
+fn rb_mip(@builtin(global_invocation_id) id: vec3u) {
+  let n = job.n >> job.level;
+  if (id.x >= n || id.y >= n) { return; }
+  var s = vec4f(0.0);
+  var ws = 0.0;
+  var sq = 0.0;
+  for (var j = 0u; j < 4u; j++) {
+    let i = 2u * id.xy + vec2u(j & 1u, j >> 1u);
+    let w = rb_solid(i, 2u * n);
+    let o = rb_levels(job.level - 1u) + 4u * (i.x + 2u * n * i.y);
+    s += w * vec4f(work[o], work[o + 1u], work[o + 2u], work[o + 3u]);
+    sq += w * work[o] * work[o];
+    ws += w;
+  }
+  s /= ws;
+  let d = rb_levels(job.level) + 4u * (id.x + n * id.y);
+  work[d] = s.x;
+  work[d + 1u] = max(0.0, s.y + sq / ws - s.x * s.x);
+  // The four children's texels cover the parent's solid angle only nearly; keep the light exact.
+  let fit = ws / (4.0 * rb_solid(id.xy, n));
+  work[d + 2u] = s.z * fit;
+  work[d + 3u] = s.w * fit;
+}
+@compute @workgroup_size(8, 8)
+fn rb_store(@builtin(global_invocation_id) id: vec3u) {
+  let n = job.n >> job.level;
+  if (id.x >= n + 2u || id.y >= n + 2u) { return; }
+  var at = id.xy;
+  if (job.level > 0u) {
+    at.x += job.n + 2u;
+    for (var i = 1u; i < job.level; i++) { at.y += (job.n >> i) + 2u; }
+  }
+  let s = rb_wrap(vec2i(id.xy) - 1, i32(n));
+  let o = rb_levels(job.level) + 4u * (s.x + n * s.y);
+  cells[at.x + job.row_words * at.y] = vec2u(pack2x16float(vec2f(work[o], work[o + 1u])), pack2x16float(min(vec2f(work[o + 2u], work[o + 3u]), vec2f(6e4))));
+}

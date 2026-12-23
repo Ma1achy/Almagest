@@ -397,6 +397,9 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: Light, tm: f32, stars_inline: bool
 fn m_glow_colour(tag: u32) -> Light {
   if (tag == VT_GLOW_HII) { return l_nebula(0u) + l_nebula(1u) + l_nebula(2u); }
   if (tag == VT_GLOW_YOUNG) { return l_nebula(3u); }
+  if (tag == VT_GLOW_SHOCK) { return l_nebula(1u) + RM_LOW * l_nebula(2u); }
+  if (tag == VT_GLOW_BALMER) { return l_nebula(1u); }
+  if (tag == VT_GLOW_O3) { return l_nebula(0u); }
   return l_cluster(tag);
 }
 // Clusters' light between the last call and t1: a compact complex has a
@@ -569,6 +572,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
         }
         let len = span.t1 - span.t0;
         vt_prims_march(span, ray, &mhits);
+        if (stars_on) { rm_shells(span, ray, &mhits); }
         let np = mhits.n;
         let page = vt_nodes[span.node[0]];
         let owner = page.dust & VT_SLOT_MASK;
@@ -906,6 +910,18 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0:
       let rl = g.x / q.params.y;
       let core = VT_YOUNG_PC / q.params.y;
       let reach = select(5.5 * sqrt(max(0.2 * rl * rl, core * core) + 0.25 * fp * fp), max(5.5 * 0.45 * rl, hii_reach(row) / q.params.y), vt_tables[row + 1u].z > 0.0 && rl > 3.0 * fp);
+      let lim = min(reach, q.params.z);
+      if (dot(near, near) <= lim * lim) { return true; }
+      continue;
+    }
+    if (kind == VT_PRIM_SHELL) {
+      let g = vt_tables[u32(q.params.x)];
+      let oc = ol - q.centre;
+      let ts = clamp(-dot(oc, dl) / max(dot(dl, dl), 1e-30), t0, t1);
+      let near = oc + ts * dl;
+      let fp = (fp0 + fp_rate * max(ts, 0.0)) * lw;
+      let rl = g.x / q.params.y;
+      let reach = select(5.5 * sqrt(rl * rl / 3.0 + 0.25 * fp * fp), 1.1 * g.z / q.params.y + 3.0 * fp, rl > 2.0 * RM_MIN_PX * fp && vt_tables[u32(q.params.x) + 1u].z > 0.0);
       let lim = min(reach, q.params.z);
       if (dot(near, near) <= lim * lim) { return true; }
       continue;
@@ -2138,6 +2154,7 @@ fn ks_prim(
     }
     let len = span.t1 - span.t0;
     vt_prims_march(span, ray, &mhits);
+    if (g.stars_on) { rm_shells(span, ray, &mhits); }
     let np = mhits.n;
     let nh = select(0u, hii_begin(span, ray), g.stars_on || dust_on > 0.0);
     let page = vt_nodes[span.node[0]];

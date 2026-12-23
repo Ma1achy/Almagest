@@ -276,6 +276,13 @@ export function nebularGroupLight(obs: ObsState): Float32Array {
   }
   return out;
 }
+/** Energy in the high-ion and low-ion lines over H-alpha, in the state nebularGroupLight's rows stand for. */
+export function nebularGroupRatio() {
+  const iz = raw.grids.log10_z_solar.reduce((b, z, i, a) => Math.abs(z) < Math.abs(a[b]!) ? i : b, 0);
+  const ia = raw.grids.log10_age_yr.reduce((b, t, i, a) => Math.abs(t - 6.3) < Math.abs(a[b]! - 6.3) ? i : b, 0);
+  const sum = (g: string) => LINE_SHARE[iz]![ia]!.reduce((s, [, share], i) => s + (inGroup[i] === g ? share : 0), 0);
+  return { high: sum('high'), low: sum('low') };
+}
 export const NEBULA_LOG_AGE = 6.3;
 /** Gas and star rows of a compiled band table at NEBULA_LOG_AGE and solar metals. */
 export function youngLight(lut: Float32Array) {

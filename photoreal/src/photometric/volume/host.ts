@@ -17,7 +17,7 @@ import { VT_FILL_COMP_FLOATS, type VtIsm, vtFillComp, vtFillData, vtFillRows, vt
 import { VT_FILL_WGSL, VtFill } from './fill';
 import { VtGasMaps } from './gas';
 import { VT_LIGHT_STORED, vtCellSize, vtLevel, vtRootLevel } from './lattice';
-import { VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_HII_ROWS, VT_LIGHT_GROUPS, VT_LIGHT_ROWS, VT_NODE_WORDS, VT_SYSTEM_ROWS, VtNodeWord } from './layout';
+import { VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_HII_ROWS, VT_LIGHT_GROUPS, VT_LIGHT_ROWS, VT_NODE_WORDS, VT_SHELL_ROWS, VT_SYSTEM_ROWS, VtNodeWord } from './layout';
 import { VtPool, type VtPoolBudget } from './pool';
 import { attachPrims, cavityPrim, cloudPrims, type VtPrimSource } from './prims';
 import { VtResidency, discContent, type V3, type VtContent, type VtEye, type VtFillJob } from './residency';
@@ -29,6 +29,8 @@ import type { VtPlace } from './placement';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { clusterPrims } from './cluster';
 import { hiiScene, VtHii, VT_HII_MAX } from './hii-gpu';
+import { shellScene, VtShells } from './remnant-gpu';
+import { SHELLS_MAX } from './remnants';
 import { reviveGas } from './revive';
 
 /**
@@ -77,6 +79,7 @@ export function vtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
     un(B.neb), un(B.nebFrame), un(B.dustIr),
     { binding: B.gas, visibility: C, texture: { viewDimension: '2d-array' } },
     { binding: B.hii, visibility: C, texture: { viewDimension: '2d-array' } },
+    { binding: B.shell, visibility: C, texture: { viewDimension: '2d' } },
     { binding: B.gasSampler, visibility: C, sampler: { type: 'filtering' } },
   ] });
 }
@@ -121,6 +124,7 @@ export class VtHost {
   private lightGroupsPipe!: GPUComputePipeline; private fillLightPipe!: GPUComputePipeline;
   private lgLayout: GPUBindGroupLayout; private flLayout: GPUBindGroupLayout;
   private readonly hii: VtHii;
+  private readonly shells: VtShells;
   private colours: Float32Array[] = [];
   private coloursAll: GPUBuffer;
   private scene: VtScene | null = null;
@@ -152,8 +156,9 @@ export class VtHost {
     this.systems = buf('vt systems', 256 * 4, S | CD);
     this.nodes = buf('vt nodes', MAX_NODES * VT_NODE_WORDS * 4, S | CD | CS);
     this.prims = buf('vt prims', 96 * 4096, S | CD);
-    this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + 4 * (VT_SYSTEM_ROWS + VT_LIGHT_ROWS + VT_GAS_BLOCK_ROWS) + VT_HII_ROWS * VT_HII_MAX), S | CD | CS);
+    this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + 4 * (VT_SYSTEM_ROWS + VT_LIGHT_ROWS + VT_GAS_BLOCK_ROWS) + VT_HII_ROWS * VT_HII_MAX + VT_SHELL_ROWS * 2 * SHELLS_MAX), S | CD | CS);
     this.hii = new VtHii(device, this.layout);
+    this.shells = new VtShells(device, this.layout);
     this.comp = buf('vt comp', 16 * VT_COMP_ROWS, U | CD);
     this.frame = buf('vt frame', VT_FRAME_BYTES, U | CD);
     this.stats = buf('vt stats', VT_STATS_BYTES, S | CD | CS);
@@ -179,6 +184,7 @@ export class VtHost {
       this.hii.ready,
       device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.lgLayout] }), compute: { module, entryPoint: 'light_groups' } }),
       device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.flLayout, this.layout] }), compute: { module, entryPoint: 'fill_light' } }),
+      this.shells.ready,
     ]).then(([, a, b]) => { this.lightGroupsPipe = a; this.fillLightPipe = b; });
   }
 
@@ -257,7 +263,9 @@ export class VtHost {
     const gasRow = lightRow + VT_LIGHT_ROWS * gals.length;
     const hiiRow = gasRow + VT_GAS_BLOCK_ROWS * gals.length;
     const hii = hiiScene(gals.map((g, i) => ({ ctx: g.ctx, kept: gas.layers[i]!.kept })), hiiRow);
-    const tables = new Float32Array(4 * hiiRow + hii.rows.length);
+    const shellRow = hiiRow + hii.rows.length / 4, shells = shellScene(gals.map(g => g.ctx), shellRow);
+    const tables = new Float32Array(4 * shellRow + shells.rows.length);
+    tables.set(shells.rows, 4 * shellRow);
     tables.set(hii.rows, 4 * hiiRow);
     const prims: VtPrimSource[][] = [];
     const content: VtContent[] = [];
@@ -300,7 +308,7 @@ export class VtHost {
         list.push({...q,centre:c,rows:q.rows!.map(r=>rotate(r).map(x=>x*scale)),params:[q.params![0]!*scale*scale,q.params![1]!,0,0],
           lo:c.map(x=>x-e) as V3,hi:c.map(x=>x+e) as V3});
       }
-      list.push(...hii.prims.filter(q => q.params![3] === i));
+      list.push(...hii.prims.filter(q => q.params![3] === i), ...shells.prims.filter(q => q.params![3] === i));
       prims.push(list);
       const rows=vtFillRows({ctx,ism:inp.ism,halo:{strength:vol[3]??0,centre:hc,agn:vol[39]??0,
         cone:[vol[24]??0,vol[25]??0,vol[26]??1,vol[27]??1],bound:hr},wisp:{frequency:.34,on:true}});
@@ -316,6 +324,7 @@ export class VtHost {
     const commit = () => {
       Q.writeBuffer(this.tables, 0, tables);
       this.hii.setScene(hii);
+      this.shells.setScene(shells);
       Q.writeBuffer(this.systems, 0, tree.systemBuffer() as Float32Array<ArrayBuffer>);
       Q.writeBuffer(this.stats, 0, new Uint32Array(4));
       for (const [i, b] of this.lgParams.entries()) {
@@ -402,8 +411,8 @@ export class VtHost {
       return sc.res.select(i,c,local,{frame,lightLevel:sc.content.length>1?0:VT_LIGHT_LEVEL});
     });
     this.upload(sc);
-    this.fills += this.hii.encode(enc, this.bindGroup()!, this.tables, sc.tree.systems.map(m =>
-      [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3), pix);
+    const local = sc.tree.systems.map(m => [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
+    this.fills += this.hii.encode(enc, this.bindGroup()!, this.tables, local, pix) + this.shells.encode(enc, this.bindGroup()!, this.tables, local, pix);
     const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;
     sc.pendingLight.push(...jobs.filter(j => j.kind === 2));
@@ -509,6 +518,7 @@ export class VtHost {
       { binding: B.gas, resource: (sc?.gas.maps ?? this.flatMaps).createView({ dimension: '2d-array' }) },
       { binding: B.gasSampler, resource: this.gasSampler },
       { binding: B.hii, resource: this.hii.atlas.createView({ dimension: '2d-array' }) }, { binding: B.stir, resource: this.hii.stir.createView({ dimension: '3d' }) },
+      { binding: B.shell, resource: this.shells.atlas.createView() },
     ] });
     if (sc) sc.bg = bg;
     return bg;
@@ -615,7 +625,7 @@ export class VtHost {
 
   destroy() {
     if (this.scene) this.destroyScene(this.scene);
-    this.hii.destroy();
+    this.hii.destroy(); this.shells.destroy();
     for (const b of [this.coloursAll, this.systems, this.nodes, this.prims, this.tables, this.comp, this.frame, this.stats, this.neb, this.nebFrame, this.dustIr, this.dustIrAll, ...this.lgParams, this.lightStaging]) b.destroy();
   }
 }

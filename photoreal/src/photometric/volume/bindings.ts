@@ -15,6 +15,8 @@ export const VT_BINDINGS = {
   hii: 24,
   /** Stirring of ionised gas (physics/nebular/stir.ts): periodic 64^3 displacement tile. */
   stir: 25,
+  /** Maps of remnants, pulsar nebulae and wind bubbles (remnant-march.wgsl). */
+  shell: 26,
 } as const;
 
 /** Atlas formats per channel group. C1 holds halo-only r16float; S2 is [M/H] (amendment A1). */

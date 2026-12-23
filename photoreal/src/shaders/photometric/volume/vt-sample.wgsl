@@ -57,6 +57,7 @@ struct VtPrimHits { n: u32, hit: array<VtPrimHit, 16> }
 const VT_PRIM_CLOUD: u32 = 1u;
 const VT_PRIM_CAVITY: u32 = 2u;
 const VT_PRIM_HII: u32 = 3u;
+const VT_PRIM_SHELL: u32 = 5u;
 const VT_PRIM_CLUSTER: u32 = 4u;
 
 // ------------------------------------------------------------ per-system GAMER host
