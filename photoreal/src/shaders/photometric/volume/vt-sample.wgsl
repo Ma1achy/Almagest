@@ -665,6 +665,8 @@ const VT_CALM: f32 = 0.81;
 // phi: vt_dust_field's pair.
 // The noise of the last sample's disc dust, for the shade it lies in (dv_step_light).
 var<private> vt_strand: f32 = 1.0;
+// The last sample's dust a unit length as it would be without the noise: how finely the next step is read (dv_reads).
+var<private> vt_smooth: f32 = 0.0;
 fn vt_phase_phi(phi: vec2f, calm: f32) -> vec4f { vt_strand = phi.x; return vec4f(phi.x, phi.x, mix(phi.x, phi.y, calm), phi.x); }
 
 // Share of the density noise the march's samplers keep (1 all, 0 its mean).
@@ -775,8 +777,10 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
     phi = mix(vec2f(1.0), vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
   }
   let s0 = vt_sech2(d, h.x);
-  let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi.x;
+  let disc = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w));
+  let ksum = dot(disc, vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi.x;
   let kd = (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
+  vt_smooth = (dot(disc, vec4f(1.0)) + gd.clumped * s0) * lw;
   var neb = vec3f(0.0);
   if ((mask & VT_NEB) != 0u) {
     let l3 = lw * lw * lw;
@@ -796,6 +800,7 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
 // GAMER footprint, and no 32-float private u_dust_field copy).
 fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mask: u32, pc: VtPageCache) -> VtMarchSample {
   var kd = 0.0;
+  var smooth_k = 0.0;
   var neb = vec3f(0.0);
   var bound = 1e30;
   for (var k = 0u; k < s_n; k++) {
@@ -847,8 +852,10 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
       phi = mix(vec2f(1.0), vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
-    let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi.x;
+    let disc = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w));
+    let ksum = dot(disc, vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi.x;
     kd += (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
+    smooth_k += (dot(disc, vec4f(1.0)) + gd.clumped * s0) * lw;
     if ((mask & VT_NEB) != 0u) {
       let l3 = lw * lw * lw;
       neb += vec3f(gd.young * vt_gauss(d, h.x) * l3, gd.dig * vt_expp(d, hs.dig) * l3, 0.0);
@@ -859,12 +866,14 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     }
   }
   vt_hint = vec3f(0.0, 1.0, bound);
+  vt_smooth = smooth_k;
   if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
   return VtMarchSample(kd, neb);
 }
 
 fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mask: u32, pc: VtPageCache) -> VtMarchSample {
   var kd = 0.0;
+  var smooth_k = 0.0;
   var neb = vec3f(0.0);
   var bound = 1e30;
   for (var k = 0u; k < s_n; k++) {
@@ -922,12 +931,14 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     let s0 = vt_sech2(d, h.x);
     let w_map = phi.x * (1.0 - cav.blend);
     let own = vt_phase_phi(phi, gd.calm) * (1.0 - cav.blend);
-    var ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), own) + gd.clumped * s0 * w_map;
+    let disc = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w));
+    var ksum = dot(disc, own) + gd.clumped * s0 * w_map;
     if (cav.blend > 0.0) {
       let lay = vt_solar_layer(cav, pl.z, h.w) * vt_phase_phi(detail, gd.calm);
       ksum += lay.x + lay.y + lay.z + lay.w;
     }
     kd += ksum * (cav.f * lw) + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
+    smooth_k += (dot(disc, vec4f(1.0)) + gd.clumped * s0) * (cav.f * lw);
     if ((mask & VT_NEB) != 0u) {
       let l3 = lw * lw * lw;
       neb += vec3f(gd.young * vt_gauss(d, h.x) * l3, gd.dig * vt_expp(d, hs.dig) * l3, 0.0);
@@ -940,6 +951,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     }
   }
   vt_hint = vec3f(0.0, 1.0, bound);
+  vt_smooth = smooth_k;
   if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
   return VtMarchSample(kd, neb);
 }

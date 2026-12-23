@@ -113,6 +113,8 @@ export const SPECTRA_SLICES = 32;
  * pixel block, rotated per texel by blue noise; then the march holds.
  */
 export const DV_ACC_FRAMES = 16;
+/** Share of the picture a dust read may carry, and most reads a step (dust-volume-march.wgsl dv_reads). */
+export const DV_READS = [.012, 64] as const;
 /**
  * Still frames before the running mean starts. A drag that updates the
  * camera every second or third display frame then shows frame 0 every
@@ -484,8 +486,9 @@ export class DustVolume {
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
       const b = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // cfg: the field filter as a fraction of the step (an eighth on the
-      // resolved first frame, a thirty-third on averaged frames); step scale 1.
-      device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1), j === 0 ? 0.12 : 0.03, 1, 0, 0));
+      // resolved first frame, a thirty-third on averaged frames); step scale 1;
+      // how often a step's dust is read.
+      device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1), j === 0 ? 0.12 : 0.03, 1, ...DV_READS));
       this.accBufs.push(b);
     }
     this.ensureHalf(64, 64);
@@ -613,13 +616,13 @@ export class DustVolume {
     this.ksPrepBg = null;
   }
 
-  private ksStripeBg(y0: number, rows: number): GPUBindGroup {
-    const key = `${y0}:${rows}`;
+  private ksStripeBg(y0: number, rows: number, width: number): GPUBindGroup {
+    const key = `${y0}:${rows}:${width}`;
     const hit = this.ksStripeBufs.get(key);
     if (hit) return hit.bg;
     const dev = this.device!;
     const buf = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    dev.queue.writeBuffer(buf, 0, Uint32Array.of(y0, rows, this.ksMaxTiles, this.halfW));
+    dev.queue.writeBuffer(buf, 0, Uint32Array.of(y0, rows, this.ksMaxTiles, width));
     const bg = dev.createBindGroup({
       layout: this.ksBandLayout!,
       entries: [{ binding: 0, resource: { buffer: buf } }, { binding: 1, resource: { buffer: this.ksWorkBuf! } }],
@@ -1188,6 +1191,53 @@ export class DustVolume {
     this.bandHeight = rows;
   }
 
+  /** The split kernels over rows [y0, y0 + rows) of a plane `width` wide. */
+  private ksMarch(p: GPUComputePassEncoder, mBg: GPUBindGroup, y0: number, rows: number, width: number, pipes?: Partial<typeof this.ksPipes>): void {
+    const kp = { ...this.ksPipes!, ...pipes };
+    if (!this.ksPrepBg) {
+      this.ksPrepBg = this.device!.createBindGroup({
+        layout: kp.prepScan.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: this.ksWorkBuf! } },
+          { binding: 1, resource: { buffer: this.ksIndirectBuf! } },
+        ],
+      });
+    }
+    const vBg = this.vt!.bindGroup()!;
+    const pBg = this.ksPrepBg;
+    const ind = this.ksIndirectBuf!;
+    const sStep = Math.max(this.ksStripeRows, 2);
+    for (let sy = 0; sy < rows; sy += sStep) {
+      const sRows = Math.min(sStep, rows - sy);
+      const sBg = this.ksStripeBg(y0 + sy, sRows, width);
+      const gx = Math.ceil(width / 16);
+      const gy = Math.ceil(sRows / 2);
+      p.setPipeline(kp.classify);
+      p.setBindGroup(0, mBg);
+      p.setBindGroup(1, vBg);
+      p.setBindGroup(2, sBg);
+      p.dispatchWorkgroups(gx, gy, 1);
+      p.setPipeline(kp.tail);
+      p.dispatchWorkgroups(Math.ceil(gx / 8), Math.ceil(gy / 16), 1);
+
+      p.setPipeline(kp.prepScan);
+      p.setBindGroup(0, pBg);
+      p.dispatchWorkgroups(1, 1, 1);
+
+      p.setBindGroup(0, mBg);
+      p.setBindGroup(1, vBg);
+      p.setBindGroup(2, sBg);
+      p.setPipeline(kp.light);
+      p.dispatchWorkgroupsIndirect(ind, 0);
+      p.setPipeline(kp.dense1);
+      p.dispatchWorkgroupsIndirect(ind, 16);
+      p.setPipeline(kp.denseN);
+      p.dispatchWorkgroupsIndirect(ind, 32);
+      p.setPipeline(kp.prim);
+      p.dispatchWorkgroupsIndirect(ind, 48);
+    }
+  }
+
   /**
    * One submit's march work: whole marches, or one row band of a march. The
    * first march carries the timestamps (begin on its first band, end on its
@@ -1223,50 +1273,7 @@ export class DustVolume {
         this.lightTable(p);
       }
       if (this.useKernels()) {
-        const kp = { ...this.ksPipes!, ...layers?.pipes };
-        if (!this.ksPrepBg) {
-          this.ksPrepBg = this.device!.createBindGroup({
-            layout: kp.prepScan.getBindGroupLayout(0),
-            entries: [
-              { binding: 0, resource: { buffer: this.ksWorkBuf! } },
-              { binding: 1, resource: { buffer: this.ksIndirectBuf! } },
-            ],
-          });
-        }
-        const mBg = layers?.bg ?? this.marchBgs[j]!;
-        const vBg = this.vt!.bindGroup()!;
-        const pBg = this.ksPrepBg;
-        const ind = this.ksIndirectBuf!;
-        const sStep = Math.max(this.ksStripeRows, 2);
-        for (let sy = 0; sy < rows; sy += sStep) {
-          const sRows = Math.min(sStep, rows - sy);
-          const sBg = this.ksStripeBg(y0 + sy, sRows);
-          const gx = Math.ceil(this.halfW / 16);
-          const gy = Math.ceil(sRows / 2);
-          p.setPipeline(kp.classify);
-          p.setBindGroup(0, mBg);
-          p.setBindGroup(1, vBg);
-          p.setBindGroup(2, sBg);
-          p.dispatchWorkgroups(gx, gy, 1);
-          p.setPipeline(kp.tail);
-          p.dispatchWorkgroups(Math.ceil(gx / 8), Math.ceil(gy / 16), 1);
-
-          p.setPipeline(kp.prepScan);
-          p.setBindGroup(0, pBg);
-          p.dispatchWorkgroups(1, 1, 1);
-
-          p.setBindGroup(0, mBg);
-          p.setBindGroup(1, vBg);
-          p.setBindGroup(2, sBg);
-          p.setPipeline(kp.light);
-          p.dispatchWorkgroupsIndirect(ind, 0);
-          p.setPipeline(kp.dense1);
-          p.dispatchWorkgroupsIndirect(ind, 16);
-          p.setPipeline(kp.denseN);
-          p.dispatchWorkgroupsIndirect(ind, 32);
-          p.setPipeline(kp.prim);
-          p.dispatchWorkgroupsIndirect(ind, 48);
-        }
+        this.ksMarch(p, layers?.bg ?? this.marchBgs[j]!, y0, rows, this.halfW, layers?.pipes);
       } else {
         p.setPipeline(this.marchPipe!);
         p.setBindGroup(0, this.marchBgs[j]!);

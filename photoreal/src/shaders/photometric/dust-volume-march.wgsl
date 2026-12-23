@@ -5,6 +5,7 @@
 // #import ./dust-volume-integrate.wgsl
 // #import ./stellar-field.wgsl
 // #import ./volume/vt-sample.wgsl
+// #import ./dust-reads.wgsl
 
 // Half-resolution front-to-back march. Dust, gas, scattered light and dust
 // IR are read through the VolumeSampler (volume/vt-sample.wgsl, group 1):
@@ -47,7 +48,8 @@
 // pass then resolves, or a frame for the reconstruction). cfg.x = the
 // field filter as a fraction of the step (0.12 on a resolved first frame,
 // 0.03 on frames that are averaged); cfg.y = step length scale (1 marches
-// every step; the reconstruction may take fewer samples).
+// every step; the reconstruction may take fewer samples); cfg.z and cfg.w = how
+// many times a step's dust is read (dv_reads).
 struct DvAcc {
   jit: vec4<f32>,
   cfg: vec4<f32>,
@@ -317,11 +319,14 @@ fn dv_cross_begin() {
 }
 fn dv_cross_level(j: u32) -> f32 { return dv_cross_first * pow(dv_cross_ratio, f32(j)); }
 // Hang guard (counted: step-cap hits are telemetry, never a correctness device).
-const DV_MAX_STEPS: u32 = 1024u;
+const DV_MAX_STEPS: u32 = 8192u; // dust reads
+const DV_MAX_GAP: u32 = 1024u;   // steps of starlight alone
 // A walk ends even where a place on the ray is not a number, which is never past the end: after so many spans, and after so many
 // calls of vt_next that found none in 256 tries.
 const DV_MAX_SPANS: u32 = 4096u;
 const DV_MAX_IDLE: u32 = 16u;
+// A ray that met one of these ends too early: counted beside those that ran out of reads.
+var<private> m_capped: bool = false;
 // A step cut short by a cell edge goes on in the next cell: 'left' is its
 // remaining length in ray t. Restarting there would put neighbouring rays on
 // one sampling pattern, which aliases against the tightly wound dust near the
@@ -329,6 +334,12 @@ const DV_MAX_IDLE: u32 = 16u;
 // remainder to the next step would be a jump that draws a visible edge.
 fn dv_plan(step_t: f32, left: f32) -> f32 {
   return select(step_t, clamp(left, 0.05 * step_t, step_t), left > 0.0);
+}
+// The reads of this ray's next step (dust-reads.wgsl). `smooth_k`: its dust a unit length without the noise, from the read before.
+fn dv_reads(smooth_k: f32, step_w: f32, fp: f32) -> u32 {
+  let k = l_ext();
+  let shows = l_hi(l_mul(k, l_attn(k, m_tau, 60.0))) * smooth_k * step_w * obs.flux_cfg.w;
+  return dust_reads(shows, step_w / max(fp, 1e-30), u_acc.cfg.z, u_acc.cfg.w);
 }
 
 // Least-opaque-band extinction rate of this ray (dv_termination_rate).
@@ -430,7 +441,7 @@ fn star_gap(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, 
   let gap_trans = m_trans;
   var j = l_zero();
   var t = begin;
-  for (var i = 0u; i < DV_MAX_STEPS && t < end; i++) {
+  for (var i = 0u; i < DV_MAX_GAP && t < end; i++) {
     let fp = max(t + obs.screen_cfg.z, 0.) * fp_rate;
     let step = max(2. * occ_grow(tau) * dv_level_w(eye+dir*t) / d_len, fp / d_len) * u_acc.cfg.y;
     sg_at(t);
@@ -655,9 +666,11 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
       loop {
         if (steps >= DV_MAX_STEPS || walked >= DV_MAX_SPANS || k_term * m_tau > term_tau) { break; }
         walked += 1u;
+        m_capped = m_capped || walked >= DV_MAX_SPANS;
         let span = vt_next(&cur, false);
         if (span.n == 0u) {
           idle += 1u;
+          m_capped = m_capped || idle >= DV_MAX_IDLE;
           if (span.t1 >= ray.t1 || idle >= DV_MAX_IDLE) { break; }
           continue;
         }
@@ -709,20 +722,31 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           vert = min(vert, m_sheet_step(j, vt_to_local(j, eye) + d * t, d, span_fp(ray, t) * vt_local_per_world(j)));
         }
         var hi = 0u;
-        var held = 0u;
+        var star_end = t;
         var j_star = l_zero();
         var star_i = sg_i;
         let inv_dlen = 1.0 / d_len;
+        var plan = 0.0;
+        var part = 0.0;
+        var t_step = t;
+        var reads = 0u; // still to do in this step
         while (t < t_end) {
           if (steps >= DV_MAX_STEPS) { break; }
           steps += 1u;
           let fp = span_fp(ray, t);
           let along = 1.4 * max(fp, dv_level_w(eye + dir * t));
           let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-          let plan = dv_plan(step_t, left);
-          sg_at(t);
-          let dt = min(min(plan, t_end - t), sg_room(t));
-          left = plan - dt;
+          if (reads == 0u) {
+            plan = dv_plan(step_t, left);
+            sg_at(t);
+            let whole = min(min(plan, t_end - t), sg_room(t));
+            left = plan - whole;
+            reads = dv_reads(vt_smooth, whole * d_len, fp);
+            part = whole / f32(reads);
+            t_step = t + whole;
+          }
+          reads -= 1u;
+          let dt = select(part, max(t_step - t, 0.0), reads == 0u);
           while (hi < np && mhits.hit[hi].t < t + dt) {
             m_interval(mhits.hit[hi].t, mhits.hit[hi].t, mhits.hit[hi].val * dust_on, dv_hit_light(mhits.hit[hi], stars_on), mhits.hit[hi].t, true, 1.0);
             hi += 1u;
@@ -737,13 +761,13 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           let kd = ms.kd;
           var add = l_zero();
           var stars = l_zero();
-          if (DV_SEGMENTED && star_i != sg_i) { held = 0u; star_i = sg_i; } // a segment keeps its own light
-          if (stars_on && held == 0u) {
+          if (DV_SEGMENTED && star_i != sg_i) { star_end = t; star_i = sg_i; } // a segment keeps its own light
+          if (stars_on && t >= star_end - 1e-3 * dt) {
             let dg = min(min(plan + step_t * f32(KS_STAR_STEPS - 1u), t_end - t), sg_room(t));
             let tg = t + m_jit * dg;
             j_star = star_emis(eye + dir * tg, max(fp, u_acc.cfg.x * dg * d_len));
+            star_end = t + dg;
           }
-          held = select(held + 1u, 0u, held + 1u == KS_STAR_STEPS);
           if (stars_on) { stars = j_star; add = (stars + dv_gas_light(ms.neb)) * step_w + m_glow(&mhits, t + dt); }
           if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_step_light(tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
@@ -808,7 +832,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     let near = obs.reserved0.z - obs.screen_cfg.z;
     dv_ref = near;
     let steps = m_march(xp, near, 1e20);
-    if (steps >= DV_MAX_STEPS && (vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.overlap_drop, 0x10000u); }
+    if ((steps >= DV_MAX_STEPS || m_capped) && (vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.overlap_drop, 0x10000u); }
     // The deposit and the light rows are per unit source area.
     emis_scale = obs.flux_cfg.y / (m_dlen * m_dlen * m_dlen);
     m_emis *= emis_scale;
@@ -1125,7 +1149,7 @@ fn ks_write_output(gid: vec2<u32>, tile_wg: u32, li: u32, steps: u32, g: KsGeom)
     }
     m_tau = deep;
   }
-  if (steps >= DV_MAX_STEPS && (vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.overlap_drop, 0x10000u); }
+  if ((steps >= DV_MAX_STEPS || m_capped) && (vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.overlap_drop, 0x10000u); }
   let emis_scale = obs.flux_cfg.y / (g.d_len * g.d_len * g.d_len);
   m_emis *= emis_scale;
   let last_cx = select(m_start, ks_cross_r(tile_wg, li, max(m_k, 1u) - 1u), m_k > 0u);
@@ -1230,7 +1254,7 @@ fn ks_star_gap_outer(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, t
   let inv_dlen = 1.0 / d_len;
   var j = l_zero();
   var t = begin;
-  for (var i = 0u; i < DV_MAX_STEPS && t < end; i++) {
+  for (var i = 0u; i < DV_MAX_GAP && t < end; i++) {
     var seg_end = end;
     var in_box = false;
     var next_enter = end;
@@ -1856,9 +1880,11 @@ fn ks_light(
     loop {
       if (steps >= DV_MAX_STEPS || walked >= DV_MAX_SPANS || g.k_term * m_tau > g.term_tau) { break; }
       walked += 1u;
+      m_capped = m_capped || walked >= DV_MAX_SPANS;
       let span = vt_next(&cur, false);
       if (span.n == 0u) {
         idle += 1u;
+        m_capped = m_capped || idle >= DV_MAX_IDLE;
         if (span.t1 >= ray.t1 || idle >= DV_MAX_IDLE) { break; }
         continue;
       }
@@ -2014,15 +2040,26 @@ fn ks_dense1(
       var star = KsStar(l_zero(), t);
       let fade = ks_fade(tile_id);
       var gas = 0.0;
+      var plan = 0.0;
+      var part = 0.0;
+      var t_step = t;
+      var reads = 0u; // still to do in this step
       while (t < s_t1) {
         if (steps >= DV_MAX_STEPS) { break; }
         steps += 1u;
         let fp = max(g.fp0 + g.fp_rate * t, 0.0);
         let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
         let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-        let plan = dv_plan(step_t, left);
-        let dt = min(plan, s_t1 - t);
-        left = plan - dt;
+        if (reads == 0u) {
+          plan = dv_plan(step_t, left);
+          let whole = min(plan, s_t1 - t);
+          left = plan - whole;
+          reads = dv_reads(vt_smooth, whole * g.d_len, fp);
+          part = whole / f32(reads);
+          t_step = t + whole;
+        }
+        reads -= 1u;
+        let dt = select(part, max(t_step - t, 0.0), reads == 0u);
         let tm = t + g.jit_x * dt;
         let step_w = dt * g.d_len;
         let fpg = max(fp, u_acc.cfg.x * step_w);
@@ -2084,9 +2121,11 @@ fn ks_denseN(
   loop {
     if (steps >= DV_MAX_STEPS || walked >= DV_MAX_SPANS || g.k_term * m_tau > g.term_tau) { break; }
     walked += 1u;
+    m_capped = m_capped || walked >= DV_MAX_SPANS;
     let span = vt_next(&cur, false);
     if (span.n == 0u) {
       idle += 1u;
+      m_capped = m_capped || idle >= DV_MAX_IDLE;
       if (span.t1 >= ray.t1 || idle >= DV_MAX_IDLE) { break; }
       continue;
     }
@@ -2131,15 +2170,26 @@ fn ks_denseN(
     var star = KsStar(l_zero(), t);
     let fade = ks_fade(tile_id);
     var gas = 0.0;
+    var plan = 0.0;
+    var part = 0.0;
+    var t_step = t;
+    var reads = 0u; // still to do in this step
     while (t < t_end) {
       if (steps >= DV_MAX_STEPS) { break; }
       steps += 1u;
       let fp = max(g.fp0 + g.fp_rate * t, 0.0);
       let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
       let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-      let plan = dv_plan(step_t, left);
-      let dt = min(plan, t_end - t);
-      left = plan - dt;
+      if (reads == 0u) {
+        plan = dv_plan(step_t, left);
+        let whole = min(plan, t_end - t);
+        left = plan - whole;
+        reads = dv_reads(vt_smooth, whole * g.d_len, fp);
+        part = whole / f32(reads);
+        t_step = t + whole;
+      }
+      reads -= 1u;
+      let dt = select(part, max(t_step - t, 0.0), reads == 0u);
       let tm = t + g.jit_x * dt;
       let step_w = dt * g.d_len;
       let fpg = max(fp, u_acc.cfg.x * step_w);
@@ -2199,9 +2249,11 @@ fn ks_prim(
   loop {
     if (steps >= DV_MAX_STEPS || walked >= DV_MAX_SPANS || g.k_term * m_tau > g.term_tau) { break; }
     walked += 1u;
+    m_capped = m_capped || walked >= DV_MAX_SPANS;
     let span = vt_next(&cur, false);
     if (span.n == 0u) {
       idle += 1u;
+      m_capped = m_capped || idle >= DV_MAX_IDLE;
       if (span.t1 >= ray.t1 || idle >= DV_MAX_IDLE) { break; }
       continue;
     }
@@ -2253,15 +2305,26 @@ fn ks_prim(
     var star = KsStar(l_zero(), t);
     let fade = ks_fade(tile_id);
     var gas = 0.0;
+    var plan = 0.0;
+    var part = 0.0;
+    var t_step = t;
+    var reads = 0u; // still to do in this step
     while (t < t_end) {
       if (steps >= DV_MAX_STEPS) { break; }
       steps += 1u;
       let fp = span_fp(ray, t);
       let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
       let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-      let plan = dv_plan(step_t, left);
-      let dt = min(plan, t_end - t);
-      left = plan - dt;
+      if (reads == 0u) {
+        plan = dv_plan(step_t, left);
+        let whole = min(plan, t_end - t);
+        left = plan - whole;
+        reads = dv_reads(vt_smooth, whole * g.d_len, fp);
+        part = whole / f32(reads);
+        t_step = t + whole;
+      }
+      reads -= 1u;
+      let dt = select(part, max(t_step - t, 0.0), reads == 0u);
       while (hi < np && mhits.hit[hi].t < t + dt) {
         ks_interval(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].t, mhits.hit[hi].val * dust_on, dv_hit_light(mhits.hit[hi], g.stars_on), mhits.hit[hi].t);
         hi += 1u;
