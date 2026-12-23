@@ -1,5 +1,5 @@
 // One lit region of the real scene, ready to draw: its gas, front map and crafted pieces.
-import { EYE_HA_BANDS, CONE_XYZ } from '../../../src/photometric/physics/cones';
+import { EYE_BANDS, EYE_HA_BANDS, CONE_XYZ } from '../../../src/photometric/physics/cones';
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateProceduralSplats } from '../../../src/photometric/procedural';
@@ -47,7 +47,7 @@ export function scene(seed?: number) {
   const st = defaultSessionState(256, 256), params = seed === undefined ? st.params : { ...st.params, seed };
   const ctx = generateProceduralSplats(params).structureCtx, gas = ctx.gas!, pc = 1000 * gas.kpcPerUnit;
   // Through the eye's cones with the extra hydrogen exposure, as the Signature look sees it.
-  const obs = { ...st.obs, redshiftZ: 0, look: 'signature' as const, showAtRest: true, bandIds: EYE_HA_BANDS },
+  const obs = { ...st.obs, redshiftZ: 0, look: 'signature' as const, showAtRest: true, bandIds: process.env.HYDROGEN === '1' ? EYE_BANDS : EYE_HA_BANDS },
     // Clusters are born by this field, so the pictures use it too (docs/objects/crafted-gas.md, "Shear").
     dust = sceneDust(ctx), field = fastField(dust, (dust as { turn?: ShearFn }).turn);
   // The share of their gas the disc can give the clouds, as the renderer finds it.
