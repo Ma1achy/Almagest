@@ -101,3 +101,5 @@ export function billowBlock(): Int8Array {
   }
   return o;
 }
+/** Stand-in for a body without air: the same tables, empty. */
+export function airless(radius: number): AirData { return { raw: new Float32Array(16), radius, top: 1e-3, offsets: new Uint32Array(20), sun: new Uint16Array(SUN[0] * SUN[1] * 4), mean: new Uint16Array(MEAN[0] * MEAN[1] * 4), phase: new Uint16Array(PHASE * 8), look: new Float32Array(16 + 256) }; }
