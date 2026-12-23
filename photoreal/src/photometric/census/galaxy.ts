@@ -380,7 +380,8 @@ export function galaxy(ask: Ask): Galaxy {
   const disturbed = Math.max(shaken(last, 0.6), shaken(next, 0.45));
   const disc = bt < 0.7, uBar = uniform(n, 11);
   const barChance = LAW.barTop * settled * smooth(8.6, 10.6, logM) ** 0.7 * (1 - 0.55 * share) * (1 - 0.6 * bt) * (1 - 0.8 * disturbed) * smooth(-1, 13, now);
-  const bar = disc && uBar < barChance ? 0.35 + 0.6 * (1 - uBar / Math.max(1e-6, barChance)) : 0;
+  // small and restless discs only manage weak ones
+  const bar = disc && uBar < barChance ? (0.35 + 0.6 * (1 - uBar / Math.max(1e-6, barChance))) * (0.3 + 0.7 * smooth(8.8, 10, logM)) * (1 - 0.75 * clumpy) : 0;
   const armed = disc && dead < 0.5 && settled > 0.4 && logM > 8.8 && uniform(n, 12) < smooth(8.8, 10.1, logM) * smooth(0.35, 0.75, settled) * Math.max(0.12, 1 - 1.3 * clumpy);
   const a = uniform(n, 13), arms = !armed ? 0 : a < 0.62 + 0.1 * Number(disturbed > 0.2) ? 2 : a < 0.8 ? 3 : a < 0.92 ? 4 : a < 0.96 ? 1 : 5;
   const u = v200(haloNow, zh) * 1.25;

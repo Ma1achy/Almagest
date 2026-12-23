@@ -9,15 +9,19 @@ const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromi
 try {
   const page = await browser.newPage({ viewport: { width: +px, height: +px } });
   page.setDefaultTimeout(900000); page.on('pageerror', e => console.log(String(e)));
-  await page.goto(server.url + 'headless.html'); await page.waitForFunction(() => window.__galaxySession);
+  await page.goto(server.url + 'headless.html?scenario=spiral'); await page.waitForFunction(() => window.__galaxySession);
   fs.mkdirSync(out, { recursive: true });
   for (const g of list) {
     const t = Date.now();
     const state = await page.evaluate(async p => {
       const s = window.__galaxySession; s.setScene({ params: p }); s.setCamera({ inclDeg: 55, azDeg: 20, zoom: 0.9 });
-      let still = 0;
-      for (let i = 0; i < 30 && still < 3; i++) { await new Promise(requestAnimationFrame); still = s.telemetry().dustAccumulating ? 0 : still + 1; }
-      return { drawn: s.state().params.starFormationRate };
+      let still = 0, drawn = 0;
+      const submit = GPUQueue.prototype.submit; GPUQueue.prototype.submit = function (...a) { drawn++; window.queue = this; return submit.apply(this, a); };
+      const from = performance.now();
+      // no telemetry before the first frame, which takes about a minute here
+      while (still < 3 && performance.now() - from < 280000) { await new Promise(requestAnimationFrame); if (window.queue) await window.queue.onSubmittedWorkDone(); const t = s.telemetry(); still = !t || t.dustAccumulating || performance.now() - from < 60000 ? 0 : still + 1; }
+      GPUQueue.prototype.submit = submit;
+      return { submits: drawn, rate: s.state().params.starFormationRate };
     }, g.params);
     await page.locator('#galaxy-canvas').screenshot({ path: path.join(out, g.name + '.png') });
     console.log(g.name, `${((Date.now() - t) / 1000).toFixed(0)} s`, JSON.stringify(state));
