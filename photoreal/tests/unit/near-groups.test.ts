@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { SCENARIO_BY_ID } from '../../src/photometric/presets';
 import { faintest, NearGroups, nearInput, NearStars, NEAR_CAP, keep, memberPlace, pictureLimit, pointShare, wholeSky, type NearView } from '../../src/photometric/subsystems/near-groups';
@@ -9,6 +9,9 @@ import { bandLight, drawnShares, K_R } from '../../src/photometric/subsystems/ne
 import { compileBandLut } from '../../src/photometric/spectra';
 import { makeDefaultObs } from '../../src/session/defaults';
 const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+
+// These tests hold the thread for a minute; vitest gives up on a worker that does not answer in between.
+afterEach(() => new Promise<void>((done) => { setTimeout(done); }));
 
 it('gives the points the light the field gives up, from any place', () => {
   const ctx = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params).structureCtx, k = keep();
@@ -185,7 +188,8 @@ it('shows the same star from anywhere, and lets none pop', () => {
   const deep = near.list({ eye: sun, ahead: [-1, 0, 0], half: .01, limit: 18 });
   console.log(`telescope: limit ${deep.limit}, ${deep.count} stars`);
   expect(near.lost).toBe(0);
-  expect(pictureLimit(4.76 ** 2, 1e-20)).toBeCloseTo(16, 5);
+  // A pixel ten times finer has a hundredth of the sky, so five magnitudes more, whatever the limit is.
+  expect(pictureLimit(4.76 ** 2, 1e-20)).toBeCloseTo(wholeSky(sun).limit + 5, 5);
 }, 120000);
 
 it('takes from the glow what the points bring, band by band', () => {
