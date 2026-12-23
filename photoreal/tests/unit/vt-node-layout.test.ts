@@ -46,6 +46,18 @@ describe('VolumeSampler v1 layout', () => {
     const phys = struct('VtPhys').members.map(m => m.name);
     expect(phys).toEqual(['p', 'sys', 'kappa', 'kappa_clumped', 'kappa_halo', 's2', 'phi', 'mass', 'mh', 'neb']);
   });
+  test('every row of the system block has one owner', () => {
+    // Rows each part takes. Two branches once both took row 169, and git merged them without a conflict.
+    const size: Record<keyof typeof VtSysRow, number> = { field: 8, shear: 4, misc: 1, gas: 1, misc2: 1, halo: 1, neb: 1, gasRows: 128,
+      comps: VT_COMP_ROWS_SYS * VT_MAX_COMP, bands: VT_BAND_ROWS, anchor: VT_ANCHOR_ROWS };
+    const owner = Array.from({ length: VT_SYSTEM_ROWS }, () => [] as string[]);
+    for (const [name, first] of Object.entries(VtSysRow)) for (let i = 0; i < size[name as keyof typeof VtSysRow]; i++) owner[first + i]!.push(name);
+    expect(owner.flatMap((names, row) => names.length === 1 ? [] : [`${row}: ${names.join(' and ') || 'nobody'}`])).toEqual([]);
+    // The shader's constants for the same rows lie in the same parts.
+    const parts = { NEB: 'neb', GAS: 'gasRows', COMP: 'comps', BANDS: 'bands', ANCHOR: 'anchor', CELL: 'anchor' };
+    const rows = [...traverse.matchAll(/const VT_SYS_(\w+): u32 = (\d+)u;/g)].map(m => [m[1]!, owner[Number(m[2])]![0]]);
+    expect(Object.fromEntries(rows)).toEqual(parts);
+  });
   test('bindings and constants', () => {
     const bound = new Map<string, number>();
     for (const v of [...reflect.storage, ...reflect.uniforms, ...reflect.textures, ...reflect.samplers]) {

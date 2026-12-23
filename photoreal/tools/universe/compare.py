@@ -5,7 +5,8 @@
 
 Linear images are put on 8 bits with one curve a channel, fixed by the REFERENCE image (black at its 1 % level, white at its
 99.7 % level, asinh between, sRGB), so a change of light cannot be metered away. The finished PNG is compared as it is.
-A pixel counts by its worst channel. Sheets: reference, new, and grey + 30 x (new - reference).
+A pixel counts by its worst channel. `detail` is the energy of the new image over the reference's at two sizes, 1 to 4 and 4 to 16
+pixels, on the same curve: below 1 means softer. Noise of another seed leaves it at 1. Sheets: reference, new, and grey + 30 x (new - reference).
 """
 import argparse, json, re, sys
 from pathlib import Path
@@ -29,6 +30,20 @@ def compare(a, b):
     return {'over1': float((d > 1).mean()), 'over2': float((d > 2).mean()), 'worst': int(d[y, x]), 'at': [int(x), int(y)]}
 
 
+def blur(x, s):
+    k = np.exp(-.5 * (np.arange(-3 * s, 3 * s + 1) / s) ** 2); k /= k.sum()
+    for axis in (0, 1):
+        pad = [(0, 0)] * x.ndim; pad[axis] = (3 * s, 3 * s); y = np.pad(x, pad, mode='reflect')
+        x = sum(w * np.take(y, range(i, i + x.shape[axis]), axis) for i, w in enumerate(k))
+    return x
+
+
+def detail(a, b):
+    def energy(x):
+        x4 = blur(x, 4); return ((x - x4) ** 2).mean(), ((x4 - blur(x, 16)) ** 2).mean()
+    return [float(y / x) if x else None for x, y in zip(energy(a.mean(2)), energy(b.mean(2)))]
+
+
 def linear(folder, meta, band):
     im = meta['images'][band]
     c, h, w = im['shape']
@@ -41,7 +56,7 @@ def main():
     o = p.parse_args(); rows = []; missing = []
     if o.seeds == bool(o.new): p.error('give NEW, or --seeds')
     metas = [json.loads(f.read_text()) for f in sorted(o.ref.glob('*.json'))]
-    print(f"{'view':34}{'band':13}{'>1 level':>9}{'>2':>9}{'worst':>6}  at           light new/ref, by channel")
+    print(f"{'view':34}{'band':13}{'>1 level':>9}{'>2':>9}{'worst':>6}  at           detail 1-4, 4-16 px; light new/ref, by channel")
     for m in metas:
         if not re.search(o.only, m['id']) or (o.seeds and m['seed'] != 1): continue
         folder = o.ref if o.seeds else o.new
@@ -64,10 +79,10 @@ def main():
                 f = [curve(x) for x in ra]
                 a, b = (np.stack([g(x) for g, x in zip(f, im)], 2) for im in (ra, rb))
             if a.shape != b.shape: sys.exit(f"{m['id']}.{band}: {a.shape} against {b.shape}")
-            row |= compare(a, b); rows.append(row)
+            row |= compare(a, b); row['detail'] = detail(a, b); rows.append(row)
             note = ''.join(f'  {k.upper()} {row[k]}' for k in ('bad', 'blank') if any(row.get(k, ()))) + ('  identical' if row.get('same') else '')
             print(f"{row['view']:34}{band:13}{100*row['over1']:8.3f}%{100*row['over2']:8.3f}%{row['worst']:6d}  {str(tuple(row['at'])):13}"
-                  + ' '.join('-' if v is None else f'{v:.5f}' for v in row.get('light', [])) + note)
+                  + ' '.join('-' if v is None else f'{v:.4f}' for v in row['detail']) + ' ; ' + ' '.join('-' if v is None else f'{v:.5f}' for v in row.get('light', [])) + note)
             if o.sheets:
                 o.sheets.mkdir(parents=True, exist_ok=True)
                 h, w = a.shape[:2]; sheet = Image.new('RGB', (3 * w, h))
