@@ -11,16 +11,20 @@ GOLD = np.array([1., .62, .16])
 
 class Zoom:
     """One line of sight. `start`, `end`: field heights in radians."""
-    def exposure(self, fov, W=320, H=180): img, gas = self.light(fov, W, H); return meter(img, gas, self.level)
+    def exposure(self, fov, W=320, H=180): img, gas = self.shown(fov, W, H); return meter(img, gas, self.level)
     level = .24
+    def marks(self, fov, W, H): return ()
     def words(self, fov): return self.name, ''
+    def shown(self, fov, W, H):
+        """As a photographer prints it: half of the darkest sky in the picture is taken off as black, everywhere the same. The linear files keep it."""
+        img, gas = self.light(fov, W, H); b = .55 * np.percentile(gas.reshape(-1, 3)[::7], 2, axis=0); return np.maximum(img - b, 0), np.maximum(gas - b, 0)
 
 
 class Nebula(Zoom):
     """The night sky, a nebula 381 pc off, a wisp of it, a star on its near side, the star's face, a flare."""
     name, start, end = 'the Milky Way from home', 1.2, 7e-13
     def __init__(self, pages, own):
-        self.sky = Sky(pages + '/a', len(glob.glob(pages + '/a_*.gas.f32')), SCENE, K); self.D = 380.698 * PC; self.R = .945 * R_SUN; self.al = self.R / self.D
+        self.sky = Sky(pages + '/a', len(glob.glob(pages + '/a_*.gas.f32')), SCENE, K, floor=.0105 / 456); self.D = 380.698 * PC; self.R = .945 * R_SUN; self.al = self.R / self.D
         d = [np.load(f) for f in sorted(glob.glob(own + '/s_*.npz'))]; self.vis = [(float(q['high']), np.nan_to_num(q['vis'].astype('f4'))) for q in d]; g = [np.nan_to_num(q['gold']) for q in d]; w = np.percentile(g[2], 99.); self.gold = [(float(q['high']), (x[..., None] / w * GOLD).astype('f4')) for q, x in zip(d, g)]
         # light of a star of absolute G 5.27, 5633 K, seen through the dust in front: its face then has its true surface brightness
         self.flux = 1e-6 * 10**(.4 * (4.67 - 5.27)) / (380.698 / SCENE)**2 * np.array([1.05, 1., .93]) * .80; self.face = self.flux / (np.pi * self.al**2 * .80)
@@ -53,10 +57,17 @@ class Planet(Zoom):
         for f in sorted(glob.glob(own + '/p_*.lin')):
             h = np.fromfile(f, '<u4', 2); q.append((float(open(f + '.high').read()), np.fromfile(f, '<f4', offset=8).reshape(h[1], h[0], 6)))
         # planet-air's light is cd/m2 under its own star's 1.27e5 lux: brought to this sky's unit by the star's light at the planet
-        E = self.flux * (3.62 * PC / (1.03 * AU))**2; k = E.mean() / 1.27e5; self.pages = [(a, np.concatenate([p[..., :3] * k, p[..., 3:]], -1).astype('f4')) for a, p in sorted(q, key=lambda t: -t[0])]
+        E = self.flux * (3.62 * PC / (1.03 * AU))**2; k = E.mean() / 1.27e5; self.pages = [(a, np.concatenate([p[..., :3] * k, p[..., 3:].mean(-1, keepdims=True)], -1).astype('f4')) for a, p in sorted(q, key=lambda t: -t[0])]
         ph = np.radians(48.); self.off = self.a * np.sin(ph) * np.array([np.sin(np.radians(120.)), np.cos(np.radians(120.))])                # where the star stands from its planet
-        self.others = [(.65, .4, 200.), (1.75, 1.9, 60.), (2.61, 2.6, 310.), (4.56, .3, 100.), (8.89, 1.2, 255.)]
+        self.others = [('first', .65, 200.), ('third', 1.75, 60.), ('fourth', 2.61, 310.), ('fifth, a giant', 4.56, 100.), ('sixth, a giant', 8.89, 255.)]       # au (address.ts); angles chosen
         self.point = E / np.pi * .3 * .55 * np.pi * self.al**2
+    def marks(self, fov, W, H):
+        """Where the planets are while their star drowns them."""
+        px = 2 * np.tan(fov / 2) / H; s = np.array([W / 2 + self.off[0] / px, H / 2 - self.off[1] / px])
+        if fov > 6e-5 or fov < 1.5e-8: return ()
+        r = [(W / 2, H / 2, 'second planet')]
+        for t, a, w in self.others: w = np.radians(w); q = a * AU / self.D / px * np.array([np.cos(w), .62 * np.sin(w)]); r.append((s[0] + q[0], s[1] + q[1], t))
+        return r
     def light(self, fov, W, H):
         gas = self.sky.gas(fov, W, H)[..., :3].astype('f8'); st, _ = self.sky.stars(fov, W, H); img = gas + st; h = 2 * np.tan(fov / 2); px = h / H; sx, sy = W / 2 + self.off[0] / px, H / 2 - self.off[1] / px; r = self.rs / px
         if r < 1:
@@ -72,7 +83,7 @@ class Planet(Zoom):
         if fov > .3: return 'The night sky from home', 'toward the plane of the galaxy'
         if fov > 2e-5: return 'Star 14.468.-227.-9.8', 'Sun-like, 5,881 K, 3.62 pc away'
         if high > 300: return 'Its planets', 'the star drowns them in a real camera'
-        if high > 1.5: return 'Its third planet', 'one Earth radius, in morning light'
+        if high > 1.5: return 'Its second planet', 'one Earth radius, in morning light'
         if high > .12: return 'Clouds, sea and land', ''
         return 'A coast', ''
 
@@ -105,7 +116,7 @@ def real(z, fov, W, H, img, gas):
 
 
 def still(z, fov, out, W=1600, H=900):
-    img, gas = z.light(fov, W, H); e = meter(img, gas, z.level); a = Image.fromarray(develop(img, e)); t, n = z.words(fov); hud(a, fov, z.D, t, n)
+    img, gas = z.shown(fov, W, H); e = meter(img, gas, z.level); a = Image.fromarray(develop(img, e)); t, n = z.words(fov); hud(a, fov, z.D, t, n, marks=z.marks(fov, W, H))
     q, w = real(z, fov, W, H, img, gas); b = q if q is not img else img; eb = e * .45 if fov > .2 else min(meter(b, cv2.GaussianBlur(b, (0, 0), 3), z.level), e * 40); r = Image.fromarray(develop(b, eb)); d = ImageDraw.Draw(r); d.text((24, 20), f'the same field, {w}', font=font(24, True), fill=(255, 255, 255)); o = Image.new('RGB', (2 * W + 8, H), (255, 255, 255)); o.paste(a, (0, 0)); o.paste(r, (W + 8, 0)); o.save(out + '.png'); a.save(out + '-alone.png'); np.save(out + '.npy', img.astype('f2') if img.max() < 6e4 else img.astype('f4')); print(out, f'{fov:.3g}', 'exposure', e, flush=True)
 
 
@@ -122,7 +133,7 @@ def film(z, n, part, parts, out, W=1280, H=720):
     for i in range(part, n, parts):
         p = f'{out}/{i:04d}.png'
         if os.path.exists(p): continue
-        x = f[i]; img, gas = z.light(x, W, H); E = np.exp(np.interp(np.log(x), g[::-1], e[::-1])); a = Image.fromarray(develop(img, E, seed=i)); hud(a, x, z.D, *z.words(x)); q, w = real(z, x, W, H, img, gas); s = cv2.resize(q.astype('f4'), (320, 180), interpolation=cv2.INTER_AREA); r = Image.fromarray(develop(s, E * .45 if x > .2 else min(meter(s, cv2.GaussianBlur(s, (0, 0), 1), z.level), E * 40), seed=i)); d = ImageDraw.Draw(a, 'RGBA'); d.rectangle((W - 341, H - 201, W - 20, H - 20), fill=(235, 235, 235, 200)); a.paste(r, (W - 340, H - 200)); d.text((W - 338, H - 222), w, font=font(13), fill=(235, 238, 244, 230)); a.save(p)
+        x = f[i]; img, gas = z.shown(x, W, H); E = np.exp(np.interp(np.log(x), g[::-1], e[::-1])); a = Image.fromarray(develop(img, E, seed=i)); hud(a, x, z.D, *z.words(x), marks=z.marks(x, W, H)); q, w = real(z, x, W, H, img, gas); s = cv2.resize(q.astype('f4'), (320, 180), interpolation=cv2.INTER_AREA); r = Image.fromarray(develop(s, E * .45 if x > .2 else min(meter(s, cv2.GaussianBlur(s, (0, 0), 1), z.level), E * 40), seed=i)); d = ImageDraw.Draw(a, 'RGBA'); d.rectangle((W - 341, H - 201, W - 20, H - 20), fill=(235, 235, 235, 200)); a.paste(r, (W - 340, H - 200)); d.text((W - 338, H - 222), w, font=font(13), fill=(235, 238, 244, 230)); a.save(p)
 
 
 if __name__ == '__main__':

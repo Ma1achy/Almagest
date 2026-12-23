@@ -26,13 +26,17 @@ def resample(img, scale, W, H):
 
 
 class Page:
-    def __init__(self, base):
+    def __init__(self, base, floor=0.):
         q = {}
         for l in open(base + '.txt'):
             k, *v = l.split()
             if k != 'map': q[k] = [float(x) for x in v]
         self.fov = q['fov'][0]; W, H = (int(x) for x in q['size']); sub = int(q['sub'][0]); self.w, self.h = -(-W // sub), -(-H // sub)
-        self.gas = np.fromfile(base + '.gas.f32', 'f4').reshape(self.h, self.w, 4); self.tau = np.memmap(base + '.tau.f32', 'f4', 'r', shape=(self.h, self.w, KN))
+        self.gas = np.fromfile(base + '.gas.f32', 'f4').reshape(self.h, self.w, 4);
+        # below the gas model's finest grain the light is smooth: what is finer in a page is the scatter of its rays, and is averaged over a third of that grain
+        sig = floor / 3 / (2 * np.tan(self.fov / 2) / self.h)
+        if sig > .4: self.gas = cv2.GaussianBlur(self.gas, (0, 0), sig, borderType=cv2.BORDER_REPLICATE)
+        self.tau = np.memmap(base + '.tau.f32', 'f4', 'r', shape=(self.h, self.w, KN))
         s = np.fromfile(base + ('.wide.f32' if os.path.exists(base + '.wide.f32') else '.stars.f32'), 'f4').reshape(-1, 7); fw, rt, up = (np.array(q[k]) for k in ('fwd', 'right', 'up')); d = s[:, :3].astype('f8'); r = np.linalg.norm(d, axis=1); z = d @ fw; ok = z > 0; s, d, r, z = s[ok], d[ok], r[ok], z[ok]
         self.x, self.y, self.flux, self.r, self.kind = d @ rt / z, d @ up / z, s[:, 3:6].astype('f8'), r, s[:, 6]; self.k = 2 * np.tan(self.fov / 2)          # tangent plane; k = its height
         keep = (np.abs(self.y) < 1.05 * self.k) & (np.abs(self.x) < 1.05 * self.k * W / H); self.x, self.y, self.flux, self.r = self.x[keep], self.y[keep], self.flux[keep], self.r[keep]
@@ -40,26 +44,29 @@ class Page:
 
 class Sky:
     """Pages of one sight line. `pc`: parsecs a scene unit. `own`: angle within which a listed star is the target itself."""
-    def __init__(self, stem, n, pc, k_ext, own=3e-7):
-        self.stem, self.n, self.pc, self.k_ext, self.own, self.held = stem, n, pc, np.array(k_ext), own, {}
+    def __init__(self, stem, n, pc, k_ext, own=3e-7, floor=0.):
+        self.floor = floor; self.stem, self.n, self.pc, self.k_ext, self.own, self.held = stem, n, pc, np.array(k_ext), own, {}
     def page(self, k):
         k = min(max(k, 0), self.n - 1)
         if k not in self.held:
-            if len(self.held) > 3: self.held.pop(next(iter(self.held)))
-            self.held[k] = Page(f'{self.stem}_{k:02d}')
+            if len(self.held) > 4: self.held.pop(next(q for q in self.held if q))       # page 0 gives the scale to all and stays
+            self.held[k] = Page(f'{self.stem}_{k:02d}', self.floor)
+        if k: self.held[k] = self.held.pop(k)                                             # last used, last out
         return self.held[k]
+    def octave(self, fov): x = np.log2(self.page(0).fov / fov); k = int(np.floor(x + 1e-9)); return (k, max(x - k, 0.)) if k < self.n - 1 else (self.n - 1, 0.)
     def gas(self, fov, W, H):
-        """Light without stars: the page of the octave, and the next one where it reaches, joined over a tenth of its width."""
-        x = np.log2(self.page(0).fov / fov); k = int(np.floor(x + 1e-9)); K = 2 * np.tan(fov / 2); a = self.page(k); o = resample(a.gas, K / H / (a.k / a.h), W, H)
-        if k + 1 < self.n:
-            b = self.page(k + 1); q = resample(b.gas, K / H / (b.k / b.h), W, H); rx, ry = b.k * W / H / (K * W / H) * W / 2, b.k / K * H / 2
-            X = np.abs(np.arange(W) + .5 - W / 2); Y = np.abs(np.arange(H) + .5 - H / 2); m = smooth(0, .1, 1 - np.maximum(X[None] / rx, Y[:, None] / ry))[..., None]; o = o * (1 - m) + q * m
+        """Light without stars, between the page of the octave and the next. A deeper page draws more of the light as stars, and those lists reach over the whole
+        picture; so where the next page ends, the first one is dimmed by the share of light that has become stars, measured where both are there."""
+        k, f = self.octave(fov); K = 2 * np.tan(fov / 2); a = self.page(k); o = resample(a.gas, K / H / (a.k / a.h), W, H)
+        if f > 0:
+            b = self.page(k + 1); q = resample(b.gas, K / H / (b.k / b.h), W, H); X = np.abs(np.arange(W) + .5 - W / 2) / (b.k / K * H / 2 * b.w / b.h); Y = np.abs(np.arange(H) + .5 - H / 2) / (b.k / K * H / 2)
+            i = np.ix_(Y < 1, X < 1); r = np.clip(np.median((q[i] / np.maximum(o[i], 1e-30)).reshape(-1, 4), 0), .2, 1.); m = (smooth(0, .3, 1 - X)[None] * smooth(0, .3, 1 - Y)[:, None])[..., None]; o = o * (1 - f) + f * (o * r * (1 - m) + q * m)
         return o
     def stars(self, fov, W, H, sigma=.62, scale=1.):
         """Point stars behind the dust in front of each. Between two pages' flux limits their lists are blended as their smooth light is."""
-        x = np.log2(self.page(0).fov / fov); k = int(np.floor(x + 1e-9)); f = x - k; K = 2 * np.tan(fov / 2); px = K / H; out = np.zeros((H, W, 3)); n = 0
+        k, f = self.octave(fov); K = 2 * np.tan(fov / 2); px = K / H; out = np.zeros((H, W, 3)); n = 0
         for j, w in ((k, 1 - f), (k + 1, f)):
-            if w <= 0 or (j >= self.n and k >= self.n): continue
+            if w <= 0: continue
             p = self.page(j); X, Y = p.x / px + W / 2, H / 2 - p.y / px; own = np.hypot(p.x, p.y) < self.own; ok = (X > -4) & (Y > -4) & (X < W + 4) & (Y < H + 4) & ~own; X, Y, F, r = X[ok], Y[ok], p.flux[ok], p.r[ok]
             if not len(X): continue
             tp = p if j == k or f >= 1 else self.page(k)                      # the wider page knows the dust all over the picture
@@ -131,7 +138,7 @@ def angle(a):
     return f'{a:.1e} rad'
 def length(m):
     for u, s in ((' kpc', 1e3 * PC), (' pc', PC), (' au', 1.495978707e11), (' million km', 1e9), (' km', 1e3), (' m', 1)):
-        if m >= (.1 if u == ' au' else .5 if u == ' pc' else 1) * s: return f'{float(f"{m / s:.3g}"):,.10g}{u}'
+        if m >= (.5 if u == ' pc' else 1) * s: return f'{float(f"{m / s:.3g}"):,.10g}{u}'
     return f'{m:.2g} m'
 def nice(x): e = 10**np.floor(np.log10(x)); return max(q for q in (1, 2, 5) if q * e <= x) * e
 def bar(d_m, k, width):
@@ -139,13 +146,16 @@ def bar(d_m, k, width):
     for u in (1e3 * PC, PC, 1.495978707e11, 1e9, 1e3, 1):
         if width * k >= u: n = nice(width * k / u) * u; return n, n / k
     return width * k, width
-def hud(im, fov, D_m, title, note='', scale=1.):
+def hud(im, fov, D_m, title, note='', scale=1., marks=()):
     """What it is, how wide, and the telescope it would take: 1.22 lambda / pixel at 550 nm for two pixels to be told apart."""
     W, H = im.size; d = ImageDraw.Draw(im, 'RGBA'); s = H / 720 * scale; f, g = font(int(19 * s), True), font(int(14 * s)); x, y = int(24 * s), int(20 * s); sh = lambda p, t, ft, c: (d.text((p[0] + 1, p[1] + 1), t, font=ft, fill=(0, 0, 0, 190)), d.text(p, t, font=ft, fill=c))
     sh((x, y), title, f, (255, 255, 255, 235)); px = 2 * np.tan(fov / 2) / H; ap = 1.22 * 5.5e-7 / (2 * px)
     a = ('the naked eye' if ap < .006 else f'{ap * 1000:.0f} mm' if ap < 1 else f'{ap:.3g} m' if ap < 1000 else f'{float(f"{ap / 1e3:.3g}"):,.10g} km' if ap < 1e9 else f'{ap / 1.495978707e11:.2g} au')
     sh((x, y + int(28 * s)), f'field {angle(fov * W / H)} wide   aperture for this detail: {a}', g, (225, 232, 240, 220))
     if note: sh((x, y + int(48 * s)), note, g, (200, 212, 226, 210))
+    for X, Y, t in marks:
+        r = 9 * s
+        if r < X < W - r and r < Y < H - r: d.ellipse((X - r, Y - r, X + r, Y + r), outline=(150, 200, 255, 170), width=max(1, int(1.4 * s))); sh((X + 1.5 * r, Y - r), t, g, (170, 208, 255, 210))
     n, L = bar(D_m, D_m * px, 170 * s)
     if fov < .3: yb = H - int(28 * s); d.line((x, yb, x + L, yb), fill=(255, 255, 255, 220), width=max(1, int(2 * s))); sh((x, yb - int(22 * s)), length(n), g, (240, 240, 240, 230))
     return im
