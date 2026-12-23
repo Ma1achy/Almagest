@@ -24,6 +24,9 @@
 // transmittance at its own depth. Depths are axial (view z) relative to the
 // rebased origin (u = t - shift, obs.screen_cfg.z), so they keep f32
 // precision for a distant eye exactly as the raster's own axial offsets do.
+// World points here are offsets from that origin, in scene axes: the eye is
+// at (or, for a distant eye, projected onto) zero, and no galaxy coordinate
+// passes through f32 (docs/nested-frames.md).
 
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<uniform> clips: array<DustClip,4>;
@@ -84,7 +87,6 @@ struct DvAcc {
 // Axial range [a0, a1] from the eye that the slices span: the near plane (or
 // the nearest corner of any system's box) to the farthest corner.
 fn dv_froxel_range() -> vec2f {
-  let pan = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
   let fwd = -vec3f(obs.inv_cam_r0.z, obs.inv_cam_r1.z, obs.inv_cam_r2.z);
   let shift = obs.screen_cfg.z;
   var lo = 1e30;
@@ -93,7 +95,7 @@ fn dv_froxel_range() -> vec2f {
     let sy = vt_systems[s];
     for (var c = 0u; c < 8u; c++) {
       let l = select(sy.aabb_lo.xyz, sy.aabb_hi.xyz, vec3<bool>((c & 1u) != 0u, (c & 2u) != 0u, (c & 4u) != 0u));
-      let a = dot(sy.view_from_local * vec4f(l, 1.0) - pan, fwd) + shift;
+      let a = dot(sy.view_from_local * vec4f(l, 1.0), fwd) + shift;
       lo = min(lo, a);
       hi = max(hi, a);
     }
@@ -154,9 +156,8 @@ fn light_froxel(@builtin(global_invocation_id) g: vec3<u32>) {
   let d_len = length(d_v);
   let dir = vec3f(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
   let shift = obs.screen_cfg.z;
-  let pan = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
   let o_v = vec3f(d_v.xy * shift, 0.0);
-  let eye = pan + vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
+  let eye = vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
   let r = dv_froxel_range();
   let a = r.x * pow(r.y / r.x, (f32(g.z) + 0.5) / f32(dims.z));
   let p = eye + dir * (a - shift);
@@ -215,7 +216,7 @@ fn star_emis(p: vec3f, fp: f32) -> Light {
   var j=l_zero();
   for(var i=0u;i<u32(clips[0].cfg.z);i++){
     stellar_sys=i;
-    let q=local_position(i,p);
+    let q=view_position(i,p);
     let lw=length(clips[i].lv[0].xyz);
     if(all(abs(q)<=vec3f(clips[i].cfg.w))){j+=star_local(q,fp*lw)*lw*lw*lw;}
   }
@@ -263,7 +264,7 @@ fn occ_grow(tau: f32) -> f32 { return clamp(0.25 * exp(occ_k * tau), 1., 4.); }
 fn dv_level_w(p:vec3f)->f32{
   var w=1e20;
   for(var i=0u;i<u32(clips[0].cfg.z);i++){
-    w=min(w,local_level(i,local_position(i,p))/length(clips[i].lv[0].xyz));
+    w=min(w,local_level(i,view_position(i,p))/length(clips[i].lv[0].xyz));
   }
   return w;
 }
@@ -493,9 +494,8 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     let d_len = length(d_v);
     let dir = vec3<f32>(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
     let shift = obs.screen_cfg.z;
-    let pan = vec3<f32>(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
     let o_v = vec3<f32>(d_v.xy * shift, 0.0);
-    let eye = pan + vec3<f32>(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
+    let eye = vec3<f32>(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
     m_eye = eye;
     m_dir = dir;
     m_dlen = d_len;
@@ -516,7 +516,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     m_cursor=1e20;
     m_far=-1e20;
     for(var i=0u;i<u32(clips[0].cfg.z);i++){
-      let a=local_position(i,eye);
+      let a=view_position(i,eye);
       let u=vec3f(dot(dir,clips[i].lv[0].xyz),dot(dir,clips[i].lv[1].xyz),dot(dir,clips[i].lv[2].xyz));
       let di=1./select(u,vec3f(1e-12),abs(u)<vec3f(1e-12));
       let lo=(-clips[i].cfg.w-a)*di;
@@ -581,7 +581,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           m_emis += star_gap(eye, dir, d_len, m_cursor, min(span.t0, m_far), m_tau, jit.x);
         }
         m_cursor = max(m_cursor, min(span.t1, m_far));
-        let pc = vt_make_page_cache(page);
+        let pc = vt_make_page_cache(span.sys[0], page);
         let s_n = span.n;
         let s_sys = vec4u(span.sys[0], span.sys[1], span.sys[2], span.sys[3]);
         let s_node = vec4u(span.node[0], span.node[1], span.node[2], span.node[3]);
@@ -812,9 +812,8 @@ fn ks_ray_geom_basic(gid: vec2<u32>) -> KsGeom {
   let d_len = length(d_v);
   let dir = vec3f(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
   let shift = obs.screen_cfg.z;
-  let pan = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
   let o_v = vec3f(d_v.xy * shift, 0.0);
-  let eye = pan + vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
+  let eye = vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
   let near = obs.reserved0.z - shift;
   let column = obs.counts_pad.z == 2u && (obs.counts_pad.w & 0x100u) != 0u;
   let k_term = dv_termination_rate(l_ext(), column);
@@ -851,7 +850,7 @@ fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
   m_cursor = 1e20;
   m_far = -1e20;
   for (var i = 0u; i < u32(clips[0].cfg.z); i++) {
-    let a = local_position(i, g.eye);
+    let a = view_position(i, g.eye);
     let u = vec3f(dot(g.dir, clips[i].lv[0].xyz), dot(g.dir, clips[i].lv[1].xyz), dot(g.dir, clips[i].lv[2].xyz));
     let di = 1.0 / select(u, vec3f(1e-12), abs(u) < vec3f(1e-12));
     let lo = (-clips[i].cfg.w - a) * di;
@@ -1090,7 +1089,7 @@ fn ks_star_gap_outer(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, t
   var gt0 = vec4f(1.0);
   var gt1 = vec4f(0.0);
   for (var g = 0u; g < n_gal; g++) {
-    let a = local_position(g, eye);
+    let a = view_position(g, eye);
     let u = vec3f(dot(dir, clips[g].lv[0].xyz), dot(dir, clips[g].lv[1].xyz), dot(dir, clips[g].lv[2].xyz));
     let di = 1.0 / select(u, vec3f(1e-12), abs(u) < vec3f(1e-12));
     let lo = (-clips[g].cfg.w - a) * di;
@@ -1136,8 +1135,8 @@ fn ks_star_gap_outer(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, t
       for (var g = 0u; g < n_gal; g++) {
         if (!(t >= gt0[g] && t < gt1[g])) { continue; }
         if (clips[g].spheroid.w > 0.0) { continue; }
-        let qt = local_position(g, eye + dir * t);
-        let qe = local_position(g, eye + dir * seg_end);
+        let qt = view_position(g, eye + dir * t);
+        let qe = view_position(g, eye + dir * seg_end);
         let ug = vec3f(dot(dir, clips[g].lv[0].xyz), dot(dir, clips[g].lv[1].xyz), dot(dir, clips[g].lv[2].xyz));
         let h = max(0.01, clips[g].disc.w);
         let r_max = max(length(qt.xy), length(qe.xy));
@@ -1509,7 +1508,7 @@ fn ks_classify(
       var c_cur = 1e20;
       var c_far = -1e20;
       for (var i = 0u; i < u32(clips[0].cfg.z); i++) {
-        let a = local_position(i, g.eye);
+        let a = view_position(i, g.eye);
         let u = vec3f(dot(g.dir, clips[i].lv[0].xyz), dot(g.dir, clips[i].lv[1].xyz), dot(g.dir, clips[i].lv[2].xyz));
         let di = 1.0 / select(u, vec3f(1e-12), abs(u) < vec3f(1e-12));
         let lo = (-clips[i].cfg.w - a) * di;
@@ -1889,7 +1888,7 @@ fn ks_dense1(
         m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, min(s_t0, m_far), m_tau, g.jit_x);
       }
       m_cursor = max(m_cursor, min(s_t1, m_far));
-      let pc = vt_make_page_cache(page);
+      let pc = vt_make_page_cache(sys, page);
       var t = s_t0;
       vt_sys_row = vt_systems[sys].tables.x;
       var vert = m_sheet_step(sys, ol + dl * t, dl, max(g.fp0 + g.fp_rate * t, 0.0) * lw);
@@ -2000,7 +1999,7 @@ fn ks_denseN(
       m_emis += ks_star_gap_outer(g.eye, g.dir, g.d_len, m_cursor, min(span.t0, m_far), m_tau, g.jit_x);
     }
     m_cursor = max(m_cursor, min(span.t1, m_far));
-    let pc = vt_make_page_cache(page);
+    let pc = vt_make_page_cache(span.sys[0], page);
     let s_n = span.n;
     let s_sys = vec4u(span.sys[0], span.sys[1], span.sys[2], span.sys[3]);
     let s_node = vec4u(span.node[0], span.node[1], span.node[2], span.node[3]);
@@ -2125,7 +2124,7 @@ fn ks_prim(
       m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, min(span.t0, m_far), m_tau, g.jit_x);
     }
     m_cursor = max(m_cursor, min(span.t1, m_far));
-    let pc = vt_make_page_cache(page);
+    let pc = vt_make_page_cache(span.sys[0], page);
     let s_n = span.n;
     let s_sys = vec4u(span.sys[0], span.sys[1], span.sys[2], span.sys[3]);
     let s_node = vec4u(span.node[0], span.node[1], span.node[2], span.node[3]);

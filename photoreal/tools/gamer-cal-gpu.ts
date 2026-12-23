@@ -65,7 +65,7 @@ fn cascade(world: vec3f, footprint: f32) -> f32 {
       let k = 4u * b + j; let ak = u_dust_field.amp[b][j]; tot += ak * ak;
       let w = gamer_resolve(fp * max(frame.w, scale.w) * frequency);
       unres += (1.0 - w * w) * ak * ak;
-      if (w > 0.0) { sum += w * ak * gamer_noise(GAMER_ROT[k] * (q * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz); }
+      if (w > 0.0) { sum += w * ak * gamer_noise(vec3i(0), GAMER_ROT[k] * (q * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz); }
       frequency *= scale.y * GAMER_LAC[k];
     }
     let sig = sqrt(tot) * 0.27;
@@ -81,7 +81,9 @@ struct Cal { a: vec4f, b: vec4f, c: vec4f }
 @group(0) @binding(1) var<uniform> cal: Cal;
 @group(0) @binding(2) var<storage, read> table: array<f32>;
 @group(0) @binding(3) var<storage, read_write> col: array<f32>;
-fn dust_shear(r: f32) -> vec2f { return dust_log_spiral_shear(r); }
+fn dust_shear(r: f32, dr: f32) -> vec2f { return dust_log_spiral_shear(r); }
+// Anchored at the galaxy centre: points are galaxy coordinates.
+fn dust_anchor(i: u32) -> vec4f { return select(vec4f(0.0), vec4f(1.0, 0.0, 0.0, 15.0), i == 1u); }
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
 ${FNS}
 // cal.a: (alpha, floor, pix, sub); cal.b: (x0, y0, zslice z, zweight); cal.c: (n, footprint, cascade, d)
@@ -107,7 +109,9 @@ struct Cal { a: vec4f, b: vec4f, c: vec4f }
 @group(0) @binding(1) var<uniform> cal: Cal;
 @group(0) @binding(2) var<storage, read> table: array<f32>;
 @group(0) @binding(3) var<storage, read_write> col: array<f32>;
-fn dust_shear(r: f32) -> vec2f { return dust_log_spiral_shear(r); }
+fn dust_shear(r: f32, dr: f32) -> vec2f { return dust_log_spiral_shear(r); }
+// Anchored at the galaxy centre: points are galaxy coordinates.
+fn dust_anchor(i: u32) -> vec4f { return select(vec4f(0.0), vec4f(1.0, 0.0, 0.0, 15.0), i == 1u); }
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
 ${FNS}
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) gid: vec3u) {

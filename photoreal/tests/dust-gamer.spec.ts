@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { defaultDustFieldParams, dustField, dustFieldUniform } from '../src/photometric/physics/dust/field';
+import { dustAnchor } from '../src/photometric/physics/dust/anchor';
 import { GAMER_DEFAULTS, LUT_N, LUT_NA, gamerPhi, gamerSum } from '../src/photometric/physics/dust/gamer';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -19,7 +20,10 @@ const HOST = `
 @group(0) @binding(2) var s_dust_tile: sampler;
 @group(0) @binding(3) var<storage, read> probe_in: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> probe_out: array<vec4f>;
-fn dust_shear(r: f32) -> vec2f { return dust_log_spiral_shear(r); }
+fn dust_shear(r: f32, dr: f32) -> vec2f { return dust_log_spiral_shear(r); }
+// Anchored at the galaxy centre: probe points are galaxy coordinates.
+@group(0) @binding(5) var<storage, read> anchor: array<vec4f>;
+fn dust_anchor(i: u32) -> vec4f { return anchor[i]; }
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return textureSampleLevel(t_dust_tile, s_dust_tile, uvw, lod); }
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) gid: vec3u) {
   let i = gid.x;
@@ -47,7 +51,7 @@ test('GAMER dust field matches its CPU twin on the GPU', async ({ page }) => {
     pts.set([(r() - 0.5) * 4, (r() - 0.5) * 4, (r() - 0.5) * 0.3, 10 ** (-6 + 5.5 * r())], 4 * i);
   }
   await page.goto('/');
-  const out: number[] = await page.evaluate(async ({ code, uniform, pts, lut, n, nz }) => {
+  const out: number[] = await page.evaluate(async ({ code, uniform, anchor, pts, lut, n, nz }) => {
     const adapter = await navigator.gpu.requestAdapter();
     const device = await adapter!.requestDevice();
     const module = device.createShaderModule({ code });
@@ -62,6 +66,7 @@ test('GAMER dust field matches its CPU twin on the GPU', async ({ page }) => {
     };
     const ubuf = buf(new Float32Array(uniform), GPUBufferUsage.UNIFORM);
     const inp = buf(new Float32Array(pts), GPUBufferUsage.STORAGE);
+    const rows = buf(new Float32Array(new Uint32Array(anchor).buffer), GPUBufferUsage.STORAGE);
     const outb = device.createBuffer({ size: 48 * n, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const read = device.createBuffer({ size: 48 * n, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const tex = device.createTexture({ size: [n0(), n0(), nz], dimension: '3d', format: 'r16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
@@ -71,6 +76,7 @@ test('GAMER dust field matches its CPU twin on the GPU', async ({ page }) => {
     const bind = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: ubuf } }, { binding: 1, resource: tex.createView() }, { binding: 2, resource: sampler },
       { binding: 3, resource: { buffer: inp } }, { binding: 4, resource: { buffer: outb } },
+      { binding: 5, resource: { buffer: rows } },
     ] });
     const enc = device.createCommandEncoder();
     const pass = enc.beginComputePass();
@@ -79,7 +85,8 @@ test('GAMER dust field matches its CPU twin on the GPU', async ({ page }) => {
     device.queue.submit([enc.finish()]);
     await read.mapAsync(GPUMapMode.READ);
     return Array.from(new Float32Array(read.getMappedRange()));
-  }, { code: FIELD + HOST, uniform: Array.from(dustFieldUniform(P, GAMER_DEFAULTS)), pts: Array.from(pts), lut: Array.from(LUT), n, nz: LUT_NA });
+  }, { code: FIELD + HOST, uniform: Array.from(dustFieldUniform(P, GAMER_DEFAULTS)),
+    anchor: Array.from(new Uint32Array(dustAnchor(dustFieldUniform(P, GAMER_DEFAULTS), null, [0, 0, 0]).buffer)), pts: Array.from(pts), lut: Array.from(LUT), n, nz: LUT_NA });
 
   expect(LUT.length).toBe(2 * LUT_N * LUT_N * LUT_NA);
   const dz: number[] = [], dsu: number[] = [], dphi: number[] = [];

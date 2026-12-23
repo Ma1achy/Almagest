@@ -8,12 +8,18 @@
 @group(0) @binding(1) var<uniform> u_dust_comp: DustComposition;
 @group(0) @binding(2) var t_dust_tile: texture_3d<f32>;
 @group(0) @binding(3) var s_dust_tile: sampler;
-// xyz world, w footprint; output x density, y R_V, zw unused.
+// xyz offset from the origin, w footprint; output x density, y R_V, zw unused.
 @group(0) @binding(4) var<storage, read> probe_in: array<vec4f>;
 @group(0) @binding(5) var<storage, read_write> probe_out: array<vec4f>;
 
-fn dust_shear(r: f32) -> vec2f {
+fn dust_shear(r: f32, dr: f32) -> vec2f {
   return dust_log_spiral_shear(r);
+}
+
+// The origin's anchor rows (physics/dust/anchor.ts); at the centre, probe points are galaxy coordinates.
+@group(0) @binding(6) var<storage, read> probe_anchor: array<vec4f>;
+fn dust_anchor(i: u32) -> vec4f {
+  return probe_anchor[i];
 }
 
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f {

@@ -25,7 +25,7 @@ struct ArmRow {
   shock: vec4f,
 }
 struct DustClip {
-  lv: array<vec4<f32>, 6>, // xyz = minimum corner (galaxy frame), w = xy voxel size
+  lv: array<vec4<f32>, 6>, // w = xy voxel size; xyz = [0..2] scene to galaxy axes, [3] galaxy centre, [4] centre less the camera origin
   cfg: vec4<f32>,          // x = levels, y = enabled, z = emission on (1) or off (0), w unused
   bar: vec4f,
   bulge: vec4f,
@@ -65,7 +65,10 @@ fn dv_coords(l: u32, p: vec3f, stars: bool) -> vec3f {
 }
 
 var<private> stellar_sys:u32;
-fn local_position(i:u32, p:vec3f)->vec3f{
- let d=p-clips[i].lv[3].xyz;
+// A catalogue point (scene frame) in galaxy i's frame.
+fn local_position(i:u32, p:vec3f)->vec3f{ return clip_axes(i,p-clips[i].lv[3].xyz); }
+// The same for an offset from the camera origin, as the march's points are.
+fn view_position(i:u32, p:vec3f)->vec3f{ return clip_axes(i,p-clips[i].lv[4].xyz); }
+fn clip_axes(i:u32, d:vec3f)->vec3f{
  return vec3f(dot(d,clips[i].lv[0].xyz),dot(d,clips[i].lv[1].xyz),dot(d,clips[i].lv[2].xyz));
 }

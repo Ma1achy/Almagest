@@ -29,14 +29,15 @@ fn gas_map(i: vec2i) -> vec4f { return textureLoad(t_map, i, 0); }
 fn gas_aux(i: vec2i) -> vec4f { return textureLoad(t_aux, i, 0); }
 fn gas_cloud(i: i32) -> vec4f { return r_clouds[i]; }
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return textureSampleLevel(t_lut, s_lut, uvw, lod); }
-fn dust_shear(r: f32) -> vec2f {
+// Anchored at the galaxy centre (vt-reference.ts adds dust_anchor): rays are in galaxy coordinates.
+fn dust_shear(r: f32, dr: f32) -> vec2f {
   let cfg = r_cfg[4];
   let u = clamp(15. * sqrt(r / max(cfg.y, 1e-6)), 0., 15.);
   let i = min(u32(u), 14u);
   let j = i + 1u;
   let a = r_cfg[i / 4u][i % 4u];
   let b = r_cfg[j / 4u][j % 4u];
-  return vec2f(cfg.x * mix(a, b, u - f32(i)), .5 * u * abs(b - a));
+  return vec2f(cfg.x * (mix(a, b, u - f32(i)) - r_cfg[0].x), .5 * u * abs(b - a));
 }
 
 // dust-volume-common.wgsl dv_cavity with the live clip.cav rows.

@@ -7,6 +7,8 @@
 import refSrc from './vt-reference.wgsl?raw';
 import fieldSrc from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import densitySrc from '../../src/shaders/photometric/dust-density.wgsl?raw';
+import { dustAnchor } from '../../src/photometric/physics/dust/anchor';
+import { anchorWgsl } from '../unit/anchor-wgsl';
 import { LUT_N, LUT_NA } from '../../src/photometric/physics/dust/gamer';
 import { galacticDirection } from '../../src/photometric/milky-way';
 
@@ -50,7 +52,9 @@ export function referenceCfg(inp: ReferenceInputs) {
 }
 
 export async function createReference(device: GPUDevice, inp: ReferenceInputs) {
-  const code = [fieldSrc, densitySrc, refSrc].map(strip).join('\n');
+  const cfg0 = referenceCfg(inp);
+  const anchor = dustAnchor(inp.field, { knots: cfg0.subarray(0, 16), winding: cfg0[16]!, maxR: cfg0[17]! }, [0, 0, 0]);
+  const code = [fieldSrc, densitySrc, refSrc].map(strip).join('\n') + anchorWgsl(anchor);
   const module = device.createShaderModule({ code, label: 'vt-reference' });
   const info = await module.getCompilationInfo();
   const errors = info.messages.filter(m => m.type === 'error').map(m => `${m.lineNum}: ${m.message}`);

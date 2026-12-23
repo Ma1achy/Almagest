@@ -9,6 +9,11 @@
 // declares it). The host must not declare u_dust_field, dust_tile or
 // dust_shear: the sampler owns GAMER per system.
 //
+// Origin: world points are offsets from the camera origin (cameraFrame's
+// origin; volume/host.ts setOrigin). vt_dir_to_local of a point is its offset
+// in the system's axes, small near the camera and precise there; vt_to_local
+// adds the origin's own f32 position. Noise and brick texels take the
+// offset, smooth fields (maps, heights, halo) the position.
 // Units: camera-relative world coordinates in; VtPhys densities per world
 // unit (kappa: tau_V per world unit; neb.xy: normalized H II and DIG profiles per
 // world unit^3, multiplied by the projected catalogue sums in neb_emit3).
@@ -81,15 +86,28 @@ fn dust_tile(uvw: vec3f, lod: f32) -> vec4f {
   return textureSampleLevel(t_gamer_lut, s_vt, uvw, lod);
 }
 
-// Differential-rotation backtrace (angle, strain) at radius r: 16 nodes in sqrt R.
-fn dust_shear(r: f32) -> vec2f {
+fn dust_anchor(i: u32) -> vec4f { return vt_tables[vt_sys_row + VT_SYS_ANCHOR + i]; }
+
+// Differential-rotation backtrace (angle less the origin's, strain) at radius
+// r: 16 nodes in sqrt R. Near the origin the angle comes from du and the
+// distance to the knot between, never from two table angles.
+fn dust_shear(r: f32, dr: f32) -> vec2f {
   let cfg = vt_tables[vt_sys_row + 12u];
   let u = clamp(15. * sqrt(r / max(cfg.y, 1e-6)), 0., 15.);
   let i = min(u32(u), 14u);
   let j = i + 1u;
   let a = vt_tables[vt_sys_row + 8u + i / 4u][i % 4u];
   let b = vt_tables[vt_sys_row + 8u + j / 4u][j % 4u];
-  return vec2f(cfg.x * mix(a, b, u - f32(i)), .5 * u * abs(b - a));
+  let at = dust_anchor(1u);
+  let seg = dust_anchor(2u);
+  let du = min(225. / max(cfg.y, 1e-6) * (dr + seg.x) / max(u + at.z, 1e-30), at.w);
+  let i0 = u32(seg.y);
+  let k = i + select(0u, 1u, i < i0);
+  let same = i == i0;
+  let angle = select(dust_anchor(3u + k / 4u)[k % 4u], 0., same);
+  // The knot less u0, from the side the origin's distance to it was taken on.
+  let knot = select(select(f32(k) - seg.y - seg.z, f32(k) - seg.y - 1. + seg.w, k > i0), 0., same);
+  return vec2f(cfg.x * (angle + (b - a) * (du - knot)), .5 * u * abs(b - a));
 }
 
 // ------------------------------------------------------------ reconstruction kernels (4.2)
@@ -550,7 +568,7 @@ struct VtPageCache {
   inv_e: f32,
   base: vec3f,
   scale: f32,
-  step: vec3f,
+  step: vec3f,   // lo is an offset from the origin
   level_ok: i32, // vt_node_level(page), or 0x7FFFFFFF if direct fast path disabled
 }
 struct VtMarchHit { t: f32, val: f32 } // a cloud's column (tau_V), at closest approach
@@ -559,7 +577,7 @@ struct VtMarchHit { t: f32, val: f32 } // a cloud's column (tau_V), at closest a
 struct VtMarchGlow { t: f32, rate: f32, val: f32, tag: u32, at: f32 }
 struct VtMarchHits { n: u32, hit: array<VtMarchHit, 16>, glows: u32, glow: array<VtMarchGlow, 16> }
 
-fn vt_make_page_cache(page: VtNode) -> VtPageCache {
+fn vt_make_page_cache(sys: u32, page: VtNode) -> VtPageCache {
   let w = page.dust;
   let slot = w & VT_SLOT_MASK;
   let direct_ok = page.child == 0u && (w & VT_RESIDENT) != 0u && slot != VT_NO_SLOT;
@@ -576,7 +594,7 @@ fn vt_make_page_cache(page: VtNode) -> VtPageCache {
   let inv_dims = 1.0 / vec3f(dims);
   let base = (vec3f(o) + vec3f(1.0, 1.0, 1.0 + f32(sub * VT_FLAT_STORED_Z))) * inv_dims;
   let step = vec3f(VT_INTERIOR, VT_INTERIOR, select(VT_INTERIOR, 0.25 * VT_INTERIOR, flat)) * inv_dims;
-  return VtPageCache(vec3f(page.cell.xyz) * e, 1.0 / e, base, page.scale_dust, step, lev);
+  return VtPageCache(vt_box_rel(sys, page), 1.0 / e, base, page.scale_dust, step, lev);
 }
 
 // The span's clouds (t-ordered) and the clusters whose light it crosses.
@@ -621,7 +639,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
       let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
       let fine = max(fp, 0.02 * s_big);
       let coarse = max(fine, min(2.0 * s_big, q.params.y));
-      let pair = dust_pair(pl, vec2f(fine, coarse));
+      let pair = dust_pair(vt_dir_to_local(sys, ray.o) + ts * dl, vec2f(fine, coarse));
       let detail = pair.x / max(pair.y, 1e-3);
       let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
       var j = (*hits).n;
@@ -641,42 +659,35 @@ var<private> vt_noise: f32 = 1.0;
 
 // Single-footprint GAMER field reading directly from vt_tables[sys_row] without
 // keeping the 32-float u_dust_field struct in per-thread private registers.
-// Uses the exact same dust_shear, gamer_resolve, gamer_noise, gamer_phi physics.
-fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
+// Uses the exact same dust_frame_at, gamer_resolve, dust_octave, gamer_phi physics.
+// rel: offset from the origin in the system's axes (sys_row is vt_sys_row).
+fn vt_dust_field(sys_row: u32, rel: vec3f, footprint: f32) -> f32 {
   if (vt_tables[sys_row + 1u].x == 0.0) { return 1.0; }
   let scale = vt_tables[sys_row];
-  let phase = vt_tables[sys_row + 2u].xyz;
   let gamer_y = vt_tables[sys_row + 7u].y;
-  let sh = dust_shear(length(world.xy)) * scale.z;
-  let c = cos(sh.x);
-  let s = sin(sh.x);
-  let stretch = max(0.5 * (abs(sh.y) + sqrt(4.0 + sh.y * sh.y)), scale.w);
-  let q = vec3f(c * world.x - s * world.y, s * world.x + c * world.y, world.z * scale.w) / scale.x;
-  let fp = max(footprint, 0.0) / scale.x;
+  let q = dust_frame_at(rel, scale);
+  let width = max(footprint, 0.0) * q.w;
   var phi = 1.0;
-  var f0 = 1.0;
   for (var b = 0u; b < 4u; b++) {
-    if (scale.y >= 1.04 && fp * stretch * f0 >= 0.5) { break; }
+    if (scale.y >= 1.04 && width * dust_anchor(DUST_ANCHOR_OCTAVES + 8u * b).w >= 0.5) { break; }
     let amp_b = vt_tables[sys_row + 3u + b];
     var sum = 0.0;
     var unresolved = 0.0;
-    var frequency = f0;
     var resolved = false;
     for (var j = 0u; j < 4u; j++) {
       let k = 4u * b + j;
       let ak = amp_b[j];
-      let w = gamer_resolve(fp * stretch * frequency);
+      let cell = dust_anchor(DUST_ANCHOR_OCTAVES + 2u * k);
+      let w = gamer_resolve(width * cell.w);
       unresolved += (1.0 - w * w) * ak * ak;
       if (w > 0.0) {
         resolved = true;
-        sum += w * ak * gamer_noise(GAMER_ROT[k] * (q * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
+        sum += w * ak * dust_octave(k, cell, q.xyz);
       }
-      frequency *= scale.y * GAMER_LAC[k];
     }
     if (!resolved) { break; }
     let sigma = min(1.0, sqrt(unresolved) * gamer_y);
     phi *= gamer_phi(vec2f(sum, sigma), b);
-    f0 = frequency;
   }
   return phi;
 }
@@ -687,14 +698,15 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
   vt_sys_row = vt_systems[sys].tables.x;
   let lw = vt_local_per_world(sys);
   vt_hint_dl = vt_dir_to_local(sys, world_direction);
-  let pl = vt_to_local(sys, p);
+  let at = vt_dir_to_local(sys, p);
+  let pl = at + vt_origin(sys);
   let fpl = max(fp, vt_frame.pix.y) * lw;
   let lev = vt_level(fpl, sys);
   let lv = i32(floor(lev));
   var direct = false;
   var rel = vec3f(0.0);
   if (pc.level_ok < lv) {
-    rel = (pl - pc.lo) * pc.inv_e;
+    rel = (at - pc.lo) * pc.inv_e;
     direct = all(rel >= vec3f(0.0)) && all(rel < vec3f(1.0));
   }
   var n = snode;
@@ -731,7 +743,7 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
   let h = hs.h;
   var phi = 1.0;
   if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-    phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
+    phi = mix(1.0, vt_dust_field(vt_sys_row, at, fpl), vt_noise);
   }
   let s0 = vt_sech2(d, h.x);
   let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * phi;
@@ -759,14 +771,15 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     vt_sys_row = vt_systems[sys].tables.x;
     let lw = vt_local_per_world(sys);
     vt_hint_dl = vt_dir_to_local(sys, world_direction);
-    let pl = vt_to_local(sys, p);
+    let at = vt_dir_to_local(sys, p);
+    let pl = at + vt_origin(sys);
     let fpl = max(fp, vt_frame.pix.y) * lw;
     let lev = vt_level(fpl, sys);
     let lv = i32(floor(lev));
     var direct = false;
     var rel = vec3f(0.0);
     if (k == 0u && pc.level_ok < lv) {
-      rel = (pl - pc.lo) * pc.inv_e;
+      rel = (at - pc.lo) * pc.inv_e;
       direct = all(rel >= vec3f(0.0)) && all(rel < vec3f(1.0));
     }
     var n = snode;
@@ -799,7 +812,7 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     let h = hs.h;
     var phi = 1.0;
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-      phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
+      phi = mix(1.0, vt_dust_field(vt_sys_row, at, fpl), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
     let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * phi;
@@ -824,14 +837,15 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     vt_load(sys);
     let lw = vt_local_per_world(sys);
     vt_hint_dl = vt_dir_to_local(sys, world_direction);
-    let pl = vt_to_local(sys, p);
+    let at = vt_dir_to_local(sys, p);
+    let pl = at + vt_origin(sys);
     let fpl = max(fp, vt_frame.pix.y) * lw;
     let lev = vt_level(fpl, sys);
     let lv = i32(floor(lev));
     var direct = false;
     var rel = vec3f(0.0);
     if (k == 0u && pc.level_ok < lv) {
-      rel = (pl - pc.lo) * pc.inv_e;
+      rel = (at - pc.lo) * pc.inv_e;
       direct = all(rel >= vec3f(0.0)) && all(rel < vec3f(1.0));
     }
     var n = snode;
@@ -866,7 +880,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     var phi = 1.0;
     var detail = 1.0;
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
-      let pair = dust_pair(pl, vec2f(fpl, max(fpl, cav.wall)));
+      let pair = dust_pair(at, vec2f(fpl, max(fpl, cav.wall)));
       phi = mix(1.0, pair.x, vt_noise);
       detail = mix(1.0, pair.x / max(1e-3, pair.y), vt_noise);
     }
@@ -910,7 +924,9 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
     let sys = s.sys[k];
     vt_load(sys);
     let lw = vt_local_per_world(sys);
-    vt_hint_dl=vt_dir_to_local(sys,world_direction); let pl = vt_to_local(sys, p);
+    vt_hint_dl=vt_dir_to_local(sys,world_direction);
+    let at = vt_dir_to_local(sys, p);
+    let pl = at + vt_origin(sys);
     let fpl = max(fp, vt_frame.pix.y) * lw;
     let lev = vt_level(fpl, sys);
     let lv = i32(floor(lev));
@@ -949,7 +965,7 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       var phi = 1.0;
       var detail = 1.0;
       if ((mask & VT_GAMER) != 0u && (mask & VT_DUST) != 0u) {
-        let pair = dust_pair(pl, vec2f(fpl, max(fpl, cav.wall)));
+        let pair = dust_pair(at, vec2f(fpl, max(fpl, cav.wall)));
         phi = pair.x;
         detail = pair.x / max(1e-3, pair.y);
       }
@@ -1097,7 +1113,7 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
       if (kind == VT_PRIM_CLOUD) {
         let fine = max(fp, 0.02 * s_big);
         let coarse = max(fine, min(2.0 * s_big, q.params.y));
-        let pair = dust_pair(pl, vec2f(fine, coarse));
+        let pair = dust_pair(vt_dir_to_local(sys, ray.o) + ts * dl, vec2f(fine, coarse));
         detail = pair.x / max(pair.y, 1e-3);
       }
       let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;

@@ -103,14 +103,18 @@ export const VT_FRAME_ROWS = 8;
  *          canon_from_local (4 rows), info (x gas layer, y flags bit 0 primary, z absolute vt_tables row
  *          of the layer's gas block, w component count on component 0), geom (x canonical length per
  *          local length, y amplitude)
+ *   169..209 the camera origin, rewritten when it moves (origin.ts): the noise anchor
+ *          (physics/dust/anchor.ts, DUST_ANCHOR_ROWS), then the origin's lattice cell at
+ *          VT_ANCHOR_LEVEL (biased integers) and its remainder
  * Gas blocks (VT_GAS_BLOCK_ROWS each, one per gas layer: that layer's GasMapParams) sit anywhere in
  * vt_tables (the host places them after the light rows); components name them by absolute row.
  */
-export const VT_SYSTEM_ROWS = 169;
+export const VT_SYSTEM_ROWS = 210;
+export const VT_ANCHOR_ROWS = 41;
 export const VT_MAX_COMP = 4;
 export const VT_COMP_ROWS_SYS = 6;
 export const VT_GAS_BLOCK_ROWS = 133;
-export const VtSysRow = { field: 0, shear: 8, misc: 12, gas: 13, misc2: 14, halo: 15, neb: 16, gasRows: 17, comps: 145 } as const;
+export const VtSysRow = { field: 0, shear: 8, misc: 12, gas: 13, misc2: 14, halo: 15, neb: 16, gasRows: 17, comps: 145, anchor: 169 } as const;
 export const VT_GAS_TABLE = 64;
 /** Light groups: 2 rows each from VtSystem.tables.y: (centre xyz local, r_soft), (L per frame band xyz, L_bol). */
 export const VT_LIGHT_GROUPS = 8;
