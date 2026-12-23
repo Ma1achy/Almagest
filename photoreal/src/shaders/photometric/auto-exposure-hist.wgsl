@@ -84,6 +84,7 @@ fn display_levels() {
   var total = 0.0;
   for (var i=0u; i<64u; i++) { total += f32(sh_counts[64u+i]); }
   if (total < 1.) { return; }
+  let before = vec3f(auto_exp_state[5],auto_exp_state[6],auto_exp_state[7]);
   let black = exp2(level_percentile(u_ae.tone.x,total));
   let white = max(exp2(level_percentile(u_ae.tone.y,total))*u_ae.tone.z,black*1.01);
   let b = log2(max(black,exp2(AUTO_EXPOSURE_MIN_LOG2)));
@@ -91,8 +92,21 @@ fn display_levels() {
   auto_exp_state[6] = white;
   if (u_ae.look.y <= 0.) { return; }
   let floor_ = auto_exp_state[5]*u_ae.look.x;
+  let stretch = look_stretch(lit_log_mean(total,floor_,white-floor_));
+  let stops = u_ae.surface.w;
   auto_exp_state[5] = floor_;
-  auto_exp_state[7] = look_stretch(lit_log_mean(total,floor_,white-floor_));
+  auto_exp_state[7] = stretch;
+  if (stops <= 0. || !(before[1] > 0. && before[2] > 0.)) { return; }
+  auto_exp_state[6] = eased(before[1],white,stops);
+  auto_exp_state[7] = eased(before[2],stretch,stops);
+  // Black may be zero, so it moves by a share of itself or of white.
+  let reach = (exp2(stops)-1.)*max(before[0],.01*before[1]);
+  auto_exp_state[5] = clamp(floor_,before[0]-reach,before[0]+reach);
+}
+
+// `to`, or as far towards it as `stops` allows.
+fn eased(origin: f32, to: f32, stops: f32) -> f32 {
+  return clamp(to,origin*exp2(-stops),origin*exp2(stops));
 }
 
 // Log mean between the 2 % and 98 % levels, relative to white. Empty sky

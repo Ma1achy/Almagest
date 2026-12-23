@@ -622,7 +622,7 @@ export class RendererSession {
     this.dirty = scene !== this.params;
     this.refining =
       tel.hierarchy.spawnsThisFrame > 0 ||
-      Boolean(tel.dustAccumulating);
+      Boolean(tel.dustAccumulating || tel.exposureSettling);
     this.boot.firstFrameMs ??= performance.now();
     if (!this.refining && !this.dirty) this.boot.settledMs ??= performance.now();
     return tel;

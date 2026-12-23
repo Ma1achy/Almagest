@@ -140,7 +140,8 @@ import { tierBudgets } from './subsystems/galaxy-field';
 import { SUBMIT_BUDGET_MS, splitEncoder } from './gpu/submit-budget';
 import { deviceMemoryBudget, heapPressured } from './gpu/memory-budget';
 import { observingSite } from './observe/budget';
-import { displayLevels, lookLevel, PRESS_STRETCH } from './observe/tone';
+import { displayLevels, lookLevel, meterWeights, PRESS_STRETCH } from './observe/tone';
+import { ExposureEase } from './observe/adaptation';
 import { lookFor } from '../graph/looks';
 import { LookPass } from './gpu/look';
 import {
@@ -382,6 +383,8 @@ export interface FrameTelemetry {
   gpuPasses?: GpuPassTimingsMs | null;
   /** The dust march is still adding frames to its running mean. */
   dustAccumulating?: boolean;
+  /** A developed look's levels are still easing to the frame's own reading. */
+  exposureSettling?: boolean;
   /** The frame reused the previous optical samples and redrew only detector and display. */
   detectorOnly?: boolean;
 }
@@ -486,6 +489,10 @@ export class RenderResources {
   private cellWrite?: GPUBindGroup;
   private cellRead?: GPUBindGroup;
   private lookEntries: GPUBindGroupEntry[] = [];
+  private readonly exposureEase = new ExposureEase();
+  private exposureSettling = false;
+  /** The frame being encoded is a still: it takes the meter's own reading. */
+  private stillFrame = false;
   private skyShaderMod!: GPUShaderModule;
   private encoding: CanvasOutput['encoding'] = 'sdr';
   private outputRequest = '';
@@ -596,7 +603,7 @@ export class RenderResources {
   private opticalFrame: FrameTelemetry | null = null;
   private filmSceneKey?: string;
   private readonly camOpticsF32 = new Float32Array(60);
-  private readonly autoExpUniF32 = new Float32Array(44);
+  private readonly autoExpUniF32 = new Float32Array(48);
   private lastAutoExpEnabled = false;
   private prevSpotPx: [number, number] | null = null;
   private readonly lodUniBytes = new ArrayBuffer(32);
@@ -1882,6 +1889,11 @@ export class RenderResources {
     // white margin above the upper one (one rule for every device).
     ae.set(displayLevels(obs),36);
     ae.set(lookLevel(obs),40);
+    ae.set(meterWeights(obs),44);
+    const stops = lookFor(obs) ? this.exposureEase.step(performance.now()/1000,
+      [this.modelRebuilds, JSON.stringify(obs)].join(), camera, this.stillFrame || calibrated) : Infinity;
+    ae[47] = Number.isFinite(stops) ? Math.max(stops, 1e-6) : 0;
+    this.exposureSettling = !!lookFor(obs) && this.exposureEase.settling;
     dev.queue.writeBuffer(this.autoExpUniformBuf, 0, ae);
   }
 
@@ -2803,7 +2815,7 @@ export class RenderResources {
     const view = obs.freezeDetectorNoise && !points && !snapshot && !collectDebug && !showCritCaustics
       ? cameraViewKey(camera) + JSON.stringify(obs) : '';
     const prior = this.opticalFrame;
-    const repeat = prior && view && view === this.opticalView && !prior.dustAccumulating &&
+    const repeat = prior && view && view === this.opticalView && !prior.dustAccumulating && !prior.exposureSettling &&
       prior.modelRebuilds === this.modelRebuilds && !prior.hierarchy.spawnsThisFrame;
     const idle = prior && (previousOptics === prior || repeat) && (!scan || this.film) &&
       !obs.motionBlurStrength && !obs.shaderDebugMode &&
@@ -2813,6 +2825,7 @@ export class RenderResources {
     // caller redraws until settled: the session refines over frames instead.
     this.dustVolume.converge = snapshot || !progressive;
     this.deferOptics = !snapshot && progressive;
+    this.stillFrame = snapshot || !progressive;
     const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
       ? this.encodeDetectorFrame(prior, target, ringSlot >= 0, obs)
       : this.encodeSingleDisplayFrame(
@@ -2827,7 +2840,7 @@ export class RenderResources {
         snapshot,
       );
     this.dustVolume.converge = false;
-    this.deferOptics = false;
+    this.deferOptics = this.stillFrame = false;
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;
@@ -2886,6 +2899,7 @@ export class RenderResources {
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
       dustAccumulating: this.dustVolume.accumulating,
+      exposureSettling: this.exposureSettling,
       detectorOnly: Boolean(idle),
     };
     this.opticalView = view;

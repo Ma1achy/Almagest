@@ -32,12 +32,54 @@ const ready = (page) => page.waitForFunction(() => {
   else globalThis.__readySince ||= now;
   return ok && now - globalThis.__readySince > 1500;
 }, null, { timeout: 90000, polling: 250 }).catch(() => console.log('not ready'));
+// Runs in the page: copies each canvas texture as its frame is submitted.
+function recorder() {
+  const configure = GPUCanvasContext.prototype.configure, current = GPUCanvasContext.prototype.getCurrentTexture, submit = GPUQueue.prototype.submit;
+  let device, texture, on = false, every = 0, last = 0, t0 = 0, work = [];
+  const rec = window.__recorder = { tag: 0, count: 0,
+    start(ms) { on = true; every = ms; last = -1e9; t0 = performance.now(); work = []; },
+    async stop() { on = false; const all = await Promise.all(work); return { frames: all.map((f) => f.slice(0, 3)), pictures: all.map((f) => f[3]).filter(Boolean) }; } };
+  GPUCanvasContext.prototype.configure = function (c) { device = c.device; return configure.call(this, { ...c, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }); };
+  GPUCanvasContext.prototype.getCurrentTexture = function () { return texture = current.call(this); };
+  async function read(buffer, w, h, row, keep, at) {
+    await buffer.mapAsync(GPUMapMode.READ);
+    const src = new Uint8Array(buffer.getMappedRange()); let sum = 0;
+    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const p = y * row + 4 * x; sum += src[p] + src[p + 1] + src[p + 2]; }
+    let picture;
+    if (keep) {
+      const px = new Uint8ClampedArray(w * h * 4);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = y * row + 4 * x, q = 4 * (y * w + x); px[q] = src[p + 2]; px[q + 1] = src[p + 1]; px[q + 2] = src[p]; px[q + 3] = 255; }
+      const c = new OffscreenCanvas(w, h); c.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0);
+      const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: .93 })).arrayBuffer());
+      picture = ''; for (let k = 0; k < b.length; k += 8192) picture += String.fromCharCode(...b.subarray(k, k + 8192));
+      picture = btoa(picture);
+    }
+    buffer.destroy();
+    return [...at, sum / (3 * 255 * Math.ceil(w / 2) * Math.ceil(h / 2)), picture];
+  }
+  GPUQueue.prototype.submit = function (commands) {
+    submit.call(this, commands);
+    if (!texture) return;
+    const t = texture; texture = undefined; rec.count++;
+    if (!on) return;
+    if (t.format !== 'bgra8unorm') throw Error('recorder expects bgra8unorm, not ' + t.format);
+    const row = Math.ceil(t.width / 64) * 256, now = performance.now() - t0;
+    const buffer = device.createBuffer({ size: row * t.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = device.createCommandEncoder();
+    enc.copyTextureToBuffer({ texture: t }, { buffer, bytesPerRow: row }, [t.width, t.height]);
+    submit.call(this, [enc.finish()]);
+    const keep = now - last >= every;
+    if (keep) last = now;
+    work.push(read(buffer, t.width, t.height, row, keep, [+now.toFixed(1), rec.tag]));
+  };
+}
 let browser, bad = 0;
 try {
   browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
   for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
     const page = await browser.newPage({ viewport: { width: job.width ?? 1512, height: job.height ?? 945 }, deviceScaleFactor: job.dpr ?? 1 });
     const t0 = Date.now();
+    if (job.clip) await page.addInitScript(recorder);
     page.on('pageerror', (e) => console.error(job.id, e.message));
     page.on('console', (m) => { if (m.text().startsWith('SHOT')) console.log(job.id, m.text()); if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) console.error(job.id, m.text().slice(0, 1200)); });
     try {
@@ -93,36 +135,41 @@ try {
         await ready(page);
         await page.screenshot({ path: join(out, `${job.id}-${shot.id}.png`) });
       }
-      // A flight at true speed, sampled 15 times a second from the canvas: shows exposure pumping.
+      // A flight at true speed. Every submitted frame is copied from its canvas texture on the GPU, so a frame
+      // the page skipped cannot read as black. CLIP.json holds [ms, path index, mean display level] per frame,
+      // and beside it what reading the canvas from the page gave: [mean, whether that tick drew a frame].
       for (const shot of job.clip ?? []) {
-        const shots = await page.evaluate(async ([j, x]) => {
+        const { frames, canvas, pictures } = await page.evaluate(async ([j, x]) => {
           const m = await import('/tests/motion-paths.ts'), g = await import('/src/graph/observe.ts'), s = window.__galaxySession, o = {};
           s.setInstrument({ obs: { look: undefined, ...window.__ideal } });
           if (x.look) { g.installLook(o, x.look); s.setInstrument({ obs: o }); }
           const path = m.trajectory(j.view, structuredClone(window.__origin)), size = { width: innerWidth * devicePixelRatio, height: innerHeight * devicePixelRatio };
-          const canvas = document.getElementById('galaxy-canvas'), frames = [], raf = () => new Promise((r) => requestAnimationFrame(r));
+          const element = document.getElementById('galaxy-canvas'), raf = () => new Promise((r) => requestAnimationFrame(r)), rec = window.__recorder;
           s.setCamera({ ...path[0].pose, ...size });
           for (let i = 0; i < 240; i++) await raf();
-          const start = performance.now(), end = path.findIndex((p) => p.hold);
-          let next = 0;
+          const start = performance.now(), end = path.findIndex((p) => p.hold) + (j.hold ?? 0), canvas = [];
+          rec.start(j.every ?? 66);
           for (;;) {
             const i = Math.floor((performance.now() - start) * .06);
             if (i >= end) break;
+            rec.tag = i;
             s.setCamera({ ...path[i].pose, ...size });
+            const before = rec.count;
             await raf();
-            if (i >= next) { frames.push(createImageBitmap(canvas, { resizeWidth: 1008, resizeHeight: 630 })); next = i + 4; }
+            const drew = rec.count > before;
+            canvas.push(createImageBitmap(element, { resizeWidth: 32, resizeHeight: 20 }).then((f) => {
+              const c = new OffscreenCanvas(32, 20).getContext('2d'); c.drawImage(f, 0, 0); f.close();
+              return [c.getImageData(0, 0, 32, 20).data.reduce((t, v, k) => k % 4 < 3 ? t + v : t, 0) / 1920 / 255, drew];
+            }));
           }
-          const out = [];
-          for (const f of await Promise.all(frames)) {
-            const c = new OffscreenCanvas(1008, 630); c.getContext('2d').drawImage(f, 0, 0); f.close();
-            const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: .93 })).arrayBuffer());
-            let t = ''; for (let k = 0; k < b.length; k += 8192) t += String.fromCharCode(...b.subarray(k, k + 8192));
-            out.push(btoa(t));
-          }
-          return out;
+          return { ...await rec.stop(), canvas: await Promise.all(canvas) };
         }, [job, shot]);
-        shots.forEach((b, i) => writeFileSync(join(out, `${job.id}-${shot.id}-${String(i).padStart(3, '0')}.jpg`), Buffer.from(b, 'base64')));
-        console.log('CLIP', job.id, shot.id, shots.length, 'frames');
+        const name = join(out, `${job.id}-${shot.id}`);
+        pictures.forEach((b, i) => writeFileSync(`${name}-${String(i).padStart(3, '0')}.jpg`, Buffer.from(b, 'base64')));
+        writeFileSync(name + '.json', JSON.stringify({ frames, canvas }));
+        const black = canvas.filter((c) => c[0] === 0);
+        console.log('CLIP', job.id, shot.id, frames.length, 'frames, darkest', Math.min(...frames.map((f) => f[2])).toFixed(4),
+          '| page reads', canvas.length, 'black', black.length, 'of them drawn', black.filter((c) => c[1]).length, '| not drawn but lit', canvas.filter((c) => c[0] > 0 && !c[1]).length);
       }
       // GPU time of the display passes with the camera turning, one block per shot, repeated.
       for (let rep = 0; rep < (job.time ? 3 : 0); rep++) for (const shot of job.time) {
