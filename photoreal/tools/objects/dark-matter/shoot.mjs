@@ -73,7 +73,15 @@ try {
         window.__go = true;
         g.setCamera({ width: w, height: h, ...pose });
       }, { s, k, w: width, h: height, pose });
-      await page.waitForFunction(() => { const t = window.__galaxySession.telemetry(); return t && t !== window.__before && !t.dustAccumulating && !t.hierarchy.spawnsThisFrame; }, null, { timeout: 15e5, polling: 200 });
+// SETTLE=n takes the picture after n frames of the march's running mean instead of all of them.
+      const enough = Number(process.env.SETTLE ?? 1e9);
+      for (let seen = 0;;) {
+        const t = await page.evaluate(() => { const t = window.__galaxySession.telemetry(), fresh = t && t !== window.__before; if (fresh) window.__before = t;
+          return { fresh, busy: !t || t.dustAccumulating || t.hierarchy.spawnsThisFrame > 0 }; });
+        if (t.fresh) { seen++; if (process.env.VERBOSE) console.log('frame', seen, ((Date.now()-start)/1000).toFixed(0)+' s', t.busy); }
+        if (seen && (!t.busy || seen >= enough)) break;
+        await new Promise(r => setTimeout(r, 150));
+      }
       }
       await page.waitForTimeout(150);
       const name = v.frames ? `${v.name}-${String(i).padStart(4, '0')}` : v.name;

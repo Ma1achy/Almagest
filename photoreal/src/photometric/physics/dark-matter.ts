@@ -45,6 +45,14 @@ export function body(centre: Vec3, terms: readonly Term[], axes: readonly Vec3[]
   return { centre, map, terms, scale: ratio/(size[0]*size[1]*size[2]) };
 }
 
+const halves = new WeakMap<readonly Term[], [Term[], Term[]]>();
+/** Core and skirt of a body: the core's quad is small, and the skirt is broad enough to draw coarsely. */
+export function coreAndSkirt(b: DarkBody): [DarkBody, DarkBody] {
+  let cut = halves.get(b.terms);
+  if (!cut) { const n = b.terms.length>>1; halves.set(b.terms, cut = [b.terms.slice(0, n), b.terms.slice(n)]); }
+  return [{ ...b, terms: cut[0] }, { ...b, terms: cut[1] }];
+}
+
 export function bodyDensity(b: DarkBody, p: Vec3): number {
   const q = apply3(b.map, p.map((x, i) => x-b.centre[i]!));
   return b.scale*densityOf(b.terms, Math.hypot(...q));

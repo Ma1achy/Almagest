@@ -2,7 +2,7 @@
 // how far trimmed. Each belongs to a node of the scene's one octree: a
 // system of the halo's size is added to that tree, and every node draws its
 // own clumps from its address and the seed, one mass band to a level.
-import { body, bodyReach, CLUMP_COLUMN, drawnShare, fitTerms, massOf, enclosedOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../physics/dark-matter';
+import { body, bodyReach, CLUMP_COLUMN, coreAndSkirt, drawnShare, fitTerms, massOf, enclosedOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../physics/dark-matter';
 import { G, H0 } from '../physics/units';
 import { hashCellKey, vtRootLevel } from '../volume/lattice';
 import type { VtTree } from '../volume/tree';
@@ -40,11 +40,12 @@ export function clumpConcentration(m: number, rOverR200: number) {
 
 const STEPS_PER_OCTAVE = 2, classes = new Map<number, Term[]>();
 /** Terms of unit mass and unit scale radius for a clump cut at `tau` scale radii (nearest half octave, held in range). */
-export function clumpTerms(tau: number): Term[] {
-  const k = Math.round(STEPS_PER_OCTAVE*Math.log2(Math.min(48, Math.max(.35, tau))));
+export function clumpTerms(tau: number, few = false): Term[] {
+  const step = Math.round(STEPS_PER_OCTAVE*Math.log2(Math.min(48, Math.max(.35, tau))));
+  const k = 2*step+(few ? 1 : 0);
   let terms = classes.get(k);
   if (!terms) {
-    const t = 2**(k/STEPS_PER_OCTAVE), n = 6, s0 = .02, s1 = 1.1*t;
+    const t = 2**(step/STEPS_PER_OCTAVE), n = few ? 3 : 6, s0 = few ? .2*Math.min(1, t) : .02, s1 = 1.1*t;
     const fit = fitTerms(x => 1/(x*(1+x)**2*(1+(x/t)**2)), Array.from({ length: n }, (_, i) => s0*(s1/s0)**(i/(n-1))), 1.3*s0, 2.5*t, 60);
     const m = massOf(fit);
     terms = fit.map(q => ({ s: q.s, w: q.w/m }));
@@ -144,11 +145,13 @@ function draw(tree: VtTree, host: GalaxyHalo, outer: DarkBody, kpcPerUnit: numbe
   return { clumps, bandMass, mean: raw.map(t => ({ s: t.s, w: t.w/m })) };
 }
 
-export const clumpBody = (q: Pick<Clump, 'at' | 'mass' | 'rs' | 'cut'>): DarkBody =>
-  body(q.at, clumpTerms(q.cut/q.rs), undefined, [q.rs, q.rs, q.rs], q.mass);
+/** `few`: three terms, for a clump whose scale radius is a few pixels at most. */
+export const clumpBody = (q: Pick<Clump, 'at' | 'mass' | 'rs' | 'cut'>, few = false): DarkBody =>
+  body(q.at, clumpTerms(q.cut/q.rs, few), undefined, [q.rs, q.rs, q.rs], q.mass);
 
 /** Mass a clump shows: its faintest skirt stays with the smooth halo. */
-export const shownMass = (q: Clump) => { const b = clumpBody(q); return q.mass*drawnShare(b, bodyReach(b, CLUMP_COLUMN)); };
+export const shownMass = (q: Clump) => { const [a, b] = coreAndSkirt(clumpBody(q)); return partMass(a)+partMass(b); };
+export const partMass = (b: DarkBody) => b.scale/(b.map[0]!*b.map[4]!*b.map[8]!)*massOf(b.terms)*drawnShare(b, bodyReach(b, CLUMP_COLUMN));
 
 /** How much of a band is drawn as clumps: all of it once a clump lifts one pixel by 15 %, none below 5 % of the halo's column. */
 export function bandShare(band: number, distance: number, focal: number): number {

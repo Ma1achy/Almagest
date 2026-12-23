@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { bodyColumn, bodyReach, CLUMP_COLUMN, drawnShare, densityOf, massOf, type Vec3 } from '../../src/photometric/physics/dark-matter';
+import { bodyColumn, densityOf, massOf, type Vec3 } from '../../src/photometric/physics/dark-matter';
 import { findScenario } from '../../src/photometric/presets';
 import { buildDarkScene, LMC, mainHalo, pastOrbit, shareOut } from '../../src/photometric/scene/dark-matter-scene';
-import { countAbove, clumpTerms, survival } from '../../src/photometric/scene/dark-clumps';
+import { countAbove, clumpTerms, partMass, survival } from '../../src/photometric/scene/dark-clumps';
 import { collision, cosmicWeb, MAX_NEIGHBOURS, surroundingGalaxies, WEB_FLOATS } from '../../src/photometric/scene/dark-surroundings';
 import { darkRamp, darkSettings, darkOnly, gasRamp, oklabLightness } from '../../src/photometric/observe/dark-matter-look';
 import { neighbours } from '../../src/photometric/deep-field';
@@ -12,7 +12,12 @@ const params = findScenario('milky_way').params, tree = new VtTree(), scene = bu
 const massOfBody = (b: typeof scene.bodies[number]) => b.scale*massOf(b.terms)/Math.abs(b.map[0]!*(b.map[4]!*b.map[8]!-b.map[5]!*b.map[7]!)-b.map[1]!*(b.map[3]!*b.map[8]!-b.map[5]!*b.map[6]!)+b.map[2]!*(b.map[3]!*b.map[7]!-b.map[4]!*b.map[6]!));
 
 describe('clumps', () => {
-  const drawn = host.band.map((b, i) => { const c = scene.bodies[host.first+i]!, m = massOfBody(c); return { b, m, shown: m*drawnShare(c, bodyReach(c, CLUMP_COLUMN)) }; }).filter(q => q.b >= 0);
+  // Core and skirt follow each other.
+  const drawn = host.band.flatMap((b, i) => {
+    if (b < 0 || !scene.few.has(host.first+i)) return [];
+    const parts = [scene.bodies[host.first+i]!, scene.bodies[host.first+i+1]!];
+    return [{ b, m: parts.reduce((a, c) => a+massOfBody(c), 0), shown: parts.reduce((a, c) => a+partMass(c), 0) }];
+  });
   it('has the published numbers and slope', () => {
     // 0809.0898 with the disc's losses: about 110, 900 and 7000 for a dark-only-normalised Milky Way.
     const above = (m: number) => drawn.filter(q => q.m >= m).length;
@@ -100,7 +105,7 @@ describe('look', () => {
     expect(darkSettings({ darkMatterMix: 1 })).toMatchObject({ light: 0, dark: 1 });
   });
   it('does not change as the eye backs away from the halo along one line', () => {
-    const dir: Vec3 = [-1, 0, 0], at = (d: number) => scene.bodies.slice(host.outer, host.outer+2).reduce((a, b) => a+bodyColumn(b, [d, 30, 20], dir), 0);
+    const dir: Vec3 = [-1, 0, 0], at = (d: number) => scene.bodies.slice(host.outer, host.outer+3).reduce((a, b) => a+bodyColumn(b, [d, 30, 20], dir), 0);
     expect(at(3000)/at(1500)).toBeCloseTo(1, 2);
     expect(at(1e5)/at(3000)).toBeCloseTo(1, 3);
   });

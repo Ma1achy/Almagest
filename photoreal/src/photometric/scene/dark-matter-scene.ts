@@ -1,7 +1,7 @@
 // Where the dark matter of a scene is: every galaxy the renderer places
 // (the subject, a merger's two progenitors, satellites and neighbours) sits
 // in its own halo, and the haloes on threads. World frame of the scene, kpc.
-import { body, densityOf, enclosedOf, galaxyHalo, massOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../physics/dark-matter';
+import { body, coreAndSkirt, densityOf, enclosedOf, galaxyHalo, massOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../physics/dark-matter';
 import { concentration } from '../physics/halo';
 import { G } from '../physics/units';
 import { galaxyInput } from '../physics/galaxy-model';
@@ -19,6 +19,8 @@ export interface DarkScene {
   bodies: DarkBody[];
   /** The same bodies with terms of the squared density. */
   squared: DarkBody[];
+  /** Three-term stand-ins for clumps seen small, by their core's index; the skirt after it is then left out. */
+  few: Map<number, DarkBody>;
   /** Indices of hot gas, which is not dark matter. */
   gas: Set<number>;
   groups: Group[];
@@ -111,7 +113,7 @@ export interface DarkOptions { place?: DarkPlace; clumps?: boolean; web?: boolea
 
 export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOptions = {}): DarkScene {
   const { place = 'field', clumps = true, web = false, tree = new VtTree() } = options;
-  const kpcPerUnit = galaxyScale(params), seed = params.seed>>>0, bodies: DarkBody[] = [], gas = new Set<number>(), groups: Group[] = [];
+  const kpcPerUnit = galaxyScale(params), seed = params.seed>>>0, bodies: DarkBody[] = [], gas = new Set<number>(), few = new Map<number, DarkBody>(), groups: Group[] = [];
   const at = (v: ArrayLike<number>) => [v[0]!*kpcPerUnit, v[1]!*kpcPerUnit, v[2]!*kpcPerUnit] as Vec3;
   const near = surroundingGalaxies(seed, place, web), nodes: { at: Vec3; mass: number }[] = [];
   const hot = (b: DarkBody) => { gas.add(bodies.length); bodies.push(b); };
@@ -134,19 +136,20 @@ export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOpti
         if (best >= 0) taken.add(best);
         if (c === heavy && c.infall > .03*h.shape.m200) {
           const { halo, trail, borrowed: b } = companionBodies(h, c, centre);
-          bodies.push(halo, ...trail);
-          group.band.push(-2, ...Array<number>(trail.length).fill(-1));
+          bodies.push(...coreAndSkirt(halo), ...trail);
+          group.band.push(-2, -2, ...Array<number>(trail.length).fill(-1));
           borrowed = b;
         } else {
-          bodies.push(clumpBody({ at: c.at.map((x, i) => x+centre[i]!) as Vec3, ...own }));
-          group.band.push(-2);
+          bodies.push(...coreAndSkirt(clumpBody({ at: c.at.map((x, i) => x+centre[i]!) as Vec3, ...own })));
+          group.band.push(-2, -2);
         }
       }
       group.bandMass = drawn.bandMass;
       drawn.clumps.forEach((q, i) => {
         if (taken.has(i)) { group.bandMass[q.band]! -= shownMass(q); return; }
-        bodies.push(clumpBody(q));
-        group.band.push(q.band);
+        few.set(bodies.length, clumpBody(q, true));
+        bodies.push(...coreAndSkirt(clumpBody(q)));
+        group.band.push(q.band, q.band);
       });
     }
     // The heavy companion pulls the inner galaxy off the centre of its outer halo.
@@ -158,7 +161,7 @@ export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOpti
     const keep = 1-borrowed/massOf(outer.terms);
     for (const t of group.own) t.w *= keep;
     group.outer = bodies.length;
-    bodies.push(outer, inner);
+    bodies.push(outer, ...coreAndSkirt(inner));
     groups.push(group);
   };
 
@@ -168,7 +171,7 @@ export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOpti
     galaxy(c.halo, c.centre, axis, seed+i, [], false);
     for (const g of c.members) {
       const p: Vec3 = [g.x-c.centre[0], g.y-c.centre[1], g.z-c.centre[2]], own = trim(c.halo, Math.hypot(...p), Math.min(3e12, haloOf(g)), true);
-      bodies.push(clumpBody({ at: [g.x, g.y, g.z], ...own }));
+      bodies.push(...coreAndSkirt(clumpBody({ at: [g.x, g.y, g.z], ...own })));
     }
     if (place === 'collision') hot(gasBody(.12*c.halo.shape.m200, c.gas, c.core, [1.25, 1, 1]));
   });
@@ -190,7 +193,7 @@ export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOpti
   } else {
     // The subject sits at the heart of the cluster in its own trimmed halo.
     const own = trim(parts[0]!.halo, 60, Math.min(6e12, mainHalo(params).m200), true);
-    bodies.push(clumpBody({ at: [0, 0, 0], ...own }));
+    bodies.push(...coreAndSkirt(clumpBody({ at: [0, 0, 0], ...own })));
   }
   if (!parts.length) near.filter(g => !isSatellite(g)).forEach((g, i) => {
     const p: Vec3 = [g.x, g.y, g.z], far = Math.hypot(...p) > 2300;
@@ -205,7 +208,7 @@ export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOpti
     const u = random(seed+i), h = haloClass(o.mass);
     bodies.push(...haloBodies(h, o.at, [gaussian(u), gaussian(u), gaussian(u)], seed+i));
   });
-  return finish({ bodies, kpcPerUnit, gas, groups, web: cosmos, label: place });
+  return finish({ bodies, kpcPerUnit, gas, few, groups, web: cosmos, label: place });
 }
 
 const plain = new Map<number, GalaxyHalo>();
@@ -249,5 +252,5 @@ export function squaredTerms(terms: readonly Term[]): Term[] {
 }
 
 export function finish(s: Pick<DarkScene, 'bodies' | 'kpcPerUnit' | 'label'> & Partial<DarkScene>): DarkScene {
-  return { gas: new Set(), groups: [], ...s, squared: s.bodies.map(b => ({ ...b, terms: squaredTerms(b.terms) })) };
+  return { gas: new Set(), few: new Map(), groups: [], ...s, squared: s.bodies.map(b => ({ ...b, terms: squaredTerms(b.terms) })) };
 }

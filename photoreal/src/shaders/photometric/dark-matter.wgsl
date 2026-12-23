@@ -11,8 +11,8 @@ struct View {
   size: vec4f,   // width, height, column unit (1e-6: per kpc^2 to per pc^2), 0 column, 1 density squared, 2 contrast
   tone: vec4f,   // low end, 1/log(1 + high/low), dark matter weight, hot gas weight
   legend: vec4f, // x, y, width, height (px)
-  eye: vec4f,    // eye in the web's frame (kpc), pixels of the frame per pixel of the web's target
-  slab: vec4f,   // depth of the web's middle, half depth, column unit, 1 when there is a web
+  eye: vec4f,    // eye in the web's frame (kpc), pixels of the frame per pixel of this target
+  slab: vec4f,   // depth of the web's middle, half depth, column unit, pixels of the frame per pixel of the soft target
 }
 struct Cell { centre: vec4f, r0: vec4f, r1: vec4f, r2: vec4f }
 struct Body {
@@ -20,7 +20,7 @@ struct Body {
   r0: vec4f,     // map row, first term
   r1: vec4f,     // map row, term count
   r2: vec4f,     // map row, density scale
-  more: vec4f,   // first and count of the squared-density terms, 0 dark, 1 hot gas, 2 smooth part of a halo; 1 when the eye is so far outside that whole chords do
+  more: vec4f,   // chord at the quad's edge, count of the squared-density terms (which follow the others), 0 dark, 1 hot gas, 2 smooth part of a halo; 1 when the eye is so far outside that whole chords do
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -30,6 +30,7 @@ struct Body {
 struct Quad {
   @builtin(position) pos: vec4f,
   @location(0) @interpolate(flat) id: u32,
+  @location(1) @interpolate(flat) c: vec4f, // centre in the body's frame, pixel footprint squared
 }
 
 // A quad that covers the ellipsoid where the body's own radius is `reach`,
@@ -55,7 +56,9 @@ fn cover(centre: vec3f, r0: vec3f, r1: vec3f, r2: vec3f, reach: f32, k: u32) -> 
 @vertex
 fn vs_body(@builtin(vertex_index) k: u32, @builtin(instance_index) id: u32) -> Quad {
   let b = bodies[id];
-  return Quad(cover(b.centre.xyz,b.r0.xyz,b.r1.xyz,b.r2.xyz,b.centre.w,k),id);
+  let c = vec3f(dot(b.r0.xyz,b.centre.xyz),dot(b.r1.xyz,b.centre.xyz),dot(b.r2.xyz,b.centre.xyz));
+  let foot = .5*view.eye.w/view.right.w;
+  return Quad(cover(b.centre.xyz,b.r0.xyz,b.r1.xyz,b.r2.xyz,b.centre.w,k),id,vec4f(c,dot(c,c)*foot*foot));
 }
 
 fn ray_at(pos: vec2f) -> vec3f {
@@ -65,8 +68,8 @@ fn ray_at(pos: vec2f) -> vec3f {
 @fragment
 fn fs_column(in: Quad) -> @location(0) vec4f {
   let b = bodies[in.id];
-  let ray = ray_at(in.pos.xy);
-  let c = vec3f(dot(b.r0.xyz,b.centre.xyz),dot(b.r1.xyz,b.centre.xyz),dot(b.r2.xyz,b.centre.xyz));
+  let ray = ray_at(in.pos.xy*view.eye.w);
+  let c = in.c.xyz;
   let d = vec3f(dot(b.r0.xyz,ray),dot(b.r1.xyz,ray),dot(b.r2.xyz,ray));
   let len = length(d);
   let dir = d/len;
@@ -76,10 +79,9 @@ fn fs_column(in: Quad) -> @location(0) vec4f {
   let b2 = dot(off,off);
   if (b2 > b.centre.w*b.centre.w) { discard; }
   // A pixel averages: widen each core by the pixel, keeping its mass.
-  let foot = .5*length(c)/view.right.w;
-  let foot2 = foot*foot;
+  let foot2 = in.c.w;
   let squared = view.size.w == 1.;
-  let first = u32(select(b.r0.w,b.more.x,squared));
+  let first = u32(b.r0.w+select(0.,b.r1.w,squared));
   let count = u32(select(b.r1.w,b.more.y,squared));
   var sum = 0.;
   for (var i = first; i < first+count; i++) {
@@ -100,10 +102,7 @@ fn fs_column(in: Quad) -> @location(0) vec4f {
     }
   }
   // Take off the chord at the quad's edge: a body ends smoothly at nothing.
-  let e2 = b.centre.w*b.centre.w;
-  if (!squared) {
-    for (var i = first; i < first+count; i++) { let t = terms[i]; let q = inverseSqrt(t.y*t.y+e2); sum -= .5*t.x*q*q*q; }
-  }
+  if (!squared) { sum -= b.more.x; }
   let column = max(sum,0.)*b.r2.w/len*view.size.z;
   if (b.more.z == 1.) { return vec4f(0,column,0,0); }
   return vec4f(column,0,select(0.,column,b.more.z == 2.),0);
@@ -173,7 +172,8 @@ fn grain(p: vec2f) -> f32 {
 @fragment
 fn fs_tone(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   var c = textureLoad(columns,vec2i(pos.xy),0).xyz;
-  if (view.slab.w > .5 && view.size.w == 0.) { c.x += textureSampleLevel(web,smooth_sampler,pos.xy/view.eye.w/vec2f(textureDimensions(web)),0.).x; }
+  // Broad bodies and the web come from a smaller target, whose pixels are far finer than they are.
+  c += textureSampleLevel(web,smooth_sampler,pos.xy/view.slab.w/vec2f(textureDimensions(web)),0.).xyz;
   var rgb = textureSampleLevel(ramp,smooth_sampler,vec2f((level(c.x)*1023.+.5)/1024.,1./6.),0.).rgb;
   if (view.size.w == 2.) {
     // Change from the smooth halo, half to one and a half times; it fades where the halo itself ends.
