@@ -10,7 +10,7 @@ import { shellVolume, spitzer } from '../physics/nebular/front';
 import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_HII_BUILD_WGSL } from './fill';
-import { birthCloud, discMean, type HiiCluster } from './hii-clusters';
+import { birthCloud, clusterStars, discMean, type HiiCluster } from './hii-clusters';
 import { VT_HII_ROWS, VtPrimKind } from './layout';
 import type { VtPrimSource } from './prims';
 
@@ -38,7 +38,7 @@ export function hiiScene(ctxs: GalaxyStructureContext[], firstRow: number): HiiS
     if (!ctx.hii || !ctx.gas) return;
     const pc = 1000 * ctx.gas.kpcPerUnit;
     for (const c of ctx.hii.clusters) if (regions.length < VT_HII_MAX)
-      regions.push({ c, stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, ctx, system, rMax: rMaxOf(c), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null });
+      regions.push({ c, stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass * (1 - clusterStars(c, ctx.params.seed >>> 0).share), ctx, system, rMax: rMaxOf(c), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null });
   });
   const rows = new Float32Array(4 * VT_HII_ROWS * regions.length);
   regions.forEach((r, i) => {
@@ -53,7 +53,7 @@ export function hiiScene(ctxs: GalaxyStructureContext[], firstRow: number): HiiS
   return { regions, prims, rows, firstRow };
 }
 
-const ENTRIES = ['hb_sample', 'hb_mean', 'hb_march', 'hb_shape', 'hb_mip', 'hb_store'] as const;
+const ENTRIES = ['hb_sample', 'hb_mean', 'hb_march', 'hb_fill', 'hb_shape', 'hb_mip', 'hb_store'] as const;
 
 export class VtHii {
   readonly atlas: GPUTexture;
@@ -162,7 +162,7 @@ export class VtHii {
       p.dispatchWorkgroups(x, y);
     };
     run('hb_sample', 4, 4); run('hb_mean', 1, 1);
-    run('hb_march', n / 8, n / 8); run('hb_shape', n / 8, n / 8);
+    run('hb_march', n / 8, n / 8); run('hb_fill', n / 8, n / 8); run('hb_shape', n / 8, n / 8);
     for (let l = 1; l < levels; l++) run('hb_mip', Math.ceil((n >> l) / 8), Math.ceil((n >> l) / 8), l);
     for (let l = 0; l < levels; l++) { const g = Math.ceil(((n >> l) + 2) / 8); run('hb_store', g, g, l); }
     p.end();

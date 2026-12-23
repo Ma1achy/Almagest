@@ -196,6 +196,29 @@ fn hb_march(@builtin(global_invocation_id) id: vec3u) {
   work[o + 4u] = q.col;
 }
 
+// Light scattered and re-emitted inside the region fills narrow shadows: each
+// direction takes the middle front of its 3 x 3 patch (front.ts).
+@compute @workgroup_size(8, 8)
+fn hb_fill(@builtin(global_invocation_id) id: vec3u) {
+  var r: array<f32, 9>;
+  var at: array<u32, 9>;
+  for (var k = 0; k < 9; k++) {
+    let o = hb_front(hb_wrap(vec2i(id.xy) + vec2i(k % 3, k / 3) - 1, i32(job.n)));
+    let v = work[o];
+    var j = k;
+    while (j > 0) {
+      if (!(r[j - 1] > v || (r[j - 1] == v && at[j - 1] > o))) { break; }
+      r[j] = r[j - 1];
+      at[j] = at[j - 1];
+      j -= 1;
+    }
+    r[j] = v;
+    at[j] = o;
+  }
+  work[hb_front(id.xy) + 5u] = f32((at[4] - HB_WORK0) / 8u);
+}
+fn hb_from(i: vec2u) -> u32 { return HB_WORK0 + 8u * u32(work[hb_front(i) + 5u]); }
+
 fn hb_solve(m: f32) -> f32 {
   var lo = -30.0;
   var hi = 30.0;
@@ -217,10 +240,10 @@ fn hb_levels(l: u32) -> u32 {
   for (var i = 0u; i < l; i++) { o += 8u * (job.n >> i) * (job.n >> i); }
   return o;
 }
-fn hb_ln(p: vec2i) -> f32 { return log(work[hb_front(hb_wrap(p, i32(job.n)))]); }
+fn hb_ln(p: vec2i) -> f32 { return log(work[hb_from(hb_wrap(p, i32(job.n)))]); }
 @compute @workgroup_size(8, 8)
 fn hb_shape(@builtin(global_invocation_id) id: vec3u) {
-  let o = hb_front(id.xy);
+  let o = hb_from(id.xy);
   let p = vec2i(id.xy);
   let r = work[o];
   let kind = u32(work[o + 1u]);

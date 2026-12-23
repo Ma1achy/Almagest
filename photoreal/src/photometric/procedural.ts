@@ -1,4 +1,4 @@
-import { hiiClusters } from './volume/hii-clusters';
+import { clusterStarLum, hiiClusters } from './volume/hii-clusters';
 import { sceneDust } from './physics/gas/birthplace';
 import { VolumeKind } from './types';
 import { emitFractalDustSubsystem as emitS0Dust } from './subsystems/s0-dust';
@@ -617,9 +617,9 @@ export function generateGalaxySplats(
     residuals,
     count: finalCount,
     structureCtx: ctx,
-    resolvedStarLum1e6LsunR: resolvedStarLum,
+    resolvedStarLum1e6LsunR: resolvedStarLum + clusterStarLum(ctx),
     mappedLineLum1e6LsunR: ctx.gas?.ionised?.mapped ?? 0,
-    mappedStarLum1e6LsunR: ctx.gas?.ionised?.mappedStars ?? 0,
+    mappedStarLum1e6LsunR: (ctx.gas?.ionised?.mappedStars ?? 0) - clusterStarLum(ctx),
     absorbedBol1e6Lsun: absorbedBol,
     emittedIr1e6Lsun: nDustMaxPool > 0 ? absorbedBol : 0,
     hRDust: balance?.hR ?? DUST_RD_RATIO * SCENE_RD,

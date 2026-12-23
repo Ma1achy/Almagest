@@ -249,6 +249,14 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
   // Open sides: end the map where the outward fade has finished, at the same mean radius of light.
   const V0 = shellVolume(OPEN_K, 0), x0 = (1 - 3 * V0) / OPEN_K / V0;
   for (let t = 0; t < N; t++) if (!kind[t]) out.R[t] = out.K[t]! * out.R[t]! / x0;
+  // Light scattered and re-emitted inside the region reaches round a clump and fills its shadow within a few of its
+  // own widths, so one narrow ray cannot stand alone: each direction takes the middle front of its 3 x 3 patch.
+  const from = Uint32Array.from({ length: N }, (_, t) => {
+    const near: number[] = [];
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const [i, j] = octWrap(t % n + a, Math.floor(t / n) + b, n); near.push(i + n * j); }
+    return near.sort((a, b) => out.R[a]! - out.R[b]! || a - b)[4]!;
+  });
+  for (const a of [out.R, out.K, out.absorbed, out.closed, kind]) a.set(a.slice().map((_, t) => a[from[t]!]!));
   // Glow thickness. Behind a wall: from the curvature of the front there
   // (convex toward the star = thin and bright). Elsewhere: match the mean
   // radius of the absorbing gas.
@@ -268,7 +276,7 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
     out.K[t] = x;
     // Swept wall: everything that was inside the front and is not ionised gas now.
     let col = 0;
-    for (let s = 0; s < steps && edge[s]! < R; s++) col += gas[t * steps + s]! * (Math.min(R, edge[s + 1]!) ** 3 - edge[s]! ** 3) / 3;
+    for (let s = 0; s < steps && edge[s]! < R; s++) col += gas[from[t]! * steps + s]! * (Math.min(R, edge[s + 1]!) ** 3 - edge[s]! ** 3) / 3;
     const inside = Math.min(col, local * R ** 3 / 3 * (1 - out.w[t]! ** 3));
     out.swept[t] = kind[t] === 1 ? (col - inside) / (R * R) * PC_CM : 0;
     const nWall = local * (C_II / WALL_SIGMA) ** 2;

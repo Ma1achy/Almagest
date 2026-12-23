@@ -56,6 +56,8 @@ export interface HiiCluster {
   nPeak: number; sigmaPc: number;
   /** Giant cloud of its complex: centre (scene units) and Gaussian sigma (pc). */
   cloudAt: V3; cloudPc: number;
+  /** Its own random numbers: random(seed, key, lane). */
+  key: number;
   /** The complex's widest region draws its giant cloud. */
   host?: boolean;
 }
@@ -96,7 +98,7 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: DustFieldParams, donors:
       const nPeak = BIRTH_N * Math.exp(BIRTH_SIGMA * Math.min(2.5, Math.max(-2.5, normal(seed, i, 1))));
       const place = clump(dust, seed, i, site, pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
       const cloud = m / CLUMP_EFFICIENCY;
-      here.push({ id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
+      here.push({ key: i, id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
         centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc,
         nPeak, sigmaPc: Math.cbrt(cloud / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
     }
@@ -115,6 +117,40 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: DustFieldParams, donors:
   }
   const mass = clusters.reduce((a, c) => a + c.massMsun, 0);
   return { clusters, q, smoothQ, mass, massShare: mass / Math.max(born, 1) };
+}
+
+/** Rms size of a young cluster per axis, pc: they are 1-3 pc across (Portegies Zwart+2010 [M, recalled]). */
+export const CLUSTER_PC = 1;
+/** Single stars drawn per cluster at most; the rest of its light is a smooth core. */
+const CLUSTER_STARS = 24;
+/**
+ * A cluster's brightest living stars. Kroupa's mass function has one star above 8 Msun per 100 Msun formed and
+ * N(>m) ~ m^-1.35, so the k-th most massive follows from its rank; those past their lifetime
+ * (120 Msun: 3 Myr, then t ~ m^-0.75 [recalled, within 20% of Ekstroem+2012 over 15-120 Msun]) are gone.
+ * Red light ~ m^1.6 above 8 Msun and ~ m^3 below [A]: the stars below 8 Msun give 22.8 per star above it.
+ * share: part of the cluster's light in the stars listed.
+ */
+export function clusterStars(c: HiiCluster, seed: number) {
+  const above8 = c.massMsun / 100, dead = Math.min(120, 120 * (Math.max(c.ageMyr, 3) / 3) ** (-1 / 0.75));
+  const stars: { at: V3; light: number }[] = [];
+  let sum = 0, total = 22.8 * above8;
+  for (let k = 0; k < above8 + 0.5 && k < 4000; k++) {
+    const m = 8 * (above8 / (k + 0.5)) ** (1 / 1.35);
+    if (m > dead) continue;
+    const light = Math.min(m, 120) ** 1.6;
+    total += light;
+    if (stars.length >= CLUSTER_STARS) continue;
+    sum += light;
+    stars.push({ light, at: [0, 1, 2].map(a => CLUSTER_PC * normal(seed, c.key, 10 + 8 * k + 2 * a)) as V3 });
+  }
+  return { stars: stars.map(s => ({ at: s.at, light: s.light / total })), share: total > 0 ? sum / total : 0 };
+}
+
+/** Red light (1e6 Lsun r) of all the single stars above. */
+export function clusterStarLum(ctx: GalaxyStructureContext) {
+  if (!ctx.hii || !ctx.gas) return 0;
+  const seed = ctx.params.seed >>> 0, unit = ctx.gas.ionised.mappedStars / ctx.hii.mass;
+  return ctx.hii.clusters.reduce((a, c) => a + unit * c.massMsun * clusterStars(c, seed).share, 0);
 }
 
 /** The scene's density structure: unit-mean field at a scene point and footprint (scene units). */

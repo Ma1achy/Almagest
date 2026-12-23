@@ -1,9 +1,9 @@
 import { TidalMap, type TidalMapInputs } from './scene/deformation';
 import { buildGalaxyScene } from './scene/galaxy-spec';
 import { assembleScene, emissionSettings, emitPlacedGalaxy, generateProceduralSplats, type GalaxyEmitOverrides, type GeneratedSplatBuffers } from './procedural';
-import { CameraStarfieldRefiner, generateBaseStars, joinStars, placedStars } from './subsystems/camera-starfield';
+import { CameraStarfieldRefiner, generateBaseStars, joinStars, placedStars, regionStars } from './subsystems/camera-starfield';
 import { isDynamicalMergerEnabled, prewarmMerger } from './sim/merger-sim';
-import type { ProceduralGalaxyParams } from './types';
+import { RADIATIVE_SPLAT_3D_FLOATS, type ProceduralGalaxyParams } from './types';
 
 interface StarJob {
   ctx: GeneratedSplatBuffers['structureCtx'];
@@ -70,7 +70,9 @@ async function build(params: ProceduralGalaxyParams, reuse: boolean) {
         });
       },
     });
-    return { data, stars: await pending ?? undefined };
+    const field = await pending;
+    if (!field) return { data };
+    return { data, stars: joinStars([{ buf: field, count: field.length / RADIATIVE_SPLAT_3D_FLOATS }, regionStars(data.structureCtx)], false) };
   }
   const scene = buildGalaxyScene(params);
   const [a, b] = scene.galaxies;
