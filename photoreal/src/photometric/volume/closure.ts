@@ -130,6 +130,13 @@ export function buildFrames(want: number, shown: CameraState, ahead: (n: number)
   return n;
 }
 
+/** Where in a camera history the motion under way began: still frames before it would make it look slower than it is. */
+export function moveStart(h: readonly CameraState[], o: ClosureOptions): number {
+  let i = h.length - 1;
+  while (i > 0 && closureAge(h[i - 1]!, h[i]!, o) > 0) i--;
+  return i;
+}
+
 /** The camera's part of the observation uniform (view_projection.wgsl ObsUniform). */
 export function writeObsCamera(f: Float32Array, camera: CameraState): void {
   const r = cameraRotationMatrix(camera), { origin, shift, eye } = cameraFrame(camera), focal = cameraFocalPx(camera);
@@ -437,10 +444,10 @@ export class ClosurePages {
    */
   frame(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, key: string, vt: GPUBindGroup, froxelBg: GPUBindGroup, froxel: GPUTexture, fillBg: GPUBindGroup, nearBg: GPUBindGroup,
     timestampWrites?: GPUComputePassTimestampWrites, cut?: () => void): boolean {
-    const o = this.options, last = this.history.at(-1), first = this.history[0];
+    const o = this.options, last = this.history.at(-1), begun = moveStart(this.history, this.options), first = this.history[begun];
     if (!last || !first || !usable(camera, o) || last.width !== camera.width || last.height !== camera.height) { this.reset(); this.note(camera); return false; }
     const jump = closureAge(last, camera, o, this.axes);
-    const before = this.history.length;
+    const before = this.history.length - begun;
     this.note(camera);
     if (jump > 0.5) { this.reset(); this.note(camera); return false; }
     // Motion per frame, over the last few frames.

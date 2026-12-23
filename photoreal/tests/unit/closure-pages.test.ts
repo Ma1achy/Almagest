@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cameraFocalPx, cameraRotationMatrix, defaultCamera, toUnifiedPinholeCamera } from '../../src/rosse-core/camera';
-import { buildFrames, chord, CLOSURE_DEFAULTS, closureAge, extrapolateCamera, framePlan, pageJoins, pairStep, sceneReach } from '../../src/photometric/volume/closure';
+import { buildFrames, chord, CLOSURE_DEFAULTS, closureAge, extrapolateCamera, framePlan, moveStart, pageJoins, pairStep, sceneReach } from '../../src/photometric/volume/closure';
 
 const at = (n: number) => { const c = defaultCamera(1200, 800); c.azDeg += n * 0.5; c.zoom *= 1.003 ** n; c.panGal[0] += n * 0.01; return c; };
 const near = (a: ArrayLike<number>, b: ArrayLike<number>) => { for (let i = 0; i < a.length; i++) expect(a[i]).toBeCloseTo(b[i]!, 6); };
@@ -11,6 +11,12 @@ describe('closure pages', () => {
     near(cameraRotationMatrix(p), cameraRotationMatrix(q));
     near(p.panGal, q.panGal);
     expect(cameraFocalPx(p) / cameraFocalPx(q)).toBeCloseTo(1, 6);
+  });
+  it('leaves still frames out of the speed of a move', () => {
+    const o = CLOSURE_DEFAULTS;
+    expect(moveStart([at(0), at(0), at(0)], o)).toBe(2);
+    expect(moveStart([at(0), at(0), at(1), at(2)], o)).toBe(1);
+    expect(moveStart([at(0), at(1), at(2)], o)).toBe(0);
   });
   it('takes the short way round north', () => {
     const a = at(0), b = at(0); a.azDeg = 359; b.azDeg = 1;
