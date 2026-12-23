@@ -20,6 +20,7 @@ import commonSrc from '../../shaders/photometric/dust-volume-common.wgsl?raw';
 import stellarSrc from '../../shaders/photometric/stellar-field.wgsl?raw';
 import fieldSrc from '../../shaders/photometric/dust-field.wgsl?raw';
 import { VT_SAMPLER_WGSL } from './fill';
+import { GAS_PARAM_VEC4 } from '../physics/dust/gas-maps';
 import type { VtGasMaps } from './gas';
 import type { VtPlace } from './placement';
 import { starLayers } from '../physics/stellar-layers';
@@ -283,11 +284,17 @@ export class Starlight {
     };
     const abandon = () => { temporary(); moments.destroy(); return null; };
     const rings = slicer(8);
+    const clouds = gas.layers.slice(0, n).map(l => {
+      const b = dev.createBuffer({ label: 'starlight clouds', size: Math.max(64, l.clouds.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      dev.queue.writeBuffer(b, 0, l.clouds as Float32Array<ArrayBuffer>);
+      jobs.push(b);
+      return { buffer: b, count: l.params[4 * (GAS_PARAM_VEC4 - 1)]! };
+    });
     for (let s = 0; s < n; s++) for (let first = 0; first < BAKE[1];) {
       if (stale()) return abandon();
       const count = rings.next(BAKE[1] - first);
       const bakeBg = dev.createBindGroup({ layout: this.bake.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: clips } }, { binding: 2, resource: { buffer: sf } }, { binding: 3, resource: job(first, s, 0, 0) }, { binding: 4, resource: { buffer: gas.params } },
+        { binding: 0, resource: { buffer: clips } }, { binding: 2, resource: { buffer: sf } }, { binding: 3, resource: job(first, s, 0, clouds[s]!.count) }, { binding: 17, resource: { buffer: clouds[s]!.buffer } }, { binding: 4, resource: { buffer: gas.params } },
         { binding: 5, resource: gas.maps.createView({ dimension: '2d-array' }) }, { binding: 6, resource: this.wrapV },
         { binding: 7, resource: dust.createView() }, { binding: 8, resource: stars.createView() }, { binding: 15, resource: { buffer: young } }, { binding: 16, resource: { buffer: layers } }] });
       rings.took(count, await run(this.bake, bakeBg, [BAKE[0] / 8, Math.ceil(count / 8), 1]));
