@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { aroundRows, carryFront, evenGas, lnAround, paces, sectorLight, type Surroundings } from '../../src/photometric/physics/nebular/surroundings';
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import buildSrc from '../../src/shaders/photometric/volume/remnant-build.wgsl?raw';
+import { aroundRows, carryFront, evenGas, lnAround, lnBlast, SECTORS, paces, sectorLight, type Surroundings } from '../../src/photometric/physics/nebular/surroundings';
 
 const plain: Surroundings = { layer: { z: 0, height: 1e6 }, grain: 1 };
 describe('a front in its surroundings', () => {
@@ -27,5 +29,15 @@ describe('a front in its surroundings', () => {
     expect(p.r.reduce((a, x) => a + x, 0) / p.r.length / 20).toBeCloseTo(1, 2);
     expect(p.paces.length).toBe(72);
     expect(aroundRows(e, 1, 1).length).toBe(36);
+  });
+  it('is the shader\'s own surroundings and blast', () => {
+    const e: Surroundings = { ...plain, slope: { dir: [0.6, 0, 0.8], perPc: 0.04 }, cloud: { at: [12, 3, -4], radius: 9, ln: 4 }, cavity: { at: [-2, 1, 3], radius: 11, axis: [0, 0.6, 0.8], long: 1.5, depth: -3.5, wall: 1.7, thick: 0.09 },
+      neighbour: { at: [-14, 8, 2], radius: 10 }, lopsided: [0.3, -0.4, 0.1], jets: { axis: [0, 0, 1], ln: 2 } };
+    const take = (n: string) => new RegExp(`fn ${n}\\([\\s\\S]*?\\n}\\n`).exec(buildSrc)![0], points = SECTORS.slice(0, 96).map((d, i) => d.map(x => x * (0.5 + 0.25 * i)) as [number, number, number]);
+    const code = `struct J { around: array<vec4f, 9> }\n@group(0) @binding(0) var<storage, read> job: J;\n@group(0) @binding(1) var<storage, read_write> at: array<vec4f>;\n${take('rb_around')}${take('rb_blast')}
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let p = at[id.x].xyz; at[id.x] = vec4f(rb_around(p), rb_blast(normalize(p)), 0.0, 0.0); }`;
+    const at = Float32Array.from(points.flatMap(p => [...p, 0]));
+    new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', points.length, { 0: [Float32Array.from(aroundRows(e, 1, 1)), at] });
+    points.forEach((p, i) => { const r = Math.hypot(...p); expect(at[4 * i]).toBeCloseTo(lnAround(e, p), 3); expect(at[4 * i + 1]).toBeCloseTo(lnBlast(e, p.map(x => x / r) as [number, number, number]), 3); });
   });
 });

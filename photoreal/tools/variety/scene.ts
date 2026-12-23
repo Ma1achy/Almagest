@@ -21,7 +21,7 @@ import { shellJob, shellPasses, shellRows, shellWorkFloats } from '../../src/pho
 import type { Shell } from '../../src/photometric/volume/remnants';
 import { VtTree } from '../../src/photometric/volume/tree';
 
-const want = { class: 'remnants', from: 0, count: 100, n: 256, ...JSON.parse(process.argv[2] ?? '{}') } as { class: string; from: number; count: number; n: number; only?: number[]; view?: number };
+const want = { class: 'remnants', from: 0, count: 100, n: 256, ...JSON.parse(process.argv[2] ?? '{}') } as { class: string; from: number; count: number; n: number; only?: number[]; view?: number; alone?: boolean };
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
 const ctx = generateProceduralSplats(findScenario('milky_way')!.params).structureCtx, kpc = ctx.gas!.kpcPerUnit, pc = 1000 * kpc;
 const mix = (h: number) => { h = Math.imul(h ^ h >>> 16, 0x7feb352d); h = Math.imul(h ^ h >>> 15, 0x846ca68b); return (h ^ h >>> 16) >>> 0; };
@@ -32,7 +32,7 @@ const ids = [...objects.keys()].sort((a, b) => mix(+a.slice(1)) - mix(+b.slice(1
 const jobs = picked.filter(i => i < ids.length).map(index => {
   const own = objects.get(ids[index]!)!, seed = +ids[index]!.slice(1), main = own.reduce((a, b) => b.ha + b.o3 > a.ha + a.o3 ? b : a), c = main.centre;
   // Others of the same class that touch it are drawn with it: remnants do overlap.
-  const near = [...objects].filter(([id, o]) => id !== ids[index] && 1000 * kpc * Math.hypot(...o[0]!.centre.map((x, a) => x - c[a]!)) < 0.9 * (main.radiusPc + o[0]!.radiusPc)).flatMap(x => x[1]);
+  const near = want.alone ? [] : [...objects].filter(([id, o]) => id !== ids[index] && 1000 * kpc * Math.hypot(...o[0]!.centre.map((x, a) => x - c[a]!)) < 0.9 * (main.radiusPc + o[0]!.radiusPc)).flatMap(x => x[1]);
   const u = (k: number) => mix(seed + 977 * (k + 1) + 7919 * (want.view ?? 0)) / 2 ** 32, z = 2 * u(0) - 1, a = 2 * Math.PI * u(1), q = Math.sqrt(1 - z * z);
   const all = [...own, ...near], biggest = Math.max(...own.map(s => s.radiusPc));
   return { index, id: ids[index], view: [q * Math.cos(a), q * Math.sin(a), z], roll: 2 * Math.PI * u(2), centre: c, own: own.length, facts: { ...main, neighbours: near.length, kinds: own.map(s => s.kind) },

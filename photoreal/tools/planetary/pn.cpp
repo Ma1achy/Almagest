@@ -79,6 +79,8 @@ struct Nebula {
   V ism; double ismPush;                         // direction of motion through the gas around, and how strongly it is felt
   double q, qHe, uLow, nitrogen, dust;           // photons over what the gas can use; those above 54 eV; where low ions take over
   double halo, ringAmp, ringStep, ringPhase, haloR;
+  V lop;                                         // one-sided wind: ln density toward this side, which also stays closer in
+  double torus, torusR, torusW; V torusAxis;     // ring of gas a partner threw off: peak density, radius, opening (cosine)
   vector<Knot> knots;
   V jet; double jetBend; vector<Knot> ansae; double jetLight;
   double star; V view, up; double rOut;
@@ -119,7 +121,7 @@ static double gas(const Nebula& N, V n, double r) {
   V w{fbm(p * N.freq + V{1.7, 0, 0}, N.seed ^ 11, 4), fbm(p * N.freq + V{0, 5.1, 0}, N.seed ^ 12, 4), fbm(p * N.freq + V{0, 0, 8.3}, N.seed ^ 13, 4)};
   p = p + w * (N.warp * min(1.0, r * 2.5));
   double m = dot(unit(p), N.ism);
-  double rr = len(p) * (1 + N.ismPush * m * std::fabs(m) * 0.5); V d = unit(p);
+  V d = unit(p); double side = dot(d, N.lop), rr = len(p) * (1 + N.ismPush * m * std::fabs(m) * 0.5) * std::exp(0.35 * side);
   double rho = 0, outer = 0, uneven = std::exp(min(0.7, 2.6 * fbm(d * 1.9, N.seed ^ 17, 2)));
   for (auto& s : N.shells) {
     V e = s.twist == 0 ? d : rotate(d, unit(cross(s.axis, V{0.36, 0.48, 0.8})), -s.twist * (rr / s.scale - 1));
@@ -128,6 +130,8 @@ static double gas(const Nebula& N, V n, double r) {
     rho += waist * shellGas(s, x, 0.012 + 0.12 * s.rimH, uneven);
     outer = max(outer, R * s.thick);
   }
+  if (N.torus > 0) { double c = dot(d, N.torusAxis) / N.torusW, x = (rr / N.torusR - 1) / 0.17; rho += N.torus * std::exp(-c * c - x * x); }
+  rho *= std::exp(side);
   // Clumps and threads, drawn out along the radius by the wind that made them.
   if (rho < 1e-5 && rr > outer) return wind(N, d, rr, outer, 0.25 * w.x, std::exp(1.2 * N.clump * w.y));
   // d r^e has e times fewer eddies along the radius than across it.
@@ -160,7 +164,7 @@ static Nebula draw(uint32_t seed) {
     for (int i = 0; i < pairs; i++) {
       V a = i == 0 ? axis : unit(axis + randDir(S, 20 + 2 * i) * lin(30 + i, 0.6, 1.3));
       double L = N.kind == "bipolar" ? lin(33, 1.6, 2.6) : lin(33 + i, 1.5, 2.8), W = L * lin(36 + i, 0.15, 0.36);
-      m.lobes.push_back({a, L, W}); m.lobes.push_back({unit(a * -1 + randDir(S, 40 + i) * 0.05), L * lin(43 + i, 0.88, 1.1), W * lin(46 + i, 0.9, 1.1)});
+      m.lobes.push_back({a, L, W}); if (N.kind != "multipolar" || i == 0 || u(160 + i) < 0.7) m.lobes.push_back({unit(a * -1 + randDir(S, 40 + i) * 0.05), L * lin(43 + i, 0.88, 1.1), W * lin(46 + i, 0.9, 1.1)});
     }
     if (N.kind == "bipolar") m.a = 0.5;
     m.core = N.kind == "bipolar" ? lin(7, 0.28, 0.55) : lin(7, 0.5, 0.95);
@@ -171,6 +175,8 @@ static Nebula draw(uint32_t seed) {
   m.rim = lin(54, 1.2, 3.2); m.rimH = std::pow(10, lin(55, -1.25, -0.6)); m.body = lin(56, 0.25, 0.8); m.thick = 1 + lin(57, 0.25, 0.9);
   m.lean = N.kind == "bipolar" ? lin(58, 1.4, 2.2) : lin(58, 0.8, 2.2);
   m.fill = std::pow(10, lin(59, -2, -0.6));
+  // A steady fast wind sweeps the slow one into a thin clean shell with little behind it.
+  if (N.kind != "bipolar" && N.kind != "multipolar" && u(164) < 0.28) { m.body = lin(165, 0.02, 0.14); m.rimH = lin(166, 0.035, 0.09); m.thick = 1 + lin(167, 0.12, 0.35); m.fill = std::pow(10, lin(168, -2.5, -1.2)); }
   double unitR = 1; // the main surface's pole-free scale
   if (u(60) < 0.45) { // an inner, younger bubble with its own axis
     Shell i{}; i.axis = unit(axis + randDir(S, 61) * 0.35); i.scale = lin(63, 0.35, 0.62); i.a = lin(64, 0.3, 0.95); i.b = lin(65, 0.4, 2);
@@ -178,14 +184,18 @@ static Nebula draw(uint32_t seed) {
     m.fill = max(m.fill, 0.14); N.shells.push_back(i);
   }
   N.shells.push_back(m);
-  if (N.kind != "bipolar" && u(70) < 0.5) { // the ionised older envelope, rounder and fainter
+  if (N.kind != "bipolar" && u(70) < 0.4) { // the ionised older envelope, rounder and fainter
     Shell o{}; o.axis = axis; o.scale = m.thick * lin(71, 0.9, 1.05) * std::pow(1 - min(m.a, 0.9), -0.12); o.a = m.a * 0.5; o.b = m.b;
     o.rim = 0; o.rimH = 1; o.body = lin(72, 0.1, 0.28); o.thick = lin(73, 1.15, 1.6); o.lean = 0.6; o.fill = 0.8 * o.body; N.shells.push_back(o);
   }
   N.freq = lin(80, 1.6, 3.2) / unitR; N.warp = lin(81, 0.03, 0.14) * (0.6 + 0.6 * old); N.clump = lin(82, 0.12, 0.6) + 0.3 * old * u(78); N.stretch = u(79) < 0.6 ? lin(83, 0.6, 1.1) : lin(83, 0.12, 0.6);
   N.threads = u(84) < 0.5 ? lin(85, 0.2, 0.9) : 0; N.lump = lin(86, 0.15, 0.6);
   N.fold = lin(77, 0.2, 1.2);
-  N.ism = randDir(S, 87); N.ismPush = old * old * lin(89, 0, 0.55);
+  N.ism = randDir(S, 87); // Ram pressure of the star's own motion, stronger once the shell has thinned: log-normal in speed and density.
+  N.ismPush = min(1.15, std::pow(N.radiusPc / 0.9, 1.5) * 0.3 * std::exp(1.0 * max(-2.0, min(2.0, gaussr(S, 89)))));
+  N.lop = randDir(S, 170) * (0.16 * std::exp(0.8 * max(-2.0, min(2.0, gaussr(S, 172)))));
+  // One nebula in five has a close pair inside; most strong waists and some others keep the ring they threw off.
+  N.torus = u(173) < (N.kind == "bipolar" ? 0.45 : N.kind == "multipolar" ? 0.3 : 0.12) ? lin(174, 1.5, 5) : 0; N.torusR = (N.kind == "bipolar" ? m.core : 1) * lin(175, 0.45, 0.95); N.torusW = lin(176, 0.1, 0.3); N.torusAxis = unit(axis + randDir(S, 177) * 0.15);
   N.q = std::pow(10, lin(90, -0.35, 0.5)); N.qHe = std::pow(10, lin(91, -1.5, -0.25)); N.uLow = std::pow(10, lin(92, -0.9, 0.15));
   N.nitrogen = N.kind == "bipolar" ? lin(93, 1.2, 3.5) : lin(93, 0.6, 1.6); N.dust = N.kind == "bipolar" ? lin(94, 0.8, 3) : lin(94, 0.1, 0.8);
   N.halo = 0.035 * std::pow(10, lin(95, -0.4, 0.4)); N.ringAmp = u(96) < 0.35 ? lin(97, 0.5, 1.4) : 0; N.ringStep = lin(98, 0.12, 0.25); N.ringPhase = u(99);
@@ -213,7 +223,7 @@ static Nebula draw(uint32_t seed) {
   N.star = lin(150, 0.6, 1.4);
   V z = randDir(S, 151); N.view = z; N.up = unit(cross(z, std::fabs(z.z) < 0.9 ? V{0, 0, 1} : V{1, 0, 0}));
   N.up = rotate(N.up, z, 2 * M_PI * u(153));
-  N.rOut = top * (1.08 + 0.35 * N.ismPush); for (auto& a : N.ansae) N.rOut = max(N.rOut, (a.r + 3 * a.size) * 1.03);
+  N.rOut = top * 1.08 / (1 - 0.5 * N.ismPush) * std::exp(0.35 * len(N.lop)); for (auto& a : N.ansae) N.rOut = max(N.rOut, (a.r + 3 * a.size) * 1.03);
   return N;
 }
 
@@ -301,7 +311,7 @@ int main(int c, char** v) {
   V x = N.up, y = cross(N.view, x), z = N.view; double ext = 0;
   for (int i = 0; i < 4000; i++) { V d = randDir(5, 2 * i); for (auto& s : N.shells) if (s.body > 0.09) { V p = d * (surface(s, d) * s.thick); ext = max(ext, max(std::fabs(dot(p, x)), std::fabs(dot(p, y)))); } }
   for (auto& a : N.ansae) { V p = a.dir * a.r; ext = max(ext, max(std::fabs(dot(p, x)), std::fabs(dot(p, y)))); }
-  double half = 1.16 * ext * (1 + 0.3 * N.ismPush), px = 2 * half / size;
+  double half = 1.16 * ext * (1 + 0.55 * N.ismPush), px = 2 * half / size;
   vector<float> img((size_t)size * size * 5);
   #pragma omp parallel for schedule(dynamic, 8)
   for (int j = 0; j < size; j++) { vector<float> f(CH); for (int i = 0; i < size; i++) {

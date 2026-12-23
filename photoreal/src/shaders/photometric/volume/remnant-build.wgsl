@@ -227,8 +227,8 @@ fn rb_wrinkle(d: vec3f, top: f32) -> vec2f {
   for (var o = 0u; o < 7u && lam > least; o++) {
     let n = rb_noise(p / lam + job.phase + f32(o) * vec3f(5.3, 2.9, -1.7));
     s += job.slope * lam * (0.75 * n + 0.45 * (abs(n) - 0.8));
-    if (o < 4u) {
-      let w = 0.14 + 0.05 * f32(o);
+    if (o < 6u) {
+      let w = 0.12 + 0.03 * f32(o);
       c += a * exp(-0.5 * n * n / (w * w)) / w;
       cw += a;
       a *= 0.8;
@@ -277,6 +277,14 @@ fn rb_warp(q: vec3f, gain: f32) -> vec3f {
 fn rb_neutral(d: vec3f, gas: f32) -> f32 {
   return 0.35 * rb_fbm(1.5 * d + job.phase, 3u, 0.5) + 0.8 * gas + 0.6 * dot(d, job.field);
 }
+// Share of a direction's light where the front leans steeply over: there it slides past a cloud it could not pass, and its
+// own speed across itself is low. A map with one radius per direction cannot fold it round behind.
+fn rb_lean(d: vec3f, r: f32) -> f32 {
+  let u = normalize(cross(d, select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(d.x) < 0.7)));
+  let h = 3.5449077 / f32(job.m);
+  let g = vec2f(rb_front(normalize(d + h * u)).x - r, rb_front(normalize(d + h * cross(d, u))).x - r) / (h * r);
+  return smoothstep(0.22, 0.6, 1.0 / sqrt(1.0 + dot(g, g)));
+}
 struct RbShine { r: f32, ha: f32, o3: f32 }
 fn rb_shine(d: vec3f) -> RbShine {
   let F = rb_front(d);
@@ -296,9 +304,9 @@ fn rb_shine(d: vec3f) -> RbShine {
     // Oxygen and hydrogen cool over different depths, so they remember different gas: each has patches of its own.
     let x = x0 + 0.3 * rb_fbm(1.6 * st + ph, 4u, 0.5);
     let y = x0 + 0.3 * rb_fbm(1.7 * st + ph + vec3f(0.0, 30.0, 0.0), 4u, 0.5);
-    let hb = 7.44 * pow(v7, 2.41) * n * R * R * smoothstep(0.5, 0.85, v7);
-    let ha = 3.0 * hb * (0.35 + 0.65 * w.y) * exp(0.45 * rb_fbm(2.5 * st + ph + vec3f(0.0, 60.0, 0.0), 4u, 0.55)) * smoothstep(-0.1, 0.7, x);
-    let o3 = 6.7 * hb * (0.60 + 0.40 * w.y) * exp(0.45 * rb_fbm(2.5 * st + ph + vec3f(0.0, 90.0, 0.0), 4u, 0.55)) * smoothstep(-0.2, 0.5, y)
+    let hb = rb_lean(d, R) * 7.44 * pow(v7, 2.41) * n * R * R * smoothstep(0.5, 0.85, v7);
+    let ha = 3.0 * hb * (0.12 + 0.88 * w.y) * exp(0.45 * rb_fbm(2.5 * st + ph + vec3f(0.0, 60.0, 0.0), 4u, 0.55)) * smoothstep(-0.1, 0.7, x);
+    let o3 = 6.7 * hb * (0.25 + 0.75 * w.y) * exp(0.45 * rb_fbm(2.5 * st + ph + vec3f(0.0, 90.0, 0.0), 4u, 0.55)) * smoothstep(-0.2, 0.5, y)
       * smoothstep(0.8, 1.2, v7) * (1.0 - 0.7 * smoothstep(1.0, 1.9, y));
     // Too fast to cool: hydrogen alone, faint, all round where the gas ahead is partly neutral.
     let fast = 0.14 * v7 * n * R * R * smoothstep(1.5, 2.5, v7) * smoothstep(-0.8, 0.8, rb_neutral(d, gas));

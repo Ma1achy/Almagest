@@ -60,8 +60,8 @@ def load(f):
     raise ValueError(f)
 def develop(a, seed, stops=0, field=True, star=None):
     lin = a.astype('f8') @ (PN if a.shape[-1] == 5 else SHELL); y = lin @ LUMA; n = a.shape[0]
-    # Expose for the bright gas: the level a twelfth of the lit light lies above goes a stop over middle white.
-    s = np.sort(gaussian_filter(y, n / 700).ravel())[::-1]; c = np.cumsum(s); white = s[np.searchsorted(c, .12 * c[-1])]
+    # Expose for the bright gas: the level a fifth of the lit light lies above goes a stop over middle white.
+    s = np.sort(gaussian_filter(y, n / 700).ravel())[::-1]; c = np.cumsum(s); white = s[np.searchsorted(c, .2 * c[-1])]
     lin = lin / max(white, 1e-300) * 1.6 * 2 ** stops
     if field: lin = lin + stars(n, seed, 1)
     if star is not None: lin[n // 2 - 1:n // 2 + 1, n // 2 - 1:n // 2 + 1] += star * np.array([.6, .85, 1.5]) * 40 * (n / 1000) ** 2

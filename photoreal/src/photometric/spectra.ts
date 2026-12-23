@@ -336,6 +336,18 @@ function gridLineWeight(w: Float64Array) {
   };
 }
 
+/**
+ * The three-filter set that stands for a colour camera has a gap: its blue filter ends at 480 nm, so [O III] at 496 and
+ * 501 nm fell in green alone and drew neon green. A real colour sensor's blue and green layers overlap there, which is
+ * why photographs show those lines blue-green. Blue response over its peak, near a typical Bayer blue [A].
+ */
+const blueLayer = (um: number) => um <= 0.47 ? 1 : Math.exp(-(((um - 0.47) / 0.037) ** 2));
+let photoBlue = false;
+const linesIn = (bandId: string, z: number) => (um: number) => {
+  const own = lineFilterWeight(bandId, um, z);
+  return photoBlue && um * (1 + z) > 0.47 && um * (1 + z) < 0.56 ? Math.max(own, blueLayer(um * (1 + z)) * lineFilterWeight(bandId, 0.45)) : own;
+};
+
 function interpBandZ(
   bandId: string,
   redshiftZ: number,
@@ -359,7 +371,7 @@ function interpBandZ(
       kExt += weight * attenuationKLambda(rest);
     }
     const out = integrateSed(w, bandGrainOptics(bandId, redshiftZ)?.k ?? kExt);
-    if (!fspsOnly) out.sn = nebularTable((um) => lineFilterWeight(bandId, um, redshiftZ), w);
+    if (!fspsOnly) out.sn = nebularTable(linesIn(bandId, redshiftZ), w);
     return out;
   }
   const zg = SED_TABLE.grids.redshift_z;
@@ -394,7 +406,7 @@ function interpBandZ(
   return {
     sc,
     sn: fspsOnly ? lerp2d(b.star_neb_delta_by_z[lo] ?? [], b.star_neb_delta_by_z[hi] ?? []) :
-      nebularTable((um) => lineFilterWeight(bandId, um, zClamped), bandGridWeights(bandId, zClamped)),
+      nebularTable(linesIn(bandId, zClamped), bandGridWeights(bandId, zClamped)),
     dd: lerp2d(b.dust_diff_by_z[lo] ?? [], b.dust_diff_by_z[hi] ?? []),
     dp: lerp2d(b.dust_pdr_by_z[lo] ?? [], b.dust_pdr_by_z[hi] ?? []),
     // The grain model through the native throughput (the baked k_ext_by_z
@@ -611,10 +623,12 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
       const bid = obs.bandIds[c] ?? '';
       const lam = obs.bandWavelengthsUm[c] ?? 0.55;
       const layer = stock && layerBasis(stock,c,SED_TABLE.scrubber.wavelength_um,obs.redshiftZ);
+      photoBlue = !fspsOnly && obs.surveyPreset === 'alexa65_rgb' && bid === 'hst.acs.f435w';
       const tab = layer ? integrateSed(layer.weights,attenuationKLambda(layer.restUm)) :
         obs.surveyPreset !== 'custom_lambda' && bands.has(bid)
           ? interpBandZ(bid, obs.redshiftZ, fspsOnly)
           : scrubberBandTables(lam, obs.redshiftZ);
+      photoBlue = false;
       kExt[c] = tab.kExt;
 
       // Rest-frame narrowband supplement in the red display channel.

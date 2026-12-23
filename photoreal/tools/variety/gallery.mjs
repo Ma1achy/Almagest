@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const [, , out, size, wants, frame = '1.12'] = process.argv, px = +size;
+const [, , out, size, wants, frame = '1.25'] = process.argv, px = +size;
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const scene = execFileSync('npx', ['vite-node', 'tools/variety/scene.ts', wants], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 29 });
 const server = http.createServer((q, s) => { s.setHeader('content-type', q.url === '/scene' ? 'application/json' : 'text/html'); s.end(q.url === '/scene' ? scene : '<html></html>'); }).listen(0);
@@ -57,25 +57,35 @@ await page.evaluate(async () => {
   // One picture of an object with all its shells: H-alpha with low ions, [O III], H-alpha alone (erg/s/pc^2), synchrotron (Lsun r/pc^2).
   window.draw = async (k, px, room) => {
     const o = sc.jobs[k], t0 = performance.now(), f = o.view, l = Math.hypot(f[0], f[1]), r0 = [-f[1] / l, f[0] / l, 0], d0 = cross(f, r0), c = Math.cos(o.roll), s = Math.sin(o.roll);
-    const right = r0.map((x, i) => c * x + s * d0[i]), down = cross(f, right), out = new Float32Array(4 * px * px), lights = []; let half = 0;
-    // The first pass over its own shells finds the frame; drawing them needs their maps again.
-    if (o.shells.length > 1) for (const j of o.shells.slice(0, o.own)) { const st = await buildMap(j), q = j.centre.map((x, i) => (x - o.centre[i]) * PC); half = Math.max(half, Math.hypot(...[right, down].map(a => a[0] * q[0] + a[1] * q[1] + a[2] * q[2])) + st[2]); }
-    for (const j of o.shells) {
-      const st = await buildMap(j); half ||= st[2];
-      const pix = 2 * room * half / px / PC, far = 24 * Math.max(half, st[2]) / PC, at = j.centre;
-      const u0 = buf(Float32Array.of(...o.centre.map((x, i) => x + f[i] * ((at[0] - o.centre[0]) * f[0] + (at[1] - o.centre[1]) * f[1] + (at[2] - o.centre[2]) * f[2]) - f[i] * far / 2), pix, ...right, px, ...down, far, ...f, 0), U.UNIFORM), shot = d.createBuffer({ size: 16 * px * px, usage: S });
-      const e = d.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline(shoot); p.setBindGroup(0, d.createBindGroup({ layout: shotL, entries: [{ binding: 0, resource: { buffer: u0 } }, { binding: 1, resource: { buffer: shot } }] })); p.setBindGroup(1, g1m.bind);
-      p.dispatchWorkgroups(Math.ceil(px / 8), Math.ceil(px / 8)); p.end(); d.queue.submit([e.finish()]);
-      const a = await read(shot, 16 * px * px); shot.destroy(); let ha = 0, o3 = 0; const per = 1 / PC ** 2, low = j.kind === 1 || j.kind === 6;
-      const q = at.map((x, i) => (x - o.centre[i]) * PC), cx = right[0] * q[0] + right[1] * q[1] + right[2] * q[2], cy = down[0] * q[0] + down[1] * q[1] + down[2] * q[2], sy = 0.45 * j.radiusPc, pp = pix * PC;
-      for (let i = 0; i < px * px; i++) {
-        ha += a[4 * i]; o3 += a[4 * i + 1]; out[4 * i + (low ? 2 : 0)] += a[4 * i] * per * j.light[0]; out[4 * i + 1] += a[4 * i + 1] * per * j.light[1];
-        if (j.synchrotron) { const x = (i % px + 0.5 - px / 2) * pp - cx, y = (Math.floor(i / px) + 0.5 - px / 2) * pp - cy; out[4 * i + 3] += 1e6 * j.synchrotron * Math.exp(-0.5 * (x * x + y * y) / sy / sy) / (2 * Math.PI * sy * sy); }
+    const right = r0.map((x, i) => c * x + s * d0[i]), down = cross(f, right), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    // The held map, n x n pixels of p pc about (x, y) pc: light per pc^2, one shell.
+    const shootMap = async (j, st, n, p, x, y) => {
+      const pix = p / PC, far = 24 * st[2] / PC, q = j.centre.map((v, i) => v - o.centre[i]), at = o.centre.map((v, i) => v + f[i] * (dot(q, f) - far / 2) + (right[i] * x + down[i] * y) / PC);
+      const u0 = buf(Float32Array.of(...at, pix, ...right, n, ...down, far, ...f, 0), U.UNIFORM), shot = d.createBuffer({ size: 16 * n * n, usage: S });
+      const e = d.createCommandEncoder(), ps = e.beginComputePass(); ps.setPipeline(shoot); ps.setBindGroup(0, d.createBindGroup({ layout: shotL, entries: [{ binding: 0, resource: { buffer: u0 } }, { binding: 1, resource: { buffer: shot } }] })); ps.setBindGroup(1, g1m.bind);
+      ps.dispatchWorkgroups(Math.ceil(n / 8), Math.ceil(n / 8)); ps.end(); d.queue.submit([e.finish()]);
+      const a = await read(shot, 16 * n * n); shot.destroy(); return a;
+    };
+    const add = (out, j, a, n, p, x0, y0) => {
+      let ha = 0, o3 = 0; const per = 1 / PC ** 2, alone = j.kind === 1 || j.kind === 6, q = j.centre.map((v, i) => (v - o.centre[i]) * PC), cx = dot(right, q) - x0, cy = dot(down, q) - y0, sy = 0.45 * j.radiusPc;
+      for (let i = 0; i < n * n; i++) {
+        ha += a[4 * i]; o3 += a[4 * i + 1]; out[4 * i + (alone ? 2 : 0)] += a[4 * i] * per * j.light[0]; out[4 * i + 1] += a[4 * i + 1] * per * j.light[1];
+        if (j.synchrotron) { const x = (i % n + 0.5 - n / 2) * p - cx, y = (Math.floor(i / n) + 0.5 - n / 2) * p - cy; out[4 * i + 3] += 1e6 * j.synchrotron * Math.exp(-0.5 * (x * x + y * y) / sy / sy) / (2 * Math.PI * sy * sy); }
       }
-      lights.push([ha * pix * pix, o3 * pix * pix].map(x => +x.toFixed(4)));
-    }
+      return [ha, o3].map(x => +(x * (p / PC) ** 2).toFixed(4));
+    };
+    // First a coarse look at its own shells: the frame holds 98.5 % of their light.
+    const own = o.shells.slice(0, o.own), n1 = 160, maps = []; let half = 0;
+    for (const j of own) { const st = await buildMap(j), q = j.centre.map((v, i) => (v - o.centre[i]) * PC); half = Math.max(half, Math.hypot(dot(right, q), dot(down, q)) + st[2]); maps.push(st); }
+    const coarse = new Float32Array(4 * n1 * n1), p1 = 2.1 * half / n1;
+    for (const [i, j] of own.entries()) { const st = own.length > 1 ? await buildMap(j) : maps[0]; add(coarse, j, await shootMap(j, st, n1, p1, 0, 0), n1, p1, 0, 0); }
+    const xs = new Float64Array(n1), ys = new Float64Array(n1); let all = 0;
+    for (let i = 0; i < n1 * n1; i++) { const v = coarse[4 * i] + coarse[4 * i + 1] + coarse[4 * i + 2]; xs[i % n1] += v; ys[Math.floor(i / n1)] += v; all += v; }
+    const ends = h => { let a = 0, s = 0, b = n1 - 1, t = 0; while (s + h[a] < 0.0075 * all) s += h[a++]; while (t + h[b] < 0.0075 * all) t += h[b--]; return [(a - n1 / 2) * p1, (b + 1 - n1 / 2) * p1]; };
+    const [xa, xb] = ends(xs), [ya, yb] = ends(ys), x0 = (xa + xb) / 2, y0 = (ya + yb) / 2, p = room * Math.max(xb - xa, yb - ya) / px, out = new Float32Array(4 * px * px), lights = [];
+    for (const [i, j] of o.shells.entries()) { const st = o.shells.length > 1 ? await buildMap(j) : maps[0]; lights.push(add(out, j, await shootMap(j, st, px, p, x0, y0), px, p, x0, y0)); void i; }
     let str = ''; const b = new Uint8Array(out.buffer); for (let i = 0; i < b.length; i += 32768) str += String.fromCharCode(...b.subarray(i, i + 32768));
-    return { data: btoa(str), index: o.index, facts: { ...o.facts, half: half * room, drawn: lights, ms: Math.round(performance.now() - t0) } };
+    return { data: btoa(str), index: o.index, facts: { ...o.facts, pcPerPixel: p, drawn: lights, ms: Math.round(performance.now() - t0) } };
   };
   window.count = sc.jobs.length;
 });

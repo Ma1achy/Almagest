@@ -73,7 +73,7 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
     e.slope = { dir: unit(seed, key, 50), perPc: 1 / logn(key, 52, mass ? 35 : 60, 0.6) };
     // Core collapses go off near their birth clouds, Type Ia anywhere.
     if (u(54) < (mass ? 0.3 : 0.06)) {
-      const radius = logn(key, 55, 12, 0.5), gap = 6 * (50 / 6) ** u(57);
+      const radius = logn(key, 55, 12, 0.5), gap = Math.max(0.4 * size, 5) * 6 ** u(57);   // nearer ones are long swallowed
       e.cloud = { at: times(unit(seed, key, 58), gap + radius), radius, ln: Math.min(6.5, Math.max(1.5, Math.log(logn(key, 60, 120, 0.7) / n))) };
     }
     if (mass > 9) {
@@ -82,7 +82,8 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
       const radius = Math.min(45, Math.max(1.5, 1.22 * mass - 9.2) * (1 + u(62))), runaway = u(63) < 0.2, way = unit(seed, key, 64);
       const off = runaway ? 0.8 : 0.85 * Math.min(1, logn(key, 66, 0.35, 0.6));
       const long = runaway ? 2.2 : 1 + 0.7 * u(68);
-      e.cavity = { at: times(way, -off * radius * (runaway ? long : 1)), radius: runaway ? 0.5 * radius : radius, axis: runaway ? way : field, long, depth: -2.5 - 2 * u(69), wall: 1.2 + 1.2 * u(70), thick: 0.06 + 0.08 * u(71) };
+      const wide = runaway ? 0.5 * radius : radius;
+      e.cavity = { at: times(way, -off * wide * (runaway ? long : 1)), radius: wide, axis: runaway ? way : field, long, depth: -2.5 - 2 * u(69), wall: 1.2 + 1.2 * u(70), thick: 0.06 + 0.08 * u(71) };
     } else if (!mass && u(72) < 0.12) {
       // A few Type Ia go off in a hole their own binary blew (RCW 86).
       e.cavity = { at: times(unit(seed, key, 64), 5 * u(66)), radius: 8 + 10 * u(67), axis: field, long: 1 + 0.4 * u(68), depth: -2 - u(69), wall: 1.6, thick: 0.1 };
@@ -106,7 +107,7 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
     const b = base(key, centre), e = causes(key, centre, n, mass, blastRadius(age, n, E, M)), soft = 0.55 + 0.4 * random(seed, key, 11);
     // The nearest older remnant of the group: this front meets its wall, then its empty inside.
     const beside = older.map(o => ({ radius: o.radius, at: o.at.map((x, i) => (x - centre[i]!) / pc) as V3 })).sort((a, b) => Math.hypot(...a.at) - a.radius - Math.hypot(...b.at) + b.radius)[0];
-    if (beside) e.neighbour = beside;
+    if (beside) e.neighbour = { at: beside.at, radius: Math.min(beside.radius, 0.85 * Math.hypot(...beside.at)) };
     b.around = e;
     const f = carryFront(e, age, n, E, M, FEW), light = sectorLight(e, f.radius, f.speed, n, soft, 14, FEW), id = { ageKyr: age, speed: f.speed, radiusPc: f.radius, n };
     const pulsar = !ia && mass < 25, away = times(unit(seed, key, 97), kick(key) * age * 1.0227e-3), dead = (at: V3) => centre.map((x, i) => x + at[i]! * pc) as V3;
@@ -139,6 +140,7 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
   };
 
   // Core collapse, in the clusters whose stars of 8-100 Msun are dying now.
+  const blown: { at: V3; radius: number }[] = [];
   for (const d of donors) {
     const slot = 65537 * d.id.candidateIndex + 257 * (d.id.generation ?? 0);
     if (d.ageMyr >= CC_FROM && d.ageMyr < CC_UNTIL) {
@@ -155,7 +157,7 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
       }
       for (const g of group.sort((a, b) => b.age - a.age)) {
         // Inside an older remnant there is next to no gas left to light.
-        if (standing.some(o => Math.hypot(...g.at.map((x, i) => x - o.at[i]!)) / pc < 0.85 * o.radius)) { out.hidden++; continue; }
+        if (standing.some(o => Math.hypot(...g.at.map((x, i) => x - o.at[i]!)) / pc < o.radius)) { out.hidden++; continue; }
         // The stars that die now are the heaviest left: 100 Msun at 3 Myr, 8 at 40.
         standing.push({ at: g.at, radius: explode(g.key, g.at, 8 * (CC_UNTIL / d.ageMyr) ** 0.975 * (0.9 + 0.2 * random(seed, g.key, 21)), standing) });
       }
@@ -174,6 +176,9 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
         out.windBubbles++; continue;
       }
       const R = Math.min(12, Math.max(1.5, logn(key, 6, 5.5, 0.4)));
+      // Stars closer than their bubbles share one hole, and the ring round them belongs to the first.
+      if (blown.some(o => Math.hypot(...at.map((x, i) => x - o.at[i]!)) / pc < 0.8 * (o.radius + R))) continue;
+      blown.push({ at, radius: R });
       // The star's own motion, 5-40 km/s, and the gas around thin the shell on one side; a partner or fast spin makes it long.
       e.slope = { dir: way, perPc: logn(key, 16, 0.55, 0.7) / R };
       if (L(18) < 0.2) { const r = R * (0.6 + 1.2 * L(19)); e.cloud = { at: times(unit(seed, key, 20), r + R * (0.5 + 0.4 * L(26))), radius: r, ln: 1.5 + 2 * L(27) }; }
