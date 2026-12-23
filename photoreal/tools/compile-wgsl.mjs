@@ -83,7 +83,8 @@ try {
   states.push({ preset: 'milky_way', path: 'face' });
   const NEEDED = ['body trace', 'layer front', 'dust march', ...(regions ? ['hii-build'] : []), 'vt-fill (light)', 'look', 'closure march', 'closure read'];
   // Files no pipeline asks for. Any other that is missing is a fault: a clean result must mean every shader was read.
-  const ABSENT = ['photometric/dust-composition.wgsl', 'photometric/body/ground.wgsl'];
+  const ABSENT = ['photometric/dust-composition.wgsl', 'photometric/dust-field-probe.wgsl', 'photometric/body/ground.wgsl', 'photometric/specials/splats-to-samples.wgsl',
+    'photometric/volume/neb-fields.wgsl', 'photometric/volume/neb-fields-probe.wgsl'];
   let last = -1;
   await page.waitForFunction((regions) => { const all = [...globalThis.__wgsl.keys()].join('\n'); return /fn ks_/.test(all) && (!regions || /fn hb_march/.test(all)); }, regions, { timeout: 240000, polling: 500 }).catch(() => console.error('The dust march or the nebula build never asked for its shader.'));
   for (const s of states) {
@@ -104,7 +105,10 @@ try {
   if (idle.length) console.log(`Made and checked against their layouts, but never run here: ${idle.join(', ')}`);
   if (!ran.dispatches) { failed++; console.error('Nothing was dispatched.'); }
   const all = mods.map(m => m.code).join('\n'), dir = join(root, 'src/shaders');
+  // Read: the page imported the file, and a function of it is in a compiled module. A name alone can come from another file.
+  const loaded = new Set([...server.moduleGraph.idToModuleMap.keys()].map(id => id.split('?')[0]));
   const missed = readdirSync(dir, { recursive: true }).filter(f => f.endsWith('.wgsl')).filter(f => {
+    if (!loaded.has(join(dir, f))) return true;
     const names = [...readFileSync(join(dir, f), 'utf8').matchAll(/^\s*(?:@\w+(?:\([^)]*\))?\s*)*fn (\w+)/gm)].map(x => x[1]);
     return names.length && !names.some(n => new RegExp(`fn ${n}\\b`).test(all));
   });
