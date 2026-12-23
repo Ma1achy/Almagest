@@ -10,6 +10,7 @@ import { cameraEye, type CameraState } from '../rosse-core/camera';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
+import { youngFace, youngSources } from './volume/young-map';
 import { stellarPattern, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
@@ -137,11 +138,13 @@ export class DustVolume {
   private mapSampler: GPUSampler | null = null;
   /** The map must be refilled (its pattern or extent changed). */
   private mapDirty = true;
+  /** The associations of each system (volume/young-map.ts), and the map they are laid on while it fills. */
+  private young: Float32Array[] = []; private youngBuf: GPUBuffer | null = null;
   private mapHalf = 0;
   private partialSums: GPUBuffer | null = null;
   private spectraMergePipe: GPUComputePipeline | null = null;
   private sourcePipes: { map: GPUComputePipeline; mip: GPUComputePipeline } | null = null;
-  private sourceBgs: { map: GPUBindGroup; mips: GPUBindGroup[] } | null = null;
+  private sourceBgs: { map: () => GPUBindGroup; mips: GPUBindGroup[] } | null = null;
   private spectraLayout: GPUBindGroupLayout | null = null;
   private spectraBg: GPUBindGroup | null = null;
   private clipBuf: GPUBuffer | null = null;
@@ -365,8 +368,17 @@ export class DustVolume {
     const pipes = this.sourcePipes = { map: sp('star_map'), mip: sp('star_mip') };
     const level = (m: number) => this.starMap!.createView({ baseMipLevel: m, mipLevelCount: 1 });
     this.sourceBgs = {
-      map: device.createBindGroup({ layout: pipes.map.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 3, resource: level(0) }] }),
+      map: () => {
+        const size = this.starCount * SS_MAP * SS_MAP * 8;
+        if (this.youngBuf?.size !== size) {
+          this.youngBuf?.destroy();
+          this.youngBuf = device.createBuffer({ label: 'associations', size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+        }
+        for (let i = 0; i < this.starCount; i++) device.queue.writeBuffer(this.youngBuf, i * SS_MAP * SS_MAP * 8,
+          youngFace(this.young[i] ?? new Float32Array(0), SS_MAP, this.starCount > 1 ? 8 : this.mapHalf));
+        return device.createBindGroup({ layout: pipes.map.getBindGroupLayout(0), entries: [
+          { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 2, resource: { buffer: this.youngBuf } }, { binding: 3, resource: level(0) }] });
+      },
       mips: Array.from({ length: mips - 1 }, (_, m) => device.createBindGroup({ layout: pipes.mip.getBindGroupLayout(0), entries: [
         { binding: 3, resource: level(m + 1) }, { binding: 4, resource: level(m) }] })),
     };
@@ -443,6 +455,11 @@ export class DustVolume {
 
   /** The scene the tree is built for (asynchronous; the march reads the previous one until it is ready). */
   setScene(inp: VtSceneInput): void {
+    if (inp.key !== this.pendingScene?.key || inp.catalogue?.splats !== this.pendingScene.catalogue?.splats) {
+      const c = inp.catalogue, systems = inp.galaxies.filter(g => g.ctx.gas).slice(0, 4);
+      this.young = c ? (systems.length ? systems : inp.galaxies.slice(0, 1)).map((g, i, all) => youngSources(c.splats, c.count, i, all.length, g.place)) : [];
+      this.mapDirty = true;
+    }
     this.pendingScene = inp;
     this.vt?.setScene(inp);
   }
@@ -752,7 +769,7 @@ export class DustVolume {
       if (this.mapDirty) {
         this.mapDirty = false;
         d.setPipeline(P.map);
-        d.setBindGroup(0, B.map);
+        d.setBindGroup(0, B.map());
         d.dispatchWorkgroups(SS_MAP / 8, SS_MAP / 8,this.starCount);
         d.setPipeline(P.mip);
         B.mips.forEach((bg, m) => {

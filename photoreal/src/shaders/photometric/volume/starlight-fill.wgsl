@@ -24,6 +24,8 @@
 @group(0) @binding(13) var out_source: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(14) var t_source: texture_3d<f32>;        // light scattered per unit tau_V, per group; opacities stacked in z
 
+@group(0) @binding(15) var<storage, read> young: array<vec2f>; // the associations' light per unit area on the grid's rings (young-map.ts)
+
 // #import ./starlight-table.wgsl
 
 struct SfFill {
@@ -82,7 +84,7 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
   let lifted = gas_rows[q + 3u].x;
   let bc = gas_rows[q + 1u];
   let bs = gas_rows[q + 2u];
-  let surf = stellar_disc_surface(xy, voxel);
+  let surf = vec3f(stellar_disc_surface(xy, voxel), young[(sys*u32(SFB.y) + g.y)*u32(SFB.x) + g.x]);
   let share0 = sf.share[2u * sys];
   let share1 = sf.share[2u * sys + 1u];
   for (var k = 0u; k < u32(SFB.z); k++) {
@@ -104,11 +106,11 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
     let h = SF_HEIGHTS * row.x;
     let p = vec3f(xy, z);
     let disc = disc_density(p, dz, surf);
-    let part = disc_split(disc.w);
+    let part = disc_split(disc.inner);
     let stars = vec4f(
-      disc.z * dot(part, vec2f(share1.y, share1.w)),
-      disc.y * dot(part, vec2f(share0.w, share1.z)),
-      disc.x * share1.x,
+      dot(disc.young, vec2f(share1.y, share1.w)),
+      disc.field * dot(part, vec2f(share0.w, share1.z)),
+      disc.old * share1.x,
       dot(share0.xyz, vec3f(bulge_density(p, voxel, dz), halo_density(p, voxel), bar_density(p, dz))));
     let cell = vec3u(g.xy, k + sys * u32(SFB.z));
     textureStore(out_dust, cell, vec4f(min(rho * edge, 60000.0), sf_height(d, h), row.w, 0.0));

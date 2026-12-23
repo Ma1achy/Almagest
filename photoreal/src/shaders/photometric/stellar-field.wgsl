@@ -42,33 +42,24 @@ fn lattice(q: vec3f) -> f32 {
   return mix(row.x, row.y, w.y);
 }
 
-// Eq. 5 and 6. Regularise the inverse at zero. Filter each octave
+// Eq. 5. Regularise the inverse at zero. Filter each octave
 // across a voxel, then fade unresolved contrast back to the mean.
-fn patterns(p: vec3f, phase: f32, voxel: f32) -> vec2f {
+fn patterns(p: vec3f, phase: f32, voxel: f32) -> f32 {
   let a = .48*phase;
   let q = vec3f(mat2x2f(cos(a), -sin(a), sin(a), cos(a))*p.xy, p.z) + clips[stellar_sys].shape.y;
   var disc = 0.;
-  var young = 0.;
   for (var k = 1.; k <= 7.; k += 1.) {
     let fd = k / 1.15;
-    let fs = (20.+3.*k) / 4.;
     let wd = 1.-smoothstep(.25, 1., voxel*fd);
-    let ws = 1.-smoothstep(.25, 1., voxel*fs);
     if (wd > 0.) { disc += wd*lattice(q*fd + k*13.)/k; }
-    if (ws > 0.) { young += ws*lattice(q*fs - k*23.)/k; }
   }
-  // The nonlinear transforms change the mean as high octaves fade.
-  // Reciprocal mean of the inverse and mean of the eighth power,
-  // sampled over 600k uniform lattice positions at the voxel sizes below.
-  // Restore unit mean before blending to preserve population luminosity.
+  // The inverse changes the mean as high octaves fade: its reciprocal
+  // mean, sampled over 600k uniform lattice positions at the voxel sizes
+  // below. Restore unit mean before blending to preserve luminosity.
   let oldNorm = array<f32, 11>(.16566,.16458,.16016,.15561,.14963,.14116,.13064,.11854,.10645,.09656,.09);
-  let youngNorm = array<f32, 13>(3.007,2.975,2.856,2.603,2.283,1.961,1.675,1.443,1.269,1.148,1.071,1.028,1.008);
   let d = clamp(voxel * 10., 0., 9.999);
-  let y = clamp(voxel * 100. - 3., 0., 11.999);
   let inv = mix(oldNorm[u32(d)], oldNorm[u32(d)+1u], fract(d)) / sqrt(.0081 + disc*disc);
-  let clusters = pow(max(0., 1.+young), 8.) / mix(youngNorm[u32(y)], youngNorm[u32(y)+1u], fract(y));
-  return vec2f(mix(1., inv, .38*(1.-smoothstep(.25, 1., voxel))),
-    mix(1., clusters, 1.-smoothstep(.04, .15, voxel)));
+  return mix(1., inv, .38*(1.-smoothstep(.25, 1., voxel)));
 }
 
 fn spectrum(pop: u32) -> vec3f {
@@ -92,29 +83,29 @@ fn sheet(z: f32, h: f32, dz: f32) -> f32 {
   return num / ((1.0 + ea) * (1.0 + eb) * dz);
 }
 
-// The disc's in-plane modulation (arms and patterns) at the mid-plane,
-// filtered to `voxel`: x = surface density of the disc populations per unit
-// area (exponential x arm ridge x pattern contrast), y = x times the young
-// clusters' contrast. Filled once per system version into the face-on star
-// map (stellar-source.wgsl); the march reads it at its footprint.
-fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec2f {
+// Surface density of the field stars per unit area (exponential x arm ridge x
+// pattern contrast) at the mid-plane, filtered to `voxel`. Filled once per
+// system version into the face-on star map (stellar-source.wgsl) beside the
+// associations' own places (volume/young-map.ts); the march reads both at its
+// footprint. `surf` below: x = this, yz = the associations' light per unit
+// area with the outer and the inner spectrum, each of unit integral.
+fn stellar_disc_surface(p: vec2f, voxel: f32) -> f32 {
   let r = length(p);
   let rd = .55;
   let warp = clips[stellar_sys].shape.z * .1 * pow(max(r-1., 0.), 2.) * sin(atan2(p.y,p.x)-clips[stellar_sys].shape.w);
   let arm = arms(p, false);
-  let phi = patterns(vec3f(p, warp), arm.y, voxel);
-  let surface = exp(-r/rd)*arm.x*phi.x/(6.283185*rd*rd);
-  return vec2f(surface, surface*phi.y);
+  return exp(-r/rd)*arm.x*patterns(vec3f(p, warp), arm.y, voxel)/(6.283185*rd*rd);
 }
 
 // The populations' unit-luminosity densities at p (galaxy frame). The march
 // weights them with the band spectra at every sample; the
 // starlight tables light the dust with them (volume/starlight-fill.wgsl).
 
-// Disc populations: x = thick disc, y = field stars, z = young clusters,
-// w = share of the inner spectrum's weight. The disc's in-plane modulation
-// `surf` (stellar_disc_surface) is supplied.
-fn disc_density(p: vec3f, dz: f32, surf: vec2f) -> vec4f {
+struct DiscLight { old: f32, field: f32, young: vec2f, inner: f32 }
+
+// Disc populations: thick disc, field stars, associations (outer and inner
+// spectrum), and the inner spectrum's share of the field.
+fn disc_density(p: vec3f, dz: f32, surf: vec3f) -> DiscLight {
   let r = length(p.xy);
   let h = max(.01, clips[stellar_sys].disc.w);
   var warp = 0.0;
@@ -127,8 +118,8 @@ fn disc_density(p: vec3f, dz: f32, surf: vec2f) -> vec4f {
   let rd = .55;
   let thick = .423;
   let old = exp(-r/thick)*sheet(z, 2.15 * h, dz)/(6.283185*thick*thick);
-  if (abs(z) >= 6.*h+dz) { return vec4f(old, 0., 0., 0.); }
-  return vec4f(old, surf.x*sheet(z,.68*h,dz), surf.y*sheet(z,.25*h,dz), exp(-r/rd));
+  if (abs(z) >= 6.*h+dz) { return DiscLight(old, 0., vec2f(0.), 0.); }
+  return DiscLight(old, surf.x*sheet(z,.68*h,dz), surf.yz*sheet(z,.25*h,dz), exp(-r/rd));
 }
 
 // Under exp(-r/rd) the radial mean of exp(-r/rd) is 1/4. Each overlapping
@@ -199,23 +190,17 @@ fn halo_density(p: vec3f, voxel: f32) -> f32 {
 }
 
 // Band emissivity of the eight stellar populations at p.
-fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec2f) -> vec3f {
+fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec3f) -> vec3f {
   if (clips[stellar_sys].spheroid.w > 0.) { return vec3f(0); }
   let disc = disc_density(p, dz, surf);
-  var j = spectrum(4u) * disc.x;
-  if (disc.w > 0.) {
-    let part = disc_split(disc.w);
-    j += (spectrum(3u)*part.x + spectrum(6u)*part.y)*disc.y
-       + (spectrum(5u)*part.x + spectrum(7u)*part.y)*disc.z;
+  var j = spectrum(4u) * disc.old;
+  if (disc.inner > 0.) {
+    let part = disc_split(disc.inner);
+    j += (spectrum(3u)*part.x + spectrum(6u)*part.y)*disc.field
+       + spectrum(5u)*disc.young.x + spectrum(7u)*disc.young.y;
   }
   j += spectrum(0u) * bulge_density(p, voxel, dz);
   let bar = bar_density(p, dz);
   if (bar > 0.) { j += spectrum(2u) * bar; }
   return j + spectrum(1u) * halo_density(p, voxel);
-}
-
-// The whole field at p, its disc modulation evaluated in place (fills and
-// tests; the march reads the modulation from the star map).
-fn stellar_density(p: vec3f, voxel: f32, dz: f32) -> vec3f {
-  return stellar_emissivity(p, voxel, dz, stellar_disc_surface(p.xy, voxel));
 }
