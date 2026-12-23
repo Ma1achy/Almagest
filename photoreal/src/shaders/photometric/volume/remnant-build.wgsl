@@ -25,7 +25,7 @@ const RB_THREADS: u32 = 3u;
 const RB_WIND: u32 = 4u;
 const RB_SKIN: u32 = 5u;
 const RB_BOW: u32 = 6u;
-const RB_STEEP: f32 = 1.4;         // greatest |d ln radius / d angle| of a front, about 55 degrees [A]
+const RB_STEEP: f32 = 0.9;         // greatest |d ln radius / d angle| of a front, about 42 degrees [A]
 const RB_DEPTH: f32 = 0.06;        // a front answers new gas over this share of its radius
 
 fn rb_oct(u: vec2f) -> vec3f {
