@@ -167,16 +167,61 @@ export function sharpReach(re: number, q: number, n: number, irregular: boolean)
 }
 const widths = [.09, .32, .68, 1.2, 2.3];
 
-export function projectCone({ width, height, focal, rotation: r, eye, seed, density }: Pointing) {
+/** Image widths that the sky of the middle slice crosses between two frames. */
+export function skyTravel(a: Pointing, b: Pointing): number {
+  const { radius } = cone[cone.length >> 1]!;
+  const at = ({ rotation: r, eye: e }: Pointing) => {
+    const f = [-r[6]!, -r[7]!, -r[8]!], along = e[0]! * f[0]! + e[1]! * f[1]! + e[2]! * f[2]!;
+    const depth = Math.sqrt(Math.max(0, radius * radius - e[0]! ** 2 - e[1]! ** 2 - e[2]! ** 2 + along * along)) - along;
+    return { depth, point: f.map((x, i) => e[i]! + depth * x) };
+  };
+  const p = at(a), q = at(b);
+  return q.depth > 0 && p.depth > 0 ? Math.hypot(...q.point.map((x, i) => x - p.point[i]!)) * b.focal / q.depth / b.width : 0;
+}
+/**
+ * Share of the field drawn as sources; the rest is its mean light. An exposure spreads a source along its path: over a
+ * whole image a frame nothing of it is left but the mean. Handed over evenly in octaves, from an eighth of the image.
+ */
+export function sourceShare(widths: number): number {
+  const t = Math.min(1, Math.max(0, Math.log2(Math.max(widths, 1e-9) * 8) / 3));
+  return 1 - t * t * (3 - 2 * t);
+}
+
+// How much of each source the cone holds per square arcsecond of sky, whatever the eye: its strip's density of cells and
+// pairs, at the distance they are drawn at.
+const amounts = new Float64Array(supports.length);
+for (const { chi, radius, rate, indices } of cone) for (const i of indices)
+  amounts[(i - 4) / 2]! += rate * (1 + pairProbability) * (chi / radius) ** 2 / indices.length / arcsec ** 2;
+/** Mean light of the sources drawn, from the table of their colours (deep-field.ts fieldTable). */
+export function drawnMean(table: Float32Array): number[] {
+  const sum = [0, 0, 0];
+  amounts.forEach((n, i) => { for (let c = 0; c < 3; c++) sum[c]! += n * table[4 * (4 + 2 * i) + c]!; });
+  return sum;
+}
+/**
+ * The light that stands for all that is not drawn as sources, when wide views take `wide` (the table's own, without the rare
+ * bright galaxies) and a racing sky the mean of what it would have drawn. The shader gives it the weight 1 - fade * share.
+ */
+export function unresolvedMean(wide: readonly number[], drawn: readonly number[], fade: number, share: number): number[] {
+  const rest = 1 - fade * share;
+  return wide.map((w, c) => rest > 0 ? (fade * (1 - share) * drawn[c]! + (1 - fade) * w) / rest : w);
+}
+/** Share of the field drawn as sources by the view's width: wide angles take the integrated extragalactic light. */
+export function coneFade(width: number, height: number, focal: number, density: number): number {
   const pitch = arcsec / focal;
-  // Transition to the integrated extragalactic light for wide angles.
   // Bound work by solid angle as well as pixel sampling on large displays.
   const coverage = Math.max(
     pitch / 1.75,
     (Math.sqrt(width * height * Math.max(1, density)) * pitch) / 1250,
   );
   const fade = Math.min(1, Math.max(0, (1 - coverage) * 3.5));
-  if (fade === 0 || density <= 0) return new Float32Array(4);
+  return fade * fade * (3 - 2 * fade);
+}
+
+/** `share`: of the field drawn as sources (sourceShare). */
+export function projectCone({ width, height, focal, rotation: r, eye, seed, density }: Pointing, share = 1) {
+  const pitch = arcsec / focal, resolved = share * coneFade(width, height, focal, density);
+  if (resolved <= 0 || density <= 0) return new Float32Array(4);
   const nx = Math.ceil(width / tile),
     ny = Math.ceil(height / tile);
   const first = 1 + nx * ny;
@@ -337,7 +382,7 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
   // Prefix counts into write cursors, then scatter in catalogue order.
   let at = 4 * first + used;
   const data = new Float32Array(words);
-  data.set([nx, ny, first, fade * fade * (3 - 2 * fade)]);
+  data.set([nx, ny, first, resolved]);
   data.set(records.subarray(0, used), 4 * first);
   for (let i = 0; i < counts.length; i++) {
     const size = counts[i]!;

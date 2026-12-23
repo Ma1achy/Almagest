@@ -5,7 +5,7 @@ import { FIELD_CAP, StellarField, projectedFraction } from './scene/stellar-foot
 import { exposureLimits, meterResponse, shutter } from './observe/exposure';
 import type { PreparedScene } from './catalogue-worker';
 import { EditCache } from './scene/edit-cache';
-import { coneBytes, projectCone } from './light-cone';
+import { coneBytes, coneFade, drawnMean, projectCone, skyTravel, sourceShare, unresolvedMean, type Pointing } from './light-cone';
 import { fieldBytes, fieldTable, localBytes, localTable } from './deep-field';
 import fieldTiles from '../shaders/photometric/field-tiles.wgsl?raw';
 import sceneTiles from '../shaders/photometric/scene-tiles.wgsl?raw';
@@ -578,6 +578,10 @@ export class RenderResources {
   private workerStellarData?: object;
   private workerStellarKey = '';
   private coneKey = '';
+  /** Mean light of the deep field: for wide views, of the sources drawn, and the one the shader holds. */
+  private fieldMeans = { wide: [0, 0, 0], drawn: [0, 0, 0], set: '' };
+  /** The last frame's pointing, how far the sky had moved to it (image widths), and the share of it drawn as sources. */
+  private sky: { at: Pointing | null; travel: number; share: number } = { at: null, travel: 0, share: 1 };
   private skyExtraBuf: GPUBuffer | null = null;
   private volUniformBuf: GPUBuffer | null = null;
   private camOpticsUniformBuf: GPUBuffer | null = null;
@@ -745,7 +749,8 @@ export class RenderResources {
   /** The dust march is still adding frames to its running mean (the display keeps drawing until it holds). */
   get dustAccumulating(): boolean {
     if (this.nearGroups.pending) return true;
-    return this.dustVolume.accumulating;
+    // A sky drawn as its mean light while it raced past needs one more frame once it stops.
+    return this.dustVolume.accumulating || this.sky.share < 1;
   }
 
   async waitForGpuIdle(): Promise<void> {
@@ -1656,7 +1661,9 @@ export class RenderResources {
     // neighbours also depend on the scene scale, redshift and seed.
     const fieldKey = [...fieldIds, ...fieldWaves].join('/');
     if (this.fieldKey !== fieldKey) {
-      this.device.queue.writeBuffer(this.fieldBuffer, 0, fieldTable(fieldIds, fieldWaves));
+      const table = fieldTable(fieldIds, fieldWaves);
+      this.device.queue.writeBuffer(this.fieldBuffer, 0, table);
+      this.fieldMeans = { wide: [...table.slice(12, 15)], drawn: drawnMean(table), set: '' };
       this.fieldKey = fieldKey;
     }
     // With the dark matter view on, the sky also shows the galaxies of its surroundings.
@@ -1674,12 +1681,22 @@ export class RenderResources {
       const {width,height} = camera;
       const seed = params.seed;
       const key = [width,height,focalPx,...rCam,...eye,density,seed].join('/');
-      if (key !== this.coneKey) {
-        const projected = projectCone({width,height,focal:focalPx,rotation:rCam,eye,density,seed});
+      // Two frames of travel in a row are motion; one alone is a jump, which shows its sources at once.
+      const at = {width,height,focal:focalPx,rotation:rCam.slice(),eye,density,seed};
+      const travel = this.sky.at ? skyTravel(this.sky.at, at) : 0, share = sourceShare(Math.min(travel, this.sky.travel));
+      const changed = share !== this.sky.share;
+      this.sky = { at, travel, share };
+      const mean = unresolvedMean(this.fieldMeans.wide, this.fieldMeans.drawn, coneFade(width, height, focalPx, density), share);
+      if (this.fieldMeans.set !== mean.join()) {
+        this.device.queue.writeBuffer(this.fieldBuffer, 48, Float32Array.from(mean));
+        this.fieldMeans.set = mean.join();
+      }
+      if (key !== this.coneKey || changed) {
+        const projected = projectCone(at, share);
         this.device.queue.writeBuffer(this.fieldBuffer, fieldBytes+localBytes, projected);
         this.coneKey = key;
       }
-    }
+    } else this.sky = { at: null, travel: 0, share: 1 };
     // Borrow the result buffer only before the Ideal direct convolution.
     // Survey FFTs can amplify compute/fragment rounding into a detector
     // code change, and multi-filter draws accumulate in this buffer.
