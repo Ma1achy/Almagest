@@ -36,7 +36,7 @@ const ready = (page) => page.waitForFunction(() => {
 function recorder() {
   const configure = GPUCanvasContext.prototype.configure, current = GPUCanvasContext.prototype.getCurrentTexture, submit = GPUQueue.prototype.submit;
   let device, texture, on = false, every = 0, last = 0, t0 = 0, work = [];
-  const rec = window.__recorder = { tag: 0, count: 0,
+  const rec = window.__recorder = { tag: 0, count: 0, idle: () => device.queue.onSubmittedWorkDone(),
     start(ms) { on = true; every = ms; last = -1e9; t0 = performance.now(); work = []; },
     async stop() { on = false; const all = await Promise.all(work); return { frames: all.map((f) => f.slice(0, 3)), pictures: all.map((f) => f[3]).filter(Boolean) }; } };
   GPUCanvasContext.prototype.configure = function (c) { device = c.device; return configure.call(this, { ...c, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }); };
@@ -79,7 +79,7 @@ try {
   for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
     const page = await browser.newPage({ viewport: { width: job.width ?? 1512, height: job.height ?? 945 }, deviceScaleFactor: job.dpr ?? 1 });
     const t0 = Date.now();
-    if (job.clip) await page.addInitScript(recorder);
+    if (job.clip || job.time) await page.addInitScript(recorder);
     page.on('pageerror', (e) => console.error(job.id, e.message));
     page.on('console', (m) => { if (m.text().startsWith('SHOT')) console.log(job.id, m.text()); if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) console.error(job.id, m.text().slice(0, 1200)); });
     try {
@@ -174,19 +174,25 @@ try {
       // GPU time of the display passes with the camera turning, one block per shot, repeated.
       for (let rep = 0; rep < (job.time ? 3 : 0); rep++) for (const shot of job.time) {
         const row = await page.evaluate(async (x) => {
-          const s = window.__galaxySession, look = [], compose = [], total = [];
+          const s = window.__galaxySession, look = [], compose = [], total = [], whole = [];
           s.setInstrument({ obs: { look: undefined, ...window.__ideal, ...x.obs } });
           if (x.look) { const g = await import('/src/graph/observe.ts'), o = {}; g.installLook(o, x.look); s.setInstrument({ obs: o }); }
           s.setCamera(window.__pose);
           for (let i = 0; i < 150; i++) {
-            s.setCamera({ azDeg: window.__pose.azDeg + .02*i });
+            // A fly camera ignores the orbit angle: step it sideways instead.
+            const at = window.__pose.flyPos;
+            s.setCamera(window.__pose.mode === 'fly' ? { flyPos: [at[0], at[1] + 1e-5*i, at[2]] } : { azDeg: window.__pose.azDeg + .02*i });
+            const drawn = window.__recorder.count;
             await new Promise((r) => requestAnimationFrame(r));
+            const t = performance.now();
+            await window.__recorder.idle();
+            if (i >= 40 && window.__recorder.count > drawn) whole.push(performance.now() - t);
             const g = s.telemetry()?.gpuPasses;
             if (i < 40 || !g) continue;
             look.push(g.subpasses.lookMs ?? 0); compose.push(g.subpasses.composeSkyMs ?? 0); total.push(g.totalPassesMs ?? 0);
           }
           const mid = (v) => +v.sort((a, b) => a-b)[v.length >> 1]?.toFixed(3);
-          return { id: x.id, frames: look.length, look: mid(look), compose: mid(compose), total: mid(total) };
+          return { id: x.id, frames: look.length, look: mid(look), compose: mid(compose), total: mid(total), drawn: whole.length, whole: mid(whole) };
         }, shot);
         console.log('TIME', job.id, JSON.stringify(row));
       }
