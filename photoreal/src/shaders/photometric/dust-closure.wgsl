@@ -20,9 +20,9 @@ struct ClosureU {
   size: vec4f,        // xy the page's march texels, z half-depth of the content about the origin, w 1: average optical depth over the points, 0: transmittance
   need: vec4f,        // the texels this page marches: x0, y0, x1, y1 (exclusive)
   k_ext: vec4f,       // w = source area (flux_cfg.y)
-  grid: vec4u,        // slice, slices, first point, points
+  grid: vec4u,        // first row pair in marching order, row pairs, stride through them, points
   plane: vec4f,       // xyz normal of the join planes, towards the camera: a disc's, or the page's view axis; w weight of smooth starlight in a segment's depth
-  jitter: array<vec4f, 32>,
+  jitter: array<vec4f, 32>, // w of the first: weight of the page shown before; of the second, 1: march into the strip
 }
 struct ClosureRay { o: vec3f, d: vec3f }
 

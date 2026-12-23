@@ -66,15 +66,19 @@ fn cl_mean(gid: vec2u, first: u32, n: u32, origin: vec3f, part: u32) {
   }
 }
 
-// One slice of a page: every `slices`-th row pair, for the page's own camera (obs).
+// Row pairs of a page (closure.ts framePlan), for the page's own camera (obs): a stride coprime to their number
+// spreads each frame's over its height. In the strip they lie in marching order.
 @compute @workgroup_size(16, 2, 1)
 fn cl_build(@builtin(global_invocation_id) id: vec3u) {
-  let gid = vec2u(id.x, 2u * (cl.grid.y * (id.y / 2u) + cl.grid.x) + (id.y & 1u));
+  let q = cl.grid.x + id.y / 2u;
+  if (q >= cl.grid.y) { return; }
+  let gid = vec2u(id.x, 2u * (u32(cl.need.y) / 2u + (q * cl.grid.z) % cl.grid.y) + (id.y & 1u));
   if (any(vec2f(gid) < cl.need.xy) || any(vec2f(gid) >= cl.need.zw)) { return; }
-  cl_mean(gid, cl.grid.z, cl.grid.w, vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w), select(0u, 1u, cl.cuts.w > 0.0));
+  cl_mean(gid, 0u, cl.grid.w, vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w), select(0u, 1u, cl.cuts.w > 0.0));
+  let to = select(gid, vec2u(id.x, 2u * q + (id.y & 1u)), cl.jitter[1].w > 0.0);
   for (var j = 0u; j < CL_K; j++) {
-    textureStore(cl_out_seg, gid, j, vec4f(cl_E[j] * cl.lim.w, cl_od[j]));
-    textureStore(cl_out_dist, gid, j, vec4f(cl_dist[j], 0.0, 0.0, 0.0));
+    textureStore(cl_out_seg, to, j, vec4f(cl_E[j] * cl.lim.w, cl_od[j]));
+    textureStore(cl_out_dist, to, j, vec4f(cl_dist[j], 0.0, 0.0, 0.0));
   }
 }
 

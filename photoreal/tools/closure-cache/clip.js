@@ -12,7 +12,7 @@ if (args.time) { // frame times of the same motion, nothing read back
 }
 pg.frame = use; pg.reset(); const got = [], tr = []
 for (let i = 0; i < end; i++) {
-  const b = { ...pg.stats }; o.opticalFrame = null; frame(pose(i)); const keep = i >= warm - (args.swap ? before : 0); if (keep) { ctx.drawImage(canvas, 0, 0); got.push(ctx.getImageData(0, 0, W, H).data) }
+  phase = 'pages ' + i; const b = { ...pg.stats }; o.opticalFrame = null; frame(pose(i)); const keep = i >= warm - (args.swap ? before : 0); if (keep) { ctx.drawImage(canvas, 0, 0); got.push(ctx.getImageData(0, 0, W, H).data) }
   await idle(); check(); if (keep) tr.push([pg.stats.whole - b.whole, pg.stats.pages - b.pages, pg.stats.fills - b.fills, +d.paged])
   if (args.swap && !seen && got.length > before + 1) { got.shift(); tr.shift() }
   if (args.swap && !seen && i >= warm && pg.stats.pages > b.pages) { seen = 1; end = i + n - before }

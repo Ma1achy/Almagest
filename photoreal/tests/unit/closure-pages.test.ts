@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cameraFocalPx, cameraRotationMatrix, defaultCamera, toUnifiedPinholeCamera } from '../../src/rosse-core/camera';
-import { buildFrames, CLOSURE_DEFAULTS, closureAge, extrapolateCamera, pageJoins, sceneReach } from '../../src/photometric/volume/closure';
+import { buildFrames, chord, CLOSURE_DEFAULTS, closureAge, extrapolateCamera, framePlan, pageJoins, pairStep, sceneReach } from '../../src/photometric/volume/closure';
 
 const at = (n: number) => { const c = defaultCamera(1200, 800); c.azDeg += n * 0.5; c.zoom *= 1.003 ** n; c.panGal[0] += n * 0.01; return c; };
 const near = (a: ArrayLike<number>, b: ArrayLike<number>) => { for (let i = 0; i < a.length; i++) expect(a[i]).toBeCloseTo(b[i]!, 6); };
@@ -50,6 +50,31 @@ describe('closure pages', () => {
     expect(n).toBeLessThan(span);
     expect(closureAge(at(0), at(2 * n), o)).toBeLessThanOrEqual(1);
     expect(buildFrames(span, at(0), n => at(1000 * n), o)).toBe(1);
+  });
+  it('marches every row pair once', () => {
+    for (const n of [1, 2, 7, 472, 569]) expect(new Set(Array.from({ length: n }, (_, i) => i * pairStep(n) % n)).size).toBe(n);
+  });
+  it('gives every frame of a page the same work, whichever rows are costly', () => {
+    // A disc edge on: a tenth of the rows cost ten times the rest.
+    const n = 569, step = pairStep(n), costs = Array.from({ length: n }, (_, i) => Math.abs(i * step % n - 280) < 28 ? 10 : 1);
+    for (const [frames, lead] of [[12, 2], [16, 0], [64, 6]] as const) {
+      const p = framePlan(costs, frames, 20, lead, 114), all = costs.reduce((a, b) => a + b, 20);
+      expect(p.rows).toHaveLength(frames);
+      expect(p.rows.at(-1)).toBe(n);
+      expect(p.light.at(-1)).toBe(1);
+      expect(lead ? p.rows[lead - 1]! : 0).toBeLessThanOrEqual(114);
+      p.rows.forEach((q, i) => {
+        const from = p.rows[i - 1] ?? 0, work = costs.slice(from, q).reduce((a, b) => a + b, 20 * (p.light[i]! - (p.light[i - 1] ?? 0)));
+        expect(Math.abs(work - all / frames)).toBeLessThanOrEqual(11);
+        if (q > from) expect(p.light[i]).toBe(1);
+      });
+    }
+  });
+  it('measures the way through a disc', () => {
+    const d = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 2, centre: [1, 0, 0] };
+    expect(chord([1, 0, 9], [0, 0, -1], d)).toBeCloseTo(2.6, 9);
+    expect(chord([-9, 0, 0], [2, 0, 0], d)).toBeCloseTo(31.6, 9);
+    expect(chord([1, 0, 9], [0, 1, 0], d)).toBe(0);
   });
   it('is on for distant cameras only', () => { expect(CLOSURE_DEFAULTS.on).toBe(true); expect(CLOSURE_DEFAULTS.inside).toBe(false); });
 });

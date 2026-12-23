@@ -10,7 +10,7 @@ ONE="$TMPDIR/one"; [ -n "$QUEUE_NOW" ] && ONE="$TMPDIR/one-$$"
 while ! mkdir "$ONE" 2>/dev/null; do kill -0 $(cat "$ONE/pid" 2>/dev/null || echo $$) 2>/dev/null || rm -rf "$ONE"; sleep 2; done
 echo $$ > "$ONE/pid"
 while true; do
-  zsh "$LAB/tmp/gpulock.sh" perl -e 'my $m = shift; open(my $f, ">", $m); close $f; alarm shift; exec @ARGV' "$MARK" 880 node tools/closure-cache/run.mjs "$@" &
+  zsh "$LAB/tmp/gpulock.sh" perl -e 'my $m = shift; open(my $f, ">", $m); close $f; alarm shift; exec @ARGV' "$MARK" 880 node "${CC_RUN:-tools/closure-cache/run.mjs}" "$@" &
   WAITER=$!
   trap 'kill -TERM $WAITER 2>/dev/null; rm -rf "$MARK" "$ONE"; exit 143' INT TERM HUP
   sleep 8; LOST=0

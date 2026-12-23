@@ -28,6 +28,15 @@ const MAX_LEAD = 6;          // most frames a page's light, and the fade from th
 const SHORT = 16;
 const WHOLE = 16;            // submits a page marched at once is spread over: one long submit can cost the device
 const STILL = 16;            // frames a held camera takes to prepare its page
+const FIRST = 0.75;          // of a page's life, for which the first page of a move is marched
+const STRIP = 5;             // the strip holds one row in so many (framePlan never gives the lead more)
+// Estimated work of a row pair, in ms on an M3 Pro (only the ratios count): fitted to 40 bands of rows each of four views
+// timed by GPU stamps (tools/closure-cache/rows.js; correlation .97 edge on, .85 triple, .62 close, .35 face on, where rows differ little).
+const COST_RAYS = 24;
+const COST_EMPTY = 0.02;
+const COST_DISC = 0.214;     // of a ray through one scale length of a disc's gas and dust, growing as its length to the .75
+const LIGHT_COST = 2;        // of a page's light, for each disc
+const DUST = [15.8, 1.3];    // radius and half-height of what costs, in the disc's scale lengths
 
 export interface ClosureOptions {
   on: boolean;
@@ -147,6 +156,37 @@ export function pageJoins(camera: CameraState, discs: readonly Disc[], slab: num
   return { plane: axis, cuts: CUTS };
 }
 
+/** Length of a ray inside a disc's dust, in the disc's units. */
+export function chord(o: readonly number[], d: readonly number[], disc: Disc): number {
+  const at = (v: readonly number[], c?: readonly number[]) => [0, 1, 2].map(i => [0, 1, 2].reduce((a, j) => a + disc.rotation[3 * i + j]! * (v[j]! - (c?.[j] ?? 0)), 0) / disc.scale / DUST[+(i === 2)]!);
+  const p = at(o, disc.centre), q = at(d), dot = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  const a = dot(q, q), b = dot(p, q), h = b * b - a * (dot(p, p) - 1);
+  return h > 0 ? 2 * Math.sqrt(h) / a * Math.hypot(...d) / disc.scale : 0;
+}
+/** Stride through `n` row pairs that spreads any run of them over the page: n's golden section, coprime to it. */
+export function pairStep(n: number): number {
+  const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
+  let s = Math.max(1, Math.round(n * 0.6180339887));
+  while (gcd(s, n) !== 1) s++;
+  return s;
+}
+/**
+ * Spread a page's light and its row pairs, of these costs in marching order, evenly over `frames`: the part of the light
+ * and the number of pairs done after each. The first `lead` frames march at most `cap` pairs.
+ */
+export function framePlan(costs: readonly number[], frames: number, light: number, lead = 0, cap = Infinity): { light: number[]; rows: number[] } {
+  const all = costs.reduce((a, b) => a + b, light), out = { light: [] as number[], rows: [] as number[] };
+  let q = 0, done = light;
+  for (let i = 1; i <= frames; i++) {
+    const goal = all * i / frames;
+    while (q < costs.length && (i === frames || done + costs[q]! / 2 <= goal) && (i > lead || q < cap)) done += costs[q++]!;
+    // Rows are marched only once the light is whole.
+    out.light.push(q || i === frames ? 1 : Math.min(1, goal / light));
+    out.rows.push(q);
+  }
+  return out;
+}
+
 /** Greatest distance along any view of light from the camera's origin. */
 export function sceneReach(camera: CameraState, discs: readonly Disc[]): number {
   const o = cameraFrame(camera).origin;
@@ -156,9 +196,13 @@ export function sceneReach(camera: CameraState, discs: readonly Disc[]): number 
 interface Page {
   camera: CameraState | null;
   key: string;
-  points: number; slices: number; done: number;
-  /** Frames before the first slice, which march the light froxel a few layers at a time. */
+  points: number; done: number;
+  /** What each of its frames marches: the part of its light done after it, then its row pairs in marching order (pairRow). */
+  light: number[]; rows: number[]; pairs: number;
+  /** First frames, whose rows wait in the strip while the page before fades out of this one's texels. */
   lead: number;
+  /** Read through a 3 x 3 tent: a short page's few points are grain. */
+  tent: boolean;
   need: number[];
   /** Normal and offsets of the planes its segments join at, about its origin. */
   plane: number[]; cuts: number[];
@@ -169,9 +213,11 @@ interface Page {
   froxelBg: GPUBindGroup; buildBg: GPUBindGroup; buildU: GPUBindGroup; readBg: GPUBindGroup; fillU: GPUBindGroup;
   /** Draws this page into the scratch planes. */
   oldBg: GPUBindGroup;
+  /** Marches into the strip. */
+  stripBg: GPUBindGroup;
 }
 /** What the reader needs of a page. */
-type Shown = Pick<Page, 'camera' | 'need' | 'scale' | 'points' | 'slices' | 'plane' | 'cuts'>;
+type Shown = Pick<Page, 'camera' | 'need' | 'scale' | 'points' | 'tent' | 'plane' | 'cuts'>;
 /** What the march host lends: its scene bindings and pipelines. */
 export interface ClosureHost {
   code: string;
@@ -248,22 +294,27 @@ export class ClosurePages {
     const linear = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     const uniform = (size: number) => dev.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const T = scene.froxelTile, arr = { dimension: '2d-array' as const };
+    const strip = (label: string, format: GPUTextureFormat) => dev.createTexture({ label, size: [this.pw, 2 * Math.ceil(this.ph / 2 / STRIP), PLANES], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
+    this.strip = { seg: strip('closure light strip', 'rgba16float'), dist: strip('closure depth strip', 'r32float') };
+    this.stripU = uniform(U_FLOATS * 4);
+    this.stripGroup = dev.createBindGroup({ layout: uL, entries: [{ binding: 2, resource: { buffer: this.stripU } }] });
     const page = (): Page => {
       const obs = uniform(304), acc = uniform(32), u = uniform(U_FLOATS * 4);
       dev.queue.writeBuffer(acc, 0, Float32Array.of(0, 0, 0, 1, 0.12, 1, T, 0));
       const froxel = dev.createTexture({ label: 'page froxel', dimension: '3d', format: 'rgba16float', size: [Math.ceil(this.pw / T), Math.ceil(this.ph / T), scene.froxelSlices], usage });
-      const seg = dev.createTexture({ label: 'closure light', size: [this.pw, this.ph, PLANES], format: 'rgba16float', usage: usage | GPUTextureUsage.COPY_SRC });
-      const dist = dev.createTexture({ label: 'closure depth', size: [this.pw, this.ph, PLANES], format: 'r32float', usage: usage | GPUTextureUsage.COPY_SRC });
+      const seg = dev.createTexture({ label: 'closure light', size: [this.pw, this.ph, PLANES], format: 'rgba16float', usage: usage | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
+      const dist = dev.createTexture({ label: 'closure depth', size: [this.pw, this.ph, PLANES], format: 'r32float', usage: usage | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
       const bg = (l: GPUBindGroupLayout, e: [number, GPUBindingResource][]) => dev.createBindGroup({ layout: l, entries: e.map(([binding, resource]) => ({ binding, resource })) });
       const read = (out: GPUTexture[], old: GPUTexture[]) => bg(this.readPipe.getBindGroupLayout(0), [[0, { buffer: u }], [1, seg.createView(arr)], [2, dist.createView(arr)], [3, linear],
         [7, scene.nearPlanes[0]!.createView()], [8, scene.nearPlanes[1]!.createView()],
         ...out.map((t, i): [number, GPUBindingResource] => [4 + i, t.createView()]), ...old.map((t, i): [number, GPUBindingResource] => [9 + i, t.createView()])]);
       const group2 = bg(uL, [[2, { buffer: u }]]);
+      const build = (d: GPUTexture, s: GPUTexture) => bg(buildL, [[0, { buffer: obs }], [1, { buffer: scene.clip }], [6, { buffer: scene.emit }], [9, scene.sampler], [10, { buffer: scene.peak }],
+        [12, d.createView(arr)], [30, s.createView(arr)], [20, scene.starMap.createView()], [21, scene.mapSampler], [26, { buffer: acc }], [31, { buffer: scene.blue }], [32, froxel.createView()]]);
       return {
-        camera: null, key: '', points: 0, slices: 1, done: 0, lead: 0, need: [0, 0, 0, 0], plane: [0, 0, 1], cuts: CUTS, scale: 1, obs, acc, u, froxel, seg, dist,
+        camera: null, key: '', points: 0, tent: false, light: [], rows: [], pairs: 1, done: 0, lead: 0, need: [0, 0, 0, 0], plane: [0, 0, 1], cuts: CUTS, scale: 1, obs, acc, u, froxel, seg, dist,
         froxelBg: bg(host.froxelLayout, [[0, { buffer: obs }], [26, { buffer: acc }], [33, froxel.createView()]]),
-        buildBg: bg(buildL, [[0, { buffer: obs }], [1, { buffer: scene.clip }], [6, { buffer: scene.emit }], [9, scene.sampler], [10, { buffer: scene.peak }],
-          [12, dist.createView(arr)], [30, seg.createView(arr)], [20, scene.starMap.createView()], [21, scene.mapSampler], [26, { buffer: acc }], [31, { buffer: scene.blue }], [32, froxel.createView()]]),
+        buildBg: build(dist, seg), stripBg: build(this.strip.dist, this.strip.seg),
         buildU: group2, fillU: group2,
         readBg: read(this.shown, scene.oldPlanes), oldBg: read(scene.oldPlanes, this.shown),
       };
@@ -272,13 +323,17 @@ export class ClosurePages {
     this.froxelPipe = host.froxelPipe;
   }
   private readonly froxelPipe: GPUComputePipeline;
+  private readonly strip: { seg: GPUTexture; dist: GPUTexture };
+  private readonly stripU: GPUBuffer;
+  private readonly stripGroup: GPUBindGroup;
 
   destroy(): void {
-    for (const t of this.shown) t.destroy();
+    for (const t of [...this.shown, this.strip.seg, this.strip.dist]) t.destroy();
+    this.stripU.destroy();
     for (const p of [this.front, this.back]) { for (const t of [p.froxel, p.seg, p.dist]) t.destroy(); for (const b of [p.obs, p.acc, p.u]) b.destroy(); }
   }
   /** Bytes of the pages and planes. */
-  get bytes(): number { return 2 * PLANES * this.pw * this.ph * 12 + 3 * this.w * this.h * 16; }
+  get bytes(): number { return PLANES * this.pw * (2 * this.ph + this.strip.seg.height) * 12 + 3 * this.w * this.h * 16; }
 
   /** The scene, bands or camera jumped: nothing held describes them. */
   reset(): void { this.front.camera = this.back.camera = null; this.old = null; this.history = []; this.moving = false; }
@@ -288,19 +343,19 @@ export class ClosurePages {
     return [r[0]!, r[1]!, r[2]!, c.width / 2 + 2 * margin, r[3]!, r[4]!, r[5]!, c.height / 2 + 2 * margin, r[6]!, r[7]!, r[8]!, cameraFocalPx(c) * scale,
       ...f.origin.map((x, i) => x - origin[i]!), f.shift];
   }
-  /** `old`: weight of the page shown before, or -1 to draw that page; `p` describes the texels of `to`. */
-  private writePage(p: Shown, now: CameraState, obs: Float32Array, slice: number, old = 0, to = p as Page): void {
+  /** `build`: also march that page's rows of this frame. `old`: weight of the page shown before, or -1 to draw that page; `p` describes the texels of `to`. */
+  private writePage(p: Shown, now: CameraState, obs: Float32Array, build?: Page, old = 0, to: { u: GPUBuffer } = p as Page): void {
     const f = new Float32Array(U_FLOATS), origin = cameraFrame(p.camera!).origin;
     f.set(this.cameraRow(now, origin, 0)); f.set(this.cameraRow(p.camera!, origin, this.options.margin, p.scale), 16);
     const R = distant(p.camera!) ? 0 : this.options.near;
     f.set(R ? [1, 2, 3].map(i => R * (RIM / R) ** (i / PLANES)) : p.cuts, 32); f[35] = R;
     const reach = R ? 0 : sceneReach(p.camera!, this.discs);
-    f.set([R ? 1e-5 : -reach, R ? 40 : reach, +((R > 0 || p.slices > 1 && p.slices < SHORT) && p.points < 4), LIGHT, this.pw, this.ph, DEPTH, this.options.meanDepth ? 1 : 0, ...p.need, obs[36]!, obs[37]!, obs[38]!, obs[29]!], 36);
-    new Uint32Array(f.buffer).set([slice, p.slices, 0, p.points], 52);
-    f.set(p.plane, 56); f[59] = this.options.smooth; f.set(this.jitter, 60); f[63] = old;
+    f.set([R ? 1e-5 : -reach, R ? 40 : reach, +((R > 0 || p.tent) && p.points < 4), LIGHT, this.pw, this.ph, DEPTH, this.options.meanDepth ? 1 : 0, ...p.need, obs[36]!, obs[37]!, obs[38]!, obs[29]!], 36);
+    new Uint32Array(f.buffer).set(build ? [build.rows[build.done - 1] ?? 0, build.pairs, pairStep(build.pairs), p.points] : [0, 1, 1, p.points], 52);
+    f.set(p.plane, 56); f[59] = this.options.smooth; f.set(this.jitter, 60); f[63] = old; f[67] = +(to.u === this.stripU);
     this.dev.queue.writeBuffer(to.u, 0, f);
   }
-  private start(p: Page, camera: CameraState, key: string, points: number, slices: number, obs: Float32Array, uses: CameraState[] = [], lead = 0): void {
+  private start(p: Page, camera: CameraState, key: string, points: number, frames: number, obs: Float32Array, uses: CameraState[] = [], lead = 0, tent = false): void {
     let need = [0, 0, this.pw, this.ph], scale = 1;
     if (uses.length) {
       const fit = (k: number) => uses.map(c => this.bounds(c, camera, k)).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
@@ -317,28 +372,51 @@ export class ClosurePages {
     o[3]! += m; o[7]! += m; o[24]! += 2 * m; o[25]! += 2 * m; o[11]! *= scale; o[49]! *= scale;
     this.dev.queue.writeBuffer(p.obs, 0, o.buffer as ArrayBuffer, o.byteOffset, o.byteLength);
     this.dev.queue.writeBuffer(p.acc, 16, Float32Array.of(points > 1 ? 0.03 : 0.12)); // the field filter, as in the production march
-    Object.assign(p, { camera, key, points, slices, done: 0, need, scale, lead, ...pageJoins(camera, this.discs, this.options.slab) });
+    const first = Math.floor(need[1]! / 2), pairs = Math.ceil(need[3]! / 2) - first, cost = this.rowCosts(camera, scale, first, pairs), step = pairStep(pairs);
+    const plan = framePlan(Array.from({ length: pairs }, (_, i) => points * cost[i * step % pairs]!), frames, LIGHT_COST * Math.max(1, this.discs.length), lead, this.strip.seg.height / 2);
+    Object.assign(p, { camera, key, points, tent, pairs, ...plan, done: 0, need, scale, lead, ...pageJoins(camera, this.discs, this.options.slab) });
+  }
+  /** Estimated work of a page's row pairs: what every ray costs, and its way through the discs. */
+  private rowCosts(camera: CameraState, scale: number, first: number, pairs: number): number[] {
+    const c = this.cameraRow(camera, cameraFrame(camera).origin, this.options.margin, scale), at = cameraFrame(camera).origin;
+    return Array.from({ length: pairs }, (_, i) => {
+      let sum = 0;
+      for (let k = 0; k < COST_RAYS; k++) {
+        const ax = ((2 * k + 1) * this.pw / COST_RAYS - c[3]!) / c[11]!, ay = (4 * (first + i) + 2 - c[7]!) / c[11]!;
+        const side = [0, 1, 2].map(j => c[j]! * ax + c[4 + j]! * ay), d = side.map((x, j) => x - c[8 + j]!), o = side.map((x, j) => at[j]! + x * c[15]!);
+        sum += COST_EMPTY;
+        for (const g of this.discs) sum += COST_DISC * chord(o, d, g) ** 0.75;
+      }
+      return sum / COST_RAYS;
+    });
   }
   private build(pass: GPUComputePassEncoder, p: Page, vt: GPUBindGroup): void {
-    const parts = Math.max(1, p.lead);
-    if (p.done < parts) {
-      const layer = (i: number) => Math.round(i * p.froxel.depthOrArrayLayers / parts), first = layer(p.done);
-      this.dev.queue.writeBuffer(p.acc, 28, Float32Array.of(first));
+    const i = p.done++, strip = i < p.lead, layer = (x: number) => Math.round(x * p.froxel.depthOrArrayLayers), l0 = layer(p.light[i - 1] ?? 0), l1 = layer(p.light[i]!);
+    if (l1 > l0) {
+      this.dev.queue.writeBuffer(p.acc, 28, Float32Array.of(l0));
       pass.setPipeline(this.froxelPipe);
       pass.setBindGroup(0, p.froxelBg); pass.setBindGroup(1, vt);
-      pass.dispatchWorkgroups(Math.ceil(p.froxel.width / 8), Math.ceil(p.froxel.height / 8), layer(p.done + 1) - first);
-      if (p.lead) { p.done++; return; }
+      pass.dispatchWorkgroups(Math.ceil(p.froxel.width / 8), Math.ceil(p.froxel.height / 8), l1 - l0);
     }
-    pass.setBindGroup(0, p.buildBg); pass.setBindGroup(1, vt); pass.setBindGroup(2, p.buildU);
+    const n = p.rows[i]! - (p.rows[i - 1] ?? 0);
+    if (!n) return;
+    pass.setBindGroup(0, strip ? p.stripBg : p.buildBg); pass.setBindGroup(1, vt); pass.setBindGroup(2, strip ? this.stripGroup : p.buildU);
     pass.setPipeline(this.buildPipe);
-    pass.dispatchWorkgroups(Math.ceil(this.pw / 16), Math.ceil(Math.ceil(this.ph / 2) / p.slices));
-    p.done++;
+    pass.dispatchWorkgroups(Math.ceil(this.pw / 16), n);
+  }
+  /** The rows marched while the page before was still read move from the strip into the page. */
+  private unstrip(enc: GPUCommandEncoder, p: Page): void {
+    const first = Math.floor(p.need[1]! / 2), x = p.need[0]!, n = p.rows[p.lead - 1]!, step = pairStep(p.pairs);
+    for (let q = 0; q < n; q++) {
+      const y = 2 * (first + q * step % p.pairs), size = [p.need[2]! - x, Math.min(2, this.ph - y), PLANES];
+      for (const [from, to] of [[this.strip.seg, p.seg], [this.strip.dist, p.dist]] as const) enc.copyTextureToTexture({ texture: from, origin: [x, 2 * q] }, { texture: to, origin: [x, y] }, size);
+    }
   }
 
-  /** March every slice of a started page now, a submit each. */
+  /** March a started page now, a submit for each of its frames. */
   private marchWhole(enc: GPUCommandEncoder, p: Page, camera: CameraState, obs: Float32Array, vt: GPUBindGroup, cut?: () => void): void {
-    for (let s = 0; s < p.slices; s++) {
-      this.writePage(p, camera, obs, s);
+    while (p.done < p.rows.length) {
+      this.writePage(p, camera, obs, p);
       const pass = enc.beginComputePass();
       this.build(pass, p, vt);
       pass.end();
@@ -380,44 +458,45 @@ export class ClosurePages {
       this.moving = false;
       this.back.camera = null; this.old = null;
     }
+    if (usablePage && this.back.camera && this.back.lead && this.back.done === this.back.lead) this.unstrip(enc, this.back);
     const pass = enc.beginComputePass({ timestampWrites });
     if (usablePage) {
       const speed = closureAge(ahead(1), camera, o, this.axes);
       const b = this.back;
       // Abandon a page whose camera the motion no longer passes.
-      if (b.camera && closureAge(b.camera, ahead(b.lead + b.slices - b.done), o, this.axes) > 1) b.camera = null;
+      if (b.camera && closureAge(b.camera, ahead(b.rows.length - b.done), o, this.axes) > 1) b.camera = null;
       if (!b.camera) {
         // A page is shown while the next is marched, `span` frames: its camera is the one in the middle of them.
         const span = Math.round(Math.min(o.maxFrames, Math.max(o.minFrames, 1 / Math.max(speed, 1e-9))));
-        // The first page of a move takes half as long: the one shown meanwhile was not made for it.
+        // The first page of a move takes less long: the one shown meanwhile was not made for it.
         // And no longer than the one shown will last: past that a whole page is marched at once.
-        const total = buildFrames(this.moving ? span : Math.round(span / 2), this.front.camera!, ahead, o, this.axes);
-        // Its first frames march only its light, and leave the page before it readable to fade from.
-        const lead = distant(camera) && total >= 8 ? Math.min(MAX_LEAD, Math.round(total / 8)) : 0, slices = total - lead;
-        const points = Math.min(o.maxPoints, Math.max(1, Math.round(slices * o.share)));
-        // Shown from the frame that marches its last slice.
-        this.start(b, ahead(total - 1 + span / 2), key, points, slices, obs, [ahead(total - 1), ahead(total - 1 + span / 2), ahead(total + span)], lead);
+        const total = buildFrames(this.moving ? span : Math.round(FIRST * span), this.front.camera!, ahead, o, this.axes);
+        // Its first frames leave the page before it readable to fade from.
+        const lead = distant(camera) && total >= 8 ? Math.min(MAX_LEAD, Math.round(total / 8)) : 0;
+        const points = Math.min(o.maxPoints, Math.max(1, Math.round((total - lead) * o.share)));
+        // Shown from its last frame.
+        this.start(b, ahead(total - 1 + span / 2), key, points, total, obs, [ahead(total - 1), ahead(total - 1 + span / 2), ahead(total + span)], lead, total > 1 && total - lead < SHORT);
         this.stats.points = points; this.stats.slices = total;
       }
-      const swap = b.done + 1 === b.lead + b.slices;
+      const swap = b.done + 1 === b.rows.length;
       if (swap) {
-        const { camera: c, need, scale, points, slices, plane, cuts } = this.front;
-        this.old = distant(camera) && b.lead ? { camera: c, need, scale, points, slices, plane, cuts } : null;
+        const { camera: c, need, scale, points, tent, plane, cuts } = this.front;
+        this.old = distant(camera) && b.lead ? { camera: c, need, scale, points, tent, plane, cuts } : null;
         this.fade = 0; this.fades = b.lead + 1;
       }
       // The page before stays readable until the next one writes its first texel.
       const fading = this.old && this.fade < this.fades && (swap || b.done < b.lead);
       const weight = fading ? 1 - ++this.fade / (this.fades + 1) : 0;
-      if (b.done >= b.lead) this.writePage(b, camera, obs, b.done - b.lead, swap ? weight : 0);
+      this.writePage(b, camera, obs, b, swap ? weight : 0, b.done < b.lead ? { u: this.stripU } : b);
       if (b.done >= b.lead && !swap) this.old = null;
       this.build(pass, b, vt);
       if (swap) {
         this.back = this.front; this.front = b; this.back.camera = null;
         this.stats.pages++;
         this.moving = true;
-      } else this.writePage(this.front, camera, obs, 0, weight);
+      } else this.writePage(this.front, camera, obs, undefined, weight);
       if (fading) {
-        this.writePage(this.old!, camera, obs, 0, -1, this.back);
+        this.writePage(this.old!, camera, obs, undefined, -1, this.back);
         pass.setPipeline(this.readPipe);
         pass.setBindGroup(0, this.back.oldBg);
         pass.dispatchWorkgroups(Math.ceil(this.w / 8), Math.ceil(this.h / 8));
@@ -455,13 +534,13 @@ export class ClosurePages {
   still(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, key: string, vt: GPUBindGroup): void {
     if (this.ready(camera, key)) return;
     const b = this.back, o = this.options;
-    if (!b.camera || b.key !== key || b.slices !== STILL || closureAge(b.camera, camera, o, this.axes) > 0.01) this.start(b, structuredClone(camera), key, Math.min(o.maxPoints, Math.max(1, Math.round(o.maxFrames * o.share))), STILL, obs, [], 1);
+    if (!b.camera || b.key !== key || b.rows.length !== STILL || closureAge(b.camera, camera, o, this.axes) > 0.01) this.start(b, structuredClone(camera), key, Math.min(o.maxPoints, Math.max(1, Math.round(o.maxFrames * o.share))), STILL, obs);
     this.old = null;
-    if (b.done >= b.lead) this.writePage(b, camera, obs, b.done - b.lead);
+    this.writePage(b, camera, obs, b);
     const pass = enc.beginComputePass();
     this.build(pass, b, vt);
     pass.end();
-    if (b.done === b.lead + b.slices) { this.back = this.front; this.front = b; this.back.camera = null; this.moving = false; }
+    if (b.done === b.rows.length) { this.back = this.front; this.front = b; this.back.camera = null; this.moving = false; }
   }
 
   /** March texels of `page` that a camera's frame corners fall on, over the depth of the content. */

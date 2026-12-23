@@ -6,6 +6,10 @@ const log = (...a) => console.log('CC', ...a.map(x => typeof x === 'string' ? x 
 let gpuError; dev.addEventListener('uncapturederror', e => { gpuError ??= e.error.message; log('GPUERR ' + e.error.message.slice(0, 900)) })
 dev.lost.then(i => { gpuError ??= 'device lost: ' + i.message; log('LOST ' + i.reason + ' ' + i.message) })
 const check = () => { if (gpuError) throw Error(gpuError) }
+// Every submit's time from hand-over to done, with what the test was doing: a lost GPU process names its last ones.
+let phase = 'start'; const slow = [], open = new Map(), submit = q.submit.bind(q); let serial = 0
+q.submit = x => { const id = serial++, t = performance.now(), at = phase; submit(x); open.set(id, [at, t]); q.onSubmittedWorkDone().then(() => { const ms = performance.now() - t; open.delete(id); if (ms > 700) { slow.push([at, Math.round(ms)]); log('slow submit', at, Math.round(ms), 'ms, open', open.size) } }, () => {}) }
+dev.lost.then(() => log('open at loss', [...open.values()].slice(0, 12).map(([at, t]) => [at, Math.round(performance.now() - t)])))
 v.setGuiVisible?.(false)
 const draw = r.render.bind(r); r.render = () => v.getState().lastTelemetry
 const motion = await import('/cc-motion.js'), cam = await import('/cc-cam.js'), scen = await import('/cc-scenarios.js')
@@ -71,10 +75,18 @@ const f0 = o.frameCtx; let frozen = false, wantMeter = f0.runAutoExposure
 Object.defineProperty(f0, 'runAutoExposure', { configurable: true, get: () => !frozen && wantMeter, set: x => { wantMeter = x } })
 const units = d.encodeUnits
 const refining = t => !t || t.hierarchy?.spawnsThisFrame > 0 || t.starfield?.budgetExhausted || t.starfield?.fadingIn
+// Frames whose marches are left out must not teach the submit clock that a march is free: it would put a
+// whole still, seconds of work, in one submit, and macOS then ends the GPU process.
+async function unmarched(run) {
+  const c = d.clock, keep = [c.msPerPixel, [...c.exact], c.probe]
+  d.encodeUnits = () => {}
+  try { return await run() } finally { await idle().catch(() => {}); await new Promise(f => setTimeout(f)); d.encodeUnits = units; [c.msPerPixel, c.exact, c.probe] = keep }
+}
 // Bring the tree, stars and lens up to date for a pose without paying for its marches.
 async function settle(pose, hold = false) { // hold: keep the exposure
-  if (!hold) frozen = false; d.encodeUnits = () => {}
-  try {
+  phase = 'settle'
+  if (!hold) frozen = false
+  await unmarched(async () => {
     let calm = 0
     for (let i = 0; i < 200 && calm < 4; i++) {
       d.lastMarch = ''; o.opticalFrame = null
@@ -82,7 +94,7 @@ async function settle(pose, hold = false) { // hold: keep the exposure
       calm = refining(t) || !d.vt.settled || !d.tileReady ? 0 : calm + 1
     }
     if (calm < 4) throw Error('did not settle')
-  } finally { d.encodeUnits = units }
+  })
   if (d.halfW !== w || d.halfH !== h) throw Error('grid ' + d.halfW)
 }
 // Draw what the raster's half-resolution planes hold now, and read the canvas.
@@ -104,7 +116,7 @@ async function meter(pose) { // let exposure settle on the planes as they stand,
   frozen = true; return n
 }
 async function production(pose, frames, split = true) {
-  const k = d.kernelSplit; d.kernelSplit = split; d.lastMarch = ''
+  const k = d.kernelSplit; d.kernelSplit = split; d.lastMarch = ''; phase = 'march ' + frames + (split ? '' : ' whole')
   let x
   try { do { o.opticalFrame = null; d.stillFrames = 99; frame(pose); ctx.drawImage(canvas, 0, 0); await idle(); check() } while (d.accFrames < frames) } finally { d.kernelSplit = k }
   return ctx.getImageData(0, 0, W, H).data
@@ -252,5 +264,5 @@ log('ready', args.view, { inside, D, step, radii: radii.map(x => +x.toPrecision(
 if (d.closure?.on && !d.pages) await settle(args.track === 'in' ? poseAt('in', 0) : A) // pages are made for the first camera that uses them
 
 // A page marched at once for the scene and camera d.obsNow holds: a submit a slice, as the renderer does.
-async function wholePage(p, points = 1) { for (let i = 0; i < p.slices; i++) { pg_write(p, i); const e = dev.createCommandEncoder(), c = e.beginComputePass(); d.pages.build(c, p, d.vt.bindGroup()); c.end(); q.submit([e.finish()]); await idle() } check() }
-const pg_write = (p, i) => d.pages.writePage(p, p.camera, d.obsNow, i)
+async function wholePage(p, points = 1) { while (p.done < p.rows.length) { pg_write(p); const e = dev.createCommandEncoder(), c = e.beginComputePass(); d.pages.build(c, p, d.vt.bindGroup()); c.end(); q.submit([e.finish()]); await idle() } check() }
+const pg_write = p => d.pages.writePage(p, p.camera, d.obsNow, p)
