@@ -416,13 +416,11 @@ fn rb_shine(d: vec3f, full: bool) -> RbShine {
     let low = exp(0.7 * knots);
     o.l = l * vec4f(1.0, o3 * exp(-0.5 * knots), low, low);
     let sh = rb_tangents(d);
-    // Thin layers lie one behind another at the nose; behind it folds run with the flow.
-    let across = at + 0.7 * bend;
-    let arcs = rb_line(across * 0.22 + tilt * (0.78 * dot(across, tilt)), 0.22 * sh[0] + tilt * (0.78 * dot(sh[0], tilt)), 0.22 * sh[1] + tilt * (0.78 * dot(sh[1], tilt)), vec3f(0.0), 0.20, 0.0, ph);
+    // Folds run with the flow, and only once it has left the nose.
     let steep = 1.0 - smoothstep(0.30, 0.80, ct);
     let slant = normalize(tilt + 0.12 * job.field);
     let flow = rb_both(rb_line(at + 0.5 * bend, sh[0], sh[1], tilt, 0.55, 0.93, ph + 11.0), rb_line(at + 0.5 * bend, sh[0], sh[1], slant, 0.34, 0.90, ph + 29.0));
-    o.s = vec4f(arcs, 0.025 * exp(0.9 * knots) * (1.0 - 0.8 * grown) * (0.3 + 0.7 * steep), flow, 0.10 * exp(1.2 * knots - 0.3) * steep * (0.25 + 0.75 * grown));
+    o.s = vec4f(1.0, 0.0, flow, 0.10 * exp(1.2 * knots - 0.3) * steep * (0.25 + 0.75 * grown));
     return o;
   }
 
@@ -469,11 +467,11 @@ fn rb_shine(d: vec3f, full: bool) -> RbShine {
     // The sheet between them is ribbed the same way, softly.
     let rib = 0.5 * (lies.x * rb_fbm((p - ax * dot(p, ax) * 0.88) / (0.7 * lam) + ph, 4u, 0.7) + lies.y * rb_fbm((p - cx * dot(p, cx) * 0.88) / (0.7 * lam) + ph + 9.0, 4u, 0.7));
     // A strand is bright for a while along its way, then lost.
-    let b1 = exp(1.6 * rb_fbm(1.7 * e + ph.zyx, 2u, 0.5) - 0.9);
-    let b2 = exp(1.6 * rb_fbm(2.1 * e + ph.xzy + 4.0, 2u, 0.5) - 1.0);
+    let b1 = exp(1.6 * rb_fbm(1.7 * e + ph.zyx, 2u, 0.5) - 0.5) * smoothstep(-0.5, 0.9, rb_fbm(3.6 * e + ph.xyz, 2u, 0.5));
+    let b2 = exp(1.6 * rb_fbm(2.1 * e + ph.xzy + 4.0, 2u, 0.5) - 0.6) * smoothstep(-0.5, 0.9, rb_fbm(4.1 * e + ph.xyz + 8.0, 2u, 0.5));
     let sheet = mix(0.55, 0.45, folded) * exp(0.8 * rib);
     o.l = vec4f(sheet * hb * k.x + fast, sheet * (hb * k.y + 1e-4 * hb), sheet * hb * k.zw);
-    o.s = vec4f(one, 0.42 * lam * b1 * folded * lies.x, two, 0.34 * lam * b2 * folded * lies.y);
+    o.s = vec4f(one, 0.33 * lam * b1 * folded * lies.x, two, 0.27 * lam * b2 * folded * lies.y);
     return o;
   }
   if (job.kind == RB_BALMER) {
@@ -581,6 +579,25 @@ fn rb_light(@builtin(global_invocation_id) id: vec3u) {
   let t = 4u * (id.x + job.n * id.y);
   let s = rb_shine(rb_dir(id.xy, job.n), true);
   for (var c = 0u; c < 4u; c++) { work[rb_light_at(0u) + t + c] = s.l[c]; work[rb_strands() + t + c] = s.s[c]; }
+}
+// Lines closer together than the map can hold, or folded over by the warp, would come out as saw teeth: the distance to them
+// then changes faster from texel to texel than any distance can. They dim there, and their light goes to the others.
+@compute @workgroup_size(8, 8)
+fn rb_tidy(@builtin(global_invocation_id) id: vec3u) {
+  let p = vec2i(id.xy);
+  let t = rb_strands() + 4u * (id.x + job.n * id.y);
+  let q = 2u * id.xy * job.shape / (2u * job.n);
+  let far = clamp(exp(work[rb_shape_at(0u) + q.x + job.shape * q.y]), 0.15, 3.0);
+  var most = vec2f(0.0);
+  for (var k = 0; k < 8; k++) {
+    let o = vec2i(select(0, select(-1, 1, (k & 1) == 0), k < 2 || k > 3), select(0, select(-1, 1, (k & 1) == 0), k > 1 && k < 4)) + select(vec2i(0), vec2i(0, select(-1, 1, k < 6)), k > 3);
+    let w = rb_wrap(p + o, i32(job.n));
+    let u = rb_strands() + 4u * (w.x + job.n * w.y);
+    most = max(most, abs(vec2f(work[u] - work[t], work[u + 2u] - work[t + 2u])) / length(vec2f(o)));
+  }
+  let keep = 1.0 - smoothstep(vec2f(1.7), vec2f(3.4), most / (3.5449077 / f32(job.n) * far));
+  work[t + 1u] *= keep.x;
+  work[t + 3u] *= keep.y;
 }
 // How strongly the strands of texel t shine, drawn `wide` texels in half width.
 fn rb_strand(t: u32, wide: f32) -> vec2f {

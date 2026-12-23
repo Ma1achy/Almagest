@@ -185,12 +185,19 @@ fn rm_reach2(q: VtPrim, fp: f32) -> f32 {
   let row = u32(q.params.x);
   let g = vt_tables[row];
   let r = g.x / q.params.y;
-  let far = select(5.5 * sqrt(r * r / 3.0 + 0.25 * fp * fp), 1.1 * g.z / q.params.y + 3.0 * fp, r > 2.0 * RM_MIN_PX * fp && vt_tables[row + 2u].x > 0.0);
+  var far = 1.1 * g.z / q.params.y + 3.0 * fp;
+  if (r <= 2.0 * RM_MIN_PX * fp || vt_tables[row + 2u].x == 0.0) { far = 5.5 * sqrt(r * r / 3.0 + 0.25 * fp * fp); }
+  if (vt_tables[row + 5u].w > 0.0) { far = max(far, 5.5 * sqrt(0.13 * r * r + 0.25 * fp * fp)); }
   let lim = min(far, q.params.z);
   return lim * lim;
 }
 // A shell's light on this span: oc0, dl0: the ray in the system's units from the shell's centre.
 fn rm_shell(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc0: vec3f, dl0: vec3f, ray: VtRay, lw: f32) {
+  // Most shells of a node are passed by: out before anything else is worked out.
+  let vv = max(dot(dl0, dl0), 1e-30);
+  let t0 = -dot(oc0, dl0) / vv;
+  let by = oc0 + t0 * dl0;
+  if (dot(by, by) > rm_reach2(q, (ray.fp0 + ray.fp_rate * max(t0, 0.0)) * lw)) { return; }
   let row = u32(q.params.x);
   let g = vt_tables[row];
   let pc = q.params.y;

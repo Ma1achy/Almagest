@@ -75,7 +75,7 @@ export function shellScene(galaxies: readonly GalaxyStructureContext[], firstRow
   return { shells, prims, rows, firstRow };
 }
 
-const ENTRIES = ['rb_mean', 'rb_init', 'rb_push', 'rb_grow', 'rb_ease', 'rb_sum_depth', 'rb_calm', 'rb_calmed', 'rb_cut', 'rb_shape', 'rb_sum_shape', 'rb_mean_shape', 'rb_norm_shape', 'rb_mip_shape', 'rb_store_shape', 'rb_light', 'rb_sum_light', 'rb_total', 'rb_norm', 'rb_mip', 'rb_store'] as const;
+const ENTRIES = ['rb_mean', 'rb_init', 'rb_push', 'rb_grow', 'rb_ease', 'rb_sum_depth', 'rb_calm', 'rb_calmed', 'rb_cut', 'rb_shape', 'rb_sum_shape', 'rb_mean_shape', 'rb_norm_shape', 'rb_mip_shape', 'rb_store_shape', 'rb_light', 'rb_tidy', 'rb_sum_light', 'rb_total', 'rb_norm', 'rb_mip', 'rb_store'] as const;
 type Entry = (typeof ENTRIES)[number];
 export const shellWorkFloats = (n: number) => { const N = shapeSize(n); return Math.ceil(6 * shellFront(n) ** 2 + 16 * N + 4 / 3 * N * N + 28 / 3 * n * n) + 64; };
 
@@ -95,7 +95,7 @@ export function shellPasses(kind: number, n: number): { shape: ShellPass[]; ligh
   add(shape, 'rb_shape', N / 8, N / 8); add(shape, 'rb_sum_shape', N / 16, 1); add(shape, 'rb_mean_shape', 1, 1); add(shape, 'rb_norm_shape', N / 8, N / 8);
   for (let l = 1; l <= Math.log2(N / 8); l++) add(shape, 'rb_mip_shape', Math.ceil((N >> l) / 8), Math.ceil((N >> l) / 8), steps + l);
   for (let l = 0; l <= Math.log2(N / 8); l++) { const w = Math.ceil(((N >> l) + 2) / 8); add(shape, 'rb_store_shape', w, w, steps + l); }
-  add(light, 'rb_light', g, g); add(light, 'rb_sum_light', n / 16, 1); add(light, 'rb_total', 1, 1); add(light, 'rb_norm', g, g);
+  add(light, 'rb_light', g, g); add(light, 'rb_tidy', g, g); add(light, 'rb_sum_light', n / 16, 1); add(light, 'rb_total', 1, 1); add(light, 'rb_norm', g, g);
   for (let l = 1; l <= Math.log2(n / 8); l++) add(light, 'rb_mip', Math.ceil((n >> l) / 8), Math.ceil((n >> l) / 8), steps + l);
   for (let l = 0; l <= Math.log2(n / 8); l++) { const w = Math.ceil(((n >> l) + 2) / 8); add(light, 'rb_store', w, w, steps + l); }
   return { shape, light };
