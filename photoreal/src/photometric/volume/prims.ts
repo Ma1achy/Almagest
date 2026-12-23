@@ -51,12 +51,13 @@ export function cloudPrims(rows: Float32Array, count: number, sun: V3 | null, ne
     if (!(mass > 0) || sig.some(s => !(s > 0))) continue;
     // Column through a Gaussian of this mass: tau = mass / (2 pi s1 s2 s3) |d| e^(-q/2) / |M d|.
     const tau0 = mass / (2 * Math.PI * sig[0]! * sig[1]! * sig[2]!);
-    // Detail below the measured envelope (live dv_cloud_hits): a 2 deg beam from the Sun.
-    const beam = sun ? Math.tan(2 * Math.PI / 180) * Math.hypot(c[0] - sun[0], c[1] - sun[1], c[2] - sun[2]) : 1e20;
+    const own = NEAR_DETAIL * Math.cbrt(sig[0]! * sig[1]! * sig[2]!);
+    // Detail below the measured envelope (live dv_cloud_hits): a 2 deg beam from the Sun, or the cloud's own size.
+    const beam = sun ? Math.tan(2 * Math.PI / 180) * Math.hypot(c[0] - sun[0], c[1] - sun[1], c[2] - sun[2]) : own;
     // Near clouds stand for the layer's gas, atomic but for a tenth: hydrogen over dust as in its cold atomic gas,
     // within 2 % of the gas left out for them. The complexes are molecular.
     // The complexes, all within .6 kpc, keep their measured mass too; the generated ones further out only have a drawn one.
-    const measured = k >= count - near, own = NEAR_DETAIL * Math.cbrt(sig[0]! * sig[1]! * sig[2]!);
+    const measured = k >= count - near;
     const complex = sun !== null && Math.hypot(c[0] - sun[0], c[1] - sun[1], c[2] - sun[2]) < .6 / MILKY_WAY.r0Kpc * Math.hypot(sun[0], sun[1]);
     const detail = measured ? own : complex ? Math.min(own, beam) : beam;
     const r = Math.sqrt(30) * Math.max(...sig);
