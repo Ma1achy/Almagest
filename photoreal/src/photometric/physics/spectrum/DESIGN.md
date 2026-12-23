@@ -766,35 +766,53 @@ only the rigid core. Counted for the Antennae preset (gas of both discs):
 A sheet is counted per half-kpc cell, two if the gas in it came from places more
 than 2 kpc apart.
 
-**Reading the pattern where the gas came from.** The march needs the map
-backwards. Each octree node that a moved sheet crosses gets a small brick (8^3
-and a halo, rgba16float): the node's own affine row plus the residual to the
-original place (x, y), the height above the sheet, and the log of the column's
-gain. The sample is `q = A p + brick(p)`; from there on it is today's code: the
-same gas maps, noise and layers, read at q.
+**The backward map was tried on the CPU and dropped.** Bricks that hold, for each
+texel, where its gas came from need the map inverted. At 10 Myr and .5 kpc nodes:
 
-- The column is divided by the area stretch, so mass is kept.
-- Neighbouring bricks sample the same map at shared points, so they meet.
-- Up to two sheets a brick are drawn with their patterns. The rest add to the
-  gain: gas cannot pass through gas, so a pattern for each would be wrong too.
-- **Which sheet is which.** A sheet is named by where its gas came from: the
-  disc, and the piece of that disc's own (ring, azimuth) surface that is
-  connected inside the brick without crossing a fold. Two neighbouring bricks
-  share their face texels and find the same pieces there, from the same map, so
-  what they draw on the face is the same sum whatever slot each piece has.
-  Inside a brick one slot never mixes two pieces, because q is only
-  interpolated between texels of the same piece.
-- **No swap that shows.** A sheet's pattern counts by how far its column stands
-  above the third strongest: contrast = smoothstep(1, 1.5, own / third). When
-  the third overtakes the second, both are at contrast 0, plain mean gas, so
-  the exchange of slots changes nothing. The same holds between time steps and
-  along a face. The columns themselves are always all added.
-- Kiloparsec structure stretches in full. Eddies are remade each turnover, so
-  each noise octave stretches only by the strain of one turnover, as its shear
-  already does; otherwise tails turn to threads.
-- The footprint is scaled by the brick's larger stretch, for the right mip.
-- Height: the layer keeps its thickness along the sheet's normal. A tail's own
-  thickening is left out until there is a measured rule.
+- 869 and 647 bricks take 2.0 and 1.5 million map calls, 7.5 and 5.8 s of
+  JavaScript; at .25 kpc four times the bricks and 23 and 18 s.
+- Half of the texels come back within one gas-map cell. A tenth miss by more than
+  .4 kpc, and a quarter find no origin at all (16 % at .25 kpc).
+- 42 to 47 % of the texels move by more than half a cell each frame, so nearly all
+  of it is refilled at every step.
+
+Torn gas has no smooth inverse to find. At 3 Myr, before tearing, 98 % was right.
+
+**Parcels go forward instead** (CPU test in `tools/spectrum/merger/`). The disc is cut
+into parcels of equal map area. Each goes through `TidalMap` once and leaves, on
+the texels round its new place, its mass and its mass times the linearised place
+of origin, with the square of that place. A texel then holds the gas that is
+there, and where it came from as a mean and a spread. Gas is never lost: what is
+laid down is the parcels' own mass.
+
+- The pattern is read at the mean origin and fades to plain gas as the spread
+  nears the pattern's size. Where strands from many places meet there is no
+  pattern to inherit; local turbulence makes a new one within a turnover.
+- 10 Myr, .5 kpc: 404,000 and 285,000 map calls, 886 and 671 bricks, no texel with
+  gas and no value. 30 % of the gas has a single origin (spread under .5 kpc), and
+  there the origin is right to .04-.08 of a map cell at the median. At 3 Myr all
+  of it has, with 59,000 calls.
+- Mass drawn over mass of the parcels at 3 Myr: .991, the same within 8 kpc, from
+  8 to 20 and beyond. The rest is a kernel cut at the bricks' edge.
+
+**On the GPU** (on paper; no shader yet). Portable WGSL has no atomic floats. Two
+ways: add in fixed point with atomic integers, or sort the parcels into bricks and
+let each brick sum its own in floats. The first is chosen. The sort needs three
+more passes, and each texel would then test every parcel of its brick, about ten
+times the arithmetic.
+
+- *Numbers.* Six `atomic<i32>` a texel: mass, mass x origin (three, from the
+  parent node's own origin, over its reach, so within -1 to 1), mass x origin squared,
+  and column. A weight of one parcel is 2^20. A texel overflows at 2,000 whole
+  parcels on it; a first pass that only counts sets the scale lower for
+  such a scene. The origin of a texel with a hundredth of a parcel is still good
+  to a few parsecs.
+- *Memory.* 1,557 bricks of 8^3 with a halo are 1.6 million texels: 37 MB while
+  filling, then 12 MB as rgba16float. The fixed-point buffer is freed.
+- *Passes.* Count and list the touched nodes; lay the parcels down, 27 texels
+  each (about 110 million integer adds); turn sums into means. The second is cut
+  into slices of 5 ms like the light fill. Its time is not measured and decides
+  how smoothly the timeline plays.
 
 **Same tree.** The bricks hang on the octree's own nodes as the existing
 "preimage components" (vt_tables rows 145-168, up to four a system, summed by
@@ -819,19 +837,12 @@ are rebuilt as for any edit.
 own place, as stars do; their size takes its local stretch only up to the age of
 the region. Same call, so they stay on their gas.
 
-**Cost.** Undisturbed: no brick, no read, and the shader branch is on a flag the
-system row already has. Disturbed: one more texture read a sample for a sheet,
-and the maps and noise again for a second one (about a third of the gas).
-Memory: about 2,000 bricks a disc at the preset time, 16 MB each disc, estimated
-from the cells above. Refill on a time step: about 2 million texels a disc,
-sliced at 5 ms; the time is not measured, and it decides how smoothly the
-timeline plays. If it is too slow, only bricks whose map moved by more than half
-a map cell are refilled.
+**Cost of the march.** Undisturbed: no brick, no read, and the shader branch is on a
+flag the system row already has. Disturbed: one more texture read a sample.
 
 **Tests.** Zero companion mass gives today's digests. Mass in tails and discs
-against the map's own. Round trip q -> world -> q under a quarter of a map cell.
-No step across brick faces. The stars' forward map and the dust's backward map
-agree at the star packets. Pictures: the Antennae only.
+against the parcels' own. No step across brick faces. No flicker over 20 time
+steps at playing speed. Pictures: the Antennae only.
 
 ## 16. Light of young stars against a published population
 
