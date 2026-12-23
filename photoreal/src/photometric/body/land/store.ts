@@ -7,7 +7,7 @@ import type { V3 } from '../light';
 import { STORE, pageIndex, pagesTo } from './cube';
 import { COLUMNS, ROWS, STEFAN, groundHeat } from './heat';
 import { cross, dot, unit } from './noise';
-import type { Page } from './page';
+import { shareOf, type Page } from './page';
 import { BOTTOM_M, DRY, TOP_M } from './relief';
 import { SUBSTANCES, reflectance, sentBack } from './spectra';
 import type { PageJob } from './worker';
@@ -80,9 +80,10 @@ export class LandStore {
     const head = new Float32Array(HEAD_FLOATS);
     head[0] = page.midM / 1e3;
     // Names count from 1: a head of zeros is a page not made yet, and its parent is shown.
-    new Uint32Array(head.buffer)[1] = page.names.reduce((a, n, c) => a | (n + 1) << 8 * c, 0);
+    new Uint32Array(head.buffer)[1] = page.names.slice(0, 4).reduce((a, n, c) => a | (n + 1) << 8 * c, 0);
     head.set(page.rest, 4);
     new Uint32Array(head.buffer)[12] = slot;
+    new Uint32Array(head.buffer)[13] = page.names[4];
     q.writeBuffer(this.heads, index * HEAD_FLOATS * 4, head);
     for (let l = level, a = i, b = j; l >= 0; l--, a >>= 1, b >>= 1) {
       const k = pageIndex(face, l, a, b);
@@ -91,7 +92,7 @@ export class LandStore {
     }
     if (level === 0) for (let k = 0; k < STORE * STORE; k++) {
       let rest = 1;
-      page.names.forEach((n, c) => { const v = page.share[4 * k + c]! / 255; this.sum[n]! += v; rest -= v; });
+      page.names.forEach((n, c) => { const v = shareOf(page, k, c); this.sum[n]! += v; rest -= v; });
       page.rest.forEach((v, n) => { this.sum[n]! += Math.max(rest, 0) * v; });
     }
     this.made.pages++;

@@ -2,8 +2,8 @@
  * One page of ground: a pure function of face, level, place and seed, made by a worker (or later on the graphics card).
  *
  * height    rg16float   height from the page's middle, m; variance of the slopes left out
- * share     rgba8unorm  shares of the four substances the head names; what is missing to 1 is the head's `rest`
- * state     rgba8unorm  loose cover, wetness, what grows or lies on it (grass, snow: nothing yet), spare
+ * share     rgba8unorm  shares of the first four substances the head names; what is missing to 1 with the fifth is the head's `rest`
+ * state     rgba8unorm  loose cover, wetness, what grows or lies on it (grass, snow: nothing yet), share of the fifth substance
  * cover     rgba8unorm  square root of the ground under loose pieces wider than 2 m, 0.5 to 2 m, 12 cm to 0.5 m, and finer
  * horizon   2 x rgba8snorm at every second node: height of the ground's edge in eight compass directions, as root of the sine.
  *           For the light of the sky and far shadow only. Its steps are wider than a sun, so a sun half set is a march's work.
@@ -20,15 +20,18 @@ export interface Page {
   /** Tangent of the steepest way between neighbouring nodes: with `highM` it says how far a ray may go. */
   steepest: number;
   /** Rows of the planet's list; `rest` is the mean of the others, one weight for each of the list. */
-  names: [number, number, number, number]; rest: Float32Array;
+  names: [number, number, number, number, number]; rest: Float32Array;
 }
 /** Sheets of coarser nodes about the page, for the horizon. */
 const RINGS = 8, REACH_CELLS = 5;
 
+/** Share of the `c`th substance named, at texel `k`. */
+export const shareOf = (p: Page, k: number, c: number) => (c < 4 ? p.share[4 * k + c]! : p.state[4 * k + 3]!) / 255;
+
 export function makePage(w: World, face: number, level: number, i: number, j: number): Page {
   const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, s = sheet(w, face, level, x0, y0, W, W);
   const page: Page = { height: new Float32Array(STORE * STORE * 2), share: new Uint8Array(STORE * STORE * 4), state: new Uint8Array(STORE * STORE * 4), cover: new Uint8Array(STORE * STORE * 4),
-    horizon: horizons(w, face, level, i, j, s), ...bounds(R, face, level, i, j, (x, y) => s.h[(y + 2) * W + x + 2]!), names: [0, 1, 2, 3], rest: new Float32Array(DRY.length) };
+    horizon: horizons(w, face, level, i, j, s), ...bounds(R, face, level, i, j, (x, y) => s.h[(y + 2) * W + x + 2]!), names: [0, 1, 2, 3, 4], rest: new Float32Array(DRY.length) };
   const K = DRY.length, shares = new Float64Array(STORE * STORE * K), sum = new Float64Array(K), one: Matter = { share: new Float64Array(K), loose: 0, cover: [0, 0, 0, 0] };
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
     const o = (y + 1) * W + x + 1, k = y * STORE + x, d = direction(face, nodeAt(level, x0 + x + 1), nodeAt(level, y0 + y + 1));
@@ -39,11 +42,11 @@ export function makePage(w: World, face: number, level: number, i: number, j: nu
     page.state[4 * k] = Math.round(255 * one.loose);
     one.cover.forEach((v, q) => { page.cover[4 * k + q] = Math.round(255 * Math.sqrt(v)); });
   }
-  // The four that cover most, by their place in the list; equal amounts in the list's order.
-  const top = [...sum.keys()].sort((a, b) => sum[b]! - sum[a]! || a - b), left = top.slice(4), other = left.reduce((a, q) => a + sum[q]!, 0);
-  page.names = top.slice(0, 4).sort((a, b) => a - b) as Page['names'];
+  // The five that cover most, by their place in the list; equal amounts in the list's order.
+  const top = [...sum.keys()].sort((a, b) => sum[b]! - sum[a]! || a - b), left = top.slice(5), other = left.reduce((a, q) => a + sum[q]!, 0);
+  page.names = top.slice(0, 5).sort((a, b) => a - b) as Page['names'];
   for (const q of left) page.rest[q] = other > 0 ? sum[q]! / other : 1 / left.length;
-  for (let k = 0; k < STORE * STORE; k++) page.names.forEach((q, c) => { page.share[4 * k + c] = Math.round(255 * shares[k * K + q]!); });
+  for (let k = 0; k < STORE * STORE; k++) page.names.forEach((q, c) => { const v = Math.round(255 * shares[k * K + q]!); if (c < 4) page.share[4 * k + c] = v; else page.state[4 * k + 3] = v; });
   return page;
 }
 

@@ -91,7 +91,7 @@ export class BodyPass {
       ...this.buffers.map((buffer, i) => ({ binding: 1 + i, resource: { buffer } })),
       ...[this.light, this.through, this.dist].map((t, i) => ({ binding: 5 + i, resource: t.createView() })),
       { binding: 8, resource: { buffer: this.land.data } }, { binding: 9, resource: { buffer: this.land.heads } }, { binding: 10, resource: this.land.sampler },
-      ...[this.land.tiles.height, this.land.tiles.share, this.land.tiles.cover].map((t, i) => ({ binding: [11, 12, 14][i]!, resource: t.createView({ dimension: '2d-array' }) })),
+      ...[this.land.tiles.height, this.land.tiles.share, this.land.tiles.state, this.land.tiles.cover].map((t, i) => ({ binding: 11 + i, resource: t.createView({ dimension: '2d-array' }) })),
     ] });
     this.cfg.set([1, 1e3 / unitM, starsFrom(f, near * unitM) / unitM]);
     const depth = -f.eyeKm[0]![2] * 1e3 / unitM;

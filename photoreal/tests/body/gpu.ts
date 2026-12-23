@@ -175,7 +175,7 @@ export async function compareRim(phases = [150, 170, 176], radiusPx = 40) {
 /** Pages of a made-up ground: one substance (row 2 of the list, dust) everywhere, and this height (m) at a face and place on it. */
 const madeUp = (height: (face: number, u: number, v: number) => number) => ({ face, level, i, j }: PageJob): Page => {
   const n = STORE * STORE, p: Page = { height: new Float32Array(2 * n), share: new Uint8Array(4 * n).map((_, k) => k % 4 === 2 ? 255 : 0), state: new Uint8Array(4 * n), cover: new Uint8Array(4 * n),
-    horizon: new Int8Array(0), ...bounds(3.3895e6, face, level, i, j, (x, y) => height(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y))), midM: 0, names: [0, 1, 2, 3], rest: new Float32Array(8) };
+    horizon: new Int8Array(0), ...bounds(3.3895e6, face, level, i, j, (x, y) => height(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y))), midM: 0, names: [0, 1, 2, 3, 4], rest: new Float32Array(8) };
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) p.height[2 * (y * STORE + x)] = height(face, nodeAt(level, i * CELLS + x - 1), nodeAt(level, j * CELLS + y - 1));
   return p;
 };

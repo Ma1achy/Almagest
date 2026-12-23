@@ -13,12 +13,13 @@ struct LandData {
   heat: array<vec2f, 2701>,    // K, loose ground and rock: heat.ts
 }
 // `high` and `steep` hold for the page and all finer ones on it: its highest ground and steepest slope.
-struct Head { mid: f32, names: u32, high: f32, steep: f32, rest: array<vec4f, 2>, slot: u32, pad0: u32, pad1: u32, pad2: u32 }
+struct Head { mid: f32, names: u32, high: f32, steep: f32, rest: array<vec4f, 2>, slot: u32, fifth: u32, pad1: u32, pad2: u32 }
 @group(0) @binding(8) var<storage, read> land: LandData;
 @group(0) @binding(9) var<storage, read> heads: array<Head>;
 @group(0) @binding(10) var land_smooth: sampler;
 @group(0) @binding(11) var land_height: texture_2d_array<f32>;
 @group(0) @binding(12) var land_share: texture_2d_array<f32>;
+@group(0) @binding(13) var land_state: texture_2d_array<f32>;
 @group(0) @binding(14) var land_cover: texture_2d_array<f32>;
 
 const LAND_CELLS = 64.0;
@@ -184,12 +185,14 @@ fn land_lie(p: vec3f, level: f32) -> Lie {
     o.slope += w * 1e-3 * s.scale / (f.front * land.radius) * (du * (f.u - f.uv.x * f.w) + dv * (f.v - f.uv.y * f.w));
     o.spread += w * here.y;
     let share = read_page(land_share, s, s.node);
-    let rest = max(1.0 - dot(share, vec4f(1.0)), 0.0);
-    for (var k = 0u; k < 12u; k++) {
+    let fifth = read_page(land_state, s, s.node).w;
+    let rest = max(1.0 - fifth - dot(share, vec4f(1.0)), 0.0);
+    for (var k = 0u; k < 13u; k++) {
       var soil = k;
       var part = 0.0;
       if (k < 4u) { soil = ((head.names >> (8u * k)) & 255u) - 1u; part = share[k]; }
-      else { soil = k - 4u; part = rest * head.rest[soil / 4u][soil % 4u]; }
+      else if (k == 4u) { soil = head.fifth; part = fifth; }
+      else { soil = k - 5u; part = rest * head.rest[soil / 4u][soil % 4u]; }
       if (part <= 0.0) { continue; }
       let q = land.soils[soil];
       part *= w;

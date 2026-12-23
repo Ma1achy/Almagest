@@ -1,7 +1,7 @@
 /** Pages of ground (src/photometric/body/land): pure functions of their place whose edges hold the same numbers. */
 import { expect, it } from 'vitest';
 import { CELLS, STORE, direction, faceOf, nodeAt, onFace, pageIndex, pagesTo } from '../../src/photometric/body/land/cube';
-import { DIRECTIONS, HALF, makePage, type Page } from '../../src/photometric/body/land/page';
+import { DIRECTIONS, HALF, makePage, shareOf, type Page } from '../../src/photometric/body/land/page';
 import { DRY, world } from '../../src/photometric/body/land/relief';
 
 const w = world({ seed: 4, gravity: 3.71, oldestGyr: 3.85 }, 3.3895e6), K = DRY.length;
@@ -11,7 +11,7 @@ const height = (p: Page, k: number) => p.midM + p.height[2 * k]!;
 const shares = (p: Page, k: number) => {
   const s = new Float64Array(K);
   let rest = 1;
-  p.names.forEach((q, c) => { const v = p.share[4 * k + c]! / 255; s[q]! += v; rest -= v; });
+  p.names.forEach((q, c) => { const v = shareOf(p, k, c); s[q]! += v; rest -= v; });
   return s.map((v, q) => v + Math.max(rest, 0) * p.rest[q]!);
 };
 /** The largest differences over pairs of nodes that are one place. */
@@ -67,13 +67,13 @@ it('meets the next face on all twelve edges and at the corners', () => {
 
 it('agrees on an edge between pages that name different substances', () => {
   let mixed = 0, share = 0;
-  for (let f = 0; f < 6; f++) for (let j = 0; j < 4; j++) for (let i = 0; i < 3; i++) {
-    const a = makePage(w, f, 2, i, j), b = makePage(w, f, 2, i + 1, j);
+  for (let f = 0; f < 6; f++) for (let j = 0; j < 8; j++) for (let i = 0; i < 7; i++) {
+    const a = makePage(w, f, 3, i, j), b = makePage(w, f, 3, i + 1, j);
     if (a.names.join() === b.names.join()) continue;
     mixed++; share = Math.max(share, gap(a, b, nodes.map(n => [at(64, n), at(0, n)])).share);
   }
-  expect(mixed).toBeGreaterThan(2); expect(share).toBeLessThan(0.03);
-}, 60000);
+  expect(mixed).toBeGreaterThan(2); expect(share).toBeLessThan(0.01);
+}, 120000);
 
 it('is the same alone and after fifty others', () => {
   const alone = makePage(world({ seed: 4, gravity: 3.71, oldestGyr: 3.85 }, 3.3895e6), 1, 7, 90, 31);
