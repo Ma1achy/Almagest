@@ -16,6 +16,7 @@ import records from '../../shaders/photometric/scene-buffers.wgsl?raw';
 import { resolveWgslModule } from './wgsl-modules';
 import { computeCameraPixelScaleArcsec } from '../camera-optics';
 import type { OpticalGrid } from '../observe/psf';
+import { TelescopeWings } from './telescope-wings';
 import { buildTransferPlan, type TransferPlan } from './telescope-plan';
 import type { PyramidTransfer } from './telescope-pyramid';
 import { deviceMemoryBudget } from './memory-budget';
@@ -133,6 +134,8 @@ export class TelescopePass {
   private raster?: GPUBuffer;
   private rasterGroup?: GPUBindGroup;
   private count = 0;
+  /** Far wings of the brightest light, when the instrument has them. */
+  private wings?: TelescopeWings;
   /** Core taps of the prepared split PSF. */
   private reach = 0;
   private layers = 0;
@@ -347,6 +350,7 @@ export class TelescopePass {
     this.pointParams.destroy();
     this.brightBuf.destroy();
     this.brightExtractParams.destroy();
+    this.wings?.destroy();
     this.deposits?.destroy();
     this.releaseScene();
     this.input.destroy();
@@ -479,6 +483,14 @@ export class TelescopePass {
     }
     if (!draft) this.wanted = undefined;
     this.key = '';
+    // A virtual camera has no wings by design, and supplementary filters leave no plane with all the light.
+    if (grid.bypass || camera.virtualCamera || grid.supplements?.length) {
+      this.wings?.destroy();
+      this.wings = undefined;
+    } else {
+      this.wings ??= new TelescopeWings(device, width, height, this.stride);
+      this.wings.prepare(camera, wavelengths, kernelScale, plan.pyramid?.fullRadius ?? plan.wing?.fullRadius ?? Math.max(1, plan.r * 2 ** (plan.split?.levels ?? 0)));
+    }
     for (const buffer of this.buffers) buffer.destroy();
     this.buffers = [];
     this.jobs = [];
@@ -1227,6 +1239,15 @@ export class TelescopePass {
       });
     }
     return uSep;
+  }
+
+  get hasWings() {
+    return Boolean(this.wings);
+  }
+
+  /** After encode, with the light meter's state of the same picture. */
+  encodeWings(enc: GPUCommandEncoder, exposure: GPUBuffer, obs: GPUBuffer) {
+    this.wings?.encode(enc, this.packed, this.input, this.result, exposure, obs);
   }
 
   encode(

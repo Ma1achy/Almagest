@@ -41,9 +41,22 @@ a camera on the ground to a new moment. Nothing in `body/` knows a galaxy or its
 ## Glare
 
 A sun's light reaches the telescope pass whole: the sums before and after it agree to 1 part in 10^7, and the packed word does not clip.
-No glare shows because the ideal camera's point spread is 3 x 3 pixels by design, and because the live plan for real telescopes drops
-wings that hold under 10^-4 of the light. A sun is 10^14 times the galaxy's light a pixel, so there those wings matter: HST's give 10^-8 of
-a sun's face at 100 pixels. They must be added for resolved suns, from the full point spread.
+The live plans for real telescopes drop wings that hold under 10^-4 of the light. A sun is 10^5 times white even when the picture is
+exposed for the planet, so there those wings show.
+
+`telescope-wings.wgsl` adds them, for any light and any instrument with a real pupil; the ideal camera has none by design. The bright pixels
+are listed by cells of 16 pixels, each with its light and centre, so glare starts from what is left of a bitten or half-covered sun.
+Bright means that the wings of a whole picture as bright could reach 2% of white. Each point of a 4-pixel grid sums the wings of the cells by the
+laws in `observe/wings.ts` (straight and curved edges of the pupil, struts, the scatter of the glass or the eye), only outside the square the
+kernels already fill, and the source gives up the same light. The transforms cannot do this: single floats hold 7 digits, a sun needs 14.
+
+It follows the light meter, which therefore does not see it and cannot swing with it. Pictures of several filters and film do not have it yet;
+linear readbacks leave it out, since it depends on the exposure.
+
+## The scene's redshift
+
+All light of a body is moved by the scene's redshift, as the galaxy's stars are (z = 0.023 by default). In green the suns then
+send 0.90 of what they would at rest.
 
 ## For step 2, the stored sky
 

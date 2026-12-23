@@ -321,7 +321,7 @@ function extendSpikes(k: Kernel, camera: PhysicalCameraConfig, disc: number, lim
 // Broadband speckles stretch radially. Use one fixed realization for the
 // observer, one diffraction cell wide at the scatter scale. This approximates
 // their angular structure only, retaining the existing radial scatter law.
-function ocularCorona(core: number, airy: number) {
+export function coronaRays(core: number, airy: number) {
   const count = Math.max(1, Math.round(2 * Math.PI * core / airy));
   const power = new Float64Array(count);
   // Discard the first Park-Miller draw from unity (a near-zero uniform
@@ -332,10 +332,14 @@ function ocularCorona(core: number, airy: number) {
     power[i] = -Math.log(seed / 2147483647);
     sum += power[i]!;
   }
+  return power.map(v => v * count / sum);
+}
+function ocularCorona(core: number, airy: number) {
+  const power = coronaRays(core, airy), count = power.length;
   return (x: number, y: number) => {
     const t = (1 + Math.atan2(y, x) / (2 * Math.PI)) * count;
     const i = Math.floor(t), f = t - i;
-    const value = ((1-f)*power[i % count]! + f*power[(i+1) % count]!) * count / sum;
+    const value = (1-f)*power[i % count]! + f*power[(i+1) % count]!;
     // Fade unresolved structure in the core and on coarse detector grids.
     return 1 + (value - 1) * Math.min(1, Math.hypot(x,y) / core, airy);
   };

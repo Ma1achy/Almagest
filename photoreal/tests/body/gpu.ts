@@ -14,6 +14,9 @@ import { viewAxes } from '../../src/photometric/body/frame';
 import { resolveWgslModule } from '../../src/photometric/gpu/wgsl-modules';
 import groundWgsl from '../../src/shaders/photometric/body/ground.wgsl?raw';
 import { flightFrames } from '../../src/photometric/scene/frames';
+import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/camera-optics';
+import { TelescopeWings } from '../../src/photometric/gpu/telescope-wings';
+import { wingAt } from '../../src/photometric/observe/wings';
 import { cross, flight, place, poses, sphere, turn, unit } from './poses';
 
 /** Every sphere from everywhere, and closely where a source rises or a cover meets it. */
@@ -272,4 +275,55 @@ struct Ask { ground: Ground, mark: vec3f, focal: f32 }
     frameChanges: { ...most(pair.filter(x => x.r.frame !== x.was.frame)), at: pair.filter(x => x.r.frame !== x.was.frame).map(x => `${x.was.frame} > ${x.r.frame} at ${(x.r.h / 1e3).toFixed(0)} km`) },
     // The flown place against the planned one, seen from the mark's distance.
     cameraOffPlanPx: Math.max(...rows.map(r => r.off)), returnedWithinM: Math.hypot(...end.map((x, j) => x - planned(0)[j]!)), errors };
+}
+
+/** The far wings of a bitten sun against the sum of the laws over its pixels, the light that remains, and how they come in as it brightens. */
+export async function compareWings(instruments = ['human_eye', 'amateur_cmos', 'hst_acs', 'jwst_nircam'] as const, fov = 14, reach = 6) {
+  const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], rows = [];
+  device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
+  const w = 640, h = 480, S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC, plane = w * h * 16;
+  const scene = device.createBuffer({ size: plane, usage: S }), result = device.createBuffer({ size: plane, usage: S }), state = device.createBuffer({ size: 64, usage: S });
+  const obs = device.createBuffer({ size: 1024, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const one = new Float32Array(256); one[28] = 1;
+  device.queue.writeBuffer(obs, 0, one);
+  device.queue.writeBuffer(state, 0, new Float32Array([1, 1, .1, 0, 0, 0, 1, 0]));
+  const sun: [number, number][] = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.hypot(x - 300, y - 220) < 24 && Math.hypot(x - 284, y - 206) > 22) sun.push([x, y]);
+  for (const id of instruments) {
+    const pass = new TelescopeWings(device, w, h, w);
+    pass.prepare(PHYSICAL_CAMERA_PRESETS[id], [.65, .55, .45], fov * 3600 / 3024, reach);
+    const draw = async (level: number) => {
+      const at = new Float32Array(w * h * 4);
+      for (const [x, y] of sun) at.fill(level, 4 * (y * w + x), 4 * (y * w + x) + 3);
+      device.queue.writeBuffer(scene, 0, at); device.queue.writeBuffer(result, 0, at);
+      const back = device.createBuffer({ size: plane, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = device.createCommandEncoder();
+      pass.encode(enc, false, scene, result, state, obs);
+      enc.copyBufferToBuffer(result, 0, back, 0, plane);
+      device.queue.submit([enc.finish()]);
+      await back.mapAsync(GPUMapMode.READ);
+      const got = new Float32Array(back.getMappedRange()).slice();
+      back.destroy();
+      return got;
+    };
+    const level = 1e6, got = await draw(level), ratios: number[] = [];
+    for (let y = 2; y < h; y += 12) for (let x = 2; x < w; x += 12) {
+      const near = Math.min(...sun.map(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y))));
+      if (near < reach + 24) continue;
+      ratios.push(got[4 * (y * w + x) + 1]! / sun.reduce((s, [a, b]) => s + level * wingAt(pass.laws, x - a, y - b, 1), 0));
+    }
+    ratios.sort((a, b) => a - b);
+    // What the picture holds afterwards; the rest is outside it.
+    let kept = 0, inside = 0;
+    for (let i = 0; i < w * h; i++) kept += got[4 * i + 1]!;
+    for (const [a, b] of sun) inside += got[4 * (b * w + a) + 1]!;
+    // The source brightening through the threshold: the most the glare grows for each 5% more light.
+    let last = 0, step = 0;
+    const spot = 4 * (220 * w + 400) + 1, full = got[spot]! / level, levels: number[] = [];
+    for (let l = .02 / Math.max(...pass.share) / 2; levels.length < 60; l *= 1.05) { const v = (await draw(l))[spot]! / full; step = Math.max(step, v - last); last = v; levels.push(v / l); }
+    rows.push({ id, share: pass.share[1], ratio: [0, .05, .5, .95, 1].map(q => ratios[Math.floor(q * (ratios.length - 1))]), kept: kept / sun.length / level, inside: inside / sun.length / level,
+      onset: [levels[0], levels[20], levels.at(-1)], largestStepOfWhite: step * full });
+    pass.destroy();
+  }
+  device.destroy();
+  return { rows, errors };
 }
