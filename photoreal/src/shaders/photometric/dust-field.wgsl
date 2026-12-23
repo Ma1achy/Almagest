@@ -199,6 +199,22 @@ fn gamer_pair(z: vec2f, unresolved: vec2f, driven: vec2f) -> vec2f {
 const GAMER_PATH: f32 = -0.1;
 var<private> gamer_depth: f32 = 0.0;
 
+// The disc's shear of one octave. An eddy gathers the strain of its own turnover, its size over its speed: size^(2/3)
+// for speed ~ size^(1/3) (cold clouds, speed ~ size^0.5, would give size^0.5). Small eddies are hardly drawn out.
+fn dust_eddy_age(frequency: f32) -> f32 { return pow(max(frequency, 1.0), -0.6666667); }
+fn dust_eddy_stretch(strain: f32, frequency: f32) -> f32 {
+  let g = strain * dust_eddy_age(frequency);
+  return 0.5 * (abs(g) + sqrt(4.0 + g * g));
+}
+// p: scene point over the top period, z already compressed. sh: angle and strain of the largest eddies.
+// xyz: the point in the octave's own frame, w: that frame's largest stretch. Twin: eddyFrame in field.ts.
+fn dust_eddy_frame(p: vec3f, sh: vec2f, frequency: f32) -> vec4f {
+  let a = sh.x * dust_eddy_age(frequency);
+  let c = cos(a);
+  let s = sin(a);
+  return vec4f(c * p.x - s * p.y, s * p.x + c * p.y, p.z, dust_eddy_stretch(sh.y, frequency));
+}
+
 // The local shell and measured clouds need two conditional means at
 // the same position. The broader footprint can only remove octaves.
 // Share all eight lattice hashes per octave and filter each sum separately.
@@ -210,7 +226,7 @@ struct GamerBand {
   has_coarse: bool,
 }
 
-fn gamer_band(q: vec3f, fp: vec2f, stretch: f32, b: u32, f0: f32) -> GamerBand {
+fn gamer_band(p: vec3f, moved: vec3f, fp: vec2f, sh: vec2f, b: u32, f0: f32) -> GamerBand {
   let scale = u_dust_field.scale;
   var sum = array<vec2f, 2>();
   var unresolved = array<vec2f, 2>();
@@ -220,15 +236,16 @@ fn gamer_band(q: vec3f, fp: vec2f, stretch: f32, b: u32, f0: f32) -> GamerBand {
   for (var j = 0u; j < 4u; j++) {
     let k = 4u * b + j;
     let h = (j ^ (j >> 1u)) & 1u;
-    let ak = u_dust_field.amp[b][j] * gamer_drive(b, length(q.xy) * scale.x, u_dust_field.shape.zw, frequency);
+    let frame = dust_eddy_frame(p, sh, frequency);
+    let ak = u_dust_field.amp[b][j] * gamer_drive(b, length(p.xy) * scale.x, u_dust_field.shape.zw, frequency);
     driven[h] += ak * ak;
-    let width = fp * stretch * frequency;
+    let width = fp * max(frame.w, scale.w) * frequency;
     let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y)) * pow(1.0 + gamer_depth / scale.x * frequency, GAMER_PATH);
     unresolved[h] += (1.0 - w * w) * ak * ak;
     if (w.x > 0.0) {
       resolved.x = true;
       resolved.y = resolved.y || w.y > 0.;
-      sum[h] += w * ak * gamer_noise(GAMER_ROT[k] * (q * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz);
+      sum[h] += w * ak * gamer_noise(GAMER_ROT[k] * ((frame.xyz + moved) * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz);
     }
     frequency *= scale.y * GAMER_LAC[k];
   }
@@ -241,17 +258,17 @@ fn gamer_band(q: vec3f, fp: vec2f, stretch: f32, b: u32, f0: f32) -> GamerBand {
 
 // Per-band (z_r, sigma_u) for the parity spec: band b at a world point.
 fn gamer_sum(world: vec3f, footprint: f32, b: u32) -> vec2f {
-  let frame = dust_frame(world);
   let scale = u_dust_field.scale;
   var f0 = 1.0;
-  var q = frame.xyz / scale.x;
+  let p = vec3f(world.xy, world.z * scale.w) / scale.x;
+  let sh = dust_shear(length(world.xy)) * scale.z;
   let fp = vec2f(max(footprint, 0.0) / scale.x);
-  let stretch = max(frame.w, scale.w);
+  var moved = vec3f(0.0);
   for (var c = 0u; c < b; c++) {
-    q += gamer_band(q, fp, stretch * select(1.0, GAMER_SQUEEZE, c > 0u), c, f0).shift;
+    moved += gamer_band(p, moved, fp * select(1.0, GAMER_SQUEEZE, c > 0u), sh, c, f0).shift;
     for (var j = 0u; j < 4u; j++) { f0 *= scale.y * GAMER_LAC[4u * c + j]; }
   }
-  return gamer_band(q, fp, stretch * select(1.0, GAMER_SQUEEZE, b > 0u), b, f0).fine;
+  return gamer_band(p, moved, fp * select(1.0, GAMER_SQUEEZE, b > 0u), sh, b, f0).fine;
 }
 
 // Unit-mean filtered density from (z_r, sigma_u) for a filament power
@@ -275,11 +292,12 @@ fn gamer_phi(zs: vec2f, band: u32) -> f32 {
 // GAMER structure filtered to the footprint.
 fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f {
   if (u_dust_field.shape.x == 0.0) { return vec2f(1); }
-  let frame = dust_frame(world);
   let scale = u_dust_field.scale;
-  var q = frame.xyz / scale.x;
-  let fp = max(footprint, vec2f(0)) / scale.x;
-  var stretch = max(frame.w, scale.w);
+  let p = vec3f(world.xy, world.z * scale.w) / scale.x;
+  let sh = dust_shear(length(world.xy)) * scale.z;
+  var fp = max(footprint, vec2f(0)) / scale.x;
+  // The coarser strands' shift, added in each octave's own frame.
+  var moved = vec3f(0.0);
   // GAMER band cascade: Phi = prod_b G(z_b, sigma_b) / M. A band with no
   // resolved octave filters to exactly 1, and so do all finer bands.
   var phi = vec2f(1);
@@ -288,14 +306,14 @@ fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f {
     // GAMER_LAC >= 0.965, so at this ratio every octave is at least
     // as fine as the first. At width 0.5 gamer_resolve is already zero.
     // Keep the ordinary band test for custom ratios without this bound.
-    if (scale.y >= 1.04 && fp.x * stretch * f0 >= 0.5) { break; }
-    let r = gamer_band(q, fp, stretch, b, f0);
+    if (scale.y >= 1.04 && fp.x * max(dust_eddy_stretch(sh.y, f0), scale.w) * f0 >= 0.5) { break; }
+    let r = gamer_band(p, moved, fp, sh, b, f0);
     if (r.next < 0.0) { break; }
     phi.x *= gamer_phi(r.fine, b);
     if (r.has_coarse) { phi.y *= gamer_phi(r.coarse, b); }
     f0 = r.next;
-    q += r.shift;
-    if (b == 0u) { stretch *= GAMER_SQUEEZE; }
+    moved += r.shift;
+    if (b == 0u) { fp *= GAMER_SQUEEZE; }
   }
   return phi;
 }

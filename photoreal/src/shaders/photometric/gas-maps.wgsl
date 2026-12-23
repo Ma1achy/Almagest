@@ -87,7 +87,7 @@ fn structure(q: Row, phi: f32) -> vec3f {
   }
   if (kept > 0.) { sum.y *= LOG_TOTAL / sqrt(kept); }
   let d2 = r * r + 8.2 * 8.2 - 2. * r * 8.2 * cos(phi);
-  let gate = 1. - q.wander.z * exp(-.5 * d2 / (.8 * .8));
+  let gate = 1. - q.wander.z * exp(-.5 * d2 / (.3 * .3));
   return vec3f(sum * gate, gate);
 }
 

@@ -57,8 +57,8 @@ export function discStructure(ctx: GalaxyStructureContext): DiscStructure {
     sun: (ctx.params.localBubble ?? 0) > 0 ? 1 : 0 };
 }
 
-/** Radius of the measured neighbourhood of the Sun where the random field fades out, kpc (Edenhofer+2024 map: 1.25 kpc). */
-export const STRUCTURE_LOCAL = .8;
+/** Radius (Gaussian) of the neighbourhood of the Sun where the random field fades out, kpc: the named clouds that stand in for it lie at .12-.4 kpc. */
+export const STRUCTURE_LOCAL = .3;
 
 /** Atomic and molecular gas at the Sun over their ring's means: the ring's own atomic column, and 1.0 Msun/pc^2 of H2 (McKee+2015 arXiv:1509.05334) where the ring has 2.3. */
 export const SUN_COLUMN = [1, .43] as const;

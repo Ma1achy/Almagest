@@ -25,7 +25,7 @@
 
 import { randF32 } from '../../../rosse-core/rng';
 import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
-import { dustFrame, type DustFieldParams, type ShearFn } from './field';
+import { eddyFrame, eddyShear, type DustFieldParams, type ShearFn } from './field';
 
 // ---------------------------------------------------------------- octave table
 // 16 octaves from the top period (0.35 kpc) reach ~0.01 pc at lacunarity 2,
@@ -192,18 +192,21 @@ export interface GamerSample { zr: number; su: number }
  * `warp`: the footprint whose sums place the finer bands (dust_pair shares the finer read's).
  */
 export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn, warp = footprint): GamerSample[] {
-  const { q, stretch } = dustFrame(p, world, shear);
   const { f, band } = gamerSpectrum(g, p.ratio);
-  let x = q[0] / p.topPeriod, y = q[1] / p.topPeriod, zq = q[2] / p.topPeriod;
+  const twist = eddyShear(p, world, shear);
+  // The coarser strands' shift, added in each octave's own frame.
+  let x = 0, y = 0, zq = 0;
   const out: GamerSample[] = [];
   for (let b = 0; b < GAMER_BANDS; b++) {
     let square = 0, share = 0;
-    const squeeze = Math.max(stretch, p.vertical) * (b ? GAMER_SQUEEZE : 1) / p.topPeriod, shift: number[] = [];
+    const shift: number[] = [];
     for (const pair of GAMER_PAIR) {
       let sum = 0, unresolved = 0, driven = 0, moved = 0;
       for (const j of pair) {
         const k = b * GAMER_BAND + j;
         // One global anisotropy (p.vertical, inside dustFrame), as in GAMER.
+        const { q, stretch } = eddyFrame(p, world, twist, f[k]!);
+        const squeeze = Math.max(stretch, p.vertical) * (b ? GAMER_SQUEEZE : 1) / p.topPeriod;
         const path = (1 + (p.depth ?? 0) / p.topPeriod * f[k]!) ** GAMER_PATH;
         const w = gamerResolve(footprint * squeeze * f[k]!) * path, m = gamerResolve(warp * squeeze * f[k]!) * path;
         const ak = band[k]! * gamerDrive(b, Math.hypot(world[0], world[1]), p.drive ?? [0, 0], f[k]!);
@@ -211,7 +214,7 @@ export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [nu
         unresolved += (1 - w * w) * ak * ak;
         if (w <= 0 && m <= 0) continue;
         const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!;
-        const px = x * f[k]!, py = y * f[k]!, pz = zq * f[k]!;
+        const px = (q[0] / p.topPeriod + x) * f[k]!, py = (q[1] / p.topPeriod + y) * f[k]!, pz = (q[2] / p.topPeriod + zq) * f[k]!;
         const n = ak * gamerNoise(
           R[0]! * px + R[1]! * py + R[2]! * pz + 17 * o[0]! + 31 * p.phase[0]!,
           R[3]! * px + R[4]! * py + R[5]! * pz + 17 * o[1]! + 31 * p.phase[1]!,

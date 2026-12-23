@@ -220,6 +220,17 @@ export const logSpiralShear = (p: DustFieldParams): ShearFn => r => {
   return [0.5 * Math.log((r2 + c2) / c2), r2 / (r2 + c2)];
 };
 
+/** Angle and strain the disc's shear gives the largest eddies at a world point. */
+export function eddyShear(p: DustFieldParams, w: readonly [number, number, number], shear: ShearFn = logSpiralShear(p)): readonly [number, number] {
+  const [angle, strain] = shear(Math.hypot(w[0], w[1]));
+  return [angle * p.shear, strain * p.shear];
+}
+/** The frame of one octave (frequency over the top's), strained for its own turnover, size^(2/3). Twin: dust_eddy_frame (dust-field.wgsl). */
+export function eddyFrame(p: DustFieldParams, w: readonly [number, number, number], twist: readonly [number, number], frequency: number) {
+  const age = Math.max(frequency, 1) ** (-2 / 3), c = Math.cos(twist[0] * age), s = Math.sin(twist[0] * age), g = twist[1] * age;
+  return { q: [c * w[0] - s * w[1], s * w[0] + c * w[1], w[2] * p.vertical] as const, stretch: 0.5 * (Math.abs(g) + Math.sqrt(4 + g * g)) };
+}
+
 /** Map world to the sheared flow frame; returns the frame point and the largest stretch of the map. */
 export function dustFrame(p: DustFieldParams, w: readonly [number, number, number], shear: ShearFn = logSpiralShear(p)) {
   const [angle, strain] = shear(Math.hypot(w[0], w[1]));

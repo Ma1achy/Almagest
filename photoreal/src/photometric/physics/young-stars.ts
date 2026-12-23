@@ -17,9 +17,7 @@
  *    Epicycles hold them within about 3 km/s / kappa across the disc; along it
  *    they shear into a stream, followed as STREAMS parts once past 20 Myr.
  */
-import { random, molecularSite } from './gas/clouds';
-import { complexesAt, discStructure, LOG_SIGMA, patchGain, structureAt } from './gas/disc-structure';
-import { bins } from './gas/gas-field';
+import { gathered, molecularSite, random } from './gas/clouds';
 import { lightPerFormed, youngPlace, YOUNG_LIFE } from './galaxy-model';
 import { MYR_PER_KPC_PER_KMS } from './units';
 import { evalSpiralKinematics, type GalaxyStructureContext } from '../subsystems/galaxy-field';
@@ -48,11 +46,6 @@ export function youngGroups(ctx: GalaxyStructureContext): Float32Array | undefin
   const n = Math.min(MOST, Math.ceil(formed / mean)), rows: number[] = [], total = [0, 0];
   // The kinematics' clock runs in steps of 20 Myr; without a rotation table its rates are per step already.
   const rate = ctx.potential?.table ? 20 / MYR_PER_KPC_PER_KMS : 1, speed = 20 / MYR_PER_KPC_PER_KMS / k;
-  const structure = discStructure(ctx);
-  const gathered = (r: number, phi: number, cell: number) => {
-    const { log, gate } = structureAt(structure, r, phi, cell);
-    return patchGain(LOG_SIGMA.H2, log, gate) * complexesAt(structure, r, phi, cell, gate);
-  };
   for (let i = 0; i < n; i++) {
     // Ids past the clouds' and the associations' own, so no draw is shared.
     const id = 200000 + i, site = molecularSite(gas, id, seed), r0 = site.r / k, kin = evalSpiralKinematics(ctx, r0);
@@ -61,7 +54,7 @@ export function youngGroups(ctx: GalaxyStructureContext): Float32Array | undefin
     const fast = CLOUD_SPEED * speed * Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, id, 12)))), way = 2 * Math.PI * random(seed, id, 13);
     const om = kin.omega * rate, ka = kin.kappa * rate, old = age >= KNOT_LIFE, parts = old ? STREAMS : 1;
     const phase = site.phi + kin.driftPerUnitTime * t, size = BIRTH_SIZE / k + LEAVE_SPEED * speed * Math.min(t, 1 / ka);
-    const rich = gathered(site.r, site.phi, .05) / gathered(site.r, site.phi, 2 * Math.PI * site.r / bins);
+    const rich = gathered(gas, site.r, site.phi);
     const light = mass * rich * (1 - youngPlace(age).region) * lightPerFormed(age) / parts;
     for (let part = 0; part < parts; part++) {
       const own = old ? LEAVE_SPEED * speed * Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, id, 14 + 2 * part)))) : 0;
