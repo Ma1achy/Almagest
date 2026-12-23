@@ -10,6 +10,8 @@ import { cameraEye, type CameraState } from '../rosse-core/camera';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
+import gamerLutMeta from './physics/data/gamer-lut.json';
+import { gamerFormula } from './physics/dust/gamer-lut';
 import { youngFace, youngSources } from './volume/young-map';
 import { LAYER_MAP, starLayerFace } from './physics/stellar-layers';
 import { stellarPattern, NEAR_ROWS, STELLAR_PATTERN_FLOATS } from './stellar-volume';
@@ -499,6 +501,7 @@ export class DustVolume {
     device.queue.writeBuffer(this.blue, 0, ranks);
     // Baked at build time (tools/gamer-lut.ts), 128 KiB. Until it arrives the
     // field is flat (unit mean), which is the right image for that moment.
+    if (gamerLutMeta.formula !== gamerFormula()) throw Error('gamer-lut.r16f was baked from another formula than gamer.ts holds: run tools/gamer-lut.ts');
     void fetch(gamerLutUrl).then(r => r.arrayBuffer()).then(buf => {
       const u16 = new Uint16Array(buf);
       device.queue.writeTexture({ texture: this.tile! }, u16, { bytesPerRow: LUT_N * 2, rowsPerImage: LUT_N }, [LUT_N, LUT_N, LUT_NA]);

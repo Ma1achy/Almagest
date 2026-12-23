@@ -10,5 +10,6 @@
  "topFloor": 0.15,
  "ratio": 2,
  "n": 64,
- "na": 4
+ "na": 4,
+ "formula": "e6602e22"
 }
