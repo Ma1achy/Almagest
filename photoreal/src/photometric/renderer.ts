@@ -648,6 +648,15 @@ export class RenderResources {
   }[] = [];
 
   private readonly history = new EditCache<GeneratedSplatBuffers>(20 << 20);
+
+  /** The march's counters over what `draw` draws (volume/bindings.ts VtStatsWord). */
+  async countWalks(draw: () => Promise<unknown>) {
+    const volume = this.dustVolume;
+    volume.vt?.resetStats();
+    volume.vtCount = true;
+    try { await draw(); await this.waitForGpuIdle(); } finally { volume.vtCount = false; }
+    return volume.vt ? volume.vt.readStats() : null;
+  }
   private residentStars?: Float32Array;
   private lastModelKey = '';
   private lastParamsEpoch = -1;

@@ -75,7 +75,11 @@ struct VtFrame {
   pix: vec4f,        // x footprint per unit axial range, y footprint floor, z, w reserved
   epoch: vec4u,      // x tree epoch, y frame index, z systems, w flags (VT_FLAG_*)
 }
-struct VtStats { content_miss: atomic<u32>, overlap_drop: atomic<u32>, spans: atomic<u32>, samples: atomic<u32> }
+struct VtStats {
+  content_miss: atomic<u32>, overlap_drop: atomic<u32>, spans: atomic<u32>, samples: atomic<u32>,
+  walk_cut: atomic<u32>, step_cut: atomic<u32>,      // rays cut short by the cap on their spans and on their steps: always counted
+  most_spans: atomic<u32>, most_idle: atomic<u32>,   // the longest walk, and the most answers without a span on one (VT_FLAG_COUNT)
+}
 
 @group(1) @binding(0) var<storage, read> vt_systems: array<VtSystem>;
 @group(1) @binding(1) var<storage, read> vt_nodes: array<VtNode>;

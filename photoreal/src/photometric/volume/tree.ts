@@ -54,6 +54,11 @@ export class VtTree {
 
   /** Add a system with its dense root grid covering the AABB; returns its index. */
   addSystem(d: VtSystemDesc): number {
+    // A place that is not a number would reach every ray of the march.
+    const { rotation, translation, aabbLo, aabbHi } = d;
+    for (const [name, v] of Object.entries({ rotation, scale: [d.scale, 1 / d.scale], translation, aabbLo, aabbHi, kpcPerUnit: [d.kpcPerUnit] })) {
+      if (!v.every(Number.isFinite)) throw new RangeError(`vt: a galaxy's ${name} is ${v.join(', ')}`);
+    }
     const e = vtCellSize(d.rootLevel);
     const lo = d.aabbLo.map(x => Math.floor(x / e)) as [number, number, number];
     const hi = d.aabbHi.map(x => Math.ceil(x / e)) as [number, number, number];

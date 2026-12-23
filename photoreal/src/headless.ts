@@ -36,6 +36,8 @@ export interface HeadlessSessionApi {
   setBodies: (scene: BodyScene | null) => void;
   readback: (options?: LinearReadbackOptions) => Promise<EncodedReadback>;
   picture: () => Promise<string>;
+  /** The picture's march once more, counted: its longest walks, and the rays it cut short. */
+  walks: () => ReturnType<RendererSession['renderer']['countWalks']>;
   state: () => SessionState;
   telemetry: () => RendererSession['telemetry'];
 }
@@ -91,6 +93,7 @@ async function boot(): Promise<void> {
       }
       throw new Error('no snapshot frame: the queue stayed busy');
     },
+    walks: () => session.renderer.countWalks(() => window.__galaxySession!.picture()),
     state: () => ({ params: session.params, camera: session.camera, obs: session.obs }),
     telemetry: () => session.telemetry,
   };

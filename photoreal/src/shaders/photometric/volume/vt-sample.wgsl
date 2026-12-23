@@ -563,6 +563,26 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
   return span;
 }
 
+// The spans of one ray, one after another. The walk ends for certain, also where a place on the ray is not a number, which is
+// never past the end: vt_next then finds nothing in its 256 tries, again and again. A ray that is cut is counted
+// (tools/ray-walk.js: which rows do that).
+const VT_MAX_SPANS: u32 = 4096u;
+const VT_MAX_IDLE: u32 = 16u;
+struct VtWalk { spans: u32, idle: u32, done: bool }
+fn vt_walk(c: ptr<function, VtCursor>, w: ptr<function, VtWalk>) -> VtSpan {
+  var span: VtSpan;
+  while ((*w).spans < VT_MAX_SPANS && (*w).idle < VT_MAX_IDLE) {
+    span = vt_next(c, false);
+    if (span.n > 0u) { (*w).spans += 1u; } else { (*w).idle += 1u; }
+    if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicMax(&vt_stats.most_spans, (*w).spans); atomicMax(&vt_stats.most_idle, (*w).idle); }
+    if (span.n > 0u) { return span; }
+    if (span.t1 >= (*c).ray.t1) { (*w).done = true; return span; }
+  }
+  atomicAdd(&vt_stats.walk_cut, 1u);
+  (*w).done = true;
+  return span;
+}
+
 // Lean march-only sampler helpers (Item 6: avoids carrying 36-float VtPhys,
 // 20-word VtSpan, 16-word VtNode, and 80-word VtPrimHits across the inner loop).
 struct VtMarchSample { kd: f32, neb: vec2f }

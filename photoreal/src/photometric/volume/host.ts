@@ -11,7 +11,7 @@
  * frozen light groups and the light bricks (6.4). Everything is encoded before
  * the march that reads it, so a content miss is a bug (gate 0).
  */
-import { VT_BINDINGS, VT_COMP_ROWS, VT_FRAME_BYTES, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES } from './bindings';
+import { VT_BINDINGS, VT_COMP_ROWS, VT_FRAME_BYTES, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VtStatsWord } from './bindings';
 import { DIR_ROWS, DUST_ABS_BOL_OVER_V, DUST_Q_PAH_DEFAULT, dustIrFluxScale, dustIrTable } from './dust-ir';
 import { VT_FILL_COMP_FLOATS, type VtIsm, vtFillComp, vtFillData, vtFillRows, vtGasBlock, vtSolarLayer, vtSystemComps, vtSystemRows } from './fill-tables';
 import { VT_FILL_WGSL, VtFill } from './fill';
@@ -313,7 +313,7 @@ export class VtHost {
     const commit = () => {
       Q.writeBuffer(this.tables, 0, tables);
       Q.writeBuffer(this.systems, 0, tree.systemBuffer() as Float32Array<ArrayBuffer>);
-      Q.writeBuffer(this.stats, 0, new Uint32Array(4));
+      Q.writeBuffer(this.stats, 0, new Uint32Array(VT_STATS_BYTES / 4));
       for (const [i, b] of this.lgParams.entries()) {
         Q.writeBuffer(b, 0, new Uint32Array([lightRow, gals.length, VT_LIGHT_GROUPS, i]));
         Q.writeBuffer(b, 16, new Float32Array([inp.lBol, 0, 0, 0]));
@@ -332,6 +332,7 @@ export class VtHost {
    * change: no tree, table, page or key depends on the origin.
    */
   setOrigin(origin: V3) {
+    if (!origin.every(Number.isFinite)) return; // encode reports it and marches nothing
     if (origin.every((x, i) => x === this.origin[i])) return;
     this.origin = [...origin];
     if (this.scene) this.writeOrigin(this.scene);
@@ -396,7 +397,14 @@ export class VtHost {
     const f = new Uint32Array(12), ff = new Float32Array(f.buffer);
     ff[4] = pix; ff[5] = 1e-7;
     f[8] = 1; f[9] = this.frameIndex; f[10] = sc?.tree.roots.length ?? 0; f[11] = flagsCount ? 0x80000000 : 0;
+    // A camera that is nowhere sees no galaxies: rays from it have no end.
+    const sound = [...eye, ...velocity, pix].every(Number.isFinite);
+    if (!sound) { f[10] = 0; ff[4] = 1; }
+    if (!sound && this.sound) console.error(`vt: camera at ${eye.join(', ')}, moving ${velocity.join(', ')}, pixel ${pix}`);
+    this.sound = sound;
     this.device.queue.writeBuffer(this.frame, 0, f);
+    if (!sound) return;
+    if (this.frameIndex % 120 === 119) void this.watch();
     if (!sc) { (globalThis as { __vtReady?: boolean }).__vtReady = this.settled; return; }
     const frame = ++this.frameIndex;
     const eyes: VtEye[] = [{ eye, pix }];
@@ -516,19 +524,33 @@ export class VtHost {
     return bg;
   }
 
-  /** Telemetry: the GPU counters (content misses, overlap drops, spans, samples). */
-  async readStats(): Promise<{ contentMiss: number; overlapDrop: number; stepCaps: number; spans: number; samples: number; cpuMissed: number }> {
-    const rb = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  private sound = true;
+  private cut = 0;
+  private watching = false;
+  /** Rays the march gave up on are a fault somewhere before it. They are said aloud, now and then. */
+  private async watch() {
+    if (this.watching) return;
+    this.watching = true;
+    try {
+      const { walkCut, stepCut } = await this.readStats();
+      if (walkCut > this.cut) console.error(`vt: ${walkCut} rays were cut short: their walk through the tree did not end (${stepCut} more by their steps)`);
+      this.cut = walkCut;
+    } catch { /* The device is gone. */ } finally { this.watching = false; }
+  }
+
+  /** Telemetry: the GPU counters (bindings.ts VtStatsWord). */
+  async readStats(): Promise<Record<keyof typeof VtStatsWord | 'cpuMissed', number>> {
+    const rb = this.device.createBuffer({ size: VT_STATS_BYTES, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const e = this.device.createCommandEncoder();
-    e.copyBufferToBuffer(this.stats, 0, rb, 0, 16);
+    e.copyBufferToBuffer(this.stats, 0, rb, 0, VT_STATS_BYTES);
     this.device.queue.submit([e.finish()]);
     await rb.mapAsync(GPUMapMode.READ);
     const s = new Uint32Array(rb.getMappedRange().slice(0));
     rb.destroy();
-    // The march adds 0x10000 to word 1 per ray that hit its step cap (hang guard telemetry).
-    return { contentMiss: s[0]!, overlapDrop: s[1]! & 0xffff, stepCaps: s[1]! >>> 16, spans: s[2]!, samples: s[3]!, cpuMissed: this.missed };
+    const words = Object.fromEntries(Object.entries(VtStatsWord).map(([k, i]) => [k, s[i]!])) as Record<keyof typeof VtStatsWord, number>;
+    return { ...words, cpuMissed: this.missed };
   }
-  resetStats() { this.device.queue.writeBuffer(this.stats, 0, new Uint32Array(4)); if (this.scene) this.scene.res.missed = 0; }
+  resetStats() { this.cut = 0; this.device.queue.writeBuffer(this.stats, 0, new Uint32Array(VT_STATS_BYTES / 4)); if (this.scene) this.scene.res.missed = 0; }
 
   /**
    * The tree for the diagnostics overlay: every node holding content in

@@ -10,7 +10,8 @@ import { GAS_TEXEL_WGSL } from './vt-fixture';
 export function samplerSource(dims: V3[]): string {
   const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
   let code = [field, traverse, neb, dustIr, sample].map(strip).join('\n');
-  code = code.replace(/atomic<u32>/g, 'u32').replace(/atomicAdd\(&vt_stats\.(\w+), 1u\);/g, 'vt_stats.$1 += 1u;');
+  code = code.replace(/atomic<u32>/g, 'u32').replace(/atomicAdd\(&vt_stats\.(\w+), 1u\);/g, 'vt_stats.$1 += 1u;')
+    .replace(/atomicMax\(&vt_stats\.(\w+), ([^;]+)\);/g, 'vt_stats.$1 = max(vt_stats.$1, $2);');
   code = code.replace(/^@group\(1\) @binding\(\d+\) var (t_\w+|s_vt): [^;]+;$/gm, '');
   code = code.replace(/fn dust_tile\(uvw: vec3f, lod: f32\) -> vec4f \{[\s\S]*?\n\}/, 'fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }');
   const dimsFn = `fn vt_atlas_dims(i: u32) -> vec3u {\n  switch i {\n${dims.map((d, i) => `    case ${i}u: { return vec3u(${d.join('u, ')}u); }`).join('\n')}\n    default: { return vec3u(1u); }\n  }\n}`;
