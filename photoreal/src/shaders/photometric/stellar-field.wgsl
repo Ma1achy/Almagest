@@ -121,23 +121,25 @@ fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec4f {
     let birth = ridge_at(p, 1u, 5. / width, .97).x;
     let wake = ridge_at(p, 2u, 2.4 / width, .62).x;
     let giant = giants(p, voxel);
-    return vec4f(exp(-r/rd)*old/(6.283185*rd*rd), row.y*birth*phi.x*phi.y*giant.x, row.z*wake*phi.x*giant.y, 0.);
+    return vec4f(exp(-r/rd)*old/(6.283185*rd*rd), row.y*birth*phi.x*mix(1., phi.y, .55)*giant.x, row.z*wake*phi.x*giant.y, 0.);
   }
   let surface = exp(-r/rd)*arm.x*phi.x/(6.283185*rd*rd);
   return vec4f(surface, surface*phi.y, 0., 0.);
 }
 
-// Giant clumps of restless discs: five to ten bright knots a fifth of a scale
-// length to one across, exp(k noise) over its mean. x for the young, y weaker
+// Giant clumps of restless discs: some ten bright knots inside two scale
+// lengths, exp(k noise) over its mean. x for the young, y weaker
 // for stars that have begun to leave them.
 fn giants(p: vec2f, voxel: f32) -> vec2f {
-  let k = 11. * clips[stellar_sys].halo.w;
+  // every disc is a little patchy; restless ones break up
+  let k = (1.6 + 9. * clips[stellar_sys].halo.w) * (1. - smoothstep(1., 1.9, length(p)));
   if (k <= 0.) { return vec2f(1.); }
-  let q = vec3f(p * 3.1, 0.) + clips[stellar_sys].shape.y;
-  let n = lattice(q) + .5 * (1. - smoothstep(.25, 1., voxel * 6.2)) * lattice(2. * q + 11.);
+  let q = vec3f(mat2x2f(.8, .6, -.6, .8) * p, 0.) + clips[stellar_sys].shape.y;
+  let n = .9 * lattice(q * .95) + .8 * lattice(q * 2.1 + 11.)
+    + .45 * (1. - smoothstep(.25, 1., voxel * 4.6)) * lattice(q.yxz * 4.6 + 29.);
   let e = vec2f(k, .4 * k);
-  // ln of the mean of exp(e n), fitted to 2 million draws (1e-3)
-  return exp(e * n - e * e * (.0218413 - e * (.0001943 + 7.4e-6 * e)));
+  // ln of the mean of exp(e n), fitted to 2 million draws (2e-3)
+  return exp(e * n - e * e * (0.028497 - e * (0.0001337 + 1.33e-05 * e)));
 }
 
 // The populations' unit-luminosity densities at p (galaxy frame). The march

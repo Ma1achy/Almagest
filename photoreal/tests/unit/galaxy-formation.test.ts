@@ -4,6 +4,9 @@ import { CLUMPED, COLUMNS, formation, formationTable } from '../../src/photometr
 import { AGE_GROUPS, galaxy } from '../../src/photometric/census/galaxy';
 import { pathOf } from '../../src/photometric/census/population';
 import { EXPONENTIAL, packSprite, sprite, spriteLight, SPRITE_FLOATS, VAUCOULEURS } from '../../src/photometric/census/sprite';
+import { mixedDisc, packAges, starAges } from '../../src/photometric/physics/star-ages';
+import { drawnParams } from '../../src/photometric/census/drawn';
+import { stellarBudget } from '../../src/photometric/physics/galaxy-model';
 import { addLight, BAND_NAMES, NB } from '../../src/photometric/census/starlight';
 
 const name = (i: number) => ({ hi: 91, lo: i }), ask = (i: number, m = 1.2e12, z = 0) => ({ name: name(i), path: pathOf(name(i), m, z), t: ageAt(z) });
@@ -121,5 +124,24 @@ describe('far away', () => {
     const out = new Float32Array(SPRITE_FLOATS), g = galaxy(ask(1)), s = sprite(g, 1);
     packSprite(s, ['i', 'r', 'g'], out);
     expect((out[3]! + out[8]! + out[13]!) / g.seen.r).toBeCloseTo(1, 5);
+  });
+});
+
+describe('what the renderer is handed', () => {
+  it('carries light, mass and ages of the record, and survives packing', () => {
+    for (const [i, z] of [[1, 0], [2, 0], [3, 2], [4, 4]] as const) {
+      const g = galaxy(ask(i, 1.5e12, z)), p = drawnParams(g), a = starAges(p)!, b = stellarBudget(p);
+      expect(p.intrinsicLum1e6LsunR * 1e6 / g.light.r).toBeCloseTo(1, 9); expect(b.stellarMass / g.stars).toBeCloseTo(1, 9);
+      expect(a.spheroid.share + a.layers.reduce((s, l) => s + l.share, 0)).toBeCloseTo(1, 9);
+      expect(a.layers[0].share * g.light.r / g.byAge[4]!).toBeGreaterThan(0.75);
+      expect(packAges(a)).toEqual(p.ages);
+      expect(a.layers[3].logAge).toBeGreaterThan(a.layers[2].logAge); expect(p.dust).toBeGreaterThan(0);
+    }
+  });
+  it('young discs hold all their light and end', () => {
+    const parts = [{ weight: 2, scale: 0.6 }, { weight: 1, scale: 0.8 }];
+    let s = 0;
+    for (let r = 0.005; r < 12; r += 0.01) s += mixedDisc(parts, r) * 2 * Math.PI * r * 0.01;
+    expect(s).toBeCloseTo(1, 3); expect(mixedDisc(parts, 3.5) / mixedDisc(parts, 1)).toBeLessThan(0.002);
   });
 });

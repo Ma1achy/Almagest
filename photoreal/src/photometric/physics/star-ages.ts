@@ -17,6 +17,9 @@ export interface StarAges {
 /** Share of the light of 10 to 100 Myr still in the clumps it was born in. */
 export const STILL_CLUMPED = 0.41;
 
+/** Share of the young light in compact clusters, drawn one by one; the rest are loose associations in the disc. PRIOR. */
+export const COMPACT = 0.3;
+
 export const packAges = (a: StarAges): number[] => [a.massPerLight, a.spheroid.share, a.spheroid.logAge, a.spheroid.metals,
   ...a.layers.flatMap(l => [l.share, l.logAge, l.metals, l.slope, l.scale])];
 
@@ -31,9 +34,13 @@ export function discShares(s: StarAges) {
   const [a, b, c, d] = s.layers;
   return { young: a.share + STILL_CLUMPED * b.share, drifting: (1 - STILL_CLUMPED) * b.share + c.share, old: d.share };
 }
-/** Surface density at r of a set of layers, each weighted; its integral over the plane is one. */
+/** Gas is too thin to form stars far out: young light ends softly near three scale lengths. */
+const thin = (x: number) => 1 / (1 + Math.exp((x - 3) / 0.35));
+let kept = 0;
+for (let i = 0; i < 2000; i++) { const x = (i + 0.5) * 0.01; kept += x * Math.exp(-x) * thin(x) * 0.01; }
+/** Surface density at r of a set of young layers, each weighted; its integral over the plane is one. */
 export function mixedDisc(parts: readonly { weight: number; scale: number }[], r: number) {
   let sum = 0, w = 0;
-  for (const p of parts) { sum += p.weight * Math.exp(-r / p.scale) / (2 * Math.PI * p.scale ** 2); w += p.weight; }
+  for (const p of parts) { const x = r / p.scale; sum += p.weight * Math.exp(-x) * thin(x) / (2 * Math.PI * p.scale ** 2 * kept); w += p.weight; }
   return w > 0 ? sum / w : 0;
 }

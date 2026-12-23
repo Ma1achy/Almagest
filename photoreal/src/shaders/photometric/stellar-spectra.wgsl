@@ -38,6 +38,8 @@ fn population(sp: RadiativeSplat3D, by_age: bool) -> u32 {
     let lane = (sp.seed_id & 0xffffffu) % 5u;
     // Star ages given: the unresolved field is the drifting light, slot 7.
     if (by_age && lane == 3u) { return 7u; }
+    // and its second lane is the loose young associations
+    if (by_age && lane == 1u) { return 5u; }
     return select(3u, 4u, lane == 0u);
   }
   return 8u;

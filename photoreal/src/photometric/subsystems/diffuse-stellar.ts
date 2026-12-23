@@ -375,7 +375,7 @@ export function emitDiffuseStellarSubsystem(
   nBudget: number,
   totalStellarLum1e6LsunR: number,
   exactBudgetMode = false,
-  light = { ...stellarLight(ctx.params, ctx), diffuse: 1, field: 0, resolved: 0, ob: 0, hii: 0, gc: 0, agn: 0 } as ReturnType<typeof stellarLight>,
+  light = { ...stellarLight(ctx.params, ctx), diffuse: 1, field: 0, loose: 0, resolved: 0, ob: 0, hii: 0, gc: 0, agn: 0 } as ReturnType<typeof stellarLight>,
 ): ((index: number) => boolean) | undefined {
   let fieldSlot: ((index: number) => boolean) | undefined;
   if (nBudget <= 0 || totalStellarLum1e6LsunR <= 1e-10) return;
@@ -398,7 +398,9 @@ export function emitDiffuseStellarSubsystem(
   // Smooth C1 luminosity shares from 0.000 (ZERO 0.02 / 0.03 / 0.15 step deadzones!)
   const bulgeShare = light.bulgeLight / light.diffuse;
   const field = light.field / light.diffuse;
-  const available = 1 - bulgeShare - field;
+  // young stars in loose associations (star ages given): the disc's second lane
+  const loose = light.loose / light.diffuse;
+  const available = 1 - bulgeShare - field - loose;
   const fStaticMerger = available * smoothstep01(0.0, 0.45, sepVal) * 0.32 * Math.min(p.mergerMassRatio ?? 0.55, 1.0);
   const fDwarfComps = available * 0.085 * compVal;
   const fJet = available * 0.058 * jetVal;
@@ -806,7 +808,8 @@ export function emitDiffuseStellarSubsystem(
     // Reserve a fixed thin-disc lane for the unresolved field. Keep the
     // thick (0) and spiral segment (1) lanes in the mass solve.
     const isField = (i: number) => field > 0 && i % 5 === 3;
-    let fieldSum = 0, fieldMass = 0, dWSum = 0, thinMass = 0, thickMass = 0;
+    const isLoose = (i: number) => loose > 0 && i % 5 === 1;
+    let looseSum = 0, fieldSum = 0, fieldMass = 0, dWSum = 0, thinMass = 0, thickMass = 0;
     const lop = p.lopsidedM1 ?? 0;
     const vdi = p.clumpVdi ?? 0;
     const ram = Math.min(Math.max(p.ramPressure ?? 0, 0), 1.0);
@@ -1110,13 +1113,16 @@ export function emitDiffuseStellarSubsystem(
       let ml: number;
       if (ages) {
         // The history sets the spectra: the drifting lane alternates its two groups, the rest is the old disc.
-        const [, second, third, fourth] = ages.layers, lane = isField(i) ? sample & 1 ? second : third : fourth;
+        const [first, second, third, fourth] = ages.layers;
+        const lane = isField(i) ? sample & 1 ? second : third : isLoose(i) ? sample & 1 ? first : second : fourth;
+        if (isLoose(i)) normW *= sample & 1 ? first.share : STILL_CLUMPED * second.share;
         if (isField(i)) normW *= sample & 1 ? 2 * (1 - STILL_CLUMPED) * second.share : 2 * third.share;
         // discs grow outwards, so the old light is a little younger outside
         logAge = lane === fourth ? Math.min(10.13, lane.logAge + (isThick ? .1 : 0) - .07 * (r - .9)) : lane.logAge + .25 * (uPop - .5);
         logZ = Math.max(-1.45, Math.min(.25, lane.metals + lane.slope * r - (isThick ? .3 : 0)));
         ml = stellarML(logAge, logZ);
-        if (isField(i)) { fieldSum += normW; fieldMass += normW * ml; }
+        if (isLoose(i)) looseSum += normW;
+        else if (isField(i)) { fieldSum += normW; fieldMass += normW * ml; }
         else { dWSum += normW; if (isThick) thickMass += normW * ml; else thinMass += normW * ml; }
       } else if (isField(i)) {
         // Recently dispersed stars form over a longer radial scale
@@ -1181,7 +1187,7 @@ export function emitDiffuseStellarSubsystem(
     for (let i = 0; i < nDisc; i++) {
       const o = i * 8;
       const unresolved = isField(i);
-      const lum = (unresolved ? fieldScale : discScale) * dWeights[i]!;
+      const lum = (unresolved ? fieldScale : isLoose(i) ? totalStellarLum1e6LsunR * loose / Math.max(looseSum, 1e-12) : discScale) * dWeights[i]!;
       writer.population({
         x: dRec[o + 0] ?? 0,
         y: dRec[o + 1] ?? 0,
