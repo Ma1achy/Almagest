@@ -1091,7 +1091,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
       halo_c1 = mix(halo_c1, vt_fetch_dust(up, pl), w);
     }
     // The disc's gas is read where the clouds drew it from (gather.wgsl); the bubble and the halo stay in place.
-    var gk = GkMoved(pl, 1.0, 1.0);
+    var gk = GkMoved(pl, 1.0, 1.0, 0.0);
     if (k == 0u) { gk = gk_move(pl, fpl); }
     let gh = vt_gas_direct_with_heights(sys, gk.p, fpl * gk.stretch);
     let gd = gh.gd;
