@@ -56,7 +56,7 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     rows.set([0, 0, 0, r.core, ...b.at, b.sigma, b.peak * tau, tau, line, r.stars, ...b.giantAt, r.c.cloudPc], o + 4);
     // From afar one column through the field holds the complex's whole gas.
     rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, 0, 0, reach], o + 20);
-    rows.set([0, 1, 1, 0, ...mixRow(r.c), ...c, out[i]!, r.pc, r.system, halo[i]!, WALL_TAU * r.radius * tau], o + 24);
+    rows.set([0, 1, 1, r.stars + (r.c.around ?? 0), ...mixRow(r.c), ...c, out[i]!, r.pc, r.system, halo[i]!, WALL_TAU * r.radius * tau], o + 24);
     prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, r.plane, r.system],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
   });
@@ -228,7 +228,7 @@ export class VtHii {
     // Crafted gas goes to the block of this atlas cell; the pair of distances is built after the map (crafted-build.wgsl).
     const craft = n >= CRAFT_MIN_MAP ? r.craft ?? null : null, at = craft ? this.scene!.firstRow + VT_HII_ROWS * VT_HII_MAX + CRAFT_BLOCK * this.slots.indexOf(s) : 0;
     if (craft) { for (let l = 0; l < levels; l++) F[l * JOB_BYTES / 4 + 25] = at; Q.writeBuffer(tables, 16 * at, craft.rows); }
-    Q.writeBuffer(tables, row + 96, Float32Array.of(at, craft?.walls ?? 1, craft?.light ?? 1, 0));
+    Q.writeBuffer(tables, row + 96, Float32Array.of(at, craft?.walls ?? 1, craft?.light ?? 1, r.stars + (r.c.around ?? 0)));
     Q.writeBuffer(this.jobs, job * block.byteLength, block);
     Q.writeBuffer(tables, row + 16, Float32Array.of(s.x, s.y, n, r.core));
     let p = enc.beginComputePass({ label: 'hii front map' });

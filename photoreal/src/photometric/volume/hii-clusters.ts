@@ -68,6 +68,8 @@ export interface HiiCluster extends Cluster {
   others: Cluster[];
   /** Hydrogen (H per cm^3 x pc^3) of its complex's giant cloud and birth clumps, on the widest region, which draws the cloud. */
   cloudGas?: number;
+  /** Light (1e6 Lsun r) of its association's other stars, drawn elsewhere (star-clusters.ts), which light its gas and dust too. */
+  around?: number;
 }
 
 const normal = (seed: number, i: number, lane: number) =>
@@ -91,7 +93,7 @@ export function regionPhotons(c: { q: number; ageMyr: number }) {
   return leftByDust(c.q) * (1 - escaping(c.ageMyr));
 }
 const leftByDust = (q: number) => q * Math.max(0.3, 0.8 - 0.13 * Math.log10(q / 1e49));
-const escaping = (ageMyr: number) => 0.2 + 0.45 / (1 + (3.5 / Math.max(ageMyr, 0.01)) ** 3);
+const escaping = (ageMyr: number) => 0.1 + 0.5 / (1 + (3.2 / Math.max(ageMyr, 0.01)) ** 4);
 /** ... and those it leaks to the diffuse gas around. */
 export const leakedPhotons = (c: { q: number; ageMyr: number }) => leftByDust(c.q) * escaping(c.ageMyr);
 
@@ -218,6 +220,7 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
     const size = (c: HiiCluster) => spitzer(c.q, CLOUD_N, c.ageMyr), bright = regions.filter(r => r.q >= HII_MIN_Q);
     if (bright.length) bright.reduce((a, b) => size(b) > size(a) ? b : a).cloudGas = giantGas(cloudPc)
       + bright.reduce((s, c) => s + (2 * Math.PI) ** 1.5 * c.nPeak * c.sigmaPc ** 3, 0);
+    for (const r of bright) r.around = d.luminosity1e6LsunR * r.massMsun / d.birthMsun;
     for (const r of regions) if (r.q >= HII_MIN_Q) { clusters.push(r); leaked += leakedPhotons(r); } else smooth(r);
     const rest = clusterQ(left, d.ageMyr);
     q += drawn + rest;

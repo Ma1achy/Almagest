@@ -12,7 +12,7 @@
 //      from afar, V optical depth through its middle, before the field (all 0 but for one region of each complex),
 //      radius (pc) the region stays within
 //   6  crafted gas (crafted-march.wgsl): first row of its block (0: none), share of the swept gas left in the walls,
-//      share of the region's light left for the map
+//      share of the region's light left for the map, starlight on its dust (1e6 Lsun r; with the association's other stars)
 //   7  its high- and low-ion lines against the reference region of frame rows 8 and 10, share of photons left where
 //      O++ gives way to O+ in even gas, mean share of its gas in O++ (hii-clusters.ts, lineMix)
 //   8  star (system's local units), radius (pc) at which its light outside itself has gone
@@ -418,7 +418,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let mu = dot(star / max(rs, 1e-6), -normalize((*h).dl));
     let reach = l_mul(l_phase(mu), l_attn(k3, through, 60.0)) * (cr.star * (*h).show * bound * per_world * per_world / 12.566371);
     // The gas's own line light falls on the cloud too, from a body as wide as the region.
-    flux += l_mul(reach, l_nebula(3u)) * (lum.w / (rm * rm)) + l_mul(reach, hii_lines(row, vec3f(1.0))) * (lum.z * g.y * g.z / (rs * rs + 0.5 * R * R));
+    flux += l_mul(reach, l_nebula(3u)) * (craft.w / (rm * rm)) + l_mul(reach, hii_lines(row, vec3f(1.0))) * (lum.z * g.y * g.z / (rs * rs + 0.5 * R * R));
   }
   o.keep *= open;
   o.dust = clouds * open + dense;
@@ -483,7 +483,7 @@ fn hii_shine(row: u32, at: vec3f, d: vec3f, t0: f32, t1: f32, half: f32, kappa: 
   let lum = vt_tables[row + 3u];
   let mix7 = vt_tables[row + 7u];
   let lines = vt_tables[HII_COLOUR].xyz * mix7.x + vt_tables[HII_COLOUR + 1u].xyz + vt_tables[HII_COLOUR + 2u].xyz * mix7.y;
-  let light = vt_tables[HII_COLOUR + 3u].xyz * lum.w + lines * (lum.z * g.y * g.z);
+  let light = vt_tables[HII_COLOUR + 3u].xyz * vt_tables[row + 6u].w + lines * (lum.z * g.y * g.z);
   let through = b_attn(k, wall + kappa * max(r - lit, 0.0), 60.0) * b_phase(vt_tables[2].xyz, -dot(pos / r, u));
   return vec4f(light * through * (all * per_world * per_world / 12.566371), halo * open * vt_tables[row + 9u].z);
 }
