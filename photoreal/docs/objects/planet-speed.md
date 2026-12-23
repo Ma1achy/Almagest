@@ -215,7 +215,7 @@ The pool holds 1800. The saving comes from shadow and sky rays, which here take 
 6. Thick cloud on the globe is 1 to 3 % too bright, and light passing between layers of different height at the limb is a little off in colour.
 7. In `ground.png` one straight crease runs through the large cumulus. Likely the join of two samples toward the star. Not solved.
 8. Sea near the eye was drawn under the ocean job's own sky, not ours, and does not meet the land.
-9. The clouds job has since changed how towers bulge (its commit of 07:5x on 23 Dec). Its pages stay readable; the one-line change to the size of billows beside a tower is not yet in our shader, and the references here are from before it.
+9. The clouds job changed how towers bulge while this was made. Its new rule is in the shader and was checked against its program of 08:14 from the plane only (400 x 225: mean light 1.00 1.01 1.00, rms 0.026, 351 reads a ray). All other cloud numbers here are against the version of 06:33, before that rule. Newer work on `planet-ocean` (ice, cheaper setting), `planet-land` and `planet-clouds-2` was seen but not taken in.
 10. Nothing could be READ: every outside number needs its source opened once. No photograph could be opened, so pictures were judged against the CPU references, not against nature. Those faults belong to the look jobs.
 
 ## 10. Downloads to ask for

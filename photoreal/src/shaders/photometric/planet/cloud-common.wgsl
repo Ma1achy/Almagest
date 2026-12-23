@@ -58,7 +58,7 @@ fn fill_(m: f32, k: f32, heap0: f32, solid: f32, u: f32, wd: f32, nw: f32) -> f3
 /// Cloud at a point. foot: size being resolved, km. oct: how many sizes of billow.
 fn density(p: vec3f, z0: f32, c0: Column, foot: f32, oct: u32) -> Dens {
   var c = c0; var z = z0; var u = 0.0; var wd = 1.0; let near = foot < 1.2 && z0 < max(c.t.x, c.t.y) + 0.9 && c.k.x + c.k.y > 0.0;
-  let h2_ = c.t.y - c.b.y; let big = smoothstep(2.5, 7.0, h2_) * smoothstep(0.5, 6.0, c.k.y * h2_);
+  let h2_ = c.t.y - c.b.y; let big = smoothstep(2.5, 7.0, h2_) * max(smoothstep(0.5, 6.0, c.k.y * h2_), smoothstep(0.1, 0.7, c.heap.x));
   if (near) {
     // one ladder of sizes for all cloud; the largest in use slides from 0.85 km in small cumulus to 3.4 km in towers
     let l0 = mix(0.85, 3.4, big); var am = 0.0; var tot = 0.0; var lost = 0.0; var v = vec3f(0.0); let b = to_body(p); var n = 0u;
