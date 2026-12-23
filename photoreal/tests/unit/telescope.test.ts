@@ -33,7 +33,7 @@ import {
 } from '../../src/photometric/gpu/frame-graph';
 import * as psf from '../../src/photometric/observe/psf';
 import { TelescopePass } from '../../src/photometric/gpu/telescope';
-import { buildTransferPlan } from '../../src/photometric/gpu/telescope-plan';
+import { buildTransferPlan, type KernelMaker } from '../../src/photometric/gpu/telescope-plan';
 import type { OpticalGrid } from '../../src/photometric/observe/psf';
 
 // The synchronous FFT cases can occupy a worker for over a minute.
@@ -849,9 +849,10 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     expect(build).not.toHaveBeenCalled();
     expect(pass.pending).toBe(true);
     const first = posts.shift()!;
-    // The kernel's middle comes before the whole and is put in once, with the whole still to come.
+    // Steps come before the whole. Each is put in once, a frame each, though the whole is there by then.
     expect(first.first).toBe(true);
-    worker!.onmessage({ data: { key: first.key, first: true, plan: buildTransferPlan(first.grid, first.width, first.height, first.limits, undefined, true, 'middle') } });
+    const reach24: KernelMaker = (g, reach) => psf.telescopeKernels(g, Math.min(24, reach)), step = () => worker!.onmessage({ data: { key: first.key, first: true, plan: buildTransferPlan(first.grid, first.width, first.height, first.limits, undefined, true, reach24) } });
+    step();
     expect(ready).toHaveBeenCalledTimes(1);
     build.mockClear();
     const jobs = () => (pass as unknown as { jobs: unknown[] }).jobs, gaussians = jobs();
@@ -863,9 +864,13 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     expect(pass.pending).toBe(true);
     expect(posts).toHaveLength(0);
     expect(build).not.toHaveBeenCalled();
+    step();
     ready.mockClear();
     worker!.onmessage({ data: { key: first.key, plan: buildTransferPlan(first.grid, first.width, first.height, first.limits) } });
     expect(ready).toHaveBeenCalledTimes(1);
+    pass.prepare(at(.5), undefined, false, true);
+    expect(jobs()).not.toBe(middle);
+    expect(pass.pending).toBe(true);
     pass.prepare(at(.5), undefined, false, true);
     expect(pass.pending).toBe(false);
     ready.mockClear();

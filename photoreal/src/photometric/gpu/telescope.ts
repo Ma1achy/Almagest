@@ -146,9 +146,8 @@ export class TelescopePass {
   private worker?: Worker | null;
   private inflight?: string;
   private queued?: { key: string; grid: OpticalGrid; first: boolean };
-  /** The middle of a kernel still being built, and the key it is drawn for. */
-  private middle?: { key: string; plan: TransferPlan };
-  private drafted?: string;
+  /** Plans on the way from Gaussians to the finished one: one a frame. */
+  private steps?: { key: string; plans: TransferPlan[] };
   private wanted?: string;
   private next?: Prefetch;
   private grid?: OpticalGrid;
@@ -462,8 +461,16 @@ export class TelescopePass {
     const at = 0;
     const family = JSON.stringify(optics);
     const kernelGrid = { ...grid, pixelScaleArcsec: kernelScale };
-    let plan = this.plans.get(key), draft = false;
-    if (plan) {
+    // Gaussians, or one of the steps from them to the finished plan, are in use.
+    const drafted = this.key.startsWith('draft ');
+    const next = drafted && deferred && this.steps?.key === key ? this.steps.plans.shift() : undefined;
+    let plan = this.plans.get(key), draft = !!next;
+    if (next) {
+      plan = next;
+      this.wanted = key;
+      // The next step belongs to the next frame.
+      queueMicrotask(() => { if (this.wanted === key && (this.steps?.plans.length || this.plans.has(key))) this.onPlan?.(); });
+    } else if (plan) {
       this.plans.delete(key);
       this.plans.set(key, plan);
     } else {
@@ -476,16 +483,12 @@ export class TelescopePass {
       // Real optics take seconds. Meanwhile draw Gaussians of the delivered width.
       if (deferred && (near || !camera.virtualCamera)) {
         const step = near ? Math.sign(kernelScale - this.kernelScale) : 0;
-        const drafted = this.key.startsWith('draft ');
         if (this.request(key, kernelGrid, { parts, at, step }, !near || drafted)) {
-          // The kernel's middle takes the place of the Gaussians, not that of a whole one.
-          if (this.middle?.key === key && (!near || drafted) && this.drafted !== key) plan = this.middle.plan;
-          if (near && !plan) return this.preparePoints(points);
-          this.drafted = plan && key;
+          if (near) return this.preparePoints(points);
           draft = true;
         }
       }
-      plan ??= buildTransferPlan(kernelGrid, width, height, device.limits, this.pupils, deferred, draft);
+      plan = buildTransferPlan(kernelGrid, width, height, device.limits, this.pupils, deferred, draft);
       if (!draft) this.store(key, plan);
     }
     if (!draft) this.wanted = undefined;
@@ -814,11 +817,11 @@ export class TelescopePass {
       }
       this.worker.onmessage = ({ data }: MessageEvent<{ key: string; plan: TransferPlan; first?: boolean }>) => {
         if (data.first) {
-          this.middle = data;
+          if (this.steps?.key !== data.key) this.steps = { key: data.key, plans: [] };
+          this.steps.plans.push(data.plan);
           if (data.key === this.wanted) this.onPlan?.();
           return;
         }
-        if (this.middle?.key === data.key) this.middle = undefined;
         this.inflight = undefined;
         this.store(data.key, data.plan);
         const queued = this.queued;
