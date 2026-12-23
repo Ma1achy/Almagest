@@ -140,7 +140,7 @@ export function secondaries(k: Crater, l: CraterLaw, R: number, c: V3, rad: numb
 }
 
 /** Running state at one point: height, exposure of the ground, ray brightness, and the younger craters covering it. */
-export interface Ground { h: number; n1: number; fresh: number; cover: number[] }
+export interface Ground { h: number; n1: number; fresh: number; /** broken rock of rims and the ground next to them, 0 to 1 */ rubble: number; cover: number[] }
 
 /** Adds one crater to a point at distance d. Craters come largest first, so what is already there is broader. */
 export function stamp(k: Crater, d: number, along: V3, texel: number, g: Ground, base: number): void {
@@ -191,6 +191,7 @@ export function stamp(k: Crater, d: number, along: V3, texel: number, g: Ground,
   // fully worn shape: a bowl that has lost no volume, z = -(1 - s) exp(-s), s = (r / 0.8)^2
   const s = (r / 0.8) ** 2, old = -(1 - s) * Math.exp(-s) * D * (1 - 0.35 * k.complex), worn = sat((1 - f) * 1.25);
   g.h += w * f * (z * (1 - worn) + old * worn);
+  if (r > 0.8) g.rubble = Math.max(g.rubble, w * f * (1 - k.fill) * smooth(0.8, 0.97, r) * smooth(2, 1.05, r + 0.25 * noise(ca * 5, sa * 5, k.ph, I + 25) * (r - 0.8)));
   if (r < 1.6) { const c = (1 - smooth(1.0, 1.6, r)) * w; g.cover.push(c, k.n1); g.n1 = g.n1 + (Math.min(g.n1, k.n1) - g.n1) * c; }
   // bright rays: fresh rock from below the churned soil, so only from craters deep enough, and only while young
   if (k.fresh > 0.02) {
