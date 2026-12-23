@@ -9,8 +9,8 @@
  *  * The sites know the gas in 64 steps round a ring; the finer patches and
  *    cloud complexes of the gas maps (gas/disc-structure.ts) weight each group,
  *    so knots gather where the dust does.
- *  * Group masses: dN/dM ~ M^-2 up to 2e5 Msun, the cut-off of young clusters
- *    in spirals (Larsen 2009). Below 1e3 Msun groups are not told apart.
+ *  * Group masses: dN/dM ~ M^-2 up to 1e5 Msun [assumed; R136 in the LMC has at least
+ *    2.2e4 inside 4.7 pc, Andersen+2009]. Below 1e3 Msun groups are not told apart.
  *  * Motion since birth, in the frame of the arm pattern: rotation, and an epicycle from
  *    the clouds' own random speed, 7.8 km/s (Stark & Brand 1989).
  *  * A group's stars leave it at 3 km/s [assumed; measured associations 2-5].
@@ -23,7 +23,7 @@ import { MYR_PER_KPC_PER_KMS } from './units';
 import { evalSpiralKinematics, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { birthFactor } from '../subsystems/star-clusters';
 
-export const GROUP_MIN = 1e3, GROUP_MAX = 2e5;
+export const GROUP_MIN = 1e3, GROUP_MAX = 1e5;
 /** Age that parts knots from skirt, Myr: the two spectra of the young stars (stellar-spectra.wgsl). */
 export const KNOT_LIFE = 20;
 const CLOUD_SPEED = 7.8, LEAVE_SPEED = 3, BIRTH_SIZE = .02;

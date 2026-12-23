@@ -891,7 +891,7 @@ FSPS gives 136, 159, 162, 129 and 99; the scenes draw 92 and 88 over 12 Myr.
   disc gives way by what the young stars add.
 - **Where, by age** (`physics/young-stars.ts`). One law of births gives every age
   its place. Groups form at the clouds' sites, in proportion to molecular gas, with
-  masses M^-2 from 1e3 to 2e5 M_sun (Larsen 2009), so 17,000 to 39,000 of them in
+  masses M^-2 from 1e3 to 1e5 M_sun (the top is assumed), so 20,000 to 40,000 of them in
   our scenes. Each is then moved for its own age: rotation past the arm, and the
   epicycle of its cloud's random speed (7.8 km/s, Stark & Brand 1989).
   - *Knots*, under 20 Myr: still beside the gas.
