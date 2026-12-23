@@ -281,7 +281,9 @@ export function nebularGroupRatio() {
   const iz = raw.grids.log10_z_solar.reduce((b, z, i, a) => Math.abs(z) < Math.abs(a[b]!) ? i : b, 0);
   const ia = raw.grids.log10_age_yr.reduce((b, t, i, a) => Math.abs(t - 6.3) < Math.abs(a[b]! - 6.3) ? i : b, 0);
   const sum = (g: string) => LINE_SHARE[iz]![ia]!.reduce((s, [, share], i) => s + (inGroup[i] === g ? share : 0), 0);
-  return { high: sum('high'), low: sum('low') };
+  // red: the low ions a camera sees, without [O II] 3727.
+  const red = LINE_SHARE[iz]![ia]!.reduce((s, [um, share], i) => s + (inGroup[i] === 'low' && um > 0.5 ? share : 0), 0);
+  return { high: sum('high'), low: sum('low'), red };
 }
 export const NEBULA_LOG_AGE = 6.3;
 /** erg/s of the strongest line of each gas row above, per 1e6 Lsun r: [O III] 5007, H-alpha, [N II] 6584. */

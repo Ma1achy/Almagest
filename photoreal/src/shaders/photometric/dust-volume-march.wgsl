@@ -397,7 +397,7 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: Light, tm: f32, stars_inline: bool
 fn m_glow_colour(tag: u32) -> Light {
   if (tag == VT_GLOW_HII) { return l_nebula(0u) + l_nebula(1u) + l_nebula(2u); }
   if (tag == VT_GLOW_YOUNG) { return l_nebula(3u); }
-  if (tag == VT_GLOW_SHOCK) { return l_nebula(1u) + RM_LOW * l_nebula(2u); }
+  if (tag == VT_GLOW_LOW) { return l_nebula(2u); }
   if (tag == VT_GLOW_BALMER) { return l_nebula(1u); }
   if (tag == VT_GLOW_O3) { return l_nebula(0u); }
   if (tag >= VT_GLOW_PN && tag < VT_GLOW_PN + 3u) { return l_nebula(tag - VT_GLOW_PN); }

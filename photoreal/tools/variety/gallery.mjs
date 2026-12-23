@@ -1,6 +1,6 @@
 // Draws the scene's remnants or wind bubbles with the renderer's own shaders in software WebGPU, each with all its shells.
 //   NODE_PATH=$(npm root -g) node tools/variety/gallery.mjs OUT/ PX '{"class":"remnants","from":0,"count":100,"n":256}' [room]
-// Writes OUT/<i>.f32 (px x px x 4 floats: H-alpha with low ions, [O III], H-alpha alone, synchrotron) and <i>.json.
+// Writes OUT/<i>.f32 (px x px x 4 floats: H-alpha, [O III] pair, red low ions, synchrotron) and <i>.json.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -54,7 +54,7 @@ await page.evaluate(async () => {
     const st = [...await read(state, 48)]; for (const b of [work, cells, state, jobs]) b.destroy(); return st;
   };
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  // One picture of an object with all its shells: H-alpha with low ions, [O III], H-alpha alone (erg/s/pc^2), synchrotron (Lsun r/pc^2).
+  // One picture of an object with all its shells: H-alpha, [O III], low ions (erg/s/pc^2), synchrotron (Lsun r/pc^2).
   window.draw = async (k, px, room) => {
     const o = sc.jobs[k], t0 = performance.now(), f = o.view, l = Math.hypot(f[0], f[1]), r0 = [-f[1] / l, f[0] / l, 0], d0 = cross(f, r0), c = Math.cos(o.roll), s = Math.sin(o.roll);
     const right = r0.map((x, i) => c * x + s * d0[i]), down = cross(f, right), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -67,12 +67,12 @@ await page.evaluate(async () => {
       const a = await read(shot, 16 * n * n); shot.destroy(); return a;
     };
     const add = (out, j, a, n, p, x0, y0) => {
-      let ha = 0, o3 = 0; const per = 1 / PC ** 2, alone = j.kind === 1 || j.kind === 6, q = j.centre.map((v, i) => (v - o.centre[i]) * PC), cx = dot(right, q) - x0, cy = dot(down, q) - y0, sy = 0.45 * j.radiusPc;
+      let ha = 0, o3 = 0, low = 0; const per = 1 / PC ** 2, q = j.centre.map((v, i) => (v - o.centre[i]) * PC), cx = dot(right, q) - x0, cy = dot(down, q) - y0, sy = 0.45 * j.radiusPc;
       for (let i = 0; i < n * n; i++) {
-        ha += a[4 * i]; o3 += a[4 * i + 1]; out[4 * i + (alone ? 2 : 0)] += a[4 * i] * per * j.light[0]; out[4 * i + 1] += a[4 * i + 1] * per * j.light[1];
+        ha += a[4 * i]; o3 += a[4 * i + 1]; low += a[4 * i + 2]; for (let c = 0; c < 3; c++) out[4 * i + c] += a[4 * i + c] * per * j.light[c];
         if (j.synchrotron) { const x = (i % n + 0.5 - n / 2) * p - cx, y = (Math.floor(i / n) + 0.5 - n / 2) * p - cy; out[4 * i + 3] += 1e6 * j.synchrotron * Math.exp(-0.5 * (x * x + y * y) / sy / sy) / (2 * Math.PI * sy * sy); }
       }
-      return [ha, o3].map(x => +(x * (p / PC) ** 2).toFixed(4));
+      return [ha, o3, low].map(x => +(x * (p / PC) ** 2).toFixed(4));
     };
     // First a coarse look at its own shells: the frame holds 98.5 % of their light.
     const own = o.shells.slice(0, o.own), n1 = 160, maps = []; let half = 0;
@@ -85,7 +85,7 @@ await page.evaluate(async () => {
     const [xa, xb] = ends(xs), [ya, yb] = ends(ys), x0 = (xa + xb) / 2, y0 = (ya + yb) / 2, p = room * Math.max(xb - xa, yb - ya) / px, out = new Float32Array(4 * px * px), lights = [];
     for (const [i, j] of o.shells.entries()) { const st = o.shells.length > 1 ? await buildMap(j) : maps[0]; lights.push(add(out, j, await shootMap(j, st, px, p, x0, y0), px, p, x0, y0)); void i; }
     let str = ''; const b = new Uint8Array(out.buffer); for (let i = 0; i < b.length; i += 32768) str += String.fromCharCode(...b.subarray(i, i + 32768));
-    return { data: btoa(str), index: o.index, facts: { ...o.facts, pcPerPixel: p, drawn: lights, ms: Math.round(performance.now() - t0) } };
+    return { data: btoa(str), index: o.index, facts: { ...o.facts, pcPerPixel: p, at: [x0, y0], drawn: lights, ms: Math.round(performance.now() - t0) } };
   };
   window.count = sc.jobs.length;
 });

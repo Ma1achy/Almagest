@@ -4,7 +4,8 @@
  * without the gas field's own clumps, which enter the light as a spread of densities.
  * pc, kyr, km/s, H per cm^3; positions from the explosion.
  */
-import { balmerHalpha, blastSpeed, blastRadius, HA_PER_HB } from './remnant';
+import { balmerHalpha, blastSpeed, blastRadius } from './remnant';
+import { shockLines } from './shock';
 
 export type V3 = [number, number, number];
 export interface Surroundings {
@@ -29,6 +30,8 @@ const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const clamp = (x: number, a: number, b: number) => min(b, max(a, x));
 const step = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const FRONT_DEPTH = 0.06;
+/** Gas swept while a front was faster than its neighbours is too hot to cool now: the column falls with its slowing to this power. */
+export const FORGET = 4;
 
 /** The nine vec4 of RbJob.around; n: density of the plain gas, pace: pc of this step. */
 export function aroundRows(e: Surroundings, n: number, pace: number): number[] {
@@ -109,27 +112,29 @@ export function paces(e: Surroundings, R: number, steps: number, stretch = 0, ax
     for (let i = 0; i < k; i++) {
       const w = s ? 1 - exp(-pace * v[i]! / (FRONT_DEPTH * r[i]!)) : 1, g = eq[i]![0], dr = next[i]! * pace, a = r[i]! / (r[i]! + dr);
       ln[i] = ln[i]! + w * (g - ln[i]!);
-      col[i] = (s ? col[i]! * a * a : r[i]! / 3 * exp(g)) + dr * exp(g); r[i]! += dr;
+      col[i] = (s ? col[i]! * a * a * min(1, next[i]! / v[i]!) ** FORGET : r[i]! / 3 * exp(g)) + dr * exp(g); r[i]! += dr;
     }
     v.set(next); out.push(pace);
   }
   return { paces: out, r, v, ln, column: col };
 }
 
-/** H-alpha and [O III] 5007 (erg/s) and the share of directions that have cooled, for a front of mean speed V in gas n. */
-export function sectorLight(e: Surroundings, R: number, V: number, n: number, soft: number, steps = 32, dirs = SECTORS) {
-  const s = paces(e, R, steps, 0, [0, 0, 1], dirs), k = dirs.length, mean = s.v.reduce((a, x) => a + x, 0) / k, area = 4 * PI * 3.0857e18 ** 2;
-  let ha = 0, o3 = 0, share = 0, fast = 0;
+/**
+ * H-alpha, [O III] 5007 and the red low ions ([N II], [S II], [O I]), erg/s, and the share of directions that have cooled,
+ * for a front of mean speed V in gas n. nitrogen: over the shock table's own.
+ */
+export function sectorLight(e: Surroundings, R: number, V: number, n: number, soft: number, steps = 32, dirs = SECTORS, nitrogen = 1) {
+  const s = paces(e, R, steps, 0, [0, 0, 1], dirs), mean = s.v.reduce((a, x) => a + x, 0) / dirs.length, area = 4 * PI * 3.0857e18 ** 2;
+  let ha = 0, o3 = 0, low = 0, share = 0, fast = 0;
   // Clumps of the gas field: ln density spread of 1.1 times soft, by three-point quadrature.
-  for (const [z, w] of [[-1.732, 1 / 6], [0, 2 / 3], [1.732, 1 / 6]] as const) for (let i = 0; i < k; i++) {
-    const g = min(6, s.ln[i]! + 1.1 * soft * z), v = V / mean * s.v[i]! * exp(-0.55 * soft * z), v7 = v / 100, N = n * exp(g), a = w / k * area * s.r[i]! ** 2;
-    const x = cooled(n * s.column[i]! * exp(1.1 * soft * z), v), hb = 7.44e-6 * v7 ** 2.41 * N * step(0.5, 0.85, v7);   // slower shocks no longer show [A]
-    ha += a * HA_PER_HB * hb * step(-0.1, 0.7, x);
-    o3 += a * 5 * hb * step(-0.2, 0.5, x) * step(0.8, 1.2, v7) * (1 - 0.7 * step(1, 1.9, x));
+  for (const [z, w] of [[-1.732, 1 / 6], [0, 2 / 3], [1.732, 1 / 6]] as const) for (let i = 0; i < dirs.length; i++) {
+    const g = min(6, s.ln[i]! + 1.1 * soft * z), v = V / mean * s.v[i]! * exp(-0.55 * soft * z), v7 = v / 100, N = n * exp(g), a = w / dirs.length * area * s.r[i]! ** 2;
+    const x = cooled(n * s.column[i]! * exp(1.1 * soft * z), v), hb = 7.44e-6 * v7 ** 2.41 * N * step(0.5, 0.75, v7), k = shockLines(v, x);   // slower shocks no longer show [A]
+    ha += a * hb * k.ha; o3 += a * hb * k.o3; low += a * hb * (nitrogen * k.n2 + k.s2);
     fast += a * balmerHalpha(v, 0.15 * N) * step(1.5, 2.5, v7);
-    share += w / k * step(-0.1, 0.7, x) * step(0.4, 0.7, v7);
+    share += w / dirs.length * step(-0.1, 0.4, x) * step(0.4, 0.7, v7);
   }
-  return { ha: ha + fast, o3, fast, share };
+  return { ha: ha + fast, o3, low, fast, share };
 }
 /** Even gas, for tests: the law this must fall back to. */
 export const evenGas = (t: number, n: number, E = 1, M = 1.4) => ({ radius: blastRadius(t, n, E, M), speed: blastSpeed(t, n, E, M) });

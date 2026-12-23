@@ -31,9 +31,9 @@ export const O3_DOUBLET = 1 + 1 / 2.98;
 const phase = (key: number): V3 => [0.6180339, 0.7548777, 0.5698403].map(x => 97 * ((key * x) % 1)) as V3;
 
 export function shellRows(s: Shell): Float32Array {
-  const ha = haPerMillionLsunR(NEBULA_LOG_AGE, 0), high = nebularGroupRatio().high, low = s.kind === ShellKind.BALMER ? 0 : 1;
+  const ha = haPerMillionLsunR(NEBULA_LOG_AGE, 0), { high, red } = nebularGroupRatio();
   return Float32Array.of(s.radiusPc, 0.4 * s.radiusPc, 1.8 * s.radiusPc, 0, 0, 0, 0, s.slope,
-    s.ha / ha, s.o3 * O3_DOUBLET / (high * ha), s.synchrotron, low, ...s.field, s.along, ...phase(s.key).map(x => x % 1), s.radiusPc);
+    s.ha / ha, s.o3 * O3_DOUBLET / (high * ha), s.synchrotron, s.low / (red * ha), ...s.field, s.along, ...phase(s.key).map(x => x % 1), s.radiusPc);
 }
 
 /** Prims and rows of every galaxy's shells (system-local coordinates are the galaxy's own). */
@@ -81,7 +81,7 @@ export function shellJob(s: Shell, pc: number, system: number, n: number) {
   const block = new ArrayBuffer(JOB_BYTES * blocks), F = new Float32Array(block), U = new Uint32Array(block);
   for (let b = 0; b < blocks; b++) {
     const o = b * JOB_BYTES / 4;
-    F.set([...s.centre, pc, ...s.axis, s.stretch, ...s.field, s.along, ...phase(s.key), s.slope, s.radiusPc, s.soft, s.cover, speed], o);
+    F.set([...s.centre, pc, ...s.axis, s.stretch, ...s.field, s.along, ...phase(s.key), s.slope, s.radiusPc, s.soft, s.kind === ShellKind.OLD ? s.nitrogen : s.cover, speed], o);
     U.set([s.kind, n, system, Math.min(b, steps), Math.max(0, b - steps), width, steps, shellFront(n)], o + 20);
     F.set(aroundRows(s.around, s.n, front?.paces[b] ?? 0), o + 28);
   }

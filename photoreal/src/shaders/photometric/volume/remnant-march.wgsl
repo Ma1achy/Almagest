@@ -5,12 +5,12 @@
 // Rows in vt_tables:
 //   0  mean, least and greatest radius (pc; the map's own once it is built), -
 //   1  atlas cell x, y, map size n (0: no map), wrinkle slope
-//   2  H-alpha, [O III] and smooth synchrotron light (each in units of its colour row), low ions over the H II regions' share
+//   2  hydrogen, [O III], smooth synchrotron light and red low ions, each in units of its colour row
 //   3  field axis, how far wrinkles are drawn out along it
 //   4  phase of the wrinkles, radius (pc) of the smooth synchrotron light
 @group(1) @binding(26) var t_shell: texture_2d<f32>;
 
-const VT_GLOW_SHOCK: u32 = 0xFFFFFFFCu;   // hydrogen with strong low ions
+const VT_GLOW_LOW: u32 = 0xFFFFFFFCu;     // [N II], [S II], [O I]
 const VT_GLOW_O3: u32 = 0xFFFFFFFBu;
 const VT_GLOW_BALMER: u32 = 0xFFFFFFFAu;
 // Map reads a side may take; the last ones stretch to the end of the side.
@@ -19,13 +19,12 @@ const RM_KNOTS: u32 = 24u;
 const RM_CLOSE: u32 = 5u;
 // Within this share of the radius from the front the map is read smoothly and with its fine wrinkles.
 const RM_NEAR: f32 = 0.03;
-// Low ions ([O II], [N II], [O I], [S II]) over the H II regions' own: about 2.5 of H-alpha behind a cooling shock [A].
-const RM_LOW: f32 = 3.0;
 const RM_MIN_PX: f32 = 3.0;
 // A box pixel's variance, with the pixel filter's.
 const RM_PIXEL: f32 = 0.16;
 
-struct RmKnot { f: f32, r: f32, ha: f32, o3: f32, wide: f32, lag: f32 }
+// light: hydrogen, [O III], low ions. wide: variance of the folds a coarse read leaves out.
+struct RmKnot { f: f32, r: f32, light: vec3f, wide: f32, lag: f32 }
 fn rm_level(cell: vec4f, uv: vec2f, l: u32) -> vec4f {
   let n0 = u32(cell.z);
   var o = cell.xy;
@@ -64,7 +63,7 @@ fn rm_knot(row: u32, p: vec3f, px: f32) -> RmKnot {
   if (lod <= 0.0) {
     m = rm_level(cell, uv, 0u);
     let gap = r - R0 * exp(m.x);
-    if (abs(gap) > (RM_NEAR + 5.0 * texel * cell.w * 5.0) * R0 + 4.0 * px) { return RmKnot(gap, r, m.z, m.w, 0.0, 0.002 * R0); }
+    if (abs(gap) > (RM_NEAR + 5.0 * texel * cell.w * 5.0) * R0 + 4.0 * px) { return RmKnot(gap, r, m.zwy, 0.0, 0.002 * R0); }
     m = rm_cubic(cell, uv);
   } else {
     let l = u32(lod);
@@ -84,7 +83,9 @@ fn rm_knot(row: u32, p: vec3f, px: f32) -> RmKnot {
     w = far * amp * textureSampleLevel(t_stir, s_vt, (fract(q) * 64.0 + 0.5) / 65.0, 0.0).xy;
   }
   let lost = 0.35 * amp * (1.0 - far);
-  return RmKnot(r - R - w.x, r, m.z, m.w, m.y * R * R + lost * lost, 0.002 * R + 0.5 * w.y);
+  // Folds between the map's first level and the one read here: rms 1.25 of slope x texel [M].
+  let gone = R * texel * (exp2(lod) - 1.0) * (1.25 * cell.w + 0.1);
+  return RmKnot(r - R - w.x, r, m.zwy, gone * gone + lost * lost, 0.002 * R + 0.5 * w.y);
 }
 // Mean of a unit Gaussian layer of width d over a piece on which the distance runs straight from a to b.
 fn rm_layer(a: f32, b: f32, d: f32) -> f32 {
@@ -111,13 +112,13 @@ fn rm_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, t: f32, sigma: f32, val:
   (*hits).glows += 1u;
 }
 
-struct RmSum { sum: vec2f, mean: vec2f, sq: vec2f }
+struct RmSum { sum: vec3f, mean: vec3f, sq: vec3f }
 // Adds the piece of ray between two knots; at is measured from the start of the side.
 fn rm_piece(o: ptr<function, RmSum>, A: RmKnot, B: RmKnot, len: f32, at: f32, px: f32) {
   let w = sqrt(RM_PIXEL * px * px + 0.5 * (A.wide + B.wide));
   // Light per direction, spread over the layer: a shell gives all of it however it is folded.
   let e = len / (A.r * B.r) * 0.5;
-  let v = e * vec2f(rm_layer(A.f + A.lag, B.f + B.lag, w) * (A.ha + B.ha), rm_layer(A.f, B.f, w) * (A.o3 + B.o3));
+  let v = e * vec3f(rm_layer(A.f + A.lag, B.f + B.lag, w), rm_layer(A.f, B.f, w), 0.0).xyx * (A.light + B.light);
   (*o).sum += v;
   (*o).mean += v * at;
   (*o).sq += v * at * at;
@@ -130,7 +131,7 @@ fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc
   let fold = 8.0 * 1.7 * 5.0 * 3.5449077 / vt_tables[row + 1u].z * vt_tables[row + 1u].w * vt_tables[row].x;
   var t = ta;
   var A = rm_knot(row, oc + t * dl, (ray.fp0 + ray.fp_rate * max(t, 0.0)) * per);
-  var o = RmSum(vec2f(0.0), vec2f(0.0), vec2f(0.0));
+  var o = RmSum(vec3f(0.0), vec3f(0.0), vec3f(0.0));
   for (var k = 1u; k < RM_KNOTS && t < tb; k++) {
     let px = (ray.fp0 + ray.fp_rate * max(t, 0.0)) * per;
     let d = sqrt(RM_PIXEL * px * px + A.wide);
@@ -159,11 +160,12 @@ fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc
     t = u;
     A = B;
   }
-  let val = o.sum * light.xy * (show * 0.079577472 * per * per);
-  let c = o.mean / max(o.sum, vec2f(1e-30));
-  let sd = sqrt(max(o.sq / max(o.sum, vec2f(1e-30)) - c * c, vec2f(0.0)));
-  rm_glow(hits, s, ta + c.x, sd.x, val.x, select(VT_GLOW_BALMER, VT_GLOW_SHOCK, light.w > 0.0));
+  let val = o.sum * light.xyw * (show * 0.079577472 * per * per);
+  let c = o.mean / max(o.sum, vec3f(1e-30));
+  let sd = sqrt(max(o.sq / max(o.sum, vec3f(1e-30)) - c * c, vec3f(0.0)));
+  rm_glow(hits, s, ta + c.x, sd.x, val.x, VT_GLOW_BALMER);
   rm_glow(hits, s, ta + c.y, sd.y, val.y, VT_GLOW_O3);
+  rm_glow(hits, s, ta + c.z, sd.z, val.z, VT_GLOW_LOW);
 }
 
 // Every shell this span crosses.
@@ -190,15 +192,15 @@ fn rm_shells(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
       let per = lw * pc;
       let px = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * per;
       let light = vt_tables[row + 2u];
-      let hydrogen = select(VT_GLOW_BALMER, VT_GLOW_SHOCK, light.w > 0.0);
       let show = select(0.0, 1.0, vt_tables[row + 1u].z > 0.0) * smoothstep(RM_MIN_PX, 2.0 * RM_MIN_PX, g.x / max(px, 1e-9));
       // From afar, a Gaussian with the light and the size of the shell.
       let s2 = (g.x * g.x / 3.0 + 0.25 * px * px) / (pc * pc);
       let dd = nn / (pc * pc);
       let speed = length(dl0);
       if (show < 1.0) {
-        vt_glow_add(hits, s, ts, dd, s2, speed, (1.0 - show) * light.x * lw * lw, hydrogen);
+        vt_glow_add(hits, s, ts, dd, s2, speed, (1.0 - show) * light.x * lw * lw, VT_GLOW_BALMER);
         vt_glow_add(hits, s, ts, dd, s2, speed, (1.0 - show) * light.y * lw * lw, VT_GLOW_O3);
+        vt_glow_add(hits, s, ts, dd, s2, speed, (1.0 - show) * light.w * lw * lw, VT_GLOW_LOW);
       }
       if (light.z > 0.0) {
         let size = 0.45 * vt_tables[row + 4u].w;
