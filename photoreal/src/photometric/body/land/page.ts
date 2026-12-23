@@ -1,0 +1,93 @@
+/**
+ * One page of ground: a pure function of face, level, place and seed, made by a worker (or later on the graphics card).
+ *
+ * height    rg16float   height from the page's middle, m; variance of the slopes left out
+ * share     rgba8unorm  shares of the four substances the head names; what is missing to 1 is the head's `rest`
+ * state     rgba8unorm  loose cover, wetness, what grows or lies on it (grass, snow: nothing yet), spare
+ * cover     rgba8unorm  square root of the ground under loose pieces wider than 2 m, 0.5 to 2 m, 12 cm to 0.5 m, and finer
+ * horizon   2 x rgba8snorm at every second node: height of the ground's edge in eight compass directions, as root of the sine.
+ *           For the light of the sky and far shadow only. Its steps are wider than a sun, so a sun half set is a march's work.
+ */
+import { CELLS, STORE, direction, nodeAt, texelM } from './cube';
+import { DRY, FIELDS, matter, sheet, type Matter, type Sheet, type World } from './relief';
+import { add, cross, len, scale, unit } from './noise';
+import type { V3 } from '../light';
+
+export const HALF = CELLS / 2 + 2, DIRECTIONS = 8;
+export interface Page {
+  height: Float32Array; share: Uint8Array; state: Uint8Array; cover: Uint8Array; horizon: Int8Array;
+  midM: number; lowM: number; highM: number;
+  /** Rows of the planet's list; `rest` is the mean of the others, one weight for each of the list. */
+  names: [number, number, number, number]; rest: Float32Array;
+}
+/** Sheets of coarser nodes about the page, for the horizon. */
+const RINGS = 8, REACH_CELLS = 5;
+
+export function makePage(w: World, face: number, level: number, i: number, j: number): Page {
+  const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, s = sheet(w, face, level, x0, y0, W, W);
+  const page: Page = { height: new Float32Array(STORE * STORE * 2), share: new Uint8Array(STORE * STORE * 4), state: new Uint8Array(STORE * STORE * 4), cover: new Uint8Array(STORE * STORE * 4),
+    horizon: horizons(w, face, level, i, j, s), midM: 0, lowM: Infinity, highM: -Infinity, names: [0, 1, 2, 3], rest: new Float32Array(DRY.length) };
+  for (let y = 1; y < W - 1; y++) for (let x = 1; x < W - 1; x++) { const h = s.h[y * W + x]!; page.lowM = Math.min(page.lowM, h); page.highM = Math.max(page.highM, h); }
+  page.midM = Math.fround((page.lowM + page.highM) / 2);
+  const K = DRY.length, shares = new Float64Array(STORE * STORE * K), sum = new Float64Array(K), one: Matter = { share: new Float64Array(K), loose: 0, cover: [0, 0, 0, 0] };
+  for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
+    const o = (y + 1) * W + x + 1, k = y * STORE + x, d = direction(face, nodeAt(level, x0 + x + 1), nodeAt(level, y0 + y + 1));
+    matter(w, d, s, o, steep(w, face, level, s, x + 1, y + 1), texel, one);
+    page.height[2 * k] = s.h[o]! - page.midM; page.height[2 * k + 1] = s.lost[o]!;
+    shares.set(one.share, k * K);
+    one.share.forEach((v, q) => { sum[q]! += v; });
+    page.state[4 * k] = Math.round(255 * one.loose);
+    one.cover.forEach((v, q) => { page.cover[4 * k + q] = Math.round(255 * Math.sqrt(v)); });
+  }
+  // The four that cover most, by their place in the list; equal amounts in the list's order.
+  const top = [...sum.keys()].sort((a, b) => sum[b]! - sum[a]! || a - b), left = top.slice(4), other = left.reduce((a, q) => a + sum[q]!, 0);
+  page.names = top.slice(0, 4).sort((a, b) => a - b) as Page['names'];
+  for (const q of left) page.rest[q] = other > 0 ? sum[q]! / other : 1 / left.length;
+  for (let k = 0; k < STORE * STORE; k++) page.names.forEach((q, c) => { page.share[4 * k + c] = Math.round(255 * shares[k * K + q]!); });
+  return page;
+}
+
+/** Tangent of the slope at a node, over the two nodes on each side. */
+function steep(w: World, face: number, level: number, s: Sheet, x: number, y: number): number {
+  const at = (a: number, b: number) => scale(direction(face, nodeAt(level, s.x0 + a), nodeAt(level, s.y0 + b)), w.radiusM), h = (a: number, b: number) => s.h[b * s.nx + a]!;
+  const along = add(at(x + 1, y), scale(at(x - 1, y), -1)), across = add(at(x, y + 1), scale(at(x, y - 1), -1)), a = len(along), b = len(across);
+  const p = (h(x + 1, y) - h(x - 1, y)) / a, q = (h(x, y + 1) - h(x, y - 1)) / b, c = (along[0] * across[0] + along[1] * across[1] + along[2] * across[2]) / (a * b);
+  return Math.sqrt(Math.max(p * p + q * q - 2 * c * p * q, 0) / (1 - c * c));
+}
+
+/** The eight directions about a place: east first, then towards north. */
+export function compass(d: V3): V3[] {
+  const e = unit(Math.abs(d[2]) < 0.999999 ? cross([0, 0, 1], d) : [0, 1, 0]), n = cross(d, e);
+  return Array.from({ length: DIRECTIONS }, (_, k) => { const a = k * Math.PI / 4; return add(scale(e, Math.cos(a)), scale(n, Math.sin(a))); });
+}
+
+/** Ground at distance D is read on the level whose texel is about D / 3, so what is far costs few places. */
+function horizons(w: World, face: number, level: number, i: number, j: number, own: Sheet): Int8Array {
+  const R = w.radiusM, texel = texelM(R, level), rings = [own], out = new Int8Array(HALF * HALF * DIRECTIONS), far = Math.min(Math.sqrt(2 * R * 2.5e4), 0.35 * R);
+  for (let k = 1; k <= Math.min(RINGS, level); k++) {
+    const a = 2 ** k, x0 = Math.floor(i * CELLS / a) - REACH_CELLS, y0 = Math.floor(j * CELLS / a) - REACH_CELLS;
+    rings.push(sheet(w, face, level - k, x0, y0, Math.floor((i + 1) * CELLS / a) + REACH_CELLS + 3 - x0, Math.floor((j + 1) * CELLS / a) + REACH_CELLS + 3 - y0));
+  }
+  const last = rings.length - 1, half = CELLS / 2 * 2 ** level;
+  for (let y = 0; y < HALF; y++) for (let x = 0; x < HALF; x++) {
+    const X = i * CELLS + 2 * (x - 1), Y = j * CELLS + 2 * (y - 1), a = X - own.x0, b = Y - own.y0;
+    if (a < 0 || b < 0 || a >= own.nx || b >= own.ny) continue;
+    const d = direction(face, nodeAt(level, X), nodeAt(level, Y)), h0 = own.h[b * own.nx + a]!, ways = compass(d);
+    for (let q = 0; q < DIRECTIONS; q++) {
+      let top = -1;
+      for (let D = 2 * texel; D < far; D *= 1.4) {
+        const p = add(scale(d, Math.cos(D / R)), scale(ways[q]!, Math.sin(D / R))), f = face >> 1, front = p[f]! * (face & 1 ? -1 : 1);
+        if (front < 0.2) break;
+        const k = Math.min(Math.max(Math.round(Math.log2(D / texel / 3)), 0) + 1, last), r = rings[k]!, a = 2 ** k;
+        const u = clampTo((p[(f + 1) % 3]! / front + 1) * half / a - r.x0, r.nx), v = clampTo((p[(f + 2) % 3]! / front + 1) * half / a - r.y0, r.ny), iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv, o = iv * r.nx + iu;
+        const h = (r.h[o]! * (1 - fu) + r.h[o + 1]! * fu) * (1 - fv) + (r.h[o + r.nx]! * (1 - fu) + r.h[o + r.nx + 1]! * fu) * fv;
+        const up = (R + h) * Math.cos(D / R) - (R + h0);
+        top = Math.max(top, up / Math.hypot(up, (R + h) * Math.sin(D / R)));
+      }
+      out[(y * HALF + x) * DIRECTIONS + q] = Math.round(127 * Math.sign(top) * Math.sqrt(Math.abs(top)));
+    }
+  }
+  return out;
+}
+const clampTo = (x: number, n: number) => Math.min(Math.max(x, 0), n - 1.0001);
+export { FIELDS };

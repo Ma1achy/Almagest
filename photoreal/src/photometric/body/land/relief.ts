@@ -1,0 +1,152 @@
+/**
+ * The shape of a dry, cratered world, Mars-like, and what its ground is made of: closed functions of place, texel and seed
+ * (shapes from cloud/planet-land-2, planet-surfaces/worlds.ts and height.ts). Nothing here needs a liquid or ice.
+ */
+import { CELLS, direction, nodeAt, texelM } from './cube';
+import { REACH, basins, exposure, gather, lostCraterSlope, secondaries, stamp, type Crater, type CraterLaw, type Ground } from './craters';
+import { add, clamp, cross, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from './noise';
+import type { V3 } from '../light';
+
+/** What a sphere's land is made from; everything else follows. */
+export interface Land { seed: number; gravity: number; oldestGyr: number }
+export interface World extends Land { radiusM: number; law: CraterLaw; low: V3; basins: Crater[] }
+export function world(land: Land, radiusM: number): World {
+  const law = { g: land.gravity, mars: true, wear: 6, dmin: 6 };
+  return { ...land, radiusM, law, low: unit([0.25, -0.1, 0.95]), basins: basins(radiusM, exposure(land.oldestGyr), law, land.seed + 900) };
+}
+/** Bounds of the height, m: the shell in which a ray looks for the ground. */
+export const TOP_M = 23000, BOTTOM_M = -12000;
+
+/** What varies over tens of km and more. */
+const M = { h: 0, relief: 1, age: 2, sand: 3, rift: 4, low: 5 }, FIELDS = 6;
+
+const warp = (d: V3, f: number, a: number, s: number): V3 => {
+  const q = scale(d, f), o: V3 = [0, 0, 0];
+  for (let i = 0, k = 1; i < 3; i++, k *= 2) {
+    o[0] += noise(q[0] * k, q[1] * k, q[2] * k, s + i) / k;
+    o[1] += noise(q[0] * k + 31, q[1] * k, q[2] * k, s + 7 + i) / k;
+    o[2] += noise(q[0] * k, q[1] * k + 17, q[2] * k, s + 13 + i) / k;
+  }
+  return unit(add(d, scale(o, a)));
+};
+
+const bulgeAt = unit([-0.62, -0.75, 0.12]), east = unit(cross([0, 0, 1], bulgeAt)), north = cross(bulgeAt, east);
+/** East and north of the bulge's middle, height (m), radius (radians). */
+const SHIELDS = [[-0.46, 0.3, 15500, 0.088], [-0.05, -0.12, 11500, 0.062], [0.03, 0.05, 10500, 0.058], [0.12, 0.22, 11000, 0.064], [-0.1, 0.62, 5200, 0.12]]
+  .map(([x, y, height, radius]) => ({ at: unit(add(bulgeAt, add(scale(east, x!), scale(north, y!)))), height: height!, radius: radius! }));
+const riftPole = unit(cross(bulgeAt, unit(add(east, scale(north, -0.12))))), riftAhead = unit(cross(riftPole, bulgeAt));
+
+function macro(w: World, d: V3, o: Float64Array, i: number): void {
+  const s = w.seed, n = (f: number, seed: number) => noise(d[0] * f, d[1] * f, d[2] * f, s + seed);
+  const low = smooth(0.03, 0.17, dot(warp(d, 2.2, 0.16, s), w.low) - 0.12);           // old highlands and young lowlands
+  let h = mix(1800, -3900, low) + mix(500, 180, low) * fbm(d, 0.7, 1, 0.8, 0.02, s + 5, 0.01);
+  let age = exposure(mix(w.oldestGyr, w.oldestGyr - 0.6, low)), relief = mix(0.16, 0.02, low);
+  const bulge = Math.exp(-((Math.acos(clamp(dot(d, bulgeAt), -1, 1)) / 0.62) ** 2));
+  h += 5600 * bulge; age = mix(age, exposure(2.6), smooth(0.25, 0.7, bulge)); relief *= 1 - 0.8 * smooth(0.2, 0.7, bulge);
+  for (const v of SHIELDS) {
+    const t = Math.acos(clamp(dot(d, v.at), -1, 1)) / v.radius * (1 + 0.05 * n(20, 33));
+    if (t > 1.25) continue;
+    const cone = t < 1 ? v.height * (1 - t) ** 0.85 : 0, pit = v.height * (0.13 * smooth(0.17, 0.13, t) + 0.04 * smooth(0.09, 0.07, t));
+    h += Math.min(cone, v.height * 0.86 ** 0.85) - pit; age = mix(age, exposure(0.6), smooth(1.1, 0.95, t)); relief *= smooth(0.9, 1.2, t);
+  }
+  // One great rift, running away from the bulge along a gentle arc.
+  const along = Math.atan2(dot(d, riftAhead), dot(d, bulgeAt)), off = Math.asin(clamp(dot(d, riftPole), -1, 1)) + 0.016 * n(9, 55) + 0.008 * n(23, 56);
+  const half = 0.028 * smooth(0.3, 0.55, along) * smooth(1.32, 0.9, along) * (1 + 0.45 * noise(along * 9, 0.5, 0.5, s + 57));
+  const cut = half > 0.001 ? smooth(half + 0.0035, half - 0.0055, Math.abs(off) + 0.0032 * n(90, 65) + 0.0016 * Math.abs(n(260, 66))) : 0;
+  h -= 6800 * cut * smooth(0.3, 0.6, along); age = mix(age, exposure(0.7), cut);
+  relief = Math.max(relief, 0.55 * smooth(0, 0.2, cut) * smooth(1, 0.7, cut));
+  o[i] = h; o[i + M.relief] = relief; o[i + M.age] = age; o[i + M.rift] = cut; o[i + M.low] = low;
+  o[i + M.sand] = 0.9 * smooth(1.1, 2.1, 0.8 * n(9, 59) + 0.75 * n(34, 60) + 1.2 * cut);
+}
+
+/** Catmull-Rom weights. */
+const cubic = (t: number) => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
+
+/** Values on a rectangle of nodes of one level of a face. Every one depends on its own place only, not on the rectangle. */
+export interface Sheet {
+  x0: number; y0: number; nx: number; ny: number;
+  h: Float64Array;
+  /** Variance of the slopes too small for the texel; exposure of the ground; fresh rock thrown out; the fields of `macro`. */
+  lost: Float32Array; age: Float32Array; fresh: Float32Array; m: Float64Array;
+}
+export { FIELDS, M };
+
+const BLOCK = 9, COARSE = 8;
+export function sheet(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
+  const n = nx * ny, out: Sheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: new Float32Array(n), fresh: new Float32Array(n), m: new Float64Array(n * FIELDS) };
+  const R = w.radiusM, texel = texelM(R, level), at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y));
+  // What is smooth is read with cubics between every eighth node of the face, so that all rectangles read the same ones.
+  if (texel * CELLS > R / 160) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) macro(w, at(x0 + x, y0 + y), out.m, (y * nx + x) * FIELDS);
+  else {
+    const gx = Math.floor(x0 / COARSE) - 1, gy = Math.floor(y0 / COARSE) - 1, kx = Math.floor((x0 + nx - 1) / COARSE) + 3 - gx, ky = Math.floor((y0 + ny - 1) / COARSE) + 3 - gy, g = new Float64Array(kx * ky * FIELDS);
+    for (let y = 0; y < ky; y++) for (let x = 0; x < kx; x++) macro(w, at((gx + x) * COARSE, (gy + y) * COARSE), g, (y * kx + x) * FIELDS);
+    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+      const X = (x0 + x) / COARSE, Y = (y0 + y) / COARSE, a = Math.floor(X), b = Math.floor(Y), wx = cubic(X - a), wy = cubic(Y - b), o = (y * nx + x) * FIELDS;
+      for (let q = 0; q < 4; q++) for (let p = 0; p < 4; p++) {
+        const z = wx[p]! * wy[q]!, i = ((b - gy + q - 1) * kx + a - gx + p - 1) * FIELDS;
+        for (let k = 0; k < FIELDS; k++) out.m[o + k]! += z * g[i + k]!;
+      }
+      for (const k of [M.relief, M.age, M.sand, M.rift]) out.m[o + k] = Math.max(out.m[o + k]!, 0);
+    }
+  }
+  const reach = (x: number, y: number, wx: number, wy: number) => {
+    const c = scale(at(x + wx / 2, y + wy / 2), R);
+    let r = 0;
+    for (const [a, b] of [[0, 0], [wx, 0], [0, wy], [wx, wy]]) r = Math.max(r, len(add(scale(at(x + a!, y + b!), R), scale(c, -1))));
+    return { c, r: 1.02 * r };
+  };
+  const all = reach(x0, y0, nx - 1, ny - 1), near = (k: Crater, c: V3, r: number) => len(add(k.c, scale(c, -1))) < r + REACH * k.R;
+  const craters = w.basins.filter(k => near(k, all.c, all.r)), oldest = exposure(w.oldestGyr);
+  gather(all.c, all.r, R, oldest, w.law, w.seed + 901, 2 * texel, craters);
+  for (const k of [...craters]) secondaries(k, w.law, R, all.c, all.r, 2 * texel, craters);
+  // Largest first; equal ones by name, so that the order is the same whatever rectangle they were gathered for.
+  craters.sort((a, b) => b.R - a.R || a.id - b.id);
+  for (let by = 0; by < ny; by += BLOCK) for (let bx = 0; bx < nx; bx += BLOCK) {
+    const wx = Math.min(BLOCK, nx - bx), wy = Math.min(BLOCK, ny - by), c = reach(x0 + bx, y0 + by, wx - 1, wy - 1), some = craters.filter(k => near(k, c.c, c.r));
+    for (let y = by; y < by + wy; y++) for (let x = bx; x < bx + wx; x++) {
+      const i = y * nx + x, o = i * FIELDS, d = at(x0 + x, y0 + y), p = scale(d, R), age = out.m[o + M.age]!, rough = out.m[o + M.relief]!;
+      lost.v = 0;
+      const g: Ground = { h: 0, n1: age, fresh: 0, cover: [] };
+      for (const k of some) {
+        const a = p[0] - k.c[0], b = p[1] - k.c[1], e = p[2] - k.c[2], q = a * a + b * b + e * e;
+        if (q < REACH * REACH * k.R * k.R) stamp(k, Math.sqrt(q), [a, b, e], texel, g, age);
+      }
+      out.h[i] = out.m[o]! + g.h + ridges(p, 12000, 260 * Math.max(rough, 0.03), 0.9, texel, w.seed + 100, 40) + fbm(p, 40, 0.5 * (0.35 + rough), 0.8, texel, w.seed + 130, 0.01);
+      out.lost[i] = lost.v + lostCraterSlope(texel, g.n1, w.law);
+      out.age[i] = g.n1; out.fresh[i] = sat(g.fresh);
+    }
+  }
+  return out;
+}
+
+/** Substances of this world, by row of spectra.ts. */
+export const DRY = ['basalt', 'sandstone', 'dust', 'stained soil', 'dark sand', 'shale'] as const;
+export interface Matter { share: Float64Array; loose: number; cover: [number, number, number, number] }
+/** Share of a normal distribution below x. */
+const below = (x: number) => 1 / (1 + Math.exp(-1.7 * x));
+
+/** What lies at a place, from where it is in space, how steep the ground stands there and what has happened to it. */
+export function matter(w: World, d: V3, s: Sheet, i: number, tan: number, texel: number, out: Matter): void {
+  const o = i * FIELDS, m = s.m, h = s.h[i]!, seed = w.seed, n = (f: number, k: number) => noise(d[0] * f, d[1] * f, d[2] * f, seed + k), p = scale(d, w.radiusM);
+  // Rock shows where the ground is steeper than dust can lie, 30 degrees or so: the share of the slopes in the texel that are.
+  const spread = Math.sqrt(s.lost[i]! / 2 + 0.0016), wall = below((tan - 0.5) / spread), rift = m[o + M.rift]!, low = m[o + M.low]!, fresh = s.fresh[i]!;
+  const bare = Math.max(wall, 0.75 * fresh);
+  // Beds, by their height in the pile and not by plan: folded a little, of uneven thickness. Too thin to see, they are a mean.
+  const pile = h + 420 * n(14, 41) + 90 * n(90, 42), bed = (thick: number, k: number) => shown(2 * thick, texel * Math.max(tan, 0.02)) * noise(0.5, 0.5, pile / thick, seed + k);
+  const laid = sat(0.25 + 0.5 * smooth(0.02, 0.35, rift) + 0.25 * smooth(0.5, 1.5, n(5, 43)) + 0.3 * low - 0.25), hard = sat(0.5 + 0.35 * bed(900, 44) + 0.3 * bed(210, 45) + 0.25 * bed(38, 46));
+  // Dust: bright plains and dark ones swept by the wind, streaks behind what stands up, none where it slides off.
+  const field = n(1.7, 47) * 0.8 + n(4.1, 48) * 0.45 + n(13, 49) * 0.2 + 0.12 * fbm(p, 60e3, 1, 0.5, texel, seed + 50, 500);
+  const dust = sat(0.66 + 0.36 * field - 0.2 * low) * (1 - bare), sand = sat(m[o + M.sand]! * 1.1 + 0.35 * smooth(0.1, -0.9, field)) * (1 - bare) * (1 - 0.5 * dust);
+  const old = sat(0.3 + 0.5 * n(3.3, 51) + 0.2 * n(21, 52)) * smooth(1e-4, 4e-3, s.age[i]!), soil = Math.max(1 - bare - dust - sand, 0), fines = bare + dust + sand + soil;
+  const q = out.share;
+  q[0] = (bare * (1 - laid) + 0.55 * soil * (1 - old)) / fines;
+  q[1] = bare * laid * hard / fines;
+  q[2] = dust / fines;
+  q[3] = (soil * old + 0.1 * bare * laid) / fines;
+  q[4] = (sand + 0.45 * soil * (1 - old)) / fines;
+  q[5] = 0.9 * bare * laid * (1 - hard) / fines;
+  out.loose = sat(1 - bare);
+  // Counts from landers, Golombek and Rapp 1997: ground under rocks wider than D is k exp(-(1.79 + 0.152 / k) D). k grows about young craters and under walls.
+  const k = clamp(0.045 * Math.exp(0.5 * n(40, 53)) * (1 - 0.8 * dust) * (1 - 0.9 * sand) + 0.28 * fresh + 0.2 * wall * (1 - wall) * 4, 0.002, 0.4), over = (D: number) => k * Math.exp(-(1.79 + 0.152 / k) * D);
+  out.cover = [over(2), over(0.5) - over(2), over(0.125) - over(0.5), k - over(0.125)];
+}
