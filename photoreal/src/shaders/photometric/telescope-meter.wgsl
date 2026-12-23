@@ -56,7 +56,7 @@ fn pinholeMeter(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_inv
     let p = vec2i(corner+vec2u(i%w,i/w))-1;
     near[i] = vec3f(-1);
     if (all(p>=vec2i(0)) && all(p<vec2i(cfg.size))) {
-      near[i] = flux3(scene[u32(p.y)*cfg.stride+u32(p.x)].xyz);
+      near[i] = sceneFlux(vec2u(p));
     }
   }
   workgroupBarrier();
@@ -69,10 +69,15 @@ fn pinholeMeter(@builtin(global_invocation_id) id: vec3<u32>, @builtin(local_inv
       if (k==4u || v.x<0.) { continue; }
       value += (v-centre)*select(weights[1u-k%2u],vec3f(0),weights[0]<=vec3f(0));
     }
-    result[id.y*cfg.size.x+id.x] = vec4f(value,scene[id.y*cfg.stride+id.x].w);
+    setResult(id.y*cfg.size.x+id.x,value,id.y*cfg.stride+id.x);
     seen[lane] = max(value,vec3f(0));
   }
   workgroupBarrier();
+  meterSeen(lane,corner);
+}
+
+// Meter one group's finished pixels, held in `seen`.
+fn meterSeen(lane: u32, corner: vec2u) {
   if (lane<PH_W*PH_H/16u && all(corner<cfg.size)) {
     let cell = vec2u(lane%(PH_W/4u),lane/(PH_W/4u));
     let last = min(cfg.size-corner,vec2u(PH_W,PH_H))-1u;

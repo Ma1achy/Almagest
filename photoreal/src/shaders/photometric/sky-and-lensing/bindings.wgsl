@@ -1,4 +1,5 @@
 // #import ../splat-types.wgsl
+// #import ../packed-light.wgsl
 
 // Bind group 0 of the sky/compose pass: its two extra uniforms and every binding. Shared by all modules.
 
@@ -33,3 +34,17 @@ struct SkyLensExtraUniform {
 @group(0) @binding(12) var<storage, read> telescope_flux: array<vec4<f32>>;
 @group(0) @binding(14) var<storage, read> auto_exp_ro: array<f32>;
 @group(0) @binding(15) var<uniform> u_cam_opt: CameraOpticsUniform;
+
+// The raster's light and dust column at a pixel.
+fn raster_light(i: u32) -> vec4f {
+  if (!packs_light(obs)) { return fg_emission[i]; }
+  let pair = fg_emission[i>>1u];
+  let own = select(pair.xy,pair.zw,(i&1u)==1u);
+  return vec4f(unpack_light(bitcast<u32>(own.x)),own.y);
+}
+
+// One pixel of the telescope's image: a packed word on live frames.
+fn telescope_pixel(i: u32) -> vec4f {
+  if (packs_light(obs)) { return vec4f(unpack_light(bitcast<u32>(telescope_flux[i>>2u][i&3u])),0); }
+  return telescope_flux[i];
+}

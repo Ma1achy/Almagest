@@ -1,5 +1,7 @@
 import {
   telescopeKernels,
+  draftKernels,
+  deliveredFwhm,
   type Kernel,
   type OpticalGrid,
   integralImage,
@@ -11,6 +13,9 @@ import {
   pyramidTransferBuffers,
   type PyramidTransfer,
 } from './telescope-pyramid';
+import { cellKernel, seeingLevels, splitSharpKernel } from './telescope-split';
+import { bandCamera } from '../observe/telescope';
+import { computeCameraPixelScaleArcsec } from '../camera-optics';
 
 // The CPU half of a telescope plan: kernels, summed-area tables and
 // transfer spectra. It holds no GPU objects, so a worker can build it
@@ -23,10 +28,11 @@ export type TransferEntry = {
 };
 
 export type TransferPlan = {
-  // A smooth PSF is drawn on cells of this many pixels (1 = native grid).
-  decimate: number;
   // Live ACS uses the same transform size and scratch for both scales.
   wing?: { decimate: number; radius: number; fullRadius: number; transfer: Float32Array<ArrayBuffer> };
+  // The transfer below acts on cells of 2^levels pixels, reached by tent
+  // filters, and adds to a native 5x5 core if `cores` has one (telescope-split.ts).
+  split?: { levels: number; cores: number[][][] };
   // Multi-resolution anti-aliased pyramid for wide kernels (replaces wide partitioned FFT).
   pyramid?: PyramidTransfer;
   /** Per-layer pyramids when supplementary filter layers are active on a wide kernel. */
@@ -48,81 +54,17 @@ export type TransferLimits = { maxStorageBufferBindingSize?: number; maxBufferSi
 
 // Live frames may approximate the PSF where the display cannot tell. The
 // far wing beyond WING_EPSILON of the flux returns to the kernel, which is
-// renormalised, so every source keeps its flux. A PSF that cell averaging
-// changes by under SMOOTH_TOLERANCE of its peak, and that a shift of half a
-// cell changes by under SHIFT_TOLERANCE, is convolved on a coarser grid.
+// renormalised, so every source keeps its flux.
 // Readbacks and snapshots always build the exact plan.
 export const WING_EPSILON = 1e-4;
-export const SMOOTH_TOLERANCE = 2e-3;
-export const SHIFT_TOLERANCE = 1e-2;
+
+// RMS error of a split kernel relative to the kernel's own RMS.
+export const SPLIT_TOLERANCE = .035;
+// A wing on cells reaches no further than this many: one 1024 transform holds it.
+const CELL_REACH = 248;
 
 const unique = (kernels: Kernel[]) => [...new Set(kernels)];
 const total = (k: Kernel) => k.flux.reduce((a, v) => a + v, 0);
-
-// Three boxes of D+1 pixels on each axis approximate the blur of box
-// decimation followed by bilinear reconstruction. Bound the 2D change by
-// the sum of the row and column changes. Lines D/4 apart, from the centre
-// out: a feature thin across one axis is crossed by every line of the other.
-function smooth(k: Kernel, d: number) {
-  const r = k.radius, side = 2 * r + 1, h = d / 2, pad = 3 * h + 1, m = side + 2 * pad;
-  const peak = k.flux.reduce((a, v) => Math.max(a, v), 0);
-  const line = new Float64Array(m), a = new Float64Array(m), b = new Float64Array(m);
-  const every = Math.max(1, d / 4);
-  const change = (across: boolean, limit: number) => {
-    let worst = 0;
-    for (let i = 0; i <= 2 * Math.floor(r / every); i++) {
-      const l = r + every * (i % 2 ? (i + 1) / 2 : -i / 2);
-      for (let j = 0; j < side; j++) line[j + pad] = k.flux[across ? l * side + j : j * side + l]!;
-      let src = line, dst = a;
-      for (let pass = 0; pass < 3; pass++) {
-        let acc = 0;
-        for (let j = 0; j < h; j++) acc += src[j]!;
-        for (let j = 0; j < m; j++) {
-          if (j + h < m) acc += src[j + h]!;
-          if (j - h - 1 >= 0) acc -= src[j - h - 1]!;
-          dst[j] = acc / (d + 1);
-        }
-        src = dst;
-        dst = dst === a ? b : a;
-      }
-      for (let j = 0; j < m; j++) worst = Math.max(worst, Math.abs(line[j]! - src[j]!));
-      if (worst > limit) break;
-    }
-    return worst;
-  };
-  const limit = SMOOTH_TOLERANCE * peak;
-  const rows = change(true, limit);
-  return rows <= limit && rows + change(false, limit - rows) <= limit;
-}
-
-// The steepest step between adjacent pixels, relative to the peak. A cell
-// sum keeps a source's flux but not its position within the cell.
-function slope(k: Kernel) {
-  const side = 2 * k.radius + 1;
-  let peak = 0, step = 0;
-  for (let y = 0; y < side; y++)
-    for (let x = 0; x < side; x++) {
-      const v = k.flux[y * side + x]!;
-      peak = Math.max(peak, v);
-      if (x) step = Math.max(step, Math.abs(v - k.flux[y * side + x - 1]!));
-      if (y) step = Math.max(step, Math.abs(v - k.flux[(y - 1) * side + x]!));
-    }
-  return step / peak;
-}
-
-/** The largest cell size, at most 16, at which every kernel is smooth. */
-export function smoothDecimation(kernels: Kernel[]) {
-  const list = unique(kernels);
-  const slopes = list.map(slope);
-  const steepest = Math.max(...slopes);
-  // The kernels share a camera; the sharpest decides for all.
-  const sharpest = list[slopes.indexOf(steepest)]!;
-  for (const d of [16, 8, 4, 2]) {
-    if (sharpest.radius < 8 * d || steepest * d / 2 > SHIFT_TOLERANCE) continue;
-    if (smooth(sharpest, d)) return d;
-  }
-  return 1;
-}
 
 /** Flux moving from a source cell to the cell offset by (i,j): the pixel
  * offsets weighted by their cell overlap, so each kernel keeps its sum. */
@@ -262,31 +204,80 @@ export function transferSize(radius: number, width: number, height: number) {
   return n === 256 && work(512) < work(256) ? 512 : n;
 }
 
+// The shortest total work for a kernel no wider than half the transform.
+function cellTransferSize(radius: number, width: number, height: number) {
+  const work = (n: number) => {
+    const step = (n - 2 * radius) & ~3;
+    return step > 0 ? Math.ceil(width / step) * Math.ceil(height / step) * n * n * Math.log2(n) : Infinity;
+  };
+  return [256, 512, 1024].reduce((a, b) => work(b) < work(a) ? b : a);
+}
+
+const unit = (k: Kernel): Kernel => {
+  const sum = total(k);
+  return { radius: k.radius, flux: k.flux.map(v => v / sum) };
+};
+
+// A PSF many pixels wide is computed and applied on cells of two or more
+// pixels. Otherwise these are its native kernels.
+function splitPlan(grid: OpticalGrid, width: number, height: number, pupils: Map<string, Float32Array> | undefined, draft: boolean):
+  { kernels: Kernel[]; split?: TransferPlan['split'] } {
+  const { camera, survey, supplements = [] } = grid;
+  const scale = grid.pixelScaleArcsec ?? computeCameraPixelScaleArcsec(camera);
+  const waves = [...supplements.flatMap(f => f.wavelengths), ...survey.wavelengthsUm].filter(Boolean);
+  const narrowest = Math.min(...waves.map(um => deliveredFwhm(bandCamera(camera, survey.id, um), um))) / scale;
+  const build = draft ? draftKernels : (g: OpticalGrid, reach: number) => telescopeKernels(g, reach, pupils);
+  const levels = seeingLevels(narrowest);
+  if (levels) {
+    const cell = 2 ** levels;
+    const kernels = build({ ...grid, pixelScaleArcsec: scale * cell },
+      Math.min(CELL_REACH, Math.ceil(Math.max(width, height) / cell) - 1));
+    const trimmed = trimWings(kernels);
+    const map = new Map(unique(trimmed).map(k => [k, cellKernel(k, levels)]));
+    return { split: { levels, cores: [] as number[][][] }, kernels: trimmed.map(k => map.get(k)!) };
+  }
+  return { kernels: build(grid, Math.max(width, height) - 1) };
+}
+
+// The sharp case: 5x5 native taps over cells of two pixels, if that describes
+// every band.
+function splitSharp(kernels: Kernel[]) {
+  if (kernels[0]!.radius > 480) return;
+  const parts = new Map(unique(kernels).map(k => [k, splitSharpKernel(k)]));
+  const all = kernels.map(k => parts.get(k)!);
+  if (all.some(p => p.error > SPLIT_TOLERANCE)) return;
+  // Per layer and symmetry orbit, the weights of the three bands.
+  const cores = Array.from({ length: kernels.length / 3 }, (_, layer) =>
+    all[0]!.core.map((_, orbit) => [0, 1, 2].map(c => all[3 * layer + c]!.core[orbit]!)));
+  return { split: { levels: 1, cores }, kernels: all.map(p => p.coarse) };
+}
+
 export function buildTransferPlan(grid: OpticalGrid, width: number, height: number,
-  _limits: TransferLimits, pupils?: Map<string, Float32Array>, approximate: boolean | number = false): TransferPlan {
+  _limits: TransferLimits, pupils?: Map<string, Float32Array>, approximate = false, draft = false): TransferPlan {
   const { camera } = grid;
   const layers = grid.supplements?.length ?? 0;
-  const rawKernels = grid.bypass ? [] : telescopeKernels(grid, Math.max(width, height) - 1, pupils);
+  const first: ReturnType<typeof splitPlan> = grid.bypass ? { kernels: [] }
+    : approximate ? splitPlan(grid, width, height, pupils, draft)
+    : { kernels: telescopeKernels(grid, Math.max(width, height) - 1, pupils) };
+  const rawKernels = first.kernels;
   let kernels = rawKernels;
-  let decimate = 1;
+  let split = first.split;
   // The ideal 3x3 transfer is exact and cheap: never approximate it.
-  if (approximate && kernels.length && kernels[0]!.radius > 1) {
-    // A number fixes the cell size (tests).
-    decimate = typeof approximate === 'number' ? approximate : smoothDecimation(kernels);
-    if (decimate > 1) {
-      const coarse = new Map(unique(kernels).map(k => [k, coarseKernel(k, decimate)]));
-      kernels = kernels.map(k => coarse.get(k)!);
-      width = Math.ceil(width / decimate);
-      height = Math.ceil(height / decimate);
-    }
+  if (approximate && !split && kernels.length && kernels[0]!.radius > 1) {
     kernels = trimWings(kernels);
+    const sharp = splitSharp(kernels);
+    if (sharp) ({ split, kernels } = sharp);
+  }
+  if (split) {
+    width = Math.ceil(width / 2 ** split.levels);
+    height = Math.ceil(height / 2 ** split.levels);
   }
   // Keep the full kernel's edge integral for both source planes. Restrict
   // the split to one live layer with two non-partitioned 512 transforms.
   const normalisation = kernels;
   let wing: TransferPlan['wing'];
   const fullRadius = kernels[0]?.radius ?? 0;
-  if (approximate === true && camera.presetId === 'hst_acs' && !layers && decimate === 1 &&
+  if (approximate && !split && camera.presetId === 'hst_acs' && !layers &&
       fullRadius > 256 && fullRadius <= 512) {
     const d = 4, radius = 120, n = transformSize(radius);
     const area = (n/2+1)*n*2;
@@ -304,15 +295,11 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
   // transform only in how the outermost pixels keep their flux.
   // The direct pass overwrites the result, so only a single-layer live
   // plan takes this route; supplementary layers accumulate in transforms.
-  const direct = kernels.length > 0 && kernels[0]!.radius === 1 &&
-    (camera.virtualCamera || (!!approximate && !layers && kernels.every(symmetric3x3)));
+  const direct = !split && kernels.length > 0 && kernels[0]!.radius === 1 &&
+    (camera.virtualCamera || (approximate && !layers && kernels.every(symmetric3x3)));
   const r = grid.bypass || direct ? 0 : kernels[0]!.radius;
-  const n = transferSize(r, width, height);
-  // Smooth decimated kernels just beyond the quarter-line threshold
-  // still fit one transfer per band. Trade a shorter valid span for
-  // avoiding all the shifted spectra and their accumulator.
-  const compact = decimate > 1 && !layers && r > n / 4 && 3*r <= n;
-  const wide = r > n / 4 && !compact;
+  const n = split ? cellTransferSize(r, width, height) : transferSize(r, width, height);
+  const wide = !split && r > n / 4;
   const usePyramid = !grid.bypass && !direct && rawKernels.length >= 3 && wide;
   if (usePyramid) {
     const pyramidLayers: PyramidTransfer[] = [];
@@ -321,7 +308,6 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
     }
     const primary = pyramidLayers[layers]!;
     return {
-      decimate: 1,
       pyramid: primary,
       pyramidLayers: layers > 0 ? pyramidLayers : undefined,
       r: primary.fullRadius,
@@ -352,11 +338,11 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
     const spectra = new Float32Array((3 * bytes) / 4);
     for (let c = 0; c < 3; c++) {
       const kernel = kernels[3 * layer + c]!;
-      tables.set(integralImage(normalisation[3 * layer + c]!), c * side * side);
-      for (const block of kernelBlocks(kernel, width, height, n, compact))
+      tables.set(integralImage(split ? unit(kernel) : normalisation[3 * layer + c]!), c * side * side);
+      for (const block of kernelBlocks(kernel, width, height, n, !!split))
         spectra.set(block.otf, (c * bytes) / 4);
     }
-    const sums = decimate > 1 && width*height < side*side
+    const sums = split && width*height < side*side
       ? edgeMasses(tables, fullRadius, width, height) : tables;
     const entry: TransferEntry = {
       sums,
@@ -367,7 +353,7 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
     sum += entry.sums.byteLength + entry.groups.reduce((s, g) => s + g.packed.byteLength, 0);
     slots[layer]!.push(index);
   }
-  return { decimate, wing, r, n, wide: false, step, layers, pinhole, slots, entries, bytes: sum + (wing?.transfer.byteLength ?? 0) };
+  return { split, wing, r, n, wide: false, step, layers, pinhole, slots, entries, bytes: sum + (wing?.transfer.byteLength ?? 0) };
 }
 
 /** Buffers to transfer from a worker without copying. */
