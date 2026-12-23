@@ -4,7 +4,7 @@
  * GPU reads them (layout.ts). The worker and the twin share it.
  */
 import { unsound } from './sound';
-import { VT_LEVEL_BIAS, vtCellSize } from './lattice';
+import { VT_LEVEL_BIAS, VT_LEVEL_MAX, vtCellSize } from './lattice';
 import {
   VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_SYSTEM_FLOATS, VtNodeWord, VtSystemFloat,
   packLevelParent, packSlotWord,
@@ -63,6 +63,13 @@ export class VtTree {
     const hi = d.aabbHi.map(x => Math.ceil(x / e)) as [number, number, number];
     const dims = [0, 1, 2].map(i => Math.max(1, hi[i]! - lo[i]!)) as [number, number, number];
     const first = this.count;
+    // The whole numbers of a walk: a wrong root node, grid or level sends it round without an end.
+    const whole = (x: number, lo: number, hi: number) => Number.isInteger(x) && x >= lo && x <= hi, I = 2 ** 31 - 1;
+    const wrong = !whole(d.rootLevel, 1 - VT_LEVEL_BIAS, VT_LEVEL_MAX) ? `root level is ${d.rootLevel}`
+      : !whole(d.maxLevel, 1 - VT_LEVEL_BIAS, VT_LEVEL_MAX) ? `finest level is ${d.maxLevel}`
+      : ![0, 1, 2].every(i => d.aabbLo[i]! < d.aabbHi[i]! && whole(lo[i]!, -I, I) && whole(hi[i]!, -I, I)) ? `box is ${d.aabbLo.join(', ')} to ${d.aabbHi.join(', ')}`
+      : first + dims[0] * dims[1] * dims[2] >= VT_NO_PARENT ? `root grid is ${dims.join(' by ')} from node ${first}` : '';
+    if (wrong) throw new RangeError(`vt: galaxy ${this.systems.length} refused, its ${wrong}`);
     this.grow(first + dims[0] * dims[1] * dims[2]);
     for (let z = 0; z < dims[2]; z++) for (let y = 0; y < dims[1]; y++) for (let x = 0; x < dims[0]; x++) {
       this.init(this.count++, d.rootLevel, lo[0] + x, lo[1] + y, lo[2] + z, VT_NO_PARENT);
