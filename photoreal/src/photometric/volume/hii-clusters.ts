@@ -97,8 +97,12 @@ const escaping = (ageMyr: number) => 0.1 + 0.5 / (1 + (3.2 / Math.max(ageMyr, 0.
 /** ... and those it leaks to the diffuse gas around. */
 export const leakedPhotons = (c: { q: number; ageMyr: number }) => leftByDust(c.q) * escaping(c.ageMyr);
 
-/** Share of a region's volume its ionised gas fills: 0.01-0.1 (Kennicutt 1984 [M, recalled]). Its local density is so much above the rms one. */
-const FILLING = 0.03;
+/**
+ * Share of a region's volume its ionised gas fills: 0.01-0.1 (Kennicutt 1984 [M, recalled], giant regions). Its local
+ * density is so much above the rms one. The top of that range suits near ones best: [O III]/H-alpha of M16 comes out 0.31
+ * (measured 0.28 in a slit), of M20 0.08 (0.21), of Orion 0.14 (1.34); at 0.03 they were 0.19, 0.04 and 0.08.
+ */
+const FILLING = 0.1;
 /**
  * A region's own [O III] and [N II] light over H-alpha, against the reference region behind the band tables (2 Myr, solar
  * metals, log U of 1e50 photons/s in 10 cm^-3). Same photoionisation grid (Byler+2017), read at this region's age, metals
