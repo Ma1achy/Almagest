@@ -249,3 +249,74 @@ Each step can land alone. Owner systems in brackets.
 11. **Pages by direction** [closure pages]: pixel age, one an octave, kept while the observer stands.
 
 1 to 3 are independent. 4 needs none of them. 6 before 8. 5, 7 and 9 each need 4.
+
+## 6. Prototype and tests
+
+**In the engine** (behind `CameraState.aim`; without it nothing changes): `cameraFrame` puts the origin on the target, `aimCamera` turns to it. No shader changed. Also fixed on the way: the march key's missing residues; and, in merging the two branches, closure pages, which march with their own camera and now carry their own origin (`DvAcc.at`).
+
+| Test | Result (MEASURED) |
+|---|---|
+| `tests/unit/endless-zoom.test.ts`: four targets, 90 degrees to 1e-16 rad, the shader's sums in f32 | under 0.01 px; without the aim over 1 px at 1e-5 rad and over 100 px at 1e-7 |
+| `tests/aim.spec.ts`: the real `m_aim` and dust noise on the software GPU, a target 8 kpc off, pictures 1 to 0.02 pc wide, against the f64 field | worst error of the finest grain 1.6e-5, 3.1e-6, 2.2e-6; from the camera's origin 0.17 to 0.20 |
+| `precision.py`, `test_zoom.py` | table in 3.1; 13 tests pass |
+| all unit tests | 1209 passed, 3 skipped. The browser tests other than the two on noise and origin were not run here |
+
+**On the CPU reference**, with the renderer's own shader text:
+
+- *Near and far agree* (`near_far.py`). One filament, a slab 2 pc deep, from 455.7 pc and from 100 pc at the same size on screen: mean light within 0.6 %, 0.0 % and 0.2 % in three bands, contrast within 0.6 %, correlation 0.9988 to 0.9996. The median pixel differs by 0.3 %; the rest is scatter of the rays. A first try compared the whole depth and failed, rightly: what lies 75 pc behind the lock is smaller from 20 pc off. That is perspective.
+- *Light is kept* (`light.py`). Within any octave the total of gas and stars in a fixed patch changes by at most 0.94 % (nebula) and 0.81 % (planet's sky), while the share drawn as stars goes from 12 to 99 %.
+- *A star's hand-over* from point to disc keeps its light to 0.6 % (tested).
+- *Nothing pops* (`jumps.py`, steps of 2.9 % in field, 24 an octave, each picture against the last one enlarged). First zoom, night sky to 1e-4 rad: a shown pixel changes by 0.0023 on average (of white), at most 0.012. From there to the flare: 0.0001, at most 0.005, at the change of filter, where mean light moves by 15 %. That is the instrument, not a pop. Second zoom: at most 0.009; mean light changes at once only where the star leaves the picture. Third: at most 0.012. The films' own exposure stops down at once and opens slowly.
+
+**What the zoom exposed in the borrowed models.** Seen from 40 radii, one-world's planet had lost its continent and its air was noise. Four causes, each a distance rule, each fixed in `shots/one-world-far.patch`: a ray stepped over land by its footprint and took the sea behind it; the march ended at 1.0005 times the distance, 127 km under the ground; air steps were held short only near the camera; ground and air were sampled on different rays of one pixel, tens of kilometres apart in depth on a slope. A fifth is in its data: from land level 5 on, sea-floor relief reaches above the water (`sea_floor.py`). None shows in a picture from low orbit. **Any object model should be drawn from far away through a narrow lens as part of its tests.**
+
+## 7. Cost at 3024 x 1890
+
+**Counts, not timings.** Steps are from the CPU reference; the engine's march uses bricks and closed-form columns and takes fewer. Gas at half resolution: 1.43 M rays. Page of the octave: once an octave, not once a frame.
+
+| Stage | Field, rad | Rays for gas | Steps a ray | Stars kept (made) | Other |
+|---|---|---|---|---|---|
+| night sky | 1.2 | 1.43 M | 337 | 58,000 | 48 region maps |
+| nebula | 0.3 to 0.04 | 1.43 M | 370 to 390 | 30,000 | 7 maps |
+| ridge, wisps | 0.04 to 1e-3 | 1.43 M + 8,700 in front | 370, after 71 in front that are marched for 8,700 rays only | 15,000 to 350 (68,000) | |
+| below the gas's floor | under 2e-5 | **648** (9 x 9 x 8) | 440 | under 100 | the rest of the frame is the target's |
+| star's face, corona | 1e-9 to 1e-11 | 648 | | | surface and marched corona at half size; up to some 2,000 loop threads |
+| flare | 1e-11 to 7e-13 | 648 | | | 11,000 threads |
+| planet, whole | 4e-10 to 1e-10 | 648 | | | 10 to 90 march steps a pixel, 31 cloud reads, 1 to 3 land steps, 2 to 4 M sea samples |
+| planet, coast | 1e-12 | 648 | | | 53 steps, 6 to 8 land steps |
+| spiral, whole | 0.012 | 1.43 M | 66 | 90,000 | |
+| its arm | 6e-3 to 7e-4 | 1.43 M | 158 to 222 | 85,000 to 17,000 | up to 45 maps |
+
+- **A narrow view is cheaper.** Below 2e-5 rad the gas needs a thousandth of the rays of the wide sky, and the frame's budget goes to the target. In between it is 16 % cheaper here (71 of 440 steps shared); in the galactic plane more, as more lies in front.
+- *Memory.* A page in the closure pages' format (four slices of 12 bytes) at half resolution is 69 MB. Three are held: shown, next, one being made. Star lists: 28 bytes a star, 6 MB an octave at the most crowded (227,000 over twice the page).
+- *Made ahead.* At one octave a second, one page a second: 24,000 rays a frame at 60 fps, 1.7 % of a full march. At 4 octaves a second it is 7 %. Stars for the next octave: 28,000 to 43,000 cells opened, 60,000 to 75,000 stars made; on one CPU core here that took seconds, so the worker must start them two octaves ahead or keep cells between octaves (most are the same).
+- *The worst moment* is not the narrowest one. It is the nebula at 0.3 to 0.04 rad: every ray is long, seven or more maps are in view, and the star list turns over fastest. Second is the whole planet with its clouds.
+- CPU time here, four shared cores: 1 to 9 minutes for a page of sky, 2 to 10 for a star, about 2 for a planet.
+
+## 8. What still breaks
+
+In the engine:
+
+1. Only the march has the target's origin. Stars, sky layers and lensing still use f32 directions: they shake below 1e-6 rad and are lost below 1e-7. Nothing in the interface sets `aim` yet.
+2. Dust still goes smooth below a few parsecs, because of the step (2.1). So a zoom in the live app will show *blur*, correctly placed, until step 2 of section 5 is done.
+3. Things between the camera and the target get the target's footprint, so they are too soft.
+4. One origin serves the whole ray. Fine structure far from the target, along the same ray, is good to 6e-8 of its distance from it.
+5. Closure pages are off for an aimed camera inside a galaxy, so motion there costs a full march.
+6. None of it has been run on a real GPU. The aimed path adds no work in the shaders.
+
+In the reference and the films:
+
+1. A cluster's core is a smooth blue ball, not stars: one-world's known fault, plain to see at 5 degrees.
+2. The nebula has no structure finer than 0.01 pc, though real fronts go to about 100 au. Two decades of zoom, 1e-4 to 1e-6 rad, show little.
+3. The filter changes to 17.1 nm at the star's face. Interstellar gas would block that light over 381 pc, and the picture says so. A flare in visible light would be ribbons only.
+4. The star is one-off: the Sun's model at 0.97 solar masses with a flare set going. Its spots, flare and turn do not follow from its address. The planet is the home world's twin: it should be made from the seed of 14.468.-227.-9.8.
+5. Time stands still. Orbit, spin, light delay and tracking are design only.
+6. In the third zoom the neighbour is our own galaxy's record seen from 3.1 Mpc, at 48 degrees above its disc, with no redshift and no galaxies behind it.
+7. "Home" is one-world's Earth-like planet in its own seeded galaxy, so this is not the real sky from Earth. It has no ground, air or horizon in it.
+8. The telescope beside each view is a perfect 39 m mirror in green light, without noise; photon noise and seeing are in `optics.py` and `frames.py` but not in the films.
+9. Pages above are one ray a texel: thin fronts show scatter, smoothed below the finest grain.
+10. Glare is measured in picture widths, as a camera's is not: it should be an angle set by the optics. So a point star keeps its size on screen, which reads well but is a choice.
+
+## 9. Choices made
+
+The merge took the commit both branches had started from as its base. The films are 1280 x 720; stills are 1600 x 900 or more. The black point of the prints takes off half of the darkest sky; the linear files do not. Exposure is smoothed over about two octaves. The films run 2.4 times faster while the target is a lone point. No quotation, code or picture of anyone else is used.

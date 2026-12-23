@@ -44,7 +44,8 @@ class Optics(unittest.TestCase):
 
 
 class Pace(unittest.TestCase):
-    def test_steady_in_log(self): f = F.pace(F.Nebula, 400); d = -np.diff(np.log(f)); self.assertTrue((d >= -1e-12).all()); self.assertLess(d.max() / np.median(d), 1.05); self.assertAlmostEqual(f[-1] / F.Nebula.end, 1, places=6)
+    def test_steady_in_log(self):
+        for z in F.ZOOMS.values(): f = F.pace(z, 400); d = -np.diff(np.log(f)); self.assertTrue((d >= -1e-12).all()); self.assertLess(d.max() / np.median(d[d > 0]), 2.6); self.assertLess(np.abs(np.diff(d)).max() / d.max(), .25); self.assertAlmostEqual(f[-1] / z.end, 1, places=6)
 
 
 if __name__ == '__main__': unittest.main()
