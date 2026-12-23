@@ -116,5 +116,5 @@ if __name__ == '__main__':
     out, a, b = sys.argv[1:4]; v, star, dx = young_star(a, b); q = v[:3].sum((1, 2, 3)); print('line shares', (q / q.sum()).round(3))
     v[3] = 0  # the parent cloud's dust is the engine's own; a second copy here would count it twice
     v = lift(v); print('light taken off as haze', (1 - v[:3].sum((1, 2, 3)) / q).round(3))
-    w, at = crop(v, star); lost = 1 - w[:3].sum((1, 2, 3)) / q; head, size = write(out, w, dict(name='young-star', star=at, cellPc=dx * 100 / 206265, lines=(q / q.sum()).round(4).tolist()))
+    w, at = crop(v, star); lost = 1 - w[:3].sum((1, 2, 3)) / q; head, size = write(out, w, dict(name='young-star', spectrum='shock', star=at, cellPc=dx * 100 / 206265, lines=(q / q.sum()).round(4).tolist()))
     n = np.prod(head['dims']); print('box', head['dims'], 'star', at, 'lost by the crop', lost.round(5), 'blocks filled %.2f' % (head['filled'][0] / (n / 512)), 'file %.2f MB' % (size / 1e6), 'texture %.1f MB' % (n * 4 * 8 / 7 / 1e6), 'points', len(head['points']))
