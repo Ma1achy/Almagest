@@ -29,7 +29,7 @@ export function darkSettings(o: DarkObs) {
   const mix = Math.min(1, Math.max(0, o.darkMatterMix ?? .5)), quantity = o.darkMatterQuantity ?? 'column', squared = quantity === 'squared';
   const [low, high] = squared ? SQUARED_RANGE : DARK_RANGES[o.darkMatterRange ?? 'galaxy'];
   return { mix, quantity, squared, web: o.darkMatterRange === 'web' && quantity === 'column', low, high, light: Math.min(1, 2*(1-mix)), // Dark matter steps back a little while light is in full, and the legend's bar with it.
-    dark: mix*(1.3-.3*mix), gas: o.darkMatterGas === false ? 0 : 1,
+    dark: mix*(1.88-.88*mix), gas: o.darkMatterGas === false ? 0 : 1,
     legend: o.darkMatterLegend !== false && mix > 0 };
 }
 export const darkOnly = (o: DarkObs) => !!o.darkMatter && (o.darkMatterMix ?? .5) >= 1;
@@ -95,7 +95,7 @@ export function drawLegend(size: readonly [number, number], k: number, s: Return
   const x0 = 4, y0 = 46, width = 240, height = 12;
   g.shadowBlur = 0;
   for (let i = 0; i < width*2; i++) {
-    const c = (s.quantity === 'contrast' ? contrastRamp : darkRamp)(i/(width*2-1)).map(v => Math.round(255*v*s.dark));
+    const t = i/(width*2-1), c = (s.quantity === 'contrast' ? contrastRamp(t).map(v => v*s.dark) : darkRamp(t*s.dark)).map(v => Math.round(255*v));
     g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
     g.fillRect(x0+i/2, y0, .75, height);
   }

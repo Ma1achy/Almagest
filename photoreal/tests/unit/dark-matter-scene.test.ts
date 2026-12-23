@@ -100,7 +100,7 @@ describe('look', () => {
   });
   it('has fixed ranges and is off by default', () => {
     expect(darkOnly({})).toBe(false);
-    expect(darkSettings({ darkMatter: true })).toMatchObject({ low: .3, high: 3000, light: 1, dark: expect.closeTo(.575, 6) });
+    expect(darkSettings({ darkMatter: true })).toMatchObject({ low: .3, high: 3000, light: 1, dark: expect.closeTo(.72, 6) });
     expect(darkSettings({ darkMatterMix: 0 })).toMatchObject({ light: 1, dark: 0 });
     expect(darkSettings({ darkMatterMix: 1 })).toMatchObject({ light: 0, dark: 1 });
   });

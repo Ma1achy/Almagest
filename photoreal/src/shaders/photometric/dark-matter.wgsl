@@ -178,16 +178,17 @@ fn fs_tone(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   var c = textureLoad(columns,vec2i(pos.xy),0).xyz;
   // Broad bodies and the web come from a smaller target, whose pixels are far finer than they are.
   c += textureSampleLevel(web,smooth_sampler,pos.xy/view.slab.w/vec2f(textureDimensions(web)),0.).xyz;
-  var rgb = textureSampleLevel(ramp,smooth_sampler,vec2f((level(c.x)*1023.+.5)/1024.,1./6.),0.).rgb;
+  var rgb = textureSampleLevel(ramp,smooth_sampler,vec2f((level(c.x)*view.tone.z*1023.+.5)/1024.,1./6.),0.).rgb;
   if (view.size.w == 2.) {
     // Change from the smooth halo, half to one and a half times; it fades where the halo itself ends.
     let u = clamp(c.x/max(c.z,1e-6)-1.,-.5,.5)*smoothstep(.1,.6,c.z);
-    rgb = textureSampleLevel(ramp,smooth_sampler,vec2f(((u+.5)*1023.+.5)/1024.,5./6.),0.).rgb;
+    rgb = textureSampleLevel(ramp,smooth_sampler,vec2f(((u+.5)*1023.+.5)/1024.,5./6.),0.).rgb*view.tone.z;
   }
   // Hot gas, where asked for, covers it in amber where it is dense.
   let heat = level(5.*c.y);
-  rgb = mix(rgb,textureSampleLevel(ramp,smooth_sampler,vec2f((heat*1023.+.5)/1024.,.5),0.).rgb,view.tone.w*.62*smoothstep(.55,.95,heat));
-  return vec4f(saturate(rgb*view.tone.z+select(0.,grain(pos.xy),c.x>0.)),1.);
+  // Under full light the view steps down its own ramp, so it darkens without turning grey.
+  rgb = mix(rgb,textureSampleLevel(ramp,smooth_sampler,vec2f((heat*1023.+.5)/1024.,.5),0.).rgb,view.tone.w*view.tone.z*.62*smoothstep(.55,.95,heat));
+  return vec4f(saturate(rgb+select(0.,grain(pos.xy),c.x>0.)),1.);
 }
 
 @fragment
