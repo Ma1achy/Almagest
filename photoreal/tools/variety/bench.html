@@ -6,6 +6,7 @@
 <script type="module">
 import { lab } from './lab.js';
 // The renderer marches at half the screen's resolution: 3024 x 1890 is 1512 x 945 rays a frame.
+const WARM = new URLSearchParams(location.search).has("quick") ? 0 : 20;
 const W = 1512, H = 945, FRAMES = +(new URLSearchParams(location.search).get('frames') ?? 200), state = document.querySelector('#state'), out = document.querySelector('#out');
 const row = (cells, tag = 'td') => { const r = out.insertRow(); for (const [text, cls] of cells) { const c = document.createElement(tag); c.textContent = text; if (cls) c.className = cls; r.append(c); } };
 try {
@@ -26,7 +27,7 @@ try {
     const ax = L.axes(o.view, o.roll), D = sc.far * radiusPc / PC, eye = o.centre.map((c, i) => c - D * o.view[i]), focal = px * sc.far, view = { eye, ...ax, focal, w: W, h: H, far: 2 * D + 20 * o.reachPc / PC, globules: o.globules && { first: o.globules.first, rows: Float32Array.from(o.globules.rows) } };
     // The same frame looking away: what the rays cost without the object.
     const away = { ...view, fwd: ax.fwd.map(x => -x) }, ms = [], miss = [];
-    for (let k = 0; k < 20 + FRAMES; k++) { const a = await frame(view, k), b = await frame(away, k); if (k >= 20) { ms.push(a); miss.push(b); } }
+    for (let k = 0; k < WARM + FRAMES; k++) { const a = await frame(view, k), b = await frame(away, k); if (k >= WARM) { ms.push(a); miss.push(b); } }
     d.queue.submit([(() => { const e = d.createCommandEncoder(); e.clearBuffer(to); return e.finish(); })()]); await frame(view, 0);
     const a = new Float32Array(await L.read(to, 32 * W * H)), reads = []; for (let i = 5; i < a.length; i += 8) if (a[i] > 0) reads.push(a[i]); reads.sort((x, y) => x - y);
     const full = median(ms), idle = median(miss), r = { label, ms: +full.toFixed(3), idle: +idle.toFixed(3), object: +(full - idle).toFixed(3), target, reads: +(reads.reduce((s, x) => s + x, 0) / reads.length).toFixed(1), p95: reads[Math.floor(0.95 * reads.length)], covered: +(reads.length / W / H).toFixed(3) };

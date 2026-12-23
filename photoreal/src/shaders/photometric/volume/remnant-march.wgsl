@@ -114,8 +114,11 @@ fn rm_piece(o: ptr<function, RmSum>, e: RmSide, A: RmKnot, B: RmKnot, t0: f32, t
   let area = min(len, 8.0 * (abs(A.f - B.f) + 3.0 * w)) / (A.r * B.r);
   let v = area * vec2f(rm_layer(A.f + e.lag, B.f + e.lag, w), rm_layer(A.f, B.f, w));
   if (v.x + v.y <= 1e-9) { return; }
-  // The light of the place where the ray meets the front, or comes nearest to it.
-  let q = select(select(1.0, 0.0, abs(A.f) < abs(B.f)), clamp(A.f / (A.f - B.f), 0.0, 1.0), A.f * B.f < 0.0);
+  // The light of the place where the ray meets the front ([O III]) or the hydrogen behind it, whichever this piece holds more of.
+  let at = select(0.0, -e.lag, v.x > v.y);
+  let a = A.f - at;
+  let b = B.f - at;
+  let q = select(select(1.0, 0.0, abs(a) < abs(b)), clamp(a / (a - b), 0.0, 1.0), a * b < 0.0);
   let t = mix(t0, t1, q);
   let lean = max(abs(A.f - B.f) / max(len, 1e-9), 0.08);
   let R0 = vt_tables[e.row].x;

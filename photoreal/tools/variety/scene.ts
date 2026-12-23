@@ -106,7 +106,7 @@ function benchObjects() {
   const one = shellObject(40), c = one.centre, all = ids.map((_, i) => objects.get(ids[i]!)!.reduce((a, b) => b.ha > a.ha ? b : a)).slice(0, 30), R = one.reachPc / 2;
   const ax = [0, 1, 2].map(k => one.view[k === 0 ? 2 : k - 1]!), many = { ...one, id: 'thirty', own: 30, reachPc: 6 * R, facts: { ...one.facts, id: 'thirty' },
     prims: placeShells(all.map((s, i) => { const v = one.view, r = [ax[1]! * v[2]! - ax[2]! * v[1]!, ax[2]! * v[0]! - ax[0]! * v[2]!, ax[0]! * v[1]! - ax[1]! * v[0]!], l = Math.hypot(...r), a = r.map(x => x / l), b = [v[1]! * a[2]! - v[2]! * a[1]!, v[2]! * a[0]! - v[0]! * a[2]!, v[0]! * a[1]! - v[1]! * a[0]!];
-      return { ...s, radiusPc: 0.8 * R, centre: c.map((x, k) => x + (a[k]! * (i % 6 - 2.5) + b[k]! * (Math.floor(i / 6) - 2)) * 2.2 * R / pc) as V3 }; }), () => 128) };
+      return { ...s, radiusPc: 0.8 * R, centre: c.map((x, k) => x + (a[k]! * (i % 6 - 2.5) + b[k]! * (Math.floor(i / 6) - 2)) * 2.2 * R / pc) as V3 }; }), () => 256) };
   let nebula = 0; while (!globuleRows(pn!.ids[pnOrder[nebula]!]!, [0, 0, 30], 1e-5) || pn!.data[pnOrder[nebula]! * PN_FLOATS + 3]! < 0.3) nebula++;
   return [one, many, pnObject(nebula)];
 }

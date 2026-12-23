@@ -17,7 +17,7 @@ struct RbJob {
 @group(0) @binding(1) var<storage, read_write> work: array<f32>;
 @group(0) @binding(2) var<storage, read_write> cells: array<u32>;
 // Table row 0 of the shell; then what the passes hand on.
-@group(0) @binding(3) var<storage, read_write> state: array<vec4f, 3>;
+@group(0) @binding(3) var<storage, read_write> state: array<vec4f, 4>;
 
 const RB_OLD: u32 = 0u;
 const RB_BALMER: u32 = 1u;
@@ -63,7 +63,7 @@ fn rb_wrap(p: vec2i, n: i32) -> vec2u {
 fn rb_plane(k: u32) -> u32 { return k * job.m * job.m; }
 fn rb_rows() -> u32 { return rb_plane(6u); }
 fn rb_shape_at(l: u32) -> u32 {
-  var o = rb_rows() + 8u * job.shape;
+  var o = rb_rows() + 16u * job.shape;
   for (var i = 0u; i < l; i++) { o += (job.shape >> i) * (job.shape >> i); }
   return o;
 }
@@ -582,13 +582,17 @@ fn rb_light(@builtin(global_invocation_id) id: vec3u) {
   let s = rb_shine(rb_dir(id.xy, job.n), true);
   for (var c = 0u; c < 4u; c++) { work[rb_light_at(0u) + t + c] = s.l[c]; work[rb_strands() + t + c] = s.s[c]; }
 }
-// Light of texel t of level 0 with its strands as wide as a texel, over the plain sheet's. Twin of rm_light.
-fn rb_lit(t: u32) -> vec4f {
-  let o = rb_light_at(0u) + 4u * t;
+// How strongly the strands of texel t shine, drawn `wide` texels in half width.
+fn rb_strand(t: u32, wide: f32) -> vec2f {
   let q = rb_strands() + 4u * t;
-  let w = 0.75 * 3.5449077 / f32(job.n);
+  let w = wide * 3.5449077 / f32(job.n);
   let s = vec2f(work[q], work[q + 2u]);
-  let g = 0.39894228 / w * exp(-0.5 * min(s * s / (w * w), vec2f(80.0))) * vec2f(work[q + 1u], work[q + 3u]);
+  return 0.39894228 / w * exp(-0.5 * min(s * s / (w * w), vec2f(80.0))) * vec2f(work[q + 1u], work[q + 3u]);
+}
+// Light of texel t of level 0 with its strands. Twin of rm_light.
+fn rb_lit(t: u32, wide: f32) -> vec4f {
+  let o = rb_light_at(0u) + 4u * t;
+  let g = rb_strand(t, wide);
   return vec4f(work[o], work[o + 1u], work[o + 2u], work[o + 3u]) * vec4f(1.0 + g.x + 0.5 * g.y, 1.0 + 0.4 * g.x + g.y, vec2f(1.0 + 1.1 * g.x + 0.35 * g.y));
 }
 @compute @workgroup_size(16)
@@ -623,28 +627,44 @@ fn rb_mean_shape() {
   let mean = s.y / s.x;
   state[1].x = mean;
   // The law sets the mean radius; the gas only its shape.
-  state[0] = vec4f(job.radius, job.radius * lo / mean, job.radius * hi / mean, select(0.002, 0.012, job.kind == RB_WIND || job.kind == RB_BOW));
+  state[0] = vec4f(job.radius, job.radius * lo / mean, job.radius * hi / mean, select(0.002, 0.008, job.kind == RB_WIND || job.kind == RB_BOW));
 }
 @compute @workgroup_size(16)
 fn rb_sum_light(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= job.n) { return; }
+  // Strands as the eye sees them close by, and as wide as a texel for the coarser levels: where lines crowd, the two differ.
   var s = vec4f(0.0);
-  var a = 0.0;
+  var broad = vec4f(0.0);
+  var a = vec3f(0.0);
   for (var i = 0u; i < job.n; i++) {
+    let t = i + job.n * id.x;
     let w = rb_solid(vec2u(i, id.x), job.n);
-    a += w;
-    s += w * rb_lit(i + job.n * id.x);
+    s += w * rb_lit(t, 0.25);
+    broad += w * rb_lit(t, 0.75);
+    let g = rb_strand(t, 0.25);
+    let q = rb_strands() + 4u * t;
+    let l = work[rb_light_at(0u) + 4u * t] + work[rb_light_at(0u) + 4u * t + 1u];
+    a += w * vec3f(1.0, l * (g.x + g.y), l * (work[q + 1u] + work[q + 3u]));
   }
-  let o = rb_rows() + 8u * id.x;
-  for (var c = 0u; c < 4u; c++) { work[o + c] = s[c]; }
-  work[o + 4u] = a;
+  let o = rb_rows() + 16u * id.x;
+  for (var c = 0u; c < 4u; c++) { work[o + c] = s[c]; work[o + 4u + c] = broad[c]; }
+  for (var c = 0u; c < 3u; c++) { work[o + 8u + c] = a[c]; }
 }
 @compute @workgroup_size(1)
 fn rb_total() {
   var s = vec4f(0.0);
-  var a = 0.0;
-  for (var j = 0u; j < job.n; j++) { let o = rb_rows() + 8u * j; s += vec4f(work[o], work[o + 1u], work[o + 2u], work[o + 3u]); a += work[o + 4u]; }
-  state[2] = s / a;
+  var broad = vec4f(0.0);
+  var a = vec3f(0.0);
+  for (var j = 0u; j < job.n; j++) {
+    let o = rb_rows() + 16u * j;
+    s += vec4f(work[o], work[o + 1u], work[o + 2u], work[o + 3u]);
+    broad += vec4f(work[o + 4u], work[o + 5u], work[o + 6u], work[o + 7u]);
+    a += vec3f(work[o + 8u], work[o + 9u], work[o + 10u]);
+  }
+  state[2] = s / a.x;
+  // What the coarser levels are to be scaled by; and strands per radius, the light of those too fine to see one by one.
+  state[1] = s / max(broad, vec4f(1e-30));
+  state[3] = vec4f(clamp(a.y / max(a.z, 1e-30), 1.0, 60.0), 0.0, 0.0, 0.0);
 }
 @compute @workgroup_size(8, 8)
 fn rb_norm_shape(@builtin(global_invocation_id) id: vec3u) {
@@ -680,7 +700,7 @@ fn rb_mip(@builtin(global_invocation_id) id: vec3u) {
     let t = i.x + 2u * n * i.y;
     let o = rb_light_at(job.level - 1u) + 4u * t;
     // Coarser levels hold the strands in their light.
-    if (job.level == 1u) { light += rb_tent(i, 2u * n) * rb_lit(t); }
+    if (job.level == 1u) { light += rb_tent(i, 2u * n) * rb_lit(t, 0.75) * state[1]; }
     else { light += rb_tent(i, 2u * n) * vec4f(work[o], work[o + 1u], work[o + 2u], work[o + 3u]); }
   }
   // As a read spreads them: the same light at every level.

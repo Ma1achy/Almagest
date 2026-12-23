@@ -36,7 +36,7 @@ export async function lab(sc) {
   async function build(p) {
     if (p.kind !== 'shell') { d.queue.writeTexture({ texture: pn, origin: p.origin }, new Uint16Array(words(p.texels)), { bytesPerRow: 8 * p.size[0], rowsPerImage: p.size[1] }, p.size);
       d.queue.writeTexture({ texture: pn, origin: p.coarseAt }, new Uint16Array(words(p.coarse)), { bytesPerRow: 8 * 34, rowsPerImage: 34 }, [34, 34, 20]); return; }
-    const work = d.createBuffer({ size: 4 * p.work, usage: S }), cells = d.createBuffer({ size: p.cells, usage: S }), state = d.createBuffer({ size: 48, usage: S }), jobs = buf(new Uint8Array(words(p.job)), U.UNIFORM);
+    const work = d.createBuffer({ size: 4 * p.work, usage: S }), cells = d.createBuffer({ size: p.cells, usage: S }), state = d.createBuffer({ size: 64, usage: S }), jobs = buf(new Uint8Array(words(p.job)), U.UNIFORM);
     const bind = d.createBindGroup({ layout: jobL, entries: [{ binding: 0, resource: { buffer: jobs, size: 256 } }, ...[work, cells, state].map((buffer, i) => ({ binding: i + 1, resource: { buffer } }))] });
     const e = d.createCommandEncoder();
     for (const [passes, texture, origin, size, bytesPerRow] of [[p.passes.shape, shape, p.shapeAt, p.shapeSize, p.shapeRow], [p.passes.light, light, p.lightAt, p.lightSize, p.lightRow]]) {
@@ -44,8 +44,8 @@ export async function lab(sc) {
       for (const q of passes) { c.setPipeline(pipes[q.entry]); c.setBindGroup(0, bind, [256 * q.block]); c.dispatchWorkgroups(q.x, q.y); }
       c.end(); e.copyBufferToTexture({ buffer: cells, bytesPerRow }, { texture, origin }, size);
     }
-    e.copyBufferToBuffer(state, 0, tables, own(p), 16); d.queue.submit([e.finish()]);
-    p.state = [...new Float32Array(await read(state, 48))]; for (const b of [work, cells, state, jobs]) b.destroy();
+    e.copyBufferToBuffer(state, 0, tables, own(p), 16); e.copyBufferToBuffer(state, 48, tables, own(p) + 44, 4); d.queue.submit([e.finish()]);
+    p.state = [...new Float32Array(await read(state, 64))]; for (const b of [work, cells, state, jobs]) b.destroy();
   }
   /** Maps, rows and prims of one object with all it is drawn with. */
   async function load(o) {

@@ -55,10 +55,8 @@ export function shellRows(s: Shell): Float32Array {
   return Float32Array.of(s.radiusPc, 0.4 * s.radiusPc, 1.8 * s.radiusPc, 0, 0, 0, 0, 0, ...sizeRow(s, 0),
     s.ha / ha, s.o3 * O3_DOUBLET / (high * ha), s.n2 / (nitrogen * ha), s.s2 / (sulphur * ha), ...s.field, s.along, ...phase(s.key).map(x => x % 1), s.synchrotron);
 }
-/** Strands per radius along a line across them: what their light comes to once they are too fine to see. */
-const STRANDS = 9;
-/** Row 2: sizes of the maps in use (0: none), wrinkle slope, strands. */
-export const sizeRow = (s: Shell, n: number) => [n, s.kind === ShellKind.THREADS || s.kind === ShellKind.EJECTA ? 0 : s.slope, n ? shapeSize(n) : 0, STRANDS] as const;
+/** Row 2: sizes of the maps in use (0: none), wrinkle slope, strands per radius (the build writes the map's own). */
+export const sizeRow = (s: Shell, n: number) => [n, s.kind === ShellKind.THREADS || s.kind === ShellKind.EJECTA ? 0 : s.slope, n ? shapeSize(n) : 0, 9] as const;
 
 /** Prims and rows of every galaxy's shells (system-local coordinates are the galaxy's own). */
 export function shellScene(galaxies: readonly GalaxyStructureContext[], firstRow: number): ShellScene {
@@ -79,7 +77,7 @@ export function shellScene(galaxies: readonly GalaxyStructureContext[], firstRow
 
 const ENTRIES = ['rb_mean', 'rb_init', 'rb_push', 'rb_grow', 'rb_ease', 'rb_sum_depth', 'rb_calm', 'rb_calmed', 'rb_cut', 'rb_shape', 'rb_sum_shape', 'rb_mean_shape', 'rb_norm_shape', 'rb_mip_shape', 'rb_store_shape', 'rb_light', 'rb_sum_light', 'rb_total', 'rb_norm', 'rb_mip', 'rb_store'] as const;
 type Entry = (typeof ENTRIES)[number];
-export const shellWorkFloats = (n: number) => { const N = shapeSize(n); return Math.ceil(6 * shellFront(n) ** 2 + 8 * N + 4 / 3 * N * N + 28 / 3 * n * n) + 64; };
+export const shellWorkFloats = (n: number) => { const N = shapeSize(n); return Math.ceil(6 * shellFront(n) ** 2 + 16 * N + 4 / 3 * N * N + 28 / 3 * n * n) + 64; };
 
 /** What one map of size n ends with, copied out before the next: the shape's cells, then the light's. */
 export interface ShellPass { entry: Entry; x: number; y: number; block: number }
@@ -159,7 +157,7 @@ export class VtShells {
     const S = GPUBufferUsage.STORAGE, d = this.device, n = SHELL_SIZES[0].n;
     this.work = d.createBuffer({ label: 'shell work', size: 4 * shellWorkFloats(n), usage: S });
     this.cells = d.createBuffer({ label: 'shell cells', size: shellCellBytes(n), usage: S | GPUBufferUsage.COPY_SRC });
-    this.state = d.createBuffer({ label: 'shell state', size: 48, usage: S | GPUBufferUsage.COPY_SRC });
+    this.state = d.createBuffer({ label: 'shell state', size: 64, usage: S | GPUBufferUsage.COPY_SRC });
     this.jobs = d.createBuffer({ label: 'shell jobs', size: JOB_BYTES * 88 * this.slots.length, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.bind = d.createBindGroup({ layout: this.layout, entries: [
       { binding: 0, resource: { buffer: this.jobs, size: JOB_USED } }, { binding: 1, resource: { buffer: this.work } },
@@ -218,6 +216,7 @@ export class VtShells {
     run(passes.light);
     enc.copyBufferToTexture({ buffer: this.cells, bytesPerRow: 8 * lightRow(n) }, { texture: this.light, origin: [slot.light.x, slot.light.y] }, [...lightBox(n)]);
     enc.copyBufferToBuffer(this.state, 0, tables, row, 16);
+    enc.copyBufferToBuffer(this.state, 48, tables, row + 44, 4);
   }
 
   destroy() { this.shape.destroy(); this.light.destroy(); for (const b of [this.work, this.cells, this.state, this.jobs]) b?.destroy(); }
