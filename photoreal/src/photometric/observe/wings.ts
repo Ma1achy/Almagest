@@ -57,7 +57,11 @@ export function wingAt(w: Wings, x: number, y: number, c: number): number {
   const r = Math.max(Math.hypot(x, y), .5), t = w.corona && (1 + Math.atan2(y, x) / (2 * Math.PI)) * w.corona.length;
   const speckle = t ? w.corona![Math.floor(t) % w.corona!.length]! : 1;
   let sum = w.round[c]! / r ** 3 + w.scatter.amp * (1 + (r / w.scatter.core) ** 2) ** -w.scatter.beta * (1 + (speckle - 1) * Math.min(1, r / w.scatter.core));
-  for (const s of w.rays) sum += Math.max(0, 1 - Math.abs(x * s.y - y * s.x)) * s.k[c]! / (r * r + s.r0[c]! ** 2);
+  for (const s of w.rays) {
+    // As wide as a pixel's shadow along the ray: a slanted ray then gives the same light wherever it crosses the pixels.
+    const half = Math.abs(s.x) + Math.abs(s.y);
+    sum += Math.max(0, 1 - Math.abs(x * s.y - y * s.x) / half) / half * s.k[c]! / (r * r + s.r0[c]! ** 2);
+  }
   return sum;
 }
 

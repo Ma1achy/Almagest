@@ -121,7 +121,9 @@ fn grid_size() -> vec2u { return (wings.size + GRID - 1u) / GRID; }
     for (var k = 0u; k < wings.rays; k++) {
       let ray = wings.ray[k];
       let across = abs(d.x * ray[0].y - d.y * ray[0].x);
-      if (across < c.spread) { w += (1.0 - across / c.spread) / c.spread * ray[1].xyz / (r2 + ray[2].xyz); }
+      // As wide as a pixel's shadow along the ray: a slanted ray then gives the same light wherever it crosses the pixels.
+      let half = c.spread * (abs(ray[0].x) + abs(ray[0].y));
+      if (across < half) { w += (1.0 - across / half) / half * ray[1].xyz / (r2 + ray[2].xyz); }
     }
     light += t * w * c.flux.xyz;
   }
