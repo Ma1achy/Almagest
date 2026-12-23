@@ -1,6 +1,7 @@
 // The star system in the live renderer, through the headless session:
 //   node tools/body/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch},
+//   budget? (the suns' light into and out of the telescope pass, and how it falls off outside a disc),
 //   sights? [[l, b]] with distances [pc], obs?, params?, preset?, width?, height?, hash?, png?, time?: frames, root? (another checkout, without bodies)}.
 // Prints one JSON line a job: SHA-256 of the canvas and of the linear light, and median GPU ms of every pass.
 import { chromium } from '@playwright/test';
@@ -90,6 +91,26 @@ try {
         }
         return out;
       }, job);
+      // Green light of the frame before and after the telescope, over what the suns send by their temperatures and sizes.
+      if (job.budget) row.budget = await page.evaluate(async () => {
+        const s = window.__galaxySession, [f, p, u] = await Promise.all(['/src/photometric/body/frame.ts', '/src/photometric/spectra.ts', '/src/photometric/scene/units.ts'].map((x) => import(x)));
+        const { camera, obs, params } = s.state(), fr = f.bodyFrame(window.__scene, camera, u.galaxyScale(params), { channels: p.channelBands(obs), z: 0 }), out = {};
+        const stars = fr.sourceRow.map((r, k) => ({ sent: fr.sources[k * 8 + 1] * (149597870.7 / Math.hypot(...fr.eyeKm[r])) ** 2, c: fr.eyeKm[r],
+          rad: fr.order[r].radiusM / 1e3 / Math.hypot(...fr.eyeKm[r]) }));
+        out.sent = stars.map((x) => x.sent);
+        for (const stage of ['scene', 'optics']) {
+          const r = await s.readback({ stage }), v = new Float32Array(Uint8Array.from(atob(r.b64), (c) => c.charCodeAt(0)).buffer), [, h, w] = r.shape;
+          const focal = h / 2 / Math.tan(camera.fovYDeg * Math.PI / 360), g = v.subarray(h * w, 2 * h * w);
+          let sum = 0, top = 0; for (const x of g) { sum += x; top = Math.max(top, x); }
+          out[stage] = { sum, top, overSent: sum / out.sent.reduce((a, b) => a + b) };
+          const k = stars[0], cx = w / 2 - k.c[0] / k.c[2] * focal, cy = h / 2 + k.c[1] / k.c[2] * focal, R = k.rad * focal;
+          out[stage].radiusPx = R;
+          // Mean of the rings at R + 2, 4, 8 ... pixels, over the brightest pixel.
+          out[stage].fall = [2, 4, 8, 16, 32, 64, 128].map((d) => { let t = 0, n = 0; for (let i = 0; i < 720; i++) { const x = Math.round(cx + (R + d) * Math.cos(i / 114.6)), y = Math.round(cy + (R + d) * Math.sin(i / 114.6));
+            if (x >= 0 && y >= 0 && x < w && y < h) { t += g[y * w + x]; n++; } } return n ? +(t / n / top).toPrecision(3) : null; });
+        }
+        return out;
+      });
       if (job.png !== false) await page.screenshot({ path: join(out, `${job.id}.png`) });
       if (job.time) row.ms = await page.evaluate(async (n) => {
         const s = window.__galaxySession, base = structuredClone(s.state().camera), rows = {}, q = base.flyQuat;

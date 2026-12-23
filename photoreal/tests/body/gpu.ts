@@ -89,6 +89,34 @@ struct Ask { normal: vec3f, word: u32 }
     lightError: light, atShare: own, nightLight, directionErrorInRadii: turn, errors };
 }
 
+/** One frame of the pass: the packed light and the coverage (0 to 1) of every pixel. */
+async function traced(device: GPUDevice, pass: BodyPass, w: number, h: number) {
+  // The planes are not made to be copied: read them through a shader.
+  const read = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: `
+@group(0) @binding(0) var t: texture_2d<u32>;
+@group(0) @binding(1) var a: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> o: array<vec2u>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x < ${w}u && id.y < ${h}u) { o[id.y * ${w}u + id.x] = vec2u(textureLoad(t, id.xy, 0).x, bitcast<u32>(textureLoad(a, id.xy, 0).a)); }
+}` }), entryPoint: 'main' } });
+  const words = device.createBuffer({ size: w * h * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const back = device.createBuffer({ size: words.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = device.createCommandEncoder();
+  pass.encode(enc);
+  const p = enc.beginComputePass();
+  p.setPipeline(read);
+  p.setBindGroup(0, device.createBindGroup({ layout: read.getBindGroupLayout(0), entries: [{ binding: 0, resource: pass.light.createView() },
+    { binding: 1, resource: pass.through.createView() }, { binding: 2, resource: { buffer: words } }] }));
+  p.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8));
+  p.end();
+  enc.copyBufferToBuffer(words, 0, back, 0, words.size);
+  device.queue.submit([enc.finish()]);
+  await back.mapAsync(GPUMapMode.READ);
+  const got = back.getMappedRange(), u = new Uint32Array(got), f = new Float32Array(got);
+  const out = { light: new Uint32Array(w * h).map((_, i) => u[2 * i]!), cover: new Float32Array(w * h).map((_, i) => f[2 * i + 1]!) };
+  words.destroy(); back.destroy();
+  return out;
+}
+
 /** The thin lit rim of the moon, `phase` degrees from new: every pixel against the mean of the same picture 8 times as fine. */
 export async function compareRim(phases = [150, 170, 176], radiusPx = 40) {
   const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], rows = [];
@@ -104,25 +132,9 @@ export async function compareRim(phases = [150, 170, 176], radiusPx = 40) {
     pass.scene = scene;
     pass.size(size, size);
     pass.write(cam, k, 1, 1, { channels: [0.63, 0.53, 0.45].map(x => [[x, 1]]), z: 0 });
-    // Copies need a usage the planes of the renderer do not ask for: read them through a shader.
-    const read = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: `
-@group(0) @binding(0) var t: texture_2d<u32>;
-@group(0) @binding(1) var<storage, read_write> o: array<u32>;
-@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) { o[id.y * ${size}u + id.x] = textureLoad(t, id.xy, 0).x; }` }), entryPoint: 'main' } });
-    const words = device.createBuffer({ size: size * size * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
-    const back = device.createBuffer({ size: words.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = device.createCommandEncoder();
-    pass.encode(enc);
-    const p = enc.beginComputePass();
-    p.setPipeline(read);
-    p.setBindGroup(0, device.createBindGroup({ layout: read.getBindGroupLayout(0), entries: [{ binding: 0, resource: pass.light.createView() }, { binding: 1, resource: { buffer: words } }] }));
-    p.dispatchWorkgroups(size / 8, size / 8);
-    p.end();
-    enc.copyBufferToBuffer(words, 0, back, 0, words.size);
-    device.queue.submit([enc.finish()]);
-    await back.mapAsync(GPUMapMode.READ);
-    const rgb = unpackLight(new Uint32Array(back.getMappedRange())), out = new Float64Array(n * n), step = rgb.length / (size * size);
+    const rgb = unpackLight((await traced(device, pass, size, size)).light), out = new Float64Array(n * n), step = rgb.length / (size * size);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) out[Math.floor(y / fine) * n + Math.floor(x / fine)]! += rgb[(y * size + x) * step + 1]! / fine ** 2;
-    pass.destroy(); words.destroy(); back.destroy();
+    pass.destroy();
     return out;
   };
   for (const phase of phases) {
@@ -134,4 +146,42 @@ export async function compareRim(phases = [150, 170, 176], radiusPx = 40) {
   }
   device.destroy();
   return { rows, errors };
+}
+
+/** Walking and turning at `height` m above the ground: the horizon in every column against double precision, pixels. */
+export async function compareHorizon(height = 10, steps = 60) {
+  const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), scene = twoSuns(), k = MILKY_WAY_KPC_PER_UNIT, w = 64, h = 512;
+  const world = sphere(scene, 'world'), pass = new BodyPass(device), R = world.radiusM + height, rows = [];
+  scene.spheres = scene.spheres.filter(s => s.id !== 'moon');
+  pass.scene = scene;
+  pass.size(w, h);
+  for (const fov of [60, 1]) {
+    let worst = 0, jitter = 0, last: number[] = [];
+    for (let i = 0; i < steps; i++) {
+      // A step of 1 cm along the ground and up, and a turn of a hundredth of a pixel.
+      const a = 1 + i * .01 / R, up: V3 = [Math.cos(a), Math.sin(a), 0], tilt = Math.sqrt(2 * height / R) - i * 1e-2 * fov / h * Math.PI / 180;
+      const eye = up.map((x, j) => world.position[j]! + x * (R + i * .01)) as V3;
+      const look: V3 = [-up[1] * Math.cos(tilt) - up[0] * Math.sin(tilt), up[0] * Math.cos(tilt) - up[1] * Math.sin(tilt), .1 * fov / 60];
+      const cam = Object.assign(defaultCamera(w, h), place(scene, k, eye, look, up, fov));
+      pass.write(cam, k, 1, 1, { channels: [0.63, 0.53, 0.45].map(x => [[x, 1]]), z: 0 });
+      const { cover } = await traced(device, pass, w, h), row = pass.frame!.order.findIndex(s => s.id === 'world'), c = pass.frame!.eyeKm[row]!;
+      const d = Math.hypot(...c), focal = h / 2 / Math.tan(fov * Math.PI / 360), cosA = Math.sqrt((d - world.radiusM / 1e3) * (d + world.radiusM / 1e3)) / d;
+      const off = Array.from({ length: w }, (_, x) => {
+        let got = 0, lo = 0, hi = h;
+        for (let y = 0; y < h; y++) got += 1 - cover[y * w + x]!;
+        const px = (x + .5 - w / 2) / focal;
+        for (let j = 0; j < 60; j++) {
+          const y = (lo + hi) / 2, py = (h / 2 - y) / focal;
+          if ((px * c[0] + py * c[1] - c[2]) / d / Math.hypot(px, py, 1) > cosA) hi = y; else lo = y;
+        }
+        return got - lo;
+      });
+      worst = Math.max(worst, ...off.map(Math.abs));
+      if (last.length) jitter = Math.max(jitter, ...off.map((v, x) => Math.abs(v - last[x]!)));
+      last = off;
+    }
+    rows.push({ fov, worstPx: worst, changeOfErrorPerStepPx: jitter });
+  }
+  pass.destroy(); device.destroy();
+  return rows;
 }

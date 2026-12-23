@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { defaultCamera, type CameraState } from '../../src/rosse-core/camera';
+import { cameraPlace, defaultCamera, flyBy, type CameraState } from '../../src/rosse-core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
 import { BALL_FLOATS, bodyFrame, lightAtPoint, starsFrom, type Bands, type BodyFrame } from '../../src/photometric/body/frame';
 import { AU_M, limbDarkening, radiance, twoSuns, type BodyScene } from '../../src/photometric/body/scene';
 import type { V3 } from '../../src/photometric/body/light';
+import { flightFrames } from '../../src/photometric/scene/frames';
+import { convertVector } from '../../src/rosse-core/frames';
 import { distant, place, poses, sphere } from '../body/poses';
 
 const of = (...um: number[]): Bands => ({ channels: um.map(x => [[x, 1]]), z: 0 });
@@ -94,6 +96,20 @@ describe('a star system in a frame', () => {
     expect(g.balls[o + 10]).toBe(1);
     expect(Math.hypot(g.balls[o + 8]!, g.balls[o + 9]!) * focal).toBeLessThan(20);
     expect(g.balls[o + 4]! * focal).toBeCloseTo(c.height / 2 / 1.6, 0);
+  });
+  it('flies in steps of a centimetre at 10 m', () => {
+    const c = camera(poses(s, K).ground!), frames = flightFrames(K, [s.frame]), w = sphere(s, 'world');
+    const from = [...cameraPlace(c, frames).offset] as V3, up = from.map((x, i) => (x - w.position[i]!) / (w.radiusM + 10)) as V3;
+    const side = [-up[1], up[0], 0].map(x => x / Math.hypot(up[0], up[1]) * .01) as V3;
+    let last = from, worst = 0;
+    for (let i = 0; i < 200; i++) {
+      flyBy(c, convertVector(side, s.frame, frames.scene) as V3, frames);
+      const to = cameraPlace(c, frames).offset as V3;
+      worst = Math.max(worst, Math.hypot(...to.map((x, j) => x - last[j]! - side[j]!)));
+      last = [...to];
+    }
+    expect(worst).toBeLessThan(1e-4);
+    expect(Math.hypot(...last.map((x, j) => x - from[j]!))).toBeCloseTo(2, 3);
   });
   it('starts the stars beyond the system only inside it', () => {
     const usual = 2e16;
