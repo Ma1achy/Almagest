@@ -57,9 +57,9 @@ fn pn_globule(e0: vec3f, v: vec3f, s: f32, tail: vec4f, look: vec4f, px: f32) ->
   let seed = vec3f(look.w * 57.0, look.w * 131.0, 0.0);
   // No head is a ball: drawn out, pinched, with bays in its rim.
   let bay = gamer_noise(vec3f(1.1 * x, 1.1 * y, dot(e, e) * 0.0) + seed) + 0.6 * gamer_noise(vec3f(2.7 * x, 2.7 * y, 3.0) + seed);
-  y += look.z * x * 0.35 + 0.5 * bay;
+  y += look.z * x * 0.35 + 0.28 * bay;
   let u = vec2f(x / look.y, y);
-  let rho = length(u) * (1.0 + 0.5 * bay);
+  let rho = length(u) * (1.0 + 0.26 * bay);
   let depth = sqrt(max(1.0 - rho * rho, 0.0));
   let lit = -dot(tail.xyz, v);
   // Light of its near and far skin where they face the star; the far one shines through the dust inside.
@@ -70,7 +70,7 @@ fn pn_globule(e0: vec3f, v: vec3f, s: f32, tail: vec4f, look: vec4f, px: f32) ->
   let glow = exp(-3.0 * max(rho - 1.0, 0.0)) * smoothstep(0.6, -1.0, u.x) * 0.12;
   // Brightest where it faces the star squarely, dark behind.
   let front = near + 0.35 * far;
-  let head = 1.6 * front * front / (depth + 0.40) * edge * (0.55 + 1.3 * max(0.5 + bay, 0.0)) + glow;
+  let head = 1.6 * front * front / (depth + 0.40) * edge * (0.8 + 0.8 * max(0.5 + bay, 0.0)) + glow;
   // The tail thins and fades outward, in shreds.
   var wake = 0.0;
   if (x > -0.5 && tail.w > 0.0) {
@@ -78,9 +78,9 @@ fn pn_globule(e0: vec3f, v: vec3f, s: f32, tail: vec4f, look: vec4f, px: f32) ->
     let shred = gamer_noise(vec3f(0.9 * x, 2.2 * y, 7.0) + seed) + 0.7 * gamer_noise(vec3f(2.1 * x, 5.0 * y, 9.0) + seed);
     let wide = mix(0.85, 0.35, k) + 0.25 * soft;
     let z = (y + 0.9 * k * gamer_noise(vec3f(0.5 * x, 1.0, 2.0) + seed)) / wide;
-    wake = 0.22 * exp(-0.5 * z * z * z * z) * (1.0 - k) * (1.0 - k) * smoothstep(-0.5, 0.8, x) * max(0.55 + 1.6 * shred, 0.0);
+    wake = 0.42 * exp(-0.5 * z * z * z * z) * (1.0 - k) * (1.0 - k) * smoothstep(-0.5, 0.8, x) * max(0.7 + 1.1 * shred, 0.0);
   }
-  return (head + wake) / (s * s * (1.5 * look.y + 0.16 * long));
+  return (head + wake) / (s * s * (1.5 * look.y + 0.28 * long));
 }
 fn pn_globules(first: u32, near: vec3f, v: vec3f, px: f32) -> f32 {
   let a = vt_tables[first];

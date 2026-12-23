@@ -302,7 +302,7 @@ export function globules(N: Nebula): { list: Globule[]; share: number } {
     if (u(k + 2) > thick * group) continue;
     const z = sqrt(-2 * Math.log(u(k + 3))) * cos(2 * PI * u(k + 4)), r = min(1.35, max(0.3, ring + spread * z)), size = typical * exp(0.55 * max(-1.5, min(2.4, sqrt(-2 * Math.log(u(k + 5))) * cos(2 * PI * u(k + 6)))));
     // Tails point away from the star, give or take; one in four has next to none.
-    const tail = unit(mad(d, randDir(S, k + 7), 0.12)), long = u(k + 9) < 0.25 ? 0 : size * (2 + 11 * u(k + 10) ** 2), light = size * size * (0.3 + 1.4 * u(k + 11)) / r;
+    const tail = unit(mad(d, randDir(S, k + 7), 0.12)), long = u(k + 9) < 0.25 ? 0 : size * (2 + 11 * u(k + 10) ** 1.3), light = size * size * (0.3 + 1.4 * u(k + 11)) / r;
     all += light;
     list.push({ at: [d[0] * r, d[1] * r, d[2] * r], size, tail, long, light, stretch: 0.7 + 1.1 * u(k + 12) ** 2, bend: 2 * u(k + 13) - 1, seed: u(k + 14) });
   }
