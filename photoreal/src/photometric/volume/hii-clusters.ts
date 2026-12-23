@@ -299,30 +299,32 @@ const nearest = (g: Gather[], at: readonly number[], pcs: number) => {
 const clumpThere = (ageMyr: number) => 1 - smooth(1, 5, ageMyr);
 /** Places tried in a cloud, for all its clusters together: a cloud's dense gas fills about a hundredth of it. */
 const PLACES = Number((globalThis as any).process?.env?.PLACES ?? 4000);
-/** The width at which gas is read for this, pc: a dense clump. */
+/** The least width at which gas is read for this, pc. */
 const CLUMP_PC = 1;
+/** Size (pc) of the gas a cluster forms from, where it must be dense: a clump of its stars over the share that become stars, by clumpColumn. */
+const clumpSize = (massMsun: number) => { const m = massMsun / CLUMP_EFFICIENCY; return Math.max(CLUMP_PC, Math.sqrt(m / Math.PI / clumpColumn(m))); };
 /** Then a walk from each place found: steps, and their length from and to, pc. */
 const WALK = { n: 32, from: 8, to: 1 };
 /**
  * Places for stars in a cloud, best first: drawn without putting back, each with chance n^1.5 (a constant share of the gas per
  * free-fall time, Krumholz & McKee 2005 [R], as birthplace.ts), from points spread evenly in the bound ball.
  */
-function starPlaces(cloud: Gather, seed: number, key: number, pc: number, n: (p: V3, width: number) => number) {
+function starPlaces(cloud: Gather, seed: number, key: number, pc: number, width: number, n: (p: V3, width: number) => number) {
   const out: { at: V3; order: number }[] = [];
   for (let i = 0; i < PLACES; i++) {
     const u = (a: number) => random(seed, key, 4 * i + a), z = 2 * u(0) - 1, f = 2 * Math.PI * u(1), s = Math.sqrt(1 - z * z), r = cloud.radius * Math.cbrt(u(2)) * pc;
     const at: V3 = [cloud.at[0] + r * s * Math.cos(f), cloud.at[1] + r * s * Math.sin(f), cloud.at[2] + r * z];
-    out.push({ at, order: Math.log(Math.max(1e-300, u(3))) / Math.max(1e-30, n(at, CLUMP_PC * pc) ** 1.5) });
+    out.push({ at, order: Math.log(Math.max(1e-300, u(3))) / Math.max(1e-30, n(at, width * pc) ** 1.5) });
   }
   return out.sort((a, b) => b.order - a.order).map(o => o.at);
 }
 /** The walk (Metropolis): each step is kept with chance (n / n before)^1.5, so places already drawn with chance n^1.5 stay so, and others come closer to it. */
-function settle(at: V3, seed: number, key: number, pc: number, n: (p: V3, width: number) => number): V3 {
-  let best = at, was = n(at, CLUMP_PC * pc);
+function settle(at: V3, seed: number, key: number, pc: number, width: number, n: (p: V3, width: number) => number): V3 {
+  let best = at, was = n(at, width * pc);
   for (let i = 0; i < WALK.n; i++) {
     const u = (a: number) => random(seed, key, 600 + 4 * i + a), z = 2 * u(0) - 1, f = 2 * Math.PI * u(1), s = Math.sqrt(1 - z * z);
     const r = WALK.from * (WALK.to / WALK.from) ** (i / (WALK.n - 1)) * 2 * u(2) * pc;
-    const p: V3 = [best[0] + r * s * Math.cos(f), best[1] + r * s * Math.sin(f), best[2] + r * z], now = n(p, CLUMP_PC * pc);
+    const p: V3 = [best[0] + r * s * Math.cos(f), best[1] + r * s * Math.sin(f), best[2] + r * z], now = n(p, width * pc);
     if (u(3) * was ** 1.5 < now ** 1.5) { best = p; was = now; }
   }
   return best;
@@ -374,7 +376,7 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
       // None beyond the bound cloud.
       return apart(p, site) * pcs > cloud.radius ? 0 : there(p, width);
     });
-    const here: HiiCluster[] = [], places = cloud ? starPlaces(cloud, seed, 3e8 + key, pc, there) : [];
+    const here: HiiCluster[] = [], places = cloud ? starPlaces(cloud, seed, 3e8 + key, pc, clumpSize(clusterMass(d.birthMsun, 0)), there) : [];
     let left = d.birthMsun, drawn = 0;
     for (let k = 0; k < 400 && left > CLUSTER_MIN; k++) {
       const m = Math.min(left, clusterMass(d.birthMsun, k));
@@ -385,7 +387,7 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
       if (now < 1e-3 * HII_MIN_Q) continue;
       const nPeak = BIRTH_N * Math.exp(BIRTH_SIGMA * Math.min(2.5, Math.max(-2.5, normal(seed, i, 1))));
       const flat = () => clump(dust, seed, i, [site[0], site[1], site[2] - dust.plane(site[0], site[1])], pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
-      const place: V3 = cloud ? settle(places[here.length % PLACES]!, seed, i, pc, dense!) as [number, number, number] : ((p: V3) => [p[0], p[1], p[2] + dust.plane(p[0], p[1])])(flat());
+      const place: V3 = cloud ? settle(places[here.length % PLACES]!, seed, i, pc, clumpSize(m), dense!) as [number, number, number] : ((p: V3) => [p[0], p[1], p[2] + dust.plane(p[0], p[1])])(flat());
       const clumpMsun = m / CLUMP_EFFICIENCY;
       // Its own motion, for its own age: one born late has not left yet.
       const gone = Math.max(0, freeMyr(age)) / Math.max(1e-9, freeMyr(d.ageMyr));
