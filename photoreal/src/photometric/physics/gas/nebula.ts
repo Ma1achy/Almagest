@@ -28,6 +28,9 @@ const HYDROGEN: Partial<Record<GridLine, 'Ha' | 'Hb' | 'Hg' | 'Hd' | 'Paa' | 'Pa
 };
 // The grid's solar O/H on the renderer's scale (log Z = 0 at 12 + log O/H = 8.69).
 const GRID_SOLAR_OH = 8.69;
+/** The grid's sulphur is an old solar value with none in grains, 12 + log(S/H) = 7.21 (Byler+2017, table 1). Regions of
+ * the Milky Way have 6.96 (M16), 6.88 (M20) and 7.03 (NGC 3603) (Garcia-Rojas+2006 [M]); their mean over the grid's. */
+const SULPHUR = 10 ** (6.96 - 7.21);
 
 /** Vacuum rest wavelength, um. */
 export const nebularRestUm = (line: GridLine) => grid.vacuumAngstrom[line] * 1e-4;
@@ -92,7 +95,7 @@ export function nebularLines(state: NebularState): Record<GridLine, number> {
       out[line] = state.q * caseBPerPhoton(h, te, state.neCm3);
       continue;
     }
-    out[line] = state.q * trilinear(grid.log10LperQ[line], logZ, state.ageYr, state.log10U) * LSUN_ERG_S;
+    out[line] = state.q * trilinear(grid.log10LperQ[line], logZ, state.ageYr, state.log10U) * LSUN_ERG_S * (line.startsWith('SI') ? SULPHUR : 1);
   }
   return out;
 }

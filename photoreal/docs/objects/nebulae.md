@@ -128,7 +128,18 @@ The fits are to our own one-dimensional balance of ionisation and heat (branch c
 
 The grid is for thin gas, and collisions put [S II] out first: in our balance [S II] / [N II] is 0.65, 0.54 and 0.18 at 30, 300 and 5000 cm^-3. The grid's [S II] is taken times 0.72 / (1 + n / 2100), with the region's own density (D).
 
-Whole regions against slits on bright spots (M), so a loose test: M16 [O III] 0.38 for 0.28, [N II] 0.42 for 0.53, [S II] 0.27 for 0.18. M20 0.13 for 0.21, 0.61 for 0.39, 0.49 for 0.16. **Still too strong in [S II]**, most in small regions, and dense young ones (Orion, NGC 3603) come out with far too little [O III]. Not corrected by hand.
+**Where the sulphur excess came from.** M16 and M20, [S II] over H-alpha, 0.178 and 0.158 measured (Garcia-Rojas+2006, 3 x 8.5 arcsec, M):
+
+| Possible cause | Finding |
+|---|---|
+| Aperture | Both slits lie 4 to 6 % of the radius from the middle, where a line of sight meets little rim: 0.56 of a whole ball's [S II], 0.4 of its [N II]. But M16's [N II] is then 4 times too weak, so its bright spot is a dense front seen face on, not a line through a ball. No correction made. |
+| Star temperature | At equal U a 36 kK star gives 1.4 times the [S II] of a 45 kK one in our balance. Not the difference between M16 and M20 alone: M20's [N II] is 1.6 times too strong as well, so the rest of its excess is in how low its ionisation is taken. |
+| Sulphur abundance | **The main cause.** The grid has 12 + log(S/H) = 7.21, M16 6.96, M20 6.88: 1.8 and 2.1 times too much. |
+| Diffuse gas in front | Wrong sign: it adds [S II] to the measurement. |
+
+With the mean measured sulphur, set in `nebula.ts` for every user of the grid: M16 0.15 for 0.18, M20 0.28 for 0.16. [N II] 0.42 for 0.53 and 0.61 for 0.39, [O III] 0.38 for 0.28 and 0.13 for 0.21. Dense young regions (Orion, NGC 3603) still come out with far too little [O III].
+
+Where the [S II] curve misfits: near the star in thin gas (30 cm^-3, s over 0.5), where it puts 19 % of the line's light and our balance 5 to 11 %. Of all [S II] light 6 to 19 % is in the wrong place, most for hot stars in thin gas; the rim itself (s under 0.2) is within 10 % (32 and 36 kK), 24 % (40 kK) and 29 % (45 kK).
 
 ### History (`regionHistory`, `FrontPast` in `front.ts`, `hb_past`)
 
