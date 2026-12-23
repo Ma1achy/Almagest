@@ -70,13 +70,22 @@ The curve now follows the published fit of Eilers et al. 2019 within 5% from 6 t
 | Mass between clumps and smooth halo | constant to 1e-6 |
 | Haloes and galaxies | every galaxy the sky draws has a halo at the same place |
 | Colour map | lightness always rises; blue > red > green throughout |
-| Switched off | @OFF@ |
+| Switched off | two ordinary pictures (a spiral, and the Milky Way from the Sun, 256 × 256, settled) are byte for byte the same as from the starting branch |
 
 ### Cost
 
 Operation counts at 3024 × 1890, not timings (`tools/objects/dark-matter/cost.ts`; rerun after changes).
 
-@COST@
+| view | bodies | bodies met by a pixel | operations a pixel | worst pixel | 1e9 a frame at 3024x1890 |
+|---|---|---|---|---|---|
+| one halo, 500 kpc | 3 | 2.1 | 226 | 329 | 1.3 |
+| one halo, from the Sun | 3 | 3.0 | 219 | 219 | 1.3 |
+| three haloes, 3 Mpc | 9 | 2.2 | 308 | 528 | 1.8 |
+| a hundred haloes, 30 Mpc | 200 | 0.1 | 55 | 314 | 0.3 |
+| whole scene with clumps, 500 kpc | 15374 | 48.2 | 1904 | 3937 | 10.9 |
+| whole scene with clumps, from the Sun | 15374 | 69.5 | 2702 | 3375 | 15.4 |
+| cluster of 58 galaxies | 124 | 12.2 | 1493 | 4521 | 8.5 |
+| web, 62 Mpc | 5385 | 14.9 + 433 web, 1/9 pixels | 5548 | 10953 | 31.7 |
 
 An M3 laptop GPU does a few 10¹² operations a second at best, so the smooth halo should take about half a millisecond, **inside the 1 ms target (an estimate)**. The full scene with clumps is **not**: expect several milliseconds. Dark matter alone skips every other pass, so that mode is still far cheaper than an ordinary frame. Broad bodies are drawn at an eighth of the size, which their own blur hides; tiny clumps use three terms. Next saving: bake the web and the clump skirts, which do not change with the view.
 
@@ -102,7 +111,21 @@ Avoided: automatic stretch, rainbow, hard rims, bloom, strands inside a galaxy.
 
 ### What still gives it away
 
-@FAULTS@
+1. **Clumps are too round and too clean.** Real ones are stretched towards the host and trail thin streams. Give each a stretch along its orbit.
+2. **Haloes in the web clump in knots of similar size** and stand a little apart from the threads. They need masses that follow the local density.
+3. **From the Sun the view is mostly a plain gradient.** That is what the column really is, but it is a weak picture without the visible sky mixed in.
+4. **The mass view hides the companion's trail,** so few people will find it unless they pick *Trail*.
+5. **The middle of a cluster has too few small galaxies,** because the sky pass can hold 64 in all.
+6. **Hot gas is a smooth oval.** It has no shock front, unlike the Bullet Cluster.
+
+### Left for the next pass
+
+- The renderer's *looks* (Signature, Night and so on) drew a half-size ghost in the top left of the light layer on the software adapter, with no dark matter drawn. The fault is outside this work and untouched. The Dark matter entry uses the plain Ideal camera with a fixed exposure instead. Check it on a real graphics card.
+- Nothing here was run on a real graphics card: no timings, and no check in Safari or Firefox.
+- Let the lens code read these terms, so that one list also bends light.
+- The Milky Way scene shows the Large Magellanic Cloud's dark matter but not its stars, because the sky pass has no such galaxy.
+- The density-squared view treats each body alone; it leaves out the product of a clump with its host.
+- Warm, fuzzy and self-interacting dark matter are not started.
 
 ---
 **Tags.** READ = seen in the source text. ABS = seen only in the abstract. 2ND = quoted by another paper. CODE = in our repository. CALC = my own arithmetic for this report. EST = estimate, not measured. MEM = from memory, unchecked. arXiv numbers link to the table in §6. No GPU timing was run.
