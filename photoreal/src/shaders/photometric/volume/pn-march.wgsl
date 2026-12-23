@@ -11,6 +11,8 @@
 //   and three rows a globule: place (outer radii), radius of its head; axis its tail lies along, its length; light, stretch, bend, seed
 @group(1) @binding(24) var t_pn: texture_3d<f32>;
 @group(1) @binding(25) var t_stir: texture_3d<f32>;
+// What the texels are counted in (pn-map.ts).
+const PN_UNIT: f32 = 64.0;
 const PN_STEP: f32 = 0.04;
 const PN_STEPS: f32 = 32.0;
 // Inner over outer radius of the plain shell.
@@ -33,7 +35,7 @@ fn pn_light(m: vec4f, z0: f32, p: vec3f) -> vec3f {
   if (r >= 1.0) { return vec3f(0.0); }
   let z = z0 + clamp(pow(r, 1.0 / 1.3) * m.w, 0.5, m.w - 0.5);
   let uv = m.xy + 1.0 + vt_oct(p / max(r, 1e-9)) * m.z;
-  return textureSampleLevel(t_pn, s_vt, vec3f(uv, z) / vec3f(textureDimensions(t_pn)), 0.0).xyz;
+  return textureSampleLevel(t_pn, s_vt, vec3f(uv, z) / vec3f(textureDimensions(t_pn)), 0.0).xyz * PN_UNIT;
 }
 fn pn_stir(p: vec3f) -> vec4f { return textureSampleLevel(t_stir, s_vt, (fract(p) * 64.0 + 0.5) / 65.0, 0.0); }
 // Length of ta..tb inside a ball met at b +- h.

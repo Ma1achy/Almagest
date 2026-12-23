@@ -6,7 +6,7 @@ import { haLum, o3Lum, planetaryNebulae, pnlfCount, pnlfMag, PN_CUTOFF, PN_FLOAT
 import { drawNebula, globules, nebulaClass, nebulaGas, nebulaMap, octDir, octUv, rnd, sliceVolumes, texelShare } from '../../src/photometric/physics/planetary/shape';
 import { choosePn, globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, type PnGalaxy } from '../../src/photometric/volume/pn-gpu';
 import { f16BitsToF32 } from '../../src/photometric/procedural-half';
-import { PN_COARSE, pnChord, pnSteps, pnTexels } from '../../src/photometric/volume/pn-map';
+import { PN_COARSE, PN_UNIT, pnChord, pnSteps, pnTexels } from '../../src/photometric/volume/pn-map';
 import { VT_PN_ROWS, VtNodeWord } from '../../src/photometric/volume/layout';
 import { attachPrims } from '../../src/photometric/volume/prims';
 import { VtTree } from '../../src/photometric/volume/tree';
@@ -89,6 +89,8 @@ describe('one nebula', () => {
       expect(a.x + a.n + 2).toBeLessThanOrEqual(PN_ATLAS[0]); expect(a.y + a.n + 2).toBeLessThanOrEqual(PN_ATLAS[1]); expect(a.m).toBeLessThanOrEqual(PN_ATLAS[2]);
       for (const b of slots.slice(0, i)) expect(a.x >= b.x + b.n + 2 || b.x >= a.x + a.n + 2 || a.y >= b.y + b.n + 2 || b.y >= a.y + a.n + 2).toBe(true);
     });
+    // This one has knots of [N II] past what a half float holds.
+    expect(pnTexels(3709161826, 160, 40).texels.some(x => (x & 0x7c00) === 0x7c00)).toBe(false);
     expect(pnTexels(3, 16, 12).texels.length).toBe(4 * 18 * 18 * 12);
   });
 
@@ -212,7 +214,7 @@ it('keeps the whole of every light in the coarse copy of a map', () => {
   for (const [n, m] of [[96, 40], [160, 60]] as const) {
     const t = pnTexels(5, n, m), C = PN_COARSE, vol = sliceVolumes(C.m), sum = [0, 0, 0];
     for (let k = 0; k < C.m; k++) for (let j = 0; j < C.n; j++) for (let i = 0; i < C.n; i++) for (let c = 0; c < 3; c++)
-      sum[c]! += f16BitsToF32(t.coarse[4 * ((k * (C.n + 2) + j + 1) * (C.n + 2) + i + 1) + c]!) * texelShare(i, j, C.n) * vol[k]!;
+      sum[c]! += PN_UNIT * f16BitsToF32(t.coarse[4 * ((k * (C.n + 2) + j + 1) * (C.n + 2) + i + 1) + c]!) * texelShare(i, j, C.n) * vol[k]!;
     for (const x of sum) expect(x).toBeCloseTo(1, 1.7);
   }
 });
