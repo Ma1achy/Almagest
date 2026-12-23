@@ -43,13 +43,12 @@
 // dv_jitter; jit.w = weight of this frame in the running mean (1 for a
 // frame that reads no mean: the first after a change, which the spatial
 // pass then resolves, or a frame for the reconstruction). cfg.x = the
-// field filter as a fraction of the step (0.12 on a resolved first frame,
-// 0.03 on frames that are averaged); cfg.y = step length scale (1 marches
+// field filter as a fraction of the sample spacing; cfg.y = step length scale (1 marches
 // every step; the reconstruction may take fewer samples).
-// walk: the fine dust walk (ks_walk). x = most dust samples a step (0: the plain
-// march, one sample of everything a step), y = share of the picture's error each
+// walk: the fine dust walk (ks_walk). x = most dust samples a step, y = share of the picture's error each
 // sample may carry (ks_walk_n), z = most samples a pixel footprint of ray,
-// w = its step length against the plain march's.
+// w = its step length against the plain march's. Rays through several systems at
+// once take the plain march (ks_denseN).
 struct DvAcc {
   jit: vec4<f32>,
   cfg: vec4<f32>,
@@ -1811,6 +1810,8 @@ const KS_STAR_STEPS: u32 = 2u;
 // Light varies slowly along a ray, dust fast. A step evaluates light at its two
 // ends (the next step reuses one) and interpolates it; in between it reads only
 // dust: the gas maps and the noise, as often as the picture needs (ks_walk_n).
+// false: the plain march, one sample of everything a step (comparisons).
+const KS_WALK: bool = true;
 struct KsLight {
   star: Light, // starlight a unit volume
   fr: Light,   // scattered light and dust glow a unit of dust
@@ -1973,18 +1974,18 @@ fn ks_dense1(
       let fade = ks_fade(tile_id);
       var gas = 0.0;
       var knot: KsLight;
-      if (u_acc.walk.x > 0.0) { knot = ks_knot(sys, c_node, g, t, max(g.fp0 + g.fp_rate * t, 0.0)); }
+      if (KS_WALK) { knot = ks_knot(sys, c_node, g, t, max(g.fp0 + g.fp_rate * t, 0.0)); }
       while (t < s_t1) {
         if (steps >= DV_MAX_STEPS) { break; }
         steps += 1u;
         let fp = max(g.fp0 + g.fp_rate * t, 0.0);
         let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
         var step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-        if (u_acc.walk.x > 0.0) { step_t = ks_walk_step(step_t, u_acc.walk.w, t); }
+        if (KS_WALK) { step_t = ks_walk_step(step_t, u_acc.walk.w, t); }
         let plan = dv_plan(step_t, left);
         let dt = min(plan, s_t1 - t);
         left = plan - dt;
-        if (u_acc.walk.x > 0.0) {
+        if (KS_WALK) {
           let next = ks_knot(sys, c_node, g, t + dt, max(fp, 0.12 * dt * g.d_len));
           if (!ks_walk(wg_id.x, li, sys, c_node, g, knot, next, l_zero(), t, dt, fp, fade)) { break; }
           vert = m_sheet_step(sys, ol + dl * (t + dt), dl, 0.0);
@@ -2229,7 +2230,7 @@ fn ks_prim(
     let fade = ks_fade(tile_id);
     var gas = 0.0;
     var knot: KsLight;
-    let walk = u_acc.walk.x > 0.0 && s_n == 1u;
+    let walk = KS_WALK && s_n == 1u;
     if (walk) { knot = ks_knot(s_sys.x, s_node.x, g, t, span_fp(ray, t)); }
     while (t < t_end) {
       if (steps >= DV_MAX_STEPS) { break; }

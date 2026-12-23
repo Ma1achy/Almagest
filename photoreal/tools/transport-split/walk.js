@@ -9,7 +9,7 @@ const arms = Object.entries(args.arms ?? {
 })
 const layout = dev.createPipelineLayout({ bindGroupLayouts: [d.marchLayout, d.vt.layout, d.ksBandLayout] }), pipes = {}
 for (const [n, on] of [['plain', 'false'], ['walk', 'true']]) {
-  const code = d.marchCode.replaceAll('u_acc.walk.x > 0.0', on); if (code === d.marchCode) throw Error('walk switch')
+  const code = d.marchCode.replace(/KS_WALK: bool = \w+/, 'KS_WALK: bool = ' + on); if (!code.includes('KS_WALK: bool = ' + on)) throw Error('walk switch')
   const m = dev.createShaderModule({ code }); for (const e of (await m.getCompilationInfo()).messages) if (e.type === 'error') throw Error(n + ' ' + e.lineNum + ' ' + e.message)
   pipes[n] = { ...d.ksPipes }
   await Promise.all(['classify', 'light', 'dense1', 'denseN', 'prim', 'tail'].filter(k => pipes[n][k]).map(async k => { pipes[n][k] = await dev.createComputePipelineAsync({ layout, compute: { module: m, entryPoint: 'ks_' + k } }) }))
@@ -42,4 +42,4 @@ if (N) for (const [n, c] of arms) {
   }
   await post(`walk-${id}-${n}-mean.f32`, sum); put(d.half[2], sum); await post(`walk-${id}-${n}-mean.rgba`, await grab(pose)); log(id, n, 'saved')
 }
-d.ksPipes = shipped; q.writeBuffer(d.accBufs[0], 32, new Float32Array(4)); restore(); await post(`walk-${id}.json`, JSON.stringify(out)); return out
+d.ksPipes = shipped; q.writeBuffer(d.accBufs[0], 32, Float32Array.of(64, .012, 1, 2)); restore(); await post(`walk-${id}.json`, JSON.stringify(out)); return out

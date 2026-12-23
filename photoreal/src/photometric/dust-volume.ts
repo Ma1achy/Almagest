@@ -107,6 +107,19 @@ export const SPECTRA_SLICES = 32;
  */
 export const DV_ACC_FRAMES = 16;
 /**
+ * The march's dust filter, as a fraction of the spacing of its dust samples. A
+ * narrower one lets too much light through: each sample stands for its whole
+ * stretch of ray, and the mean of exp(-tau) over scattered tau is too bright
+ * (0.03 on settled frames made the view from the Sun 19% too bright).
+ */
+export const DV_FILTER = 0.12;
+/**
+ * The fine dust walk (dust-volume-march.wgsl DvAcc walk): most dust samples a
+ * step, the share of the picture's error each may carry, samples a pixel
+ * footprint of ray, and its step length against the plain march's.
+ */
+export const DV_WALK = [64, 0.012, 1, 2] as const;
+/**
  * Still frames before the running mean starts. A drag that updates the
  * camera every second or third display frame then shows frame 0 every
  * frame, instead of alternating frame 0 with a two-frame mean (flicker).
@@ -448,11 +461,9 @@ export class DustVolume {
     this.spatialPipe = pipe(shaders.spatial);
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
       const b = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-      // cfg: the field filter as a fraction of the step (an eighth on the
-      // resolved first frame, a thirty-third on averaged frames); step scale 1;
-      // the light froxel's cell width in half-resolution texels; walk
-      // (dust-volume-march.wgsl DvAcc) stays zero, the plain march.
-      device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1), j === 0 ? 0.12 : 0.03, 1, 0, 0));
+      // cfg: the field filter as a fraction of the sample spacing; step scale 1;
+      // the light froxel's cell width in half-resolution texels.
+      device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1), DV_FILTER, 1, 0, 0, ...DV_WALK));
       this.accBufs.push(b);
     }
     this.ensureHalf(64, 64);

@@ -5,7 +5,7 @@ const id = [args.view, args.survey, args.turn ? 'turn' : 'move'].filter(Boolean)
 const arms = Object.entries(args.arms ?? { today: {}, half: { scale: .5 }, w2_012: { walk: [64, .012, 1, 2] }, w3_012: { walk: [64, .012, 1, 3] }, fine: { scale: 1 / 16, bands: 12 } })
 const layout = dev.createPipelineLayout({ bindGroupLayouts: [d.marchLayout, d.vt.layout, d.ksBandLayout] }), pipes = {}
 for (const [n, on] of [['plain', 'false'], ['walk', 'true']]) {
-  const m = dev.createShaderModule({ code: d.marchCode.replaceAll('u_acc.walk.x > 0.0', on) }); pipes[n] = { ...d.ksPipes }
+  const m = dev.createShaderModule({ code: d.marchCode.replace(/KS_WALK: bool = \w+/, 'KS_WALK: bool = ' + on) }); pipes[n] = { ...d.ksPipes }
   await Promise.all(['classify', 'light', 'dense1', 'denseN', 'prim', 'tail'].map(async k => { pipes[n][k] = await dev.createComputePipelineAsync({ layout, compute: { module: m, entryPoint: 'ks_' + k } }) }))
 }
 // A turn about the disc's axis: flyQuat is x, y, z, w.

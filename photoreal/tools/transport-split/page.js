@@ -76,7 +76,7 @@ async function production(pose, frames) {
 }
 const setAcc = (j, jit, wt, filter, scale) => q.writeBuffer(d.accBufs[j], 0, Float32Array.of(...jit, wt, filter, scale))
 const jitter = i => [halton(i + 1, 5), halton(i + 1, 2), halton(i + 1, 3)]
-const restore = () => { for (let j = 0; j < 16; j++) setAcc(j, jitter(j), 1 / (j + 1), j ? .03 : .12, 1) }
+const restore = () => { for (let j = 0; j < 16; j++) setAcc(j, jitter(j), 1 / (j + 1), .12, 1) }
 const post = (name, a) => fetch('/fr/' + name, { method: 'POST', body: a }).then(x => x.text()).then(x => { if (x !== 'ok') throw Error('post ' + name) })
 const load = async name => { const x = await fetch('/fr/' + name); if (!x.ok) throw Error('no ' + name); return new Uint8Array(await x.arrayBuffer()) }
 const pitch = Math.ceil(w * 16 / 256) * 256, rb = dev.createBuffer({ size: pitch * h, usage: 9 })
