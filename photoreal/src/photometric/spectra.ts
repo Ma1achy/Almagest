@@ -32,7 +32,7 @@ import sedTableRaw from './default_sed_v2.json';
 import type { DiffractionSpikeMode, ObsState, SurveyPresetId } from './types';
 import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
-import { SHOCK_LINES } from './physics/gas/shock-lines';
+import { FLOW_SPECTRA } from './physics/gas/flow-spectra';
 import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, stromgrenLogU } from './physics/gas/nebula';
 import { lineFilterWeight } from './physics/gas/lines';
 import { coneBands } from './physics/cones';
@@ -663,20 +663,21 @@ export function compileLineTapLut(obs: ObsState): CompiledBandLut {
 
 /**
  * The line packets of stored flows (volume/flow.ts) in every band table: for each of the
- * four tables (the display's own, then displaySupplements in order) one vec4 per line group,
- * the band flux of 1e6 L_sun of that group. The same filters, redshift and flux scale as
+ * four tables (the display's own, then displaySupplements in order), every spectrum of
+ * FLOW_SPECTRA and each of its three groups, one vec4: the band flux of 1e6 L_sun of that group. The same filters, redshift and flux scale as
  * the stellar tables; it follows them in the band buffer (tile-cull-count.wgsl line_flux).
  */
-export const FLOW_LINE_VEC4S = 4 * 3;
+const FLOW_KINDS = Object.values(FLOW_SPECTRA);
+export const FLOW_LINE_VEC4S = 4 * 3 * FLOW_KINDS.length;
 export function flowLineRows(obs: ObsState, tap = false): Float32Array<ArrayBuffer> {
   const out = new Float32Array(new ArrayBuffer(FLOW_LINE_VEC4S * 16));
   // A group's L_nu weight per 1e6 L_sun, over the table's unit (1e6 L_sun,r in L_nu).
   const unit = observedFluxScale(obs.distanceMpc, obs.redshiftZ) * 3.828e33 / (solarLnu * 2.99792458e14);
   const z = bandRedshift(obs);
   type Weight = (restUm: number) => number;
-  const put = (table: number, c: number, weight: Weight) => SHOCK_LINES.forEach((lines, k) => {
-    out[4 * (3 * table + k) + c] = unit * lines.reduce((s, [um, share]) => s + share * um * weight(um), 0);
-  });
+  const put = (table: number, c: number, weight: Weight) => FLOW_KINDS.forEach((groups, n) => groups.forEach((lines, k) => {
+    out[4 * (3 * (FLOW_KINDS.length * table + n) + k) + c] = unit * lines.reduce((s, [um, share]) => s + share * um * weight(um), 0);
+  }));
   const synthetic = (um: number): Weight => gridLineWeight(scrubberWeights(um, z));
   const filter = (id: string, c: number): Weight => bands.has(id) ? um => lineFilterWeight(id, um, z) : synthetic(obs.bandWavelengthsUm[c] ?? .55);
   if (tap) {

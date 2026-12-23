@@ -17,6 +17,7 @@ import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../types';
 import { packHalf2x16AsU32, packPopulationBits, packSplatFlags } from '../types';
+import { flowSpectrumIndex, type FlowSpectrum } from '../physics/gas/flow-spectra';
 import { VtPrimKind } from './layout';
 import type { VtPrimSource } from './prims';
 
@@ -70,7 +71,9 @@ export interface FlowHead {
   star: V3;
   /** Size of a cell as solved, pc. */
   cellPc: number;
-  /** Shares of the three line groups in the total light. */
+  /** What the three light channels are (physics/gas/flow-spectra.ts). */
+  spectrum: FlowSpectrum;
+  /** Shares of the three groups in the total light. */
   lines: V3;
   /** x, y, z (cells) and the share of each line group. */
   points: number[][];
@@ -98,6 +101,7 @@ export async function readFlow(file: ArrayBuffer, drop = 0): Promise<FlowPiece> 
   if (text.decode(new Uint8Array(file, 0, 4)) !== 'RFLW') throw new Error('Not a stored flow');
   const size = new DataView(file).getUint32(4, true);
   const head = JSON.parse(text.decode(new Uint8Array(file, 8, size))) as FlowHead;
+  if (flowSpectrumIndex(head.spectrum) < 0) throw new Error(`Unknown spectrum ${head.spectrum} of a stored flow`);
   const body = new Response(new Blob([new Uint8Array(file, 8 + size)]).stream().pipeThrough(new DecompressionStream('deflate-raw')));
   const data = new Uint8Array(await body.arrayBuffer());
   let at = 0;
@@ -254,7 +258,7 @@ export function flowPackets(p: PlacedFlow, head: FlowHead, out: Float32Array, at
     words[o + Word.meta] = packPopulationBits(0, SplatComponent.CLUMP, 0, packSplatFlags({ archetype, emitterFamily: FAMILY_LINES }));
     out[o + Word.log_amp] = sum > 0 ? Math.log(Math.expm1(p.lum * sum)) : -22;
     words[o + Word.spec01] = packHalf2x16AsU32(light[0]! / (sum || 1), light[1]! / (sum || 1));
-    words[o + Word.spec23] = packHalf2x16AsU32(light[2]! / (sum || 1), 0);
+    words[o + Word.spec23] = packHalf2x16AsU32(light[2]! / (sum || 1), flowSpectrumIndex(head.spectrum));
   };
   for (let i = 0; i < LINES; i++) put(i, p.centre, [0, 1, 2].map(j => i === j ? 1 : 0), SplatArchetype.AGN_OUTFLOW);
   for (let i = 0; i < POINTS; i++) {

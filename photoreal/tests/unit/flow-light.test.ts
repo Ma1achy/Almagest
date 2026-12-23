@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, Word, metaArchetype } from '../../src/photometric/generated/abi';
 import { lineFilterWeight } from '../../src/photometric/physics/gas/lines';
-import { SHOCK_LINES } from '../../src/photometric/physics/gas/shock-lines';
+import { FLOW_SPECTRA } from '../../src/photometric/physics/gas/flow-spectra';
 import { bandRedshift, flowLineRows } from '../../src/photometric/spectra';
 import { FLOW_SLOTS, flowPackets, flowPoint, placeFlow, type FlowHead, type FlowPiece } from '../../src/photometric/volume/flow';
 import { defaultSessionState } from '../../src/session/renderer-session';
@@ -44,7 +44,7 @@ describe('the light', () => {
     const rows = flowLineRows(o), z = bandRedshift(o);
     // 1e6 L_sun at 10 Mpc in nMgy (3.631e-29 erg/s/cm2/Hz); the (1+z) is the engine's own flux scale.
     const flux = 1e6 * 3.828e33 / (4 * Math.PI * (10 * 3.0856776e24) ** 2) * (1 + o.redshiftZ);
-    o.bandIds.forEach((id, c) => SHOCK_LINES.forEach((lines, k) => {
+    o.bandIds.forEach((id, c) => FLOW_SPECTRA.shock.forEach((lines, k) => {
       const want = lines.reduce((s, [um, share]) => s + share * flux * um * 1e-4 / 2.99792458e10 * lineFilterWeight(id, um, z), 0) / 3.631e-29;
       if (want > 0) expect(rows[4 * k + c]! / want, `${id} group ${k}`).toBeCloseTo(1, 2); else expect(rows[4 * k + c]).toBe(0);
     }));
