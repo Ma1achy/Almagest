@@ -8,6 +8,7 @@
 // nearer than the first sphere is marched every frame.
 // Shared by the page march (dust-closure-march.wgsl) and the reader
 // (dust-closure-read.wgsl); each binds ClosureU as `cl`.
+// #import ./dust-knots.wgsl
 const CL_K: u32 = 4u;
 
 // Rotation rows with w = cx, cy, focal; at = ray origin relative to the page's, w = axial shift.
@@ -73,7 +74,7 @@ fn cl_covered(o: vec3f, d: vec3f) -> bool {
 
 // Slot 0 is the part marched this frame, then the page's segments.
 const CL_N: u32 = 5u;
-// Depths at even steps of optical depth, for the light of stars in the dust.
+// Depths at the knots of optical depth (dv_knot), for the light of stars in the dust.
 var<private> cl_tau: array<f32, 5>;
 var<private> cl_pos: array<f32, 5>;
 var<private> cl_wid: array<f32, 5>;
@@ -82,12 +83,13 @@ fn cl_knots() -> array<f32, 8> {
   var total = 0.0;
   for (var j = 0u; j < CL_N; j++) { total += cl_tau[j]; }
   if (total <= 0.0) { return K; }
+  let ratio = dv_knot_ratio(total);
   var acc = 0.0; var q = 0u; var last = 0.0;
   for (var j = 0u; j < CL_N; j++) {
     if (cl_tau[j] <= 0.0) { continue; }
     let lo = cl_pos[j] - cl_wid[j]; let hi = cl_pos[j] + cl_wid[j];
-    while (q < 8u && total * f32(q) / 7.0 <= acc + cl_tau[j]) {
-      K[q] = mix(lo, hi, clamp((total * f32(q) / 7.0 - acc) / cl_tau[j], 0.0, 1.0)); q += 1u;
+    while (q < 8u && dv_knot(ratio, q) <= acc + cl_tau[j]) {
+      K[q] = mix(lo, hi, clamp((dv_knot(ratio, q) - acc) / cl_tau[j], 0.0, 1.0)); q += 1u;
     }
     acc += cl_tau[j]; last = hi;
   }

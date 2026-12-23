@@ -30,11 +30,11 @@ import { brighter, drawnShares, fieldInput, fieldShare, lightOf, magnitudeOf, Ne
 import { SplatBufferWriter } from './writer';
 import type { NearRequest } from './near-groups-worker';
 
-export const NEAR_CAP = 65536;
+export const NEAR_CAP = 131072;
 /** Reach, kpc; it fades out over the last quarter. Mean dust of the plane, mag/kpc. */
 const REACH = 2, DUST = 1.2;
 /** Faintest point, r magnitude, where a pixel is PIXEL arcsec wide: as many stars a pixel at any zoom, were their number to rise tenfold in 2.5 mag. */
-const LIMIT = 11, PIXEL = 47.6;
+const LIMIT = 12, PIXEL = 47.6;
 /** The limit the cells of the older stars are cut for: any will do, but the same for all. */
 const CELLS = 11;
 /** Stars the estimate may promise: it is good to some per cent, single groups are not. */

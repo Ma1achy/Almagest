@@ -1,6 +1,7 @@
 // #import ./tile-sort.wgsl
 // #import ./sky-and-lensing/hash.wgsl
 // #import ./packed-light.wgsl
+// #import ./dust-knots.wgsl
 
 // Only resolved sources reach the tile lists. The march supplies the sky and column.
 @group(0) @binding(1) var<storage, read> proj_prims: array<TileProjectedPrim>;
@@ -29,7 +30,7 @@ var<private> dv_inv_hi: vec4f;
 
 // Returns (total tau_V, emission rgb) and fills the private segment table.
 // Each march texel stores the depths of the start, the six interior
-// sevenths and the end of its column. Blend depths weighted by column.
+// knots (dv_knot) and the end of its column. Blend depths weighted by column.
 fn dv_setup(px: u32, py: u32) -> vec4f {
   let dims = vec2<i32>(textureDimensions(t_dv_t));
   let u = vec2f(f32(px), f32(py)) * 0.5 - 0.25;
@@ -54,9 +55,9 @@ fn dv_setup(px: u32, py: u32) -> vec4f {
   // Depths: start, q1..q6, end. Segment k runs from depth k-1 to depth k.
   let d_lo = m_lo / max(mass, 1e-20);
   var d_hi = m_hi / max(mass, 1e-20);
-  let seg = sum.x / 7.;
-  dv_amount_lo = vec4f(seg, seg, seg, seg);
-  dv_amount_hi = vec4f(seg, seg, seg, 0.);
+  let steps = dv_knot_steps(sum.x);
+  dv_amount_lo = steps[0];
+  dv_amount_hi = steps[1];
   let e_lo = vec4f(d_lo.y, d_lo.z, d_lo.w, d_hi.x);
   let e_hi = vec4f(d_hi.y, d_hi.z, d_hi.w, d_hi.w + 1.);
   dv_start_lo = d_lo;

@@ -1,5 +1,6 @@
 // #import ./splat-types.wgsl
 // #import ./dust-volume-common.wgsl
+// #import ./dust-knots.wgsl
 // #import ./dust-volume-jitter.wgsl
 // #import ./dust-volume-integrate.wgsl
 // #import ./stellar-field.wgsl
@@ -782,7 +783,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     // The deposit and the light rows are per unit source area.
     emis_scale = obs.flux_cfg.y / (m_dlen * m_dlen * m_dlen);
     m_emis *= emis_scale;
-    // Depth at each seventh of the column, interpolating the crossings.
+    // Depth at each knot of the column (dv_knot), interpolating the crossings.
     var knots = array<f32, 8>(0., 0., 0., 0., 0., 0., 0., 0.);
     let tail_lo = select(m_start, m_cross[max(m_k, 1u) - 1u], m_k > 0u);
     let tail_end = clamp(2.0 * m_tail_c / max(m_tail_m, 1e-20) - tail_lo, tail_lo, max(m_finish, tail_lo));
@@ -790,8 +791,9 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     knots[0] = m_start;
     knots[7] = end;
     let tau = m_tau;
+    let ratio = dv_knot_ratio(tau);
     for (var q = 1u; q < 7u; q++) {
-      let goal = tau * f32(q) / 7.0;
+      let goal = dv_knot(ratio, q);
       var lo_tau = 0.0;
       var lo_t = m_start;
       var hi_tau = tau;
@@ -1127,13 +1129,14 @@ fn ks_write_output(gid: vec2<u32>, tile_wg: u32, li: u32, steps: u32, g: KsGeom)
   var ka = vec4f(m_start, 0.0, 0.0, 0.0);
   var kb = vec4f(0.0, 0.0, 0.0, end);
   var q = 1u;
+  let ratio = dv_knot_ratio(tau);
   var lo_tau = 0.0;
   var lo_t = m_start;
   for (var j = 0u; j < m_k && q < 7u; j++) {
     let lv = dv_cross_level(j);
     let cx = ks_cross_r(tile_wg, li, j);
-    while (q < 7u && lv > tau * f32(q) / 7.0) {
-      let kv = mix(lo_t, cx, clamp((tau * f32(q) / 7.0 - lo_tau) / max(lv - lo_tau, 1e-12), 0.0, 1.0));
+    while (q < 7u && lv > dv_knot(ratio, q)) {
+      let kv = mix(lo_t, cx, clamp((dv_knot(ratio, q) - lo_tau) / max(lv - lo_tau, 1e-12), 0.0, 1.0));
       if (q < 4u) { ka[q] = kv; } else { kb[q - 4u] = kv; }
       q += 1u;
     }
@@ -1141,7 +1144,7 @@ fn ks_write_output(gid: vec2<u32>, tile_wg: u32, li: u32, steps: u32, g: KsGeom)
     lo_t = cx;
   }
   while (q < 7u) {
-    let kv = mix(lo_t, end, clamp((tau * f32(q) / 7.0 - lo_tau) / max(tau - lo_tau, 1e-12), 0.0, 1.0));
+    let kv = mix(lo_t, end, clamp((dv_knot(ratio, q) - lo_tau) / max(tau - lo_tau, 1e-12), 0.0, 1.0));
     if (q < 4u) { ka[q] = kv; } else { kb[q - 4u] = kv; }
     q += 1u;
   }
