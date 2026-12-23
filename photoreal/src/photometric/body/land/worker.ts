@@ -2,7 +2,7 @@
 import { makePage } from './page';
 import { world, type Land, type World } from './relief';
 
-export interface PageJob { land: Land; radiusM: number; face: number; level: number; i: number; j: number }
+export interface PageJob { land: Land; radiusM: number; face: number; level: number; i: number; j: number; /** where the store keeps it */ slot: number }
 let last: World | undefined, key = '';
 self.onmessage = ({ data }: MessageEvent<PageJob>) => {
   const k = JSON.stringify([data.land, data.radiusM]);

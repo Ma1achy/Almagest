@@ -2,6 +2,7 @@
  * A star system: spheres that shine and spheres that are lit (docs/planet-architecture.md, step 1). Positions are metres in
  * the system's own frame, on scene axes, in double precision. Colours are not stored: every band's light comes from a temperature.
  */
+import type { PageName } from './land/store';
 import { PC_PER_KM, childFrame, type Frame } from '../../rosse-core/frames';
 import type { FlightFrames } from '../../rosse-core/camera';
 import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milky-way';
@@ -28,6 +29,8 @@ export interface BodyScene {
   spheres: Sphere[];
   /** Sources whose disc is cut finely: the strongest in the bands in use. The others get few strips. */
   detailed: number;
+  /** Pages of ground finer than those held for the whole sphere. The tree is to choose them; until then whoever makes the scene does. */
+  pages?: readonly PageName[];
 }
 
 export const AU_M = 149597870700;

@@ -13,7 +13,7 @@ struct LandData {
   heat: array<vec2f, 2701>,    // K, loose ground and rock: heat.ts
 }
 // `high` and `steep` hold for the page and all finer ones on it: its highest ground and steepest slope.
-struct Head { mid: f32, names: u32, high: f32, steep: f32, rest: array<vec4f, 2> }
+struct Head { mid: f32, names: u32, high: f32, steep: f32, rest: array<vec4f, 2>, slot: u32, pad0: u32, pad1: u32, pad2: u32 }
 @group(0) @binding(8) var<storage, read> land: LandData;
 @group(0) @binding(9) var<storage, read> heads: array<Head>;
 @group(0) @binding(10) var land_smooth: sampler;
@@ -23,7 +23,7 @@ struct Head { mid: f32, names: u32, high: f32, steep: f32, rest: array<vec4f, 2>
 
 const LAND_CELLS = 64.0;
 const LAND_STEPS = 160u;
-const LAND_TEXEL_PX = 1.5;
+const LAND_TEXEL_PX = 0.8;
 
 fn to_ground(v: vec3f) -> vec3f { return land.axes[0].xyz * v.x + land.axes[1].xyz * v.y + land.axes[2].xyz * v.z; }
 fn to_view(v: vec3f) -> vec3f { return vec3f(dot(land.axes[0].xyz, v), dot(land.axes[1].xyz, v), dot(land.axes[2].xyz, v)); }
@@ -45,7 +45,8 @@ fn page_spot(f: FaceSpot, wanted: u32) -> PageSpot {
     let ij = clamp(floor(g), vec2f(0.0), vec2f(across - 1.0));
     let page = 2u * ((1u << (2u * level)) - 1u) + (f.face << (2u * level)) + (u32(ij.y) << level) + u32(ij.x);
     if (level == 0u || heads[page].names != 0u) {
-      return PageSpot(page, (g - ij) * LAND_CELLS, vec2f(f32(page % 30u), f32(page / 30u % 30u)) * 68.0 + 1.5, i32(page / 900u), 32.0 * across, level);
+      let slot = heads[page].slot;
+      return PageSpot(page, (g - ij) * LAND_CELLS, vec2f(f32(slot % 30u), f32(slot / 30u % 30u)) * 68.0 + 1.5, i32(slot / 900u), 32.0 * across, level);
     }
     level--;
   }

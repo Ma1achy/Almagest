@@ -15,8 +15,8 @@ export const bodyTraceCode = () => resolveWgslModule('body/trace.wgsl', {
 const M_PER_PC = 3.0856775814913673e16, SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
 /** Pixels kept round a covered disc where the march still runs: the raster and the tent read that far. */
 const MARGIN_PX = 8;
-/** Finest level of the ground's pages held for a whole sphere: 1024 texels across a face. */
-const GLOBE_LEVELS = 4;
+/** Finest level of the ground's pages held for a whole sphere: 512 texels across a face. */
+const GLOBE_LEVELS = 3;
 
 export class BodyPass {
   /** The system in the scene. Without one no pass runs, and every other pass draws as if this did not exist. */
@@ -34,15 +34,16 @@ export class BodyPass {
   /** Ground of the one sphere that has any. */
   land: LandStore;
   private landOf = '';
+  private pagesOf: BodyScene['pages'];
   /** Set by tests to make the pages here, without workers. */
-  makePage?: ConstructorParameters<typeof LandStore>[4];
+  makePage?: ConstructorParameters<typeof LandStore>[5];
   private readonly pipe: GPUComputePipeline;
   private readonly view: GPUBuffer;
   private buffers: GPUBuffer[] = [];
   private bg: GPUBindGroup | null = null;
 
   constructor(private readonly device: GPUDevice, private readonly onLand: () => void = () => {}) {
-    this.land = new LandStore(device, null, 0, onLand);
+    this.land = new LandStore(device, null, 0, [], onLand);
     this.pipe = device.createComputePipeline({ label: 'body trace', layout: 'auto',
       compute: { module: device.createShaderModule({ code: bodyTraceCode(), label: 'body trace' }), entryPoint: 'body_trace' } });
     this.view = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -71,7 +72,7 @@ export class BodyPass {
     this.frame = null;
     if (!this.scene) return;
     const dev = this.device, world = this.scene.spheres.find(s => s.land) ?? null, key = world ? JSON.stringify([world.id, world.radiusM, world.land]) : '';
-    if (key !== this.landOf) { this.land.destroy(); this.land = new LandStore(dev, world, GLOBE_LEVELS, this.onLand, this.makePage); this.landOf = key; this.bg = null; }
+    if (key !== this.landOf || this.scene.pages !== this.pagesOf) { this.land.destroy(); this.land = new LandStore(dev, world, GLOBE_LEVELS, this.scene.pages ?? [], this.onLand, this.makePage); this.landOf = key; this.pagesOf = this.scene.pages; this.bg = null; }
     const mean = world && this.land.mean(bands), f = this.frame = bodyFrame(this.scene, camera, frames, bands, new Map(mean ? [[world.id, mean]] : []));
     const focal = cameraFocalPx(camera), unitM = frames.scene.unitPc * M_PER_PC, w = camera.width, h = camera.height;
     const view = new Float32Array([w, h, focal, solidAngleArcsec2 * SR_PER_ARCSEC2, 0, 0, 0, 0]);

@@ -214,6 +214,7 @@ export async function compareRidge() {
   // As the pages hold it: straight between nodes.
   const height = (u: number) => { const x = (u + 1) * 512, i = Math.floor(x); return wave(i / 512 - 1) * (1 - x + i) + wave((i + 1) / 512 - 1) * (x - i); };
   pass.makePage = madeUp((face, u) => face === 0 ? wave(u) : 0);
+  scene.pages = Array.from({ length: 256 }, (_, n) => [0, LEVEL, n % 16, n >> 4] as const);
   pass.scene = scene;
   pass.size(8, 8);
   pass.write(Object.assign(defaultCamera(8, 8), poses(scene, k).near), flightFrames(k, systemFrames(scene)), 1, 1, { channels: [[[0.6, 1]], [[0.5, 1]], [[0.4, 1]]], z: 0 });

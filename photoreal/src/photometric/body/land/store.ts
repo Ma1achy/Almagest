@@ -13,7 +13,8 @@ import { SUBSTANCES, reflectance, sentBack } from './spectra';
 import type { PageJob } from './worker';
 
 /** Pages a side of an atlas layer. */
-const SIDE = 30, PER_LAYER = SIDE * SIDE, HEAD_FLOATS = 12, GLOWS = 64, COLDEST = 20, HOTTEST = 2500;
+const SIDE = 30, PER_LAYER = SIDE * SIDE, HEAD_FLOATS = 16, GLOWS = 64, COLDEST = 20, HOTTEST = 2500;
+export type PageName = readonly [face: number, level: number, i: number, j: number];
 /** Floats of the shader's LandData. */
 const VIEW = 24, SUNS = 8, SOILS = 8, FLOATS = VIEW + SUNS * 4 + SOILS * 8 + GLOWS * 4 + ROWS * COLUMNS * 2 + 2;
 const TILES = ['height', 'share', 'state', 'cover'] as const;
@@ -21,6 +22,7 @@ const TILES = ['height', 'share', 'state', 'cover'] as const;
 export class LandStore {
   /** Pages made, their milliseconds in a worker, and the longest wait from asking to showing, ms. */
   readonly made = { pages: 0, workMs: 0, longestMs: 0 };
+  readonly levels: number;
   readonly data: GPUBuffer; readonly heads: GPUBuffer; readonly sampler: GPUSampler;
   readonly tiles: Record<typeof TILES[number], GPUTexture>;
   /** Highest ground (km) and steepest slope of a page and all pages under it: what a head says of them. */
@@ -31,10 +33,17 @@ export class LandStore {
   private asked = 0; private readonly since = performance.now();
   private heatKey = '';
 
-  constructor(private readonly device: GPUDevice, private readonly sphere: Sphere | null, readonly levels: number, private readonly onPage: () => void,
+  private readonly jobs: PageJob[] = [];
+
+  /** All pages down to `whole`, then those of `more`, [face, level, i, j]. */
+  constructor(private readonly device: GPUDevice, private readonly sphere: Sphere | null, whole: number, more: readonly PageName[], private readonly onPage: () => void,
     /** Makes the pages here and now, without workers: for tests. */
     private readonly make?: (job: PageJob) => Page) {
-    const count = sphere ? pagesTo(levels) : 1, layers = Math.ceil(count / PER_LAYER), side = sphere ? SIDE * STORE : 1;
+    for (let level = 0; sphere && level <= whole; level++) for (let face = 0; face < 6; face++) for (let j = 0; j < 2 ** level; j++) for (let i = 0; i < 2 ** level; i++)
+      this.jobs.push({ land: sphere.land!, radiusM: sphere.radiusM, face, level, i, j, slot: this.jobs.length });
+    for (const [face, level, i, j] of sphere ? more : []) if (level > whole) this.jobs.push({ land: sphere!.land!, radiusM: sphere!.radiusM, face, level, i, j, slot: this.jobs.length });
+    this.levels = this.jobs.reduce((a, q) => Math.max(a, q.level), 0);
+    const count = sphere ? pagesTo(this.levels) : 1, layers = Math.ceil(this.jobs.length / PER_LAYER), side = sphere ? SIDE * STORE : 1;
     const texture = (label: string, format: GPUTextureFormat) => device.createTexture({ label: `ground ${label}`, format, size: [side, side, Math.max(layers, 1)],
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.tiles = { height: texture('height', 'rg16float'), share: texture('share', 'rgba8unorm'), state: texture('state', 'rgba8unorm'), cover: texture('cover', 'rgba8unorm') };
@@ -42,19 +51,17 @@ export class LandStore {
     this.heads = device.createBuffer({ label: 'ground heads', size: count * HEAD_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.high = new Float32Array(count).fill(-1e9); this.steep = new Float32Array(count);
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
-    if (sphere) this.start(sphere);
+    if (sphere) this.start();
     this.tell();
   }
 
-  get ready() { return !this.sphere || this.made.pages === pagesTo(this.levels); }
+  get ready() { return !this.sphere || this.made.pages === this.jobs.length; }
 
   /** For tools that wait for a finished picture. */
   private tell(): void { Object.assign(globalThis, { __landReady: this.ready, __landMade: this.made }); }
 
-  private start(sphere: Sphere): void {
-    const jobs: PageJob[] = [];
-    for (let level = 0; level <= this.levels; level++) for (let face = 0; face < 6; face++) for (let j = 0; j < 2 ** level; j++) for (let i = 0; i < 2 ** level; i++)
-      jobs.push({ land: sphere.land!, radiusM: sphere.radiusM, face, level, i, j });
+  private start(): void {
+    const jobs = this.jobs;
     if (this.make) { for (const job of jobs) this.put(job, this.make(job)); return; }
     const count = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 4) - 3));
     for (let n = 0; n < count; n++) {
@@ -66,8 +73,8 @@ export class LandStore {
     }
   }
 
-  private put({ face, level, i, j }: PageJob, page: Page): void {
-    const index = pageIndex(face, level, i, j), at = [index % SIDE * STORE, Math.floor(index / SIDE) % SIDE * STORE, Math.floor(index / PER_LAYER)] as const, q = this.device.queue;
+  private put({ face, level, i, j, slot }: PageJob, page: Page): void {
+    const index = pageIndex(face, level, i, j), at = [slot % SIDE * STORE, Math.floor(slot / SIDE) % SIDE * STORE, Math.floor(slot / PER_LAYER)] as const, q = this.device.queue;
     const texels = { height: halves(page.height), share: page.share, state: page.state, cover: page.cover };
     for (const name of TILES) q.writeTexture({ texture: this.tiles[name], origin: at }, texels[name] as Uint8Array<ArrayBuffer>, { bytesPerRow: STORE * 4 }, [STORE, STORE]);
     const head = new Float32Array(HEAD_FLOATS);
@@ -75,6 +82,7 @@ export class LandStore {
     // Names count from 1: a head of zeros is a page not made yet, and its parent is shown.
     new Uint32Array(head.buffer)[1] = page.names.reduce((a, n, c) => a | (n + 1) << 8 * c, 0);
     head.set(page.rest, 4);
+    new Uint32Array(head.buffer)[12] = slot;
     q.writeBuffer(this.heads, index * HEAD_FLOATS * 4, head);
     for (let l = level, a = i, b = j; l >= 0; l--, a >>= 1, b >>= 1) {
       const k = pageIndex(face, l, a, b);

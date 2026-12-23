@@ -11,7 +11,7 @@ import type { V3 } from '../light';
 export interface Land { seed: number; gravity: number; oldestGyr: number }
 export interface World extends Land { radiusM: number; law: CraterLaw; low: V3; basins: Crater[] }
 export function world(land: Land, radiusM: number): World {
-  const law = { g: land.gravity, mars: true, wear: 3, dmin: 6 };
+  const law = { g: land.gravity, mars: true, wear: 2, dmin: 6 };
   return { ...land, radiusM, law, low: unit([0.25, -0.1, 0.95]), basins: basins(radiusM, exposure(land.oldestGyr), law, land.seed + 900) };
 }
 /** Bounds of the height, m: the shell in which a ray looks for the ground. */

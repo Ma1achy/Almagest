@@ -1,6 +1,6 @@
 // The star system in the live renderer, through the headless session:
 //   node tools/body/capture.mjs OUTPUT_DIR jobs.json
-// A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch}, hour? (of the scene), query? (of the page's address),
+// A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch}, hour? (of the scene), coarse? (only the pages of the whole globe), query? (of the page's address),
 //   budget? (the suns' light into and out of the telescope pass, and how it falls off outside a disc),
 //   stops? longer or shorter than the exposure the meter chose; then? obs set after it is held (the picture shown first sets it),
 //   film? {legs, fps, up, ahead, below, meterAt, from, to, still, settle, lossless, measure}: frames `from` to `to` of the flight of tests/body/poses.ts, as they would be seen at `fps`.
@@ -32,7 +32,7 @@ const ready = (page) => page.waitForFunction(() => {
   const ok = globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && globalThis.__landReady !== false && window.__galaxySession.telemetry()?.dustAccumulating === false, now = performance.now();
   if (!ok) globalThis.__readySince = 0; else globalThis.__readySince ||= now;
   return ok && now - globalThis.__readySince > 1500;
-}, null, { timeout: 90000, polling: 250 }).catch(() => console.log('not ready'));
+}, null, { timeout: 300000, polling: 250 }).catch(() => console.log('not ready'));
 let browser, bad = 0;
 const software = process.env.SOFTWARE === '1';
 process.on('SIGTERM', () => { void browser?.close(); process.exit(1); });
@@ -67,6 +67,10 @@ try {
         if (j.sun) s.setCamera((await import('/src/photometric/milky-way.ts')).sunPose(...j.sun, 62));
         if (j.view) s.setCamera(j.view);
         s.setCamera({ width: innerWidth * devicePixelRatio, height: innerHeight * devicePixelRatio });
+        if (j.pose && j.bodies !== false && !j.film && !j.coarse) {
+          const [m, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/scene/units.ts'].map((x) => import(x)));
+          window.__scene.pages = m.pagesFor(window.__scene, s.state().camera, u.galaxyScale(s.state().params)); s.setBodies(window.__scene);
+        }
         return info;
       }, job);
       await ready(page);
