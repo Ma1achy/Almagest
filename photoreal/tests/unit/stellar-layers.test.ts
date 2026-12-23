@@ -23,7 +23,7 @@ describe('stars under 1 Gyr stand in the gas they were born from', () => {
 
   it('shares the dust mid-plane of the gas maps', () => {
     for (const ctx of [mw, spiral]) {
-      const m = buildGasMaps(ctx.gas!, 64, 64), k = ctx.gas!.kpcPerUnit, n = 64;
+      const m = buildGasMaps(ctx.gas!, undefined, 64, 64), k = ctx.gas!.kpcPerUnit, n = 64;
       let worst = 0;
       for (let i = 0; i < 400; i++) {
         const a = 5 + (i * 37) % 55, j = (i * 101) % n, r = m.rMin * Math.exp((a + .5) / n * m.lnSpan);
