@@ -1053,3 +1053,33 @@ Not done: the points, the telescope's bright stars and the sky behind read one V
 Against FSPS's own integrals at those redshifts the shift is within .3–1.6 % for 26 filters where the filter stays redward of 1000 Å (F657N, a narrow one, 5.3 %; median under 1 %). Between them it follows the spectrum's breaks, which a straight line between z = 2 and 4 did not.
 Blueward of 912 Å nothing is drawn; 912–1000 Å takes the spectrum's first sample.
 Not drawn: the hydrogen between the galaxies, which takes most light blueward of 1216 Å beyond z = 5 or so; the heat the microwave background gives dust (35 K at z = 12, 2.7 K here).
+
+## 21. The dust round the Sun, measured
+
+The model's cold gas near the Sun was a smooth sheet 135 pc thick, so the plane had no Great Rift and no windows. The
+mean column was right (.247 against .269 in tau_V); its place was not: toward b = 0 the first 420 pc held half the
+measured depth.
+
+- **Clouds.** 96 Gaussians fitted to the 3D dust map of Edenhofer+2024 (posterior mean, 69-422 pc, the part on disk),
+  after taking out the named complexes and a smooth floor. `tools/milky-way/near-clouds.py` writes `near-clouds.json`.
+  They join the named clouds' list; no second path. They belong to the Milky Way's entry, not to the law of galaxies.
+- **What they replace.** Within 320 pc of the Sun all cold and molecular gas and .7 of the warm gas leave the map, fading back by
+  430 pc (`nearShare`, twin `near_share` in `gas-maps.wgsl`). The .3 is the map's own floor: the 25th percentile of
+  its cells is .26-.43 of the warm layer at every height. Above the map's reach the clouds carry the model's layer.
+- **Check** (`near-clouds.test.ts`; the script's table against the map): depth to 420 pc at b = 0 .40, map .43, before
+  .21. Along the plane it follows the map with r = .95; single sightlines are within a factor .6 to 2.2.
+  Polar caps: south .0387 mag against Planck's .0394; north .0278 against .0403, where the map itself holds .021.
+- **From other stars** the generated clouds do as well: 30 places in three seeds have a spread of ln depth of .60-1.07 in
+  the plane (map 1.04). Only the Sun's neighbourhood had been smoothed.
+
+**Clouds are lit.** A named cloud only dimmed what lay behind it. It now scatters and glows as other dust does, and the near
+clouds, nine tenths atomic, have their 21 cm line. A cloud's column counts only the part ahead of the camera, so
+it thins out as the camera passes through.
+
+**No comb.** Finer strands follow a shift taken from the coarser ones. The coarsest shift hardly varies across a cloud and drew all of it out
+one way; it is left out inside clouds. Alignment of the strands (0 none, 1 all one way) .13-.25 before, .04-.11 after.
+
+**Scattered light among clumps** (Monte Carlo, periodic kpc of disc, spread of ln density 1.3, face-on). The march sends starlight
+through the mean dust and lets the clumps scatter it to the eye. Scattered share of the light, exact / this rule /
+smooth disc: .240/.243/.265 at tau_V .5, .365/.370/.404 at 1, .471/.472/.568 at 2 (young stars); .224/.225/.242, .323/.323/.355,
+.411/.412/.463 (old stars). Clumps do scatter less than a smooth disc, and the rule has it.
