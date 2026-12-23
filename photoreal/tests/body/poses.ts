@@ -39,6 +39,9 @@ export function poses(s: BodyScene, k: number): Record<string, Partial<CameraSta
     far: seen(add(toA, side, 1.2), 1e6, 3),
     galaxy: seen(add(add(side, toA, -1.1), north, 0.1), 40000, 62, [0.25, 0.1, 0.12]),
     near: seen(add(toA, side, 1.4), 20000, 40),
+    // The whole disc under a low sun, and the ground at the edge of night from low orbit.
+    globe: seen(add(add(side, toA, 0.45), north, 0.25), 12500, 28),
+    low: place(s, k, from(add(side, toA, 0.12), 1500), add(add(toA, side, -1), north, 0.35), side, 50),
     edges: seen(add(side, add(toA, toB, -1), 0), 12000, 48),
     shadow: seen(up, 9000, 50),
     bite: place(s, k, rimEye, look(rimEye, a.position), rim, 1.4),
