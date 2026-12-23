@@ -1,6 +1,6 @@
 // Pictures and linear band images of fixed views, through the headless session:
 //   node tools/look/capture.mjs OUTPUT_DIR jobs.json
-// A job: {id, preset?, view? (a flight of tests/motion-paths.ts, at `pose`, 26), camera?, width?, height?, dpr?, settle?,
+// A job: {id, preset?, view? (a flight of tests/motion-paths.ts, at `pose`, 26), camera?, params?, obs?, width?, height?, dpr?, settle?,
 //   shots?: [{id, look?, survey?, press?, obs?}], time?: [shots to time], poses?: [linear images along the flight], linear?: [[band, band, band], ...], root? (another checkout)}.
 // Linear images are written as planar float32, nMgy per pixel after the telescope: ID.BAND.f32.
 import { chromium } from '@playwright/test';
@@ -55,6 +55,8 @@ try {
           s.setCamera(m.trajectory(j.view, structuredClone(s.state().camera))[j.pose ?? 26].pose);
         }
         if (j.camera) s.setCamera(j.camera);
+        if (j.params) s.setScene({ params: j.params });
+        if (j.obs) s.setInstrument({ obs: j.obs });
         const dpr = devicePixelRatio;
         s.setCamera({ width: innerWidth * dpr, height: innerHeight * dpr });
         window.__ideal = structuredClone(s.state().obs);

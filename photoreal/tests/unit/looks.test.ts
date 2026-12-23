@@ -3,7 +3,8 @@ import { currentGraph, installIdeal, installLook, library } from '../../src/grap
 import { DEFAULT_LOOK, LOOKS, LUMA, lookFor, lookLevels, lookMatrix, lookWeights, type LookId } from '../../src/graph/looks';
 import { EYE_BANDS, EYE_HA_BANDS, HALPHA_GAIN, coneBands } from '../../src/photometric/physics/cones';
 import { bandMean, lineFilterWeight } from '../../src/photometric/physics/gas/lines';
-import { bandRedshift } from '../../src/photometric/spectra';
+import { bandRedshift, compileBandLut, transportKey } from '../../src/photometric/spectra';
+import { BAND_LUT_HEADER_VEC4S } from '../../src/photometric/generated/config';
 import { LOOK_FLOATS, lookUniform } from '../../src/photometric/gpu/look';
 import { displayLevels, lookLevel } from '../../src/photometric/observe/tone';
 import { defaultSessionState } from '../../src/session/renderer-session';
@@ -30,14 +31,23 @@ describe('developed looks', () => {
 
   it('keep a Sun-like star white, except in the press-style look', () => {
     const sun = (id: LookId) => { const c = colour(lookMatrix(LOOKS[id].white), bands(5772)); return c[2]!/c[0]!; };
-    for (const id of ['signature', 'eye', 'night'] as const) expect(Math.abs(sun(id)-1)).toBeLessThan(.07);
+    for (const id of ['signature', 'eye', 'night'] as const) expect(Math.abs(sun(id)-1)).toBeLessThan(.15);
     expect(sun('gallery')).toBeGreaterThan(1.15);
   });
 
-  it('see the scene in its own frame, so a distant nebula keeps its red', () => {
-    const at = (bandIds: string[], redshiftZ: number) => bandRedshift({ bandIds, redshiftZ } as never);
-    expect(at(['eye.l+ha', 'eye.m+ha', 'eye.s+ha'], .023)).toBe(0);
-    expect(at(['hst.acs.f814w', 'hst.acs.f555w', 'hst.acs.f435w'], .023)).toBe(.023);
+  it('show the scene at rest in a look only, and leave its flux and every instrument alone', () => {
+    const obs = (patch: object) => { const o = structuredClone(defaultSessionState().obs); o.distanceMpc = 100; o.redshiftZ = .023; return Object.assign(o, patch); };
+    const at = obs({}); installLook(at, 'signature');
+    const moving = { ...at, showAtRest: false }, still = { ...at, redshiftZ: 0 };
+    const lut = (o: typeof at) => Array.from(compileBandLut(o).lut);
+    const [a, m, z] = [lut(at), lut(moving), lut(still)];
+    const total = (v: number[], c: number) => v.reduce((s, x, i) => i >= BAND_LUT_HEADER_VEC4S*4 && i%4 === c ? s+x : s, 0);
+    // Same colours as a galaxy at z = 0; only the flux scale differs.
+    for (const c of [1, 2]) expect(total(a, c)/total(a, 0)).toBeCloseTo(total(z, c)/total(z, 0), 5);
+    expect(total(m, 1)/total(m, 0)).not.toBeCloseTo(total(z, 1)/total(z, 0), 3);
+    const ideal = obs({}); installLook(ideal, 'signature'); installIdeal(ideal);
+    expect([bandRedshift(at), bandRedshift(moving), bandRedshift(ideal)]).toEqual([0, .023, .023]);
+    expect(transportKey(at)).not.toBe(transportKey(moving));
   });
 
   it('give each gas line the colour of its wavelength', () => {

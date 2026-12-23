@@ -220,13 +220,13 @@ export function channelGrainOptics(obs: ObsState, restUm: readonly [number, numb
 }
 
 /**
- * Redshift at which the scene's own light meets the bands. A camera's filters
- * sit on Earth. The eye travels with the scene: at z = 0.023 H-alpha would
- * already lie at 671 nm, where the eye sees a third as much, and every nebula
- * would lose its red. Flux and angular scale keep the true redshift.
+ * Redshift at which the light of the scene's own galaxies meets the bands. A
+ * developed look may show them at rest with the viewer. It is constant for a
+ * scene, so colours never shift in flight. Flux, scale, neighbours and the
+ * deep field keep the true redshift, as does every instrument.
  */
-export function bandRedshift(obs: Pick<ObsState, 'bandIds' | 'redshiftZ'>): number {
-  return obs.bandIds[0]?.startsWith('eye.') ? 0 : obs.redshiftZ;
+export function bandRedshift(obs: Pick<ObsState, 'look' | 'showAtRest' | 'redshiftZ'>): number {
+  return obs.look && obs.showAtRest ? 0 : obs.redshiftZ;
 }
 
 export function observedFluxScale(distanceMpc: number, redshiftZ: number): number {
@@ -468,7 +468,7 @@ const NARROWBAND_DISPLAY = [1, 0, 0] as const;
  */
 export function transportKey(obs: ObsState): string {
   return [obs.filmDevice ?? '', obs.presentMode, obs.surveyPreset, obs.bandIds.join(','),
-    obs.bandWavelengthsUm.join(','), obs.distanceMpc, obs.redshiftZ, obs.halphaNarrowbandWeight ?? ''].join(':');
+    obs.bandWavelengthsUm.join(','), obs.distanceMpc, obs.redshiftZ, bandRedshift(obs), obs.halphaNarrowbandWeight ?? ''].join(':');
 }
 
 // Weights that render a 5900 K black body neutral in F625W, F555W and F475W,
