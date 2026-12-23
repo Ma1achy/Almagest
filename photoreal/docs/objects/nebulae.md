@@ -88,10 +88,10 @@ Conditions, then history, then the picture. Each step has its own parameter, and
 
 The birth clump and giant cloud of section 2 were smooth gas laid on top. A complex's cloud is now drawn together from the disc's own gas. Gas now at distance y from the birthplace came from x on the same line:
 
-|x|^3 = |y|^3 + A |y|^2 (1 - |y|^2 / L^2)^2, density n(x) |dx/dy|.
+|x|^3 = |y|^3 + A |y|^2 (1 + (|y| / R)^8)^(-1/4) (1 - |y|^3 / L^3)^2, L^3 = 4 A R^2, density n(x) |dx/dy|. R is the cloud's radius.
 
 - **Mass** is kept whatever the map holds, because the map of places is one to one. Measured: one cloud 0.9998 to 1.0000 (24 clouds); all 145 at once, up to 9 overlapping, 1.0009 +- 0.0027 on the smooth disc, 0.997 +- 0.005 with the dust map.
-- **Column** (D): the virial theorem of a sphere held by its own weight and an outside pressure P, s^2 / R = pi G S / 5 + 4 P / (3 S), has least support at S = sqrt(20 P / (3 pi G)): 32 Msun/pc^2 at P/k = 1e4 K cm^-3, as P^0.5. A in the inner cloud follows from S, L from the floor below.
+- **Column** (D): the virial theorem of a sphere held by its own weight and an outside pressure P, s^2 / R = pi G S / 5 + 4 P / (3 S), has least support at S = sqrt(20 P / (3 pi G)): 32 Msun/pc^2 at P/k = 1e4 K cm^-3, as P^0.5. Clouds under one pressure differ: log-normal, 0.28 dex (M31, 57 +- 40 with a median of 48 Msun/pc^2, arXiv 2403.19746, 0.25 dex; the Milky Way's bound clouds, mean 46.1 and median 37.1, Miville-Deschenes+2017, arXiv 1610.05918, table 2, 0.29 dex; M). Births are weighted by 1 / free-fall time, S^0.75 at one mass, so the middle for clouds with stars is 1.37 times higher (D). The mass stays, so a denser cloud is smaller. The trend with radius is the pressure's own. Not used: the mean of all CO clouds (28.6), most of which are not bound, and inner-Galaxy 13CO values (144 +- 20, Roman-Duval+2010), which cover only the inner parts of clouds.
 - **Pressure** (D): each gas layer's density times its speed squared, from the disc's own hydrostatic layers, so it falls with height as the gas does. Range over our complexes (16 to 84 %): P/k 1.5e4 to 2.9e4, S 39 to 53. Measured clouds: median 42 (Heyer+2009, M), who hold it may be 2 to 3 times too low.
 - **Density against size**, not tuned. Larson's clouds hold 460 Msun (r / pc)^1.9 inside radius r (as quoted by Kauffmann+2010, M), so 540, 252 and 118 H cm^-3 inside 5, 10 and 20 pc. Ours, by volume, 148 clouds, medians: 529, 195, 78, which is 0.98, 0.77 and 0.67 of it. An earlier table read "4 to 5 times too thin"; it had put a radius where Larson has a length, a factor of 2.
 - **Which eddies are drawn in**: the map draws lengths along the radius out. With every eddy read at x, structure was 1.9 to 2.1 times as long along the radius as across it at all scales under a quarter of the radius (M, 40 clouds, light off): streaks like an explosion. Turbulence remakes an eddy in its own crossing time, so only eddies longer than about the distance to the birthplace come with the gas; smaller ones are read at y, blended over an octave (`Drawn`, `GamerHere`). The place of the blend, 1 times that distance, is A.
@@ -103,7 +103,7 @@ The birth clump and giant cloud of section 2 were smooth gas laid on top. A comp
 | Large ones only (now) | 0.98 | 1.04 | 1.14 | 1.15 |
 
 - **Strength of the small eddies**: the disc's own at that width. Speeds inside a bound cloud go as (column x length)^0.5 and the column inside r is the same at every r, so width alone sets it (D). Not tested against clouds of different columns.
-- **Assumed**: the thinnest place keeps 30 % of its gas. At 10 % and 60 % the density inside 5 pc is 1.03 and 0.90 of Larson, so it hardly matters. Clouds go between 9 and 12 Myr.
+- **How far it stirs the disc**: outside the cloud is the place the gas left. Every part of it keeps at least half its gas (A), so L is at most 1.7 times the radius the gas came from: median 312 pc, 95 % under 1.1 kpc. The first form went on past R as if the cloud had no end; L was 600 pc in the median and up to 4.1 kpc, and moved gas 1 kpc away by another 1 kpc. Clouds go between 9 and 12 Myr.
 - Clusters form only inside the bound cloud, by density^1.5.
 
 ### Eddies (`liveEddies`, `nebular/stir.ts`, `hii_stir`)
@@ -172,6 +172,8 @@ The crimson of the outskirts is hydrogen's own colour behind dust, for this look
 
 ### Where clusters stand (`starPlaces`, `settle` in `hii-clusters.ts`; pictures not judged)
 
+By test: the finished galaxy holds, at each lone young cluster, the density it was placed in (`bornIn`), so no later height, field or neighbour changes it.
+
 Clusters had stood in thin gas, often outside their own cloud. Four causes, all mended at the source:
 
 1. **Another pattern.** The gas layer's height, which sets the size of the dust's eddies, was found from the disc's stars after the births. Clusters looked for dense gas in one pattern and the march drew another. The height now comes first, from 8192 of the disc's stars (within 0.3 % of all of them), in `procedural.ts`.
@@ -183,9 +185,19 @@ Clusters had stood in thin gas, often outside their own cloud. Four causes, all 
 
 **The gas is moved, not made**: the maps do not know of the clouds, and each cloud only moves gas inside its own edge (1 to 2e-7 over all 129 clouds of the Milky Way preset, by sum over shells; the density factor is the map's Jacobian for overlapping clouds too, by test to 1e-4).
 
-**Against measured regions** (rms electron density x diameter, cm^-3 pc, 16 / 50 / 84 %): 350 / 759 / 1596 for 200 compact regions (Kalcheva+2018, arXiv 1803.09334, table 10), 315 / 726 / 1147 for 26 whole ones (Binder & Povich 2018, arXiv 1808.00454; bright ones, and floors). Ours, 80 unpicked: 161 / 237 / 504 before, 179 / 274 / 459 now; under 1 Myr 348 / 459 / 1129, with half the radius they had. Older ones are still about 3 times too thin for their light. OPEN: our clouds have the column at which gas under the disc's pressure just holds together, about 32 Msun/pc^2 at P/k = 1e4. Nothing is refitted for it.
+**Against measured regions, at equal ionising light.** Diameter (pc) and rms electron density (cm^-3), medians. Ours: 80 unpicked regions of the Milky Way preset, nothing fitted.
 
-**Offset from the lane**: speed against the pattern x sin(pitch), 28 pc/Myr at 4 kpc, 20 at 6, 11 at 8. The median offset from the molecular ridge grows from about 50 pc under 2 Myr to about 240 at 4 to 6 Myr, but births scatter over 200 pc and more on either side. Vallee 2022 (arXiv 2203.05542, Milky Way arms) has young optical regions about 200 pc from the dust lane and a fit of 12.9 +- 1.1 Myr/kpc, 76 km/s across the arm. That is more than circular orbits give at this pitch (233 km/s x sin 12 deg = 48 with a pattern at rest), and the ages in it are assigned to kinds of object, not measured. So the direction and order agree, the speed does not, and nothing is tuned to it.
+| Photons/s, 1e49 | Milky Way list, 26 (Binder & Povich 2018, arXiv 1808.00454) | Magellanic Clouds, 32 brightest (Lopez+2014, arXiv 1309.5421) | Ours |
+|---|---|---|---|
+| 1 to 3 | 16, 35 | 50, 4.8 | 75, 3.0 |
+| 3 to 10 | 23, 35 | 91, 4.1 | 114, 3.3 |
+| 10 to 50 | 50, 24 | 128, 4.5 | 83, 7.4 |
+
+The two measured lists differ by 3 to 4 in size and 5 to 9 in density at the same light. The Milky Way one holds bright, compact, dusty regions; the Clouds are seen from outside, whole. M33 goes further: closed shells about 100 pc across have 0.3 to 0.7 cm^-3, filled ones 160 to 220 pc across 0.5 to 2.4 (Relano+2013, arXiv 1301.5917). So "older regions are 3 times too thin", an earlier reading here, compared all ages with a list of compact ones. Ours lie with the regions seen from outside. OPEN: that list holds only the brightest and its gas is poorer in metals; there is no complete list of Milky Way regions by size.
+
+**Offset from the lane**: speed against the pattern x sin(pitch), 28 pc/Myr at 4 kpc, 20 at 6, 11 at 8. The median offset from the molecular ridge grows from about 50 pc under 2 Myr to about 240 at 4 to 6 Myr, but births scatter over 200 pc and more on either side. Vallee 2022 (arXiv 2203.05542, Milky Way arms) has young optical regions about 200 pc from the dust lane and a fit of 12.9 +- 1.1 Myr/kpc, 76 km/s across the arm. That is more than circular orbits give at this pitch (233 km/s x sin 12 deg = 48 with a pattern at rest), and the ages in it are assigned to kinds of object, not measured. So the direction and order agree, the speed does not, and nothing is tuned to it: his ages come from one galaxy and are given by kind.
+
+**Scatter about the ridge** has two causes, both older than this work. `molecularSite` draws sites by the mass of H2, which includes gas between the arms, and `birthplace` draws dense places within 120 pc of the site. Masers of young massive stars in the Milky Way scatter about their arm by 336 + 36 (R / kpc - 8.15) pc, 1 sigma across it (Reid+2019, arXiv 1910.03357, M), quartiles +-227 pc. Ours have quartiles half as far apart as 420, 380 and 260 pc under 1, at 1 to 2 and at 2 to 3 Myr: 1.1 to 1.8 times that. Part is the measure: ours is the distance to the nearest H2 ridge at that radius, spurs included; theirs assigns each source to an arm. Nothing was changed for it.
 
 ### History (`regionHistory`, `FrontPast` in `front.ts`, `hb_past`)
 

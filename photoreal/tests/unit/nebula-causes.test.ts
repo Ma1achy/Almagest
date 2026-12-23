@@ -59,10 +59,16 @@ describe('births', () => {
     const ctx = generateProceduralSplats(defaultSessionState(256, 256).params).structureCtx, gas = ctx.gas!, dust = sceneDust(ctx), pc = 1 / (1000 * gas.kpcPerUnit);
     const field = sceneField(dust), quick = fastField(dust), mean = discMean(ctx, gas), young = ctx.hii!.clusters.filter(c => c.ageMyr < 2.5 && c.gathers?.length);
     const at = (p: readonly number[], c: (typeof young)[number]) => { const o = drawnGas(c.gathers!, p as [number, number, number], 1 / pc); return o.dense * mean(o.from) * field(o.from, 3 * pc, o.drawn); };
+    const finished = (c: (typeof young)[number]) => { const o = drawnGas(c.gathers!, c.centre as [number, number, number], 1 / pc), w = c.bornIn![1] * pc; return o.dense * mean(o.from) * quick(...o.from, w, undefined, w, o.drawn); };
     const median = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]!;
     expect(young.length).toBeGreaterThan(100);
     // Ten times denser than the same clouds are 40 pc away.
     expect(median(young.map(c => at(c.centre, c)))).toBeGreaterThan(10 * median(young.map(c => at([c.centre[0] + 40 * pc, c.centre[1], c.centre[2]], c))));
+    // The finished galaxy holds the gas each cluster was placed in: no height, field or neighbour cloud changed afterwards.
+    const placed = young.filter(c => c.bornIn && !c.others.length), off = placed.map(c => Math.abs(Math.log(finished(c) / c.bornIn![0])));
+    expect(placed.length).toBeGreaterThan(50);
+    expect(off.filter(x => x < 0.01).length / off.length).toBeGreaterThan(0.95);
+    expect(Math.max(...off)).toBeLessThan(0.3);
     for (const c of young.slice(0, 50)) expect(Math.log(quick(...c.centre, pc) / field(c.centre, pc))).toBeCloseTo(0, 1);
   }, 120000);
 });

@@ -58,6 +58,8 @@ export interface HiiCluster extends Cluster {
   gather?: Gather;
   /** Every cloud its gas may come from, in the order of the list. */
   gathers?: Gather[];
+  /** Density (H cm^-3) of the gas it was placed in, and the width (pc) that was read at. */
+  bornIn?: [n: number, width: number];
   /** Pressure P/k outside its cloud (K cm^-3) where it has been through a history (regionPast). */
   pressure?: number;
   /** Speed of its gas's eddies at 1 pc, km/s (stir.ts). */
@@ -309,7 +311,7 @@ function starPlaces(cloud: Gather, seed: number, key: number, pc: number, width:
   return out.sort((a, b) => b.order - a.order).map(o => o.at);
 }
 /** The walk (Metropolis): each step is kept with chance (n / n before)^1.5, so places already drawn with chance n^1.5 stay so, and others come closer to it. */
-function settle(at: V3, seed: number, key: number, pc: number, width: number, n: (p: V3, width: number) => number): V3 {
+function settle(at: V3, seed: number, key: number, pc: number, width: number, n: (p: V3, width: number) => number): { at: V3; n: number } {
   let best = at, was = n(at, width * pc);
   for (let i = 0; i < WALK.n; i++) {
     const u = (a: number) => random(seed, key, 600 + 4 * i + a), z = 2 * u(0) - 1, f = 2 * Math.PI * u(1), s = Math.sqrt(1 - z * z);
@@ -317,7 +319,7 @@ function settle(at: V3, seed: number, key: number, pc: number, width: number, n:
     const p: V3 = [best[0] + r * s * Math.cos(f), best[1] + r * s * Math.sin(f), best[2] + r * z], now = n(p, width * pc);
     if (u(3) * was ** 1.5 < now ** 1.5) { best = p; was = now; }
   }
-  return best;
+  return { at: best, n: was };
 }
 /** Clouds gather while their stars assemble and are gone when the last regions are [A: the end over 9 to 12 Myr]. */
 const cloudThere = (ageMyr: number) => smooth(0, T_ASSEMBLE, ageMyr) * (1 - smooth(9, 12, ageMyr));
@@ -375,13 +377,14 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
       if (now < 1e-3 * HII_MIN_Q) continue;
       const nPeak = BIRTH_N * Math.exp(BIRTH_SIGMA * Math.min(2.5, Math.max(-2.5, normal(seed, i, 1))));
       const flat = () => clump(dust, seed, i, [site[0], site[1], site[2] - dust.plane(site[0], site[1])], pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
-      const place: V3 = cloud ? settle(places[here.length % PLACES]!, seed, i, pc, clumpSize(m), dense!) as [number, number, number] : ((p: V3) => [p[0], p[1], p[2] + dust.plane(p[0], p[1])])(flat());
+      const wide = clumpSize(m), found = cloud && settle(places[here.length % PLACES]!, seed, i, pc, wide, dense!);
+      const place: V3 = found ? found.at : ((p: V3) => [p[0], p[1], p[2] + dust.plane(p[0], p[1])])(flat());
       const clumpMsun = m / CLUMP_EFFICIENCY;
       // Its own motion, for its own age: one born late has not left yet.
       const gone = Math.max(0, freeMyr(age)) / Math.max(1e-9, freeMyr(d.ageMyr));
       here.push({ ...(history ? { drawn: seed, pressure: layers.pressure(site) } : {}), key: i, others: [], id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
         centre: place.map((x, a) => x + gone * d.movedHr[a]!) as V3, cloudAt: site, cloudPc: cloud ? 0.6 * cloud.radius : cloudPc,
-        eddy: cloud ? boundEddy(cloud.column) : LARSON_KMS, nPeak: cloud ? 0 : nPeak, sigmaPc: cloud ? 1 : Math.cbrt(clumpMsun / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
+        ...(found ? { bornIn: [found.n, wide] as [number, number] } : {}), eddy: cloud ? boundEddy(cloud.column) : LARSON_KMS, nPeak: cloud ? 0 : nPeak, sigmaPc: cloud ? 1 : Math.cbrt(clumpMsun / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
     }
     const regions = shareFronts(here, pc);
     const size = (c: HiiCluster) => spitzer(c.q, CLOUD_N, c.ageMyr), bright = regions.filter(r => r.q >= HII_MIN_Q);
