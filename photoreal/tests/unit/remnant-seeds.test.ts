@@ -4,7 +4,7 @@ import { findScenario } from '../../src/photometric/presets';
 import { balmerHalpha, blastRadius, blastSpeed, HA_PER_HB, opticalUntil, OPTICAL_KMS, shellLight, shellRadius, shellTime, shockHbeta } from '../../src/photometric/physics/nebular/remnant';
 import { haPerMillionLsunR, nebularGroupRatio, NEBULA_LOG_AGE } from '../../src/photometric/spectra';
 import { VT_SHELL_ROWS, VtPrimKind } from '../../src/photometric/volume/layout';
-import { shellPasses, shellScene, SHELL_ATLAS, SHELL_SIZES, O3_DOUBLET } from '../../src/photometric/volume/remnant-gpu';
+import { shellJob, shellPasses, shellScene, SHELL_ATLAS, SHELL_SIZES, O3_DOUBLET } from '../../src/photometric/volume/remnant-gpu';
 import { ShellKind } from '../../src/photometric/volume/remnants';
 
 const median = (x: number[]) => [...x].sort((a, b) => a - b)[Math.floor(x.length / 2)]!;
@@ -52,6 +52,10 @@ describe('remnants of a Milky Way scene', () => {
     for (const s of pop.shells) { expect(s.radiusPc).toBeGreaterThan(0.04); expect(s.radiusPc).toBeLessThan(150); expect(s.ha).toBeGreaterThanOrEqual(0); }
   });
   it('is the same every time, with no two alike', () => {
+    // The same seed again, from nothing: every number of every shell, and what the builder is handed.
+    const again = generateProceduralSplats(findScenario('milky_way')!.params, { obRootDonorSceneRevision: 'remnants' }).structureCtx.remnants!;
+    expect(again).toEqual(pop);
+    for (const k of Object.values(ShellKind)) { const i = pop.shells.findIndex(s => s.kind === k); expect(new Uint32Array(shellJob(again.shells[i]!, 4730, 0, 256))).toEqual(new Uint32Array(shellJob(pop.shells[i]!, 4730, 0, 256))); }
     expect(new Set(pop.shells.map(s => s.id)).size).toBe(pop.shells.length);
     expect(new Set(of(ShellKind.OLD).map(s => s.radiusPc)).size).toBe(of(ShellKind.OLD).length);
   });
