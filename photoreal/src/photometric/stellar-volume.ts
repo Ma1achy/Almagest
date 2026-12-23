@@ -52,11 +52,12 @@ export function stellarPattern(ctx?: GalaxyStructureContext) {
     table[j + 8] = flow.dustPhaseRad;
     if (ages) {
       // Young and drifting light per area, and how far the drifting stars have run past the shock:
-      // 35 Myr of the difference between disc and pattern, at most most of the way to the next arm.
-      const [first, second, third] = ages.layers, half = .8 * Math.PI / Math.max(1, n);
+      // a few tens of Myr of the difference between disc and pattern. Their ages spread over a factor
+      // of a hundred, so past a third of the way to the next arm they are no crest but a haze.
+      const [first, second, third] = ages.layers, half = .33 * Math.PI / Math.max(1, n);
       table[j + 9] = mixedDisc([{ weight: first.share, scale: first.scale }, { weight: STILL_CLUMPED * second.share, scale: second.scale }], r);
       table[j + 10] = mixedDisc([{ weight: (1 - STILL_CLUMPED) * second.share, scale: second.scale }, { weight: third.share, scale: third.scale }], r);
-      table[j + 11] = flow.dustPhaseRad + Math.max(-half, Math.min(half, 1.75 * flow.driftPerUnitTime));
+      table[j + 11] = flow.dustPhaseRad + Math.max(-half, Math.min(half, flow.driftPerUnitTime));
     }
   }
   return table;

@@ -464,8 +464,11 @@ export function transportKey(obs: ObsState): string {
 export function displayStretch(obs: ObsState) {
   const preset = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands'
     ? SURVEY_PRESETS[obs.surveyPreset] : null;
+  // A preset's colour balance belongs to its own filters. The Ideal camera keeps the Hubble preset's look
+  // but watches in visible light, where that balance (made for I, V and B) turned old stars from cream to grey.
+  const own = preset && (!obs.bandIds || obs.bandIds.every((b, i) => b === preset.bandIds[i]));
   return {
-    displayWeightsRgb: preset ? preset.displayWeightsRgb : [0.88, 1.0, 1.18] as [number, number, number],
+    displayWeightsRgb: own ? preset.displayWeightsRgb : [0.88, 1.0, 1.18] as [number, number, number],
     displayGain: (preset ? preset.displayGain : 0.44) * (obs.displayGainMult ?? 1.0),
     luptonQ: obs.luptonQ ?? (preset ? preset.luptonQ : 8.5),
   };

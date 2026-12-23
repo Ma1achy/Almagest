@@ -178,9 +178,10 @@ def fields(x, y, z, p, c, octv, seed, out):
         d2 = (dx * dx + dy * dy + dz * dz) / (s * s)
         if d2 > 24: continue
         # torn, not round: the edge follows the gas, and the light sits in its threads
-        m_ = fbm(dx * 1.1 / s + 3 * i, dy * 1.1 / s, dz * 1.1 / s, seed + 100 + i, min(5.0, octv), .62)
-        d2 *= np.exp(-.85 * m_)
-        cl_ += c[i, 4] / (s * s * s) * np.exp(-.5 * d2) * np.exp(1.15 * m_ - .85)
+        # a bright heart in a soft wide skirt, bent by the gas around it
+        m_ = fbm(dx * .6 / s + 3 * i, dy * .6 / s, dz * .6 / s, seed + 100 + i, min(3.0, octv), .45)
+        d1 = np.sqrt(d2) * np.exp(-.16 * m_ - .14 * n)
+        cl_ += c[i, 4] / (s * s * s) * (.42 * np.exp(-1.6 * d1) * 1.55 + .22 * np.exp(-.5 * d1 * d1)) * (.45 + 1.1 * r)
         out[5] += .10 * p[25] * c[i, 4] / (s * s * s) * np.exp(-(np.sqrt(d2) - 1.7) ** 2 / .5) * r
     # both parts integrate to about one: a share p[25] of the young light sits in clumps
     if c.shape[0]:
@@ -320,9 +321,9 @@ def setup(g):
     c = np.zeros((nc, 5))
     if nc:
         R = Rd * (.35 + 2.1 * hash01(seed, 20, nc)); a = 2 * np.pi * hash01(seed, 21, nc); m = np.minimum(hash01(seed, 22, nc) ** -.8, 9); m /= m.sum()
-        s = Rd * (.08 + .17 * min(1, g["clumpy"])) * (m / m.max()) ** .33 * (.8 + .5 * hash01(seed, 23, nc))
+        s = Rd * (.10 + .20 * min(1, g["clumpy"])) * (m / m.max()) ** .33 * (.8 + .5 * hash01(seed, 23, nc))
         c[:] = np.stack([R * np.cos(a), R * np.sin(a), .5 * p[4] * gauss(seed, 24, nc), s, m], 1)
-        p[25] = min(.75, .05 + .9 * g["clumpy"])
+        p[25] = min(.6, .75 * g["clumpy"])
     p[28] = max(.5 * un, min(.6, 1.3 * (g["clumpy"] - .12)))
     box = max(7.5 * max(Rd, r0), (30 if bt > .3 else 12) * p[14])
     zmax = min(box, max(6 * flat, (30 if bt > .3 else 12) * p[14] if bt > .04 else 0))
