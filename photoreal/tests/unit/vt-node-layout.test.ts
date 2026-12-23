@@ -44,7 +44,7 @@ describe('VolumeSampler v1 layout', () => {
   });
   test('VtPhys carries the population amendments (A1: mh, 8 formed-mass bins)', () => {
     const phys = struct('VtPhys').members.map(m => m.name);
-    expect(phys).toEqual(['p', 'sys', 'kappa', 'kappa_clumped', 'kappa_halo', 's2', 'phi', 'mass', 'mh', 'neb', 'shadow']);
+    expect(phys).toEqual(['p', 'sys', 'kappa', 'kappa_clumped', 'kappa_halo', 's2', 'phi', 'mass', 'mh', 'neb']);
   });
   test('bindings and constants', () => {
     const bound = new Map<string, number>();
@@ -54,7 +54,7 @@ describe('VolumeSampler v1 layout', () => {
     }
     const names: Record<keyof typeof VT_BINDINGS, string> = {
       systems: 'vt_systems', nodes: 'vt_nodes', prims: 'vt_prims_buf', tables: 'vt_tables', ssp: 'vt_ssp',
-      frame: 'vt_frame', c1: 't_c1', s0: 't_s0', s1: 't_s1', s2: 't_s2', l0: 't_l0', l1: 't_l1',
+      frame: 'vt_frame', c1: 't_c1', s0: 't_s0', s1: 't_s1', s2: 't_s2',
       sampler: 's_vt', gamerLut: 't_gamer_lut', stats: 'vt_stats', s3: 't_s3',
       comp: 'vt_comp', neb: 'vt_neb', nebFrame: 'u_neb', gas: 't_gas', gasSampler: 's_gas', dustIr: 'vt_dust_ir',
     };

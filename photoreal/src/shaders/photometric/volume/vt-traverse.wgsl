@@ -5,7 +5,6 @@
 const VT_DUST:  u32 = 1u;   // channel mask bits for vt_sample
 const VT_STAR:  u32 = 2u;
 const VT_NEB:   u32 = 4u;
-const VT_LIGHT: u32 = 8u;
 const VT_GAMER: u32 = 16u;  // evaluate Phi (else Phi = 1: column-only bounds, transparent spans)
 const VT_HI:    u32 = 32u;  // neutral hydrogen (the 21 cm line) in the march samples
 const VT_MAX_OVERLAP: u32 = 4u;
@@ -44,7 +43,7 @@ struct VtSystem {
   aabb_hi: vec4f,            // xyz, w = kpc per local unit
   root: vec4u,               // x first root node, yzw root grid dims
   root_lo: vec4i,            // lattice index of the root grid corner, w = root level
-  tables: vec4u,             // x system table row, y light-group row, z prim offset, w flags (x: content max level in bits 0..7)
+  tables: vec4u,             // x system table row, y first row of the eye's table (starlight-view.wgsl), z prim offset, w flags (x: content max level in bits 0..7)
   key: vec4u,                // SystemId, overrideVersion, tQ, epoch
 }
 struct VtNode {
@@ -52,7 +51,7 @@ struct VtNode {
   child: u32,       // first of 8 contiguous children (x fastest, then y, z); 0 = leaf
   dust: u32,        // slot word: 0..19 slot (VT_NO_SLOT = inherit), 20..21 sub, 22 flat, 23 resident, 24 empty, 25 refine
   star: u32,
-  light: u32,
+  spare: u32,
   prims: u32,       // first (20 bits) | count (12 bits) into vt_prims
   kappa: u32,       // pack2x16float(smooth kappa_V min, max) per local unit, incl. profile peaks
   emis: u32,        // pack2x16float(stellar band-luminosity density bound, max j_rec)
@@ -97,8 +96,6 @@ struct NebFrame {
 @group(1) @binding(10) var t_s0: texture_3d<f32>;
 @group(1) @binding(11) var t_s1: texture_3d<f32>;
 @group(1) @binding(12) var t_s2: texture_3d<f32>;
-@group(1) @binding(13) var t_l0: texture_3d<f32>;
-@group(1) @binding(14) var t_l1: texture_3d<f32>;
 @group(1) @binding(15) var s_vt: sampler;
 @group(1) @binding(16) var t_gamer_lut: texture_3d<f32>;
 @group(1) @binding(17) var<storage, read_write> vt_stats: VtStats;

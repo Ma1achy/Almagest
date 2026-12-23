@@ -108,8 +108,8 @@ Four things in the march assume dust in V and need care:
    21 cm frame therefore never stops early: it costs what a clear view costs.
    The transparent channels need only column integrals, so the later fix is to
    finish them from a coarser level once the opaque channel is done.
-3. The light bricks hold tau_V toward the light groups. Scattering is
-   negligible outside 0.01-10 um except X-ray halos, so other bands skip them.
+3. Scattering is negligible outside 0.01-10 um except X-ray halos; other bands
+   need only the heating part of the starlight tables (section 13).
 4. A wide band over an edge is not one colour: `spread` exceeds 2. Split it
    into sub-bands on the CPU and average the results, as separate draws or
    accumulated frames.
@@ -124,7 +124,7 @@ All share the march; each is a coefficient per channel times a density.
 | Submillimetre and spinning dust | kappa_V x coefficient | none |
 | Pion decay, bremsstrahlung | n_H x cosmic-ray(R, z) x coefficient | two radial rows, one height |
 | Synchrotron | electrons(R, z) x B^p; p from the CPU spectrum | field: three radial rows and a height |
-| Inverse Compton | electrons(R, z) x (CMB + light field) | reuses the light froxels |
+| Inverse Compton | electrons(R, z) x (CMB + light field) | reuses the starlight table |
 | Hot gas | n_e n_H x Lambda(band, T) from `ElementEmissivity` | an analytic halo; bubbles where young clusters are |
 | 21 cm, CO | n x profile(v - v_los) with opacity | none; v_los from the rotation curve |
 | Binaries, pulsars, remnants, nucleus | points and small shells | the point-source pass and existing primitives |
@@ -236,18 +236,14 @@ Faults the radio view shows in the scene itself:
   custom wavelength past about 2.5 um is now never judged clearer than V
   (`dv_step_k`). Named infrared
   presets keep the old rule and so keep their pictures and their cost.
-- **Dust light shows horizontal stripes on a tilted disc seen from outside; open.**
-  They repeat every 32 pixels at 1512 wide, one cell of the light froxel (48
-  across). The light near the plane is a thin ridge, and blending between
-  cells whose rays meet it at different depths dims the gap. Checked at 250 um:
-  96 cells halve the spacing and weaken them; 512 depth slices sharpen them. It is the shared
-  march's grid, so named infrared presets have it too wherever dust light
-  leads; the visible bands hide it under starlight.
-- **Far ultraviolet has almost no dust-scattered light.** Turning scattering
-  off changes the 0.15 um picture by less than 0.1 level of 255 on average,
-  yet GALEX and SPEAR see diffuse scattered light comparable to direct starlight.
-  Dust is lit by eight light groups, kpc away and shadowed, through light
-  bricks of about 0.5 kpc. It needs local light transport and is open.
+- **Horizontal stripes in dust light; fixed.** They repeated every cell of the
+  48-cell view grid that held the light. That grid is gone: the light now sits
+  on a table around the galaxy (section 13). The dark lines above and below the
+  plane from inside went with it.
+- **Far ultraviolet scattered light is to be checked again.** It was nearly
+  absent because eight shadowed lights stood for all stars; section 13 replaces
+  them. Young stars also still give about 2.6 of the 6.7 (1e9 L_sun, 0.1-0.2 um)
+  that the scene's star formation rate implies.
 
 Disagreements that stand:
 
@@ -511,42 +507,69 @@ neutral grey until a colour map is chosen. It follows the chromatic order of
 Rector et al. 2007 sec. 3.2.1, extended beyond visible light, and is labelled
 "Rosse default".
 
-## 13. Starlight on dust (proposed, not built)
+## 13. Starlight on dust
 
-**Fault today.** `light_groups` replaces all starlight by eight points close
-to the plane, and `vt_emit3` dims each along one straight line. Near the plane
-that line stays inside the dust for kiloparsecs. In the Milky Way scene the
-light on dust at the mid-plane is 0.0 to 0.03 of the right direct value at
-seven of eight test places (0.49 at the eighth). The points' positions and
-heating shares also follow the displayed band, so the dust temperature
-changes with the wavelength being looked at.
+Code: `volume/starlight.ts`, `volume/starlight-fill.wgsl` (the table),
+`volume/starlight.wgsl` (bands and eye), `volume/starlight-view.wgsl` (read by
+the march).
 
-**Field.** One smooth table in the galaxy frame, filled once per scene
-version and independent of camera and band:
+**The fault it replaces.** Eight point lights close to the plane stood for all
+stars, each dimmed along one straight line. Near the plane such a line stays
+inside the dust for kiloparsecs: the light on dust at the mid-plane was 0.0 to
+0.03 of the right direct value at seven of eight test places in the Milky Way
+scene. Their heating also followed the displayed band, and the total was
+2.0 x L_r instead of the catalogue's own light.
 
-- axes: log radius, arm phase (the dust map's own rows), signed height above
-  the warped dust plane with nodes packed to the plane;
-- contents: for four age groups (young, field, thick disc, bulge + bar + halo)
-  and a few dust opacities, the mean light and its direction terms;
-- each frame, or when the band changes, a small pass weights the opacities and
-  groups into the displayed bands and into fixed heating bands (far UV, near
-  UV, optical, near infrared). Heating never depends on the displayed band.
+**The table.** One per galaxy, in the galaxy's frame, filled once per scene
+version; the camera and the displayed bands play no part.
 
-The displayed-band sum uses the band's extinction, albedo and phase; heating
-sums absorption over the starlight spectrum. Light scattered once or more is
-added by repeating the march with the table's own scattered light as source,
-until absorbed + escaped = emitted.
+- 64 arm phases x 64 log radii (40 pc to 40 kpc) x 12 heights above the warped
+  dust plane. Four heights a side follow the molecular layer's rms height at
+  that radius (a fixed scale doubled the light absorbed near the centre); two
+  more are spaced evenly in log height up to 6 kpc, because the layer is a few
+  parsecs thick at the centre and the dust above it reaches kiloparsecs.
+  Light is interpolated times r^2 + (570 pc)^2, r the distance from the centre.
+  With all twelve on the layer, the bulge's light 2.5 kpc above the centre was
+  10 times too bright and drew a vertical beam edge-on; now within 12 %.
+  Light of the young stars there is still low, 0.5 at 2.5 kpc and 0.2 at 5 kpc:
+  the fill's rays step across the thin disc from so far away.
+- Four age groups (young; field; thick disc; bulge, bar and halo) at four dust
+  opacities (0.1, 0.6, 1.7 and 4.2 times V's), each as its mean and its first
+  and second direction moments, 16 bits a number: 14.2 MB per galaxy.
+- Rays run through the mean dust, clumped gas included at its mean, of every
+  galaxy in the scene, and take the stars of every galaxy. So one galaxy lights
+  and shades another's dust.
+- Two orders of scattering follow, each reading the last one's table as its
+  source, with the opacity k (1 - albedo g) for light already scattered. The
+  second order stands for all later ones as a geometric series. True
+  absorption is k (1 - albedo).
 
-**Direction.** First order is no better than none (median error 26 %). Second
-order gives 7 % median and 45 % worst, third 5.5 % and 23 %, at g = 0.6. The
-worst cases look towards the centre from outside, so the edge-on view needs
-second order plus a forward lobe, or third order. Not yet tested at other g.
+**Bands.** When the bands change, one pass weights groups by the populations'
+band light and interpolates ln(light) against ln(1 + 3k). Heating uses weights
+of its own: the absorption of the grain model over each population's spectrum
+from the catalogue, 0.09 to 10 um, never the displayed bands.
 
-**Size, from one interpolation test (36 random places, 1.5 to 10 kpc, direct
-light).** 64 radii x 64 phases x 12 heights: V median 1.5 %, 90th percentile
-5 %, worst 8 %; at 2.8 times V opacity 2.5 %, 10 %, 19 %. 48 x 32 x 12 had one
-place wrong by a factor of 6. Cost and memory are not measured.
+**The eye.** One pass evaluates scattered light toward the eye (mean, first and
+second moments, and one forward beam for the bulge) and the dust's infrared on
+96 x 64 x 32 cells around an axis through the eye, or through the galaxy for an
+eye outside it. Each cell has one direction to the eye, so the table holds for
+every view direction. Its heights follow the dust, not the screen: the cells of
+the old view-aligned grid were the horizontal lines above and below the plane.
+The march takes one texture sample per step, as before.
 
-**Young clusters.** The 365 compact H II packets carry their own stars, and
-these light no dust today. They become local lights with their own spectrum
-and distance; the smooth young group keeps only what is not in them.
+**Compact H II regions.** Their stars lit no dust. Within a reach of 1.5
+molecular heights (at most 5.5 of their own sigma) each now lights its
+surroundings as a closed form at the ray's crossing, with its own light and
+distance. What those surroundings do not absorb joins the young group, so it
+counts once. The surroundings are even dust and scatter evenly in direction.
+
+**Galaxies pulled apart.** A tidal map is reduced to its rigid core
+(`placement.ts`) for dust, gas and stars alike. The table follows that same
+placement and is filled again when it changes. Where galaxies overlap, the
+nearer one's table answers; both hold all the light. A stream or tail outside
+its core has no dust in the tree and is not lit.
+
+**Assumed.** Starlight moves through the mean dust, not between its clumps.
+One spectrum per age group is shared by all galaxies of a scene. Dust glow does
+not heat dust, there is no floor from the microwave background, and the dust
+spectrum depends on the absorbed power but not on its colour.

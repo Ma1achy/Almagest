@@ -1,6 +1,6 @@
 // Dust infrared emission as a field function (BRICKS.md 5.5; from
 // phys/nebular-lines a40d892e dust_ir_emit3): a voxel emits exactly the power
-// its dust absorbs from the light groups, with the spectrum of Draine & Li
+// its dust absorbs of the starlight, with the spectrum of Draine & Li
 // (2007) MW3.1 dust heated by one MMP83 intensity U, bilinear in
 // (log U, q_PAH). Twin: volume/dust-ir.ts dustIrEmit3.
 //

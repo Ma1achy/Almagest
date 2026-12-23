@@ -48,7 +48,6 @@ struct VtPhys {
   mass: array<vec4f, 2>,          // formed stellar mass per age bin (8; 4.4, population basis)
   mh: vec4f,                      // stellar [M/H] per bin group (A1: bins 0-3, 4, 5, 6)
   neb: vec4f,                     // j_rec H II smooth, j_rec DIG, x_ion, 12+log(O/H)
-  shadow: array<vec4f, 2>,        // tau_V to light groups 0..7
 }
 // prim: index into vt_prims_buf, so a shell's (log U, age, O/H) reaches neb_weight.
 struct VtPrimHit { t: f32, tau_v: f32, j_rec: f32, kind: u32, prim: u32 }
@@ -250,16 +249,12 @@ fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights 
 
 // ------------------------------------------------------------ bricks
 // Every atlas read goes through these two (tests substitute CPU trilinear).
-// i: 1 C1 (halo-only r16float), 3 L0, 4 L1 (C0/C2 removed).
+// i: 1 C1 (halo-only r16float).
 fn vt_atlas(i: u32, uvw: vec3f) -> vec4f {
-  switch i {
-    case 1u: { return textureSampleLevel(t_c1, s_vt, uvw, 0.0); }
-    case 3u: { return textureSampleLevel(t_l0, s_vt, uvw, 0.0); }
-    default: { return textureSampleLevel(t_l1, s_vt, uvw, 0.0); }
-  }
+  return textureSampleLevel(t_c1, s_vt, uvw, 0.0);
 }
 fn vt_atlas_dims(i: u32) -> vec3u {
-  return select(textureDimensions(t_c1), textureDimensions(t_l0), i >= 3u);
+  return textureDimensions(t_c1);
 }
 // Texel coordinate of a local point in the brick named by `word`, whose box is `owner`'s.
 fn vt_uvw(word: u32, owner: VtNode, pl: vec3f, dims: vec3u) -> vec3f {
@@ -301,68 +296,6 @@ fn vt_read_page(node: VtNode, pl: vec3f) -> f32 {
   let uvw = vt_uvw(node.dust, node, pl, vt_atlas_dims(1u));
   // C1 is halo-only r16float (channel .x).
   return vt_atlas(1u, uvw).x * node.scale_dust;
-}
-
-fn vt_light_owner(n0: u32) -> u32 {
-  var n = n0;
-  for (var i = 0; i < 24 && n != VT_NONE; i++) {
-    let w = vt_nodes[n].light;
-    if ((w & VT_SLOT_MASK) != VT_NO_SLOT && (w & VT_RESIDENT) != 0u) { return n; }
-    let up = vt_node_parent(vt_nodes[n]);
-    n = select(up, VT_NONE, up == VT_NO_PARENT);
-  }
-  return VT_NONE;
-}
-
-// The light atlas holds tau / C. C is the column of a unit-surface
-// sech² disc along the light chord, using the cold gas height at the
-// receiver. Interpolate only the residual across both texels and levels.
-// Use path length alone across systems with different disc normals.
-// A finite floor bounds half precision coefficients in the disc tails.
-fn vt_shadow_column(p: vec3f, c: vec3f, h: f32) -> f32 {
-  let r = length(c - p);
-  if (r == 0.0) { return 0.0; }
-  let dz = c.z - p.z;
-  var mean = 1.0;
-  if (vt_frame.epoch.z == 1u) {
-    if (abs(dz) < 0.01 * h) {
-      mean = vt_sech2(0.5 * (p.z + c.z), h);
-    } else {
-      mean = vt_sech2_cdf_diff(p.z, c.z, h) / dz;
-    }
-  }
-  return max(0.001, r * mean);
-}
-
-// Reconstruct at the query, after filtering. Each vec4 holds four groups.
-fn vt_restore_shadow(sys: u32, pl: vec3f, h: f32, base: u32, residual: vec4f) -> vec4f {
-  let row = vt_systems[sys].tables.y + 2u * base;
-  let ng = min(u32(vt_tables[2].w), 8u);
-  var scale = vec4f(1.0);
-  if (base < ng) { scale.x = vt_shadow_column(pl, vt_tables[row].xyz, h); }
-  if (base + 1u < ng) { scale.y = vt_shadow_column(pl, vt_tables[row + 2u].xyz, h); }
-  if (base + 2u < ng) { scale.z = vt_shadow_column(pl, vt_tables[row + 4u].xyz, h); }
-  if (base + 3u < ng) { scale.w = vt_shadow_column(pl, vt_tables[row + 6u].xyz, h); }
-  return residual * scale;
-}
-
-// Light bricks: 8^3 interior in 10^3 slots (two flat 10 x 10 x 4 per slot).
-fn vt_fetch_light(n: u32, pl: vec3f) -> array<vec4f, 2> {
-  let o = vt_light_owner(n);
-  if (o == VT_NONE) { return array<vec4f, 2>(vec4f(0.0), vec4f(0.0)); }
-  let node = vt_nodes[o];
-  let w = node.light;
-  let dims = vt_atlas_dims(3u);
-  let slot = w & VT_SLOT_MASK;
-  let sub = (w >> 20u) & 3u;
-  let flat = (w & VT_FLAT) != 0u;
-  let sd = dims / 10u;
-  let org = vec3u(slot % sd.x, (slot / sd.x) % sd.y, slot / (sd.x * sd.y)) * 10u;
-  let e = vt_edge(vt_node_level(node));
-  let u = clamp((pl - vec3f(node.cell.xyz) * e) * (8.0 / e), vec3f(0.0), vec3f(8.0));
-  let z = select(u.z, 0.25 * u.z, flat) + f32(sub * 4u);
-  let uvw = (vec3f(org) + vec3f(1.0) + vec3f(u.xy, z)) / vec3f(dims);
-  return array<vec4f, 2>(vt_atlas(3u, uvw), vt_atlas(4u, uvw));
 }
 
 // ------------------------------------------------------------ prims
@@ -572,7 +505,7 @@ struct VtPageCache {
   step: vec3f,
   level_ok: i32, // vt_node_level(page), or 0x7FFFFFFF if direct fast path disabled
 }
-struct VtMarchHit { t: f32, val: f32, tag: u32 } // tag == 0xFFFFFFFFu -> cloud (val=tau_v), else cluster SED index (val=j_rec)
+struct VtMarchHit { t: f32, val: f32, tag: u32 } // tag == 0xFFFFFFFFu -> cloud (val=tau_v), else the cluster's prim index (val=its column)
 struct VtMarchHits { n: u32, hit: array<VtMarchHit, 16> }
 
 fn vt_make_page_cache(page: VtNode) -> VtPageCache {
@@ -640,7 +573,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) -> u3
       (*hits).hit[j] = VtMarchHit(
         ts,
         select(col, col * lw * lw, is_cluster),
-        select(0xFFFFFFFFu, u32(q.params.y), is_cluster),
+        select(0xFFFFFFFFu, pr.x + i, is_cluster),
       );
       (*hits).n += 1u;
     }
@@ -996,16 +929,6 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
         x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.dig * vt_expp(d, hs.dig) * l3, 0.0, 0.0);
       }
     }
-    if ((mask & VT_LIGHT) != 0u && k == 0u) {
-      var l = vt_fetch_light(n, pl);
-      if (w > 0.0) {
-        let a = vt_fetch_light(up, pl);
-        l = array<vec4f, 2>(mix(l[0], a[0], w), mix(l[1], a[1], w));
-      }
-      let h = vt_heights(pl).h.y;
-      x.shadow[0] = vt_restore_shadow(sys, pl, h, 0u, l[0]);
-      x.shadow[1] = vt_restore_shadow(sys, pl, h, 4u, l[1]);
-    }
   }
   vt_hint=vec3f(0,1,bound); if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
   return x;
@@ -1025,58 +948,9 @@ fn vt_hg(c: f32, g: f32) -> f32 {
   return (1.0 - g2) / (d * sqrt(d));
 }
 
-// Emissivity toward the viewer per world unit^3 per frame band:
-// unresolved stars (x vt_handoff3; S3) + neb_emit3 (nebular agent) +
-// scattered light from the light groups (6.4) + dust IR by local energy balance (5.5).
-// Frame rows: 0 (k_band / k_V, dust scale), 1 (albedo, scatter strength),
-// 2 (HG g per band, group count), 3 (A_bol = mean absorption over V
-// extinction for starlight, c_F = K_V L_sun,bol 1e6 / (cm per world unit)^2,
-// q_PAH, IR on), 4 (x multiple-scatter boost). Light rows per group g:
-// (centre local, r_soft local), (band flux xyz, L_bol in 1e6 L_sun).
-fn vt_emit3(x: VtPhys, ray_dir: vec3f, fp: f32, mask: u32) -> vec3f {
-  var j = vec3f(0.0);
-  if ((mask & VT_NEB) != 0u) { j += neb_emit3(x.neb); }
-  if ((mask & VT_LIGHT) == 0u) { return j; }
-  let fr = vt_tables[0];
-  let alb = vt_tables[1];
-  let gg = vt_tables[2];
-  let ir = vt_tables[3];
-  let kd = x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped + x.kappa_halo;
-  if (kd <= 0.0 || fr.w <= 0.0) { return j; }
-  let sys = x.sys;
-  let lw = vt_local_per_world(sys);
-  let pl = vt_to_local(sys, x.p);
-  let row = vt_systems[sys].tables.y;
-  let ng = min(u32(gg.w), 8u);
-  let out_dir = -normalize(ray_dir);
-  var sca = vec3f(0.0);
-  var absorbed = 0.0;
-  for (var g = 0u; g < ng; g++) {
-    let c = vt_tables[row + 2u * g];
-    let lum = vt_tables[row + 2u * g + 1u];
-    let rl = pl - c.xyz;
-    let r2 = (dot(rl, rl) + c.w * c.w) / (lw * lw);
-    let tau = x.shadow[g / 4u][g % 4u];
-    let flux = 1.0 / (12.566370614 * r2);
-    let kin = normalize(vt_systems[sys].view_from_local * vec4f(rl, 0.0));
-    let cosang = dot(kin, out_dir);
-    let ph = vec3f(vt_hg(cosang, gg.x), vt_hg(cosang, gg.y), vt_hg(cosang, gg.z));
-    // Single scattering through the light group's own shadow. Multiple
-    // scattering comes later as successive orders on the light cache (no
-    // empirical second-order boost).
-    sca += lum.xyz * flux * ph * exp(-fr.xyz * tau);
-    absorbed += lum.w * flux * exp(-tau);
-  }
-  let kb = kd * fr.xyz * fr.w;
-  j += kb * alb.xyz * sca * alb.w;
-  // Dust IR: every voxel re-emits what its dust absorbs (local balance),
-  // with the DL07 spectrum at the U its absorbed power sets (the table is band
-  // flux per unit power, as the band LUT gives a packet's).
-  if (ir.w > 0.0 && absorbed > 0.0) {
-    j += dust_ir_emit3(ir.x * ir.y * absorbed, kd * fr.w * ir.x * absorbed, ir.z);
-  }
-  return j;
-}
+// Volume emissivity of the gas toward the viewer (per band). The dust's own
+// light comes from the starlight tables (starlight.wgsl).
+fn vt_emit3(x: VtPhys, mask: u32) -> vec3f { return select(vec3f(0.0), neb_emit3(x.neb), (mask & VT_NEB) != 0u); }
 
 // Unresolved fraction per age bin and band (8.2). Stars enter the tree in S3:
 // until then every bin is fully unresolved (and holds no mass).

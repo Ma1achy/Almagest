@@ -22,13 +22,6 @@ export const DUST_MASS_PER_H = 1.398e-26;
 export const DUST_IR_P1_PER_H = 4.47e-24;
 /** Extinction cross-section at V per gram of dust: tau_V / N_H = 4.88e-22 cm^2 (A_V / N_H = 5.3e-22) over 1.398e-26 g/H. */
 export const DUST_K_V_CM2_PER_G = 4.88e-22 / DUST_MASS_PER_H;
-/**
- * Mean absorption cross-section of dust for starlight over its V extinction
- * (bolometric). Interim constant until the light groups carry their own
- * component SEDs (S3, node stats): an old disc population absorbs at about
- * its optical albedo-corrected value, a young one well above it.
- */
-export const DUST_ABS_BOL_OVER_V = 1.0;
 /** q_PAH until x_ion is filled (S3): the DL07 Milky Way value. */
 export const DUST_Q_PAH_DEFAULT = 0.025;
 const LSUN_ERG = 3.828e33;

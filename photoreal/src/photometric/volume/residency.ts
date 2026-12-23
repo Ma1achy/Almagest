@@ -54,8 +54,6 @@ function inCone(e: VtEye, lo: V3, edge: number) {
 }
 
 export interface VtSelectOptions {
-  /** Deepest level that owns a light brick (shadows are smooth; finer nodes inherit). */
-  lightLevel?: number;
   /** Frame index for least-recently-used eviction (6.1: only nodes no predicted view needs). */
   frame?: number;
 }
@@ -64,7 +62,6 @@ const Known = { seen: 1, holds: 2, full: 4 } as const;
 
 export class VtResidency {
   private slots = new Map<number, VtSlot>();
-  private light = new Map<number, VtSlot>();
   /** Last frame each slot-owning node was wanted by a predicted view. */
   private touched = new Int32Array(0);
   /**
@@ -78,8 +75,8 @@ export class VtResidency {
   /** Nodes wanted but left without a brick (pool exhausted after eviction): the CPU side of contentMiss. */
   missed = 0;
   evicted = 0;
-  /** Nodes the last select wanted but could not give a dust or light brick (diagnostics). */
-  missing = { dust: new Set<number>(), light: new Set<number>() };
+  /** Nodes the last select wanted but could not give a dust brick (diagnostics). */
+  missing = { dust: new Set<number>() };
   stats: VtSelectStats = { nodes: 0, bricks: 0, flat: 0, full: 0, empty: 0, overflow: 0, maxLevel: 0 };
   constructor(readonly tree: VtTree, readonly pool: VtPool, readonly maxLevel: number) {}
 
@@ -102,9 +99,9 @@ export class VtResidency {
     this.finest[n] = Math.max(-128, Math.min(127, content.level(lo, edge)));
   }
 
-  /** Free the least recently wanted slot of a group not wanted in `frame`; false if none. */
-  private evict(group: 'dust' | 'light', frame: number): boolean {
-    const map = group === 'dust' ? this.slots : this.light;
+  /** Free the least recently wanted slot not wanted in `frame`; false if none. */
+  private evict(frame: number): boolean {
+    const map = this.slots;
     let best = -1, bestAt = Infinity;
     for (const n of map.keys()) {
       const at = this.touched[n]!;
@@ -113,15 +110,15 @@ export class VtResidency {
     if (best < 0) return false;
     this.pool.free(map.get(best)!);
     map.delete(best);
-    this.tree.setWord(best, group === 'dust' ? VtNodeWord.dust : VtNodeWord.light, packSlotWord(VT_NO_SLOT));
+    this.tree.setWord(best, VtNodeWord.dust, packSlotWord(VT_NO_SLOT));
     this.evicted++;
     return true;
   }
-  private allocate(group: 'dust' | 'light', flat: boolean, frame: number): VtSlot | null {
+  private allocate(flat: boolean, frame: number): VtSlot | null {
     for (;;) {
-      const s = this.pool.alloc(group, flat);
+      const s = this.pool.alloc('dust', flat);
       if (s) return s;
-      if (!this.evict(group, frame)) return null;
+      if (!this.evict(frame)) return null;
     }
   }
 
@@ -132,10 +129,8 @@ export class VtResidency {
   select(system: number, content: VtContent, eyes: VtEye[], opt: VtSelectOptions = {}): VtFillJob[] {
     const jobs: VtFillJob[] = [];
     const frame = opt.frame ?? 0;
-    const lightLevel = opt.lightLevel ?? -Infinity;
     const st: VtSelectStats = { nodes: 0, bricks: 0, flat: 0, full: 0, empty: 0, overflow: 0, maxLevel: 0 };
     if (system === 0) this.missing.dust.clear();
-    if (system === 0) this.missing.light.clear();
     const { first, dims } = this.tree.roots[system]!;
     // Breadth first: coarse levels allocate before fine ones, so a pool
     // overflow (telemetry; the lever is tol_content) only loses detail that
@@ -157,7 +152,7 @@ export class VtResidency {
       let s = this.slots.get(n);
       if (!s) {
         const flat = !(known & Known.full);
-        s = this.allocate('dust', flat, frame) ?? undefined;
+        s = this.allocate(flat, frame) ?? undefined;
         if (!s) { st.overflow++; this.missed++; this.missing.dust.add(n); } else {
           this.slots.set(n, s);
           const word = packSlotWord(s.slot, { sub: s.sub, flat });
@@ -167,15 +162,6 @@ export class VtResidency {
         }
       }
       if (s) { st.bricks++; if (s.flat) st.flat++; else st.full++; }
-      if (level <= lightLevel && !this.light.has(n)) {
-        const l = this.allocate('light', false, frame);
-        if (!l) { this.missed++; this.missing.light.add(n); } else {
-          this.light.set(n, l);
-          const word = packSlotWord(l.slot, { sub: 0, flat: false });
-          this.tree.setWord(n, VtNodeWord.light, word);
-          jobs.push({ node: n, slot: word, kind: 2, system });
-        }
-      }
       if (level >= this.maxLevel || level >= this.finest[n]!) return;
       // The read level's voxel lies in [fp, 2 fp) and blends only toward its
       // parent (7.2), so children are read only where their voxel is at
@@ -203,7 +189,6 @@ export class VtResidency {
   }
 
   slotOf(node: number) { return this.slots.get(node); }
-  lightOf(node: number) { return this.light.get(node); }
 }
 
 /** Closed-form content of an isolated disc from its gas tables (local = canonical frame). */

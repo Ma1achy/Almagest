@@ -108,8 +108,8 @@ fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec2f {
 }
 
 // The populations' unit-luminosity densities at p (galaxy frame). The march
-// weights them with the band spectra at every sample; the light groups
-// integrate them once per system version (stellar-source.wgsl).
+// weights them with the band spectra at every sample; the
+// starlight tables light the dust with them (volume/starlight-fill.wgsl).
 
 // Disc populations: x = thick disc, y = field stars, z = young clusters,
 // w = share of the inner spectrum's weight. The disc's in-plane modulation

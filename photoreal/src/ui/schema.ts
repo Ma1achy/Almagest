@@ -603,7 +603,7 @@ export function createSchema(session: RendererSession, actions: {
     write: value => { debug.shaderDebugMode = obs.shaderDebugMode = value as typeof debug.shaderDebugMode; }});
   o('provenanceFilter', 'Source filter', {options: {'All sources': -1, 'Main structure': 0, 'Fine detail': 2}});
   d('showOctree', 'Octree');
-  d('octreeChannel', 'Octree channel', {options: {Dust: 'dust', Gas: 'gas', 'Ionised gas': 'ionised', Light: 'light', Stars: 'stars'},
+  d('octreeChannel', 'Octree channel', {options: {Dust: 'dust', Gas: 'gas', 'Ionised gas': 'ionised', Stars: 'stars'},
     visibleWhen: () => developer && debug.showOctree});
   d('showHierarchyTree', 'Hierarchy tree');
   d('showMortonBricks', 'Morton bricks');

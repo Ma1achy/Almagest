@@ -80,7 +80,7 @@ export type CameraPresetSelectionId = import('./generated/config').PhysicalCamer
  */
 export type ShaderDebugMode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
-export type OctreeChannel = 'dust' | 'gas' | 'ionised' | 'light' | 'stars';
+export type OctreeChannel = 'dust' | 'gas' | 'ionised' | 'stars';
 
 export interface DebugOverlayConfig {
   shaderDebugMode: ShaderDebugMode;

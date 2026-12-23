@@ -18,7 +18,6 @@ import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import type { VtDebugNode } from './volume/host';
 import { VT_IDENTITY } from './volume/placement';
-import { VT_BOL_PER_LR } from './volume/host';
 import { VT_SAMPLER_WGSL } from './volume/fill';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
@@ -1558,7 +1557,6 @@ export class RenderResources {
         catalogue: data,
         galaxies: data.galaxies ?? [{ ctx: data.structureCtx, place: VT_IDENTITY }],
         kpcPerUnit: galaxyScale(params), vol: volBytes, ism: params,
-        lBol: (params.intrinsicLum1e6LsunR ?? 0) * VT_BOL_PER_LR,
       });
       this.dustVolume.writeUniforms(this.device.queue, effCamera,
         new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, this.currentData.structureCtx);
@@ -2142,7 +2140,7 @@ export class RenderResources {
   }
 
   /** The brick tree's nodes for the octree view (empty until the scene's tree is built). */
-  getDebugOctree(channel: 'dust' | 'gas' | 'ionised' | 'light'): { nodes: readonly VtDebugNode[]; rootLevel: number } {
+  getDebugOctree(channel: 'dust' | 'gas' | 'ionised'): { nodes: readonly VtDebugNode[]; rootLevel: number } {
     const vt = this.dustVolume.vt;
     return { nodes: vt?.debugTree(channel) ?? [], rootLevel: vt?.rootLevel ?? 0 };
   }

@@ -137,14 +137,11 @@ export class DustVolume {
   private mapSampler: GPUSampler | null = null;
   /** The map must be refilled (its pattern or extent changed). */
   private mapDirty = true;
-  private modelKeys!: GPUBuffer;
   private mapHalf = 0;
-  /** Per light-group region and population: volume integral and moments. */
-  private basis: GPUBuffer | null = null;
   private partialSums: GPUBuffer | null = null;
   private spectraMergePipe: GPUComputePipeline | null = null;
-  private sourcePipes: { check: GPUComputePipeline; map: GPUComputePipeline; mip: GPUComputePipeline; basis: GPUComputePipeline; regions: GPUComputePipeline } | null = null;
-  private sourceBgs: { check: GPUBindGroup; map: GPUBindGroup; mips: GPUBindGroup[]; basis: GPUBindGroup; regions: GPUBindGroup } | null = null;
+  private sourcePipes: { map: GPUComputePipeline; mip: GPUComputePipeline } | null = null;
+  private sourceBgs: { map: GPUBindGroup; mips: GPUBindGroup[] } | null = null;
   private spectraLayout: GPUBindGroupLayout | null = null;
   private spectraBg: GPUBindGroup | null = null;
   private clipBuf: GPUBuffer | null = null;
@@ -155,7 +152,6 @@ export class DustVolume {
   private tileReady = false;
   /** Exact per-band-prefix GAMER LUT upper bounds [all4, 1band, 2bands, 3bands]. */
   private gamerBounds: [number, number, number, number] | null = null;
-  radiation: GPUBuffer | null = null;
   /** Band SEDs of the eight populations (peak[8..31]). */
   starPeak: GPUBuffer | null = null;
   private marchPipe: GPUComputePipeline | null = null;
@@ -211,20 +207,13 @@ export class DustVolume {
   private bandLayout: GPUBindGroupLayout | null = null;
   /** Reprojection depth of this frame's march (reconstruction contract; not accumulated). */
   depth: GPUTexture | null = null;
-  /**
-   * Light froxel (FRAME-ARCH 5; march light_froxel): `cells` across the
-   * view (a fixed angular cell, so the cost does not grow with the device
-   * pixel ratio), `slices` log-spaced in depth. Budget parameters (phone,
-   * raw mode: more cells and slices), one pipeline. `tile` is the resulting
-   * cell width in half-resolution texels.
-   */
-  froxel = { cells: 48, slices: 128, tile: 16 };
-  private froxelTex: GPUTexture | null = null;
-  private froxelLayout: GPUBindGroupLayout | null = null;
-  private froxelPipe: GPUComputePipeline | null = null;
-  private froxelBg: GPUBindGroup | null = null;
-  /** The froxel must be filled before the next march dispatch (the camera, bands or tree may have changed). */
-  private froxelDirty = true;
+  /** The eye's starlight table must be made before the next march dispatch (the camera, bands or tree may have changed). */
+  private lightDirty = true;
+  /** The table the march bind groups hold. */
+  private lightBound: GPUTexture | null = null;
+  private marchObs: GPUBuffer | null = null;
+  /** Counts deposits: the populations' band light changed. */
+  private deposits = 0;
   private eye: [number, number, number] = [0, 0, 0];
   private velocity: [number, number, number] = [0, 0, 0];
   private eyeAt = -1;
@@ -233,8 +222,6 @@ export class DustVolume {
   private pendingScene: VtSceneInput | null = null;
   /** Telemetry runs: count spans, samples and step caps (VT_FLAG_COUNT). */
   vtCount = false;
-  /** The stellar grid has deposited at least once (its regions light the tree). */
-  private radiationValid = false;
   /**
    * The raster reads `half`. The first tent writes the one-sample mean
    * there directly. Phase one consumes it and writes `mean`. Later phases
@@ -367,37 +354,21 @@ export class DustVolume {
     this.spectraPipe = spectraPipe('spectra');
     this.spectraMergePipe = spectraPipe('spectra_merge');
     this.partialSums = device.createBuffer({ size: 4 * SPECTRA_SLICES * 10 * 16, usage: GPUBufferUsage.STORAGE });
-    this.radiation = device.createBuffer({ size: 64 * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
-    // The star map and the light groups' sources (stellar-source.wgsl).
+    // The star map (stellar-source.wgsl).
     const mips = Math.log2(SS_MAP) + 1;
     this.starMap = device.createTexture({ label: 'star map', size: [SS_MAP, SS_MAP, 4], format: 'rgba16float', mipLevelCount: mips,
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     this.mapSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear',
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-    this.basis = device.createBuffer({ size: 4 * 16 * 8 * 32, usage: GPUBufferUsage.STORAGE });
     const src = device.createShaderModule({ code: shaders.source, label: 'stellar source' });
     const sp = (entryPoint: string) => device.createComputePipeline({ layout: 'auto', compute: { module: src, entryPoint } });
-    const pipes = this.sourcePipes = { check: sp('check_model'), map: sp('star_map'), mip: sp('star_mip'), basis: sp('star_basis'), regions: sp('star_regions') };
+    const pipes = this.sourcePipes = { map: sp('star_map'), mip: sp('star_mip') };
     const level = (m: number) => this.starMap!.createView({ baseMipLevel: m, mipLevelCount: 1 });
-    // ModelKey per system: two flags, eight vec4s.
-    this.modelKeys = device.createBuffer({
-      size: 4 * (2 + 8 * 4) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
     this.sourceBgs = {
-      check: device.createBindGroup({ layout: pipes.check.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 7, resource: { buffer: this.modelKeys } }] }),
       map: device.createBindGroup({ layout: pipes.map.getBindGroupLayout(0), entries: [
         { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 3, resource: level(0) }] }),
       mips: Array.from({ length: mips - 1 }, (_, m) => device.createBindGroup({ layout: pipes.mip.getBindGroupLayout(0), entries: [
         { binding: 3, resource: level(m + 1) }, { binding: 4, resource: level(m) }] })),
-      basis: device.createBindGroup({ layout: pipes.basis.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 7, resource: { buffer: this.modelKeys } },
-        { binding: 4, resource: this.starMap.createView() }, { binding: 5, resource: this.mapSampler },
-        { binding: 6, resource: { buffer: this.basis } }] }),
-      regions: device.createBindGroup({ layout: pipes.regions.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 1, resource: { buffer: this.starPeak! } },
-        { binding: 2, resource: { buffer: this.radiation } },
-        { binding: 6, resource: { buffer: this.basis } }] }),
     };
     this.marchCode = shaders.march;
     const tex = (binding: number, sampleType: GPUTextureSampleType, viewDimension: GPUTextureViewDimension): GPUBindGroupLayoutEntry =>
@@ -415,18 +386,13 @@ export class DustVolume {
       store(30), buf(31, 'uniform'),
       tex(32, 'float', '3d'),
     ] });
-    this.froxelLayout = device.createBindGroupLayout({ label: 'light froxel', entries: [
-      buf(0, 'uniform'), buf(26, 'uniform'),
-      { binding: 33, visibility: C, storageTexture: { access: 'write-only', format: 'rgba16float', viewDimension: '3d' } },
-    ] });
     this.bandLayout = device.createBindGroupLayout({ label: 'dust march band', entries: [buf(0, 'uniform')] });
     this.ksBandLayout = device.createBindGroupLayout({ label: 'dust march ks band', entries: [buf(0, 'uniform'), buf(1, 'storage')] });
     this.spatialPipe = pipe(shaders.spatial);
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
       const b = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // cfg: the field filter as a fraction of the step (an eighth on the
-      // resolved first frame, a thirty-third on averaged frames); step scale 1;
-      // the light froxel's cell width in half-resolution texels.
+      // resolved first frame, a thirty-third on averaged frames); step scale 1.
       device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1), j === 0 ? 0.12 : 0.03, 1, 0, 0));
       this.accBufs.push(b);
     }
@@ -515,12 +481,6 @@ export class DustVolume {
     this.depth?.destroy();
     this.depth = this.device!.createTexture({ size: [w, h, 1], format: 'rgba32float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
-    this.froxelTex?.destroy();
-    const T = this.froxel.tile = Math.max(1, Math.ceil(w / this.froxel.cells));
-    for (const b of this.accBufs) this.device!.queue.writeBuffer(b, 24, Float32Array.of(T));
-    this.froxelTex = this.device!.createTexture({ label: 'light froxel', dimension: '3d', format: 'rgba16float',
-      size: [Math.ceil(w / T), Math.ceil(h / T), this.froxel.slices],
-      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     this.halfW = w;
     this.halfH = h;
     this.ensureKsBuffers(w, h);
@@ -620,10 +580,6 @@ export class DustVolume {
         prim: ksPipe('ks_prim'),
         tail: ksPipe('ks_tail'),
       };
-      this.froxelPipe = dev.createComputePipeline({
-        layout: dev.createPipelineLayout({ bindGroupLayouts: [this.froxelLayout!, this.vt.layout] }),
-        compute: { module, entryPoint: 'light_froxel' },
-      });
     }
     this.spectraBg = dev.createBindGroup({ layout: this.spectraLayout!, entries: [
       { binding: 0, resource: { buffer: obs } }, { binding: 1, resource: { buffer: this.clipBuf! } },
@@ -640,18 +596,21 @@ export class DustVolume {
         ...this.half.map((t, i) => ({ binding: 3 + i, resource: t.createView() })),
       ],
     });
-    this.froxelBg = dev.createBindGroup({ layout: this.froxelLayout!, entries: [
-      { binding: 0, resource: { buffer: obs } },
-      { binding: 26, resource: { buffer: this.accBufs[0]! } },
-      { binding: 33, resource: this.froxelTex!.createView() },
-    ] });
-    this.froxelDirty = true;
+    this.marchObs = obs;
+    this.bindMarch();
+  }
+
+  /** The march's bind groups: again whenever a new scene brings its own starlight table. */
+  private bindMarch(): void {
+    const dev = this.device!;
+    this.lightDirty = true;
+    this.lightBound = this.vt!.eyeLight;
     this.marchBgs = this.accBufs.map((acc, phase) => {
       const [out, prev] = phase < 2 ? [this.mean, this.half] : [this.half, this.mean];
       return dev.createBindGroup({
         layout: this.marchLayout!,
         entries: [
-          { binding: 0, resource: { buffer: obs } },
+          { binding: 0, resource: { buffer: this.marchObs! } },
           { binding: 1, resource: { buffer: this.clipBuf! } },
           { binding: 9, resource: this.sampler! },
           ...out.map((t, i) => ({ binding: 12 + i, resource: t.createView() })),
@@ -663,7 +622,7 @@ export class DustVolume {
           ...prev.map((t, i) => ({ binding: 27 + i, resource: t.createView() })),
           { binding: 31, resource: { buffer: this.blue! } },
           { binding: 30, resource: this.depth!.createView() },
-          { binding: 32, resource: this.froxelTex!.createView() },
+          { binding: 32, resource: this.lightBound!.createView() },
         ],
       });
     });
@@ -782,9 +741,7 @@ export class DustVolume {
     this.lastMarch = cacheable ? marchKey : '';
     // Disabled: the march writes an empty volume without reading the levels.
     if (this.enabled && deposit) {
-      if (this.mapDirty) enc.clearBuffer(this.modelKeys);
-      // The populations' band SEDs, then (once per pattern) the star map,
-      // then the light groups' sources from the same field.
+      // The populations' band SEDs, then (once per pattern) the star map.
       const d = enc.beginComputePass({ timestampWrites: depositTimestamps });
       d.setBindGroup(0, this.spectraBg!);
       d.setPipeline(this.spectraPipe!);
@@ -804,19 +761,11 @@ export class DustVolume {
           d.dispatchWorkgroups(Math.ceil(n / 8), Math.ceil(n / 8),this.starCount);
         });
       }
-      d.setPipeline(P.check);
-      d.setBindGroup(0, B.check);
-      d.dispatchWorkgroups(this.starCount);
-      d.setPipeline(P.basis);
-      d.setBindGroup(0, B.basis);
-      d.dispatchWorkgroups(16,this.starCount);
-      d.setPipeline(P.regions);
-      d.setBindGroup(0, B.regions);
-      d.dispatchWorkgroups(this.starCount);
       d.end();
     }
     const deposited = this.enabled && deposit;
-    // The tree: residency, fills and light groups, before any march reads it.
+    if (deposited) this.deposits++;
+    // The tree: residency and fills, before any march reads it.
     if (this.vt) {
       if (this.lutTables) this.vt.setLuts(this.lutTables.tables, this.lutTables.key);
       const obs = this.obsNow;
@@ -825,8 +774,7 @@ export class DustVolume {
         this.vt.writeFrame([obs[36]!, obs[37]!, obs[38]!], obs[31]! > 0 || mode === 2 ? 1 : 0, this.volNow ?? new Float32Array(48), this.lutTables?.hydrogenLine, this.lutTables?.stepK);
       }
       const focal = obs?.[49] ?? 1000;
-      if (deposited) this.radiationValid = true;
-      this.vt.encode(enc, this.eye, this.velocity, 2 / Math.max(focal, 1e-6), this.radiation, deposited, this.radiationValid, this.vtCount);
+      this.vt.encode(enc, this.eye, this.velocity, 2 / Math.max(focal, 1e-6), this.vtCount);
       this.vt.selectIr(enc, layer < 0 ? 0 : layer + 1);
     }
     // A change restarts the running mean; once it holds every frame, the
@@ -851,8 +799,8 @@ export class DustVolume {
     this.accFrames += frames;
     this.lastFrame = this.accFrames - 1;
     this.ensureBands(plan.bands);
-    // The light froxel for this camera, bands and tree: once, in the first march pass encoded next.
-    this.froxelDirty = true;
+    // The dust's light for this eye and these bands: once, in the first march pass encoded next.
+    this.lightDirty = true;
     // One group fits the budget with the deposit and the rest of the frame
     // (a fast device): one submit, as before. Otherwise each group is its own,
     // as is a march the clock asks to measure.
@@ -968,6 +916,7 @@ export class DustVolume {
   private encodeUnits(enc: GPUCommandEncoder, units: [number, number][],
     marchTimestamps: GPUComputePassTimestampWrites | undefined): void {
     const bands = this.bandCount;
+    if (this.lightBound !== this.vt!.eyeLight) this.bindMarch();
     for (const [j, b] of units) {
       const last = b === bands - 1;
       const first = j === this.timedFrame;
@@ -979,13 +928,10 @@ export class DustVolume {
       const p = enc.beginComputePass({ timestampWrites: ts && (ts.beginningOfPassWriteIndex !== undefined || ts.endOfPassWriteIndex !== undefined) ? ts : undefined });
       const y0 = b * this.bandHeight;
       const rows = bands > 1 ? Math.min(this.bandHeight, this.halfH - y0) : this.halfH;
-      if (this.froxelDirty && this.froxelPipe && this.froxelTex) {
-        // Inside the march's (timed) pass: the froxel is part of the march's cost.
-        this.froxelDirty = false;
-        p.setPipeline(this.froxelPipe);
-        p.setBindGroup(0, this.froxelBg!);
-        p.setBindGroup(1, this.vt!.bindGroup()!);
-        p.dispatchWorkgroups(Math.ceil(this.froxelTex.width / 8), Math.ceil(this.froxelTex.height / 8), this.froxelTex.depthOrArrayLayers);
+      if (this.lightDirty) {
+        // Inside the march's (timed) pass: the light is part of the march's cost.
+        this.lightDirty = false;
+        this.vt!.lightFrame(p, this.starPeak!, `${this.deposits}|${this.marchKeyIn}`);
       }
       const useKs = this.kernelSplit && this.ksPipes && this.ksWorkBuf && this.ksIndirectBuf && !(globalThis as { __dispatch11?: unknown }).__dispatch11;
       if (useKs) {

@@ -1,6 +1,6 @@
 // Pictures of the running renderer at any wavelength, through the headless session:
 //   node tools/spectrum/capture.mjs OUTPUT_DIR jobs.json
-// A job: {id, preset?, params?, camera?, survey?, obs?, bands?: [{um, width?} x3], width?, height?, dpr?, root? (another checkout)}.
+// A job: {id, preset?, params?, camera?, survey?, obs?, bands?: [{um, width?} x3], query?, width?, height?, dpr?, root? (another checkout)}.
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,26 +23,36 @@ async function serve(root) {
   await server.listen();
   return server.resolvedUrls.local[0];
 }
-let browser;
+let browser, held;
 try {
   browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
   for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
-    const page = await browser.newPage({ viewport: { width: job.width ?? 1512, height: job.height ?? 945 }, deviceScaleFactor: job.dpr ?? 1 });
+    // Jobs of one scene and window share a page, and so its trees and tables.
+    const key = JSON.stringify([job.root, job.preset, job.params, job.width, job.height, job.dpr, job.query]);
+    const again = held?.key === key && !job.survey;
+    if (!again) await held?.page.close();
+    const page = again ? held.page : await browser.newPage({ viewport: { width: job.width ?? 1512, height: job.height ?? 945 }, deviceScaleFactor: job.dpr ?? 1 });
+    held = job.survey ? null : { key, page };
+    if (!again) {
     page.on('pageerror', (e) => console.error(job.id, e.message));
     page.on('console', (m) => { if (m.type() === 'error') console.error(job.id, m.text().slice(0, 600)); });
-    await page.goto(await serve(job.root ? resolve(job.root) : here) + 'headless.html');
+    await page.goto(await serve(job.root ? resolve(job.root) : here) + 'headless.html' + (job.query ?? ''));
     await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
-    const notes = await page.evaluate((j) => {
+    }
+    const notes = await page.evaluate(([j, again]) => {
       const s = window.__galaxySession;
-      s.setScene({ preset: j.preset ?? 'milky_way', params: j.params });
-      const view = structuredClone(s.state().camera);
+      if (!again) {
+        s.setScene({ preset: j.preset ?? 'milky_way', params: j.params });
+        globalThis.__view = structuredClone(s.state().camera);
+      }
+      const view = structuredClone(globalThis.__view);
       if (j.survey) s.setInstrument({ surveyPreset: j.survey });
       s.setInstrument({ obs: { freezeDetectorNoise: true, ...j.obs } });
       const notes = j.bands ? s.observeBands(j.bands) : [];
       // A new distance moves the camera to frame the target: go back to the preset's own view.
       s.setCamera(j.camera ?? view);
       return notes;
-    }, job);
+    }, [job, again]);
     // The dust tree and the dust texture load after the scene; a picture before them has no dust and no gas.
     await page.waitForTimeout(1500);
     await page.waitForFunction(() => {
@@ -54,8 +64,9 @@ try {
     await page.waitForTimeout(job.settle ?? 8000);
     await page.screenshot({ path: join(out, job.id + '.png') });
     writeFileSync(join(out, job.id + '.txt'), notes.join('\n'));
+    console.log('starlight', JSON.stringify(await page.evaluate(() => globalThis.__vtLight ?? null)));
     console.log(job.id, notes.length ? '\n  ' + notes.join('\n  ') : '');
-    await page.close();
+    if (job.survey) await page.close();
   }
 } finally {
   await browser?.close();

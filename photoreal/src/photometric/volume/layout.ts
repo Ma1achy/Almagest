@@ -14,7 +14,7 @@ export const VtNodeWord = {
   ix: 0, iy: 1, iz: 2,
   /** low 8 bits: level + VT_LEVEL_BIAS; high 24 bits: parent node index (VT_NO_PARENT for a root). */
   levelParent: 3,
-  child: 4, dust: 5, star: 6, light: 7, prims: 8, kappa: 9, emis: 10, curv: 11,
+  child: 4, dust: 5, star: 6, spare: 7, prims: 8, kappa: 9, emis: 10, curv: 11,
   scaleDust: 12, scaleStar: 13, stats: 14, stars: 15,
 } as const;
 
@@ -82,8 +82,8 @@ export const VtPrimSlot = {
  * Frame block (VT_FRAME_ROWS rows):
  *   0 k_ext per frame band (A_band / A_V) xyz, w dust multiplier (column scale; 0 = dust off)
  *   1 single-scattering albedo per band xyz, w multiple-scattering factor f_ms
- *   2 HG asymmetry g per band xyz, w light groups in use
- *   3 dust IR: band emission per unit absorbed power at U = 1 xyz, w U slope (log-log)
+ *   2 HG asymmetry g per band xyz, w _
+ *   3 dust IR: y absorbed power per gram for a unit of light on the dust, z q_PAH, w on
  *   4 x multiple-scatter boost, yzw 21 cm light per unit of dust depth and hydrogen per dust, per band
  *   5 GAMER bounds; 6 x least extinction over tau_V the step rules assume; 7 reserved
  */
@@ -105,7 +105,7 @@ export const VT_FRAME_ROWS = 8;
  *          of the layer's gas block, w component count on component 0), geom (x canonical length per
  *          local length, y amplitude)
  * Gas blocks (VT_GAS_BLOCK_ROWS each, one per gas layer: that layer's GasMapParams, then 64 values of hydrogen per dust) sit anywhere in
- * vt_tables (the host places them after the light rows); components name them by absolute row.
+ * vt_tables (the host places them after the eye's rows); components name them by absolute row.
  */
 export const VT_SYSTEM_ROWS = 169;
 export const VT_MAX_COMP = 4;
@@ -113,9 +113,8 @@ export const VT_COMP_ROWS_SYS = 6;
 export const VT_GAS_BLOCK_ROWS = 149;
 export const VtSysRow = { field: 0, shear: 8, misc: 12, gas: 13, misc2: 14, halo: 15, neb: 16, gasRows: 17, comps: 145 } as const;
 export const VT_GAS_TABLE = 64;
-/** Light groups: 2 rows each from VtSystem.tables.y: (centre xyz local, r_soft), (L per frame band xyz, L_bol). */
-export const VT_LIGHT_GROUPS = 8;
-export const VT_LIGHT_ROWS = 2 * VT_LIGHT_GROUPS;
+/** Rows of the eye's starlight table from VtSystem.tables.y (starlight.ts eyeRows). */
+export const VT_EYE_ROWS = 3;
 
 /** Profile types of a channel's vertical reconstruction kernel (section 4.2). */
 export const VtProfile = { NONE: 0, SECH2: 1, GAUSS: 2, EXP: 3 } as const;
