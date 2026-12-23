@@ -213,6 +213,16 @@ Each step outward uses the light and the pressures of the time the front was the
 
 Not in it yet: a stalled shell does not dissolve; stars over 25 Msun all explode; a cluster's light does not follow its own drawn stars, only their mean.
 
+### Light of regions too small to tell apart (`regionSums` in `prims.ts`, `vt_sum_glow`; not run on a GPU)
+
+A node of the octree is read at footprints from half its voxel up. Regions in one cell of that size share a pixel, so the node holds one record for them: hydrogen light, the other line groups and starlight summed, at their own centre, as wide as they are spread. The cut that picks the node for the dust picks the level of this light too; there is no second tree. A region stays whole in a node where its front or the gas drawn into its cloud could show.
+
+- **Limit**: 4096 regions, the brightest over all galaxies, have rows of their own (front map, halo, gathered cloud). The others are in the sums at every level and lose no light; before, they were left out. They have no front, no halo and no gathered cloud, however near.
+- **Same light at every cut**, by test: each of the four line groups and starlight to 1e-9 at five levels, with one galaxy and two. Bands are sums of those five, so every band keeps its light.
+- **No step**, by test on the processor: at the footprint where the level changes, 3 % of the light moves within a pixel or so at 115 pc a pixel, 0.1 % at 29 pc and none at 7 pc; the largest change is 3 % of the brightest pixel.
+- **Dust in front** is the march's own, met at the sum's centre.
+- **Assumed**: a region with no map gives three quarters of its photons to its gas. Once a map has measured the share, its own row has that and the sums do not, so such a region can change a little as it merges.
+
 ### Written down for later: old holes from older clusters
 
 `dust-field.wgsl` cuts old cavities from a random lattice. They should be the ends of this same history: every association older than about 10 Myr leaves a hole at its own place, sized by its supernovae and gas, filled again at the speed of the gas round it. The lists of associations are there. It moves the mean dust everywhere, so all calibration with it: its own step, with everything measured again after.

@@ -326,7 +326,7 @@ export class VtHost {
         list.push({...q,centre:c,rows:q.rows!.map(r=>rotate(r).map(x=>x*scale)),params:[q.params![0]!*scale*scale,q.params![1]!,0,0],
           lo:c.map(x=>x-e) as V3,hi:c.map(x=>x+e) as V3});
       }
-      list.push(...hii.prims.filter((_, k) => hii.regions[k]!.system === i));
+      list.push(...hii.prims[i]!);
       prims.push(list);
       const rows=vtFillRows({ctx,ism:inp.ism,halo:{strength:vol[3]??0,centre:hc,agn:vol[39]??0,
         cone:[vol[24]??0,vol[25]??0,vol[26]??1,vol[27]??1],bound:hr},wisp:{frequency:.34,on:true}});

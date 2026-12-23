@@ -61,6 +61,7 @@ struct VtPrimHits { n: u32, hit: array<VtPrimHit, 16> }
 const VT_PRIM_CLOUD: u32 = 1u;
 const VT_PRIM_CAVITY: u32 = 2u;
 const VT_PRIM_HII: u32 = 3u;
+const VT_PRIM_SUM: u32 = 5u;
 const VT_PRIM_CLUSTER: u32 = 4u;
 
 // ------------------------------------------------------------ per-system GAMER host
@@ -619,6 +620,7 @@ struct VtMarchGlow { t: f32, rate: f32, val: f32, tag: u32, at: f32, begin: f32,
 // Tags of a region's glow besides the catalogue's: its line light from afar, and its cluster's unresolved
 // stars, a Gaussian of sigma 1 pc (young clusters are 1-3 pc across, Portegies Zwart+2010).
 const VT_GLOW_HII: u32 = 0x80000000u; // plus the region's first row
+const VT_GLOW_SUM: u32 = 0xC0000000u; // plus the record that holds regions' summed light (prims.ts regionSums)
 const VT_GLOW_YOUNG: u32 = 0xFFFFFFFDu;
 const VT_YOUNG_PC: f32 = 1.0;
 // Past this many of a kind the light goes to the nearest one held.
@@ -733,6 +735,18 @@ fn vt_hii_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, sys: u32, q: VtPrim,
   vt_hit_add(hits, tg, (1.0 - show) * cloud.z * giant.w * giant.w / wide2 * exp(-x) * phi, 0.0);
 }
 
+// Regions a node cannot tell apart: their stars and their lines, each a Gaussian as wide as they are spread.
+fn vt_sum_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, at: u32, oc: vec3f, dl: vec3f, ray: VtRay, lw: f32) {
+  let vv = max(dot(dl, dl), 1e-30);
+  let ts = -dot(oc, dl) / vv;
+  let near = oc + ts * dl;
+  let dd = dot(near, near);
+  let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
+  let soft = 0.25 * fp * fp;
+  vt_glow_add(hits, s, ts, dd, q.params.y + soft, sqrt(vv), q.rows[1].y * lw * lw, VT_GLOW_YOUNG);
+  vt_glow_add(hits, s, ts, dd, q.params.x + soft, sqrt(vv), q.params.w * lw * lw, VT_GLOW_SUM + at);
+}
+
 // The span's clouds (t-ordered) and the clusters whose light it crosses.
 fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
   (*hits).n = 0u;
@@ -750,6 +764,10 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
       let kind = q.kind_flags & 0xFFu;
       if (kind == VT_PRIM_HII) {
         vt_hii_glow(hits, s, sys, q, ol - q.centre, dl, ray, lw);
+        continue;
+      }
+      if (kind == VT_PRIM_SUM) {
+        vt_sum_glow(hits, s, q, pr.x + i, ol - q.centre, dl, ray, lw);
         continue;
       }
       if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }

@@ -61,12 +61,16 @@ export const VtSystemFloat = {
 /** VtPrim: 96 B, 24 floats. */
 export const VT_PRIM_FLOATS = 24;
 export const VT_PRIM_BYTES = 96;
-export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4 } as const;
+export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5 } as const;
 /**
  * Float offsets of the VtPrim slots per kind (BRICKS 4.5). rows[c] sits at
  * 4 + 4c (xyz), params at 16, params2 at 20. Lengths are local units.
  * HII: params x its first row in vt_tables, y pc per local unit, z attach radius (local), which the march's
  *   tile sorting reads, w height of the disc's midplane there
+ * SUM (light of H II regions too small to tell apart where the node is read, prims.ts regionSums): centre of that light;
+ *   rows[0] and rows[1].x its line light by group (high-ion, hydrogen + continuum, [N II], [S II] and [O I]) over the second,
+ *   rows[1].y its starlight, 1e6 Lsun r; params x, y squared widths of the lines and of the starlight per axis, z attach
+ *   radius, w hydrogen light, 1e6 Lsun r
  * CLUSTER (compact association with H II):
  *   rows[0..2] principal axes divided by their Gaussian sigma
  *   params  1/(2 pi sx sy sz), catalogue SED index, -, -

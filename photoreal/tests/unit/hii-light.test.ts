@@ -7,6 +7,8 @@ import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { leakedPhotons, meanFront, shareFronts, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
 import { hiiScene } from '../../src/photometric/volume/hii-gpu';
 import { VT_HII_ROWS } from '../../src/photometric/volume/layout';
+import { regionSums, type RegionLight, type VtPrimSource } from '../../src/photometric/volume/prims';
+import { vtVoxel } from '../../src/photometric/volume/lattice';
 
 const march = front + marchOnly;
 const fn = (name: string) => { const i = march.indexOf(`fn ${name}(`); return march.slice(i, march.indexOf('\n}', i) + 2); };
@@ -49,17 +51,45 @@ it('keeps the diffuse layer\'s total: what halos take, the wide layer gives', ()
   expect(scene.light[0]!.near).toBeLessThan(.5);
 });
 
-it('gives a galaxy the same regions and light with or without others beside it', () => {
-  const at = (seed: number) => ({ ctx: generateProceduralSplats({ ...findScenario('milky_way')!.params, seed }).structureCtx!, kept: 1 });
-  const a = at(101), b = at(202), both = hiiScene([a, b], 0), rows = [hiiScene([a], 0), hiiScene([b], 0)];
+const galaxy = (seed: number) => ({ ctx: generateProceduralSplats({ ...findScenario('milky_way')!.params, seed }).structureCtx!, kept: 1 });
+it('gives a galaxy the same light with or without others beside it: regions past the limit stay as light', () => {
+  const a = galaxy(101), b = galaxy(202), both = hiiScene([a, b], 0), rows = [hiiScene([a], 0), hiiScene([b], 0)];
+  const light = (list: VtPrimSource[]) => [0, 1, 2, 3, 4].map(k => list.reduce((t, p) => t + p.sum!.light[k]!, 0));
   rows.forEach((one, s) => {
-    const own = both.regions.filter(r => r.system === s);
-    // The limit on all regions may take the faintest.
-    expect(own.length).toBeGreaterThan(.8 * one.regions.length);
-    expect(own.every(r => one.regions.some(o => o.c.id === r.c.id && o.radius === r.radius))).toBe(true);
+    expect(both.prims[s]!.length).toBe([a, b][s]!.ctx.hii!.clusters.length);
+    light(both.prims[s]!).forEach((x, k) => expect(x / light(one.prims[0]!)[k]!).toBeCloseTo(1, 9));
+    expect(both.regions.filter(r => r.system === s).every(r => one.regions.some(o => o.c.id === r.c.id && o.radius === r.radius))).toBe(true);
     expect(both.light[s]!.near).toBeCloseTo(one.light[0]!.near, 1);
   });
   expect(both.regions.length).toBeLessThanOrEqual(4096);
+});
+
+it('sums regions into the nodes of the octree with the same light at every cut, and no step from one level to the next', () => {
+  const all = hiiScene([galaxy(101), galaxy(202)], 0).prims.map(p => p.map(q => q.sum!)), one = hiiScene([galaxy(101)], 0).prims[0]!.map(q => q.sum!);
+  const total = (list: RegionLight[]) => [0, 1, 2, 3, 4].map(k => list.reduce((t, r) => t + r.light[k]!, 0));
+  // What a node of this level holds: hydrogen light, its other groups over it, stars; squared widths; place.
+  const held = (list: RegionLight[], level: number, leaf = false) => { const { sums, kept } = regionSums(list, level, leaf);
+    return [...sums.map(p => ({ at: p.centre, light: [p.rows![0]![0]! * p.params![3]!, p.params![3]!, p.rows![0]![2]! * p.params![3]!, p.rows![1]![0]! * p.params![3]!, p.rows![1]![1]!], s2: p.params![0]! })),
+      ...[...kept].map(r => ({ at: r.at, light: r.light as number[], s2: 0.2 * r.radius ** 2 }))]; };
+  for (const list of [one, ...all]) {
+    const want = total(list), levels = [0, 2, 4, 6, 8];
+    const counts = levels.map(level => { const h = held(list, level); [0, 1, 2, 3, 4].forEach(k => expect(h.reduce((t, x) => t + x.light[k]!, 0) / want[k]!).toBeCloseTo(1, 9)); return h.length; });
+    held(list, 3, true).forEach(x => expect(x.s2).toBeGreaterThan(0));
+    // Coarser nodes hold fewer.
+    expect(counts[0]!).toBeLessThan(0.5 * list.length); counts.slice(1).forEach((n, i) => expect(n).toBeGreaterThanOrEqual(counts[i]!));
+  }
+  // Face on, at the footprint where the read level changes, both levels as pixels of that size show them.
+  for (const level of [1, 3, 5]) {
+    const fp = vtVoxel(level) / 2, N = 160, image = (l: number) => {
+      const out = new Float64Array(N * N);
+      for (const x of held(one, l)) { const s2 = x.s2 + 0.25 * fp * fp, R = Math.ceil(5 * Math.sqrt(s2) / fp), cx = (x.at[0]! - one[0]!.at[0]) / fp + N / 2, cy = (x.at[1]! - one[0]!.at[1]) / fp + N / 2;
+        for (let j = Math.max(0, Math.floor(cy) - R); j < Math.min(N, cy + R); j++) for (let i = Math.max(0, Math.floor(cx) - R); i < Math.min(N, cx + R); i++) out[i + N * j]! += x.light[1]! / s2 * Math.exp(-0.5 * ((i + .5 - cx) ** 2 + (j + .5 - cy) ** 2) * fp * fp / s2); }
+      return out;
+    }, a = image(level), b = image(level + 1), sum = a.reduce((t, x) => t + x, 0), top = a.reduce((t, x) => Math.max(t, x), 0);
+    const off = a.reduce((t, x, i) => t + Math.abs(x - b[i]!), 0) / sum, most = a.reduce((t, x, i) => Math.max(t, Math.abs(x - b[i]!)), 0) / top;
+    expect(b.reduce((t, x) => t + x, 0) / sum).toBeCloseTo(1, 2);
+    expect(off).toBeLessThan(0.05); expect(most).toBeLessThan(0.05);
+  }
 });
 
 it('merges only clusters inside a brighter one\'s front, whatever the order of the list', () => {

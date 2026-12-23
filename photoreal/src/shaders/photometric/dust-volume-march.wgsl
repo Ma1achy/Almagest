@@ -735,6 +735,10 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: Light, tm: f32, stars_inline: bool
 
 fn m_glow_colour(tag: u32) -> Light {
   if (tag == VT_GLOW_YOUNG) { return l_nebula(3u); }
+  if (tag >= VT_GLOW_SUM) {
+    let m = vt_prims_buf[tag - VT_GLOW_SUM].rows;
+    return l_nebula(0u) * m[0].x + l_nebula(1u) * m[0].y + l_nebula(2u) * m[0].z + l_rim() * m[1].x;
+  }
   if (tag >= VT_GLOW_HII) { return hii_lines(tag - VT_GLOW_HII, vec4f(vec3f(1.0), HII_RIM_MEAN)); }
   return l_cluster(tag);
 }
@@ -1242,6 +1246,14 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0:
       let ts = clamp(-dot(oc, dl.xy) / max(vv, 1e-30), t0, t1);
       let d = oc + dl.xy * ts;
       if (dot(d, d) <= r * r) { return true; }
+      continue;
+    }
+    if (kind == VT_PRIM_SUM) {
+      let oc = ol - q.centre;
+      let ts = clamp(-dot(oc, dl) / max(dot(dl, dl), 1e-30), t0, t1);
+      let near = oc + ts * dl;
+      let fp = (fp0 + fp_rate * max(ts, 0.0)) * lw;
+      if (dot(near, near) <= 30.0 * (max(q.params.x, q.params.y) + 0.25 * fp * fp)) { return true; }
       continue;
     }
     if (kind == VT_PRIM_HII) {
