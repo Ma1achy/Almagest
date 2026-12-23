@@ -2,7 +2,7 @@
  * The shape of a dry, cratered world, Mars-like, and what its ground is made of: closed functions of place, texel and seed
  * (shapes from cloud/planet-land-2, planet-surfaces/worlds.ts and height.ts). Nothing here needs a liquid or ice.
  */
-import { CELLS, direction, nodeAt, texelM } from './cube';
+import { CELLS, direction, faceOf, nodeAt, texelM } from './cube';
 import { REACH, basins, exposure, gather, lostCraterSlope, secondaries, stamp, type Crater, type CraterLaw, type Ground } from './craters';
 import { add, clamp, cross, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from './noise';
 import type { V3 } from '../light';
@@ -118,6 +118,17 @@ export function sheet(w: World, face: number, level: number, x0: number, y0: num
     }
   }
   return out;
+}
+
+/** Height of the ground over the sphere, m, towards `d`: the planes of the finest pages. The last cell is kept, a new one takes some 2 ms. */
+export function groundHeight(w: World, level: number): (d: V3) => number {
+  const n = CELLS / 2 * 2 ** level, last = [-1, -1, -1];
+  let h: Float64Array;
+  return d => {
+    const { face, u, v } = faceOf(d), x = (u + 1) * n, y = (v + 1) * n, i = Math.min(Math.floor(x), 2 * n - 1), j = Math.min(Math.floor(y), 2 * n - 1), a = x - i, b = y - j;
+    if (face !== last[0] || i !== last[1] || j !== last[2]) { h = sheet(w, face, level, i, j, 2, 2).h; last.splice(0, 3, face, i, j); }
+    return (h[0]! * (1 - a) + h[1]! * a) * (1 - b) + (h[2]! * (1 - a) + h[3]! * a) * b;
+  };
 }
 
 /** Substances of this world, by row of spectra.ts. */

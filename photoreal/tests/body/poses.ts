@@ -3,7 +3,8 @@ import { aimCamera, cameraFocalPx, cameraPlace, cameraRotationMatrix, flyBy, mat
 import { convert, convertVector, settle, type Frame, type FramePosition } from '../../src/rosse-core/frames';
 import { flightFrames } from '../../src/photometric/scene/frames';
 import { AU_M, systemFrames, type BodyScene } from '../../src/photometric/body/scene';
-import { direction, nodeAt, texelM } from '../../src/photometric/body/land/cube';
+import { FINEST, direction, nodeAt, texelM } from '../../src/photometric/body/land/cube';
+import { groundHeight, world as landOf } from '../../src/photometric/body/land/relief';
 import type { PageName } from '../../src/photometric/body/land/store';
 import type { V3 } from '../../src/photometric/body/light';
 
@@ -36,7 +37,9 @@ export function poses(s: BodyScene, k: number): Record<string, Partial<CameraSta
   const axis = unit(add(moon.position, a.position, -1)), toW = add(W, moon.position, -1);
   const along = toW[0] * axis[0] + toW[1] * axis[1] + toW[2] * axis[2], off = Math.hypot(...add(toW, axis, -along));
   const hit = add(moon.position, axis, along - Math.sqrt(R * R - off * off)), up = unit(add(hit, W, -1));
-  const rim = unit(add(up, side, 0.22)), rimEye = add(W, rim, R + 10);
+  const rim = unit(add(up, side, 0.22)), turned = systemFrames(s).solid.find(x => x.frame.id === `${s.frame.id}/world`)!;
+  // 10 m above the ground, which turns with the planet and has hills.
+  const stands = world.land ? groundHeight(landOf(world.land, R), FINEST)(unit([...convertVector(rim, s.frame, turned.ground)] as V3)) : 0, rimEye = add(W, rim, R + stands + 10);
   return {
     far: seen(add(toA, side, 1.2), 1e6, 3),
     galaxy: seen(add(add(side, toA, -1.1), north, 0.1), 40000, 62, [0.25, 0.1, 0.12]),

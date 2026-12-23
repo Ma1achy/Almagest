@@ -76,7 +76,7 @@ export interface FlightFrames {
   scene: Frame;
   known: readonly Frame[];
   /** Balls centred in frames of `known`, radius in the frame's units; `ground` turns with the ball. The flying speed follows the height above them. */
-  solid?: readonly { frame: Frame; ground: Frame; radius: number }[];
+  solid?: readonly { frame: Frame; ground: Frame; radius: number; /** of its land over the radius, by direction in `ground` */ height?: (d: [number, number, number]) => number }[];
 }
 
 export interface StructureAnchor3D {
@@ -465,7 +465,7 @@ export function flyBy(cam: CameraState, step: [number, number, number], frames?:
     return;
   }
   const from = cameraPlace(cam, frames);
-  const to = settle(move(from, convertVector(step, frames.scene, from.frame)), frames.known);
+  const to = onGround(settle(move(from, convertVector(step, frames.scene, from.frame)), frames.known), frames);
   const flyPos: [number, number, number] = [...convert(to, frames.scene).offset];
   cam.flyPos = flyPos;
   cam.place = { at: to, flyPos: [...flyPos] };
@@ -487,11 +487,29 @@ export function ride(cam: CameraState, frames: FlightFrames): void {
   cam.place = { at: to, flyPos: [...flyPos] };
 }
 
+type Solid = NonNullable<FlightFrames['solid']>[number];
+/** Height above the ground of a solid ball, in its units. Higher up than a twentieth of its radius the land no longer counts. */
+function above(s: Solid, p: FramePosition): number {
+  const o = convert(p, s.ground).offset, d = Math.hypot(...o), h = d - s.radius;
+  return s.height && h < 0.05 * s.radius && d > 0 ? h - s.height([o[0]! / d, o[1]! / d, o[2]! / d]) : h;
+}
+/** An eye comes no nearer to the ground than this, m. */
+const EYE_M = 0.005, M_PER_PC = 3.0856775814913673e16;
+/** The place itself, or the one above it on the ground when it lies inside. */
+function onGround(p: FramePosition, frames: FlightFrames): FramePosition {
+  for (const s of frames.solid ?? []) {
+    const up = EYE_M / M_PER_PC / s.ground.unitPc - above(s, p);
+    if (!(up > 0)) continue;
+    const o = convert(p, s.ground).offset, d = Math.hypot(...o) || 1;
+    return move(p, convertVector([o[0]! / d * up, o[1]! / d * up, o[2]! / d * up], s.ground, p.frame));
+  }
+  return p;
+}
 /** Height above the nearest solid ball, scene units. */
 function clearance(cam: CameraState, frames?: FlightFrames): number {
   if (!frames?.solid?.length) return Infinity;
   const at = cameraPlace(cam, frames);
-  return Math.min(...frames.solid.map(s => Math.abs(Math.hypot(...convert(at, s.frame).offset) - s.radius) * s.frame.unitPc / frames.scene.unitPc));
+  return Math.min(...frames.solid.map(s => Math.abs(above(s, at)) * s.frame.unitPc / frames.scene.unitPc));
 }
 /**
  * No flight leads from one camera to the next picture's: a turn of more than 30 degrees, twice the focal length, or a way longer than

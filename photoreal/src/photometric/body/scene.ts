@@ -8,7 +8,8 @@ import type { FlightFrames } from '../../rosse-core/camera';
 import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milky-way';
 import { sceneFrame } from '../scene/frames';
 import type { V3 } from './light';
-import type { Land } from './land/relief';
+import { FINEST } from './land/cube';
+import { groundHeight, world, type Land } from './land/relief';
 
 export interface Sphere {
   id: string;
@@ -69,11 +70,14 @@ function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
     rotation: [c + k * x * x, k * x * y + n * z, k * x * z - n * y, k * x * y - n * z, c + k * y * y, k * y * z + n * x, k * x * z + n * y, k * y * z - n * x, c + k * z * z] });
 }
 
+const heights = new WeakMap<Land, (d: V3) => number>();
+const heightOf = (land: Land, radiusM: number) => heights.get(land) ?? heights.set(land, groundHeight(world(land, radiusM), FINEST)).get(land)!;
+
 /** Every frame a camera may enter in this system now, and its solid spheres. */
 export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> {
   const solid = scene.spheres.filter(s => s.albedo !== undefined).map(s => {
     const frame = sphereFrame(scene, s);
-    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM };
+    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, height: s.land && heightOf(s.land, s.radiusM) };
   });
   return { known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground])], solid };
 }

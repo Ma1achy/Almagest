@@ -7,6 +7,8 @@ import type { V3 } from '../light';
 
 /** Intervals across a page; nodes stored a side: one before, the 65 of the page, two after, for cubic reads. */
 export const CELLS = 64, STORE = CELLS + 4;
+/** Level of the finest pages that are made. */
+export const FINEST = 12;
 /** Faces 0..5 are +x -x +y -y +z -z; the face's two directions follow the axis in turn. */
 export const axisOf = (face: number) => face >> 1;
 
