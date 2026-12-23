@@ -96,7 +96,8 @@ describe('step-rewrites verification', () => {
       }
       // Phi has a long tail (standard deviation 2.5): allow three standard errors of the mean.
       const mean = mF / pts.length;
-      const tol = 1e-4 + 3 * Math.sqrt(Math.max(0, mF2 / pts.length - mean * mean) / pts.length);
+      // and 0.1% for the reads between LUT rows, which the level of the first band makes one-sided.
+      const tol = 1e-3 + 3 * Math.sqrt(Math.max(0, mF2 / pts.length - mean * mean) / pts.length);
       expect(Math.abs(mean - 1)).toBeLessThan(tol);
       expect(Math.abs(mLut / pts.length - 1)).toBeLessThan(tol);
     }

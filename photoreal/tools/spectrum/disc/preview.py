@@ -33,12 +33,13 @@ def gamer(x,y,z,fp):
             if w<=0:continue
             R=rot[o];X=qx*f[o];Y=qy*f[o];Z=qz*f[o]
             zr+=w*band[o]*noise(R[0,0]*X+R[0,1]*Y+R[0,2]*Z+17*off[o,0]+31*ph[0],R[1,0]*X+R[1,1]*Y+R[1,2]*Z+17*off[o,1]+31*ph[1],R[2,0]*X+R[2,1]*Y+R[2,2]*Z+17*off[o,2]+31*ph[2])
+        if b==0:zr+=LEVEL
         su=min(1.,np.sqrt(un)*.27)
         if su>=1:break
         xx=min(62.999,max(0.,np.sqrt(min(abs(zr),8)/8)*64-.5));yy=min(62.999,su*63);i=int(xx);j=int(yy);a=xx-i;d=yy-j
         out+=(1-d)*((1-a)*L[b,j,i]+a*L[b,j,i+1])+d*((1-a)*L[b,j+1,i]+a*L[b,j+1,i+1])
     return np.exp(out)
-CALM=.81;LOSS=J['loss']  # vt-sample.wgsl VT_CALM, gas-maps.ts CALM_LOSS
+LEVEL=J['level'];CALM=.81;LOSS=J['loss']  # vt-sample.wgsl VT_CALM, gas-maps.ts CALM_LOSS
 W_=J['winding'];TP=.35/k;rMin=J['rMin'];ln=J['ln']
 @njit
 def rho(x,y,z,fp):

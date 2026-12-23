@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../../src/photometric/physics/dust/gamer-lut';
 import { defaultDustFieldParams, dustField, dustFieldUniform, type DustFieldParams } from '../../src/photometric/physics/dust/field';
 import {
-  GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_FINE_GRID, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerBandAlpha, gamerG, gamerLogPhi, gamerLutCoord, gamerMean,
+  GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_FINE_GRID, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, gamerLevel, LUT_N, LUT_NA, LUT_ZMAX, gamerBandAlpha, gamerG, gamerLogPhi, gamerLutCoord, gamerMean,
   gamerNoise, gamerResolve, gamerSpectrum, gamerSum, gamerSumDensity, gamerT,
 } from '../../src/photometric/physics/dust/gamer';
 
@@ -46,7 +46,7 @@ describe('GAMER dust field', () => {
     const cases: [number, number, number][] = [[0, 0.5, 0], [0.7, 0.1, 1], [-3.2, 0.9, 2], [12, 0.3, 3], [0.05, 0.002, 0]];
     const gpu = runWgsl(i => { const c = cases[i]!; return `result[${2 * i}] = log(gamer_phi(vec2f(${c[0]}, ${c[1]}), ${c[2]}u));`; }, cases.length);
     cases.forEach((c, i) => {
-      const [u] = gamerLutCoord({ zr: c[0], su: c[1] }, c[2]);
+      const [u] = gamerLutCoord({ zr: c[0] + gamerLevel(G, c[2]), su: c[1] }, c[2]);
       const lo = 0.5 / LUT_N;
       expect(gpu[2 * i]).toBeCloseTo(Math.min(1 - lo, Math.max(lo, u)), 5);
     });
@@ -159,7 +159,7 @@ describe('GAMER dust field', () => {
         if (su >= 1) continue;
         const p = gamerSumDensity(w.map((wk, j) => wk * a[j]! / tot));
         let m = 0;
-        for (let i = 0; i < NG; i++) if (p[i]! > 0) m += p[i]! * Math.exp(read(-ZG + i * DG, su, b));
+        for (let i = 0; i < NG; i++) if (p[i]! > 0) m += p[i]! * Math.exp(read(-ZG + i * DG + gamerLevel(G, b), su, b));
         m *= DG;
         expect(Math.abs(m - 1)).toBeLessThan(1e-3);
         prod *= m;
