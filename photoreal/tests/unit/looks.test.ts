@@ -3,6 +3,7 @@ import { currentGraph, installIdeal, installLook, library } from '../../src/grap
 import { DEFAULT_LOOK, LOOKS, LUMA, lookFor, lookLevels, lookMatrix, lookWeights, type LookId } from '../../src/graph/looks';
 import { EYE_BANDS, EYE_HA_BANDS, HALPHA_GAIN, coneBands } from '../../src/photometric/physics/cones';
 import { bandMean, lineFilterWeight } from '../../src/photometric/physics/gas/lines';
+import { bandRedshift } from '../../src/photometric/spectra';
 import { LOOK_FLOATS, lookUniform } from '../../src/photometric/gpu/look';
 import { displayLevels, lookLevel } from '../../src/photometric/observe/tone';
 import { defaultSessionState } from '../../src/session/renderer-session';
@@ -31,6 +32,12 @@ describe('developed looks', () => {
     const sun = (id: LookId) => { const c = colour(lookMatrix(LOOKS[id].white), bands(5772)); return c[2]!/c[0]!; };
     for (const id of ['signature', 'eye', 'night'] as const) expect(Math.abs(sun(id)-1)).toBeLessThan(.03);
     expect(sun('gallery')).toBeGreaterThan(1.15);
+  });
+
+  it('see the scene in its own frame, so a distant nebula keeps its red', () => {
+    const at = (bandIds: string[], redshiftZ: number) => bandRedshift({ bandIds, redshiftZ } as never);
+    expect(at(['eye.l+ha', 'eye.m+ha', 'eye.s+ha'], .023)).toBe(0);
+    expect(at(['hst.acs.f814w', 'hst.acs.f555w', 'hst.acs.f435w'], .023)).toBe(.023);
   });
 
   it('give each gas line the colour of its wavelength', () => {

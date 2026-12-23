@@ -214,9 +214,19 @@ export function channelGrainOptics(obs: ObsState, restUm: readonly [number, numb
   const mixed = obs.presentMode === 1 && !!preset?.channelMix;
   return restUm.map((lam, c) => {
     const id = obs.bandIds[c] ?? '';
-    const band = !mixed && obs.surveyPreset !== 'custom_lambda' && bands.has(id) ? bandGrainOptics(id, obs.redshiftZ) : null;
+    const band = !mixed && obs.surveyPreset !== 'custom_lambda' && bands.has(id) ? bandGrainOptics(id, bandRedshift(obs)) : null;
     return band ?? grainOptics(lam);
   }) as [BandOptics, BandOptics, BandOptics];
+}
+
+/**
+ * Redshift at which the scene's own light meets the bands. A camera's filters
+ * sit on Earth. The eye travels with the scene: at z = 0.023 H-alpha would
+ * already lie at 671 nm, where the eye sees a third as much, and every nebula
+ * would lose its red. Flux and angular scale keep the true redshift.
+ */
+export function bandRedshift(obs: Pick<ObsState, 'bandIds' | 'redshiftZ'>): number {
+  return obs.bandIds[0]?.startsWith('eye.') ? 0 : obs.redshiftZ;
 }
 
 export function observedFluxScale(distanceMpc: number, redshiftZ: number): number {
@@ -545,7 +555,7 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
     : 0;
   const haSn =
     halphaWeight > 0 && preset?.halphaBandId
-      ? displayLine(preset.halphaBandId, obs.redshiftZ)
+      ? displayLine(preset.halphaBandId, bandRedshift(obs))
       : null;
 
   for (let c = 0; c < 3; c++) {
@@ -557,8 +567,8 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
       const tabs = mixTerms.map((term) => {
         const t =
           bands.has(term.bandId)
-            ? interpBandZ(term.bandId, obs.redshiftZ)
-            : scrubberBandTables(obs.bandWavelengthsUm[c] ?? 0.55, obs.redshiftZ);
+            ? interpBandZ(term.bandId, bandRedshift(obs))
+            : scrubberBandTables(obs.bandWavelengthsUm[c] ?? 0.55, bandRedshift(obs));
         if (!term.nebularDeltaOnly) {
           kWeighted += term.weight * t.kExt;
           wNorm += term.weight;
@@ -599,11 +609,11 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
     } else {
       const bid = obs.bandIds[c] ?? '';
       const lam = obs.bandWavelengthsUm[c] ?? 0.55;
-      const layer = stock && layerBasis(stock,c,SED_TABLE.scrubber.wavelength_um,obs.redshiftZ);
+      const layer = stock && layerBasis(stock,c,SED_TABLE.scrubber.wavelength_um,bandRedshift(obs));
       const tab = layer ? integrateSed(layer.weights,attenuationKLambda(layer.restUm)) :
         obs.surveyPreset !== 'custom_lambda' && bands.has(bid)
-          ? interpBandZ(bid, obs.redshiftZ, fspsOnly)
-          : scrubberBandTables(lam, obs.redshiftZ);
+          ? interpBandZ(bid, bandRedshift(obs), fspsOnly)
+          : scrubberBandTables(lam, bandRedshift(obs));
       kExt[c] = tab.kExt;
 
       // Rest-frame narrowband supplement in the red display channel.
@@ -756,9 +766,9 @@ export function displaySupplements(obs: ObsState) {
       const band = bands.get(term.bandId);
       const wavelength = band?.effectiveWavelengthUm ?? obs.bandWavelengthsUm[c]!;
       const tab = band
-        ? interpBandZ(term.bandId, obs.redshiftZ)
-        : scrubberBandTables(wavelength, obs.redshiftZ);
-      if (narrow && term.nebularDeltaOnly) tab.sn = displayLine(term.bandId, obs.redshiftZ);
+        ? interpBandZ(term.bandId, bandRedshift(obs))
+        : scrubberBandTables(wavelength, bandRedshift(obs));
+      if (narrow && term.nebularDeltaOnly) tab.sn = displayLine(term.bandId, bandRedshift(obs));
       let offset = BAND_LUT_HEADER_VEC4S * 4 + c;
       for (const table of [tab.sc, tab.sn, tab.dd, tab.dp]) {
         for (const row of table)
