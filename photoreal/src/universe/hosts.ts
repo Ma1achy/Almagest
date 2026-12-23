@@ -98,6 +98,33 @@ function gather(level: number, cell: Vec3, rows: Row[]): HostTile {
 const PACE = [-0.797, -0.595, -0.545], PACE_SPREAD = 0.342;
 export const pathFor = (logM: number, speed: number): Path => haloPath(pow(10, logM), 0, speed);
 
+/** Radius today of the ball of early matter that a peak has gathered, Mpc. */
+function gathered(p: Knot['peaks'], i: number) {
+  const D = p.born[i]!, next = p.next[i]!, on = Math.min(1, -log(D) / log(next / D));
+  return radiusOf(massIn(p.radius[i]!) * pow(2, on) * pow(Math.max(1 / next, 1), 0.7));
+}
+const FALL_REACH = 2;
+/** Matter just outside a large halo is falling onto it, faster than smoothed linear motion says. For a halo of radius `own` at x
+ *  (Mpc from the tile's corner): its pull, bent towards the largest halo within two of that one's radii.
+ *  The shell at u radii ends at r200 (1 + 7.5 (u - 1)) today: u = 1 has just fallen in, u = 1.4 is turning round at
+ *  4 r200 (spherical collapse; numbers from memory), and by u = 2 the plain motion is back. */
+function drawnIn(k: Knot, x: Vec3, pull: Vec3, own: number): Vec3 {
+  let best = 0, bend: { p: Knot['peaks']; j: number; d: Vec3; u: number } | undefined;
+  for (const { p } of k.chain) {
+    const o = [0, 1, 2].map(a => k.peaks.corner[a]! - p.corner[a]! + x[a]!) as Vec3, far = 5.04 * 1.5 * FALL_REACH * spacing(p.level);
+    for (let j = 0; j < p.count; j++) {
+      if (!p.real[j] || p.born[j]! > 1 || Math.abs(p.x[j]! - o[0]) > far || Math.abs(p.y[j]! - o[1]) > far || Math.abs(p.z[j]! - o[2]) > far) continue;
+      const R = gathered(p, j);
+      if (R <= own * 1.15 || R <= best) continue;
+      const d: Vec3 = [o[0] - p.x[j]!, o[1] - p.y[j]!, o[2] - p.z[j]!], u = Math.hypot(...d) / R;
+      if (u < FALL_REACH && u > 0.3) { best = R; bend = { p, j, d, u }; }
+    }
+  }
+  if (!bend) return pull;
+  const { p, j, d, u } = bend, f = Math.max(0, Math.min(1, (FALL_REACH - u) / 0.8)), w = f * f * (3 - 2 * f), to = best / 5.848 * (1 + 7.5 * Math.max(0, u - 1)) / (u * best);
+  return pull.map((v, a) => v + w * (p.pull[3 * j + a]! + d[a]! * (to - 1) - v)) as Vec3;
+}
+
 /** The haloes of a level from 6 to 9: its patches that nothing has swallowed by today. */
 export function peakHosts(k: Knot, seed: number): HostTile {
   const { peaks: p, level, cell } = k, rows: Row[] = [], h = spacing(level);
@@ -111,7 +138,8 @@ export function peakHosts(k: Knot, seed: number): HostTile {
     // masses come in steps of two: each is spread within its step, for its whole life
     const logM = Math.log10(massIn(RADII[rung] * h)) + Math.log10(2) * (on + uniform(name, 70) - 0.5) + 0.7 * Math.max(0, -Math.log10(next));
     const fast = Math.max(-2.6, Math.min(2.6, (PACE[rung]! - log(steps)) / PACE_SPREAD));
-    rows.push({ name, x: [p.x[i]!, p.y[i]!, p.z[i]!], p: [k.pull[3 * q]!, k.pull[3 * q + 1]!, k.pull[3 * q + 2]!], p2: [k.pull2[3 * q]!, k.pull2[3 * q + 1]!, k.pull2[3 * q + 2]!], logM, speed: exp(LAW.growthSpread * fast - LAW.growthSpread ** 2 / 2), born: D, slot: rung, cell: c });
+    const x: Vec3 = [p.x[i]!, p.y[i]!, p.z[i]!];
+    rows.push({ name, x, p: drawnIn(k, x, [k.pull[3 * q]!, k.pull[3 * q + 1]!, k.pull[3 * q + 2]!], gathered(p, i)), p2: [k.pull2[3 * q]!, k.pull2[3 * q + 1]!, k.pull2[3 * q + 2]!], logM, speed: exp(LAW.growthSpread * fast - LAW.growthSpread ** 2 / 2), born: D, slot: rung, cell: c });
   });
   const t = gather(level, cell, rows);
   t.below = reachBelow(k);
@@ -126,9 +154,9 @@ function reachBelow(k: Knot) {
       let lo = 0, hi = 0;
       const d = f.data[a + 1]!;
       for (let x = 0; x <= half; x += 2) for (let y = 0; y <= half; y += 2) for (let z = 0; z <= half; z += 2) { const v = d[((from[0]! + x) * f.n + from[1]! + y) * f.n + from[2]! + z]!; if (v < lo) lo = v; if (v > hi) hi = v; }
-      // waves finer than this level, and the second-order pull, add a few Mpc
+      // waves finer than this level, and the second-order pull, and falling onto large haloes, add a few Mpc
       const edge = (k.cell[a]! * TILE + c[a]! * half) * h;
-      out[o * 6 + a] = edge + lo * f.scale[a + 1]! - 5; out[o * 6 + a + 3] = edge + half * h + hi * f.scale[a + 1]! + 5;
+      out[o * 6 + a] = edge + lo * f.scale[a + 1]! - 8; out[o * 6 + a + 3] = edge + half * h + hi * f.scale[a + 1]! + 8;
     }
   }
   return out;
@@ -141,9 +169,8 @@ function owned(k: Knot) {
   if (old) return old;
   const m = new Uint8Array(TILE ** 3), h = spacing(FINEST), own = k.peaks.corner;
   for (const { p } of k.chain) for (let i = 0; i < p.count; i++) {
-    const D = p.born[i]!, next = p.next[i]!;
-    if (!p.real[i] || D > 1) continue;
-    const on = Math.min(1, -log(D) / log(next / D)), R = radiusOf(massIn(p.radius[i]!) * pow(2, on) * pow(Math.max(1 / next, 1), 0.7)) / h;
+    if (!p.real[i] || p.born[i]! > 1) continue;
+    const R = gathered(p, i) / h;
     const x = [p.x[i]!, p.y[i]!, p.z[i]!].map((v, a) => (v + p.corner[a]! - own[a]!) / h), lo = x.map(v => Math.max(0, Math.ceil(v - R))), hi = x.map(v => Math.min(TILE - 1, Math.floor(v + R)));
     for (let a = lo[0]!; a <= hi[0]!; a++) for (let b = lo[1]!; b <= hi[1]!; b++) for (let c = lo[2]!; c <= hi[2]!; c++) if ((a - x[0]!) ** 2 + (b - x[1]!) ** 2 + (c - x[2]!) ** 2 < R * R) m[(a * TILE + b) * TILE + c] = 1;
   }
@@ -170,7 +197,7 @@ export function lawHosts(k: Knot, level: number, cell: Vec3, seed: number): Host
       const at: Vec3 = [x + uniform(name, 72) - 0.5, y + uniform(name, 73) - 0.5, z + uniform(name, 74) - 0.5];
       const s = 0.25;                      // the pull of second order lies on level 7
       rows.push({
-        name, x: at.map((w, a) => w - cell[a]! * wide) as Vec3, p: [sample(k.total, 1, ...at), sample(k.total, 2, ...at), sample(k.total, 3, ...at)],
+        name, x: at.map((w, a) => w - cell[a]! * wide) as Vec3, p: drawnIn(k, at.map((w, a) => w - base[a]!) as Vec3, [sample(k.total, 1, ...at), sample(k.total, 2, ...at), sample(k.total, 3, ...at)], 0),
         p2: [sample(k.tide, 0, at[0] * s, at[1] * s, at[2] * s), sample(k.tide, 1, at[0] * s, at[1] * s, at[2] * s), sample(k.tide, 2, at[0] * s, at[1] * s, at[2] * s)],
         logM: law.logM[j]! + law.step * uniform(name, 75), speed: exp(LAW.growthSpread * Math.max(-2.6, Math.min(2.6, gauss(name))) - LAW.growthSpread ** 2 / 2), born: 0, slot: i,
         // its address: the cell of its own level nearest to it, inside the coarse cell it was drawn in
@@ -192,7 +219,7 @@ function lawBelow(k: Knot, level: number, cell: Vec3) {
       let lo = 0, hi = 0;
       const d = f.data[a + 1]!, s = from.map((v, b) => v - f.lo[b]!);
       for (let x = 0; x <= wide; x += 2) for (let y = 0; y <= wide; y += 2) for (let z = 0; z <= wide; z += 2) { const v = d[((s[0]! + x) * f.n + s[1]! + y) * f.n + s[2]! + z]!; if (v < lo) lo = v; if (v > hi) hi = v; }
-      out[o * 6 + a] = from[a]! + lo * f.scale[a + 1]! - 4; out[o * 6 + a + 3] = from[a]! + wide + hi * f.scale[a + 1]! + 4;
+      out[o * 6 + a] = from[a]! + lo * f.scale[a + 1]! - 7; out[o * 6 + a + 3] = from[a]! + wide + hi * f.scale[a + 1]! + 7;
     }
   }
   return out;

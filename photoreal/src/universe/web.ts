@@ -46,18 +46,19 @@ export class Web {
     const peaks = findPeaks(r, level, cell, this.seed), chain = [...parent?.chain ?? [], nearOf(peaks)];
     judge(chain);
     // children read 16 cells beyond the edge; the finest is read just past it
-    const m = level < FINEST ? 16 : 6, lo = cell.map(c => c * TILE - m) as Vec3, total = pack(r.total, box.lo, box.n, lo, TILE + 2 * m);
+    const m = level < FINEST ? 16 : 14, lo = cell.map(c => c * TILE - m) as Vec3, total = pack(r.total, box.lo, box.n, lo, TILE + 2 * m);
     let tide = parent?.tide;
     if (level <= TIDE) { const s = secondOrder(r, level); tide = pack(s.fields, s.lo, s.n, s.lo, s.n); }
     const own = patches(chain), h = spacing(level), scale = h / spacing(Math.min(level, TIDE));
     const pull = new Float64Array(3 * own.length), pull2 = new Float64Array(3 * own.length);
+    for (let i = 0; i < peaks.count; i++) if (peaks.real[i]) peaks.pull.set(pullOn(total, peaks, i, cell), 3 * i);
     own.forEach(({ i }, q) => {
-      pull.set(pullOn(total, peaks, i, cell), 3 * q);
+      pull.set(peaks.pull.subarray(3 * i, 3 * i + 3), 3 * q);
       const at = [peaks.x[i]!, peaks.y[i]!, peaks.z[i]!].map((v, a) => (v / h + cell[a]! * TILE) * scale) as Vec3;
       for (let a = 0; a < 3; a++) pull2[3 * q + a] = sample(tide!, a, ...at);
     });
     const ground = level === FINEST ? pack([r.smooth[0]!], box.lo, box.n, cell.map(c => c * TILE) as Vec3, TILE) : undefined;
-    const bytes = sizeOf(total) + (level <= TIDE ? sizeOf(tide!) : 0) + (ground ? sizeOf(ground) : 0) + peaks.count * 90;
+    const bytes = sizeOf(total) + (level <= TIDE ? sizeOf(tide!) : 0) + (ground ? sizeOf(ground) : 0) + peaks.count * 114;
     return { level, cell, chain, peaks, patches: own, pull, pull2, total, ground, tide: tide!, bytes };
   }
 }

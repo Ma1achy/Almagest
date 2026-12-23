@@ -41,15 +41,16 @@ export function orbit(a: Arrival, host: Path, m: Moment): Vec3 {
     const shell = radiusOf(mass * (1 + a.ratio)), last = edge * (1 + a.z), s = shell + (last - shell) * m.D / growth(a.z);
     return [e1[0] * s, e1[1] * s, e1[2] * s];
   }
-  // a turning ellipse that shrinks as it sinks; a.turn is how round it is
+  // a turning ellipse that shrinks as it sinks; a.turn is how round it is. Sinking and shape are set so that
+    // satellites of groups and clusters lie as in an NFW halo (tested), not followed as orbits
   let ax = cross(e1, direction(a.name, 86));
   const l = Math.hypot(...ax) || 1; ax = ax.map(v => v / l) as Vec3;
   const e2 = cross(ax, e1), since = m.t - a.t, life = a.merges - a.t, left = Math.max(0, 1 - since / life);
   // once round at the edge of a halo takes 2 pi / (10 H); most of the way is spent further in
   const period = 0.8 * 0.1 * 6.283185307179586 * HUBBLE_GYR / expansion(a.z);
   // inner orbits are quicker: the phase runs ahead as the orbit shrinks
-  const phase = 6.283185307179586 * (since / period) * (1 + 0.8 * since / life), size = edge * Math.sqrt(left) / m.a;
-  const turn = 0.35 * phase, c = cos(phase), s = a.turn * sin(phase), ct = cos(turn), st = sin(turn), u = size * (c * ct - s * st), v = size * (c * st + s * ct);
+  const phase = 6.283185307179586 * (since / period) * (1 + 0.8 * since / life), size = edge * exp(0.75 * log(Math.max(1e-9, left))) / m.a;
+  const turn = 0.35 * phase, c = cos(phase), s = a.turn * a.turn * sin(phase), ct = cos(turn), st = sin(turn), u = size * (c * ct - s * st), v = size * (c * st + s * ct);
   return [e1[0] * u + e2[0] * v, e1[1] * u + e2[1] * v, e1[2] * u + e2[2] * v];
 }
 

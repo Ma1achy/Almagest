@@ -38,6 +38,7 @@ export interface Peaks {
   /** Growth when it falls together, and when twice its mass does. */ born: Float64Array; next: Float64Array;
   /** Lattice cells from the tile's corner. */ cell: Int16Array;
   /** 1 if it is ever a halo of its own (known within SURE cells of the tile). */ real: Uint8Array;
+  /** Pull on the real ones, Mpc at growth 1. */ pull: Float64Array;
 }
 
 export function findPeaks(r: Region, level: number, tile: Vec3, seed: number): Peaks {
@@ -65,7 +66,7 @@ export function findPeaks(r: Region, level: number, tile: Vec3, seed: number): P
   const count = rows.length, col = (c: number) => Float64Array.from(rows, q => q[c]!);
   return {
     level, corner, count, x: col(0), y: col(1), z: col(2), rung: Uint8Array.from(rows, q => q[3]!), radius: Float64Array.from(rows, q => RADII[q[3] as 0 | 1 | 2] * h), born: col(4), next: col(5),
-    cell: Int16Array.from(rows.flatMap(q => q.slice(6))), real: new Uint8Array(count),
+    cell: Int16Array.from(rows.flatMap(q => q.slice(6))), real: new Uint8Array(count), pull: new Float64Array(3 * count),
   };
 }
 
