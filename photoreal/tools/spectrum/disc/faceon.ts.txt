@@ -3,7 +3,7 @@ import { it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { findScenario } from '../../src/photometric/presets';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
+import { buildGasMaps, WARM_CONTRAST } from '../../src/photometric/physics/dust/gas-maps';
 import { defaultDustFieldParams, dustField } from '../../src/photometric/physics/dust/field';
 it('face-on', () => {
   const id = process.env.SCENE ?? 'milky_way', N = +(process.env.N ?? 800), half = +(process.env.HALF ?? 20);
@@ -28,7 +28,7 @@ it('face-on', () => {
       let part = 0;
       for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const o2 = 4 * ((i + a) * nP + (j + b + nP) % nP); part += (a ? f : 1 - f) * (b ? g : 1 - g) * (c ? m.map[o2 + c]! : m.map[o2]! + m.aux[o2 + 3]! + m.map[o2 + 3]!); }
       let phi = 0; for (let q = 0; q < 9; q++) phi += dustField(fp, null, [X, Y, Math.atanh((q + .5) / 4.5 - 1) * tab(u, c) * 1.1027], 2 * half / N / k, shear) / 9;
-      whole += part * phi;
+      whole += part * (c === 2 ? 1 + WARM_CONTRAST * (phi - 1) : phi);
     }
     out[o] = s; out[N * N + o] = whole; out[2 * N * N + o] = h2;
   }

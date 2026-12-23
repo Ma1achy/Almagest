@@ -38,7 +38,7 @@ def gamer(x,y,z,fp):
         xx=min(62.999,max(0.,np.sqrt(min(abs(zr),8)/8)*64-.5));yy=min(62.999,su*63);i=int(xx);j=int(yy);a=xx-i;d=yy-j
         out+=(1-d)*((1-a)*L[b,j,i]+a*L[b,j,i+1])+d*((1-a)*L[b,j+1,i]+a*L[b,j+1,i+1])
     return np.exp(out)
-WARM=float(sys.argv[8]) if len(sys.argv)>8 else 0.
+WARM=float(sys.argv[8]) if len(sys.argv)>8 else .81  # the smooth share of the warm gas: 1 - VT_WARM_CONTRAST
 W_=J['winding'];TP=.35/k;rMin=J['rMin'];ln=J['ln']
 @njit
 def rho(x,y,z,fp):
