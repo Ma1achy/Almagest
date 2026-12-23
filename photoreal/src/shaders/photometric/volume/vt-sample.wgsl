@@ -553,8 +553,11 @@ struct VtPageCache {
   step: vec3f,
   level_ok: i32, // vt_node_level(page), or 0x7FFFFFFF if direct fast path disabled
 }
-struct VtMarchHit { t: f32, val: f32, tag: u32 } // tag == 0xFFFFFFFFu -> cloud (val=tau_v), else cluster SED index (val=j_rec)
-struct VtMarchHits { n: u32, hit: array<VtMarchHit, 16> }
+struct VtMarchHit { t: f32, val: f32 } // a cloud's column (tau_V), at closest approach
+// A cluster's light along the ray: a Gaussian of column val centred on t, with
+// inverse width rate. at = the share of it already passed (vt_gauss_cdf).
+struct VtMarchGlow { t: f32, rate: f32, val: f32, tag: u32, at: f32 }
+struct VtMarchHits { n: u32, hit: array<VtMarchHit, 16>, glows: u32, glow: array<VtMarchGlow, 16> }
 
 fn vt_make_page_cache(page: VtNode) -> VtPageCache {
   let w = page.dust;
@@ -576,8 +579,10 @@ fn vt_make_page_cache(page: VtNode) -> VtPageCache {
   return VtPageCache(vec3f(page.cell.xyz) * e, 1.0 / e, base, page.scale_dust, step, lev);
 }
 
-fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) -> u32 {
+// The span's clouds (t-ordered) and the clusters whose light it crosses.
+fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
   (*hits).n = 0u;
+  (*hits).glows = 0u;
   for (var k = 0u; k < s.n; k++) {
     let pr = vt_prim_range(s.node[k]);
     if (pr.y == 0u) { continue; }
@@ -598,18 +603,26 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) -> u3
       let ts = -dot(u0, v) / vv;
       let wq = u0 + ts * v;
       let qq = dot(wq, wq);
-      if (qq > 30.0 || ts < s.t0 || ts >= s.t1) { continue; }
-      if ((*hits).n >= 16u) { break; }
+      if (qq > 30.0) { continue; }
+      if (kind == VT_PRIM_CLUSTER) {
+        // Large complexes span many nodes and can surround the camera: each
+        // span takes the part of the chord inside it.
+        let rate = sqrt(vv);
+        let reach = sqrt(30.0 - qq) / rate;
+        if (ts + reach <= s.t0 || ts - reach >= s.t1 || (*hits).glows >= 16u) { continue; }
+        (*hits).glow[(*hits).glows] = VtMarchGlow(ts, rate,
+          q.params.x * length(dl) * exp(-0.5 * qq) / rate * lw * lw, u32(q.params.y), vt_gauss_cdf(s.t0 - ts, 1.0 / rate));
+        (*hits).glows += 1u;
+        continue;
+      }
+      if (ts < s.t0 || ts >= s.t1 || (*hits).n >= 16u) { continue; }
       let pl = ol + ts * dl;
       let s_big = 1.0 / sqrt(min(dot(m[0], m[0]), min(dot(m[1], m[1]), dot(m[2], m[2]))));
       let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
-      var detail = 1.0;
-      if (kind == VT_PRIM_CLOUD) {
-        let fine = max(fp, 0.02 * s_big);
-        let coarse = max(fine, min(2.0 * s_big, q.params.y));
-        let pair = dust_pair(pl, vec2f(fine, coarse));
-        detail = pair.x / max(pair.y, 1e-3);
-      }
+      let fine = max(fp, 0.02 * s_big);
+      let coarse = max(fine, min(2.0 * s_big, q.params.y));
+      let pair = dust_pair(pl, vec2f(fine, coarse));
+      let detail = pair.x / max(pair.y, 1e-3);
       let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
       var j = (*hits).n;
       while (j > 0u) {
@@ -617,16 +630,10 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) -> u3
         (*hits).hit[j] = (*hits).hit[j - 1u];
         j -= 1u;
       }
-      let is_cluster = kind == VT_PRIM_CLUSTER;
-      (*hits).hit[j] = VtMarchHit(
-        ts,
-        select(col, col * lw * lw, is_cluster),
-        select(0xFFFFFFFFu, u32(q.params.y), is_cluster),
-      );
+      (*hits).hit[j] = VtMarchHit(ts, col);
       (*hits).n += 1u;
     }
   }
-  return (*hits).n;
 }
 
 // Share of the density noise the march's samplers keep (1 all, 0 its mean).
