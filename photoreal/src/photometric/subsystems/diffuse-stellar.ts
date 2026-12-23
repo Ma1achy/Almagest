@@ -1,6 +1,6 @@
 import { BAR_Q, barPoint, barShare } from '../physics/stellar-bar';
 import { VolumeKind } from '../types';
-import { historyOf, KNOT_LIFE, YOUNG_LIFE, stellarML, discAge, youngParts, youngPlace } from '../physics/galaxy-model';
+import { historyOf, KNOT_LIFE, YOUNG_LIFE, stellarML, discAge, discMetals, thickMetals, youngParts, youngPlace } from '../physics/galaxy-model';
 import { stellarLight } from '../scene/populations';
 import { SCENE_RD } from '../physics/units';
 import { randF32 } from '../../rosse-core/rng';
@@ -798,6 +798,8 @@ export function emitDiffuseStellarSubsystem(
     // left their associations.
     const isYoung = (i: number) => dispersed > 0 && i % 15 === 3;
     let youngSum = 0, youngMass = 0;
+    // Every star under 1 Gyr is in those two lanes, by the births. The other tracers are older.
+    const youngestOld = field > 0 ? 9.01 : 0;
     let fieldSum = 0, fieldMass = 0, dWSum = 0, thinMass = 0, thickMass = 0;
     const lop = p.lopsidedM1 ?? 0;
     const vdi = p.clumpVdi ?? 0;
@@ -817,7 +819,6 @@ export function emitDiffuseStellarSubsystem(
 
     // Fixed thick tracer IDs, variable mass per tracer (Yoachim & Dalcanton).
     const lowMass = 1 / (1 + (light.stellarMass / 1e10) ** .68);
-    const massMetallicity = .24 * Math.tanh(Math.log10(light.stellarMass) - 10.4);
     const thickLight = .065 + .21 * lowMass;
     const breakRadius = p.discBreakRadius === undefined
       ? 2.15 + .88 * randF32(seed, STREAM_PHOTO_VARIATION, 59, 0)
@@ -991,18 +992,15 @@ export function emitDiffuseStellarSubsystem(
           : evalSpiralResponse(ctx, r, phi, 0, residuals);
       const uPop = randF32(seed, STREAM_PHOTO_STELLAR, id, 5);
       const armBoost = isThick ? 0 : Math.min(sp.ridge + 0.5 * sp.spurRidge, 1.0) * aStr;
-      let [logAge, logZ] = evalTngStellarPopulation(
+      let [logAge] = evalTngStellarPopulation(
         ctx,
         r,
         isThick ? p.thick * 2.0 : Math.abs(gZ) * zThick,
         isPureIrregular ? 0.65 : (segment ? .08 + 2.15 * crest : .32) * armBoost,
         uPop,
       );
-      // Keep the vertical gradient. Add a smooth abundance decline
-      // across the outer disc, weaker for radially mixed barred discs.
-      const outer = smoothstep01(1.6, 3.4, r / SCENE_RD) * (.38 - .12 * trapping);
-      const enrichment = isThick ? 0 : .21 * Math.min(Math.abs(gZ) * zThick / Math.max(p.thick, .02), 1.2);
-      logZ = Math.min(.25, Math.max(-1.45, logZ + enrichment + massMetallicity - .24 * Math.min(r, 2) - outer));
+      const metals = discMetals(light.stellarMass, r / SCENE_RD), spread = .16 * (uPop - .5);
+      let logZ = Math.min(.25, (isThick ? thickMetals(light.stellarMass) : metals) + spread);
       // Inflow after pericentre replenishes the inner disc, not detached material.
       const inflow = smoothstep01(0, 90, p.stellarTimeMyr ?? 0) * (1 - smoothstep01(.35, 1.3, r));
       logAge -= inflow * light.activity * (1.72 - uPop);
@@ -1015,9 +1013,8 @@ export function emitDiffuseStellarSubsystem(
       const emerging = crest * crest * focus * light.activity * smoothstep01(.3, .9, uPop);
       logAge += emerging * (8.1 - logAge) * smoothstep01(p.quenchRadius ?? 0, (p.quenchRadius ?? 0) + .25, r);
       if (isThick) {
-        // Yoachim & Dalcanton (2006) / TNG50: high-|z| thick stellar discs are strictly old (>5.5 Gyr) metal-poor Pop II!
+        // Yoachim & Dalcanton (2006) / TNG50: high-|z| thick stellar discs are strictly old (>5.5 Gyr).
         logAge = Math.max(logAge, 9.74 + 0.28 * uPop);
-        logZ = Math.min(logZ, -0.32);
       }
       if ((vdi > 1e-3 || isPureIrregular) && !isThick) {
         const boost = Math.max(vdi, p.irregularMode ?? 0);
@@ -1102,10 +1099,7 @@ export function emitDiffuseStellarSubsystem(
       }
       let ml: number;
       if (isField(i)) {
-        // Recently dispersed stars form over a longer radial scale
-        // than the mass-bearing disc. Their birth abundance follows
-        // the midplane. Suppress the youngest tail inside the bar.
-        logZ = Math.max(-1.45, Math.min(.25, .08 + massMetallicity - .35 * Math.min(r, 2) - outer));
+        logZ = metals;
         if (isYoung(i)) {
           // Even in age, each slot weighted by its births and light then.
           const a = 1 + (YOUNG_LIFE - 1) * randF32(seed, STREAM_PHOTO_VARIATION, 58, i);
@@ -1123,6 +1117,7 @@ export function emitDiffuseStellarSubsystem(
           fieldMass += normW * ml;
         }
       } else {
+        logAge = Math.max(logAge, youngestOld);
         ml = stellarML(logAge, logZ);
         dWSum += normW;
         if (isThick) thickMass += normW * ml;
@@ -1181,7 +1176,7 @@ export function emitDiffuseStellarSubsystem(
         y: dRec[o + 1] ?? 0,
         z: dRec[o + 2] ?? 0,
         lum1e6Lsun: lum,
-        u0: unresolved || (i % 5 === 0 && !isPureIrregular) ? dRec[o + 3]! : discAge(scaleML * dRec[o + 7]!, dRec[o + 4]!),
+        u0: unresolved || (i % 5 === 0 && !isPureIrregular) ? dRec[o + 3]! : Math.max(youngestOld, discAge(scaleML * dRec[o + 7]!, dRec[o + 4]!)),
         u1: dRec[o + 4] ?? 0.0,
         tauV0: 0,
         microDetail: Math.abs(dRec[o + 5] ?? 1) - 1,
