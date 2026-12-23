@@ -242,8 +242,14 @@ Faults the radio view shows in the scene itself:
   plane from inside went with it.
 - **Far ultraviolet scattered light is to be checked again.** It was nearly
   absent because eight shadowed lights stood for all stars; section 13 replaces
-  them. Young stars also still give about 2.6 of the 6.7 (1e9 L_sun, 0.1-0.2 um)
-  that the scene's star formation rate implies.
+  them, and the young stars now carry the light their rate implies (below).
+- **Young stars follow the star formation rate; fixed.** The scene budgeted the
+  right r light for the last 126 Myr but drew most of it as old disc stars, so
+  the far ultraviolet was 2.6 of the 6.7 (1e9 L_sun, 0.1-0.2 um) that Kennicutt
+  & Evans (2012) give for 1.65 M_sun/yr. The rate is H2 mass over depletion
+  time, as for H alpha. Stars under 5 Myr light H II regions, those to 30 Myr
+  associations, those to 126 Myr the thin disc (the two ages are assumed). It is
+  now 7.6: association sites hold some stars also counted in H II regions.
 
 Disagreements that stand:
 

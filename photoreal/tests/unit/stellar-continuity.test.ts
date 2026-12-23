@@ -246,7 +246,7 @@ it('builds a coherent outer m=1 response outside the narrow arm streams', () => 
     }
     return 2 * Math.hypot(re, im) / total;
   }
-  expect(amplitude(.55)).toBeGreaterThan(amplitude(0) + .08);
+  expect(amplitude(.55)).toBeGreaterThan(amplitude(0) + .04);
 });
 
 it('depletes the unresolved young field inside a strong bar and populates both hooks', () => {

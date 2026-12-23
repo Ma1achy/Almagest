@@ -53,6 +53,25 @@ export function discAge(ml: number, z: number) {
   return ages[i]! + (ages[i+1]! - ages[i]!) * Math.max(0, Math.min(1, (ml - lo)/(hi - lo)));
 }
 
+/** r light (L_sun) and surviving mass (M_sun) of stars aged `from` to `to` Myr
+ * formed at a steady 1 M_sun/yr, solar metallicity. The table's young stars
+ * are per mass formed on the Kroupa scale of measured rates: its 0.1-0.2 um
+ * light over 100 Myr is Kennicutt & Evans (2012)'s for the same rate. */
+export function youngStars(from: number, to: number) {
+  let light = 0;
+  const n = 200, dt = (to - from) / n * 1e6;
+  for (let i = 0; i < n; i++) light += dt * MASS_NORMALIZATION / stellarML(Math.log10(from * 1e6 + (i + .5) * dt), 0);
+  return { light, mass: (to - from) * 1e6 * MASS_NORMALIZATION };
+}
+/** Ages (Myr) that part the young stars: in their H II regions, in associations, dispersed in the thin disc. */
+export const YOUNG_AGES = [0, 5, 30, 126] as const;
+// H II regions are drawn at about 2.5 Myr, while they still ionise: five Myr of
+// births at that age's r light, not at the red-supergiant peak that follows.
+const BORN = youngStars(0, 5).mass;
+const YOUNG = [{ mass: BORN, light: BORN / stellarML(6.4, 0) }, youngStars(5, 30), youngStars(30, 126)] as const;
+/** Light and mass-to-light ratio of the three parts per M_sun/yr. */
+export const youngParts = () => YOUNG.map(y => ({ light: y.light, ml: y.mass / y.light }));
+
 const old = solarML(10), disc = stellarML(9.76, 0), young = solarML(8.1);
 
 /** Mix solar-metallicity reference SSPs by surviving

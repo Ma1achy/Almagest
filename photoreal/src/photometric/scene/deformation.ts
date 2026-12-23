@@ -1350,11 +1350,11 @@ export function deformSplatRange(
       if (tidal > 0.5) words[o + Word.meta] = withComponent(pop, SplatComponent.TIDAL);
       if (archetype === VolumeKind.STELLAR && map.tailAgeYr > 0) {
         // Stars torn off with the disc stop being replenished by its arm wave: age them by the
-        // time since the tail formed, graded with how far the material has left.
+        // time since the tail formed, graded with how far the material has left (whole where it counts as tail).
         const packed = words[o + Word.spec01]!;
         const logAge = f16BitsToF32(packed & 0xffff);
         const logZ = f16BitsToF32(packed >>> 16);
-        words[o + Word.spec01] = packHalf2x16AsU32(Math.log10(Math.pow(10, logAge) + tidal * map.tailAgeYr), logZ);
+        words[o + Word.spec01] = packHalf2x16AsU32(Math.log10(Math.pow(10, logAge) + Math.min(1, 2 * tidal) * map.tailAgeYr), logZ);
       }
     }
   }

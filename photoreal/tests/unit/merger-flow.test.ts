@@ -75,7 +75,9 @@ function temporal(p: Buf, c: Buf, n: Buf) {
     }
     speed.push(Math.sqrt(v2));
     acc.push(Math.sqrt(a2));
-    amp.push(Math.abs(n.splats[k * F + 12]! - c.splats[i * F + 12]!));
+    // Relative change of light (the word holds the inverse softplus of it: near-linear for bright rows).
+    const light = (x: number) => x > 20 ? Math.log(x) : Math.log(Math.log1p(Math.exp(x)));
+    if (Math.max(n.splats[k * F + 12]!, c.splats[i * F + 12]!) > -12) amp.push(Math.abs(light(n.splats[k * F + 12]!) - light(c.splats[i * F + 12]!)));
     const A = axes(c.splats, i), B = axes(n.splats, k);
     if (A.s[0]! > 1.5 * A.s[1]!) turn.push(angleDeg(A.major, B.major));
   }
@@ -118,7 +120,7 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
     expect(r.speed99).toBeLessThan(0.15);
     expect(r.acc99).toBeLessThan(0.1);
     // Light changes continuously (the young populations follow the starburst history).
-    expect(r.amp99).toBeLessThan(0.1);
+    expect(r.amp99).toBeLessThan(0.02);
     expect(r.turn99).toBeLessThan(25);
   });
 
@@ -131,7 +133,7 @@ describe('merger flow: splats follow the tidal stream and move continuously', ()
       expect(r.missing).toBe(0);
       expect(r.speed99).toBeLessThan(0.15);
       expect(r.acc99).toBeLessThan(0.1);
-      expect(r.amp99).toBeLessThan(0.1);
+      expect(r.amp99).toBeLessThan(0.02);
       expect(r.turn99).toBeLessThan(25);
     });
 
