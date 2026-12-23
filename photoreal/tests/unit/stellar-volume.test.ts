@@ -49,7 +49,7 @@ it('packs halo scale, flattening and normalized profile after the arm rows', () 
     expect(halo[1]).toBeCloseTo(Math.max(.52, p.bulgeFlat*.95));
     const n = gcSwarm ? 2.4 : 1.6;
     expect(halo[2]).toBeCloseTo(n);
-    expect(halo.slice(4)).toEqual(Float32Array.from(spheroidFit(n)));
+    expect(halo.slice(4, 8)).toEqual(Float32Array.from(spheroidFit(n)));
     // Drawn in a sphere of radius 8: the light ends on it, at either flattening.
     const drawn = stellarPattern(buildGalaxyStructureContext({ ...p, gcSwarm }), 8).slice(20 + 256*12);
     spheroidFit(n, 8 / (drawn[0]! * Math.max(1, drawn[1]!))).forEach((x, i) => expect(drawn[4 + i]! / x).toBeCloseTo(1, 5));

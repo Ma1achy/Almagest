@@ -35,7 +35,8 @@ try {
     held = job.survey ? null : { key, page };
     if (!again) {
     page.on('pageerror', (e) => console.error(job.id, e.message));
-    page.on('console', (m) => { if (m.type() === 'error') console.error(job.id, m.text().slice(0, 600)); });
+    page.on('response', (r) => { if (r.status() >= 400) console.error(job.id, r.status(), r.url()); });
+    page.on('console', (m) => { if (m.type() !== 'log' && m.type() !== 'debug' && m.type() !== 'info') console.error(job.id, m.text().slice(0, 600)); });
     await page.goto(await serve(job.root ? resolve(job.root) : here) + 'headless.html' + (job.query ?? ''));
     await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
     }

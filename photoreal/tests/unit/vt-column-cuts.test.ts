@@ -16,7 +16,7 @@ const source = samplerSource([at.c0.dims, at.c1.dims, at.c2.dims])
   let n = max(1.0, floor(64.0 / exp2(f32(lod))));
   let r = 0.01 * exp((f32(i.x) + 0.5) / n * log(400.0));
   if (layer % 2u == 0u) { return vec4f(1.0, 0.6, 0.9, 0.25) * exp(-r / 0.4); }
-  return vec4f(0.0, 0.0, exp(-r / 0.4), 0.2 * exp(-r / 0.4));
+  return vec4f(0.0, exp(-r / 0.4), exp(-r / 0.4), 0.2 * exp(-r / 0.4));
 }`);
 
 const JITTERS = 16;
