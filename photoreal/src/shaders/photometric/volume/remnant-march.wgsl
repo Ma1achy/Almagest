@@ -118,7 +118,7 @@ fn rm_piece(o: ptr<function, RmSum>, e: RmSide, A: RmKnot, B: RmKnot, t0: f32, t
   let t = mix(t0, t1, q);
   let lean = max(abs(A.f - B.f) / max(len, 1e-9), 0.08);
   let R0 = vt_tables[e.row].x;
-  let m = v.xyxx * rm_light(e.row, e.oc + t * e.dl, e.px, e.px / (R0 * sqrt(lean)));
+  let m = v.xyxx * rm_light(e.row, e.oc + t * e.dl, e.px, e.px / (R0 * pow(lean, 0.7)));
   let all = m.x + m.y + m.z + m.w;
   (*o).sum += m;
   (*o).mean += all * (t - e.ta);
@@ -208,7 +208,7 @@ fn rm_shell(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc0: vec3f, 
   }
   let smooth_light = vt_tables[row + 5u].w;
   if (smooth_light > 0.0) {
-    vt_neb_add(hits, s, ts, dd, (0.2025 * g.x * g.x + 0.25 * px * px) / (pc * pc), speed, vec4f(0.0), smooth_light * lw * lw);
+    vt_neb_add(hits, s, ts, dd, (0.13 * g.x * g.x + 0.25 * px * px) / (pc * pc), speed, vec4f(0.0), smooth_light * lw * lw);
   }
   if (show <= 0.0) { return; }
   let room = 0.12 * c.y * g.x + 2.0 * px + 0.02 * g.x;

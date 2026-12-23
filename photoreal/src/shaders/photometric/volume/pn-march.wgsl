@@ -61,8 +61,8 @@ fn pn_globule(e0: vec3f, v: vec3f, s: f32, tail: vec4f, look: vec4f, px: f32) ->
   let lit = -dot(tail.xyz, v);
   // Light of its near and far skin where they face the star; the far one shines through the dust inside.
   let side = -x / look.y * across;
-  let near = max(side + depth * lit, 0.0);
-  let far = max(side - depth * lit, 0.0);
+  let near = max(side - depth * lit, 0.0);
+  let far = max(side + depth * lit, 0.0);
   let edge = 1.0 - smoothstep(1.0 - 0.7 * min(soft, 1.0) - 0.12, 1.0 + 0.7 * min(soft, 1.0) + 0.12, rho);
   let glow = exp(-3.0 * max(rho - 1.0, 0.0)) * smoothstep(0.6, -1.0, u.x) * 0.12;
   // Brightest where it faces the star squarely, dark behind.

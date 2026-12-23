@@ -81,8 +81,8 @@ def colour(a, av):
     out = np.zeros((*a.shape[:2], 3)); av = np.asarray(av, 'f8')
     for c, made in enumerate(LINES):
         for nm, w in made: out += (a[..., c] * w * 10 ** (-.4 * K[nm] * av))[..., None] * line(nm)
-    # Lsun r of starlight per pc^2 beside erg/s of lines: 3.8e33 x about a third in the camera's bands.
-    out += (a[..., 4] * 1.3e33 * 10 ** (-.4 * av))[..., None] * STARLIGHT
+    # Lsun r of starlight per pc^2 beside erg/s of lines: 3.8e33 x about a quarter in the camera's bands.
+    out += (a[..., 4] * 0.9e33 * 10 ** (-.4 * av))[..., None] * STARLIGHT
     return out
 def narrow(a, av):
     """Each filter over its own bright level, as such pictures are balanced, but by at most a factor 4 against the others."""
