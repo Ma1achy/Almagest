@@ -25,13 +25,14 @@ const views = [
 ];
 const median = a => a.sort((x, y) => x - y)[a.length >> 1];
 async function run(flows, from, n) {
-  return s.page.evaluate(async ({ flows, cam, n, step }) => {
+  return s.page.evaluate(async ({ flows, cam, n, step, wait }) => {
     const g = window.__galaxySession, out = [];
     g.setScene({ params: { flows } });
     g.setCameraMode('fly');
     const frame = () => new Promise(r => requestAnimationFrame(r));
     let last = null;
-    for (let i = 0, spare = 0; out.length < n && spare < 40 * n; i++, spare++) {
+    const end = performance.now() + wait;
+    for (let i = 0; out.length < n && performance.now() < end; i++) {
       g.setCamera({ ...cam, flyPos: cam.flyPos.map((x, k) => x + (k === 0 ? step * (i % 4) : 0)) });
       await frame();
       const p = g.telemetry()?.gpuPasses;
@@ -40,9 +41,10 @@ async function run(flows, from, n) {
       last = p;
     }
     return out;
-  }, { flows, cam: { ...look({ from, at: centre, fov: FOV }), width, height }, n, step: 2.5e-7 }); // the least that single precision at 8 kpc can tell apart
+  }, { flows, cam: { ...look({ from, at: centre, fov: FOV }), width, height }, n, step: 2.5e-7, wait: software ? 240000 : 30000 }); // the least that single precision at 8 kpc can tell apart
 }
-for (const [name, flows, from] of views) {
+const only = arg('view', ''); // --view 300: just the views whose name holds this
+for (const [name, flows, from] of views.filter(v => v[0].includes(only))) {
   const off = [], on = [];
   for (let k = 0; k < 3; k++) { off.push(...await run([], from, frames / 3)); on.push(...await run(flows, from, frames / 3)); }
   const m = i => [median(off.map(r => r[i])), median(on.map(r => r[i]))], show = ([a, b]) => `${a.toFixed(3)} -> ${b.toFixed(3)} ms (+${(b - a).toFixed(3)})`;
