@@ -826,7 +826,7 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     createBindGroup: () => ({}),
     queue: { writeBuffer: vi.fn() },
   } as unknown as GPUDevice;
-  type Message = { key: string; grid: OpticalGrid; width: number; height: number; limits: object };
+  type Message = { key: string; grid: OpticalGrid; width: number; height: number; limits: object; first?: boolean };
   const posts: Message[] = [];
   let worker: { onmessage: (event: { data: unknown }) => void } | undefined;
   vi.stubGlobal('GPUBufferUsage', {})
@@ -849,6 +849,21 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     expect(build).not.toHaveBeenCalled();
     expect(pass.pending).toBe(true);
     const first = posts.shift()!;
+    // The kernel's middle comes before the whole and is put in once, with the whole still to come.
+    expect(first.first).toBe(true);
+    worker!.onmessage({ data: { key: first.key, first: true, plan: buildTransferPlan(first.grid, first.width, first.height, first.limits, undefined, true, 'middle') } });
+    expect(ready).toHaveBeenCalledTimes(1);
+    build.mockClear();
+    const jobs = () => (pass as unknown as { jobs: unknown[] }).jobs, gaussians = jobs();
+    pass.prepare(at(.5), undefined, false, true);
+    const middle = jobs();
+    expect(middle).not.toBe(gaussians);
+    pass.prepare(at(.5), undefined, false, true);
+    expect(jobs()).toBe(middle);
+    expect(pass.pending).toBe(true);
+    expect(posts).toHaveLength(0);
+    expect(build).not.toHaveBeenCalled();
+    ready.mockClear();
     worker!.onmessage({ data: { key: first.key, plan: buildTransferPlan(first.grid, first.width, first.height, first.limits) } });
     expect(ready).toHaveBeenCalledTimes(1);
     pass.prepare(at(.5), undefined, false, true);

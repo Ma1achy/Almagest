@@ -145,7 +145,10 @@ export class TelescopePass {
   private planBytes = 0;
   private worker?: Worker | null;
   private inflight?: string;
-  private queued?: { key: string; grid: OpticalGrid };
+  private queued?: { key: string; grid: OpticalGrid; first: boolean };
+  /** The middle of a kernel still being built, and the key it is drawn for. */
+  private middle?: { key: string; plan: TransferPlan };
+  private drafted?: string;
   private wanted?: string;
   private next?: Prefetch;
   private grid?: OpticalGrid;
@@ -473,12 +476,16 @@ export class TelescopePass {
       // Real optics take seconds. Meanwhile draw Gaussians of the delivered width.
       if (deferred && (near || !camera.virtualCamera)) {
         const step = near ? Math.sign(kernelScale - this.kernelScale) : 0;
-        if (this.request(key, kernelGrid, { parts, at, step })) {
-          if (near) return this.preparePoints(points);
+        const drafted = this.key.startsWith('draft ');
+        if (this.request(key, kernelGrid, { parts, at, step }, !near || drafted)) {
+          // The kernel's middle takes the place of the Gaussians, not that of a whole one.
+          if (this.middle?.key === key && (!near || drafted) && this.drafted !== key) plan = this.middle.plan;
+          if (near && !plan) return this.preparePoints(points);
+          this.drafted = plan && key;
           draft = true;
         }
       }
-      plan = buildTransferPlan(kernelGrid, width, height, device.limits, this.pupils, deferred, draft);
+      plan ??= buildTransferPlan(kernelGrid, width, height, device.limits, this.pupils, deferred, draft);
       if (!draft) this.store(key, plan);
     }
     if (!draft) this.wanted = undefined;
@@ -796,7 +803,7 @@ export class TelescopePass {
     }
   }
 
-  private request(key: string, grid: OpticalGrid, next: Prefetch): boolean {
+  private request(key: string, grid: OpticalGrid, next: Prefetch, first: boolean): boolean {
     if (this.worker === null || typeof Worker === 'undefined') return false;
     if (!this.worker) {
       try {
@@ -805,12 +812,18 @@ export class TelescopePass {
         this.worker = null;
         return false;
       }
-      this.worker.onmessage = ({ data }: MessageEvent<{ key: string; plan: TransferPlan }>) => {
+      this.worker.onmessage = ({ data }: MessageEvent<{ key: string; plan: TransferPlan; first?: boolean }>) => {
+        if (data.first) {
+          this.middle = data;
+          if (data.key === this.wanted) this.onPlan?.();
+          return;
+        }
+        if (this.middle?.key === data.key) this.middle = undefined;
         this.inflight = undefined;
         this.store(data.key, data.plan);
         const queued = this.queued;
         this.queued = undefined;
-        if (queued && !this.plans.has(queued.key)) this.post(queued.key, queued.grid);
+        if (queued && !this.plans.has(queued.key)) this.post(queued.key, queued.grid, queued.first);
         else this.prefetch();
         if (data.key === this.wanted) this.onPlan?.();
       };
@@ -830,17 +843,17 @@ export class TelescopePass {
     this.grid = grid;
     if (this.inflight === key) return true;
     if (this.inflight) {
-      this.queued = { key, grid };
+      this.queued = { key, grid, first };
       return true;
     }
-    return this.post(key, grid);
+    return this.post(key, grid, first);
   }
 
-  private post(key: string, grid: OpticalGrid) {
+  private post(key: string, grid: OpticalGrid, first = false) {
     const { maxStorageBufferBindingSize, maxBufferSize } = this.device.limits;
     try {
       this.worker!.postMessage({ key, grid, width: this.width, height: this.height,
-        limits: { maxStorageBufferBindingSize, maxBufferSize }, approximate: true });
+        limits: { maxStorageBufferBindingSize, maxBufferSize }, approximate: true, first });
     } catch {
       return false;
     }

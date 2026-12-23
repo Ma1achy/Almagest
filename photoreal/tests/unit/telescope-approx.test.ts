@@ -222,3 +222,11 @@ it('keeps the light of a PSF inside one pixel', () => {
     for (const v of centre) expect(v).toBeGreaterThan(0.94);
   }
 }, 60_000);
+
+it('sends as much light past every distance when only the middle of a wide kernel has fine cells for the seeing', () => {
+  // At 30" a pixel the whole kernel has fine cells, at 10" only its middle, 24 pixels wide each way. Three pixels of one are one of the other.
+  const past = (px: number, m: number[]) => { const k = psf.bandKernel(PHYSICAL_CAMERA_PRESETS.alexa65, 0.55, px, 3023, 0.45, false, 0.63), n = 2 * k.radius + 1;
+    return m.map(m => k.flux.reduce((a, v, i) => a + (Math.max(Math.abs(i % n - k.radius), Math.abs(Math.floor(i / n) - k.radius)) > m ? v : 0), 0)); };
+  const at = [1, 3, 5, 7, 8, 10, 14], fine = past(10, at.map(m => 3 * m + 1));
+  past(30, at).forEach((x, i) => expect(Math.abs(fine[i]! / x - 1), `past ${at[i]} pixels of 30"`).toBeLessThan(0.02));
+}, 60000);
