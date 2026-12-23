@@ -937,8 +937,15 @@ FSPS gives 136, 159, 162, 129 and 99; the scenes draw 92 and 88 over 12 Myr.
   association is gone by 36 Myr (this decides which rows can be seen as objects).
 
 **H alpha.** Kennicutt & Evans 2012: 1.86e41 erg/s per M_sun/yr when hydrogen takes
-every ionising photon. Ours takes .65; dust inside the regions and escape take the
-rest (assumed). The gas of every disc now gives .649 of the full relation before
+every ionising photon. Of ours, half of .65 is absorbed in the regions, the other
+half escapes them and lights the diffuse gas (`DIG_FRACTION` .5, assumed; in the
+Milky Way the layer follows the measured WHAM column), and .35 is lost to dust in the
+regions or leaves the galaxy. The photons drawn in regions and in the diffuse layer
+add to the .65, so an escaped photon is neither lost nor counted twice. The .65 is
+assumed and lives in one place (`ABSORBED_SHARE`, gas/ionisation.ts). `exp/nebulae-next`
+measures both parts from its maps (7-37 % escapes with age, 21-52 % goes to dust with
+brightness; Binder & Povich: about a quarter and a third); its laws replace the .65
+and the .5 when it lands. The gas of every disc now gives .649 of the full relation before
 the disc's own dust. It was .649 in the Milky Way and .546 elsewhere (.48 in the
 barred scene), because the young-star slider scaled the photons a second time. The
 lines as drawn sum to .61-.63: a few regions reach the most their stars can give.

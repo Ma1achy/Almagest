@@ -9,7 +9,17 @@ import type { AnalyticDiscGas } from './gas-field';
 // Storey & Hummer (1995) at 10^4 K and 100 cm^-3.
 export const ALPHA_B = alphaB(1e4, 100);
 export const PC_CM = 3.085677581e18;
-export const ABSORBED_PER_SFR = .65 * 1.36e53;
+/** Ionising photons per second and M_sun/yr (Kennicutt & Evans 2012, Table 1). */
+export const IONISING_PER_SFR = 1.36e53;
+/**
+ * Share of them that ionises the disc's gas, in regions or outside: assumed. Dust
+ * inside the regions takes the rest or it leaves the galaxy; which is not told apart.
+ * What escapes a region but not the galaxy is inside this share and lights the
+ * diffuse gas, once (DIG_FRACTION in dust/gas-maps.ts). To be replaced by the laws
+ * by age and brightness of exp/nebulae-next.
+ */
+export const ABSORBED_SHARE = .65;
+export const ABSORBED_PER_SFR = ABSORBED_SHARE * IONISING_PER_SFR;
 
 export function stromgrenPc(q: number, ne: number) {
   return Math.cbrt(3 * q / (4 * Math.PI * ALPHA_B * ne * ne)) / PC_CM;

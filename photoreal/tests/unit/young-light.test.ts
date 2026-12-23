@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import sed from '../../src/photometric/default_sed_v2.json';
 import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { absorbedRate, HA_PER_PHOTON } from '../../src/photometric/physics/gas/ionisation';
+import { ABSORBED_SHARE, absorbedRate, HA_PER_PHOTON } from '../../src/photometric/physics/gas/ionisation';
 import { galaxyInput, lightPerFormed, youngPlace } from '../../src/photometric/physics/galaxy-model';
 import { stellarLight } from '../../src/photometric/scene/populations';
 import { haPerMillionLsunR } from '../../src/photometric/spectra';
@@ -39,9 +39,9 @@ it('has the young light per mass of a published population', () => {
 
 it.each([['milky_way'], ['real_m31'], ['barred']])('gives %s the H alpha of its star formation rate', id => {
   const p = findScenario(id)!.params, ctx = generateProceduralSplats(p).structureCtx, gas = galaxyInput(p).phases!;
-  // Kennicutt & Evans 2012: 1.86e41 erg/s per Msun/yr when hydrogen takes every ionising photon. Here it takes .65;
-  // dust in the regions and escape take the rest (assumed).
-  expect(ctx.gas!.ionised!.ha / (gas.mH2 / gas.depletion) / 1.862e41).toBeCloseTo(.65, 2);
+  // Kennicutt & Evans 2012: 1.86e41 erg/s per Msun/yr when hydrogen takes every ionising photon. Dust in the
+  // regions and escape from the galaxy take the rest (ABSORBED_SHARE).
+  expect(ctx.gas!.ionised!.ha / (gas.mH2 / gas.depletion) / 1.862e41).toBeCloseTo(ABSORBED_SHARE, 2);
 });
 
 it.each([['milky_way', findScenario('milky_way')!.params], ['spiral', PRESETS.spiral]] as const)(
