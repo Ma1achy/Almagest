@@ -80,6 +80,68 @@ The share kept and leaked in the ledger is a fit by age and brightness to 100 CP
 
 Interface with `exp/full-spectrum`: their "local lights" should be `ctx.hii` (position, mass, age, ionising light, metallicity). The wall term here is scattering only; their term owns dust heating.
 
+## 5a. The causes, in order (built on exp/nebulae-next; pictures not judged yet)
+
+Conditions, then history, then the picture. Each step has its own parameter, and off gives the older result.
+
+### Birth gas (`gatheredClouds`, `gas/gather.ts`, `gather.wgsl`)
+
+The birth clump and giant cloud of section 2 were smooth gas laid on top. A complex's cloud is now drawn together from the disc's own gas. Gas now at distance y from the birthplace came from x on the same line:
+
+|x|^3 = |y|^3 + A |y|^2 (1 - |y|^2 / L^2)^2, density n(x) |dx/dy|.
+
+- **Mass** is kept whatever the map holds, because the map of places is one to one. Measured: one cloud 0.9998 to 1.0000 (24 clouds); all 145 at once, up to 9 overlapping, 1.0009 +- 0.0027 on the smooth disc, 0.997 +- 0.005 with the dust map.
+- **Column** (D): the virial theorem of a sphere held by its own weight and an outside pressure P, s^2 / R = pi G S / 5 + 4 P / (3 S), has least support at S = sqrt(20 P / (3 pi G)): 32 Msun/pc^2 at P/k = 1e4 K cm^-3, as P^0.5. A in the inner cloud follows from S, L from the floor below.
+- **Pressure** (D): each gas layer's density times its speed squared, from the disc's own hydrostatic layers, so it falls with height as the gas does. Range over our complexes (16 to 84 %): P/k 1.5e4 to 2.9e4, S 39 to 53. Measured clouds: median 42 (Heyer+2009, M), who hold it may be 2 to 3 times too low.
+- **Density against size**, not tuned. Larson's clouds hold 460 Msun (r / pc)^1.9 inside radius r (as quoted by Kauffmann+2010, M), so 540, 252 and 118 H cm^-3 inside 5, 10 and 20 pc. Ours, by volume, 148 clouds, medians: 529, 195, 78, which is 0.98, 0.77 and 0.67 of it. An earlier table read "4 to 5 times too thin"; it had put a radius where Larson has a length, a factor of 2.
+- **Finer than the map**: the same scale-free field is read at x. A power law squeezed is the same power law, so the slope does not change anywhere.
+- **Assumed**: the thinnest place keeps 30 % of its gas. At 10 % and 60 % the density inside 5 pc is 1.03 and 0.90 of Larson, so it hardly matters. Clouds go between 9 and 12 Myr.
+- Clusters form only inside the bound cloud, by density^1.5.
+
+### Eddies (`liveEddies`, `nebular/stir.ts`, `hii_stir`)
+
+How far the front is moved is the eddy's speed over the front's own. Eddies: s = s1 L^0.5 with s1^2 / 3 = 2 pi G S / 5 from the cloud's column (D; Heyer+2009 find s ~ S^0.5 L^0.5, M). Front: cII sqrt(nII / n0), equal pressures (D). At most as far as the region is old.
+
+- **One bound is ours, not nature's**: no eddy moves gas further than L / 4, the rms path in a disc L / 2 across. Real gas is torn further and mixes; a displacement read from a stored pattern cannot follow that. Most large eddies sit at this bound, since turbulence there is as fast as the front, so the law does not tell regions apart at large scale. Only the eddies an eighth of that size differ, by up to 4 times from side to side.
+- Points are carried along the flow in small steps and the result is stored for three strengths. Folded volume: none up to 1/8, 1 % at 1/4 (stored grid 64^3).
+
+### History (`regionHistory`, `FrontPast` in `front.ts`, `hb_past`)
+
+Each step outward uses the light and the pressures of the time the front was there.
+
+| Part | Law | Source |
+|---|---|---|
+| Past light | each cluster's own light at that time; clock starts with the oldest cluster | the cluster model, so it adds up to the same photons (2 %, by test) |
+| Held back | eddies' pressure rho s^2 / 3 of the gas ahead, or the pressure outside, whichever is more | D |
+| Momentum | thin shell, d(p^2) = 2 m r^2 P dr a steradian; pressure alone no faster than cII | D; matches Hosokawa & Inutsuka's law in even gas within 7 % |
+| Venting | hot wind gas leaves at 300 km/s through the share of the sky that is open, from when each side opened | D; the temperature, 5e6 K, is A |
+| Supernovae | stars drawn one by one from the mass function; each that has passed its lifetime gives 1.4e5 Msun km/s, once | Kim & Ostriker 2015 (recalled); a small cluster often has none |
+
+Not in it yet: a stalled shell does not dissolve; stars over 25 Msun all explode; a cluster's light does not follow its own drawn stars, only their mean.
+
+### Written down for later: old holes from older clusters
+
+`dust-field.wgsl` cuts old cavities from a random lattice. They should be the ends of this same history: every association older than about 10 Myr leaves a hole at its own place, sized by its supernovae and gas, filled again at the speed of the gas round it. The lists of associations are there. It moves the mean dust everywhere, so all calibration with it: its own step, with everything measured again after.
+
+### For the remnants lane (exp/live-variety), at the merge
+
+1. `remnant.ts:13` sets 45 % of remnants outside holes by hand and `remnants.ts:107` draws "in a hole" by chance. The disc has real holes; ask it.
+2. `remnants.ts:187-208`: kinds of wind rings (.29, .39, .32), their line ratios, and the clumps' filling and slope (72) are typed in.
+3. `remnants.ts:65` clamps the gas a blast meets to .03 to 30 cm^-3; gathered clouds are denser.
+
+### Sizes against the Magellanic regions
+
+Lopez+2014 take the circle that holds 90 % of the H-alpha, as we do, round the brightest regions, each with 1 to 8 catalogued clusters. Ours were measured one front at a time. Regions whose 90 % spheres touch, taken as one (`_neb_touch.ts`, old gas, medians in pc):
+
+| Light, 1e49/s | One by one | Touching taken as one | Magellanic |
+|---|---|---|---|
+| 1-3 | 64 | 32 | 46 |
+| 3-10 | 74 | 45 | 90 |
+| 10-30 | 74 | 115 | 110 |
+| over 30 | 80 | 140 | 172 |
+
+The rise of size with light comes back. Ours then hold more clusters (median 12 in the last row). To be repeated with the gathered gas.
+
 ## 6. Where regions are born
 
 By the galaxy's own H2 profile, each site standing for the same mass and forming stars in proportion. Milky Way, 391 regions: 14 % of them and 16 % of the ionising light lie beyond 9 kpc, with 20 % of the H2; 6 regions in the central kpc.
@@ -135,7 +197,9 @@ H II regions (this branch) and remnants, wind shells and planetary nebulae (`clo
 
 Order: the shared free step first, then the read, the atlas last. Not to be merged before the remnant code runs on this engine.
 
-## 10. The stored sum of all regions (design, not built)
+## 10. The stored sum of all regions (built, off: its picture is wrong)
+
+**State.** Region reads per ray segment, live against stored, 480 x 300: inside the crowd (02a) 196.6 against 10.8 live and 20.3 stored, 6.3 times fewer; across the disc and from the Sun regions are hardly read (0.05), so nothing is saved. But walls and dust near the camera are missing from the stored picture and far clusters shine through, so part of the saving is gas not drawn. Switched off, with no memory held, until the pictures match.
 
 The march now rebuilds every region it meets at every step: 1083 ms for one region filling 3024x1890 (measured, old merging), and the list of 12 a node drops 15% of the light inside the densest complex. So the sum over regions is stored once, on the tree's own nodes, and a step reads it once, however many regions overlap there.
 

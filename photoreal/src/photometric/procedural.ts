@@ -483,7 +483,7 @@ export function generateGalaxySplats(
     }, capture);
   }
 
-  if (ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, ctx.params.gatheredClouds !== false);
+  if (ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, { fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false });
 
   if (early) {
     early(ctx, resolvedStarLum);

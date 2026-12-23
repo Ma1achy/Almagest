@@ -77,6 +77,7 @@ fn hii_smooth(cell: vec4f, uv: vec2f, l: u32) -> HiiSmooth {
 fn hii_tile(u: vec3f, layer: f32) -> vec3f { return (fract(u) * 64.0 + vec3f(0.5, 0.5, 0.5 + 65.0 * layer)) / vec3f(65.0, 65.0, 260.0); }
 fn hii_flow(u: vec3f, strain: f32) -> vec3f {
   if (strain <= 0.0625) { return (strain * 16.0) * textureSampleLevel(t_stir, s_vt, hii_tile(u, 1.0), 0.0).xyz; }
+  if (strain >= 0.25) { return textureSampleLevel(t_stir, s_vt, hii_tile(u, 3.0), 0.0).xyz; }
   let x = min(log2(strain * 16.0), 1.999);
   let l = floor(x);
   return mix(textureSampleLevel(t_stir, s_vt, hii_tile(u, 1.0 + l), 0.0).xyz, textureSampleLevel(t_stir, s_vt, hii_tile(u, 2.0 + l), 0.0).xyz, exp2(x - l) - 1.0);

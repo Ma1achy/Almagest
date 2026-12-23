@@ -29,7 +29,7 @@ import { vtPose, type VtPlace } from './placement';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { clusterPrims } from './cluster';
 import { hiiScene, HII_TABLE_ROWS, VtHii, type HiiScene } from './hii-gpu';
-import { VtSum, type SumRegion } from './hii-sum';
+import { sumOn, VtSum, type SumRegion } from './hii-sum';
 import { reviveGas } from './revive';
 
 /**
@@ -412,7 +412,7 @@ export class VtHost {
     const maps = this.hii.encode(enc, this.bindGroup()!, this.tables, at, pix);
     this.fills += maps;
     if (this.hii.measured) { this.hii.measured = false; this.sumRegions = this.hii.sumRegions(); }
-    if (this.sum.encode(enc, this.bindGroup()!, sc.tree, this.tables, (globalThis as { __noSum?: boolean }).__noSum ? [] : this.sumRegions, // TEMP-DEBUG switch
+    if (this.sum.encode(enc, this.bindGroup()!, sc.tree, this.tables, sumOn() ? this.sumRegions : [],
       (centre, system) => pix * Math.hypot(...at[system]!.map((x, a) => x - centre[a]!)),
       r => r.front / r.pc / Math.max(pix * Math.hypot(...at[r.system]!.map((x, a) => x - r.centre[a]!)), 1e-12), performance.now())) this.fills++;
     this.upload(sc);

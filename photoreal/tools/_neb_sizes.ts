@@ -2,7 +2,7 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';const T0=Date.now(),file=process.argv[2]!+'l',done=new Set(existsSync(file)?readFileSync(file,'utf8').trim().split('\n').map(l=>JSON.parse(l).id):[]);
 const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');
 const hc=await import(P+'volume/hii-clusters') as any,Fr=await import(P+'physics/nebular/front') as any,{sceneDust,sceneField}=await import(P+'physics/gas/birthplace') as any;
-const s=generateProceduralSplats({...findScenario('milky_way')!.params}),c=s.structureCtx,pc=1000*c.gas!.kpcPerUnit,dd=sceneDust(c),mean=hc.discMean(c,c.gas!),field=sceneField(dd);
+const s=generateProceduralSplats({...findScenario('milky_way')!.params,gatheredClouds:process.env.GATHER!=='0',regionHistory:process.env.PAST!=='0'}),c=s.structureCtx,pc=1000*c.gas!.kpcPerUnit,dd=sceneDust(c),mean=hc.discMean(c,c.gas!),field=sceneField(dd);
 const A=2.59e-13,PC=3.0857e18,n=48,out:any[]=[],all=c.hii!.clusters;
 // one in k of all, and every bright one on top (weight says how many each stands for)
 const want=+(process.env.FAINT||80),every=Math.max(1,Math.floor(all.length/want));
@@ -10,7 +10,7 @@ const pick=all.map((x:any,i:number)=>({x,w:i%every===0?every:0})).filter((p:any)
 const off=process.env.PUSH==='0';
 let left=0;for(const {x,w} of pick){if(done.has(x.id)||(process.env.FAINT&&x.q>1e50))continue;if(Date.now()-T0>480e3){left++;continue;}
  const age=Math.max(x.ageMyr,.02),b=hc.birthGas(x,pc,field,mean),rMax=hc.frontReach(x);
- const m=Fr.buildFrontMap({q:x.q,ageMyr:age,rMax,spread:hc.sourceSpread(x,pc),dustToGas:10**x.logZ,...(off?{force:0}:{})},b.density,n,56);
+ const m=Fr.buildFrontMap({q:x.q,...hc.frontAge(x),rMax,spread:hc.sourceSpread(x,pc),dustToGas:10**x.logZ,...(off?{force:0}:{})},b.density,n,56);
  const cap=Math.min(2.6*m.meanR,.85*rMax),J0=3*m.qH/(4*Math.PI*A*PC**3);
  const amp=m.R.map((R:number,t:number)=>m.absorbed[t]!/(3*Fr.shellVolume(m.K[t]!,m.w[t]!)*R**3)*J0); // n^2 at the front
  let far=0;for(let t=0;t<n*n;t++)far=Math.max(far,Math.min(cap,m.R[t]!));

@@ -81,12 +81,12 @@ export const T_WIND_LEAK = 0.5;
  * push against the warm gas pressure 2 n k T. nAround: gas the bubble grew
  * into; nII: ionised density now. Continuous in age.
  */
-export function windRadius(q: number, nAround: number, nII: number, ageMyr: number, force = WIND_FORCE_PER_Q * q) {
+export function windRadius(q: number, nAround: number, nII: number, ageMyr: number, force = WIND_FORCE_PER_Q * q, kept = Math.exp(-((ageMyr / T_WIND_LEAK) ** 2))) {
   if (!(q > 0) || ageMyr <= 0) return 0;
   const energy = 28 * (q / 1e49 / nAround) ** 0.2 * ageMyr ** 0.6;
   const push = Math.sqrt(force / (8 * Math.PI * nII * KB * 1e4)) / PC_CM;
   if (energy <= push) return energy;
-  return push + (energy - push) * Math.exp(-((ageMyr / T_WIND_LEAK) ** 2));
+  return push + (energy - push) * kept;
 }
 
 // ------------------------------------------------------------ directions
@@ -162,7 +162,38 @@ export interface FrontSource {
   force?: number;
   /** Rms distance of the ionising stars from the centre, pc an axis. */
   spread?: number;
+  /** What the region has been through. Without it the front is the one today's light would have made. */
+  past?: FrontPast;
 }
+/** Each part acts alone; one left out changes nothing. */
+export interface FrontPast {
+  /** Ionising light over today's, at age (i / (n - 1))^2 (lightAt). */
+  light?: readonly number[];
+  /** Eddy speed of the gas at 1 pc (km/s, all three components; stir.ts), whose pressure holds the front back, and pressure outside, P/k. */
+  outside?: { eddy: number; pressure: number };
+  /** Hot wind gas leaves through the sides that have opened, instead of on a fixed clock. */
+  vent?: boolean;
+  /** Supernovae: time since the first stars (Myr) and how many. Their push needs `coast`. */
+  blasts?: readonly (readonly [number, number])[];
+  /** The shell keeps its momentum. */
+  coast?: boolean;
+}
+export const PAST_LIGHT = 16, PAST_BLASTS = 8;
+/** Light over today's at time t (Myr) of a region this old. */
+export function lightAt(light: readonly number[], t: number, age: number) {
+  const x = Math.sqrt(Math.min(1, Math.max(0, t / age))) * (light.length - 1), i = Math.min(light.length - 2, Math.floor(x));
+  return light[i]! + (light[i + 1]! - light[i]!) * (x - i);
+}
+/** Momentum one supernova gives the gas round it, Msun km/s (3e5 at 1 per cm^3, falling as n^-0.17: Kim & Ostriker 2015 [recalled]; at 100 per cm^3). */
+export const BLAST_PUSH = 3e5 * 100 ** -0.17;
+/** Warm gas of one H per cm^3: its pressure over k, K cm^-3 (rho cII^2). */
+const WARM_K = 1.4 * 1.67356e-24 * C_II ** 2 / KB;
+/** ... one blast a steradian, in shell mass (H per cm^3 pc^3) times cII. */
+const BLAST_UNIT = BLAST_PUSH / (4 * Math.PI * MSUN_PC3_PER_H * C_II / 1e5);
+/** Pressures that hold a front back, over that of warm gas of one H per cm^3: of the eddies a pc of radius and an H per cm^3 (rho s^2 / 3), and outside. */
+export const holdBack = (o: { eddy: number; pressure: number }): [number, number] => [(o.eddy * 1e5 / C_II) ** 2 / 3, o.pressure / WARM_K];
+/** Sound speed of the hot gas, pc / Myr: 5e6 K [A; winds 1e6 to 1e7 K]. */
+const HOT_SPEED = 300 * 1.0227;
 /** Hydrogen density (cm^-3) at r pc along a unit direction, averaged over a patch `width` pc across. */
 export type GasDensity = (dir: readonly [number, number, number], r: number, width: number) => number;
 
@@ -243,6 +274,8 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
   const kind = new Uint8Array(N);
   // Light and wind over the pressure of one ionised atom per cm^3, at 1 pc.
   const force = (src.force ?? (LIGHT_FORCE_PER_Q + WIND_FORCE_PER_Q) * src.q) / (4 * Math.PI * PC_CM ** 2 * 1.4 * 1.67356e-24 * C_II ** 2);
+  const past = src.past, light = past?.light, blasts = past?.blasts ?? [], [hold, still] = past?.outside ? holdBack(past.outside) : [0, 0];
+  let vented = 0;
   // The dust share needs the density and the density needs the mean front: iterate (converges in 3).
   let f = 0.6, meanR = 0;
   for (let pass = 0; pass < 8; pass++) {
@@ -251,13 +284,36 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
     const qH = f * src.q, c = Math.sqrt(3 * qH / (4 * Math.PI * ALPHA_B * PC_CM ** 3));
     // First pass: no mean front yet, take the uncompressed one-parsec scale only as a start.
     const meanR0 = meanR > 0 ? meanR : src.rMax, nMean = meanR > 0 ? c * meanR ** -1.5 : Infinity;
-    let ln = 0, ws = 0;
+    let ln = 0, ws = 0; vented = 0;
     for (let t = 0; t < N; t++) {
+      let mass = 0, push = 0, blast = 0;
       let time = 0, used = 0, thin = 0, R = src.rMax, hit = 0, m1 = 0;
       for (let s = 0; s < steps; s++) {
         const rs = r[s]!, dr = edge[s + 1]! - edge[s]!, g = gas[t * steps + s]!, nII = c * rs ** -1.5;
         // A dense sector supplies the cavity's own density; a thin one what it has, or the outflow.
         const e = Math.min(Math.max(Math.min(g, nMean), nMean * outflow(rs / meanR0)), nII), du = unit * e * e * (edge[s + 1]! ** 3 - edge[s]! ** 3) / 3 / qH;
+        if (past) {
+          // The same step with the light and the pressures of its own time.
+          const h = light ? Math.max(1e-4, lightAt(light, time / MYR_S, src.ageMyr)) : 1, then = nII * Math.sqrt(h), e1 = Math.min(Math.max(Math.min(g, nMean * Math.sqrt(h)), nMean * Math.sqrt(h) * outflow(rs / meanR0)), then);
+          const du1 = unit * e1 * e1 * (edge[s + 1]! ** 3 - edge[s]! ** 3) / 3 / (qH * h), flash = g > then ? 0 : Math.min(1, Math.max(0, (1 - thin) / du1));
+          const drive = then + force * h / (rs * rs), net = drive - Math.max(still, hold * rs * g);
+          let v = Math.min(1, Math.sqrt(Math.max(net, 1e-4 * drive) / Math.max(g, 1e-6)));
+          const after = mass * (1 - flash) + Math.max(g - then, 0) * rs * rs * dr;
+          if (past.coast) {
+            // Momentum of the shell, a steradian: d(p^2) = 2 m r^2 P dr; pressure alone drives it no faster than cII.
+            const was = push * (1 - flash);
+            push = Math.sqrt(Math.max(was * was + 2 * after * rs * rs * net * dr, 0));
+            if (push > after) push = Math.max(after, Math.min(was, push));
+            for (; blast < blasts.length && blasts[blast]![0] <= time / MYR_S; blast++) push += blasts[blast]![1] * BLAST_UNIT;
+            v = after > 0 ? Math.min(5, Math.max(push / after, 0.01)) : 1;
+          }
+          mass = after;
+          const dt = (flash / V_FLASH + (1 - flash) / (v * C_II)) * dr * PC_CM, x = Math.min(1, (age - time) / dt);
+          if (g <= then) thin += du1 * x;
+          used += du * x; m1 += du * x * rs; time += dt;
+          if (x < 1) { R = edge[s]! + x * dr; hit = g > nII ? 1 : 2; break; }
+          continue;
+        }
         // The shell's momentum: rho v^2 = warm gas pressure + light and wind (Krumholz & Matzner 2009, thin shell).
         // Thin gas is flashed through until it has used the photons; from there, and in dense gas, the front is pushed.
         const flash = g > nII ? 0 : Math.min(1, Math.max(0, (1 - thin) / du));
@@ -267,6 +323,7 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
         used += du * x; m1 += du * x * rs; time += dt;
         if (x < 1) { R = edge[s]! + x * dr; hit = g > nII ? 1 : 2; break; }
       }
+      if (!hit) vented += out.solid[t]! * (age - time) / MYR_S;
       out.R[t] = R; kind[t] = hit; out.closed[t] = hit === 1 ? 1 : 0;
       out.absorbed[t] = hit === 1 || thin >= 1 ? 1 : Math.min(1, used);
       // Mean radius of the absorbing gas on an unwalled side: sets the outward fade below.
@@ -313,6 +370,8 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
   // (convex toward the star = thin and bright). Elsewhere: match the mean
   // radius of the absorbing gas.
   const at = (i: number, j: number) => { const [a, b] = octWrap(i, j, n); return Math.log(out.R[a + n * b]!); };
+  // Hot gas left after leaving at its own sound speed through the open share of the sky since each side opened.
+  const kept = past?.vent ? Math.exp(-3 * HOT_SPEED / meanR * vented) : undefined;
   const nAround = Math.max(1e-3, meanDensity(gas, r, edge, steps, out, meanR));
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const t = i + n * j, R = out.R[t]!;
@@ -324,7 +383,7 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
     // Wind hollow. Leaking: push against the sector's own warm pressure,
     // nII ~ R^-1.5, so radius ~ R^(3/4). Never more than 0.8 of the front.
     const local = out.nII * (R / meanR) ** -1.5;
-    out.w[t] = Math.min(0.8, windRadius(src.q, nAround, local, src.ageMyr) / R);
+    out.w[t] = Math.min(0.8, windRadius(src.q, nAround, local, src.ageMyr, undefined, kept) / R);
     out.K[t] = x;
     // Swept wall: everything that was inside the front and is not ionised gas now.
     const inside = Math.min(col[t]!, local * R ** 3 / 3 * (1 - out.w[t]! ** 3));

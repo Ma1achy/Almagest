@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { gather, gathered, gatherPoint } from '../../src/photometric/physics/gas/gather';
+import { buildFrontMap, clusterQ, C_II, lightAt, MYR_S, octDecode, PAST_LIGHT, type FrontPast, type GasDensity } from '../../src/photometric/physics/nebular/front';
+import { ALPHA_B, PC_CM } from '../../src/photometric/physics/gas/ionisation';
+import { regionPast, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
 import { boundEddy, EDDY_MOST, eddyStrain, stirFlows, stirTile, STIR_N } from '../../src/photometric/physics/nebular/stir';
 
 const even = () => 5;
@@ -45,5 +48,51 @@ describe('eddies', () => {
       }
       expect(folded / n ** 3).toBeLessThanOrEqual(most);
     }
+  });
+});
+
+describe('what a region has been through', () => {
+  const q = 1e49, gas = () => 300, at = (past: FrontPast | undefined, ageMyr = 4, g: GasDensity = gas, n = 8) => buildFrontMap({ q, ageMyr, rMax: 80, past }, g, n, 300);
+  const now = clusterQ(1, 4), light = Array.from({ length: PAST_LIGHT }, (_, i) => clusterQ(1, 4 * (i / (PAST_LIGHT - 1)) ** 2) / now);
+  it('is today\'s region when nothing of it is known', () => {
+    const a = at(undefined), b = at({}), c = at({ light: Array(PAST_LIGHT).fill(1) });
+    expect(b.meanR / a.meanR).toBeCloseTo(1, 6); expect(c.meanR / a.meanR).toBeCloseTo(1, 6);
+  });
+  it('was lit by all the photons its stars gave', () => {
+    let table = 0, law = 0;
+    for (let i = 0; i < 4000; i++) { const t = 4 * (i + 0.5) / 4000; table += lightAt(light, t, 4) * now; law += clusterQ(1, t); }
+    expect(table / law).toBeGreaterThan(0.98); expect(table / law).toBeLessThan(1.02);
+    // A cluster past its prime was brighter: its front is further out.
+    expect(at({ light }).meanR).toBeGreaterThan(1.05 * at(undefined).meanR);
+  });
+  it('is smaller under higher pressure', () => {
+    const free = at({ coast: true }).meanR, held = at({ coast: true, outside: { eddy: 0, pressure: 1e6 } }).meanR, stirred = at({ coast: true, outside: { eddy: 2, pressure: 0 } }).meanR;
+    expect(held).toBeLessThan(free); expect(stirred).toBeLessThan(free);
+  });
+  it('follows the thin shell law when it keeps its momentum', () => {
+    const m = buildFrontMap({ q, ageMyr: 1, rMax: 40, force: 0, past: { coast: true } }, gas, 4, 4000, 0.005);
+    const rs = Math.cbrt(3 * m.qH / (4 * Math.PI * ALPHA_B * 9e4)) / PC_CM, law = rs * (1 + 7 / 4 * Math.sqrt(4 / 3) * C_II * MYR_S / PC_CM / rs) ** (4 / 7);
+    expect(m.meanR / law).toBeGreaterThan(0.93); expect(m.meanR / law).toBeLessThan(1.07);
+  });
+  it('is pushed on by a supernova, more on its thin side, and not before it', () => {
+    const sided: GasDensity = d => d[0] > 0 ? 150 : 600, side = (m: ReturnType<typeof at>, s: number) => { let a = 0, k = 0; m.R.forEach((r, t) => { const d = octDecode((t % 8 + 0.5) / 8, (Math.floor(t / 8) + 0.5) / 8); if (s * d[0] > 0.7) { a += r; k++; } }); return a / k; };
+    const none = at({ coast: true }, 4, sided), one = at({ coast: true, blasts: [[3.2, 5]] }, 4, sided), later = at({ coast: true, blasts: [[4.5, 5]] }, 4, sided);
+    expect(later.meanR).toBe(none.meanR);
+    const thin = side(one, 1) - side(none, 1), thick = side(one, -1) - side(none, -1);
+    expect(thick).toBeGreaterThan(0); // Only a little more: a shell weighs n R^3 with R ~ n^(-2/7), so both sides are nearly as heavy.
+    expect(thin).toBeGreaterThan(thick);
+  });
+  it('loses its hot gas once a side opens, not before', () => {
+    const shut = at({ vent: true }, 1), open = at({ vent: true }, 1, d => d[0] > 0.5 ? 0.01 : 300, 16);
+    expect(Math.max(...shut.w)).toBeGreaterThan(1.2 * Math.max(...open.w));
+  });
+  it('draws the supernovae of each cluster: none for many small ones, a hundredth of the mass for large ones', () => {
+    const cluster = (massMsun: number, key: number, ageMyr: number) => ({ massMsun, key, ageMyr, others: [], drawn: 5, centre: [0, 0, 0] }) as unknown as HiiCluster;
+    const count = (m: number, key: number, age: number) => regionPast(cluster(m, key, age)).blasts.reduce((a, b) => a + b[1], 0);
+    const small = Array.from({ length: 400 }, (_, k) => count(300, k, 8)), large = Array.from({ length: 100 }, (_, k) => count(3e4, k, 8));
+    expect(small.filter(x => x === 0).length).toBeGreaterThan(40); expect(small.every(Number.isInteger)).toBe(true);
+    const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+    expect(mean(large) / (100 * mean(small))).toBeGreaterThan(0.8); expect(mean(large) / (100 * mean(small))).toBeLessThan(1.25);
+    expect(count(3e4, 1, 2.9)).toBe(0);
   });
 });

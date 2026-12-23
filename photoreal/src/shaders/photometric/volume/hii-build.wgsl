@@ -11,6 +11,9 @@ struct HiiJob {
   giant: vec4f,                    // its complex's giant cloud: centre from the star, sigma (pc)
   wide: f32, _pw: f32, spread: f32, _p1: f32,
   gk: array<vec4f, 16>,            // gathered clouds, by row: birthplace (local units) and A; L (local units; 0: none)
+  light: array<vec4f, 4>,          // light over today's, at age (i / 15)^2
+  blast: array<vec4f, 4>,          // supernovae: time since the first stars (Myr) and how many, in pairs
+  past: vec4f,                     // 1 with a history; eddies' pressure per pc and outside pressure, over warm gas; supernova slots
 }
 @group(0) @binding(0) var<uniform> job: HiiJob;
 @group(0) @binding(1) var<storage, read_write> work: array<f32>;
@@ -26,6 +29,8 @@ const HB_A: f32 = 7.61e-7;         // alphaB pc^3 / 1e49
 const HB_CII: f32 = 11.659;        // pc / Myr
 const HB_FLASH: f32 = 3068.0;
 const HB_PUSH: f32 = 121.24;         // light and wind of 1e49 photons/s at 1 pc, as ionised atoms per cm^3 of the same pressure
+const HB_BLAST: f32 = 27650.6;    // momentum of a supernova, a steradian, over cII, as H per cm^3 pc^3
+const HB_HOT: f32 = 306.81;          // pc / Myr, sound in hot gas
 const HB_FILL: f32 = 0.05;          // radians, never under HB_FILL_TEXELS
 const HB_FILL_TEXELS: f32 = 0.9;
 const HB_REACH: f32 = 2.6;
@@ -108,7 +113,7 @@ fn hb_sample(@builtin(global_invocation_id) id: vec3u) {
 }
 
 // One radial step of a direction. c: ionised density at 1 pc.
-struct HbRay { time: f32, used: f32, thin: f32, m1: f32, col: f32, r: f32, hit: u32 }
+struct HbRay { time: f32, used: f32, thin: f32, m1: f32, col: f32, r: f32, hit: u32, mass: f32, push: f32, blast: u32 }
 fn hb_advance(q: ptr<function, HbRay>, g: f32, e0: f32, e1: f32, c: f32, mean_r: f32, n_mean: f32, qh: f32) {
   let rs = sqrt(e0 * e1);
   let dr = e1 - e0;
@@ -126,6 +131,57 @@ fn hb_advance(q: ptr<function, HbRay>, g: f32, e0: f32, e1: f32, c: f32, mean_r:
   (*q).col += g * cube * x;
   if (x < 1.0) { (*q).r = e0 + x * dr; (*q).hit = select(2u, 1u, g > n2); }
 }
+fn hb_light(t: f32) -> f32 {
+  let x = sqrt(clamp(t / job.age, 0.0, 1.0)) * 15.0;
+  let i = min(u32(x), 14u);
+  return max(mix(job.light[i / 4u][i % 4u], job.light[(i + 1u) / 4u][(i + 1u) % 4u], x - f32(i)), 1e-4);
+}
+// The same step with the light and pressures of its own time and a shell that keeps its momentum (front.ts, FrontPast).
+fn hb_past(q: ptr<function, HbRay>, g: f32, e0: f32, e1: f32, c: f32, mean_r: f32, n_mean: f32, qh: f32) {
+  let rs = sqrt(e0 * e1);
+  let dr = e1 - e0;
+  let n2 = c * pow(rs, -1.5);
+  let out = hb_outflow(rs / mean_r);
+  let cube = (e1 * e1 * e1 - e0 * e0 * e0) / 3.0;
+  let unit = 12.566371 * HB_A * cube / qh;
+  let e = min(max(min(g, n_mean), n_mean * out), n2);
+  let du = unit * e * e;
+  let h = hb_light((*q).time);
+  let bright = sqrt(h);
+  let was2 = n2 * bright;
+  let m2 = n_mean * bright;
+  let ee = min(max(min(g, m2), m2 * out), was2);
+  let du1 = unit * ee * ee / h;
+  let flash = select(clamp((1.0 - (*q).thin) / max(du1, 1e-20), 0.0, 1.0), 0.0, g > was2);
+  let drive = was2 + HB_PUSH * job.q49 * h / (rs * rs);
+  let net = drive - max(job.past.z, job.past.y * rs * g);
+  let after = (*q).mass * (1.0 - flash) + max(g - was2, 0.0) * rs * rs * dr;
+  let had = (*q).push * (1.0 - flash);
+  var push = sqrt(max(had * had + 2.0 * after * rs * rs * net * dr, 0.0));
+  if (push > after) { push = max(after, min(had, push)); }
+  let slots = u32(job.past.w);
+  while ((*q).blast < slots) {
+    let pair = job.blast[(*q).blast / 2u];
+    let b = select(pair.xy, pair.zw, ((*q).blast & 1u) == 1u);
+    if (b.x > (*q).time) { break; }
+    push += b.y * HB_BLAST;
+    (*q).blast += 1u;
+  }
+  let v = select(1.0, clamp(push / max(after, 1e-20), 0.01, 5.0), after > 0.0);
+  (*q).push = push;
+  (*q).mass = after;
+  let dt = (flash / HB_FLASH + (1.0 - flash) / (v * HB_CII)) * dr;
+  let x = min(1.0, (job.age - (*q).time) / dt);
+  if (g <= was2) { (*q).thin += du1 * x; }
+  (*q).used += du * x;
+  (*q).m1 += du * x * rs;
+  (*q).time += dt;
+  (*q).col += g * cube * x;
+  if (x < 1.0) { (*q).r = e0 + x * dr; (*q).hit = select(2u, 1u, g > n2); }
+}
+fn hb_step(q: ptr<function, HbRay>, g: f32, e0: f32, e1: f32, c: f32, mean_r: f32, n_mean: f32, qh: f32) {
+  if (job.past.x > 0.0) { hb_past(q, g, e0, e1, c, mean_r, n_mean, qh); } else { hb_advance(q, g, e0, e1, c, mean_r, n_mean, qh); }
+}
 
 var<workgroup> acc: array<vec4f, 256>;
 var<workgroup> shared_r: vec4f;   // mean front, f, -, absorbed
@@ -140,6 +196,7 @@ fn hb_reduce(li: u32) {
 fn hb_mean(@builtin(local_invocation_index) li: u32) {
   if (li == 0u) { shared_r = vec4f(0.0, 0.6, 1.0, 0.0); }
   workgroupBarrier();
+  var vented = 0.0;
   for (var pass_i = 0u; pass_i < 5u; pass_i++) {
     let was = shared_r;
     let qh = was.y * job.q49;
@@ -149,15 +206,17 @@ fn hb_mean(@builtin(local_invocation_index) li: u32) {
     var wall = vec2f(0.0);
     var any_r = 0.0;
     var used = 0.0;
+    vented = 0.0;
     for (var k = 0u; k < 4u; k++) {
       let t = li * 4u + k;
       let share = hb_share(vec2u(t % HB_N, t / HB_N), HB_N);
-      var q = HbRay(0.0, 0.0, 0.0, 0.0, 0.0, job.r_max, 0u);
+      var q = HbRay(0.0, 0.0, 0.0, 0.0, 0.0, job.r_max, 0u, 0.0, 0.0, 0u);
       for (var s = 0u; s < HB_S && q.hit == 0u; s++) {
-        hb_advance(&q, work[t * HB_S + s], hb_edge(s, HB_S), hb_edge(s + 1u, HB_S), c, mean_r, n_mean, qh);
+        hb_step(&q, work[t * HB_S + s], hb_edge(s, HB_S), hb_edge(s + 1u, HB_S), c, mean_r, n_mean, qh);
       }
       if (q.hit == 1u) { wall += share * vec2f(log(q.r), 1.0); }
       any_r += share * log(q.r);
+      if (q.hit == 0u) { vented += share * (job.age - q.time); }
       used += share * select(min(q.used, 1.0), 1.0, q.hit == 1u || q.thin >= 1.0);
     }
     acc[li] = vec4f(wall, any_r, used);
@@ -179,13 +238,13 @@ fn hb_mean(@builtin(local_invocation_index) li: u32) {
       met += share * vec2f(work[t * HB_S + s], 1.0) * (pow(hb_edge(s + 1u, HB_S), 3.0) - pow(hb_edge(s, HB_S), 3.0));
     }
   }
-  acc[li] = vec4f(met, 0.0, 0.0);
+  acc[li] = vec4f(met, vented, 0.0);
   hb_reduce(li);
   if (li == 0u) {
     let qh = shared_r.y * job.q49;
     let n2 = sqrt(3.0 * qh / (12.566371 * HB_A)) * pow(shared_r.x, -1.5);
     state[0] = vec4f(shared_r.x, qh, shared_r.w, 0.85 * job.r_max);
-    state[1] = vec4f(shared_r.y, n2, max(acc[0].x / max(acc[0].y, 1e-20), 1e-3), 0.0);
+    state[1] = vec4f(shared_r.y, n2, max(acc[0].x / max(acc[0].y, 1e-20), 1e-3), exp(-3.0 * HB_HOT / shared_r.x * acc[0].z));
   }
 }
 
@@ -209,12 +268,12 @@ fn hb_march(@builtin(global_invocation_id) id: vec3u) {
   let outer = hb_steps(near);
   let qh = state[0].y;
   let c = state[1].y * pow(mean_r, 1.5);
-  var q = HbRay(0.0, 0.0, 0.0, 0.0, 0.0, job.r_max, 0u);
+  var q = HbRay(0.0, 0.0, 0.0, 0.0, 0.0, job.r_max, 0u, 0.0, 0.0, 0u);
   for (var s = 0u; s < HB_INNER + outer && q.hit == 0u; s++) {
     let e0 = hb_ring(s, near, outer);
     let e1 = hb_ring(s + 1u, near, outer);
     let r = sqrt(e0 * e1);
-    hb_advance(&q, hb_gas(d, r, hb_width(width * r, r, mean_r)), e0, e1, c, mean_r, state[1].y, qh);
+    hb_step(&q, hb_gas(d, r, hb_width(width * r, r, mean_r)), e0, e1, c, mean_r, state[1].y, qh);
   }
   var m = select(0.75, q.m1 / max(q.used, 1e-20) / q.r, q.used > 0.0);
   if (q.hit == 0u) {
@@ -296,7 +355,7 @@ fn hb_shape(@builtin(global_invocation_id) id: vec3u) {
   let energy = 28.0 * pow(job.q49 / state[1].z, 0.2) * pow(job.age, 0.6);
   let push = 4.154 * sqrt(job.q49 / here);
   let leak = job.age / 0.5;
-  let wind = select(push + (energy - push) * exp(-leak * leak), energy, energy <= push);
+  let wind = select(push + (energy - push) * select(exp(-leak * leak), state[1].w, job.past.x > 0.0), energy, energy <= push);
   let w = min(0.8, wind / r);
   let inside = min(col, here * r * r * r / 3.0 * (1.0 - w * w * w));
   let swept = (col - inside) / (r * r);

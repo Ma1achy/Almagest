@@ -76,6 +76,7 @@ export function ensureParamDefaults(p: ProceduralGalaxyParams): ProceduralGalaxy
   p.craftedGas ??= false;
   p.gatheredClouds ??= true;
   p.liveEddies ??= true;
+  p.regionHistory ??= true;
   p.enableStarClusters ??= PARAMS.enableStarClusters;
   p.enableCameraStars ??= PARAMS.enableCameraStars;
   p.bpPseudobulge ??= PARAMS.bpPseudobulge;

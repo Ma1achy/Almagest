@@ -69,6 +69,9 @@ export function sumNodes(tree: VtTree, set: readonly SumRegion[], cells: (r: Sum
   return out;
 }
 
+/** Off until its pictures match the live ones (docs/objects/nebulae.md, section 10); its texture is then a stub. TEMP-DEBUG switch. */
+export const sumOn = () => (globalThis as { __sum?: boolean }).__sum === true;
+
 export class VtSum {
   readonly atlas: GPUTexture;
   readonly ready: Promise<void>;
@@ -91,7 +94,7 @@ export class VtSum {
   made = 0;
 
   constructor(private device: GPUDevice, group: GPUBindGroupLayout) {
-    this.atlas = device.createTexture({ label: 'hii sum', dimension: '3d', format: 'rgba16float', size: SIZE,
+    this.atlas = device.createTexture({ label: 'hii sum', dimension: '3d', format: 'rgba16float', size: sumOn() ? SIZE : [1, 1, 1],
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.staging = device.createBuffer({ label: 'hii sum staging', size: BRICK_BYTES * A_FRAME, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const C = GPUShaderStage.COMPUTE;
@@ -102,7 +105,7 @@ export class VtSum {
   }
 
   get busy() { return this.next !== null; }
-  bricks() { return { held: SUM_SLOTS - this.free.length, slots: SUM_SLOTS, regions: this.set.length, made: this.made, bytes: 8 * SIZE[0] * SIZE[1] * SIZE[2] }; }
+  bricks() { return { held: SUM_SLOTS - this.free.length, slots: SUM_SLOTS, regions: this.set.length, made: this.made, bytes: sumOn() ? 8 * SIZE[0] * SIZE[1] * SIZE[2] : 0 }; }
 
   /** A new scene: its tree holds no sums yet. */
   reset() {

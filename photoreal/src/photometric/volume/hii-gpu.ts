@@ -6,7 +6,7 @@
 import { DIG_HEIGHT_KPC, digKernel, TAU_PER_H } from '../physics/dust/gas-maps';
 import { sceneDust, sceneField } from '../physics/gas/birthplace';
 import { HA_PER_PHOTON } from '../physics/gas/ionisation';
-import { C_II, shellVolume, spitzer, type GasDensity } from '../physics/nebular/front';
+import { C_II, holdBack, shellVolume, spitzer, type GasDensity } from '../physics/nebular/front';
 import { KMS_MYR, readTile, STIR_N, STIR_STRAINS, stirFlows, stirTile } from '../physics/nebular/stir';
 import { f32ToF16Bits } from '../types';
 import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../spectra';
@@ -14,7 +14,7 @@ import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_HII_BUILD_WGSL } from './fill';
 import type { SumRegion } from './hii-sum';
 import { CRAFT_BLOCK, CRAFT_MIN_MAP, craftRegion, type CraftedRegion } from './crafted-gpu';
-import { birthCloud, birthGas, CLOUD_N, clusterStars, discMean, frontReach, leakedPhotons, meanFront, lineMix, sourceSpread, type BirthCloud, type HiiCluster } from './hii-clusters';
+import { birthCloud, birthGas, CLOUD_N, clusterStars, discMean, frontAge, frontPast, frontReach, leakedPhotons, meanFront, lineMix, regionPast, sourceSpread, type BirthCloud, type HiiCluster } from './hii-clusters';
 import { VT_HII_ROWS, VtPrimKind } from './layout';
 import type { VtPrimSource } from './prims';
 
@@ -229,7 +229,7 @@ export class VtHii {
   }
 
   private craftOf(r: Region) {
-    return craftRegion({ q: r.c.q, ageMyr: Math.max(r.c.ageMyr, 0.02), rMax: r.rMax, spread: r.spread, dustToGas: 10 ** r.c.logZ, seed: r.seed, key: r.c.key, massMsun: r.c.massMsun }, r.gas(), this.tile);
+    return craftRegion({ q: r.c.q, ...frontAge(r.c), rMax: r.rMax, spread: r.spread, dustToGas: 10 ** r.c.logZ, seed: r.seed, key: r.c.key, massMsun: r.c.massMsun }, r.gas(), this.tile);
   }
   private readonly tile = (() => { const t = stirTile(STIR_STRETCH); return (u: readonly number[]) => readTile(t, u.map(x => x + 0.5 / STIR_N)); })();
 
@@ -239,13 +239,15 @@ export class VtHii {
     const d2g = 10 ** c.logZ, tau = TAU_PER_H * d2g, q49 = c.q / 1e49, width = Math.ceil((n + n / 2 + 4) / 32) * 32;
     const V = shellVolume(-4, 0), levels = Math.log2(n / 8) + 1;
     const block = new ArrayBuffer(JOB_BYTES * 8), F = new Float32Array(block), U = new Uint32Array(block);
+    const past = c.pressure === undefined ? null : regionPast(c), before = past && frontPast(c, past);
     for (let l = 0; l < levels; l++) {
       const o = l * JOB_BYTES / 4;
-      F.set([...c.centre, pc, ...cloud.at, cloud.sigma, q49, Math.max(c.ageMyr, 0.02), r.rMax, d2g,
+      F.set([...c.centre, pc, ...cloud.at, cloud.sigma, q49, past?.ageMyr ?? Math.max(c.ageMyr, 0.02), r.rMax, d2g,
         cloud.peak * tau, tau, (1 - 3 * V) / -4 / V], o);
       U.set([l, n, r.system, width], o + 15);
       F.set([cloud.giantPeak * tau, ...cloud.giantAt, c.cloudPc, cloud.wide, 0, r.spread], o + 19);
       (c.gathers ?? []).slice(0, BUILD_CLOUDS).forEach((g, i) => F.set([...g.at, g.pull / pc, g.reach / pc], o + 28 + 8 * i));
+      if (past) { F.set(past.light, o + 92); F.set(past.blasts.flat(), o + 108); F.set([1, ...holdBack(before!.outside!), past.blasts.length], o + 124); }
     }
     // Crafted gas goes to the block of this atlas cell; the pair of distances is built after the map (crafted-build.wgsl).
     const craft = n >= CRAFT_MIN_MAP ? r.craft ?? null : null, at = craft ? this.scene!.firstRow + VT_HII_ROWS * VT_HII_MAX + CRAFT_BLOCK * this.slots.indexOf(s) : 0;

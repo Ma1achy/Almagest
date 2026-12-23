@@ -13,7 +13,7 @@ import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { nebularLines, stromgrenLogU } from '../physics/gas/nebula';
 import { PC_CM } from '../physics/gas/ionisation';
 import { params as gasParams } from '../physics/data/params';
-import { clusterQ, ionisedDensity, MSUN_PC3_PER_H, spitzer, T_ASSEMBLE, type GasDensity } from '../physics/nebular/front';
+import { clusterQ, ionisedDensity, MSUN_PC3_PER_H, spitzer, T_ASSEMBLE, PAST_BLASTS, PAST_LIGHT, type FrontPast, type GasDensity } from '../physics/nebular/front';
 import { dispersionH2, dispersionHI, verticalAt } from '../physics/gas/vertical';
 import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import type { ObRootDonor } from '../subsystems/star-clusters';
@@ -50,12 +50,14 @@ const giantGas = (sigma: number) => 14.6 * CLOUD_N * sigma ** 3;
 /** The cluster sits this many cloud sigmas off its centre, on the thin side [A]: regions are bowls, not balls. */
 const OFFSET = 1;
 
-interface Cluster { centre: V3; massMsun: number; ageMyr: number; key: number }
+interface Cluster { centre: V3; massMsun: number; ageMyr: number; key: number; /** Seed its stars' masses are drawn with; without it they stand at the middle of each rank. */ drawn?: number }
 export interface HiiCluster extends Cluster {
   /** Its complex's cloud, gathered from the disc's gas (gather.ts): on the widest region, which draws it. */
   gather?: Gather;
   /** Every such cloud its gas may come from, in the order of the list. */
   gathers?: Gather[];
+  /** Pressure P/k outside its cloud (K cm^-3) where it has been through a history (regionPast). */
+  pressure?: number;
   /** Speed of its gas's eddies at 1 pc, km/s (stir.ts). */
   eddy: number;
   /** Stable over camera, detail and edits: slot, generation, rank in the complex. */
@@ -118,7 +120,7 @@ const filling = (rPc: number) => Math.min(0.3, Math.max(0.01, 0.03 * (30 / rPc) 
  * and ionisation parameter U = Q / (4 pi R^2 n c): hot young stars close to dense gas are strong in [O III], old wide ones
  * in [N II]. He I follows [O III] here and [S II] follows [N II] [A: same sense and similar range over the grid].
  */
-export function lineMix(c: Pick<HiiCluster, 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others'>) {
+export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others'>) {
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr);
   const u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * ionisedDensity(q, R) / Math.sqrt(filling(R)) * 2.998e10));
   const at = (log10U: number, ageMyr: number, logZ: number) => {
@@ -127,7 +129,7 @@ export function lineMix(c: Pick<HiiCluster, 'q' | 'ageMyr' | 'logZ' | 'massMsun'
   };
   // The grid has every kind of star; a small cluster lacks the hottest, whose photons above 35 eV make O++.
   const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0);
-  const hot = Math.max(hottest(own, c.ageMyr), ...c.others.map(o => hottest(o.massMsun, o.ageMyr)));
+  const hot = Math.max(hottest(own, c.ageMyr, c), ...c.others.map(o => hottest(o.massMsun, o.ageMyr, o)));
   const full = at(u, c.ageMyr, c.logZ), o3 = full[0] * Math.min(1, hardShare(starTeff(hot)) / hardShare(starTeff(hottest(1e4, c.ageMyr))));
   // Gas not in O++ is in O+ and N+: the [N II] of the same grid where its [O III] is this low.
   let low = u;
@@ -167,8 +169,53 @@ export const sourceSpread = (c: HiiCluster, pcPerUnit: number) => {
   return Math.sqrt(v / Math.max(w, 1e-30));
 };
 /** Mass of the hottest living star of a cluster, Msun: first of the ranks in starsOf, if it still lives. */
-const hottest = (massMsun: number, ageMyr: number) => Math.min(starMass(massMsun, 0), oldestMass(ageMyr));
-const starMass = (massMsun: number, k: number) => 8 * (massMsun / 100 / (k + 0.5)) ** (1 / 1.35);
+const hottest = (massMsun: number, ageMyr: number, c?: Cluster) => {
+  const dead = oldestMass(ageMyr);
+  if (c?.drawn === undefined) return Math.min(starMass(massMsun, 0.5), dead);
+  const rank = ranks(c);
+  for (let k = 0; k < massMsun / 100 + 20; k++) { const m = starMass(massMsun, rank(k)); if (m <= dead) return Math.max(8, m); }
+  return 8;
+};
+/** Mass of the star with this many above it, on average, in a cluster of this mass. */
+const starMass = (massMsun: number, rank: number) => 8 * (massMsun / 100 / rank) ** (1 / 1.35);
+/** Ranks of a cluster's stars, most massive first, to be asked for in order: a Poisson process, so a small cluster may have no massive star at all. */
+function ranks(c: Cluster) {
+  if (c.drawn === undefined) return (k: number) => k + 0.5;
+  let sum = 0, at = -1;
+  return (k: number) => { while (at < k) sum -= Math.log(Math.max(1e-9, 1 - random(c.drawn!, c.key, 40000 + ++at))); return sum; };
+}
+/** Age at which a star of this mass dies, Myr (oldestMass turned round). */
+const lifetime = (m: number) => 3 * (Math.min(m, 120) / 120) ** -0.75;
+/** The same as FrontSource takes it. */
+export const frontPast = (c: HiiCluster, p: ReturnType<typeof regionPast>): FrontPast => ({ light: p.light, blasts: p.blasts, coast: true, vent: true, outside: { eddy: c.eddy, pressure: c.pressure! } });
+/** Age and past of a region's front, for FrontSource. */
+export function frontAge(c: HiiCluster): { ageMyr: number; past?: FrontPast } {
+  if (c.pressure === undefined) return { ageMyr: Math.max(c.ageMyr, 0.02) };
+  const p = regionPast(c);
+  return { ageMyr: p.ageMyr, past: frontPast(c, p) };
+}
+/**
+ * A region's past: the light of all its clusters at each past time over today's, and the supernovae of the stars that are
+ * missing from it now. Its clock starts with its oldest cluster.
+ */
+export function regionPast(c: HiiCluster): { ageMyr: number; light: number[]; blasts: [number, number][] } {
+  const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0), all = [[c, own] as const, ...c.others.map(o => [o, o.massMsun] as const)];
+  const ageMyr = Math.max(0.02, ...all.map(([o]) => o.ageMyr)), at = (t: number) => all.reduce((a, [o, m]) => a + clusterQ(m, t - ageMyr + o.ageMyr), 0), now = Math.max(at(ageMyr), 1e-30);
+  const light = Array.from({ length: PAST_LIGHT }, (_, i) => at(ageMyr * (i / (PAST_LIGHT - 1)) ** 2) / now), times: number[] = [];
+  for (const [o, m] of all) {
+    const rank = ranks(o);
+    for (let k = 0; k < 4000; k++) {
+      const star = starMass(m, rank(k)), t = lifetime(star);
+      if (star < 8 || t >= o.ageMyr) break;
+      times.push(ageMyr - o.ageMyr + t);
+    }
+  }
+  times.sort((a, b) => a - b);
+  // Few slots: neighbours in time go off as one.
+  const blasts: [number, number][] = [], n = Math.min(PAST_BLASTS, times.length);
+  for (let i = 0; i < n; i++) { const part = times.slice(Math.floor(i * times.length / n), Math.floor((i + 1) * times.length / n)); blasts.push([part.reduce((a, x) => a + x, 0) / part.length, part.length]); }
+  return { ageMyr, light, blasts };
+}
 const oldestMass = (ageMyr: number) => 120 * (Math.max(ageMyr, 3) / 3) ** (-1 / 0.75);
 /** Effective temperature of a hydrogen-burning O star, K: 18 Msun 31.5 kK, 26 35.5, 37 41.5, 58 44.6 (Martins+2005 [recalled]). */
 const starTeff = (m: number) => {
@@ -218,7 +265,7 @@ const cloudThere = (ageMyr: number) => smooth(0, T_ASSEMBLE, ageMyr) * (1 - smoo
  * Clusters bright enough for a nebula of their own. fromDisc: their clouds are drawn from the disc's own gas; false: smooth
  * birth clouds on top of it, debited from the disc's ring.
  */
-export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], fromDisc = true): HiiPopulation {
+export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], { fromDisc = true, history = true } = {}): HiiPopulation {
   const layers = discLayers(gas, dust.plane), field = sceneField(dust), pcs = 1000 * gas.kpcPerUnit;
   const scene = (p: readonly number[], width: number) => layers.mean(p) * field(p as V3, width), out = new Float64Array(5);
   const seed = gas.frame.params.seed >>> 0, clusters: HiiCluster[] = [];
@@ -254,7 +301,7 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
       const spot = clump(dust, seed, i, [site[0], site[1], site[2] - dust.plane(site[0], site[1])], pc, [{ n: 24, scatter: k ? cloud ? cloud.radius / Math.sqrt(3) : COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }], dense);
       const place = [spot[0], spot[1], spot[2] + dust.plane(spot[0], spot[1])];
       const clumpMsun = m / CLUMP_EFFICIENCY;
-      here.push({ key: i, others: [], id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
+      here.push({ ...(history ? { drawn: seed, pressure: layers.pressure(site) } : {}), key: i, others: [], id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
         centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc: cloud ? 0.6 * cloud.radius : cloudPc,
         eddy: cloud ? boundEddy(cloud.column) : LARSON_KMS, nPeak: cloud ? 0 : nPeak, sigmaPc: cloud ? 1 : Math.cbrt(clumpMsun / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
     }
@@ -292,12 +339,13 @@ const CLUSTER_STARS = 24;
  * share: part of the cluster's light in the stars listed.
  */
 function starsOf(c: Cluster, massMsun: number, seed: number) {
-  const above8 = massMsun / 100, dead = oldestMass(c.ageMyr);
+  const above8 = massMsun / 100, dead = oldestMass(c.ageMyr), rank = ranks(c);
   const stars: { at: V3; light: number }[] = [];
   let sum = 0, total = 22.8 * above8;
-  for (let k = 0; k < above8 + 0.5 && k < 4000; k++) {
-    const m = starMass(massMsun, k);
+  for (let k = 0; k < (c.drawn === undefined ? above8 + 0.5 : 4000) && k < 4000; k++) {
+    const m = starMass(massMsun, rank(k));
     if (m > dead) continue;
+    if (c.drawn !== undefined && m < 8) break;
     const light = Math.min(m, 120) ** 1.6;
     total += light;
     if (stars.length >= CLUSTER_STARS) continue;

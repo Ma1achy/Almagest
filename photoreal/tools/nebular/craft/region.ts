@@ -9,7 +9,7 @@ import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, TAU_PER_H } from '../../../src/
 import { HA_PER_PHOTON } from '../../../src/photometric/physics/gas/ionisation';
 import { buildFrontMap, octEncode, type FrontMap } from '../../../src/photometric/physics/nebular/front';
 import { channelGrainOptics, haPerMillionLsunR, NEBULA_LOG_AGE, nebularGroupLight, resolveBandWavelengthsUm } from '../../../src/photometric/spectra';
-import { birthGas, clusterStars, frontReach, sourceSpread, discMean, type HiiCluster } from '../../../src/photometric/volume/hii-clusters';
+import { birthGas, frontAge, clusterStars, frontReach, sourceSpread, discMean, type HiiCluster } from '../../../src/photometric/volume/hii-clusters';
 import { stirFlows, stirTile, STIR_N } from '../../../src/photometric/physics/nebular/stir';
 import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../src/photometric/physics/nebular/crafted';
 import { buildCraftMap, type CraftMap } from '../../../src/photometric/physics/nebular/crafted-front';
@@ -56,7 +56,7 @@ const toRgb = (v: number[]) => {
   return XYZ_RGB.map(r => r.reduce((a, b, i) => a + b * X[i]!, 0));
 };
 export function scene(seed?: number) {
-  const st = defaultSessionState(256, 256), params = { ...st.params, ...(seed === undefined ? {} : { seed }), gatheredClouds: process.env.GATHER !== '0' };
+  const st = defaultSessionState(256, 256), params = { ...st.params, ...(seed === undefined ? {} : { seed }), gatheredClouds: process.env.GATHER !== '0', regionHistory: process.env.PAST !== '0' };
   const ctx = generateProceduralSplats(params).structureCtx, gas = ctx.gas!, pc = 1000 * gas.kpcPerUnit;
   // Through the eye's cones with the extra hydrogen exposure, as the Signature look sees it.
   const obs = { ...st.obs, redshiftZ: 0, look: 'signature' as const, showAtRest: true, bandIds: process.env.BANDS ? process.env.BANDS.split(',') as unknown as typeof EYE_BANDS : process.env.HYDROGEN === '1' ? EYE_BANDS : EYE_HA_BANDS },
@@ -107,7 +107,7 @@ export function region(s: Scene, c: HiiCluster, crafted: boolean, n = 128, cache
   };
   const local = (p: V3) => mean((p[0] - c.centre[0]) * s.pc, (p[1] - c.centre[1]) * s.pc, (p[2] - c.centre[2]) * s.pc);
   const cloud = birthGas(c, s.pc, (p, w) => s.field(p[0], p[1], p[2], w), local, s.kept);
-  const src = { q: c.q, ageMyr: Math.max(c.ageMyr, 0.02), rMax, dustToGas: 10 ** c.logZ, spread: sourceSpread(c, s.pc) };
+  const src = { q: c.q, ...frontAge(c), rMax, dustToGas: 10 ** c.logZ, spread: sourceSpread(c, s.pc) };
   const small = buildFrontMap(src, cloud.density, 24, 48, 0.05);
   const site = { seed: s.seed, key: c.key, ageMyr: c.ageMyr, meanR: small.meanR, front: (d: V3) => { const [u, v] = octEncode(d); return small.R[Math.min(23, Math.floor(u * 24)) + 24 * Math.min(23, Math.floor(v * 24))]!; } };
   const craft = crafted ? craftGas({ ...site, swept: sweptGas(small) }) : null;

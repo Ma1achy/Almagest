@@ -179,6 +179,8 @@ export interface ProceduralGalaxyParams {
   craftedGas?: boolean;
   /** Star-forming clouds drawn together from the disc's own gas (physics/gas/gather.ts); off: smooth birth clouds added to it. */
   gatheredClouds?: boolean;
+  /** Regions shaped by their past light, outside pressure, venting, supernovae and momentum (physics/nebular/front.ts, FrontPast); off: by today's light alone. */
+  regionHistory?: boolean;
   /** Fronts frayed by eddies of the gas's own speed against the front's (physics/nebular/stir.ts); off: the same share everywhere. */
   liveEddies?: boolean;
   enableStarClusters?: boolean;
