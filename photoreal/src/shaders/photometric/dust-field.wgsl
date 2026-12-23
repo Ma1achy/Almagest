@@ -109,9 +109,12 @@ fn dust_frame_at(rel: vec3f, scale: vec4f) -> vec4f {
   // relatively exact at small angles, where WGSL bounds only its absolute error.
   let h = 0.5 * sh.x;
   let h2 = h * h;
-  let near = abs(h) < 0.1;
-  let sn = select(sin(h), h * (1.0 - h2 * (0.166666667 - h2 * 0.00833333333)), near);
-  let cs = select(cos(h), 1.0 - h2 * (0.5 - h2 * 0.0416666667), near);
+  var sn = h * (1.0 - h2 * (0.166666667 - h2 * 0.00833333333));
+  var cs = 1.0 - h2 * (0.5 - h2 * 0.0416666667);
+  if (h2 > 0.01) {
+    sn = sin(h);
+    cs = cos(h);
+  }
   let s = 2.0 * sn * cs;
   let v = 2.0 * sn * sn;
   let m = rel.xy - vec2f(v * world.x + s * world.y, v * world.y - s * world.x);
@@ -121,14 +124,14 @@ fn dust_frame_at(rel: vec3f, scale: vec4f) -> vec4f {
 
 // ---------------------------------------------------------------- origin
 // Rows of the origin's anchor (physics/dust/anchor.ts writes them).
-const DUST_ANCHOR_OCTAVES: u32 = 7u;
-const DUST_ANCHOR_ROWS: u32 = 39u;
-const DUST_CELL_BIAS: i32 = 0x40000000;
+const DUST_ANCHOR_FREQ: u32 = 7u;
+const DUST_ANCHOR_OCTAVES: u32 = 11u;
+const DUST_ANCHOR_ROWS: u32 = 27u;
 
-// Noise of octave k at the frame offset dq, whose frequency rides in the cell row.
-fn dust_octave(k: u32, cell: vec4f, dq: vec3f) -> f32 {
-  let rest = dust_anchor(DUST_ANCHOR_OCTAVES + 2u * k + 1u).xyz;
-  return gamer_noise(bitcast<vec3i>(cell.xyz) - DUST_CELL_BIAS, rest + GAMER_ROT[k] * (dq * cell.w));
+// Noise of octave k at dp = frame offset from the origin x the octave's frequency.
+fn dust_octave(k: u32, dp: vec3f) -> f32 {
+  let at = dust_anchor(DUST_ANCHOR_OCTAVES + k);
+  return gamer_noise(bitcast<u32>(at.w), at.xyz + GAMER_ROT[k] * dp);
 }
 
 // ---------------------------------------------------------------- GAMER
@@ -170,16 +173,17 @@ fn gamer_project4(h: vec4u, dx: vec4f, dy: vec4f, dz: vec4f) -> vec4f {
 }
 
 // Vectorised 2-round triple32 lattice hash + 12 edge gradients, quintic fade.
-// At the lattice point `at` plus p: integer addresses never round.
-fn gamer_noise(at: vec3i, p: vec3f) -> f32 {
+// p counts from the lattice cell whose hash start is `at` (gamerCellHash;
+// 0 for the lattice origin): integer addresses never round.
+fn gamer_noise(at: u32, p: vec3f) -> f32 {
   let cell = floor(p);
-  let ic = vec3u(at + vec3i(cell));
+  let ic = vec3u(vec3i(cell));
   let f = p - cell;
   let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   const PX: u32 = 0x8da6b343u;
   const PY: u32 = 0xd8163841u;
   const PZ: u32 = 0xcb1ab31fu;
-  let base = ic.x * PX + ic.y * PY + ic.z * PZ;
+  let base = at + ic.x * PX + ic.y * PY + ic.z * PZ;
   var lo = base + vec4u(0u, PX, PY, PX + PY);
   var hi = lo + vec4u(PZ);
   lo = (lo ^ (lo >> vec4u(16u))) * 0x7feb352du;
@@ -217,17 +221,17 @@ fn gamer_band(dq: vec3f, fp: vec2f, stretch: f32, b: u32) -> GamerBand {
   var sum = vec2f(0);
   var unresolved = vec2f(0);
   var resolved = vec2<bool>(false);
+  let freq = dust_anchor(DUST_ANCHOR_FREQ + b);
   for (var j = 0u; j < 4u; j++) {
     let k = 4u * b + j;
     let ak = u_dust_field.amp[b][j];
-    let cell = dust_anchor(DUST_ANCHOR_OCTAVES + 2u * k);
-    let width = fp * stretch * cell.w;
+    let width = fp * stretch * freq[j];
     let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y));
     unresolved += (1.0 - w * w) * ak * ak;
     if (w.x > 0.0) {
       resolved.x = true;
       resolved.y = resolved.y || w.y > 0.;
-      sum += w * ak * dust_octave(k, cell, dq);
+      sum += w * ak * dust_octave(k, dq * freq[j]);
     }
   }
   let sigma = min(vec2f(1), sqrt(unresolved) * u_dust_field.gamer.y);
@@ -270,7 +274,7 @@ fn dust_pair(rel: vec3f, footprint: vec2f) -> vec2f {
     // GAMER_LAC >= 0.965, so at this ratio every octave is at least
     // as fine as the first. At width 0.5 gamer_resolve is already zero.
     // Keep the ordinary band test for custom ratios without this bound.
-    if (u_dust_field.scale.y >= 1.04 && fp.x * frame.w * dust_anchor(DUST_ANCHOR_OCTAVES + 8u * b).w >= 0.5) { break; }
+    if (u_dust_field.scale.y >= 1.04 && fp.x * frame.w * dust_anchor(DUST_ANCHOR_FREQ + b).x >= 0.5) { break; }
     let r = gamer_band(frame.xyz, fp, frame.w, b);
     if (!r.has_fine) { break; }
     phi.x *= gamer_phi(r.fine, b);

@@ -64,7 +64,7 @@ function runWgsl(m: GasMaps, body: string, n: number) {
     fn gas_map(i: vec2i) -> vec4f { return gas_data[i.x * i32(u_gas.geom.w) + i.y]; }
     fn gas_aux(i: vec2i) -> vec4f { return aux_data[i.x * i32(u_gas.geom.w) + i.y]; }
     fn dust_shear(r: f32, dr: f32) -> vec2f { return dust_log_spiral_shear(r); }
-    fn dust_anchor(i: u32) -> vec4f { return select(vec4f(0.0), vec4f(1.0, 0.0, 0.0, 15.0), i == 1u); }
+    fn dust_anchor(i: u32) -> vec4f { return select(vec4f(0.0), vec4f(1.0, 0.0, 0.0, 0.0), i == 1u); }
     @compute @workgroup_size(1) fn main() { ${body} }`;
   const result = new Float32Array(n);
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1,

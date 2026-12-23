@@ -90,9 +90,13 @@ export const GAMER_BANDS = 4;
 
 // ---------------------------------------------------------------- noise
 
+/** Where the hash of a cell starts: linear in the cell, so offsets add (mod 2^32, any integer double). */
+export const gamerCellHash = (x: number, y: number, z: number) =>
+  (Math.imul(x, 0x8da6b343) + Math.imul(y, 0xd8163841) + Math.imul(z, 0xcb1ab31f)) >>> 0;
+
 /** Vectorised 2-round triple32 lattice hash (u32 arithmetic, identical to gamer_noise in WGSL). */
 export function gamerHash(x: number, y: number, z: number) {
-  let h = (Math.imul(x >>> 0, 0x8da6b343) + Math.imul(y >>> 0, 0xd8163841) + Math.imul(z >>> 0, 0xcb1ab31f)) >>> 0;
+  let h = gamerCellHash(x, y, z);
   h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
   h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
   return (h ^ (h >>> 16)) >>> 0;

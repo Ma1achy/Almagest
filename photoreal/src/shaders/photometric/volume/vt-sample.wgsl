@@ -92,22 +92,21 @@ fn dust_anchor(i: u32) -> vec4f { return vt_tables[vt_sys_row + VT_SYS_ANCHOR + 
 // r: 16 nodes in sqrt R. Near the origin the angle comes from du and the
 // distance to the knot between, never from two table angles.
 fn dust_shear(r: f32, dr: f32) -> vec2f {
-  let cfg = vt_tables[vt_sys_row + 12u];
-  let u = clamp(15. * sqrt(r / max(cfg.y, 1e-6)), 0., 15.);
-  let i = min(u32(u), 14u);
-  let j = i + 1u;
-  let a = vt_tables[vt_sys_row + 8u + i / 4u][i % 4u];
-  let b = vt_tables[vt_sys_row + 8u + j / 4u][j % 4u];
   let at = dust_anchor(1u);
   let seg = dust_anchor(2u);
-  let du = min(225. / max(cfg.y, 1e-6) * (dr + seg.x) / max(u + at.z, 1e-30), at.w);
-  let i0 = u32(seg.y);
-  let k = i + select(0u, 1u, i < i0);
-  let same = i == i0;
-  let angle = select(dust_anchor(3u + k / 4u)[k % 4u], 0., same);
-  // The knot less u0, from the side the origin's distance to it was taken on.
-  let knot = select(select(f32(k) - seg.y - seg.z, f32(k) - seg.y - 1. + seg.w, k > i0), 0., same);
-  return vec2f(cfg.x * (angle + (b - a) * (du - knot)), .5 * u * abs(b - a));
+  let u = min(sqrt(r * at.w), 15.);
+  let i = min(u32(u), 14u);
+  let j = i + 1u;
+  let a = dust_anchor(3u + i / 4u)[i % 4u];
+  let b = dust_anchor(3u + j / 4u)[j % 4u];
+  // u less the origin's, held at the table's end.
+  let du = min(at.w * (dr + seg.x) / max(u + at.z, 1e-30), 14. - seg.y + seg.w);
+  // Measure from the origin inside its own segment, else from the knot on its side.
+  let n = f32(i) - seg.y;
+  var base = vec2f(0.);
+  if (n > 0.) { base = vec2f(a, n - 1. + seg.w); }
+  if (n < 0.) { base = vec2f(b, n + 1. - seg.z); }
+  return vec2f(base.x + (b - a) * (du - base.y), .5 * u * abs(b - a));
 }
 
 // ------------------------------------------------------------ reconstruction kernels (4.2)
@@ -669,7 +668,8 @@ fn vt_dust_field(sys_row: u32, rel: vec3f, footprint: f32) -> f32 {
   let width = max(footprint, 0.0) * q.w;
   var phi = 1.0;
   for (var b = 0u; b < 4u; b++) {
-    if (scale.y >= 1.04 && width * dust_anchor(DUST_ANCHOR_OCTAVES + 8u * b).w >= 0.5) { break; }
+    let freq = dust_anchor(DUST_ANCHOR_FREQ + b);
+    if (scale.y >= 1.04 && width * freq.x >= 0.5) { break; }
     let amp_b = vt_tables[sys_row + 3u + b];
     var sum = 0.0;
     var unresolved = 0.0;
@@ -677,12 +677,11 @@ fn vt_dust_field(sys_row: u32, rel: vec3f, footprint: f32) -> f32 {
     for (var j = 0u; j < 4u; j++) {
       let k = 4u * b + j;
       let ak = amp_b[j];
-      let cell = dust_anchor(DUST_ANCHOR_OCTAVES + 2u * k);
-      let w = gamer_resolve(width * cell.w);
+      let w = gamer_resolve(width * freq[j]);
       unresolved += (1.0 - w * w) * ak * ak;
       if (w > 0.0) {
         resolved = true;
-        sum += w * ak * dust_octave(k, cell, q.xyz);
+        sum += w * ak * dust_octave(k, q.xyz * freq[j]);
       }
     }
     if (!resolved) { break; }

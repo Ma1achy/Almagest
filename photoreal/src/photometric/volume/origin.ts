@@ -5,7 +5,7 @@
  * reads them. Fills use the tree's own transforms, so no cached page
  * depends on where the camera was.
  */
-import { DUST_ANCHOR_ROWS, CELL_BIAS, dustAnchor, splitCell } from '../physics/dust/anchor';
+import { DUST_ANCHOR_ROWS, dustAnchor } from '../physics/dust/anchor';
 import { vtCellSize } from './lattice';
 import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VtSysRow, VtSystemFloat } from './layout';
 import { at, childFrame, convert, type Frame, type Vec3 } from '../../rosse-core/frames';
@@ -13,6 +13,15 @@ import type { VtPlace } from './placement';
 
 /** vt-traverse.wgsl VT_ANCHOR_LEVEL: cells of 1.5e-6 local units, exact out to 800. */
 export const VT_ANCHOR_LEVEL = 20;
+
+/** Integers travel in float rows. The bias keeps their bits off the NaN and denormal patterns. */
+export const CELL_BIAS = 0x40000000;
+const CELL_MAX = 0x1fffffff;
+/** x = cell * edge + rest. Cells saturate; the remainder then carries the excess at f32 precision. */
+export function splitCell(x: number, edge = 1): { cell: number; rest: number } {
+  const cell = Math.min(CELL_MAX, Math.max(-CELL_MAX, Math.floor(x / edge)));
+  return { cell, rest: x - cell * edge };
+}
 
 /** A galaxy's frame inside the scene's. */
 export function placedFrame(scene: Frame, place: VtPlace, id: string): Frame {

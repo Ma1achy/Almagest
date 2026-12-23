@@ -213,7 +213,6 @@ export class VtHost {
       // renders meanwhile: the shared buffers change with the swap, not before.
       sc?.commit();
       this.scene = sc;
-      this.writeOrigin();
       this.emptyKey = sc ? '' : inp.key;
       this.fills = 0;
       this.onReady?.();
@@ -319,11 +318,13 @@ export class VtHost {
         Q.writeBuffer(b, 0, new Uint32Array([lightRow, gals.length, VT_LIGHT_GROUPS, i]));
         Q.writeBuffer(b, 16, new Float32Array([inp.lBol, 0, 0, 0]));
       }
+      this.writeOrigin(scene);
     };
     const frame = sceneFrame(k);
     const places = gals.map(g => g.place);
-    return { key: inp.key, frame, places, tables, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), tree, pool, res, fill, gas, content, prims, fillData, kpcPerUnit: k, lBol: inp.lBol,
+    const scene: VtScene = { key: inp.key, frame, places, tables, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), tree, pool, res, fill, gas, content, prims, fillData, kpcPerUnit: k, lBol: inp.lBol,
       lightRow, lightsFrozen: false, pendingLight: [], primsAt: -1, maxLevel, commit };
+    return scene;
   }
 
   /**
@@ -333,11 +334,9 @@ export class VtHost {
   setOrigin(origin: V3) {
     if (origin.every((x, i) => x === this.origin[i])) return;
     this.origin = [...origin];
-    this.writeOrigin();
+    if (this.scene) this.writeOrigin(this.scene);
   }
-  private writeOrigin() {
-    const sc = this.scene;
-    if (!sc) return;
+  private writeOrigin(sc: VtScene) {
     const Q = this.device.queue, local = sc.frames.map(f => originIn(sc.frame, f, this.origin));
     Q.writeBuffer(this.viewSystems, 0, viewSystems(sc.tree.systemBuffer(), sc.places, local, this.origin) as Float32Array<ArrayBuffer>);
     local.forEach((l, i) => {

@@ -24,7 +24,7 @@ const CODE = ['dust-field.wgsl', 'volume/vt-traverse.wgsl', 'volume/vt-neb.wgsl'
   var sum = vec4f(0.);
   for (var k = 0u; k < 16u; k++) {
     let ak = vt_tables[3u + k / 4u][k % 4u];
-    sum[k / 4u] += ak * dust_octave(k, dust_anchor(7u + 2u * k), q.xyz);
+    sum[k / 4u] += ak * dust_octave(k, q.xyz * dust_anchor(DUST_ANCHOR_FREQ + k / 4u)[k % 4u]);
   }
   found[i] = sum;
 }`;
