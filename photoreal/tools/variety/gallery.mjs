@@ -1,13 +1,13 @@
 // Draws the scene's remnants, wind bubbles or planetary nebulae with the renderer's own shaders in software WebGPU.
 //   node tools/variety/gallery.mjs OUT/ PX '{"class":"remnants","from":0,"count":100,"n":256}' [room, 1.25] [rays a pixel, 1] [march]
-// Writes OUT/<i>.f32 (px x px x 8 floats: [O III], H-alpha, [N II], [S II] with [O I] in erg/s/pc^2, starlight in Lsun r/pc^2; reads,
+// Writes OUT/<i>.f32 (px x px x 8 floats: [O III], H-alpha, [N II], [S II] with [O I] in 1e30 erg/s/pc^2, starlight in Lsun r/pc^2; reads,
 // places and lit pieces a ray) and <i>.json. Several of these may run side by side.
 import fs from 'node:fs'; import path from 'node:path';
 import { openLab } from './open.mjs';
 const [, , out, size, wants, room = '1.25', rays = '1', march = 'plain'] = process.argv;
 const { page, close } = await openLab(wants);
 await page.evaluate(async () => {
-  const { lab } = await import('/lab.js'), sc = await (await fetch('/scene')).json(), L = await lab(sc), PC = sc.pcPerUnit, scale = [...sc.units.map(x => x / PC ** 2), 1, 1, 1];
+  const { lab } = await import('/lab.js'), sc = await (await fetch('/scene')).json(), L = await lab(sc), PC = sc.pcPerUnit, scale = [...sc.units.map(x => 1e-30 * x / PC ** 2), 1, 1, 1];
   window.draw = async (k, px, room, rays, march) => {
     const o = sc.objects[k], t0 = performance.now(), ax = L.axes(o.view, o.roll), D = sc.far * o.reachPc / PC, states = await L.load(o);
     // half: half width of the picture in local units at the object, (x, y): its middle.
@@ -22,7 +22,7 @@ await page.evaluate(async () => {
     const ends = h => { let a = 0, s = 0, b = n1 - 1, t = 0; while (s + h[a] < 0.0075 * all) s += h[a++]; while (t + h[b] < 0.0075 * all) t += h[b--]; return [(a - n1 / 2) * p1, (b + 1 - n1 / 2) * p1]; };
     const [xa, xb] = ends(xs), [ya, yb] = ends(ys), half = 0.5 * room * Math.max(xb - xa, yb - ya), a = await shot(px, half, (xa + xb) / 2, (ya + yb) / 2, rays);
     // Light drawn over the law's, in the coarse look (neighbours add to it).
-    const law = o.facts.shells ? o.facts.shells.reduce((s, x) => [s[0] + x.o3 * (1 + 1 / 2.98), s[1] + x.ha, s[2] + x.n2, s[3] + x.s2], [0, 0, 0, 0]) : [o.facts.o3 * (1 + 1 / 2.98), o.facts.ha, o.facts.n2 * (1 + 1 / 2.96), 0], drawn = law.map((w, c) => { let s = 0; for (let i = c; i < a1.length; i += 8) s += a1[i]; return w ? +(s * (p1 * PC) ** 2 / w).toFixed(4) : 0; });
+    const law = o.facts.shells ? o.facts.shells.reduce((s, x) => [s[0] + x.o3 * (1 + 1 / 2.98), s[1] + x.ha, s[2] + x.n2, s[3] + x.s2], [0, 0, 0, 0]) : [o.facts.o3 * (1 + 1 / 2.98), o.facts.ha, o.facts.n2 * (1 + 1 / 2.96), 0], drawn = law.map((w, c) => { let s = 0; for (let i = c; i < a1.length; i += 8) s += a1[i]; return w ? +(1e30 * s * (p1 * PC) ** 2 / w).toFixed(4) : 0; });
     const reads = [], hit = [5, 6, 7].map(c => { let s = 0, m = 0; for (let i = 0; i < px * px; i++) if (a[8 * i + 5] > 0) { s += a[8 * i + c]; m++; if (c === 5) reads.push(a[8 * i + 5]); } return +(s / Math.max(m, 1)).toFixed(1); });
     reads.sort((x, y) => x - y);
     let str = ''; const b = new Uint8Array(a.buffer); for (let i = 0; i < b.length; i += 32768) str += String.fromCharCode(...b.subarray(i, i + 32768));

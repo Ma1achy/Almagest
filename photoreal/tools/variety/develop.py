@@ -63,7 +63,7 @@ def stars(n, seed, white):
         for p, q, w in ((i, j, (1 - a) * (1 - b)), (i + 1, j, a * (1 - b)), (i, j + 1, (1 - a) * b), (i + 1, j + 1, a * b)): o[q, p] += w * c
     return np.stack([gaussian_filter(o[..., c], .75 * max(s, .6)) for c in range(3)], -1)
 def load(f):
-    a = np.fromfile(f, 'f4'); n = round((a.size / 8) ** .5); return a.reshape(n, n, 8)[..., :5].astype('f8')
+    a = np.fromfile(f, 'f4'); n = round((a.size / 8) ** .5); return a.reshape(n, n, 8)[..., :5].astype('f8') * [1e30, 1e30, 1e30, 1e30, 1]
 def facts(f):
     for g in (f.replace('.f32', '.json'), f + '.json'):
         if os.path.exists(g): return json.load(open(g))

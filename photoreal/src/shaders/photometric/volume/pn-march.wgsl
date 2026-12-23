@@ -80,7 +80,8 @@ fn pn_globule(e0: vec3f, v: vec3f, s: f32, tail: vec4f, look: vec4f, px: f32) ->
     let z = (y + 0.9 * k * gamer_noise(vec3f(0.5 * x, 1.0, 2.0) + seed)) / wide;
     wake = 0.42 * exp(-0.5 * z * z * z * z) * (1.0 - k) * (1.0 - k) * smoothstep(-0.5, 0.8, x) * max(0.7 + 1.1 * shred, 0.0);
   }
-  return (head + wake) / (s * s * (1.5 * look.y + 0.28 * long));
+  // Its whole light is 1 on the mean of all sides [M].
+  return (head + wake) / (s * s * (2.55 * look.y + 0.48 * long));
 }
 fn pn_globules(first: u32, near: vec3f, v: vec3f, px: f32) -> f32 {
   let a = vt_tables[first];
