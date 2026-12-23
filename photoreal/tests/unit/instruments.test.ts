@@ -64,9 +64,10 @@ it('integrates a wide energy response and narrow photon band against the actual 
   const obs = {...makeDefaultObs(), presentMode:2 as const, redshiftZ:0,
     surveyPreset:'custom_bands' as const, bandIds:['wise.w3','hst.acs.f658n','jwst.nircam.f200w'] as [string,string,string]};
   const {lut} = compileBandLut(obs);
+  // Light is per solar luminosity in SDSS r, measured on this same grid.
+  const through = (id: string) => bands.find(b => b.id === id)!.weights.reduce((sum,[i,w]) => sum + w * sed.scrubber.star_cont[0]![0]![i]!,0);
   obs.bandIds.forEach((id,c) => {
-    const band = bands.find(b => b.id === id)!;
-    const expected = band.weights.reduce((sum,[i,w]) => sum + w * sed.scrubber.star_cont[0]![0]![i]!,0);
+    const expected = through(id) / through('sdss.r');
     expect(lut[BAND_LUT_HEADER_VEC4S*4+c]! / observedFluxScale(obs.distanceMpc,0)).toBeCloseTo(expected,5);
   });
 });
