@@ -16,17 +16,17 @@ export const LAW = {
   returned: 0.41,
   // Share of infalling gas made into stars: 2 e / ((M/M1)^-b + (M/M1)^c); each constant drifts with z/(1+z).
   // Form: Moster, Naab & White (2018).
-  m1: 11.034, m1z: 1.867, m1y: 1.062, e0: 0.244, ez: 0.641, b0: 1.399, bz: 0.458, by: -1.246, c0: 0.579, cz: 0.457,
+  m1: 11.008, m1z: 1.867, m1y: 1.113, e0: 0.242, ez: 0.603, b0: 1.347, bz: 0.635, by: -1.363, c0: 0.52, cz: 0.748,
   /** Webb finds more early galaxies than infall alone explains: extra efficiency, dex, reached by z = 9. Cause unknown. */
-  early: 0.864,
+  early: 0.966,
   own: 0.12, slow: 0.16, slowGyr: 1.2, fast: 0.2, fastGyr: 0.06, growthSpread: 0.22,
   // A halo above its own mass limit keeps its gas hot and star formation dies down.
-  quiet: 12.144, quietZ: 0.125, quietSpread: 0.322, quietGyr: 0.412,
+  quiet: 12.168, quietZ: 0.137, quietSpread: 0.319, quietGyr: 0.324,
   // Satellites: a wait, then a fast end (Wetzel et al. 2013).
-  wait: 3.796, waitMass: -0.086, waitZ: -1.0, endGyr: 0.6,
+  wait: 3.263, waitMass: -0.148, waitZ: -1.0, endGyr: 0.6,
   // Discs follow their halo.
   size: 0.0205, sizeZ: 0.05, sizeSpread: 0.17, sizeTop: 13.2,
-  dense: 0.5, inward: 0.22, destroy: 1.0, icl: 0.402,
+  dense: 0.5, inward: 0.22, destroy: 1.0, icl: 0.438,
   /** Sinking of satellites, over the published time. */
   sink: 1.3, barTop: 0.62, dustScale: 1,
 };
@@ -243,7 +243,7 @@ export function galaxy(ask: Ask): Galaxy {
       sfr *= Math.max(0.004, (free + quietTau * (start - end)) / dt);
     }
     const logM = Math.log10(stars), order = 1.2 * v200(h, zh) / gasSpread(zm), settled = logistic(Math.log(order / 5) / 0.28);
-    rd = LAW.size * r200(Math.min(h, 10 ** LAW.sizeTop * (h / 10 ** LAW.sizeTop) ** 0.3), zh) * (1 + zm) ** LAW.sizeZ * 10 ** (LAW.sizeSpread * spinN);
+    rd = LAW.size * r200(Math.min(h, 10 ** LAW.sizeTop * (h / 10 ** LAW.sizeTop) ** 0.3), zh) * (1 + zm) ** LAW.sizeZ * 10 ** (LAW.sizeSpread * spinN - 0.14 * smooth(9.4, 8, logM));
     oh = oxygen(logM + 0.1, Math.log10(Math.max(1e-6, sfr)), zm);
     // unsettled, massive discs feed gas and clumps to the centre
     const centre = Math.min(0.6, LAW.inward * (1 - settled) * smooth(9, 10.5, logM) + 0.05 * smooth(9.5, 11, logM));
@@ -375,7 +375,7 @@ export function galaxy(ask: Ask): Galaxy {
   const disc = bt < 0.7, uBar = uniform(n, 11);
   const barChance = LAW.barTop * settled * smooth(8.6, 10.6, logM) ** 0.7 * (1 - 0.55 * share) * (1 - 0.6 * bt) * (1 - 0.8 * disturbed) * smooth(-1, 13, now);
   const bar = disc && uBar < barChance ? 0.35 + 0.6 * (1 - uBar / Math.max(1e-6, barChance)) : 0;
-  const armed = disc && dead < 0.5 && settled > 0.4 && logM > 8.8 && uniform(n, 12) < smooth(8.6, 9.8, logM) * smooth(0.35, 0.75, settled) * Math.max(0.12, 1 - 1.3 * clumpy);
+  const armed = disc && dead < 0.5 && settled > 0.4 && logM > 8.8 && uniform(n, 12) < smooth(8.8, 10.1, logM) * smooth(0.35, 0.75, settled) * Math.max(0.12, 1 - 1.3 * clumpy);
   const a = uniform(n, 13), arms = !armed ? 0 : a < 0.62 + 0.1 * Number(disturbed > 0.2) ? 2 : a < 0.8 ? 3 : a < 0.92 ? 4 : a < 0.96 ? 1 : 5;
   const u = v200(haloNow, zh) * 1.25;
   const blackHole = 10 ** (0.45 * normal(n, 14)) * (2e-4 * stars * smooth(8, 10.5, logM) + 0.0035 * bulge * smooth(9.3, 10.8, Math.log10(1 + bulge))) + 100;
@@ -390,7 +390,7 @@ export function galaxy(ask: Ask): Galaxy {
     gradient: logM < 9 ? -0.02 / discScale : -0.12 / (1.678 * discScale) * settled,
     age: now - ageSum / stars, lightAge: ageL / Math.max(1e-9, discLight), bulge: bt, discScale, bulgeRadius, radius, gasScale,
     spin: 0.035 * 10 ** (spread * spinN), speed: u, dispersion: gasSpread(z), settled, clumpy,
-    thickness: Math.max(0.08, Math.min(0.6, 0.85 / order + 0.05 * normal(n, 17))),
+    thickness: Math.max(0.09, Math.min(0.6, (0.09 + 0.75 / order + 0.1 * smooth(10, 8.5, logM)) * 10 ** (0.12 * normal(n, 17)))),
     spheroidAxis: Math.max(0.35, Math.min(0.98, 0.72 + 0.12 * normal(n, 18) + 0.08 * smooth(11, 11.6, logM))),
     arms, pitch: 8 + 10 * gasRich + 9 * uniform(n, 19) + 3 * (1 - bt), armStrength: arms ? 0.45 + 0.5 * uniform(n, 20) : 0,
     flocculence: Math.min(1, 0.1 + 0.6 * gasRich + 0.3 * uniform(n, 21)),
