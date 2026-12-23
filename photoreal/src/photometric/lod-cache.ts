@@ -991,6 +991,13 @@ export class FourArySplatHierarchy {
       }
     };
 
+    // Out of view, a brick needs no refinement, but its light still counts:
+    // the spectra pass sums these weights into each population's spectrum
+    // of the whole galaxy, and the light groups illuminate dust from it.
+    const keepRoots = (br: MortonBrick): void => {
+      for (let k = 0; k < br.indices.length; k++) lodWeightsOut[br.indices[k]!] = 1.0;
+    };
+
     let subdivCount = 0;
 
     for (let brickIdx = 0; brickIdx < this.bricks.length; brickIdx++) {
@@ -1036,6 +1043,7 @@ export class FourArySplatHierarchy {
 
       if (!anyInFront) {
         culledBricks++;
+        keepRoots(br);
         if (collectDebug) {
           dbgBricks.push({
             minX: br.minX,
@@ -1063,6 +1071,7 @@ export class FourArySplatHierarchy {
         (sMaxX + pad < 0 || sMinX - pad > cam.width || sMaxY + pad < 0 || sMinY - pad > cam.height)
       ) {
         culledBricks++;
+        keepRoots(br);
         if (collectDebug) {
           dbgBricks.push({
             minX: br.minX,
