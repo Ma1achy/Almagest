@@ -24,7 +24,7 @@ it('publishes the first tent directly and keeps the right layer across phases', 
     device: { createBindGroup: ({ entries }: GPUBindGroupDescriptor) =>
       Object.fromEntries(Array.from(entries, e => [e.binding, e.resource])) },
     spatialPipe: { getBindGroupLayout() {} }, vt: { bindGroup() {}, lightFrame() {}, eyeLight: tex('light') },
-    half, mean, starMap: tex('star'), depth: tex('depth'),
+    half, mean, starMap: tex('star'), starLayers: tex('layers'), depth: tex('depth'),
     accBufs: [{}, {}, {}], bandCount: 2, bandHeight: 2, halfW: 4, halfH: 4,
     bandBgs: [{}, {}], kept: new Map([[0, { tex: plane('saved') }]]),
   });

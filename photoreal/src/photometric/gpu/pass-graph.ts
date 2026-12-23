@@ -8,6 +8,17 @@
  * frame context at encode time, because the renderer recreates them on resize and reallocation.
  */
 
+/** The graph pass each encoder is in: compute and render passes begun on it carry that name. (Debug groups will not do: a pass may leave the encoder it was given.) */
+const naming = new WeakMap<GPUCommandEncoder, string>();
+function named(enc: GPUCommandEncoder) {
+  if (naming.has(enc)) return;
+  naming.set(enc, '');
+  for (const kind of ['beginComputePass', 'beginRenderPass'] as const) {
+    const begin = enc[kind] as ((d?: object) => never) | undefined;
+    if (begin) enc[kind] = ((d?: GPUObjectDescriptorBase) => begin.call(enc, { ...d, label: d?.label ? `${naming.get(enc)}: ${d.label}` : naming.get(enc)! })) as never;
+  }
+}
+
 export type ResourceKind = 'buffer' | 'texture';
 
 /**
@@ -84,6 +95,7 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
    */
   execute(enc: GPUCommandEncoder, ctx: C, range?: { after?: string; through?: string }): number {
     let tsMask = 0;
+    named(enc);
     let on = !range?.after;
     for (const pass of this.passes) {
       if (!on) {
@@ -94,9 +106,8 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
         if (pass.name === range?.through) break;
         continue;
       }
-      // Both name the pass in what goes wrong: the label in the device's own message, the text in a thrown one.
-      // (No debug groups: a pass may leave the encoder it was given.)
-      enc.label = pass.name;
+      // The name goes into what goes wrong: by the label into the device's own message, by the text into a thrown one.
+      naming.set(enc, pass.name);
       let bits: ReturnType<typeof pass.encode>;
       try {
         bits = pass.encode(enc, ctx);
