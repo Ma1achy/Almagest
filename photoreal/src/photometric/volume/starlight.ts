@@ -42,8 +42,12 @@ export const SFE_DIM = [96, 64, 32] as const;
 const SF_RADIUS = 8.4;
 const BAKE = [256, 128, 64] as const, BAKE_R0 = .0106, BAKE_LN = 7.2154;
 const CELLS = SF_DIM[0] * SF_DIM[1] * SF_DIM[2];
-/** GPU time one slice of the fill aims for (ms). Frames run between slices, and other programs share the screen even when none does yet. */
-const SLICE_MS = 5;
+/**
+ * GPU time one slice of the fill aims for (ms). A slice ends with the frame it
+ * runs in, so the fill gets one a frame: short while a scene is on the screen,
+ * most of a frame while there is none to hold up.
+ */
+const SLICE_MS = 5, LOADING_SLICE_MS = 12;
 
 /** Age groups: young clusters, thin disc over 100 Myr, thick disc, bulge with bar and halo. */
 export const SF_GROUPS = 4;
@@ -201,7 +205,8 @@ export class Starlight {
 
   /** Fill the tables of a scene version. Null when `stale` turns true: a newer version is wanted. */
   async fill(galaxies: { ctx: GalaxyStructureContext; place: VtPlace }[], catalogue: { splats: Float32Array; count: number } | undefined, gas: VtGasMaps, budget: StarlightBudget,
-    regions: StarlightRegion[], stale: () => boolean): Promise<StarlightScene | null> {
+    regions: StarlightRegion[], stale: () => boolean, loading = false): Promise<StarlightScene | null> {
+    const target = loading ? LOADING_SLICE_MS : SLICE_MS;
     await this.ready;
     const dev = this.device, n = galaxies.length, U = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
     const uniform = (label: string, data: Float32Array | Uint32Array) => {
@@ -266,7 +271,7 @@ export class Starlight {
       let rate = Infinity, size = unit;
       return { next: (left: number) => Math.min(size, left), took: (cells: number, ms: number) => {
         rate = Math.min(rate, ms / cells);
-        size = unit * Math.max(1, Math.min(2 * size / unit, Math.floor(SLICE_MS / rate / unit)));
+        size = unit * Math.max(1, Math.min(2 * size / unit, Math.floor(target / rate / unit)));
       } };
     };
     const abandon = () => { temporary(); moments.destroy(); return null; };

@@ -26,7 +26,7 @@ async function serve(root) {
 let browser, held;
 try {
   browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
-  for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
+  for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) { try {
     // Jobs of one scene and window share a page, and so its trees and tables.
     const key = JSON.stringify([job.root, job.preset, job.params, job.width, job.height, job.dpr, job.query]);
     const again = held?.key === key && !job.survey;
@@ -63,7 +63,7 @@ try {
       if (!ready) globalThis.__readySince = 0;
       else globalThis.__readySince ||= now;
       return ready && now - globalThis.__readySince > 1500;
-    }, null, { timeout: 90000, polling: 250 });
+    }, null, { timeout: 240000, polling: 250 });
     await page.waitForTimeout(job.settle ?? 8000);
     await page.screenshot({ path: join(out, job.id + '.png') });
     writeFileSync(join(out, job.id + '.txt'), notes.join('\n'));
@@ -100,7 +100,7 @@ try {
     console.log('starlight', JSON.stringify(await page.evaluate(() => globalThis.__vtLight ?? null)));
     console.log(job.id, notes.length ? '\n  ' + notes.join('\n  ') : '');
     if (job.survey) await page.close();
-  }
+  } catch (e) { console.error(job.id, 'FAILED', String(e).slice(0, 200), JSON.stringify(await held?.page.evaluate(() => ({ vt: globalThis.__vtReady, dust: globalThis.__dustFieldReady, light: globalThis.__vtLight })).catch(() => null))); await held?.page.close(); held = null; } }
 } finally {
   await browser?.close();
   for (const s of servers.values()) await s.close();

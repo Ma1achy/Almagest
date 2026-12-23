@@ -304,7 +304,7 @@ export class VtHost {
       regions.push({ row: q.params![1]!, system, centre: q.centre, sigma: q.rows!.reduce((t, r) => t * Math.hypot(...r), 1) ** (-1 / 3) });
     } });
     const budget = starlightBudget(inp.catalogue?.splats ?? new Float32Array(0), inp.catalogue?.count ?? 0, gals.length);
-    const light = await this.starlight.fill(gals, inp.catalogue, gas, budget, regions, () => this.building !== inp.key);
+    const light = await this.starlight.fill(gals, inp.catalogue, gas, budget, regions, () => this.building !== inp.key, !this.scene);
     if (!light) { pool.destroy(); fill.destroy(); gas.destroy(); fillData.destroy(); return null; }
     // The march's region_glow reads the dust and the heating light from the prim.
     light.glow.forEach((g, i) => { lit[i]!.params!.splice(2, 2, g.kappa, g.heat); lit[i]!.params2 = [regions[i]!.system, g.reach2, 0, 0]; });

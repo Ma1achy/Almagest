@@ -6,8 +6,7 @@ import { buildGalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { stellarBudget } from '../galaxy-model';
 import { alphaB } from '../gas/lines';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
-import { HALPHA_PER_SFR } from '../dust/gas-maps';
-import { caseBPerPhoton } from '../gas/lines';
+import { ABSORBED_PER_SFR } from '../gas/ionisation';
 import {
   bremsEmissivity, electronLIS, gevOfNu, inverseComptonEmissivity, pionEmissivity, synchrotronEmissivity,
 } from './cosmic-rays';
@@ -155,8 +154,8 @@ export function galaxySpectrum(params: ProceduralGalaxyParams, nus: number[], cr
   });
   const absorbed = heated.reduce((s, h) => s + h.p, 0);
 
-  // Ionised gas: Q from the scene's H-alpha per star formation.
-  const Te = 8000, q0 = sfr * HALPHA_PER_SFR / caseBPerPhoton('Ha');
+  // Ionised gas: the photons the scene's gas takes up.
+  const Te = 8000, q0 = sfr * ABSORBED_PER_SFR;
   const emTotal = q0 / alphaB(Te);   // int n_e n_i dV
   const emColumn = (q: typeof rings[number]) => emTotal * q.young / youngTotal / q.cm2;
 
