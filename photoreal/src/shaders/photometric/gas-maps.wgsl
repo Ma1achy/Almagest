@@ -5,6 +5,7 @@ struct Row {
   arms: vec4f, spiral: vec4f, sheet: vec4f, fleece: vec4f,
   spurs: vec4f, nuclear: vec4f, oval: vec4f, bar: vec4f, ridge: vec4f,
   pressure: vec4f, cnm: vec4f, warp: vec4f, corr: vec4f,
+  wander: vec4f, patches: vec4f,
 }
 @group(0) @binding(0) var<storage, read> rows: array<Row>;
 @group(0) @binding(1) var<storage, read> data: array<f32>;
@@ -31,24 +32,71 @@ fn barWeight(q: Row, theta: f32) -> f32 {
   return mix(1., d, q.bar.x);
 }
 
-// W, molecular lane, fragments and thin cooling sheet.
-fn response(q: Row, phi: f32) -> vec4f {
+// Gradient noise on the integer lattice: gamer_noise of dust-field.wgsl, gamerNoise of gamer.ts.
+fn lattice(c: vec3i, d: vec3f) -> f32 {
+  let u = vec3u(c);
+  var h = u.x * 0x8da6b343u + u.y * 0xd8163841u + u.z * 0xcb1ab31fu;
+  h = (h ^ (h >> 16u)) * 0x7feb352du;
+  h = (h ^ (h >> 15u)) * 0x846ca68bu;
+  h ^= h >> 16u;
+  let r = (h >> 2u) * 0x55555556u;
+  let a = select(d.x, d.y, r >= 0x80000000u);
+  let b = select(d.z, d.y, r < 0x40000000u);
+  return select(a, -a, (h & 1u) != 0u) + select(b, -b, (h & 2u) != 0u);
+}
+fn noise(p: vec3f) -> f32 {
+  let cell = floor(p); let i = vec3i(cell); let f = p - cell;
+  let u = f * f * f * (f * (f * 6. - 15.) + 10.);
+  var v: array<f32, 8>;
+  for (var k = 0; k < 8; k++) {
+    let o = vec3i(k & 1, (k >> 1u) & 1, (k >> 2u) & 1);
+    v[k] = lattice(i + o, f - vec3f(o));
+  }
+  let a = mix(mix(v[0], v[1], u.x), mix(v[2], v[3], u.x), u.y);
+  let b = mix(mix(v[4], v[5], u.x), mix(v[6], v[7], u.x), u.y);
+  return mix(a, b, u.z);
+}
+// Displacement normal to the arm (x, unit rms) and log density (y, unit
+// rms) of the kiloparsec structure. Twin: structureAt in disc-structure.ts.
+const PERIOD = vec4f(8., 4., 2., 1.);
+const LOG_GAIN = vec4f(2.013944, 1.815068, 1.635831, 1.474294);
+const SHIFT_GAIN = vec4f(3.048800, 1.524400, 0.762200, 0.000000);
+fn structure(q: Row, phi: f32) -> vec3f {
+  let r = q.geom.x;
+  let angle = phi + q.wander.y * log(r);
+  let xy = r * vec2f(cos(angle), sin(angle));
+  var sum = vec2f(0.);
+  for (var k = 0u; k < 4u; k++) {
+    let w = 1. - smoothstep(.25, .5, .5 * q.wander.w * length(vec2f(1., q.wander.y)) / PERIOD[k]);
+    if (w <= 0.) { continue; }
+    let p = xy / PERIOD[k] + q.patches.xy + f32(k) * vec2f(17., 29.);
+    sum.y += w * LOG_GAIN[k] * noise(vec3f(p, f32(k) + .5));
+    if (SHIFT_GAIN[k] > 0.) { sum.x += w * SHIFT_GAIN[k] * noise(vec3f(p, f32(k) + 16.5)); }
+  }
+  let d2 = r * r + 8.2 * 8.2 - 2. * r * 8.2 * cos(phi);
+  let gate = 1. - q.wander.z * exp(-.5 * d2 / (.8 * .8));
+  return vec3f(sum * gate, gate);
+}
+
+// W, the shocked lane, fragments and the log density of the patches.
+fn response(q: Row, angle: f32) -> vec4f {
+  let field = structure(q, angle);
+  let arm = angle - q.wander.x * field.x;
   let base = u32(q.arms.x);
-  var norm = 0.; var shock = 0.; var lane = 0.; var sheet = 0.;
+  var norm = 0.; var shock = 0.; var lane = 0.;
   for (var k = 0u; k < u32(q.arms.y); k++) {
-    let d = wrap(phi - data[base + 64u + k]);
+    let d = wrap(arm - data[base + 64u + k]);
     let u = fract(d * q.arms.w / 64.) * 64.;
     let j = u32(u) % 64u;
     let w = gaussian(d * q.arms.z / 1.35);
     norm += w;
     shock += w * mix(data[base + j], data[base + (j + 1u) % 64u], fract(u));
-    lane += gaussian(q.geom.x * q.spiral.x * d / .095);
-    sheet += gaussian(d / q.sheet.y);
+    lane += gaussian(q.geom.x * q.spiral.x * d / q.sheet.y);
   }
   shock /= max(norm, 1e-30);
   var fl = 0.;
   for (var i = u32(q.fleece.x); i < u32(q.fleece.y); i += 6u) {
-    let d = wrap(phi - data[i]);
+    let d = wrap(angle - data[i]);
     let a = d / data[i+1u];
     if (abs(a) <= 2.6) {
       let dr = (q.geom.y - data[i+2u] * exp(d * data[i+3u])) / data[i+4u];
@@ -57,19 +105,19 @@ fn response(q: Row, phi: f32) -> vec4f {
   }
   fl = min(1., fl);
   var wake = vec2f(0.);
-  let upstream = phi - q.spurs.w * vec2f(.2113248654, .7886751346);
+  let upstream = arm - q.spurs.w * vec2f(.2113248654, .7886751346);
   for (var i = u32(q.fleece.y); i < u32(q.spurs.x); i += 2u) {
     let d = upstream - data[i];
     let x = (d - TURN * round(d / TURN)) / q.spurs.y;
     wake = max(wake, data[i+1u] * exp(-.5 * x * x));
   }
   let excess = shock - 1. + .5 * (wake.x + wake.y) * q.spurs.z * max(0., data[base] - 1.);
-  let nuclear = 1. + q.nuclear.x * gaussian(sin(q.nuclear.y * (phi - q.nuclear.z)) / q.nuclear.w);
-  let theta = phi - q.oval.w;
+  let nuclear = 1. + q.nuclear.x * gaussian(sin(q.nuclear.y * (angle - q.nuclear.z)) / q.nuclear.w);
+  let theta = angle - q.oval.w;
   let radius = q.geom.y * (1. - q.oval.y * cos(2. * theta));
   let crowd = 1. + q.oval.z * gaussian((radius - q.oval.x) / (.08 * q.oval.x));
   let w = (1. + q.spiral.z * excess) * (1. + q.fleece.z * fl) * nuclear * crowd * barWeight(q, theta);
-  return vec4f(w, lane * q.spiral.y, 1. + q.fleece.w * fl * fl, sheet);
+  return vec4f(w, lane * q.spiral.y, 1. + q.fleece.w * fl * fl, field.y);
 }
 
 var<workgroup> partial: array<vec4f, 128>;
@@ -166,13 +214,23 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
     sums.x += phases[a].x;
   }
   let barSum = reduce(t, sums, false);
+  sums = vec4f(0.);
   for (var j = t; j < n; j += 128u) {
     let a = j / 128u;
     let b = phases[a];
     let ambient = unit(b.x, barSum.x, nf) * (1. - q.sheet.x);
-    let cooled = unit(values[a].w, totals.w, nf) * q.sheet.x;
+    let cooled = unit(values[a].y, totals.y, nf) * q.sheet.x;
     let hi = ambient + cooled;
-    weights[index*n+j] = q.emission.w * vec4f(hi, mix(b.y, b.w, q.ridge.y), (ambient*b.z+cooled)/hi, 0.);
+    let h2 = mix(b.y, b.w, q.ridge.y);
+    let gate = structure(q, phiAt(q, j)).z;
+    let patches = exp(q.patches.zw * values[a].w - .5 * pow(q.patches.zw * gate, vec2f(2.)));
+    phases[a] = vec4f(hi * patches.x, h2 * patches.y, (ambient*b.z+cooled)/hi, 0.);
+    sums += vec4f(phases[a].xy, 0., 0.);
+  }
+  let whole = reduce(t, sums, false);
+  for (var j = t; j < n; j += 128u) {
+    let b = phases[j / 128u];
+    weights[index*n+j] = q.emission.w * vec4f(unit(b.x, whole.x, nf), unit(b.y, whole.y, nf), b.z, 0.);
   }
 }
 

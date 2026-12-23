@@ -311,10 +311,7 @@ describe('gas-backed catalogue', () => {
     }
   }, 30000);
 
-  // Known failure: with the feather law refitted without held-out
-  // galaxies the barred median at 300 pc measures .707 (.7505 before,
-  // .805 at ISM8). The .75 floor stays; it is not re-derived.
-  it.fails('keeps the barred association median above .75 at 300 pc', () => {
+  it('keeps the barred association median above .75 at 300 pc', () => {
     const real = [628, 1300, 1365, 3627, 4535, 1566, 715, 42]
       .map(seed => association({ ...PRESETS.barred, seed }).real[1]!).sort((a, b) => a - b);
     expect((real[3]! + real[4]!) / 2).toBeGreaterThan(.75);
@@ -464,8 +461,8 @@ describe('gas-backed catalogue', () => {
   // Nebular S0: alpha_B is Storey & Hummer at 10^4 K, 100 cm^-3 (Strömgren radii).
   // Composition: D/G from the depleted solid phase (physics/abundances.ts).
   it.each([
-    ['spiral', '6a710b4e9b97c1b76d2b68e39e9765c77917e21d12431d7b9d9e63ec8ce43935'],
-    ['barred', '0a4cf9f8e39c1162672a738466f63f360a7fbeb463eac42ea92a30850a1b8c24'],
+    ['spiral', '1652179a3482acbffa9364bce89019e62d0aad99609e2f6f7b82dd8928e97dd0'],
+    ['barred', 'f7fe89ec09a35848330742f2c16edbfe08adb74fc37745fb0016905652054dab'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats: records } = generateProceduralSplats(PRESETS[name]);
     const splats = legacyCatalogueBytes(records);

@@ -10,6 +10,7 @@ import { dustToGas, KAPPA_D, oh12 } from './metallicity';
 import { leroyPressure } from './pressure';
 import { atomicColumn, molecularColumn, type GasProfiles } from './profiles';
 import { solveVertical, verticalPair } from './vertical';
+import { discStructure, laneWidth, LOG_SIGMA, patchGain, structureAt, wanderWidth } from './disc-structure';
 import {
   buildGalaxyStructureContext, evalSpurPoint, ringSpurs, evalYoungMidplaneZ, evalSpiralKinematics,
   evalFlocculentResponse, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext,
@@ -139,6 +140,9 @@ function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: numb
   return { front, lanes };
 }
 
+/** kpc normal to an arm per radian of azimuth. */
+const leverArm = (ctx: GalaxyStructureContext, r: number) => Math.max(.35, r * ctx.tanPitch / Math.hypot(1, ctx.tanPitch));
+
 export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, n: number) {
   const sceneR = r / m.kpcPerUnit, arms = Math.max(1, ctx.armsEff);
   const sin = ctx.tanPitch / Math.hypot(1, ctx.tanPitch);
@@ -165,34 +169,37 @@ export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, 
   // atomic mass in the cold front, occupying 1% of the arm spacing.
   // This gas cools in the shock, before the cloud-lifetime smoothing.
   // Use the cold sound speed for the sonic transition, and fade below
-  // SU2's 5% forcing or inside the bar. Approximate a cell average by
-  // adding its top-hat variance to the equal-area Gaussian width.
+  // SU2's 5% forcing or inside the bar. That sheet is the peak of a one-
+  // dimensional run; in three dimensions it is folded and torn, so it is
+  // spread over the same lane as the molecular front.
   const capture = g.ring ? .14 * smoothstep01(0, .05, activity * barGate * qs)
     * smoothstep01(1, 2, Math.abs(mach) * p.cEff / .8) : 0;
-  const sheetWidth = Math.hypot(.01 * turn / arms / Math.sqrt(turn), turn / n / Math.sqrt(12));
+  const structure = discStructure(ctx), lane = laneWidth(r), wander = wanderWidth(r) / leverArm(ctx, r), cell = turn * r / n;
   const direction = ctx.winding * Math.sign(mach) * arms * bins / turn;
-  return { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, sheetWidth, direction };
+  return { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, direction, structure, lane, wander, cell };
 }
 
 export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null, n = bins, offset = 0) {
-  const { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, sheetWidth, direction } =
+  const { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, direction, structure, lane: width, wander, cell } =
     ringParameters(ctx, m, g, r, n);
   const upstream = ringSpurs(ctx, sceneR, phase);
   const W = new Float64Array(n), HI = new Float64Array(n), H2 = new Float64Array(n), lanes = new Float64Array(n), fragments = new Float64Array(n);
-  const sheet = new Float64Array(n);
+  const patch = new Float64Array(n), gates = new Float64Array(n);
   for (let i = 0; i < n; i++) {
-    const phi = turn * (i + .5) / n + offset;
+    const phi = turn * (i + .5) / n + offset, { shift, log, gate } = structureAt(structure, r, phi, cell);
+    const wandered = phi - wander * shift;
+    patch[i] = log;
+    gates[i] = gate;
     let shock = 0, norm = 0, lane = 0;
     for (const centre of centres) {
-      const d = phi - centre;
+      const d = wandered - centre;
       const offset = d - turn * Math.round(d / turn);
       const u = (offset * direction % bins + bins) % bins;
       const j = Math.floor(u), a = response.profile[j]!;
       const w = gaussian(offset * arms / 1.35);
       norm += w;
       shock += w * (a + (u - j) * (response.profile[(j + 1) % bins]! - a));
-      if (capture) sheet[i]! += gaussian(offset / sheetWidth);
-      lane += gaussian(r * sin * offset / .095);
+      lane += gaussian(r * sin * offset / width);
     }
     // The response table is already a function of the Mach number;
     // scaling it again by a compression factor counted it twice.
@@ -211,7 +218,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     let wake = 0;
     if (activity && ctx.spurs.length) {
       for (const age of [.5 - 1 / Math.sqrt(12), .5 + 1 / Math.sqrt(12)]) {
-        wake += upstream(phi - drift * age) / 2;
+        wake += upstream(wandered - drift * age) / 2;
       }
     }
     const fragmentsGain = 1 + p.floccWeight * ctx.wFlocc * fl;
@@ -273,7 +280,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   normalise(HI);
   normalise(fragments);
   // Soft morphology parameters. Let an increasingly strong pattern
-  // redistribute gas into a narrow (95 pc sigma) front and fragments.
+  // redistribute gas into a narrow (laneWidth) front and fragments.
   // Never normalise a vanishingly weak front to a finite mass share.
   const mixed = .6 * activity * barGate;
   const front = .49 * mixed * Math.min(1, 1.4 * Math.max(...lanes)) * smoothstep01(.25, 1, r / g.rd);
@@ -301,13 +308,20 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     normalise(HI);
   }
   if (capture) {
-    normalise(sheet);
     for (let i = 0; i < n; i++) {
-      const ambient = HI[i]! * (1 - capture), shocked = capture * sheet[i]!;
+      const ambient = HI[i]! * (1 - capture), shocked = capture * lanes[i]!;
       HI[i] = ambient + shocked;
       cold[i] = (ambient * cold[i]! + shocked) / HI[i]!;
     }
   }
+  // Patches and gaps between the arm spacing and the turbulent field, ring by
+  // ring, so the measured radial profiles stay as they are.
+  for (let i = 0; i < n; i++) {
+    HI[i]! *= patchGain(LOG_SIGMA.HI, patch[i]!, gates[i]!);
+    H2[i]! *= patchGain(LOG_SIGMA.H2, patch[i]!, gates[i]!);
+  }
+  normalise(HI);
+  normalise(H2);
   return { HI, H2, W, cold };
 }
 
@@ -327,11 +341,11 @@ export function armPatterns(ctx: GalaxyStructureContext) {
 // each stratum's mass, D/G and hydrostatic height. Tangents are measured
 // relative to the local azimuthal direction, modulo pi.
 function front(c: GalaxyStructureContext, k: number, r: number, phaseShift: number) {
-  const radius = r / c.units.kpcPerUnit;
-  const phase = c.arms[k]!.wigglePhase;
-  const bend = (.035 * Math.sin(6 * r + phase) + .012 * Math.sin(15 * r - phase)) /
-    Math.max(.35, r * Math.sin(Math.atan(c.tanPitch)));
-  return spiralArmAngleAtR(c, k, radius, phaseShift + bend);
+  const centre = spiralArmAngleAtR(c, k, r / c.units.kpcPerUnit, phaseShift);
+  const s = discStructure(c), width = wanderWidth(r) / leverArm(c, r);
+  // Where the wandered pattern of ringWeights crosses the arm: one correction to the first guess.
+  const first = centre + width * structureAt(s, r, centre, 0).shift;
+  return centre + width * structureAt(s, r, first, 0).shift;
 }
 
 export function featherFrame(c: GalaxyStructureContext) {
@@ -542,7 +556,7 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
   return { phi: phi + delta / norm, ridge: ridge / norm, bend: bend / norm };
 }
 
-function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPotential, g: GasProfiles, r: number, index: number,
+function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPotential, g: GasProfiles, r: number,
   flow: BarFlow | null) {
   const first = patterns[0]!;
   const base = ringWeights(first.ctx, model, g, r, flow);
@@ -553,21 +567,6 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
       base[k][i] = first.weight * base[k][i]! + second.weight * other[k][i]!;
   }
   const { HI, H2, W, cold } = base;
-  // The polar mesh is a material grid. Use one seeded lognormal draw
-  // per element for both phases, with a stronger compressive response
-  // in H2. The small positive tail approximates intermittent collapse.
-  // Normalise *after* adding structure to preserve each phase integral.
-  const seed = first.ctx.params.seed;
-  for (let j = 0; j < bins; j++) {
-    const id = index * bins + j;
-    const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, randF32(seed, STREAM_PHOTO_DUST, id, 54)))) *
-      Math.cos(turn * randF32(seed, STREAM_PHOTO_DUST, id, 55));
-    const log = .3 * z + .12 * Math.max(0, z - 1.5) ** 2;
-    HI[j]! *= Math.exp(.45 * log);
-    H2[j]! *= Math.exp(log);
-  }
-  normalise(HI);
-  normalise(H2);
   // Shared inverse transform for GMCs, associations and diffuse parcels.
   function cumulative(a: Float64Array) {
     let sum = 0;
@@ -660,7 +659,7 @@ function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructur
     const lo = edge(i), hi = edge(i + 1), r = (lo + hi) / 2;
     const mass = (k: 'HI' | 'H2') => g.outside(k, lo) - (i === bins - 1 ? 0 : g.outside(k, hi));
     const dg = discDustRatio(g, r, ctx.params.dust);
-    return { index: i, lo, hi, r, dg, mHI: mass('HI'), mH2: mass('H2'), lift: 1, ...mixedPattern(patterns, model, g, r, i, bar) };
+    return { index: i, lo, hi, r, dg, mHI: mass('HI'), mH2: mass('H2'), lift: 1, ...mixedPattern(patterns, model, g, r, bar) };
   });
   const dustMass = rings.reduce((s, a) => s + (a.mHI * a.coldMean + a.mH2) * a.dg, 0);
   // Feedback lifts dust only where superbubbles break out of the layer,

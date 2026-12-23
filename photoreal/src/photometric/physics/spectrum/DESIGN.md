@@ -114,6 +114,12 @@ Four things in the march assume dust in V and need care:
    into sub-bands on the CPU and average the results, as separate draws or
    accumulated frames.
 
+**A band with an edge inside it.** The 0.15 um default filter has 0.4 % of its
+weight past hydrogen's 912 A edge. The mean opacity over the filter came out 17
+times too high and made the channel nearly empty. Gas opacity is now matched to
+the band's own transmission through 1e21 H per cm^2 (`band.ts`): exact at that
+column, a little low for thinner gas and high for thicker when a band holds an edge.
+
 ## 5. New emitters
 
 All share the march; each is a coefficient per channel times a density.
@@ -607,3 +613,49 @@ to 106 %.
 One spectrum per age group is shared by all galaxies of a scene. Dust glow does
 not heat dust, there is no floor from the microwave background, and the dust
 spectrum depends on the absorbed power but not on its colour.
+
+## 14. The gas disc between 0.35 and 10 kpc
+
+Seen from outside, the dust was four wire-thin even arms on a disc of small
+dark dots. Measured on the face-on dust column of the Milky Way scene:
+
+- **The wires** were one term of the gas map: 14 % of the atomic gas in a sheet
+  one map cell wide on an exact log spiral. That share comes from a
+  one-dimensional shock model; in three dimensions such a sheet folds and tears.
+- **The dots** were the turbulent field alone. Its longest period is 0.35 kpc,
+  and nothing filled the scales between that and the arm spacing.
+- **The mean was right**: the column with the field over the column without is 0.995.
+
+`gas/disc-structure.ts` now gives one seeded field to the gas map (CPU and GPU),
+the 64-bin mesh, the clouds and the young stars, so they stay together:
+
+- **Wander.** Arms leave their log spiral by a random distance with an rms of
+  336 + 36 (R - 8.15) pc, the scatter of Milky Way masers about their arms
+  (Reid+2019, measured). 95 pc of it at the Sun is the thickness of the lane
+  (assumed), which the molecular and the cold atomic front share.
+- **Patches.** A lognormal field with periods 8, 4, 2 and 1 kpc, wound by the
+  strain of one epicycle (derived), with a power slope between the LMC's and
+  M31's (measured). Every ring keeps its mass, so the radial profiles do not move.
+- Within 0.8 kpc of the Sun both fade out: that dust is measured.
+
+| Face-on dust column, 4 to 12 kpc | before | now | measured |
+|---|---|---|---|
+| slope of the power, 0.15-1.5 kpc | 1.55 | 2.23 | LMC 2.18, M31 2.46, M33 1.11 |
+| slope, 0.4-10 kpc | 1.91 | 2.05 | same, single laws |
+| spread at 167 pc, ring means removed | 0.18 dex | 0.26 dex | M31 0.26 (160 um), 0.20 (A_V) |
+| 16-84 % width at 167 pc | 0.60 dex | 0.68 dex | LMC 0.68, M31 0.58, M33 0.48 |
+
+Sources: Koch+2020 (1912.09459), Utomo+2019, Berkhuijsen & Fletcher 2015. The
+spread of the patches (0.40 in ln for atomic, 0.65 for molecular gas) is
+**fitted** to the third and fourth rows; the slope is not fitted. M33 is flatter
+than any setting here gives.
+
+The map's rows are stored in a frame wound half as much as the arms. In the old
+frame the height of the plane at the Sun read 48 pc off after interpolation; now
+21 pc with the plane at the Sun set to z = 0, as its height is measured from it.
+
+**Edge-on.** The hard vertical end and the bright steps were the same wires seen
+along their length. The radial profile already fell off smoothly. The Milky Way
+had no warp; it now has the Cepheids' (Skowron+2019, z = 0.0152 (R - 8)^2 kpc
+about nodes at -28 degrees), bent over beyond 20 kpc to stay near the atomic
+warp's 1-2 kpc (Levine+2006; the bend is assumed).

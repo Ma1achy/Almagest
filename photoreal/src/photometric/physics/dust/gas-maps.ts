@@ -6,6 +6,7 @@
 // nuclear ring to the outer disc.
 import { params as p } from '../data/params';
 import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas } from '../gas/gas-field';
+import { STRUCTURE_TWIST } from '../gas/disc-structure';
 import { KAPPA_D } from '../gas/metallicity';
 import { MSUN, M_H, PC, TAU_V_PER_H } from '../spectrum/domain';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
@@ -142,14 +143,18 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     const lo = rMinKpc * Math.exp(lnSpan * i / nR) / k, hi = rMinKpc * Math.exp(lnSpan * (i + 1) / nR) / k;
     return Math.PI * (hi * hi - lo * lo);
   };
-  // Rows are stored in the arm's frame: azimuth minus the arm phase at that
-  // radius (linear between GAS_TABLE knots), so bilinear interpolation
-  // between rows follows a lane instead of combing it into beads.
+  // Rows are stored in a wound frame: azimuth minus the mean of the arm
+  // phase and the winding of the patches (disc-structure.ts) at that radius
+  // (linear between GAS_TABLE knots), so bilinear interpolation between rows
+  // follows both instead of combing them into beads.
   const shift = new Float64Array(GAS_TABLE);
+  let arm = 0;
   for (let row = 0; row < GAS_TABLE; row++) {
     const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE) / k;
     const a = ctx.armsEff ? spiralArmAngleAtR(ctx, 0, r, evalSpiralKinematics(ctx, r).dustPhaseRad) : 0;
-    shift[row] = row ? a - 2 * Math.PI * Math.round((a - shift[row - 1]!) / (2 * Math.PI)) : a;
+    const patches = -ctx.winding * STRUCTURE_TWIST * Math.log(r * k);
+    arm = row ? a - 2 * Math.PI * Math.round((a - arm) / (2 * Math.PI)) : a;
+    shift[row] = ctx.armsEff ? (arm + patches) / 2 : patches;
   }
   const shiftAt = (u: number) => {
     const x = Math.min(Math.max(u * GAS_TABLE - .5, 0), GAS_TABLE - 1);
