@@ -190,9 +190,13 @@ describe('gas maps', () => {
     for (const c of clouds.slice(0, 64)) {
       expect(c.gasMsun).toBeLessThanOrEqual(6.31e6);
       const sigma = c.gasMsun / (2 * Math.PI * c.sigma[0] * c.sigma[1] * (gas.kpcPerUnit * 1000) ** 2);
-      // Outer Milky Way clouds average about 10 Msun/pc^2 (Miville-Deschenes+2017 [R]).
-      expect(sigma).toBeGreaterThan(7);
-      expect(sigma).toBeLessThan(300);
+      // Milky Way clouds span about 2 to 300 Msun/pc^2, helium included, with means of
+      // 41.9 inside 8.5 kpc and 10.4 outside (Miville-Deschenes, Murray & Lee 2017
+      // arXiv:1610.05918, table 2 and section 4.1.2).
+      // In the central zone, median N(H2) runs up to 3.6e23 cm^-2, 7800 Msun/pc^2
+      // (Battersby+2025 arXiv:2410.17332, table 1).
+      expect(sigma).toBeGreaterThan(2);
+      expect(sigma).toBeLessThan(c.rKpc < .5 ? 7800 : 300);
       // Flattened to the molecular layer, never thicker than wide.
       expect(c.sigma[2]).toBeLessThanOrEqual(c.sigma[1]);
       expect(c.sigma[0] / c.sigma[1]).toBeGreaterThan(1.2);
