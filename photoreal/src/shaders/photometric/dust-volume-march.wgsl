@@ -1994,7 +1994,7 @@ fn ks_dense1(
     for (var it = 0u; ; it++) {
       if (t_cur >= t_out || steps >= DV_MAX_STEPS || g.k_term * m_tau > g.term_tau) { break; }
       if (it >= KS_MAX_SPANS) { atomicAdd(&vt_stats.walk_cut, 1u); break; }
-      if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicMax(&vt_stats.most_spans, it + 1u); }
+      if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicMax(&vt_stats.most_single, it + 1u); }
       let tq = t_cur + vt_nudge(t_cur, reach);
       let fp_q = g.fp0 + g.fp_rate * tq;
       let lev = i32(floor(vt_level(fp_q * lw, sys)));
