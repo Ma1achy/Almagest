@@ -1,11 +1,13 @@
-/** The shader's own light_at and trace on a device, against the CPU's. Imported by a page served by vite (tests/body.spec.ts). */
+/** The shader's own light_at and trace on a device, against the CPU's. Imported by a page served by vite (tools/body/check.mjs). */
 import { bodyFrame, lightAtPoint } from '../../src/photometric/body/frame';
 import { bodyTraceCode } from '../../src/photometric/body/pass';
 import { twoSuns, type BodyScene } from '../../src/photometric/body/scene';
 import type { V3 } from '../../src/photometric/body/light';
 import { defaultCamera } from '../../src/rosse-core/camera';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
-import { poses } from './poses';
+import { unpackLight } from '../../src/photometric/gpu/packed-light';
+import { BodyPass } from '../../src/photometric/body/pass';
+import { place, poses, sphere } from './poses';
 
 /** Every sphere from everywhere, and closely where a source rises or a cover meets it. */
 function points(scene: BodyScene, um: V3) {
@@ -85,4 +87,51 @@ struct Ask { normal: vec3f, word: u32 }
   device.destroy();
   return { adapter: `${info.vendor} ${info.architecture} ${info.description}`, points: at.length, lit, partial,
     lightError: light, atShare: own, nightLight, directionErrorInRadii: turn, errors };
+}
+
+/** The thin lit rim of the moon, `phase` degrees from new: every pixel against the mean of the same picture 8 times as fine. */
+export async function compareRim(phases = [150, 170, 176], radiusPx = 40) {
+  const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], rows = [];
+  device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
+  const scene = twoSuns(), k = MILKY_WAY_KPC_PER_UNIT, moon = sphere(scene, 'moon'), sun = sphere(scene, 'sun a');
+  const to = sun.position.map((x, i) => x - moon.position[i]!) as V3, l = Math.hypot(...to), far = 40 * moon.radiusM, n = 128;
+  const e = to.map(x => x / l) as V3, h = Math.hypot(e[0], e[1]), side: V3 = [-e[1] / h, e[0] / h, 0];
+  const draw = async (phase: number, fine: number) => {
+    const a = phase * Math.PI / 180, dir = e.map((x, i) => x * Math.cos(a) + side[i]! * Math.sin(a)) as V3, size = n * fine;
+    const eye = dir.map((x, i) => moon.position[i]! + x * far) as V3;
+    const cam = Object.assign(defaultCamera(size, size), place(scene, k, eye, dir.map(x => -x) as V3, [0, 0, 1], 2 * Math.atan(n / 2 / radiusPx / 40) * 180 / Math.PI));
+    const pass = new BodyPass(device);
+    pass.scene = scene;
+    pass.size(size, size);
+    pass.write(cam, k, 1, 1, { channels: [0.63, 0.53, 0.45].map(x => [[x, 1]]), z: 0 });
+    // Copies need a usage the planes of the renderer do not ask for: read them through a shader.
+    const read = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: `
+@group(0) @binding(0) var t: texture_2d<u32>;
+@group(0) @binding(1) var<storage, read_write> o: array<u32>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) { o[id.y * ${size}u + id.x] = textureLoad(t, id.xy, 0).x; }` }), entryPoint: 'main' } });
+    const words = device.createBuffer({ size: size * size * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const back = device.createBuffer({ size: words.size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = device.createCommandEncoder();
+    pass.encode(enc);
+    const p = enc.beginComputePass();
+    p.setPipeline(read);
+    p.setBindGroup(0, device.createBindGroup({ layout: read.getBindGroupLayout(0), entries: [{ binding: 0, resource: pass.light.createView() }, { binding: 1, resource: { buffer: words } }] }));
+    p.dispatchWorkgroups(size / 8, size / 8);
+    p.end();
+    enc.copyBufferToBuffer(words, 0, back, 0, words.size);
+    device.queue.submit([enc.finish()]);
+    await back.mapAsync(GPUMapMode.READ);
+    const rgb = unpackLight(new Uint32Array(back.getMappedRange())), out = new Float64Array(n * n), step = rgb.length / (size * size);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) out[Math.floor(y / fine) * n + Math.floor(x / fine)]! += rgb[(y * size + x) * step + 1]! / fine ** 2;
+    pass.destroy(); words.destroy(); back.destroy();
+    return out;
+  };
+  for (const phase of phases) {
+    const got = await draw(phase, 1), want = await draw(phase, 8), top = Math.max(...want);
+    let worst = 0, lost = 0, thin = 0;
+    want.forEach((w, i) => { worst = Math.max(worst, Math.abs(got[i]! - w) / top); if (w > .02 * top) { thin++; if (got[i]! < .25 * w) lost++; } });
+    rows.push({ phase, widestPx: radiusPx * (1 + Math.cos(phase * Math.PI / 180)), total: got.reduce((a, b) => a + b, 0) / want.reduce((a, b) => a + b, 0),
+      worstPixelOfTop: worst, pixels: thin, lost });
+  }
+  device.destroy();
+  return { rows, errors };
 }

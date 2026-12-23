@@ -13,6 +13,8 @@ struct View {
 @group(0) @binding(6) var layer_through: texture_storage_2d<rgba8unorm, write>; // rgb = share passing, a = coverage
 @group(0) @binding(7) var layer_dist: texture_storage_2d<r32float, write>;      // km along the ray, 0 = none
 
+const EDGE_PX = 2.5;
+const EDGE_STEPS = 8u;
 const POINT_PX = 0.6;   // a smaller disc is drawn as a point with its light
 
 fn spline(offset: f32) -> f32 {
@@ -44,6 +46,20 @@ fn whole_face(b: Ball) -> vec3f {
     sum += leaving(b, sqrt(r2) * (cos(a) * e1 + sin(a) * e2) - sqrt(1.0 - r2) * b.dir, 1.0);
   }
   return sum / 32.0;
+}
+
+// The mean over the covered part of a pixel at the edge, where the normal turns within the pixel: a lit rim thinner than a
+// pixel keeps its light. In steps of mu, whose square grows evenly inward from the edge.
+fn edge(b: Ball, side: vec3f, d: vec3f, inside: f32, pixel: f32) -> vec3f {
+  let y = max(vec2f(inside - 0.5, inside + 0.5), vec2f(0.0)) * pixel;
+  let q = y * b.cos_a / b.sin_a;
+  let mu = sqrt(clamp(2.0 * q + y * y - q * q, vec2f(0.0), vec2f(1.0)));
+  var sum = vec4f(0.0);
+  for (var i = 0u; i < EDGE_STEPS; i++) {
+    let m = mix(mu.x, mu.y, (f32(i) + 0.5) / f32(EDGE_STEPS));
+    sum += m * vec4f(leaving(b, side * sqrt(max(1.0 - m * m, 0.0)) - d * m, m), 1.0);
+  }
+  return sum.rgb / max(sum.w, 1e-30);
 }
 
 @compute @workgroup_size(8, 8)
@@ -92,7 +108,8 @@ fn body_trace(@builtin(global_invocation_id) id: vec3u) {
     let away = cross(b.dir, m) / max(sin_t, 1e-30);   // across the ray, away from the centre
     let side = normalize(select(away * cos_t - b.dir * sin_t, vec3f(1.0, 0.0, 0.0), sin_t == 0.0));
     let normal = normalize(side * sqrt(max(1.0 - mu * mu, 0.0)) - d * mu);
-    light += through * c * leaving(b, normal, mu);
+    if (inside < EDGE_PX) { light += through * c * edge(b, side, d, inside, pixel); }
+    else { light += through * c * leaving(b, normal, mu); }
     if (dist == 0.0) { dist = b.power / (b.dist * ct + half); }
     through *= 1.0 - c;
   }
