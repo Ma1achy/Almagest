@@ -218,14 +218,14 @@ fn star_local(p: vec3f, fp: f32, world: vec3f) -> Light {
       lay = textureSampleLevel(t_star_layers, s_star, uv, i32(stellar_sys), 0.0);
     }
   }
-  // Young stars near the eye are drawn one by one (subsystems/near-groups.ts); the field keeps the rest.
-  let reach = clips[stellar_sys].near[0].z;
+  // The disc's stars near the eye are drawn one by one (subsystems/near-groups.ts); the field keeps the rest.
+  let reach = clips[stellar_sys].shape.w;
   if (reach > 0.0) {
     let d = length(world - camera_eye_world_3d(obs)) * reach;
     if (d < 1.0) {
-      let i = min(u32(d * 15.0), 14u);
-      let keep = mix(clips[stellar_sys].near[i], clips[stellar_sys].near[i + 1u], d * 15.0 - f32(i));
-      surf = vec4f(surf.x, surf.yz * keep.xy, surf.w);
+      let x = sqrt(d) * 15.0;
+      let i = min(u32(x), 14u);
+      surf *= mix(clips[stellar_sys].near[i], clips[stellar_sys].near[i + 1u], x - f32(i));
     }
   }
   return stellar_emissivity(p, fp, fp, surf, lay);

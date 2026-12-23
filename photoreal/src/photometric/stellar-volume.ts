@@ -5,7 +5,7 @@ import { middleDepth, lightByAge, shapeOf } from './physics/stellar-ages';
 import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from './subsystems/galaxy-field';
 
 // DustClip ends with five header vectors, 256 arm rows, two halo vectors and
-// the light near stars leave to the field (subsystems/near-groups.ts; none by default).
+// the light near stars leave to the field (subsystems/near-groups.ts; none by default, 1 / their reach in slot 15).
 export const NEAR_ROWS = 16;
 export const STELLAR_PATTERN_FLOATS = 20 + 256 * 12 + 8 + 4 * NEAR_ROWS;
 

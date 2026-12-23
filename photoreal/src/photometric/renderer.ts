@@ -1,5 +1,5 @@
 import { ClusterFrame, detectionLimit } from './subsystems/cluster-frame';
-import { NEAR_CAP, NearGroups } from './subsystems/near-groups';
+import { NEAR_CAP, NearGroups, pictureLimit } from './subsystems/near-groups';
 import { PopulationWeights } from './scene/stellar-partition';
 import { FIELD_CAP, StellarField, projectedFraction } from './scene/stellar-footprint';
 import { exposureLimits, meterResponse, shutter } from './observe/exposure';
@@ -1581,11 +1581,16 @@ export class RenderResources {
       fieldWaves.reduce((m, um, c) => m + (um < SKY_MODEL_UM[0] || um > SKY_MODEL_UM[1] ? 1 << c : 0), 0);
     this.device.queue.writeBuffer(this.skyExtraBuf, 0, lensSky.extraUniformF32);
 
-    // Points of the near young groups come before the march's uniforms: it leaves their light out.
+    this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
+    // The stars drawn one by one come before the march's uniforms: it leaves their light out.
     const points = !!this.currentData && !fixture && !(obs.presentMode === 1 && obs.shaderDebugMode);
-    if (points) this.nearGroups.update(cameraEye(camera), !this.deferOptics);
+    if (points) {
+      const r = cameraRotationMatrix(camera), co = this.camOpticsF32;
+      this.nearGroups.update({ eye: cameraEye(camera), ahead: [-r[6]!, -r[7]!, -r[8]!], half: Math.atan(.5 * Math.hypot(camera.width, camera.height) / cameraFocalPx(camera)),
+        limit: pictureLimit(grid.solidAngleArcsec2, detectionLimit(co, Math.max(4, co[1]! ** 2 / grid.solidAngleArcsec2))) }, !this.deferOptics);
+    }
     else this.nearGroups.pending = false;
-    this.dustVolume.near = this.nearGroups.keep;
+    if (this.nearGroups.keep) this.dustVolume.near = this.nearGroups.keep;
     this.dustVolume.nearReach = points ? this.nearGroups.inverseReach : 0;
     if (fixture) {
       // Fixture coordinates are literal. Never inherit the active galaxy's
@@ -1656,7 +1661,6 @@ export class RenderResources {
     f32.set(lensSky.skyCfg, 56);
 
     const dbgMode = obs.presentMode === 1 ? (obs.shaderDebugMode ?? 0) : 0;
-    this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
     if (this.clusters.sources.length) {
       const co = this.camOpticsF32;
       const beam = Math.max(4, co[1]! ** 2 / grid.solidAngleArcsec2);
@@ -2165,7 +2169,7 @@ export class RenderResources {
     // One galaxy in its own frame: its young groups are drawn themselves.
     const own = USE_GAS_FIELD && !!data.structureCtx.young && (data.galaxies?.length ?? 1) === 1;
     this.nearGroups.destroy();
-    this.nearGroups = new NearGroups(own ? data.structureCtx : undefined);
+    this.nearGroups = new NearGroups(own ? data.structureCtx : undefined, data.splats, data.count);
     this.clusters = new ClusterFrame(data.splats, data.structureCtx, own);
     const totalSlots = macroAndLodSlots + baseCount + this.currentDynamicCap + this.clusters.members.capacity;
     this.ensureSplatBuffers(totalSlots + (USE_GAS_FIELD ? FIELD_CAP + NEAR_CAP : 0));

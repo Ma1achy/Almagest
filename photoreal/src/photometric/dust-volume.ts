@@ -868,7 +868,7 @@ export class DustVolume {
     }
     u.set(this.pattern, 28);
     u.set(this.near, u.length - this.near.length);
-    u[u.length - this.near.length + 2] = this.nearReach;
+    u[28 + 15] = this.nearReach;
     this.enabled = u[25] === 1;
     const systems=this.pendingScene?.galaxies.filter(g=>g.ctx.gas).slice(0,4)??[];
     this.starCount=Math.max(1,systems.length);
