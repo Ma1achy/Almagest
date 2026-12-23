@@ -10,7 +10,7 @@ import { gamerNoise, gamerResolve } from '../dust/gamer';
 import type { GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
 /** Periods in kpc. Shear narrows them across the pattern by about 2.6, so the last one meets the turbulent field. */
-export const STRUCTURE_PERIODS = [8, 4, 2, 1] as const;
+export const STRUCTURE_PERIODS = [8, 4, 2, 1, .5] as const;
 /**
  * Mean strain of structure that forms round and is sheared for one epicycle:
  * half of q Omega (2 pi / kappa), which is pi / sqrt 2 in a flat rotation curve
@@ -36,11 +36,11 @@ export const LOG_SIGMA = { HI: .4, H2: .65 } as const;
 /**
  * Scatter of a Milky Way arm about its log spiral, 1 sigma normal to the
  * arm: 336 + 36 (R - 8.15) pc (Reid+2019 arXiv:1910.03357, from masers of
- * young massive stars). Share ARM_CORE of it is the local thickness of the
- * lane, 95 pc at the Sun; the rest is the wander of its centre.
+ * young massive stars). Half of it is taken as the local thickness of the
+ * lane, 170 pc at the Sun, the rest as the wander of its centre (assumed).
  */
 export const armScatter = (r: number) => Math.max(.04, .336 + .036 * (r - 8.15));
-const ARM_CORE = .283;
+const ARM_CORE = .5;
 export const laneWidth = (r: number) => ARM_CORE * armScatter(r);
 export const wanderWidth = (r: number) => Math.sqrt(1 - ARM_CORE ** 2) * armScatter(r);
 
@@ -77,3 +77,70 @@ export function structureAt(s: DiscStructure, r: number, phi: number, cell: numb
 }
 /** Lognormal of unit mean: a place the field fades out of keeps its ring's mean, not the median. */
 export const patchGain = (sigma: number, log: number, gate: number) => Math.exp(sigma * log - .5 * (sigma * gate) ** 2);
+
+/**
+ * Superbubble holes. Size counts fall as N(D) dD ~ D^-2.6 in the Milky Way
+ * (Ehlerova & Palous 2013 arXiv:1301.4003) and D^-2.7 +- 0.6 in the SMC
+ * (Staveley-Smith+1997; -2.8 +- 0.4 expected from the H II regions, Oey &
+ * Clarke 1997), so each octave of size covers nearly the same share of the
+ * disc. Shells cover 0.4 of the outer Milky Way's disc (lower limit, Ehlerova
+ * & Palous 2005 astro-ph/0503443). The cover grows with the square root of
+ * the star formation rate: more bubbles, in gas of higher pressure (assumed).
+ */
+export const HOLE_SIZES = [1, .5, .25] as const;       // kpc, middle of an octave of diameters
+export const HOLE_CELL = 1.5;                          // lattice cell over the diameter
+/** Share of a full lattice's area inside its holes: pi / 4 <x^2> / HOLE_CELL^2, x log-uniform over the octave. */
+export const HOLE_FULL = Math.PI / 4 * (2 - .5) / (2 * Math.LN2) / HOLE_CELL ** 2;
+const HOLE_COVER = .4;
+/** Occupied share of the lattice cells at the solar star formation rate. */
+export const HOLE_SUN = (1 - (1 - HOLE_COVER) ** (1 / HOLE_SIZES.length)) / HOLE_FULL;
+/** Star formation at the Sun, Msun / pc^2 / Gyr: the model's own molecular column over its depletion time. */
+const SFR_SUN = 2.8;
+/** Largest diameter over the layer's height sigma / nu_z: a bubble that breaks out of the layer stops growing. Assumed; supergiant shells of the LMC are near 1 kpc. */
+const HOLE_REACH = 6;
+/** Strain of a hole's shear over its life, about half an epicycle on average. Assumed. */
+export const HOLE_TWIST = STRUCTURE_TWIST / 2;
+/** Share of the gas swept out of a hole: from a third in old, refilling ones to nearly all of it in young ones. Assumed. */
+export const HOLE_DEPTH = [.3, .95] as const;
+/** Height of the layer over a hole's diameter at which it takes all of a column: smaller holes sit inside the layer. */
+const HOLE_THROUGH = 4 / HOLE_REACH;
+export interface HoleSetting { share: number; reach: number }
+export const holeSetting = (sfr: number, height: number): HoleSetting => ({ share: Math.min(.9, HOLE_SUN * Math.sqrt(sfr / SFR_SUN)), reach: HOLE_REACH * height });
+
+const hash = (x: number, y: number, k: number) => {
+  let h = (Math.imul(x, 0x8da6b343) + Math.imul(y, 0xd8163841) + Math.imul(k, 0xcb1ab31f)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+};
+const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** Gas left by the holes at a place, mean 1: swept inside, piled up on the rim. `local` scales the share of filled cells. */
+export function holesAt(s: DiscStructure, h: HoleSetting, r: number, phi: number, cell: number, local: number, gate: number) {
+  const angle = phi + s.twist * (HOLE_TWIST / STRUCTURE_TWIST) * Math.log(r), X = r * Math.cos(angle), Y = r * Math.sin(angle);
+  let gain = 1;
+  for (const [k, size] of HOLE_SIZES.entries()) {
+    const share = h.share * local * (1 - step(1, 2, size / h.reach)), w = 1 - step(.12, .25, cell / size);
+    if (!w || !share) continue;
+    const c = HOLE_CELL * size, x = X / c + s.offset[0] + 7 * k, y = Y / c + s.offset[1] + 13 * k, i = Math.floor(x), j = Math.floor(y);
+    // Ragged edges: the distance is bent by noise of half the hole's size.
+    const bend = Math.exp(1.2 * gamerNoise(2 * x * HOLE_CELL, 2 * y * HOLE_CELL, k + 40.5));
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const u = hash(i + a, j + b, 3 * k + 1), v = hash(i + a, j + b, 3 * k + 2);
+      const full = step(0, .15, share - (u >>> 16) / 65536);
+      if (!full) continue;
+      const x2 = 2 ** ((u & 65535) / 65536 - .5), radius = .5 / HOLE_CELL * x2, open = Math.min(1, size * x2 / (HOLE_THROUGH * h.reach));
+      const d = Math.hypot(x - i - a - (v >>> 16) / 65536, y - j - b - (v & 65535) / 65536) / radius * bend;
+      if (d > 1.5) continue;
+      // A rim from 1 to 1.4 radii, thickest at 1.1, holds what left the inside (its integral over area is matched).
+      const inside = 1 - step(.4, 1.1, d), rim = step(.8, 1.1, d) * (1 - step(1.1, 1.5, d));
+      gain *= 1 + full * w * open * (HOLE_DEPTH[0] + (HOLE_DEPTH[1] - HOLE_DEPTH[0]) * (((u ^ v) >>> 8) & 255) / 255) * gate * (HOLE_RIM * rim - inside);
+    }
+  }
+  return gain;
+}
+const HOLE_RIM = (() => {
+  let inside = 0, rim = 0;
+  for (let d = .0005; d < 1.5; d += .001) { inside += d * (1 - step(.4, 1.1, d)); rim += d * step(.8, 1.1, d) * (1 - step(1.1, 1.5, d)); }
+  return inside / rim;
+})();

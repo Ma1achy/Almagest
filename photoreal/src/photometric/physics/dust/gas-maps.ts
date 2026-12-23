@@ -6,14 +6,14 @@
 // nuclear ring to the outer disc.
 import { params as p } from '../data/params';
 import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas } from '../gas/gas-field';
-import { STRUCTURE_TWIST } from '../gas/disc-structure';
+import { HOLE_TWIST, STRUCTURE_TWIST } from '../gas/disc-structure';
 import { KAPPA_D } from '../gas/metallicity';
 import { MSUN, M_H, PC, TAU_V_PER_H } from '../spectrum/domain';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
 import { cloudComponents, type Complex } from '../../subsystems/local-ism';
 import { namedClouds } from './named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../gas/vertical';
-import { evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
 export const GAS_MAP_R = 512;
 export const GAS_MAP_PHI = 512;
@@ -151,18 +151,15 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     const lo = rMinKpc * Math.exp(lnSpan * i / nR) / k, hi = rMinKpc * Math.exp(lnSpan * (i + 1) / nR) / k;
     return Math.PI * (hi * hi - lo * lo);
   };
-  // Rows are stored in a wound frame: azimuth minus the mean of the arm
-  // phase and the winding of the patches (disc-structure.ts) at that radius
-  // (linear between GAS_TABLE knots), so bilinear interpolation between rows
-  // follows both instead of combing them into beads.
+  // Rows are stored in a wound frame: azimuth minus the mean winding of the
+  // patches and holes (disc-structure.ts) at that radius (linear between
+  // GAS_TABLE knots), so bilinear interpolation between rows follows them
+  // instead of combing them into beads. The arms wind faster, but their
+  // lanes are several rows' shift wide in azimuth.
   const shift = new Float64Array(GAS_TABLE);
-  let arm = 0;
   for (let row = 0; row < GAS_TABLE; row++) {
-    const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE) / k;
-    const a = ctx.armsEff ? spiralArmAngleAtR(ctx, 0, r, evalSpiralKinematics(ctx, r).dustPhaseRad) : 0;
-    const patches = -ctx.winding * STRUCTURE_TWIST * Math.log(r * k);
-    arm = row ? a - 2 * Math.PI * Math.round((a - arm) / (2 * Math.PI)) : a;
-    shift[row] = ctx.armsEff ? (arm + patches) / 2 : patches;
+    const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE);
+    shift[row] = -ctx.winding * (STRUCTURE_TWIST + HOLE_TWIST) / 2 * Math.log(r);
   }
   const shiftAt = (u: number) => {
     const x = Math.min(Math.max(u * GAS_TABLE - .5, 0), GAS_TABLE - 1);
