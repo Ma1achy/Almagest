@@ -6,8 +6,8 @@ const sc=process.env.SC??'milky_way';const s=generateProceduralSplats({...findSc
 const L=c.hii!.clusters;console.log(sc,L.length);
 const look=(from:number[],to:number[],up=[0,0,1])=>{const f=to.map((x,i)=>x-from[i]!),n=Math.hypot(...f);for(let i=0;i<3;i++)f[i]!/=n;const a=up.reduce((q,x,i)=>q+x*f[i]!,0),u=up.map((x,i)=>x-a*f[i]!),m=Math.hypot(...u);for(let i=0;i<3;i++)u[i]!/=m;
  const r=[u[1]!*f[2]!-u[2]!*f[1]!,u[2]!*f[0]!-u[0]!*f[2]!,u[0]!*f[1]!-u[1]!*f[0]!];return mat3ToQuat(new Float32Array([...r,...u.map(x=>-x),...f.map(x=>-x)]));};
-const hc=await import(P+'volume/hii-clusters') as any,Fr=await import(P+'physics/nebular/front') as any,{sceneDust}=await import(P+'physics/gas/birthplace') as any,{dustField}=await import(P+'physics/dust/field') as any;
-const dd=sceneDust(c),turn=(dd as any).turn,mean=hc.discMean(c,c.gas!),field=(p:any,w:number)=>dustField(dd,null,p,w,turn);
+const hc=await import(P+'volume/hii-clusters') as any,Fr=await import(P+'physics/nebular/front') as any,{sceneDust,sceneField}=await import(P+'physics/gas/birthplace') as any,{dustField}=await import(P+'physics/dust/field') as any;
+const dd=sceneDust(c),turn=(dd as any).turn,mean=hc.discMean(c,c.gas!),field=sceneField(dd);
 const trueR=(x:any)=>{const b=hc.birthGas(x,pc,field,mean);return Fr.buildFrontMap({q:x.q,ageMyr:x.ageMyr,rMax:hc.frontReach(x),dustToGas:10**x.logZ},b.density,32,48).meanR;};
 // how dense the drawn field is where young clusters are
 const fv=(lo:number,hi:number)=>{const a=L.filter((x:any)=>x.ageMyr>=lo&&x.ageMyr<hi).map((x:any)=>field(x.centre,2/pc)).sort((x:number,y:number)=>x-y);return a.length?[.1,.25,.5,.75,.9].map(q=>a[Math.floor(q*a.length)].toFixed(2)).join('/')+' N'+a.length:'';};

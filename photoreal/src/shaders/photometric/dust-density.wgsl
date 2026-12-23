@@ -113,6 +113,7 @@ struct DustPhases {
   dig: f32,         // H-alpha of diffuse ionised gas
   young: f32,       // young-star weight per scene unit^3
   clumped: f32,     // clumped molecular dust, tau_V per scene unit (mean)
+  height: f32,      // above the warped midplane, scene units
 }
 
 fn dust_phases(p: vec3f) -> DustPhases {
@@ -143,6 +144,7 @@ fn dust_phases(p: vec3f) -> DustPhases {
   res.dig = aux.y * u_gas.clouds.y * u_gas.misc.w * edge * exp(-abs(dz) / hd) / (2.0 * hd);
   res.young = aux.z * g.x * edge;
   res.clumped = aux.w * layer.x * b;
+  res.height = dz;
   return res;
 }
 

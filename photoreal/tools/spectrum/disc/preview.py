@@ -60,7 +60,7 @@ def rho(x,y,z,fp):
         q+=1
     v=m3*np.exp(-d/lift)/(2*lift);n+=v
     if n<1e-5:return 0.
-    return (sm+(n-sm)*gamer(x,y,z,fp))*(.15+np.exp(-(r*k-8)/LIGHT))
+    return (sm+(n-sm)*gamer(x,y,z-zz,fp))*(.15+np.exp(-(r*k-8)/LIGHT))
 @njit(parallel=True)
 def go(W,H,half,inc,az):
     out=np.zeros((H,W),np.float32);ci,si=np.cos(inc),np.sin(inc);ca,sa=np.cos(az),np.sin(az);px=2*half/W/k;edge=ci<.2

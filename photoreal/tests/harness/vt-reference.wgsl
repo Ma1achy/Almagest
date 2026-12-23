@@ -122,7 +122,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     let cavity = ref_cavity(p);
     if (cavity == 0.0) { continue; }
     let wall = select(1e20, max(fp, radius * r_cfg[10].w), blend > 0.);
-    let pair = dust_pair(p, vec2f(fp, wall));
+    let pair = dust_pair(dust_point(p, ph.height), vec2f(fp, wall));
     let calm = ref_calm(p);
     var density = dot(ph.rho, ref_phase(pair.x, calm)) + ph.clumped * pair.x;
     if (blend > 0.0) {
@@ -158,7 +158,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     // Rays start at the Sun (sunRays); prims.ts measures the beam from SUN_POSITION when the cavity is on.
     let beam = select(1e20, tan(radians(2.0)) * distance(cen.xyz, o), r_cfg[9].w > 0.0);
     let coarse = max(fine, min(2.0 * smax, beam));
-    let pair = dust_pair(p, vec2f(fine, coarse));
+    let pair = dust_pair(dust_point(p, p.z - cen.z), vec2f(fine, coarse));
     let detail = pair.x / max(pair.y, 1e-3);
     local += cen.w / (6.283185307 * sprod) * exp(-0.5 * q) / sqrt(vv) * detail;
   }

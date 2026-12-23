@@ -1909,7 +1909,7 @@ fn ks_walk(tile_wg: u32, li: u32, sys: u32, node: u32, g: KsGeom, a: KsLight, b:
     let pl = o + d * tm;
     let gas = vt_gas_at(sys, node, pl, fpl, VtSlow(mix(a.slow.row, b.slow.row, u), mix(a.slow.halo, b.slow.halo, u)));
     vt_noise = ks_noise(fade, tm);
-    let phi = vt_noise_at(sys, pl, fpl, gas.k);
+    let phi = vt_noise_at(sys, pl, gas.up, fpl, gas.k);
     let kd = gas.k.x * phi.x + gas.k.y * phi.y + gas.k.z;
     var add = l_mix(a.star, b.star, u) + l_mix(a.fr, b.fr, u) * kd;
     vt_wisp = vt_ion_clumps(phi.x, 1000.0 * fpl / max(gas.dig, 1e-9));
@@ -2275,17 +2275,24 @@ fn ks_prim(
     var gas = 0.0;
     var near_t = select(1e30, hii_limit(ray, t), nh > 0u);
     var knot: KsLight;
-    let walk = KS_WALK && s_n == 1u && nh == 0u;
-    if (walk) { knot = ks_knot(s_sys.x, s_node.x, g, t, span_fp(ray, t)); }
+    // Regions take the plain step; the dust before, between and behind them takes the fine walk, as it does off them.
+    let walks = KS_WALK && s_n == 1u;
+    var gap = select(1e30, hii_ahead(t), nh > 0u);
+    var kept = false;
+    var seen = 0.0;
     while (t < t_end) {
       if (steps >= DV_MAX_STEPS) { break; }
       steps += 1u;
       let fp = span_fp(ray, t);
       let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
       var step_t = max(min(along * inv_dlen, min(vert, near_t)), fp * inv_dlen) * u_acc.cfg.y;
+      let walk = walks && gap > 0.0;
+      if (walk && !kept) { knot = ks_knot(s_sys.x, s_node.x, g, t, fp); kept = true; }
+      // Inside a region the dust is read as finely as the walk reads it.
+      if (nh > 0u && !walk) { step_t = max(step_t / ks_walk_n(seen * step_t, step_t * g.d_len / max(fp, 1e-30)), fp * inv_dlen); }
       if (walk) { step_t = ks_walk_step(step_t, select(u_acc.walk.w, min(u_acc.walk.w, 1.0), mhits.glows > 0u), t); }
       let plan = dv_plan(step_t, left);
-      let dt = min(plan, t_end - t);
+      let dt = min(min(plan, t_end - t), select(1e30, gap, gap > 0.0));
       left = plan - dt;
       while (hi < np && mhits.hit[hi].t < t + dt) {
         ks_screen(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
@@ -2299,6 +2306,7 @@ fn ks_prim(
         vert = m_sheet_step(s_sys.x, vt_to_local(s_sys.x, g.eye + g.dir * (t + dt)), vt_dir_to_local(s_sys.x, g.dir), 0.0);
         knot = next;
         t += dt;
+        if (nh > 0u) { gap = hii_ahead(t); near_t = hii_limit(ray, t); if (gap <= 1e-6 * t) { gap = 0.0; kept = false; } }
         continue;
       }
       let tm = t + g.jit_x * dt;
@@ -2313,6 +2321,9 @@ fn ks_prim(
       var near = HiiLight(l_zero(), 0.0, 1.0, l_zero());
       if (nh > 0u) {
         near = hii_step(ray, t, t + dt, kd);
+        gap = hii_ahead(t + dt);
+        kept = false;
+        seen = kd / clamp(vt_phi, 0.1, 10.0) * dust_on * g.d_len;
         near_t = hii_limit(ray, t + dt);
         kd = kd * near.keep + near.dust / max(step_w, 1e-30);
       }

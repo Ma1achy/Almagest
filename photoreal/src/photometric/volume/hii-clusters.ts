@@ -5,9 +5,8 @@
  * clusters. The Milky Way's brightest H II sources are such complexes, about
  * 60 pc across (Murray & Rahman 2010 [R]); each cluster gets its own front.
  */
-import { clump } from '../physics/gas/birthplace';
+import { clump, type SceneDust } from '../physics/gas/birthplace';
 import { random } from '../physics/gas/clouds';
-import type { DustFieldParams } from '../physics/dust/field';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { nebularLines, stromgrenLogU } from '../physics/gas/nebula';
 import { PC_CM } from '../physics/gas/ionisation';
@@ -180,7 +179,7 @@ const hardShare = (teff: number) => {
 /** usedQ: photons/s the mapped regions turn into lines. smoothQ: ionising light of clusters too faint for a nebula of their own; smoothUsed: what they turn into lines. diffuseQ: what the disc's thin gas turns into lines. massShare: the others' share of the young stars' mass. */
 export interface HiiPopulation { clusters: HiiCluster[]; q: number; smoothQ: number; smoothUsed: number; usedQ: number; diffuseQ: number; mass: number; massShare: number }
 /** Clusters bright enough for a nebula of their own. */
-export function hiiClusters(gas: AnalyticDiscGas, dust: DustFieldParams, donors: readonly ObRootDonor[]): HiiPopulation {
+export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[]): HiiPopulation {
   const seed = gas.frame.params.seed >>> 0, clusters: HiiCluster[] = [];
   const pc = 1 / (1000 * gas.kpcPerUnit);
   let q = 0, smoothQ = 0, smoothUsed = 0, leaked = 0, born = 0;
@@ -201,7 +200,8 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: DustFieldParams, donors:
       drawn += now;
       if (now < 1e-3 * HII_MIN_Q) continue;
       const nPeak = BIRTH_N * Math.exp(BIRTH_SIGMA * Math.min(2.5, Math.max(-2.5, normal(seed, i, 1))));
-      const place = clump(dust, seed, i, site, pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
+      const spot = clump(dust, seed, i, [site[0], site[1], site[2] - dust.plane(site[0], site[1])], pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
+      const place = [spot[0], spot[1], spot[2] + dust.plane(spot[0], spot[1])];
       const cloud = m / CLUMP_EFFICIENCY;
       here.push({ key: i, others: [], id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
         centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc,

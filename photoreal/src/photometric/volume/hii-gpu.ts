@@ -3,10 +3,8 @@
  * build of their front maps (hii-build.wgsl) into one atlas. A region gets a
  * map when it is big enough on screen; the biggest get the finest maps.
  */
-import { dustField } from '../physics/dust/field';
 import { TAU_PER_H } from '../physics/dust/gas-maps';
-import { sceneShear } from '../physics/dust/scene-shear';
-import { sceneDust } from '../physics/gas/birthplace';
+import { sceneDust, sceneField } from '../physics/gas/birthplace';
 import { HA_PER_PHOTON } from '../physics/gas/ionisation';
 import { shellVolume, spitzer, type GasDensity } from '../physics/nebular/front';
 import { readTile, STIR_N, stirTile } from '../physics/nebular/stir';
@@ -30,7 +28,7 @@ const CELLS = Math.ceil((1.5 * MAX_N + 4) / 32) * 32 * (MAX_N + 8) * 2;
 const JOB_BYTES = 256;
 
 export interface HiiScene { regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
-interface Region { c: HiiCluster; cloud: BirthCloud; stars: number; core: number; kept: number; system: number; rMax: number; spread: number; radius: number; pc: number; slot: Slot | null; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number; crafted: boolean }
+interface Region { c: HiiCluster; cloud: BirthCloud; stars: number; core: number; kept: number; system: number; /** Height of the disc's midplane there. */ plane: number; rMax: number; spread: number; radius: number; pc: number; slot: Slot | null; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number; crafted: boolean }
 interface Slot { x: number; y: number; n: number; region: Region | null }
 
 
@@ -43,10 +41,10 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
   const line = HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0);
   galaxies.forEach(({ ctx, kept }, system) => {
     if (!ctx.hii || !ctx.gas) return;
-    const pc = 1000 * ctx.gas.kpcPerUnit, dust = sceneDust(ctx), turn = sceneShear(ctx), mean = discMean(ctx, ctx.gas);
+    const pc = 1000 * ctx.gas.kpcPerUnit, dust = sceneDust(ctx), field = sceneField(dust), mean = discMean(ctx, ctx.gas);
     for (const c of ctx.hii.clusters) if (regions.length < VT_HII_MAX)
-      regions.push({ c, cloud: birthCloud(c, pc, (p, w) => dustField(dust, null, p, w, turn), mean, kept), stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, kept, system, rMax: frontReach(c), spread: sourceSpread(c, pc), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null,
-        gas: () => birthGas(c, pc, (p, w) => dustField(dust, null, p, w, turn), mean, kept).density, seed: ctx.params.seed >>> 0, crafted: ctx.params.craftedGas === true });
+      regions.push({ c, cloud: birthCloud(c, pc, field, mean, kept), stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, kept, system, plane: dust.plane(c.centre[0], c.centre[1]), rMax: frontReach(c), spread: sourceSpread(c, pc), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null,
+        gas: () => birthGas(c, pc, field, mean, kept).density, seed: ctx.params.seed >>> 0, crafted: ctx.params.craftedGas === true });
   });
   const rows = new Float32Array(4 * VT_HII_ROWS * regions.length);
   regions.forEach((r, i) => {
@@ -58,7 +56,7 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     // From afar one column through the field holds the complex's whole gas.
     rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, 0, 0, reach], o + 20);
     rows.set([0, 1, 1, 0, ...mixRow(r.c)], o + 24);
-    prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, e, r.system],
+    prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, r.plane, r.system],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
   });
   return { regions, prims, rows, firstRow };

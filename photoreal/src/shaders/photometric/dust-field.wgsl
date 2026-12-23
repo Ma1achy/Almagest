@@ -262,6 +262,12 @@ fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f {
   return phi;
 }
 
+// Where a galaxy-frame point sits in the pattern. The gas is made in its own
+// layer, so its height is taken above the warped midplane (gas map aux.x):
+// a change of warp then carries the disc's structure with it. A named cloud
+// takes the height above its own centre, which moves with the midplane too.
+fn dust_point(p: vec3f, height: f32) -> vec3f { return vec3f(p.xy, height); }
+
 fn dust_field(world: vec3f, footprint: f32) -> f32 {
   return dust_pair(world, vec2f(footprint)).x;
 }

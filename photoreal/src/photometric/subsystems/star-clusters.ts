@@ -396,7 +396,7 @@ export function emitStarClustersSubsystem(
         // Born in a dense clump and carried round with it. The stars leave as
         // the cloud is cleared (Corbelli+2017, M33), then drift
         // downstream and apart at their own velocity.
-        const born = birthplace(ctx, gas, dust!, i, clock.generation, r, phi);
+        const born = birthplace(gas, dust!, i, clock.generation, r, phi);
         const free = clock.ageMyr * smoothstep01(3, CLOUD_LIFE, clock.ageMyr);
         const turn = kin.driftPerUnitTime * (free / 20), ct = Math.cos(turn), st = Math.sin(turn);
         const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;

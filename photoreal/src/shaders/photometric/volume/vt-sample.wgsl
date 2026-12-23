@@ -675,7 +675,8 @@ fn vt_hii_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f
   let x = 0.5 * dot(ng, ng) / wide2;
   if (x > 8.0) { return; }
   // The field over the cloud, as up close, at a footprint that stands for its mean along the way through.
-  let phi = vt_dust_field(vt_sys_row, og + giant.xyz + q.centre + tg * dl, max(fp, 0.1 * giant.w));
+  let at = og + giant.xyz + q.centre + tg * dl;
+  let phi = vt_dust_field(vt_sys_row, dust_point(at, at.z - q.params.z), max(fp, 0.1 * giant.w));
   vt_hit_add(hits, tg, (1.0 - show) * cloud.z * giant.w * giant.w / wide2 * exp(-x) * phi);
 }
 
@@ -725,7 +726,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
       let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
       let fine = max(fp, 0.02 * s_big);
       let coarse = max(fine, min(2.0 * s_big, q.params.y));
-      let pair = dust_pair(pl, vec2f(fine, coarse));
+      let pair = dust_pair(dust_point(pl, pl.z - q.centre.z), vec2f(fine, coarse));
       let detail = pair.x / max(pair.y, 1e-3);
       let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
       vt_hit_add(hits, ts, col);
@@ -838,7 +839,7 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
   let h = hs.h;
   var phi = 1.0;
   if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-    phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
+    phi = mix(1.0, vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
   }
   let s0 = vt_sech2(d, h.x);
   let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi;
@@ -867,7 +868,8 @@ fn vt_slow(sys: u32, snode: u32, pl: vec3f, fpl: f32) -> VtSlow {
 // supplied. x = density the noise multiplies, y = the local layer (which it
 // divides by the noise at the wall's width), z = the rest; w = that width.
 // neb: before the gas's clumping (vt_ion_clumps); dig: the diffuse layer's height, which that needs.
-struct VtGas { k: vec4f, neb: vec2f, dig: f32 }
+// up: height above the warped midplane, where the pattern is read (dust_point).
+struct VtGas { k: vec4f, neb: vec2f, dig: f32, up: f32 }
 fn vt_gas_at(sys: u32, snode: u32, pl: vec3f, fpl: f32, slow: VtSlow) -> VtGas {
   let r0 = vt_sys_row + VT_SYS_COMP;
   let lw = vt_local_per_world(sys);
@@ -885,7 +887,8 @@ fn vt_gas_at(sys: u32, snode: u32, pl: vec3f, fpl: f32, slow: VtSlow) -> VtGas {
     let map = vt_gas_sample(2u * info.x, u, turns - floor(turns), lod);
     let aux = vt_gas_sample(2u * info.x + 1u, u, turns - floor(turns), lod);
     let edge = clamp((1.0 - u) * geom.z, 0.0, 1.0) * geo.y;
-    gd = VtGasDirect(map * edge, aux.w * edge, (pl.z - aux.x) / geo.x, aux.z * edge * geo.x * geo.x, aux.y * edge * geo.x * geo.x);
+    gd = VtGasDirect(map * edge, aux.w * edge, (pl.z - aux.x) / geo.x, aux.z * edge * geo.x * geo.x, aux.y * edge * geo.x * geo.x, 0.0);
+    gd.calm = VT_CALM * exp(-vt_tables[vt_sys_row + 14u].y * gd.young);
     hs = VtHeights(vec4f(max(slow.row.xyz, vec3f(1e-9)), vt_tables[vt_sys_row + 13u].w), vt_tables[vt_sys_row + 14u].x);
   } else {
     let gh = vt_gas_direct_with_heights(sys, pl, fpl);
@@ -893,20 +896,26 @@ fn vt_gas_at(sys: u32, snode: u32, pl: vec3f, fpl: f32, slow: VtSlow) -> VtGas {
     hs = gh.hs;
   }
   let h = hs.h;
-  var disc = ((gd.a.x + gd.clumped) * vt_sech2(gd.d, h.x) + gd.a.y * vt_sech2(gd.d, h.y) + gd.a.z * vt_sech2(gd.d, h.z) + gd.a.w * vt_expp(gd.d, h.w)) * lw;
+  // The calm share of each phase takes the noise's mean (vt_phase_phi): it joins the rest.
+  let noisy = vt_phase_phi(1.0, gd.calm) - vt_phase_phi(0.0, gd.calm);
+  let phases = vec4f(gd.a.x * vt_sech2(gd.d, h.x), gd.a.y * vt_sech2(gd.d, h.y), gd.a.z * vt_sech2(gd.d, h.z), gd.a.w * vt_expp(gd.d, h.w)) * lw;
+  var disc = dot(phases, noisy) + gd.clumped * vt_sech2(gd.d, h.x) * lw;
+  var calm = dot(phases, vec4f(1.0) - noisy);
   var sol = 0.0;
   var wall = 0.0;
   if (vt_prim_range(snode).y > 0u) {
     let cav = vt_cavity(snode, pl);
     disc *= (1.0 - cav.blend) * cav.f;
+    calm *= (1.0 - cav.blend) * cav.f;
     if (cav.blend > 0.0) {
       let lay = vt_solar_layer(cav, pl.z, h.w);
-      sol = (lay.x + lay.y + lay.z + lay.w) * cav.f * lw;
+      sol = dot(lay, noisy) * cav.f * lw;
+      calm += dot(lay, vec4f(1.0) - noisy) * cav.f * lw;
       wall = cav.wall;
     }
   }
   let l3 = lw * lw * lw;
-  return VtGas(vec4f(disc, sol, slow.halo, wall), vec2f(gd.young * vt_gauss(gd.d, h.x), gd.dig * vt_expp(gd.d, hs.dig)) * l3, hs.dig);
+  return VtGas(vec4f(disc, sol, slow.halo + calm, wall), vec2f(gd.young * vt_gauss(gd.d, h.x), gd.dig * vt_expp(gd.d, hs.dig)) * l3, hs.dig, gd.d);
 }
 fn vt_halo_at(sys: u32, snode: u32, pl: vec3f, fpl: f32) -> f32 {
   let lev = vt_level(fpl, sys);
@@ -922,8 +931,9 @@ fn vt_halo_at(sys: u32, snode: u32, pl: vec3f, fpl: f32) -> f32 {
   return c * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl);
 }
 // The noise's factor at a point, k from vt_gas_at: x for the dust it multiplies,
-// y for the local layer.
-fn vt_noise_at(sys: u32, pl: vec3f, fpl: f32, k: vec4f) -> vec2f {
+// y for the local layer; up: the point's height above the midplane.
+fn vt_noise_at(sys: u32, p: vec3f, up: f32, fpl: f32, k: vec4f) -> vec2f {
+  let pl = dust_point(p, up);
   if (vt_noise <= 0.0 || k.x + k.y <= 0.0) { return vec2f(1.0); }
   if (k.y <= 0.0) { return vec2f(mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise), 1.0); }
   vt_load(sys);
@@ -984,7 +994,7 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     let h = hs.h;
     var phi = 1.0;
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-      phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
+      phi = mix(1.0, vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
     let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi;
@@ -1052,7 +1062,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     var detail = 1.0;
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
       let fine = max(fpl, hii_fine);
-      let pair = dust_pair(pl, vec2f(fine, max(fine, select(hii_fp, cav.wall, cav.blend > 0.0))));
+      let pair = dust_pair(dust_point(pl, d), vec2f(fine, max(fine, select(hii_fp, cav.wall, cav.blend > 0.0))));
       phi = mix(1.0, pair.x, vt_noise);
       vt_phi = phi;
       vt_phi_wide = mix(1.0, pair.y, vt_noise);
@@ -1140,7 +1150,7 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       var phi = 1.0;
       var detail = 1.0;
       if ((mask & VT_GAMER) != 0u && (mask & VT_DUST) != 0u) {
-        let pair = dust_pair(pl, vec2f(fpl, max(fpl, cav.wall)));
+        let pair = dust_pair(dust_point(pl, d), vec2f(fpl, max(fpl, cav.wall)));
         phi = pair.x;
         detail = pair.x / max(1e-3, pair.y);
       }
@@ -1288,7 +1298,7 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
       if (kind == VT_PRIM_CLOUD) {
         let fine = max(fp, 0.02 * s_big);
         let coarse = max(fine, min(2.0 * s_big, q.params.y));
-        let pair = dust_pair(pl, vec2f(fine, coarse));
+        let pair = dust_pair(dust_point(pl, pl.z - q.centre.z), vec2f(fine, coarse));
         detail = pair.x / max(pair.y, 1e-3);
       }
       let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;

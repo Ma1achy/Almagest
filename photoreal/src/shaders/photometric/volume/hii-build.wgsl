@@ -54,12 +54,13 @@ fn hb_gas(d: vec3f, r: f32, width: f32) -> f32 {
   let gh = vt_gas_direct_with_heights(job.sys, pl, fpl);
   let g = gh.gd;
   let h = gh.hs.h;
-  let disc = (g.a.x + g.clumped) * vt_sech2(g.d, h.x) + g.a.y * vt_sech2(g.d, h.y) + g.a.z * vt_sech2(g.d, h.z) + g.a.w * vt_expp(g.d, h.w);
+  let disc = vec4f(g.a.x * vt_sech2(g.d, h.x), g.a.y * vt_sech2(g.d, h.y), g.a.z * vt_sech2(g.d, h.z), g.a.w * vt_expp(g.d, h.w));
   let o = (d * r - job.cloud) / job.sigma;
   let b = d * r - job.giant.xyz;
   let bb = dot(b, b);
   let clouds = job.peak * exp(-0.5 * min(dot(o, o), 80.0)) + job.giant_peak * max(exp(-4.5 * bb / (job.wide * job.wide)) - 0.011109, 0.0) / 0.988891;
-  return vt_dust_field(vt_sys_row, pl, fpl) * (disc / job.pc + clouds) / job.tau_h;
+  let phi = vt_dust_field(vt_sys_row, dust_point(pl, g.d), fpl);
+  return ((dot(disc, vt_phase_phi(phi, g.calm)) + g.clumped * vt_sech2(g.d, h.x) * phi) / job.pc + phi * clouds) / job.tau_h;
 }
 fn hb_edge(s: u32, steps: u32) -> f32 { return HB_RMIN * exp(f32(s) / f32(steps) * log(job.r_max / HB_RMIN)); }
 fn hb_outflow(x: f32) -> f32 {

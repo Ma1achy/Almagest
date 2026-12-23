@@ -256,6 +256,13 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
   return hii_n;
 }
 
+// How far (ray t) from t to the next region on this span; 0 inside one.
+fn hii_ahead(t: f32) -> f32 {
+  var gap = 1e30;
+  for (var i = 0u; i < hii_n; i++) { if (t < hii_at[i].t1) { gap = min(gap, max(hii_at[i].t0 - t, 0.0)); } }
+  return gap;
+}
+
 // Longest step (ray t) from t that still follows the fronts; also sets hii_fp and hii_fine for the next gas sample.
 fn hii_limit(ray: VtRay, t: f32) -> f32 {
   var best = 1e30;

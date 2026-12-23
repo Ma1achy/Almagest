@@ -14,7 +14,6 @@ import { stirTile, STIR_N } from '../../../src/photometric/physics/nebular/stir'
 import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../src/photometric/physics/nebular/crafted';
 import { buildCraftMap, type CraftMap } from '../../../src/photometric/physics/nebular/crafted-front';
 import { youngBodies, type YoungBodies } from '../../../src/photometric/physics/nebular/young';
-import type { ShearFn } from '../../../src/photometric/physics/dust/field';
 import { fastField } from './field';
 
 export type V3 = [number, number, number];
@@ -49,7 +48,7 @@ export function scene(seed?: number) {
   // Through the eye's cones with the extra hydrogen exposure, as the Signature look sees it.
   const obs = { ...st.obs, redshiftZ: 0, look: 'signature' as const, showAtRest: true, bandIds: process.env.HYDROGEN === '1' ? EYE_BANDS : EYE_HA_BANDS },
     // Clusters are born by this field, so the pictures use it too (docs/objects/crafted-gas.md, "Shear").
-    dust = sceneDust(ctx), field = fastField(dust, (dust as { turn?: ShearFn }).turn);
+    dust = sceneDust(ctx), field = fastField(dust);
   // The share of their gas the disc can give the clouds, as the renderer finds it.
   const { kept } = prepareGasMaps(gas, ctx, GAS_MAP_R, GAS_MAP_PHI, true);
   return { ctx, gas, pc, kept, field, mean: discMean(ctx, gas), seed: params.seed >>> 0, clusters: ctx.hii!.clusters,
