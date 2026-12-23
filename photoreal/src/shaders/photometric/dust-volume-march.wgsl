@@ -400,8 +400,8 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: Light, tm: f32, stars_inline: bool
 }
 
 fn m_glow_colour(tag: u32) -> Light {
-  if (tag == VT_GLOW_HII) { return l_nebula(0u) + l_nebula(1u) + l_nebula(2u); }
   if (tag == VT_GLOW_YOUNG) { return l_nebula(3u); }
+  if (tag >= VT_GLOW_HII) { return hii_lines(tag - VT_GLOW_HII, vec3f(1.0)); }
   return l_cluster(tag);
 }
 // Clusters' light between the last call and t1: a compact complex has a
@@ -412,7 +412,7 @@ fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32, wisp: f32) -> Light {
   for (var i = 0u; i < (*hits).glows; i++) {
     let g = (*hits).glow[i];
     let at = vt_gauss_cdf(t1 - g.t, 1.0 / g.rate);
-    if (at > g.at) { j += m_glow_colour(g.tag) * (g.val * (at - g.at) * select(1.0, wisp, g.tag == VT_GLOW_HII)); }
+    if (at > g.at) { j += m_glow_colour(g.tag) * (g.val * (at - g.at) * select(1.0, wisp, g.tag >= VT_GLOW_HII && g.tag != VT_GLOW_YOUNG)); }
     (*hits).glow[i].at = at;
   }
   return j;

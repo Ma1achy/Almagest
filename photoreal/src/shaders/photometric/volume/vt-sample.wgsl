@@ -573,10 +573,10 @@ struct VtMarchGlow { t: f32, rate: f32, val: f32, tag: u32, at: f32 }
 struct VtMarchHits { n: u32, hit: array<VtMarchHit, 16>, glows: u32, glow: array<VtMarchGlow, 16> }
 // Tags of a region's glow besides the catalogue's: its line light from afar, and its cluster's unresolved
 // stars, a Gaussian of sigma 1 pc (young clusters are 1-3 pc across, Portegies Zwart+2010).
-const VT_GLOW_HII: u32 = 0xFFFFFFFEu;
+const VT_GLOW_HII: u32 = 0x80000000u; // plus the region's first row
 const VT_GLOW_YOUNG: u32 = 0xFFFFFFFDu;
 const VT_YOUNG_PC: f32 = 1.0;
-// Regions share one colour per tag, so past this many the light goes to the nearest one held.
+// Past this many of a kind the light goes to the nearest one held.
 const VT_SHARED: u32 = 5u;
 
 fn vt_make_page_cache(page: VtNode) -> VtPageCache {
@@ -619,7 +619,8 @@ fn vt_glow_add(hits: ptr<function, VtMarchHits>, s: VtSpan, ts: f32, dd: f32, s2
   var count = 0u;
   var best = 1e30;
   for (var j = 0u; j < (*hits).glows; j++) {
-    if ((*hits).glow[j].tag != tag) { continue; }
+    let held = (*hits).glow[j].tag;
+    if (held != tag && (min(held, tag) < VT_GLOW_HII || max(held, tag) == VT_GLOW_YOUNG)) { continue; }
     count += 1u;
     let gap = abs((*hits).glow[j].t - ts);
     if (gap < best) { best = gap; at = j; }
@@ -658,7 +659,7 @@ fn vt_hii_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f
   let rl = g.x / q.params.y;
   let cell = vt_tables[row + 1u];
   let show = select(0.0, 1.0, cell.z > 0.0) * smoothstep(3.0, 6.0, rl / max(fp, 1e-30));
-  vt_glow_add(hits, s, ts, dd, 0.2 * rl * rl + soft, speed, (1.0 - show) * vt_tables[row + 3u].z * g.y * g.z * lw * lw, VT_GLOW_HII);
+  vt_glow_add(hits, s, ts, dd, 0.2 * rl * rl + soft, speed, (1.0 - show) * vt_tables[row + 3u].z * g.y * g.z * lw * lw, VT_GLOW_HII + row);
   let cloud = vt_tables[row + 5u];
   if (cloud.y <= 0.0 || show >= 1.0) { return; }
   let giant = vt_tables[row + 4u] / q.params.y;

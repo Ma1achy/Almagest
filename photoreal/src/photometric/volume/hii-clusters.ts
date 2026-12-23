@@ -9,7 +9,10 @@ import { clump } from '../physics/gas/birthplace';
 import { random } from '../physics/gas/clouds';
 import type { DustFieldParams } from '../physics/dust/field';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
-import { clusterQ, MSUN_PC3_PER_H, spitzer, type GasDensity } from '../physics/nebular/front';
+import { nebularLines, stromgrenLogU } from '../physics/gas/nebula';
+import { PC_CM } from '../physics/gas/ionisation';
+import { params as gasParams } from '../physics/data/params';
+import { clusterQ, ionisedDensity, MSUN_PC3_PER_H, spitzer, type GasDensity } from '../physics/nebular/front';
 import { verticalAt } from '../physics/gas/vertical';
 import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import type { ObRootDonor } from '../subsystems/star-clusters';
@@ -92,6 +95,45 @@ const escaping = (ageMyr: number) => 0.14 + 0.56 / (1 + (3.1 / Math.max(ageMyr, 
 /** ... and those it leaks to the diffuse gas around. */
 export const leakedPhotons = (c: { q: number; ageMyr: number }) => leftByDust(c.q) * escaping(c.ageMyr);
 
+/**
+ * A region's own [O III] and [N II] light over H-alpha, against the reference region behind the band tables (2 Myr, solar
+ * metals, log U of 1e50 photons/s in 10 cm^-3). Same photoionisation grid (Byler+2017), read at this region's age, metals
+ * and ionisation parameter U = Q / (4 pi R^2 n c): hot young stars close to dense gas are strong in [O III], old wide ones
+ * in [N II]. He I follows [O III] here and [S II] follows [N II] [A: same sense and similar range over the grid].
+ */
+export function lineMix(c: Pick<HiiCluster, 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others'>) {
+  const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr);
+  const u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * ionisedDensity(q, R) * 2.998e10));
+  const at = (log10U: number, ageMyr: number, logZ: number) => {
+    const l = nebularLines({ q: 1, log10U, oh: gasParams.solarOH + logZ, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3: 10 });
+    return [l.OIII5007 / l.Ha, l.NII6584 / l.Ha] as const;
+  };
+  // The grid has every kind of star; a small cluster lacks the hottest, whose photons above 35 eV make O++.
+  const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0);
+  const hot = Math.max(hottest(own, c.ageMyr), ...c.others.map(o => hottest(o.massMsun, o.ageMyr)));
+  const full = at(u, c.ageMyr, c.logZ), o3 = full[0] * Math.min(1, hardShare(starTeff(hot)) / hardShare(starTeff(hottest(1e4, c.ageMyr))));
+  // Gas not in O++ is in O+ and N+: the [N II] of the same grid where its [O III] is this low.
+  let low = u;
+  while (low > -4 && at(low, c.ageMyr, c.logZ)[0] > o3) low -= 0.05;
+  const n2 = at(low, c.ageMyr, c.logZ)[1], ref = at(stromgrenLogU(1e50, 10), 2, 0);
+  return { high: o3 / ref[0], low: n2 / ref[1], log10U: u, o3, n2, hot };
+}
+/** Mass of the hottest living star of a cluster, Msun: first of the ranks in starsOf, if it still lives. */
+const hottest = (massMsun: number, ageMyr: number) => Math.min(starMass(massMsun, 0), oldestMass(ageMyr));
+const starMass = (massMsun: number, k: number) => 8 * (massMsun / 100 / (k + 0.5)) ** (1 / 1.35);
+const oldestMass = (ageMyr: number) => 120 * (Math.max(ageMyr, 3) / 3) ** (-1 / 0.75);
+/** Effective temperature of a hydrogen-burning O star, K: 18 Msun 31.5 kK, 26 35.5, 37 41.5, 58 44.6 (Martins+2005 [recalled]). */
+const starTeff = (m: number) => {
+  const M = [8, 18, 26, 37, 58, 120], T = [21000, 31500, 35500, 41500, 44600, 48000], x = Math.min(120, Math.max(8, m));
+  const i = Math.min(4, Math.max(0, M.findIndex(v => v >= x) - 1));
+  return T[i]! + (T[i + 1]! - T[i]!) * Math.log(x / M[i]!) / Math.log(M[i + 1]! / M[i]!);
+};
+/** Photons above 35.1 eV (O+ to O++) over those above 13.6 eV, of a black body [D]. */
+const hardShare = (teff: number) => {
+  const n = (eV: number) => { const x = eV / (8.617e-5 * teff); return (x * x + 2 * x + 2) * Math.exp(-x); };
+  return n(35.1) / n(13.6);
+};
+
 /** usedQ: photons/s the mapped regions turn into lines. smoothQ: ionising light of clusters too faint for a nebula of their own. massShare: the others' share of the young stars' mass. */
 export interface HiiPopulation { clusters: HiiCluster[]; q: number; smoothQ: number; usedQ: number; mass: number; massShare: number }
 /** Clusters bright enough for a nebula of their own. */
@@ -152,11 +194,11 @@ const CLUSTER_STARS = 24;
  * share: part of the cluster's light in the stars listed.
  */
 function starsOf(c: Cluster, massMsun: number, seed: number) {
-  const above8 = massMsun / 100, dead = Math.min(120, 120 * (Math.max(c.ageMyr, 3) / 3) ** (-1 / 0.75));
+  const above8 = massMsun / 100, dead = oldestMass(c.ageMyr);
   const stars: { at: V3; light: number }[] = [];
   let sum = 0, total = 22.8 * above8;
   for (let k = 0; k < above8 + 0.5 && k < 4000; k++) {
-    const m = 8 * (above8 / (k + 0.5)) ** (1 / 1.35);
+    const m = starMass(massMsun, k);
     if (m > dead) continue;
     const light = Math.min(m, 120) ** 1.6;
     total += light;
