@@ -74,8 +74,17 @@ fn small_count(mu: f32, h: vec3u) -> f32 {
     return 0.;
   }
   var p = exp(-mu);
+  // Most dark pixels hold no more than three electrons.
+  if (left < p) { return 0.; }
+  left -= p; p *= mu;
+  if (left < p) { return 1.; }
+  left -= p; p *= mu*.5;
+  if (left < p) { return 2.; }
+  left -= p; p *= mu/3.;
+  if (left < p) { return 3.; }
+  left -= p; p *= mu*.25;
   let m2 = mu*mu;
-  for (var k=0.; k<40.; k+=4.) {
+  for (var k=4.; k<40.; k+=4.) {
     let p1 = p*mu/(k+1.);
     let p2 = p*m2/((k+1.)*(k+2.));
     let p3 = p2*mu/(k+3.);
@@ -91,63 +100,37 @@ fn small_count(mu: f32, h: vec3u) -> f32 {
   return 40.;
 }
 
-fn photon_count(mu: f32, h: vec3u) -> f32 {
-  if (!(mu >= 10.)) { return small_count(mu,h); }
-
-  // Hörmann's PTRS. Use a separate stream from the Box-Muller read noise.
-  let b = .931+2.53*sqrt(mu);
-  let a = -.059+.02483*b;
-  let squeeze = .9277-3.6224/(b-2.);
-  let inv_alpha = 1.1239+1.1328/(b-3.4);
-  var attempt = 0u;
-  loop {
-    let bits = pcg3d_sky(h.x,h.y,h.z+attempt);
-    attempt++;
-    let u = u32_to_u01(bits.x)-.5;
-    let v = u32_to_u01(bits.y);
-    let us = .5-abs(u);
-    if (us==0.) { continue; }
-    let k = floor((2.*a/us+b)*u+mu+.43);
-    if (us>=.07 && v<=squeeze) { return k; }
-    if (k<0. || (us<.013 && v>us)) { continue; }
-    if (v==0. || log(v*inv_alpha/(a/(us*us)+b)) <= log_poisson(k,mu)) { return k; }
-  }
+// Poisson counts of means from ten up at the quantile of a unit normal
+// (Cornish and Fisher). No rejection loop, and a count never jumps to
+// another draw when its mean changes slightly from one frame to the next.
+// Round the displacement before adding a large integer pedestal.
+fn poisson_quantile(mu: vec3f, z: vec3f) -> vec3f {
+  let s = sqrt(mu);
+  let k = s*z+(z*z-1.)/6.+(z-z*z*z)/(72.*s);
+  return max(vec3f(0),floor(mu)+floor(k+fract(mu)+.5));
 }
 
-// One proposal at a time so a band that rejects does not stall the
-// other bands of neighbouring pixels. A negative result means retry.
-fn ideal_proposal(mu: f32, bits: vec3u) -> f32 {
-  if (!(mu >= 10.)) { return small_count(mu,bits); }
-  let b = .931+2.53*sqrt(mu);
-  let a = -.059+.02483*b;
-  let u = u32_to_u01(bits.x)-.5;
-  // Never accept a distant proposal just because the ordinate was zero.
-  let v = max(u32_to_u01(bits.y),1./33554432.);
-  let us = .5-abs(u);
-  if (us==0.) { return -1.; }
-  // Round the displacement before adding a large integer pedestal.
-  let k = floor(mu)+floor((2.*a/us+b)*u+fract(mu)+.43);
-  if (us>=.07 && v<=.9277-3.6224/(b-2.)) { return k; }
-  if (k<0. || (us<.013 && v>us)) { return -1.; }
-  let inv_alpha = 1.1239+1.1328/(b-3.4);
-  return select(-1.,k,log(v*inv_alpha/(a/(us*us)+b)) <= log_poisson(k,mu));
+// `z` is a unit normal that shares no bits with h.z.
+fn photon_draw(mu: f32, h: vec3u, z: f32) -> f32 {
+  if (!(mu >= 10.)) { return small_count(mu,h); }
+  return poisson_quantile(vec3f(mu),vec3f(z)).x;
+}
+
+fn photon_count(mu: f32, h: vec3u) -> f32 {
+  return photon_draw(mu,h,normal_pair(h).x);
 }
 
 fn ideal_counts(mu: vec3f, key: vec2u, seed: u32) -> vec3f {
   var total = vec3f(0);
-  var band = 0u;
-  var attempt = 0u;
-  loop {
-    let bits = pcg3d_sky(key.x,key.y,(seed ^ (band*0x9e3779b9u))+attempt);
-    let k = ideal_proposal(mu[band],bits);
-    if (k>=0.) {
-      total[band] = k;
-      band++;
-      if (band==3u) { break; }
-      attempt = 0u;
-    } else {
-      attempt += 0x85ebca6bu;
-    }
+  if (any(mu >= vec3f(10))) {
+    // Two radii and two 16-bit angles make three independent normals.
+    let h = pcg3d_sky(key.x,key.y,seed);
+    let radius = sqrt(-2.*log(max(vec2f(u32_to_u01(h.x),u32_to_u01(h.y)),vec2f(5.96e-8))));
+    let angle = 6.283185307/65536.*(vec2f(vec2u(h.z & 0xffffu,h.z >> 16u))+.5);
+    total = poisson_quantile(max(mu,vec3f(1)),vec3f(radius.x*vec2f(cos(angle.x),sin(angle.x)),radius.y*cos(angle.y)));
+  }
+  for (var band=0u; band<3u; band++) {
+    if (!(mu[band] >= 10.)) { total[band] = small_count(mu[band],pcg3d_sky(key.x,key.y,seed ^ ((band+1u)*0x9e3779b9u))); }
   }
   return total;
 }

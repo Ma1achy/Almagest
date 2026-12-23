@@ -364,14 +364,12 @@ export class VtTwin {
     }
     return VT_NONE;
   }
-  fetchDust(n: number, pl: V3): { c0: V4; c1: V4; c2: V4 } {
+  fetchDust(n: number, pl: V3): number {
     const o = this.dustOwner(n);
-    if (o === VT_NONE) return { c0: [0, 0, 0, 0], c1: [0, 0, 0, 0], c2: [0, 1, 0, 0] };
+    if (o === VT_NONE) return 0;
     const uvw = this.uvw(this.nodeW(o, VtNodeWord.dust), o, pl, this.atlasDims(1), 18, 16, 6);
     u32v[0] = this.nodeW(o, VtNodeWord.scaleDust); const s = f32v[0]!;
-    const ju = this.row(this.sysRow + 14)[1];
-    const c1 = this.atlas(1, uvw);
-    return { c0: [0, 0, 0, 0], c1: [c1[0] * s, c1[1] * s, c1[2] * s * ju, c1[3] * s * ju], c2: this.atlas(2, uvw) };
+    return this.atlas(1, uvw)[0] * s;
   }
   fetchLight(n0: number, pl: V3): number[] {
     let n = n0, o = VT_NONE;
@@ -503,13 +501,11 @@ export class VtTwin {
       const up = this.parent(n);
       const w = this.level(n) === lv && up !== VT_NO_PARENT && lev < this.maxLevel(sys) ? 1 - (lev - lv) : 0;
       if (mask & (VT_DUST | VT_NEB)) {
-        let b = this.fetchDust(n, pl);
+        let haloC1 = this.fetchDust(n, pl);
         if (w > 0) {
-          const a = this.fetchDust(up, pl);
-          const m4 = (u: V4, v: V4) => u.map((q, i) => mix(q, v[i]!, w)) as V4;
-          b = { c0: m4(b.c0, a.c0), c1: m4(b.c1, a.c1), c2: m4(b.c2, a.c2) };
+          haloC1 = mix(haloC1, this.fetchDust(up, pl), w);
         }
-        const hs = this.heights(pl), gd = this.gasDirect(sys, pl, fpl), m = 1, d = gd.d;
+        const hs = this.heights(pl), gd = this.gasDirect(sys, pl, fpl), d = gd.d;
         const h = hs.h;
         const cav = this.cavity(s.node[k]!, pl);
         let phi = 1, detail = 1;
@@ -523,13 +519,12 @@ export class VtTwin {
           const layer = cav.blend > 0 ? VtTwin.solarLayer(cav, pl[2], hs.h[3]) : [0, 0, 0, 0];
           kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + (v * phi * (1 - cav.blend) + layer[i]! * detail) * cav.f * lw; });
           x.kappaClumped += gd.clumped * VtTwin.sech2(d, h[0]) * phi * (1 - cav.blend) * cav.f * lw;
-          x.kappaHalo += b.c1[1] * this.haloProfile(pl) * this.haloInside(pl) * lw;  // the halo is outside the disc ISM the cavity evacuates
+          x.kappaHalo += haloC1 * this.haloProfile(pl) * this.haloInside(pl) * lw;  // the halo is outside the disc ISM the cavity evacuates
         }
         if (mask & VT_NEB) {
           const l3 = lw ** 3;
           x.neb[0] += gd.young * VtTwin.gauss(d, h[0]) * l3;
-          x.neb[1] += gd.young * VtTwin.expp(d, hs.dig * m) * l3;
-          if (k === 0) { x.neb[2] = b.c2[3]; x.neb[3] = b.c2[2]; }
+          x.neb[1] += gd.young * VtTwin.expp(d, hs.dig) * l3;
         }
       }
       if ((mask & VT_LIGHT) && k === 0) {
@@ -636,7 +631,7 @@ export class VtTwin {
       const fpl = Math.max(ray.fp0 + ray.fpRate * tm, this.tree.frame.pix[1]) * lw;
       const n = this.locate(sys, s.node[k]!, pm, Math.floor(this.vtLevel(fpl, sys)));
       if (n === VT_NONE) continue;
-      const b = this.fetchDust(n, pm), gm = this.gasDirect(sys, pm, fpl);
+      const haloC1 = this.fetchDust(n, pm), gm = this.gasDirect(sys, pm, fpl);
       const da = this.gasDirect(sys, at(ta), fpl).d, db = this.gasDirect(sys, at(tb), fpl).d;
       const len = (tb - ta) * Math.hypot(...dl);
       const hs = this.heights(pm), h = hs.h;
@@ -664,7 +659,7 @@ export class VtTwin {
       col[2] += (gm.a[2] * f[2] * wm + lay[2]) * cav;
       const hc = this.haloChord(ol, dl), ha = Math.max(ta, hc[0]), hb = Math.min(tb, hc[1]);
       const hp = hb > ha ? (this.haloProfile(at(ha)) + 4 * this.haloProfile(at(0.5 * (ha + hb))) + this.haloProfile(at(hb))) * (hb - ha) / (tb - ta) : 0;
-      col[3] += (gm.a[3] * f[3] * wm + lay[3]) * cav + b.c1[1] * len * hp / 6;
+      col[3] += (gm.a[3] * f[3] * wm + lay[3]) * cav + haloC1 * len * hp / 6;
     }
     return col;
   }

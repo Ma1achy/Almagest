@@ -115,51 +115,44 @@ const GAMER_ROT = array<mat3x3f, 16>(
 const GAMER_LAC = array<f32, 16>(1.026422876, 0.975344016, 1.029972231, 0.971604736, 1.020229898, 1.009608518, 0.995778871, 0.972968732, 1.032569132, 0.973499101, 0.978477624, 0.997207780, 1.031029978, 0.977860153, 1.029337512, 1.002961750);
 // END GENERATED
 
-// C1: the affine part of the integer hash is separable. Advancing one
-// lattice cell adds 1664525 modulo 2^32, even across zero. The remaining
-// PCG mixing and corner accumulation order are identical to gamer.ts.
-fn gamer_mix(seed: vec3u) -> u32 {
-  var v = seed;
-  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-  v = v ^ (v >> vec3u(16u));
-  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-  return v.x ^ v.y ^ v.z;
+// The twelve edge gradients (h % 12) come in xy, xz and yz quartets with
+// the two low bits selecting the signs of the two nonzero components.
+// h % 12 = 4 * ((h >> 2) % 3) + (h & 3). For y = h >> 2 < 2^30 the product
+// y * 0x55555556 mod 2^32 is (y % 3) * 0x55555556 + 2 * (y / 3), which lies
+// in [0, 0x2AAAAAAA), [0x55555556, 0x80000000) or [0xAAAAAAAC, 0xD5555556)
+// for remainders 0, 1, 2: the same quartet as h % 12, without a modulo.
+fn gamer_project4(h: vec4u, dx: vec4f, dy: vec4f, dz: vec4f) -> vec4f {
+  let r = (h >> vec4u(2u)) * 0x55555556u;
+  let a = select(dx, dy, r >= vec4u(0x80000000u));
+  let b = select(dz, dy, r < vec4u(0x40000000u));
+  return select(a, -a, (h & vec4u(1u)) != vec4u(0u)) + select(b, -b, (h & vec4u(2u)) != vec4u(0u));
 }
 
-// The twelve edge gradients come in xy, xz and yz quartets with the
-// two low bits selecting the signs of the two nonzero components.
-fn gamer_gradient(g: u32, d: vec3f) -> f32 {
-  let a = select(d.x, d.y, g >= 8u);
-  let b = select(d.z, d.y, g < 4u);
-  return select(a, -a, (g & 1u) != 0u) + select(b, -b, (g & 2u) != 0u);
-}
-
-// For y = h >> 2 the fractional product is (y % 3)/3 plus
-// y / (3 * 2^31), strictly below the next classification boundary.
-const GAMER_MUL = false;
-fn gamer_project(h: u32, d: vec3f) -> f32 {
-  if (!GAMER_MUL) { return gamer_gradient(h % 12u, d); }
-  let r = (h >> 2u) * 0x55555556u;
-  let a = select(d.x, d.y, r >= 0x80000000u);
-  let b = select(d.z, d.y, r < 0x40000000u);
-  return select(a, -a, (h & 1u) != 0u) + select(b, -b, (h & 2u) != 0u);
-}
-
+// Vectorised 2-round triple32 lattice hash + 12 edge gradients, quintic fade.
 fn gamer_noise(p: vec3f) -> f32 {
   let cell = floor(p);
+  let ic = vec3u(vec3i(cell));
   let f = p - cell;
   let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-  let lo = vec3u(vec3i(cell)) * 1664525u + 1013904223u;
-  let hi = lo + vec3u(1664525u);
-  var n = 0.0;
-  for (var c = 0u; c < 8u; c++) {
-    let corner = (vec3u(c) & vec3u(1u, 2u, 4u)) != vec3u(0u);
-    let g = gamer_mix(select(lo, hi, corner));
-    let w = select(1.0 - u, u, corner);
-    let d = f - select(vec3f(0.0), vec3f(1.0), corner);
-    n += w.x * w.y * w.z * gamer_project(g, d);
-  }
-  return n;
+  const PX: u32 = 0x8da6b343u;
+  const PY: u32 = 0xd8163841u;
+  const PZ: u32 = 0xcb1ab31fu;
+  let base = ic.x * PX + ic.y * PY + ic.z * PZ;
+  var lo = base + vec4u(0u, PX, PY, PX + PY);
+  var hi = lo + vec4u(PZ);
+  lo = (lo ^ (lo >> vec4u(16u))) * 0x7feb352du;
+  hi = (hi ^ (hi >> vec4u(16u))) * 0x7feb352du;
+  lo = (lo ^ (lo >> vec4u(15u))) * 0x846ca68bu;
+  hi = (hi ^ (hi >> vec4u(15u))) * 0x846ca68bu;
+  lo = lo ^ (lo >> vec4u(16u));
+  hi = hi ^ (hi >> vec4u(16u));
+  let dx = vec4f(f.x, f.x - 1.0, f.x, f.x - 1.0);
+  let dy = vec4f(f.y, f.y, f.y - 1.0, f.y - 1.0);
+  let p0 = gamer_project4(lo, dx, dy, vec4f(f.z));
+  let p1 = gamer_project4(hi, dx, dy, vec4f(f.z - 1.0));
+  let z = mix(p0, p1, u.z);
+  let y = mix(z.xy, z.zw, u.y);
+  return mix(y.x, y.y, u.x);
 }
 
 // Resolution weight of an octave (gamer.ts gamerResolve).

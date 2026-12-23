@@ -4,10 +4,10 @@
  * along the camera's 3D velocity vector and transfers raw Float32Array buffers zero-copy (`Transferable`).
  */
 
-import { StellarField, type StellarCones, type StellarPackets } from './scene/stellar-footprint';
+import { StellarField, type StellarCones, type StellarPackets, type StellarRefill } from './scene/stellar-footprint';
 import type { CameraState } from '../rosse-core/camera';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
-import { CameraStarfieldRefiner, type PrefetchedStarfieldCell } from './subsystems/camera-starfield';
+import { CameraStarfieldRefiner, HELD_CELLS, type PrefetchedStarfieldCell } from './subsystems/camera-starfield';
 
 export type LodWorkerRequest =
   | {
@@ -24,6 +24,12 @@ export type LodWorkerRequest =
       reserved: number;
     }
   | {
+      type: 'stellarRefill';
+      modelKey: string;
+      wants: StellarRefill[];
+      reserved: number;
+    }
+  | {
       type: 'setContext';
       modelKey: string;
       ctx: GalaxyStructureContext;
@@ -33,8 +39,10 @@ export type LodWorkerRequest =
       type: 'prefetch';
       modelKey: string;
       poses: CameraState[];
-      knownKeys: number[];
       maxNewCells?: number;
+      /** This worker's share of the lattice: cells whose index sum is `shard` modulo `shards`. */
+      shard?: number;
+      shards?: number;
     };
 
 export interface LodWorkerResponse {
@@ -46,6 +54,10 @@ export interface LodWorkerResponse {
 
 let trackYoungAnchors = false;
 let workerRefiner = new CameraStarfieldRefiner();
+const field = new StellarField();
+// Cells the renderer should still hold, oldest first. Forget them before
+// it can, or it would have to make them itself.
+const sent = new Set<number>();
 let stellar: { modelKey: string; data: StellarPackets } | undefined;
 
 self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
@@ -57,15 +69,16 @@ self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
     return;
   }
 
-  if (msg.type === 'stellarCones') {
+  if (msg.type === 'stellarCones' || msg.type === 'stellarRefill') {
     if (stellar?.modelKey !== msg.modelKey) {
       // Acknowledge so the scheduler can issue another request.
       self.postMessage({ type: 'prefetchedCells', modelKey: msg.modelKey, entries: [] } satisfies LodWorkerResponse);
       return;
     }
-    const field = new StellarField().prefetch(stellar.data, msg.camera, msg.reserved);
-    const response: LodWorkerResponse = { type: 'prefetchedCells', modelKey: msg.modelKey, entries: [], field };
-    self.postMessage(response, { transfer: field.cones.flatMap(c => [c.records.buffer]) });
+    const lists = msg.type === 'stellarCones' ? field.prefetch(stellar.data, msg.camera, msg.reserved)
+      : field.refill(stellar.data, msg.wants, msg.reserved);
+    const response: LodWorkerResponse = { type: 'prefetchedCells', modelKey: msg.modelKey, entries: [], field: lists };
+    self.postMessage(response, { transfer: lists.cones.flatMap(c => c.blocks ? [c.records.buffer, c.blocks.buffer] : [c.records.buffer]) });
     return;
   }
 
@@ -75,6 +88,7 @@ self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
       trackYoungAnchors = requested;
       workerRefiner = new CameraStarfieldRefiner(trackYoungAnchors);
     }
+    sent.clear();
     workerRefiner.setWorkerContext(msg.modelKey, msg.ctx);
     return;
   }
@@ -85,22 +99,32 @@ self.onmessage = (ev: MessageEvent<LodWorkerRequest>): void => {
       self.postMessage({ type: 'prefetchedCells', modelKey: msg.modelKey, entries: [] } satisfies LodWorkerResponse);
       return;
     }
-    const known = new Set<number>(msg.knownKeys);
     const entries = workerRefiner.generatePrefetchCellsForPoses(
       msg.poses,
-      known,
+      sent,
       msg.maxNewCells ?? 36,
+      msg.shard, msg.shards,
     );
+    for (const key of sent) {
+      if (sent.size <= .8 * HELD_CELLS / (msg.shards ?? 1)) break;
+      sent.delete(key);
+    }
     // Empty batches also acknowledge completion so the scheduler can issue another request.
     const resp: LodWorkerResponse = {
       type: 'prefetchedCells',
       modelKey: msg.modelKey,
       entries,
     };
-    const transfer = entries.flatMap(e => e.sourceAnchors ? [e.buffer, e.sourceAnchors] : [e.buffer]);
-    (self as unknown as { postMessage: (m: LodWorkerResponse, t: Transferable[]) => void }).postMessage(
-      resp,
-      transfer,
-    );
+    // One transfer for the batch: receiving hundreds of small buffers
+    // cost the renderer more than drawing with them.
+    const batch = new Uint8Array(entries.reduce((n, e) => n + e.buffer.byteLength, 0));
+    let offset = 0;
+    for (const e of entries) {
+      const bytes = e.buffer.byteLength;
+      batch.set(new Uint8Array(e.buffer), offset);
+      Object.assign(e, { buffer: batch.buffer, offset, bytes });
+      offset += bytes;
+    }
+    self.postMessage(resp, { transfer: [batch.buffer, ...entries.flatMap(e => e.sourceAnchors ? [e.sourceAnchors] : [])] });
   }
 };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SCENARIO_BY_ID } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { sunPose } from '../../src/photometric/milky-way';
 import { defaultCamera, toUnifiedPinholeCamera } from '../../src/rosse-core/camera';
 import { populationWeights } from '../../src/photometric/scene/stellar-partition';
 import { Word } from '../../src/photometric/types';
@@ -69,6 +70,51 @@ describe('young cluster members', () => {
     expect(fresh.activeCount).toBeGreaterThan(0);
     expect(fresh.sources.map(s => s.lum1e6LsunR)).not.toEqual(cold.sources.map(s => s.lum1e6LsunR));
     expect(warm.sources.map(s => s.lum1e6LsunR)).toEqual(fresh.sources.map(s => s.lum1e6LsunR));
+  });
+
+  it('reopens obscured sightlines when the detector goes deeper at the same eye', () => {
+    const g = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params);
+    const camera = {...defaultCamera(1280,860), ...sunPose(0,0,40)};
+    const update = (frame: ClusterFrame, electrons: number) => {
+      const co = new Float32Array(44);
+      co[17] = electrons;
+      co[21] = 1e6;
+      co[25] = co[27] = 1;
+      frame.update(camera, 7, detectionLimit(co,4), 4.73, 4, {co,area:6300});
+      return frame.sources.map(s => s.lum1e6LsunR);
+    };
+    const warm = new ClusterFrame(g.splats, g.structureCtx);
+    const shallow = update(warm, 1e3);
+    const deep = update(warm, 1e11);
+    const fresh = new ClusterFrame(g.splats, g.structureCtx);
+    expect(deep).toEqual(update(fresh, 1e11));
+    expect(warm.activeCount).toBe(fresh.activeCount);
+    expect(deep).not.toEqual(shallow);
+    expect(update(warm, 1e3)).toEqual(shallow);
+  });
+
+  it('keeps the same global share when invisible clusters compete for capacity', () => {
+    const params = SCENARIO_BY_ID.get('milky_way')!.params;
+    const g = generateProceduralSplats(params);
+    const camera = {...defaultCamera(3024,1890), ...sunPose(0,0,40)};
+    camera.flyPos = [1.24,0,.02];
+    const update = (frame: ClusterFrame, electrons: number) => {
+      const co = new Float32Array(44);
+      co[17] = electrons;
+      co[21] = 24;
+      co[25] = co[27] = 1;
+      frame.update(camera,params.seed,detectionLimit(co,4),4.95,4,{co,area:6311});
+      return frame.sources.map(s => s.lum1e6LsunR);
+    };
+    // An arbitrarily deep detector forces complete sightlines at this eye.
+    // In a fresh frame the finite detector may reject a first draw early.
+    const cached = new ClusterFrame(g.splats, g.structureCtx);
+    update(cached, 1e22);
+    const cold = new ClusterFrame(g.splats, g.structureCtx);
+    expect(update(cold,410)).toEqual(update(cached,410));
+    expect(cold.activeCount).toBe(cached.activeCount);
+    const demand = cold['beams'].reduce((sum, value) => sum + value, 0);
+    expect(demand).toBeGreaterThan(cold.members.capacity - cold.sources.length);
   });
 
   it('preserves each cluster budget independently of field-star normalization', () => {

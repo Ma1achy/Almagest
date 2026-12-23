@@ -90,17 +90,12 @@ export const GAMER_BANDS = 4;
 
 // ---------------------------------------------------------------- noise
 
-const G12 = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]] as const;
-
-/** Integer lattice hash (u32 arithmetic, identical to gamer_hash in WGSL). */
+/** Vectorised 2-round triple32 lattice hash (u32 arithmetic, identical to gamer_noise in WGSL). */
 export function gamerHash(x: number, y: number, z: number) {
-  let a = (Math.imul(x >>> 0, 1664525) + 1013904223) >>> 0;
-  let b = (Math.imul(y >>> 0, 1664525) + 1013904223) >>> 0;
-  let c = (Math.imul(z >>> 0, 1664525) + 1013904223) >>> 0;
-  a = (a + Math.imul(b, c)) >>> 0; b = (b + Math.imul(c, a)) >>> 0; c = (c + Math.imul(a, b)) >>> 0;
-  a = (a ^ (a >>> 16)) >>> 0; b = (b ^ (b >>> 16)) >>> 0; c = (c ^ (c >>> 16)) >>> 0;
-  a = (a + Math.imul(b, c)) >>> 0; b = (b + Math.imul(c, a)) >>> 0; c = (c + Math.imul(a, b)) >>> 0;
-  return (a ^ b ^ c) >>> 0;
+  let h = (Math.imul(x >>> 0, 0x8da6b343) + Math.imul(y >>> 0, 0xd8163841) + Math.imul(z >>> 0, 0xcb1ab31f)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
 }
 
 /** Gradient noise on the integer lattice, quintic fade, 12 edge gradients. Zero mean, rms GAMER_OCTAVE_RMS. */
@@ -113,8 +108,12 @@ export function gamerNoise(px: number, py: number, pz: number) {
   for (let c = 0; c < 8; c++) {
     const ox = c & 1, oy = (c >> 1) & 1, oz = (c >> 2) & 1;
     const w = (ox ? ux : 1 - ux) * (oy ? uy : 1 - uy) * (oz ? uz : 1 - uz);
-    const g = G12[gamerHash(ix + ox, iy + oy, iz + oz) % 12]!;
-    n += w * (g[0] * (fx - ox) + g[1] * (fy - oy) + g[2] * (fz - oz));
+    const h = gamerHash(ix + ox, iy + oy, iz + oz);
+    const r = Math.imul(h >>> 2, 0x55555556) >>> 0;
+    const dx = fx - ox, dy = fy - oy, dz = fz - oz;
+    const a = r >= 0x80000000 ? dy : dx;
+    const b = r < 0x40000000 ? dy : dz;
+    n += w * (((h & 1) ? -a : a) + ((h & 2) ? -b : b));
   }
   return n;
 }
@@ -272,7 +271,7 @@ const gridAt = (row: Float64Array, z: number) => {
 // One octave's noise density, symmetrised (gradient noise is odd), as a CDF on bins of OCT_DN.
 const OCT_DN = 0.002, OCT_MAX = 1.6, OCT_BINS = Math.round(2 * OCT_MAX / OCT_DN);
 let octaveCdf: Float64Array | null = null;
-function gamerOctaveCdf() {
+export function gamerOctaveCdf() {
   if (octaveCdf) return octaveCdf;
   const h = new Float64Array(OCT_BINS);
   let seed = 0x2545f491;
@@ -284,7 +283,8 @@ function gamerOctaveCdf() {
   }
   const c = new Float64Array(OCT_BINS + 1);
   for (let i = 0; i < OCT_BINS; i++) c[i + 1] = c[i]! + h[i]! / count;
-  return (octaveCdf = c);
+  octaveCdf = c;
+  return c;
 }
 const octaveCdfAt = (c: Float64Array, x: number) => {
   const y = (Math.min(OCT_MAX, Math.max(-OCT_MAX, x)) + OCT_MAX) / OCT_DN, i = Math.min(OCT_BINS - 1, Math.floor(y));
@@ -373,7 +373,7 @@ export function gamerTable(g: GamerParams, ratio = 2, band = 0): GamerTable {
   if (hit) return hit;
   const dk = `${g.nu}|${g.nuSmall}|${g.fBreak}|${ratio}|${band}`;
   let density = densityCache.get(dk);
-  if (!density) { density = gamerResolvedDensity(g, ratio, band); densityCache.set(dk, density); }
+  if (!density) { density = gamerResolvedDensity(g, ratio, band, LUT_N); densityCache.set(dk, density); }
   const rows = gamerRows(g);
   const mean = new Float64Array(rows.length);
   rows.forEach((row, j) => { let s = 0; const p = density![j]!; for (let i = 0; i < NG; i++) s += p[i]! * row[i]!; mean[j] = s * DG; });
