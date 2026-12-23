@@ -7,6 +7,7 @@ import { youngRay } from '../../../src/photometric/physics/nebular/young';
 import { edgeIntegral, edgeValue } from '../../../src/photometric/volume/hii-map';
 import { stirLength, stirPush } from '../../../src/photometric/physics/nebular/stir';
 import type { Region, Scene, V3 } from './region';
+import { highShare, lineMix, RIM } from '../../../src/photometric/volume/hii-clusters';
 import { lagOut } from './field';
 // HII_ANGLE and hii_shift of hii-march.wgsl.
 const ANGLE = 0.028, shift = (R: number, lag: number) => R * (Math.exp(clamp(-0.5 * lag / R, -0.7, 0.35)) - 1);
@@ -28,6 +29,7 @@ export class Painter {
   private readonly shareUsed: number;
   constructor(private sc: Scene, g: Region) {
     let m = g.map;
+    this.mix = lineMix(g.c);
     // The map as the march reads it: the level whose texels are nearest to ANGLE.
     const l = Math.round(Math.max(0, Math.log2(ANGLE / (3.5449 / m.n)))), n = m.n >> l, c = 1 << l;
     const down = (a: Float32Array, ln = false) => {
@@ -44,6 +46,14 @@ export class Painter {
     this.swept = m.swept.map(x => x / 3.0857e18 * (1 - (g.craft?.share ?? 0))); this.lnR = m.R.map(x => Math.log(x));
   }
   private readonly y = new Float64Array(3);
+  /** hii_layers and hii_lines of hii-march.wgsl: band light of the lines that shine here. */
+  private layers(s: number, rho: number, x: number) {
+    const m = this.mix, c = this.sc.colour, hi = highShare(s, Math.max(rho, 0.05), Math.max(x, 0.02), m.edge), h = m.high * hi / m.mean, l = m.low * (1 - hi + RIM.light * Math.exp(-s / RIM.depth)) / (1.028 - m.mean);
+    for (let b = 0; b < 3; b++) this.lit3[b] = c[b]! * h + c[4 + b]! + c[8 + b]! * l;
+    return this.lit3;
+  }
+  private readonly lit3 = new Float64Array(3);
+  private readonly mix: ReturnType<typeof lineMix>;
   private readonly kn = Array.from({ length: 2 }, () => new Float64Array(14));
   /** Front and crafted numbers toward p: r, R, K, w, used, soft, swept, wall, closed, then crafted a, b, rho, c. */
   private knot(px: number, py: number, pz: number, pix: number, o: Float64Array, craft: boolean) {
@@ -146,12 +156,12 @@ export class Painter {
           behind *= 1 - back;
         }
         if (glow > 0) {
-          const s = 0.5 * (left(d0) + left(d1)), hi = 1 / (1 + Math.exp((0.35 - s) / 0.08)) / 0.649, lo = Math.exp(-s / 0.18) / 0.1793, e = sc.line * glow * dt;
-          a0 += e * (col[0]! * hi + col[4]! + col[8]! * lo); a1 += e * (col[1]! * hi + col[5]! + col[9]! * lo); a2 += e * (col[2]! * hi + col[6]! + col[10]! * lo);
+          const L = this.layers(1 - used * (1 - 0.5 * (left(d0) + left(d1))), r / R, x3), e = sc.line * glow * dt;
+          a0 += e * L[0]!; a1 += e * L[1]!; a2 += e * L[2]!;
         }
         if (skin > 0) {
-          const s = skinLeft, hi = 1 / (1 + Math.exp((0.35 - s) / 0.08)) / 0.649, lo = Math.exp(-s / 0.18) / 0.1793, e = sc.line * skin * dt;
-          a0 += e * (col[0]! * hi + col[4]! + col[8]! * lo); a1 += e * (col[1]! * hi + col[5]! + col[9]! * lo); a2 += e * (col[2]! * hi + col[6]! + col[10]! * lo);
+          const L = this.layers(skinLeft, 1, 3), e = sc.line * skin * dt;
+          a0 += e * L[0]!; a1 += e * L[1]!; a2 += e * L[2]!;
         }
         const inside = ion3 * window * (dm < 0 ? 0.5 * Math.exp(Math.max(dm / a, -80)) : 1 - 0.5 * Math.exp(-Math.min(dm / a, 80)));
         const W = Math.max(0.5 * (A[7]! + B[7]!), a), e = W / R, nw = 0.5 * (A[8]! + B[8]!) * 0.5 * (A[6]! + B[6]!) / (W * (1 + 2 * e + 2 * e * e)), e0 = Math.exp(Math.min(d0, 0) / W), e1 = Math.exp(Math.min(d1, 0) / W);
@@ -163,7 +173,7 @@ export class Painter {
         const through = nw * tau * W * (1 - Math.exp(Math.min(dm, 0) / W)) + Math.max(-dm, 0) * (disc * (1 - inside) + clouds) + skinned;
         const mu = -(x * v[0] + y * v[1] + z * v[2]) / Math.max(Math.sqrt(x * x + y * y + z * z), 1e-6), base = window / (4 * Math.PI) * (1 - c * behind) * dust * dt, ofStars = lum / (rm * rm), ofGas = sc.line * this.qH * this.shareUsed / (r * r + 0.5 * R * R);
         for (let b = 0; b < 3; b++) {
-          const q = kx[b]!, f = base * Math.exp(-Math.min(q.k * through, 60)) * (1 - q.g * q.g) / Math.max(1 + q.g * q.g - 2 * q.g * mu, 1e-3) ** 1.5 * (col[12 + b]! * ofStars + (col[b]! + col[4 + b]! + col[8 + b]!) * ofGas) * q.k * q.albedo;
+          const q = kx[b]!, f = base * Math.exp(-Math.min(q.k * through, 60)) * (1 - q.g * q.g) / Math.max(1 + q.g * q.g - 2 * q.g * mu, 1e-3) ** 1.5 * (col[12 + b]! * ofStars + (col[b]! * this.mix.high + col[4 + b]! + col[8 + b]! * this.mix.low) * ofGas) * q.k * q.albedo;
           if (b === 0) a0 += f; else if (b === 1) a1 += f; else a2 += f;
         }
         was = clump;

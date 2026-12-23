@@ -21,7 +21,7 @@ const unit = (a: V3): V3 => { const l = Math.hypot(...a); return a.map(x => x / 
 
 if (job === undefined) {
   fs.mkdirSync(out!, { recursive: true });
-  const cores = Number(process.env.CORES ?? 4) /* maps take 10 s at MAP=256, 45 s at 512, once */;
+  const cores = Number(process.env.CORES ?? 4);
   await Promise.all(Array.from({ length: cores }, (_, k) => new Promise<void>((ok, bad) => {
     spawn(process.execPath, ['--max-old-space-size=3000', process.argv[1]!, out!, String(count), String(size), String(first), String(zoom), seedArg ?? '-', `${k}/${cores}`], { stdio: 'inherit' })
       .on('exit', c => c ? bad(new Error(`worker ${k}: ${c}`)) : ok());
@@ -32,7 +32,7 @@ if (job === undefined) {
   for (let q = 0; q < list.length; q++) for (const crafted of [false, true]) {
     const i = list[q]!;
     if (q % of !== k || (process.env.KIND && process.env.KIND !== (crafted ? 'b' : 'a'))) continue;
-    const start = Date.now(), c = all[i]!, g = region(sc, c, crafted || FOCUS, Number(process.env.MAP ?? 512), process.env.MAP_CACHE ?? path.join(out!, 'maps'));
+    const start = Date.now(), c = all[i]!, g = region(sc, c, crafted || FOCUS, Number(process.env.MAP ?? 128), process.env.MAP_CACHE ?? path.join(out!, 'maps'));
     const aim = FOCUS ? g.craft!.pieces.find(q2 => q2.kind !== 'globule' && q2.kind !== 'lane' && q2.kind !== 'comet') ?? g.craft!.pieces[0] : undefined;
     if (process.env.MAPS_ONLY) continue;
     const kind = ['drop', 'jet', 'bubble'].indexOf(process.env.BODY ?? ''), body = kind < 0 ? undefined : g.young?.bodies.find(b => b.kind === kind);
@@ -66,6 +66,8 @@ if (job === undefined) {
       p.ray([0, 1, 2].map(m => a * right[m]! + b * up[m]!) as V3, dir, -reach, t, pix, 0.5, out5);
       return { x: (a - cx + half) / pix, y: (half - b + cy) / pix, rgb: [0, 1, 2].map(m => lum * s.light * sc.colour[12 + m]! / (pix * pix) * Math.exp(-sc.grain[m]!.k * out5[3]!)) };
     });
+    for (let q2 = 0; q2 < img.length; q2 += 3) img.set(sc.toRgb([img[q2]!, img[q2 + 1]!, img[q2 + 2]!]), q2);
+    for (const s of stars) s.rgb = sc.toRgb(s.rgb);
     const name = path.join(out!, `${String(i).padStart(2, '0')}${crafted ? 'b' : 'a'}`);
     fs.writeFileSync(`${name}.f32`, Buffer.from(img.buffer));
     fs.writeFileSync(`${name}.json`, JSON.stringify({ id: c.id, size, half, dir, centre: c.centre, pc: sc.pc, live: hasCrafted(sc.seed, c.key, c.ageMyr), meanR: g.map.meanR, ageMyr: c.ageMyr, q49: c.q / 1e49, massMsun: c.massMsun, nII: g.map.nII, steps: steps / size / size, stars,

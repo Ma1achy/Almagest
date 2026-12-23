@@ -1,4 +1,5 @@
 // One lit region of the real scene, ready to draw: its gas, front map and crafted pieces.
+import { EYE_HA_BANDS, CONE_XYZ } from '../../../src/photometric/physics/cones';
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateProceduralSplats } from '../../../src/photometric/procedural';
@@ -8,7 +9,7 @@ import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, TAU_PER_H } from '../../../src/
 import { HA_PER_PHOTON } from '../../../src/photometric/physics/gas/ionisation';
 import { buildFrontMap, octEncode, type FrontMap } from '../../../src/photometric/physics/nebular/front';
 import { channelGrainOptics, haPerMillionLsunR, NEBULA_LOG_AGE, nebularGroupLight, resolveBandWavelengthsUm } from '../../../src/photometric/spectra';
-import { birthGas, clusterStars, frontReach, discMean, type HiiCluster } from '../../../src/photometric/volume/hii-clusters';
+import { birthGas, clusterStars, frontReach, sourceSpread, discMean, type HiiCluster } from '../../../src/photometric/volume/hii-clusters';
 import { stirTile, STIR_N } from '../../../src/photometric/physics/nebular/stir';
 import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../src/photometric/physics/nebular/crafted';
 import { buildCraftMap, type CraftMap } from '../../../src/photometric/physics/nebular/crafted-front';
@@ -36,17 +37,24 @@ export function tileReader(): TileRead {
   };
 }
 
+const XYZ_RGB = [[3.2406, -1.5372, -0.4986], [-0.9689, 1.8758, 0.0415], [0.0557, -0.204, 1.057]];
+/** Light through the cone bands as linear sRGB. */
+const toRgb = (v: number[]) => {
+  const X = CONE_XYZ.map(r => r.reduce((a, b, i) => a + b * v[i]!, 0));
+  return XYZ_RGB.map(r => r.reduce((a, b, i) => a + b * X[i]!, 0));
+};
 export function scene(seed?: number) {
   const st = defaultSessionState(256, 256), params = seed === undefined ? st.params : { ...st.params, seed };
   const ctx = generateProceduralSplats(params).structureCtx, gas = ctx.gas!, pc = 1000 * gas.kpcPerUnit;
-  const obs = { ...st.obs, redshiftZ: 0 },
+  // Through the eye's cones with the extra hydrogen exposure, as the Signature look sees it.
+  const obs = { ...st.obs, redshiftZ: 0, look: 'signature' as const, showAtRest: true, bandIds: EYE_HA_BANDS },
     // Clusters are born by this field, so the pictures use it too (docs/objects/crafted-gas.md, "Shear").
     dust = sceneDust(ctx), field = fastField(dust, (dust as { turn?: ShearFn }).turn);
   // The share of their gas the disc can give the clouds, as the renderer finds it.
   const { kept } = prepareGasMaps(gas, ctx, GAS_MAP_R, GAS_MAP_PHI, true);
   return { ctx, gas, pc, kept, field, mean: discMean(ctx, gas), seed: params.seed >>> 0, clusters: ctx.hii!.clusters,
     colour: nebularGroupLight(obs), grain: channelGrainOptics(obs, resolveBandWavelengthsUm(obs)),
-    line: HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0), stars: gas.ionised.mappedStars / ctx.hii!.mass, tile: tileReader() };
+    line: HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0), stars: gas.ionised.mappedStars / ctx.hii!.mass, tile: tileReader(), toRgb };
 }
 export type Scene = ReturnType<typeof scene>;
 
@@ -60,7 +68,7 @@ export interface Region {
   c: HiiCluster; map: FrontMap; craft: CraftedGas | null; craftMap: CraftMap | null; rMax: number;
   mean: (x: number, y: number, z: number) => number; cloud: ReturnType<typeof birthGas>; stars: { at: V3; light: number }[]; core: number; tau: number; young: YoungBodies | null;
 }
-export function region(s: Scene, c: HiiCluster, crafted: boolean, n = 512, cache?: string): Region {
+export function region(s: Scene, c: HiiCluster, crafted: boolean, n = 128, cache?: string): Region {
   // The disc's mean gas hardly changes over a region: read it once on a coarse grid.
   const rMax = frontReach(c), G = 13, span = 1.3 * Math.max(rMax, 4 * c.cloudPc), grid = new Float64Array(G ** 3);
   for (let k = 0; k < G; k++) for (let j = 0; j < G; j++) for (let i = 0; i < G; i++)
@@ -72,12 +80,12 @@ export function region(s: Scene, c: HiiCluster, crafted: boolean, n = 512, cache
   };
   const local = (p: V3) => mean((p[0] - c.centre[0]) * s.pc, (p[1] - c.centre[1]) * s.pc, (p[2] - c.centre[2]) * s.pc);
   const cloud = birthGas(c, s.pc, (p, w) => s.field(p[0], p[1], p[2], w), local, s.kept);
-  const src = { q: c.q, ageMyr: Math.max(c.ageMyr, 0.02), rMax, dustToGas: 10 ** c.logZ };
+  const src = { q: c.q, ageMyr: Math.max(c.ageMyr, 0.02), rMax, dustToGas: 10 ** c.logZ, spread: sourceSpread(c, s.pc) };
   const small = buildFrontMap(src, cloud.density, 24, 48, 0.05);
   const site = { seed: s.seed, key: c.key, ageMyr: c.ageMyr, meanR: small.meanR, front: (d: V3) => { const [u, v] = octEncode(d); return small.R[Math.min(23, Math.floor(u * 24)) + 24 * Math.min(23, Math.floor(v * 24))]!; } };
   const craft = crafted ? craftGas({ ...site, swept: sweptGas(small) }) : null;
   const young = crafted ? youngBodies({ ...site, massMsun: c.massMsun, qH: small.qH / 1e49, craft }) : null;
-  const map = stored(cache && path.join(cache, `${s.seed}-${c.id}-${n}.bin`), () => buildFrontMap(src, cloud.density, n, 72, 0.05));
+  const map = stored(cache && path.join(cache, `${s.seed}-${c.id}-${n}-cone.bin`), () => buildFrontMap(src, cloud.density, n, 72, 0.05));
   const craftMap = craft ? buildCraftMap(map, craft, s.tile) : null;
   const { stars, share } = clusterStars(c, s.seed, s.pc);
   return { c, map, craft, craftMap, rMax, mean, cloud, stars, core: 1 - share, tau: TAU_PER_H * 10 ** c.logZ, young };

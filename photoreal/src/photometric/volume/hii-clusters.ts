@@ -119,8 +119,39 @@ export function lineMix(c: Pick<HiiCluster, 'q' | 'ageMyr' | 'logZ' | 'massMsun'
   let low = u;
   while (low > -4 && at(low, c.ageMyr, c.logZ)[0] > o3) low -= 0.05;
   const n2 = at(low, c.ageMyr, c.logZ)[1], ref = at(stromgrenLogU(1e50, 10), 2, 0);
-  return { high: o3 / ref[0], low: n2 / ref[1], edge: o3Edge(starTeff(hot), u), log10U: u, o3, n2, hot };
+  const edge = o3Edge(starTeff(hot), u);
+  return { high: o3 / ref[0], low: n2 / ref[1], edge, mean: meanHigh(edge), log10U: u, o3, n2, hot };
 }
+/**
+ * Share of the gas's doubly ionised oxygen where a share s of the star's photons is left, at rho of the front's radius,
+ * in gas x times as dense as around it: hii_layers of hii-march.wgsl. Photons per hydrogen atom set it, so thin gas near
+ * the star is O++ and dense skins and the outer zone are O+. In even gas the change falls at s = edge.
+ */
+export const highShare = (s: number, rho: number, x: number, edge: number) => {
+  const r = Math.cbrt(1 - edge) / rho, X = s / edge * r * r / x;
+  return X * X / (1 + X * X);
+};
+/** S+ sits in a thin rim at the front: its extra low-ion light there [A]. */
+export const RIM = { light: 0.35, depth: 0.08 };
+/** Mean of highShare over a region's photons (even gas, clumped like the dust field: ln x of rms 0.9 [M, field at 0.35 of a step]). */
+const meanHigh = (edge: number) => {
+  let sum = 0;
+  for (let i = 0; i < 40; i++) for (const [z, w] of [[-1.7321, 1 / 6], [0, 2 / 3], [1.7321, 1 / 6]] as const) {
+    const s = (i + 0.5) / 40;
+    sum += w * highShare(s, Math.cbrt(1 - s), Math.exp(0.9 * z), edge) / 40;
+  }
+  return Math.max(sum, 0.02);
+};
+/** Rms distance of a region's ionising stars from its centre, pc an axis. */
+export const sourceSpread = (c: HiiCluster, pcPerUnit: number) => {
+  let w = 0, v = 0;
+  const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0);
+  for (const [o, mass] of [[c, own] as const, ...c.others.map(o => [o, o.massMsun] as const)]) {
+    const q = clusterQ(mass, o.ageMyr), d = Math.hypot(...o.centre.map((x, a) => x - c.centre[a]!)) * pcPerUnit;
+    w += q; v += q * (d * d / 3 + CLUSTER_PC ** 2);
+  }
+  return Math.sqrt(v / Math.max(w, 1e-30));
+};
 /** Mass of the hottest living star of a cluster, Msun: first of the ranks in starsOf, if it still lives. */
 const hottest = (massMsun: number, ageMyr: number) => Math.min(starMass(massMsun, 0), oldestMass(ageMyr));
 const starMass = (massMsun: number, k: number) => 8 * (massMsun / 100 / (k + 0.5)) ** (1 / 1.35);
@@ -138,7 +169,7 @@ const starTeff = (m: number) => {
 const o3Edge = (teff: number, log10U: number) => {
   const T = [30000, 32000, 36000, 40000, 45000, 50000], E = [1, 0.62, 0.42, 0.24, 0.11, 0.05], x = Math.min(50000, Math.max(30000, teff));
   const i = Math.min(4, Math.max(0, T.findIndex(v => v >= x) - 1));
-  return Math.min(1, Math.max(0.03, (E[i]! + (E[i + 1]! - E[i]!) * (x - T[i]!) / (T[i + 1]! - T[i]!)) * 10 ** (-0.45 * (log10U + 2.3))));
+  return Math.min(0.95, Math.max(0.03, (E[i]! + (E[i + 1]! - E[i]!) * (x - T[i]!) / (T[i + 1]! - T[i]!)) * 10 ** (-0.45 * (log10U + 2.3))));
 };
 /** Photons above 35.1 eV (O+ to O++) over those above 13.6 eV, of a black body [D]. */
 const hardShare = (teff: number) => {

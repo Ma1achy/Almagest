@@ -9,7 +9,7 @@ struct HiiJob {
   peak: f32, tau_h: f32, open_x: f32, level: u32,
   n: u32, sys: u32, row_words: u32, giant_peak: f32,
   giant: vec4f,                    // its complex's giant cloud: centre from the star, sigma (pc)
-  wide: f32, _pw: f32, _p0: f32, _p1: f32,
+  wide: f32, _pw: f32, spread: f32, _p1: f32,
 }
 @group(0) @binding(0) var<uniform> job: HiiJob;
 @group(0) @binding(1) var<storage, read_write> work: array<f32>;
@@ -76,6 +76,11 @@ fn hb_ionised(n: f32) -> f32 {
   return 1.0 / (1.0 + (2.0 / 3.0 + a * b) * tau) + a * b * tau / (1.0 + b * tau);
 }
 
+// Width (pc) of the gas at r that decides how much light reaches the front, never under a map patch: a wide cone near the
+// stars that closes at the mean front (front.ts, lightCone).
+fn hb_width(patch_pc: f32, r: f32, mean_r: f32) -> f32 {
+  return max(patch_pc, max(mean_r - r, 0.0) * min(1.0, 0.3333333 + 2.0 * job.spread / max(mean_r, 1e-6)));
+}
 @compute @workgroup_size(8, 8)
 fn hb_sample(@builtin(global_invocation_id) id: vec3u) {
   vt_load(job.sys);
@@ -84,7 +89,7 @@ fn hb_sample(@builtin(global_invocation_id) id: vec3u) {
   let width = sqrt(12.566371 * hb_share(id.xy, HB_N));
   for (var s = 0u; s < HB_S; s++) {
     let r = sqrt(hb_edge(s, HB_S) * hb_edge(s + 1u, HB_S));
-    work[t * HB_S + s] = hb_gas(d, r, width * r);
+    work[t * HB_S + s] = hb_gas(d, r, hb_width(width * r, r, select(0.0, state[0].x, job.level > 0u)));
   }
 }
 
@@ -195,7 +200,7 @@ fn hb_march(@builtin(global_invocation_id) id: vec3u) {
     let e0 = hb_ring(s, near, outer);
     let e1 = hb_ring(s + 1u, near, outer);
     let r = sqrt(e0 * e1);
-    hb_advance(&q, hb_gas(d, r, width * r), e0, e1, c, mean_r, state[1].y, qh);
+    hb_advance(&q, hb_gas(d, r, hb_width(width * r, r, mean_r)), e0, e1, c, mean_r, state[1].y, qh);
   }
   var m = select(0.75, q.m1 / max(q.used, 1e-20) / q.r, q.used > 0.0);
   if (q.hit == 0u) {

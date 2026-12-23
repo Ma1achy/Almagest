@@ -152,6 +152,8 @@ export interface FrontSource {
   /** Outer limit of the walk, pc. */
   rMax: number;
   dustToGas?: number;
+  /** Rms distance of the ionising stars from the centre, pc an axis. */
+  spread?: number;
 }
 /** Hydrogen density (cm^-3) at r pc along a unit direction, averaged over a patch `width` pc across. */
 export type GasDensity = (dir: readonly [number, number, number], r: number, width: number) => number;
@@ -193,6 +195,16 @@ const FILL = 0.05, FILL_TEXELS = 0.9, REACH = 2.6;
 /** Thickness of gas boiling off a convex wall: 0.12 of the radius of curvature (Henney+2005 [R]). */
 const CONVEX = 0.12;
 
+/** Width over length of a shadow that light re-emitted by the gas around has filled: about three widths [A; Canto+1998, Raga]. */
+const DIFFUSE = 1 / 3;
+/**
+ * Width (pc) of the gas at r that decides how much light reaches the front at R: a point there is lit by stars spread
+ * over the cluster (rms `spread` an axis) and by the diffuse field from all sides of the ray, not down one line from one
+ * centre. The cone is wide near the stars and closes at the front, so a small clump far inside casts no ray, while a
+ * wall, or a clump just before the front, does stop it.
+ */
+export const lightCone = (R: number, spread: number, r: number) => r < R ? (R - r) * Math.min(1, DIFFUSE + 2 * spread / R) : 0;
+
 export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, steps = 64, rMin = 0.02): FrontMap {
   const N = n * n, lnStep = Math.log(src.rMax / rMin) / steps;
   const out: FrontMap = { n, R: new Float32Array(N), K: new Float32Array(N), w: new Float32Array(N), absorbed: new Float32Array(N),
@@ -210,17 +222,22 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
     dirs.push(d);
     total += out.solid[t] = Math.hypot(q[0]!, q[1]!, q[2]!) ** -3;
   }
-  for (let t = 0; t < N; t++) {
-    out.solid[t]! /= total;
-    // Two texels: a clump one texel wide would stand as a round dot once the fronts are shared below.
-    const width = 2 * Math.sqrt(4 * Math.PI * out.solid[t]!);
-    for (let s = 0; s < steps; s++) gas[t * steps + s] = density(dirs[t]!, r[s]!, width * r[s]!);
-  }
+  for (let t = 0; t < N; t++) out.solid[t]! /= total;
+  const lit = (meanR: number) => {
+    for (let t = 0; t < N; t++) {
+      // Two texels: a clump one texel wide would stand as a round dot once the fronts are shared below.
+      const width = 2 * Math.sqrt(4 * Math.PI * out.solid[t]!);
+      for (let s = 0; s < steps; s++) gas[t * steps + s] = density(dirs[t]!, r[s]!, Math.max(width * r[s]!, lightCone(meanR, src.spread ?? 0, r[s]!)));
+    }
+  };
+  lit(0);
   const age = src.ageMyr * MYR_S, unit = PC_CM ** 3 * 4 * Math.PI * ALPHA_B;
   const kind = new Uint8Array(N);
   // The dust share needs the density and the density needs the mean front: iterate (converges in 3).
   let f = 0.6, meanR = 0;
-  for (let pass = 0; pass < 4; pass++) {
+  for (let pass = 0; pass < 8; pass++) {
+    // The cone of light needs the mean front too: once it is known, read the gas again.
+    if (pass === 4) lit(meanR);
     const qH = f * src.q, c = Math.sqrt(3 * qH / (4 * Math.PI * ALPHA_B * PC_CM ** 3));
     // First pass: no mean front yet, take the uncompressed one-parsec scale only as a start.
     const meanR0 = meanR > 0 ? meanR : src.rMax, nMean = meanR > 0 ? c * meanR ** -1.5 : Infinity;
