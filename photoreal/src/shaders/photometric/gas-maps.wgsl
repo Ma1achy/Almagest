@@ -200,7 +200,7 @@ fn reduce(t: u32, v: vec4f, peak: bool) -> vec4f {
 }
 
 // Dense part of a cell whose column is x over the column of equal parts. Twin: molecular in gas-field.ts.
-const SHIELD_INDEX = 1.4;
+const SHIELD_INDEX = 1.3;
 fn dense(x: f32) -> f32 { let a = pow(max(x, 0.), SHIELD_INDEX); return a / (1. + a); }
 var<workgroup> cells: array<f32, 512>;
 // Log of that column for a ring of `cells`, solved by Newton's method. Twin: equalColumn.

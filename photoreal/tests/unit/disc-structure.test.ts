@@ -2,6 +2,8 @@ import vtSampleSrc from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw
 import { VT_CALM } from '../../src/photometric/volume/sample-twin';
 import { CALM } from '../../src/photometric/physics/dust/gas-maps';
 import { describe, expect, it } from 'vitest';
+import { PRESETS } from '../../src/photometric/generated/config';
+import { barFront } from '../../src/photometric/physics/gas/gas-field';
 import shader from '../../src/shaders/photometric/gas-maps.wgsl?raw';
 import { findScenario } from '../../src/photometric/presets';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
@@ -65,4 +67,27 @@ describe('kiloparsec structure of the gas disc', () => {
 it('gives the warm gas the contrast of its own turbulence, in the march and its twin', () => {
   expect(VT_CALM).toBeCloseTo(CALM, 2);
   expect(vtSampleSrc).toContain(`const VT_CALM: f32 = ${VT_CALM};`);
+});
+
+it.each([1, -1] as const)('draws bar lanes on the leading sides, into the nuclear ring, and none without a bar (winding %i)', winding => {
+  const ctx = buildGalaxyStructureContext({ ...PRESETS.barred, winding }), gas = ctx.gas!, k = gas.kpcPerUnit;
+  const length = ctx.params.barLen, flow = gas.tables.bar;
+  const lead = (r: number) => {
+    const { centre, front } = barFront(ctx, flow, r);
+    // The disc turns against the winding of its trailing arms.
+    return { front, angle: -winding * (centre - ctx.barAngleRad) };
+  };
+  const mid = lead(.5 * length);
+  expect(mid.front).toBeGreaterThan(.2);
+  expect(mid.angle).toBeGreaterThan(0);
+  expect(mid.angle).toBeLessThan(Math.PI / 4);
+  // Offset from the axis more and more towards the ring.
+  let last = 0;
+  for (let u = .7; u > .2; u -= .05) { const { front, angle } = lead(u * length); if (!front) break; expect(angle).toBeGreaterThanOrEqual(last - .02); last = angle; }
+  const { centre } = barFront(ctx, flow, .5 * length), at = (phi: number) => gas.sigma('H2', .5 * length * k, phi);
+  let mean = 0;
+  for (let j = 0; j < 128; j++) mean += at(j * Math.PI / 64) / 128;
+  expect(Math.max(...[-.1, -.05, 0, .05, .1].map(d => at(centre + d))) / mean).toBeGreaterThan(2);
+  const plain = buildGalaxyStructureContext({ ...PRESETS.spiral, bar: 0, winding });
+  expect(barFront(plain, plain.gas!.tables.bar, .3).front).toBe(0);
 });

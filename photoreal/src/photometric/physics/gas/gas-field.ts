@@ -374,11 +374,13 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
 /** Molecular share of a cell whose column is x shielding columns. */
 const molecular = (x: number) => { const q = x > 0 ? x ** SHIELD_INDEX : 0; return q / (1 + q); };
 /**
- * H2 / HI grows as (column / shielding column)^1.4: simulations that follow
- * the H2 chemistry, seen at 0.5 kpc and coarser, in the Milky Way's
- * ultraviolet field and dust (Gnedin & Draine 2014 arXiv:1405.4895).
+ * H2 / HI grows as (column / shielding column)^1.3: simulations that follow
+ * the H2 chemistry (Gnedin & Draine 2014 arXiv:1406.4129, eq. 9:
+ * 1 + 0.7 s^0.5 / (1 + s), s = (0.001 + 0.1 U)^0.7, which is 1.26 at the
+ * Sun's ultraviolet field and 1.35 at ten times it). Fitted at 0.5 kpc
+ * and coarser; its use on 0.1 kpc cells is an assumption.
  */
-export const SHIELD_INDEX = 1.4;
+export const SHIELD_INDEX = 1.3;
 const SHIELD_STEPS = 8;
 /**
  * Column at which the two parts of a ring are equal, for a ring total whose
