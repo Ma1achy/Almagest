@@ -101,6 +101,13 @@ const star_cont = raw.scrubber.star_cont.map((row, z) => row.map((spec, a) =>
     bol[z]![a]! -= removed * solarLnu * 2.997925e14 * dLog / (um * 3.828e33);
     return flux - removed;
   })));
+// Every spectrum is per solar luminosity in SDSS r, as this grid and the filter's weights on it measure r (the
+// tables were normalised at their own finer sampling: up to 1 % off).
+const rWeights = bands.get('sdss.r')!.weights, rOf = (spec: number[]) => rWeights.reduce((sum, [i, w]) => sum + w * spec[i]!, 0);
+for (const row of star_cont) for (const spec of row) {
+  const scale = 1 / rOf(spec);
+  for (let i = 0; i < spec.length; i++) spec[i]! *= scale;
+}
 const SED_TABLE = {
   ...raw,
   grids: { ...raw.grids, bol_uv_nir_per_lr_cont: bol },
