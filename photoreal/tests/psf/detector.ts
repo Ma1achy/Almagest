@@ -21,6 +21,7 @@ export function detectorTap(device:GPUDevice, input:GPUBuffer, side:number) {
     const auto_exp_ro=vec2f(1);
     @group(0) @binding(0) var<uniform> u_cam_opt:CameraOpticsUniform;
     @group(0) @binding(1) var<storage,read> telescope_flux:array<vec4f>;
+    fn telescope_pixel(i:u32) -> vec4f { return telescope_flux[i]; }
     @group(0) @binding(2) var<storage,read_write> electrons:array<vec4f>;
     ${section(detector,'fn optical_at','fn column_spill')}
     ${section(detector,'fn exposure_dose',' + background;')}

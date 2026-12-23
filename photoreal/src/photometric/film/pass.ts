@@ -109,7 +109,8 @@ export class FilmPass {
     device.queue.writeBuffer(this.grain,0,texture);
     this.meter = device.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC});
     this.density = allocate();
-    this.workspace = borrowed?.() ?? {input:allocate(),result:allocate()};
+    const { input, result } = borrowed?.() ?? {input:allocate(),result:allocate()};
+    this.workspace = { input, result };
     this.sceneInput = allocate();
     this.state = allocate(64);
     this.dispatch = device.createBuffer({size:21*16,usage:GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT});
@@ -203,9 +204,9 @@ export class FilmPass {
     // A thumbnail can replace the telescope while this camera is idle.
     // Neither borrowed plane carries persistent state between submissions.
     const workspace = this.borrowed?.();
-    if (workspace && workspace !== this.workspace) {
+    if (workspace && (workspace.input !== this.rows || workspace.result !== this.scratch)) {
       this.transport.destroy();
-      this.workspace = workspace;
+      this.workspace = { input: workspace.input, result: workspace.result };
       this.groups.clear();
     }
     const last = this.lastFrame;

@@ -1,7 +1,8 @@
 import { serialFFT } from './telescope-serial';
 import aces from '../../src/shaders/photometric/sky-and-lensing/aces.wgsl?raw';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import telescope from '../../src/shaders/photometric/telescope.wgsl?raw';
+import telescopeStages from '../../src/shaders/photometric/telescope.wgsl?raw';
+import floatPlanes from '../../src/shaders/photometric/light-planes.wgsl?raw';
 import records from '../../src/shaders/photometric/scene-buffers.wgsl?raw';
 import detector from '../../src/shaders/photometric/sky-and-lensing/detector.wgsl?raw';
 import display from '../../src/shaders/photometric/sky-and-lensing/display.wgsl?raw';
@@ -38,6 +39,8 @@ import type { OpticalGrid } from '../../src/photometric/observe/psf';
 // The synchronous FFT cases can occupy a worker for over a minute.
 // Let Vitest acknowledge progress between cases, as in splat.test.ts.
 afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
+
+const telescope = floatPlanes + '\n' + telescopeStages;
 
 const sum = (a: Float64Array) => a.reduce((s, x) => s + x, 0);
 
@@ -408,6 +411,7 @@ it('bleeds a saturated optical image only along the enabled CCD column', () => {
     var<private> u_cam_opt:Camera;
     var<private> u_sky:Sky;
     @group(0) @binding(0) var<storage,read> telescope_flux:array<vec4<f32>>;
+    fn telescope_pixel(i:u32) -> vec4f { return telescope_flux[i]; }
     @group(0) @binding(1) var<storage,read_write> pixels:array<vec4<f32>>;
     ${detector.slice(detector.indexOf('fn optical_at'), detector.indexOf('fn expose'))}
     @compute @workgroup_size(1)
@@ -840,12 +844,19 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     const pass = new TelescopePass(device, 16, 16);
     const ready = vi.fn();
     pass.onPlan = ready;
-    // The first plan is built in place, so the first frame is complete.
+    // Real optics are slow. The first frame draws Gaussians of the right width.
     pass.prepare(at(.5), undefined, false, true);
-    expect(build).toHaveBeenCalledTimes(1);
+    expect(build).not.toHaveBeenCalled();
+    expect(pass.pending).toBe(true);
+    const first = posts.shift()!;
+    worker!.onmessage({ data: { key: first.key, plan: buildTransferPlan(first.grid, first.width, first.height, first.limits) } });
+    expect(ready).toHaveBeenCalledTimes(1);
+    pass.prepare(at(.5), undefined, false, true);
     expect(pass.pending).toBe(false);
+    ready.mockClear();
+    build.mockClear();
     pass.prepare(at(.55), undefined, false, true);
-    expect(build).toHaveBeenCalledTimes(1);
+    expect(build).not.toHaveBeenCalled();
     expect(pass.pending).toBe(true);
     expect(posts.map(m => m.grid.pixelScaleArcsec)).toEqual([2 ** (Math.round(Math.log2(.55) * 64) / 64)]);
     const reply = ({ key, grid, width, height, limits }: Message) =>
@@ -873,8 +884,9 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     expect(pass.pending).toBe(false);
     // A jump beyond a quarter octave is never drawn with the old plan.
     pass.prepare(at(1.2), undefined, false, true);
-    expect(build).toHaveBeenCalledTimes(2);
-    expect(pass.pending).toBe(false);
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(pass.pending).toBe(true);
+    expect(JSON.stringify(posts.at(-1)!.grid.pixelScaleArcsec)).toBe(JSON.stringify(2 ** (Math.round(Math.log2(1.2) * 64) / 64)));
   } finally {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();

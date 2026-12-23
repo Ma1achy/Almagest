@@ -41,7 +41,27 @@ fn eval_galactic_cirrus_3d(u_dir: vec3<f32>, persp_scale: f32, lam_um: f32, seed
 // Table header: three (offset, length, deg^-2, maximum Re) rows and
 // mean radiance. Each source occupies two rows (see deep-field.ts).
 
+// The scene's compute pass draws the smooth parts of the field on cells of two
+// pixels and the rest per pixel. Every Gaussian component divides its light
+// between the two by its own width, continuously, so none switches with zoom.
+const FIELD_WHOLE = 0u;
+const FIELD_CELLS = 1u;
+const FIELD_PIXELS = 2u;
+var<private> field_part: u32;
+// Component widths (sigma, in pixels) over which the cells take over.
+const CELL_SIGMA = vec2f(1.5,2.);
+
 fn field_gauss(uv: vec2f, axes: vec2f, pitch: f32) -> f32 {
+  if (field_part != FIELD_WHOLE) {
+    let smooth_share = smoothstep(CELL_SIGMA.x,CELL_SIGMA.y,min(axes.x,axes.y)/pitch);
+    let share = select(1.-smooth_share,smooth_share,field_part==FIELD_CELLS);
+    if (share<=0.) { return 0.; }
+    // Interpolation between cells adds 3/4 of a pixel squared of variance.
+    // Leave that much out, so the drawn width is the pixel's own.
+    let extra = select(1./12.,1./12.-.75,field_part==FIELD_CELLS)*pitch*pitch;
+    let v = max(vec2f(.4*pitch*pitch),axes*axes+extra);
+    return share*.15915494*exp(-.5*dot(uv,uv/v))*inverseSqrt(v.x*v.y);
+  }
   let v = max(vec2f(0.40*pitch*pitch),axes*axes+vec2f(pitch*pitch/12.0));
   return 0.15915494*exp(-0.5*dot(uv,uv/v))*inverseSqrt(v.x*v.y);
 }
@@ -183,9 +203,32 @@ fn cone_source(base:u32, header:vec4f, entry:u32) -> ConeSource {
 }
 
 // Image position, support radius and list entry of a source.
-fn cone_reach(base:u32, header:vec4f, entry:u32) -> vec4f {
+fn cone_reach(base:u32, header:vec4f, entry:u32, pitch:f32) -> vec4f {
   let j = base+u32(header.z+field[base+entry/4u][entry%4u]);
-  return vec4f(field[j].xy,field[j+1u].w,f32(entry));
+  let pos = field[j];
+  var reach = field[j+1u].w;
+  if (field_part==FIELD_PIXELS) {
+    let idx = u32(pos.w);
+    let re = field[idx].w*pos.z/pitch;
+    reach = min(reach,sharp_reach(re,field[idx+1u]));
+  }
+  return vec4f(pos.xy,reach,f32(entry));
+}
+
+// How far from its centre, in pixels, a galaxy has components too sharp for
+// the cells. Follows field_profile's mixture and knots.
+fn sharp_reach(re:f32, shape:vec4f) -> f32 {
+  let widths = array<f32,5>(.09,.32,.68,1.2,2.3);
+  let first = select(select(2u,1u,shape.y>.8),0u,shape.y>1.5);
+  let last = select(3u,4u,shape.y>.8);
+  var reach = 0.;
+  for (var k=first; k<=last; k++) {
+    // Four and a quarter sigma along the major axis, pixel box included.
+    if (widths[k]*re*min(1.,shape.x)<CELL_SIGMA.y) { reach = 4.25*(widths[k]*re+.6); }
+  }
+  // Knots lie within 1.6 Re and may be as narrow as .045 Re.
+  if (shape.z>.5 && re>.8 && .045*re<CELL_SIGMA.y) { reach = max(reach,1.6*re+4.25*(CELL_SIGMA.y+.6)); }
+  return reach;
 }
 
 fn cone_light(hit:ConeSource, pixel:vec2f, pitch:f32) -> vec3f {
@@ -463,6 +506,16 @@ fn eval_deep_field_shell_3d(
   return vec4<f32>(acc_rgb, min(acc_tau, 3.2));
 }
 
+// The dark sky and the unresolved light of the cosmic web.
+fn web_sky(web_inf: f32, dir_mid: vec3f, eye_3d: vec3f, dens: f32, dens_eff: f32, seed: u32) -> vec3f {
+  let hit = intersect_world_shell_3d(eye_3d, dir_mid, 152.0);
+  let web_mid = eval_cosmic_web_3d(hit.u_dir, seed ^ 0x50607080u);
+  let void_sky = vec3<f32>(0.00004, 0.00004, 0.00005) * min(dens, 0.45);
+  var web_col = web_colour_here.xyz;
+  if (web_colour_here.w == 0.) { web_col = web_colour(); }
+  return void_sky + web_col * (pow(0.45 * web_inf + 0.55 * web_mid, 1.65) * min(dens_eff, 1.35));
+}
+
 // Cosmic web, projected light cone and lensed sources behind the host.
 fn scene_background_sky(
   p_px: vec2<f32>,
@@ -498,16 +551,13 @@ fn scene_background_sky(
       source_pixel = p_px-.5*d/(pitch*sqrt(dot(d,d)+4.0));
       dir_bg_inf = pixel_to_world_dir(source_pixel);
     }
-    let web_inf = eval_cosmic_web_3d(dir_bg_inf, seed ^ 0x10203040u);
-    let hit_web_mid = intersect_world_shell_3d(eye_3d, dir_bg_mid, 152.0);
-    let web_mid = eval_cosmic_web_3d(hit_web_mid.u_dir, seed ^ 0x50607080u);
-
-    let void_sky = vec3<f32>(0.00004, 0.00004, 0.00005) * min(dens, 0.45);
-    var web_col = web_colour_here.xyz;
-    if (web_colour_here.w == 0.) { web_col = web_colour(); }
+    // The fused scene pass has the web and the field from its cells.
+    let fused = tiled_sky_here.w > 0.;
+    var web_inf = 0.;
+    if (!fused || u_sky.sky_fx_cfg.x > .5) { web_inf = eval_cosmic_web_3d(dir_bg_inf, seed ^ 0x10203040u); }
     // Linearly responsive deep-field density with smooth C1 ramp near 0 (dens_raw == 0 => exact 0.000 pitch-black!)
     let dens_eff = dens_raw * smoothstep(0.0, 0.06, dens_raw);
-    i_bg = void_sky + web_col * (pow(0.45 * web_inf + 0.55 * web_mid, 1.65) * min(dens_eff, 1.35));
+    if (!fused) { i_bg = web_sky(web_inf, dir_bg_mid, eye_3d, dens, dens_eff, seed); }
 
     // D4 uses measured apparent counts at the default Scene density.
     if (u_sky.sky_fx_cfg.z > .5) {
