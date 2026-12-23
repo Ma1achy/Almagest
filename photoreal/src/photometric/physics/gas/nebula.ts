@@ -54,6 +54,12 @@ export function electronTemperature(ohGas: number) {
   return Math.min(Math.max(1e4 * (1 - 0.75 * (ohGas - 8.3)), 5000), 2e4);
 }
 
+/** T_e of ionised gas of total 12 + log(O/H) `oh`: the oxygen left in the gas sets it. */
+export function nebularTemperature(oh: number, neCm3 = 10, phase: Phase = 'ionised') {
+  // Only O enters (T_e and the grid's Z), and O does not depend on alpha/Fe.
+  return electronTemperature(gasPhase(oh, 0, phase, neCm3).O - (totalAbundances(oh, 0).O - oh));
+}
+
 /** Ionisation parameter of a Strömgren sphere of rate q in gas of density n (cm^-3). */
 export function stromgrenLogU(q: number, nCm3: number, alphaB = 2.585e-13) {
   // U = Q / (4 pi R_S^2 n c), R_S^3 = 3 Q / (4 pi alpha_B n^2).
@@ -80,11 +86,8 @@ function trilinear(table: number[][][], z: number, a: number, u: number) {
 
 /** Line luminosities in erg/s. */
 export function nebularLines(state: NebularState): Record<GridLine, number> {
-  // Only O enters (T_e and the grid's Z), and O does not depend on alpha/Fe.
-  const gas = gasPhase(state.oh, 0, state.phase ?? 'ionised', state.neCm3);
-  const total = totalAbundances(state.oh, 0);
   const logZ = state.oh - GRID_SOLAR_OH;
-  const te = electronTemperature(gas.O - (total.O - state.oh));
+  const te = nebularTemperature(state.oh, state.neCm3, state.phase);
   const out = {} as Record<GridLine, number>;
   for (const line of NEBULAR_LINES) {
     const h = HYDROGEN[line];
