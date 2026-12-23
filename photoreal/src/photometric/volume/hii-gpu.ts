@@ -3,7 +3,7 @@
  * build of their front maps (hii-build.wgsl) into one atlas. A region gets a
  * map when it is big enough on screen; the biggest get the finest maps.
  */
-import { TAU_PER_H } from '../physics/dust/gas-maps';
+import { DIG_HEIGHT_KPC, digKernel, TAU_PER_H } from '../physics/dust/gas-maps';
 import { sceneDust, sceneField } from '../physics/gas/birthplace';
 import { HA_PER_PHOTON } from '../physics/gas/ionisation';
 import { shellVolume, spitzer, type GasDensity } from '../physics/nebular/front';
@@ -13,7 +13,7 @@ import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_HII_BUILD_WGSL } from './fill';
 import { CRAFT_BLOCK, CRAFT_MIN_MAP, craftRegion, type CraftedRegion } from './crafted-gpu';
-import { birthCloud, birthGas, CLOUD_N, clusterStars, discMean, frontReach, lineMix, sourceSpread, type BirthCloud, type HiiCluster } from './hii-clusters';
+import { birthCloud, birthGas, CLOUD_N, clusterStars, discMean, frontReach, leakedPhotons, lineMix, sourceSpread, type BirthCloud, type HiiCluster } from './hii-clusters';
 import { VT_HII_ROWS, VtPrimKind } from './layout';
 import type { VtPrimSource } from './prims';
 
@@ -27,7 +27,8 @@ const MAX_N = SIZES[0].n, WORK_FLOATS = 32 * 32 * 48 + 10 * MAX_N ** 2 + 8 * MAX
 const CELLS = Math.ceil((1.5 * MAX_N + 4) / 32) * 32 * (MAX_N + 8) * 2;
 const JOB_BYTES = 256;
 
-export interface HiiScene { regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
+/** near: share of all leaked photons that the thin gas takes within reach of their own regions; reach: how far that is, pc, their mean (lightReach). */
+export interface HiiScene { near: number; reach: number; regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
 interface Region { c: HiiCluster; cloud: BirthCloud; stars: number; core: number; kept: number; system: number; /** Height of the disc's midplane there. */ plane: number; rMax: number; spread: number; radius: number; pc: number; slot: Slot | null; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number; crafted: boolean }
 interface Slot { x: number; y: number; n: number; region: Region | null }
 
@@ -46,7 +47,7 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
       regions.push({ c, cloud: birthCloud(c, pc, field, mean, kept), stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, kept, system, plane: dust.plane(c.centre[0], c.centre[1]), rMax: frontReach(c), spread: sourceSpread(c, pc), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null,
         gas: () => birthGas(c, pc, field, mean, kept).density, seed: ctx.params.seed >>> 0, crafted: ctx.params.craftedGas === true });
   });
-  const rows = new Float32Array(4 * VT_HII_ROWS * regions.length);
+  const rows = new Float32Array(4 * VT_HII_ROWS * regions.length), out = lightReach(regions), halo = haloLight(regions);
   regions.forEach((r, i) => {
     const o = 4 * VT_HII_ROWS * i, q49 = r.c.q / 1e49, reach = 1.2 * r.rMax, c = r.c.centre;
     const e = (r.c.cloudGas ? Math.max(reach, Math.hypot(...r.cloud.giantAt) + r.cloud.wide) : reach) / r.pc;
@@ -55,12 +56,42 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     rows.set([0, 0, 0, r.core, ...b.at, b.sigma, b.peak * tau, tau, line, r.stars, ...b.giantAt, r.c.cloudPc], o + 4);
     // From afar one column through the field holds the complex's whole gas.
     rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, 0, 0, reach], o + 20);
-    rows.set([0, 1, 1, 0, ...mixRow(r.c)], o + 24);
+    rows.set([0, 1, 1, 0, ...mixRow(r.c), ...c, out[i]!, r.pc, r.system, halo[i]!, WALL_TAU * r.radius * tau], o + 24);
     prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, r.plane, r.system],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
   });
-  return { regions, prims, rows, firstRow };
+  const leaked = regions.reduce((a, r) => a + leakedPhotons(r.c), 0);
+  const near = regions.reduce((a, r, i) => a + leakedPhotons(r.c) * nearShare(out[i]!), 0) / Math.max(leaked, 1);
+  return { near, reach: out.reduce((a, x) => a + x, 0) / Math.max(out.length, 1), regions, prims, rows, firstRow };
 }
+
+/** Hydrogen in a swept wall is a third of the front's radius times the cloud's 100 cm^-3, on the four fifths of the sky it covers. */
+const WALL_TAU = 0.8 * 100 / 3;
+/** How far a region's light goes on beyond it, pc: there it has fallen to the mean light of all of them (that of a slab lit
+ *  from inside, L / 2 A), below which it is the smooth light of the disc's young stars. */
+function lightReach(regions: Region[]) {
+  return regions.map(r => {
+    const same = regions.filter(o => o.system === r.system), total = same.reduce((a, o) => a + o.stars, 0);
+    const area = Math.PI * 2 * same.reduce((a, o) => a + o.stars * ((o.c.centre[0] * o.pc) ** 2 + (o.c.centre[1] * o.pc) ** 2), 0) / total;
+    return Math.min(700, Math.max(1.5 * hiiLit(r), 2 * Math.sqrt(r.stars * area / (2 * Math.PI * total))));
+  });
+}
+/** No front of a mapped region goes beyond this radius, pc (hii_lit). */
+const hiiLit = (r: Region) => 1.3 * Math.min(2.6 * r.radius, 1.2 * r.rMax);
+/** Share of the leaked photons that the thin gas takes within R pc: the layer's own spreading length is 1 kpc. */
+const nearShare = (R: number) => 1 - Math.exp(-R / (1000 * DIG_HEIGHT_KPC));
+/** Those photons over the layer's own there, times r^2 (pc^2). */
+const haloLight = (regions: Region[]) => {
+  const reach = lightReach(regions);
+  return regions.map((r, i) => {
+    // The layer's photons a cubic pc at this place: what every region leaks, spread as spreadDig does it, over twice its height.
+    let column = 0;
+    for (const o of regions) if (o.system === r.system) column += leakedPhotons(o.c)
+      * digKernel((((o.c.centre[0] - r.c.centre[0]) ** 2 + (o.c.centre[1] - r.c.centre[1]) ** 2) * r.pc ** 2) / 1e6, DIG_HEIGHT_KPC) / 1e6;
+    const R = reach[i]!;
+    return nearShare(R) * leakedPhotons(r.c) / (4 * Math.PI * R * 8 / 15) / (column / (2000 * DIG_HEIGHT_KPC));
+  });
+};
 
 const ENTRIES = ['hb_sample', 'hb_mean', 'hb_march', 'hb_fill', 'hb_shape', 'hb_mip', 'hb_store', 'cb_pair', 'cb_smooth', 'cb_mip', 'cb_store'] as const;
 /** Rows of vt_tables from the first region on: every region, then a block of crafted gas per atlas cell. */
@@ -172,7 +203,7 @@ export class VtHii {
       const d = this.device, n = sc.regions.length * VT_HII_ROWS * 16, b = d.createBuffer({ size: n, usage: 9 }), e = d.createCommandEncoder();
       e.copyBufferToBuffer(tables, sc.firstRow * 16, b, 0, n); d.queue.submit([e.finish()]); await b.mapAsync(1);
       const f = new Float32Array(b.getMappedRange().slice(0)); b.destroy();
-      return sc.regions.flatMap((r, i) => r.slot ? [{ id: r.c.id, n: r.slot.n, spitzer: r.radius, rows: [...f.subarray(32 * i, 32 * i + 32)] }] : []);
+      return sc.regions.flatMap((r, i) => r.slot ? [{ id: r.c.id, n: r.slot.n, spitzer: r.radius, rows: [...f.subarray(4 * VT_HII_ROWS * i, 4 * VT_HII_ROWS * i + 32)] }] : []);
     };
     return jobs.length;
   }

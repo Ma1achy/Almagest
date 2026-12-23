@@ -15,10 +15,13 @@
 //      share of the region's light left for the map
 //   7  its high- and low-ion lines against the reference region of frame rows 8 and 10, share of photons left where
 //      O++ gives way to O+ in even gas, mean share of its gas in O++ (hii-clusters.ts, lineMix)
+//   8  star (system's local units), radius (pc) at which its light outside itself has gone
+//   9  pc per local unit, system, leaked photons the thin gas takes over the layer's own, times r^2 (pc^2),
+//      V optical depth of its wall before it has a map
 // Frame rows 8..11: band light of the three line groups and of the young stars, per 1e6 Lsun r.
 @group(1) @binding(24) var t_hii: texture_2d_array<f32>;
 
-const HII_ROWS: u32 = 8u;
+const HII_ROWS: u32 = 10u;
 const HII_COLOUR: u32 = 8u;
 const HII_MAX: u32 = 12u;
 // alphaB x (cm per pc)^3 / 1e49.
@@ -341,7 +344,8 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     (*h).knot = B;
     (*h).held = true;
     // Where no wall stops the light it runs on into the disc's thin gas: hand it over a long way, not at a ball's surface.
-    let window = (1.0 - smoothstep(0.85 * (*h).lit, (*h).lit, rs)) * (1.0 - (1.0 - 0.5 * (A.closed + B.closed)) * smoothstep(HII_FADE, 1.0, 1.3 * rs / (*h).lit));
+    let bound = 1.0 - smoothstep(0.85 * (*h).lit, (*h).lit, rs);
+    let window = bound * (1.0 - (1.0 - 0.5 * (A.closed + B.closed)) * smoothstep(HII_FADE, 1.0, 1.3 * rs / (*h).lit));
     let R = sqrt(A.front * B.front);
     let K = 0.5 * (A.k + B.k);
     let w = 0.5 * (A.w + B.w);
@@ -412,12 +416,74 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     // Gas past the front is taken as dense all the way as it is here.
     let through = nw * lum.y * W * (1.0 - exp(min(dm, 0.0) / W)) + max(-dm, 0.0) * (here / per_world * (1.0 - inside) + clouds / max(ds, 1e-20)) + cr.over * lum.y;
     let mu = dot(star / max(rs, 1e-6), -normalize((*h).dl));
-    let reach = l_mul(l_phase(mu), l_attn(k3, through, 60.0)) * (cr.star * (*h).show * window * per_world * per_world / 12.566371);
+    let reach = l_mul(l_phase(mu), l_attn(k3, through, 60.0)) * (cr.star * (*h).show * bound * per_world * per_world / 12.566371);
     // The gas's own line light falls on the cloud too, from a body as wide as the region.
-    flux += l_mul(reach, l_nebula(4u)) * (lum.w / (rm * rm)) + l_mul(reach, hii_lines(row, vec3f(1.0))) * (lum.z * g.y * g.z / (rs * rs + 0.5 * R * R));
+    flux += l_mul(reach, l_nebula(3u)) * (lum.w / (rm * rm)) + l_mul(reach, hii_lines(row, vec3f(1.0))) * (lum.z * g.y * g.z / (rs * rs + 0.5 * R * R));
   }
   o.keep *= open;
   o.dust = clouds * open + dense;
-  o.sca = l_mul(flux, l_mul(k3, l_nebula(3u))) * (o.dust + kd * o.keep * (tb - ta) * length(ray.d));
+  o.sca = l_mul(flux, l_mul(k3, l_nebula(4u))) * (o.dust + kd * o.keep * (tb - ta) * length(ray.d));
   return o;
+}
+
+// ------------------------------------------------------------ light past a region's own bounds
+// The dust beyond hii_lit is the wider dust, lit through the light froxel: 1/r^2 from the star, dimmed by the region's
+// wall and the mean dust on the way, and tapered by (1 - r^2 / reach^2)^2 to nothing where the disc's own light takes
+// over. Inside, hii_step lights the dust; the two meet over the same few per cent of the radius.
+const HII_JOIN: f32 = 0.925;
+// Thin gas holds only so much ionised hydrogen: about this many times the layer's mean light [A].
+const HII_HALO_MAX: f32 = 20.0;
+fn hii_taper(s: f32, b2: f32, reach2: f32) -> f32 {
+  let b = sqrt(b2);
+  return atan(s / b) / b - 2.0 * s / reach2 + s * (b2 + s * s / 3.0) / (reach2 * reach2);
+}
+// Its integral over [s0, s1] of a line passing the star at b, where that is within sqrt(within2).
+fn hii_chord(s0: f32, s1: f32, b2: f32, within2: f32, reach2: f32) -> f32 {
+  if (within2 <= b2) { return 0.0; }
+  let c = sqrt(within2 - b2);
+  let x0 = clamp(s0, -c, c);
+  let x1 = clamp(s1, -c, c);
+  return select(0.0, hii_taper(x1, b2, reach2) - hii_taper(x0, b2, reach2), x1 > x0);
+}
+// xyz: light scattered to the viewer by a unit of dust in a froxel cell, over the bands' opacity and albedo; w: the thin
+// gas's ionising light over the layer's own. at: the cell's middle from the star, pc; d: pc per t; [t0, t1]: the cell's
+// depth from there; half: half its width, pc; kappa: V optical depth per pc; px: the region's radius in pixels.
+fn hii_shine(row: u32, at: vec3f, d: vec3f, t0: f32, t1: f32, half: f32, kappa: f32, px: f32, per_world: f32) -> vec4f {
+  let g = vt_tables[row];
+  let reach = vt_tables[row + 8u].w;
+  let speed = length(d);
+  let u = d / speed;
+  let along = dot(at, u);
+  let off = at - along * u;
+  let b2 = dot(off, off) + 0.25 * half * half + 1.0;
+  let r2 = reach * reach;
+  if (b2 >= r2) { return vec4f(0.0); }
+  let s0 = along + t0 * speed;
+  let s1 = along + t1 * speed;
+  let lit = HII_JOIN * hii_lit(row);
+  let c = sqrt(r2 - b2);
+  if (s0 >= c || s1 <= -c) { return vec4f(0.0); }
+  let all = max(hii_chord(s0, s1, b2, r2, r2) - hii_chord(s0, s1, b2, lit * lit, r2), 0.0) / (s1 - s0);
+  let soft = b2 + 0.25 * lit * lit;
+  let halo = max(hii_chord(s0, s1, soft, r2, r2), 0.0) / (s1 - s0);
+  let pos = off + 0.5 * (clamp(s0, -c, c) + clamp(s1, -c, c)) * u;
+  let r = max(length(pos), 1e-3);
+  // Which way the light gets out is the front map's to say; without one, the mean.
+  var wall = vt_tables[row + 9u].w;
+  var open = 1.0;
+  let cell = vt_tables[row + 1u];
+  let own = smoothstep(HII_MIN_PX, 2.0 * HII_MIN_PX, px);
+  if (cell.z > 0.0 && own > 0.0) {
+    let m = hii_level(cell, hii_oct(pos / r), u32(log2(cell.z / 16.0))).b;
+    let w = vt_tables[row + 6u].y * m.w * exp(m.y) * vt_tables[row + 3u].y / (1.0 + 2.0 * m.z + 2.0 * m.z * m.z);
+    wall = mix(wall, w, own);
+    open = mix(1.0, min((1.0 - m.w) / max(1.0 - g.z, 0.1), 4.0), own);
+  }
+  let k = vt_tables[0].xyz;
+  let lum = vt_tables[row + 3u];
+  let mix7 = vt_tables[row + 7u];
+  let lines = vt_tables[HII_COLOUR].xyz * mix7.x + vt_tables[HII_COLOUR + 1u].xyz + vt_tables[HII_COLOUR + 2u].xyz * mix7.y;
+  let light = vt_tables[HII_COLOUR + 3u].xyz * lum.w + lines * (lum.z * g.y * g.z);
+  let through = b_attn(k, wall + kappa * max(r - lit, 0.0), 60.0) * b_phase(vt_tables[2].xyz, -dot(pos / r, u));
+  return vec4f(light * through * (all * per_world * per_world / 12.566371), halo * open * vt_tables[row + 9u].z);
 }

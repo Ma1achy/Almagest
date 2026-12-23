@@ -35,7 +35,9 @@ fn l_peak(i: u32) -> Light { return ${light(i => bands(i, 'i'))}; }
 fn l_froxel(uvw: vec3f) -> Light {
   let edge = ${(0.5 * n).toFixed(1)} / f32(textureDimensions(t_froxel).z);
   let w = clamp(uvw.z, edge, 1.0 - edge);
-  return ${light(i => `textureSampleLevel(t_froxel, s_lv, vec3f(uvw.xy, (w + ${i}.0) / ${n}.0), 0.0).xyz`)};
+  ${each(i => `let f${i} = textureSampleLevel(t_froxel, s_lv, vec3f(uvw.xy, (w + ${i}.0) / ${n}.0), 0.0);`).join(' ')}
+  dv_ion = f0.w;
+  return ${light(i => `f${i}.xyz`)};
 }
 fn l_cluster(tag: u32) -> Light {
   let stride = arrayLength(&cluster_sed) / ${n}u;

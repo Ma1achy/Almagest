@@ -28,7 +28,7 @@ import { SUN_POSITION } from '../milky-way';
 import { vtPose, type VtPlace } from './placement';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { clusterPrims } from './cluster';
-import { hiiScene, HII_TABLE_ROWS, VtHii } from './hii-gpu';
+import { hiiScene, HII_TABLE_ROWS, VtHii, type HiiScene } from './hii-gpu';
 import { reviveGas } from './revive';
 
 /**
@@ -103,7 +103,7 @@ function sceneContent(parts: { content: VtContent; R: number[]; s: number; c: V3
 }
 
 interface VtScene {
-  key: string;
+  key: string; hii: HiiScene;
   tree: VtTree; pool: VtPool; res: VtResidency; fill: VtFill; gas: VtGasMaps;
   content: VtContent[]; prims: VtPrimSource[][]; fillData: GPUBuffer; kpcPerUnit: number; lBol: number;
   lightRow: number; lightsFrozen: boolean; pendingLight: VtFillJob[]; primsAt: number; maxLevel: number;
@@ -324,7 +324,7 @@ export class VtHost {
       }
     };
     return { key: inp.key, tree, pool, res, fill, gas, content, prims, fillData, kpcPerUnit: k, lBol: inp.lBol,
-      lightRow, lightsFrozen: false, pendingLight: [], primsAt: -1, maxLevel, commit };
+      hii, lightRow, lightsFrozen: false, pendingLight: [], primsAt: -1, maxLevel, commit };
   }
 
   private destroyScene(sc: VtScene) {
@@ -344,6 +344,7 @@ export class VtHost {
     r.set([DUST_ABS_BOL_OVER_V, dustIrFluxScale(this.scene?.kpcPerUnit ?? 1), DUST_Q_PAH_DEFAULT, dustOn > 0 ? 1 : 0], 12);
     r.set([vol[2] ?? 0, 0, 0, 0], 16);
     r.set(this.gamerBounds, 20);
+    if (this.scene?.hii.regions.length) r.set([this.scene.hii.firstRow, this.scene.hii.regions.length, this.scene.hii.near, this.scene.hii.reach / (1000 * this.scene.kpcPerUnit)], 24);
     if (this.colours[0]) r.set(this.colours[0], 32);
     this.device.queue.writeBuffer(this.tables, 0, r as Float32Array<ArrayBuffer>);
   }

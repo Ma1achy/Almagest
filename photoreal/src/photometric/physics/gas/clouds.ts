@@ -4,7 +4,6 @@ import { smoothstep01 } from '../../subsystems/galaxy-field';
 import { params as p } from '../data/params';
 import { G } from '../units';
 import { azimuth, shockSite, modulation, radialPair, ringIndex, type AnalyticDiscGas } from './gas-field';
-import { molecularRadius } from './profiles';
 import { verticalAt } from './vertical';
 
 export function cloudSigma(pressure: number, e: number) {
@@ -59,8 +58,10 @@ export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) 
     if (cache[id]) return cache[id];
   }
   const t = field.tables;
-  // Sum of exponential variates has PDF x exp(-x).
-  const r = molecularRadius(t.profiles, -Math.log(Math.max(1e-10, random(seed, id, 7) * random(seed, id, 8))));
+  // Sum of exponential variates has PDF x exp(-x), so (1 + x) exp(-x) of the
+  // gas lies outside x: carry that rank to the galaxy's own profile.
+  const x = -Math.log(Math.max(1e-10, random(seed, id, 7) * random(seed, id, 8)));
+  const r = t.profiles.molecularRadius((1 + x) * Math.exp(-x), t.profiles.lH2 * x);
   const row = radialPair(t, r);
   const angle = azimuth(row, false, (random(seed, 0, 1) + id * goldenStep) % 1);
   const { phi, ridge, bend } = shockSite(field, r, angle, random(seed, id, 9) < .32, 0, id % 2);
