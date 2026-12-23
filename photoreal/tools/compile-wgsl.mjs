@@ -28,9 +28,10 @@ try {
     const skeleton = globalThis.__skeleton;
     // Software start-up outlasts the app's 15 s connection deadline.
     const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 ? 9e5 : ms, ...a);
-    const seen = globalThis.__wgsl = new Map(), D = GPUDevice.prototype, make = D.createShaderModule;
+    const asked = globalThis.__asked = new Set(), seen = globalThis.__wgsl = new Map(), D = GPUDevice.prototype, make = D.createShaderModule;
     D.createShaderModule = function (d) {
       const m = make.call(this, d);
+      asked.add(d.label ?? '');
       if (!seen.has(d.code)) seen.set(d.code, m.getCompilationInfo().then(i => ({ label: d.label ?? '', code: d.code,
         errors: i.messages.filter(x => x.type === 'error').map(x => `${x.lineNum}: ${x.message} | ${d.code.split('\n')[x.lineNum - 1]?.trim()}`) })));
       return m;
@@ -92,7 +93,8 @@ try {
     for (let quiet = 0; quiet < 6;) { await page.waitForTimeout(500); const n = await page.evaluate(() => globalThis.__wgsl.size); quiet = n === last ? quiet + 1 : 0; last = n; }
   }
   // Pages, near groups and the like ask for their modules late. Wait for all of them, not for a quiet moment.
-  await page.waitForFunction(async (names) => { const have = new Set((await Promise.all(globalThis.__wgsl.values())).map(m => m.label)); return names.every(n => have.has(n)); }, NEEDED, { timeout: 240000, polling: 500 })
+  // Not an async test: its promise would count as true at once.
+  await page.waitForFunction((names) => names.every(n => globalThis.__asked.has(n)), NEEDED, { timeout: 240000, polling: 500 })
     .catch(() => console.error('Not every module in the list was asked for.'));
   const mods = await page.evaluate(() => Promise.all(globalThis.__wgsl.values()));
   for (const m of mods) if (m.errors.length) { failed++; console.error(`FAILED ${m.label || m.code.slice(0, 60)}\n  ${m.errors.slice(0, 8).join('\n  ')}`); }
