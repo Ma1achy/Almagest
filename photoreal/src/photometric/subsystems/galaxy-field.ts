@@ -188,6 +188,8 @@ export interface GalaxyStructureContext {
   young?: Float32Array;
   /** log10 age (yr) of each of its rows. */
   youngStars?: Float32Array;
+  /** Where each of them stands in its layer (physics/young-stars.ts `stand`). */
+  youngStand?: Float32Array;
   /** Disc light by radius and age (physics/stellar-ages.ts), kept by the generator. */
   lightAges?: Float64Array;
 }

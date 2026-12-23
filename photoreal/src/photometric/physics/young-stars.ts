@@ -23,11 +23,10 @@
 import { gathered, molecularSite, random } from './gas/clouds';
 import { KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from './galaxy-model';
 import { MYR_PER_KPC_PER_KMS } from './units';
-import { randF32 } from '../../rosse-core/rng';
-import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
 import { evalSpiralKinematics, evalYoungMidplaneZ, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { birthFactor } from '../subsystems/star-clusters';
-import { youngHeight } from './stellar-layers';
+import { SECH2_RMS, youngHeight } from './stellar-layers';
+import { erf } from '../observe/psf';
 
 export const GROUP_MIN = 1e3, GROUP_MAX = 1e5;
 const CLOUD_SPEED = 7.8, LEAVE_SPEED = 3, BIRTH_SIZE = .02;
@@ -49,14 +48,15 @@ export const GROUP_LIGHT = (() => {
   return out;
 })();
 
-/** `rows`: x, y, sigma (scene units) and the shares of the knots' and of the skirt's light (each adds to 1); `stars`: log10 yr and height (scene units) of each row. */
-export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; stars: Float32Array } | undefined {
+/** `rows`: x, y, sigma (scene units) and the shares of the knots' and of the skirt's light (each adds to 1); `stars`: log10 yr and height (scene units) of each row; `stand`: the same height over the
+ * mid-plane, and the mean square of it for the group's stars, in units of the layer's sech^2 height. */
+export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; stars: Float32Array; stand: Float32Array } | undefined {
   const gas = ctx.gas;
   if (!gas?.tables) return undefined;
   const seed = ctx.params.seed >>> 0, k = gas.kpcPerUnit;
   const formed = gas.tables.mH2 / gas.tables.depletion * YOUNG_LIFE * 1e6;
   const mean = GROUP_MIN * Math.log(GROUP_MAX / GROUP_MIN) / (1 - GROUP_MIN / GROUP_MAX);
-  const n = Math.min(MOST, Math.ceil(formed / mean)), rows: number[] = [], stars: number[] = [], total = [0, 0];
+  const n = Math.min(MOST, Math.ceil(formed / mean)), rows: number[] = [], stars: number[] = [], stand: number[] = [], total = [0, 0];
   const normal = (id: number, j: number) => Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, id, j)))) * Math.cos(2 * Math.PI * random(seed, id, j + 1));
   const height = youngHeight(ctx);
   let site = { r: 0, phi: 0 };
@@ -90,11 +90,19 @@ export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; 
       const x = r * Math.cos(phi), y = r * Math.sin(phi), l = light * birthFactor(ctx, r0, x, y);
       rows.push(x, y, size, old ? 0 : l, old ? l : 0);
       // The young layer's own height and mid-plane, as in the field (stellar-field.wgsl disc_density).
-      const u = 2 * randF32(seed, STREAM_PHOTO_KNOTS, stars.length / 2, 90) - 1;
-      stars.push(6 + Math.log10(Math.max(1, age)), evalYoungMidplaneZ(ctx, r, phi, x, y) + height(r)[0] * Math.atanh(Math.max(-.999, Math.min(.999, u))));
+      // A complex stands together: its parts lie as far apart in height as across the disc, as far as the layer allows.
+      const layer = height(r)[0], deep = (layer * k * SECH2_RMS) ** 2, share = [0, 0, 0, 0];
+      let left = 1;
+      for (let l = 2; l >= 0; l--) left -= share[l + 1] = Math.min(left, SCATTER[l]! ** 2 / deep);
+      share[0] = left;
+      const g = Math.sqrt(share[0]!) * normal(300000 + Math.floor(i / COMPLEX), 24) + [COMPLEX / 3, COMPLEX / 9, 1].reduce((s, n, l) =>
+        s + Math.sqrt(share[l + 1]!) * normal(300000 + 1e6 * (l + 1) + (l < 2 ? Math.floor(i / n) : i * STREAMS + part), 24), 0);
+      const z = Math.atanh(Math.max(-.999, Math.min(.999, erf(g * Math.SQRT1_2))));
+      stars.push(6 + Math.log10(Math.max(1, age)), evalYoungMidplaneZ(ctx, r, phi, x, y) + layer * z);
+      stand.push(z, z * z + Math.min(size / layer, SECH2_RMS) ** 2);
       total[old ? 1 : 0]! += l;
     }
   }
   for (let i = 0; i < rows.length; i += 5) { rows[i + 3]! /= total[0]! || 1; rows[i + 4]! /= total[1]! || 1; }
-  return { rows: Float32Array.from(rows), stars: Float32Array.from(stars) };
+  return { rows: Float32Array.from(rows), stars: Float32Array.from(stars), stand: Float32Array.from(stand) };
 }

@@ -162,6 +162,7 @@ export class DustVolume {
   private mapDirty = true;
   /** The associations of each system (volume/young-map.ts), and the map they are laid on while it fills. */
   private young: Float32Array[] = []; private youngBuf: GPUBuffer | null = null;
+  private youngStand: (Float32Array | undefined)[] = []; private tallBuf: GPUBuffer | null = null;
   private mapHalf = 0;
   private partialSums: GPUBuffer | null = null;
   private spectraMergePipe: GPUComputePipeline | null = null;
@@ -420,7 +421,7 @@ export class DustVolume {
     this.partialSums = device.createBuffer({ size: 4 * SPECTRA_SLICES * 10 * 16, usage: GPUBufferUsage.STORAGE });
     // The star map (stellar-source.wgsl).
     const mips = Math.log2(SS_MAP) + 1;
-    this.starMap = device.createTexture({ label: 'star map', size: [SS_MAP, SS_MAP, 4], format: 'rgba16float', mipLevelCount: mips,
+    this.starMap = device.createTexture({ label: 'star map', size: [SS_MAP, SS_MAP, 8], format: 'rgba16float', mipLevelCount: mips,
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     this.starLayers = device.createTexture({ label: 'star layers', size: [LAYER_MAP, LAYER_MAP, 4], format: 'rgba16float',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
@@ -437,13 +438,20 @@ export class DustVolume {
           this.youngBuf?.destroy();
           this.youngBuf = device.createBuffer({ label: 'associations', size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         }
-        for (let i = 0; i < this.starCount; i++) device.queue.writeBuffer(this.youngBuf, i * SS_MAP * SS_MAP * 8,
-          youngFace(this.young[i] ?? new Float32Array(0), SS_MAP, this.starCount > 1 ? 8 : this.mapHalf));
+        if (this.tallBuf?.size !== 2 * size) {
+          this.tallBuf?.destroy();
+          this.tallBuf = device.createBuffer({ label: 'heights of associations', size: 2 * size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+        }
+        for (let i = 0; i < this.starCount; i++) {
+          const face = youngFace(this.young[i] ?? new Float32Array(0), SS_MAP, this.starCount > 1 ? 8 : this.mapHalf, this.youngStand[i]);
+          device.queue.writeBuffer(this.youngBuf, i * SS_MAP * SS_MAP * 8, face.light);
+          device.queue.writeBuffer(this.tallBuf, i * SS_MAP * SS_MAP * 16, face.tall);
+        }
         const systems = this.pendingScene?.galaxies.filter(g => g.ctx.gas) ?? [];
         for (let i = 0; i < this.starCount; i++) device.queue.writeTexture({ texture: this.starLayers!, origin: [0, 0, i] },
           starLayerFace(systems[i]?.ctx ?? this.armContext, this.starCount > 1 ? 8 : this.mapHalf), { bytesPerRow: LAYER_MAP * 8 }, [LAYER_MAP, LAYER_MAP]);
         return device.createBindGroup({ layout: pipes.map.getBindGroupLayout(0), entries: [
-          { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 2, resource: { buffer: this.youngBuf } }, { binding: 3, resource: level(0) }] });
+          { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 2, resource: { buffer: this.youngBuf } }, { binding: 5, resource: { buffer: this.tallBuf } }, { binding: 3, resource: level(0) }] });
       },
       mips: Array.from({ length: mips - 1 }, (_, m) => device.createBindGroup({ layout: pipes.mip.getBindGroupLayout(0), entries: [
         { binding: 3, resource: level(m + 1) }, { binding: 4, resource: level(m) }] })),
@@ -528,6 +536,7 @@ export class DustVolume {
     if (inp.key !== this.pendingScene?.key || inp.catalogue?.splats !== this.pendingScene.catalogue?.splats) {
       const c = inp.catalogue, systems = inp.galaxies.filter(g => g.ctx.gas).slice(0, 4);
       this.young = c ? (systems.length ? systems : inp.galaxies.slice(0, 1)).map((g, i, all) => g.ctx.young ?? youngSources(c.splats, c.count, i, all.length, g.place)) : [];
+      this.youngStand = c ? (systems.length ? systems : inp.galaxies.slice(0, 1)).map(g => g.ctx.young && g.ctx.youngStand) : [];
       this.mapDirty = true;
     }
     this.pendingScene = inp;

@@ -108,7 +108,8 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
     }
     let h = SF_HEIGHTS * row.x;
     let p = vec3f(xy, z);
-    let disc = disc_density(p, dz, surf, layers[(sys*u32(SFB.y) + g.y)*u32(SFB.x) + g.x]);
+    let lay = layers[(sys*u32(SFB.y) + g.y)*u32(SFB.x) + g.x];
+    let disc = disc_density(p, dz, surf, lay, lay.xzxz);
     let stars = vec4f(
       dot(disc.young.xy, vec2f(share1.y, share1.w)),
       disc.old * share0.w + disc.young.z * share1.z,

@@ -45,44 +45,61 @@ export function youngSources(splats: Float32Array, count: number, system: number
   return rows;
 }
 
-/** Add one Gaussian (texel units) of unit sum times `w` to a map of vec2f; x clamps or wraps. */
-function lay(map: Float32Array, nx: number, ny: number, x: number, y: number, sx: number, sy: number, w: [number, number], wrap: boolean) {
-  const kernel = (c: number, s: number, n: number, around: boolean) => {
-    const lo = Math.ceil(c - 3 * s), hi = Math.floor(c + 3 * s), at: number[] = [], v: number[] = [];
-    for (let i = lo; i <= hi && at.length < n; i++) { at.push(around ? ((i % n) + n) % n : i); v.push(Math.exp(-.5 * ((i - c) / s) ** 2)); }
-    const sum = v.reduce((a, b) => a + b, 0);
-    return { at, v: v.map(q => q / sum) };
-  };
-  const a = kernel(x, sx, nx, wrap), b = kernel(y, sy, ny, false);
-  b.at.forEach((j, q) => {
-    if (j < 0 || j >= ny) return;
-    a.at.forEach((i, p) => {
-      if (i < 0 || i >= nx) return;
-      const k = 2 * (j * nx + i), g = a.v[p]! * b.v[q]!;
-      map[k]! += g * w[0]; map[k + 1]! += g * w[1];
-    });
-  });
+const KX = new Float32Array(4096), KY = new Float32Array(4096);
+/** Gaussian of unit sum about c (texels), 3 sigma each way, at most n texels: the first texel and their number. */
+function kernel(k: Float32Array, c: number, s: number, n: number): [number, number] {
+  const lo = Math.ceil(c - 3 * s), m = Math.max(0, Math.min(Math.floor(c + 3 * s) - lo + 1, n));
+  let sum = 0;
+  for (let i = 0; i < m; i++) sum += k[i] = Math.exp(-.5 * ((lo + i - c) / s) ** 2);
+  for (let i = 0; i < m; i++) k[i]! /= sum;
+  return [lo, m];
 }
 
-/** Light per unit area on n x n texels over [-half, half]: two channels, knots and skirt. */
-export function youngFace(rows: Float32Array, n: number, half: number): Float32Array<ArrayBuffer> {
-  const map = new Float32Array(2 * n * n), texel = 2 * half / n, m = n / 2, wide = new Float32Array(2 * m * m);
-  for (let i = 0; i < rows.length; i += 5) {
-    // What is wide enough goes on a map of half the detail.
-    const s = Math.max(rows[i + 2]! / texel, .7), z = s > 2.2 ? 2 : 1;
-    lay(z > 1 ? wide : map, n / z, n / z, (rows[i]! + half) / (texel * z) - .5, (rows[i + 1]! + half) / (texel * z) - .5, s / z, s / z,
-      [rows[i + 3]! / (texel * z) ** 2, rows[i + 4]! / (texel * z) ** 2], false);
-  }
-  for (let j = 0, k = 0; j < n; j++) {
-    const y = (j - .5) / 2, y0 = Math.floor(y), a = Math.max(y0, 0) * m, b = Math.min(y0 + 1, m - 1) * m, f = y - y0;
-    for (let i = 0; i < n; i++) {
-      const x = (i - .5) / 2, x0 = Math.floor(x), c = Math.max(x0, 0), d = Math.min(x0 + 1, m - 1), g = x - x0;
-      for (let e = 0; e < 2; e++, k++) {
-        map[k]! += (1 - f) * ((1 - g) * wide[2 * (a + c) + e]! + g * wide[2 * (a + d) + e]!) + f * ((1 - g) * wide[2 * (b + c) + e]! + g * wide[2 * (b + d) + e]!);
-      }
+/** Add one Gaussian (texel units) of unit sum times `w` to channels `first`... of a map of `of`; x clamps or wraps. */
+function lay(map: Float32Array, of: number, first: number, nx: number, ny: number, x: number, y: number, sx: number, sy: number, w: readonly number[], wrap: boolean) {
+  const [x0, mx] = kernel(KX, x, sx, nx), [y0, my] = kernel(KY, y, sy, ny);
+  for (let q = 0; q < my; q++) {
+    const j = y0 + q;
+    if (j < 0 || j >= ny) continue;
+    for (let p = 0; p < mx; p++) {
+      const i = wrap ? (((x0 + p) % nx) + nx) % nx : x0 + p;
+      if (i < 0 || i >= nx) continue;
+      const k = of * (j * nx + i) + first, g = KX[p]! * KY[q]!;
+      for (let e = 0; e < w.length; e++) map[k + e]! += g * w[e]!;
     }
   }
-  return map;
+}
+
+/**
+ * On n x n texels over [-half, half]. `light` per unit area: two channels, knots and skirt. `tall`: four, that light times
+ * height and times height squared for the knots, then the skirt (`stand` of physics/young-stars.ts; 0 without it).
+ */
+export function youngFace(rows: Float32Array, n: number, half: number, stand?: Float32Array): { light: Float32Array<ArrayBuffer>; tall: Float32Array<ArrayBuffer> } {
+  // Six channels: light, light x height, light x height^2 of the knots, then of the skirt.
+  const map = new Float32Array(6 * n * n), texel = 2 * half / n, m = n / 2, wide = new Float32Array(6 * m * m), w = [0, 0, 0];
+  for (let i = 0; i < rows.length / 5; i++) {
+    const o = 5 * i;
+    // What is wide enough goes on a map of half the detail.
+    const s = Math.max(rows[o + 2]! / texel, .7), z = s > 2.2 ? 2 : 1;
+    for (const c of [0, 1]) {
+      const l = rows[o + 3 + c]! / (texel * z) ** 2;
+      if (!l) continue;
+      w[0] = l; w[1] = stand ? l * stand[2 * i]! : 0; w[2] = stand ? l * stand[2 * i + 1]! : 0;
+      lay(z > 1 ? wide : map, 6, 3 * c, n / z, n / z, (rows[o]! + half) / (texel * z) - .5, (rows[o + 1]! + half) / (texel * z) - .5, s / z, s / z, w, false);
+    }
+  }
+  const light = new Float32Array(2 * n * n), tall = new Float32Array(4 * n * n);
+  for (let j = 0, k = 0; j < n; j++) {
+    const y = (j - .5) / 2, y0 = Math.floor(y), a = Math.max(y0, 0) * m, b = Math.min(y0 + 1, m - 1) * m, f = y - y0;
+    for (let i = 0; i < n; i++, k++) {
+      const x = (i - .5) / 2, x0 = Math.floor(x), c = Math.max(x0, 0), d = Math.min(x0 + 1, m - 1), g = x - x0;
+      const p = 6 * (a + c), q = 6 * (a + d), r = 6 * (b + c), t = 6 * (b + d), wp = (1 - f) * (1 - g), wq = (1 - f) * g, wr = f * (1 - g), wt = f * g;
+      const v = (e: number) => map[6 * k + e]! + wp * wide[p + e]! + wq * wide[q + e]! + wr * wide[r + e]! + wt * wide[t + e]!;
+      light[2 * k] = v(0); light[2 * k + 1] = v(3);
+      tall[4 * k] = v(1); tall[4 * k + 1] = v(2); tall[4 * k + 2] = v(4); tall[4 * k + 3] = v(5);
+    }
+  }
+  return { light, tall };
 }
 
 /** The same on azimuth x log radius (from r0 over `ln` e-folds). */
@@ -90,7 +107,7 @@ export function youngPolar(rows: Float32Array, na: number, nr: number, r0: numbe
   const map = new Float32Array(2 * na * nr), da = 2 * Math.PI / na, dr = ln / nr;
   for (let i = 0; i < rows.length; i += 5) {
     const r = Math.max(Math.hypot(rows[i]!, rows[i + 1]!), r0), s = rows[i + 2]! / r;
-    lay(map, na, nr, Math.atan2(rows[i + 1]!, rows[i]!) / da - .5, Math.log(r / r0) / dr - .5, Math.max(s / da, .7), Math.max(s / dr, .7),
+    lay(map, 2, 0, na, nr, Math.atan2(rows[i + 1]!, rows[i]!) / da - .5, Math.log(r / r0) / dr - .5, Math.max(s / da, .7), Math.max(s / dr, .7),
       [rows[i + 3]!, rows[i + 4]!], true);
   }
   for (let j = 0; j < nr; j++) {

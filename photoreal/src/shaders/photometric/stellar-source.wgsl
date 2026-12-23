@@ -15,6 +15,8 @@
 @group(0) @binding(2) var<storage, read> young: array<vec2f>;
 @group(0) @binding(3) var out_map: texture_storage_2d_array<rgba16float, write>;
 @group(0) @binding(4) var t_map: texture_2d_array<f32>;
+// Where those stars stand in their layer: that light times height and times height squared, in layer heights (young-map.ts).
+@group(0) @binding(5) var<storage, read> young_tall: array<vec4f>;
 
 // Map texels per side at mip 0.
 const SS_MAP: u32 = 1024u;
@@ -29,6 +31,7 @@ fn star_map(@builtin(global_invocation_id) gid: vec3u) {
   let p = vec2f(-r) + (vec2f(gid.xy) + 0.5) * texel;
   let disc = stellar_disc_surface(p);
   textureStore(out_map, vec2i(gid.xy), i32(gid.z), vec4f(disc.x, young[(gid.z*SS_MAP + gid.y)*SS_MAP + gid.x], disc.y));
+  textureStore(out_map, vec2i(gid.xy), i32(gid.z) + DV_SYSTEMS, young_tall[(gid.z*SS_MAP + gid.y)*SS_MAP + gid.x]);
 }
 
 // One mip from the level above (t_map is that level's view).
@@ -37,7 +40,9 @@ fn star_mip(@builtin(global_invocation_id) gid: vec3u) {
   let dims = textureDimensions(out_map);
   if (gid.x >= dims.x || gid.y >= dims.y) { return; }
   let s = vec2i(gid.xy) * 2;
-  let v = textureLoad(t_map, s,i32(gid.z), 0) + textureLoad(t_map, s + vec2i(1, 0), i32(gid.z),0)
-        + textureLoad(t_map, s + vec2i(0, 1), i32(gid.z),0) + textureLoad(t_map, s + vec2i(1, 1), i32(gid.z),0);
-  textureStore(out_map, vec2i(gid.xy), i32(gid.z), 0.25 * v);
+  for (var z = i32(gid.z); z < 2 * DV_SYSTEMS; z += DV_SYSTEMS) {
+    let v = textureLoad(t_map, s, z, 0) + textureLoad(t_map, s + vec2i(1, 0), z, 0)
+          + textureLoad(t_map, s + vec2i(0, 1), z, 0) + textureLoad(t_map, s + vec2i(1, 1), z, 0);
+    textureStore(out_map, vec2i(gid.xy), z, 0.25 * v);
+  }
 }
