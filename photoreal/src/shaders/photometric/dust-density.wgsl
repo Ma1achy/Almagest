@@ -165,6 +165,7 @@ fn dust_octave_width(frame_w: f32, k: u32, f: f32, frequency: f32) -> f32 {
   return f / u_dust_field.scale.x * max(frame_w, u_dust_field.scale.w * DUST_BAND[k].x) * frequency;
 }
 
+// These bands read a tiled texture at galaxy coordinates: their hosts anchor at the centre.
 fn dust_field_band_g(world: vec3f, gain: f32, fine: f32, coarse: f32) -> f32 {
   if (gain <= 0.0) { return 1.0; }
   let frame = dust_frame(world);

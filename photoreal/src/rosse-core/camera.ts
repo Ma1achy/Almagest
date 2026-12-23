@@ -1,6 +1,7 @@
 // Interactive navigation adapter. The persistent pose uses physical units
 // (CameraStateV2). Legacy zoom is the derived pivot-plane scale for LOD.
 import { CAMERA } from '../photometric/generated/config';
+import { at, convert, convertVector, move, settle, type Frame, type FramePosition } from './frames';
 
 export type { CameraStateV2 } from './camera-state';
 export const CAMERA_RESPONSE_SEC = 0.085;
@@ -34,6 +35,8 @@ export interface CameraState {
   mode?: CameraControlMode;
   /** 6-DOF Fly Mode eye position in 3D galaxy disc scale lengths (h_R). */
   flyPos?: [number, number, number];
+  /** Where flyPos is in the nested frames (flyBy), finer than one scene coordinate can say. */
+  place?: CameraPlace;
   /** 6-DOF Fly Mode orientation quaternion [x, y, z, w] whose transpose rows form R_cam. */
   flyQuat?: [number, number, number, number];
   /** Pinhole vertical field-of-view in degrees for Fly Mode (default 55°). */
@@ -52,6 +55,21 @@ export interface CameraState {
   autoDistanceSpeed?: boolean;
   /** Active smooth C2 "Go To" autopilot trajectory (cancelled automatically on manual WASD / drag input). */
   goToFlight?: GoToFlightState | null;
+}
+
+/**
+ * The fly camera's frame and offset in it (docs/nested-frames.md). flyPos is
+ * its image in the scene's frame. Setting flyPos alone moves the camera
+ * there: a place whose `flyPos` no longer matches is out of date.
+ */
+export interface CameraPlace {
+  at: FramePosition;
+  flyPos: [number, number, number];
+}
+/** The scene's own frame and every frame a camera may enter. */
+export interface FlightFrames {
+  scene: Frame;
+  known: readonly Frame[];
 }
 
 export interface StructureAnchor3D {
@@ -399,6 +417,30 @@ export function cameraFrame(cam: CameraState) {
   return {eye,origin,shift,axial};
 }
 
+/** The fly camera's position in its own frame. */
+export function cameraPlace(cam: CameraState, frames: FlightFrames): FramePosition {
+  const eye = cameraEye(cam), p = cam.place;
+  return p && p.flyPos.every((x, i) => x === eye[i]) ? p.at : settle(at(frames.scene, eye), frames.known);
+}
+
+/**
+ * Move the fly camera by a vector in scene axes and units. The step is added
+ * in the camera's own frame, where it is not lost however small it is, and
+ * the camera changes frame when it leaves or enters one.
+ */
+export function flyBy(cam: CameraState, step: [number, number, number], frames?: FlightFrames): void {
+  if (!frames) {
+    const p = cameraEye(cam);
+    cam.flyPos = [p[0] + step[0], p[1] + step[1], p[2] + step[2]];
+    return;
+  }
+  const from = cameraPlace(cam, frames);
+  const to = settle(move(from, convertVector(step, frames.scene, from.frame)), frames.known);
+  const flyPos: [number, number, number] = [...convert(to, frames.scene).offset];
+  cam.flyPos = flyPos;
+  cam.place = { at: to, flyPos: [...flyPos] };
+}
+
 export function cameraRefOrigin(cam: CameraState) { return cameraFrame(cam).origin; }
 
 /** Seamlessly transition Orbit -> 6-DOF Fly without jumping the apparent galaxy size or orientation. */
@@ -719,6 +761,7 @@ export function stepFlyCamera(
   input: FlyInputState,
   dtSec: number,
   anchors?: readonly StructureAnchor3D[],
+  frames?: FlightFrames,
 ): boolean {
   if (cam.mode !== 'fly') return false;
   const dt = Math.min(Math.max(dtSec, 0), 0.1);
@@ -987,7 +1030,7 @@ export function stepFlyCamera(
 
     cam.flyVel = [nvx, nvy, nvz];
     if (moved) {
-      cam.flyPos = [pos[0] + nvx * dt, pos[1] + nvy * dt, pos[2] + nvz * dt];
+      flyBy(cam, [nvx * dt, nvy * dt, nvz * dt], frames);
     }
   }
   return moved;

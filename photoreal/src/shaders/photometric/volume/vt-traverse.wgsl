@@ -31,6 +31,10 @@ const VT_SYS_GAS: u32 = 17u;  // first gas row
 const VT_SYS_COMP: u32 = 145u; // preimage components (VT_COMP_ROWS each, up to VT_MAX_COMP)
 const VT_COMP_ROWS_SYS: u32 = 6u;
 const VT_MAX_COMP: u32 = 4u;
+const VT_SYS_ANCHOR: u32 = 169u; // the camera origin: DUST_ANCHOR_ROWS rows (dust-field.wgsl), then VT_SYS_CELL
+const VT_SYS_CELL: u32 = 196u;   // origin's lattice cell at VT_ANCHOR_LEVEL (biased ints), then the remainder
+const VT_ANCHOR_LEVEL: i32 = 20;
+const VT_CELL_BIAS: i32 = 0x40000000;
 const VT_GAS_BLOCK: u32 = 133u; // rows of one gas layer's GasMapParams in vt_tables
 // vt_frame.epoch.w bits.
 const VT_FLAG_COUNT: u32 = 0x80000000u;  // count spans and samples (telemetry runs only)
@@ -119,6 +123,20 @@ fn vt_box_lo(n: VtNode) -> vec3f { return vec3f(n.cell.xyz) * vt_edge(vt_node_le
 fn vt_local_per_world(sys: u32) -> f32 { return length(vt_systems[sys].local_from_view[0]); }
 fn vt_to_local(sys: u32, p: vec3f) -> vec3f { return vt_systems[sys].local_from_view * vec4f(p, 1.0); }
 fn vt_dir_to_local(sys: u32, d: vec3f) -> vec3f { return vt_systems[sys].local_from_view * vec4f(d, 0.0); }
+// The camera origin in the system's frame (f32: smooth fields only).
+fn vt_origin(sys: u32) -> vec3f { return vt_systems[sys].local_from_view[3]; }
+// A node's low corner less the camera origin. Integer cells cancel first, so
+// the result is precise for a node beside the camera at any depth down to
+// VT_ANCHOR_LEVEL.
+fn vt_box_rel(sys: u32, n: VtNode) -> vec3f {
+  let r = vt_systems[sys].tables.x + VT_SYS_CELL;
+  let cell = bitcast<vec3i>(vt_tables[r].xyz) - VT_CELL_BIAS;
+  let level = vt_node_level(n);
+  let shift = vec3u(u32(VT_ANCHOR_LEVEL - level));
+  let up = cell >> shift;
+  let rest = vec3f(cell - (up << shift)) * vt_edge(VT_ANCHOR_LEVEL) + vt_tables[r + 1u].xyz;
+  return vec3f(n.cell.xyz - up) * vt_edge(level) - rest;
+}
 fn vt_max_level(sys: u32) -> i32 { return i32(vt_systems[sys].tables.w & 0xFFu) - VT_LEVEL_BIAS; }
 
 // Fractional read level for a footprint in local units (volume/lattice.ts vtLevel).

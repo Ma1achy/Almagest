@@ -15,7 +15,7 @@ fn cl_point(g: vec2u, p: u32) -> vec3f {
   return dv_texel_jitter(cl.jitter[p].xyz, r);
 }
 
-// `origin` is the page's ray origin in the frame of this uniform's camera. part 0: the whole ray, split at the joins;
+// `origin` is the page's ray origin less that of this uniform's camera. part 0: the whole ray, split at the joins;
 // 1: what a page inside a galaxy stores; 2: what it leaves to each frame.
 fn cl_ray_march(gid: vec2u, jit: vec3f, origin: vec3f, part: u32) {
   let xp = vec2f(gid) * 2.0 + 2.0 * jit.yz;
@@ -25,7 +25,7 @@ fn cl_ray_march(gid: vec2u, jit: vec3f, origin: vec3f, part: u32) {
   let near = obs.reserved0.z - obs.screen_cfg.z;
   var r0 = near;
   var r1 = 1e20;
-  let o = m_eye - origin;
+  let o = m_eye - u_acc.at.xyz - origin;
   let rim = cl_cut(o, m_dir, 0u);
   if (part == 1u) { r0 = max(near, rim); }
   if (part == 2u) { r1 = max(near, rim); }
@@ -74,7 +74,7 @@ fn cl_build(@builtin(global_invocation_id) id: vec3u) {
   if (q >= cl.grid.y) { return; }
   let gid = vec2u(id.x, 2u * (u32(cl.need.y) / 2u + (q * cl.grid.z) % cl.grid.y) + (id.y & 1u));
   if (any(vec2f(gid) < cl.need.xy) || any(vec2f(gid) >= cl.need.zw)) { return; }
-  cl_mean(gid, 0u, cl.grid.w, vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w), select(0u, 1u, cl.cuts.w > 0.0));
+  cl_mean(gid, 0u, cl.grid.w, vec3f(0.0), select(0u, 1u, cl.cuts.w > 0.0));
   let to = select(gid, vec2u(id.x, 2u * q + (id.y & 1u)), cl.jitter[1].w > 0.0);
   for (var j = 0u; j < CL_K; j++) {
     textureStore(cl_out_seg, to, j, vec4f(cl_E[j] * cl.lim.w, cl_od[j]));
@@ -88,7 +88,7 @@ fn cl_fill(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= textureDimensions(out_t))) { return; }
   let ray = cl_ray(cl.now, vec2f(id.xy));
   if (cl_covered(ray.o, ray.d)) { return; }
-  let origin = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w) - cl.now.at.xyz;
+  let origin = -cl.now.at.xyz;
   cl_mean(id.xy, 0u, select(2u, 1u, cl.cuts.w > 0.0), origin, 0u);
   var E = vec3f(0.0);
   var tr = vec3f(1.0);
@@ -110,7 +110,7 @@ fn cl_fill(@builtin(global_invocation_id) id: vec3u) {
 @compute @workgroup_size(16, 2, 1)
 fn cl_near(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= textureDimensions(out_t))) { return; }
-  let origin = vec3f(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w) - cl.now.at.xyz;
+  let origin = -cl.now.at.xyz;
   cl_mean(id.xy, 0u, 1u, origin, 2u);
   textureStore(out_a, id.xy, vec4f(cl_E[0], cl_od[0]));
   textureStore(out_b, id.xy, vec4f(cl_dist[0], 0.0, 0.0, 0.0));

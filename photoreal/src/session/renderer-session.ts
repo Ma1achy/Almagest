@@ -5,6 +5,7 @@ import { DEFAULT_LOOK } from '../graph/looks';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { bindCamera, instrumentFor, placeTarget } from '../rosse-core/camera-state';
 import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
+import { flightFrames } from '../photometric/scene/frames';
 import { galaxyScale, renderGrid } from '../photometric/scene/units';
 import { INITIAL_SCENARIO } from '../photometric/generated/config';
 // One renderer session: the GPU device and renderer, plus the scene, camera and instrument state
@@ -525,7 +526,8 @@ export class RendererSession {
     }
 
     if (this.camera.mode === 'fly') {
-      const moved = stepFlyCamera(this.camera, fly, dtSec, this.renderer.getStructureAnchors());
+      const moved = stepFlyCamera(this.camera, fly, dtSec, this.renderer.getStructureAnchors(),
+        flightFrames(galaxyScale(this.params)));
       if (moved) this.dirty = true;
     }
     return timelineMoved;

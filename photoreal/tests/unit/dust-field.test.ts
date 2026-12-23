@@ -3,6 +3,8 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import { readFileSync } from 'node:fs';
 import { gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../../src/photometric/physics/dust/gamer-lut';
+import { dustAnchor } from '../../src/photometric/physics/dust/anchor';
+import { anchorWgsl } from './anchor-wgsl';
 import { defaultDustFieldParams, dustField, dustFieldUniform, type DustFieldParams } from '../../src/photometric/physics/dust/field';
 import {
   GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_FINE_GRID, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerBandAlpha, gamerG, gamerLogPhi, gamerLutCoord, gamerMean,
@@ -21,7 +23,8 @@ function runWgsl(body: (i: number) => string, n: number) {
   const v4 = (o: number) => `vec4f(${u.slice(o, o + 4).map(x => x.toExponential(9)).join(', ')})`;
   const code = `${field}
     ${STUB_WGSL}
-    fn dust_shear(r: f32) -> vec2f { return dust_log_spiral_shear(r); }
+    fn dust_shear(r: f32, dr: f32) -> vec2f { return dust_log_spiral_shear(r); }
+    ${anchorWgsl(dustAnchor(u, null, [0, 0, 0]))}
     const u_dust_field = DustFieldParams(${v4(0)}, ${v4(4)}, ${v4(8)}, array<vec4f, 4>(${v4(12)}, ${v4(16)}, ${v4(20)}, ${v4(24)}), ${v4(28)});
     @group(0) @binding(0) var<storage, read_write> result: array<f32>;
     @compute @workgroup_size(1) fn main() {
