@@ -57,7 +57,7 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     // From afar one column through the field holds the complex's whole gas.
     rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, 0, 0, reach], o + 20);
     rows.set([0, 1, 1, r.stars + (r.c.around ?? 0), ...mixRow(r.c), ...c, out[i]!, r.pc, r.system, halo[i]!, WALL_TAU * r.radius * tau], o + 24);
-    prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, r.plane, r.system],
+    prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, e, r.plane],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
   });
   const leaked = regions.reduce((a, r) => a + leakedPhotons(r.c), 0);

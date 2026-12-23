@@ -676,7 +676,7 @@ fn vt_hii_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f
   if (x > 8.0) { return; }
   // The field over the cloud, as up close, at a footprint that stands for its mean along the way through.
   let at = og + giant.xyz + q.centre + tg * dl;
-  let phi = vt_dust_field(vt_sys_row, dust_point(at, at.z - q.params.z), max(fp, 0.1 * giant.w));
+  let phi = vt_dust_field(vt_sys_row, dust_point(at, at.z - q.params.w), max(fp, 0.1 * giant.w));
   vt_hit_add(hits, tg, (1.0 - show) * cloud.z * giant.w * giant.w / wide2 * exp(-x) * phi);
 }
 

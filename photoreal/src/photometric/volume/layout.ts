@@ -63,7 +63,8 @@ export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4 } as const;
 /**
  * Float offsets of the VtPrim slots per kind (BRICKS 4.5). rows[c] sits at
  * 4 + 4c (xyz), params at 16, params2 at 20. Lengths are local units.
- * HII: params x its first row in vt_tables, y pc per local unit, z attach radius (local)
+ * HII: params x its first row in vt_tables, y pc per local unit, z attach radius (local), which the march's
+ *   tile sorting reads, w height of the disc's midplane there
  * CLUSTER (compact association with H II):
  *   rows[0..2] principal axes divided by their Gaussian sigma
  *   params  1/(2 pi sx sy sz), catalogue SED index, -, -
