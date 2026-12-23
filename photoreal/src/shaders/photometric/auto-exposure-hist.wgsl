@@ -86,20 +86,26 @@ fn display_levels() {
   if (u_ae.look.y <= 0.) { return; }
   let floor_ = auto_exp_state[5]*u_ae.look.x;
   auto_exp_state[5] = floor_;
-  auto_exp_state[7] = look_stretch((level_log_mean(total)-floor_)/(white-floor_));
+  auto_exp_state[7] = look_stretch(lit_log_mean(total,floor_,white-floor_));
 }
 
-// Log mean of the frame between its 2 % and 98 % levels.
-fn level_log_mean(total: f32) -> f32 {
+// Log mean between the 2 % and 98 % levels, relative to white. Empty sky
+// has no say: counting it drove the stretch to its limit whenever a galaxy
+// sat small in the frame, and lifted every faint background galaxy.
+fn lit_log_mean(total: f32, black: f32, span: f32) -> f32 {
   var cum = 0.;
+  var kept = 0.;
   var logs = 0.;
   for (var i=0u; i<64u; i++) {
     let c = f32(sh_counts[64u+i]);
     let overlap = max(0.,min(cum+c,.98*total)-max(cum,.02*total));
-    logs += overlap*(AUTO_EXPOSURE_MIN_LOG2+max(f32(i)-.5,0.)*LEVEL_BIN_WIDTH);
+    let x = max((exp2(AUTO_EXPOSURE_MIN_LOG2+max(f32(i)-.5,0.)*LEVEL_BIN_WIDTH)-black)/span,1e-6);
+    let lit = overlap*x*x/(x*x+1e-4);
+    logs += lit*log(x);
+    kept += lit;
     cum += c;
   }
-  return exp2(logs/(.96*total));
+  return exp(logs/max(kept,1e-9));
 }
 
 // The asinh stretch that puts that mean at the look's key, by bisection

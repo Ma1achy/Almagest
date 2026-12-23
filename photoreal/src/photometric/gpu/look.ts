@@ -8,7 +8,7 @@ export function lookUniform(look: Look | undefined, height: number, peak: number
   if (!look) return out;
   const m = lookMatrix(look.white);
   m.forEach((row, i) => out.set(row, 4*i));
-  out[3] = 1;
+  out[3] = 1 + look.rolloff;
   out[7] = peak;
   out[11] = look.glare;
   out.set([look.contrast, look.shoulder, look.chroma, look.chromaLimit,

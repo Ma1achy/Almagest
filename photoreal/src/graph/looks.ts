@@ -15,7 +15,7 @@ export interface Look {
   /** Black as a fraction of the frame's 2 % level; white as a multiple of its 99.5 % level. */
   black: number;
   margin: number;
-  /** Display level (linear) of the frame's log mean, and the range of asinh stretches allowed for it. */
+  /** Display level (linear) of the log mean of the lit part of the frame, and the range of asinh stretches allowed for it. */
   key: number;
   stretch: readonly [number, number];
   /** Contrast exponent after the stretch, and hardness of the highlight shoulder. */
@@ -26,21 +26,22 @@ export interface Look {
   edge: number;
   size: number;
   span: number;
-  /** Oklab chroma gain, the chroma it saturates towards, and how late highlights turn white. */
+  /** Oklab chroma gain, the chroma it saturates towards, the share of that limit lost at white, and how late highlights turn white. */
   chroma: number;
   chromaLimit: number;
+  rolloff: number;
   whiten: number;
 }
 
 export const LOOKS = {
-  signature: {name:'Signature', white:5200, halpha:.046, glare:.18, reach:.8, black:.9, margin:2.2, key:.055, stretch:[8,160],
-    contrast:1.8, shoulder:2.5, detail:.6, edge:.4, size:2.8, span:1.6, chroma:2.4, chromaLimit:.2, whiten:5},
-  eye: {name:'Eye without limits', white:5800, halpha:0, glare:.14, reach:.95, black:.6, margin:2.5, key:.105, stretch:[6,250],
-    contrast:1.2, shoulder:2.2, detail:.2, edge:.5, size:2.8, span:1.6, chroma:1.25, chromaLimit:.16, whiten:4},
-  gallery: {name:'Hubble gallery', white:5000, halpha:.065, glare:.05, reach:.75, black:.9, margin:2, key:.085, stretch:[8,160],
-    contrast:1.35, shoulder:3, detail:.7, edge:.35, size:1.6, span:1, chroma:2.3, chromaLimit:.19, whiten:5},
-  night: {name:'Night', white:5600, halpha:.026, glare:.18, reach:1, black:1, margin:2.5, key:.05, stretch:[4,90],
-    contrast:1.6, shoulder:2.2, detail:.6, edge:.4, size:2.8, span:1.6, chroma:1.6, chromaLimit:.16, whiten:3.5},
+  signature: {name:'Signature', white:5200, halpha:.046, glare:.15, reach:.7, black:.9, margin:2.2, key:.068, stretch:[6,60],
+    contrast:1.8, shoulder:2.5, detail:1, edge:.4, size:3.4, span:1.8, chroma:2.4, chromaLimit:.2, rolloff:.85, whiten:5},
+  eye: {name:'Eye without limits', white:5300, halpha:0, glare:.14, reach:.85, black:.8, margin:2.5, key:.09, stretch:[5,90],
+    contrast:1.35, shoulder:2.2, detail:.3, edge:.5, size:3, span:1.8, chroma:1.7, chromaLimit:.17, rolloff:.7, whiten:4},
+  gallery: {name:'Hubble gallery', white:5000, halpha:.065, glare:.05, reach:.75, black:.9, margin:2, key:.085, stretch:[6,70],
+    contrast:1.5, shoulder:3, detail:1, edge:.35, size:2.6, span:1.6, chroma:2.4, chromaLimit:.2, rolloff:.75, whiten:5},
+  night: {name:'Night', white:5100, halpha:.026, glare:.2, reach:.85, black:1, margin:2.5, key:.045, stretch:[4,50],
+    contrast:1.9, shoulder:2.2, detail:.8, edge:.4, size:3.4, span:1.8, chroma:2, chromaLimit:.17, rolloff:.85, whiten:3.5},
 } as const satisfies Record<string, Look>;
 export type LookId = keyof typeof LOOKS;
 

@@ -53,7 +53,7 @@ export interface FrameBindings {
     y: number;
     phases: number;
   };
-  look: LookPass;
+  look?: LookPass;
   displayBundle?: GPURenderBundle;
   skyDisplayPipe: GPURenderPipeline;
   skyDisplayBg: GPUBindGroup;
@@ -431,8 +431,8 @@ export const lookPass: FramePass = {
   reads: ['obs', 'telescopeFlux', 'autoExpState'],
   writes: ['look'],
   timestampSlots: [15],
-  enabled: (ctx) => ctx.b.look.active,
-  encode: (enc, ctx) => ctx.b.look.encode(enc, ctx.timestampWrites(15, ctx.tsOn)),
+  enabled: (ctx) => !!ctx.b.look?.active,
+  encode: (enc, ctx) => ctx.b.look?.encode(enc, ctx.timestampWrites(15, ctx.tsOn)),
 };
 
 const COMPOSE_READS: readonly R[] = [
