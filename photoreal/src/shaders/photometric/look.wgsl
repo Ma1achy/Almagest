@@ -23,8 +23,8 @@ fn light(p: vec2i, size: vec2i, unit: f32) -> vec3f {
 @compute @workgroup_size(8,8)
 fn first(@builtin(global_invocation_id) id: vec3u) {
   let size = vec2i(obs.screen_cfg.xy);
-  let size_out = textureDimensions(target_);
-  if (any(id.xy>=size_out)) { return; }
+  let dims = textureDimensions(target_);
+  if (any(id.xy>=dims)) { return; }
   let unit = 1./max(meter[6]*obs.flux_cfg.x,1e-30);
   let w = array(.125,.375,.375,.125);
   var sum = vec3f(0);
@@ -36,9 +36,9 @@ fn first(@builtin(global_invocation_id) id: vec3u) {
 
 @compute @workgroup_size(8,8)
 fn down(@builtin(global_invocation_id) id: vec3u) {
-  let size_out = textureDimensions(target_);
-  if (any(id.xy>=size_out)) { return; }
-  let uv = (vec2f(id.xy)+.5)/vec2f(size_out);
+  let dims = textureDimensions(target_);
+  if (any(id.xy>=dims)) { return; }
+  let uv = (vec2f(id.xy)+.5)/vec2f(dims);
   let d = .75/vec2f(textureDimensions(source));
   let sum = textureSampleLevel(source,linear,uv-d,0.)+textureSampleLevel(source,linear,uv+d,0.)+
     textureSampleLevel(source,linear,uv+vec2f(d.x,-d.y),0.)+textureSampleLevel(source,linear,uv+vec2f(-d.x,d.y),0.);
@@ -48,9 +48,9 @@ fn down(@builtin(global_invocation_id) id: vec3u) {
 // `source` holds this level (mip 0) and the next (mip 1); `above` the sum so far.
 @compute @workgroup_size(8,8)
 fn up(@builtin(global_invocation_id) id: vec3u) {
-  let size_out = textureDimensions(target_);
-  if (any(id.xy>=size_out)) { return; }
-  let uv = (vec2f(id.xy)+.5)/vec2f(size_out);
+  let dims = textureDimensions(target_);
+  if (any(id.xy>=dims)) { return; }
+  let uv = (vec2f(id.xy)+.5)/vec2f(dims);
   let here = textureLoad(source,id.xy,0).rgb;
   let next = textureSampleLevel(source,linear,uv,1.).rgb;
   var sum = select(textureSampleLevel(above,linear,uv,0.),vec4f(step_.weight.z*next,0),step_.weight.z>0.);
