@@ -60,6 +60,14 @@ export function discStructure(ctx: GalaxyStructureContext): DiscStructure {
 export const STRUCTURE_LOCAL = .8;
 
 /**
+ * Ridged noise with the plain noise's mean and rms: gas swept up by shear and
+ * shells lies in long lanes with wide hollows between them, not in round
+ * blobs. Off centre, so the lanes stay open (assumed).
+ */
+const RIDGE = { off: .15, mean: .2645, rms: .1896 } as const;
+const ridge = (n: number) => (RIDGE.mean - Math.abs(n + RIDGE.off)) * (STRUCTURE_RMS / RIDGE.rms);
+
+/**
  * `shift`: displacement normal to the arm in units of its rms; `log`: unit
  * normal log density. `cell` is the reader's cell in kpc: octaves with fewer
  * than two cells a period are left out.
@@ -74,7 +82,7 @@ export function structureAt(s: DiscStructure, r: number, phi: number, cell: numb
     // Patches wider than the orbit are only a gradient; the rest take their share of the spread.
     const within = step(.4, 1, r / period) * LOG_GAIN[k]!;
     kept += within * within;
-    log += w * within * gamerNoise(px, py, k + .5);
+    log += w * within * ridge(gamerNoise(px, py, k + .5));
     shift += w * SHIFT_GAIN[k]! * gamerNoise(px, py, k + 16.5);
   }
   log *= LOG_TOTAL / Math.sqrt(kept || 1);

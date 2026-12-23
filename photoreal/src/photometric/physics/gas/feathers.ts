@@ -21,7 +21,7 @@ const SPACING = .36, SPACING_R = .073;
 /** Share of the way to the next arm that a feather reaches. Assumed: from a stub to nearly across. */
 const REACH = [.25, .85] as const;
 /** Peak column over the gas around it, just outside the arm. Assumed. */
-const CONTRAST = [.8, 3.2] as const;
+const CONTRAST = [.5, 2] as const;
 /** Thickness (1 sigma) over the arm's own scatter: 100 pc at the Sun. Assumed. */
 const THICKNESS = .3;
 const STEPS = 512, MAX_SITES = 512, turn = 2 * Math.PI;

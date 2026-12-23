@@ -114,7 +114,7 @@ export const carrier = (cold: number) => cold + p.warmDust * (1 - cold);
  * gas 4 (Nieten+2006 astro-ph/0512563); this gives about 5 in the Milky Way
  * scene, whose four arms leave less room between them.
  */
-export const ARM_SHARE = .9;
+export const ARM_SHARE = .7;
 export function barFront(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number) {
   const length = Math.max(ctx.params.barLen, p.barMinimum);
   if (!flow || !ctx.wBar || flow.ridge.length < 2 || sceneR >= length) return { front: 0, centre: 0, width: 1 };
@@ -329,15 +329,19 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   return { HI, H2, W, cold, clumped: cloudShare(H2) };
 }
 
-/** Molecular share of a column S over the shielding column: f = 1 - .75 s / (1 + .25 s), s = 1 / x. */
-const molecular = (x: number) => x > .5 ? 1 - .75 / (x + .25) : 0;
+/** Molecular share of a cell whose column is x shielding columns. */
+const molecular = (x: number) => { const q = x > 0 ? x ** SHIELD_INDEX : 0; return q / (1 + q); };
 /**
- * Splits each cell's hydrogen by its own column: the outside of a cloud shields
- * the inside, so the atomic part levels off and the rest is molecular
- * (Krumholz, McKee & Tumlinson 2009 arXiv:0811.0004, in the form of McKee &
- * Krumholz 2010 arXiv:0908.0330). The shielding column is solved per ring for
- * the ring's own molecular mass, so the measured profiles stay; theory puts
- * it at 28 Msun/pc^2 over metallicity and clumping. Returns that column.
+ * H2 / HI grows as (column / shielding column)^1.4: simulations that follow
+ * the H2 chemistry, seen at 0.5 kpc and coarser, in the Milky Way's
+ * ultraviolet field and dust (Gnedin & Draine 2014 arXiv:1405.4895).
+ */
+const SHIELD_INDEX = 1.4;
+/**
+ * Splits each cell's hydrogen by its own column: the outside of a cloud
+ * shields the inside, so the atomic part levels off and the rest is molecular.
+ * The shielding column is solved per ring for the ring's own molecular mass,
+ * so the measured profiles stay. Returns that column.
  */
 export function shield(HI: Float64Array, H2: Float64Array, hi: number, h2: number) {
   if (!(hi > 0 && h2 > 0)) return 0;
