@@ -2,6 +2,7 @@
 import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { describe, expect, it } from 'vitest';
 import march from '../../src/shaders/photometric/dust-volume-march.wgsl?raw';
+import cull from '../../src/shaders/photometric/tile-cull-count.wgsl?raw';
 import flow from '../../src/shaders/photometric/volume/flow.wgsl?raw';
 import { VT_FLOW_BINDINGS } from '../../src/photometric/volume/bindings';
 import { FLOW_FLOATS, FLOW_MAX } from '../../src/photometric/volume/flow';
@@ -10,7 +11,7 @@ import { VtPrimKind } from '../../src/photometric/volume/layout';
 
 describe('the shader joints', () => {
   it('leave nothing in a shader without a stored flow', () => {
-    for (const code of [march]) {
+    for (const code of [march, cull]) {
       expect(code.replace(/\/\/.*$/gm, '')).not.toMatch(/\bfl_|vt_flows|t_flow|FAMILY_LINES|VT_PRIM_FLOW/);
       const on = withFlow(code, flow);
       expect(on).not.toContain('// #flow ');

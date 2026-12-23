@@ -127,6 +127,14 @@ fn eval_band_lut(offset: u32, log_amp: f32, u_vec: vec4<f32>, dust_or_neb: f32, 
   return amp * (select(sc, vec3f(0), lines_only) + f_neb * sn);
 }
 
+// Packets of a stored flow (family 2): three line strengths, each a row of the band
+// table's line block (photometric/spectra.ts flowLineRows), after the four tables.
+// #flow const FAMILY_LINES = 2u;
+// #flow fn line_flux(table: u32, log_amp: f32, share: vec3f) -> vec3f {
+// #flow   let row = 4u * BAND_LUT_TOTAL_VEC4S + 1u + 3u * table;
+// #flow   return softplus_f32(log_amp) * (share.x * band_lut[row].xyz + share.y * band_lut[row + 1u].xyz + share.z * band_lut[row + 2u].xyz);
+// #flow }
+
 fn debug_archetype_color(arch: u32, comp: u32) -> vec3<f32> {
   if (arch == ARCHETYPE_FRACTAL_DUST) { return vec3<f32>(0.92, 0.28, 0.16); }
   if (arch == ARCHETYPE_HII_NEBULA) { return vec3<f32>(1.00, 0.22, 0.72); }
@@ -192,6 +200,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let tau_v0_unw = select(0.0, max(u_vec.z, 0.0), is_dust_ext && enable_dust);
 
   var flux_unw_nmgy = eval_band_lut(0u, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
+  // #flow let is_lines = meta_family(pop_u) == FAMILY_LINES;
+  // #flow if (is_lines) { flux_unw_nmgy = line_flux(0u, log_amp, u_vec.xyz); }
   if (debug_mode == 3u) {
     let lum = max(flux_unw_nmgy.x + flux_unw_nmgy.y + flux_unw_nmgy.z, tau_v0_unw * 1.5) * 0.35;
     // The tree level colours the march (dust-volume-march.wgsl); splats stay grey.
@@ -207,6 +217,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var emitted = flux_obs_nmgy;
   if (obs.screen_cfg.w > 0.0) {
     emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
+    // #flow if (is_lines) { emitted = w_lod * line_flux(u32(obs.screen_cfg.w), log_amp, u_vec.xyz); }
   }
   // Match StellarField.catalogue. Fully resolved populations never
   // deposit their continuum, but retain the complete nebular delta.

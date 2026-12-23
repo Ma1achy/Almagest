@@ -60,6 +60,7 @@ import dustClosureMarchWgsl from '../shaders/photometric/dust-closure-march.wgsl
 import dustClosureReadWgsl from '../shaders/photometric/dust-closure-read.wgsl?raw';
 import flowWgsl from '../shaders/photometric/volume/flow.wgsl?raw';
 import { FLOW_SLOTS, seededJets, type FlowSpec } from './volume/flow';
+import { withFlow } from './volume/flow-wgsl';
 import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
 import { DustVolume } from './dust-volume';
 import splatLodWgsl from '../shaders/photometric/splat-lod.wgsl?raw';
@@ -127,6 +128,8 @@ import {
   BAND_LUT_TOTAL_VEC4S,
   compileBandLut,
   compileLineTapLut,
+  flowLineRows,
+  FLOW_LINE_VEC4S,
   displayStretch,
   transportKey,
   lineTapWavelengthsUm,
@@ -901,6 +904,8 @@ export class RenderResources {
         entryPoint: 'main',
       },
     }));
+    this.cullPipes = [this.cullCountPipe];
+    this.cullReadsLines = false;
 
     const prefixScatterMod = device.createShaderModule({
       code: resolveShaderImports(tilePrefixScatterWgsl),
@@ -1021,7 +1026,8 @@ export class RenderResources {
     device.queue.writeBuffer(this.autoExpStateBuf, 0, new Float32Array([1.0, 1.0, 0.24, 0.0]));
     this.bandLutBuf = device.createBuffer({
       // Up to three survey terms plus the optional Balmer line.
-      size: 4 * BAND_LUT_TOTAL_VEC4S * 16 + 16,
+      // Then the line rows of stored flows.
+      size: 4 * BAND_LUT_TOTAL_VEC4S * 16 + 16 + FLOW_LINE_VEC4S * 16,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     this.lodUniformBuf = device.createBuffer({
@@ -1507,7 +1513,12 @@ export class RenderResources {
         4 * BAND_LUT_TOTAL_VEC4S * 16,
         Float32Array.of(0, 1, 2, 3),
       );
+      this.flowRowsFor = '';
       this.lastLutKey = lutKey;
+    }
+    if (this.flowSpecs.length && !fixture && this.flowRowsFor !== lutKey) {
+      this.device.queue.writeBuffer(this.bandLutBuf, 4 * BAND_LUT_TOTAL_VEC4S * 16 + 16, flowLineRows(obs, lineOnly));
+      this.flowRowsFor = lutKey;
     }
     // The stretch is read from the observation every frame.
     const compiledLut = { ...this.cachedLut, ...displayStretch(obs) };
@@ -2090,8 +2101,18 @@ export class RenderResources {
   /** The stored flows the parameters ask for, resolved against the current galaxy. */
   private flowSpecs: readonly FlowSpec[] = [];
   private flowSlots = 0;
+  private flowRowsFor = '';
   private resolveFlows(params: ProceduralGalaxyParams): void {
     this.flowSpecs = [...(params.flows ?? []), ...(params.jets ? seededJets(this.currentData!.structureCtx.anchors, params.seed, params.jets) : [])];
+    // Without a flow the catalogue compiles as it always did.
+    const lines = this.flowSpecs.length > 0;
+    if (lines === this.cullReadsLines || !this.device) return;
+    this.cullReadsLines = lines;
+    const code = resolveShaderImports(tileCullCountWgsl);
+    this.cullCountPipe = this.cullPipes[Number(lines)] ??= this.lease!.scope('Pipeline cullCountPipe', () => this.device!.createComputePipeline({
+      layout: 'auto', compute: { module: this.device!.createShaderModule({ code: lines ? withFlow(code) : code }), entryPoint: 'main' } }));
+    this.invalidateBindGroups();
+    this.dustVolume.markInputsChanged();
   }
   /** The camera with a near plane that does not cut the stored flow in front of it. */
   private nearFlows(camera: CameraState): CameraState {
@@ -2099,6 +2120,8 @@ export class RenderResources {
     const near = camera.nearClip ?? 0.012, nearClip = this.dustVolume.flows.nearClip(cameraEye(camera), near);
     return nearClip === near ? camera : { ...camera, nearClip };
   }
+  private cullReadsLines = false;
+  private cullPipes: (GPUComputePipeline | undefined)[] = [];
 
   private rebuildModelIfNeeded(params: ProceduralGalaxyParams, paramsEpoch?: number): void {
     const slots = FLOW_SLOTS * ((params.flows?.length ?? 0) + (params.jets ?? 0));
