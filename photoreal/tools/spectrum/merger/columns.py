@@ -3,23 +3,24 @@
 import sys,numpy as np
 from numba import njit,prange
 from PIL import Image
-P,T,H,O=sys.argv[1:5];h=float(H);LAY=.12;L=45.;N=450
+P,T,H,O=sys.argv[1:5];h=float(H);LAY=.12;FOLD=float(__import__('os').environ.get('FOLD','.5'));L=45.;N=450
 D=[]
 for g in(0,1):
-    n=f'{P}-{T}-{H}-{g}';D.append((np.fromfile(n+'.texels','f4').reshape(-1,8),np.fromfile(n+'.gas','f4').reshape(-1,5),np.fromfile(n+'.stars','f4').reshape(-1,5)))
+    n=f'{P}-{T}-{H}-{g}';D.append((np.fromfile(n+'.texels','f4').reshape(-1,9),np.fromfile(n+'.gas','f4').reshape(-1,5),np.fromfile(n+'.stars','f4').reshape(-1,5)))
 lo=np.min([d[0][:,:3].min(0) for d in D],0).astype(int)-1;hi=np.max([d[0][:,:3].max(0) for d in D],0).astype(int)+2
 def grid(t):
-    G=np.zeros((*(hi-lo+1),3),'f4');i=(t[:,:3]-lo).astype(int);S=t[:,3];G[i[:,0],i[:,1],i[:,2]]=np.stack([S,S*t[:,4],S*(t[:,5]**2+t[:,4]**2)],-1);return G
+    G=np.zeros((*(hi-lo+1),4),'f4');i=(t[:,:3]-lo).astype(int);S=t[:,3];G[i[:,0],i[:,1],i[:,2]]=np.stack([S,S*t[:,4],S*(t[:,5]**2+t[:,4]**2),t[:,8]],-1);return G
 Gs=[grid(d[0]) for d in D]
 @njit(inline='always')
 def rho(G,lo,x,y,z,h):
     a=x/h-lo[0];b=y/h-lo[1];c=z/h-lo[2];i=int(np.floor(a));j=int(np.floor(b));k=int(np.floor(c))
     if i<0 or j<0 or k<0 or i>=G.shape[0]-1 or j>=G.shape[1]-1 or k>=G.shape[2]-1:return 0.
-    a-=i;b-=j;c-=k;S=Z=V=0.
+    a-=i;b-=j;c-=k;S=Z=V=R=0.
     for e in range(8):
-        u=e&1;v=e>>1&1;w=e>>2;W=(a if u else 1-a)*(b if v else 1-b)*(c if w else 1-c);g=G[i+u,j+v,k+w];S+=W*g[0];Z+=W*g[1];V+=W*g[2]
-    if S<=0:return 0.
-    Z/=S;s=max(V/S-Z*Z,0.);q=1.8138/np.sqrt(LAY**2+s);e=np.exp(-abs(Z)*q);return S*q*e/(1+e)**2
+        u=e&1;v=e>>1&1;w=e>>2;W=(a if u else 1-a)*(b if v else 1-b)*(c if w else 1-c);g=G[i+u,j+v,k+w];S+=W*g[0];Z+=W*g[1];V+=W*g[2];R+=W*g[3]
+    if S<=0:return R
+    # One sheet: its column over its own layer. Several (their heights differ by more than the layer): the mass where it is.
+    Z/=S;s=max(V/S-Z*Z,0.);q=1.8138/LAY;e=np.exp(-abs(Z)*q);w=min(1.,max(0.,(np.sqrt(s)/LAY-FOLD)/FOLD));w=w*w*(3-2*w);return (1-w)*S*q*e/(1+e)**2+w*R
 @njit(parallel=True)
 def look(G,lo,h,E,U,V,F,n,step,m,half,sky):
     o=np.zeros((m,2*m if sky else m),'f4')
