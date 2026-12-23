@@ -1,14 +1,19 @@
 // Where the dark matter of a scene is: every galaxy the renderer places
 // (the subject, a merger's two progenitors, satellites and neighbours) sits
-// in its own halo. World frame of the scene, in kpc.
-import { body, galaxyHalo, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../physics/dark-matter';
-import { abundanceMatch, concentration } from '../physics/halo';
+// in its own halo, and the haloes on threads. World frame of the scene, kpc.
+import { body, densityOf, enclosedOf, galaxyHalo, massOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../physics/dark-matter';
+import { concentration } from '../physics/halo';
+import { G } from '../physics/units';
 import { galaxyInput } from '../physics/galaxy-model';
 import { ContractedHalo, GalaxyPotential } from '../physics/potential';
-import { neighbours } from '../deep-field';
-import { evaluateMergerCores, isDynamicalMergerEnabled, mergerProgenitorInputs } from '../sim/merger-sim';
+import { evaluateMergerCores, isDynamicalMergerEnabled } from '../sim/merger-sim';
+import { VtTree } from '../volume/tree';
+import type { DarkPlace } from '../observe/dark-matter-look';
+import { BANDS, bandShare, clumpBody, drawClumps, trim } from './dark-clumps';
+import { axesAlong, clusterParts, cosmicWeb, gasBody, haloOf, isSatellite, surroundingGalaxies, threads, UNIT, type Neighbour, type Web } from './dark-surroundings';
 import { galaxyScale } from './units';
 import type { ProceduralGalaxyParams } from '../types';
+import { gaussian, random } from './random';
 
 export interface DarkScene {
   bodies: DarkBody[];
@@ -16,24 +21,30 @@ export interface DarkScene {
   squared: DarkBody[];
   /** Indices of hot gas, which is not dark matter. */
   gas: Set<number>;
+  groups: Group[];
+  web?: Web;
   kpcPerUnit: number;
   label: string;
-  fade?: (body: number, distance: number, focal: number) => number;
+}
+/** A halo with clumps: its smooth outer terms lose what its clumps show. */
+export interface Group {
+  centre: Vec3;
+  /** Index of the outer body; its terms are rewritten by shareOut. */
+  outer: number;
+  terms: readonly Term[];
+  own: readonly Term[];
+  mean: readonly Term[];
+  bandMass: number[];
+  first: number;
+  /** Mass band of each body from `first` on; -1 is always drawn. */
+  band: number[];
 }
 
 /** Orthonormal rows with the third along `n`. */
 export function frameAlong(n: Vec3, turn = 0): Vec3[] {
-  const l = Math.hypot(...n), z = n.map(x => x/l) as Vec3, a: Vec3 = Math.abs(z[2]) < .9 ? [0, 0, 1] : [1, 0, 0];
-  const c: Vec3 = [a[1]*z[2]-a[2]*z[1], a[2]*z[0]-a[0]*z[2], a[0]*z[1]-a[1]*z[0]], k = Math.hypot(...c), x = c.map(v => v/k) as Vec3;
-  const y: Vec3 = [z[1]*x[2]-z[2]*x[1], z[2]*x[0]-z[0]*x[2], z[0]*x[1]-z[1]*x[0]], cos = Math.cos(turn), sin = Math.sin(turn);
+  const [x, y, z] = axesAlong(n) as [Vec3, Vec3, Vec3], cos = Math.cos(turn), sin = Math.sin(turn);
   return [x.map((v, i) => cos*v+sin*y[i]!) as Vec3, y.map((v, i) => cos*v-sin*x[i]!) as Vec3, z];
 }
-
-export function random(seed: number) {
-  let s = seed>>>0;
-  return () => { s = s+0x6d2b79f5>>>0; let t = Math.imul(s^s>>>15, 1|s); t = t+Math.imul(t^t>>>7, 61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
-}
-export const gaussian = (u: () => number) => Math.sqrt(-2*Math.log(1-u()))*Math.cos(2*Math.PI*u());
 
 /** A galaxy's smooth halo: the inner part lies with the disc, the outer leans 19 +- 20 degrees (1910.04045). */
 export function haloBodies(h: GalaxyHalo, centre: Vec3, normal: Vec3, seed: number): DarkBody[] {
@@ -43,30 +54,180 @@ export function haloBodies(h: GalaxyHalo, centre: Vec3, normal: Vec3, seed: numb
   return [body(centre, h.terms.slice(0, h.split), [x, y, z], h.inner), body(centre, h.terms.slice(h.split), frameAlong(tilted, turn+.4*gaussian(u)), h.outer)];
 }
 
-/** An ordinary halo without a contracting galaxy. */
-export function plainHalo(m200: number, c200 = concentration(m200)): GalaxyHalo { return galaxyHalo(m200, c200); }
-
-/** Stars of a neighbour from its r magnitude, at 1.5 solar masses per solar luminosity (sun: 4.65). */
-export const starsOf = (mr: number) => 1.5*10**(-.4*(mr-4.65));
-
 export function mainHalo(p: ProceduralGalaxyParams, share = 1): ContractedHalo {
   const q = { ...p, haloModel: 'contracted' as const, intrinsicLum1e6LsunR: p.intrinsicLum1e6LsunR*share, mergerActive: false };
   return new GalaxyPotential(galaxyInput(q, true)).halo as ContractedHalo;
 }
 
-export function buildDarkScene(params: ProceduralGalaxyParams): DarkScene {
-  const kpcPerUnit = galaxyScale(params), seed = params.seed>>>0, bodies: DarkBody[] = [];
+// ---------------------------------------------------------------- companion
+
+export interface Companion { at: Vec3; velocity: Vec3; infall: number }
+/** The Large Magellanic Cloud: 49.6 kpc away (review 2304.09136), first infall with 1 to 2e11 suns. Position and velocity after
+ * Kallivayalil et al. 2013, read from a later table; x turned to the scene's axis, which points from the centre to the Sun. */
+export const LMC: Companion = { at: [.8, -41.5, -26.9], velocity: [57, -226, 221], infall: 1.5e11 };
+
+/** Path back in time through the host, with the drag of the halo's own wake undone (Chandrasekhar's formula, ln L = 1.5). */
+export function pastOrbit(host: GalaxyHalo, c: Companion, length = 420, step = 4) {
+  const kms = 1.0227e-3, x = c.at.slice() as Vec3, v = c.velocity.slice() as Vec3, path: Vec3[] = [x.slice() as Vec3];
+  let left = 0;
+  const pull = () => {
+    const r = Math.hypot(...x), g = -G*enclosedOf(host.terms, r)/r**3, speed = Math.hypot(...v);
+    const sigma = Math.sqrt(G*enclosedOf(host.terms, r)/r/2), X = speed/(Math.SQRT2*sigma);
+    const erf = Math.tanh(1.2025*X), drag = 4*Math.PI*G*G*c.infall*densityOf(host.terms, r)*1.5*Math.max(0, erf-1.1284*X*Math.exp(-X*X))/speed**3;
+    return x.map((q, i) => g*q-drag*v[i]!) as Vec3;
+  };
+  for (let t = 0; t < 4000 && path.length*step < length; t++) {
+    const dt = -Math.min(2, .5*step/(Math.hypot(...v)*kms)), a = pull();
+    for (const i of [0, 1, 2]) { v[i]! += a[i]!*kms*dt; x[i]! += v[i]!*kms*dt; }
+    left += Math.hypot(...v)*kms*-dt;
+    if (left >= step) { left -= step; path.push(x.slice() as Vec3); }
+    if (Math.hypot(...x) > 1.6*host.shape.r200) break;
+  }
+  return path;
+}
+
+/** The companion's own trimmed halo, and the trail along its past path: matter it lost, and the host's matter it drew together. */
+export function companionBodies(host: GalaxyHalo, c: Companion, centre: Vec3) {
+  const path = pastOrbit(host, c), own = trim(host, Math.hypot(...c.at), c.infall, true);
+  const put = (p: Vec3) => p.map((x, i) => x+centre[i]!) as Vec3;
+  const lost = c.infall-own.mass, trail: DarkBody[] = [], every = 4, step = 4*every, n = Math.floor((path.length-1)/every);
+  const weights = Array.from({ length: n }, (_, i) => Math.exp(-(i+.5)*step/110)), sum = weights.reduce((a, w) => a+w, 0);
+  let borrowed = 0;
+  for (let i = 0; i < n; i++) {
+    const p = path[Math.round((i+.5)*every)]!, a = path[i*every]!, b = path[(i+1)*every]!, d = (i+.5)*step;
+    const along = b.map((x, k) => x-a[k]!) as Vec3, width = 9+.16*d, long = 1.3*step;
+    // The wake is some 20 to 35 % denser than the halo it passes through and fades behind (1902.05089, 2104.09515).
+    const wake = .32*Math.exp(-d/170)*densityOf(host.terms, Math.hypot(...p))*Math.PI**2*width*width*long;
+    borrowed += wake;
+    trail.push(body(put(p), UNIT, axesAlong(along), [width, width, long], wake+lost*weights[i]!/sum));
+  }
+  return { halo: clumpBody({ at: put(c.at), ...own }), trail, borrowed, path, own };
+}
+
+// ---------------------------------------------------------------- scene
+
+export interface DarkOptions { place?: DarkPlace; clumps?: boolean; web?: boolean; tree?: VtTree }
+
+export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOptions = {}): DarkScene {
+  const { place = 'field', clumps = true, web = false, tree = new VtTree() } = options;
+  const kpcPerUnit = galaxyScale(params), seed = params.seed>>>0, bodies: DarkBody[] = [], gas = new Set<number>(), groups: Group[] = [];
   const at = (v: ArrayLike<number>) => [v[0]!*kpcPerUnit, v[1]!*kpcPerUnit, v[2]!*kpcPerUnit] as Vec3;
-  if (isDynamicalMergerEnabled(params)) {
-    const { core0, core1, gals } = evaluateMergerCores(params), total = mergerProgenitorInputs(params).reduce((a, g) => a+g.mass, 0);
-    [core0, core1].forEach((c, i) => bodies.push(...haloBodies(mainHalo(params, gals[i]!.mass/total).dark, at(c), gals[i]!.n, seed+i)));
-  } else bodies.push(...haloBodies(mainHalo(params).dark, [0, 0, 0], [0, 0, 1], seed));
-  neighbours(seed).forEach((g, i) => {
-    if (Math.hypot(g.x, g.y, g.z) < 300) return; // satellites live in subhaloes
-    const sin = Math.sqrt(1-g.mu*g.mu);
-    bodies.push(...haloBodies(plainHalo(abundanceMatch(starsOf(g.mr))), [g.x, g.y, g.z], [sin*Math.cos(g.angle), sin*Math.sin(g.angle), g.mu], seed+97*i));
+  const near = surroundingGalaxies(seed, place, web), nodes: { at: Vec3; mass: number }[] = [];
+  const hot = (b: DarkBody) => { gas.add(bodies.length); bodies.push(b); };
+
+  /** One galaxy: smooth halo less the clumps drawn, clumps, and its satellites, the heaviest with its trail. */
+  const galaxy = (h: GalaxyHalo, centre: Vec3, normal: Vec3, s: number, satellites: Companion[] = [], swarm = clumps) => {
+    nodes.push({ at: centre, mass: h.shape.m200 });
+    const [inner, outer] = haloBodies(h, centre, normal, s) as [DarkBody, DarkBody];
+    const group: Group = { centre, outer: 0, terms: outer.terms, own: outer.terms.map(t => ({ ...t })), mean: [], bandMass: [], first: bodies.length, band: [] };
+    const heavy = satellites.length ? satellites.reduce((a, b) => b.infall > a.infall ? b : a) : undefined;
+    let borrowed = 0;
+    if (swarm) {
+      const drawn = drawClumps(tree, h, outer, kpcPerUnit, s), taken = new Set<number>();
+      group.mean = drawn.mean;
+      for (const c of satellites) {
+        // Every visible dwarf claims the drawn clump nearest to it in mass, so none is counted twice.
+        const own = trim(h, Math.hypot(...c.at), c.infall, true);
+        let best = -1, off = .5;
+        drawn.clumps.forEach((q, i) => { const d = Math.abs(Math.log10(q.mass/own.mass)); if (d < off && !taken.has(i)) { off = d; best = i; } });
+        if (best >= 0) taken.add(best);
+        if (c === heavy && c.infall > .03*h.shape.m200) {
+          const { halo, trail, borrowed: b } = companionBodies(h, c, centre);
+          bodies.push(halo, ...trail);
+          group.band.push(...Array<number>(trail.length+1).fill(-1));
+          borrowed = b;
+        } else {
+          bodies.push(clumpBody({ at: c.at.map((x, i) => x+centre[i]!) as Vec3, ...own }));
+          group.band.push(-1);
+        }
+      }
+      group.bandMass = drawn.bandMass;
+      drawn.clumps.forEach((q, i) => {
+        if (taken.has(i)) { group.bandMass[q.band]! -= q.mass; return; }
+        bodies.push(clumpBody(q));
+        group.band.push(q.band);
+      });
+    }
+    // The heavy companion pulls the inner galaxy off the centre of its outer halo.
+    if (swarm && heavy && heavy.infall > .1*h.shape.m200) {
+      const r = Math.hypot(...heavy.at), shift = Math.min(12, .25*r*heavy.infall/enclosedOf(h.terms, r)/3);
+      outer.centre = outer.centre.map((x, i) => x-shift*heavy.at[i]!/r) as Vec3;
+    }
+    // Matter gathered into the wake leaves the smooth halo evenly.
+    const keep = 1-borrowed/massOf(outer.terms);
+    for (const t of group.own) t.w *= keep;
+    group.outer = bodies.length;
+    bodies.push(outer, inner);
+    groups.push(group);
+  };
+
+  const parts = clusterParts(place, seed);
+  parts.forEach((c, i) => {
+    const u = random(seed+31*i), axis: Vec3 = [gaussian(u), gaussian(u), gaussian(u)];
+    galaxy(c.halo, c.centre, axis, seed+i, [], false);
+    for (const g of c.members) {
+      const p: Vec3 = [g.x-c.centre[0], g.y-c.centre[1], g.z-c.centre[2]], own = trim(c.halo, Math.hypot(...p), Math.min(3e12, haloOf(g)), true);
+      bodies.push(clumpBody({ at: [g.x, g.y, g.z], ...own }));
+    }
+    hot(gasBody(.12*c.halo.shape.m200, c.gas, c.core, place === 'collision' ? [1.25, 1, 1] : [1, 1, 1]));
   });
-  return finish({ bodies, kpcPerUnit, label: 'field' });
+  if (isDynamicalMergerEnabled(params)) {
+    const { core0, core1, gals } = evaluateMergerCores(params), total = gals[0].mass+gals[1].mass, cores = [at(core0), at(core1)] as const;
+    const gap = Math.hypot(...cores[0].map((x, i) => x-cores[1][i]!));
+    cores.forEach((c, i) => {
+      const g = gals[i]!, h = mainHalo(params, g.mass/total).dark;
+      galaxy(h, c, g.n, seed+i, [], clumps);
+      // Hot gas runs into the other's gas and stays behind, towards the meeting point.
+      const lag = c.map((x, k) => x+.42*(cores[1-i]![k]!-x)) as Vec3;
+      hot(gasBody(.02*h.shape.m200, lag, Math.min(12, 5+.15*gap)));
+    });
+  } else if (!parts.length) {
+    const milkyWay = (params.molecularRing ?? 0) > 0;
+    const satellites = near.filter(isSatellite).map(g => companionOf(g, seed));
+    if (milkyWay) satellites.push(LMC);
+    galaxy(mainHalo(params).dark, [0, 0, 0], [0, 0, 1], seed, satellites);
+  } else {
+    // The subject sits at the heart of the cluster in its own trimmed halo.
+    const own = trim(parts[0]!.halo, 60, Math.min(6e12, mainHalo(params).m200), true);
+    bodies.push(clumpBody({ at: [0, 0, 0], ...own }));
+  }
+  if (!parts.length) near.filter(g => !isSatellite(g)).forEach((g, i) => {
+    const p: Vec3 = [g.x, g.y, g.z], far = Math.hypot(...p) > 2300;
+    if (far) return; // drawn with the web's haloes
+    const sin = Math.sqrt(1-g.mu*g.mu), m = haloOf(g);
+    galaxy(galaxyHalo(m, concentration(m)), p, [sin*Math.cos(g.angle), sin*Math.sin(g.angle), g.mu], seed+97*i, [], clumps && m > 3e11);
+  });
+  const cosmos = web ? cosmicWeb(seed, place) : undefined;
+  if (!parts.length) bodies.push(...threads(nodes, seed));
+  cosmos?.halos.forEach((o, i) => {
+    if (Math.hypot(...o.at) < 2300) return;
+    const u = random(seed+i), h = haloClass(o.mass);
+    bodies.push(...haloBodies(h, o.at, [gaussian(u), gaussian(u), gaussian(u)], seed+i));
+  });
+  return finish({ bodies, kpcPerUnit, gas, groups, web: cosmos, label: place });
+}
+
+const plain = new Map<number, GalaxyHalo>();
+/** Haloes of the web share profiles in steps of 0.05 dex. */
+function haloClass(m: number) {
+  const k = Math.round(20*Math.log10(m));
+  let h = plain.get(k);
+  if (!h) plain.set(k, h = galaxyHalo(10**(k/20), concentration(10**(k/20))));
+  return h;
+}
+
+/** A satellite of known place gets a velocity across its position near the circular speed. */
+function companionOf(g: Neighbour, seed: number): Companion {
+  const at: Vec3 = [g.x, g.y, g.z], u = random(seed+Math.round(1000*g.x)), n = axesAlong(at), a = 2*Math.PI*u(), v = 150+80*u(), radial = 70*gaussian(u);
+  return { at, infall: haloOf(g), velocity: [0, 1, 2].map(i => v*(Math.cos(a)*n[0]![i]!+Math.sin(a)*n[1]![i]!)+radial*n[2]![i]!) as Vec3 };
+}
+
+/** Smooth weights and clump shares for one eye. Mass moves between them and none is lost. */
+export function shareOut(g: Group, eye: Vec3, focal: number): number[] {
+  const d = Math.max(1, Math.hypot(...g.centre.map((x, i) => x-eye[i]!))), shares = BANDS.map((_, b) => bandShare(b, d, focal));
+  const drawn = g.bandMass.reduce((a, m, b) => a+m*shares[b]!, 0);
+  g.terms.forEach((t, i) => { (t as Term).w = g.own[i]!.w-drawn*(g.mean[i]?.w ?? 0); });
+  return shares;
 }
 
 const squares = new WeakMap<readonly Term[], Term[]>();
@@ -87,5 +248,5 @@ export function squaredTerms(terms: readonly Term[]): Term[] {
 }
 
 export function finish(s: Pick<DarkScene, 'bodies' | 'kpcPerUnit' | 'label'> & Partial<DarkScene>): DarkScene {
-  return { gas: new Set(), ...s, squared: s.bodies.map(b => ({ ...b, terms: squaredTerms(b.terms) })) };
+  return { gas: new Set(), groups: [], ...s, squared: s.bodies.map(b => ({ ...b, terms: squaredTerms(b.terms) })) };
 }

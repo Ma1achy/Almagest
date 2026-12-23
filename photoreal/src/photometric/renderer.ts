@@ -143,8 +143,10 @@ import { observingSite } from './observe/budget';
 import { displayLevels, lookLevel, meterWeights, PRESS_STRETCH } from './observe/tone';
 import { lookFor } from '../graph/looks';
 import { LookPass } from './gpu/look';
+import { VtTree } from './volume/tree';
+import { surroundingGalaxies } from './scene/dark-surroundings';
 import { DarkMatterPass } from './gpu/dark-matter';
-import { darkOnly } from './observe/dark-matter-look';
+import { darkOnly, darkSettings } from './observe/dark-matter-look';
 import { buildDarkScene, type DarkScene } from './scene/dark-matter-scene';
 import {
   RADIATIVE_SPLAT_3D_FLOATS,
@@ -590,7 +592,9 @@ export class RenderResources {
   private skyDisplayBg: GPUBindGroup | null = null;
   private lookPass!: LookPass;
   private darkPass?: DarkMatterPass;
-  private darkScene?: { key: string; scene: DarkScene };
+  private darkScene?: { key: string; tree: VtTree; scene: DarkScene };
+  /** Stands in until the march has built the scene's tree, or for a scene without gas. */
+  private darkTree?: { model: string; tree: VtTree };
   private skyLinearBg: GPUBindGroup | null = null;
 
   // Reusable zero-allocation CPU uniform scratch buffers
@@ -1537,10 +1541,13 @@ export class RenderResources {
       this.device.queue.writeBuffer(this.fieldBuffer, 0, fieldTable(fieldIds, fieldWaves));
       this.fieldKey = fieldKey;
     }
-    const localKey = [params.seed, scale, obs.redshiftZ, fieldKey].join('/');
+    // With the dark matter view on, the sky also shows the galaxies of its surroundings.
+    const around = obs.darkMatter ? `${obs.darkMatterPlace ?? 'field'}/${darkSettings(obs).web}` : '';
+    const localKey = [params.seed, scale, obs.redshiftZ, fieldKey, around].join('/');
     if (this.localKey !== localKey) {
       this.device.queue.writeBuffer(this.fieldBuffer, fieldBytes,
-        localTable(params.seed, scale, obs.redshiftZ, fieldIds, fieldWaves));
+        localTable(params.seed, scale, obs.redshiftZ, fieldIds, fieldWaves,
+          around ? surroundingGalaxies(params.seed>>>0, obs.darkMatterPlace, darkSettings(obs).web) : undefined));
       this.localKey = localKey;
     }
     if (obs.enableDeepField !== false) {
@@ -2918,8 +2925,13 @@ export class RenderResources {
 
   /** The dark matter of the same scene, seen by the same camera, over the finished frame. */
   private encodeDarkMatter(enc: GPUCommandEncoder, target: GPUTextureView, params: ProceduralGalaxyParams, camera: CameraState, obs: ObsState) {
-    const key = JSON.stringify([params, obs.darkMatterPlace, obs.darkMatterClumps]);
-    if (this.darkScene?.key !== key) this.darkScene = { key, scene: buildDarkScene(params) };
+    const { darkMatterPlace: place, darkMatterClumps: clumps } = obs, web = darkSettings(obs).web;
+    // The clumps live in the scene's one octree, so they are drawn again when it is.
+    const model = JSON.stringify(params), key = [model, place, clumps, web].join('/');
+    if (this.darkTree?.model !== model) this.darkTree = { model, tree: new VtTree() };
+    const tree = this.dustVolume.vt?.sceneTree ?? this.darkTree.tree;
+    if (this.darkScene?.key !== key || this.darkScene.tree !== tree)
+      this.darkScene = { key, tree, scene: buildDarkScene(params, { place, clumps, web, tree }) };
     this.darkPass ??= this.lease!.scope('Dark matter view', () => new DarkMatterPass(this.device!));
     this.darkPass.encode(enc, target, this.format, this.darkScene.scene, camera, obs, darkOnly(obs));
   }

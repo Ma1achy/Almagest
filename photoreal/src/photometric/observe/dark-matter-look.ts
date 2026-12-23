@@ -8,8 +8,8 @@ export interface DarkObs {
   darkMatterMix?: number;
   /** Fixed range of the column scale. */
   darkMatterRange?: DarkRange;
-  /** Column of mass, or the density squared, which picks out clumps and is not mass. */
-  darkMatterQuantity?: 'column' | 'squared';
+  /** Column of mass; the density squared, which picks out clumps and is not mass; or the change from the smooth halo. */
+  darkMatterQuantity?: 'column' | 'squared' | 'contrast';
   /** Clumps too small to hold galaxies, and the companion's trail. */
   darkMatterClumps?: boolean;
   /** Hot gas of a recent merger, in amber. */
@@ -26,9 +26,9 @@ export const DARK_RANGES: Record<DarkRange, readonly [number, number]> = { galax
 const SQUARED_RANGE = [1e-3, 1e4] as const;
 
 export function darkSettings(o: DarkObs) {
-  const mix = Math.min(1, Math.max(0, o.darkMatterMix ?? .5)), squared = o.darkMatterQuantity === 'squared';
+  const mix = Math.min(1, Math.max(0, o.darkMatterMix ?? .5)), quantity = o.darkMatterQuantity ?? 'column', squared = quantity === 'squared';
   const [low, high] = squared ? SQUARED_RANGE : DARK_RANGES[o.darkMatterRange ?? 'galaxy'];
-  return { mix, squared, low, high, light: Math.min(1, 2*(1-mix)), dark: Math.min(1, 2*mix), gas: o.darkMatterGas === false ? 0 : 1,
+  return { mix, quantity, squared, web: o.darkMatterRange === 'web' && quantity === 'column', low, high, light: Math.min(1, 2*(1-mix)), dark: Math.min(1, 2*mix), gas: o.darkMatterGas === false ? 0 : 1,
     legend: o.darkMatterLegend !== false && mix > 0 };
 }
 export const darkOnly = (o: DarkObs) => !!o.darkMatter && (o.darkMatterMix ?? .5) >= 1;
@@ -56,9 +56,11 @@ export const oklabLightness = ([r, g, b]: RGB) => {
     -.0040720468*Math.cbrt(.0883024619*x+.2817188376*y+.6299787005*z);
 };
 
-/** Black through deep violet and orchid to white. Lightness rises evenly; hue stays in the violets, where no star is. */
+/** Black through deep violet and orchid to white. Lightness always rises. The chroma follows a smooth arch inside sRGB,
+ * so no false edge appears where a channel would clip, and the hue stays in the violets, where no star is. */
 export function darkRamp(t: number): RGB {
-  return shown(.985*t**.93, .235*Math.sin(Math.PI*Math.min(1, .06+.94*t)**.9), 286+26*t);
+  const L = .985*t**1.18;
+  return shown(L, .74*L*(1-L)**1.12, 288+24*t);
 }
 /** Hot gas: black through ember to pale amber. */
 export function gasRamp(t: number): RGB {
@@ -68,6 +70,11 @@ export function gasRamp(t: number): RGB {
 // ---------------------------------------------------------------- legend
 
 export const LEGEND_SIZE = [372, 104] as const;
+/** Change from the smooth halo: teal below, near black for none, violet to white above. */
+export function contrastRamp(t: number): RGB {
+  const u = 2*t-1, a = Math.abs(u);
+  return u < 0 ? shown(.13+.5*a, .1*a**.7, 200) : shown(.13+.82*a, .74*(.13+.82*a)*(1-(.13+.82*a))**1.12*Math.min(1, 4*a), 288+24*a);
+}
 const nice = (x: number) => { const p = 10**Math.floor(Math.log10(x)); return (x/p >= 5 ? 5 : x/p >= 2 ? 2 : 1)*p; };
 const short = (x: number) => x >= 1 ? String(Math.round(x)) : String(Number(x.toPrecision(1)));
 
@@ -80,14 +87,14 @@ export function drawLegend(size: readonly [number, number], k: number, s: Return
   g.shadowBlur = 5*k;
   g.fillStyle = 'rgba(255,255,255,.94)';
   font(15, 600);
-  g.fillText(s.squared ? 'Dark matter density squared' : 'Dark matter', 4, 18);
+  g.fillText(s.squared ? 'Dark matter density squared' : s.quantity === 'contrast' ? 'Dark matter: change from the smooth halo' : 'Dark matter', 4, 18);
   font(13);
   g.fillStyle = 'rgba(255,255,255,.78)';
-  g.fillText(s.squared ? 'shows clumps, not mass · inferred, not observed' : 'inferred, not observed', 4, 36);
+  g.fillText(s.squared ? 'shows clumps, not mass · inferred, not observed' : s.web ? 'inferred, not observed · 20 Mpc deep' : 'inferred, not observed', 4, 36);
   const x0 = 4, y0 = 46, width = 240, height = 12;
   g.shadowBlur = 0;
   for (let i = 0; i < width*2; i++) {
-    const c = darkRamp(i/(width*2-1)).map(v => Math.round(255*v*s.dark));
+    const c = (s.quantity === 'contrast' ? contrastRamp : darkRamp)(i/(width*2-1)).map(v => Math.round(255*v*s.dark));
     g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
     g.fillRect(x0+i/2, y0, .75, height);
   }
@@ -99,7 +106,11 @@ export function drawLegend(size: readonly [number, number], k: number, s: Return
   font(12);
   const at = (v: number) => x0+width*Math.log1p(v/s.low)/Math.log1p(s.high/s.low);
   if (s.squared) { g.fillText('low', x0, 74); g.textAlign = 'right'; g.fillText('high', x0+width, 74); g.textAlign = 'left'; }
-  else {
+  else if (s.quantity === 'contrast') {
+    g.fillText('half', x0, 74);
+    g.textAlign = 'center'; g.fillText('no change', x0+width/2, 74);
+    g.textAlign = 'right'; g.fillText('1.5 times', x0+width, 74); g.textAlign = 'left';
+  } else {
     g.textAlign = 'center';
     for (let e = -2; e <= 3; e++) {
       const v = 10**e;

@@ -8,16 +8,19 @@ struct View {
   right: vec4f,  // xyz, focal length (px)
   down: vec4f,   // xyz, centre x (px)
   back: vec4f,   // xyz, centre y (px)
-  size: vec4f,   // width, height, column unit (1e-6: per kpc^2 to per pc^2), squared (0 or 1)
+  size: vec4f,   // width, height, column unit (1e-6: per kpc^2 to per pc^2), 0 column, 1 density squared, 2 contrast
   tone: vec4f,   // low end, 1/log(1 + high/low), dark matter weight, hot gas weight
   legend: vec4f, // x, y, width, height (px)
+  eye: vec4f,    // eye in the web's frame (kpc), pixels of the frame per pixel of the web's target
+  slab: vec4f,   // depth of the web's middle, half depth, column unit, 1 when there is a web
 }
+struct Cell { centre: vec4f, r0: vec4f, r1: vec4f, r2: vec4f }
 struct Body {
   centre: vec4f, // kpc from the eye, reach of the quad in body units
   r0: vec4f,     // map row, first term
   r1: vec4f,     // map row, term count
   r2: vec4f,     // map row, density scale
-  more: vec4f,   // first and count of the squared-density terms, 1 for hot gas, 1 when the eye is so far outside that whole chords do
+  more: vec4f,   // first and count of the squared-density terms, 0 dark, 1 hot gas, 2 smooth part of a halo; 1 when the eye is so far outside that whole chords do
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -29,33 +32,40 @@ struct Quad {
   @location(0) @interpolate(flat) id: u32,
 }
 
-@vertex
-fn vs_body(@builtin(vertex_index) k: u32, @builtin(instance_index) id: u32) -> Quad {
-  let b = bodies[id];
+// A quad that covers the ellipsoid where the body's own radius is `reach`,
+// seen from the eye. Lines stay lines under the body's map, so the square
+// drawn round the sphere in its frame is tight in ours.
+fn cover(centre: vec3f, r0: vec3f, r1: vec3f, r2: vec3f, reach: f32, k: u32) -> vec4f {
   let corner = vec2f(f32(k&1u), f32(k>>1u))*2.-1.;
   // The eye as the body sees it, and the inverse map for its corners.
-  let c = vec3f(dot(b.r0.xyz,b.centre.xyz),dot(b.r1.xyz,b.centre.xyz),dot(b.r2.xyz,b.centre.xyz));
+  let c = vec3f(dot(r0,centre),dot(r1,centre),dot(r2,centre));
   let d2 = dot(c,c);
-  let reach2 = b.centre.w*b.centre.w;
-  var out: Quad;
-  out.id = id;
-  if (d2 <= 1.1*reach2) { out.pos = vec4f(corner,0.,1.); return out; }
-  // A square across the line of sight that covers the sphere of that reach exactly.
+  let reach2 = reach*reach;
+  if (d2 <= 1.1*reach2) { return vec4f(corner,0.,1.); }
   let axis = c/sqrt(d2);
   let u = normalize(cross(axis,select(vec3f(1,0,0),vec3f(0,0,1),abs(axis.z)<.8)));
   let p = c+(corner.x*u+corner.y*cross(axis,u))*sqrt(reach2*d2/(d2-reach2));
-  let x = cross(b.r1.xyz,b.r2.xyz);
-  let world = (x*p.x+cross(b.r2.xyz,b.r0.xyz)*p.y+cross(b.r0.xyz,b.r1.xyz)*p.z)/dot(b.r0.xyz,x);
+  let x = cross(r1,r2);
+  let world = (x*p.x+cross(r2,r0)*p.y+cross(r0,r1)*p.z)/dot(r0,x);
   let depth = -dot(world,view.back.xyz);
   let px = vec2f(dot(world,view.right.xyz),dot(world,view.down.xyz))*view.right.w;
-  out.pos = vec4f(2.*px/view.size.xy*vec2f(1,-1),0.,depth);
-  return out;
+  return vec4f(2.*px/view.size.xy*vec2f(1,-1),0.,depth);
+}
+
+@vertex
+fn vs_body(@builtin(vertex_index) k: u32, @builtin(instance_index) id: u32) -> Quad {
+  let b = bodies[id];
+  return Quad(cover(b.centre.xyz,b.r0.xyz,b.r1.xyz,b.r2.xyz,b.centre.w,k),id);
+}
+
+fn ray_at(pos: vec2f) -> vec3f {
+  return normalize(((pos.x-view.down.w)*view.right.xyz+(pos.y-view.back.w)*view.down.xyz)/view.right.w-view.back.xyz);
 }
 
 @fragment
 fn fs_column(in: Quad) -> @location(0) vec4f {
   let b = bodies[in.id];
-  let ray = normalize(((in.pos.x-view.down.w)*view.right.xyz+(in.pos.y-view.back.w)*view.down.xyz)/view.right.w-view.back.xyz);
+  let ray = ray_at(in.pos.xy);
   let c = vec3f(dot(b.r0.xyz,b.centre.xyz),dot(b.r1.xyz,b.centre.xyz),dot(b.r2.xyz,b.centre.xyz));
   let d = vec3f(dot(b.r0.xyz,ray),dot(b.r1.xyz,ray),dot(b.r2.xyz,ray));
   let len = length(d);
@@ -67,7 +77,7 @@ fn fs_column(in: Quad) -> @location(0) vec4f {
   // A pixel averages: widen each core by the pixel, keeping its mass.
   let foot = .5*length(c)/view.right.w;
   let foot2 = foot*foot;
-  let squared = view.size.w > .5;
+  let squared = view.size.w == 1.;
   let first = u32(select(b.r0.w,b.more.x,squared));
   let count = u32(select(b.r1.w,b.more.y,squared));
   var sum = 0.;
@@ -89,7 +99,48 @@ fn fs_column(in: Quad) -> @location(0) vec4f {
     }
   }
   let column = sum*b.r2.w/len*view.size.z;
-  return select(vec4f(column,0,0,0),vec4f(0,column,0,0),b.more.z>.5);
+  if (b.more.z == 1.) { return vec4f(0,column,0,0); }
+  return vec4f(column,0,select(0.,column,b.more.z == 2.),0);
+}
+
+// ------------------------------------------------------------- web
+
+@group(0) @binding(7) var<storage, read> cells: array<Cell>;
+
+struct WebQuad {
+  @builtin(position) pos: vec4f,
+  @location(0) @interpolate(flat) id: u32,
+  @location(1) @interpolate(flat) weight: f32,
+}
+
+/// Share of matter at a depth that belongs to the stated slab, with soft faces.
+fn in_slab(depth: f32) -> f32 {
+  return 1.-smoothstep(.85*view.slab.y,1.15*view.slab.y,abs(depth-view.slab.x));
+}
+
+@vertex
+fn vs_web(@builtin(vertex_index) k: u32, @builtin(instance_index) id: u32) -> WebQuad {
+  let c = cells[id];
+  let centre = c.centre.xyz-view.eye.xyz;
+  let weight = in_slab(-dot(centre,view.back.xyz));
+  if (weight <= 0.) { return WebQuad(vec4f(2,2,0,1),id,0.); }
+  return WebQuad(cover(centre,c.r0.xyz,c.r1.xyz,c.r2.xyz,2.6,k),id,weight);
+}
+
+@fragment
+fn fs_web(in: WebQuad) -> @location(0) vec4f {
+  let c = cells[in.id];
+  let centre = c.centre.xyz-view.eye.xyz;
+  let ray = ray_at(in.pos.xy*view.eye.w);
+  let o = vec3f(dot(c.r0.xyz,centre),dot(c.r1.xyz,centre),dot(c.r2.xyz,centre));
+  let d = vec3f(dot(c.r0.xyz,ray),dot(c.r1.xyz,ray),dot(c.r2.xyz,ray));
+  let il = inverseSqrt(dot(d,d));
+  let off = o-dot(o,d)*il*il*d;
+  // One term of unit mass and radius, less its value at the quad's edge so that the quad has none.
+  let a2 = 1.+dot(off,off);
+  let edge = 1./(1.+2.6*2.6);
+  let column = .15915494*max(0.,inverseSqrt(a2)/a2-edge*sqrt(edge))*1.6;
+  return vec4f(column*c.r2.w*il*view.slab.z*in.weight,0,0,0);
 }
 
 // ------------------------------------------------------------- colour
@@ -98,6 +149,7 @@ fn fs_column(in: Quad) -> @location(0) vec4f {
 @group(0) @binding(4) var ramp: texture_2d<f32>;
 @group(0) @binding(5) var smooth_sampler: sampler;
 @group(0) @binding(6) var legend: texture_2d<f32>;
+@group(0) @binding(8) var web: texture_2d<f32>;
 
 @vertex
 fn vs_full(@builtin(vertex_index) k: u32) -> @builtin(position) vec4f {
@@ -114,10 +166,16 @@ fn grain(p: vec2f) -> f32 {
 
 @fragment
 fn fs_tone(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-  let c = textureLoad(columns,vec2i(pos.xy),0).xy;
-  var rgb = textureSampleLevel(ramp,smooth_sampler,vec2f((level(c.x)*1023.+.5)/1024.,.25),0.).rgb;
+  var c = textureLoad(columns,vec2i(pos.xy),0).xyz;
+  if (view.slab.w > .5 && view.size.w == 0.) { c.x += textureSampleLevel(web,smooth_sampler,pos.xy/view.eye.w/vec2f(textureDimensions(web)),0.).x; }
+  var rgb = textureSampleLevel(ramp,smooth_sampler,vec2f((level(c.x)*1023.+.5)/1024.,1./6.),0.).rgb;
+  if (view.size.w == 2.) {
+    // Change from the smooth halo, half to one and a half times; it fades where the halo itself ends.
+    let u = clamp(c.x/max(c.z,1e-6)-1.,-.5,.5)*smoothstep(.1,.6,c.z);
+    rgb = textureSampleLevel(ramp,smooth_sampler,vec2f(((u+.5)*1023.+.5)/1024.,5./6.),0.).rgb;
+  }
   // Hot gas, where asked for, has its own amber ramp laid over by screen.
-  let gas = textureSampleLevel(ramp,smooth_sampler,vec2f((level(4.*c.y)*1023.+.5)/1024.,.75),0.).rgb*view.tone.w;
+  let gas = textureSampleLevel(ramp,smooth_sampler,vec2f((level(4.*c.y)*1023.+.5)/1024.,.5),0.).rgb*view.tone.w;
   rgb = 1.-(1.-rgb)*(1.-gas);
   return vec4f(saturate(rgb*view.tone.z+select(0.,grain(pos.xy),c.x>0.)),1.);
 }

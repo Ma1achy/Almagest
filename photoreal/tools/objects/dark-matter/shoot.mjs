@@ -1,5 +1,6 @@
 // Draw views of the dark matter mode with the real renderer on the software adapter.
 // node tools/objects/dark-matter/shoot.mjs views.json outdir [name ...]
+// With BENCH=1 the pass runs alone (bench.html), for dark matter only.
 // A view: {name, scenario, params, obs, eye:[kpc], look:[kpc], up, fov, size:[w,h], k (kpc per scene unit), frames:[{eye,look,obs}]}.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,18 +23,30 @@ export function lookAt(eye, at, up = [0, 0, 1]) {
   return q;
 }
 
-const site = await buildAndServe();
+const bench = !!process.env.BENCH;
+async function dev() {
+  const { createServer } = await import('vite');
+  const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
+  await server.listen();
+  return { url: `http://127.0.0.1:${server.httpServer.address().port}/`, close: () => server.close() };
+}
+const site = await (bench ? dev() : buildAndServe());
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/opt/pw-browsers/chromium', args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-gpu-watchdog',
   '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--use-vulkan=swiftshader'] });
 try {
   let page, open = '';
   for (const v of views) {
-    const start = Date.now(), [width, height] = v.size ?? [1600, 1000], key = `${v.scenario ?? 'milky_way'}`;
+    const start = Date.now(), [width, height] = v.size ?? [1600, 1000], key = bench ? 'bench' : v.scenario ?? 'milky_way';
     if (open !== key) {
       await page?.close();
       page = await browser.newPage({ viewport: { width, height } });
       page.on('console', m => { if (m.type() !== 'log' && m.type() !== 'info') console.log(`[${m.type()}]`, m.text().slice(0, 600)); });
       page.on('pageerror', e => console.log('[page]', String(e).slice(0, 600)));
+      if (bench) {
+        await page.goto(`${site.url}tools/objects/dark-matter/bench.html`);
+        await page.waitForFunction(() => window.__shoot, null, { timeout: 9e4 });
+        open = key;
+      } else {
       // The start-up deadline assumes a graphics card. Stretch it in the served copy only.
       await page.route('**/*.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(/\b15e3\b/g, '9e5') }); });
       await page.addInitScript(() => { // No frame before the first view is set: the opening picture costs a minute here.
@@ -41,12 +54,16 @@ try {
       await page.goto(`${site.url}headless.html?scenario=${key}`);
       await page.waitForFunction(() => window.__galaxySession, null, { timeout: 9e5, polling: 200 });
       open = key;
+      }
       console.log('ready', ((Date.now()-start)/1000).toFixed(1)+' s');
     }
     await page.setViewportSize({ width, height });
     const frames = v.frames ?? [{}];
     for (const [i, f] of frames.entries()) {
       const s = { ...v, ...f }, k = s.k ?? 2.6/.55;
+      const pose = { flyPos: s.eye.map(x => x/k), flyQuat: lookAt(s.eye, s.look ?? [0, 0, 0], s.up), flyBankRad: 0, flyVel: [0, 0, 0], fovYDeg: s.fov ?? 40 };
+      if (bench) console.log(v.name, JSON.stringify(await page.evaluate(q => window.__shoot(q), { ...s, k, pose, size: [width, height] })));
+      else {
       await page.evaluate(({ s, pose, w, h, k }) => {
         const g = window.__galaxySession;
         if (s.params) g.setScene({ params: { kpcPerUnit: k, ...s.params } });
@@ -55,8 +72,9 @@ try {
         window.__before = g.telemetry();
         window.__go = true;
         g.setCamera({ width: w, height: h, ...pose });
-      }, { s, k, w: width, h: height, pose: { flyPos: s.eye.map(x => x/k), flyQuat: lookAt(s.eye, s.look ?? [0, 0, 0], s.up), flyBankRad: 0, flyVel: [0, 0, 0], fovYDeg: s.fov ?? 40 } });
+      }, { s, k, w: width, h: height, pose });
       await page.waitForFunction(() => { const t = window.__galaxySession.telemetry(); return t && t !== window.__before && !t.dustAccumulating && !t.hierarchy.spawnsThisFrame; }, null, { timeout: 15e5, polling: 200 });
+      }
       await page.waitForTimeout(150);
       const name = v.frames ? `${v.name}-${String(i).padStart(4, '0')}` : v.name;
       await page.screenshot({ path: path.join(out, `${name}.png`) });

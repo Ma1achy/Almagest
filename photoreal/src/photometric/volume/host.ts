@@ -363,7 +363,7 @@ export class VtHost {
     const sc = this.scene;
     const f = new Uint32Array(12), ff = new Float32Array(f.buffer);
     ff[4] = pix; ff[5] = 1e-7;
-    f[8] = 1; f[9] = this.frameIndex; f[10] = sc?.tree.roots.length ?? 0; f[11] = flagsCount ? 0x80000000 : 0;
+    f[8] = 1; f[9] = this.frameIndex; f[10] = sc?.content.length ?? 0; f[11] = flagsCount ? 0x80000000 : 0;
     this.device.queue.writeBuffer(this.frame, 0, f);
     if (!sc) { (globalThis as { __vtReady?: boolean }).__vtReady = this.settled; return; }
     const frame = ++this.frameIndex;
@@ -506,6 +506,8 @@ export class VtHost {
    * in S1; gas is read from the maps, so its nodes are the non-empty
    * leaves. World frame (S1: one system, identity).
    */
+  /** The scene's one tree, open to contents the march does not read (the dark matter view's clumps). None before it is built or without gas. */
+  get sceneTree(): VtTree | undefined { return this.scene?.tree; }
   /** The tree's root level (the octree view and the Level of detail shader view count levels from it). */
   get rootLevel(): number | null {
     const sc = this.scene;

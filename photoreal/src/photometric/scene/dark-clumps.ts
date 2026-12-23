@@ -6,7 +6,7 @@ import { body, fitTerms, massOf, enclosedOf, type DarkBody, type GalaxyHalo, typ
 import { G, H0 } from '../physics/units';
 import { hashCellKey, vtRootLevel } from '../volume/lattice';
 import type { VtTree } from '../volume/tree';
-import { random } from './dark-matter-scene';
+import { random } from './random';
 
 export interface Clump { at: Vec3; mass: number; rs: number; cut: number; band: number; node: number }
 
@@ -73,8 +73,18 @@ export interface Swarm {
   mean: Term[];
 }
 
-/** Draw a halo's clumps node by node. `outer` is the body whose frame and shape the swarm shares. */
+const drawnIn = new WeakMap<VtTree, Map<string, Swarm>>();
+/** Draw a halo's clumps node by node, once for each tree. `outer` is the body whose frame and shape the swarm shares. */
 export function drawClumps(tree: VtTree, host: GalaxyHalo, outer: DarkBody, kpcPerUnit: number, seed: number): Swarm {
+  let all = drawnIn.get(tree);
+  if (!all) drawnIn.set(tree, all = new Map());
+  const key = [seed, host.shape.m200, host.shape.c200, kpcPerUnit, ...outer.centre].join();
+  let swarm = all.get(key);
+  if (!swarm) all.set(key, swarm = draw(tree, host, outer, kpcPerUnit, seed));
+  return { ...swarm, bandMass: swarm.bandMass.slice() };
+}
+
+function draw(tree: VtTree, host: GalaxyHalo, outer: DarkBody, kpcPerUnit: number, seed: number): Swarm {
   const { m200, r200 } = host.shape, reach = REACH_R200*r200, half = reach/kpcPerUnit;
   const rootLevel = vtRootLevel(half), c = outer.centre.map(x => x/kpcPerUnit) as Vec3;
   const system = tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0],
