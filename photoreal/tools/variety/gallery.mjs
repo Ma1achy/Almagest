@@ -1,6 +1,6 @@
 // Draws the scene's remnants, wind bubbles or planetary nebulae with the renderer's own shaders in software WebGPU.
 //   node tools/variety/gallery.mjs OUT/ PX '{"class":"remnants","from":0,"count":100,"n":256}' [room, 1.25] [rays a pixel, 1] [march]
-// Writes OUT/<i>.f32 (px x px x 8 floats: [O III], H-alpha, [N II], [S II] with [O I] in 1e30 erg/s/pc^2, starlight in Lsun r/pc^2; reads,
+// Writes OUT/<i>.f32 (px x px x 8 floats: [O III], H-alpha, [N II], [S II] with [O I] in 1e30 erg/s/pc^2, starlight in 1e30 Lsun r/pc^2; reads,
 // places and lit pieces a ray) and <i>.json. Several of these may run side by side.
 import fs from 'node:fs'; import path from 'node:path';
 import { openLab } from './open.mjs';

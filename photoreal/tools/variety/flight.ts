@@ -27,7 +27,7 @@ const wide = pn ? (g: Goal) => g.r > 0.25 : (g: Goal) => g.r > 8 && g.r < 40;
 const goal = o.id ? goals.find(g => g.id === o.id)! : goals.filter(wide).sort((a, b) => b.light / b.r ** 2 - a.light / a.r ** 2).find(g => { const a = column(g.at, start(g)); return a > o.av[0] && a < o.av[1]; })!;
 const views = Array.from({ length: o.frames }, (_, k) => {
   const f = o.frames > 1 ? k / (o.frames - 1) : 1, far = o.from * (o.to / o.from) ** f, w = way(goal, o.turn * (1 - f)), eye = goal.at.map((x, i) => x + w[i]! * far * goal.r / pc) as V3;
-  const right = unit([-w[1], w[0], 0]), up = cross(w, right), down = up.map(x => -x) as V3;
+  const right = unit([w[1], -w[0], 0]), down = cross(w, right);
   return { name: `${o.class}-${String(k).padStart(3, '0')}`, scenario: 'milky_way', obs: o.obs, bandIds: o.bands, width: o.width, height: o.height, far, id: goal.id, av: +column(goal.at, eye).toFixed(2),
     camera: { mode: 'fly', flyPos: eye, flyQuat: Array.from(mat3ToQuat(new Float32Array([...right, ...down, ...w]))), fovYDeg: o.fov, nearClip: 1e-8 } };
 });
