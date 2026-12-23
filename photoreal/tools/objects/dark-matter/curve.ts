@@ -35,9 +35,9 @@ ${line(r => old.circularSpeed(r), 'stroke="#f47230"')}
 ${line(r => now.circularSpeed(r), 'stroke="#257de0"')}
 ${line(r => Math.sqrt(now.halo.circularSpeed(r)**2), 'stroke="#257de0" stroke-dasharray="4 7" stroke-width="2"')}
 ${masses.map(([r, m, up, down]) => `<path d="M${X(r!)} ${Y(speed(r!, m!+up!))}V${Y(speed(r!, m!-down!))}" stroke="#191919" stroke-width="2"/><circle cx="${X(r!)}" cy="${Y(speed(r!, m!))}" r="6" fill="#191919" stroke="#ffffff" stroke-width="2"/>`).join('')}
-${text(X(2.1), Y(now.circularSpeed(2.1))-16, 'After: 1.0e12 suns, contracted')}
+${text(X(2.1), Y(204), 'After: 1.0e12 suns, contracted')}
 ${text(X(2.1), Y(old.circularSpeed(2.1))+42, 'Before: 1.7e12 suns, Hernquist')}
-${text(X(2.1), Y(now.halo.circularSpeed(2.1))+44, 'After: dark matter alone')}
+${text(X(2.1), Y(now.halo.circularSpeed(2.1))+50, 'After: dark matter alone')}
 <text x="${X(9)}" y="${Y(243)}" ${muted}>Grey: Gaia and APOGEE stars (Eilers et al. 2019), 3 %</text>
 <text x="${X(29)}" y="${Y(105)}" ${muted}>Black: mass from clusters, streams and satellites</text>
 <text x="60" y="866" ${muted}>Eilers et al. 2019 is its published straight-line fit. Mass points: Vasiliev 2019, arXiv 2001.02651, Shen et al. 2022, Correa Magnus &amp; Vasiliev 2022,</text>

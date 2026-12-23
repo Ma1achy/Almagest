@@ -74,7 +74,7 @@ try {
         g.setCamera({ width: w, height: h, ...pose });
       }, { s, k, w: width, h: height, pose });
 // SETTLE=n takes the picture after n frames of the march's running mean instead of all of them.
-      const enough = Number(process.env.SETTLE ?? 1e9);
+      const enough = s.settle ?? Number(process.env.SETTLE ?? 1e9);
       for (let seen = 0;;) {
         const t = await page.evaluate(() => { const t = window.__galaxySession.telemetry(), fresh = t && t !== window.__before; if (fresh) window.__before = t;
           return { fresh, busy: !t || t.dustAccumulating || t.hierarchy.spawnsThisFrame > 0 }; });
@@ -82,10 +82,12 @@ try {
         if (seen && (!t.busy || seen >= enough)) break;
         await new Promise(r => setTimeout(r, 150));
       }
+      // Stop asking for frames, so that the capture only waits for those already sent.
+      await page.evaluate(() => { window.__go = false; });
       }
       await page.waitForTimeout(150);
       const name = v.frames ? `${v.name}-${String(i).padStart(4, '0')}` : v.name;
-      await page.screenshot({ path: path.join(out, `${name}.png`) });
+      await page.screenshot({ path: path.join(out, `${name}.png`), timeout: 18e5 });
       if (!v.frames || i%20 === 0) console.log(name, ((Date.now()-start)/1000).toFixed(1)+' s');
     }
   }

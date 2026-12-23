@@ -66,10 +66,10 @@ fn ray_at(pos: vec2f) -> vec3f {
 }
 
 @fragment
-fn fs_column(in: Quad) -> @location(0) vec4f {
-  let b = bodies[in.id];
-  let ray = ray_at(in.pos.xy*view.eye.w);
-  let c = in.c.xyz;
+fn fs_column(quad: Quad) -> @location(0) vec4f {
+  let b = bodies[quad.id];
+  let ray = ray_at(quad.pos.xy*view.eye.w);
+  let c = quad.c.xyz;
   let d = vec3f(dot(b.r0.xyz,ray),dot(b.r1.xyz,ray),dot(b.r2.xyz,ray));
   let len = length(d);
   let dir = d/len;
@@ -79,7 +79,7 @@ fn fs_column(in: Quad) -> @location(0) vec4f {
   let b2 = dot(off,off);
   if (b2 > b.centre.w*b.centre.w) { discard; }
   // A pixel averages: widen each core by the pixel, keeping its mass.
-  let foot2 = in.c.w;
+  let foot2 = quad.c.w;
   let squared = view.size.w == 1.;
   let first = u32(b.r0.w+select(0.,b.r1.w,squared));
   let count = u32(select(b.r1.w,b.more.y,squared));
@@ -133,10 +133,10 @@ fn vs_web(@builtin(vertex_index) k: u32, @builtin(instance_index) id: u32) -> We
 }
 
 @fragment
-fn fs_web(in: WebQuad) -> @location(0) vec4f {
-  let c = cells[in.id];
+fn fs_web(quad: WebQuad) -> @location(0) vec4f {
+  let c = cells[quad.id];
   let centre = c.centre.xyz-view.eye.xyz;
-  let ray = ray_at(in.pos.xy*view.eye.w);
+  let ray = ray_at(quad.pos.xy*view.eye.w);
   let o = vec3f(dot(c.r0.xyz,centre),dot(c.r1.xyz,centre),dot(c.r2.xyz,centre));
   let d = vec3f(dot(c.r0.xyz,ray),dot(c.r1.xyz,ray),dot(c.r2.xyz,ray));
   let il = inverseSqrt(dot(d,d));
@@ -145,7 +145,7 @@ fn fs_web(in: WebQuad) -> @location(0) vec4f {
   let a2 = 1.+dot(off,off);
   let edge = 1./(1.+2.6*2.6);
   let column = .15915494*max(0.,inverseSqrt(a2)/a2-edge*sqrt(edge))*1.6;
-  return vec4f(column*c.r2.w*il*view.slab.z*in.weight,0,0,0);
+  return vec4f(column*c.r2.w*il*view.slab.z*quad.weight,0,0,0);
 }
 
 // ------------------------------------------------------------- colour
@@ -163,10 +163,14 @@ fn vs_full(@builtin(vertex_index) k: u32) -> @builtin(position) vec4f {
 
 fn level(column: f32) -> f32 { return saturate(log(1.+column/view.tone.x)*view.tone.y); }
 
+/// Triangular noise of one 8-bit code, without a lattice.
 fn grain(p: vec2f) -> f32 {
-  let n = fract(52.9829189*fract(dot(floor(p),vec2f(.06711056,.00583715))));
-  let m = fract(52.9829189*fract(dot(floor(p)+47.,vec2f(.00583715,.06711056))));
-  return (n-m)/255.;
+  var h = vec2u(p)*vec2u(1597334677u,3812015801u);
+  h = vec2u(h.x^h.y)*vec2u(1597334677u,2798796415u);
+  h = h^(h>>vec2u(15u));
+  h = h*vec2u(2246822519u,3266489917u);
+  h = h^(h>>vec2u(13u));
+  return (f32(h.x>>8u)-f32(h.y>>8u))/(16777216.*255.);
 }
 
 @fragment
