@@ -24,7 +24,7 @@ struct Params {
   // A wing's kernel may dip below zero where the core overshoots.
   signedWing: u32,
   // Core weights per band and symmetry orbit (telescope-split.wgsl).
-  core: array<vec4f,6>,
+  core: array<vec4f,10>,
 }
 @group(0) @binding(0) var<uniform> cfg: Params;
 @group(0) @binding(3) var<storage, read_write> scratch: array<vec2<f32>>;

@@ -144,15 +144,16 @@ describe('approximate live telescope plans', () => {
     expect(centre(t!) / centre(k) - 1).toBeGreaterThan(0);
   });
 
-  it('splits a sharp PSF into 5x5 taps and half-size cells', () => {
-    // The Ideal camera face-on: an Airy core of 1.3 pixels on 36 pixels of rings.
-    const grid = { camera: PHYSICAL_CAMERA_PRESETS.ideal_space, pixelScaleArcsec: .0437, survey: { bandIds: [], wavelengthsUm: [.6, .6, .6] } };
+  // The Ideal camera face-on: an Airy core of 1.3 pixels on 36 pixels of rings. Then a longer lens: 3 to 4 pixels.
+  it.each([[2, .0437, .6, .001], [3, .014, .6266, .012]])('splits a sharp PSF into native taps out to %i and half-size cells', (reach, pixelScaleArcsec, um, most) => {
+    const grid = { camera: { ...PHYSICAL_CAMERA_PRESETS.ideal_space, ...(reach > 2 && { apertureDiameterM: 2.4 }) }, pixelScaleArcsec, survey: { bandIds: [], wavelengthsUm: [um, um, um] } };
     const k = trimWings(psf.telescopeKernels(grid as unknown as psf.OpticalGrid, 100))[0]!;
-    const split = splitSharpKernel(k);
+    const split = splitSharpKernel(k, reach);
+    if (reach > 2) expect(splitSharpKernel(k).error).toBeGreaterThan(plans.SPLIT_TOLERANCE);
     expect(split.error).toBeLessThan(plans.SPLIT_TOLERANCE);
     const orbit = (y: number, x: number) => {
       const [a, b] = [Math.abs(y), Math.abs(x)].sort();
-      return split.core[[[0, 0], [0, 1], [1, 1], [0, 2], [1, 2], [2, 2]].findIndex(o => o[0] === a && o[1] === b)] ?? 0;
+      return split.core[[[0, 0], [0, 1], [1, 1], [0, 2], [1, 2], [2, 2], [0, 3], [1, 3], [2, 3], [3, 3]].findIndex(o => o[0] === a && o[1] === b)] ?? 0;
     };
     const peak = taken(k, 0, 0), r = k.radius + 4;
     for (const [sy, sx] of [[200, 200], [200, 201], [201, 201]] as const) {
@@ -164,7 +165,7 @@ describe('approximate live telescope plans', () => {
       }
       // No star changes brightness with its position on the cells.
       expect(flux).toBeCloseTo(sum(k.flux), 3);
-      expect(worst / peak).toBeLessThan(.001);
+      expect(worst / peak).toBeLessThan(most);
     }
   });
 
@@ -191,9 +192,9 @@ describe('approximate live telescope plans', () => {
   });
 
   it('chooses the grid from the delivered width', () => {
-    const at = (camera: keyof typeof PHYSICAL_CAMERA_PRESETS, pixelScaleArcsec: number) => plans.buildTransferPlan({
-      camera: PHYSICAL_CAMERA_PRESETS[camera], pixelScaleArcsec, survey: { bandIds: [], wavelengthsUm: [.62, .62, .62] },
-    } as unknown as psf.OpticalGrid, 1512, 945, {}, undefined, true, true);
+    const at = (camera: keyof typeof PHYSICAL_CAMERA_PRESETS, pixelScaleArcsec: number, more = {}) => plans.buildTransferPlan({
+      camera: { ...PHYSICAL_CAMERA_PRESETS[camera], ...more }, pixelScaleArcsec, survey: { bandIds: [], wavelengthsUm: [.62, .62, .62] },
+    } as unknown as psf.OpticalGrid, 1512, 945, {}, undefined, true, !Object.keys(more).length);
     // SDSS seeing on the default face-on framing spans 30 pixels.
     const wide = at('sdss_2p5m', .0442);
     expect(wide.split).toMatchObject({ levels: 2, cores: [] });
@@ -202,6 +203,8 @@ describe('approximate live telescope plans', () => {
     const sharp = at('ideal_space', .0442).split!;
     expect(sharp.levels).toBe(1);
     expect(sharp.cores[0]).toHaveLength(6);
+    // From a longer lens on, between the two: 7x7 taps, never one transform of the whole frame.
+    for (const scale of [.0156, .014, .0124, .011]) expect(at('ideal_space', scale, { apertureDiameterM: 2.4 }).split?.cores[0]).toHaveLength(10);
   });
 });
 

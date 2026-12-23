@@ -49,6 +49,8 @@ type Job = { layer: number; group: GPUBindGroup; meterGroup?: GPUBindGroup; offs
 type Metered = 'pinholeMeter' | 'finish3Meter' | 'near2Meter';
 type Planes = [scene: GPUBuffer, result: GPUBuffer];
 type Prefetch = { parts: unknown[]; at: number; step: number };
+/** telescope.wgsl Params. */
+const PARAM_BYTES = 256;
 // CPU copies of recent transfer plans. One wide HST plan is about 80 MiB.
 // A sixteenth of the memory budget: 256 MiB on a 4 GB desktop budget, 96 MiB
 // on a phone.
@@ -167,7 +169,7 @@ export class TelescopePass {
       return lease ? lease.scope(`Telescope pipeline ${descriptor.compute.entryPoint}`, create) : create();
     };
     this.pointParams = device.createBuffer({
-      size: 192,
+      size: PARAM_BYTES,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.stride = Math.ceil(width / 16) * 16;
@@ -545,7 +547,7 @@ export class TelescopePass {
     // A later stage would change the image after it was metered. At 1024 the
     // two transform lines already fill the workgroup memory limit.
     const { split } = plan;
-    this.reach = split?.cores.length ? 2 : 0;
+    this.reach = split?.cores.length ? split.cores[0]!.length > 6 ? 3 : 2 : 0;
     this.sizePlanes(deferred && !this.layers && !ghost && !plan.pyramid && !plan.wing);
     this.meterStage = this.layers || ghost || plan.pyramid || plan.wing ? undefined
       : split ? { stage: 'near2Meter', n: this.reach }
@@ -741,7 +743,7 @@ export class TelescopePass {
       params.push([width, height, 0, 0, side]);
     }
     const alignment = device.limits.minUniformBufferOffsetAlignment;
-    const stride = Math.ceil(192 / alignment) * alignment;
+    const stride = Math.ceil(PARAM_BYTES / alignment) * alignment;
     const data = new Int32Array((params.length * stride) / 4);
     params.forEach((words, i) => data.set(words, (i * stride) / 4));
     const uniforms = allocate(data.byteLength, GPUBufferUsage.UNIFORM);
@@ -764,7 +766,7 @@ export class TelescopePass {
       const last = calls.at(-1)![0];
       const meterGroup = this.meterStage?.stage === last + 'Meter'
         ? device.createBindGroup({ layout: this.meterLayouts[0], entries: [0, 1, 2, 3, 5, 6].map(binding => ({
-          binding, resource: { buffer: buffers[binding]!, size: binding ? undefined : 192 } })) })
+          binding, resource: { buffer: buffers[binding]!, size: binding ? undefined : PARAM_BYTES } })) })
         : undefined;
       this.jobs.push({ layer, group, meterGroup, offset: index * stride, calls });
     }
@@ -883,7 +885,7 @@ export class TelescopePass {
       layout: this.layout,
       entries: buffers.map((buffer, binding) => ({
         binding,
-        resource: { buffer, size: binding === 0 ? 192 : undefined },
+        resource: { buffer, size: binding === 0 ? PARAM_BYTES : undefined },
       })),
     });
   }
@@ -1003,7 +1005,7 @@ export class TelescopePass {
     const { device, width, height } = this;
     const alignment = device.limits.minUniformBufferOffsetAlignment;
     const uStride = Math.ceil(80 / alignment) * alignment;
-    const sepStride = Math.ceil(192 / alignment) * alignment;
+    const sepStride = Math.ceil(PARAM_BYTES / alignment) * alignment;
     this.pipelines = this.pipelinesFor(256, false);
 
     let uSep: GPUBuffer | undefined;
@@ -1120,7 +1122,7 @@ export class TelescopePass {
           }),
         );
         const trC = upload(pyr.stockhamOtf);
-        const uFft = allocate(Math.ceil(192 / alignment) * alignment, GPUBufferUsage.UNIFORM);
+        const uFft = allocate(Math.ceil(PARAM_BYTES / alignment) * alignment, GPUBufferUsage.UNIFORM);
         device.queue.writeBuffer(uFft, 0, new Int32Array([
           cTop.w, cTop.h, 0, 0, 0, 0, nC, 0, 0, 1, 0, cTop.s, 0, 0, stepC, tilesXC, tilesXC, totalC, rcCoarsest, totalC, 0,
         ]));
@@ -1243,7 +1245,7 @@ export class TelescopePass {
       const reflection = new Float32Array(3 + pupil.length);
       reflection.set(ghost.wavelengths.map((um) => 0.012 + 0.068 / (1 + (um / 0.56) ** 4)));
       reflection.set(pupil, 3);
-      const uGhost = allocate(Math.ceil(192 / alignment) * alignment, GPUBufferUsage.UNIFORM);
+      const uGhost = allocate(Math.ceil(PARAM_BYTES / alignment) * alignment, GPUBufferUsage.UNIFORM);
       device.queue.writeBuffer(uGhost, 0, new Int32Array([width, height, 0, 0, side]));
       const ghostGroup = this.bind([uGhost, this.input, this.result, unused, allocate(16), upload(reflection), dummy, dummy, dummyAcc]);
       this.jobs.push({
