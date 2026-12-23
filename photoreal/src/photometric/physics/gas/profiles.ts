@@ -158,6 +158,16 @@ export class GasProfiles {
     return molecularColumn(this, r);
   }
 
+  /** Radius (kpc) outside which a share of the molecular gas lies: the inverse of outside('H2'). `guess` is the exponential disc's own answer. */
+  molecularRadius(share: number, guess: number) {
+    if (!this.ring) return guess;
+    const { outside, step } = this.ring, mass = share * outside[0]!;
+    let lo = 0, hi = outside.length - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (outside[mid]! > mass) lo = mid; else hi = mid; }
+    const a = outside[lo]!, b = outside[hi]!;
+    return step * (lo + (a > b ? Math.min(1, (a - mass) / (a - b)) : 0));
+  }
+
   outside(phase: 'HI' | 'H2', r: number) {
     if (phase === 'H2' && this.ring) {
       const u = Math.min(r / this.ring.step, this.ring.outside.length - 2), i = Math.floor(u);
