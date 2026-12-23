@@ -1,6 +1,6 @@
 // The light of a view taken apart, as linear floats:
 //   node tools/spectrum/parts.mjs OUTPUT_DIR jobs.json
-// A job: {id, root, preset, params?, cameras: {name: camera}, parts?, width, height}. Writes ID-CAMERA-PART.f32 (planar bands,
+// A job: {id, root, preset, params?, bands?: [{um, width?} x3], cameras: {name: camera}, parts?, width, height}. Writes ID-CAMERA-PART.f32 (planar bands,
 // or one plane of tau_V to the far side) and prints each picture's size. Parts: points (what is drawn star by star), old, young,
 // scattered (each of these three holds the points too), all, tau.
 import { chromium } from '@playwright/test';
@@ -45,7 +45,7 @@ for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
     try {
       await page.goto(server.resolvedUrls.local[0] + 'headless.html');
       await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
-      await page.evaluate(([j]) => { const s = window.__galaxySession; s.setScene({ preset: j.preset, params: j.params }); s.setInstrument({ obs: { freezeDetectorNoise: true } }); s.setCamera(Object.values(j.cameras)[0]); }, [job]);
+      await page.evaluate(([j]) => { const s = window.__galaxySession; s.setScene({ preset: j.preset, params: j.params }); s.setInstrument({ obs: { freezeDetectorNoise: true } }); if (j.bands) s.observeBands(j.bands); s.setCamera(Object.values(j.cameras)[0]); }, [job]);
       await page.waitForFunction(() => { const ready = globalThis.__vtReady === true && globalThis.__dustFieldReady === true, now = performance.now();
         if (!ready) globalThis.__since = 0; else globalThis.__since ||= now; return ready && now - globalThis.__since > 2500; }, null, { timeout: 200000, polling: 250 });
       for (const [name, camera] of Object.entries(job.cameras)) {
