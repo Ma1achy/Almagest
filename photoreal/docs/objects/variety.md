@@ -133,7 +133,8 @@ Build order: superbubble walls, the second sheet, then the bands.
 - The nets inside pulsar nebulae are still one pattern at different sizes.
 - Planetary nebulae small on the screen lose or gain up to 7 % of a line's light in their map at 24 pixels across, 3 % at 60; it was 2 % before, because shells are thinner now.
 - Pictures show no dust in front except an average reddening.
-- The whole renderer was not run with the new maps on a graphics card.
+- The whole renderer, with both parent branches merged, was run once in software: the Milky Way from inside, 128 x 128, no graphics errors, all values finite. No remnant was near enough to be seen in it, so close-ups come only from the shells' own shaders drawn alone. No graphics card was tried.
+- Seven tests fail on both parent branches and here (stored hashes of the galaxy's splats: `abi-v2`, `galaxy-scene`, `ism-continuity`). They were not touched.
 
 ## 8. Sources new to this note
 
