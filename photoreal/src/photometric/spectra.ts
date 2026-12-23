@@ -29,7 +29,7 @@ export {
 import { filmDevice, layerBasis } from './film/device';
 import mastar from './mastar.json';
 import sedTableRaw from './default_sed_v2.json';
-import type { DiffractionSpikeMode, ObsState, SurveyPresetId } from './types';
+import type { DiffractionSpikeMode, ObsState, ProceduralGalaxyParams, SurveyPresetId } from './types';
 import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
 import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, nebularTemperature, stromgrenLogU } from './physics/gas/nebula';
@@ -232,6 +232,26 @@ export function channelGrainOptics(obs: ObsState, restUm: readonly [number, numb
  */
 export function bandRedshift(obs: Pick<ObsState, 'look' | 'showAtRest' | 'redshiftZ'>): number {
   return obs.look && obs.showAtRest ? 0 : obs.redshiftZ;
+}
+
+/** Redshift of each galaxy of the scene, in its order (scene/galaxy-spec.ts). */
+export const galaxyRedshifts = (params: Pick<ProceduralGalaxyParams, 'placements'>, obs: ObsState): number[] =>
+  params.placements?.length ? params.placements.map((p) => p.redshiftZ ?? obs.redshiftZ) : [obs.redshiftZ];
+
+/**
+ * The observation as it is of a galaxy at redshift z. The scene's geometry already carries its angular-diameter
+ * distance, so only the redshift's own dimming is left: at one angular distance the luminosity distance goes as
+ * (1 + z)^2, which with the band's (1 + z) dims a surface by (1 + z)^-3 per unit frequency.
+ */
+export const observationAt = (obs: ObsState, z: number): ObsState => z === obs.redshiftZ ? obs :
+  { ...obs, redshiftZ: z, distanceMpc: obs.distanceMpc * ((1 + z) / (1 + obs.redshiftZ)) ** 2 };
+
+/** Single-scattering albedo and asymmetry of the grain model per channel, over the filter's throughput where it has one, else at its rest wavelength. */
+export function bandScattering(obs: ObsState): { restUm: [number, number, number]; albedo: number[]; g: number[] } {
+  const inv = 1 / Math.max(1 + obs.redshiftZ, 1), lam = resolveBandWavelengthsUm(obs);
+  const restUm = [0, 1, 2].map((c) => Math.max(lam[c]! * inv, 0.09)) as [number, number, number];
+  const o = channelGrainOptics(obs, restUm);
+  return { restUm, albedo: o.map((x) => x.albedo), g: o.map((x) => x.g) };
 }
 
 export function observedFluxScale(distanceMpc: number, redshiftZ: number): number {

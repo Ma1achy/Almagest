@@ -1,17 +1,16 @@
 /**
  * The march for several filter layers at once. A picture that blends filters
  * (a preset's channelMix) sees the same dust along the same rays in every
- * layer; only the light's colour and the bands' opacity differ. `Light` in
+ * layer; only the light's colour differs. `Light` in
  * the march shader is three bands wide. This rewrites its two marked blocks
  * so that it holds three bands for each of N layers, and leaves every other
- * line as it is. The ray end and the dust-detail rules take the least and
- * the most opaque band over all layers.
+ * line as it is. A galaxy's opacity is one per channel, whatever
+ * filters the channel blends (spectra.ts compileBandLut).
  */
 /** WGSL matrices have at most four columns. */
 export const MAX_LIGHT_LAYERS = 4;
-/** Words of `peak` a layer owns: its band spectra (128), what the near stars take from them (128, subsystems/near-field.ts drawnShares), then its three opacities and a pad. */
-export const LAYER_SPECTRA_WORDS = 256;
-export const LAYER_PEAK_WORDS = LAYER_SPECTRA_WORDS + 4;
+/** Words of `peak` a layer owns: its band spectra (32 a galaxy), then what the near stars take from them (128, subsystems/near-field.ts drawnShares). */
+export const LAYER_PEAK_WORDS = 256;
 
 const BLOCK = /\/\/ #light-layers begin\n[\s\S]*?\/\/ #light-layers end\n/g;
 
@@ -29,15 +28,14 @@ fn l_zero() -> Light { return ${light(() => 'vec3f(0.0)')}; }
 fn l_peak(i: u32) -> Light { return ${light(i => bands(i, 'i'))}; }
 fn l_mul(a: Light, b: Light) -> Light { return ${light(i => `a[${i}] * b[${i}]`)}; }
 `,
-    `fn l_ext() -> Light { return ${light(i => bands(i, `${LAYER_SPECTRA_WORDS}u`))}; }
-fn l_each(a: vec3f) -> Light { return ${light(() => 'a')}; }
+    `fn l_each(a: vec3f) -> Light { return ${light(() => 'a')}; }
 // The layers' tables are stacked in depth. sfe_uvw keeps half a texel off the faces.
 fn l_table(uvw: vec3f) -> Light {
   return ${light(i => `textureSampleLevel(t_eye_light, s_lv, vec3f(uvw.xy, (uvw.z + ${i}.0) / ${n}.0), 0.0).xyz`)};
 }
 // The filter layers' infrared tables are blocks 2 on; the display, the last layer here, is block 1.
 fn l_dust_ir(p_abs: f32, power: f32, q_pah: f32) -> Light {
-  return ${light(i => `dust_ir_block(${i === n - 1 ? 1 : i + 2}u * DIR_ROWS, p_abs, power, q_pah)`)};
+  return ${light(i => `dust_ir_block(m_sys, ${i === n - 1 ? 1 : i + 2}u, p_abs, power, q_pah)`)};
 }
 fn l_cluster(tag: u32) -> Light {
   let stride = arrayLength(&cluster_sed) / ${n}u;

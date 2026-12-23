@@ -1033,3 +1033,18 @@ The two sech² heights near the Sun are 84 and 111 pc: measured, 100 pc for A dw
 - Points carry the ages and metals of the light they replace: every band agrees within .6 % from .36 to 2.2 µm.
 
 Not done: the thick disc, bulge and halo stay glow; past 2 kpc everything over 100 Myr does. Each star has its own colour: the mean g−r at its magnitude and age from the FSPS/MIST population tables [derived], drawn as one hot continuum with a colour depth, so giants come out redder than main-sequence stars of one age. What the points take from the glow is worked out for each band, not once in r: 1.000 ± .001 from .44 to 2.2 µm, +3.7 % at .36 µm. Star counts at the Sun are 0.7–.8 of the sky's at r = 7–10 [the sky's numbers are from memory].
+
+## 20. Bands belong to a galaxy
+
+A galaxy's redshift decides what a filter sees of it, so nothing a band needs is kept for the whole frame. Each galaxy (at most four a scene) has its own:
+- band rows in its block of `vt_tables` (`volume/layout.ts`, rows 169 on): opacity, albedo, asymmetry, dust emission, 21 cm light;
+- band tables of stars, gas and dust in the cull (`band_lut`, [galaxy][filter layer]) and so its own population spectra;
+- dust emission table (`dust-ir.wgsl`, [galaxy][block]) and starlight on dust, weighted with its own opacity.
+
+The frame keeps the noise bounds, the step rule, and the least and greatest opacity of all galaxies: rays end by the least and step by the greatest.
+
+**In the march** `m_enter` reads a galaxy's rows when a span opens in another galaxy: two table rows and two spectra. A sample reads nothing more than before. Light behind dust is dimmed by the transmittance carried band by band, never by a V depth times one opacity.
+**Assumed:** galaxies whose dust shares a span lie together in space, so the first one's rows serve the span. Light that one galaxy throws on another's dust is taken at the thrower's own redshift.
+**Dimming:** a galaxy at z in a scene at z0 is compiled at the luminosity distance (1 + z)²/(1 + z0)² times the scene's, which dims its surface by (1 + z)⁻³ per unit frequency at a given angular distance.
+
+Not done: the points, the telescope's bright stars and the sky behind read one V depth a pixel and dim it with the first galaxy's opacity (`obs.k_ext_flags`). They need composition galaxy by galaxy (universe plan, U4).

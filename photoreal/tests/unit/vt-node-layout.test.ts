@@ -9,7 +9,7 @@ import dustIr from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
 import { CLIPMAP_CELL } from '../../src/photometric/generated/config';
 import { VT_COMP_ROWS, VT_FRAME_BYTES, VT_GROUP, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VT_BINDINGS } from '../../src/photometric/volume/bindings';
 import { GAS_PARAM_VEC4, GAS_TABLE } from '../../src/photometric/physics/dust/gas-maps';
-import { VT_COMP_ROWS_SYS, VT_GAS_BLOCK_ROWS, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
+import { VT_BAND_ROWS, VT_FRAME_ROWS, VT_SYSTEM_ROWS, VT_COMP_ROWS_SYS, VT_GAS_BLOCK_ROWS, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
 import { VT_LEVEL_BIAS } from '../../src/photometric/volume/lattice';
 
 const code = [field, traverse, neb, dustIr, sample].map(s => s.replace(/^\/\/\s*#import.*$/gm, '')).join('\n');
@@ -66,6 +66,10 @@ describe('VolumeSampler v1 layout', () => {
     expect(Number(/const VT_SYS_GAS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.gasRows);
     expect(Number(/const VT_LEVEL_BIAS: i32 = (\d+);/.exec(traverse)![1])).toBe(VT_LEVEL_BIAS);
     expect(Number(/const VT_SYS_COMP: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.comps);
+    expect(Number(/const VT_SYS_BANDS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.bands);
+    expect(VtSysRow.bands).toBe(VtSysRow.comps + VT_COMP_ROWS_SYS * VT_MAX_COMP);
+    expect(VT_SYSTEM_ROWS).toBe(VtSysRow.bands + VT_BAND_ROWS);
+    expect(Number(/const VT_FRAME_ROWS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_FRAME_ROWS);
     expect(Number(/const VT_COMP_ROWS_SYS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_COMP_ROWS_SYS);
     expect(Number(/const VT_MAX_COMP: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_MAX_COMP);
     expect(Number(/const VT_GAS_BLOCK: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_GAS_BLOCK_ROWS);

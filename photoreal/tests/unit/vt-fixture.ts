@@ -5,7 +5,7 @@ import { DIR_AXES, DIR_ROWS } from '../../src/photometric/volume/dust-ir';
 import { f32ToF16Bits } from '../../src/photometric/types';
 import { vtRootLevel } from '../../src/photometric/volume/lattice';
 import {
-  VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NO_SLOT, VT_PRIM_FLOATS, VT_SYSTEM_ROWS, VtNodeWord, VtPrimKind, packSlotWord,
+  VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NO_SLOT, VT_PRIM_FLOATS, VT_SYSTEM_ROWS, VtNodeWord, VtPrimKind, VtSysRow, packSlotWord,
 } from '../../src/photometric/volume/layout';
 import { VtTree, floatBits, packPrim } from '../../src/photometric/volume/tree';
 import { VT_FILL_COMP_FLOATS, vtFillComp, vtSystemComps } from '../../src/photometric/volume/fill-tables';
@@ -125,13 +125,13 @@ export function buildFixture(): Fixture {
   const rows = gasBlock + VT_GAS_BLOCK_ROWS;
   const tables = new Float32Array(4 * rows);
   const setRow = (r: number, v: number[]) => tables.set(v, 4 * r);
-  setRow(0, [1.3, 1.0, 0.75, 1.0]);
-  setRow(1, [0.62, 0.6, 0.57, 1.4]);
-  setRow(2, [0.55, 0.5, 0.45, 8]);
+  const S = VT_FRAME_ROWS, B = S + VtSysRow.bands;
+  setRow(B, [1.3, 1.0, 0.75, 1.0]);
+  setRow(B + 1, [0.62, 0.6, 0.57, 1.4]);
+  setRow(B + 2, [0.55, 0.5, 0.45, 8]);
   // Dust IR units, q_PAH, IR on.
-  setRow(3, [1.0, 600, 0.025, 1]);
-  setRow(4, [1.1, 0, 0, 0]);
-  const S = VT_FRAME_ROWS;
+  setRow(B + 3, [1.0, 600, 0.025, 1]);
+  setRow(B + 4, [1.1, 0, 0, 0]);
   // DustFieldParams with structure off (shape.x = 0): GAMER hashing is GPU-only.
   setRow(S + 0, [0.075, 2, 0.8, 1]); setRow(S + 1, [0, 0.2, 0, 0]); setRow(S + 2, [0.137, 0.611, 0.293, 0]);
   setRow(S + 7, [2, 0.27, 0.7, 0]);

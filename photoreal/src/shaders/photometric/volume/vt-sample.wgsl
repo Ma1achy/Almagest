@@ -1001,9 +1001,9 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
   return x;
 }
 
-// Extinction per world unit in the frame's three bands.
-fn vt_kappa3(x: VtPhys) -> vec3f {
-  let f = vt_tables[0];
+// Extinction per world unit in the picture's three bands, of dust in galaxy sys.
+fn vt_kappa3(sys: u32, x: VtPhys) -> vec3f {
+  let f = vt_band(sys, 0u);
   let total = x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped + x.kappa_halo;
   return total * f.xyz * f.w;
 }
@@ -1190,7 +1190,7 @@ fn vt_disc_column(sys: u32, pa: vec3f, pb: vec3f, len: f32, fpl: f32, jitter: f3
   }
   let tau = gm.a * f + vec4f(gm.clumped * f.x, 0.0, 0.0, 0.0);
   // The 21 cm line, when the bands hold it.
-  if (any(vt_tables[4].yzw > vec3f(0.0))) { vt_col.neb.z += dot(tau.yz, vt_hi_gain(mix(pa, pb, sh.s))); }
+  if (vt_tables[1].y > 0.0) { vt_col.neb.z += dot(tau.yz, vt_hi_gain(mix(pa, pb, sh.s))); }
   if (gm.young + gm.dig > 0.0) {
     let l2 = vt_local_per_world(sys) * vt_local_per_world(sys);
     let k = gm.young * l2;
@@ -1298,12 +1298,12 @@ fn vt_phi1(x: f32) -> f32 {
 }
 
 // Footprint-banded conservative upper bound on GAMER multiplier Phi over a span
-// whose minimum local footprint is fpl_min. Reads vt_tables[5] ([all4, 1, 2, 3] bands).
+// whose minimum local footprint is fpl_min. Reads vt_tables[0] ([all4, 1, 2, 3] bands).
 fn vt_phi_max(sys: u32, fpl_min: f32) -> f32 {
   let r = vt_systems[sys].tables.x;
   if (vt_tables[r + 1u].x == 0.0) { return 1.0; }
   let scale = vt_tables[r];
-  let hi = vt_tables[5];
+  let hi = vt_tables[0];
   if (scale.y < 1.04) { return hi.x; }
   let base = (max(fpl_min, 0.0) / scale.x) * max(1.0, scale.w);
   if (base >= 0.5) { return 1.0; }

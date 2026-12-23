@@ -11,12 +11,12 @@
  * the march that reads it, so a content miss is a bug (gate 0).
  */
 import { VT_BINDINGS, VT_COMP_ROWS, VT_FRAME_BYTES, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES } from './bindings';
-import { DIR_ROWS, DUST_Q_PAH_DEFAULT, dustIrFluxScale, dustIrTable } from './dust-ir';
+import { DIR_BLOCKS, DIR_ROWS, DUST_Q_PAH_DEFAULT, dustIrFluxScale, dustIrTable } from './dust-ir';
 import { VT_FILL_COMP_FLOATS, type VtIsm, vtFillComp, vtFillData, vtFillRows, vtGasBlock, vtSolarLayer, vtSystemComps, vtSystemRows } from './fill-tables';
 import { VtFill } from './fill';
 import { VtGasMaps } from './gas';
 import { vtCellSize, vtLevel, vtRootLevel } from './lattice';
-import { VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NODE_WORDS, VT_SYSTEM_ROWS, VtNodeWord } from './layout';
+import { VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NODE_WORDS, VT_SYSTEM_ROWS, VtNodeWord, VtSysRow } from './layout';
 import { VtPool, type VtPoolBudget } from './pool';
 import { attachPrims, cavityPrim, cloudPrims, type VtPrimSource } from './prims';
 import { VtResidency, discContent, type V3, type VtContent, type VtEye } from './residency';
@@ -47,6 +47,17 @@ const MAX_NODES = 65536;
 
 export interface VtDebugNode { lo: V3; edge: number; level: number; missing: boolean }
 export interface VtGalaxy { ctx: GalaxyStructureContext; place: VtPlace }
+/** What the picture's three channels see of one galaxy, at its own redshift (renderer.ts galaxyBands). */
+export interface GalaxyBands {
+  /** Extinction over tau_V, single-scattering albedo and asymmetry. */
+  k: readonly number[]; albedo: readonly number[]; g: readonly number[];
+  /** 21 cm light of one hydrogen atom (spectra.ts hydrogenLineFlux). */
+  hydrogenLine: readonly number[];
+  /** The compiled band tables: the display's, then each supplementary filter's. */
+  tables: readonly Float32Array[];
+}
+/** Galaxies one scene holds. */
+export const MAX_SYSTEMS = 4;
 export interface VtSceneInput {
   /** Changes whenever any input below changes (scene version). */
   key: string;
@@ -138,8 +149,9 @@ export class VtHost {
   private flatAtlas: GPUTexture;
   private lastIr = '';
   private irBlocks = 0;
+  private irSystems = 0;
   private tableRows = new Float32Array(4 * VT_FRAME_ROWS);
-  /** Exact footprint-banded GAMER LUT upper bounds [all4, 1band, 2bands, 3bands] in vt_tables[5]. Fail closed until LUT arrives. */
+  /** Exact footprint-banded GAMER LUT upper bounds [all4, 1band, 2bands, 3bands] in vt_tables[0]. Fail closed until LUT arrives. */
   private gamerBounds: [number, number, number, number] = [1e30, 1e30, 1e30, 1e30];
   setGamerBounds(b: readonly [number, number, number, number]) { this.gamerBounds = [b[0], b[1], b[2], b[3]]; }
   /** CPU-side misses: content a view wanted that could not get a brick (with the GPU counter: contentMiss). */
@@ -155,14 +167,14 @@ export class VtHost {
     this.systems = buf('vt systems', 256 * 4, S | CD);
     this.nodes = buf('vt nodes', MAX_NODES * VT_NODE_WORDS * 4, S | CD | CS);
     this.prims = buf('vt prims', 96 * 4096, S | CD);
-    this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + 4 * (VT_SYSTEM_ROWS + VT_EYE_ROWS + VT_GAS_BLOCK_ROWS)), S | CD);
+    this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + MAX_SYSTEMS * (VT_SYSTEM_ROWS + VT_EYE_ROWS + VT_GAS_BLOCK_ROWS)), S | CD);
     this.comp = buf('vt comp', 16 * VT_COMP_ROWS, U | CD);
     this.frame = buf('vt frame', VT_FRAME_BYTES, U | CD);
     this.stats = buf('vt stats', VT_STATS_BYTES, S | CD | CS);
     this.neb = buf('vt neb', 16 * VT_NEB_ROWS, U | CD);
     this.nebFrame = buf('vt neb frame', VT_NEB_FRAME_BYTES, U | CD);
-    this.dustIr = buf('vt dust ir', 5 * 16 * DIR_ROWS, U | CD);
-    this.dustIrAll = buf('vt dust ir blocks', 4 * 16 * DIR_ROWS, CS | CD);
+    this.dustIr = buf('vt dust ir', MAX_SYSTEMS * DIR_BLOCKS * 16 * DIR_ROWS, U | CD);
+    this.dustIrAll = buf('vt dust ir blocks', MAX_SYSTEMS * 4 * 16 * DIR_ROWS, CS | CD);
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.gasSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'repeat' });
     this.flatMaps = device.createTexture({ size: [1, 1, 2], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
@@ -210,7 +222,7 @@ export class VtHost {
   private async build(inp: VtSceneInput): Promise<VtScene | null> {
     const dev = this.device, Q = dev.queue;
     await this.ready;
-    const found = inp.galaxies.filter(g => g.ctx.gas).slice(0, 4);
+    const found = inp.galaxies.filter(g => g.ctx.gas).slice(0, MAX_SYSTEMS);
     // Gas-free galaxies (no equilibrium gas profiles) have no dust source in the tree.
     if (!found.length) return null;
     const gals = found.map(g => ({ ...g, ctx: reviveGas(g.ctx) }));
@@ -322,45 +334,54 @@ export class VtHost {
   }
 
   /**
-   * Frame rows (bands, scattering, dust IR) and the dust IR table: from the
-   * frame's band k(lambda), the volumetric uniform and the compiled band LUT.
+   * What the picture's bands see of each galaxy (its band rows), and the frame rows: the bounds over all of them.
+   * `light` holds the multiple-scattering factor and boost.
    */
-  writeFrame(kExt: ArrayLike<number>, dustOn: number, vol: Float32Array, hydrogenLine: readonly number[] = [0, 0, 0], stepK = 0) {
-    const r = this.tableRows;
+  writeFrame(galaxies: readonly GalaxyBands[], dustOn: number, light: { fMs: number; boost: number }, stepK = 0) {
+    const Q = this.device.queue, sc = this.scene, n = sc?.tree.roots.length ?? 0;
+    const seen = Array.from({ length: Math.max(n, 1) }, (_, i) => galaxies[Math.min(i, galaxies.length - 1)]!);
+    const r = this.tableRows, over = (f: (...x: number[]) => number) => [0, 1, 2].map((c) => f(...seen.map((g) => g.k[c]!)));
     r.fill(0);
-    r.set([kExt[0]!, kExt[1]!, kExt[2]!, dustOn], 0);
-    r.set([vol[4] ?? 0, vol[5] ?? 0, vol[6] ?? 0, vol[0] ?? 0], 4);
-    r.set([vol[8] ?? 0, vol[9] ?? 0, vol[10] ?? 0, 0], 8);
-    r.set([0, dustIrFluxScale(this.scene?.kpcPerUnit ?? 1), DUST_Q_PAH_DEFAULT, dustOn > 0 ? 1 : 0], 12);
+    r.set(this.gamerBounds, 0);
+    r.set([stepK, seen.some((g) => g.hydrogenLine.some((x) => x > 0)) ? 1 : 0], 4);
+    r.set(over(Math.min), 8);
+    r.set(over(Math.max), 12);
+    Q.writeBuffer(this.tables, 0, r as Float32Array<ArrayBuffer>);
+    if (!sc) return;
     // Line light per hydrogen atom, times the atoms of one unit of dust depth over a world unit squared.
-    const atoms = (KPC * (this.scene?.kpcPerUnit ?? 1)) ** 2 / TAU_V_PER_H;
-    r.set([vol[2] ?? 0, ...hydrogenLine.map((x) => x * atoms)], 16);
-    r.set(this.gamerBounds, 20);
-    r[24] = stepK;
-    this.device.queue.writeBuffer(this.tables, 0, r as Float32Array<ArrayBuffer>);
+    const atoms = (KPC * sc.kpcPerUnit) ** 2 / TAU_V_PER_H;
+    seen.forEach((g, i) => {
+      Q.writeBuffer(this.tables, 16 * (VT_FRAME_ROWS + VT_SYSTEM_ROWS * i + VtSysRow.bands), Float32Array.of(
+        ...g.k, dustOn,
+        ...g.albedo, light.fMs,
+        ...g.g, 0,
+        0, dustIrFluxScale(sc.kpcPerUnit), DUST_Q_PAH_DEFAULT, dustOn > 0 ? 1 : 0,
+        light.boost, ...g.hydrogenLine.map((x) => x * atoms)));
+    });
   }
 
-  /** The band tables of the display (block 0) and each supplementary filter: their dust IR rows. */
-  setLuts(tables: Float32Array[], key: string) {
+  /** The dust IR rows of each galaxy: of the display's band table (block 0) and of each supplementary filter's. */
+  setLuts(galaxies: readonly GalaxyBands[], key: string) {
     if (key === this.lastIr) return;
     this.lastIr = key;
-    this.irBlocks = Math.min(tables.length, 4);
-    // The single-filter case never changes blocks inside a submission.
-    if (this.irBlocks === 1) {
-      this.device.queue.writeBuffer(this.dustIr, 0, dustIrTable(tables[0]!) as Float32Array<ArrayBuffer>);
-      return;
-    }
-    tables.slice(0, 4).forEach((t, i) => {
-      const rows = dustIrTable(t) as Float32Array<ArrayBuffer>;
-      this.device.queue.writeBuffer(this.dustIrAll, i * 16 * DIR_ROWS, rows);
-      this.device.queue.writeBuffer(this.dustIr, (i + 1) * 16 * DIR_ROWS, rows);
-    });
+    this.irBlocks = Math.min(galaxies[0]!.tables.length, 4);
+    this.irSystems = Math.min(galaxies.length, MAX_SYSTEMS);
+    const row = 16 * DIR_ROWS;
+    galaxies.slice(0, MAX_SYSTEMS).forEach((g, s) => g.tables.slice(0, 4).forEach((t, i) => {
+      const rows = dustIrTable(t) as Float32Array<ArrayBuffer>, at = DIR_BLOCKS * s * row;
+      // The single-filter case never changes blocks inside a submission.
+      if (this.irBlocks === 1) { this.device.queue.writeBuffer(this.dustIr, at, rows); return; }
+      this.device.queue.writeBuffer(this.dustIrAll, (4 * s + i) * row, rows);
+      this.device.queue.writeBuffer(this.dustIr, at + (i + 1) * row, rows);
+    }));
   }
 
   /** Select the dust IR rows of band table `block` for the marches encoded next. */
   selectIr(enc: GPUCommandEncoder, block: number) {
     if (this.irBlocks <= 1) return;
-    enc.copyBufferToBuffer(this.dustIrAll, Math.min(block, this.irBlocks - 1) * 16 * DIR_ROWS, this.dustIr, 0, 16 * DIR_ROWS);
+    const row = 16 * DIR_ROWS;
+    for (let s = 0; s < this.irSystems; s++)
+      enc.copyBufferToBuffer(this.dustIrAll, (4 * s + Math.min(block, this.irBlocks - 1)) * row, this.dustIr, DIR_BLOCKS * s * row, row);
   }
 
   /**

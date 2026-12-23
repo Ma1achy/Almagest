@@ -534,8 +534,8 @@ export class VtTwin {
     return x;
   }
 
-  vtKappa3(x: VtPhys): V3 {
-    const f = this.row(0);
+  vtKappa3(sys: number, x: VtPhys): V3 {
+    const f = this.row(this.sysU(sys, VtSystemFloat.tables) + VtSysRow.bands);
     const total = x.kappa[0] + x.kappa[1] + x.kappa[2] + x.kappa[3] + x.kappaClumped + x.kappaHalo;
     return [total * f[0] * f[3], total * f[1] * f[3], total * f[2] * f[3]];
   }

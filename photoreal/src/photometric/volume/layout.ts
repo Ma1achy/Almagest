@@ -79,15 +79,12 @@ export const VtPrimSlot = {
 
 /**
  * vt_tables (array<vec4f>): a frame block at row 0, then per-system blocks.
- * Frame block (VT_FRAME_ROWS rows):
- *   0 k_ext per frame band (A_band / A_V) xyz, w dust multiplier (column scale; 0 = dust off)
- *   1 single-scattering albedo per band xyz, w multiple-scattering factor f_ms
- *   2 HG asymmetry g per band xyz, w _
- *   3 dust IR: y absorbed power per gram for a unit of light on the dust, z q_PAH, w on
- *   4 x multiple-scatter boost, yzw 21 cm light per unit of dust depth and hydrogen per dust, per band
- *   5 GAMER bounds; 6 x least extinction over tau_V the step rules assume; 7 reserved
+ * Frame block (VT_FRAME_ROWS rows), nothing of which belongs to one galaxy:
+ *   0 GAMER bounds
+ *   1 x least extinction over tau_V the step rules assume, y 1 where a band of any galaxy holds its 21 cm line
+ *   2 least and 3 greatest k_ext of the galaxies, per band xyz: where a ray may end, and how finely it steps
  */
-export const VT_FRAME_ROWS = 8;
+export const VT_FRAME_ROWS = 4;
 /**
  * System block (VT_SYSTEM_ROWS rows from VtSystem.tables.x):
  *   0..7   DustFieldParams (dust-field.wgsl, 8 vec4)
@@ -104,14 +101,21 @@ export const VT_FRAME_ROWS = 8;
  *          canon_from_local (4 rows), info (x gas layer, y flags bit 0 primary, z absolute vt_tables row
  *          of the layer's gas block, w component count on component 0), geom (x canonical length per
  *          local length, y amplitude)
+ *   169..173 what the picture's three bands see of this galaxy, at its own redshift (VT_BAND_ROWS, host.ts writeFrame):
+ *          0 k_ext (A_band / A_V) xyz, w dust multiplier (column scale; 0 = dust off)
+ *          1 single-scattering albedo xyz, w multiple-scattering factor f_ms
+ *          2 HG asymmetry g xyz
+ *          3 dust IR: y absorbed power per gram for a unit of light on the dust, z q_PAH, w on
+ *          4 x multiple-scatter boost, yzw 21 cm light per unit of dust depth and hydrogen per dust
  * Gas blocks (VT_GAS_BLOCK_ROWS each, one per gas layer: that layer's GasMapParams, then 64 values of hydrogen per dust) sit anywhere in
  * vt_tables (the host places them after the eye's rows); components name them by absolute row.
  */
-export const VT_SYSTEM_ROWS = 169;
+export const VT_SYSTEM_ROWS = 174;
+export const VT_BAND_ROWS = 5;
 export const VT_MAX_COMP = 4;
 export const VT_COMP_ROWS_SYS = 6;
 export const VT_GAS_BLOCK_ROWS = 149;
-export const VtSysRow = { field: 0, shear: 8, misc: 12, gas: 13, misc2: 14, halo: 15, neb: 16, gasRows: 17, comps: 145 } as const;
+export const VtSysRow = { field: 0, shear: 8, misc: 12, gas: 13, misc2: 14, halo: 15, neb: 16, gasRows: 17, comps: 145, bands: 169 } as const;
 export const VT_GAS_TABLE = 64;
 /** Rows of the eye's starlight table from VtSystem.tables.y (starlight.ts eyeRows). */
 export const VT_EYE_ROWS = 3;

@@ -107,7 +107,7 @@ describe('VolumeSampler v1 twin', () => {
     let p = ray.o + ray.d * tm;
     let fp = ray.fp0 + ray.fp_rate * tm;
     let x = ${i % 2 ? `vt_sample_page(s, p, fp, ${mask}u, vt_nodes[s.node[0]], true)` : `vt_sample(s, p, fp, ${mask}u)`};
-    let k3 = vt_kappa3(x);
+    let k3 = vt_kappa3(s.sys[0], x);
     let col = vt_sheet_column(s, ray, s.t0, s.t1);
     let e3 = vt_emit3(x, ${mask}u);
     var h: VtPrimHits;
@@ -148,7 +148,7 @@ describe('VolumeSampler v1 twin', () => {
       const x = twin.vtSample(s, p, fp, mask);
       const hits = twin.vtPrims(s, r);
       const expected = [s.t0, s.t1, s.node[0]!, twin.vtLevel(fp * twin.localPerWorld(0), 0), ...x.kappa, x.kappaClumped, x.kappaHalo, ...x.neb,
-        ...twin.vtKappa3(x), ...twin.vtSheetColumn(s, r, s.t0, s.t1), ...twin.vtEmit3(x, mask), hits.length, hits[0]?.tauV ?? 0, hits[0]?.prim ?? -1];
+        ...twin.vtKappa3(s.sys[0]!, x), ...twin.vtSheetColumn(s, r, s.t0, s.t1), ...twin.vtEmit3(x, mask), hits.length, hits[0]?.tauV ?? 0, hits[0]?.prim ?? -1];
       expected.forEach((e, k) => {
         const g = result[b + k]!;
         expect(Math.abs(g - e), `span ${i} field ${k}: wgsl ${g} twin ${e}`).toBeLessThanOrEqual(1e-4 * Math.abs(e) + 1e-6);

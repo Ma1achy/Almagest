@@ -14,6 +14,8 @@ import sedTable from '../default_sed_v2.json';
 
 export const DIR_ROWS = 64;
 export const DIR_AXES = 56;
+/** Blocks a galaxy: the table being marched, then the display's and up to three filter layers'. */
+export const DIR_BLOCKS = 5;
 export const DUST_MASS_PER_H = 1.398e-26;
 /**
  * Absorbed (= emitted) power per H at U = 1 of DL07 MW3.1 dust, mean over
@@ -27,7 +29,7 @@ export const DUST_Q_PAH_DEFAULT = 0.025;
 const LSUN_ERG = 3.828e33;
 const KPC_CM = 3.0857e21;
 
-/** Light-group flux to absorbed power per gram: c_F = K_V 1e6 L_sun / (cm per world unit)^2 (frame row 3.y). */
+/** Light-group flux to absorbed power per gram: c_F = K_V 1e6 L_sun / (cm per world unit)^2 (band row 3.y). */
 export function dustIrFluxScale(kpcPerUnit: number): number {
   const cm = kpcPerUnit * KPC_CM;
   return DUST_K_V_CM2_PER_G * 1e6 * LSUN_ERG / (cm * cm);

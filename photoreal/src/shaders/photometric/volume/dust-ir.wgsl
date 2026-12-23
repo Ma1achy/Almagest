@@ -13,12 +13,14 @@
 //   row  DIR_AXES + 0, + 1       q_PAH nodes (8 slots)
 //   row  DIR_AXES + 2 .. + 4     log10 U nodes (12 slots)
 //   row  DIR_AXES + 5            x P(U = 1) per H (erg/s), y nq, z nu, w 0
-// Block 0 is the table of the layer being marched; 1 to 4 hold those of the display
-// and its filter layers, for a march that carries several (light-layers.ts).
+// Each galaxy has DIR_BLOCKS blocks, its light taken at its own redshift. Block 0 is the table of the layer
+// being marched; 1 to 4 hold those of the display and its filter layers, for a march that carries
+// several (light-layers.ts).
 const DIR_ROWS: u32 = 64u;
 const DIR_AXES: u32 = 56u;
+const DIR_BLOCKS: u32 = 5u;
 const DUST_MASS_PER_H: f32 = 1.398e-26;
-@group(1) @binding(21) var<uniform> vt_dust_ir: array<vec4f, 5u * DIR_ROWS>;
+@group(1) @binding(21) var<uniform> vt_dust_ir: array<vec4f, 4u * DIR_BLOCKS * DIR_ROWS>;
 
 fn dir_node(first: u32, k: u32) -> f32 { return vt_dust_ir[first + k / 4u][k % 4u]; }
 
@@ -34,9 +36,10 @@ fn dir_axis(first: u32, n: u32, x: f32) -> DirAxis {
 // p_abs: absorbed power per gram of dust (erg s^-1 g^-1), which sets U;
 // power: absorbed power per volume (renderer units: 1e6 L_sun,bol per world
 // unit^3). Returns band flux per world unit^3 (the LUT's flux units).
-fn dust_ir_emit3(p_abs: f32, power: f32, q_pah: f32) -> vec3f { return dust_ir_block(0u, p_abs, power, q_pah); }
-// The axes are the same in every block; b0 = first row of the block's fluxes.
-fn dust_ir_block(b0: u32, p_abs: f32, power: f32, q_pah: f32) -> vec3f {
+fn dust_ir_emit3(sys: u32, p_abs: f32, power: f32, q_pah: f32) -> vec3f { return dust_ir_block(sys, 0u, p_abs, power, q_pah); }
+// The axes are the same in every block.
+fn dust_ir_block(sys: u32, tab: u32, p_abs: f32, power: f32, q_pah: f32) -> vec3f {
+  let b0 = (DIR_BLOCKS * sys + tab) * DIR_ROWS;
   let h = vt_dust_ir[DIR_AXES + 5u];
   let nq = u32(h.y);
   let nu = u32(h.z);

@@ -24,11 +24,12 @@ const VT_BOUNDED: u32 = 0x4000000u;
 const VT_BOUND_FP: f32 = 0.5;
 const VT_NONE: u32 = 0xFFFFFFFFu;
 // Rows of vt_tables (volume/layout.ts).
-const VT_FRAME_ROWS: u32 = 8u;
+const VT_FRAME_ROWS: u32 = 4u;
 const VT_GAS_TABLE: i32 = 64;
 const VT_SYS_NEB: u32 = 16u;  // system row: smooth H II (log U, age yr), DIG (log U, age yr)
 const VT_SYS_GAS: u32 = 17u;  // first gas row
 const VT_SYS_COMP: u32 = 145u; // preimage components (VT_COMP_ROWS each, up to VT_MAX_COMP)
+const VT_SYS_BANDS: u32 = 169u; // what the picture's bands see of this galaxy, at its redshift (vt_band)
 const VT_COMP_ROWS_SYS: u32 = 6u;
 const VT_MAX_COMP: u32 = 4u;
 const VT_GAS_BLOCK: u32 = 149u; // rows of one gas layer in vt_tables: its GasMapParams, then hydrogen per dust
@@ -108,6 +109,9 @@ struct NebFrame {
 // radius clamps, azimuth repeats).
 @group(1) @binding(22) var t_gas: texture_2d_array<f32>;
 @group(1) @binding(23) var s_gas: sampler;
+
+// Band row k of a galaxy: 0 k_ext and the dust multiplier, 1 albedo and f_ms, 2 g, 3 dust IR, 4 21 cm in yzw.
+fn vt_band(sys: u32, k: u32) -> vec4f { return vt_tables[vt_systems[sys].tables.x + VT_SYS_BANDS + k]; }
 
 fn vt_node_level(n: VtNode) -> i32 { return (n.cell.w & 0xFF) - VT_LEVEL_BIAS; }
 fn vt_node_parent(n: VtNode) -> u32 { return u32(n.cell.w) >> 8u; }

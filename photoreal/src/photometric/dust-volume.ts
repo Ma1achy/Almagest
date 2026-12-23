@@ -15,8 +15,8 @@ import { LAYER_MAP, starLayerFace } from './physics/stellar-layers';
 import { stellarPattern, NEAR_ROWS, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
-import { lightLayers, LAYER_PEAK_WORDS, LAYER_SPECTRA_WORDS, MAX_LIGHT_LAYERS } from './light-layers';
-import { VtHost, type VtSceneInput } from './volume/host';
+import { lightLayers, LAYER_PEAK_WORDS, MAX_LIGHT_LAYERS } from './light-layers';
+import { VtHost, type GalaxyBands, type VtSceneInput } from './volume/host';
 import { CLOSURE_DEFAULTS, closureOptions, ClosurePages, closurePipes, usable, type ClosurePipes } from './volume/closure';
 
 export const DV_N = 128;
@@ -393,7 +393,7 @@ export class DustVolume {
     shaders: DustVolumeShaders,
   ): void {
     this.device = device;
-    this.starPeak = device.createBuffer({ size: 4 * LAYER_SPECTRA_WORDS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+    this.starPeak = device.createBuffer({ size: 4 * LAYER_PEAK_WORDS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
     this.drawnBuf = device.createBuffer({ label: 'light in near stars', size: 512 * MAX_LIGHT_LAYERS, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
     this.clipBuf = device.createBuffer({ size: 4*this.clipF32.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.sampler = device.createSampler({
@@ -534,13 +534,13 @@ export class DustVolume {
     this.vt?.setScene(inp);
   }
 
-  /** The band tables of the display and the supplementary filters (dust IR per table). */
-  setLuts(tables: Float32Array[], key: string, hydrogenLine: readonly number[] = [0, 0, 0], stepK = 0): void {
-    this.vt?.setLuts(tables, key);
-    this.lutTables = { tables, key, hydrogenLine, stepK };
-    if (tables.length === 1) this.freeLayerSet();
+  /** What the display's bands and the supplementary filters see of each galaxy of the scene, in its order. */
+  setLuts(galaxies: readonly GalaxyBands[], key: string, stepK = 0): void {
+    this.vt?.setLuts(galaxies, key);
+    this.bands = { galaxies, key, stepK };
+    if (galaxies[0]!.tables.length === 1) this.freeLayerSet();
   }
-  private lutTables: { tables: Float32Array[]; key: string; hydrogenLine: readonly number[]; stepK: number } | null = null;
+  private bands: { galaxies: readonly GalaxyBands[]; key: string; stepK: number } | null = null;
 
   /** Per-splat emission buffer written by the cull. Returns true when reallocated. */
   ensureEmit(cap: number): boolean {
@@ -814,9 +814,7 @@ export class DustVolume {
       enc.copyTextureToTexture({ texture: eye }, { texture: set.table, origin: [0, 0, i * eye.depthOrArrayLayers] },
         [eye.width, eye.height, eye.depthOrArrayLayers]);
       if (activeSlots) enc.copyBufferToBuffer(this.dustEmit!, 0, set.emit, i * this.emitCap * 32, activeSlots * 32);
-      const words = 4 * i * LAYER_PEAK_WORDS;
-      enc.copyBufferToBuffer(this.starPeak!, 0, set.peak, words, 4 * LAYER_SPECTRA_WORDS);
-      enc.copyBufferToBuffer(this.obsBuffer!, 36 * 4, set.peak, words + 4 * LAYER_SPECTRA_WORDS, 16);
+      enc.copyBufferToBuffer(this.starPeak!, 0, set.peak, 4 * i * LAYER_PEAK_WORDS, 4 * LAYER_PEAK_WORDS);
       return key;
     });
     const { set, pipes } = this.layersReady(layers.length)!;
@@ -933,11 +931,11 @@ export class DustVolume {
     }
     // The tree: residency and fills, before any march reads it.
     if (this.vt) {
-      if (this.lutTables) this.vt.setLuts(this.lutTables.tables, this.lutTables.key);
-      const obs = this.obsNow;
-      if (obs) {
+      const obs = this.obsNow, bands = this.bands, vol = this.volNow;
+      if (bands) this.vt.setLuts(bands.galaxies, bands.key);
+      if (obs && bands) {
         const mode = new Uint32Array(obs.buffer, obs.byteOffset + 240, 4)[2] ?? 0;
-        this.vt.writeFrame([obs[36]!, obs[37]!, obs[38]!], obs[31]! > 0 || mode === 2 ? 1 : 0, this.volNow ?? new Float32Array(48), this.lutTables?.hydrogenLine, this.lutTables?.stepK);
+        this.vt.writeFrame(bands.galaxies, obs[31]! > 0 || mode === 2 ? 1 : 0, { fMs: vol?.[0] ?? 0, boost: vol?.[2] ?? 0 }, bands.stepK);
       }
       const focal = obs?.[49] ?? 1000;
       this.vt.encode(enc, this.eye, this.velocity, 2 / Math.max(focal, 1e-6), this.vtCount);

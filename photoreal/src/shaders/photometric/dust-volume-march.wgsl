@@ -112,12 +112,30 @@ fn dv_col_t(t: f32) -> f32 {
   return select(t, (vt_col.t_disc * vt_col.disc + vt_col.t_halo * vt_col.halo) / max(c, 1e-30), c > 0.0);
 }
 
+// ------------------------------------------------------------ the galaxy the ray is in
+// Each galaxy has its own redshift, and so its own opacity, scattering and spectra in the picture's bands
+// (layout.ts, rows 169 on). They are read when a span opens in another galaxy, never per sample. Galaxies whose
+// dust shares a span lie together in space: the span's first one speaks for them.
+var<private> m_sys: u32 = 0xFFFFFFFFu;
+var<private> m_ext: vec3f;
+fn m_enter(sys: u32) {
+  if (sys == m_sys) { return; }
+  m_sys = sys;
+  m_ext = vt_band(sys, 0u).xyz;
+  gas_hii = l_peak(32u * sys);
+  gas_dig = l_peak(32u * sys + 3u);
+  gas_hi = l_each(vt_band(sys, 4u).yzw);
+}
+// Opacity of this galaxy, and the least and the greatest of them all.
+fn l_ext() -> Light { return l_each(m_ext); }
+fn l_ext_least() -> Light { return l_each(vt_tables[2].xyz); }
+fn l_ext_most() -> Light { return l_each(vt_tables[3].xyz); }
+
 // #light-layers begin
 fn l_each(a: vec3f) -> Light { return a; } // the same in every layer
-fn l_ext() -> Light { return obs.k_ext_flags.xyz; }
 fn l_table(uvw: vec3f) -> Light { return textureSampleLevel(t_eye_light, s_lv, uvw, 0.0).xyz; }
 fn l_cluster(tag: u32) -> Light { return cluster_sed[2u * tag].xyz; }
-fn l_dust_ir(p_abs: f32, power: f32, q_pah: f32) -> Light { return dust_ir_emit3(p_abs, power, q_pah); }
+fn l_dust_ir(p_abs: f32, power: f32, q_pah: f32) -> Light { return dust_ir_emit3(m_sys, p_abs, power, q_pah); }
 // Componentwise operations.
 fn l_any(a: Light) -> bool { return any(a != vec3f(0.0)); }
 fn l_lo(a: Light) -> f32 { return b_lo(a); }
@@ -154,10 +172,11 @@ fn dv_region_glow(g: VtMarchGlow, x0: f32, x1: f32) -> Light {
   if (b <= a) { return l_zero(); }
   // Integral of light / (4 pi r^2) along the chord, less its value at the edge.
   let path = (atan(b / g.side) - atan(a / g.side)) / g.side - (b - a) * g.inv;
-  let col = g.amp * path * vt_tables[0].w;
-  let alb = vt_tables[1];
-  let ir = vt_tables[3];
-  var j = l_mul(l_each(vt_tables[0].xyz * alb.xyz * alb.w * (g.near * col)), l_cluster(g.tag));
+  let dust = vt_band(m_sys, 0u);
+  let col = g.amp * path * dust.w;
+  let alb = vt_band(m_sys, 1u);
+  let ir = vt_band(m_sys, 3u);
+  var j = l_mul(l_each(dust.xyz * alb.xyz * alb.w * (g.near * col)), l_cluster(g.tag));
   if (ir.w > 0.0) { j += l_dust_ir(ir.y * g.heat / (g.side * g.side), g.heat * col, ir.z); }
   return j;
 }
@@ -251,9 +270,9 @@ fn dv_band_depth(k: Light) -> DvBandDepth {
 // span nearly clear in every band is read as one smooth column, without the
 // gas's structure. That is sound where dust only absorbs, not where a clear band
 // draws the gas itself (21 cm, free-free, far-infrared dust). A view with such
-// a custom band (vt_tables[6].x = 1, host.ts writeFrame) is judged no clearer
+// a custom band (vt_tables[1].x = 1, host.ts writeFrame) is judged no clearer
 // than V.
-fn dv_step_k(k: Light) -> f32 { return max(l_hi(k), vt_tables[6].x); }
+fn dv_step_k(k: Light) -> f32 { return max(l_hi(k), vt_tables[1].x); }
 
 // Crossing levels recorded during the march, in tau_V: 24 from 0.002 to 22
 // (0.002 * 1.5^j). When a band is more opaque than dust makes it the first
@@ -263,7 +282,7 @@ const DV_CROSS: u32 = 24u;
 var<private> dv_cross_first: f32 = 0.002;
 var<private> dv_cross_ratio: f32 = 1.5;
 fn dv_cross_begin() {
-  let s = dv_band_depth(l_ext()).scale;
+  let s = dv_band_depth(l_ext_most()).scale;
   dv_cross_first = 0.002 / s;
   dv_cross_ratio = select(1.5, 1.5 * pow(s, 1.0 / 23.0), s > 1.0);
 }
@@ -358,7 +377,7 @@ fn sg_light(e: vec3f, t: f32, detail: f32) {
 }
 fn sg_dust(dtau: f32, step_t: vec3f, t: f32) {
   if (!DV_SEGMENTED) { return; }
-  let a = exp(min(dv_lum(obs.k_ext_flags.xyz) * dtau, 8.0)) - 1.0; // deeper and V - F is lost to rounding
+  let a = exp(min(dv_lum(m_ext) * dtau, 8.0)) - 1.0; // deeper and V - F is lost to rounding
   let q = a * a * vec2f(1.0, t);
   sg_q0[sg_i] += q; sg_q1[sg_i] += q * sg_F; sg_q2[sg_i] += q * sg_F * sg_F;
   sg_tr *= step_t;
@@ -590,9 +609,8 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
     let eye = m_eye; let dir = m_dir; let d_len = m_dlen;
     let shift = obs.screen_cfg.z;
     let near = obs.reserved0.z - shift;
-    let k_ext = l_ext();
     let column = obs.counts_pad.z == 2u && (obs.counts_pad.w & 0x100u) != 0u;
-    let k_term = dv_termination_rate(k_ext, column);
+    let k_term = dv_termination_rate(l_ext_least(), column);
     let term_tau = dv_termination_tau();
     occ_k = k_term;
     let pix = 2.0 / obs.reserved0.y; // half-resolution footprint per unit range
@@ -620,11 +638,8 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
       let fp_rate = d_len * pix;
       var ray = VtRay(eye, r0, dir, r1, shift * fp_rate, fp_rate, m_jit, 0.0);
       var cur = vt_begin(ray);
-      let k_hi = dv_step_k(k_ext);
-      let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, stars_on) | select(0u, VT_HI, stars_on && any(vt_tables[4].yzw > vec3f(0.0)));
-      gas_hii = l_peak(0u);
-      gas_dig = l_peak(3u);
-      gas_hi = l_each(vt_tables[4].yzw);
+      let k_hi = dv_step_k(l_ext_most());
+      let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, stars_on) | select(0u, VT_HI, stars_on && vt_tables[1].y > 0.0);
       var mhits: VtMarchHits;
       loop {
         if (steps >= DV_MAX_STEPS || k_term * m_tau > term_tau) { break; }
@@ -633,6 +648,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           if (span.t1 >= ray.t1) { break; }
           continue;
         }
+        m_enter(span.sys[0]);
         let len = span.t1 - span.t0;
         vt_prims_march(span, ray, &mhits);
         let np = mhits.n;
@@ -739,7 +755,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
     // the rest up to that depth as a screen where the march stopped.
     let deep = 11.0 / max(k_term, 1e-12);
     if (k_term * m_tau > term_tau && m_tau < deep) {
-      sg_dust(deep - m_tau, l_show(l_attn(k_ext, deep - m_tau, 60.0)), m_finish);
+      sg_dust(deep - m_tau, l_show(l_attn(l_ext(), deep - m_tau, 60.0)), m_finish);
       let k0 = m_k;
       while (m_k < DV_CROSS && deep >= m_threshold) {
         m_cross[m_k] = m_finish;
@@ -943,7 +959,7 @@ fn ks_ray_geom_basic(gid: vec2<u32>) -> KsGeom {
   let eye = pan + vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
   let near = obs.reserved0.z - shift;
   let column = obs.counts_pad.z == 2u && (obs.counts_pad.w & 0x100u) != 0u;
-  let k_term = dv_termination_rate(l_ext(), column);
+  let k_term = dv_termination_rate(l_ext_least(), column);
   let term_tau = dv_termination_tau();
   let stars_on = !(column || clips[0].spheroid.w > 0. || (obs.counts_pad.z == 1u && obs.counts_pad.w == 6u));
   let pix = 2.0 / focal;
@@ -1218,7 +1234,7 @@ fn ks_star_gap_outer(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, t
     if (tb > ta) { gt0[g] = ta; gt1[g] = tb; }
   }
   let fp_rate = 2.0 * d_len / obs.reserved0.y;
-  let atten = l_attn(l_ext(), tau, 60.0);
+  let atten = m_trans;
   let grow = 2.0 * occ_grow(tau);
   let inv_dlen = 1.0 / d_len;
   var j = l_zero();
@@ -1638,8 +1654,7 @@ fn ks_classify(
         if (n_hit == 0u) {
           if (c_cur < c_far) { cls = 1u; } else { ks_write_empty(gid); }
         } else {
-          let k_ext = l_ext();
-          let k_hi = dv_step_k(k_ext);
+          let k_hi = dv_step_k(l_ext_most());
           if (n_hit == 1u) {
             let ol = vt_to_local(hit_sys, g.eye);
             let dl = vt_dir_to_local(hit_sys, g.dir);
@@ -1732,12 +1747,11 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
   for (var i = 0u; i < rows; i++) { dense = dense || ks.data[(row + i) * gx + id.x] >= 2u; }
   if (!dense) { return; }
   let g = ks_ray_geom(vec2<u32>(min(id.x * 16u + 8u, band.w - 1u), band.x + min(2u * row + rows, band.y - 1u)));
-  let k_ext = l_ext();
   let ns = vt_frame.epoch.z;
   var sw = array<f32, 5>(g.near, g.near, g.near, g.near, g.near);
   // Column views and scenes with more systems than the sums below hold keep all noise.
   // So do views that draw the gas itself: its light follows the noise and is not counted here.
-  if (obs.counts_pad.z == 2u || ns > 4u || vt_tables[6].x > 0.0) { sw = array<f32, 5>(1e30, 1e30, 1e30, 1e30, 1e30); }
+  if (obs.counts_pad.z == 2u || ns > 4u || vt_tables[1].x > 0.0) { sw = array<f32, 5>(1e30, 1e30, 1e30, 1e30, 1e30); }
   let eps = KS_FAR_EPS / f32(max(ns, 1u));
   let dust = max(obs.flux_cfg.w, 0.0) * g.d_len;
   var light = l_zero();
@@ -1749,6 +1763,8 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
       let t_in = max(tt.x, g.near);
       let t_out = tt.y;
       if (t_out <= t_in) { continue; }
+      m_enter(s);
+      let k_ext = l_ext();
       let ol = vt_to_local(s, g.eye);
       let dl = vt_dir_to_local(s, g.dir);
       let reach = length(ol) / max(length(dl), 1e-30);
@@ -1835,13 +1851,9 @@ fn ks_light(
   if (gid.x >= band.w || gid.y >= band.x + band.y || gid.x >= dims.x || gid.y >= dims.y) { return; }
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let g = ks_ray_geom(gid);
-  let k_ext = l_ext();
-  let k_hi = dv_step_k(k_ext);
+  let k_hi = dv_step_k(l_ext_most());
   let dust_on = obs.flux_cfg.w;
   let d_scale = k_hi * max(dust_on, 1.0);
-  gas_hii = l_peak(0u);
-  gas_dig = l_peak(3u);
-  gas_hi = l_each(vt_tables[4].yzw);
   var steps = 0u;
   let walk = vt_frame.epoch.z > 0u && (g.stars_on || dust_on > 0.0 || obs.counts_pad.z == 2u);
   if (walk) {
@@ -1855,6 +1867,7 @@ fn ks_light(
         if (span.t1 >= ray.t1) { break; }
         continue;
       }
+      m_enter(span.sys[0]);
       let page = vt_nodes[span.node[0]];
       let owner = page.dust & VT_SLOT_MASK;
       if (m_lvl < 0 && owner != VT_NO_SLOT) {
@@ -1949,14 +1962,11 @@ fn ks_dense1(
     let lw = vt_local_per_world(sys);
     let dl_len = max(length(dl), 1e-30);
     let reach = length(ol) / dl_len;
-    let k_ext = l_ext();
-    let k_hi = dv_step_k(k_ext);
+    m_enter(sys);
+    let k_hi = dv_step_k(l_ext_most());
     let dust_on = obs.flux_cfg.w;
-    let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && any(vt_tables[4].yzw > vec3f(0.0)));
+    let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && vt_tables[1].y > 0.0);
     let inv_dlen = 1.0 / g.d_len;
-    gas_hii = l_peak(0u);
-    gas_dig = l_peak(3u);
-    gas_hi = l_each(vt_tables[4].yzw);
     world_direction = g.dir;
     var t_cur = select(t_in, max(t_in, g.near + vt_nudge(g.near, reach)), t_in > g.near);
     var c_node = VT_NONE;
@@ -2064,14 +2074,10 @@ fn ks_denseN(
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let tile_id = ks_tile_id(2u, wg_id.x);
   let g = ks_ray_geom(gid);
-  let k_ext = l_ext();
-  let k_hi = dv_step_k(k_ext);
+  let k_hi = dv_step_k(l_ext_most());
   let dust_on = obs.flux_cfg.w;
-  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && any(vt_tables[4].yzw > vec3f(0.0)));
+  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && vt_tables[1].y > 0.0);
   let inv_dlen = 1.0 / g.d_len;
-  gas_hii = l_peak(0u);
-  gas_dig = l_peak(3u);
-  gas_hi = l_each(vt_tables[4].yzw);
   world_direction = g.dir;
   let ray = VtRay(g.eye, g.near, g.dir, 1e20, g.fp0, g.fp_rate, g.jit_x, 0.0);
   var cur = vt_begin(ray);
@@ -2085,6 +2091,7 @@ fn ks_denseN(
       if (span.t1 >= ray.t1) { break; }
       continue;
     }
+    m_enter(span.sys[0]);
     let page = vt_nodes[span.node[0]];
     let owner = page.dust & VT_SLOT_MASK;
     if (m_lvl < 0 && owner != VT_NO_SLOT) {
@@ -2177,14 +2184,10 @@ fn ks_prim(
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let tile_id = ks_tile_id(3u, wg_id.x);
   let g = ks_ray_geom(gid);
-  let k_ext = l_ext();
-  let k_hi = dv_step_k(k_ext);
+  let k_hi = dv_step_k(l_ext_most());
   let dust_on = obs.flux_cfg.w;
-  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && any(vt_tables[4].yzw > vec3f(0.0)));
+  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && vt_tables[1].y > 0.0);
   let inv_dlen = 1.0 / g.d_len;
-  gas_hii = l_peak(0u);
-  gas_dig = l_peak(3u);
-  gas_hi = l_each(vt_tables[4].yzw);
   world_direction = g.dir;
   let ray = VtRay(g.eye, g.near, g.dir, 1e20, g.fp0, g.fp_rate, g.jit_x, 0.0);
   var cur = vt_begin(ray);
@@ -2199,6 +2202,7 @@ fn ks_prim(
       if (span.t1 >= ray.t1) { break; }
       continue;
     }
+    m_enter(span.sys[0]);
     let len = span.t1 - span.t0;
     vt_prims_march(span, ray, &mhits);
     let np = mhits.n;

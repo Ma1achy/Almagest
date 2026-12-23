@@ -17,7 +17,7 @@ import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { seenObs, galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
-import type { VtDebugNode } from './volume/host';
+import { MAX_SYSTEMS, type VtDebugNode } from './volume/host';
 import { VT_IDENTITY } from './volume/placement';
 import { VT_SAMPLER_WGSL } from './volume/fill';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
@@ -126,7 +126,10 @@ import {
   channelExposure,
   drawsClearGas,
   hydrogenLineFlux,
+  bandScattering,
   compileBandLut,
+  galaxyRedshifts,
+  observationAt,
   idealSpectralView,
   compileLineTapLut,
   displayStretch,
@@ -1030,7 +1033,7 @@ export class RenderResources {
     device.queue.writeBuffer(this.autoExpStateBuf, 0, new Float32Array([1.0, 1.0, 0.24, 0.0]));
     this.bandLutBuf = device.createBuffer({
       // Up to three survey terms plus the optional Balmer line.
-      size: 4 * BAND_LUT_TOTAL_VEC4S * 16 + 16,
+      size: MAX_SYSTEMS * 4 * BAND_LUT_TOTAL_VEC4S * 16 + 16, // [galaxy][filter layer], then the layer numbers
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     this.lodUniformBuf = device.createBuffer({
@@ -1499,22 +1502,32 @@ export class RenderResources {
     const lineOnly = obs.presentMode === 2 && (linearStage === 'lineHa' || linearStage === 'lineHaObserved');
     // Physical inputs only: display gain and stretch never rebuild the
     // tables, so they never re-deposit the dust volume (its depKey).
-    const lutKey = `${fixture}:${lineOnly ? 'lineHa' : ''}:${resolved}:${transportKey(obs)}`;
+    const redshifts = galaxyRedshifts(params, obs).slice(0, MAX_SYSTEMS);
+    const lutKey = `${fixture}:${lineOnly ? 'lineHa' : ''}:${resolved}:${transportKey(obs)}:${redshifts}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
-      this.cachedLut = lineOnly ? compileLineTapLut(obs) : compileBandLut(obs, fixture === 'raw');
-      this.supplements = obs.filmDevice && obs.filmDevice !== 'telescope' ? [] : displaySupplements(obs);
-      const physicalTable = stellarGpuTable(this.cachedLut.lut, resolved);
-      const tables = [physicalTable, ...this.supplements.map((layer) => layer.lut)];
-      this.bandTables = tables;
-      if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
-      for (const table of tables) this.owner.sanitise(table);
-      tables.forEach((table, i) =>
-        this.device!.queue.writeBuffer(this.bandLutBuf!, i * table.byteLength, table),
-      );
-      this.dustVolume.setLuts(tables, lutKey, lineOnly ? undefined : hydrogenLineFlux(obs), drawsClearGas(obs, this.cachedLut.kExt) ? 1 : 0);
+      const compile = (o: ObsState) => {
+        const lut = lineOnly ? compileLineTapLut(o) : compileBandLut(o, fixture === 'raw');
+        const supplements = o.filmDevice && o.filmDevice !== 'telescope' ? [] : displaySupplements(o);
+        const tables = [stellarGpuTable(lut.lut, resolved), ...supplements.map((layer) => layer.lut)];
+        if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
+        for (const table of tables) this.owner.sanitise(table);
+        const { albedo, g } = bandScattering(o);
+        return { lut, supplements, bands: { k: lut.kExt, albedo, g, hydrogenLine: lineOnly ? [0, 0, 0] : hydrogenLineFlux(o), tables } };
+      };
+      // One set a redshift; the first galaxy's also serves the passes that know only one (the points, the sky and the stretch).
+      const sets = new Map<number, ReturnType<typeof compile>>();
+      for (const z of redshifts) if (!sets.has(z)) sets.set(z, compile(lineOnly && z !== obs.redshiftZ
+        ? { ...observationAt(obs, z), bandWavelengthsUm: lineTapWavelengthsUm(z) } : observationAt(obs, z)));
+      const galaxies = redshifts.map((z) => sets.get(z)!), first = galaxies[0]!;
+      this.cachedLut = first.lut;
+      this.supplements = first.supplements;
+      this.bandTables = first.bands.tables;
+      for (let s = 0; s < MAX_SYSTEMS; s++) (galaxies[s] ?? galaxies.at(-1)!).bands.tables.forEach((table, i) =>
+        this.device!.queue.writeBuffer(this.bandLutBuf!, (4 * s + i) * table.byteLength, table as Float32Array<ArrayBuffer>));
+      this.dustVolume.setLuts(galaxies.map((g) => g.bands), lutKey, galaxies.some((g) => drawsClearGas(obs, g.lut.kExt)) ? 1 : 0);
       this.device.queue.writeBuffer(
         this.bandLutBuf,
-        4 * BAND_LUT_TOTAL_VEC4S * 16,
+        MAX_SYSTEMS * 4 * BAND_LUT_TOTAL_VEC4S * 16,
         Float32Array.of(0, 1, 2, 3),
       );
       this.lastLutKey = lutKey;
@@ -1655,6 +1668,8 @@ export class RenderResources {
     f32[30] = obs.presentMode === 1 ? displayAreaRatio(params, camera, obs) : 1;
     f32[31] = obs.enableDust ? 1.0 : 0.0;
     f32[32] = tilesX; f32[33] = tilesY; f32[34] = numTiles; f32[35] = this.maxTilePairs;
+    // The first galaxy's opacity, for the passes that read one depth of dust a pixel: points, telescope and sky.
+    // Goes with composition galaxy by galaxy (universe plan, step U4).
     f32[36] = compiledLut.kExt[0]; f32[37] = compiledLut.kExt[1]; f32[38] = compiledLut.kExt[2]; f32[39] = obs.provenanceFilter;
 
     f32.set(lensSky.lensCfg0, 40);
@@ -2666,7 +2681,7 @@ export class RenderResources {
       const selectLayer = (index: number) =>
         enc.copyBufferToBuffer(
           this.bandLutBuf!,
-          4 * BAND_LUT_TOTAL_VEC4S * 16 + 4 * index,
+          MAX_SYSTEMS * 4 * BAND_LUT_TOTAL_VEC4S * 16 + 4 * index,
           this.obsBuf!,
           27 * 4,
           4,

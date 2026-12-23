@@ -1,6 +1,6 @@
 // Starlight on dust, the two cheap passes (host: volume/starlight.ts).
 //   to_bands    when the bands or the galaxy change: the table's age groups and
-//               opacities weighted into the frame's three bands, and into the
+//               opacities weighted into the picture's three bands (each galaxy at its own redshift), and into the
 //               power the dust absorbs. The absorbed power takes the
 //               catalogue's own spectrum, never the displayed bands.
 //   toward_eye  when the eye or the bands change: light scattered toward the
@@ -64,7 +64,7 @@ fn to_bands(@builtin(global_invocation_id) id: vec3u) {
   let z = id.z % dim.z;
   cell_base = ((((sys * dim.z + z) * dim.y) + id.y) * dim.x + id.x) * SF_WORDS;
   let total = sf_band_flux();
-  let k = vt_tables[0].xyz;
+  let k = vt_band(sys, 0u).xyz;
   var node: array<SfNode, 3>;
   for (var c = 0u; c < 3u; c++) { node[c] = sf_node(k[c]); }
   var m: array<vec3f, 9>;
@@ -151,7 +151,7 @@ fn toward_eye(@builtin(global_invocation_id) id: vec3u) {
   // the way out to the eye is that of the direction from the eye.
   let o = normalize(pl - r2.xyz);
   let y = sf_moments(o);
-  let g = vt_tables[2].xyz;
+  let g = vt_band(sys, 2u).xyz;
   var first = vec3f(0.0);
   var second = vec3f(0.0);
   for (var m = 0u; m < 8u; m++) {
@@ -169,14 +169,14 @@ fn toward_eye(@builtin(global_invocation_id) id: vec3u) {
   let seen = max(s[0].xyz + 3.0 * g * first + 5.0 * g * g * second + s[7].xyz * beam, vec3f(0.0));
   let lw = vt_local_per_world(sys);
   let total = sf_band_flux();
-  let fr = vt_tables[0];
-  let alb = vt_tables[1];
-  let ir = vt_tables[3];
+  let fr = vt_band(sys, 0u);
+  let alb = vt_band(sys, 1u);
+  let ir = vt_band(sys, 3u);
   let per = lw * lw / 12.566370614;
   var j = fr.xyz * alb.xyz * alb.w * seen * total * per;
   if (ir.w > 0.0) {
     let absorbed = s[0].w * sb.total.x * per;
-    j += dust_ir_emit3(ir.y * absorbed, absorbed, ir.z);
+    j += dust_ir_emit3(sys, ir.y * absorbed, absorbed, ir.z);
   }
   textureStore(out_eye, id, vec4f(j * fr.w * sfe_flatten(pl), 0.0));
 }
