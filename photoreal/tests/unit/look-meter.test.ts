@@ -19,7 +19,8 @@ function patchExcess(stops: number[]) {
     @group(0) @binding(1) var<storage, read_write> result: array<f32>;
     @group(0) @binding(2) var<storage, read> u_ae: Tone;
     var<private> sh_counts: array<u32, 192>;
-    ${bins.slice(bins.indexOf('const LEVEL_BIN_WIDTH'))}
+    fn wide_meter() -> bool { return false; }
+    ${bins.slice(bins.indexOf('fn level_width'))}
     ${part('fn level_percentile', '// Meter each optical image')}
     ${part('fn patch_excess', '// Log mean between the 2 % and 98 % levels, relative')}
     @compute @workgroup_size(1)
