@@ -54,7 +54,7 @@ export function poses(s: BodyScene, k: number): Record<string, Partial<CameraSta
 export function distant(camera: CameraState, s: BodyScene, k: number, dir: V3, pc: number, radii: number): void {
   const w = sphere(s, 'world'), m = pc * 3.0856775814913673e16, frames = flightFrames(k, systemFrames(s));
   const target = convert({ frame: s.frame, cell: [0, 0, 0], offset: w.position }, frames.scene).offset as V3;
-  Object.assign(camera, place(s, k, add(w.position, unit(dir), m), unit(dir).map(x => -x) as V3, [0, 0, 1], 2 * Math.atan(radii * w.radiusM / m) * 180 / Math.PI));
+  Object.assign(camera, place(s, k, add(w.position, unit(dir), m), unit(dir).map(x => -x) as V3, [0, 0, 1], 2 * Math.atan(radii * w.radiusM / m) * 180 / Math.PI), { focalLength_mm: undefined });
   aimCamera(camera, target);
 }
 
