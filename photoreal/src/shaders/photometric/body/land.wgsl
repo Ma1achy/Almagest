@@ -39,7 +39,8 @@ fn face_spot(p: vec3f) -> FaceSpot {
 // A place in a page: the page, the node counted from its first, and the layer and corner of its texels.
 struct PageSpot { page: u32, node: vec2f, corner: vec2f, layer: i32, scale: f32, level: u32 }
 fn page_spot(f: FaceSpot, wanted: u32) -> PageSpot {
-  var level = wanted;
+  // Never past the finest: a number that is not one turns into the largest there is, and this would count down from it.
+  var level = min(wanted, land.levels);
   loop {
     let across = f32(1u << level);
     let g = (f.uv + 1.0) * 0.5 * across;

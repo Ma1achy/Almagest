@@ -1258,7 +1258,7 @@ export class DustVolume {
         beginningOfPassWriteIndex: b === 0 ? marchTimestamps.beginningOfPassWriteIndex : undefined,
         endOfPassWriteIndex: last ? marchTimestamps.endOfPassWriteIndex : undefined,
       };
-      const p = enc.beginComputePass({ timestampWrites: ts && (ts.beginningOfPassWriteIndex !== undefined || ts.endOfPassWriteIndex !== undefined) ? ts : undefined });
+      const p = enc.beginComputePass({ label: 'dust march', timestampWrites: ts && (ts.beginningOfPassWriteIndex !== undefined || ts.endOfPassWriteIndex !== undefined) ? ts : undefined });
       const y0 = b * this.bandHeight;
       const rows = bands > 1 ? Math.min(this.bandHeight, this.halfH - y0) : this.halfH;
       if (this.froxelDirty && this.froxelPipe && this.froxelTex) {

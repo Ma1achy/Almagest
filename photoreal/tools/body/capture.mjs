@@ -1,6 +1,7 @@
 // The star system in the live renderer, through the headless session:
 //   node tools/body/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch}, hour? (of the scene), coarse? (only the pages of the whole globe), query? (of the page's address),
+//   scout? (this picture has that many times fewer pixels than the next ones: stop if a pass would then take over 100 ms),
 //   budget? (the suns' light into and out of the telescope pass, and how it falls off outside a disc),
 //   stops? longer or shorter than the exposure the meter chose; then? obs set after it is held (the picture shown first sets it),
 //   film? {legs, fps, up, ahead, below, meterAt, from, to, still, settle, lossless, measure}: frames `from` to `to` of the flight of tests/body/poses.ts, as they would be seen at `fps`.
@@ -34,6 +35,38 @@ const ready = (page) => page.waitForFunction(() => {
   return ok && now - globalThis.__readySince > 1500;
 }, null, { timeout: 300000, polling: 250 }).catch(() => console.log('not ready'));
 let browser, bad = 0;
+const lost = (id, text) => {
+  console.log(id, 'DEVICE LOST, stopping', text.slice(0, 300));
+  browser?.process?.()?.kill('SIGKILL');
+  void Promise.race([browser?.close(), new Promise((r) => setTimeout(r, 3000))]).finally(() => process.exit(3));
+};
+// Milliseconds one submission may take before the run ends. The dust's march is cut to half of it (?submitBudgetMs).
+const MOST_MS = Number(process.env.MOST_MS ?? (process.env.SOFTWARE === '1' ? 1e9 : 400)), slow = (id, label, ms) => {
+  console.log(id, `STOPPED: '${label}' took ${Math.round(ms)} ms from hand-over to done`);
+  browser?.process?.()?.kill('SIGKILL'); setTimeout(() => process.exit(4), 1000);
+};
+/** In the page: every pass is handed to the graphics card in a command buffer of its own, so that none holds it for a whole frame; the longest of each are kept in __passes. */
+function onePassASubmit(most) {
+  if (!globalThis.GPUDevice) return;
+  const make = GPUDevice.prototype.createCommandEncoder, submit = GPUQueue.prototype.submit, parts = new WeakMap(), passes = globalThis.__passes = {};
+  GPUDevice.prototype.createCommandEncoder = function (...a) {
+    const device = this, done = []; let inner = make.apply(device, a), label = '', used = false;
+    const cut = (next) => { if (used) { done.push([label, inner.finish()]); inner = make.call(device); } label = next; used = true; };
+    return new Proxy({}, { get: (_, k) => {
+      if (k === 'finish') return (d) => { const last = inner.finish(d); parts.set(last, [...done, [label || 'copies', last]]); return last; };
+      const v = Reflect.get(inner, k, inner);
+      if (typeof v !== 'function') return v;
+      return (...x) => { if (k === 'beginComputePass' || k === 'beginRenderPass') cut(x[0]?.label ?? `${k} ${x[0]?.timestampWrites?.beginningOfPassWriteIndex ?? ''}`); return inner[k](...x); };
+    }, set: (_, k, v) => Reflect.set(inner, k, v, inner) });
+  };
+  let last = 0;
+  GPUQueue.prototype.submit = function (list) {
+    for (const c of list) for (const [label, one] of parts.get(c) ?? [['?', c]]) {
+      submit.call(this, [one]); const at = performance.now();
+      void this.onSubmittedWorkDone().then(() => { const now = performance.now(), ms = now - Math.max(at, last); last = now; passes[label] = Math.max(passes[label] ?? 0, ms); if (ms > most) void globalThis.__slowPass(label, ms); }, () => {});
+    }
+  };
+}
 const software = process.env.SOFTWARE === '1';
 process.on('SIGTERM', () => { void browser?.close(); process.exit(1); });
 try {
@@ -43,9 +76,13 @@ try {
   for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
     const page = await browser.newPage({ viewport: { width: (job.width ?? 3024) / 2, height: (job.height ?? 1890) / 2 }, deviceScaleFactor: 2 });
     page.on('pageerror', (e) => console.error(job.id, e.message));
+    await page.exposeFunction('__slowPass', (label, ms) => slow(job.id, label, ms));
+    await page.addInitScript(onePassASubmit, MOST_MS);
+    // A lost graphics device ends the whole run at once: another try may take down what others have on the chip.
+    page.on('console', (m) => { if (/device lost|is lost|Command buffer failed|GPU Hang|Recovery #/i.test(m.text())) lost(job.id, m.text()); });
     page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) console.error(job.id, m.text().slice(0, 1500)); });
     try {
-      await page.goto(await serve(job.root ? resolve(job.root) : here) + `headless.html${job.query ?? ''}`, { timeout: 120000 });
+      await page.goto(await serve(job.root ? resolve(job.root) : here) + `headless.html${job.query ? job.query + '&' : '?'}submitBudgetMs=50`, { timeout: 120000 });
       await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
       const at = await page.evaluate(async (j) => {
         const s = window.__galaxySession;
@@ -168,6 +205,9 @@ try {
         writeFileSync(join(dir, 'frames.jsonl'), lines.join('\n'));
         row.film = lines.length;
       }
+      row.longest = await page.evaluate(() => Object.fromEntries(Object.entries(globalThis.__passes ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => [k, Math.round(v)])));
+      // A small picture goes first: no pass of the full one, but the march that is cut by its own time, may hold the card for more than 100 ms.
+      if (job.scout) for (const [label, ms] of Object.entries(row.longest)) if (label !== 'dust march' && ms * job.scout > 100) { console.log(JSON.stringify(row)); throw Error(`STOPPED: '${label}' would take ${ms * job.scout} ms`); }
       row.land = await page.evaluate(() => globalThis.__landMade);
       if (job.png !== false) await page.screenshot({ path: join(out, `${job.id}.png`) });
       if (job.time) row.ms = await page.evaluate(async (n) => {
@@ -185,7 +225,7 @@ try {
         return Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, [+v.sort((a, b) => a - b)[v.length >> 1].toFixed(3), +v[Math.floor(v.length * .9)].toFixed(3)]]));
       }, job.time);
       console.log(JSON.stringify(row));
-    } catch (e) { bad++; console.log(job.id, 'FAILED', e.message.slice(0, 1500)); } finally { await page.close(); }
+    } catch (e) { bad++; console.log(job.id, 'FAILED', e.message.slice(0, 1500)); if (/STOPPED/.test(e.message)) break; } finally { await page.close(); }
   }
 } finally {
   await browser?.close();
