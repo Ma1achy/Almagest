@@ -325,6 +325,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
   // Gas is shared: a cloud is cut by every front, so clouds, walls and cavities are summed first.
   var clouds = 0.0;
   var dense = 0.0;
+  var walls = 0.0;
   var open = 1.0;
   var flux = l_zero();
   let k3 = l_ext();
@@ -427,8 +428,12 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     // Ionised gas keeps its grains, at its own density.
     let grains = sqrt((glow + window * cr.skin) / HII_RECOMB) * lum.y;
     // A piece keeps its gas where no light reaches it.
-    dense += part * (wall + grains + cr.gas * lum.y * (1.0 - inside * (1.0 - cr.shade))) + (*h).show * small.z;
-    open *= 1.0 - (*h).show * inside;
+    dense += part * (grains + cr.gas * lum.y * (1.0 - inside * (1.0 - cr.shade))) + (*h).show * small.z;
+    // A wall is eaten by every other region's light, not by its own: neighbours that meet open into one cavity. Each
+    // still emits its own stars' photons once, so the light of the two adds up.
+    let rest = max(1.0 - (*h).show * inside, 1e-4);
+    walls += part * wall / rest;
+    open *= rest;
     // Starlight here, dimmed by the wall it has come through.
     let rm = max(0.5 * (A.r + B.r), 0.02 * R);
     // Before the wall it crosses the ionised gas, whose density goes as the root of its glow: e^(-k d / 2).
@@ -442,7 +447,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     flux += l_mul(reach, l_nebula(3u)) * (craft.w / (rm * rm)) + l_mul(reach, hii_lines(row, vec3f(1.0))) * (lum.z * g.y * g.z / (rs * rs + 0.5 * R * R));
   }
   o.keep *= open;
-  o.dust = clouds * open + dense;
+  o.dust = (clouds + walls) * open + dense;
   o.sca = l_mul(flux, l_mul(k3, l_nebula(4u))) * (o.dust + kd * o.keep * (tb - ta) * length(ray.d));
   return o;
 }

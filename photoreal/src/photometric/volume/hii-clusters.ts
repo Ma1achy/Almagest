@@ -185,6 +185,24 @@ const hardShare = (teff: number) => {
 
 /** usedQ: photons/s the mapped regions turn into lines. smoothQ: ionising light of clusters too faint for a nebula of their own; smoothUsed: what they turn into lines. diffuseQ: what the disc's thin gas turns into lines. massShare: the others' share of the young stars' mass. */
 export interface HiiPopulation { clusters: HiiCluster[]; q: number; smoothQ: number; smoothUsed: number; usedQ: number; diffuseQ: number; mass: number; massShare: number }
+/**
+ * Mean front radius expected, pc: the law for even gas times 2.6 Q49^-0.27 [M: 100 front maps; medians 2.3, 1.5, 1.3 and
+ * 1.0 at Q49 2, 5, 17 and 50, single regions 0.5 to 4]. Bright clusters are born in the densest gas, faint ones leak out of it.
+ */
+export const meanFront = (c: { q: number; ageMyr: number }) => 2.6 * (c.q / 1e49) ** -0.27 * spitzer(c.q, CLOUD_N, c.ageMyr);
+/**
+ * A cluster whose stars stand inside a brighter one's front shares its region; outside, it has a front of its own, which
+ * may overlap (hii_step opens the walls between). Brightest first, each front with what it has taken so far; the key
+ * breaks ties, so the order of the list never matters. pc: scene units.
+ */
+export function shareFronts(clusters: readonly HiiCluster[], pc: number) {
+  const regions: HiiCluster[] = [];
+  for (const c of [...clusters].sort((a, b) => b.q - a.q || a.key - b.key)) {
+    const host = regions.find(r => Math.hypot(...r.centre.map((x, a) => x - c.centre[a]!)) / pc < meanFront(r));
+    if (host) { host.q += c.q; host.massMsun += c.massMsun; host.others.push(c); } else regions.push(c);
+  }
+  return regions;
+}
 /** Clusters bright enough for a nebula of their own. */
 export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[]): HiiPopulation {
   const seed = gas.frame.params.seed >>> 0, clusters: HiiCluster[] = [];
@@ -214,14 +232,7 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
         centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc,
         nPeak, sigmaPc: Math.cbrt(cloud / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
     }
-    // Fronts that run into each other make one region round the brightest cluster, as catalogues count them. In these
-    // clumpy clouds a front's mean radius is about twice the even-gas law's [M on 25 maps: 0.6-3.2].
-    here.sort((a, b) => b.q - a.q);
-    const regions: HiiCluster[] = [];
-    for (const c of here) {
-      const host = regions.find(r => Math.hypot(...r.centre.map((x, a) => x - c.centre[a]!)) / pc < 2 * (spitzer(r.q, CLOUD_N, r.ageMyr) + spitzer(c.q, CLOUD_N, c.ageMyr)));
-      if (host) { host.q += c.q; host.massMsun += c.massMsun; host.others.push(c); } else regions.push(c);
-    }
+    const regions = shareFronts(here, pc);
     const size = (c: HiiCluster) => spitzer(c.q, CLOUD_N, c.ageMyr), bright = regions.filter(r => r.q >= HII_MIN_Q);
     if (bright.length) bright.reduce((a, b) => size(b) > size(a) ? b : a).cloudGas = giantGas(cloudPc)
       + bright.reduce((s, c) => s + (2 * Math.PI) ** 1.5 * c.nPeak * c.sigmaPc ** 3, 0);

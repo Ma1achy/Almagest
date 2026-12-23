@@ -3,7 +3,7 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import march from '../../src/shaders/photometric/volume/hii-march.wgsl?raw';
 import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { leakedPhotons } from '../../src/photometric/volume/hii-clusters';
+import { leakedPhotons, meanFront, shareFronts, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
 import { hiiScene } from '../../src/photometric/volume/hii-gpu';
 import { VT_HII_ROWS } from '../../src/photometric/volume/layout';
 
@@ -45,4 +45,17 @@ it('keeps the diffuse layer\'s total: what halos take, the wide layer gives', ()
   });
   expect(halos / leaked).toBeCloseTo(scene.near, 2);
   expect(scene.near).toBeLessThan(.5);
+});
+
+it('merges only clusters inside a brighter one\'s front, whatever the order of the list', () => {
+  const make = () => Array.from({ length: 60 }, (_, i) => ({ key: i, others: [], q: i < 30 ? 5e49 : 1e49 * (1 + i % 7), massMsun: 1000, ageMyr: 1 + i % 3, id: `${i}`,
+    centre: [0, 1, 2].map(a => 120 * ((Math.sin(12.9898 * (3 * i + a)) * 43758.5453) % 1)) }) as unknown as HiiCluster);
+  const shape = (list: HiiCluster[]) => shareFronts(list, 1).map(r => [r.key, ...r.others.map(o => o.key)].join());
+  const one = shape(make());
+  expect(shape(make().reverse())).toEqual(one);
+  expect(shape(make().sort((a, b) => Math.sin(a.key * 7.3) - Math.sin(b.key * 7.3)))).toEqual(one);
+  const regions = shareFronts(make(), 1);
+  expect(regions.length).toBeLessThan(60);
+  expect(regions.reduce((a, r) => a + r.q, 0)).toBeCloseTo(make().reduce((a, c) => a + c.q, 0), -45);
+  for (const r of regions) for (const o of r.others) expect(Math.hypot(...o.centre.map((x, a) => x - r.centre[a]!))).toBeLessThan(1.05 * meanFront(r));
 });
