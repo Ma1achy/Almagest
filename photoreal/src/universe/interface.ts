@@ -46,7 +46,7 @@ export interface Cut { bandWeights?: Float32Array; flux?: number; magnitude?: nu
 
 export interface Cone extends Clock {
   apex: Place; axis: Vec3;
-  /** Cosine of the half angle; -1 is the whole sphere. */ cosHalf: number;
+  /** Cosine of the half angle; -1 is the whole sphere. A galaxy counts while any of its light (6 half-light radii) is inside. */ cosHalf: number;
   /** Nearest and farthest comoving distance from the apex. */ chi: [number, number];
   cut: Cut;
   /** (+) Answer at once from the tiles held; make none. The answer says whether any were missing. */ heldOnly?: boolean;

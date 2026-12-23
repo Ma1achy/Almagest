@@ -1,6 +1,6 @@
 # The universe catalogue (23 December 2026)
 
-**In one paragraph.** One seeded universe can now be asked questions from TypeScript, in web workers: what is over this brightness in this view, what lies within this radius, what is this galaxy at this time. Any place, any cosmic time, no edge, no repeat, no grid. Large haloes are peaks of the same starting field as `cloud/early-universe` and `cloud/cmb`; small ones follow a law; every halo carries its whole family and past through the census record. The known shortfall in clustering is found and fixed. Two things are not good enough: **making the web takes about a third of a second a tile, so a cold wide view takes tens of seconds, not 100 ms**; and **bright star-forming spirals are nearly missing**, because the census's discs hide too much of their own light.
+**In one paragraph.** One seeded universe can now be asked questions from TypeScript, in web workers: what is over this brightness in this view, what lies within this radius, what is this galaxy at this time. Any place, any cosmic time, no edge, no repeat, no grid. Large haloes are peaks of the same starting field as `cloud/early-universe` and `cloud/cmb`; small ones follow a law; every halo carries its whole family and past through the census record. The known shortfall in clustering is found and fixed. Two things are not good enough: **making the web takes a quarter of a second a tile, so a cold wide view takes half a minute to a minute, not 100 ms**; and **bright star-forming spirals are nearly missing**, because the census's discs hide too much of their own light.
 
 **Labels.** ABSTRACT: read in an abstract or excerpt from a search tool. PRIOR: from memory, not checked. DERIVED: worked out here. MEASURED: by the scripts named. No paper could be opened in full from this machine (arXiv is blocked), so nothing here is marked READ.
 
@@ -109,8 +109,9 @@ Box of 256 × 256 × 384 Mpc, 2.3 million galaxies, unless said. Scripts: `check
 | Satellites over 10¹⁰ Suns in haloes of 10^13, 10^14, 10^14.5 | 0.65, 7.6, 21 | no table could be read | unchecked |
 | Satellite share at 10^9.25, 10^10.25, 10^11 | 0.28, 0.25, 0.21 | 0.37, 0.30, 0.17 (PRIOR) | too flat |
 | Nearest galaxy over 10^10.4 to a Milky Way halo | median 4.0 Mpc; 2.5 % at 0.5 to 1 Mpc | rare: under 2 % of such pairs are isolated as ours is (Zhai+ 2020) | plausible |
-| Close pairs, 1:3, 20 kpc/h | 1.3 % | 2.1 % (Robotham+ 2014) | low by a third |
-| Joining 1:4 or more within 1 Gyr | 2.1 % today | merging now 1.3 to 2 % (Casteels+ 2014) | good |
+| Close pairs, 1:3, 20 kpc/h, z = 0, 0.5, 1, 2 | 1.3, 3.0, 3.2, 3.5 % | 2.1, 3.9, 6.1, 11 % (law of Robotham+ 2014, carried on past its data; [Mundy+ 2017](https://arxiv.org/abs/1705.07986) find a slower rise) | low, more so early |
+| Quiet share at 10^10.5 and 10^11, z = 0, 0.5, 1, 2 | 0.53, 0.38, 0.31, 0.08 and 0.86, 0.69, 0.54, 0.15 | falls with redshift; no table could be read | shape right |
+| Joining 1:4 or more within 1 Gyr | 2.1 % today, 4 % at z = 2 | merging now 1.3 to 2 % (Casteels+ 2014) | good |
 | Compact groups | 0.13 % of galaxies | 0.9 % seen on the sky, chance ones included (McConnachie+ 2009) | low |
 | Star formation, log Suns/yr/Mpc³, z = 0, 0.5, 1, 2 | -2.06, -1.58, -1.37, -1.20 | about -2.0, -1.5, -1.2, -1.0 (PRIOR) | slightly low |
 | **Mass function** over Wright+ 2017 | 1.2 at 10⁹, **0.6 at 10^10.75, 2 at 10^11.4, 12 at 10^11.6** | 1 | from the census |
@@ -120,19 +121,42 @@ Box of 256 × 256 × 384 Mpc, 2.3 million galaxies, unless said. Scripts: `check
 
 **Why too few bright galaxies: for the owners of the census and of the march.** The number of haloes is right to 3 %. In the record a star-forming galaxy of 3×10¹⁰ Suns has 2.9 Suns of mass for each Sun of r light, where colours of real ones give about 1.3 (PRIOR); at 10¹¹ it has 5. Half of that is dust: 0.73 mag in r at 3×10¹⁰, 1.0 at 10¹¹. The record takes the depth at the *centre* of the disc for the whole disc (`through(tau)` with 1.7 times the central depth), while most stars lie where the dust is a quarter as deep. A mean over the disc would give about 0.35 mag (DERIVED). I did not change it: the sprite and the marched disc were made to agree with it, so it must change in both at once. Faint counts are low for the reason the census gives itself: dwarfs form stars too slowly at z = 1 to 4.
 
-**Tests** (21, about 60 s): the Python's field within 0.002 of the rms and pull within 0.02 Mpc; its haloes, 95 in 100 in the same cell and born within 0.3 %; one galaxy the same **to the last bit** by cone, radius and address; the same whatever order tiles are made in, across a corner of eight tiles, from one worker or three, and from a saved file; nothing over the cut missed against a full scan; a small move gives what a new walk gives; no jump on falling in; listed plus mean light does not depend on the cut (0.1 %).
+**Tests** (23, about 60 s; one more in `galaxy-census.test.ts`): the Python's field within 0.002 of the rms and pull within 0.02 Mpc; its haloes, 95 in 100 in the same cell and born within 0.3 %; one galaxy the same **to the last bit** by cone, radius and address; the same whatever order tiles are made in, across a corner of eight tiles, from one worker or three, and from a saved file; nothing over the cut missed against a full scan; a small move gives what a new walk gives; no jump on falling in; a galaxy stays listed while any of its light is in view; finite light at every epoch; listed plus mean light does not depend on the cut (0.1 %).
 
 The web and names use only + - * / and WebAssembly. **The census record still uses `Math.exp` and its kin**, whose last bit a browser may choose. So light can differ in the last bit between engines; places and names cannot, except where a halo's direction or orbit is drawn.
 
 ## 6. Cost
 
-TIMINGS
+MEASURED by `time.ts`, one core of a 2.1 GHz server chip, Node 22, nothing else running. A laptop core should be faster; I have not measured one.
 
-**What this means.** The aim was a cold view under 100 ms, a few ms after a small move, 64 MB held. Moving is well inside. Memory is inside between questions, with about 60 MB more while a tile is being made. **Cold is missed by a factor of hundreds** when the web itself is new, and met or nearly met when the haloes are held. What to do about it, in order:
+| Question | Nothing held | Haloes held, no light yet | A jump of 0.8 Mpc | A small move |
+|---|---|---|---|---|
+| Cone 40 degrees, r < 11 (14 galaxies) | 24 s, 75 tiles | 58 ms | 20 ms | 0.04 ms |
+| r < 12 (79) | 32 s, 104 tiles | 99 ms | 28 ms | 0.2 ms |
+| r < 13 (233) | 64 s, 208 tiles | 265 ms | 67 ms | 0.3 ms |
+
+| Other questions | |
+|---|---|
+| One new tile of level 9, parents held | 0.25 s, 4 a second (the first port took 1.3 s) |
+| Radius 10 Mpc, haloes over 10¹¹ | 3.4 s with nothing held, 2.7 ms again |
+| Radius 3 Mpc with all dwarfs, web held | 1.0 s |
+| Record of a galaxy, central or satellite | 0.03 to 0.04 ms |
+| Partner; name to address among held tiles | 1 ms; 1.3 ms |
+| Pick a big barred galaxy | 8.6 s, nearly all web |
+| Mean light | 2.6 s the first time, then 60 ms a cut |
+| Held between questions | 28 to 40 MB, under two limits you can set (30 MB of fields, 26 MB of haloes and light) |
+| Work space while tiles are made, given back after each question | about 60 MB (DERIVED from the sizes) |
+| Saved tiles | 12 MB for the cone to r < 13 |
+
+**Not measured:** a first sky of 100,000 galaxies, which section 15 asks for. From the growth above it needs thousands of tiles, some tens of minutes on one core, plus about 4 s of records. In the flight to first light, at 90 Mpc from home and 1.6 Mpc a frame, every frame needed some 50 new tiles.
+
+**What this means.** The aim was a cold view under 100 ms, a few ms after a small move, 64 MB held. Moving is well inside. Memory is inside between questions, and over it while tiles are being made. **Cold is missed by a factor of some 250 to 650** when the web itself is new. With the haloes held it is met to r < 12 and missed at r < 13. What to do about it, in order:
 1. Save tiles for home, for every named scene and for planned flights (`save`, `load`).
 2. Ask ahead (`ahead`), and show coarse levels first: clusters and giants come from few tiles.
 3. Four workers: nearly four times.
-4. The noise is 40 % of a tile, and neighbours make much of it twice. Tiles made in blocks of eight would save more than half. Not done.
+4. The noise is a third of a tile, and neighbours make much of it twice. Tiles made in blocks of eight would save more than half. Not done.
+
+**Small changes outside `src/universe/`,** both in `census/galaxy.ts`: an arrival carries its number (`slot`), and `arrivalAt` works out one arrival without listing the rest. No record changes. Nothing in the renderer, the shaders or the deep field was touched.
 
 ## 7. Scenes
 
@@ -149,7 +173,7 @@ TIMINGS
 | void | 7 % of the mean density; nearest large galaxy 9.4 Mpc |
 | z2, z8 | A clumpy disc making 56 Suns a year; a clumpy dwarf of 0.6 kpc making 6 |
 | dark-ages, first-light | Places on the way with no galaxy: z = 40 and 700 |
-| path | 13 frames from beside the group's larger spiral to the wall, one line, even in the logarithm of distance |
+| path | 17 frames from beside the group's larger spiral to just before the wall, one line: distance grows by one factor in equal times, then the gap to the wall closes the same way |
 
 ## 8. Not done
 
@@ -161,6 +185,11 @@ TIMINGS
 - The Milky Way and its real neighbours as edits.
 - Bands beyond the eight are single numbers with laws from memory, not tested against counts.
 - No timing in a browser: all in Node 22.
+
+- Nothing is listed before redshift 19.9, where the census's history begins.
+- The end of the flight is a plain glow of the right colour, not the layer of `cloud/cmb`.
+
+**The flights.** No flash in either: no change over 5 % that turns back. The largest change in one frame is 7 % in the group. In the flight to first light the sky dims from grey to black within half a second near redshift 10, and the red glow comes up in about a second: faster than the 2 % a frame of section 5.2, though each goes one way only.
 
 ## 9. What still gives it away
 

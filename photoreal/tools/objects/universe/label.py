@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 out, w, h, fps, title = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5]
 font = ImageFont.truetype("DejaVuSans.ttf", max(12, w // 80))
-p = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", fps, "-i", "-", "-c:v", "libx264", "-crf", "17", "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], stdin=subprocess.PIPE)
+p = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", fps, "-i", "-", "-c:v", "libx264", "-crf", "14", "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], stdin=subprocess.PIPE)
 means = []
 for f, log in zip(sys.argv[6::2], sys.argv[7::2]):
     rows = [dict(re.findall(r"(\w+) ([\d.e+-]+)", l)) for l in open(log) if " mean " in l]
@@ -23,7 +23,7 @@ for f, log in zip(sys.argv[6::2], sys.argv[7::2]):
             text = title
             if "%" in title:
                 far = f"{d * 1000:,.0f} kpc" if d < 1 else f"{d:,.0f} Mpc"
-                old = f"{t:.1f} billion years" if t >= 1 else f"{t * 1000:.0f} million years" if t > 0.002 else f"{t * 1e6:,.0f} years"
+                old = f"{t:.1f} billion years" if t >= 1 else f"{t * 1000:.0f} million years" if t > 0.002 else f"{t * 1000:.2g} million years"
                 note = "" if z < 14 else "   dark ages: nothing to see by eye" if z < 230 else f"   the sky itself glows: {2.7255 * (1 + z):,.0f} K, exposure closed down"
                 text = f"{far} from home   redshift {z:.3g}   {old} after the start{note}"
             im = Image.fromarray(a)

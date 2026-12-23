@@ -49,35 +49,39 @@ if (mode === 'group') {
   pose = t => { const g = 0.5 * (1 + Math.tanh(2.1 * (2 * t - 1)) / Math.tanh(2.1)), at = -0.13 + g * (L + 0.13 - 0.075); return { p: add(add(add(home, w, at), side, 0.045 * (1 - g)), up, 0.02 + 0.015 * g), look: unit(sub(add(goal, side, 0.012 * (1 - g) * L), add(add(add(home, w, at), side, 0.045 * (1 - g)), up, 0.02))) }; };
 } else {
   const w = unit([0.48, 0.62, 0.62]), side = unit(cross(w, [0, 0, 1])); up = cross(side, w); fov = 65; cut = 13;
-  // evenly in the logarithm of distance, from 60 kpc to just before the wall at 13.88 Gpc; the start is beside the disc, looking past it
-  pose = t => { const r = 0.05 * (13600 / 0.05) ** t; return { p: add(add(home, w, r - 0.17), side, 0.035), look: w }; };
+  // distance grows by one factor in equal times to 9500 Mpc; from there the gap to the wall at 13,880 Mpc closes the same way, with
+  // no change of speed between; the start is beside the disc, looking past it
+  pose = t => { const r = along(t); return { p: add(add(home, w, r - 0.17), side, 0.035), look: w }; };
 }
+function along(t: number) { const grow = 12.1548, close = 4.28, turn = grow / (grow + close * 4380 / 9500); return t < turn ? 0.05 * Math.exp(grow * t / turn) : 13880 - 4380 * Math.exp(-9500 / 4380 * grow * (t - turn) / turn); }
 /** Light of all galaxies per comoving Mpc^3 at each knot, as colour seen on the spot. */
 const J: Vec3[] = [];
-const glow = (z: number): Vec3 => { const k = KNOTS.findIndex(v => v > z), one = (i: number) => J[i] ??= (() => { const { light, weight } = s.sampleAt(i), sum = new Float32Array(8); for (let q = 0; q < weight.length; q++) for (let b = 0; b < 8; b++) sum[b]! += weight[q]! * light[8 * q + b]!; return colourOf(sum, 1); })(); if (k < 0) return [0, 0, 0]; if (!k) return one(0); const f = (z - KNOTS[k - 1]!) / (KNOTS[k]! - KNOTS[k - 1]!); return one(k - 1).map((v, c) => v * (1 - f) + one(k)[c]! * f) as Vec3; };
+const glow = (z: number): Vec3 => { const k = KNOTS.findIndex(v => v > z), one = (i: number): Vec3 => { const three = [i - 1, i, i + 1].map(q => raw(Math.max(0, Math.min(KNOTS.length - 1, q)))); return [0, 1, 2].map(c => (three[0]![c]! + 2 * three[1]![c]! + three[2]![c]!) / 4) as Vec3; }, raw = (i: number) => J[i] ??= (() => { const { light, weight } = s.sampleAt(i), sum = new Float32Array(8); for (let q = 0; q < weight.length; q++) for (let b = 0; b < 8; b++) sum[b]! += weight[q]! * light[8 * q + b]!; return colourOf(sum, 1); })(); if (k < 0) return [0, 0, 0]; if (!k) return one(0); const f = (z - KNOTS[k - 1]!) / (KNOTS[k]! - KNOTS[k - 1]!); return one(k - 1).map((v, c) => v * (1 - f) + one(k)[c]! * f) as Vec3; };
 const planck = (T: number): Vec3 => { const band = [0.1539, 0.2316, 0.355, 0.4686, 0.6166, 0.748, 0.893, 1.99].map(u => u ** -3 / Math.expm1(Math.min(600, 14388 / (u * T)))); return colourOf(band.map(v => v * 1e60), 1).map(v => Math.max(0, v)) as Vec3; };
 
 for (let n = from; n < to; n++) {
   const t = n / (frames - 1), { p, look } = pose(t), next = pose(t + 1 / (frames - 1)), cam = cameraOf(look, up, fov, W, H), cam2 = cameraOf(next.look, up, fov, W, H), d0 = len(sub(p, home)), z = mode === 'out' ? Math.max(0, zAtChi(d0)) : 0, aCam = 1 / (1 + z), step = len(sub(next.p, p)), img = new Float32Array(3 * W * H);
   // tiles cannot follow at top speed, and nothing single can be seen then: the list ends as galaxies turn into mean light
-  const single = 1 - smooth(2.5, 9, step);
+  const single = 1 - smooth(2, 5, step);
   let listed = 0;
   if (single > 0 && z < 12) {
     const corner = Math.atan(Math.hypot(W, H) / 2 / cam.scale), e = s.look({ ...clock, apex: placeOf(p), axis: look, cosHalf: Math.cos(corner + 0.02), chi: [0, 1e4], cut: { magnitude: cut } }), v = new DataView(e.gpu);
     for (let i = 0; i < e.count; i++) {
       const d = p.map((x, a) => v.getInt32(i * ENTRY_BYTES + 4 * a, true) - x + e.offset[3 * i + a]!) as Vec3, a = onto(cam, d), b = onto(cam2, sub(d, sub(next.p, p)));
-      if (!a) continue;
-      const m: [number, number] = b ? [b[0] - a[0], b[1] - a[1]] : [W, 0], fade = single * (1 - smooth(W / 25, W / 7, Math.hypot(...m))) * smooth(0, 1, 2.5 * (cut - e.rank[i]!));
+
+            const r = s.recordNow(addressRow(e, i), e.eta[i]!), size = 2 * r.galaxy.radius / 1000 / (1 + r.galaxy.z) / len(d) * (1 + z) * cam.scale;
+      // what moves by less than its own size needs no streak to be seen, and may not vanish as it goes by
+      const m: [number, number] = a && b && size < 60 ? [b[0] - a[0], b[1] - a[1]] : [0, 0], fade = single * (1 - smooth(1, 3.5, Math.hypot(...m) / (W / 25 + size))) * smooth(0, 1, 2.5 * (cut - e.rank[i]!));
       if (fade <= 0.002) continue;
-      const r = s.recordNow(addressRow(e, i), e.eta[i]!); listed++;
+      listed++;
       draw(img, cam, r, d, Math.min(1, 1 / (1 + r.galaxy.z) / aCam), aCam, 0.75, m, fade);
     }
   }
   // mean light along the line of sight, from the camera out: the faint, and all once they race
   const mean: Vec3 = [0, 0, 0], tiny = 1 / (4 * Math.PI) / cam.scale ** 2 * cam.scale ** 2;
-  for (let q = 0, dr = 60; q < 200; q++) { const r = (q + 0.5) * dr, zz = zAtChi(d0 + r); if (zz > 14) break; const a = 1 / (1 + zz), ratio = Math.min(1, a / aCam), g = glow(zz), k = tiny * dr * ratio ** 4 / a ** 2 / cam.scale ** 2; for (let c = 0; c < 3; c++) mean[c]! += k * g[c]! * ratio ** (1.2 * (2 - c) / 2) * (1 - 0.35 * single); }
+  for (let q = 0, dr = 60; q < 200; q++) { const r = (q + 0.5) * dr, zz = zAtChi(d0 + r); if (zz > 18) break; const a = 1 / (1 + zz), ratio = Math.min(1, a / aCam), g = glow(zz), k = (1 - smooth(7, 18, zz)) ** 2 * tiny * dr * ratio ** 4 / a ** 2 / cam.scale ** 2; for (let c = 0; c < 3; c++) mean[c]! += k * g[c]! * ratio ** (1.2 * (2 - c) / 2) * (1 - 0.35 * single); }
   // first light: black body at 2.7255 (1 + z), the exposure closing as it brightens like an eye that adapts
-  const T = 2.7255 * (1 + z), body = planck(T), bright = Math.max(...body), seen = bright > 0 ? smooth(640, 1500, T) * 5 : 0, light = (mode === 'group' ? 2.5e5 : 4e5) * (1600 / W) ** 2;
+  const T = 2.7255 * (1 + z), body = planck(T), bright = Math.max(...body), seen = bright > 0 ? smooth(560, 1500, T) ** 2 * 5 : 0, light = (mode === 'group' ? 2.5e5 : 4e5) * (1600 / W) ** 2;
   for (let o = 0; o < img.length; o += 3) for (let c = 0; c < 3; c++) img[o + c]! += mean[c]! + (seen ? seen * light * body[c]! / bright : 0);
   const out = develop(img, light);
   let sum = 0;

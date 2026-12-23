@@ -4,7 +4,7 @@ import { addressRow, mpcOf, NOW, openCatalogue, placeOf, Sky } from '../../src/u
 import * as co from '../../src/universe/cosmology';
 import * as det from '../../src/universe/det';
 import { sample } from '../../src/universe/field';
-import { ENTRY_BYTES, type Address, type Cone, type FarEntries, type Place, type Vec3 } from '../../src/universe/interface';
+import { ENTRY_BYTES, KNOTS, type Address, type Cone, type FarEntries, type Place, type Vec3 } from '../../src/universe/interface';
 import { clear, floats, noise, room } from '../../src/universe/kernels';
 import { orbit, family, momentAt, T_NOW } from '../../src/universe/members';
 import { hydrogen } from '../../src/universe/light';
@@ -118,6 +118,19 @@ describe('nothing is missed, lost or suddenly there', () => {
     const c = cone(15.5), moved = { ...c, apex: { cell: HOME.cell, offset: [1.2e5, -4e4, 3e4] as Vec3 }, axis: [1, 0.22, 0.11] as Vec3 };
     sky.look(c); const quick = sky.look(moved), fresh = new Sky(); fresh.load(sky.save()); const slow = fresh.look(moved);
     expect(quick.count).toBe(slow.count); expect(Buffer.from(quick.gpu).equals(Buffer.from(slow.gpu))).toBe(true);
+  });
+  it('has a finite mean light at every epoch, and none before the first stars', async () => {
+    const m = await new Sky().mean({ magnitude: 20 });
+    expect(m.length).toBe(KNOTS.length * 8); expect(m.every(v => Number.isFinite(v) && v >= 0)).toBe(true);
+    KNOTS.forEach((z, k) => { if (z > 20) expect(m[8 * k + 4]).toBe(0); else if (z > 0.5 && z < 12) expect(m[8 * k + 4]).toBeGreaterThan(0); });
+  });
+  it('keeps a galaxy in view while its disc is, though its middle has left', () => {
+    const e = sky.around(HOME, 14, cone(0), 5e11), i = Array.from({ length: e.count }, (_, q) => q).find(q => e.address[7 * q + 5] === -1)!, r = sky.recordNow(addressRow(e, i), e.eta[i]!), x = mpcOf(r.place);
+    // the camera 50 kpc from it, looking away by a little more than the view is wide
+    const half = 0.5, size = 6 * r.galaxy.radius / 1000 * (1 + r.galaxy.z), dist = 0.05, seen = (off: number) => rows(sky.look(cone(12, { apex: placeOf([x[0] - dist * Math.cos(off), x[1] - dist * Math.sin(off), x[2]]), axis: [1, 0, 0], cosHalf: Math.cos(half), chi: [0, 1] }))).has(`${r.galaxy.name.hi},${r.galaxy.name.lo}`);
+    const edge = size >= dist ? Math.PI : half + Math.asin(size / dist);
+    expect(seen(0)).toBe(true); expect(seen(half + 0.1 * (Math.min(edge, 3) - half))).toBe(true);
+    if (edge < 3) expect(seen(edge + 0.1)).toBe(false);
   });
   it('moves every member without a jump, through its falling in', () => {
     const path = haloPath(3e13, 0, 1), name = { hi: 5, lo: 6 };

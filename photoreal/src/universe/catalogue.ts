@@ -15,6 +15,7 @@ import { D2_NOW, DEEPEST, hostBytes, lawHosts, LEAST, peakHosts, pathFor, SUBS, 
 import { ENTRY_BYTES, KNOTS, TILE, type Address, type Catalogue, type Clock, type Cone, type Cut, type Edit, type FarEntries, type GalaxyRecord, type HaloTile, type LatticeCell, type Pair, type Place, type Vec3, type Wish } from './interface';
 import { axisOf, beyond, lightAt, magnitudeOf, packEntry, placeEntry, recordOf, turnOf } from './light';
 import { family, memberAt, momentAt, orbit, T_NOW, type Member, type Moment } from './members';
+import { release } from './kernels';
 import { massOfRung } from './peaks';
 import { FINEST, Web } from './web';
 
@@ -38,7 +39,7 @@ function momentOf(eta: number): Moment {
 }
 
 /** Light of one member, kept while its time stays. */
-interface Lit { slots: number[]; name: Name; at: Vec3; speed: Vec3; halo: number; light: Float32Array; bytes: Uint8Array; stars: number }
+interface Lit { slots: number[]; name: Name; at: Vec3; speed: Vec3; halo: number; light: Float32Array; bytes: Uint8Array; stars: number; /** How far its light reaches, comoving Mpc. */ reach: number }
 interface Family { eta: number; least: number; lit: Lit[] }
 
 /** How far from its centre a family can reach, comoving Mpc: its shell of early matter, less what growth D has drawn in, or its satellites. */
@@ -76,10 +77,18 @@ function judgeOf(cut: Cut): Judge {
   return { cut: -2.5 * Math.log10(cut.flux!), flux: true, of: (l, at, _r, dl) => { let s = 0; for (let b = 0; b < NB; b++) s += w[b]! * l[at + b]!; return -2.5 * Math.log10(s / (4 * Math.PI * dl * dl)); } };
 }
 interface Found { t: HostTile; i: number; l: Lit; x: Vec3; eta: number; z: number; a: number; rank: number }
+/** A galaxy is in view while any of its light is: out to this many half-light radii (99 % of a disc, 90 % of a spheroid). */
+const REACH_OF_LIGHT = 6;
+/** Is a thing at p (distance r, reaching `size`) inside a cone? */
+const inCone = (px: number, py: number, pz: number, r: number, size: number, axis: Vec3, cos: number, open: number) => {
+  if (cos <= -1 || r <= size) return true;
+  const c = (px * axis[0] + py * axis[1] + pz * axis[2]) / r;
+  return c >= cos || Math.acos(Math.max(-1, c)) - Math.asin(size / r) <= open;
+};
 /** Steps of distance in the brightness table: 10 kpc to 15 Gpc. */
 const STEPS = 180, D0 = 0.01, LN_RATIO = Math.log(1.5e6) / STEPS, RATIO = Math.exp(LN_RATIO);
-/** Nothing is listed beyond this redshift. */
-const Z_STOP = 30;
+/** Nothing is listed beyond this redshift: the census's history begins at 20. */
+const Z_STOP = 19.9;
 /** How far (Mpc) and how much (radians) a camera may move before the tree is walked again. */
 const SLACK = 0.25, TURN = 0.05;
 /** Weight of an entry near the cut: from 0 to 1 over a factor 2 in light. The mean light uses the same. */
@@ -203,7 +212,7 @@ export class Sky implements Catalogue {
     if (!g) return null;
     const bytes = new Uint8Array(ENTRY_BYTES), light = Float32Array.from(BAND_NAMES, b => g.seen[b]);
     packEntry(g, new DataView(bytes.buffer), 0, g.disturbed > 0.3);
-    return { slots: q.slots, name: q.name, at: q.at, speed: this.speedOf(q, m, base), halo: q.from ? q.from.halo : g.halo, light, bytes, stars: g.stars };
+    return { slots: q.slots, name: q.name, at: q.at, speed: this.speedOf(q, m, base), halo: q.from ? q.from.halo : g.halo, light, bytes, stars: g.stars, reach: REACH_OF_LIGHT * g.radius * (1 + g.z) / 1000 };
   }
   private speedOf(q: Member, m: Moment, base: Vec3): Vec3 {
     if (!q.from) return base;
@@ -243,7 +252,7 @@ export class Sky implements Catalogue {
   /** What could pass from anywhere within `slack` Mpc of g.from. Candidates only: `finish` decides. */
   private candidates(g: Region, judge: Judge | null, cut: Cut, leastHalo: number, make: boolean, slack: number): Found[] {
     this.trim(); this.missing = 0;
-    const found: Found[] = [], x: Vec3 = [0, 0, 0], minCos = g.cos, open = Math.acos(minCos), floor = Math.log10(Math.max(1, leastHalo));
+    const madeBefore = this.web.made, found: Found[] = [], x: Vec3 = [0, 0, 0], minCos = g.cos, open = Math.acos(minCos), floor = Math.log10(Math.max(1, leastHalo));
     const table = judge ? this.needFor(g, judge, cut) : null;
     const needAt = (d: number) => table ? table[Math.max(0, Math.min(STEPS, Math.floor(Math.log(Math.max(D0, d) / D0) / LN_RATIO)))]! : floor;
     const reach = new Float64Array(DEEPEST + 1);
@@ -268,20 +277,22 @@ export class Sky implements Catalogue {
         const ratio = g.clock.s ? Math.min(1, m.a / g.aCam) : 1, eta = snapOf(m), dim = g.aCam * Math.max(1, g.aCam / m.a);
         for (const l of this.light(t, i, m, eta, Math.max(10 ** least, LEAST[2]!))) {
           const lx = px + l.at[0], ly = py + l.at[1], lz = pz + l.at[2], r = Math.sqrt(lx * lx + ly * ly + lz * lz), close = Math.max(1e-6, r - slack);
-          if (r + slack < g.near || close > g.far || (minCos > -1 && r > 2 * slack && Math.acos(Math.max(-1, Math.min(1, (lx * g.axis[0] + ly * g.axis[1] + lz * g.axis[2]) / r))) - Math.asin(slack / r) > open)) continue;
+          if (r + slack < g.near || close > g.far || !inCone(lx, ly, lz, r, 2 * slack + l.reach, g.axis, minCos, open)) continue;
           if (judge ? !(judge.of(l.light, 0, ratio * (slack ? 1.0005 : 1), close * dim, m.z) <= judge.cut + (slack ? 0.01 : 0)) : l.halo < leastHalo) continue;
           found.push({ t, i, l, x: [x[0] + l.at[0], x[1] + l.at[1], x[2] + l.at[2]], eta, z: m.z, a: m.a, rank: 0 });
         }
       }
     }
+    // the work space of tile making is not kept between questions
+    if (this.web.made > madeBefore) release();
     return found;
   }
   /** Exact test of candidates, order, and the arrays. */
   private finish(all: Found[], g: Region, judge: Judge | null): FarEntries {
-    const found: Found[] = [];
+    const found: Found[] = [], open = Math.acos(g.cos);
     for (const f of all) {
       const c = f.t.corner, lx = f.x[0] + (c[0] - g.from[0]), ly = f.x[1] + (c[1] - g.from[1]), lz = f.x[2] + (c[2] - g.from[2]), r = Math.max(1e-6, Math.sqrt(lx * lx + ly * ly + lz * lz));
-      if (r < g.near || r > g.far || (g.cos > -1 && lx * g.axis[0] + ly * g.axis[1] + lz * g.axis[2] < g.cos * r)) continue;
+      if (r < g.near || r > g.far || !inCone(lx, ly, lz, r, f.l.reach, g.axis, g.cos, open)) continue;
       const rank = judge ? judge.of(f.l.light, 0, g.clock.s ? Math.min(1, f.a / g.aCam) : 1, r * g.aCam * Math.max(1, g.aCam / f.a), f.z) : f.l.halo;
       if (judge && !(rank <= judge.cut)) continue;
       found.push({ ...f, rank });
@@ -425,6 +436,7 @@ export class Sky implements Catalogue {
   sampleAt(k: number) {
     const old = this.fair[k];
     if (old) return old;
+    if (KNOTS[k]! > Z_STOP) return this.fair[k] = { light: new Float32Array(0), weight: new Float32Array(0) };
     const m = momentAt(KNOTS[k]!), light: number[] = [], weight: number[] = [], N = 260, lo = Math.log10(LEAST[2]!), hi = 15.4, step = (hi - lo) / N;
     for (let i = 0; i < N; i++) {
       const n = child({ hi: 7001, lo: k }, i), logM = lo + (i + uniform(n, 70)) * step, w = haloCount(10 ** logM, 1) * step * Math.LN10;

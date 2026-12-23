@@ -26,6 +26,7 @@ export function colourOf(light: ArrayLike<number>, q: number, z = 0): Vec3 {
  *  steradian per proper Mpc^2 of the camera. `blur`: sigma of the lens, pixels. `streak`: its motion in this frame, pixels. */
 export function draw(img: Float32Array, cam: Camera, r: GalaxyRecord, d: Vec3, q: number, aCam: number, blur: number, streak?: [number, number], gain = 1) {
   const D = Math.hypot(...d), way = d.map(v => v / D) as Vec3, f = dot(way, cam.look);
+  if (r.galaxy.radius * (1 + r.galaxy.z) / 1000 / D * cam.scale > 40) { near(img, cam, r, d, q, aCam, gain); return; }
   if (f < 0.05) return;
   const cx = cam.w / 2 + cam.scale * dot(way, cam.right) / f, cy = cam.h / 2 - cam.scale * dot(way, cam.up) / f;
   const tilt = Math.abs(dot(r.axis, way)), s = sprite(r.galaxy, tilt), a = r.galaxy.z ? 1 / (1 + r.galaxy.z) : 1, px = cam.scale / f / (D * a * 1000);
@@ -42,6 +43,20 @@ export function draw(img: Float32Array, cam: Camera, r: GalaxyRecord, d: Vec3, q
       const rx = 5.5 * Math.sqrt(xx), ry = 5.5 * Math.sqrt(yy), x0 = Math.max(0, Math.floor(cx - rx)), x1 = Math.min(cam.w - 1, Math.ceil(cx + rx)), y0 = Math.max(0, Math.floor(cy - ry)), y1 = Math.min(cam.h - 1, Math.ceil(cy + ry));
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const u = x - cx, v = y - cy, e = (yy * u * u - 2 * xy * u * v + xx * v * v) / det; if (e > 30) continue; const g = amp * Math.exp(-0.5 * e), o = 3 * (y * cam.w + x); img[o]! += g * c[0]; img[o + 1]! += g * c[1]; img[o + 2]! += g * c[2]; }
     }
+  }
+}
+/** The same for a galaxy so near that it may stand beside or behind the camera: each pixel looks at the plane through the
+ *  galaxy's middle, square to the way there. So it slides out of view and is never cut off. */
+function near(img: Float32Array, cam: Camera, r: GalaxyRecord, d: Vec3, q: number, aCam: number, gain: number) {
+  const D = Math.hypot(...d), way = d.map(v => v / D) as Vec3, tilt = Math.abs(dot(r.axis, way)), s = sprite(r.galaxy, tilt), a = 1 / (1 + r.galaxy.z), kpc = D * a * 1000;
+  const minor = unit(r.axis.map((v, i) => v - dot(r.axis, way) * way[i]!) as Vec3), major = cross(minor, way), flux = gain * q ** 4 * (aCam / a) ** 2 / (4 * Math.PI * (D * aCam) ** 2);
+  const lobes = s.parts.flatMap(p => { const c = colourOf(p.light, q, r.galaxy.z); return (p.round ? VAUCOULEURS : EXPONENTIAL).map(([share, width]) => { const A = (width * p.half / kpc) ** 2 + 1 / cam.scale ** 2, B = (width * p.half * p.axis / kpc) ** 2 + 1 / cam.scale ** 2, k = flux * share / (2 * Math.PI * Math.sqrt(A * B)); return [A, B, k * c[0], k * c[1], k * c[2]] as const; }); });
+  for (let y = 0; y < cam.h; y++) for (let x = 0; x < cam.w; x++) {
+    const u = (x + 0.5 - cam.w / 2) / cam.scale, v = (cam.h / 2 - y - 0.5) / cam.scale, l = 1 / Math.sqrt(1 + u * u + v * v), p = [0, 1, 2].map(i => (cam.look[i]! + u * cam.right[i]! + v * cam.up[i]!) * l) as Vec3, f = dot(p, way);
+    if (f < 0.02) continue;
+    // solid angle of the pixel, and of the patch it sees from here
+    const m = dot(p, major) / f, n = dot(p, minor) / f, w = l * l * l / cam.scale ** 2 / (f * f * f), o = 3 * (y * cam.w + x);
+    for (const [A, B, c0, c1, c2] of lobes) { const e = m * m / A + n * n / B; if (e > 40) continue; const g = w * Math.exp(-0.5 * e); img[o]! += g * c0; img[o + 1]! += g * c1; img[o + 2]! += g * c2; }
   }
 }
 /** Where a direction falls on the picture, or null behind the camera. */
