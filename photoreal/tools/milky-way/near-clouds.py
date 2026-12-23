@@ -42,9 +42,10 @@ def nest(ns, x, y, z):
 
 def read_map(path, x, y, z):
     """tau_V per pc of the posterior mean; ok = where the file holds it."""
-    from astropy.io import fits
     with open(path, 'rb') as f:
-        fits.Header.fromfile(f); fits.Header.fromfile(f); start = f.tell(); f.seek(0, 2); size = f.tell()
+        for _ in range(2):   # two FITS headers: blocks of 2880 bytes, 80 a card
+            while not any(b[80 * i:80 * i + 8] == b'END     ' for b in [f.read(2880)] for i in range(36)): pass
+        start = f.tell(); f.seek(0, 2); size = f.tell()
     n = 12 * 256 ** 2
     shells = min(516, (size - start) // (4 * n))
     d = np.memmap(path, '>f4', 'r', start, (shells, n))
