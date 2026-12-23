@@ -42,16 +42,18 @@ def bin_(x,E,U,V,F,m,half,sky,w):
     k=(i>=0)&(j>=0)&(i<o.shape[1])&(j<m);np.add.at(o,(j[k],i[k]),w[k]);return o
 from scipy.ndimage import gaussian_filter as GF
 X,Y,Z=np.eye(3);g=np.concatenate([d[1] for d in D]);s=np.concatenate([d[2] for d in D]);c=np.average(g[:,:3],0,g[:,3])
-c=c.astype(float);half=min(L,1.1*np.percentile(np.abs(g[:,:3]-c),99.7));sun=D[0][1][np.argmin(abs(D[0][1][:,4]-8))][:3].astype(float)+np.array([.01,.01,.3])
+c=c.astype(float);half=float(__import__('os').environ.get('HALF',0)) or min(L,1.1*np.percentile(np.abs(g[:,:3]-c),99.7));sun=D[0][1][np.argmin(abs(D[0][1][:,4]-8))][:3].astype(float)+np.array([.01,.01,.3])
 rows=[]
 for E,U,V,F,sky in((c,X,Y,-Z,False),(c,X,Z,Y,False),(sun,X,Y,Z,True)):
     a=sum(look(G,lo,h,E,U,V,F,1500 if not sky else 1000,2*half/1500 if not sky else .06,N if not sky else N//2,half,sky) for G in Gs);m=a.shape[0]
     b=GF(bin_(g[:,:3].astype(float),E,U,V,F,m,half,sky,g[:,3]),1.);e=GF(bin_(s[:,:3].astype(float),E,U,V,F,m,half,sky,s[:,3]),1.)
     v=np.percentile(a[a>0],99.5);w=np.percentile(e[e>0],99.5);f=lambda q,r:(255*np.clip(np.arcsinh(30*q/r)/np.arcsinh(30),0,1)).astype('u1')
+    if not rows and __import__('os').environ.get('HALF'):np.save(O[:-4],np.stack([a,b]).astype('f4'));break  # one frame of a time sequence
     if not sky:
         S=2/(2*half/N);A,B=GF(a,S),GF(b,S);print('view',len(rows),'mass drawn / parcels %.3f'%(a.sum()/b.sum()),'median |ln ratio| at 2 kpc, where there is gas %.2f'%np.median(abs(np.log(np.maximum(A,1e-12)/B))[B>.002*b.max()]))
         if not rows:
             y,x=np.mgrid[:N,:N];cs=[np.average(d[1][:,:3],0,d[1][:,3]*(d[1][:,4]<4)) for d in D];R=np.min([np.hypot((x+.5)/N*2*half-half+c[0]-q[0],half-(y+.5)/N*2*half+c[1]-q[1]) for q in cs],0)
             for n,k in(('within 8 kpc of a centre',R<8),('8-20 kpc',(R>=8)&(R<20)),('beyond 20 kpc',R>=20)):print('  ',n,'drawn %.3f parcels %.3f of the gas, ratio %.3f'%(a[k].sum()/b.sum(),b[k].sum()/b.sum(),a[k].sum()/max(b[k].sum(),1e-9)))
     rows.append(np.concatenate([f(a,v),f(b,v),f(e,w)],1))
+if not rows:sys.exit()
 W=max(r.shape[1] for r in rows);Image.fromarray(np.concatenate([np.pad(r,((0,4),(0,W-r.shape[1]))) for r in rows],0)).save(O);print('half width kpc',round(half,1))
