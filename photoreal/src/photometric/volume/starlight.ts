@@ -41,8 +41,8 @@ export const SFE_DIM = [96, 64, 32] as const;
 const SF_RADIUS = 8.4;
 const BAKE = [256, 128, 64] as const;
 const CELLS = SF_DIM[0] * SF_DIM[1] * SF_DIM[2];
-/** GPU time one slice of the fill aims for (ms): frames run between slices, or none yet does. */
-const SLICE_MS = { drawing: 6, waiting: 30 };
+/** GPU time one slice of the fill aims for (ms). Frames run between slices, and other programs share the screen even when none does yet. */
+const SLICE_MS = 5;
 
 /** Age groups: young clusters, field stars, thick disc, bulge with bar and halo. */
 export const SF_GROUPS = 4;
@@ -207,7 +207,7 @@ export class Starlight {
 
   /** Fill the tables of a scene version. Null when `stale` turns true: a newer version is wanted. */
   async fill(galaxies: { ctx: GalaxyStructureContext; place: VtPlace }[], gas: VtGasMaps, budget: StarlightBudget,
-    regions: StarlightRegion[], drawing: boolean, stale: () => boolean): Promise<StarlightScene | null> {
+    regions: StarlightRegion[], stale: () => boolean): Promise<StarlightScene | null> {
     await this.ready;
     const dev = this.device, n = galaxies.length, U = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
     const uniform = (label: string, data: Float32Array | Uint32Array) => {
@@ -262,31 +262,43 @@ export class Starlight {
       stats.longest = Math.max(stats.longest, ms);
       return ms;
     };
-    const bakeBg = dev.createBindGroup({ layout: this.bake.getBindGroupLayout(0), entries: [
-      { binding: 0, resource: { buffer: clips } }, { binding: 2, resource: { buffer: sf } }, { binding: 4, resource: { buffer: gas.params } },
-      { binding: 5, resource: gas.maps.createView({ dimension: '2d-array' }) }, { binding: 6, resource: this.wrapV },
-      { binding: 7, resource: dust.createView() }, { binding: 8, resource: stars.createView() }] });
-    await run(this.bake, bakeBg, [BAKE[0] / 8, BAKE[1] / 8, n]);
-    const glow = await this.surroundings(regions, budget, sf, dust, gas);
+    const job = (...x: [number, number, number, number]) => { const b = uniform('starlight job', Uint32Array.of(...x)); jobs.push(b); return { buffer: b }; };
     // Slices grow or shrink to the time one of them takes on this device.
     // The best rate seen stands for the work itself: a slice also waits for the frames drawn meanwhile.
-    const step = [256, 256], rate = [Infinity, Infinity];
+    const slicer = (unit: number) => {
+      let rate = Infinity, size = unit;
+      return { next: (left: number) => Math.min(size, left), took: (cells: number, ms: number) => {
+        rate = Math.min(rate, ms / cells);
+        size = unit * Math.max(1, Math.min(2 * size / unit, Math.floor(SLICE_MS / rate / unit)));
+      } };
+    };
+    const abandon = () => { temporary(); moments.destroy(); return null; };
+    const rings = slicer(8);
+    for (let s = 0; s < n; s++) for (let first = 0; first < BAKE[1];) {
+      if (stale()) return abandon();
+      const count = rings.next(BAKE[1] - first);
+      const bakeBg = dev.createBindGroup({ layout: this.bake.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: { buffer: clips } }, { binding: 2, resource: { buffer: sf } }, { binding: 3, resource: job(first, s, 0, 0) }, { binding: 4, resource: { buffer: gas.params } },
+        { binding: 5, resource: gas.maps.createView({ dimension: '2d-array' }) }, { binding: 6, resource: this.wrapV },
+        { binding: 7, resource: dust.createView() }, { binding: 8, resource: stars.createView() }] });
+      rings.took(count, await run(this.bake, bakeBg, [BAKE[0] / 8, Math.ceil(count / 8), 1]));
+      first += count;
+    }
+    const glow = await this.surroundings(regions, budget, sf, dust, gas);
+    const cellsOf = [slicer(64), slicer(64)];
     for (let order = 0; order < 3; order++) for (let s = 0; s < n; s++) {
       for (let first = 0; first < CELLS;) {
-        if (stale()) { temporary(); moments.destroy(); return null; }
-        const kind = Math.min(order, 1), cells = Math.min(step[kind]!, CELLS - first);
-        const job = uniform('starlight job', Uint32Array.of(first, s, order, 0));
-        jobs.push(job);
+        if (stale()) return abandon();
+        const slice = cellsOf[Math.min(order, 1)]!, cells = slice.next(CELLS - first);
         const bg = dev.createBindGroup({ layout: this.gather.getBindGroupLayout(0), entries: [
-          { binding: 2, resource: { buffer: sf } }, { binding: 3, resource: { buffer: job } }, { binding: 4, resource: { buffer: gas.params } },
+          { binding: 2, resource: { buffer: sf } }, { binding: 3, resource: job(first, s, order, 0) }, { binding: 4, resource: { buffer: gas.params } },
           { binding: 5, resource: gas.maps.createView({ dimension: '2d-array' }) }, { binding: 6, resource: this.wrapV },
           { binding: 9, resource: dust.createView() }, { binding: 10, resource: stars.createView() }, { binding: 11, resource: this.wrapU },
           { binding: 12, resource: { buffer: moments } }, { binding: 13, resource: source[order % 2]!.createView() },
           { binding: 14, resource: source[(order + 1) % 2]!.createView() }] });
         const ms = await run(this.gather, bg, [Math.ceil(cells / 64), 1, 1]);
         first += cells;
-        rate[kind] = Math.min(rate[kind]!, ms / cells);
-        step[kind] = 64 * Math.max(1, Math.min(2 * step[kind]! / 64, Math.round((drawing ? SLICE_MS.drawing : SLICE_MS.waiting) / rate[kind]! / 64)));
+        slice.took(cells, ms);
       }
     }
     stats.ms = performance.now() - began;
