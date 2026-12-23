@@ -281,7 +281,9 @@ fn hii_limit(ray: VtRay, t: f32) -> f32 {
     // Each ray has its own pace: steps in step with the next ray's would print contour lines on a grazed wall.
     best = min(best, wait + near * (0.7 + 0.6 * ray.jitter) / (*h).scale);
     // Finer detail than this is smaller than a step, and than the depth clumps shift the front by: it would be grain.
-    if (near / (*h).pc < least) { least = near / (*h).pc; hii_fine = 0.35 * least; }
+    // Far from a front the steps are long, but the dust there is the wider dust and keeps its own detail, as it does
+    // on both sides of the region's outer bound.
+    if (near / (*h).pc < least) { least = near / (*h).pc; hii_fine = 0.6 * min(near, base) / (*h).pc * (1.0 - smoothstep(0.5, 0.9, r / (*h).lit)); }
     hii_fp = max(hii_fp, 2.0 * hii_patch((*h).row) * r / (*h).pc);
   }
   return best;
