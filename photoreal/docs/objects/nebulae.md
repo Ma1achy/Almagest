@@ -137,9 +137,49 @@ The grid is for thin gas, and collisions put [S II] out first: in our balance [S
 | Sulphur abundance | **The main cause.** The grid has 12 + log(S/H) = 7.21, M16 6.96, M20 6.88: 1.8 and 2.1 times too much. |
 | Diffuse gas in front | Wrong sign: it adds [S II] to the measurement. |
 
-With the mean measured sulphur, set in `nebula.ts` for every user of the grid: M16 0.15 for 0.18, M20 0.28 for 0.16. [N II] 0.42 for 0.53 and 0.61 for 0.39, [O III] 0.38 for 0.28 and 0.13 for 0.21. Dense young regions (Orion, NGC 3603) still come out with far too little [O III].
+With the mean measured sulphur, set in `nebula.ts` for every user of the grid: M16 0.15 for 0.18, M20 0.28 for 0.16. The [O III] of these regions is the next table's subject.
 
 Where the [S II] curve misfits: near the star in thin gas (30 cm^-3, s over 0.5), where it puts 19 % of the line's light and our balance 5 to 11 %. Of all [S II] light 6 to 19 % is in the wrong place, most for hot stars in thin gas; the rim itself (s under 0.2) is within 10 % (32 and 36 kK), 24 % (40 kK) and 29 % (45 kK).
+
+**[O III], two causes of its weakness.** The line itself is not scaled.
+
+1. The grid was read at the wrong ionisation parameter. Its log U is that at the inner face of a shell, 1e19 cm from the star at 100 cm^-3 (Byler+2017, section 2, arXiv 1611.08305); ours was that at the edge of a filled region. They are now matched by the mean light per atom (`gridLogU`, D): 0.7 to 1.3 dex higher.
+2. Dense gas cannot cool in its far-infrared lines, so it is warmer and 5007 is stronger (`denseO3`, D: fit to twelve of our own balances, rms 2.5 %, no nebula in the fit). The march uses its own local density.
+
+Region means, before to after, and the slit's value: Orion 0.23 to 0.40 (1.34), NGC 3603 0.62 to 1.15 (1.88), M20 0.13 to 0.22 (0.21), M16 0.38 to 0.55 (0.28). **A slit must be compared with the slit's own part of a region, not with the region's mean.** Oxygen that is doubly ionised, density and temperature in the slits of Garcia-Rojas+2006 (arXiv astro-ph/0601595), with our oxygen (8.69 to 8.71) put through the usual temperature relation for this line (Izotov+2006, recalled; it gives back the measured lines from the measured ions within 8 %):
+
+| Slit | O++ share | Te, K | [O III] / H-alpha, our oxygen | Measured |
+|---|---|---|---|---|
+| M16 | 0.19 | 7850 | 0.35 | 0.28 |
+| M20 | 0.14 | 7980 | 0.28 | 0.21 |
+| NGC 3603 | 0.90 | 9030 | 3.1 | 1.88 |
+
+- M16's slit lies on gas of low ionisation; the region's mean says nothing about it.
+- NGC 3603: the slit's oxygen is 8.46 if its temperature is even and 8.71 if it is not. Uneven temperature is likely the difference. It is not modelled, and no factor stands in for it.
+- **Open:** for a star of 45 kK the grid gives 1.7 to 1.85 times the [O III] of our own balance at the same U. That balance is good to about 1.5 times by its own account, so it cannot say which is right.
+
+### Hydrogen's colour
+
+Line ratios of Storey & Hummer (1995), each line dimmed by itself, seen through the CIE curves; beside them what the renderer's bands and display make of the same light (M, `tools/_neb_hue.ts` at 8000 K). Red : green : blue, linear.
+
+| A_V in front | Eye | With the look's 2.5 times H-alpha | Drawn |
+|---|---|---|---|
+| 0.5 | 1 : 0.04 : 0.88 | 1 : -0.04 : 0.31 | 1 : 0.09 : 0.40 |
+| 1 | 1 : 0.02 : 0.69 | 1 : -0.05 : 0.25 | 1 : 0.08 : 0.34 |
+| 2 | 1 : -0.01 : 0.43 | 1 : -0.06 : 0.15 | 1 : 0.07 : 0.24 |
+
+The crimson of the outskirts is hydrogen's own colour behind dust, for this look. The gain of 2.5 on H-alpha belongs to the look, as in published colour pictures (`cones.ts`); an eye would see the pinker 1 : 0.04 : 0.88.
+
+### Dense cores (`HiiCluster.clump`, work in progress: not judged)
+
+A cluster forms from a clump far denser than its cloud. Without one the gas next to the star had the cloud's 100 cm^-3.
+
+- **Gathered, not added**: the same map as the cloud's, drawn from the cloud's own gas, clumps first. The density factor is the map's Jacobian for cloud and clump together (test: 1e-4) and nothing crosses the outer edge, so a cloud holds the same gas with and without.
+- **Mass**: the cluster's stars over 0.15, the share that comes from setting clumps beside clusters (Urquhart+2014, section 5.2, arXiv 1406.5078, M). The clump's mass is its gas. 10 to 30 % is the usual range (Lada & Lada 2003, recalled).
+- **Column**: M = 2630 Msun (R / pc)^1.67, about 1000 clumps with massive stars (same source, M).
+- **Shape**: the cloud's own strands drawn in, under the same rule of which eddies come along. Its middle is that of the gas it was made from, so the cluster stands to one side.
+- **Age**: the cluster's light and wind clear it: all there to 1 Myr, half at 3, none at 5. Embedded for 2.4 Myr in M33 (Corbelli+2017, arXiv 1703.09183, M), 3 at most in the Milky Way (Morales+2013) and clear at about 5 (Leisawitz+1989, both quoted by Ascenso 2018, arXiv 1801.09940). The curve between is A.
+- **Check**: rms electron density times diameter, as a spread. Measured, 16 / 50 / 84 %: 350 / 759 / 1596 cm^-3 pc for 200 compact regions (Kalcheva+2018, arXiv 1803.09334, table 10), 315 / 726 / 1147 for 26 whole ones (Binder & Povich 2018, arXiv 1808.00454; bright ones only, and their radius is an aperture, so the density is a floor).
 
 ### History (`regionHistory`, `FrontPast` in `front.ts`, `hb_past`)
 
