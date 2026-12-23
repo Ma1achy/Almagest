@@ -6,23 +6,27 @@
  * One rule parts points from glow: at distance d every star brighter than l(d)
  * is a point, l(d) being what looks as bright as LIMIT there, through the mean
  * dust of the plane. The march takes the same share out of the groups' light
- * (`keep`), so no light is drawn twice and none depends on where the camera looks.
+ * (`keep`), so no light is drawn twice.
+ *
+ * The list holds the stars of the whole sky as seen from one place, so turning
+ * the camera changes nothing. A worker makes it (near-groups-worker.ts); the
+ * frame shows the last one until the next is ready, and copies it on the GPU.
  * Near the Sun the real stars stand in for those they own (scene/solar-neighbourhood.ts).
  * Dust itself is applied to the points in the raster, like to every other.
  */
 import { ownedByCatalogue } from '../scene/solar-neighbourhood';
 import { NEAR_ROWS } from '../stellar-volume';
-import { cameraEye, cameraFocalPx, cameraRotationMatrix, cameraViewKey, type CameraState } from '../../rosse-core/camera';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
 import { GROUP_LIGHT, GROUP_MAX, GROUP_MIN } from '../physics/young-stars';
 import { historyOf, KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from '../physics/galaxy-model';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../types';
 import { clusterLuminosityFunction, memberRankStep } from './cluster-frame';
-import { evalDiscWarpZ, smoothstep01, type GalaxyStructureContext } from './galaxy-field';
+import { smoothstep01, type GalaxyStructureContext } from './galaxy-field';
 import { SplatBufferWriter } from './writer';
+import type { NearRequest } from './near-groups-worker';
 
-export const NEAR_CAP = 32768;
+export const NEAR_CAP = 65536;
 /** Reach, kpc; it fades out over the last quarter. Faintest point, r magnitude. Mean dust of the plane, mag/kpc. */
 const REACH = 2, LIMIT = 11, DUST = 1.2;
 /** Most of one group's light a single star may have (as in cluster-frame.ts). */
@@ -110,57 +114,52 @@ export function memberPlace(seed: number, id: number, j: number, sigmaPc: number
 
 interface Group { id: number; x: number; y: number; z: number; sigma: number; light: number; logAge: number; stars: number; raw: Float64Array; records: Float32Array; t: number; left: number; done: boolean; lf: ReturnType<typeof clusterLuminosityFunction> }
 
-export class NearGroups {
-  private readonly light: [number, number] = [0, 0];
-  private readonly reach: number = 0;
-  readonly keep = keep();
-  private near: Group[] = [];
+/** What a list is made from: the group rows of young-stars.ts, their light (1e6 Lsun) and the scene's scale. */
+export interface NearInput { rows: Float32Array; stars: Float32Array; light: [number, number]; seed: number; kpcPerUnit: number; reach: number; real: boolean }
+
+export function nearInput(ctx?: GalaxyStructureContext): NearInput | undefined {
+  const t = ctx?.gas?.tables;
+  if (!ctx?.young || !ctx.youngStars || !t || ctx.params.scaffoldOnly) return undefined;
+  const rate = t.mH2 / t.depletion / 1e6, { births } = historyOf(ctx.params);
+  return { rows: ctx.young, stars: ctx.youngStars, light: [rate * births[0] * GROUP_LIGHT[0], rate * births[1] * GROUP_LIGHT[1]],
+    seed: ctx.params.seed, kpcPerUnit: ctx.gas!.kpcPerUnit, reach: REACH / ctx.gas!.kpcPerUnit, real: !!ctx.params.solarNeighbourhood };
+}
+
+/** The stars themselves. Groups that stay in reach keep those already drawn. */
+export class NearStars {
+  near: Group[] = [];
   private held = new Map<number, Group>();
   private centre?: [number, number, number];
-  private out = new Float32Array(0);
-  private view = '';
-  private count = 0;
-  /** Light (1e6 Lsun) of this view's stars that real ones stand in for. */
-  owned = 0;
   private readonly writer = new SplatBufferWriter(1);
+  /** Light (1e6 Lsun) of the last list's stars that real ones stand in for, and of those there was no room for. */
+  owned = 0; lost = 0;
 
-  constructor(private ctx?: GalaxyStructureContext) {
-    const t = ctx?.gas?.tables;
-    if (!ctx?.young || !ctx.youngAges || !t || ctx.params.scaffoldOnly) return;
-    const rate = t.mH2 / t.depletion / 1e6, { births } = historyOf(ctx.params);
-    this.light = [rate * births[0] * GROUP_LIGHT[0], rate * births[1] * GROUP_LIGHT[1]];
-    this.reach = REACH / ctx.gas!.kpcPerUnit;
-  }
-
-  /** 1 / reach in scene units; 0 where no group is near. */
-  get inverseReach() { return this.near.length ? 1 / this.reach : 0; }
+  constructor(private readonly n: NearInput) {}
 
   private select(eye: readonly number[]) {
-    const { young, youngAges } = this.ctx!, thick = this.ctx!.params.thick, seed = this.ctx!.params.seed;
+    const { rows, stars, light, reach } = this.n;
     const moved = this.centre ? Math.hypot(...this.centre.map((c, i) => c - eye[i]!)) : Infinity;
-    if (moved < .05 * this.reach) return;
+    if (moved < .05 * reach) return;
     this.centre = [eye[0]!, eye[1]!, eye[2]!];
-    const far = 1.05 * this.reach, held = new Map<number, Group>();
-    if (Math.abs(eye[2]!) < far) for (let i = 0, o = 0; o < young!.length; i++, o += 5) {
-      const x = young![o]! - eye[0]!, y = young![o + 1]! - eye[1]!;
+    const far = 1.05 * reach, held = new Map<number, Group>();
+    if (Math.abs(eye[2]!) < 2 * far) for (let i = 0, o = 0; o < rows.length; i++, o += 5) {
+      const x = rows[o]! - eye[0]!, y = rows[o + 1]! - eye[1]!;
       if (x * x + y * y > far * far) continue;
       let g = this.held.get(i);
       if (!g) {
-        // The young layer's own height (stellar-field.wgsl disc_density: sech^2 of .25).
-        const u = randF32(seed, STREAM_PHOTO_KNOTS, i, 90), r = Math.hypot(young![o]!, young![o + 1]!);
-        const z = evalDiscWarpZ(this.ctx!, r, Math.atan2(young![o + 1]!, young![o]!)) + .25 * Math.max(.01, thick) * Math.atanh(Math.max(-.999, Math.min(.999, 2 * u - 1)));
-        const light = young![o + 3]! * this.light[0] + young![o + 4]! * this.light[1];
-        g = { id: i, x: young![o]!, y: young![o + 1]!, z, sigma: young![o + 2]!, light, logAge: youngAges![i]!, stars: 0, raw: new Float64Array(8), records: new Float32Array(8 * STRIDE), t: 0, left: ONE_STAR * light, done: false, lf: clusterLuminosityFunction(light, youngAges![i]!) };
+        const l = rows[o + 3]! * light[0] + rows[o + 4]! * light[1], logAge = stars[2 * i]!;
+        g = { id: i, x: rows[o]!, y: rows[o + 1]!, z: stars[2 * i + 1]!, sigma: rows[o + 2]!, light: l, logAge, stars: 0, raw: new Float64Array(8), records: new Float32Array(8 * STRIDE), t: 0, left: ONE_STAR * l, done: false, lf: clusterLuminosityFunction(l, logAge) };
       }
       held.set(i, g);
     }
     this.held = held;
-    this.near = [...held.values()];
+    // Nearest first: were there ever no room, the farthest go without.
+    this.near = [...held.values()].sort((a, b) => Math.hypot(a.x - eye[0]!, a.y - eye[1]!) - Math.hypot(b.x - eye[0]!, b.y - eye[1]!));
   }
 
   /** Draw the group's next star. Ranks run from the brightest down. */
   private next(g: Group) {
-    const seed = this.ctx!.params.seed, id = 60000 + g.id, j = g.stars;
+    const seed = this.n.seed, id = 60000 + g.id, j = g.stars;
     g.t += memberRankStep(seed, id, j);
     const raw = Math.min(g.lf.luminosity(g.t), g.left);
     if (!(raw > 1e-9)) { g.done = true; return 0; }
@@ -170,7 +169,7 @@ export class NearGroups {
       a.set(g.raw); b.set(g.records); g.raw = a; g.records = b;
     }
     const at: [number, number, number] = [0, 0, 0], w = this.writer;
-    memberPlace(seed, id, j, g.sigma * 1000 * this.ctx!.gas!.kpcPerUnit, 10 ** (g.logAge - 6), at);
+    memberPlace(seed, id, j, g.sigma * 1000 * this.n.kpcPerUnit, 10 ** (g.logAge - 6), at);
     w.count = 0;
     w.emit({ x: g.x + g.sigma * at[0], y: g.y + g.sigma * at[1], z: g.z + .7 * g.sigma * at[2], sx: 1e-4, sy: 1e-4, sz: 1e-4,
       qx: 0, qy: 0, qz: 0, qw: 1, lum1e6Lsun: raw, u0: g.logAge, u1: 0, tauV0: 0, microDetail: 0, dustOrNeb: 0, clsId: 1,
@@ -181,56 +180,135 @@ export class NearGroups {
     return raw;
   }
 
-  /** The points of this view, as catalogue records. */
-  project(camera: CameraState): Float32Array {
-    if (!this.reach) return this.out;
-    const view = cameraViewKey(camera);
-    if (view === this.view) return this.out.subarray(0, this.count * STRIDE);
-    this.view = view;
-    const eye = cameraEye(camera), rot = cameraRotationMatrix(camera), focal = cameraFocalPx(camera);
+  /** The points of the whole sky from `eye`, as catalogue records, into `out` if it is large enough. */
+  list(eye: readonly number[], out?: Float32Array<ArrayBuffer>): { records: Float32Array<ArrayBuffer>; count: number } {
     this.select(eye);
-    this.count = this.owned = 0;
-    if (this.near.length && !this.out.length) this.out = new Float32Array(NEAR_CAP * STRIDE);
-    const wx = (camera.width / 2 + 12) / focal, wy = (camera.height / 2 + 12) / focal;
-    const kpc = this.ctx!.gas!.kpcPerUnit, real = !!this.ctx!.params.solarNeighbourhood;
+    const { kpcPerUnit: kpc, reach, real } = this.n;
+    let records = out?.length ? out : new Float32Array(16384 * STRIDE), count = 0;
     // Copied as words: packed fields need not be valid floats.
-    const to = new Uint32Array(this.out.buffer);
+    let to = new Uint32Array(records.buffer);
+    this.owned = this.lost = 0;
     for (const g of this.near) {
-      const x = g.x - eye[0], y = g.y - eye[1], z = g.z - eye[2], d = Math.hypot(x, y, z), size = 4 * g.sigma;
-      if (d - size > this.reach) continue;
-      const depth = -(rot[6]! * x + rot[7]! * y + rot[8]! * z);
-      if (depth < -size) continue;
-      const reachX = size * 1.5 + (Math.max(0, depth) + size) * wx, reachY = size * 1.5 + (Math.max(0, depth) + size) * wy;
-      if (Math.abs(rot[0]! * x + rot[1]! * y + rot[2]! * z) > reachX || Math.abs(rot[3]! * x + rot[4]! * y + rot[5]! * z) > reachY) continue;
+      const d = Math.hypot(g.x - eye[0]!, g.y - eye[1]!, g.z - eye[2]!), size = 4 * g.sigma;
+      if (d - size > reach) continue;
       let from = new Uint32Array(g.records.buffer);
       const nearest = faintest(Math.max(0, d - size) * kpc);
-      for (let j = 0; this.count < NEAR_CAP; j++) {
+      for (let j = 0; ; j++) {
         if (j === g.stars && (g.done || !this.next(g))) break;
         const raw = g.raw[j]!;
         if (from.buffer !== g.records.buffer) from = new Uint32Array(g.records.buffer);
         if (raw <= nearest) break;
-        const o = j * STRIDE, r = g.records, sx = r[o]! - eye[0], sy = r[o + 1]! - eye[1], sz = r[o + 2]! - eye[2];
-        const front = -(rot[6]! * sx + rot[7]! * sy + rot[8]! * sz);
-        if (Math.abs(rot[0]! * sx + rot[1]! * sy + rot[2]! * sz) > front * wx || Math.abs(rot[3]! * sx + rot[4]! * sy + rot[5]! * sz) > front * wy) continue;
+        const o = j * STRIDE, r = g.records, sx = r[o]! - eye[0]!, sy = r[o + 1]! - eye[1]!, sz = r[o + 2]! - eye[2]!;
         const own = Math.sqrt(sx * sx + sy * sy + sz * sz);
-        const light = raw * smoothstep01(1, 2, raw / faintest(own * kpc)) * inReach(own / this.reach);
+        const light = raw * smoothstep01(1, 2, raw / faintest(own * kpc)) * inReach(own / reach);
         if (!(light > 1e-9)) continue;
         if (real && ownedByCatalogue(r[o]!, r[o + 1]!, r[o + 2]!, raw, kpc)) { this.owned += light; continue; }
-        const at = this.count++ * STRIDE;
+        if (count === NEAR_CAP) { this.lost += light; continue; }
+        const at = count++ * STRIDE;
+        if (at === records.length) {
+          const more = new Float32Array(2 * at);
+          more.set(records); records = more; to = new Uint32Array(more.buffer);
+        }
         for (let w = 0; w < STRIDE; w++) to[at + w] = from[o + w]!;
-        this.out[at + Word.log_amp] = light < 1e-8 ? Math.log(light) : Math.log(Math.expm1(light));
+        records[at + Word.log_amp] = light < 1e-8 ? Math.log(light) : Math.log(Math.expm1(light));
       }
     }
-    return this.out.subarray(0, this.count * STRIDE);
+    return { records, count };
+  }
+}
+
+/** The renderer's side: asks for lists and keeps the last one on the GPU. */
+export class NearGroups {
+  readonly keep = keep();
+  private readonly input?: NearInput;
+  private worker?: Worker;
+  private here?: NearStars;
+  private asked?: number[];
+  private spare?: Float32Array<ArrayBuffer>;
+  private fresh?: { records: Float32Array<ArrayBuffer>; count: number; eye: number[] };
+  private shown?: { count: number; eye: number[] };
+  private buffer?: GPUBuffer;
+  private slot = -1;
+  private on?: { device: GPUDevice; target: GPUBuffer };
+
+  constructor(ctx?: GalaxyStructureContext) { this.input = nearInput(ctx); }
+
+  /** 1 / reach in scene units while the stars stand in for the glow; 0 while they do not. */
+  get inverseReach() { return this.shown?.count ? 1 / this.input!.reach : 0; }
+  /** A list for the present place is still to come. */
+  pending = false;
+
+  /** Ask for the list seen from `eye`, or make it now if the frame may not wait. */
+  update(eye: readonly number[], now: boolean) {
+    const n = this.input;
+    if (!n) return;
+    const from = (e?: number[]) => e ? Math.hypot(e[0]! - eye[0]!, e[1]! - eye[1]!, e[2]! - eye[2]!) / n.reach : Infinity;
+    if (this.fresh) { this.shown = { count: this.fresh.count, eye: this.fresh.eye }; this.slot = -1; }
+    // A star's light changes by less than its own distance's change: a thousandth of the reach is too little to see.
+    const stale = from(this.shown?.eye) > 1e-3;
+    this.pending = stale;
+    if (stale && !this.asked) {
+      if (now || !this.start()) this.take({ ...(this.here ??= new NearStars(n)).list(eye), eye: [...eye] });
+      else {
+        const request: NearRequest = { eye: this.asked = [...eye], out: this.spare };
+        this.worker!.postMessage(request, this.spare ? [this.spare.buffer] : []);
+        this.spare = undefined;
+      }
+    }
+    // After a jump the old list belongs to another place: glow alone until the new one is there.
+    if (from(this.shown?.eye) > .1) this.shown = undefined;
   }
 
-  /** Append this view's points to the frame's stars from slot `start`. */
-  upload(device: GPUDevice, buffer: GPUBuffer, start: number, weights: Float32Array, camera: CameraState): number {
-    const records = this.project(camera), n = records.length / STRIDE;
-    if (n) {
-      weights.fill(1, start, start + n);
-      device.queue.writeBuffer(buffer, start * STRIDE * 4, records.buffer as ArrayBuffer, records.byteOffset, records.byteLength);
+  private take(list: NonNullable<NearGroups['fresh']>) {
+    this.fresh = list; this.shown = { count: list.count, eye: list.eye }; this.slot = -1; this.pending = false;
+  }
+
+  private start(): boolean {
+    if (this.worker) return true;
+    if (typeof Worker === 'undefined' || this.here) return false;
+    try {
+      const worker = this.worker = new Worker(new URL('./near-groups-worker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = ({ data }: MessageEvent<{ records: Float32Array<ArrayBuffer>; count: number }>) => {
+        if (this.fresh) this.spare = this.fresh.records;
+        this.fresh = { ...data, eye: this.asked! };
+        this.asked = undefined;
+      };
+      worker.onerror = worker.onmessageerror = (e: Event) => { e.preventDefault(); this.stop(); this.here = new NearStars(this.input!); };
+      worker.postMessage(this.input);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Put the stars into the frame's list from slot `start`. */
+  upload(device: GPUDevice, target: GPUBuffer, start: number, weights: Float32Array): number {
+    const n = this.shown?.count ?? 0, bytes = STRIDE * 4;
+    if (!n) return 0;
+    const fresh = this.fresh;
+    if (this.on?.target !== target) this.slot = -1;
+    if (this.on && this.on.device !== device) {
+      this.buffer = undefined;
+      if (!fresh) { this.shown = undefined; return 0; }  // a new device: ask again
+    }
+    this.on = { device, target };
+    if (fresh) {
+      if (!this.buffer || this.buffer.size < n * bytes) {
+        this.buffer?.destroy();
+        this.buffer = device.createBuffer({ label: 'near stars', size: Math.min(NEAR_CAP, Math.ceil(n * 1.25)) * bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+      }
+      device.queue.writeBuffer(this.buffer, 0, fresh.records.buffer, 0, n * bytes);
+      this.spare = fresh.records;
+      this.fresh = undefined;
+    }
+    weights.fill(1, start, start + n);
+    if (this.slot !== start) {
+      const encoder = device.createCommandEncoder();
+      encoder.copyBufferToBuffer(this.buffer!, 0, target, start * bytes, n * bytes);
+      device.queue.submit([encoder.finish()]);
+      this.slot = start;
     }
     return n;
   }
+
+  stop() { this.worker?.terminate(); this.worker = undefined; this.asked = undefined; }
+  destroy() { this.stop(); this.buffer?.destroy(); this.buffer = undefined; }
 }

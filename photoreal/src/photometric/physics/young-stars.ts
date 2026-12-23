@@ -23,7 +23,9 @@
 import { gathered, molecularSite, random } from './gas/clouds';
 import { KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from './galaxy-model';
 import { MYR_PER_KPC_PER_KMS } from './units';
-import { evalSpiralKinematics, type GalaxyStructureContext } from '../subsystems/galaxy-field';
+import { randF32 } from '../../rosse-core/rng';
+import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
+import { evalDiscWarpZ, evalSpiralKinematics, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { birthFactor } from '../subsystems/star-clusters';
 
 export const GROUP_MIN = 1e3, GROUP_MAX = 1e5;
@@ -46,14 +48,14 @@ export const GROUP_LIGHT = (() => {
   return out;
 })();
 
-/** `rows`: x, y, sigma (scene units) and the shares of the knots' and of the skirt's light (each adds to 1); `ages`: log10 yr of each row. */
-export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; ages: Float32Array } | undefined {
+/** `rows`: x, y, sigma (scene units) and the shares of the knots' and of the skirt's light (each adds to 1); `stars`: log10 yr and height (scene units) of each row. */
+export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; stars: Float32Array } | undefined {
   const gas = ctx.gas;
   if (!gas?.tables) return undefined;
   const seed = ctx.params.seed >>> 0, k = gas.kpcPerUnit;
   const formed = gas.tables.mH2 / gas.tables.depletion * YOUNG_LIFE * 1e6;
   const mean = GROUP_MIN * Math.log(GROUP_MAX / GROUP_MIN) / (1 - GROUP_MIN / GROUP_MAX);
-  const n = Math.min(MOST, Math.ceil(formed / mean)), rows: number[] = [], ages: number[] = [], total = [0, 0];
+  const n = Math.min(MOST, Math.ceil(formed / mean)), rows: number[] = [], stars: number[] = [], total = [0, 0];
   const normal = (id: number, j: number) => Math.sqrt(-2 * Math.log(Math.max(1e-9, random(seed, id, j)))) * Math.cos(2 * Math.PI * random(seed, id, j + 1));
   let site = { r: 0, phi: 0 };
   // The kinematics' clock runs in steps of 20 Myr; without a rotation table its rates are per step already.
@@ -85,10 +87,12 @@ export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; 
       const r = Math.abs(r0 + dr), phi = phase - ctx.winding * ahead / Math.max(r0, .02);
       const x = r * Math.cos(phi), y = r * Math.sin(phi), l = light * birthFactor(ctx, r0, x, y);
       rows.push(x, y, size, old ? 0 : l, old ? l : 0);
-      ages.push(6 + Math.log10(Math.max(1, age)));
+      // The young layer's own height (stellar-field.wgsl disc_density: sech^2 of .25).
+      const u = 2 * randF32(seed, STREAM_PHOTO_KNOTS, stars.length / 2, 90) - 1;
+      stars.push(6 + Math.log10(Math.max(1, age)), evalDiscWarpZ(ctx, r, phi) + .25 * Math.max(.01, ctx.params.thick) * Math.atanh(Math.max(-.999, Math.min(.999, u))));
       total[old ? 1 : 0]! += l;
     }
   }
   for (let i = 0; i < rows.length; i += 5) { rows[i + 3]! /= total[0]! || 1; rows[i + 4]! /= total[1]! || 1; }
-  return { rows: Float32Array.from(rows), ages: Float32Array.from(ages) };
+  return { rows: Float32Array.from(rows), stars: Float32Array.from(stars) };
 }

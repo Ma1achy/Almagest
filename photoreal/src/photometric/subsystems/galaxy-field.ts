@@ -187,7 +187,7 @@ export interface GalaxyStructureContext {
   /** Where the young stars of a gas disc are (physics/young-stars.ts). */
   young?: Float32Array;
   /** log10 age (yr) of each of its rows. */
-  youngAges?: Float32Array;
+  youngStars?: Float32Array;
 }
 
 export function tierBudgets(

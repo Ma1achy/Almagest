@@ -67,7 +67,7 @@ import tilePrefixScatterWgsl from '../shaders/photometric/tile-prefix-scatter.wg
 import tileRadiativeRasterWgsl from '../shaders/photometric/tile-radiative-raster.wgsl?raw';
 import tileSortWgsl from '../shaders/photometric/tile-sort.wgsl?raw';
 import defaultsRaw from './procedural_defaults.json';
-import {
+import { cameraEye,
   cameraAhead,
   cameraFocalPx,
   cameraViewKey,
@@ -662,6 +662,7 @@ export class RenderResources {
   /** Wait until all submitted WebGPU command buffers have finished executing. */
   /** The dust march is still adding frames to its running mean (the display keeps drawing until it holds). */
   get dustAccumulating(): boolean {
+    if (this.nearGroups.pending) return true;
     return this.dustVolume.accumulating;
   }
 
@@ -764,6 +765,7 @@ export class RenderResources {
     this.previewFilm?.destroy();
     for (const worker of this.workers) worker.stop();
     this.builder?.terminate();
+    this.nearGroups.destroy();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
     this.hierarchy.clearCache();
     this.device = null;
@@ -1534,7 +1536,8 @@ export class RenderResources {
 
     // Points of the near young groups come before the march's uniforms: it leaves their light out.
     const points = !!this.currentData && !fixture && !(obs.presentMode === 1 && obs.shaderDebugMode);
-    if (points) this.nearGroups.project(camera);
+    if (points) this.nearGroups.update(cameraEye(camera), !this.deferOptics);
+    else this.nearGroups.pending = false;
     this.dustVolume.near = this.nearGroups.keep;
     this.dustVolume.nearReach = points ? this.nearGroups.inverseReach : 0;
     if (fixture) {
@@ -1626,7 +1629,7 @@ export class RenderResources {
       activeSlots += stars.count;
     }
     if (this.dustVolume.nearReach) {
-      const n = this.nearGroups.upload(this.device, this.splatsBuf!, activeSlots, this.lodWeightsCpu, camera);
+      const n = this.nearGroups.upload(this.device, this.splatsBuf!, activeSlots, this.lodWeightsCpu);
       if (n) this.device.queue.writeBuffer(this.lodWeightsBuf!, activeSlots * 4, this.lodWeightsCpu.buffer, activeSlots * 4, n * 4);
       activeSlots += n;
     }
@@ -2107,6 +2110,7 @@ export class RenderResources {
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
     // One galaxy in its own frame: its young groups are drawn themselves.
     const own = USE_GAS_FIELD && !!data.structureCtx.young && (data.galaxies?.length ?? 1) === 1;
+    this.nearGroups.destroy();
     this.nearGroups = new NearGroups(own ? data.structureCtx : undefined);
     this.clusters = new ClusterFrame(data.splats, data.structureCtx, own);
     const totalSlots = macroAndLodSlots + baseCount + this.currentDynamicCap + this.clusters.members.capacity;
@@ -2847,7 +2851,7 @@ export class RenderResources {
       hasTimestampQuery: this.hasTimestampQuery,
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
-      dustAccumulating: this.dustVolume.accumulating,
+      dustAccumulating: this.dustAccumulating,
       detectorOnly: Boolean(idle),
     };
     this.opticalView = view;

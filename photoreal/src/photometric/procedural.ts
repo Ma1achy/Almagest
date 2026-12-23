@@ -472,7 +472,7 @@ export function generateGalaxySplats(
     }, capture);
     const young = youngGroups(ctx);
     ctx.young = young?.rows;
-    ctx.youngAges = young?.ages;
+    ctx.youngStars = young?.stars;
   }
 
   if (early) {
