@@ -5,7 +5,7 @@
 @group(1) @binding(26) var t_sum: texture_3d<f32>;
 
 // Layers of fine cells (hii-sum.ts, GRID[2] * STORED).
-const HS_DEEP: u32 = 108u;
+const HS_DEEP: u32 = 432u;
 struct SumKnot { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, ok: bool }
 struct SumCell { slot: u32, lo: vec3f, edge: f32 }
 var<private> hs_on: bool = false;

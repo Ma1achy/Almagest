@@ -21,7 +21,7 @@ const JOIN_PX = 36, LEAVE_PX = 26;
 const A_FRAME = 24, FADE_S = 0.3, MOST = 40;
 /** Fine texels a side with the apron, half-size ones (four slabs), staging bytes. */
 const STORED = 18, HALF = 10, HALF_DEEP = 4 * HALF, ROW = 256, FINE_BYTES = ROW * STORED * STORED, BRICK_BYTES = FINE_BYTES + ROW * HALF * HALF_DEEP;
-export const SUM_SLOTS = 768;
+export const SUM_SLOTS = 3072;
 const GRID = [16, 8, SUM_SLOTS / 128] as const, SIDE = [GRID[0] * STORED, GRID[1] * STORED] as const;
 const GRID2 = [Math.floor(SIDE[0] / HALF), Math.floor(SIDE[1] / HALF)] as const, DEEP = GRID[2] * STORED;
 const SIZE = [...SIDE, DEEP + HALF_DEEP * Math.ceil(SUM_SLOTS / (GRID2[0] * GRID2[1]))] as const;
@@ -39,7 +39,7 @@ interface Brick { slot: number; key: string; regions: SumRegion[] }
 type Bricks = Map<number, Brick>;
 
 /** Nodes that hold the sum for `set`, with what reaches each. Breadth first over the scene's tree. */
-export function sumNodes(tree: VtTree, set: readonly SumRegion[], cells: (r: SumRegion) => number, maxLevel = 16): Map<number, SumRegion[]> {
+export function sumNodes(tree: VtTree, set: readonly SumRegion[], cells: (r: SumRegion) => number, pixel: (centre: V3, system: number) => number = () => 0, maxLevel = 16): Map<number, SumRegion[]> {
   const out = new Map<number, SumRegion[]>();
   tree.roots.forEach(({ first, dims }, system) => {
     const own = set.filter(r => r.system === system);
@@ -58,6 +58,8 @@ export function sumNodes(tree: VtTree, set: readonly SumRegion[], cells: (r: Sum
         return lit || giant;
       });
       if (!here.length) return;
+      // No finer than three pixels from here.
+      need = Math.max(need, 3 * Math.max(0, pixel(lo.map(x => x + 0.5 * edge) as V3, system)));
       if (voxel <= need || tree.level(n) >= maxLevel) { out.set(n, here.sort((a, b) => b.light - a.light).slice(0, MOST)); return; }
       const c = tree.splitSum(n);
       for (let o = 0; o < 8; o++) visit(c + o, here);
@@ -115,10 +117,10 @@ export class VtSum {
     return { set, near, key: set.map(x => `${x.r.row}.${x.r.map}${near.has(x.r.row) ? 'n' : ''}`).sort().join() };
   }
 
-  private plan(tree: VtTree, { set, near }: ReturnType<VtSum['wanted']>) {
+  private plan(tree: VtTree, pixel: (centre: V3, system: number) => number, { set, near }: ReturnType<VtSum['wanted']>) {
     // Whole regions only, widest on screen first, until the slots are spent; the old set keeps its own until the hand-over.
     for (;;) {
-      const nodes = sumNodes(tree, set.map(x => x.r), r => near.has(r.row) ? SUM_CELLS_NEAR : SUM_CELLS), next: Bricks = new Map();
+      const nodes = sumNodes(tree, set.map(x => x.r), r => near.has(r.row) ? SUM_CELLS_NEAR : SUM_CELLS, pixel), next: Bricks = new Map();
       let fresh = 0;
       for (const [n, list] of nodes) {
         const key = list.map(r => `${r.row}.${r.map}`).join(), same = this.now.get(n);
@@ -148,7 +150,7 @@ export class VtSum {
    * `px`: a region's mean front in pixels from here. Words are set on the CPU tree; the host uploads them after this.
    * True when what the march draws has changed.
    */
-  encode(enc: GPUCommandEncoder, group: GPUBindGroup, tree: VtTree, tables: GPUBuffer, regions: readonly SumRegion[], px: (r: SumRegion) => number, timeMs: number): boolean {
+  encode(enc: GPUCommandEncoder, group: GPUBindGroup, tree: VtTree, tables: GPUBuffer, regions: readonly SumRegion[], pixel: (centre: V3, system: number) => number, px: (r: SumRegion) => number, timeMs: number): boolean {
     const maps = new Map(regions.map(r => [r.row, r.map]));
     // A map that changed under a set in the making starts it over.
     if (this.next && this.fade === 0 && this.coming.some(r => maps.get(r.row) !== r.map)) this.drop();
@@ -156,7 +158,7 @@ export class VtSum {
       const want = this.wanted(regions, px);
       if (want.key === this.planned) return false;
       this.planned = want.key;
-      const p = this.plan(tree, want);
+      const p = this.plan(tree, pixel, want);
       if (!p.fresh && p.next.size === this.now.size && p.set.length === this.set.length) return false;
       this.next = p.next; this.coming = p.set; this.fade = 0; this.queue = [];
       for (const [n, b] of p.next) if (b.slot < 0) { b.slot = this.free.pop()!; this.queue.push([n, b]); }

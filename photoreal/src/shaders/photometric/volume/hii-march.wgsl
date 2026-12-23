@@ -281,6 +281,10 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
   o.dust = o.dust * stored.keep + stored.dust * o.keep;
   o.keep *= stored.keep;
   // TEMP-DEBUG
+  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) {
+    for (var i = 0u; i < hii_n; i++) { if (hii_at[i].held && tb <= hii_at[i].t1) { atomicAdd(&vt_stats.content_miss, 1u); } }
+    if (hs_on && ta < hs_t.y && tb > hs_t.x) { atomicAdd(&vt_stats.overlap_drop, 1u); }
+  }
   let dbg = vt_frame.pix.w;
   if (dbg == 1.0) { o.sca = l_zero(); }
   if (dbg == 2.0) { o.add = l_zero(); }

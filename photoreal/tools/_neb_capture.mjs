@@ -59,13 +59,14 @@ try {
     for (const view of job.shots ? job.views ?? [null] : []) {
       const pose = view?.camera ?? await page.evaluate(() => structuredClone(window.__galaxySession.state().camera));
       for (const shot of job.shots) {
-        await page.evaluate(([x, c]) => { const s = window.__galaxySession; globalThis.__nebLines = x.lines ?? 0; globalThis.__hsDbg = x.dbg ?? 0; if (x.survey) s.setInstrument({ surveyPreset: x.survey }); if (x.obs) s.setInstrument({ obs: x.obs }); s.setCamera(c); }, [shot, pose]);
+        await page.evaluate(([x, c]) => { const s = window.__galaxySession; globalThis.__nebLines = x.lines ?? 0; globalThis.__hsDbg = x.dbg ?? 0; if (x.survey) s.setInstrument({ surveyPreset: x.survey }); if (x.obs) s.setInstrument({ obs: x.obs }); s.const e = structuredClone(c); e.flyPos[0] += 1e-6 * (1 + (x.dbg ?? 0)); s.setCamera(e); }, [shot, pose]);
         await page.waitForTimeout(1500);
         await page.waitForFunction(() => window.__galaxySession.telemetry()?.dustAccumulating === false, null, { timeout: 60000, polling: 250 }).catch(() => console.log(job.id, 'still accumulating'));
         await page.waitForTimeout(800);
         await page.screenshot({ path: join(out, (view?.id ?? job.id) + '-' + shot.id + '.png'), timeout: 900000 });
       }
     }
+    if (job.count) { await page.evaluate(() => globalThis.__vtCount()); const c = await page.evaluate(async () => { const S = window.__galaxySession, c = structuredClone(S.state().camera); for (let k = 0; k < 6; k++) { const d = structuredClone(c); d.flyPos[0] += 2e-6 * (k + 1); S.setCamera(d); await new Promise(r => setTimeout(r, 400)); } return globalThis.__vtHost.readStats(); }); const [reg, sto, sp, sa] = c.raw; console.log('COUNT', job.id, 'spans', sp, 'samples/span', (sa / sp).toFixed(2), 'region reads/span', (reg / sp).toFixed(2), 'stored reads/span', (sto / sp).toFixed(2), 'caps', c.stepCaps, JSON.stringify(await page.evaluate(() => globalThis.__vtStats.sum))); }
     if (job.shots) { console.log(job.id, 'done', JSON.stringify(await page.evaluate(() => globalThis.__vtStats))); await page.close(); continue; }
     if (job.time) { const v = await page.evaluate(async ([n, wig]) => { const o = [], S = window.__galaxySession, c = structuredClone(S.state().camera); for (let i = 0; i < n; i++) { for (let k = 0; k < 4; k++) { const d = structuredClone(c); d.flyPos[0] += wig * (1 + (4 * i + k) % 7); S.setCamera(d); await new Promise(r => setTimeout(r, 120)); } o.push(window.__galaxySession.telemetry()?.gpuPasses?.subpasses?.dustVolumeMs ?? 0); } return o.filter(x => x > 0); }, [job.time, job.wiggle ?? 1e-5]); v.sort((a, b) => a - b); console.log('TIME', job.id, 'median', v[v.length >> 1]?.toFixed(1), 'n', v.length, 'min', v[0]?.toFixed(1), 'max', v[v.length - 1]?.toFixed(1), 'different', new Set(v).size); await page.close(); continue; }
     await page.screenshot({ path: join(out, job.id + '.png'), timeout: 900000 });

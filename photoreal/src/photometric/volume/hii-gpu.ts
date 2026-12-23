@@ -30,7 +30,7 @@ const JOB_BYTES = 256;
 
 /** near: share of all leaked photons that the thin gas takes within reach of their own regions; reach: how far that is, pc, their mean (lightReach). */
 export interface HiiScene { nearLight: number; near: number; reach: number; regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
-interface Region { c: HiiCluster; cloud: BirthCloud; stars: number; core: number; kept: number; system: number; /** Height of the disc's midplane there. */ plane: number; rMax: number; spread: number; radius: number; pc: number; slot: Slot | null; /** Changes with its map. */ map: number; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number; crafted: boolean }
+interface Region { c: HiiCluster; cloud: BirthCloud; stars: number; core: number; kept: number; system: number; /** Height of the disc's midplane there. */ plane: number; rMax: number; spread: number; radius: number; pc: number; slot: Slot | null; /** Mean and farthest front of map `known`, pc. */ front?: number; far?: number; known?: number; /** Changes with its map. */ map: number; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number; crafted: boolean }
 interface Slot { x: number; y: number; n: number; region: Region | null }
 
 
@@ -212,6 +212,7 @@ export class VtHii {
     this.allocate();
     jobs.forEach((r, i) => this.build(enc, group, tables, r, i, rowAt(r)));
     this.built += jobs.length;
+    this.measure(tables);
     (globalThis as any).__hiiRows = async () => { // TEMP-DEBUG
       const d = this.device, n = sc.regions.length * VT_HII_ROWS * 16, b = d.createBuffer({ size: n, usage: 9 }), e = d.createCommandEncoder();
       e.copyBufferToBuffer(tables, sc.firstRow * 16, b, 0, n); d.queue.submit([e.finish()]); await b.mapAsync(1);
@@ -275,12 +276,29 @@ export class VtHii {
 
   private maps = 0;
   /** The regions as the stored sum wants them (hii-sum.ts); map 0: not to be stored. */
+  /** Fronts as built (row 0 of each region): the mean the maps found can be four times the law's. */
+  private measure(tables: GPUBuffer) {
+    const sc = this.scene!, d = this.device, n = sc.regions.length * VT_HII_ROWS * 16, on = new Map(sc.regions.map(r => [r, r.map]));
+    const b = d.createBuffer({ size: n, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), e = d.createCommandEncoder();
+    // After this frame's work, which makes the maps.
+    void d.queue.onSubmittedWorkDone().then(() => {
+      e.copyBufferToBuffer(tables, sc.firstRow * 16, b, 0, n); d.queue.submit([e.finish()]);
+      return b.mapAsync(GPUMapMode.READ);
+    }).then(() => {
+      const f = new Float32Array(b.getMappedRange());
+      sc.regions.forEach((r, i) => { if (r.slot && on.get(r) === r.map) { r.front = f[4 * VT_HII_ROWS * i]!; r.far = f[4 * VT_HII_ROWS * i + 3]!; r.known = r.map; } });
+      this.measured = true; b.destroy();
+    }, () => b.destroy());
+  }
+  /** Set when fronts have come back since the last look. */
+  measured = false;
+
   sumRegions(): SumRegion[] {
     const sc = this.scene;
     return sc ? sc.regions.map((r, i) => {
-      const front = meanFront(r.c), giant = r.c.cloudGas ? r.cloud.wide : 0;
-      return { row: sc.firstRow + VT_HII_ROWS * i, centre: r.c.centre, pc: r.pc, system: r.system, front, lit: Math.min(2.9 * front, 1.1 * r.rMax),
-        own: Math.hypot(...r.cloud.at) + 3.5 * r.cloud.sigma, giantAt: r.cloud.giantAt, giant, giantScale: r.c.cloudPc, light: r.c.q, map: r.slot && !r.craft ? r.map : 0 };
+      const front = r.known === r.map && r.front ? r.front : meanFront(r.c), giant = r.c.cloudGas ? r.cloud.wide : 0;
+      return { row: sc.firstRow + VT_HII_ROWS * i, centre: r.c.centre, pc: r.pc, system: r.system, front, lit: 1.35 * Math.min(2.6 * front, r.far ?? r.rMax),
+        own: Math.hypot(...r.cloud.at) + 3.5 * r.cloud.sigma, giantAt: r.cloud.giantAt, giant, giantScale: r.c.cloudPc, light: r.c.q, map: r.slot && !r.craft && r.known === r.map ? r.map : 0 };
     }) : [];
   }
 

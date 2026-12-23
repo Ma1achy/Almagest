@@ -396,7 +396,7 @@ export class VtHost {
     const sc = this.scene;
     const f = new Uint32Array(12), ff = new Float32Array(f.buffer);
     ff[4] = pix; ff[5] = 1e-7;
-    f[8] = 1; f[9] = this.frameIndex; f[10] = sc?.tree.roots.length ?? 0; f[11] = flagsCount ? 0x80000000 : 0;
+    f[8] = 1; f[9] = this.frameIndex; f[10] = sc?.tree.roots.length ?? 0; f[11] = flagsCount || (globalThis as { __vtCounting?: boolean }).__vtCounting ? 0x80000000 : 0;
     this.device.queue.writeBuffer(this.frame, 0, f);
     if (!sc) { (globalThis as { __vtReady?: boolean }).__vtReady = this.settled; return; }
     const frame = ++this.frameIndex;
@@ -411,8 +411,9 @@ export class VtHost {
     const at = sc.tree.systems.map(m => [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
     const maps = this.hii.encode(enc, this.bindGroup()!, this.tables, at, pix);
     this.fills += maps;
-    if (maps) this.sumRegions = this.hii.sumRegions();
+    if (this.hii.measured) { this.hii.measured = false; this.sumRegions = this.hii.sumRegions(); }
     if (this.sum.encode(enc, this.bindGroup()!, sc.tree, this.tables, (globalThis as { __noSum?: boolean }).__noSum ? [] : this.sumRegions, // TEMP-DEBUG switch
+      (centre, system) => pix * Math.hypot(...at[system]!.map((x, a) => x - centre[a]!)),
       r => r.front / r.pc / Math.max(pix * Math.hypot(...at[r.system]!.map((x, a) => x - r.centre[a]!)), 1e-12), performance.now())) this.fills++;
     this.upload(sc);
     ff[6] = this.sum.fade; ff[7] = (globalThis as { __hsDbg?: number }).__hsDbg ?? 0; (globalThis as { __vtStats?: unknown }).__vtStats = this.poolStats(); // TEMP-DEBUG
@@ -529,7 +530,7 @@ export class VtHost {
   }
 
   /** Telemetry: the GPU counters (content misses, overlap drops, spans, samples). */
-  async readStats(): Promise<{ contentMiss: number; overlapDrop: number; stepCaps: number; spans: number; samples: number; cpuMissed: number }> {
+  async readStats(): Promise<{ raw: number[]; contentMiss: number; overlapDrop: number; stepCaps: number; spans: number; samples: number; cpuMissed: number }> {
     const rb = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const e = this.device.createCommandEncoder();
     e.copyBufferToBuffer(this.stats, 0, rb, 0, 16);
@@ -538,8 +539,10 @@ export class VtHost {
     const s = new Uint32Array(rb.getMappedRange().slice(0));
     rb.destroy();
     // The march adds 0x10000 to word 1 per ray that hit its step cap (hang guard telemetry).
-    return { contentMiss: s[0]!, overlapDrop: s[1]! & 0xffff, stepCaps: s[1]! >>> 16, spans: s[2]!, samples: s[3]!, cpuMissed: this.missed };
+    return { raw: [...s], contentMiss: s[0]!, overlapDrop: s[1]! & 0xffff, stepCaps: s[1]! >>> 16, spans: s[2]!, samples: s[3]!, cpuMissed: this.missed };
   }
+  /** TEMP-DEBUG */
+  debug = Object.assign(globalThis, { __vtHost: this, __vtCount: async () => { this.resetStats(); (globalThis as { __vtCounting?: boolean }).__vtCounting = true; return this.readStats(); } });
   resetStats() { this.device.queue.writeBuffer(this.stats, 0, new Uint32Array(4)); if (this.scene) this.scene.res.missed = 0; }
 
   /**
