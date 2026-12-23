@@ -633,22 +633,56 @@ the 64-bin mesh, the clouds and the young stars, so they stay together:
   336 + 36 (R - 8.15) pc, the scatter of Milky Way masers about their arms
   (Reid+2019, measured). 95 pc of it at the Sun is the thickness of the lane
   (assumed), which the molecular and the cold atomic front share.
-- **Patches.** A lognormal field with periods 8, 4, 2 and 1 kpc, wound by the
-  strain of one epicycle (derived), with a power slope between the LMC's and
-  M31's (measured). Every ring keeps its mass, so the radial profiles do not move.
+- **Patches.** Ridged noise with periods 8, 4, 2 and 1 kpc (none longer than the
+  orbit round the centre), wound by the strain of one epicycle (derived), with a
+  power slope between the LMC's and M31's (measured). Every ring keeps its mass, so the radial profiles do not move.
 - Within 0.8 kpc of the Sun both fade out: that dust is measured.
 
-| Face-on dust column, 4 to 12 kpc | before | now | measured |
+| Face-on dust column, now | 3-7 kpc | 7-12 kpc | measured |
 |---|---|---|---|
-| slope of the power, 0.15-1.5 kpc | 1.55 | 2.23 | LMC 2.18, M31 2.46, M33 1.11 |
-| slope, 0.4-10 kpc | 1.91 | 2.05 | same, single laws |
-| spread at 167 pc, ring means removed | 0.18 dex | 0.26 dex | M31 0.26 (160 um), 0.20 (A_V) |
-| 16-84 % width at 167 pc | 0.60 dex | 0.68 dex | LMC 0.68, M31 0.58, M33 0.48 |
+| spread at 167 pc, ring means removed | 0.28 dex | 0.28 dex | M31 0.26 (160 um), 0.20 (A_V) |
+| spread below 167 pc | 0.13 dex | 0.10 dex | LMC 0.19 |
+| slope of the power, 0.15-1.5 kpc | 2.38 | 2.30 | LMC 2.18, M31 2.46, M33 1.11 |
 
-Sources: Koch+2020 (1912.09459), Utomo+2019, Berkhuijsen & Fletcher 2015. The
-spread of the patches (0.40 in ln for atomic, 0.65 for molecular gas) is
-**fitted** to the third and fourth rows; the slope is not fitted. M33 is flatter
-than any setting here gives.
+Before this section's work the slope was 1.55 and the spread 0.18 dex, over 4 to
+12 kpc. Sources: Koch+2020 (1912.09459), Utomo+2019, Berkhuijsen & Fletcher
+2015. The strength of the patches was **set** by looking at the spread; the
+slopes are results. M33 is flatter than any setting here gives.
+
+**The gas turns against its winding.** Trailing arms run outwards in the
+direction of `winding`, so the disc turns the other way. The arm's wake, the
+winding of patches and holes, and the frame of the map had the opposite sign:
+gas was drawn upstream of its arm and patches as leading arms, which made the
+disc a net of round cells. Stars, clusters, H II regions, the bar's flow and the
+shear of the small dust pattern already had the right sign.
+
+**Feathers** (`gas/feathers.ts`). A lump in the arm keeps the gas's speed along
+the arm and sheds gas that then circles at its own radius. The curve it draws
+leaves the arm at right angles and trails with the shear (Kim & Ostriker 2002),
+so there is no free angle. Spacing 0.36 + 0.073 R kpc (Mandowara+2022, table 4
+without held-out galaxies). Reach (0.3 to 0.95 of the gap, at most 3 kpc),
+contrast (0.8 to 3.2) and thickness (100 pc at the Sun) are assumed. They cost
+the march nothing: they are in the map.
+
+**Atomic or molecular.** Each ring keeps its measured H2 and HI. Inside a ring
+H2/HI goes as (column / shielding column)^1.3; the index is Gnedin & Draine
+2014 (1406.4129, eq. 9: 1.26 at the Sun's ultraviolet, 1.35 at ten times it),
+the column is solved per ring. The relation was fitted at 0.5 kpc and coarser;
+its use on 0.1 kpc cells is assumed. A denser cell also holds more of its H2 in
+clouds. Below a map cell both phases still share one pattern.
+
+**Largest eddies** are 3.7 times the molecular layer's rms height (350 pc at the
+Sun, assumed to hold elsewhere), so the thin inner disc has finer grain, without
+an edge.
+
+**Bars.** Two lanes on the bar's leading sides follow the ridge of the bar's flow
+and turn through a quarter circle into the nuclear ring (150 pc in the Milky
+Way, measured). They hold half the ring's cold gas in 70 pc (1 sigma): assumed,
+as linear orbits cannot shock. Only the Milky Way has a measured lack of gas
+between ring and bar end; other barred galaxies still keep an exponential disc there.
+
+**Height.** The small pattern is read at the height above the warped midplane
+(`dust_point`), so a change of warp carries the structure with the disc.
 
 The map's rows are stored in a frame wound half as much as the arms. In the old
 frame the height of the plane at the Sun read 48 pc off after interpolation; now
