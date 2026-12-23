@@ -525,9 +525,10 @@ export class DustVolume {
     }).catch(() => { /* keep the flat field */ });
   }
 
-  /** Resolves once the tree's current scene is built (its gas maps), so the next frame marches it. */
+  /** Resolves once the tree's current scene is built (its gas maps, and the maps of the nebulae in view), so the next frame marches it. */
   async whenBuilt(): Promise<void> {
     await this.vt?.whenBuilt();
+    await this.vt?.whenMapped(this.eye, 2 / Math.max(this.obsNow?.[49] ?? 1000, 1e-6));
   }
 
   /** The scene the tree is built for (asynchronous; the march reads the previous one until it is ready). */

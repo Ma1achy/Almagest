@@ -168,6 +168,10 @@ export class VtPn {
     for (const s of pnSlots()) this.slots.push({ ...s, id: -1, system: 0, map: null, asked: 0 });
   }
   get pending() { return this.waiting.size; }
+  private heard: (() => void)[] = [];
+  /** Resolves when the worker next answers. */
+  arrived(): Promise<void> { return new Promise(r => { this.heard.push(r); }); }
+  private tell() { this.onMap?.(); for (const f of this.heard.splice(0)) f(); }
 
   setScene(galaxies: (PnGalaxy | null)[], firstRow: number) {
     this.galaxies = galaxies; this.firstRow = firstRow; this.eyes = []; this.choice = galaxies.map(() => null); this.rowOf = galaxies.map(() => new Map()); this.waiting.clear();
@@ -262,12 +266,12 @@ export class VtPn {
     this.worker = new Worker(new URL('./pn-worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (e: MessageEvent<PnTexels & { job: number }>) => {
       const t = e.data, s = this.waiting.get(t.job);
-      if (!s) return;
+      if (!s) { this.tell(); return; }
       this.waiting.delete(t.job);
       this.device.queue.writeTexture({ texture: this.atlas, origin: [s.x, s.y, 0] }, t.texels, { bytesPerRow: 8 * (t.n + 2), rowsPerImage: t.n + 2 }, [t.n + 2, t.n + 2, t.m]);
-      s.map = t; this.link(tables, s); this.built++; this.onMap?.();
+      s.map = t; this.link(tables, s); this.built++; this.tell();
     };
-    this.worker.onerror = e => { console.error('planetary nebula worker failed', e.message); for (const s of this.waiting.values()) s.map = null; this.waiting.clear(); this.onMap?.(); };
+    this.worker.onerror = e => { console.error('planetary nebula worker failed', e.message); for (const s of this.waiting.values()) s.map = null; this.waiting.clear(); this.tell(); };
     return this.worker;
   }
   destroy() { this.worker?.terminate(); this.atlas.destroy(); }

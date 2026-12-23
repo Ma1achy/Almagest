@@ -12,12 +12,14 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? 
 try {
   const page = await browser.newPage({ viewport: { width: 256, height: 256 } }); page.setDefaultTimeout(1800000);
   // Software start-up takes longer than the page allows a graphics card.
-  await page.addInitScript(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms === 15000 ? 9e5 : ms, ...a); });
+  await page.addInitScript(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms === 15000 ? 9e5 : ms, ...a);
+    // The page's own frames would take the time of the captures: they stop once the session stands.
+    const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => window.__still ? 1 : raf(f); });
   page.on('console', m => { if (m.type() === 'error' || /error|invalid/i.test(m.text())) console.log('PAGE', m.text().slice(0, 600)); }); page.on('pageerror', e => console.log('PAGE', String(e)));
   let scenario = '';
   for (const v of views) {
     const from = Date.now();
-    if (v.scenario !== scenario) { scenario = v.scenario; await page.goto(`${site.url}headless.html?scenario=${scenario}`); await page.waitForFunction(() => window.__galaxySession); }
+    if (v.scenario !== scenario) { scenario = v.scenario; await page.goto(`${site.url}headless.html?scenario=${scenario}`); await page.waitForFunction(() => window.__galaxySession && (window.__still = true), null, { polling: 50 }); }
     const r = await page.evaluate(async v => {
       const s = window.__galaxySession;
       if (v.params) s.setScene({ params: v.params });

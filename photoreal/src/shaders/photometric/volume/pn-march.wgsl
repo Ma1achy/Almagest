@@ -11,8 +11,8 @@
 //   and three rows a globule: place (outer radii), radius of its head; axis its tail lies along, its length; light, stretch, bend, seed
 @group(1) @binding(24) var t_pn: texture_3d<f32>;
 @group(1) @binding(25) var t_stir: texture_3d<f32>;
-const PN_STEP: f32 = 0.03;
-const PN_STEPS: f32 = 40.0;
+const PN_STEP: f32 = 0.04;
+const PN_STEPS: f32 = 32.0;
 // Inner over outer radius of the plain shell.
 const PN_INNER: f32 = 0.62;
 const PN_CELLS: u32 = 40u;
@@ -61,11 +61,13 @@ fn pn_globule(e0: vec3f, v: vec3f, s: f32, tail: vec4f, look: vec4f, px: f32) ->
   let lit = -dot(tail.xyz, v);
   // Light of its near and far skin where they face the star; the far one shines through the dust inside.
   let side = -x / look.y * across;
-  let near = max(side - depth * lit * -1.0, 0.0);
+  let near = max(side + depth * lit, 0.0);
   let far = max(side - depth * lit, 0.0);
   let edge = 1.0 - smoothstep(1.0 - 0.7 * min(soft, 1.0) - 0.12, 1.0 + 0.7 * min(soft, 1.0) + 0.12, rho);
   let glow = exp(-3.0 * max(rho - 1.0, 0.0)) * smoothstep(0.6, -1.0, u.x) * 0.12;
-  let head = (near + 0.35 * far) / (depth + 0.45) * edge * (0.65 + 1.1 * max(0.5 + bay, 0.0)) + glow;
+  // Brightest where it faces the star squarely, dark behind.
+  let front = near + 0.35 * far;
+  let head = 1.6 * front * front / (depth + 0.40) * edge * (0.55 + 1.3 * max(0.5 + bay, 0.0)) + glow;
   // The tail thins and fades outward, in shreds.
   var wake = 0.0;
   if (x > -0.5 && tail.w > 0.0) {
@@ -139,26 +141,22 @@ fn pn_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f, dl
     // Never so long that a step passes over the part that holds the light (g.y: its rms radius).
     let n = clamp(ceil(chord / max(min(1.5 * px, 0.4 * g.y / g.x), PN_STEP)), 4.0, PN_STEPS);
     let dt = (t1 - t0) / n;
-    // Eddies too fine for the map (texels of 3.5 / n): they push its gas about and gather it into clumps, twice over.
+    // Eddies too fine for the map (texels of 3.5 / n) push its gas about, and gather it into thin sheets that are threads
+    // where they are seen edge-on. One read of the stirring tile a lit place does both: the push of one place serves the next.
     let size = 6.0 / map.z;
-    let eddy = 1.0 - smoothstep(0.1, 0.4, px / size);
-    let fine = 1.0 - smoothstep(0.1, 0.4, px / (0.22 * size));
+    let show_eddy = 1.0 - smoothstep(0.05, 0.25, px / size);
     let phase = fract(f32(row) * vec3f(0.6180339, 0.7548777, 0.5698403));
+    var push = vec3f(0.0);
     for (var i = 0.0; i < n; i += 1.0) {
-      var p = (oc + (t0 + (i + ray.jitter) * dt) * dl) / R;
-      var clump = 1.0;
-      if (eddy > 0.0) {
-        let w = pn_stir(p / (12.0 * size) + phase);
-        p += (0.12 * size * eddy) * w.xyz;
-        clump = exp(eddy * (0.55 * w.w - 0.15));
+      let p = (oc + (t0 + (i + ray.jitter) * dt) * dl) / R;
+      var e = pn_light(map, p + push);
+      if (show_eddy > 0.0 && e.x + e.y + e.z > 0.02) {
+        let w = pn_stir(p.zxy / (6.5 * size) + phase);
+        push = (0.16 * size * show_eddy) * w.yzx;
+        // Mean 1 over the tile.
+        e *= mix(1.0, 0.45 + 1.96 * exp(-w.w * w.w / 0.18), show_eddy);
       }
-      let e = pn_light(map, p);
-      if (fine > 0.0 && e.x + e.y + e.z > 0.02) {
-        // Thin sheets between the eddies: seen edge-on they are the fine threads (mean 1).
-        let w = pn_stir(p.zxy / (3.4 * size) + phase).w;
-        clump *= mix(1.0, 0.45 + 1.96 * exp(-w * w / 0.18), fine);
-      }
-      sum += clump * e;
+      sum += e;
     }
     sum *= dt * speed / (R * R * R);
   } else {

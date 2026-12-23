@@ -91,8 +91,8 @@ describe('one nebula', () => {
     expect(pnTexels(3, 16, 12).texels.length).toBe(4 * 18 * 18 * 12);
   });
 
-  it('never needs more than 40 steps', () => {
-    expect(pnSteps(2, 1, 1e-9)).toBe(40);
+  it('never needs more than 32 steps', () => {
+    expect(pnSteps(2, 1, 1e-9)).toBe(32);
     expect(pnSteps(2, 1, 0.1)).toBe(14);
     expect(pnSteps(0.01, 1, 1e-9)).toBe(4);
   });

@@ -427,17 +427,7 @@ export class VtHost {
       const local=eyes.map(e=>({...e,eye:[0,1,2].map(j=>m[j]!*e.eye[0]+m[j+4]!*e.eye[1]+m[j+8]!*e.eye[2]+m[j+12]!) as V3}));
       return sc.res.select(i,c,local,{frame,lightLevel:sc.content.length>1?0:VT_LIGHT_LEVEL});
     });
-    const local = sc.tree.systems.map(m => [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
-    const at = new Float32Array(4 * (VT_FRAME_ROWS - VT_EYE_ROW));
-    at.set([...eye, 1]);
-    local.slice(0, 4).forEach((e, i) => { at.set(e, 4 + 8 * i); at.set(fineCentre(e)[0]!, 8 + 8 * i); });
-    this.tableRows.set(at, 4 * VT_EYE_ROW);
-    this.device.queue.writeBuffer(this.tables, 16 * VT_EYE_ROW, at);
-    const nebulae = this.pn.choose(this.tables, local);
-    if (nebulae) { sc.prims = sc.fixed.map((p, i) => [...p, ...nebulae[i]!]); sc.primsAt = -1; this.fills++; }
-    this.pn.maps(this.tables, local, pix);
-    this.upload(sc);
-    this.fills += this.shells.encode(enc, this.bindGroup()!, this.tables, local, pix);
+    this.objects(enc, sc, eye, pix);
     const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;
     sc.pendingLight.push(...jobs.filter(j => j.kind === 2));
@@ -470,6 +460,31 @@ export class VtHost {
       sc.pendingLight = [];
     }
     (globalThis as { __vtReady?: boolean }).__vtReady = this.settled;
+  }
+
+  /** Remnants, bubbles and planetary nebulae for this eye: their prims, rows and maps, and the tree's new nodes and prims. */
+  private objects(enc: GPUCommandEncoder, sc: VtScene, eye: V3, pix: number) {
+    const local = sc.tree.systems.map(m => [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
+    const at = new Float32Array(4 * (VT_FRAME_ROWS - VT_EYE_ROW));
+    at.set([...eye, 1]);
+    local.slice(0, 4).forEach((e, i) => { at.set(e, 4 + 8 * i); at.set(fineCentre(e)[0]!, 8 + 8 * i); });
+    this.tableRows.set(at, 4 * VT_EYE_ROW);
+    this.device.queue.writeBuffer(this.tables, 16 * VT_EYE_ROW, at);
+    const nebulae = this.pn.choose(this.tables, local);
+    if (nebulae) { sc.prims = sc.fixed.map((p, i) => [...p, ...nebulae[i]!]); sc.primsAt = -1; this.fills++; }
+    this.pn.maps(this.tables, local, pix);
+    this.upload(sc);
+    this.fills += this.shells.encode(enc, this.bindGroup()!, this.tables, local, pix);
+  }
+  /** Every map this view asks for, built now: a capture does not wait for the next frames to bring them. */
+  async whenMapped(eye: V3, pix: number): Promise<void> {
+    for (let k = 0; k < 64 && this.scene; k++) {
+      const enc = this.device.createCommandEncoder({ label: 'vt maps' });
+      this.objects(enc, this.scene, eye, pix);
+      this.device.queue.submit([enc.finish()]);
+      if (!this.shells.waiting && !this.pn.pending) return;
+      if (this.pn.pending) await this.pn.arrived();
+    }
   }
 
   private upload(sc: VtScene) {

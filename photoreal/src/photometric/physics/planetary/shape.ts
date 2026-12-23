@@ -303,5 +303,5 @@ export function globules(N: Nebula): { list: Globule[]; share: number } {
   }
   for (const g of list) g.light /= all;
   // As much as their faces take of the star's light, and little enough to leave the nebula its own.
-  return { list, share: min(0.12, 1.5 * list.reduce((t, g) => t + (g.size / Math.hypot(...g.at)) ** 2 / 4, 0)) };
+  return { list, share: min(0.12, 4 * list.reduce((t, g) => t + (g.size / Math.hypot(...g.at)) ** 2 / 4, 0)) };
 }
