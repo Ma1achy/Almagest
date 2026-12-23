@@ -7,14 +7,14 @@ import { defaultCamera } from '../../src/rosse-core/camera';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
 import { unpackLight } from '../../src/photometric/gpu/packed-light';
 import { BodyPass } from '../../src/photometric/body/pass';
-import { cameraFocalPx, cameraPlace, flyBy, mat3ToQuat, ride, type CameraState } from '../../src/rosse-core/camera';
-import { convert, convertVector } from '../../src/rosse-core/frames';
+import { cameraFocalPx, cameraPlace, type CameraState } from '../../src/rosse-core/camera';
+import { convert } from '../../src/rosse-core/frames';
 import { groundView } from '../../src/photometric/body/ground';
 import { viewAxes } from '../../src/photometric/body/frame';
 import { resolveWgslModule } from '../../src/photometric/gpu/wgsl-modules';
 import groundWgsl from '../../src/shaders/photometric/body/ground.wgsl?raw';
 import { flightFrames } from '../../src/photometric/scene/frames';
-import { place, poses, sphere } from './poses';
+import { cross, flight, place, poses, sphere, turn, unit } from './poses';
 
 /** Every sphere from everywhere, and closely where a source rises or a cover meets it. */
 function points(scene: BodyScene, um: V3) {
@@ -203,13 +203,7 @@ export async function compareFlight(legs = 900, periodS = 3600, fps = 60) {
   device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
   const scene = twoSuns(), world = sphere(scene, 'world'), R = world.radiusM, k = MILKY_WAY_KPC_PER_UNIT, N = 32, id = `${scene.frame.id}/world`;
   world.spin = { pole: [0, 0.4, 0.917], periodS };
-  const now = (i: number) => { scene.timeS = i / fps; return flightFrames(k, systemFrames(scene)); };
-  const unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
-  const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const up = unit([0.6, -0.7, 0.39]), east = unit(cross([0, 0, 1], up)), mark = up.map(x => x * R) as V3;
-  // Height by equal steps of its logarithm, slow at both ends; the camera hangs a little to the side of the mark.
-  const height = (i: number) => { const u = 1 - Math.abs(i / legs - 1), s = u * u * (3 - 2 * u); return 10 ** (-2 + 10 * s); };
-  const planned = (i: number): V3 => { const h = height(i), p = unit(up.map((x, j) => x + east[j]! * Math.min(h, R) / R) as V3); return p.map(x => x * (R + h)) as V3; };
+  const up = unit([0.6, -0.7, 0.39]), mark = up.map(x => x * R) as V3, path = flight(scene, k, up, legs, fps), planned = path.planned;
   const pass = new BodyPass(device);
   pass.scene = scene;
   pass.size(N, N);
@@ -230,30 +224,15 @@ struct Ask { ground: Ground, mark: vec3f, focal: f32 }
   const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: probe, entryPoint: 'main' } });
   const size = (1 + N * N) * 16, ask = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const found = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }), back = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-  let frames = now(0);
-  const ground = () => frames.solid!.find(s => s.frame.id === id)!.ground;
-  const cam = Object.assign(defaultCamera(N, N), place(scene, k, convert({ frame: ground(), cell: [0, 0, 0], offset: planned(0) }, scene.frame).offset, [1, 0, 0], [0, 0, 1], 2 * Math.atan(N / 1890 * Math.tan(Math.PI / 6)) * 180 / Math.PI)) as CameraState;
-  // Start exactly: the pose above went through the system's metres.
-  const start = { frame: ground(), cell: [0, 0, 0] as V3, offset: planned(0) };
-  cam.flyPos = [...convert(start, frames.scene).offset] as V3;
-  cam.place = { at: start, flyPos: [...cam.flyPos] };
+  const cam = Object.assign(defaultCamera(N, N), { mode: 'fly', fovYDeg: 2 * Math.atan(N / 1890 * Math.tan(Math.PI / 6)) * 180 / Math.PI }) as CameraState;
   const rows: { i: number; h: number; drawn: number; read: number; frame: string; origin: string; dx: number; dy: number; off: number }[] = [];
   for (let i = 0; i <= 2 * legs; i++) {
-    if (i) {
-      // The camera is carried by the frame it is in, then flies the rest of the way to where it is wanted.
-      const from = convert({ frame: ground(), cell: [0, 0, 0], offset: planned(i - 1) }, cameraPlace(cam, frames).frame).offset;
-      const home = cameraPlace(cam, frames).frame.id;
-      frames = now(i);
-      ride(cam, frames);
-      const f = cameraPlace(cam, frames).frame, to = convert({ frame: ground(), cell: [0, 0, 0], offset: planned(i) }, f).offset;
-      if (f.id !== home) throw Error('riding changed the frame');
-      flyBy(cam, convertVector(to.map((x, j) => x - from[j]!) as V3, f, frames.scene), frames);
-    }
-    const G = ground(), eye = convert(cameraPlace(cam, frames), G).offset, focal = cameraFocalPx(cam);
+    path.fly(cam, i);
+    const frames = path.frames(), G = path.ground(), eye = convert(cameraPlace(cam, frames), G).offset, focal = cameraFocalPx(cam);
     // Look beside the mark, by an angle that drifts: it crosses pixels.
     const to = unit(mark.map((x, j) => x - eye[j]!) as V3), side = unit(cross(to, up)), a = 6 / focal * Math.sin(i / 37);
     const fore = unit(to.map((x, j) => x + a * side[j]!) as V3), top = cross(side, fore), axes = [cross(fore, top), top, fore.map(x => -x) as V3];
-    cam.flyQuat = mat3ToQuat(axes.flatMap(v => { const w = convertVector(v, G, frames.scene); return w.map(x => x / Math.hypot(...w)); }));
+    turn(cam, axes, G, frames);
     pass.write(cam, frames, 1, 1, { channels: [0.63, 0.53, 0.45].map(x => [[x, 1]]), z: 0 });
     const g = groundView(cam, frames, id), data = new Float32Array(16);
     data.set(g.view); data.set([...mark.map((x, j) => x - g.origin[j]!), focal], 12);
@@ -283,7 +262,7 @@ struct Ask { ground: Ground, mark: vec3f, focal: f32 }
     rows.push({ i, h: Math.hypot(...eye) - R, drawn: Math.hypot(dx, dy), read, frame: cameraPlace(cam, frames).frame.id, origin: g.origin.join(), dx, dy,
       off: Math.hypot(...eye.map((x, j) => x - planned(i)[j]!)) / Math.hypot(...eye.map((x, j) => x - mark[j]!)) * focal });
   }
-  const end = convert(cameraPlace(cam, frames), ground()).offset;
+  const end = convert(cameraPlace(cam, path.frames()), path.ground()).offset;
   pass.destroy(); device.destroy();
   const decades = Array.from({ length: 10 }, (_, d) => rows.filter(r => Math.min(9, Math.max(0, Math.floor(Math.log10(r.h) + 2 + 1e-9))) === d)).map((r, d) => ({ from: `1e${d - 2} m`, frames: r.length,
     drawnPx: Math.max(...r.map(x => x.drawn)), readPx: Math.max(...r.map(x => x.read)) }));

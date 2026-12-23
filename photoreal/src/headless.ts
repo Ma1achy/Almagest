@@ -34,6 +34,8 @@ export interface HeadlessSessionApi {
   setCamera: (patch: Partial<CameraState>) => void;
   /** Put a star system in the scene (photometric/body/scene.ts), or take it out. */
   setBodies: (scene: BodyScene | null) => void;
+  /** Keep the exposure the meter chose for the picture shown, for comparisons: [seconds, f-number]. */
+  holdExposure: () => Promise<[number, number]>;
   readback: (options?: LinearReadbackOptions) => Promise<EncodedReadback>;
   state: () => SessionState;
   telemetry: () => RendererSession['telemetry'];
@@ -77,6 +79,11 @@ async function boot(): Promise<void> {
     },
     setCamera: (patch) => session.setCamera(patch),
     setBodies: (scene) => session.setBodies(scene),
+    holdExposure: async () => {
+      const [exposureTimeSec, fNumber, , iso, stackCount] = await session.renderer.readExposurePlan();
+      session.setObs({ exposureProgram: 'M', exposureTimeSec, iso, stackCount: Math.max(1, Math.round(stackCount)) });
+      return [exposureTimeSec, fNumber];
+    },
     readback: async (options) => encodeReadback(await session.readback(options)),
     state: () => ({ params: session.params, camera: session.camera, obs: session.obs }),
     telemetry: () => session.telemetry,

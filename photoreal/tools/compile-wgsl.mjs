@@ -71,7 +71,7 @@ try {
   // Inside the disc, close to young clusters: the front maps and everything else that waits for a built scene.
   states.splice(1, 0, { built: true, camera: {mode: 'fly', flyPos: [0.4177, 0.4589, 0.0017], flyQuat: [-0.2448, -0.5183, 0.741, -0.3499], flyBankRad: 0, fovYDeg: 50, flyVel: [0, 0, 0], nearClip: 1e-05} });
   // Near a planet under two suns: the layer in front of the galaxy.
-  states.splice(2, 0, { system: 'near', camera: { nearClip: undefined } });
+  states.splice(2, 0, { system: 'near' }, { system: 'suns', obs: { cameraPreset: 'human_eye' } }, { obs: { cameraPreset: undefined } });
   const NEEDED = ['body trace', 'layer front', 'dust march', 'hii-build', 'vt-fill (light)', 'look'];
   let last = -1;
   await page.waitForFunction(() => { const all = [...globalThis.__wgsl.keys()].join('\n'); return /fn ks_/.test(all) && /fn hb_march/.test(all); }, null, { timeout: 240000, polling: 500 }).catch(() => console.error('The dust march or the nebula build never asked for its shader.'));
