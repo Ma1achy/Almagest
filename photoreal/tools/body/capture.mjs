@@ -1,9 +1,9 @@
 // The star system in the live renderer, through the headless session:
 //   node tools/body/capture.mjs OUTPUT_DIR jobs.json
-// A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch},
+// A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch}, hour? (of the scene), query? (of the page's address),
 //   budget? (the suns' light into and out of the telescope pass, and how it falls off outside a disc),
 //   stops? longer or shorter than the exposure the meter chose; then? obs set after it is held (the picture shown first sets it),
-//   film? {legs, fps, up, ahead, below, meterAt, from, to, still, lossless, measure}: frames `from` to `to` of the flight of tests/body/poses.ts, as they would be seen at `fps`.
+//   film? {legs, fps, up, ahead, below, meterAt, from, to, still, settle, lossless, measure}: frames `from` to `to` of the flight of tests/body/poses.ts, as they would be seen at `fps`.
 //   Exposure and display levels follow the light, unless `meterAt` holds the exposure of one frame, or `still` the levels too. Without `up` the flight starts by day,
 //   sights? [[l, b]] with distances [pc], obs?, params?, preset?, width?, height?, hash? (keeps the linear light), png?, time?: frames, root? (another checkout, without bodies)}.
 // Prints one JSON line a job: SHA-256 of the linear light, and median GPU ms of every pass.
@@ -45,7 +45,7 @@ try {
     page.on('pageerror', (e) => console.error(job.id, e.message));
     page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) console.error(job.id, m.text().slice(0, 1500)); });
     try {
-      await page.goto(await serve(job.root ? resolve(job.root) : here) + 'headless.html', { timeout: 120000 });
+      await page.goto(await serve(job.root ? resolve(job.root) : here) + `headless.html${job.query ?? ''}`, { timeout: 120000 });
       await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
       const at = await page.evaluate(async (j) => {
         const s = window.__galaxySession;
@@ -58,6 +58,7 @@ try {
           const scene = b.twoSuns(), k = u.galaxyScale(s.state().params);
           for (const sphere of scene.spheres) Object.assign(sphere, j.spheres?.[sphere.id]);
           if (j.detailed !== undefined) scene.detailed = j.detailed;
+          if (j.hour) scene.timeS = 3600 * j.hour;
           if (j.bodies !== false) s.setBodies(scene);
           if (j.pose) s.setCamera(m.poses(scene, k)[j.pose]);
           else { const c = structuredClone(s.state().camera); m.distant(c, scene, k, ...j.far); s.setCamera(c); }
@@ -147,6 +148,7 @@ try {
         for (let i = 0; i <= to; i++) {
           const line = JSON.stringify(await page.evaluate((n) => window.__film(n), i));
           if (i < from) continue;
+          if (job.film.settle) { await ready(page); await page.waitForTimeout(300); }
           // The light itself: means of a block near each upper corner, before and after the telescope, and what the picture is shown with.
           if (job.film.measure) (row.light ??= []).push([i, ...await page.evaluate(async () => {
             const s = window.__galaxySession, out = [await s.exposure()];

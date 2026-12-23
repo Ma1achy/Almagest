@@ -20,7 +20,9 @@ import { INITIAL_SCENARIO } from '../photometric/generated/config';
 import {
   defaultCamera,
   enterFlyFromOrbit,
+  cameraViewKey,
   enterOrbitFromFly,
+  jumped,
   ride,
   stepFlyCamera,
   type CameraControlMode,
@@ -559,14 +561,22 @@ export class RendererSession {
   private lastDrawn = 0;
   private lightLeft = 0;
   private lightKey = '';
+  private lightCut = false;
+  private lightCamera?: CameraState;
 
-  /** How far this frame's exposure and display levels go towards its light: all the way at rest and after a change of instrument or scene. */
+  /**
+   * How far this frame's exposure and display levels go towards its light. All the way at rest and after a cut: a new place, instrument or
+   * scene, and as long as its content still refines unless the camera flies on.
+   */
   private lightShare(now: number, snapshot: boolean): number {
     const seconds = this.frameSeconds === undefined ? Math.min(.1, Math.max(0, now - this.lastDrawn) / 1000) : this.dirty ? this.frameSeconds : 0;
     this.lastDrawn = now;
-    const key = JSON.stringify([this.obs, this.activeScenario?.id, !!this.renderer.bodies]);
-    const cut = snapshot || key !== this.lightKey;
+    const key = JSON.stringify([this.obs, this.activeScenario?.id, !!this.renderer.bodies]), from = this.lightCamera;
+    const cut = snapshot || key !== this.lightKey || !from || jumped(from, this.camera, this.flightFrames()) ||
+      (this.lightCut && this.refining && cameraViewKey(from) === cameraViewKey(this.camera));
     this.lightKey = key;
+    this.lightCut = cut;
+    this.lightCamera = structuredClone(this.camera);
     this.lightLeft = cut || this.frameSeconds !== undefined ? 0 : this.dirty || this.refining ? LIGHT_ARRIVES : this.lightLeft - seconds;
     return cut || (this.frameSeconds === undefined && this.lightLeft <= 0) ? 1 : 1 - Math.exp(-seconds / LIGHT_SECONDS);
   }

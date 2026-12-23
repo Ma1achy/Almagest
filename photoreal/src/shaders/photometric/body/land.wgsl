@@ -212,7 +212,9 @@ fn edge_from(p: vec3f, way: vec3f, h: f32, D: f32, level: f32) -> f32 {
 // How high the ground stands towards a sun, as the sine of its angle above the level: marched, so a ridge can cut a sun's disc.
 fn land_edge(p: vec3f, h: f32, sun: vec3f, slope: vec3f, level: f32) -> f32 {
   let up = dot(sun, p);
-  if (up < -0.1 || up > 0.7) { return -1.0; }
+  // Below what the highest ground of this world can see past the round of it, a sun is gone.
+  if (up < -1.02 * sqrt(2.0 * land.top / land.radius)) { return 1.0; }
+  if (up > 0.7) { return -1.0; }
   let way = normalize(sun - p * up);
   let g = dot(slope, way);
   var top = g / sqrt(1.0 + g * g);
@@ -281,7 +283,7 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
     let edge = land_edge(p, hit.h, sun, lie.slope, hit.level);
     let l = light_at(BodyPoint(body, hit.at, edge), k);
     lit += l.light * land_law(n_view, l.dir, -d, spread);
-    let whole = l.light.y / max(l.share.y, 1e-6) * land.watts[k].x;
+    let whole = l.whole.y * land.watts[k].x;
     watts += whole * vec2f(max(dot(n_view, l.dir), 0.0) * l.share.y, max(dot(p, sun), 0.0));
   }
   let sent = lie.sent * (lit / 3.14159265 + land_around());

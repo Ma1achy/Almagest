@@ -1,7 +1,7 @@
 // Interactive navigation adapter. The persistent pose uses physical units
 // (CameraStateV2). Legacy zoom is the derived pivot-plane scale for LOD.
 import { CAMERA } from '../photometric/generated/config';
-import { at, convert, convertVector, move, sameFrame, settle, type Frame, type FramePosition } from './frames';
+import { at, convert, convertVector, move, sameFrame, separationPc, settle, type Frame, type FramePosition } from './frames';
 
 export type { CameraStateV2 } from './camera-state';
 export const CAMERA_RESPONSE_SEC = 0.085;
@@ -492,6 +492,20 @@ function clearance(cam: CameraState, frames?: FlightFrames): number {
   if (!frames?.solid?.length) return Infinity;
   const at = cameraPlace(cam, frames);
   return Math.min(...frames.solid.map(s => Math.abs(Math.hypot(...convert(at, s.frame).offset) - s.radius) * s.frame.unitPc / frames.scene.unitPc));
+}
+/**
+ * No flight leads from one camera to the next picture's: a turn of more than 30 degrees, twice the focal length, or a way longer than
+ * half of the height over the nearest ball (without one, of the distance from the middle of the scene).
+ */
+export function jumped(a: CameraState, b: CameraState, frames?: FlightFrames): boolean {
+  if (a.mode !== b.mode) return true;
+  const p = cameraRotationMatrix(a), q = cameraRotationMatrix(b), turn = p[6]! * q[6]! + p[7]! * q[7]! + p[8]! * q[8]!;
+  if (turn < Math.cos(Math.PI / 6) || Math.abs(Math.log2(cameraFocalPx(a) / cameraFocalPx(b))) > 1) return true;
+  const x = cameraEye(a), y = cameraEye(b), far = Math.hypot(...x) || Infinity;
+  if (!frames?.solid?.length) return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) > 0.5 * far;
+  // Near the ground the scene's numbers are too coarse. A frame that has moved on takes the camera along.
+  const old = cameraPlace(a, frames), from = { ...old, frame: frames.known.find(f => sameFrame(f, old.frame)) ?? old.frame };
+  return Math.hypot(...separationPc(from, cameraPlace(b, frames))) / frames.scene.unitPc > 0.5 * Math.min(clearance(a, frames), far);
 }
 /** Near a planet, heights flown a second. */
 const HEIGHTS_PER_SEC = 1.5;

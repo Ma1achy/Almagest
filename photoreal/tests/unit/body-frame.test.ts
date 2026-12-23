@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { cameraPlace, cameraRotationMatrix, defaultCamera, flyBy, ride, stepFlyCamera, type CameraState } from '../../src/rosse-core/camera';
+import { cameraPlace, cameraRotationMatrix, defaultCamera, flyBy, jumped, ride, stepFlyCamera, type CameraState } from '../../src/rosse-core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
 import { BALL_FLOATS, bodyFrame, lightAtPoint, starsFrom, type Bands, type BodyFrame } from '../../src/photometric/body/frame';
 import { AU_M, limbDarkening, radiance, systemFrames, twoSuns, type BodyScene } from '../../src/photometric/body/scene';
 import type { V3 } from '../../src/photometric/body/light';
 import { flightFrames } from '../../src/photometric/scene/frames';
 import { convertVector } from '../../src/rosse-core/frames';
-import { distant, place, poses, sphere } from '../body/poses';
+import { distant, place, poses, sphere, unit } from '../body/poses';
 
 const of = (...um: number[]): Bands => ({ channels: um.map(x => [[x, 1]]), z: 0 });
 const bands = of(0.63, 0.53, 0.45);
@@ -151,4 +151,17 @@ describe('light from a temperature', () => {
     expect(limbDarkening(5772, 0.55)).toBeCloseTo(0.67, 2);
     expect(limbDarkening(5772, 10)).toBeCloseTo(0.23, 1);
   });
+});
+
+it('tells a flight from a jump, on the ground and far out', () => {
+  const s = twoSuns(), frames = F(s), w = sphere(s, 'world'), up = unit([0.4, 0.8, 0.1]);
+  // Metres over the world, looking across it.
+  const over = (h: number, dir: V3 = up, fov = 40) => camera(place(s, K, w.position.map((x, k) => x + dir[k]! * (w.radiusM + h)) as V3, unit([-0.8, 0.4, 0]), up, fov));
+  for (const h of [10, 1e3, 1e6, 1e8]) {
+    expect(jumped(over(h), over(h), frames)).toBe(false);
+    expect(jumped(over(h), over(1.15 * h), frames)).toBe(false);
+    expect(jumped(over(h), over(3 * h), frames)).toBe(true);
+    expect(jumped(over(h), over(h, up, 100), frames)).toBe(true);
+    expect(jumped(over(h), over(h, unit([-0.4, 0.8, 0.1])), frames)).toBe(true);
+  }
 });

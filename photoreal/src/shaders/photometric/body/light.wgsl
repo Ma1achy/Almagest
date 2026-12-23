@@ -16,7 +16,7 @@ struct Ball {
 struct Source { flux: vec3f, body: u32, limb: vec3f, strips: u32 }   // flux at 1 AU
 // The row in `pairs`, the unit vector from its centre, and the sine of the height at which the ground there hides the sky (0: level ground).
 struct BodyPoint { body: u32, normal: vec3f, edge: f32 }
-struct Lit { dir: vec3f, width: f32, light: vec3f, share: vec3f }   // dir: middle of the part still seen; light on a face turned to it
+struct Lit { dir: vec3f, width: f32, light: vec3f, share: vec3f, whole: vec3f }   // dir: middle of the part still seen; light on a face turned to it; whole: with nothing in the way
 
 @group(0) @binding(1) var<storage, read> balls: array<Ball>;
 @group(0) @binding(2) var<storage, read> sources: array<Source>;
@@ -122,11 +122,11 @@ fn light_at(p: BodyPoint, src: u32) -> Lit {
   let s = to / d;
   let width = asin(min(star.w / d, 1.0));
   let up = asin(clamp(dot(p.normal, s), -1.0, 1.0)) - asin(clamp(p.edge, -1.0, 1.0));
-  if (up <= -width) { return Lit(s, width, vec3f(0.0), vec3f(0.0)); }
   let near = KM_PER_AU / d;
   let whole = S.flux * near * near;
+  if (up <= -width) { return Lit(s, width, vec3f(0.0), vec3f(0.0), whole); }
   var covers = may_cover[p.body * arrayLength(&sources) + src];
-  if (up >= width && covers == 0u) { return Lit(s, width, whole, vec3f(1.0)); }
+  if (up >= width && covers == 0u) { return Lit(s, width, whole, vec3f(1.0), whole); }
   let e1 = normalize(cross(select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), abs(s.z) < 0.9), s));
   let e2 = cross(s, e1);
   discs = 0u;
@@ -157,5 +157,5 @@ fn light_at(p: BodyPoint, src: u32) -> Lit {
   let flat_n = vec2f(dot(p.normal, e1), dot(p.normal, e2));
   let seen = disc_share(vec3f(flat_n / max(length(flat_n), 1e-12), -up / width), S.limb, S.strips);
   let share = max(seen.share - small, vec3f(0.0));
-  return Lit(normalize(s + width * (e1 * seen.mid.x + e2 * seen.mid.y)), width, whole * share, share);
+  return Lit(normalize(s + width * (e1 * seen.mid.x + e2 * seen.mid.y)), width, whole * share, share, whole);
 }

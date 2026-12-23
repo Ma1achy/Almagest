@@ -456,6 +456,9 @@ export async function compareFollow() {
     const x = 2 ** (-14 + +bin - .5) / (white ? v[6]! : v[2]! / 1.08e-4), k = Math.max(v[7]!, 1);
     return m + n / 1e6 * (white ? Math.min(Math.asinh(k * x) / Math.asinh(k), 1) : (1 - Math.exp(-1.5 * .09 * x)) ** (1 / 2.2));
   }, 0);
+  // One and a half seconds on, in pictures of a 30th and a 60th.
+  const after = async (fps: number) => { await step(sky, 1); let v: number[] = []; for (let n = 0; n < fps * 1.5; n++) v = await step(n ? {} : both, 1 - Math.exp(-1 / fps / .45)); return stops(level(v), level(await step(sky, 1))); };
+  const rates = [await after(30), await after(60)];
   const a = await step(sky, 1);
   let was = a, largest = [0, 0], frames = 0, left = 0;
   for (; frames < 400; frames++) {
@@ -467,5 +470,5 @@ export async function compareFollow() {
   }
   const d = await step({}, 1);
   device.destroy();
-  return { arrivesAtOnce: a.slice(0, 8).every((x, i) => x === a[8 + i]), exposureStops: stops(level(d), level(a)), whiteStops: stops(d[6]!, a[6]!), largestLevels: largest, frames, left, arrivesExactly: d.slice(0, 8).every((x, i) => x === d[8 + i]), rows, errors };
+  return { arrivesAtOnce: a.slice(0, 8).every((x, i) => x === a[8 + i]), exposureStops: stops(level(d), level(a)), whiteStops: stops(d[6]!, a[6]!), largestLevels: largest, frames, left, arrivesExactly: d.slice(0, 8).every((x, i) => x === d[8 + i]), rows, stopsAt30And60: rates, errors };
 }

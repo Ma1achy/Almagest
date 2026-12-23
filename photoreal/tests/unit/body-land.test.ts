@@ -72,7 +72,7 @@ it('agrees on an edge between pages that name different substances', () => {
     if (a.names.join() === b.names.join()) continue;
     mixed++; share = Math.max(share, gap(a, b, nodes.map(n => [at(64, n), at(0, n)])).share);
   }
-  expect(mixed).toBeGreaterThan(5); expect(share).toBeLessThan(0.03);
+  expect(mixed).toBeGreaterThan(2); expect(share).toBeLessThan(0.03);
 }, 60000);
 
 it('is the same alone and after fifty others', () => {

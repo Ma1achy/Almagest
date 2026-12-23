@@ -11,7 +11,7 @@ import type { V3 } from '../light';
 export interface Land { seed: number; gravity: number; oldestGyr: number }
 export interface World extends Land { radiusM: number; law: CraterLaw; low: V3; basins: Crater[] }
 export function world(land: Land, radiusM: number): World {
-  const law = { g: land.gravity, mars: true, wear: 6, dmin: 6 };
+  const law = { g: land.gravity, mars: true, wear: 3, dmin: 6 };
   return { ...land, radiusM, law, low: unit([0.25, -0.1, 0.95]), basins: basins(radiusM, exposure(land.oldestGyr), law, land.seed + 900) };
 }
 /** Bounds of the height, m: the shell in which a ray looks for the ground. */
@@ -40,14 +40,15 @@ function macro(w: World, d: V3, o: Float64Array, i: number): void {
   const s = w.seed, n = (f: number, seed: number) => noise(d[0] * f, d[1] * f, d[2] * f, s + seed);
   const low = smooth(0.03, 0.17, dot(warp(d, 2.2, 0.16, s), w.low) - 0.12);           // old highlands and young lowlands
   let h = mix(1800, -3900, low) + mix(500, 180, low) * fbm(d, 0.7, 1, 0.8, 0.02, s + 5, 0.01);
-  let age = exposure(mix(w.oldestGyr, w.oldestGyr - 0.6, low)), relief = mix(0.16, 0.02, low);
+  let age = exposure(mix(w.oldestGyr, w.oldestGyr - 0.6, low)), relief = mix(0.35, 0.05, low);
   const bulge = Math.exp(-((Math.acos(clamp(dot(d, bulgeAt), -1, 1)) / 0.62) ** 2));
   h += 5600 * bulge; age = mix(age, exposure(2.6), smooth(0.25, 0.7, bulge)); relief *= 1 - 0.8 * smooth(0.2, 0.7, bulge);
   for (const v of SHIELDS) {
     const t = Math.acos(clamp(dot(d, v.at), -1, 1)) / v.radius * (1 + 0.05 * n(20, 33));
     if (t > 1.25) continue;
-    const cone = t < 1 ? v.height * (1 - t) ** 0.85 : 0, pit = v.height * (0.13 * smooth(0.17, 0.13, t) + 0.04 * smooth(0.09, 0.07, t));
-    h += Math.min(cone, v.height * 0.86 ** 0.85) - pit; age = mix(age, exposure(0.6), smooth(1.1, 0.95, t)); relief *= smooth(0.9, 1.2, t);
+    // The foot runs out into the plain: no edge in the height.
+    const up = 0.5 * (1 - t + Math.sqrt((1 - t) ** 2 + 0.006)) * smooth(1.25, 1.05, t), cone = v.height * up ** 0.85, pit = v.height * (0.13 * smooth(0.17, 0.13, t) + 0.04 * smooth(0.09, 0.07, t));
+    h += Math.min(cone, v.height * 0.86 ** 0.85) - pit; age = mix(age, exposure(0.6), smooth(1.2 + 0.15 * n(14, 34), 0.8, t)); relief *= smooth(0.9, 1.2, t);
   }
   // One great rift, running away from the bulge along a gentle arc.
   const along = Math.atan2(dot(d, riftAhead), dot(d, bulgeAt)), off = Math.asin(clamp(dot(d, riftPole), -1, 1)) + 0.016 * n(9, 55) + 0.008 * n(23, 56);
@@ -56,7 +57,7 @@ function macro(w: World, d: V3, o: Float64Array, i: number): void {
   h -= 6800 * cut * smooth(0.3, 0.6, along); age = mix(age, exposure(0.7), cut);
   relief = Math.max(relief, 0.55 * smooth(0, 0.2, cut) * smooth(1, 0.7, cut));
   o[i] = h; o[i + M.relief] = relief; o[i + M.age] = age; o[i + M.rift] = cut; o[i + M.low] = low;
-  o[i + M.sand] = 0.9 * smooth(1.1, 2.1, 0.8 * n(9, 59) + 0.75 * n(34, 60) + 1.2 * cut);
+  o[i + M.sand] = 0.9 * smooth(0.75, 1.9, 0.6 * n(9, 59) + 0.6 * n(34, 60) + 0.4 * n(110, 61) + 0.28 * n(330, 62) + 1.2 * cut);
 }
 
 /** Catmull-Rom weights. */
