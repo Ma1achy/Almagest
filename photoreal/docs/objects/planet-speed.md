@@ -103,13 +103,22 @@ Same maps, same camera, the camera model of `planet-clouds`. "rms" is of the fin
 | Moon, mare from 24 km | 400 x 250 | 0.93 0.93 0.94 | 0.048 / 0.027 | 15.8, 37.9 | 7.2 steps |
 | Sea, fresh breeze, boat | 1600 x 900 | 1.01 1.01 1.01 | 0.043 / 0.017 | - | contrast 0.818 against 0.816 |
 | Sea, gale | 1600 x 900 | 1.08 1.09 1.08 | 0.068 / 0.038 | - | 0.496 against 0.502 |
-| Sunset glitter | 400 x 225 | 1.07 1.05 1.01 | 0.025 / 0.011 | - | - |
+| Sunset glitter | 1600 x 900 | 1.04 1.03 1.01 | 0.029 / 0.011 | - | contrast 0.958 against 0.932 |
 | Lava crust, 15 m patch | 256 x 256 | 1.0000 | median error 0.001 % | - | relief within 0.14 mm |
 
 - **Ground view.** Near cumulus differ lump by lump, on purpose. In the reference the size of the first billow slides with the kind of cloud and so its phase runs away over the planet's radius; that cannot be written in single precision. Ours keeps a fixed ladder of sizes and slides their weights. Same rule, other lumps, so the table can only compare the kind of cloud there.
 - **Gale.** Folds agree to three digits. Rows of foam along the wind lie elsewhere, as they come from a cheaper noise.
 - The moon references have one ray a pixel and hard shadow edges; ours are averaged over four frames. Most of the 1 px difference is that.
 - **Moving.** Plane view turning 0.3 degrees a frame, 24 frames, the last one beside a settled still from the same place: rms 0.008 at 1 px, 0.004 at 4 px, mean light within 0.1 %.
+
+**Settings** (400 pixels wide, detail of the full-size picture, COUNTED):
+
+| | Hurricane: reads a ray, rms 1 px | Plane: reads a ray, rms 1 px |
+|---|---|---|
+| Default: star volume 256^2 x 24, columns from 0.7 km a pixel | 48, 0.0212 | 444, 0.0248 |
+| Cheap: 192^2 x 16, columns from 0.45 km, steps 1.7 times longer | 28, 0.0223 | 317, 0.0252 |
+
+A third setting, `REFERENCE`, marches every pixel every frame with finer volumes. It exists in `planet.ts` but was used only for a field check, not compared.
 
 ## 5. Memory at 3024 x 1890 (DERIVED from the formats in the code)
 
