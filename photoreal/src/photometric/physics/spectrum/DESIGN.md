@@ -1050,7 +1050,7 @@ The frame keeps the noise bounds, the step rule, and the least and greatest opac
 Not done: the points, the telescope's bright stars and the sky behind read one V depth a pixel and dim it with the first galaxy's opacity (`obs.k_ext_flags`). They need composition galaxy by galaxy (universe plan, U4).
 
 **Redshift.** One rule at every redshift: the filter is shifted over the rest-frame spectra (.1 µm to 1 mm). The nine baked redshifts stopped at z = 4 and now serve only the frozen Python twin.
-Against FSPS's own integrals at those redshifts the shift is within .3–1.6 % for 26 filters where the filter stays redward of 1000 Å (F657N, a narrow one, 5.3 %; median under 1 %). Between them it follows the spectrum's breaks, which a straight line between z = 2 and 4 did not.
+Against FSPS's own integrals at those redshifts the shift is within .3–1.6 % for 26 filters where the filter stays redward of 1000 Å (F657N 5.3 %: the spectra have a sample every 240 Å there and the filter is 120 Å wide; to do when the spectra are next rebuilt: finer samples where narrow filters lie; median under 1 %). Between them it follows the spectrum's breaks, which a straight line between z = 2 and 4 did not.
 Blueward of 912 Å nothing is drawn; 912–1000 Å takes the spectrum's first sample.
 Not drawn: the hydrogen between the galaxies, which takes most light blueward of 1216 Å beyond z = 5 or so; the heat the microwave background gives dust (35 K at z = 12, 2.7 K here).
 
@@ -1068,7 +1068,7 @@ measured depth.
   its cells is .26-.43 of the warm layer at every height. Above the map's reach the clouds carry the model's layer.
 - **Check** (`near-clouds.test.ts`; the script's table against the map): depth to 420 pc at b = 0 .40, map .43, before
   .21. Along the plane it follows the map with r = .95; single sightlines are within a factor .6 to 2.2.
-  Polar caps: south .0387 mag against Planck's .0394; north .0278 against .0403, where the map itself holds .021.
+  Polar caps: south .0387 mag against Planck's .0394; north .0278 against .0403, where the map itself holds .021. Open: the north cap stays 31 % low.
 - **From other stars** the generated clouds do as well: 30 places in three seeds have a spread of ln depth of .60-1.07 in
   the plane (map 1.04). Only the Sun's neighbourhood had been smoothed.
 
@@ -1082,4 +1082,4 @@ one way; it is left out inside clouds. Alignment of the strands (0 none, 1 all o
 **Scattered light among clumps** (Monte Carlo, periodic kpc of disc, spread of ln density 1.3, face-on). The march sends starlight
 through the mean dust and lets the clumps scatter it to the eye. Scattered share of the light, exact / this rule /
 smooth disc: .240/.243/.265 at tau_V .5, .365/.370/.404 at 1, .471/.472/.568 at 2 (young stars); .224/.225/.242, .323/.323/.355,
-.411/.412/.463 (old stars). Clumps do scatter less than a smooth disc, and the rule has it.
+.411/.412/.463 (old stars). Clumps do scatter less than a smooth disc, and the rule has it. Checked on this model disc only, not on a whole galaxy's picture.
