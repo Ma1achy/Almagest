@@ -75,7 +75,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   // Photons that escape the mapped regions ionise the diffuse gas; the total stays with the star-formation rate.
   const diffuseOf = (age: number) => reynolds ? DIG_FRACTION : .10 + .25 * smoothstep01(1, 6, age);
   const ages = (age: number) => Math.log10(1 + 2 * Math.tanh((age - 1) / 2)) + 6;
-  const budget = { photons: 0, regions: 0, diffuse: 0 };
+  const budget = { photons: 0, regions: 0, diffuse: 0, away: 0, stay: 0 };
   for (const [i, s] of sites.entries()) {
     const share = s.weight / photons, away = diffuseOf(s.ageMyr), line = light * share * nebularFraction(rate * share, light * share, ages(s.ageMyr), s.logZ);
     // A site with one packet has nowhere to send them.
@@ -83,9 +83,13 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
     budget.photons += alone ? 0 : share * (1 - away) * (1 - unmapped);
     budget.regions += alone ? 0 : line * (1 - away) * (1 - unmapped);
     budget.diffuse += alone ? 0 : line * away;
+    budget.away += alone ? 0 : share * away;
+    budget.stay += alone ? 0 : share * (1 - away);
   }
   const inRegions = budget.photons > 0 ? Math.min(1 + .9 * budget.diffuse / budget.regions, ctx.hii!.usedQ / rate / budget.photons) : 1;
-  const inDiffuse = 1 + (1 - inRegions) * budget.regions / Math.max(budget.diffuse, 1e-30);
+  // What dust takes inside the regions lights no gas anywhere: the diffuse layer gets only what leaves them.
+  const inDiffuse = ctx.hii && budget.away > 0 ? ctx.hii.diffuseQ / rate / budget.away : 1;
+  const inSmooth = ctx.hii && budget.away > 0 ? ctx.hii.smoothUsed / rate / Math.max(budget.stay, 1e-30) : unmapped;
   function record(q: number, density: number, diffuse: boolean) {
     const line = recombination(q, density);
     ledger.photons += q;
@@ -141,7 +145,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // Escaping ionising photons carry no coeval stars into the DIG.
       const stars = parts === 1 ? 1 : dig ? 0 : parts < 4 ? compact :
         j === 2 ? cleared : (1 - cleared) * compact / (1 - tertiary);
-      const lineLight = fNeb * fraction * (dig ? inDiffuse : unmapped);
+      const lineLight = fNeb * fraction * (dig ? inDiffuse : inSmooth);
       const packetLight = lineLight + (1 - fNeb) * stars * loose;
       const kept = parts === 1 ? 1 : inRegions;
       if (!dig) ledger.mapped += lum * fNeb * fraction * (1 - unmapped) * kept;
@@ -153,7 +157,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // solution, keeping the photon allocation independent of density.
       const clump = 2 ** ((j === 1 ? -.25 : -1.25) + 3.4 * scatter);
       const density = dig ? .2 : s.density * clump;
-      record(q * (dig ? inDiffuse : unmapped + (1 - unmapped) * kept), density, dig);
+      record(q * (dig ? inDiffuse : inSmooth + (1 - unmapped) * kept), density, dig);
       // A parent represents a complex, not one Strömgren sphere.
       // Place neighbouring ionisation fronts a few diameters apart
       // along the local arm. Cap the scale at a giant complex and

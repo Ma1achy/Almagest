@@ -177,13 +177,20 @@ const hardShare = (teff: number) => {
   return n(35.1) / n(13.6);
 };
 
-/** usedQ: photons/s the mapped regions turn into lines. smoothQ: ionising light of clusters too faint for a nebula of their own. massShare: the others' share of the young stars' mass. */
-export interface HiiPopulation { clusters: HiiCluster[]; q: number; smoothQ: number; usedQ: number; mass: number; massShare: number }
+/**
+ * Share of the photons leaving the regions that the disc's thin gas turns into lines; dust in that gas takes the rest or
+ * they leave the galaxy. Set by the Milky Way's diffuse H-alpha at the Sun, 0.7 rayleigh over sin b (WHAM, Hill+2008 [M]).
+ * How much leaves follows each galaxy's own clusters, by age and brightness.
+ */
+const DIFFUSE_HELD = 0.7;
+/** usedQ: photons/s the mapped regions turn into lines. smoothQ: ionising light of clusters too faint for a nebula of their own; smoothUsed: what they turn into lines. diffuseQ: what the disc's thin gas turns into lines. massShare: the others' share of the young stars' mass. */
+export interface HiiPopulation { clusters: HiiCluster[]; q: number; smoothQ: number; smoothUsed: number; usedQ: number; diffuseQ: number; mass: number; massShare: number }
 /** Clusters bright enough for a nebula of their own. */
 export function hiiClusters(gas: AnalyticDiscGas, dust: DustFieldParams, donors: readonly ObRootDonor[]): HiiPopulation {
   const seed = gas.frame.params.seed >>> 0, clusters: HiiCluster[] = [];
   const pc = 1 / (1000 * gas.kpcPerUnit);
-  let q = 0, smoothQ = 0, born = 0;
+  let q = 0, smoothQ = 0, smoothUsed = 0, leaked = 0, born = 0;
+  const smooth = (c: { q: number; ageMyr: number }) => { smoothQ += c.q; smoothUsed += regionPhotons(c); leaked += leakedPhotons(c); };
   for (const d of donors) {
     if (d.ageMyr > 12) continue;
     born += d.birthMsun;
@@ -217,12 +224,14 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: DustFieldParams, donors:
     const size = (c: HiiCluster) => spitzer(c.q, CLOUD_N, c.ageMyr), bright = regions.filter(r => r.q >= HII_MIN_Q);
     if (bright.length) bright.reduce((a, b) => size(b) > size(a) ? b : a).cloudGas = giantGas(cloudPc)
       + bright.reduce((s, c) => s + (2 * Math.PI) ** 1.5 * c.nPeak * c.sigmaPc ** 3, 0);
-    for (const r of regions) if (r.q >= HII_MIN_Q) clusters.push(r); else smoothQ += r.q;
+    for (const r of regions) if (r.q >= HII_MIN_Q) { clusters.push(r); leaked += leakedPhotons(r); } else smooth(r);
     const rest = clusterQ(left, d.ageMyr);
-    q += drawn + rest; smoothQ += rest;
+    q += drawn + rest;
+    // Many small clusters: each as bright as the faintest region with a nebula of its own.
+    if (rest > 0) { const n = Math.max(1, rest / HII_MIN_Q), one = { q: rest / n, ageMyr: d.ageMyr }; smoothQ += rest; smoothUsed += n * regionPhotons(one); leaked += n * leakedPhotons(one); }
   }
   const mass = clusters.reduce((a, c) => a + c.massMsun, 0);
-  return { clusters, q, smoothQ, usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1) };
+  return { clusters, q, smoothQ, smoothUsed, diffuseQ: DIFFUSE_HELD * leaked, usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1) };
 }
 
 /** Rms size of a young cluster per axis, pc: they are 1-3 pc across (Portegies Zwart+2010 [M, recalled]). */
