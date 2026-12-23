@@ -22,7 +22,7 @@ const HII_RECOMB: f32 = 7.61e-7;
 // Below this radius in pixels a region is a Gaussian of the same light; the map is full at twice it.
 const HII_MIN_PX: f32 = 3.0;
 
-struct HiiKnot { r: f32, front: f32, k: f32, w: f32, used: f32, soft: f32, swept: f32, wall: f32, closed: f32 }
+struct HiiKnot { r: f32, front: f32, k: f32, w: f32, used: f32, soft: f32, swept: f32, wall: f32, closed: f32, eddy: f32 }
 struct HiiActive { row: u32, own: f32, lit: f32, pc: f32, t0: f32, t1: f32, scale: f32, oc: vec3f, dl: vec3f, show: f32, held: bool, knot: HiiKnot }
 struct HiiLight { add: Light, dust: f32, keep: f32, sca: Light }
 
@@ -47,10 +47,35 @@ fn hii_level(cell: vec4f, uv: vec2f, l: u32) -> HiiTexel {
   let p = (o + 1.0 + uv * f32(n)) / vec2f(textureDimensions(t_hii));
   return HiiTexel(textureSampleLevel(t_hii, s_vt, p, 0, 0.0), textureSampleLevel(t_hii, s_vt, p, 1, 0.0));
 }
+// Level 0 between its texels by the cubic B-spline (four bilinear reads): straight lines between texels would show as
+// ribs on a wall seen from inside. Reads stay on the one-texel border.
+fn hii_smooth(cell: vec4f, uv: vec2f) -> HiiTexel {
+  let x = uv * cell.z - 0.5;
+  let i = floor(x);
+  let f = x - i;
+  let f2 = f * f;
+  let f3 = f2 * f;
+  let w3 = f3 / 6.0;
+  let w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+  let w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+  let g0 = w0 + w1;
+  let g1 = 1.0 - g0;
+  let lo = max(i - 1.0 + w1 / g0, vec2f(-1.0));
+  let hi = min(i + 1.0 + w3 / g1, vec2f(cell.z));
+  var o = HiiTexel(vec4f(0.0), vec4f(0.0));
+  for (var k = 0u; k < 4u; k++) {
+    let pick = vec2<bool>((k & 1u) == 1u, k > 1u);
+    let g = select(g0, g1, pick);
+    let p = (cell.xy + 1.5 + select(lo, hi, pick)) / vec2f(textureDimensions(t_hii));
+    o.a += g.x * g.y * textureSampleLevel(t_hii, s_vt, p, 0, 0.0);
+    o.b += g.x * g.y * textureSampleLevel(t_hii, s_vt, p, 1, 0.0);
+  }
+  return o;
+}
 // Turbulence displaces the ionised gas (physics/nebular/stir.ts): eddies up to L = 0.4 of the mean radius push it by
 // Larson's speed for one sound crossing, 0.0877 L^1.5 pc. p: from the star, pc; px: pixel, pc.
 @group(1) @binding(25) var t_stir: texture_3d<f32>;
-fn hii_stir(row: u32, p: vec3f, px: f32) -> vec3f {
+fn hii_stir(row: u32, p: vec3f, px: f32) -> vec4f { // w: the eddies' own x, unit rms
   let R = vt_tables[row].x;
   let L = 0.4 * R;
   let u = p / (3.0 * L) + fract(f32(row) * vec3f(0.6180339, 0.7548777, 0.5698403));
@@ -58,23 +83,33 @@ fn hii_stir(row: u32, p: vec3f, px: f32) -> vec3f {
   var s = textureSampleLevel(t_stir, s_vt, (fract(u) * 64.0 + 0.5) / 65.0, 0.0).xyz;
   if (fine > 0.0) { s += 0.044194 * fine * textureSampleLevel(t_stir, s_vt, (fract(8.0 * u + vec3f(0.2, 0.6, 0.4)) * 64.0 + 0.5) / 65.0, 0.0).xyz; }
   let r = length(p);
-  return s * (0.0877 * L * sqrt(L) * r / (r + 0.15 * R));
+  return vec4f(s * (0.0877 * L * sqrt(L) * r / (r + 0.15 * R)), s.x);
 }
-// The gas field at the last sample, against its mean over a map texel: how far (texels) a clump holds the front back.
+// The gas field at the last sample, against its mean over the map's own patch (two texels): how far (texels) a clump holds the front back.
+// Thin pockets gain less than clumps hold: light only reaches one through the front, so none shines on its own beyond it.
 var<private> hii_clump: f32 = 0.0;
-fn hii_rough() -> f32 { return clamp(0.35 + log(max(vt_phi, 1e-4) / max(vt_phi_wide, 1e-4)), -2.0, 2.0); }
+fn hii_rough() -> f32 { return clamp(0.35 + log(max(vt_phi, 1e-4) / max(vt_phi_wide, 1e-4)), -0.6, 2.0); }
 fn hii_texel(row: u32) -> f32 { return 3.5449077 / vt_tables[row + 1u].z; }
 
 fn hii_knot(row: u32, p0: vec3f, px: f32) -> HiiKnot {
-  let p = p0 + hii_stir(row, p0, px);
+  let stir = hii_stir(row, p0, px);
+  let p = p0 + stir.xyz;
   let g = vt_tables[row];
   let cell = vt_tables[row + 1u];
   let r = max(length(p), 1e-6);
   let uv = hii_oct(p / r);
   let top = log2(cell.z / 8.0);
-  let lod = clamp(log2(max(px / r * cell.z / 3.5449077, 1e-6)), 0.0, top);
+  let raw = log2(max(px / r * cell.z / 3.5449077, 1e-6));
+  let lod = clamp(raw, 0.0, top);
   let l = u32(lod);
-  var m = hii_level(cell, uv, l);
+  var m: HiiTexel;
+  if (raw > -1.0) { m = hii_level(cell, uv, l); }
+  if (raw < 0.0) {
+    let c = hii_smooth(cell, uv);
+    let s = min(-raw, 1.0);
+    m.a = select(mix(m.a, c.a, s), c.a, s >= 1.0);
+    m.b = select(mix(m.b, c.b, s), c.b, s >= 1.0);
+  }
   let f = lod - f32(l);
   if (f > 0.01) {
     let c = hii_level(cell, uv, l + 1u);
@@ -85,7 +120,7 @@ fn hii_knot(row: u32, p0: vec3f, px: f32) -> HiiKnot {
   // Where no wall stops it, light runs out in thin gas over a long way.
   let open = 0.2 * (1.0 - m.b.w) * front;
   let soft = max(sqrt(0.5 * (m.a.y * front * front + px * px / 12.0) + open * open), 1e-3 * front);
-  return HiiKnot(r, front, m.a.z, m.b.x, m.a.w, soft, exp(m.b.y), max(m.b.z * front, soft), m.b.w);
+  return HiiKnot(r, front, m.a.z, m.b.x, m.a.w, soft, exp(m.b.y), max(m.b.z * front, soft), m.b.w, stir.w);
 }
 
 // Closed forms of hii-map.ts (edgeIntegral, edgeValue, shellVolume, shellDepth, usedBefore).
@@ -131,8 +166,8 @@ fn hii_left(k: f32, w: f32, x0: f32, v: f32) -> f32 {
   if (x <= w) { return 1.0; }
   return 1.0 - clamp(exp(-k * (1.0 - x)) * x * x * x * hii_volume(k * x, w / x) / v, 0.0, 1.0);
 }
-// Which lines shine at a share s of photons left. Each group's mean over s is 1,
-// so a direction gives its full Byler+17 total whatever the layering.
+// Which lines shine at a share s of photons left. Each group's mean over s from 0 to 1 is 1, so a direction that uses
+// all its photons gives its full Byler+17 total; one that leaks gives more high-ion and less low-ion light.
 fn hii_layers(s: f32) -> vec3f {
   let hi = 1.0 / (1.0 + exp((0.35 - s) / 0.08));
   let lo = exp(-s / 0.18);
@@ -192,7 +227,7 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
         }
         if (at >= HII_MAX) { continue; }
       } else { hii_n += 1u; }
-      hii_at[at] = HiiActive(row, hii_own(row), hii_lit(row), pc, t0, t1, sqrt(a), oc, d, show, false, HiiKnot(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
+      hii_at[at] = HiiActive(row, hii_own(row), hii_lit(row), pc, t0, t1, sqrt(a), oc, d, show, false, HiiKnot(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
     }
   }
   return hii_n;
@@ -215,11 +250,13 @@ fn hii_limit(ray: VtRay, t: f32) -> f32 {
     let tex = hii_texel((*h).row) * r;
     let gap = select(0.0, abs((*h).knot.front - (*h).knot.r), (*h).held);
     let px = (ray.fp0 + ray.fp_rate * max(t, 0.0)) * per;
-    let near = min(max(max(1.5 * px, 0.7 * tex), 0.4 * gap), 0.15 * (*h).lit);
-    best = min(best, wait + near / (*h).scale);
-    // Detail finer than about a third of a step would show as grain along the fronts.
-    if (near / (*h).pc < least) { least = near / (*h).pc; hii_fine = 0.35 * least; }
-    hii_fp = max(hii_fp, tex / (*h).pc);
+    // The gap is the one toward the star; a lobe beside the ray can be nearer, so no step passes a twentieth of the region.
+    let near = min(max(max(2.0 * px, 1.4 * tex), 0.3 * gap), 0.05 * (*h).lit);
+    // Each ray has its own pace: steps in step with the next ray's would print contour lines on a grazed wall.
+    best = min(best, wait + near * (0.7 + 0.6 * ray.jitter) / (*h).scale);
+    // Finer detail than this is smaller than a step, and than the depth clumps shift the front by: it would be grain.
+    if (near / (*h).pc < least) { least = near / (*h).pc; hii_fine = 0.6 * least; }
+    hii_fp = max(hii_fp, 2.0 * tex / (*h).pc);
   }
   return best;
 }
@@ -272,22 +309,24 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let k = K / R;
     let D = R * (1.0 - w);
     let tex = hii_texel(row) * R;
-    let d0 = A.front - A.r - 0.8 * tex * was;
-    let d1 = B.front - B.r - 0.8 * tex * hii_clump;
+    let d0 = A.front - A.r - 0.4 * tex * was;
+    let d1 = B.front - B.r - 0.4 * tex * hii_clump;
     let dd = d1 - d0;
     let dm = 0.5 * (d0 + d1);
     let V = max(hii_volume(K, w), 1e-5);
     let cut = exp(-clamp(k * D, -60.0, 60.0));
     // Emission per volume that uses this direction's photons, 1e49/s per pc^3.
     let J = 0.5 * (A.used + B.used) * g.y / (12.566371 * (R * R * R * V + 2.0 * a * a * R * hii_depth(K, w)));
-    // The hot wind's surface is folded at every scale by the gas it mixes with (Lancaster+2021 [R]; depth 0.3 of
-    // its radius per e-fold of density [A]): dense gas pushes in, thin gas gives way.
+    // The hot wind's surface is folded by the eddies it mixes with (Lancaster+2021 [R]; rms 0.3 of its radius [A]),
+    // and by clumps no deeper than they are wide: a deeper fold would leave the clumps as loose lit dots in the hollow.
     let fold = 0.3 * w * R;
-    let glow0 = hii_edge_mean(d0, d1, k, a) - cut * hii_edge_mean(d0 - D - fold * was, d1 - D - fold * hii_clump, k, a);
+    let glow0 = hii_edge_mean(d0, d1, k, a) - cut * hii_edge_mean(d0 - D - fold * A.eddy, d1 - D - fold * B.eddy, k, a);
     let per_world = (*h).scale / length(ray.d);
     let glow = window * max(glow0, 0.0) * J * vt_ion_clumps(vt_phi, vt_phi_fp * (*h).pc);
     if (glow > 0.0) {
-      let s = 0.5 * (hii_left(K, w, 1.0 - d0 / R, V) + hii_left(K, w, 1.0 - d1 / R, V));
+      // Of all the star's photons in this direction. Where many leak, none of the gas is near the edge of ionisation
+      // and the low-ion lines stay faint.
+      let s = 1.0 - 0.5 * (A.used + B.used) * (1.0 - 0.5 * (hii_left(K, w, 1.0 - d0 / R, V) + hii_left(K, w, 1.0 - d1 / R, V)));
       let L = hii_layers(s);
       let c = l_nebula(0u) * L.x + l_nebula(1u) * L.y + l_nebula(2u) * L.z;
       o.add += c * ((*h).show * lum.z * glow * ds * per_world * per_world);

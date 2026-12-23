@@ -186,7 +186,7 @@ const WALL_SIGMA = 2.5e5;
 /** Outward fade of an open side, e-folds from the star to the end of the map: 0.02 of the light per volume is left there. */
 const OPEN_K = -4;
 /** Width (map texels) over which neighbouring directions share a front, and the longest front over the mean one [A]. */
-const FILL = 1.1, REACH = 2.6;
+const FILL = 0.9, REACH = 2.6;
 /** Thickness of gas boiling off a convex wall: 0.12 of the radius of curvature (Henney+2005 [R]). */
 const CONVEX = 0.12;
 
@@ -209,7 +209,8 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
   }
   for (let t = 0; t < N; t++) {
     out.solid[t]! /= total;
-    const width = Math.sqrt(4 * Math.PI * out.solid[t]!);
+    // Two texels: a clump one texel wide would stand as a round dot once the fronts are shared below.
+    const width = 2 * Math.sqrt(4 * Math.PI * out.solid[t]!);
     for (let s = 0; s < steps; s++) gas[t * steps + s] = density(dirs[t]!, r[s]!, width * r[s]!);
   }
   const age = src.ageMyr * MYR_S, unit = PC_CM ** 3 * 4 * Math.PI * ALPHA_B;

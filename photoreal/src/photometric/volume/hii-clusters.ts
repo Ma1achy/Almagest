@@ -81,14 +81,14 @@ export function clusterMass(total: number, k: number) {
 
 /**
  * Ionising photons/s a region turns into lines: what its dust leaves (0.80 - 0.145 lg Q49) less what escapes
- * through its open side, by age. Fits [M] to 52 unpicked front maps, within 5% on the mean; the maps
+ * through its open side, by age. Fits [M] to 103 unpicked front maps, within 5% on the total (single regions scatter by 0.26); the maps
  * themselves decide what each region shows, this only what is left for the diffuse gas.
  */
 export function regionPhotons(c: { q: number; ageMyr: number }) {
   return leftByDust(c.q) * (1 - escaping(c.ageMyr));
 }
 const leftByDust = (q: number) => q * Math.max(0.3, 0.8 - 0.145 * Math.log10(q / 1e49));
-const escaping = (ageMyr: number) => ageMyr < 0.7 ? 0.12 : ageMyr < 3 ? 0.2 : 0.75;
+const escaping = (ageMyr: number) => 0.14 + 0.56 / (1 + (3.1 / Math.max(ageMyr, 0.01)) ** 8);
 /** ... and those it leaks to the diffuse gas around. */
 export const leakedPhotons = (c: { q: number; ageMyr: number }) => leftByDust(c.q) * escaping(c.ageMyr);
 

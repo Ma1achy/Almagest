@@ -19,12 +19,12 @@ struct HiiJob {
 
 const HB_N: u32 = 32u;
 const HB_S: u32 = 48u;
-const HB_STEPS: u32 = 72u;
+const HB_INNER: u32 = 16u;         // steps of the full map out to a tenth of the mean front
 const HB_RMIN: f32 = 0.05;
 const HB_A: f32 = 7.61e-7;         // alphaB pc^3 / 1e49
 const HB_CII: f32 = 11.659;        // pc / Myr
 const HB_FLASH: f32 = 3068.0;
-const HB_FILL: f32 = 1.1;
+const HB_FILL: f32 = 0.9;
 const HB_REACH: f32 = 2.6;
 const HB_WORK0: u32 = 49152u;      // 32 x 32 x 48
 
@@ -169,20 +169,30 @@ fn hb_mean(@builtin(local_invocation_index) li: u32) {
   }
 }
 
+// Edges of the full map's steps: beyond the inner part each is as long as the patch it reads is wide (two texels), so
+// no clump falls between two steps or counts for more than its size.
+fn hb_patch(n: u32) -> f32 { return 2.0 * 3.5449077 / f32(n); }
+fn hb_steps(near: f32) -> u32 { return u32(ceil(log(job.r_max / near) / hb_patch(job.n))); }
+fn hb_ring(s: u32, near: f32, outer: u32) -> f32 {
+  if (s < HB_INNER) { return HB_RMIN * exp(f32(s) / f32(HB_INNER) * log(near / HB_RMIN)); }
+  return near * exp(f32(s - HB_INNER) / f32(outer) * log(job.r_max / near));
+}
 // Front, how it stopped, mean radius of use, share used, column; then the same after hb_fill.
 fn hb_front(i: vec2u) -> u32 { return HB_WORK0 + 10u * (i.x + job.n * i.y); }
 @compute @workgroup_size(8, 8)
 fn hb_march(@builtin(global_invocation_id) id: vec3u) {
   vt_load(job.sys);
   let d = normalize(hb_oct((vec2f(id.xy) + 0.5) / f32(job.n)));
-  let width = sqrt(12.566371 * hb_share(id.xy, job.n));
+  let width = 2.0 * sqrt(12.566371 * hb_share(id.xy, job.n));
   let mean_r = state[0].x;
+  let near = clamp(0.1 * mean_r, 2.0 * HB_RMIN, 0.5 * job.r_max);
+  let outer = hb_steps(near);
   let qh = state[0].y;
   let c = state[1].y * pow(mean_r, 1.5);
   var q = HbRay(0.0, 0.0, 0.0, 0.0, 0.0, job.r_max, 0u);
-  for (var s = 0u; s < HB_STEPS && q.hit == 0u; s++) {
-    let e0 = hb_edge(s, HB_STEPS);
-    let e1 = hb_edge(s + 1u, HB_STEPS);
+  for (var s = 0u; s < HB_INNER + outer && q.hit == 0u; s++) {
+    let e0 = hb_ring(s, near, outer);
+    let e1 = hb_ring(s + 1u, near, outer);
     let r = sqrt(e0 * e1);
     hb_advance(&q, hb_gas(d, r, width * r), e0, e1, c, mean_r, state[1].y, qh);
   }
