@@ -10,7 +10,7 @@ import { dustToGas, KAPPA_D, oh12 } from './metallicity';
 import { leroyPressure } from './pressure';
 import { atomicColumn, molecularColumn, type GasProfiles } from './profiles';
 import { dispersionHI, solveVertical, verticalPair } from './vertical';
-import { complexesAt, discStructure, holesAt, holeSetting, LANE_SIGMA, laneWidth, LOG_SIGMA, patchGain, STRUCTURE_RMS, structureAt, wanderWidth } from './disc-structure';
+import { complexesAt, discStructure, holesAt, holeSetting, LANE_SIGMA, laneWidth, LOG_SIGMA, patchGain, STRUCTURE_RMS, SUN_COLUMN, structureAt, wanderWidth } from './disc-structure';
 import { featherSum, feathersAt, type Crossing } from './feathers';
 import { gamerNoise } from '../dust/gamer';
 import {
@@ -276,7 +276,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   const { sceneR, arms, sin, response, drift, activity, ring, oval, barGate, local, centres, compression, capture, direction, structure, lane: width, wander, cell, holes, feathers } =
     ringParameters(ctx, m, g, r, n, flow);
   const W = new Float64Array(n), HI = new Float64Array(n), H2 = new Float64Array(n), lanes = new Float64Array(n), fragments = new Float64Array(n);
-  const patch = new Float64Array(n), gates = new Float64Array(n), hole = new Float64Array(n), patchy = new Float64Array(n);
+  const patch = new Float64Array(n), gates = new Float64Array(n), near = new Float64Array(n), hole = new Float64Array(n), patchy = new Float64Array(n);
   // Orbits along a bar stream through one another: spiral patches fade there.
   const calm = barCalm(ctx, sceneR);
   for (let i = 0; i < n; i++) {
@@ -284,6 +284,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     const wandered = phi - wander * shift;
     patch[i] = calm * log;
     gates[i] = calm * gate;
+    near[i] = gate;
     let shock = 0, norm = 0, lane = 0, born = 0;
     for (const centre of centres) {
       const d = wandered - centre;
@@ -304,7 +305,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     // A finite residence time leaves both a compressed front and a
     // dispersed molecular component. Use the same seeded short segments
     // as the star-forming complexes, including in grand-design discs.
-    hole[i] = holesAt(structure, holes, r, phi, cell, 1 + activity * barGate * (1.5 * born - .5), gate) * complexesAt(structure, r, phi, cell, gate * calm) * (1 + featherSum(feathers, wandered) * patchGain(LANE_SIGMA, log, gate));
+    hole[i] = holesAt(structure, holes, r, phi, cell, 1 + activity * barGate * (1.5 * born - .5), gate * calm) * complexesAt(structure, r, phi, cell, gate * calm) * (1 + featherSum(feathers, wandered) * patchGain(LANE_SIGMA, log, gate));
     patchy[i] = patchGain(LANE_SIGMA, log, gate);
     lanes[i] = lane * compression * patchy[i]!;
     fragments[i] = 1 + 3 * Math.max(0, Math.min(1, ctx.params.flocc)) * fl ** 2;
@@ -404,8 +405,9 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   // Patches and gaps between the arm spacing and the turbulent field, ring by
   // ring, so the measured radial profiles stay as they are.
   for (let i = 0; i < n; i++) {
-    HI[i]! *= hole[i]! * patchGain(LOG_SIGMA.HI, patch[i]!, gates[i]!);
-    H2[i]! *= hole[i]! * patchGain(LOG_SIGMA.H2, patch[i]!, gates[i]!);
+    // Round the Sun the arm rules give way too, to the measured columns.
+    HI[i] = SUN_COLUMN[0] + near[i]! * (HI[i]! * hole[i]! * patchGain(LOG_SIGMA.HI, patch[i]!, gates[i]!) - SUN_COLUMN[0]);
+    H2[i] = SUN_COLUMN[1] + near[i]! * (H2[i]! * hole[i]! * patchGain(LOG_SIGMA.H2, patch[i]!, gates[i]!) - SUN_COLUMN[1]);
   }
   normalise(HI);
   normalise(H2);

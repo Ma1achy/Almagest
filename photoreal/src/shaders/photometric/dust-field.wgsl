@@ -161,12 +161,15 @@ fn gamer_resolve(width: f32) -> f32 {
 }
 
 // The largest eddies follow the layer's height, close to a straight line in
-// radius (drive: shape.zw): octaves wider than they are count as unresolved,
-// so the field keeps its mean. Twin: gamerDrive in gamer.ts.
+// radius (drive: shape.zw). Octaves wider than they are drop out and the rest
+// take their variance (gamer_norm): the same turbulence, driven at a smaller
+// size. Twin: gamerDrive in gamer.ts.
 fn gamer_drive(b: u32, r: f32, drive: vec2f, frequency: f32) -> f32 {
   if (b > 0u || r >= drive.x) { return 1.0; }
   return 1.0 - smoothstep(1.0, 2.0, 1.0 / (max(mix(drive.y, 1.0, r / drive.x), 0.125) * frequency));
 }
+
+fn gamer_norm(b: u32, driven: f32, octave_rms: f32) -> f32 { return select(1.0, 1.0 / (octave_rms * sqrt(driven)), b == 0u); }
 
 // The local shell and measured clouds need two conditional means at
 // the same position. The broader footprint can only remove octaves.
@@ -182,13 +185,15 @@ fn gamer_band(q: vec3f, fp: vec2f, stretch: f32, b: u32, f0: f32) -> GamerBand {
   let scale = u_dust_field.scale;
   var sum = vec2f(0);
   var unresolved = vec2f(0);
+  var driven = 0.0;
   var frequency = f0;
   var resolved = vec2<bool>(false);
   for (var j = 0u; j < 4u; j++) {
     let k = 4u * b + j;
-    let ak = u_dust_field.amp[b][j];
+    let ak = u_dust_field.amp[b][j] * gamer_drive(b, length(q.xy) * scale.x, u_dust_field.shape.zw, frequency);
+    driven += ak * ak;
     let width = fp * stretch * frequency;
-    let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y)) * gamer_drive(b, length(q.xy) * scale.x, u_dust_field.shape.zw, frequency);
+    let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y));
     unresolved += (1.0 - w * w) * ak * ak;
     if (w.x > 0.0) {
       resolved.x = true;
@@ -197,7 +202,9 @@ fn gamer_band(q: vec3f, fp: vec2f, stretch: f32, b: u32, f0: f32) -> GamerBand {
     }
     frequency *= scale.y * GAMER_LAC[k];
   }
-  let sigma = min(vec2f(1), sqrt(unresolved) * u_dust_field.gamer.y);
+  let norm = gamer_norm(b, driven, u_dust_field.gamer.y);
+  sum *= norm;
+  let sigma = min(vec2f(1), sqrt(unresolved) * u_dust_field.gamer.y * norm);
   return GamerBand(vec2f(sum.x,sigma.x), vec2f(sum.y,sigma.y), select(-1., frequency, resolved.x), resolved.y);
 }
 

@@ -189,11 +189,13 @@ describe('gas maps', () => {
     expect(clouds.length).toBe(64 + 17);
     for (const c of clouds.slice(0, 64)) {
       expect(c.gasMsun).toBeLessThanOrEqual(6.31e6);
-      const sigma = c.gasMsun / (2 * Math.PI * (c.sigma[0] * gas.kpcPerUnit * 1000) ** 2);
-      expect(sigma).toBeGreaterThan(10);
+      const sigma = c.gasMsun / (2 * Math.PI * c.sigma[0] * c.sigma[1] * (gas.kpcPerUnit * 1000) ** 2);
+      // Outer Milky Way clouds average about 10 Msun/pc^2 (Miville-Deschenes+2017 [R]).
+      expect(sigma).toBeGreaterThan(7);
       expect(sigma).toBeLessThan(300);
       // Flattened to the molecular layer, never thicker than wide.
-      expect(c.sigma[2]).toBeLessThanOrEqual(c.sigma[0]);
+      expect(c.sigma[2]).toBeLessThanOrEqual(c.sigma[1]);
+      expect(c.sigma[0] / c.sigma[1]).toBeGreaterThan(1.2);
     }
   }, 60000);
 });

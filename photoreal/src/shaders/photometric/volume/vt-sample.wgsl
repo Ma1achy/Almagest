@@ -631,12 +631,14 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
     let amp_b = vt_tables[sys_row + 3u + b];
     var sum = 0.0;
     var unresolved = 0.0;
+    var driven = 0.0;
     var frequency = f0;
     var resolved = false;
     for (var j = 0u; j < 4u; j++) {
       let k = 4u * b + j;
-      let ak = amp_b[j];
-      let w = gamer_resolve(fp * stretch * frequency) * gamer_drive(b, radius, drive, frequency);
+      let ak = amp_b[j] * gamer_drive(b, radius, drive, frequency);
+      let w = gamer_resolve(fp * stretch * frequency);
+      driven += ak * ak;
       unresolved += (1.0 - w * w) * ak * ak;
       if (w > 0.0) {
         resolved = true;
@@ -645,7 +647,9 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
       frequency *= scale.y * GAMER_LAC[k];
     }
     if (!resolved) { break; }
-    let sigma = min(1.0, sqrt(unresolved) * gamer_y);
+    let norm = gamer_norm(b, driven, gamer_y);
+    sum *= norm;
+    let sigma = min(1.0, sqrt(unresolved) * gamer_y * norm);
     phi *= gamer_phi(vec2f(sum, sigma), b);
     f0 = frequency;
   }

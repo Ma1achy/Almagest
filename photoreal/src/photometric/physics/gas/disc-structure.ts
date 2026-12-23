@@ -32,9 +32,9 @@ export const LOG_GAIN = STRUCTURE_PERIODS.map((_, k) => LOG_FALL ** k / (logTota
 export const LOG_TOTAL = Math.sqrt(LOG_GAIN.reduce((s, g) => s + g * g, 0));
 export const SHIFT_GAIN = STRUCTURE_PERIODS.map((_, k) => SHIFT_FALL ** k / (shiftTotal * STRUCTURE_RMS));
 /** Spread of ln(column) this field adds to atomic and molecular gas. */
-export const LOG_SIGMA = { HI: .2, H2: .3 } as const;
+export const LOG_SIGMA = { HI: .15, H2: .22 } as const;
 /** More of it along an arm's lane, which gathers into cloud complexes with gaps between them (assumed). */
-export const LANE_SIGMA = .8;
+export const LANE_SIGMA = .65;
 
 /**
  * Scatter of a Milky Way arm about its log spiral, 1 sigma normal to the
@@ -59,6 +59,9 @@ export function discStructure(ctx: GalaxyStructureContext): DiscStructure {
 
 /** Radius of the measured neighbourhood of the Sun where the random field fades out, kpc (Edenhofer+2024 map: 1.25 kpc). */
 export const STRUCTURE_LOCAL = .8;
+
+/** Atomic and molecular gas at the Sun over their ring's means: the ring's own atomic column, and 1.0 Msun/pc^2 of H2 (McKee+2015 arXiv:1509.05334) where the ring has 2.3. */
+export const SUN_COLUMN = [1, .43] as const;
 
 /**
  * Ridged noise with the plain noise's mean and rms: gas swept up by shear and
@@ -140,7 +143,7 @@ const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.m
  * Those three choices are assumed.
  */
 export const COMPLEX_SIZES = [1.6, .8, .4] as const;    // kpc, middle of an octave of diameters
-const COMPLEX_MASS = .3;
+const COMPLEX_MASS = .2;
 export const COMPLEX_PEAK = 3;
 const COMPLEX_FALL = 2 ** -.8;
 /** Strain of each size over the structure's own: a larger complex lives longer. */

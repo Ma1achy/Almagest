@@ -94,7 +94,8 @@ fn structure(q: Row, phi: f32) -> vec3f {
 // Superbubble holes: gas left at a place, mean 1. Twin: holesAt in disc-structure.ts.
 const HOLE_SIZE = array<f32, 3>(1., .5, .25);
 const HOLE_CELL = 1.5;
-const LANE_SIGMA = .8;
+const LANE_SIGMA = .65;
+const SUN_COLUMN = vec2f(1., .43);
 const HOLE_THROUGH = 0.666667;
 const HOLE_RIM = 0.558873;
 fn hash(x: i32, y: i32, k: u32) -> u32 {
@@ -138,7 +139,7 @@ fn holes(q: Row, phi: f32, local: f32, gate: f32) -> f32 {
 // Cloud complexes, few large and many small. Twin: complexesAt in disc-structure.ts.
 const COMPLEX_SIZE = array<f32, 3>(1.6, .8, .4);
 const COMPLEX_TWIST = array<f32, 3>(1., .8, .6);
-const COMPLEX_SHARE = array<f32, 3>(0.662093, 0.380273, 0.218409);
+const COMPLEX_SHARE = array<f32, 3>(0.386221, 0.221826, 0.127405);
 const COMPLEX_PEAK = 3.;
 fn complexes(q: Row, phi: f32, gate: f32) -> f32 {
   let r = q.geom.x;
@@ -191,7 +192,7 @@ fn response(q: Row, angle: f32, j: u32) -> vec4f {
     let x = wrap(arm - data[i]) * data[i+2u];
     if (x * x < 20.) { feather += data[i+1u] * exp(-.5 * x * x); }
   }
-  hole[j] = vec2f(field.z, holes(q, angle, 1. + q.spiral.z * (1.5 * born - .5), field.z) * complexes(q, angle, field.z * q.spurs.y) * (1. + feather * patchy));
+  hole[j] = vec2f(field.z, holes(q, angle, 1. + q.spiral.z * (1.5 * born - .5), field.z * q.spurs.y) * complexes(q, angle, field.z * q.spurs.y) * (1. + feather * patchy));
   var fl = 0.;
   for (var i = u32(q.fleece.x); i < u32(q.fleece.y); i += 6u) {
     let d = wrap(angle - data[i]);
@@ -338,7 +339,7 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
     let hi = ambient + cooled;
     let h2 = mix(b.y, b.w, q.ridge.y);
     let patches = hole[j].y * exp(q.patches.zw * values[a].w - .5 * pow(q.patches.zw * hole[j].x, vec2f(2.)));
-    phases[a] = vec4f(hi * patches.x, h2 * patches.y, (ambient*b.z+cooled)/hi, 0.);
+    phases[a] = vec4f(mix(SUN_COLUMN, vec2f(hi, h2) * patches, hole[j].x), (ambient*b.z+cooled)/hi, 0.);
     sums += vec4f(phases[a].xy, 0., 0.);
   }
   let whole = reduce(t, sums, false);
