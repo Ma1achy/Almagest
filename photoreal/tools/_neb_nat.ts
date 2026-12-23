@@ -40,5 +40,8 @@ if(sc==='milky_way'){
  const S=M.SUN_POSITION as number[];let best=1e9,at2:any;for(let j=0;j<c.arms.length;j++)for(let r=5;r<12;r+=.05){const a=arm(j,r/k),D=Math.hypot(a[0]!-S[0]!,a[1]!-S[1]!)*k;if(D<best){best=D;at2=a;}}
  console.log('sun',S.map(x=>(x*k).toFixed(3)),'nearest arm kpc',best.toFixed(2),'at R',(Math.hypot(...at2)*k).toFixed(2));
  wide.push(job('sun-centre',[...S],[0,0,0],60),job('sun-arm',[...S],[at2[0],at2[1],S[2]!],60));
+ // Seams: the widest-reaching region within 3 kpc of 6 kpc out, seen along the plane from 1.5, 4 and 10 of its reach.
+ const big=[...L].filter((x:any)=>x.cloudGas).sort((a:any,b:any)=>hc.frontReach(b)-hc.frontReach(a))[0],rr=1.2*hc.frontReach(big);console.log('seam region',big.id,'reach',rr.toFixed(0),'age',big.ageMyr.toFixed(1));
+ for(const [n,m] of [['near',1.5],['mid',4],['far',10]] as any)wide.push(job('seam-'+n,big.centre.map((x:number,i:number)=>x+[.8,.55,.24][i]!*m*rr/pc),big.centre,60));
  writeFileSync(process.argv[2]!.replace('.json','-wide.json'),JSON.stringify(wide,null,1));
 }

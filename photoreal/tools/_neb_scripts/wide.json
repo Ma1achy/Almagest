@@ -278,5 +278,146 @@
     }
    }
   ]
+ },
+ {
+  "id": "seam-near",
+  "preset": "milky_way",
+  "width": 1000,
+  "height": 625,
+  "camera": {
+   "mode": "fly",
+   "flyPos": [
+    0.40548016460431796,
+    -1.2273949792477772,
+    0.022258101780543285
+   ],
+   "flyQuat": [
+    0.5455686662915784,
+    -0.2869857653134422,
+    0.36657163656160197,
+    0.6968638576772618
+   ],
+   "flyBankRad": 0,
+   "fovYDeg": 60,
+   "flyVel": [
+    0,
+    0,
+    0
+   ],
+   "nearClip": 1e-05
+  },
+  "root": "$LAB/tmp/bakeoff/nebulae/shoot/v/photoreal",
+  "settle": 2000,
+  "shots": [
+   {
+    "id": "look",
+    "obs": {
+     "look": "signature",
+     "presentMode": 1,
+     "shaderDebugMode": 0
+    }
+   },
+   {
+    "id": "dust",
+    "obs": {
+     "look": null,
+     "shaderDebugMode": 1
+    }
+   }
+  ]
+ },
+ {
+  "id": "seam-mid",
+  "preset": "milky_way",
+  "width": 1000,
+  "height": 625,
+  "camera": {
+   "mode": "fly",
+   "flyPos": [
+    0.5717050355054434,
+    -1.1131153805032534,
+    0.07212556305088089
+   ],
+   "flyQuat": [
+    0.5455686662915784,
+    -0.2869857653134422,
+    0.36657163656160197,
+    0.6968638576772618
+   ],
+   "flyBankRad": 0,
+   "fovYDeg": 60,
+   "flyVel": [
+    0,
+    0,
+    0
+   ],
+   "nearClip": 1e-05
+  },
+  "root": "$LAB/tmp/bakeoff/nebulae/shoot/v/photoreal",
+  "settle": 2000,
+  "shots": [
+   {
+    "id": "look",
+    "obs": {
+     "look": "signature",
+     "presentMode": 1,
+     "shaderDebugMode": 0
+    }
+   },
+   {
+    "id": "dust",
+    "obs": {
+     "look": null,
+     "shaderDebugMode": 1
+    }
+   }
+  ]
+ },
+ {
+  "id": "seam-far",
+  "preset": "milky_way",
+  "width": 1000,
+  "height": 625,
+  "camera": {
+   "mode": "fly",
+   "flyPos": [
+    0.9706447256681442,
+    -0.8388443435163967,
+    0.19180747009969112
+   ],
+   "flyQuat": [
+    0.5455686662915784,
+    -0.2869857653134422,
+    0.36657163656160197,
+    0.6968638576772618
+   ],
+   "flyBankRad": 0,
+   "fovYDeg": 60,
+   "flyVel": [
+    0,
+    0,
+    0
+   ],
+   "nearClip": 1e-05
+  },
+  "root": "$LAB/tmp/bakeoff/nebulae/shoot/v/photoreal",
+  "settle": 2000,
+  "shots": [
+   {
+    "id": "look",
+    "obs": {
+     "look": "signature",
+     "presentMode": 1,
+     "shaderDebugMode": 0
+    }
+   },
+   {
+    "id": "dust",
+    "obs": {
+     "look": null,
+     "shaderDebugMode": 1
+    }
+   }
+  ]
  }
 ]
