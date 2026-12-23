@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { freePort } from '../free-port.mjs';
 
 export const BANDS = {
   visible: { bandIds: ['sdss.i', 'sdss.r', 'sdss.g'] },
@@ -54,7 +55,7 @@ const servers = [];
 async function serve(seed) {
   const server = await createServer({ root, configFile: false, envFile: false, plugins: [noise(seed)], cacheDir: join(process.env.TMPDIR ?? tmpdir(), `vite-reference-${process.pid}-${seed}`),
     define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
-    server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error' });
+    server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error' });
   servers.push(server); await server.listen();
   return server.resolvedUrls.local[0];
 }

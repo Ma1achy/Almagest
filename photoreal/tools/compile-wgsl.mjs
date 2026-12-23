@@ -9,11 +9,12 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+import { freePort } from './free-port.mjs';
 import { wgslSkeleton } from './wgsl-skeleton.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const server = await createServer({ root, configFile: join(root, 'vite.config.ts'), logLevel: 'error', cacheDir: join(process.env.TMPDIR ?? tmpdir(), `vite-compile-${process.pid}`),
-  server: { host: '127.0.0.1', port: 0, hmr: false } });
+  server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false } });
 await server.listen();
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? 'chrome',
   args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
