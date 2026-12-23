@@ -5,11 +5,20 @@
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [out, jobFile] = process.argv.slice(2);
 if (!jobFile) throw Error('usage: capture.mjs OUTPUT_DIR jobs.json');
+// Times from a busy machine mean nothing: leave before opening a browser, and again before each timed job.
+const busy = () => {
+  const load = loadavg()[0];
+  if (load < 12) return;
+  console.error(`NOT TIMED: 1-minute load ${load.toFixed(1)} is 12 or more`);
+  return true;
+};
+if (JSON.parse(readFileSync(jobFile, 'utf8')).some((job) => job.time) && busy()) process.exit(75);
 mkdirSync(out, { recursive: true });
 const here = fileURLToPath(new URL('../..', import.meta.url));
 const servers = new Map();
@@ -87,6 +96,7 @@ try {
       await page.screenshot({ path: join(out, job.id + '-moving.png') });
       await page.evaluate(async () => { globalThis.__moving = false; await new Promise(r => setTimeout(r, 1000)); });
     }
+    if (job.time && busy()) { process.exitCode = 75; break; }
     if (job.time) console.log('TIME', job.id, JSON.stringify(await page.evaluate(async () => {
       const s = window.__galaxySession, c = structuredClone(s.state().camera), gpu = [], cpu = []; let last;
       for (let i = 0; i < 90; i++) {
