@@ -1,5 +1,5 @@
 // Runs in the browser: builds the planet from exported maps and draws frames. Used by shot.mjs (software driver) and timing.html (real hardware).
-import { type PageData, type V3, LIGHT, billowBlock, eastNorth, lin, lonlat, readAir, readPage } from '../../../src/photometric/planet/data';
+import { type PageData, type V3, LIGHT, billowBlock, eastNorth, lin, lonlat, readAir, readPage, skipMaps } from '../../../src/photometric/planet/data';
 import { CHEAP, type Camera, DEFAULT, Planet, REFERENCE, type Settings, type Sources } from '../../../src/photometric/planet/planet';
 import { resolveWgslModule } from '../../../src/photometric/gpu/wgsl-modules';
 declare const WGSL: Record<string, string>;
@@ -14,8 +14,9 @@ export async function open(name: string, v: ViewSpec, set: string, over: Partial
   const adapter = await navigator.gpu.requestAdapter(); if (!adapter) throw new Error('no WebGPU');
   const ts = adapter.features.has('timestamp-query'); const dev = await adapter.requestDevice({ requiredFeatures: ts ? ['timestamp-query'] : [] }); const errors: string[] = []; dev.addEventListener('uncapturederror', e => { if (errors.length < 4) errors.push((e as GPUUncapturedErrorEvent).error.message); });
   const pages: PageData[] = []; for (let i = 0; i < v.gpu.split(',').length; i++) pages.push(readPage(await get(`/work/${name}-${i}.page`)));
+  const air = readAir(await get('/work/air_earth.bin')); skipMaps(pages, air.radius);
   const src = Object.fromEntries(['air-view', 'cloud-light', 'cloud-march', 'cloud-resolve', 'planet-frame'].map(k => [k, resolveWgslModule(`${k}.wgsl`, WGSL)])) as Sources, w = Math.round(v.w * scale), h = Math.round(v.h * scale);
-  const planet = await Planet.create(dev, src, readAir(await get('/work/air_earth.bin')), pages, billowBlock(), w, h, { ...SETS[set]!, ...over });
+  const planet = await Planet.create(dev, src, air, pages, billowBlock(), w, h, { ...SETS[set]!, ...over });
   return { dev, planet, w, h, errors, ts };
 }
 const read = async (dev: GPUDevice, t: GPUTexture) => {

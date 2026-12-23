@@ -62,7 +62,7 @@ fn density(p: vec3f, z0: f32, c0: Column, foot: f32, oct: u32) -> Dens {
   if (near) {
     // one ladder of sizes for all cloud; the largest in use slides from 0.85 km in small cumulus to 3.4 km in towers
     let l0 = mix(0.85, 3.4, big); var am = 0.0; var tot = 0.0; var lost = 0.0; var v = vec3f(0.0); let b = to_body(p); var n = 0u;
-    for (var o = 0u; o < 8u; o++) { let q = P.billow[o]; let l = 1.0 / (q.frac.w * 16.0); let on = clamp(log2(l0 / l) + 1.0, 0.0, 1.0); if (on <= 0.0) { continue; } let a = on * pow(l / l0, 0.703); if (a < 0.075) { break; }
+    for (var o = 0u; o < 8u; o++) { let q = P.billow[o]; let l = 1.0 / (q.frac.w * 16.0); let on = clamp(log2(l0 / l) + 1.0, 0.0, 1.0); if (on < 0.01) { continue; } let a = on * pow(l / l0, 0.703); if (a < 0.075 && l < l0) { break; }
       let fade = select(0.0, clamp((l / foot - 2.2) / 2.6, 0.0, 1.0), n < oct); n++; tot += a * a; lost += a * a * (1.0 - fade * fade); if (fade <= 0.0) { continue; }
       reads++; let s = textureSampleLevel(t_block, s_rep, q.frac.xyz + b * q.frac.w, 0.0); am += s.x * a * fade; if (a > 0.19) { v += s.yzw * (2.0 * a * fade); } }
     u = 1.0 - cdf(am / (0.165 * sqrt(max(tot, 1e-6)))); wd = 0.09 + 0.6 * sqrt(lost / max(tot, 1e-6)); let hs = max(c.heap.y, big);

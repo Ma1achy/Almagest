@@ -56,7 +56,7 @@ export function readAir(file: ArrayBuffer): AirData {
   return { raw: f, radius: rk, top, offsets: Uint32Array.of(nr, nat, nax, nc, nth, first, stride, MAT, R, AT, AX, TH, EXT, SCA, G3, COMP, TAU, M, GD, PH), sun, mean, phase, look };
 }
 
-export interface PageData { c: V3; e: V3; n: V3; texel: number; size: number; heights: Uint16Array; ext: Uint16Array; kind: Uint8Array; span: Uint16Array[]; land: Uint16Array; landSize: number }
+export interface PageData { c: V3; e: V3; n: V3; texel: number; size: number; heights: Uint16Array; ext: Uint16Array; kind: Uint8Array; /** Lowest base and highest top a block, water and ice, before spreading. */ lo: Float32Array; hi: Float32Array; span: Uint16Array[]; land: Uint16Array; landSize: number }
 /** Packs one exported page: 20 bytes a texel of cloud, 16 a texel of ground at half the side. */
 export function readPage(file: ArrayBuffer): PageData {
   const h = new Float64Array(file, 0, 12), size = h[10]!, g = h[11]!, a = new Float32Array(file, 96, size * size * 12), b = new Float32Array(file, 96 + size * size * 48, g * g * 8), v = (i: number): V3 => [h[i]!, h[i + 1]!, h[i + 2]!];
@@ -68,17 +68,22 @@ export function readPage(file: ArrayBuffer): PageData {
     const c = (z: number) => Math.min(255, Math.max(0, Math.round(z * 255))); kind[s] = c(a[o + 9]!); kind[s + 1] = c(a[o + 10]!); kind[s + 2] = c(a[o + 6]! / 20.48); kind[s + 3] = c(a[o + 7]! / 20.48);
     for (let l = 0; l < 3; l++) if (a[o + l * 3 + 2]! > 0) { const w = q * 2 + +(l === 2); lo[w] = Math.min(lo[w]!, a[o + l * 3]!); hi[w] = Math.max(hi[w]!, a[o + l * 3 + 1]!); }
   }
-  // lowest base and highest top of water cloud and of ice, block by block and coarser, each with its neighbours
-  const span: Uint16Array[] = [];
-  for (let n = m, l = lo, t = hi; n >= 4; n >>= 1) {
+  const land = new Uint16Array(g * g * 8); for (let i = 0; i < g * g; i++) { land.set([half(b[i * 8]! / 1000), half(b[i * 8 + 1]!), half(b[i * 8 + 2]!), half(b[i * 8 + 3]!)], i * 4); land.set([half(b[i * 8 + 4]!), half(b[i * 8 + 5]!), half(b[i * 8 + 6]!), half(b[i * 8 + 7]!)], (g * g + i) * 4); }
+  return { c: v(0), e: v(3), n: v(6), texel: h[9]!, size, heights, ext, kind, lo, hi, span: [], land, landSize: g };
+}
+
+/** Makes the skip maps of a set of pages, finest first. A mean cloud top is lower than the solid tops a finer page holds, so what a finer page
+ *  knows is written into every coarser one under it; then each level takes in its neighbours. */
+export function skipMaps(pages: PageData[], R: number): void {
+  pages.forEach((p, i) => { for (const o of pages.slice(i + 1)) { const m = p.size / 16, k = p.texel * p.size, K = o.texel * o.size;
+    for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) { const u = ((x + 0.5) / m - 0.5) * k / R, v = ((y + 0.5) / m - 0.5) * k / R, q = u * u + v * v; if (q > 0.99) continue; const d = lin([u, p.e], [v, p.n], [Math.sqrt(1 - q), p.c]); if (dot(d, o.c) < 0) continue;
+      const X = Math.floor((dot(d, o.e) * R / K + 0.5) * m), Y = Math.floor((dot(d, o.n) * R / K + 0.5) * m); if (X < 0 || Y < 0 || X >= m || Y >= m) continue; const a = (y * m + x) * 2, b = (Y * m + X) * 2; for (let c = 0; c < 2; c++) { o.lo[b + c] = Math.min(o.lo[b + c]!, p.lo[a + c]!); o.hi[b + c] = Math.max(o.hi[b + c]!, p.hi[a + c]!); } } } });
+  for (const p of pages) { p.span = []; for (let n = p.size / 16, l = p.lo, t = p.hi; n >= 4; n >>= 1) {
     const o = new Uint16Array(n * n * 4), k = n >> 1, l2 = new Float32Array(k * k * 2).fill(1e4), t2 = new Float32Array(k * k * 2).fill(-1e4);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let c = 0; c < 2; c++) {
       let a = 1e4, b = -1e4; for (let j = Math.max(0, y - 1); j < Math.min(n, y + 2); j++) for (let i = Math.max(0, x - 1); i < Math.min(n, x + 2); i++) { const q = (j * n + i) * 2 + c; a = Math.min(a, l[q]!); b = Math.max(b, t[q]!); }
       const e = (y * n + x) * 4 + c * 2, q = ((y >> 1) * k + (x >> 1)) * 2 + c, w = (y * n + x) * 2 + c; o[e] = half(a); o[e + 1] = half(b); l2[q] = Math.min(l2[q]!, l[w]!); t2[q] = Math.max(t2[q]!, t[w]!); }
-    span.push(o); l = l2; t = t2;
-  }
-  const land = new Uint16Array(g * g * 8); for (let i = 0; i < g * g; i++) { land.set([half(b[i * 8]! / 1000), half(b[i * 8 + 1]!), half(b[i * 8 + 2]!), half(b[i * 8 + 3]!)], i * 4); land.set([half(b[i * 8 + 4]!), half(b[i * 8 + 5]!), half(b[i * 8 + 6]!), half(b[i * 8 + 7]!)], (g * g + i) * 4); }
-  return { c: v(0), e: v(3), n: v(6), texel: h[9]!, size, heights, ext, kind, span, land, landSize: g };
+    p.span.push(o); l = l2; t = t2; } }
 }
 
 const hash = (x: number, y: number, z: number, s: number) => { let h = Math.imul(x, 0x8da6b343) ^ Math.imul(y, 0xd8163841) ^ Math.imul(z, 0xcb1ab31f) ^ Math.imul(s, 0x9e3779b9); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); return (h ^ h >>> 15) >>> 0; };
