@@ -376,12 +376,12 @@ export class Starlight {
 }
 
 /** Rows of the eye's table (starlight-view.wgsl) for an eye in the galaxy's frame. */
-export function eyeRows(eye: readonly [number, number, number]): Float32Array {
+export function eyeRows(eye: readonly [number, number, number], gasMass = 1): Float32Array {
   const [x, y, z] = eye, d = Math.hypot(x, y), R = SF_RADIUS;
   // In the disc, or within a few kpc of it: the axis goes through the eye.
   if (Math.hypot(Math.max(d - R, 0), z) < .6) {
     const c = d > 1e-4 ? [-x / d, -y / d] : [1, 0], far = d + R;
-    return Float32Array.of(x, y, .5, far, c[0]!, c[1]!, 1 / far, 0, x, y, z, 0);
+    return Float32Array.of(x, y, .5, far, c[0]!, c[1]!, 1 / far, gasMass, x, y, z, 0);
   }
-  return Float32Array.of(0, 0, 1e3, R, 1, 0, .06, 0, x, y, z, 0);
+  return Float32Array.of(0, 0, 1e3, R, 1, 0, .06, gasMass, x, y, z, 0);
 }

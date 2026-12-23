@@ -579,8 +579,9 @@ counts once. The surroundings are even dust and scatter evenly in direction.
 
 **Galaxies pulled apart.** A tidal map is reduced to its rigid core
 (`placement.ts`) for dust, gas and stars alike. The table follows that same
-placement and is filled again when it changes. Where galaxies overlap, the
-nearer one's table answers; both hold all the light. A stream or tail outside
+placement and is filled again when it changes. Where galaxies overlap,
+their tables are averaged by the dust each is likely to have there: both hold
+all the light, but each is fine only along its own dust layer. A stream or tail outside
 its core has no dust in the tree and is not lit.
 
 **Measured** (Milky Way scene, M3 Pro; march at 1280 x 860, GPU time alone).
@@ -588,7 +589,8 @@ its core has no dust in the tree and is not lit.
 - Absorbed share of the light at the four opacities, GPU table against the CPU
   solver with the same rays: within 2 % for all four groups (young 0.071,
   0.172, 0.361, 0.734). The solver itself is 0 to 8 % above a photon run.
-- Fill 0.5 to 1.1 s in slices, longest 0.1 s; the old scene stays up meanwhile.
+- Fill 0.5 to 1.1 s in slices, longest 0.05 to 0.14 s; the old scene stays up
+  meanwhile. Two galaxies: 2.3 s, longest slice 0.24 s; 16 to 34 s on a busy GPU.
   A band or camera change costs only the two small passes.
 - March: 28.0 ms against 26.0 tilted from outside; edge-on 53.4 against 55.9,
   within the scatter. The table sample is at most 0.7 ms of it. From inside,

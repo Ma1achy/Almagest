@@ -31,6 +31,7 @@ import { clusterPrims } from './cluster';
 import { VtPrimKind } from './layout';
 import { Starlight, type StarlightRegion, type StarlightScene, eyeRows, starlightBudget } from './starlight';
 import { reviveGas } from './revive';
+import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 
 /**
  * Content levels. The sampler reads the gas maps directly (ruling 2), so the
@@ -96,10 +97,23 @@ function sceneContent(parts: { content: VtContent; R: number[]; s: number; c: V3
   };
 }
 
+/** Gas in the disc, Msun: its profiles over the plane. */
+function gasMass(gas: AnalyticDiscGas): number {
+  const { profiles, maxR } = gas.tables, n = 256;
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    const r = maxR * (i + .5) / n;
+    m += (profiles.sigmaHI(r) + profiles.sigmaH2(r)) * r;
+  }
+  return m * 2 * Math.PI * 1e6 * maxR / n;
+}
+
 interface VtScene {
   key: string;
   tree: VtTree; pool: VtPool; res: VtResidency; fill: VtFill; gas: VtGasMaps;
   content: VtContent[]; prims: VtPrimSource[][]; fillData: GPUBuffer; kpcPerUnit: number; light: StarlightScene;
+  /** Gas mass of each galaxy, relative (its share of the dust where galaxies overlap). */
+  gasMass: number[];
   eyeRow: number; bandsKey: string; primsAt: number; maxLevel: number;
   bg?: GPUBindGroup;
   /** Writes this scene's rows into the buffers every scene shares. Only for the scene that is shown. */
@@ -300,7 +314,7 @@ export class VtHost {
       Q.writeBuffer(this.stats, 0, new Uint32Array(4));
     };
     return { key: inp.key, tree, pool, res, fill, gas, content, prims, fillData, kpcPerUnit: k, light,
-      eyeRow, bandsKey: '', primsAt: -1, maxLevel, commit };
+      gasMass: gals.map(g => gasMass(g.ctx.gas!)), eyeRow, bandsKey: '', primsAt: -1, maxLevel, commit };
   }
 
   private destroyScene(sc: VtScene) {
@@ -375,7 +389,7 @@ export class VtHost {
     // The eye in each galaxy's frame, for the passes of lightFrame.
     sc.tree.systems.forEach((m, i) => {
       const local = [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3;
-      this.device.queue.writeBuffer(this.tables, 16 * (sc.eyeRow + i * VT_EYE_ROWS), eyeRows(local) as Float32Array<ArrayBuffer>);
+      this.device.queue.writeBuffer(this.tables, 16 * (sc.eyeRow + i * VT_EYE_ROWS), eyeRows(local, sc.gasMass[i]) as Float32Array<ArrayBuffer>);
     });
     (globalThis as { __vtReady?: boolean }).__vtReady = this.settled;
     (globalThis as { __vtLight?: unknown }).__vtLight = this.starlightStats;
@@ -427,7 +441,7 @@ export class VtHost {
   /** The table the march reads the dust's own light from. */
   get eyeLight(): GPUTexture { return this.scene?.light.eye ?? this.flatAtlas; }
   /** The last fill of the starlight tables and its memory. */
-  get starlightStats() { const l = this.scene?.light; return l ? { ...l.stats, systems: l.systems, total: l.budget.total, compact: l.budget.compact } : null; }
+  get starlightStats() { const l = this.scene?.light; return l ? { ...l.stats, systems: l.systems, total: l.budget.total, compact: l.budget.compact, gasMass: this.scene!.gasMass } : null; }
 
   /** Group VT_GROUP for this scene (or the empty tree before the first build). */
   bindGroup(): GPUBindGroup | null {

@@ -74,17 +74,22 @@ struct DvAcc {
 @group(0) @binding(32) var t_eye_light: texture_3d<f32>;
 var<private> m_eye: vec3f;
 var<private> m_dir: vec3f;
-// At march units t. Every galaxy's table holds the light of all of them, so
-// where two overlap the nearer one answers for the point.
+fn dv_table_light(sys: u32, pl: vec3f) -> vec3f {
+  return textureSampleLevel(t_eye_light, s_lv, sfe_uvw(sys, pl), 0.0).xyz / sfe_flatten(pl);
+}
+// At march units t. Every galaxy's table holds the light of all of them, but
+// is fine only along its own dust layer. So where galaxies overlap the tables
+// are averaged, each by the dust its galaxy is likely to have at the point.
 fn dv_dust_light(t: f32) -> vec3f {
   let p = m_eye + m_dir * t;
-  var pl = vt_to_local(0u, p);
-  var sys = 0u;
-  for (var s = 1u; s < vt_frame.epoch.z; s++) {
+  if (vt_frame.epoch.z < 2u) { return dv_table_light(0u, vt_to_local(0u, p)); }
+  var sum = vec4f(0.0);
+  for (var s = 0u; s < vt_frame.epoch.z; s++) {
     let q = vt_to_local(s, p);
-    if (dot(q, q) < dot(pl, pl)) { pl = q; sys = s; }
+    let w = sfe_share(s, q);
+    if (w > 0.0) { sum += vec4f(dv_table_light(s, q) * w, w); }
   }
-  return textureSampleLevel(t_eye_light, s_lv, sfe_uvw(sys, pl), 0.0).xyz / sfe_flatten(pl);
+  return sum.xyz / max(sum.w, 1e-30);
 }
 // Glow of the dust around a compact H II region whose centre the ray passes
 // at ts: its stars' light over their surroundings (even dust, a Gaussian

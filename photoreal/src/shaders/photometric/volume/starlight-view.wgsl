@@ -10,7 +10,7 @@
 //
 // Rows of vt_tables from VtSystem.tables.y (volume/starlight.ts eyeRows), in the galaxy's frame:
 //   0 xy axis, z packing of the azimuth, w farthest distance from the axis
-//   1 xy unit vector of azimuth zero, z packing of the distance, w _
+//   1 xy unit vector of azimuth zero, z packing of the distance, w the galaxy's gas mass
 //   2 xyz the eye
 const SFE_DIM: vec3f = vec3f(96.0, 64.0, 32.0);
 const SFE_H: f32 = 0.02;       // height the inner nodes pack to: 95 pc
@@ -55,6 +55,12 @@ fn sfe_uvw(sys: u32, pl: vec3f) -> vec3f {
   let d = sfe_pack(min(length(v) / r0.w, 1.0), r1.z);
   let w = clamp(0.5 * (sfe_height(pl.z) + 1.0), 0.5 / SFE_DIM.z, 1.0 - 0.5 / SFE_DIM.z);
   return vec3f(sfe_edge(u, SFE_DIM.x), sfe_edge(d, SFE_DIM.y), (w + f32(sys)) / f32(max(vt_frame.epoch.z, 1u)));
+}
+// How much of the dust at a point is likely this galaxy's: its gas mass over a
+// broad disc. Only weighs tables that hold the same light.
+fn sfe_share(sys: u32, pl: vec3f) -> f32 {
+  let r = 1.0 + dot(pl.xy, pl.xy) / 0.36;
+  return vt_tables[vt_systems[sys].tables.y + 1u].w / (r * r * (1.0 + pl.z * pl.z / 0.01));
 }
 fn sfe_flatten(pl: vec3f) -> f32 {
   let r2 = dot(pl.xy, pl.xy);
