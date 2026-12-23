@@ -132,10 +132,10 @@ Seconds of one core, measured here (2.1 GHz class, other work running). Nothing 
 
 | Stage | Seconds, one core | Kept | Made |
 |---|---|---|---|
-| Air tables of a planet | about 100 (Python, 4 cores for half a minute) | 0.3 MB | first; a planet is a plain disc until then |
-| Climate and weather, 26 days at 192 x 96 | about 12 minutes | 16 MB fine page | second; clouds by latitude stand in |
+| Air tables of a planet | about 120 (Python, half a minute on four) | 0.3 MB | first; a planet is a plain disc until then |
+| Climate and weather, 26 days at 192 x 96 | about 14 minutes (3.6 on four threads) | 16 MB fine page | second; clouds by latitude stand in |
 | Fine weather page 2048 x 1024 | about 100 | as above | with it |
-| Three column pages at 1024^2 with skip maps | about 15 | 72 MB | when nearer than 1000 km, coarse to fine; next set while the old one is shown |
+| Three column pages at 1024^2 with skip maps | about 20 | 72 MB | when nearer than 1000 km, coarse to fine; next set while the old one is shown |
 | Billow block | 1.6 | 8 MB | once for all planets |
 | Land maps under a view | 8 each (`planet-land.md`); 14 to 33 maps a view, 42 to 59 s on four cores | 4.5 MB each packed | coarse to fine |
 | One height page | 0.03 to 0.13 (moon, Mars, ice); about 0.24 on carved land with its maps already on disk | 55 kB | on request |
@@ -143,6 +143,8 @@ Seconds of one core, measured here (2.1 GHz class, other work running). Nothing 
 | Lava lake, 256 cells, 160 s of motion | 2.6 | 1 MB | under 50 km |
 
 **What the frame does while a page is missing.** The trace pass writes the key of the page it wanted, one pixel in 16 a frame, and draws with the nearest coarser page. No ray waits and nothing is left blank. Pages come sorted from coarse to fine. In the test the first frame of a moon view asked for 105 pages, the next for 43, then a handful; 145 in all settled a 400 x 250 picture.
+
+DEMAND
 
 **No pop.** Two levels are blended by the fraction of the level, so a page that arrives in time changes nothing visible. A page that arrives *late* does change its patch in one frame. A fade over some 15 frames is still to be added.
 
@@ -167,3 +169,42 @@ Seconds of one core, measured here (2.1 GHz class, other work running). Nothing 
 
 **Build order:** 1 run the timing page. 2 memory savings. 3 hook in the renderer with the moon (no air, no cloud). 4 air and cloud. 5 height baker on the GPU, page fade. 6 sea in the engine's sky, shore. 7 lava, then plants, giants, rings.
 
+## 8. Targets
+
+| Must show | Shown |
+|---|---|
+| Limb and day-night line without steps or bands | yes; difference raised 30 times shows none |
+| Same cloud, lump for lump, as the CPU near towers | yes |
+| Comma storms, eye, spiral bands, fibres of ice | yes |
+| Shadow of cloud on cloud, sea and land | yes |
+| Cloud and haze join at the horizon, still and turning | yes, after the distance went to 24 bits |
+| Same waves as the CPU, crest for crest | yes |
+| Glitter without sparkle or lost light | yes in stills; not looked at in motion |
+| Ground from a globe down to standing height with one method | moon at three heights, Mars standing, Earth-like coast |
+| Shadow edges as soft as the star's disc makes them | yes, from the page |
+| Carved coast, snow, sea, cumulus and air in one frame | yes |
+| Plants near the eye | **no** |
+| Surf, sea ice near the eye, spray | **no** |
+| Lava as a landscape | **no**, only the crust itself |
+| The galaxy behind | passes through as a share; **not drawn together yet** |
+
+## 9. Weakest points
+
+1. **No time on a real card.** The budget in section 2 holds only targets. The counts say the globe and orbit are easy, and that a plane between towers (about 450 reads a ray, 0.36 M rays, so 160 M reads a frame, a third of them in 3D) and broken cloud from the ground (about 800 reads) are the ones to fear.
+2. **Not in the renderer.** The passes stand beside it with the interface they need. The galaxy behind them was not drawn in the same frame.
+3. **Memory** is about 600 MB at full size with sea and land together (section 5).
+4. **Page baking is far too slow** for a fast approach (section 6), and a late page still appears at once.
+5. Cloud pages do not move with the camera, and the star, weather and foam were tested at one moment. Only one kind of motion (turning) was compared with a truth.
+6. Thick cloud on the globe is 1 to 3 % too bright, and light passing between layers of different height at the limb is a little off in colour.
+7. In `ground.png` one straight crease runs through the large cumulus. Likely the join of two samples toward the star. Not solved.
+8. Sea near the eye was drawn under the ocean job's own sky, not ours, and does not meet the land.
+9. The clouds job has since changed how towers bulge (its commit of 07:5x on 23 Dec). Its pages stay readable; the one-line change to the size of billows beside a tower is not yet in our shader, and the references here are from before it.
+10. Nothing could be READ: every outside number needs its source opened once. No photograph could be opened, so pictures were judged against the CPU references, not against nature. Those faults belong to the look jobs.
+
+## 10. Downloads to ask for
+
+None needed to run. Useful: slides of Schneider 2015, 2022 and 2023, Hillaire 2020, Bauer 2019, Etienne 2023, Wohllaib 2021 for measured times; papers 2407.02215 and 2608.17390.
+
+## 11. Sources (all through search text, 23 Dec 2026)
+
+Schneider, Horizon Zero Dawn clouds 2015, Nubis 2017, Nubis Evolved 2022, Nubis Cubed 2023 (advances.realtimerendering.com; guerrilla-games.com); Bauer 2019 (same course); Hillaire, EGSR 2020 (diglib.eg.org, cgf14050) and 2020 course slides; AirGuanZ/AtmosphereRenderer; Epic's volumetric cloud and Nanite foliage pages; Benyoub and Dupuy 2024 (2407.02215); Dick, Krueger and Westermann 2009 and 2010 (TUM); Six Ways to Draw Vangers (2608.17390); Moore, GDC 2018; Etienne 2023; NVIDIA OceanCS slides; noniv/web-ocean; GodotOceanWaves; rtryan98 ocean posts 2025 and 2026; Ang et al. 2018, Sea of Thieves; Wohllaib, GDC 2021, and a post that quotes it; Ghost of Yotei tech post 2025; Arm's Mori post; Michelic et al. 2019; Notebookcheck on the M3. From this repository: `planet-clouds.md`, `planet-surfaces.md`, `planet-land.md`, `planet-lava.md`, `planet-atmospheres.md`, the code of `planet-ocean` and `planet-wind`.
