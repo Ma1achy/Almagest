@@ -42,7 +42,8 @@ function layerRows(gas: AnalyticDiscGas) {
 export const sceneField = (dust: SceneDust) => (p: V3, width: number) => dustField(dust, null, dustPoint(p, p[2] - dust.plane(p[0], p[1])), width, dust.turn);
 
 /** Draw a dense place near `from`. The candidates already follow the mean gas; the field's own mean is one. Points are (x, y, height above the midplane). */
-export function clump(dust: SceneDust, seed: number, id: number, from: V3, pc: number, levels: readonly Level[]): V3 {
+export function clump(dust: SceneDust, seed: number, id: number, from: V3, pc: number, levels: readonly Level[],
+  density: (p: V3, width: number) => number = (p, width) => dustField(dust, null, p, width, dust.turn)): V3 {
   let p = from, lane = 100;
   for (const { n, scatter, width, height = scatter } of levels) {
     const o = p;
@@ -52,7 +53,7 @@ export function clump(dust: SceneDust, seed: number, id: number, from: V3, pc: n
       const t = 2 * Math.PI * u(1);
       const h = Math.sqrt(-2 * Math.log(Math.max(1e-9, u(2)))) * Math.cos(2 * Math.PI * u(3)) * height * pc;
       const c: V3 = [o[0] + g * Math.cos(t), o[1] + g * Math.sin(t), o[2] + h];
-      const w = dustField(dust, null, c, width * pc, dust.turn) ** 1.5;
+      const w = density(c, width * pc) ** 1.5;
       sum += w;
       if (u(4) * sum < w) p = c;
     }

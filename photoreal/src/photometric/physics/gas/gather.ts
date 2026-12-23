@@ -30,6 +30,8 @@ export interface Gather {
   at: V3; pull: number; reach: number;
   /** The cloud: mass (Msun), radius (pc), column (Msun/pc^2); radius its gas came from (pc). */
   mass: number; radius: number; column: number; from: number;
+  /** Farthest another cloud may move a point before it meets this one, pc. */
+  pad?: number;
 }
 /** Least share of its gas a place may be left with: the thinnest is at |y|^2 = 2 L^2 / 3 [A]. */
 const LEFT = 0.3;

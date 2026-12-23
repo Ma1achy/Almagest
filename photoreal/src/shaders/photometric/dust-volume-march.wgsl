@@ -640,6 +640,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
         }
         let len = span.t1 - span.t0;
         vt_prims_march(span, ray, &mhits);
+        gk_begin(span, ray);
         let np = mhits.n;
         let page = vt_nodes[span.node[0]];
         let owner = page.dust & VT_SLOT_MASK;
@@ -978,7 +979,8 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0:
       let rl = g.x / q.params.y;
       let core = VT_YOUNG_PC / q.params.y;
       let reach = select(5.5 * sqrt(max(0.2 * rl * rl, core * core) + 0.25 * fp * fp), max(5.5 * 0.45 * rl, hii_reach(row) / q.params.y), vt_tables[row + 1u].z > 0.0 && rl > 3.0 * fp);
-      let lim = min(reach, q.params.z);
+      // Gas drawn into a cloud is read by the walk that knows the clouds.
+      let lim = select(min(reach, q.params.z), q.params.z, vt_tables[row + 5u].x <= 0.0 && vt_tables[row + 5u].y > 0.0);
       if (dot(near, near) <= lim * lim) { return true; }
       continue;
     }
@@ -1927,6 +1929,11 @@ struct KsLight {
   ion: f32,    // the thin gas's ionising light (dv_ion)
   dust: f32,   // dust a unit length before the noise, for the sample count
 }
+// Longest step (ray t) that follows a gathered cloud.
+fn gk_span_step(sys: u32, p: vec3f, dir: vec3f) -> f32 {
+  if (gk_n == 0u) { return 1e30; }
+  return gk_step(vt_to_local(sys, p)) / max(length(vt_dir_to_local(sys, dir)), 1e-30);
+}
 fn ks_knot(sys: u32, node: u32, g: KsGeom, t: f32, fp: f32) -> KsLight {
   let p = g.eye + g.dir * t;
   var e = l_zero();
@@ -1936,7 +1943,7 @@ fn ks_knot(sys: u32, node: u32, g: KsGeom, t: f32, fp: f32) -> KsLight {
   let slow = vt_slow(sys, node, pl, fpl);
   let k = vt_gas_at(sys, node, pl, fpl, slow).k;
   let fr = dv_froxel(t);
-  return KsLight(e, fr, slow, dv_ion, (k.x + k.y) * obs.flux_cfg.w * g.d_len);
+  return KsLight(e, fr, slow, dv_ion, (k.x * gk_move(pl, fpl).dense + k.y) * obs.flux_cfg.w * g.d_len);
 }
 // The walk's step from the plain march's. It starts short at the camera and grows
 // with distance: the light there is kept in slices of log distance, and through
@@ -2315,13 +2322,14 @@ fn ks_prim(
     let len = span.t1 - span.t0;
     vt_prims_march(span, ray, &mhits);
     let np = mhits.n;
+    gk_begin(span, ray);
     let nh = select(0u, hii_begin(span, ray), g.stars_on || dust_on > 0.0);
     let page = vt_nodes[span.node[0]];
     let owner = page.dust & VT_SLOT_MASK;
     if (m_lvl < 0 && owner != VT_NO_SLOT) {
       m_lvl = max(vt_node_level(page) - vt_systems[span.sys[0]].root_lo.w, 0);
     }
-    if (np == 0u && nh == 0u && span.n == 1u && owner != VT_NO_SLOT &&
+    if (np == 0u && nh == 0u && gk_n == 0u && span.n == 1u && owner != VT_NO_SLOT &&
         span.kappa_max * len * g.d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT) {
       steps += 1u;
       let col = vt_sheet_column(span, ray, span.t0, span.t1);
@@ -2356,6 +2364,7 @@ fn ks_prim(
       let d = vt_dir_to_local(j, g.dir);
       vert = min(vert, m_sheet_step(j, vt_to_local(j, g.eye) + d * t, d, span_fp(ray, t) * vt_local_per_world(j)));
     }
+    vert = min(vert, gk_span_step(s_sys.x, g.eye + g.dir * t, g.dir));
     var hi = 0u;
     var held = 0u;
     var j_star = l_zero();
@@ -2389,7 +2398,7 @@ fn ks_prim(
         var glow = l_zero();
         if (g.stars_on) { glow = m_glow(&mhits, t + dt, vt_wisp); }
         if (!ks_walk(wg_id.x, li, s_sys.x, s_node.x, g, knot, next, glow, t, dt, fp, fade)) { break; }
-        vert = m_sheet_step(s_sys.x, vt_to_local(s_sys.x, g.eye + g.dir * (t + dt)), vt_dir_to_local(s_sys.x, g.dir), 0.0);
+        vert = min(m_sheet_step(s_sys.x, vt_to_local(s_sys.x, g.eye + g.dir * (t + dt)), vt_dir_to_local(s_sys.x, g.dir), 0.0), gk_span_step(s_sys.x, g.eye + g.dir * (t + dt), g.dir));
         knot = next;
         t += dt;
         if (nh > 0u) { gap = hii_ahead(t); near_t = hii_limit(ray, t); if (gap <= 1e-6 * t) { gap = 0.0; kept = false; } }

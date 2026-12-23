@@ -10,6 +10,7 @@ struct HiiJob {
   n: u32, sys: u32, row_words: u32, giant_peak: f32,
   giant: vec4f,                    // its complex's giant cloud: centre from the star, sigma (pc)
   wide: f32, _pw: f32, spread: f32, _p1: f32,
+  gk: array<vec4f, 12>,            // gathered clouds, by row: birthplace (local units) and A; L (local units; 0: none)
 }
 @group(0) @binding(0) var<uniform> job: HiiJob;
 @group(0) @binding(1) var<storage, read_write> work: array<f32>;
@@ -50,8 +51,9 @@ fn hb_wrap(p: vec2i, n: i32) -> vec2u {
 }
 // H per cm^3 at r pc along d, over a patch `width` pc across.
 fn hb_gas(d: vec3f, r: f32, width: f32) -> f32 {
-  let pl = job.centre + d * (r / job.pc);
-  let fpl = width / job.pc;
+  let gk = gk_move(job.centre + d * (r / job.pc), width / job.pc);
+  let pl = gk.p;
+  let fpl = gk.stretch * width / job.pc;
   let gh = vt_gas_direct_with_heights(job.sys, pl, fpl);
   let g = gh.gd;
   let h = gh.hs.h;
@@ -61,7 +63,16 @@ fn hb_gas(d: vec3f, r: f32, width: f32) -> f32 {
   let bb = dot(b, b);
   let clouds = job.peak * exp(-0.5 * min(dot(o, o), 80.0)) + job.giant_peak * max(exp(-4.5 * bb / (job.wide * job.wide)) - 0.011109, 0.0) / 0.988891;
   let phi = vt_dust_field(vt_sys_row, dust_point(pl, g.d), fpl);
-  return ((dot(disc, vt_phase_phi(phi, g.calm)) + g.clumped * vt_sech2(g.d, h.x) * phi) / job.pc + phi * clouds) / job.tau_h;
+  return (gk.dense * (dot(disc, vt_phase_phi(phi, g.calm)) + g.clumped * vt_sech2(g.d, h.x) * phi) / job.pc + phi * clouds) / job.tau_h;
+}
+fn hb_clouds() {
+  gk_n = 0u;
+  for (var i = 0u; i < 6u; i++) {
+    let l = job.gk[2u * i + 1u].x;
+    if (l <= 0.0) { break; }
+    gk_at[i] = GkCloud(job.gk[2u * i].xyz, job.gk[2u * i].w, l, i);
+    gk_n = i + 1u;
+  }
 }
 fn hb_edge(s: u32, steps: u32) -> f32 { return HB_RMIN * exp(f32(s) / f32(steps) * log(job.r_max / HB_RMIN)); }
 fn hb_outflow(x: f32) -> f32 {
@@ -86,6 +97,7 @@ fn hb_width(patch_pc: f32, r: f32, mean_r: f32) -> f32 {
 @compute @workgroup_size(8, 8)
 fn hb_sample(@builtin(global_invocation_id) id: vec3u) {
   vt_load(job.sys);
+  hb_clouds();
   let t = id.x + HB_N * id.y;
   let d = normalize(hb_oct((vec2f(id.xy) + 0.5) / f32(HB_N)));
   let width = sqrt(12.566371 * hb_share(id.xy, HB_N));

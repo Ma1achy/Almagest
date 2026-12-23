@@ -623,6 +623,8 @@ fn vt_make_page_cache(page: VtNode) -> VtPageCache {
   return VtPageCache(vec3f(page.cell.xyz) * e, 1.0 / e, base, page.scale_dust, step, lev);
 }
 
+// dust-volume-march.wgsl turns the sampler's bound into a step by DV_STEP_V; a cloud's own limit is already one.
+const DV_STEP_GK: f32 = 0.35;
 // The field value vt_sample_march last used.
 var<private> vt_phi: f32 = 1.0;
 // ... its mean over hii_fp (local units) where that is wider, and the footprint it was read at.
@@ -687,7 +689,7 @@ fn vt_hii_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f
   let show = select(0.0, 1.0, cell.z > 0.0) * smoothstep(3.0, 6.0, rl / max(fp, 1e-30));
   vt_glow_add(hits, s, ts, dd, 0.2 * rl * rl + soft, speed, (1.0 - show) * vt_tables[row + 3u].z * g.y * g.z * lw * lw, VT_GLOW_HII + row);
   let cloud = vt_tables[row + 5u];
-  if (cloud.y <= 0.0 || show >= 1.0) { return; }
+  if (cloud.x <= 0.0 || show >= 1.0) { return; }
   let giant = vt_tables[row + 4u] / q.params.y;
   let og = oc - giant.xyz;
   let tg = -dot(og, dl) / vv;
@@ -894,7 +896,11 @@ fn vt_slow(sys: u32, snode: u32, pl: vec3f, fpl: f32) -> VtSlow {
 // neb: before the gas's clumping (vt_ion_clumps); dig: the diffuse layer's height, which that needs.
 // up: height above the warped midplane, where the pattern is read (dust_point).
 struct VtGas { k: vec4f, neb: vec2f, dig: f32, up: f32 }
-fn vt_gas_at(sys: u32, snode: u32, pl: vec3f, fpl: f32, slow: VtSlow) -> VtGas {
+fn vt_gas_at(sys: u32, snode: u32, p0: vec3f, fp0: f32, slow: VtSlow) -> VtGas {
+  // up stays the height of p0; vt_noise_at moves its own point and brings the clouds' density.
+  let gk = gk_move(p0, fp0);
+  let pl = gk.p;
+  let fpl = fp0 * gk.stretch;
   let r0 = vt_sys_row + VT_SYS_COMP;
   let lw = vt_local_per_world(sys);
   var gd: VtGasDirect;
@@ -925,21 +931,22 @@ fn vt_gas_at(sys: u32, snode: u32, pl: vec3f, fpl: f32, slow: VtSlow) -> VtGas {
   let phases = vec4f(gd.a.x * vt_sech2(gd.d, h.x), gd.a.y * vt_sech2(gd.d, h.y), gd.a.z * vt_sech2(gd.d, h.z), gd.a.w * vt_expp(gd.d, h.w)) * lw;
   var disc = dot(phases, noisy) + gd.clumped * vt_sech2(gd.d, h.x) * lw;
   var calm = dot(phases, vec4f(1.0) - noisy);
+  calm *= gk.dense;
   var sol = 0.0;
   var wall = 0.0;
   if (vt_prim_range(snode).y > 0u) {
-    let cav = vt_cavity(snode, pl);
+    let cav = vt_cavity(snode, p0);
     disc *= (1.0 - cav.blend) * cav.f;
     calm *= (1.0 - cav.blend) * cav.f;
     if (cav.blend > 0.0) {
-      let lay = vt_solar_layer(cav, pl.z, h.w);
+      let lay = vt_solar_layer(cav, p0.z, h.w);
       sol = dot(lay, noisy) * cav.f * lw;
       calm += dot(lay, vec4f(1.0) - noisy) * cav.f * lw;
       wall = cav.wall;
     }
   }
   let l3 = lw * lw * lw;
-  return VtGas(vec4f(disc, sol, slow.halo + calm, wall), vec2f(gd.young * vt_gauss(gd.d, h.x), gd.dig * vt_expp(gd.d, hs.dig)) * l3, hs.dig, gd.d);
+  return VtGas(vec4f(disc, sol, slow.halo + calm, wall), vec2f(gd.young * vt_gauss(gd.d, h.x), gd.dig * vt_expp(gd.d, hs.dig)) * (l3 * gk.dense), hs.dig, gd.d + (p0.z - pl.z));
 }
 fn vt_halo_at(sys: u32, snode: u32, pl: vec3f, fpl: f32) -> f32 {
   let lev = vt_level(fpl, sys);
@@ -956,13 +963,15 @@ fn vt_halo_at(sys: u32, snode: u32, pl: vec3f, fpl: f32) -> f32 {
 }
 // The noise's factor at a point, k from vt_gas_at: x for the dust it multiplies,
 // y for the local layer; up: the point's height above the midplane.
-fn vt_noise_at(sys: u32, p: vec3f, up: f32, fpl: f32, k: vec4f) -> vec2f {
-  let pl = dust_point(p, up);
-  if (vt_noise <= 0.0 || k.x + k.y <= 0.0) { return vec2f(1.0); }
-  if (k.y <= 0.0) { return vec2f(mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise), 1.0); }
+fn vt_noise_at(sys: u32, p: vec3f, up: f32, fp0: f32, k: vec4f) -> vec2f {
+  let gk = gk_move(p, fp0);
+  let fpl = fp0 * gk.stretch;
+  let pl = dust_point(gk.p, up + gk.p.z - p.z);
+  if (vt_noise <= 0.0 || k.x + k.y <= 0.0) { return vec2f(gk.dense, 1.0); }
+  if (k.y <= 0.0) { return vec2f(gk.dense * mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise), 1.0); }
   vt_load(sys);
   let pair = dust_pair(pl, vec2f(fpl, max(fpl, k.w)));
-  return mix(vec2f(1.0), vec2f(pair.x, pair.x / max(1e-3, pair.y)), vt_noise);
+  return vec2f(gk.dense, 1.0) * mix(vec2f(1.0), vec2f(pair.x, pair.x / max(1e-3, pair.y)), vt_noise);
 }
 
 // Prim-free dense march sample: exact same physics as vt_sample_march when every
@@ -1075,10 +1084,13 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     if (w > 0.0) {
       halo_c1 = mix(halo_c1, vt_fetch_dust(up, pl), w);
     }
-    let gh = vt_gas_direct_with_heights(sys, pl, fpl);
+    // The disc's gas is read where the clouds drew it from (gather.wgsl); the bubble and the halo stay in place.
+    var gk = GkMoved(pl, 1.0, 1.0);
+    if (k == 0u) { gk = gk_move(pl, fpl); }
+    let gh = vt_gas_direct_with_heights(sys, gk.p, fpl * gk.stretch);
     let gd = gh.gd;
     let hs = gh.hs;
-    bound = min(bound, max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x));
+    bound = min(bound, min(max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x) / gk.stretch, gk_step(pl) / DV_STEP_GK));
     let d = gd.d;
     let h = hs.h;
     let cav = vt_cavity(snode, pl);
@@ -1086,17 +1098,17 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     var detail = 1.0;
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
       let fine = max(fpl, hii_fine);
-      let pair = dust_pair(dust_point(pl, d), vec2f(fine, max(fine, select(hii_fp, cav.wall, cav.blend > 0.0))));
+      let pair = dust_pair(dust_point(gk.p, d), gk.stretch * vec2f(fine, max(fine, select(hii_fp, cav.wall, cav.blend > 0.0))));
       phi = mix(1.0, pair.x, vt_noise);
       vt_phi = phi;
       vt_phi_wide = mix(1.0, pair.y, vt_noise);
-      vt_lag = dust_lag * vt_noise;
-      vt_phi_fp = fine;
+      vt_lag = dust_lag * vt_noise / gk.stretch;
+      vt_phi_fp = fine * gk.stretch;
       detail = mix(1.0, pair.x / max(1e-3, pair.y), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
-    let w_map = phi * (1.0 - cav.blend);
-    let own = vt_phase_phi(phi, gd.calm) * (1.0 - cav.blend);
+    let w_map = gk.dense * phi * (1.0 - cav.blend);
+    let own = vt_phase_phi(phi, gd.calm) * (gk.dense * (1.0 - cav.blend));
     var ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), own) + gd.clumped * s0 * w_map;
     if (cav.blend > 0.0) {
       let lay = vt_solar_layer(cav, pl.z, h.w) * vt_phase_phi(detail, gd.calm);
@@ -1105,7 +1117,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     kd += ksum * (cav.f * lw) + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
     if ((mask & VT_NEB) != 0u) {
       let l3 = lw * lw * lw;
-      neb += vt_glowing(gd, d, h.x, hs.dig, phi, fpl) * l3;
+      neb += vt_glowing(gd, d, h.x, hs.dig, phi, fpl) * (l3 * gk.dense);
     }
   }
   vt_hint = vec3f(0.0, 1.0, bound);

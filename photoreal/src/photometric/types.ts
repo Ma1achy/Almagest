@@ -177,6 +177,8 @@ export interface ProceduralGalaxyParams {
   enableHiiNebulae?: boolean;
   /** Crafted pillars, globules and lanes in star-forming regions, on top of what the dust gives by itself (physics/nebular/crafted.ts). */
   craftedGas?: boolean;
+  /** Star-forming clouds drawn together from the disc's own gas (physics/gas/gather.ts); off: smooth birth clouds added to it. */
+  gatheredClouds?: boolean;
   enableStarClusters?: boolean;
   enableCameraStars?: boolean;
   /** Sample the local faint-star luminosity function in camera cells. */

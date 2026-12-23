@@ -7,6 +7,7 @@
 import fillSrc from '../../shaders/photometric/volume/vt-fill.wgsl?raw';
 import sampleSrc from '../../shaders/photometric/volume/vt-sample.wgsl?raw';
 import frontSrc from '../../shaders/photometric/volume/hii-front.wgsl?raw';
+import gatherSrc from '../../shaders/photometric/volume/gather.wgsl?raw';
 import hiiSrc from '../../shaders/photometric/volume/hii-march.wgsl?raw';
 import sumSrc from '../../shaders/photometric/volume/hii-sum.wgsl?raw';
 import sumFillSrc from '../../shaders/photometric/volume/hii-sum-fill.wgsl?raw';
@@ -26,12 +27,12 @@ import type { VtFillJob } from './residency';
 
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
 /** vt-fill.wgsl source with its imports inlined (dependency order). */
-export const VT_FILL_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, densitySrc, fillSrc].map(strip).join('\n');
+export const VT_FILL_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, gatherSrc, sampleSrc, densitySrc, fillSrc].map(strip).join('\n');
 /** The VolumeSampler library without dust-field.wgsl (for hosts whose resolver supplies it). */
-export const VT_HII_BUILD_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, buildSrc, craftGasSrc, craftBuildSrc].map(strip).join('\n');
+export const VT_HII_BUILD_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, gatherSrc, sampleSrc, buildSrc, craftGasSrc, craftBuildSrc].map(strip).join('\n');
 /** The maker of the stored sum of regions (hii-sum.ts). */
-export const VT_HII_SUM_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, frontSrc, sumFillSrc].map(strip).join('\n');
-export const VT_SAMPLER_WGSL = [traverseSrc, nebSrc, dustIrSrc, sampleSrc, frontSrc, sumSrc, hiiSrc, craftGasSrc, craftMarchSrc].map(strip).join('\n');
+export const VT_HII_SUM_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, gatherSrc, sampleSrc, frontSrc, sumFillSrc].map(strip).join('\n');
+export const VT_SAMPLER_WGSL = [traverseSrc, nebSrc, dustIrSrc, gatherSrc, sampleSrc, frontSrc, sumSrc, hiiSrc, craftGasSrc, craftMarchSrc].map(strip).join('\n');
 
 const STAGE_BRICK_BYTES = 18 * 18 * 256;
 const ACC_JOB_BYTES = 5832 * 12 * 4;

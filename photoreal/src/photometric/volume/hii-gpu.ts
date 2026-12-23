@@ -26,7 +26,9 @@ const ATLAS = { width: 2048, height: 1176 };
 const SIZES = [{ n: 128, count: 52, px: 20 }, { n: 64, count: 100, px: 3 }] as const;
 const MAX_N = SIZES[0].n, WORK_FLOATS = 32 * 32 * 48 + 10 * MAX_N ** 2 + 8 * MAX_N ** 2 * 4 / 3 + 64;
 const CELLS = Math.ceil((1.5 * MAX_N + 4) / 32) * 32 * (MAX_N + 8) * 2;
-const JOB_BYTES = 256;
+const JOB_BYTES = 512;
+/** Gathered clouds a map's gas may come from (hii-build.wgsl, gk). */
+const BUILD_CLOUDS = 6;
 
 /** near: share of all leaked photons that the thin gas takes within reach of their own regions; reach: how far that is, pc, their mean (lightReach). */
 export interface HiiScene { nearLight: number; near: number; reach: number; regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
@@ -51,12 +53,12 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
   const rows = new Float32Array(4 * VT_HII_ROWS * regions.length), out = lightReach(regions), halo = haloLight(regions);
   regions.forEach((r, i) => {
     const o = 4 * VT_HII_ROWS * i, q49 = r.c.q / 1e49, reach = 1.2 * r.rMax, c = r.c.centre;
-    const e = (r.c.cloudGas ? Math.max(reach, Math.hypot(...r.cloud.giantAt) + r.cloud.wide) : reach) / r.pc;
+    const g = r.c.gather, e = (r.c.cloudGas || g ? Math.max(reach, Math.hypot(...r.cloud.giantAt) + r.cloud.wide + (g?.pad ?? 0)) : reach) / r.pc;
     rows.set([r.radius, 0.7 * q49, 0.75, 0.85 * r.rMax], o);
     const b = r.cloud, tau = TAU_PER_H * 10 ** r.c.logZ;
-    rows.set([0, 0, 0, r.core, ...b.at, b.sigma, b.peak * tau, tau, line, r.stars, ...b.giantAt, r.c.cloudPc], o + 4);
+    rows.set([0, 0, 0, r.core, ...b.at, b.sigma, b.peak * tau, tau, line, r.stars, ...b.giantAt, g ? g.pull : r.c.cloudPc], o + 4);
     // From afar one column through the field holds the complex's whole gas.
-    rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, 0, 0, reach], o + 20);
+    rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, g && g.pull > 0 ? g.reach : 0, g?.pad ?? 0, reach], o + 20);
     rows.set([0, 1, 1, r.stars + (r.c.around ?? 0), ...mixRow(r.c), ...c, out[i]!, r.pc, r.system, halo[i]!, WALL_TAU * r.radius * tau], o + 24);
     prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, e, r.plane],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
@@ -239,6 +241,7 @@ export class VtHii {
         cloud.peak * tau, tau, (1 - 3 * V) / -4 / V], o);
       U.set([l, n, r.system, width], o + 15);
       F.set([cloud.giantPeak * tau, ...cloud.giantAt, c.cloudPc, cloud.wide, 0, r.spread], o + 19);
+      (c.gathers ?? []).slice(0, BUILD_CLOUDS).forEach((g, i) => F.set([...g.at, g.pull / pc, g.reach / pc], o + 28 + 8 * i));
     }
     // Crafted gas goes to the block of this atlas cell; the pair of distances is built after the map (crafted-build.wgsl).
     const craft = n >= CRAFT_MIN_MAP ? r.craft ?? null : null, at = craft ? this.scene!.firstRow + VT_HII_ROWS * VT_HII_MAX + CRAFT_BLOCK * this.slots.indexOf(s) : 0;

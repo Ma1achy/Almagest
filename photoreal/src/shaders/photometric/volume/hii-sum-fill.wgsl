@@ -45,7 +45,7 @@ fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u, fine: b
     let star = (pl - vt_tables[row + 8u].xyz) * pc;
     let rs = max(length(star), 1e-4);
     let more = vt_tables[row + 5u];
-    if (more.y > 0.0) {
+    if (more.x > 0.0) {
       let o = star - vt_tables[row + 4u].xyz;
       clouds += more.x * max(exp(-4.5 * dot(o, o) / (more.y * more.y)) - 0.011109, 0.0) / 0.988891;
     }

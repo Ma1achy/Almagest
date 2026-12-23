@@ -1,0 +1,80 @@
+// Clouds gathered from the disc's own gas (physics/gas/gather.ts; CPU twin gatherPoint). Gas now at y came from x on the
+// same line from the birthplace, |x|^3 = |y|^3 + A |y|^2 (1 - |y|^2 / L^2)^2, and is |dx/dy| times as dense. All of the
+// disc's gas is read at x: maps, layers and noise. Local units throughout. Overlapping clouds move the point one after
+// the other, by row, so a node's list has every cloud that a moved point can still meet (hii-gpu.ts pads them).
+const GK_MAX: u32 = 8u;
+struct GkCloud { at: vec3f, pull: f32, reach: f32, row: u32 }
+var<private> gk_n: u32 = 0u;
+var<private> gk_at: array<GkCloud, 8>;
+struct GkMoved { p: vec3f, dense: f32, stretch: f32 }
+
+fn gk_move(p0: vec3f, fp: f32) -> GkMoved {
+  var o = GkMoved(p0, 1.0, 1.0);
+  for (var i = 0u; i < gk_n; i++) {
+    let c = gk_at[i];
+    let d = o.p - c.at;
+    let r2 = dot(d, d);
+    let t = r2 / (c.reach * c.reach);
+    if (t >= 1.0) { continue; }
+    // A cloud too small to see in this read is left in the disc.
+    let pull = c.pull * (1.0 - smoothstep(0.06, 0.12, fp / c.reach));
+    if (pull <= 0.0) { continue; }
+    let y = sqrt(r2 + 0.02 * fp * fp) + 1e-12;
+    let s = 1.0 - t;
+    let dense = 1.0 + pull * (2.0 * s * s - 4.0 * t * s) / (3.0 * y);
+    o.p = c.at + d * pow(1.0 + pull * s * s / y, 0.33333333);
+    o.dense *= dense;
+    o.stretch *= pow(dense, 0.33333333);
+  }
+  return o;
+}
+fn gk_add(c: GkCloud) {
+  var n = gk_n;
+  if (n >= GK_MAX) {
+    // The weakest gives way.
+    var least = c.pull;
+    var at = GK_MAX;
+    for (var j = 0u; j < GK_MAX; j++) { if (gk_at[j].pull < least) { least = gk_at[j].pull; at = j; } }
+    if (at >= GK_MAX) { return; }
+    for (var j = at; j + 1u < GK_MAX; j++) { gk_at[j] = gk_at[j + 1u]; }
+    n = GK_MAX - 1u;
+  }
+  var i = n;
+  while (i > 0u && gk_at[i - 1u].row > c.row) { gk_at[i] = gk_at[i - 1u]; i -= 1u; }
+  gk_at[i] = c;
+  gk_n = n + 1u;
+}
+// The clouds a span's gas is drawn from.
+fn gk_begin(s: VtSpan, ray: VtRay) {
+  gk_n = 0u;
+  let pr = vt_prim_range(s.node[0]);
+  if (pr.y == 0u) { return; }
+  let sys = s.sys[0];
+  let ol = vt_to_local(sys, ray.o);
+  let dl = vt_dir_to_local(sys, ray.d);
+  let dd = max(dot(dl, dl), 1e-30);
+  for (var i = 0u; i < pr.y; i++) {
+    let q = vt_prims_buf[pr.x + i];
+    if ((q.kind_flags & 0xFFu) != VT_PRIM_HII) { continue; }
+    let row = u32(q.params.x);
+    let more = vt_tables[row + 5u];
+    if (more.x > 0.0 || more.y <= 0.0) { continue; }
+    let at = vt_tables[row + 4u];
+    let c = q.centre + at.xyz / q.params.y;
+    let o = ol - c;
+    let near = o + clamp(-dot(o, dl) / dd, s.t0, s.t1) * dl;
+    // more.z: how far another cloud can move a point before it meets this one.
+    let far = (more.y + more.z) / q.params.y;
+    if (dot(near, near) < far * far) { gk_add(GkCloud(c, at.w / q.params.y, more.y / q.params.y, row)); }
+  }
+}
+// Longest step (local units) at p that still follows a cloud's rise toward its middle.
+fn gk_step(p: vec3f) -> f32 {
+  var best = 1e30;
+  for (var i = 0u; i < gk_n; i++) {
+    let r = length(p - gk_at[i].at);
+    let c = gk_at[i];
+    best = min(best, max(abs(r - c.reach) * f32(r > c.reach), 0.3 * r + 0.004 * c.reach));
+  }
+  return best;
+}

@@ -5,13 +5,14 @@
  * clusters. The Milky Way's brightest H II sources are such complexes, about
  * 60 pc across (Murray & Rahman 2010 [R]); each cluster gets its own front.
  */
-import { clump, type SceneDust } from '../physics/gas/birthplace';
+import { clump, sceneField, type SceneDust } from '../physics/gas/birthplace';
+import { gather, gathered, gatherPoint, type Gather } from '../physics/gas/gather';
 import { random } from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { nebularLines, stromgrenLogU } from '../physics/gas/nebula';
 import { PC_CM } from '../physics/gas/ionisation';
 import { params as gasParams } from '../physics/data/params';
-import { clusterQ, ionisedDensity, MSUN_PC3_PER_H, spitzer, type GasDensity } from '../physics/nebular/front';
+import { clusterQ, ionisedDensity, MSUN_PC3_PER_H, spitzer, T_ASSEMBLE, type GasDensity } from '../physics/nebular/front';
 import { dispersionH2, dispersionHI, verticalAt } from '../physics/gas/vertical';
 import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import type { ObRootDonor } from '../subsystems/star-clusters';
@@ -50,6 +51,10 @@ const OFFSET = 1;
 
 interface Cluster { centre: V3; massMsun: number; ageMyr: number; key: number }
 export interface HiiCluster extends Cluster {
+  /** Its complex's cloud, gathered from the disc's gas (gather.ts): on the widest region, which draws it. */
+  gather?: Gather;
+  /** Every such cloud its gas may come from, in the order of the list. */
+  gathers?: Gather[];
   /** Stable over camera, detail and edits: slot, generation, rank in the complex. */
   id: string;
   /** Scene units. */
@@ -203,8 +208,16 @@ export function shareFronts(clusters: readonly HiiCluster[], pc: number) {
   }
   return regions;
 }
-/** Clusters bright enough for a nebula of their own. */
-export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[]): HiiPopulation {
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Clouds gather while their stars assemble and are gone when the last regions are [A: the end over 9 to 12 Myr]. */
+const cloudThere = (ageMyr: number) => smooth(0, T_ASSEMBLE, ageMyr) * (1 - smooth(9, 12, ageMyr));
+/**
+ * Clusters bright enough for a nebula of their own. fromDisc: their clouds are drawn from the disc's own gas; false: smooth
+ * birth clouds on top of it, debited from the disc's ring.
+ */
+export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], fromDisc = true): HiiPopulation {
+  const layers = discLayers(gas, dust.plane), field = sceneField(dust), pcs = 1000 * gas.kpcPerUnit;
+  const scene = (p: readonly number[], width: number) => layers.mean(p) * field(p as V3, width), out = new Float64Array(5);
   const seed = gas.frame.params.seed >>> 0, clusters: HiiCluster[] = [];
   const pc = 1 / (1000 * gas.kpcPerUnit);
   let q = 0, smoothQ = 0, smoothUsed = 0, leaked = 0, born = 0;
@@ -215,6 +228,14 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
     const slot = d.id.candidateIndex, key = 7919 * slot + 104729 * (d.id.generation ?? 0);
     const site = d.positionHr.map((x, a) => x - d.movedHr[a]!) as V3;
     const cloudPc = Math.cbrt(d.birthMsun / CLOUD_EFFICIENCY / (CLOUD_N * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI);
+    const cloud = fromDisc && clusterQ(clusterMass(d.birthMsun, 0), 1) >= HII_MIN_Q ? gather(site, d.birthMsun / CLOUD_EFFICIENCY, layers.pressure(site), pcs, scene) : undefined;
+    if (cloud) cloud.pull *= cloudThere(d.ageMyr);
+    // Clusters form where the gathered gas is dense: both parts of its density decide between the places tried.
+    const dense = cloud && ((p: V3, width: number) => {
+      out[3] = out[4] = 1;
+      gatherPoint(cloud, [p[0], p[1], p[2] + dust.plane(p[0], p[1])], pcs, out);
+      return out[3]! * field([out[0]!, out[1]!, out[2]!], width * out[4]!);
+    });
     const here: HiiCluster[] = [];
     let left = d.birthMsun, drawn = 0;
     for (let k = 0; k < 400 && left > CLUSTER_MIN; k++) {
@@ -225,16 +246,17 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
       drawn += now;
       if (now < 1e-3 * HII_MIN_Q) continue;
       const nPeak = BIRTH_N * Math.exp(BIRTH_SIGMA * Math.min(2.5, Math.max(-2.5, normal(seed, i, 1))));
-      const spot = clump(dust, seed, i, [site[0], site[1], site[2] - dust.plane(site[0], site[1])], pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
+      const spot = clump(dust, seed, i, [site[0], site[1], site[2] - dust.plane(site[0], site[1])], pc, [{ n: 24, scatter: k ? cloud ? cloud.radius / Math.sqrt(3) : COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }], dense);
       const place = [spot[0], spot[1], spot[2] + dust.plane(spot[0], spot[1])];
-      const cloud = m / CLUMP_EFFICIENCY;
+      const clumpMsun = m / CLUMP_EFFICIENCY;
       here.push({ key: i, others: [], id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
-        centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc,
-        nPeak, sigmaPc: Math.cbrt(cloud / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
+        centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc: cloud ? 0.6 * cloud.radius : cloudPc,
+        nPeak: cloud ? 0 : nPeak, sigmaPc: cloud ? 1 : Math.cbrt(clumpMsun / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
     }
     const regions = shareFronts(here, pc);
     const size = (c: HiiCluster) => spitzer(c.q, CLOUD_N, c.ageMyr), bright = regions.filter(r => r.q >= HII_MIN_Q);
-    if (bright.length) bright.reduce((a, b) => size(b) > size(a) ? b : a).cloudGas = giantGas(cloudPc)
+    if (bright.length && cloud) bright.reduce((a, b) => size(b) > size(a) ? b : a).gather = cloud;
+    else if (bright.length) bright.reduce((a, b) => size(b) > size(a) ? b : a).cloudGas = giantGas(cloudPc)
       + bright.reduce((s, c) => s + (2 * Math.PI) ** 1.5 * c.nPeak * c.sigmaPc ** 3, 0);
     for (const r of bright) r.around = d.luminosity1e6LsunR * r.massMsun / d.birthMsun;
     for (const r of regions) if (r.q >= HII_MIN_Q) { clusters.push(r); leaked += leakedPhotons(r); } else smooth(r);
@@ -242,6 +264,12 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
     q += drawn + rest;
     // Many small clusters: each as bright as the faintest region with a nebula of its own.
     if (rest > 0) { const n = Math.max(1, rest / HII_MIN_Q), one = { q: rest / n, ageMyr: d.ageMyr }; smoothQ += rest; smoothUsed += n * regionPhotons(one); leaked += n * leakedPhotons(one); }
+  }
+  // A cloud can move a point into the next one: each knows how far.
+  if (fromDisc) {
+    const clouds = clusters.flatMap(c => c.gather && c.gather.pull > 0 ? [c.gather] : []), moves = clouds.map(farthest);
+    clouds.forEach((g, i) => { g.pad = Math.max(0, ...clouds.map((o, j) => i !== j && apart(g.at, o.at) * pcs < g.reach + o.reach + moves[i]! + moves[j]! ? moves[j]! : 0)); });
+    for (const c of clusters) { const far = frontReach(c); c.gathers = clouds.filter(g => apart(g.at, c.centre) * pcs < g.reach + g.pad! + far); }
   }
   const mass = clusters.reduce((a, c) => a + c.massMsun, 0);
   return { clusters, q, smoothQ, smoothUsed, diffuseQ: leaked, usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1) };
@@ -309,8 +337,13 @@ export type SceneMean = (p: V3) => number;
  * All offsets in pc from the star. kept: share of the clouds' gas the disc could give.
  */
 export interface BirthCloud { at: V3; sigma: number; peak: number; giantAt: V3; giantPeak: number; wide: number }
+const apart = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+/** Farthest a cloud moves a point, pc. */
+const farthest = (g: Gather) => { let m = 0; for (let i = 1; i < 40; i++) { const r = g.reach * i / 40; m = Math.max(m, gathered(g, r).from - r); } return m; };
 export function birthCloud(c: HiiCluster, pcPerUnit: number, field: SceneField, mean: SceneMean, kept = 1): BirthCloud {
   const s = c.sigmaPc, u = 1 / pcPerUnit, g: V3 = [0, 0, 0];
+  if (c.gathers) return { at: [0, 0, 0], sigma: s, peak: 0, giantPeak: 0, wide: c.gather?.reach ?? 0,
+    giantAt: (c.gather?.at ?? c.cloudAt).map((x, a) => (x - c.centre[a]!) * pcPerUnit) as V3 };
   const at = (o: V3): V3 => [c.centre[0] + o[0] * u, c.centre[1] + o[1] * u, c.centre[2] + o[2] * u];
   for (let a = 0; a < 3; a++) for (const e of [-1, 1]) {
     const d: V3 = [0, 0, 0]; d[a] = 2 * e * s;
@@ -327,6 +360,12 @@ export function birthGas(c: HiiCluster, pcPerUnit: number, field: SceneField, me
   const b = birthCloud(c, pcPerUnit, field, mean, kept), u = 1 / pcPerUnit;
   const density: GasDensity = (d, r, width) => {
     const p: V3 = [c.centre[0] + d[0] * r * u, c.centre[1] + d[1] * r * u, c.centre[2] + d[2] * r * u];
+    if (c.gathers) {
+      const o = new Float64Array([...p, 1, 1]);
+      for (const g of c.gathers) gatherPoint(g, [o[0]!, o[1]!, o[2]!], pcPerUnit, o);
+      const q: V3 = [o[0]!, o[1]!, o[2]!];
+      return o[3]! * field(q, width * u * o[4]!) * mean(q);
+    }
     const from = (o: V3) => (d[0] * r - o[0]) ** 2 + (d[1] * r - o[1]) ** 2 + (d[2] * r - o[2]) ** 2, g = from(b.giantAt);
     const x = g / b.wide ** 2;
     return field(p, width * u) * (mean(p)
@@ -335,30 +374,23 @@ export function birthGas(c: HiiCluster, pcPerUnit: number, field: SceneField, me
   return { density, ...b };
 }
 
-/** Mean density of the disc's gas (H per cm^3), for `mean` above. */
-export function discMean(ctx: GalaxyStructureContext, gas: AnalyticDiscGas): SceneMean {
-  return p => {
-    const r = Math.hypot(p[0], p[1]) * gas.kpcPerUnit, phi = Math.atan2(p[1], p[0]), v = verticalAt(gas.tables.vertical, r);
-    const z = (p[2] - evalYoungMidplaneZ(ctx, r / gas.kpcPerUnit, phi)) * 1000 * gas.kpcPerUnit;
-    const layer = (sigma: number, h: number) => sigma / (Math.sqrt(2 * Math.PI) * h) * Math.exp(-0.5 * (z / h) ** 2);
-    return (layer(gas.sigma('H2', r, phi), v.H2.rms) + layer(gas.sigma('HI', r, phi), v.HI.rms)) / MSUN_PC3_PER_H;
-  };
-}
-
 /** Msun pc^-3 (km/s)^2 as P/k in K cm^-3. */
 const PRESSURE_K = 1.98847e36 / 3.0856776e16 ** 3 / 1.380649e-17;
-/** Pressure of the disc's gas, P/k in K cm^-3: each phase's density times its speed squared, so it falls with height as the gas does. */
-export function discPressure(ctx: GalaxyStructureContext, gas: AnalyticDiscGas): SceneMean {
+/**
+ * The disc's gas at a scene point, before the dust field: H per cm^3, and pressure P/k in K cm^-3 (each phase's density
+ * times its speed squared, so it falls with height as the gas does). plane: the midplane's height, scene units.
+ */
+export function discLayers(gas: AnalyticDiscGas, plane: (x: number, y: number) => number) {
   const g = gas.tables.profiles;
-  return p => {
-    const r = Math.hypot(p[0], p[1]) * gas.kpcPerUnit, phi = Math.atan2(p[1], p[0]), v = verticalAt(gas.tables.vertical, r);
-    const z = (p[2] - evalYoungMidplaneZ(ctx, r / gas.kpcPerUnit, phi)) * 1000 * gas.kpcPerUnit;
-    const press = (sigma: number, h: number, speed: number) => sigma / (Math.sqrt(2 * Math.PI) * h) * Math.exp(-0.5 * (z / h) ** 2) * speed ** 2;
-    return PRESSURE_K * (press(gas.sigma('H2', r, phi), v.H2.rms, dispersionH2(r / g.r25, g)) + press(gas.sigma('HI', r, phi), v.HI.rms, dispersionHI(r / g.r25)));
+  const at = (p: readonly number[], speeds: boolean) => {
+    const r = Math.hypot(p[0]!, p[1]!) * gas.kpcPerUnit, phi = Math.atan2(p[1]!, p[0]!), v = verticalAt(gas.tables.vertical, r);
+    const z = (p[2]! - plane(p[0]!, p[1]!)) * 1000 * gas.kpcPerUnit, u = r / g.r25;
+    const layer = (sigma: number, h: number) => sigma / (Math.sqrt(2 * Math.PI) * h) * Math.exp(-0.5 * (z / h) ** 2);
+    const h2 = layer(gas.sigma('H2', r, phi), v.H2.rms), hi = layer(gas.sigma('HI', r, phi), v.HI.rms);
+    return speeds ? PRESSURE_K * (h2 * dispersionH2(u, g) ** 2 + hi * dispersionHI(u) ** 2) : (h2 + hi) / MSUN_PC3_PER_H;
   };
+  return { mean: (p: readonly number[]) => at(p, false), pressure: (p: readonly number[]) => at(p, true) };
 }
-/** Share of the gas column that is molecular, at a scene point. */
-export function molecularShare(gas: AnalyticDiscGas, p: readonly number[]) {
-  const r = Math.hypot(p[0]!, p[1]!) * gas.kpcPerUnit, phi = Math.atan2(p[1]!, p[0]!), h2 = gas.sigma('H2', r, phi);
-  return h2 / Math.max(h2 + gas.sigma('HI', r, phi), 1e-9);
-}
+/** Mean density of the disc's gas (H per cm^3), for `mean` above. */
+export const discMean = (ctx: GalaxyStructureContext, gas: AnalyticDiscGas): SceneMean =>
+  discLayers(gas, (x, y) => evalYoungMidplaneZ(ctx, Math.hypot(x, y), Math.atan2(y, x))).mean;

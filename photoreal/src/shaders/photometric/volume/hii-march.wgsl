@@ -32,9 +32,10 @@ fn hii_lines(row: u32, mix: vec3f) -> Light {
   return l_nebula(0u) * (mix.x * own.x) + l_nebula(1u) * mix.y + l_nebula(2u) * (mix.z * own.y);
 }
 // ... and with its complex's giant cloud, if it carries that.
+fn hii_weight(row: u32) -> f32 { let m = vt_tables[row + 5u]; return select(0.0, m.y, m.x > 0.0); }
 fn hii_reach(row: u32) -> f32 {
-  let wide = vt_tables[row + 5u].y;
-  return max(hii_own(row), select(0.0, length(vt_tables[row + 4u].xyz) + wide, wide > 0.0));
+  let more = vt_tables[row + 5u];
+  return max(hii_own(row), select(0.0, length(vt_tables[row + 4u].xyz) + more.y, more.x > 0.0));
 }
 
 // Regions this span meets, clipped to it.
@@ -80,9 +81,9 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
       // Past the list's length the faintest here gives way.
       var at = hii_n;
       if (hii_n >= HII_MAX) {
-        var least = vt_tables[row + 5u].y + g.y * show;
+        var least = hii_weight(row) + g.y * show;
         for (var j = 0u; j < HII_MAX; j++) {
-          let v = vt_tables[hii_at[j].row + 5u].y + vt_tables[hii_at[j].row].y * hii_at[j].show;
+          let v = hii_weight(hii_at[j].row) + vt_tables[hii_at[j].row].y * hii_at[j].show;
           if (v < least) { least = v; at = j; }
         }
         if (at >= HII_MAX) { continue; }
@@ -174,7 +175,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let part = (*h).show * ds;
     let more = vt_tables[row + 5u];
     var giant = 0.0;
-    if (more.y > 0.0) {
+    if (more.x > 0.0) {
       let pg = star - vt_tables[row + 4u].xyz;
       let gg2 = dot(pg, pg);
       giant = hii_dust * more.x * max(exp(-4.5 * gg2 / (more.y * more.y)) - 0.011109, 0.0) / 0.988891;
