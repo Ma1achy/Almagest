@@ -63,17 +63,13 @@ export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4 } as const;
 /**
  * Float offsets of the VtPrim slots per kind (BRICKS 4.5). rows[c] sits at
  * 4 + 4c (xyz), params at 16, params2 at 20. Lengths are local units.
- * HII shell (nebular agent's hiiShell; the octree packs it):
- *   rows[0] r_in, r_out, -        rows[1] log U, age (yr), total 12+log O/H
- *   rows[2] n_e (cm^-3), T_e (K), gas 12+log O/H of the ionised gas
- *   params  j_rec in the shell (system j unit), Q (1e49 s^-1), -, -
+ * HII: params x its first row in vt_tables, y pc per local unit, z attach radius (local)
  * CLUSTER (compact association with H II):
  *   rows[0..2] principal axes divided by their Gaussian sigma
  *   params  1/(2 pi sx sy sz), catalogue SED index, -, -
  * Readers go through these names, never raw offsets.
  */
 export const VtPrimSlot = {
-  hii: { rIn: 4, rOut: 5, logU: 8, ageYr: 9, ohTotal: 10, ne: 12, te: 13, ohGas: 14, jRec: 16, q49: 17 },
   cluster: { axes: 4, norm: 16, sed: 17 },
 } as const;
 
@@ -85,8 +81,11 @@ export const VtPrimSlot = {
  *   2 HG asymmetry g per band xyz, w light groups in use
  *   3 dust IR: band emission per unit absorbed power at U = 1 xyz, w U slope (log-log)
  *   4..7 reserved
+ *   8..11 band light per 1e6 Lsun r of the H II line groups (high-ion, hydrogen + continuum, low-ion) and young stars
  */
-export const VT_FRAME_ROWS = 8;
+export const VT_FRAME_ROWS = 12;
+/** Rows of one H II region (hii-march.wgsl), after the gas blocks. */
+export const VT_HII_ROWS = 6;
 /**
  * System block (VT_SYSTEM_ROWS rows from VtSystem.tables.x):
  *   0..7   DustFieldParams (dust-field.wgsl, 8 vec4)

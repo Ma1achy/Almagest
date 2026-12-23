@@ -37,7 +37,7 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
 
 // Azimuthal radial bounds over every mip of the f16 gas maps (32 KB / layer):
 //   rows[2*i + 0] = (max(H2+clumped), max(cold), max(warm), max(lifted))
-//   rows[2*i + 1] = (min(z0), max(z0), max(young), min(any phase))
+//   rows[2*i + 1] = (min(z0), max(z0), max(young or its spread light), min(any phase))
 const BOUNDS_WGSL = /* wgsl */`
 @group(0) @binding(0) var maps: texture_2d_array<f32>;
 @group(0) @binding(1) var<storage, read_write> rows: array<vec4f>;
@@ -64,7 +64,7 @@ fn main(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) lane: 
     ma = max(ma, vec4f(a.x + b.w, a.y, a.z, a.w));
     zmin = min(zmin, b.x);
     zmax = max(zmax, b.x);
-    ymax = max(ymax, b.z);
+    ymax = max(ymax, max(b.y, b.z));
     pmin = min(pmin, min(min(a.x, a.y), min(min(a.z, a.w), b.w)));
   }
   max_a[lane] = ma;
@@ -94,7 +94,8 @@ export class VtGasMaps {
   bounds?: GPUBuffer;
   /** Per layer: the CPU params (fill tables copy the primary's rows into the system table). */
   /** Per layer: params, named clouds, radial grid, and the mid-plane's z range per radial row (min, max; local units). */
-  layers: { params: Float32Array; clouds: Float32Array; rMin: number; lnSpan: number; midplane: Float32Array }[] = [];
+  /** kept: share of the drawn clouds' gas that the disc could give. */
+  layers: { kept: number; params: Float32Array; clouds: Float32Array; rMin: number; lnSpan: number; midplane: Float32Array }[] = [];
   private constructor(maps: GPUTexture, params: GPUBuffer) { this.maps = maps; this.params = params; }
 
   static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R, spanBounds = true): Promise<VtGasMaps> {
@@ -114,7 +115,7 @@ export class VtGasMaps {
     for (const [layer, c] of comps.entries()) {
       const prep = prepareGasMaps(c.gas, c.ctx, n, n, true);
       const midplane = vtMidplaneRows(c.gas, c.ctx, prep.rows, n);
-      out.layers.push({ params: prep.params, clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan, midplane });
+      out.layers.push({ kept: prep.kept, params: prep.params, clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan, midplane });
       device.queue.writeBuffer(params, layer * GAS_PARAM_VEC4 * 16, prep.params);
       const g = build(c.gas, c.ctx, n);
       const enc = device.createCommandEncoder();

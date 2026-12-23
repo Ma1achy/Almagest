@@ -111,8 +111,3 @@ fn neb_emit3(neb: vec4f, hii: vec4f) -> vec3f {
   let d = neb_weight(neb.w, hii.w, hii.z).xyz;
   return u_neb.units.x * (neb.x * h + neb.y * d);
 }
-
-// Chord through an H II shell prim at impact parameter b (same units as the radii).
-fn neb_shell_chord(r_in: f32, r_out: f32, b: f32) -> f32 {
-  return 2.0 * (sqrt(max(r_out * r_out - b * b, 0.0)) - sqrt(max(r_in * r_in - b * b, 0.0)));
-}

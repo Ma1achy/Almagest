@@ -8,7 +8,7 @@ import { lineBandFlux, nebularLines, nebularRestUm } from '../../src/photometric
 import { caseBPerPhoton } from '../../src/photometric/physics/gas/lines';
 import {
   COMP_NF, COMP_NOH, DIG_AGE_YR, ION_FATE, compDust, recombinationFromQ, DIG_LOG_U, NEB_LOG_AGE, NEB_LOG_U, NEB_LOG_Z, compSample, compositionTable,
-  gasPhaseOH, hiiShell, meanLogU, nebBandTable, nebEmit3, nebWeight, shellChord, type NebSystem,
+  gasPhaseOH, meanLogU, nebBandTable, nebEmit3, nebWeight, type NebSystem,
 } from '../../src/photometric/physics/nebular/fields';
 
 const BANDS = ['hst.acs.f814w', 'hst.acs.f658n', 'hst.acs.f435w'] as const;
@@ -110,27 +110,7 @@ describe('ionising photon fate', () => {
   });
 });
 
-describe('H II shell prims', () => {
-  it('conserve recombinations at any cavity size and give a Strömgren U', () => {
-    for (const age of [1e6, 3e6, 8e6]) {
-      const s = hiiShell(1e50, 10, 8.69, age, 8.6);
-      const vol = 4 / 3 * Math.PI * (s.rOutPc ** 3 - s.rInPc ** 3) * 3.085677581e18 ** 3;
-      const ha = s.jHa * vol, expected = 1e50 * caseBPerPhoton('Ha', s.teK, 10);
-      expect(Math.abs(ha / expected - 1)).toBeLessThan(1e-6);
-      expect(s.rOutPc).toBeGreaterThan(s.rInPc);
-      expect(s.logU).toBeLessThan(-1.5);
-      expect(s.logU).toBeGreaterThan(-4.5);
-    }
-    // Projected: the chord integral over the disc returns the volume.
-    const s = hiiShell(1e49, 30, 8.4, 4e6, 8.3);
-    let area = 0;
-    const n = 4000;
-    for (let i = 0; i < n; i++) { const b = (i + .5) / n * s.rOutPc; area += 2 * Math.PI * b * shellChord(s, b) * s.rOutPc / n; }
-    expect(area / (4 / 3 * Math.PI * (s.rOutPc ** 3 - s.rInPc ** 3))).toBeCloseTo(1, 3);
-    // A limb-brightened ring: the chord peaks at the cavity edge.
-    expect(shellChord(s, s.rInPc)).toBeGreaterThan(shellChord(s, 0));
-  });
-
+describe('H II regions too small to draw', () => {
   it('gives the smooth remainder the Q-weighted U of its regions', () => {
     const u = meanLogU([{ q: 1e50, neCm3: 10 }, { q: 1e48, neCm3: 3.5 }]);
     expect(u).toBeGreaterThan(-3);

@@ -2,21 +2,24 @@ import { expect, it } from 'vitest';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
 import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
 import { deformSplatRange, placeBaseCatalogue, TidalMap } from '../../src/photometric/scene/deformation';
+import { RADIATIVE_SPLAT_3D_FLOATS } from '../../src/photometric/types';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { CameraStarfieldRefiner, placedStars } from '../../src/photometric/subsystems/camera-starfield';
+import { CameraStarfieldRefiner, joinStars, placedStars, regionStars } from '../../src/photometric/subsystems/camera-starfield';
 
 it.each(['spiral', 'barred', 'elliptical'] as const)(
   'matches serial %s stars word for word at the worker handoff', preset => {
     let early: Float32Array | undefined;
     const data = generateProceduralSplats(PRESETS[preset], {
       onBirthsReady(ctx, resolved) {
-        early = new CameraStarfieldRefiner().setModel('fork', structuredClone(ctx), resolved).baseStars;
+        early = new CameraStarfieldRefiner().setModel('fork', { ...structuredClone(ctx), hii: undefined }, resolved).baseStars;
       },
     });
     const late = new CameraStarfieldRefiner().setModel(
       'serial', data.structureCtx, data.resolvedStarLum1e6LsunR,
     ).baseStars;
     expect(early).toBeDefined();
+    // As the worker does: the regions' own stars join once their light is known.
+    early = joinStars([{ buf: early! as Float32Array<ArrayBuffer>, count: early!.length / RADIATIVE_SPLAT_3D_FLOATS }, regionStars(data.structureCtx)], false);
     expect(Buffer.from(early!.buffer).equals(Buffer.from(late.buffer))).toBe(true);
   },
 );

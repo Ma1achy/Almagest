@@ -9,9 +9,11 @@
  */
 /** WGSL matrices have at most four columns. */
 export const MAX_LIGHT_LAYERS = 4;
-/** Words of `peak` a layer owns: its band spectra, then its three opacities and a pad. */
+/** Words of `peak` a layer owns: its band spectra, then its three opacities and a pad, then the regions' rows. */
 export const LAYER_SPECTRA_WORDS = 128;
-export const LAYER_PEAK_WORDS = LAYER_SPECTRA_WORDS + 4;
+/** ... and rows of the H II regions' colours and the dust's scattering (l_nebula in the march). */
+export const LAYER_NEBULA_WORDS = LAYER_SPECTRA_WORDS + 4;
+export const LAYER_PEAK_WORDS = LAYER_NEBULA_WORDS + 24;
 
 const BLOCK = /\/\/ #light-layers begin\n[\s\S]*?\/\/ #light-layers end\n/g;
 
@@ -39,6 +41,8 @@ fn l_cluster(tag: u32) -> Light {
   let stride = arrayLength(&cluster_sed) / ${n}u;
   return ${light(i => `cluster_sed[${i}u * stride + 2u * tag].xyz`)};
 }
+fn l_nebula(i: u32) -> Light { return ${light(i => bands(i, `${LAYER_NEBULA_WORDS}u + 4u * i`))}; }
+fn l_phase(mu: f32) -> Light { return ${light(i => `b_phase(${bands(i, `${LAYER_NEBULA_WORDS + 20}u`)}, mu)`)}; }
 fn l_mul(a: Light, b: Light) -> Light { return ${light(i => `a[${i}] * b[${i}]`)}; }
 fn l_any(a: Light) -> bool { return ${each(i => `any(a[${i}] != vec3f(0.0))`).join(' || ')}; }
 fn l_lo(a: Light) -> f32 { return ${fold('min', 'b_lo')}; }

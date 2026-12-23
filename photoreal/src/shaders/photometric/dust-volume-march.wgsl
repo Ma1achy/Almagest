@@ -116,6 +116,10 @@ fn dv_froxel(t: f32) -> Light {
 fn l_ext() -> Light { return obs.k_ext_flags.xyz; }
 fn l_froxel(uvw: vec3f) -> Light { return textureSampleLevel(t_froxel, s_lv, uvw, 0.0).xyz; }
 fn l_cluster(tag: u32) -> Light { return cluster_sed[2u * tag].xyz; }
+// Per 1e6 Lsun r: the three nebular line groups (0-2) and young stars (3); then dust albedo (4) and asymmetry (5).
+fn l_nebula(i: u32) -> Light { return vt_tables[select(HII_COLOUR + i, i - 3u, i > 3u)].xyz; }
+// Phase function of dust, times 4 pi.
+fn l_phase(mu: f32) -> Light { return b_phase(vt_tables[2].xyz, mu); }
 // Componentwise operations.
 fn l_mul(a: Light, b: Light) -> Light { return a * b; }
 fn l_any(a: Light) -> bool { return any(a != vec3f(0.0)); }
@@ -131,6 +135,9 @@ fn l_store(at: vec2<i32>, shown: vec4f, light: Light) { textureStore(out_t, at, 
 // #light-layers end
 fn b_lo(a: vec3f) -> f32 { return min(a.x, min(a.y, a.z)); }
 fn b_hi(a: vec3f) -> f32 { return max(a.x, max(a.y, a.z)); }
+fn b_phase(g: vec3f, mu: f32) -> vec3f {
+  return (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * mu, vec3f(1e-3)), vec3f(1.5));
+}
 fn b_floor(a: vec3f) -> vec3f { return max(a, vec3f(1e-30)); }
 // Transmittance of column x.
 fn b_attn(k: vec3f, x: f32, cap: f32) -> vec3f { return exp(-min(k * x, vec3f(cap))); }
@@ -387,14 +394,20 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: Light, tm: f32, stars_inline: bool
   m_tau = next;
 }
 
+fn m_glow_colour(tag: u32) -> Light {
+  if (tag == VT_GLOW_HII) { return l_nebula(0u) + l_nebula(1u) + l_nebula(2u); }
+  if (tag == VT_GLOW_YOUNG) { return l_nebula(3u); }
+  return l_cluster(tag);
+}
 // Clusters' light between the last call and t1: a compact complex has a
 // normalized Gaussian chord and its own catalogue SED.
-fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32) -> Light {
+// wisp: density structure of the ionised gas here; a region too small or far for its map still shows it.
+fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32, wisp: f32) -> Light {
   var j = l_zero();
   for (var i = 0u; i < (*hits).glows; i++) {
     let g = (*hits).glow[i];
     let at = vt_gauss_cdf(t1 - g.t, 1.0 / g.rate);
-    if (at > g.at) { j += l_cluster(g.tag) * (g.val * (at - g.at)); }
+    if (at > g.at) { j += m_glow_colour(g.tag) * (g.val * (at - g.at) * select(1.0, wisp, g.tag == VT_GLOW_HII)); }
     (*hits).glow[i].at = at;
   }
   return j;
@@ -568,7 +581,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           let col = vt_sheet_column(span, ray, span.t0, span.t1);
           let c = col.x + col.y + col.z + col.w;
           var glow = l_zero();
-          if (stars_on) { glow = m_glow(&mhits, span.t1); }
+          if (stars_on) { glow = m_glow(&mhits, span.t1, 1.0); }
           if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
             let tm = span.t0 + jit.x * len;
             m_interval(span.t0, span.t1, c * dust_on, dv_froxel(tm) * c + glow, tm, false);
@@ -617,7 +630,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
           vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
           let kd = ms.kd;
           var add = l_zero();
-          if (stars_on) { add = (star_emis(pt, fpg) + ms.neb.x * gas_hii + ms.neb.y * gas_dig) * step_w + m_glow(&mhits, t + dt); }
+          if (stars_on) { add = (star_emis(pt, fpg) + ms.neb.x * gas_hii + ms.neb.y * gas_dig) * step_w + m_glow(&mhits, t + dt, vt_wisp); }
           if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
             m_interval(t, t + dt, kd * step_w * dust_on, add, tm, true);
@@ -868,7 +881,7 @@ fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
 
 // Exact conservative ray-vs-prim test for classification (zero false negatives).
 // Checks cavity cylinder (2*a + shell) and exact ellipsoid qq <= 30 for clouds/clusters.
-fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32) -> bool {
+fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0: f32, fp_rate: f32, lw: f32) -> bool {
   let pr = vt_prim_range(node_idx);
   if (pr.y == 0u) { return false; }
   for (var i = 0u; i < pr.y; i++) {
@@ -881,6 +894,20 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32) -> b
       let ts = clamp(-dot(oc, dl.xy) / max(vv, 1e-30), t0, t1);
       let d = oc + dl.xy * ts;
       if (dot(d, d) <= r * r) { return true; }
+      continue;
+    }
+    if (kind == VT_PRIM_HII) {
+      let row = u32(q.params.x);
+      let g = vt_tables[row];
+      let oc = ol - q.centre;
+      let ts = clamp(-dot(oc, dl) / max(dot(dl, dl), 1e-30), t0, t1);
+      let near = oc + ts * dl;
+      let fp = (fp0 + fp_rate * max(ts, 0.0)) * lw;
+      let rl = g.x / q.params.y;
+      let core = VT_YOUNG_PC / q.params.y;
+      let reach = select(5.5 * sqrt(max(0.2 * rl * rl, core * core) + 0.25 * fp * fp), max(5.5 * 0.45 * rl, hii_reach(row) / q.params.y), vt_tables[row + 1u].z > 0.0 && rl > 3.0 * fp);
+      let lim = min(reach, q.params.z);
+      if (dot(near, near) <= lim * lim) { return true; }
       continue;
     }
     if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }
@@ -1455,7 +1482,7 @@ fn ks_classify_multi(g: KsGeom, k_hi: f32, dust_on: f32) -> u32 {
     if (sn > 0u && !all_empty) {
       for (var k = 0u; k < sn; k++) {
         let sk = sp_sys[k];
-        if (ks_node_hits_prim(sp_node[k], vt_to_local(sk, ray.o), vt_dir_to_local(sk, ray.d), t, st1)) {
+        if (ks_node_hits_prim(sp_node[k], vt_to_local(sk, ray.o), vt_dir_to_local(sk, ray.d), t, st1, ray.fp0, ray.fp_rate, vt_local_per_world(sk))) {
           return 4u;
         }
       }
@@ -1573,7 +1600,7 @@ fn ks_classify(
               if (c_node != VT_NONE) {
                 let nd = vt_nodes[c_node];
                 if ((nd.dust & VT_EMPTY) == 0u || nd.prims != 0u) {
-                  if (ks_node_hits_prim(c_node, ol, dl, t, t1)) { any_prims = true; break; }
+                  if (ks_node_hits_prim(c_node, ol, dl, t, t1, g.fp0, g.fp_rate, lw)) { any_prims = true; break; }
                   if (!any_dense) {
                     let owner = nd.dust & VT_SLOT_MASK;
                     let kmax = unpack2x16float(nd.kappa).y * lw;
@@ -1678,6 +1705,21 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
           for (var k = 0u; k < pr.y; k++) {
             let q = vt_prims_buf[pr.x + k];
             let kind = q.kind_flags & 0xFFu;
+            if (kind == VT_PRIM_HII && vt_tables[u32(q.params.x) + 1u].z > 0.0) {
+              // A mapped region keeps the noise that shaped it.
+              let oc3 = ol - q.centre;
+              let a3 = max(dot(dl, dl), 1e-30);
+              let b3 = dot(oc3, dl);
+              let disc3 = b3 * b3 - a3 * (dot(oc3, oc3) - q.params.z * q.params.z);
+              if (disc3 > 0.0 && b3 < 0.0) {
+                let fp3 = (g.fp0 - g.fp_rate * b3 / a3) * vt_local_per_world(s);
+                if (vt_tables[u32(q.params.x)].x > 3.0 * fp3 * q.params.y) {
+                  let ex3 = (sqrt(disc3) - b3) / a3;
+                  for (var j = 0u; j < KS_FADE; j++) { sw[j] = max(sw[j], ex3); }
+                }
+              }
+              continue;
+            }
             if (kind != VT_PRIM_CAVITY) { continue; }
             // The local cavity's own dust layer and walls belong to ks_prim.
             let r = 1.02 * (2.0 * q.params.x + max(q.params.w, 0.0));
@@ -2097,18 +2139,19 @@ fn ks_prim(
     let len = span.t1 - span.t0;
     vt_prims_march(span, ray, &mhits);
     let np = mhits.n;
+    let nh = select(0u, hii_begin(span, ray), g.stars_on || dust_on > 0.0);
     let page = vt_nodes[span.node[0]];
     let owner = page.dust & VT_SLOT_MASK;
     if (m_lvl < 0 && owner != VT_NO_SLOT) {
       m_lvl = max(vt_node_level(page) - vt_systems[span.sys[0]].root_lo.w, 0);
     }
-    if (np == 0u && span.n == 1u && owner != VT_NO_SLOT &&
+    if (np == 0u && nh == 0u && span.n == 1u && owner != VT_NO_SLOT &&
         span.kappa_max * len * g.d_len * k_hi * DV_PHI_MAX * max(dust_on, 1.0) < DV_TRANSPARENT) {
       steps += 1u;
       let col = vt_sheet_column(span, ray, span.t0, span.t1);
       let c = col.x + col.y + col.z + col.w;
       var glow = l_zero();
-      if (g.stars_on) { glow = m_glow(&mhits, span.t1); }
+      if (g.stars_on) { glow = m_glow(&mhits, span.t1, 1.0); }
       if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
         if (m_cursor < min(span.t1, m_far)) {
           m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, min(span.t1, m_far), m_tau, g.jit_x);
@@ -2142,12 +2185,13 @@ fn ks_prim(
     var j_star = l_zero();
     let fade = ks_fade(tile_id);
     var gas = 0.0;
+    var near_t = select(1e30, hii_limit(ray, t), nh > 0u);
     while (t < t_end) {
       if (steps >= DV_MAX_STEPS) { break; }
       steps += 1u;
       let fp = span_fp(ray, t);
       let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
-      let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
+      let step_t = max(min(along * inv_dlen, min(vert, near_t)), fp * inv_dlen) * u_acc.cfg.y;
       let plan = dv_plan(step_t, left);
       let dt = min(plan, t_end - t);
       left = plan - dt;
@@ -2162,8 +2206,14 @@ fn ks_prim(
       vt_noise = ks_noise(fade, tm);
       let ms = vt_sample_march(s_n, s_sys, s_node, pt, fpg, mask, pc);
       vert = DV_STEP_V * max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
-      let kd = ms.kd;
+      var kd = ms.kd;
       var add = l_zero();
+      var near = HiiLight(l_zero(), 0.0, 1.0, l_zero());
+      if (nh > 0u) {
+        near = hii_step(ray, t, t + dt, kd);
+        near_t = hii_limit(ray, t + dt);
+        kd = kd * near.keep + near.dust / max(step_w, 1e-30);
+      }
       if (g.stars_on && held == 0u) {
         let dg = min(plan + step_t * f32(KS_STAR_STEPS - 1u), t_end - t);
         let tg = t + g.jit_x * dg;
@@ -2173,7 +2223,7 @@ fn ks_prim(
       if (g.stars_on) {
         let j_gas = ms.neb.x * gas_hii + ms.neb.y * gas_dig;
         gas = ks_gas_share(j_gas, j_star);
-        add = (j_star + j_gas) * step_w + m_glow(&mhits, t + dt);
+        add = (j_star + j_gas) * step_w + m_glow(&mhits, t + dt, vt_wisp) + near.add + near.sca * min(dust_on, 1.0);
       }
       if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {

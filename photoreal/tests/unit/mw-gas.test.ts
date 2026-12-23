@@ -5,7 +5,7 @@ import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/ga
 import { discDustRatio } from '../../src/photometric/physics/gas/gas-field';
 import { dispersionHI, dispersionH2 } from '../../src/photometric/physics/gas/vertical';
 import { atomicColumn } from '../../src/photometric/physics/gas/profiles';
-import { buildGasMaps, HALPHA_PER_SFR, HALPHA_UNIT } from '../../src/photometric/physics/dust/gas-maps';
+import { buildGasMaps, GAS_PARAM_VEC4, HALPHA_PER_SFR, HALPHA_UNIT } from '../../src/photometric/physics/dust/gas-maps';
 import { bubble, dustSmooth, solarLayer } from '../../src/photometric/physics/dust/density';
 import { radialSummary } from '../../src/photometric/dust-metrics';
 
@@ -74,7 +74,7 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
     const r = m.rMin * Math.exp(i * m.lnSpan / n);
     const area = Math.PI * r * r * Math.expm1(2 * m.lnSpan / n) / n;
     for (let j = 0; j < n; j++) {
-      luminosity += m.aux[4 * (i*n+j) + 1]! * area;
+      luminosity += m.aux[4 * (i*n+j) + 1]! * area * m.params[4 * (GAS_PARAM_VEC4 - 1) + 1]!;
       young += m.aux[4 * (i*n+j) + 2]! * area;
     }
   }
