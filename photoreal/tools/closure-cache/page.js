@@ -182,13 +182,16 @@ const buildL = dev.createBindGroupLayout({ entries: [bufE(0, 'uniform'), bufE(1,
   storeA(12, 'r32float'), storeA(13, 'r32uint'), storeA(30, 'rgba32float'), texE(20, 'float', '2d-array'), smp(21), bufE(26, 'uniform'), bufE(31, 'uniform'), texE(32, 'float', '3d')] })
 const bandL = dev.createBindGroupLayout({ entries: [bufE(0, 'uniform'), bufE(2, 'uniform')] })
 await settle(anchorCam)
-const buildP = await pipeline(d.marchCode + '\n' + SRC.build, 'cc_main', dev.createPipelineLayout({ bindGroupLayouts: [buildL, d.vt.layout, bandL] }))
+// The lifetime study's own copy of the march, last matched to arch/octree 2679326b; compiled only for the scripts that build sets.
+let buildP
+const buildPipe = async () => buildP ??= await pipeline(d.marchCode + '\n' + SRC.build, 'cc_main', dev.createPipelineLayout({ bindGroupLayouts: [buildL, d.vt.layout, bandL] }))
 const accB = ub(32, Float32Array.of(0, 0, 0, 1, .03, 1, d.froxel.tile, 0))
 const bandB = Array.from({ length: Math.ceil(h / 2) }, (_, i) => ub(16, Uint32Array.of(i * 2, 0, 0, 0))) // one per tile row
 const ccB = ub(16 + 64 + 16 + 1024)
 const FULL = new Float32Array(16).fill(1e6)
 async function build(set, { first = 0, n = 16, filter = .03, flags = 1, cuts = true, range = 0, time = false } = {}) {
   if (n > 64) throw Error('one dispatch holds 64')
+  await buildPipe()
   const rows = 2 * Math.max(1, Math.round(h / (16 + 2 * n) / 2)), BANDS = Math.ceil(h / rows)
   const f = new Float32Array(280), u = new Uint32Array(f.buffer)
   f.set([...(inside ? eyeA : normalA), filter]); f.set(cuts ? radii : inside ? FULL.subarray(0, 15) : FULL.map(x => -x).subarray(0, 15), 4); u.set([0, n, flags | (inside ? 0 : 8), range | set.g << 16], 20)
