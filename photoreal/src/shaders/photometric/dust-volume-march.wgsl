@@ -1837,12 +1837,13 @@ fn ks_walk_step(plain: f32, scale: f32, t: f32) -> f32 { return min(plain * scal
 // shown band has most; samples go in proportion, one each walk.y of it. So they
 // thin out behind dark dust, but only as the clearest band darkens, and where
 // there is little dust. Samples closer than the pixel is wide (span: the step in
-// pixel footprints) see the same dust.
-fn ks_walk_n(dtau: f32, span: f32) -> u32 {
+// pixel footprints) see the same dust. A power of two, so that a slow camera
+// keeps a ray's samples in place and only now and then doubles or halves them.
+fn ks_walk_n(dtau: f32, span: f32) -> f32 {
   let w = u_acc.walk;
   let k = l_ext();
   let n = l_hi(l_mul(k, l_attn(k, m_tau, 60.0))) * dtau / w.y;
-  return u32(clamp(ceil(min(n, w.z * span)), 1.0, w.x));
+  return exp2(round(log2(clamp(min(n, w.z * span), 1.0, w.x))));
 }
 // One step [t, t + dt] between light a and b, `glow` the compact sources' light
 // in it. False: the ray is dark.
@@ -1852,13 +1853,16 @@ fn ks_walk(tile_wg: u32, li: u32, sys: u32, node: u32, g: KsGeom, a: KsLight, b:
   let d = vt_dir_to_local(sys, g.dir);
   let dust = obs.flux_cfg.w;
   let n = ks_walk_n(max(a.dust, b.dust) * dt, dt * g.d_len / max(fp, 1e-30));
-  let h = dt / f32(n);
-  let hw = h * g.d_len;
-  let fpl = max(max(fp, u_acc.cfg.x * hw), vt_frame.pix.y) * lw;
+  let h = dt / n;
+  let fpl = max(max(fp, u_acc.cfg.x * h * g.d_len), vt_frame.pix.y) * lw;
   vt_sys_row = vt_systems[sys].tables.x;
-  for (var i = 0u; i < n; i++) {
-    let u = (f32(i) + g.jit_x) / f32(n);
-    let tm = t + u * dt;
+  for (var i = 0.0; i < n; i += 1.0) {
+    let ta = t + i * h;
+    let hi = min(h, t + dt - ta);
+    if (hi <= 0.0) { break; }
+    let hw = hi * g.d_len;
+    let tm = ta + g.jit_x * hi;
+    let u = (tm - t) / dt;
     let pl = o + d * tm;
     let gas = vt_gas_at(sys, node, pl, fpl, VtSlow(mix(a.slow.row, b.slow.row, u), mix(a.slow.halo, b.slow.halo, u)));
     vt_noise = ks_noise(fade, tm);
@@ -1866,8 +1870,7 @@ fn ks_walk(tile_wg: u32, li: u32, sys: u32, node: u32, g: KsGeom, a: KsLight, b:
     let kd = gas.k.x * phi.x + gas.k.y * phi.y + gas.k.z;
     var add = l_mix(a.star, b.star, u) + l_mix(a.fr, b.fr, u) * kd;
     if (g.stars_on) { add += gas.neb.x * gas_hii + gas.neb.y * gas_dig; }
-    let ta = t + f32(i) * h;
-    ks_interval(tile_wg, li, ta, ta + h, kd * hw * dust, add * hw + glow * (1.0 / f32(n)), tm);
+    ks_interval(tile_wg, li, ta, ta + hi, kd * hw * dust, add * hw + glow * (hi / dt), tm);
     if (g.k_term * m_tau > g.term_tau) { return false; }
   }
   return true;

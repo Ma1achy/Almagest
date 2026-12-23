@@ -3,8 +3,8 @@
 // saves the mean of `phases` single frames and the first alone.
 const id = [args.view, args.survey, args.tag].filter(Boolean).join('_'), pose = poseAt(args.frame ?? 0), N = args.phases ?? 8
 const arms = Object.entries(args.arms ?? {
-  today: {}, today_f03: { filter: .03 }, half: { scale: .5 }, quarter: { scale: .25 },
-  w1_012: { walk: [64, .012, 1, 1] }, w2_012: { walk: [64, .012, 1, 2] }, w2_012_f03: { walk: [64, .012, 1, 2], filter: .03 }, w2_006: { walk: [64, .006, 1, 2] }, w2_003: { walk: [64, .003, 1, 2] },
+  today: {}, half: { scale: .5 }, quarter: { scale: .25 },
+  w2_012: { walk: [64, .012, 1, 2] }, w3_012: { walk: [64, .012, 1, 3] }, w3_016: { walk: [64, .016, 1, 3] }, w3_006: { walk: [64, .006, 1, 3] },
   fine: { scale: 1 / 16, bands: 12 },
 })
 const layout = dev.createPipelineLayout({ bindGroupLayouts: [d.marchLayout, d.vt.layout, d.ksBandLayout] }), pipes = {}
