@@ -34,7 +34,7 @@ import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { clusterPrims } from './cluster';
 import { VtPrimKind } from './layout';
 import { Starlight, type StarlightRegion, type StarlightScene, eyeRows, mappedStars, starlightBudget } from './starlight';
-import { hiiScene, HII_TABLE_ROWS, VtHii, type HiiScene } from './hii-gpu';
+import { hiiFrameRow, hiiScene, HII_TABLE_ROWS, VtHii, type HiiScene } from './hii-gpu';
 import { sumOn, VtSum, type SumRegion } from './hii-sum';
 import { reviveGas } from './revive';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
@@ -406,7 +406,7 @@ export class VtHost {
     r.set([stepK, seen.some((g) => g.hydrogenLine.some((x) => x > 0)) ? 1 : 0], 4);
     r.set(over(Math.min), 8);
     r.set(over(Math.max), 12);
-    if (sc?.hii.regions.length) r.set([sc.hii.firstRow, sc.hii.regions.length], 4 * VtFrameRow.regions);
+    if (sc?.hii.regions.length) r.set(hiiFrameRow(sc.hii), 4 * VtFrameRow.regions);
     Q.writeBuffer(this.tables, 0, r as Float32Array<ArrayBuffer>);
     if (!sc) return;
     // Line light per hydrogen atom, times the atoms of one unit of dust depth over a world unit squared.

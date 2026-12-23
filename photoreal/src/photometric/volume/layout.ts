@@ -65,7 +65,7 @@ export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5 } as
 /**
  * Float offsets of the VtPrim slots per kind (BRICKS 4.5). rows[c] sits at
  * 4 + 4c (xyz), params at 16, params2 at 20. Lengths are local units.
- * HII: params x its first row in vt_tables, y pc per local unit, z attach radius (local), which the march's
+ * HII: rows and params2 as SUM's rows and params, for this region alone; params x its number (vt_hii_seat finds its rows), y pc per local unit, z attach radius (local), which the march's
  *   tile sorting reads, w height of the disc's midplane there
  * SUM (light of H II regions too small to tell apart where the node is read, prims.ts regionSums): centre of that light;
  *   rows[0] and rows[1].x its line light by group (high-ion, hydrogen + continuum, [N II], [S II] and [O I]) over the second,
@@ -99,7 +99,10 @@ export const VT_FRAME_SIZES = {
   steps: 1,
   /** Least and greatest k_ext of the galaxies, per band xyz: where a ray may end, and how finely it steps. */
   extLeast: 1, extMost: 1,
-  /** The H II regions of every galaxy: x first row, y how many (region_froxel, hii-march.wgsl). */
+  /**
+   * The H II regions of every galaxy: x first row, y seats in use (region_froxel). With more regions than seats z the first row of
+   * the list of their rows (0: number i has seat i, whole), w that of the seats' shares (vt_hii_seat).
+   */
   regions: 1,
 } as const;
 export const VtFrameRow = firstRows(VT_FRAME_SIZES);

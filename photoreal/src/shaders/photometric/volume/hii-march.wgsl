@@ -56,7 +56,9 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
     for (var i = 0u; i < pr.y; i++) {
       let q = vt_prims_buf[pr.x + i];
       if ((q.kind_flags & 0xFFu) != VT_PRIM_HII) { continue; }
-      let row = u32(q.params.x);
+      let seat = vt_hii_seat(q);
+      if (seat.share <= 0.0) { continue; }
+      let row = seat.row;
       let cell = vt_tables[row + 1u];
       if (cell.z <= 0.0) { continue; }
       let g = vt_tables[row];
@@ -79,7 +81,7 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
         if (!hs_on) { hs_begin(sys, s.node[k], ray, pc); }
         hs_t = vec2f(min(hs_t.x, t0), max(hs_t.y, t1));
       }
-      let show = smoothstep(HII_MIN_PX, 2.0 * HII_MIN_PX, g.x / max(px, 1e-9)) * (1.0 - mix(kept.x, kept.y, vt_frame.pix.z));
+      let show = seat.share * smoothstep(HII_MIN_PX, 2.0 * HII_MIN_PX, g.x / max(px, 1e-9)) * (1.0 - mix(kept.x, kept.y, vt_frame.pix.z));
       if (show <= 0.0) { continue; }
       // Past the list's length the faintest here gives way.
       var at = hii_n;

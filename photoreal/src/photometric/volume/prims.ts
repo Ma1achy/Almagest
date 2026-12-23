@@ -82,6 +82,15 @@ export function cloudPrims(rows: Float32Array, count: number, sun: V3 | null, ne
 
 /** Squared width per axis of a region's line light: a uniform ball's. */
 const BALL = 0.2;
+/** The light of these regions in one record, for footprints up to `wide` (layout.ts, SUM). */
+export function sumRecord(g: readonly RegionLight[], wide: number): VtPrimSource {
+  const total = [0, 1, 2, 3, 4].map(k => g.reduce((a, r) => a + r.light[k]!, 0)), all = total[1]! || 1;
+  const centre = [0, 1, 2].map(a => g.reduce((s, r) => s + r.light[1]! * r.at[a]!, 0) / all) as V3;
+  const spread = (own: (r: RegionLight) => number, k: number) => g.reduce((s, r) => s + r.light[k]! * (own(r) + r.at.reduce((d, x, a) => d + (x - centre[a]!) ** 2, 0) / 3), 0) / (total[k]! || 1);
+  const lines = spread(r => BALL * r.radius ** 2, 1), stars = spread(r => r.core ** 2, 4), e = Math.sqrt(30 * (Math.max(lines, stars) + 0.25 * wide ** 2));
+  return { kind: VtPrimKind.SUM, centre, rows: [[total[0]! / all, 1, total[2]! / all], [total[3]! / all, total[4]!, 0], [0, 0, 0]], params: [lines, stars, e, all],
+    lo: centre.map(x => x - e) as V3, hi: centre.map(x => x + e) as V3 };
+}
 /**
  * The light of regions that a node at this level cannot tell apart. A node is read at footprints from half its voxel up
  * (lattice.ts vtLevel), so regions in one cell of that size share a pixel. Their light adds up, line group by line group; it
@@ -94,14 +103,7 @@ export function regionSums(regions: readonly RegionLight[], level: number, leaf:
     const key = leaf || r.radius > 3 * cell ? `one ${groups.size}` : r.at.map(x => Math.floor(x / cell)).join();
     const g = groups.get(key); if (g) g.push(r); else groups.set(key, [r]);
   }
-  const sums = [...groups.values()].map((g): VtPrimSource => {
-    const total = [0, 1, 2, 3, 4].map(k => g.reduce((a, r) => a + r.light[k]!, 0)), all = g.reduce((a, r) => a + r.light[1]!, 0) || 1;
-    const centre = [0, 1, 2].map(a => g.reduce((s, r) => s + r.light[1]! * r.at[a]!, 0) / all) as V3;
-    const wide = (own: (r: RegionLight) => number, k: number) => g.reduce((s, r) => s + r.light[k]! * (own(r) + r.at.reduce((d, x, a) => d + (x - centre[a]!) ** 2, 0) / 3), 0) / (total[k]! || 1);
-    const lines = wide(r => BALL * r.radius ** 2, 1), stars = wide(r => r.core ** 2, 4), e = Math.sqrt(30 * (Math.max(lines, stars) + 0.25 * voxel ** 2));
-    return { kind: VtPrimKind.SUM, centre, rows: [[total[0]! / all, 1, total[2]! / all], [total[3]! / all, total[4]!, 0], [0, 0, 0]], params: [lines, stars, e, all],
-      lo: centre.map(x => x - e) as V3, hi: centre.map(x => x + e) as V3 };
-  });
+  const sums = [...groups.values()].map(g => sumRecord(g, voxel));
   return { sums, kept };
 }
 

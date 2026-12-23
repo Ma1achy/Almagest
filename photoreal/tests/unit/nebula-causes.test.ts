@@ -91,7 +91,7 @@ describe('the march and the maps', () => {
 @group(0) @binding(1) var<storage, read_write> res: array<vec4f>;
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   gk_n = ${clouds.length}u;
-${clouds.map((g, i) => `  gk_at[${i}] = GkCloud(vec3f(${g.at.map(f).join(', ')}), ${f(g.pull * pc)}, ${f(g.reach * pc)}, ${i}u, 0.0);`).join('\n')}
+${clouds.map((g, i) => `  gk_at[${i}] = GkCloud(vec3f(${g.at.map(f).join(', ')}), ${f(g.pull * pc)}, ${f(g.reach * pc)}, ${i}u, 0.0, 1.0);`).join('\n')}
   let m = gk_move(pts[id.x].xyz, 0.0);
   res[2u * id.x] = vec4f(m.p, m.dense);
   res[2u * id.x + 1u] = vec4f(m.stretch, m.inner, 0.0, 0.0);

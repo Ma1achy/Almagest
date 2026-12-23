@@ -15,11 +15,14 @@ import { VT_HII_BUILD_WGSL } from './fill';
 import type { SumRegion } from './hii-sum';
 import { CRAFT_BLOCK, CRAFT_MIN_MAP, craftRegion, type CraftedRegion } from './crafted-gpu';
 import { birthCloud, birthGas, CLOUD_N, CLUSTER_PC, clusterStars, discMean, frontAge, frontPast, frontReach, leakedPhotons, meanFront, lineMix, regionPast, RIM_MEAN, sourceSpread, type BirthCloud, type HiiCluster } from './hii-clusters';
-import { VT_HII_ROWS, VtPrimKind } from './layout';
-import type { RegionLight, VtPrimSource } from './prims';
+import { VT_FRAME_ROWS, VT_HII_ROWS, VT_SYSTEM_ROWS, VtPrimKind, VtSysRow } from './layout';
+import { sumRecord, type RegionLight, type VtPrimSource } from './prims';
 
 type V3 = [number, number, number];
+/** Regions with rows of their own at once: those that show most from here (rowShares). */
 export const VT_HII_MAX = 4096;
+/** Regions that can have them: past this many the faintest are light alone (prims.ts, regionSums). */
+const VT_HII_ALL = 32768;
 /** Atlas cells: maps of each size, and the radius in pixels from which a region wants that size. */
 const ATLAS = { width: 2048, height: 1176 };
 // The march reads no finer than HII_ANGLE (hii-march.wgsl), a texel of the 128 map; what is finer comes from the dust field.
@@ -31,12 +34,13 @@ const JOB_BYTES = 512;
 /** One galaxy's. near: share of its leaked photons that the thin gas takes within reach of their own regions; reach: how far
  * that is, pc, their mean (lightReach); light: starlight that dust near them scatters itself. */
 export interface HiiLight { near: number; reach: number; light: number }
-export interface HiiScene { /** By system. */ light: HiiLight[]; /** Those with rows of their own. */ regions: Region[]; /** By system; the regions past the limit as light alone. */ prims: VtPrimSource[][]; rows: Float32Array; firstRow: number }
+export interface HiiScene { /** By system. */ light: HiiLight[]; /** By their number in the prims. */ regions: Region[]; /** By system. */ prims: VtPrimSource[][]; rows: Float32Array; firstRow: number; /** Photons/s that leak from all its regions, by system. */ leaked: number[] }
 /** A region's light. */
 interface Lit { c: HiiCluster; stars: number; core: number; system: number; rMax: number; radius: number; pc: number }
 /** Mean share of a front's light that its gas takes, before it has a map. */
 const ABSORBED = 0.75;
-interface Region extends Lit { cloud: BirthCloud; kept: number; /** Height of the disc's midplane there. */ plane: number; spread: number; slot: Slot | null; /** Mean and farthest front of map `known`, pc. */ front?: number; far?: number; known?: number; /** Changes with its map. */ map: number; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number; crafted: boolean; /** Eddies by speed and density (stir.ts, eddyStrain). */ live: boolean }
+interface Region extends Lit { /** Its light's reach (pc) and halo (rows 8 and 9), photons its halo takes from the wide layer, starlight that dust near it scatters. */ out: number; halo: number; near: number; scatters: number;
+  /** Its seat among the rows (-1: none) and how much of it is drawn from there (rowShares). */ row: number; share: number; cloud: BirthCloud; kept: number; /** Height of the disc's midplane there. */ plane: number; spread: number; slot: Slot | null; /** Mean and farthest front of map `known`, pc. */ front?: number; far?: number; known?: number; /** Changes with its map. */ map: number; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number; crafted: boolean; /** Eddies by speed and density (stir.ts, eddyStrain). */ live: boolean }
 interface Slot { x: number; y: number; n: number; region: Region | null }
 
 
@@ -45,52 +49,85 @@ const mixRow = (c: HiiCluster) => { const m = lineMix(c); return [m.high, m.low,
 /** [S II] over the reference region's, over its mean share; mean share of the [N II] zone; ionised density (cm^-3) those stand for; that of clumps too fine to see over the march's own. */
 const rimRow = (c: HiiCluster) => { const m = lineMix(c); return [m.rim / RIM_MEAN, m.meanLow, m.n, m.unseen]; };
 
+/** How much a region shows from an eye (its galaxy's local units): the root of its light times the area it covers there. */
+export function regionScore(r: Pick<Region, 'c' | 'radius' | 'pc'>, eye: V3) {
+  const size = Math.max(r.radius, r.c.gather?.radius ?? 0), c = r.c.centre, d = Math.max(size, r.pc * Math.hypot(c[0] - eye[0], c[1] - eye[1], c[2] - eye[2]));
+  return size * Math.sqrt(r.c.q / 1e49) / (d * d);
+}
+/**
+ * Share of each region that is drawn from rows of its own: none at the score of the last that gets rows and below, all from 1.5
+ * times that. It follows the eye, not the clock, so nothing appears at once, a jump needs no time, and a region gets or gives up its
+ * rows only while it is drawn as its summed light alone.
+ */
+export function rowShares(scores: Float64Array, most: number): Float32Array {
+  if (scores.length <= most) return new Float32Array(scores.length).fill(1);
+  const cut = Float64Array.from(scores).sort()[scores.length - most - 1]!;
+  return Float32Array.from(scores, s => { const t = Math.min(1, Math.max(0, 2 * (s / cut - 1))); return t * t * (3 - 2 * t); });
+}
+
+/** Line light (1e6 Lsun r) of 1e49 photons/s. */
+const LINE = HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0);
+
 /** Prims and first table rows of a galaxy's regions (system-local coordinates are the galaxy's own). */
 export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }[], firstRow: number): HiiScene {
   const regions: Region[] = [], prims: VtPrimSource[][] = galaxies.map(() => []), all: Lit[] = [];
-  // Over the limit the brightest of all the galaxies have rows of their own; the light of the others is in the tree's sums.
-  const every = galaxies.flatMap(g => g.ctx.gas ? g.ctx.hii?.clusters.map(c => c.q) ?? [] : []).sort((a, b) => b - a), faintest = every.length > VT_HII_MAX ? every[VT_HII_MAX - 1]! * (1 + 1e-12) : 0;
-  const line = HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0);
+  const every = galaxies.flatMap(g => g.ctx.gas ? g.ctx.hii?.clusters.map(c => c.q) ?? [] : []).sort((a, b) => b - a), faintest = every.length > VT_HII_ALL ? every[VT_HII_ALL - 1]! * (1 + 1e-12) : 0;
   galaxies.forEach(({ ctx, kept }, system) => {
     if (!ctx.hii || !ctx.gas) return;
     const pc = 1000 * ctx.gas.kpcPerUnit, dust = sceneDust(ctx), field = sceneField(dust), mean = discMean(ctx, ctx.gas);
     for (const c of ctx.hii.clusters) {
       const lit: Lit = { c, system, pc, stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, rMax: frontReach(c), radius: spitzer(c.q, 100, c.ageMyr) };
       all.push(lit);
-      if (c.q >= faintest) regions.push({ ...lit, cloud: birthCloud(c, pc, field, mean, kept), kept, plane: dust.plane(c.centre[0], c.centre[1]), spread: sourceSpread(c, pc), slot: null, map: 0,
+      if (c.q >= faintest) regions.push({ ...lit, cloud: birthCloud(c, pc, field, mean, kept), kept, out: 0, halo: 0, near: 0, scatters: 0, row: -1, share: 0, plane: dust.plane(c.centre[0], c.centre[1]), spread: sourceSpread(c, pc), slot: null, map: 0,
         gas: () => birthGas(c, pc, field, mean, kept).density, seed: ctx.params.seed >>> 0, crafted: ctx.params.craftedGas === true, live: ctx.params.liveEddies !== false });
     }
   });
-  const rows = new Float32Array(4 * VT_HII_ROWS * regions.length), reaches = lightReach(all), halos = haloLight(all, reaches), at = new Map(all.map((r, i) => [r.c, i])), out = regions.map(r => reaches[at.get(r.c)!]!), halo = regions.map(r => halos[at.get(r.c)!]!), whole = new Set(regions.map(r => r.c));
+  const reaches = lightReach(all), halos = haloLight(all, reaches), at = new Map(all.map((r, i) => [r.c, i])), whole = new Set(regions.map(r => r.c));
+  for (const r of regions) {
+    const i = at.get(r.c)!; r.out = reaches[i]!; r.halo = halos[i]!;
+    r.near = leakedPhotons(r.c) * nearShare(r.out) * haloKept(r, r.out, r.halo);
+    // Of the light scattered in the dust layer, 120 pc deep with a path of some 500 pc out of it, what falls within reach.
+    r.scatters = (r.stars + (r.c.around ?? 0)) * Math.min(1, Math.max(0, 8 / 15 * r.out - hiiLit(r)) / 500);
+  }
   /** What a node's sum counts of a region (prims.ts). */
   const summed = (r: Lit, own: boolean): RegionLight => {
-    const m = lineMix(r.c), g = r.c.gather, used = 0.7 * r.c.q / 1e49 * ABSORBED * line;
+    const m = lineMix(r.c), g = r.c.gather, used = 0.7 * r.c.q / 1e49 * ABSORBED * LINE;
     return { at: r.c.centre, light: [m.high * used, used, m.edge * used, m.rim * used, r.stars * r.core], radius: r.radius / r.pc, core: CLUSTER_PC / r.pc, own,
       from: Math.max(Math.min(r.rMax, 4 * r.radius) / 3, g ? 0.12 * g.reach : 0, r.c.cloudGas ? 1e30 : 0) / r.pc };
   };
   for (const r of all) if (!whole.has(r.c)) prims[r.system]!.push({ kind: VtPrimKind.HII, centre: r.c.centre, lo: r.c.centre, hi: r.c.centre, sum: summed(r, false) });
   regions.forEach((r, i) => {
-    const o = 4 * VT_HII_ROWS * i, q49 = r.c.q / 1e49, reach = 1.2 * r.rMax, c = r.c.centre;
-    const g = r.c.gather, e = (r.c.cloudGas || g ? Math.max(reach, Math.hypot(...r.cloud.giantAt) + r.cloud.wide + (g?.pad ?? 0)) : reach) / r.pc;
-    rows.set([r.radius, 0.7 * q49, ABSORBED, 0.85 * r.rMax], o);
-    const b = r.cloud, tau = TAU_PER_H * 10 ** r.c.logZ;
-    rows.set([0, 0, 0, r.core, ...b.at, b.sigma, b.peak * tau, tau, line, r.stars, ...b.giantAt, g ? g.pull : r.c.cloudPc], o + 4);
-    // From afar one column through the field holds the complex's whole gas.
-    rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, g && g.pull > 0 ? g.reach : 0, g?.pad ?? 0, reach], o + 20);
-    rows.set([0, 1, 1, r.stars + (r.c.around ?? 0), ...mixRow(r.c), ...c, out[i]!, r.pc, r.system, halo[i]!, WALL_TAU * r.radius * tau], o + 24);
-    rows.set(rimRow(r.c), o + 44);
-    if (r.live) rows.set([r.c.eddy / (C_II / 1e5), r.c.eddy * KMS_MYR * Math.max(r.c.ageMyr, 0.02)], o + 42);
-    prims[r.system]!.push({ kind: VtPrimKind.HII, centre: c, sum: summed(r, true), params: [firstRow + VT_HII_ROWS * i, r.pc, e, r.plane],
+    const g = r.c.gather, c = r.c.centre, reach = 1.2 * r.rMax, e = (r.c.cloudGas || g ? Math.max(reach, Math.hypot(...r.cloud.giantAt) + r.cloud.wide + (g?.pad ?? 0)) : reach) / r.pc, sum = summed(r, true), one = sumRecord([sum], 0);
+    prims[r.system]!.push({ kind: VtPrimKind.HII, centre: c, sum, rows: one.rows, params: [i, r.pc, e, r.plane], params2: one.params,
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
   });
-  const light = galaxies.map((_, system) => {
-    const sum = (f: (r: Region, i: number) => number) => regions.reduce((a, r, i) => r.system === system ? a + f(r, i) : a, 0);
-    return { near: sum((r, i) => leakedPhotons(r.c) * nearShare(out[i]!) * haloKept(r, out[i]!, halo[i]!)) / Math.max(all.reduce((a, r) => r.system === system ? a + leakedPhotons(r.c) : a, 0), 1),
-      reach: sum((_, i) => out[i]!) / Math.max(sum(() => 1), 1),
-      // Of the light scattered in the dust layer, 120 pc deep with a path of some 500 pc out of it, what falls within reach.
-      light: sum((r, i) => (r.stars + (r.c.around ?? 0)) * Math.min(1, Math.max(0, 8 / 15 * out[i]! - hiiLit(r)) / 500)) };
+  // Seats by number until the eye is known; with no more regions than seats that never changes.
+  const rows = new Float32Array(4 * VT_HII_ROWS * Math.min(regions.length, VT_HII_MAX));
+  regions.slice(0, VT_HII_MAX).forEach((r, i) => { r.row = i; r.share = regions.length > VT_HII_MAX ? 0 : 1; rows.set(regionRows(r), 4 * VT_HII_ROWS * i); });
+  const leaked = galaxies.map((_, system) => all.reduce((a, r) => r.system === system ? a + leakedPhotons(r.c) : a, 0));
+  const scene: HiiScene = { light: [], leaked, regions, prims, rows, firstRow };
+  scene.light = hiiLight(scene);
+  return scene;
+}
+/** What the regions drawn from rows of their own do to the light near them, by system. */
+function hiiLight({ leaked, regions }: Pick<HiiScene, 'leaked' | 'regions'>): HiiLight[] {
+  return leaked.map((total, system) => {
+    let near = 0, light = 0, reach = 0, n = 0;
+    for (const r of regions) if (r.system === system) { near += r.share * r.near; light += r.share * r.scatters; reach += r.out; n++; }
+    return { near: near / Math.max(total, 1), reach: reach / Math.max(n, 1), light };
   });
-  return { light, regions, prims, rows, firstRow };
+}
+/** A region's rows before it has a map (hii-march.wgsl). */
+function regionRows(r: Region): Float32Array {
+  const rows = new Float32Array(4 * VT_HII_ROWS), q49 = r.c.q / 1e49, reach = 1.2 * r.rMax, g = r.c.gather, b = r.cloud, tau = TAU_PER_H * 10 ** r.c.logZ;
+  rows.set([r.radius, 0.7 * q49, ABSORBED, 0.85 * r.rMax]);
+  rows.set([0, 0, 0, r.core, ...b.at, b.sigma, b.peak * tau, tau, LINE, r.stars, ...b.giantAt, g ? g.pull : r.c.cloudPc], 4);
+  // From afar one column through the field holds the complex's whole gas.
+  rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, g && g.pull > 0 ? g.reach : 0, g?.pad ?? 0, reach], 20);
+  rows.set([0, 1, 1, r.stars + (r.c.around ?? 0), ...mixRow(r.c), ...r.c.centre, r.out, r.pc, r.system, r.halo, WALL_TAU * r.radius * tau], 24);
+  rows.set(rimRow(r.c), 44);
+  if (r.live) rows.set([r.c.eddy / (C_II / 1e5), r.c.eddy * KMS_MYR * Math.max(r.c.ageMyr, 0.02)], 42);
+  return rows;
 }
 
 /** Hydrogen in a swept wall is a third of the front's radius times the cloud's 100 cm^-3, on the four fifths of the sky it covers. */
@@ -98,11 +135,9 @@ const WALL_TAU = 0.8 * 100 / 3;
 /** How far a region's light goes on beyond it, pc: there it has fallen to the mean light of all of them (that of a slab lit
  *  from inside, L / 2 A), below which it is the smooth light of the disc's young stars. */
 function lightReach(regions: Lit[]) {
-  return regions.map(r => {
-    const same = regions.filter(o => o.system === r.system), total = same.reduce((a, o) => a + o.stars, 0);
-    const area = Math.PI * 2 * same.reduce((a, o) => a + o.stars * ((o.c.centre[0] * o.pc) ** 2 + (o.c.centre[1] * o.pc) ** 2), 0) / total;
-    return Math.min(700, Math.max(1.5 * hiiLit(r), 2 * Math.sqrt(r.stars * area / (2 * Math.PI * total))));
-  });
+  const of = new Map<number, { total: number; area: number }>();
+  for (const o of regions) { const g = of.get(o.system) ?? { total: 0, area: 0 }; g.total += o.stars; g.area += o.stars * ((o.c.centre[0] * o.pc) ** 2 + (o.c.centre[1] * o.pc) ** 2); of.set(o.system, g); }
+  return regions.map(r => { const g = of.get(r.system)!; return Math.min(700, Math.max(1.5 * hiiLit(r), 2 * Math.sqrt(r.stars * g.area / g.total / g.total))); });
 }
 /** No front of a mapped region goes beyond this radius, pc (hii_lit). */
 const hiiLit = (r: Lit) => 1.3 * Math.min(2.6 * r.radius, 1.2 * r.rMax);
@@ -131,8 +166,12 @@ const haloLight = (regions: Lit[], reach: number[]) => {
 };
 
 const ENTRIES = ['hb_sample', 'hb_mean', 'hb_march', 'hb_fill', 'hb_shape', 'hb_mip', 'hb_store', 'cb_pair', 'cb_smooth', 'cb_mip', 'cb_store'] as const;
-/** Rows of vt_tables from the first region on: every region, then a block of crafted gas per atlas cell. */
-export const HII_TABLE_ROWS = VT_HII_ROWS * VT_HII_MAX + CRAFT_BLOCK * SIZES.reduce((a, s) => a + (s.n >= CRAFT_MIN_MAP ? s.count : 0), 0);
+/** Rows of vt_tables from the first region on: every seat, then a block of crafted gas per atlas cell. */
+const OWN_ROWS = VT_HII_ROWS * VT_HII_MAX + CRAFT_BLOCK * SIZES.reduce((a, s) => a + (s.n >= CRAFT_MIN_MAP ? s.count : 0), 0);
+/** ... then, with more regions than seats, each region's first row (0: none), four a row, and each seat's share. */
+export const HII_TABLE_ROWS = OWN_ROWS + VT_HII_ALL / 4 + VT_HII_MAX / 4;
+/** The frame's row on the regions (layout.ts VT_FRAME_SIZES.regions). */
+export const hiiFrameRow = (s: HiiScene) => [s.firstRow, Math.min(s.regions.length, VT_HII_MAX), s.regions.length > VT_HII_MAX ? s.firstRow + OWN_ROWS : 0, s.firstRow + OWN_ROWS + VT_HII_ALL / 4];
 /** Regions whose crafted gas is worked out per frame: up to about 60 ms each, once. */
 const CRAFT_A_FRAME = 1;
 /** Map texels built a frame: four large maps or sixteen small ones, the largest on screen first. All 152 at once would be one long hold of the GPU. */
@@ -195,7 +234,7 @@ export class VtHii {
   }
 
   setScene(scene: HiiScene | null) {
-    this.scene = scene; this.built = 0;
+    this.scene = scene; this.built = 0; this.from = '';
     for (const s of this.slots) s.region = null;
   }
 
@@ -211,6 +250,35 @@ export class VtHii {
       { binding: 2, resource: { buffer: this.cells } }, { binding: 3, resource: { buffer: this.state } }] });
   }
 
+  private from = '';
+  /** With more regions than seats: seats for those that show most from here, and how much of each is drawn from its own rows. */
+  private seat(tables: GPUBuffer, eyes: V3[]) {
+    const sc = this.scene!, R = sc.regions, key = eyes.flat().join();
+    if (R.length <= VT_HII_MAX || key === this.from) return;
+    this.from = key;
+    const share = rowShares(Float64Array.from(R, r => regionScore(r, eyes[r.system]!)), VT_HII_MAX), Q = this.device.queue, base = 16 * (sc.firstRow + OWN_ROWS);
+    // One that shows nothing of its own keeps its seat until another needs it.
+    const free = [...Array(VT_HII_MAX).keys()], held = new Array<Region | undefined>(VT_HII_MAX);
+    R.forEach((r, i) => { r.share = share[i]!; if (r.row >= 0) held[r.row] = r; });
+    const spare = free.filter(k => !held[k] || held[k]!.share <= 0), next: number[] = [];
+    for (const r of R) if (r.share > 0 && r.row < 0) {
+      const k = spare.pop()!, old = held[k];
+      if (old) { old.row = -1; if (old.slot) { old.slot.region = null; old.slot = null; } }
+      held[k] = r; r.row = k; next.push(k);
+    }
+    next.sort((a, b) => a - b);
+    for (let i = 0; i < next.length;) {
+      let j = i + 1; while (j < next.length && next[j] === next[j - 1]! + 1) j++;
+      const rows = new Float32Array(4 * VT_HII_ROWS * (j - i));
+      for (let k = i; k < j; k++) rows.set(regionRows(held[next[k]!]!), 4 * VT_HII_ROWS * (k - i));
+      Q.writeBuffer(tables, 16 * (sc.firstRow + VT_HII_ROWS * next[i]!), rows); i = j;
+    }
+    Q.writeBuffer(tables, base, Float32Array.from(R, r => r.row < 0 ? 0 : sc.firstRow + VT_HII_ROWS * r.row));
+    Q.writeBuffer(tables, base + 4 * VT_HII_ALL, Float32Array.from(held, r => r?.share ?? 0));
+    sc.light = hiiLight(sc);
+    sc.light.forEach((l, s) => { const pc = R.find(r => r.system === s)?.pc ?? 1; Q.writeBuffer(tables, 16 * (VT_FRAME_ROWS + VT_SYSTEM_ROWS * s + VtSysRow.hii), Float32Array.of(l.near, l.reach / pc, l.light)); });
+  }
+
   /**
    * Give maps to the regions that need one from here and build the missing
    * ones. Eyes are per system, in its local units. Returns the maps built.
@@ -218,7 +286,8 @@ export class VtHii {
   encode(enc: GPUCommandEncoder, group: GPUBindGroup, tables: GPUBuffer, eyes: V3[], pix: number): number {
     const sc = this.scene;
     if (!sc) return 0;
-    const seen = sc.regions.map(r => {
+    this.seat(tables, eyes);
+    const seen = sc.regions.filter(r => r.row >= 0 && r.share > 0).map(r => {
       const e = eyes[r.system]!, c = r.c.centre;
       return { r, px: r.radius / r.pc / Math.max(pix * Math.hypot(c[0] - e[0], c[1] - e[1], c[2] - e[2]), 1e-12) };
     }).filter(s => s.px > SIZES[SIZES.length - 1]!.px).sort((a, b) => b.px - a.px);
@@ -228,7 +297,7 @@ export class VtHii {
       if (px < s.px * (r.slot?.n === s.n ? 0.7 : 1) || !room.get(s.n)) continue;
       room.set(s.n, room.get(s.n)! - 1); want.set(r, s.n); break;
     }
-    const Q = this.device.queue, rowAt = (r: Region) => 16 * (sc.firstRow + VT_HII_ROWS * sc.regions.indexOf(r));
+    const Q = this.device.queue, rowAt = (r: Region) => 16 * (sc.firstRow + VT_HII_ROWS * r.row);
     const lost: Region[] = [];
     for (const s of this.slots) if (s.region && want.get(s.region) !== s.n) { lost.push(s.region); s.region.slot = null; s.region = null; }
     const jobs: Region[] = [];
@@ -309,7 +378,7 @@ export class VtHii {
   /** The regions as the stored sum wants them (hii-sum.ts); map 0: not to be stored. */
   /** Fronts as built (row 0 of each region): the mean the maps found can be four times the law's. */
   private measure(tables: GPUBuffer) {
-    const sc = this.scene!, d = this.device, n = sc.regions.length * VT_HII_ROWS * 16, on = new Map(sc.regions.map(r => [r, r.map]));
+    const sc = this.scene!, d = this.device, n = sc.rows.byteLength, on = new Map(sc.regions.map(r => [r, [r.map, r.row]]));
     const b = d.createBuffer({ size: n, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), e = d.createCommandEncoder();
     // After this frame's work, which makes the maps.
     void d.queue.onSubmittedWorkDone().then(() => {
@@ -317,7 +386,7 @@ export class VtHii {
       return b.mapAsync(GPUMapMode.READ);
     }).then(() => {
       const f = new Float32Array(b.getMappedRange());
-      sc.regions.forEach((r, i) => { if (r.slot && on.get(r) === r.map) { r.front = f[4 * VT_HII_ROWS * i]!; r.far = f[4 * VT_HII_ROWS * i + 3]!; r.known = r.map; } });
+      sc.regions.forEach(r => { const [map, i] = on.get(r)!; if (r.slot && map === r.map && i === r.row) { r.front = f[4 * VT_HII_ROWS * i!]!; r.far = f[4 * VT_HII_ROWS * i! + 3]!; r.known = r.map; } });
       this.measured = true; b.destroy();
     }, () => b.destroy());
   }
@@ -326,9 +395,9 @@ export class VtHii {
 
   sumRegions(): SumRegion[] {
     const sc = this.scene;
-    return sc ? sc.regions.map((r, i) => {
+    return sc ? sc.regions.filter(r => r.row >= 0).map(r => {
       const front = r.known === r.map && r.front ? r.front : meanFront(r.c), giant = r.c.cloudGas ? r.cloud.wide : 0;
-      return { row: sc.firstRow + VT_HII_ROWS * i, centre: r.c.centre, pc: r.pc, system: r.system, front, lit: 1.35 * Math.min(2.6 * front, r.far ?? r.rMax),
+      return { row: sc.firstRow + VT_HII_ROWS * r.row, centre: r.c.centre, pc: r.pc, system: r.system, front, lit: 1.35 * Math.min(2.6 * front, r.far ?? r.rMax),
         own: Math.hypot(...r.cloud.at) + 3.5 * r.cloud.sigma, giantAt: r.cloud.giantAt, giant, giantScale: r.c.cloudPc, light: r.c.q, map: r.slot && !r.craft && r.known === r.map ? r.map : 0 };
     }) : [];
   }

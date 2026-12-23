@@ -3,8 +3,8 @@
 // disc's gas is read at x: maps, layers and the noise's large eddies; small ones form where the gas is now (inner). Local units throughout. Overlapping clouds move the point one after
 // the other, by row, so a node's list has every cloud that a moved point can still meet (hii-gpu.ts pads them).
 const GK_MAX: u32 = 8u;
-// rank: what it moves over the distance, where the ray passes nearest.
-struct GkCloud { at: vec3f, pull: f32, reach: f32, row: u32, rank: f32 }
+// rank: what it moves over the distance, where the ray passes nearest. share: how much of its region is drawn (vt_hii_seat).
+struct GkCloud { at: vec3f, pull: f32, reach: f32, row: u32, rank: f32, share: f32 }
 var<private> gk_n: u32 = 0u;
 var<private> gk_at: array<GkCloud, 8>;
 // inner: the width that parts eddies which came with the gas from those made since: wavelengths above about the distance
@@ -29,7 +29,7 @@ fn gk_move(p0: vec3f, fp: f32) -> GkMoved {
     let t = r2 / (c.reach * c.reach);
     if (t >= 1.0) { continue; }
     // A cloud too small to see in this read is left in the disc.
-    let seen = 1.0 - smoothstep(0.06, 0.12, fp / c.reach);
+    let seen = c.share * (1.0 - smoothstep(0.06, 0.12, fp / c.reach));
     if (seen <= 0.0) { continue; }
     let y = sqrt(r2 + 0.02 * fp * fp) + 1e-12;
     let law = gk_law(c.pull, c.reach, r2);
@@ -73,7 +73,9 @@ fn gk_begin(s: VtSpan, ray: VtRay) {
   for (var i = 0u; i < pr.y; i++) {
     let q = vt_prims_buf[pr.x + i];
     if ((q.kind_flags & 0xFFu) != VT_PRIM_HII) { continue; }
-    let row = u32(q.params.x);
+    let seat = vt_hii_seat(q);
+    if (seat.share <= 0.0) { continue; }
+    let row = seat.row;
     let more = vt_tables[row + 5u];
     if (more.x > 0.0 || more.y <= 0.0) { continue; }
     let at = vt_tables[row + 4u];
@@ -86,7 +88,7 @@ fn gk_begin(s: VtSpan, ray: VtRay) {
       let l = more.y / q.params.y;
       let y = max(length(near), 0.02 * l);
       let law = gk_law(at.w / q.params.y, l, y * y);
-      gk_add(GkCloud(c, at.w / q.params.y, l, row, law.x * law.y * law.y / y));
+      gk_add(GkCloud(c, at.w / q.params.y, l, row, seat.share * law.x * law.y * law.y / y, seat.share));
     }
   }
 }

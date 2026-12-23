@@ -62,6 +62,20 @@ const VT_PRIM_CLOUD: u32 = 1u;
 const VT_PRIM_CAVITY: u32 = 2u;
 const VT_PRIM_HII: u32 = 3u;
 const VT_PRIM_SUM: u32 = 5u;
+// Where a region's rows are (0: it has none, and is its summed light) and how much of it is drawn from them (hii-gpu.ts, rowShares).
+struct HiiSeat { row: u32, share: f32 }
+fn vt_hii_seat(q: VtPrim) -> HiiSeat {
+  let all = vt_tables[VT_FRAME_REGIONS];
+  let i = u32(q.params.x);
+  if (all.z <= 0.0) { return HiiSeat(u32(all.x) + 12u * i, 1.0); }
+  let row = u32(vt_tables[u32(all.z) + i / 4u][i % 4u]);
+  if (row == 0u) { return HiiSeat(0u, 0.0); }
+  return HiiSeat(row, vt_hii_share((row - u32(all.x)) / 12u));
+}
+fn vt_hii_share(seat: u32) -> f32 {
+  let all = vt_tables[VT_FRAME_REGIONS];
+  return select(vt_tables[u32(all.w) + seat / 4u][seat % 4u], 1.0, all.z <= 0.0);
+}
 const VT_PRIM_CLUSTER: u32 = 4u;
 
 // ------------------------------------------------------------ per-system GAMER host
@@ -704,8 +718,10 @@ fn vt_hit_add(hits: ptr<function, VtMarchHits>, at: f32, col: f32, hydrogen: f32
 }
 // An H II region: its cluster's stars, and from afar its complex's cloud and its lines, a Gaussian of a uniform ball's
 // rms width. Neither is narrower than the pixel.
-fn vt_hii_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, sys: u32, q: VtPrim, oc: vec3f, dl: vec3f, ray: VtRay, lw: f32) {
-  let row = u32(q.params.x);
+fn vt_hii_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, sys: u32, q: VtPrim, at_prim: u32, oc: vec3f, dl: vec3f, ray: VtRay, lw: f32) {
+  let seat = vt_hii_seat(q);
+  if (seat.row == 0u) { vt_sum_glow(hits, s, q.params2, q.rows[1].y, at_prim, oc, dl, ray, lw); return; }
+  let row = seat.row;
   let g = vt_tables[row];
   let vv = max(dot(dl, dl), 1e-30);
   let ts = -dot(oc, dl) / vv;
@@ -718,8 +734,10 @@ fn vt_hii_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, sys: u32, q: VtPrim,
   vt_glow_add(hits, s, ts, dd, core * core + soft, speed, vt_tables[row + 3u].w * vt_tables[row + 1u].w * lw * lw, VT_GLOW_YOUNG);
   let rl = g.x / q.params.y;
   let cell = vt_tables[row + 1u];
-  let show = select(0.0, 1.0, cell.z > 0.0) * smoothstep(3.0, 6.0, rl / max(fp, 1e-30));
-  vt_glow_add(hits, s, ts, dd, 0.2 * rl * rl + soft, speed, (1.0 - show) * vt_tables[row + 3u].z * g.y * g.z * lw * lw, VT_GLOW_HII + row);
+  let show = seat.share * select(0.0, 1.0, cell.z > 0.0) * smoothstep(3.0, 6.0, rl / max(fp, 1e-30));
+  // What its map found gives way to its summed light as the region gives up its rows.
+  let body = mix(vec2f(q.params2.x, q.params2.w), vec2f(0.2 * rl * rl, vt_tables[row + 3u].z * g.y * g.z), seat.share);
+  vt_glow_add(hits, s, ts, dd, body.x + soft, speed, (1.0 - show) * body.y * lw * lw, VT_GLOW_HII + row);
   let cloud = vt_tables[row + 5u];
   if (cloud.x <= 0.0 || show >= 1.0) { return; }
   let giant = vt_tables[row + 4u] / q.params.y;
@@ -736,15 +754,16 @@ fn vt_hii_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, sys: u32, q: VtPrim,
 }
 
 // Regions a node cannot tell apart: their stars and their lines, each a Gaussian as wide as they are spread.
-fn vt_sum_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, at: u32, oc: vec3f, dl: vec3f, ray: VtRay, lw: f32) {
+// sum: squared widths of lines and of stars, -, hydrogen light.
+fn vt_sum_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, sum: vec4f, stars: f32, at: u32, oc: vec3f, dl: vec3f, ray: VtRay, lw: f32) {
   let vv = max(dot(dl, dl), 1e-30);
   let ts = -dot(oc, dl) / vv;
   let near = oc + ts * dl;
   let dd = dot(near, near);
   let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
   let soft = 0.25 * fp * fp;
-  vt_glow_add(hits, s, ts, dd, q.params.y + soft, sqrt(vv), q.rows[1].y * lw * lw, VT_GLOW_YOUNG);
-  vt_glow_add(hits, s, ts, dd, q.params.x + soft, sqrt(vv), q.params.w * lw * lw, VT_GLOW_SUM + at);
+  vt_glow_add(hits, s, ts, dd, sum.y + soft, sqrt(vv), stars * lw * lw, VT_GLOW_YOUNG);
+  vt_glow_add(hits, s, ts, dd, sum.x + soft, sqrt(vv), sum.w * lw * lw, VT_GLOW_SUM + at);
 }
 
 // The span's clouds (t-ordered) and the clusters whose light it crosses.
@@ -763,11 +782,11 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
       let q = vt_prims_buf[pr.x + i];
       let kind = q.kind_flags & 0xFFu;
       if (kind == VT_PRIM_HII) {
-        vt_hii_glow(hits, s, sys, q, ol - q.centre, dl, ray, lw);
+        vt_hii_glow(hits, s, sys, q, pr.x + i, ol - q.centre, dl, ray, lw);
         continue;
       }
       if (kind == VT_PRIM_SUM) {
-        vt_sum_glow(hits, s, q, pr.x + i, ol - q.centre, dl, ray, lw);
+        vt_sum_glow(hits, s, q.params, q.rows[1].y, pr.x + i, ol - q.centre, dl, ray, lw);
         continue;
       }
       if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }

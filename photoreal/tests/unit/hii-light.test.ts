@@ -5,8 +5,9 @@ import marchOnly from '../../src/shaders/photometric/volume/hii-march.wgsl?raw';
 import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { leakedPhotons, meanFront, shareFronts, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
-import { hiiScene } from '../../src/photometric/volume/hii-gpu';
+import { hiiScene, regionScore, rowShares } from '../../src/photometric/volume/hii-gpu';
 import { VT_HII_ROWS } from '../../src/photometric/volume/layout';
+import type { GalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { regionSums, type RegionLight, type VtPrimSource } from '../../src/photometric/volume/prims';
 import { vtVoxel } from '../../src/photometric/volume/lattice';
 
@@ -41,8 +42,8 @@ it('keeps the diffuse layer\'s total: what halos take, the wide layer gives', ()
   const scene = hiiScene([{ ctx, kept: 1 }], 0), leaked = scene.regions.reduce((a, r) => a + leakedPhotons(r.c), 0);
   // One region in an even layer: its halo integrates to its share.
   let halos = 0;
-  scene.regions.forEach((r, i) => {
-    const o = 4 * VT_HII_ROWS * i, R = scene.rows[o + 35]!, light = scene.rows[o + 38]!, lit = .925 * 1.3 * Math.min(2.6 * r.radius, 1.2 * r.rMax);
+  scene.regions.forEach(r => {
+    const o = 4 * VT_HII_ROWS * r.row, R = scene.rows[o + 35]!, light = scene.rows[o + 38]!, lit = .925 * 1.3 * Math.min(2.6 * r.radius, 1.2 * r.rMax);
     let all = 0, kept = 0;
     for (let k = 0; k < 2000; k++) { const d = (k + .5) / 2000 * R, w = light * (1 - (d / R) ** 2) ** 2, x = w / (d * d + lit * lit / 4 + 1); all += w; kept += x / (1 + x / 20) * d * d; }
     halos += leakedPhotons(r.c) * (1 - Math.exp(-R / 1000)) * kept / all;
@@ -51,21 +52,41 @@ it('keeps the diffuse layer\'s total: what halos take, the wide layer gives', ()
   expect(scene.light[0]!.near).toBeLessThan(.5);
 });
 
-const galaxy = (seed: number) => ({ ctx: generateProceduralSplats({ ...findScenario('milky_way')!.params, seed }).structureCtx!, kept: 1 });
-it('gives a galaxy the same light with or without others beside it: regions past the limit stay as light', () => {
-  const a = galaxy(101), b = galaxy(202), both = hiiScene([a, b], 0), rows = [hiiScene([a], 0), hiiScene([b], 0)];
+const made = new Map<number, { ctx: GalaxyStructureContext; kept: number }>(), galaxy = (seed: number) => { const g = made.get(seed) ?? make(seed); made.set(seed, g); return g; };
+const make = (seed: number) => ({ ctx: generateProceduralSplats({ ...findScenario('milky_way')!.params, seed }).structureCtx!, kept: 1 });
+let two: ReturnType<typeof hiiScene> | undefined;
+const pair = () => two ??= hiiScene([galaxy(101), galaxy(202)], 0);
+it('gives a galaxy the same light with or without others beside it: those without rows of their own stay as light', () => {
+  const a = galaxy(101), b = galaxy(202), both = pair(), rows = [hiiScene([a], 0), hiiScene([b], 0)];
   const light = (list: VtPrimSource[]) => [0, 1, 2, 3, 4].map(k => list.reduce((t, p) => t + p.sum!.light[k]!, 0));
   rows.forEach((one, s) => {
     expect(both.prims[s]!.length).toBe([a, b][s]!.ctx.hii!.clusters.length);
     light(both.prims[s]!).forEach((x, k) => expect(x / light(one.prims[0]!)[k]!).toBeCloseTo(1, 9));
     expect(both.regions.filter(r => r.system === s).every(r => one.regions.some(o => o.c.id === r.c.id && o.radius === r.radius))).toBe(true);
-    expect(both.light[s]!.near).toBeCloseTo(one.light[0]!.near, 1);
   });
-  expect(both.regions.length).toBeLessThanOrEqual(4096);
+});
+
+it('gives rows to the regions that show most from the eye, none missing near it, and lets them come and go as their summed light', () => {
+  const { regions } = pair(), most = 1000;
+  const from = (eye: [number, number, number]) => rowShares(Float64Array.from(regions, r => regionScore(r, r.system ? [30, 0, 0] : eye)), most);
+  // Beside the faintest region of the first galaxy it is drawn whole, though by its light it would be the last.
+  const faint = regions.filter(r => r.system === 0).reduce((a, r) => r.c.q < a.c.q ? r : a), i = regions.indexOf(faint), c = faint.c.centre;
+  expect(from([c[0], c[1], c[2] + 60 / faint.pc])[i]).toBe(1);
+  expect(from([0, 0, 8])[i]).toBe(0);
+  // On a way through the disc: never more than there are seats, and a step of 1 % of the way there changes no share by much.
+  let was: Float32Array | null = null;
+  for (let k = 0; k <= 400; k++) {
+    const share = from([c[0], c[1], c[2] + 3 * .985 ** k]);
+    expect(share.reduce((n, x) => n + +(x > 0), 0)).toBeLessThanOrEqual(most);
+    if (was) expect(share.reduce((m, x, j) => Math.max(m, Math.abs(x - was![j]!)), 0)).toBeLessThan(0.12);
+    was = share;
+  }
+  // All of them when there is room.
+  expect(rowShares(new Float64Array(5), most)).toEqual(new Float32Array(5).fill(1));
 });
 
 it('sums regions into the nodes of the octree with the same light at every cut, and no step from one level to the next', () => {
-  const all = hiiScene([galaxy(101), galaxy(202)], 0).prims.map(p => p.map(q => q.sum!)), one = hiiScene([galaxy(101)], 0).prims[0]!.map(q => q.sum!);
+  const all = pair().prims.map(p => p.map(q => q.sum!)), one = all[0]!;
   const total = (list: RegionLight[]) => [0, 1, 2, 3, 4].map(k => list.reduce((t, r) => t + r.light[k]!, 0));
   // What a node of this level holds: hydrogen light, its other groups over it, stars; squared widths; place.
   const held = (list: RegionLight[], level: number, leaf = false) => { const { sums, kept } = regionSums(list, level, leaf);

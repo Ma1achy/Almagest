@@ -299,6 +299,7 @@ fn region_froxel(@builtin(global_invocation_id) g: vec3<u32>, @builtin(workgroup
     let at = mid.eye + mid.dir * (0.5 * (a0 + a1) - shift);
     let size = 0.5 * (a1 - a0) * mid.d_len + 6.0 * width * a1 * mid.d_len;
     for (var i = li; i < u32(regions.y); i += 64u) {
+      if (vt_hii_share(i) <= 0.0) { continue; }
       let row = u32(regions.x) + HII_ROWS * i;
       let c = vt_tables[row + 8u];
       let sys = u32(vt_tables[row + 9u].y);
@@ -361,7 +362,7 @@ fn region_froxel(@builtin(global_invocation_id) g: vec3<u32>, @builtin(workgroup
     let far = length(o - c.xyz) * own.x;
     let half = 0.5 * width * a * length(d);
     // Too small for the cells: it is part of the disc's smooth light from here.
-    let fade = smoothstep(1.0, 2.5, c.w / (width * max(far, 1e-9)));
+    let fade = vt_hii_share((row - u32(regions.x)) / HII_ROWS) * smoothstep(1.0, 2.5, c.w / (width * max(far, 1e-9)));
     if (fade <= 0.0) { continue; }
     let per_world = length(d) / d_len;
     let v = hii_shine(row, sys, (o - c.xyz) * own.x + a * d, d, a0 - a, a1 - a, half, dust[sys] / per_world,
@@ -1257,7 +1258,13 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0:
       continue;
     }
     if (kind == VT_PRIM_HII) {
-      let row = u32(q.params.x);
+      let row = vt_hii_seat(q).row;
+      if (row == 0u) {
+        let away = ol - q.centre + clamp(-dot(ol - q.centre, dl) / max(dot(dl, dl), 1e-30), t0, t1) * dl;
+        let wide = (fp0 + fp_rate * max(t1, 0.0)) * lw;
+        if (dot(away, away) <= 30.0 * (max(q.params2.x, q.params2.y) + 0.25 * wide * wide)) { return true; }
+        continue;
+      }
       let g = vt_tables[row];
       let oc = ol - q.centre;
       let ts = clamp(-dot(oc, dl) / max(dot(dl, dl), 1e-30), t0, t1);
@@ -2030,7 +2037,9 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
           for (var k = 0u; k < pr.y; k++) {
             let q = vt_prims_buf[pr.x + k];
             let kind = q.kind_flags & 0xFFu;
-            if (kind == VT_PRIM_HII && vt_tables[u32(q.params.x) + 1u].z > 0.0) {
+            var seat = HiiSeat(0u, 0.0);
+            if (kind == VT_PRIM_HII) { seat = vt_hii_seat(q); }
+            if (seat.share > 0.0 && vt_tables[seat.row + 1u].z > 0.0) {
               // A mapped region keeps the noise that shaped it.
               let oc3 = ol - q.centre;
               let a3 = max(dot(dl, dl), 1e-30);
@@ -2038,7 +2047,7 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
               let disc3 = b3 * b3 - a3 * (dot(oc3, oc3) - q.params.z * q.params.z);
               if (disc3 > 0.0 && b3 < 0.0) {
                 let fp3 = (g.fp0 - g.fp_rate * b3 / a3) * vt_local_per_world(s);
-                if (vt_tables[u32(q.params.x)].x > 3.0 * fp3 * q.params.y) {
+                if (vt_tables[seat.row].x > 3.0 * fp3 * q.params.y) {
                   let ex3 = (sqrt(disc3) - b3) / a3;
                   for (var j = 0u; j < KS_FADE; j++) { sw[j] = max(sw[j], ex3); }
                 }
