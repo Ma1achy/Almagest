@@ -238,7 +238,7 @@ fn gamer_came(here: GamerHere, width: f32) -> f32 {
   if (here.inner <= 0.0) { return 1.0; }
   return gamer_resolve(here.inner * width);
 }
-// One octave's noise. from: the point the gas came from, in the octave's frame. Where both places count their sum keeps
+// One octave's noise. born: the point the gas came from, in the octave's frame. Where both places count their sum keeps
 // the variance; rho: how alike they are, for noise of one wavelength.
 fn gamer_eddy(k: u32, born: vec3f, moved: vec3f, here: GamerHere, came: f32, frequency: f32, offset: vec3f) -> f32 {
   var x = 0.0;
