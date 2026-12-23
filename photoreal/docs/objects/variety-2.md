@@ -85,7 +85,9 @@ Sheets of 100 seeds in the order the scene draws them, none picked, on the branc
 | bubbles 60, 64 | a brighter neighbour sets the exposure | true to the scene |
 | bubbles 9, 44, 51 | bows without [O III] around cool stars, all one outline | the outline needs the gas's own slope over the bow, not one number |
 | bubbles 52, 70, 91 | clumps drawn out where the shell runs close to the star | pattern now in space, but the map's texels are still set by angle |
-PNROW
+| planetary 20, 36, 89 | round and evenly filled: every direction alike, so the face is as bright as the rim | a cavity swept clean more often would help; the real share of such discs is not known here |
+| planetary 3, 15, 93 | large soft shapes, few fine clumps | clump size is one number for the object |
+| planetary 23, 30, 44, 99 | small in the frame: the frame allows for lobes too faint to see | framing, not the object |
 
 ## 7. What a ray costs
 
