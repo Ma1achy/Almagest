@@ -670,14 +670,14 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> vec2f {
     var resolved = false;
     for (var j = 0u; j < 4u; j++) {
       let k = 4u * b + j;
-      let h = (j ^ (j >> 1u)) & 1u;
+      let own = gamer_own(j);
       let ak = amp_b[j] * gamer_drive(b, radius, drive, frequency);
       let w = gamer_resolve(fp * max(dust_eddy_stretch(sh.y, age), scale.w) * frequency);
-      driven[h] += ak * ak;
-      unresolved[h] += (1.0 - w * w) * ak * ak;
+      driven += own * (ak * ak);
+      unresolved += own * ((1.0 - w * w) * ak * ak);
       if (w > 0.0) {
         resolved = true;
-        sum[h] += w * ak * gamer_noise(GAMER_ROT[k] * ((dust_eddy_frame(p, sh.x, age) + moved) * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
+        sum += own * (w * ak) * gamer_noise(GAMER_ROT[k] * ((dust_eddy_frame(p, sh.x, age) + moved) * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
       }
       frequency *= scale.y * GAMER_LAC[k];
       age *= age_step * GAMER_LAC_AGE[k];

@@ -181,7 +181,7 @@ export function gamerDrive(band: number, r: number, [full, core]: readonly [numb
 /** Amplitude an octave keeps in a read that stands for a path, as a power of 1 + path / period (dust-field.wgsl GAMER_PATH). */
 export const GAMER_PATH = -.1;
 /** How far a band's sums move the finer bands, in its periods, and the squeeze the filter allows for (dust-field.wgsl). */
-export const GAMER_WARP = .1, GAMER_SQUEEZE = 1.5;
+export const GAMER_WARP = .03, GAMER_SQUEEZE = 1.2;
 /** zr: length of the pair of resolved sums; su: rms of their unresolved standard deviations. */
 export interface GamerSample { zr: number; su: number }
 

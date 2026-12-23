@@ -174,16 +174,19 @@ fn gamer_drive(b: u32, r: f32, drive: vec2f, frequency: f32) -> f32 {
 // surfaces, and its columns are nets with round holes. The variance in each sum's
 // octaves (driven) divides it. Returns the pair's length and rms unresolved sigma.
 // Each sum is first standardised (gamer_unit).
+// Which of the two sums octave j belongs to, as a unit vector (no indexing by a variable: slow in registers).
+fn gamer_own(j: u32) -> vec2f { return select(vec2f(1.0, 0.0), vec2f(0.0, 1.0), ((j ^ (j >> 1u)) & 1u) != 0u); }
 fn gamer_unit(sums: vec2f, driven: vec2f, octave_rms: f32) -> vec2f { return sums * inverseSqrt(driven) / octave_rms; }
 
 // Small strands run along the large ones they belong to. The finer bands are read
 // at a place shifted by the coarser bands' two sums, which squeezes them where the
-// sums change and so draws them out along the coarser lines. No extra read. The
-// shift, in periods of the band, set so that the rms of ln column of the 16 largest
-// clouds is 0.08 0.12 0.15 at 1-2, 2-4 and 4-8 pc (Ophiuchus in Planck's map: 0.09
-// 0.11 0.14). The squeeze is 1.3 at one sigma, 1.6 at two: the filter allows 1.5.
-const GAMER_WARP: f32 = 0.1;
-const GAMER_SQUEEZE: f32 = 1.5;
+// sums change and so draws them out along the coarser lines. No extra read. A cloud
+// is small beside the coarsest band, whose squeeze is then the same all over it: at
+// 0.1 periods every cloud was combed one way. At 0.03 [assumed] the squeeze is 1.1 at
+// one sigma, 1.2 at two, which the filter allows for. The contrast of the clouds does
+// not depend on it.
+const GAMER_WARP: f32 = 0.03;
+const GAMER_SQUEEZE: f32 = 1.2;
 fn gamer_shift(z: vec2f, f0: f32) -> vec3f { return (z.x * vec3f(0.36, 0.48, 0.8) + z.y * vec3f(0.8, -0.6, 0.0)) * (GAMER_WARP / f0); }
 
 fn gamer_pair(z: vec2f, unresolved: vec2f, driven: vec2f) -> vec2f {
@@ -232,32 +235,38 @@ struct GamerBand {
 
 fn gamer_band(p: vec3f, moved: vec3f, fp: vec2f, sh: vec2f, b: u32, start: vec2f, age_step: f32) -> GamerBand {
   let scale = u_dust_field.scale;
-  var sum = array<vec2f, 2>();
-  var unresolved = array<vec2f, 2>();
+  // Fine and coarse reads of the two sums.
+  var fine = vec2f(0);
+  var coarse = vec2f(0);
+  var left_fine = vec2f(0);
+  var left_coarse = vec2f(0);
   var driven = vec2f(0);
   var frequency = start.x;
   var age = start.y;
   var resolved = vec2<bool>(false);
   for (var j = 0u; j < 4u; j++) {
     let k = 4u * b + j;
-    let h = (j ^ (j >> 1u)) & 1u;
+    let own = gamer_own(j);
     let ak = u_dust_field.amp[b][j] * gamer_drive(b, length(p.xy) * scale.x, u_dust_field.shape.zw, frequency);
-    driven[h] += ak * ak;
+    driven += own * (ak * ak);
     let width = fp * max(dust_eddy_stretch(sh.y, age), scale.w) * frequency;
     let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y)) * pow(1.0 + gamer_depth / scale.x * frequency, GAMER_PATH);
-    unresolved[h] += (1.0 - w * w) * ak * ak;
+    left_fine += own * ((1.0 - w.x * w.x) * ak * ak);
+    left_coarse += own * ((1.0 - w.y * w.y) * ak * ak);
     if (w.x > 0.0) {
       resolved.x = true;
       resolved.y = resolved.y || w.y > 0.;
-      sum[h] += w * ak * gamer_noise(GAMER_ROT[k] * ((dust_eddy_frame(p, sh.x, age) + moved) * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz);
+      let n = ak * gamer_noise(GAMER_ROT[k] * ((dust_eddy_frame(p, sh.x, age) + moved) * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz);
+      fine += own * (w.x * n);
+      coarse += own * (w.y * n);
     }
     frequency *= scale.y * GAMER_LAC[k];
     age *= age_step * GAMER_LAC_AGE[k];
   }
   let rms = u_dust_field.gamer.y;
-  let z = gamer_unit(vec2f(sum[0].x, sum[1].x), driven, rms);
-  return GamerBand(gamer_pair(z, vec2f(unresolved[0].x, unresolved[1].x), driven),
-    gamer_pair(gamer_unit(vec2f(sum[0].y, sum[1].y), driven, rms), vec2f(unresolved[0].y, unresolved[1].y), driven),
+  let z = gamer_unit(fine, driven, rms);
+  return GamerBand(gamer_pair(z, left_fine, driven),
+    gamer_pair(gamer_unit(coarse, driven, rms), left_coarse, driven),
     vec2f(select(-1., frequency, resolved.x), age), gamer_shift(z, start.x), resolved.y);
 }
 

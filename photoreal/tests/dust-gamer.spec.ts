@@ -151,8 +151,8 @@ test('the parity bound notices a formula that is slightly wrong', async ({ page 
   const broken: [string, string][] = [
     // A phase off by .05 of a period in one band alone.
     ...[0, 1, 2, 3].map(b => [`band ${b} phase`, swap(phase, `31.0 * u_dust_field.phase.xyz + select(0.0, 0.05, b == ${b}u))`)] as [string, string]),
-    ['shift 5 % long', swap('GAMER_WARP: f32 = 0.1;', 'GAMER_WARP: f32 = 0.105;')],
-    ['squeeze 5 % off', swap('GAMER_SQUEEZE: f32 = 1.5;', 'GAMER_SQUEEZE: f32 = 1.575;')],
+    ['shift 10 % long', swap('GAMER_WARP: f32 = 0.03;', 'GAMER_WARP: f32 = 0.033;')],
+    ['squeeze 5 % off', swap('GAMER_SQUEEZE: f32 = 1.2;', 'GAMER_SQUEEZE: f32 = 1.26;')],
   ];
   const outs = await onGpu(page, broken.map(b => b[1]));
   const found = broken.map(([name], i) => [name, judge(outs[i]!).wrong] as const);

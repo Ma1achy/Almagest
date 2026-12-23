@@ -726,8 +726,9 @@ threads; the old noise drew sheets, seen as round cells.
   The density peaks where both are near zero, on a line. One sum gives a
   surface. Same number of texture reads.
 - *Strands follow strands.* A finer band is read at a place shifted by the
-  coarser band's sums, so thin threads run along thick ones. The shift (.1 of a
-  period) is assumed. It lengthens the strands but not the count of small closed
+  coarser band's sums, so thin threads run along thick ones. The shift (.03 of a
+  period) is assumed; at .1 it combed every named cloud one way, because a cloud
+  is small beside the coarsest band and is squeezed evenly by it. It lengthens the strands but not the count of small closed
   loops: in a CPU preview .24 with it and .20 without, per ten smoothing lengths
   squared at 5 pixels. Planck and Herschel clouds have .00-.16.
 - *Path.* A named cloud is read once for its whole depth, so each octave keeps
