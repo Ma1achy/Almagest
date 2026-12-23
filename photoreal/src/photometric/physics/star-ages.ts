@@ -17,8 +17,8 @@ export interface StarAges {
 /** Share of the light of 10 to 100 Myr still in the clumps it was born in. */
 export const STILL_CLUMPED = 0.41;
 
-/** Share of the young light in compact clusters, drawn one by one; the rest are loose associations in the disc. PRIOR. */
-export const COMPACT = 0.45;
+/** Share of the young light in clusters and associations that stand out one by one; the rest is patchy light between them. PRIOR. */
+export const COMPACT = 0.8;
 
 export const packAges = (a: StarAges): number[] => [a.massPerLight, a.spheroid.share, a.spheroid.logAge, a.spheroid.metals,
   ...a.layers.flatMap(l => [l.share, l.logAge, l.metals, l.slope, l.scale])];
