@@ -12,7 +12,7 @@ import { nebularLines, stromgrenLogU } from '../physics/gas/nebula';
 import { PC_CM } from '../physics/gas/ionisation';
 import { params as gasParams } from '../physics/data/params';
 import { clusterQ, ionisedDensity, MSUN_PC3_PER_H, spitzer, type GasDensity } from '../physics/nebular/front';
-import { verticalAt } from '../physics/gas/vertical';
+import { dispersionH2, dispersionHI, verticalAt } from '../physics/gas/vertical';
 import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import type { ObRootDonor } from '../subsystems/star-clusters';
 
@@ -40,7 +40,7 @@ const CLUMP_EFFICIENCY = 0.2;
  * [D]) and 0.05 of its mass in stars (Milky Way star-forming clouds 0.02-0.08, Murray 2011 [M, recalled]).
  */
 export const CLOUD_N = 100;
-const CLOUD_EFFICIENCY = 0.05;
+export const CLOUD_EFFICIENCY = 0.05;
 /** A giant cloud ends this many of its sigmas out. */
 const CLOUD_SIGMAS = 3;
 /** Its hydrogen, H per cm^3 x pc^3: the integral of birthGas's shape is 14.6 sigma^3. */
@@ -343,4 +343,22 @@ export function discMean(ctx: GalaxyStructureContext, gas: AnalyticDiscGas): Sce
     const layer = (sigma: number, h: number) => sigma / (Math.sqrt(2 * Math.PI) * h) * Math.exp(-0.5 * (z / h) ** 2);
     return (layer(gas.sigma('H2', r, phi), v.H2.rms) + layer(gas.sigma('HI', r, phi), v.HI.rms)) / MSUN_PC3_PER_H;
   };
+}
+
+/** Msun pc^-3 (km/s)^2 as P/k in K cm^-3. */
+const PRESSURE_K = 1.98847e36 / 3.0856776e16 ** 3 / 1.380649e-17;
+/** Pressure of the disc's gas, P/k in K cm^-3: each phase's density times its speed squared, so it falls with height as the gas does. */
+export function discPressure(ctx: GalaxyStructureContext, gas: AnalyticDiscGas): SceneMean {
+  const g = gas.tables.profiles;
+  return p => {
+    const r = Math.hypot(p[0], p[1]) * gas.kpcPerUnit, phi = Math.atan2(p[1], p[0]), v = verticalAt(gas.tables.vertical, r);
+    const z = (p[2] - evalYoungMidplaneZ(ctx, r / gas.kpcPerUnit, phi)) * 1000 * gas.kpcPerUnit;
+    const press = (sigma: number, h: number, speed: number) => sigma / (Math.sqrt(2 * Math.PI) * h) * Math.exp(-0.5 * (z / h) ** 2) * speed ** 2;
+    return PRESSURE_K * (press(gas.sigma('H2', r, phi), v.H2.rms, dispersionH2(r / g.r25, g)) + press(gas.sigma('HI', r, phi), v.HI.rms, dispersionHI(r / g.r25)));
+  };
+}
+/** Share of the gas column that is molecular, at a scene point. */
+export function molecularShare(gas: AnalyticDiscGas, p: readonly number[]) {
+  const r = Math.hypot(p[0]!, p[1]!) * gas.kpcPerUnit, phi = Math.atan2(p[1]!, p[0]!), h2 = gas.sigma('H2', r, phi);
+  return h2 / Math.max(h2 + gas.sigma('HI', r, phi), 1e-9);
 }
