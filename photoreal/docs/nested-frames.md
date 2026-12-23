@@ -99,9 +99,17 @@ Counted from the source, per dense sample:
 | each resolved octave | about 19 fewer float operations, 1 more integer one, 1 more `vec4` load |
 | per span | `vt_box_rel`: 2 loads and about 20 operations |
 
-A resolved octave costs some 150 operations, so arithmetic falls slightly with many octaves and rises slightly with few. The loads are the open question on real hardware.
+A resolved octave costs some 150 operations, so arithmetic falls slightly with many octaves and rises slightly with few. The loads are the open question.
 
-@@BENCH@@
+Timed on the software GPU, a whole `vt_sample_dense1` (maps, brick, noise) against 59eb14f7, medians of interleaved runs:
+
+| Sample | Extra time |
+|---|---|
+| near the camera, all 16 octaves | 4 to 8% |
+| 6 octaves | 4 to 15% |
+| no octave resolved | 5% |
+
+A CPU pays far more for a bounds-checked storage load than a GPU is expected to, and it does not show register pressure, so this says little about a real GPU. **Not measured on real hardware.** `ks_dense1` sits near a register limit on Apple M3 according to its own comments: run `npm run perf:gate` there before merging. If the loads do show, the anchor rows can move to a uniform buffer.
 
 ## 7. Several galaxies, and curved rays
 
@@ -129,7 +137,18 @@ Measured on the software GPU (SwiftShader), 4096 points from 0.001 to 10 pc from
 |---|---|---|---|
 | 8 kpc | 1.3e-4 | 4.1e-2 | 2.0e-4 |
 | 30 kpc | 1.1e-4 | 2.0e-1 | 1.9e-4 |
-| beside a table knot | 1.3e-4 | 4.8e-2 | 2.1e-3 |
+| beside a table knot | 1.4e-3 | 4.8e-2 | 1.3e-3 |
+
+The picture must not change where the old precision was good enough. Dust column and `raster` readbacks at 64 x 64, against 59eb14f7, on the same software GPU:
+
+| View | Largest relative difference of a pixel (column, raster) |
+|---|---|
+| disc and merger, orbit about the centre (origin exactly zero) | 0, 0 |
+| from the Sun, accurate `sin` in both builds | 1.1e-4, 2.1e-4 |
+| inside a spiral's disc, accurate `sin` in both builds | 8.5e-5, 1.5e-5 |
+| merger from an off-centre eye, accurate `sin` in both builds | 1.7e-6, 4.0e-6 |
+
+With SwiftShader's own `sin` the view from the Sun differs by up to 12% in the column and 25% in the raster at single pixels (sums agree to 3e-5 and 1e-3). There the old noise sat about a parsec off, by the error of `sin` times the radius. The new noise barely uses `sin` near the camera.
 
 ## 9. Next
 
