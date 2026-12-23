@@ -3,7 +3,7 @@ import sedTable from '../../default_sed_v2.json';
 import dustIr from '../data/dust-ir.json';
 import { ELEMENTS, MASS, composition, depletionStrength, type Element } from '../abundances';
 import { bandMean, caseBPerPhoton, lineFilterWeight } from '../gas/lines';
-import { continuumOverHa, nebularLines, nebularRestUm, stromgrenLogU } from '../gas/nebula';
+import { continuumOverHa, gridLogU, nebularLines, nebularRestUm, stromgrenLogU } from '../gas/nebula';
 
 // Field contracts for the brick volume (BRICKS.md sections 4-5, 7): the
 // shared composition and the nebular state as functions of position-local
@@ -114,8 +114,8 @@ export type NebSystem = [hiiLogU: number, hiiAgeYr: number, digLogU: number, dig
 /** Q-weighted mean log U of a set of regions (Q s^-1, n_e cm^-3): the smooth remainder's state. */
 export function meanLogU(regions: { q: number; neCm3: number }[]) {
   let s = 0, w = 0;
-  for (const r of regions) if (r.q > 0) { s += r.q * stromgrenLogU(r.q, r.neCm3); w += r.q; }
-  return w > 0 ? s / w : stromgrenLogU(1e50, 10);
+  for (const r of regions) if (r.q > 0) { s += r.q * gridLogU(stromgrenLogU(r.q, r.neCm3)); w += r.q; }
+  return w > 0 ? s / w : gridLogU(stromgrenLogU(1e50, 10));
 }
 
 /**

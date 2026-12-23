@@ -40,8 +40,8 @@ interface Slot { x: number; y: number; n: number; region: Region | null }
 
 
 const mixRow = (c: HiiCluster) => { const m = lineMix(c); return [m.high, m.low, m.edge, m.mean]; };
-/** [S II] over the reference region's, over its mean share; mean share of the [N II] zone. */
-const rimRow = (c: HiiCluster) => { const m = lineMix(c); return [m.rim / RIM_MEAN, m.meanLow]; };
+/** [S II] over the reference region's, over its mean share; mean share of the [N II] zone; ionised density (cm^-3) those stand for; that of clumps too fine to see over the march's own. */
+const rimRow = (c: HiiCluster) => { const m = lineMix(c); return [m.rim / RIM_MEAN, m.meanLow, m.n, m.unseen]; };
 
 /** Prims and first table rows of a galaxy's regions (system-local coordinates are the galaxy's own). */
 export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }[], firstRow: number): HiiScene {

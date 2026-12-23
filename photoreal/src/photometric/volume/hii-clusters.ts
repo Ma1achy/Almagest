@@ -11,7 +11,7 @@ import type { Drawn } from '../physics/dust/gamer';
 import { boundEddy, LARSON_KMS } from '../physics/nebular/stir';
 import { random } from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
-import { nebularLines, stromgrenLogU } from '../physics/gas/nebula';
+import { denseO3, gridLogU, nebularLines, stromgrenLogU } from '../physics/gas/nebula';
 import { PC_CM } from '../physics/gas/ionisation';
 import { params as gasParams } from '../physics/data/params';
 import { clusterQ, ionisedDensity, MSUN_PC3_PER_H, spitzer, T_ASSEMBLE, PAST_BLASTS, PAST_LIGHT, type FrontPast, type GasDensity } from '../physics/nebular/front';
@@ -123,24 +123,24 @@ const filling = (rPc: number) => Math.min(0.3, Math.max(0.01, 0.03 * (30 / rPc) 
  */
 export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others'>) {
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr);
-  const n = ionisedDensity(q, R) / Math.sqrt(filling(R)), u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * n * 2.998e10));
-  const at = (log10U: number, ageMyr: number, logZ: number) => {
-    const l = nebularLines({ q: 1, log10U, oh: gasParams.solarOH + logZ, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3: 10 });
+  const n = ionisedDensity(q, R) / Math.sqrt(filling(R)), edgeU = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * n * 2.998e10)), u = gridLogU(edgeU);
+  const at = (log10U: number, ageMyr: number, logZ: number, neCm3 = 100) => {
+    const l = nebularLines({ q: 1, log10U, oh: gasParams.solarOH + logZ, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3 });
     return [l.OIII5007 / l.Ha, l.NII6584 / l.Ha, (l.SII6716 + l.SII6731) / l.Ha] as const;
   };
   // The grid has every kind of star; a small cluster lacks the hottest, whose photons above 35 eV make O++.
   const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0);
   const hot = Math.max(hottest(own, c.ageMyr, c), ...c.others.map(o => hottest(o.massMsun, o.ageMyr, o)));
-  const full = at(u, c.ageMyr, c.logZ), o3 = full[0] * Math.min(1, hardShare(starTeff(hot)) / hardShare(starTeff(hottest(1e4, c.ageMyr))));
+  const full = at(u, c.ageMyr, c.logZ), thinO3 = full[0] * Math.min(1, hardShare(starTeff(hot)) / hardShare(starTeff(hottest(1e4, c.ageMyr)))), o3 = thinO3 * denseO3(n, starTeff(hot));
   // Gas not in O++ is in O+ and N+: the [N II] of the same grid where its [O III] is this low.
   let low = u;
-  while (low > -4 && at(low, c.ageMyr, c.logZ)[0] > o3) low -= 0.05;
-  const [, n2, thin] = at(low, c.ageMyr, c.logZ), ref = at(stromgrenLogU(1e50, 10), 2, 0);
+  while (low > -4 && at(low, c.ageMyr, c.logZ)[0] > thinO3) low -= 0.05;
+  const [, n2, thin] = at(low, c.ageMyr, c.logZ), ref = at(gridLogU(stromgrenLogU(1e50, 10)), 2, 0, 10);
   // The grid is for thin gas; collisions put [S II] out first. [S II] / [N II] of our own balance (tables/zones.json) at
   // 30, 300 and 5000 cm^-3: 0.65, 0.54, 0.18 of [N II], this times the grid's 0.6, 0.55 and 0.18 [D].
   const s2 = thin * 0.72 / (1 + n / 2100);
-  const edge = o3Edge(starTeff(hot), u);
-  return { high: o3 / ref[0], low: n2 / ref[1], rim: s2 / ref[2], edge, ...meanShares(edge), log10U: u, o3, n2, s2, hot };
+  const edge = o3Edge(starTeff(hot), edgeU + Math.log10(2.25));
+  return { high: o3 / ref[0], low: n2 / ref[1], rim: s2 / ref[2], edge, ...meanShares(edge), log10U: u, n, unseen: Math.max(1, 1 / Math.sqrt(2.25 * filling(R))), o3, n2, s2, hot };
 }
 /**
  * Share of the gas's doubly ionised oxygen where a share s of the star's photons is left, at rho of the front's radius,
@@ -160,6 +160,13 @@ export const highShare = (s: number, rho: number, x: number, edge: number) => {
 export const lowShare = (s: number, high: number) => (1 - high) / (1 + s / LOW_DEPTH);
 export const rimShare = (s: number) => 1 / (1 + s / RIM_DEPTH);
 const LOW_DEPTH = 0.15, RIM_DEPTH = 0.028;
+/**
+ * The same lines where the ionised gas is n dense, over those at the region's own density: denseO3 for a 40 kK star, and
+ * [S II] put out by collisions. n is the march's rms density times `unseen`, for clumps finer than the dust field's own
+ * (whose n^2 is 2.25 times its mean's [M, ln rms 0.9]), so that a region's filling is counted once.
+ */
+export const denseHigh = (n: number, region: number) => Math.exp(1.87 * (n / (n + 350) - region / (region + 350)));
+export const denseRim = (n: number, region: number) => (1 + region / 2100) / (1 + n / 2100);
 /** Mean of rimShare over a region's photons. */
 export const RIM_MEAN = RIM_DEPTH * Math.log(1 + 1 / RIM_DEPTH);
 /** Means of highShare and lowShare over a region's photons (even gas, clumped like the dust field: ln x of rms 0.9 [M, field at 0.35 of a step]). */

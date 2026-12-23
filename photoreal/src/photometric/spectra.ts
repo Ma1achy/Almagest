@@ -32,7 +32,7 @@ import sedTableRaw from './default_sed_v2.json';
 import type { DiffractionSpikeMode, ObsState, SurveyPresetId } from './types';
 import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
-import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, stromgrenLogU } from './physics/gas/nebula';
+import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, gridLogU, stromgrenLogU } from './physics/gas/nebula';
 import { lineFilterWeight } from './physics/gas/lines';
 import { coneBands } from './physics/cones';
 import { params as gasParams } from './physics/data/params';
@@ -242,7 +242,7 @@ export function observedFluxScale(distanceMpc: number, redshiftZ: number): numbe
 // observed wavelength. The nebular continuum stays the SSP table's smooth part.
 // Records carry no ionisation parameter yet: the table uses the Strömgren U
 // of a typical rendered region (Q = 1e50 s^-1, n = 10 cm^-3).
-const NEB_LOG_U = stromgrenLogU(1e50, 10);
+const NEB_LOG_U = gridLogU(stromgrenLogU(1e50, 10));
 // FSPS adds nebular emission up to 2e7 yr.
 const NEB_MAX_LOG_AGE = Math.log10(2e7);
 const HA_E = (() => {
