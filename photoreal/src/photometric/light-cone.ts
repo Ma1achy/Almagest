@@ -149,7 +149,23 @@ function sampleRun(slice: number, i: number, start: number, end: number, n: numb
 // Reuse projection storage across synchronous calls. The returned packed
 // table owns its bytes, so a later pointing cannot mutate an earlier one.
 let records = new Float32Array(65536);
-let bounds = new Uint32Array(records.length / 2);
+let bounds = new Uint32Array(records.length); // two boxes a record: its whole light's bins and its sharp part's
+
+/** Table entry of each population source: Re, axis ratio, Sersic index, irregular. */
+const shapes = new Float32Array(cohorts.flat().flatMap(s => [s.re, s.q, s.n, +s.irregular]));
+/**
+ * At most how many pixels from a source's centre the light goes that the scene pass draws at
+ * full resolution (the rest is drawn on cells of two pixels). The shader's own bound
+ * (sky-layers.wgsl, sharp_reach) knows each knot; here they lie anywhere they may.
+ */
+export function sharpReach(re: number, q: number, n: number, irregular: boolean): number {
+  const first = n > 1.5 ? 0 : n > .8 ? 1 : 2, last = n > .8 ? 4 : 3;
+  let reach = 0;
+  for (let k = first; k <= last; k++) if (widths[k]! * re * Math.min(1, q) < 2.0001) reach = 4.25 * (widths[k]! * re + .6);
+  if (irregular && re > .8 && .045 * re < 2.0001) reach = Math.max(reach, 1.6 * re + 4.25 * 2.6);
+  return reach;
+}
+const widths = [.09, .32, .68, 1.2, 2.3];
 
 export function projectCone({ width, height, focal, rotation: r, eye, seed, density }: Pointing) {
   const pitch = arcsec / focal;
@@ -166,7 +182,7 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
   const first = 1 + nx * ny;
   let words = 4 * first;
   if (words > coneBytes / 4) return new Float32Array(4);
-  const counts = new Uint32Array(nx * ny);
+  const counts = new Uint32Array(nx * ny), sharps = new Uint32Array(nx * ny);
   let used = 0;
   const ex = eye[0]!,
     ey = eye[1]!,
@@ -282,13 +298,24 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
             const larger = new Float32Array(used * 2);
             larger.set(records);
             records = larger;
-            const boxes = new Uint32Array(used);
+            const boxes = new Uint32Array(used * 2);
             boxes.set(bounds);
             bounds = boxes;
           }
           // Keep the original double-precision bin decisions even when
           // a projected coordinate rounds across an edge in float32.
-          const box = used / 2;
+          const box = used;
+          // The scene pass tests in float32: a hundredth of a pixel to spare.
+          const shape = 2 * idx - 8;
+          const sharp = Math.min(support, sharpReach((shapes[shape]! * scale) / pitch, shapes[shape + 1]!, shapes[shape + 2]!, shapes[shape + 3]! > 0) + .01);
+          // Unsigned boxes: a sharp part wholly off the image gets an empty one.
+          const drawn = sharp > .01 && px + sharp >= 0 && py + sharp >= 0 && px - sharp < width && py - sharp < height;
+          const x0 = bounds[box + 4] = drawn ? Math.max(0, Math.floor((px - sharp) / tile)) : 1;
+          const x1 = bounds[box + 5] = drawn ? Math.min(nx - 1, Math.floor((px + sharp) / tile)) : 0;
+          const y0 = bounds[box + 6] = drawn ? Math.max(0, Math.floor((py - sharp) / tile)) : 1;
+          const y1 = bounds[box + 7] = drawn ? Math.min(ny - 1, Math.floor((py + sharp) / tile)) : 0;
+          for (let v = y0; v <= y1; v++)
+            for (let h = x0; h <= x1; h++) sharps[v * nx + h]!++, words++;
           bounds[box] = left;
           bounds[box + 1] = right;
           bounds[box + 2] = top;
@@ -318,10 +345,19 @@ export function projectCone({ width, height, focal, rotation: r, eye, seed, dens
     data[5 + 4 * i] = size;
     at += size;
   }
-  for (let box = 0; box < used / 2; box += 4) {
+  for (let i = 0; i < sharps.length; i++) {
+    const size = sharps[i]!;
+    data[6 + 4 * i] = sharps[i] = at;
+    data[7 + 4 * i] = size;
+    at += size;
+  }
+  for (let box = 0; box < used; box += 8) {
     for (let v = bounds[box + 2]!; v <= bounds[box + 3]!; v++)
       for (let h = bounds[box]!; h <= bounds[box + 1]!; h++)
-        data[counts[v * nx + h]!++] = box / 2;
+        data[counts[v * nx + h]!++] = box / 4;
+    for (let v = bounds[box + 6]!; v <= bounds[box + 7]!; v++)
+      for (let h = bounds[box + 4]!; h <= bounds[box + 5]!; h++)
+        data[sharps[v * nx + h]!++] = box / 4;
   }
   return data;
 }

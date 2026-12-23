@@ -20,7 +20,7 @@ function fakeBindings(): FrameBindings {
     'spillPipe', 'spillBg', 'spillDispatch',
     'shortSortPipe', 'shortSortBg', 'sortTilesPipe', 'sortBg', 'rasterTilesPipe', 'rasterBg',
     'autoExpHistPipe', 'autoExpHistBg', 'autoExpAdaptPipe', 'autoExpAdaptBg',
-    'sceneTilesPipe', 'sceneTilesBg', 'skyCellsPipe', 'skyCellsBg', 'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
+    'sceneTilesPipe', 'sceneTilesBg', 'fieldKnotsPipe', 'fieldKnotsBg', 'fieldTestsPipe', 'fieldTestsBg', 'skyCellsPipe', 'skyCellsBg', 'skyDisplayPipe', 'skyDisplayBg', 'skyLinearPipe', 'skyLinearBg', 'fgEmissionBuf',
   ];
   const b = Object.fromEntries(names.map((n) => [n, n])) as Record<string, unknown>;
   b.rasterBg = ['rasterBg'];
@@ -176,7 +176,9 @@ describe('frame graphs', () => {
       'compute ts11', '  pipe shortSortPipe', '  bg0 shortSortBg', '  dispatch 4,3', '  pipe sortTilesPipe', '  bg0 sortBg', '  indirect spillDispatch@12', '  end',
       ...cp(12, 'rasterTilesPipe', 'rasterBg', '4,3,4').slice(0, -1),
       '  pipe spillPipe', '  bg0 spillBg', '  indirect spillDispatch@0', '  end',
-      ...cp(19, 'skyCellsPipe', 'skyCellsBg', '4,3').slice(0, -1),
+      ...cp(19, 'fieldTestsPipe', 'fieldTestsBg', '1,1').slice(0, -1),
+      ...cp(19, 'fieldKnotsPipe', 'fieldKnotsBg', '256').slice(1, -1),
+      ...cp(19, 'skyCellsPipe', 'skyCellsBg', '4,3').slice(1, -1),
       '  pipe sceneTilesPipe', '  bg0 sceneTilesBg', '  dispatch 8,6', '  end',
       'telescope',
       'compute ts18',

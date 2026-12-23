@@ -561,6 +561,11 @@ export class RenderResources {
   private sceneTilesBg!: GPUBindGroup;
   private skyCellsPipe!: GPUComputePipeline;
   private skyCellsBg!: GPUBindGroup;
+  private fieldKnotsPipe!: GPUComputePipeline;
+  private fieldKnotsBg!: GPUBindGroup;
+  private fieldTestsPipe!: GPUComputePipeline;
+  private fieldTestsBg!: GPUBindGroup;
+  private fieldPrepared?: GPUBuffer;
   /** The smooth sky behind the galaxy on cells of two pixels (scene-tiles.wgsl). */
   private skyCells?: GPUTexture;
   private skyCellsSampler!: GPUSampler;
@@ -1026,6 +1031,12 @@ export class RenderResources {
     this.sceneTilesPipe = this.lease!.scope('Pipeline scene tiles', () => device.createComputePipeline({
       layout: 'auto', compute: { module: sceneMod, entryPoint: 'scene_tiles' },
     }));
+    this.fieldKnotsPipe = this.lease!.scope('Pipeline field knots', () => device.createComputePipeline({
+      layout: 'auto', compute: { module: sceneMod, entryPoint: 'field_knots' },
+    }));
+    this.fieldTestsPipe = this.lease!.scope('Pipeline field tests', () => device.createComputePipeline({
+      layout: 'auto', compute: { module: sceneMod, entryPoint: 'field_tests' },
+    }));
     this.skyCellsPipe = this.lease!.scope('Pipeline sky cells', () => device.createComputePipeline({
       layout: 'auto', compute: { module: sceneMod, entryPoint: 'sky_cells_pass' },
     }));
@@ -1268,6 +1279,9 @@ export class RenderResources {
         this.skyCells?.destroy();
         this.skyCells = this.device.createTexture({ size: [Math.ceil(width / 2), Math.ceil(height / 2)], format: 'rgba16float',
           usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+        this.fieldPrepared?.destroy();
+        this.fieldPrepared = this.device.createBuffer({ label: 'field prepared', usage: GPUBufferUsage.STORAGE,
+          size: 16 * (6 * 16384 + Math.ceil(width / 16) * Math.ceil(height / 16)) }); // field-tiles.wgsl: knots, then tiles
         this.telescope = new TelescopePass(this.device, width, height, this.lease,
           this.mobile ? () => this.tileEntriesBuf! : undefined);
         this.telescope.onPlan = () => {
@@ -1502,13 +1516,22 @@ export class RenderResources {
         this.dustVolume.rasterEntries()[2]!,
         { binding: 22, resource: { buffer: this.tileCursorsBuf! } },
         { binding: 24, resource: this.skyCells!.createView() },
+        { binding: 26, resource: { buffer: this.fieldPrepared! } },
         { binding: 25, resource: this.skyCellsSampler }],
     });
     this.skyCellsBg = dev.createBindGroup({
       layout: this.skyCellsPipe.getBindGroupLayout(0),
       entries: [...skyEntries.filter(({ binding }) => [0, 1, 4, 6, 7].includes(binding)),
-        { binding: 23, resource: this.skyCells!.createView() }],
+        { binding: 23, resource: this.skyCells!.createView() },
+        { binding: 26, resource: { buffer: this.fieldPrepared! } }],
     });
+    const prepared = (pipe: GPUComputePipeline) => dev.createBindGroup({
+      layout: pipe.getBindGroupLayout(0),
+      entries: [...skyEntries.filter(({ binding }) => [0, 1, 4].includes(binding)),
+        { binding: 27, resource: { buffer: this.fieldPrepared! } }],
+    });
+    this.fieldKnotsBg = prepared(this.fieldKnotsPipe);
+    this.fieldTestsBg = prepared(this.fieldTestsPipe);
   }
 
   // The cluster and field catalogues start immediately after the dynamic
@@ -2497,6 +2520,10 @@ export class RenderResources {
     b.sceneTilesBg = this.sceneTilesBg;
     b.skyCellsPipe = this.skyCellsPipe;
     b.skyCellsBg = this.skyCellsBg;
+    b.fieldKnotsPipe = this.fieldKnotsPipe;
+    b.fieldKnotsBg = this.fieldKnotsBg;
+    b.fieldTestsPipe = this.fieldTestsPipe;
+    b.fieldTestsBg = this.fieldTestsBg;
     b.skyLinearPipe = this.skyLinearPipe!;
     b.skyLinearBg = this.skyLinearBg!;
     b.fgEmissionBuf = this.fgEmissionBuf!;

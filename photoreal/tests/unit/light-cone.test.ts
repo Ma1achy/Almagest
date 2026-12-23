@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { angularDistance, cohorts, neighbours } from '../../src/photometric/deep-field';
-import { projectCone } from '../../src/photometric/light-cone';
+import { projectCone, sharpReach } from '../../src/photometric/light-cone';
 
 const camera = {
   width: 800,
@@ -104,28 +104,20 @@ it('reprojects held sky samples into the tables of a cold start', () => {
   backward.forEach((table, k) => expect(table).toEqual(forward[k]));
 });
 
-it('assigns deflected rays in each 8x8 bundle to distinct bin parity slots', () => {
-  // Test the screen-space bound used by field-tiles, including lens centres
-  // on tile corners, far off axis and across a partially filled edge tile.
-  let four = false;
-  for (const pitch of [.0001, .01387, .04097, .349]) {
-    for (const [cx, cy] of [[0, 0], [16, 16], [35.25, 11.75], [-500, 450], [3024, 1890]] as const) {
-      for (let y = 0; y < 51; y += 8) for (let x = 0; x < 59; x += 8) {
-        const slots = new Map<number, number>();
-        for (let j = y; j < y + 8; j++) for (let i = x; i < x + 8; i++) {
-          const dx = (i + .5 - cx) * pitch, dy = (j + .5 - cy) * pitch;
-          const scale = .5 / (pitch * Math.sqrt(dx * dx + dy * dy + 4));
-          const u = Math.floor((i + .5 - scale * dx) / 16);
-          const v = Math.floor((j + .5 - scale * dy) / 16);
-          if (u < 0 || v < 0 || u >= 4 || v >= 4) continue;
-          const slot = u % 2 + 2 * (v % 2);
-          const index = 1 + u + 4 * v;
-          if (slots.has(slot) && slots.get(slot) !== index) throw Error('Aliased deep-field bins');
-          slots.set(slot, index);
-        }
-        four ||= slots.size === 4;
-      }
+it('lists for each bin every source whose sharp part reaches it, in the order of the whole list', () => {
+  const table = projectCone(camera), [nx, ny, first] = table as unknown as [number, number, number], pitch = 648000 / Math.PI / camera.focal;
+  let all = 0, sharp = 0;
+  for (let i = 0; i < nx * ny; i++) {
+    const [a, n, b, m] = table.slice(4 + 4 * i, 8 + 4 * i) as unknown as [number, number, number, number];
+    const x = (i % nx) * 16, y = Math.floor(i / nx) * 16, want: number[] = [];
+    for (const entry of table.slice(a, a + n)) {
+      const [px, py, scale, idx, , , , support] = table.slice(4 * (first + entry), 4 * (first + entry) + 8) as unknown as number[];
+      const s = catalogue[(idx! - 4) / 2]!, reach = Math.min(support!, sharpReach((s.re * scale!) / pitch, s.q, s.n, !!s.irregular));
+      if (reach > 0 && Math.abs(px! - Math.max(x, Math.min(x + 16, camera.width, px!))) < reach && Math.abs(py! - Math.max(y, Math.min(y + 16, camera.height, py!))) < reach) want.push(entry);
     }
+    const got = Array.from(table.slice(b, b + m));
+    expect(got.filter(e => want.includes(e))).toEqual(want);
+    all += n; sharp += m;
   }
-  expect(four).toBe(true);
+  expect(sharp).toBeLessThan(all);
 });
