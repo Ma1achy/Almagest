@@ -225,11 +225,16 @@ export class VtTwin {
   }
   /** vt_cloud_detail: mean over three places along the ray through a cloud. */
   cloudDetail(pl: V3, along: V3, z: number, fp: [number, number]): number {
+    const shear = this.field!.shear;
+    this.field!.shear = shear * .4;  // VT_CLOUD_SHEAR
+    this.field!.depth = 1.2247449 * Math.hypot(...along);
     let sum = 0;
     for (const u of [-1.2247449, 0, 1.2247449]) {
       const p = pl.map((x, i) => x + u * along[i]!) as V3, pair = this.dustPair(dustPoint(p, p[2] - z), fp);
       sum += pair[0] / Math.max(pair[1], 1e-3);
     }
+    this.field!.shear = shear;
+    this.field!.depth = 0;
     return sum / 3;
   }
   /** dust_pair: GAMER filtered at two footprints (local units). */

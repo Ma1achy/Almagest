@@ -168,6 +168,8 @@ export interface DustFieldParams {
   regime: number;
   phase: [number, number, number];
   /** Radius (scene units) where the largest eddies reach the top period, and their size at the centre over it. Absent: the top period everywhere. */
+  /** Length of path one read stands for (gamer_depth in dust-field.wgsl); 0, the default, for a point. */
+  depth?: number;
   drive?: [number, number];
 }
 

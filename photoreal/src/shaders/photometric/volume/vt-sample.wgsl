@@ -195,15 +195,22 @@ fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
 // Structure of a named cloud's column over its smooth mean. The column runs
 // through the whole cloud, so it averages three places along the ray, at 0 and
 // +-1.22 sigma (`along`: 1 sigma of path): equal weights, right to third order
-// for a Gaussian. One place alone is a cut through the pattern, and drew its
-// thin walls as black threads. Twin: VtTwin.cloudDetail.
+// for a Gaussian, and each stands for the path to the next (gamer_depth). A
+// place alone is a cut through the pattern, and drew its thin walls as threads. A cloud lives a shorter time than the largest
+// eddies, so its pattern has less of their shear. Twin: VtTwin.cloudDetail.
+const VT_CLOUD_SHEAR: f32 = 0.4;  // 20 of 49 Myr (fill-tables.ts) [assumed]
 fn vt_cloud_detail(pl: vec3f, along: vec3f, z: f32, fp: vec2f) -> f32 {
+  let shear = u_dust_field.scale.z;
+  u_dust_field.scale.z = shear * VT_CLOUD_SHEAR;
+  gamer_depth = 1.2247449 * length(along);
   var sum = 0.0;
   for (var i = -1; i <= 1; i++) {
     let p = pl + f32(i) * 1.2247449 * along;
     let pair = dust_pair(dust_point(p, p.z - z), fp);
     sum += pair.x / max(pair.y, 1e-3);
   }
+  u_dust_field.scale.z = shear;
+  gamer_depth = 0.0;
   return sum / 3.0;
 }
 

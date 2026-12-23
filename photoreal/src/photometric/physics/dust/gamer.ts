@@ -197,7 +197,7 @@ export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [nu
     let sum = 0, unresolved = 0, driven = 0;
     for (let k = b * GAMER_BAND; k < (b + 1) * GAMER_BAND; k++) {
       // One global anisotropy (p.vertical, inside dustFrame), as in GAMER.
-      const w = gamerResolve(fp * Math.max(stretch, p.vertical) * f[k]!);
+      const w = gamerResolve(fp * Math.max(stretch, p.vertical) * f[k]!) / Math.sqrt(1 + (p.depth ?? 0) / p.topPeriod * f[k]!);
       const ak = band[k]! * gamerDrive(b, Math.hypot(world[0], world[1]), p.drive ?? [0, 0], f[k]!);
       driven += ak * ak;
       unresolved += (1 - w * w) * ak * ak;

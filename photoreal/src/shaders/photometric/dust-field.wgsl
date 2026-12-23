@@ -171,6 +171,11 @@ fn gamer_drive(b: u32, r: f32, drive: vec2f, frequency: f32) -> f32 {
 
 fn gamer_norm(b: u32, driven: f32, octave_rms: f32) -> f32 { return select(1.0, 1.0 / (octave_rms * sqrt(driven)), b == 0u); }
 
+// Length of path one read stands for (scene units), 0 for a point. An octave of
+// period p keeps p / (p + depth) of its variance in a mean over that path and
+// the rest counts as unresolved, so walls seen in projection are soft.
+var<private> gamer_depth: f32 = 0.0;
+
 // The local shell and measured clouds need two conditional means at
 // the same position. The broader footprint can only remove octaves.
 // Share all eight lattice hashes per octave and filter each sum separately.
@@ -193,7 +198,7 @@ fn gamer_band(q: vec3f, fp: vec2f, stretch: f32, b: u32, f0: f32) -> GamerBand {
     let ak = u_dust_field.amp[b][j] * gamer_drive(b, length(q.xy) * scale.x, u_dust_field.shape.zw, frequency);
     driven += ak * ak;
     let width = fp * stretch * frequency;
-    let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y));
+    let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y)) * inverseSqrt(1.0 + gamer_depth / scale.x * frequency);
     unresolved += (1.0 - w * w) * ak * ak;
     if (w.x > 0.0) {
       resolved.x = true;
