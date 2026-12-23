@@ -1,0 +1,263 @@
+// Page side of a capture that shares the graphics chip with other work (guard.mjs puts it in a page before its scripts run).
+//
+// No submission may hold the chip for long. What the page records is kept here, cut between its dispatches, and sent in
+// small submissions, each finished before the next. Work never seen before goes alone; only what has a time of its own is
+// put together, and then it is counted at the dearest that work has ever been.
+// A march is cut when it is sent, not when it is recorded: `paced.march` is told how to draw some rows of it. Rows never
+// timed go two at a time, one kernel a submission.
+// The first lost device ends the job for good, and so does a piece over the limit that cannot be made smaller.
+//
+// GPU_PACED = { pace: true, limit: 100 ms a submission, stop: 400 ms ends the job, job: its name } before this script, all optional.
+(() => {
+  const set = Object.assign({ pace: true, limit: 100, stop: 400, least: 2, most: 128, job: '',
+    // Pipelines that march a picture, as module label / entry point: only paced.march may draw with them.
+    // `allow`: names of those that may go uncut in this job, exactly. Each goes alone, and its times are kept apart ('uncut ...').
+    marches: '^dust march(, \\d+ layers)?/(main|ks_(light|dense1|denseN|prim))$|^closure march/cl_\\w+$', allow: [] }, globalThis.GPU_PACED)
+  const MARCH = new RegExp(set.marches)
+  const GOAL = set.limit * 0.1 // of what is put together: it may become ten times dearer from one frame to the next and still keep to the limit
+  const stats = { sent: 0, units: 0, longest: 0, over: 0, again: 0, marches: 0 }
+  let dead = '', flying = ''
+  const real = {}, wrap = (C, name, f) => { const old = C.prototype[name]; real[C.name + '.' + name] = old; C.prototype[name] = function (...a) { return f.call(this, old, ...a) } }
+  const call = (C, name, on, ...a) => real[C.name + '.' + name].apply(on, a)
+
+  let stopped; const halted = new Promise((_, no) => { stopped = no }); halted.catch(() => { })
+  /** kind: 'lost' (the device), 'limit' (a piece too long), 'fault' (this script or the page). */
+  function stop(why, kind = 'fault') {
+    if (dead) return
+    dead = `${set.job ? set.job + ': ' : ''}${why}`; queue.length = 0; stopped(Error('GPU stopped: ' + dead))
+    const told = JSON.stringify({ kind, why: String(why), pass: flying || (set.pace ? 'none in flight' : 'not known: not paced') })
+    console.error('GPU STOP ' + told); globalThis.gpuStop?.(told)
+  }
+  const alive = () => { if (dead) throw Error('GPU stopped: ' + dead) }
+
+  // ---------------------------------------------------------------- losses, paced or not
+  wrap(GPU, 'requestAdapter', function (old, ...a) { return dead ? Promise.resolve(null) : old.apply(this, a) })
+  wrap(GPUAdapter, 'requestDevice', async function (old, ...a) {
+    alive(); const d = await old.apply(this, a)
+    d.lost.then(i => { console.error(`GPU LOST ${new Date().toISOString()} ${set.job} reason: ${i.reason} message: ${i.message}`); if (i.reason !== 'destroyed') stop(`device lost (${i.reason}): ${i.message}`, 'lost') })
+    d.addEventListener?.('uncapturederror', e => { if (/hang|lost|IOGPU|Impacting/i.test(e.error.message)) stop(e.error.message, 'lost'); else if (/out of memory/i.test(e.error.message)) stop(e.error.message) })
+    return d
+  })
+  const made = new WeakMap() // module -> its label; pipeline -> label / entry point
+  wrap(GPUDevice, 'createShaderModule', function (old, d) { const m = old.call(this, d); made.set(m, d.label ?? ''); return m })
+  // Compiling can hold up what is in flight. A pipeline made at once gives no sign of its end: it counts as unfinished until an empty submission sent later is back.
+  const compiles = new Map(); let compiled = 0, during = null
+  const compiling = (d, background = false) => { const id = ++compiled, name = `${made.get(d?.compute?.module ?? d?.vertex?.module) || 'unnamed'}/${d?.compute?.entryPoint ?? d?.vertex?.entryPoint ?? ''}`; compiles.set(id, { name, background }); during?.add(name); return () => compiles.delete(id) }
+  const madeOf = d => `${made.get(d.compute.module) ?? ''}/${d.compute.entryPoint ?? ''}`
+  wrap(GPUDevice, 'createComputePipeline', function (old, d) { compiling(d); const p = old.call(this, d); made.set(p, madeOf(d)); return p })
+  wrap(GPUDevice, 'createRenderPipeline', function (old, d) { compiling(d); return old.call(this, d) })
+  wrap(GPUDevice, 'createComputePipelineAsync', async function (old, d) { const over = compiling(d, true); try { const p = await old.call(this, d); made.set(p, madeOf(d)); return p } finally { over() } })
+  const queue = []
+  const dearest = new Map()
+  let anew = () => { }
+  globalThis.paced = {
+    on: set.pace, stats, stop, get dead() { return dead },
+    /** What each piece of work cost at most since the last reset, ms: for the probe in guard.mjs. */
+    costs: (reset = false) => { const out = [...dearest].sort((a, b) => b[1] - a[1]); if (reset) { dearest.clear(); anew() } return out },
+  }
+  if (!set.pace) return
+
+  // ---------------------------------------------------------------- what the page records
+  let cutting = false // a march is being drawn in pieces
+  const plain = x => x === undefined ? x : ArrayBuffer.isView(x) ? x.slice() : Array.isArray(x) ? x.slice() : x
+  class Pass {
+    constructor(list, kind, desc) { this.list = list; this.kind = kind; this.desc = desc; this.ops = []; this.pipe = null; this.groups = new Map(); this.units = []; this.label = desc?.label ?? '' }
+    get compute() { return this.kind === 'compute' }
+    setPipeline(p) { this.pipe = p; this.ops.push(['setPipeline', [p]]) }
+    setBindGroup(i, ...a) { a = a.map(plain); this.groups.set(i, a); this.ops.push(['setBindGroup', [i, ...a]]) }
+    dispatch(name, a) { this.units.push({ pipe: this.pipe, groups: [...this.groups], name, a }) }
+    dispatchWorkgroups(...a) { this.dispatch('dispatchWorkgroups', a) }
+    dispatchWorkgroupsIndirect(...a) { this.dispatch('dispatchWorkgroupsIndirect', a) }
+    pushDebugGroup() { } popDebugGroup() { } insertDebugMarker() { }
+    end() {
+      if (!this.compute) { this.list.push({ kind: 'render', desc: this.desc, ops: this.ops, key: 'render ' + this.label }); return }
+      if (!this.units.length) this.units.push({ pipe: null, groups: [] })
+      for (const u of this.units) if (!u.march && set.allow.includes(made.get(u.pipe))) u.uncut = `uncut ${made.get(u.pipe)}`
+      const loose = !cutting && this.units.find(u => !u.march && !u.uncut && MARCH.test(made.get(u.pipe) ?? ''))
+      if (loose) { stop(`a march was not handed over through paced.march, and would go whole: ${made.get(loose.pipe)}`); alive() }
+      this.units.forEach((u, i) => this.list.push({ kind: 'compute', pass: this, first: i === 0, last: i === this.units.length - 1, key: u.pipe, ...u }))
+    }
+  }
+  /**
+   * In place of the dispatches of a march over rows [from, from + rows) in `pass`: draw(pass, y, n) draws n of them from y on, and is
+   * called later, in any order. `key`: an object that stands for this march; weight: how much finer its steps are. Each has times of its own.
+   */
+  globalThis.paced.march = (pass, key, weight, from, rows, draw) => { stats.marches++; pass.units.push({ march: { key, weight, from, rows, draw } }) }
+  for (const n of Object.getOwnPropertyNames(GPURenderPassEncoder.prototype)) if (!(n in Pass.prototype) && n !== 'label')
+    Pass.prototype[n] = function (...a) { this.ops.push([n, a.map(plain)]) }
+  class Encoder {
+    constructor(dev, desc) { this.dev = dev; this.label = desc?.label ?? ''; this.list = [] }
+    beginComputePass(d) { return new Pass(this.list, 'compute', d) }
+    beginRenderPass(d) { return new Pass(this.list, 'render', d) }
+    pushDebugGroup() { } popDebugGroup() { } insertDebugMarker() { }
+    finish() { return { units: this.list, label: this.label } }
+  }
+  for (const n of ['copyBufferToBuffer', 'copyBufferToTexture', 'copyTextureToBuffer', 'copyTextureToTexture', 'clearBuffer', 'resolveQuerySet', 'writeTimestamp'])
+    Encoder.prototype[n] = function (...a) { this.list.push({ kind: 'copy', name: n, a, key: n }) }
+  wrap(GPUDevice, 'createCommandEncoder', function (_, d) { alive(); return new Encoder(this, d) })
+
+  // ---------------------------------------------------------------- the queue: in order, each finished before the next
+  let running = null, waiting = []
+  const add = job => { alive(); queue.push(job); running ??= pump() }
+  const later = f => new Promise((yes, no) => { add({ f: async () => { try { yes(await f()) } catch (e) { no(e) } } }); halted.catch(no) })
+  const idle = () => queue.length || running ? new Promise(r => waiting.push(r)) : Promise.resolve()
+
+  // What the shortest work takes here now, waiting for others' turns included. It is not the page's own cost.
+  const pings = []; let since = 99, wait = 0; const small = new WeakMap()
+  /** now: at once, not only every tenth time; keep: its time counts for what is usual. */
+  async function ping(q, dev, now = false, keep = true) {
+    if (!now && ++since < 10) return wait; since = 0
+    let b = small.get(dev); if (!b) { b = dev.createBuffer({ size: 16, usage: 8 }); small.set(dev, b) }
+    const n = compiled, beside = compiles.size, e = call(GPUDevice, 'createCommandEncoder', dev); e.clearBuffer(b); const t0 = performance.now()
+    call(GPUQueue, 'submit', q, [e.finish()]); await Promise.race([call(GPUQueue, 'onSubmittedWorkDone', q), halted])
+    const ms = performance.now() - t0; if (!keep || beside || compiled !== n) return wait // a compile's time is not what is usual, and would hide the work's own
+    pings.push(ms); if (pings.length > 9) pings.shift(); wait = [...pings].sort((a, b) => a - b)[pings.length >> 1]
+    return ms
+  }
+  const nameOf = u => u.pass?.label || u.key?.label || made.get(u.pipe) || (typeof u.key === 'string' ? u.key : 'unnamed')
+  /** Waits until what was compiled before is over, so that it is not counted as time on the chip. */
+  async function settle(q, dev) { for (let now; (now = [...compiles].filter(([, c]) => !c.background)).length;) { await ping(q, dev, true, false); for (const [id] of now) compiles.delete(id); alive() } }
+  /** One submission: its own time, less the waiting for others. `what` is said should it be the last. */
+  async function run(q, dev, units, what) {
+    await settle(q, dev); await ping(q, dev); await settle(q, dev); alive()
+    flying = what ?? [...new Set(units.map(nameOf))].slice(0, 4).join(', ')
+    const beside = during = [...compiles.values()].reduce((s, c) => s.add(c.name), new Set()), t0 = performance.now()
+    call(GPUQueue, 'submit', q, [encode(dev, units)])
+    try { await Promise.race([call(GPUQueue, 'onSubmittedWorkDone', q), halted]) } finally { during = null }
+    const all = performance.now() - t0
+    stats.sent++; stats.units += units.length; stats.longest = Math.max(stats.longest, all)
+    alive()
+    if (all > set.stop) { // The waiting for others is in it. Theirs or ours? An empty submission, asked at once, tells what they take now.
+      const usual = wait, now = await Promise.race([ping(q, dev, true), new Promise(r => globalThis.setTimeout?.(r, 1000, Infinity))])
+      stop(`a submission took ${all.toFixed(0)} ms, waiting for others included; an empty one took ${Number.isFinite(now) ? now.toFixed(0) + ' ms' : 'over a second'} just after it, ${usual.toFixed(0)} ms as a rule${beside.size ? `; ${beside.size} pipelines compiled meanwhile: ${[...beside].join(', ')}` : ''}`, 'limit')
+    }
+    alive()
+    // Over the limit: was it the others' work that took the time? Asked again at once.
+    const ms = Math.max(0.05, all - (all > set.limit ? Math.max(wait, await ping(q, dev, true)) : wait))
+    if (ms > set.limit) stats.over++
+    alive(); return ms
+  }
+  const tooLong = ms => { stop(`a piece of work that cannot be cut took ${ms.toFixed(0)} ms of its own, limit ${set.limit}; an empty submission takes ${wait.toFixed(0)} ms here`, 'limit'); alive() }
+  const note = (name, ms) => dearest.set(name, Math.max(dearest.get(name) ?? 0, ms))
+
+  // ---- work other than marches: a piece is known by its pipeline or name and by its place among the same in one command buffer
+  const times = new Map() // key -> { own: Map(place -> ms), worst }
+  const timesOf = u => { let t = times.get(u.key); if (!t) times.set(u.key, t = { own: new Map(), worst: 0 }); return t }
+  const known = u => !u.uncut && timesOf(u).own.has(u.place)
+  anew = () => { for (const t of times.values()) t.own.clear() } // each piece alone once more, for a time of its own
+  async function send(q, dev, list) {
+    const count = new Map(); for (const u of list) { const n = count.get(u.key) ?? 0; u.place = `${u.pass?.label ?? ''}/${n}`; count.set(u.key, n + 1) }
+    for (let i = 0; i < list.length;) {
+      if (list[i].march) { await march(q, dev, list[i]); i++; continue }
+      const from = i++; let sum = timesOf(list[from]).worst
+      if (known(list[from])) while (i < list.length && !list[i].march && known(list[i]) && sum + timesOf(list[i]).worst <= GOAL) sum += timesOf(list[i++]).worst
+      const part = list.slice(from, i), ms = await run(q, dev, part)
+      if (part.length === 1) {
+        const t = timesOf(part[0]); t.own.set(part[0].place, ms); t.worst = Math.max(t.worst, ms); note(part[0].uncut ?? nameOf(part[0]), ms)
+        if (ms > set.limit) tooLong(ms)
+      } else if (ms > 2 * sum + 1 || ms > set.limit) { stats.again++; for (const u of part) timesOf(u).own.clear() } // dearer than it was: each alone again
+    }
+  }
+
+  // ---- marches
+  const marches = new Map() // key -> weight -> { row: the dearest row ever, at: where, seen: the row pairs that have been timed }
+  const memory = (key, weight) => { let a = marches.get(key); if (!a) marches.set(key, a = new Map()); let m = a.get(weight); if (!m) a.set(weight, m = { row: 0, at: -1, seen: new Set() }); return m }
+  async function march(q, dev, u) {
+    const { key, weight, from, rows, draw } = u.march, m = memory(key, weight), L = set.least; let left = [[from, rows]]
+    const forget = () => { stats.again++; m.seen.clear() }
+    const piece = async (y, n) => {
+      const list = [], p = new Pass(list, 'compute', { label: u.pass.label }); cutting = true; try { draw(p, y, n); p.end() } finally { cutting = false }
+      const what = `${u.pass.label || 'march'} rows ${y} to ${y + n}${weight === 1 ? '' : `, steps 1/${weight}`}`, pairs = Array.from({ length: Math.ceil(n / L) }, (_, i) => Math.floor(y / L) + i)
+      const timed = pairs.every(k => m.seen.has(k)), guess = m.row * n
+      let ms = 0, most = 0
+      if (timed) ms = most = await run(q, dev, list, what)
+      else for (const x of list) { const t = await run(q, dev, [x], `${what}, ${x.key?.label || made.get(x.pipe) || 'unnamed'}`); ms += t; most = Math.max(most, t) }
+      note(u.pass.label || 'march', most)
+      if (ms / n > m.row) { m.row = ms / n; m.at = y }
+      // Dearer than it ever was, or too long: the rest goes in the smallest pieces again. The smallest, one kernel of it alone, cannot be cut.
+      if (timed && (ms > 2 * guess + 1 || ms > set.limit)) forget()
+      else if (!timed && most > set.limit) { if (n <= L) tooLong(most); else forget() }
+      else for (const k of pairs) m.seen.add(k)
+      return ms
+    }
+    // The dearest rows of last time go first and alone: if the picture has become dearer, they tell.
+    if (m.seen.size && m.at >= from && m.at + L <= from + rows) {
+      const y = m.at, was = m.row, ms = await piece(y, L); left = [[from, y - from], [y + L, from + rows - y - L]]
+      if (ms / L > 1.5 * was + 0.1) forget()
+    }
+    for (const [a, c] of left) for (let y = a; y < a + c;) {
+      let n = Math.min(L, a + c - y)
+      // As many rows as have been timed, counted at the dearest row there ever was.
+      const room = Math.min(set.most, a + c - y, Math.floor(GOAL / Math.max(m.row, 1e-6) / L) * L)
+      if (m.seen.has(Math.floor(y / L))) while (n < room && m.seen.has(Math.floor((y + n) / L))) n = Math.min(room, n + L)
+      await piece(y, n); y += n
+    }
+    m.row *= 0.98 // a time that others made long is forgotten in the end
+  }
+  function encode(dev, units) {
+    const enc = call(GPUDevice, 'createCommandEncoder', dev)
+    let pass = null, of = null
+    const close = () => { pass?.end(); pass = of = null }
+    for (const u of units) {
+      if (u.kind === 'compute') {
+        if (of !== u.pass) {
+          close(); of = u.pass
+          const end = units.findLast(x => x.pass === of), t = of.desc?.timestampWrites, w = t && { querySet: t.querySet }
+          if (t && u.first && t.beginningOfPassWriteIndex !== undefined) w.beginningOfPassWriteIndex = t.beginningOfPassWriteIndex
+          if (t && end.last && t.endOfPassWriteIndex !== undefined) w.endOfPassWriteIndex = t.endOfPassWriteIndex
+          pass = enc.beginComputePass({ ...of.desc, timestampWrites: w && Object.keys(w).length > 1 ? w : undefined })
+        }
+        if (!u.name) continue
+        pass.setPipeline(u.pipe); for (const [i, a] of u.groups) pass.setBindGroup(i, ...a)
+        pass[u.name](...u.a)
+      } else if (u.kind === 'render') { close(); const r = enc.beginRenderPass(u.desc); for (const [n, a] of u.ops) r[n](...a); r.end() }
+      else { close(); enc[u.name](...u.a) }
+    }
+    close(); return enc.finish()
+  }
+  async function pump() {
+    try { while (queue.length) { await null; const j = queue.shift(); if (j) await j.f() } } catch (e) { if (!dead) stop(e.message) }
+    running = null; const w = waiting; waiting = []; for (const r of w) r()
+  }
+  const owner = new WeakMap() // queue -> device
+  wrap(GPUAdapter, 'requestDevice', async function (old, ...a) { const d = await old.apply(this, a); owner.set(d.queue, d); return d })
+  wrap(GPUQueue, 'submit', function (_, list) { for (const c of list) add({ f: () => send(this, owner.get(this), c.units) }) })
+  wrap(GPUQueue, 'writeBuffer', function (_, b, at, data, from, n) {
+    const view = ArrayBuffer.isView(data), size = view ? data.BYTES_PER_ELEMENT ?? 1 : 1, o = (from ?? 0) * size, all = data.byteLength - o
+    const start = (view ? data.byteOffset : 0) + o, copy = (view ? data.buffer : data).slice(start, start + (n === undefined ? all : n * size))
+    if (cutting) call(GPUQueue, 'writeBuffer', this, b, at, copy) // a march being cut: all that came before it is done
+    else add({ f: () => call(GPUQueue, 'writeBuffer', this, b, at, copy) })
+  })
+  wrap(GPUQueue, 'writeTexture', function (_, to, data, layout, size) { const view = ArrayBuffer.isView(data), copy = view ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : data.slice(0); add({ f: () => call(GPUQueue, 'writeTexture', this, to, copy, layout, size) }) })
+  wrap(GPUQueue, 'onSubmittedWorkDone', function () { return later(() => { }) })
+  wrap(GPUBuffer, 'mapAsync', function (old, ...a) { return later(() => old.apply(this, a)) })
+  // What is thrown away may still be waited for.
+  for (const C of [GPUBuffer, GPUTexture]) wrap(C, 'destroy', function (old) { if (dead || !queue.length && !running) old.call(this); else queue.push({ f: () => old.call(this) }) })
+
+  // ---------------------------------------------------------------- the canvas: a texture of the page's own, read back when asked
+  const shown = new WeakMap(), canvases = new WeakSet()
+  wrap(GPUCanvasContext, 'configure', function (old, c) { canvases.add(this.canvas); shown.set(this, { ...c }); return old.call(this, c) })
+  wrap(GPUCanvasContext, 'getCurrentTexture', function () {
+    const s = shown.get(this), { width, height } = this.canvas
+    if (s.tex?.width !== width || s.tex.height !== height) { s.tex?.destroy(); s.tex = s.device.createTexture({ label: 'canvas', size: [width, height], format: s.format, viewFormats: s.viewFormats ?? [], usage: 0x10 | 0x1 | 0x4 }) }
+    return s.tex
+  })
+  if (globalThis.CanvasRenderingContext2D) wrap(CanvasRenderingContext2D, 'drawImage', function (old, from, ...a) { if (canvases.has(from)) throw Error('a paced page draws its canvas later: use paced.pixels(canvas)'); return old.call(this, from, ...a) })
+  /** What the canvas shows once all that was sent is done: RGBA, 8 bits. */
+  globalThis.paced.pixels = async canvas => {
+    const s = shown.get(canvas.getContext('webgpu')), { width: w, height: h } = s.tex, row = Math.ceil(w * 4 / 256) * 256
+    if (!/^(bgra|rgba)8unorm$/.test(s.format)) throw Error('canvas format ' + s.format)
+    const b = s.device.createBuffer({ size: row * h, usage: 9 }), e = s.device.createCommandEncoder()
+    e.copyTextureToBuffer({ texture: s.tex }, { buffer: b, bytesPerRow: row }, [w, h]); s.device.queue.submit([e.finish()]); await b.mapAsync(1)
+    const x = new Uint8Array(b.getMappedRange()), out = new Uint8ClampedArray(4 * w * h), swap = s.format[0] === 'b' ? 2 : 0
+    for (let y = 0, o = 0; y < h; y++) for (let i = y * row, end = i + 4 * w; i < end; i += 4, o += 4) { out[o] = x[i + swap]; out[o + 1] = x[i + 1]; out[o + 2] = x[i + 2 - swap]; out[o + 3] = 255 }
+    b.unmap(); b.destroy(); return out
+  }
+  globalThis.paced.idle = idle
+  // The page's own loop waits too, or its frames would pile up.
+  const raf = globalThis.requestAnimationFrame?.bind(globalThis), wish = new Map(); let next = 1
+  if (raf) {
+    globalThis.requestAnimationFrame = f => { const id = -next++; wish.set(id, f); void idle().then(() => raf(t => { const g = wish.get(id); wish.delete(id); if (!dead) g?.(t) })); return id }
+    const cancel = globalThis.cancelAnimationFrame.bind(globalThis); globalThis.cancelAnimationFrame = id => { if (!wish.delete(id)) cancel(id) }
+  }
+})()
