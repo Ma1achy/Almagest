@@ -12,7 +12,6 @@ target is the model's own layer, so no column loses gas.
 """
 import json, sys
 import numpy as np
-from astropy.io import fits
 
 PARTS, FLOOR, FADE = 96, .3, (320., 430.)
 # The model's own column at the Sun, tau_V: cold and warm atomic gas, molecular gas; warm layer's rms height and plane, pc.
@@ -43,6 +42,7 @@ def nest(ns, x, y, z):
 
 def read_map(path, x, y, z):
     """tau_V per pc of the posterior mean; ok = where the file holds it."""
+    from astropy.io import fits
     with open(path, 'rb') as f:
         fits.Header.fromfile(f); fits.Header.fromfile(f); start = f.tell(); f.seek(0, 2); size = f.tell()
     n = 12 * 256 ** 2
@@ -98,30 +98,35 @@ def fit(points, weight, n, steps=20):
     return m, c, S
 
 
-P = 10.
-g = np.arange(-430, 431, P); h = np.arange(-590, 601, P)
-x, y, z = np.meshgrid(g, g, h, indexing='ij'); r, flat = np.sqrt(x * x + y * y + z * z), np.hypot(x, y)
-dust, ok = read_map(sys.argv[1], x, y, z)
-# The Local Bubble holds no layer (local-ism.json: 110 pc in the plane, open to the poles).
-open_ = 1 - .98 * np.exp(-.7 * ((flat / 110) ** 2 + (z / 400) ** 2) ** 4)
-def layer(name):
+def layer(name, z, open_):
     column, rms = LAYERS[name]; a = np.pi / (2 * np.sqrt(3) * rms)
     return column * a / 2 / np.cosh(a * (z - PLANE)) ** 2 * open_
+
+
 def fade(d):
     t = np.clip((FADE[1] - d) / (FADE[1] - FADE[0]), 0, 1)
     return t * t * (3 - 2 * t)
-seen = fade(r)
-want = seen * np.where(ok, dust - named(x, y, z) - FLOOR * layer('warm'), 0).clip(0, None)
-want += (fade(flat) - seen) * (layer('cold') + layer('h2') + (1 - FLOOR) * layer('warm'))
-half = lambda f: (lambda q: q.reshape(q.shape[0] // 2, 2, q.shape[1] // 2, 2, q.shape[2] // 2, 2).mean((1, 3, 5)))(f[tuple(slice(0, s // 2 * 2) for s in f.shape)])
-w, X, Y, Z = map(half, (want, x, y, z)); use = w > 0
-m, c, S = fit(np.stack([X[use], Y[use], Z[use]], 1), w[use] * (2 * P) ** 3, PARTS)
-rows = []
-for q in np.argsort(-m):
-    v, e = np.linalg.eigh(S[q]); v, e = v[::-1], e[:, ::-1]
-    rows.append([round(float(m[q]), 1), *np.round(c[q], 1).tolist(), *np.round(np.sqrt(v), 1).tolist(), *np.round(e[:, 0], 4).tolist(), *np.round(e[:, 1], 4).tolist()])
-print(json.dumps(dict(
-    schema='rosse-physics-v1',
-    about='Dust clouds within 430 pc of the Sun that are not named complexes, as 3D Gaussians: tau_V pc^2, centre (pc from the Sun: toward the Galactic centre, toward l = 90, north), three sigmas (pc), unit major and second axis. They stand for the cold gas and most of the warm gas of the model near the Sun, which gas-maps.ts leaves out there with the same weight.',
-    source='Edenhofer+2024 3D dust map, posterior mean, 69-422 pc (doi:10.5281/zenodo.10658339, CC BY 4.0), fitted by tools/milky-way/near-clouds.py. The map leaves out what lies within 69 pc.',
-    fadePc=list(FADE), warmKept=FLOOR)).rstrip('}') + ',\n "parts": [\n  ' + ',\n  '.join(map(json.dumps, rows)) + '\n]}')
+
+
+if __name__ == '__main__':
+    P = 10.
+    g = np.arange(-430, 431, P); h = np.arange(-590, 601, P)
+    x, y, z = np.meshgrid(g, g, h, indexing='ij'); r, flat = np.sqrt(x * x + y * y + z * z), np.hypot(x, y)
+    dust, ok = read_map(sys.argv[1], x, y, z)
+    # The Local Bubble holds no layer (local-ism.json: 110 pc in the plane, open to the poles).
+    open_ = 1 - .98 * np.exp(-.7 * ((flat / 110) ** 2 + (z / 400) ** 2) ** 4)
+    seen = fade(r)
+    want = seen * np.where(ok, dust - named(x, y, z) - FLOOR * layer('warm', z, open_), 0).clip(0, None)
+    want += (fade(flat) - seen) * (layer('cold', z, open_) + layer('h2', z, open_) + (1 - FLOOR) * layer('warm', z, open_))
+    half = lambda f: (lambda q: q.reshape(q.shape[0] // 2, 2, q.shape[1] // 2, 2, q.shape[2] // 2, 2).mean((1, 3, 5)))(f[tuple(slice(0, s // 2 * 2) for s in f.shape)])
+    w, X, Y, Z = map(half, (want, x, y, z)); use = w > 0
+    m, c, S = fit(np.stack([X[use], Y[use], Z[use]], 1), w[use] * (2 * P) ** 3, PARTS)
+    rows = []
+    for q in np.argsort(-m):
+        v, e = np.linalg.eigh(S[q]); v, e = v[::-1], e[:, ::-1]
+        rows.append([round(float(m[q]), 1), *np.round(c[q], 1).tolist(), *np.round(np.sqrt(v), 1).tolist(), *np.round(e[:, 0], 4).tolist(), *np.round(e[:, 1], 4).tolist()])
+    print(json.dumps(dict(
+        schema='rosse-physics-v1',
+        about='Dust clouds within 430 pc of the Sun that are not named complexes, as 3D Gaussians: tau_V pc^2, centre (pc from the Sun: toward the Galactic centre, toward l = 90, north), three sigmas (pc), unit major and second axis. They stand for the cold gas and most of the warm gas of the model near the Sun, which gas-maps.ts leaves out there with the same weight.',
+        source='Edenhofer+2024 3D dust map, posterior mean, 69-422 pc (doi:10.5281/zenodo.10658339, CC BY 4.0), fitted by tools/milky-way/near-clouds.py. The map leaves out what lies within 69 pc.',
+        fadePc=list(FADE), warmKept=FLOOR)).rstrip('}') + ',\n "parts": [\n  ' + ',\n  '.join(map(json.dumps, rows)) + '\n]}')
