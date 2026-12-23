@@ -67,9 +67,9 @@ export interface HostTile {
   born: Float32Array; slot: Uint8Array; lattice: Int32Array;
   /** Where they lie, at any time, Mpc: low corner, high corner. */ box: Float64Array;
   /** Largest mass today. */ top: number;
-  /** For each of the eight tiles below, where its haloes can lie. */ below?: Float64Array;
+  /** For each of the eight tiles below, eight boxes where its haloes can lie. */ below?: Float64Array;
 }
-export const hostBytes = (t: HostTile) => 400 + t.count * (8 + 24 + 12 + 12 + 4 + 4 + 4 + 1 + 12);
+export const hostBytes = (t: HostTile) => 3500 + t.count * (8 + 24 + 12 + 12 + 4 + 4 + 4 + 1 + 12);
 
 interface Row { name: Name; x: Vec3; p: Vec3; p2: Vec3; logM: number; speed: number; born: number; slot: number; cell: Vec3 }
 function gather(level: number, cell: Vec3, rows: Row[]): HostTile {
@@ -108,21 +108,39 @@ const FALL_REACH = 2;
  *  (Mpc from the tile's corner): its pull, bent towards the largest halo within two of that one's radii.
  *  The shell at u radii ends at r200 (1 + 7.5 (u - 1)) today: u = 1 has just fallen in, u = 1.4 is turning round at
  *  4 r200 (spherical collapse; numbers from memory), and by u = 2 the plain motion is back. */
-function drawnIn(k: Knot, x: Vec3, pull: Vec3, own: number): Vec3 {
-  let best = 0, bend: { p: Knot['peaks']; j: number; d: Vec3; u: number } | undefined;
-  for (const { p } of k.chain) {
-    const o = [0, 1, 2].map(a => k.peaks.corner[a]! - p.corner[a]! + x[a]!) as Vec3, far = 5.04 * 1.5 * FALL_REACH * spacing(p.level);
-    for (let j = 0; j < p.count; j++) {
-      if (!p.real[j] || p.born[j]! > 1 || Math.abs(p.x[j]! - o[0]) > far || Math.abs(p.y[j]! - o[1]) > far || Math.abs(p.z[j]! - o[2]) > far) continue;
-      const R = gathered(p, j);
-      if (R <= own * 1.15 || R <= best) continue;
-      const d: Vec3 = [o[0] - p.x[j]!, o[1] - p.y[j]!, o[2] - p.z[j]!], u = Math.hypot(...d) / R;
-      if (u < FALL_REACH && u > 0.3) { best = R; bend = { p, j, d, u }; }
-    }
+function drawnIn(g: Float64Array, x: Vec3, pull: Vec3, own: number): Vec3 {
+  // largest first, so the first that is near enough is the one
+  for (let j = 0; j < g.length; j += 7) {
+    const R = g[j + 3]!;
+    if (R <= own * 1.15) break;
+    const dx = x[0] - g[j]!, dy = x[1] - g[j + 1]!, dz = x[2] - g[j + 2]!, u = Math.sqrt(dx * dx + dy * dy + dz * dz) / R;
+    if (u >= FALL_REACH || u < 0.3) continue;
+    const f = Math.min(1, (FALL_REACH - u) / 0.8), w = f * f * (3 - 2 * f), to = (1 + 7.5 * Math.max(0, u - 1)) / (5.848 * u) - 1;
+    return [pull[0] + w * (g[j + 4]! + dx * to - pull[0]), pull[1] + w * (g[j + 5]! + dy * to - pull[1]), pull[2] + w * (g[j + 6]! + dz * to - pull[2])];
   }
-  if (!bend) return pull;
-  const { p, j, d, u } = bend, f = Math.max(0, Math.min(1, (FALL_REACH - u) / 0.8)), w = f * f * (3 - 2 * f), to = best / 5.848 * (1 + 7.5 * Math.max(0, u - 1)) / (u * best);
-  return pull.map((v, a) => v + w * (p.pull[3 * j + a]! + d[a]! * (to - 1) - v)) as Vec3;
+  return pull;
+}
+const known = new WeakMap<Knot, Float64Array>();
+/** Those of them that can bend anything in a box: low corner and width, Mpc from the tile's corner. */
+function giantsBy(k: Knot, lo: Vec3, wide: number) {
+  const g = giants(k), out: number[] = [];
+  for (let j = 0; j < g.length; j += 7) {
+    let d2 = 0;
+    for (let a = 0; a < 3; a++) { const d = Math.max(0, lo[a]! - g[j + a]!, g[j + a]! - lo[a]! - wide); d2 += d * d; }
+    if (d2 < (FALL_REACH * g[j + 3]!) ** 2) for (let a = 0; a < 7; a++) out.push(g[j + a]!);
+  }
+  return Float64Array.from(out);
+}
+/** All haloes a tile knows of, largest first: place from its corner, gathered radius, pull. */
+function giants(k: Knot) {
+  const old = known.get(k);
+  if (old) return old;
+  const rows: number[][] = [];
+  for (const { p } of k.chain) for (let j = 0; j < p.count; j++) if (p.real[j] && p.born[j]! <= 1) rows.push([p.x[j]! + p.corner[0] - k.peaks.corner[0], p.y[j]! + p.corner[1] - k.peaks.corner[1], p.z[j]! + p.corner[2] - k.peaks.corner[2], gathered(p, j), p.pull[3 * j]!, p.pull[3 * j + 1]!, p.pull[3 * j + 2]!]);
+  rows.sort((a, b) => b[3]! - a[3]! || a[0]! - b[0]!);
+  const made = Float64Array.from(rows.flat());
+  known.set(k, made);
+  return made;
 }
 
 /** The haloes of a level from 6 to 9: its patches that nothing has swallowed by today. */
@@ -132,32 +150,39 @@ export function peakHosts(k: Knot, seed: number): HostTile {
     const D = p.born[i]!, next = p.next[i]!, rung = p.rung[i]! as 0 | 1 | 2;
     if (D > 1 || end <= 1) return;
     const c = [0, 1, 2].map(a => p.cell[3 * i + a]! + cell[a]! * TILE) as Vec3;
-    // the name of early-universe: its step on the whole ladder, and its cell
+    // its step on the whole ladder, and its cell
     const name = hashCell(seed, 3 * level - rung, ...c);
     const steps = log(next / D) / Math.LN2, on = Math.max(0, Math.min(1, -log(D) / log(next / D)));
     // masses come in steps of two: each is spread within its step, for its whole life
     const logM = Math.log10(massIn(RADII[rung] * h)) + Math.log10(2) * (on + uniform(name, 70) - 0.5) + 0.7 * Math.max(0, -Math.log10(next));
     const fast = Math.max(-2.6, Math.min(2.6, (PACE[rung]! - log(steps)) / PACE_SPREAD));
     const x: Vec3 = [p.x[i]!, p.y[i]!, p.z[i]!];
-    rows.push({ name, x, p: drawnIn(k, x, [k.pull[3 * q]!, k.pull[3 * q + 1]!, k.pull[3 * q + 2]!], gathered(p, i)), p2: [k.pull2[3 * q]!, k.pull2[3 * q + 1]!, k.pull2[3 * q + 2]!], logM, speed: exp(LAW.growthSpread * fast - LAW.growthSpread ** 2 / 2), born: D, slot: rung, cell: c });
+    rows.push({ name, x, p: drawnIn(giants(k), x, [k.pull[3 * q]!, k.pull[3 * q + 1]!, k.pull[3 * q + 2]!], gathered(p, i)), p2: [k.pull2[3 * q]!, k.pull2[3 * q + 1]!, k.pull2[3 * q + 2]!], logM, speed: exp(LAW.growthSpread * fast - LAW.growthSpread ** 2 / 2), born: D, slot: rung, cell: c });
   });
   const t = gather(level, cell, rows);
-  t.below = reachBelow(k);
+  t.below = reachOf(k, cell.map(c => c * TILE) as Vec3, TILE, h, level === FINEST);
   return t;
 }
-/** Where haloes of the eight tiles below can lie at any time: their own cells, moved by the least and most pull there. */
-function reachBelow(k: Knot) {
-  const out = new Float64Array(48), h = spacing(k.level), { total: f } = k, half = TILE / 2;
-  for (let o = 0; o < 8; o++) {
-    const c = [(o >> 2) & 1, (o >> 1) & 1, o & 1], from = c.map((v, a) => (k.cell[a]! * TILE + v * half) - f.lo[a]!);
-    for (let a = 0; a < 3; a++) {
-      let lo = 0, hi = 0;
-      const d = f.data[a + 1]!;
-      for (let x = 0; x <= half; x += 2) for (let y = 0; y <= half; y += 2) for (let z = 0; z <= half; z += 2) { const v = d[((from[0]! + x) * f.n + from[1]! + y) * f.n + from[2]! + z]!; if (v < lo) lo = v; if (v > hi) hi = v; }
-      // waves finer than this level, and the second-order pull, and falling onto large haloes, add a few Mpc
-      const edge = (k.cell[a]! * TILE + c[a]! * half) * h;
-      out[o * 6 + a] = edge + lo * f.scale[a + 1]! - 8; out[o * 6 + a + 3] = edge + half * h + hi * f.scale[a + 1]! + 8;
+/** Boxes kept for each of the eight tiles below: each split in eight again, so that they hug the moved matter. */
+export const SUBS = 8;
+/** What finer waves, the second-order pull and falling onto large haloes can add to the pull read here, Mpc. The furthest
+ *  stray among 3e5 haloes of 700 tiles sets it (tools/objects/universe/stray.ts). */
+export const STRAY = { peaks: 6, law: 4.5 };
+/** Where haloes of the eight tiles below can lie at any time: their own cells, moved by the least and most pull there.
+ *  `from`: low corner of this tile in cells of the knot's field; `wide`: its width in those cells; h: Mpc a cell. */
+const none = new Float64Array(0);
+function reachOf(k: Knot, from: Vec3, wide: number, h: number, law: boolean) {
+  const f = k.total, out = new Float64Array(8 * SUBS * 6), part = wide / 4, step = law ? Math.max(1, part / 4) : Math.floor(part / 4), stray = law ? STRAY.law : STRAY.peaks, corner = k.peaks.corner;
+  const box = (lo: number[], w: number) => law ? giantsBy(k, lo.map((v, a) => v * h - corner[a]!) as Vec3, w * h) : none;
+  for (let o = 0; o < 8; o++) for (let s = 0; s < SUBS; s++) {
+    const lo = [((o >> 2) & 1) * 2 + ((s >> 2) & 1), ((o >> 1) & 1) * 2 + ((s >> 1) & 1), (o & 1) * 2 + (s & 1)].map((v, a) => from[a]! + v * part), least = [0, 0, 0], most = [0, 0, 0], g = box(lo, part);
+    for (let x = lo[0]!; x <= lo[0]! + part; x += step) for (let y = lo[1]!; y <= lo[1]! + part; y += step) for (let z = lo[2]!; z <= lo[2]! + part; z += step) {
+      const i = ((Math.round(x) - f.lo[0]) * f.n + Math.round(y) - f.lo[1]) * f.n + Math.round(z) - f.lo[2];
+      let p: Vec3 = [f.data[1]![i]! * f.scale[1]!, f.data[2]![i]! * f.scale[2]!, f.data[3]![i]! * f.scale[3]!];
+      if (g.length) p = drawnIn(g, [x * h - corner[0], y * h - corner[1], z * h - corner[2]], p, 0);
+      for (let a = 0; a < 3; a++) { least[a] = Math.min(least[a]!, p[a]!); most[a] = Math.max(most[a]!, p[a]!); }
     }
+    for (let a = 0; a < 3; a++) { const q = (o * SUBS + s) * 6 + a; out[q] = lo[a]! * h + least[a]! - stray; out[q + 3] = (lo[a]! + part) * h + most[a]! + stray; }
   }
   return out;
 }
@@ -181,6 +206,7 @@ function owned(k: Knot) {
 export function lawHosts(k: Knot, level: number, cell: Vec3, seed: number): HostTile {
   const q = level - LAW_LEVELS[0], law = lawTables()[q]!, mask = owned(k), g = k.ground!, down = 2 ** (level - FINEST), wide = TILE / down, rows: Row[] = [];
   const from = cell.map(c => c * wide) as Vec3, base = k.cell.map(c => c * TILE) as Vec3, fine = down;
+  const big = giantsBy(k, from.map((v, a) => v - base[a]! - 0.5) as Vec3, wide);
   for (let x = from[0]; x < from[0] + wide; x++) for (let y = from[1]; y < from[1] + wide; y++) for (let z = from[2]; z < from[2] + wide; z++) {
     const o = ((x - base[0]) * TILE + y - base[1]) * TILE + z - base[2];
     if (mask[o]) continue;
@@ -197,7 +223,7 @@ export function lawHosts(k: Knot, level: number, cell: Vec3, seed: number): Host
       const at: Vec3 = [x + uniform(name, 72) - 0.5, y + uniform(name, 73) - 0.5, z + uniform(name, 74) - 0.5];
       const s = 0.25;                      // the pull of second order lies on level 7
       rows.push({
-        name, x: at.map((w, a) => w - cell[a]! * wide) as Vec3, p: drawnIn(k, at.map((w, a) => w - base[a]!) as Vec3, [sample(k.total, 1, ...at), sample(k.total, 2, ...at), sample(k.total, 3, ...at)], 0),
+        name, x: at.map((w, a) => w - cell[a]! * wide) as Vec3, p: drawnIn(big, at.map((w, a) => w - base[a]!) as Vec3, [sample(k.total, 1, ...at), sample(k.total, 2, ...at), sample(k.total, 3, ...at)], 0),
         p2: [sample(k.tide, 0, at[0] * s, at[1] * s, at[2] * s), sample(k.tide, 1, at[0] * s, at[1] * s, at[2] * s), sample(k.tide, 2, at[0] * s, at[1] * s, at[2] * s)],
         logM: law.logM[j]! + law.step * uniform(name, 75), speed: exp(LAW.growthSpread * Math.max(-2.6, Math.min(2.6, gauss(name))) - LAW.growthSpread ** 2 / 2), born: 0, slot: i,
         // its address: the cell of its own level nearest to it, inside the coarse cell it was drawn in
@@ -206,21 +232,8 @@ export function lawHosts(k: Knot, level: number, cell: Vec3, seed: number): Host
     }
   }
   const t = gather(level, cell, rows);
-  if (level < DEEPEST) t.below = lawBelow(k, level, cell);
+  if (level < DEEPEST) t.below = reachOf(k, from, wide, 1, true);
   return t;
 }
 /** Sum of uniforms: near enough to a normal draw, and the same everywhere. */
 const gauss = (n: Name) => (uniform(n, 76) + uniform(n, 77) + uniform(n, 78) + uniform(n, 79) - 2) * 1.7320508;
-function lawBelow(k: Knot, level: number, cell: Vec3) {
-  const out = new Float64Array(48), wide = TILE / 2 ** (level + 1 - FINEST), f = k.total;
-  for (let o = 0; o < 8; o++) {
-    const c = [(o >> 2) & 1, (o >> 1) & 1, o & 1], from = c.map((v, a) => (2 * cell[a]! + v) * wide);
-    for (let a = 0; a < 3; a++) {
-      let lo = 0, hi = 0;
-      const d = f.data[a + 1]!, s = from.map((v, b) => v - f.lo[b]!);
-      for (let x = 0; x <= wide; x += 2) for (let y = 0; y <= wide; y += 2) for (let z = 0; z <= wide; z += 2) { const v = d[((s[0]! + x) * f.n + s[1]! + y) * f.n + s[2]! + z]!; if (v < lo) lo = v; if (v > hi) hi = v; }
-      out[o * 6 + a] = from[a]! + lo * f.scale[a + 1]! - 7; out[o * 6 + a + 3] = from[a]! + wide + hi * f.scale[a + 1]! + 7;
-    }
-  }
-  return out;
-}

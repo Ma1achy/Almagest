@@ -27,9 +27,11 @@ function start(seed: number, band: number) {
   H = 0; L = seed | 0; times(A_HI, A_LO);
   const l = (L >>> 0) + band; L = l | 0; H = (H + (l > 4294967295 ? 1 : 0)) | 0;
 }
-/** 64-bit hash of a cell: the `identity` of early-universe/galaxies.py, a galaxy's name. */
-export function hashCell(seed: number, band: number, x: number, y: number, z: number) {
-  start(seed, band); take(x); take(y); take(z);
+/** 64-bit name of a cell in one of many families. The shared hash above adds the band and then folds in x, so cell x of one
+ *  band and cell x ^ 1 of its neighbour can be one number. For noise that is harmless (those cells lie far apart); names must
+ *  differ, so here the family goes into the seed, which is scrambled first. */
+export function hashCell(seed: number, family: number, x: number, y: number, z: number) {
+  start(seed + 1000 * (family + 1), 0); scramble(); take(x); take(y); take(z);
   return { hi: H >>> 0, lo: L >>> 0 };
 }
 

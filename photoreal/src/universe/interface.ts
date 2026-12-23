@@ -50,6 +50,7 @@ export interface Cone extends Clock {
   /** Nearest and farthest comoving distance from the apex. */ chi: [number, number];
   cut: Cut;
   /** (+) Answer at once from the tiles held; make none. The answer says whether any were missing. */ heldOnly?: boolean;
+  /** (+) Only part [i, n] of the tree, so that n workers can search together (pool.ts). The parts together are the whole. */ share?: [number, number];
 }
 
 /** Haloes whose Lagrangian cell lies in one tile, as they are for all time. Pure function of (seed, level, cell). */
@@ -119,6 +120,7 @@ export interface Wish {
   /** Mass of the halo it lives in. */ logHost?: [number, number];
   satellite?: boolean; bar?: boolean; merging?: boolean;
   /** Matter around it over the mean, smoothed over 4 Mpc: void under 0.3, wall about 2, node over 6. */ density?: [number, number];
+  /** How the matter there was squeezed (over 4 Mpc): on no axis, one, two or all three. */ shape?: 'void' | 'wall' | 'filament' | 'node';
   /** Distance (Mpc) to the nearest halo above `logMass`: "near a cluster" is { logMass: 14.5, within: [2, 10] }. */
   near?: { logMass: number; within: [number, number] };
   /** Galaxies above 10^10 Suns within 1 Mpc, itself left out. */ company?: [number, number];
