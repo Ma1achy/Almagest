@@ -22,7 +22,7 @@ for(const [name,mid] of [['crowd',crowd],['big',big]] as any){
   const E=(d:number,a:number)=>d<0?.5*Math.exp(Math.max(-60,d/a)):1-.5*Math.exp(-d/a);
   let glow=0,open=1,wall=0,G=0,N=0,W=0,A=0,wt=0;
   for(const q of L){const win=1-Math.min(1,Math.max(0,(q.r/q.cap-.85)/.15)),core=win*q.J*Math.exp(-q.K*Math.max(q.d,0)/q.R)/(1+Math.exp((q.w*q.R-q.r)/(.05*q.R))),e=E(q.d,q.a);
-   glow+=core*e;const k=Math.exp(-((S-q.d)/(.25*q.R))),z=q.J*k+1e-12;A+=q.a*z;wt+=z;q.core=core;q.e=e;const rest=Math.max(1e-4,1-win*e);q.rest=rest;open*=rest;q.nw=win*q.N*Math.exp(Math.min(q.d,0)/q.W);}
+   glow+=core*e;const k=Math.exp(-((S-q.d)/(.25*q.R))),z=q.J*k+1e-12;A+=q.a*z;wt+=z;q.core=core;q.e=e;const rest=Math.max(1e-4,1-win*e);q.rest=rest;open*=rest;q.nw=q.d<0?win*q.N*Math.exp(q.d/q.W):0;}
   if(!L.length)return {glow:0,wall:0,s:[-50,0,0,1,1]};
   A/=wt;const ES=E(S,A);let lw=0;
   for(const q of L){wall+=q.nw/q.rest;const z=Math.exp(Math.max(-60,(q.d-S)/q.W))*(q.N+1e-9);W+=z*q.W;lw+=z;}
@@ -36,7 +36,7 @@ for(const [name,mid] of [['crowd',crowd],['big',big]] as any){
   for(let k=0;k<M;k++)for(let j=0;j<M;j++)for(let i=0;i<M;i++){const s=at([(i-.5)*cell-half,(j-.5)*cell-half,(k-.5)*cell-half]).s;g.set([s[0]!,Math.log(s[1]!+1e-12),Math.log(s[2]!+1e-9),Math.log(s[3]!),Math.log(s[4]!)],5*(i+M*(j+M*k)));}
   const v=[0,0,0,0,0];
   const im=march(p=>{const x=p.map(q=>(q+half)/cell+.5),i=x.map(q=>Math.min(M-2,Math.floor(q))),t=x.map((q,a)=>q-i[a]!);v.fill(0);for(let c=0;c<8;c++){const a=[c&1,c>>1&1,c>>2],w=(a[0]?t[0]!:1-t[0]!)*(a[1]?t[1]!:1-t[1]!)*(a[2]?t[2]!:1-t[2]!),o=5*(i[0]!+a[0]!+M*(i[1]!+a[1]!+M*(i[2]!+a[2]!)));for(let e=0;e<5;e++)v[e]!+=w*g[o+e]!;}
-   const S=v[0]!,W=Math.exp(v[3]!),A=Math.exp(v[4]!),e=E(S,A);return [Math.exp(v[1]!)*e,Math.exp(v[2]!)*Math.exp(Math.min(S,0)/W)*Math.max(1e-4,1-e)];});
+   const S=v[0]!,W=Math.exp(v[3]!),A=Math.exp(v[4]!),e=E(S,A);return [Math.exp(v[1]!)*e,Math.exp(v[2]!)*(S<0?Math.exp(S/W):0)];});
   writeFileSync(out+'/'+name+'-'+f+'.f32',im);
   for(const ch of [0,1]){let a=0,b=0;const r:number[]=[];const pk=Array.from({length:Z*Z},(_,i)=>live[2*i+ch]!).sort((x,y)=>x-y)[Math.floor(.9*Z*Z)]!;for(let i=0;i<Z*Z;i++){const L=live[2*i+ch]!,Q=im[2*i+ch]!;a+=L;b+=Q;if(L>.05*pk)r.push(Math.abs(Q/L-1));}r.sort((x,y)=>x-y);
    console.log(' ',ch?'walls':'light','cells 1/'+f,M**3*8/1e6|0,'MB at 8 B; total',(b/a).toFixed(3),'pixel error 50/90/99 %',[.5,.9,.99].map(q=>(100*r[Math.floor(q*r.length)]!).toFixed(1)).join(' / '));}

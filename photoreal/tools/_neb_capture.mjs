@@ -29,6 +29,7 @@ try {
   for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
     const page = await browser.newPage({ viewport: { width: job.width ?? 1512, height: job.height ?? 945 }, deviceScaleFactor: job.dpr ?? 1 });
     if (process.env.SOFT) await page.addInitScript(() => { const t = window.setTimeout; window.setTimeout = (f, ms, ...a) => t(f, ms === 15000 ? 9e5 : ms, ...a); });
+    if (job.noSum) await page.addInitScript(() => { globalThis.__noSum = true; });
     if (job.lines) await page.addInitScript((l) => { globalThis.__nebLines = l; }, job.lines);
     page.on('pageerror', (e) => console.error(job.id, e.message));
     page.on('console', (m) => { if (m.type() !== 'info' && m.type() !== 'debug' && !m.text().includes('404')) console.error(job.id, m.type(), m.text().slice(0, 1500)); });

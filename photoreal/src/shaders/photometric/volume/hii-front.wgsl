@@ -169,6 +169,13 @@ fn hii_left(k: f32, w: f32, x0: f32, v: f32) -> f32 {
   if (x <= w) { return 1.0; }
   return 1.0 - clamp(exp(-k * (1.0 - x)) * x * x * x * hii_volume(k * x, w / x) / v, 0.0, 1.0);
 }
+// Clumping of a region's light (vt_ion_clumps is the thin layer's): dense ionised gas fills a share e of a region this
+// wide (hii-clusters.ts, filling). For lognormal gas ln n then has an rms of sqrt(ln(1/e) / 3), and light, as n^2, goes as
+// the field (ln rms 2.23) to twice that over 2.23. Its mean at a footprint (fp, pc) follows from the measured one of 0.4.
+fn hii_clumps(phi: f32, fp: f32, front: f32) -> f32 {
+  let p = 0.518 * sqrt(-log(clamp(27.0 / (front * front), 0.01, 0.3)));
+  return pow(max(phi, 1e-6), p) * pow(0.55 + 0.45 * fp / (fp + 12.0), -p * (1.0 - p) / 0.24);
+}
 // Which lines shine at a share s of the photons left, at rho of the front's radius, in gas x times as dense as around it.
 // High-ion ones need photons above 35 eV, many for each atom: thin gas near the star. Low-ion ones take the rest, and a
 // thin rim at the front. Each group's mean over a region's photons is 1 (hii-clusters.ts, highShare, meanHigh, RIM), so

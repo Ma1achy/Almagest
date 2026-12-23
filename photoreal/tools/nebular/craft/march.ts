@@ -20,6 +20,18 @@ const past = (x0: number, x1: number, s: number) => Math.abs(x1 - x0) < 0.02 * s
 
 const solidOf = (t: number, n: number) => { const a = (2 * (t % n) + 1) / n - 1, b = (2 * Math.floor(t / n) + 1) / n - 1, x = Math.abs(a), y = Math.abs(b), z = 1 - x - y, u = z < 0 ? 1 - y : x, v = z < 0 ? 1 - x : y; return (u * u + v * v + z * z) ** -1.5; };
 
+/**
+ * vt_ion_clumps with the filling law of a region this wide (hii-clusters.ts): lognormal gas whose light fills a share e of
+ * its volume has ln n spread by sqrt(ln(1/e) / 3), so its light goes as the field (ln rms 2.23) to the power 2 / 2.23 of
+ * that. The mean of that power at a footprint follows from the measured one of 0.4. CLUMPS: a fixed power instead.
+ */
+const FIXED = Number(process.env.CLUMPS ?? 0);
+function ionClumps(phi: number, width: number, R: number) {
+  const e = clamp(0.03 * (30 / R) ** 2, 0.01, 0.3), p = FIXED || 0.518 * Math.sqrt(-Math.log(e));
+  return Math.max(phi, 1e-6) ** p / (0.55 + 0.45 * width / (width + 12)) ** (p * (1 - p) / 0.24);
+}
+
+
 const READ_DEPTH = Number(process.env.READ_DEPTH ?? 0.05);
 /** HII_STRIDE of hii-march.wgsl; STEP shortens every step in a region, for a reference picture. */
 const STRIDE = 0.6, STEP = Number(process.env.STEP ?? 1);
@@ -153,7 +165,7 @@ export class Painter {
         const b0 = A[1]! - A[0]!, b1 = B[1]! - B[0]!, d0 = b0 + shift(A[1]!, was), d1 = b1 + shift(B[1]!, clump), dm = 0.5 * (d0 + d1), used = 0.5 * (A[4]! + B[4]!);
         const V = Math.max(shellVolume(K, w), 1e-5), cut = Math.exp(-clamp(k * D, -60, 60)), window = (1 - smooth(0.85 * this.lit, this.lit, r)) * (1 - (1 - 0.5 * (A[8]! + B[8]!)) * smooth(0.35, 1, 1.3 * r / this.lit));
         const J = used * this.qH / (4 * Math.PI * (R ** 3 * V + 2 * a * a * R * shellDepth(K, w)));
-        let glow = window * Math.max(0, mean(d0, d1, k, a) - cut * mean(Math.min(b0, d0) - D, Math.min(b1, d1) - D, k, a)) * J * Math.max(phi, 1e-6) ** 0.4 / (0.55 + 0.45 * width / (width + 12));
+        let glow = window * Math.max(0, mean(d0, d1, k, a) - cut * mean(Math.min(b0, d0) - D, Math.min(b1, d1) - D, k, a)) * J * ionClumps(phi, width, R);
         const x3 = phi / Math.max(wideField, 1e-4), hn = (disc + clouds) / tau, warm = Math.sqrt(3 * this.g.c.q / 1e49 * 0.7 / (4 * Math.PI * RECOMB * Math.max(r, 0.01) ** 3)), yy = hn / (1.6 * hn / Math.max(x3, 1e-3) + 4 * warm + 1e-20), ion3 = 1 / (1 + yy ** 4); glow *= ion3;
         const left = (q: number) => { const e = clamp(1 - q / R, w, 1); return e <= w ? 1 : 1 - clamp(Math.exp(-K * (1 - e)) * e ** 3 * shellVolume(K * e, w / e) / V, 0, 1); };
         // Crafted gas: shadow, what comes back behind it, and the skin.

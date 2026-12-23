@@ -1,10 +1,11 @@
 // Makes the stored sum of all regions (docs/objects/nebulae.md section 10) for a batch of tree nodes: 16^3 cells and one
-// apron cell each way, five slabs of rgba16float stacked in z. Everything here is what hii_step works out for one region
-// at one point, summed over the regions that reach the node. The reader is hii-sum.wgsl; the owner volume/hii-sum.ts.
-//   0  S: pc to the nearest front, positive inside (the largest of the regions' own); ln of the hydrogen light per pc^3
-//      (1e6 Lsun r), its outer edge taken out; high- and low-ion light over it
-//   1  ln of the swept gas's optical depth per pc at the front, ln of its thickness (pc), ln of the birth clouds' optical
-//      depth per pc before the field, ln of the softness of the edge (pc)
+// apron cell each way of what changes at the fronts, 8^3 and apron of the rest, four slabs in z; all rgba16float.
+// Everything here is what hii_step works out for one region at one point, summed over the regions that reach the node.
+// The reader is hii-sum.wgsl; the owner volume/hii-sum.ts.
+//   fine  S: pc to the nearest front, positive inside (the largest of the regions' own); ln of the hydrogen light per pc^3
+//      (1e6 Lsun r), its outer edge taken out; ln of the swept gas's optical depth per pc at the front; ln of the birth
+//      clouds' optical depth per pc before the field
+//   1  high- and low-ion light over the hydrogen light, ln of the swept gas's thickness (pc), ln of the edge's softness (pc)
 //   2  mean direction of the starlight arriving (length: how one-sided), ln of that light (1e6 Lsun r per pc^2)
 //   3  V optical depth on its way, optical depth of the ionised gas's own grains over the root of the hydrogen light,
 //      ln of the optical depth per pc that this much light keeps ionised, ln of the front's radius (pc)
@@ -15,18 +16,19 @@ struct SumJob { node: u32, slot: u32, first: u32, count: u32 }
 @group(0) @binding(2) var<storage, read_write> hs_out: array<vec2u>;
 
 const HS_MAX: u32 = 40u;                       // regions a node; hii-sum.ts keeps the brightest
-const HS_BRICK: u32 = 32u * 18u * 90u;         // texels, rows padded to 256 B
+const HS_FINE: u32 = 32u * 18u * 18u;          // texels, rows padded to 256 B
+const HS_BRICK: u32 = HS_FINE + 32u * 10u * 40u;
 struct SumPart { d: f32, a: f32, core: f32, edge: f32, nw: f32, wall: f32, win: f32, front: f32, hi: f32, lo: f32 }
 var<private> hs_part: array<SumPart, 40>;
 
-fn hs_put(base: u32, k: vec3u, slab: u32, v: vec4f) {
+fn hs_put(at: u32, v: vec4f) {
   let c = clamp(v, vec4f(-60000.0), vec4f(60000.0));
-  hs_out[base + k.x + 32u * (k.y + 18u * (k.z + 18u * slab))] = vec2u(pack2x16float(c.xy), pack2x16float(c.zw));
+  hs_out[at] = vec2u(pack2x16float(c.xy), pack2x16float(c.zw));
 }
 // Outer edge of a front at depth d, softness a: 1/2 at the front.
 fn hs_edge(d: f32, a: f32) -> f32 { return select(1.0 - 0.5 * exp(-min(d / a, 80.0)), 0.5 * exp(max(d / a, -80.0)), d < 0.0); }
 
-fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u) {
+fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u, fine: bool) {
   let n = min(job.count, HS_MAX);
   var S = -1e4;
   var tint = vec2f(0.0);
@@ -106,6 +108,10 @@ fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u) {
     tint += part * vec2f(q.hi, q.lo);
     win = max(win, q.win * select(1.0, exp(max((q.d - S) / (0.25 * q.front), -60.0)), q.d < S));
   }
+  if (fine) {
+    hs_put(base + k.x + 32u * (k.y + 18u * k.z), vec4f(S, log(G + 1e-14), log(N + 1e-9), log(clouds + 1e-9)));
+    return;
+  }
   // Starlight, dimmed by the walls and the clouds it has come through. Wide of the front the disc's own dust is added live.
   var dir = vec3f(0.0);
   var stars = 0.0;
@@ -134,12 +140,11 @@ fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u) {
     dir += seen * star / rs;
   }
   let seen = max(stars + lines, 1e-30);
-  let at = base;
-  hs_put(at, k, 0u, vec4f(S, log(G + 1e-14), tint / max(G, 1e-30)));
-  hs_put(at, k, 1u, vec4f(log(N + 1e-9), log(max(W, 1e-4)), log(clouds + 1e-9), log(max(soft, 1e-4))));
-  hs_put(at, k, 2u, vec4f(dir / seen, log(stars + 1e-14)));
-  hs_put(at, k, 3u, vec4f(through / seen, grain, 0.5 * log(warm2 + 1e-20), log(max(front, 1e-3))));
-  hs_put(at, k, 4u, vec4f(win, lines / max(stars, 1e-30), 0.0, 0.0));
+  let at = base + HS_FINE + k.x + 32u * (k.y + 10u * k.z);
+  hs_put(at, vec4f(tint / max(G, 1e-30), log(max(W, 1e-4)), log(max(soft, 1e-4))));
+  hs_put(at + 3200u, vec4f(dir / seen, log(stars + 1e-14)));
+  hs_put(at + 6400u, vec4f(through / seen, grain, 0.5 * log(warm2 + 1e-20), log(max(front, 1e-3))));
+  hs_put(at + 9600u, vec4f(win, lines / max(stars, 1e-30), 0.0, 0.0));
 }
 
 @compute @workgroup_size(64)
@@ -151,6 +156,10 @@ fn hs_fill(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li
   let cell = e / VT_INTERIOR;
   for (var t = li; t < 5832u; t += 64u) {
     let k = vec3u(t % 18u, (t / 18u) % 18u, t / 324u);
-    hs_cell(job, lo + (vec3f(k) - 0.5) * cell, cell, wg.x * HS_BRICK, k);
+    hs_cell(job, lo + (vec3f(k) - 0.5) * cell, cell, wg.x * HS_BRICK, k, true);
+  }
+  for (var t = li; t < 1000u; t += 64u) {
+    let k = vec3u(t % 10u, (t / 10u) % 10u, t / 100u);
+    hs_cell(job, lo + (vec3f(k) - 0.5) * 2.0 * cell, 2.0 * cell, wg.x * HS_BRICK, k, false);
   }
 }

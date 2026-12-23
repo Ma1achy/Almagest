@@ -4,6 +4,8 @@
 // A node carries two slots, the set in use and the next one; vt_frame.pix.z fades from one to the other, all at once.
 @group(1) @binding(26) var t_sum: texture_3d<f32>;
 
+// Layers of fine cells (hii-sum.ts, GRID[2] * STORED).
+const HS_DEEP: u32 = 108u;
 struct SumKnot { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, ok: bool }
 struct SumCell { slot: u32, lo: vec3f, edge: f32 }
 var<private> hs_on: bool = false;
@@ -62,16 +64,20 @@ fn hs_find(p: vec3f) {
   hs_has = c;
 }
 fn hs_read(c: SumCell, p: vec3f) -> SumKnot {
-  if (c.slot == 0u) { return SumKnot(vec4f(-1e4, -32.0, 0.0, 0.0), vec4f(-20.0, 0.0, -20.0, 0.0), vec4f(0.0, 0.0, 0.0, -32.0), vec4f(0.0), vec4f(0.0), false); }
-  let dims = vec3f(textureDimensions(t_sum));
+  if (c.slot == 0u) { return SumKnot(vec4f(-1e4, -32.0, -20.0, -20.0), vec4f(0.0), vec4f(0.0, 0.0, 0.0, -32.0), vec4f(0.0), vec4f(0.0), false); }
+  let size = textureDimensions(t_sum);
+  let dims = vec3f(size);
   let s = c.slot - 1u;
-  let g = vec2u(textureDimensions(t_sum).xy) / 18u;
-  let o = vec3f(vec3u(s % g.x, (s / g.x) % g.y, s / (g.x * g.y)) * vec3u(18u, 18u, 90u));
-  let q = o + 1.0 + clamp((p - c.lo) / c.edge, vec3f(0.0), vec3f(1.0)) * VT_INTERIOR;
-  let z = vec3f(0.0, 0.0, 18.0);
-  return SumKnot(textureSampleLevel(t_sum, s_vt, q / dims, 0.0), textureSampleLevel(t_sum, s_vt, (q + z) / dims, 0.0),
-    textureSampleLevel(t_sum, s_vt, (q + 2.0 * z) / dims, 0.0), textureSampleLevel(t_sum, s_vt, (q + 3.0 * z) / dims, 0.0),
-    textureSampleLevel(t_sum, s_vt, (q + 4.0 * z) / dims, 0.0), true);
+  let x = clamp((p - c.lo) / c.edge, vec3f(0.0), vec3f(1.0)) * VT_INTERIOR;
+  let g = size.xy / 18u;
+  let q = vec3f(vec3u(s % g.x, (s / g.x) % g.y, s / (g.x * g.y)) * 18u) + 1.0 + x;
+  // The half-size cells lie behind all the fine ones.
+  let g2 = size.xy / 10u;
+  let r = vec3f(vec3u(s % g2.x, (s / g2.x) % g2.y, s / (g2.x * g2.y)) * vec3u(10u, 10u, 40u) + vec3u(0u, 0u, HS_DEEP)) + 1.0 + 0.5 * x;
+  let z = vec3f(0.0, 0.0, 10.0);
+  return SumKnot(textureSampleLevel(t_sum, s_vt, q / dims, 0.0), textureSampleLevel(t_sum, s_vt, r / dims, 0.0),
+    textureSampleLevel(t_sum, s_vt, (r + z) / dims, 0.0), textureSampleLevel(t_sum, s_vt, (r + 2.0 * z) / dims, 0.0),
+    textureSampleLevel(t_sum, s_vt, (r + 3.0 * z) / dims, 0.0), true);
 }
 fn hs_edge_int(d: f32, a: f32) -> f32 { return select(d + 0.5 * a * exp(-min(d / a, 80.0)), 0.5 * a * exp(max(d / a, -80.0)), d < 0.0); }
 fn hs_edge_mean(d0: f32, d1: f32, a: f32) -> f32 {
@@ -94,22 +100,22 @@ fn hs_piece(A: SumKnot, B: SumKnot, ds: f32, foot: f32, per_world: f32, kd_pc: f
   let d0 = A.a.x + hs_shift(front, was);
   let d1 = B.a.x + hs_shift(front, now);
   let edge = clamp(hs_edge_mean(d0, d1, soft), 0.0, 1.0);
-  let cloud = hii_dust * exp(b.z);
+  let cloud = hii_dust * exp(a.w);
   let win = 0.5 * (A.e.x + B.e.x);
   // Gas far denser than the light can hold stays neutral.
   let here = kd_pc + cloud;
   let y = here / (1.6 * here / max(hii_x, 1e-3) + 4.0 * exp(d.z) + 1e-20);
   let ion = 1.0 / (1.0 + y * y * y * y);
-  let glow = exp(a.y) * edge * ion * vt_ion_clumps(vt_phi, vt_phi_fp * hs_pc);
-  o.add = (l_nebula(0u) * a.z + l_nebula(1u) + l_nebula(2u) * a.w) * (glow * ds * per_world * per_world);
+  let glow = exp(a.y) * edge * ion * hii_clumps(vt_phi, vt_phi_fp * hs_pc, front);
+  o.add = (l_nebula(0u) * b.x + l_nebula(1u) + l_nebula(2u) * b.y) * (glow * ds * per_world * per_world);
   let inside = clamp(win * ion * edge, 0.0, 1.0);
-  let W = max(exp(b.y), soft);
+  let W = max(exp(b.z), soft);
   let x0 = exp(max(min(d0, 0.0) / W, -60.0));
   let x1 = exp(max(min(d1, 0.0) / W, -60.0));
   let dd = d1 - d0;
   var wall = select(0.0, exp(max(0.5 * (d0 + d1) / W, -60.0)), d0 + d1 < 0.0);
   if (abs(dd) > 0.02 * W) { wall = W * (x1 - x0) / dd; }
-  wall *= exp(b.x) * min(hii_x, 8.0);
+  wall *= exp(a.z) * min(hii_x, 8.0);
   o.keep = max(1.0 - inside, 1e-4);
   o.dust = ds * (cloud * o.keep + wall + d.y * sqrt(glow));
   let through = d.x + max(-0.5 * (d0 + d1), 0.0) * kd_pc;
