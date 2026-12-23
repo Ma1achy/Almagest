@@ -65,7 +65,7 @@ All of it is plain WGSL inside WebGPU's **default** limits (8 storage buffers, 4
 | Cloud march | `cloud-march.wgsl` | near: a walk through solid billows; far: whole columns crossed in closed form | 0.36 M rays (one pixel in 16); reads a ray in section 4 |
 | Cloud resolve | `cloud-resolve.wgsl` | moves last frame's cloud with the view, takes the new sample | 5.7 M pixels x about 25 reads |
 | Ray start | `solid-start.wgsl` | one cone for 8 x 8 pixels | 0.09 M cones x up to 40 steps |
-| Ground | `solid-trace.wgsl` | the exact surface, slope, colour, soil law with nine facets, list of missing pages | 5.7 M rays x 1 to 7 steps |
+| Ground | `solid-trace.wgsl` | the exact surface, slope, colour, soil law with nine facets, list of missing pages | 5.7 M rays x 1 to 10 steps from above, 24 standing |
 | Star and sky seen | `solid-seen.wgsl` | shadow and openness of a page, once | at most 8 pages: 36 k texels x up to 72 heights |
 | Frame | `planet-frame.wgsl`, `ground-far.wgsl` | lights ground and far sea, puts cloud and air in place, leaves the share of the galaxy that passes | 5.7 M pixels x about 20 reads |
 | Waves | `sea-fft.wgsl`, `sea-mips.wgsl` | 5 to 7 tiles of 256 x 256, four transforms each, mip levels | about 0.25 G operations |
@@ -83,7 +83,7 @@ All of it is plain WGSL inside WebGPU's **default** limits (8 storage buffers, 4
 4. **Two skip maps, water cloud and ice.** With one, the clear air between low cloud and high ice counted as full, and 63 of 79 steps were empty. With two, 43 steps are left. Every coarse map also holds what finer pages know, or solid tops are leapt over.
 5. **Leaps follow the curve of the planet.** Over 100 km a level ray gains 0.8 km; a straight-line leap flew over far cloud.
 6. **Distances never go into 16 bits.** Cloud distance is 24 bits of a logarithm beside an 8-bit age. Sunlight (133,000 lux) does not fit a half float either: light is kept in units of 16 cd/m2.
-7. **Ground is marched, not meshed,** as `planet-surfaces.md` chose, and it holds: with the cone start 1 to 7 steps a ray. **The sea is a mesh,** because waves lean over their own rest place; that is the one raster pass added.
+7. **Ground is marched, not meshed,** as `planet-surfaces.md` chose, and it holds: with the cone start 1 to 10 steps a ray from above, 24 at standing height. **The sea is a mesh,** because waves lean over their own rest place; that is the one raster pass added.
 8. **Hardware anisotropy** replaces the sea's one to six samples along the view.
 
 ## 4. Checks against the CPU references
@@ -98,9 +98,10 @@ Same maps, same camera, the camera model of `planet-clouds`. "rms" is of the fin
 | Towers from orbit | 1600 x 1000 | 0.99 0.99 1.00 | 0.035 / 0.024 | 52, 116 | 24 steps, 244 reads |
 | From a plane | 1600 x 900 | 1.01 1.01 1.01 | 0.025 / 0.024 | 284, 548 | 43 steps, 447 reads |
 | Ground, broken cloud | 1600 x 900 | 0.77 0.82 0.92 | 0.095 / 0.094 | 263, 93 | see the note |
+| Coast, everything at once, 14 km | 1600 x 1000 | no reference has all of it | - | - | 35 steps, 484 reads for cloud; 10.3 steps for ground |
 | Moon from 70 km | 400 x 250 | 0.97 0.97 0.98 | 0.044 / 0.024 | 11.6 steps, 20 shadow steps | 5.5 steps, shadows baked |
-| Moon, globe | 400 x 250 | 0.97 0.97 0.98 | 0.025 / 0.012 | 3.9, 2.2 | 0.8 steps |
-| Moon, mare from 24 km | 400 x 250 | 0.93 0.93 0.94 | 0.048 / 0.027 | 15.8, 37.9 | 7.2 steps |
+| Moon, globe | 400 x 250 | 0.97 0.97 0.98 | 0.022 / 0.011 | 3.9, 2.2 | 1.1 steps |
+| Moon, mare from 24 km | 400 x 250 | 0.93 0.93 0.94 | 0.050 / 0.029 | 15.8, 37.9 | 7.2 steps |
 | Sea, fresh breeze, boat | 1600 x 900 | 1.01 1.01 1.01 | 0.043 / 0.017 | - | contrast 0.818 against 0.816 |
 | Sea, gale | 1600 x 900 | 1.08 1.09 1.08 | 0.068 / 0.038 | - | 0.496 against 0.502 |
 | Sunset glitter | 1600 x 900 | 1.04 1.03 1.01 | 0.029 / 0.011 | - | contrast 0.958 against 0.932 |
@@ -128,7 +129,7 @@ A third setting, `REFERENCE`, marches every pixel every frame with finer volumes
 | Cloud distance and age, two copies | 44 | | Star depth, 4 x 256^2 x 24 x 4 B | 24 |
 | Planet light handed on | 44 | | Air table | 6 |
 | Solid distance, light, colour | 87 | | Billow block, repeating | 8 |
-| Sea: rest place, depth | 65 | | Height pages, 1800 x 68^2 x 12 B | 96 |
+| Sea: rest place, depth | 65 | | Height pages, 1800 x 68^2 x 12 B (2300 are needed: 130) | 96 |
 | Sea light | 44 | | Page table | 4 |
 | Thin cloud rays | 4 | | Wave tiles, six | 27 |
 | **Sum** | **375** | | **Sum** | **237** |
@@ -147,25 +148,27 @@ Seconds of one core, measured here (2.1 GHz class, other work running). Nothing 
 | Three column pages at 1024^2 with skip maps | about 20 | 72 MB | when nearer than 1000 km, coarse to fine; next set while the old one is shown |
 | Billow block | 1.6 | 8 MB | once for all planets |
 | Land maps under a view | 8 each (`planet-land.md`); 14 to 33 maps a view, 42 to 59 s on four cores | 4.5 MB each packed | coarse to fine |
-| One height page | 0.03 to 0.13 (moon, Mars, ice); about 0.24 on carved land with its maps already on disk | 55 kB | on request |
+| One height page | 0.03 to 0.13 (moon, Mars, ice); 0.06 on carved land with its maps in memory, about 0.27 while they still come from disk | 55 kB | on request |
 | Wave plan (amplitudes, tables) | under 1 | 3 MB a sea | at sea level; a new wind in the background |
 | Lava lake, 256 cells, 160 s of motion | 2.6 | 1 MB | under 50 km |
 
-**What the frame does while a page is missing.** The trace pass writes the key of the page it wanted, one pixel in 16 a frame, and draws with the nearest coarser page. No ray waits and nothing is left blank. Pages come sorted from coarse to fine. In the test the first frame of a moon view asked for 105 pages, the next for 43, then a handful; 145 in all settled a 400 x 250 picture.
+**What the frame does while a page is missing.** The trace pass writes the key of the page it wanted, one pixel in 16 a frame, and draws with the nearest coarser page. No ray waits and nothing is left blank. Pages come sorted from coarse to fine. In the test the first frame of a moon view asked for 116 pages, the next for 52, then a handful; 155 in all settled a 400 x 250 picture.
 
 **Page demand, the risk `planet-surfaces.md` names first.** Counted here while the pages streamed in, Mars from standing height, 1.15 pixels a texel, two blended levels:
 
 | Pixels | Reference (that document) | Ours |
 |---|---|---|
-| 400 x 250 | 760 | 183 |
-| 800 x 500 | 2006 | 393 |
-| 3024 x 1890, along the same power law | about 13,000 | **about 1,700** |
+| 400 x 250 | 760 | 235 |
+| 800 x 500 | 2006 | 583 |
+| 3024 x 1890, along each one's own power law | about 13,000 | **about 3,300** |
 
-The pool holds 1800. The saving comes from shadow and sky rays, which here take whatever page is present and never ask for one, and from judging texels by the pixel only at the surface itself. The last row is an extrapolation. Carved Earth-like land from 14 km asked for 1549 pages at the detail of a 1600 x 1000 picture, so that kind of view will need a third layer or 1.5 pixels a texel. When the pool is full, a page that is worth no more than any present one is turned away and not asked for again until the camera has moved 20 m; without that rule the full-size coast asked and threw away without end.
+The saving comes from shadow and sky rays, which here take whatever page is present and never ask for one. About a third of the pages are the coarser ones over each page asked for. They cannot be left out: the ray start reads them, and without them rays began inside mountains (`rounds/07` on the images branch). **The pool of 1800 is therefore too small for full size.** At 1.5 pixels a texel in place of 1.15 the same law gives about 2,300 pages, three layers, 130 MB. The last row is an extrapolation from two sizes.
 
-**No pop.** Two levels are blended by the fraction of the level, so a page that arrives in time changes nothing visible. A page that arrives *late* comes in over 15 frames, through the whole chain of coarser pages under it, since the one below may be new itself (blending with the direct parent alone still jumped). Measured from an empty pool, six pages a frame: the worst single frame changed 39 % of the ground pixels by over a tenth without the fade, 10 % with it. What is left comes from shadows, which are baked once with the pages present at that moment; a second bake after the neighbours have come is not built.
+Carved Earth-like land from 14 km up, drawn whole at 1600 x 1000, held 1831 pages and used three layers. When the pool is full, a page worth no more than any present one is turned away and not asked for again until the camera has moved 20 m. That rule was never reached in a test.
 
-**Fast approach.** One core bakes 8 to 30 moon pages a second and about 4 carved ones, against 500 a second that `planet-land.md` counts for a fall in 60 s. TypeScript on the CPU cannot follow. Three answers, in order: the landing place is made ahead; the baker goes to Rust or to a compute pass (15 to 35 M operations a page, 8 a frame, is about 0.3 G and fits); one level less on a first visit.
+**No pop.** Two levels are blended by the fraction of the level, so a page that arrives in time changes nothing visible. A page that arrives *late* comes in over 15 frames, through the whole chain of coarser pages under it, since the one below may be new itself (blending with the direct parent alone still jumped). Measured from an empty pool, six pages a frame: the worst single frame changed 36 % of the ground pixels by over a tenth without the fade, 10 % with it. What is left are shadows and new detail in them: a page's shadow is baked when it comes, and once more when nothing newer waits, because the first bake could not see neighbours that came later.
+
+**Fast approach.** One core bakes 8 to 30 pages a second of moon or ice and 4 to 16 of carved land, against 500 a second that `planet-land.md` counts for a fall in 60 s. TypeScript on the CPU cannot follow. Three answers, in order: the landing place is made ahead; the baker goes to Rust or to a compute pass (15 to 35 M operations a page, 8 a frame, is about 0.3 G and fits); one level less on a first visit.
 
 ## 7. What we must build
 
@@ -176,7 +179,7 @@ The pool holds 1800. The saving comes from shadow and sky rays, which here take 
 | Column pages on the GPU | made by the CPU | port of `clouds.rs: column`, 60 to 200 noise reads a texel | under 1000 km | fine page | CPU worker / compute, a strip a frame |
 | Cloud pages that follow the camera | fixed pages | new pages ahead, two sets blended | flight | above | swap hidden by a cloud fade |
 | Height baker | TypeScript worker | compute pass for noise, craters, gullies | under 100 radii | land maps | Rust worker / compute |
-| Page use counts, second shadow bake | pool, table, requests, fade | mark pages used, evict by use; bake shadow again when neighbours came | flight | - | by level / by use |
+| Page use counts | pool, table, requests, fade, second shadow bake | mark pages used, evict by use | flight | - | by level / by use |
 | Sea in the engine's sky | dome handed in | dome drawn from the air table and one slow cloud march of 512 x 128 | under 50 km | - | air only / with cloud, a sixteenth a frame |
 | Sea beside land | far sea in `ground-far.wgsl`, near sea alone | choose by the solid distance; shore, surf, ice of the ocean job | coast | above | hard line / foam |
 | Lava on pages | `crust_light`, `crust_height` | bake into pages; light list for walls | under 1 km | height baker | - |
@@ -207,10 +210,10 @@ The pool holds 1800. The saving comes from shadow and sky rays, which here take 
 
 ## 9. Weakest points
 
-1. **No time on a real card.** The budget in section 2 holds only targets. The counts say the globe and orbit are easy, and that a plane between towers (about 450 reads a ray, 0.36 M rays, so 160 M reads a frame, a third of them in 3D) and broken cloud from the ground (about 800 reads) are the ones to fear.
+1. **No time on a real card.** The budget in section 2 holds only targets. The counts say the globe and orbit are easy, and that a plane between towers (about 450 reads a ray, 0.36 M rays, so 160 M reads a frame) and broken cloud from the ground (about 800 reads) are the ones to fear.
 2. **Not in the renderer.** The passes stand beside it with the interface they need. The galaxy behind them was not drawn in the same frame.
 3. **Memory** is about 600 MB at full size with sea and land together (section 5).
-4. **Page baking is far too slow** for a fast approach (section 6). Late pages fade in, but their shadows can still step.
+4. **The height pool is too small for full size at the ground,** and page baking is far too slow for a fast approach (section 6). Late pages fade in, but their shadows can still step.
 5. Cloud pages do not move with the camera, and the star, weather and foam were tested at one moment. Only one kind of motion (turning) was compared with a truth.
 6. Thick cloud on the globe is 1 to 3 % too bright, and light passing between layers of different height at the limb is a little off in colour.
 7. In `ground.png` one straight crease runs through the large cumulus. Likely the join of two samples toward the star. Not solved.

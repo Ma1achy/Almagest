@@ -34,24 +34,28 @@ export class Solid {
     this.bind = { 'solid-start': [g0, p, G(lStart, [v(t.start!)])], 'solid-trace': [g0, G(ls, [...pr, v(t.seen!, true)]), G(lTrace, [v(t.start!), v(this.base.distance), v(this.light), b(this.ask), v(this.base.colour)])], 'solid-seen': [g0, p, G(lSeen, [v(t.seen!, true), b(this.jobs)])] };
   }
   /** at: unit direction under the camera; star: unit. Both in body axes. */
-  frame(enc: GPUCommandEncoder, at: V3, star: V3, stamps?: (pass: string) => GPUComputePassTimestampWrites | undefined) {
+  frame(enc: GPUCommandEncoder, at: V3, star: V3, stamps?: (pass: string) => GPUComputePassTimestampWrites | undefined, draw = true) {
     const f = new Float32Array(this.uni), I = new Int32Array(this.uni), s = this.look, R = this.base.radius; if (Math.hypot(at[0] - this.stood[0], at[1] - this.stood[1], at[2] - this.stood[2]) * R > 0.02) { this.refused.clear(); this.stood = [...at]; } f.set([...at, R, ...star, s.star, s.top, s.detail, s.finest, s.surge, +s.soil, s.width, +s.sea, 4]);
     for (let l = 0; l < 26; l++) for (let k = 0; k < 3; k++) { const x = (at[k]! + 1) * 2 ** l / 2, w = Math.floor(x); I[16 + l * 4 + k] = w; f[16 + 104 + l * 4 + k] = x - w; }
     this.dev.queue.writeBuffer(this.u, 0, this.uni); this.dev.queue.writeBuffer(this.ask, 0, new Uint32Array(8));
     const go = (name: string, x: number, y: number, z = 1) => { const p = enc.beginComputePass({ label: name, timestampWrites: stamps?.(name) } as GPUComputePassDescriptor); p.setPipeline(this.pipes[name]!); this.bind[name]!.forEach((g, i) => p.setBindGroup(i, g)); p.dispatchWorkgroups(x, y, z); p.end(); };
-    const todo = this.queue.splice(0, JOBS), j = new Uint32Array(JOBS * 8); let n = 0; for (const k of todo) { const h = this.have.get(k); if (!h) continue; j.set([h.slot, h.key.face, h.key.level, 0, h.key.i, h.key.j, 0, 0], n++ * 8); } if (n) { this.dev.queue.writeBuffer(this.jobs, 0, j); go('solid-seen', 9, 9, n); }
-    const w = this.base.width, h = this.base.height; go('solid-start', Math.ceil(w / 64), Math.ceil(h / 64)); go('solid-trace', Math.ceil(w / 8), Math.ceil(h / 8));
+    let todo = this.queue.splice(0, JOBS); this.later.push(...todo); if (!todo.length) todo = this.later.splice(0, JOBS); const j = new Uint32Array(JOBS * 8); let n = 0; for (const k of todo) { const h = this.have.get(k); if (!h) continue; j.set([h.slot, h.key.face, h.key.level, 0, h.key.i, h.key.j, 0, 0], n++ * 8); } if (n) { this.dev.queue.writeBuffer(this.jobs, 0, j); go('solid-seen', 9, 9, n); }
+    if (!draw) return; const w = this.base.width, h = this.base.height; go('solid-start', Math.ceil(w / 64), Math.ceil(h / 64)); go('solid-trace', Math.ceil(w / 8), Math.ceil(h / 8));
   }
-  get pending() { return this.queue.length; }
+  /** Pages whose shadow is due again: the first bake could not see neighbours that came after. */
+  private later: string[] = [];
+  get pending() { return this.queue.length + this.later.length; }
   has(k: PageKey) { return this.have.has(keyOf(k)); }
   /** Pages turned away because everything here was worth more: do not ask again until the view has moved. */
   readonly refused = new Set<string>(); private stood: V3 = [0, 0, 0];
   wants(k: PageKey) { const id = keyOf(k); return !this.have.has(id) && !this.refused.has(id); }
+  /** Highest ground of any page seen so far, km. */
+  highest = -1e9;
   get used() { return this.have.size; }
   /** Takes a baked page; false when it was turned away. When the pool is full the page least fitting the present view goes: `worth` gives each key a value, larger is kept. frame: the present frame number, for a slow entry; left out, the page is in at once. */
   add(p: BakedPage, worth: (k: PageKey) => number, frame = -1000): boolean {
     const id = keyOf(p); if (this.have.has(id)) return true; if (!this.free.length) { let w = Infinity, out = ''; for (const [k, h] of this.have) { if (h.key.level <= 2) continue; const x = worth(h.key); if (x < w) { w = x; out = k; } } if (w >= worth(p)) { this.refused.add(id); return false; } this.drop(out); }
-    const slot = this.free.pop()!, n = slot % (ROW * ROW), layer = Math.floor(slot / (ROW * ROW)), o = [(n % ROW) * TILE, Math.floor(n / ROW) * TILE, layer], q = this.dev.queue;
+    this.highest = Math.max(this.highest, p.hi / 1000); const slot = this.free.pop()!, n = slot % (ROW * ROW), layer = Math.floor(slot / (ROW * ROW)), o = [(n % ROW) * TILE, Math.floor(n / ROW) * TILE, layer], q = this.dev.queue;
     q.writeTexture({ texture: this.t.high!, origin: o }, p.high as Uint16Array<ArrayBuffer>, { bytesPerRow: PAGE * 4 }, [PAGE, PAGE]); q.writeTexture({ texture: this.t.look!, origin: o }, p.look as Uint8Array<ArrayBuffer>, { bytesPerRow: PAGE * 4 }, [PAGE, PAGE]);
     q.writeBuffer(this.slots, slot * 16, new Float32Array([p.mid / 1000, frame, p.hi / 1000, 2 * this.base.radius / (2 ** p.level * 64)])); this.have.set(id, { slot, key: { face: p.face, level: p.level, i: p.i, j: p.j }, seen: false }); this.point(p, slot + 1); this.queue.push(id); return true;
   }
@@ -62,8 +66,12 @@ export class Solid {
   relight() { this.queue = [...this.have.keys()]; }
   destroy() { for (const t of Object.values(this.t)) t.destroy(); for (const b of [this.u, this.slots, this.jobs, this.ask]) b.destroy(); }
 }
-/** Reads the list the trace pass left: distinct pages, most wanted first. */
+/** Adds the coarser pages over each page, coarse first. The ray start, the shadows and a page's slow entry all read them, and never ask. */
+export function withParents(keys: PageKey[]): PageKey[] {
+  const m = new Map<string, PageKey>(); for (let k of keys) for (;;) { const id = keyOf(k); if (m.has(id)) break; m.set(id, k); if (k.level < 2) break; k = { face: k.face, level: k.level - 1, i: k.i >> 1, j: k.j >> 1 }; } return [...m.values()].sort((a, b) => a.level - b.level);
+}
+/** Reads the list the trace pass left: distinct pages, most wanted first, each with its coarser ones. */
 export function wanted(data: Uint32Array): PageKey[] {
   const n = Math.min(data[0]!, ASKS), m = new Map<string, { k: PageKey; n: number }>(); for (let q = 0; q < n; q++) { const a = data[8 + q * 2]!, b = data[9 + q * 2]!, k = { face: a >>> 25, level: b >>> 25, i: a & 0x1ffffff, j: b & 0x1ffffff }, id = keyOf(k), e = m.get(id); if (e) e.n++; else m.set(id, { k, n: 1 }); }
-  return [...m.values()].sort((x, y) => x.k.level - y.k.level || y.n - x.n).map(x => x.k);
+  return withParents([...m.values()].sort((x, y) => x.k.level - y.k.level || y.n - x.n).map(x => x.k));
 }

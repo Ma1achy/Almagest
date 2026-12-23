@@ -28,8 +28,9 @@ fn rough(n: vec3f, l: vec3f, v: vec3f, s2: f32, alb: vec3f) -> vec3f {
   if (any(vec2f(id.xy) >= P.size.xy)) { return; } let d = to_body(ray_dir(vec2f(id.xy) + 0.5 + P.sub.xy)); let o = to_body(P.eye.xyz); let R = S.n.w; let rate = P.up.w * S.shell.y; let e = span_to(o, d, S.shell.x);
   var t = max(max(e.x, 0.0), textureLoad(t_start, id.xy / 8u, 0).x); var hit = false; var last = t; var n = 0u;
   if (e.x <= e.y && e.y > 0.0) {
+    // a start that proves to be under ground goes back to the shell
     // coarse levels while far above the ground, the pixel's own once near it
-    for (; n < 96u && t < e.y; n++) { let q = o + d * t; let z = high_b(q); let D = turn(q, z); let c = z - ground_at(D, max(rate * t, 1e-6)); if (c <= 0.0) { hit = true; break; } last = t; let up = S.n.xyz + D; t += max(c * 0.75 / max(-dot(up, d), 0.5), 0.5 * rate * t); }
+    for (; n < 96u && t < e.y; n++) { let q = o + d * t; let z = high_b(q); let D = turn(q, z); let c = z - ground_at(D, max(rate * t, 1e-6)); if (c <= 0.0) { if (n == 0u && t > max(e.x, 0.0) + 1e-6) { t = max(e.x, 0.0); last = t; continue; } hit = true; break; } last = t; let up = S.n.xyz + D; t += max(c * 0.75 / max(-dot(up, d), 0.5), 0.5 * rate * t); }
     if (hit) { var a = last; var b = t; for (var i = 0; i < 6; i++) { let m = 0.5 * (a + b); let q = o + d * m; let z = high_b(q); if (z - ground_fine(turn(q, z), rate * m) > 0.0) { a = m; } else { b = m; } } t = b; }
   }
   if (COUNT) { atomicAdd(&ask.rays, 1u); atomicAdd(&ask.steps, n); }

@@ -16,7 +16,7 @@ describe('planet maps', () => {
   });
   it('every level of a skip map covers the blocks beside it', () => { const p = page(1, 256, [0, 0], (x, y) => (x === 4 && y === 4 ? 5 : 0)); skipMaps([p], 6371); const n = 16, s = p.span[0]!; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) expect(un(s[(y * n + x) * 4 + 1]!) > 0).toBe(Math.abs(x - 4) <= 1 && Math.abs(y - 4) <= 1); });
   it('billows have the spread the shader assumes', () => { const b = billowBlock(); let s = 0, q = 0; const n = b.length / 4; for (let i = 0; i < b.length; i += 4) { s += b[i]! / 127; q += (b[i]! / 127) ** 2; } const sd = Math.sqrt(q / n - (s / n) ** 2); expect(Math.abs(s / n)).toBeLessThan(0.05); expect(Math.abs(sd - 0.165)).toBeLessThan(0.012); });
-  it('page requests are read back once each, coarse first', () => {
-    const put = (k: PageKey) => [(k.i | k.face << 25) >>> 0, (k.j | k.level << 25) >>> 0], a = { face: 5, level: 24, i: 16777215, j: 3 }, b = { face: 2, level: 3, i: 1, j: 7 }, d = new Uint32Array(8 + ASKS * 2); d[0] = 3; d.set([...put(a), ...put(b), ...put(a)], 8); expect(wanted(d)).toEqual([b, a]);
+  it('page requests are read back once each, coarse first, with every coarser page', () => {
+    const put = (k: PageKey) => [(k.i | k.face << 25) >>> 0, (k.j | k.level << 25) >>> 0], a = { face: 5, level: 24, i: 16777215, j: 3 }, b = { face: 2, level: 3, i: 1, j: 7 }, d = new Uint32Array(8 + ASKS * 2); d[0] = 3; d.set([...put(a), ...put(b), ...put(a)], 8); const w = wanted(d); expect(w.at(-1)).toEqual(a); expect(w).toContainEqual(b); expect(new Set(w.map(k => Object.values(k).join())).size).toBe(w.length); for (const k of w) if (k.level > 1) expect(w).toContainEqual({ face: k.face, level: k.level - 1, i: k.i >> 1, j: k.j >> 1 });
   });
 });
