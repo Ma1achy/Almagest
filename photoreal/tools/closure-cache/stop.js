@@ -32,6 +32,7 @@ for (let k = 0; k < 80; k++) {
   const x = await show(last), n = d.accFrames, c = compare(ref, x); let s = 0; for (let i = 0; i < x.length; i++) if (i % 4 < 3) s += (x[i] - ref[i]) ** 2
   out.rows.push([k, n, c.p99, +(100 * c.over2).toFixed(2), +Math.sqrt(s / (.75 * x.length)).toFixed(3)])
   if ([0, 1, 2, 4, 8, 16].includes(k)) await png(`${t}-${String(k).padStart(2, '0')}`, x, box)
+  if (!k) await png(`${t}-whole-00`, x)
   if (k >= 16 && n >= 16) break
 }
-await png(t + '-ref', ref, box); log(args.view, 'shown', JSON.stringify(out.rows)); return out
+await png(t + "-whole-ref", ref); await png(t + '-ref', ref, box); log(args.view, 'shown', JSON.stringify(out.rows)); return out

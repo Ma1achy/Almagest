@@ -55,6 +55,29 @@ fn depth(h: vec2f, k: u32, top: vec2i) -> f32 {
   return select(1e30, m.x / max(m.y, 1.0), m.y > 0.0);
 }
 
+// Ray parameter of what a page texel holds at depth r, for this frame's ray.
+fn cl_param(q: vec2i, r: f32, o: vec3f, d: vec3f) -> f32 {
+  let a = cl_ray(cl.page, vec2f(q));
+  return dot(a.o + a.d * r - o, d) / dot(d, d);
+}
+// A galaxy far behind or in front of the page's middle lies off the first guess by more than its own size: look along the
+// ray's track through the page, from the guess to the segment's end, for a texel whose content lies where it was looked for.
+const CL_SEEK: f32 = 48.0;
+fn cl_seek(o: vec3f, d: vec3f, k: u32, from_s: f32, to_s: f32, top: vec2i) -> f32 {
+  let h0 = cl_project(o + d * from_s); let h1 = cl_project(o + d * to_s);
+  let n = min(ceil(length(h1 - h0)), CL_SEEK);
+  for (var i = 1.0; i <= n; i += 1.0) {
+    let h = mix(h0, h1, i / n);
+    let q = vec2i(round(h));
+    if (any(q < vec2i(0)) || any(q > top)) { break; }
+    let r = textureLoad(t_dist, q, k, 0).x;
+    if (r > 1e29) { continue; }
+    let s = cl_param(q, r, o, d);
+    if (length(cl_project(o + d * s) - h) <= 1.0) { return s; }
+  }
+  return 1e30;
+}
+
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let dims = textureDimensions(out_t);
@@ -94,9 +117,14 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     for (var it = 0; it < 2; it++) {
       let q = clamp(vec2i(round(h)), vec2i(0), vec2i(size) - 1);
       let r = depth(h, k, vec2i(size) - 1);
-      if (r > 1e29) { break; }
-      let a = cl_ray(cl.page, vec2f(q));
-      s = clamp(dot(a.o + a.d * r - o, d) / dl2, s0, s1);
+      if (r > 1e29) {
+        if (cl.cuts.w > 0.0 || (k > 0u && k < CL_K - 1u)) { break; }
+        let far = cl_seek(o, d, k, s, select(s1, s0, k == 0u), vec2i(size) - 1);
+        if (far > 1e29) { break; }
+        s = clamp(far, s0, s1);
+      } else {
+        s = clamp(cl_param(q, r, o, d), s0, s1);
+      }
       h = cl_project(o + d * s);
     }
     let c = fetch(h, k, size);
