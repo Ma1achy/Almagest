@@ -55,7 +55,7 @@ The curve now follows the published fit of Eilers et al. 2019 within 5% from 6 t
 ### Clumps, companion, surroundings
 
 - **Clumps** follow §3.3: 94 above 10⁸ suns, 728 above 10⁷ and 5,677 above 10⁶ for the Milky Way scene. They are drawn from each octree node's address and the seed, as an extra system of the scene's one tree which the light march does not read. Clumps too small to lift a pixel by 5% return their mass to the smooth halo, and so do the faint skirts cut off by each clump's quad. The total is tested at six distances.
-- **Companion.** The Milky Way scene has the Large Magellanic Cloud at its real place, with its path integrated backwards. Other galaxies use their heaviest satellite. The trail is matter it lost plus matter of the halo drawn together behind it. It is hard to see in the mass view, as it should be; *Trail* shows it. **Its strength is about the middle of a wide range:** up to 1.5 times the smooth halo here, where simulations of the wake alone give about 1.2. The rest is the stripped matter, whose amount is my estimate.
+- **Companion.** The Milky Way scene has the Large Magellanic Cloud at its real place, with its path integrated backwards. Other galaxies use their heaviest satellite. The trail is matter it lost plus matter of the halo drawn together behind it. It is hard to see in the mass view, as it should be; *Trail* shows it. **Its strength is a guess inside a wide range:** up to 1.5 times the smooth halo here, where simulations of the wake alone give about 1.2. The rest is the stripped matter, whose amount is my estimate.
 - **Mergers.** The two haloes follow the renderer's own two nuclei. Hot gas lags by a fixed share of the gap (hand-set). It is drawn in amber and is not dark matter.
 - **Collision.** Clusters of 7.1 and 1.15 × 10¹⁴ suns, 0.72 Mpc apart after passing through. Dark matter feels gravity only; the gas also feels drag. The drag strength is hand-set.
 - **Threads and web.** Within 2.3 Mpc, threads join the galaxies the sky pass already draws. Beyond that, matter is moved off an even grid by first-order gravity (the Zel'dovich flow), and each cell stays one soft body, squeezed into sheets, threads and knots. Haloes sit in the most squeezed cells. The box holds the cosmic mean to 1%. With the web scale chosen, the sky pass also draws the nearest of those galaxies.
@@ -120,6 +120,7 @@ Avoided: automatic stretch, rainbow, hard rims, bloom, strands inside a galaxy.
 
 ### Left for the next pass
 
+- A picture taken in the first moments after loading shows a bare disc, until the renderer has built its gas and dust. The capture tool waits for that.
 - The renderer's *looks* (Signature, Night and so on) drew a half-size ghost in the top left of the light layer on the software adapter, with no dark matter drawn. The fault is outside this work and untouched. The Dark matter entry uses the plain Ideal camera with a fixed exposure instead. Check it on a real graphics card.
 - Nothing here was run on a real graphics card: no timings, and no check in Safari or Firefox.
 - Let the lens code read these terms, so that one list also bends light.
