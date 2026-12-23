@@ -12,14 +12,18 @@ export const recordOf = (m: Member, t: Moment): Galaxy =>
 const LNB = BAND_NAMES.map(b => Math.log(BANDS[b]));
 /** AB zero of the r-band Sun. */
 export const SUN = 4.65;
-/** Mean loss to hydrogen on the way at an observed wavelength (um): Lyman alpha to delta lines, Madau 1995 (from memory). */
-export function hydrogen(um: number, z: number) {
+/** Mean share that hydrogen lets through between a galaxy at z and a camera at zCam, for a wavelength (um) at the camera:
+ *  Lyman alpha to delta lines, Madau 1995 (from memory). Beside the galaxy nothing is lost. */
+export function hydrogen(um: number, z: number, zCam = 0) {
   let tau = 0;
-  for (const [line, a] of [[0.1216, 0.0036], [0.1026, 0.0017], [0.0973, 0.0012], [0.095, 0.00093]] as const) { const x = um / line; if (x < 1 + z && x > 1) tau += a * x ** 3.46; }
-  // past the last line hardly anything is left
-  if (um / 0.0912 < 1 + z) tau += 0.25 * (um / 0.0912) ** 3 * ((1 + z) ** 0.46 - (um / 0.0912) ** 0.46) + 3;
-  return Math.exp(-tau);
+  const at = um * (1 + zCam);
+  for (const [line, a] of LINES) { const x = at / line; if (x < 1 + z && x > 1 + zCam) tau += a * x ** 3.46; }
+  // past the last line hardly anything is left over a long way
+  const x = at / 0.0912, near = Math.max(1 + zCam, x);
+  if (x < 1 + z) tau += 0.25 * x ** 3 * Math.max(0, (1 + z) ** 0.46 - near ** 0.46) + 3 * Math.min(1, (z - near + 1) / 0.3);
+  return tau ? Math.exp(-tau) : 1;
 }
+const LINES = [[0.1216, 0.0036], [0.1026, 0.0017], [0.0973, 0.0012], [0.095, 0.00093]] as const;
 /** Light at a rest wavelength (um) from the eight bands: straight in log against log. Units of the record. */
 export function lightAt(light: ArrayLike<number>, at: number, um: number) {
   const x = Math.log(um);
@@ -32,7 +36,7 @@ export function lightAt(light: ArrayLike<number>, at: number, um: number) {
 }
 /** Observed r magnitude. `ratio` = scale factor there over that of the camera (at most 1); d: luminosity distance, Mpc. */
 export function magnitudeOf(light: ArrayLike<number>, at: number, ratio: number, d: number, z: number) {
-  return SUN - 2.5 * Math.log10(lightAt(light, at, 0.6166 * ratio) / ratio * hydrogen(0.6166, z)) + 5 * Math.log10(d) + 25;
+  return SUN - 2.5 * Math.log10(lightAt(light, at, 0.6166 * ratio) / ratio * hydrogen(0.6166, z, ratio * (1 + z) - 1)) + 5 * Math.log10(d) + 25;
 }
 
 const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'irregular', 'clumpy', 'compact', 'merger', 'disc'] as const;

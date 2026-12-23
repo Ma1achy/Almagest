@@ -6,7 +6,7 @@ import { chiAt, ETA_NOW, etaOf } from '../../../src/universe/cosmology';
 import type { Address, Clock, Place, Vec3 } from '../../../src/universe/interface';
 
 const START: Place = { cell: [96, 224, 96], offset: [0, 0, 0] };
-export interface Scene { name: string; what: string; at: Address | null; /** Camera: place, where it looks, up. */ camera: { place: Place; look: Vec3; up: Vec3 }; fov: number; clock: Clock; numbers: Record<string, number | string> }
+export interface Scene { name: string; what: string; at: Address | null; /** Camera: place, where it looks, up. */ camera: { place: Place; look: Vec3; up: Vec3 }; fov: number; clock: Clock; numbers: Record<string, number | string>; /** Where the galaxy itself lies. */ homePlace?: Place }
 const s: Sky = openCatalogue({ hostRoom: 300e6, fieldRoom: 250e6 }), len = (v: Vec3) => Math.hypot(...v), unit = (v: Vec3) => v.map(x => x / len(v)) as Vec3, sub = (a: Vec3, b: Vec3) => a.map((x, i) => x - b[i]!) as Vec3, add = (a: Vec3, b: Vec3, k = 1) => a.map((x, i) => x + k * b[i]!) as Vec3;
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const across = (v: Vec3) => unit(cross(v, Math.abs(v[2]) < 0.8 ? [0, 0, 1] : [1, 0, 0]));
@@ -19,8 +19,8 @@ const facts = (g: ReturnType<typeof big>) => ({ kind: g.r.galaxy.kind, logStars:
 const makers: Record<string, () => Scene | null> = {
   group() {
     // two large spirals, each in its own halo, about 780 kpc apart, and nothing as large near them
-    for (const at of s.search({ kinds: ['spiral', 'barred spiral'], logStars: [10.5, 11.1], logHost: [11.9, 12.6], satellite: false, reach: 140 }, START, 400)) {
-      const a = big(at), near = around(a.x, 2.2, 2e10).filter(g => len(sub(g.x, a.x)) > 1e-4), b = near[0];
+    for (const at of s.search({ kinds: ['spiral', 'barred spiral'], logStars: [10.5, 11.1], logHost: [11.9, 12.6], satellite: false, reach: 260 }, START, 2500)) {
+      const a = big(at), near = around(a.x, 1.8, 2e10).filter(g => len(sub(g.x, a.x)) > 1e-4), b = near[0];
       if (near.length !== 1 || !b) continue;
       const d = len(sub(b.x, a.x));
       if (d < 0.65 || d > 0.9 || !b.r.galaxy.kind.includes('spiral')) continue;
@@ -40,12 +40,12 @@ const makers: Record<string, () => Scene | null> = {
     return scene('cluster', 'Among the members of a rich cluster, its giant ahead', at, add(a.x, unit([1, 0.5, -0.4]), 0.7), a.x, 60, { ...facts(a), logHost: +Math.log10(a.r.galaxy.host).toFixed(2), largeWithin2Mpc: n.length, early: +(n.filter(g => ['elliptical', 'lenticular'].includes(g.r.galaxy.kind)).length / n.length).toFixed(2) });
   },
   'compact-group'() {
-    for (const at of s.search({ logHost: [12.8, 13.7], satellite: false, reach: 300 }, START, 900)) {
-      const a = big(at), near = around(a.x, 0.13, 1.2e10, 1e11);
+    for (const at of s.search({ logHost: [12.9, 13.8], satellite: false, reach: 400 }, START, 3000)) {
+      const a = big(at), near = around(a.x, 0.15, 1e10, 8e10);
       if (near.length < 4) continue;
-      const wide = around(a.x, 0.4, 1.2e10, 1e11).length;
-      if (wide > near.length + 1) continue;
-      return scene('compact-group', 'Four or more large galaxies within some 100 kpc of each other', at, add(a.x, unit([0.4, 1, 0.5]), 0.3), a.x, 50, { ...facts(a), large: near.length, furthestKpc: Math.round(1000 * Math.max(...near.map(g => len(sub(g.x, a.x))))) });
+      const wide = around(a.x, 0.4, 1e10, 8e10).length;
+      if (wide > near.length + 2) continue;
+      return scene('compact-group', 'Four or more large galaxies within some 150 kpc of the middle one', at, add(a.x, unit([0.4, 1, 0.5]), 0.3), a.x, 50, { ...facts(a), large: near.length, furthestKpc: Math.round(1000 * Math.max(...near.map(g => len(sub(g.x, a.x))))) });
     }
     return null;
   },
@@ -88,5 +88,6 @@ function early(name: string, z: number, logStars: [number, number]): Scene | nul
 function empty(name: string, z: number, what: string): Scene { const x = add(home, OUT, chiAt(z)); return scene(name, what, null, x, add(x, OUT), 60, { z }, stopped); }
 
 const name = process.argv[2]!, t = performance.now(), made = makers[name]!();
+if (made?.at) made.homePlace = s.recordNow(made.at, made.clock.s ? ETA_NOW - len(sub(mpcOf(made.camera.place), home)) : ETA_NOW).place;
 if (made) writeFileSync(process.argv[3]!, JSON.stringify(made));
 console.log(name, made ? JSON.stringify(made.numbers) : 'NONE', ((performance.now() - t) / 1000).toFixed(0) + 's', 'tiles', s.web.made);

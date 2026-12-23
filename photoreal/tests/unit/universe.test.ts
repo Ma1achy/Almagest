@@ -7,6 +7,8 @@ import { sample } from '../../src/universe/field';
 import { ENTRY_BYTES, type Address, type Cone, type FarEntries, type Place, type Vec3 } from '../../src/universe/interface';
 import { clear, floats, noise, room } from '../../src/universe/kernels';
 import { orbit, family, momentAt, T_NOW } from '../../src/universe/members';
+import { hydrogen } from '../../src/universe/light';
+import scenes from '../../src/universe/scenes.json';
 import { hashCell, oneNoise } from '../../src/universe/noise';
 import { Pool, type Post } from '../../src/universe/pool';
 import { serve } from '../../src/universe/worker';
@@ -143,6 +145,20 @@ describe('nothing is missed, lost or suddenly there', () => {
     // the mean table works out 40 epochs: only the first is needed here
     small.sampleAt = () => s;
     for (const f of [1e3, 1e4, 1e5]) expect(await sum(f)).toBeCloseTo(1, 3);
+  });
+}, 60000);
+
+describe('light on its way', () => {
+  it('loses to hydrogen only what lies between galaxy and camera', () => {
+    expect(hydrogen(0.6166, 8)).toBeLessThan(1e-3); expect(hydrogen(0.6166, 8, 8)).toBe(1); expect(hydrogen(0.6166, 2)).toBe(1);
+    // in between it only falls with the way
+    let last = 1;
+    for (let c = 7.9; c > 0; c -= 0.4) { const h = hydrogen(0.6166, 8, c); expect(h).toBeLessThanOrEqual(last * 1.0001 + 0.2); last = h; }
+  });
+  it('keeps its named scenes: each galaxy is still there', () => {
+    const group = scenes.find(s => s.name === 'group')!, r = new Sky().recordNow(group.at as Address, co.ETA_NOW);
+    expect(r.galaxy.kind).toBe(group.numbers.kind); expect(Math.log10(r.galaxy.stars)).toBeCloseTo(group.numbers.logStars as number, 1);
+    expect(scenes.map(s => s.name)).toEqual(expect.arrayContaining(['cluster', 'compact-group', 'merger', 'wall', 'void', 'z2', 'z8', 'dark-ages', 'first-light', 'path']));
   });
 }, 60000);
 

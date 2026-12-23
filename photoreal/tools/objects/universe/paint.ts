@@ -18,7 +18,7 @@ const planck = (u: number) => u ** -5 / (Math.exp(14388 / (u * 5800)) - 1), WHIT
 export function colourOf(light: ArrayLike<number>, q: number, z = 0): Vec3 {
   const out: Vec3 = [0, 0, 0];
   // bands hold light per unit of frequency; the eye wants it per unit of wavelength
-  WAVES.forEach((u, i) => { const f = lightAt(light, 0, u * q) * (0.6166 / u) ** 2 * hydrogen(u, z); for (let c = 0; c < 3; c++) out[c]! += f * EYE[i]![c]! / WHITE[c]! / WAVES.length; });
+  WAVES.forEach((u, i) => { const f = lightAt(light, 0, u * q) * (0.6166 / u) ** 2 * hydrogen(u, z, q * (1 + z) - 1); for (let c = 0; c < 3; c++) out[c]! += f * EYE[i]![c]! / WHITE[c]! / WAVES.length; });
   return out;
 }
 
