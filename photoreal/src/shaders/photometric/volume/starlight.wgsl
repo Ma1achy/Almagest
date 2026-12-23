@@ -143,7 +143,10 @@ fn toward_eye(@builtin(global_invocation_id) id: vec3u) {
   let rows = vt_gas_row(u, 0u);
   let turns = (atan2(pl.y, pl.x) - rows.w) / 6.283185307;
   let layer = bitcast<vec4u>(vt_tables[vt_sys_row + VT_SYS_COMP + 4u]).x;
-  let z0 = vt_gas_sample(2u * layer + 1u, u, turns - floor(turns), 1.0).x;
+  let aux = vt_gas_sample(2u * layer + 1u, u, turns - floor(turns), 1.0);
+  let z0 = aux.x;
+  // The layer's mean depth face-on, for the shade of its strands (dv_step_light).
+  let deep_v = dot(vt_gas_sample(2u * layer, u, turns - floor(turns), 1.0), vec4f(1.0)) + aux.w;
   let dz = pl.z - z0;
   let at = sf_table_uvw(pl.xy, rows.w, sf_height(dz, SF_HEIGHTS * rows.x));
   let deep = f32(SF_LAYERS * max(vt_frame.epoch.z, 1u));
@@ -186,5 +189,5 @@ fn toward_eye(@builtin(global_invocation_id) id: vec3u) {
     let absorbed = (s[0].w * sb.total.x - red) * per;
     j += dust_ir_emit3(sys, ir.y * absorbed, absorbed, ir.z);
   }
-  textureStore(out_eye, id, vec4f(j * fr.w * sfe_flatten(pl), 0.0));
+  textureStore(out_eye, id, vec4f(j * fr.w * sfe_flatten(pl), 0.053 * pow(max(deep_v, 0.0), 0.75)));
 }

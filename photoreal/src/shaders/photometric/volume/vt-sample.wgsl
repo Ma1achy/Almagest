@@ -654,7 +654,9 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
 const VT_CALM: f32 = 0.81;
 // The noise for H2 outside clouds, cold HI, warm HI and lifted gas.
 // phi: vt_dust_field's pair.
-fn vt_phase_phi(phi: vec2f, calm: f32) -> vec4f { return vec4f(phi.x, phi.x, mix(phi.x, phi.y, calm), phi.x); }
+// The noise of the last sample's disc dust, for the shade it lies in (dv_step_light).
+var<private> vt_strand: f32 = 1.0;
+fn vt_phase_phi(phi: vec2f, calm: f32) -> vec4f { vt_strand = phi.x; return vec4f(phi.x, phi.x, mix(phi.x, phi.y, calm), phi.x); }
 
 // Share of the density noise the march's samplers keep (1 all, 0 its mean).
 var<private> vt_noise: f32 = 1.0;

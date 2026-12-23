@@ -31,6 +31,7 @@ fn l_mul(a: Light, b: Light) -> Light { return ${light(i => `a[${i}] * b[${i}]`)
     `fn l_each(a: vec3f) -> Light { return ${light(() => 'a')}; }
 // The layers' tables are stacked in depth. sfe_uvw keeps half a texel off the faces.
 fn l_table(uvw: vec3f) -> Light {
+  m_deep = textureSampleLevel(t_eye_light, s_lv, vec3f(uvw.xy, uvw.z / ${n}.0), 0.0).w;
   return ${light(i => `textureSampleLevel(t_eye_light, s_lv, vec3f(uvw.xy, (uvw.z + ${i}.0) / ${n}.0), 0.0).xyz`)};
 }
 // The filter layers' infrared tables are blocks 2 on; the display, the last layer here, is block 1.

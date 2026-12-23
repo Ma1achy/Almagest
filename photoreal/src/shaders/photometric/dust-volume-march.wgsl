@@ -95,6 +95,17 @@ fn dv_dust_light(t: f32) -> Light {
   return sum * (1.0 / max(total, 1e-30));
 }
 
+// The same for a marched step's dust. The table is the light in evenly spread dust; a strand lies in its own shade
+// and the gaps between strands are lit from all round, the more the deeper the layer: (density / mean)^-e,
+// e = .053 (k tau_V)^.75 with tau_V the layer's mean depth face-on. A fit within a tenth (rms) to a Monte Carlo of this
+// noise in slabs of depth 1, 2.5 and 5 in B and R (DESIGN 13). Closed columns have no strands.
+var<private> m_deep: f32;        // .053 tau_V^.75
+var<private> m_shade: vec3f;     // k^.75
+fn dv_step_light(t: f32) -> Light {
+  let j = dv_dust_light(t);
+  return l_mul(j, l_attn(l_each(m_shade), log(max(vt_strand, 0.05)) * m_deep, 60.0));
+}
+
 // Light of the last closed-form column (vt_col). Its dust is lit where it lies: a step
 // is far longer than the sheet is thick, so any other point of it is lit differently.
 // The gas shines too, as in the marched steps: a step's method must not show.
@@ -136,6 +147,7 @@ fn m_enter(sys: u32) {
   if (sys == m_sys) { return; }
   m_sys = sys;
   m_ext = vt_band(sys, 0u).xyz;
+  m_shade = pow(m_ext, vec3f(0.75));
   gas_hii = l_peak(32u * sys);
   gas_dig = l_peak(32u * sys + 3u);
   gas_hi = l_each(vt_band(sys, 4u).yzw);
@@ -147,7 +159,7 @@ fn l_ext_most() -> Light { return l_each(vt_tables[3].xyz); }
 
 // #light-layers begin
 fn l_each(a: vec3f) -> Light { return a; } // the same in every layer
-fn l_table(uvw: vec3f) -> Light { return textureSampleLevel(t_eye_light, s_lv, uvw, 0.0).xyz; }
+fn l_table(uvw: vec3f) -> Light { let t = textureSampleLevel(t_eye_light, s_lv, uvw, 0.0); m_deep = t.w; return t.xyz; }
 fn l_cluster(tag: u32) -> Light { return cluster_sed[2u * tag].xyz; }
 fn l_dust_ir(p_abs: f32, power: f32, q_pah: f32) -> Light { return dust_ir_emit3(m_sys, p_abs, power, q_pah); }
 // Componentwise operations.
@@ -725,7 +737,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           }
           held = select(held + 1u, 0u, held + 1u == KS_STAR_STEPS);
           if (stars_on) { stars = j_star; add = (stars + dv_gas_light(ms.neb)) * step_w + m_glow(&mhits, t + dt); }
-          if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_dust_light(tm) * (kd * step_w); }
+          if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_step_light(tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
             var detail = 1.0;
             if (DV_SEGMENTED) { detail = 1.0 - min(1.0, dv_lum(l_show(stars)) * step_w / max(dv_lum(l_show(add)), 1e-30)); }
@@ -2015,7 +2027,7 @@ fn ks_dense1(
           gas = ks_gas_share(j_gas, star.j);
           add = starlight + j_gas * step_w;
         }
-        if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_dust_light(tm) * (kd * step_w); }
+        if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_step_light(tm) * (kd * step_w); }
         if (kd > 0.0 || g.stars_on) {
           ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
           if (g.k_term * m_tau > g.term_tau) { break; }
@@ -2128,7 +2140,7 @@ fn ks_denseN(
         gas = ks_gas_share(j_gas, star.j);
         add = starlight + j_gas * step_w;
       }
-      if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_dust_light(tm) * (kd * step_w); }
+      if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_step_light(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {
         ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
         if (g.k_term * m_tau > g.term_tau) { break; }
@@ -2250,7 +2262,7 @@ fn ks_prim(
         gas = ks_gas_share(j_gas, star.j);
         add = starlight + j_gas * step_w + m_glow(&mhits, t + dt);
       }
-      if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_dust_light(tm) * (kd * step_w); }
+      if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_step_light(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {
         ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
         if (g.k_term * m_tau > g.term_tau) { break; }

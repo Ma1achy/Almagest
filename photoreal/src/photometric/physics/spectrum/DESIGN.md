@@ -614,6 +614,33 @@ One spectrum per age group is shared by all galaxies of a scene. Dust glow does
 not heat dust, there is no floor from the microwave background, and the dust
 spectrum depends on the absorbed power but not on its colour.
 
+### Strands in their own shade
+
+The table holds the light in evenly spread dust. Real dust lies in strands: their insides are darker than the
+mean, the gaps brighter. A Monte Carlo of the noise in slabs (depth 1, 2.5 and 5 at V face-on; B and R; stars 100 and
+300 pc high) gives the light where the dust is, over the table's, by density over the mean:
+
+| depth, band | <.3 | .3-1 | 1-3 | 3-10 | 10-30 | >30 |
+|---|---|---|---|---|---|---|
+| 1, B | 1.12 | 1.05 | .98 | .92 | .85 | .74 |
+| 2.5, B | 1.33 | 1.17 | 1.02 | .89 | .73 | .53 |
+| 5, B | 1.73 | 1.42 | 1.14 | .90 | .62 | .38 |
+| 2.5, R | 1.17 | 1.08 | .99 | .91 | .81 | .67 |
+
+`dv_step_light` uses (density / mean)^-e, e = .053 (k tau_V)^.75: within 10 % rms, 27 % at worst. The total scattered
+light was right within some 3 % without it; lanes over clear at depth 2.5 were .72 in g against .65. With true
+scattering angles kept the reference is the same. The fit is for the first noise form (one sum a band); another
+form needs its own. The mean of the law is a little under 1 over a resolved strand field: up to a tenth of the
+scattered light at depth 2.5 in B.
+
+### The dust's red glow
+
+Dust turns part of the ultraviolet and blue light it absorbs into a band at 0.644 um (`RED_GLOW`, spectra.ts). Its
+power is summed over the same spectra as the heat, one more layer of the table, and leaves the infrared. Yield 7 % of the
+photons: 10 +- 3 % (Gordon+1998, astro-ph/9712032, Pioneer at high latitude), 7 and 2 % from Chellew+2022 (2201.01378,
+south and north). That is about 1.8 % of the absorbed power. The Pioneer check is therefore not independent of it. The dust
+close round compact H II regions, drawn apart, does not glow yet.
+
 ## 14. The gas disc between 0.35 and 10 kpc
 
 Seen from outside, the dust was four wire-thin even arms on a disc of small
