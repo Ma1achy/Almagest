@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { defaultCamera, type CameraState } from '../../src/rosse-core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
-import { BALL_FLOATS, bodyFrame, lightAtPoint, starsFrom, type BodyFrame } from '../../src/photometric/body/frame';
+import { BALL_FLOATS, bodyFrame, lightAtPoint, starsFrom, type Bands, type BodyFrame } from '../../src/photometric/body/frame';
 import { AU_M, limbDarkening, radiance, twoSuns, type BodyScene } from '../../src/photometric/body/scene';
 import type { V3 } from '../../src/photometric/body/light';
 import { distant, place, poses, sphere } from '../body/poses';
 
-const bands = { um: [0.63, 0.53, 0.45] as V3, z: 0 };
+const of = (...um: number[]): Bands => ({ channels: um.map(x => [[x, 1]]), z: 0 });
+const bands = of(0.63, 0.53, 0.45);
 const camera = (patch: Partial<CameraState>) => Object.assign(defaultCamera(3024, 1890), patch) as CameraState;
 const view = (s: BodyScene, name = 'near') => bodyFrame(s, camera(poses(twoSuns(), K)[name]!), K, bands);
 const only = (s: BodyScene, ...gone: string[]): BodyScene => ({ ...s, spheres: s.spheres.filter(x => !gone.includes(x.id)) });
@@ -45,11 +46,16 @@ describe('a star system in a frame', () => {
     const two = view({ ...s, spheres: [twin('p'), twin('q'), sphere(s, 'world')] }), one = view(only(s, 'sun b', 'moon'));
     for (let i = 0; i < 3; i++) expect((two.sources[i]! + two.sources[8 + i]!) / one.sources[i]!).toBeCloseTo(1, 6);
   });
+  it('adds the bands a channel mixes', () => {
+    const c = camera(poses(s, K).near!), one = bodyFrame(s, c, K, of(10, 5, 2)), other = bodyFrame(s, c, K, of(20, 8, 3));
+    const mix = bodyFrame(s, c, K, { channels: [[[10, 0.5], [20, 0.25]], [[5, 1]], [[2, 1]]], z: 0 }), o = row(mix, 'world') * BALL_FLOATS + 12;
+    expect(mix.balls[o]! / (0.5 * one.balls[o]! + 0.25 * other.balls[o]!)).toBeCloseTo(1, 5);
+  });
   it('ranks its suns in the bands in use', () => {
-    const lead = (um: V3, small: number) => {
+    const lead = (um: number[], small: number) => {
       const t = twoSuns();
       sphere(t, 'sun a').radiusM *= small;
-      const g = bodyFrame(t, camera(poses(t, K).near!), K, { um, z: 0 });
+      const g = bodyFrame(t, camera(poses(t, K).near!), K, of(...um));
       return g.order[g.sourceRow[0]!]!.id;
     };
     expect(lead([0.63, 0.53, 0.45], 0.7)).toBe('sun a');

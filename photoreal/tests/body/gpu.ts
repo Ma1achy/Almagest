@@ -10,7 +10,7 @@ import { poses } from './poses';
 /** Every sphere from everywhere, and closely where a source rises or a cover meets it. */
 function points(scene: BodyScene, um: V3) {
   const cam = Object.assign(defaultCamera(1512, 945), poses(twoSuns(), MILKY_WAY_KPC_PER_UNIT).near);
-  const f = bodyFrame(scene, cam, MILKY_WAY_KPC_PER_UNIT, { um, z: 0 }), at: { row: number; n: V3; k: number }[] = [];
+  const f = bodyFrame(scene, cam, MILKY_WAY_KPC_PER_UNIT, { channels: um.map(x => [[x, 1]]), z: 0 }), at: { row: number; n: V3; k: number }[] = [];
   let state = 7;
   const random = () => (state = state * 48271 % 2147483647) / 2147483647;
   const unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };

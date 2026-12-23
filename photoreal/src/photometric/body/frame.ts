@@ -8,7 +8,8 @@ import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen, type Lit, type SourceSe
 export const BALL_FLOATS = 20, SOURCE_FLOATS = 8;
 const each = (f: (i: number) => number): V3 => [f(0), f(1), f(2)];
 
-export interface Bands { um: V3; z: number }
+/** Per channel, the observed wavelengths (um) it adds up and their weights (spectra.ts channelBands). */
+export interface Bands { channels: [um: number, weight: number][][]; z: number }
 export interface BodyFrame {
   /** Spheres from the nearest outward, as drawn; `pairs` and `cover` count by this order. */
   order: Sphere[];
@@ -43,8 +44,9 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, kpcPerUnit: num
   }).sort((a, b) => a.power - b.power || (a.sphere.id < b.sphere.id ? -1 : 1));
   const order = seen.map(s => s.sphere), n = order.length;
   if (n > 32) throw new RangeError('A star system holds at most 32 spheres');
-  const light = (s: Sphere) => each(c => radiance(s.temperatureK, bands.um[c]!, bands.z));
-  const limb = (s: Sphere) => each(c => limbDarkening(s.temperatureK, bands.um[c]!, bands.z));
+  const light = (s: Sphere) => each(c => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(s.temperatureK, um, bands.z), 0));
+  const limb = (s: Sphere) => each(c => bands.channels[c]!.reduce((a, [um, w]) =>
+    a + w * radiance(s.temperatureK, um, bands.z) * limbDarkening(s.temperatureK, um, bands.z), 0) / Math.max(light(s)[c]!, 1e-30));
 
   const balls = new Float32Array(n * BALL_FLOATS), id = new Uint32Array(balls.buffer);
   seen.forEach(({ sphere, rel, dist, power }, i) => {

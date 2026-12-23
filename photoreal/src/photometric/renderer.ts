@@ -134,6 +134,7 @@ import {
   SURVEY_PRESETS,
   resolveBandWavelengthsUm,
   bandRedshift,
+  channelBands,
 } from './spectra';
 import {
   CameraStarfieldRefiner, HELD_CELLS, starInputs,
@@ -1707,7 +1708,7 @@ export class RenderResources {
       this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0);
     f32[67] = Math.min(2, Math.hypot(.5, guiding));
     this.body.write(effCamera, scale, nearClip, grid.solidAngleArcsec2,
-      { um: resolveBandWavelengthsUm({ ...obs, presentMode: 2 }), z: bandRedshift(obs) });
+      { channels: channelBands(obs), z: bandRedshift(obs) });
     f32.set(this.body.cfg, 76);
     // The march counts depth from the camera's numeric origin.
     this.body.at[2]! -= shift;
