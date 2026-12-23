@@ -188,13 +188,13 @@ fn response(q: Row, angle: f32, j: u32) -> vec4f {
   let patchy = exp(LANE_SIGMA * field.y - .5 * pow(LANE_SIGMA * field.z, 2.));
   // Feathers: crossings of this ring as azimuth, gain, 1 / width. Twin: feathers.ts featherSum.
   var feather = 0.;
-  for (var i = u32(q.fleece.y); i < u32(q.spurs.x); i += 3u) {
+  for (var i = u32(q.fleece.y); i < min(u32(q.spurs.x), arrayLength(&data)); i += 3u) {
     let x = wrap(arm - data[i]) * data[i+2u];
     if (x * x < 20.) { feather += data[i+1u] * exp(-.5 * x * x); }
   }
   hole[j] = vec2f(field.z, holes(q, angle, 1. + q.spiral.z * (1.5 * born - .5), field.z * q.spurs.y) * complexes(q, angle, field.z * q.spurs.y) * (1. + feather * patchy));
   var fl = 0.;
-  for (var i = u32(q.fleece.x); i < u32(q.fleece.y); i += 6u) {
+  for (var i = u32(q.fleece.x); i < min(u32(q.fleece.y), arrayLength(&data)); i += 6u) {
     let d = wrap(angle - data[i]);
     let a = d / data[i+1u];
     if (abs(a) <= 2.6) {

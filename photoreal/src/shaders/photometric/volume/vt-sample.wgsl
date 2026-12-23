@@ -623,7 +623,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
         continue;
       }
       let at = max(ts, ray.t0);
-      if (at < s.t0 || at >= s.t1 || (*hits).n >= 16u) { continue; }
+      if (at < s.t0 || at >= s.t1) { continue; }
       let mean = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * vt_cloud_ahead((ray.t0 - ts) * sqrt(vv));
       if (mean < VT_CLOUD_LEAST) { continue; }
       let pl = ol + at * dl;
@@ -632,14 +632,23 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
       let fine = max(fp, 0.02 * s_big);
       let coarse = max(fine, min(2.0 * s_big, q.params.y));
       let col = mean * vt_cloud_detail(pl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse), mean);
+      var hydrogen = 0.0;
+      if (q.params.z > 0.0 && vt_tables[1].y > 0.0) { hydrogen = col * q.params.z * vt_hi_gain(pl).x; }
+      if ((*hits).n >= 16u) {
+        // A full list: the nearest screen takes this cloud's gas too, so none is lost. Between two neighbours the order holds.
+        var near = 0u;
+        for (var h = 1u; h < 16u; h++) { if (abs((*hits).hit[h].t - at) < abs((*hits).hit[near].t - at)) { near = h; } }
+        let had = (*hits).hit[near];
+        let sum = had.val + col;
+        (*hits).hit[near] = VtMarchHit(mix(had.t, at, col / max(sum, 1e-30)), sum, had.hi + hydrogen);
+        continue;
+      }
       var j = (*hits).n;
       while (j > 0u) {
         if (!((*hits).hit[j - 1u].t > at)) { break; }
         (*hits).hit[j] = (*hits).hit[j - 1u];
         j -= 1u;
       }
-      var hydrogen = 0.0;
-      if (q.params.z > 0.0 && vt_tables[1].y > 0.0) { hydrogen = col * q.params.z * vt_hi_gain(pl).x; }
       (*hits).hit[j] = VtMarchHit(at, col, hydrogen);
       (*hits).n += 1u;
     }
@@ -1090,8 +1099,17 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
         let coarse = max(fine, min(2.0 * s_big, q.params.y));
         detail = vt_cloud_detail(pl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse), mean);
       }
-      if ((*hits).n >= 16u) { break; }
       let col = mean * detail;
+      if ((*hits).n >= 16u) {   // as in vt_prims_march
+        var near = 16u;
+        for (var h = 0u; h < 16u; h++) {
+          if ((*hits).hit[h].kind == kind && (near == 16u || abs((*hits).hit[h].t - at) < abs((*hits).hit[min(near, 15u)].t - at))) { near = h; }
+        }
+        if (near == 16u || kind != VT_PRIM_CLOUD) { continue; }
+        let had = (*hits).hit[near];
+        (*hits).hit[near] = VtPrimHit(mix(had.t, at, col / max(had.tau_v + col, 1e-30)), had.tau_v + col, had.j_rec, kind, had.prim);
+        continue;
+      }
       var j = (*hits).n;
       while (j > 0u) {
         if (!((*hits).hit[j - 1u].t > at)) { break; }

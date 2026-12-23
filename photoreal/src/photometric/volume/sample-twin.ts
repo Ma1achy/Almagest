@@ -580,7 +580,8 @@ export class VtTwin {
         if (qq > 30 || at < s.t0 || at >= s.t1) continue;
         const mean = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * (.5 - VtTwin.gaussCdf((ray.t0 - ts) * Math.sqrt(vv), 1));
         if (cloud && mean < 1e-4) continue;  // VT_CLOUD_LEAST
-        if (hits.length >= 16) break;
+        const full = hits.length >= 16;
+        if (full && !cloud) continue;
         const pl = ol.map((x, c) => x + at * dl[c]!) as V3;
         if (q.kind === VtPrimKind.CLUSTER) {
           const jRec = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * lw * lw;
@@ -591,7 +592,14 @@ export class VtTwin {
         const fp = (ray.fp0 + ray.fpRate * Math.max(at, 0)) * lw;
         const fine = Math.max(fp, 0.02 * sBig), coarse = Math.max(fine, Math.min(2 * sBig, q.params[1]));
         const detail = this.cloudDetail(pl, dl.map(x => x / Math.sqrt(vv)) as V3, q.centre[2]!, [fine, coarse], mean);
-        hits.push({ t: at, tauV: mean * detail, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
+        const col = mean * detail;
+        if (full) {   // the nearest cloud takes this one's gas too
+          let near: VtPrimHit | undefined;
+          for (const h of hits.sort((a, b) => a.t - b.t)) if (h.kind === VtPrimKind.CLOUD && (!near || Math.abs(h.t - at) < Math.abs(near.t - at))) near = h;
+          if (near) { near.t += (at - near.t) * col / Math.max(near.tauV + col, 1e-30); near.tauV += col; }
+          continue;
+        }
+        hits.push({ t: at, tauV: col, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
       }
     }
     return hits.sort((a, b) => a.t - b.t);
