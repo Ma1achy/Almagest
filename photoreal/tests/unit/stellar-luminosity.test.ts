@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { makeDefaultObs } from '../../src/session/defaults';
-import { compileBandLut, BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR } from '../../src/photometric/spectra';
+import { compileBandLut, BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_STAR, observedFluxScale } from '../../src/photometric/spectra';
 import { sampleStarPowerLawLf, fluctuationLuminosity, stellarGpuTable, unresolvedMoment } from '../../src/photometric/scene/stellar-luminosity';
 import { instrumentFor, bindCamera } from '../../src/rosse-core/camera-state';
 import { detectorUniforms } from '../../src/photometric/observe/detector';
@@ -70,14 +70,28 @@ it('keeps the evolved DECam continuum near independent solar E-MILES colours', (
   expect(Math.abs(rz - .612)).toBeLessThan(.04);
 });
 
+// The tables hold what each filter reads from the full FSPS spectra (5,994 wavelengths): sdss.r is 1 by definition. The
+// picture integrates the same spectra on 256 wavelengths, so that a filter can sit at any redshift: that costs up to 1 % in
+// r at some ages. Dividing the spectra by their own r on this grid hides it there and puts it in every other band instead
+// (rms against the full spectra: i .21 to .29 %, H .15 to .40 %, 2 um .25 to .57 %, far ultraviolet 1.6 to 1.8 %).
+it('reads broad bands within 1.5 % of the full-resolution integrals at every age and abundance', async () => {
+  const { default: sed } = await import('../../src/photometric/default_sed_v2.json');
+  const { REGISTERED_BANDS } = await import('../../src/photometric/generated/config');
+  for (const [id, worst, typical] of [['sdss.g', .015, .006], ['sdss.r', .01, .005], ['sdss.i', .01, .003], ['euclid.nisp.h', .01, .003], ['jwst.nircam.f200w', .01, .003]] as const) {
+    const weights = REGISTERED_BANDS.find(b => b.id === id)!.weights, off: number[] = [];
+    sed.bands[id].star_cont_by_z[0]!.forEach((row, z) => row.forEach((full, a) =>
+      off.push(weights.reduce((sum, [i, w]) => sum + w * sed.scrubber.star_cont[z]![a]![i]!, 0) / full - 1)));
+    expect(Math.max(...off.map(Math.abs)), id).toBeLessThan(worst);
+    expect(Math.sqrt(off.reduce((sum, x) => sum + x * x, 0) / off.length), id).toBeLessThan(typical);
+  }
+});
+
 it('keeps the SDSS r mass anchor across all ages and abundances after the MaStar join', () => {
   const { lut } = compileBandLut({
     ...makeDefaultObs(), presentMode: 2, redshiftZ: 0, bandIds: ['sdss.i', 'sdss.r', 'sdss.g'],
   });
-  const start = BAND_LUT_HEADER_VEC4S * 4 + 1;
-  for (let i = 0; i < BAND_LUT_N_STAR; i++) {
-    expect(lut[start + 4*i]! / lut[start]!).toBeCloseTo(1, 5);
-  }
+  const start = BAND_LUT_HEADER_VEC4S * 4 + 1, unit = observedFluxScale(makeDefaultObs().distanceMpc, 0);
+  for (let i = 0; i < BAND_LUT_N_STAR; i++) expect(Math.abs(lut[start + 4*i]! / unit - 1)).toBeLessThan(.01);
 });
 
 it('samples dwarfs through giant and OB tails continuously at fixed age', () => {
