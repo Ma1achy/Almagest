@@ -53,6 +53,7 @@ export function middleDepth(old: number, arms: number, tanPitch: number, kappaOv
  * groups where the galaxy's history left them (star-history.ts).
  */
 export function lightByAge(ctx: GalaxyStructureContext): LightByAge {
+  if (ctx.lightAges) return ctx.lightAges;
   const table = new Float64Array(4 * AGE_ROWS), gas = ctx.gas?.tables?.profiles, k = ctx.gas?.kpcPerUnit ?? 1;
   const { middle, old } = historyOf(ctx.params);
   for (let i = 0; i < AGE_ROWS; i++) {

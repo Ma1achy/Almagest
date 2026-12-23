@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { armDepth, spheroidFit, stellarPattern } from '../../src/photometric/stellar-volume';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
 import { SCENE_RD } from '../../src/photometric/physics/units';
@@ -38,6 +39,11 @@ it('shares unwrapped arm phases and gives the younger stars the longer disc and 
   expect(table[19]).toBe(0);
   expect(stellarPattern({ ...ctx, placedPopulations: true })[19]).toBe(1);
   expect(stellarPattern()[19]).toBe(1);
+});
+
+it('gives a context from the catalogue worker the same rows', () => {
+  const { structureCtx } = generateProceduralSplats({ ...findScenario('milky_way').params, nStellar: 800, nDustEmit: 64 });
+  expect(stellarPattern(structuredClone(structureCtx))).toEqual(stellarPattern(structureCtx));
 });
 
 it('packs halo scale, flattening and normalized profile after the arm rows', () => {

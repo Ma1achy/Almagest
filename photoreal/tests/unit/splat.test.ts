@@ -77,6 +77,7 @@ import {
   evaluateDynamicalMerger,
   isDynamicalMergerEnabled,
   MERGER_SFR_ENHANCEMENT_CAP,
+  SHEET_OUTER,
   MERGER_TIME_UNIT_MYR,
   type EvaluatedMergerState,
 } from '../../src/photometric/sim/merger-sim';
@@ -1134,13 +1135,13 @@ describe('Iteration 15 Physically Based Camera, Fourier-Optics Pupil PSF & 3D St
 });
 
 describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-progenitor flow maps', () => {
-  /** Every flow-lattice node: parent galaxy, distance from its own core (sim units), tidal stretch. */
+  /** Every flow-lattice node of the stellar disc (the rings past it follow the gas): parent galaxy, distance from its own core (sim units), tidal stretch. */
   const latticeNodes = (st: EvaluatedMergerState): { gal: 0 | 1; dCore: number; stretch: number }[] => {
     const out: { gal: 0 | 1; dCore: number; stretch: number }[] = [];
     for (const f of st.flows) {
       if (!f) continue;
       const G = st.gals[f.gal];
-      for (let ir = 0; ir < f.nR; ir++) {
+      for (let ir = 0; ir < f.nR - SHEET_OUTER; ir++) {
         for (let ip = 0; ip < f.nPhi; ip++) {
           const node = ir * f.nPhi + ip;
           const th = (2 * Math.PI * ip) / f.nPhi + f.refPhase[ir]!;

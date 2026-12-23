@@ -17,6 +17,7 @@ import { bolometricUvNirPerLr } from './spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
 import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
 import { vtPlace, type VtPlace } from './volume/placement';
+import { lightByAge } from './physics/stellar-ages';
 import {
   buildGalaxyStructureContext,
   type ClusterNebulaAnchor,
@@ -474,6 +475,8 @@ export function generateGalaxySplats(
     ctx.young = young?.rows;
     ctx.youngStars = young?.stars;
   }
+  // A context that comes back from a worker has lost its gas profiles' methods.
+  ctx.lightAges = lightByAge(ctx);
 
   if (early) {
     early(ctx, resolvedStarLum);

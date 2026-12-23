@@ -188,7 +188,7 @@ export interface MergerEvalOptions {
  * twice that edge, where the atomic gas has thinned to nothing. Half of it lies
  * past the edge, and a point past the last ring is moved as that ring is.
  */
-const SHEET_OUTER = 8;
+export const SHEET_OUTER = 8;
 const SHEET_OUTER_RATIO = 1.1;
 interface GalSheetMeta {
   gal: 0 | 1;
