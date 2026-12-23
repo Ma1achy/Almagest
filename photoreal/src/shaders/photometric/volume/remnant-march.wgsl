@@ -16,7 +16,7 @@ const VT_GLOW_BALMER: u32 = 0xFFFFFFFAu;
 // Map reads a side may take; the last ones stretch to the end of the side.
 const RM_KNOTS: u32 = 24u;
 // More places a long step may spend on finding where it crosses the front.
-const RM_CLOSE: u32 = 4u;
+const RM_CLOSE: u32 = 5u;
 // Within this share of the radius from the front the map is read smoothly and with its fine wrinkles.
 const RM_NEAR: f32 = 0.03;
 // Low ions ([O II], [N II], [O I], [S II]) over the H II regions' own: about 2.5 of H-alpha behind a cooling shock [A].
@@ -142,8 +142,12 @@ fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc
     var Q = B;
     var tp = t;
     var tq = u;
-    for (var i = 0u; i < RM_CLOSE && P.f * Q.f < 0.0 && (tq - tp) * scale > 3.0 * max(px, d); i++) {
-      let m = mix(tp, tq, clamp(P.f / (P.f - Q.f), 0.08, 0.92));
+    for (var i = 0u; i < RM_CLOSE && P.f * Q.f < 0.0 && (tq - tp) * scale > 3.0 * (max(px, d) + A.lag); i++) {
+      // Aim a little past the crossing, on the side of the farther end: both ends must come close, or the slope between
+      // them is not the front's own and light is lost.
+      let at = mix(tp, tq, P.f / (P.f - Q.f));
+      let off = select(-1.0, 1.0, tq - at > at - tp) * min(1.2 * (max(px, d) + A.lag) / scale, 0.3 * (tq - tp));
+      let m = clamp(at + off, mix(tp, tq, 0.05), mix(tp, tq, 0.95));
       let C = rm_knot(row, oc + m * dl, px);
       if (C.f * P.f > 0.0) { rm_piece(&o, P, C, (m - tp) * scale, 0.5 * (tp + m) - ta, px); P = C; tp = m; }
       else { rm_piece(&o, C, Q, (tq - m) * scale, 0.5 * (m + tq) - ta, px); Q = C; tq = m; }

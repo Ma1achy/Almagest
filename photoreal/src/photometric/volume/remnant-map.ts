@@ -6,7 +6,7 @@ type V3 = readonly [number, number, number];
 export interface ShellMap { levels: { n: number; data: Float64Array }[]; min: number; max: number }
 /** Within this share of the radius from the front the map is read smoothly. */
 export const SHELL_NEAR = 0.03;
-export const SHELL_KNOTS = 24, SHELL_CLOSE = 4;
+export const SHELL_KNOTS = 24, SHELL_CLOSE = 5;
 /** knots: places looked at; fetches: map reads (one far from the front, five near it, one or two at coarser levels). */
 export interface ShellSide { ha: number; o3: number; t: number; sd: number; knots: number; fetches: number }
 
@@ -125,8 +125,10 @@ export function walkShell(m: ShellMap, R: number, o: V3, v: V3, px: number, t0 =
       };
       // A long step through the front: close in on where it crosses before adding its light.
       let P = A, Q = B, p = t, q = u;
-      for (let i = 0; i < SHELL_CLOSE && P.f * Q.f < 0 && q - p > 3 * Math.max(px, d); i++, n++) {
-        const m = p + (q - p) * Math.min(0.92, Math.max(0.08, P.f / (P.f - Q.f))), C = at(m);
+      for (let i = 0; i < SHELL_CLOSE && P.f * Q.f < 0 && q - p > 3 * (Math.max(px, d) + A.lag); i++, n++) {
+        // Aim a little past the crossing on the side of the farther end, so that both ends come close.
+        const x = p + (q - p) * P.f / (P.f - Q.f), off = (q - x > x - p ? 1 : -1) * Math.min(1.2 * (Math.max(px, d) + A.lag), 0.3 * (q - p));
+        const m = Math.min(q - 0.05 * (q - p), Math.max(p + 0.05 * (q - p), x + off)), C = at(m);
         if (C.f * P.f > 0) { piece(P, C, p, m); P = C; p = m; } else { piece(C, Q, m, q); Q = C; q = m; }
       }
       piece(P, Q, p, q);
