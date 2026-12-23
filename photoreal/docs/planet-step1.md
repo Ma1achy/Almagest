@@ -82,7 +82,7 @@ edge nodes, 18 bytes a texel.
 
 - **The horizon table is for sky light and far shadow only.** Its steps (about 0.7 degrees) are wider than a sun. A sun cut by a ridge comes from a
   march over the pages (`land_edge`), tested with a ridge crossing the disc: the edge is within 0.07 of the sun's radius and the share within 0.043.
-- **The five substances are per page.** Neighbours that name different ones agree on their edge to 0.03 of a share (tested, also over cube edges).
+- **The five substances are per page.** Neighbours that name different ones agree on their edge to 0.01 of a share: the running sum over the whole list is rounded, not each share (tested, also over cube edges).
 - The class "finer" means loose stone only. Grass and snow go into the third state value, not into it.
 - Spectra are provisional numbers; dust beyond 2 um is a stand-in.
 - Bounced light is not there yet: `land_around()` returns zero, and shadows are black.

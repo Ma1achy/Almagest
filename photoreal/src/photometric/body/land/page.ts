@@ -46,7 +46,12 @@ export function makePage(w: World, face: number, level: number, i: number, j: nu
   const top = [...sum.keys()].sort((a, b) => sum[b]! - sum[a]! || a - b), left = top.slice(5), other = left.reduce((a, q) => a + sum[q]!, 0);
   page.names = top.slice(0, 5).sort((a, b) => a - b) as Page['names'];
   for (const q of left) page.rest[q] = other > 0 ? sum[q]! / other : 1 / left.length;
-  for (let k = 0; k < STORE * STORE; k++) page.names.forEach((q, c) => { const v = Math.round(255 * shares[k * K + q]!); if (c < 4) page.share[4 * k + c] = v; else page.state[4 * k + 3] = v; });
+  // The running sum of the whole list is rounded, not each share: pages that name different ones then store the same numbers, and the rest is right too.
+  const whole = new Uint8Array(K);
+  for (let k = 0; k < STORE * STORE; k++) {
+    for (let q = 0, run = 0, last = 0; q < K; q++) { run += shares[k * K + q]!; const now = Math.round(255 * Math.min(run, 1)); whole[q] = now - last; last = now; }
+    page.names.forEach((q, c) => { if (c < 4) page.share[4 * k + c] = whole[q]!; else page.state[4 * k + 3] = whole[q]!; });
+  }
   return page;
 }
 
