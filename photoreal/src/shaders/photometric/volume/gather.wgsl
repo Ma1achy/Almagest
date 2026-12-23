@@ -3,9 +3,8 @@
 // disc's gas is read at x: maps, layers and the noise's large eddies; small ones form where the gas is now (inner). Local units throughout. Overlapping clouds move the point one after
 // the other, by row, so a node's list has every cloud that a moved point can still meet (hii-gpu.ts pads them).
 const GK_MAX: u32 = 8u;
-// edge: 1 / R^2 of a clump, which ends at R (A |y|^2 / (1 + |y|^2 / R^2) above); 0: a cloud.
-// rank: what it moves over the distance, where the ray passes nearest (gk_effect).
-struct GkCloud { at: vec3f, pull: f32, reach: f32, row: u32, edge: f32, rank: f32 }
+// rank: what it moves over the distance, where the ray passes nearest.
+struct GkCloud { at: vec3f, pull: f32, reach: f32, row: u32, rank: f32 }
 var<private> gk_n: u32 = 0u;
 var<private> gk_at: array<GkCloud, 8>;
 // inner: the width that parts eddies which came with the gas from those made since: wavelengths above about the distance
@@ -26,12 +25,11 @@ fn gk_move(p0: vec3f, fp: f32) -> GkMoved {
     if (pull <= 0.0) { continue; }
     let y = sqrt(r2 + 0.02 * fp * fp) + 1e-12;
     let s = 1.0 - t;
-    let q = 1.0 / (1.0 + y * y * c.edge);
-    let dense = 1.0 + pull * q * (2.0 * s * s * q - 4.0 * t * s) / (3.0 * y);
-    o.p = c.at + d * pow(1.0 + pull * s * s * q / y, 0.33333333);
+    let dense = 1.0 + pull * (2.0 * s * s - 4.0 * t * s) / (3.0 * y);
+    o.p = c.at + d * pow(1.0 + pull * s * s / y, 0.33333333);
     o.dense *= dense;
     o.stretch *= pow(dense, 0.33333333);
-    let near = s * s * q / (GK_INNER * y);
+    let near = s * s / (GK_INNER * y);
     o.inner += near * near;
   }
   if (o.inner > 0.0) { o.inner = inverseSqrt(o.inner); }
@@ -53,18 +51,6 @@ fn gk_add(c: GkCloud) {
   gk_at[i] = c;
   gk_n = n + 1u;
 }
-// Adds a cloud (A, L, and how far another can move a point before it meets this one) if the span meets it.
-fn gk_meet(c: vec3f, g: vec3f, edge: f32, row: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32) {
-  let o = ol - c;
-  let near = o + clamp(-dot(o, dl) / max(dot(dl, dl), 1e-30), t0, t1) * dl;
-  let far = g.y + g.z;
-  let r2 = dot(near, near);
-  if (r2 < far * far) {
-    let y = max(sqrt(r2), 0.02 * g.y);
-    let s = max(1.0 - y * y / (g.y * g.y), 0.0);
-    gk_add(GkCloud(c, g.x, g.y, row, edge, g.x * s * s / (y * (1.0 + y * y * edge))));
-  }
-}
 // The clouds a span's gas is drawn from.
 fn gk_begin(s: VtSpan, ray: VtRay) {
   gk_n = 0u;
@@ -73,18 +59,25 @@ fn gk_begin(s: VtSpan, ray: VtRay) {
   let sys = s.sys[0];
   let ol = vt_to_local(sys, ray.o);
   let dl = vt_dir_to_local(sys, ray.d);
+  let dd = max(dot(dl, dl), 1e-30);
   for (var i = 0u; i < pr.y; i++) {
     let q = vt_prims_buf[pr.x + i];
     if ((q.kind_flags & 0xFFu) != VT_PRIM_HII) { continue; }
     let row = u32(q.params.x);
-    // The clump its cluster formed from, then its complex's cloud: a clump lies inside a cloud, so every clump goes first.
-    let clump = vt_tables[row + 12u];
-    let far = vt_tables[row + 13u];
-    if (far.x > 0.0) { gk_meet(q.centre + clump.xyz / q.params.y, vec3f(clump.w, far.xy) / q.params.y, (q.params.y / far.z) * (q.params.y / far.z), row, ol, dl, s.t0, s.t1); }
     let more = vt_tables[row + 5u];
     if (more.x > 0.0 || more.y <= 0.0) { continue; }
     let at = vt_tables[row + 4u];
-    gk_meet(q.centre + at.xyz / q.params.y, vec3f(at.w, more.yz) / q.params.y, 0.0, row + 0x1000000u, ol, dl, s.t0, s.t1);
+    let c = q.centre + at.xyz / q.params.y;
+    let o = ol - c;
+    let near = o + clamp(-dot(o, dl) / dd, s.t0, s.t1) * dl;
+    // more.z: how far another cloud can move a point before it meets this one.
+    let far = (more.y + more.z) / q.params.y;
+    if (dot(near, near) < far * far) {
+      let l = more.y / q.params.y;
+      let y = max(length(near), 0.02 * l);
+      let s = max(1.0 - y * y / (l * l), 0.0);
+      gk_add(GkCloud(c, at.w / q.params.y, l, row, at.w / q.params.y * s * s / y));
+    }
   }
 }
 // Longest step (local units) at p that still follows a cloud's rise toward its middle.

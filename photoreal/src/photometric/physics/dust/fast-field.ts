@@ -1,6 +1,6 @@
-// The scene's dust field without allocations: dust-field.wgsl gamer_sum / gamer_phi as the shader reads them, for whole pictures.
-import type { SceneDust } from '../../../src/photometric/physics/gas/birthplace';
-import { type Drawn, gamerBoth, GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_K, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_OFFSETS, GAMER_ROTATIONS, gamerDrive, gamerLut, gamerNoise, gamerSpectrum, GAMER_SQUEEZE, GAMER_WARP, LUT_N, LUT_ZMAX } from '../../../src/photometric/physics/dust/gamer';
+// The scene's dust field without allocations, four times as fast as dustField: dust-field.wgsl gamer_sum / gamer_phi as the shader reads them.
+import type { SceneDust } from '../gas/birthplace';
+import { type Drawn, gamerBoth, GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_K, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_OFFSETS, GAMER_ROTATIONS, gamerDrive, gamerLut, gamerNoise, gamerSpectrum, GAMER_SQUEEZE, GAMER_WARP, LUT_N, LUT_ZMAX } from './gamer';
 
 const resolve = (x: number) => { const t = Math.min(1, Math.max(0, (x - 0.25) / 0.25)); return 1 - t * t * (3 - 2 * t); };
 /** Per-band lag of the last pair() call. */

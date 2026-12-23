@@ -2,7 +2,6 @@
  * How a star-forming cloud gathers its gas. No mass is added: the scene's own gas, mean x dust field, is drawn together
  * round the birthplace. The gas now at y came from x along the same line,
  *   |x|^3 = |y|^3 + A |y|^2 (1 - |y|^2 / L^2)^2,        n'(y) = n(x) |dx/dy|,
- * (a clump inside a cloud: A |y|^2 / (1 + |y|^2 / R^2), so that it holds its own mass and ends at its radius R),
  * so every bit of gas keeps its mass, whatever the map holds there, and beyond L nothing moves. Near the birthplace
  * the gas inside r grows as r^2, one surface density at every size, the relation measured in clouds (Larson 1981). The
  * cloud's shape is the map's own: its strands and gaps, drawn in. The map draws lengths along the radius out against
@@ -34,10 +33,6 @@ export interface Gather {
   at: V3; pull: number; reach: number;
   /** The cloud: mass (Msun), radius (pc), column (Msun/pc^2); radius its gas came from (pc). */
   mass: number; radius: number; column: number; from: number;
-  /** Where it ends, pc (a clump's radius); none: it goes on as 1 / r to L (a cloud). */
-  edge?: number;
-  /** Middle of the gas it was made from (scene units). */
-  middle?: V3;
   /** Farthest another cloud may move a point before it meets this one, pc. */
   pad?: number;
 }
@@ -45,10 +40,10 @@ export interface Gather {
 const LEFT = 0.3;
 
 /** Radius the gas now at r came from, and how much denser it is than there. */
-export function gathered(g: { pull: number; reach: number; edge?: number }, r: number): { from: number; dense: number } {
+export function gathered(g: { pull: number; reach: number }, r: number): { from: number; dense: number } {
   if (r >= g.reach || g.pull <= 0) return { from: r, dense: 1 };
-  const y = Math.max(r, 1e-3), t = (y / g.reach) ** 2, q = 1 / (1 + (g.edge ? (y / g.edge) ** 2 : 0)), s = 1 - t;
-  return { from: Math.cbrt(y ** 3 + g.pull * y * y * s * s * q), dense: 1 + g.pull * q * (2 * s * s * q - 4 * t * s) / (3 * y) };
+  const y = Math.max(r, 1e-3), t = (y / g.reach) ** 2;
+  return { from: Math.cbrt(y ** 3 + g.pull * y * y * (1 - t) ** 2), dense: 1 + g.pull * (2 * (1 - t) ** 2 - 4 * t * (1 - t)) / (3 * y) };
 }
 /** The width, over the distance to the birthplace, that parts eddies which came with the gas from later ones [A]: gamer_resolve is a half at .375 of a wavelength. */
 const INNER = 0.375;
@@ -59,7 +54,7 @@ export function gatherPoint(g: Gather, p: V3, pcPerUnit: number, out: Float64Arr
   const { from, dense } = gathered(g, r), s = from / Math.max(r, 1e-3);
   for (let a = 0; a < 3; a++) out[a] = g.at[a]! + d[a]! * s;
   out[3]! *= dense; out[4]! *= Math.cbrt(dense);
-  out[5]! += ((1 - (r / g.reach) ** 2) ** 2 / (1 + (g.edge ? (r / g.edge) ** 2 : 0)) / (INNER * Math.max(r, 1e-3)) * pcPerUnit) ** 2;
+  out[5]! += ((1 - (r / g.reach) ** 2) ** 2 / (INNER * Math.max(r, 1e-3)) * pcPerUnit) ** 2;
 }
 /** Where the gas now at a scene point came from, how much denser it is, and what its small eddies need (Drawn). */
 export function drawnGas(clouds: readonly Gather[], p: V3, pcPerUnit: number) {
@@ -69,32 +64,25 @@ export function drawnGas(clouds: readonly Gather[], p: V3, pcPerUnit: number) {
 }
 
 /**
- * The clump a cluster forms from is far denser than its cloud: M = 2630 Msun (R / pc)^1.67 over some 1000 clumps with
- * massive stars, 0.1 to 10 pc (Urquhart+2014, section 5.2 [M]), 840 Msun/pc^2 at 1 pc. Its mean column, for `gather`.
+ * Mean column (Msun/pc^2) of the gas a cluster forms from: M = 2630 Msun (R / pc)^1.67 over some 1000 clumps with massive
+ * stars, 0.1 to 10 pc (Urquhart+2014, section 5.2 [M]).
  */
 export const clumpColumn = (mass: number) => mass / Math.PI / (mass / 2630) ** (2 / 1.67);
-/**
- * A cloud of mass Msun and mean column (Msun/pc^2) round `at`. n(p, width): the scene's gas (H cm^-3) read at a width in
- * scene units. ends: a clump, which stops at its radius. K, N: shells and points on each that find where its gas came from.
- */
-export function gather(at: V3, mass: number, column: number, pcPerUnit: number, n: (p: V3, width: number) => number, left = LEFT, ends = false, K = 24, N = 48): Gather {
-  const radius = Math.sqrt(mass / Math.PI / column), u = 1 / pcPerUnit;
+/** The cloud of mass Msun round `at`. n(p, width): the scene's gas (H cm^-3) read at a width in scene units. */
+export function gather(at: V3, mass: number, pressure: number, pcPerUnit: number, n: (p: V3, width: number) => number, left = LEFT): Gather {
+  const column = boundColumn(pressure), radius = Math.sqrt(mass / Math.PI / column), u = 1 / pcPerUnit;
   // Radius that holds the cloud's mass now: shells outward, evenly spread points on each.
-  const far = 6 * radius;
+  const K = 24, N = 48, far = 6 * radius;
   let sum = 0, from = far;
-  const first = [0, 0, 0];
   for (let k = 0; k < K; k++) {
     const r0 = far * k / K, r1 = far * (k + 1) / K, r = (r0 + r1) / 2;
     let m = 0;
-    const shell = [0, 0, 0];
     for (let i = 0; i < N; i++) {
       const z = 1 - (2 * i + 1) / N, a = 2.39996323 * i + k, s = Math.sqrt(1 - z * z) * r * u;
-      const d = [s * Math.cos(a), s * Math.sin(a), z * r * u], here = n([at[0] + d[0]!, at[1] + d[1]!, at[2] + d[2]!], far / K * u);
-      m += here; d.forEach((x, k2) => { shell[k2]! += here * x; });
+      m += n([at[0] + s * Math.cos(a), at[1] + s * Math.sin(a), at[2] + z * r * u], far / K * u);
     }
-    const add = m / N * 4 / 3 * Math.PI * (r1 ** 3 - r0 ** 3) * MSUN_PC3_PER_H, last = sum + add >= mass, part = last ? (mass - sum) / add : 1;
-    if (m > 0) for (let a = 0; a < 3; a++) first[a]! += part * add * shell[a]! / m;
-    if (last) { from = Math.cbrt(r0 ** 3 + part * (r1 ** 3 - r0 ** 3)); sum = mass; break; }
+    const add = m / N * 4 / 3 * Math.PI * (r1 ** 3 - r0 ** 3) * MSUN_PC3_PER_H;
+    if (sum + add >= mass) { from = Math.cbrt(r0 ** 3 + (mass - sum) / add * (r1 ** 3 - r0 ** 3)); break; }
     sum += add;
   }
   if (!(from > radius) || mass <= 0) return { at, pull: 0, reach: 0, mass, radius, column, from };
@@ -104,13 +92,5 @@ export function gather(at: V3, mass: number, column: number, pcPerUnit: number, 
     pull = (from ** 3 - radius ** 3) / (radius * (1 - (radius / reach) ** 2)) ** 2;
     reach += 0.6 * (Math.max(1.6 * radius, 0.2722 * pull / (1 - left)) - reach);
   }
-  if (ends) {
-    // The same floor, met by the shortest reach that leaves no place thinner.
-    const edge = radius, at2 = (L: number) => 2 * (from ** 3 - radius ** 3) / (radius * (1 - (radius / L) ** 2)) ** 2;
-    const thin = (L: number) => { let m = 1; for (let i = 1; i < 200; i++) m = Math.min(m, gathered({ pull: at2(L), reach: L, edge }, L * (i / 200) ** 1.5).dense); return m; };
-    let a = 1.05 * radius, b = 40 * from;
-    for (let i = 0; i < 24; i++) { const L = Math.sqrt(a * b); if (thin(L) >= left) b = L; else a = L; }
-    reach = b; pull = at2(b);
-  }
-  return { ...(ends ? { edge: radius } : {}), at, pull, reach, mass, radius, column, from, middle: at.map((x, a) => x + first[a]! / sum) as [number, number, number] };
+  return { at, pull, reach, mass, radius, column, from };
 }

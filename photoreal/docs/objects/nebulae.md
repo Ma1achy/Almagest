@@ -170,16 +170,22 @@ Line ratios of Storey & Hummer (1995), each line dimmed by itself, seen through 
 
 The crimson of the outskirts is hydrogen's own colour behind dust, for this look. The gain of 2.5 on H-alpha belongs to the look, as in published colour pictures (`cones.ts`); an eye would see the pinker 1 : 0.04 : 0.88.
 
-### Dense cores (`HiiCluster.clump`, work in progress: not judged)
+### Where clusters stand (`starPlaces`, `settle` in `hii-clusters.ts`; pictures not judged)
 
-A cluster forms from a clump far denser than its cloud. Without one the gas next to the star had the cloud's 100 cm^-3.
+Clusters had stood in thin gas, often outside their own cloud. Four causes, all mended at the source:
 
-- **Gathered, not added**: the same map as the cloud's, drawn from the cloud's own gas, clumps first. The density factor is the map's Jacobian for cloud and clump together (test: 1e-4) and nothing crosses the outer edge, so a cloud holds the same gas with and without.
-- **Mass**: the cluster's stars over 0.15, the share that comes from setting clumps beside clusters (Urquhart+2014, section 5.2, arXiv 1406.5078, M). The clump's mass is its gas. 10 to 30 % is the usual range (Lada & Lada 2003, recalled).
-- **Column**: M = 2630 Msun (R / pc)^1.67, about 1000 clumps with massive stars (same source, M).
-- **Shape**: the cloud's own strands drawn in, under the same rule of which eddies come along. Its middle is that of the gas it was made from, so the cluster stands to one side.
-- **Age**: the cluster's light and wind clear it: all there to 1 Myr, half at 3, none at 5. Embedded for 2.4 Myr in M33 (Corbelli+2017, arXiv 1703.09183, M), 3 at most in the Milky Way (Morales+2013) and clear at about 5 (Leisawitz+1989, both quoted by Ascenso 2018, arXiv 1801.09940). The curve between is A.
-- **Check**: rms electron density times diameter, as a spread. Measured, 16 / 50 / 84 %: 350 / 759 / 1596 cm^-3 pc for 200 compact regions (Kalcheva+2018, arXiv 1803.09334, table 10), 315 / 726 / 1147 for 26 whole ones (Binder & Povich 2018, arXiv 1808.00454; bright ones only, and their radius is an aperture, so the density is a floor).
+1. **Another pattern.** The gas layer's height, which sets the size of the dust's eddies, was found from the disc's stars after the births. Clusters looked for dense gas in one pattern and the march drew another. The height now comes first, from 8192 of the disc's stars (within 0.3 % of all of them), in `procedural.ts`.
+2. **Left behind.** The drift through the arm moved the stars and left their cloud at the birthplace, 70 to 190 pc away. Gas and stars go round together from birth on, `driftPerUnitTime` x age; only a cluster's own motion, for its own age, parts it from the cloud (`movedHr`, `freeMyr`). `ionisation.ts` measures the cover of a birth cloud by the same motion.
+3. **Neighbours.** A cluster's place was chosen with its own cloud alone, and the next clouds then moved the gas. All clouds are gathered first. Of more than eight, those that change the gas least at the place give way, not those with the smallest pull.
+4. **Too few places.** Dense gas fills about a hundredth of a cloud and 36 places were tried. All clusters of a cloud are now drawn from 4000 shared places, by n^1.5 (a constant share a free-fall time, Krumholz & McKee 2005, recalled), then walk 32 steps that keep that law. n is read over the size that holds the gas a cluster forms from: its stars over 0.15, at M = 2630 Msun (R / pc)^1.67 (Urquhart+2014, section 5.2, arXiv 1406.5078, M).
+
+**No extra clump.** A clump gathered round each cluster was built and measured with these in place: median n x D 267 with it and 267 without, over 80 regions. It was a second cure for the same fault and is gone.
+
+**The gas is moved, not made**: the maps do not know of the clouds, and each cloud only moves gas inside its own edge (1 to 2e-7 over all 129 clouds of the Milky Way preset, by sum over shells; the density factor is the map's Jacobian for overlapping clouds too, by test to 1e-4).
+
+**Against measured regions** (rms electron density x diameter, cm^-3 pc, 16 / 50 / 84 %): 350 / 759 / 1596 for 200 compact regions (Kalcheva+2018, arXiv 1803.09334, table 10), 315 / 726 / 1147 for 26 whole ones (Binder & Povich 2018, arXiv 1808.00454; bright ones, and floors). Ours, 80 unpicked: 161 / 237 / 504 before, 179 / 274 / 459 now; under 1 Myr 348 / 459 / 1129, with half the radius they had. Older ones are still about 3 times too thin for their light. OPEN: our clouds have the column at which gas under the disc's pressure just holds together, about 32 Msun/pc^2 at P/k = 1e4. Nothing is refitted for it.
+
+**Offset from the lane**: speed against the pattern x sin(pitch), 28 pc/Myr at 4 kpc, 20 at 6, 11 at 8. The median offset from the molecular ridge grows from about 50 pc under 2 Myr to about 240 at 4 to 6 Myr, but births scatter over 200 pc and more on either side. Vallee 2022 (arXiv 2203.05542, Milky Way arms) has young optical regions about 200 pc from the dust lane and a fit of 12.9 +- 1.1 Myr/kpc, 76 km/s across the arm. That is more than circular orbits give at this pitch (233 km/s x sin 12 deg = 48 with a pattern at rest), and the ages in it are assigned to kinds of object, not measured. So the direction and order agree, the speed does not, and nothing is tuned to it.
 
 ### History (`regionHistory`, `FrontPast` in `front.ts`, `hb_past`)
 

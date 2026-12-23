@@ -15,7 +15,7 @@ import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../src
 import { buildCraftMap, type CraftMap } from '../../../src/photometric/physics/nebular/crafted-front';
 import { youngBodies, type YoungBodies } from '../../../src/photometric/physics/nebular/young';
 import { drawnGas } from '../../../src/photometric/physics/gas/gather';
-import { fastField } from './field';
+import { fastField } from '../../../src/photometric/physics/dust/fast-field';
 
 export type V3 = [number, number, number];
 /** Trilinear periodic read of the turbulence tile into one shared array. */

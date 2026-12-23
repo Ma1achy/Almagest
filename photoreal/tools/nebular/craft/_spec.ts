@@ -1,7 +1,7 @@
 // Parity of the fast field with the renderer's twin, and variance of ln density by scale inside regions.
 import { dustField, dustPoint } from '../../../src/photometric/physics/dust/field';
 import { sceneDust } from '../../../src/photometric/physics/gas/birthplace';
-import { fastField } from './field';
+import { fastField } from '../../../src/photometric/physics/dust/fast-field';
 import { scene, region, type V3 } from './region';
 const s=scene(),dust=sceneDust(s.ctx),fast=fastField(dust);
 let worst=0;for(let i=0;i<300;i++){const a=i*2.4,r=.3+2*((i*.618)%1),p:[number,number,number]=[r*Math.cos(a),r*Math.sin(a),.01*Math.sin(i)],w=[1e-5,1e-3,.01][i%3]!;const u=dustField(dust,null,dustPoint(p,p[2]-dust.plane(p[0],p[1])),w,dust.turn),v=fast(p[0],p[1],p[2],w);worst=Math.max(worst,Math.abs(u/v-1))}

@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { boundColumn, clumpColumn, drawnGas, gather, gathered, gatherPoint } from '../../src/photometric/physics/gas/gather';
+import { drawnGas, gather, gathered, gatherPoint } from '../../src/photometric/physics/gas/gather';
 import { buildFrontMap, clusterQ, C_II, lightAt, MYR_S, octDecode, PAST_LIGHT, type FrontPast, type GasDensity } from '../../src/photometric/physics/nebular/front';
 import { ALPHA_B, PC_CM } from '../../src/photometric/physics/gas/ionisation';
-import { regionPast, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
+import { discMean, regionPast, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
+import { fastField } from '../../src/photometric/physics/dust/fast-field';
+import { sceneDust, sceneField } from '../../src/photometric/physics/gas/birthplace';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { defaultSessionState } from '../../src/session/renderer-session';
 import { boundEddy, EDDY_MOST, eddyStrain, stirFlow, stirTile, STIR_N } from '../../src/photometric/physics/nebular/stir';
 
 const even = () => 5;
 describe('clouds gathered from the disc', () => {
   it('moves gas without making or losing any, and leaves the rest alone', () => {
-    const g = gather([0, 0, 0], 1e5, boundColumn(2e4), 1, even);
+    const g = gather([0, 0, 0], 1e5, 2e4, 1, even);
     // Gas now inside r is what was inside from(r).
     for (const r of [0.01, 0.1, 0.4, 0.7, 0.95].map(x => x * g.reach)) {
       let m = 0; const n = 20000;
@@ -21,41 +25,39 @@ describe('clouds gathered from the disc', () => {
     expect(gathered(g, g.radius).from / g.from).toBeCloseTo(1, 2);
   });
   it('is denser and smaller under higher pressure, and nothing is gathered for no mass', () => {
-    const a = gather([0, 0, 0], 1e5, boundColumn(1e4), 1, even), b = gather([0, 0, 0], 1e5, boundColumn(4e4), 1, even);
+    const a = gather([0, 0, 0], 1e5, 1e4, 1, even), b = gather([0, 0, 0], 1e5, 4e4, 1, even);
     expect(b.column / a.column).toBeCloseTo(2, 6); expect(b.radius).toBeLessThan(a.radius);
     const o = new Float64Array([0, 0, 0, 1, 1]);
-    gatherPoint(gather([0, 0, 0], 0, boundColumn(1e4), 1, even), [3, 4, 5], 1, o);
+    gatherPoint(gather([0, 0, 0], 0, 1e4, 1, even), [3, 4, 5], 1, o);
     expect([...o]).toEqual([3, 4, 5, 1, 1]);
   });
 });
-describe('clumps', () => {
-  it('have the measured column and take their gas from around them', () => {
-    // Urquhart+2014: 840 Msun/pc^2 at 1 pc, thinner when larger.
-    expect(clumpColumn(2630)).toBeCloseTo(2630 / Math.PI, 6); expect(clumpColumn(26300)).toBeLessThan(clumpColumn(2630));
-    const g = gather([0, 0, 0], 3000, clumpColumn(3000), 1, () => 100, undefined, true, 8, 24);
-    expect(gathered(g, g.radius).from ** 3 * 100 * 4 / 3 * Math.PI * 0.03463 / 3000).toBeCloseTo(1, 1);
-    // It ends: beyond it the density falls to the cloud's own, and it moves nothing far off.
-    expect(gathered(g, 4 * g.radius).dense).toBeLessThan(1.5); expect(g.reach).toBeLessThan(4 * g.from);
-    for (let i = 1; i < 100; i++) expect(gathered(g, g.reach * i / 100).dense).toBeGreaterThan(0.29);
-    // Even gas: its middle is the birthplace; thicker on one side: toward it.
-    expect(Math.hypot(...g.middle!)).toBeLessThan(0.05 * g.from);
-    expect(gather([0, 0, 0], 3000, clumpColumn(3000), 1, p => p[0] > 0 ? 200 : 50, undefined, true, 8, 24).middle![0]).toBeGreaterThan(0.1);
-  });
-  it('take no gas from and add none to the cloud they lie in', () => {
-    // The gas now at y came from x(y): it keeps its mass if the density factor is the map's own Jacobian, and nothing crosses the edge.
-    const cloud = gather([0, 0, 0], 1e5, boundColumn(2e4), 1, even), from = (p: readonly number[]) => drawnGas([cloud], p as [number, number, number], 1);
-    const clump = gather([5, 3, -4], 4000, clumpColumn(4000), 1, p => even() * from(p).dense, undefined, true, 8, 24), both = [clump, cloud];
-    expect(clump.pull).toBeGreaterThan(0);
+describe('overlapping clouds', () => {
+  it('keep the gas: what they draw in is what leaves its place, and nothing crosses the outer edge', () => {
+    // The gas now at y came from x(y): it keeps its mass if the density factor is the map's own Jacobian.
+    const a = gather([0, 0, 0], 1e5, 2e4, 1, even), b = gather([90, 40, -20], 4e4, 3e4, 1, even), both = [a, b];
     const x = (p: number[]) => drawnGas(both, p as [number, number, number], 1).from;
     for (let i = 0; i < 200; i++) {
-      const s = (k: number) => 2 * ((Math.sin(12.9898 * (3 * i + k)) * 43758.5453) % 1), p = [5 + 6 * s(0), 3 + 6 * s(1), -4 + 6 * s(2)], e = 1e-4;
+      const s = (k: number) => 2 * ((Math.sin(12.9898 * (3 * i + k)) * 43758.5453) % 1), p = [45 + 60 * s(0), 20 + 60 * s(1), -10 + 60 * s(2)], e = 1e-4;
       const J = [0, 1, 2].map(k => { const a = [...p], b = [...p]; a[k]! += e; b[k]! -= e; const u = x(a), v = x(b); return u.map((q, j) => (q - v[j]!) / (2 * e)); });
       const det = J[0]![0]! * (J[1]![1]! * J[2]![2]! - J[1]![2]! * J[2]![1]!) - J[0]![1]! * (J[1]![0]! * J[2]![2]! - J[1]![2]! * J[2]![0]!) + J[0]![2]! * (J[1]![0]! * J[2]![1]! - J[1]![1]! * J[2]![0]!);
       expect(drawnGas(both, p as [number, number, number], 1).dense / det).toBeCloseTo(1, 4);
     }
-    const edge = [cloud.reach * 1.0001, 0, 0];
-    expect(x(edge)).toEqual(edge);
+    const out = [-1.0001 * a.reach, 0, 0];
+    expect(x(out)).toEqual(out);
   });
+});
+describe('births', () => {
+  it('stand in dense gas of the pattern that is drawn', () => {
+    const ctx = generateProceduralSplats(defaultSessionState(256, 256).params).structureCtx, gas = ctx.gas!, dust = sceneDust(ctx), pc = 1 / (1000 * gas.kpcPerUnit);
+    const field = sceneField(dust), quick = fastField(dust), mean = discMean(ctx, gas), young = ctx.hii!.clusters.filter(c => c.ageMyr < 2.5 && c.gathers?.length);
+    const at = (p: readonly number[], c: (typeof young)[number]) => { const o = drawnGas(c.gathers!, p as [number, number, number], 1 / pc); return o.dense * mean(o.from) * field(o.from, 3 * pc, o.drawn); };
+    const median = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]!;
+    expect(young.length).toBeGreaterThan(100);
+    // Ten times denser than the same clouds are 40 pc away.
+    expect(median(young.map(c => at(c.centre, c)))).toBeGreaterThan(10 * median(young.map(c => at([c.centre[0] + 40 * pc, c.centre[1], c.centre[2]], c))));
+    for (const c of young.slice(0, 50)) expect(Math.log(quick(...c.centre, pc) / field(c.centre, pc))).toBeCloseTo(0, 1);
+  }, 120000);
 });
 describe('eddies', () => {
   it('tear slow fronts in dense gas and spare fast ones in thin gas', () => {

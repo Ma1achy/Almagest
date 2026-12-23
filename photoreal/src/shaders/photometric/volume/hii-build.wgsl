@@ -10,7 +10,7 @@ struct HiiJob {
   n: u32, sys: u32, row_words: u32, giant_peak: f32,
   giant: vec4f,                    // its complex's giant cloud: centre from the star, sigma (pc)
   wide: f32, _pw: f32, spread: f32, _p1: f32,
-  gk: array<vec4f, 16>,            // gathered clouds, by row: birthplace (local units) and A; L (local units; 0: none), 1 / edge^2
+  gk: array<vec4f, 16>,            // gathered clouds, by row: birthplace (local units) and A; L (local units; 0: none)
   light: array<vec4f, 4>,          // light over today's, at age (i / 15)^2
   blast: array<vec4f, 4>,          // supernovae: time since the first stars (Myr) and how many, in pairs
   past: vec4f,                     // 1 with a history; eddies' pressure per pc and outside pressure, over warm gas; supernova slots
@@ -76,7 +76,7 @@ fn hb_clouds() {
   for (var i = 0u; i < 8u; i++) {
     let l = job.gk[2u * i + 1u].x;
     if (l <= 0.0) { break; }
-    gk_at[i] = GkCloud(job.gk[2u * i].xyz, job.gk[2u * i].w, l, i, job.gk[2u * i + 1u].y, 0.0);
+    gk_at[i] = GkCloud(job.gk[2u * i].xyz, job.gk[2u * i].w, l, i, 0.0);
     gk_n = i + 1u;
   }
 }
