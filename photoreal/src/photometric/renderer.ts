@@ -1912,6 +1912,7 @@ export class RenderResources {
     // Display black and white levels: quantiles of the frame and the
     // white margin above the upper one (one rule for every device).
     ae.set(displayLevels(obs),36);
+    ae[39] = 4 * Math.ceil((camera.width - 1) / 4) * Math.ceil((camera.height - 1) / 4);
     ae.set(lookLevel(obs),40);
     ae.set(meterWeights(obs),44);
     // A sun's face is 2^41 times the usual meter's scale. The ideal camera then has no shortest exposure either.

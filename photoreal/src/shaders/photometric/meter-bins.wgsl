@@ -23,7 +23,8 @@ struct AutoExposureUniform {
   // Photographic programs: times.xy is the lens body's exposure index range.
   times: array<vec4f, 2>,
   // Display levels for every program: x = black quantile, y = white
-  // quantile, z = white margin (white level / quantile level).
+  // quantile, z = white margin (white level / quantile level), w = weight
+  // of all blocks of the picture without a subject (0: not known).
   tone: vec4f,
   // A developed look: share of the black level kept, stretched level of
   // the frame's log mean (zero = no look), and the stretch's range.

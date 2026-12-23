@@ -453,10 +453,10 @@ export async function compareMeter() {
   const W = 640, H = 400, histogram = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'build_lum_histogram' } });
   const picture = async (r: number, aimed: boolean) => {
     const u = new Float32Array(48), o = new Float32Array(80), light = new Float32Array(4 * W * H), b = (size: number, usage: number) => device.createBuffer({ size, usage });
-    u.set([2, 0, .5, 1, 1, 1, 1200, 100, 1, .01, 0, 1e-12, ...meterSubject(aimed ? [{ at: [0, 0, -1000], radius: r }] : [], W, H, 1000)], 0); u.set([1, 1, 1, 0, 0, 0, 1, 64, 100, 102400], 20); u.set([0, .995, 2, 0], 36); u.set([.2126, .7152, .0722, 1], 44);
+    u.set([2, 0, .5, 1, 1, 1, 1200, 100, 1, .01, 0, 1e-12, ...meterSubject(aimed ? [{ at: [0, 0, -1000], radius: r }] : [], W, H, 1000)], 0); u.set([1, 1, 1, 0, 0, 0, 1, 64, 100, 102400], 20); u.set([.02, .995, 2, 4 * Math.ceil((W - 1) / 4) * Math.ceil((H - 1) / 4)], 36); u.set([.2126, .7152, .0722, 1], 44);
     o.set([W, H], 24); o[28] = 1; o.set([1, 1, 1], 44);
-    // Half of the ball is night.
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) light.fill(Math.hypot(x + .5 - W / 2, y + .5 - H / 2) < r ? x > W / 2 ? 2 ** 22 : 0 : 2, 4 * (y * W + x), 4 * (y * W + x) + 3);
+    // Half of the ball is dark ground.
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) light.fill(Math.hypot(x + .5 - W / 2, y + .5 - H / 2) < r ? x > W / 2 ? 2 ** 22 : 2 ** 12 : 2, 4 * (y * W + x), 4 * (y * W + x) + 3);
     const flux = b(light.byteLength, S), obs = b(320, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), back = b(64, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ);
     device.queue.writeBuffer(uniform, 0, u); device.queue.writeBuffer(obs, 0, o); device.queue.writeBuffer(flux, 0, light); device.queue.writeBuffer(bins, 0, new Uint32Array(192));
     const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
@@ -464,7 +464,7 @@ export async function compareMeter() {
     pass.dispatchWorkgroups(Math.ceil(W / 64), Math.ceil(H / 64)); pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(1); pass.end();
     enc.copyBufferToBuffer(state, 0, back, 0, 64); device.queue.submit([enc.finish()]); await back.mapAsync(GPUMapMode.READ);
     const v = new Float32Array(back.getMappedRange());
-    return [+Math.log2(v[2]! / 1.08e-4).toFixed(2), +Math.log2(v[6]!).toFixed(2)];
+    return [+Math.log2(v[2]! / 1.08e-4).toFixed(2), +Math.log2(v[6]!).toFixed(2), +Math.log2(v[5]!).toFixed(2)];
   };
   const spread = (from: number, to: number, share: number) => Array.from({ length: to - from + 1 }, (_, n) => [from + n, share / (to - from + 1)] as [number, number]);
   const aimed: Record<number, number[]> = {};
@@ -478,7 +478,7 @@ export async function compareMeter() {
     ground: await key(spread(19, 23, 1)), groundWithSun: await key([...spread(19, 23, .999), [41, .001]]), groundWithWideSun: await key([...spread(19, 23, .98), [41, .02]]),
     // Night: the Milky Way at 1 to 4 over ground of a fifth's albedo that it lights, at -3 to 0.
     skyAlone: await key(spread(1, 4, 1)), skyOverGround: await key([...spread(1, 4, .6), ...spread(-3, 0, .4)]),
-    // Key and white of a half-lit ball at 22 before a sky at 1, by its radius in pixels.
+    // Key, white and black of a half-lit ball at 22 before a sky at 1, by its radius in pixels.
     aimedAt: aimed, notAimedAt: await picture(12, false), errors,
   };
   device.destroy();

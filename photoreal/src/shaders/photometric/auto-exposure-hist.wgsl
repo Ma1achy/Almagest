@@ -91,7 +91,8 @@ fn display_levels() {
   var total = 0.0;
   for (var i=0u; i<64u; i++) { total += f32(sh_counts[64u+i]); }
   if (total < 1.) { return; }
-  let black = exp2(level_percentile(u_ae.tone.x,total));
+  // Black is the dark of the whole picture: the extra weight of the subject, which is not that, does not count here.
+  let black = exp2(level_percentile(u_ae.tone.x*select(1.,min(1.,u_ae.tone.w/total),u_ae.tone.w>0.),total));
   let white = max(exp2(level_percentile(u_ae.tone.y,total))*u_ae.tone.z,black*1.01);
   let b = log2(max(black,exp2(AUTO_EXPOSURE_MIN_LOG2)));
   aim[5] = select(exp2(b),0.,b<=AUTO_EXPOSURE_MIN_LOG2+.01);
