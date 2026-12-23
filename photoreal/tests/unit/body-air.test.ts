@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { ANGLES, AIR_FLOATS, DEPTH, DEPTHS, LATERS, SKIES, SKY, airTables, channelsOf, gasScaleM, grains, mie, thinAir } from '../../src/photometric/body/air';
+import type { Bands } from '../../src/photometric/body/frame';
+
+const bands: Bands = { channels: [[[0.63, 1]], [[0.53, 1]], [[0.45, 1]]], z: 0 };
+
+describe('the air of a sphere', () => {
+  it('scatters from a small sphere as Mie theory has it', () => {
+    // Bohren and Huffman 1983, appendix A: a radius of 0.525 um at 0.6328 um, m = 1.55.
+    const one = mie(2 * Math.PI * 0.525 / 0.6328, 1.55, 0, [1, 0]);
+    expect(one.extinction).toBeCloseTo(3.10543, 4);
+    expect(one.scatter).toBeCloseTo(3.10543, 4);
+    // Tiny grains: Rayleigh's law, and as much back as on.
+    const x = 0.01, tiny = mie(x, 1.5, 0, [1, -1, 0]), m = (1.5 ** 2 - 1) / (1.5 ** 2 + 2);
+    expect(tiny.scatter / (8 / 3 * x ** 4 * m * m)).toBeCloseTo(1, 3);
+    expect(tiny.to[1]! / tiny.to[0]!).toBeCloseTo(1, 3);
+    expect(tiny.to[2]! / tiny.to[0]!).toBeCloseTo(0.5, 3);
+    expect(mie(8, 1.5, 0.01, [1]).scatter).toBeLessThan(mie(8, 1.5, 0.01, [1]).extinction);
+  });
+
+  it('has dust that takes blue light and throws it closer to the sun than red', () => {
+    const red = grains(thinAir.dust, 0.65), blue = grains(thinAir.dust, 0.45);
+    expect(blue.scatter / blue.extinction).toBeLessThan(red.scatter / red.extinction - 0.05);
+    const at = (deg: number) => Math.round(Math.sqrt(deg / 180) * (ANGLES - 1));
+    expect(blue.phase[at(2)]! / red.phase[at(2)]!).toBeGreaterThan(1.3 * blue.phase[at(25)]! / red.phase[at(25)]!);
+  });
+
+  it('keeps the light it is given', () => {
+    const t = airTables(thinAir, 3.3895e6, 3.71, bands, [0.2, 0.15, 0.1]), C = channelsOf(thinAir, 3.71, bands), H = gasScaleM(thinAir, 3.71);
+    expect(t).toHaveLength(AIR_FLOATS);
+    expect(t.every(Number.isFinite)).toBe(true);
+    for (let c = 0; c < 3; c++) {
+      const high = SKIES + 4 * (SKY[1] - 1) + c, y = Math.sqrt(9 / (9 + 8 * H / 1e3)) * (DEPTH[0] - 1), up = (i: number) => t[DEPTHS + 4 * (i * DEPTH[1] + DEPTH[1] - 1) + c]!, depth = up(Math.floor(y)) + (up(Math.floor(y) + 1) - up(Math.floor(y))) * (y % 1);
+      // Straight down: gas and dust without the peak, 0.4 deep at 0.55 um.
+      expect(depth).toBeCloseTo(C[c]!.gas * H + thinAir.dust.depth * (C[c]!.dust - C[c]!.peak * C[c]!.scatter) / channelsOf(thinAir, 3.71, { channels: [[[0.55, 1]], [[0.55, 1]], [[0.55, 1]]], z: 0 })[0]!.dust, 2);
+      // Beam and sky together never bring more than comes in, with light sent up by the ground and back.
+      expect(Math.exp(-depth) + t[high]!).toBeLessThan(1.01);
+      expect(t[high]!).toBeGreaterThan(0.01);
+    }
+  });
+
+  it('is not drawn where its bands are not known', () => {
+    const t = airTables(thinAir, 3.3895e6, 3.71, { channels: [[[12, 1]], [[11, 1]], [[10, 1]]], z: 0 }, [0.2, 0.2, 0.2]);
+    // No depth, no light of its own; LATERS holds the light sent up by the ground, which nothing here scatters.
+    for (const [from, to] of [[4, 20], [DEPTHS, LATERS], [SKIES, AIR_FLOATS]] as const) expect(t.subarray(from, to).every(v => v === 0)).toBe(true);
+  });
+});

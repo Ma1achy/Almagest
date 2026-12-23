@@ -67,8 +67,8 @@ it('meets the next face on all twelve edges and at the corners', () => {
 
 it('agrees on an edge between pages that name different substances', () => {
   let mixed = 0, share = 0;
-  for (let f = 0; f < 6; f++) for (let j = 0; j < 8; j++) for (let i = 0; i < 7; i++) {
-    const a = makePage(w, f, 3, i, j), b = makePage(w, f, 3, i + 1, j);
+  for (let f = 0; f < 6; f++) for (let j = 0; j < 8; j++) for (let i = 1, a = makePage(w, f, 3, 0, j), b; i < 8; i++, a = b) {
+    b = makePage(w, f, 3, i, j);
     if (a.names.join() === b.names.join()) continue;
     mixed++; share = Math.max(share, gap(a, b, nodes.map(n => [at(64, n), at(0, n)])).share);
   }

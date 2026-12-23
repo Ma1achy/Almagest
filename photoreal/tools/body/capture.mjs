@@ -1,7 +1,9 @@
 // The star system in the live renderer, through the headless session:
 //   node tools/body/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch}, hour? (of the scene), coarse? (only the pages of the whole globe), query? (of the page's address),
-//   scout? (this picture has that many times fewer pixels than the next ones: stop if a pass would then take over 100 ms),
+//   init? (a script put in the page before its own), read? (an expression, for the line printed), poll? (one printed every 5 s from the start),
+//   Every picture is first drawn at a quarter and half its width, each in a page of its own; the job is refused if a pass would hold the card for over 100 ms at the next size (../gpu-safe).
+//   A timed job (time) is not: the same view must have been drawn by another job before it.
 //   budget? (the suns' light into and out of the telescope pass, and how it falls off outside a disc),
 //   stops? longer or shorter than the exposure the meter chose; then? obs set after it is held (the picture shown first sets it),
 //   film? {legs, fps, up, ahead, below, meterAt, from, to, still, settle, lossless, measure}: frames `from` to `to` of the flight of tests/body/poses.ts, as they would be seen at `fps`.
@@ -13,15 +15,21 @@ import { createServer } from 'vite';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { STOPPED, buildId, guardPage, judge, mayStart } from '../gpu-safe/guard.mjs';
+import { handMarch } from '../gpu-safe/hook.mjs';
 import { fileURLToPath } from 'node:url';
 
 const [out, jobFile] = process.argv.slice(2);
 if (!jobFile) throw Error('usage: capture.mjs OUTPUT_DIR jobs.json');
 mkdirSync(out, { recursive: true });
+const software = process.env.SOFTWARE === '1';
+// The software adapter is no shared chip: a stop file of its own, and whole frames.
+if (software) Object.assign(process.env, { GPU_STOP_FILE: join(out, 'stopped'), GPU_WHOLE_FRAMES: '1' });
+mayStart();
 const here = fileURLToPath(new URL('../..', import.meta.url)), servers = new Map();
 async function serve(root) {
   if (!servers.has(root)) {
-    const server = await createServer({ root, configFile: false, envFile: false, cacheDir: join(out, `vite-${process.pid}-${servers.size}`),
+    const server = await createServer({ root, configFile: false, envFile: false, plugins: [handMarch()], cacheDir: join(out, `vite-${process.pid}-${servers.size}`),
       define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
       server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error' });
     await server.listen();
@@ -34,56 +42,42 @@ const ready = (page) => page.waitForFunction(() => {
   if (!ok) globalThis.__readySince = 0; else globalThis.__readySince ||= now;
   return ok && now - globalThis.__readySince > 1500;
 }, null, { timeout: 300000, polling: 250 }).catch(() => console.log('not ready'));
-let browser, bad = 0;
-const lost = (id, text) => {
-  console.log(id, 'DEVICE LOST, stopping', text.slice(0, 300));
-  browser?.process?.()?.kill('SIGKILL');
-  void Promise.race([browser?.close(), new Promise((r) => setTimeout(r, 3000))]).finally(() => process.exit(3));
-};
-// Milliseconds one submission may take before the run ends. The dust's march is cut to half of it (?submitBudgetMs).
-const MOST_MS = Number(process.env.MOST_MS ?? (process.env.SOFTWARE === '1' ? 1e9 : 400)), slow = (id, label, ms) => {
-  console.log(id, `STOPPED: '${label}' took ${Math.round(ms)} ms from hand-over to done`);
-  browser?.process?.()?.kill('SIGKILL'); setTimeout(() => process.exit(4), 1000);
-};
-/** In the page: every pass is handed to the graphics card in a command buffer of its own, so that none holds it for a whole frame; the longest of each are kept in __passes. */
-function onePassASubmit(most) {
-  if (!globalThis.GPUDevice) return;
-  const make = GPUDevice.prototype.createCommandEncoder, submit = GPUQueue.prototype.submit, parts = new WeakMap(), passes = globalThis.__passes = {};
-  GPUDevice.prototype.createCommandEncoder = function (...a) {
-    const device = this, done = []; let inner = make.apply(device, a), label = '', used = false;
-    const cut = (next) => { if (used) { done.push([label, inner.finish()]); inner = make.call(device); } label = next; used = true; };
-    return new Proxy({}, { get: (_, k) => {
-      if (k === 'finish') return (d) => { const last = inner.finish(d); parts.set(last, [...done, [label || 'copies', last]]); return last; };
-      const v = Reflect.get(inner, k, inner);
-      if (typeof v !== 'function') return v;
-      return (...x) => { if (k === 'beginComputePass' || k === 'beginRenderPass') cut(x[0]?.label ?? `${k} ${x[0]?.timestampWrites?.beginningOfPassWriteIndex ?? ''}`); return inner[k](...x); };
-    }, set: (_, k, v) => Reflect.set(inner, k, v, inner) });
-  };
-  let last = 0;
-  GPUQueue.prototype.submit = function (list) {
-    for (const c of list) for (const [label, one] of parts.get(c) ?? [['?', c]]) {
-      submit.call(this, [one]); const at = performance.now();
-      void this.onSubmittedWorkDone().then(() => { const now = performance.now(), ms = now - Math.max(at, last); last = now; passes[label] = Math.max(passes[label] ?? 0, ms); if (ms > most) void globalThis.__slowPass(label, ms); }, () => {});
-    }
-  };
+let browser, polls, bad = 0, gone = false;
+/** What the canvas shows: the paced page keeps it in a texture of its own, so a screenshot would not see it. */
+async function shot(page, path, jpeg) {
+  if (!await page.evaluate(() => !!globalThis.paced?.pixels)) return page.screenshot({ path, ...jpeg && { type: 'jpeg', quality: 92 } });
+  writeFileSync(path, Buffer.from(await page.evaluate(async (type) => {
+    const from = document.getElementById('galaxy-canvas'), px = await globalThis.paced.pixels(from), to = new OffscreenCanvas(from.width, from.height);
+    to.getContext('2d').putImageData(new ImageData(px, from.width, from.height), 0, 0);
+    const url = await to.convertToBlob({ type, quality: 0.92 }).then((b) => new Promise((d) => { const f = new FileReader(); f.onload = () => d(f.result); f.readAsDataURL(b); }));
+    return url.slice(url.indexOf(',') + 1);
+  }, jpeg ? 'image/jpeg' : 'image/png'), 'base64'));
 }
-const software = process.env.SOFTWARE === '1';
 process.on('SIGTERM', () => { void browser?.close(); process.exit(1); });
 try {
   browser = await chromium.launch({ channel: 'chrome', args: software
     ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist', '--disable-crash-reporter']
     : ['--use-angle=metal', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
-  for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
-    const page = await browser.newPage({ viewport: { width: (job.width ?? 3024) / 2, height: (job.height ?? 1890) / 2 }, deviceScaleFactor: 2 });
+  const jobs = JSON.parse(readFileSync(jobFile, 'utf8')).flatMap((job) => (job.time || software ? [1] : [0.25, 0.5, 1]).map((size) => ({ job, size })));
+  for (const { job, size } of jobs) {
+    const root = job.root ? resolve(job.root) : here, [width, height] = [job.width ?? 3024, job.height ?? 1890].map((x) => 2 * Math.round(x * size / 2));
+    // What is drawn, whatever is read from it.
+    const { id, time, png, hash, bands, read, poll, settle, ...drawn } = job, view = `${job.pose ?? (job.far ? 'far' : 'view')} ${createHash('sha256').update(JSON.stringify(Object.entries(drawn).sort())).digest('hex').slice(0, 12)}`;
+    const page = await browser.newPage({ viewport: { width: width / 2, height: height / 2 }, deviceScaleFactor: 2 });
     page.on('pageerror', (e) => console.error(job.id, e.message));
-    await page.exposeFunction('__slowPass', (label, ms) => slow(job.id, label, ms));
-    await page.addInitScript(onePassASubmit, MOST_MS);
-    // A lost graphics device ends the whole run at once: another try may take down what others have on the chip.
-    page.on('console', (m) => { if (/device lost|is lost|Command buffer failed|GPU Hang|Recovery #/i.test(m.text())) lost(job.id, m.text()); });
+    // Timed jobs send whole frames, and so does the software adapter, which holds nobody up.
     page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) console.error(job.id, m.text().slice(0, 1500)); });
+    // The app gives a graphics device 15 s to start, which the software one does not manage on a busy machine.
+    if (software) await page.addInitScript(() => { const wait = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 ? 1e6 : ms, ...a); });
+    if (job.init) await page.addInitScript({ path: job.init });
+    let guard;
     try {
-      await page.goto(await serve(job.root ? resolve(job.root) : here) + `headless.html${job.query ? job.query + '&' : '?'}submitBudgetMs=50`, { timeout: 120000 });
+      guard = await guardPage(page, { lane: 'planet', job: view, build: buildId(join(root, 'src')) + buildId(join(root, 'tests/body')), probing: software || (size < 1 && size), march: job.march !== false,
+        pace: !job.time && !software, ...software && { stop: 1e9 } });
+      await guard.race((async () => {
+      await page.goto(await serve(root) + `headless.html${job.query ? job.query + '&' : '?'}submitBudgetMs=50`, { timeout: 120000 });
       await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
+      if (job.poll) polls = setInterval(() => page.evaluate(job.poll).then((x) => console.log(job.id, 'so far', JSON.stringify(x)), () => {}), 5000);
       const at = await page.evaluate(async (j) => {
         const s = window.__galaxySession;
         s.setScene({ preset: j.preset ?? 'milky_way' });
@@ -112,7 +106,8 @@ try {
       }, job);
       await ready(page);
       await page.waitForTimeout(job.settle ?? 1200);
-      const row = { id: job.id, fov: at };
+      const row = { id: job.id, fov: at }, costs = () => page.evaluate(() => globalThis.paced.costs());
+      if (size < 1 && !job.film) { row.sent = await guard.finish(); judge(await costs(), size, { state: guard }); console.log(JSON.stringify({ ...row, probe: size })); return; }
       if (job.hash) {
         const raw = Buffer.from(await page.evaluate(async (bands) => (await window.__galaxySession.readback({ stage: 'optics', ...bands && { bandIds: bands } })).b64, job.bands), 'base64');
         writeFileSync(join(out, `${job.id}.f32`), raw);
@@ -188,7 +183,7 @@ try {
         const lines = [];
         for (let i = 0; i <= to; i++) {
           const line = JSON.stringify(await page.evaluate((n) => window.__film(n), i));
-          if (i < from) continue;
+          if (i < from || size < 1 && (i - from) % 20) continue;
           if (job.film.settle) { await ready(page); await page.waitForTimeout(300); }
           // The light itself: means of a block near each upper corner, before and after the telescope, and what the picture is shown with.
           if (job.film.measure) (row.light ??= []).push([i, ...await page.evaluate(async () => {
@@ -200,16 +195,17 @@ try {
             return out;
           })]);
           lines.push(line);
-          await page.screenshot({ path: join(dir, `${String(i).padStart(5, '0')}.${lossless ? 'png' : 'jpg'}`), ...!lossless && { type: 'jpeg', quality: 92 } });
+          if (size < 1) continue;
+          await shot(page, join(dir, `${String(i).padStart(5, '0')}.${lossless ? 'png' : 'jpg'}`), !lossless);
         }
+        if (size < 1) { row.sent = await guard.finish(); judge(await costs(), size, { state: guard }); return; }
         writeFileSync(join(dir, 'frames.jsonl'), lines.join('\n'));
         row.film = lines.length;
       }
-      row.longest = await page.evaluate(() => Object.fromEntries(Object.entries(globalThis.__passes ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => [k, Math.round(v)])));
-      // A small picture goes first: no pass of the full one, but the march that is cut by its own time, may hold the card for more than 100 ms.
-      if (job.scout) for (const [label, ms] of Object.entries(row.longest)) if (label !== 'dust march' && ms * job.scout > 100) { console.log(JSON.stringify(row)); throw Error(`STOPPED: '${label}' would take ${ms * job.scout} ms`); }
+      if (job.read) row.read = await page.evaluate(job.read);
+      row.costs = await page.evaluate(() => globalThis.paced?.costs?.().slice(0, 8).map(([n, ms]) => [n, +ms.toFixed(1)]));
       row.land = await page.evaluate(() => globalThis.__landMade);
-      if (job.png !== false) await page.screenshot({ path: join(out, `${job.id}.png`) });
+      if (job.png !== false) await shot(page, join(out, `${job.id}.png`));
       if (job.time) row.ms = await page.evaluate(async (n) => {
         const s = window.__galaxySession, base = structuredClone(s.state().camera), rows = {}, q = base.flyQuat;
         for (let i = 0; i < n; i++) {
@@ -224,11 +220,18 @@ try {
         s.setCamera(base);
         return Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, [+v.sort((a, b) => a - b)[v.length >> 1].toFixed(3), +v[Math.floor(v.length * .9)].toFixed(3)]]));
       }, job.time);
+      row.sent = await guard.finish();
       console.log(JSON.stringify(row));
-    } catch (e) { bad++; console.log(job.id, 'FAILED', e.message.slice(0, 1500)); if (/STOPPED/.test(e.message)) break; } finally { await page.close(); }
+      })());
+    } catch (e) {
+      bad++; console.log(job.id, 'FAILED', e.message.slice(0, 1500));
+      // Nothing more on this card from here, not even the next picture: others share it.
+      gone = size < 1 || /GPU (STOP|PROBE|FAILED)|GPU stopped/.test(e.message);
+    } finally { clearInterval(polls); if (!gone) await page.close(); }
+    if (gone) break;
   }
 } finally {
   await browser?.close();
   for (const s of servers.values()) await s.close();
 }
-process.exit(bad ? 1 : 0);
+process.exit(gone ? STOPPED : bad ? 1 : 0);
