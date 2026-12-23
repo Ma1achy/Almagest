@@ -581,6 +581,12 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) -> u3
   return (*hits).n;
 }
 
+// Contrast of the warm atomic gas over that of the noise, which is the cold
+// gas's: its turbulence is transonic and it fills the disc between the clouds.
+// gas-maps.ts WARM_CONTRAST derives it.
+const VT_WARM_CONTRAST: f32 = 0.19;
+fn vt_warm(phi: f32) -> f32 { return 1.0 + VT_WARM_CONTRAST * (phi - 1.0); }
+
 // Share of the density noise the march's samplers keep (1 all, 0 its mean).
 var<private> vt_noise: f32 = 1.0;
 
@@ -679,7 +685,7 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
     phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
   }
   let s0 = vt_sech2(d, h.x);
-  let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * phi;
+  let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.w * vt_expp(d, h.w)) * phi + gd.a.z * vt_sech2(d, h.z) * vt_warm(phi);
   let kd = (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
   var neb = vec3f(0.0);
   if ((mask & VT_NEB) != 0u) {
@@ -688,7 +694,7 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
   }
   if ((mask & VT_HI) != 0u) {
     let g = vt_hi_gain(pl);
-    neb.z = (gd.a.y * vt_sech2(d, h.y) * g.x + gd.a.z * vt_sech2(d, h.z) * g.y) * phi * lw;
+    neb.z = (gd.a.y * vt_sech2(d, h.y) * g.x * phi + gd.a.z * vt_sech2(d, h.z) * g.y * vt_warm(phi)) * lw;
   }
   vt_hint = vec3f(0.0, 1.0, bound);
   if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
@@ -751,7 +757,7 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
       phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
-    let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * phi;
+    let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.w * vt_expp(d, h.w)) * phi + gd.a.z * vt_sech2(d, h.z) * vt_warm(phi);
     kd += (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
     if ((mask & VT_NEB) != 0u) {
       let l3 = lw * lw * lw;
@@ -759,7 +765,7 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     }
     if ((mask & VT_HI) != 0u) {
       let g = vt_hi_gain(pl);
-      neb.z += (gd.a.y * vt_sech2(d, h.y) * g.x + gd.a.z * vt_sech2(d, h.z) * g.y) * phi * lw;
+      neb.z += (gd.a.y * vt_sech2(d, h.y) * g.x * phi + gd.a.z * vt_sech2(d, h.z) * g.y * vt_warm(phi)) * lw;
     }
   }
   vt_hint = vec3f(0.0, 1.0, bound);
@@ -825,9 +831,9 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     }
     let s0 = vt_sech2(d, h.x);
     let w_map = phi * (1.0 - cav.blend);
-    var ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * w_map;
+    var ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.w * vt_expp(d, h.w)) * w_map + gd.a.z * vt_sech2(d, h.z) * (vt_warm(phi) * (1.0 - cav.blend));
     if (cav.blend > 0.0) {
-      let lay = vt_solar_layer(cav, pl.z, h.w) * detail;
+      let lay = vt_solar_layer(cav, pl.z, h.w) * vec4f(detail, detail, vt_warm(detail), detail);
       ksum += lay.x + lay.y + lay.z + lay.w;
     }
     kd += ksum * (cav.f * lw) + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
@@ -837,8 +843,8 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     }
     if ((mask & VT_HI) != 0u) {
       let g = vt_hi_gain(pl);
-      var hi = vec2f(gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z)) * w_map;
-      if (cav.blend > 0.0) { hi += vt_solar_layer(cav, pl.z, h.w).yz * detail; }
+      var hi = vec2f(gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z)) * vec2f(phi, vt_warm(phi)) * (1.0 - cav.blend);
+      if (cav.blend > 0.0) { hi += vt_solar_layer(cav, pl.z, h.w).yz * vec2f(detail, vt_warm(detail)); }
       neb.z += dot(hi, g) * (cav.f * lw);
     }
   }
@@ -916,9 +922,9 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       if ((mask & VT_DUST) != 0u) {
         let s0 = vt_sech2(d, h.x);
         let w_map = phi * (1.0 - cav.blend);
-        let kap = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * w_map;
+        let kap = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * vec4f(w_map, w_map, vt_warm(phi) * (1.0 - cav.blend), w_map);
         var layer = vec4f(0.0);
-        if (cav.blend > 0.0) { layer = vt_solar_layer(cav, pl.z, hs.h.w) * detail; }
+        if (cav.blend > 0.0) { layer = vt_solar_layer(cav, pl.z, hs.h.w) * vec4f(detail, detail, vt_warm(detail), detail); }
         x.kappa += (kap + layer) * (cav.f * lw);
         x.kappa_clumped += gd.clumped * s0 * w_map * cav.f * lw;
         // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).

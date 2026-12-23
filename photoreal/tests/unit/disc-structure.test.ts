@@ -1,3 +1,6 @@
+import vtSampleSrc from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
+import { VT_WARM_CONTRAST } from '../../src/photometric/volume/sample-twin';
+import { WARM_CONTRAST } from '../../src/photometric/physics/dust/gas-maps';
 import { describe, expect, it } from 'vitest';
 import shader from '../../src/shaders/photometric/gas-maps.wgsl?raw';
 import { findScenario } from '../../src/photometric/presets';
@@ -41,4 +44,9 @@ describe('kiloparsec structure of the gas disc', () => {
     vec('LOG_GAIN').forEach((v, i) => expect(v).toBeCloseTo(LOG_GAIN[i]!, 5));
     vec('SHIFT_GAIN').forEach((v, i) => expect(v).toBeCloseTo(SHIFT_GAIN[i]!, 5));
   });
+});
+
+it('gives the warm gas the contrast of its own turbulence, in the march and its twin', () => {
+  expect(VT_WARM_CONTRAST).toBeCloseTo(WARM_CONTRAST, 2);
+  expect(vtSampleSrc).toContain(`const VT_WARM_CONTRAST: f32 = ${VT_WARM_CONTRAST};`);
 });
