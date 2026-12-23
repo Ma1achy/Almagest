@@ -65,13 +65,13 @@ try {
   // A pipeline the app gives up on is reported here, not as an uncaptured error.
   const said = new Set(); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text()) && /GPU|pipeline|failed/i.test(m.text())) said.add(m.text().slice(0, 900)); });
   if (process.env.VERBOSE) { page.on('console', m => console.log('[page]', m.type(), m.text().slice(0, 300))); page.on('pageerror', e => console.log('[error]', e.message.slice(0, 300))); }
-  await page.goto(`${server.resolvedUrls.local[0]}headless.html`);
+  await page.goto(`${server.resolvedUrls.local[0]}headless.html?closure=1`);
   await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
   // Views that ask for further modules: a developed look, film, more bands, a merger, the raw camera.
-  const states = [{}, { obs: { presentMode: 1, look: 'signature' } }, { obs: { look: undefined, filmDevice: 'film_camera' } }, { obs: { filmDevice: 'telescope' }, survey: 'hst_true_halpha' }, { preset: 'antennae_merger' }];
+  const states = [{}, { obs: { presentMode: 1, look: 'signature' } }, { obs: { look: undefined, filmDevice: 'portra_lab' } }, { obs: { filmDevice: 'telescope' }, survey: 'hst_true_halpha' }, { preset: 'antennae_merger' }];
   // Inside the disc, close to young clusters: the front maps and everything else that waits for a built scene.
   states.splice(1, 0, { built: true, camera: {mode: 'fly', flyPos: [0.4177, 0.4589, 0.0017], flyQuat: [-0.2448, -0.5183, 0.741, -0.3499], flyBankRad: 0, fovYDeg: 50, flyVel: [0, 0, 0], nearClip: 1e-05} });
-  const NEEDED = ['dust march', ...(regions ? ['hii-build'] : []), 'vt-fill (light)', 'look'];
+  const NEEDED = ['dust march', ...(regions ? ['hii-build'] : []), 'vt-fill', 'stellar source', 'look', 'closure march', 'closure read'];
   let last = -1;
   await page.waitForFunction((regions) => { const all = [...globalThis.__wgsl.keys()].join('\n'); return /fn ks_/.test(all) && (!regions || /fn hb_march/.test(all)); }, regions, { timeout: 240000, polling: 500 }).catch(() => console.error('The dust march or the nebula build never asked for its shader.'));
   for (const s of states) {
