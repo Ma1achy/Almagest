@@ -16,6 +16,8 @@ import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
+import { subjectOf } from './meter-subject';
+import { PC_PER_KM } from '../rosse-core/frames';
 import type { VtDebugNode } from './volume/host';
 import { VT_IDENTITY } from './volume/placement';
 import { VT_BOL_PER_LR } from './volume/host';
@@ -1870,9 +1872,8 @@ export class RenderResources {
     ae[10] = Math.max(obs.displayGainMult ?? 1.0, 0.05);
     ae[11] = baseDisplayGain * co[7]!;
 
-    ae[12] = spotCx;
-    ae[13] = spotCy;
-    ae[14] = Math.max(Math.min(camera.width, camera.height) * 0.22, 48.0);
+    const seen = this.body.frame, kmPerUnit = galaxyScale(params)*1e3/PC_PER_KM;
+    ae.set(subjectOf(camera, seen ? seen.order.map((s,i)=>({eyeKm: seen.eyeKm[i]!, radiusKm: s.radiusM/1e3, shines: s.albedo === undefined})) : [], kmPerUnit),12);
     if (program && aeOn) {
       ae[0] = {Auto:2, P:3, Av:4, Tv:5, M:6}[program];
       // A tracked ACS-length visit. Meter the sky-subtracted subject
@@ -1886,7 +1887,6 @@ export class RenderResources {
       ae[8] = fNumber;
       ae[9] = effCamCfg.exposureTimeSec;
       ae[10] = visit ? 0 : co[21]! / co[17]! / renderGrid(params,camera,obs).solidAngleArcsec2;
-      ae[14] = Math.sqrt(.03*camera.width*camera.height/Math.PI);
       // Charge per unit surface brightness, in one detector sample.
       const area = renderGrid(params,camera,obs).solidAngleArcsec2;
       ae[16] = co[17]! * area * co[25]! / co[41]!;

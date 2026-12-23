@@ -62,7 +62,10 @@ stops between sky and planet, where nothing changes, pass at once. Snapshots and
 
 The meter reads by area. Its field is the light that a thirtieth of the picture exceeds; a sun, star or disc smaller than that counts as no more
 than 3 stops over it, and light 12 to 16 stops below it has no say. One rule for all, tested by numbers on a planet on black, a galaxy with bright
-stars, a sun over ground, and the Milky Way over ground (`compareMeter`). A planet on less than a thirtieth of the picture is therefore white.
+stars, a sun over ground, and the Milky Way over ground (`compareMeter`). 
+What the camera is aimed at, locked on or flying to counts at least half as much as the whole picture, however small it is (`meter-subject.ts`):
+a ball of 6 pixels' radius is exposed for itself. A sun is a subject only when the camera is locked on it or flies to it. The weight fades
+in between 2 and 6 pixels' radius, and as the ball comes to the middle, so nothing steps.
 
 ## Ground pages
 
