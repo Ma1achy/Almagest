@@ -1001,7 +1001,7 @@ export class DustVolume {
       }
       const focal = obs?.[49] ?? 1000;
       if (deposited) this.radiationValid = true;
-      this.vt.encode(enc, this.eye, this.velocity, 2 / Math.max(focal, 1e-6), this.radiation, deposited, this.radiationValid, this.vtCount);
+      this.vt.encode(enc, this.eye, this.velocity, 2 / Math.max(focal, 1e-6), this.radiation, deposited, this.radiationValid, this.vtCount, obs);
       this.vt.selectIr(enc, layer < 0 ? 0 : layer + 1);
     }
     return deposited;

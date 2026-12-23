@@ -3,6 +3,7 @@
  * of each system and children stored contiguously, packed exactly as the
  * GPU reads them (layout.ts). The worker and the twin share it.
  */
+import { unsound } from './sound';
 import { VT_LEVEL_BIAS, vtCellSize } from './lattice';
 import {
   VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_SYSTEM_FLOATS, VtNodeWord, VtSystemFloat,
@@ -54,11 +55,9 @@ export class VtTree {
 
   /** Add a system with its dense root grid covering the AABB; returns its index. */
   addSystem(d: VtSystemDesc): number {
-    // A place that is not a number would reach every ray of the march.
-    const { rotation, translation, aabbLo, aabbHi } = d;
-    for (const [name, v] of Object.entries({ rotation, scale: [d.scale, 1 / d.scale], translation, aabbLo, aabbHi, kpcPerUnit: [d.kpcPerUnit] })) {
-      if (!v.every(Number.isFinite)) throw new RangeError(`vt: a galaxy's ${name} is ${v.join(', ')}`);
-    }
+    const bad = unsound({ rotation: d.rotation, 'scale and its inverse': [d.scale, 1 / d.scale], translation: d.translation,
+      'low corner': d.aabbLo, 'high corner': d.aabbHi, 'kpc per unit': [d.kpcPerUnit] });
+    if (bad) throw new RangeError(`vt: galaxy ${this.systems.length} refused, its ${bad}`);
     const e = vtCellSize(d.rootLevel);
     const lo = d.aabbLo.map(x => Math.floor(x / e)) as [number, number, number];
     const hi = d.aabbHi.map(x => Math.ceil(x / e)) as [number, number, number];

@@ -26,6 +26,7 @@ import { GAS_PARAM_VEC4 } from '../physics/dust/gas-maps';
 import { localCavity } from '../subsystems/local-ism';
 import { SUN_POSITION } from '../milky-way';
 import type { VtPlace } from './placement';
+import { rayParts, unsound } from './sound';
 import { originIn, placedFrame, systemAnchor, viewSystems } from './origin';
 import type { Frame } from '../../rosse-core/frames';
 import { sceneFrame } from '../scene/frames';
@@ -332,13 +333,17 @@ export class VtHost {
    * change: no tree, table, page or key depends on the origin.
    */
   setOrigin(origin: V3) {
-    if (!origin.every(Number.isFinite)) return; // encode reports it and marches nothing
+    this.lost = unsound({ 'camera origin': origin });
+    if (this.lost) return;
     if (origin.every((x, i) => x === this.origin[i])) return;
     this.origin = [...origin];
     if (this.scene) this.writeOrigin(this.scene);
   }
   private writeOrigin(sc: VtScene) {
     const Q = this.device.queue, local = sc.frames.map(f => originIn(sc.frame, f, this.origin));
+    this.misplaced = unsound(Object.fromEntries(sc.places.flatMap((p, i) => [
+      [`place of galaxy ${i} from the camera`, p.centre.map((c, k) => c - this.origin[k]!)], [`camera in the frame of galaxy ${i}`, local[i]!]])));
+    if (this.misplaced) return;
     Q.writeBuffer(this.viewSystems, 0, viewSystems(sc.tree.systemBuffer(), sc.places, local, this.origin) as Float32Array<ArrayBuffer>);
     local.forEach((l, i) => {
       const row = VT_FRAME_ROWS + VT_SYSTEM_ROWS * i;
@@ -392,18 +397,18 @@ export class VtHost {
    * footprint per unit distance. `radiation` is the stellar grid's 16 regions,
    * valid once `deposited` (light groups freeze on the first).
    */
-  encode(enc: GPUCommandEncoder, eye: V3, velocity: V3, pix: number, radiation: GPUBuffer | null, deposited: boolean, radiationValid: boolean, flagsCount = false) {
+  encode(enc: GPUCommandEncoder, eye: V3, velocity: V3, pix: number, radiation: GPUBuffer | null, deposited: boolean, radiationValid: boolean, flagsCount = false, obs: ArrayLike<number> | null = null) {
     const sc = this.scene;
     const f = new Uint32Array(12), ff = new Float32Array(f.buffer);
     ff[4] = pix; ff[5] = 1e-7;
     f[8] = 1; f[9] = this.frameIndex; f[10] = sc?.tree.roots.length ?? 0; f[11] = flagsCount ? 0x80000000 : 0;
     // A camera that is nowhere sees no galaxies: rays from it have no end.
-    const sound = [...eye, ...velocity, pix].every(Number.isFinite);
-    if (!sound) { f[10] = 0; ff[4] = 1; }
-    if (!sound && this.sound) console.error(`vt: camera at ${eye.join(', ')}, moving ${velocity.join(', ')}, pixel ${pix}`);
-    this.sound = sound;
+    const bad = this.lost ?? this.misplaced ?? unsound({ eye, 'camera velocity': velocity, 'pixel size': [pix], ...(obs && rayParts(obs)) });
+    if (bad) { f[10] = 0; ff[4] = 1; }
+    if (bad && bad !== this.refused) console.error(`vt: no galaxies drawn, ${bad}`);
+    this.refused = bad;
     this.device.queue.writeBuffer(this.frame, 0, f);
-    if (!sound) return;
+    if (bad) return;
     if (this.frameIndex % 120 === 119) void this.watch();
     if (!sc) { (globalThis as { __vtReady?: boolean }).__vtReady = this.settled; return; }
     const frame = ++this.frameIndex;
@@ -524,7 +529,10 @@ export class VtHost {
     return bg;
   }
 
-  private sound = true;
+  /** What was wrong with the camera, with a galaxy's place from it, and with the last frame. */
+  private lost: string | null = null;
+  private misplaced: string | null = null;
+  private refused: string | null = null;
   private cut = 0;
   private watching = false;
   /** Rays the march gave up on are a fault somewhere before it. They are said aloud, now and then. */
