@@ -745,8 +745,20 @@ same gas maps, noise and layers, read at q.
 
 - The column is divided by the area stretch, so mass is kept.
 - Neighbouring bricks sample the same map at shared points, so they meet.
-- The strongest two sheets are drawn with their patterns. The rest add to the
+- Up to two sheets a brick are drawn with their patterns. The rest add to the
   gain: gas cannot pass through gas, so a pattern for each would be wrong too.
+- **Which sheet is which.** A sheet is named by where its gas came from: the
+  disc, and the piece of that disc's own (ring, azimuth) surface that is
+  connected inside the brick without crossing a fold. Two neighbouring bricks
+  share their face texels and find the same pieces there, from the same map, so
+  what they draw on the face is the same sum whatever slot each piece has.
+  Inside a brick one slot never mixes two pieces, because q is only
+  interpolated between texels of the same piece.
+- **No swap that shows.** A sheet's pattern counts by how far its column stands
+  above the third strongest: contrast = smoothstep(1, 1.5, own / third). When
+  the third overtakes the second, both are at contrast 0, plain mean gas, so
+  the exchange of slots changes nothing. The same holds between time steps and
+  along a face. The columns themselves are always all added.
 - Kiloparsec structure stretches in full. Eddies are remade each turnover, so
   each noise octave stretches only by the strain of one turnover, as its shear
   already does; otherwise tails turn to threads.
