@@ -2,7 +2,7 @@
 // solves and sparse descriptors cross the bus. No readback in production.
 import source from '../../../shaders/photometric/gas-maps.wgsl?raw';
 import { params as p } from '../data/params';
-import { ARM_SHARE, armPatterns, barFront, barSense, coldNormalisation, ringParameters, type AnalyticDiscGas } from '../gas/gas-field';
+import { ARM_SHARE, armPatterns, barCalm, barFront, barSense, coldNormalisation, ringParameters, type AnalyticDiscGas } from '../gas/gas-field';
 import { LOG_SIGMA } from '../gas/disc-structure';
 import { leroyPressure } from '../gas/pressure';
 import { MYR_PER_KPC_PER_KMS } from '../units';
@@ -36,7 +36,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
     const fade = bar && sceneR < length ? c.wBar * (1 - smoothstep01(.88, 1, sceneR / length)) : 0;
     const u = bar ? Math.max(0, Math.min(bar.radii.length - 1.001,
       sceneR * bar.length / length / (bar.radii[1]! - bar.radii[0]!) - .5)) : 0;
-    const ridge = barFront(c, bar, sceneR);
+    const ridge = barFront(c, bar, sceneR, !!g.ring);
     const hi = g.sigmaHI(r), h2 = g.sigmaH2(r), stars = model.stars.surfaceDensity(r) / 1e6;
     const pressure = leroyPressure(hi + h2, stars, g.rd);
     const self = leroyPressure(hi + h2, 0, g.rd);
@@ -72,7 +72,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
       warp > 1e-4 ? warp * dr * dr / (1 + (ctx.warpLimit ?? .45) * dr * dr) : 0, ctx.warpAngleRad, waves, ctx.corrugation.waves.length,
       smoothstep01(.7, 3, r) * ctx.corrugation.amplitudePc / (1000 * ctx.units.kpcPerUnit), heights, DIG_HEIGHT_KPC, header.lnSpan,
       wander, structure.twist, structure.sun, cell,
-      ...structure.offset, LOG_SIGMA.HI, LOG_SIGMA.H2,
+      ...structure.offset, barCalm(c, sceneR) * LOG_SIGMA.HI, barCalm(c, sceneR) * LOG_SIGMA.H2,
       holes.share, holes.reach, ridge.width, ARM_SHARE,
     );
   }

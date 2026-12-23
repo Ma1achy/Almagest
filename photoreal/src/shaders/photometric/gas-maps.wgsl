@@ -252,7 +252,8 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
     let pair = vec2f(q.ridge.z, q.ridge.w * pow(pressure / q.pressure.x, q.pressure.z));
     raw[j] = w * pair / (pair.x + pair.y);
     let d = phiAt(q, j) - q.ridge.x;
-    let bar = gaussian(q.geom.x * wrap(d) / q.holes.z) + gaussian(q.geom.x * wrap(d - TURN * .5) / q.holes.z);
+    let bar = exp(LANE_SIGMA * values[a].w - .5 * pow(LANE_SIGMA * hole[j].x, 2.)) *
+      (gaussian(q.geom.x * wrap(d) / q.holes.z) + gaussian(q.geom.x * wrap(d - TURN * .5) / q.holes.z));
     phases[a] = vec4f(0., 0., cold, bar);
     sums.z += bar;
     sums.w = max(sums.w, values[a].y);

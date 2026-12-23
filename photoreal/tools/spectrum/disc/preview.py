@@ -29,7 +29,7 @@ def gamer(x,y,z,fp):
     for b in range(4):
         zr=0.;un=0.
         for o in range(4*b,4*b+4):
-            w=(1-ss(.25,.5,fp/TP*stretch*f[o]))*(1. if b or r>=DRIVE else 1-ss(1.,2.,DRIVE/(max(r,.125*DRIVE)*f[o])));un+=(1-w*w)*band[o]**2
+            w=(1-ss(.25,.5,fp/TP*stretch*f[o]))*(1. if b or r>=DRIVE else 1-ss(1.,2.,1/(max(CORE+(1-CORE)*r/DRIVE,.125)*f[o])));un+=(1-w*w)*band[o]**2
             if w<=0:continue
             R=rot[o];X=qx*f[o];Y=qy*f[o];Z=qz*f[o]
             zr+=w*band[o]*noise(R[0,0]*X+R[0,1]*Y+R[0,2]*Z+17*off[o,0]+31*ph[0],R[1,0]*X+R[1,1]*Y+R[1,2]*Z+17*off[o,1]+31*ph[1],R[2,0]*X+R[2,1]*Y+R[2,2]*Z+17*off[o,2]+31*ph[2])
@@ -39,7 +39,7 @@ def gamer(x,y,z,fp):
         xx=min(62.999,max(0.,np.sqrt(min(abs(zr),8)/8)*64-.5));yy=min(62.999,su*63);i=int(xx);j=int(yy);a=xx-i;d=yy-j
         out+=(1-d)*((1-a)*L[b,j,i]+a*L[b,j,i+1])+d*((1-a)*L[b,j+1,i]+a*L[b,j+1,i+1])
     return np.exp(out)
-LEVEL=J['level'];DRIVE=J['drive'];CALM=.81;LOSS=J['loss']  # vt-sample.wgsl VT_CALM, gas-maps.ts CALM_LOSS
+LEVEL=J['level'];DRIVE,CORE=J['drive'];CALM=.81;LOSS=J['loss']  # vt-sample.wgsl VT_CALM, gas-maps.ts CALM_LOSS
 W_=J['winding'];TP=.35/k;rMin=J['rMin'];ln=J['ln']
 @njit
 def rho(x,y,z,fp):
@@ -69,10 +69,12 @@ def go(W,H,half,inc,az):
             X=(i+.5-W/2)*px;Y=(H/2-j-.5)*px
             # ray: point = X*right + Y*up + t*dir ; dir=(0,si... ) in tilted frame
             if edge: n=1100;t0=-26/k;dt=52/k/n
-            else: n=70;tc=-Y*si/ci;t0=tc-1.4/k/ci;dt=2.8/k/ci/n
+            else: n=90;tc=-Y*si/ci;t0=0.;dt=0.
             jit=((i*73856093^j*19349663)&1023)/1024.;s=0.
             for q in range(n):
-                t=t0+(q+jit)*dt;yy=Y*ci+t*-si if False else Y*ci-t*si;zz=Y*si+t*ci
+                t=t0+(q+jit)*dt
+                if not edge:w=8*(q+jit)/n-4;t=tc+1.4/k/ci*np.sinh(w)/27.29;dt=1.4/k/ci*np.cosh(w)/27.29*8/n
+                yy=Y*ci+t*-si if False else Y*ci-t*si;zz=Y*si+t*ci
                 x=ca*X-sa*yy;y=sa*X+ca*yy
                 if abs(zz)<3.2/k:s+=rho(x,y,zz,max(px,.4*dt))*dt
             out[j,i]=s

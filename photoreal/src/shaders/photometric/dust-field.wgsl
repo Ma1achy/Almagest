@@ -25,10 +25,10 @@
 
 struct DustFieldParams {
   scale: vec4f,   // x top period (scene units), y period ratio, z shear multiplier (turnovers; B stretch), w vertical compression
-  shape: vec4f,   // x structure on (0 = flat field), y core radius of the log-spiral default shear (scene units), z unused, w unused
+  shape: vec4f,   // x structure on (0 = flat field), y core radius of the log-spiral default shear (scene units), z radius where the largest eddies reach the top period (scene units, 0 everywhere), w their size at the centre over that
   phase: vec4f,   // xyz noise phase (seed), w unused
   amp: array<vec4f, 4>, // GAMER octave amplitudes a_k / sigma_total (16)
-  gamer: vec4f,   // x alpha, y unresolved-rms factor (octave rms / sigma_total), z band decay (host only), w radius where the largest eddies reach the top period (scene units, 0 everywhere)
+  gamer: vec4f,   // x alpha, y unresolved-rms factor (octave rms / sigma_total), z band decay (host only), w unused
 }
 
 const DUST_TILE_SPAN: f32 = 4.0;
@@ -160,12 +160,12 @@ fn gamer_resolve(width: f32) -> f32 {
   return 1.0 - smoothstep(0.25, 0.5, width);
 }
 
-// The largest eddies follow the layer's height, which grows about as the
-// radius: inside gamer.w the octaves wider than top period x R / gamer.w count
-// as unresolved, so the field keeps its mean. Twin: gamerDrive in gamer.ts.
-fn gamer_drive(b: u32, r: f32, full: f32, frequency: f32) -> f32 {
-  if (b > 0u || r >= full) { return 1.0; }
-  return 1.0 - smoothstep(1.0, 2.0, full / (max(r, 0.125 * full) * frequency));
+// The largest eddies follow the layer's height, close to a straight line in
+// radius (drive: shape.zw): octaves wider than they are count as unresolved,
+// so the field keeps its mean. Twin: gamerDrive in gamer.ts.
+fn gamer_drive(b: u32, r: f32, drive: vec2f, frequency: f32) -> f32 {
+  if (b > 0u || r >= drive.x) { return 1.0; }
+  return 1.0 - smoothstep(1.0, 2.0, 1.0 / (max(mix(drive.y, 1.0, r / drive.x), 0.125) * frequency));
 }
 
 // The local shell and measured clouds need two conditional means at
@@ -188,7 +188,7 @@ fn gamer_band(q: vec3f, fp: vec2f, stretch: f32, b: u32, f0: f32) -> GamerBand {
     let k = 4u * b + j;
     let ak = u_dust_field.amp[b][j];
     let width = fp * stretch * frequency;
-    let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y)) * gamer_drive(b, length(q.xy) * scale.x, u_dust_field.gamer.w, frequency);
+    let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y)) * gamer_drive(b, length(q.xy) * scale.x, u_dust_field.shape.zw, frequency);
     unresolved += (1.0 - w * w) * ak * ak;
     if (w.x > 0.0) {
       resolved.x = true;

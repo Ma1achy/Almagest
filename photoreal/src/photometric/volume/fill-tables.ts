@@ -30,12 +30,15 @@ export interface VtIsm { alfvenMach?: number; drivingB?: number; localIsm?: numb
  * other radii is assumed: a layer cannot hold eddies much wider than itself.
  */
 const EDDY_PER_HEIGHT = 3.7;
-/** Radius (scene units) at which the layer is high enough for the largest eddies. */
-export function driveRadius(g: Float32Array, topPeriod: number) {
-  for (let i = 0; i < GAS_TABLE; i++) {
-    if (g[4 * (4 + 2 * i)]! * EDDY_PER_HEIGHT >= topPeriod) return g[0]! * Math.exp(g[1]! * (i + .5) / GAS_TABLE);
-  }
-  return g[0]! * Math.exp(g[1]!);
+/** Radius (scene units) at which the layer is high enough for the largest eddies, and their size at the centre over that, from the height a third of the way out. */
+export function eddyDrive(g: Float32Array, topPeriod: number): [number, number] {
+  const size = (i: number) => g[4 * (4 + 2 * i)]! * EDDY_PER_HEIGHT / topPeriod, radius = (i: number) => g[0]! * Math.exp(g[1]! * (i + .5) / GAS_TABLE);
+  let k = 0;
+  while (k < GAS_TABLE - 1 && size(k) < 1) k++;
+  let j = k;
+  while (j > 0 && radius(j) > radius(k) / 3) j--;
+  const x = radius(j) / radius(k);
+  return [radius(k), k ? Math.min(.9, Math.max(0, (size(j) - x) / (1 - x))) : 1];
 }
 
 /**
@@ -61,7 +64,7 @@ export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: b
   }
   fp.regime *= fieldStretch(ma) / fieldStretch(gasPriors.alfvenMach);
   fp.strength *= columnSigma(10, b) / columnSigma(10, gasPriors.drivingB);
-  if (gasParams) fp.drive = driveRadius(gasParams, fp.topPeriod);
+  if (gasParams) fp.drive = eddyDrive(gasParams, fp.topPeriod);
   if (!lutReady) fp.strength = 0;
   return dustFieldUniform(fp);
 }

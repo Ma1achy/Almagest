@@ -168,12 +168,12 @@ export function gamerResolve(width: number) {
 
 /**
  * Share of an octave the turbulence drives at radius r: the largest eddies
- * follow the layer's height, which grows about as the radius, so inside
- * `full` the octaves wider than top period x r / full drop out.
+ * follow the layer's height, close to a straight line in radius: from `core`
+ * times the top period at the centre to all of it at `full`. Wider octaves drop out.
  */
-export function gamerDrive(band: number, r: number, full: number, frequency: number) {
+export function gamerDrive(band: number, r: number, [full, core]: readonly [number, number], frequency: number) {
   if (band > 0 || r >= full) return 1;
-  const t = Math.min(1, Math.max(0, full / (Math.max(r, .125 * full) * frequency) - 1));
+  const t = Math.min(1, Math.max(0, 1 / (Math.max(core + (1 - core) * r / full, .125) * frequency) - 1));
   return 1 - t * t * (3 - 2 * t);
 }
 
@@ -196,7 +196,7 @@ export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [nu
     let sum = 0, unresolved = 0;
     for (let k = b * GAMER_BAND; k < (b + 1) * GAMER_BAND; k++) {
       // One global anisotropy (p.vertical, inside dustFrame), as in GAMER.
-      const w = gamerResolve(fp * Math.max(stretch, p.vertical) * f[k]!) * gamerDrive(b, Math.hypot(world[0], world[1]), p.drive ?? 0, f[k]!);
+      const w = gamerResolve(fp * Math.max(stretch, p.vertical) * f[k]!) * gamerDrive(b, Math.hypot(world[0], world[1]), p.drive ?? [0, 0], f[k]!);
       const ak = band[k]!;
       unresolved += (1 - w * w) * ak * ak;
       if (w <= 0) continue;

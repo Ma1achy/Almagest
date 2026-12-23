@@ -115,34 +115,67 @@ export const carrier = (cold: number) => cold + p.warmDust * (1 - cold);
  * scene, whose four arms leave less room between them.
  */
 export const ARM_SHARE = .7;
-export function barFront(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number) {
-  const length = Math.max(ctx.params.barLen, p.barMinimum);
-  if (!flow || !ctx.wBar || flow.ridge.length < 2 || sceneR >= length) return { front: 0, centre: 0, width: 1 };
-  const at = sceneR * flow.length / length, ridge = flow.ridge;
-  let k = -1;
-  for (let j = 1; j < ridge.length; j++) {
-    const a = ridge[j - 1]!.r, b = ridge[j]!.r;
-    if ((at - a) * (at - b) <= 0) { k = j; break; }
+/**
+ * Dust lanes of a bar. Their course is the flow's crowding ridge (bar-flow.ts)
+ * from the bar's end inwards, offset to the leading side; where that ridge
+ * leaves the lane for its own inner ring, the lane curves on through a quarter
+ * turn into the nuclear ring. The flow's linear orbits cannot shock, so the
+ * lane's share of the cold gas and its width are set: half the ring's gas, in
+ * 70 pc (1 sigma), fading where the bar's end joins the arms. Assumed; gas simulations of bars put a thin shock there
+ * and empty the rest of the bar (Athanassoula 1992 MNRAS 259 345).
+ */
+const BAR_LANE = { share: .5, width: .07 } as const;
+interface Lane { r: number[]; theta: number[] }
+const lanesOf = new WeakMap<BarFlow, Lane>();
+function barCourse(flow: BarFlow, nuclear: number): Lane {
+  let lane = lanesOf.get(flow);
+  if (lane) return lane;
+  const ridge = flow.ridge;
+  let first = ridge.length - 1;
+  while (first > 0 && Math.abs(ridge[first - 1]!.theta - ridge[first]!.theta) < .12) first--;
+  const r: number[] = [], theta: number[] = [];
+  const mean = (k: number) => {
+    let sum = 0, n = 0;
+    for (let j = Math.max(first, k - 3); j <= Math.min(ridge.length - 1, k + 3); j++) { sum += ridge[j]!.theta; n++; }
+    return sum / n;
+  };
+  const start = ridge[first]!.r, from = mean(first);
+  for (let k = 0; k < 24 && nuclear < start; k++) {
+    const u = k / 24;
+    r.push(nuclear * (start / nuclear) ** u);
+    theta.push(from + (1 - u) ** 1.5 * Math.PI / 2);
   }
-  if (k < 0) return { front: 0, centre: 0, width: 1 };
-  const a = ridge[k - 1]!, b = ridge[k]!, f = (at - a.r) / (b.r - a.r || 1);
-  const theta = a.theta + f * (b.theta - a.theta), depth = a.depth + f * (b.depth - a.depth);
-  const front = .49 * ctx.wBar * smoothstep01(2, 6, depth) * (1 - smoothstep01(.88, 1, sceneR / length));
-  if (!(front > 0)) return { front: 0, centre: 0, width: 1 };
-  // The ridge's own half-power width in the flow, as a Gaussian; 95 pc at least.
-  const width = Math.max(.095, (a.width + f * (b.width - a.width)) * length / flow.length * ctx.units.kpcPerUnit / 2.355);
-  return { centre: ctx.barAngleRad + barSense(ctx) * theta, front, width };
+  for (let k = first; k < ridge.length; k++) { r.push(ridge[k]!.r); theta.push(mean(k)); }
+  lanesOf.set(flow, lane = { r, theta });
+  return lane;
+}
+export function barFront(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number, ringed = false) {
+  const none = { front: 0, centre: 0, width: 1 }, length = Math.max(ctx.params.barLen, p.barMinimum);
+  if (!flow || !ctx.wBar || flow.ridge.length < 2 || sceneR >= length) return none;
+  // The Milky Way's nuclear ring is measured, about 150 pc (Molinari+2011 arXiv:1105.5486: 100 pc);
+  // others get the x2 ring of the scene.
+  const scale = flow.length / length, at = sceneR * scale;
+  const { r, theta } = barCourse(flow, ringed ? .15 : (ctx.rings?.x2 ?? .17 * length) * scale);
+  if (at <= r[0]! || at >= r[r.length - 1]!) return none;
+  let k = 1;
+  while (r[k]! < at) k++;
+  const f = (at - r[k - 1]!) / (r[k]! - r[k - 1]!), angle = theta[k - 1]! + f * (theta[k]! - theta[k - 1]!);
+  const slope = (theta[k]! - theta[k - 1]!) / (r[k]! - r[k - 1]!);
+  // The width is across the lane; the ring crosses it at a slant.
+  const width = Math.min(.5 * at, BAR_LANE.width * Math.hypot(1, at * slope));
+  return { centre: ctx.barAngleRad + barSense(ctx) * angle, width,
+    front: BAR_LANE.share * ctx.wBar * smoothstep01(r[0]!, 1.5 * r[0]!, at) * (1 - smoothstep01(.35, .85, at / flow.length)) };
 }
 
-function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number, r: number, n: number, offset: number) {
+function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number, r: number, n: number, offset: number, ringed: boolean, patchy: Float64Array) {
   const lanes = new Float64Array(n);
-  const { centre, front, width } = barFront(ctx, flow, sceneR);
+  const { centre, front, width } = barFront(ctx, flow, sceneR, ringed);
   if (!front) return { front, lanes };
   for (let i = 0; i < n; i++) {
     const phi = turn * (i + .5) / n + offset;
     for (const s of [0, Math.PI]) {
       const d = phi - centre - s;
-      lanes[i]! += gaussian(r * (d - turn * Math.round(d / turn)) / width);
+      lanes[i]! += patchy[i]! * gaussian(r * (d - turn * Math.round(d / turn)) / width);
     }
   }
   normalise(lanes);
@@ -193,16 +226,22 @@ export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, 
   return { holes, feathers, sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, direction, structure, lane, wander, cell };
 }
 
+/** Share of the spiral patches' spread left inside a bar (a quarter, assumed), rising over its outer half. */
+export const barCalm = (ctx: GalaxyStructureContext, sceneR: number) =>
+  1 - .75 * ctx.wBar * (1 - smoothstep01(.5, 1.1, sceneR / Math.max(ctx.params.barLen, p.barMinimum)));
+
 export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null, n = bins, offset = 0) {
   const { sceneR, arms, sin, response, drift, activity, ring, oval, barGate, local, centres, compression, capture, direction, structure, lane: width, wander, cell, holes, feathers } =
     ringParameters(ctx, m, g, r, n);
   const W = new Float64Array(n), HI = new Float64Array(n), H2 = new Float64Array(n), lanes = new Float64Array(n), fragments = new Float64Array(n);
-  const patch = new Float64Array(n), gates = new Float64Array(n), hole = new Float64Array(n);
+  const patch = new Float64Array(n), gates = new Float64Array(n), hole = new Float64Array(n), patchy = new Float64Array(n);
+  // Orbits along a bar stream through one another: spiral patches fade there.
+  const calm = barCalm(ctx, sceneR);
   for (let i = 0; i < n; i++) {
     const phi = turn * (i + .5) / n + offset, { shift, log, gate } = structureAt(structure, r, phi, cell);
     const wandered = phi - wander * shift;
-    patch[i] = log;
-    gates[i] = gate;
+    patch[i] = calm * log;
+    gates[i] = calm * gate;
     let shock = 0, norm = 0, lane = 0, born = 0;
     for (const centre of centres) {
       const d = wandered - centre;
@@ -224,7 +263,8 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     // dispersed molecular component. Use the same seeded short segments
     // as the star-forming complexes, including in grand-design discs.
     hole[i] = holesAt(structure, holes, r, phi, cell, 1 + activity * barGate * (1.5 * born - .5), gate) * (1 + featherSum(feathers, wandered) * patchGain(LANE_SIGMA, log, gate));
-    lanes[i] = lane * compression * patchGain(LANE_SIGMA, log, gate);
+    patchy[i] = patchGain(LANE_SIGMA, log, gate);
+    lanes[i] = lane * compression * patchy[i]!;
     fragments[i] = 1 + 3 * Math.max(0, Math.min(1, ctx.params.flocc)) * fl ** 2;
     const fragmentsGain = 1 + p.floccWeight * ctx.wFlocc * fl;
     const nuclear = 1 + smoothstep01(p.nuclearInner, 2 * p.nuclearInner, sceneR) *
@@ -304,7 +344,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   // proportion to the crowding depth. Both lanes, bar end to nuclear ring.
   // The lane is below the 64-bin mesh's azimuthal cell, so only the
   // map resolution carries it; the mesh keeps the crowding ridge.
-  const bar = n > bins ? barLane(ctx, flow, sceneR, r, n, offset) : { front: 0, lanes: W };
+  const bar = n > bins ? barLane(ctx, flow, sceneR, r, n, offset, !!g.ring, patchy) : { front: 0, lanes: W };
   if (bar.front > 0) {
     for (let i = 0; i < n; i++) {
       H2[i] = (1 - bar.front) * H2[i]! + bar.front * bar.lanes[i]!;
