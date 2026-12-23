@@ -1,0 +1,66 @@
+// The other way to give the march a torn disc's own coordinates: no inverse. Parcels of the sheet go
+// forward through the map once, and each leaves its linearised place of origin in the texels round it
+// (DESIGN.md section 15). Copy to tests/unit and run with vitest.
+import { it } from 'vitest';
+import * as P from '../../src/photometric/procedural';
+import { findScenario } from '../../src/photometric/presets';
+import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+const REACH = .6;                                                  // kpc above the sheet a texel keeps
+it('deposit', () => {
+  const all: any = P.PRESETS, p = all.antennae_merger ?? findScenario('antennae_merger')?.params ?? findScenario('antennae')?.params;
+  for (const mTime of (process.env.T ?? '3,10,25').split(',').map(Number)) for (const texel of (process.env.H ?? '.5,.25').split(',').map(Number)) {
+    const galaxies = buildGalaxyScene({ ...p, mTime }).galaxies.filter(({ map }: any) => map?.kind === 'tidal') as any[];
+    for (const [gi, { spec, map }] of galaxies.entries()) {
+      const g = buildGalaxyStructureContext(spec.params, true).gas!, k = g.kpcPerUnit, prof = g.tables.profiles, wk = k / map.scale;
+      const out: any = { x: [0, 0, 0], J: new Float64Array(9), stretch: 1, unbound: false }; let calls = 0;
+      const world = (x: number, y: number, z: number) => { calls++; map.map(x / k, y / k, z / k, false, out, false, 'gas', 0); return out; };
+      const column = (x: number, y: number) => { const r = Math.hypot(x, y); return prof.sigmaH2(r) + prof.sigmaHI(r); };
+      // texel sums: weight, x, y, z, x2 + y2, column
+      const cells = new Map<number, Float64Array>(), key = (a: number, b: number, c: number) => (a + 512) * 1048576 + (b + 512) * 1024 + (c + 512);
+      const rMax = 25, h = 1.25 * texel; let parcels = 0, writes = 0, massIn = 0;
+      const t0 = performance.now();
+      const put = (r: number, f: number, dA: number) => {
+        const x = r * Math.cos(f), y = r * Math.sin(f), o = world(x, y, 0), s = wk / k, J = Array.from(o.J as Float64Array, v => v * s) as number[], c = o.x.map((v: number) => v * wk) as number[];
+        const [a, b, e, d, m, n, q, i, l] = J as [number, number, number, number, number, number, number, number, number];
+        const A = m * l - n * i, B = n * q - d * l, C = d * i - m * q, det = a * A + b * B + e * C; if (Math.abs(det) < 1e-6) return;
+        const I = [A, e * i - b * l, b * n - e * m, B, a * l - e * q, e * d - a * n, C, b * q - a * i, a * m - b * d].map(v => v / det);
+        const area = Math.hypot(C, b * q - a * i, a * m - b * d), sig = column(x, y); massIn += sig * dA; parcels++;
+        const reach = Math.max(REACH, h), R = Math.ceil((reach + h) / texel), at = c.map(v => Math.round(v / texel));
+        for (let u = -R; u <= R; u++) for (let v = -R; v <= R; v++) for (let w = -R; w <= R; w++) {
+          const D = [(at[0]! + u) * texel - c[0]!, (at[1]! + v) * texel - c[1]!, (at[2]! + w) * texel - c[2]!] as [number, number, number];
+          const dq = [0, 1, 2].map(j => I[3 * j]! * D[0] + I[3 * j + 1]! * D[1] + I[3 * j + 2]! * D[2]);
+          // distance in the sheet and off it
+          const nrm = [C, b * q - a * i, a * m - b * d].map(v => v / area), off = nrm[0]! * D[0] + nrm[1]! * D[1] + nrm[2]! * D[2], flat2 = D[0] ** 2 + D[1] ** 2 + D[2] ** 2 - off * off;
+          if (Math.abs(off) > reach || flat2 > h * h) continue;
+          const W = dA * area * 3 / Math.PI / h ** 2 * (1 - flat2 / h ** 2) ** 2; // unit integral over the sheet
+          const id = key(at[0]! + u, at[1]! + v, at[2]! + w); let t = cells.get(id); if (!t) cells.set(id, t = new Float64Array(7)); writes++;
+          const X = x + dq[0]!, Y = y + dq[1]!, G = W * sig / Math.max(area, .02);
+          t[0]! += G; t[1]! += G * X; t[2]! += G * Y; t[3]! += G * dq[2]!; t[4]! += G * (X * X + Y * Y); t[5]! += G * dq[2]! ** 2; t[6]! += W;
+        }
+      };
+      // Parcels no wider than .7 texel where they land.
+      const nR = 100, nF = 200, dr = rMax / nR, df = 2 * Math.PI / nF;
+      for (let i = 0; i < nR; i++) for (let j = 0; j < nF; j++) { const r = (i + .5) * dr, f = (j + .5) * df, o = world(r * Math.cos(f), r * Math.sin(f), 0), J = Array.from(o.J as Float64Array, v => v * wk / k) as number[];
+        const c = Math.cos(f), s = Math.sin(f), len = (a: number, b: number) => Math.hypot(J[0]! * a + J[1]! * b, J[3]! * a + J[4]! * b, J[6]! * a + J[7]! * b);
+        const nu = Math.min(24, Math.ceil(len(c, s) * dr / (.7 * texel))), nv = Math.min(24, Math.ceil(len(-s, c) * r * df / (.7 * texel)));
+        for (let u = 0; u < nu; u++) for (let v = 0; v < nv; v++) { const R = (i + (u + .5) / nu) * dr; put(R, (j + (v + .5) / nv) * df, R * dr * df / nu / nv); } }
+      const ms = performance.now() - t0, bricks = new Set([...cells.keys()].map(v => `${Math.floor((Math.floor(v / 1048576)) / 7)},${Math.floor((Math.floor(v / 1024) % 1024) / 7)},${Math.floor((v % 1024) / 7)}`)).size;
+      // Read back at parcels off the sheet.
+      let s0 = 1, mass = 0, lost = 0, coherent = 0, colErr = 0; const rnd = () => (s0 = Math.imul(s0, 1664525) + 1013904223 >>> 0) / 4294967296, err: number[][] = [], inner = [0, 0], outer = [0, 0];
+      for (let i = 0; i < 6000; i++) {
+        const r = 24 * Math.sqrt(rnd()), f = 2 * Math.PI * rnd(), z = .12 * (2 * rnd() - 1), x = r * Math.cos(f), y = r * Math.sin(f), dm = column(x, y), o = world(x, y, z), w = o.x.map((v: number) => v * wk) as number[]; mass += dm;
+        const c = w.map(v => Math.floor(v / texel)), u = w.map((v, a) => v / texel - c[a]!), t = new Float64Array(7);
+        for (let e = 0; e < 8; e++) { const d = [e & 1, e >> 1 & 1, e >> 2], wt = d.reduce((q, v, a) => q * (v ? u[a]! : 1 - u[a]!), 1), v = cells.get(key(c[0]! + d[0]!, c[1]! + d[1]!, c[2]! + d[2]!)); if (v) for (let a = 0; a < 7; a++) t[a]! += wt * v[a]!; }
+        if (!(t[0]! > 0)) { lost += dm; continue; }
+        const X = t[1]! / t[0]!, Y = t[2]! / t[0]!, Z = t[3]! / t[0]!, sd = Math.sqrt(Math.max(0, t[4]! / t[0]! - X * X - Y * Y)), e = Math.hypot(X - x, Y - y), cell = r * 2 * Math.PI / 512;
+        const good = sd < .5; if (good) coherent += dm; err.push([e / cell, dm, Math.abs(Z - z), sd, e]); if (good) { (r < 8 ? inner : outer)[0]! += e < cell ? dm : 0; } (r < 8 ? inner : outer)[1]! += dm;
+      }
+      const pct = (l: number[][], q: number, by: number) => { const s = [...l].sort((a, b) => a[by]! - b[by]!), T = l.reduce((a, v) => a + v[1]!, 0); let t = 0; for (const v of s) { t += v[1]!; if (t >= q * T) return v[by]!.toFixed(3); } return 'nan'; };
+      const ok = err.filter(v => v[3]! < .5);
+      console.log(`t ${mTime} disc ${gi} texel ${texel} | parcels ${parcels} map calls ${calls} texel writes ${writes} texels ${cells.size} bricks ${bricks} | ${ms.toFixed(0)} ms` +
+        `\n  no value ${(lost / mass).toFixed(3)} | one place of origin (sd < .5 kpc) ${(coherent / mass).toFixed(3)} | of those: error in map cells 50/90/99 % ${[.5, .9, .99].map(q => pct(ok, q, 0)).join(' ')}, kpc ${[.5, .9, .99].map(q => pct(ok, q, 4)).join(' ')}, height ${[.5, .9, .99].map(q => pct(ok, q, 2)).join(' ')}` +
+        `\n  within one map cell: inside 8 kpc ${(inner[0]! / inner[1]!).toFixed(3)}, outside ${(outer[0]! / outer[1]!).toFixed(3)}`);
+    }
+  }
+}, 900000);
