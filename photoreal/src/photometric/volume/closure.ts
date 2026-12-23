@@ -420,6 +420,19 @@ export class ClosurePages {
     }
   }
 
+  /** A stopped camera: the page again, with this share of the still samples' mean so far (in the planes a page fades from). */
+  settle(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, share: number): void {
+    const p = this.front;
+    if (!p.camera || !distant(p.camera)) return;
+    this.old = null;
+    this.writePage(p, camera, obs, undefined, share);
+    const pass = enc.beginComputePass({ label: 'closure settle' });
+    pass.setPipeline(this.readPipe);
+    pass.setBindGroup(0, p.readBg);
+    pass.dispatchWorkgroups(Math.ceil(this.w / 8), Math.ceil(this.h / 8));
+    pass.end();
+  }
+
   /** March a started page now, a submit for each of its frames. */
   private marchWhole(enc: GPUCommandEncoder, p: Page, camera: CameraState, obs: Float32Array, vt: GPUBindGroup, cut?: () => void): void {
     while (p.done < p.rows.length) {

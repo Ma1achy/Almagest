@@ -296,6 +296,8 @@ export class DustVolume {
   private accFrames = 0;
   /** Display frames since the march inputs last changed. */
   private stillFrames = 0;
+  /** After pages: share of the mean of n + 1 still samples in the picture, the rest is the page's. */
+  settle = { tent: false, share: Array.from({ length: DV_ACC_FRAMES - 1 }, (_, n) => (n + 1) / (n + 2)) };
   /** Readback captures and snapshots run every accumulated frame in one frame. */
   converge = false;
   /** A per-filter (uncached) march ran since the last cached one. */
@@ -1067,7 +1069,7 @@ export class DustVolume {
       const key = this.closureKey = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}`;
       if (march && this.pages.frame(enc, this.camera, this.obsNow!, key, this.vt!.bindGroup()!, this.froxelBg!, this.froxelTex!, this.closureFillBg!, this.closureNearBg!, undefined,
         cut && (() => cut('march', this.clock.marchMs(this.halfW * this.halfH) / 8, 0)))) {
-        // The still camera's own mean starts from here, out of sight until it is whole.
+        // The still camera's own mean starts from here, shown as far as it improves on the page.
         this.paged = true;
         this.accFrames = this.stillFrames = 0;
         this.filtered = false;
@@ -1276,13 +1278,25 @@ export class DustVolume {
       if (this.pages && (!this.paged || j === DV_ACC_FRAMES - 1)) publish = true;
       // Phase zero already published the tent. Phase one reads that
       // result even across submit boundaries, then leaves the mean in place.
-      if (j === 0) continue;
+      const settle = this.pages && this.paged && !layers && j === this.lastFrame && j < DV_ACC_FRAMES - 1;
+      if (j === 0) {
+        if (settle) this.pages!.settle(enc, this.camera!, this.obsNow!, this.settle.share[0]!);
+        continue;
+      }
       if (j > 1) {
         for (let i = 0; i < 3; i++) {
           enc.copyTextureToTexture({ texture: this.half[i]! }, { texture: this.mean[i]! }, [this.halfW, this.halfH, 1]);
         }
       }
-      if (j === this.lastFrame && j < DV_ACC_FRAMES - 1) {
+      if (settle) {
+        // The page hides the grain a partial mean shows raw, so the tent, which would blur it, is not needed.
+        if (this.settle.tent) {
+          const t = enc.beginComputePass();
+          this.tent(t);
+          t.end();
+        } else if (j === 1) this.mean.forEach((t, i) => enc.copyTextureToTexture({ texture: t }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]));
+        this.pages!.settle(enc, this.camera!, this.obsNow!, this.settle.share[j]!);
+      } else if (j === this.lastFrame && j < DV_ACC_FRAMES - 1) {
         const t = enc.beginComputePass();
         this.tent(t);
         t.end();
