@@ -209,7 +209,7 @@ export function compile(g:Graph) {
     o.autoExposure=false;
     o.meteringMode='matrix';
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
-    for (const k of ['darkMatter','darkMatterMix','darkMatterRange','darkMatterQuantity','darkMatterPlace','darkMatterClumps','darkMatterGas','darkMatterLegend'] as const) delete o[k];
+    for (const k of ['darkMatter','darkMatterMix','darkMatterRange','darkMatterQuantity','darkMatterPlace','darkMatterClumps','darkMatterGas','darkMatterLegend','darkMatterExposure'] as const) delete o[k];
     delete o.pressProcessing;
     delete o.look;
     delete o.showAtRest;
@@ -268,8 +268,8 @@ export function compile(g:Graph) {
       if (d.ideal || d.instrument==='ideal_space') {
         const filters={bandIds:o.bandIds, bandLabels:o.bandLabels, bandWavelengthsUm:o.bandWavelengthsUm};
         if (d.look) installLook(o,d.look); else installIdeal(o);
-        // A fixed exposure, so that light too means the same from every distance and an empty frame stays dark.
-        if (d.dark) Object.assign(o,{darkMatter:true, exposureProgram:'M', exposureTimeSec:15000, stackCount:1});
+        // A meter would lift the empty sky round a small galaxy to grey.
+        if (d.dark) Object.assign(o,{darkMatter:true, darkMatterExposure:true});
         if (!d.ideal) Object.assign(o,filters);
         session.customBands=[...o.bandIds];
         if (d.cinematic) {

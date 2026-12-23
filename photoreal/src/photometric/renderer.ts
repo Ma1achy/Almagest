@@ -146,7 +146,7 @@ import { LookPass } from './gpu/look';
 import { VtTree } from './volume/tree';
 import { surroundingGalaxies } from './scene/dark-surroundings';
 import { DarkMatterPass } from './gpu/dark-matter';
-import { darkOnly, darkSettings } from './observe/dark-matter-look';
+import { darkOnly, darkSettings, darkShutter } from './observe/dark-matter-look';
 import { buildDarkScene, type DarkScene } from './scene/dark-matter-scene';
 import {
   RADIATIVE_SPLAT_3D_FLOATS,
@@ -2751,6 +2751,11 @@ export class RenderResources {
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
+    }
+
+    if (obs.darkMatter && obs.darkMatterExposure) {
+      const kpc = Math.hypot(...cameraFrame(camera).eye)*galaxyScale(params);
+      obs = {...obs, exposureProgram: 'M', exposureTimeSec: darkShutter(kpc), stackCount: 1};
     }
 
     this.rebuildModelIfNeeded(params, paramsEpoch);

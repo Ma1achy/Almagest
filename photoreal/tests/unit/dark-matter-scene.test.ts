@@ -4,7 +4,7 @@ import { findScenario } from '../../src/photometric/presets';
 import { buildDarkScene, LMC, mainHalo, pastOrbit, shareOut } from '../../src/photometric/scene/dark-matter-scene';
 import { countAbove, clumpTerms, partMass, survival } from '../../src/photometric/scene/dark-clumps';
 import { collision, cosmicWeb, MAX_NEIGHBOURS, surroundingGalaxies, WEB_FLOATS } from '../../src/photometric/scene/dark-surroundings';
-import { darkRamp, darkSettings, darkOnly, gasRamp, oklabLightness } from '../../src/photometric/observe/dark-matter-look';
+import { darkRamp, darkShutter, darkSettings, darkOnly, gasRamp, oklabLightness } from '../../src/photometric/observe/dark-matter-look';
 import { neighbours } from '../../src/photometric/deep-field';
 import { VtTree } from '../../src/photometric/volume/tree';
 
@@ -103,6 +103,11 @@ describe('look', () => {
     expect(darkSettings({ darkMatter: true })).toMatchObject({ low: .3, high: 3000, light: 1, dark: expect.closeTo(.72, 6) });
     expect(darkSettings({ darkMatterMix: 0 })).toMatchObject({ light: 1, dark: 0 });
     expect(darkSettings({ darkMatterMix: 1 })).toMatchObject({ light: 0, dark: 1 });
+  });
+  it('exposes longer from afar, within limits', () => {
+    expect(darkShutter(8.2)).toBeLessThan(2000);
+    expect(darkShutter(100)/15000).toBeCloseTo(1, 1);
+    expect(darkShutter(1e5)).toBe(40000);
   });
   it('does not change as the eye backs away from the halo along one line', () => {
     const dir: Vec3 = [-1, 0, 0], at = (d: number) => scene.bodies.slice(host.outer, host.outer+3).reduce((a, b) => a+bodyColumn(b, [d, 30, 20], dir), 0);

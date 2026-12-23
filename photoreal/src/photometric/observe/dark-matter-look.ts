@@ -17,6 +17,8 @@ export interface DarkObs {
   /** Surroundings of the scene's galaxy. */
   darkMatterPlace?: DarkPlace;
   darkMatterLegend?: boolean;
+  /** Set the shutter from the eye's distance, so the galaxy is neither burnt out from inside nor lost from afar. */
+  darkMatterExposure?: boolean;
 }
 export type DarkPlace = 'field' | 'cluster' | 'collision';
 
@@ -32,6 +34,8 @@ export function darkSettings(o: DarkObs) {
     dark: mix*(1+.88*(1-mix)), gas: o.darkMatterGas === false ? 0 : 1,
     legend: o.darkMatterLegend !== false && mix > 0 };
 }
+/** Shutter time (s) of the Ideal camera at a distance (kpc) from the galaxy, judged by eye at 9, 100 and 500 kpc. */
+export const darkShutter = (kpc: number) => Math.round(Math.min(40000, Math.max(900, 40000*(kpc/300)**.9)));
 export const darkOnly = (o: DarkObs) => !!o.darkMatter && (o.darkMatterMix ?? .5) >= 1;
 
 // ---------------------------------------------------------------- ramps

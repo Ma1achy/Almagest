@@ -6,7 +6,7 @@
 
 ### How to switch it on
 
-1. Open the renderer and choose **Dark matter** in the camera library (the list with Hubble, JWST and the looks). The visible galaxy appears laid over its dark matter.
+1. Open the renderer, open the **Observe** tab, press **Browse library** and choose **Dark matter**. The visible galaxy appears laid over its dark matter.
 2. For any other camera or look, open the **Galaxy** tab, find **Dark matter**, and tick **Show dark matter**.
 3. Slide **Light to dark matter**: left is only light, right is only dark matter, the middle shows the light in full over slightly dimmed dark matter.
 4. **Scale** picks one of three fixed ranges. **Shows** picks mass, clumps (density squared, which is not mass) or the companion's trail (change from the smooth halo). **Surroundings** picks neighbours and threads, the heart of a cluster, or two clusters after a collision.
@@ -121,7 +121,7 @@ Avoided: automatic stretch, rainbow, hard rims, bloom, strands inside a galaxy.
 ### Left for the next pass
 
 - A picture taken in the first moments after loading shows a bare disc, until the renderer has built its gas and dust. The capture tool waits for that.
-- The renderer's *looks* (Signature, Night and so on) drew a half-size ghost in the top left of the light layer on the software adapter, with no dark matter drawn. The fault is outside this work and untouched. The Dark matter entry uses the plain Ideal camera with a fixed exposure instead. Check it on a real graphics card.
+- The renderer's *looks* (Signature, Night and so on) drew a half-size ghost in the top left of the light layer on the software adapter, with no dark matter drawn. The fault is outside this work and untouched. The Dark matter entry uses the plain Ideal camera instead, with an exposure set by the camera's distance from the galaxy, because the meter turned the empty sky grey. Check it on a real graphics card.
 - Nothing here was run on a real graphics card: no timings, and no check in Safari or Firefox.
 - Let the lens code read these terms, so that one list also bends light.
 - The Milky Way scene shows the Large Magellanic Cloud's dark matter but not its stars, because the sky pass has no such galaxy.

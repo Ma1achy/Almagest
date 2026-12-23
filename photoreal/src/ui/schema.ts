@@ -518,6 +518,7 @@ export function createSchema(session: RendererSession, actions: {
     options: {'Neighbours and threads': 'field', 'Heart of a cluster': 'cluster', 'Two clusters after a collision': 'collision'}});
   o('darkMatterClumps', 'Clumps', {...dark, read: () => obs.darkMatterClumps !== false, help: 'Their number and masses follow simulations; their places are one random draw.'});
   o('darkMatterGas', 'Hot gas in a merger', {...dark, read: () => obs.darkMatterGas !== false});
+  o('darkMatterExposure', 'Exposure follows distance', {...dark, read: () => !!obs.darkMatterExposure, help: 'Longer from afar, shorter from inside. Turn off to set the exposure yourself.'});
   o('darkMatterLegend', 'Scale on the picture', {...dark, read: () => obs.darkMatterLegend !== false});
 
   p('haloModel', 'Halo behind the rotation curve', {tier: 'advanced', read: () => params.haloModel ?? 'hernquist',
