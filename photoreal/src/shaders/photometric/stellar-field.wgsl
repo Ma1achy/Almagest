@@ -76,10 +76,20 @@ fn stellar_disc_surface(p: vec2f) -> vec2f {
 // weights them with the band spectra at every sample; the
 // starlight tables light the dust with them (volume/starlight-fill.wgsl).
 
-// A measured scale height is an exponential's, whose mean height above the plane
+// The bar.s wings are sech^2, with the mean height above the plane of an exponential of the disc
 // is the scale height itself. sech^2(z / z0) has mean height z0 ln 2, so it
 // takes the scale height over ln 2 (as the gas layers' gravity does, gas/vertical.ts).
 const SECH2: f32 = 1.4426950;
+
+// Old stars of many ages, each layer with its own speed, add up to an exponential in height, and the measured scale
+// heights are those of exponentials (Bland-Hawthorn & Gerhard 2016 sec. 5.1; Juric+2008). Unit integral, mean over dz.
+fn less_than_one(x: f32) -> f32 { return select(1. - exp(-x), x*(1. - x*(.5 - x/6.)), x < .02); }
+fn slab(z: f32, h: f32, dz: f32) -> f32 {
+  let d = max(dz, 1e-5*h)/h;
+  let low = abs(z)/h - .5*d;
+  let beyond = exp(-max(low, 0.))*less_than_one(d);
+  return select(less_than_one(-low) + less_than_one(low + d), beyond, low >= 0.)/(2.*d*h);
+}
 
 struct DiscLight { thick: f32, old: f32, young: vec3f }
 
@@ -105,12 +115,12 @@ fn disc_density(p: vec3f, dz: f32, surf: vec4f, lay: vec4f, own: vec4f) -> DiscL
   let h = max(.01, clips[stellar_sys].disc.w);
   let z = p.z - lay.y;
   let thick = .423;
-  let old = exp(-r/thick)*sheet(z, 2.15 * SECH2 * h, dz)/(6.283185*thick*thick);
+  let old = exp(-r/thick)*slab(z, 2.15*h, dz)/(6.283185*thick*thick);
   if (min(abs(z), abs(p.z - lay.x)) >= 8.*h+dz) { return DiscLight(old, 0., vec3f(0.)); }
   var young = vec2f(0.);
   if (surf.y > 0.) { young.x = sheet(p.z - own.x, own.y, dz); }
   if (surf.z > 0.) { young.y = sheet(p.z - own.z, own.w, dz); }
-  return DiscLight(old, surf.x*sheet(z,.68*SECH2*h,dz), surf.yzw*vec3f(young, sheet(z,lay.w,dz)));
+  return DiscLight(old, surf.x*slab(z, .68*h, dz), surf.yzw*vec3f(young, sheet(z,lay.w,dz)));
 }
 
 fn bulge_scale() -> f32 { return max(.015, clips[stellar_sys].bulge.x / 1.678); }

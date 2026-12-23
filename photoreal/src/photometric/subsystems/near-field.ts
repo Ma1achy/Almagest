@@ -162,7 +162,7 @@ const BINS = LAST - FIRST;
 /** Most cells kept, most stars in one. */
 const KEPT = 40000, FULL = 20000;
 // stellar-field.wgsl.
-const ARM_K = 1.5, ARM_MEAN = .367425, OLD_HEIGHT = .68 / Math.LN2;
+const ARM_K = 1.5, ARM_MEAN = .367425, OLD_HEIGHT = .68;
 
 export class NearField {
   private readonly cells = new Map<string, FieldCell>();
@@ -194,9 +194,9 @@ export class NearField {
     const start = .12 + (t[2]! - .12) * t[12]!, on = Math.min(1, n) * smoothstep01(.7 * start, start + .22, r) * (ridge / ARM_MEAN - 1);
     const u = Math.max(0, v - .5), i = Math.floor(u), f = u - i, o = 28 + 12 * i, e = Math.exp(-r / SCENE_RD);
     for (let p = 0; p < 2; p++) {
-      const h = p ? height[j]! * (1 - g) + height[j + 1]! * g : OLD_HEIGHT * Math.max(.01, t[11]!), c = Math.cosh(Math.min(30, Math.abs(z / h)));
+      const h = p ? height[j]! * (1 - g) + height[j + 1]! * g : OLD_HEIGHT * Math.max(.01, t[11]!), lift = Math.min(30, Math.abs(z / h));
       const row = (k: number) => t[o + k + p]! * (1 - f) + t[o + 12 + k + p]! * f;
-      out[p] = light[p]! * e * row(0) * (1 + row(2) * on) / (2 * h * c * c);
+      out[p] = light[p]! * e * row(0) * (1 + row(2) * on) / (2 * h) * (p ? 1 / Math.cosh(lift) ** 2 : Math.exp(-lift));
     }
   }
 
