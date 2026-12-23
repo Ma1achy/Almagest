@@ -23,7 +23,7 @@ import { discMean } from '../../src/photometric/volume/hii-clusters';
 import { nebularGroupRatio } from '../../src/photometric/spectra';
 import { VtTree } from '../../src/photometric/volume/tree';
 
-const want = { class: 'remnants', from: 0, count: 100, n: 256, ...JSON.parse(process.argv[2] ?? '{}') } as { class: string; from: number; count: number; n: number; only?: number[]; view?: number; alone?: boolean; fronts?: boolean };
+const want = { class: 'remnants', from: 0, count: 100, n: 256, ...JSON.parse(process.argv[2] ?? '{}') } as { class: string; from: number; count: number; n: number; only?: number[]; view?: number; alone?: boolean; fronts?: boolean; reads?: boolean };
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
 const ctx = generateProceduralSplats(findScenario('milky_way')!.params).structureCtx, kpc = ctx.gas!.kpcPerUnit, pc = 1000 * kpc;
 const mix = (h: number) => { h = Math.imul(h ^ h >>> 16, 0x7feb352d); h = Math.imul(h ^ h >>> 15, 0x846ca68b); return (h ^ h >>> 16) >>> 0; };
@@ -61,5 +61,6 @@ const tables = new Float32Array(4 * (12 + VT_SYSTEM_ROWS + VT_SHELL_ROWS));
 tables.set(dustFieldUniform(sceneDust(ctx)), 4 * 12); tables.set([0, 1, kpc, 1], 4 * (12 + 12)); tables.set([1e-3, 5, 64, 0.1], 4 * (12 + 13));
 const tree = new VtTree();
 tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0], aabbLo: [-4, -4, -1], aabbHi: [4, 4, 1], rootLevel: -2, maxLevel: 4, kpcPerUnit: kpc, tableRow: 12, lightRow: 12 } as never);
-process.stdout.write(JSON.stringify({ fronts: want.fronts ?? false, code: [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc].map(strip).join('\n') + marchSrc + probeSrc, build: VT_SHELL_BUILD_WGSL, jobs, pcPerUnit: pc,
+process.stdout.write(JSON.stringify({ fronts: want.fronts ?? false, reads: want.reads ?? false, // reads: the fourth channel of a shot counts the map reads its ray took, and those of the fine tile.
+  code: [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc].map(strip).join('\n') + (want.reads ? 'var<private> rm_count: f32;\n' + marchSrc.replace('return textureSampleLevel(t_shell', 'rm_count += 1.0;\n  return textureSampleLevel(t_shell').replace('let stir = textureSampleLevel', 'rm_count += 1.0;\n    let stir = textureSampleLevel') + probeSrc.replace('shot[id.x + n * id.y] = o;', 'o.w = rm_count; shot[id.x + n * id.y] = o;') : marchSrc + probeSrc), build: VT_SHELL_BUILD_WGSL, jobs, pcPerUnit: pc,
   tables: Array.from(tables), shellRow: 12 + VT_SYSTEM_ROWS, systems: Array.from(new Uint32Array(tree.systemBuffer().buffer)), lut: Array.from(gamerLut(GAMER_DEFAULTS)), stir: Array.from(stirTile(1.33)), stirN: STIR_N }));

@@ -79,8 +79,8 @@ await page.evaluate(async () => {
     const add = (out, j, a, n, p, x0, y0) => {
       let ha = 0, o3 = 0, low = 0; const per = 1 / PC ** 2, q = j.centre.map((v, i) => (v - o.centre[i]) * PC), cx = dot(right, q) - x0, cy = dot(down, q) - y0, sy = 0.45 * j.radiusPc;
       for (let i = 0; i < n * n; i++) {
-        ha += a[4 * i]; o3 += a[4 * i + 1]; low += a[4 * i + 2]; for (let c = 0; c < 3; c++) out[4 * i + c] += a[4 * i + c] * per * j.light[c];
-        if (j.synchrotron) { const x = (i % n + 0.5 - n / 2) * p - cx, y = (Math.floor(i / n) + 0.5 - n / 2) * p - cy; out[4 * i + 3] += 1e6 * j.synchrotron * Math.exp(-0.5 * (x * x + y * y) / sy / sy) / (2 * Math.PI * sy * sy); }
+        ha += a[4 * i]; o3 += a[4 * i + 1]; low += a[4 * i + 2]; if (sc.reads) out[4 * i + 3] += a[4 * i + 3]; for (let c = 0; c < 3; c++) out[4 * i + c] += a[4 * i + c] * per * j.light[c];
+        if (j.synchrotron && !sc.reads) { const x = (i % n + 0.5 - n / 2) * p - cx, y = (Math.floor(i / n) + 0.5 - n / 2) * p - cy; out[4 * i + 3] += 1e6 * j.synchrotron * Math.exp(-0.5 * (x * x + y * y) / sy / sy) / (2 * Math.PI * sy * sy); }
       }
       return [ha, o3, low].map(x => +(x * (p / PC) ** 2).toFixed(4));
     };

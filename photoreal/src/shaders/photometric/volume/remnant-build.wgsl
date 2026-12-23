@@ -350,7 +350,7 @@ fn rb_shine(d: vec3f) -> RbShine {
     // N_cool ~ v^4.2, set by when a shell forms in even gas. Laws: remnant.ts sectorLight.
     let lean = rb_lean(d, R);
     // A front held at RB_STEEP is the hot inside closing round an obstacle, not a shock running into gas: it hardly shines.
-    let wall = smoothstep(0.74, 0.86, lean);
+    let wall = 0.03 + 0.97 * smoothstep(0.735, 0.80, lean);
     let v7 = 0.01 * job.speed * vel * lean;
     let clump = rb_fbm(4.0 * st + ph, 6u, 0.72);
     let n = job.around[8].z * exp(min(gas, 6.0));

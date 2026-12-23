@@ -141,7 +141,8 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
       const way = times(away, 1 / Math.hypot(...away));
       shells.push({ ...b, ...id, centre: dead(away), axis: way, id: `k${key}`, key: key + 0x800000, kind: ShellKind.BOW, radiusPc: 0.05 + 0.15 * random(seed, key, 99), speed: 400, ha: 3e31, low: 0, cover: 1, soft: 0.2, slope: 0.03 });
     }
-    if (light.ha < 2e32) { out.hidden++; return f.radius; }
+    // Fainter than any catalogued remnant: the last warm knots of a front that has all but stopped.
+    if (light.ha < 2e33) { out.hidden++; return f.radius; }
     if (light.share < 0.01) {
       // Cooling nowhere: hydrogen alone, over more of the front where the gas is denser and so more neutral.
       const cover = Math.min(0.9, Math.max(0.05, 0.25 * (n / 0.2) ** 0.5 * Math.exp(0.6 * normal(seed, key, 6))));
@@ -194,7 +195,7 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
         const bow = { ...b, kind: ShellKind.BOW, axis: way, ageKyr: 100, speed: 60, n, soft: 0.3, slope: 0.03 }, r = 2.2 * 0.2 * 7.5 ** L(6), ahead = 0.15 + 0.35 * L(35);
         e.slope = { dir: unit(seed, key, 36), perPc: logn(key, 16, 0.25, 0.7) / r };
         shells.push({ ...bow, id: `w${key}`, radiusPc: r, ha: 0.1 * (1 - ahead) * ha, o3: 0.05 * bowO3 * ha, low: 0.1 * (0.25 + 0.3 * L(34)) * ha, cover: 1 },
-          { ...bow, id: `o${key}`, radiusPc: r * (1.08 + 0.2 * L(37)), ha: 0.1 * ahead * ha, o3: 0.05 * bowO3 * ha, low: 0, cover: 0 });
+          { ...bow, id: `o${key}`, radiusPc: r * (1.08 + 0.2 * L(37)), ha: 0.1 * ahead * ha, o3: 0.05 * bowO3 * ha, low: 0, cover: 0, slope: 0.006 });
         out.windBubbles++; continue;
       }
       const R = Math.min(12, Math.max(1.5, logn(key, 6, 5.5, 0.4)));
@@ -207,7 +208,7 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
       const stretch = L(28) < 0.25 ? 0.4 + 0.5 * L(8) : 0.25 * L(8);
       const shell = { ...b, ageKyr: 30, speed: 80, n, stretch, soft }, o = L(29) ** 1.5;
       shells.push({ ...shell, id: `w${key}`, kind: ShellKind.WIND, radiusPc: R, ha, o3: 0.4 * o * HA_PER_HB * ha, low: lowOver * ha, cover: [0.95, 0.35 + 0.2 * L(31), 0.65][kind]!, slope: 0.03 + 0.05 * L(32) },
-        { ...shell, id: `o${key}`, kind: ShellKind.SKIN, radiusPc: R * (1.03 + 0.17 * L(9)), ha: 0.12 * ha, o3: (0.1 + 0.6 * o) * ha, cover: 0.5, soft: 0.7 * soft, slope: 0.04 });
+        { ...shell, id: `o${key}`, kind: ShellKind.SKIN, radiusPc: R * (1.03 + 0.17 * L(9)), ha: 0.12 * ha, o3: (0.1 + 0.6 * o) * ha, cover: 0.5, soft: 0.7 * soft, slope: 0.022 });
       out.windBubbles++;
     }
   }

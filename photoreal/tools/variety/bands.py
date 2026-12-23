@@ -26,7 +26,13 @@ def oct_uv(d):
     q = d / np.abs(d).sum(-1, keepdims=True); x, y = q[..., 0], q[..., 1]; low = q[..., 2] < 0; s = lambda a: np.where(a >= 0, 1, -1)
     return .5 * np.where(low, (1 - abs(y)) * s(x), x) + .5, .5 * np.where(low, (1 - abs(x)) * s(y), y) + .5
 def look(plane, u, v):
-    n = plane.shape[0]; return map_coordinates(plane, [np.clip(v * n - .5, 0, n - 1), np.clip(u * n - .5, 0, n - 1)], order=1, mode='nearest')
+    n = plane.shape[0]; return map_coordinates(framed(plane), [v * n + .5, u * n + .5], order=1, mode='nearest')
+_framed = {}
+def framed(a):
+    """With one texel round it, taken from across the map's folded edges."""
+    if id(a) not in _framed:
+        b = np.pad(a, 1, mode='edge').copy(); b[0, 1:-1] = a[0, ::-1]; b[-1, 1:-1] = a[-1, ::-1]; b[1:-1, 0] = a[::-1, 0]; b[1:-1, -1] = a[::-1, -1]; _framed[id(a)] = (b, a)
+    return _framed[id(a)][0]
 def xray(kT, soft, mid, hard):
     """Share of n^2 emission in the three bands at kT (keV): free-free, with the lines of O and Fe-L, then Mg and Si, on top."""
     kT = np.maximum(kT, .03); ff = lambda a, b: np.sqrt(kT) * (np.exp(-a / kT) - np.exp(-b / kT)); bump = lambda c, w: np.exp(-.5 * (np.log(kT / c) / w) ** 2)
@@ -45,7 +51,8 @@ def view(stem, px=420, steps=260):
     rs = max(0, .84 * (1 - (mu / 14) ** .55)); eject = np.exp(-mu / 9)            # reverse shock over the front's radius [A]
     field = np.array(S['field']); X = np.zeros((px, px, 3)); radio = np.zeros((px, px))
     x, y = np.meshgrid(xs, xs); flat = x[..., None] * right + y[..., None] * down
-    vmean = planes[2].mean()
+    vmean = planes[2].mean(); gas_mean = n0 * float(np.exp(np.minimum(planes[1], 2)).mean())
+    cool_mean = float((1 / (1 + np.exp(-6 * (np.log10(np.maximum(planes[3] * n0, 1e-6)) + .39 - 4.2 * np.log10(np.maximum(speed * planes[2] / vmean / 100, .05)))))).mean())
     for i in range(steps):
         z = -half + (i + .5) * step; keep = x * x + y * y + z * z < (1.02 * half) ** 2
         p = flat[keep] + z * f; r = np.linalg.norm(p, axis=-1); d = p / np.maximum(r, 1e-6)[:, None]; u, v = oct_uv(d)
@@ -54,11 +61,13 @@ def view(stem, px=420, steps=260):
         q, d, u, v, p, r = q[inside], d[inside], u[inside], v[inside], p[inside], r[inside]
         gas = n0 * np.exp(np.minimum(look(planes[1], u, v), 5)); V = speed * look(planes[2], u, v) / vmean; col = look(planes[3], u, v) * n0
         cooled = 1 / (1 + np.exp(-6 * (np.log10(np.maximum(col, 1e-6)) + .39 - 4.2 * np.log10(np.maximum(V / 100, .05)))))
+        # Pressure is even inside: the deeper, the less the gas knows which side it came from.
+        near = np.clip((q - .15) / .75, 0, 1) ** 1.5; near = near * near * (3 - 2 * near); gas, V, cooled = (near * a + (1 - near) * b for a, b in ((gas, gas_mean), (V, speed), (cooled, cool_mean)))
         tile = lambda a, s: map_coordinates(a, (p / R0 * s * a.shape[0] % a.shape[0]).T, order=1, mode='grid-wrap')
         c, g = tile(clump, .35), tile(fine, .6)
         # Shocked gas; hot insides of cooled shells keep their old heat (a front of some 300 km/s).
-        kTs = 1.2 * (np.maximum(V, 300 * cooled) / 1000) ** 2; rho = np.where(cooled > .5, .35, 4) * (q ** 9 + .012); full = np.where(cooled > .5, .35, 4)
-        T = np.minimum(kTs * full / rho, 8); em = (gas * rho) ** 2 * np.exp(.5 * c + .25 * g) * np.where(q > 1 - .1 * cooled, 1 - cooled, 1)
+        kTs = 1.2 * (np.maximum(V, 300 * cooled) / 1000) ** 2; rho = (full := 4 - 3.65 * cooled) * (q ** 9 + .012)
+        T = np.minimum(kTs * full / rho, 8); em = (gas * rho) ** 2 * np.exp(.5 * c + .25 * g) * (1 - cooled * np.clip((q - 1 + .16) / .08, 0, 1))
         X3 = 5e-3 * em[:, None] * xray(T, 1, 1, 1)
         if eject > .02:
             y0 = (q - rs) / max(.93 - rs, .05); wob = .5 + y0 + .10 * c; shell = np.clip((q - rs * (1 + .05 * c)) / .02, 0, 1) * np.clip((.93 + .035 * c + .012 * g - q) / .012, 0, 1)
@@ -67,7 +76,7 @@ def view(stem, px=420, steps=260):
             X3 += (5e-3 * eject * 12 * shell * dens ** 2)[:, None] * xray(kTe, 1.6 - si, 4 * si, 3 * si)
         cosb = np.abs(d @ field); across = np.sqrt(np.maximum(0, 1 - cosb ** 2)); wide = .012 + .012 * (.5 + .5 * c.clip(-1, 1))
         hard = np.exp(-(2600 / np.maximum(V, 1)) ** 2) * (np.exp(-3 * across ** 2) if ia else np.exp(.6 * c))      # electrons enter along the field (SN 1006 [S])
-        X3 += (5e-3 * 14 * gas * hard * np.exp(-(1 - q) / wide))[:, None] * np.array([.8, .7, 1.0])
+        X3 += (5e-3 * 200 * gas * hard * np.exp(-(1 - q) / wide))[:, None] * np.array([.8, .7, 1.0])
         X[keep.nonzero()[0][inside], keep.nonzero()[1][inside]] += X3 * step
         # Radio: electrons fill the shocked layer, brighter where the field is squeezed: behind cooled fronts, and across it.
         lay = np.exp(-(1 - q) / .05) + .25 * q ** 6; squeeze = 1 + 9 * cooled * np.exp(-(1 - q) / .012)
