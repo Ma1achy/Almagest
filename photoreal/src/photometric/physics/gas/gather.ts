@@ -25,6 +25,16 @@ type V3 = readonly [number, number, number];
 const P_OVER_G = 1.380649e-23 * 1e6 * (3.0856776e16 ** 3) / 1.98847e30 / 1e6 / (G * 1000);
 /** Surface density (Msun/pc^2) at which a cloud under pressure P/k (K cm^-3) starts to fall together. */
 export const boundColumn = (pressure: number) => Math.sqrt(20 / (3 * Math.PI) * pressure * P_OVER_G);
+/**
+ * Clouds of one pressure differ: log-normal about that column, 0.28 dex. 0.25 in M31 (57 +- 40 and a median of 48 Msun/pc^2,
+ * arXiv 2403.19746 [M]), 0.29 for the Milky Way's bound clouds (mean 46.1, median 37.1, Miville-Deschenes+2017, table 2 [M]).
+ */
+const COLUMN_LN = 0.28 * Math.LN10;
+/**
+ * Column of the clouds that stars form in (z: a normal draw). They turn the same share of their gas into stars a free-fall
+ * time, so births are weighted by 1 / t_ff ~ column^0.75 at one mass, which moves a log-normal up by 0.75 of its variance [D].
+ */
+export const birthColumn = (pressure: number, z: number) => boundColumn(pressure) * Math.exp(COLUMN_LN * z + 0.75 * COLUMN_LN ** 2);
 /** Mean density (H cm^-3) inside r of the middle of a cloud of that column whose density falls as 1 / r. */
 export const columnDensity = (column: number, r: number) => 3 * column / (4 * r) / MSUN_PC3_PER_H;
 
@@ -68,9 +78,9 @@ export function drawnGas(clouds: readonly Gather[], p: V3, pcPerUnit: number) {
  * stars, 0.1 to 10 pc (Urquhart+2014, section 5.2 [M]).
  */
 export const clumpColumn = (mass: number) => mass / Math.PI / (mass / 2630) ** (2 / 1.67);
-/** The cloud of mass Msun round `at`. n(p, width): the scene's gas (H cm^-3) read at a width in scene units. */
-export function gather(at: V3, mass: number, pressure: number, pcPerUnit: number, n: (p: V3, width: number) => number, left = LEFT): Gather {
-  const column = boundColumn(pressure), radius = Math.sqrt(mass / Math.PI / column), u = 1 / pcPerUnit;
+/** The cloud of mass Msun and mean column (Msun/pc^2) round `at`. n(p, width): the scene's gas (H cm^-3) read at a width in scene units. */
+export function gather(at: V3, mass: number, column: number, pcPerUnit: number, n: (p: V3, width: number) => number, left = LEFT): Gather {
+  const radius = Math.sqrt(mass / Math.PI / column), u = 1 / pcPerUnit;
   // Radius that holds the cloud's mass now: shells outward, evenly spread points on each.
   const K = 24, N = 48, far = 6 * radius;
   let sum = 0, from = far;

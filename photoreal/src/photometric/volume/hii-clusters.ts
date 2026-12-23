@@ -7,7 +7,7 @@
  */
 import { clump, type SceneDust } from '../physics/gas/birthplace';
 import { fastField } from '../physics/dust/fast-field';
-import { clumpColumn, drawnGas, gather, gathered, type Gather } from '../physics/gas/gather';
+import { birthColumn, clumpColumn, drawnGas, gather, gathered, type Gather } from '../physics/gas/gather';
 import type { Drawn } from '../physics/dust/gamer';
 import { boundEddy, LARSON_KMS } from '../physics/nebular/stir';
 import { random } from '../physics/gas/clouds';
@@ -347,7 +347,7 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
       left -= m; lit = clusterQ(m, d.ageMyr - SPREAD_MYR * random(seed, 1e6 + 512 * keyOf(d) + k, 0)) >= HII_MIN_Q;
     }
     if (!lit) continue;
-    const site = placeOf(d), g = gather(site, d.birthMsun / CLOUD_EFFICIENCY, layers.pressure(site), pcs, scene);
+    const site = placeOf(d), g = gather(site, d.birthMsun / CLOUD_EFFICIENCY, birthColumn(layers.pressure(site), Math.min(2.5, Math.max(-2.5, normal(seed, 2e8 + keyOf(d), 0)))), pcs, scene);
     if ((g.pull *= cloudThere(d.ageMyr)) > 0) clouds.set(d, g);
   }
   const drawnBy = [...clouds.values()], moves = new Map(drawnBy.map(g => [g, farthest(g)]));
