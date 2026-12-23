@@ -46,6 +46,9 @@ export const MILKY_WAY = {
   /** Long bar half-length, kpc. Wegg, Gerhard & Portail 2015
    * (arXiv:1504.01401), 5.0 +- 0.2 kpc; BHG16 sec. 4.4. */
   barHalfLengthKpc: 5.0,
+  /** Axis ratio of the long bar in the plane: scale lengths .23 over .82 kpc
+   * of its thin component, Wegg, Gerhard & Portail 2015 table 1. */
+  barAxisRatio: 0.23 / 0.82,
   /** Bar major axis to the Sun-GC line, deg, near end at positive l.
    * Wegg & Gerhard 2013, 27 +- 2 deg; BHG16 sec. 4.2-4.4 adopts 27-33 deg
    * for the bulge and long bar together. */
@@ -166,6 +169,7 @@ export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   flocc: 0.3,
   bar: 0.6,
   barLen: unit(MILKY_WAY.barHalfLengthKpc),
+  barWidth: MILKY_WAY.barAxisRatio,
   barAngleDeg: MILKY_WAY.barAngleDeg,
   ring: 0,
   winding: -1,

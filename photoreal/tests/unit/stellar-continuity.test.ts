@@ -10,7 +10,7 @@ import { metaArchetype, metaComponent, SplatComponent, Word, type ProceduralGala
 
 const controls = {
   pitchDeg: 1, intrinsicLum1e6LsunR: 2928, gasFraction: .02, knots: .025, bar: .03,
-  barWidth: .01, kpcPerUnit: .02, barLen: .02, barAngleDeg: 1, arms: .05, armWidth: .02, armStrength: .02, flocc: .02,
+  barWidth: .03, kpcPerUnit: .02, barLen: .02, barAngleDeg: 1, arms: .05, armWidth: .02, armStrength: .02, flocc: .02,
   vary: .02, bulge: .01, bulgeSize: .01, bulgeFlat: .01, sersicN: .05, halo: .01,
   ring: .02, outerRing: .02, ringR: .02, nuclearRing: .02, nuclearBar: .02,
   bpPseudobulge: .02, thick: .005, stellarMixing: .02, discBreakRadius: .04, discBreak: .05, stellarTimeMyr: .25,
@@ -18,7 +18,7 @@ const controls = {
   boxyA4: .002, coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
   polarTiltDeg: 1, ramAngleDeg: 1, companions: .02,
 } satisfies Partial<Record<keyof ProceduralGalaxyParams, number>>;
-const host = { ...PRESETS.spiral, bar: .58, barWidth: .12, armWidth: .14, kpcPerUnit: 6, ring: .41, outerRing: .27, nuclearRing: .4,
+const host = { ...PRESETS.spiral, bar: .58, barWidth: .34, armWidth: .14, kpcPerUnit: 6, ring: .41, outerRing: .27, nuclearRing: .4,
   nuclearBar: .35, warpStrength: .32, gasFraction: .23, vary: .63, polarRing: .13,
   stellarMixing: .82, discBreakRadius: 2.45, discBreak: .2, warpAngleDeg: 25, ramAngleDeg: 135, polarTiltDeg: 84, ramPressure: .12, companions: .3, enableFractalDust: false, enableHiiNebulae: false };
 

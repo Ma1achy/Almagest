@@ -1,4 +1,5 @@
 import { ciottiSersicBn } from './subsystems/diffuse-stellar';
+import { BAR_Q } from './physics/stellar-bar';
 import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from './subsystems/galaxy-field';
 
 // DustClip ends with five header vectors, 256 arm rows and two halo vectors.
@@ -28,7 +29,7 @@ export function stellarPattern(ctx?: GalaxyStructureContext) {
   const n = Math.min(8, Math.max(0, p.arms));
   const index = Math.min(8, Math.max(.7, p.sersicN));
   table.set([
-    Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * (p.barWidth ?? .066),
+    Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q)),
     p.bulgeSize * (1 + .45 * ctx.wEllip), p.bulgeFlat, index, p.bpPseudobulge ?? 0,
     n, p.scaffoldOnly ? 0 : p.armStrength, p.armWidth, p.thick,
     ctx.wBar, p.seed % 1024, p.warpStrength ?? 0, (p.warpAngleDeg ?? 0) * Math.PI / 180,

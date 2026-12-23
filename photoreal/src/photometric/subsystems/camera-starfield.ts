@@ -1,3 +1,4 @@
+import { BAR_Q, barPoint, barShape } from '../physics/stellar-bar';
 import { faintCeiling, sampleLocalStar } from '../scene/star-counts';
 import { encodeCellKey53, hashCellKey } from '../volume/lattice';
 import { EditCache } from '../scene/edit-cache';
@@ -288,12 +289,12 @@ export function evalLocalGalaxyDensity3D(
     const bLen = Math.max(p.barLen, 0.25);
     const aX2 = ctx.rings?.x2 ?? 0.17 * bLen;
     // The ILR can extend beyond the old bar-shaft bounding box.
-    const halfWidth = ctx.rings ? Math.max(bLen * 0.34, 1.7 * aX2) : bLen * 0.34;
+    const halfWidth = ctx.rings ? Math.max(bLen, 1.7 * aX2) : bLen;
     if (p.bar > 1e-3 && Math.abs(lx) < bLen * 1.08 && Math.abs(ly) < halfWidth) {
       const barEnv =
         p.bar *
         0.95 *
-        Math.exp(-Math.pow(ly / Math.max(bLen * 0.15, 0.05), 2)) *
+        barShape(lx / bLen, ly / bLen, p.barWidth ?? BAR_Q) *
         Math.exp(-Math.abs(dz) / (hz * 1.25));
       discD += barEnv * (1.0 - p.bulge);
 
@@ -761,8 +762,8 @@ export function generateBaseStars(
           }
         } else if (p.bar > 1e-3 && uSub < collShare + sepShare + polarShare + 0.18 * p.bar) {
           const bLen = Math.max(p.barLen, 0.25);
-          const lx = (2 * u1 - 1) * bLen;
-          const ly = g1 * 0.13 * bLen;
+          const [u, v] = barPoint(u1, u3, p.barWidth ?? BAR_Q);
+          const lx = u * bLen, ly = v * bLen;
           x = Math.cos(ctx.barAngleRad) * lx - Math.sin(ctx.barAngleRad) * ly;
           y = Math.sin(ctx.barAngleRad) * lx + Math.cos(ctx.barAngleRad) * ly;
           r = Math.hypot(x, y);

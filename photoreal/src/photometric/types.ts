@@ -155,7 +155,7 @@ export interface ProceduralGalaxyParams {
   flocc: number;
   bar: number;
   barLen: number;
-  /** Transverse stellar dispersion as a fraction of bar semi-length. */
+  /** Axis ratio b/a of the stellar bar (physics/stellar-bar.ts). */
   barWidth?: number;
   barAngleDeg: number;
   ring: number;

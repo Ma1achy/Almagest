@@ -169,6 +169,7 @@ fn bulge_density(p: vec3f, voxel: f32, dz: f32) -> f32 {
   return bulge_d;
 }
 
+// Profile and numbers: physics/stellar-bar.ts.
 fn bar_density(p: vec3f, dz: f32) -> f32 {
   let bar = clips[stellar_sys].bar;
   let bulge = clips[stellar_sys].bulge;
@@ -178,10 +179,14 @@ fn bar_density(p: vec3f, dz: f32) -> f32 {
   let y = dot(p.xy, vec2f(-bar.y, bar.x));
   let s = bulge_scale();
   let minor = max(.025,bar.w);
+  let a = log2(max(vec2f(u, abs(y)/minor), vec2f(1e-6)));
+  let e = exp2(2.7*a.x) + exp2(2.7*a.y);
+  if (e >= 1.0) { return 0.; }
+  let light = exp(-2.904*pow(e, .514403)) - .0548;
   let hz = mix(.72,.4,bulge.w)*max(.01, clips[stellar_sys].disc.w);
   let lobe = .25*major*bulge.w*tanh(min(10.,dot(p.xy,p.xy)/(s*s)))*exp(-4.*u*u);
   let wings = sheet(p.z, hz + .5*lobe, dz);
-  return (1.-u*u)*exp(-abs(y)/minor)*wings / (2.666667*major*minor);
+  return light*wings / (.65276*major*minor);
 }
 
 fn halo_density(p: vec3f, voxel: f32) -> f32 {
