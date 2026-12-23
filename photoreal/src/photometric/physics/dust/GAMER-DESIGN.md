@@ -47,7 +47,7 @@ The correct footprint-filtered density is the conditional expectation
 
 - New `dust-gamer.wgsl` plus a CPU twin in `physics/dust/gamer.ts`:
   - `gamer_sum(world, footprint) -> vec2f(z_r, sigma_u)`;
-  - `gamer_phi(zs) -> f32`.
+  - `gamer_ln_phi(zs, band) -> f32`.
 - `dust_field`, `dust_field_band_g`, `dust_s2_band_g`, `dv_log_variance` and the raster `dust_sample` all call it or are deleted.
 - Removed: the tile bake (`dustTileLogFields`, `DUST_TILE`, `t_turb3d` / `dust_tile` bindings), CHANNEL_SIGMA, the inverseWeight blend and the median-bias code.
 - Per-phase contrast (diffuse vs clumped variance budgets) becomes per-phase α and floor, set by calibration; they share one z field, so structures stay coherent between phases.

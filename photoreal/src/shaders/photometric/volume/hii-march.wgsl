@@ -12,12 +12,13 @@
 //      from afar, V optical depth through its middle, before the field (all 0 but for one region of each complex),
 //      radius (pc) the region stays within
 //   6  crafted gas (crafted-march.wgsl): first row of its block (0: none), share of the swept gas left in the walls,
-//      share of the region's light left for the map, its high- and low-ion lines against the reference region of frame
-//      rows 8 and 10 (hii-clusters.ts, lineMix): floor / 256 and 8 x fraction
+//      share of the region's light left for the map
+//   7  its high- and low-ion lines against the reference region of frame rows 8 and 10, share of photons left where
+//      O++ gives way to O+ (hii-clusters.ts, lineMix)
 // Frame rows 8..11: band light of the three line groups and of the young stars, per 1e6 Lsun r.
 @group(1) @binding(24) var t_hii: texture_2d_array<f32>;
 
-const HII_ROWS: u32 = 7u;
+const HII_ROWS: u32 = 8u;
 const HII_COLOUR: u32 = 8u;
 const HII_MAX: u32 = 12u;
 // alphaB x (cm per pc)^3 / 1e49.
@@ -178,15 +179,19 @@ fn hii_left(k: f32, w: f32, x0: f32, v: f32) -> f32 {
 }
 // Line light per 1e6 Lsun r of hydrogen light for a mix of the three groups.
 fn hii_lines(row: u32, mix: vec3f) -> Light {
-  let own = vt_tables[row + 6u].w;
-  return l_nebula(0u) * (mix.x * floor(own) / 256.0) + l_nebula(1u) * mix.y + l_nebula(2u) * (mix.z * 8.0 * fract(own));
+  let own = vt_tables[row + 7u];
+  return l_nebula(0u) * (mix.x * own.x) + l_nebula(1u) * mix.y + l_nebula(2u) * (mix.z * own.y);
 }
-// Which lines shine at a share s of photons left. Each group's mean over s from 0 to 1 is 1, so a direction that uses
-// all its photons gives its full Byler+17 total; one that leaks gives more high-ion and less low-ion light.
-fn hii_layers(s: f32) -> vec3f {
-  let hi = 1.0 / (1.0 + exp((0.35 - s) / 0.08));
-  let lo = exp(-s / 0.18);
-  return vec3f(hi / 0.6490, 1.0, lo / 0.1793);
+// Which lines shine at a share s of photons left: high-ion ones where the star's photons above 35 eV still reach, low-ion
+// ones past their edge. Each group's mean over s from 0 to 1 is 1, so a direction that uses all its photons gives the
+// region's own totals; one that leaks gives more high-ion and less low-ion light.
+fn hii_layers(row: u32, s: f32) -> vec3f {
+  let edge = vt_tables[row + 7u].z;
+  let w = 0.23 * edge;
+  let hi = 1.0 / (1.0 + exp((edge - s) / w));
+  let total = w * (log(1.0 + exp((1.0 - edge) / w)) - log(1.0 + exp(-edge / w)));
+  let l = 0.5 * edge;
+  return vec3f(hi / total, 1.0, exp(-s / l) / (l * (1.0 - exp(-1.0 / l))));
 }
 
 // No front of a mapped region goes beyond this radius (pc; hii-build's cap with room for the stirring).
@@ -356,7 +361,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let ion = 1.0 / (1.0 + y * y * y * y);
     let glow = ion * cr.glow * window * max(glow0, 0.0) * J * vt_ion_clumps(vt_phi, vt_phi_fp * (*h).pc);
     if (cr.skin > 0.0) {
-      let L = hii_layers(cr.left);
+      let L = hii_layers(row, cr.left);
       o.add += hii_lines(row, L) * ((*h).show * window * lum.z * cr.skin * ds * per_world * per_world);
     }
     let small = crf_bodies(i, t1 * (*h).scale);
@@ -367,7 +372,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
       // Of all the star's photons in this direction. Where many leak, none of the gas is near the edge of ionisation
       // and the low-ion lines stay faint.
       let s = 1.0 - 0.5 * (A.used + B.used) * (1.0 - 0.5 * (hii_left(K, w, 1.0 - d0 / R, V) + hii_left(K, w, 1.0 - d1 / R, V)));
-      let L = hii_layers(s);
+      let L = hii_layers(row, s);
       let c = hii_lines(row, L);
       o.add += c * ((*h).show * lum.z * glow * ds * per_world * per_world);
     }

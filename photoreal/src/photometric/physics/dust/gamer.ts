@@ -1,5 +1,5 @@
 // GAMER dust structure (Groeneboom & Dahle 2014, ApJ 783, 138, eq. 3).
-// GPU twin: dust-field.wgsl (gamer_noise, gamer_sum, gamer_phi). Keep in step.
+// GPU twin: dust-field.wgsl (gamer_noise, gamer_sum, gamer_ln_phi). Keep in step.
 //
 //   s(x)   = sum_k a_k P(R_k f_k x + o_k)                          (fractal sum, 16 octaves)
 //   a_k    = f_k^-nu above the break (f_k < fBreak), continuing as f^-nuSmall below it
@@ -415,7 +415,7 @@ export function f16Round(x: number) {
   const q = 2 ** (e - 10);
   return Math.round(x / q) * q;
 }
-/** The shader's read of one LUT row (dust-field.wgsl gamer_phi, on a row): linear in u over the n texels. */
+/** The shader's read of one LUT row (dust-field.wgsl gamer_ln_phi, on a row): linear in u over the n texels. */
 export function gamerLutRowRead(row: ArrayLike<number>, zr: number, n = LUT_N) {
   const u = Math.sqrt(Math.min(Math.abs(zr), LUT_ZMAX) / LUT_ZMAX);
   const x = Math.min(n - 1, Math.max(0, u * n - 0.5)), i = Math.min(n - 2, Math.floor(x));

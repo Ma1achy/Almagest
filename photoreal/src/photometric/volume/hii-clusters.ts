@@ -118,7 +118,7 @@ export function lineMix(c: Pick<HiiCluster, 'q' | 'ageMyr' | 'logZ' | 'massMsun'
   let low = u;
   while (low > -4 && at(low, c.ageMyr, c.logZ)[0] > o3) low -= 0.05;
   const n2 = at(low, c.ageMyr, c.logZ)[1], ref = at(stromgrenLogU(1e50, 10), 2, 0);
-  return { high: o3 / ref[0], low: n2 / ref[1], log10U: u, o3, n2, hot };
+  return { high: o3 / ref[0], low: n2 / ref[1], edge: o3Edge(starTeff(hot), u), log10U: u, o3, n2, hot };
 }
 /** Mass of the hottest living star of a cluster, Msun: first of the ranks in starsOf, if it still lives. */
 const hottest = (massMsun: number, ageMyr: number) => Math.min(starMass(massMsun, 0), oldestMass(ageMyr));
@@ -129,6 +129,15 @@ const starTeff = (m: number) => {
   const M = [8, 18, 26, 37, 58, 120], T = [21000, 31500, 35500, 41500, 44600, 48000], x = Math.min(120, Math.max(8, m));
   const i = Math.min(4, Math.max(0, M.findIndex(v => v >= x) - 1));
   return T[i]! + (T[i + 1]! - T[i]!) * Math.log(x / M[i]!) / Math.log(M[i + 1]! / M[i]!);
+};
+/**
+ * Share of a region's photons left where O++ gives way to O+, by its hottest star: a cool star has a small [O III] core or
+ * none (zone runs of docs/objects/nebula-physics.md on cloud/nebula-physics, correction 8 [D there]).
+ */
+const o3Edge = (teff: number, log10U: number) => {
+  const T = [30000, 32000, 36000, 40000, 45000, 50000], E = [1, 0.62, 0.42, 0.24, 0.11, 0.05], x = Math.min(50000, Math.max(30000, teff));
+  const i = Math.min(4, Math.max(0, T.findIndex(v => v >= x) - 1));
+  return Math.min(1, Math.max(0.03, (E[i]! + (E[i + 1]! - E[i]!) * (x - T[i]!) / (T[i + 1]! - T[i]!)) * 10 ** (-0.45 * (log10U + 2.3))));
 };
 /** Photons above 35.1 eV (O+ to O++) over those above 13.6 eV, of a black body [D]. */
 const hardShare = (teff: number) => {

@@ -736,7 +736,7 @@ var<private> vt_noise: f32 = 1.0;
 
 // Single-footprint GAMER field reading directly from vt_tables[sys_row] without
 // keeping the 32-float u_dust_field struct in per-thread private registers.
-// Uses the exact same dust_shear, gamer_resolve, gamer_noise, gamer_phi physics.
+// Uses the exact same dust_shear, gamer_resolve, gamer_noise, gamer_ln_phi physics.
 fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
   if (vt_tables[sys_row + 1u].x == 0.0) { return 1.0; }
   let scale = vt_tables[sys_row];
@@ -770,7 +770,7 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
     }
     if (!resolved) { break; }
     let sigma = min(1.0, sqrt(unresolved) * gamer_y);
-    phi *= gamer_phi(vec2f(sum, sigma), b);
+    phi *= exp(gamer_ln_phi(vec2f(sum, sigma), b));
     f0 = frequency;
   }
   return phi;
