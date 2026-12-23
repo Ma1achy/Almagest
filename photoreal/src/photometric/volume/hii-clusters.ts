@@ -177,12 +177,6 @@ const hardShare = (teff: number) => {
   return n(35.1) / n(13.6);
 };
 
-/**
- * Share of the photons leaving the regions that the disc's thin gas turns into lines; dust in that gas takes the rest or
- * they leave the galaxy. Set by the Milky Way's diffuse H-alpha at the Sun, 0.7 rayleigh over sin b (WHAM, Hill+2008 [M]).
- * How much leaves follows each galaxy's own clusters, by age and brightness.
- */
-const DIFFUSE_HELD = 0.7;
 /** usedQ: photons/s the mapped regions turn into lines. smoothQ: ionising light of clusters too faint for a nebula of their own; smoothUsed: what they turn into lines. diffuseQ: what the disc's thin gas turns into lines. massShare: the others' share of the young stars' mass. */
 export interface HiiPopulation { clusters: HiiCluster[]; q: number; smoothQ: number; smoothUsed: number; usedQ: number; diffuseQ: number; mass: number; massShare: number }
 /** Clusters bright enough for a nebula of their own. */
@@ -231,7 +225,7 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: DustFieldParams, donors:
     if (rest > 0) { const n = Math.max(1, rest / HII_MIN_Q), one = { q: rest / n, ageMyr: d.ageMyr }; smoothQ += rest; smoothUsed += n * regionPhotons(one); leaked += n * leakedPhotons(one); }
   }
   const mass = clusters.reduce((a, c) => a + c.massMsun, 0);
-  return { clusters, q, smoothQ, smoothUsed, diffuseQ: DIFFUSE_HELD * leaked, usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1) };
+  return { clusters, q, smoothQ, smoothUsed, diffuseQ: leaked, usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1) };
 }
 
 /** Rms size of a young cluster per axis, pc: they are 1-3 pc across (Portegies Zwart+2010 [M, recalled]). */

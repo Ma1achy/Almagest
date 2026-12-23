@@ -108,7 +108,7 @@ describe('young cluster members', () => {
     };
     // An arbitrarily deep detector forces complete sightlines at this eye.
     // In a fresh frame the finite detector may reject a first draw early.
-    const DEPTH = 900;
+    const DEPTH = 3000;
     const cached = new ClusterFrame(g.splats, g.structureCtx);
     update(cached, 1e22);
     const cold = new ClusterFrame(g.splats, g.structureCtx);

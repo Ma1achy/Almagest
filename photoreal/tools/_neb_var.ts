@@ -2,9 +2,9 @@ import { writeFileSync } from 'node:fs';
 const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');
 const hc=await import(P+'volume/hii-clusters') as any,Fr=await import(P+'physics/nebular/front') as any,{sceneDust}=await import(P+'physics/gas/birthplace') as any,{dustField}=await import(P+'physics/dust/field') as any,{sceneShear}=await import(P+'physics/dust/scene-shear') as any;
 const s=generateProceduralSplats({...findScenario('milky_way')!.params}),c=s.structureCtx,pc=1000*c.gas!.kpcPerUnit,dd=sceneDust(c),turn=sceneShear(c),mean=hc.discMean(c,c.gas!);
-const field=(p:any,w:number)=>dustField(dd,null,p,w,turn),n=40,out:any[]=[];
+const field=(p:any,w:number)=>dustField(dd,null,p,w,turn),n=64,out:any[]=[];
 for(const x of c.hii!.clusters.slice(0,100)){
- const b=hc.birthGas(x,pc,field,mean),rMax=hc.frontReach(x),m=Fr.buildFrontMap({q:x.q,ageMyr:Math.max(x.ageMyr,.02),rMax,dustToGas:10**x.logZ},b.density,n,56);
+ const b=hc.birthGas(x,pc,field,mean),rMax=hc.frontReach(x),m=Fr.buildFrontMap({q:x.q,ageMyr:Math.max(x.ageMyr,.02),rMax,spread:hc.sourceSpread(x,pc),dustToGas:10**x.logZ},b.density,n,56);
  let leak=0,kept=0,closed=0,l2=0,l0=0;const v=[0,0,0],T=[0,0,0,0,0,0];let S=0,W=0;
  for(let t=0;t<n*n;t++){const w=m.solid[t]!,d=Fr.octDecode((t%n+.5)/n,(Math.floor(t/n)+.5)/n),R=m.R[t]!;{const cap=Math.min(2.6*m.meanR,.85*rMax);let a=0,b=0;for(let i=0;i<24;i++){const x=m.w[t]!+(1-m.w[t]!)*(i+.5)/24,e=Math.exp(-m.K[t]!*(1-x))*x*x,u=Math.max(0,Math.min(1,(x*R/cap-.35)/.65));a+=e;b+=e*(1-(1-m.closed[t]!)*u*u*(3-2*u));}kept+=w*m.absorbed[t]!*b/a;}leak+=w*(1-m.absorbed[t]!);closed+=w*m.closed[t]!;const lg=Math.log(R/m.meanR);l0+=w*lg;l2+=w*lg*lg;
   // light of this direction sits near .75 R: moments of the light
