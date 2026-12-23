@@ -62,6 +62,13 @@ def srgb(v):
     return np.where(v <= 0.0031308, 12.92 * v, 1.055 * v ** (1 / 2.4) - 0.055)
 
 
+def latitude(img, knee=0.8, slope=0.5):
+    """Negative film with a long straight line: above the knee, light prints as its
+    square root, colour kept. A core a thousand times brighter than a disc still has a shape."""
+    y = (img @ np.array([0.21, 0.72, 0.07]))[..., None]
+    return img * np.where(y > knee, (np.maximum(y, knee) / knee) ** (slope - 1), 1)
+
+
 def vivid(img, s):
     """Colour profile of a camera: saturation raised at fixed luminance."""
     y = (img @ np.array([0.21, 0.72, 0.07]))[..., None]
@@ -78,7 +85,7 @@ def develop(img, exposure=None, share=0.02, key=0.18, pct=99.0, sat=1.35, **kw):
     g = vivid(g, sat)
     # film layers leak a little into each other, so a pure colour can whiten
     g = g * 0.93 + 0.07 * g.max(-1, keepdims=True)
-    return (srgb(curve(g * exposure)) * 255 + 0.5 + n * 0.9).clip(0, 255).astype(np.uint8), exposure
+    return (srgb(curve(latitude(g * exposure))) * 255 + 0.5 + n * 0.9).clip(0, 255).astype(np.uint8), exposure
 
 
 def survey(img, soft=0.02, scale=1.0):

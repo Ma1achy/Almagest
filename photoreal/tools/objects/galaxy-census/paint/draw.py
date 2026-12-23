@@ -123,7 +123,9 @@ def fields(x, y, z, p, c, octv, seed, out):
     edge = 1.0 if R < 3.3 * Rd else np.exp(-.75 * (R / Rd - 3.3))
     ring = 1.0
     if p[17] > 0: ring += 2.2 * p[17] * np.exp(-((R * (1 + .07 * np.cos(2 * (ph - p[13])) + .10 * perlin(x * 1.1 / Rd, y * 1.1 / Rd, 7.7, seed + 90)) - p[18]) / (.17 * p[18])) ** 2) * (1 + .9 * perlin(x * 1.4 / Rd, y * 1.4 / Rd, 2.2, seed + 91))
-    if p[19] > 0: ring += 6 * p[19] * np.exp(-((R - 2.3 * p[18]) / (.2 * p[18])) ** 2)
+    if p[19] > 0:                              # an outer ring is two loose arms that nearly close: oval, uneven, broken
+        q_ = R * (1 + .08 * np.cos(2 * (ph - p[13]) + .9) + .16 * perlin(x * .5 / Rd, y * .5 / Rd, 4.4, seed + 92)) - 2.1 * p[18]
+        ring += 2.6 * p[19] * np.exp(-(q_ / (.34 * p[18])) ** 2) * max(0.0, 1 + 1.8 * perlin(x * .8 / Rd, y * .8 / Rd, 6.1, seed + 93))
     old = np.exp(-R / p[0]) / (p[0] * p[0]) * v * edge * (1 + .5 * (arm - 1)) * ring
     if p[11] > 0:
         ca, sa = np.cos(p[13]), np.sin(p[13]); xb, yb = x * ca + y * sa, -x * sa + y * ca; L = p[12]
@@ -303,7 +305,7 @@ def setup(g):
     # Full of gas and dust, a restless disc wears its dust outside its stars: it reddens like a screen (Calzetti 1997), not greys.
     dusty = np.clip((g["av"] - .8) / 1.4, 0, 1)
     order = 1.2 * g["speed"] / 1.25 / g["dispersion"]; calm = np.clip((order - 9) / 9, 0, 1)
-    p[:5] = r0, r1, r1 * 1.12, flat * .8, flat * (.95 - .62 * calm + .75 * (1 - calm) * dusty)
+    p[:5] = r0, r1, r1 * 1.12, flat * .8, flat * (.95 - .62 * calm + .30 * (1 - calm) * dusty)
     p[5], p[6], p[7] = arms, 1 / np.tan(np.radians(g["pitch"])), g["armStrength"] * (1 - .6 * quiet)
     p[8] = .75 + .5 * un + .35 * g["flocculence"]
     p[9] = .9 * un + .5 * min(g["disturbed"], 1) + .04; p[10] = (.55 * un + .5 * g["disturbed"]) * h(3)
@@ -326,7 +328,7 @@ def setup(g):
         p[25] = min(.6, .75 * g["clumpy"])
     p[28] = max(.5 * un, min(.6, 1.3 * (g["clumpy"] - .12)))
     box = max(7.5 * max(Rd, r0), (30 if bt > .3 else 12) * p[14])
-    zmax = min(box, max(6 * flat, (30 if bt > .3 else 12) * p[14] if bt > .04 else 0))
+    zmax = min(box, max(6 * max(p[3], p[4]) * (1 + 3.2 * p[31]), (30 if bt > .3 else 12) * p[14] if bt > .04 else 0))
     if p[20] > 0: box *= 1.5
     p[27] = box
     vol = volumes(p, c, seed, 72, box, zmax)
@@ -337,7 +339,7 @@ def setup(g):
     pts, knots = .12, .55                                         # share of young starlight in clusters drawn as points
     E = np.stack([oldc / vol[0], midc / vol[1], bul / vol[2], young * own * (1 - pts) / max(vol[3], 1e-30), neb * own * (1 - knots) / max(vol[4], 1e-30)])
     tau0 = kap[1] * vol[5] / (4 * np.pi * Rd * Rd)
-    J0 = .5 * (oldc + midc + bul * .3 + young * own) / (4 * np.pi * 2 * np.pi * Rd * Rd) / (1 + tau0) * 2.2
+    J0 = .5 * (oldc + midc + bul * .3 + young * own) / (4 * np.pi * 2 * np.pi * Rd * Rd) / (1 + 1.6 * tau0 * KRGB / KRGB[1]) * 2.2          # deep in dust the light that scatters is dim and red
     return dict(p=p, c=c, seed=seed, E=E, kap=kap, J0=J0, box=box, zmax=zmax, young=young * own * pts, knot=neb * own * knots, quiet=quiet, g=g)
 
 

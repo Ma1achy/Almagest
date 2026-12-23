@@ -13,7 +13,7 @@ def picks(mode, back, count, seed, least):
     ids = np.array([(p["hi"] << 32) | p["lo"] for p in a], np.uint64)
     g = census.record(ids, [p["halo"] for p in a], [p["z"] for p in a], t=[p["t"] for p in a], infall=[np.nan if p["infall"] is None else p["infall"] for p in a], past=True)
     out = draw.rows(g)
-    for r, p in zip(out, a): r["host"] = p["host"]
+    for r, p in zip(out, a): r["host"], r["satellite"] = p["host"], p["infall"] is not None
     return out
 
 
@@ -116,6 +116,27 @@ if __name__ == "__main__":
                 P = P * (W / 2 - 40) * px / w                       # one scale for both halves
                 for g, (x, y) in sorted(zip(gs, P), key=lambda q: q[0]["radius"]): X, Y = x / px + j * (W / 2 + 40), y / px + 130; one(img, g, X, Y, px); lab.append((X, Y + reach(g) / px + 8, f"{g['kind']}, {num(g['stars'])}"))
             finish(img, out / "cluster_and_empty.png", lab, ("Left: a cluster of 3·10¹⁴ Suns.   Right: an empty region.", "26 galaxies at random from each, above 10⁹ Suns of stars. One scale."), (20 / px, "20 kpc"))
+        if k == "group":                       # one halo with all it holds, everything at its true size and distance
+            gs = picks("group", 0, 400, int(v or 12), 7.8); W, H = 3400, 2125; host = max(gs, key=lambda g: g["halo"] if not g["satellite"] else 0); r200 = 200 * (host["halo"] / 8e11) ** (1 / 3) * .98
+            px = .72 * r200 / H; img = sky(H, W, 7); lab = []
+            for g in sorted(gs, key=lambda q: q["radius"]):
+                s = int(g["id"]) & 0xFFFFFFF; q = np.zeros(3)
+                if g["satellite"]:             # radius from a dark halo's own profile (concentration 5), any direction
+                    x = np.linspace(.02, 1, 400) * 5; m = np.log1p(x) - x / (1 + x); R = r200 * np.interp(draw.hash01(s, 71)[0], m / m[-1], x / 5); c = 2 * draw.hash01(s, 72)[0] - 1; a = 6.283 * draw.hash01(s, 73)[0]; q = R * np.array([np.sqrt(1 - c * c) * np.cos(a), np.sqrt(1 - c * c) * np.sin(a), c])
+                X, Y = W / 2 + q[0] / px, H / 2 + 60 + q[1] / px
+                if -80 < X < W + 80 and -80 < Y < H + 80: one(img, g, X, Y, px)
+            n = sum(g["stars"] > 1e9 for g in gs)
+            finish(img, out / "group.png", [], ("A group of galaxies, at true sizes and distances", f"One halo of 2.5·10¹³ Suns today: {len(gs)} galaxies, {n} above 10⁹ Suns of stars."), (100 / px, "100 kpc (326,000 light years)"))
+        if k == "pairs":                       # those about to join, in the share nature has them
+            W, H = 3400, 1700; img = sky(H, W, 8); small = []; px = 95 / (W / 4)
+            for j, b in enumerate((0, 8)):
+                q = subprocess.run(["node", str(here.parent / "picks.mjs"), "pairs", str(b), "1", "1", "10"], check=True, capture_output=True, text=True).stderr.strip().split()[-1]
+                gs = [g for g in picks("pairs", b, 40, 40 + b, 10.0) if .08 < g["nextT"] - g["t"] < 1.2][:4]
+                for i, g in enumerate(gs):
+                    x, y = (i + .5) * W / 4, (j + .5) * (H - 190) / 2 + 130; k_, d = companion(g); one(img, g, x - d[0] / px / 2, y - d[1] / px / 2, px)
+                    small += [(x - 390, y + 330, f"{num(g['stars'])} and {num(k_['stars'])} Suns, joined in {1000 * (g['nextT'] - g['t']):.0f} million years", 19)]
+                small += [(46, j * (H - 130) / 2 + 135, f"{'Today' if b == 0 else '8 billion years ago'}: {q} in 100 galaxies above 10¹⁰ Suns", 26)]
+            finish(img, out / "pairs.png", [], ("Pairs about to join", "Partners of at least a quarter of the mass, within 1.2 billion years of joining. One scale, one exposure."), (20 / px, "20 kpc"), small)
         if k == "life":
             ages = [1.5, 2.5, 3.5, 5, 7, 9, 11.5, 13.79]; W, H = 3400, 1560; ids = np.arange(1, 400, dtype=np.uint64) * np.uint64(0x9E3779B97F4A7C15)
             now = draw.rows(census.record(ids, 1.4e12, 0., past=False)); mid = [i for i, g in enumerate(now) if "spiral" in g["kind"] and 10.55 < np.log10(g["stars"]) < 10.8 and g["bulge"] < .35]
