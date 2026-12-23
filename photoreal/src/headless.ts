@@ -35,6 +35,7 @@ export interface HeadlessSessionApi {
   /** Put a star system in the scene (photometric/body/scene.ts), or take it out. */
   setBodies: (scene: BodyScene | null) => void;
   readback: (options?: LinearReadbackOptions) => Promise<EncodedReadback>;
+  picture: () => Promise<string>;
   state: () => SessionState;
   telemetry: () => RendererSession['telemetry'];
 }
@@ -78,6 +79,18 @@ async function boot(): Promise<void> {
     setCamera: (patch) => session.setCamera(patch),
     setBodies: (scene) => session.setBodies(scene),
     readback: async (options) => encodeReadback(await session.readback(options)),
+    picture: async () => {
+      for (let tries = 0; tries < 200; tries++) {
+        // A frame is refused while others are under way: a heavy scene's last one can outlast its settling.
+        const busy = session.renderer.isGpuQueueSaturated();
+        if (session.frame(performance.now(), true)) return canvas.toDataURL('image/png').split(',')[1]!;
+        if (!busy) throw new Error('the renderer gave no snapshot frame, with the queue free');
+        console.warn('picture: queue busy, waiting');
+        await session.renderer.waitForGpuIdle();
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      throw new Error('no snapshot frame: the queue stayed busy');
+    },
     state: () => ({ params: session.params, camera: session.camera, obs: session.obs }),
     telemetry: () => session.telemetry,
   };

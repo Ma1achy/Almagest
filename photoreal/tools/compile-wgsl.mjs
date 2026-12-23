@@ -5,7 +5,7 @@
 // validate:wgsl only parses files one by one and misses names that another file no longer has.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
@@ -71,12 +71,14 @@ try {
   await page.goto(`${server.resolvedUrls.local[0]}headless.html`);
   await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
   // Views that ask for further modules: a developed look, film, more bands, a merger, the raw camera.
-  const states = [{}, { obs: { presentMode: 1, look: 'signature' } }, { obs: { look: undefined, filmDevice: 'film_camera' } }, { obs: { filmDevice: 'telescope' }, survey: 'hst_true_halpha' }, { preset: 'antennae_merger' }];
+  const states = [{}, { obs: { presentMode: 1, look: 'signature' } }, { obs: { look: undefined, filmDevice: 'portra' } }, { obs: { filmDevice: 'telescope' }, survey: 'hst_true_halpha' }, { preset: 'antennae_merger' }];
   // Inside the disc, close to young clusters: the front maps and everything else that waits for a built scene.
   states.splice(1, 0, { built: true, camera: {mode: 'fly', flyPos: [0.4177, 0.4589, 0.0017], flyQuat: [-0.2448, -0.5183, 0.741, -0.3499], flyBankRad: 0, fovYDeg: 50, flyVel: [0, 0, 0], nearClip: 1e-05} });
   // Near a planet under two suns: the layer in front of the galaxy.
   states.splice(2, 0, { system: 'near', camera: { nearClip: undefined } });
-  const NEEDED = ['body trace', 'layer front', 'dust march', ...(regions ? ['hii-build'] : []), 'vt-fill (light)', 'look'];
+  const NEEDED = ['body trace', 'layer front', 'dust march', ...(regions ? ['hii-build'] : []), 'vt-fill (light)', 'look', 'closure march', 'closure read'];
+  // Files no pipeline asks for. Any other that is missing is a fault: a clean result must mean every shader was read.
+  const ABSENT = ['photometric/dust-composition.wgsl', 'photometric/body/ground.wgsl'];
   let last = -1;
   await page.waitForFunction((regions) => { const all = [...globalThis.__wgsl.keys()].join('\n'); return /fn ks_/.test(all) && (!regions || /fn hb_march/.test(all)); }, regions, { timeout: 240000, polling: 500 }).catch(() => console.error('The dust march or the nebula build never asked for its shader.'));
   for (const s of states) {
@@ -85,6 +87,9 @@ try {
     if (s.system) await page.waitForFunction(() => globalThis.__gpuRan.layer, null, { timeout: 240000, polling: 500 }).catch(() => { failed++; console.error('The star system never ran.'); });
     for (let quiet = 0; quiet < 6;) { await page.waitForTimeout(500); const n = await page.evaluate(() => globalThis.__wgsl.size); quiet = n === last ? quiet + 1 : 0; last = n; }
   }
+  // Pages, near groups and the like ask for their modules late. Wait for all of them, not for a quiet moment.
+  await page.waitForFunction(async (names) => { const have = new Set((await Promise.all(globalThis.__wgsl.values())).map(m => m.label)); return names.every(n => have.has(n)); }, NEEDED, { timeout: 240000, polling: 500 })
+    .catch(() => console.error('Not every module in the list was asked for.'));
   const mods = await page.evaluate(() => Promise.all(globalThis.__wgsl.values()));
   for (const m of mods) if (m.errors.length) { failed++; console.error(`FAILED ${m.label || m.code.slice(0, 60)}\n  ${m.errors.slice(0, 8).join('\n  ')}`); }
   const { errors, ran, idle } = await page.evaluate(() => ({ errors: globalThis.__gpuErrors, ran: globalThis.__gpuRan, idle: [...globalThis.__gpuIdle] }));
@@ -97,8 +102,10 @@ try {
     const names = [...readFileSync(join(dir, f), 'utf8').matchAll(/^\s*(?:@\w+(?:\([^)]*\))?\s*)*fn (\w+)/gm)].map(x => x[1]);
     return names.length && !names.some(n => new RegExp(`fn ${n}\\b`).test(all));
   });
-  console.log(`${mods.length} modules compiled, ${failed} faults.`);
   for (const n of NEEDED) if (!mods.some(m => m.label === n)) { failed++; console.error(`Never compiled: ${n}`); }
-  if (missed.length) console.log(`In no module here: ${missed.map(f => relative('.', f)).join(', ')}`);
+  for (const f of missed) if (!ABSENT.includes(f)) { failed++; console.error(`Never compiled: ${f}`); }
+  for (const f of ABSENT) if (!missed.includes(f)) { failed++; console.error(`Compiled now, so take it off the list of absent files: ${f}`); }
+  console.log(`${mods.length} modules compiled, ${failed} faults.`);
+  console.log(`Every shader file read but ${ABSENT.join(', ')}: ${failed ? 'NO' : 'yes'}`);
 } finally { await browser.close(); await server.close(); }
 process.exit(failed ? 1 : 0);

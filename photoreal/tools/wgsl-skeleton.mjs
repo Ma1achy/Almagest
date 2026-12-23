@@ -18,9 +18,15 @@ export function wgslSkeleton(source, entry) {
   }
   if (!fns.has(entry)) return null;
   const seen = new Set([entry]), used = new Set(), todo = [entry];
-  while (todo.length) for (const [w] of fns.get(todo.pop()).matchAll(/\b[A-Za-z_]\w*\b/g)) {
-    if (vars.has(w)) used.add(w);
-    if (fns.has(w) && !seen.has(w)) { seen.add(w); todo.push(w); }
+  while (todo.length) {
+    const text = fns.get(todo.pop());
+    // A parameter or a local of a resource's name is not the resource, nor is a member.
+    const own = new Set([...text.matchAll(/\b(?:let|var|const)\s*(?:<[^>]*>)?\s*(\w+)|(\w+)\s*:/g)].map(m => m[1] ?? m[2]));
+    for (const [w] of text.matchAll(/(?<!\.\s*)\b[A-Za-z_]\w*\b/g)) {
+      if (own.has(w)) continue;
+      if (vars.has(w)) used.add(w);
+      if (fns.has(w) && !seen.has(w)) { seen.add(w); todo.push(w); }
+    }
   }
   const size = /@workgroup_size\s*\([^)]*\)/.exec(fns.get(entry))?.[0] ?? '@workgroup_size(1)';
   return { calls: [...seen].reduce((a, f) => a + fns.get(f).length, 0),
