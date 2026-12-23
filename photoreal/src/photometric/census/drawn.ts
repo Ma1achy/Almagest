@@ -37,7 +37,7 @@ export function drawnParams(g: Galaxy): ProceduralGalaxyParams {
     gasFraction: clamp(gas / (gas + g.stars), 0, 0.95), molecularFraction: gas > 0 ? g.h2 / gas : 0, starFormationRate: g.sfr,
     gasOH: [g.oxygen - g.gradient * 1.678 * g.discScale, g.gradient],
     dust: laws.dustRef, knots: clamp(0.84 * 10 ** (0.3 * g.offset), 0.02, 1.6),
-    clumpVdi: g.settled < 0.6 ? g.clumpy : 0, irregularMode: g.kind === 'irregular' ? 1 - 0.6 * g.settled : 0,
+    clumpVdi: g.settled < 0.6 || g.clumpy > 0.25 ? g.clumpy : 0, irregularMode: g.kind === 'irregular' ? 1 - 0.6 * g.settled : 0,
     lopsidedM1: clamp(0.35 * (1 - g.settled) * uniform(g.name, 55) + 0.4 * g.disturbed * uniform(g.name, 56), 0, 0.6),
     quenchRadius: g.offset < -0.8 && !round ? 0.5 : 0, agnStrength: g.eddington > 0.02 && g.blackHole > 1e6 ? clamp(0.3 + 0.25 * Math.log10(g.eddington / 0.02), 0, 1) : 0,
     tidalShells: round && g.last && g.t - g.last.t < 2 && g.last.ratio < 0.4 && g.last.ratio > 0.08 ? 0.5 : 0,

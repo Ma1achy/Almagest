@@ -1,6 +1,7 @@
 """python3 -m pytest paint/test_paint.py: a dot and a disc are the same galaxy."""
 import numpy as np
-import census, draw
+import draw  # sets the path to census
+import census
 
 
 def some(z, M, n=6, **k):
