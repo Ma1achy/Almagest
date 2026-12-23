@@ -20,12 +20,9 @@ const past = (x0: number, x1: number, s: number) => Math.abs(x1 - x0) < 0.02 * s
 
 const solidOf = (t: number, n: number) => { const a = (2 * (t % n) + 1) / n - 1, b = (2 * Math.floor(t / n) + 1) / n - 1, x = Math.abs(a), y = Math.abs(b), z = 1 - x - y, u = z < 0 ? 1 - y : x, v = z < 0 ? 1 - x : y; return (u * u + v * v + z * z) ** -1.5; };
 
-/** Length of the steps inside a region against the shader's (test only). */
 const READ_DEPTH = Number(process.env.READ_DEPTH ?? 0.05);
-const PACE = process.env.PACE !== '0', SPLIT = Number(process.env.SPLIT ?? 0);
-const MOVE = Number(process.env.MOVE ?? 0), SLOPE = Number(process.env.SLOPE ?? 0), LEAN = Number(process.env.LEAN ?? 0), REACH = Number(process.env.REACH ?? 0);
-export let splits = 0, probes = 0;
-const [STEP, NEAR, MID, FREE, CAP, HOLE] = ['STEP', 'NEAR', 'MID', 'FREE', 'CAP', 'HOLE'].map(k => Number(process.env[k] ?? 1)) as [number, number, number, number, number, number];
+/** HII_STRIDE of hii-march.wgsl; STEP shortens every step in a region, for a reference picture. */
+const STRIDE = 0.6, STEP = Number(process.env.STEP ?? 1);
 export class Painter {
   readonly R0: number; readonly lit: number; readonly own: number;
   private readonly N: number; private readonly qH: number; private readonly L: number;
@@ -62,7 +59,6 @@ export class Painter {
   }
   private readonly lit3 = new Float64Array(3);
   private readonly mix: ReturnType<typeof lineMix>;
-  private readonly probe = new Float64Array(15);
   private readonly kn = Array.from({ length: 2 }, () => new Float64Array(15));
   /** Front and crafted numbers toward p: r, R, K, w, used, soft, swept, wall, closed, then crafted a, b, rho, c. */
   private knot(px: number, py: number, pz: number, pix: number, o: Float64Array, craft: boolean) {
@@ -124,36 +120,15 @@ export class Painter {
       if (!inner) dt = Math.min(Math.max(r - this.lit, 0.05 * this.lit), 0.25 * r);
       else {
         const front = held ? Math.min(Math.abs(A[1]! - A[0]!), A[12]! > 0 ? Math.abs(A[9]! - A[13]!) : 1e9) : 0;
-        dt = Math.min(Math.max(1.5 * pix, (front < 1.5 * tex * r ? 0.35 * NEAR : 0.7 * MID) * tex * r, (REACH > 0 && held ? REACH / (radial + Math.max(LEAN, SLOPE * A[14]!) * Math.sqrt(1 - radial * radial)) : 0.4 * FREE / (held && SLOPE > 0 ? Math.hypot(1, SLOPE * A[14]! + LEAN) : 1)) * Math.max(0, front - 1.5 * tex * r)), 0.1 * CAP * this.lit); if (held && A[3]! > 0.02) dt = Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r, HOLE * 0.5 * Math.abs(A[0]! - A[3]! * A[1]!), HOLE * 0.12 * A[3]! * A[1]!)); fine = 0.6 * Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r));
+        dt = Math.min(Math.max(1.5 * pix, (front < 1.5 * tex * r ? 0.35 : 0.7) * tex * r, STRIDE / (radial + Math.max(1, A[14]!) * Math.sqrt(1 - radial * radial)) * Math.max(0, front - 1.5 * tex * r)), 0.1 * this.lit); if (held && A[3]! > 0.02) dt = Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r, 0.5 * Math.abs(A[0]! - A[3]! * A[1]!), 0.12 * A[3]! * A[1]!)); fine = 0.6 * Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r));
       }
       // Each ray has its own pace, as in hii_limit: equal steps print the same error beside the same error, as ribs.
-      if (inner) dt *= STEP * (PACE ? 0.7 + 0.6 * noise : 1);
+      if (inner) dt *= STEP * (0.7 + 0.6 * noise);
       if (ids.length) {
         const s = craftDensity(g.craft!, sc.tile, [x0, y0, z0], pix, this.s, ids); gap = s.gap;
         dt = Math.min(dt, Math.max(gap, 1.2 * pix));
       }
       if (t + dt > t1) dt = t1 - t;
-      // The front's radius changes with direction: where it moves over the step by more than MOVE of the distance to it, the
-      // step was too bold.
-      if (inner && MOVE > 0 && held) for (let k = 0; k < 3; k++) {
-        const C = this.probe, base = Math.max(1.5 * pix, 0.7 * tex * r) * (0.7 + 0.6 * noise); if (dt <= base) break;
-        this.knot(o[0] + (t + dt) * v[0], o[1] + (t + dt) * v[1], o[2] + (t + dt) * v[2], pix, C, false); probes++;
-        const over = Math.abs(C[1]! - A[1]!) / (MOVE * Math.abs(A[1]! - A[0]!) + 1e-9); if (over <= 1) break;
-        dt = Math.max(base, dt * Math.max(0.9 / over, 0.25));
-      }
-      // A step that would pass the front ends on it: one or two secants on the map.
-      if (inner && SPLIT > 0 && held && dt > 2 * pix) {
-        const C = this.probe, a0 = A[1]! - A[0]!; let lo = 0, hi = dt, dlo = a0, dhi = 0;
-        this.knot(o[0] + (t + dt) * v[0], o[1] + (t + dt) * v[1], o[2] + (t + dt) * v[2], pix, C, false); dhi = C[1]! - C[0]!;
-        if (dlo * dhi < 0) {
-          for (let k = 0; k < SPLIT; k++) {
-            const at = lo + (hi - lo) * clamp(dlo / (dlo - dhi), 0.05, 0.95);
-            this.knot(o[0] + (t + at) * v[0], o[1] + (t + at) * v[1], o[2] + (t + at) * v[2], pix, C, false);
-            const d = C[1]! - C[0]!; if (d * dlo > 0) { lo = at; dlo = d; } else { hi = at; dhi = d; }
-          }
-          dt = Math.max(hi, 0.3 * pix); splits++;
-        }
-      }
       const h = t + dt * noise, x = o[0] + h * v[0], y = o[1] + h * v[1], z = o[2] + h * v[2], width = Math.max(pix, inner ? fine : 0.35 * dt);
       const wx = cen[0] + x * u, wy = cen[1] + y * u, wz = cen[2] + z * u; let phi = sc.field(wx, wy, wz, width * u);
       const qx = x - at[0], qy = y - at[1], qz = z - at[2], gx = x - giant[0], gy = y - giant[1], gz = z - giant[2], gg = gx * gx + gy * gy + gz * gz;

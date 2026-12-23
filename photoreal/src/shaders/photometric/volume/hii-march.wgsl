@@ -31,7 +31,7 @@ const HII_FADE: f32 = 0.35;
 // Below this radius in pixels a region is a Gaussian of the same light; the map is full at twice it.
 const HII_MIN_PX: f32 = 3.0;
 
-struct HiiKnot { r: f32, front: f32, k: f32, w: f32, used: f32, soft: f32, swept: f32, wall: f32, closed: f32, eddy: f32 }
+struct HiiKnot { r: f32, front: f32, k: f32, w: f32, used: f32, soft: f32, swept: f32, wall: f32, closed: f32, eddy: f32, lean: f32 }
 struct HiiActive { row: u32, own: f32, lit: f32, pc: f32, t0: f32, t1: f32, scale: f32, oc: vec3f, dl: vec3f, show: f32, held: bool, knot: HiiKnot }
 struct HiiLight { add: Light, dust: f32, keep: f32, sca: Light }
 
@@ -44,6 +44,8 @@ fn hii_oct(d: vec3f) -> vec2f {
   return 0.5 * select((1.0 - abs(q.yx)) * s, q, d.z >= 0.0) + 0.5;
 }
 struct HiiTexel { a: vec4f, b: vec4f }
+// lean: change of ln radius per radian across the sky of the region.
+struct HiiSmooth { m: HiiTexel, lean: f32 }
 fn hii_level(cell: vec4f, uv: vec2f, l: u32) -> HiiTexel {
   let n0 = u32(cell.z);
   let n = n0 >> l;
@@ -58,7 +60,7 @@ fn hii_level(cell: vec4f, uv: vec2f, l: u32) -> HiiTexel {
 }
 // A level between its texels by the cubic B-spline (four bilinear reads): straight lines between texels would show as
 // ribs on a wall seen from inside. Reads stay on the one-texel border.
-fn hii_smooth(cell: vec4f, uv: vec2f, l: u32) -> HiiTexel {
+fn hii_smooth(cell: vec4f, uv: vec2f, l: u32) -> HiiSmooth {
   let n0 = u32(cell.z);
   let n = f32(n0 >> l);
   var org = cell.xy;
@@ -79,14 +81,17 @@ fn hii_smooth(cell: vec4f, uv: vec2f, l: u32) -> HiiTexel {
   let lo = max(i - 1.0 + w1 / g0, vec2f(-1.0));
   let hi = min(i + 1.0 + w3 / g1, vec2f(n));
   var o = HiiTexel(vec4f(0.0), vec4f(0.0));
+  var rise = vec2f(0.0);
   for (var k = 0u; k < 4u; k++) {
     let pick = vec2<bool>((k & 1u) == 1u, k > 1u);
     let g = select(g0, g1, pick);
     let p = (org + 1.5 + select(lo, hi, pick)) / vec2f(textureDimensions(t_hii));
-    o.a += g.x * g.y * textureSampleLevel(t_hii, s_vt, p, 0, 0.0);
+    let a = textureSampleLevel(t_hii, s_vt, p, 0, 0.0);
+    o.a += g.x * g.y * a;
+    rise += select(vec2f(-1.0), vec2f(1.0), pick) * g.yx * a.x;
     o.b += g.x * g.y * textureSampleLevel(t_hii, s_vt, p, 1, 0.0);
   }
-  return o;
+  return HiiSmooth(o, length(rise / (hi - lo)) * n / 3.5449077);
 }
 // Turbulence displaces the ionised gas (physics/nebular/stir.ts): eddies up to L = 0.4 of the mean radius push it by
 // Larson's speed for one sound crossing, 0.0877 L^1.5 pc, up to the strain where the push would fold back on itself
@@ -130,7 +135,8 @@ fn hii_knot(row: u32, p0: vec3f, px: f32) -> HiiKnot {
   let uv = hii_oct(p / r);
   let lod = clamp(max(log2(px / r / hii_texel(row)), hii_base(row)), 0.0, log2(cell.z / 8.0));
   let l = u32(lod);
-  var m = hii_smooth(cell, uv, l);
+  let near = hii_smooth(cell, uv, l);
+  var m = near.m;
   let f = lod - f32(l);
   if (f > 0.01) {
     let c = hii_level(cell, uv, l + 1u);
@@ -141,7 +147,7 @@ fn hii_knot(row: u32, p0: vec3f, px: f32) -> HiiKnot {
   // Where no wall stops it, light runs out in thin gas over a long way.
   let open = 0.2 * (1.0 - m.b.w) * front;
   let soft = max(sqrt(0.5 * (0.06 * m.a.y * front * front + px * px / 12.0) + open * open), 5e-3 * front);
-  return HiiKnot(r, front, m.a.z, m.b.x, m.a.w, soft, exp(m.b.y), max(m.b.z * front, soft), m.b.w, stir.w);
+  return HiiKnot(r, front, m.a.z, m.b.x, m.a.w, soft, exp(m.b.y), max(m.b.z * front, soft), m.b.w, stir.w, near.lean);
 }
 
 // Closed forms of hii-map.ts (edgeIntegral, edgeValue, shellVolume, shellDepth, usedBefore).
@@ -257,7 +263,7 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
         }
         if (at >= HII_MAX) { continue; }
       } else { hii_n += 1u; }
-      hii_at[at] = HiiActive(row, hii_own(row), hii_lit(row), pc, t0, t1, sqrt(a), oc, d, show, false, HiiKnot(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
+      hii_at[at] = HiiActive(row, hii_own(row), hii_lit(row), pc, t0, t1, sqrt(a), oc, d, show, false, HiiKnot(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
       crf_begin(at, row, oc, d, px, t0 * sqrt(a), t1 * sqrt(a));
     }
   }
@@ -271,6 +277,8 @@ fn hii_ahead(t: f32) -> f32 {
   return gap;
 }
 
+// Where no front is near, a step goes this share of the way to where the front could first be met.
+const HII_STRIDE: f32 = 0.6;
 // Longest step (ray t) from t that still follows the fronts; also sets hii_fp and hii_fine for the next gas sample.
 fn hii_limit(ray: VtRay, t: f32) -> f32 {
   var best = 1e30;
@@ -289,11 +297,16 @@ fn hii_limit(ray: VtRay, t: f32) -> f32 {
     let fold = 1.5 * hii_patch((*h).row) * (*h).knot.front;
     let gap = select(0.0, max(abs((*h).knot.front - (*h).knot.r) - fold, 0.0), (*h).held);
     let px = (ray.fp0 + ray.fp_rate * max(t, 0.0)) * per;
-    // The gap is the one toward the star; a lobe beside the ray can be nearer, so no step passes a tenth of the region.
+    // The gap is the one toward the star. Along the ray the front comes nearer no faster than its lean allows at the ray's
+    // angle to the radius (cloud/variety-2, remnant-march.wgsl RM_LEAN; here the lean is the map's own, never under 1). A
+    // plain 0.4 of the gap stepped over lobes beside the ray and made such parts 15 % too bright; this, 2 % [M, on a corner
+    // of one region against steps four times shorter]. A lobe can still be nearer, so no step passes a tenth of the region.
+    let c = min(abs(dot(p, (*h).dl)) / max(r * (*h).scale, 1e-20), 1.0);
+    let free = HII_STRIDE * gap / (c + max((*h).knot.lean, 1.0) * sqrt(1.0 - c * c));
     // Half as long where the front may be: detail under about a step is lost there.
     let base = max(1.5 * px, select(0.7, 0.35, gap <= 0.0) * hii_patch((*h).row) * r);
     let hollow = select(1e30, max(0.5 * abs((*h).knot.r - (*h).knot.w * (*h).knot.front), 0.12 * (*h).knot.w * (*h).knot.front), (*h).held && (*h).knot.w > 0.02);
-    let near = min(min(max(base, min(0.4 * gap, hollow)), 0.1 * (*h).lit), crf_limit(i, p, px));
+    let near = min(min(max(base, min(free, hollow)), 0.1 * (*h).lit), crf_limit(i, p, px));
     // Each ray has its own pace: steps in step with the next ray's would print contour lines on a grazed wall.
     best = min(best, wait + near * (0.7 + 0.6 * ray.jitter) / (*h).scale);
     // Finer detail than this is smaller than a step, and than the depth clumps shift the front by: it would be grain.
