@@ -94,7 +94,16 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
         if (pass.name === range?.through) break;
         continue;
       }
-      const bits = pass.encode(enc, ctx);
+      // Both name the pass in what goes wrong: the group in the device's own message, the text in a thrown one.
+      enc.pushDebugGroup?.(pass.name);
+      let bits: ReturnType<typeof pass.encode>;
+      try {
+        bits = pass.encode(enc, ctx);
+      } catch (error) {
+        if (error instanceof TypeError || error instanceof ReferenceError) error.message = `pass '${pass.name}': ${error.message}`;
+        throw error;
+      }
+      enc.popDebugGroup?.();
       const r = typeof bits === 'number' ? { extra: bits } : bits ?? {};
       tsMask |= r.extra ?? 0;
       if (ctx.tsOn && pass.timestampSlots) {
