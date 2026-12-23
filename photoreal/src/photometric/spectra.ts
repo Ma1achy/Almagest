@@ -250,7 +250,7 @@ const RAW_GRID = raw.scrubber.wavelength_um;
 // nebular spectrum (its infrared lines, from [Ar II] 7.0 to [O III] 88 um, outshine
 // the continuum by up to 1e3), except for Brα, a line of its own below.
 // Past the last line ([N II] 205 um) free-free is left: the table's is one
-// spectrum for every metallicity and 18 % above theory at 8000 K at 1 mm.
+// spectrum for every metallicity, that of 10,000 K gas (18 % above ours at 1 mm).
 const TABLE_FROM_UM = 2.25, TABLE_TO_UM = 220, BRA_UM = [3.75, 4.35] as const;
 const fromTable = (um: number) => um > TABLE_FROM_UM && um < TABLE_TO_UM && !(um > BRA_UM[0] && um < BRA_UM[1]);
 // Nebular continuum of the same regions (Byler+17 CLOUDY), tied to the

@@ -586,7 +586,7 @@ its core has no dust in the tree and is not lit.
 **Measured** (Milky Way scene, M3 Pro; march at 1280 x 860, GPU time alone).
 
 - Absorbed share of the light at the four opacities, GPU table against the CPU
-  solver with the same rays: within 1.4 % for all four groups (young 0.071,
+  solver with the same rays: within 2 % for all four groups (young 0.071,
   0.172, 0.361, 0.734). The solver itself is 0 to 8 % above a photon run.
 - Fill 0.5 to 1.1 s in slices, longest 0.1 s; the old scene stays up meanwhile.
   A band or camera change costs only the two small passes.
@@ -594,7 +594,8 @@ its core has no dust in the tree and is not lit.
   within the scatter. The table sample is at most 0.7 ms of it. From inside,
   one usable pair: 26.6 against 29.2.
 - Memory per galaxy (by size): 14.2 MB table, 3.1 MB bands, 1.6 MB eye. The
-  light bricks it replaces took about 25 MB at 1536 slots, the grid 1.5 MB.
+  light bricks it replaces took about 25 MB a scene at 1536 slots, the grid
+  1.5 MB. The fill needs 37 MB more per galaxy while it runs.
 
 Bulge and bar light reaching five places, rays without dust against an exact
 integral, in four presets (spiral, barred, M 33, Milky Way): 95 to 102 % and 93
