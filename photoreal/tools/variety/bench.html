@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<meta charset="utf-8"><title>Nebula timings</title>
+<style>body{font:15px/1.5 system-ui;margin:2em;max-width:60em;background:#111;color:#ddd}table{border-collapse:collapse}td,th{padding:.3em 1em;border-bottom:1px solid #333;text-align:right}td:first-child,th:first-child{text-align:left}.over{color:#f88}.under{color:#8f8}</style>
+<h1>Remnants, bubbles and planetary nebulae: time on this graphics card</h1>
+<p id="state">Reading the scene and compiling...</p><table id="out"></table>
+<script type="module">
+import { lab } from './lab.js';
+// The renderer marches at half the screen's resolution: 3024 x 1890 is 1512 x 945 rays a frame.
+const W = 1512, H = 945, FRAMES = +(new URLSearchParams(location.search).get('frames') ?? 200), state = document.querySelector('#state'), out = document.querySelector('#out');
+const row = (cells, tag = 'td') => { const r = out.insertRow(); for (const [text, cls] of cells) { const c = document.createElement(tag); c.textContent = text; if (cls) c.className = cls; r.append(c); } };
+try {
+  const sc = await (await fetch('scene')).json(), L = await lab(sc), d = L.device, PC = sc.pcPerUnit, info = L.adapter.info ?? {}, name = [info.vendor, info.architecture, info.description].filter(Boolean).join(' ');
+  const [one, thirty, nebula] = sc.objects;
+  // Radius on the march's screen, in rays; targets in ms.
+  const cases = [['A remnant filling the view', one, one.facts.radiusPc, 0.58 * H, 3], ['A remnant 300 pixels wide', one, one.facts.radiusPc, 75, 0.1], ['Thirty small remnants, 80 pixels wide each', thirty, 0.8 * one.facts.radiusPc, 20, null], ['A planetary nebula filling the view', nebula, nebula.facts.radiusPc, 0.5 * H, 3]];
+  const to = L.target(W, H), Q = d.queue, U = GPUBufferUsage, set = L.timing ? d.createQuerySet({ type: 'timestamp', count: 2 }) : null, got = d.createBuffer({ size: 16, usage: U.QUERY_RESOLVE | U.COPY_SRC });
+  const median = a => a.sort((x, y) => x - y)[a.length >> 1], results = [];
+  const frame = async (view, k) => {
+    const e = L.shoot({ ...view, frame: k, to, stamps: set ? { querySet: set, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } : undefined }), at = performance.now();
+    if (set) { const r = d.createBuffer({ size: 16, usage: U.MAP_READ | U.COPY_DST }); e.resolveQuerySet(set, 0, 2, got, 0); e.copyBufferToBuffer(got, 0, r, 0, 16); Q.submit([e.finish()]); await r.mapAsync(GPUMapMode.READ); const t = new BigUint64Array(r.getMappedRange()), ms = Number(t[1] - t[0]) / 1e6; r.destroy(); return ms; }
+    Q.submit([e.finish()]); await Q.onSubmittedWorkDone(); return performance.now() - at;
+  };
+  row([['Case'], ['ms, median'], ['ms, rays that miss'], ['ms for the object'], ['Target'], ['Reads a covered ray, mean'], ['95 %']], 'th');
+  for (const [label, o, radiusPc, px, target] of cases) {
+    state.textContent = `Timing on ${name || 'this card'}: ${label}`; await L.load(o);
+    const ax = L.axes(o.view, o.roll), D = sc.far * radiusPc / PC, eye = o.centre.map((c, i) => c - D * o.view[i]), focal = px * sc.far, view = { eye, ...ax, focal, w: W, h: H, far: 2 * D + 20 * o.reachPc / PC, globules: o.globules && { first: o.globules.first, rows: Float32Array.from(o.globules.rows) } };
+    // The same frame looking away: what the rays cost without the object.
+    const away = { ...view, fwd: ax.fwd.map(x => -x) }, ms = [], miss = [];
+    for (let k = 0; k < 20 + FRAMES; k++) { const a = await frame(view, k), b = await frame(away, k); if (k >= 20) { ms.push(a); miss.push(b); } }
+    d.queue.submit([(() => { const e = d.createCommandEncoder(); e.clearBuffer(to); return e.finish(); })()]); await frame(view, 0);
+    const a = new Float32Array(await L.read(to, 32 * W * H)), reads = []; for (let i = 5; i < a.length; i += 8) if (a[i] > 0) reads.push(a[i]); reads.sort((x, y) => x - y);
+    const full = median(ms), idle = median(miss), r = { label, ms: +full.toFixed(3), idle: +idle.toFixed(3), object: +(full - idle).toFixed(3), target, reads: +(reads.reduce((s, x) => s + x, 0) / reads.length).toFixed(1), p95: reads[Math.floor(0.95 * reads.length)], covered: +(reads.length / W / H).toFixed(3) };
+    results.push(r); row([[label], [r.ms], [r.idle], [r.object, target ? r.object > target ? 'over' : 'under' : ''], [target ?? '-'], [r.reads], [r.p95]]);
+  }
+  state.textContent = `Done on ${name || 'this card'}, ${L.timing ? 'by the card\'s own clock' : 'by wall clock (no timestamp queries here: numbers are upper bounds)'}, ${FRAMES} frames each.`;
+  await fetch('done', { method: 'POST', body: JSON.stringify({ card: name, clock: L.timing ? 'gpu' : 'wall', results }) });
+} catch (e) { state.textContent = `Failed: ${e}`; await fetch('done', { method: 'POST', body: JSON.stringify({ failed: String(e) }) }); }
+</script>

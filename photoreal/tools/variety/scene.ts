@@ -28,7 +28,7 @@ import { haPerMillionLsunR, nebulaGroupRatio, nebulaUnit, NEBULA_LOG_AGE } from 
 import { mat3ToQuat } from '../../src/rosse-core/camera';
 import { VtTree } from '../../src/photometric/volume/tree';
 
-const want = { class: 'remnants', from: 0, count: 100, n: 256, march: {}, ...JSON.parse(process.argv[2] ?? '{}') } as { class: 'remnants' | 'wind' | 'planetary'; from: number; count: number; n: number; only?: number[]; view?: number; alone?: boolean; find?: string; march: Record<string, string> };
+const want = { class: 'remnants', from: 0, count: 100, n: 256, march: {}, ...JSON.parse(process.argv[2] ?? '{}') } as { class: 'remnants' | 'wind' | 'planetary' | 'bench'; from: number; count: number; n: number; only?: number[]; view?: number; alone?: boolean; find?: string; march: Record<string, string> };
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
 const ctx = generateProceduralSplats(findScenario('milky_way')!.params).structureCtx, kpc = ctx.gas!.kpcPerUnit, pc = 1000 * kpc;
 const mix = (h: number) => { h = Math.imul(h ^ h >>> 16, 0x7feb352d); h = Math.imul(h ^ h >>> 15, 0x846ca68b); return (h ^ h >>> 16) >>> 0; };
@@ -84,13 +84,13 @@ function shellObject(index: number) {
   const prims = placeShells([...own, ...near], s => own.includes(s) && s.radiusPc > 0.3 * biggest ? want.n : Math.min(256, want.n));
   return { index, id: ids[index], view, roll, centre: c, own: own.length, reachPc: 2 * biggest, prims, facts: { ...main, dust: inFront(c, view, roll, 1.6 * biggest), neighbours: near.length, shells: own } };
 }
-const pn = want.class === 'planetary' ? pnGalaxy(ctx)! : null;
+const pn = want.class === 'planetary' || want.class === 'bench' ? pnGalaxy(ctx)! : null;
 const pnOrder = pn ? Array.from({ length: pn.count }, (_, i) => i).sort((a, b) => mix(pn.ids[a]!) - mix(pn.ids[b]!)) : [];
 /** Eyes stand this many radii off in pictures. */
 const FAR = 30;
 function pnObject(index: number) {
   const i = pnOrder[index]!, id = pn!.ids[i]!, o = i * PN_FLOATS, d = pn!.data, c: V3 = [d[o]!, d[o + 1]!, d[o + 2]!], r = d[o + 3]!, slot = pnSlots()[want.n >= 256 ? 0 : 1]!;
-  const { rows, prims } = pnPrims(pn!, { singles: Uint32Array.of(i), groups: new Float32Array(0) }, base), t = pnTexels(id, slot.n, slot.m), u = (k: number) => mix(id + 977 * (k + 1) + 7919 * (want.view ?? 0)) / 2 ** 32;
+  const { rows, prims } = pnPrims(pn!, { singles: Uint32Array.of(i), groups: new Float64Array(0) }, base), t = pnTexels(id, slot.n, slot.m), u = (k: number) => mix(id + 977 * (k + 1) + 7919 * (want.view ?? 0)) / 2 ** 32;
   const z = 2 * u(0) - 1, a = 2 * Math.PI * u(1), q = Math.sqrt(1 - z * z), view = [q * Math.cos(a), q * Math.sin(a), z], roll = 2 * Math.PI * u(2);
   rows.set([slot.x, slot.y, t.n, t.m, t.rOutPc, t.rmsPc, r], 4);
   const reachPc = t.rOutPc, first = base + VT_PN_ROWS, knots = globuleRows(id, view.map(x => -x * FAR * reachPc / r) as V3, want.n >= 256 ? 2.5 / 1000 / (FAR * reachPc / r) * reachPc / r : 1);
@@ -101,7 +101,16 @@ function pnObject(index: number) {
     prims: [{ kind: 'pn', row: base, rows: Array.from(rows), prim: primFloats(c, prims[0]!.params!), origin: [slot.x, slot.y, 0], size: [slot.n + 2, slot.n + 2, slot.m], texels: b64(t.texels) }],
     facts: { id: `n${id}`, radiusPc: r, ha: d[o + 5], o3: d[o + 4], n2: d[o + 6], dust: { half: reachPc, n: 2, av: [av, av, av, av] } } };
 }
-const list = picked.filter(i => i < (pn ? pnOrder.length : ids.length)).map(i => pn ? pnObject(i) : shellObject(i));
+/** bench.html's cases: one large remnant, thirty small ones side by side, one large planetary nebula with globules. */
+function benchObjects() {
+  const one = shellObject(40), c = one.centre, all = ids.map((_, i) => objects.get(ids[i]!)!.reduce((a, b) => b.ha > a.ha ? b : a)).slice(0, 30), R = one.reachPc / 2;
+  const ax = [0, 1, 2].map(k => one.view[k === 0 ? 2 : k - 1]!), many = { ...one, id: 'thirty', own: 30, reachPc: 6 * R, facts: { ...one.facts, id: 'thirty' },
+    prims: placeShells(all.map((s, i) => { const v = one.view, r = [ax[1]! * v[2]! - ax[2]! * v[1]!, ax[2]! * v[0]! - ax[0]! * v[2]!, ax[0]! * v[1]! - ax[1]! * v[0]!], l = Math.hypot(...r), a = r.map(x => x / l), b = [v[1]! * a[2]! - v[2]! * a[1]!, v[2]! * a[0]! - v[0]! * a[2]!, v[0]! * a[1]! - v[1]! * a[0]!];
+      return { ...s, radiusPc: 0.8 * R, centre: c.map((x, k) => x + (a[k]! * (i % 6 - 2.5) + b[k]! * (Math.floor(i / 6) - 2)) * 2.2 * R / pc) as V3 }; }), () => 128) };
+  let nebula = 0; while (!globuleRows(pn!.ids[pnOrder[nebula]!]!, [0, 0, 30], 1e-5) || pn!.data[pnOrder[nebula]! * PN_FLOATS + 3]! < 0.3) nebula++;
+  return [one, many, pnObject(nebula)];
+}
+const list = want.class === 'bench' ? benchObjects() : picked.filter(i => i < (pn ? pnOrder.length : ids.length)).map(i => pn ? pnObject(i) : shellObject(i));
 /** The march counting what a ray does: map and tile reads, places looked at, pieces whose light is worked out. */
 const counted = (m: string) => m.replace(/return textureSampleLevel\(/g, 'rm_count.x += 1.0;\n  return textureSampleLevel(').replace('let s = textureSampleLevel(t_shape', 'rm_count.x += 1.0;\n  let s = textureSampleLevel(t_shape')
   .replace(/(fn (?:rm_knot|pn_light)\([^{]*\{)/g, '$1 rm_count.y += 1.0;').replace(/(fn (?:rm_light|pn_globule)\([^{]*\{)/g, '$1 rm_count.z += 1.0;');

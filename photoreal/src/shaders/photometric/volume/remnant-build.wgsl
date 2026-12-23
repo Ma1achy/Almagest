@@ -296,10 +296,10 @@ fn rb_line(p: vec3f, t1: vec3f, t2: vec3f, ax: vec3f, l: f32, keep: f32, seed: v
   let at = (p - ax * dot(p, ax) * keep) / l + seed;
   let a = h * (t1 - ax * dot(t1, ax) * keep) / l;
   let b = h * (t2 - ax * dot(t2, ax) * keep) / l;
-  let n = rb_noise(at) + 0.30 * rb_noise(2.7 * at + 5.0);
-  let g = vec2f(rb_noise(at + a) + 0.30 * rb_noise(2.7 * (at + a) + 5.0), rb_noise(at + b) + 0.30 * rb_noise(2.7 * (at + b) + 5.0)) - n;
+  let n = rb_noise(at) + 0.12 * rb_noise(2.7 * at + 5.0);
+  let g = vec2f(rb_noise(at + a) + 0.12 * rb_noise(2.7 * (at + a) + 5.0), rb_noise(at + b) + 0.12 * rb_noise(2.7 * (at + b) + 5.0)) - n;
   // Where the noise is flat its nought is a broad patch, not a line: hold it off.
-  return n * h / max(length(g), 0.05);
+  return n * h / max(length(g), 0.015);
 }
 // Two sets of lines in one field: the nearer line's distance, still changing sign across each.
 fn rb_both(a: f32, b: f32) -> f32 { return sign(a) * sign(b) * min(abs(a), abs(b)); }
@@ -414,9 +414,12 @@ fn rb_shine(d: vec3f, full: bool) -> RbShine {
     o.l = l * vec4f(1.0, o3 * exp(-0.5 * knots), low, low);
     let sh = rb_tangents(d);
     // Thin layers lie one behind another at the nose; behind it folds run with the flow.
-    let arcs = rb_line(at + 0.8 * bend, r * sh[0], r * sh[1], vec3f(0.0), 0.42, 0.0, ph);
-    let flow = rb_line(at + 0.6 * bend, r * sh[0], r * sh[1], tilt, 0.30, 0.86, ph + 11.0);
-    o.s = vec4f(arcs, 0.10 * exp(0.8 * knots) * (1.0 - 0.5 * grown), flow, 0.11 * exp(knots) * (0.25 + 0.75 * grown));
+    let across = at + 0.7 * bend;
+    let arcs = rb_line(across * 0.22 + tilt * (0.78 * dot(across, tilt)), 0.22 * sh[0] + tilt * (0.78 * dot(sh[0], tilt)), 0.22 * sh[1] + tilt * (0.78 * dot(sh[1], tilt)), vec3f(0.0), 0.20, 0.0, ph);
+    let steep = 1.0 - smoothstep(0.30, 0.80, ct);
+    let slant = normalize(tilt + 0.12 * job.field);
+    let flow = rb_both(rb_line(at + 0.5 * bend, sh[0], sh[1], tilt, 0.55, 0.93, ph + 11.0), rb_line(at + 0.5 * bend, sh[0], sh[1], slant, 0.34, 0.90, ph + 29.0));
+    o.s = vec4f(arcs, 0.045 * exp(0.9 * knots) * (1.0 - 0.8 * grown) * (0.3 + 0.7 * steep), flow, 0.10 * exp(1.2 * knots - 0.3) * steep * (0.25 + 0.75 * grown));
     return o;
   }
 
@@ -449,21 +452,25 @@ fn rb_shine(d: vec3f, full: bool) -> RbShine {
     let fast = 0.14 * v7 * n * R * R * smoothstep(1.5, 2.5, v7) * smoothstep(-0.8, 0.8, rb_neutral(d, gas)) * wall;
     // Folds of a cooled sheet lie along one another: long strands that run together, part and braid, in some places only.
     let folded = smoothstep(-0.55, 0.65, rb_fbm(1.35 * e + ph.zyx, 4u, 0.55));
-    let warp = 0.16 * bend + 0.05 * vec3f(rb_noise(4.3 * e + ph), rb_noise(4.3 * e + ph + 7.0), rb_noise(4.3 * e + ph + 13.0)) + 0.012 * rb_warp(9.0 * e + ph, 0.7);
-    let ax = normalize(job.field + 0.6 * job.axis + 0.45 * bend);
-    // The lines lie in the sheet as it stands; where the axis points out of it there is nothing to lie along.
+    let warp = 0.16 * bend + 0.035 * vec3f(rb_noise(4.3 * e + ph), rb_noise(4.3 * e + ph + 7.0), rb_noise(4.3 * e + ph + 13.0));
+    // Two sets, each along an axis of its own that bends slowly: where one points out of the sheet, the other lies in it.
     let normal = cross(sh.t1, sh.t2);
-    let flat = 1.0 - smoothstep(0.55, 0.9, abs(dot(normal, ax)));
-    let bx = normalize(ax + 0.22 * vec3f(0.5, -0.8, 0.6));
+    let ax = normalize(job.field + 0.6 * job.axis + 0.35 * bend);
+    let cx = normalize(cross(ax, job.axis) + 0.35 * bend.yzx);
+    let ay = normalize(ax + 0.14 * vec3f(0.5, -0.8, 0.6));
+    let cy = normalize(cx + 0.14 * vec3f(-0.6, 0.5, 0.8));
+    let lies = 1.0 - smoothstep(vec2f(0.40), vec2f(0.78), abs(vec2f(dot(normal, ax), dot(normal, cx))));
     let p = e + warp;
-    let one = rb_both(rb_line(p, sh.t1, sh.t2, ax, 0.9 * lam, 0.90, ph), rb_line(p, sh.t1, sh.t2, bx, 0.55 * lam, 0.88, ph + 31.0));
-    let two = rb_both(rb_line(p + 0.3 * warp, sh.t1, sh.t2, bx, 0.7 * lam, 0.89, ph + 13.0), rb_line(p, sh.t1, sh.t2, ax, 0.33 * lam, 0.85, ph + 47.0));
+    let one = rb_both(rb_line(p, sh.t1, sh.t2, ax, 0.9 * lam, 0.94, ph), rb_line(p, sh.t1, sh.t2, ay, 0.5 * lam, 0.92, ph + 31.0));
+    let two = rb_both(rb_line(p, sh.t1, sh.t2, cx, 0.8 * lam, 0.94, ph + 13.0), rb_line(p, sh.t1, sh.t2, cy, 0.42 * lam, 0.92, ph + 47.0));
+    // The sheet between them is ribbed the same way, softly.
+    let rib = 0.5 * (lies.x * rb_fbm((p - ax * dot(p, ax) * 0.88) / (0.7 * lam) + ph, 4u, 0.7) + lies.y * rb_fbm((p - cx * dot(p, cx) * 0.88) / (0.7 * lam) + ph + 9.0, 4u, 0.7));
     // A strand is bright for a while along its way, then lost.
     let b1 = exp(1.7 * rb_fbm(2.4 * e + ph.zyx, 4u, 0.65) - 0.9);
     let b2 = exp(1.7 * rb_fbm(3.1 * e + ph.xzy + 4.0, 4u, 0.65) - 1.0);
-    let sheet = mix(0.55, 0.42, folded);
+    let sheet = mix(0.55, 0.45, folded) * exp(0.8 * rib);
     o.l = vec4f(sheet * hb * k.x + fast, sheet * (hb * k.y + 1e-4 * hb), sheet * hb * k.zw);
-    o.s = vec4f(one, 0.55 * lam * b1 * folded * flat, two, 0.32 * lam * b2 * folded * flat);
+    o.s = vec4f(one, 0.42 * lam * b1 * folded * lies.x, two, 0.34 * lam * b2 * folded * lies.y);
     return o;
   }
   if (job.kind == RB_BALMER) {
@@ -486,13 +493,13 @@ fn rb_shine(d: vec3f, full: bool) -> RbShine {
   let q = job.around[7].w * e;
   let warp = 0.10 * rb_warp(2.6 * q + ph, 0.55);
   let k0 = rb_fbm(3.4 * (q + warp) + ph, 6u, 0.70);
-  let k1 = rb_fbm(9.0 * (q + 0.6 * warp) + ph.zxy, 5u, 0.74);
+  let k1 = rb_fbm(8.0 * (q + 0.8 * warp) + ph.zxy, 5u, 0.66);
   // A whole shell is one that has not broken: a thin smooth sheet with a few folds, seen mostly at its rim.
   let whole = smoothstep(0.80, 0.94, job.cover);
   let lag = (0.055 * smoothstep(0.2, 1.8, k0) + 0.02 * smoothstep(0.3, 1.8, k1)) * (1.0 - 0.75 * whole);
   o.r = R * (1.0 + 0.6 * rb_wrinkle(e, 0.45) + 0.05 * (1.0 - holds) - lag);
   if (!full) { return o; }
-  let clumps = exp((1.25 * min(k0, 1.9) + 0.75 * min(k1, 1.9)) * (1.0 - 0.72 * whole));
+  let clumps = exp((1.25 * min(k0, 1.9) + 0.50 * min(k1, 1.9)) * (1.0 - 0.72 * whole));
   let l = (0.03 + 0.35 * clumps) * exp(0.5 * gas) * (1.0 + 2.5 * job.stretch * al * al) * holds * R * R;
   // An unbroken sheet differs from side to side with the gas it ran into: bright where that was dense, thin elsewhere.
   let sides = exp(whole * (1.5 * rb_fbm(1.15 * e + 0.25 * warp + ph.zxy, 5u, 0.62) - 0.7 + 0.8 * lop));
@@ -502,8 +509,16 @@ fn rb_shine(d: vec3f, full: bool) -> RbShine {
   o.l = l * sides * vec4f(1.0, exp(-1.1 * heavy), exp(1.0 * heavy), exp(1.6 * heavy)) + gap * vec4f(0.10, 1.0, 0.0, 0.0);
   // Rims of the largest pieces, where they were pushed together, and folds between: a few, not a net.
   let rims = rb_line(q + 2.0 * warp, sh.t1, sh.t2, vec3f(0.0), 0.50, 0.0, ph.yxz);
-  let folds = rb_both(rb_line(q + 1.4 * warp, sh.t1, sh.t2, job.field, 0.24, 0.55, ph.zyx), rb_line(q + warp, sh.t1, sh.t2, vec3f(0.0), 0.15, 0.0, ph.zyx + 19.0));
-  o.s = vec4f(rims, 0.16 * smoothstep(-0.4, 1.1, rb_fbm(1.7 * e + ph.yxz + 11.0, 4u, 0.6)) * exp(0.6 * k1), folds, 0.07 * exp(0.9 * k0 - 0.3) * (1.0 - 0.5 * whole));
+  let bend = rb_bend(q, ph.zxy);
+  let ax = normalize(job.axis + 0.7 * bend);
+  let ay = normalize(cross(ax, job.field) + 0.5 * bend.zxy);
+  let normal = cross(sh.t1, sh.t2);
+  let lies = 1.0 - smoothstep(vec2f(0.40), vec2f(0.80), abs(vec2f(dot(normal, ax), dot(normal, ay))));
+  let fa = rb_line(q + 1.2 * warp, sh.t1, sh.t2, ax, 0.26, 0.86, ph.zyx);
+  let fb = rb_line(q + 1.2 * warp, sh.t1, sh.t2, ay, 0.22, 0.84, ph.zyx + 19.0);
+  // Each set only where its lines lie in the sheet.
+  let folds = select(fb, select(fa, rb_both(fa, fb), lies.y > 0.3), lies.x > 0.3);
+  o.s = vec4f(rims, 0.16 * smoothstep(-0.4, 1.1, rb_fbm(1.7 * e + ph.yxz + 11.0, 4u, 0.6)) * exp(0.6 * k1), folds, 0.10 * exp(0.9 * k0 - 0.4) * max(lies.x, lies.y) * (1.0 - 0.4 * whole));
   return o;
 }
 fn rb_tangents(d: vec3f) -> array<vec3f, 2> {

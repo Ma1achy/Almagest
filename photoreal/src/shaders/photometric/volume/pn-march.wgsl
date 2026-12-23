@@ -153,7 +153,11 @@ fn pn_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f, dl
         clump = exp(eddy * (0.55 * w.w - 0.15));
       }
       let e = pn_light(map, p);
-      if (fine > 0.0 && e.x + e.y + e.z > 0.02) { clump *= exp(fine * (0.60 * pn_stir(p.zxy / (2.6 * size) + phase).w - 0.18)); }
+      if (fine > 0.0 && e.x + e.y + e.z > 0.02) {
+        // Thin sheets between the eddies: seen edge-on they are the fine threads (mean 1).
+        let w = pn_stir(p.zxy / (3.4 * size) + phase).w;
+        clump *= mix(1.0, 0.45 + 1.96 * exp(-w * w / 0.18), fine);
+      }
       sum += clump * e;
     }
     sum *= dt * speed / (R * R * R);

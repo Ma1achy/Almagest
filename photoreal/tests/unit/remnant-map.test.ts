@@ -33,8 +33,8 @@ describe('a folded shell along a ray', () => {
       seen.push(`${across} px: light ${p.ha.toFixed(4)} ${p.o3.toFixed(4)}, places ${p.knots.toFixed(1)}, reads ${p.fetches.toFixed(1)}, most ${p.most}`);
       expect(p.ha, `${across} px`).toBeGreaterThan(0.98); expect(p.ha, `${across} px`).toBeLessThan(1.02);
       expect(p.o3, `${across} px`).toBeGreaterThan(0.98); expect(p.o3, `${across} px`).toBeLessThan(1.02);
-      // Two sides of at most 24 places each and 4 more for a crossing, and few reads on the mean ray.
-      expect(p.fetches, `${across} px`).toBeLessThan(60);
+      // Two sides of at most 24 places each and 4 more for a crossing, and no more than 40 reads on the mean ray.
+      expect(p.fetches, `${across} px`).toBeLessThan(40);
       expect(p.knots).toBeLessThanOrEqual(56);
     }
     console.info(seen.join('\n'));

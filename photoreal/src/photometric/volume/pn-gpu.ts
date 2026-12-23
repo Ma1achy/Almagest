@@ -83,7 +83,7 @@ export interface PnChoice {
   /** Nebulae with a prim of their own, brightest on the sky first. */
   singles: Uint32Array;
   /** Sums over the rest by place: x, y, z, rms size (scene units), then the four lights in erg/s and Lsun. */
-  groups: Float32Array;
+  groups: Float64Array;
 }
 /** The nebulae brightest from `eye` one by one, the rest summed in cells of a 32 x 32 x 5 grid. No light is dropped. */
 export function choosePn(g: PnGalaxy, eye: V3, singles: number, groups: number): PnChoice {
@@ -108,7 +108,7 @@ export function choosePn(g: PnGalaxy, eye: V3, singles: number, groups: number):
     }
     if (cells.size <= groups || n === 1) break;
   }
-  const out = new Float32Array(8 * cells.size);
+  const out = new Float64Array(8 * cells.size);
   let c = 0;
   for (const list of cells.values()) {
     const s = new Float64Array(8); let w = 0, sq = 0;

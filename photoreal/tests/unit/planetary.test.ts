@@ -4,7 +4,7 @@ import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { stellarBudget } from '../../src/photometric/physics/galaxy-model';
 import { haLum, o3Lum, planetaryNebulae, pnlfCount, pnlfMag, PN_CUTOFF, PN_FLOATS, PNLF_SLOPE, PNLF_SPAN, type PnPopulation } from '../../src/photometric/physics/planetary/population';
 import { drawNebula, globules, nebulaClass, nebulaGas, nebulaMap, octDir, octUv, rnd, texelShare } from '../../src/photometric/physics/planetary/shape';
-import { choosePn, globuleRows, pnPrims, pnSlots, PN_ATLAS, type PnGalaxy } from '../../src/photometric/volume/pn-gpu';
+import { choosePn, globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, type PnGalaxy } from '../../src/photometric/volume/pn-gpu';
 import { pnChord, pnSteps, pnTexels } from '../../src/photometric/volume/pn-map';
 import { VT_PN_ROWS, VtNodeWord } from '../../src/photometric/volume/layout';
 import { attachPrims } from '../../src/photometric/volume/prims';
@@ -168,7 +168,7 @@ describe('a galaxy of them', () => {
     tree.addSystem({ rotation: id, scale: 1, translation: [0, 0, 0], aabbLo: [-1, -1, -1], aabbHi: [1, 1, 1], rootLevel: 0, maxLevel: 4, kpcPerUnit: 1, tableRow: 0, lightRow: 0 });
     const root = tree.box(tree.roots[0]!.first), x = root.lo[0] + root.edge * (1 - 1e-4);
     const prims = pnPrims({ count: 1, data: Float32Array.of(x, root.lo[1] + 0.5 * root.edge, root.lo[2] + 0.5 * root.edge, 0.5, 1, 1, 1, 1), ids: Uint32Array.of(1), pc: 1e4, unit: [1, 1, 1] },
-      { singles: Uint32Array.of(0), groups: new Float32Array(0) }, 0).prims;
+      { singles: Uint32Array.of(0), groups: new Float64Array(0) }, 0).prims;
     attachPrims(tree, 0, prims);
     const [nx] = tree.roots[0]!.dims, has = (n: number) => tree.word(n, VtNodeWord.prims) >>> 20;
     expect(has(tree.roots[0]!.first)).toBe(1);
@@ -197,4 +197,12 @@ describe('globules', () => {
     });
     expect(globuleRows(id, eye, 0.05)).toBeNull();
   });
+});
+
+it('adds up a whole elliptical without running past single precision', () => {
+  // 45,000 nebulae in a few cells: more than 3.4e38 erg/s in one of them.
+  const g = pnGalaxy(generateProceduralSplats(findScenario('elliptical')!.params).structureCtx)!, { rows } = pnPrims(g, choosePn(g, [0, 0, 8], 1024, 512), 0);
+  let all = 0; for (let i = 0; i < g.count; i++) all += g.data[i * PN_FLOATS + 5]!;
+  let drawn = 0; for (let k = 0; k < rows.length; k += 4 * VT_PN_ROWS) drawn += rows[k + 1]!;
+  expect(drawn * g.unit[1] / all).toBeCloseTo(1, 4);
 });

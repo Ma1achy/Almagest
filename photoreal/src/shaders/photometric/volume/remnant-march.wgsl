@@ -56,14 +56,9 @@ fn rm_knot(row: u32, p: vec3f, px: f32) -> RmKnot {
   let uv = vt_oct(d);
   let texel = 3.5449077 / c.z;
   let lod = clamp(log2(max(px / (r * texel), 1e-6)), 0.0, log2(c.z / 8.0));
-  let l = u32(lod);
-  var ln = rm_shape(at.xy, c.z, uv, l);
-  let gap = r - R0 * exp(ln);
-  // Far from the front one read is enough; nearer, the next level and the finest wrinkles count.
-  if (abs(gap) > 0.04 * R0 * c.y + 4.0 * px + 0.03 * f32(l > 0u) * R0) { return RmKnot(gap, r, 0.0); }
-  let f = lod - f32(l);
-  if (f > 0.01) { ln = mix(ln, rm_shape(at.xy, c.z, uv, l + 1u), f); }
-  let R = R0 * exp(ln);
+  // One read of the nearest level: two levels differ by folds of about a tenth of a pixel.
+  let R = R0 * exp(rm_shape(at.xy, c.z, uv, u32(lod + 0.5)));
+  if (abs(r - R) > 0.04 * R0 * c.y + 4.0 * px) { return RmKnot(r - R, r, 0.0); }
   // Wrinkles too fine for the map, from the stirring tile (3 to 16 waves across it).
   let top = 10.0 * texel;
   let far = 1.0 - smoothstep(0.1, 0.35, px / (top * R));
@@ -93,7 +88,7 @@ fn rm_light(row: u32, p: vec3f, px: f32, blur: f32) -> vec4f {
   if (l == 0u && c.w > 0.0) {
     // Lines as distances stay sharp however near the eye is: their width is the strand's own or the pixel's.
     let s = rm_sheet(at.zw + vec2f(1.5 * c.x + 4.0, 0.0), c.x, uv, 0u);
-    let w = sqrt(RM_STRAND * RM_STRAND + RM_PIXEL * blur * blur);
+    let w = sqrt(RM_STRAND * RM_STRAND + 0.36 * blur * blur);
     let g = mix(0.39894228 / w * exp(-0.5 * min(s.xz * s.xz / (w * w), vec2f(80.0))), vec2f(c.w), smoothstep(0.12, 0.45, blur * c.w)) * s.yw;
     m *= vec4f(1.0 + g.x + 0.5 * g.y, 1.0 + 0.4 * g.x + g.y, vec2f(1.0 + 1.1 * g.x + 0.35 * g.y));
   }
