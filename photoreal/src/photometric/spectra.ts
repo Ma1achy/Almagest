@@ -107,6 +107,21 @@ const SED_TABLE = {
   scrubber: { ...raw.scrubber, star_cont },
 };
 
+/**
+ * Red glow of dust in ultraviolet and blue light (extended red emission):
+ * Gordon, Witt & Friedmann 1998 (astro-ph/9712032), tables 2 and sect. 5.2.
+ * A band at 0.644 um, 0.0968 um wide, and one photon in ten that the dust
+ * absorbs below 0.55 um (0.10 +- 0.03, a lower limit there), in diffuse gas
+ * and nebulae alike.
+ */
+export const RED_GLOW = { um: .6441, width: .0968, yield: .10, below: .55 } as const;
+/** Its spectrum in the units of star_cont, for 1e6 L_sun of glow. */
+const RED_GLOW_SED = (() => {
+  const v = wavelengths.map((um) => Math.exp(-Math.PI * ((um - RED_GLOW.um) / RED_GLOW.width) ** 2) * um * um);
+  const sum = v.reduce((t, x, i) => t + x * 2.99792458e14 * dLog / wavelengths[i]!, 0);
+  return v.map((x) => x * 3.828e33 / (solarLnu * sum));
+})();
+
 type BuiltinSurveyId = Exclude<SurveyPresetId, 'custom_lambda' | 'custom_bands'>;
 
 export interface SurveyBandMixTerm {
@@ -365,7 +380,7 @@ function interpBandZ(
   bandId: string,
   redshiftZ: number,
   fspsOnly = false,
-): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; kExt: number } {
+): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; glow: number; kExt: number } {
   const band = bands.get(bandId);
   if (!band) throw new Error('Unknown filter ' + bandId);
   if (fspsOnly && raw.bands[bandId]) return bakedBandZ(raw.bands[bandId]!, redshiftZ);
@@ -385,7 +400,7 @@ function bakedBandZ(b: BakedBandEntry, redshiftZ: number) {
   while (hi < zg.length - 1 && zg[hi]! < z) hi++;
   const lo = hi - 1, t = (z - zg[lo]!) / Math.max(zg[hi]! - zg[lo]!, 1e-8);
   const mix = (q: number[][][]) => q[lo]!.map((row, i) => row.map((v, j) => (1 - t) * v + t * (q[hi]![i]?.[j] ?? v)));
-  return { sc: mix(b.star_cont_by_z), sn: mix(b.star_neb_delta_by_z), dd: mix(b.dust_diff_by_z), dp: mix(b.dust_pdr_by_z),
+  return { sc: mix(b.star_cont_by_z), sn: mix(b.star_neb_delta_by_z), dd: mix(b.dust_diff_by_z), dp: mix(b.dust_pdr_by_z), glow: 0,
     kExt: (1 - t) * b.k_ext_by_z[lo]! + t * b.k_ext_by_z[hi]! };
 }
 
@@ -398,7 +413,7 @@ function scrubberBandTables(
   lamObsUm: number,
   redshiftZ: number,
   relBandwidth = 0.14,
-): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; kExt: number } {
+): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; glow: number; kExt: number } {
   const lamRest = SED_TABLE.scrubber.wavelength_um;
   const sigma = Math.max(relBandwidth * lamObsUm, 0.008);
   const w = new Float64Array(lamRest.length);
@@ -455,7 +470,7 @@ export function channelNotes(obs: ObsState): (ChannelNote | null)[] {
  * spinning dust. Below 912 A the scene has no light to give, and says so
  * (channelNotes).
  */
-function anyBandTables(b: Passband): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; kExt: number } {
+function anyBandTables(b: Passband): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; glow: number; kExt: number } {
   const grid = SED_TABLE.scrubber.wavelength_um, last = grid.length - 1, logU = SED_TABLE.grids.log10_u_min;
   const w = new Float64Array(grid.length);
   const tail = { star: 0, neb: 0, dust: logU.map(() => 0), spin: logU.map(() => 0) };
@@ -488,7 +503,7 @@ function anyBandTables(b: Passband): { sc: number[][]; sn: number[][]; dd: numbe
   return {
     sc: s.star_cont.map((row) => row.map((v) => dot(v) + v[last]! * tail.star)),
     sn: neb.map((row, z) => row.map((v, a) => v + (raw.grids.log10_age_yr[a]! <= NEB_MAX_LOG_AGE ? NEB_CONT[z]![a]![last]! * tail.neb : 0))),
-    dd: dust(s.dust_diff), dp: dust(s.dust_pdr),
+    dd: dust(s.dust_diff), dp: dust(s.dust_pdr), glow: dot(RED_GLOW_SED),
     kExt: channelExtinction(b).k,
   };
 }
@@ -514,6 +529,7 @@ function integrateSed(w: Float64Array, kExt: number) {
     sn: nebularTable(gridLineWeight(w), w),
     dd: dot3(SED_TABLE.scrubber.dust_diff),
     dp: dot3(SED_TABLE.scrubber.dust_pdr),
+    glow: RED_GLOW_SED.reduce((t, v, l) => t + v * (w[l] ?? 0), 0),
     kExt,
   };
 }
@@ -656,6 +672,7 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
           lut[offSn + idx + c] = snSum * fluxScale;
         }
       }
+      lut[offDd + 4 * c + 3] = tabs.reduce((t, x) => x.term.nebularDeltaOnly ? t : t + x.term.weight * x.t.glow, 0) * fluxScale;
       for (let iq = 0; iq < BAND_LUT_N_QPAH; iq++) {
         for (let iu = 0; iu < BAND_LUT_N_UMIN; iu++) {
           let ddSum = 0;
@@ -691,6 +708,8 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
           lut[offSn + idx + c] = ((tab.sn[iz]?.[ia] ?? 0) + extraHa) * fluxScale;
         }
       }
+      // The first three spare w of the diffuse dust rows: the red glow's flux per 1e6 L_sun, by channel.
+      lut[offDd + 4 * c + 3] = tab.glow * fluxScale;
       for (let iq = 0; iq < BAND_LUT_N_QPAH; iq++) {
         for (let iu = 0; iu < BAND_LUT_N_UMIN; iu++) {
           const idx = (iq * BAND_LUT_N_UMIN + iu) * 4;
@@ -794,7 +813,7 @@ export function compileLineTapLut(obs: ObsState): CompiledBandLut {
     }
   }
   for (let i = 0; i < 2 * BAND_LUT_N_DUST; i++) {
-    for (let c = 0; c < 3; c++) lut[offDd + 4 * i + c] = 0;
+    for (let c = 0; c < 4; c++) lut[offDd + 4 * i + c] = 0;
   }
   compiled.kExt = LINE_TAP_LINES.map((line) => attenuationKLambda(lineRestUm(line))) as [number, number, number];
   return compiled;

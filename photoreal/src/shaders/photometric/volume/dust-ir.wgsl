@@ -13,6 +13,7 @@
 //   row  DIR_AXES + 0, + 1       q_PAH nodes (8 slots)
 //   row  DIR_AXES + 2 .. + 4     log10 U nodes (12 slots)
 //   row  DIR_AXES + 5            x P(U = 1) per H (erg/s), y nq, z nu, w 0
+//   row  DIR_AXES + 6            xyz band flux per 1e6 L_sun of the dust's red glow
 // Each galaxy has DIR_BLOCKS blocks, its light taken at its own redshift. Block 0 is the table of the layer
 // being marched; 1 to 4 hold those of the display and its filter layers, for a march that carries
 // several (light-layers.ts).
@@ -21,6 +22,8 @@ const DIR_AXES: u32 = 56u;
 const DIR_BLOCKS: u32 = 5u;
 const DUST_MASS_PER_H: f32 = 1.398e-26;
 @group(1) @binding(21) var<uniform> vt_dust_ir: array<vec4f, 4u * DIR_BLOCKS * DIR_ROWS>;
+
+fn dust_red_glow(sys: u32) -> vec3f { return vt_dust_ir[DIR_BLOCKS * sys * DIR_ROWS + DIR_AXES + 6u].xyz; }
 
 fn dir_node(first: u32, k: u32) -> f32 { return vt_dust_ir[first + k / 4u][k % 4u]; }
 
