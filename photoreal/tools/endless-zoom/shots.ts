@@ -1,7 +1,7 @@
 /**
  * Pages of one zoom from the home planet of cloud/one-world-2 (README.md): one view an octave, all about one target.
  *   npx vite-node tools/endless-zoom/shots.ts GALAXY OUT NAME TARGET FOV0 OCTAVES W H [sub] [spp]
- * TARGET: star=<address> | dir=<azimuth>:<height>:<pc> (degrees in the galaxy's frame) | nebula=<region>[:x:y] (x, y in units of its radius, across the line of sight)
+ * TARGET: star=<address>[:<pc behind it>] | dir=<azimuth>:<height>:<pc> (degrees in the galaxy's frame) | nebula=<region>[:x:y] (x, y in units of its radius, across the line of sight)
  * Writes one-world's shot files, and for narrow views the aim: distance and galaxy point in doubles, and the noise anchor there.
  */
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ const outside = from?.startsWith('out') ? from.split(':').slice(1).map(Number) a
 // outside, the eye is set from the target's own region, so that the sight line meets it whatever the angle
 const eye = outside ? regions[+target!.split('=')[1]!.split(':')[0]!]!.centre.map((c, i) => c + outside[0] * 1e6 / g.pc * [Math.cos(outside[1] * R0) * Math.cos(outside[2] * R0), Math.cos(outside[1] * R0) * Math.sin(outside[2] * R0), Math.sin(outside[1] * R0)][i]!) as V3 : from && from !== '-' ? from.split(',').map(x => +x * 1000 / g.pc) as V3 : HERE;
 let to: V3; const [kind, what] = target!.split('=') as [string, string];
-if (kind === 'star') to = starAt(g, what).at;
+if (kind === 'star') { const [id, behind = '0'] = what.split(':'); to = starAt(g, id!).at; const e = to.map((x, i) => x - eye[i]!), l = Math.hypot(...e); to = to.map((x, i) => x + e[i]! / l * +behind / g.pc) as V3; }
 else if (kind === 'dir') { const [l, b, pc] = what.split(':').map(Number) as [number, number, number]; to = [Math.cos(b * R0) * Math.cos(l * R0), Math.cos(b * R0) * Math.sin(l * R0), Math.sin(b * R0)].map((x, i) => eye[i]! + x * pc / g.pc) as V3; }
 else { const [i, x = '0', y = '0'] = what.split(':'), r = regions[+i!]!, f = r.centre.map((c, j) => c - eye[j]!) as V3, L = lookAt(f, [0, 0, 1]); to = r.centre.map((c, j) => c + (L.right[j]! * +x + L.up[j]! * +y) * r.radius / g.pc) as V3; }
 const d = to.map((x, i) => x - eye[i]!) as V3, D = Math.hypot(...d), L = lookAt(d, [0, 0, 1]), anchorAt = 4 * VT_FRAME_ROWS;
@@ -34,7 +34,7 @@ const near = (fov: number) => outside ? (fov > 1.5e-4 ? 14 : 0.6) : Math.min(130
 const rot = [L.right, L.up, L.fwd];
 console.log(name, 'distance pc', (D * g.pc).toFixed(3), 'dir', rot[2]!.map(x => x.toFixed(4)).join(' '));
 for (let k = +k0; k < +k0 + +n!; k++) {
-  const fov = +f0! * 2 ** -k, page = `${name}_${String(k).padStart(2, '0')}`, aimed = fov < 0.04;
+  const fov = +f0! * 2 ** -k, page = `${name}_${String(k).padStart(2, '0')}`, aimed = fov < 0.04 || !!process.env.AIM;
   // fainter stars as the view narrows: the light a pixel of sky gathers falls as its area, so the list keeps the same count a picture
   const mag = Math.min((outside ? 12.5 : 8.2) + 5 * Math.log10(1.2 / fov) * 0.72, 30);
   // one-world writes the view and its maps; the stars are ours (cone.ts), so it is asked for none

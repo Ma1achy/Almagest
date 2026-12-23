@@ -15,11 +15,14 @@ PC = 3.0856775814913673e16
 
 
 def resample(img, scale, W, H):
-    """Picture W x H about the page's middle; `scale` page texels a pixel, at most a little over 2, at least anything. Trilinear in light."""
-    h, w = img.shape[:2]; lod = max(np.log2(max(scale, 1e-9)), 0.)
-    def one(a, s): M = np.array([[s, 0, a.shape[1] / 2 - s * W / 2 + .5 * s - .5], [0, s, a.shape[0] / 2 - s * H / 2 + .5 * s - .5]]); return cv2.warpAffine(a, M, (W, H), flags=(cv2.INTER_CUBIC if s < .75 else cv2.INTER_LINEAR) | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
-    if lod <= 0: return np.maximum(one(img, scale), 0)
-    b = cv2.resize(img, (w // 2, h // 2), interpolation=cv2.INTER_AREA); f = min(lod, 1.); return (1 - f) * one(img, scale) + f * one(b, scale / 2)
+    """Picture W x H about the page's middle; `scale` page texels a pixel. Shrinking takes the exact mean of the page over each pixel, so no light is lost; enlarging is cubic."""
+    h, w = img.shape[:2]
+    if scale < 1:
+        M = np.array([[scale, 0, w / 2 - scale * W / 2 + .5 * scale - .5], [0, scale, h / 2 - scale * H / 2 + .5 * scale - .5]]); return np.maximum(cv2.warpAffine(img, M, (W, H), flags=cv2.INTER_CUBIC | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE), 0)
+    def box(a, n, N):                                                             # means along the first axis between edges in texels; past the page its last row goes on
+        x = n / 2 + scale * (np.arange(N + 1) - N / 2); s = np.concatenate([np.zeros((1,) + a.shape[1:]), np.cumsum(a, 0, dtype='f8')]); q = np.clip(x, 0, n); i = np.minimum(q.astype(int), n - 1); f = (q - i).reshape((-1,) + (1,) * (a.ndim - 1))
+        S = s[i] + f * a[i] + np.minimum(x, 0).reshape(f.shape) * a[0] + np.maximum(x - n, 0).reshape(f.shape) * a[-1]; return np.diff(S, axis=0) / scale
+    return box(box(img, h, H).swapaxes(0, 1), w, W).swapaxes(0, 1).astype('f4')
 
 
 class Page:
@@ -77,17 +80,11 @@ def layers(pages, high, W, H):
     o = None
     for top, img in pages:
         if o is not None and top > 2.2 * high and top != pages[-1][0]: o = None                      # wholly covered by the next one
-        q = resample_deep(img, high / H / (top / img.shape[0]), W, H)
+        q = resample(img, high / H / (top / img.shape[0]), W, H)
         if o is None: o = q; continue
         rx, ry = top * img.shape[1] / img.shape[0] / high * H / 2, top / high * H / 2; X = np.abs(np.arange(W) + .5 - W / 2); Y = np.abs(np.arange(H) + .5 - H / 2)
         m = smooth(0, .1, 1 - np.maximum(X[None] / rx, Y[:, None] / ry))[..., None]; o = o * (1 - m) + q * m
     return o
-
-
-def resample_deep(img, scale, W, H):
-    """As resample, for any minification: halve until close."""
-    while scale > 2 and min(img.shape[:2]) > 8: img = cv2.resize(img, (img.shape[1] // 2, img.shape[0] // 2), interpolation=cv2.INTER_AREA); scale /= 2
-    return resample(img, scale, W, H)
 
 
 VEIL = .07
@@ -109,6 +106,7 @@ def through(img, fov, D=39.3, lam=5.5e-7, seeing=0., secondary=.28):
     H, W = img.shape[:2]; px = 2 * np.tan(fov / 2) / H; r = max(1.03 * lam / D, seeing) / px
     if r < .6: return img
     from scipy.special import j1
+    if r > 2 * W: return np.broadcast_to(img.mean((0, 1)), img.shape).copy()                          # nothing is left but the mean
     n = int(min(max(4 * r, 8), 3 * W)); y, x = np.mgrid[-n:n + 1, -n:n + 1] if n < 400 else (None, None)
     if n >= 400: g = cv2.GaussianBlur(cv2.resize(img, (64, 36), interpolation=cv2.INTER_AREA).astype('f8'), (0, 0), min(r / (W / 64) / 2.355, 60), borderType=cv2.BORDER_REPLICATE); return cv2.resize(g, (W, H), interpolation=cv2.INTER_CUBIC)
     q = np.hypot(x, y)

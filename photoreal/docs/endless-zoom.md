@@ -71,3 +71,145 @@ Paths are under `photoreal/src/`, lines as on this branch. Unit: 4.73 kpc. *fp*:
 | `ui/camera-controls.ts:182, 247`; `camera.ts:554, 828` | 0.0024 rad a mouse pixel; angles rounded to 1e-4 degrees; wheel moves the camera | cannot be pointed | step = pixels / focal; wheel zooms |
 
 Not a problem: noise addresses, brick keys and cone galaxies already use footprint or cell addresses; rgba16f light is per unit source area.
+
+## 3. Design
+
+One pipeline and one octree throughout. Nothing below is a second renderer: it moves origins, changes what a level is chosen by, and says when to stop.
+
+### 3.1 Precision
+
+A view is held as **the target's address, a small tangent offset in units of the view, and a field**, never as an absolute direction. The camera's f64 axis is derived from it and used only where 1e-16 rad does not matter.
+
+- *Origin.* The CPU puts the origin on the target in nested frames. A pixel's ray is `offset x D` at the target plus `direction x s`, with s counted from the target. The offset never meets a large number.
+- *Stretches.* The ray is cut into stretches with one origin each. A stretch is good to 0.1 px as far as 500 picture widths before and behind its origin (MEASURED: 0.0002 px at 1 width, 0.02 at 100, 0.18 at 1000). Past that comes the next origin, and so on: at most one for every factor of 1000 in depth. Between a planet's cloud top and the end of the galaxy that is six. What lies in a far stretch has structure much larger than the picture, so its origin may be coarse.
+- *Upload.* Per stretch and system: 29 rows of anchors and two transforms, 0.7 kB, as today for one.
+
+Worst error in pixels over 24 random directions, width 3024 px, samples within one picture width in depth, against 60-digit arithmetic (`precision.py`, MEASURED):
+
+| Field of view, rad | 1.6 | 1e-2 | 1e-4 | 1e-6 | 1e-8 | 1e-10 | 1e-12 | 1e-14 | 1e-16 |
+|---|---|---|---|---|---|---|---|---|---|
+| f32 galaxy coordinates, star at 10 pc | 0.12 | 15 | 1.7e3 | 1.6e5 | 1.7e7 | 1.5e9 | 1.6e11 | 1.6e13 | 1.9e15 |
+| same, nebula at 410 pc | 0.01 | 0.37 | 32 | 4e3 | 4e5 | 4e7 | 4e9 | 4e11 | 4e13 |
+| origin at the camera (before this branch), any target | 2e-4 | 0.02 | 2.3 | 260 | 2e4 | 2e6 | 2e8 | 2e10 | 2e12 |
+| origin on the target, f64 axis, any target | 1e-3 | 3e-4 | 2e-4 | 3e-4 | 2e-4 | 0.002 | 0.2 | 22 | 2e3 |
+| **locked on the target, Moon to 1 Gpc** | **1e-3** | **3e-4** | **4e-4** | **3e-4** | **2e-4** | **2e-4** | **2e-4** | **2e-4** | **3e-4** |
+
+This is the deep fractal zoom's trick: one reference in high precision, every pixel a small difference from it in low precision. Our case is easier, because light goes straight: there is no iteration that blows the difference up, except at a lens, where a second anchor at the source is needed.
+
+### 3.2 The foreground
+
+Dust in front of a narrow view hardly changes across it. `foreground.py`, stretch from home to 130 pc before the target, 33 x 33 rays (MEASURED):
+
+| Field, rad | Spread of depth across it | Worst error of transmission, 1 ray | 3 x 3 | 9 x 9 |
+|---|---|---|---|---|
+| 3.2e-2 | 1.4e-2 | 3.4e-2 | 1.6e-2 | 1.9e-3 |
+| 8e-3 | 5.1e-3 | 1.1e-2 | 2.7e-4 | 8e-5 |
+| 1e-3 | 6.5e-4 | 1.4e-3 | 1.7e-5 | 8e-6 |
+| 1.2e-4 | 8e-5 | 1.8e-4 | 2e-6 | 8e-7 |
+| 1e-6 | 6e-7 | 1.3e-6 | 4e-7 | 4e-7 |
+
+The spread falls in proportion to the field, since the view is far smaller than the finest grain in front (0.01 pc). Real gas goes on to smaller scales, but its column falls almost as fast, as size^(5/6) (DERIVED from a Kolmogorov spectrum), so the rule holds. **Rule: 33 x 33 rays under 2 degrees, 9 x 9 under 0.2 degrees, one under 20 arcseconds.** Each node is the mean of 8 jittered rays; light, depth and the depth's profile are read between nodes, so stars in front keep their own dust. The rule is about angle, so it fails where the picture is not narrow against the thing in front: seen from outside, half a galaxy lay in the "foreground" until its start was tied to the field too.
+
+### 3.3 Pages by direction
+
+The observer stands still, so what is seen is a function of direction alone. One page an octave of zoom, twice as fine as the screen needs at its start, serves the whole octave with no perspective error, and any later visit. That is virtual texturing with angle as the coordinate. Stars are drawn live over the pages, or they would swell and shrink. A page dies when the observer moves by a pixel's angle times the distance of what it holds; Earth's own orbit kills it for near things, so pages hold gas and galaxies, never bodies.
+
+### 3.4 Finding things
+
+`cone.ts`: each brightness rung of the star ladder (`cloud/one-world-2`) is walked along the axis, only where the cone crosses the galaxy, brightest first.
+
+- *Same count at every zoom.* The flux limit falls with the picture's area, so each picture holds 1e4 to 1e5 stars. (3.6 magnitudes a decade of field was used here.)
+- *Budget.* A rung whose cells would pass the budget (4e5 cells, 1.2e5 stars) is not opened. The limit rises to the last full rung.
+- *Total light.* What is not drawn as a star stays in the smooth light, through one table of unresolved share against limit x distance squared. Their sum is one to 1e-12 at any limit (one-world's test).
+- *Systems.* A star whose system spans more than 2 px opens it from its seed: planets as points by phase and albedo, then discs past 2 px, then ground. Moons the same from their planet. Distance never enters.
+
+| From | Field | Cells opened | Stars made | Kept |
+|---|---|---|---|---|
+| home, toward 14.468 | 4.7e-3 | 39,859 | 67,551 | 6,474 |
+| home, toward 14.468 | 2.3e-3 | 42,880 | 64,297 | 3,435 |
+| 3.1 Mpc outside | 3.8e-4 | 3,506 | - | 4,421 with the bright list |
+| 3.1 Mpc outside | 1.5e-6 | 4,673 | 12,018 | 129 |
+
+(MEASURED counts.) From outside the galaxy one-world's own finder returns nothing, because its walk stops where the axis is outside the disc; `cone.ts` starts at the crossing.
+
+### 3.5 What the target becomes
+
+One test everywhere: size over footprint. Hand-over is at 2 px, and the total light on both sides is the same number.
+
+| Thing | Point until | Then | Ends at |
+|---|---|---|---|
+| Star | 2 px across | limb-darkened disc, spots, granules, corona, loops, flare (`stars-look-3`) | 70 km (granule lanes, loop threads) |
+| Planet, moon | 2 px | lit ball with its maps; clouds and ground pages by texel | millimetres (grains) |
+| System | planets under 2 px from the star: one point | its bodies, each by its own size; disc or belts as volume | bodies |
+| Nebula | 3 px: a glow with its catalogue light | front map 64 to 512 across, then folds, then grain | 100 au (ionisation front at 100 per cm3) |
+| Galaxy | 3 px: a point | profile, then a system of the octree with its own frame: arms, regions, clusters, stars | as home |
+| Black hole | 2 px across the ring | point by its spectrum, then curved rays through its disc, turbulence in it | the gas's own floor |
+
+*Nothing may pop.* Prefetch comes from zoom speed: at v octaves a second, a page taking t seconds must start v x t octaves early. Because zoom is one number, the next page is known exactly, unlike in flight. If it is late, zoom slows (as the film's operator would) rather than showing a blur that settles.
+
+### 3.6 Where detail ends
+
+Below its floor each medium is truly smooth, and the picture stays smooth.
+
+| Medium | Floor | From |
+|---|---|---|
+| warm ionised gas | about 100 km, 50 to 350 km measured from pulsars | ion inertial length (ABSTRACT: Spangler and Gwinn 1990; B2111+46, 2010) |
+| visible contrast of that gas | far larger: columns vary as size^(5/6), so under 1e-4 pc less than a thousandth | DERIVED |
+| ionisation front | mean free path 1 / (n sigma): 1.6e13 m at 100 per cm3, about 100 au | DERIVED |
+| neutral and molecular gas | about 100 to 1000 au by ambipolar diffusion | PRIOR |
+| photosphere | photon mean free path, about 100 km | PRIOR |
+| corona | loops 21 to 48 km and up | ABSTRACT, in `stars-look.md` |
+| clouds, ground | droplets 10 um, grains | - |
+
+When a view goes below the floor of everything in it, the readout says so ("nothing smaller here"). It must not add noise to fill the picture.
+
+### 3.7 Motion
+
+The lock is on an address, so the view follows orbit and spin by itself. Options: hold the star, the body's centre, or a place on its ground; time running, held or slowed; time shown now, or as light arrives (now minus D / c, one subtraction before the orbits are asked). How long until things move by a pixel at a field of 1600 px (DERIVED):
+
+| Target | 1 px | Unlocked, time to cross 1 px |
+|---|---|---|
+| star's face, 381 pc, 20 km/s across | 700 km | 35 s |
+| flare loops, same | 70 km | 3.5 s |
+| planet at 3.62 pc, orbit 30 km/s, whole disc | 10 km | 0.3 s |
+| its coast, 7 m a pixel, turning at 460 m/s | 7 m | 0.015 s: less than a frame |
+
+So below about 1e-13 rad the lock must be on the ground itself.
+
+### 3.8 Brightness
+
+Surface brightness does not rise with zoom, so a nebula keeps its exposure all the way in, while a point star grows as 1 / angle^2 until it becomes a disc, then stays. Exposure therefore has two regimes with a cliff between: from gas to a star's face is a factor of about 1e10 to 1e11 here. The meter sets the gas at middle tones, and stops down when light scattered from a bright thing would fog the picture (a tenth of white); over a zoom it is smoothed over 2 octaves. Off the picture the star no longer counts, and exposure opens again.
+
+At the aperture that just resolves a thing, the light in one resolution element does not depend on distance: aperture area grows as angle^-2 and the element's solid angle falls as angle^2. A Sun-like face always gives 4e11 green photons a second an element, a sunlit planet 5e6. So real cameras need photon noise per pixel only when the aperture is smaller than that, and the ideal one has none.
+
+### 3.9 Optics as one slider
+
+| Step | Aperture | Air | Diffraction, noise |
+|---|---|---|---|
+| eye | 7 mm | site's sky | yes |
+| amateur, 8 m, 39 m | fixed | seeing 0.4 to 2 arcsec, or adaptive optics | yes |
+| space telescope | 2.4 to 15 m | none | yes |
+| array | baseline B, filled share f: resolution of B, light of f B^2, side lobes | none | yes |
+| "enough" | grows with the view, 1.22 lambda / 2 px, always shown | none | photon noise optional |
+| unlimited | - | none | none |
+
+Between the steps the slider moves aperture and noise in log scale. Off by default: radio scattering in interstellar plasma, X-ray dust haloes, and a real site (blur, clouds, day). Aperture for each showcase (`optics.py`, DERIVED):
+
+| Showcase | Angle, rad | Aperture or baseline |
+|---|---|---|
+| wisp of 0.01 pc in nebula 284 (381 pc) | 2.6e-5 | 3 cm |
+| ionisation front, 100 au, same | 1.3e-6 | 63 cm |
+| nebula 8 at 3.1 Mpc, 0.5 pc detail | 1.6e-7 | 5 m |
+| a Sun at 10 pc, 20 elements across | 2.3e-10 | 3 km |
+| **1000 km at 10 pc** | 3.2e-12 | **207 km** |
+| continents, 500 km, on a planet at 3.62 pc | 4.5e-12 | 150 km |
+| spot group, 1e4 km, at 381 pc | 8.5e-13 | 790 km |
+| flare loop, 67 km, at 381 pc, 17.1 nm | 5.7e-15 | 3,700 km (118,000 km in green) |
+| coast, 10 m, at 3.62 pc | 9e-17 | 0.05 au |
+| ring of the Galactic centre's black hole, 1.3 mm | 1e-10 | 16,000 km |
+
+A flat 150 km array for a planet at 3 pc is a published proposal: 150 mirrors of 3 m, a 40 x 40 picture in 30 minutes (ABSTRACT: Labeyrie). Our row for 3.62 pc agrees.
+
+### 3.10 Interface
+
+Wheel and pinch change log field at a steady rate; a drag moves by pixels, not degrees. A click locks on what is under the pointer: the smallest thing whose size is over 2 px, else the brightest point within 8 px. The lock's name, distance and path stay on screen (galaxy > nebula > star > planet), each a way back out. Always shown: field, a scale bar in kpc to metres, and the aperture this detail would need. The films carry this readout.

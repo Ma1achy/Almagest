@@ -3,8 +3,9 @@
 Kept as a patch, so that the galaxy, its stars and its nebulae are one-world's to the letter. What changes:
  1 a view may carry an aim: distance D along the axis, the galaxy point there and its noise anchor, both made in doubles;
  2 the last stretch, from D - near to the far edge, is marched about that origin (offset * D + direction * s);
- 3 the stretch before it is marched for a coarse grid of rays and read between them: light, depth and depth knots;
- 4 counts of steps for both, and the column of the foreground alone (FORE=1) for the structure function.
+ 3 its steps grow away from the target on both sides, not from the eye, or a far target would be marched too coarsely;
+ 4 the stretch before it is marched for a coarse grid of rays and read between them: light, depth and depth knots;
+ 5 counts of steps for both, and the column of the foreground alone (FORE=1) for the structure function.
 """
 import sys
 s = open(sys.argv[1]).read()
@@ -20,20 +21,22 @@ r('sy->local_from_view[3]=eye;', '''sy->local_from_view[3]=eye;
   vector<float>an2;if(aimed)an2=rf(N+".aim.f32");const float3 eye0=eye;const int AR=12+(int)g("anchorRow");
   // one stretch's origin: the smooth fields' point, the noise's anchor
   auto origin=[&](bool target){sy->local_from_view[3]=target?aimAt:eye0;const auto&A=target?an2:an;memcpy((void*)(T+AR),A.data(),A.size()*4);vt_loaded=0xffffffffu;vt_load(0);};''')
-r('auto march=[&](float3 dir,float jit,float*tk,float&steps){', '''// part 0: the whole ray from the eye; 1: up to D - NEAR; 2: from there on, about the target. ox, oy: offsets in the tangent plane
+r('auto march=[&](float3 dir,float jit,float*tk,float&steps){', '''// SLAB=a:b: only what lies a to b parsecs behind the target, with nothing in front (near_far.py)
+  float SLAB[2]={0,0};if(getenv("SLAB"))sscanf(getenv("SLAB"),"%f:%f",SLAB,SLAB+1);
+  // part 0: the whole ray from the eye; 1: up to D - NEAR; 2: from there on, about the target. ox, oy: offsets in the tangent plane
   auto march=[&](float3 dir,float jit,float*tk,float&steps,int part,float ox,float oy,const float*from,float*to){
    const float B=part==2?D:0;const float3 eye=part==2?aimAt+rt*(ox*D)+up*(oy*D):eye0;const float3 lat=part==2?rt*(ox*D)+up*(oy*D):float3{0,0,0};''')
 r('ray.o=float3{0,0,0};ray.d=dir;ray.t0=0;', 'ray.o=lat;ray.d=dir;ray.t0=0;')
 r('ray.fp0=0;', 'ray.fp0=fpr*B;')
 r('float tv=0;int kn=0;auto knots=[&](float t,float tv){float x=t<=0?-1:', 'float tv=0;int kn=0;if(from){for(int c=0;c<4;c++)em[c]=from[c];tv=from[4];tr=w::exp(-w::min(OPT[0]*tv,mk4f(60.f)));while(kn<KN&&expf(kn0+(kn1-kn0)*kn/(KN-1))<=D-NEAR){tk[kn]=from[5+kn];kn++;}}auto knots=[&](float t,float tv){t+=B;float x=t<=0?-1:')
-r('float ta=0,tb_=1e9;', 'float ta=part==2?-NEAR:0,tb_=part==1?D-NEAR:1e9;')
+r('float ta=0,tb_=1e9;', 'float ta=part==2?-NEAR:0,tb_=part==1?D-NEAR:1e9;if(part==2&&SLAB[1]>SLAB[0]){ta=std::max(ta,SLAB[0]/PC);tb_=SLAB[1]/PC;em=float4{0,0,0,0};tr=float4{1,1,1,1};tv=0;}')
 r('if(tb_<=ta){while(kn<KN)tk[kn++]=0;return em;}', 'if(tb_<=ta){while(kn<KN)tk[kn++]=tv;if(to){for(int c=0;c<4;c++)to[c]=em[c];to[4]=tv;}return em;}')
 r('R=p[17]+4*fpr*std::max(b,0.f);if(d2<R*R&&b+R>0)', 'R=p[17]+4*fpr*std::max(b+B,0.f);if(d2<R*R&&b+R>ta)')
 r('s1=tb_;int cnt=0;', 's1=tb_;const float te=t+B;const float hop=std::max(te*.35f,20/PC);int cnt=0;')
 r('if(list[i].first>std::max(t*1.35f,t+20/PC)){', 'if(list[i].first>t+hop){')
 r('float R=p[17]+4*fpr*t;', 'float R=p[17]+4*fpr*te;')
 r('s1=std::min(s1,std::max(t*1.35f,t+20/PC));', 's1=std::min(s1,t+hop);')
-r('float fp=fpr*t,st=std::max(std::min(std::max(.07f*t,.5f/PC)', 'float fp=fpr*(t+B),st=std::max(std::min(std::max(.07f*(t+B),.5f/PC)')
+r('float fp=fpr*t,st=std::max(std::min(std::max(.07f*t,.5f/PC)', 'float fp=fpr*(t+B),st=std::max(std::min(std::max(.07f*(part==2?fabsf(t):t),.5f/PC)')
 r('float tm=t+jit*dt;float3 at=dir*tm,p=eye+at;', 'float tm=t+jit*dt;float3 at=lat+dir*tm,p=(part==2?aimAt:eye0)+at;')
 r('leftOf(sl.y,limit*tm*tm)', 'leftOf(sl.y,limit*(tm+B)*(tm+B))')
 r('while(kn<KN)tk[kn++]=tv;return em;};', '''while(kn<KN)tk[kn++]=tv;if(to){for(int c=0;c<4;c++)to[c]=em[c];to[4]=tv;}return em;};

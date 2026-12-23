@@ -1,10 +1,10 @@
 """The three zooms. Pages first (README.md), then:
 
-    ONE_WORLD=... python3 film.py nebula|planet|galaxy PAGES OWN OUT still FOV[,FOV...] [W H]
-    ONE_WORLD=... python3 film.py nebula|planet|galaxy PAGES OWN OUT film FRAMES part/parts [W H]
+    ONE_WORLD=... python3 zoom.py nebula|planet|galaxy PAGES OWN OUT still FOV[,FOV...] [W H]
+    ONE_WORLD=... python3 zoom.py nebula|planet|galaxy PAGES OWN OUT film FRAMES part/parts [W H]
 """
 import glob, json, os, sys
-from compose import *
+from frames import *
 SCENE = 4727.272727272727; K = (.839831984790476, 1.0411410717413652, 1.3314971445953239); R_SUN = 6.957e8; AU = 1.495978707e11
 GOLD = np.array([1., .62, .16])
 
