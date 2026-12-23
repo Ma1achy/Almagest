@@ -53,6 +53,13 @@ kernels already fill, and the source gives up the same light. The transforms can
 It follows the light meter, which therefore does not see it and cannot swing with it. Pictures of several filters and film do not have it yet;
 linear readbacks leave it out, since it depends on the exposure.
 
+### Pictures that do not count
+
+Until 23 December 2026 the capture tool did not wait for a camera's exact optics, and the temporary ones were not finite where
+a lens's blur fits inside one pixel: everything but the glare came out black. So every still from a real camera taken before
+that date's fix is invalid: Alexa, Hubble (`suns-hst`), amateur (`suns-amateur`) and eye (`suns-eye`, `bite-eye`, `near-eye`,
+`galaxy-eye`), and the film pairs of the meter. The ideal camera has no such step, and its pictures stand.
+
 ## Exposure in motion
 
 A lit planet is about twenty stops brighter than the sky behind it, so the light meter's reading jumps when the planet comes to fill enough of
@@ -96,3 +103,10 @@ send 0.90 of what they would at rest.
 
 It replaces `M`, and needs nothing else changed: the raster already takes `through`, and the scene pass adds the layer.
 `u_acc.hidden` (two cones) tells the march which rays no one sees; a stored sky can use the same.
+
+## Air
+
+`body/air.ts` makes the tables, `body/air.wgsl` marches one scattering along each ray, 24 steps, through them. Dust is solved
+as spheres (Mie), so its colour and its glow about a sun follow from its size and what it absorbs; the later light is even in
+all directions (Hillaire 2020). It stands in for the solver of planet-air-2 (harmonics, order 4), which is right in thicker dust.
+Not there: air beyond 3 um (its bands and glow), light bent by the air, ridges' shadows in the haze, dust that varies from place to place.

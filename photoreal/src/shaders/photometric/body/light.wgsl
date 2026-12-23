@@ -14,8 +14,8 @@ struct Ball {
   albedo: vec3f, land: f32,   // of a star: its limb darkening; land: 1 where it has ground
 }
 struct Source { flux: vec3f, body: u32, limb: vec3f, strips: u32 }   // flux at 1 AU
-// The row in `pairs`, the unit vector from its centre, and the sine of the height at which the ground there hides the sky (0: level ground).
-struct BodyPoint { body: u32, normal: vec3f, edge: f32 }
+// The row in `pairs`, the unit vector from its centre, and the sine of the height at which the ground there hides the sky (0: level ground), and its height over the sphere, km.
+struct BodyPoint { body: u32, normal: vec3f, edge: f32, rise: f32 }
 struct Lit { dir: vec3f, width: f32, light: vec3f, share: vec3f, whole: vec3f }   // dir: middle of the part still seen; light on a face turned to it; whole: with nothing in the way
 
 @group(0) @binding(1) var<storage, read> balls: array<Ball>;
@@ -108,14 +108,14 @@ fn disc_share(cut: vec3f, limb: vec3f, strips: u32) -> Share {
 // The way to the middle of a source.
 fn sun_way(p: BodyPoint, src: u32) -> vec3f {
   let row = p.body * u32(sqrt(f32(arrayLength(&pairs))) + 0.5);
-  return normalize(pairs[row + sources[src].body].xyz - p.normal * pairs[row + p.body].w);
+  return normalize(pairs[row + sources[src].body].xyz - p.normal * (pairs[row + p.body].w + p.rise));
 }
 
 fn light_at(p: BodyPoint, src: u32) -> Lit {
   let S = sources[src];
   let n = u32(sqrt(f32(arrayLength(&pairs))) + 0.5);
   let row = p.body * n;
-  let own = pairs[row + p.body].w;
+  let own = pairs[row + p.body].w + p.rise;
   let star = pairs[row + S.body];
   let to = star.xyz - p.normal * own;
   let d = length(to);

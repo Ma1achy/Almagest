@@ -7,6 +7,7 @@ import { PC_PER_KM, childFrame, type Frame } from '../../rosse-core/frames';
 import type { FlightFrames } from '../../rosse-core/camera';
 import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milky-way';
 import { sceneFrame } from '../scene/frames';
+import { thinAir, type Air } from './air';
 import type { V3 } from './light';
 import { FINEST } from './land/cube';
 import { groundHeight, world, type Land } from './land/relief';
@@ -20,6 +21,8 @@ export interface Sphere {
   albedo?: number;
   /** Its ground: made of real substances, whose light and heat replace `albedo` and `temperatureK`. */
   land?: Land;
+  /** Its air, held by this gravity (m s-2). */
+  air?: Air; gravity?: number;
   /** Turning about `pole` (system axes) once in `periodS`. */
   spin?: { pole: V3; periodS: number };
 }
@@ -83,7 +86,7 @@ export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'kno
 }
 
 /**
- * One dry, cratered world like Mars, but without air, with a moon under two suns. The suns are invented; they stand where alpha Centauri is.
+ * One dry, cratered world like Mars, with its thin and dusty air, and a moon under two suns. The suns are invented; they stand where alpha Centauri is.
  */
 export function twoSuns(): BodyScene {
   const pc = 1.3459, dir = galacticDirection(315.734, -0.681), k = pc / (1e3 * MILKY_WAY_KPC_PER_UNIT);
@@ -95,7 +98,7 @@ export function twoSuns(): BodyScene {
   return { frame, detailed: 2, timeS: 0, spheres: [
     { id: 'sun a', position: a, radiusM: 1.2 * SUN_RADIUS_M, temperatureK: 6500 },
     { id: 'sun b', position: b, radiusM: 1.9 * SUN_RADIUS_M, temperatureK: 4300 },
-    { id: 'world', position: world, radiusM: 3.3895e6, temperatureK: 290, albedo: 0.2,
+    { id: 'world', position: world, radiusM: 3.3895e6, temperatureK: 290, albedo: 0.2, air: thinAir, gravity: 3.71,
       land: { seed: 4, gravity: 3.71, oldestGyr: 3.85 }, spin: { pole: [0, 0.4, 0.917], periodS: 86164 } },
     { id: 'moon', position: world.map((x, i) => x + to[i]! / d * 4e8 + (i === 2 ? 1.5e6 : 0)) as V3, radiusM: 1.7374e6, temperatureK: 290, albedo: 0.12 },
   ] };

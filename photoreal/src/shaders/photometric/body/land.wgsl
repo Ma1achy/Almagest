@@ -24,6 +24,7 @@ struct Head { mid: f32, names: u32, high: f32, steep: f32, rest: array<vec4f, 2>
 
 const LAND_CELLS = 64.0;
 const LAND_STEPS = 160u;
+const LAND_EVEN = 64u;    // steps after which a ray that still grazes the ground takes longer ones: twice as long every 16
 const LAND_TEXEL_PX = 0.8;
 
 fn to_ground(v: vec3f) -> vec3f { return land.axes[0].xyz * v.x + land.axes[1].xyz * v.y + land.axes[2].xyz * v.z; }
@@ -122,7 +123,9 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
   var hit = LandHit();
   var close = 1e9;
   var deep = 0.0;
-  for (var i = 0u; i < LAND_STEPS && v <= q.last; i++) {
+  var i = 0u;
+  for (; i < LAND_STEPS && v <= q.last; i++) {
+    let longer = exp2(f32(max(i, LAND_EVEN) - LAND_EVEN) / 16.0);
     let a = path_height(q, v);
     let place = base + way * v;
     let f = face_spot(place);
@@ -134,7 +137,7 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
     // Above all of this page: on to its end, or to where the ray comes down to its highest ground. A pixel to spare, for the edge.
     if (a > head.high + px) {
       let down = path_at(q, head.high + 0.99 * px, -1.0, 1e30);
-      let on = max(select(end, min(end, down), down > v), v + 0.25 * px);
+      let on = max(select(end, min(end, down), down > v), v + 0.25 * longer * px);
       v = select(on, lowest, v < lowest && on > lowest);
       page_level = u32(max(i32(page_level) - 1, 0));
       continue;
@@ -160,8 +163,17 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
     }
     before = vec2f(v, gap);
     let falls = max(-(v + 0.5 * q.c.y) / r, 0.0);
-    let on = min(v + max(abs(gap) / (head.steep + falls + 1e-6), select(0.5, 1.0, found) * px), max(end, v + 0.25 * px));
+    let on = min(v + max(abs(gap) / (head.steep + falls + 1e-6), select(0.5, 1.0, found) * longer * px), max(end, v + 0.25 * longer * px));
     v = select(on, lowest, v < lowest && on > lowest);
+  }
+  // Steps ran out over the ground: the ray ends on level ground as high as here, or passes it where it is lowest.
+  if (!found && i >= LAND_STEPS && v <= q.last) {
+    let px = max((q.far + v) * land.pixel, 1e-7);
+    let level = land_level(LAND_TEXEL_PX * px);
+    let h = land_h(normalize(base + way * v), level);
+    let down = path_at(q, h, -1.0, 1e30);
+    if (down < 1e30) { found = true; deep = 0.5 + thin; hit = LandHit(0.0, q.base + d * max(down, v), h, level); }
+    else { let gap = max(path_height(q, max(lowest, v)) - h, 0.0) / px; if (gap < close) { close = gap; hit = LandHit(0.0, q.base + d * max(lowest, v), h, level); } }
   }
   hit.at = normalize(hit.at);
   hit.cover = clamp(select(0.5 - close, 0.5 + deep, found) - thin, 0.0, 1.0);
@@ -206,6 +218,7 @@ fn land_lie(p: vec3f, level: f32) -> Lie {
 }
 
 const EDGE_GROWS = 1.15;
+const EDGE_FAR = 96u;   // steps from the finest texel to 0.3 of the radius: 76
 // Sine of the height at which the ground at distance D along `way` stands, seen from height h at p.
 fn edge_from(p: vec3f, way: vec3f, h: f32, D: f32, level: f32) -> f32 {
   let a = D / land.radius;
@@ -227,7 +240,9 @@ fn land_edge(p: vec3f, h: f32, sun: vec3f, slope: vec3f, level: f32) -> f32 {
   let texel = R / (32.0 * exp2(level));
   // First by steps that grow with the distance, on ground averaged as widely; then closely about the highest found.
   var best = 0.0;
-  for (var D = texel; D < 0.3 * R; D *= EDGE_GROWS) {
+  var D = texel;
+  for (var i = 0u; i < EDGE_FAR && D < 0.3 * R; i++) {
+    if (i > 0u) { D *= EDGE_GROWS; }
     // As far as the highest ground could still stand above what is found.
     let a = D / R;
     if ((land.top - h) - (R + land.top) * 2.0 * sin(0.5 * a) * sin(0.5 * a) < top * D) { break; }
@@ -284,10 +299,16 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
   var lit = vec3f(0.0);
   var watts = vec2f(0.0);   // taken here, and by level open ground
   for (var k = 0u; k < min(view.sources, 8u); k++) {
-    let sun = to_ground(sun_way(BodyPoint(body, hit.at, 0.0), k));
+    let sun = to_ground(sun_way(BodyPoint(body, hit.at, 0.0, hit.h), k));
     let edge = land_edge(p, hit.h, sun, lie.slope, hit.level);
-    let l = light_at(BodyPoint(body, hit.at, edge), k);
-    lit += l.light * land_law(n_view, l.dir, -d, spread);
+    let l = light_at(BodyPoint(body, hit.at, edge, hit.h), k);
+    var beam = vec3f(1.0);
+    if (has_air(body)) {
+      beam = air_beam(hit.h, dot(hit.at, l.dir), land.radius);
+      // The sky: the part of it that a slope faces, dimmer under a moon's shadow but not under a hill's.
+      lit += light_at(BodyPoint(body, hit.at, -1.0, hit.h), k).light * air_sky(hit.h, dot(p, sun)) * 0.5 * (1.0 + dot(n, p));
+    }
+    lit += l.light * beam * land_law(n_view, l.dir, -d, spread);
     let whole = l.whole.y * land.watts[k].x;
     watts += whole * vec2f(max(dot(n_view, l.dir), 0.0) * l.share.y, max(dot(p, sun), 0.0));
   }

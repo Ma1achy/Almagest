@@ -67,7 +67,7 @@ struct Ask { normal: vec3f, word: u32 }
 @compute @workgroup_size(64) fn probe(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= arrayLength(&ask)) { return; }
   let a = ask[id.x];
-  let l = light_at(BodyPoint(a.word >> 8u, a.normal, 0.0), a.word & 255u);
+  let l = light_at(BodyPoint(a.word >> 8u, a.normal, 0.0, 0.0), a.word & 255u);
   found[2u * id.x] = vec4f(l.light, l.width);
   found[2u * id.x + 1u] = vec4f(l.dir, l.share.y);
 }`;
