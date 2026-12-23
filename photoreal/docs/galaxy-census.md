@@ -100,6 +100,8 @@ Code: `src/photometric/census/`. Constants: `LAW` in `galaxy.ts`. Cost measured 
 | Far galaxies in bulk | `deep-field.ts` | census lists baked per sky cell, sorted by brightness | 0.1 to 0.2 ms each, once, in a worker | bake; then a smooth fit of the record for the faintest |
 | Tidal tails that follow an orbit | merger simulation | start it from the record's `next` and `last` | as now | `drawn.ts` sets stage, ratio, types; orbit angles are random |
 
+**Tried in the live renderer** (`live.mjs`, software WebGPU, 256 px, about 2 to 3 minutes a galaxy; `sheets/live_*.png`). Four census galaxies load and draw. The spiral and the elliptical look right in shape. The elliptical is grey where its history asks for cream. The dwarf is small and nearly smooth, with few young knots. The early clumpy disc shows no giant clumps: `clumpVdi` only brightens nebulae. These are the rows above. The test also exposed bars that were too strong in small and early discs, a fault of the record, now fixed.
+
 `cannotDraw(g)` in `drawn.ts` names what the live renderer lacks for any one galaxy.
 
 ## 7. How the pictures are drawn
