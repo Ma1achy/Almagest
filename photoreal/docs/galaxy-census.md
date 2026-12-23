@@ -22,7 +22,7 @@
 
 ## 1. The law
 
-Code: `src/photometric/census/`. Constants: `LAW` in `galaxy.ts`. Cost measured on one core of this cloud machine: 0.12 to 0.23 ms a galaxy, satellites and mergers included. That is slower than the microseconds asked for a far galaxy; see §6. A record is about 60 numbers (0.5 kB); the history adds 5 × 64 numbers (2.6 kB), kept only for a near galaxy.
+Code: `src/photometric/census/`. Constants: `LAW` in `galaxy.ts`. Cost: §10. A record is about 95 numbers (0.8 kB), 32 of them its light by age and band; the history adds 5 × 37 numbers, kept only for a near galaxy.
 
 | Step | Law | Source | Kind |
 |---|---|---|---|
@@ -37,7 +37,8 @@ Code: `src/photometric/census/`. Constants: `LAW` in `galaxy.ts`. Cost measured 
 | Molecular gas | star formation × depletion time | Tacconi+ 2018, steeper with mass | published fit |
 | Atomic gas | median by mass, tied to star formation and spin | xGASS; rise with z set by hand | approximate |
 | Oxygen | mass and star formation | Curti+ 2020; falls above z = 3 | published fit, PRIOR constants |
-| Dust | gas × metals, steeper below 12+log O/H = 8.6 | by hand; usual fits use held-out galaxies | approximate |
+| Dust | molecular gas × metals, steeper below 12+log O/H = 8.6; atomic gas counts 0.13 in small galaxies to 0.63 in the biggest | second pass: tilt set on Casey+ 2026 stacks | approximate |
+| Disc height | 3.2 / (rotation over random motion), more in dwarfs | second pass: Yu+ 2026, 2631 edge-on discs from Webb (SECONDHAND) | fitted |
 | Hidden young light | share by mass | Whitaker+ 2017 | published fit |
 | Light | sum over the history with the renderer's own star table | `default_sed_v2.json` | exact for a stepped history |
 | Black hole | follows bulge and stars, 0.45 dex scatter; activity flickers over 20 Myr | by hand; only active galaxies checked | weak |
@@ -69,7 +70,10 @@ Code: `src/photometric/census/`. Constants: `LAW` in `galaxy.ts`. Cost measured 
 | Atomic, molecular gas over stars | medians good, no quiet tail | −0.4 to +0.2; massive ones low, where surveys see only limits |
 | Oxygen, today, z = 2.3, z = 6 | today only | ±0.06; ±0.15; −0.22 to +0.06 |
 | Metals of stars | none | −0.05 to +0.17 |
-| Mean dust mass | none | −0.28 to +0.21; +0.42 for small galaxies at z = 0.25 |
+| Mean dust mass | none | −0.33 to +0.26; +0.36 for small galaxies at z = 0.25 (first pass: −0.44 for the biggest there, now −0.19) |
+| Disc height over length, above 10¹⁰ | 0.17 at z = 0.25, 0.22 at z = 2 (first pass) | 0.25 and 0.34; 0.42 at z = 3 (measured 0.25 ± 0.03; 0.37 ± 0.03 beyond z = 1.5) |
+| Intrinsic u−r, star-forming | not checked | on the blue side of the green valley of Schawinski+ 2014; 0.2 to 0.4 redder than GAMA's fitted colours |
+| Galaxies about to join one of a quarter of their mass or more, above 10¹⁰ | not checked | 2.5% today (GAMA pairs 2.1%); 3.3% 8 billion years ago (about 6%): **too few early** |
 | Size, star-forming | no evolution | −0.15 to +0.03 |
 | Size, quiet | none | ±0.12 at 10¹¹; **+0.1 to +0.3 at 3·10¹⁰** |
 | Bulge share | too low above 10¹¹·³ | within 0.12; spheroids hold 49% of all stars (measured 50%) |
@@ -100,9 +104,64 @@ Code: `src/photometric/census/`. Constants: `LAW` in `galaxy.ts`. Cost measured 
 | Far galaxies in bulk | `deep-field.ts` | census lists baked per sky cell, sorted by brightness | 0.1 to 0.2 ms each, once, in a worker | bake; then a smooth fit of the record for the faintest |
 | Tidal tails that follow an orbit | merger simulation | start it from the record's `next` and `last` | as now | `drawn.ts` sets stage, ratio, types; orbit angles are random |
 
-**Tried in the live renderer** (`live.mjs`, software WebGPU, 256 px, about 2 to 3 minutes a galaxy; `sheets/live_*.png`). Four census galaxies load and draw. The spiral and the elliptical look right in shape. The elliptical is grey where its history asks for cream. The dwarf is small and nearly smooth, with few young knots. The early clumpy disc shows no giant clumps: `clumpVdi` only brightens nebulae. These are the rows above. The test also exposed bars that were too strong in small and early discs, a fault of the record, now fixed.
+The live renderer: §9.
 
 `cannotDraw(g)` in `drawn.ts` names what the live renderer lacks for any one galaxy.
+
+## 9. Second pass: the live renderer uses the record
+
+`hand.ts` prints what the record says beside what the renderer builds. Before this pass:
+
+| Galaxy (eight.json) | r light, record / drawn, 10⁹ Suns | g−r without dust, record / drawn | dust, record / drawn, 10⁶ Suns |
+|---|---|---|---|
+| spiral, 6·10¹⁰ | 32 / 24 | 0.54 / 0.57 | 10 / 33 |
+| barred spiral, 4·10¹⁰ | 20 / 20 | 0.62 / 0.59 | 12 / 57 |
+| spiral edge-on, 5·10¹⁰ | 26 / 24 | 0.58 / 0.55 | 19 / 78 |
+| lenticular, 6·10¹⁰ | 18 / 20 | 0.76 / 0.65 | 0.6 / 9.6 |
+| elliptical, 1·10¹¹ | 36 / 28 | 0.74 / 0.78 | 1.7 / 10 |
+| dwarf, 1·10⁹ | 2.7 / 0.5 | 0.20 / 0.51 | 2.1 / 9.6 |
+| early clumpy, 2·10¹⁰ | 100 / 9.4 | 0.09 / 0.57 | 39 / 99 |
+| early dusty spiral, 6·10¹⁰ | 260 / 25 | 0.08 / 0.58 | 282 / 534 |
+
+Every galaxy had the same stars. Young ones got a tenth of their light. After it, light and mass agree to 1%, g−r to 0.03, dust to 15%.
+
+**What was wrong, and what each change did.** One pipeline; every line is a setting or a rule of the shared model, and without `ages` the catalogue, budget and star map are as before.
+
+| Cause | Change | Effect |
+|---|---|---|
+| Light was worked back from mass with one fixed mixture of stars | the record's light goes in directly | early galaxies ten times brighter, dwarfs five |
+| Star ages and metals fixed: 10 billion years and solar for spheroids | `ages`, 24 numbers (`physics/star-ages.ts`): share, age, metals, gradient and scale length of four age groups, and of the spheroid | colour follows the history |
+| Ideal camera kept the white balance made for Hubble's I, V, B filters while looking through visible ones: old stars, 1.5 : 1 : 0.77 in light, came out neutral grey | a preset's balance holds for its own filters only (`displayStretch`) | cream centres and ellipticals. **This changes the default view of every galaxy, not only the census** |
+| Young light was 1 to 2% of the disc and shared the arms of the old stars | under 10 Myr and the clumped part of 10–100 Myr: own profile, narrow ridge on the shock. Rest up to 1 Gyr: moved on by the drift, broad. Old: arms at half strength | blue knots strung along the inner edge, smooth old disc |
+| `clumpVdi` only brightened nebulae | giant clumps in the young light and, weaker, in what drifts out of them (`giants` in `stellar-field.wgsl`) | lumps in early discs |
+| Young stars always in a layer a quarter of the disc's height | up to 0.6 of it when clumpy | early discs thick in blue light too |
+| Dust three to seventeen times the record's | `dust` solved so that the renderer's own gas disc holds the record's dust mass | right amount; lanes in gas-poor spirals become fainter |
+
+**Cost on the graphics card.** The star map takes two more arm sums and one two-octave noise per texel, once per galaxy. The march reads the same texture (four channels instead of two, same format and memory) and adds one height function a sample. No new pass, buffer or binding.
+
+LIVE_RESULTS
+
+## 10. Second pass: star formation by age, far galaxies, cost
+
+`census/formation.ts`. `formation({ name, path, t })` gives the light of four age groups (under 10 Myr, 10–100, 100–1000, older) and their place; `.at(R)` returns light per kpc², age, metals, share in clumps, drift past the inner edge of the arm, spread and height; `formationTable` returns 32 rows of 28 floats, square-root spaced, read back within 2%. `recall(record)` starts from a record.
+
+- **Exact:** the groups add up to the record's light in all eight bands (tested to 10⁻⁹) and, spread over disc and spheroid, to 1%.
+- **Places:** the drift is (disc turning − pattern turning) × age, with the pattern in step with the disc at 3 scale lengths (PRIOR), 1.2 bar lengths with a bar. Clumps thin out in 45 Myr (PRIOR). Studies of Milky Way clusters agree that no age gradient can be seen past about 50 Myr, and disagree on whether there is one before (SECONDHAND).
+- **Checked:** 75 to 97% of a steady rate's far ultraviolet comes from the last 100 Myr; quiet and star-forming galaxies fall on the right sides of the green valley in dust-free u−r (Schawinski+ 2014) and in NUV−r as seen (4 to 5; Salim 2014). All SECONDHAND.
+
+**Far galaxies.** `census/sprite.ts`: three parts (spheroid, disc, young disc), each a few Gaussians, 16 floats. Total light and colour equal the record's exactly at any blur; half the light lies within the record's half-light radius to about a third. No arms, dust lanes or clumps: use it below some 8 pixels. Not wired into `deep-field.ts` yet.
+
+**Cost**, one core of this cloud machine (Xeon, 2.1 GHz), `speed.mjs`:
+
+| | first pass | now | asked |
+|---|---|---|---|
+| a record today, 10¹⁰ to 10¹³·⁵ Suns of halo evenly | 168 µs | 28 µs (22 for the smallest, 34 for the biggest) | 20 |
+| a record at z = 1, 3, 8 | 131, 92, 47 µs | 24, 18, 8 µs | 20 |
+| a cell of 100 galaxies, evenly in log mass | 15.2 ms | 2.7 ms | 2 |
+| a cell of 100 as nature draws them | — | 2.6 ms | 2 |
+| a sprite | — | 0.65 µs | |
+
+**The target is met beyond z = 3 and missed today by a quarter to a half.** What remains is spread evenly: some 37 rungs of the climb at 0.3 µs, 5 to 9 µs for mergers, 6 µs once a galaxy. Going further needs the climb in WebAssembly or fewer rungs. The faster code gives the same galaxies: the median mass, light and size moved by under 0.01 dex up to z = 6, one galaxy in twenty by more than 0.06 dex in size. Galaxies of one cell should be asked at one cosmic time; each new time costs a table of about 10 µs.
 
 ## 7. How the pictures are drawn
 

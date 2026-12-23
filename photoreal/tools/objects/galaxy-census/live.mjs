@@ -14,16 +14,25 @@ try {
   fs.mkdirSync(out, { recursive: true });
   for (const g of list) {
     const t = Date.now();
-    const state = await page.evaluate(async ({ params: p, view }) => {
+    await page.evaluate(({ params: p, view }) => {
       const s = window.__galaxySession; s.setScene({ params: p }); s.setCamera({ inclDeg: view, azDeg: 20, zoom: 0.9 });
-      let still = 0, drawn = 0;
-      const submit = GPUQueue.prototype.submit; GPUQueue.prototype.submit = function (...a) { drawn++; window.queue = this; return submit.apply(this, a); };
-      const from = performance.now();
-      // no telemetry before the first frame, which takes about a minute here
-      while (still < 3 && performance.now() - from < 1200000) { await new Promise(requestAnimationFrame); if (window.queue) await window.queue.onSubmittedWorkDone(); const t = s.telemetry(); still = !t || t.dustAccumulating || performance.now() - from < 60000 ? 0 : still + 1; }
-      GPUQueue.prototype.submit = submit;
-      return { submits: drawn, settled: still >= 3, seconds: Math.round((performance.now() - from) / 1000), rate: s.state().params.starFormationRate };
+      const w = window.watch = { still: 0, frames: 0, from: performance.now(), stop: false };
+      const submit = window.plain ??= GPUQueue.prototype.submit;
+      GPUQueue.prototype.submit = function (...a) { window.queue = this; return submit.apply(this, a); };
+      (async () => { while (!w.stop) {
+        await new Promise(requestAnimationFrame); if (window.queue) await window.queue.onSubmittedWorkDone();
+        // no telemetry before the first frame, which takes about a minute here
+        const t = s.telemetry(); w.frames++; w.still = !t || t.dustAccumulating || performance.now() - w.from < 45000 ? 0 : w.still + 1;
+      } })();
     }, { params: g.params, view: g.view ?? 55 });
+    let state, done = false;
+    while (!done) {
+      await new Promise(r => setTimeout(r, 5000));
+      state = await page.evaluate(() => ({ still: window.watch.still, frames: window.watch.frames, seconds: Math.round((performance.now() - window.watch.from) / 1000) }));
+      done = state.still >= 3 || state.seconds > 900;
+      if (!done && state.seconds % 60 < 6) console.log('   ', g.name, JSON.stringify(state));
+    }
+    await page.evaluate(() => { window.watch.stop = true; });
     await page.locator('#galaxy-canvas').screenshot({ path: path.join(out, g.name + '.png') });
     console.log(g.name, `${((Date.now() - t) / 1000).toFixed(0)} s`, JSON.stringify(state));
   }
