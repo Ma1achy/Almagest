@@ -1020,6 +1020,19 @@ ln density per octave of scale within 390 pc, at 30 / 60 / 120 / 240 pc, and in 
 The CPU trial averages seven places at the Sun's radius. 120 and 240 pc are still
 too even by a third: the noise has no octave above 350 pc.
 
+### How often a step reads its dust
+
+A step near the Sun is some 190 pc long, the strands it crosses a few pc. One read a step makes those strands noise: against a march with sixteen times finer steps the plane came out 16 % too bright, and the picture's detail matched it with r = .1-.6. `dust-reads.wgsl` is the one rule for all marches, set by `DV_READS` (now one read a step, until the films are judged; the candidate is share .03): light, the gas maps and starlight are read once a step, dust once for every `share` of the light in front that the step may change (k dtau e^(-k tau)), at most 64 times, never closer than a pixel. Both depths are taken without the noise; with the depth really met, the count jumped with the jitter and patches flickered.
+
+Tested on the processor (twin of the march, rays 90 % through our own gas maps; dark lane, b 4, b 12). Reads a ray, mean and dearest tenth; flicker is the 99th centile of the change from frame to frame that the fine march does not have, in steps of 8 bits at mid grey, one frame alone; match is against the fine march's detail:
+
+| | reads | light | flicker | match at 2-4 / 4-8 / 8-16 px |
+|---|---|---|---|---|
+| one read a step | 33, 39 | 1.16 | 20.5 | .14 / .42 / .56 |
+| share .02 | 72, 85 | 1.02 | 21.2 | .59 / .80 / .96 |
+| share .03 | 60, 66 | 1.03 | 23.4 | .55 / .76 / .94 |
+| sixteen times finer steps | 740, 773 | 1 | (its own change: 9.8) | 1 |
+
 ## 18. Mass and light of a disc
 
 A scene states its r light, or its stellar mass, and never both. The two were tied by a
@@ -1055,6 +1068,9 @@ scale height of the old light is one number, 300 pc, though its younger half lie
 Stars under 100 Myr have the molecular layer's height and plane. Those of 100 Myr to 1 Gyr add the measured heating, 23.8 (t / 10 Gyr)^.445 km/s (Aumer & Binney 2009, table 6), in the same pull.
 The two sech² heights near the Sun are 84 and 111 pc: measured, 100 pc for A dwarfs (Bovy 2017). At 6 kpc the young stars' half width at half density is 50 pc: Cepheids, 51 pc (Skowron+ 2019). Derived: heights at other radii. Assumed: the same heating at all radii.
 
+**Young groups are nested** (`physics/young-stars.ts`). Births come in complexes of dN/dM ~ M^-2 up to 8e5 M_sun, each split in four again and again down to 1,500, with mass as size^1.5 (LMC, Miller+2022; M33 1.6-2.0, Bastian+2007). Parts differ in age by 20 Myr over .2 kpc (Efremov & Elmegreen 1998) and in speed as clouds do (Larson 1981); stars leave a group at 3 km/s [assumed]. A tenth are born in bound clusters. This took away the thin closed rings of equal round balls.
+**Starlight near the Sun**, all but the thick disc: V .050 Lsun/pc³ against .054 ± 10 %, I .054 against .060, B .055 against .072 (Flynn+2006). B is 24 % low; not tuned.
+
 **Near stars.** `subsystems/near-groups.ts` lists the points near the eye, `near-field.ts` those of them over 100 Myr.
 - The limit is r = 12 for a pixel of 47.6″ (11 in a 40° view 1,890 pixels high, 131,072 stars at most) and follows the solid angle of a pixel and the faintest star the exposure can show. Where the view holds more than the list, the limit gives way, smoothly with place and pointing.
 - Older stars come from cells fixed in space, one set for each magnitude from M_r = −6 to 8. Their density is the march's; their numbers are FSPS/MIST isochrones with a Kroupa mass function, baked in the file.
@@ -1068,9 +1084,6 @@ Not done: the thick disc, bulge and halo stay glow; past 2 kpc everything over 1
 A galaxy's redshift decides what a filter sees of it, so nothing a band needs is kept for the whole frame. Each galaxy (at most four a scene) has its own:
 - band rows in its block of `vt_tables` (`volume/layout.ts`, rows 169 on): opacity, albedo, asymmetry, dust emission, 21 cm light;
 - band tables of stars, gas and dust in the cull (`band_lut`, [galaxy][filter layer]) and so its own population spectra;
-**Young groups are nested** (`physics/young-stars.ts`). Births come in complexes of dN/dM ~ M^-2 up to 8e5 M_sun, each split in four again and again down to 1,500, with mass as size^1.5 (LMC, Miller+2022; M33 1.6-2.0, Bastian+2007). Parts differ in age by 20 Myr over .2 kpc (Efremov & Elmegreen 1998) and in speed as clouds do (Larson 1981); stars leave a group at 3 km/s [assumed]. A tenth are born in bound clusters. This took away the thin closed rings of equal round balls.
-**Starlight near the Sun**, all but the thick disc: V .050 Lsun/pc³ against .054 ± 10 %, I .054 against .060, B .055 against .072 (Flynn+2006). B is 24 % low; not tuned.
-
 - dust emission table (`dust-ir.wgsl`, [galaxy][block]) and starlight on dust, weighted with its own opacity.
 
 The frame keeps the noise bounds, the step rule, and the least and greatest opacity of all galaxies: rays end by the least and step by the greatest.
@@ -1096,7 +1109,7 @@ measured depth.
   after taking out the named complexes and a smooth floor. `tools/milky-way/near-clouds.py` writes `near-clouds.json`.
   They join the named clouds' list; no second path. They belong to the Milky Way's entry, not to the law of galaxies.
 - **What they replace.** Within 320 pc of the Sun all cold and molecular gas and .7 of the warm gas leave the map, fading back by
-  430 pc (`nearShare`, twin `near_share` in `gas-maps.wgsl`). The .3 is the map's own floor: the 25th percentile of
+  430 pc (`measuredShare` in `local-ism.ts`, twin in `gas-maps.wgsl`). The .3 is the map's own floor: the 25th percentile of
   its cells is .26-.43 of the warm layer at every height. Above the map's reach the clouds carry the model's layer.
 - **Check** (`near-clouds.test.ts`; the script's table against the map): depth to 420 pc at b = 0 .40, map .43, before
   .21. Along the plane it follows the map with r = .95; single sightlines are within a factor .6 to 2.2.

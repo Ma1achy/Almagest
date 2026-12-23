@@ -336,9 +336,11 @@ fn dv_plan(step_t: f32, left: f32) -> f32 {
   return select(step_t, clamp(left, 0.05 * step_t, step_t), left > 0.0);
 }
 // The reads of this ray's next step (dust-reads.wgsl). `smooth_k`: its dust a unit length without the noise, from the read before.
+// What is in front counts without the noise too: the depth met jumps with the jitter, and with it the count.
 fn dv_reads(smooth_k: f32, step_w: f32, fp: f32) -> u32 {
   let k = l_ext();
-  let shows = l_hi(l_mul(k, l_attn(k, m_tau, 60.0))) * smooth_k * step_w * obs.flux_cfg.w;
+  let shows = l_hi(l_mul(k, l_attn(k, m_smooth, 60.0))) * smooth_k * step_w * obs.flux_cfg.w;
+  m_smooth += smooth_k * step_w;
   return dust_reads(shows, step_w / max(fp, 1e-30), u_acc.cfg.z, u_acc.cfg.w);
 }
 
@@ -472,6 +474,7 @@ fn dv_termination_tau() -> f32 {
 // One ray's running column, emission and depth bookkeeping (private: WGSL
 // functions cannot capture the entry point's locals).
 var<private> m_tau: f32;
+var<private> m_smooth: f32; // depth of the gas maps' dust in front, without the noise (dv_reads)
 var<private> m_trans: Light;
 // Spectra of the recombination and diffuse gas light.
 var<private> gas_hii: Light;
@@ -615,6 +618,7 @@ fn m_aim(xp: vec2f, jitter: f32) {
   dv_cross_begin();
   m_threshold = dv_cross_level(0u);
   m_tau = 0.0;
+  m_smooth = 0.0;
   m_trans = l_attn(l_zero(), 0.0, 60.0);
   m_lvl = -1;
   m_emis = l_zero();
@@ -1017,6 +1021,7 @@ fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
   dv_cross_begin();
   m_threshold = dv_cross_level(0u);
   m_tau = 0.0;
+  m_smooth = 0.0;
   m_trans = l_attn(l_zero(), 0.0, 60.0);
   m_lvl = -1;
   m_emis = l_zero();

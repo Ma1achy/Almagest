@@ -113,8 +113,11 @@ export const SPECTRA_SLICES = 32;
  * pixel block, rotated per texel by blue noise; then the march holds.
  */
 export const DV_ACC_FRAMES = 16;
-/** Share of the picture a dust read may carry, and most reads a step (dust-volume-march.wgsl dv_reads). */
-export const DV_READS = [.012, 64] as const;
+/**
+ * Share of the picture a dust read may carry, and most reads a step (dust-volume-march.wgsl dv_reads). One read a step until the films
+ * are judged; [.03, 64] is the candidate: twice the reads, and the plane's light within 3 % instead of 16 % too bright.
+ */
+export const DV_READS = [.03, 1] as const;
 /**
  * Still frames before the running mean starts. A drag that updates the
  * camera every second or third display frame then shows frame 0 every
