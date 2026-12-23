@@ -78,7 +78,8 @@ fn vt_pn_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f,
   if (map.y >= 0.0) {
     let chord = (t1 - t0) * speed / R;
     let px = fp / R;
-    let n = clamp(ceil(chord / max(1.5 * px, PN_STEP)), 4.0, PN_STEPS);
+    // Never so long that a step passes over the part that holds the light (g.y: its rms radius).
+    let n = clamp(ceil(chord / max(min(1.5 * px, 0.4 * g.y / g.x), PN_STEP)), 4.0, PN_STEPS);
     let dt = (t1 - t0) / n;
     for (var i = 0.0; i < n; i += 1.0) {
       let p = (oc + (t0 + (i + ray.jitter) * dt) * dl) / R;

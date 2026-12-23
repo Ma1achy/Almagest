@@ -152,7 +152,7 @@ static double gas(const Nebula& N, V n, double r) {
   // d r^e has e times fewer eddies along the radius than across it.
   // Folding the pattern by the same eddies draws round clumps out into threads.
   V k = (d + w * (0.35 * N.fold)) * (N.freq * 1.6 * std::pow(rr, N.stretch));
-  double c = fbm(k, N.seed ^ 21, 6, 0.5);
+  double c = fbm(k, N.seed ^ 21, 7, 0.62);
   double t = N.threads > 0 ? net(k * 1.3 + V{4, 4, 4}, N.seed ^ 31, 3) : 0;
   double big = noise(d * 1.1 + V{rr * 0.5, 0, 0}, N.seed ^ 41);
   double f = std::exp(N.clump * 2.2 * c - 0.18 * N.clump * N.clump * 2 + N.lump * 2 * big) * (1 + N.threads * (3.2 * t - 0.7));
@@ -203,8 +203,8 @@ static Nebula draw(uint32_t seed) {
     Shell o{}; o.axis = axis; o.scale = m.thick * lin(71, 0.9, 1.05) * std::pow(1 - min(m.a, 0.9), -0.12); o.a = m.a * 0.5; o.b = m.b;
     o.rim = 0; o.rimH = 1; o.body = lin(72, 0.1, 0.28); o.thick = lin(73, 1.15, 1.6); o.lean = 0.6; o.fill = 0.8 * o.body; N.shells.push_back(o);
   }
-  N.freq = lin(80, 1.6, 3.2) / unitR; N.warp = lin(81, 0.03, 0.14) * (0.6 + 0.6 * old); N.clump = lin(82, 0.12, 0.6) + 0.3 * old * u(78); N.stretch = u(79) < 0.6 ? lin(83, 0.6, 1.1) : lin(83, 0.12, 0.6);
-  N.threads = u(84) < 0.5 ? lin(85, 0.2, 0.9) : 0; N.lump = lin(86, 0.15, 0.6);
+  N.freq = lin(80, 1.6, 3.2) / unitR; N.warp = lin(81, 0.03, 0.14) * (0.6 + 0.6 * old); N.clump = lin(82, 0.24, 0.62) + 0.3 * old * u(78); N.stretch = u(79) < 0.6 ? lin(83, 0.6, 1.1) : lin(83, 0.12, 0.6);
+  N.threads = u(84) < 0.62 ? lin(85, 0.2, 0.9) : 0; N.lump = lin(86, 0.15, 0.6);
   N.fold = lin(77, 0.2, 1.2);
   N.ism = randDir(S, 87); // Ram pressure of the star's own motion, stronger once the shell has thinned: log-normal in speed and density.
   N.ismPush = min(1.15, std::pow(N.radiusPc / 0.9, 1.5) * 0.42 * std::exp(1.0 * max(-2.0, min(2.0, gaussr(S, 89)))));
@@ -216,7 +216,7 @@ static Nebula draw(uint32_t seed) {
   { double top = 90 * std::pow(10, 0.38 * std::pow(u(91), 1.6)), rise = lin(178, 0.05, 0.40), x = N.radiusPc / rise; N.starK = (28 + (top - 28) * sstep(0, 1, x)) * (1 - 0.2 * clamp01((N.radiusPc - 0.5) / 0.4)); }
   N.qHe1 = photonsAbove(24.6, N.starK); N.qHe = photonsAbove(54.4, N.starK);
   { double te = min(13800.0, 7500 + 35 * N.starK); N.hot = std::exp(-28800 * (1 / te - 1 / 11500.0)); }
-  N.rays = u(179) < 0.55 ? lin(180, 0.15, 0.8) : 0; N.edge = lin(181, 0.05, 0.4); N.slope = 0.85 * u(182) * u(182); N.uLow = std::pow(10, lin(92, -1.25, -0.05));
+  N.rays = u(179) < 0.4 ? 0.12 + 0.7 * u(180) * u(180) : 0; N.edge = lin(181, 0.05, 0.4); N.slope = 0.85 * u(182) * u(182); N.uLow = std::pow(10, lin(92, -1.25, -0.05));
   N.nitrogen = N.kind == "bipolar" ? lin(93, 1.2, 3.5) : lin(93, 0.6, 1.6); N.dust = N.kind == "bipolar" ? lin(94, 1.2, 5) : lin(94, 0.1, 1.0);
   N.halo = 0.035 * std::pow(10, lin(95, -0.4, 0.4)); N.ringAmp = u(96) < 0.35 ? lin(97, 0.5, 1.4) : 0; N.ringStep = lin(98, 0.12, 0.25); N.ringPhase = u(99);
   double top = 0, reach = 0; // reach: with the tail that the gas streaming past draws out

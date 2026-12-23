@@ -35,11 +35,12 @@ export function pnRead(t: PnTexels, p: V3): V3 {
   return out;
 }
 /** Steps the march takes through a chord (both in pc) at pixel px; PN_STEP and PN_STEPS in the shader. */
-export const pnSteps = (chord: number, rOutPc: number, px: number) => Math.min(40, Math.max(4, Math.ceil(chord / Math.max(1.5 * px, 0.03 * rOutPc))));
+/** rmsPc: radius that holds the light; faint far lobes make a map much wider than that, and steps must not pass over its heart. */
+export const pnSteps = (chord: number, rOutPc: number, px: number, rmsPc = Infinity) => Math.min(40, Math.max(4, Math.ceil(chord / Math.max(Math.min(1.5 * px, 0.4 * rmsPc), 0.03 * rOutPc))));
 /** Light of a line of sight at offset (x, y) pc along z, per pc^2 for unit luminosity in each group. */
 export function pnChord(t: PnTexels, x: number, y: number, px: number, jitter = 0.5): V3 {
   const R = t.rOutPc, h2 = R * R - x * x - y * y, out: V3 = [0, 0, 0]; if (h2 <= 0) return out;
-  const h = Math.sqrt(h2), n = pnSteps(2 * h, R, px), ds = 2 * h / n;
+  const h = Math.sqrt(h2), n = pnSteps(2 * h, R, px, t.rmsPc), ds = 2 * h / n;
   for (let i = 0; i < n; i++) { const e = pnRead(t, [x / R, y / R, (-h + (i + jitter) * ds) / R]); for (let c = 0; c < 3; c++) out[c]! += e[c]! * ds / R ** 3; }
   return out;
 }

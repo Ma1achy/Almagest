@@ -92,8 +92,8 @@ function wind(N: Nebula, d: V3, rr: number, outer: number, wig: number, eddy: nu
   let c = 0.5 + 0.5 * cos(2 * PI * (rr / N.ringStep + N.ringPhase + wig)); c *= c;
   return N.halo * (0.25 + 0.75 * eq) * s.scale * s.scale / (rr * rr) * (1 + N.ringAmp * c * c) * sstep(0.95 * outer, 1.05 * outer, rr) * (1 - sstep(0.85 * N.haloR, N.haloR, rr)) * eddy;
 }
-/** Hydrogen density (the shape's own unit) along direction n at radius r. */
-export function nebulaGas(N: Nebula, n: V3, r: number): number {
+/** Hydrogen density (the shape's own unit) along direction n at radius r. octaves: of the finest clumps; a map leaves out those its cells cannot hold. */
+export function nebulaGas(N: Nebula, n: V3, r: number, octaves = 7): number {
   const f = N.freq, x = n[0] * r, y = n[1] * r, z = n[2] * r, amp = N.warp * min(1, r * 2.5);
   const w: V3 = [fbm(x * f + 1.7, y * f, z * f, N.seed ^ 11, 4), fbm(x * f, y * f + 5.1, z * f, N.seed ^ 12, 4), fbm(x * f, y * f, z * f + 8.3, N.seed ^ 13, 4)];
   const p: V3 = [x + w[0] * amp, y + w[1] * amp, z + w[2] * amp], d = unit(p), m = dot(d, N.ism);
@@ -111,7 +111,7 @@ export function nebulaGas(N: Nebula, n: V3, r: number): number {
   if (N.rays > 0) { const y = sstep(1, 1.35, rr / max(outer / N.shells[N.shells.length - 1]!.thick, 1e-6)); if (y > 0) rho *= exp(N.rays * y * (2.4 * fbm(d[0] * 13, d[1] * 13, d[2] * 13, N.seed ^ 19, 4, 0.75) - 0.1)); }
   if (rho < 1e-5 && rr > outer) return wind(N, d, rr, outer, 0.25 * w[0], exp(1.2 * N.clump * w[1]));
   const F = f * 1.6 * rr ** N.stretch, g = 0.35 * N.fold, k = mad(d, w, g), kx = k[0] * F, ky = k[1] * F, kz = k[2] * F;
-  const c = fbm(kx, ky, kz, N.seed ^ 21, 6, 0.5), t = N.threads > 0 ? net(kx * 1.3 + 4, ky * 1.3 + 4, kz * 1.3 + 4, N.seed ^ 31, 3) : 0;
+  const c = fbm(kx, ky, kz, N.seed ^ 21, octaves, 0.62), t = N.threads > 0 ? net(kx * 1.3 + 4, ky * 1.3 + 4, kz * 1.3 + 4, N.seed ^ 31, 3) : 0;
   const big = noise(d[0] * 1.1 + rr * 0.5, d[1] * 1.1, d[2] * 1.1, N.seed ^ 41);
   rho *= max(exp(N.clump * 2.2 * c - 0.36 * N.clump * N.clump + N.lump * 2 * big) * (1 + N.threads * (3.2 * t - 0.7)), 0.05) * (1 + 1.6 * N.ismPush * max(m, 0));
   return rr > 0.6 * outer ? rho + wind(N, d, rr, outer, 0.25 * w[0], exp(0.5 * c * N.clump)) : rho;
@@ -168,10 +168,10 @@ export function drawNebula(id: number): Nebula {
   }
   // The star heats from 30 kK as its nebula grows, the heavier the faster, to 90-220 kK, and cools a little as it fades [A].
   const starK = (28 + (90 * 10 ** (0.38 * u(91) ** 1.6) - 28) * sstep(0, 1, radiusPc / lin(178, 0.05, 0.40))) * (1 - 0.2 * min(1, max(0, (radiusPc - 0.5) / 0.4)));
-  const N: Nebula = { seed: S, kind, radiusPc, shells, freq: lin(80, 1.6, 3.2), warp: lin(81, 0.03, 0.14) * (0.6 + 0.6 * old), clump: lin(82, 0.12, 0.6) + 0.3 * old * u(78),
-    stretch: u(79) < 0.6 ? lin(83, 0.6, 1.1) : lin(83, 0.12, 0.6), threads: u(84) < 0.5 ? lin(85, 0.2, 0.9) : 0, lump: lin(86, 0.15, 0.6), fold: lin(77, 0.2, 1.2),
+  const N: Nebula = { seed: S, kind, radiusPc, shells, freq: lin(80, 1.6, 3.2), warp: lin(81, 0.03, 0.14) * (0.6 + 0.6 * old), clump: lin(82, 0.24, 0.62) + 0.3 * old * u(78),
+    stretch: u(79) < 0.6 ? lin(83, 0.6, 1.1) : lin(83, 0.12, 0.6), threads: u(84) < 0.62 ? lin(85, 0.2, 0.9) : 0, lump: lin(86, 0.15, 0.6), fold: lin(77, 0.2, 1.2),
     ism: randDir(S, 87), ismPush: min(1.15, (radiusPc / 0.9) ** 1.5 * 0.42 * exp(gauss(89))), q: 10 ** lin(90, -0.45, 0.45), starK, qHe1: photonsAbove(24.6, starK), qHe: photonsAbove(54.4, starK), hot: exp(-28800 * (1 / min(13800, 7500 + 35 * starK) - 1 / 11500)),
-    rays: u(179) < 0.55 ? lin(180, 0.15, 0.8) : 0, ragged: lin(181, 0.05, 0.4), slope: 0.85 * u(182) ** 2, uLow: 10 ** lin(92, -1.25, -0.05),
+    rays: u(179) < 0.4 ? 0.12 + 0.7 * u(180) ** 2 : 0, ragged: lin(181, 0.05, 0.4), slope: 0.85 * u(182) ** 2, uLow: 10 ** lin(92, -1.25, -0.05),
     nitrogen: bi ? lin(93, 1.2, 3.5) : lin(93, 0.6, 1.6), halo: 0.035 * 10 ** lin(95, -0.4, 0.4), ringAmp: u(96) < 0.35 ? lin(97, 0.5, 1.4) : 0, ringStep: lin(98, 0.12, 0.25), ringPhase: u(99),
     lop: mad([0, 0, 0], randDir(S, 170), 0.26 * exp(0.8 * gauss(172))),
     // One nebula in five has a close pair inside; most strong waists and some others keep the ring they threw off.
@@ -230,9 +230,11 @@ export function nebulaMap(N: Nebula, n: number, m: number): NebulaMap {
   const R = N.rOut, nn = n * n, rho = new Float32Array(nn * m), S = new Float32Array(nn * m), H = new Float32Array(nn * m), H1 = new Float32Array(nn * m);
   const rad = (k: number) => R * (k / m) ** PN_POWER, mid = Array.from({ length: m }, (_, k) => rad(k + 0.5)), width = mid.map((_, k) => rad(k + 1) - rad(k));
   const share = new Float64Array(nn), dirs: V3[] = [];
+  // Two cells to an eddy.
+  const octaves = max(2, min(7, 1 + floor(Math.log2(n / 3.5449 / 2 / (1.6 * N.freq)))));
   let whole = 0;
   for (let c = 0; c < nn; c++) { const i = c % n, j = floor(c / n); dirs.push(octDir((i + 0.5) / n, (j + 0.5) / n)); whole += share[c] = texelShare(i, j, n); }
-  for (let c = 0; c < nn; c++) for (let k = 0; k < m; k++) rho[c * m + k] = nebulaGas(N, dirs[c]!, mid[k]!);
+  for (let c = 0; c < nn; c++) for (let k = 0; k < m; k++) rho[c * m + k] = nebulaGas(N, dirs[c]!, mid[k]!, octaves);
   // Outer knots, never narrower than the grid can hold; a wider one is thinner, with the same light.
   for (const K of N.ansae) {
     const size = max(K.size, 1.2 * R / m * PN_POWER, 1.1 * K.r * 3.5449 / n), peak = K.peak * (K.size / size) ** 1.5;
