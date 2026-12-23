@@ -8,7 +8,6 @@
 // nearer than the first sphere is marched every frame.
 // Shared by the page march (dust-closure-march.wgsl) and the reader
 // (dust-closure-read.wgsl); each binds ClosureU as `cl`.
-// #import ./dust-knots.wgsl
 const CL_K: u32 = 4u;
 
 // Rotation rows with w = cx, cy, focal; at = ray origin relative to the page's, w = axial shift.
