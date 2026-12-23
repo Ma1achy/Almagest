@@ -46,14 +46,14 @@ export function scene(seed?: number) {
   const st = defaultSessionState(256, 256), params = seed === undefined ? st.params : { ...st.params, seed };
   const ctx = generateProceduralSplats(params).structureCtx, gas = ctx.gas!, pc = 1000 * gas.kpcPerUnit;
   // Through the eye's cones with the extra hydrogen exposure, as the Signature look sees it.
-  const obs = { ...st.obs, redshiftZ: 0, look: 'signature' as const, showAtRest: true, bandIds: process.env.HYDROGEN === '1' ? EYE_BANDS : EYE_HA_BANDS },
+  const obs = { ...st.obs, redshiftZ: 0, look: 'signature' as const, showAtRest: true, bandIds: process.env.BANDS ? process.env.BANDS.split(',') as unknown as typeof EYE_BANDS : process.env.HYDROGEN === '1' ? EYE_BANDS : EYE_HA_BANDS },
     // Clusters are born by this field, so the pictures use it too (docs/objects/crafted-gas.md, "Shear").
     dust = sceneDust(ctx), field = fastField(dust);
   // The share of their gas the disc can give the clouds, as the renderer finds it.
   const { kept } = prepareGasMaps(gas, ctx, GAS_MAP_R, GAS_MAP_PHI, true);
   return { ctx, gas, pc, kept, field, mean: discMean(ctx, gas), seed: params.seed >>> 0, clusters: ctx.hii!.clusters,
     colour: nebularGroupLight(obs), grain: channelGrainOptics(obs, resolveBandWavelengthsUm(obs)),
-    line: HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0), stars: gas.ionised.mappedStars / ctx.hii!.mass, tile: tileReader(), toRgb };
+    line: HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0), stars: gas.ionised.mappedStars / ctx.hii!.mass, tile: tileReader(), toRgb: process.env.BANDS ? (v: number[]) => v : toRgb };
 }
 export type Scene = ReturnType<typeof scene>;
 

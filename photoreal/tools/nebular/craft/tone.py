@@ -1,7 +1,7 @@
 """Pictures and a sheet from sheet.ts output: tone.py DIR SHEET.png [columns] [tile]
 Display is the renderer's own (display.wgsl survey_output, tone.ts): black at the 2% level, white at twice the 99.5% level,
 asinh with Q 9.2, colour ratios kept."""
-import json, sys
+import json, os, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
@@ -50,6 +50,7 @@ if __name__ == '__main__':
     names = sorted(d.glob('*.f32')); out = []
     for p in names:
         img, m = load(p)
+        if os.environ.get('NARROW'): img /= np.maximum(np.quantile(img, .99, axis=(0, 1)), 1e-30)  # each filter to its own white, as Hubble's palette is made
         pic = Image.fromarray(show(stars(img, m))); pic.save(p.with_suffix('.png'), optimize=True)
         t = pic.resize((tile, tile), Image.LANCZOS) if tile != pic.width else pic
         ImageDraw.Draw(t).text((8, 6), f"{p.stem}  {m['half'] * 2:.0f} pc  {m['ageMyr']:.1f} Myr", fill=(230, 230, 230))
