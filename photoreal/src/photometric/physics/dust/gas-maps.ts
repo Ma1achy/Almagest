@@ -281,18 +281,18 @@ function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
       const a = w, b = ringWeights(patterns[1].ctx, gas.model, g, r, t.bar, nPhi, offset);
       const wa = patterns[0]!.weight, wb = patterns[1].weight;
       w = { HI: a.HI.map((x, j) => wa * x + wb * b.HI[j]!), H2: a.H2.map((x, j) => wa * x + wb * b.H2[j]!), W: a.W,
-        cold: a.cold.map((x, j) => wa * x + wb * b.cold[j]!) };
+        cold: a.cold.map((x, j) => wa * x + wb * b.cold[j]!), clumped: a.clumped.map((x, j) => wa * x + wb * b.clumped[j]!) };
     }
     for (let j = 0; j < nPhi; j++) {
       const o = 4 * (i * nPhi + j), h2 = w.H2[j]!, hi = row.atomic * w.HI[j]!, cold = w.cold[j]!;
-      map[o] = row.diffuse * h2;
+      map[o] = row.diffuse * Math.max(0, (h2 - (1 - p.diffuseH2) * w.clumped[j]!) / p.diffuseH2);
       map[o + 1] = cold * hi;
       map[o + 2] = (1 - cold) * p.warmDust * hi;
       map[o + 3] = row.lifted * h2;
       aux[o] = evalYoungMidplaneZ(ctx, r / t.kpcPerUnit, 2 * Math.PI * (j + .5) / nPhi + offset);
       aux[o + 1] = row.young * h2;
       aux[o + 2] = row.young * h2;
-      aux[o + 3] = row.clumped * h2;
+      aux[o + 3] = row.clumped * w.clumped[j]!;
     }
   }
   return { ...header, map, aux };

@@ -326,7 +326,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   normalise(HI);
   normalise(H2);
   shield(HI, H2, hi, h2);
-  return { HI, H2, W, cold };
+  return { HI, H2, W, cold, clumped: cloudShare(H2) };
 }
 
 /** Molecular share of a column S over the shielding column: f = 1 - .75 s / (1 + .25 s), s = 1 / x. */
@@ -358,6 +358,27 @@ export function shield(HI: Float64Array, H2: Float64Array, hi: number, h2: numbe
   normalise(HI);
   normalise(H2);
   return column;
+}
+
+/**
+ * Molecular gas in clouds, unit mean. The ring keeps its share outside clouds
+ * (diffuseH2); within it the cloud share of a cell grows with the cell's
+ * column as x / (1 + x), so arms and complexes are clumpy and the gas
+ * between them smooth (assumed form; the outer scale is solved per ring).
+ */
+export function cloudShare(H2: Float64Array) {
+  const n = H2.length, share = 1 - p.diffuseH2, out = new Float64Array(n);
+  let lo = Math.log(1e-3), top = Math.log(1e3);
+  for (let k = 0; k < 24; k++) {
+    const mid = .5 * (lo + top), c = Math.exp(mid);
+    let sum = 0;
+    for (const x of H2) sum += x * molecular(x / c);
+    if (sum > n * share) lo = mid; else top = mid;
+  }
+  const c = Math.exp(.5 * (lo + top));
+  for (let i = 0; i < n; i++) out[i] = H2[i]! * molecular(H2[i]! / c);
+  normalise(out);
+  return out;
 }
 
 // Cross-fade complete normalised endpoint patterns. Both are generated

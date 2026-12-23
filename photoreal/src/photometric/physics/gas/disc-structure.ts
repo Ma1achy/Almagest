@@ -29,6 +29,7 @@ const logTotal = Math.sqrt(STRUCTURE_PERIODS.reduce((s, _, k) => s + LOG_FALL **
 const SHIFT_FALL = .7;
 const shiftTotal = Math.sqrt(STRUCTURE_PERIODS.reduce((s, _, k) => s + SHIFT_FALL ** (2 * k), 0));
 export const LOG_GAIN = STRUCTURE_PERIODS.map((_, k) => LOG_FALL ** k / (logTotal * STRUCTURE_RMS));
+export const LOG_TOTAL = Math.sqrt(LOG_GAIN.reduce((s, g) => s + g * g, 0));
 export const SHIFT_GAIN = STRUCTURE_PERIODS.map((_, k) => SHIFT_FALL ** k / (shiftTotal * STRUCTURE_RMS));
 /** Spread of ln(column) this field adds to atomic and molecular gas. */
 export const LOG_SIGMA = { HI: .4, H2: .65 } as const;
@@ -65,14 +66,18 @@ export const STRUCTURE_LOCAL = .8;
  */
 export function structureAt(s: DiscStructure, r: number, phi: number, cell: number) {
   const angle = phi + s.twist * Math.log(r), x = r * Math.cos(angle), y = r * Math.sin(angle);
-  let shift = 0, log = 0;
+  let shift = 0, log = 0, kept = 0;
   for (const [k, period] of STRUCTURE_PERIODS.entries()) {
     const w = gamerResolve(.5 * cell * Math.hypot(1, STRUCTURE_TWIST) / period);
     if (!w) continue;
     const px = x / period + s.offset[0] + 17 * k, py = y / period + s.offset[1] + 29 * k;
-    log += w * LOG_GAIN[k]! * gamerNoise(px, py, k + .5);
+    // Patches wider than the orbit are only a gradient; the rest take their share of the spread.
+    const within = step(.4, 1, r / period) * LOG_GAIN[k]!;
+    kept += within * within;
+    log += w * within * gamerNoise(px, py, k + .5);
     shift += w * SHIFT_GAIN[k]! * gamerNoise(px, py, k + 16.5);
   }
+  log *= LOG_TOTAL / Math.sqrt(kept || 1);
   const d2 = r * r + MILKY_WAY.r0Kpc ** 2 - 2 * r * MILKY_WAY.r0Kpc * Math.cos(phi);
   const gate = 1 - s.sun * Math.exp(-.5 * d2 / STRUCTURE_LOCAL ** 2);
   return { shift: gate * shift, log: gate * log, gate };
