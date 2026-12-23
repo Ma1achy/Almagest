@@ -152,7 +152,7 @@ Every galaxy had the same stars. Young ones got a tenth of their light. After it
 | early, clumpy | 0.93 → 0.96 | dim grey haze → bright, lumpy, blue-white |
 | early, dusty | 1.08 → 1.08 | half blacked out → bright arms round a red heart |
 
-**Rounds** (`rounds/live_*`): clumps ran on into empty space (3); dots in dwarfs were blamed on noise and on clusters before the ionised regions were found (4, 5); that wrong diagnosis cost the spirals their knots (6), which were then put back. Drawing passes cost the same within the scatter of this machine. In the five kinds timed the same way, a view took between 1% less and 35% more time to settle, **30% more in the middle; why is not known**. Some of these runs shared the machine with tests. No real graphics card has run this.
+**Rounds** (`rounds/live_*`): clumps ran on into empty space (3); dots in dwarfs were blamed on noise and on clusters before the ionised regions were found (4, 5); that wrong diagnosis cost the spirals their knots (6), which were then put back. Drawing passes cost the same within the scatter of this machine. In the five kinds timed the same way, a view took between 1% less and 35% more time to settle, **25% more in the middle; why is not known**. Some of these runs shared the machine with tests. No real graphics card has run this.
 
 ## 10. Second pass: star formation by age, far galaxies, cost
 
