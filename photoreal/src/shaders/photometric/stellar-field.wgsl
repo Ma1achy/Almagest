@@ -117,9 +117,9 @@ fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec4f {
     let width = max(clips[stellar_sys].disc.z, .06);
     let u = min(254.999, r * 64.);
     let row = mix(clips[stellar_sys].arms[u32(u)].shock, clips[stellar_sys].arms[u32(u)+1u].shock, fract(u));
-    let old = mix(1., arm.x, .45) * mix(1., phi.x, .5);
+    let old = mix(1., arm.x, .7) * mix(1., phi.x, .6);
     let birth = ridge_at(p, 1u, 5. / width, .97).x;
-    let wake = ridge_at(p, 2u, 2.4 / width, .62).x;
+    let wake = ridge_at(p, 2u, 2.4 / width, .8).x;
     let giant = giants(p, voxel);
     return vec4f(exp(-r/rd)*old/(6.283185*rd*rd), row.y*birth*phi.x*mix(1., phi.y, .55)*giant.x, row.z*wake*phi.x*giant.y, 0.);
   }
