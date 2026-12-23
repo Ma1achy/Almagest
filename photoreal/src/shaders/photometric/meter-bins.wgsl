@@ -28,8 +28,7 @@ struct AutoExposureUniform {
   // A developed look: share of the black level kept, stretched level of
   // the frame's log mean (zero = no look), and the stretch's range.
   look: vec4f,
-  // Weights of the bands in the displayed surface brightness, and how many
-  // stops its levels may move in this frame (zero = any).
+  // xyz = weights of the bands in the displayed surface brightness.
   surface: vec4f,
 }
 

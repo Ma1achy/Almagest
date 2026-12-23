@@ -34,13 +34,18 @@ const ready = (page) => page.waitForFunction(() => {
 }, null, { timeout: 90000, polling: 250 }).catch(() => console.log('not ready'));
 // Runs in the page: copies each canvas texture as its frame is submitted.
 function recorder() {
-  const configure = GPUCanvasContext.prototype.configure, current = GPUCanvasContext.prototype.getCurrentTexture, submit = GPUQueue.prototype.submit;
+  const configure = GPUCanvasContext.prototype.configure, current = GPUCanvasContext.prototype.getCurrentTexture;
   let device, texture, on = false, every = 0, last = 0, t0 = 0, work = [];
   const rec = window.__recorder = { tag: 0, count: 0, idle: () => device.queue.onSubmittedWorkDone(),
     start(ms) { on = true; every = ms; last = -1e9; t0 = performance.now(); work = []; },
     async stop() { on = false; const all = await Promise.all(work); return { frames: all.map((f) => f.slice(0, 3)), pictures: all.map((f) => f[3]).filter(Boolean) }; } };
   GPUCanvasContext.prototype.configure = function (c) { device = c.device; return configure.call(this, { ...c, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }); };
-  GPUCanvasContext.prototype.getCurrentTexture = function () { return texture = current.call(this); };
+  // A frame is several submissions: copy once the page's own script has finished with it.
+  GPUCanvasContext.prototype.getCurrentTexture = function () {
+    const t = current.call(this);
+    if (t !== texture) { texture = t; queueMicrotask(() => { texture = undefined; copy(t); }); }
+    return t;
+  };
   async function read(buffer, w, h, row, keep, at) {
     await buffer.mapAsync(GPUMapMode.READ);
     const src = new Uint8Array(buffer.getMappedRange()); let sum = 0;
@@ -57,17 +62,15 @@ function recorder() {
     buffer.destroy();
     return [...at, sum / (3 * 255 * Math.ceil(w / 2) * Math.ceil(h / 2)), picture];
   }
-  GPUQueue.prototype.submit = function (commands) {
-    submit.call(this, commands);
-    if (!texture) return;
-    const t = texture; texture = undefined; rec.count++;
+  function copy(t) {
+    rec.count++;
     if (!on) return;
     if (t.format !== 'bgra8unorm') throw Error('recorder expects bgra8unorm, not ' + t.format);
     const row = Math.ceil(t.width / 64) * 256, now = performance.now() - t0;
     const buffer = device.createBuffer({ size: row * t.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     const enc = device.createCommandEncoder();
     enc.copyTextureToBuffer({ texture: t }, { buffer, bytesPerRow: row }, [t.width, t.height]);
-    submit.call(this, [enc.finish()]);
+    device.queue.submit([enc.finish()]);
     const keep = now - last >= every;
     if (keep) last = now;
     work.push(read(buffer, t.width, t.height, row, keep, [+now.toFixed(1), rec.tag]));
@@ -139,7 +142,7 @@ try {
       // the page skipped cannot read as black. CLIP.json holds [ms, path index, mean display level] per frame,
       // and beside it what reading the canvas from the page gave: [mean, whether that tick drew a frame].
       for (const shot of job.clip ?? []) {
-        const { frames, canvas, pictures } = await page.evaluate(async ([j, x]) => {
+        const { frames, canvas, pictures, idle } = await page.evaluate(async ([j, x]) => {
           const m = await import('/tests/motion-paths.ts'), g = await import('/src/graph/observe.ts'), s = window.__galaxySession, o = {};
           s.setInstrument({ obs: { look: undefined, ...window.__ideal } });
           if (x.look) { g.installLook(o, x.look); s.setInstrument({ obs: o }); }
@@ -162,14 +165,23 @@ try {
               return [c.getImageData(0, 0, 32, 20).data.reduce((t, v, k) => k % 4 < 3 ? t + v : t, 0) / 1920 / 255, drew];
             }));
           }
-          return { ...await rec.stop(), canvas: await Promise.all(canvas) };
+          const result = { ...await rec.stop(), canvas: await Promise.all(canvas) };
+          // The same page read on a tick that draws nothing, with the last frame still on screen.
+          for (let i = 0; i < 300 && s.isRefining !== false; i++) await raf();
+          for (let i = 0; i < 90; i++) await raf();
+          const before = rec.count; await raf();
+          const f = await createImageBitmap(element, { resizeWidth: 32, resizeHeight: 20 }), c = new OffscreenCanvas(32, 20).getContext('2d'); c.drawImage(f, 0, 0);
+          result.idle = [Math.max(...c.getImageData(0, 0, 32, 20).data.filter((_, k) => k % 4 < 3)), rec.count > before];
+          return result;
         }, [job, shot]);
         const name = join(out, `${job.id}-${shot.id}`);
         pictures.forEach((b, i) => writeFileSync(`${name}-${String(i).padStart(3, '0')}.jpg`, Buffer.from(b, 'base64')));
-        writeFileSync(name + '.json', JSON.stringify({ frames, canvas }));
+        writeFileSync(name + '.json', JSON.stringify({ frames, canvas, idle }));
         const black = canvas.filter((c) => c[0] === 0);
         console.log('CLIP', job.id, shot.id, frames.length, 'frames, darkest', Math.min(...frames.map((f) => f[2])).toFixed(4),
-          '| page reads', canvas.length, 'black', black.length, 'of them drawn', black.filter((c) => c[1]).length, '| not drawn but lit', canvas.filter((c) => c[0] > 0 && !c[1]).length);
+          '| page reads', canvas.length, 'black', black.length, 'of them drawn', black.filter((c) => c[1]).length, '| not drawn but lit', canvas.filter((c) => c[0] > 0 && !c[1]).length,
+          '| idle tick: page reads max level', idle[0], idle[1] ? 'drawn' : 'not drawn');
+        await page.screenshot({ path: name + '-idle.png' });
       }
       // GPU time of the display passes with the camera turning, one block per shot, repeated.
       for (let rep = 0; rep < (job.time ? 3 : 0); rep++) for (const shot of job.time) {
