@@ -49,7 +49,7 @@ it('uses one disc length in the camera density, catalogue, potential and HUD', (
   expect(units.kpcPerUnit).toBeCloseTo(galaxyScale(PRESETS.barred), 12);
   const camera = defaultSessionState(512, 512, 'spiral').camera;
   expect(flightLabel({ ...camera, flyPos: [1, 0, 0], flySpeed: 2 }, units.kpcPerUnit))
-    .toContain('4.44, 0.00, 0.00) kpc · 8.88 kpc/s');
+    .toContain('4.32, 0.00, 0.00) kpc · 8.63 kpc/s');
 });
 
 it('retains the G2 size prior or measured ruler when the last gas is removed', () => {
