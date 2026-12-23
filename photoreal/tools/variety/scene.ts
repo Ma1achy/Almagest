@@ -17,13 +17,13 @@ import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { VT_SHELL_BUILD_WGSL } from '../../src/photometric/volume/fill';
 import { VT_SHELL_ROWS, VT_SYSTEM_ROWS } from '../../src/photometric/volume/layout';
-import { shellJob, shellPasses, shellRows, shellWorkFloats } from '../../src/photometric/volume/remnant-gpu';
+import { shellFront, shellJob, shellPasses, shellRows, shellWorkFloats } from '../../src/photometric/volume/remnant-gpu';
 import type { Shell } from '../../src/photometric/volume/remnants';
 import { discMean } from '../../src/photometric/volume/hii-clusters';
 import { nebularGroupRatio } from '../../src/photometric/spectra';
 import { VtTree } from '../../src/photometric/volume/tree';
 
-const want = { class: 'remnants', from: 0, count: 100, n: 256, ...JSON.parse(process.argv[2] ?? '{}') } as { class: string; from: number; count: number; n: number; only?: number[]; view?: number; alone?: boolean };
+const want = { class: 'remnants', from: 0, count: 100, n: 256, ...JSON.parse(process.argv[2] ?? '{}') } as { class: string; from: number; count: number; n: number; only?: number[]; view?: number; alone?: boolean; fronts?: boolean };
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
 const ctx = generateProceduralSplats(findScenario('milky_way')!.params).structureCtx, kpc = ctx.gas!.kpcPerUnit, pc = 1000 * kpc;
 const mix = (h: number) => { h = Math.imul(h ^ h >>> 16, 0x7feb352d); h = Math.imul(h ^ h >>> 15, 0x846ca68b); return (h ^ h >>> 16) >>> 0; };
@@ -49,11 +49,11 @@ const jobs = picked.filter(i => i < ids.length).map(index => {
   const u = (k: number) => mix(seed + 977 * (k + 1) + 7919 * (want.view ?? 0)) / 2 ** 32, z = 2 * u(0) - 1, a = 2 * Math.PI * u(1), q = Math.sqrt(1 - z * z);
   const all = [...own, ...near], biggest = Math.max(...own.map(s => s.radiusPc));
   const view = [q * Math.cos(a), q * Math.sin(a), z], roll = 2 * Math.PI * u(2);
-  return { index, id: ids[index], view, roll, centre: c, own: own.length, facts: { ...main, dust: inFront(c, view, roll, 1.6 * biggest), neighbours: near.length, kinds: own.map(s => s.kind) },
+  return { index, id: ids[index], view, roll, centre: c, own: own.length, facts: { ...main, dust: inFront(c, view, roll, 1.6 * biggest), neighbours: near.length, kinds: own.map(s => s.kind), shells: own },
     shells: all.map(s => {
       // Small shells (a pulsar's bow) get small maps.
       const n = s.radiusPc < 0.3 * biggest ? Math.min(256, want.n) : want.n, rows = shellRows(s), light = [s.ha, s.o3 * (1 + 1 / 2.98), s.low]; rows.set([1, 1, 0, 1], 8);
-      return { kind: s.kind, n, centre: s.centre, radiusPc: s.radiusPc, light, synchrotron: s.synchrotron, rows: Array.from(rows), work: shellWorkFloats(n), passes: shellPasses(s.kind, n),
+      return { kind: s.kind, n, centre: s.centre, radiusPc: s.radiusPc, light, synchrotron: s.synchrotron, rows: Array.from(rows), work: shellWorkFloats(n), front_m: shellFront(n), passes: shellPasses(s.kind, n),
         job: Array.from(new Uint32Array(shellJob(s, pc, 0, n))), mapSlope: s.kind === 2 || s.kind === 3 ? 0 : s.slope };
     }) };
 });
@@ -61,5 +61,5 @@ const tables = new Float32Array(4 * (12 + VT_SYSTEM_ROWS + VT_SHELL_ROWS));
 tables.set(dustFieldUniform(sceneDust(ctx)), 4 * 12); tables.set([0, 1, kpc, 1], 4 * (12 + 12)); tables.set([1e-3, 5, 64, 0.1], 4 * (12 + 13));
 const tree = new VtTree();
 tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0], aabbLo: [-4, -4, -1], aabbHi: [4, 4, 1], rootLevel: -2, maxLevel: 4, kpcPerUnit: kpc, tableRow: 12, lightRow: 12 } as never);
-process.stdout.write(JSON.stringify({ code: [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc].map(strip).join('\n') + marchSrc + probeSrc, build: VT_SHELL_BUILD_WGSL, jobs, pcPerUnit: pc,
+process.stdout.write(JSON.stringify({ fronts: want.fronts ?? false, code: [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc].map(strip).join('\n') + marchSrc + probeSrc, build: VT_SHELL_BUILD_WGSL, jobs, pcPerUnit: pc,
   tables: Array.from(tables), shellRow: 12 + VT_SYSTEM_ROWS, systems: Array.from(new Uint32Array(tree.systemBuffer().buffer)), lut: Array.from(gamerLut(GAMER_DEFAULTS)), stir: Array.from(stirTile(1.33)), stirN: STIR_N }));

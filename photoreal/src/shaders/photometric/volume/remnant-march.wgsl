@@ -20,6 +20,7 @@ const RM_CLOSE: u32 = 5u;
 // Within this share of the radius from the front the map is read smoothly and with its fine wrinkles.
 const RM_NEAR: f32 = 0.03;
 const RM_MIN_PX: f32 = 3.0;
+const RM_GRAIN: f32 = 0.45;
 // A box pixel's variance, with the pixel filter's.
 const RM_PIXEL: f32 = 0.16;
 
@@ -77,15 +78,19 @@ fn rm_knot(row: u32, p: vec3f, px: f32) -> RmKnot {
   let far = 1.0 - smoothstep(0.1, 0.35, px / (top * R));
   let amp = 1.7 * cell.w * top * R;
   var w = vec2f(0.0);
+  // Clumps finer than the map: the light is shared out unevenly, its mean kept.
+  var grain = 1.0;
   if (far > 0.0) {
     let field = vt_tables[row + 3u];
     let q = (d + field.xyz * (dot(d, field.xyz) * (field.w - 1.0))) / (3.0 * top) + vt_tables[row + 4u].xyz;
-    w = far * amp * textureSampleLevel(t_stir, s_vt, (fract(q) * 64.0 + 0.5) / 65.0, 0.0).xy;
+    let stir = textureSampleLevel(t_stir, s_vt, (fract(q) * 64.0 + 0.5) / 65.0, 0.0);
+    w = far * amp * stir.xy;
+    grain = max(1.0 + RM_GRAIN * far * stir.w, 0.05);
   }
   let lost = 0.35 * amp * (1.0 - far);
   // Folds between the map's first level and the one read here: rms 1.25 of slope x texel [M].
   let gone = R * texel * (exp2(lod) - 1.0) * (1.25 * cell.w + 0.1);
-  return RmKnot(r - R - w.x, r, m.zwy, gone * gone + lost * lost, 0.002 * R + 0.5 * w.y);
+  return RmKnot(r - R - w.x, r, m.zwy * grain, gone * gone + lost * lost, 0.002 * R + 0.5 * w.y);
 }
 // Mean of a unit Gaussian layer of width d over a piece on which the distance runs straight from a to b.
 fn rm_layer(a: f32, b: f32, d: f32) -> f32 {

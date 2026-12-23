@@ -97,8 +97,8 @@ def narrow(a, av):
     t = np.array([level(b[..., c]) for c in range(3)]); t = np.maximum(t, t.max() / 4)
     return b / t @ TINT
 def level(y):
-    """The level a fifth of the lit light lies above."""
-    s = np.sort(gaussian_filter(y, y.shape[0] / 700).ravel())[::-1]; c = np.cumsum(s)
+    """The level a fifth of the lit light lies above, seen a little out of focus so that one bright knot does not set it."""
+    s = np.sort(gaussian_filter(y, y.shape[0] / 200).ravel())[::-1]; c = np.cumsum(s)
     return max(s[min(len(s) - 1, np.searchsorted(c, .2 * c[-1]))], 1e-300)
 def develop(a, seed, stops=0, field=True, star=None, meta={}, palette='true', dust=True):
     n = a.shape[0]; av = dust_map(meta, n) if dust else 0.

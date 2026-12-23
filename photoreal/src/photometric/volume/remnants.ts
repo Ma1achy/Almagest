@@ -191,7 +191,10 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
       const bowO3 = 1.2 * L(33) ** 2, lowOver = 0.35 + 2.1 * L(34) ** 1.6;
       if (L(13) < 0.08) {
         // A runaway: its wind meets the gas head-on, a bow instead of a bubble. Stand-off 0.2-1.5 pc.
-        shells.push({ ...b, id: `w${key}`, kind: ShellKind.BOW, axis: way, radiusPc: 2.2 * 0.2 * 7.5 ** L(6), ageKyr: 100, speed: 60, n, ha: 0.1 * ha, o3: 0.1 * bowO3 * ha, low: 0.1 * (0.25 + 0.3 * L(34)) * ha, cover: 1, soft: 0.3, slope: 0.05 });
+        const bow = { ...b, kind: ShellKind.BOW, axis: way, ageKyr: 100, speed: 60, n, soft: 0.3, slope: 0.03 }, r = 2.2 * 0.2 * 7.5 ** L(6), ahead = 0.15 + 0.35 * L(35);
+        e.slope = { dir: unit(seed, key, 36), perPc: logn(key, 16, 0.25, 0.7) / r };
+        shells.push({ ...bow, id: `w${key}`, radiusPc: r, ha: 0.1 * (1 - ahead) * ha, o3: 0.05 * bowO3 * ha, low: 0.1 * (0.25 + 0.3 * L(34)) * ha, cover: 1 },
+          { ...bow, id: `o${key}`, radiusPc: r * (1.08 + 0.2 * L(37)), ha: 0.1 * ahead * ha, o3: 0.05 * bowO3 * ha, low: 0, cover: 0 });
         out.windBubbles++; continue;
       }
       const R = Math.min(12, Math.max(1.5, logn(key, 6, 5.5, 0.4)));

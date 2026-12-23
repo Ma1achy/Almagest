@@ -77,7 +77,9 @@ struct Nebula {
   double warp, clump, threads, stretch, freq, fold;   // turbulence: displacement, log-density scatter, thread contrast, radial stretching, first frequency
   double lump;                                   // largest-scale density differences
   V ism; double ismPush;                         // direction of motion through the gas around, and how strongly it is felt
-  double q, qHe, uLow, nitrogen, dust;           // photons over what the gas can use; those above 54 eV; where low ions take over
+  double q, qHe, uLow, nitrogen, dust;           // photons over what the gas can use; share above 54.4 eV; where low ions take over
+  double starK, qHe1, hot;                       // star's temperature (kK); share of its photons above 24.6 eV; [O III] over its strength at 11500 K
+  double rays, edge, slope;                      // fine radial shadows beyond the rim; raggedness of the shells' ends; how the body thins outward
   double halo, ringAmp, ringStep, ringPhase, haloR;
   V lop;                                         // one-sided wind: ln density toward this side, which also stays closer in
   double torus, torusR, torusW; V torusAxis;     // ring of gas a partner threw off: peak density, radius, opening (cosine)
@@ -88,6 +90,11 @@ struct Nebula {
 static V randDir(uint32_t s, uint32_t k) { double z = 2 * rnd(s, k) - 1, f = 2 * M_PI * rnd(s, k + 1), r = std::sqrt(max(0.0, 1 - z * z)); return {r * std::cos(f), r * std::sin(f), z}; }
 static V rotate(V p, V k, double t) { double c = std::cos(t), s = std::sin(t); return p * c + cross(k, p) * s + k * (dot(k, p) * (1 - c)); }
 
+// Share of a black body's hydrogen-ionising photons that lie above E eV.
+static double photonsAbove(double E, double kK) {
+  auto n = [&](double from) { double t = 0; for (int i = 0; i < 400; i++) { double a = from + (i + .5) * .06; t += a * a / (std::exp(a) - 1) * .06; } return t; };
+  double kT = kK * 0.08617; return n(E / kT) / n(13.6 / kT);
+}
 static double p8(double x) { x *= x; x *= x; return x * x; }
 static double surface(const Shell& s, V n) {
   double c = dot(n, s.axis);
@@ -102,11 +109,12 @@ static double surface(const Shell& s, V n) {
   }
   return s.scale * std::pow(sum, 0.125);
 }
-static double shellGas(const Shell& s, double x, double soft, double uneven) {
+static double shellGas(const Shell& s, double x, double soft, double uneven, double ragged, double slope) {
+  if (x > 1) x = 1 + (x - 1) * ragged;
   // x = r / surface. Rim on the inner edge, a flatter body behind it that ends in a slightly raised front.
-  double in = sstep(1 - soft, 1 + soft, x), out = 1 - sstep(s.thick * (1 - 1.5 * soft), s.thick * (1 + 1.5 * soft), x);
+  double in = sstep(1 - soft, 1 + soft, x), end = 0.03 + 0.10 * slope + soft, out = 1 - sstep(s.thick * (1 - 1.6 * end), s.thick * (1 + end), x);
   double t = clamp01((x - 1) / max(s.thick - 1, 1e-6));
-  return in * out * (s.rim * uneven * std::exp(-max(x - 1, 0.0) / s.rimH) + s.body * (0.75 + 0.5 * t * t)) + s.fill * (1 - in);
+  return in * out * (s.rim * uneven * std::exp(-max(x - 1, 0.0) / s.rimH) + s.body * ((1 - slope) * (0.75 + 0.5 * t * t) + slope * 1.5 * std::pow(1 - 0.85 * t, 1.5))) + s.fill * (1 - in);
 }
 // The slow wind beyond the shells, with its rings; densest round the waist. wig: how far a ring wanders, eddy: its clumps.
 static double wind(const Nebula& N, V d, double rr, double outer, double wig, double eddy) {
@@ -123,15 +131,18 @@ static double gas(const Nebula& N, V n, double r) {
   double m = dot(unit(p), N.ism);
   V d = unit(p); double side = dot(d, N.lop), rr = len(p) * (1 + N.ismPush * m * std::fabs(m) * 0.5) * std::exp(0.35 * side);
   double rho = 0, outer = 0, uneven = std::exp(min(0.7, 2.6 * fbm(d * 1.9, N.seed ^ 17, 2)));
+  double ragged = std::exp(N.edge * (1.5 * fbm(d * 3.1, N.seed ^ 18, 4, 0.6)));
   for (auto& s : N.shells) {
     V e = s.twist == 0 ? d : rotate(d, unit(cross(s.axis, V{0.36, 0.48, 0.8})), -s.twist * (rr / s.scale - 1));
     double R = surface(s, e), x = rr / R;
     double waist = std::pow(s.scale / R, s.lean);
-    rho += waist * shellGas(s, x, 0.012 + 0.12 * s.rimH, uneven);
+    rho += waist * shellGas(s, x, 0.012 + 0.12 * s.rimH, uneven, ragged, N.slope);
     outer = max(outer, R * s.thick);
   }
-  if (N.torus > 0) { double c = dot(d, N.torusAxis) / N.torusW, x = (rr / N.torusR - 1) / 0.17; rho += N.torus * std::exp(-c * c - x * x); }
+  if (N.torus > 0) { double c = dot(d, N.torusAxis) / N.torusW, x = (rr / N.torusR - 1) / 0.17; rho += N.torus * std::exp(-c * c) * (x < 0 ? std::exp(-x * x) : std::pow(rr / N.torusR, -2.5)); }
   rho *= std::exp(side);
+  // Gas behind the rim keeps the rim's lumps as rays: it streamed out, or was lit, along straight lines from the star.
+  if (N.rays > 0) { double y = sstep(1.0, 1.35, rr / max(outer / N.shells.back().thick, 1e-6)); if (y > 0) rho *= std::exp(N.rays * y * (2.4 * fbm(d * 13, N.seed ^ 19, 4, 0.75) - 0.1)); }
   // Clumps and threads, drawn out along the radius by the wind that made them.
   if (rho < 1e-5 && rr > outer) return wind(N, d, rr, outer, 0.25 * w.x, std::exp(1.2 * N.clump * w.y));
   // d r^e has e times fewer eddies along the radius than across it.
@@ -196,20 +207,25 @@ static Nebula draw(uint32_t seed) {
   N.lop = randDir(S, 170) * (0.26 * std::exp(0.8 * max(-2.0, min(2.0, gaussr(S, 172)))));
   // One nebula in five has a close pair inside; most strong waists and some others keep the ring they threw off.
   N.torus = u(173) < (N.kind == "bipolar" ? 0.45 : N.kind == "multipolar" ? 0.3 : 0.12) ? lin(174, 1.5, 5) : 0; N.torusR = (N.kind == "bipolar" ? m.core : 1) * lin(175, 0.45, 0.95); N.torusW = lin(176, 0.1, 0.3); N.torusAxis = unit(axis + randDir(S, 177) * 0.15);
-  N.q = std::pow(10, lin(90, -0.35, 0.5)); N.qHe = std::pow(10, lin(91, -1.5, -0.25)); N.uLow = std::pow(10, lin(92, -0.9, 0.15));
-  N.nitrogen = N.kind == "bipolar" ? lin(93, 1.2, 3.5) : lin(93, 0.6, 1.6); N.dust = N.kind == "bipolar" ? lin(94, 0.8, 3) : lin(94, 0.1, 0.8);
+  N.q = std::pow(10, lin(90, -0.45, 0.45));
+  // The star heats from 30 kK as its nebula grows, the heavier the faster, to 90-220 kK, and cools a little as it fades [A: tracks of Miller Bertolami 2016 in outline].
+  { double top = 90 * std::pow(10, 0.38 * std::pow(u(91), 1.6)), rise = lin(178, 0.05, 0.40), x = N.radiusPc / rise; N.starK = (28 + (top - 28) * sstep(0, 1, x)) * (1 - 0.2 * clamp01((N.radiusPc - 0.5) / 0.4)); }
+  N.qHe1 = photonsAbove(24.6, N.starK); N.qHe = photonsAbove(54.4, N.starK);
+  { double te = min(13800.0, 7500 + 35 * N.starK); N.hot = std::exp(-28800 * (1 / te - 1 / 11500.0)); }
+  N.rays = u(179) < 0.55 ? lin(180, 0.15, 0.8) : 0; N.edge = lin(181, 0.05, 0.4); N.slope = 0.85 * u(182) * u(182); N.uLow = std::pow(10, lin(92, -1.25, -0.05));
+  N.nitrogen = N.kind == "bipolar" ? lin(93, 1.2, 3.5) : lin(93, 0.6, 1.6); N.dust = N.kind == "bipolar" ? lin(94, 1.2, 5) : lin(94, 0.1, 1.0);
   N.halo = 0.035 * std::pow(10, lin(95, -0.4, 0.4)); N.ringAmp = u(96) < 0.35 ? lin(97, 0.5, 1.4) : 0; N.ringStep = lin(98, 0.12, 0.25); N.ringPhase = u(99);
   double top = 0, reach = 0; // reach: with the tail that the gas streaming past draws out
   for (int i = 0; i < 4000; i++) { V d = randDir(S, 20000 + 2 * i); double m = dot(d, N.ism), k = (1 + N.ismPush * m * std::fabs(m) * 0.5) * std::exp(0.35 * dot(d, N.lop)); for (auto& s : N.shells) { double r = surface(s, d) * s.thick; top = max(top, r); reach = max(reach, r / k); } }
   N.haloR = top * lin(100, 1.8, 3.2);
   // Dense globules with tails: only once the front has had time to break up.
-  int count = int(old * std::pow(10, lin(101, 2.2, 3.9)));
-  double flat = lin(102, 0.5, 4);
+  int count = int((0.12 + old) * std::pow(10, lin(101, 2.0, 4.1)));
+  double flat = lin(102, 0.5, 4), knotSize = 0.0026 * std::pow(10, 0.45 * u(103)), knotTail = 0.04 * std::pow(10, 0.7 * u(104));
   for (int i = 0; i < count; i++) {
     V d = randDir(S, 30000 + 8 * i); double cz = dot(d, axis);
     if (rnd(S, 30002 + 8 * i) > std::exp(-flat * cz * cz) * sstep(-0.25, 0.35, fbm(d * 2.2, S ^ 61, 3))) continue;
-    double x = 0.9 + 0.5 * std::pow(rnd(S, 30003 + 8 * i), 1.5);
-    N.knots.push_back({d, surface(m, d) * x, 0.0035 * std::pow(10, 0.5 * rnd(S, 30004 + 8 * i) * rnd(S, 30007 + 8 * i)), 5 + 12 * rnd(S, 30005 + 8 * i), 0.1 + 0.4 * rnd(S, 30006 + 8 * i)});
+    double x = 0.88 + 0.75 * std::pow(rnd(S, 30003 + 8 * i), 1.6);
+    N.knots.push_back({d, surface(m, d) * x, knotSize * std::pow(10, 0.55 * rnd(S, 30004 + 8 * i) * rnd(S, 30007 + 8 * i)), 0.3 + 1.4 * rnd(S, 30005 + 8 * i) * rnd(S, 30005 + 8 * i), knotTail * (0.4 + 1.2 * rnd(S, 30006 + 8 * i))});
   }
   N.jetLight = 0;
   if (u(110) < 0.33) { // ansae: paired low-ion knots, sometimes joined to the shell by a thin jet
@@ -221,7 +237,7 @@ static Nebula draw(uint32_t seed) {
       N.ansae.push_back({d, r, lin(130 + 2 * i + (sg > 0), 0.035, 0.07), lin(140, 1.6, 4), 0});
     }
   }
-  N.star = lin(150, 0.6, 1.4);
+  N.star = lin(150, 0.6, 1.4) * std::pow(10, -0.9 * old);
   V z = randDir(S, 151); N.view = z; N.up = unit(cross(z, std::fabs(z.z) < 0.9 ? V{0, 0, 1} : V{1, 0, 0}));
   N.up = rotate(N.up, z, 2 * M_PI * u(153));
   N.rOut = 1.08 * reach; for (auto& a : N.ansae) N.rOut = max(N.rOut, (a.r + 3 * a.size) * 1.03);
@@ -241,16 +257,16 @@ struct Grid {
 };
 struct Lines { double he, o3, hb, n2, s2, dust, use, useHe; };
 // Light of gas of density rho at r, with shares s and sHe of the star's photons left.
-static Lines shine(const Nebula& N, double rho, double r, double s, double sHe, double unitU) {
+static Lines shine(const Nebula& N, double rho, double r, double s, double sHe, double sHe1, double unitU) {
   double U = s * unitU / (max(rho, 1e-6) * r * r);
-  double ion = U / (U + 0.012 * N.uLow), low = 1 / (1 + std::pow(U / (0.25 * N.uLow), 1.3)), he = sHe / (sHe + 0.05);
+  double ion = U / (U + 0.012 * N.uLow), helium = sHe1 / (sHe1 + 0.05), low = 1 - helium / (1 + std::pow(U / (0.25 * N.uLow), -1.8)), he = sHe / (sHe + 0.05);
   double em = rho * rho * ion;
-  Lines L; L.he = em * he * 0.9; L.hb = em; L.o3 = em * 13 * (1 - low) * (1 - 0.62 * he); L.n2 = em * 5.5 * N.nitrogen * low * ion; L.s2 = em * 1.6 * low * low * ion;
+  Lines L; L.he = em * he * 0.9; L.hb = em; L.o3 = em * 13 * N.hot * (1 - low) * (1 - 0.62 * he); L.n2 = em * 5.5 * std::pow(N.hot, 0.75) * N.nitrogen * low * ion; L.s2 = em * 1.6 * low * low * ion;
   L.dust = N.dust * rho * (0.06 + 0.94 * (1 - ion)); return L;
 }
 static Grid fill(const Nebula& N, int n, int m) {
-  Grid G; G.n = n; G.m = m; G.R = N.rOut; G.a.assign((size_t)n * n * m * CH, 0); G.end.assign((size_t)n * n * 2, 0);
-  vector<float> rho((size_t)n * n * m), S((size_t)n * n * m), H((size_t)n * n * m);
+  Grid G; G.n = n; G.m = m; G.R = N.rOut; G.a.assign((size_t)n * n * m * CH, 0); G.end.assign((size_t)n * n * 3, 0);
+  vector<float> rho((size_t)n * n * m), S((size_t)n * n * m), H((size_t)n * n * m), H1((size_t)n * n * m);
   auto rad = [&](double k) { return N.rOut * std::pow(k / m, POW); };
   #pragma omp parallel for schedule(dynamic, 4)
   for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { V d = octDir((i + .5) / n, (j + .5) / n); float* o = &rho[((size_t)j * n + i) * m]; for (int k = 0; k < m; k++) o[k] = gas(N, d, rad(k + .5)); }
@@ -270,7 +286,8 @@ static Grid fill(const Nebula& N, int n, int m) {
       }
     }
   };
-  for (auto& K : N.knots) stamp(K, false);
+  // Globules on the grid only shade what lies behind them; what shows of them is drawn at the picture's own scale (main).
+  for (auto& K : N.knots) if (K.size * n > 2.5) stamp(Knot{K.dir, K.r, K.size, 3 * K.peak, 0.02}, false);
   for (auto& K : N.ansae) stamp(K, true);
   if (N.jetLight > 0 && N.ansae.size() > 1) {
     #pragma omp parallel for schedule(dynamic, 8)
@@ -283,10 +300,10 @@ static Grid fill(const Nebula& N, int n, int m) {
   #pragma omp parallel for reduction(+ : need, wsum)
   for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { V o{2 * (i + .5) / n - 1, 2 * (j + .5) / n - 1, 0}; double z = 1 - std::fabs(o.x) - std::fabs(o.y); double fx = o.x, fy = o.y; if (z < 0) { fx = 1 - std::fabs(o.y); fy = 1 - std::fabs(o.x); }
     double w = std::pow(fx * fx + fy * fy + z * z, -1.5), t = 0; float* p = &rho[((size_t)j * n + i) * m]; for (int k = 0; k < m; k++) { double r = rad(k + .5); t += (double)min(p[k], 4.0f) * min(p[k], 4.0f) * r * r * (rad(k + 1) - rad(k)); } need += w * t; wsum += w; }
-  need /= wsum; double Q = need * N.q, QH = need * N.q * N.qHe;
+  need /= wsum; double Q = need * N.q, QH = need * N.q * N.qHe, Q1 = need * N.q * N.qHe1;
   #pragma omp parallel for schedule(dynamic, 8)
-  for (int c = 0; c < n * n; c++) { double s = Q, h = QH; float* p = &rho[(size_t)c * m]; for (int k = 0; k < m; k++) { double r = rad(k + .5), use = (double)p[k] * p[k] * r * r * (rad(k + 1) - rad(k)); double s1 = s * std::exp(-use / max(s, 1e-9 * Q)), h1 = h * std::exp(-use / max(h, 1e-9 * Q));
-      S[(size_t)c * m + k] = .5 * (s + s1) / Q; H[(size_t)c * m + k] = .5 * (h + h1) / QH; s = s1; h = h1; } G.end[2 * c] = s / Q; G.end[2 * c + 1] = h / QH; }
+  for (int c = 0; c < n * n; c++) { double s = Q, h = QH, g = Q1; float* p = &rho[(size_t)c * m]; for (int k = 0; k < m; k++) { double r = rad(k + .5), use = (double)p[k] * p[k] * r * r * (rad(k + 1) - rad(k)); double s1 = s * std::exp(-use / max(s, 1e-9 * Q)), h1 = h * std::exp(-0.55 * use / max(h, 1e-9 * Q)), g1 = g * std::exp(-0.12 * use / max(g, 1e-9 * Q)); H1[(size_t)c * m + k] = .5 * (g + g1) / Q1; g = g1;
+      S[(size_t)c * m + k] = .5 * (s + s1) / Q; H[(size_t)c * m + k] = .5 * (h + h1) / QH; s = s1; h = h1; } G.end[3 * c] = s / Q; G.end[3 * c + 1] = h / QH; G.end[3 * c + 2] = g / Q1; }
   // Light from the glowing gas itself reaches into shadows: a share of the mean over neighbouring directions.
   int bl = max(1, n / 48);
   vector<float> B(S.size()), T(S.size());
@@ -296,10 +313,11 @@ static Grid fill(const Nebula& N, int n, int m) {
   for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) for (int k = 0; k < m; k++) { float t = 0; for (int d = -bl; d <= bl; d += max(1, bl / 4)) t += T[G.wrap(i, j + d) * m + k]; B[((size_t)j * n + i) * m + k] = t / (2 * (bl / max(1, bl / 4)) + 1); }
   #pragma omp parallel for
   for (int c = 0; c < n * n; c++) for (int k = 0; k < m; k++) { size_t q = (size_t)c * m + k; double r = rad(k + .5); double s = 0.88 * S[q] + 0.12 * B[q];
-    Lines L = shine(N, rho[q], r, s, H[q], N.q); float* o = &G.a[CH * q]; o[0] = L.he; o[1] = L.o3; o[2] = L.hb; o[3] = L.n2; o[4] = L.s2; o[5] = L.dust; }
+    Lines L = shine(N, rho[q], r, s, H[q], H1[q], N.q); float* o = &G.a[CH * q]; o[0] = L.he; o[1] = L.o3; o[2] = L.hb; o[3] = L.n2; o[4] = L.s2; o[5] = L.dust; }
   return G;
 }
 
+static const int SL = 24;   // depths at which dust in front of a globule is known
 int main(int c, char** v) {
   if (c == 3 && !strcmp(v[1], "probe")) { // densities at fixed places, for the twin's test
     Nebula N = draw(strtoul(v[2], 0, 10)); printf("[%s, %.9g, %.9g", v[2], N.radiusPc, N.rOut);
@@ -314,11 +332,11 @@ int main(int c, char** v) {
   for (int i = 0; i < 4000; i++) { V d = randDir(5, 2 * i); for (auto& s : N.shells) if (s.body > 0.09 || s.rim > 0) { V p = d * (surface(s, d) * s.thick); ext = max(ext, max(std::fabs(dot(p, x)), std::fabs(dot(p, y)))); } }
   for (auto& a : N.ansae) { V p = a.dir * a.r; ext = max(ext, max(std::fabs(dot(p, x)), std::fabs(dot(p, y)))); }
   double half = 1.16 * ext * (1 + 0.55 * N.ismPush), px = 2 * half / size;
-  vector<float> img((size_t)size * size * 5);
+  vector<float> img((size_t)size * size * 5), slab((size_t)size * size * SL);
   #pragma omp parallel for schedule(dynamic, 8)
   for (int j = 0; j < size; j++) { vector<float> f(CH); for (int i = 0; i < size; i++) {
     double X = -half + (i + .5) * px, Y = half - (j + .5) * px, b2 = X * X + Y * Y; double sum[5] = {0}, tau = 0;
-    double Z = std::sqrt(max(0.0, N.haloR * N.haloR - b2)), zg = std::sqrt(max(0.0, G.R * G.R - b2)); double t = -Z; double jit = (hash3(i, j, 3, seed) >> 8) / 16777216.0; bool first = true;
+    double Z = std::sqrt(max(0.0, N.haloR * N.haloR - b2)), zg = std::sqrt(max(0.0, G.R * G.R - b2)); double t = -Z; int done = 0; double jit = (hash3(i, j, 3, seed) >> 8) / 16777216.0; bool first = true;
     if (Z > 0) while (t < Z) {
       bool in = std::fabs(t) < zg; double dt = in ? 0.0055 * G.R : 0.025 * G.R; if (!in && t < -zg) dt = min(dt, -zg - t + 1e-6);
       if (first) { dt *= jit; first = false; if (dt <= 0) dt = 1e-4; }
@@ -328,17 +346,38 @@ int main(int c, char** v) {
         double fk = std::pow(r / G.R, 1 / POW) * m - .5; int k0 = (int)std::floor(fk); fk -= k0; int ka = max(0, min(m - 1, k0)), kb = max(0, min(m - 1, k0 + 1));
         for (int q = 0; q < 4; q++) { double w = ((q & 1) ? fx : 1 - fx) * ((q >> 1) ? fy : 1 - fy); const float* o = &G.a[CH * m * G.wrap(i0 + (q & 1), j0 + (q >> 1))]; for (int h = 0; h < CH; h++) e[h] += w * ((1 - fk) * o[CH * ka + h] + fk * o[CH * kb + h]); }
       } else {
-        double s = 0, h = 0; for (int q = 0; q < 4; q++) { double w = ((q & 1) ? fx : 1 - fx) * ((q >> 1) ? fy : 1 - fy); size_t o = G.wrap(i0 + (q & 1), j0 + (q >> 1)); s += w * G.end[2 * o]; h += w * G.end[2 * o + 1]; }
+        double s = 0, h = 0, g = 0; for (int q = 0; q < 4; q++) { double w = ((q & 1) ? fx : 1 - fx) * ((q >> 1) ? fy : 1 - fy); size_t o = G.wrap(i0 + (q & 1), j0 + (q >> 1)); s += w * G.end[3 * o]; h += w * G.end[3 * o + 1]; g += w * G.end[3 * o + 2]; }
         double e0 = noise(d * 3 + V{r, 0, 0}, N.seed ^ 51), m1 = 1 + .5 * N.ismPush * dot(d, N.ism);
-        Lines L = shine(N, wind(N, d, r * m1, 0.5 * G.R, 0.3 * e0, std::exp(0.8 * e0)), r, .9 * s + .02, h, N.q); e[0] = L.he; e[1] = L.o3; e[2] = L.hb; e[3] = L.n2; e[4] = L.s2; e[5] = L.dust;
+        Lines L = shine(N, wind(N, d, r * m1, 0.5 * G.R, 0.3 * e0, std::exp(0.8 * e0)), r, .9 * s + .02, h, g, N.q); e[0] = L.he; e[1] = L.o3; e[2] = L.hb; e[3] = L.n2; e[4] = L.s2; e[5] = L.dust;
       }
       double a = std::exp(-tau), dk = e[5] * dt; for (int h = 0; h < 5; h++) sum[h] += e[h] * dt * a * (dk > 1e-6 ? (1 - std::exp(-dk)) / dk : 1); tau += dk; t += dt;
+      if (t < zg) { int q = min(SL - 1, max(0, int((t / G.R + 1) * .5 * SL))); for (; done < q; done++) slab[((size_t)j * size + i) * SL + done] = tau; }
     }
+    for (; done < SL; done++) slab[((size_t)j * size + i) * SL + done] = tau;
     for (int h = 0; h < 5; h++) img[((size_t)j * size + i) * 5 + h] = sum[h];
   } }
+  // Globules: a dense neutral ball with a bright skin of ionised gas on the star's side, and a tail in its shadow lit from its
+  // edges. The ball hides what lies behind it. Skins shine in H-alpha and [N II], thinly in [O III].
+  double skin = 0; { vector<float> y(size * size); for (int i = 0; i < size * size; i++) y[i] = img[(size_t)5 * i + 2]; auto mid = y.begin() + y.size() * 9 / 10; std::nth_element(y.begin(), mid, y.end()); skin = *mid; }
+  for (auto& K : N.knots) {
+    V P = K.dir * K.r; double X = dot(P, x), Y = dot(P, y), Zp = dot(P, z), rp = std::sqrt(X * X + Y * Y), sn = rp / K.r, cs = -Zp / K.r;  // cs > 0: the lit side is turned away from us
+    double ux = X / max(rp, 1e-9), uy = Y / max(rp, 1e-9), s0 = max(K.size, 0.55 * px), keep = (K.size / s0) * (K.size / s0), tail = K.tail * sn, R = 3 * s0 + tail;
+    int i0 = max(0, int((X + half - R) / px)), i1 = min(size - 1, int((X + half + R) / px)), j0 = max(0, int((half - Y - R) / px)), j1 = min(size - 1, int((half - Y + R) / px));
+    int ci = min(size - 1, max(0, int((X + half) / px))), cj = min(size - 1, max(0, int((half - Y) / px))), q = min(SL - 1, max(0, int((Zp / G.R + 1) * .5 * SL)));
+    double front = std::exp(-slab[((size_t)cj * size + ci) * SL + q]), behind = clamp01(.5 - .5 * Zp / 1.2), lit = K.peak * skin * std::pow(max(K.r, 0.3), -1.0) * front * keep;
+    for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) {
+      double a = -half + (i + .5) * px - X, b = half - (j + .5) * px - Y, al = (a * ux + b * uy) / s0, ac = std::fabs(a * uy - b * ux) / s0, rr = std::sqrt(al * al + ac * ac);
+      double cap = std::exp(-0.5 * (rr - 1) * (rr - 1) / 0.12) * (0.12 + 0.88 * clamp01(0.5 - 0.62 * sn * al / max(rr, .3))) + 0.35 * max(0.0, -cs) * std::exp(-0.5 * rr * rr);
+      double t = al * s0 / max(tail, 1e-9), wide = 1 + 0.5 * clamp01(t), body = al > 0 && t < 1 ? std::pow(1 - t, 1.3) * (1 - std::exp(-al)) : 0, edge = body * 0.22 * std::exp(-0.5 * std::pow((ac - 0.9 * wide) / 0.35, 2));
+      double hide = keep * (0.8 * std::exp(-0.5 * std::pow(rr / 0.85, 4)) + 0.25 * body * std::exp(-0.5 * std::pow(ac / wide, 4))) * behind;
+      float* o = &img[((size_t)j * size + i) * 5]; double e = lit * (cap + edge);
+      o[0] *= 1 - hide; o[1] *= 1 - hide; o[2] *= 1 - hide; o[3] *= 1 - hide; o[4] *= 1 - hide;
+      o[1] += 0.8 * e * N.hot; o[2] += e; o[3] += 5.0 * N.nitrogen * e; o[4] += 1.2 * e;
+    }
+  }
   FILE* o = fopen(v[2], "wb"); fwrite(img.data(), 4, img.size(), o); fclose(o);
   o = fopen((std::string(v[2]) + ".json").c_str(), "w");
-  fprintf(o, "{\"seed\":%u,\"kind\":\"%s\",\"radiusPc\":%.3f,\"shells\":%zu,\"knots\":%zu,\"ansae\":%zu,\"twist\":%.2f,\"a\":%.4f,\"b\":%.2f,\"q\":%.2f,\"qHe\":%.3f,\"uLow\":%.2f,\"threads\":%.2f,\"clump\":%.2f,\"stretch\":%.2f,\"warp\":%.2f,\"ism\":%.2f,\"ring\":%.2f,\"dust\":%.2f,\"fill\":%.3f,\"lobes\":%zu,\"star\":%.2f,\"half\":%.3f}\n",
-    seed, N.kind.c_str(), N.radiusPc, N.shells.size(), N.knots.size(), N.ansae.size(), N.shells.back().twist, N.shells[N.shells.size() > 1 && N.shells[0].scale < .7 ? 1 : 0].a, N.shells[0].b, N.q, N.qHe, N.uLow, N.threads, N.clump, N.stretch, N.warp, N.ismPush, N.ringAmp, N.dust, N.shells[0].fill, N.shells[0].lobes.size() + N.shells.back().lobes.size(), N.star, half);
+  fprintf(o, "{\"seed\":%u,\"kind\":\"%s\",\"radiusPc\":%.3f,\"shells\":%zu,\"knots\":%zu,\"ansae\":%zu,\"twist\":%.2f,\"a\":%.4f,\"b\":%.2f,\"q\":%.2f,\"qHe\":%.3f,\"uLow\":%.2f,\"threads\":%.2f,\"clump\":%.2f,\"stretch\":%.2f,\"warp\":%.2f,\"ism\":%.2f,\"ring\":%.2f,\"dust\":%.2f,\"fill\":%.3f,\"lobes\":%zu,\"star\":%.2f,\"half\":%.3f,\"starK\":%.0f,\"rays\":%.2f,\"torus\":%.2f,\"av\":%.2f}\n",
+    seed, N.kind.c_str(), N.radiusPc, N.shells.size(), N.knots.size(), N.ansae.size(), N.shells.back().twist, N.shells[N.shells.size() > 1 && N.shells[0].scale < .7 ? 1 : 0].a, N.shells[0].b, N.q, N.qHe, N.uLow, N.threads, N.clump, N.stretch, N.warp, N.ismPush, N.ringAmp, N.dust, N.shells[0].fill, N.shells[0].lobes.size() + N.shells.back().lobes.size(), N.star, half, N.starK, N.rays, N.torus, 0.8 * std::exp(0.8 * max(-2.0, min(1.8, gaussr(N.seed, 183)))));
   fclose(o); return 0;
 }

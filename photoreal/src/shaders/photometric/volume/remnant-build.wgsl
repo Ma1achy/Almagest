@@ -268,19 +268,6 @@ fn rb_cells(p: vec3f) -> vec2f {
   }
   return vec2f(sqrt(f.y) - sqrt(f.x), f32(((h.x ^ h.y) * 0x9E3779B1u) >> 12u) / 1048575.0);
 }
-fn rb_thread_field(e: vec3f, scale: f32, seed: vec3f) -> f32 {
-  let q = e * scale + seed;
-  let w = vec3f(gamer_noise(2.3 * q), gamer_noise(2.3 * q + vec3f(5.0, 0.0, 3.0)), gamer_noise(2.3 * q + vec3f(0.0, 8.0, 6.0)));
-  return rb_fbm(q + 0.35 * w, 3u, 0.35);
-}
-// Angle from the nearest thread: the lines where a smooth field passes zero run long and never stop short.
-fn rb_thread(d: vec3f, scale: f32, seed: vec3f) -> f32 {
-  let u = normalize(cross(d, select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(d.x) < 0.7)));
-  let v = cross(d, u);
-  let c = rb_thread_field(d, scale, seed);
-  let g = vec2f(rb_thread_field(d + 0.004 * u, scale, seed) - c, rb_thread_field(d + 0.004 * v, scale, seed) - c) / 0.004;
-  return abs(c) / max(length(g), 0.8 * scale);
-}
 fn rb_warp(q: vec3f, gain: f32) -> vec3f {
   return vec3f(rb_fbm(q, 5u, gain), rb_fbm(q + vec3f(9.0, 2.0, 4.0), 5u, gain), rb_fbm(q + vec3f(1.0, 8.0, 5.0), 5u, gain));
 }
@@ -362,6 +349,8 @@ fn rb_shine(d: vec3f) -> RbShine {
     // Each direction has its own speed (v7, 100 km/s), density and column, and shines once that column can cool:
     // N_cool ~ v^4.2, set by when a shell forms in even gas. Laws: remnant.ts sectorLight.
     let lean = rb_lean(d, R);
+    // A front held at RB_STEEP is the hot inside closing round an obstacle, not a shock running into gas: it hardly shines.
+    let wall = smoothstep(0.74, 0.86, lean);
     let v7 = 0.01 * job.speed * vel * lean;
     let clump = rb_fbm(4.0 * st + ph, 6u, 0.72);
     let n = job.around[8].z * exp(min(gas, 6.0));
@@ -370,31 +359,49 @@ fn rb_shine(d: vec3f) -> RbShine {
     let x = x0 + 0.22 * rb_fbm(1.6 * st + ph, 3u, 0.5) + 0.26 * clump;
     // Ram pressure of the gas met drives the light (area over the lean); the same pressure slows the shock in a clump.
     let k = rb_lines(v7 * exp(-0.12 * clump), x) * vec4f(1.0, 1.0, job.cover, 1.0);
-    let hb = 7.44 * pow(v7, 2.41) * n * exp(0.42 * clump) * R * R / lean * smoothstep(0.5, 0.75, v7);
+    let hb = 7.44 * pow(v7, 2.41) * n * exp(0.42 * clump) * R * R / lean * smoothstep(0.5, 0.75, v7) * wall;
     // Folded places show ribbons, others an even faint sheet.
     let sheet = mix(0.35, 1.4, rib.z);
     let fold = 0.9 * rib.z;
     let tail = hb * sheet * mix(1.0, rib.x, fold);
     let front = hb * sheet * mix(1.0, 0.35 + 0.65 * rib.x, 0.8 * fold);
     // Too fast to cool: hydrogen alone, faint, all round where the gas ahead is partly neutral.
-    let fast = 0.14 * v7 * n * R * R * smoothstep(1.5, 2.5, v7) * smoothstep(-0.8, 0.8, rb_neutral(d, gas));
+    let fast = 0.14 * v7 * n * R * R * smoothstep(1.5, 2.5, v7) * smoothstep(-0.8, 0.8, rb_neutral(d, gas)) * wall;
     let calm = mix(0.35, 1.15, rib.z);
     return RbShine(R * (1.0 + w.x * calm + 0.055 * lam * rib.y * rib.z), tail * k.x + fast, front * k.y + 1e-4 * hb, tail * (k.z + k.w));
   }
   if (job.kind == RB_BALMER) {
     let w = rb_wrinkle(d, 0.35);
-    let neutral = exp(3.2 * min(rb_neutral(d, gas) - state[2].x, 0.9)) * (0.5 + 0.5 * w.y) * exp(0.3 * rb_fbm(5.0 * d + ph, 4u, 0.5)) + 0.01;
+    let neutral = exp(3.2 * min(rb_neutral(d, gas) - state[2].x, 0.9)) * (0.88 + 0.12 * w.y) * exp(0.25 * rb_fbm(5.0 * d + ph, 4u, 0.5)) + 0.01;
     return RbShine(R * (1.0 + w.x), neutral * vel * R * R, 0.0, 0.0);
   }
   if (job.kind == RB_BOW) {
-    // Wind against the gas a star runs through (Wilkin's thin shell); the tail fades as it opens.
-    let ct = dot(d, job.axis);
+    // Wind against the gas a star runs through (Wilkin's thin shell), leaning with the gas's own slope and opened wider or
+    // closer by the star's speed. cover 1: the dense inner layer, smooth at the nose, breaking up as it flows back.
+    // cover 0: the smooth outer shock ahead of it.
+    let tilt = normalize(job.axis + 0.30 * job.field);
+    let ct = dot(d, tilt);
     let th = clamp(acos(clamp(ct, -1.0, 1.0)), 0.02, 2.75);
-    let r = sqrt(max(3.0 * (1.0 - th / tan(th)), 0.0)) / sin(th);
-    let w = rb_wrinkle(d, 0.35);
-    let front = pow(max(0.5 + 0.5 * ct, 0.0), 1.5) * r * r * (1.0 - smoothstep(4.0, 7.0, r));
-    let l = front * (0.3 + 0.7 * w.y) * exp(0.5 * rb_fbm(3.0 * d + ph, 4u, 0.55));
-    return RbShine(min(r, 7.5) * (1.0 + w.x), l, l * (0.4 + 0.6 * smoothstep(0.2, 0.9, ct)), l);
+    let open = 0.8 + 0.5 * fract(ph.x);
+    let lean = 1.0 + 0.22 * sin(th) * rb_noise(1.3 * d + ph);
+    let r = pow(sqrt(max(3.0 * (1.0 - th / tan(th)), 0.0)) / sin(th), open) * lean;
+    let fall = (0.2 + 0.8 * smoothstep(-0.7, 0.9, ct)) * r * r * exp(-0.09 * r * r) * exp(0.9 * job.around[0].w * job.radius * dot(d, job.around[0].xyz));
+    if (job.cover < 0.5) {
+      let l = fall * exp(0.35 * rb_fbm(1.6 * d + ph, 3u, 0.5));
+      return RbShine(min(r, 7.5) * (1.0 + 0.012 * rb_noise(3.0 * d + ph)), l, l * (0.3 + 0.7 * smoothstep(-0.2, 0.9, ct)), 0.25 * l);
+    }
+    // Structure moves back with the flow: patterned in space, drawn out along the axis, stronger the farther back.
+    let grown = smoothstep(0.3, 1.7, th);
+    let at = min(r, 7.5) * d;
+    let back = dot(at, tilt);
+    let q = (at - tilt * back) + tilt * (0.38 * back);
+    let bend = 0.22 * rb_warp(0.8 * q + ph, 0.5);
+    let knots = rb_fbm(1.5 * (q + bend) + ph.zxy, 6u, 0.62);
+    // Thin layers lie one behind another at the nose.
+    let arcs = rb_noise((at - tilt * back) * 0.8 + tilt * (4.5 * back) + 3.0 * bend + ph.yzx);
+    let l = fall * exp((0.30 + 0.65 * grown) * knots + 0.8 * arcs * (1.0 - 0.6 * grown));
+    let low = l * exp(0.7 * knots);
+    return RbShine(min(r, 7.5) * (1.0 + (0.010 + 0.022 * grown) * knots), l, l * (0.15 + 0.85 * smoothstep(0.1, 0.9, ct)) * exp(-0.5 * knots), low);
   }
   if (job.kind == RB_EJECTA) {
     // Ejecta lit by the reverse shock: walls of cavities 0.3-0.6 of the radius, broken into knots and crooked strands.
@@ -437,33 +444,37 @@ fn rb_shine(d: vec3f) -> RbShine {
     let ion = smoothstep(-0.7, 0.9, rb_fbm(2.4 * d + ph.zxy, 5u, 0.6));
     return RbShine(r, l, l * (0.10 + 0.9 * ion), l * (1.0 - 0.8 * ion));
   }
-  let more = 1.0;
   let lop = dot(d, job.field);
-  let w = rb_wrinkle(d, 0.45);
-  if (job.kind == RB_SKIN) {
-    let big = rb_fbm(1.1 * d + ph.zxy, 4u, 0.5) + 0.5 * more * gas + 0.5 * lop;
-    let l = R * R * exp(1.8 * min(big, 1.3));
-    return RbShine(R * (1.0 + w.x), l, l, 0.0);
-  }
-  // Swept slow wind, broken by the fast wind behind it: a net of dense strands between thin places.
-  var net = 0.0;
-  var dip = 0.0;
-  let texel = 3.5449077 / f32(job.n);
-  for (var m = 0u; m < 5u; m++) {
-    let sd = ph + f32(m) * vec3f(17.0, 0.0, 3.0);
-    let sc = job.around[7].w * select(select(11.0, 5.8, m < 4u), 2.7, m < 2u);
-    let e = rb_thread(d, sc, sd);
-    let b = exp(1.3 * min(rb_fbm(sc * d + sd, 4u, 0.6), 1.8) - 1.0);
-    let w0 = select(select(0.006, 0.009, m < 4u), 0.014, m < 2u) * pow(b, 0.4);
-    let wt = max(w0, 0.6 * texel);
-    net += b * w0 / wt * (exp(-0.5 * e * e / (wt * wt)) + 0.22 * exp(-e / (3.0 * wt))) * select(0.6, 1.0, m < 2u);
-    dip = max(dip, exp(-e / 0.06));
-  }
   let al = dot(d, job.axis);
-  let big = rb_fbm(1.4 * d + ph.yzx, 4u, 0.5) + 0.6 * more * gas + 0.7 * lop;
+  // Where the swept slow wind is thickest it holds longest; elsewhere the fast wind has broken out through it.
+  let big = rb_fbm(1.4 * d + ph.yzx, 4u, 0.5) + 0.6 * gas + 0.7 * lop;
   let cut = 1.2 - 3.1 * job.cover;
-  let l = (0.02 + net) * exp(0.6 * more * gas + 0.7 * rb_fbm(7.0 * d + ph, 5u, 0.75)) * (1.0 + 2.5 * job.stretch * al * al) * smoothstep(cut, cut + 1.0, big) * R * R;
-  return RbShine(R * (1.0 + w.x + 0.03 * dip), l, l, l);
+  let holds = smoothstep(cut, cut + 1.0, big);
+  if (job.kind == RB_SKIN) {
+    // The shock ahead of it all: a smooth skin, swollen over the gaps.
+    let burst = (1.0 - smoothstep(cut - 0.5, cut + 0.5, big)) * job.around[7].w;
+    let w = rb_wrinkle(d, 0.6);
+    let thick = 0.5 * rb_fbm(1.1 * d + ph.zxy, 4u, 0.5) + 0.5 * gas + 0.4 * lop;
+    let l = R * R * exp(1.6 * min(thick, 1.3)) * (1.0 - 0.5 * burst) * exp(0.25 * rb_fbm(5.0 * d + ph, 4u, 0.6));
+    return RbShine(R * (1.0 + 0.45 * w.x + 0.10 * burst), l, l, 0.0);
+  }
+  // Swept slow wind, broken by the fast wind behind it: heavy clumps lag, thin gas streams on between them, so the
+  // sheet runs back along the sides of each clump as its tail. Filaments lie across the way to the star.
+  let q = job.around[7].w * d;
+  let warp = 0.10 * rb_warp(2.6 * q + ph, 0.55);
+  let k0 = rb_fbm(4.6 * (q + warp) + ph, 6u, 0.74);
+  let k1 = rb_fbm(11.0 * (q + 0.6 * warp) + ph.zxy, 5u, 0.74);
+  let clumps = exp(1.25 * min(k0, 1.9) + 0.65 * min(k1, 1.9));
+  // Long rims of the largest cells, where broken pieces were pushed together: a few, not a net.
+  let rims = rb_noise(1.9 * (q + 2.0 * warp) + ph.yxz);
+  let rim = exp(-0.5 * rims * rims / 0.0036) * smoothstep(-0.3, 0.9, rb_fbm(1.7 * d + ph.yxz + 11.0, 3u, 0.5));
+  let grit = exp(0.5 * rb_fbm(34.0 * q + ph, 3u, 0.8));
+  let l = (0.03 + 0.35 * clumps + 1.4 * rim * exp(0.6 * k1)) * grit * exp(0.5 * gas) * (1.0 + 2.5 * job.stretch * al * al) * holds * R * R;
+  let lag = 0.055 * smoothstep(0.2, 1.8, k0) + 0.02 * smoothstep(0.3, 1.8, k1) + 0.03 * rim;
+  let heavy = clamp(0.35 * k0 + 0.35 * k1, -0.9, 0.9);
+  let w = rb_wrinkle(d, 0.45);
+  // Dense hearts keep N+ and S+; [O III] comes from their thin outsides.
+  return RbShine(R * (1.0 + 0.6 * w.x + 0.05 * (1.0 - holds) - lag), l, l * exp(-1.1 * heavy), l * exp(1.0 * heavy));
 }
 
 // Row sums: first of the front's depth (its mean and spread set which share of the directions shines), then of the light.
