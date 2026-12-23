@@ -69,6 +69,14 @@ export function planck(nu: number, T: number) {
   const x = H * nu / (KB * T);
   return x > 700 ? 0 : 2 * H * nu ** 3 / (C * C) / Math.expm1(x);
 }
+/**
+ * What a warm thing sends out: emissivity x B_nu at its own temperature, seen with the shift g = nu seen / nu sent
+ * (motion, gravity, redshift). I_nu / nu^3 is the same for every observer, so a black body at T is seen as one at
+ * g T. `emissivity` is asked at the frequency sent. Every heat source uses this: discs, planets, optics, dust tails.
+ */
+export function thermal(nu: number, T: number, emissivity: number | ((nuSent: number) => number) = 1, g = 1) {
+  return (typeof emissivity === 'number' ? emissivity : emissivity(nu / g)) * planck(nu, g * T);
+}
 /** Rayleigh-Jeans brightness temperature of an intensity, K. */
 export const brightnessK = (nu: number, iNu: number) => iNu * C * C / (2 * KB * nu * nu);
 

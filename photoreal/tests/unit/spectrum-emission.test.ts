@@ -3,7 +3,7 @@ import { findScenario } from '../../src/photometric/presets';
 import {
   bremsEmissivity, electronLIS, inverseComptonEmissivity, kelnerGamma, nucleonFlux, pionEmissivity, protonLIS, sigmaPi0, synchrotronEmissivity, synchrotronG,
 } from '../../src/photometric/physics/spectrum/cosmic-rays';
-import { C, EV, KPC, MEC2, NU_MAX, SIGMA_T, SpectralDomainError, brightnessK, integrateLog, nuOfEv } from '../../src/photometric/physics/spectrum/domain';
+import { C, EV, KPC, MEC2, NU_MAX, SIGMA_T, SpectralDomainError, brightnessK, integrateLog, nuOfEv, nuOfUm, planck, thermal } from '../../src/photometric/physics/spectrum/domain';
 import { CMB } from '../../src/photometric/physics/spectrum/opacity';
 import { HALO_GAS, haloSoftEmissivity, lineDeficit, spinningDust, xrayBinarySpectrum } from '../../src/photometric/physics/spectrum/sources';
 import { MW_COSMIC_RAYS, bandPower, galaxySpectrum, slabEscape } from '../../src/photometric/physics/spectrum/galaxy-spectrum';
@@ -18,6 +18,14 @@ const gammaRms = (t0: number) => {
   const f = beam(t0).f, g = (t: number) => t * 1e9 * EV / MEC2 + 1;
   return Math.sqrt(integrateLog((t) => f(t) * (g(t) ** 2 - 1), t0 * 0.7, t0 * 1.4, 400) / integrateLog(f, t0 * 0.7, t0 * 1.4, 400));
 };
+
+it('sees a black body at T as one at g T, and keeps the total power law', () => {
+  const g = 1.3, T = 5000, nu = nuOfUm(.55);
+  near(thermal(nu, T, 1, g), g ** 3 * planck(nu / g, T), 1e-12);
+  near(thermal(nu, T, (x) => x / nu, g), planck(nu, g * T) / g, 1e-12);
+  // Stefan-Boltzmann: pi times the integral over nu is 5.6704e-5 T^4.
+  near(Math.PI * integrateLog((x) => thermal(x, T), nuOfUm(1000), nuOfUm(.05), 2000), 5.6704e-5 * T ** 4, 1e-4);
+});
 
 describe('electron emission', () => {
   it('loses the exact power to synchrotron light', () => {
