@@ -374,16 +374,16 @@
       "gate": "soft"
     },
     "epHeight": {
-      "value": 1.44,
+      "value": 1.6,
       "unit": "kpc",
-      "source": "Bocchio+2016 arXiv:1509.07677; G2 SFR scaling",
+      "source": "Marasco & Fraternali 2011 arXiv:1010.3563, Milky Way: 3.2 (+1.0 -0.9) e8 Msun of HI off the plane at a scale height of 1.6 (+.6 -.4) kpc, 5-10 % of all HI. Dust taken to follow that gas",
       "prov": "c",
       "gate": "soft"
     },
     "epFraction": {
-      "value": 0.03,
+      "value": 0.04,
       "unit": "1",
-      "source": "Bocchio+2016 arXiv:1509.07677; G2 SFR scaling",
+      "source": "Marasco & Fraternali 2011 arXiv:1010.3563, Milky Way: 3.2 (+1.0 -0.9) e8 Msun of HI off the plane at a scale height of 1.6 (+.6 -.4) kpc, 5-10 % of all HI. Dust taken to follow that gas: 3.2e8 of about 8e9 Msun of HI and H2",
       "prov": "c",
       "gate": "soft"
     },
@@ -423,9 +423,9 @@
       "gate": "soft"
     },
     "msLimit": {
-      "value": 1.7,
+      "value": 2,
       "unit": "1",
-      "source": "Bocchio+2016 arXiv:1509.07677; G2 SFR scaling",
+      "source": "Most that a high star formation rate raises the lifted share [assumed]: with epFraction, up to 10 % of the HI, the top of the range in arXiv:1010.3563",
       "prov": "c",
       "gate": "soft"
     },
