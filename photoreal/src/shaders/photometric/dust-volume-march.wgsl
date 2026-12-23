@@ -46,9 +46,15 @@
 // field filter as a fraction of the step (0.12 on a resolved first frame,
 // 0.03 on frames that are averaged); cfg.y = step length scale (1 marches
 // every step; the reconstruction may take fewer samples).
+// walk: the fine dust walk (ks_walk). x = dust samples a step (0: one sample
+// carries dust and light together), y = the least number kept behind thick
+// dust, z = share of the light still arriving at which they thin out (0:
+// never), w = 1 closes each sample with the mean transmittance of the clumps
+// its filter removed.
 struct DvAcc {
   jit: vec4<f32>,
   cfg: vec4<f32>,
+  walk: vec4<f32>,
 }
 @group(0) @binding(26) var<uniform> u_acc: DvAcc;
 @group(0) @binding(27) var prev_a: texture_2d<f32>;
@@ -118,6 +124,7 @@ fn l_froxel(uvw: vec3f) -> Light { return textureSampleLevel(t_froxel, s_lv, uvw
 fn l_cluster(tag: u32) -> Light { return cluster_sed[2u * tag].xyz; }
 // Componentwise operations.
 fn l_mul(a: Light, b: Light) -> Light { return a * b; }
+fn l_mix(a: Light, b: Light, u: f32) -> Light { return mix(a, b, u); }
 fn l_any(a: Light) -> bool { return any(a != vec3f(0.0)); }
 fn l_lo(a: Light) -> f32 { return b_lo(a); }
 fn l_hi(a: Light) -> f32 { return b_hi(a); }
@@ -902,17 +909,7 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32) -> b
 
 // Interval accumulator writing m_cross directly to Tile-SoA ks.data (zero m_cross[24] in regs).
 fn ks_interval(tile_wg: u32, li: u32, a: f32, b: f32, dtau: f32, add: Light, tm: f32) {
-  let k_ext = l_ext();
-  if (dtau > 0.0) {
-    let step_t = l_attn(k_ext, dtau, 60.0);
-    if (l_any(add)) {
-      let phi = l_self(k_ext, dtau, step_t);
-      let e = l_mul(l_mul(m_trans, phi), add);
-      m_emis += e;
-      dv_moment(e, tm);
-    }
-    m_trans = l_mul(m_trans, step_t);
-  } else {
+  if (dtau <= 0.0) {
     if (l_any(add)) {
       let e = l_mul(m_trans, add);
       m_emis += e;
@@ -920,6 +917,24 @@ fn ks_interval(tile_wg: u32, li: u32, a: f32, b: f32, dtau: f32, add: Light, tm:
     }
     return;
   }
+  ks_absorb(l_ext() * dtau, add, tm);
+  ks_depth(tile_wg, li, a, b, dtau);
+}
+// Light `add` spread through optical depth x (each band's own), then dimmed by it.
+fn ks_absorb(x: Light, add: Light, tm: f32) {
+  let step_t = l_attn(x, 1.0, 60.0);
+  if (l_any(add)) {
+    let e = l_mul(l_mul(m_trans, l_self(x, 1.0, step_t)), add);
+    m_emis += e;
+    dv_moment(e, tm);
+  }
+  m_trans = l_mul(m_trans, step_t);
+}
+// Optical depth that lets through what clumps of relative variance v around the
+// mean depth k tau do on average (gamma law).
+fn l_clumped(k: Light, tau: f32, v: f32) -> Light { return log(1.0 + k * (tau * max(v, 1e-4))) / max(v, 1e-4); }
+// The column's depth bookkeeping for dtau in [a, b].
+fn ks_depth(tile_wg: u32, li: u32, a: f32, b: f32, dtau: f32) {
   let next = m_tau + dtau;
   if (m_tau <= 0.0) { m_start = a; }
   let k0 = m_k;
@@ -1801,6 +1816,64 @@ fn ks_light(
 // between fixed points is not, across a thin disc.
 const KS_STAR_STEPS: u32 = 2u;
 
+// ------------------------------------------------------------ fine dust walk
+// Light varies slowly along a ray, dust fast. A step evaluates light at its two
+// ends (the next step reuses one) and interpolates it; in between it reads only
+// dust: the gas maps and the noise, walk.x times.
+struct KsLight {
+  star: Light, // starlight a unit volume
+  fr: Light,   // scattered light and dust glow a unit of dust
+  slow: VtSlow,
+}
+fn ks_knot(sys: u32, node: u32, g: KsGeom, t: f32, fp: f32) -> KsLight {
+  let p = g.eye + g.dir * t;
+  var e = l_zero();
+  if (g.stars_on) { e = star_emis(p, fp); }
+  return KsLight(e, dv_froxel(t), vt_slow(sys, node, vt_to_local(sys, p), max(fp, vt_frame.pix.y) * vt_local_per_world(sys)));
+}
+// Dust samples in a step whose light is dimmed to `trans` in the clearest band.
+fn ks_walk_n(trans: f32) -> u32 {
+  let w = u_acc.walk;
+  if (w.z <= 0.0) { return u32(w.x); }
+  return u32(clamp(ceil(w.x * min(trans / w.z, 1.0)), max(w.y, 1.0), w.x));
+}
+// One step [t, t + dt] between light a and b. False: the ray is dark.
+fn ks_walk(tile_wg: u32, li: u32, sys: u32, node: u32, g: KsGeom, a: KsLight, b: KsLight, t: f32, dt: f32, fp: f32, fade: vec2f) -> bool {
+  let lw = vt_local_per_world(sys);
+  let o = vt_to_local(sys, g.eye);
+  let d = vt_dir_to_local(sys, g.dir);
+  let dust = obs.flux_cfg.w;
+  let k_ext = l_ext();
+  let n = ks_walk_n(exp(-occ_k * m_tau));
+  let h = dt / f32(n);
+  let hw = h * g.d_len;
+  let fpl = max(max(fp, u_acc.cfg.x * hw), vt_frame.pix.y) * lw;
+  vt_sys_row = vt_systems[sys].tables.x;
+  for (var i = 0u; i < n; i++) {
+    let u = (f32(i) + g.jit_x) / f32(n);
+    let tm = t + u * dt;
+    let pl = o + d * tm;
+    let gas = vt_gas_at(sys, node, pl, fpl, VtSlow(mix(a.slow.row, b.slow.row, u), mix(a.slow.halo, b.slow.halo, u)));
+    vt_noise = ks_noise(fade, tm);
+    let phi = vt_noise_at(sys, pl, fpl, gas.k);
+    let clumped = gas.k.x * phi.x + gas.k.y * phi.y;
+    let kd = clumped + gas.k.z;
+    var add = l_mix(a.star, b.star, u) + l_mix(a.fr, b.fr, u) * kd;
+    if (g.stars_on) { add += gas.neb.x * gas_hii + gas.neb.y * gas_dig; }
+    let ta = t + f32(i) * h;
+    let dtau = kd * hw * dust;
+    if (u_acc.walk.w > 0.0 && vt_noise > 0.0 && clumped > 0.0) {
+      let v = vt_noise_spread(pl, d, fpl, hw * lw) * vt_noise * vt_noise;
+      ks_absorb(l_clumped(k_ext, clumped * hw * dust, v) + k_ext * (gas.k.z * hw * dust), add * hw, tm);
+      ks_depth(tile_wg, li, ta, ta + h, dtau);
+    } else {
+      ks_interval(tile_wg, li, ta, ta + h, dtau, add * hw, tm);
+    }
+    if (g.k_term * m_tau > g.term_tau) { return false; }
+  }
+  return true;
+}
+
 // Queue 1 (HOT): single-system prim-free dense dust tiles (intact 16x2 screen tiles).
 // 100% scalar cursor (zero VtCursor/VtSpan/VtMarchHits/m_cross/knots/u_dust_field/
 // vt_cavity/vt_solar_layer/vt_prims_march).
@@ -1897,6 +1970,8 @@ fn ks_dense1(
       var j_star = l_zero();
       let fade = ks_fade(tile_id);
       var gas = 0.0;
+      var knot: KsLight;
+      if (u_acc.walk.x > 0.0) { knot = ks_knot(sys, c_node, g, t, max(g.fp0 + g.fp_rate * t, 0.0)); }
       while (t < s_t1) {
         if (steps >= DV_MAX_STEPS) { break; }
         steps += 1u;
@@ -1906,6 +1981,14 @@ fn ks_dense1(
         let plan = dv_plan(step_t, left);
         let dt = min(plan, s_t1 - t);
         left = plan - dt;
+        if (u_acc.walk.x > 0.0) {
+          let next = ks_knot(sys, c_node, g, t + dt, max(fp, 0.12 * dt * g.d_len));
+          if (!ks_walk(wg_id.x, li, sys, c_node, g, knot, next, t, dt, fp, fade)) { break; }
+          vert = m_sheet_step(sys, ol + dl * (t + dt), dl, 0.0);
+          knot = next;
+          t += dt;
+          continue;
+        }
         let tm = t + g.jit_x * dt;
         let step_w = dt * g.d_len;
         let fpg = max(fp, u_acc.cfg.x * step_w);
@@ -2142,6 +2225,9 @@ fn ks_prim(
     var j_star = l_zero();
     let fade = ks_fade(tile_id);
     var gas = 0.0;
+    var knot: KsLight;
+    let walk = u_acc.walk.x > 0.0 && s_n == 1u;
+    if (walk) { knot = ks_knot(s_sys.x, s_node.x, g, t, span_fp(ray, t)); }
     while (t < t_end) {
       if (steps >= DV_MAX_STEPS) { break; }
       steps += 1u;
@@ -2154,6 +2240,18 @@ fn ks_prim(
       while (hi < np && mhits.hit[hi].t < t + dt) {
         ks_screen(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
         hi += 1u;
+      }
+      if (walk) {
+        let next = ks_knot(s_sys.x, s_node.x, g, t + dt, max(fp, 0.12 * dt * g.d_len));
+        if (g.stars_on && mhits.glows > 0u) {
+          let glow = m_glow(&mhits, t + dt);
+          if (l_any(glow)) { ks_interval(wg_id.x, li, t, t + dt, 0.0, glow, t + 0.5 * dt); }
+        }
+        if (!ks_walk(wg_id.x, li, s_sys.x, s_node.x, g, knot, next, t, dt, fp, fade)) { break; }
+        vert = m_sheet_step(s_sys.x, vt_to_local(s_sys.x, g.eye + g.dir * (t + dt)), vt_dir_to_local(s_sys.x, g.dir), 0.0);
+        knot = next;
+        t += dt;
+        continue;
       }
       let tm = t + g.jit_x * dt;
       let step_w = dt * g.d_len;
