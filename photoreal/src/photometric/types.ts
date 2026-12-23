@@ -6,6 +6,7 @@ import {
   withLevel, withArchetype, withFamily, withFrame,
 } from './generated/abi';
 
+import type { DarkObs } from './observe/dark-matter-look';
 export * from './generated/abi';
 
 // Internal volume quadrature records share the 64-byte upload stride with
@@ -302,7 +303,7 @@ export interface ProceduralGalaxyParams {
   starSubjectBright?: number;
 }
 
-export interface ObsState {
+export interface ObsState extends DarkObs {
   surveyPreset: SurveyPresetId;
   bandIds: [string, string, string];
   bandWavelengthsUm: [number, number, number];

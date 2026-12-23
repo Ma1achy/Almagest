@@ -143,6 +143,9 @@ import { observingSite } from './observe/budget';
 import { displayLevels, lookLevel, meterWeights, PRESS_STRETCH } from './observe/tone';
 import { lookFor } from '../graph/looks';
 import { LookPass } from './gpu/look';
+import { DarkMatterPass } from './gpu/dark-matter';
+import { darkOnly } from './observe/dark-matter-look';
+import { buildDarkScene, type DarkScene } from './scene/dark-matter-scene';
 import {
   RADIATIVE_SPLAT_3D_FLOATS,
   SPLAT_RESIDUAL_FLOATS,
@@ -586,6 +589,8 @@ export class RenderResources {
   private displayBundle?: GPURenderBundle;
   private skyDisplayBg: GPUBindGroup | null = null;
   private lookPass!: LookPass;
+  private darkPass?: DarkMatterPass;
+  private darkScene?: { key: string; scene: DarkScene };
   private skyLinearBg: GPUBindGroup | null = null;
 
   // Reusable zero-allocation CPU uniform scratch buffers
@@ -781,6 +786,7 @@ export class RenderResources {
     this.builder?.terminate();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
     this.hierarchy.clearCache();
+    this.darkPass?.destroy();
     this.device = null;
   }
 
@@ -2814,7 +2820,10 @@ export class RenderResources {
     // caller redraws until settled: the session refines over frames instead.
     this.dustVolume.converge = snapshot || !progressive;
     this.deferOptics = !snapshot && progressive;
-    const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = idle
+    const dark = obs.darkMatter && !obs.shaderDebugMode;
+    const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } = dark && darkOnly(obs)
+      ? this.encodeDarkFrame()
+      : idle
       ? this.encodeDetectorFrame(prior, target, ringSlot >= 0, obs)
       : this.encodeSingleDisplayFrame(
         params,
@@ -2829,6 +2838,7 @@ export class RenderResources {
       );
     this.dustVolume.converge = false;
     this.deferOptics = false;
+    if (dark) this.encodeDarkMatter(enc, target, params, camera, obs);
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;
@@ -2886,12 +2896,32 @@ export class RenderResources {
       hasTimestampQuery: this.hasTimestampQuery,
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
-      dustAccumulating: this.dustVolume.accumulating,
+      dustAccumulating: this.dustVolume.accumulating && !(dark && darkOnly(obs)),
       detectorOnly: Boolean(idle),
     };
+    // A frame of dark matter alone leaves no optical image to develop again.
+    if (dark && darkOnly(obs)) { this.opticalView = ''; this.opticalFrame = null; return telemetry; }
     this.opticalView = view;
     this.opticalFrame = telemetry;
     return telemetry;
+  }
+
+  /** Dark matter alone: it neither shines nor blocks, so no other pass runs. */
+  private encodeDarkFrame(): ReturnType<RenderResources['encodeSingleDisplayFrame']> {
+    const enc = this.device!.createCommandEncoder();
+    return { enc, tsMask: 0, activeSplatCount: 0,
+      stats: { activeL0: 0, activeL1: 0, activeL2: 0, residentBlocks: 0, maxBlocks: this.hierarchy.maxBlocks, cacheHits: 0,
+        cacheMisses: 0, spawnsThisFrame: 0, visibleBricks: 0, culledBricks: 0 },
+      sfStats: { baseStarCount: this.currentBaseStarCount, dynamicPrimCount: 0, activeOctreeLevels: 0, cachedCells: 0, cellHits: 0, cellMisses: 0 },
+      cpuStages: { hierarchyMs: 0, starfieldMs: 0, uniformUploadMs: 0, lodSpawnCpuMs: 0, totalMs: 0 } };
+  }
+
+  /** The dark matter of the same scene, seen by the same camera, over the finished frame. */
+  private encodeDarkMatter(enc: GPUCommandEncoder, target: GPUTextureView, params: ProceduralGalaxyParams, camera: CameraState, obs: ObsState) {
+    const key = JSON.stringify([params, obs.darkMatterPlace, obs.darkMatterClumps]);
+    if (this.darkScene?.key !== key) this.darkScene = { key, scene: buildDarkScene(params) };
+    this.darkPass ??= this.lease!.scope('Dark matter view', () => new DarkMatterPass(this.device!));
+    this.darkPass.encode(enc, target, this.format, this.darkScene.scene, camera, obs, darkOnly(obs));
   }
 
   private encodeDetectorFrame(previous: FrameTelemetry, target: GPUTextureView, timed: boolean, obs: ObsState) {
