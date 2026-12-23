@@ -4,7 +4,7 @@ import { makeDefaultObs } from '../session/defaults';
 import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, defaultCamera, mat3ToQuat, orbitRotationMatrix, type CameraState } from './camera';
 import { PHYSICAL_CAMERA_PRESETS } from '../photometric/generated/config';
 import { resolveCameraPresetForState } from '../photometric/camera-optics';
-import { galaxyScale } from '../photometric/scene/units';
+import { eyeNearby, galaxyScale } from '../photometric/scene/units';
 import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
 import type { ObsState, ProceduralGalaxyParams } from '../photometric/types';
 
@@ -165,6 +165,8 @@ export function bindCamera(c: CameraState, p: ProceduralGalaxyParams, o: ObsStat
 export function placeTarget(c: CameraState, p: ProceduralGalaxyParams, o: ObsState) {
   const next = angularDistanceKpc(o) / galaxyScale(p);
   if (c.mode==='fly') {
+    // An eye in the galaxy has its own place: the distance it would be observed from does not move it.
+    if (eyeNearby(p,c,o)) return;
     const {eye,axial}=cameraFrame(c);
     const r=cameraRotationMatrix(c);
     c.flyPos=eye.map((x,i)=>x+(next-axial)*r[6+i]!) as XYZ;

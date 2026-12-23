@@ -5,7 +5,7 @@ import { coupledDisc } from '../physics/gas/profiles';
 import { Halo, concentration, spin, spiralHaloMass, abundanceMatch } from '../physics/halo';
 import { luminosityDistanceMpc } from './cosmology';
 import defaults from '../procedural_defaults.json';
-import { cameraFocalPx, type CameraState } from '../../rosse-core/camera';
+import { cameraEye, cameraFocalPx, type CameraState } from '../../rosse-core/camera';
 import type { ObsState, ProceduralGalaxyParams } from '../types';
 
 export const ARCSEC_PER_RAD = 648000 / Math.PI;
@@ -35,6 +35,17 @@ export function galaxyScale(p: ProceduralGalaxyParams): number {
   const r50 = 10 ** (-0.4 * .21 * mr - 1.31) * (1 + 10 ** (-.4 * (mr + 20.52))) ** (.53 - .21);
   return kpcPerUnit(r50 / 1.67834699001666); // (1+x) exp(-x) = 1/2
 }
+
+/** Is the eye in the galaxy, or far closer to it than the distance it is observed from? */
+export function eyeNearby(p: ProceduralGalaxyParams, c: CameraState, o: ObsState): boolean {
+  const eye = Math.hypot(...cameraEye(c));
+  return eye < 8.4 || eye * galaxyScale(p) < 10 * o.distanceMpc / (1 + o.redshiftZ) ** 2;   // the disc's reach, or 1 % of the distance
+}
+
+/** The observation as this eye makes it: redshift belongs to a galaxy seen
+ * from its cosmological distance. Light met inside one has none. */
+export const seenObs = (p: ProceduralGalaxyParams, c: CameraState, o: ObsState): ObsState =>
+  o.redshiftZ && eyeNearby(p, c, o) ? { ...o, redshiftZ: 0 } : o;
 
 // Hogg (1999), eqs. 18, 21 and 22. LUT flux is already at d_L. A ray
 // samples (D_A / f_px)^2 of the source plane, in squared scene units.

@@ -6,7 +6,7 @@ import { cameraEye, enterFlyFromOrbit, enterOrbitFromFly, cameraRotationMatrix, 
 import { bindCamera, migrateCameraV1, restoreCamera, placeTarget } from '../../src/rosse-core/camera-state';
 import { defaultSessionState } from '../../src/session/renderer-session';
 import { luminosityDistanceMpc } from '../../src/photometric/scene/cosmology';
-import { displayAreaRatio, galaxyScale, renderGrid } from '../../src/photometric/scene/units';
+import { seenObs, displayAreaRatio, galaxyScale, renderGrid } from '../../src/photometric/scene/units';
 import { findScenario } from '../../src/photometric/presets';
 import { observedFluxScale } from '../../src/photometric/spectra';
 import { decodeStateFromHash, encodeStateToHash, serializeGalaxyState } from '../../src/photometric/export';
@@ -102,6 +102,20 @@ describe('physical camera', () => {
     const local = brightness(0,100);
     expect(brightness(0,200)/local).toBeCloseTo(1,10);
     for (const z of [.023,.1,.5,1,2]) expect(brightness(z,luminosityDistanceMpc(z))/local).toBeCloseTo((1+z)**-3,10);
+  });
+
+  it('gives light met inside the galaxy no redshift, and leaves that eye where it is', () => {
+    const inside = defaultSessionState(512,512);
+    expect(inside.camera.mode).toBe('fly');
+    expect(inside.obs.redshiftZ).toBeGreaterThan(0);
+    expect(seenObs(inside.params,inside.camera,inside.obs).redshiftZ).toBe(0);
+    const eye = [...inside.camera.flyPos!];
+    Object.assign(inside.obs,{redshiftZ:.5,distanceMpc:luminosityDistanceMpc(.5)});
+    placeTarget(inside.camera,inside.params,inside.obs);
+    expect(inside.camera.flyPos).toEqual(eye);
+    const outside = defaultSessionState(512,512,'spiral');
+    bindCamera(outside.camera,outside.params,outside.obs);
+    expect(seenObs(outside.params,outside.camera,outside.obs)).toBe(outside.obs);
   });
 
   it.each(['ideal_space','hst_acs'] as const)('reads v1 and writes a stable physical %s link', device => {

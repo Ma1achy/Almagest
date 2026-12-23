@@ -251,6 +251,10 @@ Faults the radio view shows in the scene itself:
   associations, those to 126 Myr the thin disc (the two ages are assumed). It is
   now 7.6: association sites hold some stars also counted in H II regions.
 
+- **Redshift stops at the galaxy; fixed.** It applies to a galaxy seen from its
+  cosmological distance. An eye in the disc, or within 1 % of that distance,
+  sees z = 0 (`seenObs`), and setting the redshift no longer moves it.
+
 Disagreements that stand:
 
 - **Bremsstrahlung is about 3 times too bright: the electrons between 0.1 and

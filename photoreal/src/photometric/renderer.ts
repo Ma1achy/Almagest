@@ -15,7 +15,7 @@ import { grainPerExposure } from './film/rig';
 import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
-import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
+import { seenObs, galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import type { VtDebugNode } from './volume/host';
 import { VT_IDENTITY } from './volume/placement';
 import { VT_SAMPLER_WGSL } from './volume/fill';
@@ -1861,6 +1861,7 @@ export class RenderResources {
   // small film pass keeps the viewer's meter state; the next viewer frame
   // restores its own LUT and viewport buffers.
   async renderFilmPreview(params: ProceduralGalaxyParams, camera: CameraState, obs: ObsState) {
+    obs = seenObs(params, camera, obs);
     const dev = this.device;
     if (!dev || !obs.filmDevice || obs.filmDevice === 'telescope') throw Error('No film preview');
     const width = Math.max(64, Math.floor(camera.width)), height = Math.max(64, Math.floor(camera.height));
@@ -2676,6 +2677,7 @@ export class RenderResources {
     previousOptics: FrameTelemetry | null = null,
     progressive = false,
   ): FrameTelemetry {
+    obs = seenObs(params, camera, obs);
     const t0 = performance.now();
     const w = Math.max(64, Math.floor(camera.width));
     const h = Math.max(64, Math.floor(camera.height));
@@ -3269,6 +3271,7 @@ export class RenderResources {
     geometryPolicy: CameraGeometryPolicy = 'literal',
     points?: PointSourceBuffer,
   ): Promise<Float32Array> {
+    obs = seenObs(params, camera, obs);
     if (!isTauStage(stage) && stage !== 'emissionNoDust' && stage !== 'lineHa' && stage !== 'lineHaObserved' &&
         stage !== 'scene' && stage !== 'raster' && stage !== 'optics' && stage !== 'calibrated') {
       throw new RangeError(`Unknown linear readback stage: ${stage}`);

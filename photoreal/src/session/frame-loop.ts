@@ -1,10 +1,11 @@
 import type { RendererSession } from './renderer-session';
 import { channelNotes, transportKey } from '../photometric/spectra';
+import { seenObs } from '../photometric/scene/units';
 import { noteText } from '../photometric/physics/spectrum/passband';
 
 /** What the drawn channels leave out, one line each; empty when nothing is. */
 export const missingLight = (session: RendererSession) => {
-  const notes = channelNotes(session.obs);
+  const notes = channelNotes(seenObs(session.params, session.camera, session.obs));
   return notes.map((n, c) => n ? noteText(session.obs.bandLabels[c]!, n) : '').filter(Boolean);
 };
 // The picture never leaves physics out in silence: the note stays on screen
@@ -12,7 +13,7 @@ export const missingLight = (session: RendererSession) => {
 function missingLightNote(session: RendererSession) {
   let key = '';
   return () => {
-    const next = transportKey(session.obs);
+    const next = transportKey(seenObs(session.params, session.camera, session.obs));
     if (next === key) return;
     key = next;
     const lines = missingLight(session);
