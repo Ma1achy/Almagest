@@ -16,7 +16,7 @@ const CRF_FINE_FOLD: f32 = 0.3;
 
 struct CrfSample { n: f32, radius: f32, gap: f32 }
 
-fn crf_tile(u: vec3f) -> vec4f { return textureSampleLevel(t_stir, s_vt, (fract(u) * 64.0 + 0.5) / vec3f(65.0, 65.0, 260.0), 0.0); }
+fn crf_tile(u: vec3f) -> vec4f { return textureSampleLevel(t_stir, s_vt, (fract(u) * 64.0 + 0.5) / vec3f(65.0, 65.0, 130.0), 0.0); }
 
 // Crafted gas at p (pc from the star), averaged over about `width` pc. Bits of `ids`: the pieces to look at.
 fn crf_density(at: u32, ids: u32, p: vec3f, width: f32) -> CrfSample {

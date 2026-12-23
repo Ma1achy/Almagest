@@ -3,7 +3,7 @@ import { gather, gathered, gatherPoint } from '../../src/photometric/physics/gas
 import { buildFrontMap, clusterQ, C_II, lightAt, MYR_S, octDecode, PAST_LIGHT, type FrontPast, type GasDensity } from '../../src/photometric/physics/nebular/front';
 import { ALPHA_B, PC_CM } from '../../src/photometric/physics/gas/ionisation';
 import { regionPast, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
-import { boundEddy, EDDY_MOST, eddyStrain, stirFlows, stirTile, STIR_N } from '../../src/photometric/physics/nebular/stir';
+import { boundEddy, EDDY_MOST, eddyStrain, stirFlow, stirTile, STIR_N } from '../../src/photometric/physics/nebular/stir';
 
 const even = () => 5;
 describe('clouds gathered from the disc', () => {
@@ -37,12 +37,12 @@ describe('eddies', () => {
     expect(boundEddy(160) / boundEddy(40)).toBeCloseTo(2, 9);
   });
   it('carry gas along without folding it', () => {
-    const f = stirFlows(stirTile(1.33)), n = STIR_N;
-    for (const [l, most] of [[0, 1e-9], [1, 1e-3], [2, 0.02]] as const) {
+    const f = stirFlow(stirTile(1.33)), n = STIR_N;
+    for (const [share, most] of [[0.25, 1e-3], [0.5, 0.01], [1, 0.02]] as const) {
       let folded = 0;
       for (let i = 0; i < n ** 3; i++) {
         const x = [i % n, Math.floor(i / n) % n, Math.floor(i / n / n)];
-        const J = [0, 1, 2].map(k => { const p = [...x]; p[k] = (p[k]! + 1) % n; const q = 3 * (p[0]! + n * (p[1]! + n * p[2]!)); return [0, 1, 2].map(c => +(c === k) + (f[l]![q + c]! - f[l]![3 * i + c]!) * n / 3); });
+        const J = [0, 1, 2].map(k => { const p = [...x]; p[k] = (p[k]! + 1) % n; const q = 3 * (p[0]! + n * (p[1]! + n * p[2]!)); return [0, 1, 2].map(c => +(c === k) + share * (f[q + c]! - f[3 * i + c]!) * n / 3); });
         const [a, b, c] = J as [number[], number[], number[]];
         if (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) - a[1]! * (b[0]! * c[2]! - b[2]! * c[0]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!) <= 0) folded++;
       }

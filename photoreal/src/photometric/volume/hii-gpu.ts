@@ -7,7 +7,7 @@ import { DIG_HEIGHT_KPC, digKernel, TAU_PER_H } from '../physics/dust/gas-maps';
 import { sceneDust, sceneField } from '../physics/gas/birthplace';
 import { HA_PER_PHOTON } from '../physics/gas/ionisation';
 import { C_II, holdBack, shellVolume, spitzer, type GasDensity } from '../physics/nebular/front';
-import { KMS_MYR, readTile, STIR_N, STIR_STRAINS, stirFlows, stirTile } from '../physics/nebular/stir';
+import { KMS_MYR, readTile, STIR_N, stirFlow, stirTile } from '../physics/nebular/stir';
 import { f32ToF16Bits } from '../types';
 import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
@@ -127,15 +127,15 @@ const STIR_STRETCH = 1.33;
 let stirTexels: Uint16Array<ArrayBuffer> | undefined;
 /** One texel more than the tile each way, a copy of the first, so that a clamping sampler reads it as periodic. */
 const STIR_TEXELS = STIR_N + 1;
-/** The tile, then where its flow carries a point for each strain (hii_stir). */
-const STIR_LAYERS = 1 + STIR_STRAINS.length;
+/** The tile, then where its flow carries a point (hii_stir). */
+const STIR_LAYERS = 2;
 function stirHalf() {
   if (stirTexels) return stirTexels;
-  const tile = stirTile(STIR_STRETCH), n = STIR_TEXELS, out = new Uint16Array(4 * n ** 3 * STIR_LAYERS), flows = stirFlows(tile);
+  const tile = stirTile(STIR_STRETCH), n = STIR_TEXELS, out = new Uint16Array(4 * n ** 3 * STIR_LAYERS), flow = stirFlow(tile);
   for (let i = 0; i < n ** 3; i++) {
     const o = i % n % STIR_N + STIR_N * (Math.floor(i / n) % n % STIR_N + STIR_N * (Math.floor(i / n / n) % STIR_N));
     for (let c = 0; c < 4; c++) out[4 * i + c] = f32ToF16Bits(tile[4 * o + c]!);
-    flows.forEach((f, l) => { for (let c = 0; c < 3; c++) out[4 * (i + (l + 1) * n ** 3) + c] = f32ToF16Bits(f[3 * o + c]!); });
+    for (let c = 0; c < 3; c++) out[4 * (i + n ** 3) + c] = f32ToF16Bits(flow[3 * o + c]!);
   }
   return stirTexels = out;
 }

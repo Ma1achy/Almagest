@@ -73,40 +73,28 @@ fn hii_smooth(cell: vec4f, uv: vec2f, l: u32) -> HiiSmooth {
 // Larson's speed for one sound crossing, 0.0877 L^1.5 pc, up to the strain where the push would fold back on itself
 // (STIR_MAX, 0.08 of an eddy's size; the same for the eight times finer reading). p: from the star, pc; px: pixel, pc.
 @group(1) @binding(25) var t_stir: texture_3d<f32>;
-// Layer 0 is the tile; 1 to 3 where its flow carries a point for strains of 1/16, 1/8 and 1/4, in eddy sizes.
-fn hii_tile(u: vec3f, layer: f32) -> vec3f { return (fract(u) * 64.0 + vec3f(0.5, 0.5, 0.5 + 65.0 * layer)) / vec3f(65.0, 65.0, 260.0); }
-fn hii_flow(u: vec3f, strain: f32) -> vec3f {
-  if (strain <= 0.0625) { return (strain * 16.0) * textureSampleLevel(t_stir, s_vt, hii_tile(u, 1.0), 0.0).xyz; }
-  if (strain >= 0.25) { return textureSampleLevel(t_stir, s_vt, hii_tile(u, 3.0), 0.0).xyz; }
-  let x = min(log2(strain * 16.0), 1.999);
-  let l = floor(x);
-  return mix(textureSampleLevel(t_stir, s_vt, hii_tile(u, 1.0 + l), 0.0).xyz, textureSampleLevel(t_stir, s_vt, hii_tile(u, 2.0 + l), 0.0).xyz, exp2(x - l) - 1.0);
-}
+// Layer 0 is the tile; 1 where its flow carries a point for a strain of 1/4, in eddy sizes (stir.ts, stirFlow).
+fn hii_tile(u: vec3f, layer: f32) -> vec3f { return (fract(u) * 64.0 + vec3f(0.5, 0.5, 0.5 + 65.0 * layer)) / vec3f(65.0, 65.0, 130.0); }
+fn hii_flow(u: vec3f, strain: f32) -> vec3f { return (4.0 * strain) * textureSampleLevel(t_stir, s_vt, hii_tile(u, 1.0), 0.0).xyz; }
+// Every region has a part of the tile of its own, by its place in its galaxy.
+fn hii_place(row: u32, p: vec3f, L: f32) -> vec3f { return p / (3.0 * L) + fract(0.137 * vt_tables[row + 9u].x * vt_tables[row + 8u].xyz); }
+// Nothing at the star, where all directions meet.
+fn hii_ease(r: f32, R: f32) -> f32 { return r / (r + 0.15 * R); }
+// The large eddies: one read. Their strain is the most an eddy can take nearly everywhere, whatever the gas, so only the
+// region's age sets it (stir.ts, eddyStrain).
 fn hii_stir(row: u32, p: vec3f, px: f32) -> vec4f { // w: the eddies' own x, unit rms
   let R = vt_tables[row].x;
   let L = 0.4 * R;
-  let u = p / (3.0 * L) + fract(f32(row) * vec3f(0.6180339, 0.7548777, 0.5698403));
+  let u = hii_place(row, p, L);
+  let own = vt_tables[row + 10u].zw;
+  let ease = hii_ease(length(p), R);
+  if (own.x > 0.0) {
+    let strain = min(own.y / sqrt(L), 0.25);
+    let d = hii_flow(u, strain);
+    return vec4f(d * (L * ease), d.x / strain);
+  }
   let fine = 1.0 - smoothstep(0.02, 0.08, px / (3.0 * L));
   var s = textureSampleLevel(t_stir, s_vt, hii_tile(u, 0.0), 0.0).xyz;
-  let own = vt_tables[row + 10u].zw;
-  let r = length(p);
-  let ease = r / (r + 0.15 * R);
-  if (own.x > 0.0) {
-    // stir.ts, eddyStrain: the swept gas's mean density and the ionised gas's at the front that way, over 13 degrees.
-    let cell = vt_tables[row + 1u];
-    let m = hii_level(cell, hii_oct(p / max(r, 1e-6)), firstLeadingBit(u32(cell.z)) - 4u);
-    let front = R * exp(m.a.x);
-    let n0 = 3.0 * exp(m.b.y) / front;
-    let nII = sqrt(3.0 * vt_tables[row].y / (12.566371 * HII_RECOMB * front * front * front));
-    let slow = own.x * sqrt(max(n0 / max(nII, 1e-6), 1.0));
-    let e = vec2f(L, 0.125 * L);
-    let strain = min(min(slow * sqrt(e), own.y / sqrt(e)), vec2f(0.25));
-    var d = L * hii_flow(u, strain.x);
-    let x = d.x / (strain.x * L);
-    // The small eddies ride on the large ones.
-    if (fine > 0.0) { d += (0.125 * L * fine) * hii_flow(8.0 * (u + d / (3.0 * L)) + vec3f(0.2, 0.6, 0.4), strain.y); }
-    return vec4f(d * ease, x);
-  }
   let larson = 0.0877 * sqrt(L);
   let push = min(larson, 0.08) * L;
   if (fine > 0.0) { s += min(0.044194 * larson, 0.01) * L / push * fine * textureSampleLevel(t_stir, s_vt, hii_tile(8.0 * u + vec3f(0.2, 0.6, 0.4), 0.0), 0.0).xyz; }
@@ -129,6 +117,26 @@ fn hii_shift(k: HiiKnot, lag: f32) -> f32 {
   return k.front * (exp(clamp(-0.5 * lag / k.front, -0.7, 0.35)) - 1.0);
 }
 
+// The small eddies, an eighth as large: they ride on the large ones, and the front's speed there, from the map just read,
+// sets how far they go: dense walls are torn, thin sides stay smooth. They move a point by less than half a texel of the
+// map (1/80 of the radius), so the map is not read again: only the distance to the front changes. Left out where they are
+// under a pixel, where they are weak, and away from the front, where all the gas is lit or none is.
+var<private> hii_smalls: u32 = 0u; // TEMP-DEBUG
+fn hii_small(row: u32, p: vec3f, px: f32, front: f32, swept: f32) -> f32 {
+  let own = vt_tables[row + 10u].zw;
+  let L = 0.05 * vt_tables[row].x;
+  if (own.x <= 0.0) { return 0.0; }
+  let r = length(p);
+  let n0 = 3.0 * swept / front;
+  let nII = sqrt(3.0 * vt_tables[row].y / (12.566371 * HII_RECOMB * front * front * front));
+  let strain = min(min(own.x * sqrt(max(n0 / max(nII, 1e-6), 1.0) * L), own.y / sqrt(L)), 0.25);
+  let push = strain * L * hii_ease(r, 20.0 * L);
+  let keep = (1.0 - smoothstep(4.0, 6.0, abs(r - front) / (0.25 * L))) * (1.0 - smoothstep(0.25, 0.5, px / max(push, 1e-9)));
+  if (keep <= 0.0) { return 0.0; }
+  hii_smalls += 1u; // TEMP-DEBUG
+  return keep * (push / strain) * dot(hii_flow(8.0 * hii_place(row, p, 8.0 * L) + vec3f(0.2, 0.6, 0.4), strain), p / max(r, 1e-6));
+}
+
 fn hii_knot(row: u32, p0: vec3f, px: f32) -> HiiKnot {
   let stir = hii_stir(row, p0, px);
   let p = p0 + stir.xyz;
@@ -147,10 +155,12 @@ fn hii_knot(row: u32, p0: vec3f, px: f32) -> HiiKnot {
     m.b = mix(m.b, c.b, f);
   }
   let front = g.x * exp(m.a.x);
+  let swept = exp(m.b.y);
+  let r1 = max(r + hii_small(row, p, px, front, swept), 1e-6);
   // Where no wall stops it, light runs out in thin gas over a long way.
   let open = 0.2 * (1.0 - m.b.w) * front;
   let soft = max(sqrt(0.5 * (0.06 * m.a.y * front * front + px * px / 12.0) + open * open), 5e-3 * front);
-  return HiiKnot(r, front, m.a.z, m.b.x, m.a.w, soft, exp(m.b.y), max(m.b.z * front, soft), m.b.w, stir.w, near.lean);
+  return HiiKnot(r1, front, m.a.z, m.b.x, m.a.w, soft, swept, max(m.b.z * front, soft), m.b.w, stir.w, near.lean);
 }
 
 // Closed forms of hii-map.ts (edgeIntegral, edgeValue, shellVolume, shellDepth, usedBefore).

@@ -47,13 +47,17 @@ export function eddyStrain(L: number, eddy: number, ageMyr: number, n0: number, 
   const s = eddy / Math.sqrt(L);
   return Math.min(s * L / (C_II / 1e5) * Math.sqrt(Math.max(n0 / Math.max(nII, 1e-6), 1)), s * KMS_MYR * ageMyr, EDDY_MOST);
 }
+/** How far (in the small eddies' largest push) from the front they are left out: there they only stir gas that is all lit or all dark. */
+export const EDDY_NEAR = [4, 6] as const;
 /** pc per km/s Myr. */
 export const KMS_MYR = 1.0227;
 /** Eddy speed at 1 pc (km/s, all three components) in gas bound at this column (Msun/pc^2): sigma^2 / R = 2 pi G S / 5 [D, gather.ts]. */
 export const boundEddy = (column: number) => Math.sqrt(3 * 2 * Math.PI * G * 1000 * column / 5);
-/** Strains with a stored flow, and the displacement (in L) after each: xyz per cell. */
-export const STIR_STRAINS = [0.0625, 0.125, 0.25];
-export function stirFlows(tile: Float32Array, n = STIR_N): Float32Array[] {
+/**
+ * Displacement (in L) after the largest strain: xyz per cell. A smaller strain takes its share of it, along the straight
+ * line: that is 0.025 L rms from the followed path at a strain of 1/16 and 0.033 L at 1/8 [M], and it folds less than the whole.
+ */
+export function stirFlow(tile: Float32Array, n = STIR_N): Float32Array {
   const N = n ** 3, m = n - 1, at = new Float64Array(3 * N), v = new Float64Array(3), step = 0.03125, cells = n / STIR_CYCLES;
   const read = (x: number, y: number, z: number) => {
     const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), a = x - i, b = y - j, c = z - k;
@@ -63,17 +67,14 @@ export function stirFlows(tile: Float32Array, n = STIR_N): Float32Array[] {
       v[0]! += w * tile[o]!; v[1]! += w * tile[o + 1]!; v[2]! += w * tile[o + 2]!;
     }
   };
-  let done = 0;
-  return STIR_STRAINS.map(e => {
-    for (; done < e - 1e-9; done += step) for (let i = 0; i < N; i++) {
+  for (let done = 0; done < EDDY_MOST - 1e-9; done += step) for (let i = 0; i < N; i++) {
       const x = i % n, y = Math.floor(i / n) % n, z = Math.floor(i / n / n), o = 3 * i;
       read(x + at[o]!, y + at[o + 1]!, z + at[o + 2]!);
       const h = 0.5 * step * cells;
       read(x + at[o]! + h * v[0]!, y + at[o + 1]! + h * v[1]!, z + at[o + 2]! + h * v[2]!);
       for (let c = 0; c < 3; c++) at[o + c]! += 2 * h * v[c]!;
     }
-    return Float32Array.from(at, x => x / cells);
-  });
+  return Float32Array.from(at, x => x / cells);
 }
 /** rms of the log density inside the ionised gas: ln(1 + (b M)^2) at the same speed, M = s(L) / cII; b = 0.4. */
 export const clumpSigma = (L: number, b = 0.4) => Math.sqrt(Math.log1p((b * LARSON / C_II * Math.sqrt(L)) ** 2));

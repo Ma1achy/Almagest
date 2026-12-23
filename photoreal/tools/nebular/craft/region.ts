@@ -10,7 +10,7 @@ import { HA_PER_PHOTON } from '../../../src/photometric/physics/gas/ionisation';
 import { buildFrontMap, octEncode, type FrontMap } from '../../../src/photometric/physics/nebular/front';
 import { channelGrainOptics, haPerMillionLsunR, NEBULA_LOG_AGE, nebularGroupLight, resolveBandWavelengthsUm } from '../../../src/photometric/spectra';
 import { birthGas, frontAge, clusterStars, frontReach, sourceSpread, discMean, type HiiCluster } from '../../../src/photometric/volume/hii-clusters';
-import { stirFlows, stirTile, STIR_N } from '../../../src/photometric/physics/nebular/stir';
+import { stirFlow, stirTile, STIR_N } from '../../../src/photometric/physics/nebular/stir';
 import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../src/photometric/physics/nebular/crafted';
 import { buildCraftMap, type CraftMap } from '../../../src/photometric/physics/nebular/crafted-front';
 import { youngBodies, type YoungBodies } from '../../../src/photometric/physics/nebular/young';
@@ -37,7 +37,7 @@ export function tileReader(): TileRead {
   };
 }
 
-/** The same read of a stored flow (stirFlows). */
+/** The same read of a stored flow (stirFlow). */
 function flowReader(f: Float32Array) {
   const n = STIR_N, m = n - 1;
   return (u: readonly number[], w0: number, out: Float64Array) => {
@@ -66,7 +66,7 @@ export function scene(seed?: number) {
   const { kept } = prepareGasMaps(gas, ctx, GAS_MAP_R, GAS_MAP_PHI, true);
   return { ctx, gas, pc, kept, field, mean: discMean(ctx, gas), seed: params.seed >>> 0, clusters: ctx.hii!.clusters,
     colour: nebularGroupLight(obs), grain: channelGrainOptics(obs, resolveBandWavelengthsUm(obs)),
-    line: HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0), stars: gas.ionised.mappedStars / ctx.hii!.mass, tile: tileReader(), flows: stirFlows(stirTile(1.33)).map(flowReader), toRgb: process.env.BANDS ? (v: number[]) => v : toRgb };
+    line: HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0), stars: gas.ionised.mappedStars / ctx.hii!.mass, tile: tileReader(), flow: flowReader(stirFlow(stirTile(1.33))), toRgb: process.env.BANDS ? (v: number[]) => v : toRgb };
 }
 export type Scene = ReturnType<typeof scene>;
 

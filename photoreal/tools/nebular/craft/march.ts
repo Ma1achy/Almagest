@@ -5,7 +5,7 @@ import { craftDensity, type CraftSample } from '../../../src/photometric/physics
 import { refill, SKIN } from '../../../src/photometric/physics/nebular/crafted-front';
 import { youngRay } from '../../../src/photometric/physics/nebular/young';
 import { edgeIntegral, edgeValue } from '../../../src/photometric/volume/hii-map';
-import { eddyStrain, stirFine, stirLength, stirPush, STIR_STRAINS } from '../../../src/photometric/physics/nebular/stir';
+import { EDDY_MOST, EDDY_NEAR, eddyStrain, KMS_MYR, stirFine, stirLength, stirPush } from '../../../src/photometric/physics/nebular/stir';
 import type { Region, Scene, V3 } from './region';
 import { highShare, lineMix, RIM } from '../../../src/photometric/volume/hii-clusters';
 import { lagOut } from './field';
@@ -62,17 +62,10 @@ export class Painter {
     this.R0 = m.meanR; this.N = m.n; this.qH = m.qH / 1e49 * (g.craftMap?.balance ?? 1) * (1 - (g.young?.caught ?? 0)); this.L = stirLength(m.meanR);
     this.lit = 1.3 * Math.min(2.6 * m.meanR, 0.85 * g.rMax); this.own = Math.max(this.lit, 5 * g.c.sigmaPc);
     this.swept = m.swept.map(x => x / 3.0857e18 * (1 - (g.craft?.share ?? 0))); this.lnR = m.R.map(x => Math.log(x));
-    const c0 = m.n / 16; this.wideR = new Float64Array(256); this.wideS = new Float64Array(256);
-    for (let j = 0; j < m.n; j++) for (let i = 0; i < m.n; i++) { const o = Math.floor(i / c0) + 16 * Math.floor(j / c0); this.wideR[o]! += this.lnR[i + m.n * j]! / c0 ** 2; this.wideS[o]! += Math.log(this.swept[i + m.n * j]! + 1e-3) / c0 ** 2; }
   }
   private readonly flow = new Float64Array(3);
-  private readonly wideR: Float64Array; private readonly wideS: Float64Array;
   /** hii_flow: displacement (eddy sizes) at a strain. */
-  private carry(u: number[], strain: number, out: Float64Array) {
-    out.fill(0); const f = this.sc.flows, s0 = STIR_STRAINS[0]!;
-    if (strain <= s0) { f[0]!(u, strain / s0, out); return; }
-    const x = Math.min(Math.log2(strain / s0), 1.999), l = Math.floor(x), t = 2 ** (x - l) - 1; f[l]!(u, 1 - t, out); f[l + 1]!(u, t, out);
-  }
+  private carry(u: number[], strain: number, out: Float64Array) { out.fill(0); this.sc.flow(u, strain / EDDY_MOST, out); }
   private readonly y = new Float64Array(3);
   /** hii_layers and hii_lines of hii-march.wgsl: band light of the lines that shine here. */
   private layers(s: number, rho: number, x: number) {
@@ -91,13 +84,9 @@ export class Painter {
     if (fine > 0) { const B = this.sc.tile([8 * u[0]! + 0.2, 8 * u[1]! + 0.6, 8 * u[2]! + 0.4]); sx += small * fine * B[0]!; sy += small * fine * B[1]!; sz += small * fine * B[2]!; }
     sx *= push; sy *= push; sz *= push;
     if (LIVE) {
-      // hii_stir: the front's own speed that way sets how far the eddies carry it.
-      const [cu, cv] = octEncode([px, py, pz]), W = 16, fu = cu * W - 0.5, fv = cv * W - 0.5, i = Math.floor(fu), j = Math.floor(fv), a = fu - i, b = fv - j; let lr = 0, ls = 0;
-      for (let q = 0; q < 4; q++) { let ii = i + (q & 1), jj = j + (q >> 1); const wt = (q & 1 ? a : 1 - a) * (q >> 1 ? b : 1 - b); if (ii < 0 || jj < 0 || ii >= W || jj >= W) [ii, jj] = octWrap(ii, jj, W); lr += wt * this.wideR[ii + W * jj]!; ls += wt * this.wideS[ii + W * jj]!; }
-      const R = Math.exp(lr), n0 = 3 * Math.exp(ls) / R, nII = Math.sqrt(3 * this.qH / (4 * Math.PI * RECOMB * R ** 3)), L = this.L, c = this.g.c, age = Math.max(c.ageMyr, 0.02), D = this.flow, ws = [Math.min(eddyStrain(L, c.eddy, age, n0, nII), MOST), Math.min(eddyStrain(L / 8, c.eddy, age, n0, nII), MOST)];
-      this.carry(u, ws[0]!, D); sx = L * D[0]!; sy = L * D[1]!; sz = L * D[2]!;
-      if (fine > 0) { this.carry([8 * (u[0]! + sx / L3) + 0.2, 8 * (u[1]! + sy / L3) + 0.6, 8 * (u[2]! + sz / L3) + 0.4], ws[1]!, D); sx += L / 8 * fine * D[0]!; sy += L / 8 * fine * D[1]!; sz += L / 8 * fine * D[2]!; }
-      sx *= ease; sy *= ease; sz *= ease;
+      // hii_stir: the large eddies.
+      const L = this.L, D = this.flow, strain = Math.min(this.g.c.eddy * KMS_MYR * Math.max(this.g.c.ageMyr, 0.02) / Math.sqrt(L), EDDY_MOST, MOST);
+      this.carry(u, strain, D); sx = L * ease * D[0]!; sy = L * ease * D[1]!; sz = L * ease * D[2]!;
     }
     const x = px + sx, y = py + sy, z = pz + sz, r = Math.max(Math.sqrt(x * x + y * y + z * z), 1e-6), m = this.g.map, n = this.N;
     const [eu, ev] = octEncode([x, y, z]), fu = eu * n - 0.5, fv = ev * n - 0.5, i = Math.floor(fu), j = Math.floor(fv), a = fu - i, b = fv - j;
@@ -110,7 +99,14 @@ export class Painter {
       lr += wt * this.lnR[t]!; gu2 += (dx ? 1 : -1) * (dy ? b : 1 - b) * this.lnR[t]!; gv2 += (dy ? 1 : -1) * (dx ? a : 1 - a) * this.lnR[t]!; K += wt * m.K[t]!; w += wt * m.w[t]!; used += wt * m.absorbed[t]!; ls += wt * Math.log(this.swept[t]! + 1e-3); wall += wt * m.wall[t]! / m.R[t]!; closed += wt * m.closed[t]!;
     }
     const R = Math.exp(lr), open = 0.2 * (1 - closed) * R, soft = Math.max(Math.sqrt(0.5 * pix * pix / 12 + open * open), 1e-3 * R);
-    o[0] = r; o[1] = R; o[2] = K; o[3] = w; o[4] = used; o[5] = soft; o[6] = Math.exp(ls); o[7] = Math.max(wall * R, soft); o[8] = closed;
+    let r1 = r;
+    if (LIVE) {
+      // hii_small: the front's own speed that way sets how far the small eddies carry it.
+      const l = this.L / 8, c = this.g.c, n0 = 3 * Math.exp(ls) / R, nII = Math.sqrt(3 * this.qH / (4 * Math.PI * RECOMB * R ** 3)), strain = Math.min(eddyStrain(l, c.eddy, Math.max(c.ageMyr, 0.02), n0, nII), MOST);
+      const go = strain * l * r / (r + 0.15 * this.R0), keep = (1 - smooth(EDDY_NEAR[0], EDDY_NEAR[1], Math.abs(r - R) / (EDDY_MOST * l))) * (1 - smooth(0.25, 0.5, pix / Math.max(go, 1e-9)));
+      if (keep > 0) { const D = this.flow; this.carry([8 * (x / L3 + 0.31) + 0.2, 8 * (y / L3 + 0.77) + 0.6, 8 * (z / L3 + 0.13) + 0.4], strain, D); r1 = Math.max(r + keep * go / strain * (D[0]! * x + D[1]! * y + D[2]! * z) / r, 1e-6); }
+    }
+    o[0] = r1; o[1] = R; o[2] = K; o[3] = w; o[4] = used; o[5] = soft; o[6] = Math.exp(ls); o[7] = Math.max(wall * R, soft); o[8] = closed;
     o[12] = 0; o[13] = r0;
     // Change of ln R per radian: the front leans by this much from the sphere through it.
     o[14] = Math.hypot(gu2, gv2) * n / 3.5449;
