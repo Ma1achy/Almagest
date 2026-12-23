@@ -26,8 +26,11 @@ fn look_colour(rgb: vec3f, t: f32) -> vec3f {
     .0514459929,.1073969566,.6299787005)*c,vec3f(1./3.));
   var lab = mat3x3f(.2104542553,1.9779984951,.0259040371,.793617785,-2.428592205,.7827717662,
     -.0040720468,.4505937099,-.808675766)*lms;
-  let s = look.tone.z*length(lab.yz)/look.tone.w;
-  lab = vec3f(lab.x,lab.yz*look.tone.z/sqrt(1.+s*s)*(1.-pow(saturate(t/look.m1.w),look.local.z)));
+  // Strong colours give way first: the core of a nebula pales while the
+  // milder gold of a bulge beside it stays.
+  let level = saturate(t/look.m1.w);
+  let s = look.tone.z*length(lab.yz)/(look.tone.w*(1.-(look.m0.w-1.)*level*level));
+  lab = vec3f(lab.x,lab.yz*look.tone.z/sqrt(1.+s*s)*(1.-pow(level,look.local.z)));
   let cube = mat3x3f(1.,1.,1.,.3963377774,-.1055613458,-.0894841775,.2158037573,-.0638541728,-1.291485548)*lab;
   let l = max(cube,vec3f(0));
   let q = mat3x3f(4.0767416621,-1.2684380046,-.0041960863,-3.3077115913,2.6097574011,-.7034186147,

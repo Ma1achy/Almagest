@@ -90,6 +90,24 @@ try {
         await ready(page);
         await page.screenshot({ path: join(out, `${job.id}-${shot.id}.png`) });
       }
+      // GPU time of the display passes with the camera turning, one block per shot, repeated.
+      for (let rep = 0; rep < (job.time ? 3 : 0); rep++) for (const shot of job.time) {
+        const row = await page.evaluate(async (x) => {
+          const s = window.__galaxySession, look = [], compose = [], total = [];
+          s.setInstrument({ obs: { look: undefined, ...window.__ideal, ...x.obs } });
+          s.setCamera(window.__pose);
+          for (let i = 0; i < 150; i++) {
+            s.setCamera({ azDeg: window.__pose.azDeg + .02*i });
+            await new Promise((r) => requestAnimationFrame(r));
+            const g = s.telemetry()?.gpuPasses;
+            if (i < 40 || !g) continue;
+            look.push(g.subpasses.lookMs ?? 0); compose.push(g.subpasses.composeSkyMs ?? 0); total.push(g.totalPassesMs ?? 0);
+          }
+          const mid = (v) => +v.sort((a, b) => a-b)[v.length >> 1]?.toFixed(3);
+          return { id: x.id, frames: look.length, look: mid(look), compose: mid(compose), total: mid(total) };
+        }, shot);
+        console.log('TIME', job.id, JSON.stringify(row));
+      }
       console.log(job.id, 'done', ((Date.now() - t0) / 1000).toFixed(0) + ' s');
     } catch (e) { bad++; console.log(job.id, 'FAILED', e.message.slice(0, 1200)); } finally { await page.close(); }
   }
