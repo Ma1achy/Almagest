@@ -1,6 +1,6 @@
 // One operator for each process. Each reads the conditions, how long it went on, the rock, and what earlier processes left; it changes the ground state and nothing else.
 // Rule: with no means (no liquid, no air, no swing, no time) an operator returns with the state untouched. tests/ holds each to it.
-import { type RGB, blend } from '../land-kinds/light.ts';
+import { type RGB, blend } from './minerals.ts';
 import { type World } from './world.ts'; import { type Cond, type Spot } from './conditions.ts'; import type { Stone } from './stone.ts'; import * as L from './laws.ts'; import { G, type Ground, type Key, get, lg, set, up } from './state.ts';
 export type Process = 'cool' | 'rot' | 'run' | 'frost' | 'heat' | 'wind' | 'drift' | 'settle' | 'spring' | 'hits' | 'dry' | 'salts' | 'grow' | 'snow' | 'dustfall';
 /** Colours a page needs, worked out once from minerals. */

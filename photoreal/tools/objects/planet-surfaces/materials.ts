@@ -45,26 +45,7 @@ export function sample(t: readonly number[], um: number): number {
 export const planck = (um: number, T: number) => (T < 2 ? 0 : 1.191043e8 / (um ** 5 * Math.expm1(14387.77 / (um * T))));
 export const SIGMA = 5.670374e-8;
 
-// Eye response: the multi-lobe fits of Wyman, Sloan and Shirley 2013 (PRIOR), and linear sRGB from XYZ.
-const lobe = (x: number, m: number, a: number, b: number) => Math.exp(-0.5 * ((x - m) * (x < m ? a : b)) ** 2);
-export function cie(um: number): V3 {
-  const x = um * 1000;
-  return [1.056 * lobe(x, 599.8, 0.0264, 0.0323) + 0.362 * lobe(x, 442.0, 0.0624, 0.0374) - 0.065 * lobe(x, 501.1, 0.0490, 0.0382),
-    0.821 * lobe(x, 568.8, 0.0213, 0.0247) + 0.286 * lobe(x, 530.9, 0.0613, 0.0322), 1.217 * lobe(x, 437.0, 0.0845, 0.0278) + 0.681 * lobe(x, 459.0, 0.0385, 0.0725)];
-}
-const toRgb = ([x, y, z]: V3): V3 => [3.2406 * x - 1.5372 * y - 0.4986 * z, -0.9689 * x + 1.8758 * y + 0.0415 * z, 0.0557 * x - 0.204 * y + 1.057 * z];
-/** Ten samples across the visible, and the matrix from radiance there to linear sRGB with this light shown white. */
-export const VISIBLE = [0.400, 0.430, 0.460, 0.490, 0.520, 0.550, 0.580, 0.610, 0.645, 0.690];
-export function eye(white: (um: number) => number): Float64Array {
-  const n = VISIBLE.length, M = new Float64Array(3 * n), W: V3 = [0, 0, 0];
-  for (let i = 0; i < n; i++) {
-    const a = i ? (VISIBLE[i - 1]! + VISIBLE[i]!) / 2 : 0.38, b = i < n - 1 ? (VISIBLE[i]! + VISIBLE[i + 1]!) / 2 : 0.73, s: V3 = [0, 0, 0];
-    for (let k = 0; k < 16; k++) { const c = cie(a + (b - a) * (k + 0.5) / 16); for (let j = 0; j < 3; j++) s[j]! += c[j]! * (b - a) / 16; }
-    const r = toRgb(s); for (let j = 0; j < 3; j++) { M[j * n + i] = r[j]!; W[j]! += r[j]! * white(VISIBLE[i]!); }
-  }
-  for (let j = 0; j < 3; j++) for (let i = 0; i < n; i++) M[j * n + i]! /= W[j]!;
-  return M;
-}
+export { VISIBLE, cie, eye } from '../../../src/photometric/body/land/history/minerals.ts';
 
 // ---- how ground reflects. All return radiance over irradiance on a surface facing the light, times pi.
 /** Hapke's law for soil: w single scattering, backward lobe, surge B0 and width hs. mu0, mu cosines, g phase angle.

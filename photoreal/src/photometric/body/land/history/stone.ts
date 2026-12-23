@@ -1,5 +1,5 @@
 // What a rock is made of, and how strong, soluble and porous it is. Nothing here says how it looks: no cracks, pits, coats or stones. Those come from the operators.
-import type { Mineral } from '../land-kinds/light.ts';
+import type { Mineral } from './minerals.ts';
 type Mix = Partial<Record<Mineral, number>>;
 export interface Stone {
   /** minerals by volume, and the ones left when it has decayed */ of: Mix; rest: Mix;

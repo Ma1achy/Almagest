@@ -17,6 +17,8 @@
 
 World -> conditions at a place -> history -> ground state -> picture. Import these; do not copy them.
 
+`world`, `conditions`, `laws`, `state`, `stone`, `history`, `operators` and `minerals.ts` are in `src/photometric/body/land/history`; the tools import them from there.
+
 | Step | Call | File | Gives |
 |---|---|---|---|
 | World | `World`, `WORLDS`, `stands(w, T)`, `airDensity`, `airColumn` | `world.ts` | gravity, air, star, liquid, swings of temperature, wind, hits, age, life. Named worlds are presets; no process reads a name |
