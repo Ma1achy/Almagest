@@ -202,8 +202,12 @@ fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
 // for a Gaussian, and each stands for the path to the next (gamer_depth). A
 // place alone is a cut through the pattern, and drew its thin walls as threads. A cloud lives a shorter time than the largest
 // eddies, so its pattern has less of their shear. Twin: VtTwin.cloudDetail.
+// mean: that mean, tau_V. The outskirts of a cloud, most of its area, are too thin
+// for their structure to show, and are left smooth.
+const VT_CLOUD_FAINT: f32 = 1e-3;
 const VT_CLOUD_SHEAR: f32 = 0.4;  // 20 of 49 Myr (fill-tables.ts) [assumed]
-fn vt_cloud_detail(pl: vec3f, along: vec3f, z: f32, fp: vec2f) -> f32 {
+fn vt_cloud_detail(pl: vec3f, along: vec3f, z: f32, fp: vec2f, mean: f32) -> f32 {
+  if (mean < VT_CLOUD_FAINT) { return 1.0; }
   let shear = u_dust_field.scale.z;
   u_dust_field.scale.z = shear * VT_CLOUD_SHEAR;
   gamer_depth = 1.2247449 * length(along);
@@ -609,8 +613,8 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
       let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
       let fine = max(fp, 0.02 * s_big);
       let coarse = max(fine, min(2.0 * s_big, q.params.y));
-      let detail = vt_cloud_detail(pl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse));
-      let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
+      let mean = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv);
+      let col = mean * vt_cloud_detail(pl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse), mean);
       var j = (*hits).n;
       while (j > 0u) {
         if (!((*hits).hit[j - 1u].t > ts)) { break; }
@@ -654,8 +658,10 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> vec2f {
   var phi = 1.0;
   var large = 1.0;
   var f0 = 1.0;
+  var age = 1.0;
+  let age_step = dust_eddy_step(scale.y);
   for (var b = 0u; b < 4u; b++) {
-    if (scale.y >= 1.04 && fp * max(dust_eddy_stretch(sh.y, f0), scale.w) * f0 >= 0.5) { break; }
+    if (scale.y >= 1.04 && fp * max(dust_eddy_stretch(sh.y, age), scale.w) * f0 >= 0.5) { break; }
     let amp_b = vt_tables[sys_row + 3u + b];
     var sum = vec2f(0.0);
     var unresolved = vec2f(0.0);
@@ -666,15 +672,15 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> vec2f {
       let k = 4u * b + j;
       let h = (j ^ (j >> 1u)) & 1u;
       let ak = amp_b[j] * gamer_drive(b, radius, drive, frequency);
-      let frame = dust_eddy_frame(p, sh, frequency);
-      let w = gamer_resolve(fp * max(frame.w, scale.w) * frequency);
+      let w = gamer_resolve(fp * max(dust_eddy_stretch(sh.y, age), scale.w) * frequency);
       driven[h] += ak * ak;
       unresolved[h] += (1.0 - w * w) * ak * ak;
       if (w > 0.0) {
         resolved = true;
-        sum[h] += w * ak * gamer_noise(GAMER_ROT[k] * ((frame.xyz + moved) * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
+        sum[h] += w * ak * gamer_noise(GAMER_ROT[k] * ((dust_eddy_frame(p, sh.x, age) + moved) * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
       }
       frequency *= scale.y * GAMER_LAC[k];
+      age *= age_step * GAMER_LAC_AGE[k];
     }
     if (!resolved) { break; }
     let z = gamer_unit(sum, driven, gamer_y);
@@ -1054,13 +1060,14 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
       let pl = ol + ts * dl;
       let s_big = 1.0 / sqrt(min(dot(m[0], m[0]), min(dot(m[1], m[1]), dot(m[2], m[2]))));
       let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
+      let mean = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv);
       var detail = 1.0;
       if (kind == VT_PRIM_CLOUD) {
         let fine = max(fp, 0.02 * s_big);
         let coarse = max(fine, min(2.0 * s_big, q.params.y));
-        detail = vt_cloud_detail(pl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse));
+        detail = vt_cloud_detail(pl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse), mean);
       }
-      let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
+      let col = mean * detail;
       var j = (*hits).n;
       while (j > 0u) {
         if (!((*hits).hit[j - 1u].t > ts)) { break; }

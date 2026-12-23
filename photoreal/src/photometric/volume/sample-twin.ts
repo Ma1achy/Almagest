@@ -224,7 +224,8 @@ export class VtTwin {
     };
   }
   /** vt_cloud_detail: mean over three places along the ray through a cloud. */
-  cloudDetail(pl: V3, along: V3, z: number, fp: [number, number]): number {
+  cloudDetail(pl: V3, along: V3, z: number, fp: [number, number], mean: number): number {
+    if (mean < 1e-3) return 1;  // VT_CLOUD_FAINT
     const shear = this.field!.shear;
     this.field!.shear = shear * .4;  // VT_CLOUD_SHEAR
     this.field!.depth = 1.2247449 * Math.hypot(...along);
@@ -579,8 +580,9 @@ export class VtTwin {
         const sBig = 1 / Math.sqrt(Math.min(...q.rows.map(r => dot(r as V3, r as V3))));
         const fp = (ray.fp0 + ray.fpRate * Math.max(ts, 0)) * lw;
         const fine = Math.max(fp, 0.02 * sBig), coarse = Math.max(fine, Math.min(2 * sBig, q.params[1]));
-        const detail = this.cloudDetail(pl, dl.map(x => x / Math.sqrt(vv)) as V3, q.centre[2]!, [fine, coarse]);
-        hits.push({ t: ts, tauV: q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * detail, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
+        const mean = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv);
+        const detail = this.cloudDetail(pl, dl.map(x => x / Math.sqrt(vv)) as V3, q.centre[2]!, [fine, coarse], mean);
+        hits.push({ t: ts, tauV: mean * detail, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
       }
     }
     return hits.sort((a, b) => a.t - b.t);
