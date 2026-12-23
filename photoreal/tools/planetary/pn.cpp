@@ -39,14 +39,18 @@ static double rnd(uint32_t seed, uint32_t k) { return (mix(mix(seed + 0x9e3779b9
 static double gaussr(uint32_t seed, uint32_t k) { return std::sqrt(-2 * std::log(rnd(seed, k))) * std::cos(2 * M_PI * rnd(seed, k + 5000)); }
 static const float GX[16] = {1, -1, 1, -1, 1, -1, 1, -1, 0, 0, 0, 0, 1, 0, -1, 0}, GY[16] = {1, 1, -1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 1, -1, 1, -1}, GZ[16] = {0, 0, 0, 0, 1, 1, -1, -1, 1, 1, -1, -1, 0, 1, 0, -1};
 static inline double grad(uint32_t h, double x, double y, double z) { h &= 15; return GX[h] * x + GY[h] * y + GZ[h] * z; }
-// Gradient noise, about -1..1, rms 0.27 or so.
+// Gradient noise, about -1..1, rms 0.27 or so. The eight corners go through one vector loop.
 static double noise(V p, uint32_t s) {
   double fx = std::floor(p.x), fy = std::floor(p.y), fz = std::floor(p.z);
   int32_t i = (int32_t)fx, j = (int32_t)fy, k = (int32_t)fz;
   double x = p.x - fx, y = p.y - fy, z = p.z - fz;
   auto f = [](double t) { return t * t * t * (t * (t * 6 - 15) + 10); };
-  double u = f(x), v = f(y), w = f(z), r[8];
-  for (int c = 0; c < 8; c++) { int a = c & 1, b = c >> 1 & 1, d = c >> 2; r[c] = grad(hash3(i + a, j + b, k + d, s), x - a, y - b, z - d); }
+  double u = f(x), v = f(y), w = f(z);
+  uint32_t X[2] = {(uint32_t)i * 0x8da6b343U, (uint32_t)(i + 1) * 0x8da6b343U}, Y[2] = {(uint32_t)j * 0xd8163841U, (uint32_t)(j + 1) * 0xd8163841U}, Z[2] = {(uint32_t)k * 0xcb1ab31fU, (uint32_t)(k + 1) * 0xcb1ab31fU}, S = s * 0x9e3779b9U, h[8];
+  #pragma omp simd
+  for (int c = 0; c < 8; c++) h[c] = mix(X[c & 1] ^ Y[c >> 1 & 1] ^ Z[c >> 2] ^ S) & 15;
+  double r[8];
+  for (int c = 0; c < 8; c++) r[c] = GX[h[c]] * (x - (c & 1)) + GY[h[c]] * (y - (c >> 1 & 1)) + GZ[h[c]] * (z - (c >> 2));
   auto l = [](double a, double b, double t) { return a + (b - a) * t; };
   return l(l(l(r[0], r[1], u), l(r[2], r[3], u), v), l(l(r[4], r[5], u), l(r[6], r[7], u), v), w);
 }
@@ -139,7 +143,7 @@ static double gas(const Nebula& N, V n, double r) {
     rho += waist * shellGas(s, x, 0.012 + 0.12 * s.rimH, uneven, ragged, N.slope);
     outer = max(outer, R * s.thick);
   }
-  if (N.torus > 0) { double c = dot(d, N.torusAxis) / N.torusW, x = (rr / N.torusR - 1) / 0.17; rho += N.torus * std::exp(-c * c) * (x < 0 ? std::exp(-x * x) : std::pow(rr / N.torusR, -2.5)); }
+  if (N.torus > 0) { double c = dot(d, N.torusAxis) / N.torusW, x = (rr / N.torusR - 1) / 0.17; rho += N.torus * std::exp(-c * c) * (x < 0 ? std::exp(-x * x) : std::pow(rr / N.torusR, -2.5) * (1 - sstep(1.4, 2.4, rr / N.torusR))); }
   rho *= std::exp(side);
   // Gas behind the rim keeps the rim's lumps as rays: it streamed out, or was lit, along straight lines from the star.
   if (N.rays > 0) { double y = sstep(1.0, 1.35, rr / max(outer / N.shells.back().thick, 1e-6)); if (y > 0) rho *= std::exp(N.rays * y * (2.4 * fbm(d * 13, N.seed ^ 19, 4, 0.75) - 0.1)); }

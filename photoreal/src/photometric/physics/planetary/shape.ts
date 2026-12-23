@@ -105,7 +105,7 @@ export function nebulaGas(N: Nebula, n: V3, r: number): number {
     rho += (s.scale / R) ** s.lean * shellGas(s, rr / R, 0.012 + 0.12 * s.rimH, uneven, ragged, N.slope);
     outer = max(outer, R * s.thick);
   }
-  if (N.torus > 0) { const c = dot(d, N.torusAxis) / N.torusW, x = (rr / N.torusR - 1) / 0.17; rho += N.torus * exp(-c * c) * (x < 0 ? exp(-x * x) : (rr / N.torusR) ** -2.5); }
+  if (N.torus > 0) { const c = dot(d, N.torusAxis) / N.torusW, x = (rr / N.torusR - 1) / 0.17; rho += N.torus * exp(-c * c) * (x < 0 ? exp(-x * x) : (rr / N.torusR) ** -2.5 * (1 - sstep(1.4, 2.4, rr / N.torusR))); }
   rho *= exp(side);
   // Gas behind the rim keeps the rim's lumps as rays: it streamed out, or was lit, along straight lines from the star.
   if (N.rays > 0) { const y = sstep(1, 1.35, rr / max(outer / N.shells[N.shells.length - 1]!.thick, 1e-6)); if (y > 0) rho *= exp(N.rays * y * (2.4 * fbm(d[0] * 13, d[1] * 13, d[2] * 13, N.seed ^ 19, 4, 0.75) - 0.1)); }
