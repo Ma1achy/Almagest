@@ -1,10 +1,9 @@
-// One ray in a block of 4 x 4 pixels a frame. Writes cloud light before the air in front of it, what passes, and where the cloud is
-// as a share of the ray's way through the air (kilometres would not fit 16 bits).
+// One ray in a block of 4 x 4 pixels a frame. Writes cloud light before the air in front of it, what passes, and how far away the cloud is.
 // #import ./common.wgsl
 // #import ./air-common.wgsl
 // #import ./cloud-common.wgsl
 @group(2) @binding(0) var o_cloud: texture_storage_2d<rgba16float, write>;
-@group(2) @binding(1) var o_where: texture_storage_2d<rgba16float, write>;
+@group(2) @binding(1) var o_where: texture_storage_2d<r32float, write>;
 @group(2) @binding(2) var t_ground: texture_2d<f32>;          // distance to solid ground, full size, 0 where none
 @group(2) @binding(3) var<storage, read_write> tally: array<atomic<u32>, 8>;
 override COUNT: bool = false;
@@ -31,7 +30,7 @@ fn middle(d: f32) -> f32 { let x = Q2 * d; return select(0.5 * d - x * d / 12.0,
   if (any(vec2f(id.xy) >= P.size.zw)) { return; } let cellp = vec2f(id.xy) * P.jitter.w + vec2f(P.frame.yz) + 0.5 + P.jitter.xy; let o = P.eye.xyz; let d = ray_dir(cellp); let R = P.eye.w; let top = P.right.w;
   acc = vec3f(0.0); tc = 0.0; gone = vec3f(1.0); far_w = vec2f(0.0); let e = meet(o, d, top); let g = meet(o, d, 0.0); let cs = dot(d, P.star.xyz); count(0u, 1u);
   let none = e.x > e.y || e.y <= 0.0; var t = max(e.x, 0.0); var t1 = select(e.y, max(g.x, 0.0), g.x <= g.y && g.y > 0.0 && (g.x > 0.0)); let gd = textureLoad(t_ground, vec2i(cellp), 0).x; if (gd > 0.0) { t1 = min(t1, gd); }
-  if (none || t >= t1) { textureStore(o_cloud, id.xy, vec4f(0.0, 0.0, 0.0, 1.0)); textureStore(o_where, id.xy, vec4f(1.0, 0.0, 0.0, 0.0)); return; }
+  if (none || t >= t1) { textureStore(o_cloud, id.xy, vec4f(0.0, 0.0, 0.0, 1.0)); textureStore(o_where, id.xy, vec4f(max(t1, 1.0), 0.0, 0.0, 0.0)); return; }
   let ph = textureSampleLevel(t_phase, s_lin, vec2f(sqrt(acos(clamp(cs, -1.0, 1.0)) / PI), 0.75), 0.0).xy; let k4 = 1.0 / (4.0 * PI);
   lit.sw = vec3f(F[4] * ph.x, F[5] * hg(cs, F[6]), F[2] * hg(cs, F[3])) * k4; lit.si = vec3f(F[4] * ph.y, F[5] * hg(cs, F[6]), F[2] * hg(cs, F[3])) * k4;
   let px = P.up.w; let q = P.jitter.z; var hz = fract(hash01(id.xy, 77u) + f32(P.frame.x % 64u) * 0.61803399); var close = 0; var n = 0u; var nin = 0u; let edge = P.tune.w; let limit = u32(160.0 * q); var held = vec2f(0.0); var since = 1e9; var from_ = -1e9;
@@ -79,5 +78,5 @@ fn middle(d: f32) -> f32 { let x = Q2 * d; return select(0.5 * d - x * d / 12.0,
       za = zb;
     }
   }
-  count(7u, reads); let where_ = select(t1, far_w.x / max(far_w.y, 1e-6), far_w.y > 1e-4); textureStore(o_cloud, id.xy, vec4f(acc, exp(-tc))); let wy = way(o, d); textureStore(o_where, id.xy, vec4f(clamp((where_ - wy.t0) / max(wy.t1 - wy.t0, 1e-3), 0.0, 1.0), 1.0 - exp(-tc), 0.0, 0.0));
+  count(7u, reads); let where_ = select(t1, far_w.x / max(far_w.y, 1e-6), far_w.y > 1e-4); textureStore(o_cloud, id.xy, vec4f(acc, exp(-tc))); textureStore(o_where, id.xy, vec4f(where_, 0.0, 0.0, 0.0));
 }

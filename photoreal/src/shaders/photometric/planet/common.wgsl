@@ -24,6 +24,7 @@ struct Planet {
   pages: array<PlanetPage, 4>,
   billow: array<Octave, 8>,
   coarse: array<Octave, 24>,
+  sub: vec4f,    // sub-pixel offset of this frame's ground and air, x, y
 }
 @group(0) @binding(0) var<uniform> P: Planet;
 @group(0) @binding(1) var s_lin: sampler;      // clamp
@@ -67,3 +68,7 @@ fn noise3(cell: vec3i, x: vec3f, s: u32) -> f32 {
 fn octave(i: u32, body: vec3f) -> f32 { let o = P.coarse[i]; let q = o.frac.xyz + body * o.frac.w; let f = floor(q); return noise3(o.cell.xyz + vec3i(f), q - f, u32(o.cell.w)); }
 fn to_body(p: vec3f) -> vec3f { return vec3f(dot(P.axis[0].xyz, p), dot(P.axis[1].xyz, p), dot(P.axis[2].xyz, p)); }
 fn cdf(x: f32) -> f32 { return 1.0 / (1.0 + exp(-1.5976 * x - 0.07056 * x * x * x)); }
+/// Distance and number of samples in 32 bits: 24 of a logarithm (one part in 800,000), 8 of count.
+fn pack_place(t: f32, age: f32) -> u32 { return (u32(clamp((log2(max(t, 1e-3)) + 10.0) / 36.0, 0.0, 0.9999999) * 16777215.0) << 8u) | u32(clamp(age, 0.0, 255.0)); }
+fn place_of(v: u32) -> f32 { return exp2(f32(v >> 8u) / 16777215.0 * 36.0 - 10.0); }
+fn age_of(v: u32) -> f32 { return f32(v & 255u); }

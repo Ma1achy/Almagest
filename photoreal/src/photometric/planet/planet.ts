@@ -9,7 +9,7 @@ export const DEFAULT: Settings = { block: 4, quality: 1, lightSide: 256, lightSl
 export const CHEAP: Settings = { block: 4, quality: 0.6, lightSide: 192, lightSlices: 16, lightPerFrame: 2, shadowSteps: 8, farSteps: 24, farFrom: 0.45, count: false, top: 19, footprint: 1 };
 export type Sources = Record<'air-view' | 'cloud-light' | 'cloud-march' | 'cloud-resolve' | 'planet-frame', string>;
 
-const BYTES = 1552, AIR = [64, 128, 32] as const;
+const BYTES = 1568, AIR = [64, 128, 32] as const;
 /** Order in which a 4 x 4 block is filled: every four frames cover it evenly. */
 const ORDER = [0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12];
 const halton = (i: number, b: number) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
@@ -28,7 +28,7 @@ export class Planet {
     this.tally = dev.createBuffer({ label: 'planet counts', size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
     const t = { sun: make('sun', 'rgba16float', SUN, S | D), mean: make('mean', 'rgba16float', MEAN, S | D), phase: make('phase', 'rgba16float', [PHASE, 2], S | D), as: make('air light', 'rgba16float', AIR, S | W, '3d'), ap: make('air peak', 'rgba16float', AIR, S | W, '3d'), at: make('air through', 'rgba16float', AIR, S | W, '3d'),
       heights: make('cloud heights', 'rgba16float', [z, z, n], S | D), ext: make('cloud extinction', 'rgba16float', [z, z, n], S | D), kind: make('cloud kind', 'rgba8unorm', [z, z, n], S | D), span: make('cloud span', 'rgba16float', [z / 16, z / 16, n], S | D, '2d', pages[0]!.span.length), land: make('land', 'rgba16float', [g, g, 2 * n], S | D),
-      block: make('billows', 'rgba8snorm', [BLOCK, BLOCK, BLOCK], S | D, '3d'), shade: make('star depth', 'rgba8unorm', [s.lightSide, s.lightSide, s.lightSlices * 4], S | W, '3d'), cloud: make('cloud rays', 'rgba16float', [this.cw, this.ch], S | W), where: make('cloud place', 'rgba16float', [this.cw, this.ch], S | W) };
+      block: make('billows', 'rgba8snorm', [BLOCK, BLOCK, BLOCK], S | D, '3d'), shade: make('star depth', 'rgba8unorm', [s.lightSide, s.lightSide, s.lightSlices * 4], S | W, '3d'), cloud: make('cloud rays', 'rgba16float', [this.cw, this.ch], S | W), where: make('cloud place', 'r32float', [this.cw, this.ch], S | W) };
     this.t = t; this.hist = [0, 1].map(() => make('cloud full', 'rgba16float', [w, h], S | W)); this.age = [0, 1].map(() => make('cloud age', 'r32uint', [w, h], S | W)); this.out = make('planet light', 'rgba16float', [w, h], S | W | GPUTextureUsage.COPY_SRC); this.distance = make('solid distance', 'r32float', [w, h], S | W | D);
     fill(t.sun, air.sun); fill(t.mean, air.mean); fill(t.phase, air.phase); fill(t.block, block, 0, BLOCK);
     pages.forEach((p, i) => { fill(t.heights, p.heights, i); fill(t.ext, p.ext, i); fill(t.kind, p.kind, i); p.span.forEach((x, m) => fill(t.span, x, i, 1, m)); fill(t.land, p.land, 2 * i, 2); });
@@ -44,7 +44,7 @@ export class Planet {
     const l0 = L([U(0), ...samp, T(3), T(4), T(5)]), l0r = L([U(0), ...samp, T(3), T(4), T(5), T(6, '3d'), T(7, '3d'), T(8, '3d')]), g0 = G(l0, [b(this.u), clamp, rep, v(t.sun!), v(t.mean!), v(t.phase!)]), g0r = G(l0r, [b(this.u), clamp, rep, v(t.sun!), v(t.mean!), v(t.phase!), v(t.as!), v(t.ap!), v(t.at!)]);
     const field: E[] = [T(0, A), T(1, A), T(2, A), T(3, A), T(4, '3d')], fr = [v(t.heights!, A), v(t.ext!, A), v(t.kind!, A), v(t.span!, A), v(t.block!)];
     const lField = L([...field]), lShade = L([...field, T(5, '3d')]), lLook = L([...field, T(5, '3d'), T(6, A), U(7)]);
-    const lAir = L([U(0, 'read-only-storage'), O(1, 'rgba16float', '3d'), O(2, 'rgba16float', '3d'), O(3, 'rgba16float', '3d'), U(4)]), lLight = L([O(0, 'rgba8unorm', '3d')]), lMarch = L([O(0, 'rgba16float'), O(1, 'rgba16float'), T(2, '2d', 'unfilterable-float'), U(3, 'storage')]), lRes = L([T(0), T(1), T(2), T(3, '2d', 'uint'), O(4, 'rgba16float'), O(5, 'r32uint')]), lOut = L([T(0), T(1, '2d', 'uint'), O(2, 'rgba16float')]);
+    const lAir = L([U(0, 'read-only-storage'), O(1, 'rgba16float', '3d'), O(2, 'rgba16float', '3d'), O(3, 'rgba16float', '3d'), U(4)]), lLight = L([O(0, 'rgba8unorm', '3d')]), lMarch = L([O(0, 'rgba16float'), O(1, 'r32float'), T(2, '2d', 'unfilterable-float'), U(3, 'storage')]), lRes = L([T(0), T(1, '2d', 'unfilterable-float'), T(2), T(3, '2d', 'uint'), O(4, 'rgba16float'), O(5, 'r32uint')]), lOut = L([T(0), T(1, '2d', 'uint'), O(2, 'rgba16float')]);
     const pipe = async (name: keyof Sources, entryPoint: string, bgl: GPUBindGroupLayout[], constants?: Record<string, number>) => { const module = d.createShaderModule({ label: name, code: src[name] }); this.pipes[name] = await d.createComputePipelineAsync({ label: name, layout: d.createPipelineLayout({ bindGroupLayouts: bgl }), compute: { module, entryPoint, ...(constants ? { constants } : {}) } }); };
     await Promise.all([pipe('air-view', 'fill', [l0, lAir]), pipe('cloud-light', 'light', [l0, lField, lLight]), pipe('cloud-march', 'march', [l0, lShade, lMarch], { COUNT: +this.s.count }), pipe('cloud-resolve', 'resolve', [l0, lRes]), pipe('planet-frame', 'compose', [l0r, lLook, lOut])]);
     const [h0, h1] = this.hist as [GPUTexture, GPUTexture], [a0, a1] = this.age as [GPUTexture, GPUTexture];
@@ -64,6 +64,7 @@ export class Planet {
     const oct = (o: number, l: number, shift: V3, seed: number) => { for (let i = 0; i < 3; i++) { const q = Z[i]! * R / l + shift[i]!, w = Math.floor(q); f[o + i] = q - w; I[o + 4 + i] = w; } f[o + 3] = 1 / l; I[o + 7] = seed; };
     for (let i = 0; i < 8; i++) oct(132 + i * 8, 16 * 3.4 / 2 ** i, [0.319 * i, 0.137 * i, 0.731 * i], 0);
     const fam = (at: number, count: number, long: number, seed: number) => { for (let i = 0; i < count; i++) oct(196 + (at + i) * 8, long / 2.03 ** i, [17.3 * i, -9.1 * i, 4.7 * i], seed + 131 * i); }; fam(0, 11, 60, 301); fam(11, 8, 9, 311); oct(196 + 19 * 8, 14, [0, 0, 0], 330); oct(196 + 20 * 8, 14, [0, 0, 0], 331);
+    f.set(still ? [halton(n + 1, 2) - 0.5, halton(n + 1, 3) - 0.5] : [0, 0], 388);
     this.dev.queue.writeBuffer(this.u, 0, this.uni); this.last = { ...cam };
     const go = (name: string, bind: string, x: number, y: number, z = 1) => { const p = enc.beginComputePass({ label: name, timestampWrites: stamps?.(name) } as GPUComputePassDescriptor); p.setPipeline(this.pipes[name]!); this.bind[bind]!.forEach((g, i) => p.setBindGroup(i, g)); p.dispatchWorkgroups(x, y, z); p.end(); }, q = n & 1;
     go('air-view', 'air-view', AIR[0] / 8, AIR[1] / 8); go('cloud-light', 'cloud-light', s.lightSide / 8, s.lightSide / 8, now); go('cloud-march', 'cloud-march', Math.ceil(this.cw / 8), Math.ceil(this.ch / 8)); go('cloud-resolve', `cloud-resolve${q}`, Math.ceil(this.w / 8), Math.ceil(this.h / 8)); if (show) go('planet-frame', `planet-frame${q}`, Math.ceil(this.w / 8), Math.ceil(this.h / 8));
