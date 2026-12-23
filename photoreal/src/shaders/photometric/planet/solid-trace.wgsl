@@ -37,12 +37,13 @@ fn rough(n: vec3f, l: vec3f, v: vec3f, s2: f32, alb: vec3f) -> vec3f {
   let q = o + d * t; let z = high_b(q); let D = turn(q, z); let texel = max(rate * t, 4e-6); let l = level_for(texel); let la = floor(l); let up = normalize(S.n.xyz + D);
   // slope from both levels, a texel apart
   var grad = vec3f(0.0); var alb = vec4f(0.0); var seen = vec2f(0.0); var lost = 0.0; var raw = 0.0; let w = want(D, 0);
-  for (var k = 0; k < 2; k++) { let wt = select(1.0 - (l - la), l - la, k == 1); if (wt < 0.02) { continue; } let lv = i32(la) + k; let s = find(D, lv); if (!s.ok) { continue; }
+  for (var k = 0; k < 2; k++) { let share = select(1.0 - (l - la), l - la, k == 1); if (share < 0.02) { continue; } let lv = i32(la) + k; var s = find(D, lv); if (!s.ok) { continue; }
     if (s.level < min(lv, i32(S.shell.z)) && all(id.xy % vec2u(u32(S.law.w)) == vec2u(P.frame.x % u32(S.law.w), (P.frame.x / u32(S.law.w)) % u32(S.law.w)))) { request(want(D, lv)); }
+    var left = share; for (var r = 0; r < 6; r++) { let in_ = select(come_in(s), 1.0, r == 5); let wt = left * in_; left -= wt; if (r > 0) { looks++; } if (wt > 0.002) {
     let g = vec2f(tall(s, vec2f(0.8, 0.0)).x - tall(s, vec2f(-0.8, 0.0)).x, tall(s, vec2f(0.0, 0.8)).x - tall(s, vec2f(0.0, -0.8)).x) / (1.6 * slots[s.slot].texel);
     // height as a function of two components of the direction: its gradient over the sphere
     let i = w.face / 2u; var gv = vec3f(0.0); gv[(i + 1u) % 3u] = g.x; gv[(i + 2u) % 3u] = g.y; grad += wt * (gv - up * dot(gv, up));
-    let uv = s.at / ATLAS; looks += 2u; let a = textureSampleLevel(t_look, s_lin, uv, s.layer, 0.0); alb += wt * vec4f(a.rgb * a.rgb, a.a); seen += wt * textureSampleLevel(t_seen, s_lin, uv, s.layer, 0.0).xy; let hv = tall(s, vec2f(0.0)); lost += wt * hv.y; raw += wt * hv.x; }
+    let uv = s.at / ATLAS; looks += 2u; let a = textureSampleLevel(t_look, s_lin, uv, s.layer, 0.0); alb += wt * vec4f(a.rgb * a.rgb, a.a); seen += wt * textureSampleLevel(t_seen, s_lin, uv, s.layer, 0.0).xy; let hv = tall(s, vec2f(0.0)); lost += wt * hv.y; raw += wt * hv.x; } if (left < 0.004) { break; } s = find(D, s.level - 1); } }
   let nn = normalize(up - grad); let star = S.star.xyz; let v = -d; let mu = dot(up, star); var light = vec3f(0.0); let vr = min(lost + 0.5 * alb.a, 0.5);
   let direct = rough(nn, star, v, vr, alb.rgb) * seen.x;
   // under air the frame pass adds the light of star, sky and cloud: here only how much of the star's light the ground sends on. Alpha: 1 land, 0.5 sea

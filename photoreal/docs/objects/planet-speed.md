@@ -102,7 +102,7 @@ Same maps, same camera, the camera model of `planet-clouds`. "rms" is of the fin
 | Moon, globe | 400 x 250 | 0.97 0.97 0.98 | 0.025 / 0.012 | 3.9, 2.2 | 0.8 steps |
 | Moon, mare from 24 km | 400 x 250 | 0.93 0.93 0.94 | 0.048 / 0.027 | 15.8, 37.9 | 7.2 steps |
 | Sea, fresh breeze, boat | 1600 x 900 | 1.01 1.01 1.01 | 0.043 / 0.017 | - | contrast 0.818 against 0.816 |
-| Sea, gale | 400 x 225 | 1.08 1.08 1.08 | 0.041 / 0.028 | - | 0.482 against 0.485 |
+| Sea, gale | 1600 x 900 | 1.08 1.09 1.08 | 0.068 / 0.038 | - | 0.496 against 0.502 |
 | Sunset glitter | 400 x 225 | 1.07 1.05 1.01 | 0.025 / 0.011 | - | - |
 | Lava crust, 15 m patch | 256 x 256 | 1.0000 | median error 0.001 % | - | relief within 0.14 mm |
 
@@ -154,7 +154,7 @@ Seconds of one core, measured here (2.1 GHz class, other work running). Nothing 
 
 The pool holds 1800. The saving comes from shadow and sky rays, which here take whatever page is present and never ask for one, and from judging texels by the pixel only at the surface itself. The last row is an extrapolation. Carved Earth-like land from 14 km asked for 1549 pages at the detail of a 1600 x 1000 picture, so that kind of view will need a third layer or 1.5 pixels a texel.
 
-**No pop.** Two levels are blended by the fraction of the level, so a page that arrives in time changes nothing visible. A page that arrives *late* does change its patch in one frame. A fade over some 15 frames is still to be added.
+**No pop.** Two levels are blended by the fraction of the level, so a page that arrives in time changes nothing visible. A page that arrives *late* comes in over 15 frames, through the whole chain of coarser pages under it, since the one below may be new itself (blending with the direct parent alone still jumped). Measured from an empty pool, six pages a frame: the worst single frame changed 39 % of the ground pixels by over a tenth without the fade, 10 % with it. What is left comes from shadows, which are baked once with the pages present at that moment; a second bake after the neighbours have come is not built.
 
 **Fast approach.** One core bakes 8 to 30 moon pages a second and about 4 carved ones, against 500 a second that `planet-land.md` counts for a fall in 60 s. TypeScript on the CPU cannot follow. Three answers, in order: the landing place is made ahead; the baker goes to Rust or to a compute pass (15 to 35 M operations a page, 8 a frame, is about 0.3 G and fits); one level less on a first visit.
 
@@ -167,7 +167,7 @@ The pool holds 1800. The saving comes from shadow and sky rays, which here take 
 | Column pages on the GPU | made by the CPU | port of `clouds.rs: column`, 60 to 200 noise reads a texel | under 1000 km | fine page | CPU worker / compute, a strip a frame |
 | Cloud pages that follow the camera | fixed pages | new pages ahead, two sets blended | flight | above | swap hidden by a cloud fade |
 | Height baker | TypeScript worker | compute pass for noise, craters, gullies | under 100 radii | land maps | Rust worker / compute |
-| Page fade, use counts | pool, table, requests | fade in, mark pages used, evict by use | flight | - | by level / by use |
+| Page use counts, second shadow bake | pool, table, requests, fade | mark pages used, evict by use; bake shadow again when neighbours came | flight | - | by level / by use |
 | Sea in the engine's sky | dome handed in | dome drawn from the air table and one slow cloud march of 512 x 128 | under 50 km | - | air only / with cloud, a sixteenth a frame |
 | Sea beside land | far sea in `ground-far.wgsl`, near sea alone | choose by the solid distance; shore, surf, ice of the ocean job | coast | above | hard line / foam |
 | Lava on pages | `crust_light`, `crust_height` | bake into pages; light list for walls | under 1 km | height baker | - |
@@ -175,7 +175,7 @@ The pool holds 1800. The saving comes from shadow and sky rays, which here take 
 | Giants, rings, aurora | **nothing here**: cloud columns fit the giants, the rest does not exist as shaders | bands page as a fourth layer; ring slab; curtains in the cloud march | their worlds | those jobs | - |
 | Real timing | `timing.mjs`, `timing.html` | someone to open it on an M3 | - | - | - |
 
-**Build order:** 1 run the timing page. 2 memory savings. 3 hook in the renderer with the moon (no air, no cloud). 4 air and cloud. 5 height baker on the GPU, page fade. 6 sea in the engine's sky, shore. 7 lava, then plants, giants, rings.
+**Build order:** 1 run the timing page. 2 memory savings. 3 hook in the renderer with the moon (no air, no cloud). 4 air and cloud. 5 height baker on the GPU. 6 sea in the engine's sky, shore. 7 lava, then plants, giants, rings.
 
 ## 8. Targets
 
@@ -201,7 +201,7 @@ The pool holds 1800. The saving comes from shadow and sky rays, which here take 
 1. **No time on a real card.** The budget in section 2 holds only targets. The counts say the globe and orbit are easy, and that a plane between towers (about 450 reads a ray, 0.36 M rays, so 160 M reads a frame, a third of them in 3D) and broken cloud from the ground (about 800 reads) are the ones to fear.
 2. **Not in the renderer.** The passes stand beside it with the interface they need. The galaxy behind them was not drawn in the same frame.
 3. **Memory** is about 600 MB at full size with sea and land together (section 5).
-4. **Page baking is far too slow** for a fast approach (section 6), and a late page still appears at once.
+4. **Page baking is far too slow** for a fast approach (section 6). Late pages fade in, but their shadows can still step.
 5. Cloud pages do not move with the camera, and the star, weather and foam were tested at one moment. Only one kind of motion (turning) was compared with a truth.
 6. Thick cloud on the globe is 1 to 3 % too bright, and light passing between layers of different height at the limb is a little off in colour.
 7. In `ground.png` one straight crease runs through the large cumulus. Likely the join of two samples toward the star. Not solved.

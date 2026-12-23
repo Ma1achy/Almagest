@@ -44,12 +44,12 @@ export class Solid {
   }
   get pending() { return this.queue.length; }
   has(k: PageKey) { return this.have.has(keyOf(k)); }
-  /** Takes a baked page. When the pool is full the page least fitting the present view goes: `worth` gives each key a value, larger is kept. */
-  add(p: BakedPage, worth: (k: PageKey) => number) {
+  /** Takes a baked page. When the pool is full the page least fitting the present view goes: `worth` gives each key a value, larger is kept. frame: the present frame number, for a slow entry; left out, the page is in at once. */
+  add(p: BakedPage, worth: (k: PageKey) => number, frame = -1000) {
     const id = keyOf(p); if (this.have.has(id)) return; if (!this.free.length) { let w = Infinity, out = ''; for (const [k, h] of this.have) { if (h.key.level <= 2) continue; const x = worth(h.key); if (x < w) { w = x; out = k; } } if (w >= worth(p)) return; this.drop(out); }
     const slot = this.free.pop()!, n = slot % (ROW * ROW), layer = Math.floor(slot / (ROW * ROW)), o = [(n % ROW) * TILE, Math.floor(n / ROW) * TILE, layer], q = this.dev.queue;
     q.writeTexture({ texture: this.t.high!, origin: o }, p.high as Uint16Array<ArrayBuffer>, { bytesPerRow: PAGE * 4 }, [PAGE, PAGE]); q.writeTexture({ texture: this.t.look!, origin: o }, p.look as Uint8Array<ArrayBuffer>, { bytesPerRow: PAGE * 4 }, [PAGE, PAGE]);
-    q.writeBuffer(this.slots, slot * 16, new Float32Array([p.mid / 1000, p.lo / 1000, p.hi / 1000, 2 * this.base.radius / (2 ** p.level * 64)])); this.have.set(id, { slot, key: { face: p.face, level: p.level, i: p.i, j: p.j }, seen: false }); this.point(p, slot + 1); this.queue.push(id);
+    q.writeBuffer(this.slots, slot * 16, new Float32Array([p.mid / 1000, frame, p.hi / 1000, 2 * this.base.radius / (2 ** p.level * 64)])); this.have.set(id, { slot, key: { face: p.face, level: p.level, i: p.i, j: p.j }, seen: false }); this.point(p, slot + 1); this.queue.push(id);
   }
   private cell(k: PageKey): [number, number, number] { return [k.i & 127, k.j & 127, k.level < 8 ? k.level * 6 + k.face : 40 + k.level]; }
   private point(k: PageKey, v: number) { const c = this.cell(k), at = c.join(); const tag = (Math.imul(k.face, 0x9e3779b1) ^ Math.imul(k.i >> 7, 0x85ebca6b) ^ Math.imul(k.j >> 7, 0xc2b2ae35)) >>> 13; const old = this.table.get(at); if (v && old && old !== keyOf(k)) this.drop(old, false); this.table.set(at, keyOf(k)); this.dev.queue.writeTexture({ texture: this.t.table!, origin: c }, new Uint32Array([v ? (v | tag << 13) >>> 0 : 0]), { bytesPerRow: 4 }, [1, 1]); }
