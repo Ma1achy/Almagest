@@ -717,3 +717,76 @@ along their length. The radial profile already fell off smoothly. The Milky Way
 had no warp; it now has the Cepheids' (Skowron+2019, z = 0.0152 (R - 8)^2 kpc
 about nodes at -28 degrees), bent over beyond 20 kpc to stay near the atomic
 warp's 1-2 kpc (Levine+2006; the bend is assumed).
+
+## 15. Gas in mergers (proposed, not built)
+
+**What is known now.** `TidalMap` (scene/deformation.ts) moves any point of a
+disc to its place in the merger: a smooth map with exact derivatives over 26 x 72
+nodes a disc, with the phase of torn rings (`psi`) and the settling into the
+remnant, where gas takes a disc and stars a spheroid. Stars, clusters and packets
+already go through it. The march, the node bounds and the starlight table use
+only the rigid core. Counted for the Antennae preset (gas of both discs):
+
+| time | gas more than 2 kpc from where it is drawn now | torn off | on 1 / 2 / 3 / more sheets |
+|---|---|---|---|
+| 3 | 0.06-0.14 | 0 | 1 / 0 / 0 / 0 |
+| 10 (the preset) | 0.93-0.95 | 0.39-0.41 | .62-.68 / .15-.18 / .06-.08 / .10-.13 |
+| 25 | 0.84-0.90 | 0.40-0.44 | .57-.62 / .21-.24 / .09-.14 / .05-.08 |
+
+A sheet is counted per half-kpc cell, two if the gas in it came from places more
+than 2 kpc apart.
+
+**Reading the pattern where the gas came from.** The march needs the map
+backwards. Each octree node that a moved sheet crosses gets a small brick (8^3
+and a halo, rgba16float): the node's own affine row plus the residual to the
+original place (x, y), the height above the sheet, and the log of the column's
+gain. The sample is `q = A p + brick(p)`; from there on it is today's code: the
+same gas maps, noise and layers, read at q.
+
+- The column is divided by the area stretch, so mass is kept.
+- Neighbouring bricks sample the same map at shared points, so they meet.
+- The strongest two sheets are drawn with their patterns. The rest add to the
+  gain: gas cannot pass through gas, so a pattern for each would be wrong too.
+- Kiloparsec structure stretches in full. Eddies are remade each turnover, so
+  each noise octave stretches only by the strain of one turnover, as its shear
+  already does; otherwise tails turn to threads.
+- The footprint is scaled by the brick's larger stretch, for the right mip.
+- Height: the layer keeps its thickness along the sheet's normal. A tail's own
+  thickening is left out until there is a measured rule.
+
+**Same tree.** The bricks hang on the octree's own nodes as the existing
+"preimage components" (vt_tables rows 145-168, up to four a system, summed by
+`vt_gas_direct`), but per node and not per system. Identity and rigid galaxies
+write no brick and keep their present rows. No second tree.
+
+**What else assumes a rigid disc.** Node bounds (`vt_bound_disc` already refuses
+any other frame, so such nodes take the general bound; it must read the gain),
+which nodes exist (the tails need nodes), and the starlight table: its grid
+follows the core, so tails would be lit by the core's falloff. First version:
+tails take the light of the table's edge plus their own young stars. A tail's
+own old stars are left out there, to be measured before a finer answer.
+
+**Gas driven inward.** The simulation moves 10 x 40 sticky gas parcels a spiral.
+Their radii against the undisturbed ones give the share that has sunk, ring by
+ring. It enters `GasProfiles` as the bar's sweep does: taken from the rings,
+laid in the nucleus, total kept, times the gas the burst has left
+(`gasFraction`). 400 parcels are noisy, so one smooth curve is fitted. The maps
+are rebuilt as for any edit.
+
+**Regions, birth clouds, drifted stars.** Points take the forward map at their
+own place, as stars do; their size takes its local stretch only up to the age of
+the region. Same call, so they stay on their gas.
+
+**Cost.** Undisturbed: no brick, no read, and the shader branch is on a flag the
+system row already has. Disturbed: one more texture read a sample for a sheet,
+and the maps and noise again for a second one (about a third of the gas).
+Memory: about 2,000 bricks a disc at the preset time, 16 MB each disc, estimated
+from the cells above. Refill on a time step: about 2 million texels a disc,
+sliced at 5 ms; the time is not measured, and it decides how smoothly the
+timeline plays. If it is too slow, only bricks whose map moved by more than half
+a map cell are refilled.
+
+**Tests.** Zero companion mass gives today's digests. Mass in tails and discs
+against the map's own. Round trip q -> world -> q under a quarter of a map cell.
+No step across brick faces. The stars' forward map and the dust's backward map
+agree at the star packets. Pictures: the Antennae only.
