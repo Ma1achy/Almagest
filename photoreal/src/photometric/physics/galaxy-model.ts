@@ -23,6 +23,8 @@ export const USE_GALAXY_POTENTIAL = query.get('g1b') === '1';
 export const MASS_NORMALIZATION = .70;
 const massGrid = sed.grids.mass_to_light_r_solar.map(row => row.map(ml => ml * MASS_NORMALIZATION));
 
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 function solarML(logAge: number): number {
   const g = sed.grids;
   return massGrid[g.log10_z_solar.indexOf(0)]![g.log10_age_yr.indexOf(logAge)]!;
@@ -56,24 +58,33 @@ export function discAge(ml: number, z: number) {
   return ages[i]! + (ages[i+1]! - ages[i]!) * Math.max(0, Math.min(1, (ml - lo)/(hi - lo)));
 }
 
-/** r light (L_sun) and surviving mass (M_sun) of stars aged `from` to `to` Myr
- * formed at a steady 1 M_sun/yr, solar metallicity. The table's young stars
- * are per mass formed on the Kroupa scale of measured rates: its 0.1-0.2 um
- * light over 100 Myr is Kennicutt & Evans (2012)'s for the same rate. */
-export function youngStars(from: number, to: number) {
-  let light = 0;
-  const n = 200, dt = (to - from) / n * 1e6;
-  for (let i = 0; i < n; i++) light += dt * MASS_NORMALIZATION / stellarML(Math.log10(from * 1e6 + (i + .5) * dt), 0);
-  return { light, mass: (to - from) * 1e6 * MASS_NORMALIZATION };
+/** r light (L_sun) per M_sun formed at an age in Myr, solar metallicity. The
+ * table's young stars are per mass formed on the Kroupa scale of measured
+ * rates: its 0.1-0.2 um light over 100 Myr is Kennicutt & Evans (2012)'s. */
+export const lightPerFormed = (ageMyr: number) => MASS_NORMALIZATION / stellarML(6 + Math.log10(Math.max(1, ageMyr)), 0);
+
+/** Oldest star, Myr, the star formation rate's light counts; associations are gone by `ASSOCIATION_LIFE`. */
+export const YOUNG_LIFE = 126, ASSOCIATION_LIFE = 72;
+/** Where the stars of one age are drawn, shares that add to 1: in their H II
+ * region, in their association, and dispersed in the thin disc. Clusters leave
+ * their gas by about 5 Myr (Corbelli+2017, M33). A fifth of a younger complex
+ * lying outside its gas, and half of an association gone at 36 Myr, are assumed. */
+export function youngPlace(ageMyr: number) {
+  const cluster = smooth(0, 2, ageMyr) * (.2 + .8 * smooth(3, 6, ageMyr)), bound = 1 - smooth(0, ASSOCIATION_LIFE, ageMyr);
+  return { region: 1 - cluster, association: cluster * bound, dispersed: cluster * (1 - bound) };
 }
-/** Ages (Myr) that part the young stars: in their H II regions, in associations, dispersed in the thin disc. */
-export const YOUNG_AGES = [0, 5, 30, 126] as const;
-// H II regions are drawn at about 2.5 Myr, while they still ionise: five Myr of
-// births at that age's r light, not at the red-supergiant peak that follows.
-const BORN = youngStars(0, 5).mass;
-const YOUNG = [{ mass: BORN, light: BORN / stellarML(6.4, 0) }, youngStars(5, 30), youngStars(30, 126)] as const;
-/** Light and mass-to-light ratio of the three parts per M_sun/yr. */
-export const youngParts = () => YOUNG.map(y => ({ light: y.light, ml: y.mass / y.light }));
+/** Light and mass-to-light ratio of the three parts per M_sun/yr, over the ages above. */
+const YOUNG = (['region', 'association', 'dispersed'] as const).map(part => {
+  let light = 0, mass = 0;
+  const n = 2000, dt = YOUNG_LIFE / n;
+  for (let i = 0; i < n; i++) {
+    const t = (i + .5) * dt, share = youngPlace(t)[part] * dt * 1e6;
+    light += share * lightPerFormed(t);
+    mass += share * MASS_NORMALIZATION;
+  }
+  return { light, ml: mass / light };
+});
+export const youngParts = () => YOUNG;
 
 const old = solarML(10), disc = stellarML(9.76, 0), young = solarML(8.1);
 

@@ -56,8 +56,7 @@ export function stellarLight(p: ProceduralGalaxyParams, ctx: GalaxyStructureCont
   const activity = sfActivityOf(p);
   // Stars of the last 126 Myr, formed at the rate the gas sets (H2 mass over
   // its depletion time), the rate behind the H alpha light too. Without a gas
-  // model the reference mix gives their light. They leave their H II regions
-  // after 5 Myr and their associations after about 30 (assumed).
+  // model the reference mix gives their light. `youngPlace` says where each age is drawn.
   const parts = youngParts(), all = parts.reduce((t, y) => t + y.light, 0), gas = galaxyInput(p).phases;
   const total = gas ? gas.mH2 / gas.depletion * all / (p.intrinsicLum1e6LsunR * 1e6)
     : budget.recentLight + disc * .16 * Math.max(0, activity - budget.activity);

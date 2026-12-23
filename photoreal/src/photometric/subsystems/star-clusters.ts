@@ -2,6 +2,7 @@ import { VolumeKind } from '../types';
 import { galaxyScale } from '../scene/units';
 import * as clouds from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
+import { ASSOCIATION_LIFE, lightPerFormed, youngPlace } from '../physics/galaxy-model';
 import { oh12 } from '../physics/gas/metallicity';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
@@ -68,6 +69,8 @@ export interface ObRootDonor {
   readonly logAgeYr: number;
   readonly logZSolar: number;
   readonly luminosity1e6LsunR: number;
+  /** Stars formed by this complex, Msun: its share of the galaxy's star formation over one 72 Myr cycle. */
+  readonly birthMsun: number;
 }
 
 export interface ObRootDonorCapture {
@@ -339,6 +342,10 @@ export function emitStarClustersSubsystem(
     const pcPerUnit = 1000 * (p.kpcPerUnit ?? (ctx.gas ? ctx.units.kpcPerUnit : galaxyScale(p)));
     const scratch = ensureObScratch(budgets.nObMax);
     let wMaxSum = 0.0;
+    // Relative birth masses of all slots, dead or alive: their sum is what one cycle of star formation makes.
+    const births: number[] = [];
+    let birthSum = 0;
+    const cycleMsun = ctx.gas?.tables ? ctx.gas.tables.mH2 / ctx.gas.tables.depletion * sfStr * ASSOCIATION_LIFE * 1e6 : 0;
 
     for (let i = 0; i < budgets.nObMax; i++) {
       const id = 40000 + i;
@@ -551,7 +558,11 @@ export function emitStarClustersSubsystem(
       w *= 1 - .86 * shear * (1 - ctx.wEllip);
       // Hosts without gas maps draw sites past their stars; the maps' own H2 profile already ends the disc.
       const edge = ctx.gas ? 0 : smoothstep01(1.05, 2.35, radius);
-      w *= mass * clock.weight * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
+      // Stars formed by this slot (relative), and the light of those drawn in the association at this age.
+      const birth = w * mass * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
+      birthSum += birth;
+      births.push(birth);
+      w = birth * youngPlace(clock.ageMyr).association * lightPerFormed(clock.ageMyr);
       // Sample both compact LEGUS clusters and expanding loose associations
       // in the existing pool. Radii are in pc, converted to Gaussian sigma.
       const re = i % 5 === 0 ? 3 * (mass / 4) ** .22 * Math.exp(.35 * g3)
@@ -643,6 +654,7 @@ export function emitStarClustersSubsystem(
           logAgeYr: rAge,
           logZSolar: rLogZ,
           luminosity1e6LsunR: lum,
+          birthMsun: birthSum > 0 ? cycleMsun * births[i]! / birthSum : 0,
         });
       }
     }
