@@ -98,11 +98,12 @@ const escaping = (ageMyr: number) => 0.1 + 0.5 / (1 + (3.2 / Math.max(ageMyr, 0.
 export const leakedPhotons = (c: { q: number; ageMyr: number }) => leftByDust(c.q) * escaping(c.ageMyr);
 
 /**
- * Share of a region's volume its ionised gas fills: 0.01-0.1 (Kennicutt 1984 [M, recalled], giant regions). Its local
- * density is so much above the rms one. The top of that range suits near ones best: [O III]/H-alpha of M16 comes out 0.31
- * (measured 0.28 in a slit), of M20 0.08 (0.21), of Orion 0.14 (1.34); at 0.03 they were 0.19, 0.04 and 0.08.
+ * Share of a region's volume its ionised gas fills. Dense gas is as dense in small regions as in wide ones, so it falls
+ * about as R^-2 (370 regions of NGC 6946: R^-1.8 to R^-2.2, scatter of ten times either way, Cedres+2013 [M]). At 30 pc:
+ * 0.03, the middle of 0.01-0.1 (Kennicutt 1984 [M, recalled], giant regions); [S II] densities alone would give ten times
+ * less there, as they see only the densest gas. Bounds [A]: 0.01 and 0.3.
  */
-const FILLING = 0.1;
+const filling = (rPc: number) => Math.min(0.3, Math.max(0.01, 0.03 * (30 / rPc) ** 2));
 /**
  * A region's own [O III] and [N II] light over H-alpha, against the reference region behind the band tables (2 Myr, solar
  * metals, log U of 1e50 photons/s in 10 cm^-3). Same photoionisation grid (Byler+2017), read at this region's age, metals
@@ -111,7 +112,7 @@ const FILLING = 0.1;
  */
 export function lineMix(c: Pick<HiiCluster, 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others'>) {
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr);
-  const u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * ionisedDensity(q, R) / Math.sqrt(FILLING) * 2.998e10));
+  const u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * ionisedDensity(q, R) / Math.sqrt(filling(R)) * 2.998e10));
   const at = (log10U: number, ageMyr: number, logZ: number) => {
     const l = nebularLines({ q: 1, log10U, oh: gasParams.solarOH + logZ, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3: 10 });
     return [l.OIII5007 / l.Ha, l.NII6584 / l.Ha] as const;
