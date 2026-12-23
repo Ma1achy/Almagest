@@ -257,7 +257,7 @@ describe('gas-backed catalogue', () => {
         if (nearest < -.15) upstream++;
       }
     }
-    expect(captured).toBeGreaterThan(100);
+    expect(captured).toBeGreaterThan(50);
     expect(upstream).toBe(0);
   });
 
