@@ -96,7 +96,7 @@ So the shape map alone was kept. Refining a kept crossing would only pay with a 
 
 **Rays that miss.** A ray leaves a shell it passes by after one distance test.
 
-**Memory.** Shapes 29 MB, light 27 MB, nebula maps 34 MB (32 before), stirring tile 2 MB. The shells took 24 MB before.
+**Memory.** Shapes 32 MB, light 43 MB, nebula maps 34 MB (32 before), stirring tile 2 MB. The shells took 24 MB before.
 
 **Time on a real card is not known.** `node tools/variety/bench.mjs` prints an address; open it in Chrome (`tools/variety/BENCH.md`). It times the four cases at 3024 x 1890 (1512 x 945 march rays), with the same frame looking away taken off. It was run through in software to see that it works.
 
@@ -144,7 +144,15 @@ In the renderer itself the filters it knows hold no [S II] or [O III] narrow ban
 
 ## 4. In the galaxy
 
-The flights of the whole renderer up to a remnant and a planetary nebula are being rendered; their numbers follow.
+`flight.ts` poses, `views.mjs` renders with the whole renderer (F658N, F555W, F475W; 192 x 108, 16 jittered frames each), `frames.py` compares. Remnant s4075942871 (9.8 pc) and planetary nebula n4240231787, from 30 radii to 2.2 with a half turn of a radian on the way.
+
+**A fault only this showed.** The first film had blobs until 9 radii and then, from one frame to the next, a finished remnant. The 36 places for maps went to the largest shells *all round* the eye, behind it as well, and a shell went from blob to map the moment a place fell free. Now:
+
+- a shell counts by its size where the frame shows it, less and less from 6 to 34 degrees outside (`shellPx`);
+- 96 more places of 64 directions for shells of 3 to 14 pixels (19 MB), and finer maps come earlier: 128, 256 and 512 from 14, 36 and 80 pixels of radius (`SHELL_SIZES`);
+- where there are still too many, the size of the largest one left out is where the others begin to fade from blob to map (`shellMaps`, `rm_least`). That size changes smoothly as the eye moves, so nothing jumps.
+
+The films with the cure are being rendered; their numbers follow here.
 
 ## 5. Choices made without asking
 

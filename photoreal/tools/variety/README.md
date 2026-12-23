@@ -7,6 +7,7 @@ Pictures, counts and checks of remnants, wind bubbles and planetary nebulae, all
 - `zoom.mjs`: light over the law's at every distance, and how much a picture changes when the eye moves a little.
 - `bench.mjs`, `bench.html`: times on a real graphics card, see `BENCH.md`.
 - `flight.ts`, `views.mjs`, `frames.py`: the whole renderer flown up to one object inside the galaxy, frame by frame; `views.mjs` also takes another checkout to compare with, pixel by pixel.
+- `steady.py`: light at every distance and the change from one frame to the next, out of such a flight.
 - `population.ts`, `score.py`: the scene's remnants and bubbles as numbers beside the published ones. `measure.py`: shapes as numbers.
 - Shock lines: `../shocks/shock.py` (needs PyNeb) writes `src/photometric/physics/data/shock-lines.json`.
 
