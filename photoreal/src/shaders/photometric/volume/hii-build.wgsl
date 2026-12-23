@@ -24,6 +24,7 @@ const HB_RMIN: f32 = 0.05;
 const HB_A: f32 = 7.61e-7;         // alphaB pc^3 / 1e49
 const HB_CII: f32 = 11.659;        // pc / Myr
 const HB_FLASH: f32 = 3068.0;
+const HB_PUSH: f32 = 121.24;         // light and wind of 1e49 photons/s at 1 pc, as ionised atoms per cm^3 of the same pressure
 const HB_FILL: f32 = 0.05;          // radians, never under HB_FILL_TEXELS
 const HB_FILL_TEXELS: f32 = 0.9;
 const HB_REACH: f32 = 2.6;
@@ -104,7 +105,7 @@ fn hb_advance(q: ptr<function, HbRay>, g: f32, e0: f32, e1: f32, c: f32, mean_r:
   let cube = (e1 * e1 * e1 - e0 * e0 * e0) / 3.0;
   let du = 12.566371 * HB_A * e * e * cube / qh;
   let flash = select(clamp((1.0 - (*q).thin) / max(du, 1e-20), 0.0, 1.0), 0.0, g > n2);
-  let dt = (flash / HB_FLASH + (1.0 - flash) * max(1.0, sqrt(g / n2)) / HB_CII) * dr;
+  let dt = (flash / HB_FLASH + (1.0 - flash) * max(1.0, sqrt(g / (n2 + HB_PUSH * job.q49 / (rs * rs)))) / HB_CII) * dr;
   let x = min(1.0, (job.age - (*q).time) / dt);
   if (g <= n2) { (*q).thin += du * x; }
   (*q).used += du * x;

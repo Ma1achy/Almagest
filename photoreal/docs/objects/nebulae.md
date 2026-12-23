@@ -135,7 +135,45 @@ H II regions (this branch) and remnants, wind shells and planetary nebulae (`clo
 
 Order: the shared free step first, then the read, the atlas last. Not to be merged before the remnant code runs on this engine.
 
-## 10. Known gaps
+## 10. The stored sum of all regions (design, not built)
+
+The march now rebuilds every region it meets at every step: 1083 ms for one region filling 3024x1890 (measured, old merging), and the list of 12 a node drops 15% of the light inside the densest complex. So the sum over regions is stored once, on the tree's own nodes, and a step reads it once, however many regions overlap there.
+
+**What a cell holds** (16 bytes; 8 is the goal). The sharp surfaces are not stored as light but as a distance, so they stay sharper than the cells:
+
+| Channel | Meaning | Sum rule |
+|---|---|---|
+| S | pc to the nearest front, positive inside | the largest of the regions' own distances: joined cavities are one surface |
+| G high, H, low | light per volume of each ion layer, edge factor taken out | plain sum; each region's own photons, its own normalisation |
+| N, W | swept gas at the front and its thickness | N is chosen so that N e^(S/W) is the sum of the walls at the cell; inside a neighbour S > 0 and there is no wall |
+| C | birth clumps and giant clouds, H per cm^3 | plain sum |
+| F | starlight arriving, and its mean direction | sum of vectors |
+
+- **Live per step:** the disc's own density (read anyway), its clumps folding the front (`hii_shift` moves S), neutral clumps inside, the edge factor. So the finest detail never depends on the cells. Line colours come from a row per node, weighted by light.
+- **Walls eaten by neighbours** follow from S. One place differs from today: where a front passes through another region's cavity its edge is as soft as a cell. Test: 100 pairs and the densest complex, stored against live, walls and light by ray.
+- **Places:** nodes of the dust's octree, 16^3 cells with one apron cell. A node holds a sum if a region that reaches it is wider than 6 px. No second tree.
+- **Levels:** a cell is the coarser of 3 px and 1/24 of the mean front (1/48 for the one that fills the frame). A child is used only when it is complete, then fades in over the same footprint weight as the dust's own levels, so both levels are read during the change. S is filtered as a distance; G, N, C, F as means, so light is kept.
+- **Making:** a cell runs today's per-region sum over the regions that reach its node, with no cap. It is made when a node enters the view, nearest first, and again only when the regions change. The parent stands in until then.
+- **Sparse regions** can stay on the list with the smooth weight if they cost less there. To be measured, not assumed.
+
+Counted for the 1,181 regions of the Milky Way (cells of 3 px, nodes in view only, `_neb_store.ts`):
+
+| View | Regions over 6 px | Bricks at 1/12, 1/24 | MB at 16 bytes | Most regions in one brick | Cell-region sums, millions |
+|---|---|---|---|---|---|
+| Sun | 514 | 1133, 1745 | 106, 163 | 28 | 15, 19 |
+| In the disc | 437 | 1400, 3013 | 131, 281 | 31 | 15, 27 |
+| One filling the frame | 145 | 2416, 12718 | 225, 1187 | 16 | 24, 108 |
+| 150 pc from the crowd | 164 | 1415, 5309 | 132, 495 | 17 | 14, 50 |
+| Inside the crowd | 470 | 1989, 4727 | 186, 441 | 37 | 23, 51 |
+| From outside | 19 | 25, 25 | 2, 2 | 6 | 0.05 |
+
+So 1/12 is the affordable size for all, with 1/24 or finer kept for the one or two nearest, and cells of 8 bytes: about 100 MB. Whether 1/12 is enough is the first test, on the processor. Making everything in view costs 15 to 25 million sums. At 1 ms a frame that is a few dozen frames after a jump if a million cost about a ms (assumed, to be timed); in steady flight only the nodes that enter. The full rate must beat the fastest zoom, or parents show.
+
+**Rays on top.** One ray for a block of pixels, with turns (cloud/object-speed-2, measured by its lane at 3024x1890): 22.7 ms becomes 5.1 at one per 8, 11.0 becomes 3.7; the fill pass is about 2 ms whatever the object. It needs a region at 10 to 20 ms first, which is this section's job.
+
+**For the shells** (exp/inside-shells-land): they already keep the march's light and dimming for far distances, so regions there are inside the shells' copies and need no sum. They need from this read only: the regions' light and dust in one step like any other gas, the free-step bound (`hii_limit`, or here |S| over the same lean), and a scene number that changes when a region or a node does.
+
+## 11. Known gaps
 
 - **The dust pattern does not age.** With time running, stars and births follow the disc's rotation, but the pattern stands still in the galaxy's frame. Over long runs clusters drift off the dust they were born in, and no cloud disperses. Recorded, not fixed.
 - In a merger the pattern travels and turns with its galaxy (`tests/unit/dust-moves-with-galaxy.test.ts`, on the CPU twin). Tidal stretching does not reach it: the tree keeps only each galaxy's rigid core.

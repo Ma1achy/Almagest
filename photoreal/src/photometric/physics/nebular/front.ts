@@ -67,6 +67,12 @@ export function spitzer(q: number, n: number, ageMyr: number) {
  * (Orion) from the notes' inputs, which are recalled, not read [A].
  */
 export const WIND_FORCE_PER_Q = 5.7e-22;
+/**
+ * Push of the stars' light over their ionising rate, dyn s [D]: every photon is taken once by dust or gas at the front
+ * (Krumholz & Matzner 2009, eq. 1 with f_trap 1 [R]), L / c Q = (1 + beta) <h nu> / c with the beta 3 and 18 eV that
+ * ionisedShare uses. Infrared light trapped in the wall is left out.
+ */
+export const LIGHT_FORCE_PER_Q = 4 * 18 * 1.602e-12 / 2.998e10;
 /** Hot gas is bottled up at first and leaks once the region opens, over about this time, Myr [A]. */
 export const T_WIND_LEAK = 0.5;
 /**
@@ -152,6 +158,8 @@ export interface FrontSource {
   /** Outer limit of the walk, pc. */
   rMax: number;
   dustToGas?: number;
+  /** Push of light and wind on the front beside the warm gas pressure, dyn. Default: both, not trapped. */
+  force?: number;
   /** Rms distance of the ionising stars from the centre, pc an axis. */
   spread?: number;
 }
@@ -233,6 +241,8 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
   lit(0);
   const age = src.ageMyr * MYR_S, unit = PC_CM ** 3 * 4 * Math.PI * ALPHA_B;
   const kind = new Uint8Array(N);
+  // Light and wind over the pressure of one ionised atom per cm^3, at 1 pc.
+  const force = (src.force ?? (LIGHT_FORCE_PER_Q + WIND_FORCE_PER_Q) * src.q) / (4 * Math.PI * PC_CM ** 2 * 1.4 * 1.67356e-24 * C_II ** 2);
   // The dust share needs the density and the density needs the mean front: iterate (converges in 3).
   let f = 0.6, meanR = 0;
   for (let pass = 0; pass < 8; pass++) {
@@ -248,9 +258,10 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
         const rs = r[s]!, dr = edge[s + 1]! - edge[s]!, g = gas[t * steps + s]!, nII = c * rs ** -1.5;
         // A dense sector supplies the cavity's own density; a thin one what it has, or the outflow.
         const e = Math.min(Math.max(Math.min(g, nMean), nMean * outflow(rs / meanR0)), nII), du = unit * e * e * (edge[s + 1]! ** 3 - edge[s]! ** 3) / 3 / qH;
+        // The shell's momentum: rho v^2 = warm gas pressure + light and wind (Krumholz & Matzner 2009, thin shell).
         // Thin gas is flashed through until it has used the photons; from there, and in dense gas, the front is pushed.
         const flash = g > nII ? 0 : Math.min(1, Math.max(0, (1 - thin) / du));
-        const dt = (flash / V_FLASH + (1 - flash) * Math.max(1, Math.sqrt(g / nII)) / C_II) * dr * PC_CM;
+        const dt = (flash / V_FLASH + (1 - flash) * Math.max(1, Math.sqrt(g / (nII + force / (rs * rs)))) / C_II) * dr * PC_CM;
         const x = Math.min(1, (age - time) / dt);
         if (g <= nII) thin += du * x;
         used += du * x; m1 += du * x * rs; time += dt;
