@@ -32,7 +32,8 @@ function ionClumps(phi: number, width: number, R: number) {
 }
 
 
-const READ_DEPTH = Number(process.env.READ_DEPTH ?? 0.05);
+/** The share of the picture's error one dust read may carry: DV_WALK[1] of dust-volume.ts. */
+const READ_DEPTH = Number(process.env.READ_DEPTH ?? 0.012);
 /** HII_STRIDE of hii-march.wgsl; STEP shortens every step in a region, for a reference picture. */
 const LIVE = process.env.LIVE !== '0', MOST = Number(process.env.MOST ?? 1);
 const STRIDE = 0.6, STEP = Number(process.env.STEP ?? 1);

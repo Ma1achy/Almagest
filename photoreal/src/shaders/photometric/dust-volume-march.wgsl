@@ -2420,9 +2420,10 @@ fn ks_prim(
       var near = HiiLight(l_zero(), 0.0, 1.0, l_zero());
       if (nh > 0u) {
         hii_dust = vt_phi;
-        // Inside a region the pattern is read as often as the walk reads it; the light, the fronts and the mean gas once a step.
+        // Inside a region the pattern is read as often as the walk reads it; the fronts and the mean gas once a step. The
+        // light takes the same mean: one read a step would leave dots in lit clumps.
         let subs = select(1.0, ks_walk_n(seen * dt, step_w / max(fp, 1e-30)), walks);
-        if (subs > 1.0) { kd = ks_region_dust(s_sys.x, s_node.x, g, t, dt, fp, subs); }
+        if (subs > 1.0) { kd = ks_region_dust(s_sys.x, s_node.x, g, t, dt, fp, subs); vt_phi = hii_dust; }
         near = hii_step(ray, t, t + dt, kd);
         gap = hii_ahead(t + dt);
         kept = false;
