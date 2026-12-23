@@ -80,7 +80,7 @@ export const VtPrimSlot = {
  *   1 single-scattering albedo per band xyz, w multiple-scattering factor f_ms
  *   2 HG asymmetry g per band xyz, w light groups in use
  *   3 dust IR: band emission per unit absorbed power at U = 1 xyz, w U slope (log-log)
- *   4..7 reserved, but 6: the H II regions' first row and count (light_froxel, hii-light.wgsl)
+ *   4..7 reserved, but 4.y: starlight that dust near the H II regions scatters itself (nearLight); 6: the H II regions' first row and count (light_froxel, hii-light.wgsl)
  *   8..11 band light per 1e6 Lsun r of the H II line groups (high-ion, hydrogen + continuum, low-ion) and young stars
  */
 export const VT_FRAME_ROWS = 12;

@@ -28,7 +28,7 @@ const CELLS = Math.ceil((1.5 * MAX_N + 4) / 32) * 32 * (MAX_N + 8) * 2;
 const JOB_BYTES = 256;
 
 /** near: share of all leaked photons that the thin gas takes within reach of their own regions; reach: how far that is, pc, their mean (lightReach). */
-export interface HiiScene { near: number; reach: number; regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
+export interface HiiScene { nearLight: number; near: number; reach: number; regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
 interface Region { c: HiiCluster; cloud: BirthCloud; stars: number; core: number; kept: number; system: number; /** Height of the disc's midplane there. */ plane: number; rMax: number; spread: number; radius: number; pc: number; slot: Slot | null; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number; crafted: boolean }
 interface Slot { x: number; y: number; n: number; region: Region | null }
 
@@ -61,8 +61,10 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
   });
   const leaked = regions.reduce((a, r) => a + leakedPhotons(r.c), 0);
-  const near = regions.reduce((a, r, i) => a + leakedPhotons(r.c) * nearShare(out[i]!), 0) / Math.max(leaked, 1);
-  return { near, reach: out.reduce((a, x) => a + x, 0) / Math.max(out.length, 1), regions, prims, rows, firstRow };
+  const near = regions.reduce((a, r, i) => a + leakedPhotons(r.c) * nearShare(out[i]!) * haloKept(r, out[i]!, halo[i]!), 0) / Math.max(leaked, 1);
+  // Of the light scattered in the dust layer, 120 pc deep with a path of some 500 pc out of it, what falls within reach.
+  const nearLight = regions.reduce((a, r, i) => a + (r.stars + (r.c.around ?? 0)) * Math.min(1, Math.max(0, 8 / 15 * out[i]! - hiiLit(r)) / 500), 0);
+  return { nearLight, near, reach: out.reduce((a, x) => a + x, 0) / Math.max(out.length, 1), regions, prims, rows, firstRow };
 }
 
 /** Hydrogen in a swept wall is a third of the front's radius times the cloud's 100 cm^-3, on the four fifths of the sky it covers. */
@@ -80,6 +82,16 @@ function lightReach(regions: Region[]) {
 const hiiLit = (r: Region) => 1.3 * Math.min(2.6 * r.radius, 1.2 * r.rMax);
 /** Share of the leaked photons that the thin gas takes within R pc: the layer's own spreading length is 1 kpc. */
 const nearShare = (R: number) => 1 - Math.exp(-R / (1000 * DIG_HEIGHT_KPC));
+/** ... and of those the share that shows: hii_shine is soft at the region itself and caps the halo (HII_HALO_MAX); the rest stays in the wide layer. */
+function haloKept(r: Region, R: number, light: number) {
+  const soft = (0.925 * hiiLit(r)) ** 2 / 4 + 1, n = 200;
+  let all = 0, kept = 0;
+  for (let k = 0; k < n; k++) {
+    const d2 = ((k + 0.5) / n * R) ** 2, w = light * (1 - d2 / R ** 2) ** 2, x = w / (d2 + soft);
+    all += w; kept += x / (1 + x / 20) * d2;
+  }
+  return kept / all;
+}
 /** Those photons over the layer's own there, times r^2 (pc^2). */
 const haloLight = (regions: Region[]) => {
   const reach = lightReach(regions);

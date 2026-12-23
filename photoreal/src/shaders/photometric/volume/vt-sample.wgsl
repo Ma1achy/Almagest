@@ -1208,6 +1208,8 @@ fn vt_hg(c: f32, g: f32) -> f32 {
 // extinction for starlight, c_F = K_V L_sun,bol 1e6 / (cm per world unit)^2,
 // q_PAH, IR on), 4 (x multiple-scatter boost). Light rows per group g:
 // (centre local, r_soft local), (band flux xyz, L_bol in 1e6 L_sun).
+// Share of the light groups' scattered light left to them where H II regions light the dust themselves (light_froxel).
+var<private> vt_smooth_left: vec3f = vec3f(1.0);
 fn vt_emit3(x: VtPhys, ray_dir: vec3f, fp: f32, mask: u32) -> vec3f {
   var j = vec3f(0.0);
   if ((mask & VT_NEB) != 0u) { j += neb_emit3(x.neb); }
@@ -1243,7 +1245,7 @@ fn vt_emit3(x: VtPhys, ray_dir: vec3f, fp: f32, mask: u32) -> vec3f {
     absorbed += lum.w * flux * exp(-tau);
   }
   let kb = kd * fr.xyz * fr.w;
-  j += kb * alb.xyz * sca * alb.w;
+  j += kb * alb.xyz * sca * alb.w * vt_smooth_left;
   // Dust IR: every voxel re-emits what its dust absorbs (local balance),
   // with the DL07 spectrum at the U its absorbed power sets (the table is band
   // flux per unit power, as the band LUT gives a packet's).

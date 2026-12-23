@@ -342,7 +342,7 @@ export class VtHost {
     r.set([vol[4] ?? 0, vol[5] ?? 0, vol[6] ?? 0, vol[0] ?? 0], 4);
     r.set([vol[8] ?? 0, vol[9] ?? 0, vol[10] ?? 0, VT_LIGHT_GROUPS], 8);
     r.set([DUST_ABS_BOL_OVER_V, dustIrFluxScale(this.scene?.kpcPerUnit ?? 1), DUST_Q_PAH_DEFAULT, dustOn > 0 ? 1 : 0], 12);
-    r.set([vol[2] ?? 0, 0, 0, 0], 16);
+    r.set([vol[2] ?? 0, this.scene?.hii.nearLight ?? 0, 0, 0], 16);
     r.set(this.gamerBounds, 20);
     if (this.scene?.hii.regions.length) r.set([this.scene.hii.firstRow, this.scene.hii.regions.length, this.scene.hii.near, this.scene.hii.reach / (1000 * this.scene.kpcPerUnit)], 24);
     if (this.colours[0]) r.set(this.colours[0], 32);

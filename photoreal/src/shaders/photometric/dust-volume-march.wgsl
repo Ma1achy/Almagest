@@ -206,6 +206,15 @@ fn light_froxel(@builtin(global_invocation_id) g: vec3<u32>, @builtin(workgroup_
   let fp = a * d_len * 2.0 / focal;
   var j = vec3f(0.0);
   var dust: array<f32, 4>;
+  // The regions' light near them is in the groups too: those give up what the regions' own light scatters.
+  if (regions.y > 0.0) {
+    var all = vec3f(0.0);
+    for (var s = 0u; s < vt_frame.epoch.z; s++) {
+      for (var i = 0u; i < min(u32(vt_tables[2].w), 8u); i++) { all += vt_tables[vt_systems[s].tables.y + 2u * i + 1u].xyz; }
+    }
+    vt_smooth_left = 1.0 - min(vt_tables[HII_COLOUR + 3u].xyz * vt_tables[4].y / max(all, vec3f(1e-30)), vec3f(0.5))
+      * smoothstep(1.0, 2.5, regions.w / (width * a * d_len));
+  }
   for (var s = 0u; s < vt_frame.epoch.z; s++) {
     let pl = vt_to_local(s, p);
     let root = vt_root_node(s, pl);
