@@ -161,7 +161,7 @@ LIVE_RESULTS
 | a cell of 100 as nature draws them | — | 2.6 ms | 2 |
 | a sprite | — | 0.65 µs | |
 
-**The target is met beyond z = 3 and missed today by a quarter to a half.** What remains is spread evenly: some 37 rungs of the climb at 0.3 µs, 5 to 9 µs for mergers, 6 µs once a galaxy. Going further needs the climb in WebAssembly or fewer rungs. The faster code gives the same galaxies: the median mass, light and size moved by under 0.01 dex up to z = 6, one galaxy in twenty by more than 0.06 dex in size. Galaxies of one cell should be asked at one cosmic time; each new time costs a table of about 10 µs.
+**The target is met beyond z = 3 and missed today by a quarter to a half.** What remains is spread evenly: some 37 rungs of the climb at 0.3 µs, 5 to 9 µs for mergers, 6 µs once a galaxy. Going further needs the climb in WebAssembly or fewer rungs. The faster code gives the same galaxies: the median mass, light and size moved by under 0.01 dex up to z = 6, one galaxy in twenty by more than 0.06 dex in size. Binned as the surveys are (z = 0 to 8, same seeds), numbers by mass moved by 0.02 dex at most, quiet shares by 0.03, star formation by 0.08, sizes by 0.02, the share of spheroids by 0.10 in one bin and 0.04 elsewhere. Galaxies of one cell should be asked at one cosmic time; each new time costs a table of about 10 µs.
 
 ## 7. How the pictures are drawn
 
@@ -190,7 +190,28 @@ LIVE_RESULTS
 
 **Target list against the final sheets.** Shown: mostly small galaxies; clumps early; red smooth spheroids; arm contrast; lanes in big edge-on discs, patches in dwarfs; colour change across discs; soft outer edges; tails; companions; thicker early discs; bars and rings. Weak: pink nebulae (true, but small at this scale); bent-up outer discs; shells; boxy ellipticals. Not shown: jets, active centres.
 
-**What still gives it away.** Dust threads are noise, not flow. Arms are too regular in the largest spirals. Discs seen edge-on lack a separate thin bright layer. Next pass: flow-driven texture, broken arms, two-layer discs.
+**Second pass over the painter** (seven looks; `rounds/` on the images branch). Each named fault and its cause:
+
+| Fault | Cause | Fix |
+|---|---|---|
+| Edge-on early discs: white blades with a dark line | discs a third too thin; every gas layer drawn as a thin lane | heights from Webb; a thin lane only where the disc turns fast and calmly; flaring; bent midplanes |
+| Fur round small discs | threads of gas drawn at full contrast where no stars form | threads and young stars end near 2.5 to 3 scale lengths |
+| Dust as noise | the same noise in all directions | noise on a cone of angle and ln R, sheared by the disc's turning: eddies longer along the flow than across it, fading in dwarfs, which barely shear |
+| Largest arms too regular | one clean wave | each arm has its own bends, gaps and change of winding |
+| All early galaxies blue-white | birth clouds too thin; dust mixed evenly with stars, which greys; blue scattered light inside opaque dust | clouds from the record; a dust skin on dusty, restless discs; scattered light dim and red at depth |
+| Early ellipticals burnt out | film shoulder too short | above the knee light prints as its square root, colour kept |
+| Round white clumps (made worse twice before it got better) | clumps too bright and laid on top | exponential hearts bent by the gas, smaller share |
+
+**Pairs and groups.** `pictures.py group pairs`. Partners come from the record's own next merger; satellites sit at radii drawn from a halo profile, directions at random.
+
+**What still gives it away.**
+1. Painter: everything is slightly soft, as if seen through mist; real discs are grainier. Dusty early galaxies reach tan, not red. Tidal tails are two matching curls. A dark seam crosses some edge-on barred discs at the centre.
+2. Live: dust lanes are faint in ordinary spirals. The amount now follows the record, and the old lanes owed part of their strength to two and a half to five times too much dust. Edge-on, the lane is weaker than before.
+3. Live: early discs end in too neat a rim, and dusty ones show only their surface, white rather than red.
+4. Live: ionised regions in dwarfs are too alike in size and brightness, and whitish.
+5. Record: too few pairs early on; star-forming discs 0.2 to 0.4 redder in u−r than GAMA's; small galaxies at z = 0.25 hold 0.36 dex too much dust.
+
+Next pass: dust as a screen of clouds in the live gas field for restless discs; a spread of sizes for ionised regions; tails from an orbit.
 
 ## 8. Choices made without asking
 
