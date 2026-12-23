@@ -2,14 +2,21 @@
 // prim on the octree's nodes (VT_PRIM_PN). It is far smaller than any structure of the disc's dust, so its light joins
 // the ray at one depth and costs the main march no steps. Its rows sit in vt_tables:
 //   0  light of the high ions, hydrogen, the low ions (l_nebula's units), its star (1e6 Lsun r)
-//   1  first slice of its map in the atlas as texel x, y (y < 0: no map), directions n, slices m
-//   2  grid radius (pc), rms radius (pc), outer radius of its plain shell (pc), slices side by side
-@group(1) @binding(24) var t_pn: texture_2d<f32>;
+//   1  corner of its map in the atlas (x, y), directions n (0: no map), slices m along z
+//   2  grid radius (pc), rms radius (pc), outer radius of its plain shell (pc), first row of its globules (0: none)
+// Globules (one nebula at a time, the largest on the screen; pn-gpu.ts globuleRows):
+//   0  first axis of the grid on the sky, share of the light the globules drawn give
+//   1  second axis, half width of the grid (outer radii)
+//   then PN_CELLS x PN_CELLS cells, four a row: 16 x first place in the list + how many; the list, four a row;
+//   and three rows a globule: place (outer radii), radius of its head; axis its tail lies along, its length; light, stretch, bend, seed
+@group(1) @binding(24) var t_pn: texture_3d<f32>;
 @group(1) @binding(25) var t_stir: texture_3d<f32>;
 const PN_STEP: f32 = 0.03;
 const PN_STEPS: f32 = 40.0;
 // Inner over outer radius of the plain shell.
 const PN_INNER: f32 = 0.62;
+const PN_CELLS: u32 = 40u;
+const PN_LISTED: u32 = 6144u;
 
 fn vt_oct(d: vec3f) -> vec2f {
   let q = d.xy / max(abs(d.x) + abs(d.y) + abs(d.z), 1e-30);
@@ -18,30 +25,75 @@ fn vt_oct(d: vec3f) -> vec2f {
 }
 
 // Light per unit volume at p (grid radius 1).
-fn pn_light(m: vec4f, cols: f32, p: vec3f) -> vec3f {
+fn pn_light(m: vec4f, p: vec3f) -> vec3f {
   let r = length(p);
   if (r >= 1.0) { return vec3f(0.0); }
-  let q = clamp(pow(r, 1.0 / 1.3) * m.w - 0.5, 0.0, m.w - 1.0);
-  let k = vec2f(floor(q), min(floor(q) + 1.0, m.w - 1.0));
+  let z = clamp(pow(r, 1.0 / 1.3) * m.w, 0.5, m.w - 0.5);
   let uv = m.xy + 1.0 + vt_oct(p / max(r, 1e-9)) * m.z;
-  let row = floor(k / cols);
-  let size = vec2f(textureDimensions(t_pn));
-  let a = textureSampleLevel(t_pn, s_vt, (uv + (m.z + 2.0) * vec2f(k.x - cols * row.x, row.x)) / size, 0.0).xyz;
-  let b = textureSampleLevel(t_pn, s_vt, (uv + (m.z + 2.0) * vec2f(k.y - cols * row.y, row.y)) / size, 0.0).xyz;
-  return mix(a, b, q - k.x);
+  return textureSampleLevel(t_pn, s_vt, vec3f(uv, z) / vec3f(textureDimensions(t_pn)), 0.0).xyz;
 }
-// Eddies too fine for the map (texels of 3.5 / n), pushing the gas about without adding any.
-fn pn_stir(row: u32, p: vec3f, n: f32, px: f32) -> vec3f {
-  let size = 6.0 / n;
-  let show = 1.0 - smoothstep(0.1, 0.4, px / size);
-  if (show <= 0.0) { return p; }
-  let u = p / (12.0 * size) + fract(f32(row) * vec3f(0.6180339, 0.7548777, 0.5698403));
-  return p + (0.12 * size * show) * textureSampleLevel(t_stir, s_vt, (fract(u) * 64.0 + 0.5) / 65.0, 0.0).xyz;
-}
+fn pn_stir(p: vec3f) -> vec4f { return textureSampleLevel(t_stir, s_vt, (fract(p) * 64.0 + 0.5) / 65.0, 0.0); }
 // Length of ta..tb inside a ball met at b +- h.
 fn pn_inside(b: f32, h2: f32, ta: f32, tb: f32) -> f32 {
   let h = sqrt(max(h2, 0.0));
   return max(min(tb, b + h) - max(ta, b - h), 0.0);
+}
+
+// One globule: a head lit on the side of the star and a ragged tail behind it. e: the ray's closest point from the head's
+// middle, v: the ray's way, px: pixel, all in outer radii. Light per area; its integral over the sky is about 1.
+fn pn_globule(e0: vec3f, v: vec3f, s: f32, tail: vec4f, look: vec4f, px: f32) -> f32 {
+  let away = tail.xyz - v * dot(tail.xyz, v);
+  let across = max(length(away), 0.02);
+  let ax = away / across;
+  let e = e0 - v * dot(e0, v);
+  var x = dot(e, ax) / s;
+  var y = dot(e, cross(v, ax)) / s;
+  let soft = px / s;
+  let long = tail.w / s * across;
+  if (abs(y) > 2.6 + 2.0 * soft || x < -2.2 * look.y - 2.0 * soft || x > long + 2.0 + 2.0 * soft) { return 0.0; }
+  let seed = vec3f(look.w * 57.0, look.w * 131.0, 0.0);
+  // No head is a ball: drawn out, pinched, with bays in its rim.
+  let bay = gamer_noise(vec3f(1.1 * x, 1.1 * y, dot(e, e) * 0.0) + seed) + 0.6 * gamer_noise(vec3f(2.7 * x, 2.7 * y, 3.0) + seed);
+  y += look.z * x * 0.35 + 0.5 * bay;
+  let u = vec2f(x / look.y, y);
+  let rho = length(u) * (1.0 + 0.5 * bay);
+  let depth = sqrt(max(1.0 - rho * rho, 0.0));
+  let lit = -dot(tail.xyz, v);
+  // Light of its near and far skin where they face the star; the far one shines through the dust inside.
+  let side = -x / look.y * across;
+  let near = max(side - depth * lit * -1.0, 0.0);
+  let far = max(side - depth * lit, 0.0);
+  let edge = 1.0 - smoothstep(1.0 - 0.7 * min(soft, 1.0) - 0.12, 1.0 + 0.7 * min(soft, 1.0) + 0.12, rho);
+  let glow = exp(-3.0 * max(rho - 1.0, 0.0)) * smoothstep(0.6, -1.0, u.x) * 0.12;
+  let head = (near + 0.35 * far) / (depth + 0.45) * edge * (0.65 + 1.1 * max(0.5 + bay, 0.0)) + glow;
+  // The tail thins and fades outward, in shreds.
+  var wake = 0.0;
+  if (x > -0.5 && tail.w > 0.0) {
+    let k = clamp(x / max(long, 0.3), 0.0, 1.0);
+    let shred = gamer_noise(vec3f(0.9 * x, 2.2 * y, 7.0) + seed) + 0.7 * gamer_noise(vec3f(2.1 * x, 5.0 * y, 9.0) + seed);
+    let wide = mix(0.85, 0.35, k) + 0.25 * soft;
+    let z = (y + 0.9 * k * gamer_noise(vec3f(0.5 * x, 1.0, 2.0) + seed)) / wide;
+    wake = 0.22 * exp(-0.5 * z * z * z * z) * (1.0 - k) * (1.0 - k) * smoothstep(-0.5, 0.8, x) * max(0.55 + 1.6 * shred, 0.0);
+  }
+  return (head + wake) / (s * s * (1.5 * look.y + 0.16 * long));
+}
+fn pn_globules(first: u32, near: vec3f, v: vec3f, px: f32) -> f32 {
+  let a = vt_tables[first];
+  let b = vt_tables[first + 1u];
+  let q = (vec2f(dot(near, a.xyz), dot(near, b.xyz)) / b.w * 0.5 + 0.5) * f32(PN_CELLS);
+  if (any(q < vec2f(0.0)) || any(q >= vec2f(f32(PN_CELLS)))) { return 0.0; }
+  let i = u32(q.x) + PN_CELLS * u32(q.y);
+  let cell = u32(vt_tables[first + 2u + i / 4u][i % 4u]);
+  let list = first + 2u + PN_CELLS * PN_CELLS / 4u;
+  var sum = 0.0;
+  for (var k = 0u; k < (cell & 15u); k++) {
+    let j = cell / 16u + k;
+    let g = list + PN_LISTED / 4u + 3u * u32(vt_tables[list + j / 4u][j % 4u]);
+    let at = vt_tables[g];
+    let look = vt_tables[g + 2u];
+    sum += look.x * pn_globule(near - at.xyz, v, at.w, vt_tables[g + 1u], look, px);
+  }
+  return sum;
 }
 
 fn pn_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f, dl: vec3f, ray: VtRay, lw: f32) {
@@ -53,7 +105,7 @@ fn pn_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f, dl
   let dd = dot(near, near);
   let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
   if (dd > q.params.z * q.params.z + 7.5 * fp * fp) { return; }
-  let light = vt_tables[row] * (lw * lw);
+  var light = vt_tables[row] * (lw * lw);
   let g = vt_tables[row + 2u];
   let soft = 0.25 * fp * fp;
   let speed = sqrt(vv);
@@ -64,23 +116,45 @@ fn pn_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f, dl
     let rms = g.y / pc;
     vt_neb_add(hits, s, ts, dd, rms * rms / 3.0 + soft, speed, (1.0 - show) * vec4f(light.xyz, 0.0), 0.0);
   }
+  if (g.w > 0.0 && ts >= s.t0 && ts < s.t1) {
+    let first = u32(g.w);
+    let R = g.z / pc;
+    let part = vt_tables[first].w;
+    let bright = pn_globules(first, near / R, dl / speed, fp / R) / (R * R);
+    // Dense gas: hydrogen and the low ions. What the globules give, the rest of the nebula gives less.
+    if (bright > 0.0) { vt_neb_put(hits, s, ts, speed / (0.5 * R), vec4f(0.0, light.y, light.z, 0.25 * light.z) * bright, 0.0); }
+    light *= vec4f(1.0, 1.0 - part, 1.0 - 1.25 * part, 1.0);
+  }
   let map = vt_tables[row + 1u];
-  let R = select(g.z, g.x, map.y >= 0.0) / pc;
+  let R = select(g.z, g.x, map.z > 0.0) / pc;
   if (show <= 0.0 || dd >= R * R) { return; }
   let h = sqrt((R * R - dd) / vv);
   let t0 = max(s.t0, ts - h);
   let t1 = min(s.t1, ts + h);
   if (t1 <= t0) { return; }
   var sum = vec3f(0.0);
-  if (map.y >= 0.0) {
+  if (map.z > 0.0) {
     let chord = (t1 - t0) * speed / R;
     let px = fp / R;
     // Never so long that a step passes over the part that holds the light (g.y: its rms radius).
     let n = clamp(ceil(chord / max(min(1.5 * px, 0.4 * g.y / g.x), PN_STEP)), 4.0, PN_STEPS);
     let dt = (t1 - t0) / n;
+    // Eddies too fine for the map (texels of 3.5 / n): they push its gas about and gather it into clumps, twice over.
+    let size = 6.0 / map.z;
+    let eddy = 1.0 - smoothstep(0.1, 0.4, px / size);
+    let fine = 1.0 - smoothstep(0.1, 0.4, px / (0.22 * size));
+    let phase = fract(f32(row) * vec3f(0.6180339, 0.7548777, 0.5698403));
     for (var i = 0.0; i < n; i += 1.0) {
-      let p = (oc + (t0 + (i + ray.jitter) * dt) * dl) / R;
-      sum += pn_light(map, g.w, pn_stir(row, p, map.z, px));
+      var p = (oc + (t0 + (i + ray.jitter) * dt) * dl) / R;
+      var clump = 1.0;
+      if (eddy > 0.0) {
+        let w = pn_stir(p / (12.0 * size) + phase);
+        p += (0.12 * size * eddy) * w.xyz;
+        clump = exp(eddy * (0.55 * w.w - 0.15));
+      }
+      let e = pn_light(map, p);
+      if (fine > 0.0 && e.x + e.y + e.z > 0.02) { clump *= exp(fine * (0.60 * pn_stir(p.zxy / (2.6 * size) + phase).w - 0.18)); }
+      sum += clump * e;
     }
     sum *= dt * speed / (R * R * R);
   } else {

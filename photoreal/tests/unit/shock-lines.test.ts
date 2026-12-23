@@ -43,8 +43,8 @@ describe('lines of a cooling shock', () => {
     const e: Surroundings = { layer: { z: 0, height: 1e6 }, grain: 1 };
     const slow = sectorLight(e, 25, 62, 1, 0.5), quick = sectorLight(e, 22, 130, 1, 0.5), rich = sectorLight(e, 22, 130, 1, 0.5, 32, undefined, 3);
     expect(slow.o3 / slow.ha).toBeLessThan(0.6 * quick.o3 / quick.ha);
-    expect(rich.low).toBeGreaterThan(1.4 * quick.low); expect(rich.ha).toBeCloseTo(quick.ha, -30); expect(rich.o3).toBeCloseTo(quick.o3, -30);
-    expect(quick.low / quick.ha).toBeGreaterThan(1); expect(quick.low / quick.ha).toBeLessThan(3);
+    expect(rich.n2).toBeCloseTo(3 * quick.n2, -30); expect(rich.s2).toBeCloseTo(quick.s2, -30); expect(rich.ha).toBeCloseTo(quick.ha, -30); expect(rich.o3).toBeCloseTo(quick.o3, -30);
+    expect((quick.n2 + quick.s2) / quick.ha).toBeGreaterThan(1); expect((quick.n2 + quick.s2) / quick.ha).toBeLessThan(3);
   });
   it('has a table that covers what it is asked for, and red ions fewer than all low ones', () => {
     expect(table.lines.Ha.length).toBe(table.speedKms.length); for (const r of table.lines.Ha) expect(r.length).toBe(table.done.length);

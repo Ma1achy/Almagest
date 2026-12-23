@@ -4,7 +4,7 @@ import { findScenario } from '../../src/photometric/presets';
 import { balmerHalpha, blastRadius, blastSpeed, HA_PER_HB, opticalUntil, OPTICAL_KMS, shellLight, shellRadius, shellTime, shockHbeta } from '../../src/photometric/physics/nebular/remnant';
 import { haPerMillionLsunR, nebulaGroupRatio, NEBULA_LOG_AGE } from '../../src/photometric/spectra';
 import { VT_SHELL_ROWS, VtPrimKind } from '../../src/photometric/volume/layout';
-import { shellJob, shellPasses, shellScene, SHELL_ATLAS, SHELL_SIZES, O3_DOUBLET } from '../../src/photometric/volume/remnant-gpu';
+import { lightBox, LIGHT_ATLAS, shapeBox, SHAPE_ATLAS, shellJob, shellPasses, shellScene, SHELL_SIZES, O3_DOUBLET } from '../../src/photometric/volume/remnant-gpu';
 import { ShellKind } from '../../src/photometric/volume/remnants';
 
 const median = (x: number[]) => [...x].sort((a, b) => a - b)[Math.floor(x.length / 2)]!;
@@ -42,7 +42,6 @@ describe('remnants of a Milky Way scene', () => {
     expect(pop.optical).toBeGreaterThan(220); expect(pop.optical).toBeLessThan(750);
     expect(pop.windBubbles).toBeGreaterThan(280); expect(pop.windBubbles).toBeLessThan(550);
     expect(of(ShellKind.THREADS).length / 2).toBeLessThan(50);
-    expect(of(ShellKind.SKIN).length).toBe(of(ShellKind.WIND).length);
   });
   it('has the sizes and brightness of the surveys, roughly', () => {
     const old = of(ShellKind.OLD), d = median(old.map(s => 2 * s.radiusPc));
@@ -64,17 +63,19 @@ describe('remnants of a Milky Way scene', () => {
     expect(sc.prims.length).toBe(pop.shells.length); expect(sc.rows.length).toBe(4 * VT_SHELL_ROWS * pop.shells.length);
     pop.shells.slice(0, 50).forEach((s, i) => {
       expect(sc.prims[i]!.kind).toBe(VtPrimKind.SHELL);
-      expect(sc.rows[4 * VT_SHELL_ROWS * i + 8]! * ha / Math.max(s.ha, 1)).toBeCloseTo(s.ha > 0 ? 1 : 0, 5);
-      expect(sc.rows[4 * VT_SHELL_ROWS * i + 9]! * ha * nebulaGroupRatio().high).toBeCloseTo(s.o3 * O3_DOUBLET, -Math.floor(Math.log10(Math.max(s.o3, 1))) + 4);
+      expect(sc.rows[4 * VT_SHELL_ROWS * i + 12]! * ha / Math.max(s.ha, 1)).toBeCloseTo(s.ha > 0 ? 1 : 0, 5);
+      expect(sc.rows[4 * VT_SHELL_ROWS * i + 13]! * ha * nebulaGroupRatio().high).toBeCloseTo(s.o3 * O3_DOUBLET, -Math.floor(Math.log10(Math.max(s.o3, 1))) + 4);
     });
   });
 });
 
-it('fits its maps into the atlas, and its passes into their uniform blocks', () => {
-  let y = 0;
-  for (const { n, count } of SHELL_SIZES) {
-    y += (n + 8) * Math.ceil(count / Math.floor(SHELL_ATLAS.width / (n + n / 2 + 4)));
-    for (const k of Object.values(ShellKind)) expect(Math.max(...shellPasses(k, n).map(p => p.block))).toBeLessThan(88);
+it('fits its maps into their atlases without overlap, and its passes into their uniform blocks', () => {
+  for (const [atlas, box] of [[SHAPE_ATLAS, shapeBox], [LIGHT_ATLAS, lightBox]] as const) {
+    const slots = SHELL_SIZES.flatMap(({ n, count }) => Array<number>(count).fill(n)).map((n, i) => ({ ...atlas.at[i]!, w: box(n)[0], h: box(n)[1] }));
+    slots.forEach((a, i) => {
+      expect(a.x + a.w).toBeLessThanOrEqual(atlas.width); expect(a.y + a.h).toBeLessThanOrEqual(atlas.height);
+      for (const b of slots.slice(0, i)) expect(a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h).toBe(true);
+    });
   }
-  expect(y).toBeLessThanOrEqual(SHELL_ATLAS.height);
+  for (const { n } of SHELL_SIZES) for (const k of Object.values(ShellKind)) { const p = shellPasses(k, n); expect(Math.max(...[...p.shape, ...p.light].map(q => q.block))).toBeLessThan(88); }
 });

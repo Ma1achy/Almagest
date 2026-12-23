@@ -1,18 +1,38 @@
 /**
  * Remnants, pulsar nebulae and wind bubbles in the live march: their prims and table rows, and the GPU build of their
- * maps (remnant-build.wgsl) into one atlas. Same scheme as hii-gpu.ts: big on screen gets a map, the biggest the finest.
+ * maps (remnant-build.wgsl) into two atlases, one of shapes and one of light: big on screen gets maps, the biggest the finest.
  */
 import { haPerMillionLsunR, nebulaGroupRatio, NEBULA_LOG_AGE } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_SHELL_BUILD_WGSL } from './fill';
 import { VT_SHELL_ROWS, VtPrimKind } from './layout';
-import type { VtPrimSource } from './prims';
+import { fineCentre, type VtPrimSource } from './prims';
 import { aroundRows, paces } from '../physics/nebular/surroundings';
 import { ShellKind, SHELLS_MAX, type Shell } from './remnants';
 
 type V3 = [number, number, number];
-export const SHELL_ATLAS = { width: 2048, height: 1456 };
-export const SHELL_SIZES = [{ n: 512, count: 2, px: 160 }, { n: 256, count: 10, px: 50 }, { n: 128, count: 30, px: 3 }] as const;
+/** Maps held at once: directions per edge of the light's map, how many, and the radius in march pixels that asks for one. */
+export const SHELL_SIZES = [{ n: 512, count: 2, px: 160 }, { n: 256, count: 8, px: 50 }, { n: 128, count: 26, px: 3 }] as const;
+/** The shape at twice the detail, but for small shells: one plain read of it then does for four smooth ones. */
+export const shapeSize = (n: number) => n >= 256 ? 2 * n : n;
+/** Texels of one shell in each atlas: the levels of a map side by side, and for the light its strands beside them. */
+export const shapeBox = (n: number) => [shapeSize(n) * 1.5 + 4, shapeSize(n) + 6] as const;
+export const lightBox = (n: number) => [n * 2.5 + 6, n + 6] as const;
+/** Rows of maps, all of one size to a row. */
+function shelves(box: (n: number) => readonly [number, number], width: number) {
+  const at: { x: number; y: number }[] = []; let y = 0;
+  for (const { n, count } of SHELL_SIZES) {
+    const [w, h] = box(n), across = Math.floor(width / w);
+    for (let i = 0; i < count; i++) at.push({ x: w * (i % across), y: y + h * Math.floor(i / across) });
+    y += h * Math.ceil(count / across);
+  }
+  return { at, width, height: y };
+}
+export const SHAPE_ATLAS = shelves(shapeBox, 3088), LIGHT_ATLAS = shelves(lightBox, 2584);
+/** Texels in a row of the copy buffers: whole 256 bytes (rb_shape_row, rb_light_row). */
+const shapeRow = (n: number) => Math.ceil(shapeBox(n)[0] / 64) * 64, lightRow = (n: number) => Math.ceil(lightBox(n)[0] / 32) * 32;
+/** Bytes of the copy buffer of one build. */
+export const shellCellBytes = (n: number) => Math.max(4 * shapeRow(n) * shapeBox(n)[1], 8 * lightRow(n) * lightBox(n)[1]);
 /** Steps the front is carried in (remnant-build.wgsl), over a factor 4 in radius. */
 export const shellSteps = (n: number) => n >= 256 ? 72 : 40;
 /** The front's own grid: coarser than the map, which adds the wrinkles. */
@@ -22,7 +42,7 @@ const BUILD_TEXELS = 512 * 512;
 const JOB_BYTES = 256, JOB_USED = 256;
 
 interface Placed { s: Shell; system: number; pc: number; slot: Slot | null }
-interface Slot { x: number; y: number; n: number; shell: Placed | null }
+interface Slot { shape: { x: number; y: number }; light: { x: number; y: number }; n: number; shell: Placed | null }
 export interface ShellScene { shells: Placed[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
 
 /** [O III] 4959 comes with 5007 at 1/2.98; both, with everything else in the high-ion colour row, per H-alpha there. */
@@ -31,10 +51,14 @@ export const O3_DOUBLET = 1 + 1 / 2.98;
 const phase = (key: number): V3 => [0.6180339, 0.7548777, 0.5698403].map(x => 97 * ((key * x) % 1)) as V3;
 
 export function shellRows(s: Shell): Float32Array {
-  const ha = haPerMillionLsunR(NEBULA_LOG_AGE, 0), { high, nitrogen, sulphur } = nebulaGroupRatio(), red = nitrogen + sulphur;
-  return Float32Array.of(s.radiusPc, 0.4 * s.radiusPc, 1.8 * s.radiusPc, 0, 0, 0, 0, s.slope,
-    s.ha / ha, s.o3 * O3_DOUBLET / (high * ha), s.synchrotron, s.low / (red * ha), ...s.field, s.along, ...phase(s.key).map(x => x % 1), s.radiusPc);
+  const ha = haPerMillionLsunR(NEBULA_LOG_AGE, 0), { high, nitrogen, sulphur } = nebulaGroupRatio();
+  return Float32Array.of(s.radiusPc, 0.4 * s.radiusPc, 1.8 * s.radiusPc, 0, 0, 0, 0, 0, ...sizeRow(s, 0),
+    s.ha / ha, s.o3 * O3_DOUBLET / (high * ha), s.n2 / (nitrogen * ha), s.s2 / (sulphur * ha), ...s.field, s.along, ...phase(s.key).map(x => x % 1), s.synchrotron);
 }
+/** Strands per radius along a line across them: what their light comes to once they are too fine to see. */
+const STRANDS = 9;
+/** Row 2: sizes of the maps in use (0: none), wrinkle slope, strands. */
+export const sizeRow = (s: Shell, n: number) => [n, s.kind === ShellKind.THREADS || s.kind === ShellKind.EJECTA ? 0 : s.slope, n ? shapeSize(n) : 0, STRANDS] as const;
 
 /** Prims and rows of every galaxy's shells (system-local coordinates are the galaxy's own). */
 export function shellScene(galaxies: readonly GalaxyStructureContext[], firstRow: number): ShellScene {
@@ -47,49 +71,57 @@ export function shellScene(galaxies: readonly GalaxyStructureContext[], firstRow
     rows.set(shellRows(s), 4 * VT_SHELL_ROWS * i);
     // Room for the Gaussian it is from afar: 5 of its sigmas.
     const e = 5 / Math.sqrt(3) * s.radiusPc / pc;
-    return { kind: VtPrimKind.SHELL, centre: s.centre, params: [firstRow + VT_SHELL_ROWS * i, pc, e, system],
+    return { kind: VtPrimKind.SHELL, centre: s.centre, rows: fineCentre(s.centre), params: [firstRow + VT_SHELL_ROWS * i, pc, e, system],
       lo: s.centre.map(x => x - e) as V3, hi: s.centre.map(x => x + e) as V3 };
   });
   return { shells, prims, rows, firstRow };
 }
 
-const ENTRIES = ['rb_mean', 'rb_init', 'rb_push', 'rb_grow', 'rb_ease', 'rb_sum_depth', 'rb_cut', 'rb_light', 'rb_sum_light', 'rb_total', 'rb_norm', 'rb_mip', 'rb_store'] as const;
+const ENTRIES = ['rb_mean', 'rb_init', 'rb_push', 'rb_grow', 'rb_ease', 'rb_sum_depth', 'rb_calm', 'rb_calmed', 'rb_cut', 'rb_shape', 'rb_sum_shape', 'rb_mean_shape', 'rb_norm_shape', 'rb_mip_shape', 'rb_store_shape', 'rb_light', 'rb_sum_light', 'rb_total', 'rb_norm', 'rb_mip', 'rb_store'] as const;
 type Entry = (typeof ENTRIES)[number];
-export const shellWorkFloats = (n: number) => Math.ceil(6 * shellFront(n) ** 2 + 8 * n + 16 / 3 * n * n) + 64;
+export const shellWorkFloats = (n: number) => { const N = shapeSize(n); return Math.ceil(6 * shellFront(n) ** 2 + 8 * N + 4 / 3 * N * N + 28 / 3 * n * n) + 64; };
 
-/** One build's passes in order: entry, workgroups x and y, uniform block. Blocks: one per step, then one per map level. */
-export function shellPasses(kind: number, n: number): { entry: Entry; x: number; y: number; block: number }[] {
-  const g = n / 8, f = shellFront(n) / 8, steps = shellSteps(n), levels = Math.log2(n / 8) + 1, rows = Math.ceil(n / 16), out: ReturnType<typeof shellPasses> = [];
-  const add = (entry: Entry, x: number, y: number, block = 0) => out.push({ entry, x, y, block });
-  // Threads and ejecta are not fronts in the gas: they start from the plain sphere.
-  add('rb_mean', 1, 1); add('rb_init', f, f);
-  if (kind !== ShellKind.EJECTA && kind !== ShellKind.THREADS && kind !== ShellKind.BOW) for (let s = 0; s < steps; s++) {
-    add('rb_push', f, f, s); add('rb_grow', f, f, s); add('rb_ease', f, f, s);
+/** What one map of size n ends with, copied out before the next: the shape's cells, then the light's. */
+export interface ShellPass { entry: Entry; x: number; y: number; block: number }
+/** One build's passes in order: entry, workgroups x and y, uniform block. Blocks: one per step, then one per map level. The two parts share the copy buffer. */
+export function shellPasses(kind: number, n: number): { shape: ShellPass[]; light: ShellPass[] } {
+  const N = shapeSize(n), g = n / 8, f = shellFront(n) / 8, steps = shellSteps(n), shape: ShellPass[] = [], light: ShellPass[] = [];
+  const add = (to: ShellPass[], entry: Entry, x: number, y: number, block = 0) => to.push({ entry, x, y, block });
+  add(shape, 'rb_mean', 1, 1); add(shape, 'rb_init', f, f);
+  // Threads, ejecta and bows are not fronts in the gas.
+  if (isFront(kind)) {
+    for (let s = 0; s < steps; s++) { add(shape, 'rb_push', f, f, s); add(shape, 'rb_grow', f, f, s); add(shape, 'rb_ease', f, f, s); }
+    for (let k = 0; k < 4; k++) { add(shape, 'rb_calm', f, f, k); add(shape, 'rb_calmed', f, f, k); }
   }
-  add('rb_sum_depth', rows, 1); add('rb_cut', 1, 1); add('rb_light', g, g); add('rb_sum_light', rows, 1); add('rb_total', 1, 1); add('rb_norm', g, g);
-  for (let l = 1; l < levels; l++) add('rb_mip', Math.ceil((n >> l) / 8), Math.ceil((n >> l) / 8), steps + l);
-  for (let l = 0; l < levels; l++) { const w = Math.ceil(((n >> l) + 2) / 8); add('rb_store', w, w, steps + l); }
-  return out;
+  add(shape, 'rb_sum_depth', Math.ceil(n / 16), 1); add(shape, 'rb_cut', 1, 1);
+  add(shape, 'rb_shape', N / 8, N / 8); add(shape, 'rb_sum_shape', N / 16, 1); add(shape, 'rb_mean_shape', 1, 1); add(shape, 'rb_norm_shape', N / 8, N / 8);
+  for (let l = 1; l <= Math.log2(N / 8); l++) add(shape, 'rb_mip_shape', Math.ceil((N >> l) / 8), Math.ceil((N >> l) / 8), steps + l);
+  for (let l = 0; l <= Math.log2(N / 8); l++) { const w = Math.ceil(((N >> l) + 2) / 8); add(shape, 'rb_store_shape', w, w, steps + l); }
+  add(light, 'rb_light', g, g); add(light, 'rb_sum_light', n / 16, 1); add(light, 'rb_total', 1, 1); add(light, 'rb_norm', g, g);
+  for (let l = 1; l <= Math.log2(n / 8); l++) add(light, 'rb_mip', Math.ceil((n >> l) / 8), Math.ceil((n >> l) / 8), steps + l);
+  for (let l = 0; l <= Math.log2(n / 8); l++) { const w = Math.ceil(((n >> l) + 2) / 8); add(light, 'rb_store', w, w, steps + l); }
+  return { shape, light };
 }
+const isFront = (kind: number) => kind !== ShellKind.EJECTA && kind !== ShellKind.THREADS && kind !== ShellKind.BOW;
 
 /** The uniform blocks of one build: one per step, then one per map level. */
 export function shellJob(s: Shell, pc: number, system: number, n: number) {
-  const width = Math.ceil((n + n / 2 + 4) / 32) * 32, steps = shellSteps(n), blocks = steps + Math.log2(n / 8) + 1;
-  const front = s.kind === ShellKind.EJECTA || s.kind === ShellKind.THREADS || s.kind === ShellKind.BOW ? null : paces(s.around, s.radiusPc, steps, s.stretch, s.axis);
+  const N = shapeSize(n), steps = shellSteps(n), blocks = steps + Math.log2(N / 8) + 1;
+  const front = !isFront(s.kind) ? null : paces(s.around, s.radiusPc, steps, s.stretch, s.axis);
   // Speeds on the map are over the plain gas's; the law's is the mean over all directions.
   const speed = front ? s.speed / (front.v.reduce((a, x) => a + x, 0) / front.v.length) : s.speed;
   const block = new ArrayBuffer(JOB_BYTES * blocks), F = new Float32Array(block), U = new Uint32Array(block);
   for (let b = 0; b < blocks; b++) {
     const o = b * JOB_BYTES / 4;
     F.set([...s.centre, pc, ...s.axis, s.stretch, ...s.field, s.along, ...phase(s.key), s.slope, s.radiusPc, s.soft, s.kind === ShellKind.OLD ? s.nitrogen : s.cover, speed], o);
-    U.set([s.kind, n, system, Math.min(b, steps), Math.max(0, b - steps), width, steps, shellFront(n)], o + 20);
+    U.set([s.kind, n, system, Math.min(b, steps), Math.max(0, b - steps), N, steps, shellFront(n)], o + 20);
     F.set(aroundRows(s.around, s.n, front?.paces[b] ?? 0), o + 28);
   }
   return block;
 }
 
 export class VtShells {
-  readonly atlas: GPUTexture;
+  readonly shape: GPUTexture; readonly light: GPUTexture;
   readonly ready: Promise<void>;
   private readonly slots: Slot[] = [];
   private readonly layout: GPUBindGroupLayout;
@@ -103,15 +135,9 @@ export class VtShells {
   waiting = 0;
 
   constructor(private device: GPUDevice, group: GPUBindGroupLayout) {
-    this.atlas = device.createTexture({ label: 'shell maps', size: [SHELL_ATLAS.width, SHELL_ATLAS.height], format: 'rgba16float',
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    let y = 0;
-    for (const { n, count } of SHELL_SIZES) {
-      const w = n + n / 2 + 4, h = n + 8, across = Math.floor(SHELL_ATLAS.width / w);
-      for (let i = 0; i < count; i++) this.slots.push({ x: w * (i % across), y: y + h * Math.floor(i / across), n, shell: null });
-      y += h * Math.ceil(count / across);
-    }
-    if (y > SHELL_ATLAS.height) throw new RangeError(`shell atlas needs ${y} rows`);
+    const atlas = (label: string, { width, height }: typeof SHAPE_ATLAS, format: GPUTextureFormat) => device.createTexture({ label, size: [width, height], format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    this.shape = atlas('shell shapes', SHAPE_ATLAS, 'rg16float'); this.light = atlas('shell light', LIGHT_ATLAS, 'rgba16float');
+    SHELL_SIZES.flatMap(({ n, count }) => Array<number>(count).fill(n)).forEach((n, i) => this.slots.push({ shape: SHAPE_ATLAS.at[i]!, light: LIGHT_ATLAS.at[i]!, n, shell: null }));
     const C = GPUShaderStage.COMPUTE;
     this.layout = device.createBindGroupLayout({ label: 'shell build', entries: [
       { binding: 0, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: JOB_USED } },
@@ -132,7 +158,7 @@ export class VtShells {
     if (this.work) return;
     const S = GPUBufferUsage.STORAGE, d = this.device, n = SHELL_SIZES[0].n;
     this.work = d.createBuffer({ label: 'shell work', size: 4 * shellWorkFloats(n), usage: S });
-    this.cells = d.createBuffer({ label: 'shell cells', size: 8 * 800 * (n + 8), usage: S | GPUBufferUsage.COPY_SRC });
+    this.cells = d.createBuffer({ label: 'shell cells', size: shellCellBytes(n), usage: S | GPUBufferUsage.COPY_SRC });
     this.state = d.createBuffer({ label: 'shell state', size: 48, usage: S | GPUBufferUsage.COPY_SRC });
     this.jobs = d.createBuffer({ label: 'shell jobs', size: JOB_BYTES * 88 * this.slots.length, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.bind = d.createBindGroup({ layout: this.layout, entries: [
@@ -165,7 +191,7 @@ export class VtShells {
       const s = this.slots.find(x => x.n === n && !x.shell)!;
       s.shell = p; p.slot = s; jobs.push(p);
     }
-    for (const p of lost) if (!p.slot) Q.writeBuffer(tables, rowAt(sc.shells.indexOf(p)) + 16, Float32Array.of(0, 0, 0, p.s.slope));
+    for (const p of lost) if (!p.slot) Q.writeBuffer(tables, rowAt(sc.shells.indexOf(p)) + 32, Float32Array.from(sizeRow(p.s, 0)));
     if (!jobs.length) return 0;
     this.allocate();
     jobs.forEach((p, i) => this.build(enc, group, tables, p, i, rowAt(index.get(p)!)));
@@ -174,22 +200,25 @@ export class VtShells {
   }
 
   private build(enc: GPUCommandEncoder, group: GPUBindGroup, tables: GPUBuffer, p: Placed, job: number, row: number) {
-    const { s, pc } = p, slot = p.slot!, n = slot.n, Q = this.device.queue, width = Math.ceil((n + n / 2 + 4) / 32) * 32;
-    const base = job * JOB_BYTES * 88;
-    const block = shellJob(s, pc, p.system, n);
-    Q.writeBuffer(this.jobs, base, block);
-    Q.writeBuffer(tables, row + 16, Float32Array.of(slot.x, slot.y, n, s.kind === ShellKind.THREADS || s.kind === ShellKind.EJECTA ? 0 : s.slope));
-    const pass = enc.beginComputePass({ label: 'shell map' });
-    pass.setBindGroup(1, group);
-    for (const { entry, x, y, block: b } of shellPasses(s.kind, n)) {
-      pass.setPipeline(this.pipes[entry]);
-      pass.setBindGroup(0, this.bind, [base + b * JOB_BYTES]);
-      pass.dispatchWorkgroups(x, y);
-    }
-    pass.end();
-    enc.copyBufferToTexture({ buffer: this.cells, bytesPerRow: 8 * width }, { texture: this.atlas, origin: [slot.x, slot.y] }, [n + n / 2 + 4, n + 6]);
+    const { s, pc } = p, slot = p.slot!, n = slot.n, Q = this.device.queue, base = job * JOB_BYTES * 88, passes = shellPasses(s.kind, n);
+    Q.writeBuffer(this.jobs, base, shellJob(s, pc, p.system, n));
+    Q.writeBuffer(tables, row + 16, Float32Array.of(slot.shape.x, slot.shape.y, slot.light.x, slot.light.y, ...sizeRow(s, n)));
+    const run = (list: ShellPass[]) => {
+      const pass = enc.beginComputePass({ label: 'shell map' });
+      pass.setBindGroup(1, group);
+      for (const { entry, x, y, block } of list) {
+        pass.setPipeline(this.pipes[entry]);
+        pass.setBindGroup(0, this.bind, [base + block * JOB_BYTES]);
+        pass.dispatchWorkgroups(x, y);
+      }
+      pass.end();
+    };
+    run(passes.shape);
+    enc.copyBufferToTexture({ buffer: this.cells, bytesPerRow: 4 * shapeRow(n) }, { texture: this.shape, origin: [slot.shape.x, slot.shape.y] }, [...shapeBox(n)]);
+    run(passes.light);
+    enc.copyBufferToTexture({ buffer: this.cells, bytesPerRow: 8 * lightRow(n) }, { texture: this.light, origin: [slot.light.x, slot.light.y] }, [...lightBox(n)]);
     enc.copyBufferToBuffer(this.state, 0, tables, row, 16);
   }
 
-  destroy() { this.atlas.destroy(); for (const b of [this.work, this.cells, this.state, this.jobs]) b?.destroy(); }
+  destroy() { this.shape.destroy(); this.light.destroy(); for (const b of [this.work, this.cells, this.state, this.jobs]) b?.destroy(); }
 }

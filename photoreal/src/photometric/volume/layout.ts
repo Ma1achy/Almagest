@@ -87,10 +87,12 @@ export const VtPrimSlot = {
  *   3 dust IR: band emission per unit absorbed power at U = 1 xyz, w U slope (log-log)
  *   4..7 reserved
  *   8..12 light of nebulae per 1e6 Lsun r (spectra.ts nebulaRows): high ions, hydrogen, [N II], [S II] with [O I], young stars
+ *   13 the display eye (world), w 1 once written; then per system its local place in two parts that add up (2 rows):
+ *      single precision alone would set a nebula of 0.3 pc down a pixel off, another one every frame
  */
-export const VT_FRAME_ROWS = 13;
+export const VT_EYE_ROW = 13, VT_FRAME_ROWS = VT_EYE_ROW + 9;
 /** Rows of one shell (remnant-march.wgsl), after the gas blocks, and of one planetary nebula (pn-march.wgsl) after those. */
-export const VT_SHELL_ROWS = 5, VT_PN_ROWS = 3;
+export const VT_SHELL_ROWS = 6, VT_PN_ROWS = 3;
 /**
  * System block (VT_SYSTEM_ROWS rows from VtSystem.tables.x):
  *   0..7   DustFieldParams (dust-field.wgsl, 8 vec4)

@@ -120,21 +120,21 @@ export function paces(e: Surroundings, R: number, steps: number, stretch = 0, ax
 }
 
 /**
- * H-alpha, [O III] 5007 and the red low ions ([N II], [S II], [O I]), erg/s, and the share of directions that have cooled,
+ * H-alpha, [O III] 5007, [N II] pair, [S II] pair with [O I], erg/s, and the share of directions that have cooled,
  * for a front of mean speed V in gas n. nitrogen: over the shock table's own.
  */
 export function sectorLight(e: Surroundings, R: number, V: number, n: number, soft: number, steps = 32, dirs = SECTORS, nitrogen = 1) {
   const s = paces(e, R, steps, 0, [0, 0, 1], dirs), mean = s.v.reduce((a, x) => a + x, 0) / dirs.length, area = 4 * PI * 3.0857e18 ** 2;
-  let ha = 0, o3 = 0, low = 0, share = 0, fast = 0;
+  let ha = 0, o3 = 0, n2 = 0, s2 = 0, share = 0, fast = 0;
   // Clumps of the gas field: ln density spread of 1.1 times soft, by three-point quadrature.
   for (const [z, w] of [[-1.732, 1 / 6], [0, 2 / 3], [1.732, 1 / 6]] as const) for (let i = 0; i < dirs.length; i++) {
     const g = min(6, s.ln[i]! + 1.1 * soft * z), v = V / mean * s.v[i]! * exp(-0.55 * soft * z), v7 = v / 100, N = n * exp(g), a = w / dirs.length * area * s.r[i]! ** 2;
     const x = cooled(n * s.column[i]! * exp(1.1 * soft * z), v), hb = 7.44e-6 * v7 ** 2.41 * N * step(0.5, 0.75, v7), k = shockLines(v, x);   // slower shocks no longer show [A]
-    ha += a * hb * k.ha; o3 += a * hb * k.o3; low += a * hb * (nitrogen * k.n2 + k.s2);
+    ha += a * hb * k.ha; o3 += a * hb * k.o3; n2 += a * hb * nitrogen * k.n2; s2 += a * hb * k.s2;
     fast += a * balmerHalpha(v, 0.15 * N) * step(1.5, 2.5, v7);
     share += w / dirs.length * step(-0.1, 0.4, x) * step(0.4, 0.7, v7);
   }
-  return { ha: ha + fast, o3, low, fast, share };
+  return { ha: ha + fast, o3, n2, s2, fast, share };
 }
 /** Even gas, for tests: the law this must fall back to. */
 export const evenGas = (t: number, n: number, E = 1, M = 1.4) => ({ radius: blastRadius(t, n, E, M), speed: blastSpeed(t, n, E, M) });

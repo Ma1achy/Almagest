@@ -17,10 +17,10 @@ import { VT_FILL_COMP_FLOATS, type VtIsm, vtFillComp, vtFillData, vtFillRows, vt
 import { VT_FILL_WGSL, VtFill } from './fill';
 import { VtGasMaps } from './gas';
 import { VT_LIGHT_STORED, vtCellSize, vtLevel, vtRootLevel } from './lattice';
-import { VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_LIGHT_GROUPS, VT_LIGHT_ROWS, VT_NODE_WORDS, VT_SHELL_ROWS, VT_SYSTEM_ROWS, VtNodeWord } from './layout';
+import { VT_EMPTY, VT_EYE_ROW, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_LIGHT_GROUPS, VT_LIGHT_ROWS, VT_NODE_WORDS, VT_SHELL_ROWS, VT_SYSTEM_ROWS, VtNodeWord } from './layout';
 import { NEBULA_ROWS } from '../spectra';
 import { VtPool, type VtPoolBudget } from './pool';
-import { attachPrims, cavityPrim, cloudPrims, type VtPrimSource } from './prims';
+import { attachPrims, cavityPrim, cloudPrims, fineCentre, type VtPrimSource } from './prims';
 import { VtResidency, discContent, type V3, type VtContent, type VtEye, type VtFillJob } from './residency';
 import { VtTree } from './tree';
 import { GAS_PARAM_VEC4 } from '../physics/dust/gas-maps';
@@ -95,7 +95,7 @@ export function vtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
     un(B.neb), un(B.nebFrame), un(B.dustIr),
     { binding: B.gas, visibility: C, texture: { viewDimension: '2d-array' } },
     { binding: B.gasSampler, visibility: C, sampler: { type: 'filtering' } },
-    { binding: B.pn, visibility: C, texture: { viewDimension: '2d' } }, t3(B.stir), { binding: B.shell, visibility: C, texture: { viewDimension: '2d' } },
+    t3(B.pn), t3(B.stir), { binding: B.shape, visibility: C, texture: { viewDimension: '2d' } }, { binding: B.shell, visibility: C, texture: { viewDimension: '2d' } },
   ] });
 }
 
@@ -365,7 +365,7 @@ export class VtHost {
    */
   writeFrame(kExt: ArrayLike<number>, dustOn: number, vol: Float32Array) {
     const r = this.tableRows;
-    r.fill(0);
+    r.fill(0, 0, 4 * VT_EYE_ROW);
     r.set([kExt[0]!, kExt[1]!, kExt[2]!, dustOn], 0);
     r.set([vol[4] ?? 0, vol[5] ?? 0, vol[6] ?? 0, vol[0] ?? 0], 4);
     r.set([vol[8] ?? 0, vol[9] ?? 0, vol[10] ?? 0, VT_LIGHT_GROUPS], 8);
@@ -428,6 +428,11 @@ export class VtHost {
       return sc.res.select(i,c,local,{frame,lightLevel:sc.content.length>1?0:VT_LIGHT_LEVEL});
     });
     const local = sc.tree.systems.map(m => [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
+    const at = new Float32Array(4 * (VT_FRAME_ROWS - VT_EYE_ROW));
+    at.set([...eye, 1]);
+    local.slice(0, 4).forEach((e, i) => { at.set(e, 4 + 8 * i); at.set(fineCentre(e)[0]!, 8 + 8 * i); });
+    this.tableRows.set(at, 4 * VT_EYE_ROW);
+    this.device.queue.writeBuffer(this.tables, 16 * VT_EYE_ROW, at);
     const nebulae = this.pn.choose(this.tables, local);
     if (nebulae) { sc.prims = sc.fixed.map((p, i) => [...p, ...nebulae[i]!]); sc.primsAt = -1; this.fills++; }
     this.pn.maps(this.tables, local, pix);
@@ -537,7 +542,7 @@ export class VtHost {
       { binding: B.dustIr, resource: { buffer: this.dustIr } },
       { binding: B.gas, resource: (sc?.gas.maps ?? this.flatMaps).createView({ dimension: '2d-array' }) },
       { binding: B.gasSampler, resource: this.gasSampler },
-      { binding: B.pn, resource: this.pn.atlas.createView() }, { binding: B.stir, resource: v3(this.stir) }, { binding: B.shell, resource: this.shells.atlas.createView() },
+      { binding: B.pn, resource: v3(this.pn.atlas) }, { binding: B.stir, resource: v3(this.stir) }, { binding: B.shape, resource: this.shells.shape.createView() }, { binding: B.shell, resource: this.shells.light.createView() },
     ] });
     if (sc) sc.bg = bg;
     return bg;

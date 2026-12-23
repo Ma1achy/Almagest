@@ -12,6 +12,8 @@ import { VT_PRIM_FLOATS, VtNodeWord, VtPrimKind } from './layout';
 import { packPrim, type VtTree } from './tree';
 
 type V3 = [number, number, number];
+/** What single precision leaves of a centre, as a prim's first row (vt_from_centre): the two add up to the real place. */
+export const fineCentre = (c: V3): number[][] => [c.map(x => x - Math.fround(x)), [0, 0, 0], [0, 0, 0]];
 export interface VtPrimSource { kind: number; centre: V3; rows?: number[][]; params?: number[]; params2?: number[]; lo: V3; hi: V3;
   /** Reaches this share of a node's edge further at every level: light spread over pixels, which grow with the nodes read. */
   pad?: number }

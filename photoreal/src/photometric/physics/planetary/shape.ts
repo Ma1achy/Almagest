@@ -1,8 +1,7 @@
 /**
- * One planetary nebula: gas on a star-centred grid and the light it gives.
- * The twin of tools/planetary/pn.cpp (same hash, noise, draws and formulas;
- * tests/unit/planetary.test.ts holds the two together), without its small
- * globules, thin jets and dust, which a map this coarse cannot hold.
+ * One planetary nebula: gas on a star-centred grid and the light it gives, and the globules too small for that grid.
+ * The gas is the twin of tools/planetary/pn.cpp (same hash, noise, draws and formulas; tests/unit/planetary.test.ts
+ * holds the two together), without its small globules, thin jets and dust.
  *
  * Shells are star-shaped surfaces from the slow wind's density
  * (g = 1 - a (1 - e^(-2b cos^2)) / (1 - e^(-2b)), radius ~ g^(-1/5)) and pairs of lobes. Every direction spends the
@@ -280,4 +279,29 @@ export function nebulaMap(N: Nebula, n: number, m: number): NebulaMap {
   rms = sqrt(rms / totals[1]);
   for (let q = 0; q < light.length; q++) light[q]! /= max(totals[q & 3]!, 1e-30);
   return { n, m, light, totals, rms };
+}
+
+/** Place (outer radii) and head radius; axis of the tail and its length; share of the globules' light, stretch of the head, bend, seed. */
+export interface Globule { at: V3; size: number; tail: V3; long: number; light: number; stretch: number; bend: number; seed: number }
+export const GLOBULES_MAX = 384;
+/** Dense clumps the star lights from one side, and the share of the nebula's hydrogen and low-ion light they give. None in half of all nebulae [A]. */
+export function globules(N: Nebula): { list: Globule[]; share: number } {
+  const S = N.seed ^ 0x61b, u = (k: number) => rnd(S, k), list: Globule[] = [];
+  if (u(0) < 0.5) return { list, share: 0 };
+  const most = floor(30 + (GLOBULES_MAX - 30) * u(1) ** 1.5), ring = 0.55 + 0.35 * u(2), spread = 0.10 + 0.22 * u(3), typical = 0.006 * 2.2 ** u(4), m = N.shells[N.shells.length - 1]!;
+  let all = 0;
+  for (let i = 0; i < 4 * most && list.length < most; i++) {
+    const k = 10 + 16 * i, d = randDir(S, k);
+    // They gather where the slow wind was thick, in groups.
+    const thick = windLaw(m, dot(d, m.axis)) ** 0.5, group = 0.5 + 1.4 * fbm(d[0] * 2.3, d[1] * 2.3, d[2] * 2.3, S ^ 5, 3);
+    if (u(k + 2) > thick * group) continue;
+    const z = sqrt(-2 * Math.log(u(k + 3))) * cos(2 * PI * u(k + 4)), r = min(1.35, max(0.3, ring + spread * z)), size = typical * exp(0.55 * max(-1.5, min(2.4, sqrt(-2 * Math.log(u(k + 5))) * cos(2 * PI * u(k + 6)))));
+    // Tails point away from the star, give or take; one in four has next to none.
+    const tail = unit(mad(d, randDir(S, k + 7), 0.12)), long = u(k + 9) < 0.25 ? 0 : size * (2 + 11 * u(k + 10) ** 2), light = size * size * (0.3 + 1.4 * u(k + 11)) / r;
+    all += light;
+    list.push({ at: [d[0] * r, d[1] * r, d[2] * r], size, tail, long, light, stretch: 0.7 + 1.1 * u(k + 12) ** 2, bend: 2 * u(k + 13) - 1, seed: u(k + 14) });
+  }
+  for (const g of list) g.light /= all;
+  // As much as their faces take of the star's light, and little enough to leave the nebula its own.
+  return { list, share: min(0.12, 1.5 * list.reduce((t, g) => t + (g.size / Math.hypot(...g.at)) ** 2 / 4, 0)) };
 }

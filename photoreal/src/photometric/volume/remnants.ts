@@ -15,15 +15,15 @@ import type { SceneMean } from '../physics/gas/scene-gas';
 
 type V3 = [number, number, number];
 /** Numbers shared with remnant-build.wgsl. */
-export const ShellKind = { OLD: 0, BALMER: 1, EJECTA: 2, THREADS: 3, WIND: 4, SKIN: 5, BOW: 6 } as const;
+export const ShellKind = { OLD: 0, BALMER: 1, EJECTA: 2, THREADS: 3, WIND: 4, BOW: 5 } as const;
 export interface Shell {
   id: string; kind: number;
   /** Scene units. */
   centre: V3;
   /** Mean radius, pc; age, kyr; mean speed, km/s; mean density met, H per cm^3. */
   radiusPc: number; ageKyr: number; speed: number; n: number;
-  /** H-alpha, [O III] 5007 and the red low ions ([N II] and [S II] pairs, [O I]), erg/s; smooth synchrotron light, 1e6 Lsun r. */
-  ha: number; o3: number; low: number; synchrotron: number;
+  /** H-alpha, [O III] 5007, the [N II] pair, the [S II] pair with [O I], erg/s; smooth synchrotron light, 1e6 Lsun r. */
+  ha: number; o3: number; n2: number; s2: number; synchrotron: number;
   /** Nitrogen over the sun's. */
   nitrogen: number;
   /** Share of the directions that shine; how strongly the gas's own contrast acts on the front. */
@@ -69,7 +69,7 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
   // Nitrogen rises faster than oxygen where stars have made both: N/O with O/H to about 1.5 in all [P].
   const nitrogenAt = (p: V3) => 10 ** (1.5 * Math.max(-0.5, Math.min(0.35, oh12(gas.tables.profiles, Math.hypot(p[0], p[1]) * gas.kpcPerUnit) - gasParams.solarOH)));
   const base = (key: number, centre: V3) => ({ centre, key, object: key, field: unit(seed, key, 40), axis: unit(seed, key, 42), stretch: 0, around: plain(centre),
-    along: 0.18 + 0.5 * random(seed, key, 44), slope: 0.035 + 0.05 * random(seed, key, 45), synchrotron: 0, o3: 0, low: 0, nitrogen: nitrogenAt(centre) });
+    along: 0.18 + 0.5 * random(seed, key, 44), slope: 0.035 + 0.05 * random(seed, key, 45), synchrotron: 0, o3: 0, n2: 0, s2: 0, nitrogen: nitrogenAt(centre) });
 
   /** The causes of one remnant's shape; mass: the star's at birth (0: Type Ia). Shares and sources: docs/objects/variety.md. */
   const causes = (key: number, centre: V3, n: number, mass: number, size: number): Surroundings => {
@@ -127,19 +127,19 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
     const rich = 1.5 * Math.exp(-Math.max(0, mass - 12) / 7) + 0.15;
     if (!ia && age <= 3) for (const l of [0, 1]) shells.push({ ...b, ...id, id: `c${key}.${l}`, key: key + 0x400000 * l, kind: ShellKind.EJECTA, radiusPc: Math.min(0.68 * f.radius, 4 * age) * (l ? 0.94 : 1), speed: 5000,
       // Optical light of Cas A's knots, about 1e36 erg/s [U], falling as the ejecta thin out.
-      ha: 0, o3: 0.5 * 8e35 / Math.max(0.3, age), low: 0.5 * rich * 8e35 / Math.max(0.3, age), cover: 0.6, soft: 0.15, slope: 0.02 });
+      ha: 0, o3: 0.5 * 8e35 / Math.max(0.3, age), s2: 0.5 * rich * 8e35 / Math.max(0.3, age), cover: 0.6, soft: 0.15, slope: 0.02 });
     if (pulsar && age < 12 && random(seed, key, 8) < 0.3) {
       // Lines and smooth light of the Crab at 1 kyr (V 8.4, A_V 1.6, 2 kpc: 5500 Lsun; lines about 2e36 erg/s) [U], fading with
       // the pulsar's power. It rides along with its pulsar; after some 5 kyr the returning shock pushes it off the denser side.
       const r = pulsarRadius(age) * Math.min(1, 6 / age), q = 0.15 + 0.75 * random(seed, key, 9) ** 1.5, fade = (1 + age / 0.7) ** -2.5 / (1 + 0.97 / 0.7) ** -2.5;
       const pushed = times(e.slope!.dir, -0.25 * r * Math.min(1, Math.max(0, age - 4) / 4)), at = dead(away.map((x, i) => x + pushed[i]!) as V3);
       for (const [l, w] of [[0, 0.6], [1, 0.4]] as const) shells.push({ ...b, ...id, centre: at, id: `p${key}.${l}`, key: key + 0x400000 * l, kind: ShellKind.THREADS, radiusPc: r * (l ? 0.8 : 1), speed: 1500,
-        ha: w * 1e36 * fade, o3: w * 3.0e36 * fade, low: w * 3.4e36 * fade, synchrotron: l ? 0 : 5.5e-3 * fade, cover: 1, soft: 0, slope: 0, stretch: q });
+        ha: w * 1e36 * fade, o3: w * 3.0e36 * fade, n2: w * 1.6e36 * fade, s2: w * 1.8e36 * fade, synchrotron: l ? 0 : 5.5e-3 * fade, cover: 1, soft: 0, slope: 0, stretch: q });
     }
     if (pulsar && age > 15 && Math.hypot(...away) > 0.68 * f.radius && random(seed, key, 98) < 0.2) {
       // Beyond the old shell's hot inside its pulsar runs faster than sound: a small bow of hydrogen light (nine are known).
       const way = times(away, 1 / Math.hypot(...away));
-      shells.push({ ...b, ...id, centre: dead(away), axis: way, id: `k${key}`, key: key + 0x800000, kind: ShellKind.BOW, radiusPc: 0.05 + 0.15 * random(seed, key, 99), speed: 400, ha: 3e31, low: 0, cover: 1, soft: 0.2, slope: 0.03 });
+      shells.push({ ...b, ...id, centre: dead(away), axis: way, id: `k${key}`, key: key + 0x800000, kind: ShellKind.BOW, radiusPc: 0.05 + 0.15 * random(seed, key, 99), speed: 400, ha: 3e31, cover: 1, soft: 0.2, slope: 0.03 });
     }
     // Fainter than any catalogued remnant: the last warm knots of a front that has all but stopped.
     if (light.ha < 2e33) { out.hidden++; return f.radius; }
@@ -149,7 +149,7 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
       shells.push({ ...b, ...id, id: `b${key}`, kind: ShellKind.BALMER, ha: light.ha, cover, soft: 0.45 * soft, slope: 0.7 * b.slope });
       return f.radius;
     }
-    shells.push({ ...b, ...id, id: `s${key}`, kind: ShellKind.OLD, ha: light.ha, o3: light.o3, low: light.low, nitrogen, cover: light.share, soft });
+    shells.push({ ...b, ...id, id: `s${key}`, kind: ShellKind.OLD, ha: light.ha, o3: light.o3, n2: light.n2, s2: light.s2, nitrogen, cover: light.share, soft });
     if (light.share > 0.3) out.optical++;
     return f.radius;
   };
@@ -189,13 +189,12 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
       e.grain = 0.6 + 1.1 * L(46);
       // Lit by the star, not by the shock: hot runaways ionise O+, cooler ones do not. [N II] pair over H-alpha from solar 0.35
       // to 2.5 in shells of a WN star's own gas (NGC 6888) [P].
-      const bowO3 = 1.2 * L(33) ** 2, lowOver = 0.35 + 2.1 * L(34) ** 1.6;
+      const bowO3 = 1.2 * L(33) ** 2, n2Over = 0.35 + 2.1 * L(34) ** 1.6, s2Over = 0.06 + 0.3 * L(38);
       if (L(13) < 0.08) {
         // A runaway: its wind meets the gas head-on, a bow instead of a bubble. Stand-off 0.2-1.5 pc.
-        const bow = { ...b, kind: ShellKind.BOW, axis: way, ageKyr: 100, speed: 60, n, soft: 0.3, slope: 0.03 }, r = 2.2 * 0.2 * 7.5 ** L(6), ahead = 0.15 + 0.35 * L(35);
+        const bow = { ...b, kind: ShellKind.BOW, axis: way, ageKyr: 100, speed: 60, n, soft: 0.3, slope: 0.03 }, r = 2.2 * 0.2 * 7.5 ** L(6);
         e.slope = { dir: unit(seed, key, 36), perPc: logn(key, 16, 0.25, 0.7) / r };
-        shells.push({ ...bow, id: `w${key}`, radiusPc: r, ha: 0.1 * (1 - ahead) * ha, o3: 0.05 * bowO3 * ha, low: 0.1 * (0.25 + 0.3 * L(34)) * ha, cover: 1 },
-          { ...bow, id: `o${key}`, radiusPc: r * (1.08 + 0.2 * L(37)), ha: 0.1 * ahead * ha, o3: 0.05 * bowO3 * ha, low: 0, cover: 0, slope: 0.006 });
+        shells.push({ ...bow, id: `w${key}`, radiusPc: r, ha: 0.1 * ha, o3: 0.1 * bowO3 * ha, n2: 0.1 * (0.25 + 0.3 * L(34)) * ha, s2: 0.02 * ha, cover: 1 });
         out.windBubbles++; continue;
       }
       const R = Math.min(12, Math.max(1.5, logn(key, 6, 5.5, 0.4)));
@@ -207,8 +206,8 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
       if (L(18) < 0.2) { const r = R * (0.6 + 1.2 * L(19)); e.cloud = { at: times(unit(seed, key, 20), r + R * (0.5 + 0.4 * L(26))), radius: r, ln: 1.5 + 2 * L(27) }; }
       const stretch = L(28) < 0.25 ? 0.4 + 0.5 * L(8) : 0.25 * L(8);
       const shell = { ...b, ageKyr: 30, speed: 80, n, stretch, soft }, o = L(29) ** 1.5;
-      shells.push({ ...shell, id: `w${key}`, kind: ShellKind.WIND, radiusPc: R, ha, o3: 0.4 * o * HA_PER_HB * ha, low: lowOver * ha, cover: [0.95, 0.35 + 0.2 * L(31), 0.65][kind]!, slope: 0.03 + 0.05 * L(32) },
-        { ...shell, id: `o${key}`, kind: ShellKind.SKIN, radiusPc: R * (1.03 + 0.17 * L(9)), ha: 0.12 * ha, o3: (0.1 + 0.6 * o) * ha, cover: 0.5, soft: 0.7 * soft, slope: 0.022 });
+      // [O III] of the shell and of the thin gas pushed out ahead of it, both in one sheet.
+      shells.push({ ...shell, id: `w${key}`, kind: ShellKind.WIND, radiusPc: R, ha: 1.1 * ha, o3: (0.1 + 0.6 * o + 0.4 * o * HA_PER_HB) * ha, n2: n2Over * ha, s2: s2Over * ha, cover: [0.95, 0.35 + 0.2 * L(31), 0.65][kind]!, slope: 0.03 + 0.05 * L(32) });
       out.windBubbles++;
     }
   }

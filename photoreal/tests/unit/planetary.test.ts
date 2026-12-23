@@ -3,8 +3,8 @@ import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { stellarBudget } from '../../src/photometric/physics/galaxy-model';
 import { haLum, o3Lum, planetaryNebulae, pnlfCount, pnlfMag, PN_CUTOFF, PN_FLOATS, PNLF_SLOPE, PNLF_SPAN, type PnPopulation } from '../../src/photometric/physics/planetary/population';
-import { drawNebula, nebulaClass, nebulaGas, nebulaMap, octDir, octUv, rnd, texelShare } from '../../src/photometric/physics/planetary/shape';
-import { choosePn, pnPrims, pnSlots, PN_ATLAS as ATLAS, type PnGalaxy } from '../../src/photometric/volume/pn-gpu';
+import { drawNebula, globules, nebulaClass, nebulaGas, nebulaMap, octDir, octUv, rnd, texelShare } from '../../src/photometric/physics/planetary/shape';
+import { choosePn, globuleRows, pnPrims, pnSlots, PN_ATLAS, type PnGalaxy } from '../../src/photometric/volume/pn-gpu';
 import { pnChord, pnSteps, pnTexels } from '../../src/photometric/volume/pn-map';
 import { VT_PN_ROWS, VtNodeWord } from '../../src/photometric/volume/layout';
 import { attachPrims } from '../../src/photometric/volume/prims';
@@ -82,15 +82,16 @@ describe('one nebula', () => {
     }
   });
 
-  it('fits every map into its atlas layer', () => {
-    const { slots, rows } = pnSlots(ATLAS.width);
-    expect(rows).toBeLessThanOrEqual(ATLAS.height);
-    for (const { n, m, y } of slots) expect(y + Math.ceil(m / Math.floor(ATLAS.width / (n + 2))) * (n + 2)).toBeLessThanOrEqual(rows);
-    const t = pnTexels(3, 16, 12);
-    expect(t.width).toBeLessThanOrEqual(ATLAS.width); expect(t.texels.length).toBe(4 * t.width * t.height);
+  it('fits every map into its atlas', () => {
+    const slots = pnSlots();
+    slots.forEach((a, i) => {
+      expect(a.x + a.n + 2).toBeLessThanOrEqual(PN_ATLAS[0]); expect(a.y + a.n + 2).toBeLessThanOrEqual(PN_ATLAS[1]); expect(a.m).toBeLessThanOrEqual(PN_ATLAS[2]);
+      for (const b of slots.slice(0, i)) expect(a.x >= b.x + b.n + 2 || b.x >= a.x + a.n + 2 || a.y >= b.y + b.n + 2 || b.y >= a.y + a.n + 2).toBe(true);
+    });
+    expect(pnTexels(3, 16, 12).texels.length).toBe(4 * 18 * 18 * 12);
   });
 
-  it('never needs more than 40 steps, two reads each', () => {
+  it('never needs more than 40 steps', () => {
     expect(pnSteps(2, 1, 1e-9)).toBe(40);
     expect(pnSteps(2, 1, 0.1)).toBe(14);
     expect(pnSteps(0.01, 1, 1e-9)).toBe(4);
@@ -172,5 +173,28 @@ describe('a galaxy of them', () => {
     const [nx] = tree.roots[0]!.dims, has = (n: number) => tree.word(n, VtNodeWord.prims) >>> 20;
     expect(has(tree.roots[0]!.first)).toBe(1);
     if (nx! > 1) expect(has(tree.roots[0]!.first + 1)).toBe(1);
+  });
+});
+
+describe('globules', () => {
+  const some = Array.from({ length: 60 }, (_, i) => i + 1).filter(id => globules(drawNebula(id)).list.length);
+  it('belong to about half of all nebulae, share out the light they give, and take little of the nebula', () => {
+    expect(some.length).toBeGreaterThan(18); expect(some.length).toBeLessThan(42);
+    for (const id of some) {
+      const { list, share } = globules(drawNebula(id));
+      expect(list.reduce((s, g) => s + g.light, 0)).toBeCloseTo(1, 9); expect(share).toBeGreaterThan(0); expect(share).toBeLessThanOrEqual(0.12);
+    }
+  });
+  it('are found in the cell of the sky grid a ray to them falls in, and fade out before they are smaller than a pixel', () => {
+    const id = some[0]!, { list, share } = globules(drawNebula(id)), eye = [0.4, -3, 1.2] as [number, number, number], rows = globuleRows(id, eye, 1e-4)!;
+    const ax = [...rows.slice(0, 3)], bx = [...rows.slice(4, 7)], half = rows[7]!, list0 = 8 + 1600, at0 = list0 + 6144;
+    expect(rows[3]!).toBeCloseTo(share, 6);
+    list.forEach((g, k) => {
+      const to = g.at.map((x, i) => x - eye[i]!), l = Math.hypot(...to), w = to.map(x => x / l), d = g.at.reduce((s, x, i) => s + x * w[i]!, 0), n = g.at.map((x, i) => x - w[i]! * d);
+      const c = [ax, bx].map(v => Math.floor((n.reduce((s, x, i) => s + x * v[i]!, 0) / half * 0.5 + 0.5) * 40)), v = rows[8 + c[0]! + 40 * c[1]!]!, from = Math.floor(v / 16), many = v % 16;
+      if (many < 15) expect([...rows.slice(list0 + from, list0 + from + many)]).toContain(k);
+      expect(rows[at0 + 12 * k + 3]).toBeCloseTo(g.size, 6);
+    });
+    expect(globuleRows(id, eye, 0.05)).toBeNull();
   });
 });

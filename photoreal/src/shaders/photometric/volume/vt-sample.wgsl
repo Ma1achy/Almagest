@@ -610,6 +610,13 @@ fn vt_make_page_cache(page: VtNode) -> VtPageCache {
   return VtPageCache(vec3f(page.cell.xyz) * e, 1.0 / e, base, page.scale_dust, step, lev);
 }
 
+// The ray's origin from a prim's centre. For the display eye both are known in two parts (host.ts, prims.ts fineCentre).
+fn vt_from_centre(sys: u32, ray_o: vec3f, ol: vec3f, q: VtPrim) -> vec3f {
+  let w = vt_tables[VT_EYE_ROW];
+  let d = ray_o - w.xyz;
+  if (w.w == 0.0 || dot(d, d) > 1e-12 * (dot(w.xyz, w.xyz) + 1e-6)) { return ol - q.centre; }
+  return (vt_tables[VT_EYE_ROW + 1u + 2u * sys].xyz - q.centre) + (vt_tables[VT_EYE_ROW + 2u + 2u * sys].xyz - q.rows[0]);
+}
 // The span's clouds (t-ordered) and the clusters whose light it crosses.
 fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
   (*hits).n = 0u;
@@ -626,8 +633,8 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
     for (var i = 0u; i < pr.y; i++) {
       let q = vt_prims_buf[pr.x + i];
       let kind = q.kind_flags & 0xFFu;
-      if (kind == VT_PRIM_PN) { pn_glow(hits, s, q, ol - q.centre, dl, ray, lw); continue; }
-      if (kind == VT_PRIM_SHELL) { rm_shell(hits, s, q, ol - q.centre, dl, ray, lw); continue; }
+      if (kind == VT_PRIM_PN) { pn_glow(hits, s, q, vt_from_centre(sys, ray.o, ol, q), dl, ray, lw); continue; }
+      if (kind == VT_PRIM_SHELL) { rm_shell(hits, s, q, vt_from_centre(sys, ray.o, ol, q), dl, ray, lw); continue; }
       if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }
       let m = q.rows;
       let oc = ol - q.centre;

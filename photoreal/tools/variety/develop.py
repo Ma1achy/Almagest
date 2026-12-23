@@ -3,11 +3,11 @@
     python3 tools/variety/develop.py OUTDIR FRAME.f32 ... [--sheet NAME COLS CELL] [--stops S] [--no-stars] [--no-dust]
         [--narrow | --both]      narrowband palette, or both side by side
 
-Frames: gallery.mjs's 4 floats a pixel (H-alpha, [O III] pair, red low ions, synchrotron) or pn.cpp's 5.
-No asinh and no survey stretch. (cloud/glow's shared tool was not pushed when this was written.)
+Frames: gallery.mjs's 8 floats a pixel ([O III] pair, H-alpha, [N II] pair, [S II] with [O I], starlight; three counts).
+No asinh and no survey stretch.
 True colour: every line through the CIE 1931 observer into linear sRGB, white added until it fits the gamut; strength by
 photons, as an even-response sensor counts them; dimmed line by line by the scene's own dust in front (<frame>.json).
-Narrowband: the usual filters, [N II] with [S II] red, H-alpha green, [O III] blue, each filter's exposure set by its own light.
+Narrowband: four filters, [S II] red, [N II] gold, H-alpha green held back, [O III] blue, each one's exposure set by its own light.
 """
 import json, os, sys
 import numpy as np
@@ -30,15 +30,11 @@ def line(nm):
     return _made[nm]
 # A_line / A_V, Milky Way curve of R_V 3.1 (Cardelli 1989 [P])
 K = {434: 1.33, 469: 1.21, 486: 1.16, 501: 1.12, 588: .91, 630: .85, 656: .82, 672: .79}
-# What each channel is made of: line, energy over the channel's own. Low ions: half [N II], 0.4 [S II], 0.1 [O I].
-HYDROGEN = [(656, 1.), (486, 1 / 2.95), (434, .47 / 2.95)]
-SHELL = [HYDROGEN, [(501, 1.)], [(656, .5), (672, .4), (630, .1)], None]
-PN = [[(469, 1.)], [(501, 1.)], [(656, 2.85), (486, 1.), (434, .47), (588, .15)], [(656, 1.)], [(672, 1.)]]
-SYNC = np.array([.75, .85, 1.0]) * .45       # a power law of the Crab's slope, reddened little
-NARROW_SHELL = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0], [.2, .2, .2]], float)
-# The filters' colours as such pictures are usually finished: gold, green held back, blue.
-TINT = np.array([[1, .34, .02], [.42, .62, .06], [.02, .42, 1]])
-NARROW_PN = np.array([[.35, 0, 1.2], [0, 0, 1], [0, 2.85, 0], [1, 0, 0], [1, 0, 0]], float)
+# What each channel is made of: line, energy over the channel's own.
+LINES = [[(501, 1.)], [(656, 1.), (486, 1 / 2.95), (434, .47 / 2.95)], [(656, 1.)], [(672, .8), (630, .2)]]
+STARLIGHT = np.array([.75, .85, 1.0]) * .45       # a power law of the Crab's slope, reddened little
+# The filters' colours as such pictures are usually finished.
+TINT = np.array([[.02, .42, 1], [.34, .58, .08], [1, .50, .04], [1, .13, .05]])
 LUMA = np.array([.2126, .7152, .0722])
 
 def glare(a):
@@ -67,11 +63,7 @@ def stars(n, seed, white):
         for p, q, w in ((i, j, (1 - a) * (1 - b)), (i + 1, j, a * (1 - b)), (i, j + 1, (1 - a) * b), (i + 1, j + 1, a * b)): o[q, p] += w * c
     return np.stack([gaussian_filter(o[..., c], .75 * max(s, .6)) for c in range(3)], -1)
 def load(f):
-    a = np.fromfile(f, 'f4')
-    for c in (4, 5):
-        n = round((a.size / c) ** .5)
-        if n * n * c == a.size and (c == 5) == ('pn' in f): return a.reshape(n, n, c)
-    raise ValueError(f)
+    a = np.fromfile(f, 'f4'); n = round((a.size / 8) ** .5); return a.reshape(n, n, 8)[..., :5]
 def facts(f):
     for g in (f.replace('.f32', '.json'), f + '.json'):
         if os.path.exists(g): return json.load(open(g))
@@ -80,40 +72,40 @@ def dust_map(meta, n):
     """A_V over the frame."""
     d = meta.get('dust')
     if not isinstance(d, dict): return float(meta.get('av', 0.))
-    p, (x0, y0) = meta['pcPerPixel'], meta['at']; g = np.array(d['av'], 'f8').reshape(d['n'], d['n'])
+    p = meta['pcPerPixel']; x0 = y0 = 0; g = np.array(d['av'], 'f8').reshape(d['n'], d['n'])
     at = lambda c: ((c / d['half']) * .5 + .5) * (d['n'] - 1)
     x = at((np.arange(n) + .5 - n / 2) * p + x0); y = at((np.arange(n) + .5 - n / 2) * p + y0)
     return np.maximum(0, map_coordinates(g, np.meshgrid(y, x, indexing='ij'), order=3, mode='nearest'))
 def colour(a, av):
     """Linear sRGB of a frame seen through A_V of dust."""
     out = np.zeros((*a.shape[:2], 3)); av = np.asarray(av, 'f8')
-    for c, made in enumerate(SHELL if a.shape[-1] == 4 else PN):
-        if made is None: out += (a[..., c] * 10 ** (-.4 * av))[..., None] * SYNC if np.ndim(av) else a[..., c, None] * SYNC * 10 ** (-.4 * av); continue
+    for c, made in enumerate(LINES):
         for nm, w in made: out += (a[..., c] * w * 10 ** (-.4 * K[nm] * av))[..., None] * line(nm)
+    # Lsun r of starlight per pc^2 beside erg/s of lines: 3.8e33 x about a third in the camera's bands.
+    out += (a[..., 4] * 1.3e33 * 10 ** (-.4 * av))[..., None] * STARLIGHT
     return out
 def narrow(a, av):
     """Each filter over its own bright level, as such pictures are balanced, but by at most a factor 4 against the others."""
-    b = a.astype('f8') @ (NARROW_SHELL if a.shape[-1] == 4 else NARROW_PN) * 10 ** (-.4 * .9 * np.asarray(av, 'f8'))[..., None] if np.ndim(av) else a.astype('f8') @ (NARROW_SHELL if a.shape[-1] == 4 else NARROW_PN)
-    t = np.array([level(b[..., c]) for c in range(3)]); t = np.maximum(t, t.max() / 4)
-    return b / t @ TINT
+    b = a[..., :4].astype('f8') * 10 ** (-.4 * .9 * np.asarray(av, 'f8') * np.ones(a.shape[:2]))[..., None]
+    t = np.array([level(b[..., c]) for c in range(4)]); t = np.maximum(t, t.max() / 4)
+    return b / t @ TINT * .8
 def level(y):
     """Where bright gas starts: between the levels a fifth and three fifths of the light lie above, seen a little out of focus,
     so that neither one bright knot nor a wide faint sheet sets it alone."""
     s = np.sort(gaussian_filter(y, y.shape[0] / 200).ravel())[::-1]; c = np.cumsum(s)
     at = lambda q: max(s[min(len(s) - 1, np.searchsorted(c, q * c[-1]))], 1e-300)
     return at(.2) ** .5 * (1.7 * at(.6)) ** .5
-def develop(a, seed, stops=0, field=True, star=None, meta={}, palette='true', dust=True):
+def develop(a, seed, stops=0, field=True, meta={}, palette='true', dust=True):
     n = a.shape[0]; av = dust_map(meta, n) if dust else 0.
     lin = (colour if palette == 'true' else narrow)(a, av)
     # Expose for the bright gas: a little over middle white.
     lin = lin / level(lin @ LUMA + .15 * lin.sum(-1)) * .8 * 2 ** stops
     if field: lin = lin + stars(n, seed, 1)
-    if star is not None: lin[n // 2 - 1:n // 2 + 1, n // 2 - 1:n // 2 + 1] += star * np.array([.6, .85, 1.5]) * 160 * (n / 1000) ** 2
     lin = lin + np.random.default_rng(seed + 1).normal(0, .0025, lin.shape) + np.array([.0022, .0024, .003])
     return np.uint8(255 * np.clip(film(glare(lin)), 0, 1) + .5)
 def one(job):
     f, stops, field, palettes, dust = job; a = load(f); seed = int(''.join(c for c in os.path.basename(f).split('.')[0] if c.isdigit()) or 0)
-    return np.concatenate([develop(a, seed, stops, field, 1.0 if a.shape[-1] == 5 else None, facts(f), p, dust) for p in palettes], 1)
+    return np.concatenate([develop(a, seed, stops, field, facts(f), p, dust) for p in palettes], 1)
 
 if __name__ == '__main__' and len(sys.argv) > 2:
     av = sys.argv[1:]; out = av.pop(0); sheet = None; stops = 0; field = True; dust = True; palettes = ['true']; files = []
