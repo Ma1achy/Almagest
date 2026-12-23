@@ -235,6 +235,8 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
     if (cloud) cloud.pull *= cloudThere(d.ageMyr);
     // Clusters form where the gathered gas is dense: both parts of its density decide between the places tried.
     const dense = cloud && ((p: V3, width: number) => {
+      // None beyond the bound cloud.
+      if (Math.hypot(p[0] - site[0], p[1] - site[1], p[2] + dust.plane(p[0], p[1]) - site[2]) * pcs > cloud.radius) return 0;
       out[3] = out[4] = 1;
       gatherPoint(cloud, [p[0], p[1], p[2] + dust.plane(p[0], p[1])], pcs, out);
       return out[3]! * field([out[0]!, out[1]!, out[2]!], width * out[4]!);

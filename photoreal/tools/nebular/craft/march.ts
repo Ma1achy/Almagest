@@ -34,7 +34,7 @@ function ionClumps(phi: number, width: number, R: number) {
 
 const READ_DEPTH = Number(process.env.READ_DEPTH ?? 0.05);
 /** HII_STRIDE of hii-march.wgsl; STEP shortens every step in a region, for a reference picture. */
-const LIVE = process.env.LIVE !== '0';
+const LIVE = process.env.LIVE !== '0', MOST = Number(process.env.MOST ?? 1);
 const STRIDE = 0.6, STEP = Number(process.env.STEP ?? 1);
 export class Painter {
   readonly R0: number; readonly lit: number; readonly own: number;
@@ -94,7 +94,7 @@ export class Painter {
       // hii_stir: the front's own speed that way sets how far the eddies carry it.
       const [cu, cv] = octEncode([px, py, pz]), W = 16, fu = cu * W - 0.5, fv = cv * W - 0.5, i = Math.floor(fu), j = Math.floor(fv), a = fu - i, b = fv - j; let lr = 0, ls = 0;
       for (let q = 0; q < 4; q++) { let ii = i + (q & 1), jj = j + (q >> 1); const wt = (q & 1 ? a : 1 - a) * (q >> 1 ? b : 1 - b); if (ii < 0 || jj < 0 || ii >= W || jj >= W) [ii, jj] = octWrap(ii, jj, W); lr += wt * this.wideR[ii + W * jj]!; ls += wt * this.wideS[ii + W * jj]!; }
-      const R = Math.exp(lr), n0 = 3 * Math.exp(ls) / R, nII = Math.sqrt(3 * this.qH / (4 * Math.PI * RECOMB * R ** 3)), L = this.L, c = this.g.c, age = Math.max(c.ageMyr, 0.02), D = this.flow, ws = [eddyStrain(L, c.eddy, age, n0, nII), eddyStrain(L / 8, c.eddy, age, n0, nII)];
+      const R = Math.exp(lr), n0 = 3 * Math.exp(ls) / R, nII = Math.sqrt(3 * this.qH / (4 * Math.PI * RECOMB * R ** 3)), L = this.L, c = this.g.c, age = Math.max(c.ageMyr, 0.02), D = this.flow, ws = [Math.min(eddyStrain(L, c.eddy, age, n0, nII), MOST), Math.min(eddyStrain(L / 8, c.eddy, age, n0, nII), MOST)];
       this.carry(u, ws[0]!, D); sx = L * D[0]!; sy = L * D[1]!; sz = L * D[2]!;
       if (fine > 0) { this.carry([8 * (u[0]! + sx / L3) + 0.2, 8 * (u[1]! + sy / L3) + 0.6, 8 * (u[2]! + sz / L3) + 0.4], ws[1]!, D); sx += L / 8 * fine * D[0]!; sy += L / 8 * fine * D[1]!; sz += L / 8 * fine * D[2]!; }
       sx *= ease; sy *= ease; sz *= ease;
