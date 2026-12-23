@@ -1,4 +1,5 @@
 import type { CameraState } from '../rosse-core/camera';
+import type { LookId } from '../graph/looks';
 
 import {
   RADIATIVE_SPLAT_3D_FLOATS, SHIFT_FLAGS, SplatFlags, SplatEmitterFamily, withClassId, withComponent, withProvenance,
@@ -469,6 +470,8 @@ export interface ObsState {
   enableSaturationBleed?: boolean;
   /** Unset follows the instrument. Keep the saved filmic_aces ID for ACES 2. */
   displayGamut?: 'srgb' | 'display-p3';
+  /** Developed look (src/graph/looks.ts) that replaces the camera's own tone curve. */
+  look?: LookId;
   tonemapMode?: 'cinematic_asinh' | 'lupton_asinh' | 'filmic_aces';
   /** Enable GPU log2-luminance histogram auto-exposure. */
   autoExposure?: boolean;

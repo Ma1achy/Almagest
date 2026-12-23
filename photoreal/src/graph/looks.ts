@@ -1,0 +1,101 @@
+import type { ObsState } from '../photometric/types';
+
+// Developed looks: one display stage, driven only by these numbers. The
+// input is the telescope's linear image in three visible filters, and one
+// row serves every view. The meter sets black, white and stretch.
+export interface Look {
+  name: string;
+  /** Colour temperature (K) that renders neutral. */
+  white: number;
+  /** H-alpha line light added to the red filter, as Hubble releases do. */
+  halpha: number;
+  /** Fraction of all light scattered by the lens or eye, and its weight per octave of radius. */
+  glare: number;
+  reach: number;
+  /** Black as a fraction of the frame's 2 % level; white as a multiple of its 99.5 % level. */
+  black: number;
+  margin: number;
+  /** Display level (linear) of the frame's log mean, and the range of asinh stretches allowed for it. */
+  key: number;
+  stretch: readonly [number, number];
+  /** Contrast exponent after the stretch, and hardness of the highlight shoulder. */
+  contrast: number;
+  shoulder: number;
+  /** Local contrast: gain, log-step that counts as an edge, and its scale (octaves above one pixel at 945 rows). */
+  detail: number;
+  edge: number;
+  size: number;
+  span: number;
+  /** Oklab chroma gain, the chroma it saturates towards, and how late highlights turn white. */
+  chroma: number;
+  chromaLimit: number;
+  whiten: number;
+}
+
+export const LOOKS = {
+  signature: {name:'Signature', white:5200, halpha:.046, glare:.18, reach:.8, black:.9, margin:2.2, key:.055, stretch:[8,160],
+    contrast:1.8, shoulder:2.5, detail:.6, edge:.4, size:2.8, span:1.6, chroma:2.4, chromaLimit:.2, whiten:5},
+  eye: {name:'Eye without limits', white:5800, halpha:0, glare:.14, reach:.95, black:.6, margin:2.5, key:.105, stretch:[6,250],
+    contrast:1.2, shoulder:2.2, detail:.2, edge:.5, size:2.8, span:1.6, chroma:1.25, chromaLimit:.16, whiten:4},
+  gallery: {name:'Hubble gallery', white:5000, halpha:.065, glare:.05, reach:.75, black:.9, margin:2, key:.085, stretch:[8,160],
+    contrast:1.35, shoulder:3, detail:.7, edge:.35, size:1.6, span:1, chroma:2.3, chromaLimit:.19, whiten:5},
+  night: {name:'Night', white:5600, halpha:.026, glare:.18, reach:1, black:1, margin:2.5, key:.05, stretch:[4,90],
+    contrast:1.6, shoulder:2.2, detail:.6, edge:.4, size:2.8, span:1.6, chroma:1.6, chromaLimit:.16, whiten:3.5},
+} as const satisfies Record<string, Look>;
+export type LookId = keyof typeof LOOKS;
+
+/** The look a fresh session opens with. `undefined` keeps the Ideal camera. */
+export const DEFAULT_LOOK: LookId | undefined = undefined;
+
+/** The look in force. A film body or a tone curve chosen by hand replaces it. */
+export function lookFor(o: ObsState): Look | undefined {
+  return o.look && o.presentMode === 1 && !o.pressProcessing && !o.tonemapMode &&
+    (!o.filmDevice || o.filmDevice === 'telescope') ? LOOKS[o.look] : undefined;
+}
+
+type Mat3 = readonly (readonly number[])[];
+const times = (a: Mat3, b: Mat3) => a.map(r => b[0]!.map((_, j) => r.reduce((s, v, k) => s + v*b[k]![j]!, 0)));
+const apply = (a: Mat3, v: readonly number[]) => a.map(r => r.reduce((s, x, i) => s + x*v[i]!, 0));
+function inverse(m: Mat3): Mat3 {
+  const [[a, b, c], [d, e, f], [g, h, i]] = m as number[][] as [[number, number, number], [number, number, number], [number, number, number]];
+  const A = e*i-f*h, B = f*g-d*i, C = d*h-e*g, det = a*A+b*B+c*C;
+  return [[A, c*h-b*i, b*f-c*e], [B, a*i-c*g, c*d-a*f], [C, b*g-a*h, a*e-b*d]].map(r => r.map(x => x/det));
+}
+// F625W, F555W and F475W mean f_nu to linear Rec.709 at D65. Least squares
+// on the CIE 1931 colour of black bodies (2800-25000 K, A_V 0-2.5), a
+// redshifted 4000 A break and nebular lines: tools/look/fit.py.
+const FILTERS: Mat3 = [[1.1527, .2836, -.62592], [.00976, 1.38281, -.38043], [.05879, -.62994, 2.00926]];
+const BRADFORD: Mat3 = [[.8951, .2664, -.1614], [-.7502, 1.7135, .0367], [.0389, -.0685, 1.0296]];
+const RGB_XYZ: Mat3 = [[.4123908, .3575843, .1804808], [.212639, .7151687, .0721923], [.0193308, .1191948, .9505322]];
+export const LUMA = [.212639, .715169, .072192] as const;
+
+/** Planckian locus, Kim et al. (2002) cubic fit, 1667-25000 K. */
+export function planckXyz(kelvin: number) {
+  const t = 1000/kelvin;
+  const x = kelvin < 4000 ? ((-.2661239*t-.2343589)*t+.8776956)*t+.17991 : ((-3.0258469*t+2.1070379)*t+.2226347)*t+.24039;
+  const y = kelvin < 2222 ? ((-1.1063814*x-1.3481102)*x+2.18555832)*x-.20219683
+    : kelvin < 4000 ? ((-.9549476*x-1.37418593)*x+2.09137015)*x-.16748867
+    : ((3.081758*x-5.8733867)*x+3.75112997)*x-.37001483;
+  return [x/y, 1, (1-x-y)/y];
+}
+
+/** Filters to display primaries with a black body at `kelvin` as white, and flat f_nu at unit luminance. */
+export function lookMatrix(kelvin: number): number[][] {
+  const from = apply(BRADFORD, planckXyz(kelvin)), to = apply(BRADFORD, apply(RGB_XYZ, [1, 1, 1]));
+  const gain = [0, 1, 2].map(i => [0, 1, 2].map(j => i === j ? to[i]!/from[i]! : 0));
+  const xyz = times(inverse(BRADFORD), times(gain, times(BRADFORD, RGB_XYZ)));
+  const m = times(inverse(RGB_XYZ), times(xyz, FILTERS));
+  const y = m.reduce((s, r, i) => s + LUMA[i]!*r.reduce((a, b) => a+b, 0), 0);
+  return m.map(r => r.map(v => v/y));
+}
+
+/** Levels in the image pyramid: the coarsest is about eight pixels high. */
+export const lookLevels = (height: number) => Math.max(2, Math.floor(Math.log2(height/7.5)));
+
+// Glare and local contrast are fixed in the frame, not in pixels: the
+// viewer's eye scatters by angle at the display, whatever the zoom.
+export function lookWeights(l: Look, height: number) {
+  const octave = Array.from({length: lookLevels(height)}, (_, i) => i+1-Math.log2(height/945));
+  const glare = octave.map(o => l.reach**o), sum = glare.reduce((a, b) => a+b, 0);
+  return octave.map((o, i) => [glare[i]!/sum, Math.exp(-.5*((o-l.size)/l.span)**2)] as const);
+}

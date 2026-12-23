@@ -8,6 +8,7 @@
 // #import ./sky-and-lensing/optics.wgsl
 // #import ./sky-and-lensing/detector.wgsl
 // #import ./sky-and-lensing/display.wgsl
+// #import ./sky-and-lensing/look.wgsl
 // #import ./sky-and-lensing/press.wgsl
 // #import ./sky-and-lensing/scene-light.wgsl
 
@@ -160,7 +161,8 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   }
   let p_px = address + 0.5;
   var observed = filtered.xyz;
-  if (debug_mode == 0u) { observed = detector_image(p_px,filtered.xyz); }
+  // A look develops the light itself, before any detector noise.
+  if (debug_mode == 0u && look.m0.w <= 0.5) { observed = detector_image(p_px,filtered.xyz); }
   return develop_display(input,p_px,filtered,observed);
 }
 
@@ -175,6 +177,7 @@ fn fs_cells(input: VsOut) -> @location(0) vec4f {
 
 fn develop_display(input: VsOut, p_px: vec2f, filtered: vec4f, i_total: vec3f) -> vec4f {
   let debug_mode = obs.counts_pad.w;
+  if (look.m0.w > 0.5 && debug_mode == 0u) { return survey_dither(look_output(filtered.xyz,p_px),input.pos.xy); }
   var extra_disp_rgb = vec3<f32>(0.0);
   if (debug_mode == 0u) {
     if (obs.lens_cfg0.x > 0.5 && u_sky.wave_and_flags.z > 0.5) {
