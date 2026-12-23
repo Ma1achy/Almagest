@@ -1019,3 +1019,17 @@ this was fitted to them.
 Open: the plane is still too blue. Gaia's summed BP - RP (AB) within 1 degree of the plane at
 longitude 10 to 30 is 1.2 to 1.5, the model's .75; at 9 degrees 1.0 to 1.3 against .8. The
 scale height of the old light is one number, 300 pc, though its younger half lies lower.
+
+## 19. Heights of the young disc, and stars one by one
+
+**One warp and one corrugation.** `physics/stellar-layers.ts` gives the mid-planes and heights of the stars under 1 Gyr. The march, the light tables and the near stars read the same rule.
+Stars under 100 Myr have the molecular layer's height and plane. Those of 100 Myr to 1 Gyr add the measured heating, 23.8 (t / 10 Gyr)^.445 km/s (Aumer & Binney 2009, table 6), in the same pull.
+The two sech² heights near the Sun are 107 and 115 pc: measured, 100 pc for A dwarfs (Bovy 2017). They are 5–8 % apart at any radius. Derived: heights at other radii. Assumed: the same heating at all radii.
+
+**Near stars.** `subsystems/near-groups.ts` lists the points near the eye, `near-field.ts` those of them over 100 Myr.
+- The limit is r = 11 for a pixel of 47.6″ and follows the solid angle of a pixel and the faintest star the exposure can show. Where the view holds more than the list, the limit gives way, smoothly with place and pointing.
+- Older stars come from cells fixed in space, one set for each magnitude from M_r = −6 to 8. Their density is the march's; their numbers are FSPS/MIST isochrones with a Kroupa mass function, baked in the file.
+- The field gives up exactly the share the list was made with, by population and distance. A star fades in from the limit to twice the limit, and out over the last quarter of 2 kpc.
+- Points carry the ages and metals of the light they replace: every band agrees within .6 % from .36 to 2.2 µm.
+
+Not done: the thick disc, bulge and halo stay glow; past 2 kpc everything over 100 Myr does. Each star has its population's colour by age, not its own by temperature, so giants are not redder than dwarfs of one age. Star counts at the Sun are 0.7–.8 of the sky's at r = 7–10 [the sky's numbers are from memory].
