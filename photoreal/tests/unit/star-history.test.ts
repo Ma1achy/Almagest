@@ -1,10 +1,19 @@
 import { expect, it } from 'vitest';
 import { SCENARIO_BY_ID } from '../../src/photometric/presets';
 import { galaxyInput, stellarBudget } from '../../src/photometric/physics/galaxy-model';
-import { shapeAt, starHistory } from '../../src/photometric/physics/star-history';
+import { drawPool } from '../../src/photometric/census/history-pool';
+import { bakedPool, BAKED_STEP, FIELDS, shapeAt, starHistory } from '../../src/photometric/physics/star-history';
+
+it('is baked from the census as it stands', () => {
+  const live = drawPool(), baked = bakedPool();
+  expect(baked.length).toBe(live.length);
+  let worst = 0;
+  live.forEach((v, i) => { worst = Math.max(worst, Math.abs(Math.min(32.767, v) - baked[i]!) / BAKED_STEP[i % FIELDS < 6 ? 0 : 1]!); });
+  expect(worst).toBeLessThan(.51);
+});
 
 it('gives each preset births and shapes from the census', () => {
-  const t = performance.now(); starHistory(5e10, 2, .1); console.log('pool ms', performance.now() - t);
+  const t = performance.now(); starHistory(5e10, 2, .1); console.log('first ms', performance.now() - t);
   for (const id of ['milky_way', 'spiral', 'barred', 'flocculent', 'elliptical', 'lenticular', 'dwarf_irregular']) {
     const s = SCENARIO_BY_ID.get(id); if (!s) { console.log('no', id); continue; }
     const g = galaxyInput(s.params).phases, b = stellarBudget(s.params), sfr = g ? g.mH2 / g.depletion : 0, u = performance.now(), h = starHistory(b.stellarMass, sfr, b.bulgeFraction);

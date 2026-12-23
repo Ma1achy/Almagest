@@ -28,7 +28,7 @@ def look(G,lo,h,E,U,V,F,n,step,m,half,sky):
         for i in range(o.shape[1]):
             if sky:
                 l=np.pi-(i+.5)/m*np.pi;b=np.pi/2-(j+.5)/m*np.pi;d=np.cos(b)*np.cos(l)*F+np.cos(b)*np.sin(l)*U+np.sin(b)*V;p=E;t0=0.
-            else:d=F;p=E+U*((i+.5)/m*2-1)*half-V*((j+.5)/m*2-1)*half;t0=-half
+            else:d=F;p=E+U*((i+.5)/m*2-1)*half-V*((j+.5)/m*2-1)*half;t0=-n*step/2
             s=0.
             for q in range(n):
                 t=t0+(q+.5)*step;s+=rho(G,lo,p[0]+d[0]*t,p[1]+d[1]*t,p[2]+d[2]*t,h)
@@ -45,7 +45,8 @@ X,Y,Z=np.eye(3);g=np.concatenate([d[1] for d in D]);s=np.concatenate([d[2] for d
 c=c.astype(float);half=float(__import__('os').environ.get('HALF',0)) or min(L,1.1*np.percentile(np.abs(g[:,:3]-c),99.7));sun=D[0][1][np.argmin(abs(D[0][1][:,4]-8))][:3].astype(float)+np.array([.01,.01,.3])
 rows=[]
 for E,U,V,F,sky in((c,X,Y,-Z,False),(c,X,Z,Y,False),(sun,X,Y,Z,True)):
-    a=sum(look(G,lo,h,E,U,V,F,1500 if not sky else 1000,2*half/1500 if not sky else .06,N if not sky else N//2,half,sky) for G in Gs);m=a.shape[0]
+    deep=2.02*np.abs(((np.stack([lo,hi])*h-c)@F)).max() # through all the gas, however deep
+    a=sum(look(G,lo,h,E,U,V,F,int(deep*750/half) if not sky else 1000,deep/int(deep*750/half) if not sky else .06,N if not sky else N//2,half,sky) for G in Gs);m=a.shape[0]
     b=GF(bin_(g[:,:3].astype(float),E,U,V,F,m,half,sky,g[:,3]),1.);e=GF(bin_(s[:,:3].astype(float),E,U,V,F,m,half,sky,s[:,3]),1.)
     v=np.percentile(a[a>0],99.5);w=np.percentile(e[e>0],99.5);f=lambda q,r:(255*np.clip(np.arcsinh(30*q/r)/np.arcsinh(30),0,1)).astype('u1')
     if not rows and __import__('os').environ.get('HALF'):np.save(O[:-4],np.stack([a,b]).astype('f4'));break  # one frame of a time sequence
