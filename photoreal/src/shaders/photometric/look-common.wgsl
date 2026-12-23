@@ -1,7 +1,7 @@
 // Parameters of a developed look (src/graph/looks.ts). `on` is zero for
 // every other camera, whose display never reads the rest.
 struct LookUniform {
-  m0: vec4f, // filters to display primaries, w = 1 + share of the chroma limit lost at white (0 = off)
+  m0: vec4f, // cone bands to display primaries, w = 1 + share of the chroma limit lost at white (0 = off)
   m1: vec4f, // w = peak white over SDR white
   m2: vec4f, // w = glare fraction
   tone: vec4f, // contrast, shoulder, chroma, chroma limit
