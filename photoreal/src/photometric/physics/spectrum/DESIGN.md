@@ -640,9 +640,9 @@ the 64-bin mesh, the clouds and the young stars, so they stay together:
 
 | Face-on dust column, now | 3-7 kpc | 7-12 kpc | measured |
 |---|---|---|---|
-| spread at 167 pc, ring means removed | 0.28 dex | 0.28 dex | M31 0.26 (160 um), 0.20 (A_V) |
-| spread below 167 pc | 0.13 dex | 0.10 dex | LMC 0.19 |
-| slope of the power, 0.15-1.5 kpc | 2.38 | 2.30 | LMC 2.18, M31 2.46, M33 1.11 |
+| spread at 167 pc, ring means removed | 0.31 dex | 0.28 dex | M31 0.26 (160 um), 0.20 (A_V) |
+| spread below 167 pc | 0.14 dex | 0.11 dex | LMC 0.19 |
+| slope of the power, 0.15-1.5 kpc | 2.40 | 2.43 | LMC 2.18, M31 2.46, M33 1.11 |
 
 Before this section's work the slope was 1.55 and the spread 0.18 dex, over 4 to
 12 kpc. Sources: Koch+2020 (1912.09459), Utomo+2019, Berkhuijsen & Fletcher
@@ -675,11 +675,35 @@ clouds. Below a map cell both phases still share one pattern.
 Sun, assumed to hold elsewhere), so the thin inner disc has finer grain, without
 an edge.
 
+**Complexes.** Gas gathers into few large and many small complexes, 0.3 to
+2.3 kpc across before shear, by the mass spectrum of the Milky Way's clouds
+(dN/dM ~ M^-1.6, Rice+2016 1602.02791, at one surface density). They hold 0.3
+of a ring's gas at up to four times the gas around: assumed. The lognormal
+patches are weaker in return (0.2 and 0.3 in ln).
+
+**Shells.** The rim of a superbubble hole is broken: from nothing to about three
+times the even rim along it.
+
 **Bars.** Two lanes on the bar's leading sides follow the ridge of the bar's flow
 and turn through a quarter circle into the nuclear ring (150 pc in the Milky
-Way, measured). They hold half the ring's cold gas in 70 pc (1 sigma): assumed,
-as linear orbits cannot shock. Only the Milky Way has a measured lack of gas
-between ring and bar end; other barred galaxies still keep an exponential disc there.
+Way, measured). They hold about half the ring's cold gas in 50 to 110 pc
+(1 sigma); each has its own gaps and bulges, short feathers on the side the gas
+comes from, and fades where the arm begins. All of these sizes are assumed, as
+linear orbits cannot shock.
+
+**Gas swept from the bar.** The molecular gas between the nuclear ring and the
+bar's end is emptied by 1 - exp(-strength^2 x age / 0.43 Gyr); the time is from
+simulations (Khoperskov+2018: star formation down tenfold in under 1 Gyr), the
+square because a lasting torque is second order in the force. The emptied shape
+is the Milky Way's measured one in bar lengths, so the Milky Way is no test of
+it. M31 is a weak one: with its 4.6 kpc bar the law leaves little gas inside
+3 kpc, where its CO begins. It also puts a twentieth of the gas in the nucleus,
+more than M31 shows. Age: 8 Gyr unless given (`barAgeGyr`; Sanders+2024 for the
+Milky Way). Atomic gas is not swept.
+
+**Mergers.** These maps are each galaxy's own disc. A tidal map is cut to its
+rigid core, so tails carry no gas or dust, and the inflow to the centre only
+raises the star formation, not the gas map.
 
 **Height.** The small pattern is read at the height above the warped midplane
 (`dust_point`), so a change of warp carries the structure with the disc.

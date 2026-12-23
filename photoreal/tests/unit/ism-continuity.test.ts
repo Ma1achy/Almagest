@@ -364,7 +364,7 @@ describe('gas-backed catalogue', () => {
       const contrast = values[1]! / values[0]! * area[0]! / area[1]!;
       console.log(name, values === mol ? 'H2' : 'dust', contrast);
       // Molecules form where the arm shields them, so their contrast exceeds
-      // the dust's. The upper bound is assumed.
+      // the dust's. M31's western arms reach 20 in CO (Nieten+2006 astro-ph/0512563).
       expect(contrast).toBeGreaterThan(2);
       expect(contrast).toBeLessThan(values === mol ? 8 : 5);
     }
@@ -449,8 +449,8 @@ describe('gas-backed catalogue', () => {
   // Nebular S0: alpha_B is Storey & Hummer at 10^4 K, 100 cm^-3 (Strömgren radii).
   // Composition: D/G from the depleted solid phase (physics/abundances.ts).
   it.each([
-    ['spiral', 'd41229aec0182b304f3aec89ea49484ab9126005e8ead0d6feebc53fa50443fc'],
-    ['barred', 'b4ad88f51c6065863c8ada0d0c8446813708fae74190c6645dd2a4f86a140ebd'],
+    ['spiral', '0522c1d862b68e2b54a66c3199a3af009c20e8c55758b2a43867a729f21d6e12'],
+    ['barred', 'ed621671076d74157f1da9ae34a904a65e874196ebb13f37f8a8ccd6f9bd8fcc'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats: records } = generateProceduralSplats(PRESETS[name]);
     const splats = legacyCatalogueBytes(records);

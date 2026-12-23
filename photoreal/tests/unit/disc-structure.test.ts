@@ -8,7 +8,7 @@ import shader from '../../src/shaders/photometric/gas-maps.wgsl?raw';
 import { findScenario } from '../../src/photometric/presets';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import {
-  armScatter, discStructure, laneWidth, LOG_GAIN, patchGain, SHIFT_GAIN, holesAt, HOLE_RIM, HOLE_FULL, HOLE_SUN, holeSetting, STRUCTURE_LOCAL, STRUCTURE_PERIODS, structureAt, wanderWidth,
+  COMPLEX_PEAK, COMPLEX_SHARE, COMPLEX_SIZES, COMPLEX_TWIST, armScatter, discStructure, laneWidth, LOG_GAIN, patchGain, SHIFT_GAIN, holesAt, HOLE_RIM, HOLE_FULL, HOLE_SUN, holeSetting, STRUCTURE_LOCAL, STRUCTURE_PERIODS, structureAt, wanderWidth,
 } from '../../src/photometric/physics/gas/disc-structure';
 
 const mw = buildGalaxyStructureContext(findScenario('milky_way')!.params);
@@ -58,6 +58,11 @@ describe('kiloparsec structure of the gas disc', () => {
   });
   it('uses the shader\'s numbers', () => {
     const vec = (name: string) => shader.match(new RegExp(`const ${name} = array<f32, 5>\\(([^)]*)\\)`))![1]!.split(',').map(Number);
+    const three = (name: string) => shader.match(new RegExp(`const ${name} = array<f32, 3>\\(([^)]*)\\)`))![1]!.split(',').map(Number);
+    three('COMPLEX_SIZE').forEach((v, i) => expect(v).toBe(COMPLEX_SIZES[i]));
+    three('COMPLEX_TWIST').forEach((v, i) => expect(v).toBe(COMPLEX_TWIST[i]));
+    three('COMPLEX_SHARE').forEach((v, i) => expect(v).toBeCloseTo(COMPLEX_SHARE[i]!, 5));
+    expect(shader).toContain(`const COMPLEX_PEAK = ${COMPLEX_PEAK}.;`);
     vec('PERIOD').forEach((v, i) => expect(v).toBe(STRUCTURE_PERIODS[i]));
     vec('LOG_GAIN').forEach((v, i) => expect(v).toBeCloseTo(LOG_GAIN[i]!, 5));
     vec('SHIFT_GAIN').forEach((v, i) => expect(v).toBeCloseTo(SHIFT_GAIN[i]!, 5));
@@ -73,21 +78,21 @@ it.each([1, -1] as const)('draws bar lanes on the leading sides, into the nuclea
   const ctx = buildGalaxyStructureContext({ ...PRESETS.barred, winding }), gas = ctx.gas!, k = gas.kpcPerUnit;
   const length = ctx.params.barLen, flow = gas.tables.bar;
   const lead = (r: number) => {
-    const { centre, front } = barFront(ctx, flow, r);
+    const { centre, front } = barFront(ctx, flow, r)[0];
     // The disc turns against the winding of its trailing arms.
     return { front, angle: -winding * (centre - ctx.barAngleRad) };
   };
   const mid = lead(.5 * length);
-  expect(mid.front).toBeGreaterThan(.2);
+  expect(mid.front).toBeGreaterThan(.03);
   expect(mid.angle).toBeGreaterThan(0);
   expect(mid.angle).toBeLessThan(Math.PI / 4);
   // Offset from the axis more and more towards the ring.
   let last = 0;
-  for (let u = .7; u > .2; u -= .05) { const { front, angle } = lead(u * length); if (!front) break; expect(angle).toBeGreaterThanOrEqual(last - .02); last = angle; }
-  const { centre } = barFront(ctx, flow, .5 * length), at = (phi: number) => gas.sigma('H2', .5 * length * k, phi);
+  for (let u = .7; u > .2; u -= .05) { const { front, angle } = lead(u * length); if (!front) break; expect(angle).toBeGreaterThanOrEqual(last - .08); last = angle; }
+  const [{ centre }] = barFront(ctx, flow, .5 * length), at = (phi: number) => gas.sigma('H2', .5 * length * k, phi);
   let mean = 0;
   for (let j = 0; j < 128; j++) mean += at(j * Math.PI / 64) / 128;
   expect(Math.max(...[-.1, -.05, 0, .05, .1].map(d => at(centre + d))) / mean).toBeGreaterThan(2);
   const plain = buildGalaxyStructureContext({ ...PRESETS.spiral, bar: 0, winding });
-  expect(barFront(plain, plain.gas!.tables.bar, .3).front).toBe(0);
+  expect(barFront(plain, plain.gas!.tables.bar, .3)[0].front).toBe(0);
 });
