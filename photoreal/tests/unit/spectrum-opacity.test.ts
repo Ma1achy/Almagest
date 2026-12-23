@@ -4,12 +4,13 @@ import {
   H, KB, KPC, MEC2_EV, NU_MAX, NU_MIN, PC, RYDBERG, SIGMA_T, SpectralDomainError, integrateLog, nuOfEv, nuOfUm, planck,
 } from '../../src/photometric/physics/spectrum/domain';
 import {
-  CMB, bethellBergin, breitWheeler, dustOptics, gasCrossSection, kleinNishina, pairOnAtom, photoionisation, photonPairOpacity,
+  ATOMIC, CMB, bethellBergin, breitWheeler, dustOptics, gasCrossSection, kleinNishina, pairOnAtom, photoionisation, photonPairOpacity,
 } from '../../src/photometric/physics/spectrum/opacity';
 import {
   freeFreeEmissivity, freeFreeOpacity, freeFreeSlab, gauntFF, plasmaFrequency, plasmaPropagation,
 } from '../../src/photometric/physics/spectrum/freefree';
 import { apertureFor, channelTransport, topHat } from '../../src/photometric/physics/spectrum/band';
+import { channelBand } from '../../src/photometric/physics/spectrum/passband';
 import { coEinsteinA, coFrequency, h21OpacityPerColumn, lineExcess, H21, annihilationPhotons } from '../../src/photometric/physics/spectrum/lines';
 
 const near = (a: number, b: number, rel: number) => expect(Math.abs(a / b - 1), `${a} against ${b}`).toBeLessThan(rel);
@@ -207,6 +208,17 @@ describe('one band at any wavelength', () => {
     expect(v.vacuum).toBe(0);
     expect(v.freeFree * 1e6 * PC).toBeLessThan(1e-10);
     expect(v.gas.ionised * 1e21).toBeLessThan(1e-3);
+  });
+  it('does not let the ionising wing of a filter black out an ultraviolet band', () => {
+    const band = channelBand(0.15), t = channelTransport(band);
+    // Against the band's own transmission through 1e21 H cm^-2.
+    let through = 0, total = 0;
+    band.nu.forEach((nu, i) => { total += band.weight[i]!; through += band.weight[i]! * Math.exp(-1e21 * gasCrossSection(nu, ATOMIC).total); });
+    near(Math.exp(-1e21 * t.gas.atomic), through / total, 1e-6);
+    expect(t.gas.atomic * 1e21).toBeLessThan(0.01);
+    // A band wholly past the edge stays opaque.
+    expect(channelTransport(topHat(0.05)).gas.atomic).toBeGreaterThan(1e-18);
+    expect(channelTransport(topHat(0.05, 0.1)).gas.atomic).toBeGreaterThan(1e-18);
   });
   it('flags a band too wide to be one colour', () => {
     expect(channelTransport(topHat(0.55, 0.1)).spread).toBeLessThan(1.3);
