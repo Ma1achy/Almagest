@@ -45,7 +45,7 @@ export function bakedPool(): Float64Array {
 const kept = new Map<string, StarHistory>();
 /** Mean history of the galaxies with this stellar mass (Msun), present rate (Msun/yr) and bulge share. */
 export function starHistory(stars: number, sfr: number, bulge: number): StarHistory {
-  const x = Math.log10(Math.max(1, stars)), y = Math.log10(Math.max(1e-6, sfr)), key = `${x.toFixed(3)} ${y.toFixed(3)} ${bulge.toFixed(3)}`;
+  const x = Math.log10(Math.max(1, stars)), y = Math.log10(Math.max(1e-6, sfr)), key = `${x} ${y} ${bulge}`;
   const known = kept.get(key);
   if (known) return known;
   const all = bakedPool(), n = all.length / FIELDS;
@@ -54,8 +54,9 @@ export function starHistory(stars: number, sfr: number, bulge: number): StarHist
   const least = far.reduce((a, b) => Math.min(a, b), Infinity), mean = new Float64Array(FIELDS);
   let sum = 0, squares = 0;
   for (let i = 0; i < n; i++) {
-    const w = Math.exp(.5 * (least - far[i]!));
-    if (w < .01) continue;
+    // To zero at three sigma, so a galaxy enters the mean without a step.
+    const w = Math.exp(.5 * (least - far[i]!)) - .01;
+    if (w <= 0) continue;
     sum += w; squares += w * w;
     for (let k = 3; k < FIELDS; k++) mean[k]! += w * (k < HEAD ? all[i * FIELDS + k]! : Math.exp(all[i * FIELDS + k]!));
   }

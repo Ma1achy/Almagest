@@ -19,9 +19,10 @@ export const USE_GAS_FIELD = query.get('g2') !== '0';
 export const USE_GALAXY_POTENTIAL = query.get('g1b') === '1';
 
 // The tabulation is on a heavy mass scale (5.57 at solar Z, 10 Gyr,
-// vs 5.27 for Salpeter E-MILES). Adopt the Bell et al. diet Salpeter
-// normalization for surviving mass, including remnants, in every inverse.
-export const MASS_NORMALIZATION = .70;
+// vs 5.27 for Salpeter E-MILES). The rates and masses the scenes are given are
+// on Kroupa's, .62 of Salpeter's (Madau & Dickinson 2014 use .61 for mass, .63
+// for rates), remnants included: 3.27 here.
+export const MASS_NORMALIZATION = .59;
 const massGrid = sed.grids.mass_to_light_r_solar.map(row => row.map(ml => ml * MASS_NORMALIZATION));
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -102,24 +103,83 @@ export const MIDDLE = (() => {
 
 const old = solarML(10), disc = stellarML(9.76, 0), young = solarML(8.1);
 
-/** Mix solar-metallicity reference SSPs by surviving
- * mass. Luminosities add, so weight L/M before inverting once for the scene. */
-export function stellarBudget(p: ProceduralGalaxyParams) {
+/** Gas phases of a scene of this stellar mass, with its measured shares and rate. Null without a gas model. */
+function gasPhases(p: ProceduralGalaxyParams, stellarMass: number, bulgeFraction: number) {
+  if (p.gasFraction === 0) return null;
+  const phases = gasMasses(stellarMass, bulgeFraction, p.knots, p.seed >>> 0, p.quenchRadius);
+  if (p.gasFraction != null) {
+    const f = Math.max(0, Math.min(.95, p.gasFraction));
+    const scale = stellarMass * f / ((1 - f) * (phases.mHI + phases.mH2));
+    phases.mHI *= scale;
+    phases.mHIH *= scale;
+    phases.mH2 *= scale;
+  }
+  // A measured molecular share of the gas, and a measured star-formation
+  // rate that sets the depletion time t_dep = mH2 / SFR.
+  if (p.molecularFraction != null) {
+    const total = phases.mHI + phases.mH2, f = Math.max(0, Math.min(1, p.molecularFraction));
+    const hi = total * (1 - f) / phases.mHI;
+    phases.mHI *= hi;
+    phases.mHIH *= hi;
+    phases.mH2 = total * f;
+    phases.measured = true;
+  }
+  if (p.starFormationRate) phases.depletion = phases.mH2 / p.starFormationRate;
+  if (p.gasOH) phases.metallicity = { centre: p.gasOH[0], slopePerKpc: p.gasOH[1] };
+  return phases;
+}
+
+/**
+ * r light (L_sun) of a scene of this stellar mass, part by part. The stars
+ * under 1 Gyr shine by the rate its gas forms them at (stellarLight draws the
+ * same light); the rest of the mass is an old bulge and a disc of 6 Gyr.
+ */
+export function lightOfMass(p: ProceduralGalaxyParams, stellarMass: number) {
   const bulgeFraction = Math.max(0, Math.min(1, p.bulge));
   const activity = Math.max(0, Math.min(1, p.knots * (p.gasFraction == null ? 1 : .6 + p.gasFraction)));
-  // Hold the recent-to-field light ratio fixed when ageing the underlying
-  // disc. Convert the reference mass odds through the two SSP M/Ls.
-  const reference = .025 * activity;
-  const recent = reference / (reference + (1 - reference) * disc / solarML(9.5));
   const spheroid = Math.max(0, Math.min(1, (bulgeFraction - .6) / .26));
   const oldML = disc + (old - disc) * spheroid * spheroid * (3 - 2 * spheroid);
-  const discLight = (1 - recent) / oldML + recent / young;
-  const lightPerMass = bulgeFraction / old + (1 - bulgeFraction) * discLight;
+  const discMass = (1 - bulgeFraction) * stellarMass, bulgeLight = bulgeFraction * stellarMass / old;
+  const gas = USE_GAS_FIELD ? gasPhases(p, stellarMass, bulgeFraction) : null;
+  let recentLight: number, recentMass: number;
+  if (gas) {
+    const rate = gas.mH2 / gas.depletion, { births } = starHistory(stellarMass, rate, bulgeFraction);
+    const middle = births[2]! * MIDDLE.light, parts = youngParts(births);
+    recentLight = rate * (middle + parts.reduce((t, y) => t + y.light, 0));
+    recentMass = rate * (middle * MIDDLE.ml + parts.reduce((t, y) => t + y.light * y.ml, 0));
+  } else {
+    // Hold the recent-to-field light ratio fixed when ageing the underlying
+    // disc. Convert the reference mass odds through the two SSP M/Ls.
+    const reference = .025 * activity;
+    recentMass = discMass * reference / (reference + (1 - reference) * disc / solarML(9.5));
+    recentLight = recentMass / young;
+  }
+  const discLight = Math.max(0, discMass - recentMass) / oldML + recentLight;
+  return { light: bulgeLight + discLight, bulgeLight, discLight, recentLight, discMass, bulgeFraction, activity };
+}
+
+const budgets = new Map<string, ReturnType<typeof solveBudget>>();
+/** Stellar mass and light shares of a scene from its r light: the inverse of `lightOfMass`. */
+export function stellarBudget(p: ProceduralGalaxyParams) {
+  const key = [p.intrinsicLum1e6LsunR, p.bulge, p.knots, p.gasFraction, p.molecularFraction, p.starFormationRate, p.quenchRadius, p.seed].join();
+  let found = budgets.get(key);
+  if (!found) {
+    if (budgets.size > 64) budgets.clear();
+    budgets.set(key, found = solveBudget(p));
+  }
+  return found;
+}
+function solveBudget(p: ProceduralGalaxyParams) {
   // Dark calibration scenes still need a finite coordinate frame.
-  const stellarMass = Math.max(1, p.intrinsicLum1e6LsunR * 1e6 / lightPerMass);
-  const bulgeLight = bulgeFraction / old / lightPerMass;
-  const recentLight = (1 - bulgeFraction) * recent / young / lightPerMass;
-  return { stellarMass, bulgeFraction, bulgeLight, recentLight, activity, discML: 1 / discLight };
+  const target = p.intrinsicLum1e6LsunR * 1e6;
+  let stellarMass = Math.max(1, 1.5 * target), at = lightOfMass(p, stellarMass);
+  // Light grows a little slower than mass, so scaling by the miss closes in on it.
+  for (let i = 0; i < 60 && target > 1 && Math.abs(at.light / target - 1) > 1e-10; i++) {
+    stellarMass = Math.max(.1 * target, stellarMass * target / at.light);
+    at = lightOfMass(p, stellarMass);
+  }
+  const { light, discMass, bulgeFraction, activity } = at;
+  return { stellarMass, bulgeFraction, bulgeLight: at.bulgeLight / light, recentLight: at.recentLight / light, activity, discML: discMass / at.discLight };
 }
 
 /** The scene's births over the last Gyr and its older stars' places, from its mass, bulge and present rate (star-history.ts). */
@@ -141,26 +201,7 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
   const m200 = x > 0 && x < 1
     ? spiralHaloMass(stellarMass, seed) ** (1 - mix) * abundanceMatch(stellarMass, seed) ** mix
     : undefined;
-  const phases = physical && p.gasFraction !== 0 ? gasMasses(stellarMass, bulgeFraction, p.knots, seed, p.quenchRadius) : null;
-  if (phases && p.gasFraction != null) {
-    const f = Math.max(0, Math.min(.95, p.gasFraction));
-    const scale = stellarMass * f / ((1 - f) * (phases.mHI + phases.mH2));
-    phases.mHI *= scale;
-    phases.mHIH *= scale;
-    phases.mH2 *= scale;
-  }
-  // A measured molecular share of the gas, and a measured star-formation
-  // rate that sets the depletion time t_dep = mH2 / SFR.
-  if (phases && p.molecularFraction != null) {
-    const total = phases.mHI + phases.mH2, f = Math.max(0, Math.min(1, p.molecularFraction));
-    const hi = total * (1 - f) / phases.mHI;
-    phases.mHI *= hi;
-    phases.mHIH *= hi;
-    phases.mH2 = total * f;
-    phases.measured = true;
-  }
-  if (phases && p.starFormationRate) phases.depletion = phases.mH2 / p.starFormationRate;
-  if (phases && p.gasOH) phases.metallicity = { centre: p.gasOH[0], slopePerKpc: p.gasOH[1] };
+  const phases = physical ? gasPhases(p, stellarMass, bulgeFraction) : null;
   return {
     ...(physical ? { physical, phases: phases ?? undefined, anchor: p.kpcPerUnit } : {}),
     stellarMass, bulgeFraction, seed, m200, molecularRing: (p.molecularRing ?? 0) > 0,

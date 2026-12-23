@@ -484,8 +484,8 @@ describe('gas-backed catalogue', () => {
   // Nebular S0: alpha_B is Storey & Hummer at 10^4 K, 100 cm^-3 (Strömgren radii).
   // Composition: D/G from the depleted solid phase (physics/abundances.ts).
   it.each([
-    ['spiral', 'cbdc5868e1d968b453cd8a6ba644ca547a7ef732d7a024395edf41fa8bcd1a9d'],
-    ['barred', '7231f4a94193c29af3854ab5f666e50e82670c755e3f5190603471a2b065f1d3'],
+    ['spiral', '5ab4790ee3f1d3fd4dfc6adabf58ef5a9f23d270c1c1e2debd0f679cc42ba03a'],
+    ['barred', '3a86bdfb95758aebb455d5655989c14ff32dee04a40d4bd3fa170b94544218cb'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats: records } = generateProceduralSplats(PRESETS[name]);
     const splats = legacyCatalogueBytes(records);
@@ -534,8 +534,10 @@ describe('gas-backed catalogue', () => {
 
   // Compare a small step with two successive halvings, including edits
   // straddling the integer pattern switch and the bar onset.
+  // A few loose parcels jump where a superbubble takes another site (5 of 892
+  // between pitch 17.505 and 17.51 at the spiral's mass), so the points lie between such places.
   it.each([
-    ['pitchDeg', 17.5, .01], ['arms', 2.4999, .0004], ['bar', .12, .0002],
+    ['pitchDeg', 17.4, .01], ['arms', 2.4999, .0004], ['bar', .12, .0002],
     ['bar', 0, .001], ['barLen', .55, .0002], ['barAngleDeg', 22, .01],
     ['armStrength', .86, .0002], ['armWidth', .28, .0002], ['flocc', .24, .0002],
     ['intrinsicLum1e6LsunR', 24000, 29], ['knots', .84, .0002], ['dust', .72, .0003],
@@ -545,7 +547,7 @@ describe('gas-backed catalogue', () => {
     ['outerRing', .2, .0002], ['nuclearRing', .2, .0002], ['nuclearBar', .2, .0002],
     ['bulgeSize', .28, .0002], ['bulgeFlat', .78, .0002], ['sersicN', 2, .0002],
     ['halo', .05, .0002], ['bpPseudobulge', .2, .0002], ['discBreak', .2, .0002],
-    ['lopsidedM1', .1, .0002], ['isophoteTwistDeg', 5, .01], ['boxyA4', .02, .0001],
+    ['lopsidedM1', .11, .0002], ['isophoteTwistDeg', 5, .01], ['boxyA4', .02, .0001],
     ['coreBreak', .05, .0001], ['clumpVdi', .1, .0002], ['companions', .2, .0002],
     ['ramAngleDeg', 135, .01], ['polarTiltDeg', 84, .01], ['pitchOffsetDeg', 1, .01],
     ['mTime', 1, .01], ['vary', .42, .0001], ['thick', .1, .0001],

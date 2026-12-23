@@ -45,7 +45,8 @@ const CELLS = SF_DIM[0] * SF_DIM[1] * SF_DIM[2];
 /**
  * GPU time one slice of the fill aims for (ms). A slice ends with the frame it
  * runs in, so the fill gets one a frame: short while a scene is on the screen,
- * most of a frame while there is none to hold up.
+ * or a third of its frames where those are slower, and most of a frame while
+ * there is none to hold up.
  */
 const SLICE_MS = 5, LOADING_SLICE_MS = 12;
 
@@ -271,7 +272,7 @@ export class Starlight {
       let rate = Infinity, size = unit;
       return { next: (left: number) => Math.min(size, left), took: (cells: number, ms: number) => {
         rate = Math.min(rate, ms / cells);
-        size = unit * Math.max(1, Math.min(2 * size / unit, Math.floor(target / rate / unit)));
+        size = unit * Math.max(1, Math.min(2 * size / unit, Math.floor(Math.max(target, Math.min(ms, 60) / 3) / rate / unit)));
       } };
     };
     const abandon = () => { temporary(); moments.destroy(); return null; };

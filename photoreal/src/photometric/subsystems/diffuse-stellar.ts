@@ -1,4 +1,4 @@
-import { BAR_Q, barPoint } from '../physics/stellar-bar';
+import { BAR_Q, barPoint, barShare } from '../physics/stellar-bar';
 import { VolumeKind } from '../types';
 import { historyOf, KNOT_LIFE, YOUNG_LIFE, stellarML, discAge, youngParts, youngPlace } from '../physics/galaxy-model';
 import { stellarLight } from '../scene/populations';
@@ -432,7 +432,7 @@ export function emitDiffuseStellarSubsystem(
   const nuclearRing = p.nuclearRing ?? 0;
   const ringVal = Math.min(1, innerRing + .54 * outerRing + .15 * nuclearRing);
   // Fraction of the remaining diffuse disc, including trapped stars.
-  const rawBar = barVal * (.37 - .10 * barVal + .10 * trapping) * barSuppression;
+  const rawBar = barShare(p.bar, rawBulge);
   const rawRing = ringVal * 0.062 * (1.0 - rawBulge) * barSuppression;
   const wBulge = bulgeShare;
   const wHalo = hostShare * rawHalo;

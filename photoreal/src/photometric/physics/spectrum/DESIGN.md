@@ -989,3 +989,32 @@ ln density per octave of scale within 390 pc, at 30 / 60 / 120 / 240 pc, and in 
 
 The CPU trial averages seven places at the Sun's radius. 120 and 240 pc are still
 too even by a third: the noise has no octave above 350 pc.
+
+## 18. Mass and light of a disc
+
+A scene states its r light, or its stellar mass, and never both. The two were tied by a
+fixed share of recent light, while the stars under 1 Gyr were drawn at the rate of
+the scene's own gas. In a star-forming disc that light came out of the old stars': the
+Milky Way's old disc held two thirds of its mass at the oldest age there is.
+
+`lightOfMass` (galaxy-model.ts) now adds the light of the last Gyr to that of the old bulge
+and disc, and `stellarBudget` inverts it. Masses are on the Kroupa scale, as the rates
+were already (.59 of the table, before .70 for a diet Salpeter). A bar's light leaves the
+disc inside the bar's own reach only (stellar-ages.ts sweepBar); before, the whole
+disc was dimmed by it.
+
+| | before | now | measured |
+|---|---|---|---|
+| Starlight column at the Sun, L_sun/pc^2, B / V / I | 19 / 15 / 17 | 24 / 21 / 24 | 25 / 24 / 30 (Flynn+2006) |
+| its B - V | .43 | .49 | .57 |
+| M_r of M33 | -18.8 | -19.4 | about -19.3 |
+| M_r of the LMC | -18.1 | -18.7 | about -18.6 |
+| M_r of M51 | -21.1 | -21.6 | about -21.7 |
+| M_r of M31 | -21.9 | -22.0 | about -21.9 |
+
+The magnitudes are RC3's V made face-on and dust-free by hand, good to .2. None of
+this was fitted to them.
+
+Open: the plane is still too blue. Gaia's summed BP - RP (AB) within 1 degree of the plane at
+longitude 10 to 30 is 1.2 to 1.5, the model's .75; at 9 degrees 1.0 to 1.3 against .8. The
+scale height of the old light is one number, 300 pc, though its younger half lies lower.

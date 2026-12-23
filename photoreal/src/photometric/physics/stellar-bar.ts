@@ -21,6 +21,12 @@ export function barShape(u: number, v: number, q: number): number {
   return s < 1 ? (Math.exp(-BAR_K * s ** (1 / (BAR_C * BAR_N))) - Math.exp(-BAR_K)) / (1 - Math.exp(-BAR_K)) : 0;
 }
 
+/** Share of the light outside the bulge that a bar of strength `bar` (0 to 1) holds. */
+export function barShare(bar: number, bulge: number): number {
+  const v = Math.min(Math.max(bar, 0), 1), ramp = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  return v * (.37 - .10 * v + .10 * ramp(.1, .9, v)) * (1 - ramp(.78, .96, bulge));
+}
+
 /** Quantiles of a density on 0 to 1, by the midpoint rule on `n` cells. */
 function quantiles(density: (x: number) => number, n = 4096, out = 512): Float64Array {
   const sum = new Float64Array(n + 1), q = new Float64Array(out + 1);

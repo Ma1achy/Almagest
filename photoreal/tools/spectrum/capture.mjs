@@ -1,6 +1,7 @@
 // Pictures of the running renderer at any wavelength, through the headless session:
 //   node tools/spectrum/capture.mjs OUTPUT_DIR jobs.json
-// A job: {id, preset?, params?, camera?, survey?, obs?, bands?: [{um, width?} x3], query?, width?, height?, dpr?, time? (GPU and main-thread ms while moving), move? (a second picture, ID-moving, taken in flight), root? (another checkout)}.
+// A job: {id, preset?, params?, camera?, survey?, obs?, bands?: [{um, width?} x3], query?, width?, height?, dpr?, time? (GPU and main-thread ms while moving), move? (a second picture, ID-moving, taken in flight), root? (another checkout),
+//   patch? ([[file ending, old text, new text]]: a trial of a change to a source file, for timings)}.
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -12,14 +13,22 @@ if (!jobFile) throw Error('usage: capture.mjs OUTPUT_DIR jobs.json');
 mkdirSync(out, { recursive: true });
 const here = fileURLToPath(new URL('../..', import.meta.url));
 const servers = new Map();
-async function serve(root) {
-  if (servers.has(root)) return servers.get(root).resolvedUrls.local[0];
+const patched = (patch) => ({ name: 'patch', enforce: 'pre', load(id) {
+  const [path, query] = id.split('?'), hits = patch.filter(([file]) => path.endsWith(file));
+  if (!hits.length) return null;
+  let text = readFileSync(path, 'utf8');
+  for (const [file, from, to] of hits) { if (!text.includes(from)) throw Error(`${file}: not found: ${from}`); text = text.replaceAll(from, to); }
+  return query === 'raw' ? `export default ${JSON.stringify(text)}` : text;
+} });
+async function serve(root, patch) {
+  const key = JSON.stringify([root, patch]);
+  if (servers.has(key)) return servers.get(key).resolvedUrls.local[0];
   const server = await createServer({
-    root, configFile: false, envFile: false, cacheDir: join(out, '.vite', String(servers.size)),
+    root, configFile: false, envFile: false, plugins: patch ? [patched(patch)] : [], cacheDir: join(out, '.vite', String(servers.size)),
     define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
     server: { host: '127.0.0.1', port: 0, hmr: false, fs: { strict: false } }, logLevel: 'error',
   });
-  servers.set(root, server);
+  servers.set(key, server);
   await server.listen();
   return server.resolvedUrls.local[0];
 }
@@ -28,7 +37,7 @@ try {
   browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
   for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) { try {
     // Jobs of one scene and window share a page, and so its trees and tables.
-    const key = JSON.stringify([job.root, job.preset, job.params, job.width, job.height, job.dpr, job.query]);
+    const key = JSON.stringify([job.root, job.preset, job.params, job.width, job.height, job.dpr, job.query, job.patch]);
     const again = held?.key === key && !job.survey;
     if (!again) await held?.page.close();
     const page = again ? held.page : await browser.newPage({ viewport: { width: job.width ?? 1512, height: job.height ?? 945 }, deviceScaleFactor: job.dpr ?? 1 });
@@ -37,7 +46,7 @@ try {
     page.on('pageerror', (e) => console.error(job.id, e.message));
     page.on('response', (r) => { if (r.status() >= 400) console.error(job.id, r.status(), r.url()); });
     page.on('console', (m) => { if (m.type() !== 'log' && m.type() !== 'debug' && m.type() !== 'info') console.error(job.id, m.text().slice(0, 600)); });
-    await page.goto(await serve(job.root ? resolve(job.root) : here) + 'headless.html' + (job.query ?? ''));
+    await page.goto(await serve(job.root ? resolve(job.root) : here, job.patch) + 'headless.html' + (job.query ?? ''));
     await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
     }
     const notes = await page.evaluate(([j, again]) => {

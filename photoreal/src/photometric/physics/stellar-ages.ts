@@ -13,6 +13,7 @@ import { birthFactor } from '../subsystems/star-clusters';
 import { SCENE_RD } from './units';
 import { historyOf } from './galaxy-model';
 import { shapeAt } from './star-history';
+import { BAR_AREA, BAR_Q, barShape, barShare } from './stellar-bar';
 
 /** Ages that part the groups, Myr. */
 export const AGE_EDGES = [10, 100, 1000] as const;
@@ -62,7 +63,29 @@ export function lightByAge(ctx: GalaxyStructureContext): LightByAge {
     table[4 * i + 2] = shapeAt(middle, r / SCENE_RD);
     table[4 * i + 3] = shapeAt(old, r / SCENE_RD);
   }
+  sweepBar(table, ctx);
   return table;
+}
+
+/**
+ * A bar is made of the old disc's stars, so its light leaves the disc inside
+ * its own reach and the disc past its ends stays as it was. Where the bar holds
+ * more than the disc had, a part of the disc is left [.15, assumed].
+ */
+function sweepBar(table: LightByAge, ctx: GalaxyStructureContext) {
+  const p = ctx.params, taken = barShare(p.bar, p.bulge) * (1 - ctx.wEllip), a = p.barLen;
+  if (!(taken > 0) || !(a > 0)) return;
+  const q = Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q));
+  let light = 0;
+  for (let i = 0; i < AGE_ROWS; i++) light += 2 * Math.PI * (i + .5) * AGE_ROW_STEP ** 2 * table[4 * i + 3]!;
+  for (let i = 0; i < AGE_ROWS; i++) {
+    const r = (i + .5) * AGE_ROW_STEP;
+    if (r >= a) break;
+    let bar = 0;
+    for (let k = 0; k < 64; k++) { const t = Math.PI * (k + .5) / 128; bar += barShape(r * Math.cos(t) / a, r * Math.sin(t) / a, q) / 64; }
+    const whole = table[4 * i + 3]!;
+    table[4 * i + 3] = Math.max(.15 * whole, whole - light * taken * bar / (BAR_AREA * a * a * q));
+  }
 }
 
 /** One column over exp(-r / SCENE_RD), scaled to unit light over the disc. */

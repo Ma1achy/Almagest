@@ -5,7 +5,10 @@ import { VolumeKind } from '../../src/photometric/types';
 import { expect, it } from 'vitest';
 import { f16BitsToF32, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
 import { GalaxyPotential } from '../../src/photometric/physics/potential';
-import { galaxyInput, stellarBudget, stellarML } from '../../src/photometric/physics/galaxy-model';
+import { findScenario } from '../../src/photometric/presets';
+import { stellarLight } from '../../src/photometric/scene/populations';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { galaxyInput, lightOfMass, stellarBudget, stellarML } from '../../src/photometric/physics/galaxy-model';
 import { associationClock } from '../../src/photometric/subsystems/star-clusters';
 import { metaArchetype, metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../src/photometric/types';
 
@@ -201,13 +204,22 @@ it('gives the bar its measured width, and light at both orbital turning points',
   expect(Math.min(left, right) / total).toBeGreaterThan(.04); // the profile has .046 past .6 at each end
 });
 
-it('preserves the recent light odds when ageing the underlying disc', () => {
-  const p = { ...PRESETS.spiral, bulge: 0 };
+it('preserves the recent light odds of a disc without a gas model when ageing the underlying disc', () => {
+  const p = { ...PRESETS.spiral, bulge: 0, gasFraction: 0 };
   const { activity, recentLight, discML } = stellarBudget(p);
   const fraction = .025 * activity;
   const odds = fraction * stellarML(9.5, 0) / ((1 - fraction) * stellarML(8.1, 0));
   expect(recentLight / (1 - recentLight)).toBeCloseTo(odds, 10);
   expect(discML).toBeCloseTo(recentLight * stellarML(8.1, 0) + (1 - recentLight) * stellarML(9.76, 0), 10);
+});
+
+it('lights a scene of a given mass by the stars it forms, and finds that mass again', () => {
+  for (const p of [PRESETS.spiral, PRESETS.barred, PRESETS.elliptical, findScenario('milky_way')!.params, findScenario('real_m33')!.params]) {
+    const { stellarMass, recentLight } = stellarBudget(p), ctx = buildGalaxyStructureContext(p), light = stellarLight(p, ctx);
+    expect(lightOfMass(p, stellarMass).light / (p.intrinsicLum1e6LsunR * 1e6)).toBeCloseTo(1, 9);
+    // The light drawn as stars under 1 Gyr is the light the mass was found with.
+    if (p !== PRESETS.elliptical) expect((light.ob + light.hii + light.dispersed + light.field + light.resolved) / recentLight).toBeCloseTo(1, 1);
+  }
 });
 
 it('recovers the assigned stellar mass from the packed SSPs', () => {
@@ -230,10 +242,10 @@ it('recovers the assigned stellar mass from the packed SSPs', () => {
   }
 });
 
-it('keeps the spiral near the Bell et al. diet Salpeter relation at g-r = 0.6', () => {
+it('keeps the spiral near the Bell et al. relation, on the Kroupa scale, at g-r = 0.6', () => {
   const p = PRESETS.spiral;
   const ml = stellarBudget(p).stellarMass / (p.intrinsicLum1e6LsunR * 1e6);
-  expect(Math.abs(Math.log10(ml) - (-.306 + 1.097 * .6))).toBeLessThan(.05);
+  expect(Math.abs(Math.log10(ml) - (-.306 + 1.097 * .6 + Math.log10(.61 / .7)))).toBeLessThan(.05);
 });
 
 it('builds a coherent outer m=1 response outside the narrow arm streams', () => {
