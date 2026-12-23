@@ -633,10 +633,11 @@ the 64-bin mesh, the clouds and the young stars, so they stay together:
   336 + 36 (R - 8.15) pc, the scatter of Milky Way masers about their arms
   (Reid+2019, measured). 95 pc of it at the Sun is the thickness of the lane
   (assumed), which the molecular and the cold atomic front share.
-- **Patches.** Ridged noise with periods 8, 4, 2 and 1 kpc (none longer than the
+- **Patches.** Ridged noise with periods 8, 4, 2, 1 and .5 kpc (none longer than the
   orbit round the centre), wound by the strain of one epicycle (derived), with a
   power slope between the LMC's and M31's (measured). Every ring keeps its mass, so the radial profiles do not move.
-- Within 0.8 kpc of the Sun both fade out: that dust is measured.
+- Within about 0.3 kpc of the Sun both fade out: named clouds stand there, at
+  .12 to .4 kpc. The fade was .8 kpc and left the Sun too smooth.
 
 | Face-on dust column, now | 3-7 kpc | 7-12 kpc | measured |
 |---|---|---|---|
@@ -735,6 +736,21 @@ threads; the old noise drew sheets, seen as round cells.
   power of .5 wiped the clouds smooth.
 - *Which gas is stirred.* Diffuse molecular gas is cold and takes the full
   turbulence of its own temperature. Only warm gas is calm.
+
+- *Shear by size.* An eddy is wound by the disc only for its own turnover,
+  size^(2/3), so small strands are not all drawn out one way. The clouds near the
+  Sun showed combs of parallel stripes before (taken from `exp/nebulae`).
+
+**Against the measured 3D dust near the Sun** (Edenhofer+2024). Our copy of that
+map is partial: 69 to 422 pc from the Sun. Ring 100-320 pc, spread of ln density
+at 30, 60, 120, 240 pc: map .20, .33, .45, .47; ours, mean of 12 places on the
+Sun's circle, .21, .28, .29, .27. Ours lacks strength at 100-250 pc. A bent layer
+is not the reason: the map's midplane moves by 34 pc rms, and setting each
+column straight takes away only 5 % of the spread. Neither does M31 forbid more:
+seen with its own beam (170 x 785 pc; Berkhuijsen & Fletcher 2015) our column
+spreads .23 dex in the ring and .28 inside, against M31's .18-.26 and .25, and that
+beam cannot see 100-250 pc. With a round 167 pc beam the map gives .23, ours .15
+with a scatter of .08 from place to place.
 
 **Stellar bars** (`physics/stellar-bar.ts`). They were needles with straight
 sides. Now Sersic light (n .72) on boxy ellipses (c 2.7) with axis ratio .37,
@@ -873,11 +889,20 @@ FSPS gives 136, 159, 162, 129 and 99; the scenes draw 92 and 88 over 12 Myr.
 - **Total light** against before: far ultraviolet 1.97 (Milky Way) and 1.87
   (spiral), B 1.07 and 1.05, V 1.01, r .99. The total in r is an input, so the old
   disc gives way by what the young stars add.
-- **Where.** The unresolved light of associations is laid on the face-on star map at
-  their own catalogue places (`volume/young-map.ts`), outer and inner spectrum
-  apart. Before, a noise to the eighth power on a plain exponential disc spread
-  it, seen as soft blue blobs. The brightest are drawn on their own as well, so
-  the map favours their places slightly; the total is right. Stars dispersed
-  since 36-126 Myr still follow the old disc.
+- **Where, by age** (`physics/young-stars.ts`). One law of births gives every age
+  its place. Groups form at the clouds' sites, in proportion to molecular gas, with
+  masses M^-2 from 1e3 to 2e5 M_sun (Larsen 2009), so 17,000 to 39,000 of them in
+  our scenes. Each is then moved for its own age: rotation past the arm, and the
+  epicycle of its cloud's random speed (7.8 km/s, Stark & Brand 1989).
+  - *Knots*, under 20 Myr: still beside the gas.
+  - *Skirt*, 20-126 Myr: its stars leave at 3 km/s and shear into short streams,
+    a smooth blue band downstream of the lane.
+  - *Older*: the disc, with broad arms at the measured depth. Arm to interarm at
+    2 um is 1.32 in the Milky Way (Drimmel & Spergel 2001) and 1.8-3 in M51 (Rix &
+    Rieke 1993). It was 7 with a cusp, for all ages alike, plus a noise texture
+    that old stars do not have. The rule between the two galaxies is assumed.
+  The two young ages have their own spectra (populations 5 and 7; before: outer and
+  inner). Light per age is unchanged. The catalogue's 1,100 association rows, seen as
+  single objects from near, still stand for more mass each than real ones.
 - **Assumed:** a fifth of a young complex lies outside its gas; half of an
-  association is gone by 36 Myr.
+  association is gone by 36 Myr (this decides which rows can be seen as objects).
