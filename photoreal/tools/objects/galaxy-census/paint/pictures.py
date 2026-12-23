@@ -69,6 +69,7 @@ def companion(g):
 
 
 def one(img, g, x, y, px, k=1.0, incl=None, ss=1, steps=56, most=1e9):
+    steps += int(80 * np.clip(g["av"] - .8, 0, 1))          # a step must not cross a whole optical depth
     t, tr, s = draw.render(g, px, half=min(wide(g), most), incl=incl, ss=ss, steps=steps); place(img, t * k * EXPOSURE, tr, x, y)
     c = companion(g)
     if c: t, tr, _ = draw.render(c[0], px, half=min(wide(c[0]), most), ss=ss, steps=steps); place(img, t * k * EXPOSURE, tr, x + c[1][0] / px, y + c[1][1] / px)

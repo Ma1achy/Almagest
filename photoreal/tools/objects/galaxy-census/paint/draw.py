@@ -305,7 +305,7 @@ def setup(g):
     # Full of gas and dust, a restless disc wears its dust outside its stars: it reddens like a screen (Calzetti 1997), not greys.
     dusty = np.clip((g["av"] - .8) / 1.4, 0, 1)
     order = 1.2 * g["speed"] / 1.25 / g["dispersion"]; calm = np.clip((order - 9) / 9, 0, 1)
-    p[:5] = r0, r1, r1 * 1.12, flat * .8, flat * (.95 - .62 * calm + .30 * (1 - calm) * dusty)
+    p[:5] = r0, r1, r1 * 1.12, flat * .8, flat * (.95 - .62 * calm + .50 * (1 - calm) * dusty)
     p[5], p[6], p[7] = arms, 1 / np.tan(np.radians(g["pitch"])), g["armStrength"] * (1 - .6 * quiet)
     p[8] = .75 + .5 * un + .35 * g["flocculence"]
     p[9] = .9 * un + .5 * min(g["disturbed"], 1) + .04; p[10] = (.55 * un + .5 * g["disturbed"]) * h(3)
@@ -313,8 +313,9 @@ def setup(g):
     p[14] = g["bulgeRadius"] / (1.82 if bt > .5 else 1.6); p[15] = g["spheroidAxis"] if bt > .5 else .65 + .3 * h(5)
     p[16] = 1.55 if bt > .5 else 1.75
     p[17], p[18], p[19] = .55 * g["ring"], (1.15 * g["barLength"] if g["bar"] else (1.2 + h(6)) * Rd), g["outerRing"]
-    p[20] = 1.6 * g["disturbed"] * (g["disturbed"] > .25); p[21] = (1 - un) * (np.clip(.85 * p[6], 1.4, 3.2) if arms else 1.4) * (1 if h(7) < 2 else -1); p[22] = .75 * bt ** .4 * (1 - un)
-    p[29] = np.clip((g["settled"] - .35) / .5, 0, 1) * .75; p[30] = .35 + .65 * h(8); p[31] = .25 + .35 * (1 - calm)
+    p[20] = 1.6 * g["disturbed"] * (g["disturbed"] > .25); p[21] = (1 - un) * (np.clip(.85 * p[6], 1.4, 3.2) if arms else .3 + 1.1 * np.clip((np.log10(g["stars"]) - 8.9) / .9, 0, 1)) * (1 if h(7) < 2 else -1); p[22] = .75 * bt ** .4 * (1 - un)
+    slow = np.clip((np.log10(g["stars"]) - 8.9) / .9, 0, 1) if arms == 0 else 1.      # small discs turn like a wheel: nothing draws their gas out
+    p[29] = np.clip((g["settled"] - .35) / .5, 0, 1) * .75 * slow; p[30] = .35 + .65 * h(8); p[31] = .25 + .35 * (1 - calm)
     p[9] += .22 * (1 - calm)
     p[23] = g["gasScale"]; p[24] = quiet; p[25] = 0; p[26] = 1.15 + .35 * (1 - un)
     # clumps: few and big where discs are restless, small knots in dwarfs
@@ -335,7 +336,7 @@ def setup(g):
     # dust per area: the record's mass; A_V = 1.086 * 7.3 * Msun/pc2
     kap = 7.3e-6 * g["dust"] * KRGB / KRGB[1] / max(vol[5], 1e-30)
     # Clouds the young sit in: the record's own depth. Its youngest tenth is buried, stars of 10 to 100 Myr half freed.
-    bury = 10 ** (-.4 * g["birthAv"] * KRGB / KRGB[1]); own = .35 * bury + .65 * bury ** .35
+    bury = 10 ** (-.4 * g["birthAv"] * KRGB / KRGB[1]); own = .4 * bury + .6 * bury ** .45
     pts, knots = .12, .55                                         # share of young starlight in clusters drawn as points
     E = np.stack([oldc / vol[0], midc / vol[1], bul / vol[2], young * own * (1 - pts) / max(vol[3], 1e-30), neb * own * (1 - knots) / max(vol[4], 1e-30)])
     tau0 = kap[1] * vol[5] / (4 * np.pi * Rd * Rd)
