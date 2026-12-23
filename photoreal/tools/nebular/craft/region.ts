@@ -84,7 +84,8 @@ export function region(s: Scene, c: HiiCluster, crafted: boolean, n = 128, cache
   const site = { seed: s.seed, key: c.key, ageMyr: c.ageMyr, meanR: small.meanR, front: (d: V3) => { const [u, v] = octEncode(d); return small.R[Math.min(23, Math.floor(u * 24)) + 24 * Math.min(23, Math.floor(v * 24))]!; } };
   const craft = crafted ? craftGas({ ...site, swept: sweptGas(small) }) : null;
   const young = crafted ? youngBodies({ ...site, massMsun: c.massMsun, qH: small.qH / 1e49, craft }) : null;
-  const map = stored(cache && path.join(cache, `${s.seed}-${c.id}-${n}-cone.bin`), () => buildFrontMap(src, cloud.density, n, 72, 0.05));
+  const shells = Number(process.env.SHELLS ?? 72);
+  const map = stored(cache && path.join(cache, `${s.seed}-${c.id}-${n}-${shells}.bin`), () => buildFrontMap(src, cloud.density, n, shells, 0.05));
   const craftMap = craft ? buildCraftMap(map, craft, s.tile) : null;
   const { stars, share } = clusterStars(c, s.seed, s.pc);
   return { c, map, craft, craftMap, rMax, mean, cloud, stars, core: 1 - share, tau: TAU_PER_H * 10 ** c.logZ, young };

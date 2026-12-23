@@ -86,7 +86,7 @@ if (job === undefined) {
     for (let q2 = 0; q2 < img.length; q2 += 3) img.set(sc.toRgb([img[q2]!, img[q2 + 1]!, img[q2 + 2]!]), q2);
     for (const s of stars) s.rgb = sc.toRgb(s.rgb);
     const name = path.join(out!, `${String(i).padStart(2, '0')}${crafted ? 'b' : 'a'}`);
-    if (parts) fs.writeFileSync(`${name}.parts`, Buffer.from(parts.buffer));
+    if (parts) fs.writeFileSync(strips ? `${name}.p${String(rows[0] * of + k).padStart(2, '0')}` : `${name}.parts`, Buffer.from(parts.buffer, 72 * size * y0, 72 * size * (y1 - y0)));
     fs.writeFileSync(strips ? `${name}.r${String(rows[0] * of + k).padStart(2, '0')}` : `${name}.f32`, Buffer.from(img.buffer, strips ? 12 * size * y0 : 0, 12 * size * (y1 - y0)));
     fs.writeFileSync(`${name}.json`, JSON.stringify({ id: c.id, size, half, dir, centre: c.centre, pc: sc.pc, live: hasCrafted(sc.seed, c.key, c.ageMyr), meanR: g.map.meanR, ageMyr: c.ageMyr, q49: c.q / 1e49, massMsun: c.massMsun, nII: g.map.nII, steps: steps / size / size, stars,
       share: g.craft?.share ?? 0, balance: g.craftMap?.balance ?? 1, pieces: g.craft?.pieces.map(p2 => `${p2.kind}:${p2.segments.length}`) ?? [], seconds: (Date.now() - start) / 1000 }));

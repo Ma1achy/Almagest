@@ -242,7 +242,7 @@ export class VtTwin {
   dustPair(pl: V3, fp: [number, number]): [number, number] {
     const p = this.field!;
     if (!(p.strength > 0)) return [1, 1];
-    return [dustField(p, null, pl, fp[0], this.shear, this.gamer), dustField(p, null, pl, fp[1], this.shear, this.gamer)];
+    return [dustField(p, null, pl, fp[0], this.shear, this.gamer), dustField(p, null, pl, fp[1], this.shear, this.gamer, fp[0])];
   }
 
   // ---------------------------------------------------------- reconstruction kernels
@@ -535,7 +535,7 @@ export class VtTwin {
         if (mask & VT_DUST) {
           const kap = [gd.a[0] * VtTwin.sech2(d, h[0]), gd.a[1] * VtTwin.sech2(d, h[1]), gd.a[2] * VtTwin.sech2(d, h[2]), gd.a[3] * VtTwin.expp(d, h[3])];
           const layer = cav.blend > 0 ? VtTwin.solarLayer(cav, pl[2], hs.h[3]) : [0, 0, 0, 0];
-          const calm = [VT_CALM, 0, VT_CALM * Math.exp(-this.row(this.sysU(sys, VtSystemFloat.tables) + VtSysRow.misc2)[1] * gd.young), 0];
+          const calm = [0, 0, VT_CALM * Math.exp(-this.row(this.sysU(sys, VtSystemFloat.tables) + VtSysRow.misc2)[1] * gd.young), 0];
           const of = (f: number, i: number) => mix(f, 1, calm[i]!);   // vt_phase_phi
           kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + (v * of(phi, i) * (1 - cav.blend) + layer[i]! * of(detail, i)) * cav.f * lw; });
           x.kappaClumped += gd.clumped * VtTwin.sech2(d, h[0]) * phi * (1 - cav.blend) * cav.f * lw;

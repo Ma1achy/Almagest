@@ -754,13 +754,13 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
   }
 }
 
-// Calm share of a gas phase: the part that takes the noise's mean, phi 1, not
-// phi. Smooth molecular gas and undisturbed warm gas keep the contrast of
-// their own slow turbulence (gas-maps.ts CALM). Bubbles of hot gas break the
-// warm gas up where stars form (VtGasDirect.calm).
+// Calm share of warm gas: the part that takes the noise's mean, phi 1, not phi.
+// It is hot enough to keep the contrast of a slow turbulence (gas-maps.ts CALM),
+// until bubbles of hot gas break it up where stars form (VtGasDirect.calm). The
+// cold phases, molecular gas in or out of clouds too, take all of the noise.
 const VT_CALM: f32 = 0.81;
 // The noise for H2 outside clouds, cold HI, warm HI and lifted gas.
-fn vt_phase_phi(phi: f32, calm: f32) -> vec4f { return vec4f(mix(phi, 1.0, VT_CALM), phi, mix(phi, 1.0, calm), phi); }
+fn vt_phase_phi(phi: f32, calm: f32) -> vec4f { return vec4f(phi, phi, mix(phi, 1.0, calm), phi); }
 
 // Share of the density noise the march's samplers keep (1 all, 0 its mean).
 var<private> vt_noise: f32 = 1.0;
@@ -777,35 +777,37 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
   let radius = length(world.xy);
   let sh = dust_shear(radius) * scale.z;
   let p = vec3f(world.xy, world.z * scale.w) / scale.x;
-  let fp = max(footprint, 0.0) / scale.x;
+  var moved = vec3f(0.0);
+  var fp = max(footprint, 0.0) / scale.x;
   var phi = 1.0;
   var f0 = 1.0;
   for (var b = 0u; b < 4u; b++) {
     if (scale.y >= 1.04 && fp * max(dust_eddy_stretch(sh.y, f0), scale.w) * f0 >= 0.5) { break; }
     let amp_b = vt_tables[sys_row + 3u + b];
-    var sum = 0.0;
-    var unresolved = 0.0;
-    var driven = 0.0;
+    var sum = vec2f(0.0);
+    var unresolved = vec2f(0.0);
+    var driven = vec2f(0.0);
     var frequency = f0;
     var resolved = false;
     for (var j = 0u; j < 4u; j++) {
       let k = 4u * b + j;
+      let h = (j ^ (j >> 1u)) & 1u;
       let ak = amp_b[j] * gamer_drive(b, radius, drive, frequency);
       let frame = dust_eddy_frame(p, sh, frequency);
       let w = gamer_resolve(fp * max(frame.w, scale.w) * frequency);
-      driven += ak * ak;
-      unresolved += (1.0 - w * w) * ak * ak;
+      driven[h] += ak * ak;
+      unresolved[h] += (1.0 - w * w) * ak * ak;
       if (w > 0.0) {
         resolved = true;
-        sum += w * ak * gamer_noise(GAMER_ROT[k] * (frame.xyz * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
+        sum[h] += w * ak * gamer_noise(GAMER_ROT[k] * ((frame.xyz + moved) * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
       }
       frequency *= scale.y * GAMER_LAC[k];
     }
     if (!resolved) { break; }
-    let norm = gamer_norm(b, driven, gamer_y);
-    sum *= norm;
-    let sigma = min(1.0, sqrt(unresolved) * gamer_y * norm);
-    phi *= exp(gamer_ln_phi(vec2f(sum, sigma), b));
+    let z = gamer_unit(sum, driven, gamer_y);
+    phi *= exp(gamer_ln_phi(gamer_pair(z, unresolved, driven), b));
+    moved += gamer_shift(z, f0);
+    if (b == 0u) { fp *= GAMER_SQUEEZE; }
     f0 = frequency;
   }
   return phi;

@@ -27,19 +27,24 @@ def gamer(x,y,z,fp):
     r=np.hypot(x,y);u=min(14.999,15*np.sqrt(r/maxR));i=int(u);g=sh[i+1]-sh[i];th=SH*W_*(sh[i]+(u-i)*g);st=SH*abs(.5*u*g)
     c=np.cos(th);s=np.sin(th);qx=(c*x-s*y)/TP;qy=(s*x+c*y)/TP;qz=z*1.0872/TP;stretch=max(.5*(st+np.sqrt(4+st*st)),1.0872);out=0.
     for b in range(4):
-        zr=0.;un=0.;dv=0.
-        for o in range(4*b,4*b+4):
-            w=1-ss(.25,.5,fp/TP*stretch*f[o]);e=band[o]*(1. if b or r>=DRIVE else 1-ss(1.,2.,1/(max(CORE+(1-CORE)*r/DRIVE,.125)*f[o])));dv+=e*e;un+=(1-w*w)*e*e
-            if w<=0:continue
-            R=rot[o];X=qx*f[o];Y=qy*f[o];Z=qz*f[o]
-            zr+=w*e*noise(R[0,0]*X+R[0,1]*Y+R[0,2]*Z+17*off[o,0]+31*ph[0],R[1,0]*X+R[1,1]*Y+R[1,2]*Z+17*off[o,1]+31*ph[1],R[2,0]*X+R[2,1]*Y+R[2,2]*Z+17*off[o,2]+31*ph[2])
-        if b==0:zr=zr/(.27*np.sqrt(dv))+LEVEL;un/=dv*.0729
-        su=min(1.,np.sqrt(un)*.27)
+        zz2=0.;su=0.;ax=ay=az=0.;sq=stretch*(1.5 if b else 1.)
+        for h in range(2):
+            zr=0.;un=0.;dv=0.
+            for o in ((4*b,4*b+3) if h==0 else (4*b+1,4*b+2)):
+                w=1-ss(.25,.5,fp/TP*sq*f[o]);e=band[o]*(1. if b or r>=DRIVE else 1-ss(1.,2.,1/(max(CORE+(1-CORE)*r/DRIVE,.25)*f[o])));dv+=e*e;un+=(1-w*w)*e*e
+                if w<=0:continue
+                R=rot[o];X=qx*f[o];Y=qy*f[o];Z=qz*f[o]
+                zr+=w*e*noise(R[0,0]*X+R[0,1]*Y+R[0,2]*Z+17*off[o,0]+31*ph[0],R[1,0]*X+R[1,1]*Y+R[1,2]*Z+17*off[o,1]+31*ph[1],R[2,0]*X+R[2,1]*Y+R[2,2]*Z+17*off[o,2]+31*ph[2])
+            zz2+=zr*zr/(dv*.0729);su+=.5*un/dv;zr*=.1/f[4*b]/np.sqrt(dv*.0729)
+            if h==0:ax+=.36*zr;ay+=.48*zr;az+=.8*zr
+            else:ax+=.8*zr;ay-=.6*zr
+        qx+=ax;qy+=ay;qz+=az
+        su=min(1.,np.sqrt(su))
         if su>=1:break
-        xx=min(62.999,max(0.,np.sqrt(min(abs(zr),8)/8)*64-.5));yy=min(62.999,su*63);i=int(xx);j=int(yy);a=xx-i;d=yy-j
+        xx=min(62.999,max(0.,np.sqrt(min(np.sqrt(zz2),8)/8)*64-.5));yy=min(62.999,su*63);i=int(xx);j=int(yy);a=xx-i;d=yy-j
         out+=(1-d)*((1-a)*L[b,j,i]+a*L[b,j,i+1])+d*((1-a)*L[b,j+1,i]+a*L[b,j+1,i+1])
     return np.exp(out)
-LEVEL=J['level'];DRIVE,CORE=J['drive'];CALM=.81;LOSS=J['loss']  # vt-sample.wgsl VT_CALM, gas-maps.ts CALM_LOSS
+DRIVE,CORE=J['drive'];CALM=.81;LOSS=J['loss']  # vt-sample.wgsl VT_CALM, gas-maps.ts CALM_LOSS
 W_=J['winding'];TP=.35/k;rMin=J['rMin'];ln=J['ln']
 @njit
 def rho(x,y,z,fp):
@@ -56,7 +61,6 @@ def rho(x,y,z,fp):
     for c,h in ((m0,R[0]),(m1,R[1]),(m2,R[2])):
         rate=1.8138/h;e=np.exp(-d*rate);v=c*rate*e/((1+e)*(1+e));n+=v
         if q==2:sm+=v*CALM*np.exp(-LOSS*yg)
-        if q==0 and c>0:sm+=v*CALM*(1-mc/c)
         q+=1
     v=m3*np.exp(-d/lift)/(2*lift);n+=v
     if n<1e-5:return 0.

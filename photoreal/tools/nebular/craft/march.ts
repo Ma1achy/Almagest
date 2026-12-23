@@ -20,6 +20,8 @@ const past = (x0: number, x1: number, s: number) => Math.abs(x1 - x0) < 0.02 * s
 
 const solidOf = (t: number, n: number) => { const a = (2 * (t % n) + 1) / n - 1, b = (2 * Math.floor(t / n) + 1) / n - 1, x = Math.abs(a), y = Math.abs(b), z = 1 - x - y, u = z < 0 ? 1 - y : x, v = z < 0 ? 1 - x : y; return (u * u + v * v + z * z) ** -1.5; };
 
+/** Length of the steps inside a region against the shader's (test only). */
+const STEP = Number(process.env.STEP ?? 1);
 export class Painter {
   readonly R0: number; readonly lit: number; readonly own: number;
   private readonly N: number; private readonly qH: number; private readonly L: number;
@@ -115,6 +117,7 @@ export class Painter {
         const front = held ? Math.min(Math.abs(A[1]! - A[0]!), A[12]! > 0 ? Math.abs(A[9]! - A[13]!) : 1e9) : 0;
         dt = Math.min(Math.max(1.5 * pix, (front < 1.5 * tex * r ? 0.35 : 0.7) * tex * r, 0.4 * Math.max(0, front - 1.5 * tex * r)), 0.15 * this.lit); if (held && A[3]! > 0.02) dt = Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r, 0.5 * Math.abs(A[0]! - A[3]! * A[1]!), 0.12 * A[3]! * A[1]!)); fine = 0.6 * Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r));
       }
+      if (inner) dt *= STEP;
       if (ids.length) {
         const s = craftDensity(g.craft!, sc.tile, [x0, y0, z0], pix, this.s, ids); gap = s.gap;
         dt = Math.min(dt, Math.max(gap, 1.2 * pix));
