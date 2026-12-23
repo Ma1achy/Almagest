@@ -32,3 +32,6 @@ export const VT_STATS_BYTES = 16;
 export const VtStatsWord = { contentMiss: 0, overlapDrop: 1, spans: 2, samples: 3 } as const;
 /** vt_frame.epoch.w flags. */
 export const VT_FLAG_COUNT = 0x80000000;
+
+/** Stored flows (flow.wgsl): records, library texture, block map, sampler. Always bound, read only by shaders spliced with a flow. */
+export const VT_FLOW_BINDINGS = { flows: 24, texture: 25, map: 26, sampler: 27 } as const;

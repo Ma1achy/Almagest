@@ -15,6 +15,9 @@ import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
 import { lightLayers, LAYER_PEAK_WORDS, LAYER_SPECTRA_WORDS, MAX_LIGHT_LAYERS } from './light-layers';
 import { VtHost, type VtSceneInput } from './volume/host';
+import { deviceMemoryBudget } from './gpu/memory-budget';
+import { FlowLibrary, FlowScene } from './volume/flow';
+import { withFlow } from './volume/flow-wgsl';
 import { CLOSURE_DEFAULTS, closureOptions, ClosurePages, closurePipes, usable, type ClosurePipes } from './volume/closure';
 
 export const DV_N = 128;
@@ -144,6 +147,8 @@ export interface DustVolumeShaders {
   /** Closure pages (volume/closure.ts): what they append to the march, and their reader. */
   closureMarch: string;
   closureRead: string;
+  /** The stored flow (volume/flow.wgsl), spliced into the march of a scene that holds one. */
+  flow: string;
 }
 
 export class DustVolume {
@@ -225,6 +230,12 @@ export class DustVolume {
   private accBufs: GPUBuffer[] = [];
   /** The sparse brick tree the march reads dust, gas and their light through (group 1). */
   vt: VtHost | null = null;
+  /** Stored flows of the scene (volume/flow.ts). */
+  flows!: FlowScene;
+  private flowCode = '';
+  /** Kernels that read stored flows: compiled when a scene first holds one. */
+  private flowPipes: { classify: GPUComputePipeline; prim: GPUComputePipeline; main: GPUComputePipeline } | null = null;
+  private flowBuild: Promise<void> | null = null;
   private marchCode = '';
   private marchLayout: GPUBindGroupLayout | null = null;
   private bandLayout: GPUBindGroupLayout | null = null;
@@ -451,6 +462,8 @@ export class DustVolume {
         { binding: 6, resource: { buffer: this.basis } }] }),
     };
     this.marchCode = shaders.march;
+    this.flowCode = shaders.flow;
+    this.flows = new FlowScene(new FlowLibrary(device, deviceMemoryBudget().mobile ? 1 : 0));
     this.closureCode = { march: `${shaders.march}\n${shaders.closureMarch}`, read: shaders.closureRead };
     const tex = (binding: number, sampleType: GPUTextureSampleType, viewDimension: GPUTextureViewDimension): GPUBindGroupLayoutEntry =>
       ({ binding, visibility: C, texture: { sampleType, viewDimension } });
@@ -523,6 +536,23 @@ export class DustVolume {
       (globalThis as { __dustFieldReady?: boolean }).__dustFieldReady = true;
       globalThis.dispatchEvent?.(new Event('rosse:dust-field-ready'));
     }).catch(() => { /* keep the flat field */ });
+  }
+
+  /**
+   * Compile the two kernels (and the undivided march) that read stored flows. Every
+   * other kernel, and every scene without a flow, keeps the shaders it had.
+   */
+  prepareFlows(): Promise<void> {
+    if (!this.flows.active || !this.vt) return this.flowBuild ?? Promise.resolve();
+    return this.flowBuild ??= (async () => {
+      const dev = this.device!, module = dev.createShaderModule({ code: withFlow(this.marchCode, this.flowCode), label: 'dust march, stored flows' });
+      const pipe = (entryPoint: string, last: GPUBindGroupLayout) => dev.createComputePipelineAsync({
+        layout: dev.createPipelineLayout({ bindGroupLayouts: [this.marchLayout!, this.vt!.layout, last] }), compute: { module, entryPoint } });
+      const [classify, prim, main] = await Promise.all([pipe('ks_classify', this.ksBandLayout!), pipe('ks_prim', this.ksBandLayout!), pipe('main', this.bandLayout!)]);
+      this.flowPipes = { classify, prim, main };
+      this.flows.marchReady = true;
+      globalThis.dispatchEvent?.(new Event('rosse:vt-ready'));
+    })().catch((e: unknown) => console.error('The march for stored flows did not compile; they stay points.', e));
   }
 
   /** Resolves once the tree's current scene is built (its gas maps), so the next frame marches it. */
@@ -639,7 +669,7 @@ export class DustVolume {
 
   /** The march is still accumulating frames: keep drawing until it holds. */
   get accumulating(): boolean {
-    return this.enabled && ((this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES) || (this.vt !== null && !this.vt.settled)
+    return this.enabled && (this.flows?.pending || (this.flows?.active && !this.flows.marchReady) || (this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES) || (this.vt !== null && !this.vt.settled)
       || (!!this.pages && !!this.camera && this.closureKey !== '' && !this.pages.ready(this.camera, this.closureKey)));
   }
 
@@ -654,7 +684,7 @@ export class DustVolume {
     if (this.marchBgs.length) return;
     this.obsBuffer = obs;
     if (!this.vt) {
-      this.vt = new VtHost(dev, this.tile!, turbulence, repeat);
+      this.vt = new VtHost(dev, this.tile!, turbulence, repeat, this.flows);
       if (this.gamerBounds) this.vt.setGamerBounds(this.gamerBounds);
       this.vt.onReady = () => globalThis.dispatchEvent?.(new Event('rosse:vt-ready'));
       if (this.pendingScene) this.vt.setScene(this.pendingScene);
@@ -753,17 +783,19 @@ export class DustVolume {
     const dev = this.device!, fx = this.froxelTex!;
     if (n > MAX_LIGHT_LAYERS || n * this.emitCap * 32 > dev.limits.maxStorageBufferBindingSize
       || n * fx.depthOrArrayLayers > dev.limits.maxTextureDimension3D) return null;
-    const pipes = this.layerPipes.get(n);
+    // With a stored flow in view the shared march carries it too.
+    const flow = this.flows.drawn, kind = flow ? n + MAX_LIGHT_LAYERS : n;
+    const pipes = this.layerPipes.get(kind);
     if (!pipes) {
-      this.layerPipes.set(n, 'wait');
+      this.layerPipes.set(kind, 'wait');
       // A shader this device refuses must not take the frame down: the layers can march alone.
       dev.pushErrorScope('validation');
-      const module = dev.createShaderModule({ code: lightLayers(this.marchCode, n), label: `dust march, ${n} layers` });
+      const module = dev.createShaderModule({ code: lightLayers(flow ? withFlow(this.marchCode, this.flowCode) : this.marchCode, n), label: `dust march, ${n} layers` });
       void dev.popErrorScope();
       const layout = dev.createPipelineLayout({ bindGroupLayouts: [this.layersLayout!, this.vt!.layout, this.ksBandLayout!] });
       void Promise.all(Object.entries(KERNELS).map(async ([k, entryPoint]) =>
         [k, await dev.createComputePipelineAsync({ layout, compute: { module, entryPoint } })] as const))
-        .then(all => { this.layerPipes.set(n, Object.fromEntries(all) as MarchKernels); })
+        .then(all => { this.layerPipes.set(kind, Object.fromEntries(all) as MarchKernels); })
         .catch((e: unknown) => console.error('The march for several filter layers did not compile; each layer marches alone.', e));
     }
     if (!pipes || pipes === 'wait') return null;
@@ -1065,7 +1097,8 @@ export class DustVolume {
     this.lastDeposit = keyed ? depKey : '';
     this.lastMarch = cacheable ? marchKey : '';
     const deposited = this.prepare(enc, layer, deposit, depositTimestamps);
-    if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge) {
+    // A page holds light by direction and four depths, too coarse for a stored flow near the eye.
+    if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge && !this.flows.drawn) {
       this.pages.discs = this.pendingScene?.galaxies.map(g => g.place) ?? [];
       const key = this.closureKey = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}`;
       if (march && this.pages.frame(enc, this.camera, this.obsNow!, key, this.vt!.bindGroup()!, this.froxelBg!, this.froxelTex!, this.closureFillBg!, this.closureNearBg!, undefined,
@@ -1219,7 +1252,7 @@ export class DustVolume {
         this.fillFroxel(p);
       }
       if (this.useKernels()) {
-        const kp = { ...this.ksPipes!, ...layers?.pipes };
+        const kp = { ...this.ksPipes!, ...(this.flows.drawn ? this.flowPipes : null), ...layers?.pipes };
         if (!this.ksPrepBg) {
           this.ksPrepBg = this.device!.createBindGroup({
             layout: kp.prepScan.getBindGroupLayout(0),
@@ -1264,7 +1297,7 @@ export class DustVolume {
           p.dispatchWorkgroupsIndirect(ind, 48);
         }
       } else {
-        p.setPipeline(this.marchPipe!);
+        p.setPipeline(this.flows.drawn ? this.flowPipes!.main : this.marchPipe!);
         p.setBindGroup(0, this.marchBgs[j]!);
         p.setBindGroup(1, this.vt!.bindGroup()!);
         p.setBindGroup(2, this.bandBgs[b]!);

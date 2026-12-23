@@ -58,6 +58,8 @@ import dustVolumeSpatialWgsl from '../shaders/photometric/dust-volume-spatial.wg
 import dustClosureWgsl from '../shaders/photometric/dust-closure.wgsl?raw';
 import dustClosureMarchWgsl from '../shaders/photometric/dust-closure-march.wgsl?raw';
 import dustClosureReadWgsl from '../shaders/photometric/dust-closure-read.wgsl?raw';
+import flowWgsl from '../shaders/photometric/volume/flow.wgsl?raw';
+import { FLOW_SLOTS, seededJets, type FlowSpec } from './volume/flow';
 import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
 import { DustVolume } from './dust-volume';
 import splatLodWgsl from '../shaders/photometric/splat-lod.wgsl?raw';
@@ -72,6 +74,7 @@ import tileSortWgsl from '../shaders/photometric/tile-sort.wgsl?raw';
 import defaultsRaw from './procedural_defaults.json';
 import {
   cameraAhead,
+  cameraEye,
   cameraFocalPx,
   cameraViewKey,
   cameraFrame,
@@ -446,7 +449,9 @@ function orderedFields<T extends object>(params: T) {
 }
 
 export function catalogueKey(params: ProceduralGalaxyParams) {
-  return JSON.stringify(orderedFields(params));
+  // Stored flows are placed over the finished galaxy.
+  const { flows: _flows, jets: _jets, ...galaxy } = params;
+  return JSON.stringify(orderedFields(galaxy));
 }
 
 export class RenderResources {
@@ -856,6 +861,7 @@ export class RenderResources {
       spatial: dustVolumeSpatialWgsl,
       closureMarch: resolveShaderImports(dustClosureMarchWgsl),
       closureRead: resolveShaderImports(dustClosureReadWgsl),
+      flow: flowWgsl,
     }));
     const bakePipe = this.lease!.scope('Pipeline bakePipe', () => device.createComputePipeline({
       layout: 'auto',
@@ -1510,7 +1516,7 @@ export class RenderResources {
     const focalPx = cameraFocalPx(camera);
     const {origin:refOrig,eye:position,shift} = cameraFrame(camera);
     const scalePx = focalPx/Math.max(shift,1e-6);
-    const nearClip = Math.max(camera.nearClip ?? 0.012, 1.5e-4);
+    const nearClip = Math.max(camera.nearClip ?? 0.012, this.flowSpecs.length ? 1e-7 : 1.5e-4);
 
     const effCamera = camera;
 
@@ -1666,6 +1672,13 @@ export class RenderResources {
         activeSlots += n;
       }
       f32[71] = 1 - this.stellarField.residual;
+    }
+    // Stored flows: their line packets and far points follow every other source.
+    const flows = this.dustVolume.flows;
+    flows.set(this.currentData && !fixture ? this.flowSpecs : [], galaxyScale(params));
+    if (flows.active) {
+      void this.dustVolume.prepareFlows();
+      activeSlots += flows.upload(this.device.queue, this.splatsBuf!, this.lodWeightsBuf!, this.lodWeightsCpu, activeSlots, effCamera);
     }
     u32[60] = activeSlots >>> 0;
     u32[61] = params.seed >>> 0;
@@ -2074,7 +2087,28 @@ export class RenderResources {
     this.prepared = undefined;
   }
 
-  private rebuildModelIfNeeded(
+  /** The stored flows the parameters ask for, resolved against the current galaxy. */
+  private flowSpecs: readonly FlowSpec[] = [];
+  private flowSlots = 0;
+  private resolveFlows(params: ProceduralGalaxyParams): void {
+    this.flowSpecs = [...(params.flows ?? []), ...(params.jets ? seededJets(this.currentData!.structureCtx.anchors, params.seed, params.jets) : [])];
+  }
+  /** The camera with a near plane that does not cut the stored flow in front of it. */
+  private nearFlows(camera: CameraState): CameraState {
+    if (!this.flowSpecs.length) return camera;
+    const near = camera.nearClip ?? 0.012, nearClip = this.dustVolume.flows.nearClip(cameraEye(camera), near);
+    return nearClip === near ? camera : { ...camera, nearClip };
+  }
+
+  private rebuildModelIfNeeded(params: ProceduralGalaxyParams, paramsEpoch?: number): void {
+    const slots = FLOW_SLOTS * ((params.flows?.length ?? 0) + (params.jets ?? 0));
+    // More room for packets means new buffers, which the catalogue must fill again.
+    if (slots > this.flowSlots) { this.flowSlots = slots; this.lastModelKey = ''; this.lastParamsEpoch = -1; }
+    this.rebuildCatalogue(params, paramsEpoch);
+    this.resolveFlows(params);
+  }
+
+  private rebuildCatalogue(
     params: ProceduralGalaxyParams,
     paramsEpoch?: number,
   ): void {
@@ -2132,7 +2166,7 @@ export class RenderResources {
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
     this.clusters = new ClusterFrame(data.splats, data.structureCtx);
     const totalSlots = macroAndLodSlots + baseCount + this.currentDynamicCap + this.clusters.members.capacity;
-    this.ensureSplatBuffers(totalSlots + (USE_GAS_FIELD ? FIELD_CAP : 0));
+    this.ensureSplatBuffers(totalSlots + (USE_GAS_FIELD ? FIELD_CAP : 0) + this.flowSlots);
 
     // Bound the temporary copy made by writeBuffer for a large catalogue.
     sanitiseSplats(data.splats, data.count, this.owner.notice);
@@ -2422,7 +2456,7 @@ export class RenderResources {
       this.film = undefined;
     }
     const geometryPolicy = obs.presentMode === 1 ? 'native' : 'literal';
-    const effCam = resolveCameraGeometry(camera, geometryPolicy, data.structureCtx.anchors);
+    const effCam = this.nearFlows(resolveCameraGeometry(camera, geometryPolicy, data.structureCtx.anchors));
 
     const tCpu0 = performance.now();
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
@@ -3358,7 +3392,15 @@ export class RenderResources {
     // Warm-up hierarchy spawns (up to 3 passes) so L0..L2 children are fully resident
     this.rebuildModelIfNeeded(params);
     const data = this.currentData!;
-    const camLocal = resolveCameraGeometry({ ...camera, width: w, height: h }, geometryPolicy, data.structureCtx.anchors);
+    if (this.flowSpecs.length) {
+      // A capture holds the flows it was asked for: their pieces and kernels first.
+      this.ensureViewportBuffers(w, h);
+      this.ensureBindGroups();
+      this.dustVolume.flows.set(this.flowSpecs, galaxyScale(params));
+      await Promise.all([this.dustVolume.flows.ready(), this.dustVolume.prepareFlows()]);
+      this.lease!.check();
+    }
+    const camLocal = this.nearFlows(resolveCameraGeometry({ ...camera, width: w, height: h }, geometryPolicy, data.structureCtx.anchors));
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
     let activeTotalSlots = macroAndLodSlots;

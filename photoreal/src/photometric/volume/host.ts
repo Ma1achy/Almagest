@@ -11,13 +11,14 @@
  * frozen light groups and the light bricks (6.4). Everything is encoded before
  * the march that reads it, so a content miss is a bug (gate 0).
  */
-import { VT_BINDINGS, VT_COMP_ROWS, VT_FRAME_BYTES, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES } from './bindings';
+import { VT_BINDINGS, VT_FLOW_BINDINGS, VT_COMP_ROWS, VT_FRAME_BYTES, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES } from './bindings';
 import { DIR_ROWS, DUST_ABS_BOL_OVER_V, DUST_Q_PAH_DEFAULT, dustIrFluxScale, dustIrTable } from './dust-ir';
 import { VT_FILL_COMP_FLOATS, type VtIsm, vtFillComp, vtFillData, vtFillRows, vtGasBlock, vtSolarLayer, vtSystemComps, vtSystemRows } from './fill-tables';
 import { VT_FILL_WGSL, VtFill } from './fill';
 import { VtGasMaps } from './gas';
 import { VT_LIGHT_STORED, vtCellSize, vtLevel, vtRootLevel } from './lattice';
 import { VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_LIGHT_GROUPS, VT_LIGHT_ROWS, VT_NODE_WORDS, VT_SYSTEM_ROWS, VtNodeWord } from './layout';
+import type { FlowScene } from './flow';
 import { VtPool, type VtPoolBudget } from './pool';
 import { attachPrims, cavityPrim, cloudPrims, type VtPrimSource } from './prims';
 import { VtResidency, discContent, type V3, type VtContent, type VtEye, type VtFillJob } from './residency';
@@ -76,6 +77,9 @@ export function vtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
     un(B.neb), un(B.nebFrame), un(B.dustIr),
     { binding: B.gas, visibility: C, texture: { viewDimension: '2d-array' } },
     { binding: B.gasSampler, visibility: C, sampler: { type: 'filtering' } },
+    un(VT_FLOW_BINDINGS.flows), t3(VT_FLOW_BINDINGS.texture),
+    { binding: VT_FLOW_BINDINGS.map, visibility: C, texture: { viewDimension: '3d', sampleType: 'uint' } },
+    { binding: VT_FLOW_BINDINGS.sampler, visibility: C, sampler: { type: 'filtering' } },
   ] });
 }
 
@@ -140,7 +144,11 @@ export class VtHost {
   /** Called when a scene finishes building (the viewer redraws). */
   onReady?: () => void;
 
-  constructor(private device: GPUDevice, private lut: GPUTexture, private wisp: GPUTextureView, private wispSampler: GPUSampler) {
+  /** Which stored flows the nodes and the bind group hold (FlowScene.version, FlowLibrary.version). */
+  private flowsAt = -1;
+  private libraryAt = -1;
+
+  constructor(private device: GPUDevice, private lut: GPUTexture, private wisp: GPUTextureView, private wispSampler: GPUSampler, private flows: FlowScene) {
     const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, U = GPUBufferUsage.UNIFORM, CS = GPUBufferUsage.COPY_SRC;
     const buf = (label: string, size: number, usage: number) => device.createBuffer({ label, size, usage });
     this.layout = vtBindGroupLayout(device);
@@ -191,7 +199,7 @@ export class VtHost {
   /** Built, lit and every requested light brick filled: what a converged capture waits for. */
   get settled(): boolean { return this.active && this.building === this.sceneKey && this.lightsFrozen && !(this.scene?.pendingLight.length); }
   /** Changes whenever what the march reads changes (scene, light groups, filled bricks). */
-  get version(): string { return `${this.sceneKey}|${this.lightsFrozen}|${this.fills}`; }
+  get version(): string { return `${this.sceneKey}|${this.lightsFrozen}|${this.fills}${this.flows.active ? `|${this.flows.version}` : ''}`; }
 
   /** Start building a scene version (asynchronous: the gas maps); the previous one renders until it is ready. */
   setScene(inp: VtSceneInput): void {
@@ -418,10 +426,11 @@ export class VtHost {
     }
     for (const i of t.dirty) Q.writeBuffer(this.nodes, 4 * i, t.nodes as Uint32Array<ArrayBuffer>, i, 1);
     t.dirty.clear();
-    if (sc.prims.length && t.count !== sc.primsAt) {
+    if (sc.prims.length && (t.count !== sc.primsAt || this.flows.version !== this.flowsAt)) {
       sc.primsAt = t.count;
+      this.flowsAt = this.flows.version;
       let offset=0;
-      const chunks=sc.prims.map((ps,i)=>{const a=attachPrims(t,i,ps,offset);offset+=a.length/24;return a;});
+      const chunks=sc.prims.map((ps,i)=>{const a=attachPrims(t,i,[...ps,...this.flowPrims(sc,i)],offset);offset+=a.length/24;return a;});
       const pr=new Float32Array(offset*24);
       let at=0;
       for(const a of chunks){new Uint32Array(pr.buffer).set(new Uint32Array(a.buffer),at);at+=a.length;}
@@ -436,6 +445,25 @@ export class VtHost {
       for (const i of t.dirty) Q.writeBuffer(this.nodes, 4 * i, t.nodes as Uint32Array<ArrayBuffer>, i, 1);
       t.dirty.clear();
     }
+  }
+
+  /**
+   * Stored flows in the frame of system `i`. A flow belongs to the first system whose
+   * box holds its centre (none: its light stays with its points).
+   */
+  private flowPrims(sc: VtScene, i: number): VtPrimSource[] {
+    if (!this.flows.prims.length) return [];
+    const place = (m: Float32Array, p: V3) => [0,1,2].map(j=>m[j]!*p[0]+m[j+4]!*p[1]+m[j+8]!*p[2]+m[j+12]!) as V3;
+    const holds = (m: Float32Array, p: V3) => place(m, p).every((x, a) => x >= m[32 + a]! && x <= m[36 + a]!);
+    return this.flows.prims.filter(f => sc.tree.systems.findIndex(m => holds(m, f.centre)) === i).map(f => {
+      const m = sc.tree.systems[i]!, lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
+      for (let k = 0; k < 8; k++) {
+        const q = place(m, [0, 1, 2].map(a => (k >> a & 1 ? f.hi : f.lo)[a]!) as V3);
+        // Single precision places the box in the tree: allow for its rounding.
+        q.forEach((x, a) => { const e = 1e-6 * (1 + Math.abs(x)); lo[a] = Math.min(lo[a]!, x - e); hi[a] = Math.max(hi[a]!, x + e); });
+      }
+      return { ...f, centre: place(m, f.centre), lo, hi };
+    });
   }
 
   private encodeLight(enc: GPUCommandEncoder, sc: VtScene, jobs: VtFillJob[]) {
@@ -463,8 +491,9 @@ export class VtHost {
 
   /** Group VT_GROUP for this scene (or the empty tree before the first build). */
   bindGroup(): GPUBindGroup | null {
-    const sc = this.scene;
-    if (sc?.bg) return sc.bg;
+    const sc = this.scene, library = this.flows.library, F = VT_FLOW_BINDINGS;
+    if (sc?.bg && this.libraryAt === library.version) return sc.bg;
+    this.libraryAt = library.version;
     const B = VT_BINDINGS, v3 = (t: GPUTexture) => t.createView({ dimension: '3d' });
     const atlas = sc ? sc.pool : null;
     const bg = this.device.createBindGroup({ label: 'vt', layout: this.layout, entries: [
@@ -479,6 +508,8 @@ export class VtHost {
       { binding: B.dustIr, resource: { buffer: this.dustIr } },
       { binding: B.gas, resource: (sc?.gas.maps ?? this.flatMaps).createView({ dimension: '2d-array' }) },
       { binding: B.gasSampler, resource: this.gasSampler },
+      { binding: F.flows, resource: { buffer: library.uniforms } }, { binding: F.texture, resource: v3(library.texture) },
+      { binding: F.map, resource: v3(library.map) }, { binding: F.sampler, resource: library.sampler },
     ] });
     if (sc) sc.bg = bg;
     return bg;

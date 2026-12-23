@@ -109,6 +109,10 @@ export interface ProceduralGalaxyParams {
    * (subsystems/local-ism.ts). The Milky Way scene sets 1.
    */
   localIsm?: number;
+  /** Stored flows placed in the scene (volume/flow.ts). They do not change the galaxy's catalogue. */
+  flows?: import('./volume/flow').FlowSpec[];
+  /** This many young-star jets, each in one of the galaxy's young clusters, from the seed. */
+  jets?: number;
   seed: number;
   nStellar: number;
   nDustEmit: number;
