@@ -101,6 +101,11 @@ fn stellar_disc_surface(p: vec2f, voxel: f32) -> f32 {
 // weights them with the band spectra at every sample; the
 // starlight tables light the dust with them (volume/starlight-fill.wgsl).
 
+// A measured scale height is an exponential's, whose mean height above the plane
+// is the scale height itself. sech^2(z / z0) has mean height z0 ln 2, so it
+// takes the scale height over ln 2 (as the gas layers' gravity does, gas/vertical.ts).
+const SECH2: f32 = 1.4426950;
+
 struct DiscLight { old: f32, field: f32, young: vec2f, inner: f32 }
 
 // Disc populations: thick disc, field stars, associations (outer and inner
@@ -117,9 +122,9 @@ fn disc_density(p: vec3f, dz: f32, surf: vec3f) -> DiscLight {
   let z = p.z - warp;
   let rd = .55;
   let thick = .423;
-  let old = exp(-r/thick)*sheet(z, 2.15 * h, dz)/(6.283185*thick*thick);
-  if (abs(z) >= 6.*h+dz) { return DiscLight(old, 0., vec2f(0.), 0.); }
-  return DiscLight(old, surf.x*sheet(z,.68*h,dz), surf.yz*sheet(z,.25*h,dz), exp(-r/rd));
+  let old = exp(-r/thick)*sheet(z, 2.15 * SECH2 * h, dz)/(6.283185*thick*thick);
+  if (abs(z) >= 8.*h+dz) { return DiscLight(old, 0., vec2f(0.), 0.); }
+  return DiscLight(old, surf.x*sheet(z,.68*SECH2*h,dz), surf.yz*sheet(z,.25*h,dz), exp(-r/rd));
 }
 
 // Under exp(-r/rd) the radial mean of exp(-r/rd) is 1/4. Each overlapping
@@ -174,7 +179,7 @@ fn bar_density(p: vec3f, dz: f32) -> f32 {
   let e = exp2(2.7*a.x) + exp2(2.7*a.y);
   if (e >= 1.0) { return 0.; }
   let light = exp(-2.904*pow(e, .514403)) - .0548;
-  let hz = mix(.72,.4,bulge.w)*max(.01, clips[stellar_sys].disc.w);
+  let hz = mix(.72,.4,bulge.w)*SECH2*max(.01, clips[stellar_sys].disc.w);
   let lobe = .25*major*bulge.w*tanh(min(10.,dot(p.xy,p.xy)/(s*s)))*exp(-4.*u*u);
   let wings = sheet(p.z, hz + .5*lobe, dz);
   return light*wings / (.65276*major*minor);

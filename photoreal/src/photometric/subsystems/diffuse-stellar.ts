@@ -965,8 +965,9 @@ export function emitDiffuseStellarSubsystem(
       // Zero [0.04..0.06] thickness clamp deadzone!
       // Cold associations are compact vertically too. Otherwise a
       // projected knot becomes a streak along the minor axis.
-      const zThick = isThick ? Math.max(p.thick * mix(2.15, 1.58), 0.045)
-        : Math.max(p.thick * mix(.68, .55) * (1 - mix(.8, .69) * knot), .015);
+      // Heights are drawn from a Gaussian: 1.2533 gives it the mean height of an exponential of that scale.
+      const zThick = 1.2533 * (isThick ? Math.max(p.thick * mix(2.15, 1.58), 0.045)
+        : Math.max(p.thick * mix(.68, .55) * (1 - mix(.8, .69) * knot), .015));
       const flare = 1 + mix(.16 * Math.max(r - 1.5, 0), .38 * smoothstep01(1.45, 2.65, r));
       let x = r * Math.cos(phi);
       let y = r * Math.sin(phi);

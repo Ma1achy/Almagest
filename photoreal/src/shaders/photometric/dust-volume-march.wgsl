@@ -154,7 +154,7 @@ fn star_local(p: vec3f, fp: f32) -> vec3f {
   let h = max(0.01, clips[stellar_sys].disc.w);
   let rw = max(length(p.xy) - 1.0, 0.0);
   let max_warp = abs(clips[stellar_sys].shape.z) * 0.1 * rw * rw;
-  if (abs(p.z) < 6.0 * h + fp + max_warp) {
+  if (abs(p.z) < 8.0 * h + fp + max_warp) {
     let uv = (p.xy / r + 1.0) * 0.5;
     if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
       let n = f32(textureDimensions(t_star).x);

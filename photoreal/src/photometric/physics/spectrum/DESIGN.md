@@ -742,6 +742,12 @@ ending in nothing: medians of 291 galaxies (Gadotti 2011, 1003.1719). Half the
 light lies inside .41 of the length, read from his histograms. The Milky Way
 takes .28 (Wegg+2015, thin component).
 
+**Height of the stars.** The smooth disc was drawn at half to two thirds of its
+height: a measured scale height, 300 pc in the Milky Way, was used as the z0 of
+sech^2(z / z0), whose mean height is only z0 ln 2. Now z0 = scale height / ln 2, as
+the gravity on the gas layers already had it. The same for the thick disc and the
+bar; the bulge was right.
+
 ## 15. Gas in mergers (proposed, not built)
 
 **What is known now.** `TidalMap` (scene/deformation.ts) moves any point of a
