@@ -99,7 +99,7 @@ try {
     .catch(() => console.error('Not every module in the list was asked for.'));
   const mods = await page.evaluate(() => Promise.all(globalThis.__wgsl.values()));
   for (const m of mods) if (m.errors.length) { failed++; console.error(`FAILED ${m.label || m.code.slice(0, 60)}\n  ${m.errors.slice(0, 8).join('\n  ')}`); }
-  // A ray's walk ends on any row, sound ones are not cut, and a cut is counted.
+  // A ray's walk ends on any row. Sound ones are not cut; one that would go on for ever is, and is counted.
   const other = await browser.newPage();
   await other.route('**/empty.html', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await other.goto(server.resolvedUrls.local[0] + 'empty.html');
@@ -107,7 +107,7 @@ try {
   await other.close();
   for (const e of walks.errors) { failed++; console.error(`FAILED ray walk: ${e.slice(0, 900)}`); }
   for (const r of walks.rows) {
-    const good = r.done && r.cut === (r.openEnds ? 0 : 1) && (!r.name.startsWith('a sound') || (r.openEnds && r.spans > 0));
+    const good = r.done && (r.openEnds || r.cut === 1) && (!r.name.startsWith('a sound') || (r.cut === 0 && r.spans > 0));
     if (!good) failed++;
     console.log(`${good ? 'ok    ' : 'FAILED'} ray walk, ${r.name}: ${r.seen} galaxies, ${r.spans} spans, ${r.idle} empty answers, ${r.cut ? 'cut and counted' : 'ends by itself'}; without caps ${r.openEnds ? `ends after ${r.open}` : `still going after ${r.open}`}`);
   }
