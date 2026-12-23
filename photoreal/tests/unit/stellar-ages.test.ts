@@ -16,9 +16,8 @@ it('answers a density wave less the faster the stars move', () => {
 });
 
 it('shares out the light of each age once', () => {
-  for (const id of ['spiral', 'milky_way'] as const) {
+  for (const id of ['spiral', 'barred', 'flocculent'] as const) {
     const p = PRESETS[id];
-    if (!p) continue;
     const ctx = generateProceduralSplats(p).structureCtx, table = steadyBirths(ctx);
     for (const c of [0, 1, 2, 3]) {
       const s = shapeOf(table, c);
