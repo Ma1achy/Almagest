@@ -213,8 +213,8 @@ export function birthCloud(c: HiiCluster, pcPerUnit: number, field: SceneField, 
   return { at: cloud, sigma: s, peak: kept * c.nPeak / Math.max(1, field(at(cloud), 2 * s * u)),
     giantAt, giantPeak: kept * CLOUD_N / giantField, wide };
 }
-export function birthGas(c: HiiCluster, pcPerUnit: number, field: SceneField, mean: SceneMean) {
-  const b = birthCloud(c, pcPerUnit, field, mean), u = 1 / pcPerUnit;
+export function birthGas(c: HiiCluster, pcPerUnit: number, field: SceneField, mean: SceneMean, kept = 1) {
+  const b = birthCloud(c, pcPerUnit, field, mean, kept), u = 1 / pcPerUnit;
   const density: GasDensity = (d, r, width) => {
     const p: V3 = [c.centre[0] + d[0] * r * u, c.centre[1] + d[1] * r * u, c.centre[2] + d[2] * r * u];
     const from = (o: V3) => (d[0] * r - o[0]) ** 2 + (d[1] * r - o[1]) ** 2 + (d[2] * r - o[2]) ** 2, g = from(b.giantAt);

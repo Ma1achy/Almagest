@@ -85,7 +85,7 @@ export const VtPrimSlot = {
  */
 export const VT_FRAME_ROWS = 12;
 /** Rows of one H II region (hii-march.wgsl), after the gas blocks. */
-export const VT_HII_ROWS = 6;
+export const VT_HII_ROWS = 7;
 /**
  * System block (VT_SYSTEM_ROWS rows from VtSystem.tables.x):
  *   0..7   DustFieldParams (dust-field.wgsl, 8 vec4)

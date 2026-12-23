@@ -5,15 +5,17 @@
  */
 import { dustField } from '../physics/dust/field';
 import { TAU_PER_H } from '../physics/dust/gas-maps';
+import { sceneShear } from '../physics/dust/scene-shear';
 import { sceneDust } from '../physics/gas/birthplace';
 import { HA_PER_PHOTON } from '../physics/gas/ionisation';
-import { shellVolume, spitzer } from '../physics/nebular/front';
-import { STIR_N, stirTile } from '../physics/nebular/stir';
+import { shellVolume, spitzer, type GasDensity } from '../physics/nebular/front';
+import { readTile, STIR_N, stirTile } from '../physics/nebular/stir';
 import { f32ToF16Bits } from '../types';
 import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_HII_BUILD_WGSL } from './fill';
-import { birthCloud, CLOUD_N, clusterStars, discMean, type BirthCloud, type HiiCluster } from './hii-clusters';
+import { CRAFT_BLOCK, CRAFT_MIN_MAP, craftRegion, type CraftedRegion } from './crafted-gpu';
+import { birthCloud, birthGas, CLOUD_N, clusterStars, discMean, type BirthCloud, type HiiCluster } from './hii-clusters';
 import { VT_HII_ROWS, VtPrimKind } from './layout';
 import type { VtPrimSource } from './prims';
 
@@ -26,7 +28,7 @@ const WORK_FLOATS = 32 * 32 * 48 + 10 * 512 * 512 + 8 * 512 * 512 * 4 / 3 + 64;
 const JOB_BYTES = 256;
 
 export interface HiiScene { regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
-interface Region { c: HiiCluster; cloud: BirthCloud; stars: number; core: number; kept: number; system: number; rMax: number; radius: number; pc: number; slot: Slot | null }
+interface Region { c: HiiCluster; cloud: BirthCloud; stars: number; core: number; kept: number; system: number; rMax: number; radius: number; pc: number; slot: Slot | null; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number }
 interface Slot { x: number; y: number; n: number; region: Region | null }
 
 const rMaxOf = (c: HiiCluster) => Math.max(8 * c.sigmaPc, 2.5 * c.cloudPc, 30);
@@ -37,9 +39,10 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
   const line = HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0);
   galaxies.forEach(({ ctx, kept }, system) => {
     if (!ctx.hii || !ctx.gas) return;
-    const pc = 1000 * ctx.gas.kpcPerUnit, dust = sceneDust(ctx), mean = discMean(ctx, ctx.gas);
+    const pc = 1000 * ctx.gas.kpcPerUnit, dust = sceneDust(ctx), turn = sceneShear(ctx), mean = discMean(ctx, ctx.gas);
     for (const c of ctx.hii.clusters) if (regions.length < VT_HII_MAX)
-      regions.push({ c, cloud: birthCloud(c, pc, (p, w) => dustField(dust, null, p, w), mean, kept), stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, kept, system, rMax: rMaxOf(c), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null });
+      regions.push({ c, cloud: birthCloud(c, pc, (p, w) => dustField(dust, null, p, w, turn), mean, kept), stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, kept, system, rMax: rMaxOf(c), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null,
+        gas: () => birthGas(c, pc, (p, w) => dustField(dust, null, p, w, turn), mean, kept).density, seed: ctx.params.seed >>> 0 });
   });
   const rows = new Float32Array(4 * VT_HII_ROWS * regions.length);
   regions.forEach((r, i) => {
@@ -50,13 +53,18 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     rows.set([0, 0, 0, r.core, ...b.at, b.sigma, b.peak * tau, tau, line, r.stars, ...b.giantAt, r.c.cloudPc], o + 4);
     // From afar one column through the field holds the complex's whole gas.
     rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, 0, 0, reach], o + 20);
+    rows.set([0, 1, 1], o + 24);
     prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, e, r.system],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
   });
   return { regions, prims, rows, firstRow };
 }
 
-const ENTRIES = ['hb_sample', 'hb_mean', 'hb_march', 'hb_fill', 'hb_shape', 'hb_mip', 'hb_store'] as const;
+const ENTRIES = ['hb_sample', 'hb_mean', 'hb_march', 'hb_fill', 'hb_shape', 'hb_mip', 'hb_store', 'cb_pair', 'cb_smooth', 'cb_mip', 'cb_store'] as const;
+/** Rows of vt_tables from the first region on: every region, then a block of crafted gas per atlas cell. */
+export const HII_TABLE_ROWS = VT_HII_ROWS * VT_HII_MAX + CRAFT_BLOCK * SIZES.reduce((a, s) => a + (s.n >= CRAFT_MIN_MAP ? s.count : 0), 0);
+/** Regions whose crafted gas is worked out per frame: up to about 60 ms each, once. */
+const CRAFT_A_FRAME = 1;
 
 /** The field's own Alfven Mach number (turbulence.ts, 1.33 at 1.5) sets how far eddies are drawn out. */
 const STIR_STRETCH = 1.33;
@@ -87,7 +95,7 @@ export class VtHii {
   built = 0;
 
   constructor(private device: GPUDevice, group: GPUBindGroupLayout) {
-    this.atlas = device.createTexture({ label: 'hii front maps', size: [ATLAS.width, ATLAS.height, 2], format: 'rgba16float',
+    this.atlas = device.createTexture({ label: 'hii front maps', size: [ATLAS.width, ATLAS.height, 3], format: 'rgba16float',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.stir = device.createTexture({ label: 'hii stirring', size: [STIR_TEXELS, STIR_TEXELS, STIR_TEXELS], dimension: '3d', format: 'rgba16float',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
@@ -147,7 +155,9 @@ export class VtHii {
     const lost: Region[] = [];
     for (const s of this.slots) if (s.region && want.get(s.region) !== s.n) { lost.push(s.region); s.region.slot = null; s.region = null; }
     const jobs: Region[] = [];
+    let crafted = 0;
     for (const [r, n] of want) if (!r.slot) {
+      if (r.craft === undefined && n >= CRAFT_MIN_MAP) { if (crafted++ >= CRAFT_A_FRAME) continue; r.craft = this.craftOf(r); }
       const s = this.slots.find(x => x.n === n && !x.region)!;
       s.region = r; r.slot = s; jobs.push(r);
     }
@@ -158,6 +168,11 @@ export class VtHii {
     this.built += jobs.length;
     return jobs.length;
   }
+
+  private craftOf(r: Region) {
+    return craftRegion({ q: r.c.q, ageMyr: Math.max(r.c.ageMyr, 0.02), rMax: r.rMax, dustToGas: 10 ** r.c.logZ, seed: r.seed, key: r.c.key, massMsun: r.c.massMsun }, r.gas(), this.tile);
+  }
+  private readonly tile = (() => { const t = stirTile(STIR_STRETCH); return (u: readonly number[]) => readTile(t, u.map(x => x + 0.5 / STIR_N)); })();
 
   private build(enc: GPUCommandEncoder, group: GPUBindGroup, tables: GPUBuffer, r: Region, job: number, row: number) {
     const { c, cloud, pc } = r, s = r.slot!, n = s.n, Q = this.device.queue;
@@ -171,9 +186,13 @@ export class VtHii {
       U.set([l, n, r.system, width], o + 15);
       F.set([cloud.giantPeak * tau, ...cloud.giantAt, c.cloudPc, cloud.wide], o + 19);
     }
+    // Crafted gas goes to the block of this atlas cell; the pair of distances is built after the map (crafted-build.wgsl).
+    const craft = n >= CRAFT_MIN_MAP ? r.craft ?? null : null, at = craft ? this.scene!.firstRow + VT_HII_ROWS * VT_HII_MAX + CRAFT_BLOCK * this.slots.indexOf(s) : 0;
+    if (craft) { for (let l = 0; l < levels; l++) F[l * JOB_BYTES / 4 + 25] = at; Q.writeBuffer(tables, 16 * at, craft.rows); }
+    Q.writeBuffer(tables, row + 96, Float32Array.of(at, craft?.walls ?? 1, craft?.light ?? 1, 0));
     Q.writeBuffer(this.jobs, job * block.byteLength, block);
     Q.writeBuffer(tables, row + 16, Float32Array.of(s.x, s.y, n, r.core));
-    const p = enc.beginComputePass({ label: 'hii front map' });
+    let p = enc.beginComputePass({ label: 'hii front map' });
     p.setBindGroup(1, group);
     const run = (name: (typeof ENTRIES)[number], x: number, y: number, level = 0) => {
       p.setPipeline(this.pipes[name]);
@@ -188,6 +207,15 @@ export class VtHii {
     const size = [n + n / 2 + 4, n + 6];
     for (const z of [0, 1]) enc.copyBufferToTexture({ buffer: this.cells, offset: 8 * width * (n + 8) * z, bytesPerRow: 8 * width },
       { texture: this.atlas, origin: [s.x, s.y, z] }, [size[0]!, size[1]!, 1]);
+    if (craft) {
+      p = enc.beginComputePass({ label: 'hii crafted gas' });
+      p.setBindGroup(1, group);
+      run('cb_pair', n / 8, n / 8); run('cb_smooth', n / 8, n / 8);
+      for (let l = 1; l < levels; l++) run('cb_mip', Math.ceil((n >> l) / 8), Math.ceil((n >> l) / 8), l);
+      for (let l = 0; l < levels; l++) { const g = Math.ceil(((n >> l) + 2) / 8); run('cb_store', g, g, l); }
+      p.end();
+      enc.copyBufferToTexture({ buffer: this.cells, bytesPerRow: 8 * width }, { texture: this.atlas, origin: [s.x, s.y, 2] }, [size[0]!, size[1]!, 1]);
+    }
     enc.copyBufferToBuffer(this.state, 0, tables, row, 16);
   }
 

@@ -11,10 +11,12 @@
 //   5  giant cloud peak (V optical depth per pc, before the field), radius (pc) where it ends and, for the view
 //      from afar, V optical depth through its middle, before the field (all 0 but for one region of each complex),
 //      radius (pc) the region stays within
+//   6  crafted gas (crafted-march.wgsl): first row of its block (0: none), share of the swept gas left in the walls,
+//      share of the region's light left for the map
 // Frame rows 8..11: band light of the three line groups and of the young stars, per 1e6 Lsun r.
 @group(1) @binding(24) var t_hii: texture_2d_array<f32>;
 
-const HII_ROWS: u32 = 6u;
+const HII_ROWS: u32 = 7u;
 const HII_COLOUR: u32 = 8u;
 const HII_MAX: u32 = 12u;
 // alphaB x (cm per pc)^3 / 1e49.
@@ -228,6 +230,7 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
         if (at >= HII_MAX) { continue; }
       } else { hii_n += 1u; }
       hii_at[at] = HiiActive(row, hii_own(row), hii_lit(row), pc, t0, t1, sqrt(a), oc, d, show, false, HiiKnot(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
+      crf_begin(at, row, oc, d, px, t0 * sqrt(a), t1 * sqrt(a));
     }
   }
   return hii_n;
@@ -251,7 +254,7 @@ fn hii_limit(ray: VtRay, t: f32) -> f32 {
     let gap = select(0.0, abs((*h).knot.front - (*h).knot.r), (*h).held);
     let px = (ray.fp0 + ray.fp_rate * max(t, 0.0)) * per;
     // The gap is the one toward the star; a lobe beside the ray can be nearer, so no step passes a twentieth of the region.
-    let near = min(max(max(2.0 * px, 1.4 * tex), 0.3 * gap), 0.05 * (*h).lit);
+    let near = min(min(max(max(2.0 * px, 1.4 * tex), 0.3 * gap), 0.05 * (*h).lit), crf_limit(i, p, px));
     // Each ray has its own pace: steps in step with the next ray's would print contour lines on a grazed wall.
     best = min(best, wait + near * (0.7 + 0.6 * ray.jitter) / (*h).scale);
     // Finer detail than this is smaller than a step, and than the depth clumps shift the front by: it would be grain.
@@ -316,13 +319,23 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let V = max(hii_volume(K, w), 1e-5);
     let cut = exp(-clamp(k * D, -60.0, 60.0));
     // Emission per volume that uses this direction's photons, 1e49/s per pc^3.
-    let J = 0.5 * (A.used + B.used) * g.y / (12.566371 * (R * R * R * V + 2.0 * a * a * R * hii_depth(K, w)));
+    let craft = vt_tables[row + 6u];
+    let J = 0.5 * (A.used + B.used) * g.y * craft.z / (12.566371 * (R * R * R * V + 2.0 * a * a * R * hii_depth(K, w)));
     // The hot wind's surface is folded by the eddies it mixes with (Lancaster+2021 [R]; rms 0.3 of its radius [A]),
     // and by clumps no deeper than they are wide: a deeper fold would leave the clumps as loose lit dots in the hollow.
     let fold = 0.3 * w * R;
     let glow0 = hii_edge_mean(d0, d1, k, a) - cut * hii_edge_mean(d0 - D - fold * A.eddy, d1 - D - fold * B.eddy, k, a);
     let per_world = (*h).scale / length(ray.d);
-    let glow = window * max(glow0, 0.0) * J * vt_ion_clumps(vt_phi, vt_phi_fp * (*h).pc);
+    let cr = crf_step(i, row, (*h).oc + t0 * (*h).dl, p1, star, foot, R, K, w, V, 0.5 * (A.used + B.used), g.y * craft.z);
+    let glow = cr.glow * window * max(glow0, 0.0) * J * vt_ion_clumps(vt_phi, vt_phi_fp * (*h).pc);
+    if (cr.skin > 0.0) {
+      let L = hii_layers(cr.left);
+      o.add += (l_nebula(0u) * L.x + l_nebula(1u) * L.y + l_nebula(2u) * L.z) * ((*h).show * window * lum.z * cr.skin * ds * per_world * per_world);
+    }
+    let small = crf_bodies(i, t1 * (*h).scale);
+    if (small.x + small.y > 0.0) {
+      o.add += (l_nebula(0u) * 0.3 * small.x + l_nebula(1u) * (small.x + small.y) + l_nebula(2u) * 2.0 * small.y) * ((*h).show * lum.z * per_world * per_world);
+    }
     if (glow > 0.0) {
       // Of all the star's photons in this direction. Where many leak, none of the gas is near the edge of ionisation
       // and the low-ion lines stay faint.
@@ -338,7 +351,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     // Swept wall: falls as e^(d / W) outside the front and holds swept R^2 per solid angle.
     let W = max(0.5 * (A.wall + B.wall), a);
     let e = W / R;
-    let nw = 0.5 * (A.closed + B.closed) * 0.5 * (A.swept + B.swept) / (W * (1.0 + 2.0 * e + 2.0 * e * e));
+    let nw = craft.y * 0.5 * (A.closed + B.closed) * 0.5 * (A.swept + B.swept) / (W * (1.0 + 2.0 * e + 2.0 * e * e));
     let x0 = exp(min(d0, 0.0) / W);
     let x1 = exp(min(d1, 0.0) / W);
     var wall = 0.0;
@@ -346,15 +359,16 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     else { wall = (W * (x1 - x0)) / dd; }
     wall *= window * nw * lum.y;
     // Ionised gas keeps its grains, at its own density.
-    let ion = sqrt(glow / HII_RECOMB) * lum.y;
-    dense += part * (wall + ion);
+    let ion = sqrt((glow + window * cr.skin) / HII_RECOMB) * lum.y;
+    // A piece keeps its gas where no light reaches it.
+    dense += part * (wall + ion + cr.gas * lum.y * (1.0 - inside * (1.0 - cr.shade))) + (*h).show * small.z;
     open *= 1.0 - (*h).show * inside;
     // Starlight here, dimmed by the wall it has come through.
     let rm = max(0.5 * (A.r + B.r), 0.02 * R);
     // Gas past the front is taken as dense all the way as it is here.
-    let through = nw * lum.y * W * (1.0 - exp(min(dm, 0.0) / W)) + max(-dm, 0.0) * (here / per_world * (1.0 - inside) + clouds / max(ds, 1e-20));
+    let through = nw * lum.y * W * (1.0 - exp(min(dm, 0.0) / W)) + max(-dm, 0.0) * (here / per_world * (1.0 - inside) + clouds / max(ds, 1e-20)) + cr.over * lum.y;
     let mu = dot(star / max(rs, 1e-6), -normalize((*h).dl));
-    flux += l_mul(l_phase(mu), l_attn(k3, through, 60.0)) * ((*h).show * window * lum.w * per_world * per_world / (12.566371 * rm * rm));
+    flux += l_mul(l_phase(mu), l_attn(k3, through, 60.0)) * (cr.star * (*h).show * window * lum.w * per_world * per_world / (12.566371 * rm * rm));
   }
   o.keep *= open;
   o.dust = clouds * open + dense;

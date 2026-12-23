@@ -9,7 +9,8 @@
  */
 import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { vtDustField } from '../../volume/fill-tables';
-import { dustField, type DustFieldParams } from '../dust/field';
+import { sceneShear } from '../dust/scene-shear';
+import { dustField, type DustFieldParams, type ShearFn } from '../dust/field';
 import type { AnalyticDiscGas } from './gas-field';
 import { random } from './clouds';
 import { verticalAt } from './vertical';
@@ -23,7 +24,7 @@ const LEVELS: Level[] = [{ n: 48, scatter: 120, width: 16 }, { n: 24, scatter: 1
 export function sceneDust(ctx: GalaxyStructureContext): DustFieldParams {
   const f = vtDustField(ctx, ctx.params, true);
   return { topPeriod: f[0]!, ratio: f[1]!, shear: f[2]!, vertical: f[3]!, strength: f[4]!, core: f[5]!, regime: f[6]!,
-    phase: [f[8]!, f[9]!, f[10]!] } as unknown as DustFieldParams;
+    phase: [f[8]!, f[9]!, f[10]!], turn: sceneShear(ctx) } as unknown as DustFieldParams;
 }
 
 /** Draw a dense place near `from`. The candidates already follow the mean gas; the field's own mean is one. */
@@ -37,7 +38,7 @@ export function clump(dust: DustFieldParams, seed: number, id: number, from: V3,
       const t = 2 * Math.PI * u(1);
       const h = Math.sqrt(-2 * Math.log(Math.max(1e-9, u(2)))) * Math.cos(2 * Math.PI * u(3)) * height * pc;
       const c: V3 = [o[0] + g * Math.cos(t), o[1] + g * Math.sin(t), o[2] + h];
-      const w = dustField(dust, null, c, width * pc) ** 1.5;
+      const w = dustField(dust, null, c, width * pc, (dust as { turn?: ShearFn }).turn) ** 1.5;
       sum += w;
       if (u(4) * sum < w) p = c;
     }
