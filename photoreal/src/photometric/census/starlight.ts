@@ -44,6 +44,17 @@ const CUM = new Float64Array(NZ * NA * NB);
   }
 }
 
+/** Metals of the star table, log over solar. */
+export const METALS: readonly number[] = logZ, NM = NZ;
+const AGES = logAge.map(x => 10 ** x);
+/** Light today of a steady 1 Msun/yr begun `yr` ago, at every metal content: NM rows of NB bands. */
+export function lightSince(yr: number, out: Float64Array) {
+  let a = 0;
+  while (a < NA - 2 && AGES[a + 1]! < yr) a++;
+  const young = yr < AGES[0]!, f = young ? 0 : Math.min(1, (yr - AGES[a]!) / (AGES[a + 1]! - AGES[a]!)), u = young ? Math.max(0, yr) / AGES[0]! : 1 - f;
+  for (let z = 0, o = 0; z < NZ; z++) for (let b = 0, p = (z * NA + a) * NB; b < NB; b++, p++, o++) out[o] = u * CUM[p]! + f * CUM[p + NB]!;
+}
+
 const lo = new Float64Array(NB), hi = new Float64Array(NB);
 function cumulative(yr: number, zi: number, zf: number, out: Float64Array) {
   if (yr <= 0) { out.fill(0); return; }

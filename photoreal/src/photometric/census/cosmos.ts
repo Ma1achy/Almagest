@@ -7,9 +7,9 @@ export const BARYONS = ob / om;
 const TAIL = 2 / (3 * Math.sqrt(ol)) * HUBBLE_GYR, RATIO = Math.sqrt(ol / om);
 export const RHO = 2.77536627e11 * h * h * om;
 
-export const expansion = (z: number) => Math.sqrt(om * (1 + z) ** 3 + ol);
+export const expansion = (z: number) => Math.sqrt(om * (1 + z) * (1 + z) * (1 + z) + ol);
 export const ageAt = (z: number) => TAIL * Math.asinh(RATIO * (1 + z) ** -1.5);
-export const redshiftAt = (t: number) => (Math.sinh(t / TAIL) / RATIO) ** (-2 / 3) - 1;
+export const redshiftAt = (t: number) => { const s = Math.sinh(t / TAIL) / RATIO; return 1 / Math.cbrt(s * s) - 1; };
 export const AGE_NOW = ageAt(0);
 
 /** Comoving distance, Mpc (Simpson in ln(1+z), 1e-6). */
@@ -24,7 +24,7 @@ export function comoving(z: number) {
 }
 
 /** Radius holding 200 times the critical density, proper kpc. */
-export const r200 = (m: number, z: number) => Math.cbrt(3 * m / (800 * Math.PI * 277.536627 * h * h * expansion(z) ** 2));
+export const r200 = (m: number, z: number) => Math.cbrt(3 * m / (800 * Math.PI * 277.536627 * h * h * (om * (1 + z) * (1 + z) * (1 + z) + ol)));
 export const v200 = (m: number, z: number) => Math.sqrt(4.30091e-6 * m / r200(m, z));
 
 // Growth factor, Carroll, Press & Turner (1992), 1 % or better.
