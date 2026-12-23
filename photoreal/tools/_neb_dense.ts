@@ -4,7 +4,7 @@ import { ALPHA_B, PC_CM, shellVolume } from '../src/photometric/physics/nebular/
 const s = scene() as any, n = Number(process.env.N ?? 32), list = unpicked(s, Number(process.env.COUNT ?? 24));
 const q = (a: [number, number][], p: number) => { a.sort((x, y) => x[0] - y[0]); const t = a.reduce((k, x) => k + x[1], 0); let c = 0; for (const x of a) { c += x[1]; if (c >= p * t) return x[0]; } return a[a.length - 1]![0]; };
 for (const c of list) {
-  const own = (c as any).clump; if (own) console.log(' clump', own.mass.toFixed(0), 'Msun R', own.radius.toFixed(2), 'column', own.column.toFixed(0), 'reach', own.reach.toFixed(1), 'from', own.from.toFixed(1), 'A', own.pull.toFixed(1));
+  const own = (c as any).clump; if (own) console.log(' clump', own.mass.toFixed(0), 'Msun R', own.radius.toFixed(2), 'column', own.column.toFixed(0), 'reach', own.reach.toFixed(1), 'from', own.from.toFixed(1), 'middle', (Math.hypot(...own.at.map((x: number, a: number) => x - c.centre[a]!)) * s.pc).toFixed(2), 'pc off', 'A', own.pull.toFixed(1));
   const g = region(s, c, false, n), m = g.map, d: [number, number][] = [];
   for (let t = 0; t < n * n; t++) { const J = m.absorbed[t]! * m.qH / (4 * Math.PI * (m.R[t]! * PC_CM) ** 3 * Math.max(shellVolume(m.K[t]!, m.w[t]!), 1e-5)); d.push([Math.sqrt(J / ALPHA_B), m.solid[t]! * m.absorbed[t]!]); }
   const R = Array.from(m.R).map((r, t) => [r, m.solid[t]!] as [number, number]);

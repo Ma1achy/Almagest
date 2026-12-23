@@ -33,6 +33,8 @@ export interface Gather {
   at: V3; pull: number; reach: number;
   /** The cloud: mass (Msun), radius (pc), column (Msun/pc^2); radius its gas came from (pc). */
   mass: number; radius: number; column: number; from: number;
+  /** Middle of the gas it was made from (scene units). */
+  middle?: V3;
   /** Farthest another cloud may move a point before it meets this one, pc. */
   pad?: number;
 }
@@ -77,15 +79,19 @@ export function gather(at: V3, mass: number, column: number, pcPerUnit: number, 
   // Radius that holds the cloud's mass now: shells outward, evenly spread points on each.
   const far = 6 * radius;
   let sum = 0, from = far;
+  const first = [0, 0, 0];
   for (let k = 0; k < K; k++) {
     const r0 = far * k / K, r1 = far * (k + 1) / K, r = (r0 + r1) / 2;
     let m = 0;
+    const shell = [0, 0, 0];
     for (let i = 0; i < N; i++) {
       const z = 1 - (2 * i + 1) / N, a = 2.39996323 * i + k, s = Math.sqrt(1 - z * z) * r * u;
-      m += n([at[0] + s * Math.cos(a), at[1] + s * Math.sin(a), at[2] + z * r * u], far / K * u);
+      const d = [s * Math.cos(a), s * Math.sin(a), z * r * u], here = n([at[0] + d[0]!, at[1] + d[1]!, at[2] + d[2]!], far / K * u);
+      m += here; d.forEach((x, k2) => { shell[k2]! += here * x; });
     }
-    const add = m / N * 4 / 3 * Math.PI * (r1 ** 3 - r0 ** 3) * MSUN_PC3_PER_H;
-    if (sum + add >= mass) { from = Math.cbrt(r0 ** 3 + (mass - sum) / add * (r1 ** 3 - r0 ** 3)); break; }
+    const add = m / N * 4 / 3 * Math.PI * (r1 ** 3 - r0 ** 3) * MSUN_PC3_PER_H, last = sum + add >= mass, part = last ? (mass - sum) / add : 1;
+    if (m > 0) for (let a = 0; a < 3; a++) first[a]! += part * add * shell[a]! / m;
+    if (last) { from = Math.cbrt(r0 ** 3 + part * (r1 ** 3 - r0 ** 3)); sum = mass; break; }
     sum += add;
   }
   if (!(from > radius) || mass <= 0) return { at, pull: 0, reach: 0, mass, radius, column, from };
@@ -95,5 +101,5 @@ export function gather(at: V3, mass: number, column: number, pcPerUnit: number, 
     pull = (from ** 3 - radius ** 3) / (radius * (1 - (radius / reach) ** 2)) ** 2;
     reach += 0.6 * (Math.max(1.6 * radius, 0.2722 * pull / (1 - left)) - reach);
   }
-  return { at, pull, reach, mass, radius, column, from };
+  return { at, pull, reach, mass, radius, column, from, middle: at.map((x, a) => x + first[a]! / sum) as [number, number, number] };
 }

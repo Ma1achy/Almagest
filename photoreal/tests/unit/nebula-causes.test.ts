@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boundColumn, clumpColumn, gather, gathered, gatherPoint } from '../../src/photometric/physics/gas/gather';
+import { boundColumn, clumpColumn, drawnGas, gather, gathered, gatherPoint } from '../../src/photometric/physics/gas/gather';
 import { buildFrontMap, clusterQ, C_II, lightAt, MYR_S, octDecode, PAST_LIGHT, type FrontPast, type GasDensity } from '../../src/photometric/physics/nebular/front';
 import { ALPHA_B, PC_CM } from '../../src/photometric/physics/gas/ionisation';
 import { regionPast, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
@@ -34,6 +34,24 @@ describe('clumps', () => {
     expect(clumpColumn(2630)).toBeCloseTo(2630 / Math.PI, 6); expect(clumpColumn(26300)).toBeLessThan(clumpColumn(2630));
     const g = gather([0, 0, 0], 3000, clumpColumn(3000), 1, () => 100, undefined, 8, 24);
     expect(gathered(g, g.radius).from ** 3 * 100 * 4 / 3 * Math.PI * 0.03463 / 3000).toBeCloseTo(1, 1);
+    // Even gas: its middle is the birthplace; thicker on one side: toward it.
+    expect(Math.hypot(...g.middle!)).toBeLessThan(0.05 * g.from);
+    expect(gather([0, 0, 0], 3000, clumpColumn(3000), 1, p => p[0] > 0 ? 200 : 50, undefined, 8, 24).middle![0]).toBeGreaterThan(0.1);
+  });
+  it('take no gas from and add none to the cloud they lie in', () => {
+    // The gas now at y came from x(y): it keeps its mass if the density factor is the map's own Jacobian, and nothing crosses the edge.
+    const cloud = gather([0, 0, 0], 1e5, boundColumn(2e4), 1, even), from = (p: readonly number[]) => drawnGas([cloud], p as [number, number, number], 1);
+    const clump = gather([5, 3, -4], 4000, clumpColumn(4000), 1, p => even() * from(p).dense, undefined, 8, 24), both = [clump, cloud];
+    expect(clump.pull).toBeGreaterThan(0);
+    const x = (p: number[]) => drawnGas(both, p as [number, number, number], 1).from;
+    for (let i = 0; i < 200; i++) {
+      const s = (k: number) => 2 * ((Math.sin(12.9898 * (3 * i + k)) * 43758.5453) % 1), p = [5 + 6 * s(0), 3 + 6 * s(1), -4 + 6 * s(2)], e = 1e-4;
+      const J = [0, 1, 2].map(k => { const a = [...p], b = [...p]; a[k]! += e; b[k]! -= e; const u = x(a), v = x(b); return u.map((q, j) => (q - v[j]!) / (2 * e)); });
+      const det = J[0]![0]! * (J[1]![1]! * J[2]![2]! - J[1]![2]! * J[2]![1]!) - J[0]![1]! * (J[1]![0]! * J[2]![2]! - J[1]![2]! * J[2]![0]!) + J[0]![2]! * (J[1]![0]! * J[2]![1]! - J[1]![1]! * J[2]![0]!);
+      expect(drawnGas(both, p as [number, number, number], 1).dense / det).toBeCloseTo(1, 4);
+    }
+    const edge = [cloud.reach * 1.0001, 0, 0];
+    expect(x(edge)).toEqual(edge);
   });
 });
 describe('eddies', () => {

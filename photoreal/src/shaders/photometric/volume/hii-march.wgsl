@@ -22,7 +22,8 @@
 //      that of ionised gas (0: the same push everywhere), and how far they go by its age (pc at 1 pc)
 //   11 [S II] over the reference region's over its mean share, mean share of the [N II] zone, ionised density (cm^-3) that rows 7
 //      and 11 stand for, density of clumps too fine to see over the march's own
-//   12 the clump its cluster formed from (gather.wgsl): A, L, how far another cloud can move a point before it (pc); 0: none
+//   12 the clump its cluster formed from (gather.wgsl): middle from the star, A (pc)
+//   13 its L (0: none), how far another cloud can move a point before it (pc)
 // Frame rows 8..11: band light of the three line groups and of the young stars, per 1e6 Lsun r.
 struct HiiActive { row: u32, own: f32, lit: f32, pc: f32, t0: f32, t1: f32, scale: f32, oc: vec3f, dl: vec3f, show: f32, held: bool, knot: HiiKnot }
 struct HiiLight { add: Light, dust: f32, keep: f32, sca: Light }

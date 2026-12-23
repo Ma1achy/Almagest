@@ -34,10 +34,11 @@ const COMPLEX_SIGMA = 60 / Math.sqrt(3);
  */
 const BIRTH_N = 550, BIRTH_SIGMA = 0.85;
 /**
- * Share of a cluster's own clump that became stars: 0.1-0.3 for embedded clusters (Lada & Lada 2003 [M, recalled]).
- * The far lower share of a whole giant cloud belongs to the field's gas around it, not to this clump.
+ * Share of a cluster's own clump that became stars: 0.15, from the masses and radii of clumps beside those of clusters
+ * (Urquhart+2014, section 5.2 [M]; the clump's is its gas). The far lower share of a whole giant cloud belongs to the
+ * field's gas around it, not to this clump.
  */
-const CLUMP_EFFICIENCY = 0.2;
+const CLUMP_EFFICIENCY = 0.15;
 /**
  * The giant cloud a complex formed in, shared by its clusters: mean density 100 H per cm^3 (a 40 pc cloud of 100 Msun/pc^2
  * [D]) and 0.05 of its mass in stars (Milky Way star-forming clouds 0.02-0.08, Murray 2011 [M, recalled]).
@@ -288,6 +289,12 @@ const strongest = (g: Gather[]) => {
   const least = g.map(x => x.pull).sort((a, b) => b - a)[MOST_CLOUDS - 1]!;
   return g.filter(x => x.pull >= least).slice(0, MOST_CLOUDS);
 };
+/**
+ * What is left of a cluster's own clump: its light and wind clear it, all there to 1 Myr, half at 3, none at 5. Clusters stay
+ * embedded 2.4 Myr in M33 (Corbelli+2017, section 7 [M]), at most 3 in the Milky Way, and stand clear at about 5 (Morales+2013
+ * and Leisawitz+1989, both in Ascenso 2018 [R]). What the front itself has eaten by then is the front map's.
+ */
+const clumpThere = (ageMyr: number) => 1 - smooth(1, 5, ageMyr);
 /** Clouds gather while their stars assemble and are gone when the last regions are [A: the end over 9 to 12 Myr]. */
 const cloudThere = (ageMyr: number) => smooth(0, T_ASSEMBLE, ageMyr) * (1 - smooth(9, 12, ageMyr));
 /**
@@ -340,9 +347,11 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
       + bright.reduce((s, c) => s + (2 * Math.PI) ** 1.5 * c.nPeak * c.sigmaPc ** 3, 0);
     if (cloud) for (const r of bright) {
       // The cluster's own share of the region's stars; its gas comes from the cloud as it stands round it.
+      if (clumpThere(r.ageMyr) <= 0) continue;
       const mass = (r.massMsun - r.others.reduce((a, o) => a + o.massMsun, 0)) / CLUMP_EFFICIENCY;
-      r.clump = gather(r.centre, mass, clumpColumn(mass), pcs, (p, width) => { const o = drawnGas([cloud], p as V3, pcs); return o.dense * layers.mean(o.from) * field(o.from, width, o.drawn); }, undefined, 8, 24);
-      r.clump.pull *= cloudThere(r.ageMyr);
+      const g = gather(r.centre, mass, clumpColumn(mass), pcs, (p, width) => { const o = drawnGas([cloud], p as V3, pcs); return o.dense * layers.mean(o.from) * field(o.from, width, o.drawn); }, undefined, 8, 24);
+      // Its middle is that of the gas it was made from; cluster and gas came together alike.
+      if (g.pull > 0) r.clump = { ...g, at: g.middle!.map((x, a) => r.centre[a]! + (x - r.centre[a]!) * g.radius / g.from) as V3, pull: g.pull * clumpThere(r.ageMyr) };
     }
     for (const r of bright) r.around = d.luminosity1e6LsunR * r.massMsun / d.birthMsun;
     for (const r of regions) if (r.q >= HII_MIN_Q) { clusters.push(r); leaked += leakedPhotons(r); } else smooth(r);

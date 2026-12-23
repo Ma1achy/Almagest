@@ -71,7 +71,8 @@ fn gk_begin(s: VtSpan, ray: VtRay) {
     let row = u32(q.params.x);
     // The clump its cluster formed from, then its complex's cloud: a clump lies inside a cloud, so every clump goes first.
     let clump = vt_tables[row + 12u];
-    if (clump.y > 0.0) { gk_meet(q.centre, clump.xyz / q.params.y, row, ol, dl, s.t0, s.t1); }
+    let far = vt_tables[row + 13u];
+    if (far.x > 0.0) { gk_meet(q.centre + clump.xyz / q.params.y, vec3f(clump.w, far.xy) / q.params.y, row, ol, dl, s.t0, s.t1); }
     let more = vt_tables[row + 5u];
     if (more.x > 0.0 || more.y <= 0.0) { continue; }
     let at = vt_tables[row + 4u];

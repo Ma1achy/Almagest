@@ -57,7 +57,7 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
   const rows = new Float32Array(4 * VT_HII_ROWS * regions.length), out = lightReach(regions), halo = haloLight(regions);
   regions.forEach((r, i) => {
     const o = 4 * VT_HII_ROWS * i, q49 = r.c.q / 1e49, reach = 1.2 * r.rMax, c = r.c.centre;
-    const g = r.c.gather, own = r.c.clump, near = Math.max(reach, own ? own.reach + own.pad! : 0), e = (r.c.cloudGas || g ? Math.max(near, Math.hypot(...r.cloud.giantAt) + r.cloud.wide + (g?.pad ?? 0)) : near) / r.pc;
+    const g = r.c.gather, own = r.c.clump, near = Math.max(reach, own ? Math.hypot(...own.at.map((x, a) => (x - c[a]!) * r.pc)) + own.reach + own.pad! : 0), e = (r.c.cloudGas || g ? Math.max(near, Math.hypot(...r.cloud.giantAt) + r.cloud.wide + (g?.pad ?? 0)) : near) / r.pc;
     rows.set([r.radius, 0.7 * q49, 0.75, 0.85 * r.rMax], o);
     const b = r.cloud, tau = TAU_PER_H * 10 ** r.c.logZ;
     rows.set([0, 0, 0, r.core, ...b.at, b.sigma, b.peak * tau, tau, line, r.stars, ...b.giantAt, g ? g.pull : r.c.cloudPc], o + 4);
@@ -65,8 +65,8 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, g && g.pull > 0 ? g.reach : 0, g?.pad ?? 0, reach], o + 20);
     rows.set([0, 1, 1, r.stars + (r.c.around ?? 0), ...mixRow(r.c), ...c, out[i]!, r.pc, r.system, halo[i]!, WALL_TAU * r.radius * tau], o + 24);
     rows.set(rimRow(r.c), o + 44);
-    // Its cluster's clump: A, L, and how far another can move a point before it (pc).
-    if (own && own.pull > 0) rows.set([own.pull, own.reach, own.pad!], o + 48);
+    // Its cluster's clump: middle from the cluster, A; L, and how far another can move a point before it (pc).
+    if (own && own.pull > 0) rows.set([...own.at.map((x, a) => (x - c[a]!) * r.pc), own.pull, own.reach, own.pad!], o + 48);
     if (r.live) rows.set([r.c.eddy / (C_II / 1e5), r.c.eddy * KMS_MYR * Math.max(r.c.ageMyr, 0.02)], o + 42);
     prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, e, r.plane],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
