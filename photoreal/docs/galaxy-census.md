@@ -139,7 +139,20 @@ Every galaxy had the same stars. Young ones got a tenth of their light. After it
 
 **Cost on the graphics card.** The star map takes two more arm sums and one two-octave noise per texel, once per galaxy. The march reads the same texture (four channels instead of two, same format and memory) and adds one height function a sample. No new pass, buffer or binding.
 
-LIVE_RESULTS
+**Result.** `live/before_after.png` on the images branch: eight kinds, 512 px, software WebGPU, one camera, the instrument left at its defaults (Ideal camera; its automatic exposure may move by 6% at most). "Before" is the first pass, with the old white balance.
+
+| Galaxy | Centre, red over blue on the screen | What the eye sees |
+|---|---|---|
+| spiral | 0.93 → 1.13 | grey disc → cream, bright knots along the arms |
+| barred spiral | 0.91 → 1.16 | grey → golden bar, knots on thin outer arms |
+| spiral, edge-on | 0.92 → 1.20 | grey → warm; **dust lane weaker** |
+| lenticular | 0.91 → 1.24 | blue-grey → golden |
+| elliptical | 0.95 → 1.23 | grey-white → cream, the core keeps its shape |
+| dwarf | 0.81 → 0.95 | a few dots → a patchy blue-white disc with ionised knots |
+| early, clumpy | 0.93 → 0.96 | dim grey haze → bright, lumpy, blue-white |
+| early, dusty | 1.08 → 1.08 | half blacked out → bright arms round a red heart |
+
+**Rounds** (`rounds/live_*`): clumps ran on into empty space (3); dots in dwarfs were blamed on noise and on clusters before the ionised regions were found (4, 5); that wrong diagnosis cost the spirals their knots (6), which were then put back. Drawing passes cost the same within the scatter of this machine. In the five kinds timed the same way, a view took between 1% less and 35% more time to settle, **30% more in the middle; why is not known**. Some of these runs shared the machine with tests. No real graphics card has run this.
 
 ## 10. Second pass: star formation by age, far galaxies, cost
 
@@ -207,7 +220,7 @@ LIVE_RESULTS
 **What still gives it away.**
 1. Painter: everything is slightly soft, as if seen through mist; real discs are grainier. Dusty early galaxies reach tan, not red. Tidal tails are two matching curls. A dark seam crosses some edge-on barred discs at the centre.
 2. Live: dust lanes are faint in ordinary spirals. The amount now follows the record, and the old lanes owed part of their strength to two and a half to five times too much dust. Edge-on, the lane is weaker than before.
-3. Live: early discs end in too neat a rim, and dusty ones show only their surface, white rather than red.
+3. Live: early discs end in too neat a rim and their light is close to white. Where dust is extremely thick (optical depth near 100) a dark patch with straight edges shows in the middle; it was there before, larger, and is a fault of the march, not of the record.
 4. Live: ionised regions in dwarfs are too alike in size and brightness, and whitish.
 5. Record: too few pairs early on; star-forming discs 0.2 to 0.4 redder in u−r than GAMA's; small galaxies at z = 0.25 hold 0.36 dex too much dust.
 
