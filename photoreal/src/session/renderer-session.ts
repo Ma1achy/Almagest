@@ -352,6 +352,9 @@ export class RendererSession {
       throw new RangeError('Invalid focal length');
     if (patch.apertureDiameterM !== undefined && !(Number.isFinite(patch.apertureDiameterM) && patch.apertureDiameterM>0))
       throw new RangeError('Invalid pupil diameter');
+    // A look and its bands belong together, whoever sets it.
+    if (!patch.bandIds && patch.look && patch.look !== this.obs.look) installLook(this.obs, patch.look);
+    else if (!patch.bandIds && 'look' in patch && !patch.look && this.obs.look) installIdeal(this.obs);
     Object.assign(this.obs, patch);
     if (patch.redshiftZ !== undefined || patch.distanceMpc !== undefined) {
       if (patch.redshiftZ === undefined) this.obs.redshiftZ = 0;
