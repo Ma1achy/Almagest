@@ -18,7 +18,7 @@ import type { RendererSession } from '../session/renderer-session';
 // channel and the illustrative narrow-band hydrogen overlay.
 export function installIdeal(o:ObsState) {
   Object.assign(o,{
-    cameraPreset:'ideal_space', surveyStretch:undefined, exposureProgram:'Auto', meteringMode:'matrix', tonemapMode:undefined, look:undefined, spikeMode:'clean',
+    cameraPreset:'ideal_space', surveyStretch:undefined, exposureProgram:'Auto', meteringMode:'matrix', tonemapMode:undefined, look:undefined, showAtRest:undefined, spikeMode:'clean',
     bandIds:[...hardware.human_eye],
     bandWavelengthsUm:[.62662,.533175,.470887], bandLabels:['625 nm','555 nm','475 nm'],
     halphaNarrowbandWeight:0, autoExposure:false, presentMode:1, displayGainMult:1,
@@ -30,7 +30,7 @@ export function installIdeal(o:ObsState) {
 // instead of red, green and blue filters.
 export function installLook(o:ObsState, look:LookId) {
   installIdeal(o);
-  Object.assign(o,{look, bandIds:[...LOOKS[look].hydrogen ? EYE_HA_BANDS : EYE_BANDS],
+  Object.assign(o,{look, showAtRest:LOOKS[look].atRest, bandIds:[...LOOKS[look].hydrogen ? EYE_HA_BANDS : EYE_BANDS],
     bandWavelengthsUm:EYE_WAVELENGTHS_UM, bandLabels:['Long cones','Middle cones','Short cones']});
 }
 
@@ -126,7 +126,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
     }
     add('Processing',recorded,'Colour',detector,'halphaNarrowbandWeight');
     add('Display','Colour','Encoded','display','presentMode','autoExposure',
-      'displayGainMult','tonemapMode','luptonQ','displayGamut','preferHdrDisplay');
+      'displayGainMult','showAtRest','tonemapMode','luptonQ','displayGamut','preferHdrDisplay');
   }
   return nodes;
 }
@@ -209,6 +209,7 @@ export function compile(g:Graph) {
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
     delete o.pressProcessing;
     delete o.look;
+    delete o.showAtRest;
     delete o.surveyReplay;
     delete o.gainEPerAdu;
     if ('film' in d) {

@@ -398,6 +398,7 @@ export class RendererSession {
     const obs = this.obs;
     delete obs.pressProcessing;
     delete obs.look;
+    delete obs.showAtRest;
     obs.surveyPreset = pid;
     delete obs.gainEPerAdu;
     delete obs.surveyReplay;
