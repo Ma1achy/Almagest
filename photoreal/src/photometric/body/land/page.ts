@@ -17,6 +17,8 @@ export const HALF = CELLS / 2 + 2, DIRECTIONS = 8;
 export interface Page {
   height: Float32Array; share: Uint8Array; state: Uint8Array; cover: Uint8Array; horizon: Int8Array;
   midM: number; lowM: number; highM: number;
+  /** Tangent of the steepest way between neighbouring nodes: with `highM` it says how far a ray may go. */
+  steepest: number;
   /** Rows of the planet's list; `rest` is the mean of the others, one weight for each of the list. */
   names: [number, number, number, number]; rest: Float32Array;
 }
@@ -26,9 +28,7 @@ const RINGS = 8, REACH_CELLS = 5;
 export function makePage(w: World, face: number, level: number, i: number, j: number): Page {
   const R = w.radiusM, texel = texelM(R, level), W = STORE + 2, x0 = i * CELLS - 2, y0 = j * CELLS - 2, s = sheet(w, face, level, x0, y0, W, W);
   const page: Page = { height: new Float32Array(STORE * STORE * 2), share: new Uint8Array(STORE * STORE * 4), state: new Uint8Array(STORE * STORE * 4), cover: new Uint8Array(STORE * STORE * 4),
-    horizon: horizons(w, face, level, i, j, s), midM: 0, lowM: Infinity, highM: -Infinity, names: [0, 1, 2, 3], rest: new Float32Array(DRY.length) };
-  for (let y = 1; y < W - 1; y++) for (let x = 1; x < W - 1; x++) { const h = s.h[y * W + x]!; page.lowM = Math.min(page.lowM, h); page.highM = Math.max(page.highM, h); }
-  page.midM = Math.fround((page.lowM + page.highM) / 2);
+    horizon: horizons(w, face, level, i, j, s), ...bounds(R, face, level, i, j, (x, y) => s.h[(y + 2) * W + x + 2]!), names: [0, 1, 2, 3], rest: new Float32Array(DRY.length) };
   const K = DRY.length, shares = new Float64Array(STORE * STORE * K), sum = new Float64Array(K), one: Matter = { share: new Float64Array(K), loose: 0, cover: [0, 0, 0, 0] };
   for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) {
     const o = (y + 1) * W + x + 1, k = y * STORE + x, d = direction(face, nodeAt(level, x0 + x + 1), nodeAt(level, y0 + y + 1));
@@ -45,6 +45,21 @@ export function makePage(w: World, face: number, level: number, i: number, j: nu
   for (const q of left) page.rest[q] = other > 0 ? sum[q]! / other : 1 / left.length;
   for (let k = 0; k < STORE * STORE; k++) page.names.forEach((q, c) => { page.share[4 * k + c] = Math.round(255 * shares[k * K + q]!); });
   return page;
+}
+
+/** What holds for a whole page of these heights (m, by the page's own nodes 0 to 64). */
+export function bounds(radiusM: number, face: number, level: number, i: number, j: number, h: (x: number, y: number) => number): Pick<Page, 'midM' | 'lowM' | 'highM' | 'steepest'> {
+  let lowM = Infinity, highM = -Infinity, steepest = 0;
+  const at = (x: number, y: number) => direction(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y));
+  for (let y = 0; y <= CELLS; y++) for (let x = 0; x <= CELLS; x++) {
+    const z = h(x, y), p = at(x, y);
+    lowM = Math.min(lowM, z); highM = Math.max(highM, z);
+    // A cell's plane can be steeper than either of its sides, by their two slopes together.
+    let sum = 0;
+    for (const [a, b] of [[x + 1, y], [x, y + 1]] as const) if (a <= CELLS && b <= CELLS) sum += (Math.abs(h(a, b) - z) / (len(add(at(a, b), scale(p, -1))) * radiusM)) ** 2;
+    steepest = Math.max(steepest, Math.sqrt(2 * sum));
+  }
+  return { midM: Math.fround((lowM + highM) / 2), lowM, highM, steepest };
 }
 
 /** Tangent of the slope at a node, over the two nodes on each side. */

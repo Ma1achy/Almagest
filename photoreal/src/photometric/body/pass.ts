@@ -1,18 +1,22 @@
 /** The star system's layer on the graphics card: what the galaxy's passes read of it (docs/planet-architecture.md 2.11, 3.3). */
 import traceWgsl from '../../shaders/photometric/body/trace.wgsl?raw';
+import landWgsl from '../../shaders/photometric/body/land.wgsl?raw';
 import lightWgsl from '../../shaders/photometric/body/light.wgsl?raw';
 import packedLightWgsl from '../../shaders/photometric/packed-light.wgsl?raw';
 import { cameraFocalPx, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../rosse-core/camera';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
 import { bodyFrame, starsFrom, type Bands, type BodyFrame } from './frame';
+import { LandStore } from './land/store';
 import type { BodyScene } from './scene';
 
 export const bodyTraceCode = () => resolveWgslModule('body/trace.wgsl', {
-  'body/trace.wgsl': traceWgsl, 'body/light.wgsl': lightWgsl, 'packed-light.wgsl': packedLightWgsl,
+  'body/trace.wgsl': traceWgsl, 'body/light.wgsl': lightWgsl, 'body/land.wgsl': landWgsl, 'packed-light.wgsl': packedLightWgsl,
 });
 const M_PER_PC = 3.0856775814913673e16, SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
 /** Pixels kept round a covered disc where the march still runs: the raster and the tent read that far. */
 const MARGIN_PX = 8;
+/** Finest level of the ground's pages held for a whole sphere: 1024 texels across a face. */
+const GLOBE_LEVELS = 4;
 
 export class BodyPass {
   /** The system in the scene. Without one no pass runs, and every other pass draws as if this did not exist. */
@@ -27,12 +31,18 @@ export class BodyPass {
   readonly at = new Float32Array(3);
   /** Cones in which an opaque body near by hides the whole galaxy: direction on scene axes and cosine. */
   readonly hidden = new Float32Array(8);
+  /** Ground of the one sphere that has any. */
+  land: LandStore;
+  private landOf = '';
+  /** Set by tests to make the pages here, without workers. */
+  makePage?: ConstructorParameters<typeof LandStore>[4];
   private readonly pipe: GPUComputePipeline;
   private readonly view: GPUBuffer;
   private buffers: GPUBuffer[] = [];
   private bg: GPUBindGroup | null = null;
 
-  constructor(private readonly device: GPUDevice) {
+  constructor(private readonly device: GPUDevice, private readonly onLand: () => void = () => {}) {
+    this.land = new LandStore(device, null, 0, onLand);
     this.pipe = device.createComputePipeline({ label: 'body trace', layout: 'auto',
       compute: { module: device.createShaderModule({ code: bodyTraceCode(), label: 'body trace' }), entryPoint: 'body_trace' } });
     this.view = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -60,7 +70,9 @@ export class BodyPass {
     this.cfg.fill(0); this.at.fill(0); this.hidden.fill(0);
     this.frame = null;
     if (!this.scene) return;
-    const f = this.frame = bodyFrame(this.scene, camera, frames, bands), dev = this.device;
+    const dev = this.device, world = this.scene.spheres.find(s => s.land) ?? null, key = world ? JSON.stringify([world.id, world.radiusM, world.land]) : '';
+    if (key !== this.landOf) { this.land.destroy(); this.land = new LandStore(dev, world, GLOBE_LEVELS, this.onLand, this.makePage); this.landOf = key; this.bg = null; }
+    const mean = world && this.land.mean(bands), f = this.frame = bodyFrame(this.scene, camera, frames, bands, new Map(mean ? [[world.id, mean]] : []));
     const focal = cameraFocalPx(camera), unitM = frames.scene.unitPc * M_PER_PC, w = camera.width, h = camera.height;
     const view = new Float32Array([w, h, focal, solidAngleArcsec2 * SR_PER_ARCSEC2, 0, 0, 0, 0]);
     new Uint32Array(view.buffer).set([f.order.length, f.sourceRow.length], 4);
@@ -71,11 +83,14 @@ export class BodyPass {
       this.buffers = data.map(d => dev.createBuffer({ size: d.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
       this.bg = null;
     }
+    if (mean) this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
     data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
     this.bg ??= dev.createBindGroup({ layout: this.pipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: this.view } },
       ...this.buffers.map((buffer, i) => ({ binding: 1 + i, resource: { buffer } })),
       ...[this.light, this.through, this.dist].map((t, i) => ({ binding: 5 + i, resource: t.createView() })),
+      { binding: 8, resource: { buffer: this.land.data } }, { binding: 9, resource: { buffer: this.land.heads } }, { binding: 10, resource: this.land.sampler },
+      ...[this.land.tiles.height, this.land.tiles.share, this.land.tiles.cover].map((t, i) => ({ binding: [11, 12, 14][i]!, resource: t.createView({ dimension: '2d-array' }) })),
     ] });
     this.cfg.set([1, 1e3 / unitM, starsFrom(f, near * unitM) / unitM]);
     const depth = -f.eyeKm[0]![2] * 1e3 / unitM;
@@ -98,6 +113,7 @@ export class BodyPass {
   }
 
   destroy(): void {
+    this.land.destroy();
     for (const t of [this.light, this.through, this.dist, this.front]) t.destroy();
     for (const b of [this.view, ...this.buffers]) b.destroy();
   }

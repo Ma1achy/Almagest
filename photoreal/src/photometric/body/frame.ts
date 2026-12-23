@@ -37,7 +37,8 @@ export function viewAxes(camera: CameraState, frames: FlightFrames, to: Frame): 
   });
 }
 
-export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightFrames, bands: Bands): BodyFrame {
+/** `means`: for spheres with ground, the share of light the whole of it sends back in each channel. */
+export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightFrames, bands: Bands, means: ReadonlyMap<string, V3> = new Map()): BodyFrame {
   // In the camera's own frame near a sphere: the system's metres are too coarse there (0.03 mm at 2 AU).
   const at = cameraPlace(camera, frames), home = sameFrame(commonFrame(at.frame, scene.frame), scene.frame) ? at.frame : scene.frame;
   const eye = convert(at, home).offset, turned = viewAxes(camera, frames, home), axes = viewAxes(camera, frames, scene.frame);
@@ -57,13 +58,14 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
   const balls = new Float32Array(n * BALL_FLOATS), id = new Uint32Array(balls.buffer);
   seen.forEach(({ sphere, rel, dist, power }, i) => {
     const o = i * BALL_FLOATS, sin = Math.min(sphere.radiusM / dist, 1), star = sphere.albedo === undefined;
-    const ahead = rel[2] < -0.05 * dist, u = limb(sphere), own = light(sphere);
+    const ahead = rel[2] < -0.05 * dist, u = limb(sphere), own = light(sphere), mean = means.get(sphere.id);
     balls.set([rel[0] / dist, rel[1] / dist, rel[2] / dist, dist / 1e3, sin, Math.sqrt(Math.max(power, 0)) / dist,
       sphere.radiusM / 1e3, power / 1e6, ahead ? -rel[0] / rel[2] : 0, ahead ? -rel[1] / rel[2] : 0, Number(ahead)], o);
     id[o + 11] = i;
-    balls.set(star ? each(c => own[c]! / (1 - u[c]! / 3)) : each(c => own[c]! * (1 - sphere.albedo!)), o + 12);
+    balls.set(star ? each(c => own[c]! / (1 - u[c]! / 3)) : each(c => own[c]! * (1 - (mean?.[c] ?? sphere.albedo!))), o + 12);
     balls[o + 15] = Number(star);
-    balls.set(star ? u : [sphere.albedo!, sphere.albedo!, sphere.albedo!], o + 16);
+    balls.set(star ? u : mean ?? [sphere.albedo!, sphere.albedo!, sphere.albedo!], o + 16);
+    balls[o + 19] = Number(!!mean);
   });
 
   // Rank by the light in these bands at the middle of what is lit, then by name: the order of the list never matters.

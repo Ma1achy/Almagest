@@ -29,7 +29,7 @@ async function serve(root) {
   return servers.get(root).resolvedUrls.local[0];
 }
 const ready = (page) => page.waitForFunction(() => {
-  const ok = globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && window.__galaxySession.telemetry()?.dustAccumulating === false, now = performance.now();
+  const ok = globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && globalThis.__landReady !== false && window.__galaxySession.telemetry()?.dustAccumulating === false, now = performance.now();
   if (!ok) globalThis.__readySince = 0; else globalThis.__readySince ||= now;
   return ok && now - globalThis.__readySince > 1500;
 }, null, { timeout: 90000, polling: 250 }).catch(() => console.log('not ready'));
@@ -153,6 +153,7 @@ try {
         writeFileSync(join(dir, 'frames.jsonl'), lines.join('\n'));
         row.film = lines.length;
       }
+      row.land = await page.evaluate(() => globalThis.__landMade);
       if (job.png !== false) await page.screenshot({ path: join(out, `${job.id}.png`) });
       if (job.time) row.ms = await page.evaluate(async (n) => {
         const s = window.__galaxySession, base = structuredClone(s.state().camera), rows = {}, q = base.flyQuat;

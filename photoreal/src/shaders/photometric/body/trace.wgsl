@@ -1,5 +1,6 @@
 // #import ../packed-light.wgsl
 // #import ./light.wgsl
+// #import ./land.wgsl
 
 // The spheres of a star system, suns included, as one layer in front of the galaxy: its light, the share of what is
 // behind that passes, and its distance (docs/planet-architecture.md 2.11).
@@ -16,6 +17,7 @@ struct View {
 const EDGE_PX = 2.5;
 const EDGE_STEPS = 8u;
 const POINT_PX = 0.6;   // a smaller disc is drawn as a point with its light
+const LAND_PX = 6.0;    // and one with a smaller radius as a plain sphere of its mean
 
 fn spline(offset: f32) -> f32 {
   let x = abs(offset);
@@ -28,7 +30,7 @@ fn leaving(b: Ball, normal: vec3f, mu: f32) -> vec3f {
   if (b.star > 0.5) { return b.glow * (1.0 - b.albedo * (1.0 - mu)); }
   var sum = vec3f(0.0);
   for (var k = 0u; k < view.sources; k++) {
-    let l = light_at(BodyPoint(b.id, normal), k);
+    let l = light_at(BodyPoint(b.id, normal, 0.0), k);
     sum += l.light * max(dot(normal, l.dir), 0.0);
   }
   return b.glow + b.albedo * sum / 3.14159265;
@@ -98,6 +100,24 @@ fn body_trace(@builtin(global_invocation_id) id: vec3u) {
     if (narrow && cos_t <= 0.0) { continue; }
     // Angle inside the edge, in pixels.
     let inside = select((cos_t - b.cos_a) / b.sin_a, (b.sin_a - sin_t) / b.cos_a, narrow) / pixel;
+    if (b.land > 0.5 && r_px > LAND_PX) {
+      let half2 = select((cos_t - b.cos_a) * (cos_t + b.cos_a), (b.sin_a - sin_t) * (b.sin_a + sin_t), narrow);
+      let hit = land_hit(d * (b.dist * cos_t) - b.dir * b.dist, d, b.dist * cos_t, b.power, half2 * b.dist * b.dist, 1.0 / (24.0 * r_px));
+      if (hit.cover <= 0.0) { continue; }
+      var seen = land_light(hit, b.id, d);
+      if (inside < EDGE_PX && land.top < b.dist * pixel) {
+        // Seen from far off, where the hills are under a pixel: the mean over the pixel at the edge, as a plain sphere has it.
+        let mu = sqrt(clamp(half2, 0.0, 1.0)) * b.dist / b.radius;
+        let out = normalize(cross(b.dir, m) / max(sin_t, 1e-30) * cos_t - b.dir * sin_t);
+        let whole = edge(b, out, d, inside, pixel);
+        let point = leaving(b, hit.at, mu);
+        seen *= clamp(whole / max(point, vec3f(1e-30)), vec3f(0.0), vec3f(4.0));
+      }
+      light += through * hit.cover * seen;
+      if (dist == 0.0) { dist = length(b.dir * b.dist + hit.at * (b.radius + hit.h)); }
+      through *= 1.0 - hit.cover;
+      continue;
+    }
     // The ramp's own width adds pi / 12 to a disc's area: take it off small ones.
     let c = clamp(0.5 + inside - 1.0 / (24.0 * max(r_px, 0.5)), 0.0, 1.0);
     if (c <= 0.0) { continue; }

@@ -85,7 +85,7 @@ describe('a star system in a frame', () => {
     lift.place!.at.offset[2] += 0.01;
     const b = bodyFrame(s, camera(lift), F(s), bands), power = 7;
     expect(a.order[0]!.id).toBe('world');
-    const height = (g: BodyFrame) => g.balls[power]! / (2 * 6371) * 1e3;
+    const height = (g: BodyFrame) => g.balls[power]! / (2 * 3389.5) * 1e3;
     expect(height(a)).toBeCloseTo(10, 2);
     expect(height(b)).not.toBe(height(a));
     expect(Math.abs(height(b) - height(a))).toBeLessThan(0.0101);

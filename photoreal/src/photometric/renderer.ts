@@ -867,7 +867,11 @@ export class RenderResources {
       closureRead: resolveShaderImports(dustClosureReadWgsl),
       front: layerFrontWgsl,
     }));
-    this.body = this.lease!.scope('Bodies', () => new BodyPass(device));
+    this.body = this.lease!.scope('Bodies', () => new BodyPass(device, () => {
+      // New ground: the same view must be drawn again.
+      this.opticalFrame = null;
+      this.owner.onOpticsReady?.();
+    }));
     this.body.scene = this.owner.bodies;
     const bakePipe = this.lease!.scope('Pipeline bakePipe', () => device.createComputePipeline({
       layout: 'auto',

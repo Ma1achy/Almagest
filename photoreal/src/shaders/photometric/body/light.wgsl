@@ -11,10 +11,11 @@ struct Ball {
   ahead: f32,                 // 1 where `at` holds
   id: u32,                    // its row in `pairs`
   glow: vec3f, star: f32,     // radiance per steradian; of the centre of the disc for a star
-  albedo: vec3f, pad: f32,    // of a star: its limb darkening
+  albedo: vec3f, land: f32,   // of a star: its limb darkening; land: 1 where it has ground
 }
 struct Source { flux: vec3f, body: u32, limb: vec3f, strips: u32 }   // flux at 1 AU
-struct BodyPoint { body: u32, normal: vec3f }                       // the row in `pairs`, and the unit vector from its centre
+// The row in `pairs`, the unit vector from its centre, and the sine of the height at which the ground there hides the sky (0: level ground).
+struct BodyPoint { body: u32, normal: vec3f, edge: f32 }
 struct Lit { dir: vec3f, width: f32, light: vec3f, share: vec3f }   // dir: middle of the part still seen; light on a face turned to it
 
 @group(0) @binding(1) var<storage, read> balls: array<Ball>;
@@ -104,6 +105,12 @@ fn disc_share(cut: vec3f, limb: vec3f, strips: u32) -> Share {
   return Share(seen / whole, mid.y * a + mid.x * vec2f(-a.y, a.x));
 }
 
+// The way to the middle of a source.
+fn sun_way(p: BodyPoint, src: u32) -> vec3f {
+  let row = p.body * u32(sqrt(f32(arrayLength(&pairs))) + 0.5);
+  return normalize(pairs[row + sources[src].body].xyz - p.normal * pairs[row + p.body].w);
+}
+
 fn light_at(p: BodyPoint, src: u32) -> Lit {
   let S = sources[src];
   let n = u32(sqrt(f32(arrayLength(&pairs))) + 0.5);
@@ -114,7 +121,7 @@ fn light_at(p: BodyPoint, src: u32) -> Lit {
   let d = length(to);
   let s = to / d;
   let width = asin(min(star.w / d, 1.0));
-  let up = asin(clamp(dot(p.normal, s), -1.0, 1.0));
+  let up = asin(clamp(dot(p.normal, s), -1.0, 1.0)) - asin(clamp(p.edge, -1.0, 1.0));
   if (up <= -width) { return Lit(s, width, vec3f(0.0), vec3f(0.0)); }
   let near = KM_PER_AU / d;
   let whole = S.flux * near * near;
