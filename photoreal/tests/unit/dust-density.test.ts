@@ -190,8 +190,7 @@ describe('gas maps', () => {
     for (const c of clouds.slice(0, 64)) {
       expect(c.gasMsun).toBeLessThanOrEqual(6.31e6);
       const sigma = c.gasMsun / (2 * Math.PI * (c.sigma[0] * gas.kpcPerUnit * 1000) ** 2);
-      // Clouds now lie out to the edge of the H2 disc, where they are thinner: mean 10 there, 42 inside (Miville-Deschenes+2017, recalled).
-      expect(sigma).toBeGreaterThan(5);
+      expect(sigma).toBeGreaterThan(10);
       expect(sigma).toBeLessThan(300);
       // Flattened to the molecular layer, never thicker than wide.
       expect(c.sigma[2]).toBeLessThanOrEqual(c.sigma[0]);

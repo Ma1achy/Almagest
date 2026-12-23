@@ -99,7 +99,7 @@ export const leakedPhotons = (c: { q: number; ageMyr: number }) => leftByDust(c.
 
 /**
  * Share of a region's volume its ionised gas fills. Dense gas is as dense in small regions as in wide ones, so it falls
- * about as R^-2 (370 regions of NGC 6946: R^-1.8 to R^-2.2, scatter of ten times either way, Cedres+2013 [M]). At 30 pc:
+ * about as R^-2 (58 regions of NGC 6946 with both densities: R^-1.8 to R^-2.2, scatter of ten times either way, Cedres+2013 [M]). At 30 pc:
  * 0.03, the middle of 0.01-0.1 (Kennicutt 1984 [M, recalled], giant regions); [S II] densities alone would give ten times
  * less there, as they see only the densest gas. Bounds [A]: 0.01 and 0.3.
  */
