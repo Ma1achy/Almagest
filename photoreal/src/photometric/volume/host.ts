@@ -203,7 +203,7 @@ export class VtHost {
   get sceneKey(): string { return this.scene?.key ?? this.emptyKey; }
   get lightsFrozen(): boolean { return this.scene?.lightsFrozen ?? true; }
   /** Built, lit and every requested light brick filled: what a converged capture waits for. */
-  get settled(): boolean { return this.active && this.building === this.sceneKey && this.lightsFrozen && !(this.scene?.pendingLight.length); }
+  get settled(): boolean { return this.active && this.building === this.sceneKey && this.lightsFrozen && !(this.scene?.pendingLight.length) && !this.shells.waiting; }
   /** Changes whenever what the march reads changes (scene, light groups, filled bricks). */
   get version(): string { return `${this.sceneKey}|${this.lightsFrozen}|${this.fills}`; }
 

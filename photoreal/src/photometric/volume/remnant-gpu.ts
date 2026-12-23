@@ -14,6 +14,8 @@ export const SHELL_ATLAS = { width: 2048, height: 1456 };
 export const SHELL_SIZES = [{ n: 512, count: 2, px: 160 }, { n: 256, count: 10, px: 50 }, { n: 128, count: 30, px: 3 }] as const;
 /** Steps the front is carried in (remnant-build.wgsl), over a factor 4 in radius. */
 export const shellSteps = (n: number) => n >= 512 ? 72 : n >= 256 ? 48 : 32;
+/** Map texels built in one frame: one map of 512, four of 256 or sixteen of 128. */
+const BUILD_TEXELS = 512 * 512;
 const JOB_BYTES = 256, JOB_USED = 112;
 
 interface Placed { s: Shell; system: number; pc: number; slot: Slot | null }
@@ -90,6 +92,8 @@ export class VtShells {
   private scene: ShellScene | null = null;
   /** Maps built for the current scene. */
   built = 0;
+  /** Maps still to be built from here. */
+  waiting = 0;
 
   constructor(private device: GPUDevice, group: GPUBindGroupLayout) {
     this.atlas = device.createTexture({ label: 'shell maps', size: [SHELL_ATLAS.width, SHELL_ATLAS.height], format: 'rgba16float',
@@ -112,7 +116,7 @@ export class VtShells {
   }
 
   setScene(scene: ShellScene | null) {
-    this.scene = scene; this.built = 0;
+    this.scene = scene; this.built = 0; this.waiting = 0;
     for (const s of this.slots) s.shell = null;
     for (const p of scene?.shells ?? []) p.slot = null;
   }
@@ -145,7 +149,12 @@ export class VtShells {
     }
     const Q = this.device.queue, rowAt = (i: number) => 16 * (sc.firstRow + VT_SHELL_ROWS * i), lost: Placed[] = [], jobs: Placed[] = [];
     for (const s of this.slots) if (s.shell && want.get(s.shell) !== s.n) { lost.push(s.shell); s.shell.slot = null; s.shell = null; }
+    let texels = 0;
+    this.waiting = 0;
     for (const [p, n] of want) if (!p.slot) {
+      // The biggest first; what does not fit in this frame stays a Gaussian of the same light until the next.
+      if (texels >= BUILD_TEXELS) { this.waiting++; continue; }
+      texels += n * n;
       const s = this.slots.find(x => x.n === n && !x.shell)!;
       s.shell = p; p.slot = s; jobs.push(p);
     }
