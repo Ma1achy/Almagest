@@ -3,7 +3,8 @@
   python3 film.py jobs JOBS.json [n=25] [from=32] [to=76] [w=160] [h=90]     then shoot.mjs JOBS.json OUT
   python3 film.py measure JOBS.json OUT SHEET.png
 The camera closes in at a steady rate; the jet grows from `from` to `to` pixels, through the hand-over at 40 to 60. Each
-frame is shot twice, with the jet and without, and the difference is the jet's own light. Light is given times range
+frame is shot twice, with the jet and with its light turned off (taking it away would move the near plane, and with it
+the stars in front), and the difference is the jet's own light. Light is given times range
 squared, so that a steady jet is a flat line. The change between frames is taken after scaling the second frame back to
 the first one's size, and is compared with what the same steps do before and after the hand-over."""
 import json, os, sys
@@ -22,7 +23,7 @@ def jobs(path, o):
     out = []
     for i, px in enumerate(np.geomspace(a, b, n)):
         d = L * pc * f / px; e = (np.array(c) + u * d).tolist()
-        for on in (1, 0): out.append(dict(name='f%02d%s' % (i, 'a' if on else 'b'), params=dict(flows=[jet] if on else []), look={'from': e, 'at': c, 'fov': fov}, width=w, height=h, px=float(px), range=float(d)))
+        for on in (1, 0): out.append(dict(name='f%02d%s' % (i, 'a' if on else 'b'), params=dict(flows=[jet if on else dict(jet, lumLsun=0)]), look={'from': e, 'at': c, 'fov': fov}, width=w, height=h, px=float(px), range=float(d)))
     json.dump(out, open(path, 'w'))
 
 

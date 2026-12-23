@@ -90,6 +90,13 @@ fn field(uvw: vec3f) -> vec4f { let q = (uvw * 64.0 - 32.0) / 6.0; let v = 1.0 -
     expect(r[3]!).toBeCloseTo(.5 + .01 * Math.sqrt(2 * Math.PI) * 6, 2); // other dust and its own
     expect(r[4]).toBeLessThan(48 / 1.5 + 8);
   });
+  it('softens close-up reads without moving or losing light', () => {
+    const sum = (fp: number) => { let s = 0; for (let j = 0; j < 8; j++) s += run(16, fp, (j + .5) / 8, [0, 0])[1]! / 8; return s; };
+    // A cell is 1/16 of a unit: softened at a footprint of 1e-4, not at one cell. Spreading a Gaussian of 6 cells
+    // by a box of one cell lowers its centre by 1 / (12 * 36): nothing else may change.
+    expect(sum(1e-4) / sum(1 / 16)).toBeCloseTo(1, 2);
+    expect(Math.abs(run(16, 1e-4, .3, [0, 0])[1]! / run(16, 1e-4, .7, [0, 0])[1]! - 1)).toBeLessThan(.03);
+  });
   it('gives the same light for longer steps far away and for a slanted ray', () => {
     const near = run(16, 1e-4, .5, [0, 0])[1]!;
     expect(run(16, .3, .5, [0, 0])[1]! / near).toBeCloseTo(1, 1);

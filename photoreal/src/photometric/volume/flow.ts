@@ -261,7 +261,7 @@ export function flowPackets(p: PlacedFlow, head: FlowHead, out: Float32Array, at
     pos.forEach((x, i) => { f32[0] = x; out[o + Word.pos + i] = f32[0]!; out[o + Word.quat + i] = x - f32[0]!; });
     out[o + Word.quat + 3] = 2;
     words[o + Word.meta] = packPopulationBits(0, SplatComponent.CLUMP, 0, packSplatFlags({ archetype, emitterFamily: FAMILY_LINES }));
-    out[o + Word.log_amp] = sum > 0 ? Math.log(Math.expm1(p.lum * sum)) : -22;
+    out[o + Word.log_amp] = sum * p.lum > 0 ? Math.log(Math.expm1(p.lum * sum)) : -22;
     words[o + Word.spec01] = packHalf2x16AsU32(light[0]! / (sum || 1), light[1]! / (sum || 1));
     words[o + Word.spec23] = packHalf2x16AsU32(light[2]! / (sum || 1), flowSpectrumIndex(head.spectrum));
   };

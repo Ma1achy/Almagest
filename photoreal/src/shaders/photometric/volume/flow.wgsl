@@ -48,6 +48,7 @@ struct FlStep { end: f32, tau: f32, light: Light }
 var<private> fl_d: vec2f;  // view-space slope of the ray (its direction is (fl_d, -1))
 var<private> fl_n: u32;
 var<private> fl_h: array<FlHit, 4>;
+var<private> fl_k: u32;    // reads so far on this ray
 
 fn fl_ray(i: u32) -> FlRay {
   let f = vt_flows[i];
@@ -75,6 +76,7 @@ fn fl_crosses(i: u32, t0: f32, t1: f32) -> bool {
 // The stored flows a span crosses.
 fn fl_span(s: VtSpan) {
   fl_n = 0u;
+  // (fl_k runs on over the spans of a ray.)
   for (var k = 0u; k < s.n; k++) {
     let pr = vt_prim_range(s.node[k]);
     for (var i = 0u; i < pr.y; i++) {
@@ -97,6 +99,18 @@ fn fl_span(s: VtSpan) {
 // The code is the logarithm of the value over its full scale; 0 is nothing.
 fn fl_decode(c: vec4f, decades: f32) -> vec4f {
   return select(vec4f(0.0), exp2((c - 1.0) * decades * 3.3219281), c > vec4f(0.0));
+}
+
+// Close up, where a cell covers more than a texel of the march, a linear read draws the lattice of
+// the cells. Moving each read by up to half a cell, evenly over the ray's reads and the picture's
+// samples, averages to the smooth quadratic filter (the linear one spread over a box): eight
+// reads' worth for one. Along the R3 sequence, started from the pixel's own blue noise.
+fn fl_soften(texel: f32, cell: f32, jitter: f32) -> vec3f {
+  let amount = clamp(2.0 - 2.0 * texel / cell, 0.0, 1.0);
+  fl_k += 1u;
+  if (amount <= 0.0) { return vec3f(0.0); }
+  let start = vec3f(jitter, fract(jitter * 113.7), fract(jitter * 271.3));
+  return amount * (fract(start + f32(fl_k) * vec3f(0.8191725, 0.6710436, 0.5497005)) - 0.5);
 }
 
 // One step from a, at most to e: as long as the finest flow there allows, across
@@ -134,7 +148,7 @@ fn fl_step(a: f32, e: f32, fp: f32, d_len: f32, jitter: f32, lit: bool) -> FlSte
     if ((inside & (1u << i)) == 0u) { continue; }
     let h = fl_h[i];
     let f = vt_flows[h.f];
-    let q = h.ray.o + h.ray.d * (a + jitter * dt - h.ray.tc);
+    let q = h.ray.o + h.ray.d * (a + jitter * dt - h.ray.tc) + fl_soften(fp, f.light.w, jitter);
     let c = textureSampleLevel(t_flow, s_flow, (f.at.xyz + q) / vec3f(textureDimensions(t_flow)), lod[i]);
     let v = fl_decode(c, f.code.w);
     done.tau += v.w * f.light.z * dt * h.ray.rate;

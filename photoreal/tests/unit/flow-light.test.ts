@@ -27,7 +27,7 @@ describe('the light', () => {
     // Last, the star: a point in the engine's own stellar spectra, not a line packet.
     const last = (FLOW_SLOTS - 1) * STRIDE;
     expect([metaArchetype(u[last + Word.meta]!), u[last + Word.meta]! >>> 23 & 7]).toEqual([SplatArchetype.POINT_STAR, 0]);
-    expect(Math.log1p(Math.exp(out[last + Word.log_amp]!))).toBeCloseTo(1.5e-6, 11);
+    expect(Math.log1p(Math.exp(out[last + Word.log_amp]!))).toBeCloseTo(1.5e-7, 12);
     for (let i = 0; i < 3; i++) {
       expect(sum[0]![i]! / (p.lum * head.lines[i]!)).toBeCloseTo(1, 3);
       expect(sum[1]![i]! / sum[0]![i]!).toBeCloseTo(1, 3);

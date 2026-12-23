@@ -1,7 +1,7 @@
 // Shots of the real engine with stored flows, on software WebGPU (or a real GPU with --gpu).
 //   node tools/objects/live-jets/shoot.mjs jobs.json OUT [--gpu]
-// jobs: [{ name, preset?, params?, obs?, survey?, camera?, look?: { from, at, up, fov }, width, height, stage?, repeat? }].
-// Each writes NAME.json (shape, pixel scale, seconds) and NAME.f32 (planar linear light, nMgy per pixel).
+// jobs: [{ name, preset?, params?, obs?, survey?, camera?, look?: { from, at, up, fov }, width, height, stage?, screen? }].
+// `screen` writes NAME.png, the page as a viewer sees it. Otherwise each writes NAME.json (shape, pixel scale, seconds) and NAME.f32 (planar linear light, nMgy per pixel).
 // A copy of the package is built with the start-up deadline raised: compiling on a CPU takes a minute.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -57,10 +57,33 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const s = await open({ gpu: process.argv.includes('--gpu') });
   console.log('open', (process.uptime()).toFixed(0), 's');
   // The page's own frames would share the processor with the shots.
-  if (!process.argv.includes('--gpu')) await s.page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+  if (!process.argv.includes('--gpu')) await s.page.evaluate(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    let held = null;
+    window.__pause = true;
+    window.requestAnimationFrame = f => window.__pause ? (held = f, 0) : raf(f);
+    window.__resume = () => { window.__pause = false; if (held) raf(held); held = null; };
+  });
   for (const j of jobs) {
     const t = Date.now();
     try {
+      if (j.screen) {
+        // What a viewer sees: the display's own exposure, optics and tone, settled.
+        await s.page.setViewportSize({ width: j.width, height: j.height });
+        await s.page.evaluate(({ j, cam }) => {
+          const g = window.__galaxySession;
+          if (j.preset || j.params) g.setScene({ preset: j.preset, params: j.params });
+          if (j.survey || j.obs) g.setInstrument({ surveyPreset: j.survey, obs: j.obs });
+          if (cam) { g.setCameraMode(cam.mode ?? 'orbit'); g.setCamera(cam); }
+          window.__resume?.();
+        }, { j, cam: j.look ? { ...look(j.look), width: j.width, height: j.height } : j.camera });
+        await s.page.waitForTimeout(3000);
+        await s.page.waitForFunction(() => window.__galaxySession.telemetry()?.dustAccumulating === false, null, { timeout: 1500000, polling: 1000 });
+        await s.page.screenshot({ path: path.join(out, j.name + '.png') });
+        await s.page.evaluate(() => { window.__pause = true; });
+        console.log(j.name, 'screen', ((Date.now() - t) / 1000).toFixed(0), 's', s.log.splice(0).map(x => x.slice(0, 600)).join('\n'));
+        continue;
+      }
     const r = await s.page.evaluate(async ({ j, cam }) => {
       const g = window.__galaxySession;
       if (j.preset || j.params) g.setScene({ preset: j.preset, params: j.params });
