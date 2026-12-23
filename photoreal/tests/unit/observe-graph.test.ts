@@ -136,7 +136,7 @@ it('assigns the 36 inventory controls once and omits merged and retired widgets'
   const added=['unlockOptics','zoomLens','gainEPerAdu','compactBackground','enableForegroundStars','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
   const moved=ids.filter(id=>!added.includes(id));
   expect(moved).toHaveLength(36);
-  expect(new Set(moved).size).toBe(35);
+  expect(new Set(moved).size).toBe(36);
   for (const key of ['viewSurveyMode','surveyPreset','cameraPreset','enableDetectorNoise','ccdBleed','artefactMode','adaptationTimeSec'])
     expect(ids).not.toContain(key);
   for (const device of library) {
