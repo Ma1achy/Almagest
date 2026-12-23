@@ -275,7 +275,8 @@ fn hii_limit(ray: VtRay, t: f32) -> f32 {
     let gap = select(0.0, max(abs((*h).knot.front - (*h).knot.r) - fold, 0.0), (*h).held);
     let px = (ray.fp0 + ray.fp_rate * max(t, 0.0)) * per;
     // The gap is the one toward the star; a lobe beside the ray can be nearer, so no step passes a tenth of the region.
-    let base = max(1.5 * px, 0.7 * hii_patch((*h).row) * r);
+    // Half as long where the front may be: detail under about a step is lost there.
+    let base = max(1.5 * px, select(0.7, 0.35, gap <= 0.0) * hii_patch((*h).row) * r);
     let hollow = select(1e30, max(0.5 * abs((*h).knot.r - (*h).knot.w * (*h).knot.front), 0.12 * (*h).knot.w * (*h).knot.front), (*h).held && (*h).knot.w > 0.02);
     let near = min(min(max(base, min(0.4 * gap, hollow)), 0.1 * (*h).lit), crf_limit(i, p, px));
     // Each ray has its own pace: steps in step with the next ray's would print contour lines on a grazed wall.

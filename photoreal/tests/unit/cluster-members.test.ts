@@ -108,12 +108,14 @@ describe('young cluster members', () => {
     };
     // An arbitrarily deep detector forces complete sightlines at this eye.
     // In a fresh frame the finite detector may reject a first draw early.
+    const DEPTH = 900;
     const cached = new ClusterFrame(g.splats, g.structureCtx);
     update(cached, 1e22);
     const cold = new ClusterFrame(g.splats, g.structureCtx);
-    expect(update(cold,410)).toEqual(update(cached,410));
+    expect(update(cold,DEPTH)).toEqual(update(cached,DEPTH));
     expect(cold.activeCount).toBe(cached.activeCount);
     const demand = cold['beams'].reduce((sum, value) => sum + value, 0);
+    console.log('demand', demand, cold.members.capacity, cold.sources.length);
     expect(demand).toBeGreaterThan(cold.members.capacity - cold.sources.length);
   });
 
