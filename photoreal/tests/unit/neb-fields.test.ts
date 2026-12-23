@@ -4,7 +4,7 @@ import lib from '../../src/shaders/photometric/volume/neb-fields.wgsl?raw';
 import probe from '../../src/shaders/photometric/volume/neb-fields-probe.wgsl?raw';
 import grid from '../../src/photometric/physics/data/nebular-lines.json';
 import { alphaFePrior, composition, depletionStrength } from '../../src/photometric/physics/abundances';
-import { lineBandFlux, nebularLines, nebularRestUm } from '../../src/photometric/physics/gas/nebula';
+import { gridLogU, lineBandFlux, nebularLines, nebularRestUm } from '../../src/photometric/physics/gas/nebula';
 import { caseBPerPhoton } from '../../src/photometric/physics/gas/lines';
 import {
   COMP_NF, COMP_NOH, DIG_AGE_YR, ION_FATE, compDust, recombinationFromQ, DIG_LOG_U, NEB_LOG_AGE, NEB_LOG_U, NEB_LOG_Z, compSample, compositionTable,
@@ -113,8 +113,9 @@ describe('ionising photon fate', () => {
 describe('H II regions too small to draw', () => {
   it('gives the smooth remainder the Q-weighted U of its regions', () => {
     const u = meanLogU([{ q: 1e50, neCm3: 10 }, { q: 1e48, neCm3: 3.5 }]);
-    expect(u).toBeGreaterThan(-3);
-    expect(u).toBeLessThan(-2.5);
+    // At the edge -3 to -2.5; the table is read at the value of the grid's own shell with the same light per atom.
+    expect(u).toBeGreaterThan(gridLogU(-3));
+    expect(u).toBeLessThan(gridLogU(-2.5));
     void nebularRestUm;
   });
 });
