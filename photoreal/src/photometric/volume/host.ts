@@ -288,9 +288,8 @@ export class VtHost {
       if (solar && single) {
         const cav=cavityPrim(localCavity(k,inp.ism.localIsm??0,inp.ism.localBubble),solar);
         if(cav)list.push(cav);
+        list.push(...cloudPrims(layer.clouds,layer.params[4*(GAS_PARAM_VEC4-1)]!,cav?[...SUN_POSITION] as V3:null,layer.params[4*GAS_PARAM_VEC4-1]!));
       }
-      // Every galaxy's largest clouds: their dust is taken out of its gas map (gas-maps.ts).
-      list.push(...cloudPrims(layer.clouds,layer.params[4*(GAS_PARAM_VEC4-1)]!,solar?[...SUN_POSITION] as V3:null,layer.params[4*GAS_PARAM_VEC4-1]!));
       for(const q of clusters){
         const c=transform(q.centre);
         if(Math.min(gals.length-1,q.params![2]!)!==i)continue;
