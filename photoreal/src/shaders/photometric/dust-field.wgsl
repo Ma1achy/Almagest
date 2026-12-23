@@ -240,14 +240,14 @@ fn gamer_came(here: GamerHere, width: f32) -> f32 {
 }
 // One octave's noise. from: the point the gas came from, in the octave's frame. Where both places count their sum keeps
 // the variance; rho: how alike they are, for noise of one wavelength.
-fn gamer_eddy(k: u32, from: vec3f, moved: vec3f, here: GamerHere, came: f32, frequency: f32, offset: vec3f) -> f32 {
+fn gamer_eddy(k: u32, born: vec3f, moved: vec3f, here: GamerHere, came: f32, frequency: f32, offset: vec3f) -> f32 {
   var x = 0.0;
-  if (came > 0.0) { x = gamer_noise(GAMER_ROT[k] * ((from + moved) * frequency) + offset); }
+  if (came > 0.0) { x = gamer_noise(GAMER_ROT[k] * ((born + moved) * frequency) + offset); }
   if (came >= 1.0) { return x; }
   let at = dust_eddy_frame(here.at, here.sh, frequency).xyz;
   let y = gamer_noise(GAMER_ROT[k] * ((at + moved) * frequency) + offset);
   if (came <= 0.0) { return y; }
-  let d = (from - at) * frequency;
+  let d = (born - at) * frequency;
   let both = sqrt(came * (1.0 - came));
   return (sqrt(came) * x + sqrt(1.0 - came) * y) / sqrt(1.0 + 2.0 * exp(-6.6 * dot(d, d)) * both);
 }
