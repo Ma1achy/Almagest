@@ -8,9 +8,11 @@
  *  100 Myr-1 Gyr     a thin layer with broad arms            (here)
  *  older             the disc, with the arms measured at 2 um (here)
  */
-import { evalSpiralKinematics, type GalaxyStructureContext } from '../subsystems/galaxy-field';
+import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { birthFactor } from '../subsystems/star-clusters';
 import { SCENE_RD } from './units';
+import { historyOf } from './galaxy-model';
+import { shapeAt } from './star-history';
 
 /** Ages that part the groups, Myr. */
 export const AGE_EDGES = [10, 100, 1000] as const;
@@ -47,21 +49,17 @@ export function middleDepth(old: number, arms: number, tanPitch: number, kappaOv
 }
 
 /**
- * Stand-in until cloud/galaxy-census-2 gives light by age and radius from one
- * star formation history: births steady over the last Gyr where the molecular
- * gas is now, spread by the stars' epicycles; all older light exponential.
+ * Under 100 Myr the light lies where the molecular gas is now; the two older
+ * groups where the galaxy's history left them (star-history.ts).
  */
-export function steadyBirths(ctx: GalaxyStructureContext): LightByAge {
+export function lightByAge(ctx: GalaxyStructureContext): LightByAge {
   const table = new Float64Array(4 * AGE_ROWS), gas = ctx.gas?.tables?.profiles, k = ctx.gas?.kpcPerUnit ?? 1;
-  const at = (i: number) => (i + .5) * AGE_ROW_STEP;
+  const { middle, old } = historyOf(ctx.params);
   for (let i = 0; i < AGE_ROWS; i++) {
-    const r = at(i), old = Math.exp(-r / SCENE_RD);
-    const births = gas ? Math.max(0, gas.sigmaH2(r * k)) * birthFactor(ctx, r, r, 0) : old;
-    table[4 * i] = table[4 * i + 1] = births;
-    table[4 * i + 3] = old;
-    const kin = evalSpiralKinematics(ctx, r), spread = Math.max(AGE_ROW_STEP, sigmaU(MIDDLE_AGE) / SUN_SPEED * r * kin.omega / kin.kappa);
-    const w = Array.from({ length: AGE_ROWS }, (_, j) => at(j) * Math.exp(-.5 * ((at(j) - r) / spread) ** 2)), sum = w.reduce((a, b) => a + b, 0);
-    for (let j = 0; j < AGE_ROWS; j++) table[4 * j + 2]! += births * r * w[j]! / sum / at(j);
+    const r = (i + .5) * AGE_ROW_STEP;
+    table[4 * i] = table[4 * i + 1] = gas ? Math.max(0, gas.sigmaH2(r * k)) * birthFactor(ctx, r, r, 0) : Math.exp(-r / SCENE_RD);
+    table[4 * i + 2] = shapeAt(middle, r / SCENE_RD);
+    table[4 * i + 3] = shapeAt(old, r / SCENE_RD);
   }
   return table;
 }

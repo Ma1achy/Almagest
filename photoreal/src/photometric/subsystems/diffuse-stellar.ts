@@ -1,6 +1,6 @@
 import { BAR_Q, barPoint } from '../physics/stellar-bar';
 import { VolumeKind } from '../types';
-import { YOUNG_LIFE, stellarML, discAge, youngParts, youngPlace } from '../physics/galaxy-model';
+import { historyOf, KNOT_LIFE, YOUNG_LIFE, stellarML, discAge, youngParts, youngPlace } from '../physics/galaxy-model';
 import { stellarLight } from '../scene/populations';
 import { SCENE_RD } from '../physics/units';
 import { randF32 } from '../../rosse-core/rng';
@@ -444,9 +444,9 @@ export function emitDiffuseStellarSubsystem(
   // unit diffuse r light. Unresolved camera tracers use an effective
   // M/L, not a second draw of the host mass. OB/HII are a young SSP
   // quadrature and AGN continuum carries no stellar mass.
-  const tracerML = stellarML(light.fieldAge, 0);
+  const tracerML = stellarML(light.fieldAge, 0), { births } = historyOf(p), parts = youngParts(births);
   let discMass = ((1 - light.bulgeLight) * light.discML - (light.resolved + light.field) * tracerML
-    - youngParts()[1]!.ml * light.ob - youngParts()[0]!.ml * light.hii - stellarML(10, 0) * light.gc) / light.diffuse
+    - parts[1]!.ml * light.ob - parts[0]!.ml * light.hii - stellarML(10, 0) * light.gc) / light.diffuse
     - wHalo * stellarML(10, 0) - (available - hostShare) * light.discML;
 
   // Splat capacity allocation:
@@ -1106,11 +1106,11 @@ export function emitDiffuseStellarSubsystem(
         // the midplane. Suppress the youngest tail inside the bar.
         logZ = Math.max(-1.45, Math.min(.25, .08 + massMetallicity - .35 * Math.min(r, 2) - outer));
         if (isYoung(i)) {
-          // Steady births: even in age, each slot weighted by its light then.
+          // Even in age, each slot weighted by its births and light then.
           const a = 1 + (YOUNG_LIFE - 1) * randF32(seed, STREAM_PHOTO_VARIATION, 58, i);
           logAge = 6 + Math.log10(a);
           ml = stellarML(logAge, logZ);
-          normW *= youngPlace(a).dispersed / stellarML(logAge, 0);
+          normW *= births[a < KNOT_LIFE ? 0 : 1]! * youngPlace(a).dispersed / stellarML(logAge, 0);
           youngSum += normW;
           youngMass += normW * ml;
         } else {

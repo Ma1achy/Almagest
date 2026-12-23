@@ -1,3 +1,4 @@
+import { starHistory, type StarHistory } from './star-history';
 import { gasMasses } from './gas/masses';
 import sed from '../default_sed_v2.json';
 import type { ProceduralGalaxyParams } from '../types';
@@ -66,6 +67,8 @@ export const lightPerFormed = (ageMyr: number) => MASS_NORMALIZATION / stellarML
 
 /** Oldest star, Myr, followed as a group of its birth place (stellar-ages.ts); associations are gone by `ASSOCIATION_LIFE`. */
 export const YOUNG_LIFE = 100, ASSOCIATION_LIFE = 72;
+/** Age that parts knots from skirt, Myr: the two spectra of the young stars (stellar-spectra.wgsl). */
+export const KNOT_LIFE = 10;
 /** Where the stars of one age are drawn, shares that add to 1: in their H II
  * region, in their association, and dispersed in the thin disc. Clusters leave
  * their gas by about 5 Myr (Corbelli+2017, M33). A fifth of a younger complex
@@ -74,18 +77,22 @@ export function youngPlace(ageMyr: number) {
   const cluster = smooth(0, 2, ageMyr) * (.2 + .8 * smooth(3, 6, ageMyr)), bound = 1 - smooth(0, ASSOCIATION_LIFE, ageMyr);
   return { region: 1 - cluster, association: cluster * bound, dispersed: cluster * (1 - bound) };
 }
-/** Light and mass-to-light ratio of the three parts per M_sun/yr, over the ages above. */
+/** Light and mass of the three parts per M_sun/yr, over the ages above, on either side of KNOT_LIFE. */
 const YOUNG = (['region', 'association', 'dispersed'] as const).map(part => {
-  let light = 0, mass = 0;
+  const light = [0, 0], mass = [0, 0];
   const n = 2000, dt = YOUNG_LIFE / n;
   for (let i = 0; i < n; i++) {
-    const t = (i + .5) * dt, share = youngPlace(t)[part] * dt * 1e6;
-    light += share * lightPerFormed(t);
-    mass += share * MASS_NORMALIZATION;
+    const t = (i + .5) * dt, share = youngPlace(t)[part] * dt * 1e6, c = t < KNOT_LIFE ? 0 : 1;
+    light[c]! += share * lightPerFormed(t);
+    mass[c]! += share * MASS_NORMALIZATION;
   }
-  return { light, ml: mass / light };
+  return { light, mass };
 });
-export const youngParts = () => YOUNG;
+/** Light per present M_sun/yr and mass-to-light ratio of the region, association and dispersed parts, for births that ran at `births` times the present rate. */
+export const youngParts = (births: readonly number[] = [1, 1]) => YOUNG.map(y => {
+  const light = y.light[0]! * births[0]! + y.light[1]! * births[1]!;
+  return { light, ml: (y.mass[0]! * births[0]! + y.mass[1]! * births[1]!) / light };
+});
 /** Light and mass-to-light ratio per M_sun/yr of births held from `YOUNG_LIFE` to 1 Gyr. */
 export const MIDDLE = (() => {
   let light = 0;
@@ -113,6 +120,12 @@ export function stellarBudget(p: ProceduralGalaxyParams) {
   const bulgeLight = bulgeFraction / old / lightPerMass;
   const recentLight = (1 - bulgeFraction) * recent / young / lightPerMass;
   return { stellarMass, bulgeFraction, bulgeLight, recentLight, activity, discML: 1 / discLight };
+}
+
+/** The scene's births over the last Gyr and its older stars' places, from its mass, bulge and present rate (star-history.ts). */
+export function historyOf(p: ProceduralGalaxyParams): StarHistory {
+  const { stellarMass, bulgeFraction } = stellarBudget(p), gas = galaxyInput(p).phases;
+  return starHistory(stellarMass, gas ? gas.mH2 / gas.depletion : 0, bulgeFraction);
 }
 
 /** Bar strength 0 to 1, as the scene's wBar. */

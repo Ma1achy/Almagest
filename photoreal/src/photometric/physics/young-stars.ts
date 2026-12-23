@@ -20,16 +20,13 @@
  *    Epicycles hold them within about 3 km/s / kappa across the disc; along it
  *    they shear into a stream, followed as STREAMS parts once past 10 Myr.
  */
-import { AGE_EDGES } from './stellar-ages';
 import { gathered, molecularSite, random } from './gas/clouds';
-import { lightPerFormed, youngPlace, YOUNG_LIFE } from './galaxy-model';
+import { KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from './galaxy-model';
 import { MYR_PER_KPC_PER_KMS } from './units';
 import { evalSpiralKinematics, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { birthFactor } from '../subsystems/star-clusters';
 
 export const GROUP_MIN = 1e3, GROUP_MAX = 1e5;
-/** Age that parts knots from skirt, Myr: the two spectra of the young stars (stellar-spectra.wgsl). */
-export const KNOT_LIFE = AGE_EDGES[0];
 const CLOUD_SPEED = 7.8, LEAVE_SPEED = 3, BIRTH_SIZE = .02;
 /** Most groups followed. A galaxy that forms more has each stand for several. */
 const MOST = 40000, STREAMS = 4;

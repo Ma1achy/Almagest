@@ -1,6 +1,6 @@
 import { ciottiSersicBn } from './subsystems/diffuse-stellar';
 import { BAR_Q } from './physics/stellar-bar';
-import { middleDepth, shapeOf, steadyBirths } from './physics/stellar-ages';
+import { middleDepth, lightByAge, shapeOf } from './physics/stellar-ages';
 import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from './subsystems/galaxy-field';
 
 // DustClip ends with five header vectors, 256 arm rows, two halo vectors and
@@ -57,7 +57,7 @@ export function stellarPattern(ctx?: GalaxyStructureContext) {
     ...spheroidFit(haloN), 0], 20 + 256 * 12);
   // Each row: eight unwrapped arm phases (interpolated before taking the angular distance), then for the stars over and
   // under 1 Gyr their light over exp(-r / SCENE_RD), and the depth of their arms (physics/stellar-ages.ts).
-  const ages = steadyBirths(ctx), old = shapeOf(ages, 3), middle = shapeOf(ages, 2), depth = p.scaffoldOnly ? 0 : armDepth(p.armStrength, ctx.wFlocc);
+  const ages = lightByAge(ctx), old = shapeOf(ages, 3), middle = shapeOf(ages, 2), depth = p.scaffoldOnly ? 0 : armDepth(p.armStrength, ctx.wFlocc);
   for (let i = 0; i < 256; i++) {
     const r = i / 64;
     const j = 20 + 12 * i;

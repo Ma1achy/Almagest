@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { AGE_ROWS, AGE_ROW_STEP, middleDepth, reduction, shapeOf, sigmaU, steadyBirths } from '../../src/photometric/physics/stellar-ages';
-import { MIDDLE, YOUNG_LIFE, youngParts } from '../../src/photometric/physics/galaxy-model';
+import { AGE_ROWS, AGE_ROW_STEP, middleDepth, reduction, lightByAge, shapeOf, sigmaU } from '../../src/photometric/physics/stellar-ages';
+import { historyOf, MIDDLE, YOUNG_LIFE, youngParts } from '../../src/photometric/physics/galaxy-model';
 import { stellarLight } from '../../src/photometric/scene/populations';
 
 it('answers a density wave less the faster the stars move', () => {
@@ -18,16 +18,16 @@ it('answers a density wave less the faster the stars move', () => {
 it('shares out the light of each age once', () => {
   for (const id of ['spiral', 'barred', 'flocculent'] as const) {
     const p = PRESETS[id];
-    const ctx = generateProceduralSplats(p).structureCtx, table = steadyBirths(ctx);
+    const ctx = generateProceduralSplats(p).structureCtx, table = lightByAge(ctx);
     for (const c of [0, 1, 2, 3]) {
       const s = shapeOf(table, c);
       let light = 0;
       for (let i = 0; i < AGE_ROWS; i++) light += 2 * Math.PI * (i + .5) * AGE_ROW_STEP ** 2 * s[i]! * Math.exp(-(i + .5) * AGE_ROW_STEP / .55);
       expect(light).toBeCloseTo(1, 6);
     }
-    // Steady births: the two younger parts and the middle one stand as their light per star formed.
-    const l = stellarLight(ctx.params, ctx), young = youngParts().reduce((t, y) => t + y.light, 0);
-    expect((l.field + l.resolved) / (l.ob + l.hii + l.dispersed)).toBeCloseTo(MIDDLE.light / young, 1);
+    // The two younger parts and the middle one stand as their births and light per star formed.
+    const l = stellarLight(ctx.params, ctx), young = youngParts(historyOf(p).births).reduce((t, y) => t + y.light, 0);
+    expect((l.field + l.resolved) / (l.ob + l.hii + l.dispersed)).toBeCloseTo(historyOf(p).births[2] * MIDDLE.light / young, 1);
     expect(YOUNG_LIFE).toBe(100);
   }
 });

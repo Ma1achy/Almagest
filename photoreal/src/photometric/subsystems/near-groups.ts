@@ -15,8 +15,8 @@ import { NEAR_ROWS } from '../stellar-volume';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, cameraViewKey, type CameraState } from '../../rosse-core/camera';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
-import { GROUP_LIGHT, GROUP_MAX, GROUP_MIN, KNOT_LIFE } from '../physics/young-stars';
-import { lightPerFormed, youngPlace, YOUNG_LIFE } from '../physics/galaxy-model';
+import { GROUP_LIGHT, GROUP_MAX, GROUP_MIN } from '../physics/young-stars';
+import { historyOf, KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from '../physics/galaxy-model';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../types';
 import { clusterLuminosityFunction, memberRankStep } from './cluster-frame';
 import { evalDiscWarpZ, smoothstep01, type GalaxyStructureContext } from './galaxy-field';
@@ -127,8 +127,8 @@ export class NearGroups {
   constructor(private ctx?: GalaxyStructureContext) {
     const t = ctx?.gas?.tables;
     if (!ctx?.young || !ctx.youngAges || !t || ctx.params.scaffoldOnly) return;
-    const rate = t.mH2 / t.depletion;
-    this.light = [rate * GROUP_LIGHT[0] / 1e6, rate * GROUP_LIGHT[1] / 1e6];
+    const rate = t.mH2 / t.depletion / 1e6, { births } = historyOf(ctx.params);
+    this.light = [rate * births[0] * GROUP_LIGHT[0], rate * births[1] * GROUP_LIGHT[1]];
     this.reach = REACH / ctx.gas!.kpcPerUnit;
   }
 

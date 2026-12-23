@@ -6,7 +6,7 @@
  */
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatComponent, Word, metaArchetype, metaComponent } from '../generated/abi';
 import { VolumeKind } from '../types';
-import { KNOT_LIFE } from '../physics/young-stars';
+import { KNOT_LIFE } from '../physics/galaxy-model';
 import type { VtPlace } from './placement';
 
 /** Unpack a binary16. */

@@ -4,7 +4,7 @@
  */
 
 import { smoothstep01, type GalaxyStructureContext } from '../subsystems/galaxy-field';
-import { galaxyInput, MIDDLE, stellarBudget, youngParts } from '../physics/galaxy-model';
+import { galaxyInput, historyOf, MIDDLE, stellarBudget, youngParts } from '../physics/galaxy-model';
 import type { ProceduralGalaxyParams } from '../types';
 
 /** Star-formation activity of an isolated galaxy spec. */
@@ -54,18 +54,19 @@ export function stellarLight(p: ProceduralGalaxyParams, ctx: GalaxyStructureCont
   const resolved = resolvedStarFracOf(p, ctx);
   const clusters = p.enableStarClusters !== false && !p.scaffoldOnly;
   const activity = sfActivityOf(p);
-  // Stars of the last 100 Myr, formed at the rate the gas sets (H2 mass over
-  // its depletion time), the rate behind the H alpha light too. Without a gas
+  // Stars of the last 100 Myr. The gas sets the present rate (H2 mass over its
+  // depletion time), the rate behind the H alpha light too; the census the past ones. Without a gas
   // model the reference mix gives their light. `youngPlace` says where each age is drawn.
-  const parts = youngParts(), all = parts.reduce((t, y) => t + y.light, 0), gas = galaxyInput(p).phases;
+  const gas = galaxyInput(p).phases, births = gas ? historyOf(p).births : [1, 1, 1];
+  const parts = youngParts(births), all = parts.reduce((t, y) => t + y.light, 0);
   const total = gas ? gas.mH2 / gas.depletion * all / (p.intrinsicLum1e6LsunR * 1e6)
     : budget.recentLight + disc * .16 * Math.max(0, activity - budget.activity);
   const recent = p.scaffoldOnly ? 0 : Math.min(disc * .6, total || 0);
   const sites = smoothstep01(0, .05, activity);
   // The camera samples just the bright tail of the field population.
   // Its unresolved members retain the same effective spectrum in the disc.
-  // The stars of 100 Myr to 1 Gyr, born at the same rate held steady (stellar-ages.ts).
-  const field = p.scaffoldOnly ? 0 : Math.max(0, Math.min(disc * .8 - recent, recent * MIDDLE.light / all) - (resolved > 0 ? disc * (1 - ctx.wEllip) * brightTail(activity) : 0));
+  // The stars of 100 Myr to 1 Gyr, from the same history.
+  const field = p.scaffoldOnly ? 0 : Math.max(0, Math.min(disc * .8 - recent, recent * births[2]! * MIDDLE.light / all) - (resolved > 0 ? disc * (1 - ctx.wEllip) * brightTail(activity) : 0));
   const fieldAge = 9.9 * ctx.wEllip + (1 - ctx.wEllip) * (9.45 - .65 * activity);
   // Live associations retain their birth clock.
   const ob = clusters ? sites * recent * parts[1]!.light / all : 0;
