@@ -6,7 +6,8 @@
  */
 import { defaultDustFieldParams, dustFieldUniform, inverseWeight } from '../physics/dust/field';
 import { solarLayer } from '../physics/dust/density';
-import { GAS_PARAM_VEC4, GAS_TABLE } from '../physics/dust/gas-maps';
+import { CALM_LOSS, GAS_PARAM_VEC4, HALPHA_PER_SFR, HALPHA_UNIT, GAS_TABLE } from '../physics/dust/gas-maps';
+import { SFR_SUN } from '../physics/gas/disc-structure';
 import { params as gasPriors } from '../physics/data/params';
 import { columnSigma, fieldStretch } from '../physics/gas/turbulence';
 import { localCavity } from '../subsystems/local-ism';
@@ -26,7 +27,7 @@ export interface VtIsm { alfvenMach?: number; drivingB?: number; localIsm?: numb
 /**
  * GAMER field parameters of a galaxy: the live march's rules (b scales the
  * log-column width, sub-Alfvenic fields move octaves to filaments, external
- * discs carry 1.4x contrast, Milky Way twirl 1.3), as dust-field.wgsl's uniform.
+ * discs carry 1.4x contrast), as dust-field.wgsl's uniform.
  */
 export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: boolean): Float32Array {
   const kpcPerUnit = ctx.gas?.tables.kpcPerUnit ?? 1;
@@ -37,7 +38,9 @@ export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: b
   // Planck/Edenhofer high-pass gradients: structure about 9% flatter than wide.
   fp.vertical = 1 / Math.sqrt(.846);
   if (external) fp.strength *= 1.4;
-  fp.shear = 1.3;
+  // The largest eddies (350 pc at 7 km/s) live 49 Myr, 3.7 turnovers of the layer at the Sun, and are
+  // half that old on average: 1.85 times the strain of one turnover (1.3 of the host's backtrace).
+  fp.shear = 2.4;
   if (ctx.gas) {
     const g = ctx.gas.tables.profiles;
     fp.regime += inverseWeight(g.masses.stars, g.r25) ?? 0;
@@ -65,6 +68,10 @@ export interface VtSystemTableInput {
   halo?: { z: number; height: number; r?: number; zExt?: number };
 }
 
+/** x the young-star weight of the gas map (unit integral over the disc, scene units): the exponent of gas-maps.ts CALM_LOSS. */
+export const calmLoss = (g: Float32Array, k: number) =>
+  CALM_LOSS * g[4 * (GAS_PARAM_VEC4 - 1) + 1]! * HALPHA_UNIT / HALPHA_PER_SFR / (SFR_SUN * 1e-3 * k * k);
+
 /** The system block of vt_tables (VT_SYSTEM_ROWS vec4 rows). */
 export function vtSystemRows(i: VtSystemTableInput): Float32Array {
   const rows = new Float32Array(4 * VT_SYSTEM_ROWS);
@@ -76,7 +83,7 @@ export function vtSystemRows(i: VtSystemTableInput): Float32Array {
   const g = i.gasParams;
   // GasMapParams: geom, bubble0, bubble1, misc, rows[2 * GAS_TABLE], clouds.
   rows.set([g[0]!, g[1]!, g[2]!, g[12]!], 4 * VtSysRow.gas);
-  rows.set([g[14]!, 1, i.rootLevel, i.maxLevel], 4 * VtSysRow.misc2);
+  rows.set([g[14]!, calmLoss(g, k), i.rootLevel, i.maxLevel], 4 * VtSysRow.misc2);
   rows.set(g.subarray(16, 16 + 8 * GAS_TABLE), 4 * VtSysRow.gasRows);
   if (i.halo) rows.set([i.halo.r ?? 0, i.halo.z, i.halo.height, i.halo.zExt ?? 0], 4 * VtSysRow.halo);
   return rows;

@@ -1,8 +1,8 @@
 import { it } from 'vitest'; import { writeFileSync } from 'node:fs';
 import { findScenario } from '../../src/photometric/presets'; import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
+import { calmLoss } from '../../src/photometric/volume/fill-tables'; import { buildGasMaps } from '../../src/photometric/physics/dust/gas-maps';
 import { GAMER_DEFAULTS, GAMER_ROTATIONS, GAMER_OFFSETS, gamerSpectrum, gamerLut } from '../../src/photometric/physics/dust/gamer';
 it('dump', () => { const ctx = buildGalaxyStructureContext(findScenario(process.env.SCENE ?? 'milky_way')!.params), gas = ctx.gas!, m = buildGasMaps(gas), sp = gamerSpectrum(GAMER_DEFAULTS, 2);
   const lut = gamerLut(GAMER_DEFAULTS, 2), one = new Float32Array(lut.length / 4); for (let i = 0; i < one.length; i++) one[i] = lut[4 * i]!;
   for (const [n, a] of Object.entries({ map: m.map, aux: m.aux, params: m.params, lut: one })) writeFileSync(`${process.env.OUT}.${n}`, Buffer.from(a.buffer, a.byteOffset, a.byteLength));
-  writeFileSync(`${process.env.OUT}.json`, JSON.stringify({ k: gas.kpcPerUnit, rMin: m.rMin, ln: m.lnSpan, shear: gas.tables.shear, winding: ctx.winding, f: sp.f, band: sp.band, rot: GAMER_ROTATIONS, off: GAMER_OFFSETS })); }, 300000);
+  writeFileSync(`${process.env.OUT}.json`, JSON.stringify({ loss: calmLoss(m.params, gas.kpcPerUnit), k: gas.kpcPerUnit, rMin: m.rMin, ln: m.lnSpan, shear: gas.tables.shear, winding: ctx.winding, f: sp.f, band: sp.band, rot: GAMER_ROTATIONS, off: GAMER_OFFSETS })); }, 300000);

@@ -81,8 +81,8 @@ function f16Unpack(w: number): [number, number] {
 }
 
 // ------------------------------------------------------------ traversal (vt-traverse.wgsl)
-/** vt-sample.wgsl VT_WARM_CONTRAST. */
-export const VT_WARM_CONTRAST = 0.19;
+/** vt-sample.wgsl VT_CALM. */
+export const VT_CALM = .81;
 
 export class VtTwin {
   stats = vtStats();
@@ -501,7 +501,8 @@ export class VtTwin {
         if (mask & VT_DUST) {
           const kap = [gd.a[0] * VtTwin.sech2(d, h[0]), gd.a[1] * VtTwin.sech2(d, h[1]), gd.a[2] * VtTwin.sech2(d, h[2]), gd.a[3] * VtTwin.expp(d, h[3])];
           const layer = cav.blend > 0 ? VtTwin.solarLayer(cav, pl[2], hs.h[3]) : [0, 0, 0, 0];
-          const of = (f: number, i: number) => i === 2 ? 1 + VT_WARM_CONTRAST * (f - 1) : f;   // vt_warm
+          const calm = [VT_CALM, 0, VT_CALM * Math.exp(-this.row(this.sysU(sys, VtSystemFloat.tables) + VtSysRow.misc2)[1] * gd.young), 0];
+          const of = (f: number, i: number) => mix(f, 1, calm[i]!);   // vt_phase_phi
           kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + (v * of(phi, i) * (1 - cav.blend) + layer[i]! * of(detail, i)) * cav.f * lw; });
           x.kappaClumped += gd.clumped * VtTwin.sech2(d, h[0]) * phi * (1 - cav.blend) * cav.f * lw;
           x.kappaHalo += haloC1 * this.haloProfile(pl) * this.haloInside(pl) * lw;  // the halo is outside the disc ISM the cavity evacuates

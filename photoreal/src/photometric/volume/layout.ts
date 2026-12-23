@@ -94,7 +94,7 @@ export const VT_FRAME_ROWS = 8;
  *   8..11  shear backtrace angles (16 radial nodes in sqrt R)
  *   12     x winding, y shear radius scale, z kpc per local unit, w local units per world unit
  *   13     gas geometry: x rMin, y ln(rMax/rMin), z radial rows, w lifted scale height
- *   14     x DIG scale height, y j_rec unit (C1.zw decode), z root level, w content max level
+ *   14     x DIG scale height, y loss of calm warm gas per young-star weight (gas-maps.ts CALM_LOSS), z root level, w content max level
  *   15     halo dust: x in-plane semi-axis of its ellipsoid about the local origin (0 = unbounded), y plane and centre z (local),
  *          z scale height (local; 0 = no profile), w vertical semi-axis (vt_halo_inside, applied analytically)
  *   16     nebular state of the smooth remainder (per system, not per frame):

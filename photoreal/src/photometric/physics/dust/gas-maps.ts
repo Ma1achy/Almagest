@@ -46,12 +46,21 @@ export interface GasMaps {
 const SOUND = { H2: .19, HIcold: .8, HIwarm: 7.2 } as const;
 
 /**
- * Density contrast of the warm atomic gas over the cold gas's, whose contrast
- * the turbulent field has (rms 5.9; b M = 6.1): isothermal turbulence has an
- * rms of b M in both, so it is the ratio of their Mach numbers, taken at 0.6
- * R25 (0.13 to 0.22 over a disc). vt-sample.wgsl VT_WARM_CONTRAST.
+ * Calm share of warm atomic gas (vt-sample.wgsl VT_CALM), one less its density
+ * contrast over the cold gas's, which the turbulent field has (rms 5.9; b M =
+ * 6.1): isothermal turbulence has an rms of b M in both, so the contrast is
+ * the ratio of their Mach numbers, taken at 0.6 R25 (0.13 to 0.22 over a disc).
+ * The molecular gas outside clouds, seen only on scales above 1.3 kpc
+ * (diffuseH2, Pety+2013), takes the same share (assumed).
  */
-export const WARM_CONTRAST = dispersionHI(.6) / SOUND.HIwarm / (p.sigmaCold / SOUND.HIcold);
+export const CALM = 1 - dispersionHI(.6) / SOUND.HIwarm / (p.sigmaCold / SOUND.HIcold);
+/**
+ * Hot gas breaks the warm gas up where stars form: what is still calm falls
+ * as exp(-Q), Q the star formation rate over the Sun's, times this. Fitted:
+ * with it the density field round the Sun has the spread per octave of scale of
+ * the dust map of Edenhofer+2024 within 420 pc (disc/local.py).
+ */
+export const CALM_LOSS = 1.4;
 
 // H-alpha per unit star formation, Kennicutt 1998 ARA&A 36 189 (Salpeter
 // IMF): 1.26e41 erg/s per Msun/yr.

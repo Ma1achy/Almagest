@@ -95,7 +95,7 @@ const HOLE_COVER = .4;
 /** Occupied share of the lattice cells at the solar star formation rate. */
 export const HOLE_SUN = (1 - (1 - HOLE_COVER) ** (1 / HOLE_SIZES.length)) / HOLE_FULL;
 /** Star formation at the Sun, Msun / pc^2 / Gyr: the model's own molecular column over its depletion time. */
-const SFR_SUN = 2.8;
+export const SFR_SUN = 2.8;
 /** Largest diameter over the layer's height sigma / nu_z: a bubble that breaks out of the layer stops growing. Assumed; supergiant shells of the LMC are near 1 kpc. */
 const HOLE_REACH = 6;
 /** Strain of a hole's shear over its life, about half an epicycle on average. Assumed. */

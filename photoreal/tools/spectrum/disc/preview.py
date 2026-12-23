@@ -1,10 +1,10 @@
 # preview.py DUMP OUT.npy incl az zoomkpc W H : dust light at an optically thin wavelength (dust x a smooth heating law), CPU
-import sys,json,numpy as np
+import sys,json,os,numpy as np
 from numba import njit,prange
 D,O=sys.argv[1:3];inc,az,half=map(float,sys.argv[3:6]);W,H=map(int,sys.argv[6:8])
 J=json.load(open(D+'.json'));k=J['k'];M=np.fromfile(D+'.map','f4').reshape(512,512,4);A=np.fromfile(D+'.aux','f4').reshape(512,512,4);P=np.fromfile(D+'.params','f4');L=np.fromfile(D+'.lut','f4').reshape(4,64,64)
 T=P[16:16+8*64].reshape(64,8);bub=P[4:12];lift=P[12]
-rot=np.array(J['rot']).reshape(16,3,3);off=np.array(J['off']);f=np.array(J['f']);band=np.array(J['band']);sh=np.array(J['shear']['turn']);maxR=J['shear']['maxR']/k;ph=np.array([.279,.916,.766])
+rot=np.array(J['rot']).reshape(16,3,3);off=np.array(J['off']);f=np.array(J['f']);band=np.array(J['band']);sh=np.array(J['shear']['turn']);maxR=J['shear']['maxR']/k;SH=float(os.environ.get('SH',2.4));LIGHT=float(os.environ.get('LIGHT',4));ph=np.array([.279,.916,.766])
 @njit(inline='always')
 def U(x):return np.uint32(x)
 @njit(inline='always')
@@ -24,7 +24,7 @@ def ss(a,b,x):
     t=min(1.,max(0.,(x-a)/(b-a)));return t*t*(3-2*t)
 @njit
 def gamer(x,y,z,fp):
-    r=np.hypot(x,y);u=min(14.999,15*np.sqrt(r/maxR));i=int(u);g=sh[i+1]-sh[i];th=1.3*W_*(sh[i]+(u-i)*g);st=1.3*abs(.5*u*g)
+    r=np.hypot(x,y);u=min(14.999,15*np.sqrt(r/maxR));i=int(u);g=sh[i+1]-sh[i];th=SH*W_*(sh[i]+(u-i)*g);st=SH*abs(.5*u*g)
     c=np.cos(th);s=np.sin(th);qx=(c*x-s*y)/TP;qy=(s*x+c*y)/TP;qz=z*1.0872/TP;stretch=max(.5*(st+np.sqrt(4+st*st)),1.0872);out=0.
     for b in range(4):
         zr=0.;un=0.
@@ -38,7 +38,7 @@ def gamer(x,y,z,fp):
         xx=min(62.999,max(0.,np.sqrt(min(abs(zr),8)/8)*64-.5));yy=min(62.999,su*63);i=int(xx);j=int(yy);a=xx-i;d=yy-j
         out+=(1-d)*((1-a)*L[b,j,i]+a*L[b,j,i+1])+d*((1-a)*L[b,j+1,i]+a*L[b,j+1,i+1])
     return np.exp(out)
-WARM=float(sys.argv[8]) if len(sys.argv)>8 else .81  # the smooth share of the warm gas: 1 - VT_WARM_CONTRAST
+CALM=.81;LOSS=J['loss']  # vt-sample.wgsl VT_CALM, gas-maps.ts CALM_LOSS
 W_=J['winding'];TP=.35/k;rMin=J['rMin'];ln=J['ln']
 @njit
 def rho(x,y,z,fp):
@@ -46,19 +46,20 @@ def rho(x,y,z,fp):
     if u<=0 or u>=.999:return 0.
     q=min(62.999,max(0,u*64-.5));i=int(q);a=q-i;R=(1-a)*T[i]+a*T[i+1]
     t=(np.arctan2(y,x)-R[3])/(2*np.pi);v=(t-np.floor(t))*512-.5;w=min(510.999,max(0.,u*512-.5));i=int(w);j=int(np.floor(v));a=w-i;b=v-j
-    m0=m1=m2=m3=zz=0.
+    m0=m1=m2=m3=zz=mc=yg=0.
     for p in range(2):
         for s in range(2):
-            c=(a if p else 1-a)*(b if s else 1-b);e=M[i+p,(j+s)%512];g=A[i+p,(j+s)%512];m0+=c*(e[0]+g[3]);m1+=c*e[1];m2+=c*e[2];m3+=c*e[3];zz+=c*g[0]
+            c=(a if p else 1-a)*(b if s else 1-b);e=M[i+p,(j+s)%512];g=A[i+p,(j+s)%512];m0+=c*(e[0]+g[3]);mc+=c*g[3];yg+=c*g[2];m1+=c*e[1];m2+=c*e[2];m3+=c*e[3];zz+=c*g[0]
     d=abs(z-zz);n=0.
     sm=0.;q=0
     for c,h in ((m0,R[0]),(m1,R[1]),(m2,R[2])):
         rate=1.8138/h;e=np.exp(-d*rate);v=c*rate*e/((1+e)*(1+e));n+=v
-        if q==2:sm+=v*WARM
+        if q==2:sm+=v*CALM*np.exp(-LOSS*yg)
+        if q==0 and c>0:sm+=v*CALM*(1-mc/c)
         q+=1
-    v=m3*np.exp(-d/lift)/(2*lift);n+=v;sm+=v*WARM
+    v=m3*np.exp(-d/lift)/(2*lift);n+=v
     if n<1e-5:return 0.
-    return (sm+(n-sm)*gamer(x,y,z,fp))*(.15+np.exp(-(r*k-8)/4.))
+    return (sm+(n-sm)*gamer(x,y,z,fp))*(.15+np.exp(-(r*k-8)/LIGHT))
 @njit(parallel=True)
 def go(W,H,half,inc,az):
     out=np.zeros((H,W),np.float32);ci,si=np.cos(inc),np.sin(inc);ca,sa=np.cos(az),np.sin(az);px=2*half/W/k;edge=ci<.2
