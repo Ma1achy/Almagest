@@ -14,6 +14,7 @@ import { params as gas } from '../physics/data/params';
 import mixture from '../physics/data/cloud-mixture.json';
 import localIsm from '../physics/data/local-ism.json';
 import nearby from '../physics/data/near-clouds.json';
+import beyond from '../physics/data/far-clouds.json';
 import { MILKY_WAY, galacticDirection } from '../milky-way';
 
 /** The Sun in scene units for `kpcPerUnit`. */
@@ -80,16 +81,16 @@ export function localParents(kpcPerUnit: number): Complex[] {
 }
 
 /**
- * The dust round the Sun that no complex accounts for, measured in 3D
- * (near-clouds.json, tools/milky-way/near-clouds.py): the Great Rift and
- * the clear windows are these clouds. They replace the model's cold gas
- * and most of its warm gas there (nearShare), so nothing is counted twice.
+ * The dust round the Sun that no complex accounts for, measured in 3D: all round within 430 pc
+ * (near-clouds.json, tools/milky-way/near-clouds.py) and on to 1.2 kpc where the northern map reaches
+ * (far-clouds.json, far-clouds.py). The Great Rift and the clear windows are these clouds. They replace the model's
+ * cold gas, its largest clouds and most of its warm gas there (measuredShare), so nothing is counted twice.
  */
 export function nearClouds(kpcPerUnit: number): Complex[] {
   const sun = sunScene(kpcPerUnit), unit = 1 / (1000 * kpcPerUnit);
   const basis = [galacticDirection(0, 0), galacticDirection(90, 0), galacticDirection(0, 90)];
   const turn = (v: number[]) => [0, 1, 2].map(i => basis.reduce((s, e, a) => s + v[a]! * e[i]!, 0)) as Vec;
-  return nearby.parts.map(q => {
+  return [...nearby.parts, ...beyond.parts].map(q => {
     const major = turn(q.slice(7, 10)), rough = turn(q.slice(10, 13));
     // Rounded in the table: square to the first axis again.
     const along = rough.reduce((s, x, i) => s + x * major[i]!, 0), long = Math.hypot(...major);
@@ -100,10 +101,15 @@ export function nearClouds(kpcPerUnit: number): Complex[] {
       sigma: q.slice(4, 7).map(x => x * unit) as Vec, mass: q[0]! * unit ** 2 };
   });
 }
-/** Weight of the near clouds at an in-plane distance from the Sun (kpc): the model's own gas is left out by as much. Twin: gas-maps.wgsl near_share. */
-export function nearShare(distanceKpc: number) {
-  const [a, b] = nearby.fadePc as [number, number], t = Math.min(1, Math.max(0, (b - 1000 * distanceKpc) / (b - a)));
-  return t * t * (3 - 2 * t);
+const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
+/**
+ * Weight of the measured clouds at a place of the plane (kpc, the galaxy's frame): the model's own gas is left out by as
+ * much. Toward l = 0 to 240 they go on to 1 kpc and fade out by 1.25; elsewhere from .32 to .43. Twin: gas-maps.wgsl measured_share.
+ */
+export function measuredShare(xKpc: number, yKpc: number) {
+  const dx = MILKY_WAY.r0Kpc - xKpc, d = 1000 * Math.hypot(dx, yKpc), l = (Math.atan2(yKpc, dx) * 180 / Math.PI + 360) % 360;
+  const out = ([a, b]: readonly number[]) => smooth((b! - d) / (b! - a!)), [first, last] = beyond.sectorDeg as [number, number];
+  return Math.max(out(nearby.fadePc), out(beyond.fadePc) * smooth((l - first) / 10) * smooth((last - l) / 10));
 }
 /** Share of the warm gas that stays a smooth layer among the near clouds: the floor of the measured map. */
 export const NEAR_WARM = nearby.warmKept;

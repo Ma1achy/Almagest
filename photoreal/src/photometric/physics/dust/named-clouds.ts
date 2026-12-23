@@ -19,7 +19,7 @@
 //   [4 k + 1] unit major axis, w its sigma (scene units); largest sigma
 //   [4 k + 2] unit second axis, w sigma
 //   [4 k + 3] unit third axis, w sigma
-import { complexShapes, localParents, type Complex } from '../../subsystems/local-ism';
+import { complexShapes, localParents, measuredShare, type Complex } from '../../subsystems/local-ism';
 import { cloudCatalogue, random } from '../gas/clouds';
 import { eddyStrain, radialPair, type AnalyticDiscGas } from '../gas/gas-field';
 import { KAPPA_D } from '../gas/metallicity';
@@ -94,10 +94,12 @@ function localComplexes(gas: AnalyticDiscGas, k: number): NamedCloud[] {
 /** The galaxy's named clouds (scene units). */
 export function namedClouds(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = gas.frame, count = GMC_COUNT): NamedCloud[] {
   const t = gas.tables, k = t.kpcPerUnit, seed = ctx.params.seed >>> 0;
-  const out: NamedCloud[] = [];
+  const out: NamedCloud[] = [], solar = (ctx.params.localBubble ?? 0) > 0;
   for (const [i, c] of cloudCatalogue(gas, count, seed).entries()) {
     const pair = radialPair(t, c.r);
-    if (!pair.dg) continue;
+    // Where measured clouds hold the dust, the generated ones give theirs up.
+    const own = solar ? 1 - measuredShare(c.r * Math.cos(c.phi), c.r * Math.sin(c.phi)) : 1;
+    if (!pair.dg || own < 1e-3) continue;
     // Gaussian of the same mean column as the cloud's disc: 2 pi s^2 = pi R^2.
     const s = c.radius / Math.SQRT2 / 1000 / k;
     // The molecular layer flattens the largest clouds: at most 0.9 of its rms
@@ -110,9 +112,9 @@ export function namedClouds(gas: AnalyticDiscGas, ctx: GalaxyStructureContext = 
     const { sigma, parts } = gmcShape(gas, ctx.winding, seed, i, c, s, sz);
     const x = c.r * Math.cos(c.phi) / k, y = c.r * Math.sin(c.phi) / k;
     out.push({ centre: [x, y, evalYoungMidplaneZ(ctx, c.r / k, c.phi) + dz],
-      mass: KAPPA_D * pair.dg * (1 - t.ep) * c.mass / (1e6 * k * k),
-      axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], sigma, parts, gasMsun: c.mass, rKpc: c.r, name: `GMC ${i}` });
+      mass: own * KAPPA_D * pair.dg * (1 - t.ep) * c.mass / (1e6 * k * k),
+      axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], sigma, parts, gasMsun: own * c.mass, rKpc: c.r, name: `GMC ${i}` });
   }
-  if ((ctx.params.localBubble ?? 0) > 0) out.push(...localComplexes(gas, k));
+  if (solar) out.push(...localComplexes(gas, k));
   return out;
 }

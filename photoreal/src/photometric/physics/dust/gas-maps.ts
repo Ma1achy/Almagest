@@ -10,9 +10,8 @@ import { HOLE_TWIST, STRUCTURE_TWIST } from '../gas/disc-structure';
 import { KAPPA_D } from '../gas/metallicity';
 import { MSUN, M_H, PC, TAU_V_PER_H } from '../spectrum/domain';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
-import { cloudComponents, nearClouds, nearShare, NEAR_WARM, type Complex } from '../../subsystems/local-ism';
+import { cloudComponents, nearClouds, measuredShare, NEAR_WARM, type Complex } from '../../subsystems/local-ism';
 import { namedClouds } from './named-clouds';
-import { MILKY_WAY } from '../../milky-way';
 import { dispersionHI, dispersionH2, verticalAt } from '../gas/vertical';
 import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
@@ -276,7 +275,7 @@ function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
   rows: ReturnType<typeof prepareGasMaps>['rows'], header: Omit<GasMaps, 'map' | 'aux'>, nPhi: number): GasMaps {
   const nR = rows.length;
   const t = gas.tables, g = t.profiles;
-  const patterns = armPatterns(ctx), solar = (ctx.params.localBubble ?? 0) > 0, r0 = MILKY_WAY.r0Kpc;
+  const patterns = armPatterns(ctx), solar = (ctx.params.localBubble ?? 0) > 0;
   const map = new Float32Array(4 * nR * nPhi);
   const aux = new Float32Array(4 * nR * nPhi);
   for (const [i, row] of rows.entries()) {
@@ -291,7 +290,7 @@ function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
     }
     for (let j = 0; j < nPhi; j++) {
       const o = 4 * (i * nPhi + j), h2 = w.H2[j]!, hi = row.atomic * w.HI[j]!, cold = w.cold[j]!;
-      const left = solar ? 1 - nearShare(Math.sqrt(Math.max(0, r * r + r0 * r0 - 2 * r * r0 * Math.cos(2 * Math.PI * (j + .5) / nPhi + offset)))) : 1;
+      const phi = 2 * Math.PI * (j + .5) / nPhi + offset, left = solar ? 1 - measuredShare(r * Math.cos(phi), r * Math.sin(phi)) : 1;
       map[o] = left * row.diffuse * Math.max(0, (h2 - (1 - p.diffuseH2) * w.clumped[j]!) / p.diffuseH2);
       map[o + 1] = left * cold * hi;
       map[o + 2] = (NEAR_WARM + (1 - NEAR_WARM) * left) * (1 - cold) * p.warmDust * hi;
