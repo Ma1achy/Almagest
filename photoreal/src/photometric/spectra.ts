@@ -34,6 +34,7 @@ import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
 import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, stromgrenLogU } from './physics/gas/nebula';
 import { lineFilterWeight } from './physics/gas/lines';
+import { coneBands } from './physics/cones';
 import { params as gasParams } from './physics/data/params';
 
 interface BakedBandEntry {
@@ -73,7 +74,7 @@ interface SedTableV2 {
   };
 }
 
-const bands = new Map(REGISTERED_BANDS.map(b => [b.id, b]));
+const bands = new Map([...REGISTERED_BANDS, ...coneBands(sedTableRaw.scrubber.wavelength_um)].map(b => [b.id, b as RegisteredBandInfo]));
 // MaStar red-optical extension, matched in intrinsic SDSS g/r at
 // fixed age. See tools/phase0/mastar.py and public/mastar.txt.
 const raw: SedTableV2 = sedTableRaw;

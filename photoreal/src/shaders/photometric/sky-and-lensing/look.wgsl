@@ -12,25 +12,24 @@
 // arm does not turn violet and a fading highlight keeps its warmth.
 fn look_colour(rgb: vec3f, t: f32) -> vec3f {
   let luma = vec3f(.212639,.715169,.072192);
-  // Starlight never lies on the green side of the black-body locus. What
-  // three filters leave there is their error, not colour. On the warm side
-  // the locus runs well below red: old galaxies are golden, never olive.
-  var c = rgb;
-  c.g -= .8*max(c.g-max(c.r,c.b)+.35*max(c.r-c.b,0.),0.);
-  c /= max(dot(c,luma),1e-30);
-  // Lines can fall outside the display's triangle. Ease them to its edge
-  // at constant luminance instead of clipping a channel.
+  var c = rgb/max(dot(rgb,luma),1e-30);
+  // Spectral lines fall outside the display's triangle. Mix in white until
+  // they reach its edge: the dominant wavelength holds, and no channel clips.
   let low = max(-min(c.r,min(c.g,c.b)),0.);
   c = (c+low)/(1.+low);
   let lms = pow(mat3x3f(.4122214708,.2119034982,.0883024619,.5363325363,.6806995451,.2817188376,
     .0514459929,.1073969566,.6299787005)*c,vec3f(1./3.));
   var lab = mat3x3f(.2104542553,1.9779984951,.0259040371,.793617785,-2.428592205,.7827717662,
     -.0040720468,.4505937099,-.808675766)*lms;
-  // Strong colours give way first: the core of a nebula pales while the
-  // milder gold of a bulge beside it stays.
+  // Mild colours (starlight) take the full gain. Vivid ones (a spectral
+  // line) keep their own chroma when faint, and pale first as they brighten:
+  // the core of a nebula turns white while the gold of a bulge stays.
   let level = saturate(t/look.m1.w);
-  let s = look.tone.z*length(lab.yz)/(look.tone.w*(1.-(look.m0.w-1.)*level*level));
-  lab = vec3f(lab.x,lab.yz*look.tone.z/sqrt(1.+s*s)*(1.-pow(level,look.local.z)));
+  let own = length(lab.yz);
+  let boost = look.tone.z*own/look.tone.w;
+  let gain = 1.+(look.tone.z-1.)/(1.+boost*boost);
+  let s = gain*own/look.tone.w*1.4*sqrt(level)/(1.-(look.m0.w-1.)*level*level);
+  lab = vec3f(lab.x,lab.yz*gain/sqrt(1.+s*s)*(1.-pow(level,look.local.z)));
   let cube = mat3x3f(1.,1.,1.,.3963377774,-.1055613458,-.0894841775,.2158037573,-.0638541728,-1.291485548)*lab;
   let l = max(cube,vec3f(0));
   let q = mat3x3f(4.0767416621,-1.2684380046,-.0041960863,-3.3077115913,2.6097574011,-.7034186147,

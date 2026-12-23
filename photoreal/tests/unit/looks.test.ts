@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { currentGraph, installIdeal, installLook, library } from '../../src/graph/observe';
 import { DEFAULT_LOOK, LOOKS, LUMA, lookFor, lookLevels, lookMatrix, lookWeights, type LookId } from '../../src/graph/looks';
+import { EYE_BANDS, EYE_HA_BANDS, HALPHA_GAIN, coneBands } from '../../src/photometric/physics/cones';
+import { bandMean, lineFilterWeight } from '../../src/photometric/physics/gas/lines';
 import { LOOK_FLOATS, lookUniform } from '../../src/photometric/gpu/look';
 import { displayLevels, lookLevel } from '../../src/photometric/observe/tone';
 import { defaultSessionState } from '../../src/session/renderer-session';
 
 const ids = Object.keys(LOOKS) as LookId[];
-// Mean f_nu of a black body in F625W, F555W and F475W.
-const bands = (k: number) => [[550, 710], [465, 615], [400, 550]].map(([lo, hi]) => {
-  let sum = 0;
-  for (let i = 0; i < 80; i++) { const l = lo! + (hi!-lo!)*(i+.5)/80; sum += 1/(l**3*Math.expm1(1.4387769e7/(l*k))); }
-  return sum;
-});
+// Mean f_nu of a black body through the cones.
+const bands = (k: number) => EYE_BANDS.map(id => bandMean(id, um => 1/(um**3*Math.expm1(14387.769/(um*k)))));
+const line = (nm: number, ids = EYE_BANDS) => ids.map(id => lineFilterWeight(id, nm/1000));
 const colour = (m: number[][], v: number[]) => {
   const c = m.map(r => r.reduce((s, x, i) => s + x*v[i]!, 0)), y = c.reduce((s, x, i) => s + x*LUMA[i]!, 0);
   return c.map(x => x/y);
@@ -26,6 +25,23 @@ describe('developed looks', () => {
       expect(warm[0]!-warm[2]!).toBeGreaterThan(.5);
       expect(blue[2]!-blue[0]!).toBeGreaterThan(.5);
     }
+  });
+
+  it('give each gas line the colour of its wavelength', () => {
+    const m = lookMatrix(LOOKS.signature.white);
+    const oiii = colour(m, line(500.7)), ha = colour(m, line(656.3));
+    // Teal: green and blue without red. Deep red: neither green nor blue.
+    expect(oiii[0]!).toBeLessThan(0);
+    expect(oiii[1]!).toBeGreaterThan(0); expect(oiii[2]!).toBeGreaterThan(.3*oiii[1]!);
+    expect(ha[0]!).toBeGreaterThan(3); expect(Math.max(ha[1]!, ha[2]!)).toBeLessThan(.2);
+    // The extra hydrogen exposure keeps the line's hue and touches no other line.
+    line(656.3, EYE_HA_BANDS).forEach((v, i) => expect(v).toBeCloseTo(HALPHA_GAIN*line(656.3)[i]!, 10));
+    expect(line(500.7, EYE_HA_BANDS)).toEqual(line(500.7));
+  });
+
+  it('sample the cones on a coarse spectral grid without losing light', () => {
+    const grid = Array.from({ length: 256 }, (_, i) => .1*1e4**(i/255));
+    for (const b of coneBands(grid)) expect(b.weights.reduce((s, w) => s + w[1], 0)).toBeCloseTo(1, 10);
   });
 
   it('spread all of the glare and nothing more, at any height', () => {

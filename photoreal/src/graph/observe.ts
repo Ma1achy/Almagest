@@ -3,6 +3,7 @@ import { cameraFocalPx, cameraFrame, cameraRotationMatrix } from '../rosse-core/
 import { imaxFilms } from '../../data/devices/imax';
 import {hardware} from './hardware';
 import { LOOKS, type LookId } from './looks';
+import { EYE_BANDS, EYE_HA_BANDS, EYE_WAVELENGTHS_UM } from '../photometric/physics/cones';
 import { installRelease, presentation, releaseFor, releases } from './press';
 import { automaticSeconds, filmDevice, type FilmId } from '../photometric/film/device';
 import { filmName } from '../photometric/film/rig';
@@ -25,11 +26,12 @@ export function installIdeal(o:ObsState) {
   });
 }
 
-// A look develops the ideal camera's light: same transport and filters,
-// plus the H-alpha line its red channel asks for.
+// A look develops the ideal camera's light, received by the eye's cones
+// instead of red, green and blue filters.
 export function installLook(o:ObsState, look:LookId) {
   installIdeal(o);
-  Object.assign(o,{look, halphaNarrowbandWeight:LOOKS[look].halpha});
+  Object.assign(o,{look, bandIds:[...LOOKS[look].hydrogen ? EYE_HA_BANDS : EYE_BANDS],
+    bandWavelengthsUm:EYE_WAVELENGTHS_UM, bandLabels:['Long cones','Middle cones','Short cones']});
 }
 
 export type Device = {name:string} & (

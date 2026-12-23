@@ -1,5 +1,5 @@
 import table from '../data/grain-optics.json';
-import curves from '../data/filter-curves.json';
+import { NATIVE_CURVES as BANDS } from '../cones';
 
 // The grain model's optics: extinction k(lambda) = C_ext / C_ext(V), single
 // scattering albedo and asymmetry g of the Weingartner & Draine (2001) /
@@ -30,9 +30,6 @@ function at(rows: number[][], lamUm: number, rV: number) {
 export const grainK = (lamUm: number, rV = 3.1) => at(table.kRel, lamUm, rV);
 export const grainAlbedo = (lamUm: number, rV = 3.1) => at(table.albedo, lamUm, rV);
 export const grainG = (lamUm: number, rV = 3.1) => at(table.g, lamUm, rV);
-
-type Curve = { response: string; um: number[]; t: number[] };
-const BANDS = curves.bands as Record<string, Curve>;
 
 export interface BandOptics { k: number; albedo: number; g: number }
 

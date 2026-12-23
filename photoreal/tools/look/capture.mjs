@@ -1,7 +1,7 @@
-// Pictures and linear filter images of fixed views, through the headless session:
-//   node tools/colour/capture.mjs OUTPUT_DIR jobs.json
+// Pictures and linear band images of fixed views, through the headless session:
+//   node tools/look/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, preset?, view? (a flight of tests/motion-paths.ts, at `pose`, 26), camera?, width?, height?, dpr?, settle?,
-//   shots?: [{id, survey?, ideal?, device?, obs?}], linear?: [[band, band, band], ...], root? (another checkout)}.
+//   shots?: [{id, look?, survey?, press?, obs?}], time?: [shots to time], poses?: [linear images along the flight], linear?: [[band, band, band], ...], root? (another checkout)}.
 // Linear images are written as planar float32, nMgy per pixel after the telescope: ID.BAND.f32.
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
@@ -79,6 +79,7 @@ try {
           const s = window.__galaxySession;
           if (x.survey) s.setInstrument({ surveyPreset: x.survey });
           else s.setInstrument({ obs: { pressProcessing: undefined, tonemapMode: undefined, stackCount: undefined, look: undefined, ...window.__ideal } });
+          if (x.look) { const g = await import('/src/graph/observe.ts'), o = {}; g.installLook(o, x.look); s.setInstrument({ obs: o }); }
           if (x.press) { const p = await import('/src/graph/press.ts'), o = {}; p.installRelease(o, x.survey); s.setInstrument({ obs: { surveyStretch: true, ...o } }); }
           if (x.obs) s.setInstrument({ obs: x.obs });
           s.setCamera(window.__pose);
@@ -95,6 +96,7 @@ try {
         const row = await page.evaluate(async (x) => {
           const s = window.__galaxySession, look = [], compose = [], total = [];
           s.setInstrument({ obs: { look: undefined, ...window.__ideal, ...x.obs } });
+          if (x.look) { const g = await import('/src/graph/observe.ts'), o = {}; g.installLook(o, x.look); s.setInstrument({ obs: o }); }
           s.setCamera(window.__pose);
           for (let i = 0; i < 150; i++) {
             s.setCamera({ azDeg: window.__pose.azDeg + .02*i });

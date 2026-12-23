@@ -1,14 +1,16 @@
 import type { ObsState } from '../photometric/types';
+import { CONE_XYZ } from '../photometric/physics/cones';
 
 // Developed looks: one display stage, driven only by these numbers. The
-// input is the telescope's linear image in three visible filters, and one
-// row serves every view. The meter sets black, white and stretch.
+// input is the telescope's linear image through the eye's three cone
+// responses, so stars, dust and every spectral line keep their own colour.
+// One row serves every view. The meter sets black, white and stretch.
 export interface Look {
   name: string;
   /** Colour temperature (K) that renders neutral. */
   white: number;
-  /** H-alpha line light added to the red filter, as Hubble releases do. */
-  halpha: number;
+  /** Show H-alpha and [N II] stronger than the eye sees them (cones.ts HALPHA_GAIN), as published pictures do. */
+  hydrogen: boolean;
   /** Fraction of all light scattered by the lens or eye, and its weight per octave of radius. */
   glare: number;
   reach: number;
@@ -26,7 +28,7 @@ export interface Look {
   edge: number;
   size: number;
   span: number;
-  /** Oklab chroma gain, the chroma it saturates towards, the share of that limit lost at white, and how late highlights turn white. */
+  /** Oklab chroma gain, the chroma where that gain ends and highlights start to pale, the share of that limit lost at white, and how late highlights turn white. */
   chroma: number;
   chromaLimit: number;
   rolloff: number;
@@ -34,13 +36,13 @@ export interface Look {
 }
 
 export const LOOKS = {
-  signature: {name:'Signature', white:5050, halpha:.046, glare:.15, reach:.7, black:.9, margin:2.2, key:.072, stretch:[6,60],
-    contrast:1.8, shoulder:2.5, detail:1, edge:.4, size:3.4, span:1.8, chroma:2.8, chromaLimit:.21, rolloff:.85, whiten:5},
-  eye: {name:'Eye without limits', white:5300, halpha:0, glare:.14, reach:.85, black:.8, margin:2.5, key:.09, stretch:[5,90],
+  signature: {name:'Signature', white:5050, hydrogen:true, glare:.15, reach:.7, black:.9, margin:2.2, key:.072, stretch:[6,60],
+    contrast:1.8, shoulder:2.5, detail:1, edge:.4, size:3.4, span:1.8, chroma:2.8, chromaLimit:.2, rolloff:.85, whiten:5},
+  eye: {name:'Eye without limits', white:5300, hydrogen:false, glare:.14, reach:.85, black:.8, margin:2.5, key:.09, stretch:[5,90],
     contrast:1.35, shoulder:2.2, detail:.3, edge:.5, size:3, span:1.8, chroma:1.7, chromaLimit:.17, rolloff:.7, whiten:4},
-  gallery: {name:'Hubble gallery', white:5000, halpha:.065, glare:.05, reach:.75, black:.9, margin:2, key:.085, stretch:[6,70],
+  gallery: {name:'Hubble gallery', white:5000, hydrogen:true, glare:.05, reach:.75, black:.9, margin:2, key:.085, stretch:[6,70],
     contrast:1.5, shoulder:3, detail:1, edge:.35, size:2.6, span:1.6, chroma:2.4, chromaLimit:.2, rolloff:.75, whiten:5},
-  night: {name:'Night', white:5100, halpha:.026, glare:.2, reach:.85, black:1, margin:2.5, key:.045, stretch:[4,50],
+  night: {name:'Night', white:5100, hydrogen:true, glare:.2, reach:.85, black:1, margin:2.5, key:.045, stretch:[4,50],
     contrast:1.9, shoulder:2.2, detail:.8, edge:.4, size:3.4, span:1.8, chroma:2, chromaLimit:.17, rolloff:.85, whiten:3.5},
 } as const satisfies Record<string, Look>;
 export type LookId = keyof typeof LOOKS;
@@ -62,10 +64,6 @@ function inverse(m: Mat3): Mat3 {
   const A = e*i-f*h, B = f*g-d*i, C = d*h-e*g, det = a*A+b*B+c*C;
   return [[A, c*h-b*i, b*f-c*e], [B, a*i-c*g, c*d-a*f], [C, b*g-a*h, a*e-b*d]].map(r => r.map(x => x/det));
 }
-// F625W, F555W and F475W mean f_nu to linear Rec.709 at D65. Least squares
-// on the CIE 1931 colour of black bodies (2800-25000 K, A_V 0-2.5), a
-// redshifted 4000 A break and nebular lines: tools/look/fit.py.
-const FILTERS: Mat3 = [[1.1527, .2836, -.62592], [.00976, 1.38281, -.38043], [.05879, -.62994, 2.00926]];
 const BRADFORD: Mat3 = [[.8951, .2664, -.1614], [-.7502, 1.7135, .0367], [.0389, -.0685, 1.0296]];
 const RGB_XYZ: Mat3 = [[.4123908, .3575843, .1804808], [.212639, .7151687, .0721923], [.0193308, .1191948, .9505322]];
 export const LUMA = [.212639, .715169, .072192] as const;
@@ -80,12 +78,12 @@ export function planckXyz(kelvin: number) {
   return [x/y, 1, (1-x-y)/y];
 }
 
-/** Filters to display primaries with a black body at `kelvin` as white, and flat f_nu at unit luminance. */
+/** Cone bands to display primaries with a black body at `kelvin` as white, and flat f_nu at unit luminance. */
 export function lookMatrix(kelvin: number): number[][] {
   const from = apply(BRADFORD, planckXyz(kelvin)), to = apply(BRADFORD, apply(RGB_XYZ, [1, 1, 1]));
   const gain = [0, 1, 2].map(i => [0, 1, 2].map(j => i === j ? to[i]!/from[i]! : 0));
-  const xyz = times(inverse(BRADFORD), times(gain, times(BRADFORD, RGB_XYZ)));
-  const m = times(inverse(RGB_XYZ), times(xyz, FILTERS));
+  const xyz = times(inverse(BRADFORD), times(gain, times(BRADFORD, CONE_XYZ)));
+  const m = times(inverse(RGB_XYZ), xyz);
   const y = m.reduce((s, r, i) => s + LUMA[i]!*r.reduce((a, b) => a+b, 0), 0);
   return m.map(r => r.map(v => v/y));
 }
