@@ -152,7 +152,11 @@ In the renderer itself the filters it knows hold no [S II] or [O III] narrow ban
 - 96 more places of 64 directions for shells of 3 to 14 pixels (19 MB), and finer maps come earlier: 128, 256 and 512 from 14, 36 and 80 pixels of radius (`SHELL_SIZES`);
 - where there are still too many, the size of the largest one left out is where the others begin to fade from blob to map (`shellMaps`, `rm_least`). That size changes smoothly as the eye moves, so nothing jumps.
 
-The films with the cure are being rendered; their numbers follow here.
+Planetary nebulae had the same in small: a map was asked for at 5 pixels, though it shows from 3 on. It is asked for at 2 now. And where an object moves to a finer map, the old one stays until the new one is there (`remnant-gpu.ts`, `pn-gpu.ts`, with a test); before, it left first, and a plain disc would have flashed between.
+
+@@NUMBERS
+
+**The near plane.** The engine draws nothing nearer than 1.5e-4 scene units (`renderer.ts`, the same line in `backup/octree`), which is 0.71 pc in this galaxy. A nebula of 0.3 pc loses its near half from 2.4 radii on; compared with the CPU twin, everything beyond the plane is right. The rule belongs to the march and the star passes, so it was left alone, and the nebula's film ends at 2.9 radii. To fly closer, lower that floor.
 
 ## 5. Choices made without asking
 
@@ -164,6 +168,7 @@ The films with the cure are being rendered; their numbers follow here.
 
 ## 6. What still gives it away
 
+0. The near plane, for whoever flies closer than 0.7 pc to a planetary nebula (section 4).
 1. Remnants with a side blown out into thin gas (22, 28, 46, 59, 94 on the sheet) still end there in parallel tufts, like a torn brush.
 2. The threads of planetary nebulae have one size and curl alike everywhere, which reads as wool at full size.
 3. A few short strokes are left on faces: the middle of remnant 10, the nose of bow 23, the white knot of bubble 12.
