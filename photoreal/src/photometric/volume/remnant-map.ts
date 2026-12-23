@@ -6,7 +6,7 @@ type V3 = readonly [number, number, number];
 export interface ShellMap { slope: number; levels: { n: number; data: Float64Array }[]; min: number; max: number }
 /** Within this share of the radius from the front the map is read smoothly. */
 export const SHELL_NEAR = 0.008;
-export const SHELL_KNOTS = 28, SHELL_CLOSE = 5;
+export const SHELL_KNOTS = 24, SHELL_CLOSE = 5, SHELL_PRESS = -3;
 /** Steepest a front stands to its radius, wrinkles included (RM_LEAN). */
 export const SHELL_LEAN = 1.05;
 /** knots: places looked at; fetches: map reads (one far from the front, five near it or four where that is known beforehand, one or two at coarser levels). */
@@ -120,7 +120,7 @@ export function walkShell(m: ShellMap, R: number, o: V3, v: V3, px: number, t0 =
     let t = ta, A = at(t), n = 1, mean = 0, sq = 0;
     for (let k = 1; k < knots && t < tb; k++, n++) {
       const d = Math.sqrt(0.16 * px * px + A.wide), gap = Math.min(Math.abs(A.f), Math.abs(A.f + A.lag));
-      const h = Math.max(stride * Math.max(0.45, 1 - 2 * px / A.r) * gap / A.turn, Math.min(near * Math.max(px, d), 0.08 * A.r), (tb - t) / (knots - k)), u = Math.min(tb, t + h), B = at(u, gap < 0.6 * SHELL_NEAR * A.r);
+      const h = Math.max(stride * Math.max(0.45, 1 - 2 * px / A.r) * gap / A.turn, Math.min(near * Math.max(px, d), 0.08 * A.r), (tb - t) / (knots - k) * Math.min(1, Math.max(0, (k - SHELL_PRESS) / (knots - 1 - SHELL_PRESS)))), u = Math.min(tb, t + h), B = at(u, gap < 0.6 * SHELL_NEAR * A.r);
       const piece = (P: typeof A, Q: typeof A, p: number, q: number) => {
         const w = Math.sqrt(0.16 * px * px + 0.5 * (P.wide + Q.wide)), e = Math.min(q - p, 8 * (Math.abs(P.f - Q.f) + 3 * w)) / (P.r * Q.r) * 0.5 / (4 * Math.PI);
         const side = 0.5 + (Math.abs(Q.f) / Math.max(Math.abs(P.f) + Math.abs(Q.f), 1e-12) - 0.5) * Math.min(1, Math.max(0, (q - p) / (40 * w) - 1));

@@ -484,11 +484,13 @@ fn rb_shine(d: vec3f) -> RbShine {
   let rim = exp(-0.5 * rims * rims / 0.0036) * smoothstep(-0.3, 0.9, rb_fbm(1.7 * e + ph.yxz + 11.0, 3u, 0.5));
   let grit = exp(0.5 * rb_fbm(34.0 * q + ph, 3u, 0.8));
   let l = (0.03 + 0.35 * clumps + 1.4 * (1.0 - 0.6 * whole) * rim * exp(0.6 * k1)) * mix(grit, 1.0, 0.8 * whole) * exp(0.5 * gas) * (1.0 + 2.5 * job.stretch * al * al) * holds * R * R;
+  // An unbroken sheet differs from side to side with the gas it ran into: bright where that was dense, thin elsewhere.
+  let sides = exp(whole * (1.5 * rb_fbm(1.15 * e + 0.25 * warp + ph.zxy, 5u, 0.62) - 0.7 + 0.8 * lop));
   let lag = (0.055 * smoothstep(0.2, 1.8, k0) + 0.02 * smoothstep(0.3, 1.8, k1) + 0.03 * rim) * (1.0 - 0.75 * whole);
-  let heavy = clamp(0.35 * k0 + 0.35 * k1, -0.9, 0.9);
+  let heavy = clamp(0.35 * k0 + 0.35 * k1, -0.9, 0.9) * (1.0 - 0.7 * whole);
   let w = rb_wrinkle(e, 0.45);
   // Dense hearts keep N+ and S+; [O III] comes from their thin outsides.
-  return RbShine(R * (1.0 + 0.6 * w.x + 0.05 * (1.0 - holds) - lag), l, l * exp(-1.1 * heavy), l * exp(1.0 * heavy));
+  return RbShine(R * (1.0 + 0.6 * w.x + 0.05 * (1.0 - holds) - lag), l * sides, l * sides * exp(-1.1 * heavy), l * sides * exp(1.0 * heavy));
 }
 
 // Row sums: first of the front's depth (its mean and spread set which share of the directions shines), then of the light.

@@ -14,7 +14,7 @@ const VT_GLOW_LOW: u32 = 0xFFFFFFFCu;     // [N II], [S II], [O I]
 const VT_GLOW_O3: u32 = 0xFFFFFFFBu;
 const VT_GLOW_BALMER: u32 = 0xFFFFFFFAu;
 // Map reads a side may take; the last ones stretch to the end of the side.
-const RM_KNOTS: u32 = 28u;
+const RM_KNOTS: u32 = 24u;
 // More places a long step may spend on finding where it crosses the front.
 const RM_CLOSE: u32 = 5u;
 // Within this share of the radius from the front the map is read smoothly and with its fine wrinkles.
@@ -25,6 +25,10 @@ const RM_GRAIN: f32 = 4.0;
 // Steepest a front stands to its radius (remnant-build.wgsl RB_STEEP, with its wrinkles): how far a ray may safely step.
 const RM_LEAN: f32 = 1.05;
 const RM_STRIDE: f32 = 0.92;
+// How soon a side is pressed to reach its end: 0, gradually from the start; far below 0, evenly all along.
+// Settings [M, reads per ray that meets a shell wider than the view]: reference RM_KNOTS 90 and RM_STRIDE 0.4 (142);
+// default (74); cheap RM_PRESS -1e6 (54, with faint bands on steep walls).
+const RM_PRESS: f32 = -3.0;
 // A box pixel's variance, with the pixel filter's.
 const RM_PIXEL: f32 = 0.16;
 
@@ -156,7 +160,8 @@ fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc
     // The front cannot come nearer faster than its steepest lean allows, for a ray at this angle to the radius.
     let c = clamp(abs(dot(oc + t * dl, dl)) / (A.r * scale), 0.0, 1.0);
     var h = max(RM_STRIDE * max(0.45, 1.0 - 2.0 * px / A.r) * gap / (c + RM_LEAN * sqrt(1.0 - c * c)), min(1.8 * max(px, d), 0.08 * A.r)) / scale;
-    h = max(h, (tb - t) / f32(RM_KNOTS - k));
+    // Only as the places run out must the rest of the side be shared among them: pressing earlier jumps over the front.
+    h = max(h, (tb - t) / f32(RM_KNOTS - k) * clamp((f32(k) - RM_PRESS) / (f32(RM_KNOTS) - 1.0 - RM_PRESS), 0.0, 1.0));
     let u = min(tb, t + h);
     let B = rm_knot(row, oc + u * dl, px, gap < 0.6 * RM_NEAR * A.r);
     // A long step through the front (few places on a deep side): close in on where it crosses before adding its light.

@@ -23,9 +23,10 @@ import { discMean } from '../../src/photometric/volume/hii-clusters';
 import { nebularGroupRatio } from '../../src/photometric/spectra';
 /** MARCH='name=value,...' overrides constants of the march, to compare step rules. */
 const tuned = (m: string) => (process.env.MARCH ?? '').split(',').filter(Boolean).reduce((t, kv) => { const [k, v] = kv.split('='); if (!new RegExp(`const ${k}: `).test(t)) throw new Error(k); return t.replace(new RegExp(`(const ${k}: [uf]32 = )[^;]+;`), `$1${v};`); }, m);
+import { mat3ToQuat } from '../../src/rosse-core/camera';
 import { VtTree } from '../../src/photometric/volume/tree';
 
-const want = { class: 'remnants', from: 0, count: 100, n: 256, ...JSON.parse(process.argv[2] ?? '{}') } as { class: string; from: number; count: number; n: number; only?: number[]; view?: number; alone?: boolean; fronts?: boolean; reads?: boolean };
+const want = { class: 'remnants', from: 0, count: 100, n: 256, ...JSON.parse(process.argv[2] ?? '{}') } as { class: string; from: number; count: number; n: number; only?: number[]; view?: number; alone?: boolean; fronts?: boolean; reads?: boolean; find?: string };
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
 const ctx = generateProceduralSplats(findScenario('milky_way')!.params).structureCtx, kpc = ctx.gas!.kpcPerUnit, pc = 1000 * kpc;
 const mix = (h: number) => { h = Math.imul(h ^ h >>> 16, 0x7feb352d); h = Math.imul(h ^ h >>> 15, 0x846ca68b); return (h ^ h >>> 16) >>> 0; };
@@ -33,6 +34,13 @@ const shells = ctx.remnants!.shells, wind = (s: Shell) => s.id[0] === 'w' || s.i
 const objects = new Map<string, Shell[]>();
 for (const s of shells) if ((want.class === 'wind') === wind(s)) { const id = (wind(s) ? 'w' : 's') + /\d+/.exec(s.id)![0]; objects.set(id, [...objects.get(id) ?? [], s]); }
 const ids = [...objects.keys()].sort((a, b) => mix(+a.slice(1)) - mix(+b.slice(1))), picked = want.only ?? Array.from({ length: want.count }, (_, i) => want.from + i);
+// find: only where one shell is, for in-scene.mjs.
+if (want.find) {
+  const s = shells.find(x => x.id === want.find)!, key = mix(s.key), a = 2 * Math.PI * key / 2 ** 32;
+  // The eye stands on the side away from the disc.
+  const b = [0.8 * Math.cos(a), 0.8 * Math.sin(a), s.centre[2] > 0 ? 0.6 : -0.6], r = [b[1]! / 0.8, -b[0]! / 0.8, 0], d = [b[1]! * r[2]! - b[2]! * r[1]!, b[2]! * r[0]! - b[0]! * r[2]!, b[0]! * r[1]! - b[1]! * r[0]!];
+  process.stdout.write(JSON.stringify({ centre: s.centre, radiusPc: s.radiusPc, pcPerUnit: pc, back: b, quat: Array.from(mat3ToQuat(new Float32Array([...r, ...d, ...b]))) })); process.exit(0);
+}
 const dust = sceneDust(ctx), mean = discMean(ctx, ctx.gas!), red = nebularGroupRatio().red; void red;
 /** Dust between a shell and a viewer 800 pc off (A_V, mag), on AV_N x AV_N places over +-half pc: the scene's own gas. */
 const AV_N = 20, inFront = (c: number[], f: number[], roll: number, half: number) => {
