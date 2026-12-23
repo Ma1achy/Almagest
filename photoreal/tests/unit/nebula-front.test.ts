@@ -37,7 +37,10 @@ describe('front map', () => {
   it('follows the Spitzer expansion law in even gas', () => {
     const q = 1e49, n0 = 300;
     for (const age of [0.1, 0.3, 1]) {
-      const m = buildFrontMap({ q, ageMyr: age, rMax: 40 }, () => n0, 4, 4000, 0.005);
+      // Warm gas alone, as Spitzer has it; the light and wind of the stars push the front a little further.
+      const m = buildFrontMap({ q, ageMyr: age, rMax: 40, force: 0 }, () => n0, 4, 4000, 0.005);
+      const pushed = buildFrontMap({ q, ageMyr: age, rMax: 40 }, () => n0, 4, 4000, 0.005);
+      expect(pushed.meanR).toBeGreaterThan(m.meanR); expect(pushed.meanR).toBeLessThan(1.2 * m.meanR);
       const Rs = Math.cbrt(3 * m.qH / (4 * Math.PI * ALPHA_B * n0 * n0)) / PC_CM;
       const spitzer = Rs * (1 + 7 * C_II * age * MYR_S / PC_CM / (4 * Rs)) ** (4 / 7);
       expect(m.meanR / spitzer).toBeGreaterThan(0.99);

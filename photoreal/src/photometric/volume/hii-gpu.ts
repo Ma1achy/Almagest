@@ -60,7 +60,7 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     // From afar one column through the field holds the complex's whole gas.
     rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, g && g.pull > 0 ? g.reach : 0, g?.pad ?? 0, reach], o + 20);
     rows.set([0, 1, 1, r.stars + (r.c.around ?? 0), ...mixRow(r.c), ...c, out[i]!, r.pc, r.system, halo[i]!, WALL_TAU * r.radius * tau], o + 24);
-    if (r.live) rows.set([r.c.eddy / C_II, r.c.eddy * KMS_MYR * Math.max(r.c.ageMyr, 0.02)], o + 42);
+    if (r.live) rows.set([r.c.eddy / (C_II / 1e5), r.c.eddy * KMS_MYR * Math.max(r.c.ageMyr, 0.02)], o + 42);
     prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, e, r.plane],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
   });

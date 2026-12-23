@@ -1,5 +1,8 @@
-import { stirFlows, stirTile, STIR_N, STIR_STRAINS } from '/src/photometric/physics/nebular/stir';
-const t=performance.now(),f=stirFlows(stirTile(1.33)),n=STIR_N,m=n-1,cells=n/3;console.log('ms',(performance.now()-t).toFixed(0));
-f.forEach((a,l)=>{let r=0,neg=0,lo=9,hi=-9,dv=0;for(let i=0;i<n**3;i++){const x=i%n,y=Math.floor(i/n)%n,z=Math.floor(i/n/n);r+=a[3*i]!**2+a[3*i+1]!**2+a[3*i+2]!**2;const J:number[][]=[];for(let k=0;k<3;k++){const p=[x,y,z];p[k]=(p[k]!+1)&m;const q=3*(p[0]!+n*(p[1]!+n*p[2]!));J.push([0,1,2].map(c=>(c===k?1:0)+(a[q+c]!-a[3*i+c]!)*cells));}
- const d=J[0]![0]!*(J[1]![1]!*J[2]![2]!-J[1]![2]!*J[2]![1]!)-J[0]![1]!*(J[1]![0]!*J[2]![2]!-J[1]![2]!*J[2]![0]!)+J[0]![2]!*(J[1]![0]!*J[2]![1]!-J[1]![1]!*J[2]![0]!);if(d<=0)neg++;dv+=(d-1)**2;lo=Math.min(lo,d);hi=Math.max(hi,d);}
- console.log('strain',STIR_STRAINS[l],'rms moved, L',Math.sqrt(r/n**3).toFixed(3),'folded %',(100*neg/n**3).toFixed(3),'volume change rms',Math.sqrt(dv/n**3).toFixed(3),lo.toFixed(2),hi.toFixed(2));});
+// Strains of the real regions: what the eddies' law gives thin, mean and dense sides.
+import { eddyStrain, stirLength } from '/src/photometric/physics/nebular/stir';
+const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural') as any;
+const all=generateProceduralSplats({...findScenario('milky_way')!.params}).structureCtx.hii!.clusters as any[];
+const hc=await import(P+'volume/hii-clusters') as any,Fr=await import(P+'physics/nebular/front') as any;
+const q=(a:number[],p:number)=>[...a].sort((x,y)=>x-y)[Math.floor(p*(a.length-1))]!,s=(a:number[])=>[.16,.5,.84].map(p=>q(a,p).toFixed(3)).join('/');
+console.log('eddy speed at 1 pc, km/s',s(all.map(c=>c.eddy)));
+for(const n0 of [10,50,200,1000])console.log('gas',n0,'strain',s(all.map(c=>{const R=Fr.spitzer(c.q,n0,Math.max(c.ageMyr,.02)),nII=Math.sqrt(3*c.q*.7/1e49/(4*Math.PI*7.61e-7*R**3));return eddyStrain(stirLength(R),c.eddy,c.ageMyr,n0,nII);})));

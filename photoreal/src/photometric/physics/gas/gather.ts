@@ -68,7 +68,7 @@ export function gather(at: V3, mass: number, pressure: number, pcPerUnit: number
     if (sum + add >= mass) { from = Math.cbrt(r0 ** 3 + (mass - sum) / add * (r1 ** 3 - r0 ** 3)); break; }
     sum += add;
   }
-  if (from <= radius) return { at, pull: 0, reach: 0, mass, radius, column, from };
+  if (!(from > radius) || mass <= 0) return { at, pull: 0, reach: 0, mass, radius, column, from };
   // The thinnest place keeps 1 - 0.2722 A / L of its gas.
   let reach = 2 * radius, pull = 0;
   for (let i = 0; i < 30; i++) {

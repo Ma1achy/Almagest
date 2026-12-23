@@ -45,7 +45,7 @@ export const stirFine = (L: number) => Math.min(8 ** -1.5 * LARSON / C_II * L **
 export const EDDY_MOST = 0.25;
 export function eddyStrain(L: number, eddy: number, ageMyr: number, n0: number, nII: number) {
   const s = eddy / Math.sqrt(L);
-  return Math.min(s * L / C_II * Math.sqrt(Math.max(n0 / Math.max(nII, 1e-6), 1)), s * KMS_MYR * ageMyr, EDDY_MOST);
+  return Math.min(s * L / (C_II / 1e5) * Math.sqrt(Math.max(n0 / Math.max(nII, 1e-6), 1)), s * KMS_MYR * ageMyr, EDDY_MOST);
 }
 /** pc per km/s Myr. */
 export const KMS_MYR = 1.0227;
