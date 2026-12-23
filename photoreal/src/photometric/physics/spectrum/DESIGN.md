@@ -1048,3 +1048,8 @@ The frame keeps the noise bounds, the step rule, and the least and greatest opac
 **Dimming:** a galaxy at z in a scene at z0 is compiled at the luminosity distance (1 + z)²/(1 + z0)² times the scene's, which dims its surface by (1 + z)⁻³ per unit frequency at a given angular distance.
 
 Not done: the points, the telescope's bright stars and the sky behind read one V depth a pixel and dim it with the first galaxy's opacity (`obs.k_ext_flags`). They need composition galaxy by galaxy (universe plan, U4).
+
+**Redshift.** One rule at every redshift: the filter is shifted over the rest-frame spectra (.1 µm to 1 mm). The nine baked redshifts stopped at z = 4 and now serve only the frozen Python twin.
+Against FSPS's own integrals at those redshifts the shift is within .3–1.6 % for 26 filters where the filter stays redward of 1000 Å (F657N, a narrow one, 5.3 %; median under 1 %). Between them it follows the spectrum's breaks, which a straight line between z = 2 and 4 did not.
+Blueward of 912 Å nothing is drawn; 912–1000 Å takes the spectrum's first sample.
+Not drawn: the hydrogen between the galaxies, which takes most light blueward of 1216 Å beyond z = 5 or so; the heat the microwave background gives dust (35 K at z = 12, 2.7 K here).

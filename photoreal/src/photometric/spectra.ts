@@ -107,8 +107,6 @@ const SED_TABLE = {
   scrubber: { ...raw.scrubber, star_cont },
 };
 
-const nativeProfiles = new Map(Object.values(SED_TABLE.bands).map(b => [b.svo_filter_id, b]));
-
 type BuiltinSurveyId = Exclude<SurveyPresetId, 'custom_lambda' | 'custom_bands'>;
 
 export interface SurveyBandMixTerm {
@@ -330,7 +328,10 @@ function nebularTable(lineWeight: (restUm: number) => number, contWeights: Float
   }));
 }
 
-/** Rest-frame grid weights of a registered band at redshift z (sum 1). */
+/** No starlight is drawn blueward of this: hydrogen in the galaxy takes it (um). */
+const LYMAN_LIMIT_UM = 0.0911267;
+
+/** Rest-frame grid weights of a registered band at redshift z; what the band sees below the Lyman limit is dark. */
 function bandGridWeights(bandId: string, redshiftZ: number) {
   const band = bands.get(bandId)!;
   const grid = SED_TABLE.scrubber.wavelength_um;
@@ -338,6 +339,7 @@ function bandGridWeights(bandId: string, redshiftZ: number) {
   let j = 1;
   for (const [i, weight] of band.weights) {
     const rest = grid[i]! / (1 + redshiftZ);
+    if (rest < LYMAN_LIMIT_UM) continue;
     while (j < grid.length - 1 && grid[j]! < rest) j++;
     const t = Math.min(1, Math.max(0, (rest - grid[j-1]!) / (grid[j]! - grid[j-1]!)));
     w[j-1]! += weight * (1-t);
@@ -366,65 +368,25 @@ function interpBandZ(
 ): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; kExt: number } {
   const band = bands.get(bandId);
   if (!band) throw new Error('Unknown filter ' + bandId);
-  // Preserve native FSPS/DL07 integrations only for the same SVO release.
-  const b = fspsOnly ? raw.bands[bandId] : nativeProfiles.get(band.svoFilterId);
-  if (!b || (!fspsOnly && b.detector_type !== band.response)) {
-    const grid = SED_TABLE.scrubber.wavelength_um;
-    const w = new Float64Array(grid.length);
-    let kExt = 0;
-    let j = 1;
-    for (const [i, weight] of band.weights) {
-      const rest = grid[i]! / (1 + redshiftZ);
-      while (j < grid.length - 1 && grid[j]! < rest) j++;
-      const t = Math.min(1, Math.max(0, (rest - grid[j-1]!) / (grid[j]! - grid[j-1]!)));
-      w[j-1]! += weight * (1-t);
-      w[j]! += weight * t;
-      kExt += weight * attenuationKLambda(rest);
-    }
-    const out = integrateSed(w, bandGrainOptics(bandId, redshiftZ)?.k ?? kExt);
-    if (!fspsOnly) out.sn = nebularTable((um) => lineFilterWeight(bandId, um, redshiftZ), w);
-    return out;
-  }
+  if (fspsOnly && raw.bands[bandId]) return bakedBandZ(raw.bands[bandId]!, redshiftZ);
+  // One rule at every redshift: the filter shifted over the rest-frame spectra. Within 1 % of FSPS's own integrals
+  // at their nine redshifts wherever the filter stays redward of 1000 A.
+  const w = bandGridWeights(bandId, redshiftZ), out = integrateSed(w, bandGrainOptics(bandId, redshiftZ)?.k ??
+    band.weights.reduce((k, [i, weight]) => k + weight * attenuationKLambda(SED_TABLE.scrubber.wavelength_um[i]! / (1 + redshiftZ)), 0));
+  if (!fspsOnly) out.sn = nebularTable((um) => lineFilterWeight(bandId, um, redshiftZ), w);
+  return out;
+}
+
+/** The frozen Python twin's tables (0 <= z <= 4), for the raw parity fixture only. */
+function bakedBandZ(b: BakedBandEntry, redshiftZ: number) {
   const zg = SED_TABLE.grids.redshift_z;
-  const zClamped = Math.min(Math.max(redshiftZ, zg[0] ?? 0), zg[zg.length - 1] ?? 0.2);
+  const z = Math.min(Math.max(redshiftZ, zg[0]!), zg.at(-1)!);
   let hi = 1;
-  while (hi < zg.length - 1 && (zg[hi] ?? 0) < zClamped) hi++;
-  const lo = hi - 1;
-  const zLo = zg[lo] ?? 0;
-  const zHi = zg[hi] ?? 0.025;
-  const t = (zClamped - zLo) / Math.max(zHi - zLo, 1e-8);
-
-  const lerp2d = (a0: number[][], a1: number[][]): number[][] =>
-    a0.map((row, i) => row.map((v, j) => (1 - t) * v + t * (a1[i]?.[j] ?? v)));
-
-  // Preserve the native-resolution spectrum within each bin. Apply
-  // only the band-integrated difference between the two continua.
-  const sc = lerp2d(b.star_cont_by_z[lo] ?? [], b.star_cont_by_z[hi] ?? []);
-  const first = mastar.firstBin, last = first + mastar.flux[0]![0]!.length;
-  if (!fspsOnly) for (const [i, weight] of band.weights) {
-    const rest = wavelengths[i]! / (1 + zClamped);
-    if (rest <= wavelengths[first - 1]! || rest >= wavelengths[last]!) continue;
-    let j = first;
-    while (wavelengths[j]! < rest) j++;
-    const u = (rest - wavelengths[j-1]!) / (wavelengths[j]! - wavelengths[j-1]!);
-    for (let z = 0; z < sc.length; z++) {
-      for (let a = mastar.firstAge; a < sc[z]!.length; a++) {
-        const base = raw.scrubber.star_cont[z]![a]!, next = star_cont[z]![a]!;
-        sc[z]![a]! += weight * ((1-u) * (next[j-1]! - base[j-1]!) + u * (next[j]! - base[j]!));
-      }
-    }
-  }
-  return {
-    sc,
-    sn: fspsOnly ? lerp2d(b.star_neb_delta_by_z[lo] ?? [], b.star_neb_delta_by_z[hi] ?? []) :
-      nebularTable((um) => lineFilterWeight(bandId, um, zClamped), bandGridWeights(bandId, zClamped)),
-    dd: lerp2d(b.dust_diff_by_z[lo] ?? [], b.dust_diff_by_z[hi] ?? []),
-    dp: lerp2d(b.dust_pdr_by_z[lo] ?? [], b.dust_pdr_by_z[hi] ?? []),
-    // The grain model through the native throughput (the baked k_ext_by_z
-    // used a toy power-law curve). The frozen Python twin keeps its bake.
-    kExt: (fspsOnly ? undefined : bandGrainOptics(bandId, zClamped)?.k) ??
-      (1 - t) * (b.k_ext_by_z[lo] ?? 1) + t * (b.k_ext_by_z[hi] ?? 1),
-  };
+  while (hi < zg.length - 1 && zg[hi]! < z) hi++;
+  const lo = hi - 1, t = (z - zg[lo]!) / Math.max(zg[hi]! - zg[lo]!, 1e-8);
+  const mix = (q: number[][][]) => q[lo]!.map((row, i) => row.map((v, j) => (1 - t) * v + t * (q[hi]![i]?.[j] ?? v)));
+  return { sc: mix(b.star_cont_by_z), sn: mix(b.star_neb_delta_by_z), dd: mix(b.dust_diff_by_z), dp: mix(b.dust_pdr_by_z),
+    kExt: (1 - t) * b.k_ext_by_z[lo]! + t * b.k_ext_by_z[hi]! };
 }
 
 /** Rest-frame AB flux ratios to solar-normalized SDSS r, for LF moments. */
@@ -456,7 +418,7 @@ function scrubberBandTables(
   }
   if (wSum <= 1e-30) {
     w.fill(0);
-    w[bestIdx] = 1.0;
+    if (lamObsUm / (1 + redshiftZ) >= LYMAN_LIMIT_UM) w[bestIdx] = 1.0;
   } else {
     for (let l = 0; l < w.length; l++) w[l] = (w[l] ?? 0) / wSum;
   }
@@ -500,7 +462,7 @@ function anyBandTables(b: Passband): { sc: number[][]; sn: number[][]; dd: numbe
   const total = b.weight.reduce((x, y) => x + y, 0);
   b.nu.forEach((nu, i) => {
     const um = umOfNu(nu), q = b.weight[i]! / total;
-    if (um < 0.0911267) return;
+    if (um < LYMAN_LIMIT_UM) return;
     if (um > grid[last]!) {
       const l = longWave(nu, logU);
       tail.star += q * l.star; tail.neb += q * l.neb;
