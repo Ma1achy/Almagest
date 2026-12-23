@@ -36,3 +36,15 @@ Follows `dying-stars.md` (rules, sources, tags). Code: `physics/nebular/remnant.
 - The share of explosions outside older cavities (0.45) is an assumption; the ones inside make no light at all.
 - The warm smooth gas is taken as 0.3 of the disc's mean.
 - Elliptical galaxies get none, because Type Ia are counted from core collapses.
+
+## Checked
+
+| Check | Result |
+|---|---|
+| Light drawn over light of the law, renderer's shaders, 12 shells of 6 kinds | 0.995-1.004 at 150-215 px radius, 0.984-1.008 at 7-11 px |
+| Same, CPU twin | within 0.3 % down to 10 px across the radius, 1.1 % at 4 px |
+| Cost per ray that meets a shell (CPU twin, both sides) | 15-22 places, 30-48 map reads on the mean, 155 at most; one read of the wrinkle tile per place near the front on top (not counted) |
+| Milky Way scene | 1.77 core collapses a century, 616 cooled remnants, 407 wind bubbles |
+| Full frame | one old remnant 340 pc above the disc, in software rendering |
+
+The median diameter is 67 pc, against 45-48 in M31 and M33: many explosions fall in thin gas here. No graphics card was available, so no frame time was measured.

@@ -15,6 +15,13 @@ const solid = (i: number, j: number, n: number) => {
   const a = z >= 0 ? x : 1 - Math.abs(y), b = z >= 0 ? y : 1 - Math.abs(x);
   return (a * a + b * b + z * z) ** -1.5;
 };
+/** Solid angle a bilinear read gives to a texel (rb_tent). */
+const tent = (i: number, j: number, n: number) => {
+  const at = (u: number) => (1 - Math.abs(1 - Math.abs(u / n))) * n - 0.5;
+  let s = 0;
+  for (let k = 0; k < 64; k++) { const a = ((k & 7) - 3.5) / 4, b = ((k >> 3) - 3.5) / 4; s += (1 - Math.abs(a)) * (1 - Math.abs(b)) * solid(at(i + 0.5 + a), at(j + 0.5 + b), n); }
+  return s / 16;
+};
 /** Build a map as the shader does: mean radius and mean light exactly 1, light kept through every level. */
 export function packShell(n0: number, shape: (d: V3) => { r: number; ha: number; o3: number }): ShellMap {
   const data = new Float64Array(4 * n0 * n0), sum = [0, 0, 0, 0];
@@ -34,14 +41,15 @@ export function packShell(n0: number, shape: (d: V3) => { r: number; ha: number;
   for (let n = n0 >> 1; n >= 8; n >>= 1) {
     const from = levels[levels.length - 1]!.data, to = new Float64Array(4 * n * n);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const s = [0, 0, 0, 0]; let ws = 0, sq = 0;
+      const s = [0, 0, 0, 0]; let ws = 0, sq = 0, ha = 0, o3 = 0;
       for (let k = 0; k < 4; k++) {
         const p = 2 * i + (k & 1), q = 2 * j + (k >> 1), w = solid(p, q, 2 * n), o = 4 * (p + 2 * n * q);
         for (let c = 0; c < 4; c++) s[c]! += w * from[o + c]!;
-        sq += w * from[o]! ** 2; ws += w;
+        const h = tent(p, q, 2 * n);
+        sq += w * from[o]! ** 2; ws += w; ha += h * from[o + 2]!; o3 += h * from[o + 3]!;
       }
-      const m = s.map(x => x / ws), fit = ws / (4 * solid(i, j, n));
-      to.set([m[0]!, Math.max(0, m[1]! + sq / ws - m[0]! ** 2), m[2]! * fit, m[3]! * fit], 4 * (i + n * j));
+      const m = s.map(x => x / ws), fit = 1 / (4 * tent(i, j, n));
+      to.set([m[0]!, Math.max(0, m[1]! + sq / ws - m[0]! ** 2), ha * fit, o3 * fit], 4 * (i + n * j));
     }
     levels.push({ n, data: to });
   }
@@ -108,7 +116,7 @@ export function walkShell(m: ShellMap, R: number, o: V3, v: V3, px: number, t0 =
     let t = ta, A = at(t), n = 1, mean = 0, sq = 0;
     for (let k = 1; k < knots && t < tb; k++, n++) {
       const d = Math.sqrt(0.16 * px * px + A.wide), gap = Math.min(Math.abs(A.f), Math.abs(A.f + A.lag));
-      const h = Math.max(stride * gap, near * Math.max(px, d), (tb - t) / (knots - k)), u = Math.min(tb, t + h), B = at(u);
+      const h = Math.max(stride * gap, Math.min(near * Math.max(px, d), 0.08 * A.r), (tb - t) / (knots - k)), u = Math.min(tb, t + h), B = at(u);
       const w = Math.sqrt(0.16 * px * px + 0.5 * (A.wide + B.wide)), e = (u - t) / (A.r * B.r) * 0.5 / (4 * Math.PI);
       const ha = e * layerMean(A.f + A.lag, B.f + B.lag, w) * (A.ha + B.ha), c = 0.5 * (t + u) - ta;
       out.ha += ha; out.o3 += e * layerMean(A.f, B.f, w) * (A.o3 + B.o3);

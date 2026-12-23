@@ -27,13 +27,17 @@ function picture(R: number, px: number, split?: number) {
 
 describe('a folded shell along a ray', () => {
   it('gives its whole light at every zoom', () => {
+    const seen: string[] = [];
     for (const across of [150, 60, 25, 10, 4]) {
       const p = picture(1, 1 / across);
+      seen.push(`${across} px: light ${p.ha.toFixed(4)} ${p.o3.toFixed(4)}, places ${p.knots.toFixed(1)}, reads ${p.fetches.toFixed(1)}, most ${p.most}`);
       expect(p.ha, `${across} px`).toBeGreaterThan(0.98); expect(p.ha, `${across} px`).toBeLessThan(1.02);
       expect(p.o3, `${across} px`).toBeGreaterThan(0.98); expect(p.o3, `${across} px`).toBeLessThan(1.02);
-      // Two sides of at most 24 reads each.
-      expect(p.knots).toBeLessThanOrEqual(48);
+      // Two sides of at most 20 places each, and few reads on the mean ray.
+      expect(p.fetches, `${across} px`).toBeLessThan(75);
+      expect(p.knots).toBeLessThanOrEqual(40);
     }
+    console.info(seen.join('\n'));
   });
   it('keeps its light when nodes of the tree cut it', () => {
     for (const cut of [4.3, 5, 5.7]) expect(picture(1, 1 / 40, cut).ha).toBeCloseTo(1, 1.6);

@@ -36,6 +36,18 @@ fn rb_solid(i: vec2u, n: u32) -> f32 {
   let q = rb_oct((vec2f(i) + 0.5) / f32(n));
   return pow(dot(q, q), -1.5);
 }
+// Solid angle a bilinear read gives to a texel: its tent over the neighbours, mirrored at the map's edge.
+fn rb_tent(i: vec2u, n: u32) -> f32 {
+  var s = 0.0;
+  for (var k = 0u; k < 64u; k++) {
+    let o = (vec2f(f32(k & 7u), f32(k >> 3u)) - 3.5) / 4.0;
+    let w = 1.0 - abs(o);
+    let u = abs((vec2f(i) + 0.5 + o) / f32(n));
+    let q = rb_oct(1.0 - abs(1.0 - u));
+    s += w.x * w.y * pow(dot(q, q), -1.5);
+  }
+  return s / 16.0;
+}
 fn rb_wrap(p: vec2i, n: i32) -> vec2u {
   var q = p;
   if (q.x < 0) { q = vec2i(-1 - q.x, n - 1 - q.y); } else if (q.x >= n) { q = vec2i(2 * n - 1 - q.x, n - 1 - q.y); }
@@ -404,6 +416,7 @@ fn rb_mip(@builtin(global_invocation_id) id: vec3u) {
   var s = vec4f(0.0);
   var ws = 0.0;
   var sq = 0.0;
+  var light = vec2f(0.0);
   for (var j = 0u; j < 4u; j++) {
     let i = 2u * id.xy + vec2u(j & 1u, j >> 1u);
     let w = rb_solid(i, 2u * n);
@@ -411,15 +424,16 @@ fn rb_mip(@builtin(global_invocation_id) id: vec3u) {
     s += w * vec4f(work[o], work[o + 1u], work[o + 2u], work[o + 3u]);
     sq += w * work[o] * work[o];
     ws += w;
+    light += rb_tent(i, 2u * n) * vec2f(work[o + 2u], work[o + 3u]);
   }
   s /= ws;
   let d = rb_levels(job.level) + 4u * (id.x + n * id.y);
   work[d] = s.x;
   work[d + 1u] = max(0.0, s.y + sq / ws - s.x * s.x);
-  // The four children's texels cover the parent's solid angle only nearly; keep the light exact.
-  let fit = ws / (4.0 * rb_solid(id.xy, n));
-  work[d + 2u] = s.z * fit;
-  work[d + 3u] = s.w * fit;
+  // As a read spreads them: the same light at every level.
+  light /= 4.0 * rb_tent(id.xy, n);
+  work[d + 2u] = light.x;
+  work[d + 3u] = light.y;
 }
 @compute @workgroup_size(8, 8)
 fn rb_store(@builtin(global_invocation_id) id: vec3u) {
