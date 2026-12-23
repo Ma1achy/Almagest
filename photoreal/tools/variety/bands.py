@@ -51,7 +51,7 @@ def view(stem, px=420, steps=260):
     rs = max(0, .84 * (1 - (mu / 14) ** .55)); eject = np.exp(-mu / 9)            # reverse shock over the front's radius [A]
     field = np.array(S['field']); X = np.zeros((px, px, 3)); radio = np.zeros((px, px))
     x, y = np.meshgrid(xs, xs); flat = x[..., None] * right + y[..., None] * down
-    vmean = planes[2].mean(); gas_mean = n0 * float(np.exp(np.minimum(planes[1], 2)).mean())
+    vmean = planes[2].mean(); gas_mean = n0 * float(np.exp(np.minimum(planes[1], 1)).mean())
     cool_mean = float((1 / (1 + np.exp(-6 * (np.log10(np.maximum(planes[3] * n0, 1e-6)) + .39 - 4.2 * np.log10(np.maximum(speed * planes[2] / vmean / 100, .05)))))).mean())
     for i in range(steps):
         z = -half + (i + .5) * step; keep = x * x + y * y + z * z < (1.02 * half) ** 2
@@ -61,8 +61,8 @@ def view(stem, px=420, steps=260):
         q, d, u, v, p, r = q[inside], d[inside], u[inside], v[inside], p[inside], r[inside]
         gas = n0 * np.exp(np.minimum(look(planes[1], u, v), 5)); V = speed * look(planes[2], u, v) / vmean; col = look(planes[3], u, v) * n0
         cooled = 1 / (1 + np.exp(-6 * (np.log10(np.maximum(col, 1e-6)) + .39 - 4.2 * np.log10(np.maximum(V / 100, .05)))))
-        # Pressure is even inside: the deeper, the less the gas knows which side it came from.
-        near = np.clip((q - .15) / .75, 0, 1) ** 1.5; near = near * near * (3 - 2 * near); gas, V, cooled = (near * a + (1 - near) * b for a, b in ((gas, gas_mean), (V, speed), (cooled, cool_mean)))
+        # Pressure is even inside, and a cloud met lately has cooled only the outermost layer: deeper gas knows no direction.
+        near = np.clip((q - .82) / .16, 0, 1); near = near * near * (3 - 2 * near); gas, V, cooled = (near * a + (1 - near) * b for a, b in ((gas, gas_mean), (V, speed), (cooled, cool_mean)))
         tile = lambda a, s: map_coordinates(a, (p / R0 * s * a.shape[0] % a.shape[0]).T, order=1, mode='grid-wrap')
         c, g = tile(clump, .35), tile(fine, .6)
         # Shocked gas; hot insides of cooled shells keep their old heat (a front of some 300 km/s).
@@ -97,11 +97,12 @@ def panel(job):
     opt = Image.new('RGB', (px, px), (5, 6, 7)); w = max(1, round(px * full / (2 * half))); at = [round(px * (.5 + c / (2 * half)) - w / 2) for c in meta['at']]; opt.paste(o.resize((w, w), Image.LANCZOS), at)
     Xs = np.stack([gaussian_filter(X[..., c], .7) for c in range(3)], -1); lev = np.array([np.quantile(Xs[..., c][Xs[..., c] > 0], .985) if (Xs[..., c] > 0).any() else 1 for c in range(3)]); lev = np.maximum(lev, lev.max() / 30)
     x8 = np.uint8(255 * np.clip((1 - np.exp(-1.3 * Xs / lev)) ** (1 / 2.0), 0, 1)); ra = gaussian_filter(radio, .8); r8 = np.uint8(255 * heat((ra / max(np.quantile(ra, .993), 1e-30)) ** .7))
-    return np.concatenate([np.asarray(opt), x8, r8], 1)
+    return np.concatenate([np.asarray(opt), x8, r8], 1)[px // 16:-px // 16]
 if __name__ == '__main__':
     from concurrent.futures import ProcessPoolExecutor
     av = sys.argv[1:]; px = 420
     if '--px' in av: i = av.index('--px'); px = int(av[i + 1]); del av[i:i + 2]
     out = av.pop(0); os.makedirs(out, exist_ok=True)
     with ProcessPoolExecutor(4) as ex: rows = list(ex.map(panel, [(s, px) for s in av]))
+    if len(rows) > 5: rows = [np.concatenate(rows[i:i + 2], 1) for i in range(0, len(rows) // 2 * 2, 2)]
     Image.fromarray(np.concatenate(rows, 0)).save(os.path.join(out, 'bands.png'))

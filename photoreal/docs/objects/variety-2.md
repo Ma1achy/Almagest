@@ -62,14 +62,15 @@ From the same front: shocked gas with density (r/R)^9 at even pressure; none whe
 
 ## 6. Rounds
 
-Sheets of 100 seeds in the order the scene draws them, none picked, on the branch `cloud/variety-2-images`: remnants four times, bubbles and planetary nebulae twice (rounds 2 and 4). Close-ups at 900 to 1000 pixels in the earlier rounds, thirteen at 1600 in the last. That is fewer than the brief asked for: four full rounds for remnants only.
+Sheets of 100 seeds in the order the scene draws them, none picked, on the branch `cloud/variety-2-images`: remnants five, bubbles and planetary nebulae three each, plus smaller trial sheets. The brief asked for four rounds of everything; bubbles and nebulae had three full ones and one partial. Close-ups at 800 to 1000 pixels between rounds, thirteen at 1600 at the end.
 
 | Round | Worst faults seen | Fixed by |
 |---|---|---|
 | 1 | reds pink; everything finished cooling; strands like wood grain; smeared radial walls | hue-keeping line colours; column forgets what was swept fast; stretched folds in a bent frame; speed square to the front |
 | 2 | wall cut emptied nine remnants; grain like leopard spots; sunbursts in bubbles; clean bubbles crumbed all over; rings with red beams | only fronts held at the limit are cut; grain tied to roughness; patterns laid out in space; whole shells smooth; rings end |
 | 3 | dim frames set by one knot; soft patches; false specks from long steps | exposure between two levels; stronger, warped fine clumps; section 7 |
-| 4 | comb texture of the front's own grid, up close | front read with its four neighbours (after the round 4 sheets; the 1600 px pictures have it) |
+| 4 | comb texture up close; unbroken bubbles like jelly; no blue hearts | front read with its four neighbours, and the step budget (section 7); unbroken shells uneven from side to side; [O III] gone where helium has lost both electrons |
+| 5 | see section 9 | - |
 
 **The weakest tenth of the last sheets** (index in the sheet).
 
@@ -84,27 +85,30 @@ Sheets of 100 seeds in the order the scene draws them, none picked, on the branc
 
 ## 7. What a ray costs
 
-Counted in the shaders themselves (software WebGPU), three remnants larger than the view (radius about 640 pixels in a 700-pixel frame, 512 map), rays that meet a shell, both sides. Counts, not timings: no graphics card was here.
+Counted in the shaders themselves (software WebGPU): remnants 5, 1 and 50, larger than the view (radius about 640 pixels in a 700-pixel frame, 512 map), rays that meet a shell, both sides. Counts, not timings: no graphics card was here. The column "Before" is the old march on its own maps of remnants 5, 1 and 27, so compare it only roughly.
 
-| | Before | Now | Finest steps |
-|---|---|---|---|
-| Reads per ray, mean / 95 % | 80 / 108 | 57 / 76 | 148 / 194 |
-| Places looked at | 35 | 28 | 64 |
-| Pieces whose light is worked out | 32 | 3.2 | 5 |
-| Operations, estimated from those | about 8000 | about 3700 | - |
-| Light over the finest steps' | not comparable | 1.007 | 1 |
-| Mean difference per pixel from the finest steps, after a blur of 1.2 pixels | not comparable | 18 % | 0 |
+| | Before | Cheap | **Default** | Reference |
+|---|---|---|---|---|
+| Settings | - | `RM_PRESS` -1e6 | 24 places, `RM_PRESS` -3 | 90 places, stride 0.4 |
+| Reads per ray, mean / 95 % | 80 / 108 | 54 / 69 | 74 / 89 | 142 / 190 |
+| Places looked at | 35 | 27 | 31 | 63 |
+| Pieces whose light is worked out | 32 | 3.1 | 4.3 | 5.1 |
+| Operations, estimated from those | about 8000 | about 3700 | about 4700 | about 9000 |
+| Light over the reference's | - | 0.999 | 0.998 | 1 |
+| Mean difference per pixel, after a blur of 1.2 pixels | - | 22 % | 18 % | 0 |
+| To the eye | bands on steep walls | bands on steep walls | none seen in the pictures looked at | - |
 
-The brief's 40 reads and 7000 operations were the CPU twin's at a smaller size. **Operations are halved; reads fell by 30 %; the budget (a third) is not met.**
+**The budget is not met.** The brief's 40 reads and 7000 operations were counted at a smaller size (the CPU twin at 150 pixels radius: 63 reads before on its rough test shell, 53 now). Operations fell by about 40 %, reads by under 10 % at the default: the reads saved were spent on the bands. The default is still about twice over budget.
 
 What did it:
 - *Steps bounded by the front's steepest lean and the ray's angle to the radius*, not by a fixed 0.45 of the gap.
 - *No light away from the front*: two comparisons replace four error functions.
 - *The plain read before the smooth one is skipped* where the last place was already close.
-- *The fourth map channel*: the spread of radii at coarse levels now comes from a formula, which made room for the red low ions. Three light channels cost no memory and no read.
+- *The step budget presses gradually.* Sharing it evenly along a side forced 25-pixel steps through the front: that was the banding, there since the first version.
+- *The spread of radii at coarse levels comes from a formula*, which freed a channel for the red low ions: three light channels cost no memory and no read.
 
-Tried and dropped: reading the light at the crossing itself (worse: fine folds cross several times there); skipping dark parts by one coarse read (no gain: they still hold faint light, and a higher threshold erases hydrogen-only limbs); bolder steps (52 reads, but a third more error).
-To reach the budget: hold the crossing from the last frame and refine it (2 to 4 places a side), or keep the shape alone at twice the detail in one channel, so that one plain read replaces the four smooth ones (about 35 reads, 4 MB more for the two largest shells) [A].
+Tried and dropped: reading the light at the crossing itself (worse: fine folds cross several times there); skipping dark parts by one coarse read (no gain: they still hold faint light, and a higher threshold erases hydrogen-only limbs); a soft layer as deep as the folds (no difference); assuming flatter fronts (52 reads, a quarter more error).
+To reach the budget: keep each ray's crossing from the last frame and refine it (2 to 4 places a side), or hold the shape alone at twice the detail, so that one plain read replaces the four smooth ones (about 40 reads; 2 MB more per large shell in one half-float channel) [A].
 
 The build reads the front nine times per map texel instead of once, all from its own buffer, and no more gas. Planetary nebulae cost the same, except where faint lobes reach far: steps are now sized by where the light is, still at most 40.
 
@@ -112,8 +116,8 @@ The build reads the front nine times per map texel instead of once, all from its
 
 | Piece | Have | Missing | Cost | Needs |
 |---|---|---|---|---|
-| Crossing kept from the last frame | `remnant-march.wgsl` rm_side | a small screen buffer of depth and shell row | 2 to 4 places a side instead of 14 | motion vectors |
-| Shape at twice the detail | one map, four channels | a one-channel map beside it | +4 MB, -20 reads | a second binding |
+| Crossing kept from the last frame | `remnant-march.wgsl` rm_side | a small screen buffer of depth and shell row | 2 to 4 places a side instead of 16 | motion vectors |
+| Shape at twice the detail | one map, four channels | a one-channel map beside it | +4 MB for two large shells, about -30 reads | a second binding |
 | Second sheet behind an obstacle | one radius per direction | a front that folds over | one more map per shell | - |
 | X-ray and radio in the march | `tools/variety/bands.py` | the hot inside as a volume, two more colour rows | about 20 steps a ray in those bands only | a plasma code's table |
 | He II as its own colour row | `pn.cpp`, `shape.ts` (4th channel) | one row in the frame block | none per ray | - |
