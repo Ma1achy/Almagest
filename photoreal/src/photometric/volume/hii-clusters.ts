@@ -46,7 +46,8 @@ const giantGas = (sigma: number) => 14.6 * CLOUD_N * sigma ** 3;
 /** The cluster sits this many cloud sigmas off its centre, on the thin side [A]: regions are bowls, not balls. */
 const OFFSET = 1;
 
-export interface HiiCluster {
+interface Cluster { centre: V3; massMsun: number; ageMyr: number; key: number }
+export interface HiiCluster extends Cluster {
   /** Stable over camera, detail and edits: slot, generation, rank in the complex. */
   id: string;
   /** Scene units. */
@@ -61,6 +62,8 @@ export interface HiiCluster {
   cloudAt: V3; cloudPc: number;
   /** Its own random numbers: random(seed, key, lane). */
   key: number;
+  /** Other clusters inside the same front; q and massMsun count them in. */
+  others: Cluster[];
   /** Hydrogen (H per cm^3 x pc^3) of its complex's giant cloud and birth clumps, on the widest region, which draws the cloud. */
   cloudGas?: number;
 }
@@ -77,15 +80,15 @@ export function clusterMass(total: number, k: number) {
 }
 
 /**
- * Ionising photons/s a region turns into lines: what its dust leaves (0.84 - 0.13 lg Q49) less what escapes
- * through its open side, by age. Fits [M] to 41 unpicked front maps, within 10% on the mean; the maps
+ * Ionising photons/s a region turns into lines: what its dust leaves (0.80 - 0.145 lg Q49) less what escapes
+ * through its open side, by age. Fits [M] to 52 unpicked front maps, within 5% on the mean; the maps
  * themselves decide what each region shows, this only what is left for the diffuse gas.
  */
 export function regionPhotons(c: { q: number; ageMyr: number }) {
   return leftByDust(c.q) * (1 - escaping(c.ageMyr));
 }
-const leftByDust = (q: number) => q * Math.max(0.3, 0.84 - 0.13 * Math.log10(q / 1e49));
-const escaping = (ageMyr: number) => ageMyr < 0.7 ? 0.06 : ageMyr < 1.5 ? 0.14 : ageMyr < 3 ? 0.18 : 0.61;
+const leftByDust = (q: number) => q * Math.max(0.3, 0.8 - 0.145 * Math.log10(q / 1e49));
+const escaping = (ageMyr: number) => ageMyr < 0.7 ? 0.12 : ageMyr < 3 ? 0.2 : 0.75;
 /** ... and those it leaks to the diffuse gas around. */
 export const leakedPhotons = (c: { q: number; ageMyr: number }) => leftByDust(c.q) * escaping(c.ageMyr);
 
@@ -114,16 +117,17 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: DustFieldParams, donors:
       const nPeak = BIRTH_N * Math.exp(BIRTH_SIGMA * Math.min(2.5, Math.max(-2.5, normal(seed, i, 1))));
       const place = clump(dust, seed, i, site, pc, [{ n: 24, scatter: k ? COMPLEX_SIGMA : 4, width: 5 }, { n: 12, scatter: 4, width: 1.5 }]);
       const cloud = m / CLUMP_EFFICIENCY;
-      here.push({ key: i, id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
+      here.push({ key: i, others: [], id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
         centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc,
         nPeak, sigmaPc: Math.cbrt(cloud / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
     }
-    // Fronts that run into each other make one region round the brightest cluster, as catalogues count them.
+    // Fronts that run into each other make one region round the brightest cluster, as catalogues count them. In these
+    // clumpy clouds a front's mean radius is about twice the even-gas law's [M on 25 maps: 0.6-3.2].
     here.sort((a, b) => b.q - a.q);
     const regions: HiiCluster[] = [];
     for (const c of here) {
-      const host = regions.find(r => Math.hypot(...r.centre.map((x, a) => x - c.centre[a]!)) / pc < spitzer(r.q, CLOUD_N, r.ageMyr) + spitzer(c.q, CLOUD_N, c.ageMyr));
-      if (host) { host.q += c.q; host.massMsun += c.massMsun; } else regions.push(c);
+      const host = regions.find(r => Math.hypot(...r.centre.map((x, a) => x - c.centre[a]!)) / pc < 2 * (spitzer(r.q, CLOUD_N, r.ageMyr) + spitzer(c.q, CLOUD_N, c.ageMyr)));
+      if (host) { host.q += c.q; host.massMsun += c.massMsun; host.others.push(c); } else regions.push(c);
     }
     const size = (c: HiiCluster) => spitzer(c.q, CLOUD_N, c.ageMyr), bright = regions.filter(r => r.q >= HII_MIN_Q);
     if (bright.length) bright.reduce((a, b) => size(b) > size(a) ? b : a).cloudGas = giantGas(cloudPc)
@@ -147,8 +151,8 @@ const CLUSTER_STARS = 24;
  * Red light ~ m^1.6 above 8 Msun and ~ m^3 below [A]: the stars below 8 Msun give 22.8 per star above it.
  * share: part of the cluster's light in the stars listed.
  */
-export function clusterStars(c: HiiCluster, seed: number) {
-  const above8 = c.massMsun / 100, dead = Math.min(120, 120 * (Math.max(c.ageMyr, 3) / 3) ** (-1 / 0.75));
+function starsOf(c: Cluster, massMsun: number, seed: number) {
+  const above8 = massMsun / 100, dead = Math.min(120, 120 * (Math.max(c.ageMyr, 3) / 3) ** (-1 / 0.75));
   const stars: { at: V3; light: number }[] = [];
   let sum = 0, total = 22.8 * above8;
   for (let k = 0; k < above8 + 0.5 && k < 4000; k++) {
@@ -162,12 +166,23 @@ export function clusterStars(c: HiiCluster, seed: number) {
   }
   return { stars: stars.map(s => ({ at: s.at, light: s.light / total })), share: total > 0 ? sum / total : 0 };
 }
+/** The same for all the clusters of a region: light as a share of the region's, places in pc from its centre. */
+export function clusterStars(c: HiiCluster, seed: number, pcPerUnit: number) {
+  const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0), stars: { at: V3; light: number }[] = [];
+  let share = 0;
+  for (const [o, mass] of [[c, own] as const, ...c.others.map(o => [o, o.massMsun] as const)]) {
+    const part = starsOf(o, mass, seed), w = mass / c.massMsun;
+    share += w * part.share;
+    for (const s of part.stars) stars.push({ light: w * s.light, at: s.at.map((x, a) => x + (o.centre[a]! - c.centre[a]!) * pcPerUnit) as V3 });
+  }
+  return { stars, share };
+}
 
 /** Red light (1e6 Lsun r) of all the single stars above. */
 export function clusterStarLum(ctx: GalaxyStructureContext) {
   if (!ctx.hii || !ctx.gas || ctx.params.enableCameraStars === false) return 0;
-  const seed = ctx.params.seed >>> 0, unit = ctx.gas.ionised.mappedStars / ctx.hii.mass;
-  return ctx.hii.clusters.reduce((a, c) => a + unit * c.massMsun * clusterStars(c, seed).share, 0);
+  const seed = ctx.params.seed >>> 0, unit = ctx.gas.ionised.mappedStars / ctx.hii.mass, pc = 1000 * ctx.gas.kpcPerUnit;
+  return ctx.hii.clusters.reduce((a, c) => a + unit * c.massMsun * clusterStars(c, seed, pc).share, 0);
 }
 
 /** The scene's density structure: unit-mean field at a scene point and footprint (scene units). */

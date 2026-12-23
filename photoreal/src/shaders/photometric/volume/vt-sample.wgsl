@@ -605,6 +605,8 @@ var<private> vt_phi: f32 = 1.0;
 var<private> vt_phi_wide: f32 = 1.0;
 var<private> vt_phi_fp: f32 = 0.0;
 var<private> hii_fp: f32 = 0.0;
+// Finest detail the march can follow near a front (local units; 0 away from one).
+var<private> hii_fine: f32 = 0.0;
 
 // A Gaussian of column val (1e6 Lsun r) and squared width s2 (local units), dd off the ray at ts.
 fn vt_glow_add(hits: ptr<function, VtMarchHits>, s: VtSpan, ts: f32, dd: f32, s2: f32, speed: f32, val: f32, tag: u32) {
@@ -956,11 +958,12 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     var phi = 1.0;
     var detail = 1.0;
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
-      let pair = dust_pair(pl, vec2f(fpl, max(fpl, select(hii_fp, cav.wall, cav.blend > 0.0))));
+      let fine = max(fpl, hii_fine);
+      let pair = dust_pair(pl, vec2f(fine, max(fine, select(hii_fp, cav.wall, cav.blend > 0.0))));
       phi = mix(1.0, pair.x, vt_noise);
       vt_phi = phi;
       vt_phi_wide = mix(1.0, pair.y, vt_noise);
-      vt_phi_fp = fpl;
+      vt_phi_fp = fine;
       detail = mix(1.0, pair.x / max(1e-3, pair.y), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);

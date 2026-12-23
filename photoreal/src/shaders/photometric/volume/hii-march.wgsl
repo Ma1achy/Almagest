@@ -198,10 +198,12 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
   return hii_n;
 }
 
-// Longest step (ray t) from t that still follows the fronts; also sets hii_fp for the next gas sample.
+// Longest step (ray t) from t that still follows the fronts; also sets hii_fp and hii_fine for the next gas sample.
 fn hii_limit(ray: VtRay, t: f32) -> f32 {
   var best = 1e30;
   hii_fp = 0.0;
+  hii_fine = 0.0;
+  var least = 1e30;
   for (var i = 0u; i < hii_n; i++) {
     let h = &hii_at[i];
     if (t >= (*h).t1) { continue; }
@@ -213,7 +215,10 @@ fn hii_limit(ray: VtRay, t: f32) -> f32 {
     let tex = hii_texel((*h).row) * r;
     let gap = select(0.0, abs((*h).knot.front - (*h).knot.r), (*h).held);
     let px = (ray.fp0 + ray.fp_rate * max(t, 0.0)) * per;
-    best = min(best, wait + min(max(max(1.5 * px, 0.7 * tex), 0.4 * gap), 0.15 * (*h).lit) / (*h).scale);
+    let near = min(max(max(1.5 * px, 0.7 * tex), 0.4 * gap), 0.15 * (*h).lit);
+    best = min(best, wait + near / (*h).scale);
+    // Detail finer than about a third of a step would show as grain along the fronts.
+    if (near / (*h).pc < least) { least = near / (*h).pc; hii_fine = 0.35 * least; }
     hii_fp = max(hii_fp, tex / (*h).pc);
   }
   return best;
