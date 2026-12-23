@@ -36,6 +36,8 @@ export interface HeadlessSessionApi {
   setBodies: (scene: BodyScene | null) => void;
   readback: (options?: LinearReadbackOptions) => Promise<EncodedReadback>;
   picture: () => Promise<string>;
+  /** The renderer itself, for tools that must reach inside it. */
+  renderer: RendererSession['renderer'];
   /** Galaxies marched, rays cut short, and why any galaxy is missing. `counted`: the picture is drawn once more for its longest walks. */
   march: (counted?: boolean) => ReturnType<RendererSession['renderer']['marchReport']>;
   state: () => SessionState;
@@ -45,6 +47,8 @@ export interface HeadlessSessionApi {
 declare global {
   interface Window {
     __galaxySession?: HeadlessSessionApi;
+    /** Set by a tool before the page loads: called once with the session, before its first frame. */
+    __beforeFrames?: (session: HeadlessSessionApi) => void;
   }
 }
 
@@ -93,10 +97,13 @@ async function boot(): Promise<void> {
       }
       throw new Error('no snapshot frame: the queue stayed busy');
     },
+    renderer: session.renderer,
     march: (counted) => session.renderer.marchReport(counted ? () => window.__galaxySession!.picture() : undefined),
     state: () => ({ params: session.params, camera: session.camera, obs: session.obs }),
     telemetry: () => session.telemetry,
   };
+
+  window.__beforeFrames?.(window.__galaxySession);
 
   let lastFrameTime = performance.now();
   const tick = (now: number): void => {
