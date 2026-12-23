@@ -334,8 +334,15 @@ fn rb_lean(d: vec3f, R: f32) -> f32 {
   let g = vec2f(rb_front(normalize(d + e * u)).x - rb_front(normalize(d - e * u)).x, rb_front(normalize(d + e * v)).x - rb_front(normalize(d - e * v)).x) / (2.0 * e * R);
   return 1.0 / sqrt(1.0 + dot(g, g));
 }
+// The front without the scallops its wavelets leave from texel to texel: read with four neighbours a texel off.
+fn rb_calm_front(d: vec3f) -> vec4f {
+  let u = normalize(cross(d, select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(d.x) < 0.7)));
+  let v = cross(d, u);
+  let e = 1.1 * 3.5449077 / f32(job.m);
+  return 0.32 * rb_front(d) + 0.17 * (rb_front(normalize(d + e * u)) + rb_front(normalize(d - e * u)) + rb_front(normalize(d + e * v)) + rb_front(normalize(d - e * v)));
+}
 fn rb_shine(d: vec3f) -> RbShine {
-  let F = rb_front(d);
+  let F = rb_calm_front(d);
   let R = F.x;
   let ph = job.phase;
   let gas = F.y;
