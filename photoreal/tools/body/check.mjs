@@ -1,0 +1,19 @@
+// light_at of the shader against the CPU: node tools/body/check.mjs   (SOFTWARE=1: Chrome's software adapter)
+import { chromium } from '@playwright/test';
+import { createServer } from 'vite';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const server = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), configFile: false, envFile: false, logLevel: 'error',
+  cacheDir: join(tmpdir(), `vite-body-${process.pid}`), server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, fs: { strict: false } } });
+let browser;
+try {
+  await server.listen();
+  browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist',
+    ...process.env.SOFTWARE === '1' ? ['--use-webgpu-adapter=swiftshader'] : ['--use-angle=metal']] });
+  const page = await browser.newPage(), url = server.resolvedUrls.local[0];
+  await page.route('**/blank', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+  await page.goto(url + 'blank');
+  console.log(JSON.stringify(await page.evaluate(async () => (await import('/tests/body/gpu.ts')).compareLight()), null, 1));
+} finally { await browser?.close(); await server.close(); }

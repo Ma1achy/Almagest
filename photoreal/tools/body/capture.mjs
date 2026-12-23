@@ -1,6 +1,6 @@
 // The star system in the live renderer, through the headless session:
 //   node tools/body/capture.mjs OUTPUT_DIR jobs.json
-// A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], view? (a milky_way camera), bodies? (false: none), spheres? {id: patch},
+// A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch},
 //   obs?, params?, preset?, width?, height?, hash?, png?, time?: frames, root? (another checkout, without bodies)}.
 // Prints one JSON line a job: SHA-256 of the canvas and of the linear light, and median GPU ms of every pass.
 import { chromium } from '@playwright/test';
@@ -58,6 +58,7 @@ try {
           else { const c = structuredClone(s.state().camera); m.distant(c, scene, k, ...j.far); s.setCamera(c); }
           window.__scene = scene; info = s.state().camera.fovYDeg;
         }
+        if (j.sun) s.setCamera((await import('/src/photometric/milky-way.ts')).sunPose(...j.sun, 62));
         if (j.view) s.setCamera(j.view);
         s.setCamera({ width: innerWidth * devicePixelRatio, height: innerHeight * devicePixelRatio });
         return info;

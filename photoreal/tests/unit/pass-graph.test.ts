@@ -34,6 +34,7 @@ function fakeBindings(): FrameBindings {
       return { deposited: true, marched: true };
     },
   };
+  b.body = { scene: null };
   return b as unknown as FrameBindings;
 }
 
@@ -99,6 +100,12 @@ describe('frame graphs', () => {
     expect(linearGraph.plan(ctx(ALL_ON))).toEqual([...RADIATIVE, 'compose-linear', 'linear-readback']);
     expect(fixtureGraph.plan(ctx(ALL_ON))).toEqual([...RADIATIVE.slice(0,-1), 'fixture-readback']);
     expect(lodWarmupGraph.plan(ctx({ lodDispatches: lod }))).toEqual(['lod-spawn']);
+  });
+
+  it('draw a star system round the march, and only when the scene holds one', () => {
+    const c = ctx(ALL_ON);
+    (c.b.body as { scene: unknown }).scene = {};
+    expect(displayGraph.plan(c)).toEqual(RADIATIVE.flatMap(p => p === 'dust-volume' ? ['body-trace', p, 'layer-front'] : [p]).concat('compose-display'));
   });
 
   it('skip passes by the same switches as before', () => {
