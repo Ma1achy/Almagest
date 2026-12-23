@@ -1,9 +1,11 @@
 // #import ./tile-sort.wgsl
 // #import ./sky-and-lensing/hash.wgsl
+// #import ./packed-light.wgsl
 
 // Only resolved sources reach the tile lists. The march supplies the sky and column.
 @group(0) @binding(1) var<storage, read> proj_prims: array<TileProjectedPrim>;
-@group(0) @binding(5) var<storage, read_write> fg_emission: array<vec4<f32>>;
+// Light and tau_V. One vec2 per pixel on live frames, the light packed; two otherwise.
+@group(0) @binding(5) var<storage, read_write> fg_emission: array<vec2f>;
 @group(0) @binding(6) var<storage, read_write> fg_trans: array<vec4<f32>>;
 @group(0) @binding(8) var<storage, read> axis_cache: array<f32>;
 var<workgroup> sh_axes: array<vec2f,64>;
@@ -109,7 +111,7 @@ fn main(
     sh_tile_meta = vec2<u32>(tile_offsets[tile_id], tile_cursors[tile_id]);
   }
   let info = workgroupUniformLoad(&sh_tile_meta);
-  if (info.y == 0u && obs.low_down.w > .5) { return; }
+  if (info.y == 0u && composes_empty(obs)) { return; }
   if (info.x != DEFERRED_TILE) {
     raster_tile(wid.xy, lid.xy + vec2u(0, local_tile.z * 4u), tid, info.x, info.y);
   }
@@ -183,7 +185,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let accum_tau_v = dv_pixel.x;
   if (inside) {
     let pix_idx = py * w_u + px;
-    fg_emission[pix_idx] = vec4<f32>(accum_rgb, accum_tau_v);
+    if (packs_light(obs)) {
+      fg_emission[pix_idx] = vec2f(bitcast<f32>(pack_light(accum_rgb)),accum_tau_v);
+    } else {
+      fg_emission[2u*pix_idx] = accum_rgb.xy;
+      fg_emission[2u*pix_idx+1u] = vec2f(accum_rgb.z,accum_tau_v);
+    }
     // The scene derives transmittance from tau_V; only the overdraw view reads this.
     if (obs.counts_pad.w == 5u) { fg_trans[pix_idx] = vec4<f32>(trans_rgb, overdraw); }
   }

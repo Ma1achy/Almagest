@@ -61,6 +61,8 @@ export interface FrameBindings {
   opticsBg: GPUBindGroup;
   sceneTilesPipe: GPUComputePipeline;
   sceneTilesBg: GPUBindGroup;
+  skyCellsPipe: GPUComputePipeline;
+  skyCellsBg: GPUBindGroup;
   skyLinearPipe: GPURenderPipeline;
   skyLinearBg: GPUBindGroup;
   fgEmissionBuf: GPUBuffer;
@@ -527,8 +529,18 @@ const sceneTilesPass: FramePass = {
   writes: ['sceneTarget'],
   enabled: (ctx) => !!ctx.telescope && !ctx.filterRaster,
   timestampSlots: [19],
-  encode: (enc, ctx) => compute(enc, ctx, 19, ctx.b.sceneTilesPipe, ctx.b.sceneTilesBg,
-    Math.ceil(ctx.width/8), Math.ceil(ctx.height/8), 1),
+  encode: (enc, ctx) => {
+    const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(19, ctx.tsOn) });
+    if (ctx.tileField) {
+      p.setPipeline(ctx.b.skyCellsPipe);
+      p.setBindGroup(0, ctx.b.skyCellsBg);
+      p.dispatchWorkgroups(Math.ceil(ctx.width / 16), Math.ceil(ctx.height / 16));
+    }
+    p.setPipeline(ctx.b.sceneTilesPipe);
+    p.setBindGroup(0, ctx.b.sceneTilesBg);
+    p.dispatchWorkgroups(Math.ceil(ctx.width / 8), Math.ceil(ctx.height / 8));
+    p.end();
+  },
 };
 
 export const telescopePass: FramePass = {

@@ -1,4 +1,5 @@
 // #import ./meter-bins.wgsl
+// #import ./packed-light.wgsl
 
 // GPU Reduced-Resolution Log2-Luminance Histogram & Through-the-Lens Metering
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
@@ -8,6 +9,11 @@
 @group(0) @binding(4) var<storage, read_write> auto_exp_state: array<f32>;
 
 var<workgroup> sh_counts: array<u32, 192>;
+
+fn optical_pixel(i: u32) -> vec3f {
+  if (packs_light(obs)) { return unpack_light(bitcast<u32>(optical_flux[i>>2u][i&3u])); }
+  return max(optical_flux[i].xyz,vec3f(0));
+}
 
 @compute @workgroup_size(16, 16)
 fn build_lum_histogram(
@@ -23,7 +29,7 @@ fn build_lum_histogram(
     for (var j=0u; j<4u; j++) {
       for (var i=0u; i<4u; i++) {
         let q = min(gid.xy*4u+vec2u(i,j),size-1u);
-        em += max(optical_flux[q.y*size.x+q.x].xyz,vec3f(0));
+        em += optical_pixel(q.y*size.x+q.x);
       }
     }
     meter_block(em/16.,gid.xy);

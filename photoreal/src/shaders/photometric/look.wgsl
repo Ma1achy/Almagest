@@ -1,5 +1,6 @@
 // #import ./splat-types.wgsl
 // #import ./look-common.wgsl
+// #import ./packed-light.wgsl
 
 // Image pyramid of the telescope's linear light, in units of the metered
 // white (rgb) and of its capped log (a). Going down it blurs; coming back up
@@ -18,7 +19,9 @@ struct Step { weight: vec4f } // glare, contrast of this level against the next,
 
 fn light(p: vec2i, size: vec2i, unit: f32) -> vec3f {
   let q = clamp(p,vec2i(0),size-1);
-  return min(max(flux[q.y*size.x+q.x].xyz,vec3f(0))*unit,vec3f(6e4));
+  let i = u32(q.y*size.x+q.x);
+  if (packs_light(obs)) { return min(unpack_light(bitcast<u32>(flux[i>>2u][i&3u]))*unit,vec3f(6e4)); }
+  return min(max(flux[i].xyz,vec3f(0))*unit,vec3f(6e4));
 }
 
 @compute @workgroup_size(8,8)

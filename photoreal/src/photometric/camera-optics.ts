@@ -475,6 +475,31 @@ export function evaluatePupilSample(
   return { amp, opdUm };
 }
 
+// Roots of every stage of one length: stage `half` starts at 2 * half.
+// The running product is part of the transform's reference rounding.
+const twiddleTables = new Map<number, Float64Array>();
+function twiddleTable(n: number, inverse: boolean) {
+  const key = inverse ? -n : n;
+  let table = twiddleTables.get(key);
+  if (!table) {
+    table = new Float64Array(2 * n);
+    for (let half = 1; half < n; half <<= 1) {
+      const ang = ((inverse ? 1.0 : -1.0) * Math.PI) / half;
+      const stepRe = Math.cos(ang), stepIm = Math.sin(ang);
+      let wRe = 1.0, wIm = 0.0;
+      for (let k = 0; k < half; k++) {
+        table[2 * (half + k)] = wRe;
+        table[2 * (half + k) + 1] = wIm;
+        const next = wRe * stepRe - wIm * stepIm;
+        wIm = wRe * stepIm + wIm * stepRe;
+        wRe = next;
+      }
+    }
+    twiddleTables.set(key, table);
+  }
+  return table;
+}
+
 /** In-place 1D radix-2 Cooley-Tukey complex FFT (`re`, `im` strided). */
 function fft1dStrided(
   re: Float64Array,
@@ -505,16 +530,12 @@ function fft1dStrided(
     j += m;
   }
 
-  const sign = inverse ? 1.0 : -1.0;
+  const twiddles = twiddleTable(n, inverse);
   for (let len = 2; len <= n; len <<= 1) {
     const half = len >> 1;
-    const ang = (sign * 2.0 * Math.PI) / len;
-    const wLenRe = Math.cos(ang);
-    const wLenIm = Math.sin(ang);
     for (let start = 0; start < n; start += len) {
-      let wRe = 1.0;
-      let wIm = 0.0;
       for (let k = 0; k < half; k++) {
+        const wRe = twiddles[2 * (half + k)]!, wIm = twiddles[2 * (half + k) + 1]!;
         const uIdx = offset + (start + k) * stride;
         const vIdx = offset + (start + k + half) * stride;
         const vr = re[vIdx]! * wRe - im[vIdx]! * wIm;
@@ -525,9 +546,6 @@ function fft1dStrided(
         im[uIdx] = ui + vi;
         re[vIdx] = ur - vr;
         im[vIdx] = ui - vi;
-        const nwRe = wRe * wLenRe - wIm * wLenIm;
-        wIm = wRe * wLenIm + wIm * wLenRe;
-        wRe = nwRe;
       }
     }
   }
@@ -895,23 +913,43 @@ export function computePolychromaticBandPsf(
   const { scales, weights } = psfQuadrature(cam, bandCenterWavelengthUm, numSubLambdas, bandMix, photonQuantiles);
 
   const core = cam.stpsf ? Math.min(48, (c - 3) / Math.max(...scales)) : 0;
-  let outSum = 0.0;
-  for (let y = 0; y < n; y++) {
-    const dy = y - c;
-    const row = y * n;
+  // One sub-band at a time, with each column's cell and weight computed once.
+  const acc = new Float64Array(n * n), cell = new Int32Array(n), part = new Float64Array(n);
+  for (let m = 0; m < scales.length; m++) {
+    const s = scales[m]!;
+    // 2D Jacobian s^2 preserves flux at every sub-wavelength!
+    const w = weights[m]! * (s * s);
+    let first = n, last = -1;
     for (let x = 0; x < n; x++) {
-      const dx = x - c;
-      const inside = dx*dx + dy*dy < core*core;
-      let acc = 0.0;
-      for (let m = 0; m < scales.length; m++) {
-        const s = scales[m]!;
-        // 2D Jacobian s^2 preserves flux at every sub-wavelength!
-        acc += weights[m]! * (s * s) * (inside ? sampleCore(base.psf, n, dx * s, dy * s)
-          : sampleCenteredPsfBilinear(base.psf, n, dx * s, dy * s));
-      }
-      out[row + x] = acc;
-      outSum += acc;
+      const fx = c + (x - c) * s;
+      if (fx < 0.0 || fx >= n - 1.001) continue;
+      first = Math.min(first, x);
+      last = x;
+      cell[x] = Math.floor(fx);
+      part[x] = fx - cell[x]!;
     }
+    for (let y = 0; y < n; y++) {
+      const dy = y - c, row = y * n, fy = c + dy * s;
+      if (dy * dy < core * core)
+        for (let x = 0; x < n; x++) {
+          const dx = x - c;
+          if (dx * dx + dy * dy < core * core) acc[row + x]! += w * sampleCore(base.psf, n, dx * s, dy * s);
+        }
+      if (fy < 0.0 || fy >= n - 1.001) continue;
+      const iy = Math.floor(fy), ty = fy - iy, psf = base.psf;
+      for (let x = first; x <= last; x++) {
+        if (core && (x - c) * (x - c) + dy * dy < core * core) continue;
+        const r0 = iy * n + cell[x]!, r1 = r0 + n, tx = part[x]!;
+        const v0 = psf[r0]! * (1.0 - tx) + psf[r0 + 1]! * tx;
+        const v1 = psf[r1]! * (1.0 - tx) + psf[r1 + 1]! * tx;
+        acc[row + x]! += w * (v0 * (1.0 - ty) + v1 * ty);
+      }
+    }
+  }
+  let outSum = 0.0;
+  for (let i = 0; i < acc.length; i++) {
+    out[i] = acc[i]!;
+    outSum += acc[i]!;
   }
   const invSum = outSum > 0 ? 1.0 / outSum : 1.0;
   for (let i = 0; i < out.length; i++) {

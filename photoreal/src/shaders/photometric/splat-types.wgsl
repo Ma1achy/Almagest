@@ -105,8 +105,11 @@ struct ObsUniform {
   counts_pad: vec4<u32>,      // active slots, seed, presentation mode, debug or readback stage
   low_origin: vec4f, // xyz = origin residue, w = charge spread sigma (px)
   low_right: vec4f, // w = fraction of field continuum assigned to points
-  low_down: vec4f, // w = compose empty tiles directly from the volume
+  low_down: vec4f, // w = 1 to compose empty tiles directly from the volume, plus 2 for packed light planes
 }
+
+fn composes_empty(obs: ObsUniform) -> bool { return (u32(obs.low_down.w)&1u) != 0u; }
+fn packs_light(obs: ObsUniform) -> bool { return (u32(obs.low_down.w)&2u) != 0u; }
 
 fn camera_eye_world_3d(obs: ObsUniform) -> vec3<f32> {
   let ref_orig = vec3<f32>(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);

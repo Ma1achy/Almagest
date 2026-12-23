@@ -31,7 +31,7 @@ fn vs_main(@builtin(vertex_index) vi: u32) -> VsOut {
 @fragment
 fn fs_main(input: VsOut) -> @location(0) vec4<f32> {
   let p = min(vec2u(input.pos.xy),vec2u(obs.screen_cfg.xy)-1u);
-  return scene_radiance(input.pos.xy,fg_emission[p.y*u32(obs.screen_cfg.x)+p.x]);
+  return scene_radiance(input.pos.xy,raster_light(p.y*u32(obs.screen_cfg.x)+p.x));
 }
 
 // Linear scene radiance at a pixel centre (fragment position).
@@ -151,7 +151,7 @@ fn fs_display(input: VsOut) -> @location(0) vec4<f32> {
   let address = floor(centre + (input.pos.xy - centre) / crop);
   let px = u32(address.x);
   let py = u32(address.y);
-  let filtered = telescope_flux[py*u32(obs.screen_cfg.x)+px];
+  let filtered = telescope_pixel(py*u32(obs.screen_cfg.x)+px);
   let debug_mode = obs.counts_pad.w;
   if (obs.counts_pad.z == 2u && u_cam_opt.opt1.y > 0.5) {
     return vec4<f32>(detector_image(input.pos.xy,optical_at(input.pos.xy)),filtered.w);
@@ -171,7 +171,7 @@ fn fs_cells(input: VsOut) -> @location(0) vec4f {
   let centre = obs.screen_cfg.xy*.5;
   let address = floor(centre+(input.pos.xy-centre)/max(1.,u_cam_opt.digital_crop));
   let p = address+.5;
-  let filtered = telescope_flux[u32(address.y)*u32(obs.screen_cfg.x)+u32(address.x)];
+  let filtered = telescope_pixel(u32(address.y)*u32(obs.screen_cfg.x)+u32(address.x));
   return develop_display(input,p,filtered,sampled_image(p));
 }
 

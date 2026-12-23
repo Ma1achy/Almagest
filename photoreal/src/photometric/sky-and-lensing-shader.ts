@@ -17,6 +17,7 @@ import skyGeometryWgsl from '../shaders/photometric/sky-and-lensing/sky-geometry
 import skyLayersWgsl from '../shaders/photometric/sky-and-lensing/sky-layers.wgsl?raw';
 import spectraWgsl from '../shaders/photometric/sky-and-lensing/spectra.wgsl?raw';
 import splatTypesWgsl from '../shaders/photometric/splat-types.wgsl?raw';
+import packedLightWgsl from '../shaders/photometric/packed-light.wgsl?raw';
 import { resolveWgslModule } from './gpu/wgsl-modules';
 
 /** Entry file of the sky/compose shader, relative to src/shaders/photometric. */
@@ -47,6 +48,7 @@ export const SKY_AND_LENSING_SOURCES: Readonly<Record<string, string>> = {
   'generated/abi.wgsl': abiWgsl,
   'look-common.wgsl': lookCommonWgsl,
   'splat-types.wgsl': splatTypesWgsl,
+  'packed-light.wgsl': packedLightWgsl,
 };
 
 /** The sky/compose shader with its imports resolved include-once, as the validator assembles it. */

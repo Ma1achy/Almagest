@@ -7,6 +7,10 @@ import splatTypes from '../../shaders/photometric/splat-types.wgsl?raw';
 import abiWgsl from '../../shaders/photometric/generated/abi.wgsl?raw';
 import constantsWgsl from '../../shaders/photometric/generated/constants.wgsl?raw';
 import meterShader from '../../shaders/photometric/telescope-meter.wgsl?raw';
+import splitShader from '../../shaders/photometric/telescope-split.wgsl?raw';
+import floatPlanes from '../../shaders/photometric/light-planes.wgsl?raw';
+import packedPlanes from '../../shaders/photometric/light-planes-packed.wgsl?raw';
+import packedLight from '../../shaders/photometric/packed-light.wgsl?raw';
 import meterBins from '../../shaders/photometric/meter-bins.wgsl?raw';
 import records from '../../shaders/photometric/scene-buffers.wgsl?raw';
 import { resolveWgslModule } from './wgsl-modules';
@@ -32,12 +36,15 @@ const stages = [
   'conv64Rgb',
   'brightGather',
 ] as const;
-type Call = [(typeof stages)[number], number, number, number];
+/** Stages of a split PSF (telescope-split.wgsl). */
+type SplitStage = 'down2' | 'up2' | 'near2' | 'near2Meter';
+type Stage = (typeof stages)[number] | SplitStage;
+type Call = [Stage, number, number, number];
 type Block = { dx: number; dy: number; transfer: GPUBuffer };
 type Group = { first: number; count: number; transfer: GPUBuffer };
 type Job = { layer: number; group: GPUBindGroup; meterGroup?: GPUBindGroup; offset: number; calls: Call[]; pipeSet?: GPUComputePipeline[] };
 /** The last stages that can meter the image as they write it (telescope-meter.wgsl). */
-type Metered = 'pinholeMeter' | 'finish3Meter';
+type Metered = 'pinholeMeter' | 'finish3Meter' | 'near2Meter';
 type Planes = [scene: GPUBuffer, result: GPUBuffer];
 type Prefetch = { parts: unknown[]; at: number; step: number };
 // CPU copies of recent transfer plans. One wide HST plan is about 80 MiB.
@@ -62,10 +69,11 @@ export class TelescopePass {
     this.target?.destroy();
     this.target = undefined;
   }
-  readonly result: GPUBuffer;
   // Film bypasses the telescope. Its transient passes may borrow both
   // planes until the next telescope dispatch, including row padding.
-  readonly input: GPUBuffer;
+  // prepare() replaces them when the format changes.
+  input!: GPUBuffer;
+  result!: GPUBuffer;
   private readonly stride: number;
   private readonly layout: GPUBindGroupLayout;
   private readonly pyramidLayout: GPUBindGroupLayout;
@@ -92,13 +100,19 @@ export class TelescopePass {
   get layerCount() {
     return this.layers;
   }
-  private readonly pipelinesFor: (n: number) => GPUComputePipeline[];
+  private readonly pipelinesFor: (n: number, packed: boolean) => GPUComputePipeline[];
   private pipelines: GPUComputePipeline[] = [];
-  private readonly meterFor: (stage: Metered, n: number) => GPUComputePipeline;
+  private readonly splitFor: (stage: SplitStage, reach: number, packed: boolean) => GPUComputePipeline;
+  private readonly meterFor: (stage: Exclude<Metered, 'near2Meter'>, n: number, packed: boolean) => GPUComputePipeline;
   private readonly meterLayouts: [image: GPUBindGroupLayout, meter: GPUBindGroupLayout];
   private meterGroup?: GPUBindGroup;
   /** Of the prepared plan: its last pass can fill the light meter's bins. */
   private meterStage?: { stage: Metered; n: number };
+  /**
+   * Of the prepared plan: input and result hold one packed word per pixel
+   * (packed-light.wgsl), not four floats. Only live frames of one layer do.
+   */
+  packed = false;
   /** The last encode filled the light meter's bins. */
   metered = false;
   private buffers: GPUBuffer[] = [];
@@ -113,12 +127,14 @@ export class TelescopePass {
   private readonly pointParams: GPUBuffer;
   private readonly pointLayout: GPUBindGroupLayout;
   private readonly deposit: GPUComputePipeline;
-  private readonly mergeDeposits: GPUComputePipeline;
+  private readonly mergeDeposits: (packed: boolean) => GPUComputePipeline;
   private deposits?: GPUBuffer;
   private rasterBindings?: GPUBuffer[];
   private raster?: GPUBuffer;
   private rasterGroup?: GPUBindGroup;
   private count = 0;
+  /** Core taps of the prepared split PSF. */
+  private reach = 0;
   private layers = 0;
   private family = '';
   private kernelScale = 0;
@@ -149,21 +165,28 @@ export class TelescopePass {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.stride = Math.ceil(width / 16) * 16;
-    this.input = device.createBuffer({
-      size: this.stride * height * 16,
-      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE,
-    });
-    this.result = device.createBuffer({ size: this.stride * height * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    this.sizePlanes(false);
     const sources = {
       'telescope.wgsl': shader,
+      'light-planes.wgsl': floatPlanes,
       'telescope-meter.wgsl': meterShader,
+      'telescope-split.wgsl': splitShader,
       'meter-bins.wgsl': meterBins,
       'splat-types.wgsl': splatTypes,
       'generated/abi.wgsl': abiWgsl,
       'generated/constants.wgsl': constantsWgsl,
       'scene-buffers.wgsl': records,
     };
-    const module = device.createShaderModule({ code: resolveWgslModule('telescope.wgsl', sources) });
+    // The same shaders over either format of the two planes.
+    const packedSources = { ...sources, 'light-planes.wgsl': packedPlanes, 'packed-light.wgsl': packedLight };
+    const modules = new Map<string, GPUShaderModule>();
+    const moduleFor = (entry: string, packed: boolean) => {
+      const key = entry + packed;
+      let made = modules.get(key);
+      if (!made) modules.set(key, made = device.createShaderModule({ code: resolveWgslModule(entry, packed ? packedSources : sources) }));
+      return made;
+    };
+    const module = moduleFor('telescope.wgsl', false);
     this.layout = device.createBindGroupLayout({
       entries: Array.from({ length: 9 }, (_, binding) => ({
         binding,
@@ -182,7 +205,7 @@ export class TelescopePass {
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.layout] });
     // Specialise only the transforms. In particular the direct and film
     // paths should not have to compile three variants of every pipeline.
-    const cache = new Map<number, GPUComputePipeline[]>();
+    const cache = new Map<string, GPUComputePipeline[]>();
     const fixed = stages.map(entryPoint =>
       ['rows3', 'finish3', 'columns', 'restrict2x', 'conv64Rgb', 'brightGather'].includes(entryPoint)
         ? undefined : pipeline({ layout, compute: { module, entryPoint } }));
@@ -237,45 +260,56 @@ export class TelescopePass {
       layout: device.createPipelineLayout({ bindGroupLayouts: [this.brightExtractLayout] }),
       compute: { module: brightModule, entryPoint: 'extractBrightStars' },
     });
-    // Five storage buffers: scene, result, scratch, roots and the bins.
+    // Six storage buffers: scene, result, scratch, sums, roots and the bins.
     const entry = (binding: number, type: GPUBufferBindingType, hasDynamicOffset = false) =>
       ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type, hasDynamicOffset } });
     this.meterLayouts = [
       device.createBindGroupLayout({ entries: [entry(0, 'uniform', true), entry(1, 'storage'), entry(2, 'storage'),
-        entry(3, 'storage'), entry(6, 'read-only-storage')] }),
+        entry(3, 'storage'), entry(5, 'read-only-storage'), entry(6, 'read-only-storage')] }),
       device.createBindGroupLayout({ entries: [entry(0, 'uniform'), entry(1, 'uniform'), entry(2, 'storage')] }),
     ];
     const meterLayout = device.createPipelineLayout({ bindGroupLayouts: this.meterLayouts });
-    let meterModule: GPUShaderModule | undefined;
     const meterCache = new Map<string, GPUComputePipeline>();
-    this.meterFor = (stage, n) => {
-      const key = stage === 'pinholeMeter' ? stage : stage + n;
+    this.meterFor = (stage, n, packed) => {
+      const key = `${stage}:${stage === 'pinholeMeter' ? '' : n}:${packed}`;
       let pipe = meterCache.get(key);
       if (!pipe) {
-        meterModule ??= device.createShaderModule({ code: resolveWgslModule('telescope-meter.wgsl', sources) });
-        pipe = pipeline({ layout: meterLayout, compute: { module: meterModule, entryPoint: stage,
+        pipe = pipeline({ layout: meterLayout, compute: { module: moduleFor('telescope-meter.wgsl', packed), entryPoint: stage,
           constants: stage === 'finish3Meter' ? { N: n, LANES: n / 4 } : undefined } });
         meterCache.set(key, pipe);
       }
       return pipe;
     };
-    this.pipelinesFor = (n) => {
-      let set = cache.get(n);
+    const splitCache = new Map<string, GPUComputePipeline>();
+    this.splitFor = (stage, reach, packed) => {
+      const near = stage === 'near2' || stage === 'near2Meter', key = `${stage}:${near ? reach : ''}:${packed}`;
+      let pipe = splitCache.get(key);
+      if (!pipe) {
+        pipe = pipeline({ layout: stage === 'near2Meter' ? meterLayout : layout, compute: { module: moduleFor('telescope-split.wgsl', packed), entryPoint: stage,
+          constants: near ? { REACH: reach } : undefined } });
+        splitCache.set(key, pipe);
+      }
+      return pipe;
+    };
+    this.pipelinesFor = (n, packed) => {
+      const key = `${n}:${packed}`;
+      let set = cache.get(key);
       if (!set) {
         set = stages.map((entryPoint, i) => {
           if (entryPoint === 'restrict2x') return this.pyramidRestrict;
           if (entryPoint === 'conv64Rgb') return this.pyramidConv64;
           if (entryPoint === 'brightGather') return this.pyramidBrightGather;
-          return fixed[i] ?? pipeline({
+          const planes = packed && ['pinhole', 'rows3', 'finish3'].includes(entryPoint);
+          return !planes && fixed[i] || pipeline({
             layout, compute: {
-              module, entryPoint,
-              constants: {
+              module: moduleFor('telescope.wgsl', planes), entryPoint,
+              constants: entryPoint === 'pinhole' ? undefined : {
                 N: n, LANES: entryPoint === 'columns' && (n === 256 || n === 512) ? n / 8 : n / 4,
               },
             },
           });
         });
-        cache.set(n, set);
+        cache.set(key, set);
       }
       return set;
     };
@@ -289,10 +323,12 @@ export class TelescopePass {
       })),
     });
     const pointLayout = device.createPipelineLayout({ bindGroupLayouts: [this.pointLayout] });
-    const pointPipeline = (entryPoint: string) =>
-      pipeline({ layout: pointLayout, compute: { module, entryPoint } });
+    const pointPipeline = (entryPoint: string, packed = false) =>
+      pipeline({ layout: pointLayout, compute: { module: moduleFor('telescope.wgsl', packed), entryPoint } });
     this.deposit = pointPipeline('deposit');
-    this.mergeDeposits = pointPipeline('mergeDeposits');
+    const merge = pointPipeline('mergeDeposits');
+    let mergePacked: GPUComputePipeline | undefined;
+    this.mergeDeposits = (packed) => packed ? mergePacked ??= pointPipeline('mergeDeposits', true) : merge;
   }
 
   /** The light meter's camera, program and bins, for encode({ meter }). */
@@ -315,6 +351,20 @@ export class TelescopePass {
     this.result.destroy();
     for (const buffer of this.buffers) buffer.destroy();
     for (const buffer of this.pool.values()) buffer.destroy();
+  }
+
+  // Choose the planes' format. Film needs full floats. The result first
+  // holds the raster's light: a packed word and a dust
+  // column per pixel on live frames (scene-tiles.wgsl).
+  sizePlanes(packed: boolean) {
+    const pixels = this.stride * this.height;
+    if (this.input && this.packed === packed) return;
+    this.packed = packed;
+    this.input?.destroy();
+    this.result?.destroy();
+    this.input = this.device.createBuffer({ size: pixels * (packed ? 4 : 16), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE });
+    this.result = this.device.createBuffer({ size: pixels * (packed ? 8 : 16), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    this.points = this.pointGroup = undefined;
   }
 
   // Film borrows input and result but never dispatches the PSF. Drop the
@@ -403,24 +453,29 @@ export class TelescopePass {
     const at = 0;
     const family = JSON.stringify(optics);
     const kernelGrid = { ...grid, pixelScaleArcsec: kernelScale };
-    let plan = this.plans.get(key);
+    let plan = this.plans.get(key), draft = false;
     if (plan) {
       this.plans.delete(key);
       this.plans.set(key, plan);
     } else {
-      // Only a change of scale keeps the old plan meanwhile. A new
+      // Only a change of scale keeps the plan in use meanwhile. A new
       // instrument, survey or mode is never drawn with the previous one.
       // Keep the previous plan only within a quarter octave of its scale.
       // A jump, such as a new framing, is drawn with the right PSF at once.
-      if (deferred && this.key && family === this.family &&
-          Math.abs(Math.log2(kernelScale / this.kernelScale)) <= .25) {
-        const step = Math.sign(kernelScale - this.kernelScale);
-        if (this.request(key, kernelGrid, { parts, at, step })) return this.preparePoints(points);
+      const near = this.key && family === this.family &&
+        Math.abs(Math.log2(kernelScale / this.kernelScale)) <= .25;
+      // Real optics take seconds. Meanwhile draw Gaussians of the delivered width.
+      if (deferred && (near || !camera.virtualCamera)) {
+        const step = near ? Math.sign(kernelScale - this.kernelScale) : 0;
+        if (this.request(key, kernelGrid, { parts, at, step })) {
+          if (near) return this.preparePoints(points);
+          draft = true;
+        }
       }
-      plan = buildTransferPlan(kernelGrid, width, height, device.limits, this.pupils, deferred);
-      this.store(key, plan);
+      plan = buildTransferPlan(kernelGrid, width, height, device.limits, this.pupils, deferred, draft);
+      if (!draft) this.store(key, plan);
     }
-    this.wanted = undefined;
+    if (!draft) this.wanted = undefined;
     this.key = '';
     for (const buffer of this.buffers) buffer.destroy();
     this.buffers = [];
@@ -459,11 +514,16 @@ export class TelescopePass {
     // Stands in for a writable binding: a pass may not also read that buffer.
     const unused = work('unused', 16);
     const isolated = work('isolated', this.layers ? width * height * 16 : 16);
-    const { r, n, step, decimate } = plan;
+    const { r, n, step } = plan;
     this.dropPyramid();
     // A later stage would change the image after it was metered. At 1024 the
     // two transform lines already fill the workgroup memory limit.
-    this.meterStage = this.layers || ghost || plan.pyramid || plan.wing || decimate > 1 || n > 512 ? undefined
+    const { split } = plan;
+    this.reach = split?.cores.length ? 2 : 0;
+    this.sizePlanes(deferred && !this.layers && !ghost && !plan.pyramid && !plan.wing);
+    this.meterStage = this.layers || ghost || plan.pyramid || plan.wing ? undefined
+      : split ? { stage: 'near2Meter', n: this.reach }
+      : n > 512 ? undefined
       : { stage: r ? 'finish3Meter' : 'pinholeMeter', n };
     if (plan.pyramid) {
       this.activePyramid = plan.pyramid;
@@ -486,22 +546,25 @@ export class TelescopePass {
       this.raster = undefined;
       this.rasterGroup = undefined;
       this.preparePoints(points);
-      this.key = key;
+      this.key = draft ? 'draft ' + key : key;
       this.family = family;
       this.kernelScale = kernelScale;
       return;
     }
-    this.pipelines = this.pipelinesFor(n);
-    // A smooth PSF is convolved on cells of `decimate` pixels, then
-    // interpolated back. The transforms see only the coarse grid.
-    const gw = Math.ceil(width / decimate), gh = Math.ceil(height / decimate);
-    const gstride = decimate > 1 ? Math.ceil(gw / 16) * 16 : this.stride;
-    const spare = !this.layers && decimate > 1 ? this.spare?.() : undefined;
-    const coarseBytes = gstride * gh * 16;
-    const planes: Planes = decimate > 1
-      ? [this.layers ? work('coarse scene', gstride * gh * 16) : this.result,
-         spare && spare.size >= coarseBytes ? spare : work('coarse result', coarseBytes)]
-      : [this.input, this.result];
+    this.pipelines = this.pipelinesFor(n, this.packed);
+    // Grids of a split PSF: each level halves the last. The transforms see
+    // only the coarsest one.
+    const grids = [{ w: width, h: height, stride: this.stride }];
+    for (let l = 0; l < (split?.levels ?? 0); l++) {
+      const w = Math.ceil(grids[l]!.w / 2);
+      grids.push({ w, h: Math.ceil(grids[l]!.h / 2), stride: Math.ceil(w / 16) * 16 });
+    }
+    const { w: gw, h: gh, stride: gstride } = grids.at(-1)!;
+    // A single layer's cells may wait in the result, which the last pass overwrites.
+    const cells = grids.map(({ h, stride }, l) => l === 0 ? this.input
+      : l === 1 && !this.layers ? this.result : work('cells ' + l, stride * h * (this.packed ? 4 : 16)));
+    const blurred = grids.map(({ w, h }, l) => l === 0 ? this.result : work('blurred ' + l, w * h * 16));
+    const planes: Planes = [cells.at(-1)!, blurred.at(-1)!];
     const tiles = Math.ceil(gw / step);
     const outputs = tiles * Math.ceil(gh / step);
     const bytes = (n / 2 + 1) * n * 8;
@@ -509,7 +572,7 @@ export class TelescopePass {
     const mobileTiles = Math.max(1, Math.floor(2 * 512 * 512 / (n * n)));
     const capacity = Math.min(
       outputs,
-      decimate > 1 ? 1 : this.spare ? mobileTiles : outputs,
+      this.spare ? mobileTiles : outputs,
       Math.floor(Math.min(device.limits.maxStorageBufferBindingSize ?? Infinity, 32 * 1024 * 1024) / (channels * bytes)),
     );
     const scratch = work('scratch', r ? capacity * channels * bytes : 16);
@@ -540,10 +603,11 @@ export class TelescopePass {
       if (!r) control('pinhole');
       params.push(header);
       if (!r) continue;
-      if (decimate > 1) {
-        jobs.push({ layer, resources: [dummy, dummy, isolated], index: params.length, planes: [this.input, planes[0]],
-          calls: [['decimate', Math.ceil(gw / 8), Math.ceil(gh / 8), 1]] });
-        params.push([width, height, 0, 0, gw, gh, 0, 0, 0, 0, 0, this.stride, layer, this.layers, decimate, gstride]);
+      for (let l = 1; l < grids.length; l++) {
+        const from = grids[l - 1]!, to = grids[l]!;
+        jobs.push({ layer, resources: [dummy, dummy, isolated], index: params.length, planes: [cells[l - 1]!, cells[l]!],
+          calls: [['down2', Math.ceil(to.w / 8), Math.ceil(to.h / 8), 1]] });
+        params.push([from.w, from.h, 0, 0, to.w, to.h, 0, 0, 0, 0, 0, from.stride, layer, this.layers, 0, to.stride]);
       }
       const slot = plan.slots[layer]![0]!;
       if (slot < 0) continue;
@@ -573,12 +637,12 @@ export class TelescopePass {
           gh,
           out,
           out,
-          Number(decimate > 1 && gw * gh < (2 * r + 2) ** 2),
+          Number(!!split && gw * gh < (2 * r + 2) ** 2),
           0,
           n,
           0,
           plan.wing?.fullRadius ?? r,
-          Number(firstLayer),
+          Number(!!split || firstLayer),
           0,
           gstride,
           layer,
@@ -590,7 +654,21 @@ export class TelescopePass {
           (n - step) / 2,
           batch,
           0,
+          Number(!!split),
         ]);
+      }
+      for (let l = grids.length - 1; l > 1; l--) {
+        const from = grids[l]!, to = grids[l - 1]!;
+        jobs.push({ layer, resources: [dummy, blurred[l]!, isolated], index: params.length, planes: [unused, blurred[l - 1]!],
+          calls: [['up2', Math.ceil(to.w / 8), Math.ceil(to.h / 8), 1]] });
+        params.push([to.w, to.h, 0, 0, from.w, from.h, 0, 0, 0, 0, 0, 0, 0, 0, 0, from.w]);
+      }
+      if (split) {
+        const cell = grids[1]!, core = split.cores[layer] ?? [];
+        jobs.push({ layer, resources: [dummy, blurred[1]!, isolated], index: params.length,
+          calls: [['near2', Math.ceil(width / 16), Math.ceil(height / 8), 1]] });
+        params.push([width, height, 0, 0, cell.w, cell.h, 0, 0, 0, Number(firstLayer), 0, this.stride, layer, this.layers, 0, cell.w,
+          0, 0, 0, 0, 0, 0, 0, 0, ...new Int32Array(Float32Array.from(core.flatMap(w => [...w, 0])).buffer)]);
       }
       firstLayer = false;
     }
@@ -616,12 +694,6 @@ export class TelescopePass {
       jobs.push({ layer: 0, resources: [dummy, coarse[1], isolated], index: params.length,
         calls: [['upsample',Math.ceil(width/8),Math.ceil(height/8),1]] });
       params.push([width,height,0,0,w,h,0,0,0,1,0,this.stride,0,0,d,w]);
-    }
-    if (decimate > 1 && r) {
-      // Interpolate the coarse result once all layers have accumulated in it.
-      jobs.push({ layer: this.layers, resources: [dummy, planes[1], isolated], index: params.length,
-        calls: [['upsample', Math.ceil(width / 8), Math.ceil(height / 8), 1]] });
-      params.push([width, height, 0, 0, gw, gh, 0, 0, 0, 0, 0, this.stride, 0, 0, decimate, gw]);
     }
     if (ghost) {
       const pupil = ghostPupil(camera, Math.max(8, Math.round(Math.min(width, height) * 0.036)));
@@ -664,8 +736,8 @@ export class TelescopePass {
       let group = groups.get(key);
       if (!group) groups.set(key, group = this.bind(buffers));
       const last = calls.at(-1)![0];
-      const meterGroup = this.meterStage && (last === 'pinhole' || last === 'finish3')
-        ? device.createBindGroup({ layout: this.meterLayouts[0], entries: [0, 1, 2, 3, 6].map(binding => ({
+      const meterGroup = this.meterStage?.stage === last + 'Meter'
+        ? device.createBindGroup({ layout: this.meterLayouts[0], entries: [0, 1, 2, 3, 5, 6].map(binding => ({
           binding, resource: { buffer: buffers[binding]!, size: binding ? undefined : 192 } })) })
         : undefined;
       this.jobs.push({ layer, group, meterGroup, offset: index * stride, calls });
@@ -686,7 +758,7 @@ export class TelescopePass {
     this.raster = undefined;
     this.rasterGroup = undefined;
     this.preparePoints(points);
-    this.key = key;
+    this.key = draft ? 'draft ' + key : key;
     this.family = family;
     this.kernelScale = kernelScale;
   }
@@ -836,7 +908,7 @@ export class TelescopePass {
     pass.setBindGroup(0, this.pointGroup);
     pass.setPipeline(this.deposit);
     pass.dispatchWorkgroups(Math.ceil(this.count / 64));
-    pass.setPipeline(this.mergeDeposits);
+    pass.setPipeline(this.mergeDeposits(this.packed));
     pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
   }
 
@@ -897,7 +969,7 @@ export class TelescopePass {
     const alignment = device.limits.minUniformBufferOffsetAlignment;
     const uStride = Math.ceil(80 / alignment) * alignment;
     const sepStride = Math.ceil(192 / alignment) * alignment;
-    this.pipelines = this.pipelinesFor(256);
+    this.pipelines = this.pipelinesFor(256, false);
 
     let uSep: GPUBuffer | undefined;
     if (this.layers > 0) {
@@ -1022,7 +1094,7 @@ export class TelescopePass {
           group: groupC,
           offset: 0,
           calls: [['rows3', nC, totalC, 1], ['columns', nC / 2 + 1, totalC, 3], ['finish3', stepC, totalC, 1]],
-          pipeSet: this.pipelinesFor(nC),
+          pipeSet: this.pipelinesFor(nC, false),
         };
       }
 
@@ -1187,16 +1259,17 @@ export class TelescopePass {
       pass.setBindGroup(0, direct ? this.rasterGroup! : job.group, [job.offset]);
       const pipes = job.pipeSet ?? this.pipelines;
       for (const [stage, x, y, z] of job.calls) {
-        if (this.metered && job.meterGroup && (stage === 'pinhole' || stage === 'finish3')) {
-          const { stage: metered, n } = this.meterStage!;
-          pass.setPipeline(this.meterFor(metered, n));
+        const { stage: metered, n = 0 } = this.meterStage ?? {};
+        if (this.metered && job.meterGroup && metered === stage + 'Meter') {
+          pass.setPipeline(metered === 'near2Meter' ? this.splitFor(metered, n, this.packed) : this.meterFor(metered, n, this.packed));
           pass.setBindGroup(0, job.meterGroup, [job.offset]);
           pass.setBindGroup(1, this.meterGroup!);
           if (stage === 'pinhole') pass.dispatchWorkgroups(Math.ceil(this.width / 16), Math.ceil(this.height / 8));
-          else pass.dispatchWorkgroups(x / 4, y);
+          else pass.dispatchWorkgroups(stage === 'finish3' ? x / 4 : x, y);
           continue;
         }
-        pass.setPipeline(pipes[stages.indexOf(direct ? 'isolateRaster' : stage)]!);
+        pass.setPipeline(stage === 'down2' || stage === 'up2' || stage === 'near2' || stage === 'near2Meter'
+          ? this.splitFor(stage, this.reach, this.packed) : pipes[stages.indexOf(direct ? 'isolateRaster' : stage)]!);
         pass.dispatchWorkgroups(x, y, z);
       }
       if (job.calls[0]?.[0] === 'separate' && layer === this.layers) this.depositPoints(pass);
