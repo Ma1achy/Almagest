@@ -126,6 +126,8 @@ fn rm_piece(o: ptr<function, RmSum>, A: RmKnot, B: RmKnot, len: f32, at: f32, px
 fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc: vec3f, dl: vec3f, scale: f32, per: f32, ta: f32, tb: f32, show: f32) {
   if (tb <= ta) { return; }
   let light = vt_tables[row + 2u];
+  // Closing in stops at the size of the finest folds: nearer than that it would count one of a fold's three crossings.
+  let fold = 8.0 * 1.7 * 5.0 * 3.5449077 / vt_tables[row + 1u].z * vt_tables[row + 1u].w * vt_tables[row].x;
   var t = ta;
   var A = rm_knot(row, oc + t * dl, (ray.fp0 + ray.fp_rate * max(t, 0.0)) * per);
   var o = RmSum(vec2f(0.0), vec2f(0.0), vec2f(0.0));
@@ -138,15 +140,16 @@ fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc
     let u = min(tb, t + h);
     let B = rm_knot(row, oc + u * dl, px);
     // A long step through the front (few places on a deep side): close in on where it crosses before adding its light.
+    let close = 3.0 * (max(px, d) + A.lag) + fold;
     var P = A;
     var Q = B;
     var tp = t;
     var tq = u;
-    for (var i = 0u; i < RM_CLOSE && P.f * Q.f < 0.0 && (tq - tp) * scale > 3.0 * (max(px, d) + A.lag); i++) {
+    for (var i = 0u; i < RM_CLOSE && P.f * Q.f < 0.0 && (tq - tp) * scale > close; i++) {
       // Aim a little past the crossing, on the side of the farther end: both ends must come close, or the slope between
       // them is not the front's own and light is lost.
       let at = mix(tp, tq, P.f / (P.f - Q.f));
-      let off = select(-1.0, 1.0, tq - at > at - tp) * min(1.2 * (max(px, d) + A.lag) / scale, 0.3 * (tq - tp));
+      let off = select(-1.0, 1.0, tq - at > at - tp) * min(0.4 * close / scale, 0.3 * (tq - tp));
       let m = clamp(at + off, mix(tp, tq, 0.05), mix(tp, tq, 0.95));
       let C = rm_knot(row, oc + m * dl, px);
       if (C.f * P.f > 0.0) { rm_piece(&o, P, C, (m - tp) * scale, 0.5 * (tp + m) - ta, px); P = C; tp = m; }

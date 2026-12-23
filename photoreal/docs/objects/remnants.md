@@ -1,5 +1,7 @@
 # Remnants, pulsar nebulae and wind bubbles as built
 
+**Partly replaced by `variety.md`** (surroundings, which directions shine, step rules, counts).
+
 Follows `dying-stars.md` (rules, sources, tags). Code: `physics/nebular/remnant.ts` (laws), `volume/remnants.ts` (where, how old, how bright), `volume/remnant-gpu.ts` and `remnant-build.wgsl` (maps), `remnant-march.wgsl` (light), `volume/remnant-map.ts` (CPU twin). Study and checks: `tools/remnants/`.
 
 ## Shape

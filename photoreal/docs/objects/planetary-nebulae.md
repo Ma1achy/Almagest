@@ -1,5 +1,7 @@
 # Planetary nebulae: how they are built
 
+**Added to in `variety.md`**: one-sided winds, partner's rings, tails, thin shells, colour of [O III].
+
 23 Dec 2026. Tags as in `dying-stars.md`: R read, S search extract, M measured here, A assumed, U unchecked.
 
 ## The object
