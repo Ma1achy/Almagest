@@ -199,7 +199,8 @@ static Nebula draw(uint32_t seed) {
   N.q = std::pow(10, lin(90, -0.35, 0.5)); N.qHe = std::pow(10, lin(91, -1.5, -0.25)); N.uLow = std::pow(10, lin(92, -0.9, 0.15));
   N.nitrogen = N.kind == "bipolar" ? lin(93, 1.2, 3.5) : lin(93, 0.6, 1.6); N.dust = N.kind == "bipolar" ? lin(94, 0.8, 3) : lin(94, 0.1, 0.8);
   N.halo = 0.035 * std::pow(10, lin(95, -0.4, 0.4)); N.ringAmp = u(96) < 0.35 ? lin(97, 0.5, 1.4) : 0; N.ringStep = lin(98, 0.12, 0.25); N.ringPhase = u(99);
-  double top = 0; for (int i = 0; i < 4000; i++) { V d = randDir(S, 20000 + 2 * i); for (auto& s : N.shells) top = max(top, surface(s, d) * s.thick); }
+  double top = 0, reach = 0; // reach: with the tail that the gas streaming past draws out
+  for (int i = 0; i < 4000; i++) { V d = randDir(S, 20000 + 2 * i); double m = dot(d, N.ism), k = (1 + N.ismPush * m * std::fabs(m) * 0.5) * std::exp(0.35 * dot(d, N.lop)); for (auto& s : N.shells) { double r = surface(s, d) * s.thick; top = max(top, r); reach = max(reach, r / k); } }
   N.haloR = top * lin(100, 1.8, 3.2);
   // Dense globules with tails: only once the front has had time to break up.
   int count = int(old * std::pow(10, lin(101, 2.2, 3.9)));
@@ -223,7 +224,7 @@ static Nebula draw(uint32_t seed) {
   N.star = lin(150, 0.6, 1.4);
   V z = randDir(S, 151); N.view = z; N.up = unit(cross(z, std::fabs(z.z) < 0.9 ? V{0, 0, 1} : V{1, 0, 0}));
   N.up = rotate(N.up, z, 2 * M_PI * u(153));
-  N.rOut = top * 1.08 / (1 - 0.5 * N.ismPush) * std::exp(0.35 * len(N.lop)); for (auto& a : N.ansae) N.rOut = max(N.rOut, (a.r + 3 * a.size) * 1.03);
+  N.rOut = 1.08 * reach; for (auto& a : N.ansae) N.rOut = max(N.rOut, (a.r + 3 * a.size) * 1.03);
   N.haloR = max(N.haloR, 1.1 * N.rOut);
   return N;
 }

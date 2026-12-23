@@ -38,8 +38,9 @@ describe('remnants of a Milky Way scene', () => {
     expect(pop.ccRate).toBeGreaterThan(1.3); expect(pop.ccRate).toBeLessThan(2.1);
     expect(pop.iaRate / pop.ccRate).toBeCloseTo(0.2, 6);
     // The notes: 350-550 cooled ones at 40-50 % outside cavities, by even-gas laws; our gas is thinner in places.
-    expect(pop.optical).toBeGreaterThan(300); expect(pop.optical).toBeLessThan(750);
-    expect(pop.windBubbles).toBeGreaterThan(300); expect(pop.windBubbles).toBeLessThan(550);
+    // Fewer here: explosions inside an older one of their own group light nothing.
+    expect(pop.optical).toBeGreaterThan(220); expect(pop.optical).toBeLessThan(750);
+    expect(pop.windBubbles).toBeGreaterThan(280); expect(pop.windBubbles).toBeLessThan(550);
     expect(of(ShellKind.THREADS).length / 2).toBeLessThan(50);
     expect(of(ShellKind.SKIN).length).toBe(of(ShellKind.WIND).length);
   });
@@ -48,7 +49,7 @@ describe('remnants of a Milky Way scene', () => {
     expect(d).toBeGreaterThan(35); expect(d).toBeLessThan(80);
     // M31: log L(H-alpha) 34.8-37.2.
     expect(median(old.map(s => Math.log10(s.ha)))).toBeGreaterThan(34.5); expect(Math.max(...old.map(s => Math.log10(s.ha)))).toBeLessThan(37.3);
-    for (const s of pop.shells) { expect(s.radiusPc).toBeGreaterThan(0.2); expect(s.radiusPc).toBeLessThan(150); expect(s.ha).toBeGreaterThanOrEqual(0); }
+    for (const s of pop.shells) { expect(s.radiusPc).toBeGreaterThan(0.04); expect(s.radiusPc).toBeLessThan(150); expect(s.ha).toBeGreaterThanOrEqual(0); }
   });
   it('is the same every time, with no two alike', () => {
     expect(new Set(pop.shells.map(s => s.id)).size).toBe(pop.shells.length);

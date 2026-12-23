@@ -160,9 +160,12 @@ export function drawNebula(id: number): Nebula {
     // One nebula in five has a close pair inside; most strong waists and some others keep the ring they threw off.
     torus: u(173) < (bi ? 0.45 : kind === 'multipolar' ? 0.3 : 0.12) ? lin(174, 1.5, 5) : 0, torusR: (bi ? m.core : 1) * lin(175, 0.45, 0.95), torusW: lin(176, 0.1, 0.3), torusAxis: unit(mad(axis, randDir(S, 177), 0.15)),
     haloR: 0, ansae: [], rOut: 0, edge: m.thick };
-  let top = 0;
-  for (let i = 0; i < 4000; i++) { const d = randDir(S, 20000 + 2 * i); for (const s of shells) top = max(top, surface(s, d) * s.thick); }
-  N.haloR = top * lin(100, 1.8, 3.2); N.rOut = top * 1.08 / (1 - 0.5 * N.ismPush) * exp(0.35 * sqrt(dot(N.lop, N.lop)));
+  let top = 0, reach = 0;   // reach: with the tail that the gas streaming past draws out
+  for (let i = 0; i < 4000; i++) {
+    const d = randDir(S, 20000 + 2 * i), m = dot(d, N.ism), k = (1 + N.ismPush * m * abs(m) * 0.5) * exp(0.35 * dot(d, N.lop));
+    for (const s of shells) { const r = surface(s, d) * s.thick; top = max(top, r); reach = max(reach, r / k); }
+  }
+  N.haloR = top * lin(100, 1.8, 3.2); N.rOut = 1.08 * reach;
   if (u(110) < 0.33) {
     const jet = unit(mad(axis, randDir(S, 111), 0.25)), bend = lin(113, -0.35, 0.35), count = 1 + floor(u(116) * 2.5), turn = unit(cross(jet, [0.6, 0, 0.8]));
     for (let i = 0; i < count; i++) for (const sg of [-1, 1]) {
