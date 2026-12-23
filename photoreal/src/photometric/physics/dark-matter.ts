@@ -58,6 +58,33 @@ export function bodyColumn(b: DarkBody, eye: Vec3, dir: Vec3, t0 = 0, t1 = Infin
   return b.scale/len*b.terms.reduce((a, t) => a+termColumn(t, near, z+t0*len, z+t1*len), 0);
 }
 
+/** Column (solar masses per kpc^2) below which a quad ends: 0.3 % of the galaxy range's low end. */
+export const REACH_COLUMN = 1000;
+
+/** The same for clumps, whose cut skirts go back to the smooth halo: about 1 % of the low end. The shader takes the edge value off, so no step shows. */
+export const CLUMP_COLUMN = 4e3;
+
+/** Closest approach, in body units, where the whole chord falls to `limit`. */
+export function bodyReach(b: DarkBody, limit = REACH_COLUMN): number {
+  const { map } = b, longest = 1/Math.min(...[0, 3, 6].map(i => Math.hypot(map[i]!, map[i+1]!, map[i+2]!)));
+  const chord = (r: number) => b.scale*longest*b.terms.reduce((a, t) => a+t.w/(2*(t.s*t.s+r*r)**1.5), 0);
+  let lo = 0, hi = Math.max(...b.terms.map(t => t.s));
+  while (chord(hi) > limit && hi < 1e7) hi *= 2;
+  for (let i = 0; i < 24; i++) { const r = (lo+hi)/2; if (chord(r) > limit) lo = r; else hi = r; }
+  return hi;
+}
+
+/** Share of a round body's mass that its quad shows, once the edge value is taken off. */
+export function drawnShare(b: DarkBody, reach: number): number {
+  let shown = 0, all = 0;
+  for (const { w, s } of b.terms) {
+    const e = Math.hypot(s, reach);
+    all += Math.PI*w/s;
+    shown += Math.PI*w*(1/s-1/e)-Math.PI*reach*reach*w/(2*e**3);
+  }
+  return shown/all;
+}
+
 // ---------------------------------------------------------------- profile of one halo
 
 const nfw = (x: number) => x < 1e-4 ? x*x*(.5-x*(2/3-.75*x)) : Math.log1p(x)-x/(1+x);

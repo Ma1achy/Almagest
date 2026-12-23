@@ -188,7 +188,7 @@ export function cosmicWeb(seed: number, place: DarkPlace = 'field'): Web {
   // sigma8 = 0.81 fixes the height: white noise of unit variance has power (cell volume).
   let s8 = 0;
   for (let i = 0; i < 2000; i++) { const k = 10**(-3+5*i/2000), x = 8*k, W = 3*(Math.sin(x)-x*Math.cos(x))/x**3; s8 += power(k)*W*W*k**3/(2*Math.PI**2)*5*Math.LN10/2000; }
-  const amp = .81/Math.sqrt(s8), cell = CELL/1000*h, smooth = 1.6; // Mpc/h, where the field is just non-linear
+  const amp = .81/Math.sqrt(s8), cell = CELL/1000*h, smooth = 1.05; // Mpc/h, where the field is just non-linear
   const psi = [0, 1, 2].map(() => [new Float64Array(n3), new Float64Array(n3)] as const);
   for (let z = 0, i = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
     const k = [wave(x), wave(y), wave(z)], k2 = k[0]!**2+k[1]!**2+k[2]!**2;
@@ -214,7 +214,9 @@ export function cosmicWeb(seed: number, place: DarkPlace = 'field'): Web {
     density[i] = 1/Math.sqrt(M[0]!*(M[4]!*M[8]!-M[5]!*M[7]!)-M[1]!*(M[3]!*M[8]!-M[5]!*M[6]!)+M[2]!*(M[3]!*M[7]!-M[4]!*M[6]!));
   }
   // Haloes: masses from a Press-Schechter-like count, heaviest first, at the most squeezed cells that are still free.
-  const order = Array.from(density.keys()).sort((a, b) => density[b]!-density[a]!), halos: WebHalo[] = [], volume = (BOX/1000)**3;
+  // Matched with scatter, as haloes trace matter only on average; each sits at a random place in its cell's own ellipsoid.
+  const rank = density.map(d => Math.log(d)+.9*gaussian(u));
+  const order = Array.from(rank.keys()).sort((a, b) => rank[b]!-rank[a]!), halos: WebHalo[] = [], volume = (BOX/1000)**3;
   const above = (m: number) => .0018*volume*(m/1e12)**-1*Math.exp(-((m/1.5e14)**.8));
   const grid = new Map<string, number[]>(), wrap = (d: number) => d-BOX*Math.round(d/BOX);
   let used = 0;
@@ -222,11 +224,14 @@ export function cosmicWeb(seed: number, place: DarkPlace = 'field'): Web {
     let lo = 5e11, hi = 3e15;
     for (let k = 0; k < 40; k++) { const m = Math.sqrt(lo*hi); if (above(m) > halos.length+1) lo = m; else hi = m; }
     if (lo < 6e11) break;
-    const p = [0, 1, 2].map(a => place0[3*i+a]!), gap = 700*(lo/1e12)**(1/3), c = p.map(x => Math.floor(x/3000));
+    const M = stretch[i]!, l = Math.sqrt(M[0]!), q = [gaussian(u), gaussian(u), gaussian(u)].map(x => .5*CELL*x), a1 = M[3]!/l, b1 = M[6]!/l;
+    const c1 = Math.sqrt(M[4]!-a1*a1), d1 = (M[7]!-a1*b1)/c1, e1 = Math.sqrt(M[8]!-b1*b1-d1*d1);
+    const off = [l*q[0]!, a1*q[0]!+c1*q[1]!, b1*q[0]!+d1*q[1]!+e1*q[2]!];
+    const p = [0, 1, 2].map(a => place0[3*i+a]!+off[a]!), gap = 260*(lo/1e12)**(1/3), c = p.map(x => Math.floor(x/3000));
     let free = true;
     for (let k = 0; k < 125 && free; k++) for (const j of grid.get([c[0]!+k%5-2, c[1]!+Math.floor(k/5)%5-2, c[2]!+Math.floor(k/25)-2].join()) ?? []) {
       const o = halos[j]!;
-      if (Math.hypot(...p.map((x, a) => wrap(x-o.at[a]!))) < gap+350*(o.mass/1e12)**(1/3)) { free = false; break; }
+      if (Math.hypot(...p.map((x, a) => wrap(x-o.at[a]!))) < gap+260*(o.mass/1e12)**(1/3)) { free = false; break; }
     }
     if (!free) continue;
     const key3 = c.join();

@@ -1,5 +1,5 @@
 import wgsl from '../../shaders/photometric/dark-matter.wgsl?raw';
-import { det3, type DarkBody, type Term } from '../physics/dark-matter';
+import { bodyReach, CLUMP_COLUMN, det3, REACH_COLUMN, type DarkBody, type Term } from '../physics/dark-matter';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
 import { contrastRamp, darkRamp, gasRamp, RAMP_SIZE } from '../observe/dark-matter-look';
 import { shareOut, type DarkScene } from '../scene/dark-matter-scene';
@@ -7,19 +7,6 @@ import { f32ToF16Bits } from '../types';
 import { darkSettings, drawLegend, LEGEND_SIZE, type DarkObs } from '../observe/dark-matter-look';
 
 const BODY_FLOATS = 20;
-/** Column (solar masses per kpc^2) below which a quad ends: a thousandth of the galaxy range's low end or less. */
-export const REACH_COLUMN = 300;
-
-/** Closest approach, in body units, where the whole chord falls to `limit`. */
-export function bodyReach(b: DarkBody, limit = REACH_COLUMN): number {
-  const { map } = b, longest = 1/Math.min(...[0, 3, 6].map(i => Math.hypot(map[i]!, map[i+1]!, map[i+2]!)));
-  const chord = (r: number) => b.scale*longest*b.terms.reduce((a, t) => a+t.w/(2*(t.s*t.s+r*r)**1.5), 0);
-  let lo = 0, hi = Math.max(...b.terms.map(t => t.s));
-  while (chord(hi) > limit && hi < 1e7) hi *= 2;
-  for (let i = 0; i < 24; i++) { const r = (lo+hi)/2; if (chord(r) > limit) lo = r; else hi = r; }
-  return hi;
-}
-
 /** Bodies of a scene packed once; only the eye-relative centre and the far flag change with the camera. */
 export function packTerms(bodies: readonly DarkBody[]) {
   const first = new Map<readonly Term[], number>(), out: number[] = [];
@@ -99,10 +86,11 @@ export class DarkMatterPass {
   private setScene(scene: DarkScene) {
     if (scene === this.scene) return;
     this.scene = scene;
+    const clumps = new Set(scene.groups.flatMap(g => g.band.flatMap((b, i) => b >= 0 ? [g.first+i] : [])));
     const { bodies } = scene, squared = scene.squared;
     const { first, data } = packTerms([...bodies, ...squared]);
     this.packed = new Float32Array(Math.max(1, bodies.length)*BODY_FLOATS);
-    this.reach = Float32Array.from(bodies, b => bodyReach(b));
+    this.reach = Float32Array.from(bodies, (b, i) => bodyReach(b, clumps.has(i) ? CLUMP_COLUMN : REACH_COLUMN));
     bodies.forEach((b, i) => {
       const sq = squared[i]!;
       this.packed.set([0, 0, 0, this.reach[i]!, ...b.map.slice(0, 3), first.get(b.terms)!, ...b.map.slice(3, 6), b.terms.length,
@@ -131,7 +119,7 @@ export class DarkMatterPass {
   }
 
   /** Eye-relative records in double precision, smallest bodies first so that faint columns add before bright ones. */
-  private place(scene: DarkScene, camera: CameraState, squared: boolean) {
+  private place(scene: DarkScene, camera: CameraState, squared: boolean, wakeOnly: boolean) {
     const eye = cameraEye(camera).map(x => x*scene.kpcPerUnit), r = cameraRotationMatrix(camera), focal = cameraFocalPx(camera)*(camera.digitalZoom ?? 1);
     const out = this.packed, half = .5*Math.hypot(camera.width, camera.height)/focal;
     const sent = new Float32Array(out.length);
@@ -147,6 +135,7 @@ export class DarkMatterPass {
     });
     scene.bodies.forEach((b, i) => {
       const o = i*BODY_FLOATS, c = b.centre.map((x, k) => x-eye[k]!), d = Math.hypot(...c);
+      if (wakeOnly && this.band[i]! !== -1) return;
       let fade = this.band[i]! < 0 ? 1 : shares[this.group[i]!]![this.band[i]!]!;
       if (scene.web && this.band[i]! < 0 && Math.hypot(...b.centre) > 2300) {
         const u = Math.min(1, Math.max(0, (Math.abs(depthOf(c)-middle)/(WEB_DEPTH/2)-.85)/.3));
@@ -179,11 +168,11 @@ export class DarkMatterPass {
     const dev = this.device, w = Math.max(64, Math.floor(camera.width)), h = Math.max(64, Math.floor(camera.height));
     const s = darkSettings(obs);
     this.setScene(scene);
-    const { r, focal, eye, middle } = this.place(scene, camera, s.squared);
+    const { r, focal, eye, middle } = this.place(scene, camera, s.squared, s.quantity === 'contrast');
     if (this.target?.width !== w || this.target.height !== h) {
       this.target?.destroy();
       this.target = dev.createTexture({ label: 'dark matter columns', size: [w, h], format: 'rgba16float',
-        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     }
     const zoom = Math.max(1, h/900), size = LEGEND_SIZE.map(x => Math.round(x*zoom)) as [number, number];
     // A length bar holds at the distance of the scene's galaxy.
@@ -255,6 +244,20 @@ export class DarkMatterPass {
     draw(pipes.tone, tones);
     if (s.legend) draw(pipes.legend, [tones[0]!, { binding: 6, resource: this.legend!.createView() }]);
     q.end();
+  }
+
+  /** Read back columns (solar masses per pc^2) of the last frame, for checks against bodyColumn. */
+  async readColumns(): Promise<{ width: number; height: number; at: (x: number, y: number) => number }> {
+    const t = this.target!, row = Math.ceil(8*t.width/256)*256;
+    const buffer = this.device.createBuffer({ size: row*t.height, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const enc = this.device.createCommandEncoder();
+    enc.copyTextureToBuffer({ texture: t }, { buffer, bytesPerRow: row }, [t.width, t.height]);
+    this.device.queue.submit([enc.finish()]);
+    await buffer.mapAsync(GPUMapMode.READ);
+    const half = new Uint16Array(buffer.getMappedRange().slice(0)), { width, height } = t;
+    buffer.destroy();
+    const value = (h: number) => (h>>15 ? -1 : 1)*(h>>10 & 31 ? (1+(h&1023)/1024)*2**((h>>10&31)-15) : (h&1023)/1024*2**-14);
+    return { width, height, at: (x, y) => value(half[(y*row/2)+4*x]!) };
   }
 
   destroy() {

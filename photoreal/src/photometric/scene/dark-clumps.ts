@@ -2,7 +2,7 @@
 // how far trimmed. Each belongs to a node of the scene's one octree: a
 // system of the halo's size is added to that tree, and every node draws its
 // own clumps from its address and the seed, one mass band to a level.
-import { body, fitTerms, massOf, enclosedOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../physics/dark-matter';
+import { body, bodyReach, CLUMP_COLUMN, drawnShare, fitTerms, massOf, enclosedOf, type DarkBody, type GalaxyHalo, type Term, type Vec3 } from '../physics/dark-matter';
 import { G, H0 } from '../physics/units';
 import { hashCellKey, vtRootLevel } from '../volume/lattice';
 import type { VtTree } from '../volume/tree';
@@ -55,10 +55,10 @@ export function clumpTerms(tau: number): Term[] {
 
 const nfw = (x: number) => Math.log1p(x)-x/(1+x);
 /** Trimmed size: mass inside the tidal radius R (m / 3 M(<R))^(1/3), solved with the clump's own profile when it fell in with `infall`. */
-export function trim(host: GalaxyHalo, R: number, mass: number, infall = false) {
+export function trim(host: GalaxyHalo, R: number, mass: number, infall = false, ease = 1) {
   const { r200 } = host.shape, own = Math.cbrt(G*mass/(100*H0*H0)), rs = own/clumpConcentration(mass, R/r200);
   const inside = enclosedOf(host.terms, R);
-  const tidal = (m: number) => R*Math.cbrt(m/(3*inside));
+  const tidal = (m: number) => ease*R*Math.cbrt(m/(3*inside));
   if (!infall) return { rs, cut: Math.max(.4*rs, tidal(mass)), mass };
   let r = own;
   for (let i = 0; i < 40; i++) r = .5*(r+Math.min(own, tidal(mass*nfw(r/rs)/nfw(own/rs))));
@@ -138,7 +138,7 @@ function draw(tree: VtTree, host: GalaxyHalo, outer: DarkBody, kpcPerUnit: numbe
       }
     }
   });
-  for (const q of clumps) bandMass[q.band]! += q.mass;
+  for (const q of clumps) bandMass[q.band]! += shownMass(q);
   const scales = outer.terms.map(t => t.s), raw = fitTerms(r => Math.max(1e-6, density(r)), scales.length > 3 ? scales : [.1, .3, 1, 2].map(x => x*r200), .15*r200, reach*.98, 60, 1e-4);
   const m = massOf(raw);
   return { clumps, bandMass, mean: raw.map(t => ({ s: t.s, w: t.w/m })) };
@@ -146,6 +146,9 @@ function draw(tree: VtTree, host: GalaxyHalo, outer: DarkBody, kpcPerUnit: numbe
 
 export const clumpBody = (q: Pick<Clump, 'at' | 'mass' | 'rs' | 'cut'>): DarkBody =>
   body(q.at, clumpTerms(q.cut/q.rs), undefined, [q.rs, q.rs, q.rs], q.mass);
+
+/** Mass a clump shows: its faintest skirt stays with the smooth halo. */
+export const shownMass = (q: Clump) => { const b = clumpBody(q); return q.mass*drawnShare(b, bodyReach(b, CLUMP_COLUMN)); };
 
 /** How much of a band is drawn as clumps: all of it once a clump lifts one pixel by 15 %, none below 5 % of the halo's column. */
 export function bandShare(band: number, distance: number, focal: number): number {

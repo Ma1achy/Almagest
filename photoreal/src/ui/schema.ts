@@ -503,6 +503,27 @@ export function createSchema(session: RendererSession, actions: {
     }
   }});
 
+  section = 'Dark matter';
+  const dark = {visibleWhen: () => !!obs.darkMatter};
+  o('darkMatter', 'Show dark matter', {read: () => !!obs.darkMatter,
+    help: 'Lay the mass inferred from gravity under the visible galaxy. It is a model, not something seen.'});
+  o('darkMatterMix', 'Light to dark matter', {...dark, range: [0, 1, .01], read: () => obs.darkMatterMix ?? .5,
+    help: '0 shows only light, 1 only dark matter. Both are in full in the middle.'});
+  o('darkMatterRange', 'Scale', {...dark, read: () => obs.darkMatterRange ?? 'galaxy',
+    options: {'Galaxy · 0.3 to 3000': 'galaxy', 'From inside · 10 to 3000': 'sky', 'Web · 0.03 to 300, 20 Mpc deep': 'web'},
+    help: 'Suns per square parsec. The scale never follows the camera, so a brightness always means the same mass.'});
+  o('darkMatterQuantity', 'Shows', {...dark, read: () => obs.darkMatterQuantity ?? 'column',
+    options: {Mass: 'column', 'Clumps (density squared, not mass)': 'squared', 'Trail (change from the smooth halo)': 'contrast'}});
+  o('darkMatterPlace', 'Surroundings', {...dark, read: () => obs.darkMatterPlace ?? 'field',
+    options: {'Neighbours and threads': 'field', 'Heart of a cluster': 'cluster', 'Two clusters after a collision': 'collision'}});
+  o('darkMatterClumps', 'Clumps', {...dark, read: () => obs.darkMatterClumps !== false, help: 'Their number and masses follow simulations; their places are one random draw.'});
+  o('darkMatterGas', 'Hot gas in a merger', {...dark, read: () => obs.darkMatterGas !== false});
+  o('darkMatterLegend', 'Scale on the picture', {...dark, read: () => obs.darkMatterLegend !== false});
+
+  p('haloModel', 'Halo behind the rotation curve', {tier: 'advanced', read: () => params.haloModel ?? 'hernquist',
+    options: {'As before': 'hernquist', 'Corrected (same as this view)': 'contracted'},
+    help: 'The corrected halo keeps its outer mass and is drawn in by stars and gas. It changes orbits and disc heights.'});
+
   section = 'Lensing';
   o('enableLensing', 'Strong lensing',{help:'Bend background light around the foreground mass.',write:v=>{
     obs.enableLensing=Boolean(v);

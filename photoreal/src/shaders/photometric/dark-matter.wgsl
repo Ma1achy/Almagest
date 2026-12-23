@@ -74,6 +74,7 @@ fn fs_column(in: Quad) -> @location(0) vec4f {
   let z = dot(c,dir);
   let off = c-z*dir;
   let b2 = dot(off,off);
+  if (b2 > b.centre.w*b.centre.w) { discard; }
   // A pixel averages: widen each core by the pixel, keeping its mass.
   let foot = .5*length(c)/view.right.w;
   let foot2 = foot*foot;
@@ -98,7 +99,12 @@ fn fs_column(in: Quad) -> @location(0) vec4f {
       sum += .15915494*t.x*sqrt(wide)*ia*ia*(z/(a2+z*z)+ia*(atan(z*ia)+1.5707963));
     }
   }
-  let column = sum*b.r2.w/len*view.size.z;
+  // Take off the chord at the quad's edge: a body ends smoothly at nothing.
+  let e2 = b.centre.w*b.centre.w;
+  if (!squared) {
+    for (var i = first; i < first+count; i++) { let t = terms[i]; let q = inverseSqrt(t.y*t.y+e2); sum -= .5*t.x*q*q*q; }
+  }
+  let column = max(sum,0.)*b.r2.w/len*view.size.z;
   if (b.more.z == 1.) { return vec4f(0,column,0,0); }
   return vec4f(column,0,select(0.,column,b.more.z == 2.),0);
 }
@@ -174,9 +180,9 @@ fn fs_tone(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let u = clamp(c.x/max(c.z,1e-6)-1.,-.5,.5)*smoothstep(.1,.6,c.z);
     rgb = textureSampleLevel(ramp,smooth_sampler,vec2f(((u+.5)*1023.+.5)/1024.,5./6.),0.).rgb;
   }
-  // Hot gas, where asked for, has its own amber ramp laid over by screen.
-  let gas = textureSampleLevel(ramp,smooth_sampler,vec2f((level(4.*c.y)*1023.+.5)/1024.,.5),0.).rgb*view.tone.w;
-  rgb = 1.-(1.-rgb)*(1.-gas);
+  // Hot gas, where asked for, covers it in amber where it is dense.
+  let heat = level(5.*c.y);
+  rgb = mix(rgb,textureSampleLevel(ramp,smooth_sampler,vec2f((heat*1023.+.5)/1024.,.5),0.).rgb,view.tone.w*.62*smoothstep(.55,.95,heat));
   return vec4f(saturate(rgb*view.tone.z+select(0.,grain(pos.xy),c.x>0.)),1.);
 }
 

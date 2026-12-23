@@ -9,7 +9,7 @@ import { ContractedHalo, GalaxyPotential } from '../physics/potential';
 import { evaluateMergerCores, isDynamicalMergerEnabled } from '../sim/merger-sim';
 import { VtTree } from '../volume/tree';
 import type { DarkPlace } from '../observe/dark-matter-look';
-import { BANDS, bandShare, clumpBody, drawClumps, trim } from './dark-clumps';
+import { BANDS, bandShare, clumpBody, drawClumps, shownMass, trim } from './dark-clumps';
 import { axesAlong, clusterParts, cosmicWeb, gasBody, haloOf, isSatellite, surroundingGalaxies, threads, UNIT, type Neighbour, type Web } from './dark-surroundings';
 import { galaxyScale } from './units';
 import type { ProceduralGalaxyParams } from '../types';
@@ -36,7 +36,7 @@ export interface Group {
   mean: readonly Term[];
   bandMass: number[];
   first: number;
-  /** Mass band of each body from `first` on; -1 is always drawn. */
+  /** Mass band of each body from `first` on; -1 trail and -2 satellites are always drawn, the latter not as contrast. */
   band: number[];
 }
 
@@ -88,7 +88,8 @@ export function pastOrbit(host: GalaxyHalo, c: Companion, length = 420, step = 4
 
 /** The companion's own trimmed halo, and the trail along its past path: matter it lost, and the host's matter it drew together. */
 export function companionBodies(host: GalaxyHalo, c: Companion, centre: Vec3) {
-  const path = pastOrbit(host, c), own = trim(host, Math.hypot(...c.at), c.infall, true);
+  // On a first infall only the loosest matter has had time to leave: 2.5 times the tidal radius still holds.
+  const path = pastOrbit(host, c), own = trim(host, Math.hypot(...c.at), c.infall, true, 2.5);
   const put = (p: Vec3) => p.map((x, i) => x+centre[i]!) as Vec3;
   const lost = c.infall-own.mass, trail: DarkBody[] = [], every = 4, step = 4*every, n = Math.floor((path.length-1)/every);
   const weights = Array.from({ length: n }, (_, i) => Math.exp(-(i+.5)*step/110)), sum = weights.reduce((a, w) => a+w, 0);
@@ -134,16 +135,16 @@ export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOpti
         if (c === heavy && c.infall > .03*h.shape.m200) {
           const { halo, trail, borrowed: b } = companionBodies(h, c, centre);
           bodies.push(halo, ...trail);
-          group.band.push(...Array<number>(trail.length+1).fill(-1));
+          group.band.push(-2, ...Array<number>(trail.length).fill(-1));
           borrowed = b;
         } else {
           bodies.push(clumpBody({ at: c.at.map((x, i) => x+centre[i]!) as Vec3, ...own }));
-          group.band.push(-1);
+          group.band.push(-2);
         }
       }
       group.bandMass = drawn.bandMass;
       drawn.clumps.forEach((q, i) => {
-        if (taken.has(i)) { group.bandMass[q.band]! -= q.mass; return; }
+        if (taken.has(i)) { group.bandMass[q.band]! -= shownMass(q); return; }
         bodies.push(clumpBody(q));
         group.band.push(q.band);
       });
@@ -169,7 +170,7 @@ export function buildDarkScene(params: ProceduralGalaxyParams, options: DarkOpti
       const p: Vec3 = [g.x-c.centre[0], g.y-c.centre[1], g.z-c.centre[2]], own = trim(c.halo, Math.hypot(...p), Math.min(3e12, haloOf(g)), true);
       bodies.push(clumpBody({ at: [g.x, g.y, g.z], ...own }));
     }
-    hot(gasBody(.12*c.halo.shape.m200, c.gas, c.core, place === 'collision' ? [1.25, 1, 1] : [1, 1, 1]));
+    if (place === 'collision') hot(gasBody(.12*c.halo.shape.m200, c.gas, c.core, [1.25, 1, 1]));
   });
   if (isDynamicalMergerEnabled(params)) {
     const { core0, core1, gals } = evaluateMergerCores(params), total = gals[0].mass+gals[1].mass, cores = [at(core0), at(core1)] as const;
