@@ -62,13 +62,13 @@ export class Painter {
     o[12] = 0; o[13] = r0;
     if (!craft) return;
     // The pieces are not stirred, so their map is read where the point really is.
-    const C = this.g.craftMap!.data, n = Math.sqrt(C.length / 4), [cu, cv] = octEncode([px, py, pz]), gu = cu * n - 0.5, gv = cv * n - 0.5, i2 = Math.floor(gu), j2 = Math.floor(gv), a2 = gu - i2, b2 = gv - j2;
+    const C = this.g.craftMap!.data, nc = Math.sqrt(C.length / 4), [cu, cv] = octEncode([px, py, pz]), gu = cu * nc - 0.5, gv = cv * nc - 0.5, i2 = Math.floor(gu), j2 = Math.floor(gv), a2 = gu - i2, b2 = gv - j2;
     let la = 0, lb = 0, lp = 0, c = 0;
     for (let q = 0; q < 4; q++) {
       const dx = q & 1, dy = q >> 1, wt = (dx ? a2 : 1 - a2) * (dy ? b2 : 1 - b2);
       let ii = i2 + dx, jj = j2 + dy;
-      if (ii < 0 || jj < 0 || ii >= n || jj >= n) [ii, jj] = octWrap(ii, jj, n);
-      const t = 4 * (ii + n * jj);
+      if (ii < 0 || jj < 0 || ii >= nc || jj >= nc) [ii, jj] = octWrap(ii, jj, nc);
+      const t = 4 * (ii + nc * jj);
       la += wt * C[t]!; lb += wt * C[t + 1]!; lp += wt * C[t + 2]!; c += wt * C[t + 3]!;
     }
     if (c < 1e-3) return;
@@ -97,7 +97,7 @@ export class Painter {
       if (!inner) dt = Math.min(Math.max(r - this.lit, 0.05 * this.lit), 0.25 * r);
       else {
         const front = held ? Math.min(Math.abs(A[1]! - A[0]!), A[12]! > 0 ? Math.abs(A[9]! - A[13]!) : 1e9) : 0;
-        dt = Math.min(Math.max(1.5 * pix, 0.7 * tex * r, 0.4 * Math.max(0, front - 1.5 * tex * r)), 0.15 * this.lit); if (held && A[3]! > 0.02) dt = Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r, 0.5 * Math.abs(A[0]! - A[3]! * A[1]!), 0.12 * A[3]! * A[1]!)); fine = 0.35 * dt;
+        dt = Math.min(Math.max(1.5 * pix, 0.7 * tex * r, 0.4 * Math.max(0, front - 1.5 * tex * r)), 0.15 * this.lit); if (held && A[3]! > 0.02) dt = Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r, 0.5 * Math.abs(A[0]! - A[3]! * A[1]!), 0.12 * A[3]! * A[1]!)); fine = +(process.env.FINE ?? 0.6) * dt;
       }
       if (ids.length) {
         const s = craftDensity(g.craft!, sc.tile, [x0, y0, z0], pix, this.s, ids); gap = s.gap;
