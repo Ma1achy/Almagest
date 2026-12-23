@@ -29,7 +29,7 @@ describe('kiloparsec structure of the gas disc', () => {
   it('splits the measured scatter of an arm between wander and thickness', () => {
     for (const r of [4, 8.15, 14]) expect(Math.hypot(laneWidth(r), wanderWidth(r))).toBeCloseTo(armScatter(r), 9);
     expect(armScatter(8.15)).toBeCloseTo(.336, 9);
-    expect(laneWidth(8.15)).toBeCloseTo(.168, 3);
+    expect(laneWidth(8.15)).toBeCloseTo(.238, 3);
   });
   it('leaves the measured neighbourhood of the Sun alone and drops octaves a reader cannot hold', () => {
     const s = discStructure(mw);
@@ -47,7 +47,7 @@ describe('kiloparsec structure of the gas disc', () => {
       gas += g; open += g < .95 ? 1 : 0; count++;
     }
     expect(Math.abs(gas / count - 1)).toBeLessThan(.05);
-    expect(open / count).toBeGreaterThan(.25);
+    expect(open / count).toBeGreaterThan(.2);
     expect(open / count).toBeLessThan(.5);
     expect(HOLE_FULL * HOLE_SUN).toBeCloseTo(1 - .6 ** (1 / 3), 9);
     // More star formation opens more holes, a thinner layer smaller ones.

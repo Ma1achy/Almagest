@@ -60,7 +60,7 @@ fn noise(p: vec3f) -> f32 {
 // rms) of the kiloparsec structure. Twin: structureAt in disc-structure.ts.
 const PERIOD = array<f32, 5>(8.000000, 4.000000, 2.000000, 1.000000, 0.500000);
 const LOG_GAIN = array<f32, 5>(1.882346, 1.696465, 1.528940, 1.377958, 1.241885);
-const SHIFT_GAIN = array<f32, 5>(3.048800, 1.524400, 0.762200, 0.000000, 0.000000);
+const SHIFT_GAIN = array<f32, 5>(2.530381, 1.771267, 1.239887, 0.867921, 0.607544);
 fn structure(q: Row, phi: f32) -> vec3f {
   let r = q.geom.x;
   let angle = phi + q.wander.y * log(r);
@@ -71,7 +71,7 @@ fn structure(q: Row, phi: f32) -> vec3f {
     if (w <= 0.) { continue; }
     let p = xy / PERIOD[k] + q.patches.xy + f32(k) * vec2f(17., 29.);
     sum.y += w * LOG_GAIN[k] * noise(vec3f(p, f32(k) + .5));
-    if (SHIFT_GAIN[k] > 0.) { sum.x += w * SHIFT_GAIN[k] * noise(vec3f(p, f32(k) + 16.5)); }
+    sum.x += w * SHIFT_GAIN[k] * noise(vec3f(p, f32(k) + 16.5));
   }
   let d2 = r * r + 8.2 * 8.2 - 2. * r * 8.2 * cos(phi);
   let gate = 1. - q.wander.z * exp(-.5 * d2 / (.8 * .8));
@@ -81,8 +81,9 @@ fn structure(q: Row, phi: f32) -> vec3f {
 // Superbubble holes: gas left at a place, mean 1. Twin: holesAt in disc-structure.ts.
 const HOLE_SIZE = array<f32, 3>(1., .5, .25);
 const HOLE_CELL = 1.5;
+const LANE_SIGMA = .8;
 const HOLE_THROUGH = 0.666667;
-const HOLE_RIM = 0.742099;
+const HOLE_RIM = 0.558873;
 fn hash(x: i32, y: i32, k: u32) -> u32 {
   var h = u32(x) * 0x8da6b343u + u32(y) * 0xd8163841u + k * 0xcb1ab31fu;
   h = (h ^ (h >> 16u)) * 0x7feb352du;
@@ -112,9 +113,9 @@ fn holes(q: Row, phi: f32, local: f32, gate: f32) -> f32 {
       let open = min(1., size * x / (HOLE_THROUGH * q.holes.y));
       let d = length(p - vec2f(c) - vec2f(f32(v >> 16u), f32(v & 65535u)) / 65536.) / (.5 / HOLE_CELL * x) * bend;
       if (d > 1.5) { continue; }
-      let inside = 1. - smoothstep(.4, 1.1, d);
-      let rim = smoothstep(.8, 1.1, d) * (1. - smoothstep(1.1, 1.5, d));
-      gain *= 1. + full * w * open * (.3 + .65 * f32(((u ^ v) >> 8u) & 255u) / 255.) * gate * (HOLE_RIM * rim - inside);
+      let inside = 1. - smoothstep(.2, 1.15, d);
+      let rim = smoothstep(.7, 1.15, d) * (1. - smoothstep(1.15, 1.5, d));
+      gain *= 1. + full * w * open * (.3 + .55 * f32(((u ^ v) >> 8u) & 255u) / 255.) * gate * (HOLE_RIM * rim - inside);
     } }
   }
   return gain;
@@ -161,7 +162,7 @@ fn response(q: Row, angle: f32, j: u32) -> vec4f {
   let radius = q.geom.y * (1. - q.oval.y * cos(2. * theta));
   let crowd = 1. + q.oval.z * gaussian((radius - q.oval.x) / (.08 * q.oval.x));
   let w = (1. + q.spiral.z * excess) * (1. + q.fleece.z * fl) * nuclear * crowd * barWeight(q, theta);
-  return vec4f(w, lane * q.spiral.y, 1. + q.fleece.w * fl * fl, field.y);
+  return vec4f(w, lane * q.spiral.y * exp(LANE_SIGMA * field.y - .5 * pow(LANE_SIGMA * field.z, 2.)), 1. + q.fleece.w * fl * fl, field.y);
 }
 
 var<workgroup> partial: array<vec4f, 128>;

@@ -10,7 +10,7 @@ import { dustToGas, KAPPA_D, oh12 } from './metallicity';
 import { leroyPressure } from './pressure';
 import { atomicColumn, molecularColumn, type GasProfiles } from './profiles';
 import { dispersionHI, solveVertical, verticalPair } from './vertical';
-import { discStructure, holesAt, holeSetting, laneWidth, LOG_SIGMA, patchGain, structureAt, wanderWidth } from './disc-structure';
+import { discStructure, holesAt, holeSetting, LANE_SIGMA, laneWidth, LOG_SIGMA, patchGain, structureAt, wanderWidth } from './disc-structure';
 import {
   buildGalaxyStructureContext, evalSpurPoint, ringSpurs, evalYoungMidplaneZ, evalSpiralKinematics,
   evalFlocculentResponse, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext,
@@ -221,7 +221,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     // dispersed molecular component. Use the same seeded short segments
     // as the star-forming complexes, including in grand-design discs.
     hole[i] = holesAt(structure, holes, r, phi, cell, 1 + activity * barGate * (1.5 * born - .5), gate);
-    lanes[i] = lane * compression;
+    lanes[i] = lane * compression * patchGain(LANE_SIGMA, log, gate);
     fragments[i] = 1 + 3 * Math.max(0, Math.min(1, ctx.params.flocc)) * fl ** 2;
 
     // Carry an arm overdensity away from the shock with the gas in

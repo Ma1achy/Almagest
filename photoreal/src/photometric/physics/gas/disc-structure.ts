@@ -26,21 +26,23 @@ export const STRUCTURE_RMS = .2863;
  */
 const LOG_FALL = 2 ** (1 - 2.3 / 2);
 const logTotal = Math.sqrt(STRUCTURE_PERIODS.reduce((s, _, k) => s + LOG_FALL ** (2 * k), 0));
-const SHIFT_FALL = .5, SHIFT_OCTAVES = 3;
-const shiftTotal = Math.sqrt([0, 1, 2].reduce((s, k) => s + SHIFT_FALL ** (2 * k), 0));
+const SHIFT_FALL = .7;
+const shiftTotal = Math.sqrt(STRUCTURE_PERIODS.reduce((s, _, k) => s + SHIFT_FALL ** (2 * k), 0));
 export const LOG_GAIN = STRUCTURE_PERIODS.map((_, k) => LOG_FALL ** k / (logTotal * STRUCTURE_RMS));
-export const SHIFT_GAIN = STRUCTURE_PERIODS.map((_, k) => k < SHIFT_OCTAVES ? SHIFT_FALL ** k / (shiftTotal * STRUCTURE_RMS) : 0);
+export const SHIFT_GAIN = STRUCTURE_PERIODS.map((_, k) => SHIFT_FALL ** k / (shiftTotal * STRUCTURE_RMS));
 /** Spread of ln(column) this field adds to atomic and molecular gas. */
 export const LOG_SIGMA = { HI: .4, H2: .65 } as const;
+/** More of it along an arm's lane, which gathers into cloud complexes with gaps between them (assumed). */
+export const LANE_SIGMA = .8;
 
 /**
  * Scatter of a Milky Way arm about its log spiral, 1 sigma normal to the
  * arm: 336 + 36 (R - 8.15) pc (Reid+2019 arXiv:1910.03357, from masers of
- * young massive stars). Half of it is taken as the local thickness of the
- * lane, 170 pc at the Sun, the rest as the wander of its centre (assumed).
+ * young massive stars). Taken as half thickness of the lane and half wander of its
+ * centre, in variance: 240 pc each at the Sun (assumed).
  */
 export const armScatter = (r: number) => Math.max(.04, .336 + .036 * (r - 8.15));
-const ARM_CORE = .5;
+const ARM_CORE = Math.SQRT1_2;
 export const laneWidth = (r: number) => ARM_CORE * armScatter(r);
 export const wanderWidth = (r: number) => Math.sqrt(1 - ARM_CORE ** 2) * armScatter(r);
 
@@ -69,7 +71,7 @@ export function structureAt(s: DiscStructure, r: number, phi: number, cell: numb
     if (!w) continue;
     const px = x / period + s.offset[0] + 17 * k, py = y / period + s.offset[1] + 29 * k;
     log += w * LOG_GAIN[k]! * gamerNoise(px, py, k + .5);
-    if (SHIFT_GAIN[k]) shift += w * SHIFT_GAIN[k]! * gamerNoise(px, py, k + 16.5);
+    shift += w * SHIFT_GAIN[k]! * gamerNoise(px, py, k + 16.5);
   }
   const d2 = r * r + MILKY_WAY.r0Kpc ** 2 - 2 * r * MILKY_WAY.r0Kpc * Math.cos(phi);
   const gate = 1 - s.sun * Math.exp(-.5 * d2 / STRUCTURE_LOCAL ** 2);
@@ -101,7 +103,7 @@ const HOLE_REACH = 6;
 /** Strain of a hole's shear over its life, about half an epicycle on average. Assumed. */
 export const HOLE_TWIST = STRUCTURE_TWIST / 2;
 /** Share of the gas swept out of a hole: from a third in old, refilling ones to nearly all of it in young ones. Assumed. */
-export const HOLE_DEPTH = [.3, .95] as const;
+export const HOLE_DEPTH = [.3, .85] as const;
 /** Height of the layer over a hole's diameter at which it takes all of a column: smaller holes sit inside the layer. */
 const HOLE_THROUGH = 4 / HOLE_REACH;
 export interface HoleSetting { share: number; reach: number }
@@ -133,7 +135,7 @@ export function holesAt(s: DiscStructure, h: HoleSetting, r: number, phi: number
       const d = Math.hypot(x - i - a - (v >>> 16) / 65536, y - j - b - (v & 65535) / 65536) / radius * bend;
       if (d > 1.5) continue;
       // A rim from 1 to 1.4 radii, thickest at 1.1, holds what left the inside (its integral over area is matched).
-      const inside = 1 - step(.4, 1.1, d), rim = step(.8, 1.1, d) * (1 - step(1.1, 1.5, d));
+      const inside = 1 - step(.2, 1.15, d), rim = step(.7, 1.15, d) * (1 - step(1.15, 1.5, d));
       gain *= 1 + full * w * open * (HOLE_DEPTH[0] + (HOLE_DEPTH[1] - HOLE_DEPTH[0]) * (((u ^ v) >>> 8) & 255) / 255) * gate * (HOLE_RIM * rim - inside);
     }
   }
@@ -141,6 +143,6 @@ export function holesAt(s: DiscStructure, h: HoleSetting, r: number, phi: number
 }
 export const HOLE_RIM = (() => {
   let inside = 0, rim = 0;
-  for (let d = .0005; d < 1.5; d += .001) { inside += d * (1 - step(.4, 1.1, d)); rim += d * step(.8, 1.1, d) * (1 - step(1.1, 1.5, d)); }
+  for (let d = .0005; d < 1.5; d += .001) { inside += d * (1 - step(.2, 1.15, d)); rim += d * step(.7, 1.15, d) * (1 - step(1.15, 1.5, d)); }
   return inside / rim;
 })();
