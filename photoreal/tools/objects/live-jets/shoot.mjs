@@ -78,7 +78,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           window.__resume?.();
         }, { j, cam: j.look ? { ...look(j.look), width: j.width, height: j.height } : j.camera });
         await s.page.waitForTimeout(3000);
-        await s.page.waitForFunction(() => window.__galaxySession.telemetry()?.dustAccumulating === false, null, { timeout: 1500000, polling: 1000 });
+        for (let k = 0; k < 90; k++) {
+          const m = await s.page.evaluate(() => { const m = window.__galaxySession.telemetry(); return { wait: m?.dustAccumulating, ms: Math.round(m?.frameMs ?? 0), slots: m?.activeSplatCount }; });
+          if (m.wait === false) break;
+          if (k % 6 === 0) console.log(' ', j.name, JSON.stringify(m), ((Date.now() - t) / 1000).toFixed(0), 's');
+          await s.page.waitForTimeout(10000);
+        }
         await s.page.screenshot({ path: path.join(out, j.name + '.png') });
         await s.page.evaluate(() => { window.__pause = true; });
         console.log(j.name, 'screen', ((Date.now() - t) / 1000).toFixed(0), 's', s.log.splice(0).map(x => x.slice(0, 600)).join('\n'));

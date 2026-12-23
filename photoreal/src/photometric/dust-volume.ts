@@ -671,7 +671,7 @@ export class DustVolume {
   /** The march is still accumulating frames: keep drawing until it holds. */
   get accumulating(): boolean {
     return this.enabled && (this.flows?.pending || (this.flows?.active && !this.flows.marchReady) || (this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES) || (this.vt !== null && !this.vt.settled)
-      || (!!this.pages && !!this.camera && this.closureKey !== '' && !this.pages.ready(this.camera, this.closureKey)));
+      || (!!this.pages && !this.drawsFlows && !!this.camera && this.closureKey !== '' && !this.pages.ready(this.camera, this.closureKey)));
   }
 
   /** Raster bindings 19..21. */
@@ -1112,7 +1112,7 @@ export class DustVolume {
       }
     }
     if (march) this.paged = false;
-    else if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && this.accFrames >= DV_ACC_FRAMES && !this.deferred.length)
+    else if (this.pages && !this.drawsFlows && this.camera && this.enabled && cacheable && layer < 0 && this.accFrames >= DV_ACC_FRAMES && !this.deferred.length)
       this.pages.still(enc, this.camera, this.obsNow!, this.closureKey, this.vt!.bindGroup()!);
     // A change restarts the running mean; once it holds every frame, the
     // march stops and the result stays bit-identical.
