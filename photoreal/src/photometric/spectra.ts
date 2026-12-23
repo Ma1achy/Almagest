@@ -249,8 +249,10 @@ const RAW_GRID = raw.scrubber.wavelength_um;
 // The modelled lines end at Brγ. Redward of it the SSP table keeps its own
 // nebular spectrum (its infrared lines, from [Ar II] 7.0 to [O III] 88 um, outshine
 // the continuum by up to 1e3), except for Brα, a line of its own below.
-const TABLE_FROM_UM = 2.25, BRA_UM = [3.75, 4.35] as const;
-const fromTable = (um: number) => um > TABLE_FROM_UM && !(um > BRA_UM[0] && um < BRA_UM[1]);
+// Past the last line ([N II] 205 um) free-free is left: the table's is one
+// spectrum for every metallicity and 18 % above theory at 8000 K at 1 mm.
+const TABLE_FROM_UM = 2.25, TABLE_TO_UM = 220, BRA_UM = [3.75, 4.35] as const;
+const fromTable = (um: number) => um > TABLE_FROM_UM && um < TABLE_TO_UM && !(um > BRA_UM[0] && um < BRA_UM[1]);
 // Nebular continuum of the same regions (Byler+17 CLOUDY), tied to the
 // record's Hα: L_nu = (L_nu / L_Hα) * L_Hα, in table units per Hα line flux.
 const NEB_CONT = raw.grids.log10_z_solar.map((logZ, iz) => raw.grids.log10_age_yr.map((age, ia) => {

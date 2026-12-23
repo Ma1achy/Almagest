@@ -243,6 +243,10 @@ Faults the radio view shows in the scene itself:
 - **Far ultraviolet scattered light; improved.** It was nearly absent
   because eight shadowed lights stood for all stars; section 13 replaces them,
   and it now fills the sky from inside. Not compared with GALEX.
+- **Infrared lines of ionised gas; restored.** From 2.25 to 220 um the nebular
+  light is the stellar table's own (about 5 times the H alpha power at 1 Myr).
+  Past its last line free-free takes over again. That table has one line shape
+  for all metallicities, so metal-poor gas gets solar line ratios there: open.
 - **Young stars follow the star formation rate; fixed.** The scene budgeted the
   right r light for the last 126 Myr but drew most of it as old disc stars, so
   the far ultraviolet was 2.6 of the 6.7 (1e9 L_sun, 0.1-0.2 um) that Kennicutt
@@ -591,6 +595,10 @@ its core has no dust in the tree and is not lit.
   one usable pair: 26.6 against 29.2.
 - Memory per galaxy (by size): 14.2 MB table, 3.1 MB bands, 1.6 MB eye. The
   light bricks it replaces took about 25 MB at 1536 slots, the grid 1.5 MB.
+
+Bulge and bar light reaching five places, rays without dust against an exact
+integral, in four presets (spiral, barred, M 33, Milky Way): 95 to 102 % and 93
+to 106 %.
 
 **Assumed.** Starlight moves through the mean dust, not between its clumps.
 One spectrum per age group is shared by all galaxies of a scene. Dust glow does
