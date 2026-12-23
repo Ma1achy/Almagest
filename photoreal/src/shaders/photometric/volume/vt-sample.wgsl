@@ -199,13 +199,58 @@ fn vt_heights(pl: vec3f) -> VtHeights {
   return VtHeights(vec4f(max(row.xyz, vec3f(1e-9)), g.w), vt_tables[vt_sys_row + 14u].x);
 }
 
+struct VtGasAndHeights { gd: VtGasDirect, hs: VtHeights }
+fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights {
+  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0);
+  let r0 = vt_sys_row + VT_SYS_COMP;
+  let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
+  let g_sys = vt_tables[vt_sys_row + 13u];
+  let levels = f32(vt_gas_levels() - 1u);
+  var hs = VtHeights(vec4f(1e-9, 1e-9, 1e-9, g_sys.w), vt_tables[vt_sys_row + 14u].x);
+  var got_h = false;
+  var hx = 1e30;
+  var hy = 1e30;
+  for (var c = 0u; c < nc; c++) {
+    let cr = r0 + c * VT_COMP_ROWS_SYS;
+    let q = mat4x3f(vt_tables[cr].xyz, vt_tables[cr + 1u].xyz, vt_tables[cr + 2u].xyz, vt_tables[cr + 3u].xyz) * vec4f(pl, 1.0);
+    let info = bitcast<vec4u>(vt_tables[cr + 4u]);
+    let geo = vt_tables[cr + 5u];
+    let gb = info.z;
+    let geom = vt_tables[gb];
+    let r = max(length(q.xy), 1e-9);
+    let u = log(r / geom.x) / geom.y;
+    let row0 = vt_gas_block_row(gb, u, 0u);
+    if (c == 0u && all(q.xy == pl.xy) && all(geom.xy == g_sys.xy)) {
+      hs.h = vec4f(max(row0.xyz, vec3f(1e-9)), g_sys.w);
+      got_h = true;
+    }
+    let turns = (atan2(q.y, q.x) - row0.w) / 6.283185307;
+    let v = turns - floor(turns);
+    let texel = r * max(geom.y / geom.z, 6.283185307 / geom.w);
+    let lod = clamp(log2(max(fpl * geo.x, 1e-30) / texel), 0.0, levels);
+    let map = vt_gas_sample(2u * info.x, u, v, lod);
+    let aux = vt_gas_sample(2u * info.x + 1u, u, v, lod);
+    let edge = clamp((1.0 - u) * geom.z, 0.0, 1.0) * geo.y;
+    let rate = abs(dot(vec3f(vt_tables[cr].z, vt_tables[cr + 1u].z, vt_tables[cr + 2u].z), vt_hint_dl)) / geo.x;
+    let inv_rate = 1.0 / max(rate, 1e-30);
+    hx = min(hx, abs(q.z - aux.x) / geo.x * inv_rate);
+    hy = min(hy, inv_rate);
+    g.a += map * edge;
+    g.clumped += aux.w * edge;
+    g.young += aux.z * edge * geo.x * geo.x;
+    if ((info.y & 1u) != 0u) { g.d = (q.z - aux.x) / geo.x; }
+  }
+  if (!got_h) { hs = vt_heights(pl); }
+  vt_hint = vec3f(hx, hy, min(hs.h.x, min(hs.h.y, hs.h.z)));
+  return VtGasAndHeights(g, hs);
+}
+
 // ------------------------------------------------------------ bricks
 // Every atlas read goes through these two (tests substitute CPU trilinear).
-// i: 1 C1, 2 C2, 3 L0, 4 L1 (C0 is fill-side only, not bound).
+// i: 1 C1 (halo-only r16float), 3 L0, 4 L1 (C0/C2 removed).
 fn vt_atlas(i: u32, uvw: vec3f) -> vec4f {
   switch i {
     case 1u: { return textureSampleLevel(t_c1, s_vt, uvw, 0.0); }
-    case 2u: { return textureSampleLevel(t_c2, s_vt, uvw, 0.0); }
     case 3u: { return textureSampleLevel(t_l0, s_vt, uvw, 0.0); }
     default: { return textureSampleLevel(t_l1, s_vt, uvw, 0.0); }
   }
@@ -243,21 +288,16 @@ fn vt_dust_owner(n0: u32) -> u32 {
   return VT_NONE;
 }
 
-struct VtDustTexels { c0: vec4f, c1: vec4f, c2: vec4f }
-fn vt_fetch_dust(n: u32, pl: vec3f) -> VtDustTexels {
+fn vt_fetch_dust(n: u32, pl: vec3f) -> f32 {
   let o = vt_dust_owner(n);
-  if (o == VT_NONE) { return VtDustTexels(vec4f(0.0), vec4f(0.0), vec4f(0.0, 1.0, 0.0, 0.0)); }
+  if (o == VT_NONE) { return 0.0; }
   return vt_read_page(vt_nodes[o], pl);
 }
 
-fn vt_read_page(node: VtNode, pl: vec3f) -> VtDustTexels {
+fn vt_read_page(node: VtNode, pl: vec3f) -> f32 {
   let uvw = vt_uvw(node.dust, node, pl, vt_atlas_dims(1u));
-  let s = node.scale_dust;
-  let ju = vt_tables[vt_sys_row + 14u].y;
-  let c1 = vt_atlas(1u, uvw);
-  // C0 (sheet amplitudes) and C2.xy (d, h multiplier) are fill-side only: the
-  // node bounds. The sampler reads them from the gas maps (vt_gas_direct).
-  return VtDustTexels(vec4f(0.0), vec4f(c1.xy * s, c1.zw * (s * ju)), vt_atlas(2u, uvw));
+  // C1 is halo-only r16float (channel .x).
+  return vt_atlas(1u, uvw).x * node.scale_dust;
 }
 
 fn vt_light_owner(n0: u32) -> u32 {
@@ -340,7 +380,8 @@ struct VtCavity { f: f32, blend: f32, wall: f32, sol: vec4f, plane: f32, h: vec3
 // halo over this profile, so coarse bricks carry its vertical shape exactly.
 fn vt_halo_profile(sys: u32, pl: vec3f) -> f32 {
   let r = vt_tables[vt_systems[sys].tables.x + 15u];
-  return select(1.0, exp(-abs(pl.z - r.y) / max(r.z, 1e-6)), r.z > 0.0);
+  if (r.z <= 0.0) { return 1.0; }
+  return exp(-abs(pl.z - r.y) / r.z);
 }
 
 // The halo's ellipsoid (system row 15: x in-plane semi-axis about the local
@@ -501,6 +542,352 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
   return span;
 }
 
+// Lean march-only sampler helpers (Item 6: avoids carrying 36-float VtPhys,
+// 20-word VtSpan, 16-word VtNode, and 80-word VtPrimHits across the inner loop).
+struct VtMarchSample { kd: f32, neb: vec2f }
+struct VtPageCache {
+  lo: vec3f,
+  inv_e: f32,
+  base: vec3f,
+  scale: f32,
+  step: vec3f,
+  level_ok: i32, // vt_node_level(page), or 0x7FFFFFFF if direct fast path disabled
+}
+struct VtMarchHit { t: f32, val: f32 } // a cloud's column (tau_V), at closest approach
+// A cluster's light along the ray: a Gaussian of column val centred on t, with
+// inverse width rate. at = the share of it already passed (vt_gauss_cdf).
+struct VtMarchGlow { t: f32, rate: f32, val: f32, tag: u32, at: f32 }
+struct VtMarchHits { n: u32, hit: array<VtMarchHit, 16>, glows: u32, glow: array<VtMarchGlow, 16> }
+
+fn vt_make_page_cache(page: VtNode) -> VtPageCache {
+  let w = page.dust;
+  let slot = w & VT_SLOT_MASK;
+  let direct_ok = page.child == 0u && (w & VT_RESIDENT) != 0u && slot != VT_NO_SLOT;
+  if (!direct_ok) {
+    return VtPageCache(vec3f(0.0), 0.0, vec3f(0.0), 0.0, vec3f(0.0), 0x7FFFFFFF);
+  }
+  let lev = vt_node_level(page);
+  let e = vt_edge(lev);
+  let dims = vt_atlas_dims(1u);
+  let sd = dims / VT_STORED;
+  let o = vec3u(slot % sd.x, (slot / sd.x) % sd.y, slot / (sd.x * sd.y)) * VT_STORED;
+  let sub = (w >> 20u) & 3u;
+  let flat = (w & VT_FLAT) != 0u;
+  let inv_dims = 1.0 / vec3f(dims);
+  let base = (vec3f(o) + vec3f(1.0, 1.0, 1.0 + f32(sub * VT_FLAT_STORED_Z))) * inv_dims;
+  let step = vec3f(VT_INTERIOR, VT_INTERIOR, select(VT_INTERIOR, 0.25 * VT_INTERIOR, flat)) * inv_dims;
+  return VtPageCache(vec3f(page.cell.xyz) * e, 1.0 / e, base, page.scale_dust, step, lev);
+}
+
+// The span's clouds (t-ordered) and the clusters whose light it crosses.
+fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
+  (*hits).n = 0u;
+  (*hits).glows = 0u;
+  for (var k = 0u; k < s.n; k++) {
+    let pr = vt_prim_range(s.node[k]);
+    if (pr.y == 0u) { continue; }
+    let sys = s.sys[k];
+    vt_load(sys);
+    let lw = vt_local_per_world(sys);
+    let ol = vt_to_local(sys, ray.o);
+    let dl = vt_dir_to_local(sys, ray.d);
+    for (var i = 0u; i < pr.y; i++) {
+      let q = vt_prims_buf[pr.x + i];
+      let kind = q.kind_flags & 0xFFu;
+      if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }
+      let m = q.rows;
+      let oc = ol - q.centre;
+      let u0 = vec3f(dot(oc, m[0]), dot(oc, m[1]), dot(oc, m[2]));
+      let v = vec3f(dot(dl, m[0]), dot(dl, m[1]), dot(dl, m[2]));
+      let vv = max(dot(v, v), 1e-30);
+      let ts = -dot(u0, v) / vv;
+      let wq = u0 + ts * v;
+      let qq = dot(wq, wq);
+      if (qq > 30.0) { continue; }
+      if (kind == VT_PRIM_CLUSTER) {
+        // Large complexes span many nodes and can surround the camera: each
+        // span takes the part of the chord inside it.
+        let rate = sqrt(vv);
+        let reach = sqrt(30.0 - qq) / rate;
+        if (ts + reach <= s.t0 || ts - reach >= s.t1 || (*hits).glows >= 16u) { continue; }
+        (*hits).glow[(*hits).glows] = VtMarchGlow(ts, rate,
+          q.params.x * length(dl) * exp(-0.5 * qq) / rate * lw * lw, u32(q.params.y), vt_gauss_cdf(s.t0 - ts, 1.0 / rate));
+        (*hits).glows += 1u;
+        continue;
+      }
+      if (ts < s.t0 || ts >= s.t1 || (*hits).n >= 16u) { continue; }
+      let pl = ol + ts * dl;
+      let s_big = 1.0 / sqrt(min(dot(m[0], m[0]), min(dot(m[1], m[1]), dot(m[2], m[2]))));
+      let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
+      let fine = max(fp, 0.02 * s_big);
+      let coarse = max(fine, min(2.0 * s_big, q.params.y));
+      let pair = dust_pair(pl, vec2f(fine, coarse));
+      let detail = pair.x / max(pair.y, 1e-3);
+      let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
+      var j = (*hits).n;
+      while (j > 0u) {
+        if (!((*hits).hit[j - 1u].t > ts)) { break; }
+        (*hits).hit[j] = (*hits).hit[j - 1u];
+        j -= 1u;
+      }
+      (*hits).hit[j] = VtMarchHit(ts, col);
+      (*hits).n += 1u;
+    }
+  }
+}
+
+// Share of the density noise the march's samplers keep (1 all, 0 its mean).
+var<private> vt_noise: f32 = 1.0;
+
+// Single-footprint GAMER field reading directly from vt_tables[sys_row] without
+// keeping the 32-float u_dust_field struct in per-thread private registers.
+// Uses the exact same dust_shear, gamer_resolve, gamer_noise, gamer_phi physics.
+fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
+  if (vt_tables[sys_row + 1u].x == 0.0) { return 1.0; }
+  let scale = vt_tables[sys_row];
+  let phase = vt_tables[sys_row + 2u].xyz;
+  let gamer_y = vt_tables[sys_row + 7u].y;
+  let sh = dust_shear(length(world.xy)) * scale.z;
+  let c = cos(sh.x);
+  let s = sin(sh.x);
+  let stretch = max(0.5 * (abs(sh.y) + sqrt(4.0 + sh.y * sh.y)), scale.w);
+  let q = vec3f(c * world.x - s * world.y, s * world.x + c * world.y, world.z * scale.w) / scale.x;
+  let fp = max(footprint, 0.0) / scale.x;
+  var phi = 1.0;
+  var f0 = 1.0;
+  for (var b = 0u; b < 4u; b++) {
+    if (scale.y >= 1.04 && fp * stretch * f0 >= 0.5) { break; }
+    let amp_b = vt_tables[sys_row + 3u + b];
+    var sum = 0.0;
+    var unresolved = 0.0;
+    var frequency = f0;
+    var resolved = false;
+    for (var j = 0u; j < 4u; j++) {
+      let k = 4u * b + j;
+      let ak = amp_b[j];
+      let w = gamer_resolve(fp * stretch * frequency);
+      unresolved += (1.0 - w * w) * ak * ak;
+      if (w > 0.0) {
+        resolved = true;
+        sum += w * ak * gamer_noise(GAMER_ROT[k] * (q * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
+      }
+      frequency *= scale.y * GAMER_LAC[k];
+    }
+    if (!resolved) { break; }
+    let sigma = min(1.0, sqrt(unresolved) * gamer_y);
+    phi *= gamer_phi(vec2f(sum, sigma), b);
+    f0 = frequency;
+  }
+  return phi;
+}
+
+// Single-system prim-free dense march sample: exact same physics as vt_sample_dense
+// for s_n == 1 without the loop or vec4u sys/node arrays.
+fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPageCache) -> VtMarchSample {
+  vt_sys_row = vt_systems[sys].tables.x;
+  let lw = vt_local_per_world(sys);
+  vt_hint_dl = vt_dir_to_local(sys, world_direction);
+  let pl = vt_to_local(sys, p);
+  let fpl = max(fp, vt_frame.pix.y) * lw;
+  let lev = vt_level(fpl, sys);
+  let lv = i32(floor(lev));
+  var direct = false;
+  var rel = vec3f(0.0);
+  if (pc.level_ok < lv) {
+    rel = (pl - pc.lo) * pc.inv_e;
+    direct = all(rel >= vec3f(0.0)) && all(rel < vec3f(1.0));
+  }
+  var n = snode;
+  var up = VT_NO_PARENT;
+  var w = 0.0;
+  if (!direct) {
+    n = vt_locate(sys, n, pl, lv);
+    if (n == VT_NONE) {
+      vt_hint = vec3f(0.0, 1.0, 1e30);
+      if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
+      return VtMarchSample(0.0, vec2f(0.0));
+    }
+    let node = vt_nodes[n];
+    up = vt_node_parent(node);
+    if (vt_node_level(node) == lv && up != VT_NO_PARENT && lev < f32(vt_max_level(sys))) {
+      w = 1.0 - (lev - f32(lv));
+    }
+  }
+  var halo_c1 = 0.0;
+  if (direct) {
+    let uvw = pc.base + clamp(rel, vec3f(0.0), vec3f(1.0)) * pc.step;
+    halo_c1 = vt_atlas(1u, uvw).x * pc.scale;
+  } else {
+    halo_c1 = vt_fetch_dust(n, pl);
+  }
+  if (w > 0.0) {
+    halo_c1 = mix(halo_c1, vt_fetch_dust(up, pl), w);
+  }
+  let gh = vt_gas_direct_with_heights(sys, pl, fpl);
+  let gd = gh.gd;
+  let hs = gh.hs;
+  let bound = max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x);
+  let d = gd.d;
+  let h = hs.h;
+  var phi = 1.0;
+  if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
+    phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
+  }
+  let s0 = vt_sech2(d, h.x);
+  let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * phi;
+  let kd = (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
+  var neb = vec2f(0.0);
+  if ((mask & VT_NEB) != 0u) {
+    let l3 = lw * lw * lw;
+    neb = vec2f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3);
+  }
+  vt_hint = vec3f(0.0, 1.0, bound);
+  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
+  return VtMarchSample(kd, neb);
+}
+
+// Prim-free dense march sample: exact same physics as vt_sample_march when every
+// active span node has zero primitives (no cavity, no solar layer, no coarse wall
+// GAMER footprint, and no 32-float private u_dust_field copy).
+fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mask: u32, pc: VtPageCache) -> VtMarchSample {
+  var kd = 0.0;
+  var neb = vec2f(0.0);
+  var bound = 1e30;
+  for (var k = 0u; k < s_n; k++) {
+    let sys = s_sys[k];
+    let snode = s_node[k];
+    vt_sys_row = vt_systems[sys].tables.x;
+    let lw = vt_local_per_world(sys);
+    vt_hint_dl = vt_dir_to_local(sys, world_direction);
+    let pl = vt_to_local(sys, p);
+    let fpl = max(fp, vt_frame.pix.y) * lw;
+    let lev = vt_level(fpl, sys);
+    let lv = i32(floor(lev));
+    var direct = false;
+    var rel = vec3f(0.0);
+    if (k == 0u && pc.level_ok < lv) {
+      rel = (pl - pc.lo) * pc.inv_e;
+      direct = all(rel >= vec3f(0.0)) && all(rel < vec3f(1.0));
+    }
+    var n = snode;
+    var up = VT_NO_PARENT;
+    var w = 0.0;
+    if (!direct) {
+      n = vt_locate(sys, n, pl, lv);
+      if (n == VT_NONE) { continue; }
+      let node = vt_nodes[n];
+      up = vt_node_parent(node);
+      if (vt_node_level(node) == lv && up != VT_NO_PARENT && lev < f32(vt_max_level(sys))) {
+        w = 1.0 - (lev - f32(lv));
+      }
+    }
+    var halo_c1 = 0.0;
+    if (direct) {
+      let uvw = pc.base + clamp(rel, vec3f(0.0), vec3f(1.0)) * pc.step;
+      halo_c1 = vt_atlas(1u, uvw).x * pc.scale;
+    } else {
+      halo_c1 = vt_fetch_dust(n, pl);
+    }
+    if (w > 0.0) {
+      halo_c1 = mix(halo_c1, vt_fetch_dust(up, pl), w);
+    }
+    let gh = vt_gas_direct_with_heights(sys, pl, fpl);
+    let gd = gh.gd;
+    let hs = gh.hs;
+    bound = min(bound, max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x));
+    let d = gd.d;
+    let h = hs.h;
+    var phi = 1.0;
+    if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
+      phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
+    }
+    let s0 = vt_sech2(d, h.x);
+    let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * phi;
+    kd += (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
+    if ((mask & VT_NEB) != 0u) {
+      let l3 = lw * lw * lw;
+      neb += vec2f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3);
+    }
+  }
+  vt_hint = vec3f(0.0, 1.0, bound);
+  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
+  return VtMarchSample(kd, neb);
+}
+
+fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mask: u32, pc: VtPageCache) -> VtMarchSample {
+  var kd = 0.0;
+  var neb = vec2f(0.0);
+  var bound = 1e30;
+  for (var k = 0u; k < s_n; k++) {
+    let sys = s_sys[k];
+    let snode = s_node[k];
+    vt_load(sys);
+    let lw = vt_local_per_world(sys);
+    vt_hint_dl = vt_dir_to_local(sys, world_direction);
+    let pl = vt_to_local(sys, p);
+    let fpl = max(fp, vt_frame.pix.y) * lw;
+    let lev = vt_level(fpl, sys);
+    let lv = i32(floor(lev));
+    var direct = false;
+    var rel = vec3f(0.0);
+    if (k == 0u && pc.level_ok < lv) {
+      rel = (pl - pc.lo) * pc.inv_e;
+      direct = all(rel >= vec3f(0.0)) && all(rel < vec3f(1.0));
+    }
+    var n = snode;
+    var up = VT_NO_PARENT;
+    var w = 0.0;
+    if (!direct) {
+      n = vt_locate(sys, n, pl, lv);
+      if (n == VT_NONE) { continue; }
+      let node = vt_nodes[n];
+      up = vt_node_parent(node);
+      if (vt_node_level(node) == lv && up != VT_NO_PARENT && lev < f32(vt_max_level(sys))) {
+        w = 1.0 - (lev - f32(lv));
+      }
+    }
+    var halo_c1 = 0.0;
+    if (direct) {
+      let uvw = pc.base + clamp(rel, vec3f(0.0), vec3f(1.0)) * pc.step;
+      halo_c1 = vt_atlas(1u, uvw).x * pc.scale;
+    } else {
+      halo_c1 = vt_fetch_dust(n, pl);
+    }
+    if (w > 0.0) {
+      halo_c1 = mix(halo_c1, vt_fetch_dust(up, pl), w);
+    }
+    let gh = vt_gas_direct_with_heights(sys, pl, fpl);
+    let gd = gh.gd;
+    let hs = gh.hs;
+    bound = min(bound, max(vt_hint.z * vt_hint.y, 0.5 * vt_hint.x));
+    let d = gd.d;
+    let h = hs.h;
+    let cav = vt_cavity(snode, pl);
+    var phi = 1.0;
+    var detail = 1.0;
+    if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
+      let pair = dust_pair(pl, vec2f(fpl, max(fpl, cav.wall)));
+      phi = mix(1.0, pair.x, vt_noise);
+      detail = mix(1.0, pair.x / max(1e-3, pair.y), vt_noise);
+    }
+    let s0 = vt_sech2(d, h.x);
+    let w_map = phi * (1.0 - cav.blend);
+    var ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * w_map;
+    if (cav.blend > 0.0) {
+      let lay = vt_solar_layer(cav, pl.z, h.w) * detail;
+      ksum += lay.x + lay.y + lay.z + lay.w;
+    }
+    kd += ksum * (cav.f * lw) + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
+    if ((mask & VT_NEB) != 0u) {
+      let l3 = lw * lw * lw;
+      neb += vec2f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3);
+    }
+  }
+  vt_hint = vec3f(0.0, 1.0, bound);
+  if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
+  return VtMarchSample(kd, neb);
+}
+
 // ------------------------------------------------------------ sampling
 // Pure in (p, fp, epoch): never residency (a miss is counted, gate 0) or history.
 fn vt_sample(s: VtSpan, p: vec3f, fp: f32, mask: u32) -> VtPhys {
@@ -542,19 +929,18 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       }
     }
     if ((mask & (VT_DUST | VT_NEB)) != 0u) {
-      var b: VtDustTexels;
-      if (direct) { b = vt_read_page(page, pl); }
-      else { b = vt_fetch_dust(n, pl); }
+      var halo_c1 = 0.0;
+      if (direct) { halo_c1 = vt_read_page(page, pl); }
+      else { halo_c1 = vt_fetch_dust(n, pl); }
       if (w > 0.0) {
-        let a = vt_fetch_dust(up, pl);
-        b = VtDustTexels(mix(b.c0, a.c0, w), mix(b.c1, a.c1, w), mix(b.c2, a.c2, w));
+        halo_c1 = mix(halo_c1, vt_fetch_dust(up, pl), w);
       }
-      let hs = vt_heights(pl);
-      vt_hint = vec3f(1e30, 1e30, min(hs.h.x, min(hs.h.y, hs.h.z)));
-      let gd = vt_gas_direct(sys, pl, fpl); bound=min(bound,max(vt_hint.z*vt_hint.y,0.5*vt_hint.x));
+      let gh = vt_gas_direct_with_heights(sys, pl, fpl);
+      let gd = gh.gd;
+      let hs = gh.hs;
+      bound=min(bound,max(vt_hint.z*vt_hint.y,0.5*vt_hint.x));
       let d = gd.d;
       let h = hs.h;
-      let m = 1.0;
       let cav = vt_cavity(s.node[k], pl);
       // Phi multiplies the map's share ((1 - blend) x the bricks); inside the
       // Local Bubble's blend radius the plane-parallel solar layer's share keeps only
@@ -569,17 +955,19 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       }
       if (k == 0u) { x.phi = vec2f(mix(phi, detail, cav.blend), phi); }
       if ((mask & VT_DUST) != 0u) {
-        let kap = vec4f(gd.a.x * vt_sech2(d, h.x), gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * (phi * (1.0 - cav.blend));
-        let layer = select(vec4f(0.0), vt_solar_layer(cav, pl.z, hs.h.w) * detail, cav.blend > 0.0);
+        let s0 = vt_sech2(d, h.x);
+        let w_map = phi * (1.0 - cav.blend);
+        let kap = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * w_map;
+        var layer = vec4f(0.0);
+        if (cav.blend > 0.0) { layer = vt_solar_layer(cav, pl.z, hs.h.w) * detail; }
         x.kappa += (kap + layer) * (cav.f * lw);
-        x.kappa_clumped += gd.clumped * vt_sech2(d, h.x) * phi * (1.0 - cav.blend) * cav.f * lw;
+        x.kappa_clumped += gd.clumped * s0 * w_map * cav.f * lw;
         // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).
-        x.kappa_halo += b.c1.y * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
+        x.kappa_halo += halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
       }
       if ((mask & VT_NEB) != 0u) {
         let l3 = lw * lw * lw;
-        x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig * m) * l3, 0.0, 0.0);
-        if (k == 0u) { x.neb = vec4f(x.neb.xy, b.c2.w, b.c2.z); }
+        x.neb += vec4f(gd.young * vt_gauss(d, h.x) * l3, gd.young * vt_expp(d, hs.dig) * l3, 0.0, 0.0);
       }
     }
     if ((mask & VT_LIGHT) != 0u && k == 0u) {
@@ -745,7 +1133,7 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
     let lv = i32(floor(vt_level(fpl, sys)));
     let n = vt_locate(sys, s.node[k], pm, lv);
     if (n == VT_NONE) { continue; }
-    let b = vt_fetch_dust(n, pm);
+    let halo_c1 = vt_fetch_dust(n, pm);
     let gm = vt_gas_direct(sys, pm, fpl);
     let da = vt_gas_direct(sys, ol + dl * ta, fpl).d;
     let db = vt_gas_direct(sys, ol + dl * tb, fpl).d;
@@ -782,7 +1170,182 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
     if (cv.blend > 0.0) {
       lay = (vt_solar_layer(cv, (ol + dl * ta).z, hs.h.w) + 4.0 * vt_solar_layer(cv, pm.z, hs.h.w) + vt_solar_layer(cv, (ol + dl * tb).z, hs.h.w)) * (len / 6.0);
     }
-    col += ((gm.a * f + vec4f(gm.clumped * f.x, 0.0, 0.0, 0.0)) * (1.0 - cv.blend) + lay) * cav + vec4f(0.0, 0.0, 0.0, b.c1.y * len * hp / 6.0);
+    col += ((gm.a * f + vec4f(gm.clumped * f.x, 0.0, 0.0, 0.0)) * (1.0 - cv.blend) + lay) * cav + vec4f(0.0, 0.0, 0.0, halo_c1 * len * hp / 6.0);
   }
   return col;
+}
+
+// Prim-free single-system smooth-mean column over [ta, tb]: exact same physics as
+// vt_sheet_column when the span has zero primitives (no vt_cavity, no vt_solar_layer,
+// no vt_load / u_dust_field).
+fn vt_sheet_column_dense1(sys: u32, snode: u32, ray_o: vec3f, ray_d: vec3f, fp0: f32, fp_rate: f32, ta: f32, tb: f32) -> f32 {
+  vt_sys_row = vt_systems[sys].tables.x;
+  let lw = vt_local_per_world(sys);
+  let ol = vt_to_local(sys, ray_o);
+  let dl = vt_dir_to_local(sys, ray_d);
+  let tm = 0.5 * (ta + tb);
+  let pm = ol + dl * tm;
+  let fpl = max(fp0 + fp_rate * tm, vt_frame.pix.y) * lw;
+  let lv = i32(floor(vt_level(fpl, sys)));
+  let n = vt_locate(sys, snode, pm, lv);
+  if (n == VT_NONE) { return 0.0; }
+  let halo_c1 = vt_fetch_dust(n, pm);
+  let gm = vt_gas_direct(sys, pm, fpl);
+  let da = vt_gas_direct(sys, ol + dl * ta, fpl).d;
+  let db = vt_gas_direct(sys, ol + dl * tb, fpl).d;
+  let len = (tb - ta) * length(dl);
+  let h = vt_heights(pm).h;
+  let dd = db - da;
+  var f: vec4f;
+  if (abs(dd) > 0.05 * min(h.x, min(h.y, min(h.z, h.w)))) {
+    let r = len / abs(dd);
+    f = vec4f(vt_sech2_cdf_diff(da, db, h.x), vt_sech2_cdf_diff(da, db, h.y),
+              vt_sech2_cdf_diff(da, db, h.z), vt_exp_cdf_diff(da, db, h.w)) * sign(dd) * r;
+  } else {
+    let d = 0.5 * (da + db);
+    let pa = vec4f(vt_sech2(da, h.x), vt_sech2(da, h.y), vt_sech2(da, h.z), vt_expp(da, h.w));
+    let pmv = vec4f(vt_sech2(d, h.x), vt_sech2(d, h.y), vt_sech2(d, h.z), vt_expp(d, h.w));
+    let pb = vec4f(vt_sech2(db, h.x), vt_sech2(db, h.y), vt_sech2(db, h.z), vt_expp(db, h.w));
+    f = (pa + 4.0 * pmv + pb) * (len / 6.0);
+  }
+  let hc = vt_halo_chord(sys, ol, dl);
+  let ha = max(ta, hc.x);
+  let hb = min(tb, hc.y);
+  var hp = 0.0;
+  if (hb > ha) {
+    hp = (vt_halo_profile(sys, ol + dl * ha) + 4.0 * vt_halo_profile(sys, ol + dl * (0.5 * (ha + hb))) + vt_halo_profile(sys, ol + dl * hb)) * ((hb - ha) / (tb - ta));
+  }
+  let col = gm.a * f + vec4f(gm.clumped * f.x, 0.0, 0.0, halo_c1 * len * hp / 6.0);
+  return col.x + col.y + col.z + col.w;
+}
+
+// ------------------------------------------------------------ span-outside bounds & block integrator
+// (1 - exp(-x)) / x for x >= 0 without cancellation near 0.
+fn vt_phi1(x: f32) -> f32 {
+  if (x < 1e-3) { return 1.0 - x * (0.5 - x * (0.16666667 - 0.04166667 * x)); }
+  return (1.0 - exp(-x)) / x;
+}
+
+// Footprint-banded conservative upper bound on GAMER multiplier Phi over a span
+// whose minimum local footprint is fpl_min. Reads vt_tables[5] ([all4, 1, 2, 3] bands).
+fn vt_phi_max(sys: u32, fpl_min: f32) -> f32 {
+  let r = vt_systems[sys].tables.x;
+  if (vt_tables[r + 1u].x == 0.0) { return 1.0; }
+  let scale = vt_tables[r];
+  let hi = vt_tables[5];
+  if (scale.y < 1.04) { return hi.x; }
+  let base = (max(fpl_min, 0.0) / scale.x) * max(1.0, scale.w);
+  if (base >= 0.5) { return 1.0; }
+  var f0 = 1.0;
+  for (var k = 0u; k < 4u; k++) { f0 *= scale.y * GAMER_LAC[k]; }
+  if (base * f0 >= 0.5) { return hi.y; }
+  for (var k = 4u; k < 8u; k++) { f0 *= scale.y * GAMER_LAC[k]; }
+  if (base * f0 >= 0.5) { return hi.z; }
+  for (var k = 8u; k < 12u; k++) { f0 *= scale.y * GAMER_LAC[k]; }
+  if (base * f0 >= 0.5) { return hi.w; }
+  return hi.x;
+}
+
+// Exact average of vt_halo_profile(sys, z) = exp(-|z - halo.y| / halo.z) over [za, zb].
+fn vt_halo_mean_exp(sys: u32, za_loc: f32, zb_loc: f32) -> f32 {
+  let halo = vt_tables[vt_systems[sys].tables.x + 15u];
+  if (halo.z <= 0.0) { return 1.0; }
+  let h = max(halo.z, 1e-6);
+  let a = (za_loc - halo.y) / h;
+  let b = (zb_loc - halo.y) / h;
+  let dz = abs(b - a);
+  if (dz < 1e-5) { return exp(-0.5 * abs(a + b)); }
+  if (a * b < 0.0) {
+    let aa = abs(a);
+    let bb = abs(b);
+    return (aa * vt_phi1(aa) + bb * vt_phi1(bb)) / dz;
+  }
+  return exp(-min(abs(a), abs(b))) * vt_phi1(dz);
+}
+
+// Prim-free homogeneous block column integrator for a certified sub-span [ta, tb].
+// Returns vec3f(tau_V, neb_hii_col, neb_dig_col). Uses r16float halo-only C1 directly
+// without u_dust_field or vt_cavity.
+fn vt_block_column_dense(s: VtSpan, ray: VtRay, ta: f32, tb: f32, pure_halo: bool, want_neb: bool) -> vec3f {
+  var tau = 0.0;
+  var nhii = 0.0;
+  var ndig = 0.0;
+  for (var k = 0u; k < s.n; k++) {
+    let sys = s.sys[k];
+    vt_sys_row = vt_systems[sys].tables.x;
+    let lw = vt_local_per_world(sys);
+    let ol = vt_to_local(sys, ray.o);
+    let dl = vt_dir_to_local(sys, ray.d);
+    let dl_len = length(dl);
+    let len = (tb - ta) * dl_len;
+    let tm = 0.5 * (ta + tb);
+    let pm = ol + dl * tm;
+    let fpl = max(ray.fp0 + ray.fp_rate * tm, vt_frame.pix.y) * lw;
+    let n = s.node[k];
+    let nd = vt_nodes[n];
+    let hc = vt_halo_chord(sys, ol, dl);
+    let ha = max(ta, hc.x);
+    let hb = min(tb, hc.y);
+    if (hb > ha) {
+      let ph = ol + dl * (0.5 * (ha + hb));
+      let fph = max(ray.fp0 + ray.fp_rate * (0.5 * (ha + hb)), vt_frame.pix.y) * lw;
+      let levh = vt_level(fph, sys);
+      let lvh = i32(floor(levh));
+      let direct = nd.child == 0u && vt_node_level(nd) < lvh;
+      var c1x = 0.0;
+      if (direct) {
+        c1x = vt_read_page(nd, ph);
+      } else {
+        let nu = vt_locate(sys, n, ph, lvh);
+        if (nu != VT_NONE) {
+          c1x = vt_fetch_dust(nu, ph);
+          let nund = vt_nodes[nu];
+          let up = vt_node_parent(nund);
+          if (vt_node_level(nund) == lvh && up != VT_NO_PARENT && levh < f32(vt_max_level(sys))) {
+            let w = 1.0 - (levh - f32(lvh));
+            if (w > 0.0) {
+              c1x = mix(c1x, vt_fetch_dust(up, ph), w);
+            }
+          }
+        }
+      }
+      let hmean = vt_halo_mean_exp(sys, (ol + dl * ha).z, (ol + dl * hb).z);
+      tau += c1x * hmean * (hb - ha) * dl_len;
+    }
+    if (pure_halo) { continue; }
+    let gm = vt_gas_direct(sys, pm, fpl);
+    let da = vt_gas_direct(sys, ol + dl * ta, fpl).d;
+    let db = vt_gas_direct(sys, ol + dl * tb, fpl).d;
+    let hs = vt_heights(pm);
+    let h = hs.h;
+    let dd = db - da;
+    var f: vec4f;
+    if (abs(dd) > 0.05 * min(h.x, min(h.y, min(h.z, h.w)))) {
+      let r = len / abs(dd);
+      f = vec4f(vt_sech2_cdf_diff(da, db, h.x), vt_sech2_cdf_diff(da, db, h.y),
+                vt_sech2_cdf_diff(da, db, h.z), vt_exp_cdf_diff(da, db, h.w)) * sign(dd) * r;
+    } else {
+      let d = 0.5 * (da + db);
+      let pa = vec4f(vt_sech2(da, h.x), vt_sech2(da, h.y), vt_sech2(da, h.z), vt_expp(da, h.w));
+      let pmm = vec4f(vt_sech2(d, h.x), vt_sech2(d, h.y), vt_sech2(d, h.z), vt_expp(d, h.w));
+      let pb = vec4f(vt_sech2(db, h.x), vt_sech2(db, h.y), vt_sech2(db, h.z), vt_expp(db, h.w));
+      f = (pa + 4.0 * pmm + pb) * (len / 6.0);
+    }
+    let dcol = gm.a * f + vec4f(gm.clumped * f.x, 0.0, 0.0, 0.0);
+    tau += dcol.x + dcol.y + dcol.z + dcol.w;
+    if (want_neb && gm.young > 0.0) {
+      let l2 = lw * lw;
+      let dm = 0.5 * (da + db);
+      let fg = (vt_gauss(da, h.x) + 4.0 * vt_gauss(dm, h.x) + vt_gauss(db, h.x)) * (len / 6.0);
+      var fd: f32;
+      if (abs(dd) > 0.05 * hs.dig) {
+        fd = vt_exp_cdf_diff(da, db, hs.dig) * sign(dd) * (len / abs(dd));
+      } else {
+        fd = (vt_expp(da, hs.dig) + 4.0 * vt_expp(dm, hs.dig) + vt_expp(db, hs.dig)) * (len / 6.0);
+      }
+      nhii += gm.young * fg * l2;
+      ndig += gm.young * fd * l2;
+    }
+  }
+  return vec3f(tau, nhii, ndig);
 }

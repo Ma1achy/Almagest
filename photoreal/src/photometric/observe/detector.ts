@@ -8,12 +8,15 @@ export {skyComponents,extragalactic} from './budget';
 
 // Smooth foreground prior shared by the missing near column and
 // pre-transport point-source detectability, in inverse scene volume.
-export function stellarDensity(p: ProceduralGalaxyParams, x: number, y: number, z: number) {
+export function stellarProfile(p: ProceduralGalaxyParams) {
   const h = Math.max(.01, p.thick), q = Math.max(.1, p.bulgeFlat);
   const s = Math.max(.06, p.bulgeSize) / Math.sqrt(2 * Math.LN2);
-  const disc = Math.exp(-Math.hypot(x,y)/SCENE_RD - Math.abs(z)/h) / (4*Math.PI*h*SCENE_RD**2);
-  const bulge = Math.exp(-.5*(x*x+y*y+(z/q)**2)/s**2) / ((2*Math.PI)**1.5 * q*s**3);
-  return (1-p.bulge)*disc + p.bulge*bulge;
+  const discVolume = 4*Math.PI*h*SCENE_RD**2, bulgeVolume = (2*Math.PI)**1.5 * q*s**3;
+  return (x: number, y: number, z: number, radius = Math.hypot(x,y)) => {
+    const disc = Math.exp(-radius/SCENE_RD - Math.abs(z)/h) / discVolume;
+    const bulge = Math.exp(-.5*(x*x+y*y+(z/q)**2)/s**2) / bulgeVolume;
+    return (1-p.bulge)*disc + p.bulge*bulge;
+  };
 }
 
 // Only replace the missing foreground between the entrance pupil and the near
@@ -24,11 +27,12 @@ export function localForeground(p: ProceduralGalaxyParams, camera: CameraState) 
   if (p.subjectMode === 'star' || p.subjectMode === 'artefact') return 0;
   const r = cameraRotationMatrix(camera), eye = cameraEye(camera);
   const dz = (camera.nearClip ?? .012) / 8;
+  const density = stellarProfile(p);
   let column = 0;
   for (let i = 0; i < 8; i++) {
     const d = (i + .5) * dz;
     const x = eye[0] - d * r[6]!, y = eye[1] - d * r[7]!, z = eye[2] - d * r[8]!;
-    column += dz * stellarDensity(p,x,y,z);
+    column += dz * density(x,y,z);
   }
   return column * p.intrinsicLum1e6LsunR * 1e6 / (1000*galaxyScale(p))**2 * ab(4.65 + 21.572);
 }

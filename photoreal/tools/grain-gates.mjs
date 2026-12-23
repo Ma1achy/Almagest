@@ -138,7 +138,7 @@ try {
       @group(0) @binding(4) var<storage,read_write> result:array<f32>;
       @compute @workgroup_size(8,8)
       fn probe(@builtin(global_invocation_id) id:vec3u) {
-        result[id.y*512u+id.x]=detector_image(vec2f(id.xy)+0.5).y;
+        result[id.y*512u+id.x]=detector_image(vec2f(id.xy)+0.5,optical_at(vec2f(id.xy)+0.5)).y;
       }`;
     const pipe=await device.createComputePipelineAsync({layout:'auto',compute:{module:device.createShaderModule({code}),entryPoint:'probe'}});
     const U=GPUBufferUsage;

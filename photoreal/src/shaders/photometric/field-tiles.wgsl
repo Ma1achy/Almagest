@@ -2,7 +2,9 @@
 
 // Each 8x8 workgroup shares ordered catalogue loads, never the per-pixel
 // light integral (scene-tiles.wgsl).
-var<workgroup> candidates: array<ConeSource,64>;
+// Position, reach and catalogue entry only: few pixels lie in any source,
+// and the group's memory is cleared for every group.
+var<workgroup> candidates: array<vec4f,64>;
 // The radial deflection maps radius r to r*(1 - .5/sqrt(4 + pitch²*r²)).
 // Its radial and tangential derivatives both lie in [.75,1]. An 8x8
 // bundle spans at most 7*sqrt(2) pixels after deflection, hence at most
@@ -43,10 +45,16 @@ fn tiled_field(id: vec3u, tid: u32) -> vec3f {
   for (var start=0u; start<n; start+=16u) {
     let b = bins[tid/16u];
     let i = start+tid%16u;
-    if (i<b.y) { candidates[tid] = cone_source(base,header,b.x+i); }
+    if (i<b.y) { candidates[tid] = cone_reach(base,header,b.x+i); }
     workgroupBarrier();
     for (var j=0u; j<16u && start+j<myBin.y; j++) {
-      sum += cone_light(candidates[slot*16u+j],pixel,pitch);
+      // Test the support before copying the whole source.
+      let at = slot*16u+j;
+      let near = candidates[at];
+      let delta = pixel-near.xy;
+      if (dot(delta,delta) < near.z*near.z) {
+        sum += cone_light(cone_source(base,header,u32(near.w)),pixel,pitch);
+      }
     }
     workgroupBarrier();
   }

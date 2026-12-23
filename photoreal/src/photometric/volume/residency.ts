@@ -60,11 +60,21 @@ export interface VtSelectOptions {
   frame?: number;
 }
 
+const Known = { seen: 1, holds: 2, full: 4 } as const;
+
 export class VtResidency {
   private slots = new Map<number, VtSlot>();
   private light = new Map<number, VtSlot>();
   /** Last frame each slot-owning node was wanted by a predicted view. */
-  private touched = new Map<number, number>();
+  private touched = new Int32Array(0);
+  /**
+   * Facts of a node that never change within a scene (one tree, one content):
+   * its box, and what the content says of it. Queried once, when the node is
+   * first reached; every later view only repeats the distance test.
+   */
+  private box = new Float64Array(0);
+  private known = new Uint8Array(0);
+  private finest = new Int8Array(0);
   /** Nodes wanted but left without a brick (pool exhausted after eviction): the CPU side of contentMiss. */
   missed = 0;
   evicted = 0;
@@ -73,12 +83,31 @@ export class VtResidency {
   stats: VtSelectStats = { nodes: 0, bricks: 0, flat: 0, full: 0, empty: 0, overflow: 0, maxLevel: 0 };
   constructor(readonly tree: VtTree, readonly pool: VtPool, readonly maxLevel: number) {}
 
+  private reserve(n: number) {
+    if (n <= this.known.length) return;
+    const size = Math.max(4096, 2 * n);
+    const grow = <T extends Int32Array | Float64Array | Uint8Array | Int8Array>(a: T, b: T) => { b.set(a); return b; };
+    this.touched = grow(this.touched, new Int32Array(size).fill(-1));
+    this.box = grow(this.box, new Float64Array(4 * size));
+    this.known = grow(this.known, new Uint8Array(size));
+    this.finest = grow(this.finest, new Int8Array(size));
+  }
+  private learn(n: number, content: VtContent) {
+    const { lo, edge } = this.tree.box(n);
+    this.box.set(lo, 4 * n);
+    this.box[4 * n + 3] = edge;
+    this.known[n] = Known.seen;
+    if (!content.holds(lo, edge)) return;
+    this.known[n] = Known.seen | Known.holds | (content.full(lo, edge) ? Known.full : 0);
+    this.finest[n] = Math.max(-128, Math.min(127, content.level(lo, edge)));
+  }
+
   /** Free the least recently wanted slot of a group not wanted in `frame`; false if none. */
   private evict(group: 'dust' | 'light', frame: number): boolean {
     const map = group === 'dust' ? this.slots : this.light;
     let best = -1, bestAt = Infinity;
     for (const n of map.keys()) {
-      const at = this.touched.get(n) ?? -1;
+      const at = this.touched[n]!;
       if (at < frame && at < bestAt) { best = n; bestAt = at; }
     }
     if (best < 0) return false;
@@ -116,16 +145,19 @@ export class VtResidency {
       st.nodes++;
       const level = this.tree.level(n);
       st.maxLevel = Math.max(st.maxLevel, level);
-      const { lo, edge } = this.tree.box(n);
-      if (!content.holds(lo, edge)) {
+      this.reserve(n + 1);
+      if (!this.known[n]) this.learn(n, content);
+      const known = this.known[n]!;
+      if (!(known & Known.holds)) {
         this.tree.setWord(n, VtNodeWord.dust, packSlotWord(VT_NO_SLOT, { empty: true }));
         st.empty++;
         return;
       }
-      this.touched.set(n, frame);
-      if (!this.slots.has(n)) {
-        const flat = !content.full(lo, edge);
-        const s = this.allocate('dust', flat, frame);
+      this.touched[n] = frame;
+      let s = this.slots.get(n);
+      if (!s) {
+        const flat = !(known & Known.full);
+        s = this.allocate('dust', flat, frame) ?? undefined;
         if (!s) { st.overflow++; this.missed++; this.missing.dust.add(n); } else {
           this.slots.set(n, s);
           const word = packSlotWord(s.slot, { sub: s.sub, flat });
@@ -134,7 +166,6 @@ export class VtResidency {
           jobs.push({ node: n, slot: word, kind: 0, system });
         }
       }
-      const s = this.slots.get(n);
       if (s) { st.bricks++; if (s.flat) st.flat++; else st.full++; }
       if (level <= lightLevel && !this.light.has(n)) {
         const l = this.allocate('light', false, frame);
@@ -145,13 +176,19 @@ export class VtResidency {
           jobs.push({ node: n, slot: word, kind: 2, system });
         }
       }
-      if (level >= this.maxLevel || level >= content.level(lo, edge)) return;
+      if (level >= this.maxLevel || level >= this.finest[n]!) return;
       // The read level's voxel lies in [fp, 2 fp) and blends only toward its
       // parent (7.2), so children are read only where their voxel is at
       // least the finest footprint any eye can have over this box.
-      let fp = Infinity;
-      for (const e of eyes) if (inCone(e, lo, edge)) fp = Math.min(fp, e.pix * Math.sqrt(dist2Box(e.eye, lo, edge)));
-      if (!(vtVoxel(level + 1) >= fp)) return;
+      const voxel = vtVoxel(level + 1);
+      const at = 4 * n;
+      const lo: V3 = [this.box[at]!, this.box[at + 1]!, this.box[at + 2]!], edge = this.box[at + 3]!;
+      let read = false;
+      for (let i = 0; i < eyes.length && !read; i++) {
+        const e = eyes[i]!;
+        read = inCone(e, lo, edge) && voxel >= e.pix * Math.sqrt(dist2Box(e.eye, lo, edge));
+      }
+      if (!read) return;
       const c = this.tree.split(n);
       for (let o = 0; o < 8; o++) queue.push(c + o);
     };

@@ -444,10 +444,35 @@ function catalogueFilter(p: ProceduralGalaxyParams) {
   return (x: number, y: number, z: number, lum: number) => !ownedByCatalogue(x, y, z, lum, kpc);
 }
 
-// Two spectral classes per four-bit component.
+// Two spectral classes per component for the base catalogue and per
+// hierarchy level for the dynamic disc. No other flags vary within either.
 const pointMeta = Uint32Array.from({length: 32}, (_, i) =>
   packPopulationBits(i & 1, i >> 1, SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
     packSplatFlags({archetype: SplatArchetype.POINT_STAR})));
+const dynamicMeta = Uint32Array.from({length: 16}, (_, i) =>
+  packPopulationBits(i & 1, SplatComponent.DISC, SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
+    packSplatFlags({archetype: SplatArchetype.POINT_STAR, hierarchyLevel: i >> 1})));
+
+// Only for procedural point stars. The base prefix and the cell scratch
+// buffer both start zeroed and never write the dust, nebular or quaternion
+// xyz lanes. Measured stars with nonzero extra fields use writer.emit.
+function writePoint(writer: SplatBufferWriter, x: number, y: number, z: number,
+  lum: number, age: number, logZ: number, scale: number, meta: number, seed: number) {
+  const j = writer.count++ * RADIATIVE_SPLAT_3D_FLOATS;
+  writer.buf[j + Word.pos] = x;
+  writer.buf[j + Word.pos + 1] = y;
+  writer.buf[j + Word.pos + 2] = z;
+  writer.words[j + Word.meta] = meta;
+  writer.buf[j + Word.scale] = writer.buf[j + Word.scale + 1] = writer.buf[j + Word.scale + 2] = scale;
+  writer.buf[j + Word.quat + 3] = 1;
+  writer.buf[j + Word.log_amp] = lum <= 1e-9 ? -22 : invSoftplusF32(lum);
+  writer.words[j + Word.spec01] = packHalf2x16AsU32(age, logZ);
+  writer.words[j + Word.seed_id] = seed;
+}
+
+const maxFieldStars = 76;
+/** Cells the renderer keeps, least recently seen dropped first. */
+export const HELD_CELLS = 8192;
 
 // Reusable SoA scratch buffer for baseStars generation (zero 24,000-object heap churn!)
 let baseStarScratchCap = 0;
@@ -501,7 +526,10 @@ function ensureBaseStarScratch(n: number): Float32Array {
 
 export interface PrefetchedStarfieldCell {
   key53: number;
+  /** One buffer may hold a whole batch: this cell is `bytes` long from `offset`. */
   buffer: ArrayBuffer;
+  offset?: number;
+  bytes?: number;
   /** Indices into the same modelKey's frozen anchors. -1 marks no young-cluster owner. */
   sourceAnchors?: ArrayBuffer;
 }
@@ -816,22 +844,9 @@ export function generateBaseStars(
       const finalLum = w * scaleNorm;
       // The catalogue holds this star's light (scene/solar-neighbourhood.ts).
       if (keep && !keep(scratch[o]!, scratch[o + 1]!, scratch[o + 2]!, finalLum)) continue;
-      // Fresh zeroed storage supplies the null dust, nebular and
-      // quaternion xyz lanes. All point sources have the same PSF size.
-      // Catalogue filtering skips input indices. Pack retained stars
-      // contiguously before appending Hipparcos at writer.count.
-      const j = writer.count * RADIATIVE_SPLAT_3D_FLOATS;
       const component = scratch[o + 6]!;
-      writer.buf[j + Word.pos] = scratch[o]!;
-      writer.buf[j + Word.pos + 1] = scratch[o + 1]!;
-      writer.buf[j + Word.pos + 2] = scratch[o + 2]!;
-      writer.words[j + Word.meta] = pointMeta[2 * component + +(age < 7.5)]!;
-      writer.buf[j + Word.scale] = writer.buf[j + Word.scale + 1] = writer.buf[j + Word.scale + 2] = .0005;
-      writer.buf[j + Word.quat + 3] = 1;
-      writer.buf[j + Word.log_amp] = finalLum <= 1e-9 ? -22 : invSoftplusF32(finalLum);
-      writer.words[j + Word.spec01] = packHalf2x16AsU32(age, scratch[o + 5]!);
-      writer.words[j + Word.seed_id] = 200000 + i;
-      writer.count++;
+      writePoint(writer, scratch[o]!, scratch[o + 1]!, scratch[o + 2]!,
+        finalLum, age, scratch[o + 5]!, .0005, pointMeta[2 * component + +(age < 7.5)]!, 200000 + i);
     }
   }
   // Point sources have no opacity or nebular component. Carry A_V and
@@ -939,7 +954,7 @@ export class CameraStarfieldRefiner {
   private lastMemoWeightsRef: Float32Array | null = null;
   private lastMemoSourceAnchorsRef: Int32Array | undefined;
 
-  constructor(private readonly trackYoungAnchors = false, private readonly maxCachedCells = 4096,
+  constructor(private readonly trackYoungAnchors = false, private readonly maxCachedCells = HELD_CELLS,
     historyBytes = 24 << 20) {
     this.stars = new EditCache(historyBytes);
   }
@@ -971,15 +986,16 @@ export class CameraStarfieldRefiner {
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i]!;
       if (!this.cellCache.has(e.key53)) {
+        const bytes = e.bytes ?? e.buffer.byteLength;
         let sourceAnchors: Int32Array | undefined;
-        if (e.buffer.byteLength % RADIATIVE_SPLAT_3D_BYTES !== 0) throw new Error('Truncated worker splat block');
-        if (this.trackYoungAnchors && e.buffer.byteLength !== 0) {
-          const n = e.buffer.byteLength / (RADIATIVE_SPLAT_3D_FLOATS * Float32Array.BYTES_PER_ELEMENT);
+        if (bytes % RADIATIVE_SPLAT_3D_BYTES !== 0) throw new Error('Truncated worker splat block');
+        if (this.trackYoungAnchors && bytes !== 0) {
+          const n = bytes / (RADIATIVE_SPLAT_3D_FLOATS * Float32Array.BYTES_PER_ELEMENT);
           if (!Number.isInteger(n) || e.sourceAnchors?.byteLength !== n * Int32Array.BYTES_PER_ELEMENT) continue;
           sourceAnchors = new Int32Array(e.sourceAnchors);
           if (sourceAnchors.some(id => id !== -1 && this.ctx?.anchors[id]?.kind !== 1)) continue;
         }
-        this.insertCache(e.key53, new Float32Array(e.buffer), sourceAnchors);
+        this.insertCache(e.key53, bytes ? new Float32Array(e.buffer, e.offset ?? 0, bytes / 4) : EMPTY_CELL_F32, sourceAnchors);
         added++;
       }
     }
@@ -988,16 +1004,17 @@ export class CameraStarfieldRefiner {
 
   /**
    * Off-thread Web Worker helper: generate up to `maxNewCells` octree cells along `camera` + velocity lookahead
-   * that are not yet in `knownKeys`, returning raw transferable `ArrayBuffer`s.
+   * that are not yet in `known`, returning raw transferable `ArrayBuffer`s. `known` gains every cell met.
    */
   generatePrefetchCellsForPoses(
     poses: readonly CameraState[],
-    knownKeys: ReadonlySet<number>,
+    known: Set<number>,
     maxNewCells = 36,
+    shard = 0,
+    shards = 1,
   ): PrefetchedStarfieldCell[] {
     const out: PrefetchedStarfieldCell[] = [];
     if (!this.ctx || poses.length === 0) return out;
-    const seen = new Set<number>(knownKeys);
 
     for (let pIdx = 0; pIdx < poses.length && out.length < maxNewCells; pIdx++) {
       const camera = poses[pIdx]!;
@@ -1007,7 +1024,7 @@ export class CameraStarfieldRefiner {
       const r22 = rCam[8] ?? 1;
 
       const focalPx = cameraFocalPx(camera);
-      const [eyeX,eyeY,eyeZ] = cameraFrame(camera).eye;
+      const { eye: [eyeX, eyeY, eyeZ], origin: [origX, origY, origZ], shift } = cameraFrame(camera);
       const nearClip = Math.max(camera.nearClip ?? .012,1.5e-4);
       const fwdX = -r20;
       const fwdY = -r21;
@@ -1060,9 +1077,22 @@ export class CameraStarfieldRefiner {
             const by = Math.max(iy * cs - lFy, 0.0, lFy - (iy + 1) * cs);
             const bz = Math.max(iz * cs - lFz, 0.0, lFz - (iz + 1) * cs);
             if (bx * bx + by * by + bz * bz >= (cellReach(lt.level) * cs) ** 2) continue;
+            if (((ix + iy + iz) % shards + shards) % shards !== shard) continue;
+            // The frame's own viewport test, a little wider for a bent path.
+            const vx = (ix + .5) * cs - origX, vy = (iy + .5) * cs - origY, vz = (iz + .5) * cs - origZ;
+            const radius = (lt.level >= binaryLevel ? .897 : .867) * cs;
+            const depth = shift - r20 * vx - r21 * vy - r22 * vz;
+            if (depth + radius <= nearClip) continue;
+            if (depth > radius + nearClip) {
+              const pad = 1.5 * radius * focalPx / Math.max(depth - radius, nearClip) + 40, k = focalPx / depth;
+              if (Math.abs(rCam[0]! * vx + rCam[1]! * vy + rCam[2]! * vz) * k > camera.width / 2 + pad ||
+                Math.abs(rCam[3]! * vx + rCam[4]! * vy + rCam[5]! * vz) * k > camera.height / 2 + pad) continue;
+            }
             const key53 = encodeCellKey53(lt.level, ix, iy, iz);
-            if (seen.has(key53)) continue;
-            seen.add(key53);
+            // Move a cell still in view to the young end.
+            const held = known.delete(key53);
+            known.add(key53);
+            if (held) continue;
             const { block, sourceAnchors } = this.getOrGenerateOctreeCell(lt.level, ix, iy, iz, cs);
             const copy = new Float32Array(new ArrayBuffer(block.byteLength));
             copySplatRecords(copy, 0, block, block.length / RADIATIVE_SPLAT_3D_FLOATS);
@@ -1071,15 +1101,6 @@ export class CameraStarfieldRefiner {
           }
         }
       }
-    }
-    return out;
-  }
-
-  getCachedKeyList(maxKeys = 3000): number[] {
-    const out: number[] = [];
-    for (const k of this.cellCache.keys()) {
-      out.push(k);
-      if (out.length >= maxKeys) break;
     }
     return out;
   }
@@ -1111,15 +1132,8 @@ export class CameraStarfieldRefiner {
     return list;
   }
 
-  private queryNearbyAnchors(
-    cx: number,
-    cy: number,
-    cz: number,
-    halfDiag: number,
-    out: ClusterNebulaAnchor[],
-  ): number {
-    out.length = 0;
-    if (!this.ctx?.anchors.length) return 0;
+  private hasNearbyAnchor(cx: number, cy: number, cz: number, halfDiag: number): boolean {
+    if (!this.ctx?.anchors.length) return false;
     const inv = this.anchorGridInv;
     const list = this.anchorBucket(Math.floor(cx * inv), Math.floor(cy * inv), Math.floor(cz * inv));
     for (let i = 0; i < list.length; i++) {
@@ -1128,11 +1142,9 @@ export class CameraStarfieldRefiner {
       const dx = a.x - cx;
       const dy = a.y - cy;
       const dz = a.z - cz;
-      if (dx * dx + dy * dy + dz * dz <= maxD * maxD) {
-        out.push(a);
-      }
+      if (dx * dx + dy * dy + dz * dz <= maxD * maxD) return true;
     }
-    return out.length;
+    return false;
   }
 
   /** Build persistent Level-0 galaxy-wide resolved star granulation once per model change. */
@@ -1206,7 +1218,9 @@ export class CameraStarfieldRefiner {
     return { baseStars: this.baseStarsBuf, baseCount: this.baseStarCount };
   }
 
-  private readonly nearbyAnchorScratch: ClusterNebulaAnchor[] = [];
+  // One primary and at most one companion per rank. Cache a private
+  // slice of the populated prefix and recycle the fixed-size staging area.
+  private readonly cellWriter = new SplatBufferWriter(maxFieldStars * 2);
 
   private getOrGenerateOctreeCell(
     level: number,
@@ -1240,11 +1254,10 @@ export class CameraStarfieldRefiner {
     const zProbe = Math.min(Math.max(zMidplane, minZ), maxZ);
     const peakDens = evalLocalGalaxyDensity3D(ctx, cx, cy, zProbe, this.mergerVol);
 
-    const nearby = this.nearbyAnchorScratch;
-    const nAnchors =
-      level >= 3 ? this.queryNearbyAnchors(cx, cy, cz, 0.87 * cellSize, nearby) : 0;
-
-    if (peakDens.totalDens < 0.012 && nAnchors === 0) {
+    // Anchors only affect admission in low-density cells. ClusterFrame
+    // resolves their King ranks separately, with no duplicate emitters.
+    if (peakDens.totalDens < 0.012 &&
+        (level < 3 || !this.hasNearbyAnchor(cx, cy, cz, 0.87 * cellSize))) {
       this.insertCache(key53, EMPTY_CELL_F32);
       return { block: EMPTY_CELL_F32, hit: false };
     }
@@ -1266,29 +1279,23 @@ export class CameraStarfieldRefiner {
     // density at the solar circle. Sample the local faint population
     // more deeply as the clipmap reaches individual stellar scales.
     const sampling = ctx.gas ? 1 + 12 * smoothstep01(1, 4, level) : 1;
-    const fieldTargetStars = Math.min(76, Math.max(0, Math.round(effectiveDens * 68 * sampling * subParsecVolTaper)));
-    // ClusterFrame resolves the same King ranks at every zoom. Anchors
-    // remain spatial hints for nebulae, never an extra source of light.
-    const targetStars = fieldTargetStars;
-
-    // A primary and an optional binary. Dust, H II and reflection
-    // belong to the world volume independently of camera refinement.
-    const totalCap = targetStars * 2;
-    if (totalCap <= 0) {
+    const fieldTargetStars = Math.min(maxFieldStars, Math.max(0, Math.round(effectiveDens * 68 * sampling * subParsecVolTaper)));
+    if (fieldTargetStars <= 0) {
       this.insertCache(key53, EMPTY_CELL_F32);
       return { block: EMPTY_CELL_F32, hit: false };
     }
 
-    const writer = new SplatBufferWriter(totalCap);
-    writer.keepStar = catalogueFilter(p);
-    const sourceAnchors = this.trackYoungAnchors ? new Int32Array(totalCap).fill(-1) : undefined;
+    const writer = this.cellWriter;
+    writer.count = 0;
+    const keep = catalogueFilter(p);
     const levelLumScale = (p.intrinsicLum1e6LsunR / 18000) * 0.072 * Math.pow(3.03, -level);
-    const dispLvl = Math.min(level, 7);
+    const metaOffset = 2 * Math.min(level, 7);
+    const localLF = p.localIsm && p.enablePopulationStars !== false && levelLumScale < faintCeiling;
 
-    // 1B. Field & Elmegreen Fractal Sub-Hub Stars + Deep-Zoom Visual Binaries!
-    // Precompute 3 deterministic cell sub-clump hubs for fractal young star groupings (eliminates Poisson salt-and-pepper!)
+    // Only star-forming cells use the three deterministic cluster hubs.
+    const hubCount = level >= 3 && peakDens.sfFrac > 0.18 ? 3 : 0;
     const hubs: [number, number, number][] = [];
-    for (let h = 0; h < 3; h++) {
+    for (let h = 0; h < hubCount; h++) {
       const [hx, hy, hz] = pcg4d(seed ^ cellHash, STREAM_OCTREE_BASE + 85, h, 0);
       hubs.push([
         minX + (0.15 + 0.70 * u32ToF01(hx)) * cellSize,
@@ -1311,8 +1318,8 @@ export class CameraStarfieldRefiner {
       let z = minZ + u32ToF01(h2) * cellSize;
 
       // Fractal EFF hub clustering in star-forming spiral arm cells (level >= 3)
-      if (level >= 3 && peakDens.sfFrac > 0.18 && uPop < 0.58 * peakDens.sfFrac) {
-        const hub = hubs[trial % 3]!;
+      if (hubCount && uPop < 0.58 * peakDens.sfFrac) {
+        const hub = hubs[trial % hubCount]!;
         const rEffHub = cellSize * 0.09 * Math.sqrt(Math.max(Math.pow(Math.max(u32ToF01(h0), 0.08), -1.6) - 1.0, 0.01));
         const thH = 2.0 * Math.PI * u32ToF01(h1);
         const czH = 2.0 * u32ToF01(h2) - 1.0;
@@ -1350,41 +1357,26 @@ export class CameraStarfieldRefiner {
       } else if (uPop > 0.68) {
         age = 9.55 + 0.52 * (uPop - 0.68);
       }
-      // The same dwarf branch extends below the streamed giants.
-      const supergiantTail =
-        uLum > 0.964 ? 26.0 * Math.pow((uLum - 0.964) / 0.036, 2.35) : 0.0;
-      const giantBranch = 3.2 * Math.pow(uLum, 6.2);
-      const physCeil = maxPhysicalStarLum1e6LsunR(age) * 3.4;
-      const rawLum = levelLumScale * mainSequenceWeight(uLum) * (0.085 + 1.15 * Math.pow(uLum, 2.15) + giantBranch + supergiantTail);
-      const rEdd = rawLum / Math.max(physCeil, 1e-12);
-      const lum = p.localIsm && p.enablePopulationStars !== false && levelLumScale < faintCeiling
-        ? sampleLocalStar(uLum, levelLumScale)
-        : physCeil * (rEdd / (1.0 + rEdd));
+      let lum: number;
+      if (localLF) {
+        lum = sampleLocalStar(uLum, levelLumScale);
+      } else {
+        const supergiantTail =
+          uLum > 0.964 ? 26.0 * Math.pow((uLum - 0.964) / 0.036, 2.35) : 0.0;
+        const giantBranch = 3.2 * Math.pow(uLum, 6.2);
+        const physCeil = maxPhysicalStarLum1e6LsunR(age) * 3.4;
+        const rawLum = levelLumScale * mainSequenceWeight(uLum) * (0.085 + 1.15 * Math.pow(uLum, 2.15) + giantBranch + supergiantTail);
+        const rEdd = rawLum / Math.max(physCeil, 1e-12);
+        lum = physCeil * (rEdd / (1.0 + rEdd));
+      }
 
-      writer.emit({
-        x,
-        y,
-        z,
-        sx: 0.00015,
-        sy: 0.00015,
-        sz: 0.00015,
-        qx: 0,
-        qy: 0,
-        qz: 0,
-        qw: 1,
-        lum1e6Lsun: Math.max(lum, 1e-10),
-        u0: age,
-        u1: logZ,
-        tauV0: 0,
-        microDetail: 0,
-        dustOrNeb: 0,
-        clsId: age < 7.6 ? 1 : 0,
-        component: SplatComponent.DISC,
-        archetype: SplatArchetype.POINT_STAR,
-        provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-        hierarchyLevel: dispLvl,
-        seedId: (cellHash + trial) >>> 0,
-      });
+      const primary = Math.max(lum, 1e-10);
+      if (!keep || keep(x, y, z, primary)) {
+        writePoint(writer, x, y, z, primary, age, logZ, .00015,
+          dynamicMeta[metaOffset + +(age < 7.6)]!, cellHash + trial);
+      }
+      // Count the rank even if the catalogue owned this primary. Its
+      // companion has its own independent catalogue test.
       starsEmitted++;
 
       // Field / OB visual binary companion at parsec zoom (level >= 8)
@@ -1393,35 +1385,19 @@ export class CameraStarfieldRefiner {
         const angB = 2.0 * Math.PI * u32ToF01(h1 ^ h4);
         const qB = 0.28 + 0.62 * u32ToF01(h2 ^ h5);
         const ageB = Math.min(10.05, age + 0.45 * (1.0 - qB));
-        writer.emit({
-          x: x + sepB * Math.cos(angB),
-          y: y + sepB * Math.sin(angB),
-          z: z + sepB * 0.3 * (uPop - 0.5),
-          sx: 0.00015,
-          sy: 0.00015,
-          sz: 0.00015,
-          qx: 0,
-          qy: 0,
-          qz: 0,
-          qw: 1,
-          lum1e6Lsun: Math.max(lum * Math.pow(qB, 2.2), 1e-10),
-          u0: ageB,
-          u1: logZ,
-          tauV0: 0,
-          microDetail: 0,
-          dustOrNeb: 0,
-          clsId: ageB < 7.6 ? 1 : 0,
-          component: SplatComponent.DISC,
-          archetype: SplatArchetype.POINT_STAR,
-          provenance: SplatProvenance.PROCEDURAL_SUB_PSF_LOD,
-          hierarchyLevel: dispLvl,
-          seedId: (cellHash + 1500 + trial) >>> 0,
-        });
+        const bx = x + sepB * Math.cos(angB);
+        const by = y + sepB * Math.sin(angB);
+        const bz = z + sepB * 0.3 * (uPop - 0.5);
+        const companion = Math.max(lum * Math.pow(qB, 2.2), 1e-10);
+        if (!keep || keep(bx, by, bz, companion)) {
+          writePoint(writer, bx, by, bz, companion, ageB, logZ, .00015,
+            dynamicMeta[metaOffset + +(ageB < 7.6)]!, cellHash + 1500 + trial);
+        }
       }
     }
 
     const block = writer.buf.slice(0, writer.count * RADIATIVE_SPLAT_3D_FLOATS);
-    const owners = sourceAnchors?.slice(0, writer.count);
+    const owners = this.trackYoungAnchors ? new Int32Array(writer.count).fill(-1) : undefined;
     this.insertCache(key53, block, owners);
     return { block, sourceAnchors: owners, hit: false };
   }
@@ -1691,7 +1667,8 @@ export class CameraStarfieldRefiner {
             if (!sourceAnchors) throw new Error('Missing young-anchor ownership for cached block');
             owners.set(sourceAnchors, written);
           }
-          copySplatRecords(records, written, block, nPrims);
+          // Same typed-array element type copies all raw words, including NaN seed bits.
+          records.set(block, written * stride);
 
           // Both lobes vanish before the edge of the five-cell stencil.
           // Scene coordinates are bounded. Avoid scaled hypot in the inner loop.

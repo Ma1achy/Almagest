@@ -35,18 +35,70 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   textureStore(dst, g.xy, 0.25 * v);
 }`;
 
+// Azimuthal radial bounds over every mip of the f16 gas maps (32 KB / layer):
+//   rows[2*i + 0] = (max(H2+clumped), max(cold), max(warm), max(lifted))
+//   rows[2*i + 1] = (min(z0), max(z0), max(young), min(any phase))
+const BOUNDS_WGSL = /* wgsl */`
+@group(0) @binding(0) var maps: texture_2d_array<f32>;
+@group(0) @binding(1) var<storage, read_write> rows: array<vec4f>;
+var<workgroup> max_a: array<vec4f, 64>;
+var<workgroup> aux_b: array<vec4f, 64>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) lane: u32) {
+  let width = textureDimensions(maps).x;
+  let last = 2u * width - 1u;
+  let mip = firstLeadingBit(width) - firstLeadingBit(last - g.x);
+  let n = width >> mip;
+  let x = g.x - (2u * width - 2u * n);
+  let row = 1024u - (1024u >> mip) + x;
+  var ma = vec4f(-1e30);
+  var zmin = 1e30;
+  var zmax = -1e30;
+  var ymax = -1e30;
+  var pmin = 1e30;
+  for (var y = lane; y < n; y += 64u) {
+    let ij = vec2u(x, y);
+    let a = textureLoad(maps, ij, 2u * g.y, mip);
+    let b = textureLoad(maps, ij, 2u * g.y + 1u, mip);
+    ma = max(ma, vec4f(a.x + b.w, a.y, a.z, a.w));
+    zmin = min(zmin, b.x);
+    zmax = max(zmax, b.x);
+    ymax = max(ymax, b.z);
+    pmin = min(pmin, min(min(a.x, a.y), min(min(a.z, a.w), b.w)));
+  }
+  max_a[lane] = ma;
+  aux_b[lane] = vec4f(zmin, zmax, ymax, pmin);
+  for (var step = 32u; step > 0u; step >>= 1u) {
+    workgroupBarrier();
+    if (lane < step) {
+      max_a[lane] = max(max_a[lane], max_a[lane + step]);
+      let o = aux_b[lane + step];
+      aux_b[lane] = vec4f(min(aux_b[lane].x, o.x), max(aux_b[lane].y, o.y),
+                          max(aux_b[lane].z, o.z), min(aux_b[lane].w, o.w));
+    }
+  }
+  if (lane == 0u) {
+    let base = 2u * (1024u * g.y + row);
+    rows[base] = max_a[0];
+    rows[base + 1u] = aux_b[0];
+  }
+}`;
+
 export interface VtGasComponent { gas: AnalyticDiscGas; ctx: GalaxyStructureContext }
 
 export class VtGasMaps {
   /** Array layer 2k: face-on columns of layer k; 2k + 1: its aux (vt_gas_direct, vt-fill). */
   maps: GPUTexture;
   params: GPUBuffer;
+  bounds?: GPUBuffer;
   /** Per layer: the CPU params (fill tables copy the primary's rows into the system table). */
   /** Per layer: params, named clouds, radial grid, and the mid-plane's z range per radial row (min, max; local units). */
   layers: { params: Float32Array; clouds: Float32Array; rMin: number; lnSpan: number; midplane: Float32Array }[] = [];
   private constructor(maps: GPUTexture, params: GPUBuffer) { this.maps = maps; this.params = params; }
 
-  static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R): Promise<VtGasMaps> {
+  static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R, spanBounds = true): Promise<VtGasMaps> {
+    if (spanBounds && (n < 1 || n > 512 || (n & (n - 1)) !== 0)) throw Error('vt: span bounds need a power-of-two gas map up to 512');
     const levels = Math.log2(n) + 1;
     const layers = Math.max(1, comps.length);
     // rgba16float: one hardware trilinear sample per map in the sampler (ruling 1).
@@ -87,6 +139,21 @@ export class VtGasMaps {
       device.queue.submit([enc.finish()]);
       g.destroy();
     }
+    if (spanBounds) {
+      out.bounds = device.createBuffer({ label: 'vt gas bounds', size: layers * 1024 * 32, usage: GPUBufferUsage.STORAGE });
+      const pipe = await device.createComputePipelineAsync({ layout: 'auto',
+        compute: { module: device.createShaderModule({ code: BOUNDS_WGSL, label: 'vt gas bounds' }), entryPoint: 'main' } });
+      const enc = device.createCommandEncoder();
+      const pass = enc.beginComputePass({ label: 'vt gas bounds' });
+      pass.setPipeline(pipe);
+      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: maps.createView({ dimension: '2d-array' }) },
+        { binding: 1, resource: { buffer: out.bounds } },
+      ] }));
+      pass.dispatchWorkgroups(2 * n - 1, layers);
+      pass.end();
+      device.queue.submit([enc.finish()]);
+    }
     return out;
   }
 
@@ -96,7 +163,7 @@ export class VtGasMaps {
     return vtMidplaneRange(g.midplane, g.rMin, g.lnSpan, r0, r1);
   }
 
-  destroy() { this.maps.destroy(); this.params.destroy(); }
+  destroy() { this.maps.destroy(); this.params.destroy(); this.bounds?.destroy(); }
 }
 
 /** The maps' aux.x (young mid-plane: warp and corrugation) bounded per radial row over azimuth (min, max; local units). */

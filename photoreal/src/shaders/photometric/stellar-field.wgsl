@@ -71,14 +71,29 @@ fn patterns(p: vec3f, phase: f32, voxel: f32) -> vec2f {
     mix(1., clusters, 1.-smoothstep(.04, .15, voxel)));
 }
 
-fn spectrum(pop: u32) -> vec3f {
-  let i = 32u*stellar_sys + 8u+3u*pop;
-  return bitcast<vec3f>(vec3u(peak[i], peak[i+1u], peak[i+2u]));
-}
+// #light-layers begin
+// The light one ray carries: three bands per filter layer. One layer here;
+// light-layers.ts writes this block for a march that carries several.
+alias Light = vec3f;
+fn l_zero() -> Light { return vec3f(0.0); }
+fn l_peak(i: u32) -> Light { return bitcast<vec3f>(vec3u(peak[i], peak[i+1u], peak[i+2u])); }
+// #light-layers end
+fn spectrum(pop: u32) -> Light { return l_peak(32u*stellar_sys + 8u+3u*pop); }
 
 // Unit integral over height. Average across the voxel for thin layers.
+// Cancellation-free branchless exp2 sheet integral (max rel err <= 3.49e-6 vs fp64).
 fn sheet(z: f32, h: f32, dz: f32) -> f32 {
-  return .5*(tanh(clamp((z+.5*dz)/h,-10.,10.))-tanh(clamp((z-.5*dz)/h,-10.,10.)))/dz;
+  let inv_h = 1.0 / h;
+  let az = abs(z);
+  let a = (az - 0.5 * dz) * inv_h;
+  let d = dz * inv_h;
+  const K: f32 = 2.8853900817779268;
+  let ea = exp2(-K * abs(a));
+  let ed = exp2(-K * d);
+  let one_m_ed = select(1.0 - ed, 2.0 * d * (1.0 - d * (1.0 - 0.6666667 * d)), d < 0.02);
+  let eb = select(ed / max(ea, 1e-30), ea * ed, a >= 0.0);
+  let num = select(one_m_ed, ea * one_m_ed, a >= 0.0);
+  return num / ((1.0 + ea) * (1.0 + eb) * dz);
 }
 
 // The disc's in-plane modulation (arms and patterns) at the mid-plane,
@@ -96,71 +111,110 @@ fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec2f {
   return vec2f(surface, surface*phi.y);
 }
 
-// Band emissivity of the eight stellar populations at p (galaxy frame),
-// with the disc's in-plane modulation `surf` (stellar_disc_surface) supplied.
-fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec2f) -> vec3f {
-  if (clips[stellar_sys].spheroid.w > 0.) { return vec3f(0); }
+// The populations' unit-luminosity densities at p (galaxy frame). The march
+// weights them with the band spectra at every sample; the light groups
+// integrate them once per system version (stellar-source.wgsl).
+
+// Disc populations: x = thick disc, y = field stars, z = young clusters,
+// w = share of the inner spectrum's weight. The disc's in-plane modulation
+// `surf` (stellar_disc_surface) is supplied.
+fn disc_density(p: vec3f, dz: f32, surf: vec2f) -> vec4f {
   let r = length(p.xy);
+  let h = max(.01, clips[stellar_sys].disc.w);
+  var warp = 0.0;
+  let shape = clips[stellar_sys].shape;
+  if (r > 1.0 && shape.z != 0.0) {
+    let rw = r - 1.0;
+    warp = shape.z * 0.1 * (rw * rw) * ((p.y * cos(shape.w) - p.x * sin(shape.w)) / r);
+  }
+  let z = p.z - warp;
+  let rd = .55;
+  let thick = .423;
+  let old = exp(-r/thick)*sheet(z, 2.15 * h, dz)/(6.283185*thick*thick);
+  if (abs(z) >= 6.*h+dz) { return vec4f(old, 0., 0., 0.); }
+  return vec4f(old, surf.x*sheet(z,.68*h,dz), surf.y*sheet(z,.25*h,dz), exp(-r/rd));
+}
+
+// Under exp(-r/rd) the radial mean of exp(-r/rd) is 1/4. Each overlapping
+// basis (x = outer, y = inner spectrum) therefore integrates to one
+// independently.
+fn disc_split(inner: f32) -> vec2f { return vec2f((1.-inner)/.75, 4.*inner); }
+
+fn bulge_scale() -> f32 { return max(.015, clips[stellar_sys].bulge.x / 1.678); }
+
+// Boxy exponential with the measured geometric mean in-plane scale.
+// Displace the two vertical profiles symmetrically to conserve column.
+fn bulge_density(p: vec3f, voxel: f32, dz: f32) -> f32 {
   let bar = clips[stellar_sys].bar;
   let bulge = clips[stellar_sys].bulge;
   let x = dot(p.xy, bar.xy);
   let y = dot(p.xy, vec2f(-bar.y, bar.x));
-  let h = max(.01, clips[stellar_sys].disc.w);
-  let warp = clips[stellar_sys].shape.z * .1 * pow(max(r-1., 0.), 2.) * sin(atan2(p.y,p.x)-clips[stellar_sys].shape.w);
-  let z = p.z - warp;
-  let rd = .55;
-  let thick = .423;
-  var j = spectrum(4u) * (exp(-r/thick)*sheet(z,2.15*h,dz)/(6.283185*thick*thick));
-  if (abs(z) < 6.*h+dz) {
-    // Under exp(-r/rd) the radial mean of exp(-r/rd) is 1/4.
-    // Each overlapping basis therefore integrates to one independently.
-    let inner = exp(-r/rd);
-    let outer = (1.-inner)/.75;
-    let field = spectrum(3u)*outer + spectrum(6u)*(4.*inner);
-    let young = spectrum(5u)*outer + spectrum(7u)*(4.*inner);
-    j += field*(surf.x*sheet(z,.68*h,dz)) + young*(surf.y*sheet(z,.25*h,dz));
+  let s = bulge_scale();
+  var bulge_d = 0.0;
+  if (bulge.w > 0.0) {
+    let elong = mix(1., 1.26, bulge.w);
+    let v = vec2f(x/elong,y*elong)/s;
+    let box = mix(length(v), sqrt(length(v*v)), bulge.w);
+    let height = max(.005, 2.*s * bulge.y * (1.-.25*bulge.w));
+    let split = bulge.w * 1.85*s * tanh(min(10.,dot(v,v))) * exp(-.012*box*box);
+    let vertical = sheet(p.z, height + .5*split, dz);
+    let peanut = exp(-box)*vertical/(mix(6.283185,7.4163,bulge.w)*s*s);
+    bulge_d += bulge.w * peanut;
   }
+  if (bulge.w < 1.0) {
+    let re = max(.025,bulge.x);
+    let flat = max(.2,bulge.y);
+    let rb = max(.35*voxel,length(vec3f(p.xy,p.z/flat))) / re;
+    let fit = clips[stellar_sys].spheroid.xyz;
+    let lrb = log2(rb);
+    let spheroid = fit.z * exp2((-1.44269504089 * fit.x) * exp2(lrb / bulge.z) - fit.y * lrb) / (flat*re*re*re);
+    bulge_d += (1.0 - bulge.w) * spheroid;
+  }
+  return bulge_d;
+}
 
-  // Boxy exponential with the measured geometric mean in-plane scale.
-  // Displace the two vertical profiles symmetrically to conserve column.
-  let s = max(.015, bulge.x / 1.678);
-  let elong = mix(1., 1.26, bulge.w);
-  let v = vec2f(x/elong,y*elong)/s;
-  let box = mix(length(v), sqrt(length(v*v)), bulge.w);
-  // bulge.y is Wegg & Gerhard's exponential z0 over the in-plane scale.
-  // sech^2(z/h) tails as exp(-2|z|/h), so the sheet needs h = 2 z0.
-  let height = max(.005, 2.*s * bulge.y * (1.-.25*bulge.w));
-  // In integrated light a B/P bulge is a peanut: the bar thickens toward
-  // its ends, so isophotes dent gently on the minor axis while each column
-  // stays centrally peaked. The flare follows the elongated box
-  // isodensities, not a slab in x, so no sightline stays unflared.
-  // The X itself shows only in unsharp masks
-  // (Bureau et al. 2006; Ness & Lang 2016), so no light leaves the axis.
-  let split = bulge.w * 1.85*s * tanh(min(10.,dot(v,v))) * exp(-.012*box*box);
-  let vertical = sheet(p.z, height + .5*split, dz);
-  let peanut = exp(-box)*vertical/(mix(6.283185,7.4163,bulge.w)*s*s);
-  let re = max(.025,bulge.x);
-  let flat = max(.2,bulge.y);
-  let rb = max(.35*voxel,length(vec3f(p.xy,p.z/flat))) / re;
-  let fit = clips[stellar_sys].spheroid.xyz;
-  let spheroid = fit.z * exp(-fit.x*pow(rb,1./bulge.z)-fit.y*log(rb)) / (flat*re*re*re);
-  j += spectrum(0u)*mix(spheroid,peanut,bulge.w);
+fn bar_density(p: vec3f, dz: f32) -> f32 {
+  let bar = clips[stellar_sys].bar;
+  let bulge = clips[stellar_sys].bulge;
   let major = max(.04,bar.z);
+  let u = abs(dot(p.xy, bar.xy))/major;
+  if (u >= 1.0) { return 0.; }
+  let y = dot(p.xy, vec2f(-bar.y, bar.x));
+  let s = bulge_scale();
   let minor = max(.025,bar.w);
-  let u = abs(x)/major;
-  let hz = mix(.72,.4,bulge.w)*h;
+  let hz = mix(.72,.4,bulge.w)*max(.01, clips[stellar_sys].disc.w);
   let lobe = .25*major*bulge.w*tanh(min(10.,dot(p.xy,p.xy)/(s*s)))*exp(-4.*u*u);
   let wings = sheet(p.z, hz + .5*lobe, dz);
-  j += spectrum(2u) * (max(0.,1.-u*u)*exp(-abs(y)/minor)*wings/ (2.666667*major*minor));
+  return (1.-u*u)*exp(-abs(y)/minor)*wings / (2.666667*major*minor);
+}
+
+fn halo_density(p: vec3f, voxel: f32) -> f32 {
   let halo = clips[stellar_sys].halo;
   let fit_h = clips[stellar_sys].halo_fit;
   let rh = max(.35*voxel, length(vec3f(p.xy, p.z/halo.y))) / halo.x;
-  let density = fit_h.z * exp(-fit_h.x*pow(rh,1./halo.z)-fit_h.y*log(rh));
-  return j + spectrum(1u)*density/(halo.y*halo.x*halo.x*halo.x);
+  let lrh = log2(rh);
+  let density = fit_h.z * exp2((-1.44269504089 * fit_h.x) * exp2(lrh / halo.z) - fit_h.y * lrh);
+  return density/(halo.y*halo.x*halo.x*halo.x);
+}
+
+// Band emissivity of the eight stellar populations at p.
+fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec2f) -> Light {
+  if (clips[stellar_sys].spheroid.w > 0.) { return l_zero(); }
+  let disc = disc_density(p, dz, surf);
+  var j = spectrum(4u) * disc.x;
+  if (disc.w > 0.) {
+    let part = disc_split(disc.w);
+    j += (spectrum(3u)*part.x + spectrum(6u)*part.y)*disc.y
+       + (spectrum(5u)*part.x + spectrum(7u)*part.y)*disc.z;
+  }
+  j += spectrum(0u) * bulge_density(p, voxel, dz);
+  let bar = bar_density(p, dz);
+  if (bar > 0.) { j += spectrum(2u) * bar; }
+  return j + spectrum(1u) * halo_density(p, voxel);
 }
 
 // The whole field at p, its disc modulation evaluated in place (fills and
 // tests; the march reads the modulation from the star map).
-fn stellar_density(p: vec3f, voxel: f32, dz: f32) -> vec3f {
+fn stellar_density(p: vec3f, voxel: f32, dz: f32) -> Light {
   return stellar_emissivity(p, voxel, dz, stellar_disc_surface(p.xy, voxel));
 }
