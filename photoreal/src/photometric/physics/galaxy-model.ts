@@ -5,6 +5,9 @@ import { GalaxyPotential, type GalaxyInput } from './potential';
 import { abundanceMatch, spiralHaloMass } from './halo';
 import { SCENE_RD } from './units';
 
+/** Gyr since the Milky Way's bar formed, 8 +- 1 (Sanders+2024 arXiv:2311.00035); taken for bars with no measured age. */
+export const BAR_AGE = 8;
+
 // g2=0 retains the legacy comparison path.
 // The HUD uses physical unit metadata in either mode.
 // D1 catalogue remains independently reproducible in the G0 regression suite.
@@ -94,6 +97,9 @@ export function stellarBudget(p: ProceduralGalaxyParams) {
   return { stellarMass, bulgeFraction, bulgeLight, recentLight, activity, discML: 1 / discLight };
 }
 
+/** Bar strength 0 to 1, as the scene's wBar. */
+const barWeight = (bar: number) => { const x = Math.min(1, Math.max(0, bar / .65)); return x * x * (3 - 2 * x); };
+
 export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD): GalaxyInput {
   const { stellarMass, bulgeFraction, activity } = stellarBudget(p);
   const seed = p.seed >>> 0;
@@ -131,6 +137,7 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
     gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (p.gasFraction == null
       ? (1 - bulgeFraction) * .25 * activity : p.gasFraction / Math.max(.05, 1 - p.gasFraction)),
     barLengthRd: Math.max(0.25, p.barLen) / SCENE_RD,
+    barSweep: { strength: barWeight(p.bar), ageGyr: p.barAgeGyr ?? BAR_AGE },
     // Q_T(a) = 2 amplitude / Vc². Dilution by a hot central component.
     // At log M* = 10.65–10.8, the audit peak-force estimator gives
     // median Qb ≈ .16 (S⁴G). This is a quadrupole proxy for the bar.
