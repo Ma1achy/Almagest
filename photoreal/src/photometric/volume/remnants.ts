@@ -97,6 +97,8 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
   /** Pulsar speed, km/s: two Maxwellians, 42 % slow (128) and the rest fast (298). */
   const kick = (key: number) => { const s = random(seed, key, 90) < 0.42 ? 128 : 298; return s * Math.hypot(normal(seed, key, 91), normal(seed, key, 93), normal(seed, key, 95)); };
 
+  /** Whether a place lies in one of the old holes that fill much of a disc: the likelier the thinner its gas. */
+  const hollow = (key: number, at: V3) => random(seed, key, 20) >= 1 / (1 + (1 / OUTSIDE - 1) * (0.4 / around(at)) ** 1.2);
   const ageOf = (key: number) => Math.max(0.15, WINDOW * random(seed, key, 1));
   /** older: the group's remnants still standing when this one goes off. Returns its own radius now, pc. */
   const explode = (key: number, centre: V3, mass: number, older: readonly { at: V3; radius: number }[] = []): number => {
@@ -146,13 +148,15 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
     if (d.ageMyr >= CC_FROM && d.ageMyr < CC_UNTIL) {
       const rate = CC_PER_MSUN * d.birthMsun / ((CC_UNTIL - CC_FROM) * 1e3);   // per kyr
       out.ccRate += 100e-3 * rate;
+      // Stars leave their birthplace at some 4.5 km/s each way before they die.
+      const wide = Math.hypot(40, 4.6 * d.ageMyr), high = Math.min(90, Math.hypot(20, 2.3 * d.ageMyr));
       const group: { key: number; at: V3; age: number }[] = [], standing: { at: V3; radius: number }[] = [];
       for (let k = 0, m = count(rate * WINDOW, random(seed, slot, 0)); k < m; k++) {
         const key = 0x100000 + 97 * slot + k;
         // The rest go off inside the hole made by the cluster's earlier ones and light no shell until they reach its wall.
-        const at = d.positionHr.map((x, a) => x + (a < 2 ? 60 : 25) * pc * normal(seed, key, 22 + 2 * a)) as V3;
+        const at = d.positionHr.map((x, a) => x + (a < 2 ? wide : high) * pc * normal(seed, key, 22 + 2 * a)) as V3;
         // Thin gas is what those holes are made of, so the share outside them follows the density: OUTSIDE at 0.4 per cm^3 [A].
-        if (random(seed, key, 20) >= 1 / (1 + (1 / OUTSIDE - 1) * (0.4 / around(at)) ** 1.2)) { out.hidden++; continue; }
+        if (hollow(key, at)) { out.hidden++; continue; }
         group.push({ key, age: ageOf(key), at });
       }
       for (const g of group.sort((a, b) => b.age - a.age)) {
@@ -192,10 +196,12 @@ export function remnants(gas: AnalyticDiscGas, dust: DustFieldParams, donors: re
   // Type Ia follow the old disc: half thin, half 800 pc high; scale length from the galaxy's own frame.
   out.iaRate = IA_PER_CC * out.ccRate;
   const Rd = 2.9 / gas.kpcPerUnit;
-  for (let k = 0, m = count(out.iaRate * 10 * WINDOW / 1000, random(seed, 0, 3)); k < m; k++) {
+  for (let k = 0, m = count(out.iaRate * 10 * WINDOW, random(seed, 0, 3)); k < m; k++) {
     const key = 0x4000000 + k, u = Math.max(1e-6, random(seed, key, 30) * random(seed, key, 31)), r = -Rd * Math.log(u), t = 2 * Math.PI * random(seed, key, 32);
     const h = random(seed, key, 33) < 0.5 ? 300 : 800, z = random(seed, key, 34) - 0.5;
-    explode(key, [r * Math.cos(t), r * Math.sin(t), -h * pc * Math.sign(z) * Math.log(Math.max(1e-6, 1 - 2 * Math.abs(z)))], 0);
+    const at: V3 = [r * Math.cos(t), r * Math.sin(t), -h * pc * Math.sign(z) * Math.log(Math.max(1e-6, 1 - 2 * Math.abs(z)))];
+    if (hollow(key, at)) { out.hidden++; continue; }
+    explode(key, at, 0);
   }
   return out;
 }
