@@ -10,7 +10,7 @@
 //    disc, bulge, bar, halo) in closed form at the sample.
 
 @group(0) @binding(0) var<uniform> clips: array<DustClip,4>;
-@group(0) @binding(1) var<storage, read> peak: array<u32, 128>;
+@group(0) @binding(1) var<storage, read> peak: array<u32, 256>;
 // The young stars' light per unit area (volume/young-map.ts), SS_MAP a side, by system.
 @group(0) @binding(2) var<storage, read> young: array<vec2f>;
 @group(0) @binding(3) var out_map: texture_storage_2d_array<rgba16float, write>;

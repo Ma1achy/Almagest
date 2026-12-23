@@ -36,7 +36,7 @@ struct DustClip {
   halo: vec4f,     // half-light radius, flattening, index; w = the bulge's density at its edge
   halo_fit: vec4f, // b_n, inner slope, luminosity normalization, density at the edge
   // By the root of distance over the near stars' reach (shape.w = 1 / reach, 0: none
-  // drawn): share of the light still in the field, by population as in `surf`.
+  // drawn): yz = share of the knots' and skirt's light still in the field.
   near: array<vec4f, 16>,
 }
 

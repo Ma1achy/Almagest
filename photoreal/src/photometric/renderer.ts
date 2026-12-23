@@ -615,6 +615,8 @@ export class RenderResources {
   private readonly hierarchy: FourArySplatHierarchy;
   private clusters = new ClusterFrame(new Float32Array());
   private nearGroups = new NearGroups();
+  /** The bands of the display, then of each filter layer. */
+  private bandTables: Float32Array[] = [];
   // Session frames may keep the previous transfer plan while the worker
   // builds one for a new pixel scale. The session redraws on arrival.
   private deferOptics = false;
@@ -1501,6 +1503,7 @@ export class RenderResources {
       this.supplements = obs.filmDevice && obs.filmDevice !== 'telescope' ? [] : displaySupplements(obs);
       const physicalTable = stellarGpuTable(this.cachedLut.lut, resolved);
       const tables = [physicalTable, ...this.supplements.map((layer) => layer.lut)];
+      this.bandTables = tables;
       if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
       for (const table of tables) this.owner.sanitise(table);
       tables.forEach((table, i) =>
@@ -1592,6 +1595,8 @@ export class RenderResources {
     else this.nearGroups.pending = false;
     if (this.nearGroups.keep) this.dustVolume.near = this.nearGroups.keep;
     this.dustVolume.nearReach = points ? this.nearGroups.inverseReach : 0;
+    if (this.dustVolume.nearReach) this.dustVolume.nearDrawn = this.nearGroups.drawn(this.bandTables, this.cachedLut!.kExt, lutKey);
+    this.dustVolume.nearKey = this.nearGroups.key;
     if (fixture) {
       // Fixture coordinates are literal. Never inherit the active galaxy's
       // spiral, local ISM, or population reduction.

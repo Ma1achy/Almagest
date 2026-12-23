@@ -305,6 +305,10 @@ export class DustVolume {
   /** What the near stars leave to the field (subsystems/near-groups.ts), and 1 / their reach. */
   near: Float32Array = new Float32Array(4 * NEAR_ROWS);
   nearReach = 0;
+  /** What the near stars over 100 Myr take from the glow, for the display's table and each filter layer's; and what they were made for. */
+  nearDrawn: Float32Array[] = [];
+  nearKey = '';
+  private drawnBuf?: GPUBuffer;
   private spectraPipe?: GPUComputePipeline;
   enabled = false;
   // Deposit cache: the levels are rebuilt only when an input changes (the
@@ -389,7 +393,8 @@ export class DustVolume {
     shaders: DustVolumeShaders,
   ): void {
     this.device = device;
-    this.starPeak = device.createBuffer({ size: 512, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+    this.starPeak = device.createBuffer({ size: 4 * LAYER_SPECTRA_WORDS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+    this.drawnBuf = device.createBuffer({ label: 'light in near stars', size: 512 * MAX_LIGHT_LAYERS, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
     this.clipBuf = device.createBuffer({ size: 4*this.clipF32.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.sampler = device.createSampler({
       magFilter: 'linear', minFilter: 'linear',
@@ -869,6 +874,7 @@ export class DustVolume {
     u.set(this.pattern, 28);
     u.set(this.near, u.length - this.near.length);
     u[28 + 15] = this.nearReach;
+    this.nearDrawn.forEach((table, i) => queue.writeBuffer(this.drawnBuf!, 512 * i, table as Float32Array<ArrayBuffer>));
     this.enabled = u[25] === 1;
     const systems=this.pendingScene?.galaxies.filter(g=>g.ctx.gas).slice(0,4)??[];
     this.starCount=Math.max(1,systems.length);
@@ -892,7 +898,7 @@ export class DustVolume {
   }
 
   private marchKey(depKey: string): string {
-    return `${depKey}|${this.marchKeyIn}|${this.tileReady}|${this.halfW}x${this.halfH}|${this.vt?.version ?? ''}`;
+    return `${depKey}|${this.nearKey}|${this.marchKeyIn}|${this.tileReady}|${this.halfW}x${this.halfH}|${this.vt?.version ?? ''}`;
   }
 
   /** A layer's light: its spectra and light-group sources, then the tree's fills. Returns whether it deposited. */
@@ -900,6 +906,7 @@ export class DustVolume {
     depositTimestamps: GPUComputePassTimestampWrites | undefined): boolean {
     // Disabled: the march writes an empty volume without reading the levels.
     const deposited = this.enabled && deposit;
+    if (this.nearReach && this.nearDrawn.length) enc.copyBufferToBuffer(this.drawnBuf!, 512 * Math.min(layer + 1, this.nearDrawn.length - 1), this.starPeak!, 512, 512);
     if (deposited) {
       // The populations' band SEDs, then (once per pattern) the star map.
       const d = enc.beginComputePass({ timestampWrites: depositTimestamps });

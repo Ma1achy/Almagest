@@ -29,8 +29,18 @@ fn arms(xy: vec2f, depths: vec2f) -> vec2f {
 alias Light = vec3f;
 fn l_zero() -> Light { return vec3f(0.0); }
 fn l_peak(i: u32) -> Light { return bitcast<vec3f>(vec3u(peak[i], peak[i+1u], peak[i+2u])); }
+fn l_mul(a: Light, b: Light) -> Light { return a * b; }
 // #light-layers end
 fn spectrum(pop: u32) -> Light { return l_peak(32u*stellar_sys + 8u+3u*pop); }
+// Share of the light of the stars over 1 Gyr (0) and of .1-1 Gyr (1) that is drawn star by
+// star (subsystems/near-field.ts), by the row of dv_drawn; under 0: none is.
+var<private> dv_drawn: f32 = -1.;
+fn left_of(group: u32, light: Light) -> Light {
+  if (dv_drawn < 0.) { return light; }
+  let i = 128u + 8u*min(u32(dv_drawn), 14u) + 4u*group;
+  let f = dv_drawn - f32(min(u32(dv_drawn), 14u));
+  return light - l_mul(light, l_peak(i)*(1. - f) + l_peak(i + 8u)*f);
+}
 
 // Unit integral over height. Average across the voxel for thin layers.
 // Cancellation-free branchless exp2 sheet integral (max rel err <= 3.49e-6 vs fp64).
@@ -157,7 +167,7 @@ fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f, lay: vec4f) ->
   let disc = disc_density(p, dz, surf, lay);
   var j = spectrum(4u) * disc.thick;
   if (disc.old > 0.) {
-    j += spectrum(3u)*disc.old + spectrum(5u)*disc.young.x + spectrum(7u)*disc.young.y + spectrum(6u)*disc.young.z;
+    j += left_of(0u, spectrum(3u)*disc.old) + spectrum(5u)*disc.young.x + spectrum(7u)*disc.young.y + left_of(1u, spectrum(6u)*disc.young.z);
   }
   j += spectrum(0u) * bulge_density(p, voxel, dz);
   let bar = bar_density(p, dz);

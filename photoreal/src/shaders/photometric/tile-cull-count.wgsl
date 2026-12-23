@@ -34,6 +34,8 @@ fn resolved_share(flux: vec3f, range2: f32) -> f32 {
   return smoothstep(3., 7., signal * inverseSqrt(max(signal + area*sky, 1e-20)));
 }
 
+const K_SDSS_R: f32 = .86012; // extinction at .6166 um over V's (spectra.ts attenuationKLambda)
+
 fn partition_flux(emitted: vec3f, share: f32) -> mat2x3f {
   let point = emitted * share;
   return mat2x3f(point, emitted - point);
@@ -208,6 +210,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (obs.screen_cfg.w > 0.0) {
     emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
   }
+  // A single star's colour (near-field.ts) is an optical depth over a hot continuum; it leaves r alone.
+  if (archetype == ARCHETYPE_POINT_STAR && u_vec.w > -1. && u_vec.w < 0.) { emitted *= exp(8. * u_vec.w * (obs.k_ext_flags.xyz - K_SDSS_R)); }
   // Match StellarField.catalogue. Fully resolved populations never
   // deposit their continuum, but retain the complete nebular delta.
   if (archetype == VOLUME_STELLAR && (flags & 7u) == 0u && obs.low_right.w > 0.) {

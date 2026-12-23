@@ -9,8 +9,8 @@
  */
 /** WGSL matrices have at most four columns. */
 export const MAX_LIGHT_LAYERS = 4;
-/** Words of `peak` a layer owns: its band spectra, then its three opacities and a pad. */
-export const LAYER_SPECTRA_WORDS = 128;
+/** Words of `peak` a layer owns: its band spectra (128), what the near stars take from them (128, subsystems/near-field.ts drawnShares), then its three opacities and a pad. */
+export const LAYER_SPECTRA_WORDS = 256;
 export const LAYER_PEAK_WORDS = LAYER_SPECTRA_WORDS + 4;
 
 const BLOCK = /\/\/ #light-layers begin\n[\s\S]*?\/\/ #light-layers end\n/g;
@@ -27,6 +27,7 @@ export function lightLayers(march: string, n: number): string {
     `alias Light = mat${n}x3f;
 fn l_zero() -> Light { return ${light(() => 'vec3f(0.0)')}; }
 fn l_peak(i: u32) -> Light { return ${light(i => bands(i, 'i'))}; }
+fn l_mul(a: Light, b: Light) -> Light { return ${light(i => `a[${i}] * b[${i}]`)}; }
 `,
     `fn l_ext() -> Light { return ${light(i => bands(i, `${LAYER_SPECTRA_WORDS}u`))}; }
 fn l_each(a: vec3f) -> Light { return ${light(() => 'a')}; }
@@ -42,7 +43,6 @@ fn l_cluster(tag: u32) -> Light {
   let stride = arrayLength(&cluster_sed) / ${n}u;
   return ${light(i => `cluster_sed[${i}u * stride + 2u * tag].xyz`)};
 }
-fn l_mul(a: Light, b: Light) -> Light { return ${light(i => `a[${i}] * b[${i}]`)}; }
 fn l_any(a: Light) -> bool { return ${each(i => `any(a[${i}] != vec3f(0.0))`).join(' || ')}; }
 fn l_lo(a: Light) -> f32 { return ${fold('min', 'b_lo')}; }
 fn l_hi(a: Light) -> f32 { return ${fold('max', 'b_hi')}; }
@@ -58,7 +58,7 @@ ${each(i => `  textureStore(out_t, at, ${i}, vec4f(shown.x, light[${i}]));`).joi
   ];
   let k = 0;
   const out = march.replace(BLOCK, () => blocks[k++] ?? '')
-    .replace('var<storage, read> peak: array<u32, 128>;', `var<storage, read> peak: array<u32, ${LAYER_PEAK_WORDS * n}>;`)
+    .replace('var<storage, read> peak: array<u32, 256>;', `var<storage, read> peak: array<u32, ${LAYER_PEAK_WORDS * n}>;`)
     .replace('var out_t: texture_storage_2d<rgba32float, write>;', 'var out_t: texture_storage_2d_array<rgba32float, write>;');
   if (k !== blocks.length || !out.includes('texture_storage_2d_array') || !out.includes(`u32, ${LAYER_PEAK_WORDS * n}>`))
     throw new Error('The march shader lost its light-layers markers');

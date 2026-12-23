@@ -1,11 +1,14 @@
 import { expect, it, vi } from 'vitest';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { SCENARIO_BY_ID } from '../../src/photometric/presets';
-import { NearGroups, nearInput, NearStars, NEAR_CAP, keep, memberPlace, pictureLimit, pointShare, wholeSky, type NearView } from '../../src/photometric/subsystems/near-groups';
+import { faintest, NearGroups, nearInput, NearStars, NEAR_CAP, keep, memberPlace, pictureLimit, pointShare, wholeSky, type NearView } from '../../src/photometric/subsystems/near-groups';
 import { NEAR_ROWS } from '../../src/photometric/stellar-volume';
-import { metaArchetype, metaComponent, RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatComponent, VolumeKind, Word } from '../../src/photometric/types';
-import { half, youngClass } from '../../src/photometric/volume/young-map';
-import sed from '../../src/photometric/default_sed_v2.json';
+import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, Word } from '../../src/photometric/types';
+import { half } from '../../src/photometric/volume/young-map';
+import { bandLight, drawnShares, K_R } from '../../src/photometric/subsystems/near-field';
+import { compileBandLut } from '../../src/photometric/spectra';
+import { makeDefaultObs } from '../../src/session/defaults';
+const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
 it('gives the points the light the field gives up, from any place', () => {
   const ctx = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params).structureCtx, k = keep();
@@ -185,22 +188,31 @@ it('shows the same star from anywhere, and lets none pop', () => {
   expect(pictureLimit(4.76 ** 2, 1e-20)).toBeCloseTo(16, 5);
 }, 120000);
 
-it('gives the older points the colours of the light they take', () => {
-  const made = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params), input = nearInput(made.structureCtx, made.splats, made.count)!.field!, words = new Uint32Array(made.splats.buffer, made.splats.byteOffset);
-  const ages = sed.grids.log10_age_yr, metals = sed.grids.log10_z_solar, lam = sed.scrubber.wavelength_um as number[], table = sed.scrubber.star_cont as number[][][];
-  const on = (g: number[], x: number) => { const v = Math.min(Math.max(x, g[0]!), g[g.length - 1]!); let i = 1; while (i < g.length - 1 && g[i]! < v) i++; return [i - 1, (v - g[i - 1]!) / (g[i]! - g[i - 1]!)] as const; };
-  const shine = (age: number, z: number, l: number) => { const [i, f] = on(ages, age), [j, g] = on(metals, z); return (table[j]![i]![l]! * (1 - f) + table[j]![i + 1]![l]! * f) * (1 - g) + (table[j + 1]![i]![l]! * (1 - f) + table[j + 1]![i + 1]![l]! * f) * g; };
-  for (const um of [.36, .445, .551, .658, .806, 2.2]) {
-    const l = lam.reduce((b, v, i) => Math.abs(v - um) < Math.abs(lam[b]! - um) ? i : b, 0), sum = [0, 0];
-    for (let i = 0; i < made.count; i++) {
-      const o = i * STRIDE, amp = made.splats[o + Word.log_amp]!, meta = words[o + Word.meta]!, id = words[o + Word.seed_id]! & 0xffffff, spec = words[o + Word.spec01]!;
-      if (amp < -16 || metaArchetype(meta) !== VolumeKind.STELLAR || metaComponent(meta) !== SplatComponent.DISC || id >= 500000 || id % 5 === 0) continue;
-      const p = [3, 6].indexOf(youngClass(3, id, half(spec & 0xffff)));
-      if (p >= 0) sum[p]! += Math.log1p(Math.exp(amp)) * shine(half(spec & 0xffff), half(spec >>> 16), l);
+it('takes from the glow what the points bring, band by band', () => {
+  const none = { ...field(), rows: new Float32Array(0) }, limit = 8.5;
+  const luts = ([[.36, .44, .55], [.62, .75, .88], [1.2, 1.6, 2.2]] as const).map(um => compileBandLut({ ...makeDefaultObs(), surveyPreset: 'custom_lambda', bandIds: ['custom_r', 'custom_g', 'custom_b'], bandWavelengthsUm: [...um] } as never));
+  // The rule itself; what its 16 rows make of it is tested above.
+  const rows = Array.from({ length: 45 }, (_, i) => ((i + .5) / 45) ** 2 * 2);
+  const points = luts.map(() => [0, 0, 0]), spread = luts.map(() => [0, 0, 0]), glow = luts.map(() => [0, 0, 0]), whole = luts.map(({ lut }) => none.field!.kinds.map(k => { const w = [0, 0, 0]; for (let i = 0; i < k.length; i += 2) bandLight(lut, k[i]!, k[i + 1]!).forEach((v, c) => { w[c]! += 2 * v / k.length; }); return w; }));
+  for (let e = 0; e < 24; e++) {
+    const a = e * Math.PI / 12, eye = [1.7346 * Math.cos(a), 1.7346 * Math.sin(a), .01 * (e % 3)], near = new NearStars({ ...none, field: { ...none.field!, seed: 200 + e } }), { records: r, count, limit: held } = near.list(wholeSky(eye, limit)), w = new Uint32Array(r.buffer);
+    const shares = luts.map(({ lut, kExt }) => drawnShares(none.field!.kinds, lut, kExt, rows.map(d => [faintest(d, held), 1 - smooth((d / 2 - .75) / .25)] as const)));
+    for (let i = 0; i < count * STRIDE; i += STRIDE) {
+      const l = lightAt(r, i), age = half(w[i + Word.spec01]! & 0xffff), z = half(w[i + Word.spec01]! >>> 16), red = half(w[i + Word.spec23]! >>> 16);
+      expect(red).toBeGreaterThan(-1);
+      luts.forEach(({ lut, kExt }, n) => bandLight(lut, age, z).forEach((v, c) => { const f = l * v * Math.exp(8 * red * (kExt[c]! - K_R)); points[n]![c]! += f; spread[n]![c]! += f * f; }));
     }
-    const points = input.kinds.map(k => { let s = 0; for (let i = 0; i < k.length; i += 2) s += shine(k[i]!, k[i + 1]!, l); return s / (k.length / 2); });
-    const ratio = points.map((v, p) => v / (sum[p]! / input.light[p]!));
-    console.log(`${um} um: points over glow, over and under 1 Gyr: ${ratio.map(v => v.toFixed(4)).join(' ')}`);
-    ratio.forEach(v => expect(Math.abs(v - 1)).toBeLessThan(.01));
+    for (let i = 0; i < 96; i++) for (let j = 0; j < 12; j++) for (let k = 0; k < 45; k++) {
+      const u = 2 * (i + .5) / 96 - 1, q = (k + .5) / 45, d = q * q * none.reach, v = Math.sqrt(1 - u * u), f = 2 * Math.PI * (j + .5) / 12;
+      const n = near.field!.density(eye[0]! + d * v * Math.cos(f), eye[1]! + d * v * Math.sin(f), eye[2]! + d * u), dV = 4 * Math.PI / 96 / 12 * d * d * 2 * q / 45 * none.reach;
+      shares.forEach((s, t) => { for (let p = 0; p < 2; p++) for (let c = 0; c < 3; c++) glow[t]![c]! += n[p]! * dV * whole[t]![p]![c]! * s[8 * k + 4 * p + c]!; });
+    }
   }
-});
+  const ratio = points.map((v, n) => v.map((x, c) => x / glow[n]![c]!));
+  console.log('points over the glow they replace, .36 .44 .55 / .62 .75 .88 / 1.2 1.6 2.2 um:', ratio.map(v => v.map(x => x.toFixed(3)).join(' ')).join(' / '));
+  // The luck of the draw: a few giants hold much of the red light.
+  const luck = spread.map((v, n) => v.map((x, c) => Math.sqrt(x) / glow[n]![c]!));
+  console.log('luck of that draw:', luck.map(v => v.map(x => x.toFixed(3)).join(' ')).join(' / '));
+  // At .36 um near young stars outshine what their glow has to give: a bound of nothing left, .04 over all.
+  ratio.forEach((v, n) => v.forEach((x, c) => expect(Math.abs(x - 1)).toBeLessThan((n + c ? .01 : .05) + 3 * luck[n]![c]!)));
+}, 120000);

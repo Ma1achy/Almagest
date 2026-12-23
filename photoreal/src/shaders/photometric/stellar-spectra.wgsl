@@ -10,7 +10,7 @@
 @group(0) @binding(3) var<storage, read> base_splats: array<RadiativeSplat3D>;
 @group(0) @binding(5) var<storage, read> lod_weights: array<f32>;
 @group(0) @binding(6) var<storage, read_write> dust_emit: array<vec4<f32>>;
-@group(0) @binding(11) var<storage, read_write> peak: array<u32, 128>;
+@group(0) @binding(11) var<storage, read_write> peak: array<u32, 256>;
 @group(0) @binding(12) var<storage, read_write> partial_sums: array<vec4f>;
 
 // The catalogue retains the mass/age quadrature, heating samples and

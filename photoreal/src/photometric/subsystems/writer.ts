@@ -28,7 +28,7 @@ export interface EmitPrimitiveArgs {
   u0: number; // log10_age_yr or q_pah
   u1: number; // log10_Z_solar or log10_Umin
   tauV0: number; // peak V-band optical depth
-  microDetail: number; // Microstructure strength, or -(1 + colour depth) for catalogue stars
+  microDetail: number; // Microstructure strength, or -(1 + colour depth) for catalogue stars, -1/8 of it for a single star (near-field.ts)
   dustOrNeb: number; // f_neb or gamma_pdr in [0, 1]
   clsId: number;
   component: number;

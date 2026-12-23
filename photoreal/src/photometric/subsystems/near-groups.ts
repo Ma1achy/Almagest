@@ -26,7 +26,7 @@ import { historyOf, KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from '..
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../types';
 import { clusterLuminosityFunction, memberRankStep } from './cluster-frame';
 import { smoothstep01, type GalaxyStructureContext } from './galaxy-field';
-import { brighter, fieldInput, fieldShare, lightOf, magnitudeOf, NearField, type FieldCell, type FieldInput } from './near-field';
+import { brighter, drawnShares, fieldInput, fieldShare, lightOf, magnitudeOf, NearField, type FieldCell, type FieldInput } from './near-field';
 import { SplatBufferWriter } from './writer';
 import type { NearRequest } from './near-groups-worker';
 
@@ -100,10 +100,12 @@ export function pointShare(kpc: number, limit: number): [number, number, number,
   return [f * fieldShare(0, l), young(0), young(1), f * fieldShare(1, l)];
 }
 
-/** Share of the light the field keeps, by the square root of distance over the reach: the share changes fastest near the eye. */
-export function keep(limit = LIMIT, field = true): Float32Array {
+const rowKpc = (i: number) => (i / (NEAR_ROWS - 1)) ** 2 * REACH;
+
+/** Share of the r light the field keeps, by the square root of distance over the reach: the share changes fastest near the eye. */
+export function keep(limit = LIMIT): Float32Array {
   const out = new Float32Array(4 * NEAR_ROWS);
-  for (let i = 0; i < NEAR_ROWS; i++) pointShare((i / (NEAR_ROWS - 1)) ** 2 * REACH, limit).forEach((v, c) => { out[4 * i + c] = 1 - (field || c === 1 || c === 2 ? v : 0); });
+  for (let i = 0; i < NEAR_ROWS; i++) pointShare(rowKpc(i), limit).forEach((v, c) => { out[4 * i + c] = 1 - v; });
   return out;
 }
 
@@ -296,7 +298,7 @@ export class NearStars {
   }
 }
 
-type Shown = { count: number; view: NearView; keep: Float32Array };
+type Shown = { count: number; view: NearView; keep: Float32Array; limit: number; drawn?: { key: string; tables: Float32Array[] } };
 const turn = (a: readonly number[], b: readonly number[]) => Math.acos(Math.max(-1, Math.min(1, a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!)));
 
 /** The renderer's side: asks for lists and keeps the last one on the GPU. */
@@ -316,8 +318,20 @@ export class NearGroups {
 
   /** 1 / reach in scene units while the stars stand in for the glow; 0 while they do not. */
   get inverseReach() { return this.shown?.count ? 1 / this.input!.reach : 0; }
+  /** Changes with the stars shown. */
+  key = '';
   /** What the glow keeps beside the stars shown. */
   get keep() { return this.shown?.keep; }
+  /** What the stars over 100 Myr take from the glow, for each table of bands (near-field.ts drawnShares). */
+  drawn(luts: readonly Float32Array[], k: readonly number[], key: string): Float32Array[] {
+    const field = this.input?.field, s = this.shown;
+    if (!field || !s) return [];
+    if (s.drawn?.key !== key) {
+      const limits = Array.from({ length: NEAR_ROWS }, (_, i) => [faintest(rowKpc(i), s.limit), inReach(rowKpc(i) / REACH)] as const);
+      s.drawn = { key, tables: luts.map(lut => drawnShares(field.kinds, lut, k, limits)) };
+    }
+    return s.drawn.tables;
+  }
   /** A list for the present view is still to come. */
   pending = false;
 
@@ -346,11 +360,12 @@ export class NearGroups {
     }
     // After a jump the old list belongs to another view: glow alone until the new one is there.
     if (this.shown && (from(this.shown.view) > .1 || left(this.shown.view) < 0)) this.shown = undefined;
+    this.key = this.shown ? `${this.shown.view.eye},${this.shown.limit},${this.shown.count}` : '';
   }
 
   private receive(view: NearView, list: NearList) {
     if (this.fresh) this.spare = this.fresh.records;
-    this.fresh = { records: list.records, count: list.count, view, keep: keep(list.limit, !!this.input!.field) };
+    this.fresh = { records: list.records, count: list.count, view, keep: keep(list.limit), limit: list.limit };
   }
 
   private take(view: NearView, list: NearList) {

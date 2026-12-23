@@ -30,7 +30,7 @@
 @group(0) @binding(6) var<storage, read> cluster_sed: array<vec4f>;
 @group(0) @binding(9) var s_lv: sampler;
 // Band SEDs of the stellar populations (stellar-spectra.wgsl; spectrum()).
-@group(0) @binding(10) var<storage, read> peak: array<u32, 128>;
+@group(0) @binding(10) var<storage, read> peak: array<u32, 256>;
 @group(0) @binding(12) var out_a: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(13) var out_b: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(14) var out_t: texture_storage_2d<rgba32float, write>;
@@ -118,7 +118,6 @@ fn l_table(uvw: vec3f) -> Light { return textureSampleLevel(t_eye_light, s_lv, u
 fn l_cluster(tag: u32) -> Light { return cluster_sed[2u * tag].xyz; }
 fn l_dust_ir(p_abs: f32, power: f32, q_pah: f32) -> Light { return dust_ir_emit3(p_abs, power, q_pah); }
 // Componentwise operations.
-fn l_mul(a: Light, b: Light) -> Light { return a * b; }
 fn l_any(a: Light) -> bool { return any(a != vec3f(0.0)); }
 fn l_lo(a: Light) -> f32 { return b_lo(a); }
 fn l_hi(a: Light) -> f32 { return b_hi(a); }
@@ -225,10 +224,13 @@ fn star_local(p: vec3f, fp: f32, world: vec3f) -> Light {
     if (d < 1.0) {
       let x = sqrt(d) * 15.0;
       let i = min(u32(x), 14u);
-      surf *= mix(clips[stellar_sys].near[i], clips[stellar_sys].near[i + 1u], x - f32(i));
+      surf = vec4f(surf.x, surf.yz * mix(clips[stellar_sys].near[i], clips[stellar_sys].near[i + 1u], x - f32(i)).yz, surf.w);
+      dv_drawn = x;
     }
   }
-  return stellar_emissivity(p, fp, fp, surf, lay);
+  let light = stellar_emissivity(p, fp, fp, surf, lay);
+  dv_drawn = -1.;
+  return light;
 }
 
 // Depth of the drawn bands against V. The column is always carried as tau_V;

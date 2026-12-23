@@ -19,7 +19,7 @@ struct SfBands {
   total: vec4f,
 }
 @group(0) @binding(0) var<storage, read> sf_moments_in: array<u32>;
-@group(0) @binding(1) var<storage, read> peak: array<u32, 128>;
+@group(0) @binding(1) var<storage, read> peak: array<u32, 256>;
 @group(0) @binding(2) var<uniform> sb: SfBands;
 @group(0) @binding(3) var out_bands: texture_storage_3d<rgba16float, write>;
 @group(0) @binding(4) var t_bands: texture_3d<f32>;

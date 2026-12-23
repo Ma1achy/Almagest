@@ -8,6 +8,8 @@
 import { pcg4d } from '../../rosse-core/rng';
 import { metaArchetype, metaComponent, RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, VolumeKind, Word } from '../types';
 import { SCENE_RD } from '../physics/units';
+import { attenuationKLambda } from '../spectra';
+import { BAND_LUT_HEADER_VEC4S, BAND_LUT_N_AGE, BAND_LUT_N_Z, LUT_AGE } from '../generated/config';
 import { youngHeight } from '../physics/stellar-layers';
 import { stellarPattern } from '../stellar-volume';
 import { half, youngClass } from '../volume/young-map';
@@ -27,6 +29,12 @@ const FIRST = -6, STEP = .5, LAST = 8;
 const COUNT = [
   [0, 0, 1.8447e-10, 1.1142e-8, 1.0617e-7, 1.7275e-7, 5.7908e-6, 4.4367e-5, .00015561, .00029619, .00051337, .00088132, .0013783, .0044546, .0053572, .0065487, .0090652, .014314, .024239, .041512, .068718, .10234, .1436, .19141, .24505, .30126, .36247, .43503, .52284],
   [4.1605e-10, 1.0529e-9, 1.5889e-8, 6.3764e-7, 3.0019e-6, 1.6285e-5, 4.6179e-5, 9.5043e-5, .00016907, .00028881, .00056565, .0010956, .0022553, .0043092, .006836, .010436, .01526, .021136, .02737, .033674, .040862, .048761, .057648, .067524, .078081, .089014, .10054, .11396, .13052],
+] as const;
+/** Their g - r in hundredths, eight stars even in number for each of those steps, from the same isochrones: giants red, the main sequence of the younger group blue. */
+const SPREAD = 8;
+const COLOUR = [
+  [[90, 90, 90, 90, 90, 90, 90, 90], [50, 50, 50, 50, 50, 50, 50, 50], [-5, 49, 80, 91, 92, 94, 98, 113], [43, 66, 89, 89, 91, 92, 93, 108], [8, 78, 145, 146, 146, 147, 148, 148], [130, 138, 141, 143, 145, 149, 155, 155], [120, 126, 131, 137, 140, 142, 145, 154], [108, 117, 122, 128, 135, 140, 143, 152], [95, 101, 105, 109, 113, 118, 121, 127], [85, 90, 93, 97, 100, 103, 106, 112], [77, 81, 85, 87, 89, 91, 94, 100], [66, 69, 74, 76, 80, 83, 87, 90], [62, 66, 67, 68, 69, 69, 70, 78], [60, 68, 71, 74, 75, 75, 76, 77], [4, 11, 61, 65, 67, 69, 72, 74], [1, 6, 12, 18, 59, 63, 66, 69], [2, 8, 15, 19, 26, 50, 62, 66], [9, 14, 19, 22, 26, 33, 53, 63], [17, 20, 23, 26, 29, 32, 40, 59], [24, 26, 28, 30, 32, 35, 38, 44], [30, 32, 33, 35, 36, 37, 39, 41], [37, 38, 40, 41, 42, 43, 44, 45], [45, 46, 48, 49, 50, 51, 52, 53], [54, 56, 57, 58, 60, 61, 62, 64], [65, 67, 68, 70, 71, 73, 74, 77], [78, 80, 82, 83, 85, 88, 90, 91], [93, 94, 96, 98, 100, 101, 104, 106], [108, 109, 110, 110, 112, 113, 114, 115]],
+  [[-3, 18, 40, 55, 79, 87, 91, 91], [94, 146, 148, 151, 154, 159, 161, 165], [127, 135, 142, 145, 147, 152, 159, 161], [113, 123, 129, 137, 144, 147, 154, 159], [15, 31, 99, 121, 138, 144, 148, 156], [29, 42, 63, 86, 91, 101, 121, 142], [45, 52, 62, 78, 83, 86, 91, 108], [54, 57, 60, 69, 76, 80, 83, 92], [-34, 58, 59, 62, 69, 76, 79, 86], [-35, -32, 58, 58, 60, 69, 75, 80], [-36, -33, -30, 58, 58, 59, 64, 75], [-35, -32, -29, -16, 57, 58, 59, 62], [-34, -32, -28, -22, 57, 58, 58, 59], [-32, -31, -29, -27, -23, -15, -5, 59], [-30, -28, -27, -25, -22, -19, -11, -2], [-26, -24, -22, -19, -17, -13, -9, -5], [-18, -14, -11, -9, -6, -5, -3, 0], [-4, -1, 1, 2, 4, 5, 7, 9], [9, 10, 11, 15, 15, 16, 17, 18], [19, 20, 21, 22, 23, 24, 25, 26], [27, 28, 29, 30, 31, 32, 32, 33], [34, 35, 37, 37, 38, 39, 40, 42], [43, 44, 45, 46, 47, 49, 50, 51], [52, 54, 55, 57, 58, 59, 61, 62], [63, 65, 67, 68, 70, 71, 73, 75], [77, 78, 80, 82, 84, 86, 88, 91], [93, 94, 95, 97, 99, 100, 102, 104], [106, 108, 109, 110, 111, 112, 114, 115]],
 ] as const;
 const M_SUN = 4.65;
 /** r light in 1e6 Lsun of absolute magnitude M_r, and back. */
@@ -60,12 +68,12 @@ export function fieldShare(pop: number, l: number): number {
   return s;
 }
 
-/** Ages and metals the stars of a population are drawn with, each of the same light. */
+/** Ages and metals that stand for a population's light, equal parts of it. */
 const KINDS = 512;
 export interface FieldInput {
   /** Rows of the star pattern (stellar-volume.ts): head of 20, then 12 a radius. */
   pattern: Float32Array;
-  /** r light of the stars over 1 Gyr and of .1-1 Gyr, 1e6 Lsun, and what they are: log age and log metals. */
+  /** r light of the stars over 1 Gyr and of .1-1 Gyr, 1e6 Lsun, and what makes it up: log age and log metals of equal parts. */
   light: [number, number]; kinds: [Float32Array, Float32Array];
   /** sech^2 height of the younger group at radii i / 64. */
   height: Float32Array;
@@ -98,6 +106,52 @@ export function fieldInput(ctx: GalaxyStructureContext, splats: Float32Array, co
   const h = youngHeight(ctx);
   return { pattern: stellarPattern(ctx).slice(0, 20 + 256 * 12), light, kinds, height: Float32Array.from({ length: 257 }, (_, i) => h(i / 64)[1]),
     warp: { warpStart: ctx.warpStart, warpLimit: ctx.warpLimit, warpAngleRad: ctx.warpAngleRad, params: { warpStrength: ctx.params.warpStrength } }, seed: ctx.params.seed };
+}
+
+/** Light of a source in the three bands of a table (spectra.ts), per unit in r. */
+export function bandLight(lut: Float32Array, age: number, metals: number): [number, number, number] {
+  const on = (first: number, n: number, v: number) => { let i = 0; while (i < n - 2 && lut[first + i + 1]! <= v) i++; const a = lut[first + i]!; return [i, Math.min(1, Math.max(0, (v - a) / Math.max(lut[first + i + 1]! - a, 1e-8)))] as const; };
+  const [i, f] = on(LUT_AGE, BAND_LUT_N_AGE, age), [j, g] = on(0, BAND_LUT_N_Z, metals), at = (z: number, a: number, c: number) => lut[4 * (BAND_LUT_HEADER_VEC4S + z * BAND_LUT_N_AGE + a) + c]!;
+  return [0, 1, 2].map(c => (1 - g) * ((1 - f) * at(j, i, c) + f * at(j, i + 1, c)) + g * ((1 - f) * at(j + 1, i, c) + f * at(j + 1, i + 1, c))) as [number, number, number];
+}
+/** Extinction at r over V's. */
+export const K_R = attenuationKLambda(.6166);
+/**
+ * One star's spectrum. A population's will not do: a blue one has red
+ * supergiants in its infrared. The hottest continuum of the table (5 Myr, log Z
+ * -.5: g - r of -.27) under an extinction curve of the depth its colour asks
+ * for, its r light left alone (tile-cull-count.wgsl), follows the isochrones'
+ * stars from g to K within .2 mag to g - r = .5 and .6 mag for the reddest,
+ * always on the bright side in the infrared.
+ */
+const HOT = { age: 6.7, metals: -.5, gr: -.274 };
+const starDepth = (gr: number) => Math.max(0, (gr - HOT.gr) / (2.5 / Math.LN10 * (attenuationKLambda(.4686) - K_R)));
+
+/**
+ * Share of each population's light that is drawn star by star, in each of three
+ * bands: giants go first, so the glow left behind them is bluer than the whole.
+ * `limits`: the faintest point (1e6 Lsun) and the weight, row by row. Out: per
+ * row three bands of the stars over 1 Gyr, a pad, three of .1-1 Gyr, a pad.
+ */
+export function drawnShares(kinds: FieldInput['kinds'], lut: Float32Array, k: readonly number[], limits: readonly (readonly [number, number])[]): Float32Array {
+  const out = new Float32Array(8 * limits.length), a = .4 * Math.LN10, light = (m: number) => 10 ** (.4 * (M_SUN - m)) / a;
+  for (let p = 0; p < 2; p++) {
+    const whole = [0, 0, 0], own = kinds[p]!, n = own.length / 2, t = COUNT[p]!;
+    for (let i = 0; i < n; i++) bandLight(lut, own[2 * i]!, own[2 * i + 1]!).forEach((v, c) => { whole[c]! += v / n; });
+    const looks = COLOUR[p]!.map(row => { const s = [0, 0, 0]; for (const g of row) { const d = starDepth(g / 100); bandLight(lut, HOT.age, HOT.metals).forEach((v, c) => { s[c]! += v * Math.exp(-d * (k[c]! - K_R)) / SPREAD; }); } return s; });
+    limits.forEach(([l, weight], row) => {
+      const m = magnitudeOf(l);
+      for (let i = 0; i < t.length - 1; i++) {
+        const m0 = FIRST + STEP * i, m1 = m0 + STEP, solid = Math.min(m1, Math.max(m0, m - 2.5 * Math.log10(2))), d = (Math.min(m1, m) - solid) / 8;
+        let s = light(m0) - light(solid);
+        if (d > 0) for (let j = 0; j < 8; j++) s += (light(solid + j * d) - light(solid + (j + 1) * d)) * smoothstep01(1, 2, 10 ** (.4 * (m - solid - (j + .5) * d)));
+        s *= weight * (t[i + 1]! - t[i]!) / STEP;
+        for (let c = 0; c < 3; c++) if (whole[c]! > 0) out[8 * row + 4 * p + c]! += s * looks[i]![c]! / whole[c]!;
+      }
+      for (let c = 0; c < 3; c++) out[8 * row + 4 * p + c] = Math.min(1, out[8 * row + 4 * p + c]!);
+    });
+  }
+  return out;
 }
 
 /** Stars of one cell, brightest anyhow: catalogue records and lights. */
@@ -197,10 +251,10 @@ export class NearField {
         this.light(x, y, z - this.warp(x, y), d);
         this.draws++; if (d[p]! > bound) this.over++;
         if (uni(r[0]!) * bound > d[p]!) continue;
-        const l = lightOf(rank(p, n0 + uni(r[1]!) * (n1 - n0), m0)), kind = 2 * Math.floor(uni(r[2]!) * KINDS);
+        const m = rank(p, n0 + uni(r[1]!) * (n1 - n0), m0), l = lightOf(m), g = COLOUR[p]![Math.min(COLOUR[p]!.length - 1, Math.floor((m - FIRST) / STEP))]![Math.floor(uni(r[2]!) * SPREAD)]! / 100;
         w.count = 0;
-        w.emit({ x, y, z, sx: 1e-4, sy: 1e-4, sz: 1e-4, qx: 0, qy: 0, qz: 0, qw: 1, lum1e6Lsun: l, u0: this.n.kinds[p]![kind]!, u1: this.n.kinds[p]![kind + 1]!,
-          tauV0: 0, microDetail: 0, dustOrNeb: 0, clsId: 1, component: SplatComponent.CLUMP, archetype: SplatArchetype.POINT_STAR, seedId: r[3]! >>> 0 });
+        w.emit({ x, y, z, sx: 1e-4, sy: 1e-4, sz: 1e-4, qx: 0, qy: 0, qz: 0, qw: 1, lum1e6Lsun: l, u0: HOT.age, u1: HOT.metals,
+          tauV0: 0, microDetail: -.125 * starDepth(g), dustOrNeb: 0, clsId: 1, component: SplatComponent.CLUMP, archetype: SplatArchetype.POINT_STAR, seedId: r[3]! >>> 0 });
         if ((n + 1) * STRIDE > records.length) { const more = new Float32Array(Math.max(4 * STRIDE, 2 * records.length)); new Uint32Array(more.buffer).set(new Uint32Array(records.buffer)); records = more; }
         new Uint32Array(records.buffer).set(w.words.subarray(0, STRIDE), STRIDE * n++);
         raw.push(l);
