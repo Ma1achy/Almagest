@@ -8,7 +8,7 @@ const arg = (name, or) => { const i = process.argv.indexOf('--' + name); return 
 const [width, height] = arg('size', '3024x1890').split('x').map(Number), frames = Number(arg('frames', 60));
 const software = process.argv.includes('--software');
 const FOV = 40, focal = height / 2 / Math.tan(FOV * Math.PI / 360);
-const s = await open({ gpu: !software, width, height });
+const s = await open({ gpu: !software, width, height, page: 'headless.html?closure=0' }); // no pages for a distant camera: every frame marches
 const info = await s.page.evaluate(async () => { const a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); return { ...Object.fromEntries(['vendor', 'architecture', 'device', 'description'].map(k => [k, a?.info?.[k]])), timestamps: a?.features.has('timestamp-query') }; });
 console.log('adapter', JSON.stringify(info), 'canvas', `${width}x${height}`);
 if (!info.timestamps) { console.error('This adapter has no timestamp queries (in Chrome: chrome://flags/#enable-webgpu-developer-features). Nothing to time.'); await s.close(); process.exit(2); }
@@ -32,15 +32,15 @@ async function run(flows, from, n) {
     const frame = () => new Promise(r => requestAnimationFrame(r));
     let last = null;
     for (let i = 0, spare = 0; out.length < n && spare < 40 * n; i++, spare++) {
-      g.setCamera({ ...cam, flyPos: cam.flyPos.map((x, k) => x + (k === 0 ? step * (i % 64) : 0)) });
+      g.setCamera({ ...cam, flyPos: cam.flyPos.map((x, k) => x + (k === 0 ? step * (i % 4) : 0)) });
       await frame();
       const p = g.telemetry()?.gpuPasses;
       // The first frames build the tree, the piece and the kernels.
-      if (p && p !== last && i > n) out.push([p.subpasses.dustVolumeMs ?? 0, p.subpasses.cullCountMs + p.subpasses.rasterTilesMs, p.gpuSpanMs]);
+      if (p && p !== last && i > n && p.subpasses.dustVolumeMs > 0) out.push([p.subpasses.dustVolumeMs ?? 0, p.subpasses.cullCountMs + p.subpasses.rasterTilesMs, p.gpuSpanMs]);
       last = p;
     }
     return out;
-  }, { flows, cam: { ...look({ from, at: centre, fov: FOV }), width, height }, n, step: 1e-9 });
+  }, { flows, cam: { ...look({ from, at: centre, fov: FOV }), width, height }, n, step: 2.5e-7 }); // the least that single precision at 8 kpc can tell apart
 }
 for (const [name, flows, from] of views) {
   const off = [], on = [];
