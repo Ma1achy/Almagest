@@ -1,4 +1,5 @@
 import { optics } from '../rosse-core/optical-zoom';
+import { lookFor } from '../graph/looks';
 import { releaseFor } from '../graph/press';
 import { compile,currentGraph,type Part,type Stage,type Tap } from '../graph/observe';
 import type { RendererSession } from '../session/renderer-session';
@@ -92,7 +93,7 @@ export function editor(dialog:HTMLDialogElement,session:RendererSession,controls
         (o.stackCount??hardware.stackCount)+' × '+(o.exposureTimeSec??hardware.exposureTimeSec)+' s',
       Medium:f?f.stock.id:hardware.detectorType.toUpperCase(),
       Processing:releaseFor(o)?'Presentation processing':f?f.reflection?'Dye transfer':'Scan negative':o.halphaNarrowbandWeight?'BVI + Hα':'Band composite',
-      Display:releaseFor(o)?'SDR · '+(o.displayGamut??'srgb'):f?'Film reader':o.tonemapMode==='cinematic_asinh'?'Cinematic':o.tonemapMode??(hardware.presetId==='ideal_space'?'Ideal':'Lupton'),
+      Display:releaseFor(o)?'SDR · '+(o.displayGamut??'srgb'):f?'Film reader':lookFor(o)?.name??(o.tonemapMode==='cinematic_asinh'?'Cinematic':o.tonemapMode??(hardware.presetId==='ideal_space'?'Ideal':'Lupton')),
     };
     for (const [stage,card] of cards) card.querySelector('small')!.textContent=names[stage];
   }

@@ -25,6 +25,11 @@ struct AutoExposureUniform {
   // Display levels for every program: x = black quantile, y = white
   // quantile, z = white margin (white level / quantile level).
   tone: vec4f,
+  // A developed look: share of the black level kept, stretched level of
+  // the frame's log mean (zero = no look), and the stretch's range.
+  look: vec4f,
+  // xyz = weights of the bands in the displayed surface brightness.
+  surface: vec4f,
 }
 
 // Bins 0-63 hold the exposure metric, 64-127 the displayed surface
@@ -69,7 +74,7 @@ fn meter_block(em: vec3f, cell: vec2u) {
   let r = (vec2f(cell)*4.+2.5 - 0.5*scr) / max(0.5*scr.y, 1.0);
   let w_f = metering_weight(u32(round(u_ae.cfg0.y)), dot(r,r));
   // The display levels describe the whole frame, whatever the pattern.
-  let surface = dot(em,vec3f(.2126,.7152,.0722))/obs.flux_cfg.x;
+  let surface = dot(em,u_ae.surface.xyz)/obs.flux_cfg.x;
   let level = level_bin(surface);
   atomicAdd(&sh_bins[64u+level], 1u);
   if (u_ae.cfg0.x == 2. && u_ae.cfg0.y == 1. && level > 0u) {

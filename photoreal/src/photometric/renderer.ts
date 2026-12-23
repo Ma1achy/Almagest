@@ -67,6 +67,7 @@ import { resolveWgslModule } from './gpu/wgsl-modules';
 import tileCullCountWgsl from '../shaders/photometric/tile-cull-count.wgsl?raw';
 import tilePrefixScatterWgsl from '../shaders/photometric/tile-prefix-scatter.wgsl?raw';
 import tileRadiativeRasterWgsl from '../shaders/photometric/tile-radiative-raster.wgsl?raw';
+import lookPassWgsl from '../shaders/photometric/look.wgsl?raw';
 import tileSortWgsl from '../shaders/photometric/tile-sort.wgsl?raw';
 import defaultsRaw from './procedural_defaults.json';
 import {
@@ -97,6 +98,7 @@ import {
   TILE_ROWS,
   autoExposurePass,
   composeDisplayPass,
+  lookPass,
   createFrameContext,
   displayGraph,
   dustVolumePass,
@@ -138,7 +140,9 @@ import { tierBudgets } from './subsystems/galaxy-field';
 import { SUBMIT_BUDGET_MS, splitEncoder } from './gpu/submit-budget';
 import { deviceMemoryBudget, heapPressured } from './gpu/memory-budget';
 import { observingSite } from './observe/budget';
-import { displayLevels, PRESS_STRETCH } from './observe/tone';
+import { displayLevels, lookLevel, meterWeights, PRESS_STRETCH } from './observe/tone';
+import { lookFor } from '../graph/looks';
+import { LookPass } from './gpu/look';
 import {
   RADIATIVE_SPLAT_3D_FLOATS,
   SPLAT_RESIDUAL_FLOATS,
@@ -204,6 +208,7 @@ export interface GpuSubpassTimingsMs {
   sceneMs: number;
   telescopeMs: number;
   autoExposureMs?: number;
+  lookMs?: number;
   composeSkyMs: number;
   /** Film camera chain: first film compute pass to the scan draw (slot 14). */
   filmMs?: number;
@@ -277,7 +282,7 @@ export function decodeGpuTimestamps(
     if (b > 0n && e >= b) {
       if (minBegin === 0n || b < minBegin) minBegin = b;
       if (e > maxEnd) maxEnd = e;
-      if (s < 18 && s !== 13 && s !== 14 && s !== 16 && e > beforeScene) beforeScene = e;
+      if (s < 18 && s !== 13 && s !== 15 && s !== 14 && s !== 16 && e > beforeScene) beforeScene = e;
     }
   }
   const spanNs = maxEnd > minBegin && minBegin > 0n ? Number(maxEnd - minBegin) : 0;
@@ -299,6 +304,7 @@ export function decodeGpuTimestamps(
   const rasterTilesMs = durMs(12);
   const telescopeMs = durMs(13);
   const autoExposureMs = durMs(18);
+  const lookMs = durMs(15);
   const filmMs = durMs(14);
   // Metal can timestamp the full-screen triangle during earlier compute.
   // Bound fragment time by its own dependencies, never a later convolution.
@@ -310,7 +316,7 @@ export function decodeGpuTimestamps(
   // raster: bound it by both, or it absorbs the march.
   const sceneAfter = end(28) > beforeScene ? end(28) : beforeScene;
   const sceneMs = durMs(19, sceneAfter);
-  const composeSkyMs = durMs(16, end(18) || end(13) || end(19) || beforeScene);
+  const composeSkyMs = durMs(16, end(15) || end(18) || end(13) || end(19) || beforeScene);
   let filterRasterMs = 0;
   let filterSceneMs = 0;
   let filterTelescopeMs = 0;
@@ -325,7 +331,7 @@ export function decodeGpuTimestamps(
   const rasterMs = rasterTilesMs + filterRasterMs;
   const volumetricsMs = extSplatMs + extResolveMs + dustVolumeMs + dustDepositMs;
   const composeMs =
-    fieldTilesMs + composeSkyMs + autoExposureMs + telescopeMs + sceneMs + filterTelescopeMs + filterSceneMs + filmMs;
+    fieldTilesMs + composeSkyMs + autoExposureMs + lookMs + telescopeMs + sceneMs + filterTelescopeMs + filterSceneMs + filmMs;
   const totalPassesMs = splatsCullSortMs + rasterMs + volumetricsMs + composeMs;
 
   return {
@@ -354,6 +360,7 @@ export function decodeGpuTimestamps(
       sceneMs,
       telescopeMs,
       autoExposureMs,
+      lookMs,
       composeSkyMs,
       filmMs,
     },
@@ -478,6 +485,7 @@ export class RenderResources {
   private cellPlane?: GPUBuffer;
   private cellWrite?: GPUBindGroup;
   private cellRead?: GPUBindGroup;
+  private lookEntries: GPUBindGroupEntry[] = [];
   private skyShaderMod!: GPUShaderModule;
   private encoding: CanvasOutput['encoding'] = 'sdr';
   private outputRequest = '';
@@ -577,6 +585,7 @@ export class RenderResources {
   private autoExpAdaptBg: GPUBindGroup | null = null;
   private displayBundle?: GPURenderBundle;
   private skyDisplayBg: GPUBindGroup | null = null;
+  private lookPass!: LookPass;
   private skyLinearBg: GPUBindGroup | null = null;
 
   // Reusable zero-allocation CPU uniform scratch buffers
@@ -587,7 +596,7 @@ export class RenderResources {
   private opticalFrame: FrameTelemetry | null = null;
   private filmSceneKey?: string;
   private readonly camOpticsF32 = new Float32Array(60);
-  private readonly autoExpUniF32 = new Float32Array(40);
+  private readonly autoExpUniF32 = new Float32Array(48);
   private lastAutoExpEnabled = false;
   private prevSpotPx: [number, number] | null = null;
   private readonly lodUniBytes = new ArrayBuffer(32);
@@ -950,6 +959,7 @@ export class RenderResources {
       layout: 'auto', compute: {module: skyMod, entryPoint: 'expose_cells'},
     }));
     this.skyShaderMod = skyMod;
+    this.lookPass = this.lease!.scope('Pipeline look', () => new LookPass(device, resolveShaderImports(lookPassWgsl)));
     this.createDisplayPipeline(device);
     // Compile off the first film frame. Device loss discards the cache,
     // and the scoped synchronous path handles failures on actual use.
@@ -1140,7 +1150,7 @@ export class RenderResources {
     });
     this.cellRead = dev.createBindGroup({
       layout: this.displayCells.getBindGroupLayout(0),
-      entries: [...this.outputEntries(), ...this.displayLuts[this.gamut], { binding: 20, resource: cells }],
+      entries: [...this.outputEntries(), ...this.lookEntries, ...this.displayLuts[this.gamut], { binding: 20, resource: cells }],
     });
   }
 
@@ -1379,13 +1389,14 @@ export class RenderResources {
     ];
 
     const outputEntries = this.outputEntries();
+    const lookEntries = this.lookEntries = this.lookPass.bind(this.obsBuf!, this.telescope!.result, this.autoExpStateBuf!);
     this.opticsBg = dev.createBindGroup({
       layout: this.opticsPipe.getBindGroupLayout(0),
-      entries: [...outputEntries, ...this.displayLuts[this.gamut]],
+      entries: [...outputEntries, ...lookEntries, ...this.displayLuts[this.gamut]],
     });
     this.skyDisplayBg = dev.createBindGroup({
       layout: this.skyDisplayPipe!.getBindGroupLayout(0),
-      entries: [...outputEntries, ...this.displayLuts[this.gamut]],
+      entries: [...outputEntries, ...lookEntries, ...this.displayLuts[this.gamut]],
     });
 
     // Only the attachment changes between frames. Rebuild with the bindings
@@ -1870,6 +1881,8 @@ export class RenderResources {
     // Display black and white levels: quantiles of the frame and the
     // white margin above the upper one (one rule for every device).
     ae.set(displayLevels(obs),36);
+    ae.set(lookLevel(obs),40);
+    ae.set(meterWeights(obs),44);
     dev.queue.writeBuffer(this.autoExpUniformBuf, 0, ae);
   }
 
@@ -2277,6 +2290,7 @@ export class RenderResources {
     b.opticsPipe = this.opticsPipe;
     b.opticsBg = this.opticsBg;
     b.cells = undefined;
+    b.look = this.lookPass;
     b.displayBundle = this.displayBundle;
     b.skyDisplayPipe = this.skyDisplayPipe!;
     b.skyDisplayBg = this.skyDisplayBg!;
@@ -2389,6 +2403,10 @@ export class RenderResources {
     const w = Math.max(64, Math.floor(camera.width));
     const h = Math.max(64, Math.floor(camera.height));
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h, obs.shaderDebugMode === 5, true);
+    const look = lookFor(obs);
+    if (this.lookPass.prepare(look, w, h)) this.invalidateBindGroups();
+    // Without a stated headroom assume two stops, as most HDR screens give.
+    this.lookPass.write(look, h, this.encoding === 'sdr' ? 1 : Math.min(8, Math.max(1, obs.displayHeadroom ?? 4)));
     const film = obs.filmDevice && obs.filmDevice !== 'telescope' && !obs.shaderDebugMode
       ? obs.filmDevice : undefined;
     if (film) {
@@ -2898,12 +2916,13 @@ export class RenderResources {
         this.device!.queue.writeBuffer(this.autoExpUniformBuf!, 0, ae);
         autoExposurePass.encode(enc, ctx);
       }
+      if (reweighted) lookPass.encode(enc, ctx);
       composeDisplayPass.encode(enc, ctx);
     }
     const totalMs = performance.now() - start;
     return {
       enc, stats: previous.hierarchy, sfStats: previous.starfield,
-      activeSplatCount: previous.activeSplatCount, tsMask: !timed ? 0 : this.film ? 1 << 14 : (1 << 16) | (reweighted ? 1 << 18 : 0),
+      activeSplatCount: previous.activeSplatCount, tsMask: !timed ? 0 : this.film ? 1 << 14 : (1 << 16) | (reweighted ? 1 << 18 | Number(this.lookPass.active) << 15 : 0),
       cpuStages: {hierarchyMs: 0, starfieldMs: 0, uniformUploadMs: totalMs, lodSpawnCpuMs: 0, totalMs},
     };
   }

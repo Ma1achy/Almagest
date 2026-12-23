@@ -89,6 +89,55 @@ fn display_levels() {
   let b = log2(max(black,exp2(AUTO_EXPOSURE_MIN_LOG2)));
   auto_exp_state[5] = select(exp2(b),0.,b<=AUTO_EXPOSURE_MIN_LOG2+.01);
   auto_exp_state[6] = white;
+  if (u_ae.look.y <= 0.) { return; }
+  let floor_ = auto_exp_state[5]*u_ae.look.x;
+  let white_ = white*exp2(-patch_excess(total));
+  auto_exp_state[5] = floor_;
+  auto_exp_state[6] = white_;
+  auto_exp_state[7] = look_stretch(lit_log_mean(total,floor_,white_-floor_));
+}
+
+// Stops by which one bright patch, such as a gas cloud close to the camera,
+// holds white above an otherwise evenly lit frame. A galaxy against dark sky
+// has the same bright tail, but there half the frame, or nearly all of it,
+// lies far below.
+fn patch_excess(total: f32) -> f32 {
+  let top = level_percentile(u_ae.tone.y,total);
+  let p90 = level_percentile(.9,total);
+  let even = (1.-smoothstep(2.3,2.65,p90-level_percentile(.5,total)))*(1.-smoothstep(4.,5.5,top-p90));
+  return even*max(0.,top-min(level_percentile(.98,total)+1.,p90+2.9));
+}
+
+// Log mean between the 2 % and 98 % levels, relative to white. Empty sky
+// has no say: counting it drove the stretch to its limit whenever a galaxy
+// sat small in the frame, and lifted every faint background galaxy.
+fn lit_log_mean(total: f32, black: f32, span: f32) -> f32 {
+  var cum = 0.;
+  var kept = 0.;
+  var logs = 0.;
+  for (var i=0u; i<64u; i++) {
+    let c = f32(sh_counts[64u+i]);
+    let overlap = max(0.,min(cum+c,.98*total)-max(cum,.02*total));
+    let x = max((exp2(AUTO_EXPOSURE_MIN_LOG2+max(f32(i)-.5,0.)*LEVEL_BIN_WIDTH)-black)/span,1e-6);
+    let lit = overlap*x*x/(x*x+1e-4);
+    logs += lit*log(x);
+    kept += lit;
+    cum += c;
+  }
+  return exp(logs/max(kept,1e-9));
+}
+
+// The asinh stretch that puts that mean at the look's key, by bisection
+// in log k. It varies smoothly with the frame, so nothing jumps.
+fn look_stretch(mean: f32) -> f32 {
+  let x = max(mean,1e-5);
+  var lo = log(u_ae.look.z);
+  var hi = log(u_ae.look.w);
+  for (var i=0; i<14; i++) {
+    let k = exp(.5*(lo+hi));
+    if (asinh(k*x)/asinh(k) < u_ae.look.y) { lo = .5*(lo+hi); } else { hi = .5*(lo+hi); }
+  }
+  return exp(.5*(lo+hi));
 }
 
 @compute @workgroup_size(64)
