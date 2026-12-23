@@ -4,7 +4,7 @@
 const id = [args.view, args.survey, args.tag].filter(Boolean).join('_'), pose = poseAt(args.frame ?? 0), N = args.phases ?? 8
 const arms = Object.entries(args.arms ?? {
   today: {}, today_f03: { filter: .03 }, half: { scale: .5 }, quarter: { scale: .25 },
-  w1_012: { walk: [64, .012, 1, 1] }, w2_024: { walk: [64, .024, 1, 2] }, w2_012: { walk: [64, .012, 1, 2] }, w2_006: { walk: [64, .006, 1, 2] }, w2_003: { walk: [64, .003, 1, 2] },
+  w1_012: { walk: [64, .012, 1, 1] }, w2_012: { walk: [64, .012, 1, 2] }, w2_012_f03: { walk: [64, .012, 1, 2], filter: .03 }, w2_006: { walk: [64, .006, 1, 2] }, w2_003: { walk: [64, .003, 1, 2] },
   fine: { scale: 1 / 16, bands: 12 },
 })
 const layout = dev.createPipelineLayout({ bindGroupLayouts: [d.marchLayout, d.vt.layout, d.ksBandLayout] }), pipes = {}
