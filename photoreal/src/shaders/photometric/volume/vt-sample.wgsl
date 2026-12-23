@@ -813,96 +813,14 @@ fn vt_halo_at(sys: u32, snode: u32, pl: vec3f, fpl: f32) -> f32 {
   }
   return c * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl);
 }
-// The noise along a ray, each octave read at the rate its own period needs. An
-// octave coarser than the sample spacing is kept at knots 2^p of ray length apart
-// (the same knots for every ray) and interpolated (Catmull-Rom); a finer one is
-// read at the sample itself. Same octaves, weights and filter as vt_dust_field.
-const VT_STREAM_N: u32 = 8u;
-struct VtStream { v: vec4f, j: i32, key: i32 } // values at knots j-1 .. j+2
-var<private> vt_stream: array<VtStream, VT_STREAM_N>;
-struct VtNoiseRay { o: vec3f, d: vec3f, len: f32, rate: f32 } // local ray, its length, knots a period
-fn vt_noise_frame(pl: vec3f, sh: vec2f, scale: vec4f) -> vec3f {
-  let c = cos(sh.x);
-  let s = sin(sh.x);
-  return vec3f(c * pl.x - s * pl.y, s * pl.x + c * pl.y, pl.z * scale.w) / scale.x;
-}
-fn vt_octave(k: u32, q: vec3f, phase: vec3f) -> f32 {
-  return gamer_noise(GAMER_ROT[k] * q + 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
-}
-// Octave k at t: from its knots when they lie further apart than the samples (h).
-fn vt_octave_at(sys: u32, ray: VtNoiseRay, k: u32, freq: f32, t: f32, h: f32, q: vec3f, stretch: f32, scale: vec4f, phase: vec3f) -> f32 {
-  if (ray.rate <= 0.0 || k >= VT_STREAM_N) { return vt_octave(k, q * freq, phase); }
-  let e = floor(log2(scale.x / (ray.rate * ray.len * stretch * freq)));
-  let gap = exp2(e);
-  if (gap < 1.5 * h) { return vt_octave(k, q * freq, phase); }
-  let key = i32(e) + 1024 + 4096 * i32(sys);
-  let x = t / gap;
-  let j = i32(floor(x));
-  var v = vt_stream[k].v;
-  var miss = j - vt_stream[k].j;
-  if (vt_stream[k].key != key || miss < 0 || miss > 4) { miss = 4; }
-  for (var i = 4 - miss; i < 4; i++) {
-    let pk = ray.o + ray.d * (f32(j - 1 + i) * gap);
-    let qk = vt_noise_frame(pk, dust_shear(length(pk.xy)) * scale.z, scale);
-    v = vec4f(v.yzw, vt_octave(k, qk * freq, phase));
-  }
-  if (miss > 0) { vt_stream[k] = VtStream(v, j, key); }
-  let f = x - f32(j);
-  return v.y + 0.5 * f * (v.z - v.x + f * (2.0 * v.x - 5.0 * v.y + 4.0 * v.z - v.w + f * (3.0 * (v.y - v.z) + v.w - v.x)));
-}
-// The noise's factor at t (point pl): x for the dust it multiplies, y for the
-// local layer, k from vt_gas_at.
-fn vt_noise_at(sys: u32, ray: VtNoiseRay, t: f32, h: f32, pl: vec3f, fpl: f32, k: vec4f) -> vec2f {
-  let row = vt_sys_row;
-  if (vt_noise <= 0.0 || k.x + k.y <= 0.0 || vt_tables[row + 1u].x == 0.0) { return vec2f(1.0); }
-  let scale = vt_tables[row];
-  let phase = vt_tables[row + 2u].xyz;
-  let sh = dust_shear(length(pl.xy)) * scale.z;
-  let stretch = max(0.5 * (abs(sh.y) + sqrt(4.0 + sh.y * sh.y)), scale.w);
-  let q = vt_noise_frame(pl, sh, scale);
-  let fp = vec2f(fpl, max(fpl, k.w)) * (stretch / scale.x);
-  var phi = vec2f(1.0);
-  var f0 = 1.0;
-  for (var b = 0u; b < 4u; b++) {
-    if (scale.y >= 1.04 && fp.x * f0 >= 0.5) { break; }
-    let amp = vt_tables[row + 3u + b];
-    var sum = vec2f(0.0);
-    var lost = vec2f(0.0);
-    var freq = f0;
-    var seen = false;
-    var seen_y = false;
-    for (var j = 0u; j < 4u; j++) {
-      let w = vec2f(gamer_resolve(fp.x * freq), gamer_resolve(fp.y * freq));
-      lost += (1.0 - w * w) * amp[j] * amp[j];
-      if (w.x > 0.0) {
-        seen = true;
-        seen_y = seen_y || w.y > 0.0;
-        sum += w * (amp[j] * vt_octave_at(sys, ray, 4u * b + j, freq, t, h, q, stretch, scale, phase));
-      }
-      freq *= scale.y * GAMER_LAC[4u * b + j];
-    }
-    if (!seen) { break; }
-    let sigma = min(vec2f(1.0), sqrt(lost) * vt_tables[row + 7u].y);
-    phi.x *= gamer_phi(vec2f(sum.x, sigma.x), b);
-    if (k.y > 0.0 && seen_y) { phi.y *= gamer_phi(vec2f(sum.y, sigma.y), b); }
-    f0 = freq;
-  }
-  return mix(vec2f(1.0), vec2f(phi.x, phi.x / max(1e-3, phi.y)), vt_noise);
-}
-// Relative variance of the noise's true mean over a length `len` of ray about
-// its value filtered to fpl: what the filter removed, averaged along the ray.
-// Fitted to the noise itself (tools/transport-split/noise-stats.cpp).
-fn vt_noise_spread(pl: vec3f, dl: vec3f, fpl: f32, len: f32) -> f32 {
-  let scale = vt_tables[vt_sys_row];
-  let r = max(length(pl.xy), 1e-9);
-  let e = pl.xy / r;
-  let g = dust_shear(r).y * scale.z;
-  let dq = vec3f(dl.xy + g * dot(e, dl.xy) * vec2f(-e.y, e.x), dl.z * scale.w) / max(length(dl), 1e-30);
-  let wf = fpl * max(0.5 * (abs(g) + sqrt(4.0 + g * g)), scale.w) / scale.x;
-  let vp = 3.4 * pow(min(4.0 * wf, 1.0), 0.27);
-  let a = min(2.7 * wf, 0.5);
-  let l = len * length(dq) / scale.x;
-  return pow(pow(vp, -0.6) + pow(l / a, 0.6), -1.6666667);
+// The noise's factor at a point, k from vt_gas_at: x for the dust it multiplies,
+// y for the local layer.
+fn vt_noise_at(sys: u32, pl: vec3f, fpl: f32, k: vec4f) -> vec2f {
+  if (vt_noise <= 0.0 || k.x + k.y <= 0.0) { return vec2f(1.0); }
+  if (k.y <= 0.0) { return vec2f(mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise), 1.0); }
+  vt_load(sys);
+  let pair = dust_pair(pl, vec2f(fpl, max(fpl, k.w)));
+  return mix(vec2f(1.0), vec2f(pair.x, pair.x / max(1e-3, pair.y)), vt_noise);
 }
 
 // Prim-free dense march sample: exact same physics as vt_sample_march when every

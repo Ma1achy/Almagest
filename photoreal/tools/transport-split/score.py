@@ -37,7 +37,7 @@ def score(B,i,r,k,s=0):
     return dict(med=float(np.median(e)),p99=float(np.percentile(e,99)),over2=float((e>2).mean()*100),bias=float(np.concatenate(L).mean()),light=[float(100*(x/y-1)) for x,y in zip(la,lr)],texture=[round(x[0],3) for x in t],match=[round(x[1],3) for x in t],counts={n:float(x) for n,x in zip(CN,cn)})
 # cost in ms of the whole native Sun-size march (1.43 M rays, M3), from measured variants: see README
 def cost(c): return 72+.62*c['gas']+.70*c['star']+.10*c['light']+.312*c['noise']+.25*c['fetch']
-def row(n,q): return f"{n:26s} med {q['med']:4.1f} p99 {q['p99']:5.1f} >2 {q['over2']:5.1f}% bias {q['bias']:+5.2f} light {q['light'][1]:+6.1f}% | contrast {' '.join('%.2f'%x for x in q['texture'])} match {' '.join('%.2f'%x for x in q['match'])} | gas {q['counts']['gas']:6.0f} star {q['counts']['star']:5.0f} noise {q['counts']['noise']:7.0f} est {cost(q['counts']):5.0f} ms"
+def row(n,q): return f"{n:26s} med {q['med']:4.1f} p99 {q['p99']:5.1f} >2 {q['over2']:5.1f}% bias {q['bias']:+5.2f} light {q['light'][1]:+6.1f}% | contrast {' '.join('%.2f'%x for x in q['texture'])} match {' '.join('%.2f'%x for x in q['match'])} | gas {q['counts']['gas']:6.0f} star {q['counts']['star']:5.0f} fetch {q['counts']['fetch']:5.0f} noise {q['counts']['noise']:7.0f} est {cost(q['counts']):5.0f} ms"
 def png(f,a):
     a=np.clip(np.round(a),0,255).astype('u1'); h,w=a.shape[:2]; c=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
     open(f,'wb').write(b'\x89PNG\r\n\x1a\n'+c(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+c(b'IDAT',zlib.compress(np.concatenate([np.zeros((h,1),'u1'),a.reshape(h,-1)],1).tobytes(),9))+c(b'IEND',b''))

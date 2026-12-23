@@ -3,7 +3,7 @@ Picture: one column a setting, the reference first; rows plain, then the high-pa
 import sys,os,subprocess,hashlib
 from score import *
 D,O,V,F,B=sys.argv[1:6]; S=sys.argv[6:]; T=os.environ.get('TAG',f'{V}-{F}'); REF=os.environ.get('REF','ref,y=.0625,ph=4,j=20'); os.makedirs(O+'/ref',exist_ok=True); bl=snap(B)
-def run(out,s): subprocess.run([os.path.join(H,'build/march'),D,V,F,B,out,*s],check=True)
+def run(out,s): subprocess.run([os.path.join(H,'build',os.environ.get('BIN','march')),D,V,F,B,out,*s],check=True)
 rf=f"{O}/ref/{V}-{F}-{hashlib.sha1((B+REF+''.join(os.environ.get(e,'') for e in ('KEXT','DUST','MOVE'))).encode()).hexdigest()[:8]}.f32"
 if not os.path.exists(rf): run(rf+'.part',[REF]); os.rename(rf+'.part',rf)
 raw=f'{O}/{T}.f32'; run(raw,S); a=[np.concatenate([r,x],2) for r,x in zip(load(rf,1,bl),load(raw,len(S),bl))]; S=[REF,*S]
