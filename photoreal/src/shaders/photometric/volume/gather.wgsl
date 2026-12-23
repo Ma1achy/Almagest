@@ -1,5 +1,5 @@
 // Clouds gathered from the disc's own gas (physics/gas/gather.ts; CPU twin gatherPoint). Gas now at y came from x on the
-// same line from the birthplace, |x|^3 = |y|^3 + A |y|^2 (1 - |y|^2 / L^2)^2, and is |dx/dy| times as dense. All of the
+// same line from the birthplace, |x|^3 = |y|^3 + A |y|^2 (1 + (|y| / R)^8)^(-1/4) (1 - |y|^3 / L^3)^2 with L^3 = 4 A R^2, and is |dx/dy| times as dense. All of the
 // disc's gas is read at x: maps, layers and the noise's large eddies; small ones form where the gas is now (inner). Local units throughout. Overlapping clouds move the point one after
 // the other, by row, so a node's list has every cloud that a moved point can still meet (hii-gpu.ts pads them).
 const GK_MAX: u32 = 8u;
@@ -12,6 +12,14 @@ var<private> gk_at: array<GkCloud, 8>;
 struct GkMoved { p: vec3f, dense: f32, stretch: f32, inner: f32 }
 const GK_INNER: f32 = 0.375;
 
+// x: the moved volume over |y|^2 but for y^2, y: 1 - (|y| / L)^3, z: (|y| / R)^8. r2: distance squared.
+fn gk_law(pull: f32, reach: f32, r2: f32) -> vec3f {
+  let v = r2 / (reach * reach);
+  var q = 4.0 * pull * r2 / (reach * reach * reach);
+  q *= q;
+  q *= q;
+  return vec3f(pull * inverseSqrt(sqrt(1.0 + q)), max(1.0 - v * sqrt(v), 0.0), q);
+}
 fn gk_move(p0: vec3f, fp: f32) -> GkMoved {
   var o = GkMoved(p0, 1.0, 1.0, 0.0);
   for (var i = 0u; i < gk_n; i++) {
@@ -21,11 +29,13 @@ fn gk_move(p0: vec3f, fp: f32) -> GkMoved {
     let t = r2 / (c.reach * c.reach);
     if (t >= 1.0) { continue; }
     // A cloud too small to see in this read is left in the disc.
-    let pull = c.pull * (1.0 - smoothstep(0.06, 0.12, fp / c.reach));
-    if (pull <= 0.0) { continue; }
+    let seen = 1.0 - smoothstep(0.06, 0.12, fp / c.reach);
+    if (seen <= 0.0) { continue; }
     let y = sqrt(r2 + 0.02 * fp * fp) + 1e-12;
-    let s = 1.0 - t;
-    let dense = 1.0 + pull * (2.0 * s * s - 4.0 * t * s) / (3.0 * y);
+    let law = gk_law(c.pull, c.reach, r2);
+    let pull = seen * law.x;
+    let s = law.y;
+    let dense = 1.0 + pull * s * (2.0 * s / (1.0 + law.z) - 6.0 * (1.0 - s)) / (3.0 * y);
     o.p = c.at + d * pow(1.0 + pull * s * s / y, 0.33333333);
     o.dense *= dense;
     o.stretch *= pow(dense, 0.33333333);
@@ -75,8 +85,8 @@ fn gk_begin(s: VtSpan, ray: VtRay) {
     if (dot(near, near) < far * far) {
       let l = more.y / q.params.y;
       let y = max(length(near), 0.02 * l);
-      let s = max(1.0 - y * y / (l * l), 0.0);
-      gk_add(GkCloud(c, at.w / q.params.y, l, row, at.w / q.params.y * s * s / y));
+      let law = gk_law(at.w / q.params.y, l, y * y);
+      gk_add(GkCloud(c, at.w / q.params.y, l, row, law.x * law.y * law.y / y));
     }
   }
 }

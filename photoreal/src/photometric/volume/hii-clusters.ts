@@ -7,7 +7,7 @@
  */
 import { clump, type SceneDust } from '../physics/gas/birthplace';
 import { fastField } from '../physics/dust/fast-field';
-import { birthColumn, clumpColumn, drawnGas, gather, gathered, type Gather } from '../physics/gas/gather';
+import { gatherEffect, birthColumn, clumpColumn, drawnGas, gather, gathered, type Gather } from '../physics/gas/gather';
 import type { Drawn } from '../physics/dust/gamer';
 import { boundEddy, LARSON_KMS } from '../physics/nebular/stir';
 import { random } from '../physics/gas/clouds';
@@ -282,11 +282,9 @@ export function shareFronts(clusters: readonly HiiCluster[], pc: number) {
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Clouds one place can be drawn from (gather.wgsl GK_MAX): those that change the gas least there give way. */
 export const MOST_CLOUDS = 8;
-/** How much a cloud does to the gas r pc from its middle: what it moves, over the distance (gather.wgsl gk_add). */
-const effect = (g: Gather, r: number) => { const y = Math.max(r, 0.02 * g.reach), s = Math.max(0, 1 - (y / g.reach) ** 2); return g.pull * s * s / y; };
 const nearest = (g: Gather[], at: readonly number[], pcs: number) => {
   if (g.length <= MOST_CLOUDS) return g;
-  const kept = new Set([...g].map(x => ({ x, e: effect(x, apart(x.at, at) * pcs) })).sort((a, b) => b.e - a.e).slice(0, MOST_CLOUDS).map(o => o.x));
+  const kept = new Set([...g].map(x => ({ x, e: gatherEffect(x, apart(x.at, at) * pcs) })).sort((a, b) => b.e - a.e).slice(0, MOST_CLOUDS).map(o => o.x));
   return g.filter(x => kept.has(x));
 };
 /** Places tried in a cloud, for all its clusters together: a cloud's dense gas fills about a hundredth of it. */
@@ -347,8 +345,8 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
       left -= m; lit = clusterQ(m, d.ageMyr - SPREAD_MYR * random(seed, 1e6 + 512 * keyOf(d) + k, 0)) >= HII_MIN_Q;
     }
     if (!lit) continue;
-    const site = placeOf(d), g = gather(site, d.birthMsun / CLOUD_EFFICIENCY, birthColumn(layers.pressure(site), Math.min(2.5, Math.max(-2.5, normal(seed, 2e8 + keyOf(d), 0)))), pcs, scene);
-    if ((g.pull *= cloudThere(d.ageMyr)) > 0) clouds.set(d, g);
+    const site = placeOf(d), g = gather(site, d.birthMsun / CLOUD_EFFICIENCY, birthColumn(layers.pressure(site), Math.min(2.5, Math.max(-2.5, normal(seed, 2e8 + keyOf(d), 0)))), pcs, scene, cloudThere(d.ageMyr));
+    if (g.pull > 0) clouds.set(d, g);
   }
   const drawnBy = [...clouds.values()], moves = new Map(drawnBy.map(g => [g, farthest(g)]));
   for (const d of donors) {

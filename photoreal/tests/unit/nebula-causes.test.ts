@@ -18,7 +18,7 @@ describe('clouds gathered from the disc', () => {
       let m = 0; const n = 20000;
       for (let i = 0; i < n; i++) { const a = r * (i / n) ** 2, b = r * ((i + 1) / n) ** 2, q = (a + b) / 2; m += gathered(g, q).dense * (b ** 3 - a ** 3); }
       expect(m / gathered(g, r).from ** 3).toBeCloseTo(1, 3);
-      expect(gathered(g, r).dense).toBeGreaterThan(0.29);
+      expect(gathered(g, r).dense).toBeGreaterThan(0.499);
     }
     expect(gathered(g, g.reach).from).toBe(g.reach);
     // Its own mass lies within its own radius.
