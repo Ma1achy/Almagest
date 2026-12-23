@@ -1,10 +1,10 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { stellarBudget } from '../../src/photometric/physics/galaxy-model';
 import { haLum, o3Lum, planetaryNebulae, pnlfCount, pnlfMag, PN_CUTOFF, PN_FLOATS, PNLF_SLOPE, PNLF_SPAN, type PnPopulation } from '../../src/photometric/physics/planetary/population';
 import { drawNebula, globules, nebulaClass, nebulaGas, nebulaMap, octDir, octUv, rnd, sliceVolumes, texelShare } from '../../src/photometric/physics/planetary/shape';
-import { choosePn, globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, type PnGalaxy } from '../../src/photometric/volume/pn-gpu';
+import { choosePn, globuleRows, pnGalaxy, pnPrims, pnSlots, PN_ATLAS, VtPn, type PnGalaxy } from '../../src/photometric/volume/pn-gpu';
 import { f16BitsToF32 } from '../../src/photometric/procedural-half';
 import { PN_COARSE, PN_UNIT, pnChord, pnSteps, pnTexels } from '../../src/photometric/volume/pn-map';
 import { VT_PN_ROWS, VtNodeWord } from '../../src/photometric/volume/layout';
@@ -217,4 +217,24 @@ it('keeps the whole of every light in the coarse copy of a map', () => {
       sum[c]! += PN_UNIT * f16BitsToF32(t.coarse[4 * ((k * (C.n + 2) + j + 1) * (C.n + 2) + i + 1) + c]!) * texelShare(i, j, C.n) * vol[k]!;
     for (const x of sum) expect(x).toBeCloseTo(1, 1.7);
   }
+});
+
+it('keeps the map of a nebula until its finer one has come', async () => {
+  // The device and the worker as far as the maps use them.
+  const writes = new Map<number, number[]>(), jobs: { job: number; id: number; n: number; m: number }[] = [];
+  vi.stubGlobal('GPUTextureUsage', {}); vi.stubGlobal('Worker', class { onmessage: ((e: unknown) => void) | null = null; constructor() { worker = this; } postMessage(j: (typeof jobs)[number]) { jobs.push(j); } });
+  let worker!: { onmessage: ((e: unknown) => void) | null };
+  const device = { createTexture: () => ({}), queue: { writeTexture() {}, writeBuffer: (_b: unknown, at: number, d: Float32Array) => writes.set(at / 16, [...d.slice(0, 4)]) } } as unknown as GPUDevice;
+  const data = new Float32Array(PN_FLOATS); data.set([0, 0, 0, 0.3, 1, 1, 1, 1]);
+  const pn = new VtPn(device), g: PnGalaxy = { count: 1, data, ids: Uint32Array.of(3), pc: 1000, unit: [1, 1, 1] };
+  pn.setScene([g], 100);
+  const see = (px: number) => { const eye: [number, number, number] = [0, 0, 0.3 / 1000 / (0.002 * px)]; pn.choose(null!, [eye]); pn.maps(null!, [eye], 0.002); };
+  const send = () => { const j = jobs.pop()!; worker.onmessage!({ data: { ...j, rOutPc: 0.5, rmsPc: 0.2, texels: new Uint16Array(0), coarse: new Uint16Array(0) } }); };
+  const map = () => writes.get(101)?.[2] ?? 0;
+  see(2.5); expect(jobs.map(j => j.n)).toEqual([96]); send(); expect(map()).toBe(96);
+  see(70); expect(jobs.map(j => j.n)).toEqual([160]); expect(map()).toBe(96);
+  send(); expect(map()).toBe(160);
+  see(75); expect(map()).toBe(160); see(100); expect(map()).toBe(160);
+  see(1); expect(map()).toBe(0);
+  vi.unstubAllGlobals();
 });

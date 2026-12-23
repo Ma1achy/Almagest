@@ -19,8 +19,8 @@ const PN_MAX = PN_SINGLES + PN_GROUPS;
 const RMS = 0.85, OUTER = 1;
 /** A map cannot reach past this many catalogue radii (ansae and all) [M on 400 draws: 1.1-6.3]. */
 export const PN_REACH = 7;
-/** Atlas room: maps by size (n x n directions, m radii), and the radius in pixels that wants one. One large and four small stand side by side. */
-const SIZES = [{ n: 160, m: 60, px: 60, at: [[0, 0]] }, { n: 96, m: 40, px: 5, at: [[162, 0], [260, 0], [162, 98], [260, 98]] }] as const;
+/** Atlas room: maps by size (n x n directions, m radii), and the radius in pixels that wants one (2: before the march, from 3 on, shows it). One large and four small stand side by side. */
+const SIZES = [{ n: 160, m: 60, px: 60, at: [[0, 0]] }, { n: 96, m: 40, px: 2, at: [[162, 0], [260, 0], [162, 98], [260, 98]] }] as const;
 export const PN_ATLAS = [358, 196, 60] as const;
 /** Where each map sits in the atlas. */
 export const pnSlots = () => SIZES.flatMap(({ n, m, at }) => at.map(([x, y]) => ({ x, y, n, m })));
@@ -218,7 +218,9 @@ export class VtPn {
   }
   private unlink(tables: GPUBuffer, s: Slot) {
     const row = s.id < 0 ? undefined : this.rowOf[s.system]?.get(s.id);
-    if (row !== undefined) { const r = this.galaxies[s.system]!.data[s.id * PN_FLOATS + 3]!; this.device.queue.writeBuffer(tables, 16 * (row + 1), Float32Array.of(0, 0, 0, 0, r, RMS * r, r)); }
+    // Another map of the same nebula, coarser or finer, may have taken over.
+    const other = this.slots.find(q => q !== s && q.id === s.id && q.system === s.system && q.map);
+    if (other) this.link(tables, other); else if (row !== undefined) { const r = this.galaxies[s.system]!.data[s.id * PN_FLOATS + 3]!; this.device.queue.writeBuffer(tables, 16 * (row + 1), Float32Array.of(0, 0, 0, 0, r, RMS * r, r)); }
     s.id = -1; s.map = null; this.waiting.delete(s.asked);
   }
 
@@ -241,9 +243,13 @@ export class VtPn {
       room.set(z.n, room.get(z.n)! - 1); want.push({ id: v.id, system: v.system, n: z.n }); break;
     }
     const is = (s: Slot, w: (typeof want)[number]) => s.id === w.id && s.system === w.system && s.n === w.n;
-    for (const s of this.slots) if (s.id >= 0 && !want.some(w => is(s, w))) this.unlink(tables, s);
+    // A map stays until the one of another size that follows it has come: no plain disc between the two.
+    const next = (s: Slot) => want.find(w => w.id === s.id && w.system === s.system && !this.slots.some(q => is(q, w) && q.map));
+    for (const s of this.slots) if (s.id >= 0 && !want.some(w => is(s, w)) && !(s.map && next(s))) this.unlink(tables, s);
     for (const w of want) if (!this.slots.some(s => is(s, w))) {
-      const s = this.slots.find(x => x.n === w.n && x.id < 0)!;
+      const s = this.slots.find(x => x.n === w.n && x.id < 0) ?? this.slots.find(x => x.n === w.n && !want.some(v => is(x, v)));
+      if (!s) continue;
+      if (s.id >= 0) this.unlink(tables, s);
       s.id = w.id; s.system = w.system; s.asked = ++this.job; this.waiting.set(s.asked, s);
       this.thread(tables).postMessage({ job: s.asked, id: this.galaxies[w.system]!.ids[w.id]!, n: s.n, m: s.m });
     }

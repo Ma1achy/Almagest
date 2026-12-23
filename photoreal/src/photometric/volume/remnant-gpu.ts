@@ -197,14 +197,17 @@ export class VtShells {
     const want = new Map<Placed, number>(), index = new Map<Placed, number>();
     for (const [i, n] of chosen.want) { want.set(sc.shells[i]!, n); index.set(sc.shells[i]!, i); }
     const Q = this.device.queue, rowAt = (i: number) => 16 * (sc.firstRow + VT_SHELL_ROWS * i), lost: Placed[] = [], jobs: Placed[] = [];
-    for (const s of this.slots) if (s.shell && want.get(s.shell) !== s.n) { lost.push(s.shell); s.shell.slot = null; s.shell = null; }
+    const free = (s: Slot) => { lost.push(s.shell!); s.shell!.slot = null; s.shell = null; };
+    for (const s of this.slots) if (s.shell && !want.has(s.shell)) free(s);
     let texels = 0;
     this.waiting = 0;
-    for (const [p, n] of want) if (!p.slot) {
-      // The biggest first; what does not fit in this frame stays a Gaussian of the same light until the next.
-      if (texels >= BUILD_TEXELS) { this.waiting++; continue; }
+    for (const [p, n] of want) if (p.slot?.n !== n) {
+      // The biggest first; what does not fit in this frame keeps the map it has, or stays a Gaussian of the same light, until the next.
+      const s = this.slots.find(x => x.n === n && !x.shell) ?? this.slots.find(x => x.n === n && want.get(x.shell!) !== n);
+      if (texels >= BUILD_TEXELS || !s) { this.waiting++; continue; }
       texels += Math.max(n, 128) ** 2;
-      const s = this.slots.find(x => x.n === n && !x.shell)!;
+      if (s.shell) free(s);
+      if (p.slot) p.slot.shell = null;
       s.shell = p; p.slot = s; jobs.push(p);
     }
     for (const p of lost) if (!p.slot) Q.writeBuffer(tables, rowAt(sc.shells.indexOf(p)) + 32, Float32Array.from(sizeRow(p.s, 0)));
