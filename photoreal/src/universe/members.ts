@@ -9,7 +9,7 @@
 // the shell of early matter that comes in at that moment. Nothing appears or vanishes
 // but by merging.
 import { child, uniform, type Name } from '../photometric/census/chance';
-import { ageAt as censusAge, expansion, HUBBLE_GYR, r200, redshiftAt } from '../photometric/census/cosmos';
+import { ageAt as censusAge, expansion, HUBBLE_GYR, redshiftAt } from '../photometric/census/cosmos';
 import { arrivals, type Arrival, type Path } from '../photometric/census/galaxy';
 import { pathOf } from '../photometric/census/population';
 import type { Vec3 } from './interface';
@@ -33,12 +33,15 @@ export function direction(n: Name, lane: number): Vec3 {
 }
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
+/** Radius that holds 200 times the mean density, comoving Mpc: 1 / 200^(1/3) of the ball of early matter. */
+export const edgeOf = (mass: number) => radiusOf(mass) / 5.848;
 /** Place of an arrival from the centre of its host, comoving Mpc. Continuous through its falling in. */
 export function orbit(a: Arrival, host: Path, m: Moment): Vec3 {
-  const e1 = direction(a.name, 84), mass = host.mass(a.z), edge = r200(mass, a.z) / 1000;    // proper Mpc
+  // masses here are those of the halo counts, inside 200 times the mean density
+  const e1 = direction(a.name, 84), mass = host.mass(a.z), last = edgeOf(mass), edge = last / (1 + a.z);    // comoving, proper Mpc
   if (m.t <= a.t) {
     // matter on the shell that holds the host's mass: straight in as growth goes on
-    const shell = radiusOf(mass * (1 + a.ratio)), last = edge * (1 + a.z), s = shell + (last - shell) * m.D / growth(a.z);
+    const shell = radiusOf(mass * (1 + a.ratio)), s = shell + (last - shell) * m.D / growth(a.z);
     return [e1[0] * s, e1[1] * s, e1[2] * s];
   }
   // a turning ellipse that shrinks as it sinks; a.turn is how round it is. Sinking and shape are set so that

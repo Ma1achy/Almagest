@@ -15,6 +15,7 @@ import { growth2, haloBias, haloCount, massIn, radiusOf } from './cosmology';
 import { exp, log, pow } from './det';
 import { RADII, sample, spacing } from './field';
 import { hashCell } from './noise';
+import { SURE } from './peaks';
 import { FINEST, type Knot } from './web';
 
 export const D2_NOW = growth2(0);
@@ -106,16 +107,17 @@ function gathered(p: Knot['peaks'], i: number) {
 const FALL_REACH = 2;
 /** Matter just outside a large halo is falling onto it, faster than smoothed linear motion says. For a halo of radius `own` at x
  *  (Mpc from the tile's corner): its pull, bent towards the largest halo within two of that one's radii.
- *  The shell at u radii ends at r200 (1 + 7.5 (u - 1)) today: u = 1 has just fallen in, u = 1.4 is turning round at
- *  4 r200 (spherical collapse; numbers from memory), and by u = 2 the plain motion is back. */
+ *  The shell at u radii ends at r200 (1 + 7.5 (u - 1)) today: u = 1 has just fallen in, u = 1.4 is turning round at 4 r200.
+ *  Spherical collapse, density (1 - d / 1.686)^-1.686 for a linear mean density d = 1.686 u^-1.2 inside, gives
+ *  4.4 and 8.5 r200 at u = 1.4 and 2 (DERIVED). Beyond, plain motion does as well: carried on to 2.6 it lowered the clustering at 2 Mpc. */
 function drawnIn(g: Float64Array, x: Vec3, pull: Vec3, own: number): Vec3 {
   // largest first, so the first that is near enough is the one
-  for (let j = 0; j < g.length; j += 7) {
-    const R = g[j + 3]!;
+  for (let j = 0; j < g.length; j += 8) {
+    const R = g[j + 3]!, end = g[j + 7]!;
     if (R <= own * 1.15) break;
     const dx = x[0] - g[j]!, dy = x[1] - g[j + 1]!, dz = x[2] - g[j + 2]!, u = Math.sqrt(dx * dx + dy * dy + dz * dz) / R;
-    if (u >= FALL_REACH || u < 0.3) continue;
-    const f = Math.min(1, (FALL_REACH - u) / 0.8), w = f * f * (3 - 2 * f), to = (1 + 7.5 * Math.max(0, u - 1)) / (5.848 * u) - 1;
+    if (u >= end || u < 0.3) continue;
+    const f = Math.min(1, (end - u) / 0.8), w = f * f * (3 - 2 * f), to = (1 + 7.5 * Math.max(0, u - 1)) / (5.848 * u) - 1;
     return [pull[0] + w * (g[j + 4]! + dx * to - pull[0]), pull[1] + w * (g[j + 5]! + dy * to - pull[1]), pull[2] + w * (g[j + 6]! + dz * to - pull[2])];
   }
   return pull;
@@ -124,19 +126,23 @@ const known = new WeakMap<Knot, Float64Array>();
 /** Those of them that can bend anything in a box: low corner and width, Mpc from the tile's corner. */
 function giantsBy(k: Knot, lo: Vec3, wide: number) {
   const g = giants(k), out: number[] = [];
-  for (let j = 0; j < g.length; j += 7) {
+  for (let j = 0; j < g.length; j += 8) {
     let d2 = 0;
     for (let a = 0; a < 3; a++) { const d = Math.max(0, lo[a]! - g[j + a]!, g[j + a]! - lo[a]! - wide); d2 += d * d; }
-    if (d2 < (FALL_REACH * g[j + 3]!) ** 2) for (let a = 0; a < 7; a++) out.push(g[j + a]!);
+    if (d2 < (g[j + 7]! * g[j + 3]!) ** 2) for (let a = 0; a < 8; a++) out.push(g[j + a]!);
   }
   return Float64Array.from(out);
 }
-/** All haloes a tile knows of, largest first: place from its corner, gathered radius, pull. */
+/** All haloes a tile knows of, largest first: place from its corner, gathered radius, pull, how many radii it reaches. */
 function giants(k: Knot) {
   const old = known.get(k);
   if (old) return old;
   const rows: number[][] = [];
-  for (const { p } of k.chain) for (let j = 0; j < p.count; j++) if (p.real[j] && p.born[j]! <= 1) rows.push([p.x[j]! + p.corner[0] - k.peaks.corner[0], p.y[j]! + p.corner[1] - k.peaks.corner[1], p.z[j]! + p.corner[2] - k.peaks.corner[2], gathered(p, j), p.pull[3 * j]!, p.pull[3 * j + 1]!, p.pull[3 * j + 2]!]);
+  for (const { p } of k.chain) for (let j = 0; j < p.count; j++) if (p.real[j] && p.born[j]! <= 1) {
+    // no further than every tile is sure to know it
+    const R = gathered(p, j);
+    rows.push([p.x[j]! + p.corner[0] - k.peaks.corner[0], p.y[j]! + p.corner[1] - k.peaks.corner[1], p.z[j]! + p.corner[2] - k.peaks.corner[2], R, p.pull[3 * j]!, p.pull[3 * j + 1]!, p.pull[3 * j + 2]!, Math.min(FALL_REACH, (SURE - 0.5) * spacing(p.level) / R)]);
+  }
   rows.sort((a, b) => b[3]! - a[3]! || a[0]! - b[0]!);
   const made = Float64Array.from(rows.flat());
   known.set(k, made);
@@ -178,7 +184,7 @@ function reachOf(k: Knot, from: Vec3, wide: number, h: number, law: boolean) {
     const lo = [((o >> 2) & 1) * 2 + ((s >> 2) & 1), ((o >> 1) & 1) * 2 + ((s >> 1) & 1), (o & 1) * 2 + (s & 1)].map((v, a) => from[a]! + v * part), least = [0, 0, 0], most = [0, 0, 0], g = box(lo, part);
     for (let x = lo[0]!; x <= lo[0]! + part; x += step) for (let y = lo[1]!; y <= lo[1]! + part; y += step) for (let z = lo[2]!; z <= lo[2]! + part; z += step) {
       const i = ((Math.round(x) - f.lo[0]) * f.n + Math.round(y) - f.lo[1]) * f.n + Math.round(z) - f.lo[2];
-      let p: Vec3 = [f.data[1]![i]! * f.scale[1]!, f.data[2]![i]! * f.scale[2]!, f.data[3]![i]! * f.scale[3]!];
+      let p: Vec3 = law ? calmPull(k, x, y, z) : [f.data[1]![i]! * f.scale[1]!, f.data[2]![i]! * f.scale[2]!, f.data[3]![i]! * f.scale[3]!];
       if (g.length) p = drawnIn(g, [x * h - corner[0], y * h - corner[1], z * h - corner[2]], p, 0);
       for (let a = 0; a < 3; a++) { least[a] = Math.min(least[a]!, p[a]!); most[a] = Math.max(most[a]!, p[a]!); }
     }
@@ -186,6 +192,10 @@ function reachOf(k: Knot, from: Vec3, wide: number, h: number, law: boolean) {
   }
   return out;
 }
+
+/** Pull on a small halo at a place in cells of level 9. Waves of that level have long collapsed today; in straight-line motion
+ *  they would carry haloes through the threads and out again, so they are left out (truncated Zel'dovich: Coles et al. 1993, from memory). */
+const calmPull = (k: Knot, x: number, y: number, z: number): Vec3 => [sample(k.calm, 1, x / 2, y / 2, z / 2), sample(k.calm, 2, x / 2, y / 2, z / 2), sample(k.calm, 3, x / 2, y / 2, z / 2)];
 
 const masks = new WeakMap<Knot, Uint8Array>();
 /** Cells of a level-9 tile that belong to a larger halo. */
@@ -223,7 +233,7 @@ export function lawHosts(k: Knot, level: number, cell: Vec3, seed: number): Host
       const at: Vec3 = [x + uniform(name, 72) - 0.5, y + uniform(name, 73) - 0.5, z + uniform(name, 74) - 0.5];
       const s = 0.25;                      // the pull of second order lies on level 7
       rows.push({
-        name, x: at.map((w, a) => w - cell[a]! * wide) as Vec3, p: drawnIn(big, at.map((w, a) => w - base[a]!) as Vec3, [sample(k.total, 1, ...at), sample(k.total, 2, ...at), sample(k.total, 3, ...at)], 0),
+        name, x: at.map((w, a) => w - cell[a]! * wide) as Vec3, p: drawnIn(big, at.map((w, a) => w - base[a]!) as Vec3, calmPull(k, at[0], at[1], at[2]), 0),
         p2: [sample(k.tide, 0, at[0] * s, at[1] * s, at[2] * s), sample(k.tide, 1, at[0] * s, at[1] * s, at[2] * s), sample(k.tide, 2, at[0] * s, at[1] * s, at[2] * s)],
         logM: law.logM[j]! + law.step * uniform(name, 75), speed: exp(LAW.growthSpread * Math.max(-2.6, Math.min(2.6, gauss(name))) - LAW.growthSpread ** 2 / 2), born: 0, slot: i,
         // its address: the cell of its own level nearest to it, inside the coarse cell it was drawn in

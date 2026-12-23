@@ -13,6 +13,7 @@ export interface Knot {
   /** Density and pull. */ total: Packed;
   /** Density in the smallest ball of this level, only on the finest. */ ground?: Packed;
   /** Second-order pull; from level 8 on the parent's. */ tide: Packed;
+  /** Density and pull of the level above, without the finest waves. */ calm: Packed;
   bytes: number;
 }
 const key = (level: number, c: Vec3) => `${level}/${c[0]}/${c[1]}/${c[2]}`;
@@ -59,6 +60,6 @@ export class Web {
     });
     const ground = level === FINEST ? pack([r.smooth[0]!], box.lo, box.n, cell.map(c => c * TILE) as Vec3, TILE) : undefined;
     const bytes = sizeOf(total) + (level <= TIDE ? sizeOf(tide!) : 0) + (ground ? sizeOf(ground) : 0) + peaks.count * 114;
-    return { level, cell, chain, peaks, patches: own, pull, pull2, total, ground, tide: tide!, bytes };
+    return { level, cell, chain, peaks, patches: own, pull, pull2, total, ground, tide: tide!, calm: parent?.total ?? total, bytes };
   }
 }

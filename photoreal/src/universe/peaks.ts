@@ -24,7 +24,7 @@ const EXCLUDE = [1, 1.15, 1.3] as const, FLANK = 2.2;
 /** Latest growth looked at: a little past today, so that today's haloes know if they are about to be swallowed. */
 const D_MAX = 1.02;
 /** How far beyond the edge (cells) a tile knows whether a peak is real. */
-const SURE = 9.3;
+export const SURE = 9.3;
 
 const VAR = log(1 + (BETA.spread / BETA.mean) ** 2);
 /** What tides ask of a place, drawn by its cell. */

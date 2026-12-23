@@ -23,7 +23,7 @@ const makers: Record<string, () => Scene | null> = {
       const a = big(at), near = around(a.x, 2.2, 2e10).filter(g => len(sub(g.x, a.x)) > 1e-4), b = near[0];
       if (near.length !== 1 || !b) continue;
       const d = len(sub(b.x, a.x));
-      if (d < 0.6 || d > 1 || !b.r.galaxy.kind.includes('spiral')) continue;
+      if (d < 0.65 || d > 0.9 || !b.r.galaxy.kind.includes('spiral')) continue;
       const n = s.around(placeOf(add(a.x, sub(b.x, a.x), 0.5)), 1.5, NOW, 4e9).count, way = unit(sub(b.x, a.x)), side = across(way);
       return scene('group', 'Two large spirals and their small companions, seen from beside the nearer one', at, add(add(a.x, way, -0.16), side, 0.1), add(a.x, sub(b.x, a.x), 0.5), 60, { ...facts(a), apartMpc: +d.toFixed(3), otherLogStars: +Math.log10(b.r.galaxy.stars).toFixed(2), otherKind: b.r.galaxy.kind, membersWithin1_5Mpc: n });
     }
