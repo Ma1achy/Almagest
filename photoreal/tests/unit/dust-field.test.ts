@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import { readFileSync } from 'node:fs';
-import { gamerFormula, gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../../src/photometric/physics/dust/gamer-lut';
+import { digest, gamerFormula, gamerLutR16, GAMER_LUT_ASSET_PARAMS } from '../../src/photometric/physics/dust/gamer-lut';
 import { defaultDustFieldParams, dustField, dustFieldUniform, type DustFieldParams } from '../../src/photometric/physics/dust/field';
 import {
   GAMER_BANDS, GAMER_DEFAULTS, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerG, gamerLogPhi, gamerLutCoord, gamerMean,
@@ -163,7 +163,7 @@ describe('GAMER dust field', () => {
 
   test('the shipped LUT asset is the bake of the calibrated parameters', () => {
     const meta = JSON.parse(readFileSync(new URL('../../src/photometric/physics/data/gamer-lut.json', import.meta.url), 'utf8'));
-    expect(meta).toEqual({ ...GAMER_LUT_ASSET_PARAMS, formula: gamerFormula() });
+    expect(meta).toEqual({ ...GAMER_LUT_ASSET_PARAMS, formula: gamerFormula(), table: digest(new Uint8Array(gamerLutR16().buffer)) });
     // Another transform must give another name.
     expect(gamerFormula({ ...GAMER_DEFAULTS, floor: .11 })).not.toBe(gamerFormula());
     const asset = new Uint16Array(readFileSync(new URL('../../src/photometric/physics/data/gamer-lut.r16f', import.meta.url)).buffer.slice(0));

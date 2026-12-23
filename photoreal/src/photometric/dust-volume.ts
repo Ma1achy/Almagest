@@ -11,7 +11,7 @@ import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
 import gamerLutMeta from './physics/data/gamer-lut.json';
-import { gamerFormula } from './physics/dust/gamer-lut';
+import { digest, gamerFormula } from './physics/dust/gamer-lut';
 import { youngFace, youngSources } from './volume/young-map';
 import { LAYER_MAP, starLayerFace } from './physics/stellar-layers';
 import { stellarPattern, NEAR_ROWS, STELLAR_PATTERN_FLOATS } from './stellar-volume';
@@ -503,6 +503,7 @@ export class DustVolume {
     // field is flat (unit mean), which is the right image for that moment.
     if (gamerLutMeta.formula !== gamerFormula()) throw Error('gamer-lut.r16f was baked from another formula than gamer.ts holds: run tools/gamer-lut.ts');
     void fetch(gamerLutUrl).then(r => r.arrayBuffer()).then(buf => {
+      if (gamerLutMeta.table !== digest(new Uint8Array(buf))) throw Error('gamer-lut.r16f is not the table gamer-lut.json describes: run tools/gamer-lut.ts');
       const u16 = new Uint16Array(buf);
       device.queue.writeTexture({ texture: this.tile! }, u16, { bytesPerRow: LUT_N * 2, rowsPerImage: LUT_N }, [LUT_N, LUT_N, LUT_NA]);
       const slice = LUT_N * LUT_N;
@@ -526,7 +527,7 @@ export class DustVolume {
       // Redraw on arrival: an idle on-demand view would otherwise keep the flat field.
       (globalThis as { __dustFieldReady?: boolean }).__dustFieldReady = true;
       globalThis.dispatchEvent?.(new Event('rosse:dust-field-ready'));
-    }).catch(() => { /* keep the flat field */ });
+    }).catch(e => console.error('Dust noise table not loaded, dust stays flat:', e));
   }
 
   /** Resolves once the tree's current scene is built (its gas maps), so the next frame marches it. */

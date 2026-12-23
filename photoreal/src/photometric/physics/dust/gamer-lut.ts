@@ -3,7 +3,7 @@
 // Baked by tools/gamer-lut.ts; tests/unit/dust-field.test.ts checks the
 // asset against a fresh bake.
 import { f32ToF16Bits } from '../../types';
-import { GAMER_BANDS, GAMER_DEFAULTS, GAMER_LACUNARITY, GAMER_PAIR, gamerBandOf, gamerG, gamerLut, LUT_N, LUT_NA, type GamerParams } from './gamer';
+import { GAMER_BANDS, GAMER_DEFAULTS, GAMER_LACUNARITY, GAMER_PAIR, gamerBandOf, gamerG, gamerLut, LUT_N, LUT_NA, gamerSpectrum, type GamerParams } from './gamer';
 
 export const GAMER_LUT_RATIO = 2;
 export const GAMER_LUT_ASSET_PARAMS: GamerParams & { ratio: number; n: number; na: number } =
@@ -16,8 +16,15 @@ export const GAMER_LUT_ASSET_PARAMS: GamerParams & { ratio: number; n: number; n
  */
 export function gamerFormula(g: GamerParams = GAMER_DEFAULTS): string {
   const probe = Array.from({ length: GAMER_BANDS }, (_, b) => [0, .03, .2, 1].flatMap(r => [0, .1, .6].map(s => gamerG(r, s, gamerBandOf(g, b)).toPrecision(6))));
+  return digest(new TextEncoder().encode(JSON.stringify([GAMER_LUT_ASSET_PARAMS, GAMER_PAIR, GAMER_LACUNARITY.map(x => x.toPrecision(6)),
+    // Each octave's weight in its own sum: tells how many sums a band has.
+    gamerSpectrum(g, GAMER_LUT_RATIO).band.map(x => x.toPrecision(6)), probe])));
+}
+
+/** FNV-1a of some bytes, as hex: also tells whether the shipped table is the one its json describes. */
+export function digest(bytes: Uint8Array): string {
   let h = 0x811c9dc5;
-  for (const c of JSON.stringify([GAMER_LUT_ASSET_PARAMS, GAMER_PAIR, GAMER_LACUNARITY.map(x => x.toPrecision(6)), probe])) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
+  for (const b of bytes) h = Math.imul(h ^ b, 0x01000193) >>> 0;
   return h.toString(16).padStart(8, '0');
 }
 
