@@ -10,10 +10,10 @@
 fn seek(base: u32, n: u32, x: f32) -> vec2f { var lo = 0u; var hi = n - 1u; for (; hi - lo > 1u;) { let m = (lo + hi) >> 1u; if (A[base + m] <= x) { lo = m; } else { hi = m; } } return vec2f(f32(lo), clamp((x - A[base + lo]) / (A[base + hi] - A[base + lo]), 0.0, 1.0)); }
 @compute @workgroup_size(8, 8) fn fill(@builtin(global_invocation_id) id: vec3u) {
   let dim = textureDimensions(o_smooth); if (id.x >= dim.x || id.y >= dim.y) { return; }
-  let R = P.eye.w; let half_v = dim.y / 2u; let sky = id.y >= half_v; let v = (f32(id.y % half_v)) / f32(half_v - 1u); let r = R + P.fwd.w; let out = P.fwd.w > P.star.w;
+  let R = P.eye.w; let half_v = dim.y / 2u; let sky = id.y >= half_v; let v = (f32(id.y % half_v)) / f32(half_v - 1u); let r = R + P.fwd.w; let above = P.fwd.w > P.star.w;
   // direction: angle from straight down, set from how far the ray passes from the centre
   let rt = R + P.star.w; var s: f32; var c: f32;
-  if (out) { let b = select(R * (1.0 - v * v), R + (rt - R) * v * v * 0.99999, sky); s = b / r; c = -sqrt(max(1.0 - s * s, 0.0)); }
+  if (above) { let b = select(R * (1.0 - v * v), R + (rt - R) * v * v * 0.99999, sky); s = b / r; c = -sqrt(max(1.0 - s * s, 0.0)); }
   else { let h = sqrt(max(P.fwd.w * (P.fwd.w + 2.0 * R), 0.0)) / r; if (sky) { c = -h + v * v * (1.0 + h); } else { c = -h - v * v * (1.0 - h); } s = sqrt(max(1.0 - c * c, 0.0)); }
   // azimuth from the star, denser near it
   let u = f32(id.x) / f32(dim.x - 1u); let az = PI * u * u * (3.0 - 2.0 * u);
@@ -31,7 +31,7 @@ fn seek(base: u32, n: u32, x: f32) -> vec2f { var lo = 0u; var hi = n - 1u; for 
     textureStore(o_smooth, vec3u(id.xy, k), vec4f(acc, 1.0)); textureStore(o_peak, vec3u(id.xy, k), vec4f(pk, 1.0)); textureStore(o_through, vec3u(id.xy, k), vec4f(th / white, 1.0));
     if (k == n - 1u) { break; }
     for (var j = 0u; j < sub; j++) {
-      let f = (f32(k) + f32(j + 1u) / f32(sub)) / f32(n - 1u); let te = t0 + (t1 - t0) * select(f * f, f, out); let dt = te - t; let m = o + d * (t + 0.5 * dt); t = te;
+      let f = (f32(k) + f32(j + 1u) / f32(sub)) / f32(n - 1u); let te = t0 + (t1 - t0) * select(f * f, f, above); let dt = te - t; let m = o + d * (t + 0.5 * dt); t = te;
       let z = clamp(height_of(m), 0.001, P.star.w); let um = up_at(m); let mu = dot(um, l); let rm = R + z;
       let a = seek(O[2].x, nr, rm * 1000.0); let q = seek(O[2].y, nat, mu); let x = seek(O[2].z, nax, mu); let ia = u32(a.x);
       let h = sqrt(max(z * (z + 2.0 * R), 0.0)) / rm; let lit = smoothstep(-0.0052, 0.0052, mu + h); let dz = dot(um, d); let dh = (cs - mu * dz) / sqrt(max(1.0 - mu * mu, 1e-9));

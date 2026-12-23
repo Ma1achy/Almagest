@@ -3,10 +3,10 @@
 import { BLOCK, MEAN, PHASE, SUN, type AirData, type PageData, type V3, cross, dot, eastNorth, lin } from './data';
 
 export interface Camera { at: V3; alt: number; fwd: V3; up: V3; fov: number }     // at: unit direction from the planet's centre, km, body axes; fov across, rad
-export interface Settings { block: number; quality: number; lightSide: number; lightSlices: number; lightPerFrame: number; shadowSteps: number; farSteps: number; count: boolean; top: number }
-export const REFERENCE: Settings = { block: 1, quality: 2, lightSide: 512, lightSlices: 32, lightPerFrame: 32, shadowSteps: 24, farSteps: 160, count: false, top: 19 };
-export const DEFAULT: Settings = { block: 4, quality: 1, lightSide: 256, lightSlices: 24, lightPerFrame: 6, shadowSteps: 12, farSteps: 48, count: false, top: 19 };
-export const CHEAP: Settings = { block: 4, quality: 0.6, lightSide: 192, lightSlices: 16, lightPerFrame: 2, shadowSteps: 8, farSteps: 24, count: false, top: 19 };
+export interface Settings { block: number; quality: number; lightSide: number; lightSlices: number; lightPerFrame: number; shadowSteps: number; farSteps: number; /** Pixel size, km, from which whole columns replace the walk through billows. */ farFrom: number; count: boolean; top: number; /** Pixel size the detail is chosen for, over the real one. */ footprint: number }
+export const REFERENCE: Settings = { block: 1, quality: 2, lightSide: 512, lightSlices: 32, lightPerFrame: 32, shadowSteps: 24, farSteps: 160, farFrom: 1.2, count: false, top: 19, footprint: 1 };
+export const DEFAULT: Settings = { block: 4, quality: 1, lightSide: 256, lightSlices: 24, lightPerFrame: 6, shadowSteps: 12, farSteps: 48, farFrom: 0.7, count: false, top: 19, footprint: 1 };
+export const CHEAP: Settings = { block: 4, quality: 0.6, lightSide: 192, lightSlices: 16, lightPerFrame: 2, shadowSteps: 8, farSteps: 24, farFrom: 0.45, count: false, top: 19, footprint: 1 };
 export type Sources = Record<'air-view' | 'cloud-light' | 'cloud-march' | 'cloud-resolve' | 'planet-frame', string>;
 
 const BYTES = 1552, AIR = [64, 128, 32] as const;
@@ -21,17 +21,17 @@ export class Planet {
   private constructor(private dev: GPUDevice, private air: AirData, private pages: PageData[], block: Int8Array, private w: number, private h: number, private s: Settings) {
     if (pages.length < 1 || pages.length > 4 || pages.some(p => p.size !== pages[0]!.size)) throw new Error('one to four pages of one size, finest first');
     const B = { rgba16float: 8, rgba8unorm: 4, rgba8snorm: 4, r32uint: 4, r32float: 4 } as Record<string, number>, S = GPUTextureUsage.TEXTURE_BINDING, W = GPUTextureUsage.STORAGE_BINDING, D = GPUTextureUsage.COPY_DST;
-    const make = (label: string, format: GPUTextureFormat, size: readonly [number, number, number?], usage: number, dimension: GPUTextureDimension = '2d') => { const t = dev.createTexture({ label, format, size: size as [number, number, number], usage, dimension }); this.bytes += size[0] * size[1] * (size[2] ?? 1) * B[format]!; this.tex.push(t); return t; };
-    const fill = (t: GPUTexture, data: ArrayBufferView, layer = 0, depth = 1) => dev.queue.writeTexture({ texture: t, origin: [0, 0, layer] }, data as GPUAllowSharedBufferSource, { bytesPerRow: t.width * B[t.format]!, rowsPerImage: t.height }, [t.width, t.height, depth]);
+    const make = (label: string, format: GPUTextureFormat, size: readonly [number, number, number?], usage: number, dimension: GPUTextureDimension = '2d', mipLevelCount = 1) => { const t = dev.createTexture({ label, format, size: size as [number, number, number], usage, dimension, mipLevelCount }); this.bytes += size[0] * size[1] * (size[2] ?? 1) * B[format]!; this.tex.push(t); return t; };
+    const fill = (t: GPUTexture, data: ArrayBufferView, layer = 0, depth = 1, mipLevel = 0) => dev.queue.writeTexture({ texture: t, origin: [0, 0, layer], mipLevel }, data as GPUAllowSharedBufferSource, { bytesPerRow: (t.width >> mipLevel) * B[t.format]!, rowsPerImage: t.height >> mipLevel }, [t.width >> mipLevel, t.height >> mipLevel, depth]);
     const n = pages.length, z = pages[0]!.size, g = pages[0]!.landSize; this.cw = Math.ceil(w / s.block); this.ch = Math.ceil(h / s.block);
     this.u = dev.createBuffer({ label: 'planet', size: BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.tally = dev.createBuffer({ label: 'planet counts', size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
     const t = { sun: make('sun', 'rgba16float', SUN, S | D), mean: make('mean', 'rgba16float', MEAN, S | D), phase: make('phase', 'rgba16float', [PHASE, 2], S | D), as: make('air light', 'rgba16float', AIR, S | W, '3d'), ap: make('air peak', 'rgba16float', AIR, S | W, '3d'), at: make('air through', 'rgba16float', AIR, S | W, '3d'),
-      heights: make('cloud heights', 'rgba16float', [z, z, n], S | D), ext: make('cloud extinction', 'rgba16float', [z, z, n], S | D), kind: make('cloud kind', 'rgba8unorm', [z, z, n], S | D), span: make('cloud span', 'rgba16float', [z / 16, z / 16, n], S | D), land: make('land', 'rgba16float', [g, g, 2 * n], S | D),
+      heights: make('cloud heights', 'rgba16float', [z, z, n], S | D), ext: make('cloud extinction', 'rgba16float', [z, z, n], S | D), kind: make('cloud kind', 'rgba8unorm', [z, z, n], S | D), span: make('cloud span', 'rgba16float', [z / 16, z / 16, n], S | D, '2d', pages[0]!.span.length), land: make('land', 'rgba16float', [g, g, 2 * n], S | D),
       block: make('billows', 'rgba8snorm', [BLOCK, BLOCK, BLOCK], S | D, '3d'), shade: make('star depth', 'rgba8unorm', [s.lightSide, s.lightSide, s.lightSlices * 4], S | W, '3d'), cloud: make('cloud rays', 'rgba16float', [this.cw, this.ch], S | W), where: make('cloud place', 'rgba16float', [this.cw, this.ch], S | W) };
     this.t = t; this.hist = [0, 1].map(() => make('cloud full', 'rgba16float', [w, h], S | W)); this.age = [0, 1].map(() => make('cloud age', 'r32uint', [w, h], S | W)); this.out = make('planet light', 'rgba16float', [w, h], S | W | GPUTextureUsage.COPY_SRC); this.distance = make('solid distance', 'r32float', [w, h], S | W | D);
     fill(t.sun, air.sun); fill(t.mean, air.mean); fill(t.phase, air.phase); fill(t.block, block, 0, BLOCK);
-    pages.forEach((p, i) => { fill(t.heights, p.heights, i); fill(t.ext, p.ext, i); fill(t.kind, p.kind, i); fill(t.span, p.span, i); fill(t.land, p.land, 2 * i, 2); });
+    pages.forEach((p, i) => { fill(t.heights, p.heights, i); fill(t.ext, p.ext, i); fill(t.kind, p.kind, i); p.span.forEach((x, m) => fill(t.span, x, i, 1, m)); fill(t.land, p.land, 2 * i, 2); });
     const ro = (d: Float32Array | Uint32Array, usage: number) => { const b = dev.createBuffer({ size: Math.ceil(d.byteLength / 16) * 16, usage: usage | GPUBufferUsage.COPY_DST }); dev.queue.writeBuffer(b, 0, d as Float32Array<ArrayBuffer>); this.bytes += d.byteLength; return b; };
     this.raw = ro(air.raw, GPUBufferUsage.STORAGE); this.off = ro(air.offsets, GPUBufferUsage.UNIFORM); this.look = ro(air.look, GPUBufferUsage.UNIFORM);
   }
@@ -56,10 +56,10 @@ export class Planet {
     const s = this.s, R = this.air.radius, [E, N] = eastNorth(cam.at), Z = cam.at, f = new Float32Array(this.uni), u = new Uint32Array(this.uni), I = new Int32Array(this.uni), loc = (v: V3): V3 => [dot(v, E), dot(v, N), dot(v, Z)], k = 2 * Math.tan(cam.fov / 2) / this.w;
     const lens = (c: Camera) => { const r = cross(c.fwd, c.up), l = Math.hypot(...r), rt = lin([k / l, r]), up = cross(rt, c.fwd); return [rt, up, c.fwd] as const; }, set = (o: number, v: V3, w: number) => { f.set(v, o); f[o + 3] = w; };
     const [rt, up, fw] = lens(cam), c = s.block === 4 ? ORDER[n % 16]! : 0, jit = s.block === 4 ? Math.floor(n / 16) : n, J: [number, number] = still && jit > 0 ? [halton(jit, 2) - 0.5, halton(jit, 3) - 0.5] : [0, 0];
-    set(0, [0, 0, cam.alt], R); set(4, loc(rt), s.top); set(8, loc(up), k); set(12, loc(fw), cam.alt); set(16, loc(star), this.air.top); f.set([this.w, this.h, this.cw, this.ch], 20); u.set([n, c % 4, c >> 2, this.pages.length], 24); f.set([...J, s.quality, s.block], 28);
+    set(0, [0, 0, cam.alt], R); set(4, loc(rt), s.top); set(8, loc(up), k * s.footprint); set(12, loc(fw), cam.alt); set(16, loc(star), this.air.top); f.set([this.w, this.h, this.cw, this.ch], 20); u.set([n, c % 4, c >> 2, this.pages.length], 24); f.set([...J, s.quality, s.block], 28);
     for (let i = 0; i < 3; i++) set(32 + i * 4, [E[i]!, N[i]!, Z[i]!], 0);
     const old = this.last ?? cam, [prt, pup, pfw] = lens(old), rel = lin([R + old.alt, old.at], [-R, Z]); set(44, loc(rel), 0); set(48, loc(prt), 0); set(52, loc(pup), 0); set(56, loc(pfw), 0);
-    const slices = s.lightSlices * this.pages.length, first = this.lit ? this.slice : 0, now = this.lit ? Math.min(s.lightPerFrame, slices - first) : slices; this.slice = (first + now) % slices; this.lit = true; f.set([s.lightSide, s.lightSlices, first, now], 60); f.set([this.last ? still ? 2 : 1 : 0, s.farSteps, s.shadowSteps, 0], 64);
+    const slices = s.lightSlices * this.pages.length, first = this.lit ? this.slice : 0, now = this.lit ? Math.min(s.lightPerFrame, slices - first) : slices; this.slice = (first + now) % slices; this.lit = true; f.set([s.lightSide, s.lightSlices, first, now], 60); f.set([this.last ? still ? 2 : 1 : 0, s.farSteps, s.shadowSteps, s.farFrom], 64);
     this.pages.forEach((p, i) => { const o = 68 + i * 16, d = R; set(o, loc(p.e), dot(p.e, Z) * d); set(o + 4, loc(p.n), dot(p.n, Z) * d); set(o + 8, loc(p.c), dot(p.c, Z) * d); f.set([p.texel, p.texel * p.size / 2, i, 1], o + 12); });
     const oct = (o: number, l: number, shift: V3, seed: number) => { for (let i = 0; i < 3; i++) { const q = Z[i]! * R / l + shift[i]!, w = Math.floor(q); f[o + i] = q - w; I[o + 4 + i] = w; } f[o + 3] = 1 / l; I[o + 7] = seed; };
     for (let i = 0; i < 8; i++) oct(132 + i * 8, 16 * 3.4 / 2 ** i, [0.319 * i, 0.137 * i, 0.731 * i], 0);

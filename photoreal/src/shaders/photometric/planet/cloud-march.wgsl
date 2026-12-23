@@ -34,24 +34,27 @@ fn middle(d: f32) -> f32 { let x = Q2 * d; return select(0.5 * d - x * d / 12.0,
   if (none || t >= t1) { textureStore(o_cloud, id.xy, vec4f(0.0, 0.0, 0.0, 1.0)); textureStore(o_where, id.xy, vec4f(1.0, 0.0, 0.0, 0.0)); return; }
   let ph = textureSampleLevel(t_phase, s_lin, vec2f(sqrt(acos(clamp(cs, -1.0, 1.0)) / PI), 0.75), 0.0).xy; let k4 = 1.0 / (4.0 * PI);
   lit.sw = vec3f(F[4] * ph.x, F[5] * hg(cs, F[6]), F[2] * hg(cs, F[3])) * k4; lit.si = vec3f(F[4] * ph.y, F[5] * hg(cs, F[6]), F[2] * hg(cs, F[3])) * k4;
-  let px = P.up.w; let q = P.jitter.z; var hz = fract(hash01(id.xy, 77u) + f32(P.frame.x % 64u) * 0.61803399); var close = 0; var n = 0u; var nin = 0u;
+  let px = P.up.w; let q = P.jitter.z; var hz = fract(hash01(id.xy, 77u) + f32(P.frame.x % 64u) * 0.61803399); var close = 0; var n = 0u; var nin = 0u; let edge = P.tune.w; let limit = u32(160.0 * q); var held = vec2f(0.0); var since = 1e9; var from_ = -1e9;
   // ---- near: walk through the field itself
-  for (; n < 400u && t < t1 && tc * Q2 < 5.5; n++) {
-    let foot = max(t * px, 0.004); if (foot >= 1.2) { break; } let p = o + d * t; let z = height_of(p); if (z > top && t > 0.01) { break; } let up = up_at(p); let am = max(abs(dot(up, d)), 0.012);
-    let lc = clear_at(p, z); if (lc.y > 0.0) { t += max(min(lc.x, lc.y / am), 0.05); hz = fract(hz + 0.61803399); close = 0; continue; }
-    let c = column_at(p, z); let on = step(vec3f(1e-6), c.k); let b = c.b - vec3f(0.36, 0.36, 0.0); let tt = c.t + vec3f(0.9, 0.9, 0.0); let inside = on * step(b, vec3f(z)) * step(vec3f(z), tt); var dt: f32;
-    let fine = (0.022 + 2.2 * foot) * (1.0 + 0.35 * min(tc, 8.0)) / q; let sidew = max(min(0.10 + 0.012 * t, 0.6 * max(c.tx, 0.1)), fine);
+  for (; n < limit && t < t1 && tc * Q2 < 5.5; n++) {
+    let foot = max(t * px, 0.004); if (foot >= edge) { break; } let p = o + d * t; let z = height_of(p); if (z > top + 0.02 && dot(p, d) + d.z * R > 0.0) { break; } let up = up_at(p); let mv = dot(up, d); let am = max(abs(mv), 0.012);
+    let leap = clear_at(p, z, mv); if (leap > 0.0) { t += leap; hz = fract(hz + 0.61803399); close = 0; continue; }
+    var c = column_at(p, z);
+    // thin mean cloud that near the eye would fill no space at all: nothing to look for
+    if (foot < 0.3 && c.heap.y > 0.77 && c.k.x < 2.4) { c.k.x = 0.0; } let on = step(vec3f(1e-6), c.k); let b = c.b - vec3f(0.36, 0.36, 0.0); let tt = c.t + vec3f(0.9, 0.9, 0.0); let inside = on * step(b, vec3f(z)) * step(vec3f(z), tt); var dt: f32;
+    let fine = (0.022 + 2.2 * foot) * (1.0 + 0.35 * min(tc, 8.0)) / q; let sidew = max(min(0.12 + 0.03 * t, max(4.0 * c.tx, 0.25)), fine);
     if (inside.x + inside.y + inside.z > 0.0) {
       let th = min(min(select(1e9, tt.x - b.x, inside.x > 0.0), select(1e9, tt.y - b.y, inside.y > 0.0)), select(1e9, tt.z - b.z, inside.z > 0.0)); let hard = inside.x + inside.y > 0.0; let fi = select(min(fine * 5.0, 3.0), fine, hard);
-      let slow = min(max(0.6 * foot, 0.012) * (1.0 + 0.45 * min(tc, 12.0)) / q, fi); dt = min(min(th / 13.0 / am / q, select(fi, slow, close > 0)), t1 - t);
-      let tx = t + dt * hz; let x = o + d * tx; let zx = height_of(x); let c1 = column_at(x, zx); let den = density(x, zx, c1, foot, 8u); let k = den.water + den.ice; hz = fract(hz + 0.61803399); count(1u, 1u);
+      let slow = min(max(0.6 * foot, 0.012) * (1.0 + 0.45 * min(tc, 12.0)) / q, fi); dt = min(min(th / 13.0 / am / q, select(max(fi, select(0.0, 0.07, hard)), slow, close > 0 && hard)), t1 - t);
+      let tx = t + dt * hz; let x = o + d * tx; let zx = height_of(x); let c1 = c; let den = density(x, zx, c1, foot, select(4u, 8u, close > 0)); let k = den.water + den.ice; hz = fract(hz + 0.61803399); count(1u, 1u);
       if (k > 1e-5) {
         if (close <= 0 && k * dt > 0.05 && hard) { close = 8; continue; } close = 8; nin++; let ms = dot(up_at(x), P.star.xyz);
-        // near part of the star depth through the solid field, the rest from the light volume
-        let vox = 2.0 * P.pages[max(c1.page, 0)].k.y / P.light.x; var s = min(0.03 + 0.4 * foot, 0.6); var a = 0.0; var ts = 0.0; let reach = min(1.5 * vox, 3.0); let ns = 4u; let gr = pow(max(reach / s, 1.0) / 1.5, 1.0 / 3.0);
-        for (var i = 0u; i < ns; i++) { let y = x + P.star.xyz * (a + s * fract(hz + f32(i) * 0.618)); let zy = height_of(y); if (zy > top) { break; } let cy = column_at(y, zy); let dy = density(y, zy, cy, max(foot, 0.5 * s), 5u); ts += (dy.water + dy.ice) * s; a += s; s *= gr; }
-        let y = x + P.star.xyz * a; let sh = shade_at(y, clamp(height_of(y), 0.0, top)); let sb = shade_at(x, zx); ts += sh.x; if (ms < -0.13) { ts = 300.0; } count(2u, 1u);
-        glow(k * dt, ts, sb.y, ms, den.ice / k, den.heap * (1.0 - den.ice / k) * (1.0 - 0.5 * smoothstep(1.0, 6.0, foot)), zx, tx);
+        // depth toward the star: the near part through the same solid cloud (a simpler one leaves every lump unshaded), the rest from the light volume; kept while neither place nor depth has moved much
+        if (since > P.tune.z * 0.02 || tx - from_ > 0.25 + 1.5 * foot) { count(2u, 1u); since = 0.0; from_ = tx; let vox = 2.0 * P.pages[max(c1.page, 0)].k.y / P.light.x; var s = min(0.03 + 0.4 * foot, 0.6); var a = 0.0; var ts = 0.0; let reach = clamp(1.2 * vox, 2.0 * s, 2.5); let gr = sqrt(max(reach / s - 1.0, 1.0)) * 0.9;
+          for (var i = 0u; i < 3u; i++) { let y = x + P.star.xyz * (a + s * fract(hz + f32(i) * 0.618)); let zy = height_of(y); if (zy > top) { break; } var cy = c1; if (a + s > c1.tx) { cy = column_at(y, zy); } let e = density(y, zy, cy, max(foot, 0.4 * s), 4u); ts += (e.water + e.ice) * s; a += s; s *= gr; }
+          let y = x + P.star.xyz * a; ts += shade_at(y, clamp(height_of(y), 0.0, top)).x; if (ms < -0.13) { ts = 300.0; } held = vec2f(ts, shade_at(x, zx).y); }
+        since += k * dt;
+        glow(k * dt, held.x, held.y, ms, den.ice / k, den.heap * (1.0 - den.ice / k) * (1.0 - 0.5 * smoothstep(1.0, 6.0, foot)), zx, tx);
       } else { close--; }
       t += dt;
     } else {
@@ -59,8 +62,8 @@ fn middle(d: f32) -> f32 { let x = Q2 * d; return select(0.5 * d - x * d / 12.0,
     }
   }
   count(3u, n); count(4u, nin);
-  // ---- far: whole columns, each layer crossed in closed form
-  if (t < t1 && tc * Q2 < 5.5 && max(t * px, 0.004) >= 1.2) {
+  // ---- far: whole columns, each layer crossed in closed form; also what is left when the walk has used its steps
+  if (t < t1 && tc * Q2 < 5.5 && (n >= limit || max(t * px, 0.004) >= edge)) {
     let left = t1 - t; let n2 = u32(P.tune.y); var m = 0u; let p0 = o + d * t; var za = height_of(p0);
     let far_tx = max(P.pages[max(P.frame.w, 1u) - 1u].k.x, t * px); let cosv = abs(dot(up_at(o + d * (t + 0.5 * left)), d)); let run = left * sqrt(max(1.0 - cosv * cosv, 0.0)); let segs = clamp(ceil(run / far_tx), 1.0, f32(n2)); let ds = left / segs; let off = select(0.5, hz, segs > 1.5);
     for (; m < u32(segs) && tc * Q2 < 5.5; m++) {
@@ -76,5 +79,5 @@ fn middle(d: f32) -> f32 { let x = Q2 * d; return select(0.5 * d - x * d / 12.0,
       za = zb;
     }
   }
-  let where_ = select(t1, far_w.x / max(far_w.y, 1e-6), far_w.y > 1e-4); textureStore(o_cloud, id.xy, vec4f(acc, exp(-tc))); let wy = way(o, d); textureStore(o_where, id.xy, vec4f(clamp((where_ - wy.t0) / max(wy.t1 - wy.t0, 1e-3), 0.0, 1.0), 1.0 - exp(-tc), 0.0, 0.0));
+  count(7u, reads); let where_ = select(t1, far_w.x / max(far_w.y, 1e-6), far_w.y > 1e-4); textureStore(o_cloud, id.xy, vec4f(acc, exp(-tc))); let wy = way(o, d); textureStore(o_where, id.xy, vec4f(clamp((where_ - wy.t0) / max(wy.t1 - wy.t0, 1e-3), 0.0, 1.0), 1.0 - exp(-tc), 0.0, 0.0));
 }

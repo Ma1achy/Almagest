@@ -56,20 +56,27 @@ export function readAir(file: ArrayBuffer): AirData {
   return { raw: f, radius: rk, top, offsets: Uint32Array.of(nr, nat, nax, nc, nth, first, stride, MAT, R, AT, AX, TH, EXT, SCA, G3, COMP, TAU, M, GD, PH), sun, mean, phase, look };
 }
 
-export interface PageData { c: V3; e: V3; n: V3; texel: number; size: number; heights: Uint16Array; ext: Uint16Array; kind: Uint8Array; span: Uint16Array; land: Uint16Array; landSize: number }
+export interface PageData { c: V3; e: V3; n: V3; texel: number; size: number; heights: Uint16Array; ext: Uint16Array; kind: Uint8Array; span: Uint16Array[]; land: Uint16Array; landSize: number }
 /** Packs one exported page: 20 bytes a texel of cloud, 16 a texel of ground at half the side. */
 export function readPage(file: ArrayBuffer): PageData {
   const h = new Float64Array(file, 0, 12), size = h[10]!, g = h[11]!, a = new Float32Array(file, 96, size * size * 12), b = new Float32Array(file, 96 + size * size * 48, g * g * 8), v = (i: number): V3 => [h[i]!, h[i + 1]!, h[i + 2]!];
-  const heights = new Uint16Array(size * size * 4), ext = new Uint16Array(size * size * 4), kind = new Uint8Array(size * size * 4), B = 16, m = size / B, lo = new Float32Array(m * m).fill(1e4), hi = new Float32Array(m * m).fill(-1e4);
+  const heights = new Uint16Array(size * size * 4), ext = new Uint16Array(size * size * 4), kind = new Uint8Array(size * size * 4), B = 16, m = size / B, lo = new Float32Array(m * m * 2).fill(1e4), hi = new Float32Array(m * m * 2).fill(-1e4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const i = y * size + x, o = i * 12, q = (y >> 4) * m + (x >> 4), s = i * 4;
     heights[s] = half(a[o]!); heights[s + 1] = half(a[o + 1]!); heights[s + 2] = half(a[o + 3]!); heights[s + 3] = half(a[o + 4]!);
     ext[s] = half(a[o + 2]!); ext[s + 1] = half(a[o + 5]!); ext[s + 2] = half(a[o + 8]!); ext[s + 3] = half(a[o + 11]!);
     const c = (z: number) => Math.min(255, Math.max(0, Math.round(z * 255))); kind[s] = c(a[o + 9]!); kind[s + 1] = c(a[o + 10]!); kind[s + 2] = c(a[o + 6]! / 20.48); kind[s + 3] = c(a[o + 7]! / 20.48);
-    for (let l = 0; l < 3; l++) if (a[o + l * 3 + 2]! > 0) { lo[q] = Math.min(lo[q]!, a[o + l * 3]!); hi[q] = Math.max(hi[q]!, a[o + l * 3 + 1]!); }
+    for (let l = 0; l < 3; l++) if (a[o + l * 3 + 2]! > 0) { const w = q * 2 + +(l === 2); lo[w] = Math.min(lo[w]!, a[o + l * 3]!); hi[w] = Math.max(hi[w]!, a[o + l * 3 + 1]!); }
   }
-  const span = new Uint16Array(m * m * 4);
-  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) { let l = 1e4, t = -1e4; for (let j = Math.max(0, y - 1); j < Math.min(m, y + 2); j++) for (let i = Math.max(0, x - 1); i < Math.min(m, x + 2); i++) { l = Math.min(l, lo[j * m + i]!); t = Math.max(t, hi[j * m + i]!); } span[(y * m + x) * 4] = half(l); span[(y * m + x) * 4 + 1] = half(t); }
+  // lowest base and highest top of water cloud and of ice, block by block and coarser, each with its neighbours
+  const span: Uint16Array[] = [];
+  for (let n = m, l = lo, t = hi; n >= 4; n >>= 1) {
+    const o = new Uint16Array(n * n * 4), k = n >> 1, l2 = new Float32Array(k * k * 2).fill(1e4), t2 = new Float32Array(k * k * 2).fill(-1e4);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let c = 0; c < 2; c++) {
+      let a = 1e4, b = -1e4; for (let j = Math.max(0, y - 1); j < Math.min(n, y + 2); j++) for (let i = Math.max(0, x - 1); i < Math.min(n, x + 2); i++) { const q = (j * n + i) * 2 + c; a = Math.min(a, l[q]!); b = Math.max(b, t[q]!); }
+      const e = (y * n + x) * 4 + c * 2, q = ((y >> 1) * k + (x >> 1)) * 2 + c, w = (y * n + x) * 2 + c; o[e] = half(a); o[e + 1] = half(b); l2[q] = Math.min(l2[q]!, l[w]!); t2[q] = Math.max(t2[q]!, t[w]!); }
+    span.push(o); l = l2; t = t2;
+  }
   const land = new Uint16Array(g * g * 8); for (let i = 0; i < g * g; i++) { land.set([half(b[i * 8]! / 1000), half(b[i * 8 + 1]!), half(b[i * 8 + 2]!), half(b[i * 8 + 3]!)], i * 4); land.set([half(b[i * 8 + 4]!), half(b[i * 8 + 5]!), half(b[i * 8 + 6]!), half(b[i * 8 + 7]!)], (g * g + i) * 4); }
   return { c: v(0), e: v(3), n: v(6), texel: h[9]!, size, heights, ext, kind, span, land, landSize: g };
 }
