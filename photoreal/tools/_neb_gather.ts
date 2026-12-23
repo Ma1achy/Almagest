@@ -10,11 +10,11 @@ const n=(p:number[],w:number)=>mean(p)*field(p,w),o=new Float64Array(5);
 const clouds=hosts.map(x=>x.gather).filter((g:any)=>g.pull>0);console.log("clouds with pull",clouds.length,"of",hosts.length);
 for(const h of pick){const g=h.gather,site=g.at,t0=performance.now();
  Ga.gather(site,g.mass,press(site),pc,n);t+=performance.now()-t0;
- const now=(p:number[],w:number)=>{o[3]=1;o[4]=1;Ga.gatherPoint(g,p,pc,o);return o[3]!*n([o[0]!,o[1]!,o[2]!],w*o[4]!);};
+ const now=(p:number[],w:number)=>{const q=Ga.drawnGas([g],p,pc);return q.dense*mean(q.from)*field(q.from,w,q.drawn);};
  const inside=(R:number,f:any,K=400,c=site,w=.15*R)=>{let m=0;for(let i=0;i<K;i++){const r=Math.cbrt((i+.5)/K)*R/pc,z=1-2*((i*.6180339+.3)%1),a=2*Math.PI*((i*.4142135)%1),s=Math.sqrt(1-z*z)*r;m+=f([c[0]+s*Math.cos(a),c[1]+s*Math.sin(a),c[2]+z*r],w/pc);}return m/K;};
  // Shells in radius, the same directions in each: gas inside 1.05 of the reach before and after.
  const shells=(f:any,w:number)=>{let m=0;const N=90,D=700,R=1.05*g.reach;for(let i=0;i<N;i++){const a=R*(i/N)**2,b=R*((i+1)/N)**2,r=Math.sqrt((a*a+a*b+b*b)/3)/pc;let s=0;for(let k=0;k<D;k++){const z=1-2*(k+.5)/D,p=k*2.399963,u=Math.sqrt(1-z*z)*r;s+=f([site[0]+u*Math.cos(p),site[1]+u*Math.sin(p),site[2]+z*r],w/pc);}m+=s/D*(b**3-a**3);}return m;};
- const same=(p:number[],w:number)=>{o[3]=1;o[4]=1;Ga.gatherPoint(g,p,pc,o);return o[3]!*n([o[0]!,o[1]!,o[2]!],w);};
+ const same=(p:number[],w:number)=>{const q=Ga.drawnGas([g],p,pc);return q.dense*mean(q.from)*field(q.from,w,q.drawn);};
  const keep=g.pull?shells(same,.1*g.reach)/shells(n,.1*g.reach):1;
  rows.push({q:h.q/1e49,m:g.mass,P:press(site),S:g.column,R:g.radius,F:g.from,L:g.reach,A:g.pull,keep,n0:[5,10,20].map(R=>inside(R,n)),n1:[5,10,20].map(R=>inside(R,now)),nR:inside(g.radius,now)/(g.mass/Fr.MSUN_PC3_PER_H/(4/3*Math.PI*g.radius**3))});}
 // Every cloud together: the gas inside all of their windows, points falling as 1/r^2 round each, weighted by that mixture.
@@ -22,8 +22,8 @@ for(const h of pick){const g=h.gather,site=g.at,t0=performance.now();
  const M=+(process.argv[3]??200000),cloudGas=new Float64Array(8);let weight=clouds.map((x:any)=>x.reach**2);const all0=weight.reduce((x:number,y:number)=>x+y,0);weight=weight.map((x:number)=>x/all0);const cum:number[]=[];let s=0;for(const x of weight)cum.push(s+=x);
  for(let i=0;i<M;i++){const z=1-2*rnd(),f=6.2831853*rnd(),e=Math.sqrt(1-z*z),v0=rnd()*s,x=clouds[Math.max(0,cum.findIndex(q=>q>=v0))],r=x.reach*rnd()/pc,p=[x.at[0]+r*e*Math.cos(f),x.at[1]+r*e*Math.sin(f),x.at[2]+r*z];
   let pdf=0;for(let j=0;j<N;j++){const y=clouds[j],d=Math.max(1e-3,Math.hypot(p[0]!-y.at[0],p[1]!-y.at[1],p[2]!-y.at[2])*pc);if(d<y.reach)pdf+=weight[j]/(4*Math.PI*d*d*y.reach);}
-  o[3]=1;o[4]=1;o[0]=p[0]!;o[1]=p[1]!;o[2]=p[2]!;for(const y of clouds)Ga.gatherPoint(y,[o[0]!,o[1]!,o[2]!],pc,o);const q=[o[0]!,o[1]!,o[2]!],k=o[3]!/pdf;
-  const w=20/pc,m0=mean(p)/pdf,m1=k*mean(q),n0=n(p,w)/pdf,n1=k*n(q,w);[m0,m1,(m1-m0)**2,n0,n1,(n1-n0)**2].forEach((v,j)=>cloudGas[j]!+=v);}
+  const D=Ga.drawnGas(clouds,p,pc),q=D.from,k=D.dense/pdf;
+  const w=20/pc,m0=mean(p)/pdf,m1=k*mean(q),n0=n(p,w)/pdf,n1=k*mean(q)*field(q,w,D.drawn);[m0,m1,(m1-m0)**2,n0,n1,(n1-n0)**2].forEach((v,j)=>cloudGas[j]!+=v);}
  const [a,b,c1,d,e1,f1]=cloudGas as any;
  console.log('all clouds, most meeting one',Math.max(...clouds.map(near)),'gas after/before: smooth disc',(b/a).toFixed(4),'+-',(Math.sqrt(c1)/a).toFixed(4),'with the dust map',(e1/d).toFixed(4),'+-',(Math.sqrt(f1)/d).toFixed(4));
  const k=all.map(x=>x.gathers.length).sort((x:number,y:number)=>x-y);console.log('clouds per region: median',k[k.length>>1],'95%',k[Math.floor(.95*k.length)],'most',k[k.length-1],'over 6:',k.filter((x:number)=>x>6).length,'of',k.length);}

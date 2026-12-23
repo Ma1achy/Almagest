@@ -6,7 +6,7 @@
 import { randF32 } from '../../../rosse-core/rng';
 import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
 import { f32ToF16Bits } from '../../types';
-import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerPhi, gamerSpectrum, gamerSum, type GamerParams } from './gamer';
+import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerPhi, gamerSpectrum, gamerSum, type Drawn, type GamerParams } from './gamer';
 
 export const DUST_TILE = 64;
 export const CHANNEL_SIGMA = [0.36, 0.56, 0.76, 0.76] as const;
@@ -273,9 +273,9 @@ export function tileSampler(levels: { n: number; data: Float32Array }[]): TileSa
 export const dustPoint = (p: readonly [number, number, number], height: number): [number, number, number] => [p[0], p[1], height];
 
 /** CPU twin of dust_field (dust-field.wgsl): GAMER structure filtered to the footprint. The tile argument is unused. */
-export function dustField(p: DustFieldParams, _tile: TileSampler | null, world: readonly [number, number, number], footprint: number, shear?: ShearFn, g: GamerParams = GAMER_DEFAULTS, warp = footprint) {
+export function dustField(p: DustFieldParams, _tile: TileSampler | null, world: readonly [number, number, number], footprint: number, shear?: ShearFn, g: GamerParams = GAMER_DEFAULTS, warp = footprint, drawn?: Drawn) {
   if (p.strength === 0) return 1;
-  return gamerPhi(gamerSum(p, g, world, footprint, shear, warp), g, p.ratio);
+  return gamerPhi(gamerSum(p, g, world, footprint, shear, warp, drawn), g, p.ratio);
 }
 
 /** Defaults in kpc, converted to scene units. */

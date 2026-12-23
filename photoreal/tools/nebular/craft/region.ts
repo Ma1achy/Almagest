@@ -14,7 +14,7 @@ import { stirFlows, stirTile, STIR_N } from '../../../src/photometric/physics/ne
 import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../src/photometric/physics/nebular/crafted';
 import { buildCraftMap, type CraftMap } from '../../../src/photometric/physics/nebular/crafted-front';
 import { youngBodies, type YoungBodies } from '../../../src/photometric/physics/nebular/young';
-import { gatherPoint } from '../../../src/photometric/physics/gas/gather';
+import { drawnGas } from '../../../src/photometric/physics/gas/gather';
 import { fastField } from './field';
 
 export type V3 = [number, number, number];
@@ -80,7 +80,7 @@ export interface Region {
   c: HiiCluster; map: FrontMap; craft: CraftedGas | null; craftMap: CraftMap | null; rMax: number;
   mean: (x: number, y: number, z: number) => number;
   /** Where the disc's gas now at a scene point came from: point, density factor, stretch (gather.wgsl). */
-  from: (x: number, y: number, z: number) => Float64Array;
+  from: (x: number, y: number, z: number) => ReturnType<typeof drawnGas>;
   /** Longest step that follows the clouds at a scene point, pc. */
   pace: (x: number, y: number, z: number) => number; cloud: ReturnType<typeof birthGas>; stars: { at: V3; light: number }[]; core: number; tau: number; young: YoungBodies | null;
 }
@@ -94,19 +94,14 @@ export function region(s: Scene, c: HiiCluster, crafted: boolean, n = 128, cache
     const g = (x1: number, y1: number, z1: number) => grid[i + x1 + G * (j + y1 + G * (k + z1))]!;
     return (1 - r) * ((1 - q) * ((1 - p) * g(0, 0, 0) + p * g(1, 0, 0)) + q * ((1 - p) * g(0, 1, 0) + p * g(1, 1, 0))) + r * ((1 - q) * ((1 - p) * g(0, 0, 1) + p * g(1, 0, 1)) + q * ((1 - p) * g(0, 1, 1) + p * g(1, 1, 1)));
   };
-  const moved = new Float64Array(5);
-  const from = (x: number, y: number, z: number) => {
-    moved[0] = x; moved[1] = y; moved[2] = z; moved[3] = moved[4] = 1;
-    for (const g of gathers) gatherPoint(g, [moved[0]!, moved[1]!, moved[2]!], s.pc, moved);
-    return moved;
-  };
+  const from = (x: number, y: number, z: number) => drawnGas(gathers, [x, y, z], s.pc);
   const pace = (x: number, y: number, z: number) => {
     let best = 1e9;
     for (const g of gathers) { const q = Math.hypot(x - g.at[0], y - g.at[1], z - g.at[2]) * s.pc; best = Math.min(best, Math.max(q - g.reach, 0.3 * q + 0.004 * g.reach)); }
     return 0.35 * best;
   };
   const local = (p: V3) => mean((p[0] - c.centre[0]) * s.pc, (p[1] - c.centre[1]) * s.pc, (p[2] - c.centre[2]) * s.pc);
-  const cloud = birthGas(c, s.pc, (p, w) => s.field(p[0], p[1], p[2], w), local, s.kept);
+  const cloud = birthGas(c, s.pc, (p, w, drawn) => s.field(p[0], p[1], p[2], w, undefined, w, drawn), local, s.kept);
   const src = { q: c.q, ...frontAge(c), rMax, dustToGas: 10 ** c.logZ, spread: sourceSpread(c, s.pc) };
   const small = buildFrontMap(src, cloud.density, 24, 48, 0.05);
   const site = { seed: s.seed, key: c.key, ageMyr: c.ageMyr, meanR: small.meanR, front: (d: V3) => { const [u, v] = octEncode(d); return small.R[Math.min(23, Math.floor(u * 24)) + 24 * Math.min(23, Math.floor(v * 24))]!; } };

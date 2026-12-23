@@ -182,6 +182,12 @@ export function gamerDrive(band: number, r: number, [full, core]: readonly [numb
 export const GAMER_PATH = -.1;
 /** How far a band's sums move the finer bands, in its periods, and the squeeze the filter allows for (dust-field.wgsl). */
 export const GAMER_WARP = .1, GAMER_SQUEEZE = 1.5;
+/** Gas a cloud has drawn in (gas/gather.ts): `at`, where it is now; inner, the width that parts eddies that came with it
+ * from those made since; stretch, lengths there over lengths here. Footprints are then sizes at `at`. GamerHere in dust-field.wgsl. */
+export interface Drawn { at: readonly [number, number, number]; inner: number; stretch: number }
+/** Two places' noise as one of the same variance: `came`, the first one's share; apart, their squared distance in periods. */
+export const gamerBoth = (x: number, y: number, came: number, apart: number) =>
+  (Math.sqrt(came) * x + Math.sqrt(1 - came) * y) / Math.sqrt(1 + 2 * Math.exp(-6.6 * apart) * Math.sqrt(came * (1 - came)));
 /** zr: length of the pair of resolved sums; su: rms of their unresolved standard deviations. */
 export interface GamerSample { zr: number; su: number }
 
@@ -191,9 +197,9 @@ export interface GamerSample { zr: number; su: number }
  * contributes w a P to z_r and (1 - w^2) a^2 rms^2 to the unresolved variance.
  * `warp`: the footprint whose sums place the finer bands (dust_pair shares the finer read's).
  */
-export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn, warp = footprint): GamerSample[] {
+export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn, warp = footprint, drawn?: Drawn): GamerSample[] {
   const { f, band } = gamerSpectrum(g, p.ratio);
-  const twist = eddyShear(p, world, shear);
+  const twist = eddyShear(p, world, shear), here = drawn && drawn.inner > 0 ? drawn : undefined, twistHere = here && eddyShear(p, here.at, shear);
   // The coarser strands' shift, added in each octave's own frame.
   let x = 0, y = 0, zq = 0;
   const out: GamerSample[] = [];
@@ -208,17 +214,22 @@ export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [nu
         const { q, stretch } = eddyFrame(p, world, twist, f[k]!);
         const squeeze = Math.max(stretch, p.vertical) * (b ? GAMER_SQUEEZE : 1) / p.topPeriod;
         const path = (1 + (p.depth ?? 0) / p.topPeriod * f[k]!) ** GAMER_PATH;
-        const w = gamerResolve(footprint * squeeze * f[k]!) * path, m = gamerResolve(warp * squeeze * f[k]!) * path;
+        const came = here ? gamerResolve(here.inner * Math.max(stretch, p.vertical) / p.topPeriod * f[k]!) : 1, wide = squeeze * f[k]! * (here ? 1 + came * (here.stretch - 1) : 1);
+        const w = gamerResolve(footprint * wide) * path, m = gamerResolve(warp * wide) * path;
         const ak = band[k]! * gamerDrive(b, Math.hypot(world[0], world[1]), p.drive ?? [0, 0], f[k]!);
         driven += ak * ak;
         unresolved += (1 - w * w) * ak * ak;
         if (w <= 0 && m <= 0) continue;
         const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!;
-        const px = (q[0] / p.topPeriod + x) * f[k]!, py = (q[1] / p.topPeriod + y) * f[k]!, pz = (q[2] / p.topPeriod + zq) * f[k]!;
-        const n = ak * gamerNoise(
-          R[0]! * px + R[1]! * py + R[2]! * pz + 17 * o[0]! + 31 * p.phase[0]!,
-          R[3]! * px + R[4]! * py + R[5]! * pz + 17 * o[1]! + 31 * p.phase[1]!,
-          R[6]! * px + R[7]! * py + R[8]! * pz + 17 * o[2]! + 31 * p.phase[2]!);
+        const noise = (q: readonly [number, number, number]) => {
+          const px = (q[0] / p.topPeriod + x) * f[k]!, py = (q[1] / p.topPeriod + y) * f[k]!, pz = (q[2] / p.topPeriod + zq) * f[k]!;
+          return gamerNoise(
+            R[0]! * px + R[1]! * py + R[2]! * pz + 17 * o[0]! + 31 * p.phase[0]!,
+            R[3]! * px + R[4]! * py + R[5]! * pz + 17 * o[1]! + 31 * p.phase[1]!,
+            R[6]! * px + R[7]! * py + R[8]! * pz + 17 * o[2]! + 31 * p.phase[2]!);
+        };
+        const now = came < 1 ? eddyFrame(p, here!.at, twistHere!, f[k]!).q : q;
+        const n = ak * (came >= 1 ? noise(q) : came <= 0 ? noise(now) : gamerBoth(noise(q), noise(now), came, q.reduce((s, v, a) => s + ((v - now[a]!) * f[k]! / p.topPeriod) ** 2, 0)));
         sum += w * n;
         moved += m * n;
       }

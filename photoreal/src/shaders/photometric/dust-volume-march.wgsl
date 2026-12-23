@@ -206,15 +206,9 @@ fn light_froxel(@builtin(global_invocation_id) g: vec3<u32>, @builtin(workgroup_
   let fp = a * d_len * 2.0 / focal;
   var j = vec3f(0.0);
   var dust: array<f32, 4>;
-  // The regions' light near them is in the groups too: those give up what the regions' own light scatters.
-  if (regions.y > 0.0) {
-    var all = vec3f(0.0);
-    for (var s = 0u; s < vt_frame.epoch.z; s++) {
-      for (var i = 0u; i < min(u32(vt_tables[2].w), 8u); i++) { all += vt_tables[vt_systems[s].tables.y + 2u * i + 1u].xyz; }
-    }
-    vt_smooth_left = 1.0 - min(vt_tables[HII_COLOUR + 3u].xyz * vt_tables[4].y / max(all, vec3f(1e-30)), vec3f(0.5))
-      * smoothstep(1.0, 2.5, regions.w / (width * a * d_len));
-  }
+  // The thin gas near a region takes its leaked photons from what the whole layer of its galaxy has of them.
+  var taken = 0.0;
+  var most = -1.0;
   for (var s = 0u; s < vt_frame.epoch.z; s++) {
     let pl = vt_to_local(s, p);
     let root = vt_root_node(s, pl);
@@ -243,11 +237,19 @@ fn light_froxel(@builtin(global_invocation_id) g: vec3<u32>, @builtin(workgroup_
     let h = vt_heights(pl).h.y;
     x.shadow[0] = vt_restore_shadow(s, pl, h, 0u, l[0]);
     x.shadow[1] = vt_restore_shadow(s, pl, h, 4u, l[1]);
+    // The regions' light near them is in their galaxy's groups too: those give up what the regions' own light scatters.
+    let owned = vt_tables[vt_systems[s].tables.x + VT_SYS_HII];
+    let fine = smoothstep(1.0, 2.5, owned.y / (width * a * d_len * vt_local_per_world(s)));
+    var all = vec3f(0.0);
+    for (var i = 0u; i < min(u32(vt_tables[2].w), 8u); i++) { all += vt_tables[vt_systems[s].tables.y + 2u * i + 1u].xyz; }
+    vt_smooth_left = 1.0 - min(vt_tables[HII_COLOUR + 3u].xyz * owned.z / max(all, vec3f(1e-30)), vec3f(0.5)) * fine;
     // Every overlapping system's light groups light the dust here (a per-sample
     // read took only the span's first system's).
     j += vt_emit3(x, dir, fp, VT_LIGHT);
     let k = vt_gas_at(s, n, pl, max(fpl, 0.01), vt_slow(s, n, pl, max(fpl, 0.01))).k;
     dust[s] = k.x + k.y + k.z;
+    // One number a cell: where galaxies overlap, the one with the most gas there.
+    if (dust[s] > most) { most = dust[s]; taken = owned.x * fine; }
   }
   var near = vec3f(0.0);
   var halo = 0.0;
@@ -270,8 +272,7 @@ fn light_froxel(@builtin(global_invocation_id) g: vec3<u32>, @builtin(workgroup_
     halo += fade * v.w;
   }
   j += near * vt_tables[0].xyz * vt_tables[0].w * vt_tables[1].xyz;
-  // The thin gas near a region takes its leaked photons from what the whole layer has of them.
-  let ion = 1.0 - regions.z * smoothstep(1.0, 2.5, regions.w / (width * a * d_len)) + halo / (1.0 + halo / HII_HALO_MAX);
+  let ion = 1.0 - taken + halo / (1.0 + halo / HII_HALO_MAX);
   textureStore(out_froxel, g, vec4f(j, ion));
 }
 

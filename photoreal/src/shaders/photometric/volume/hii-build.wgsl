@@ -57,6 +57,7 @@ fn hb_wrap(p: vec2i, n: i32) -> vec2u {
 // H per cm^3 at r pc along d, over a patch `width` pc across.
 fn hb_gas(d: vec3f, r: f32, width: f32) -> f32 {
   let gk = gk_move(job.centre + d * (r / job.pc), width / job.pc);
+  let at = job.centre + d * (r / job.pc);
   let pl = gk.p;
   let fpl = gk.stretch * width / job.pc;
   let gh = vt_gas_direct_with_heights(job.sys, pl, fpl);
@@ -67,7 +68,7 @@ fn hb_gas(d: vec3f, r: f32, width: f32) -> f32 {
   let b = d * r - job.giant.xyz;
   let bb = dot(b, b);
   let clouds = job.peak * exp(-0.5 * min(dot(o, o), 80.0)) + job.giant_peak * max(exp(-4.5 * bb / (job.wide * job.wide)) - 0.011109, 0.0) / 0.988891;
-  let phi = vt_dust_field(vt_sys_row, dust_point(pl, g.d), fpl);
+  let phi = vt_dust_drawn(vt_sys_row, dust_point(pl, g.d), width / job.pc, dust_point(at, g.d + at.z - pl.z), gk.inner, gk.stretch);
   return (gk.dense * (dot(disc, vt_phase_phi(phi, g.calm)) + g.clumped * vt_sech2(g.d, h.x) * phi) / job.pc + phi * clouds) / job.tau_h;
 }
 fn hb_clouds() {

@@ -45,8 +45,21 @@ it('keeps the diffuse layer\'s total: what halos take, the wide layer gives', ()
     for (let k = 0; k < 2000; k++) { const d = (k + .5) / 2000 * R, w = light * (1 - (d / R) ** 2) ** 2, x = w / (d * d + lit * lit / 4 + 1); all += w; kept += x / (1 + x / 20) * d * d; }
     halos += leakedPhotons(r.c) * (1 - Math.exp(-R / 1000)) * kept / all;
   });
-  expect(halos / leaked).toBeCloseTo(scene.near, 2);
-  expect(scene.near).toBeLessThan(.5);
+  expect(halos / leaked).toBeCloseTo(scene.light[0]!.near, 2);
+  expect(scene.light[0]!.near).toBeLessThan(.5);
+});
+
+it('gives a galaxy the same regions and light with or without others beside it', () => {
+  const at = (seed: number) => ({ ctx: generateProceduralSplats({ ...findScenario('milky_way')!.params, seed }).structureCtx!, kept: 1 });
+  const a = at(101), b = at(202), both = hiiScene([a, b], 0), rows = [hiiScene([a], 0), hiiScene([b], 0)];
+  rows.forEach((one, s) => {
+    const own = both.regions.filter(r => r.system === s);
+    // The limit on all regions may take the faintest.
+    expect(own.length).toBeGreaterThan(.8 * one.regions.length);
+    expect(own.every(r => one.regions.some(o => o.c.id === r.c.id && o.radius === r.radius))).toBe(true);
+    expect(both.light[s]!.near).toBeCloseTo(one.light[0]!.near, 1);
+  });
+  expect(both.regions.length).toBeLessThanOrEqual(4096);
 });
 
 it('merges only clusters inside a brighter one\'s front, whatever the order of the list', () => {

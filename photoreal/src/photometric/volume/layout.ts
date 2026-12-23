@@ -83,7 +83,7 @@ export const VtPrimSlot = {
  *   1 single-scattering albedo per band xyz, w multiple-scattering factor f_ms
  *   2 HG asymmetry g per band xyz, w light groups in use
  *   3 dust IR: band emission per unit absorbed power at U = 1 xyz, w U slope (log-log)
- *   4..7 reserved, but 4.y: starlight that dust near the H II regions scatters itself (nearLight); 6: the H II regions' first row and count (light_froxel, hii-light.wgsl)
+ *   4..7 reserved, but 6: the H II regions' first row and count (light_froxel, hii-light.wgsl)
  *   8..11 band light per 1e6 Lsun r of the H II line groups (high-ion, hydrogen + continuum, low-ion) and young stars
  */
 export const VT_FRAME_ROWS = 12;
@@ -105,14 +105,16 @@ export const VT_HII_ROWS = 11;
  *          canon_from_local (4 rows), info (x gas layer, y flags bit 0 primary, z absolute vt_tables row
  *          of the layer's gas block, w component count on component 0), geom (x canonical length per
  *          local length, y amplitude)
+ *   169    this galaxy's H II regions (hii-gpu.ts HiiLight): x share of its leaked photons taken near them,
+ *          y how far their light goes (local units), z starlight that dust near them scatters itself
  * Gas blocks (VT_GAS_BLOCK_ROWS each, one per gas layer: that layer's GasMapParams) sit anywhere in
  * vt_tables (the host places them after the light rows); components name them by absolute row.
  */
-export const VT_SYSTEM_ROWS = 169;
+export const VT_SYSTEM_ROWS = 170;
 export const VT_MAX_COMP = 4;
 export const VT_COMP_ROWS_SYS = 6;
 export const VT_GAS_BLOCK_ROWS = 133;
-export const VtSysRow = { field: 0, shear: 8, misc: 12, gas: 13, misc2: 14, halo: 15, neb: 16, gasRows: 17, comps: 145 } as const;
+export const VtSysRow = { field: 0, shear: 8, misc: 12, gas: 13, misc2: 14, halo: 15, neb: 16, gasRows: 17, comps: 145, hii: 169 } as const;
 export const VT_GAS_TABLE = 64;
 /** Light groups: 2 rows each from VtSystem.tables.y: (centre xyz local, r_soft), (L per frame band xyz, L_bol). */
 export const VT_LIGHT_GROUPS = 8;

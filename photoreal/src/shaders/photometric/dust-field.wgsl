@@ -224,28 +224,58 @@ struct GamerBand {
   next: f32,
   shift: vec3f,
   has_coarse: bool,
+  came: f32,
 }
 
-fn gamer_band(p: vec3f, moved: vec3f, fp: vec2f, sh: vec2f, b: u32, f0: f32) -> GamerBand {
+// Gas a cloud has drawn in came from another place, and the largest eddies came with it. Turbulence remakes an eddy in
+// about its own crossing time, and eddies smaller than their distance from the cloud's middle turn over faster than the
+// cloud draws them in: those are read where the gas is now. at: that place, over the top period, z compressed; inner:
+// the width (over the top period) that parts the two sizes, over the octave where gamer_resolve falls, 0 if nothing was
+// drawn in; stretch: lengths there over lengths here. Twin: Drawn in gamer.ts.
+struct GamerHere { at: vec3f, sh: vec2f, inner: f32, stretch: f32 }
+// Share of an octave's variance that came with the gas.
+fn gamer_came(here: GamerHere, width: f32) -> f32 {
+  if (here.inner <= 0.0) { return 1.0; }
+  return gamer_resolve(here.inner * width);
+}
+// One octave's noise. from: the point the gas came from, in the octave's frame. Where both places count their sum keeps
+// the variance; rho: how alike they are, for noise of one wavelength.
+fn gamer_eddy(k: u32, from: vec3f, moved: vec3f, here: GamerHere, came: f32, frequency: f32, offset: vec3f) -> f32 {
+  var x = 0.0;
+  if (came > 0.0) { x = gamer_noise(GAMER_ROT[k] * ((from + moved) * frequency) + offset); }
+  if (came >= 1.0) { return x; }
+  let at = dust_eddy_frame(here.at, here.sh, frequency).xyz;
+  let y = gamer_noise(GAMER_ROT[k] * ((at + moved) * frequency) + offset);
+  if (came <= 0.0) { return y; }
+  let d = (from - at) * frequency;
+  let both = sqrt(came * (1.0 - came));
+  return (sqrt(came) * x + sqrt(1.0 - came) * y) / sqrt(1.0 + 2.0 * exp(-6.6 * dot(d, d)) * both);
+}
+
+fn gamer_band(p: vec3f, moved: vec3f, fp: vec2f, sh: vec2f, b: u32, f0: f32, here: GamerHere) -> GamerBand {
   let scale = u_dust_field.scale;
   var sum = array<vec2f, 2>();
   var unresolved = array<vec2f, 2>();
   var driven = vec2f(0);
   var frequency = f0;
   var resolved = vec2<bool>(false);
+  var first = 1.0;
   for (var j = 0u; j < 4u; j++) {
     let k = 4u * b + j;
     let h = (j ^ (j >> 1u)) & 1u;
     let frame = dust_eddy_frame(p, sh, frequency);
     let ak = u_dust_field.amp[b][j] * gamer_drive(b, length(p.xy) * scale.x, u_dust_field.shape.zw, frequency);
     driven[h] += ak * ak;
-    let width = fp * max(frame.w, scale.w) * frequency;
+    let span = max(frame.w, scale.w) * frequency;
+    let came = gamer_came(here, span);
+    if (j == 0u) { first = came; }
+    let width = fp * (span * mix(1.0, here.stretch, came));
     let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y)) * pow(1.0 + gamer_depth / scale.x * frequency, GAMER_PATH);
     unresolved[h] += (1.0 - w * w) * ak * ak;
     if (w.x > 0.0) {
       resolved.x = true;
       resolved.y = resolved.y || w.y > 0.;
-      sum[h] += w * ak * gamer_noise(GAMER_ROT[k] * ((frame.xyz + moved) * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz);
+      sum[h] += w * ak * gamer_eddy(k, frame.xyz, moved, here, came, frequency, 17.0 * dust_octave_offset(f32(k)) + 31.0 * u_dust_field.phase.xyz);
     }
     frequency *= scale.y * GAMER_LAC[k];
   }
@@ -253,7 +283,7 @@ fn gamer_band(p: vec3f, moved: vec3f, fp: vec2f, sh: vec2f, b: u32, f0: f32) -> 
   let z = gamer_unit(vec2f(sum[0].x, sum[1].x), driven, rms);
   return GamerBand(gamer_pair(z, vec2f(unresolved[0].x, unresolved[1].x), driven),
     gamer_pair(gamer_unit(vec2f(sum[0].y, sum[1].y), driven, rms), vec2f(unresolved[0].y, unresolved[1].y), driven),
-    select(-1., frequency, resolved.x), gamer_shift(z, f0), resolved.y);
+    select(-1., frequency, resolved.x), gamer_shift(z, f0), resolved.y, first);
 }
 
 // Per-band (z_r, sigma_u) for the parity spec: band b at a world point.
@@ -264,11 +294,12 @@ fn gamer_sum(world: vec3f, footprint: f32, b: u32) -> vec2f {
   let sh = dust_shear(length(world.xy)) * scale.z;
   let fp = vec2f(max(footprint, 0.0) / scale.x);
   var moved = vec3f(0.0);
+  let here = GamerHere(p, sh, 0.0, 1.0);
   for (var c = 0u; c < b; c++) {
-    moved += gamer_band(p, moved, fp * select(1.0, GAMER_SQUEEZE, c > 0u), sh, c, f0).shift;
+    moved += gamer_band(p, moved, fp * select(1.0, GAMER_SQUEEZE, c > 0u), sh, c, f0, here).shift;
     for (var j = 0u; j < 4u; j++) { f0 *= scale.y * GAMER_LAC[4u * c + j]; }
   }
-  return gamer_band(p, moved, fp * select(1.0, GAMER_SQUEEZE, b > 0u), sh, b, f0).fine;
+  return gamer_band(p, moved, fp * select(1.0, GAMER_SQUEEZE, b > 0u), sh, b, f0, here).fine;
 }
 
 // Unit-mean filtered density from (z_r, sigma_u) for a filament power
@@ -292,13 +323,18 @@ var<private> dust_lag: f32 = 0.0;
 // world in scene units (galaxy frame, z up); footprint = pixel size at the
 // sample in scene units. Returns a unit-mean density multiplier >= 0:
 // GAMER structure filtered to the footprint.
-fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f {
+fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f { return dust_pair_drawn(world, footprint, world, 0.0, 1.0); }
+// The same where a cloud drew the gas in: world is where it came from, at where it is now, inner and stretch as GamerHere
+// has them (inner in scene units). The footprints are sizes at `at`.
+fn dust_pair_drawn(world: vec3f, footprint: vec2f, at: vec3f, inner: f32, stretch: f32) -> vec2f {
   dust_lag = 0.0;
   if (u_dust_field.shape.x == 0.0) { return vec2f(1); }
   let scale = u_dust_field.scale;
   let p = vec3f(world.xy, world.z * scale.w) / scale.x;
   let sh = dust_shear(length(world.xy)) * scale.z;
   var fp = max(footprint, vec2f(0)) / scale.x;
+  var here = GamerHere(p, sh, inner / scale.x, stretch);
+  if (inner > 0.0) { here.at = vec3f(at.xy, at.z * scale.w) / scale.x; here.sh = dust_shear(length(at.xy)) * scale.z; }
   // The coarser strands' shift, added in each octave's own frame.
   var moved = vec3f(0.0);
   // GAMER band cascade: Phi = prod_b G(z_b, sigma_b) / M. A band with no
@@ -310,12 +346,12 @@ fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f {
     // as fine as the first. At width 0.5 gamer_resolve is already zero.
     // Keep the ordinary band test for custom ratios without this bound.
     if (scale.y >= 1.04 && fp.x * max(dust_eddy_stretch(sh.y, f0), scale.w) * f0 >= 0.5) { break; }
-    let r = gamer_band(p, moved, fp, sh, b, f0);
+    let r = gamer_band(p, moved, fp, sh, b, f0, here);
     if (r.next < 0.0) { break; }
     let x = gamer_ln_phi(r.fine, b);
     let y = select(0.0, gamer_ln_phi(r.coarse, b), r.has_coarse);
     phi *= exp(vec2f(x, y));
-    dust_lag += (x - y) * min(scale.x / f0, footprint.y);
+    dust_lag += (x - y) * min(scale.x / (f0 * mix(1.0, stretch, r.came)), footprint.y);
     f0 = r.next;
     moved += r.shift;
     if (b == 0u) { fp *= GAMER_SQUEEZE; }

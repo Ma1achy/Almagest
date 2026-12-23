@@ -6,7 +6,8 @@
  * 60 pc across (Murray & Rahman 2010 [R]); each cluster gets its own front.
  */
 import { clump, sceneField, type SceneDust } from '../physics/gas/birthplace';
-import { gather, gathered, gatherPoint, type Gather } from '../physics/gas/gather';
+import { drawnGas, gather, gathered, type Gather } from '../physics/gas/gather';
+import type { Drawn } from '../physics/dust/gamer';
 import { boundEddy, LARSON_KMS } from '../physics/nebular/stir';
 import { random } from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
@@ -267,7 +268,7 @@ const cloudThere = (ageMyr: number) => smooth(0, T_ASSEMBLE, ageMyr) * (1 - smoo
  */
 export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], { fromDisc = true, history = true } = {}): HiiPopulation {
   const layers = discLayers(gas, dust.plane), field = sceneField(dust), pcs = 1000 * gas.kpcPerUnit;
-  const scene = (p: readonly number[], width: number) => layers.mean(p) * field(p as V3, width), out = new Float64Array(5);
+  const scene = (p: readonly number[], width: number) => layers.mean(p) * field(p as V3, width);
   const seed = gas.frame.params.seed >>> 0, clusters: HiiCluster[] = [];
   const pc = 1 / (1000 * gas.kpcPerUnit);
   let q = 0, smoothQ = 0, smoothUsed = 0, leaked = 0, born = 0;
@@ -284,9 +285,8 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
     const dense = cloud && ((p: V3, width: number) => {
       // None beyond the bound cloud.
       if (Math.hypot(p[0] - site[0], p[1] - site[1], p[2] + dust.plane(p[0], p[1]) - site[2]) * pcs > cloud.radius) return 0;
-      out[3] = out[4] = 1;
-      gatherPoint(cloud, [p[0], p[1], p[2] + dust.plane(p[0], p[1])], pcs, out);
-      return out[3]! * field([out[0]!, out[1]!, out[2]!], width * out[4]!);
+      const o = drawnGas([cloud], [p[0], p[1], p[2] + dust.plane(p[0], p[1])], pcs);
+      return o.dense * field(o.from, width, o.drawn);
     });
     const here: HiiCluster[] = [];
     let left = d.birthMsun, drawn = 0;
@@ -377,7 +377,7 @@ export function clusterStarLum(ctx: GalaxyStructureContext) {
 export const frontReach = (c: HiiCluster) => Math.max(8 * c.sigmaPc, 2.5 * c.cloudPc, 30, 5 * spitzer(c.q, CLOUD_N, c.ageMyr));
 
 /** The scene's density structure: unit-mean field at a scene point and footprint (scene units). */
-export type SceneField = (p: V3, footprint: number) => number;
+export type SceneField = (p: V3, footprint: number, drawn?: Drawn) => number;
 /** Mean density of the disc gas, cm^-3, at a scene point. */
 export type SceneMean = (p: V3) => number;
 
@@ -414,10 +414,8 @@ export function birthGas(c: HiiCluster, pcPerUnit: number, field: SceneField, me
   const density: GasDensity = (d, r, width) => {
     const p: V3 = [c.centre[0] + d[0] * r * u, c.centre[1] + d[1] * r * u, c.centre[2] + d[2] * r * u];
     if (c.gathers) {
-      const o = new Float64Array([...p, 1, 1]);
-      for (const g of c.gathers) gatherPoint(g, [o[0]!, o[1]!, o[2]!], pcPerUnit, o);
-      const q: V3 = [o[0]!, o[1]!, o[2]!];
-      return o[3]! * field(q, width * u * o[4]!) * mean(q);
+      const o = drawnGas(c.gathers, p, pcPerUnit);
+      return o.dense * field(o.from, width * u, o.drawn) * mean(o.from);
     }
     const from = (o: V3) => (d[0] * r - o[0]) ** 2 + (d[1] * r - o[1]) ** 2 + (d[2] * r - o[2]) ** 2, g = from(b.giantAt);
     const x = g / b.wide ** 2;

@@ -30,8 +30,10 @@ const JOB_BYTES = 512;
 /** Gathered clouds a map's gas may come from (hii-build.wgsl, gk). */
 const BUILD_CLOUDS = 8;
 
-/** near: share of all leaked photons that the thin gas takes within reach of their own regions; reach: how far that is, pc, their mean (lightReach). */
-export interface HiiScene { nearLight: number; near: number; reach: number; regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
+/** One galaxy's. near: share of its leaked photons that the thin gas takes within reach of their own regions; reach: how far
+ * that is, pc, their mean (lightReach); light: starlight that dust near them scatters itself. */
+export interface HiiLight { near: number; reach: number; light: number }
+export interface HiiScene { /** By system. */ light: HiiLight[]; regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
 interface Region { c: HiiCluster; cloud: BirthCloud; stars: number; core: number; kept: number; system: number; /** Height of the disc's midplane there. */ plane: number; rMax: number; spread: number; radius: number; pc: number; slot: Slot | null; /** Mean and farthest front of map `known`, pc. */ front?: number; far?: number; known?: number; /** Changes with its map. */ map: number; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number; crafted: boolean; /** Eddies by speed and density (stir.ts, eddyStrain). */ live: boolean }
 interface Slot { x: number; y: number; n: number; region: Region | null }
 
@@ -42,11 +44,13 @@ const mixRow = (c: HiiCluster) => { const m = lineMix(c); return [m.high, m.low,
 /** Prims and first table rows of a galaxy's regions (system-local coordinates are the galaxy's own). */
 export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }[], firstRow: number): HiiScene {
   const regions: Region[] = [], prims: VtPrimSource[] = [];
+  // Over the limit the brightest of all the galaxies stay.
+  const every = galaxies.flatMap(g => g.ctx.gas ? g.ctx.hii?.clusters.map(c => c.q) ?? [] : []).sort((a, b) => b - a), faintest = every.length > VT_HII_MAX ? every[VT_HII_MAX - 1]! * (1 + 1e-12) : 0;
   const line = HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0);
   galaxies.forEach(({ ctx, kept }, system) => {
     if (!ctx.hii || !ctx.gas) return;
     const pc = 1000 * ctx.gas.kpcPerUnit, dust = sceneDust(ctx), field = sceneField(dust), mean = discMean(ctx, ctx.gas);
-    for (const c of ctx.hii.clusters) if (regions.length < VT_HII_MAX)
+    for (const c of ctx.hii.clusters) if (c.q >= faintest)
       regions.push({ c, cloud: birthCloud(c, pc, field, mean, kept), stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, kept, system, plane: dust.plane(c.centre[0], c.centre[1]), rMax: frontReach(c), spread: sourceSpread(c, pc), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null, map: 0,
         gas: () => birthGas(c, pc, field, mean, kept).density, seed: ctx.params.seed >>> 0, crafted: ctx.params.craftedGas === true, live: ctx.params.liveEddies !== false });
   });
@@ -64,11 +68,14 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, e, r.plane],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
   });
-  const leaked = regions.reduce((a, r) => a + leakedPhotons(r.c), 0);
-  const near = regions.reduce((a, r, i) => a + leakedPhotons(r.c) * nearShare(out[i]!) * haloKept(r, out[i]!, halo[i]!), 0) / Math.max(leaked, 1);
-  // Of the light scattered in the dust layer, 120 pc deep with a path of some 500 pc out of it, what falls within reach.
-  const nearLight = regions.reduce((a, r, i) => a + (r.stars + (r.c.around ?? 0)) * Math.min(1, Math.max(0, 8 / 15 * out[i]! - hiiLit(r)) / 500), 0);
-  return { nearLight, near, reach: out.reduce((a, x) => a + x, 0) / Math.max(out.length, 1), regions, prims, rows, firstRow };
+  const light = galaxies.map((_, system) => {
+    const sum = (f: (r: Region, i: number) => number) => regions.reduce((a, r, i) => r.system === system ? a + f(r, i) : a, 0);
+    return { near: sum((r, i) => leakedPhotons(r.c) * nearShare(out[i]!) * haloKept(r, out[i]!, halo[i]!)) / Math.max(sum(r => leakedPhotons(r.c)), 1),
+      reach: sum((_, i) => out[i]!) / Math.max(sum(() => 1), 1),
+      // Of the light scattered in the dust layer, 120 pc deep with a path of some 500 pc out of it, what falls within reach.
+      light: sum((r, i) => (r.stars + (r.c.around ?? 0)) * Math.min(1, Math.max(0, 8 / 15 * out[i]! - hiiLit(r)) / 500)) };
+  });
+  return { light, regions, prims, rows, firstRow };
 }
 
 /** Hydrogen in a swept wall is a third of the front's radius times the cloud's 100 cm^-3, on the four fifths of the sky it covers. */

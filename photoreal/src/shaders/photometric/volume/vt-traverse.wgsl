@@ -29,6 +29,7 @@ const VT_GAS_TABLE: i32 = 64;
 const VT_SYS_NEB: u32 = 16u;  // system row: smooth H II (log U, age yr), DIG (log U, age yr)
 const VT_SYS_GAS: u32 = 17u;  // first gas row
 const VT_SYS_COMP: u32 = 145u; // preimage components (VT_COMP_ROWS each, up to VT_MAX_COMP)
+const VT_SYS_HII: u32 = 169u; // the galaxy's H II regions: near, reach, light (layout.ts)
 const VT_COMP_ROWS_SYS: u32 = 6u;
 const VT_MAX_COMP: u32 = 4u;
 const VT_GAS_BLOCK: u32 = 133u; // rows of one gas layer's GasMapParams in vt_tables

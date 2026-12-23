@@ -770,7 +770,9 @@ var<private> vt_noise: f32 = 1.0;
 // Single-footprint GAMER field reading directly from vt_tables[sys_row] without
 // keeping the 32-float u_dust_field struct in per-thread private registers.
 // Uses the exact same dust_shear, gamer_resolve, gamer_noise, gamer_ln_phi physics.
-fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
+fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 { return vt_dust_drawn(sys_row, world, footprint, world, 0.0, 1.0); }
+// dust_pair_drawn for one footprint.
+fn vt_dust_drawn(sys_row: u32, world: vec3f, footprint: f32, at: vec3f, inner: f32, stretch: f32) -> f32 {
   if (vt_tables[sys_row + 1u].x == 0.0) { return 1.0; }
   let scale = vt_tables[sys_row];
   let phase = vt_tables[sys_row + 2u].xyz;
@@ -781,6 +783,8 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
   let p = vec3f(world.xy, world.z * scale.w) / scale.x;
   var moved = vec3f(0.0);
   var fp = max(footprint, 0.0) / scale.x;
+  var here = GamerHere(p, sh, inner / scale.x, stretch);
+  if (inner > 0.0) { here.at = vec3f(at.xy, at.z * scale.w) / scale.x; here.sh = dust_shear(length(at.xy)) * scale.z; }
   var phi = 1.0;
   var f0 = 1.0;
   for (var b = 0u; b < 4u; b++) {
@@ -796,12 +800,14 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
       let h = (j ^ (j >> 1u)) & 1u;
       let ak = amp_b[j] * gamer_drive(b, radius, drive, frequency);
       let frame = dust_eddy_frame(p, sh, frequency);
-      let w = gamer_resolve(fp * max(frame.w, scale.w) * frequency);
+      let span = max(frame.w, scale.w) * frequency;
+      let came = gamer_came(here, span);
+      let w = gamer_resolve(fp * span * mix(1.0, stretch, came));
       driven[h] += ak * ak;
       unresolved[h] += (1.0 - w * w) * ak * ak;
       if (w > 0.0) {
         resolved = true;
-        sum[h] += w * ak * gamer_noise(GAMER_ROT[k] * ((frame.xyz + moved) * frequency) + 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
+        sum[h] += w * ak * gamer_eddy(k, frame.xyz, moved, here, came, frequency, 17.0 * dust_octave_offset(f32(k)) + 31.0 * phase);
       }
       frequency *= scale.y * GAMER_LAC[k];
     }
@@ -965,12 +971,12 @@ fn vt_halo_at(sys: u32, snode: u32, pl: vec3f, fpl: f32) -> f32 {
 // y for the local layer; up: the point's height above the midplane.
 fn vt_noise_at(sys: u32, p: vec3f, up: f32, fp0: f32, k: vec4f) -> vec2f {
   let gk = gk_move(p, fp0);
-  let fpl = fp0 * gk.stretch;
   let pl = dust_point(gk.p, up + gk.p.z - p.z);
+  let at = dust_point(p, up);
   if (vt_noise <= 0.0 || k.x + k.y <= 0.0) { return vec2f(gk.dense, 1.0); }
-  if (k.y <= 0.0) { return vec2f(gk.dense * mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise), 1.0); }
+  if (k.y <= 0.0) { return vec2f(gk.dense * mix(1.0, vt_dust_drawn(vt_sys_row, pl, fp0, at, gk.inner, gk.stretch), vt_noise), 1.0); }
   vt_load(sys);
-  let pair = dust_pair(pl, vec2f(fpl, max(fpl, k.w)));
+  let pair = dust_pair_drawn(pl, vec2f(fp0, max(fp0, k.w)), at, gk.inner, gk.stretch);
   return vec2f(gk.dense, 1.0) * mix(vec2f(1.0), vec2f(pair.x, pair.x / max(1e-3, pair.y)), vt_noise);
 }
 
@@ -1098,12 +1104,13 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     var detail = 1.0;
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
       let fine = max(fpl, hii_fine);
-      let pair = dust_pair(dust_point(gk.p, d), gk.stretch * vec2f(fine, max(fine, select(hii_fp, cav.wall, cav.blend > 0.0))));
+      let pair = dust_pair_drawn(dust_point(gk.p, d), vec2f(fine, max(fine, select(hii_fp, cav.wall, cav.blend > 0.0))),
+        dust_point(pl, d + pl.z - gk.p.z), gk.inner, gk.stretch);
       phi = mix(1.0, pair.x, vt_noise);
       vt_phi = phi;
       vt_phi_wide = mix(1.0, pair.y, vt_noise);
-      vt_lag = dust_lag * vt_noise / gk.stretch;
-      vt_phi_fp = fine * gk.stretch;
+      vt_lag = dust_lag * vt_noise;
+      vt_phi_fp = fine * mix(1.0, gk.stretch, select(1.0, gamer_resolve(gk.inner * GK_INNER / fine), gk.inner > 0.0));
       detail = mix(1.0, pair.x / max(1e-3, pair.y), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);

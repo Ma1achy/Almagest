@@ -1,15 +1,18 @@
 // Clouds gathered from the disc's own gas (physics/gas/gather.ts; CPU twin gatherPoint). Gas now at y came from x on the
 // same line from the birthplace, |x|^3 = |y|^3 + A |y|^2 (1 - |y|^2 / L^2)^2, and is |dx/dy| times as dense. All of the
-// disc's gas is read at x: maps, layers and noise. Local units throughout. Overlapping clouds move the point one after
+// disc's gas is read at x: maps, layers and the noise's large eddies; small ones form where the gas is now (inner). Local units throughout. Overlapping clouds move the point one after
 // the other, by row, so a node's list has every cloud that a moved point can still meet (hii-gpu.ts pads them).
 const GK_MAX: u32 = 8u;
 struct GkCloud { at: vec3f, pull: f32, reach: f32, row: u32 }
 var<private> gk_n: u32 = 0u;
 var<private> gk_at: array<GkCloud, 8>;
-struct GkMoved { p: vec3f, dense: f32, stretch: f32 }
+// inner: the width that parts eddies which came with the gas from those made since: wavelengths above about the distance
+// to the cloud's middle came with it (gamer_resolve is a half at .375 of a wavelength). 0: nothing moved.
+struct GkMoved { p: vec3f, dense: f32, stretch: f32, inner: f32 }
+const GK_INNER: f32 = 0.375;
 
 fn gk_move(p0: vec3f, fp: f32) -> GkMoved {
-  var o = GkMoved(p0, 1.0, 1.0);
+  var o = GkMoved(p0, 1.0, 1.0, 0.0);
   for (var i = 0u; i < gk_n; i++) {
     let c = gk_at[i];
     let d = o.p - c.at;
@@ -25,7 +28,10 @@ fn gk_move(p0: vec3f, fp: f32) -> GkMoved {
     o.p = c.at + d * pow(1.0 + pull * s * s / y, 0.33333333);
     o.dense *= dense;
     o.stretch *= pow(dense, 0.33333333);
+    let near = s * s / (GK_INNER * y);
+    o.inner += near * near;
   }
+  if (o.inner > 0.0) { o.inner = inverseSqrt(o.inner); }
   return o;
 }
 fn gk_add(c: GkCloud) {

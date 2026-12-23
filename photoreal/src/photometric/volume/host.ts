@@ -17,7 +17,7 @@ import { VT_FILL_COMP_FLOATS, type VtIsm, vtFillComp, vtFillData, vtFillRows, vt
 import { VT_FILL_WGSL, VtFill } from './fill';
 import { VtGasMaps } from './gas';
 import { VT_LIGHT_STORED, vtCellSize, vtLevel, vtRootLevel } from './lattice';
-import { VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_LIGHT_GROUPS, VT_LIGHT_ROWS, VT_NODE_WORDS, VT_SYSTEM_ROWS, VtNodeWord } from './layout';
+import { VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_LIGHT_GROUPS, VT_LIGHT_ROWS, VT_NODE_WORDS, VT_SYSTEM_ROWS, VtNodeWord, VtSysRow } from './layout';
 import { VtPool, type VtPoolBudget } from './pool';
 import { attachPrims, cavityPrim, cloudPrims, type VtPrimSource } from './prims';
 import { VtResidency, discContent, type V3, type VtContent, type VtEye, type VtFillJob } from './residency';
@@ -285,6 +285,8 @@ export class VtHost {
       const sysRows = vtSystemRows({ctx,ism:inp.ism,lutReady:true,gasParams:layer.params,localPerWorld:1/scale,
         rootLevel,maxLevel,halo:{z:hc[2],height:.78,r:hr,zExt:haloZ}});
       vtSystemComps(sysRows,comp,l=>gasRow+VT_GAS_BLOCK_ROWS*l);
+      const own=hii.light[i]!;
+      sysRows.set([own.near, own.reach/(1000*ctx.gas!.kpcPerUnit), own.light], 4*VtSysRow.hii);
       tables.set(sysRows,4*tableRow);
       tables.set(vtGasBlock(layer.params),4*(gasRow+VT_GAS_BLOCK_ROWS*i));
       tree.addSystem({...vtPose(place),aabbLo:[-radius,-radius,-height],
@@ -347,9 +349,9 @@ export class VtHost {
     r.set([vol[4] ?? 0, vol[5] ?? 0, vol[6] ?? 0, vol[0] ?? 0], 4);
     r.set([vol[8] ?? 0, vol[9] ?? 0, vol[10] ?? 0, VT_LIGHT_GROUPS], 8);
     r.set([DUST_ABS_BOL_OVER_V, dustIrFluxScale(this.scene?.kpcPerUnit ?? 1), DUST_Q_PAH_DEFAULT, dustOn > 0 ? 1 : 0], 12);
-    r.set([vol[2] ?? 0, this.scene?.hii.nearLight ?? 0, 0, 0], 16);
+    r[16] = vol[2] ?? 0;
     r.set(this.gamerBounds, 20);
-    if (this.scene?.hii.regions.length) r.set([this.scene.hii.firstRow, this.scene.hii.regions.length, this.scene.hii.near, this.scene.hii.reach / (1000 * this.scene.kpcPerUnit)], 24);
+    if (this.scene?.hii.regions.length) r.set([this.scene.hii.firstRow, this.scene.hii.regions.length], 24);
     if (this.colours[0]) r.set(this.colours[0], 32);
     this.device.queue.writeBuffer(this.tables, 0, r as Float32Array<ArrayBuffer>);
   }

@@ -4,8 +4,11 @@
  *   |x|^3 = |y|^3 + A |y|^2 (1 - |y|^2 / L^2)^2,        n'(y) = n(x) |dx/dy|,
  * so every bit of gas keeps its mass, whatever the map holds there, and beyond L nothing moves. Near the birthplace
  * the gas inside r grows as r^2, one surface density at every size, the relation measured in clouds (Larson 1981). The
- * cloud's shape is the map's own: its strands and gaps, drawn in. Detail finer than the map is read at the same moved
- * point; the field is one power law, and a power law squeezed is the same power law, so there is no joint.
+ * cloud's shape is the map's own: its strands and gaps, drawn in. The map draws lengths along the radius out against
+ * those across it, up to 1.5 times. Turbulence remakes an eddy in its crossing time, so only eddies longer than about
+ * the distance to the birthplace keep that shape; smaller ones are read where the gas is now (drawnGas, inner). Their
+ * strength needs no change: speeds inside a cloud go as (column x length)^0.5, and the column inside r is the same at
+ * every r, so an eddy's strength follows from its width alone, as in the disc [D].
  * Two clouds that overlap: one map after the other, which keeps the mass exactly too.
  *
  * Surface density: virial theorem of a uniform sphere under an outside pressure P [D],
@@ -42,13 +45,22 @@ export function gathered(g: { pull: number; reach: number }, r: number): { from:
   const y = Math.max(r, 1e-3), t = (y / g.reach) ** 2;
   return { from: Math.cbrt(y ** 3 + g.pull * y * y * (1 - t) ** 2), dense: 1 + g.pull * (2 * (1 - t) ** 2 - 4 * t * (1 - t)) / (3 * y) };
 }
-/** Moves a scene point to where its gas came from; multiplies out[3] (density) and out[4] (stretch of lengths). */
+/** The width, over the distance to the birthplace, that parts eddies which came with the gas from later ones [A]: gamer_resolve is a half at .375 of a wavelength. */
+const INNER = 0.375;
+/** Moves a scene point to where its gas came from; multiplies out[3] (density) and out[4] (stretch of lengths); adds to out[5], which is 1 / inner^2. */
 export function gatherPoint(g: Gather, p: V3, pcPerUnit: number, out: Float64Array) {
   const d = [p[0] - g.at[0], p[1] - g.at[1], p[2] - g.at[2]] as const, r = Math.hypot(...d) * pcPerUnit;
   if (r >= g.reach || g.pull <= 0) { out.set(p); return; }
   const { from, dense } = gathered(g, r), s = from / Math.max(r, 1e-3);
   for (let a = 0; a < 3; a++) out[a] = g.at[a]! + d[a]! * s;
   out[3]! *= dense; out[4]! *= Math.cbrt(dense);
+  out[5]! += ((1 - (r / g.reach) ** 2) ** 2 / (INNER * Math.max(r, 1e-3)) * pcPerUnit) ** 2;
+}
+/** Where the gas now at a scene point came from, how much denser it is, and what its small eddies need (Drawn). */
+export function drawnGas(clouds: readonly Gather[], p: V3, pcPerUnit: number) {
+  const o = new Float64Array([...p, 1, 1, 0]);
+  for (const g of clouds) gatherPoint(g, [o[0]!, o[1]!, o[2]!], pcPerUnit, o);
+  return { from: [o[0]!, o[1]!, o[2]!] as [number, number, number], dense: o[3]!, drawn: { at: p, inner: o[5]! > 0 ? 1 / Math.sqrt(o[5]!) : 0, stretch: o[4]! } };
 }
 
 /** The cloud of mass Msun round `at`. n(p, width): the scene's gas (H cm^-3) read at a width in scene units. */
