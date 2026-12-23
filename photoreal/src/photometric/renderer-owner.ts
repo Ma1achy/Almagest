@@ -67,6 +67,8 @@ export class RendererOwner {
     this.gpu.bodies = scene;
     this.resources?.showBodies(scene);
   }
+  /** How far exposure and display levels go towards the next frame's light (1: all the way). Readbacks always go all the way. */
+  set lightShare(share: number) { if (this.resources) this.resources.lightShare = share; }
   getHierarchy() { return this.hierarchy; }
   getDebugSnapshot() { return this.hierarchy.getDebugSnapshot(); }
   getDebugOctreeBoxes() { return this.resources?.getDebugOctreeBoxes() ?? []; }

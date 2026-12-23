@@ -8,7 +8,9 @@
 @group(0) @binding(3) var<storage, read_write> hist_bins: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> auto_exp_state: array<f32>;
 
+// Words 0-7: exposure and display levels in use. 8-15: those of the last reading, which the former follow.
 var<workgroup> sh_counts: array<u32, 192>;
+var<private> aim: array<f32, 8>;
 
 fn optical_pixel(i: u32) -> vec3f {
   if (packs_light(obs)) { return unpack_light(bitcast<u32>(optical_flux[i>>2u][i&3u])); }
@@ -92,14 +94,14 @@ fn display_levels() {
   let black = exp2(level_percentile(u_ae.tone.x,total));
   let white = max(exp2(level_percentile(u_ae.tone.y,total))*u_ae.tone.z,black*1.01);
   let b = log2(max(black,exp2(AUTO_EXPOSURE_MIN_LOG2)));
-  auto_exp_state[5] = select(exp2(b),0.,b<=AUTO_EXPOSURE_MIN_LOG2+.01);
-  auto_exp_state[6] = white;
+  aim[5] = select(exp2(b),0.,b<=AUTO_EXPOSURE_MIN_LOG2+.01);
+  aim[6] = white;
   if (u_ae.look.y <= 0.) { return; }
-  let floor_ = auto_exp_state[5]*u_ae.look.x;
+  let floor_ = aim[5]*u_ae.look.x;
   let white_ = white*exp2(-patch_excess(total));
-  auto_exp_state[5] = floor_;
-  auto_exp_state[6] = white_;
-  auto_exp_state[7] = look_stretch(lit_log_mean(total,floor_,white_-floor_));
+  aim[5] = floor_;
+  aim[6] = white_;
+  aim[7] = look_stretch(lit_log_mean(total,floor_,white_-floor_));
 }
 
 // Stops by which one bright patch, such as a gas cloud close to the camera,
@@ -159,13 +161,37 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
   if (tid != 0u) {
     return;
   }
+  for (var i=0u; i<8u; i++) { aim[i] = auto_exp_state[8u+i]; }
+  // Every block of a metered picture is in some bin. Without any, the picture is the last one again.
+  var blocks = 0u;
+  for (var i=0u; i<128u; i++) { blocks += sh_counts[i]; }
+  if (blocks > 0u) {
+    read_light();
+    for (var i=0u; i<8u; i++) { auto_exp_state[8u+i] = aim[i]; }
+  }
+  follow_light(u_ae.cfg1.x);
+}
+
+// A share of the way, by ratios, from the light in use to the light just read. All of an exposure moves together.
+fn follow_light(share: f32) {
+  let exposes = u_ae.cfg0.x < 6.;   // the menus of real instruments and a fixed exposure do not glide
+  let black = auto_exp_state[5]/max(auto_exp_state[6],1e-30);
+  for (var i=0u; i<8u; i++) {
+    let from_ = auto_exp_state[i];
+    let glides = share < 1. && i != 4u && (i > 4u || exposes) && from_ > 0. && aim[i] > 0.;
+    auto_exp_state[i] = select(aim[i], from_*pow(aim[i]/from_, share), glides);
+  }
+  if (share < 1.) { auto_exp_state[5] = mix(black, aim[5]/max(aim[6],1e-30), share)*auto_exp_state[6]; }
+}
+
+fn read_light() {
   display_levels();
 
   let manual_mult = max(u_ae.cfg2.z, 1e-3);
   if (u_ae.cfg0.x < 0.5) {
-    auto_exp_state[0] = manual_mult;
-    auto_exp_state[1] = manual_mult;
-    auto_exp_state[3] = 1.0;
+    aim[0] = manual_mult;
+    aim[1] = manual_mult;
+    aim[3] = 1.0;
     return;
   }
 
@@ -218,14 +244,14 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
       // cores. Include the cost of reading out each integration.
       let budget = max(4.,count)*(min(longest,u_ae.cfg2.y)+u_ae.timing.y);
       count = clamp(round(budget/(t+u_ae.timing.y)),1.,u_ae.sky.w);
-      auto_exp_state[2] = dose;
+      aim[2] = dose;
     } else {
-      auto_exp_state[2] = t;
+      aim[2] = t;
     }
-    auto_exp_state[0] = t;
-    auto_exp_state[1] = n;
-    auto_exp_state[3] = count;
-    auto_exp_state[4] = count;
+    aim[0] = t;
+    aim[1] = n;
+    aim[3] = count;
+    aim[4] = count;
     return;
   }
   if (program > 1.5) {
@@ -285,10 +311,10 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
       if (program != 5.) { t = clamp(N*N/rate,u_ae.cfg2.w,u_ae.cfg1.z); }
       if (program == 2.) { iso = clamp(12.5*N*N/(L*t),u_ae.times[0].x,u_ae.times[0].y); }
     }
-    auto_exp_state[0]=t;
-    auto_exp_state[1]=N;
-    auto_exp_state[2]=L;
-    auto_exp_state[3]=iso;
+    aim[0]=t;
+    aim[1]=N;
+    aim[2]=L;
+    aim[3]=iso;
     // Choose the smallest stack reaching S/N 40 at the metered key.
     // ISO changes the displayed level, never the photon budget.
     let duration=t*pow(base/N,2.);
@@ -296,7 +322,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     let variance=source+u_ae.response.y*duration+u_ae.response.z;
     let required=ceil(1600.*variance/(source*source));
     let reads=max(u_ae.timing.w,clamp(required,1.,u_ae.sky.w));
-    auto_exp_state[4]=reads;
+    aim[4]=reads;
     if (program==2.) {
       // Never put a blank pixel at the photographic key. After choosing
       // the real shutter and stack, cap ISO at a 5-sigma key. Leave
@@ -304,7 +330,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
       let rms = sqrt((u_ae.response.y*duration+u_ae.response.z)/reads);
       let minL = 1.08e-4*5.*rms/max(1e-20,u_ae.response.x*duration);
       let ceiling = 12.5*N*N/(max(minL,1e-10)*t);
-      auto_exp_state[3]=max(u_ae.times[0].x,min(iso,ceiling));
+      aim[3]=max(u_ae.times[0].x,min(iso,ceiling));
     }
     return;
   }
@@ -353,8 +379,8 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     next_target = clamp(raw_mult, min_mult, max_mult);
   }
 
-  auto_exp_state[0] = next_target;
-  auto_exp_state[1] = next_target;
-  auto_exp_state[2] = metered_lum;
-  auto_exp_state[3] = 1.0;
+  aim[0] = next_target;
+  aim[1] = next_target;
+  aim[2] = metered_lum;
+  aim[3] = 1.0;
 }

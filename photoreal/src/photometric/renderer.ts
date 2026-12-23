@@ -604,6 +604,8 @@ export class RenderResources {
   private readonly camOpticsF32 = new Float32Array(60);
   private readonly autoExpUniF32 = new Float32Array(48);
   private lastAutoExpEnabled = false;
+  /** The share of the way that exposure and display levels go to this frame's reading. */
+  lightShare = 1;
   private prevSpotPx: [number, number] | null = null;
   private readonly lodUniBytes = new ArrayBuffer(32);
   private readonly lodUniU32 = new Uint32Array(this.lodUniBytes, 0, 4);
@@ -1019,7 +1021,7 @@ export class RenderResources {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
     });
     this.autoExpStateBuf = device.createBuffer({
-      size: 32,
+      size: 64,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     device.queue.writeBuffer(this.autoExpStateBuf, 0, new Float32Array([1.0, 1.0, 0.24, 0.0]));
@@ -1850,6 +1852,7 @@ export class RenderResources {
     const ae = this.autoExpUniF32;
     ae[0] = aeOn ? 1.0 : 0.0;
     ae[1] = meterIdx;
+    ae[4] = this.lightShare;
     ae[2] = 0.48; // lowPercentile (clips void sky)
     ae[3] = 0.985; // highPercentile (clips individual bright foreground stars -> zero star-entry flicker!)
 
@@ -1907,7 +1910,7 @@ export class RenderResources {
     ae.set(meterWeights(obs),44);
     // A sun's face is 2^41 times the usual meter's scale. The ideal camera then has no shortest exposure either.
     ae[47] = Number(!!this.body.scene && !obs.exposeForGalaxy);
-    if (ae[47] && ae[0] === 2 && !lens) ae[11] = 1e-12;
+    if (ae[47] && ae[0] === 2 && !lens) ae[11] = 1e-12*Math.min(1, fNumber**2);
     dev.queue.writeBuffer(this.autoExpUniformBuf, 0, ae);
   }
 
@@ -2860,6 +2863,7 @@ export class RenderResources {
         points,
         snapshot,
       );
+    this.lightShare = 1;
     this.dustVolume.converge = false;
     this.deferOptics = false;
 
@@ -2939,17 +2943,26 @@ export class RenderResources {
         metering: obs.meteringMode, developmentMin: obs.filmDevelopmentMin, temperatureC: obs.filmTemperatureC,
       }, this.filmTimestamps(timed));
     } else {
-      // The reduction consumes its histogram. Reuse the reading until a
-      // new pattern requires both passes on the retained optical image.
+      // The reduction consumes its histogram. Go on towards that reading until
+      // a new pattern requires both passes on the retained optical image.
       const ae = this.autoExpUniF32;
       const pattern = meterPattern(obs, ae[0]! >= 7);
-      if (this.lastAutoExpEnabled && pattern !== ae[1]) {
-        reweighted = true;
+      reweighted = this.lastAutoExpEnabled;
+      if (reweighted) {
+        const again = pattern !== ae[1];
         ae[1] = pattern;
+        ae[4] = this.lightShare;
         this.device!.queue.writeBuffer(this.autoExpUniformBuf!, 0, ae);
-        autoExposurePass.encode(enc, ctx);
+        if (again) autoExposurePass.encode(enc, ctx);
+        else {
+          const pass = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(18, timed) });
+          pass.setPipeline(this.autoExpAdaptPipe!);
+          pass.setBindGroup(0, this.autoExpAdaptBg!);
+          pass.dispatchWorkgroups(1);
+          pass.end();
+        }
+        lookPass.encode(enc, ctx);
       }
-      if (reweighted) lookPass.encode(enc, ctx);
       composeDisplayPass.encode(enc, ctx);
     }
     const totalMs = performance.now() - start;

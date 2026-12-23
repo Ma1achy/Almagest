@@ -2,8 +2,9 @@
 //   node tools/body/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch},
 //   budget? (the suns' light into and out of the telescope pass, and how it falls off outside a disc),
-//   then? obs set after the exposure is held (the picture shown first sets it),
-//   film? {legs, fps, up, ahead, below, meterAt}: the flight of tests/body/poses.ts as JPEG frames,
+//   stops? longer or shorter than the exposure the meter chose; then? obs set after it is held (the picture shown first sets it),
+//   film? {legs, fps, up, ahead, below, meterAt, from, to, still, lossless}: frames `from` to `to` of the flight of tests/body/poses.ts, as they would be seen at `fps`.
+//   Exposure and display levels follow the light, unless `meterAt` holds the exposure of one frame, or `still` the levels too. Without `up` the flight starts by day,
 //   sights? [[l, b]] with distances [pc], obs?, params?, preset?, width?, height?, hash? (keeps the linear light), png?, time?: frames, root? (another checkout, without bodies)}.
 // Prints one JSON line a job: SHA-256 of the linear light, and median GPU ms of every pass.
 import { chromium } from '@playwright/test';
@@ -112,8 +113,8 @@ try {
         }
         return out;
       });
-      if (job.then) {
-        row.exposure = await page.evaluate(async (then) => { const s = window.__galaxySession, e = await s.holdExposure(); s.setInstrument({ obs: then }); return e; }, job.then);
+      if (job.then || job.stops) {
+        row.exposure = await page.evaluate(async ({ then, stops }) => { const s = window.__galaxySession, e = await s.holdExposure(); s.setInstrument({ obs: { ...then, exposureTimeSec: e[0] * 2 ** (stops ?? 0) } }); return e; }, job);
         await ready(page);
         await page.waitForTimeout(job.settle ?? 1200);
       }
@@ -122,27 +123,32 @@ try {
         const dir = join(out, job.id); mkdirSync(dir, { recursive: true });
         await page.evaluate(async (f) => {
           const s = window.__galaxySession, [t, u, r, c] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/scene/units.ts', '/src/rosse-core/frames.ts', '/src/rosse-core/camera.ts'].map((x) => import(x)));
-          const scene = window.__scene, k = u.galaxyScale(s.state().params), up = t.unit(f.up), path = t.flight(scene, k, up, f.legs, f.fps), cam = structuredClone(s.state().camera), R = t.sphere(scene, 'world').radiusM;
-          Object.assign(cam, { mode: 'fly', fovYDeg: 60, aim: undefined });
+          const scene = window.__scene, k = u.galaxyScale(s.state().params), sun = t.unit(t.sphere(scene, 'sun a').position.map((x, i) => x - t.sphere(scene, 'world').position[i])), side = t.unit(t.cross([0, 0, 1], sun)), up = f.up ? t.unit(f.up) : t.unit(sun.map((x, i) => x + .7 * side[i])), ahead = f.ahead ?? t.unit(side.map((x, i) => x - .7 * sun[i])), path = t.flight(scene, k, up, f.legs, f.fps), cam = structuredClone(s.state().camera), R = t.sphere(scene, 'world').radiusM;
+          Object.assign(cam, { mode: 'fly', fovYDeg: 60, focalLength_mm: undefined, aim: undefined });
           window.__film = async (i) => {
             path.fly(cam, i);
             const eye = r.convert(c.cameraPlace(cam, path.frames()), path.ground()).offset;
-            t.turn(cam, t.overHorizon(eye, R, f.ahead, f.below), path.ground(), path.frames());
+            t.turn(cam, t.overHorizon(eye, R, ahead, f.below), path.ground(), path.frames());
             s.setBodies(scene);
             s.setCamera(structuredClone(cam));
             await new Promise((d) => requestAnimationFrame(() => requestAnimationFrame(d)));
-            return { h: path.height(i), edge: cam.height / 2 + Math.tan(f.below) * c.cameraFocalPx(cam), frame: c.cameraPlace(cam, path.frames()).frame.id };
+            return { h: path.height(i), edge: cam.height / 2 + Math.tan(f.below) * c.cameraFocalPx(s.state().camera), frame: c.cameraPlace(cam, path.frames()).frame.id };
           };
         }, job.film);
-        // Meter one frame of it, and hold that exposure from the first to the last.
-        await page.evaluate(async (n) => { for (let i = 0; i <= n; i++) await window.__film(i); }, job.film.meterAt);
-        await ready(page);
-        await page.waitForTimeout(1500);
-        row.exposure = await page.evaluate(() => window.__galaxySession.holdExposure());
+        const { from = 0, to = 2 * job.film.legs, meterAt, still, lossless, fps } = job.film, start = async (n) => {
+          await page.evaluate(async (n) => { for (let i = 0; i <= n; i++) await window.__film(i); }, n);
+          await ready(page);
+          await page.waitForTimeout(4500);
+        };
+        if (meterAt !== undefined) { await start(meterAt); row.exposure = await page.evaluate(() => window.__galaxySession.holdExposure()); }
+        if (!still) await start(from);
+        await page.evaluate((s) => window.__galaxySession.frameSeconds(s), still ? 0 : 1 / fps);
         const lines = [];
-        for (let i = 0; i <= 2 * job.film.legs; i++) {
-          lines.push(JSON.stringify(await page.evaluate((n) => window.__film(n), i)));
-          await page.screenshot({ path: join(dir, `${String(i).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92 });
+        for (let i = 0; i <= to; i++) {
+          const line = JSON.stringify(await page.evaluate((n) => window.__film(n), i));
+          if (i < from) continue;
+          lines.push(line);
+          await page.screenshot({ path: join(dir, `${String(i).padStart(5, '0')}.${lossless ? 'png' : 'jpg'}`), ...!lossless && { type: 'jpeg', quality: 92 } });
         }
         writeFileSync(join(dir, 'frames.jsonl'), lines.join('\n'));
         row.film = lines.length;
