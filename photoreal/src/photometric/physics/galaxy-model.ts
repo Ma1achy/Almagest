@@ -60,7 +60,8 @@ export function discAge(ml: number, z: number) {
 
 /** r light (L_sun) per M_sun formed at an age in Myr, solar metallicity. The
  * table's young stars are per mass formed on the Kroupa scale of measured
- * rates: its 0.1-0.2 um light over 100 Myr is Kennicutt & Evans (2012)'s. */
+ * rates: its 0.1-0.2 um light over 100 Myr is Kennicutt & Evans (2012)'s. Under
+ * 12 Myr it is 12-24 % below FSPS (MIST, Kroupa); see DESIGN.md section 16. */
 export const lightPerFormed = (ageMyr: number) => MASS_NORMALIZATION / stellarML(6 + Math.log10(Math.max(1, ageMyr)), 0);
 
 /** Oldest star, Myr, the star formation rate's light counts; associations are gone by `ASSOCIATION_LIFE`. */

@@ -802,3 +802,35 @@ a map cell are refilled.
 against the map's own. Round trip q -> world -> q under a quarter of a map cell.
 No step across brick faces. The stars' forward map and the dust's backward map
 agree at the star packets. Pictures: the Antennae only.
+
+## 16. Light of young stars against a published population
+
+Stars younger than 126 Myr are born once, from the galaxy's star formation rate,
+and each age is drawn in one place: its H II region, its association, or the thin
+disc (`youngPlace`). Before, regions, associations and disc each had their own
+light, and the galaxy held about a fifth of what its rate makes.
+
+r light in L_sun per M_sun **formed** (Kroupa 0.08-120 M_sun, solar, no dust),
+averaged over star formation that has been steady for the time given:
+
+| steady for | 1 Myr | 3 | 5 | 8 | 12 |
+|---|---|---|---|---|---|
+| FSPS (python-fsps 0.5.0, MIST, C3K) | 32.2 | 32.9 | 55.6 | 70.6 | 59.7 |
+| the same, read at our eight ages only | 27.1 | 31.8 | 54.3 | 66.0 | 56.2 |
+| our table | 26.2 | 28.9 | 42.0 | 59.6 | 50.0 |
+| drawn: Milky Way / spiral | | | | | 52.6 / 45.7 |
+
+Per surviving mass FSPS is about 10 % higher at 12 Myr. In the far ultraviolet
+FSPS gives 136, 159, 162, 129 and 99; the scenes draw 92 and 88 over 12 Myr.
+
+- **Coarse ages** cost 2-7 % beyond the first Myr, 16 % in it. The rest of the
+  12-24 % gap is in the table itself, mostly near 3.5 Myr where FSPS turns its
+  massive stars red (45 against about 90). The table's own build is not recorded, so the
+  gap is left and not scaled away.
+- **Same stars.** At 1, 2 and 3 Myr the regions' lines need .62, .65 and .91 of
+  what the drawn stars give off, so no nebula outshines its own cluster.
+- **Total light** against before: far ultraviolet 1.97 (Milky Way) and 1.87
+  (spiral), B 1.07 and 1.05, V 1.01, r .99. The total in r is an input, so the old
+  disc gives way by what the young stars add.
+- **Assumed:** a fifth of a young complex lies outside its gas; half of an
+  association is gone by 36 Myr.

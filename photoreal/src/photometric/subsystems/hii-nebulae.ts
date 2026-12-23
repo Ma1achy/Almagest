@@ -1,3 +1,4 @@
+import { MILKY_WAY } from '../milky-way';
 import { DIG_FRACTION, DIG_HEIGHT_KPC } from '../physics/dust/gas-maps';
 import { reynoldsLayer } from '../physics/gas/reynolds';
 import { ALPHA_B, PC_CM, absorbedRate, nebularFraction, recombination, stromgrenPc, ionisingSite } from '../physics/gas/ionisation';
@@ -42,12 +43,17 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   let photons = 0;
   const bubbles: GalaxyStructureContext['superbubbles'] = [];
   const rate = absorbedRate(gas, activity);
+  const reynolds = gas.tables.profiles.ring !== undefined;
+  // The regions within 1 kpc of the Sun are the measured ones; a drawn one there would count twice.
+  const measured = reynolds ? Math.min(1, gas.frame.params.localIsm ?? 0) : 0;
   const ledger = gas.ionised = { photons: 0, diffuse: 0, ha: 0, hb: 0, hydrogen: 0 };
   for (const donor of donors) {
     if (donor.id.candidateIndex >= ranks || sites.length >= count) break;
     if (donor.logAgeYr >= 6 + Math.log10(12)) continue;
     const site = ionisingSite(gas, donor);
     site.weight *= 1 - smoothstep01(9, 12, site.ageMyr);
+    if (measured) site.weight *= 1 - measured *
+      (1 - smoothstep01(1, 1.2, Math.hypot(site.x * gas.kpcPerUnit - MILKY_WAY.r0Kpc, site.y * gas.kpcPerUnit)));
     photons += site.weight;
     sites.push(site);
   }
@@ -57,7 +63,6 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   // layer used by the gas maps, rather than another compact 85 pc skin.
   // A Gaussian matching the exponential's column and central density
   // has sigma = sqrt(2/pi) h. Keep the same total recombination rate.
-  const reynolds = gas.tables.profiles.ring !== undefined;
   const diffuseSigma = Math.sqrt(2 / Math.PI) * DIG_HEIGHT_KPC * 1000;
   const parents = sites.length;
   const limit = exact ? count : Math.min(4 * parents, count);

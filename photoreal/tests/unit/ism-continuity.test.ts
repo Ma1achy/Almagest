@@ -279,7 +279,20 @@ describe('gas-backed catalogue', () => {
       }
       return sums.map(sum => sum / total);
     };
-    return { real: fractions(false), control: fractions(true) };
+    // Share of the light on H2 denser than the mean of its own ring.
+    const dense = (rotated: boolean) => {
+      let total = 0, sum = 0;
+      for (const k of knots) {
+        if (k.microDetail < 2 || Math.hypot(k.x, k.y) < .35) continue;
+        const light = k.lum1e6Lsun * k.dustOrNeb, r = Math.hypot(k.x, k.y) * gas.kpcPerUnit;
+        let mean = 0;
+        for (let j = 0; j < 64; j++) mean += gas.sigma('H2', r, j * Math.PI / 32) / 64;
+        total += light;
+        if (gas.sigma('H2', r, Math.atan2(k.y, k.x) + (rotated ? Math.PI / 2 : 0)) > mean) sum += light;
+      }
+      return sum / total;
+    };
+    return { real: fractions(false), control: fractions(true), dense: dense(false), denseControl: dense(true) };
   }
 
   it('concentrates compact H II light near molecular lanes at fixed radius', () => {
@@ -300,9 +313,15 @@ describe('gas-backed catalogue', () => {
       if (pc === 300) {
         // The barred floor is a known failure, checked below.
         if (name === 'spiral') expect(median('real')).toBeGreaterThan(.75);
-        expect(Math.min(...samples.map(s => s.real[i]!))).toBeGreaterThan(name === 'spiral' ? .5 : .45);
+        if (name === 'spiral') expect(Math.min(...samples.map(s => s.real[i]!))).toBeGreaterThan(.5);
       }
     }
+    // A barred disc can hold most of its young light in some twenty regions, a few of them
+    // 600 pc from an elongated packet, so its single seeds are checked against the gas itself.
+    console.log(name, 'on dense H2', samples.map(s => s.dense), 'quarter turn', samples.map(s => s.denseControl));
+    for (const s of samples) expect(s.dense).toBeGreaterThan(.6);
+    const mean = (key: 'dense' | 'denseControl') => samples.reduce((q, s) => q + s[key], 0) / samples.length;
+    expect(mean('dense')).toBeGreaterThan(2 * mean('denseControl'));
   }, 30000);
 
   // Births follow the H2, so the bar's nuclear gas has its share, away from the spiral's lanes.
@@ -450,8 +469,8 @@ describe('gas-backed catalogue', () => {
   // Nebular S0: alpha_B is Storey & Hummer at 10^4 K, 100 cm^-3 (Strömgren radii).
   // Composition: D/G from the depleted solid phase (physics/abundances.ts).
   it.each([
-    ['spiral', '3621326e7baa2728925510351802ec05d0c7ab59a4fc70e330a025dfb3118c8a'],
-    ['barred', '27bcbe134c184845e26e26c1f6fade19aabf7098b697477f03f772ad7c5b8404'],
+    ['spiral', '48ae86aa8755f6dca3ad2880797b00b2ac2a70ecc5c740f4260f8fa6f9e0a09c'],
+    ['barred', '428620e69f15a78c8794682b0ebe613d97c7a8a8591a96b640c1bf0af7b656e7'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats: records } = generateProceduralSplats(PRESETS[name]);
     const splats = legacyCatalogueBytes(records);
