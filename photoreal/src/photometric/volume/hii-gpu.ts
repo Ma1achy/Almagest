@@ -161,7 +161,7 @@ export class VtHii {
     if (y > ATLAS.height) throw new RangeError(`hii atlas needs ${y} rows`);
     const C = GPUShaderStage.COMPUTE;
     this.layout = device.createBindGroupLayout({ label: 'hii build', entries: [
-      { binding: 0, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 112 } },
+      { binding: 0, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: JOB_BYTES } },
       ...[1, 2, 3].map(binding => ({ binding, visibility: C, buffer: { type: 'storage' as const } }))] });
     const module = device.createShaderModule({ code: VT_HII_BUILD_WGSL, label: 'hii-build' });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.layout, group] });
@@ -182,7 +182,7 @@ export class VtHii {
     this.state = d.createBuffer({ label: 'hii state', size: 32, usage: S | GPUBufferUsage.COPY_SRC });
     this.jobs = d.createBuffer({ label: 'hii jobs', size: JOB_BYTES * 8 * this.slots.length, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.bind = d.createBindGroup({ layout: this.layout, entries: [
-      { binding: 0, resource: { buffer: this.jobs, size: 112 } }, { binding: 1, resource: { buffer: this.work } },
+      { binding: 0, resource: { buffer: this.jobs, size: JOB_BYTES } }, { binding: 1, resource: { buffer: this.work } },
       { binding: 2, resource: { buffer: this.cells } }, { binding: 3, resource: { buffer: this.state } }] });
   }
 

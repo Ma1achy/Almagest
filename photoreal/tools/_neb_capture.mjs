@@ -32,7 +32,7 @@ try {
     if (job.noSum) await page.addInitScript(() => { globalThis.__noSum = true; }); if (job.sum) await page.addInitScript(() => { globalThis.__sum = true; });
     if (job.lines) await page.addInitScript((l) => { globalThis.__nebLines = l; }, job.lines);
     page.on('pageerror', (e) => console.error(job.id, e.message));
-    page.on('console', (m) => { if (m.type() !== 'info' && m.type() !== 'debug' && !m.text().includes('404')) console.error(job.id, m.type(), m.text().slice(0, 1500)); });
+    page.on('console', (m) => { if (m.text().includes('scene build failed')) { console.log('STOP: no scene', m.text().slice(0, 600)); process.exit(3); } if (m.type() !== 'info' && m.type() !== 'debug' && !m.text().includes('404')) console.error(job.id, m.type(), m.text().slice(0, 1500)); });
     await page.goto(await serve(job.root ? resolve(job.root) : here) + 'headless.html');
     await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
     const notes = await page.evaluate((j) => {
