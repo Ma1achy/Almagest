@@ -59,7 +59,7 @@ export const VtSystemFloat = {
 /** VtPrim: 96 B, 24 floats. */
 export const VT_PRIM_FLOATS = 24;
 export const VT_PRIM_BYTES = 96;
-export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4 } as const;
+export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SHELL: 5, PN: 6 } as const;
 /**
  * Float offsets of the VtPrim slots per kind (BRICKS 4.5). rows[c] sits at
  * 4 + 4c (xyz), params at 16, params2 at 20. Lengths are local units.
@@ -70,6 +70,7 @@ export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4 } as const;
  * CLUSTER (compact association with H II):
  *   rows[0..2] principal axes divided by their Gaussian sigma
  *   params  1/(2 pi sx sy sz), catalogue SED index, -, -
+ * SHELL, PN: params x its first row in vt_tables (remnant-march.wgsl, pn-march.wgsl), y pc per local unit, z attach radius (local)
  * Readers go through these names, never raw offsets.
  */
 export const VtPrimSlot = {
@@ -85,8 +86,11 @@ export const VtPrimSlot = {
  *   2 HG asymmetry g per band xyz, w light groups in use
  *   3 dust IR: band emission per unit absorbed power at U = 1 xyz, w U slope (log-log)
  *   4..7 reserved
+ *   8..12 light of nebulae per 1e6 Lsun r (spectra.ts nebulaRows): high ions, hydrogen, [N II], [S II] with [O I], young stars
  */
-export const VT_FRAME_ROWS = 8;
+export const VT_FRAME_ROWS = 13;
+/** Rows of one shell (remnant-march.wgsl), after the gas blocks, and of one planetary nebula (pn-march.wgsl) after those. */
+export const VT_SHELL_ROWS = 5, VT_PN_ROWS = 3;
 /**
  * System block (VT_SYSTEM_ROWS rows from VtSystem.tables.x):
  *   0..7   DustFieldParams (dust-field.wgsl, 8 vec4)

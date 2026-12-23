@@ -58,6 +58,8 @@ const VT_PRIM_CLOUD: u32 = 1u;
 const VT_PRIM_CAVITY: u32 = 2u;
 const VT_PRIM_HII: u32 = 3u;
 const VT_PRIM_CLUSTER: u32 = 4u;
+const VT_PRIM_SHELL: u32 = 5u;
+const VT_PRIM_PN: u32 = 6u;
 
 // ------------------------------------------------------------ per-system GAMER host
 var<private> vt_loaded: u32 = 0xFFFFFFFFu;
@@ -561,7 +563,32 @@ struct VtMarchHit { t: f32, val: f32 } // a cloud's column (tau_V), at closest a
 // A cluster's light along the ray: a Gaussian of column val centred on t, with
 // inverse width rate. at = the share of it already passed (vt_gauss_cdf).
 struct VtMarchGlow { t: f32, rate: f32, val: f32, tag: u32, at: f32 }
-struct VtMarchHits { n: u32, hit: array<VtMarchHit, 16>, glows: u32, glow: array<VtMarchGlow, 16> }
+// Light of nebulae, laid out the same way. val: high ions, hydrogen, [N II], [S II] with [O I]; young: stars (the rows of l_nebula).
+struct VtNebGlow { val: vec4f, t: f32, rate: f32, young: f32, at: f32 }
+const VT_NEBS: u32 = 8u;
+struct VtMarchHits { n: u32, hit: array<VtMarchHit, 16>, glows: u32, glow: array<VtMarchGlow, 16>, nebs: u32, neb: array<VtNebGlow, 8> }
+// Light on this ray round ts, over a width of 1 / rate. A full list gives it to the nearest entry: none is lost.
+fn vt_neb_put(hits: ptr<function, VtMarchHits>, s: VtSpan, ts: f32, rate: f32, val: vec4f, young: f32) {
+  let n = (*hits).nebs;
+  if (n < VT_NEBS) {
+    (*hits).neb[n] = VtNebGlow(val, ts, rate, young, vt_gauss_cdf(s.t0 - ts, 1.0 / rate));
+    (*hits).nebs = n + 1u;
+    return;
+  }
+  var at = 0u;
+  for (var j = 1u; j < n; j++) { if (abs((*hits).neb[j].t - ts) < abs((*hits).neb[at].t - ts)) { at = j; } }
+  (*hits).neb[at].val += val;
+  (*hits).neb[at].young += young;
+}
+// A Gaussian of columns val and young (1e6 Lsun r) and squared width s2 (local units), dd off the ray at ts.
+fn vt_neb_add(hits: ptr<function, VtMarchHits>, s: VtSpan, ts: f32, dd: f32, s2: f32, speed: f32, val: vec4f, young: f32) {
+  if (dd > 30.0 * s2) { return; }
+  let rate = speed / sqrt(s2);
+  let reach = sqrt(30.0 - dd / s2) / rate;
+  if (ts + reach <= s.t0 || ts - reach >= s.t1) { return; }
+  let f = exp(-0.5 * dd / s2) / (6.283185307 * s2);
+  vt_neb_put(hits, s, ts, rate, f * val, f * young);
+}
 
 fn vt_make_page_cache(page: VtNode) -> VtPageCache {
   let w = page.dust;
@@ -587,6 +614,7 @@ fn vt_make_page_cache(page: VtNode) -> VtPageCache {
 fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
   (*hits).n = 0u;
   (*hits).glows = 0u;
+  (*hits).nebs = 0u;
   for (var k = 0u; k < s.n; k++) {
     let pr = vt_prim_range(s.node[k]);
     if (pr.y == 0u) { continue; }
@@ -598,6 +626,8 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
     for (var i = 0u; i < pr.y; i++) {
       let q = vt_prims_buf[pr.x + i];
       let kind = q.kind_flags & 0xFFu;
+      if (kind == VT_PRIM_PN) { pn_glow(hits, s, q, ol - q.centre, dl, ray, lw); continue; }
+      if (kind == VT_PRIM_SHELL) { rm_shell(hits, s, q, ol - q.centre, dl, ray, lw); continue; }
       if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }
       let m = q.rows;
       let oc = ol - q.centre;

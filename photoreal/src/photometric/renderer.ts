@@ -124,6 +124,8 @@ import {
   BAND_LUT_TOTAL_VEC4S,
   compileBandLut,
   compileLineTapLut,
+  nebulaRows,
+  plainNebulaRows,
   displayStretch,
   transportKey,
   lineTapWavelengthsUm,
@@ -1495,7 +1497,7 @@ export class RenderResources {
       tables.forEach((table, i) =>
         this.device!.queue.writeBuffer(this.bandLutBuf!, i * table.byteLength, table),
       );
-      this.dustVolume.setLuts(tables, lutKey);
+      this.dustVolume.setLuts(tables, lutKey, tables.map((table, i) => !i && !lineOnly && fixture !== 'raw' ? nebulaRows(obs) : plainNebulaRows(table)));
       this.device.queue.writeBuffer(
         this.bandLutBuf,
         4 * BAND_LUT_TOTAL_VEC4S * 16,

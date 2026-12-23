@@ -13,7 +13,7 @@ import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
 import { stellarPattern, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
-import { lightLayers, LAYER_PEAK_WORDS, LAYER_SPECTRA_WORDS, MAX_LIGHT_LAYERS } from './light-layers';
+import { lightLayers, LAYER_NEBULA_WORDS, LAYER_PEAK_WORDS, LAYER_SPECTRA_WORDS, MAX_LIGHT_LAYERS } from './light-layers';
 import { VtHost, type VtSceneInput } from './volume/host';
 import { CLOSURE_DEFAULTS, closureOptions, ClosurePages, closurePipes, usable, type ClosurePipes } from './volume/closure';
 
@@ -537,12 +537,13 @@ export class DustVolume {
   }
 
   /** The band tables of the display and the supplementary filters (dust IR per table). */
-  setLuts(tables: Float32Array[], key: string): void {
+  setLuts(tables: Float32Array[], key: string, nebula: Float32Array[]): void {
     this.vt?.setLuts(tables, key);
-    this.lutTables = { tables, key };
+    this.vt?.setNebula(nebula);
+    this.lutTables = { tables, key, nebula };
     if (tables.length === 1) this.freeLayerSet();
   }
-  private lutTables: { tables: Float32Array[]; key: string } | null = null;
+  private lutTables: { tables: Float32Array[]; key: string; nebula: Float32Array[] } | null = null;
 
   /** Per-splat emission buffer written by the cull. Returns true when reallocated. */
   ensureEmit(cap: number): boolean {
@@ -657,6 +658,7 @@ export class DustVolume {
       this.vt = new VtHost(dev, this.tile!, turbulence, repeat);
       if (this.gamerBounds) this.vt.setGamerBounds(this.gamerBounds);
       this.vt.onReady = () => globalThis.dispatchEvent?.(new Event('rosse:vt-ready'));
+      if (this.lutTables) this.vt.setNebula(this.lutTables.nebula);
       if (this.pendingScene) this.vt.setScene(this.pendingScene);
       const module = dev.createShaderModule({ code: this.marchCode, label: 'dust march' });
       this.marchPipe = dev.createComputePipeline({
@@ -824,6 +826,7 @@ export class DustVolume {
       const words = 4 * i * LAYER_PEAK_WORDS;
       enc.copyBufferToBuffer(this.starPeak!, 0, set.peak, words, 4 * LAYER_SPECTRA_WORDS);
       enc.copyBufferToBuffer(this.obsBuffer!, 36 * 4, set.peak, words + 4 * LAYER_SPECTRA_WORDS, 16);
+      this.vt!.copyNebula(enc, layer < 0 ? 0 : layer + 1, set.peak, words + 4 * LAYER_NEBULA_WORDS);
       return key;
     });
     this.froxelDirty = false;

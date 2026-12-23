@@ -133,6 +133,8 @@ fn dv_col_t(t: f32) -> f32 {
 fn l_ext() -> Light { return obs.k_ext_flags.xyz; }
 fn l_froxel(uvw: vec3f) -> Light { return textureSampleLevel(t_froxel, s_lv, uvw, 0.0).xyz; }
 fn l_cluster(tag: u32) -> Light { return cluster_sed[2u * tag].xyz; }
+// Per 1e6 Lsun r: high ions, hydrogen, [N II], [S II] with [O I], young stars (spectra.ts nebulaRows).
+fn l_nebula(i: u32) -> Light { return vt_tables[8u + i].xyz; }
 // Componentwise operations.
 fn l_mul(a: Light, b: Light) -> Light { return a * b; }
 fn l_any(a: Light) -> bool { return any(a != vec3f(0.0)); }
@@ -508,6 +510,14 @@ fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32) -> Light {
     let at = vt_gauss_cdf(t1 - g.t, 1.0 / g.rate);
     if (at > g.at) { j += l_cluster(g.tag) * (g.val * (at - g.at)); }
     (*hits).glow[i].at = at;
+  }
+  for (var i = 0u; i < (*hits).nebs; i++) {
+    let g = (*hits).neb[i];
+    let at = vt_gauss_cdf(t1 - g.t, 1.0 / g.rate);
+    if (at > g.at) {
+      j += (l_nebula(0u) * g.val.x + l_nebula(1u) * g.val.y + l_nebula(2u) * g.val.z + l_nebula(3u) * g.val.w + l_nebula(4u) * g.young) * (at - g.at);
+    }
+    (*hits).neb[i].at = at;
   }
   return j;
 }
@@ -1006,7 +1016,7 @@ fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
 
 // Exact conservative ray-vs-prim test for classification (zero false negatives).
 // Checks cavity cylinder (2*a + shell) and exact ellipsoid qq <= 30 for clouds/clusters.
-fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32) -> bool {
+fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0: f32, fp_rate: f32, lw: f32) -> bool {
   let pr = vt_prim_range(node_idx);
   if (pr.y == 0u) { return false; }
   for (var i = 0u; i < pr.y; i++) {
@@ -1019,6 +1029,16 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32) -> b
       let ts = clamp(-dot(oc, dl.xy) / max(vv, 1e-30), t0, t1);
       let d = oc + dl.xy * ts;
       if (dot(d, d) <= r * r) { return true; }
+      continue;
+    }
+    if (kind == VT_PRIM_SHELL || kind == VT_PRIM_PN) {
+      let oc = ol - q.centre;
+      let ts = clamp(-dot(oc, dl) / max(dot(dl, dl), 1e-30), t0, t1);
+      let near = oc + ts * dl;
+      let fp = (fp0 + fp_rate * max(ts, 0.0)) * lw;
+      var lim2 = q.params.z * q.params.z + 7.5 * fp * fp;
+      if (kind == VT_PRIM_SHELL) { lim2 = rm_reach2(q, fp); }
+      if (dot(near, near) <= lim2) { return true; }
       continue;
     }
     if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }
@@ -1579,7 +1599,7 @@ fn ks_classify_multi(g: KsGeom, k_hi: f32, dust_on: f32) -> u32 {
     if (sn > 0u && !all_empty) {
       for (var k = 0u; k < sn; k++) {
         let sk = sp_sys[k];
-        if (ks_node_hits_prim(sp_node[k], vt_to_local(sk, ray.o), vt_dir_to_local(sk, ray.d), t, st1)) {
+        if (ks_node_hits_prim(sp_node[k], vt_to_local(sk, ray.o), vt_dir_to_local(sk, ray.d), t, st1, ray.fp0, ray.fp_rate, vt_local_per_world(sk))) {
           return 4u;
         }
       }
@@ -1690,7 +1710,7 @@ fn ks_classify(
               if (c_node != VT_NONE) {
                 let nd = vt_nodes[c_node];
                 if ((nd.dust & VT_EMPTY) == 0u || nd.prims != 0u) {
-                  if (ks_node_hits_prim(c_node, ol, dl, t, t1)) { any_prims = true; break; }
+                  if (ks_node_hits_prim(c_node, ol, dl, t, t1, g.fp0, g.fp_rate, lw)) { any_prims = true; break; }
                   if (!any_dense) {
                     let owner = nd.dust & VT_SLOT_MASK;
                     let kmax = unpack2x16float(nd.kappa).y * lw;

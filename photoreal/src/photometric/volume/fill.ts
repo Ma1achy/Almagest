@@ -6,11 +6,15 @@
  */
 import fillSrc from '../../shaders/photometric/volume/vt-fill.wgsl?raw';
 import sampleSrc from '../../shaders/photometric/volume/vt-sample.wgsl?raw';
+import pnSrc from '../../shaders/photometric/volume/pn-march.wgsl?raw';
+import shellSrc from '../../shaders/photometric/volume/remnant-march.wgsl?raw';
+import shellBuildSrc from '../../shaders/photometric/volume/remnant-build.wgsl?raw';
 import traverseSrc from '../../shaders/photometric/volume/vt-traverse.wgsl?raw';
 import nebSrc from '../../shaders/photometric/volume/vt-neb.wgsl?raw';
 import dustIrSrc from '../../shaders/photometric/volume/dust-ir.wgsl?raw';
 import fieldSrc from '../../shaders/photometric/dust-field.wgsl?raw';
 import densitySrc from '../../shaders/photometric/dust-density.wgsl?raw';
+import { SHOCK_WGSL } from '../physics/nebular/shock';
 import { VT_FLAT_STORED_Z, VT_STORED } from './lattice';
 import { VT_FLAT, VT_SLOT_MASK, VT_SUB_SHIFT } from './layout';
 import type { VtPool } from './pool';
@@ -18,9 +22,11 @@ import type { VtFillJob } from './residency';
 
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
 /** vt-fill.wgsl source with its imports inlined (dependency order). */
-export const VT_FILL_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, densitySrc, fillSrc].map(strip).join('\n');
+export const VT_FILL_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc, shellSrc, densitySrc, fillSrc].map(strip).join('\n');
+/** The build of a shell's maps (remnant-gpu.ts). */
+export const VT_SHELL_BUILD_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc, shellSrc, SHOCK_WGSL, shellBuildSrc].map(strip).join('\n');
 /** The VolumeSampler library without dust-field.wgsl (for hosts whose resolver supplies it). */
-export const VT_SAMPLER_WGSL = [traverseSrc, nebSrc, dustIrSrc, sampleSrc].map(strip).join('\n');
+export const VT_SAMPLER_WGSL = [traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc, shellSrc].map(strip).join('\n');
 
 const STAGE_BRICK_BYTES = 18 * 18 * 256;
 const ACC_JOB_BYTES = 5832 * 12 * 4;

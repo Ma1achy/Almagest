@@ -263,14 +263,63 @@ const LINE_SHARE = raw.grids.log10_z_solar.map(logZ => raw.grids.log10_age_yr.ma
   return NEBULAR_LINES.map(name => [nebularRestUm(name), l[name] * nebularRestUm(name) / (l.Ha * nebularRestUm('Ha'))] as const);
 }));
 
+// Lines by the ion they come from; everything else is hydrogen-like.
+const LINE_GROUPS = { high: /^(OIII|NeIII|HeI)/, nitrogen: /^NII\d/, sulphur: /^(OII|OI|SII)\d/ };
+type LineGroup = keyof typeof LINE_GROUPS;
+const inGroup = NEBULAR_LINES.map(n => (Object.keys(LINE_GROUPS) as LineGroup[]).find(g => LINE_GROUPS[g].test(n)) ?? null);
+/** Set only inside nebulaRows: the one group of lines nebularTable counts, or none of them (null: all, with the continuum). */
+let onlyGroup: LineGroup | 'none' | null = null;
+
+/** Rows of nebulaRows, as the march's l_nebula reads them. */
+export const NEBULA_ROWS = 5;
+export const NEBULA_LOG_AGE = 6.3;
+/**
+ * Band light per 1e6 Lsun r of young gas at log age 6.3 and solar metals, four floats a row: the high-ion lines, hydrogen
+ * with the nebular continuum, [N II], [S II] with [O I] and [O II], then the stars. The gas rows add up to the table the
+ * packets use.
+ */
+export function nebulaRows(obs: ObsState): Float32Array {
+  const rowOf = (group: typeof onlyGroup) => {
+    onlyGroup = group;
+    try { return youngLight(compileBandLut(obs).lut); } finally { onlyGroup = null; }
+  };
+  const all = rowOf(null), none = rowOf('none').gas, parts = (['high', 'nitrogen', 'sulphur'] as const).map(g => rowOf(g).gas.map((x, c) => x - none[c]!));
+  const mid = all.gas.map((x, c) => x - parts.reduce((s, p) => s + p[c]!, 0));
+  return Float32Array.from([parts[0]!, mid, parts[1]!, parts[2]!, all.stars].flatMap(r => [...r, 0]));
+}
+/** The same rows where a filter layer's own table has no split by ion: all its line light counts as hydrogen's. */
+export function plainNebulaRows(lut: Float32Array): Float32Array {
+  const { gas, stars } = youngLight(lut), out = new Float32Array(4 * NEBULA_ROWS);
+  out.set(gas, 4); out.set(stars, 16);
+  return out;
+}
+/** Energy in each group's lines over H-alpha, in the state the rows stand for; [O II] 3727 is left out, a camera does not see it. */
+export function nebulaGroupRatio(): Record<LineGroup, number> {
+  const iz = raw.grids.log10_z_solar.reduce((b, z, i, a) => Math.abs(z) < Math.abs(a[b]!) ? i : b, 0);
+  const ia = raw.grids.log10_age_yr.reduce((b, t, i, a) => Math.abs(t - NEBULA_LOG_AGE) < Math.abs(a[b]! - NEBULA_LOG_AGE) ? i : b, 0);
+  const sum = (g: LineGroup) => LINE_SHARE[iz]![ia]!.reduce((s, [um, share], i) => s + (inGroup[i] === g && (g !== 'sulphur' || um > 0.5) ? share : 0), 0);
+  return { high: sum('high'), nitrogen: sum('nitrogen'), sulphur: sum('sulphur') };
+}
+/** erg/s of the strongest line of each gas row, per 1e6 Lsun r: [O III] 5007, H-alpha, [N II] 6584. */
+export function nebulaUnit(): [number, number, number] {
+  const l = nebularLines({ q: 1, log10U: NEB_LOG_U, oh: gasParams.solarOH, ageYr: 10 ** NEBULA_LOG_AGE, neCm3: 10 }), ha = haPerMillionLsunR(NEBULA_LOG_AGE, 0);
+  return [ha * l.OIII5007 / l.Ha, ha, ha * l.NII6584 / l.Ha];
+}
+/** Gas and star rows of a compiled band table at NEBULA_LOG_AGE and solar metals. */
+export function youngLight(lut: Float32Array) {
+  const at = (offset: number, c: number) => stellarGrid(NEBULA_LOG_AGE, 0, 0, SED_TABLE.grids.log10_z_solar.map((_, z) =>
+    SED_TABLE.grids.log10_age_yr.map((_a, a) => lut[4 * (offset + z * BAND_LUT_N_AGE + a) + c]!)));
+  return { stars: [0, 1, 2].map(c => at(BAND_LUT_HEADER_VEC4S, c)), gas: [0, 1, 2].map(c => at(BAND_LUT_HEADER_VEC4S + BAND_LUT_N_STAR, c)) };
+}
+
 function nebularTable(lineWeight: (restUm: number) => number, contWeights: Float64Array) {
   return LINE_SHARE.map((row, iz) => row.map((lines, ia) => {
     let cont = 0;
     const spec = NEB_CONT[iz]![ia]!;
     for (let l = 0; l < contWeights.length; l++) cont += spec[l]! * contWeights[l]!;
     let line = 0;
-    for (const [um, share] of lines) line += share * lineWeight(um);
-    return (raw.grids.log10_age_yr[ia]! <= NEB_MAX_LOG_AGE ? cont : 0) + (HA_E[iz]?.[ia] ?? 0) * line;
+    lines.forEach(([um, share], i) => { if (!onlyGroup || inGroup[i] === onlyGroup) line += share * lineWeight(um); });
+    return (!onlyGroup && raw.grids.log10_age_yr[ia]! <= NEB_MAX_LOG_AGE ? cont : 0) + (HA_E[iz]?.[ia] ?? 0) * line;
   }));
 }
 

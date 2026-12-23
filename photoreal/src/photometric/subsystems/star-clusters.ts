@@ -68,6 +68,10 @@ export interface ObRootDonor {
   readonly logAgeYr: number;
   readonly logZSolar: number;
   readonly luminosity1e6LsunR: number;
+  /** Stars formed by this complex, Msun: its share of the galaxy's star formation over one 72 Myr cycle. */
+  readonly birthMsun: number;
+  /** Time since birth, Myr, without the SSP's 1 Myr offset. */
+  readonly ageMyr: number;
 }
 
 export interface ObRootDonorCapture {
@@ -339,6 +343,10 @@ export function emitStarClustersSubsystem(
     const pcPerUnit = 1000 * (p.kpcPerUnit ?? (ctx.gas ? ctx.units.kpcPerUnit : galaxyScale(p)));
     const scratch = ensureObScratch(budgets.nObMax);
     let wMaxSum = 0.0;
+    // Relative birth masses of all slots, dead or alive: their sum is what one cycle of star formation makes.
+    const births: number[] = [];
+    let birthSum = 0;
+    const cycleMsun = ctx.gas?.tables ? ctx.gas.tables.mH2 / ctx.gas.tables.depletion * sfStr * 72e6 : 0;
 
     for (let i = 0; i < budgets.nObMax; i++) {
       const id = 40000 + i;
@@ -551,6 +559,9 @@ export function emitStarClustersSubsystem(
       const shear = smoothstep01(.3, 1, p.bar) * (1 - smoothstep01(.35, .95, radius / Math.max(.25, p.barLen)));
       w *= 1 - .86 * shear * (1 - ctx.wEllip);
       const edge = smoothstep01(1.05, 2.35, radius);
+      const birth = w * mass * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
+      birthSum += birth;
+      births.push(birth);
       w *= mass * clock.weight * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
       // Sample both compact LEGUS clusters and expanding loose associations
       // in the existing pool. Radii are in pc, converted to Gaussian sigma.
@@ -643,6 +654,8 @@ export function emitStarClustersSubsystem(
           logAgeYr: rAge,
           logZSolar: rLogZ,
           luminosity1e6LsunR: lum,
+          birthMsun: birthSum > 0 ? cycleMsun * births[i]! / birthSum : 0,
+          ageMyr: associationClock(seed, i, p.stellarTimeMyr ?? 0).ageMyr,
         });
       }
     }

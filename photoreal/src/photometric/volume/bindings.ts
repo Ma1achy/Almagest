@@ -11,6 +11,8 @@ export const VT_BINDINGS = {
   sampler: 15, gamerLut: 16, stats: 17, s3: 18, neb: 19, nebFrame: 20,
   /** 21: dust IR band table (uniform, dust-ir.wgsl). 22: gas maps (2d-array rgba16float, filterable); 23: their sampler (radius clamp, azimuth repeat). */
   dustIr: 21, gas: 22, gasSampler: 23,
+  /** Maps of planetary nebulae (pn-march.wgsl); periodic 64^3 stirring tile (physics/nebular/stir.ts); a shell's shape and its light (remnant-march.wgsl). */
+  pn: 24, stir: 25, shape: 26, shell: 27,
 } as const;
 
 /** Atlas formats per channel group. C1 holds halo-only r16float; S2 is [M/H] (amendment A1). */
