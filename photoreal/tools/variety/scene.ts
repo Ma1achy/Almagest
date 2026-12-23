@@ -21,6 +21,8 @@ import { shellFront, shellJob, shellPasses, shellRows, shellWorkFloats } from '.
 import type { Shell } from '../../src/photometric/volume/remnants';
 import { discMean } from '../../src/photometric/volume/hii-clusters';
 import { nebularGroupRatio } from '../../src/photometric/spectra';
+/** MARCH='name=value,...' overrides constants of the march, to compare step rules. */
+const tuned = (m: string) => (process.env.MARCH ?? '').split(',').filter(Boolean).reduce((t, kv) => { const [k, v] = kv.split('='); if (!new RegExp(`const ${k}: `).test(t)) throw new Error(k); return t.replace(new RegExp(`(const ${k}: [uf]32 = )[^;]+;`), `$1${v};`); }, m);
 import { VtTree } from '../../src/photometric/volume/tree';
 
 const want = { class: 'remnants', from: 0, count: 100, n: 256, ...JSON.parse(process.argv[2] ?? '{}') } as { class: string; from: number; count: number; n: number; only?: number[]; view?: number; alone?: boolean; fronts?: boolean; reads?: boolean };
@@ -44,7 +46,7 @@ const AV_N = 20, inFront = (c: number[], f: number[], roll: number, half: number
 };
 /** The march counting what a ray does: map and tile reads, places looked at, pieces whose light is worked out (fourth channel of a shot). */
 const counted = (m: string) => 'var<private> rm_n: vec3f;\n' + m.replace('return textureSampleLevel(t_shell', 'rm_n.x += 1.0;\n  return textureSampleLevel(t_shell').replace(/(\n *)([^\n]*textureSampleLevel\(t_stir)/, '$1rm_n.x += 1.0;$1$2')
-  .replace(/(fn rm_knot\([^{]*\{)/, '$1 rm_n.y += 1.0;').replace(/(\n *)(let e = len \/)/, '$1rm_n.z += 1.0;$1$2');
+  .replace(/(fn rm_knot\([^{]*\{)/, '$1 rm_n.y += 1.0;').replace(/(\n *)(let e = (?:len|min\(len))/, '$1rm_n.z += 1.0;$1$2');
 const jobs = picked.filter(i => i < ids.length).map(index => {
   const own = objects.get(ids[index]!)!, seed = +ids[index]!.slice(1), main = own.reduce((a, b) => b.ha + b.o3 > a.ha + a.o3 ? b : a), c = main.centre;
   // Others of the same class that touch it are drawn with it: remnants do overlap.
@@ -64,5 +66,5 @@ const tables = new Float32Array(4 * (12 + VT_SYSTEM_ROWS + VT_SHELL_ROWS));
 tables.set(dustFieldUniform(sceneDust(ctx)), 4 * 12); tables.set([0, 1, kpc, 1], 4 * (12 + 12)); tables.set([1e-3, 5, 64, 0.1], 4 * (12 + 13));
 const tree = new VtTree();
 tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0], aabbLo: [-4, -4, -1], aabbHi: [4, 4, 1], rootLevel: -2, maxLevel: 4, kpcPerUnit: kpc, tableRow: 12, lightRow: 12 } as never);
-process.stdout.write(JSON.stringify({ fronts: want.fronts ?? false, reads: want.reads ?? false, code: [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc].map(strip).join('\n') + (want.reads ? counted(marchSrc) + probeSrc.replace('shot[id.x + n * id.y] = o;', 'o.w = rm_n.x + 256.0 * rm_n.y + 65536.0 * rm_n.z; shot[id.x + n * id.y] = o;') : marchSrc + probeSrc), build: VT_SHELL_BUILD_WGSL, jobs, pcPerUnit: pc,
+process.stdout.write(JSON.stringify({ fronts: want.fronts ?? false, reads: want.reads ?? false, code: [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc].map(strip).join('\n') + (want.reads ? counted(tuned(marchSrc)) + probeSrc.replace('shot[id.x + n * id.y] = o;', 'o.w = rm_n.x + 512.0 * rm_n.y + 65536.0 * rm_n.z; shot[id.x + n * id.y] = o;') : tuned(marchSrc) + probeSrc), build: VT_SHELL_BUILD_WGSL, jobs, pcPerUnit: pc,
   tables: Array.from(tables), shellRow: 12 + VT_SYSTEM_ROWS, systems: Array.from(new Uint32Array(tree.systemBuffer().buffer)), lut: Array.from(gamerLut(GAMER_DEFAULTS)), stir: Array.from(stirTile(1.33)), stirN: STIR_N }));

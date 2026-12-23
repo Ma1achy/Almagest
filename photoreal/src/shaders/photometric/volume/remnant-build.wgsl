@@ -357,14 +357,14 @@ fn rb_shine(d: vec3f) -> RbShine {
     // A front held at RB_STEEP is the hot inside closing round an obstacle, not a shock running into gas: it hardly shines.
     let wall = 0.03 + 0.97 * smoothstep(0.735, 0.80, lean);
     let v7 = 0.01 * job.speed * vel * lean;
-    let clump = rb_fbm(4.0 * st + ph, 6u, 0.72);
+    let clump = rb_fbm(4.0 * st + 0.35 * rb_warp(1.7 * st + ph, 0.5) + ph, 6u, 0.76);
     let n = job.around[8].z * exp(min(gas, 6.0));
     let x0 = 0.4343 * log(max(F.w * job.around[8].z, 1e-6)) + 0.39 - 1.824 * log(max(v7, 0.05));
     // One column decides every line; what differs is where along the cooling each stands. Fine clumps change it too.
-    let x = x0 + 0.22 * rb_fbm(1.6 * st + ph, 3u, 0.5) + 0.26 * clump;
+    let x = x0 + 0.22 * rb_fbm(1.6 * st + ph, 3u, 0.5) + 0.34 * clump;
     // Ram pressure of the gas met drives the light (area over the lean); the same pressure slows the shock in a clump.
     let k = rb_lines(v7 * exp(-0.12 * clump), x) * vec4f(1.0, 1.0, job.cover, 1.0);
-    let hb = 7.44 * pow(v7, 2.41) * n * exp(0.42 * clump) * R * R / lean * smoothstep(0.5, 0.75, v7) * wall;
+    let hb = 7.44 * pow(v7, 2.41) * n * exp(0.60 * clump - 0.18) * R * R / lean * smoothstep(0.5, 0.75, v7) * wall;
     // Folded places show ribbons, others an even faint sheet.
     let sheet = mix(0.35, 1.4, rib.z);
     let fold = 0.9 * rib.z;

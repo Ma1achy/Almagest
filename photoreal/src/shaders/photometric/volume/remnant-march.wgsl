@@ -14,16 +14,17 @@ const VT_GLOW_LOW: u32 = 0xFFFFFFFCu;     // [N II], [S II], [O I]
 const VT_GLOW_O3: u32 = 0xFFFFFFFBu;
 const VT_GLOW_BALMER: u32 = 0xFFFFFFFAu;
 // Map reads a side may take; the last ones stretch to the end of the side.
-const RM_KNOTS: u32 = 24u;
+const RM_KNOTS: u32 = 28u;
 // More places a long step may spend on finding where it crosses the front.
 const RM_CLOSE: u32 = 5u;
 // Within this share of the radius from the front the map is read smoothly and with its fine wrinkles.
-const RM_NEAR: f32 = 0.012;
+const RM_NEAR: f32 = 0.008;
 const RM_MIN_PX: f32 = 3.0;
 // Unevenness of the light below the map's texels, over the wrinkle slope: smooth skins stay smooth.
 const RM_GRAIN: f32 = 4.0;
 // Steepest a front stands to its radius (remnant-build.wgsl RB_STEEP, with its wrinkles): how far a ray may safely step.
 const RM_LEAN: f32 = 1.05;
+const RM_STRIDE: f32 = 0.92;
 // A box pixel's variance, with the pixel filter's.
 const RM_PIXEL: f32 = 0.16;
 
@@ -130,8 +131,11 @@ fn rm_piece(o: ptr<function, RmSum>, A: RmKnot, B: RmKnot, len: f32, at: f32, px
   // Both ends well to one side of the layer: no light.
   if (min(A.f, B.f) > 4.5 * w || max(A.f + A.lag, B.f + B.lag) < -4.5 * w) { return; }
   // Light per direction, spread over the layer: a shell gives all of it however it is folded.
-  let e = len / (A.r * B.r) * 0.5;
-  let v = e * vec3f(rm_layer(A.f + A.lag, B.f + B.lag, w), rm_layer(A.f, B.f, w), 0.0).xyx * (A.light + B.light);
+  // Over a long piece the far end may lie in front of another, brighter part of the shell: the end nearer the front counts.
+  let side = mix(0.5, abs(B.f) / max(abs(A.f) + abs(B.f), 1e-12), clamp(len / (40.0 * w) - 1.0, 0.0, 1.0));
+  // A long step whose two ends both lie on the front has left it in between: only what the front can fill counts.
+  let e = min(len, 8.0 * (abs(A.f - B.f) + 3.0 * w)) / (A.r * B.r) * 0.5;
+  let v = e * vec3f(rm_layer(A.f + A.lag, B.f + B.lag, w), rm_layer(A.f, B.f, w), 0.0).xyx * 2.0 * mix(B.light, A.light, side);
   (*o).sum += v;
   (*o).mean += v * at;
   (*o).sq += v * at * at;
@@ -151,7 +155,7 @@ fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc
     let gap = min(abs(A.f), abs(A.f + A.lag));
     // The front cannot come nearer faster than its steepest lean allows, for a ray at this angle to the radius.
     let c = clamp(abs(dot(oc + t * dl, dl)) / (A.r * scale), 0.0, 1.0);
-    var h = max(0.92 * max(0.45, 1.0 - 2.0 * px / A.r) * gap / (c + RM_LEAN * sqrt(1.0 - c * c)), min(1.8 * max(px, d), 0.08 * A.r)) / scale;
+    var h = max(RM_STRIDE * max(0.45, 1.0 - 2.0 * px / A.r) * gap / (c + RM_LEAN * sqrt(1.0 - c * c)), min(1.8 * max(px, d), 0.08 * A.r)) / scale;
     h = max(h, (tb - t) / f32(RM_KNOTS - k));
     let u = min(tb, t + h);
     let B = rm_knot(row, oc + u * dl, px, gap < 0.6 * RM_NEAR * A.r);
