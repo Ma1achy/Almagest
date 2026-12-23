@@ -12,7 +12,7 @@
  * the interpreter parity (same atlas function) is exact to f32.
  */
 import { CLIPMAP_CELL } from '../generated/config';
-import { dustField, type DustFieldParams, type ShearFn } from '../physics/dust/field';
+import { dustField, dustPoint, type DustFieldParams, type ShearFn } from '../physics/dust/field';
 import { GAMER_DEFAULTS, type GamerParams } from '../physics/dust/gamer';
 import { VT_INTERIOR, VT_LEVEL_BIAS } from './lattice';
 import {
@@ -494,7 +494,7 @@ export class VtTwin {
         const cav = this.cavity(s.node[k]!, pl);
         let phi = 1, detail = 1;
         if ((mask & VT_GAMER) && (mask & VT_DUST)) {
-          const pair = this.dustPair(pl, [fpl, Math.max(fpl, cav.wall)]);
+          const pair = this.dustPair(dustPoint(pl, d), [fpl, Math.max(fpl, cav.wall)]);
           phi = pair[0]; detail = pair[0] / Math.max(1e-3, pair[1]);
         }
         if (k === 0) x.phi = [mix(phi, detail, cav.blend), phi];
@@ -564,7 +564,7 @@ export class VtTwin {
         const sBig = 1 / Math.sqrt(Math.min(...q.rows.map(r => dot(r as V3, r as V3))));
         const fp = (ray.fp0 + ray.fpRate * Math.max(ts, 0)) * lw;
         const fine = Math.max(fp, 0.02 * sBig), coarse = Math.max(fine, Math.min(2 * sBig, q.params[1]));
-        const pair = this.dustPair(pl, [fine, coarse]);
+        const pair = this.dustPair(dustPoint(pl, pl[2] - q.centre[2]!), [fine, coarse]);
         const detail = pair[0] / Math.max(pair[1], 1e-3);
         hits.push({ t: ts, tauV: q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * detail, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
       }

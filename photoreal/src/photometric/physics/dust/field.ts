@@ -256,6 +256,9 @@ export function tileSampler(levels: { n: number; data: Float32Array }[]): TileSa
   };
 }
 
+/** Where a galaxy-frame point sits in the pattern: its height is taken above the warped midplane, or above a named cloud's own centre (dust-field.wgsl dust_point). */
+export const dustPoint = (p: readonly [number, number, number], height: number): [number, number, number] => [p[0], p[1], height];
+
 /** CPU twin of dust_field (dust-field.wgsl): GAMER structure filtered to the footprint. The tile argument is unused. */
 export function dustField(p: DustFieldParams, _tile: TileSampler | null, world: readonly [number, number, number], footprint: number, shear?: ShearFn, g: GamerParams = GAMER_DEFAULTS) {
   if (p.strength === 0) return 1;

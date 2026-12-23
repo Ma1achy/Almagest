@@ -561,7 +561,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) -> u3
       if (kind == VT_PRIM_CLOUD) {
         let fine = max(fp, 0.02 * s_big);
         let coarse = max(fine, min(2.0 * s_big, q.params.y));
-        let pair = dust_pair(pl, vec2f(fine, coarse));
+        let pair = dust_pair(dust_point(pl, pl.z - q.centre.z), vec2f(fine, coarse));
         detail = pair.x / max(pair.y, 1e-3);
       }
       let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
@@ -688,7 +688,7 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
   let h = hs.h;
   var phi = 1.0;
   if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-    phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
+    phi = mix(1.0, vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
   }
   let s0 = vt_sech2(d, h.x);
   let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi;
@@ -760,7 +760,7 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     let h = hs.h;
     var phi = 1.0;
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-      phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
+      phi = mix(1.0, vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
     let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi;
@@ -831,7 +831,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     var phi = 1.0;
     var detail = 1.0;
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
-      let pair = dust_pair(pl, vec2f(fpl, max(fpl, cav.wall)));
+      let pair = dust_pair(dust_point(pl, d), vec2f(fpl, max(fpl, cav.wall)));
       phi = mix(1.0, pair.x, vt_noise);
       detail = mix(1.0, pair.x / max(1e-3, pair.y), vt_noise);
     }
@@ -921,7 +921,7 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       var phi = 1.0;
       var detail = 1.0;
       if ((mask & VT_GAMER) != 0u && (mask & VT_DUST) != 0u) {
-        let pair = dust_pair(pl, vec2f(fpl, max(fpl, cav.wall)));
+        let pair = dust_pair(dust_point(pl, d), vec2f(fpl, max(fpl, cav.wall)));
         phi = pair.x;
         detail = pair.x / max(1e-3, pair.y);
       }
@@ -1010,7 +1010,7 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
       if (kind == VT_PRIM_CLOUD) {
         let fine = max(fp, 0.02 * s_big);
         let coarse = max(fine, min(2.0 * s_big, q.params.y));
-        let pair = dust_pair(pl, vec2f(fine, coarse));
+        let pair = dust_pair(dust_point(pl, pl.z - q.centre.z), vec2f(fine, coarse));
         detail = pair.x / max(pair.y, 1e-3);
       }
       let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
