@@ -60,6 +60,8 @@ try {
     await page.setViewportSize({ width, height });
     const frames = v.frames ?? [{}];
     for (const [i, f] of frames.entries()) {
+      const name = v.frames ? `${v.name}-${String(i).padStart(4, '0')}` : v.name;
+      if (v.frames && fs.existsSync(path.join(out, `${name}.png`))) continue; // an interrupted clip goes on
       const s = { ...v, ...f }, k = s.k ?? 2.6/.55;
       const pose = { flyPos: s.eye.map(x => x/k), flyQuat: lookAt(s.eye, s.look ?? [0, 0, 0], s.up), flyBankRad: 0, flyVel: [0, 0, 0], fovYDeg: s.fov ?? 40 };
       if (bench) console.log(v.name, JSON.stringify(await page.evaluate(q => window.__shoot(q), { ...s, k, pose, size: [width, height] })));
@@ -67,7 +69,9 @@ try {
       await page.evaluate(({ s, pose, w, h, k }) => {
         const g = window.__galaxySession;
         if (s.params) g.setScene({ params: { kpcPerUnit: k, ...s.params } });
-        g.setInstrument({ surveyPreset: s.survey, obs: { freezeDetectorNoise: true, ...s.obs } });
+        g.setInstrument({ surveyPreset: s.survey, obs: { freezeDetectorNoise: true,
+          // Nothing carries over from the view before.
+          darkMatter: undefined, darkMatterMix: undefined, darkMatterRange: undefined, darkMatterQuantity: undefined, darkMatterPlace: undefined, ...s.obs } });
         g.setCameraMode('fly');
         window.__before = g.telemetry();
         window.__go = true;
@@ -86,7 +90,6 @@ try {
       await page.evaluate(() => { window.__go = false; });
       }
       await page.waitForTimeout(150);
-      const name = v.frames ? `${v.name}-${String(i).padStart(4, '0')}` : v.name;
       await page.screenshot({ path: path.join(out, `${name}.png`), timeout: 18e5 });
       if (!v.frames || i%20 === 0) console.log(name, ((Date.now()-start)/1000).toFixed(1)+' s');
     }
