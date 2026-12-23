@@ -94,7 +94,15 @@ The birth clump and giant cloud of section 2 were smooth gas laid on top. A comp
 - **Column** (D): the virial theorem of a sphere held by its own weight and an outside pressure P, s^2 / R = pi G S / 5 + 4 P / (3 S), has least support at S = sqrt(20 P / (3 pi G)): 32 Msun/pc^2 at P/k = 1e4 K cm^-3, as P^0.5. A in the inner cloud follows from S, L from the floor below.
 - **Pressure** (D): each gas layer's density times its speed squared, from the disc's own hydrostatic layers, so it falls with height as the gas does. Range over our complexes (16 to 84 %): P/k 1.5e4 to 2.9e4, S 39 to 53. Measured clouds: median 42 (Heyer+2009, M), who hold it may be 2 to 3 times too low.
 - **Density against size**, not tuned. Larson's clouds hold 460 Msun (r / pc)^1.9 inside radius r (as quoted by Kauffmann+2010, M), so 540, 252 and 118 H cm^-3 inside 5, 10 and 20 pc. Ours, by volume, 148 clouds, medians: 529, 195, 78, which is 0.98, 0.77 and 0.67 of it. An earlier table read "4 to 5 times too thin"; it had put a radius where Larson has a length, a factor of 2.
-- **Finer than the map**: the same scale-free field is read at x. A power law squeezed is the same power law, so the slope does not change anywhere.
+- **Which eddies are drawn in**: the map draws lengths along the radius out. With every eddy read at x, structure was 1.9 to 2.1 times as long along the radius as across it at all scales under a quarter of the radius (M, 40 clouds, light off): streaks like an explosion. Turbulence remakes an eddy in its own crossing time, so only eddies longer than about the distance to the birthplace come with the gas; smaller ones are read at y, blended over an octave (`Drawn`, `GamerHere`). The place of the blend, 1 times that distance, is A.
+
+| Eddies of this length and more, over the radius | 1/16 | 1/8 | 1/4 | 1/2 |
+|---|---|---|---|---|
+| The disc, nothing gathered | 0.97 | 0.99 | 1.01 | 0.98 |
+| Every eddy drawn in | 2.03 | 2.12 | 1.94 | 1.59 |
+| Large ones only (now) | 0.98 | 1.04 | 1.14 | 1.15 |
+
+- **Strength of the small eddies**: the disc's own at that width. Speeds inside a bound cloud go as (column x length)^0.5 and the column inside r is the same at every r, so width alone sets it (D). Not tested against clouds of different columns.
 - **Assumed**: the thinnest place keeps 30 % of its gas. At 10 % and 60 % the density inside 5 pc is 1.03 and 0.90 of Larson, so it hardly matters. Clouds go between 9 and 12 Myr.
 - Clusters form only inside the bound cloud, by density^1.5.
 
@@ -103,7 +111,8 @@ The birth clump and giant cloud of section 2 were smooth gas laid on top. A comp
 How far the front is moved is the eddy's speed over the front's own. Eddies: s = s1 L^0.5 with s1^2 / 3 = 2 pi G S / 5 from the cloud's column (D; Heyer+2009 find s ~ S^0.5 L^0.5, M). Front: cII sqrt(nII / n0), equal pressures (D). At most as far as the region is old.
 
 - **One bound is ours, not nature's**: no eddy moves gas further than L / 4, the rms path in a disc L / 2 across. Real gas is torn further and mixes; a displacement read from a stored pattern cannot follow that. Most large eddies sit at this bound, since turbulence there is as fast as the front, so the law does not tell regions apart at large scale. Only the eddies an eighth of that size differ, by up to 4 times from side to side.
-- Points are carried along the flow in small steps and the result is stored for three strengths. Folded volume: none up to 1/8, 1 % at 1/4 (stored grid 64^3).
+- Points are carried along the flow in small steps and the result is stored once, for L / 4; a weaker eddy takes its share of that path in a straight line, 0.033 L rms from the true one at 1/8 (M). Folded volume at 1/4: 1 % (stored grid 64^3).
+- Large eddies: strength from the region's age alone, since the gas's part of the law is at the bound. One read. Small ones: strength from the gas at the front that way, taken from the map read that is needed anyway; they move a point by less than half a map texel, so the map is not read twice. Read only near the front and when wider than a pixel. The most is 2 reads a front, the older version took 6.
 
 ### History (`regionHistory`, `FrontPast` in `front.ts`, `hb_past`)
 

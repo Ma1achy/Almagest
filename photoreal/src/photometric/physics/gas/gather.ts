@@ -5,7 +5,7 @@
  * so every bit of gas keeps its mass, whatever the map holds there, and beyond L nothing moves. Near the birthplace
  * the gas inside r grows as r^2, one surface density at every size, the relation measured in clouds (Larson 1981). The
  * cloud's shape is the map's own: its strands and gaps, drawn in. The map draws lengths along the radius out against
- * those across it, up to 1.5 times. Turbulence remakes an eddy in its crossing time, so only eddies longer than about
+ * those across it, twice for small ones [M]. Turbulence remakes an eddy in its crossing time, so only eddies longer than about
  * the distance to the birthplace keep that shape; smaller ones are read where the gas is now (drawnGas, inner). Their
  * strength needs no change: speeds inside a cloud go as (column x length)^0.5, and the column inside r is the same at
  * every r, so an eddy's strength follows from its width alone, as in the disc [D].
