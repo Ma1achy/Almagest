@@ -229,6 +229,10 @@ fn follow_light(share: f32) {
   if (share < 1.) { auto_exp_state[5] = mix(black, aim[5]/max(aim[6],1e-30), part.y)*auto_exp_state[6]; }
 }
 
+fn seen_beside(i: u32, highlight: f32) -> f32 {
+  return f32(sh_counts[i])*smoothstep(highlight-16.,highlight-12.,meter_ev(f32(i)-.5));
+}
+
 fn read_light() {
   display_levels();
 
@@ -309,23 +313,31 @@ fn read_light() {
     // hot pixels fall in the top tail, empty corners in the bottom. Bins
     // straddling a cut contribute their overlap, so the reading moves
     // continuously as the frame changes.
-    let total = f32(active_w);
-    let lo = .02*total;
-    let hi = .98*total;
-    var cum = 0.0;
-    var logs = 0.0;
-    var kept = 0.0;
+    // 99.5th percentile, interpolated inside its bin.
     var highlight = AUTO_EXPOSURE_MIN_LOG2;
+    var cum = 0.0;
     for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) {
       let c = f32(sh_counts[i]);
       let ev = meter_ev(f32(i)-.5);
-      let overlap = max(0.,min(cum+c,hi)-max(cum,lo));
-      logs += ev*overlap;
-      kept += overlap;
-      // 99.5th percentile, interpolated inside its bin.
-      if (c>0. && cum<.995*total && cum+c>=.995*total) {
-        highlight = select(ev - .5*22./63. + (.995*total-cum)/c*22./63., ev - .5 + (.995*total-cum)/c, wide_meter());
+      let all = f32(active_w);
+      if (c>0. && cum<.995*all && cum+c>=.995*all) {
+        highlight = select(ev - .5*22./63. + (.995*all-cum)/c*22./63., ev - .5 + (.995*all-cum)/c, wide_meter());
       }
+      cum += c;
+    }
+    // Light 12 to 16 stops below that is black in any picture that shows it, so it has no say: the sky behind a sunlit planet.
+    var total = 0.0;
+    for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) { total += seen_beside(i,highlight); }
+    let lo = .02*total;
+    let hi = .98*total;
+    cum = 0.0;
+    var logs = 0.0;
+    var kept = 0.0;
+    for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) {
+      let c = seen_beside(i,highlight);
+      let overlap = max(0.,min(cum+c,hi)-max(cum,lo));
+      logs += meter_ev(f32(i)-.5)*overlap;
+      kept += overlap;
       cum += c;
     }
     let mean = select(highlight-6.5,logs/max(kept,1e-6),kept>0.);
