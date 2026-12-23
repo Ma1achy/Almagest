@@ -1093,3 +1093,11 @@ bar (Portail+2017, in the closed form of Sormani+2022, arXiv:2204.13114, table 1
 flat top, not a gap. The boxy bulge is now that closed form (component 1) and the bar has the height of all its barred
 stars. `bulge-shape.test.ts` compares both by running the shader's own code. Still open: bulge and bar together weigh
 2.3e10 Msun, the published bar 1.8e10.
+
+## Height of the diffuse ionised gas
+
+Its light goes as the electrons' density squared. The height in use, 1 kpc, was the electrons' (Haffner+1999): the light of an
+edge-on disc stood twice as thick as measured, and glowed violet far from the plane. Now .35 kpc (`gas.json`
+digHeight), between the .30 kpc at 5.5 kpc and the .40 at 10 kpc of the Milky Way (Hill+2014, table 1; measured). One height for
+every disc and radius is assumed. The disc's ionising light still spreads over 1 kpc sideways [assumed]. The total light is
+unchanged.

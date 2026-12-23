@@ -69,17 +69,20 @@ export const HALPHA_PER_SFR = 1.26e41;
 // factor in double precision when converting the march output to flux.
 export const HALPHA_UNIT = 1e41;
 // Diffuse ionised gas: about half the H-alpha of a star-forming disc
-// (Oey+2007 ApJ 661 801, mean 0.59 in SINGG), in a layer of ~1 kpc scale
-// height (Reynolds layer; Haffner+1999 ApJ 523 223).
+// (Oey+2007 ApJ 661 801, mean 0.59 in SINGG). Its light goes as the square
+// of the electrons' density, so it falls by e in a third of a kiloparsec
+// while they reach 1 kpc (gas.json digHeight).
 export const DIG_FRACTION = .5;
-export const DIG_HEIGHT_KPC = 1;
+export const DIG_HEIGHT_KPC = p.digHeight;
+/** How far up the disc's ionising light is taken to spread before the gas takes it: the height of the electrons [assumed]. */
+export const DIG_REACH_KPC = 1;
 /** Cells per side of the grid the layer's source is spread on; at z = 1 kpc cells under 1 kpc sum to within 0.2 %. */
 export const DIG_GRID = 64;
 /**
  * Share of a point source's ionising light that crosses a unit area at
  * height z and in-plane distance d: z / (2 pi (d^2 + z^2)^(3/2)), the flux
- * through a plane, whole over the plane. Evaluated at the layer's scale
- * height, so gas 1 kpc up is lit by the disc within about 1 kpc, not only by
+ * through a plane, whole over the plane. Evaluated at DIG_REACH_KPC, so
+ * gas 1 kpc up is lit by the disc within about 1 kpc, not only by
  * the stars directly beneath it.
  */
 export const digKernel = (d2: number, z: number) => z / (2 * Math.PI * (d2 + z * z) ** 1.5);
@@ -107,7 +110,7 @@ function digNorms(rMinKpc: number, lnSpan: number, m: number) {
   return Array.from(r, (s) => {
     let sum = 0;
     for (let i = 0; i < m; i++) for (let j = 0; j < m; j++)
-      sum += area(i) * digKernel(s * s + r[i]! ** 2 - 2 * s * r[i]! * Math.cos(2 * Math.PI * j / m), DIG_HEIGHT_KPC);
+      sum += area(i) * digKernel(s * s + r[i]! ** 2 - 2 * s * r[i]! * Math.cos(2 * Math.PI * j / m), DIG_REACH_KPC);
     return 1 / sum;
   });
 }
@@ -133,7 +136,7 @@ function spreadDig(aux: Float32Array, offsets: readonly number[], nPhi: number, 
     let s = 0;
     for (let i = 0; i < m; i++) {
       const p = r(I) ** 2 + r(i) ** 2, q = 2 * r(I) * r(i);
-      for (let j = 0; j < m; j++) s += src[i * m + j]! * digKernel(p - q * Math.cos(turn * (J - j) / m), DIG_HEIGHT_KPC);
+      for (let j = 0; j < m; j++) s += src[i * m + j]! * digKernel(p - q * Math.cos(turn * (J - j) / m), DIG_REACH_KPC);
     }
     out[I * m + J] = s;
   }

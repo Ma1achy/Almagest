@@ -7,7 +7,7 @@ import { LOG_SIGMA } from '../gas/disc-structure';
 import { leroyPressure } from '../gas/pressure';
 import { MYR_PER_KPC_PER_KMS } from '../units';
 import { evalYoungMidplaneZ, LOCAL_DISC_KPC, smoothstep01, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
-import { buildGasMaps, DIG_GRID, DIG_HEIGHT_KPC, GAS_MAP_R, prepareGasMaps } from './gas-maps';
+import { buildGasMaps, DIG_GRID, DIG_REACH_KPC, GAS_MAP_R, prepareGasMaps } from './gas-maps';
 
 const turn = Math.PI * 2;
 
@@ -70,7 +70,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
       pressure, self, p.pressureIndex, p.cnmPressure,
       coldNormalisation(g, r, pressure, capture), p.cnmMax, p.cnmIndex, patterns.length,
       warp > 1e-4 ? warp * dr * dr / (1 + (ctx.warpLimit ?? .45) * dr * dr) : 0, ctx.warpAngleRad, waves, ctx.corrugation.waves.length,
-      smoothstep01(.7, 3, r) * ctx.corrugation.amplitudePc / (1000 * ctx.units.kpcPerUnit), heights, DIG_HEIGHT_KPC, header.lnSpan,
+      smoothstep01(.7, 3, r) * ctx.corrugation.amplitudePc / (1000 * ctx.units.kpcPerUnit), heights, DIG_REACH_KPC, header.lnSpan,
       wander, structure.twist, structure.sun, cell,
       ...structure.offset, barCalm(c, sceneR) * LOG_SIGMA.HI, barCalm(c, sceneR) * LOG_SIGMA.H2,
       holes.share, holes.reach, laneA.width, ARM_SHARE,

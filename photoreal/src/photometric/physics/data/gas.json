@@ -366,6 +366,13 @@
       "prov": "c",
       "gate": "soft"
     },
+    "digHeight": {
+      "value": 0.35,
+      "unit": "kpc",
+      "source": "Height over which the H-alpha light of the diffuse ionised gas falls by e (n_e^2, not n_e, whose height is about 1 kpc): Hill+2014 arXiv:1404.1930 table 1, Milky Way, 330 +- 40 and 270 +- 30 pc at 5.5 kpc with the dust taken out, 400 +- 30 pc at 10 kpc (Haffner+1999 at the newer distance). One number for all discs is assumed",
+      "prov": "c",
+      "gate": "soft"
+    },
     "epHeight": {
       "value": 1.44,
       "unit": "kpc",
