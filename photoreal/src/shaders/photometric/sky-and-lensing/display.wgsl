@@ -289,7 +289,8 @@ fn tone_output(c_lin: vec3f, y: f32, mapped: f32, white: f32, p3: bool) -> vec3f
   let high = max(delta.r,max(delta.g,delta.b));
   let low = -min(delta.r,min(delta.g,delta.b));
   var chroma = 1.0;
-  if (high>white-mapped) { chroma = (white-mapped)/high; }
+  // Past white there is no colour left. A grey pixel there has high 0, and 0 / 0 drew it black.
+  if (high>white-mapped) { chroma = max(white-mapped,0.0)/max(high,1e-30); }
   if (low>mapped) { chroma = min(chroma,mapped/low); }
   return srgb_encode(saturate(vec3f(mapped)+delta*chroma));
 }
