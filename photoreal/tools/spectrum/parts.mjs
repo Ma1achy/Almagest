@@ -22,7 +22,10 @@ const OLD_ONLY = [[/spectrum\(5u\)\*disc\.young\.x \+ spectrum\(7u\)\*disc\.youn
 const PARTS = { all: [], tau: [], points: [NONE, ...DARK, ...NEB], old: [...OLD_ONLY, ...DARK, ...NEB], young: [...YOUNG_ONLY, ...DARK], scattered: [NONE, ...NEB] };
 // tau_V up to a depth (scene units) instead of the far side: part "tau<depth>".
 const upTo = (part) => [[/let accum_tau_v = dv_pixel\.x;/, () => `let accum_tau_v = dv_tau(${Number(part.slice(3)).toFixed(6)});`]];
-const rulesOf = (part) => PARTS[part] ?? upTo(part);
+// "young@0.2": that part's light from within a distance (scene units) of the first camera only; the dust in front stays.
+const within = (d, eye) => [[/fn stellar_emissivity\([^)]*\) -> Light \{/, (m) => `${m} if (distance(p, vec3f(${eye.map(x => Number(x).toFixed(6)).join(', ')})) > ${Number(d).toFixed(6)}) { return l_zero(); }`],
+  [/fn dv_dust_light\(t: f32\) -> Light \{/, (m) => `${m} if (t * length(m_dir) > ${Number(d).toFixed(6)}) { return l_zero(); }`]];
+const rulesOf = (part, eye) => { const [name, d] = part.split('@'); return [...(PARTS[name] ?? upTo(name)), ...(d ? within(d, eye) : [])]; };
 const patched = (rules) => ({ name: 'parts', enforce: 'pre', load(id) {
   const [path, query] = id.split('?');
   if (query !== 'raw' || !/(stellar-field|dust-volume-march|tile-radiative-raster)\.wgsl$/.test(path)) return null;
@@ -34,9 +37,9 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsa
 let n = 0;
 for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
   const width = job.width ?? 1512, height = job.height ?? 945;
-  const groups = [['all', 'tau'], ['points'], ['old'], ['young'], ['scattered'], ...(job.parts ?? []).filter(p => /^tau\d*\.\d/.test(p)).map(p => [p])].map(g => g.filter(p => !job.parts || job.parts.includes(p))).filter(g => g.length);
+  const groups = [['all', 'tau'], ['points'], ['old'], ['young'], ['scattered'], ...(job.parts ?? []).filter(p => /^tau\d*\.\d|@/.test(p)).map(p => [p])].map(g => g.filter(p => !job.parts || job.parts.includes(p))).filter(g => g.length);
   for (const group of groups) {
-    const server = await createServer({ root: job.root, configFile: false, envFile: false, plugins: [patched(rulesOf(group[0]))], cacheDir: join(out, '.vite', String(n++)),
+    const server = await createServer({ root: job.root, configFile: false, envFile: false, plugins: [patched(rulesOf(group[0], Object.values(job.cameras)[0].flyPos))], cacheDir: join(out, '.vite', String(n++)),
       define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) }, server: { host: '127.0.0.1', port: 0, hmr: false, fs: { strict: false } }, logLevel: 'error' });
     await server.listen();
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
