@@ -65,6 +65,16 @@ it('meets the next face on all twelve edges and at the corners', () => {
   expect(corners).toBe(8); expect(h).toBeLessThan(1e-3); expect(share).toBeLessThan(0.03);
 }, 60000);
 
+it('agrees on an edge between pages that name different substances', () => {
+  let mixed = 0, share = 0;
+  for (let f = 0; f < 6; f++) for (let j = 0; j < 4; j++) for (let i = 0; i < 3; i++) {
+    const a = makePage(w, f, 2, i, j), b = makePage(w, f, 2, i + 1, j);
+    if (a.names.join() === b.names.join()) continue;
+    mixed++; share = Math.max(share, gap(a, b, nodes.map(n => [at(64, n), at(0, n)])).share);
+  }
+  expect(mixed).toBeGreaterThan(5); expect(share).toBeLessThan(0.03);
+}, 60000);
+
 it('is the same alone and after fifty others', () => {
   const alone = makePage(world({ seed: 4, gravity: 3.71, oldestGyr: 3.85 }, 3.3895e6), 1, 7, 90, 31);
   for (let k = 0; k < 50; k++) makePage(w, k % 6, 3 + k % 9, k % 8, (3 * k) % 8);

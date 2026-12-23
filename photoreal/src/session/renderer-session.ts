@@ -123,8 +123,10 @@ export function defaultSessionState(width: number, height: number, scenarioId: s
   };
 }
 
-/** Exposure and display levels go two thirds of the way to a new light in this time. */
+/** Exposure and display levels go two thirds of the way to a new light in this time, or slower where the picture would step (auto-exposure-hist.wgsl). */
 const LIGHT_SECONDS = .45;
+/** All of the display's range at that pace. */
+const LIGHT_ARRIVES = 9;
 
 export class RendererSession {
   readonly params: ProceduralGalaxyParams;
@@ -565,7 +567,7 @@ export class RendererSession {
     const key = JSON.stringify([this.obs, this.activeScenario?.id, !!this.renderer.bodies]);
     const cut = snapshot || key !== this.lightKey;
     this.lightKey = key;
-    this.lightLeft = cut || this.frameSeconds !== undefined ? 0 : this.dirty || this.refining ? 7 * LIGHT_SECONDS : this.lightLeft - seconds;
+    this.lightLeft = cut || this.frameSeconds !== undefined ? 0 : this.dirty || this.refining ? LIGHT_ARRIVES : this.lightLeft - seconds;
     return cut || (this.frameSeconds === undefined && this.lightLeft <= 0) ? 1 : 1 - Math.exp(-seconds / LIGHT_SECONDS);
   }
 

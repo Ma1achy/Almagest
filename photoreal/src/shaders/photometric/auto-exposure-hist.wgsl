@@ -8,7 +8,7 @@
 @group(0) @binding(3) var<storage, read_write> hist_bins: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> auto_exp_state: array<f32>;
 
-// Words 0-7: exposure and display levels in use. 8-15: those of the last reading, which the former follow.
+// Words 0-7: exposure and display levels in use. 8-15: those of the last reading, which the former follow. 16-143: that reading's bins.
 var<workgroup> sh_counts: array<u32, 192>;
 var<private> aim: array<f32, 8>;
 
@@ -168,20 +168,65 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
   if (blocks > 0u) {
     read_light();
     for (var i=0u; i<8u; i++) { auto_exp_state[8u+i] = aim[i]; }
+    for (var i=0u; i<128u; i++) { auto_exp_state[16u+i] = f32(sh_counts[i]); }
   }
   follow_light(u_ae.cfg1.x);
+}
+
+// Display levels (of 255) by which following the light may change the picture's mean in a second.
+const LEVELS_A_SECOND = 30.;
+const FOLLOW_SECONDS = .45;
+
+// Mean display level of the last reading, seen `stops` darker than under `unit`: the light that is the photographic key (family 0) or white (1).
+// Only its changes matter, so a plain curve stands for the tone in use.
+fn shown(family: u32, unit: f32, stops: f32) -> f32 {
+  var sum = 0.;
+  var total = 0.;
+  let k = max(auto_exp_state[7],1.);
+  for (var i=0u; i<64u; i++) {
+    let c = auto_exp_state[16u+64u*family+i];
+    total += c;
+    if (i == 0u || c <= 0.) { continue; }
+    let ev = select(meter_ev(f32(i)-.5), AUTO_EXPOSURE_MIN_LOG2+(f32(i)-.5)*level_width(), family==1u);
+    let x = exp2(clamp(ev-log2(unit)-stops,-40.,40.));
+    sum += c*select(pow(1.-exp(-1.5*.09*x),1./2.2), min(asinh(k*x)/asinh(k),1.), family==1u);
+  }
+  return 255.*sum/max(total,1.);
+}
+
+// Of the `share` of the way from one light to another, what changes the mean by no more than its due. A lit planet and the sky behind it
+// lie twenty stops apart: the sky goes dark at an even pace, and the stops between them, where nothing changes, pass at once.
+fn paced(family: u32, from_: f32, to: f32, share: f32) -> f32 {
+  if (!(from_ > 0.) || !(to > 0.)) { return share; }
+  let way = log2(to/from_)*share;
+  let due = LEVELS_A_SECOND*FOLLOW_SECONDS*-log(1.-share);
+  let now = shown(family,from_,0.);
+  if (abs(shown(family,from_,way)-now) <= due) { return share; }
+  var lo = 0.;
+  var hi = 1.;
+  for (var i=0; i<12; i++) {
+    let mid = .5*(lo+hi);
+    if (abs(shown(family,from_,mid*way)-now) <= due) { lo = mid; } else { hi = mid; }
+  }
+  return share*lo;
 }
 
 // A share of the way, by ratios, from the light in use to the light just read. All of an exposure moves together.
 fn follow_light(share: f32) {
   let exposes = u_ae.cfg0.x < 6.;   // the menus of real instruments and a fixed exposure do not glide
   let black = auto_exp_state[5]/max(auto_exp_state[6],1e-30);
+  var part = vec2f(share);
+  if (share < 1.) {
+    let unit = select(1.,1./1.08e-4,u_ae.cfg0.x > 1.5);
+    if (exposes) { part.x = paced(0u,auto_exp_state[2]*unit,aim[2]*unit,share); }
+    part.y = paced(1u,auto_exp_state[6],aim[6],share);
+  }
   for (var i=0u; i<8u; i++) {
     let from_ = auto_exp_state[i];
     let glides = share < 1. && i != 4u && (i > 4u || exposes) && from_ > 0. && aim[i] > 0.;
-    auto_exp_state[i] = select(aim[i], from_*pow(aim[i]/from_, share), glides);
+    auto_exp_state[i] = select(aim[i], from_*pow(aim[i]/from_, select(part.x,part.y,i > 4u)), glides);
   }
-  if (share < 1.) { auto_exp_state[5] = mix(black, aim[5]/max(aim[6],1e-30), share)*auto_exp_state[6]; }
+  if (share < 1.) { auto_exp_state[5] = mix(black, aim[5]/max(aim[6],1e-30), part.y)*auto_exp_state[6]; }
 }
 
 fn read_light() {

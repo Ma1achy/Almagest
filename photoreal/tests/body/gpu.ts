@@ -426,20 +426,20 @@ export async function compareWings(instruments = ['human_eye', 'amateur_cmos', '
   return { rows, errors };
 }
 
-/** Exposure and display levels on their way from one light to another 20 stops brighter: shares of the way, on without a new reading, and exact arrival. */
+/** Exposure and display levels on their way from one light to another 20 stops brighter: never more than the pace allows, on without a new reading, and exact arrival. */
 export async function compareFollow() {
   const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
   device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
   const code = resolveWgslModule('main', { main: autoExposure, 'meter-bins.wgsl': meterBins, 'packed-light.wgsl': packedLight, 'splat-types.wgsl': splatTypes, 'generated/abi.wgsl': abi, 'generated/constants.wgsl': constants });
   const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'adapt_auto_exposure' } });
-  const uniform = device.createBuffer({ size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), bins = device.createBuffer({ size: 768, usage: S }), state = device.createBuffer({ size: 64, usage: S });
+  const uniform = device.createBuffer({ size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), bins = device.createBuffer({ size: 768, usage: S }), state = device.createBuffer({ size: 576, usage: S });
   const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: ([[1, uniform], [3, bins], [4, state]] as const).map(([binding, buffer]) => ({ binding, resource: { buffer } })) });
-  const step = async (bin: number, share: number) => {
+  const step = async (counts: Record<number, number>, share: number) => {
     const u = new Float32Array(48);
     u.set([2, 0, .5, 1, share, 1, 1200, 100, 1, .01, 0, 1e-12], 0); u.set([1, 1, 1, 0, 0, 0, 1, 64, 100, 102400], 20); u.set([0, .995, 2, 0], 36); u[47] = 1;
     device.queue.writeBuffer(uniform, 0, u);
     const b = new Uint32Array(192);
-    if (bin) { b[bin] = 1e6; b[64 + bin] = 1e6; }
+    for (const [bin, n] of Object.entries(counts)) { b[+bin] = n; b[64 + +bin] = n; }
     device.queue.writeBuffer(bins, 0, b);
     const back = device.createBuffer({ size: 64, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = device.createCommandEncoder(), pass = enc.beginComputePass();
     pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(1); pass.end();
@@ -449,8 +449,23 @@ export async function compareFollow() {
     return [...new Float32Array(back.getMappedRange())];
   };
   const stops = (a: number, b: number) => Math.log2(a / b), level = (v: number[]) => v[0]! * v[3]! / v[1]! ** 2;
-  const a = await step(20, 1), b = await step(40, .1), c = await step(0, .1), d = await step(0, 1), aim = b.slice(8);
+  // A tenth of the picture turns from sky into a lit planet, 23 bins of one stop above it.
+  const sky = { 20: 1e6 }, both = { 20: 9e5, 43: 1e5 }, share = 1 - Math.exp(-1 / 30 / .45), rows: number[][] = [];
+  // The picture's mean by the shader's plain curves, seen under each state.
+  const mean = (v: number[], white: boolean) => 255 * Object.entries(both).reduce((m, [bin, n]) => {
+    const x = 2 ** (-14 + +bin - .5) / (white ? v[6]! : v[2]! / 1.08e-4), k = Math.max(v[7]!, 1);
+    return m + n / 1e6 * (white ? Math.min(Math.asinh(k * x) / Math.asinh(k), 1) : (1 - Math.exp(-1.5 * .09 * x)) ** (1 / 2.2));
+  }, 0);
+  const a = await step(sky, 1);
+  let was = a, largest = [0, 0], frames = 0, left = 0;
+  for (; frames < 400; frames++) {
+    const v = await step(frames ? {} : both, share);
+    largest = largest.map((m, q) => Math.max(m, Math.abs(mean(v, q === 1) - mean(was, q === 1))));
+    was = v; left = Math.max(Math.abs(stops(level(v), level(v.slice(8)))), Math.abs(stops(v[6]!, v[14]!)));
+    if (frames % 15 === 0) rows.push([frames, stops(level(v), level(a)), stops(v[6]!, a[6]!)]);
+    if (left < .05) break;
+  }
+  const d = await step({}, 1);
   device.destroy();
-  return { arrivesAtOnce: a.slice(0, 8).every((x, i) => x === a[8 + i]), whiteStops: stops(aim[6]!, a[6]!), whiteShares: [b, c].map(v => stops(v[6]!, a[6]!) / stops(aim[6]!, a[6]!)),
-    exposureStops: stops(level(aim), level(a)), exposureShares: [b, c].map(v => stops(level(v), level(a)) / stops(level(aim), level(a))), arrivesExactly: d.slice(0, 8).every((x, i) => x === aim[i]), errors };
+  return { arrivesAtOnce: a.slice(0, 8).every((x, i) => x === a[8 + i]), exposureStops: stops(level(d), level(a)), whiteStops: stops(d[6]!, a[6]!), largestLevels: largest, frames, left, arrivesExactly: d.slice(0, 8).every((x, i) => x === d[8 + i]), rows, errors };
 }
