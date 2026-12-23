@@ -75,9 +75,10 @@ struct DiscLight { thick: f32, old: f32, young: vec3f }
 
 // Disc populations: thick disc, thin disc over 1 Gyr, and in the thin young
 // layer the knots, the skirt and the stars of 100 Myr to 1 Gyr. `lay`: the
-// mid-planes of the gas and of the older disc, and that layer's height
+// mid-planes of the gas and of the older disc, and the heights under and over
+// 100 Myr
 // (physics/stellar-layers.ts).
-fn disc_density(p: vec3f, dz: f32, surf: vec4f, lay: vec3f) -> DiscLight {
+fn disc_density(p: vec3f, dz: f32, surf: vec4f, lay: vec4f) -> DiscLight {
   let r = length(p.xy);
   let h = max(.01, clips[stellar_sys].disc.w);
   let z = p.z - lay.y;
@@ -85,7 +86,7 @@ fn disc_density(p: vec3f, dz: f32, surf: vec4f, lay: vec3f) -> DiscLight {
   let old = exp(-r/thick)*sheet(z, 2.15 * SECH2 * h, dz)/(6.283185*thick*thick);
   if (min(abs(z), abs(p.z - lay.x)) >= 8.*h+dz) { return DiscLight(old, 0., vec3f(0.)); }
   let young = sheet(p.z - lay.x, lay.z, dz);
-  return DiscLight(old, surf.x*sheet(z,.68*SECH2*h,dz), surf.yzw*vec3f(young, young, sheet(z,lay.z,dz)));
+  return DiscLight(old, surf.x*sheet(z,.68*SECH2*h,dz), surf.yzw*vec3f(young, young, sheet(z,lay.w,dz)));
 }
 
 fn bulge_scale() -> f32 { return max(.015, clips[stellar_sys].bulge.x / 1.678); }
@@ -151,7 +152,7 @@ fn halo_density(p: vec3f, voxel: f32) -> f32 {
 }
 
 // Band emissivity of the eight stellar populations at p.
-fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f, lay: vec3f) -> Light {
+fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f, lay: vec4f) -> Light {
   if (clips[stellar_sys].spheroid.w > 0.) { return l_zero(); }
   let disc = disc_density(p, dz, surf, lay);
   var j = spectrum(4u) * disc.thick;

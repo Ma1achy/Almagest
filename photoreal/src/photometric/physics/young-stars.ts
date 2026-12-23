@@ -91,7 +91,7 @@ export function youngGroups(ctx: GalaxyStructureContext): { rows: Float32Array; 
       rows.push(x, y, size, old ? 0 : l, old ? l : 0);
       // The young layer's own height and mid-plane, as in the field (stellar-field.wgsl disc_density).
       const u = 2 * randF32(seed, STREAM_PHOTO_KNOTS, stars.length / 2, 90) - 1;
-      stars.push(6 + Math.log10(Math.max(1, age)), evalYoungMidplaneZ(ctx, r, phi, x, y) + height(r) * Math.atanh(Math.max(-.999, Math.min(.999, u))));
+      stars.push(6 + Math.log10(Math.max(1, age)), evalYoungMidplaneZ(ctx, r, phi, x, y) + height(r)[0] * Math.atanh(Math.max(-.999, Math.min(.999, u))));
       total[old ? 1 : 0]! += l;
     }
   }

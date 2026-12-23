@@ -14,11 +14,18 @@ describe('stars under 1 Gyr stand in the gas they were born from', () => {
     for (const ctx of [mw, spiral]) {
       const k = ctx.gas!.kpcPerUnit, h = youngHeight(ctx);
       for (const kpc of [2, 4, 8, 12, 16]) {
-        const rms = h(kpc / k) * Math.PI / Math.sqrt(12) * k * 1000;
+        const rms = h(kpc / k)[0] * Math.PI / Math.sqrt(12) * k * 1000;
         expect(Math.abs(rms / verticalAt(ctx.gas!.tables!.vertical, kpc).H2.rms - 1)).toBeLessThan(.02);
       }
-      expect(h(16 / k)).toBeGreaterThan(2 * h(6 / k));
+      expect(h(16 / k)[0]).toBeGreaterThan(2 * h(6 / k)[0]);
     }
+  });
+
+  it('stands as high as measured near the Sun, by age', () => {
+    const k = mw.gas!.kpcPerUnit, pc = (kpc: number) => youngHeight(mw)(kpc / k).map(h => h * k * 1000);
+    expect(pc(8.2)[1]).toBeGreaterThan(80); expect(pc(8.2)[1]).toBeLessThan(120);   // A dwarfs: 100 pc (Bovy 2017)
+    expect(pc(6)[0]! * .881).toBeGreaterThan(40); expect(pc(6)[0]! * .881).toBeLessThan(70);  // Cepheids: 51 pc
+    expect(pc(8.2)[1]! / pc(8.2)[0]!).toBeCloseTo(1.05, 1);
   });
 
   it('shares the dust mid-plane of the gas maps', () => {
