@@ -2,6 +2,8 @@
 import type { DustFieldParams, ShearFn } from '../../../src/photometric/physics/dust/field';
 import { GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_K, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_OFFSETS, GAMER_ROTATIONS, gamerLut, gamerNoise, gamerSpectrum, LUT_N, LUT_ZMAX } from '../../../src/photometric/physics/dust/gamer';
 
+/** Per-band lag of the last pair() call. */
+export const lagOut = { lag: 0, wide: 1 };
 export function fastField(p: DustFieldParams, shear?: ShearFn) {
   const { f, band } = gamerSpectrum(GAMER_DEFAULTS, p.ratio), lut4 = gamerLut(GAMER_DEFAULTS, p.ratio), lut = new Float64Array(lut4.length / 4);
   for (let i = 0; i < lut.length; i++) lut[i] = lut4[4 * i]!;
@@ -12,7 +14,7 @@ export function fastField(p: DustFieldParams, shear?: ShearFn) {
   }
   void GAMER_LACUNARITY;
   const c2 = p.core * p.core;
-  return (wx: number, wy: number, wz: number, footprint: number) => {
+  const one = (wx: number, wy: number, wz: number, footprint: number, ln?: Float64Array) => {
     const r2 = wx * wx + wy * wy, own = shear?.(Math.sqrt(r2));
     const theta = (own ? own[0] : 0.5 * Math.log((r2 + c2) / c2)) * p.shear, g = (own ? own[1] : r2 / (r2 + c2)) * p.shear;
     const cs = Math.cos(theta), sn = Math.sin(theta), stretch = Math.max(0.5 * (Math.abs(g) + Math.sqrt(4 + g * g)), p.vertical);
@@ -27,11 +29,21 @@ export function fastField(p: DustFieldParams, shear?: ShearFn) {
         sum += w * a * gamerNoise(M[o]! * x + M[o + 1]! * y + M[o + 2]! * z + M[o + 9]!, M[o + 3]! * x + M[o + 4]! * y + M[o + 5]! * z + M[o + 10]!, M[o + 6]! * x + M[o + 7]! * y + M[o + 8]! * z + M[o + 11]!);
       }
       const su = Math.min(1, Math.sqrt(un) * GAMER_OCTAVE_RMS);
+      if (ln) ln[b] = 0;
       if (su >= 1) break;
       const u = Math.min(LUT_N - 1, Math.max(0, Math.sqrt(Math.min(Math.abs(sum), LUT_ZMAX) / LUT_ZMAX) * LUT_N - 0.5)), v = su * (LUT_N - 1);
       const i = Math.min(LUT_N - 2, Math.floor(u)), j = Math.min(LUT_N - 2, Math.floor(v)), fu = u - i, fv = v - j, o = LUT_N * (j + LUT_N * b) + i;
+      const was = log;
       log += (1 - fv) * (lut[o]! + fu * (lut[o + 1]! - lut[o]!)) + fv * (lut[o + LUT_N]! + fu * (lut[o + LUT_N + 1]! - lut[o + LUT_N]!));
+      if (ln) ln[b] = log - was;
     }
     return Math.exp(log);
   };
+  const A = new Float64Array(4), B = new Float64Array(4);
+  return Object.assign(one, { pair: (x: number, y: number, z: number, fine: number, wide: number) => {
+    A.fill(0); B.fill(0);
+    const v = one(x, y, z, fine, A); lagOut.wide = one(x, y, z, wide, B); lagOut.lag = 0;
+    for (let b = 0; b < 4; b++) lagOut.lag += (A[b]! - B[b]!) * Math.min(p.topPeriod / f[b * GAMER_BAND]!, wide);
+    return v;
+  } });
 }

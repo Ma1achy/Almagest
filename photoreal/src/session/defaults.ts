@@ -73,6 +73,7 @@ export function ensureParamDefaults(p: ProceduralGalaxyParams): ProceduralGalaxy
   p.enableDiffuseStellar ??= PARAMS.enableDiffuseStellar;
   p.enableFractalDust ??= PARAMS.enableFractalDust;
   p.enableHiiNebulae ??= PARAMS.enableHiiNebulae;
+  p.craftedGas ??= false;
   p.enableStarClusters ??= PARAMS.enableStarClusters;
   p.enableCameraStars ??= PARAMS.enableCameraStars;
   p.bpPseudobulge ??= PARAMS.bpPseudobulge;

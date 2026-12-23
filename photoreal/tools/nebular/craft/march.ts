@@ -7,7 +7,9 @@ import { youngRay } from '../../../src/photometric/physics/nebular/young';
 import { edgeIntegral, edgeValue } from '../../../src/photometric/volume/hii-map';
 import { stirLength, stirPush } from '../../../src/photometric/physics/nebular/stir';
 import type { Region, Scene, V3 } from './region';
-
+import { lagOut } from './field';
+// HII_ANGLE and hii_shift of hii-march.wgsl.
+const ANGLE = 0.028, shift = (R: number, lag: number) => R * (Math.exp(clamp(-0.5 * lag / R, -0.7, 0.35)) - 1);
 const RECOMB = 7.61e-7, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x;
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const mean = (d0: number, d1: number, k: number, a: number) => Math.abs(d1 - d0) < 0.02 * a ? edgeValue(0.5 * (d0 + d1), k, a) : (edgeIntegral(d1, k, a) - edgeIntegral(d0, k, a)) / (d1 - d0);
@@ -20,8 +22,19 @@ export class Painter {
   private readonly N: number; private readonly qH: number; private readonly L: number;
   private readonly swept: Float32Array; private readonly lnR: Float32Array;
   private readonly s: CraftSample = { n: 0, radius: 1, gap: 1e9 };
-  constructor(private sc: Scene, readonly g: Region) {
-    const m = g.map;
+  readonly g: Region;
+  constructor(private sc: Scene, g: Region) {
+    let m = g.map;
+    // The map as the march reads it: the level whose texels are nearest to ANGLE.
+    const l = Math.round(Math.max(0, Math.log2(ANGLE / (3.5449 / m.n)))), n = m.n >> l, c = 1 << l;
+    const down = (a: Float32Array, ln = false) => {
+      const o = new Float32Array(n * n);
+      for (let j = 0; j < m.n; j++) for (let i = 0; i < m.n; i++) o[(i >> l) + n * (j >> l)]! += (ln ? Math.log(a[i + m.n * j]! + 1e-9) : a[i + m.n * j]!) / (c * c);
+      return ln ? o.map(Math.exp) : o;
+    };
+    const R = down(m.R, true), wall = down(m.wall.map((x, t) => x / m.R[t]!)).map((x, t) => x * R[t]!);
+    m = { ...m, n, R, wall, K: down(m.K), w: down(m.w), absorbed: down(m.absorbed), swept: down(m.swept, true), closed: down(m.closed) };
+    this.g = { ...g, map: m };
     this.R0 = m.meanR; this.N = m.n; this.qH = m.qH / 1e49 * (g.craftMap?.balance ?? 1) * (1 - (g.young?.caught ?? 0)); this.L = stirLength(m.meanR);
     this.lit = 1.3 * Math.min(2.6 * m.meanR, 0.85 * g.rMax); this.own = Math.max(this.lit, 5 * g.c.sigmaPc);
     this.swept = m.swept.map(x => x / 3.0857e18 * (1 - (g.craft?.share ?? 0))); this.lnR = m.R.map(x => Math.log(x));
@@ -49,7 +62,7 @@ export class Painter {
     o[12] = 0; o[13] = r0;
     if (!craft) return;
     // The pieces are not stirred, so their map is read where the point really is.
-    const C = this.g.craftMap!.data, [cu, cv] = octEncode([px, py, pz]), gu = cu * n - 0.5, gv = cv * n - 0.5, i2 = Math.floor(gu), j2 = Math.floor(gv), a2 = gu - i2, b2 = gv - j2;
+    const C = this.g.craftMap!.data, n = Math.sqrt(C.length / 4), [cu, cv] = octEncode([px, py, pz]), gu = cu * n - 0.5, gv = cv * n - 0.5, i2 = Math.floor(gu), j2 = Math.floor(gv), a2 = gu - i2, b2 = gv - j2;
     let la = 0, lb = 0, lp = 0, c = 0;
     for (let q = 0; q < 4; q++) {
       const dx = q & 1, dy = q >> 1, wt = (dx ? a2 : 1 - a2) * (dy ? b2 : 1 - b2);
@@ -84,7 +97,7 @@ export class Painter {
       if (!inner) dt = Math.min(Math.max(r - this.lit, 0.05 * this.lit), 0.25 * r);
       else {
         const front = held ? Math.min(Math.abs(A[1]! - A[0]!), A[12]! > 0 ? Math.abs(A[9]! - A[13]!) : 1e9) : 0;
-        dt = Math.min(Math.max(1.5 * pix, 0.7 * tex * r, 0.4 * front), 0.15 * this.lit); if (held && A[3]! > 0.02) dt = Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r, 0.5 * Math.abs(A[0]! - A[3]! * A[1]!), 0.12 * A[3]! * A[1]!)); fine = 0.35 * dt;
+        dt = Math.min(Math.max(1.5 * pix, 0.7 * tex * r, 0.4 * Math.max(0, front - 1.5 * tex * r)), 0.15 * this.lit); if (held && A[3]! > 0.02) dt = Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r, 0.5 * Math.abs(A[0]! - A[3]! * A[1]!), 0.12 * A[3]! * A[1]!)); fine = 0.35 * dt;
       }
       if (ids.length) {
         const s = craftDensity(g.craft!, sc.tile, [x0, y0, z0], pix, this.s, ids); gap = s.gap;
@@ -99,15 +112,17 @@ export class Painter {
       const nc = ids.length ? craftDensity(g.craft!, sc.tile, [x, y, z], pix, this.s, ids).n : 0;
       let a0 = 0, a1 = 0, a2 = 0, dust = disc + clouds + nc * tau;
       if (inner) {
-        const wideField = sc.field(wx, wy, wz, Math.max(tex * r, width) * u), clump = clamp(0.35 + Math.log(Math.max(phi, 1e-4) / Math.max(wideField, 1e-4)), -2, 2);
+        sc.field.pair(wx, wy, wz, width * u, Math.max(2 * tex * r, width) * u);
+        const wideField = lagOut.wide, clump = lagOut.lag * sc.pc;
         if (!held) { this.knot(x0, y0, z0, pix, A, craft); was = clump; }
         this.knot(o[0] + (t + dt) * v[0], o[1] + (t + dt) * v[1], o[2] + (t + dt) * v[2], pix, B, craft);
         held = true;
-        const R = Math.sqrt(A[1]! * B[1]!), K = 0.5 * (A[2]! + B[2]!), w = 0.5 * (A[3]! + B[3]!), a = 0.5 * (A[5]! + B[5]!), k = K / R, D = R * (1 - w), tx = tex * R;
-        const d0 = A[1]! - A[0]! - 0.8 * tx * was, d1 = B[1]! - B[0]! - 0.8 * tx * clump, dm = 0.5 * (d0 + d1), used = 0.5 * (A[4]! + B[4]!);
+        const R = Math.sqrt(A[1]! * B[1]!), K = 0.5 * (A[2]! + B[2]!), w = 0.5 * (A[3]! + B[3]!), a = 0.5 * (A[5]! + B[5]!), k = K / R, D = R * (1 - w);
+        const b0 = A[1]! - A[0]!, b1 = B[1]! - B[0]!, d0 = b0 + shift(A[1]!, was), d1 = b1 + shift(B[1]!, clump), dm = 0.5 * (d0 + d1), used = 0.5 * (A[4]! + B[4]!);
         const V = Math.max(shellVolume(K, w), 1e-5), cut = Math.exp(-clamp(k * D, -60, 60)), window = (1 - smooth(0.85 * this.lit, this.lit, r)) * (1 - (1 - 0.5 * (A[8]! + B[8]!)) * smooth(0.35, 1, 1.3 * r / this.lit));
-        const J = used * this.qH / (4 * Math.PI * (R ** 3 * V + 2 * a * a * R * shellDepth(K, w))), fold = 0.3 * w * R;
-        let glow = window * Math.max(0, mean(d0, d1, k, a) - cut * mean(d0 - D - fold * was, d1 - D - fold * clump, k, a)) * J * Math.max(phi, 1e-6) ** 0.4 / (0.55 + 0.45 * width / (width + 12));
+        const J = used * this.qH / (4 * Math.PI * (R ** 3 * V + 2 * a * a * R * shellDepth(K, w)));
+        let glow = window * Math.max(0, mean(d0, d1, k, a) - cut * mean(Math.min(b0, d0) - D, Math.min(b1, d1) - D, k, a)) * J * Math.max(phi, 1e-6) ** 0.4 / (0.55 + 0.45 * width / (width + 12));
+        const x3 = phi / Math.max(wideField, 1e-4), hn = (disc + clouds) / tau, warm = Math.sqrt(3 * this.g.c.q / 1e49 * 0.7 / (4 * Math.PI * RECOMB * Math.max(r, 0.01) ** 3)), yy = hn / (1.6 * hn / Math.max(x3, 1e-3) + 4 * warm + 1e-20), ion3 = 1 / (1 + yy ** 4); glow *= ion3;
         const left = (q: number) => { const e = clamp(1 - q / R, w, 1); return e <= w ? 1 : 1 - clamp(Math.exp(-K * (1 - e)) * e ** 3 * shellVolume(K * e, w / e) / V, 0, 1); };
         // Crafted gas: shadow, what comes back behind it, and the skin.
         let c = 0, shade = 0, behind = 0, skin = 0, skinLeft = 0;
@@ -134,7 +149,7 @@ export class Painter {
           const s = skinLeft, hi = 1 / (1 + Math.exp((0.35 - s) / 0.08)) / 0.649, lo = Math.exp(-s / 0.18) / 0.1793, e = sc.line * skin * dt;
           a0 += e * (col[0]! * hi + col[4]! + col[8]! * lo); a1 += e * (col[1]! * hi + col[5]! + col[9]! * lo); a2 += e * (col[2]! * hi + col[6]! + col[10]! * lo);
         }
-        const inside = window * (dm < 0 ? 0.5 * Math.exp(Math.max(dm / a, -80)) : 1 - 0.5 * Math.exp(-Math.min(dm / a, 80)));
+        const inside = ion3 * window * (dm < 0 ? 0.5 * Math.exp(Math.max(dm / a, -80)) : 1 - 0.5 * Math.exp(-Math.min(dm / a, 80)));
         const W = Math.max(0.5 * (A[7]! + B[7]!), a), e = W / R, nw = 0.5 * (A[8]! + B[8]!) * 0.5 * (A[6]! + B[6]!) / (W * (1 + 2 * e + 2 * e * e)), e0 = Math.exp(Math.min(d0, 0) / W), e1 = Math.exp(Math.min(d1, 0) / W);
         const wall = window * nw * tau * (Math.abs(d1 - d0) < 0.02 * W ? (dm < 0 ? Math.exp(dm / W) : 0) : W * (e1 - e0) / (d1 - d0)), ion = Math.sqrt((glow + skin) / RECOMB) * tau;
         // A piece keeps its gas where no light reaches it; the scene's own field grains it below the map's detail.

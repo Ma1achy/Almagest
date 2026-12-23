@@ -1462,6 +1462,7 @@ export class RenderResources {
       );
       // A filter layer's own table has no split by ion: all its line light counts as hydrogen's.
       this.dustVolume.setLuts(tables, lutKey, tables.map((table, i) => {
+        if (!i && (globalThis as any).__nebLines) { const L = (globalThis as any).__nebLines; return Float32Array.of(0, L, 0, 0, L, 0, 0, 0, 0, 0, L, 0, 0, 0, 0, 0); } // TEMP-DEBUG
         if (!i && !lineOnly && fixture !== 'raw') return nebularGroupLight(obs);
         const { gas, stars } = youngLight(table);
         return Float32Array.of(0, 0, 0, 0, ...gas, 0, 0, 0, 0, 0, ...stars, 0);

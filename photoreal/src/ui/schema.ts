@@ -158,6 +158,7 @@ export function createSchema(session: RendererSession, actions: {
   section = 'Dust & gas';
   p('enableFractalDust', 'Dust structure');
   p('enableHiiNebulae', 'Emission nebulae');
+  p('craftedGas', 'Crafted pillars and globules', {help: 'Adds shaped dark pieces to the star-forming regions. Off, they show only what the dust itself gives.'});
   o('enableDust', 'Dust extinction');
   p('dust', 'Dust optical depth', {range: [0, 1.6, .02]});
   p('knots', 'Star formation', {range: fraction});

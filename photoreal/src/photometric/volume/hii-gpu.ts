@@ -28,7 +28,7 @@ const WORK_FLOATS = 32 * 32 * 48 + 10 * 512 * 512 + 8 * 512 * 512 * 4 / 3 + 64;
 const JOB_BYTES = 256;
 
 export interface HiiScene { regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
-interface Region { c: HiiCluster; cloud: BirthCloud; stars: number; core: number; kept: number; system: number; rMax: number; radius: number; pc: number; slot: Slot | null; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number }
+interface Region { c: HiiCluster; cloud: BirthCloud; stars: number; core: number; kept: number; system: number; rMax: number; radius: number; pc: number; slot: Slot | null; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number; crafted: boolean }
 interface Slot { x: number; y: number; n: number; region: Region | null }
 
 
@@ -44,7 +44,7 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     const pc = 1000 * ctx.gas.kpcPerUnit, dust = sceneDust(ctx), turn = sceneShear(ctx), mean = discMean(ctx, ctx.gas);
     for (const c of ctx.hii.clusters) if (regions.length < VT_HII_MAX)
       regions.push({ c, cloud: birthCloud(c, pc, (p, w) => dustField(dust, null, p, w, turn), mean, kept), stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, kept, system, rMax: frontReach(c), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null,
-        gas: () => birthGas(c, pc, (p, w) => dustField(dust, null, p, w, turn), mean, kept).density, seed: ctx.params.seed >>> 0 });
+        gas: () => birthGas(c, pc, (p, w) => dustField(dust, null, p, w, turn), mean, kept).density, seed: ctx.params.seed >>> 0, crafted: ctx.params.craftedGas === true });
   });
   const rows = new Float32Array(4 * VT_HII_ROWS * regions.length);
   regions.forEach((r, i) => {
@@ -159,7 +159,7 @@ export class VtHii {
     const jobs: Region[] = [];
     let crafted = 0;
     for (const [r, n] of want) if (!r.slot) {
-      if (r.craft === undefined && n >= CRAFT_MIN_MAP) { if (crafted++ >= CRAFT_A_FRAME) continue; r.craft = this.craftOf(r); }
+      if (r.crafted && r.craft === undefined && n >= CRAFT_MIN_MAP) { if (crafted++ >= CRAFT_A_FRAME) continue; r.craft = this.craftOf(r); }
       const s = this.slots.find(x => x.n === n && !x.region)!;
       s.region = r; r.slot = s; jobs.push(r);
     }
@@ -168,6 +168,12 @@ export class VtHii {
     this.allocate();
     jobs.forEach((r, i) => this.build(enc, group, tables, r, i, rowAt(r)));
     this.built += jobs.length;
+    (globalThis as any).__hiiRows = async () => { // TEMP-DEBUG
+      const d = this.device, n = sc.regions.length * VT_HII_ROWS * 16, b = d.createBuffer({ size: n, usage: 9 }), e = d.createCommandEncoder();
+      e.copyBufferToBuffer(tables, sc.firstRow * 16, b, 0, n); d.queue.submit([e.finish()]); await b.mapAsync(1);
+      const f = new Float32Array(b.getMappedRange().slice(0)); b.destroy();
+      return sc.regions.flatMap((r, i) => r.slot ? [{ id: r.c.id, n: r.slot.n, spitzer: r.radius, rows: [...f.subarray(32 * i, 32 * i + 32)] }] : []);
+    };
     return jobs.length;
   }
 
