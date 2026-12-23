@@ -101,7 +101,7 @@ Same maps, same camera, the camera model of `planet-clouds`. "rms" is of the fin
 | Moon from 70 km | 400 x 250 | 0.97 0.97 0.98 | 0.044 / 0.024 | 11.6 steps, 20 shadow steps | 5.5 steps, shadows baked |
 | Moon, globe | 400 x 250 | 0.97 0.97 0.98 | 0.025 / 0.012 | 3.9, 2.2 | 0.8 steps |
 | Moon, mare from 24 km | 400 x 250 | 0.93 0.93 0.94 | 0.048 / 0.027 | 15.8, 37.9 | 7.2 steps |
-| Sea, fresh breeze, boat | 400 x 225 | 1.01 1.01 1.01 | 0.022 / 0.009 | - | contrast 0.649 against 0.650 |
+| Sea, fresh breeze, boat | 1600 x 900 | 1.01 1.01 1.01 | 0.043 / 0.017 | - | contrast 0.818 against 0.816 |
 | Sea, gale | 400 x 225 | 1.08 1.08 1.08 | 0.041 / 0.028 | - | 0.482 against 0.485 |
 | Sunset glitter | 400 x 225 | 1.07 1.05 1.01 | 0.025 / 0.011 | - | - |
 | Lava crust, 15 m patch | 256 x 256 | 1.0000 | median error 0.001 % | - | relief within 0.14 mm |
@@ -144,7 +144,15 @@ Seconds of one core, measured here (2.1 GHz class, other work running). Nothing 
 
 **What the frame does while a page is missing.** The trace pass writes the key of the page it wanted, one pixel in 16 a frame, and draws with the nearest coarser page. No ray waits and nothing is left blank. Pages come sorted from coarse to fine. In the test the first frame of a moon view asked for 105 pages, the next for 43, then a handful; 145 in all settled a 400 x 250 picture.
 
-DEMAND
+**Page demand, the risk `planet-surfaces.md` names first.** Counted here while the pages streamed in, Mars from standing height, 1.15 pixels a texel, two blended levels:
+
+| Pixels | Reference (that document) | Ours |
+|---|---|---|
+| 400 x 250 | 760 | 183 |
+| 800 x 500 | 2006 | 393 |
+| 3024 x 1890, along the same power law | about 13,000 | **about 1,700** |
+
+The pool holds 1800. The saving comes from shadow and sky rays, which here take whatever page is present and never ask for one, and from judging texels by the pixel only at the surface itself. The last row is an extrapolation. Carved Earth-like land from 14 km asked for 1549 pages at the detail of a 1600 x 1000 picture, so that kind of view will need a third layer or 1.5 pixels a texel.
 
 **No pop.** Two levels are blended by the fraction of the level, so a page that arrives in time changes nothing visible. A page that arrives *late* does change its patch in one frame. A fade over some 15 frames is still to be added.
 
