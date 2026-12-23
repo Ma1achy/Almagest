@@ -27,6 +27,12 @@ describe('developed looks', () => {
     }
   });
 
+  it('keep a Sun-like star white, except in the press-style look', () => {
+    const sun = (id: LookId) => { const c = colour(lookMatrix(LOOKS[id].white), bands(5772)); return c[2]!/c[0]!; };
+    for (const id of ['signature', 'eye', 'night'] as const) expect(Math.abs(sun(id)-1)).toBeLessThan(.03);
+    expect(sun('gallery')).toBeGreaterThan(1.15);
+  });
+
   it('give each gas line the colour of its wavelength', () => {
     const m = lookMatrix(LOOKS.signature.white);
     const oiii = colour(m, line(500.7)), ha = colour(m, line(656.3));
