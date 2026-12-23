@@ -101,8 +101,9 @@ fn disc_density(p: vec3f, dz: f32, surf: vec4f, lay: vec4f) -> DiscLight {
 
 fn bulge_scale() -> f32 { return max(.015, clips[stellar_sys].bulge.x / 1.678); }
 
-// Boxy exponential with the measured geometric mean in-plane scale.
-// Displace the two vertical profiles symmetrically to conserve column.
+// A boxy bulge is the X-shaped part of the Milky Way's bar: Sormani+2022 (arXiv:2204.13114, table 1, component 1), a fit
+// to the star-count and velocity model of Portail+2017. Lengths over the mean scale length (.70 x .44 kpc)^.5, heights
+// over the vertical one (.18 kpc; both Wegg & Gerhard 2013); the two c exponents, 1.99 and 2.23, are taken as 2.
 fn bulge_density(p: vec3f, voxel: f32, dz: f32) -> f32 {
   let bar = clips[stellar_sys].bar;
   let bulge = clips[stellar_sys].bulge;
@@ -111,13 +112,14 @@ fn bulge_density(p: vec3f, voxel: f32, dz: f32) -> f32 {
   let s = bulge_scale();
   var bulge_d = 0.0;
   if (bulge.w > 0.0) {
-    let elong = mix(1., 1.26, bulge.w);
-    let v = vec2f(x/elong,y*elong)/s;
-    let box = mix(length(v), sqrt(length(v*v)), bulge.w);
-    let height = max(.005, 2.*s * bulge.y * (1.-.25*bulge.w));
-    let split = bulge.w * 1.85*s * tanh(min(10.,dot(v,v))) * exp(-.012*box*box);
-    let vertical = sheet(p.z, height + .5*split, dz);
-    let peanut = exp(-box)*vertical/(mix(6.283185,7.4163,bulge.w)*s*s);
+    let zs = 1.272*s*max(.05, bulge.y);
+    // The same second moment for a sample as tall as dz.
+    let z1 = sqrt(zs*zs + .037*dz*dz);
+    let q = vec3f(x/(.883*s), y/(.706*s), p.z/z1);
+    let t = exp(-exp2(.4365*log2(max(dot(q,q), 1e-12))));
+    let arm = x/(1.353*s) + vec2f(.409,-.409)*q.z;
+    let cross = exp(-arm*arm - (y*y)/(.714*s*s));
+    let peanut = 2.*t/(1. + t*t) * (1. + .626*(cross.x + cross.y)) * exp(-dot(p,p)/(62.*s*s))/(55.54*s*s*z1);
     bulge_d += bulge.w * peanut;
   }
   if (bulge.w < 1.0) {
@@ -140,15 +142,16 @@ fn bar_density(p: vec3f, dz: f32) -> f32 {
   let u = abs(dot(p.xy, bar.xy))/major;
   if (u >= 1.0) { return 0.; }
   let y = dot(p.xy, vec2f(-bar.y, bar.x));
-  let s = bulge_scale();
   let minor = max(.025,bar.w);
   let a = log2(max(vec2f(u, abs(y)/minor), vec2f(1e-6)));
   let e = exp2(2.7*a.x) + exp2(2.7*a.y);
   if (e >= 1.0) { return 0.; }
   let light = exp(-2.904*pow(e, .514403)) - .0548;
   let hz = mix(.72,.4,bulge.w)*SECH2*max(.01, clips[stellar_sys].disc.w);
-  let lobe = .25*major*bulge.w*tanh(min(10.,dot(p.xy,p.xy)/(s*s)))*exp(-4.*u*u);
-  let wings = sheet(p.z, hz + .5*lobe, dz);
+  // Thin at the centre, where the bulge has the X, thick to half the length, thin again at the ends: the height of all
+  // the bar's stars in Sormani+2022 (.68 kpc at 1.5-2 kpc, .52 at 3, .30 at 4, for a half length of 5).
+  let r2 = dot(p.xy,p.xy)/(major*major);
+  let wings = sheet(p.z, hz + bulge.w*max(.12*major - hz, 0.)*(1.-exp(-25.*r2))*exp(-7.98*r2*r2*sqrt(r2)), dz);
   return light*wings / (.65276*major*minor);
 }
 

@@ -1083,3 +1083,13 @@ one way; it is left out inside clouds. Alignment of the strands (0 none, 1 all o
 through the mean dust and lets the clumps scatter it to the eye. Scattered share of the light, exact / this rule /
 smooth disc: .240/.243/.265 at tau_V .5, .365/.370/.404 at 1, .471/.472/.568 at 2 (young stars); .224/.225/.242, .323/.323/.355,
 .411/.412/.463 (old stars). Clumps do scatter less than a smooth disc, and the rule has it. Checked on this model disc only, not on a whole galaxy's picture.
+
+### Shape of the bulge (2026-12-23)
+
+The dark notch over the centre in every view from outside was our own height law: the layer was thin on the axis and three
+times as thick half a kpc away, in every direction, so even a view along the bar showed a gap. Seen from the side, the
+light beside the axis was 1.27 / 1.46 / 1.63 of that on it at z = .7 / 1 / 1.5 kpc. The dynamical model of the Milky Way's
+bar (Portail+2017, in the closed form of Sormani+2022, arXiv:2204.13114, table 1) has 1.01 / 1.02 / 1.00: its X is a
+flat top, not a gap. The boxy bulge is now that closed form (component 1) and the bar has the height of all its barred
+stars. `bulge-shape.test.ts` compares both by running the shader's own code. Still open: bulge and bar together weigh
+2.3e10 Msun, the published bar 1.8e10.
