@@ -1,0 +1,48 @@
+import { expect, it } from 'vitest';
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import march from '../../src/shaders/photometric/volume/hii-march.wgsl?raw';
+import { findScenario } from '../../src/photometric/presets';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { leakedPhotons } from '../../src/photometric/volume/hii-clusters';
+import { hiiScene } from '../../src/photometric/volume/hii-gpu';
+import { VT_HII_ROWS } from '../../src/photometric/volume/layout';
+
+const fn = (name: string) => { const i = march.indexOf(`fn ${name}(`); return march.slice(i, march.indexOf('\n}', i) + 2); };
+
+it('averages a region\'s light along a ray exactly: cells add up to the whole, and to nothing past its reach', () => {
+  // Cells of a ray passing at b, then the whole ray at once.
+  const cells = 12, reach = 300, near = 40, b = [5, 60, 280];
+  const code = `@group(0) @binding(0) var<storage, read_write> out: array<f32>;
+${fn('hii_taper')}\n${fn('hii_chord')}
+@compute @workgroup_size(1) fn main() {
+${b.map((x, k) => Array.from({ length: cells + 1 }, (_, i) => {
+    const [s0, s1] = i < cells ? [-400 + 800 * i / cells, -400 + 800 * (i + 1) / cells] : [-1000, 1000];
+    return `out[${k * (cells + 1) + i}] = hii_chord(${s0.toFixed(4)}, ${s1.toFixed(4)}, ${(x * x).toFixed(1)}, ${(reach ** 2).toFixed(1)}, ${(reach ** 2).toFixed(1)}) - hii_chord(${s0.toFixed(4)}, ${s1.toFixed(4)}, ${(x * x).toFixed(1)}, ${(near ** 2).toFixed(1)}, ${(reach ** 2).toFixed(1)});`;
+  }).join('\n')).join('\n')}
+}`;
+  const out = new Float32Array(b.length * (cells + 1));
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [out] });
+  b.forEach((x, k) => {
+    const row = Array.from(out.subarray(k * (cells + 1), (k + 1) * (cells + 1))), all = row.pop()!;
+    let sum = 0;
+    for (let s = -400; s < 400; s += .1) { const r2 = x * x + (s + .05) ** 2; if (r2 > near ** 2 && r2 < reach ** 2) sum += (1 - r2 / reach ** 2) ** 2 / r2 * .1; }
+    expect(row.reduce((a, v) => a + v, 0)).toBeCloseTo(all, 5);
+    expect(Math.abs(all / sum - 1)).toBeLessThan(.02);
+    expect(row[0]).toBe(0);
+  });
+});
+
+it('keeps the diffuse layer\'s total: what halos take, the wide layer gives', () => {
+  const ctx = generateProceduralSplats({ ...findScenario('milky_way')!.params }).structureCtx!;
+  const scene = hiiScene([{ ctx, kept: 1 }], 0), leaked = scene.regions.reduce((a, r) => a + leakedPhotons(r.c), 0);
+  // One region in an even layer: its halo integrates to its share.
+  let halos = 0;
+  scene.regions.forEach((r, i) => {
+    const o = 4 * VT_HII_ROWS * i, R = scene.rows[o + 35]!, light = scene.rows[o + 38]!, lit = .925 * 1.3 * Math.min(2.6 * r.radius, 1.2 * r.rMax);
+    let all = 0, kept = 0;
+    for (let k = 0; k < 2000; k++) { const d = (k + .5) / 2000 * R, w = light * (1 - (d / R) ** 2) ** 2, x = w / (d * d + lit * lit / 4 + 1); all += w; kept += x / (1 + x / 20) * d * d; }
+    halos += leakedPhotons(r.c) * (1 - Math.exp(-R / 1000)) * kept / all;
+  });
+  expect(halos / leaked).toBeCloseTo(scene.near, 2);
+  expect(scene.near).toBeLessThan(.5);
+});
