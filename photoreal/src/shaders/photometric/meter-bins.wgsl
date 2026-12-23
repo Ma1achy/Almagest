@@ -28,9 +28,13 @@ struct AutoExposureUniform {
   // A developed look: share of the black level kept, stretched level of
   // the frame's log mean (zero = no look), and the stretch's range.
   look: vec4f,
-  // xyz = weights of the bands in the displayed surface brightness.
+  // xyz = weights of the bands in the displayed surface brightness,
+  // w = 1 with a star system in the scene: one stop a bin, up to a sun's face.
   surface: vec4f,
 }
+
+const AUTO_EXPOSURE_SUN_LOG2 = 49.;
+fn wide_meter() -> bool { return u_ae.surface.w > .5; }
 
 // Bins 0-63 hold the exposure metric, 64-127 the displayed surface
 // brightness (sky excluded) that sets the black and white levels. Centre
@@ -96,27 +100,29 @@ fn publish_bins(lane: u32, lanes: u32) {
 
 fn lum_bin(lum: f32) -> u32 {
   if (lum <= exp2(AUTO_EXPOSURE_MIN_LOG2)) { return 0u; }
-  let t = clamp((log2(lum) - AUTO_EXPOSURE_MIN_LOG2) / (AUTO_EXPOSURE_MAX_LOG2 - AUTO_EXPOSURE_MIN_LOG2), 0.0, 0.9999);
+  let ev = log2(lum) - AUTO_EXPOSURE_MIN_LOG2;
+  let t = clamp(select(ev / (AUTO_EXPOSURE_MAX_LOG2 - AUTO_EXPOSURE_MIN_LOG2), ev / (AUTO_EXPOSURE_SUN_LOG2 - AUTO_EXPOSURE_MIN_LOG2), wide_meter()), 0.0, 0.9999);
   return 1u + u32(floor(t * f32(AUTO_EXPOSURE_HIST_BINS - 1u)));
 }
 
 // The second histogram measures nMgy/arcsec², not well fractions.
 // Warm dust can exceed the shutter histogram ceiling (256) across
 // most of an IR frame. Half-stop bins span -14 to +17.5 stops.
-const LEVEL_BIN_WIDTH = .5;
+fn level_width() -> f32 { return select(.5, 1., wide_meter()); }
 fn level_bin(surface: f32) -> u32 {
   if (surface<=exp2(AUTO_EXPOSURE_MIN_LOG2)) { return 0u; }
-  let bin = floor((log2(surface)-AUTO_EXPOSURE_MIN_LOG2)/LEVEL_BIN_WIDTH);
+  let bin = floor((log2(surface)-AUTO_EXPOSURE_MIN_LOG2)/level_width());
   return min(63u,1u+u32(bin));
 }
 
 // Integrate the detector's linear signal without rounding a whole patch
 // of uniform sky to a half-stop bin centre. Each 4x4 block contributes
 // at most 255, so even 2^24 blocks fit in an unsigned atomic sum.
-const LEVEL_SPAN = exp2(LEVEL_BIN_WIDTH) - 1.;
+const LEVEL_SPAN = exp2(.5) - 1.;
+fn level_span() -> f32 { return select(LEVEL_SPAN, 1., wide_meter()); }
 fn level_start(i: u32) -> f32 {
-  return exp2(AUTO_EXPOSURE_MIN_LOG2 + (f32(i)-1.)*LEVEL_BIN_WIDTH);
+  return exp2(AUTO_EXPOSURE_MIN_LOG2 + (f32(i)-1.)*level_width());
 }
 fn level_offset(surface: f32, i: u32) -> u32 {
-  return u32(round(255.*clamp((surface/level_start(i)-1.)/LEVEL_SPAN,0.,1.)));
+  return u32(round(255.*clamp((surface/level_start(i)-1.)/level_span(),0.,1.)));
 }

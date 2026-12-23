@@ -1,7 +1,7 @@
 // The star system in the live renderer, through the headless session:
 //   node tools/body/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch},
-//   obs?, params?, preset?, width?, height?, hash?, png?, time?: frames, root? (another checkout, without bodies)}.
+//   sights? [[l, b]] with distances [pc], obs?, params?, preset?, width?, height?, hash?, png?, time?: frames, root? (another checkout, without bodies)}.
 // Prints one JSON line a job: SHA-256 of the canvas and of the linear light, and median GPU ms of every pass.
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
@@ -73,6 +73,23 @@ try {
         const px = o.getImageData(0, 0, c.width, c.height).data, r = await window.__galaxySession.readback({ stage: 'optics', ...bands && { bandIds: bands } });
         return { size: [c.width, c.height], mean: px.reduce((a, v) => a + v, 0) / px.length, canvas: await sum(px), linear: await sum(new TextEncoder().encode(r.b64)) };
       }, job.bands));
+      // Light of the world's face from `pc` along each [l, b], with dust and without: what the galaxy in front lets through.
+      if (job.sights) row.sights = await page.evaluate(async ({ sights, distances }) => {
+        const s = window.__galaxySession, [m, u, g] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/scene/units.ts', '/src/photometric/milky-way.ts'].map((x) => import(x)));
+        const k = u.galaxyScale(s.state().params), out = [];
+        const face = async () => {
+          const r = await s.readback({ stage: 'scene' }), v = new Float32Array(Uint8Array.from(atob(r.b64), (c) => c.charCodeAt(0)).buffer), [, h, w] = r.shape;
+          return [0, 1, 2].map((c) => { let t = 0; for (let y = -8; y < 8; y++) for (let x = -8; x < 8; x++) t += v[(c * h + (h >> 1) + y) * w + (w >> 1) + x]; return t / 256; });
+        };
+        for (const [l, b] of sights) for (const pc of distances) {
+          const c = structuredClone(s.state().camera);
+          m.distant(c, window.__scene, k, g.galacticDirection(l, b), pc, 1.6); s.setCamera(c);
+          s.setInstrument({ obs: { enableDust: true } }); const a = await face();
+          s.setInstrument({ obs: { enableDust: false } }); const z = await face();
+          out.push([l, b, pc, ...a.map((x, i) => +(x / z[i]).toFixed(4)), +z[1].toPrecision(3)]);
+        }
+        return out;
+      }, job);
       if (job.png !== false) await page.screenshot({ path: join(out, `${job.id}.png`) });
       if (job.time) row.ms = await page.evaluate(async (n) => {
         const s = window.__galaxySession, base = structuredClone(s.state().camera), rows = {}, q = base.flyQuat;

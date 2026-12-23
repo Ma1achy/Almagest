@@ -37,9 +37,9 @@ struct SkyLensExtraUniform {
 
 // The star system in front (body/trace.wgsl): its light, the share that passes, and per frame the
 // galaxy's dust column and light between it and the eye.
-@group(0) @binding(17) var layer_light: texture_2d<u32>;
-@group(0) @binding(18) var layer_through: texture_2d<f32>;
-@group(0) @binding(20) var layer_front: texture_2d<f32>;
+@group(0) @binding(27) var layer_light: texture_2d<u32>;
+@group(0) @binding(28) var layer_through: texture_2d<f32>;
+@group(0) @binding(29) var layer_front: texture_2d<f32>;
 
 // F + S_near + T L + through (M - F + S_far + T_all sky). `cut` is S_near + through (M + S_far) from the raster; `whole` adds the sky.
 fn with_layer(p: vec2u, cut: vec3f, whole: vec3f) -> vec3f {

@@ -237,7 +237,7 @@ describe('global telescope', () => {
   });
   it('shares the telescope between display and optics only', () => {
     const ctx = createFrameContext(
-      {} as FrameBindings,
+      { body: { scene: null } } as unknown as FrameBindings,
       () => undefined,
       () => undefined,
     );

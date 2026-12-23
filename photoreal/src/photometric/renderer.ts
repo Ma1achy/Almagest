@@ -1398,9 +1398,9 @@ export class RenderResources {
       { binding: 12, resource: { buffer: this.telescope!.result } },
       { binding: 14, resource: { buffer: this.autoExpStateBuf! } },
       { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
-      { binding: 17, resource: this.body.light.createView() },
-      { binding: 18, resource: this.body.through.createView() },
-      { binding: 20, resource: this.body.front.createView() },
+      { binding: 27, resource: this.body.light.createView() },
+      { binding: 28, resource: this.body.through.createView() },
+      { binding: 29, resource: this.body.front.createView() },
     ];
 
     const outputEntries = this.outputEntries();
@@ -1904,6 +1904,9 @@ export class RenderResources {
     ae.set(displayLevels(obs),36);
     ae.set(lookLevel(obs),40);
     ae.set(meterWeights(obs),44);
+    // A sun's face is 2^41 times the usual meter's scale. The ideal camera then has no shortest exposure either.
+    ae[47] = Number(!!this.body.scene && !obs.exposeForGalaxy);
+    if (ae[47] && ae[0] === 2 && !lens) ae[11] = 1e-12;
     dev.queue.writeBuffer(this.autoExpUniformBuf, 0, ae);
   }
 
