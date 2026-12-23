@@ -9,6 +9,7 @@ import {
   LUT_N,
   LUT_NA,
   gamerBandAlpha,
+  gamerLevel,
   gamerLogPhi,
   gamerLut,
   gamerLutRowRead,
@@ -87,7 +88,7 @@ describe('step-rewrites verification', () => {
         let tf = 0, tl = 0;
         for (let b = 0; b < GAMER_BANDS; b++) {
           tf += gamerLogPhi(sf[b]!, { ...GAMER_DEFAULTS, alpha: gamerBandAlpha(GAMER_DEFAULTS, b) }, 2, b);
-          tl += evalLut(sf[b]!.zr, sf[b]!.su, b);
+          tl += evalLut(sf[b]!.zr + gamerLevel(GAMER_DEFAULTS, b), sf[b]!.su, b);
         }
         mF += Math.exp(tf);
         mF2 += Math.exp(2 * tf);

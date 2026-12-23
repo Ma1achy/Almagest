@@ -209,8 +209,10 @@ fn gamer_sum(world: vec3f, footprint: f32, b: u32) -> vec2f {
 const GAMER_LUT_N: f32 = 64.0;
 const GAMER_LUT_NA: f32 = 4.0;
 // One LUT slice per band, baked at that band's filament power.
+// The first band peaks off its noise's zero surfaces, which close round cells (gamer.ts topLevel).
+const GAMER_TOP_LEVEL: f32 = 0.7;
 fn gamer_phi(zs: vec2f, band: u32) -> f32 {
-  let u = sqrt(min(abs(zs.x), 8.0) / 8.0);
+  let u = sqrt(min(abs(zs.x + select(0.0, GAMER_TOP_LEVEL, band == 0u)), 8.0) / 8.0);
   let w = (f32(band) + 0.5) / GAMER_LUT_NA;
   // Rows sit at sigma_u = j / (N - 1), so sigma_u maps to texel centres exactly.
   let v = (clamp(zs.y, 0.0, 1.0) * (GAMER_LUT_N - 1.0) + 0.5) / GAMER_LUT_N;
