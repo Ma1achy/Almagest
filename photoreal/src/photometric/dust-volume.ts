@@ -296,8 +296,11 @@ export class DustVolume {
   private accFrames = 0;
   /** Display frames since the march inputs last changed. */
   private stillFrames = 0;
-  /** After pages: share of the mean of n + 1 still samples in the picture, the rest is the page's. */
-  settle = { tent: false, share: Array.from({ length: DV_ACC_FRAMES - 1 }, (_, n) => (n + 1) / (n + 2)) };
+  /**
+   * After pages: share of the mean of n + 1 still samples in the picture, the rest is the page's. Where the mix errs least
+   * against the settled still, the smallest of three views (tools/closure-cache/stop.js, share.mjs).
+   */
+  settle: readonly number[] = [0.32, 0.57, 0.74, 0.8, 0.86, 0.89, 0.93, 0.93, 0.94, 0.95, 0.96, 0.97, 0.98, 0.98, 0.99];
   /** Readback captures and snapshots run every accumulated frame in one frame. */
   converge = false;
   /** A per-filter (uncached) march ran since the last cached one. */
@@ -1280,7 +1283,7 @@ export class DustVolume {
       // result even across submit boundaries, then leaves the mean in place.
       const settle = this.pages && this.paged && !layers && j === this.lastFrame && j < DV_ACC_FRAMES - 1;
       if (j === 0) {
-        if (settle) this.pages!.settle(enc, this.camera!, this.obsNow!, this.settle.share[0]!);
+        if (settle) this.pages!.settle(enc, this.camera!, this.obsNow!, this.settle[0]!);
         continue;
       }
       if (j > 1) {
@@ -1289,13 +1292,9 @@ export class DustVolume {
         }
       }
       if (settle) {
-        // The page hides the grain a partial mean shows raw, so the tent, which would blur it, is not needed.
-        if (this.settle.tent) {
-          const t = enc.beginComputePass();
-          this.tent(t);
-          t.end();
-        } else if (j === 1) this.mean.forEach((t, i) => enc.copyTextureToTexture({ texture: t }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]));
-        this.pages!.settle(enc, this.camera!, this.obsNow!, this.settle.share[j]!);
+        // Mixed with the page, the partial mean errs less raw than through the tent.
+        if (j === 1) this.mean.forEach((t, i) => enc.copyTextureToTexture({ texture: t }, { texture: this.half[i]! }, [this.halfW, this.halfH, 1]));
+        this.pages!.settle(enc, this.camera!, this.obsNow!, this.settle[j]!);
       } else if (j === this.lastFrame && j < DV_ACC_FRAMES - 1) {
         const t = enc.beginComputePass();
         this.tent(t);

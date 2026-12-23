@@ -1,5 +1,5 @@
 // What is shown after a moving camera stops, three frames after a page change, against the settled still of that pose.
-// cal: the page and every partial mean of the still samples, raw and through the tent: the mix that errs least at each count.
+// cal: the page and every partial mean of the still samples: the mix that errs least at each count.
 // Otherwise the frames as shown, with `share` (or the build's own), and stills of frames 0, 1, 2, 4, 8 and 16.
 const pg = d.pages, use = pg.frame, box = args.box ?? [1060, 660, 900, 560], pose = i => poseAt('move', i), plan = d.planBands.bind(d)
 const go = async (end = 1e9) => { // move up to frame `end`, or three past the first page change after frame 60
@@ -13,8 +13,8 @@ phase = 'find'; const end = await go(), last = pose(end); const ref = await stil
 const out = { view: args.view, end }
 if (args.cal) {
   const own = d.settle; d.planBands = () => ({ ...plan(), perSubmit: 1 })
-  for (const tent of [false, true]) {
-    phase = 'cal ' + tent; await go(end); d.settle = { tent, share: Array(15).fill(1) }
+  for (const tent of [false]) { // the tent was tried on antennae, close and face: worse at every count past the first
+    phase = 'cal'; await go(end); d.settle = Array(15).fill(1)
     const page = await show(last), rows = []; let n = -1
     for (let k = 0; k < 60 && d.accFrames < 15; k++) {
       const x = await show(last); if (d.accFrames === n || !d.accFrames) continue; n = d.accFrames
@@ -26,7 +26,7 @@ if (args.cal) {
   }
   d.settle = own; d.planBands = plan; return out
 }
-if (args.share) d.settle = { tent: !!args.tent, share: args.share }
+if (args.share) d.settle = args.share
 phase = 'stop'; await go(end); out.rows = []; const t = `stop-${args.view}`
 for (let k = 0; k < 80; k++) {
   const x = await show(last), n = d.accFrames, c = compare(ref, x); let s = 0; for (let i = 0; i < x.length; i++) if (i % 4 < 3) s += (x[i] - ref[i]) ** 2
