@@ -115,7 +115,6 @@ describe('young cluster members', () => {
     expect(update(cold,DEPTH)).toEqual(update(cached,DEPTH));
     expect(cold.activeCount).toBe(cached.activeCount);
     const demand = cold['beams'].reduce((sum, value) => sum + value, 0);
-    console.log('demand', demand, cold.members.capacity, cold.sources.length);
     expect(demand).toBeGreaterThan(cold.members.capacity - cold.sources.length);
   });
 
