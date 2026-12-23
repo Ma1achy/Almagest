@@ -47,6 +47,8 @@ struct BrightListRW {
 @group(0) @binding(10) var t_dv_a: texture_2d<f32>;
 @group(0) @binding(11) var t_dv_b: texture_2d<f32>;
 @group(0) @binding(12) var t_dv_t: texture_2d<f32>;
+@group(0) @binding(13) var layer_through: texture_2d<f32>;
+@group(0) @binding(14) var layer_dist: texture_2d<f32>;
 
 fn isFiniteF32(v: f32) -> bool {
   return (bitcast<u32>(v) & 0x7f800000u) != 0x7f800000u;
@@ -195,7 +197,18 @@ fn extractBrightStars(@builtin(global_invocation_id) id: vec3<u32>) {
   let tau = dvTauAt(p.x, p.y, pl.a_row2.w);
   let attScale = select(1.0f, 1.0f - pl.mu_qmax.z, pl.mu_qmax.z > 0.0f);
   let transmission = exp(-obs.k_ext_flags.xyz * tau * attScale);
-  let flux = cleanFlux3(transmission * pl.flux_arch.xyz);
+  var flux = cleanFlux3(transmission * pl.flux_arch.xyz);
+  // Stars at the edge of a body stay in the raster, which cuts them pixel by pixel.
+  if (has_layer(obs)) {
+    let at = vec2<i32>(near);
+    let km = textureLoad(layer_dist, at, 0).x;
+    let slope = (vec2<f32>(cx, cy) - 0.5f * obs.screen_cfg.xy) / obs.reserved0.y;
+    if (km > 0.0f && pl.a_row2.w > km * obs.layer_cfg.y / sqrt(1.0f + dot(slope, slope)) - obs.screen_cfg.z) {
+      let passes = textureLoad(layer_through, at, 0).rgb;
+      if (all(passes == vec3<f32>(0.0f))) { proj_prims[idx].mu_qmax.w = -1.0f; }
+      return;
+    }
+  }
   if (all(flux == vec3<f32>(0.0f))) { return; }
 
   // An unmetered frame has no white level yet: leave every star in the raster.

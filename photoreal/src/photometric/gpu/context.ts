@@ -1,5 +1,6 @@
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../generated/abi';
 import { TARGET_MAX_TILE_PAIRS, TURB_3D_RES } from '../generated/config';
+import type { BodyScene } from '../body/scene';
 import { GpuMemoryTracker } from './memory-tracker';
 import { deviceSignature, markUnsafe, safeArea } from './recovery';
 
@@ -147,6 +148,7 @@ export class Lease {
 
 export class GpuContext {
   generation = 0;
+  bodies: BodyScene | null = null;
   /** A deferred telescope plan is ready. The session draws again. */
   onOpticsReady?: () => void;
   phase: Phase = 'starting';

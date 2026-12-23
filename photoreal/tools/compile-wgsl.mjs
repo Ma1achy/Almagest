@@ -3,7 +3,7 @@
 // Every module is compiled whole. Pipelines, bind groups and passes are made and run as the app does, so a layout that does not fit
 // its shader fails here too.
 // validate:wgsl only parses files one by one and misses names that another file no longer has.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,12 +13,14 @@ import { freePort } from './free-port.mjs';
 import { wgslSkeleton } from './wgsl-skeleton.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const server = await createServer({ root, configFile: join(root, 'vite.config.ts'), logLevel: 'error', cacheDir: join(process.env.TMPDIR ?? tmpdir(), `vite-compile-${process.pid}`),
+const server = await createServer({ root, configFile: join(root, 'vite.config.ts'), envFile: false, logLevel: 'error', cacheDir: join(process.env.TMPDIR ?? tmpdir(), `vite-compile-${process.pid}`),
   server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false } });
 await server.listen();
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? 'chrome',
   args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
 let failed = 0;
+// The nebula build is on another branch until that lands.
+const regions = existsSync(join(root, 'src/shaders/photometric/volume/hii-build.wgsl'));
 try {
   const page = await browser.newPage({ viewport: { width: 96, height: 64 } });
   await page.addInitScript(`globalThis.__skeleton = ${wgslSkeleton.toString()};`);
@@ -35,7 +37,7 @@ try {
     };
     // Pipelines as the renderer makes them, against their real layouts. Those with long bodies get an empty one with the
     // same resources (wgsl-skeleton.mjs): in software the real march takes minutes. FULL=1: every body real.
-    const sources = new WeakMap(), titles = new WeakMap(), bound = new WeakMap(), idle = globalThis.__gpuIdle = new Set(), errors = globalThis.__gpuErrors = [], ran = globalThis.__gpuRan = { pipelines: 0, empty: 0, groups: 0, dispatches: 0, draws: 0 };
+    const sources = new WeakMap(), titles = new WeakMap(), bound = new WeakMap(), idle = globalThis.__gpuIdle = new Set(), done = new Set(), errors = globalThis.__gpuErrors = [], ran = globalThis.__gpuRan = { pipelines: 0, empty: 0, groups: 0, dispatches: 0, draws: 0 };
     const note = (what, e) => { const m = `${what}: ${e?.message ?? e}`; if (!errors.includes(m)) errors.push(m); };
     const made = D.createShaderModule;
     D.createShaderModule = function (d) { const m = made.call(this, d); sources.set(m, d.code); return m; };
@@ -49,7 +51,8 @@ try {
         const s = source && !full && d.layout !== 'auto' ? skeleton(source, entry) : null;
         if (s && s.calls > 6000) { ran.empty++; d = { label: d.label, layout: d.layout, compute: { ...d.compute, module: make.call(this, { code: s.code, label: `${d.label ?? ''} ${entry}` }), entryPoint: entry, constants: undefined } }; }
         const out = real.call(this, d), title = `${d.label ?? sources.get(d.vertex?.module)?.match(/fn (\w+)/)?.[1] ?? ''} ${entry ?? d.fragment?.entryPoint ?? ''}`.trim();
-        idle.add(title);
+        // A renderer made anew makes its pipelines again: once run is enough.
+        if (!done.has(title)) idle.add(title);
         if (!name.endsWith('Async')) { titles.set(out, title); return out; }
         return out.then(p => { titles.set(p, title); return p; }, e => { note(`pipeline ${title}`, e); throw e; });
       };
@@ -59,7 +62,7 @@ try {
     for (const [proto, key, names] of [[GPUComputePassEncoder.prototype, 'dispatches', ['dispatchWorkgroups', 'dispatchWorkgroupsIndirect']],
       ...[GPURenderPassEncoder, GPURenderBundleEncoder].map(E => [E.prototype, 'draws', ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect']])]) {
       wrap(proto, 'setPipeline', function (p) { bound.set(this, p); });
-      for (const n of names) wrap(proto, n, function () { ran[key]++; idle.delete(titles.get(bound.get(this))); });
+      for (const n of names) wrap(proto, n, function () { const t = titles.get(bound.get(this)); ran[key]++; idle.delete(t); done.add(t); if (/^layer front/.test(t)) ran.layer = true; });
     }
   }, process.env.FULL === '1');
   // A pipeline the app gives up on is reported here, not as an uncaptured error.
@@ -71,12 +74,15 @@ try {
   const states = [{}, { obs: { presentMode: 1, look: 'signature' } }, { obs: { look: undefined, filmDevice: 'film_camera' } }, { obs: { filmDevice: 'telescope' }, survey: 'hst_true_halpha' }, { preset: 'antennae_merger' }];
   // Inside the disc, close to young clusters: the front maps and everything else that waits for a built scene.
   states.splice(1, 0, { built: true, camera: {mode: 'fly', flyPos: [0.4177, 0.4589, 0.0017], flyQuat: [-0.2448, -0.5183, 0.741, -0.3499], flyBankRad: 0, fovYDeg: 50, flyVel: [0, 0, 0], nearClip: 1e-05} });
-  const NEEDED = ['dust march', 'vt-fill (light)', 'look'];
+  // Near a planet under two suns: the layer in front of the galaxy.
+  states.splice(2, 0, { system: 'near', camera: { nearClip: undefined } });
+  const NEEDED = ['body trace', 'layer front', 'dust march', ...(regions ? ['hii-build'] : []), 'vt-fill (light)', 'look'];
   let last = -1;
-  await page.waitForFunction(() => { const all = [...globalThis.__wgsl.keys()].join('\n'); return /fn ks_/.test(all); }, null, { timeout: 240000, polling: 500 }).catch(() => console.error('The dust march never asked for its shader.'));
+  await page.waitForFunction((regions) => { const all = [...globalThis.__wgsl.keys()].join('\n'); return /fn ks_/.test(all) && (!regions || /fn hb_march/.test(all)); }, regions, { timeout: 240000, polling: 500 }).catch(() => console.error('The dust march or the nebula build never asked for its shader.'));
   for (const s of states) {
-    await page.evaluate(x => { const g = window.__galaxySession; if (x.preset) g.setScene({ preset: x.preset }); if (x.survey) g.setInstrument({ surveyPreset: x.survey }); if (x.obs) g.setInstrument({ obs: x.obs }); if (x.camera) g.setCamera(x.camera); }, s).catch(e => console.log('state', JSON.stringify(s), String(e).split('\n')[0]));
-    if (s.built) await page.waitForFunction(() => globalThis.__vtReady === true, null, { timeout: 240000, polling: 500 }).catch(() => { failed++; console.error('The scene was never built.'); });
+    await page.evaluate(async x => { const g = window.__galaxySession; if (x.system) { const [t, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map(f => import(f))), scene = b.twoSuns(); g.setBodies(scene); x.camera = t.poses(scene, u.galaxyScale(g.state().params))[x.system]; } else g.setBodies(null); if (x.preset) g.setScene({ preset: x.preset }); if (x.survey) g.setInstrument({ surveyPreset: x.survey }); if (x.obs) g.setInstrument({ obs: x.obs }); if (x.camera) g.setCamera(x.camera); }, s).catch(e => console.log('state', JSON.stringify(s), String(e).split('\n')[0]));
+    if (s.built) await page.waitForFunction((regions) => globalThis.__vtReady === true && !(regions && [...globalThis.__gpuIdle].includes('hb_store')), regions, { timeout: 240000, polling: 500 }).catch(() => { failed++; console.error('The scene was never built.'); });
+    if (s.system) await page.waitForFunction(() => globalThis.__gpuRan.layer, null, { timeout: 240000, polling: 500 }).catch(() => { failed++; console.error('The star system never ran.'); });
     for (let quiet = 0; quiet < 6;) { await page.waitForTimeout(500); const n = await page.evaluate(() => globalThis.__wgsl.size); quiet = n === last ? quiet + 1 : 0; last = n; }
   }
   const mods = await page.evaluate(() => Promise.all(globalThis.__wgsl.values()));

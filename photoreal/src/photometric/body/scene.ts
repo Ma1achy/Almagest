@@ -1,0 +1,91 @@
+/**
+ * A star system: spheres that shine and spheres that are lit (docs/planet-architecture.md, step 1). Positions are metres in
+ * the system's own frame, on scene axes, in double precision. Colours are not stored: every band's light comes from a temperature.
+ */
+import { PC_PER_KM, childFrame, type Frame } from '../../rosse-core/frames';
+import type { FlightFrames } from '../../rosse-core/camera';
+import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milky-way';
+import { sceneFrame } from '../scene/frames';
+import type { V3 } from './light';
+
+export interface Sphere {
+  id: string;
+  position: V3;
+  radiusM: number;
+  temperatureK: number;
+  /** Share of light a lit sphere sends back, the same in all directions and bands. A sphere without it is a star. */
+  albedo?: number;
+  /** Turning about `pole` (system axes) once in `periodS`. */
+  spin?: { pole: V3; periodS: number };
+}
+export interface BodyScene {
+  frame: Frame;
+  /** The moment shown. After a change the camera must `ride` to it (rosse-core/camera.ts). */
+  timeS: number;
+  spheres: Sphere[];
+  /** Sources whose disc is cut finely: the strongest in the bands in use. The others get few strips. */
+  detailed: number;
+}
+
+export const AU_M = 149597870700;
+export const SUN_RADIUS_M = 6.957e8;
+/** 1 nMgy, W m-2 Hz-1. */
+const NMGY = 3.631e-32;
+
+/** Black-body radiance at an observed wavelength (um), nMgy per steradian. */
+export function radiance(temperatureK: number, um: number, z = 0): number {
+  const nu = 299792458 / (um * 1e-6) * (1 + z);
+  return 2 * 6.62607015e-34 * nu ** 3 / 299792458 ** 2 / Math.expm1(4.799243073e-11 * nu / temperatureK) / NMGY / (1 + z) ** 3;
+}
+
+/**
+ * Linear limb darkening of a grey atmosphere in radiative balance: the disc shows the layer at optical depth mu, where
+ * T^4 = 3/4 Teff^4 (mu + 2/3). At 0.55 um it gives the Sun 0.67 (seen: about 0.6), at 10 um 0.23.
+ */
+export const limbDarkening = (teffK: number, um: number, z = 0): number =>
+  1 - radiance(teffK * 0.5 ** 0.25, um, z) / radiance(teffK * 1.25 ** 0.25, um, z);
+
+/** Within this many radii of a sphere's centre a camera turns with its ground. */
+const GROUND = 1.05;
+
+/** A sphere's own frame, metres from its centre on the system's axes. It ends well before the next sphere's begins. */
+function sphereFrame(scene: BodyScene, s: Sphere): Frame {
+  const next = Math.min(...scene.spheres.filter(o => o !== s).map(o => Math.hypot(...o.position.map((x, i) => x - s.position[i]!))), 1e3 * s.radiusM);
+  return childFrame(scene.frame, { id: `${scene.frame.id}/${s.id}`, kind: 'body', unitPc: scene.frame.unitPc, offset: [...s.position], radius: 0.4 * next });
+}
+
+/** The frame inside it that turns with the sphere: the ground stands still there. Scene axes are
+ * left-handed, so a turn that runs anticlockwise seen from above the pole has a negative angle in them. */
+function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
+  const { pole, periodS } = s.spin ?? { pole: [0, 0, 1], periodS: Infinity }, t = -2 * Math.PI * (scene.timeS / periodS % 1);
+  const [x, y, z] = pole.map(v => v / Math.hypot(...pole)) as V3, c = Math.cos(t), n = Math.sin(t), k = 1 - c;
+  return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius),
+    rotation: [c + k * x * x, k * x * y + n * z, k * x * z - n * y, k * x * y - n * z, c + k * y * y, k * y * z + n * x, k * x * z + n * y, k * y * z - n * x, c + k * z * z] });
+}
+
+/** Every frame a camera may enter in this system now, and its solid spheres. */
+export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> {
+  const solid = scene.spheres.filter(s => s.albedo !== undefined).map(s => {
+    const frame = sphereFrame(scene, s);
+    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM };
+  });
+  return { known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground])], solid };
+}
+
+/**
+ * One plain world with a moon under two suns. The suns are invented; they stand where alpha Centauri is.
+ */
+export function twoSuns(): BodyScene {
+  const pc = 1.3459, dir = galacticDirection(315.734, -0.681), k = pc / (1e3 * MILKY_WAY_KPC_PER_UNIT);
+  const frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: 'two-suns', kind: 'system', unitPc: PC_PER_KM / 1e3,
+    offset: SUN_POSITION.map((x, i) => x + dir[i]! * k) as V3, radius: 40 * AU_M });
+  const world: V3 = [1.7 * AU_M, 0, 0], a: V3 = [0.09 * AU_M, 0.1 * AU_M, 0], b: V3 = [-0.18 * AU_M, -0.2 * AU_M, 0];
+  // On the line to the first sun: its shadow falls on the world.
+  const to = a.map((x, i) => x - world[i]!), d = Math.hypot(...to);
+  return { frame, detailed: 2, timeS: 0, spheres: [
+    { id: 'sun a', position: a, radiusM: 1.2 * SUN_RADIUS_M, temperatureK: 6500 },
+    { id: 'sun b', position: b, radiusM: 1.9 * SUN_RADIUS_M, temperatureK: 4300 },
+    { id: 'world', position: world, radiusM: 6.371e6, temperatureK: 290, albedo: 0.3, spin: { pole: [0, 0.4, 0.917], periodS: 86164 } },
+    { id: 'moon', position: world.map((x, i) => x + to[i]! / d * 4e8 + (i === 2 ? 1.5e6 : 0)) as V3, radiusM: 1.7374e6, temperatureK: 290, albedo: 0.12 },
+  ] };
+}

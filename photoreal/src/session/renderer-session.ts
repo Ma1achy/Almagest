@@ -5,6 +5,8 @@ import { DEFAULT_LOOK } from '../graph/looks';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { bindCamera, instrumentFor, placeTarget } from '../rosse-core/camera-state';
 import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
+import { flightFrames } from '../photometric/scene/frames';
+import { systemFrames, type BodyScene } from '../photometric/body/scene';
 import { galaxyScale, renderGrid } from '../photometric/scene/units';
 import { INITIAL_SCENARIO } from '../photometric/generated/config';
 // One renderer session: the GPU device and renderer, plus the scene, camera and instrument state
@@ -19,6 +21,7 @@ import {
   defaultCamera,
   enterFlyFromOrbit,
   enterOrbitFromFly,
+  ride,
   stepFlyCamera,
   type CameraControlMode,
   type CameraGeometryPolicy,
@@ -178,6 +181,16 @@ export class RendererSession {
     const backend = await renderer.init();
     return new RendererSession(renderer, backend, initial(renderer), scenarioId);
   }
+
+  /** Put a star system in the scene, or take it out. */
+  setBodies(scene: BodyScene | null): void {
+    this.renderer.bodies = scene;
+    this.system = scene ? systemFrames(scene) : undefined;
+    ride(this.camera, this.flightFrames());
+    this.markDirty();
+  }
+  private system?: ReturnType<typeof systemFrames>;
+  flightFrames() { return flightFrames(galaxyScale(this.params), this.system); }
 
   private useScenario(scenario: GalaxyScenarioSpec): void {
     this.activeScenario = scenario;
@@ -525,7 +538,8 @@ export class RendererSession {
     }
 
     if (this.camera.mode === 'fly') {
-      const moved = stepFlyCamera(this.camera, fly, dtSec, this.renderer.getStructureAnchors());
+      const moved = stepFlyCamera(this.camera, fly, dtSec, this.renderer.getStructureAnchors(),
+        this.flightFrames());
       if (moved) this.dirty = true;
     }
     return timelineMoved;

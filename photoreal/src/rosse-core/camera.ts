@@ -1,6 +1,7 @@
 // Interactive navigation adapter. The persistent pose uses physical units
 // (CameraStateV2). Legacy zoom is the derived pivot-plane scale for LOD.
 import { CAMERA } from '../photometric/generated/config';
+import { at, convert, convertVector, move, sameFrame, settle, type Frame, type FramePosition } from './frames';
 
 export type { CameraStateV2 } from './camera-state';
 export const CAMERA_RESPONSE_SEC = 0.085;
@@ -23,6 +24,11 @@ export interface CameraState {
   schema?: 2;
   sensorShortMm?: number;
   orbitDistance?: number; // scene units along the optical axis
+  /**
+   * What a telescope is locked on: a point in the scene (docs/endless-zoom.md). The numeric origin then sits on it, not at
+   * the camera, so a pixel keeps its place however narrow the view. `aimCamera` sets it and turns the camera to it.
+   */
+  aim?: [number, number, number];
   retinalFit?: [telescopeDistance: number, eyeDistance: number];
   digitalZoom?: number; // post-readout crop
   filmFocalMm?: number;
@@ -34,6 +40,8 @@ export interface CameraState {
   mode?: CameraControlMode;
   /** 6-DOF Fly Mode eye position in 3D galaxy disc scale lengths (h_R). */
   flyPos?: [number, number, number];
+  /** Where flyPos is in the nested frames (flyBy), finer than one scene coordinate can say. */
+  place?: CameraPlace;
   /** 6-DOF Fly Mode orientation quaternion [x, y, z, w] whose transpose rows form R_cam. */
   flyQuat?: [number, number, number, number];
   /** Pinhole vertical field-of-view in degrees for Fly Mode (default 55°). */
@@ -52,6 +60,23 @@ export interface CameraState {
   autoDistanceSpeed?: boolean;
   /** Active smooth C2 "Go To" autopilot trajectory (cancelled automatically on manual WASD / drag input). */
   goToFlight?: GoToFlightState | null;
+}
+
+/**
+ * The fly camera's frame and offset in it (docs/nested-frames.md). flyPos is
+ * its image in the scene's frame. Setting flyPos alone moves the camera
+ * there: a place whose `flyPos` no longer matches is out of date.
+ */
+export interface CameraPlace {
+  at: FramePosition;
+  flyPos: [number, number, number];
+}
+/** The scene's own frame and every frame a camera may enter. */
+export interface FlightFrames {
+  scene: Frame;
+  known: readonly Frame[];
+  /** Balls centred in frames of `known`, radius in the frame's units; `ground` turns with the ball. The flying speed follows the height above them. */
+  solid?: readonly { frame: Frame; ground: Frame; radius: number }[];
 }
 
 export interface StructureAnchor3D {
@@ -348,7 +373,7 @@ export function cameraAhead(prev: CameraState, cam: CameraState, k: number): Cam
 
 export function cameraViewKey(cam: CameraState) {
   return [cam.width,cam.height,...cameraRotationMatrix(cam),...cameraEye(cam),cameraFocalPx(cam),
-    cam.nearClip,cam.baseScale256].join('/');
+    cam.nearClip,cam.baseScale256,...(cam.place ? [cam.place.at.frame.id,...cam.place.at.offset] : [])].join('/');
 }
 
 // A resize samples the same field more finely. The sensor size is
@@ -386,6 +411,16 @@ export function cameraEye(cam: CameraState): [number,number,number] {
 // The shift cancels algebraically in both depth and the ray equation.
 export function cameraFrame(cam: CameraState) {
   const eye = cameraEye(cam), r = cameraRotationMatrix(cam);
+  if (cam.aim) {
+    const n2 = r[6]!**2+r[7]!**2+r[8]!**2, d = cam.aim.map((x,i)=>eye[i]!-x), shift = d.reduce((a,x,i)=>a+x*r[i+6]!,0)/n2;
+    if (shift > 0) {
+      // Locked: the origin is the target itself. eye - shift * axis would carry the rounding of the axis, 1e-16 rad,
+      // which is a whole picture at the narrowest views. Turned away from it, the origin is that foot of the axis.
+      const off = Math.hypot(...d.map((x,i)=>x-shift*r[i+6]!)), locked = off < 1e-15*(shift+Math.hypot(...eye));
+      const origin = cam.aim.map((x,i)=>locked ? x : x+(d[i]!-shift*r[i+6]!)) as typeof eye;
+      return {eye,origin,shift,axial:eye.reduce((a,x,i)=>a+x*r[i+6]!,0)/n2};
+    }
+  }
   const axial = eye.reduce((a,x,i)=>a+x*r[i+6]!,0) /
     (r[6]!**2+r[7]!**2+r[8]!**2);
   const t = Math.max(0,Math.min(1,(axial-6)/6));
@@ -398,6 +433,68 @@ export function cameraFrame(cam: CameraState) {
   const origin = anchor.map((x,i)=>x-projection*r[i+6]!) as typeof eye;
   return {eye,origin,shift,axial};
 }
+
+/** Lock a fly camera on a point: the axis goes through it, the view's up stays as near as it can to what it was. */
+export function aimCamera(cam: CameraState, at: [number, number, number]): void {
+  const eye = cameraEye(cam), r = cameraRotationMatrix(cam), d = Math.hypot(...at.map((x,i)=>x-eye[i]!));
+  if (!(d > 0)) return;
+  const b = at.map((x,i)=>(eye[i]!-x)/d), dot = r[3]!*b[0]!+r[4]!*b[1]!+r[5]!*b[2]!;
+  let u = [0,1,2].map(i=>r[3+i]!-dot*b[i]!), n = Math.hypot(...u);
+  if (n < 1e-6) { const q = r[0]!*b[0]!+r[1]!*b[1]!+r[2]!*b[2]!; u = [0,1,2].map(i=>r[i]!-q*b[i]!); n = Math.hypot(...u); }
+  u = u.map(x=>x/n);
+  const x = [u[1]!*b[2]!-u[2]!*b[1]!, u[2]!*b[0]!-u[0]!*b[2]!, u[0]!*b[1]!-u[1]!*b[0]!];
+  cam.flyQuat = mat3ToQuat([...x, ...u, ...b]);
+  cam.aim = [...at];
+}
+
+/** The fly camera's position in its own frame. */
+export function cameraPlace(cam: CameraState, frames: FlightFrames): FramePosition {
+  const eye = cameraEye(cam), p = cam.place;
+  return p && p.flyPos.every((x, i) => x === eye[i]) ? p.at : settle(at(frames.scene, eye), frames.known);
+}
+
+/**
+ * Move the fly camera by a vector in scene axes and units. The step is added
+ * in the camera's own frame, where it is not lost however small it is, and
+ * the camera changes frame when it leaves or enters one.
+ */
+export function flyBy(cam: CameraState, step: [number, number, number], frames?: FlightFrames): void {
+  if (!frames) {
+    const p = cameraEye(cam);
+    cam.flyPos = [p[0] + step[0], p[1] + step[1], p[2] + step[2]];
+    return;
+  }
+  const from = cameraPlace(cam, frames);
+  const to = settle(move(from, convertVector(step, frames.scene, from.frame)), frames.known);
+  const flyPos: [number, number, number] = [...convert(to, frames.scene).offset];
+  cam.flyPos = flyPos;
+  cam.place = { at: to, flyPos: [...flyPos] };
+}
+
+/**
+ * Frames that turn or move carry what is in them. Call when `frames` are those of a new moment: a camera on the
+ * ground of a turning planet keeps its place on it, and its view turns along.
+ */
+export function ride(cam: CameraState, frames: FlightFrames): void {
+  if (cam.mode !== 'fly' || !cam.place) return;
+  const p = cameraPlace(cam, frames), now = frames.known.find(f => sameFrame(f, p.frame));
+  if (!now || now === p.frame) return;
+  const r = cameraRotationMatrix(cam), turned = [0, 3, 6].flatMap(k =>
+    convertVector(convertVector([r[k]!, r[k + 1]!, r[k + 2]!], frames.scene, p.frame), now, frames.scene));
+  const to = { ...p, frame: now }, flyPos: [number, number, number] = [...convert(to, frames.scene).offset];
+  cam.flyQuat = mat3ToQuat(turned.map(x => x / Math.hypot(turned[0]!, turned[1]!, turned[2]!)));
+  cam.flyPos = flyPos;
+  cam.place = { at: to, flyPos: [...flyPos] };
+}
+
+/** Height above the nearest solid ball, scene units. */
+function clearance(cam: CameraState, frames?: FlightFrames): number {
+  if (!frames?.solid?.length) return Infinity;
+  const at = cameraPlace(cam, frames);
+  return Math.min(...frames.solid.map(s => Math.abs(Math.hypot(...convert(at, s.frame).offset) - s.radius) * s.frame.unitPc / frames.scene.unitPc));
+}
+/** Near a planet, heights flown a second. */
+const HEIGHTS_PER_SEC = 1.5;
 
 export function cameraRefOrigin(cam: CameraState) { return cameraFrame(cam).origin; }
 
@@ -719,6 +816,7 @@ export function stepFlyCamera(
   input: FlyInputState,
   dtSec: number,
   anchors?: readonly StructureAnchor3D[],
+  frames?: FlightFrames,
 ): boolean {
   if (cam.mode !== 'fly') return false;
   const dt = Math.min(Math.max(dtSec, 0), 0.1);
@@ -965,7 +1063,7 @@ export function stepFlyCamera(
       const distFactor = autoScale
         ? computeDistanceScaledSpeedMult(estimateNearestStructureDistanceHr(pos, anchors))
         : 1.0;
-      const effSpeed = (cam.flySpeed ?? 1.8) * distFactor;
+      const effSpeed = Math.min((cam.flySpeed ?? 1.8) * distFactor, autoScale ? HEIGHTS_PER_SEC * clearance(cam, frames) : Infinity);
       targetVx = vx * effSpeed;
       targetVy = vy * effSpeed;
       targetVz = vz * effSpeed;
@@ -987,7 +1085,7 @@ export function stepFlyCamera(
 
     cam.flyVel = [nvx, nvy, nvz];
     if (moved) {
-      cam.flyPos = [pos[0] + nvx * dt, pos[1] + nvy * dt, pos[2] + nvz * dt];
+      flyBy(cam, [nvx * dt, nvy * dt, nvz * dt], frames);
     }
   }
   return moved;

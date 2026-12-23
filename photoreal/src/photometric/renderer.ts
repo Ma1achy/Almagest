@@ -58,6 +58,10 @@ import dustVolumeSpatialWgsl from '../shaders/photometric/dust-volume-spatial.wg
 import dustClosureWgsl from '../shaders/photometric/dust-closure.wgsl?raw';
 import dustClosureMarchWgsl from '../shaders/photometric/dust-closure-march.wgsl?raw';
 import dustClosureReadWgsl from '../shaders/photometric/dust-closure-read.wgsl?raw';
+import layerFrontWgsl from '../shaders/photometric/body/front.wgsl?raw';
+import { BodyPass } from './body/pass';
+import { systemFrames, type BodyScene } from './body/scene';
+import { flightFrames } from './scene/frames';
 import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
 import { DustVolume } from './dust-volume';
 import splatLodWgsl from '../shaders/photometric/splat-lod.wgsl?raw';
@@ -130,6 +134,8 @@ import {
   displaySupplements,
   SURVEY_PRESETS,
   resolveBandWavelengthsUm,
+  bandRedshift,
+  channelBands,
 } from './spectra';
 import {
   CameraStarfieldRefiner, HELD_CELLS, starInputs,
@@ -589,7 +595,7 @@ export class RenderResources {
   private skyLinearBg: GPUBindGroup | null = null;
 
   // Reusable zero-allocation CPU uniform scratch buffers
-  private readonly obsBytes = new ArrayBuffer(304);
+  private readonly obsBytes = new ArrayBuffer(320);
   private readonly obsF32 = new Float32Array(this.obsBytes);
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private opticalView = '';
@@ -613,6 +619,7 @@ export class RenderResources {
   private readonly stellarField = new StellarField();
   private readonly volCompiler = new VolumetricLightingCompiler();
   private readonly dustVolume = new DustVolume();
+  private body!: BodyPass;
   /**
    * Resolves when the next snapshot frame can be the converged image: the
    * brick tree's scene is built. A snapshot frame then marches every
@@ -856,7 +863,10 @@ export class RenderResources {
       spatial: dustVolumeSpatialWgsl,
       closureMarch: resolveShaderImports(dustClosureMarchWgsl),
       closureRead: resolveShaderImports(dustClosureReadWgsl),
+      front: layerFrontWgsl,
     }));
+    this.body = this.lease!.scope('Bodies', () => new BodyPass(device));
+    this.body.scene = this.owner.bodies;
     const bakePipe = this.lease!.scope('Pipeline bakePipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
@@ -1237,6 +1247,7 @@ export class RenderResources {
       }
 
       if (this.dustVolume.ensureHalf(halfW, halfH)) changed = true;
+      if (this.body.size(width, height)) changed = true;
       if (changed) {
         this.invalidateBindGroups();
       }
@@ -1349,6 +1360,8 @@ export class RenderResources {
       { binding: 6, resource: { buffer: this.fgTransBuf! } },
       { binding: 8, resource: { buffer: this.tileCountsBuf! } },
       ...this.dustVolume.rasterEntries(),
+      { binding: 22, resource: this.body.through.createView() },
+      { binding: 23, resource: this.body.dist.createView() },
     ];
     this.rasterBg = bindBands(this.rasterTilesPipe!, rasterEntries);
     this.spillBg = dev.createBindGroup({
@@ -1386,6 +1399,9 @@ export class RenderResources {
       { binding: 12, resource: { buffer: this.telescope!.result } },
       { binding: 14, resource: { buffer: this.autoExpStateBuf! } },
       { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
+      { binding: 27, resource: this.body.light.createView() },
+      { binding: 28, resource: this.body.through.createView() },
+      { binding: 29, resource: this.body.front.createView() },
     ];
 
     const outputEntries = this.outputEntries();
@@ -1692,6 +1708,12 @@ export class RenderResources {
     f32[75] = Number(allowTiles && virtual && obs.presentMode === 1 && !dbgMode &&
       this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0);
     f32[67] = Math.min(2, Math.hypot(.5, guiding));
+    this.body.write(effCamera, flightFrames(scale, this.body.scene ? systemFrames(this.body.scene) : undefined), nearClip, grid.solidAngleArcsec2,
+      { channels: channelBands(obs), z: bandRedshift(obs) });
+    f32.set(this.body.cfg, 76);
+    // The march counts depth from the camera's numeric origin.
+    this.body.at[2]! -= shift;
+    this.dustVolume.setHidden(this.body.hidden);
     this.owner.sanitise(f32.subarray(0, 60));
     this.owner.sanitise(f32.subarray(64));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
@@ -1883,6 +1905,9 @@ export class RenderResources {
     ae.set(displayLevels(obs),36);
     ae.set(lookLevel(obs),40);
     ae.set(meterWeights(obs),44);
+    // A sun's face is 2^41 times the usual meter's scale. The ideal camera then has no shortest exposure either.
+    ae[47] = Number(!!this.body.scene && !obs.exposeForGalaxy);
+    if (ae[47] && ae[0] === 2 && !lens) ae[11] = 1e-12;
     dev.queue.writeBuffer(this.autoExpUniformBuf, 0, ae);
   }
 
@@ -2173,6 +2198,12 @@ export class RenderResources {
     );
   }
 
+  showBodies(scene: BodyScene | null): void {
+    this.body.scene = scene;
+    this.opticalFrame = null;
+    this.filmSceneKey = undefined;
+  }
+
   getDebugOctreeBoxes(): readonly OctreeCellDebugBox[] {
     return this.starfield.getDebugOctreeBoxes();
   }
@@ -2270,6 +2301,7 @@ export class RenderResources {
     b.cullCountPipe = this.cullCountPipe!;
     b.cullBg = this.cullBg!;
     b.dustVolume = this.dustVolume;
+    b.body = this.body;
     b.prefixTilesPipe = this.prefixTilesPipe!;
     b.prefixBg = this.prefixBg!;
     b.scatterTilesPipe = this.scatterTilesPipe!;
@@ -2308,6 +2340,7 @@ export class RenderResources {
             projPrimsBuf: this.projPrimsBuf,
             tileBoundsBuf: this.tileBoundsBuf,
             autoExpStateBuf: this.autoExpStateBuf,
+            layerViews: [this.body.through.createView(), this.body.dist.createView()],
           }
         : undefined;
   }

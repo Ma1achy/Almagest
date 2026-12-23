@@ -312,7 +312,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       emitted *= 1. + sp.scale.x * clamp(3. * contrast, vec3f(-.9), vec3f(.9));
     }
     let depth = shift-mu_v.z;
-    if (depth <= select(obs.reserved0.z, 1e-7, measured_star)) {
+    if (depth <= select(select(obs.reserved0.z, 1e-7, measured_star), obs.layer_cfg.z, has_layer(obs))) {
       tile_bounds[idx] = vec4u(0);
       return;
     }

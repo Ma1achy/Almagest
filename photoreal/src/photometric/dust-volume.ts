@@ -6,7 +6,7 @@
  * version (stellar-source.wgsl). One march integrates both and records
  * transmittance for point stars.
  */
-import { cameraEye, type CameraState } from '../rosse-core/camera';
+import { cameraFrame, type CameraState } from '../rosse-core/camera';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
@@ -144,6 +144,8 @@ export interface DustVolumeShaders {
   /** Closure pages (volume/closure.ts): what they append to the march, and their reader. */
   closureMarch: string;
   closureRead: string;
+  /** The rays that stop at a star system (body/front.wgsl), appended to the march. */
+  front: string;
 }
 
 export class DustVolume {
@@ -243,9 +245,15 @@ export class DustVolume {
   private froxelLayout: GPUBindGroupLayout | null = null;
   private froxelPipe: GPUComputePipeline | null = null;
   private froxelBg: GPUBindGroup | null = null;
+  private frontPipe: GPUComputePipeline | null = null;
+  private front: { out: GPUTexture; bg: GPUBindGroup; band: GPUBuffer; bandBg: GPUBindGroup } | null = null;
+  private frontCode = '';
+  private hiddenKey = '0,0,0,0,0,0,0,0';
   /** The froxel must be filled before the next march dispatch (the camera, bands or tree may have changed). */
   private froxelDirty = true;
   private eye: [number, number, number] = [0, 0, 0];
+  /** The camera origin the march's points are relative to (cameraFrame). */
+  private origin: [number, number, number] = [0, 0, 0];
   private velocity: [number, number, number] = [0, 0, 0];
   private eyeAt = -1;
   private obsNow: Float32Array | null = null;
@@ -451,6 +459,7 @@ export class DustVolume {
         { binding: 6, resource: { buffer: this.basis } }] }),
     };
     this.marchCode = shaders.march;
+    this.frontCode = shaders.front;
     this.closureCode = { march: `${shaders.march}\n${shaders.closureMarch}`, read: shaders.closureRead };
     const tex = (binding: number, sampleType: GPUTextureSampleType, viewDimension: GPUTextureViewDimension): GPUBindGroupLayoutEntry =>
       ({ binding, visibility: C, texture: { sampleType, viewDimension } });
@@ -478,7 +487,7 @@ export class DustVolume {
     this.ksBandLayout = device.createBindGroupLayout({ label: 'dust march ks band', entries: [buf(0, 'uniform'), buf(1, 'storage')] });
     this.spatialPipe = pipe(shaders.spatial);
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
-      const b = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const b = device.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // cfg: the field filter as a fraction of the step (an eighth on the
       // resolved first frame, a thirty-third on averaged frames); step scale 1;
       // the light froxel's cell width in half-resolution texels.
@@ -632,6 +641,7 @@ export class DustVolume {
     this.spectraBg = null;
     this.marchBgs = [];
     this.tentBg = null;
+    this.front = null;
     this.accFrames = 0;
     this.deferred = [];
     this.keepAfter = null;
@@ -657,6 +667,7 @@ export class DustVolume {
       this.vt = new VtHost(dev, this.tile!, turbulence, repeat);
       if (this.gamerBounds) this.vt.setGamerBounds(this.gamerBounds);
       this.vt.onReady = () => globalThis.dispatchEvent?.(new Event('rosse:vt-ready'));
+      this.vt.setOrigin(this.origin);
       if (this.pendingScene) this.vt.setScene(this.pendingScene);
       const module = dev.createShaderModule({ code: this.marchCode, label: 'dust march' });
       this.marchPipe = dev.createComputePipeline({
@@ -720,6 +731,37 @@ export class DustVolume {
     const pageBg = (out: GPUTexture[]) => this.marchBindGroup(this.marchLayout!, this.accBufs[0]!, out.map(t => t.createView()), this.half, this.dustEmit!, this.starPeak!, this.froxelTex!);
     this.closureNearBg = this.pages ? pageBg(this.mean) : null;
     this.closureFillBg = this.pages ? pageBg(this.pages.shown) : null;
+  }
+
+  /** Cones (axis, cosine) an opaque body near by fills: no ray inside is marched. */
+  setHidden(cones: Float32Array): void {
+    const key = cones.join();
+    if (key === this.hiddenKey) return;
+    this.hiddenKey = key;
+    for (const b of this.accBufs) this.device!.queue.writeBuffer(b, 48, cones.buffer as ArrayBuffer);
+  }
+
+  /** The galaxy between the eye and a star system at pixel (x, y) and march depth z, into the one texel of `out`. After encode(). */
+  encodeFront(enc: GPUCommandEncoder, at: Float32Array, out: GPUTexture, timestampWrites?: GPUComputePassTimestampWrites): void {
+    const dev = this.device!, group = this.vt?.bindGroup();
+    if (!group) return;
+    this.frontPipe ??= dev.createComputePipeline({ label: 'layer front',
+      layout: dev.createPipelineLayout({ bindGroupLayouts: [this.marchLayout!, this.vt!.layout, this.bandLayout!] }),
+      compute: { module: dev.createShaderModule({ code: `${this.marchCode}\n${this.frontCode}`, label: 'layer front' }), entryPoint: 'layer_front' } });
+    if (this.front?.out !== out) {
+      const spare = () => dev.createTexture({ size: [1, 1], format: 'rgba32float', usage: GPUTextureUsage.STORAGE_BINDING }).createView();
+      const band = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      this.front = { out, band, bg: this.marchBindGroup(this.marchLayout!, this.accBufs[0]!, [spare(), spare(), out.createView()], this.mean, this.dustEmit!, this.starPeak!, this.froxelTex!),
+        bandBg: dev.createBindGroup({ layout: this.bandLayout!, entries: [{ binding: 0, resource: { buffer: band } }] }) };
+    }
+    dev.queue.writeBuffer(this.front.band, 0, at.buffer as ArrayBuffer, 0, 12);
+    const p = enc.beginComputePass({ label: 'layer front', timestampWrites });
+    p.setPipeline(this.frontPipe);
+    p.setBindGroup(0, this.front.bg);
+    p.setBindGroup(1, group);
+    p.setBindGroup(2, this.front.bandBg);
+    p.dispatchWorkgroups(1);
+    p.end();
   }
 
   private marchBindGroup(layout: GPUBindGroupLayout, acc: GPUBuffer, out: GPUTextureView[], prev: GPUTexture[],
@@ -850,7 +892,9 @@ export class DustVolume {
    * box (within a factor of two), so zooming never re-voxelises them.
    */
   writeUniforms(queue: GPUQueue, camera: CameraState, vol: Float32Array, enabled: boolean, ctx?: GalaxyStructureContext): void {
-    const eye = cameraEye(camera);
+    const {eye,origin} = cameraFrame(camera);
+    this.origin = origin;
+    this.vt?.setOrigin(origin);
     // Residency prefetches along the camera's velocity (BRICKS 6.2).
     const now = performance.now() / 1000;
     if (this.eyeAt >= 0 && now > this.eyeAt) {
@@ -892,7 +936,11 @@ export class DustVolume {
         for(let l=0;l<DV_LEVELS;l++)u[4*l+3]=16/DV_N/2**(DV_LEVELS-1-l);
         u.set(this.stellarModels[i]??=stellarPattern(g.ctx,u[27]),28);
       }
-      queue.writeBuffer(this.clipBuf!,i*u.byteLength,u);
+      // Relative to the camera origin, for the march only: not in clipF32,
+      // which keys the deposit.
+      const clip=u.slice();
+      clip.set((c?.centre??[0,0,0]).map((x,j)=>x-origin[j]!),16);
+      queue.writeBuffer(this.clipBuf!,i*u.byteLength,clip);
     }
   }
 
@@ -901,7 +949,7 @@ export class DustVolume {
   }
 
   private marchKey(depKey: string): string {
-    return `${depKey}|${this.marchKeyIn}|${this.tileReady}|${this.halfW}x${this.halfH}|${this.vt?.version ?? ''}`;
+    return `${depKey}|${this.marchKeyIn}|${this.hiddenKey}|${this.tileReady}|${this.halfW}x${this.halfH}|${this.vt?.version ?? ''}`;
   }
 
   /** A layer's light: its spectra and light-group sources, then the tree's fills. Returns whether it deposited. */

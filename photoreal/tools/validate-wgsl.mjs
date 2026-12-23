@@ -65,7 +65,7 @@ const EXPECTED_STRUCT_SIZES = {
   PreppedSpike: 32,
   SplatResidual: 64,
   ProjectedSplat2D: 64,
-  ObsUniform: 304,
+  ObsUniform: 320,
   VolumetricUniform: 1024,
   RosseSample: 32,
   VtNode: 64,

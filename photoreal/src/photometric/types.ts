@@ -321,6 +321,8 @@ export interface ObsState {
   dustStepsPerSlab?: number;
   /** Presentation Lupton brightness gain multiplier (default 1.0). */
   displayGainMult?: number;
+  /** Meter a view with a star system in it for the galaxy, and let its suns and sunlit ground burn out. */
+  exposeForGalaxy?: boolean;
   /** Optional rest-frame narrowband H-alpha line weight blended into R. */
   halphaNarrowbandWeight?: number;
   /** GPU false-colour shader inspection mode (0 = normal photometric). */

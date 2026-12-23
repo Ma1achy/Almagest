@@ -23,7 +23,7 @@ fn guide12(@builtin(global_invocation_id) g:vec3u){
  guiding=true;
  let xy=vec2f(g.xy)*2.+1.;
  let dir=axis11(xy);
- let eye=camera_eye_world_3d(obs);
+ let eye=obs.screen_cfg.z*obs.cam_r2.xyz; // world points are offsets from the camera origin
  let len=length(dir);
  let shift=obs.screen_cfg.z;
  dv_fr=dv_froxel_range();

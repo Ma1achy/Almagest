@@ -488,6 +488,19 @@ export function displayStretch(obs: ObsState) {
   };
 }
 
+/** What each channel of the picture adds up, as compileBandLut does: observed wavelength (um) and weight of every continuum band. */
+export function channelBands(obs: ObsState): [um: number, weight: number][][] {
+  const display = obs.presentMode === 1, plain = resolveBandWavelengthsUm({ ...obs, presentMode: 2 });
+  const preset = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' ? SURVEY_PRESETS[obs.surveyPreset] : null;
+  const stock = display && obs.filmDevice && obs.filmDevice !== 'telescope' ? filmDevice(obs.filmDevice).stock : undefined;
+  const z = bandRedshift(obs);
+  return plain.map((um, c) => {
+    if (stock) return [[layerBasis(stock, c, SED_TABLE.scrubber.wavelength_um, z).restUm * (1 + z), 1]];
+    const mix = display ? preset?.channelMix?.[c]?.filter(t => !t.nebularDeltaOnly) : undefined;
+    return mix?.length ? mix.map(t => [bands.get(t.bandId)?.effectiveWavelengthUm ?? um, t.weight]) : [[um, 1]];
+  });
+}
+
 /** Build the 331 x vec4<f32> GPU BandLutBuffer matching Python SpectralLibrary.compile_band_lut. */
 export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut {
   const fluxScale = observedFluxScale(obs.distanceMpc, obs.redshiftZ);

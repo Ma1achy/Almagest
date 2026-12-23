@@ -52,11 +52,16 @@ fn field_mean() -> f32 {
     let overlap = min(cum+count,.98*total) - max(cum,.02*total);
     if (overlap > 0.) {
       let offset = f32(sh_counts[128u+i]) / (255.*count);
-      flux += overlap * level_start(i) * (1.+LEVEL_SPAN*offset);
+      flux += overlap * level_start(i) * (1.+level_span()*offset);
     }
     cum += count;
   }
   return flux / max(.96*total,1e-6);
+}
+
+// Stops at bin `i` of the first histogram.
+fn meter_ev(i: f32) -> f32 {
+  return select(mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_MAX_LOG2,i/63.0),mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_SUN_LOG2,i/63.0),wide_meter());
 }
 
 fn level_percentile(q: f32, total: f32) -> f32 {
@@ -65,11 +70,11 @@ fn level_percentile(q: f32, total: f32) -> f32 {
   for (var i=1u; i<64u; i++) {
     let c = f32(sh_counts[64u+i]);
     if (c>0. && cum+c>=q*total) {
-      return AUTO_EXPOSURE_MIN_LOG2+(f32(i)-1.+(q*total-cum)/c)*LEVEL_BIN_WIDTH;
+      return AUTO_EXPOSURE_MIN_LOG2+(f32(i)-1.+(q*total-cum)/c)*level_width();
     }
     cum += c;
   }
-  return AUTO_EXPOSURE_MIN_LOG2+63.*LEVEL_BIN_WIDTH;
+  return AUTO_EXPOSURE_MIN_LOG2+63.*level_width();
 }
 
 // Meter each optical image independently. The spatial block average and
@@ -118,7 +123,7 @@ fn lit_log_mean(total: f32, black: f32, span: f32) -> f32 {
   for (var i=0u; i<64u; i++) {
     let c = f32(sh_counts[64u+i]);
     let overlap = max(0.,min(cum+c,.98*total)-max(cum,.02*total));
-    let x = max((exp2(AUTO_EXPOSURE_MIN_LOG2+max(f32(i)-.5,0.)*LEVEL_BIN_WIDTH)-black)/span,1e-6);
+    let x = max((exp2(AUTO_EXPOSURE_MIN_LOG2+max(f32(i)-.5,0.)*level_width())-black)/span,1e-6);
     let lit = overlap*x*x/(x*x+1e-4);
     logs += lit*log(x);
     kept += lit;
@@ -185,7 +190,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
       for (var i=1u; i<64u; i++) {
         cumulative += sh_counts[i];
         if (f32(cumulative)>=.998*f32(active_w)) {
-          peak = exp2(mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_MAX_LOG2,f32(i)/63.));
+          peak = exp2(meter_ev(f32(i)));
           break;
         }
       }
@@ -237,13 +242,13 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     var highlight = AUTO_EXPOSURE_MIN_LOG2;
     for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) {
       let c = f32(sh_counts[i]);
-      let ev = mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_MAX_LOG2,(f32(i)-.5)/63.0);
+      let ev = meter_ev(f32(i)-.5);
       let overlap = max(0.,min(cum+c,hi)-max(cum,lo));
       logs += ev*overlap;
       kept += overlap;
       // 99.5th percentile, interpolated inside its bin.
       if (c>0. && cum<.995*total && cum+c>=.995*total) {
-        highlight = ev - .5*22./63. + (.995*total-cum)/c*22./63.;
+        highlight = select(ev - .5*22./63. + (.995*total-cum)/c*22./63., ev - .5 + (.995*total-cum)/c, wide_meter());
       }
       cum += c;
     }
@@ -313,7 +318,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     let w_f = f32(active_w);
     let lo_t = w_f * clamp(u_ae.cfg0.z, 0.05, 0.90);
     let hi_t = w_f * clamp(u_ae.cfg0.w, clamp(u_ae.cfg0.z, 0.05, 0.90) + 0.05, 0.999);
-    let span_log2 = AUTO_EXPOSURE_MAX_LOG2 - AUTO_EXPOSURE_MIN_LOG2;
+    let span_log2 = meter_ev(63.) - AUTO_EXPOSURE_MIN_LOG2;
 
     var cum = 0.0;
     var sum_log2 = 0.0;
