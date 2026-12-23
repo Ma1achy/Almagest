@@ -68,7 +68,8 @@ try {
   // Views that ask for further modules: a developed look, film, more bands, a merger, the raw camera.
   const states = [{}, { obs: { presentMode: 1, look: 'signature' } }, { obs: { look: undefined, filmDevice: 'film_camera' } }, { obs: { filmDevice: 'telescope' }, survey: 'hst_true_halpha' }, { preset: 'antennae_merger' }];
   // Inside the disc, close to young clusters: the front maps and everything else that waits for a built scene.
-  states.splice(1, 0, { built: 'hb_store', camera: {mode: 'fly', flyPos: [0.4177, 0.4589, 0.0017], flyQuat: [-0.2448, -0.5183, 0.741, -0.3499], flyBankRad: 0, fovYDeg: 50, flyVel: [0, 0, 0], nearClip: 1e-05} });
+  // 140 pc from a bright region that has crafted pieces; births that move leave it standing far off, and then no large map is built.
+  states.splice(1, 0, { built: 'hb_store', camera: {mode: 'fly', flyPos: [0.2108, -1.31954, 0.00438], flyQuat: [-0.2551, -0.5133, 0.7338, -0.3647], flyBankRad: 0, fovYDeg: 50, flyVel: [0, 0, 0], nearClip: 1e-05} });
   // The same place with the crafted pieces, which are off by default.
   states.splice(2, 0, { built: 'cb_store', params: { craftedGas: true } });
   states[3].params = { craftedGas: false };
@@ -77,7 +78,7 @@ try {
   await page.waitForFunction(() => { const all = [...globalThis.__wgsl.keys()].join('\n'); return /fn ks_/.test(all) && /fn hb_march/.test(all); }, null, { timeout: 240000, polling: 500 }).catch(() => console.error('The dust march or the nebula build never asked for its shader.'));
   for (const s of states) {
     await page.evaluate(x => { const g = window.__galaxySession; if (x.preset || x.params) g.setScene({ preset: x.preset, params: x.params }); if (x.survey) g.setInstrument({ surveyPreset: x.survey }); if (x.obs) g.setInstrument({ obs: x.obs }); if (x.camera) g.setCamera(x.camera); }, s).catch(e => console.log('state', JSON.stringify(s), String(e).split('\n')[0]));
-    if (s.built) await page.waitForFunction(pass => globalThis.__vtReady === true && ![...globalThis.__gpuIdle].includes(pass), s.built, { timeout: 240000, polling: 500 }).catch(() => { failed++; console.error(`${s.built} never ran: nebula maps not built.`); });
+    if (s.built) await page.waitForFunction(pass => globalThis.__vtReady === true && ![...globalThis.__gpuIdle].includes(pass), s.built, { timeout: 240000, polling: 500 }).catch(() => { failed++; console.error(`${s.built} never ran: nebula maps not built (or the camera of this check no longer stands near a region that needs it).`); });
     for (let quiet = 0; quiet < 6;) { await page.waitForTimeout(500); const n = await page.evaluate(() => globalThis.__wgsl.size); quiet = n === last ? quiet + 1 : 0; last = n; }
   }
   const mods = await page.evaluate(() => Promise.all(globalThis.__wgsl.values()));
