@@ -38,7 +38,7 @@ fn star_map(@builtin(global_invocation_id) gid: vec3u) {
   let r = ss_half();
   let texel = 2.0 * r / f32(SS_MAP);
   let p = vec2f(-r) + (vec2f(gid.xy) + 0.5) * texel;
-  textureStore(out_map, vec2i(gid.xy), i32(gid.z), vec4f(stellar_disc_surface(p, texel), 0.0, 0.0));
+  textureStore(out_map, vec2i(gid.xy), i32(gid.z), stellar_disc_surface(p, texel));
 }
 
 // One mip from the level above (t_map is that level's view).
@@ -53,12 +53,12 @@ fn star_mip(@builtin(global_invocation_id) gid: vec3u) {
 }
 
 // The map's modulation at p, filtered to the footprint fp.
-fn ss_surf(p: vec2f, fp: f32) -> vec2f {
+fn ss_surf(p: vec2f, fp: f32) -> vec4f {
   let r = ss_half();
   let uv = (p / r + 1.0) * 0.5;
-  if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec2f(0.0); }
+  if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec4f(0.0); }
   let lod = log2(max(fp * f32(SS_MAP) / (2.0 * r), 1.0));
-  return textureSampleLevel(t_map, s_map, uv, i32(stellar_sys),lod).xy;
+  return textureSampleLevel(t_map, s_map, uv, i32(stellar_sys),lod);
 }
 
 // The integrals use the local galaxy model and the face-on map. The host
@@ -116,9 +116,11 @@ fn star_basis(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_ind
       let p = vec3f(xy, -r + (f32(k) + 0.5) * cz);
       let disc = disc_density(p, cz, surf);
       let part = disc_split(disc.w);
+      let split = clips[stellar_sys].halo_fit.w > 0.0;
       let density = array<f32, 8>(
         bulge_density(p, cxy, cz), halo_density(p, cxy), bar_density(p, cz), disc.y * part.x,
-        disc.x, disc.z * part.x, disc.y * part.y, disc.z * part.y);
+        disc.x, select(disc.z * part.x, disc.z, split), disc.y * part.y,
+        select(disc.z * part.y, drift_density(p, cz, surf), split));
       let q = vec4f(p, dot(p, p));
       for (var pop = 0u; pop < 8u; pop++) {
         vol[pop] += density[pop];

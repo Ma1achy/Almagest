@@ -493,7 +493,8 @@ export function galaxy(ask: Ask): Galaxy {
   const hi = stars * ten(atomic(logM) + 0.45 * Math.max(-2.2, Math.min(0.8, offset)) + 0.35 * spinN + 0.35 * normal(n, 9)) * (1 + Math.min(z, 4)) ** 1.1;
   const gas = hi + h2, share = h2 / Math.max(1, stars + h2);
   const dg = Math.min(0.02, ten(-2.21 + oh - SOLAR_OH + 0.6 * Math.min(0, oh - 8.6)));
-  const dust = LAW.dustScale * dg * (h2 + 0.2 * hi) * (offset < -1 ? 0.5 : 1);
+  // atomic gas of small galaxies lies far out and is poor; in big ones it shares the disc's metals (Casey et al. 2026 stacks)
+  const dust = LAW.dustScale * dg * (h2 + (0.13 + 0.5 * smooth(9.6, 11.2, logM)) * hi) * (offset < -1 ? 0.5 : 1);
 
   const quietness = smooth(-0.7, -1.4, offset);
   // light, ages and size from the whole past

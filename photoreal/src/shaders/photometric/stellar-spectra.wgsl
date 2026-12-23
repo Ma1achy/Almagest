@@ -16,7 +16,7 @@
 // The catalogue retains the mass/age quadrature, heating samples and
 // resolved member anchors. Only its integrated spectra enter host fields.
 // IDs above the host ranges belong to satellites and tidal structures.
-fn population(sp: RadiativeSplat3D) -> u32 {
+fn population(sp: RadiativeSplat3D, by_age: bool) -> u32 {
   // A transformed system has no single axis or origin. Deposit its
   // transported sites on the same 3D grid in their world coordinates.
   if (clips[0].spheroid.w > 0.) { return 8u; }
@@ -34,7 +34,12 @@ fn population(sp: RadiativeSplat3D) -> u32 {
   if (c == COMPONENT_BULGE) { return 0u; }
   if (c == COMPONENT_HALO) { return 1u; }
   if (c == COMPONENT_BAR) { return 2u; }
-  if (c == COMPONENT_DISC) { return select(3u, 4u, (sp.seed_id & 0xffffffu) % 5u == 0u); }
+  if (c == COMPONENT_DISC) {
+    let lane = (sp.seed_id & 0xffffffu) % 5u;
+    // Star ages given: the unresolved field is the drifting light, slot 7.
+    if (by_age && lane == 3u) { return 7u; }
+    return select(3u, 4u, lane == 0u);
+  }
   return 8u;
 }
 
@@ -65,8 +70,9 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
       if (splat_scores(sp).w < 2.0) { total[select(9u, 8u, sp.dust_or_neb < 1.0)] += light; }
       continue;
     }
-    let pop = population(sp);
-    if (pop == 3u || pop == 5u) {
+    let by_age = clips[sys].halo_fit.w > 0.0;
+    let pop = population(sp, by_age);
+    if (pop == 3u || (pop == 5u && !by_age)) {
       // Complementary weights keep a moving association continuous and
       // preserve its entire SED. Inner slots 6/7 pair with outer 3/5.
       let inner = 1. - smoothstep(.33,.73,length(local_position(sys,sp.pos.xyz).xy));

@@ -1,3 +1,4 @@
+import { mixedDisc, starAges, STILL_CLUMPED } from './physics/star-ages';
 import { ciottiSersicBn } from './subsystems/diffuse-stellar';
 import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from './subsystems/galaxy-field';
 
@@ -40,12 +41,23 @@ export function stellarPattern(ctx?: GalaxyStructureContext) {
   const haloN = 1.6 + .8*icl;
   table.set([1.75 + .9*icl, Math.max(p.bulgeFlat*.95, .52), haloN, .25,
     ...spheroidFit(haloN), 0], table.length - 8);
+  const ages = starAges(p);
+  if (ages) { table[table.length - 5] = Math.min(1, Math.max(0, p.clumpVdi ?? 0)); table[table.length - 1] = 1; }
   // Interpolate the unwrapped phases before taking the angular distance.
   for (let i = 0; i < 256; i++) {
     const r = i / 64;
     const j = 20 + 12 * i;
     for (let a = 0; a < n; a++) table[j + a] = spiralArmAngleAtR(ctx, a, r);
-    table[j + 8] = evalSpiralKinematics(ctx, Math.max(.01, r)).dustPhaseRad;
+    const flow = evalSpiralKinematics(ctx, Math.max(.01, r));
+    table[j + 8] = flow.dustPhaseRad;
+    if (ages) {
+      // Young and drifting light per area, and how far the drifting stars have run past the shock:
+      // 35 Myr of the difference between disc and pattern, at most most of the way to the next arm.
+      const [first, second, third] = ages.layers, half = .8 * Math.PI / Math.max(1, n);
+      table[j + 9] = mixedDisc([{ weight: first.share, scale: first.scale }, { weight: STILL_CLUMPED * second.share, scale: second.scale }], r);
+      table[j + 10] = mixedDisc([{ weight: (1 - STILL_CLUMPED) * second.share, scale: second.scale }, { weight: third.share, scale: third.scale }], r);
+      table[j + 11] = flow.dustPhaseRad + Math.max(-half, Math.min(half, 1.75 * flow.driftPerUnitTime));
+    }
   }
   return table;
 }

@@ -1,6 +1,7 @@
 import { VolumeKind } from '../types';
 import { MASS_NORMALIZATION, stellarML, discAge } from '../physics/galaxy-model';
 import { stellarLight } from '../scene/populations';
+import { STILL_CLUMPED } from '../physics/star-ages';
 import { SCENE_RD } from '../physics/units';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_STELLAR, STREAM_PHOTO_VARIATION } from '../../rosse-core/streams';
@@ -184,6 +185,8 @@ function sampleSpheroid(opts: {
   baseAngleRad: number;
   twistDeg: number;
   bpPeanut?: number;
+  logAge?: number;
+  logZ?: number;
   component: number;
 }): void {
   const {
@@ -304,7 +307,7 @@ function sampleSpheroid(opts: {
       // sums these spectra before any spatial filtering.
       writer.population({
         x: wx, y: wy, z: wz, lum1e6Lsun: lumEach,
-        u0: 10, u1: 0, tauV0: 0, microDetail: 0, dustOrNeb: 0,
+        u0: opts.logAge ?? 10, u1: opts.logZ ?? 0, tauV0: 0, microDetail: 0, dustOrNeb: 0,
         clsId: 0, component, archetype: VolumeKind.STELLAR, seedId: id,
       }, Math.max(.003, sh.sigma / Math.cbrt(m)));
     }
@@ -372,7 +375,7 @@ export function emitDiffuseStellarSubsystem(
   nBudget: number,
   totalStellarLum1e6LsunR: number,
   exactBudgetMode = false,
-  light = { ...stellarLight(ctx.params, ctx), diffuse: 1, field: 0, resolved: 0, ob: 0, hii: 0, gc: 0, agn: 0 },
+  light = { ...stellarLight(ctx.params, ctx), diffuse: 1, field: 0, resolved: 0, ob: 0, hii: 0, gc: 0, agn: 0 } as ReturnType<typeof stellarLight>,
 ): ((index: number) => boolean) | undefined {
   let fieldSlot: ((index: number) => boolean) | undefined;
   if (nBudget <= 0 || totalStellarLum1e6LsunR <= 1e-10) return;
@@ -410,7 +413,7 @@ export function emitDiffuseStellarSubsystem(
     0,
   );
 
-  const isPureIrregular = (p.irregularMode ?? 0) > 0.35;
+  const ages = light.ages, isPureIrregular = (p.irregularMode ?? 0) > 0.35;
   const rawBulge = light.bulgeFraction;
   const rawHalo = ctx.wEllip + (1 - ctx.wEllip) * Math.min(Math.max(p.halo, 0), .35);
   const barSuppression = 1.0 - smoothstep01(0.78, 0.96, rawBulge);
@@ -535,6 +538,7 @@ export function emitDiffuseStellarSubsystem(
       baseAngleRad: ctx.barAngleRad,
       twistDeg: p.isophoteTwistDeg ?? 0,
       bpPeanut: (p.bpPseudobulge ?? 0) * (1.0 - 0.65 * ctx.wBar),
+      ...(ages ? { logAge: ages.spheroid.logAge, logZ: ages.spheroid.metals } : {}),
       component: SplatComponent.BULGE,
     });
   }
@@ -558,6 +562,7 @@ export function emitDiffuseStellarSubsystem(
       coreBreak: 0.25,
       baseAngleRad: ctx.barAngleRad + 0.18,
       twistDeg: (p.isophoteTwistDeg ?? 0) * 0.5,
+      ...(ages ? { logAge: Math.max(ages.spheroid.logAge, ages.layers[3].logAge), logZ: ages.spheroid.metals - .35 } : {}),
       component: SplatComponent.HALO,
     });
   }
@@ -649,7 +654,7 @@ export function emitDiffuseStellarSubsystem(
 
           const x = cB * lx - sB * ly;
           const y = sB * lx + cB * ly;
-          const barAge = uMode > .95 ? 9.1 + .4 * uJit
+          const barAge = ages ? Math.min(10.1, ages.layers[3].logAge + .08 - .12 * au) : uMode > .95 ? 9.1 + .4 * uJit
             : 9.9 - .21 * au + .28 * (uJit - .5);
 
           coords[o + 0] = x;
@@ -662,7 +667,7 @@ export function emitDiffuseStellarSubsystem(
 
       // Effective abundance of the mixed inner population, used in
       // both the mass debit and the emitted spectrum.
-      const barLogZ = -.1;
+      const barLogZ = ages ? ages.layers[3].metals : -.1;
       const totBarLum = totalStellarLum1e6LsunR * wBar;
       const denomBar = Math.max(wMaxSum, 1e-12);
       for (let i = 0; i < nBarActive; i++) {
@@ -753,7 +758,9 @@ export function emitDiffuseStellarSubsystem(
         const ltx = -aEll * Math.sin(th);
         const lty = bEll * Math.cos(th);
         const qT = quatFromTangentAndNormal(cB * ltx - sB * lty, sB * ltx + cB * lty, 0);
-        const [logAge, logZ] = evalTngStellarPopulation(
+        // A ring forms stars where the disc does: the light of its last Gyr, or old stars when there is little.
+        const late = ages ? ages.layers[ages.layers[2].share > .12 * ages.layers[3].share ? 2 : 3] : undefined;
+        const [logAge, logZ] = late ? [late.logAge, late.metals + late.slope * r] : evalTngStellarPopulation(
           ctx,
           r,
           Math.abs(gZ) * p.thick,
@@ -1101,7 +1108,17 @@ export function emitDiffuseStellarSubsystem(
         normW *= 1 + tide * (segment ? .98 : .68) * Math.cos(phi - .6);
       }
       let ml: number;
-      if (isField(i)) {
+      if (ages) {
+        // The history sets the spectra: the drifting lane alternates its two groups, the rest is the old disc.
+        const [, second, third, fourth] = ages.layers, lane = isField(i) ? sample & 1 ? second : third : fourth;
+        if (isField(i)) normW *= sample & 1 ? 2 * (1 - STILL_CLUMPED) * second.share : 2 * third.share;
+        // discs grow outwards, so the old light is a little younger outside
+        logAge = lane === fourth ? Math.min(10.13, lane.logAge + (isThick ? .1 : 0) - .07 * (r - .9)) : lane.logAge + .25 * (uPop - .5);
+        logZ = Math.max(-1.45, Math.min(.25, lane.metals + lane.slope * r - (isThick ? .3 : 0)));
+        ml = stellarML(logAge, logZ);
+        if (isField(i)) { fieldSum += normW; fieldMass += normW * ml; }
+        else { dWSum += normW; if (isThick) thickMass += normW * ml; else thinMass += normW * ml; }
+      } else if (isField(i)) {
         // Recently dispersed stars form over a longer radial scale
         // than the mass-bearing disc. Their birth abundance follows
         // the midplane. Suppress the youngest tail inside the bar.
@@ -1170,7 +1187,7 @@ export function emitDiffuseStellarSubsystem(
         y: dRec[o + 1] ?? 0,
         z: dRec[o + 2] ?? 0,
         lum1e6Lsun: lum,
-        u0: unresolved || (i % 5 === 0 && !isPureIrregular) ? dRec[o + 3]! : discAge(scaleML * dRec[o + 7]!, dRec[o + 4]!),
+        u0: ages || unresolved || (i % 5 === 0 && !isPureIrregular) ? dRec[o + 3]! : discAge(scaleML * dRec[o + 7]!, dRec[o + 4]!),
         u1: dRec[o + 4] ?? 0.0,
         tauV0: 0,
         microDetail: Math.abs(dRec[o + 5] ?? 1) - 1,

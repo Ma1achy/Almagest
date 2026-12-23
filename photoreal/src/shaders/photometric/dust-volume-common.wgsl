@@ -22,7 +22,7 @@ const DV_MIN_SCALE: f32 = 1e-6;
 
 struct ArmRow {
   phase: array<vec4f, 2>,
-  shock: vec4f,
+  shock: vec4f, // x = signed shock offset; with star ages: y, z = young and drifting light per area, w = drift angle
 }
 struct DustClip {
   lv: array<vec4<f32>, 6>, // xyz = minimum corner (galaxy frame), w = xy voxel size
@@ -33,8 +33,8 @@ struct DustClip {
   shape: vec4f,
   spheroid: vec4f, // b_n, inner slope, luminosity normalization, placed system flag
   arms: array<ArmRow, 256>,
-  halo: vec4f,
-  halo_fit: vec4f,
+  halo: vec4f,     // w = strength of giant clumps
+  halo_fit: vec4f, // w = 1 when the starlight comes split by age
 }
 
 // Every importer declares `clip: DustClip`.

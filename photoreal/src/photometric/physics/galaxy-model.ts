@@ -3,6 +3,7 @@ import sed from '../default_sed_v2.json';
 import type { ProceduralGalaxyParams } from '../types';
 import { GalaxyPotential, type GalaxyInput } from './potential';
 import { abundanceMatch, spiralHaloMass } from './halo';
+import { discShares, starAges } from './star-ages';
 import { SCENE_RD } from './units';
 
 // g2=0 retains the legacy comparison path.
@@ -60,6 +61,13 @@ const old = solarML(10), disc = stellarML(9.76, 0), young = solarML(8.1);
 export function stellarBudget(p: ProceduralGalaxyParams) {
   const bulgeFraction = Math.max(0, Math.min(1, p.bulge));
   const activity = Math.max(0, Math.min(1, p.knots * (p.gasFraction == null ? 1 : .6 + p.gasFraction)));
+  const ages = starAges(p);
+  if (ages) {
+    // A known history: light and mass by part, no reference mixture.
+    const stellarMass = Math.max(1, p.intrinsicLum1e6LsunR * 1e6 * ages.massPerLight), bulgeLight = ages.spheroid.share;
+    return { stellarMass, bulgeFraction, bulgeLight, recentLight: discShares(ages).young, activity,
+      discML: (1 - bulgeFraction) * ages.massPerLight / Math.max(1e-6, 1 - bulgeLight) };
+  }
   // Hold the recent-to-field light ratio fixed when ageing the underlying
   // disc. Convert the reference mass odds through the two SSP M/Ls.
   const reference = .025 * activity;

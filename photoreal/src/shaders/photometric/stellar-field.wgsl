@@ -1,15 +1,19 @@
 // GAMER eq. 11. Divide by the angular mean for equally spaced arms.
 // The gas kinematics provide the signed shock offset and corotation.
 fn arms(xy: vec2f, dust: bool) -> vec2f {
+  let width = max(clips[stellar_sys].disc.z, .06);
+  return ridge_at(xy, select(0u, 1u, dust), select(1.6, 4.2, dust) / width, select(.90, .46, dust));
+}
+// lane: 0 on the crest, 1 at the shock, 2 where the drifting stars are.
+fn ridge_at(xy: vec2f, lane: u32, aw: f32, contrast: f32) -> vec2f {
   let r = length(xy);
   let u = min(254.999, r * 64.);
   let i = u32(u);
   let f = fract(u);
-  let delta = select(0., mix(clips[stellar_sys].arms[i].shock.x, clips[stellar_sys].arms[i+1u].shock.x, f), dust);
+  let shock = mix(clips[stellar_sys].arms[i].shock, clips[stellar_sys].arms[i+1u].shock, f);
+  let delta = select(select(0., shock.x, lane == 1u), shock.w, lane == 2u);
   let angle = atan2(xy.y, xy.x) - delta;
   let n = clips[stellar_sys].disc.x;
-  let width = max(clips[stellar_sys].disc.z, .06);
-  let aw = select(1.6, 4.2, dust) / width;
   var ridge = 0.;
   var twirl = 0.;
   for (var a = 0u; a < u32(ceil(n)); a++) {
@@ -22,7 +26,7 @@ fn arms(xy: vec2f, dust: bool) -> vec2f {
   let mean = m * (1.-pow(1.-1./m, aw+1.))/(aw+1.);
   let start = mix(.12, clips[stellar_sys].bar.z, clips[stellar_sys].shape.x);
   let strength = min(1., n) * clips[stellar_sys].disc.y * smoothstep(.7*start, start+.22, r);
-  return vec2f(mix(1., ridge/mean, strength * select(.90, .46, dust)), twirl);
+  return vec2f(mix(1., ridge/mean, strength * contrast), twirl);
 }
 
 // Smooth lattice noise with independent, repeatable phases for each octave.
@@ -101,14 +105,39 @@ fn sheet(z: f32, h: f32, dz: f32) -> f32 {
 // area (exponential x arm ridge x pattern contrast), y = x times the young
 // clusters' contrast. Filled once per system version into the face-on star
 // map (stellar-source.wgsl); the march reads it at its footprint.
-fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec2f {
+fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec4f {
   let r = length(p);
   let rd = .55;
   let warp = clips[stellar_sys].shape.z * .1 * pow(max(r-1., 0.), 2.) * sin(atan2(p.y,p.x)-clips[stellar_sys].shape.w);
   let arm = arms(p, false);
   let phi = patterns(vec3f(p, warp), arm.y, voxel);
+  if (clips[stellar_sys].halo_fit.w > 0.) {
+    // Split by age. Old stars answer the arms weakly; the young light the
+    // shock itself, in clumps; the drifting ones have run on and spread.
+    let width = max(clips[stellar_sys].disc.z, .06);
+    let u = min(254.999, r * 64.);
+    let row = mix(clips[stellar_sys].arms[u32(u)].shock, clips[stellar_sys].arms[u32(u)+1u].shock, fract(u));
+    let old = mix(1., arm.x, .45) * mix(1., phi.x, .5);
+    let birth = ridge_at(p, 1u, 5. / width, .97).x;
+    let wake = ridge_at(p, 2u, 2.4 / width, .85).x;
+    let giant = giants(p, voxel);
+    return vec4f(exp(-r/rd)*old/(6.283185*rd*rd), row.y*birth*phi.x*phi.y*giant.x, row.z*wake*phi.x*giant.y, 0.);
+  }
   let surface = exp(-r/rd)*arm.x*phi.x/(6.283185*rd*rd);
-  return vec2f(surface, surface*phi.y);
+  return vec4f(surface, surface*phi.y, 0., 0.);
+}
+
+// Giant clumps of restless discs: five to ten bright knots a fifth of a scale
+// length to one across, exp(k noise) over its mean. x for the young, y weaker
+// for stars that have begun to leave them.
+fn giants(p: vec2f, voxel: f32) -> vec2f {
+  let k = 11. * clips[stellar_sys].halo.w;
+  if (k <= 0.) { return vec2f(1.); }
+  let q = vec3f(p * 3.1, 0.) + clips[stellar_sys].shape.y;
+  let n = lattice(q) + .5 * (1. - smoothstep(.25, 1., voxel * 6.2)) * lattice(2. * q + 11.);
+  let e = vec2f(k, .4 * k);
+  // ln of the mean of exp(e n), fitted to 2 million draws (1e-3)
+  return exp(e * n - e * e * (.0218413 - e * (.0001943 + 7.4e-6 * e)));
 }
 
 // The populations' unit-luminosity densities at p (galaxy frame). The march
@@ -118,7 +147,7 @@ fn stellar_disc_surface(p: vec2f, voxel: f32) -> vec2f {
 // Disc populations: x = thick disc, y = field stars, z = young clusters,
 // w = share of the inner spectrum's weight. The disc's in-plane modulation
 // `surf` (stellar_disc_surface) is supplied.
-fn disc_density(p: vec3f, dz: f32, surf: vec2f) -> vec4f {
+fn disc_density(p: vec3f, dz: f32, surf: vec4f) -> vec4f {
   let r = length(p.xy);
   let h = max(.01, clips[stellar_sys].disc.w);
   var warp = 0.0;
@@ -132,7 +161,19 @@ fn disc_density(p: vec3f, dz: f32, surf: vec2f) -> vec4f {
   let thick = .423;
   let old = exp(-r/thick)*sheet(z, 2.15 * h, dz)/(6.283185*thick*thick);
   if (abs(z) >= 6.*h+dz) { return vec4f(old, 0., 0., 0.); }
-  return vec4f(old, surf.x*sheet(z,.68*h,dz), surf.y*sheet(z,.25*h,dz), exp(-r/rd));
+  // a restless disc has no thin layer for its young stars
+  let low = mix(.25, .6, clips[stellar_sys].halo.w * clips[stellar_sys].halo_fit.w);
+  return vec4f(old, surf.x*sheet(z,.68*h,dz), surf.y*sheet(z,low*h,dz), exp(-r/rd));
+}
+// Drifting stars, 10 Myr to 1 Gyr (star ages given): between the young and the old in height.
+fn drift_density(p: vec3f, dz: f32, surf: vec4f) -> f32 {
+  if (surf.z <= 0.) { return 0.; }
+  let h = max(.01, clips[stellar_sys].disc.w);
+  let r = length(p.xy);
+  let shape = clips[stellar_sys].shape;
+  let rw = max(r - 1., 0.);
+  let z = p.z - shape.z * .1 * rw * rw * (p.y * cos(shape.w) - p.x * sin(shape.w)) / max(r, 1e-6);
+  return surf.z * sheet(z, mix(.42, .65, clips[stellar_sys].halo.w) * h, dz);
 }
 
 // Under exp(-r/rd) the radial mean of exp(-r/rd) is 1/4. Each overlapping
@@ -198,14 +239,18 @@ fn halo_density(p: vec3f, voxel: f32) -> f32 {
 }
 
 // Band emissivity of the eight stellar populations at p.
-fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec2f) -> Light {
+fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f) -> Light {
   if (clips[stellar_sys].spheroid.w > 0.) { return l_zero(); }
   let disc = disc_density(p, dz, surf);
   var j = spectrum(4u) * disc.x;
   if (disc.w > 0.) {
     let part = disc_split(disc.w);
-    j += (spectrum(3u)*part.x + spectrum(6u)*part.y)*disc.y
-       + (spectrum(5u)*part.x + spectrum(7u)*part.y)*disc.z;
+    j += (spectrum(3u)*part.x + spectrum(6u)*part.y)*disc.y;
+    if (clips[stellar_sys].halo_fit.w > 0.) {
+      j += spectrum(5u)*disc.z + spectrum(7u)*drift_density(p, dz, surf);
+    } else {
+      j += (spectrum(5u)*part.x + spectrum(7u)*part.y)*disc.z;
+    }
   }
   j += spectrum(0u) * bulge_density(p, voxel, dz);
   let bar = bar_density(p, dz);

@@ -5,6 +5,7 @@
 
 import { smoothstep01, type GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { stellarBudget } from '../physics/galaxy-model';
+import { discShares, starAges } from '../physics/star-ages';
 import type { ProceduralGalaxyParams } from '../types';
 
 /** Star-formation activity of an isolated galaxy spec. */
@@ -58,6 +59,17 @@ export function stellarLight(p: ProceduralGalaxyParams, ctx: GalaxyStructureCont
   const resolved = resolvedStarFracOf(p, ctx);
   const clusters = p.enableStarClusters !== false && !p.scaffoldOnly;
   const activity = sfActivityOf(p);
+  const ages = p.scaffoldOnly ? undefined : starAges(p);
+  if (ages) {
+    // Every part is given. Glowing gas and its clusters get the light under 10 Myr;
+    // clusters keep what has not yet drifted off.
+    const { young, drifting } = discShares(ages), first = ages.layers[0].share;
+    const hii = p.enableHiiNebulae === false ? 0 : .3 * first, ob = clusters ? young - hii : 0;
+    const field = Math.max(0, drifting - resolved), fieldAge = ages.layers[2].logAge;
+    const gc = clusters ? disc * .0068 * Math.min(1.2, Math.max(0, p.gcSwarm ?? 0)) : 0;
+    const agn = clusters ? disc * .052 * Math.min(1, Math.max(0, p.agnStrength ?? 0)) : 0;
+    return { ...budget, diffuse: 1 - resolved - ob - hii - gc - agn, field, fieldAge, ob, hii, gc, agn, resolved, ages };
+  }
   // Only a fraction of the recent population is still in active sites.
   // Use 5 Myr of overlap in a 20 Myr cloud cycle (Kim et al. 2022)
   // as a fiducial duty cycle, rising towards continuous bursts.
@@ -79,5 +91,5 @@ export function stellarLight(p: ProceduralGalaxyParams, ctx: GalaxyStructureCont
   const gc = clusters ? disc * .0068 * Math.min(1.2, Math.max(0, p.gcSwarm ?? 0)) : 0;
   const agn = clusters ? disc * .052 * Math.min(1, Math.max(0, p.agnStrength ?? 0)) : 0;
   const diffuse = 1 - resolved - ob - hii - gc - agn;
-  return { ...budget, diffuse, field, fieldAge, ob, hii, gc, agn, resolved };
+  return { ...budget, diffuse, field, fieldAge, ob, hii, gc, agn, resolved, ages: undefined };
 }

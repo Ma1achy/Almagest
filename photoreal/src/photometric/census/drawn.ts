@@ -2,11 +2,15 @@
 // each entry is a unit change of a property of the record, or a preset's
 // drawing constant (marked).
 import { defaultParams } from '../procedural';
-import { stellarBudget } from '../physics/galaxy-model';
 import { params as laws } from '../physics/data/params';
 import { SCENE_RD } from '../physics/units';
 import type { ProceduralGalaxyParams } from '../types';
+import { galaxyInput } from '../physics/galaxy-model';
+import { discDustRatio } from '../physics/gas/gas-field';
+import { GalaxyPotential } from '../physics/potential';
+import { packAges } from '../physics/star-ages';
 import { uniform } from './chance';
+import { recall, type Formation } from './formation';
 import type { Galaxy } from './galaxy';
 
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
@@ -21,7 +25,17 @@ export function cannotDraw(g: Galaxy): string[] {
   return out;
 }
 
-export function drawnParams(g: Galaxy): ProceduralGalaxyParams {
+/** The renderer's dust setting at which its own gas disc carries the dust mass of the record. */
+function dustSetting(g: Galaxy, p: ProceduralGalaxyParams) {
+  const gas = new GalaxyPotential(galaxyInput(p, true)).profiles;
+  if (!gas) return laws.dustRef;
+  let mass = 0;
+  const n = 60, reach = Math.max(6 * gas.rd, 1.5 * gas.rHI);
+  for (let i = 0; i < n; i++) { const r = reach * (i + 0.5) / n; mass += discDustRatio(gas, r, laws.dustRef) * (gas.sigmaHI(r) + gas.sigmaH2(r)) * 2 * Math.PI * r * reach / n * 1e6; }
+  return clamp(laws.dustRef * g.dust / Math.max(1, mass), 0.005, 1.6);
+}
+/** `f`: its light by age; worked out again from the name when left out. */
+export function drawnParams(g: Galaxy, f: Formation = recall(g)): ProceduralGalaxyParams {
   const kpcPerUnit = g.discScale / SCENE_RD, gas = g.hi + g.h2, round = g.bulge > 0.7;
   // a spheroid fills the frame by its own half-light radius
   const scale = round ? g.bulgeRadius / 0.4 : kpcPerUnit, unit = (kpc: number) => kpc / scale;
@@ -54,6 +68,13 @@ export function drawnParams(g: Galaxy): ProceduralGalaxyParams {
       mTilt: 85 * uniform(g.name, 60) ** 1.5, mEcc: 0.9 + 0.18 * uniform(g.name, 61), mFriction: 0.4, mType1: type(0), mType2: type(uniform(g.name, 62)), mArms1: Math.max(1, g.arms), mArms2: 2,
       mBar1: g.bar > 0 ? 1 : 0, mBar2: 0 });
   }
-  p.intrinsicLum1e6LsunR *= g.stars / stellarBudget(p).stellarMass;
+  // the record's own light and its split by age; mass follows as mass over light
+  const total = f.spheroid.light + f.layers.reduce((s, l) => s + l.light, 0), fe = (x: number) => clamp(x, -1.45, 0.25);
+  p.intrinsicLum1e6LsunR = g.light.r / 1e6;
+  p.ages = packAges({
+    massPerLight: g.stars / g.light.r, spheroid: { share: f.spheroid.light / total, logAge: f.spheroid.logAge, metals: fe(f.spheroid.metals) },
+    layers: f.layers.map(l => ({ share: l.light / total, logAge: l.logAge, metals: fe(l.metals), slope: l.slope * scale, scale: clamp(unit(l.scale), 0.1, 3) })) as never,
+  });
+  p.dust = dustSetting(g, p);
   return p;
 }

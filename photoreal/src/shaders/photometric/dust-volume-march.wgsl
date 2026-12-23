@@ -223,7 +223,7 @@ fn star_emis(p: vec3f, fp: f32) -> Light {
 }
 fn star_local(p: vec3f, fp: f32) -> Light {
   let r = clips[stellar_sys].cfg.w;
-  var surf = vec2f(0.0);
+  var surf = vec4f(0.0);
   let h = max(0.01, clips[stellar_sys].disc.w);
   let rw = max(length(p.xy) - 1.0, 0.0);
   let max_warp = abs(clips[stellar_sys].shape.z) * 0.1 * rw * rw;
@@ -231,7 +231,7 @@ fn star_local(p: vec3f, fp: f32) -> Light {
     let uv = (p.xy / r + 1.0) * 0.5;
     if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
       let n = f32(textureDimensions(t_star).x);
-      surf = textureSampleLevel(t_star, s_star, uv, i32(stellar_sys), log2(max(fp * n / (2.0 * r), 1.0))).xy;
+      surf = textureSampleLevel(t_star, s_star, uv, i32(stellar_sys), log2(max(fp * n / (2.0 * r), 1.0)));
     }
   }
   return stellar_emissivity(p, fp, fp, surf);
