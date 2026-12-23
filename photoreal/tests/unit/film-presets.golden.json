@@ -12,7 +12,7 @@
   ],
   "tracked": 475,
   "fov": 25.3607669836,
-  "lut": "fb46f9ed5ab4f0f2"
+  "lut": "2765e9af8f0263a9"
  },
  "portra_lab": {
   "stock": "portra",
@@ -27,7 +27,7 @@
   ],
   "tracked": 475,
   "fov": 25.3607669836,
-  "lut": "fb46f9ed5ab4f0f2"
+  "lut": "2765e9af8f0263a9"
  },
  "prime1000": {
   "stock": "portra",
@@ -42,7 +42,7 @@
   ],
   "tracked": 14660,
   "fov": 1.28910065695,
-  "lut": "fb46f9ed5ab4f0f2"
+  "lut": "2765e9af8f0263a9"
  },
  "ektar": {
   "stock": "ektar",
@@ -57,7 +57,7 @@
   ],
   "tracked": 1900,
   "fov": 25.3607669836,
-  "lut": "d6242b871ae0f17a"
+  "lut": "9ed284433585370c"
  },
  "trix": {
   "stock": "trix",
@@ -72,7 +72,7 @@
   ],
   "tracked": 10518,
   "fov": 25.3607669836,
-  "lut": "2aab24db40460df2"
+  "lut": "66cf791fcf7e12d0"
  },
  "cinestill": {
   "stock": "cinestill",
@@ -87,7 +87,7 @@
   ],
   "tracked": 238,
   "fov": 25.3607669836,
-  "lut": "da08a35aa768fb9f"
+  "lut": "6ffa7c1067ef6c39"
  },
  "instant": {
   "stock": "instant",
@@ -102,7 +102,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "1767d59440b21feb"
+  "lut": "87121cbdff818e5e"
  },
  "ektar_lab": {
   "stock": "ektar",
@@ -117,7 +117,7 @@
   ],
   "tracked": 1900,
   "fov": 25.3607669836,
-  "lut": "d6242b871ae0f17a"
+  "lut": "9ed284433585370c"
  },
  "turquoise_lab": {
   "stock": "turquoise",
@@ -132,7 +132,7 @@
   ],
   "tracked": 1900,
   "fov": 25.3607669836,
-  "lut": "d7a623c4d9890988"
+  "lut": "575a7d3324dd1e44"
  },
  "purple_lab": {
   "stock": "purple",
@@ -147,7 +147,7 @@
   ],
   "tracked": 1900,
   "fov": 25.3607669836,
-  "lut": "afe918d1bb2bb932"
+  "lut": "39e74c6459e68501"
  },
  "metropolis_lab": {
   "stock": "metropolis",
@@ -162,7 +162,7 @@
   ],
   "tracked": 1900,
   "fov": 25.3607669836,
-  "lut": "16e65cfae4d6b2e9"
+  "lut": "b5ae557dd02fa264"
  },
  "cinestill_print": {
   "stock": "cinestill",
@@ -177,7 +177,7 @@
   ],
   "tracked": 238,
   "fov": 25.3607669836,
-  "lut": "da08a35aa768fb9f"
+  "lut": "6ffa7c1067ef6c39"
  },
  "imax_500t_30": {
   "stock": "vision3_500t_remjet",
@@ -192,7 +192,7 @@
   ],
   "tracked": 2873,
   "fov": 72.5154373427,
-  "lut": "f7760a429f39ff1d"
+  "lut": "bedfe4d5846dac90"
  },
  "imax_500t_40": {
   "stock": "vision3_500t_remjet",
@@ -207,7 +207,7 @@
   ],
   "tracked": 3753,
   "fov": 57.6284605533,
-  "lut": "f7760a429f39ff1d"
+  "lut": "bedfe4d5846dac90"
  },
  "imax_500t_50": {
   "stock": "vision3_500t_remjet",
@@ -222,7 +222,7 @@
   ],
   "tracked": 1839,
   "fov": 47.5049891595,
-  "lut": "f7760a429f39ff1d"
+  "lut": "bedfe4d5846dac90"
  },
  "imax_500t_80": {
   "stock": "vision3_500t_remjet",
@@ -237,7 +237,7 @@
   ],
   "tracked": 1839,
   "fov": 30.7566639741,
-  "lut": "f7760a429f39ff1d"
+  "lut": "bedfe4d5846dac90"
  },
  "imax_250d_30": {
   "stock": "vision3_250d_remjet",
@@ -252,7 +252,7 @@
   ],
   "tracked": 5747,
   "fov": 72.5154373427,
-  "lut": "e27ec70269314ddb"
+  "lut": "5d76185b9a4e8607"
  },
  "imax_250d_40": {
   "stock": "vision3_250d_remjet",
@@ -267,7 +267,7 @@
   ],
   "tracked": 7506,
   "fov": 57.6284605533,
-  "lut": "e27ec70269314ddb"
+  "lut": "5d76185b9a4e8607"
  },
  "imax_250d_50": {
   "stock": "vision3_250d_remjet",
@@ -282,7 +282,7 @@
   ],
   "tracked": 3678,
   "fov": 47.5049891595,
-  "lut": "e27ec70269314ddb"
+  "lut": "5d76185b9a4e8607"
  },
  "imax_250d_80": {
   "stock": "vision3_250d_remjet",
@@ -297,7 +297,7 @@
   ],
   "tracked": 3678,
   "fov": 30.7566639741,
-  "lut": "e27ec70269314ddb"
+  "lut": "5d76185b9a4e8607"
  },
  "imax_50d_30": {
   "stock": "vision3_50d_remjet",
@@ -312,7 +312,7 @@
   ],
   "tracked": 14367,
   "fov": 72.5154373427,
-  "lut": "d16da38d7a091eec"
+  "lut": "072391c2bcc4943f"
  },
  "imax_50d_40": {
   "stock": "vision3_50d_remjet",
@@ -327,7 +327,7 @@
   ],
   "tracked": 18765,
   "fov": 57.6284605533,
-  "lut": "d16da38d7a091eec"
+  "lut": "072391c2bcc4943f"
  },
  "imax_50d_50": {
   "stock": "vision3_50d_remjet",
@@ -342,7 +342,7 @@
   ],
   "tracked": 9195,
   "fov": 47.5049891595,
-  "lut": "d16da38d7a091eec"
+  "lut": "072391c2bcc4943f"
  },
  "imax_50d_80": {
   "stock": "vision3_50d_remjet",
@@ -357,7 +357,7 @@
   ],
   "tracked": 9195,
   "fov": 30.7566639741,
-  "lut": "d16da38d7a091eec"
+  "lut": "072391c2bcc4943f"
  },
  "imax_doublex_30": {
   "stock": "double_x_5222",
@@ -372,7 +372,7 @@
   ],
   "tracked": 2873,
   "fov": 72.5154373427,
-  "lut": "8ec2147cd9464c43"
+  "lut": "c6bdb2884c6ef305"
  },
  "imax_doublex_40": {
   "stock": "double_x_5222",
@@ -387,7 +387,7 @@
   ],
   "tracked": 3753,
   "fov": 57.6284605533,
-  "lut": "8ec2147cd9464c43"
+  "lut": "c6bdb2884c6ef305"
  },
  "imax_doublex_50": {
   "stock": "double_x_5222",
@@ -402,7 +402,7 @@
   ],
   "tracked": 1839,
   "fov": 47.5049891595,
-  "lut": "8ec2147cd9464c43"
+  "lut": "c6bdb2884c6ef305"
  },
  "imax_doublex_80": {
   "stock": "double_x_5222",
@@ -417,7 +417,7 @@
   ],
   "tracked": 1839,
   "fov": 30.7566639741,
-  "lut": "8ec2147cd9464c43"
+  "lut": "c6bdb2884c6ef305"
  },
  "acros_100_ii": {
   "stock": "acros_100_ii",
@@ -432,7 +432,7 @@
   ],
   "tracked": 2687,
   "fov": 25.3607669836,
-  "lut": "ca82b07ffa256b65"
+  "lut": "069ee9db6f672de6"
  },
  "aerochrome_1443": {
   "stock": "aerochrome_1443",
@@ -447,7 +447,7 @@
   ],
   "tracked": 4750,
   "fov": 25.3607669836,
-  "lut": "a311a556a58fa0fb"
+  "lut": "72d8fc99f4bc0155"
  },
  "ektachrome_e100": {
   "stock": "ektachrome_e100",
@@ -462,7 +462,7 @@
   ],
   "tracked": 1900,
   "fov": 25.3607669836,
-  "lut": "c54b1daece376c85"
+  "lut": "8665d665192808a4"
  },
  "ektachrome_eir": {
   "stock": "ektachrome_eir",
@@ -477,7 +477,7 @@
   ],
   "tracked": 9500,
   "fov": 25.3607669836,
-  "lut": "593c9eb468a54413"
+  "lut": "7d21b8520d43849e"
  },
  "fomapan_100": {
   "stock": "fomapan_100",
@@ -492,7 +492,7 @@
   ],
   "tracked": 114892,
   "fov": 25.3607669836,
-  "lut": "369e3fd1c9ed7242"
+  "lut": "21b149d31e5875f0"
  },
  "fomapan_400": {
   "stock": "fomapan_400",
@@ -507,7 +507,7 @@
   ],
   "tracked": 6695,
   "fov": 25.3607669836,
-  "lut": "2aebe007a17c26ca"
+  "lut": "f14878007ab6ba84"
  },
  "fujicolor_c200": {
   "stock": "fujicolor_c200",
@@ -522,7 +522,7 @@
   ],
   "tracked": 2979,
   "fov": 25.3607669836,
-  "lut": "9dc01b66539edc22"
+  "lut": "d821c819b42bf5d4"
  },
  "fujifilm_200": {
   "stock": "fujifilm_200",
@@ -537,7 +537,7 @@
   ],
   "tracked": 950,
   "fov": 25.3607669836,
-  "lut": "f32d37eba7fdd4a4"
+  "lut": "ec7a6793f506a7a9"
  },
  "gold_200": {
   "stock": "gold_200",
@@ -552,7 +552,7 @@
   ],
   "tracked": 950,
   "fov": 25.3607669836,
-  "lut": "16e65cfae4d6b2e9"
+  "lut": "b5ae557dd02fa264"
  },
  "hie": {
   "stock": "hie",
@@ -567,7 +567,7 @@
   ],
   "tracked": 6080,
   "fov": 25.3607669836,
-  "lut": "6a2b3ed9992a8bd7"
+  "lut": "1e47b5f3de0cfc1f"
  },
  "ilford_delta_100": {
   "stock": "ilford_delta_100",
@@ -582,7 +582,7 @@
   ],
   "tracked": 13528,
   "fov": 25.3607669836,
-  "lut": "a9aa92148b5510ce"
+  "lut": "94646eaec235660f"
  },
  "ilford_delta_3200": {
   "stock": "ilford_delta_3200",
@@ -597,7 +597,7 @@
   ],
   "tracked": 1073,
   "fov": 25.3607669836,
-  "lut": "2332060735f4d86a"
+  "lut": "74e9d29793b24dc2"
  },
  "ilford_delta_400": {
   "stock": "ilford_delta_400",
@@ -612,7 +612,7 @@
   ],
   "tracked": 5945,
   "fov": 25.3607669836,
-  "lut": "80a966de5c7374a6"
+  "lut": "010f4e0bf12a4a2c"
  },
  "ilford_fp4_plus": {
   "stock": "ilford_fp4_plus",
@@ -627,7 +627,7 @@
   ],
   "tracked": 10212,
   "fov": 25.3607669836,
-  "lut": "7ea3f401f9d43caa"
+  "lut": "f98cde71fa27294a"
  },
  "ilford_hp5_plus": {
   "stock": "ilford_hp5_plus",
@@ -642,7 +642,7 @@
   ],
   "tracked": 3210,
   "fov": 25.3607669836,
-  "lut": "34bfed5cc7031b9d"
+  "lut": "77d71317270ab7b7"
  },
  "ilford_pan_f_plus": {
   "stock": "ilford_pan_f_plus",
@@ -657,7 +657,7 @@
   ],
   "tracked": 57691,
   "fov": 25.3607669836,
-  "lut": "32d28025b8694705"
+  "lut": "008e24d5425e4e8e"
  },
  "ilford_sfx_200": {
   "stock": "ilford_sfx_200",
@@ -672,7 +672,7 @@
   ],
   "tracked": 18119,
   "fov": 25.3607669836,
-  "lut": "8b21fa4ba3f42abf"
+  "lut": "a685763d0905cbec"
  },
  "ilford_xp2_super": {
   "stock": "ilford_xp2_super",
@@ -687,7 +687,7 @@
   ],
   "tracked": 3210,
   "fov": 25.3607669836,
-  "lut": "7719a1e9d1cfcf6a"
+  "lut": "592c6719bddae064"
  },
  "instax_mini": {
   "stock": "instax_mini",
@@ -702,7 +702,7 @@
   ],
   "tracked": 300000,
   "fov": 26.9463162255,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "instax_wide": {
   "stock": "instax_wide",
@@ -717,7 +717,7 @@
   ],
   "tracked": 300000,
   "fov": 36.0764969579,
-  "lut": "4527c598dfe764dc"
+  "lut": "2abaeafa002af457"
  },
  "kodachrome_25": {
   "stock": "kodachrome_25",
@@ -732,7 +732,7 @@
   ],
   "tracked": 10748,
   "fov": 25.3607669836,
-  "lut": "7752fbd61f7b7132"
+  "lut": "d78bfdfa30e1e527"
  },
  "phoenix_200": {
   "stock": "phoenix_200",
@@ -747,7 +747,7 @@
   ],
   "tracked": 7958,
   "fov": 25.3607669836,
-  "lut": "7016ceacb21f077c"
+  "lut": "db80162a6a08830f"
  },
  "phoenix_ii_200": {
   "stock": "phoenix_ii_200",
@@ -762,7 +762,7 @@
   ],
   "tracked": 7958,
   "fov": 25.3607669836,
-  "lut": "e4a5a1b93d8d4a02"
+  "lut": "6a8f5331176e3792"
  },
  "portra_160": {
   "stock": "portra_160",
@@ -777,7 +777,7 @@
   ],
   "tracked": 1188,
   "fov": 25.3607669836,
-  "lut": "be8889681cb65936"
+  "lut": "cd33b053be1ab899"
  },
  "portra_800": {
   "stock": "portra_800",
@@ -792,7 +792,7 @@
   ],
   "tracked": 238,
   "fov": 25.3607669836,
-  "lut": "5e017e5f217856a9"
+  "lut": "0722166ddaf04df3"
  },
  "pro_400h": {
   "stock": "pro_400h",
@@ -807,7 +807,7 @@
   ],
   "tracked": 2218,
   "fov": 25.3607669836,
-  "lut": "a2d2a26198f2e5d6"
+  "lut": "37d262ae2b91ff4a"
  },
  "provia_100f": {
   "stock": "provia_100f",
@@ -822,7 +822,7 @@
   ],
   "tracked": 2394,
   "fov": 25.3607669836,
-  "lut": "c62cda7795430e93"
+  "lut": "4396851019ac544d"
  },
  "rollei_infrared_400": {
   "stock": "rollei_infrared_400",
@@ -837,7 +837,7 @@
   ],
   "tracked": 10476,
   "fov": 25.3607669836,
-  "lut": "bcb617479c4b2f1c"
+  "lut": "72635103aa3c4f85"
  },
  "superia_xtra_400": {
   "stock": "superia_xtra_400",
@@ -852,7 +852,7 @@
   ],
   "tracked": 1327,
   "fov": 25.3607669836,
-  "lut": "94cfd3dfad8d4e29"
+  "lut": "01507f5d77ea9c6a"
  },
  "tmax_100": {
   "stock": "tmax_100",
@@ -867,7 +867,7 @@
   ],
   "tracked": 5106,
   "fov": 25.3607669836,
-  "lut": "4442d6d4b7a70896"
+  "lut": "4c7c51b8d18da1ce"
  },
  "tmax_400": {
   "stock": "tmax_400",
@@ -882,7 +882,7 @@
   ],
   "tracked": 2563,
   "fov": 25.3607669836,
-  "lut": "388f36a0d4175867"
+  "lut": "41db685f2cc95af2"
  },
  "tmax_p3200": {
   "stock": "tmax_p3200",
@@ -897,7 +897,7 @@
   ],
   "tracked": 190,
   "fov": 25.3607669836,
-  "lut": "d286272913032251"
+  "lut": "a3819a9b88d09418"
  },
  "ultramax_400": {
   "stock": "ultramax_400",
@@ -912,7 +912,7 @@
   ],
   "tracked": 475,
   "fov": 25.3607669836,
-  "lut": "6c17a2ea43780aec"
+  "lut": "12045d20101f0336"
  },
  "velvia_100": {
   "stock": "velvia_100",
@@ -927,7 +927,7 @@
   ],
   "tracked": 3793,
   "fov": 25.3607669836,
-  "lut": "836be33fe4dbae23"
+  "lut": "de3567edcf5d760b"
  },
  "vision3_200t_remjet": {
   "stock": "vision3_200t_remjet",
@@ -942,7 +942,7 @@
   ],
   "tracked": 950,
   "fov": 25.3607669836,
-  "lut": "a362cea586969742"
+  "lut": "2cd03a395869f851"
  },
  "vision3_250d_remjet": {
   "stock": "vision3_250d_remjet",
@@ -957,7 +957,7 @@
   ],
   "tracked": 1520,
   "fov": 25.3607669836,
-  "lut": "e27ec70269314ddb"
+  "lut": "5d76185b9a4e8607"
  },
  "vision3_500t_remjet": {
   "stock": "vision3_500t_remjet",
@@ -972,7 +972,7 @@
   ],
   "tracked": 380,
   "fov": 25.3607669836,
-  "lut": "f7760a429f39ff1d"
+  "lut": "bedfe4d5846dac90"
  },
  "vision3_50d_remjet": {
   "stock": "vision3_50d_remjet",
@@ -987,7 +987,7 @@
   ],
   "tracked": 3800,
   "fov": 25.3607669836,
-  "lut": "d16da38d7a091eec"
+  "lut": "072391c2bcc4943f"
  },
  "velvia_50": {
   "stock": "velvia_50",
@@ -1002,7 +1002,7 @@
   ],
   "tracked": 21395,
   "fov": 25.3607669836,
-  "lut": "84d09753464b5c35"
+  "lut": "17f13bbf82cf2496"
  },
  "kodachrome_64": {
   "stock": "kodachrome_64",
@@ -1017,7 +1017,7 @@
   ],
   "tracked": 3740,
   "fov": 25.3607669836,
-  "lut": "dd37f4ac050b203e"
+  "lut": "d730e9e61054b802"
  },
  "sx70_bw": {
   "stock": "sx70_bw",
@@ -1032,7 +1032,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "time_zero": {
   "stock": "time_zero",
@@ -1047,7 +1047,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "ilford_ortho_plus": {
   "stock": "ilford_ortho_plus",
@@ -1062,7 +1062,7 @@
   ],
   "tracked": 16580,
   "fov": 25.3607669836,
-  "lut": "caddb5eee4356e94"
+  "lut": "6a914e425c0fdfb0"
  },
  "tech_pan": {
   "stock": "tech_pan",
@@ -1077,7 +1077,7 @@
   ],
   "tracked": 33215,
   "fov": 25.3607669836,
-  "lut": "776780533cc4b7c0"
+  "lut": "4ff5de821fc54f52"
  },
  "iiia_j": {
   "stock": "iiia_j",
@@ -1092,7 +1092,7 @@
   ],
   "tracked": 3169,
   "fov": 25.3607669836,
-  "lut": "492e87fb95807fc1"
+  "lut": "9a5c25a3ce6a499b"
  },
  "iiia_f": {
   "stock": "iiia_f",
@@ -1107,7 +1107,7 @@
   ],
   "tracked": 3169,
   "fov": 25.3607669836,
-  "lut": "c21ef7740684081a"
+  "lut": "dc7fdd22dfabf89c"
  },
  "tp4415": {
   "stock": "tp4415",
@@ -1122,7 +1122,7 @@
   ],
   "tracked": 4607,
   "fov": 25.3607669836,
-  "lut": "1a869be06cb87a1d"
+  "lut": "de7ef6fe06e5702c"
  },
  "poss_o": {
   "stock": "poss_o",
@@ -1137,7 +1137,7 @@
   ],
   "tracked": 3169,
   "fov": 25.3607669836,
-  "lut": "74eced79a8a73424"
+  "lut": "4b4aa30f847662a7"
  },
  "poss_e": {
   "stock": "poss_e",
@@ -1152,7 +1152,7 @@
   ],
   "tracked": 3169,
   "fov": 25.3607669836,
-  "lut": "0e8d8ba00d53b65e"
+  "lut": "e8348607581e676c"
  },
  "harman_red": {
   "stock": "harman_red",
@@ -1167,7 +1167,7 @@
   ],
   "tracked": 14730,
   "fov": 25.3607669836,
-  "lut": "5ac2760a7ca02d0c"
+  "lut": "5c48f1115c49ff3a"
  },
  "purple": {
   "stock": "purple",
@@ -1182,7 +1182,7 @@
   ],
   "tracked": 1900,
   "fov": 25.3607669836,
-  "lut": "afe918d1bb2bb932"
+  "lut": "39e74c6459e68501"
  },
  "metropolis": {
   "stock": "metropolis",
@@ -1197,7 +1197,7 @@
   ],
   "tracked": 1900,
   "fov": 25.3607669836,
-  "lut": "16e65cfae4d6b2e9"
+  "lut": "b5ae557dd02fa264"
  },
  "turquoise": {
   "stock": "turquoise",
@@ -1212,7 +1212,7 @@
   ],
   "tracked": 1900,
   "fov": 25.3607669836,
-  "lut": "d7a623c4d9890988"
+  "lut": "575a7d3324dd1e44"
  },
  "switch_azure": {
   "stock": "switch_azure",
@@ -1227,7 +1227,7 @@
   ],
   "tracked": 14730,
   "fov": 25.3607669836,
-  "lut": "ef8feac9238cce2f"
+  "lut": "d4153bedee3f47cc"
  },
  "pro_160ns": {
   "stock": "pro_160ns",
@@ -1242,7 +1242,7 @@
   ],
   "tracked": 6209,
   "fov": 25.3607669836,
-  "lut": "6a9f2e3fcb77b05c"
+  "lut": "afc973d1f4405867"
  },
  "superia_200": {
   "stock": "superia_200",
@@ -1257,7 +1257,7 @@
   ],
   "tracked": 2979,
   "fov": 25.3607669836,
-  "lut": "e1e10be91ad02327"
+  "lut": "88aba0cbf6e7b955"
  },
  "natura_1600": {
   "stock": "natura_1600",
@@ -1272,7 +1272,7 @@
   ],
   "tracked": 527,
   "fov": 25.3607669836,
-  "lut": "3d8af0bdcdc8ccf8"
+  "lut": "a709799b13c9ac9d"
  },
  "fomapan_200": {
   "stock": "fomapan_200",
@@ -1287,7 +1287,7 @@
   ],
   "tracked": 47259,
   "fov": 25.3607669836,
-  "lut": "e7f9fc0ed8b85917"
+  "lut": "e20ce4809bc9d85d"
  },
  "cinestill_50d": {
   "stock": "cinestill_50d",
@@ -1302,7 +1302,7 @@
   ],
   "tracked": 3800,
   "fov": 25.3607669836,
-  "lut": "d16da38d7a091eec"
+  "lut": "072391c2bcc4943f"
  },
  "eterna_250d": {
   "stock": "eterna_250d",
@@ -1317,7 +1317,7 @@
   ],
   "tracked": 957,
   "fov": 25.3607669836,
-  "lut": "f383be5d6b7b897f"
+  "lut": "699fddbb4952e021"
  },
  "eterna_500t": {
   "stock": "eterna_500t",
@@ -1332,7 +1332,7 @@
   ],
   "tracked": 479,
   "fov": 25.3607669836,
-  "lut": "b1eb27853633a250"
+  "lut": "ff989d80fab5d450"
  },
  "eterna_vivid_500": {
   "stock": "eterna_vivid_500",
@@ -1347,7 +1347,7 @@
   ],
   "tracked": 479,
   "fov": 25.3607669836,
-  "lut": "5793cf518f81490f"
+  "lut": "bd82c4acfff9108c"
  },
  "agfa_apx_100": {
   "stock": "agfa_apx_100",
@@ -1362,7 +1362,7 @@
   ],
   "tracked": 57446,
   "fov": 25.3607669836,
-  "lut": "8f4a6989a1360a66"
+  "lut": "2374701b60597b6f"
  },
  "agfa_apx_400": {
   "stock": "agfa_apx_400",
@@ -1377,7 +1377,7 @@
   ],
   "tracked": 6695,
   "fov": 25.3607669836,
-  "lut": "01bb1a4095fa1918"
+  "lut": "6fcdf635a5185924"
  },
  "agfa_vista_200": {
   "stock": "agfa_vista_200",
@@ -1392,7 +1392,7 @@
   ],
   "tracked": 4059,
   "fov": 25.3607669836,
-  "lut": "b9a26c9c677dee6f"
+  "lut": "4170cf89eb24a47d"
  },
  "agfa_vista_400": {
   "stock": "agfa_vista_400",
@@ -1407,7 +1407,7 @@
   ],
   "tracked": 1808,
   "fov": 25.3607669836,
-  "lut": "18563aed8f79b52a"
+  "lut": "ad1931fd3a5682ec"
  },
  "vista_plus_200": {
   "stock": "vista_plus_200",
@@ -1422,7 +1422,7 @@
   ],
   "tracked": 2979,
   "fov": 25.3607669836,
-  "lut": "fd1196b73ed2c366"
+  "lut": "c4d6ff8d44388b1d"
  },
  "vista_plus_400": {
   "stock": "vista_plus_400",
@@ -1437,7 +1437,7 @@
   ],
   "tracked": 1327,
   "fov": 25.3607669836,
-  "lut": "c7eb41750e80d16f"
+  "lut": "a13917e02d54da1a"
  },
  "pro_image_100": {
   "stock": "pro_image_100",
@@ -1452,7 +1452,7 @@
   ],
   "tracked": 1900,
   "fov": 25.3607669836,
-  "lut": "5ea974dcd4ace78e"
+  "lut": "40af18c7a9cabe98"
  },
  "polaroid_600": {
   "stock": "polaroid_600",
@@ -1467,7 +1467,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polaroid_779": {
   "stock": "polaroid_779",
@@ -1482,7 +1482,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polaroid_spectra": {
   "stock": "polaroid_spectra",
@@ -1497,7 +1497,7 @@
   ],
   "tracked": 300000,
   "fov": 25.9055290268,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polaroid_bv_color_600": {
   "stock": "polaroid_bv_color_600",
@@ -1512,7 +1512,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polaroid_bv_color_itype": {
   "stock": "polaroid_bv_color_itype",
@@ -1527,7 +1527,7 @@
   ],
   "tracked": 300000,
   "fov": 27.1221712617,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polaroid_bv_color_sx70": {
   "stock": "polaroid_bv_color_sx70",
@@ -1542,7 +1542,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polaroid_go_color": {
   "stock": "polaroid_go_color",
@@ -1557,7 +1557,7 @@
   ],
   "tracked": 300000,
   "fov": 32.0721191191,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polaroid_bv_bw": {
   "stock": "polaroid_bv_bw",
@@ -1572,7 +1572,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_duochrome_blue": {
   "stock": "polaroid_duochrome_blue",
@@ -1587,7 +1587,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_duochrome_red": {
   "stock": "polaroid_duochrome_red",
@@ -1602,7 +1602,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_duochrome_green": {
   "stock": "polaroid_duochrome_green",
@@ -1617,7 +1617,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_duochrome_yellow": {
   "stock": "polaroid_duochrome_yellow",
@@ -1632,7 +1632,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_reclaimed_blue": {
   "stock": "polaroid_reclaimed_blue",
@@ -1647,7 +1647,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "impossible_px70_color_ff": {
   "stock": "impossible_px70_color_ff",
@@ -1662,7 +1662,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "impossible_px680_color_protection": {
   "stock": "impossible_px680_color_protection",
@@ -1677,7 +1677,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "impossible_color_gen3": {
   "stock": "impossible_color_gen3",
@@ -1692,7 +1692,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "impossible_px100_silver_shade": {
   "stock": "impossible_px100_silver_shade",
@@ -1707,7 +1707,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "impossible_px600_silver_shade": {
   "stock": "impossible_px600_silver_shade",
@@ -1722,7 +1722,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "impossible_bw_gen2": {
   "stock": "impossible_bw_gen2",
@@ -1737,7 +1737,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "instax_square": {
   "stock": "instax_square",
@@ -1752,7 +1752,7 @@
   ],
   "tracked": 300000,
   "fov": 32.838045137,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "instax_mini_monochrome": {
   "stock": "instax_mini_monochrome",
@@ -1767,7 +1767,7 @@
   ],
   "tracked": 300000,
   "fov": 26.9463162255,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "instax_square_monochrome": {
   "stock": "instax_square_monochrome",
@@ -1782,7 +1782,7 @@
   ],
   "tracked": 300000,
   "fov": 32.838045137,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "fp100c": {
   "stock": "fp100c",
@@ -1797,7 +1797,7 @@
   ],
   "tracked": 300000,
   "fov": 29.193151051,
-  "lut": "573c1a68a3ef4fb4"
+  "lut": "402ddd7fd97684e7"
  },
  "fp3000b": {
   "stock": "fp3000b",
@@ -1812,7 +1812,7 @@
   ],
   "tracked": 300000,
   "fov": 29.193151051,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "fp100b": {
   "stock": "fp100b",
@@ -1827,7 +1827,7 @@
   ],
   "tracked": 300000,
   "fov": 29.193151051,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polacolor_669": {
   "stock": "polacolor_669",
@@ -1842,7 +1842,7 @@
   ],
   "tracked": 300000,
   "fov": 29.193151051,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polacolor_679": {
   "stock": "polacolor_679",
@@ -1857,7 +1857,7 @@
   ],
   "tracked": 300000,
   "fov": 29.193151051,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polacolor_690": {
   "stock": "polacolor_690",
@@ -1872,7 +1872,7 @@
   ],
   "tracked": 300000,
   "fov": 29.193151051,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polacolor_809": {
   "stock": "polacolor_809",
@@ -1887,7 +1887,7 @@
   ],
   "tracked": 300000,
   "fov": 28.2970658919,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polaroid_665": {
   "stock": "polaroid_665",
@@ -1902,7 +1902,7 @@
   ],
   "tracked": 300000,
   "fov": 29.193151051,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_55": {
   "stock": "polaroid_55",
@@ -1917,7 +1917,7 @@
   ],
   "tracked": 300000,
   "fov": 26.7204368895,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_665_negative": {
   "stock": "polaroid_665_negative",
@@ -1932,7 +1932,7 @@
   ],
   "tracked": 163844,
   "fov": 29.193151051,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_55_negative": {
   "stock": "polaroid_55_negative",
@@ -1947,7 +1947,7 @@
   ],
   "tracked": 360000,
   "fov": 26.7204368895,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "fp100c_negative": {
   "stock": "fp100c_negative",
@@ -1962,7 +1962,7 @@
   ],
   "tracked": 123963,
   "fov": 29.193151051,
-  "lut": "573c1a68a3ef4fb4"
+  "lut": "402ddd7fd97684e7"
  },
  "polaroid_sx70_1972": {
   "stock": "polaroid_sx70_1972",
@@ -1977,7 +1977,7 @@
   ],
   "tracked": 300000,
   "fov": 24.0292404449,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polaroid_672": {
   "stock": "polaroid_672",
@@ -1992,7 +1992,7 @@
   ],
   "tracked": 300000,
   "fov": 29.193151051,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_52": {
   "stock": "polaroid_52",
@@ -2007,7 +2007,7 @@
   ],
   "tracked": 300000,
   "fov": 26.7204368895,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_53": {
   "stock": "polaroid_53",
@@ -2022,7 +2022,7 @@
   ],
   "tracked": 300000,
   "fov": 26.7204368895,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_54": {
   "stock": "polaroid_54",
@@ -2037,7 +2037,7 @@
   ],
   "tracked": 300000,
   "fov": 26.7204368895,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_57": {
   "stock": "polaroid_57",
@@ -2052,7 +2052,7 @@
   ],
   "tracked": 300000,
   "fov": 26.7204368895,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_72": {
   "stock": "polaroid_72",
@@ -2067,7 +2067,7 @@
   ],
   "tracked": 300000,
   "fov": 26.7204368895,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polacolor_58": {
   "stock": "polacolor_58",
@@ -2082,7 +2082,7 @@
   ],
   "tracked": 300000,
   "fov": 26.7204368895,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polacolor_59": {
   "stock": "polacolor_59",
@@ -2097,7 +2097,7 @@
   ],
   "tracked": 300000,
   "fov": 26.7204368895,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polacolor_79": {
   "stock": "polacolor_79",
@@ -2112,7 +2112,7 @@
   ],
   "tracked": 300000,
   "fov": 26.7204368895,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polaroid_664": {
   "stock": "polaroid_664",
@@ -2127,7 +2127,7 @@
   ],
   "tracked": 300000,
   "fov": 29.193151051,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_667": {
   "stock": "polaroid_667",
@@ -2142,7 +2142,7 @@
   ],
   "tracked": 300000,
   "fov": 29.193151051,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_803": {
   "stock": "polaroid_803",
@@ -2157,7 +2157,7 @@
   ],
   "tracked": 300000,
   "fov": 28.2970658919,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polaroid_804": {
   "stock": "polaroid_804",
@@ -2172,7 +2172,7 @@
   ],
   "tracked": 300000,
   "fov": 28.2970658919,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polacolor_20x24": {
   "stock": "polacolor_20x24",
@@ -2187,7 +2187,7 @@
   ],
   "tracked": 300000,
   "fov": 35.2509723479,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polacolor7_20x24": {
   "stock": "polacolor7_20x24",
@@ -2202,7 +2202,7 @@
   ],
   "tracked": 300000,
   "fov": 35.2509723479,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "polapan_20x24": {
   "stock": "polapan_20x24",
@@ -2217,7 +2217,7 @@
   ],
   "tracked": 300000,
   "fov": 35.2509723479,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "polacolor_40x80": {
   "stock": "polacolor_40x80",
@@ -2232,7 +2232,7 @@
   ],
   "tracked": 300000,
   "fov": 28.7794975503,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "impossible_8x10_color": {
   "stock": "impossible_8x10_color",
@@ -2247,7 +2247,7 @@
   ],
   "tracked": 300000,
   "fov": 28.2970658919,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "impossible_8x10_bw": {
   "stock": "impossible_8x10_bw",
@@ -2262,7 +2262,7 @@
   ],
   "tracked": 300000,
   "fov": 28.2970658919,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  },
  "bv_8x10_color": {
   "stock": "bv_8x10_color",
@@ -2277,7 +2277,7 @@
   ],
   "tracked": 300000,
   "fov": 28.2970658919,
-  "lut": "00dd468803489f9c"
+  "lut": "6422395814423860"
  },
  "bv_8x10_bw": {
   "stock": "bv_8x10_bw",
@@ -2292,6 +2292,6 @@
   ],
   "tracked": 300000,
   "fov": 28.2970658919,
-  "lut": "61388c6e8c131961"
+  "lut": "1bcab718fabf71ee"
  }
 }
