@@ -459,19 +459,17 @@ fn m_interval(a: f32, b: f32, dtau: f32, add: Light, tm: f32, stars_inline: bool
   m_tau = next;
 }
 
-// A compact complex has a normalized Gaussian chord and its own
-// catalogue SED. Its depth participates in the same front-to-back walk.
-fn m_hit_march(h: VtMarchHit, dust_on: f32, emit: bool) {
-  if (h.tag != 0xFFFFFFFFu) {
-    if (emit) {
-      let e = l_mul(m_trans, l_cluster(h.tag)) * h.val;
-      m_emis += e;
-      sg_light(l_show(l_cluster(h.tag)) * h.val, h.t, 1.0);
-      dv_moment(e, h.t);
-    }
-  } else {
-    m_screen(h.t, h.val * dust_on);
+// Clusters' light between the last call and t1: a compact complex has a
+// normalized Gaussian chord and its own catalogue SED.
+fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32) -> Light {
+  var j = l_zero();
+  for (var i = 0u; i < (*hits).glows; i++) {
+    let g = (*hits).glow[i];
+    let at = vt_gauss_cdf(t1 - g.t, 1.0 / g.rate);
+    if (at > g.at) { j += l_cluster(g.tag) * (g.val * (at - g.at)); }
+    (*hits).glow[i].at = at;
   }
+  return j;
 }
 
 // A named cloud: a screen at its closest approach.
@@ -618,7 +616,8 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           continue;
         }
         let len = span.t1 - span.t0;
-        let np = vt_prims_march(span, ray, &mhits);
+        vt_prims_march(span, ray, &mhits);
+        let np = mhits.n;
         let page = vt_nodes[span.node[0]];
         let owner = page.dust & VT_SLOT_MASK;
         if (m_lvl < 0 && owner != VT_NO_SLOT) {
@@ -632,9 +631,13 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
             steps += 1u;
             let col = vt_sheet_column(span, ray, ta, tb);
             let c = col.x + col.y + col.z + col.w;
+            var glow = l_zero();
+            if (stars_on) { glow = m_glow(&mhits, tb); }
             if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
               let tm = ta + m_jit * (tb - ta);
-              m_interval(ta, tb, c * dust_on, dv_froxel(tm) * c, tm, false, 1.0);
+              m_interval(ta, tb, c * dust_on, dv_froxel(tm) * c + glow, tm, false, 1.0);
+            } else if (l_any(glow)) {
+              m_interval(ta, tb, 0.0, glow, 0.5 * (ta + tb), true, 1.0);
             }
             ta = tb;
             if (!DV_SEGMENTED || ta >= span.t1) { break; }
@@ -674,7 +677,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           let dt = min(min(plan, t_end - t), sg_room(t));
           left = plan - dt;
           while (hi < np && mhits.hit[hi].t < t + dt) {
-            m_hit_march(mhits.hit[hi], dust_on, stars_on);
+            m_screen(mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
             hi += 1u;
           }
           let tm = t + m_jit * dt;
@@ -693,7 +696,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
             j_star = star_emis(eye + dir * tg, max(fp, u_acc.cfg.x * dg * d_len));
           }
           held = select(held + 1u, 0u, held + 1u == KS_STAR_STEPS);
-          if (stars_on) { stars = j_star; add = (stars + ms.neb.x * gas_hii + ms.neb.y * gas_dig) * step_w; }
+          if (stars_on) { stars = j_star; add = (stars + ms.neb.x * gas_hii + ms.neb.y * gas_dig) * step_w + m_glow(&mhits, t + dt); }
           if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
             var detail = 1.0;
@@ -704,7 +707,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           t += dt;
         }
         while (hi < np) {
-          m_hit_march(mhits.hit[hi], dust_on, stars_on);
+          m_screen(mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
           hi += 1u;
         }
       }
@@ -994,7 +997,11 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32) -> b
     let vv = max(dot(v, v), 1e-30);
     let ts = -dot(u0, v) / vv;
     let wq = u0 + ts * v;
-    if (dot(wq, wq) <= 30.0 && ts >= t0 && ts < t1) { return true; }
+    // A cloud is a screen at closest approach; a cluster shines along its chord.
+    let qq = dot(wq, wq);
+    if (qq > 30.0) { continue; }
+    let reach = select(0.0, sqrt(30.0 - qq) / sqrt(vv), kind == VT_PRIM_CLUSTER);
+    if (ts + reach >= t0 && ts - reach < t1) { return true; }
   }
   return false;
 }
@@ -1061,18 +1068,6 @@ fn ks_screen(tile_wg: u32, li: u32, tc: f32, dtau: f32) {
   }
   m_finish = max(m_finish, tc);
   m_tau = next;
-}
-
-fn ks_hit_march(tile_wg: u32, li: u32, h: VtMarchHit, dust_on: f32, emit: bool) {
-  if (h.tag != 0xFFFFFFFFu) {
-    if (emit) {
-      let e = l_mul(m_trans, l_cluster(h.tag)) * h.val;
-      m_emis += e;
-      dv_moment(e, h.t);
-    }
-  } else {
-    ks_screen(tile_wg, li, h.t, h.val * dust_on);
-  }
 }
 
 fn ks_write_empty(gid: vec2<u32>) {
@@ -2206,7 +2201,8 @@ fn ks_prim(
       continue;
     }
     let len = span.t1 - span.t0;
-    let np = vt_prims_march(span, ray, &mhits);
+    vt_prims_march(span, ray, &mhits);
+    let np = mhits.n;
     let page = vt_nodes[span.node[0]];
     let owner = page.dust & VT_SLOT_MASK;
     if (m_lvl < 0 && owner != VT_NO_SLOT) {
@@ -2217,13 +2213,17 @@ fn ks_prim(
       steps += 1u;
       let col = vt_sheet_column(span, ray, span.t0, span.t1);
       let c = col.x + col.y + col.z + col.w;
+      var glow = l_zero();
+      if (g.stars_on) { glow = m_glow(&mhits, span.t1); }
       if (c > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) {
         if (m_cursor < min(span.t1, m_far)) {
           m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, min(span.t1, m_far), m_tau, g.jit_x);
           m_cursor = min(span.t1, m_far);
         }
         let tm = span.t0 + g.jit_x * len;
-        ks_interval(wg_id.x, li, span.t0, span.t1, c * dust_on, dv_froxel(tm) * c, tm);
+        ks_interval(wg_id.x, li, span.t0, span.t1, c * dust_on, dv_froxel(tm) * c + glow, tm);
+      } else if (l_any(glow)) {
+        ks_interval(wg_id.x, li, span.t0, span.t1, 0.0, glow, 0.5 * (span.t0 + span.t1));
       }
       continue;
     }
@@ -2258,7 +2258,7 @@ fn ks_prim(
       let dt = min(plan, t_end - t);
       left = plan - dt;
       while (hi < np && mhits.hit[hi].t < t + dt) {
-        ks_hit_march(wg_id.x, li, mhits.hit[hi], dust_on, g.stars_on);
+        ks_screen(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
         hi += 1u;
       }
       let tm = t + g.jit_x * dt;
@@ -2279,7 +2279,7 @@ fn ks_prim(
       if (g.stars_on) {
         let j_gas = ms.neb.x * gas_hii + ms.neb.y * gas_dig;
         gas = ks_gas_share(j_gas, j_star);
-        add = (j_star + j_gas) * step_w;
+        add = (j_star + j_gas) * step_w + m_glow(&mhits, t + dt);
       }
       if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {
@@ -2289,7 +2289,7 @@ fn ks_prim(
       t += dt;
     }
     while (hi < np) {
-      ks_hit_march(wg_id.x, li, mhits.hit[hi], dust_on, g.stars_on);
+      ks_screen(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
       hi += 1u;
     }
   }
