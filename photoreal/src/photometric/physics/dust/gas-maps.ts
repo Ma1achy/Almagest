@@ -6,13 +6,14 @@
 // nuclear ring to the outer disc.
 import { params as p } from '../data/params';
 import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas } from '../gas/gas-field';
+import { HOLE_TWIST, STRUCTURE_TWIST } from '../gas/disc-structure';
 import { KAPPA_D } from '../gas/metallicity';
 import { leakedPhotons } from '../../volume/hii-clusters';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
 import { cloudComponents, type Complex } from '../../subsystems/local-ism';
 import { namedClouds } from './named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../gas/vertical';
-import { evalSpiralKinematics, evalYoungMidplaneZ, spiralArmAngleAtR, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 
 export const GAS_MAP_R = 512;
 export const GAS_MAP_PHI = 512;
@@ -43,6 +44,23 @@ export interface GasMaps {
 // turbulence sets each phase's log-density variance, ln(1 + b^2 M^2)
 // (Padoan & Nordlund 2011; Federrath+2008).
 const SOUND = { H2: .19, HIcold: .8, HIwarm: 7.2 } as const;
+
+/**
+ * Calm share of warm atomic gas (vt-sample.wgsl VT_CALM), one less its density
+ * contrast over the cold gas's, which the turbulent field has (rms 5.9; b M =
+ * 6.1): isothermal turbulence has an rms of b M in both, so the contrast is
+ * the ratio of their Mach numbers, taken at 0.6 R25 (0.13 to 0.22 over a disc).
+ * The molecular gas outside clouds, seen only on scales above 1.3 kpc
+ * (diffuseH2, Pety+2013), takes the same share (assumed).
+ */
+export const CALM = 1 - dispersionHI(.6) / SOUND.HIwarm / (p.sigmaCold / SOUND.HIcold);
+/**
+ * Hot gas breaks the warm gas up where stars form: what is still calm falls
+ * as exp(-Q), Q the star formation rate over the Sun's, times this. Fitted:
+ * with it the density field round the Sun has the spread per octave of scale of
+ * the dust map of Edenhofer+2024 within 420 pc (disc/local.py).
+ */
+export const CALM_LOSS = 1.4;
 
 // H-alpha per unit star formation, Kennicutt 1998 ARA&A 36 189 (Salpeter
 // IMF): 1.26e41 erg/s per Msun/yr.
@@ -145,14 +163,15 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
     const lo = rMinKpc * Math.exp(lnSpan * i / nR) / k, hi = rMinKpc * Math.exp(lnSpan * (i + 1) / nR) / k;
     return Math.PI * (hi * hi - lo * lo);
   };
-  // Rows are stored in the arm's frame: azimuth minus the arm phase at that
-  // radius (linear between GAS_TABLE knots), so bilinear interpolation
-  // between rows follows a lane instead of combing it into beads.
+  // Rows are stored in a wound frame: azimuth minus the mean winding of the
+  // patches and holes (disc-structure.ts) at that radius (linear between
+  // GAS_TABLE knots), so bilinear interpolation between rows follows them
+  // instead of combing them into beads. The arms wind faster, but their
+  // lanes are several rows' shift wide in azimuth.
   const shift = new Float64Array(GAS_TABLE);
   for (let row = 0; row < GAS_TABLE; row++) {
-    const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE) / k;
-    const a = ctx.armsEff ? spiralArmAngleAtR(ctx, 0, r, evalSpiralKinematics(ctx, r).dustPhaseRad) : 0;
-    shift[row] = row ? a - 2 * Math.PI * Math.round((a - shift[row - 1]!) / (2 * Math.PI)) : a;
+    const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE);
+    shift[row] = ctx.winding * (STRUCTURE_TWIST + HOLE_TWIST) / 2 * Math.log(r);
   }
   const shiftAt = (u: number) => {
     const x = Math.min(Math.max(u * GAS_TABLE - .5, 0), GAS_TABLE - 1);
@@ -274,18 +293,18 @@ function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
       const a = w, b = ringWeights(patterns[1].ctx, gas.model, g, r, t.bar, nPhi, offset);
       const wa = patterns[0]!.weight, wb = patterns[1].weight;
       w = { HI: a.HI.map((x, j) => wa * x + wb * b.HI[j]!), H2: a.H2.map((x, j) => wa * x + wb * b.H2[j]!), W: a.W,
-        cold: a.cold.map((x, j) => wa * x + wb * b.cold[j]!) };
+        cold: a.cold.map((x, j) => wa * x + wb * b.cold[j]!), clumped: a.clumped.map((x, j) => wa * x + wb * b.clumped[j]!) };
     }
     for (let j = 0; j < nPhi; j++) {
       const o = 4 * (i * nPhi + j), h2 = w.H2[j]!, hi = row.atomic * w.HI[j]!, cold = w.cold[j]!;
-      map[o] = row.diffuse * h2;
+      map[o] = row.diffuse * Math.max(0, (h2 - (1 - p.diffuseH2) * w.clumped[j]!) / p.diffuseH2);
       map[o + 1] = cold * hi;
       map[o + 2] = (1 - cold) * p.warmDust * hi;
       map[o + 3] = row.lifted * h2;
       aux[o] = evalYoungMidplaneZ(ctx, r / t.kpcPerUnit, 2 * Math.PI * (j + .5) / nPhi + offset);
       aux[o + 1] = row.young * h2;
       aux[o + 2] = row.young * h2;
-      aux[o + 3] = row.clumped * h2;
+      aux[o + 3] = row.clumped * w.clumped[j]!;
     }
   }
   return { ...header, map, aux };

@@ -148,7 +148,7 @@ fn vt_gas_block_row(gb: u32, u: f32, k: u32) -> vec4f {
   return mix(vt_tables[gb + 4u + 2u * i + k], vt_tables[gb + 4u + 2u * (i + 1u) + k], x - f32(i));
 }
 // young: star-forming weight; dig: the same light spread over the diffuse ionised layer (gas-maps.ts spreadDig).
-struct VtGasDirect { a: vec4f, clumped: f32, d: f32, young: f32, dig: f32 }
+struct VtGasDirect { a: vec4f, clumped: f32, d: f32, young: f32, dig: f32, calm: f32 }
 // Step hint for a host march (private, not part of the contract): set
 // vt_hint_dl to the ray's local direction before vt_sample; vt_gas_direct
 // leaves the smallest |distance to a sheet| / |rate the ray crosses it| over
@@ -159,7 +159,7 @@ var<private> vt_hint: vec3f;
 // Face-on amplitudes per phase (H2, cold, warm, lifted; local units), clumped
 // H2, and d = z - z0 of the primary sheet at local pl, footprint fpl (local).
 fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
-  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0, 0.0);
+  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0, 0.0, 0.0);
   let r0 = vt_systems[sys].tables.x + VT_SYS_COMP;
   let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
   for (var c = 0u; c < nc; c++) {
@@ -203,12 +203,13 @@ fn vt_heights(pl: vec3f) -> VtHeights {
 
 struct VtGasAndHeights { gd: VtGasDirect, hs: VtHeights }
 fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights {
-  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0, 0.0);
+  var g = VtGasDirect(vec4f(0.0), 0.0, 0.0, 0.0, 0.0, 0.0);
   let r0 = vt_sys_row + VT_SYS_COMP;
   let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
   let g_sys = vt_tables[vt_sys_row + 13u];
   let levels = f32(vt_gas_levels() - 1u);
-  var hs = VtHeights(vec4f(1e-9, 1e-9, 1e-9, g_sys.w), vt_tables[vt_sys_row + 14u].x);
+  let own = vt_tables[vt_sys_row + 14u];
+  var hs = VtHeights(vec4f(1e-9, 1e-9, 1e-9, g_sys.w), own.x);
   var got_h = false;
   var hx = 1e30;
   var hy = 1e30;
@@ -244,6 +245,7 @@ fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights 
     if ((info.y & 1u) != 0u) { g.d = (q.z - aux.x) / geo.x; }
   }
   if (!got_h) { hs = vt_heights(pl); }
+  g.calm = VT_CALM * exp(-own.y * g.young);
   vt_hint = vec3f(hx, hy, min(hs.h.x, min(hs.h.y, hs.h.z)));
   return VtGasAndHeights(g, hs);
 }
@@ -731,6 +733,14 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
   }
 }
 
+// Calm share of a gas phase: the part that takes the noise's mean, phi 1, not
+// phi. Smooth molecular gas and undisturbed warm gas keep the contrast of
+// their own slow turbulence (gas-maps.ts CALM). Bubbles of hot gas break the
+// warm gas up where stars form (VtGasDirect.calm).
+const VT_CALM: f32 = 0.81;
+// The noise for H2 outside clouds, cold HI, warm HI and lifted gas.
+fn vt_phase_phi(phi: f32, calm: f32) -> vec4f { return vec4f(mix(phi, 1.0, VT_CALM), phi, mix(phi, 1.0, calm), phi); }
+
 // Share of the density noise the march's samplers keep (1 all, 0 its mean).
 var<private> vt_noise: f32 = 1.0;
 
@@ -742,7 +752,9 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
   let scale = vt_tables[sys_row];
   let phase = vt_tables[sys_row + 2u].xyz;
   let gamer_y = vt_tables[sys_row + 7u].y;
-  let sh = dust_shear(length(world.xy)) * scale.z;
+  let drive = vt_tables[sys_row + 1u].zw;
+  let radius = length(world.xy);
+  let sh = dust_shear(radius) * scale.z;
   let c = cos(sh.x);
   let s = sin(sh.x);
   let stretch = max(0.5 * (abs(sh.y) + sqrt(4.0 + sh.y * sh.y)), scale.w);
@@ -760,7 +772,7 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
     for (var j = 0u; j < 4u; j++) {
       let k = 4u * b + j;
       let ak = amp_b[j];
-      let w = gamer_resolve(fp * stretch * frequency);
+      let w = gamer_resolve(fp * stretch * frequency) * gamer_drive(b, radius, drive, frequency);
       unresolved += (1.0 - w * w) * ak * ak;
       if (w > 0.0) {
         resolved = true;
@@ -829,7 +841,7 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
     phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
   }
   let s0 = vt_sech2(d, h.x);
-  let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * phi;
+  let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi;
   let kd = (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
   var neb = vec2f(0.0);
   if ((mask & VT_NEB) != 0u) {
@@ -975,7 +987,7 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
       phi = mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
-    let ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * phi;
+    let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi;
     kd += (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
     if ((mask & VT_NEB) != 0u) {
       let l3 = lw * lw * lw;
@@ -1050,9 +1062,10 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     }
     let s0 = vt_sech2(d, h.x);
     let w_map = phi * (1.0 - cav.blend);
-    var ksum = ((gd.a.x + gd.clumped) * s0 + gd.a.y * vt_sech2(d, h.y) + gd.a.z * vt_sech2(d, h.z) + gd.a.w * vt_expp(d, h.w)) * w_map;
+    let own = vt_phase_phi(phi, gd.calm) * (1.0 - cav.blend);
+    var ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), own) + gd.clumped * s0 * w_map;
     if (cav.blend > 0.0) {
-      let lay = vt_solar_layer(cav, pl.z, h.w) * detail;
+      let lay = vt_solar_layer(cav, pl.z, h.w) * vt_phase_phi(detail, gd.calm);
       ksum += lay.x + lay.y + lay.z + lay.w;
     }
     kd += ksum * (cav.f * lw) + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
@@ -1135,9 +1148,9 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
       if ((mask & VT_DUST) != 0u) {
         let s0 = vt_sech2(d, h.x);
         let w_map = phi * (1.0 - cav.blend);
-        let kap = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * w_map;
+        let kap = vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)) * vt_phase_phi(phi, gd.calm) * (1.0 - cav.blend);
         var layer = vec4f(0.0);
-        if (cav.blend > 0.0) { layer = vt_solar_layer(cav, pl.z, hs.h.w) * detail; }
+        if (cav.blend > 0.0) { layer = vt_solar_layer(cav, pl.z, hs.h.w) * vt_phase_phi(detail, gd.calm); }
         x.kappa += (kap + layer) * (cav.f * lw);
         x.kappa_clumped += gd.clumped * s0 * w_map * cav.f * lw;
         // Circumgalactic dust is not part of the disc ISM the Local Bubble evacuates (live).

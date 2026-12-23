@@ -167,6 +167,8 @@ export interface DustFieldParams {
   /** Relative field alignment, blending in the alternate fine structure above unity. */
   regime: number;
   phase: [number, number, number];
+  /** Radius (scene units) where the largest eddies reach the top period, and their size at the centre over it. Absent: the top period everywhere. */
+  drive?: [number, number];
 }
 
 // noise-fit relations.csv. Projected targets, calibrated only on
@@ -187,7 +189,7 @@ export const DUST_FIELD_FLOATS = 32;
 /** dust-field.wgsl DustFieldParams: scale, shape, phase, amp[4] (16 x a_k / sigma_band), gamer (alpha, octave rms, band decay). */
 export function dustFieldUniform(p: DustFieldParams, g: GamerParams = GAMER_DEFAULTS) {
   const { band } = gamerSpectrum(g, p.ratio);
-  return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength > 0 ? 1 : 0, p.core, 0, 0, ...p.phase, 0,
+  return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength > 0 ? 1 : 0, p.core, ...(p.drive ?? [0, 0]), ...p.phase, 0,
     ...band, g.alpha, GAMER_OCTAVE_RMS, g.decay, 0);
 }
 

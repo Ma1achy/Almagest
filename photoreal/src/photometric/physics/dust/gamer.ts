@@ -80,10 +80,24 @@ export interface GamerParams {
   floor: number;
   /** Per-band filament power decay: band b inverts with alpha * decay^b. */
   decay: number;
+  /** Amplitude index, filament power and level of the first band (350 to 44 pc): see GAMER_DEFAULTS. */
+  topNu: number; topAlpha: number; topLevel: number;
 }
-export const GAMER_DEFAULTS: GamerParams = { nu: 1, nuSmall: 1, fBreak: 1e9, alpha: 2, floor: 0.1, decay: 0.7 };
+//
+// The first band peaks where its sum crosses -topLevel, not 0 (2026-12-23).
+// The surfaces z = 0 of a noise close round equal cells: seen face-on a thin
+// disc became a net of clean membranes with holes of one size. The dust round
+// the Sun (Edenhofer+2024, |r| < 420 pc) has ragged clumps in broken walls
+// instead. An off-centre level opens the cells, and a flatter topNu roughens
+// what is left. Against that map: rms of ln density per octave at 30, 60, 120
+// and 240 pc 0.20 0.32 0.43 0.49; before 0.21 0.28 0.29 0.29, now 0.26 0.29
+// 0.28 0.29. Densest tenth of the volume holds 0.66 of the dust; before 0.49,
+// now 0.57. The large scales stay low: the Local Bubble adds to the map's.
+export const GAMER_DEFAULTS: GamerParams = { nu: 1, nuSmall: 1, fBreak: 1e9, alpha: 2, floor: 0.1, decay: 0.7, topNu: .5, topAlpha: 2.5, topLevel: .7 };
 /** Filament power of band b. */
-export const gamerBandAlpha = (g: GamerParams, b: number) => g.alpha * g.decay ** b;
+export const gamerBandAlpha = (g: GamerParams, b: number) => b ? g.alpha * g.decay ** b : g.topAlpha;
+/** Added to the band's sum before the inverse transform. */
+export const gamerLevel = (g: GamerParams, b: number) => b ? 0 : g.topLevel;
 /** Octaves per GAMER band; GAMER_K / GAMER_BAND bands multiply. */
 export const GAMER_BAND = 4;
 export const GAMER_BANDS = 4;
@@ -129,9 +143,9 @@ export function gamerFrequencies(ratio: number) {
 }
 
 /** Amplitudes (broken power law, continuous at the break) and the full-spectrum standard deviation of s. */
-export function gamerSpectrum(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak'>, ratio: number) {
+export function gamerSpectrum(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak' | 'topNu'>, ratio: number) {
   const f = gamerFrequencies(ratio);
-  const a = f.map(v => v <= g.fBreak ? v ** -g.nu : g.fBreak ** -g.nu * (v / g.fBreak) ** -g.nuSmall);
+  const a = f.map((v, k) => k < GAMER_BAND ? v ** -g.topNu : v <= g.fBreak ? v ** -g.nu : g.fBreak ** -g.nu * (v / g.fBreak) ** -g.nuSmall);
   const total = Math.sqrt(a.reduce((s, v) => s + v * v, 0)) * GAMER_OCTAVE_RMS;
   // Each band is standardised by its own sigma; band[k] is a_k / sigma_band(k).
   const band = a.map((v, k) => {
@@ -149,6 +163,17 @@ export function gamerSpectrum(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak'>,
  */
 export function gamerResolve(width: number) {
   const t = Math.min(1, Math.max(0, (width - 0.25) / 0.25));
+  return 1 - t * t * (3 - 2 * t);
+}
+
+/**
+ * Share of an octave the turbulence drives at radius r: the largest eddies
+ * follow the layer's height, close to a straight line in radius: from `core`
+ * times the top period at the centre to all of it at `full`. Wider octaves drop out.
+ */
+export function gamerDrive(band: number, r: number, [full, core]: readonly [number, number], frequency: number) {
+  if (band > 0 || r >= full) return 1;
+  const t = Math.min(1, Math.max(0, 1 / (Math.max(core + (1 - core) * r / full, .125) * frequency) - 1));
   return 1 - t * t * (3 - 2 * t);
 }
 
@@ -171,7 +196,7 @@ export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [nu
     let sum = 0, unresolved = 0;
     for (let k = b * GAMER_BAND; k < (b + 1) * GAMER_BAND; k++) {
       // One global anisotropy (p.vertical, inside dustFrame), as in GAMER.
-      const w = gamerResolve(fp * Math.max(stretch, p.vertical) * f[k]!);
+      const w = gamerResolve(fp * Math.max(stretch, p.vertical) * f[k]!) * gamerDrive(b, Math.hypot(world[0], world[1]), p.drive ?? [0, 0], f[k]!);
       const ak = band[k]!;
       unresolved += (1 - w * w) * ak * ak;
       if (w <= 0) continue;
@@ -347,7 +372,7 @@ export function gamerSumDensity(c: number[]) {
  * footprint whose sigma_u is that row's (bisection on the band's own
  * spectrum and lacunarities, unsheared frame: a stretch only rescales the footprint).
  */
-function gamerResolvedDensity(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak'>, ratio: number, band: number, n = LUT_N) {
+function gamerResolvedDensity(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak' | 'topNu'>, ratio: number, band: number, n = LUT_N) {
   const sp = gamerSpectrum(g, ratio);
   const f = sp.f.slice(band * GAMER_BAND, (band + 1) * GAMER_BAND), a = sp.a.slice(band * GAMER_BAND, (band + 1) * GAMER_BAND);
   const total = Math.sqrt(a.reduce((s, v) => s + v * v, 0)) * GAMER_OCTAVE_RMS;
@@ -368,15 +393,16 @@ export interface GamerTable { rows: Float64Array[]; mean: Float64Array; density:
 const tables = new Map<string, GamerTable>();
 const densityCache = new Map<string, Float64Array[]>();
 export function gamerTable(g: GamerParams, ratio = 2, band = 0): GamerTable {
-  const key = `${g.nu}|${g.nuSmall}|${g.fBreak}|${g.alpha}|${g.floor}|${ratio}|${band}`;
+  const level = gamerLevel(g, band);
+  const key = `${g.nu}|${g.nuSmall}|${g.fBreak}|${g.topNu}|${level}|${g.alpha}|${g.floor}|${ratio}|${band}`;
   const hit = tables.get(key);
   if (hit) return hit;
-  const dk = `${g.nu}|${g.nuSmall}|${g.fBreak}|${ratio}|${band}`;
+  const dk = `${g.nu}|${g.nuSmall}|${g.fBreak}|${g.topNu}|${ratio}|${band}`;
   let density = densityCache.get(dk);
   if (!density) { density = gamerResolvedDensity(g, ratio, band, LUT_N); densityCache.set(dk, density); }
   const rows = gamerRows(g);
   const mean = new Float64Array(rows.length);
-  rows.forEach((row, j) => { let s = 0; const p = density![j]!; for (let i = 0; i < NG; i++) s += p[i]! * row[i]!; mean[j] = s * DG; });
+  rows.forEach((row, j) => { let s = 0; const p = density![j]!; for (let i = 0; i < NG; i++) s += p[i]! * gridAt(row, -ZG + i * DG + level); mean[j] = s * DG; });
   const t = { rows, mean, density };
   tables.set(key, t);
   return t;
@@ -384,9 +410,9 @@ export function gamerTable(g: GamerParams, ratio = 2, band = 0): GamerTable {
 
 /** ln(G / M) at (z_r, sigma_u), bilinear over LUT rows: the CPU twin of the LUT read. */
 export function gamerLogPhi(s: GamerSample, g: GamerParams, ratio = 2, band = 0) {
-  const t = gamerTable(g, ratio, band), n = t.rows.length;
+  const t = gamerTable(g, ratio, band), n = t.rows.length, zr = s.zr + gamerLevel(g, band);
   const y = Math.min(n - 1, Math.max(0, s.su * (n - 1))), j = Math.min(n - 2, Math.floor(y)), f = y - j;
-  const a = Math.log(gridAt(t.rows[j]!, s.zr) / t.mean[j]!), b = Math.log(gridAt(t.rows[j + 1]!, s.zr) / t.mean[j + 1]!);
+  const a = Math.log(gridAt(t.rows[j]!, zr) / t.mean[j]!), b = Math.log(gridAt(t.rows[j + 1]!, zr) / t.mean[j + 1]!);
   return a + f * (b - a);
 }
 
@@ -398,7 +424,7 @@ export const gamerPhi = (s: GamerSample | GamerSample[], g: GamerParams, ratio =
 export const gamerMean = (g: GamerParams) => gamerG(0, 1, g);
 
 // LUT layout (rgba16float 3D, LUT_N x LUT_N x LUT_NA, mip 0 only):
-//   x: u = sqrt(|z_r| / LUT_ZMAX)  (dense near z = 0, where the filaments are)
+//   x: u = sqrt(|z_r + level| / LUT_ZMAX)  (dense near 0, where the filaments are)
 //   y: sigma_u in [0, 1], row j at sigma_u = j / (LUT_N - 1), texel coordinate (sigma_u (LUT_N - 1) + .5) / LUT_N
 //   z: band b at w = (b + 0.5) / LUT_NA, baked at alpha * decay^b
 //   r: ln(G / M) for the shared floor, nu and lacunarity; g, b, a unused.
@@ -422,9 +448,9 @@ export function gamerLutRowRead(row: ArrayLike<number>, zr: number, n = LUT_N) {
   return row[i]! + (x - i) * (row[i + 1]! - row[i]!);
 }
 /** Mean of exp(read) over a density on the fine grid. */
-function rowReadMean(row: ArrayLike<number>, p: Float64Array, n: number) {
+function rowReadMean(row: ArrayLike<number>, p: Float64Array, n: number, level: number) {
   let s = 0;
-  for (let i = 0; i < NG; i++) if (p[i]! > 0) s += p[i]! * Math.exp(gamerLutRowRead(row, -ZG + i * DG, n));
+  for (let i = 0; i < NG; i++) if (p[i]! > 0) s += p[i]! * Math.exp(gamerLutRowRead(row, -ZG + i * DG + level, n));
   return s * DG;
 }
 export function gamerLut(g: GamerParams, ratio = 2, n = LUT_N, na = LUT_NA) {
@@ -440,7 +466,7 @@ export function gamerLut(g: GamerParams, ratio = 2, n = LUT_N, na = LUT_NA) {
       }
       // The last row (nothing resolved) is exactly 0 already.
       for (let it = 0; it < 3 && j < n - 1; it++) {
-        const c = Math.log(rowReadMean(row, t.density[j]!, n));
+        const c = Math.log(rowReadMean(row, t.density[j]!, n, gamerLevel(g, k)));
         for (let i = 0; i < n; i++) row[i] = f16Round(row[i]! - c);
       }
       for (let i = 0; i < n; i++) out[4 * (i + n * (j + n * k))] = row[i]!;
