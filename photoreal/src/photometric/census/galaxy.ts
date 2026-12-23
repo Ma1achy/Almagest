@@ -160,6 +160,10 @@ export function arrivals(n: Name, path: Path, until: number, { bins = 4, from = 
 export interface Past {
   /** Steps filled; the last one may be cut short at the time asked for. */
   steps: number;
+  /** Light today of the stars formed in each step, by age group and band, before dust; brought-in stars apart. Only when the past is kept. */
+  light?: Float64Array; guests?: Float64Array;
+  /** Metals of the stars of each step, log over solar. */
+  iron?: Float64Array;
   /** Msun/yr formed in place; kpc; 12+log(O/H) of the gas; share born in the centre; surviving Msun brought by mergers. */
   rate: Float64Array; disc: Float64Array; oxygen: Float64Array; centre: Float64Array; brought: Float64Array;
 }
@@ -181,6 +185,10 @@ export interface Galaxy {
   last?: Merger; next?: Merger; disturbed: number; major: number;
   /** Luminosity by band, Lsun(r)-like units of F_nu, before and after dust (all directions averaged). */
   light: Record<Band, number>; seen: Record<Band, number>; av: number;
+  /** The same light before dust, split by age of the stars: AGE_GROUPS rows of NB bands. */
+  byAge: Float64Array;
+  /** V magnitudes of the clouds the youngest stars sit in, and of the open disc. */
+  birthAv: number;
   kind: Kind;
 }
 export type Kind = 'spiral' | 'barred spiral' | 'lenticular' | 'elliptical' | 'irregular' | 'clumpy' | 'compact' | 'merger' | 'disc';
@@ -192,7 +200,12 @@ const logistic = (x: number) => 1 / (1 + Math.exp(-x));
 /** Ordered turning against random motion of the gas. Random motion with age: Uebler et al. (2019), molecular. */
 const gasSpread = (z: number) => 10.9 + 11 * Math.min(z, 5);
 
-const scratch = newPast(), whole = new Float64Array(NB), youngLight = new Float64Array(NB), partLight = new Float64Array(NB);
+const scratch = newPast(), partLight = new Float64Array(NB);
+/** Age groups of the light, yr: ionising stars, those drifting out of the arms, those mixing in, the smooth rest. */
+export const AGE_EDGES = [0, 1e7, 1e8, 1e9, Infinity] as const;
+export const AGE_GROUPS = 4;
+/** Pieces a step is cut into: the fast changes of the last 100 Myr are followed at 10, 30 and 100 Myr. */
+const CUTS = [0, 1e7, 3e7, 1e8, 1e9, Infinity], GROUP_OF = [0, 1, 1, 2, 3];
 
 /** Time in which molecular gas turns to stars, Gyr (Tacconi et al. 2018; shorter in dwarfs, as xCOLD GASS finds). */
 function moleculeTime(logM: number, z: number, offset: number) {
@@ -320,32 +333,38 @@ export function galaxy(ask: Ask): Galaxy {
 
   const quietness = smooth(-0.7, -1.4, offset);
   // light, ages and size from the whole past
-  whole.fill(0); youngLight.fill(0);
+  const byAge = new Float64Array(AGE_GROUPS * NB);
+  past.light?.fill(0); past.guests?.fill(0);
   let mass = 0, ironSum = 0, discMass = 0, logR = 0, discLight = 0, logRL = 0, ageL = 0;
   // total metals of the stars; the direct oxygen scale runs up to 0.3 dex low in big galaxies
   const rich = 0.5 * smooth(9.6, 11.2, logM) + 0.1 * normal(n, 31), iron = (o: number) => Math.max(-2, 1.15 * (o - SOLAR_OH) + rich);
   for (let k = 0; k < steps; k++) {
     const t0 = T[k]!, t1 = Math.min(T[k + 1]!, now), r = past.rate[k]!, fe = iron(past.oxygen[k]!);
     const old = (now - t0) * 1e9, young = Math.max(0, now - t1) * 1e9;
-    partLight.fill(0);
-    if (young < 1e8) {
-      // the last 100 Myr carry the fast changes
-      addLight(r, Math.max(young, 1e8), old, fe, partLight);
-      const edges = [0, 1e7, 3e7, 1e8];
-      for (let i = 0; i < 3; i++) {
-        const a = Math.max(young, edges[i]!), b = Math.min(old, edges[i + 1]!), tt = now - (edges[i]! + edges[i + 1]!) / 2e9;
-        if (b <= a) continue;
-        const rate = r * burst(tt) * (1 + flare(tt));
-        if (i === 0) { youngLight.fill(0); addLight(Math.max(rate, 0.6 * sfr), a, b, fe, youngLight); }
-        else addLight(rate, a, b, fe, partLight);
-      }
-    } else addLight(r, young, old, fe, partLight);
+    let L = 0;
+    if (past.iron) past.iron[k] = fe;
+    for (let i = 0; i < 5; i++) {
+      const a = Math.max(young, CUTS[i]!), b = Math.min(old, CUTS[i + 1]!);
+      if (b <= a) continue;
+      const tt = now - (CUTS[i]! + CUTS[i + 1]!) / 2e9;
+      let rate = i < 3 ? r * burst(tt) * (1 + flare(tt)) : r;
+      if (i === 0) rate = Math.max(rate, 0.6 * sfr);
+      partLight.fill(0); addLight(rate, a, b, fe, partLight);
+      const row = GROUP_OF[i]! * NB;
+      for (let q = 0; q < NB; q++) byAge[row + q]! += partLight[q]!;
+      if (past.light) for (let q = 0, o = k * AGE_GROUPS * NB + row; q < NB; q++) past.light[o + q]! += partLight[q]!;
+      if (i) L += partLight[4]!;
+    }
     // stars brought in are old and poor in metals
-    if (past.brought[k]!) addLight(past.brought[k]! / 0.6 / 1e9, Math.max(old, 2e9), Math.max(old, 2e9) + 1e9, Math.min(-0.3, fe - 0.3), partLight);
-    const m = r * (old - young) * (1 - LAW.returned), d = m * (1 - past.centre[k]!), L = partLight[4]!, R = Math.log(past.disc[k]!);
+    if (past.brought[k]!) {
+      partLight.fill(0); addLight(past.brought[k]! / 0.6 / 1e9, Math.max(old, 2e9), Math.max(old, 2e9) + 1e9, Math.min(-0.3, fe - 0.3), partLight);
+      for (let q = 0; q < NB; q++) byAge[3 * NB + q]! += partLight[q]!;
+      if (past.guests) for (let q = 0; q < NB; q++) past.guests[q]! += partLight[q]!;
+      L += partLight[4]!;
+    }
+    const m = r * (old - young) * (1 - LAW.returned), d = m * (1 - past.centre[k]!), R = Math.log(past.disc[k]!);
     mass += m + past.brought[k]!; ironSum += m * fe + past.brought[k]! * (fe - 0.35);
     discMass += d; logR += d * R; discLight += L; logRL += L * R; ageL += L * (now - (t0 + t1) / 2);
-    for (let b = 0; b < NB; b++) whole[b]! += partLight[b]!;
   }
   const bt = Math.max(0.01, Math.min(0.99, bulge / stars));
   // stars move outward a little with time: half way between birth place and light today
@@ -368,9 +387,9 @@ export function galaxy(ask: Ask): Galaxy {
   const birth = Math.min(6, -2.5 * Math.log10(1 - Math.min(0.996, hidden)) * 10 ** (0.12 * normal(n, 33))) * (1 - 0.6 * quietness) / REDDENING[0]!;
   const light = {} as Record<Band, number>, seen = {} as Record<Band, number>;
   BAND_NAMES.forEach((b, i) => {
-    light[b] = whole[i]! + youngLight[i]!;
-    const a = layer(tau * REDDENING[i]!);
-    seen[b] = whole[i]! * 10 ** (-0.4 * a) + youngLight[i]! * 10 ** (-0.4 * birth * REDDENING[i]!);
+    const first = byAge[i]!, rest = byAge[NB + i]! + byAge[2 * NB + i]! + byAge[3 * NB + i]!;
+    light[b] = rest + first;
+    seen[b] = rest * 10 ** (-0.4 * layer(tau * REDDENING[i]!)) + first * 10 ** (-0.4 * birth * REDDENING[i]!);
   });
 
   // form
@@ -404,7 +423,7 @@ export function galaxy(ask: Ask): Galaxy {
     bar, barLength: bar ? discScale * (0.9 + 0.7 * uniform(n, 22)) : 0,
     ring: settled > 0.6 && uniform(n, 23) < 0.10 + 0.3 * Number(bar > 0) * smooth(9.8, 10.6, logM) ? 0.4 + 0.5 * uniform(n, 26) : 0,
     outerRing: settled > 0.6 && logM > 9.8 && uniform(n, 27) < 0.05 + 0.08 * Number(bar > 0) ? 0.4 + 0.5 * uniform(n, 30) : 0,
-    blackHole, eddington, activeErg: 1.26e38 * blackHole * eddington, last, next, disturbed, major, light, seen, av, kind,
+    blackHole, eddington, activeErg: 1.26e38 * blackHole * eddington, last, next, disturbed, major, light, seen, av, byAge, birthAv: birth, kind,
   };
 }
 /** Dust: V optical depth per Msun/pc^2 of dust, the renderer's value (gas.json tauPerSigma over dgSolar). */
@@ -425,6 +444,8 @@ function halfRadius(b: number, d: number, s: number) {
   return Math.sqrt(lo * hi);
 }
 export { newPast };
+/** A past that also keeps its light step by step, for `formation`. */
+export const newLitPast = (): Past => ({ ...newPast(), light: new Float64Array(STEPS * AGE_GROUPS * NB), guests: new Float64Array(NB), iron: new Float64Array(STEPS) });
 /** AB magnitude difference of two bands: colours, after dust. */
 export const colour = (g: Galaxy, a: Band, b: Band, bare = false) => -2.5 * Math.log10((bare ? g.light : g.seen)[a] / (bare ? g.light : g.seen)[b]);
 /** Absolute AB magnitude (r of the Sun 4.65). */

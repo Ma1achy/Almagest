@@ -1,13 +1,11 @@
-// Census galaxies as parameters of the live renderer, for live.mjs.
-import { censusGalaxy } from '../../../src/photometric/surprise';
-const wishes = [
-  { name: 'spiral', seed: 4, wish: { logStars: [10.5, 10.9], kinds: ['spiral', 'barred spiral'] } },
-  { name: 'dwarf', seed: 8, wish: { logStars: [8.5, 9], kinds: ['irregular'] } },
-  { name: 'elliptical', seed: 3, wish: { logStars: [10.8, 11.3], kinds: ['elliptical'] } },
-  { name: 'early', seed: 5, wish: { back: 10, logStars: [9.8, 10.5], kinds: ['clumpy'] } },
-] as const;
-console.log(JSON.stringify(wishes.map(w => {
-  let s = w.seed;
-  const r = () => (s = (s * 16807 + 11) % 2147483647) / 2147483647, x = censusGalaxy(r, 'true', structuredClone(w.wish) as never);
-  return { name: w.name, params: x.params, kpc: x.galaxy.radius, sfr: x.galaxy.sfr, stars: x.galaxy.stars, light: x.galaxy.light };
+// The eight galaxies of eight.json as parameters of the live renderer: npx vite-node tools/objects/galaxy-census/live-params.ts > params.json
+// The names are fixed, so a before and an after show the same galaxies whatever the code between them did.
+import { readFileSync } from 'node:fs';
+import { drawnParams } from '../../../src/photometric/census/drawn';
+import { galaxy } from '../../../src/photometric/census/galaxy';
+import { pathOf } from '../../../src/photometric/census/population';
+const list = JSON.parse(readFileSync(new URL('eight.json', import.meta.url), 'utf8')) as { what: string; hi: number; lo: number; halo: number; z: number; t: number; infall: number | null }[];
+console.log(JSON.stringify(list.map(p => {
+  const name = { hi: p.hi, lo: p.lo }, g = galaxy({ name, path: pathOf(name, p.halo, p.z), t: p.t, infall: p.infall ?? undefined });
+  return { name: p.what, view: p.what === 'edge' ? 87 : 55, params: drawnParams(g), kind: g.kind, stars: g.stars, sfr: g.sfr, light: g.light, seen: g.seen };
 })));
