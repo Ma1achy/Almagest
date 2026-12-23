@@ -11,8 +11,9 @@ import { leroyPressure } from './pressure';
 import { atomicColumn, molecularColumn, type GasProfiles } from './profiles';
 import { dispersionHI, solveVertical, verticalPair } from './vertical';
 import { discStructure, holesAt, holeSetting, LANE_SIGMA, laneWidth, LOG_SIGMA, patchGain, structureAt, wanderWidth } from './disc-structure';
+import { featherSum, feathersAt } from './feathers';
 import {
-  buildGalaxyStructureContext, evalSpurPoint, ringSpurs, evalYoungMidplaneZ, evalSpiralKinematics,
+  buildGalaxyStructureContext, evalSpurPoint, evalYoungMidplaneZ, evalSpiralKinematics,
   evalFlocculentResponse, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext,
 } from '../../subsystems/galaxy-field';
 
@@ -186,13 +187,13 @@ export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, 
   const direction = ctx.winding * Math.sign(mach) * arms * bins / turn;
   // Clusters that open the holes formed in the arm and have drifted on.
   const holes = holeSetting(g.sigmaH2(r) * 1e9 / g.masses.depletion, dispersionHI(r / g.r25) / m.sample('nuZ', r));
-  return { holes, sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, direction, structure, lane, wander, cell };
+  const feathers = feathersAt(ctx, m, r, activity * barGate, cell);
+  return { holes, feathers, sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, direction, structure, lane, wander, cell };
 }
 
 export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null, n = bins, offset = 0) {
-  const { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, direction, structure, lane: width, wander, cell, holes } =
+  const { sceneR, arms, sin, response, drift, activity, ring, oval, barGate, local, centres, compression, capture, direction, structure, lane: width, wander, cell, holes, feathers } =
     ringParameters(ctx, m, g, r, n);
-  const upstream = ringSpurs(ctx, sceneR, phase);
   const W = new Float64Array(n), HI = new Float64Array(n), H2 = new Float64Array(n), lanes = new Float64Array(n), fragments = new Float64Array(n);
   const patch = new Float64Array(n), gates = new Float64Array(n), hole = new Float64Array(n);
   for (let i = 0; i < n; i++) {
@@ -220,20 +221,9 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     // A finite residence time leaves both a compressed front and a
     // dispersed molecular component. Use the same seeded short segments
     // as the star-forming complexes, including in grand-design discs.
-    hole[i] = holesAt(structure, holes, r, phi, cell, 1 + activity * barGate * (1.5 * born - .5), gate);
+    hole[i] = holesAt(structure, holes, r, phi, cell, 1 + activity * barGate * (1.5 * born - .5), gate) * (1 + featherSum(feathers, wandered) * patchGain(LANE_SIGMA, log, gate));
     lanes[i] = lane * compression * patchGain(LANE_SIGMA, log, gate);
     fragments[i] = 1 + 3 * Math.max(0, Math.min(1, ctx.params.flocc)) * fl ** 2;
-
-    // Carry an arm overdensity away from the shock with the gas in
-    // the rotating pattern. Average the upstream source over surviving
-    // ages. Differential rotation winds this wake without prescribing
-    // its downstream pitch. Spur launch sites are still the G1 seeds.
-    let wake = 0;
-    if (activity && ctx.spurs.length) {
-      for (const age of [.5 - 1 / Math.sqrt(12), .5 + 1 / Math.sqrt(12)]) {
-        wake += upstream(wandered - drift * age) / 2;
-      }
-    }
     const fragmentsGain = 1 + p.floccWeight * ctx.wFlocc * fl;
     const nuclear = 1 + smoothstep01(p.nuclearInner, 2 * p.nuclearInner, sceneR) *
       (1 - smoothstep01(.8 * p.nuclearOuter, p.nuclearOuter, sceneR)) *
@@ -243,7 +233,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     const ringRadius = sceneR * (1 - oval * Math.cos(2 * (phi - ctx.barAngleRad)));
     const crowding = 1 + 2 * Math.max(0, ctx.params.ring) *
       gaussian((ringRadius - ring) / (.08 * ring));
-    const excess = shock - 1 + wake * Math.max(0, response.profile[0]! - 1);
+    const excess = shock - 1;
     W[i] = (1 + activity * barGate * excess) * fragmentsGain * nuclear * crowding * barWeight(ctx, flow, sceneR, phi);
   }
   normalise(W);
@@ -335,7 +325,39 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   }
   normalise(HI);
   normalise(H2);
+  shield(HI, H2, hi, h2);
   return { HI, H2, W, cold };
+}
+
+/** Molecular share of a column S over the shielding column: f = 1 - .75 s / (1 + .25 s), s = 1 / x. */
+const molecular = (x: number) => x > .5 ? 1 - .75 / (x + .25) : 0;
+/**
+ * Splits each cell's hydrogen by its own column: the outside of a cloud shields
+ * the inside, so the atomic part levels off and the rest is molecular
+ * (Krumholz, McKee & Tumlinson 2009 arXiv:0811.0004, in the form of McKee &
+ * Krumholz 2010 arXiv:0908.0330). The shielding column is solved per ring for
+ * the ring's own molecular mass, so the measured profiles stay; theory puts
+ * it at 28 Msun/pc^2 over metallicity and clumping. Returns that column.
+ */
+export function shield(HI: Float64Array, H2: Float64Array, hi: number, h2: number) {
+  if (!(hi > 0 && h2 > 0)) return 0;
+  const n = HI.length, total = HI.map((x, i) => hi * x + h2 * H2[i]!);
+  let lo = Math.log((hi + h2) * 1e-3), top = Math.log((hi + h2) * 1e3);
+  for (let k = 0; k < 24; k++) {
+    const mid = .5 * (lo + top), scale = Math.exp(-mid);
+    let sum = 0;
+    for (const x of total) sum += x * molecular(x * scale);
+    if (sum > n * h2) lo = mid; else top = mid;
+  }
+  const column = Math.exp(.5 * (lo + top));
+  for (let i = 0; i < n; i++) {
+    const x = total[i]!, f = molecular(x / column);
+    H2[i] = x * f / h2;
+    HI[i] = x * (1 - f) / hi;
+  }
+  normalise(HI);
+  normalise(H2);
+  return column;
 }
 
 // Cross-fade complete normalised endpoint patterns. Both are generated
