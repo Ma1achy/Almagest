@@ -25,11 +25,25 @@ export const VT_FILL_COMP_FLOATS = 24;
 export interface VtIsm { alfvenMach?: number; drivingB?: number; localIsm?: number; localBubble?: number }
 
 /**
+ * Largest eddies over the rms height of the molecular layer: 350 pc (gamer.ts)
+ * over the 95 pc of the Milky Way scene at the Sun. That the ratio holds at
+ * other radii is assumed: a layer cannot hold eddies much wider than itself.
+ */
+const EDDY_PER_HEIGHT = 3.7;
+/** Radius (scene units) at which the layer is high enough for the largest eddies. */
+export function driveRadius(g: Float32Array, topPeriod: number) {
+  for (let i = 0; i < GAS_TABLE; i++) {
+    if (g[4 * (4 + 2 * i)]! * EDDY_PER_HEIGHT >= topPeriod) return g[0]! * Math.exp(g[1]! * (i + .5) / GAS_TABLE);
+  }
+  return g[0]! * Math.exp(g[1]!);
+}
+
+/**
  * GAMER field parameters of a galaxy: the live march's rules (b scales the
  * log-column width, sub-Alfvenic fields move octaves to filaments, external
  * discs carry 1.4x contrast), as dust-field.wgsl's uniform.
  */
-export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: boolean): Float32Array {
+export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: boolean, gasParams?: Float32Array): Float32Array {
   const kpcPerUnit = ctx.gas?.tables.kpcPerUnit ?? 1;
   const fp = defaultDustFieldParams(kpcPerUnit, ctx.winding);
   const b = ism.drivingB ?? gasPriors.drivingB;
@@ -47,6 +61,7 @@ export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: b
   }
   fp.regime *= fieldStretch(ma) / fieldStretch(gasPriors.alfvenMach);
   fp.strength *= columnSigma(10, b) / columnSigma(10, gasPriors.drivingB);
+  if (gasParams) fp.drive = driveRadius(gasParams, fp.topPeriod);
   if (!lutReady) fp.strength = 0;
   return dustFieldUniform(fp);
 }
@@ -76,7 +91,7 @@ export const calmLoss = (g: Float32Array, k: number) =>
 export function vtSystemRows(i: VtSystemTableInput): Float32Array {
   const rows = new Float32Array(4 * VT_SYSTEM_ROWS);
   const k = i.ctx.gas?.tables.kpcPerUnit ?? 1;
-  rows.set(vtDustField(i.ctx, i.ism, i.lutReady), 4 * VtSysRow.field);
+  rows.set(vtDustField(i.ctx, i.ism, i.lutReady, i.gasParams), 4 * VtSysRow.field);
   const shear = i.ctx.gas?.tables.shear;
   if (shear) rows.set(shear.turn.slice(0, 16), 4 * VtSysRow.shear);
   rows.set([i.ctx.winding, shear ? shear.maxR / k : 1, k, i.localPerWorld], 4 * VtSysRow.misc);

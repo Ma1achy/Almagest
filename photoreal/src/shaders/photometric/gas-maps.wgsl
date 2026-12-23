@@ -17,6 +17,7 @@ struct Row {
 @group(0) @binding(5) var<storage, read_write> dig: array<f32>;
 
 const TURN = 6.28318530718;
+const DIFFUSE = .4;  // params.diffuseH2
 fn wrap(x: f32) -> f32 { return x - TURN * round(x / TURN); }
 fn gaussian(x: f32) -> f32 { return exp(-.5 * x * x); }
 fn phiAt(q: Row, j: u32) -> f32 { return TURN * (f32(j) + .5) / q.geom.w + q.geom.z; }
@@ -61,6 +62,8 @@ fn noise(p: vec3f) -> f32 {
 const PERIOD = array<f32, 5>(8.000000, 4.000000, 2.000000, 1.000000, 0.500000);
 const LOG_GAIN = array<f32, 5>(1.882346, 1.696465, 1.528940, 1.377958, 1.241885);
 const SHIFT_GAIN = array<f32, 5>(2.530381, 1.771267, 1.239887, 0.867921, 0.607544);
+const LOG_TOTAL = 3.492840;
+const RIDGE_GAIN = 1.510021;
 fn structure(q: Row, phi: f32) -> vec3f {
   let r = q.geom.x;
   let angle = phi + q.wander.y * log(r);
@@ -70,9 +73,19 @@ fn structure(q: Row, phi: f32) -> vec3f {
     let w = 1. - smoothstep(.25, .5, .5 * q.wander.w * length(vec2f(1., q.wander.y)) / PERIOD[k]);
     if (w <= 0.) { continue; }
     let p = xy / PERIOD[k] + q.patches.xy + f32(k) * vec2f(17., 29.);
-    sum.y += w * LOG_GAIN[k] * noise(vec3f(p, f32(k) + .5));
+    let within = smoothstep(.4, 1., r / PERIOD[k]) * LOG_GAIN[k];
+    // Ridged: long lanes with hollows between them, same mean and rms as the noise.
+    sum.y += w * within * (.2645 - abs(noise(vec3f(p, f32(k) + .5)) + .15)) * RIDGE_GAIN;
     sum.x += w * SHIFT_GAIN[k] * noise(vec3f(p, f32(k) + 16.5));
   }
+  // Patches wider than the orbit are only a gradient; the rest take their share of the spread.
+  var kept = 0.;
+  for (var k = 0u; k < 5u; k++) {
+    if (1. - smoothstep(.25, .5, .5 * q.wander.w * length(vec2f(1., q.wander.y)) / PERIOD[k]) <= 0.) { continue; }
+    let within = smoothstep(.4, 1., r / PERIOD[k]) * LOG_GAIN[k];
+    kept += within * within;
+  }
+  if (kept > 0.) { sum.y *= LOG_TOTAL / sqrt(kept); }
   let d2 = r * r + 8.2 * 8.2 - 2. * r * 8.2 * cos(phi);
   let gate = 1. - q.wander.z * exp(-.5 * d2 / (.8 * .8));
   return vec3f(sum * gate, gate);
@@ -138,7 +151,14 @@ fn response(q: Row, angle: f32, j: u32) -> vec4f {
     born += gaussian(q.geom.x * q.spiral.x * wrap(d - .5 * q.spurs.w) / (2.5 * q.sheet.y));
   }
   shock /= max(norm, 1e-30);
-  hole[j] = vec2f(field.z, holes(q, angle, 1. + q.spiral.z * (1.5 * born - .5), field.z));
+  let patchy = exp(LANE_SIGMA * field.y - .5 * pow(LANE_SIGMA * field.z, 2.));
+  // Feathers: crossings of this ring as azimuth, gain, 1 / width. Twin: feathers.ts featherSum.
+  var feather = 0.;
+  for (var i = u32(q.fleece.y); i < u32(q.spurs.x); i += 3u) {
+    let x = wrap(arm - data[i]) * data[i+2u];
+    if (x * x < 20.) { feather += data[i+1u] * exp(-.5 * x * x); }
+  }
+  hole[j] = vec2f(field.z, holes(q, angle, 1. + q.spiral.z * (1.5 * born - .5), field.z) * (1. + feather * patchy));
   var fl = 0.;
   for (var i = u32(q.fleece.x); i < u32(q.fleece.y); i += 6u) {
     let d = wrap(angle - data[i]);
@@ -149,20 +169,13 @@ fn response(q: Row, angle: f32, j: u32) -> vec4f {
     }
   }
   fl = min(1., fl);
-  var wake = vec2f(0.);
-  let upstream = arm - q.spurs.w * vec2f(.2113248654, .7886751346);
-  for (var i = u32(q.fleece.y); i < u32(q.spurs.x); i += 2u) {
-    let d = upstream - data[i];
-    let x = (d - TURN * round(d / TURN)) / q.spurs.y;
-    wake = max(wake, data[i+1u] * exp(-.5 * x * x));
-  }
-  let excess = shock - 1. + .5 * (wake.x + wake.y) * q.spurs.z * max(0., data[base] - 1.);
+  let excess = shock - 1.;
   let nuclear = 1. + q.nuclear.x * gaussian(sin(q.nuclear.y * (angle - q.nuclear.z)) / q.nuclear.w);
   let theta = angle - q.oval.w;
   let radius = q.geom.y * (1. - q.oval.y * cos(2. * theta));
   let crowd = 1. + q.oval.z * gaussian((radius - q.oval.x) / (.08 * q.oval.x));
   let w = (1. + q.spiral.z * excess) * (1. + q.fleece.z * fl) * nuclear * crowd * barWeight(q, theta);
-  return vec4f(w, lane * q.spiral.y * exp(LANE_SIGMA * field.y - .5 * pow(LANE_SIGMA * field.z, 2.)), 1. + q.fleece.w * fl * fl, field.y);
+  return vec4f(w, lane * q.spiral.y * patchy, 1. + q.fleece.w * fl * fl, field.y);
 }
 
 var<workgroup> partial: array<vec4f, 128>;
@@ -184,6 +197,28 @@ fn reduce(t: u32, v: vec4f, peak: bool) -> vec4f {
   let s = partial[0];
   workgroupBarrier();
   return s;
+}
+
+// Dense part of a cell whose column is x over the column of equal parts. Twin: molecular in gas-field.ts.
+const SHIELD_INDEX = 1.4;
+fn dense(x: f32) -> f32 { let a = pow(max(x, 0.), SHIELD_INDEX); return a / (1. + a); }
+var<workgroup> cells: array<f32, 512>;
+// Log of that column for a ring of `cells`, solved by Newton's method. Twin: equalColumn.
+fn equalColumn(t: u32, n: u32, ratio: f32) -> f32 {
+  var sums = vec4f(0.);
+  for (var j = t; j < n; j += 128u) { sums.x += cells[j]; }
+  var level = log(max(reduce(t, sums, false).x, 1e-30) / f32(n)) - log(ratio) / SHIELD_INDEX;
+  for (var k = 0u; k < 8u; k++) {
+    sums = vec4f(0.);
+    for (var j = t; j < n; j += 128u) {
+      let f = dense(cells[j] * exp(-level));
+      sums += cells[j] * vec4f(f, 1. - f, f * (1. - f), 0.);
+    }
+    let s = reduce(t, sums, false);
+    let safe = max(s, vec4f(1e-30));
+    level += (log(safe.x / safe.y) - log(ratio)) / (SHIELD_INDEX * safe.z * (1. / safe.x + 1. / safe.y));
+  }
+  return level;
 }
 
 fn unit(x: f32, total: f32, n: f32) -> f32 {
@@ -273,9 +308,44 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
     sums += vec4f(phases[a].xy, 0., 0.);
   }
   let whole = reduce(t, sums, false);
+  let hydrogen = q.ridge.zw;
+  let mixedGas = hydrogen.x > 0. && hydrogen.y > 0.;
+  for (var j = t; j < n; j += 128u) {
+    let a = j / 128u;
+    phases[a] = vec4f(unit(phases[a].x, whole.x, nf), unit(phases[a].y, whole.y, nf), phases[a].zw);
+    cells[j] = dot(hydrogen, phases[a].xy);
+  }
+  workgroupBarrier();
+  // Atomic and molecular gas split by the column of each cell (gas-field.ts shield).
+  if (mixedGas) {
+    let level = equalColumn(t, n, hydrogen.y / hydrogen.x);
+    sums = vec4f(0.);
+    for (var j = t; j < n; j += 128u) {
+      let a = j / 128u;
+      let f = dense(cells[j] * exp(-level));
+      phases[a] = vec4f(cells[j] * vec2f(1. - f, f) / hydrogen, phases[a].zw);
+      sums += vec4f(phases[a].xy, 0., 0.);
+    }
+    let parts = reduce(t, sums, false);
+    for (var j = t; j < n; j += 128u) {
+      let a = j / 128u;
+      phases[a] = vec4f(unit(phases[a].x, parts.x, nf), unit(phases[a].y, parts.y, nf), phases[a].zw);
+    }
+  }
+  for (var j = t; j < n; j += 128u) { cells[j] = phases[j / 128u].y; }
+  workgroupBarrier();
+  // Molecular gas inside clouds (gas-field.ts cloudShare).
+  let level = equalColumn(t, n, (1. - DIFFUSE) / DIFFUSE);
+  sums = vec4f(0.);
+  for (var j = t; j < n; j += 128u) {
+    let a = j / 128u;
+    phases[a].w = cells[j] * dense(cells[j] * exp(-level));
+    sums.x += phases[a].w;
+  }
+  let clouds = reduce(t, sums, false);
   for (var j = t; j < n; j += 128u) {
     let b = phases[j / 128u];
-    weights[index*n+j] = q.emission.w * vec4f(unit(b.x, whole.x, nf), unit(b.y, whole.y, nf), b.z, 0.);
+    weights[index*n+j] = q.emission.w * vec4f(b.xyz, unit(b.w, clouds.x, nf));
   }
 }
 
@@ -359,6 +429,6 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
   z = q.warp.x * sin(phi - q.warp.y) + q.corr.x * z;
   if (q.corr.y > 0.) { z = data[u32(q.corr.y) - 1u + id.y]; }
   let hi = w.x * q.column.x;
-  textureStore(gas, id.xy, vec4f(q.column.y*w.y, hi*w.z, hi*(1.-w.z)*q.emission.z, q.column.z*w.y));
-  textureStore(aux, id.xy, vec4f(z, digLayer(q, id.xy, n), q.emission.y*w.y, q.column.w*w.y));
+  textureStore(gas, id.xy, vec4f(q.column.y*max(0., (w.y - (1. - DIFFUSE)*w.w) / DIFFUSE), hi*w.z, hi*(1.-w.z)*q.emission.z, q.column.z*w.y));
+  textureStore(aux, id.xy, vec4f(z, digLayer(q, id.xy, n), q.emission.y*w.y, q.column.w*w.w));
 }

@@ -602,7 +602,9 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
   let scale = vt_tables[sys_row];
   let phase = vt_tables[sys_row + 2u].xyz;
   let gamer_y = vt_tables[sys_row + 7u].y;
-  let sh = dust_shear(length(world.xy)) * scale.z;
+  let full = vt_tables[sys_row + 7u].w;
+  let radius = length(world.xy);
+  let sh = dust_shear(radius) * scale.z;
   let c = cos(sh.x);
   let s = sin(sh.x);
   let stretch = max(0.5 * (abs(sh.y) + sqrt(4.0 + sh.y * sh.y)), scale.w);
@@ -620,7 +622,7 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
     for (var j = 0u; j < 4u; j++) {
       let k = 4u * b + j;
       let ak = amp_b[j];
-      let w = gamer_resolve(fp * stretch * frequency);
+      let w = gamer_resolve(fp * stretch * frequency) * gamer_drive(b, radius, full, frequency);
       unresolved += (1.0 - w * w) * ak * ak;
       if (w > 0.0) {
         resolved = true;

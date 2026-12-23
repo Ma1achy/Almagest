@@ -6,7 +6,7 @@ import { ARM_SHARE, armPatterns, barFront, barSense, coldNormalisation, ringPara
 import { LOG_SIGMA } from '../gas/disc-structure';
 import { leroyPressure } from '../gas/pressure';
 import { MYR_PER_KPC_PER_KMS } from '../units';
-import { evalYoungMidplaneZ, LOCAL_DISC_KPC, ringSpurData, smoothstep01, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { evalYoungMidplaneZ, LOCAL_DISC_KPC, smoothstep01, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
 import { buildGasMaps, DIG_GRID, DIG_HEIGHT_KPC, GAS_MAP_R, prepareGasMaps } from './gas-maps';
 
 const turn = Math.PI * 2;
@@ -21,8 +21,8 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
   list.push(...ctx.corrugation.waves);
   for (const pattern of patterns) for (const row of rows) {
     const { r, offset } = row, c = pattern.ctx;
-    const { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres,
-      compression, capture, direction, structure, lane, wander, cell, holes } = ringParameters(c, model, g, r, n);
+    const { sceneR, arms, sin, response, drift, activity, ring, oval, barGate, local, centres,
+      compression, capture, direction, structure, lane, wander, cell, holes, feathers } = ringParameters(c, model, g, r, n);
     const profile = list.length;
     list.push(...response.profile, ...centres);
     const fleece = list.length;
@@ -31,8 +31,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
         list.push(w.phi0, w.dPhiHalf, w.r0, c.winding * w.tanPitchLocal, w.sigR, w.amp);
     }
     const spurs = list.length;
-    const { cache, grand, innerGate, sigPhi } = ringSpurData(c, sceneR, phase);
-    if (activity) for (const pt of cache) list.push(pt.phi, pt.env);
+    for (const f of feathers) list.push(f.phi, f.gain, 1 / f.width);
     const length = Math.max(c.params.barLen, p.barMinimum);
     const fade = bar && sceneR < length ? c.wBar * (1 - smoothstep01(.88, 1, sceneR / length)) : 0;
     const u = bar ? Math.max(0, Math.min(bar.radii.length - 1.001,
@@ -62,7 +61,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
       sin, compression, activity * barGate, smoothstep01(.25, 1, r / g.rd),
       capture, lane, sigma, Math.min(n / 2, Math.ceil(4 * sigma)),
       fleece, spurs, p.floccWeight * c.wFlocc, 3 * Math.max(0, Math.min(1, c.params.flocc)),
-      spurEnd, .52 * sigPhi, grand * innerGate, drift,
+      spurEnd, 0, 0, drift,
       smoothstep01(p.nuclearInner, 2 * p.nuclearInner, sceneR) * (1 - smoothstep01(.8 * p.nuclearOuter, p.nuclearOuter, sceneR)),
       Math.max(p.nuclearArms, arms) / 2, c.barAngleRad + c.winding * Math.log(sceneR / p.nuclearInner) / p.nuclearTangent, p.nuclearWidth,
       ring, oval, 2 * Math.max(0, c.params.ring), c.barAngleRad,

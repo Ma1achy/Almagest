@@ -336,7 +336,24 @@ const molecular = (x: number) => { const q = x > 0 ? x ** SHIELD_INDEX : 0; retu
  * the H2 chemistry, seen at 0.5 kpc and coarser, in the Milky Way's
  * ultraviolet field and dust (Gnedin & Draine 2014 arXiv:1405.4895).
  */
-const SHIELD_INDEX = 1.4;
+export const SHIELD_INDEX = 1.4;
+const SHIELD_STEPS = 8;
+/**
+ * Column at which the two parts of a ring are equal, for a ring total whose
+ * dense part is `ratio` times the rest: Newton's method on the logarithms,
+ * where the ratio is nearly a power law.
+ */
+function equalColumn(total: Float64Array, ratio: number) {
+  let log = Math.log(total.reduce((a, x) => a + x, 0) / total.length) - Math.log(ratio) / SHIELD_INDEX;
+  for (let k = 0; k < SHIELD_STEPS; k++) {
+    const scale = Math.exp(-log);
+    let dense = 0, rest = 0, slope = 0;
+    for (const x of total) { const f = molecular(x * scale); dense += x * f; rest += x * (1 - f); slope += x * f * (1 - f); }
+    if (!(dense > 0 && rest > 0)) break;
+    log += (Math.log(dense / rest) - Math.log(ratio)) / (SHIELD_INDEX * slope * (1 / dense + 1 / rest));
+  }
+  return Math.exp(log);
+}
 /**
  * Splits each cell's hydrogen by its own column: the outside of a cloud
  * shields the inside, so the atomic part levels off and the rest is molecular.
@@ -345,17 +362,9 @@ const SHIELD_INDEX = 1.4;
  */
 export function shield(HI: Float64Array, H2: Float64Array, hi: number, h2: number) {
   if (!(hi > 0 && h2 > 0)) return 0;
-  const n = HI.length, total = HI.map((x, i) => hi * x + h2 * H2[i]!);
-  let lo = Math.log((hi + h2) * 1e-3), top = Math.log((hi + h2) * 1e3);
-  for (let k = 0; k < 24; k++) {
-    const mid = .5 * (lo + top), scale = Math.exp(-mid);
-    let sum = 0;
-    for (const x of total) sum += x * molecular(x * scale);
-    if (sum > n * h2) lo = mid; else top = mid;
-  }
-  const column = Math.exp(.5 * (lo + top));
-  for (let i = 0; i < n; i++) {
-    const x = total[i]!, f = molecular(x / column);
+  const total = HI.map((x, i) => hi * x + h2 * H2[i]!), column = equalColumn(total, h2 / hi);
+  for (const [i, x] of total.entries()) {
+    const f = molecular(x / column);
     H2[i] = x * f / h2;
     HI[i] = x * (1 - f) / hi;
   }
@@ -363,24 +372,14 @@ export function shield(HI: Float64Array, H2: Float64Array, hi: number, h2: numbe
   normalise(H2);
   return column;
 }
-
 /**
  * Molecular gas in clouds, unit mean. The ring keeps its share outside clouds
- * (diffuseH2); within it the cloud share of a cell grows with the cell's
- * column as x / (1 + x), so arms and complexes are clumpy and the gas
- * between them smooth (assumed form; the outer scale is solved per ring).
+ * (diffuseH2); in a cell the cloud share grows with the column by the same
+ * law, so arms and complexes are clumpy and the gas between them smooth
+ * (assumed form, scale solved per ring).
  */
 export function cloudShare(H2: Float64Array) {
-  const n = H2.length, share = 1 - p.diffuseH2, out = new Float64Array(n);
-  let lo = Math.log(1e-3), top = Math.log(1e3);
-  for (let k = 0; k < 24; k++) {
-    const mid = .5 * (lo + top), c = Math.exp(mid);
-    let sum = 0;
-    for (const x of H2) sum += x * molecular(x / c);
-    if (sum > n * share) lo = mid; else top = mid;
-  }
-  const c = Math.exp(.5 * (lo + top));
-  for (let i = 0; i < n; i++) out[i] = H2[i]! * molecular(H2[i]! / c);
+  const column = equalColumn(H2, (1 - p.diffuseH2) / p.diffuseH2), out = H2.map((x) => x * molecular(x / column));
   normalise(out);
   return out;
 }
