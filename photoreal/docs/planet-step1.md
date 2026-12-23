@@ -53,6 +53,33 @@ kernels already fill, and the source gives up the same light. The transforms can
 It follows the light meter, which therefore does not see it and cannot swing with it. Pictures of several filters and film do not have it yet;
 linear readbacks leave it out, since it depends on the exposure.
 
+## Exposure in motion
+
+A lit planet is about twenty stops brighter than the sky behind it, so the light meter's reading jumps when the planet comes to fill enough of
+the picture. Exposure and display levels go two thirds of the way to a reading in 0.45 s, by ratios, but never so far that the picture's mean
+moves faster than 30 of 255 levels a second. The meter keeps the last reading's bins for this. The sky goes dark at an even pace; the
+stops between sky and planet, where nothing changes, pass at once. Snapshots and a change of instrument go at once.
+
+## Ground pages
+
+`body/land/`: a dry world without air, made by workers. A page is a pure function of face, level, place and seed: 64 cells a side, shared
+edge nodes, 18 bytes a texel.
+
+| Layer | Format | Content |
+|---|---|---|
+| height | rg16f | metres from the page's middle; variance of the slopes left out |
+| share | rgba8 | four substances, by the names in the page's head; the rest is the head's mean of the others |
+| state | rgba8 | loose cover, wetness, what grows or lies on it (grass, snow: zero here), one spare |
+| cover | rgba8 | square root of the ground under loose pieces over 2 m, 0.5 to 2 m, 12 cm to 0.5 m, and finer |
+| horizon | 2 x rgba8snorm, half resolution | edge of the ground in eight directions |
+
+- **The horizon table is for sky light and far shadow only.** Its steps (about 0.7 degrees) are wider than a sun. A sun cut by a ridge comes from a
+  march over the pages (`land_edge`), tested with a ridge crossing the disc: the edge is within 0.07 of the sun's radius and the share within 0.043.
+- **The four substances are per page.** Neighbours that name different ones agree on their edge to 0.03 of a share (tested, also over cube edges).
+- The class "finer" means loose stone only. Grass and snow go into the third state value, not into it.
+- Spectra are provisional numbers; dust beyond 2 um is a stand-in.
+- Bounced light is not there yet: `land_around()` returns zero, and shadows are black.
+
 ## The scene's redshift
 
 All light of a body is moved by the scene's redshift, as the galaxy's stars are (z = 0.023 by default). In green the suns then
