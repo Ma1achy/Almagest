@@ -4,14 +4,14 @@
  */
 import { CELLS, direction, faceOf, nodeAt, texelM } from './cube';
 import { REACH, basins, exposure, gather, lostCraterSlope, secondaries, stamp, type Crater, type CraterLaw, type Ground } from './craters';
-import { add, clamp, cross, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from './noise';
+import { add, clamp, cross, dot, fbm, hash4, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from './noise';
 import type { V3 } from '../light';
 
 /** What a sphere's land is made from; everything else follows. */
 export interface Land { seed: number; gravity: number; oldestGyr: number }
 export interface World extends Land { radiusM: number; law: CraterLaw; low: V3; basins: Crater[] }
 export function world(land: Land, radiusM: number): World {
-  const law = { g: land.gravity, mars: true, wear: 2, dmin: 6 };
+  const law: CraterLaw = { g: land.gravity, mars: true, wear: 2, dmin: 6, wet: [exposure(3.55), exposure(3.75)] };
   return { ...land, radiusM, law, low: unit([0.25, -0.1, 0.95]), basins: basins(radiusM, exposure(land.oldestGyr), law, land.seed + 900) };
 }
 /** Bounds of the height, m: the shell in which a ray looks for the ground. */
@@ -69,12 +69,34 @@ export interface Sheet {
   h: Float64Array;
   /** Variance of the slopes too small for the texel; exposure of the ground; fresh rock thrown out; the fields of `macro`. */
   lost: Float32Array; age: Float32Array; fresh: Float32Array; m: Float64Array;
+  /** Sand held on crater floors; shelter or sweep behind craters, both 0 to 1. */
+  held: Float32Array; wake: Float32Array;
 }
 export { FIELDS, M };
 
+/** The way the wind blows over a long time (not of unit length): easterly near the equator, westerly beyond, bent by wide eddies. */
+function wind(d: V3, seed: number): V3 {
+  const e = unit(cross([0, 0, 1], add(d, [1e-6, 0, 0]))), n = cross(d, e), a = 0.7 * noise(d[0] * 1.9, d[1] * 1.9, d[2] * 1.9, seed + 70), zonal = 1.4 * smooth(0.25, 0.6, Math.abs(d[2])) - 0.7;
+  return unit(add(scale(e, zonal + 0.4 * a), scale(n, 0.35 * Math.sign(-d[2]) * smooth(0, 0.2, Math.abs(d[2])) + 0.8 * a)));
+}
+/** Octaves drawn out along the wind, some four times as long as wide: what a wind leaves that blows over a long time. About unit variance at `l0`. */
+function drawn(p: V3, to: V3, l0: number, H: number, texel: number, seed: number, lmin: number): number {
+  let s = 0;
+  for (let o = 0, l = l0, a = 1; l >= lmin; o++, l /= 2, a *= 2 ** -H) {
+    const w = shown(l, texel);
+    if (w <= 0) break;
+    let v = 0;
+    for (let k = -2; k <= 2; k++) v += noise((p[0] + 0.7 * k * l * to[0]) / l + 0.37 * o, (p[1] + 0.7 * k * l * to[1]) / l + 0.71 * o, (p[2] + 0.7 * k * l * to[2]) / l, seed + o * 131);
+    s += w * a * v / 2.8;
+  }
+  return s;
+}
+/** Streaks behind craters reach this many radii. Smaller craters than this (m) have none worth a search. */
+const WAKE = 9, WAKES = 8000;
+
 const BLOCK = 9, COARSE = 8;
 export function sheet(w: World, face: number, level: number, x0: number, y0: number, nx: number, ny: number): Sheet {
-  const n = nx * ny, out: Sheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: new Float32Array(n), fresh: new Float32Array(n), m: new Float64Array(n * FIELDS) };
+  const n = nx * ny, out: Sheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: new Float32Array(n), age: new Float32Array(n), fresh: new Float32Array(n), held: new Float32Array(n), wake: new Float32Array(n), m: new Float64Array(n * FIELDS) };
   const R = w.radiusM, texel = texelM(R, level), at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y));
   // What is smooth is read with cubics between every eighth node of the face, so that all rectangles read the same ones.
   if (texel * CELLS > R / 160) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) macro(w, at(x0 + x, y0 + y), out.m, (y * nx + x) * FIELDS);
@@ -102,8 +124,15 @@ export function sheet(w: World, face: number, level: number, x0: number, y0: num
   for (const k of [...craters]) secondaries(k, w.law, R, all.c, all.r, 2 * texel, craters);
   // Largest first; equal ones by name, so that the order is the same whatever rectangle they were gathered for.
   craters.sort((a, b) => b.R - a.R || a.id - b.id);
+  const tails: { k: Crater; to: V3; side: V3; long: number }[] = [], behind = w.basins.filter(k => k.R < 1.5e5);
+  gather(all.c, all.r, R, oldest, w.law, w.seed + 901, Math.max(WAKES, 4 * texel), behind, WAKE);
+  for (const k of behind) if (k.left > 0.2 && len(add(k.c, scale(all.c, -1))) < all.r + WAKE * k.R) {
+    const c = unit(k.c), to = wind(c, w.seed), u = hash4(k.id | 0, 1, 1, w.seed) / 2 ** 32;
+    if (u < 0.55) tails.push({ k, to, side: cross(c, to), long: 3 + (WAKE - 3) * u / 0.55 });
+  }
+  tails.sort((a, b) => b.k.R - a.k.R || a.k.id - b.k.id);
   for (let by = 0; by < ny; by += BLOCK) for (let bx = 0; bx < nx; bx += BLOCK) {
-    const wx = Math.min(BLOCK, nx - bx), wy = Math.min(BLOCK, ny - by), c = reach(x0 + bx, y0 + by, wx - 1, wy - 1), some = craters.filter(k => near(k, c.c, c.r));
+    const wx = Math.min(BLOCK, nx - bx), wy = Math.min(BLOCK, ny - by), c = reach(x0 + bx, y0 + by, wx - 1, wy - 1), some = craters.filter(k => near(k, c.c, c.r)), blown = tails.filter(t => len(add(t.k.c, scale(c.c, -1))) < c.r + WAKE * t.k.R);
     for (let y = by; y < by + wy; y++) for (let x = bx; x < bx + wx; x++) {
       const i = y * nx + x, o = i * FIELDS, d = at(x0 + x, y0 + y), p = scale(d, R), age = out.m[o + M.age]!, rough = out.m[o + M.relief]!;
       lost.v = 0;
@@ -112,9 +141,20 @@ export function sheet(w: World, face: number, level: number, x0: number, y0: num
         const a = p[0] - k.c[0], b = p[1] - k.c[1], e = p[2] - k.c[2], q = a * a + b * b + e * e;
         if (q < REACH * REACH * k.R * k.R) stamp(k, Math.sqrt(q), [a, b, e], texel, g, age);
       }
-      out.h[i] = out.m[o]! + g.h + ridges(p, 12000, 260 * Math.max(rough, 0.03), 0.9, texel, w.seed + 100, 40) + fbm(p, 40, 0.5 * (0.35 + rough), 0.8, texel, w.seed + 130, 0.01);
+      out.h[i] = out.m[o]! + g.h + ridges(p, 48000, 700 * Math.max(rough, 0.03), 0.8, texel, w.seed + 100, 40) + fbm(p, 40, 0.5 * (0.35 + rough), 0.8, texel, w.seed + 130, 0.01);
       out.lost[i] = lost.v + lostCraterSlope(texel, g.n1, w.law);
       out.age[i] = g.n1; out.fresh[i] = sat(g.fresh);
+      let clear = 1, dry = 1;
+      for (const { k, to, side, long } of blown) {
+        const q = scale(add(p, scale(k.c, -1)), 1 / k.R), s = dot(q, to), t = dot(q, side), r = Math.hypot(s, t);
+        if (Math.abs(t) > 1.5 || s > long || s < -0.8) continue;
+        const f = noise(s * 0.9, t * 3.1, k.ph, k.id | 0), edge = 0.85 * Math.sqrt(Math.max(1 - s / long, 0)) + 0.1 * f;
+        // The tail: as wide as the rim, frayed, and thinner with the way.
+        if (s > 0 && s < long && r > 0.9) clear *= 1 - smooth(edge + 0.3, edge - 0.3, Math.abs(t) + 0.16 * noise(s * 1.3, t * 7, k.ph, (k.id | 0) + 1)) * (1 - s / long) ** 0.8 * smooth(0.9, 1.2, r);
+        // Sand that fell in gathers against the wall it is blown to.
+        if (k.R > 7000 && r < 0.75) dry *= 1 - smooth(0.42, 0.34, Math.hypot(s - 0.22, t) + 0.06 * noise(s * 6, t * 6, k.ph, (k.id | 0) + 2) + 0.05 * f);
+      }
+      out.wake[i] = 1 - clear; out.held[i] = 1 - dry;
     }
   }
   return out;
@@ -146,9 +186,12 @@ export function matter(w: World, d: V3, s: Sheet, i: number, tan: number, texel:
   // Beds, by their height in the pile and not by plan: folded a little, of uneven thickness. Too thin to see, they are a mean.
   const pile = h + 420 * n(14, 41) + 90 * n(90, 42), bed = (thick: number, k: number) => shown(2 * thick, texel * Math.max(tan, 0.02)) * noise(0.5, 0.5, pile / thick, seed + k);
   const laid = sat(0.25 + 0.5 * smooth(0.02, 0.35, rift) + 0.25 * smooth(0.5, 1.5, n(5, 43)) + 0.3 * low - 0.25), hard = sat(0.5 + 0.35 * bed(900, 44) + 0.3 * bed(210, 45) + 0.25 * bed(38, 46));
-  // Dust: bright plains and dark ones swept by the wind, streaks behind what stands up, none where it slides off.
-  const field = n(1.7, 47) * 0.8 + n(4.1, 48) * 0.45 + n(13, 49) * 0.2 + 0.12 * fbm(p, 60e3, 1, 0.5, texel, seed + 50, 500);
-  const dust = sat(0.66 + 0.36 * field - 0.2 * low) * (1 - bare), sand = sat(m[o + M.sand]! * 1.1 + 0.35 * smooth(0.1, -0.9, field)) * (1 - bare) * (1 - 0.5 * dust);
+  // Dust lies where the wind is too weak to lift it: high on the bulge, where the air is thin, and in what the wide circulation leaves
+  // still. Where it is lifted, dark sand and rock show. The edge between is sharp, and torn at every size.
+  const local = clamp((h - m[o]!) / 1500, -1, 1), wide = 0.75 * n(1.7, 47) + 0.45 * n(4.1, 48) + 0.35 + 0.8 * smooth(2500, 6000, h) - 0.3 * low, still = wide + 0.45 * drawn(p, wind(d, seed), 700e3, 0.7, texel, seed + 50, 300) + 0.35 * local;
+  // Behind a crater it is the other way round: sheltered dust on swept land, sand blown out of the crater on dusty land.
+  const calm = still - 1.1 * Math.tanh(still / 0.4) * s.wake[i]!, soft = 0.1 + 0.4 * sat(0.3 + 0.5 * n(3.1, 72)), settled = smooth(-soft, soft, calm), thin = 0.2 + 0.18 * n(5.3, 49) + 0.07 * n(26, 73) - 0.15 * local;
+  const dust = mix(sat(thin), sat(0.9 - 0.5 * thin), settled) * (1 - bare) * (1 - 0.92 * s.held[i]!), sand = sat(m[o + M.sand]! + 0.55 * (1 - settled) + s.held[i]!) * (1 - bare) * (1 - dust);
   const old = sat(0.3 + 0.5 * n(3.3, 51) + 0.2 * n(21, 52)) * smooth(1e-4, 4e-3, s.age[i]!), soil = Math.max(1 - bare - dust - sand, 0), fines = bare + dust + sand + soil;
   const q = out.share;
   q[0] = (bare * (1 - laid) + 0.55 * soil * (1 - old)) / fines;
