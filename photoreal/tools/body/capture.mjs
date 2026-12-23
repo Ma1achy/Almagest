@@ -95,7 +95,7 @@ try {
       // Green light of the frame before and after the telescope, over what the suns send by their temperatures and sizes.
       if (job.budget) row.budget = await page.evaluate(async () => {
         const s = window.__galaxySession, [f, p, u, b, n] = await Promise.all(['/src/photometric/body/frame.ts', '/src/photometric/spectra.ts', '/src/photometric/scene/units.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/frames.ts'].map((x) => import(x)));
-        const { camera, obs, params } = s.state(), fr = f.bodyFrame(window.__scene, camera, n.flightFrames(u.galaxyScale(params), b.systemFrames(window.__scene)), { channels: p.channelBands({ ...obs, presentMode: 2 }), z: 0 }), out = {};   // the bands readback uses
+        const { camera, obs, params } = s.state(), fr = f.bodyFrame(window.__scene, camera, n.flightFrames(u.galaxyScale(params), b.systemFrames(window.__scene)), { channels: p.channelBands({ ...obs, presentMode: 2 }), z: p.bandRedshift(obs) }), out = {};   // the bands readback uses
         const stars = fr.sourceRow.map((r, k) => ({ sent: fr.sources[k * 8 + 1] * (149597870.7 / Math.hypot(...fr.eyeKm[r])) ** 2, c: fr.eyeKm[r],
           rad: fr.order[r].radiusM / 1e3 / Math.hypot(...fr.eyeKm[r]) }));
         out.sent = stars.map((x) => x.sent);
