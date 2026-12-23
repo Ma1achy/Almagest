@@ -32,16 +32,19 @@ describe('clumps', () => {
   it('have the measured column and take their gas from around them', () => {
     // Urquhart+2014: 840 Msun/pc^2 at 1 pc, thinner when larger.
     expect(clumpColumn(2630)).toBeCloseTo(2630 / Math.PI, 6); expect(clumpColumn(26300)).toBeLessThan(clumpColumn(2630));
-    const g = gather([0, 0, 0], 3000, clumpColumn(3000), 1, () => 100, undefined, 8, 24);
+    const g = gather([0, 0, 0], 3000, clumpColumn(3000), 1, () => 100, undefined, true, 8, 24);
     expect(gathered(g, g.radius).from ** 3 * 100 * 4 / 3 * Math.PI * 0.03463 / 3000).toBeCloseTo(1, 1);
+    // It ends: beyond it the density falls to the cloud's own, and it moves nothing far off.
+    expect(gathered(g, 4 * g.radius).dense).toBeLessThan(1.5); expect(g.reach).toBeLessThan(4 * g.from);
+    for (let i = 1; i < 100; i++) expect(gathered(g, g.reach * i / 100).dense).toBeGreaterThan(0.29);
     // Even gas: its middle is the birthplace; thicker on one side: toward it.
     expect(Math.hypot(...g.middle!)).toBeLessThan(0.05 * g.from);
-    expect(gather([0, 0, 0], 3000, clumpColumn(3000), 1, p => p[0] > 0 ? 200 : 50, undefined, 8, 24).middle![0]).toBeGreaterThan(0.1);
+    expect(gather([0, 0, 0], 3000, clumpColumn(3000), 1, p => p[0] > 0 ? 200 : 50, undefined, true, 8, 24).middle![0]).toBeGreaterThan(0.1);
   });
   it('take no gas from and add none to the cloud they lie in', () => {
     // The gas now at y came from x(y): it keeps its mass if the density factor is the map's own Jacobian, and nothing crosses the edge.
     const cloud = gather([0, 0, 0], 1e5, boundColumn(2e4), 1, even), from = (p: readonly number[]) => drawnGas([cloud], p as [number, number, number], 1);
-    const clump = gather([5, 3, -4], 4000, clumpColumn(4000), 1, p => even() * from(p).dense, undefined, 8, 24), both = [clump, cloud];
+    const clump = gather([5, 3, -4], 4000, clumpColumn(4000), 1, p => even() * from(p).dense, undefined, true, 8, 24), both = [clump, cloud];
     expect(clump.pull).toBeGreaterThan(0);
     const x = (p: number[]) => drawnGas(both, p as [number, number, number], 1).from;
     for (let i = 0; i < 200; i++) {

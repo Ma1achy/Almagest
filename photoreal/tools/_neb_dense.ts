@@ -1,6 +1,7 @@
 // Density of the ionised gas as its light weighs it, region by region: ours.
 import { region, scene, unpicked } from './nebular/craft/region';
-import { ALPHA_B, PC_CM, shellVolume } from '../src/photometric/physics/nebular/front';
+import { shellVolume } from '../src/photometric/physics/nebular/front';
+import { ALPHA_B, PC_CM } from '../src/photometric/physics/gas/ionisation';
 const s = scene() as any, n = Number(process.env.N ?? 32), list = unpicked(s, Number(process.env.COUNT ?? 24));
 const q = (a: [number, number][], p: number) => { a.sort((x, y) => x[0] - y[0]); const t = a.reduce((k, x) => k + x[1], 0); let c = 0; for (const x of a) { c += x[1]; if (c >= p * t) return x[0]; } return a[a.length - 1]![0]; };
 for (const c of list) {

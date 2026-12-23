@@ -349,7 +349,7 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
       // The cluster's own share of the region's stars; its gas comes from the cloud as it stands round it.
       if (clumpThere(r.ageMyr) <= 0) continue;
       const mass = (r.massMsun - r.others.reduce((a, o) => a + o.massMsun, 0)) / CLUMP_EFFICIENCY;
-      const g = gather(r.centre, mass, clumpColumn(mass), pcs, (p, width) => { const o = drawnGas([cloud], p as V3, pcs); return o.dense * layers.mean(o.from) * field(o.from, width, o.drawn); }, undefined, 8, 24);
+      const g = gather(r.centre, mass, clumpColumn(mass), pcs, (p, width) => { const o = drawnGas([cloud], p as V3, pcs); return o.dense * layers.mean(o.from) * field(o.from, width, o.drawn); }, undefined, true, 8, 24);
       // Its middle is that of the gas it was made from; cluster and gas came together alike.
       if (g.pull > 0) r.clump = { ...g, at: g.middle!.map((x, a) => r.centre[a]! + (x - r.centre[a]!) * g.radius / g.from) as V3, pull: g.pull * clumpThere(r.ageMyr) };
     }

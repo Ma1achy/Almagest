@@ -65,8 +65,8 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, g && g.pull > 0 ? g.reach : 0, g?.pad ?? 0, reach], o + 20);
     rows.set([0, 1, 1, r.stars + (r.c.around ?? 0), ...mixRow(r.c), ...c, out[i]!, r.pc, r.system, halo[i]!, WALL_TAU * r.radius * tau], o + 24);
     rows.set(rimRow(r.c), o + 44);
-    // Its cluster's clump: middle from the cluster, A; L, and how far another can move a point before it (pc).
-    if (own && own.pull > 0) rows.set([...own.at.map((x, a) => (x - c[a]!) * r.pc), own.pull, own.reach, own.pad!], o + 48);
+    // Its cluster's clump: middle from the cluster, A; L, how far another can move a point before it, and its edge (pc).
+    if (own && own.pull > 0) rows.set([...own.at.map((x, a) => (x - c[a]!) * r.pc), own.pull, own.reach, own.pad!, own.edge!], o + 48);
     if (r.live) rows.set([r.c.eddy / (C_II / 1e5), r.c.eddy * KMS_MYR * Math.max(r.c.ageMyr, 0.02)], o + 42);
     prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, e, r.plane],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
@@ -256,7 +256,7 @@ export class VtHii {
         cloud.peak * tau, tau, (1 - 3 * V) / -4 / V], o);
       U.set([l, n, r.system, width], o + 15);
       F.set([cloud.giantPeak * tau, ...cloud.giantAt, c.cloudPc, cloud.wide, 0, r.spread], o + 19);
-      (c.gathers ?? []).forEach((g, i) => F.set([...g.at, g.pull / pc, g.reach / pc], o + 28 + 8 * i));
+      (c.gathers ?? []).forEach((g, i) => F.set([...g.at, g.pull / pc, g.reach / pc, g.edge ? (pc / g.edge) ** 2 : 0], o + 28 + 8 * i));
       if (past) { F.set(past.light, o + 92); F.set(past.blasts.flat(), o + 108); F.set([1, ...holdBack(before!.outside!), past.blasts.length], o + 124); }
     }
     // Crafted gas goes to the block of this atlas cell; the pair of distances is built after the map (crafted-build.wgsl).
