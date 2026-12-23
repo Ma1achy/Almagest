@@ -45,21 +45,26 @@
   const compiling = (d, background = false) => { const id = ++compiled, name = `${made.get(d?.compute?.module ?? d?.vertex?.module) || 'unnamed'}/${d?.compute?.entryPoint ?? d?.vertex?.entryPoint ?? ''}`; compiles.set(id, { name, background }); during?.add(name); return () => compiles.delete(id) }
   const madeOf = d => `${made.get(d.compute.module) ?? ''}/${d.compute.entryPoint ?? ''}`
   wrap(GPUDevice, 'createComputePipeline', function (old, d) { compiling(d); const p = old.call(this, d); made.set(p, madeOf(d)); return p })
-  wrap(GPUDevice, 'createRenderPipeline', function (old, d) { compiling(d); return old.call(this, d) })
+  wrap(GPUDevice, 'createRenderPipeline', function (old, d) { compiling(d); const p = old.call(this, d); made.set(p, `${made.get(d?.vertex?.module) ?? ''}/${d?.fragment?.entryPoint ?? ''}`); return p })
   wrap(GPUDevice, 'createComputePipelineAsync', async function (old, d) { const over = compiling(d, true); try { const p = await old.call(this, d); made.set(p, madeOf(d)); return p } finally { over() } })
   const queue = []
-  const dearest = new Map()
+  const dearest = new Map(), marched = new Map()
   let anew = () => { }
   globalThis.paced = {
     on: set.pace, stats, stop, get dead() { return dead },
-    /** What each piece of work cost at most since the last reset, ms: for the probe in guard.mjs. */
-    costs: (reset = false) => { const out = [...dearest].sort((a, b) => b[1] - a[1]); if (reset) { dearest.clear(); anew() } return out },
+    /**
+     * What each piece of work cost at most since the last reset, for judge() in guard.mjs: [name, ms], and for each kernel of a march also
+     * { at: the rows of that piece, small: ms of the dearest of its smallest pieces, smallAt }. small is there only if one was timed.
+     */
+    costs: (reset = false) => { const out = [...dearest].concat([...marched.values()].flatMap(k => [...k.values()]).map(({ name, ms, ...how }) => [name, ms, how])).sort((a, b) => b[1] - a[1]); if (reset) { dearest.clear(); marched.clear(); anew() } return out },
   }
   if (!set.pace) return
 
   // ---------------------------------------------------------------- what the page records
   let cutting = false // a march is being drawn in pieces
   const plain = x => x === undefined ? x : ArrayBuffer.isView(x) ? x.slice() : Array.isArray(x) ? x.slice() : x
+  const ids = new WeakMap(); let lastId = 0
+  const idOf = x => { if (!ids.has(x)) ids.set(x, ++lastId); return ids.get(x) }
   class Pass {
     constructor(list, kind, desc) { this.list = list; this.kind = kind; this.desc = desc; this.ops = []; this.pipe = null; this.groups = new Map(); this.units = []; this.label = desc?.label ?? '' }
     get compute() { return this.kind === 'compute' }
@@ -70,7 +75,7 @@
     dispatchWorkgroupsIndirect(...a) { this.dispatch('dispatchWorkgroupsIndirect', a) }
     pushDebugGroup() { } popDebugGroup() { } insertDebugMarker() { }
     end() {
-      if (!this.compute) { this.list.push({ kind: 'render', desc: this.desc, ops: this.ops, key: 'render ' + this.label }); return }
+      if (!this.compute) { this.list.push({ kind: 'render', desc: this.desc, ops: this.ops, key: 'render ' + ([...new Set(this.ops.flatMap(([n, [x]]) => n === 'setPipeline' ? [x] : n === 'executeBundles' ? [...x] : []))].map(p => `${made.get(p) ?? p.label ?? ''}#${idOf(p)}`).join(' + ') || 'nothing') }); return }
       if (!this.units.length) this.units.push({ pipe: null, groups: [] })
       for (const u of this.units) if (!u.march && set.allow.includes(made.get(u.pipe))) u.uncut = `uncut ${made.get(u.pipe)}`
       const loose = !cutting && this.units.find(u => !u.march && !u.uncut && MARCH.test(made.get(u.pipe) ?? ''))
@@ -110,10 +115,14 @@
     let b = small.get(dev); if (!b) { b = dev.createBuffer({ size: 16, usage: 8 }); small.set(dev, b) }
     const n = compiled, beside = compiles.size, e = call(GPUDevice, 'createCommandEncoder', dev); e.clearBuffer(b); const t0 = performance.now()
     call(GPUQueue, 'submit', q, [e.finish()]); await Promise.race([call(GPUQueue, 'onSubmittedWorkDone', q), halted])
-    const ms = performance.now() - t0; if (!keep || beside || compiled !== n) return wait // a compile's time is not what is usual, and would hide the work's own
+    const ms = performance.now() - t0
+    if (ms > 1000) console.error(`GPU PING ${new Date().toISOString()} ${set.job}: an empty submission took ${ms.toFixed(0)} ms, after '${flying || 'nothing'}'${compiles.size ? `; being compiled: ${[...compiles.values()].map(c => c.name).join(', ')}` : ''}`)
+    if (!keep || beside || compiled !== n) return wait // a compile's time is not what is usual, and would hide the work's own
     pings.push(ms); if (pings.length > 9) pings.shift(); wait = [...pings].sort((a, b) => a - b)[pings.length >> 1]
     return ms
   }
+  const pipeName = p => made.get(p) || p?.label || 'unnamed'
+  const costName = u => u.pipe ? pipeName(u.pipe) : typeof u.key === 'string' ? u.key : 'unnamed' // never by its pass, which it may share with a march
   const nameOf = u => u.pass?.label || u.key?.label || made.get(u.pipe) || (typeof u.key === 'string' ? u.key : 'unnamed')
   /** Waits until what was compiled before is over, so that it is not counted as time on the chip. */
   async function settle(q, dev) { for (let now; (now = [...compiles].filter(([, c]) => !c.background)).length;) { await ping(q, dev, true, false); for (const [id] of now) compiles.delete(id); alive() } }
@@ -144,16 +153,16 @@
   const times = new Map() // key -> { own: Map(place -> ms), worst }
   const timesOf = u => { let t = times.get(u.key); if (!t) times.set(u.key, t = { own: new Map(), worst: 0 }); return t }
   const known = u => !u.uncut && timesOf(u).own.has(u.place)
-  anew = () => { for (const t of times.values()) t.own.clear() } // each piece alone once more, for a time of its own
+  anew = () => { for (const t of times.values()) t.own.clear(); for (const a of marches.values()) for (const m of a.values()) m.seen.clear() } // each piece alone once more, for a time of its own
   async function send(q, dev, list) {
-    const count = new Map(); for (const u of list) { const n = count.get(u.key) ?? 0; u.place = `${u.pass?.label ?? ''}/${n}`; count.set(u.key, n + 1) }
+    const count = new Map(); for (const u of list) { const n = count.get(u.key) ?? 0; u.place = n; count.set(u.key, n + 1) }
     for (let i = 0; i < list.length;) {
       if (list[i].march) { await march(q, dev, list[i]); i++; continue }
       const from = i++; let sum = timesOf(list[from]).worst
       if (known(list[from])) while (i < list.length && !list[i].march && known(list[i]) && sum + timesOf(list[i]).worst <= GOAL) sum += timesOf(list[i++]).worst
       const part = list.slice(from, i), ms = await run(q, dev, part)
       if (part.length === 1) {
-        const t = timesOf(part[0]); t.own.set(part[0].place, ms); t.worst = Math.max(t.worst, ms); note(part[0].uncut ?? nameOf(part[0]), ms)
+        const t = timesOf(part[0]); t.own.set(part[0].place, ms); t.worst = Math.max(t.worst, ms); note(part[0].uncut ?? costName(part[0]), ms)
         if (ms > set.limit) tooLong(ms)
       } else if (ms > 2 * sum + 1 || ms > set.limit) { stats.again++; for (const u of part) timesOf(u).own.clear() } // dearer than it was: each alone again
     }
@@ -161,18 +170,30 @@
 
   // ---- marches
   const marches = new Map() // key -> weight -> { row: the dearest row ever, at: where, seen: the row pairs that have been timed }
-  const memory = (key, weight) => { let a = marches.get(key); if (!a) marches.set(key, a = new Map()); let m = a.get(weight); if (!m) a.set(weight, m = { row: 0, at: -1, seen: new Set() }); return m }
+  let marchCount = 0
+  /** The time of a piece of a march, for each kernel in it. small: the least number of rows and one kernel alone, as sent; no smaller piece can be made. */
+  function noteMarch(m, list, ms, at, small) {
+    let k = marched.get(m); if (!k) marched.set(m, k = new Map())
+    for (const { pipe } of list) {
+      let c = k.get(pipe); if (!c) k.set(pipe, c = { name: `${m.name}, ${pipeName(pipe)}`, ms: 0, at: '' })
+      if (ms > c.ms) { c.ms = ms; c.at = at }
+      if (small && !(ms <= c.small)) { c.small = ms; c.smallAt = at }
+    }
+  }
+  const memory = (key, weight) => { let a = marches.get(key); if (!a) marches.set(key, a = new Map()); let m = a.get(weight); if (!m) a.set(weight, m = { name: `march ${++marchCount}${weight === 1 ? '' : `, steps 1/${weight}`}`, row: 0, at: -1, seen: new Set() }); return m }
   async function march(q, dev, u) {
     const { key, weight, from, rows, draw } = u.march, m = memory(key, weight), L = set.least; let left = [[from, rows]]
     const forget = () => { stats.again++; m.seen.clear() }
     const piece = async (y, n) => {
       const list = [], p = new Pass(list, 'compute', { label: u.pass.label }); cutting = true; try { draw(p, y, n); p.end() } finally { cutting = false }
       const what = `${u.pass.label || 'march'} rows ${y} to ${y + n}${weight === 1 ? '' : `, steps 1/${weight}`}`, pairs = Array.from({ length: Math.ceil(n / L) }, (_, i) => Math.floor(y / L) + i)
-      const timed = pairs.every(k => m.seen.has(k)), guess = m.row * n
+      const guess = m.row * n, timed = guess <= GOAL && pairs.every(k => m.seen.has(k)) // the kernels of dear rows are not put together either
       let ms = 0, most = 0
-      if (timed) ms = most = await run(q, dev, list, what)
-      else for (const x of list) { const t = await run(q, dev, [x], `${what}, ${x.key?.label || made.get(x.pipe) || 'unnamed'}`); ms += t; most = Math.max(most, t) }
-      note(u.pass.label || 'march', most)
+      if (timed) noteMarch(m, list, ms = most = await run(q, dev, list, what), `rows ${y} to ${y + n} with ${list.length} kernels`, false)
+      else for (const x of list) {
+        const t = await run(q, dev, [x], `${what}, ${pipeName(x.pipe)}`); ms += t; most = Math.max(most, t)
+        noteMarch(m, [x], t, `rows ${y} to ${y + n} alone`, n <= L)
+      }
       if (ms / n > m.row) { m.row = ms / n; m.at = y }
       // Dearer than it ever was, or too long: the rest goes in the smallest pieces again. The smallest, one kernel of it alone, cannot be cut.
       if (timed && (ms > 2 * guess + 1 || ms > set.limit)) forget()

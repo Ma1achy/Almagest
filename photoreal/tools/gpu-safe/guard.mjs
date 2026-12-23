@@ -30,13 +30,19 @@ export function buildId(dir) {
 const passed = key => existsSync(probes()) ? readFileSync(probes(), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(x => x.key === key) : []
 const ran = (probes, scale, name) => probes.some(x => x.scale === scale && (!name || x.uncut.includes(name)))
 /**
- * Judges a picture drawn at `scale` (0.25 or 0.5) of its width and height, from [name, ms] of its pieces of work (paced.costs(true) in the page).
- * Refuses, by throwing, the next size (four times the pixels) if a piece that is not cut by itself (`cut`) would hold the chip longer than `limit` ms. `state` (guardPage's): passes are recorded.
+ * Judges a picture drawn at `scale` (0.25 or 0.5) of its width and height, from paced.costs(true) in the page. Refuses, by throwing, the next
+ * size where a piece would hold the chip longer than `limit` ms there: four times its time, for four times the pixels. A march is cut into rows
+ * as it is sent, so each of its kernels is judged by the dearest of its smallest pieces, which only grows as wide as its rows do: twice its time.
+ * For a kernel none was timed of, the rule of four holds. `state` (guardPage's): passes are recorded.
  */
-export function judge(costs, scale, { limit = 100, cut = /^dust march$/, state } = {}) {
-  const [name, ms] = costs.filter(([n]) => !cut.test(n)).reduce((a, b) => b[1] > a[1] ? b : a, ['', 0])
-  console.log(`probe at ${scale}: dearest '${name}' ${ms.toFixed(1)} ms`)
-  if (4 * ms > limit) throw Error(`GPU PROBE REFUSED: '${name}' took ${ms.toFixed(1)} ms at ${scale} of the size, so about ${(4 * ms).toFixed(0)} ms at ${2 * scale}`)
+export function judge(costs, scale, { limit = 100, state } = {}) {
+  const all = costs.map(([name, ms, m]) => m?.small === undefined ? { name: m ? `${name}, ${m.at}` : name, ms, grows: 4 } : { name: `${name}, ${m.smallAt}`, ms: m.small, grows: 2 })
+  const most = (list, f) => list.length ? list.reduce((a, b) => f(b) > f(a) ? b : a) : null, marches = costs.filter(c => c[2]), small = most(marches.filter(c => c[2].small !== undefined), c => c[2].small), big = most(marches, c => c[1])
+  if (big) console.log(`probe at ${scale}: dearest march piece '${big[0]}' ${big[2].at}, ${big[1].toFixed(1)} ms; dearest smallest one ${small ? `'${small[0]}' ${small[2].smallAt}, ${small[2].small.toFixed(1)} ms` : 'not timed'}`)
+  for (const [name] of marches.filter(c => c[2].small === undefined)) console.log(`probe at ${scale}: '${name}' was never timed in a smallest piece`)
+  const { name, ms, grows } = most(all, x => x.ms * x.grows) ?? { name: '', ms: 0, grows: 4 }
+  console.log(`probe at ${scale}: nearest the limit '${name}' ${ms.toFixed(1)} ms`)
+  if (grows * ms > limit) throw Error(`GPU PROBE REFUSED: '${name}' took ${ms.toFixed(1)} ms at ${scale} of the size, so about ${(grows * ms).toFixed(0)} ms at ${2 * scale}`)
   state?.probed(scale, name, ms, costs.filter(([n]) => n.startsWith('uncut ')).map(([n]) => n.slice(6)))
 }
 /** Both sizes in one page: draw(scale) draws the picture to the end, costs() gives what judge() needs. */
@@ -78,7 +84,7 @@ export async function guardPage(page, { pace = true, limit = 100, stop = 400, la
   await page.exposeFunction('gpuStop', told)
   // The page says it on its console too, which arrives first; the browser or the app may be the only ones left to say it.
   page.on('console', m => { const s = m.text()
-    if (s.startsWith('GPU LOST')) console.log(s); else if (s.startsWith('GPU STOP ')) told(s.slice(9)); else if (LOST.test(s)) halt({ kind: 'lost', why: s }) })
+    if (/^GPU (LOST|PING)/.test(s)) console.log(s); else if (s.startsWith('GPU STOP ')) told(s.slice(9)); else if (LOST.test(s)) halt({ kind: 'lost', why: s }) })
   page.on('crash', () => halt({ kind: 'lost', why: 'the page crashed' }))
   await page.addInitScript({ content: `globalThis.GPU_PACED = ${JSON.stringify({ pace, limit, stop, job, allow })};\n${code}` })
   return state

@@ -116,7 +116,7 @@ describe('capture jobs on a shared graphics chip', () => {
   it('does not count as time on the chip what was compiled before a submission, nor take it for what is usual', async () => {
     const { g, open, sent, said } = page({ cost: () => 3, compile: 5000 }), d = await open();
     for (const make of ['createComputePipeline', 'createRenderPipeline']) { await march(g, d, 40, {}); d[make]({ compute: { module: {}, entryPoint: 'x' } }); await march(g, d, 40, {}); }
-    expect(said).toEqual([]); expect(g.paced.stats.longest).toBe(3); expect(sent.length).toBeGreaterThan(20);
+    expect(said.length).toBe(2); for (const s of said) expect(s).toMatch(/^GPU PING \d{4}-\S+Z .*: an empty submission took 5000 ms, after 'dust march.*'; being compiled: unnamed\//); expect(g.paced.stats.longest).toBe(3); expect(sent.length).toBeGreaterThan(20);
     expect(g.paced.costs()[0][1]).toBeGreaterThan(2.9); // a long compile taken for the usual wait would hide the work's own time
   });
 
@@ -169,13 +169,34 @@ describe('capture jobs on a shared graphics chip', () => {
     const { probe } = await import('../../tools/gpu-safe/guard.mjs' as string);
     const run = async (perPixel: number, label: string) => {
       let scale = 1; const drawn: number[] = [], { g, open } = page({ cost: () => 5 + perPixel * 1000 * scale ** 2 }), d = await open();
-      const draw = async (s: number) => { scale = s; drawn.push(s); const e = d.createCommandEncoder(), p = e.beginComputePass({ label }); p.setPipeline({}); p.dispatchWorkgroups(1); p.end(); d.queue.submit([e.finish()]); await g.paced.idle(); };
+      const draw = async (s: number) => { scale = s; drawn.push(s); const e = d.createCommandEncoder(), p = e.beginComputePass({ label }); p.setPipeline({ label: 'work' }); p.dispatchWorkgroups(1); p.end(); d.queue.submit([e.finish()]); await g.paced.idle(); };
       return { drawn, end: await probe(draw, async () => g.paced.costs(true)).then(() => 'may start', (e: Error) => e.message) };
     };
     expect(await run(0.01, 'trace')).toEqual({ drawn: [0.25, 0.5], end: 'may start' });
-    const half = await run(0.1, 'trace'); expect(half.drawn).toEqual([0.25, 0.5]); expect(half.end).toContain("GPU PROBE REFUSED: 'trace'");
+    const half = await run(0.1, 'trace'); expect(half.drawn).toEqual([0.25, 0.5]); expect(half.end).toContain("GPU PROBE REFUSED: 'work'");
     const quarter = await run(1, 'trace'); expect(quarter.drawn).toEqual([0.25]); expect(quarter.end).toContain('at 0.5');
-    expect((await run(0.1, 'dust march')).end).toBe('may start');
+    expect((await run(0.1, 'dust march')).end).toContain('GPU PROBE REFUSED'); // the name of its pass excuses nothing
+  });
+
+  it('judges each kernel of a march by its smallest piece, and by four times the dearest where none was timed', async () => {
+    const { judge } = await import('../../tools/gpu-safe/guard.mjs' as string), says = (costs: any) => { try { judge(costs, 0.25); return 'may start'; } catch (e) { return (e as Error).message; } };
+    const drawn = async (row: number, slow = 0) => { // a march of three kernels, and work of its own in the same pass
+      const { g, open } = page({ cost: (p: any, a: any[]) => p.other ? slow : row * a[1] }), d = await open(), kernels = ['a', 'b', 'c'].map(label => ({ label }));
+      const draw = async (extra: boolean) => { const e = d.createCommandEncoder(), p = e.beginComputePass({ label: 'dust march' }); g.paced.march(p, kernels, 1, 0, 200, (q: any, y: number, n: number) => { for (const k of kernels) { q.setPipeline(k); q.dispatchWorkgroups(y, n); } }); if (extra) { p.setPipeline({ other: true, label: 'froxels' }); p.dispatchWorkgroups(1); } p.end(); d.queue.submit([e.finish()]); await g.paced.idle(); };
+      await draw(slow > 0); await draw(false); return g;
+    };
+    const cheap = (await drawn(0.3)).paced.costs(); expect(cheap.map((c: any) => c[0]).sort()).toEqual(['march 1, a', 'march 1, b', 'march 1, c']);
+    for (const c of cheap) { expect(c[2].at).toMatch(/with 3 kernels$/); expect(c[2].smallAt).toMatch(/^rows \d+ to \d+ alone$/); expect(c[2].small).toBeLessThan(c[1]); } expect(says(cheap)).toBe('may start');
+    // Three kernels of 40 ms on the same two rows would be 120 ms together, timed before or not.
+    { const { stats } = (await drawn(20)).paced; expect(stats.over).toBe(0); expect(stats.longest).toBe(40); }
+    // Smallest pieces of 40 ms: the rule of four would refuse them. Then 60 ms: too long at twice the width.
+    expect(says((await drawn(20)).paced.costs())).toBe('may start'); expect(says((await drawn(30)).paced.costs())).toMatch(/PROBE REFUSED: 'march 1, [abc], rows \d+ to \d+ alone' took 60\.0 ms .* about 120 ms/);
+    // Slow work in the march's own pass, labelled as one.
+    expect(says((await drawn(0.3, 30)).paced.costs())).toContain("REFUSED: 'froxels' took 30.0 ms");
+    // A kernel not seen in its smallest piece: four times, whatever the others show. A large piece of one that was seen may pass.
+    const seen = ['march 1, a', 53.9, { at: 'rows 0 to 128 with 2 kernels', small: 3, smallAt: 'rows 0 to 2 alone' }], never = ['march 1, b', 53.9, { at: 'rows 0 to 128 with 2 kernels' }];
+    expect(says([seen])).toBe('may start'); expect(says([seen, never])).toMatch(/'march 1, b, rows 0 to 128 with 2 kernels' .* about 216 ms/); expect(says([['dust march', 30]])).toContain('about 120 ms');
+    const g = await drawn(0.3); g.paced.costs(true); expect(g.paced.costs()).toEqual([]);
   });
 
   it('ends the process and its browser at once', async () => {
@@ -220,7 +241,7 @@ describe('capture jobs on a shared graphics chip', () => {
 
   it('refuses a pose, a build or a commit without a probe at a quarter and at half of its size', () => {
     const env = { GPU_STOP_FILE: join(mkdtempSync(join(tmpdir(), 'stop-')), 'stop') }, whole = (opt: object = {}, e: Record<string, string> = env) => { const r = job(e, '', opt); return r.status ? /GPU REFUSED: ([^|]*)/.exec(r.stderr)?.[1] ?? r.stderr : 'ran'; };
-    const drawn = (scale: number, ms: number, opt = {}) => { const r = job(env, '', { probing: scale, ...opt }, `(await import(${JSON.stringify(guardUrl)})).judge([['dust march', 90], ['trace', ${ms}]], ${scale}, { state: s }); await s.finish()`); return r.status ? r.stderr : 'passed'; };
+    const drawn = (scale: number, ms: number, opt = {}) => { const r = job(env, '', { probing: scale, ...opt }, `(await import(${JSON.stringify(guardUrl)})).judge([['march 1', 90, { at: 'rows 0 to 90', small: 9, smallAt: 'rows 0 to 2' }], ['trace', ${ms}]], ${scale}, { state: s }); await s.finish()`); return r.status ? r.stderr : 'passed'; };
     expect(whole()).toContain('no probe at 0.25 and 0.5');
     expect(drawn(0.5, 1)).toContain('no probe at 0.25'); // half before a quarter
     expect(drawn(0.25, 40)).toContain('GPU PROBE REFUSED'); expect(whole()).toContain('0.25 and 0.5'); // a failed probe is no probe
