@@ -1,5 +1,5 @@
 import { VolumeKind } from '../types';
-import { MASS_NORMALIZATION, stellarML, discAge } from '../physics/galaxy-model';
+import { YOUNG_AGES, stellarML, discAge, youngParts } from '../physics/galaxy-model';
 import { stellarLight } from '../scene/populations';
 import { SCENE_RD } from '../physics/units';
 import { randF32 } from '../../rosse-core/rng';
@@ -372,7 +372,7 @@ export function emitDiffuseStellarSubsystem(
   nBudget: number,
   totalStellarLum1e6LsunR: number,
   exactBudgetMode = false,
-  light = { ...stellarLight(ctx.params, ctx), diffuse: 1, field: 0, resolved: 0, ob: 0, hii: 0, gc: 0, agn: 0 },
+  light = { ...stellarLight(ctx.params, ctx), diffuse: 1, field: 0, dispersed: 0, resolved: 0, ob: 0, hii: 0, gc: 0, agn: 0 },
 ): ((index: number) => boolean) | undefined {
   let fieldSlot: ((index: number) => boolean) | undefined;
   if (nBudget <= 0 || totalStellarLum1e6LsunR <= 1e-10) return;
@@ -395,7 +395,8 @@ export function emitDiffuseStellarSubsystem(
   // Smooth C1 luminosity shares from 0.000 (ZERO 0.02 / 0.03 / 0.15 step deadzones!)
   const bulgeShare = light.bulgeLight / light.diffuse;
   const field = light.field / light.diffuse;
-  const available = 1 - bulgeShare - field;
+  const dispersed = light.dispersed / light.diffuse;
+  const available = 1 - bulgeShare - field - dispersed;
   const fStaticMerger = available * smoothstep01(0.0, 0.45, sepVal) * 0.32 * Math.min(p.mergerMassRatio ?? 0.55, 1.0);
   const fDwarfComps = available * 0.085 * compVal;
   const fJet = available * 0.058 * jetVal;
@@ -445,7 +446,7 @@ export function emitDiffuseStellarSubsystem(
   // quadrature and AGN continuum carries no stellar mass.
   const tracerML = stellarML(light.fieldAge, 0);
   let discMass = ((1 - light.bulgeLight) * light.discML - (light.resolved + light.field) * tracerML
-    - MASS_NORMALIZATION * (.045 * light.ob + .02 * light.hii) - stellarML(10, 0) * light.gc) / light.diffuse
+    - youngParts()[1]!.ml * light.ob - youngParts()[0]!.ml * light.hii - stellarML(10, 0) * light.gc) / light.diffuse
     - wHalo * stellarML(10, 0) - (available - hostShare) * light.discML;
 
   // Splat capacity allocation:
@@ -798,7 +799,11 @@ export function emitDiffuseStellarSubsystem(
     const support = new Float32Array(nDisc);
     // Reserve a fixed thin-disc lane for the unresolved field. Keep the
     // thick (0) and spiral segment (1) lanes in the mass solve.
-    const isField = (i: number) => field > 0 && i % 5 === 3;
+    const isField = (i: number) => field + dispersed > 0 && i % 5 === 3;
+    // One in three of its slots holds the stars of the last 126 Myr that have
+    // left their associations.
+    const isYoung = (i: number) => dispersed > 0 && i % 15 === 3;
+    let youngSum = 0, youngMass = 0;
     let fieldSum = 0, fieldMass = 0, dWSum = 0, thinMass = 0, thickMass = 0;
     const lop = p.lopsidedM1 ?? 0;
     const vdi = p.clumpVdi ?? 0;
@@ -1110,9 +1115,19 @@ export function emitDiffuseStellarSubsystem(
         // luminosity function even when the mean approaches 1 Gyr.
         logAge = light.fieldAge + light.activity * (.32 * inner + .72 * (uPop - .5));
         logZ = Math.max(-1.45, Math.min(.25, .08 + massMetallicity - .35 * Math.min(r, 2) - outer));
-        fieldSum += normW;
-        ml = stellarML(logAge, logZ);
-        fieldMass += normW * ml;
+        if (isYoung(i)) {
+          // Steady births: even in age, each slot weighted by its light then.
+          const a = YOUNG_AGES[2] + (YOUNG_AGES[3] - YOUNG_AGES[2]) * randF32(seed, STREAM_PHOTO_VARIATION, 58, i);
+          logAge = 6 + Math.log10(a);
+          ml = stellarML(logAge, logZ);
+          normW /= stellarML(logAge, 0);
+          youngSum += normW;
+          youngMass += normW * ml;
+        } else {
+          ml = stellarML(logAge, logZ);
+          fieldSum += normW;
+          fieldMass += normW * ml;
+        }
       } else {
         ml = stellarML(logAge, logZ);
         dWSum += normW;
@@ -1138,6 +1153,7 @@ export function emitDiffuseStellarSubsystem(
     // radial M/L ratios and every light weight. Extreme handmade mixes
     // saturate at the oldest/youngest available SSP.
     if (fieldSum) discMass += (light.field + light.resolved) / light.diffuse * (tracerML - fieldMass / fieldSum);
+    if (youngSum) discMass -= dispersed * youngMass / youngSum;
     const target = discMass * dWSum / Math.max(wDisc, 1e-9) - thickMass;
     let scaleML = Math.max(.01, target / Math.max(1e-9, thinMass));
     // Low-Z old populations can hit the age ceiling. Reallocate their
@@ -1157,14 +1173,15 @@ export function emitDiffuseStellarSubsystem(
       scaleML = (target - capped) / free;
     }
     // A tiny exact budget may have no field slot. Fold that share back in.
-    const discScale = totalStellarLum1e6LsunR * (wDisc + (fieldSum ? 0 : field)) / Math.max(dWSum, 1e-8);
+    const discScale = totalStellarLum1e6LsunR * (wDisc + (fieldSum ? 0 : field) + (youngSum ? 0 : dispersed)) / Math.max(dWSum, 1e-8);
     const fieldStart = writer.count;
-    if (fieldSum) fieldSlot = index => index >= fieldStart && index < fieldStart + nDisc && isField(index - fieldStart);
+    if (fieldSum) fieldSlot = index => index >= fieldStart && index < fieldStart + nDisc && isField(index - fieldStart) && !isYoung(index - fieldStart);
     const fieldScale = fieldSum ? totalStellarLum1e6LsunR * field / fieldSum : 0;
+    const youngScale = youngSum ? totalStellarLum1e6LsunR * dispersed / youngSum : 0;
     for (let i = 0; i < nDisc; i++) {
       const o = i * 8;
       const unresolved = isField(i);
-      const lum = (unresolved ? fieldScale : discScale) * dWeights[i]!;
+      const lum = (isYoung(i) ? youngScale : unresolved ? fieldScale : discScale) * dWeights[i]!;
       writer.population({
         x: dRec[o + 0] ?? 0,
         y: dRec[o + 1] ?? 0,

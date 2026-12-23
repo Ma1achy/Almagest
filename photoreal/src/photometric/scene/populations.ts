@@ -4,7 +4,7 @@
  */
 
 import { smoothstep01, type GalaxyStructureContext } from '../subsystems/galaxy-field';
-import { stellarBudget } from '../physics/galaxy-model';
+import { galaxyInput, stellarBudget, youngParts } from '../physics/galaxy-model';
 import type { ProceduralGalaxyParams } from '../types';
 
 /** Star-formation activity of an isolated galaxy spec. */
@@ -22,10 +22,6 @@ export function sfActivityOf(params: ProceduralGalaxyParams): number {
         ),
       );
 }
-
-// The compact phase occupies a small part of the 126 Myr reference
-// population. The remaining light belongs to dispersed disc stars.
-const OB_TOTAL = .22;
 
 // At PHANGS resolution only the brightest giants and supergiants
 // are separate peaks. Partition the field light before normalising the LF.
@@ -58,12 +54,15 @@ export function stellarLight(p: ProceduralGalaxyParams, ctx: GalaxyStructureCont
   const resolved = resolvedStarFracOf(p, ctx);
   const clusters = p.enableStarClusters !== false && !p.scaffoldOnly;
   const activity = sfActivityOf(p);
-  // Only a fraction of the recent population is still in active sites.
-  // Use 5 Myr of overlap in a 20 Myr cloud cycle (Kim et al. 2022)
-  // as a fiducial duty cycle, rising towards continuous bursts.
-  const burst = Math.max(p.gasFraction ?? 0, p.clumpVdi ?? 0, p.collisionalRing ?? 0);
-  const duty = .25 + .75 * Math.min(1, Math.max(0, burst));
-  const recent = duty * Math.min(disc * .32, budget.recentLight + disc * .16 * Math.max(0, activity - budget.activity));
+  // Stars of the last 126 Myr, formed at the rate the gas sets (H2 mass over
+  // its depletion time), the rate behind the H alpha light too. Without a gas
+  // model the reference mix gives their light. They leave their H II regions
+  // after 5 Myr and their associations after about 30 (assumed).
+  const parts = youngParts(), all = parts.reduce((t, y) => t + y.light, 0), gas = galaxyInput(p).phases;
+  const total = gas ? gas.mH2 / gas.depletion * all / (p.intrinsicLum1e6LsunR * 1e6)
+    : budget.recentLight + disc * .16 * Math.max(0, activity - budget.activity);
+  const recent = p.scaffoldOnly ? 0 : Math.min(disc * .6, total || 0);
+  const sites = smoothstep01(0, .05, activity);
   // The camera samples just the bright tail of the field population.
   // Its unresolved members retain the same effective spectrum in the disc.
   // Bar shear reduces the share of recently dispersed stars. Return
@@ -74,10 +73,12 @@ export function stellarLight(p: ProceduralGalaxyParams, ctx: GalaxyStructureCont
     (fieldDisc - (resolved > 0 ? brightTail(activity) : 0));
   const fieldAge = 9.9 * ctx.wEllip + (1 - ctx.wEllip) * (9.45 - .65 * activity);
   // Live associations retain their birth clock.
-  const ob = clusters ? OB_TOTAL * recent : 0;
-  const hii = p.enableHiiNebulae === false || p.scaffoldOnly ? 0 : .16 * recent;
+  const ob = clusters ? sites * recent * parts[1]!.light / all : 0;
+  const hii = p.enableHiiNebulae === false || p.scaffoldOnly ? 0 : sites * recent * parts[0]!.light / all;
   const gc = clusters ? disc * .0068 * Math.min(1.2, Math.max(0, p.gcSwarm ?? 0)) : 0;
   const agn = clusters ? disc * .052 * Math.min(1, Math.max(0, p.agnStrength ?? 0)) : 0;
+  // The rest of them, drifted into the thin disc.
+  const dispersed = Math.max(0, recent - ob - hii);
   const diffuse = 1 - resolved - ob - hii - gc - agn;
-  return { ...budget, diffuse, field, fieldAge, ob, hii, gc, agn, resolved };
+  return { ...budget, diffuse, field, dispersed, fieldAge, ob, hii, gc, agn, resolved };
 }
