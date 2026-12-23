@@ -17,12 +17,15 @@ const DARK = [FN('dv_dust_light', 't: f32', 'Light', 't'), FN('dv_froxel', 't: f
 const NEB = [FN('dv_gas_light', 'neb: vec3f', 'Light', 'neb.x'), [/ms\.neb\.x \* gas_hii \+ ms\.neb\.y \* gas_dig/, () => 'l_zero()'], [/vt_col\.hii \* gas_hii \+ vt_col\.dig \* gas_dig/, () => 'l_zero()']];
 const YOUNG_ONLY = [[/spectrum\(3u\)\*disc\.old/, () => 'l_zero()'], [/var j = spectrum\(4u\) \* disc\.(thick|x);/, () => 'var j = l_zero();'], [/spectrum\(3u\)\*part\.x/, () => 'l_zero()'],
   [/j \+= spectrum\(0u\) \* bulge_density\(p, voxel, dz\);/, () => ''], [/j \+= spectrum\(2u\) \* bar;/, () => ''], [/return j \+ spectrum\(1u\) \* halo_density\(p, voxel\);/, () => 'return j;']];
-const OLD_ONLY = [[/spectrum\(5u\)\*disc\.young\.x \+ spectrum\(7u\)\*disc\.young\.y \+ spectrum\(6u\)\*disc\.young\.z/, () => 'l_zero()'],
+const OLD_ONLY = [[/spectrum\(5u\)\*disc\.young\.x \+ spectrum\(7u\)\*disc\.young\.y \+ left_of\(1u, spectrum\(6u\)\*disc\.young\.z\)/, () => 'l_zero()'],
   [/\+ spectrum\(6u\)\*part\.y/, () => ''], [/\+ \(spectrum\(5u\)\*part\.x \+ spectrum\(7u\)\*part\.y\)\*disc\.z/, () => '']];
 const PARTS = { all: [], tau: [], points: [NONE, ...DARK, ...NEB], old: [...OLD_ONLY, ...DARK, ...NEB], young: [...YOUNG_ONLY, ...DARK], scattered: [NONE, ...NEB] };
+// tau_V up to a depth (scene units) instead of the far side: part "tau<depth>".
+const upTo = (part) => [[/let accum_tau_v = dv_pixel\.x;/, () => `let accum_tau_v = dv_tau(${Number(part.slice(3)).toFixed(6)});`]];
+const rulesOf = (part) => PARTS[part] ?? upTo(part);
 const patched = (rules) => ({ name: 'parts', enforce: 'pre', load(id) {
   const [path, query] = id.split('?');
-  if (query !== 'raw' || !/(stellar-field|dust-volume-march)\.wgsl$/.test(path)) return null;
+  if (query !== 'raw' || !/(stellar-field|dust-volume-march|tile-radiative-raster)\.wgsl$/.test(path)) return null;
   let text = readFileSync(path, 'utf8');
   for (const [from, to] of rules) text = text.replace(new RegExp(from, 'g'), to);
   return `export default ${JSON.stringify(text)}`;
@@ -31,9 +34,9 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsa
 let n = 0;
 for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
   const width = job.width ?? 1512, height = job.height ?? 945;
-  const groups = [['all', 'tau'], ['points'], ['old'], ['young'], ['scattered']].map(g => g.filter(p => !job.parts || job.parts.includes(p))).filter(g => g.length);
+  const groups = [['all', 'tau'], ['points'], ['old'], ['young'], ['scattered'], ...(job.parts ?? []).filter(p => /^tau\d*\.\d/.test(p)).map(p => [p])].map(g => g.filter(p => !job.parts || job.parts.includes(p))).filter(g => g.length);
   for (const group of groups) {
-    const server = await createServer({ root: job.root, configFile: false, envFile: false, plugins: [patched(PARTS[group[0]])], cacheDir: join(out, '.vite', String(n++)),
+    const server = await createServer({ root: job.root, configFile: false, envFile: false, plugins: [patched(rulesOf(group[0]))], cacheDir: join(out, '.vite', String(n++)),
       define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) }, server: { host: '127.0.0.1', port: 0, hmr: false, fs: { strict: false } }, logLevel: 'error' });
     await server.listen();
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
@@ -49,7 +52,7 @@ for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
         await page.evaluate((c) => window.__galaxySession.setCamera(c), camera);
         await page.waitForTimeout(2500);
         for (const part of group) {
-          const r = await page.evaluate(([o]) => window.__galaxySession.readback(o), [{ width, height, stage: part === 'tau' ? 'tauVColumn' : 'raster' }]);
+          const r = await page.evaluate(([o]) => window.__galaxySession.readback(o), [{ width, height, stage: part.startsWith('tau') ? 'tauVColumn' : 'raster' }]);
           writeFileSync(join(out, `${job.id}-${name}-${part}.f32`), Buffer.from(r.b64, 'base64'));
           console.log(job.id, name, part, r.shape.join('x'), r.fluxUnit);
         }
