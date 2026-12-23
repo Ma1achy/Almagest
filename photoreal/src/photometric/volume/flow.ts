@@ -39,6 +39,7 @@ export interface FlowSpec {
 }
 
 export const FLOW_PIECES: Record<string, () => Promise<{ default: string }>> = {
+  'young-star': () => import('../physics/data/flow-young-star.flow?url'),
 };
 
 /** Records of flows drawn as volumes at once (flow.wgsl VT_FLOW_MAX), the largest on screen first. */
