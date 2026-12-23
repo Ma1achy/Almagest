@@ -33,9 +33,9 @@ class Page:
             if k != 'map': q[k] = [float(x) for x in v]
         self.fov = q['fov'][0]; W, H = (int(x) for x in q['size']); sub = int(q['sub'][0]); self.w, self.h = -(-W // sub), -(-H // sub)
         self.gas = np.fromfile(base + '.gas.f32', 'f4').reshape(self.h, self.w, 4); self.tau = np.memmap(base + '.tau.f32', 'f4', 'r', shape=(self.h, self.w, KN))
-        s = np.fromfile(base + '.stars.f32', 'f4').reshape(-1, 7); fw, rt, up = (np.array(q[k]) for k in ('fwd', 'right', 'up')); d = s[:, :3].astype('f8'); r = np.linalg.norm(d, axis=1); z = d @ fw; ok = z > 0; s, d, r, z = s[ok], d[ok], r[ok], z[ok]
+        s = np.fromfile(base + ('.wide.f32' if os.path.exists(base + '.wide.f32') else '.stars.f32'), 'f4').reshape(-1, 7); fw, rt, up = (np.array(q[k]) for k in ('fwd', 'right', 'up')); d = s[:, :3].astype('f8'); r = np.linalg.norm(d, axis=1); z = d @ fw; ok = z > 0; s, d, r, z = s[ok], d[ok], r[ok], z[ok]
         self.x, self.y, self.flux, self.r, self.kind = d @ rt / z, d @ up / z, s[:, 3:6].astype('f8'), r, s[:, 6]; self.k = 2 * np.tan(self.fov / 2)          # tangent plane; k = its height
-        keep = (np.abs(self.y) < .52 * self.k) & (np.abs(self.x) < .52 * self.k * W / H); self.x, self.y, self.flux, self.r = self.x[keep], self.y[keep], self.flux[keep], self.r[keep]
+        keep = (np.abs(self.y) < 1.05 * self.k) & (np.abs(self.x) < 1.05 * self.k * W / H); self.x, self.y, self.flux, self.r = self.x[keep], self.y[keep], self.flux[keep], self.r[keep]
 
 
 class Sky:
@@ -62,8 +62,9 @@ class Sky:
             if w <= 0 or (j >= self.n and k >= self.n): continue
             p = self.page(j); X, Y = p.x / px + W / 2, H / 2 - p.y / px; own = np.hypot(p.x, p.y) < self.own; ok = (X > -4) & (Y > -4) & (X < W + 4) & (Y < H + 4) & ~own; X, Y, F, r = X[ok], Y[ok], p.flux[ok], p.r[ok]
             if not len(X): continue
-            i = np.clip(((p.x[ok] / p.k * p.h) + p.w / 2).astype(int), 0, p.w - 1); l = np.clip((p.h / 2 - p.y[ok] / p.k * p.h).astype(int), 0, p.h - 1); u = np.clip(np.log(r * self.pc) / np.log(30000) * (KN - 1), 0, KN - 1.001); m = u.astype(int); g = u - m
-            t = p.tau[l, i, m] * (1 - g) + p.tau[l, i, m + 1] * g; F = F * np.exp(-np.minimum(t[:, None] * self.k_ext, 60)) * (w / px**2 * scale); splat(out, X, Y, F, sigma); n += len(X)
+            tp = p if j == k or f >= 1 else self.page(k)                      # the wider page knows the dust all over the picture
+            i = np.clip(((p.x[ok] / tp.k * tp.h) + tp.w / 2).astype(int), 0, tp.w - 1); l = np.clip((tp.h / 2 - p.y[ok] / tp.k * tp.h).astype(int), 0, tp.h - 1); u = np.clip(np.log(r * self.pc) / np.log(30000) * (KN - 1), 0, KN - 1.001); m = u.astype(int); g = u - m
+            t = tp.tau[l, i, m] * (1 - g) + tp.tau[l, i, m + 1] * g; F = F * np.exp(-np.minimum(t[:, None] * self.k_ext, 60)) * (w / px**2 * scale); splat(out, X, Y, F, sigma); n += len(X)
         return out, n
 
 
@@ -92,7 +93,9 @@ VEIL = .07
 
 def meter(img, gas, level=.36):
     """The gas at middle tones, unless a bright thing in the field would fog it: scattered light stays under a tenth of white."""
-    b = cv2.GaussianBlur(gas @ LUMA, (0, 0), 3); e = min(level / max(np.percentile(b, 93), 1e-300), 1.1 / max(np.percentile(b, 99.5), 1e-300)); fog = VEIL * float((img @ LUMA).mean()); return min(e, .10 / max(fog, 1e-300))
+    b = cv2.GaussianBlur(gas @ LUMA, (0, 0), 3); e = min(level / max(np.percentile(b, 93), 1e-300), 1.1 / max(np.percentile(b, 99.5), 1e-300)); l = cv2.GaussianBlur(img @ LUMA, (0, 0), 1.5); fog = VEIL * float(l.mean())
+    # what fills a tenth of the picture, or a face that fills a hundredth, is exposed for itself
+    return min(e, .10 / max(fog, 1e-300), 1.15 * level / max(np.percentile(l, 90), 1e-300), 1.25 / max(np.percentile(l, 98.7), 1e-300))
 
 
 def develop(img, e, grain=.0012, seed=1):
@@ -128,7 +131,7 @@ def angle(a):
     return f'{a:.1e} rad'
 def length(m):
     for u, s in ((' kpc', 1e3 * PC), (' pc', PC), (' au', 1.495978707e11), (' million km', 1e9), (' km', 1e3), (' m', 1)):
-        if m >= (.1 if u == ' au' else .5 if u == ' pc' else 1) * s: return f'{m / s:.3g}{u}'
+        if m >= (.1 if u == ' au' else .5 if u == ' pc' else 1) * s: return f'{float(f"{m / s:.3g}"):,.10g}{u}'
     return f'{m:.2g} m'
 def nice(x): e = 10**np.floor(np.log10(x)); return max(q for q in (1, 2, 5) if q * e <= x) * e
 def bar(d_m, k, width):
@@ -140,7 +143,7 @@ def hud(im, fov, D_m, title, note='', scale=1.):
     """What it is, how wide, and the telescope it would take: 1.22 lambda / pixel at 550 nm for two pixels to be told apart."""
     W, H = im.size; d = ImageDraw.Draw(im, 'RGBA'); s = H / 720 * scale; f, g = font(int(19 * s), True), font(int(14 * s)); x, y = int(24 * s), int(20 * s); sh = lambda p, t, ft, c: (d.text((p[0] + 1, p[1] + 1), t, font=ft, fill=(0, 0, 0, 190)), d.text(p, t, font=ft, fill=c))
     sh((x, y), title, f, (255, 255, 255, 235)); px = 2 * np.tan(fov / 2) / H; ap = 1.22 * 5.5e-7 / (2 * px)
-    a = ('the naked eye' if ap < .006 else f'{ap * 1000:.0f} mm' if ap < 1 else f'{ap:.3g} m' if ap < 1000 else f'{ap / 1e3:,.3g} km' if ap < 1e9 else f'{ap / 1.495978707e11:.2g} au')
+    a = ('the naked eye' if ap < .006 else f'{ap * 1000:.0f} mm' if ap < 1 else f'{ap:.3g} m' if ap < 1000 else f'{float(f"{ap / 1e3:.3g}"):,.10g} km' if ap < 1e9 else f'{ap / 1.495978707e11:.2g} au')
     sh((x, y + int(28 * s)), f'field {angle(fov * W / H)} wide   aperture for this detail: {a}', g, (225, 232, 240, 220))
     if note: sh((x, y + int(48 * s)), note, g, (200, 212, 226, 210))
     n, L = bar(D_m, D_m * px, 170 * s)

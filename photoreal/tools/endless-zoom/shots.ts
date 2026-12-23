@@ -7,7 +7,7 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { galaxy, type V3 } from '../objects/one-world/galaxy';
 import { starAt } from '../objects/one-world/ladder';
-import { coneStars, lumOf, shownAt } from './cone';
+import { coneStars, lumOf, shownAt, type Found } from './cone';
 import { bandColour } from '../objects/one-world/colour';
 import { brightT, writeShot, lookAt, type Region } from '../objects/one-world/shots';
 import { galaxyFrame } from '../objects/one-world/address';
@@ -33,20 +33,27 @@ const d = to.map((x, i) => x - eye[i]!) as V3, D = Math.hypot(...d), L = lookAt(
 const near = (fov: number) => outside ? (fov > 1.5e-4 ? 14 : 0.6) : Math.min(130 / g.pc, 0.6 * D);
 const rot = [L.right, L.up, L.fwd];
 console.log(name, 'distance pc', (D * g.pc).toFixed(3), 'dir', rot[2]!.map(x => x.toFixed(4)).join(' '));
+function stars(page: string, fov: number, mag: number): [Found, number] {
+  const half = Math.atan((process.env.STARS ? 2.1 : 1) * Math.tan(fov / 2) * Math.hypot(+w!, +h!) / +h!);
+  const f = coneStars(g, eye, L.fwd, half, lumOf(mag) / (10 / g.pc) ** 2, process.env.STARS ? 6e5 : 1.2e5, process.env.STARS ? 3e6 : 4e5), rows: number[] = [], put = (p: V3, lum: number, T: number, id: number) => { const e = p.map((x, i) => x - eye[i]!) as V3, d2 = e[0] ** 2 + e[1] ** 2 + e[2] ** 2, col = bandColour(T), l = e[0] * L.fwd[0] + e[1] * L.fwd[1] + e[2] * L.fwd[2]; if (l > 0 && Math.sqrt(Math.max(0, d2 - l * l)) < 1.05 * l * Math.tan(half)) rows.push(...e, ...col.map(q => q * lum / d2), id); };
+  for (const q of f.stars) { const d2 = (q.at[0] - eye[0]) ** 2 + (q.at[1] - eye[1]) ** 2 + (q.at[2] - eye[2]) ** 2; put(q.at, q.lum * shownAt(q.lum / (f.limit * d2)), q.T, 1); }
+  g.bright.forEach((q, i) => put(q.at, q.lum, brightT(q.age, i), 2));
+  writeFileSync(`${out}/${page}.${process.env.STARS ? 'wide' : 'stars'}.f32`, Buffer.from(Float32Array.from(rows).buffer));
+  return [f, rows.length / 7];
+}
 for (let k = +k0; k < +k0 + +n!; k++) {
   const fov = +f0! * 2 ** -k, page = `${name}_${String(k).padStart(2, '0')}`, aimed = fov < 0.04 || !!process.env.AIM;
   // fainter stars as the view narrows: the light a pixel of sky gathers falls as its area, so the list keeps the same count a picture
   const mag = Math.min((outside ? 12.5 : 8.2) + 5 * Math.log10(1.2 / fov) * 0.72, 30);
+  // STARS=1 makes the star lists alone, `.wide.f32`, over twice the page
+  if (process.env.STARS) { stars(page, fov, mag); continue; }
   // one-world writes the view and its maps; the stars are ours (cone.ts), so it is asked for none
-  const c = writeShot(g, tables, regions, { name: page, eye: at(galaxyFrame(g), eye), ...L, fov, size: [+w!, +h!], sub: +sub, spp: +spp, mag: -30 }, out!), half = Math.atan(Math.tan(fov / 2) * Math.hypot(+w!, +h!) / +h!);
-  const f = coneStars(g, eye, L.fwd, half, lumOf(mag) / (10 / g.pc) ** 2), rows: number[] = [], put = (p: V3, lum: number, T: number, id: number) => { const e = p.map((x, i) => x - eye[i]!) as V3, d2 = e[0] ** 2 + e[1] ** 2 + e[2] ** 2, col = bandColour(T), l = e[0] * L.fwd[0] + e[1] * L.fwd[1] + e[2] * L.fwd[2]; if (l > 0 && Math.sqrt(Math.max(0, d2 - l * l)) < 1.05 * l * Math.tan(half)) rows.push(...e, ...col.map(q => q * lum / d2), id); };
-  for (const q of f.stars) { const d2 = (q.at[0] - eye[0]) ** 2 + (q.at[1] - eye[1]) ** 2 + (q.at[2] - eye[2]) ** 2; put(q.at, q.lum * shownAt(q.lum / (f.limit * d2)), q.T, 1); }
-  g.bright.forEach((q, i) => put(q.at, q.lum, brightT(q.age, i), 2));
-  writeFileSync(`${out}/${page}.stars.f32`, Buffer.from(Float32Array.from(rows).buffer));
+  const c = writeShot(g, tables, regions, { name: page, eye: at(galaxyFrame(g), eye), ...L, fov, size: [+w!, +h!], sub: +sub, spp: +spp, mag: -30 }, out!);
+  const [f, drawn] = stars(page, fov, mag);
   writeFileSync(`${out}/${page}.txt`, readFileSync(`${out}/${page}.txt`, 'utf8').replace(/^limit .*$/m, `limit ${f.limit}`));
   if (aimed) {
     appendFileSync(`${out}/${page}.txt`, [`aim ${D}`, `aimAt ${to.join(' ')}`, `near ${near(fov)}`, `fore ${fov > 0.004 ? 33 : fov > 1e-4 ? 9 : 1}`].join('\n') + '\n');
     writeFileSync(`${out}/${page}.aim.f32`, Buffer.from(systemAnchor(tables.subarray(anchorAt, anchorAt + 4 * VT_SYSTEM_ROWS), to).buffer));
   }
-  console.log(page, 'fov', fov.toExponential(3), 'mag', mag.toFixed(1), 'maps', c.maps, 'stars', rows.length / 7, 'cells', f.cells, 'born', f.born, 'rungs', f.rungs);
+  console.log(page, 'fov', fov.toExponential(3), 'mag', mag.toFixed(1), 'maps', c.maps, 'stars', drawn, 'cells', f.cells, 'born', f.born, 'rungs', f.rungs);
 }

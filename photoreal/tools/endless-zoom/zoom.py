@@ -12,12 +12,12 @@ GOLD = np.array([1., .62, .16])
 class Zoom:
     """One line of sight. `start`, `end`: field heights in radians."""
     def exposure(self, fov, W=320, H=180): img, gas = self.light(fov, W, H); return meter(img, gas, self.level)
-    level = .36
+    level = .24
     def words(self, fov): return self.name, ''
 
 
 class Nebula(Zoom):
-    """The night sky, a nebula 381 pc off, a wisp of it, a star behind that wisp, the star's face, a flare."""
+    """The night sky, a nebula 381 pc off, a wisp of it, a star on its near side, the star's face, a flare."""
     name, start, end = 'the Milky Way from home', 1.2, 7e-13
     def __init__(self, pages, own):
         self.sky = Sky(pages + '/a', len(glob.glob(pages + '/a_*.gas.f32')), SCENE, K); self.D = 380.698 * PC; self.R = .945 * R_SUN; self.al = self.R / self.D
@@ -45,7 +45,7 @@ class Nebula(Zoom):
 
 class Planet(Zoom):
     """A star 3.62 pc off, its planets, one of them: disc, clouds, coast."""
-    name, start, end, level = 'a nearby star', 1.2, 8e-14, .36
+    name, start, end, level = 'a nearby star', 1.2, 8e-14, .32
     def __init__(self, pages, own):
         self.sky = Sky(pages + '/b', len(glob.glob(pages + '/b_*.gas.f32')), SCENE, K); self.D = 3.62 * PC; self.Rp = 6.371e6; self.al = self.Rp / self.D
         self.flux = 1e-6 * 10**(.4 * (4.67 - 4.86)) / (3.62 / SCENE)**2 * np.array([1.0, 1., .97]); self.a = 1.03 * AU / self.D; self.rs = 1.0 * R_SUN / self.D
@@ -100,13 +100,13 @@ ZOOMS = dict(nebula=Nebula, planet=Planet, galaxy=Galaxy)
 
 def real(z, fov, W, H, img, gas):
     """The 39 m telescope with perfect adaptive optics, green light, metered for itself; by eye while the field is wide."""
-    if fov > .2: return img, 'by eye'
+    if fov > .2: return (img @ LUMA)[..., None] * .75 + img * .25, 'about as an eye sees it'
     return through(img, fov), '39 m telescope, no air'
 
 
 def still(z, fov, out, W=1600, H=900):
     img, gas = z.light(fov, W, H); e = meter(img, gas, z.level); a = Image.fromarray(develop(img, e)); t, n = z.words(fov); hud(a, fov, z.D, t, n)
-    q, w = real(z, fov, W, H, img, gas); b = q if q is not img else img; eb = min(meter(b, cv2.GaussianBlur(b, (0, 0), 3), z.level), e * 40); r = Image.fromarray(develop(b, eb)); d = ImageDraw.Draw(r); d.text((24, 20), f'the same field, {w}', font=font(24, True), fill=(255, 255, 255)); o = Image.new('RGB', (2 * W + 8, H), (255, 255, 255)); o.paste(a, (0, 0)); o.paste(r, (W + 8, 0)); o.save(out + '.png'); a.save(out + '-alone.png'); np.save(out + '.npy', img.astype('f2') if img.max() < 6e4 else img.astype('f4')); print(out, f'{fov:.3g}', 'exposure', e, flush=True)
+    q, w = real(z, fov, W, H, img, gas); b = q if q is not img else img; eb = e * .45 if fov > .2 else min(meter(b, cv2.GaussianBlur(b, (0, 0), 3), z.level), e * 40); r = Image.fromarray(develop(b, eb)); d = ImageDraw.Draw(r); d.text((24, 20), f'the same field, {w}', font=font(24, True), fill=(255, 255, 255)); o = Image.new('RGB', (2 * W + 8, H), (255, 255, 255)); o.paste(a, (0, 0)); o.paste(r, (W + 8, 0)); o.save(out + '.png'); a.save(out + '-alone.png'); np.save(out + '.npy', img.astype('f2') if img.max() < 6e4 else img.astype('f4')); print(out, f'{fov:.3g}', 'exposure', e, flush=True)
 
 
 def pace(z, n):
@@ -122,7 +122,7 @@ def film(z, n, part, parts, out, W=1280, H=720):
     for i in range(part, n, parts):
         p = f'{out}/{i:04d}.png'
         if os.path.exists(p): continue
-        x = f[i]; img, gas = z.light(x, W, H); E = np.exp(np.interp(np.log(x), g[::-1], e[::-1])); a = Image.fromarray(develop(img, E, seed=i)); hud(a, x, z.D, *z.words(x)); q, w = real(z, x, W, H, img, gas); s = cv2.resize(q.astype('f4'), (320, 180), interpolation=cv2.INTER_AREA); r = Image.fromarray(develop(s, min(meter(s, cv2.GaussianBlur(s, (0, 0), 1), z.level), E * 40), seed=i)); d = ImageDraw.Draw(a, 'RGBA'); d.rectangle((W - 341, H - 201, W - 20, H - 20), fill=(235, 235, 235, 200)); a.paste(r, (W - 340, H - 200)); d.text((W - 338, H - 222), w, font=font(13), fill=(235, 238, 244, 230)); a.save(p)
+        x = f[i]; img, gas = z.light(x, W, H); E = np.exp(np.interp(np.log(x), g[::-1], e[::-1])); a = Image.fromarray(develop(img, E, seed=i)); hud(a, x, z.D, *z.words(x)); q, w = real(z, x, W, H, img, gas); s = cv2.resize(q.astype('f4'), (320, 180), interpolation=cv2.INTER_AREA); r = Image.fromarray(develop(s, E * .45 if x > .2 else min(meter(s, cv2.GaussianBlur(s, (0, 0), 1), z.level), E * 40), seed=i)); d = ImageDraw.Draw(a, 'RGBA'); d.rectangle((W - 341, H - 201, W - 20, H - 20), fill=(235, 235, 235, 200)); a.paste(r, (W - 340, H - 200)); d.text((W - 338, H - 222), w, font=font(13), fill=(235, 238, 244, 230)); a.save(p)
 
 
 if __name__ == '__main__':

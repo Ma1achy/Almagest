@@ -213,3 +213,39 @@ A flat 150 km array for a planet at 3 pc is a published proposal: 150 mirrors of
 ### 3.10 Interface
 
 Wheel and pinch change log field at a steady rate; a drag moves by pixels, not degrees. A click locks on what is under the pointer: the smallest thing whose size is over 2 px, else the brightest point within 8 px. The lock's name, distance and path stay on screen (galaxy > nebula > star > planet), each a way back out. Always shown: field, a scale bar in kpc to metres, and the aperture this detail would need. The films carry this readout.
+
+## 4. How others do it
+
+All ABSTRACT, from search extracts; no page could be opened here.
+
+| Who | Method | For this |
+|---|---|---|
+| Celestia ([forum on the limit of magnification](https://celestiaproject.space/forum/viewtopic.php?p=100405), [coordinates](https://celestiaproject.space/forum/viewtopic.php?p=64300)) | positions in 64.64 fixed point, origin at the camera, drawing in f32 | **its zoom is stopped on purpose**, because f32 shakes in a narrow view. That is our second row of 3.1. Large coordinates alone do not help |
+| OpenSpace, [Axelsson et al. 2017](https://alexanderbock.github.io/papers/eurovis17-axelsson-dynamic_scene_graph.pdf) | the camera attaches to the nearest object, which becomes the origin; float depth, no near or far plane | right idea, wrong object for a telescope: attach to what is *looked at*, not to what is near |
+| Gaia Sky, [Sagrista et al. 2019](https://vcg.iwr.uni-heidelberg.de/static/publications/Sagrista2019gaiaSky.pdf), [level-of-detail notes](https://gaia.ari.uni-heidelberg.de/gaiasky/docs/3.6.1/LOD-catalogs.html) | octree by brightness and space, drawn by an octant's solid angle, blended at the threshold; camera at the origin, matrices in arbitrary precision on the CPU | selection by solid angle is our rule; with zoom the threshold must be in pixels |
+| SpaceEngine | nothing found on its telescope zoom | PRIOR: it generates planets by size on screen |
+| Virtual globes: [STK and Cesium notes](https://help.agi.com/STKComponents/html/BlogPrecisionsPrecisions.htm), [CESIUM_RTC](https://github.com/liwcv/glTF/blob/master/extensions/1.0/Vendor/CESIUM_RTC/README.md) | vertices relative to a centre, or to the eye; subtraction in f64 on the CPU | relative to a centre is the target origin; relative to the eye is what fails here |
+| Deep fractal zoom: [Munafo](https://www.mrob.com/pub/muency/perturbationmethods.html), [Fractalshades](https://gbillotey.github.io/Fractalshades-doc/math.html), [Ultra Fractal](https://www.ultrafractal.com/help/formulas/perturbationcalculations.html) | one reference in high precision, pixels as small differences; a new reference where the difference grows too large | the same scheme. "Rebasing" is our change of stretch |
+| Virtual texturing: [sampler feedback](https://devblogs.microsoft.com/directx/?p=2492), [Unreal's pools](https://dev.epicgames.com/documentation/unreal-engine/virtual-texture-memory-pools-in-unreal-engine), [a sparse texture patent](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/8860743) | pages by need, least recently used, a level faded in over some frames | pages by direction (3.3). Zoom knows its next page, so no feedback pass is needed |
+| Arrays: [Labeyrie 2003](https://sci.esa.int/documents/33321/35974/1567254211528-LabeyrieESTEC2003.pdf), [working group 2005](https://arxiv.org/pdf/astro-ph/0506163) | 150 km of baseline for a planet at 3 pc | the "array" step of the slider |
+| Smallest gas: [Spangler and Gwinn 1990](https://iro.uiowa.edu/esploro/outputs/journalArticle/Evidence-for-an-inner-scale-to/9984200048702771), [B2111+46](https://ui.adsabs.harvard.edu/abs/2010ARep...54..139S/abstract) | inner scale 50 to 350 km from pulsar scintillation | the floor of 3.6 |
+
+What nobody we found does: keep generated content at full detail while the camera stays far away. Celestia refuses; the others fly.
+
+## 5. What must change, in which order
+
+Each step can land alone. Owner systems in brackets.
+
+1. **Lock and origin** [camera, march]: `aim` is in. Next: set it from a click, clear it on a turn, wheel as zoom, log slider, readout. Unlocks looking at anything the scene already holds.
+2. **Free detail from the step** [dust]: noise and level by pure fp (`dust-volume-march.wgsl:726` and its three twins, `host.ts:397`), steps that shorten towards the locked depth. *This is the largest visible gain.* Must be timed on a real GPU, as it touches the hot loop.
+3. **Surface brightness everywhere** [light planes, look, meter]: ends the black below 1.5e-12 rad and the f32 overflow, and makes the meter's bins relative.
+4. **One star tree** [stars]: drop the shells and the gate in `stellar-footprint.ts:29`; the ladder's cells by cone and budget, in the worker. Unlocks fainter stars and stars in other galaxies.
+5. **Stars as discs** [raster]: a radius per star, disc past 2 px, then the model of `stars-look`.
+6. **Coarse foreground and stretches** [march]: a second set of anchor rows, the grid of 3.2. Makes narrow views cheaper than wide ones and pays for step 2.
+7. **System and body frames** [scene]: near plane per frame, planets from the star's seed, planet pages by texel.
+8. **Residency by cone** [octree]: cone and zoom rate in the requests, relative node faces, then raise the cap; octaves to the floor of 3.6.
+9. **Galaxies as frames** [light cone]: promote past N px; a pool of systems.
+10. **Optics slider** [telescope]: PSF by lambda/D in pixels, wide kernels on a coarse grid, lost light lost, arrays.
+11. **Pages by direction** [closure pages]: pixel age, one an octave, kept while the observer stands.
+
+1 to 3 are independent. 4 needs none of them. 6 before 8. 5, 7 and 9 each need 4.
