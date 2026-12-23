@@ -134,10 +134,6 @@ export function cloudComponents(c: Complex): Complex[] {
   });
 }
 
-/** Measured mixtures with this many parts, and the complexes' sky aspect, for clouds known only by mass (named-clouds.ts). */
-export const complexShapes = (parts: number) => localIsm.clouds.map(c => ({ rows: (mixture as Record<string, number[][]>)[c.name] ?? [], aspect: c.majDeg / c.minDeg }))
-  .filter(c => c.rows.length === parts);
-
 export function localClouds(kpcPerUnit: number, strength: number): LocalCloud[] {
   if (!(strength > 0)) return [];
   return localParents(kpcPerUnit).flatMap(cloudComponents).map(c => ({
