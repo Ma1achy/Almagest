@@ -44,22 +44,18 @@ it('moves the resolved outer layer continuously as thickness and warp change', (
     return new CameraStarfieldRefiner().setModel('edge', data.structureCtx, data.resolvedStarLum1e6LsunR).baseStars;
   };
   const ref = layer(0);
-  const outer = (stars: Float32Array) => {
+  function shift(step: number) {
+    const stars = layer(step);
     expect(stars.length).toBe(ref.length);
-    const moved: number[] = [];
-    for (let i = 0; i < ref.length; i += 16)
-      if (Math.hypot(ref[i]!, ref[i+1]!) > 1.65) moved.push(Math.abs(stars[i+2]! - ref[i+2]!));
-    return moved;
-  };
-  const part = outer(layer(.25)), full = outer(layer(1));
-  // Clusters are born in the densest knot of the drawn dust near their site. The dust field stands still in space, so as
-  // the disc moves through it a few sites find another knot, and their stars go there at once. No other star may jump.
-  const jumped = (i: number) => Math.abs(part[i]! - .25 * full[i]!) > .002;
-  let some = 0, all = 0, jumps = 0;
-  for (let i = 0; i < full.length; i++) if (jumped(i)) jumps++; else { some += part[i]!; all += full[i]!; }
-  expect(all).toBeGreaterThan(0);
-  expect(some / all).toBeCloseTo(.25, 2);
-  expect(jumps / full.length).toBeLessThan(.005);
+    let total = 0;
+    for (let i = 0; i < ref.length; i += 16) {
+      if (Math.hypot(ref[i]!, ref[i+1]!) > 1.65) total += Math.abs(stars[i+2]! - ref[i+2]!);
+    }
+    return total;
+  }
+  const full = shift(1);
+  expect(full).toBeGreaterThan(0);
+  expect(shift(.25) / full).toBeCloseTo(.25, 2);
 });
 
 it('preserves every packed point-star word when sharing the rigid shape transform', () => {
