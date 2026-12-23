@@ -1,8 +1,8 @@
 /** Cameras for the built-in star system: in the browser (tools/body/capture.mjs) and in the unit tests. */
 import { aimCamera, mat3ToQuat, type CameraState } from '../../src/rosse-core/camera';
-import { convert, type FramePosition } from '../../src/rosse-core/frames';
+import { convert, settle, type FramePosition } from '../../src/rosse-core/frames';
 import { flightFrames } from '../../src/photometric/scene/frames';
-import { AU_M, type BodyScene } from '../../src/photometric/body/scene';
+import { AU_M, systemFrames, type BodyScene } from '../../src/photometric/body/scene';
 import type { V3 } from '../../src/photometric/body/light';
 
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
@@ -12,10 +12,11 @@ export const sphere = (s: BodyScene, id: string) => s.spheres.find(x => x.id ===
 
 /** At `eye` (m, system frame) looking along `look`, `up` as near to upright as it can be. */
 export function place(s: BodyScene, kpcPerUnit: number, eye: V3, look: V3, up: V3, fovYDeg: number): Partial<CameraState> {
-  const back = unit(look).map(x => -x) as V3, right = unit(cross(up, back)), top = cross(back, right);
-  const frames = flightFrames(kpcPerUnit, [s.frame]), at: FramePosition = { frame: s.frame, cell: [0, 0, 0], offset: eye };
+  // The camera's rows are the picture's right, its down and the way back.
+  const back = unit(look).map(x => -x) as V3, right = unit(cross(back, up)), down = cross(back, right);
+  const frames = flightFrames(kpcPerUnit, systemFrames(s)), at: FramePosition = settle({ frame: s.frame, cell: [0, 0, 0], offset: eye }, frames.known);
   const flyPos: V3 = [...convert(at, frames.scene).offset];
-  return { mode: 'fly', flyPos, place: { at, flyPos: [...flyPos] }, flyQuat: mat3ToQuat([...right, ...top, ...back]), fovYDeg, flyBankRad: 0,
+  return { mode: 'fly', flyPos, place: { at, flyPos: [...flyPos] }, flyQuat: mat3ToQuat([...right, ...down, ...back]), fovYDeg, flyBankRad: 0,
     flyVel: [0, 0, 0], aim: undefined };
 }
 
@@ -48,7 +49,7 @@ export function poses(s: BodyScene, k: number): Record<string, Partial<CameraSta
 
 /** From `pc` away along `dir` (scene axes), locked on the world, `radii` of it across half the picture's height. */
 export function distant(camera: CameraState, s: BodyScene, k: number, dir: V3, pc: number, radii: number): void {
-  const w = sphere(s, 'world'), m = pc * 3.0856775814913673e16, frames = flightFrames(k, [s.frame]);
+  const w = sphere(s, 'world'), m = pc * 3.0856775814913673e16, frames = flightFrames(k, systemFrames(s));
   const target = convert({ frame: s.frame, cell: [0, 0, 0], offset: w.position }, frames.scene).offset as V3;
   Object.assign(camera, place(s, k, add(w.position, unit(dir), m), unit(dir).map(x => -x) as V3, [0, 0, 1], 2 * Math.atan(radii * w.radiusM / m) * 180 / Math.PI));
   aimCamera(camera, target);

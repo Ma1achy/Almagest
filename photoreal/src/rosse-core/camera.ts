@@ -1,7 +1,7 @@
 // Interactive navigation adapter. The persistent pose uses physical units
 // (CameraStateV2). Legacy zoom is the derived pivot-plane scale for LOD.
 import { CAMERA } from '../photometric/generated/config';
-import { at, convert, convertVector, move, settle, type Frame, type FramePosition } from './frames';
+import { at, convert, convertVector, move, sameFrame, settle, type Frame, type FramePosition } from './frames';
 
 export type { CameraStateV2 } from './camera-state';
 export const CAMERA_RESPONSE_SEC = 0.085;
@@ -75,6 +75,8 @@ export interface CameraPlace {
 export interface FlightFrames {
   scene: Frame;
   known: readonly Frame[];
+  /** Balls centred in frames of `known`, radius in the frame's units; `ground` turns with the ball. The flying speed follows the height above them. */
+  solid?: readonly { frame: Frame; ground: Frame; radius: number }[];
 }
 
 export interface StructureAnchor3D {
@@ -468,6 +470,31 @@ export function flyBy(cam: CameraState, step: [number, number, number], frames?:
   cam.flyPos = flyPos;
   cam.place = { at: to, flyPos: [...flyPos] };
 }
+
+/**
+ * Frames that turn or move carry what is in them. Call when `frames` are those of a new moment: a camera on the
+ * ground of a turning planet keeps its place on it, and its view turns along.
+ */
+export function ride(cam: CameraState, frames: FlightFrames): void {
+  if (cam.mode !== 'fly' || !cam.place) return;
+  const p = cameraPlace(cam, frames), now = frames.known.find(f => sameFrame(f, p.frame));
+  if (!now || now === p.frame) return;
+  const r = cameraRotationMatrix(cam), turned = [0, 3, 6].flatMap(k =>
+    convertVector(convertVector([r[k]!, r[k + 1]!, r[k + 2]!], frames.scene, p.frame), now, frames.scene));
+  const to = { ...p, frame: now }, flyPos: [number, number, number] = [...convert(to, frames.scene).offset];
+  cam.flyQuat = mat3ToQuat(turned.map(x => x / Math.hypot(turned[0]!, turned[1]!, turned[2]!)));
+  cam.flyPos = flyPos;
+  cam.place = { at: to, flyPos: [...flyPos] };
+}
+
+/** Height above the nearest solid ball, scene units. */
+function clearance(cam: CameraState, frames?: FlightFrames): number {
+  if (!frames?.solid?.length) return Infinity;
+  const at = cameraPlace(cam, frames);
+  return Math.min(...frames.solid.map(s => Math.abs(Math.hypot(...convert(at, s.frame).offset) - s.radius) * s.frame.unitPc / frames.scene.unitPc));
+}
+/** Near a planet, heights flown a second. */
+const HEIGHTS_PER_SEC = 1.5;
 
 export function cameraRefOrigin(cam: CameraState) { return cameraFrame(cam).origin; }
 
@@ -1036,7 +1063,7 @@ export function stepFlyCamera(
       const distFactor = autoScale
         ? computeDistanceScaledSpeedMult(estimateNearestStructureDistanceHr(pos, anchors))
         : 1.0;
-      const effSpeed = (cam.flySpeed ?? 1.8) * distFactor;
+      const effSpeed = Math.min((cam.flySpeed ?? 1.8) * distFactor, autoScale ? HEIGHTS_PER_SEC * clearance(cam, frames) : Infinity);
       targetVx = vx * effSpeed;
       targetVy = vy * effSpeed;
       targetVz = vz * effSpeed;

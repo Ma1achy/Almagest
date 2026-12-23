@@ -1,7 +1,6 @@
 /** What the body pass needs for one picture, from the system and the camera in double precision. Layouts: body/light.wgsl. */
-import { cameraPlace, cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
-import { convert, convertVector } from '../../rosse-core/frames';
-import { flightFrames } from '../scene/frames';
+import { cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../rosse-core/camera';
+import { commonFrame, convert, convertVector, sameFrame, type Frame } from '../../rosse-core/frames';
 import { AU_M, limbDarkening, radiance, type BodyScene, type Sphere } from './scene';
 import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen, type Lit, type SourceSeen, type V3 } from './light';
 
@@ -29,17 +28,24 @@ function between(body: Sphere, star: Sphere, cover: Sphere): boolean {
   return off < 1.01 * (body.radiusM * (1 - s) + star.radiusM * s + cover.radiusM);
 }
 
-export function bodyFrame(scene: BodyScene, camera: CameraState, kpcPerUnit: number, bands: Bands): BodyFrame {
-  const frames = flightFrames(kpcPerUnit, [scene.frame]);
-  const eye = convert(cameraPlace(camera, frames), scene.frame).offset, rows = cameraRotationMatrix(camera);
-  const axes = [0, 3, 6].map(k => {
-    const v = convertVector([rows[k]!, rows[k + 1]!, rows[k + 2]!], frames.scene, scene.frame), l = Math.hypot(...v);
+/** The picture's right and down and the way back from it, on the axes of a frame. */
+export function viewAxes(camera: CameraState, frames: FlightFrames, to: Frame): V3[] {
+  const rows = cameraRotationMatrix(camera);
+  return [0, 3, 6].map(k => {
+    const v = convertVector([rows[k]!, rows[k + 1]!, rows[k + 2]!], frames.scene, to), l = Math.hypot(...v);
     return each(i => v[i]! / l);
   });
-  const view = (v: V3): V3 => each(k => axes[k]![0] * v[0] + axes[k]![1] * v[1] + axes[k]![2] * v[2]);
+}
+
+export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightFrames, bands: Bands): BodyFrame {
+  // In the camera's own frame near a sphere: the system's metres are too coarse there (0.03 mm at 2 AU).
+  const at = cameraPlace(camera, frames), home = sameFrame(commonFrame(at.frame, scene.frame), scene.frame) ? at.frame : scene.frame;
+  const eye = convert(at, home).offset, turned = viewAxes(camera, frames, home), axes = viewAxes(camera, frames, scene.frame);
+  const along = (a: V3[], v: V3): V3 => each(k => a[k]![0] * v[0] + a[k]![1] * v[1] + a[k]![2] * v[2]), view = (v: V3) => along(axes, v);
+  const fromEye = (p: V3): V3 => { const q = convert({ frame: scene.frame, cell: [0, 0, 0], offset: p }, home).offset; return along(turned, each(i => q[i]! - eye[i]!)); };
   // Spheres that do not meet hide one another in the order of the tangents from the eye to them.
   const seen = scene.spheres.map(sphere => {
-    const rel = view(each(i => sphere.position[i]! - eye[i]!)), dist = Math.hypot(...rel), h = dist - sphere.radiusM;
+    const rel = fromEye(sphere.position), dist = Math.hypot(...rel), h = dist - sphere.radiusM;
     return { sphere, rel, dist, power: h * (dist + sphere.radiusM) };
   }).sort((a, b) => a.power - b.power || (a.sphere.id < b.sphere.id ? -1 : 1));
   const order = seen.map(s => s.sphere), n = order.length;
@@ -82,7 +88,7 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, kpcPerUnit: num
   });
   const centre = each(i => order.reduce((a, s) => a + s.position[i]! / n, 0));
   return { order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover, sourceRow: stars.map(s => s.row),
-    distanceM: Math.hypot(...each(i => centre[i]! - eye[i]!)),
+    distanceM: Math.hypot(...fromEye(centre)),
     extentM: Math.max(...order.map(s => Math.hypot(...each(i => s.position[i]! - centre[i]!)) + s.radiusM)) };
 }
 

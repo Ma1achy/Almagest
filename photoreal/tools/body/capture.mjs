@@ -2,11 +2,12 @@
 //   node tools/body/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch},
 //   budget? (the suns' light into and out of the telescope pass, and how it falls off outside a disc),
-//   sights? [[l, b]] with distances [pc], obs?, params?, preset?, width?, height?, hash?, png?, time?: frames, root? (another checkout, without bodies)}.
-// Prints one JSON line a job: SHA-256 of the canvas and of the linear light, and median GPU ms of every pass.
+//   sights? [[l, b]] with distances [pc], obs?, params?, preset?, width?, height?, hash? (keeps the linear light), png?, time?: frames, root? (another checkout, without bodies)}.
+// Prints one JSON line a job: SHA-256 of the linear light, and median GPU ms of every pass.
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -67,13 +68,11 @@ try {
       await ready(page);
       await page.waitForTimeout(job.settle ?? 1200);
       const row = { id: job.id, fov: at };
-      if (job.hash) Object.assign(row, await page.evaluate(async (bands) => {
-        const sum = async (b) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 24);
-        const c = document.getElementById('galaxy-canvas'), f = await createImageBitmap(c), o = new OffscreenCanvas(c.width, c.height).getContext('2d');
-        o.drawImage(f, 0, 0);
-        const px = o.getImageData(0, 0, c.width, c.height).data, r = await window.__galaxySession.readback({ stage: 'optics', ...bands && { bandIds: bands } });
-        return { size: [c.width, c.height], mean: px.reduce((a, v) => a + v, 0) / px.length, canvas: await sum(px), linear: await sum(new TextEncoder().encode(r.b64)) };
-      }, job.bands));
+      if (job.hash) {
+        const raw = Buffer.from(await page.evaluate(async (bands) => (await window.__galaxySession.readback({ stage: 'optics', ...bands && { bandIds: bands } })).b64, job.bands), 'base64');
+        writeFileSync(join(out, `${job.id}.f32`), raw);
+        row.linear = createHash('sha256').update(raw).digest('hex').slice(0, 24);
+      }
       // Light of the world's face from `pc` along each [l, b], with dust and without: what the galaxy in front lets through.
       if (job.sights) row.sights = await page.evaluate(async ({ sights, distances }) => {
         const s = window.__galaxySession, [m, u, g] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/scene/units.ts', '/src/photometric/milky-way.ts'].map((x) => import(x)));
@@ -93,8 +92,8 @@ try {
       }, job);
       // Green light of the frame before and after the telescope, over what the suns send by their temperatures and sizes.
       if (job.budget) row.budget = await page.evaluate(async () => {
-        const s = window.__galaxySession, [f, p, u] = await Promise.all(['/src/photometric/body/frame.ts', '/src/photometric/spectra.ts', '/src/photometric/scene/units.ts'].map((x) => import(x)));
-        const { camera, obs, params } = s.state(), fr = f.bodyFrame(window.__scene, camera, u.galaxyScale(params), { channels: p.channelBands(obs), z: 0 }), out = {};
+        const s = window.__galaxySession, [f, p, u, b, n] = await Promise.all(['/src/photometric/body/frame.ts', '/src/photometric/spectra.ts', '/src/photometric/scene/units.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/frames.ts'].map((x) => import(x)));
+        const { camera, obs, params } = s.state(), fr = f.bodyFrame(window.__scene, camera, n.flightFrames(u.galaxyScale(params), b.systemFrames(window.__scene)), { channels: p.channelBands({ ...obs, presentMode: 2 }), z: 0 }), out = {};   // the bands readback uses
         const stars = fr.sourceRow.map((r, k) => ({ sent: fr.sources[k * 8 + 1] * (149597870.7 / Math.hypot(...fr.eyeKm[r])) ** 2, c: fr.eyeKm[r],
           rad: fr.order[r].radiusM / 1e3 / Math.hypot(...fr.eyeKm[r]) }));
         out.sent = stars.map((x) => x.sent);

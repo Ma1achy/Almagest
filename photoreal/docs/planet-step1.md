@@ -25,6 +25,26 @@ and the plan disagree, the code is described here. Section numbers are the plan'
   gave 62% too much, in dashes. Ground from pages will need the same at a grazing horizon.
 - With a star system in the scene the meter's bins are one stop wide and reach 2^49; `exposeForGalaxy` keeps the galaxy's meter.
 
+## Frames
+
+A lit sphere has two frames under its system: its own (the system's axes, metres from its centre, 0.4 of the way to the next sphere) and
+its **ground**, which turns with it, inside 1.05 radii. `systemFrames(scene)` lists them for a moment; `ride(camera, frames)` carries
+a camera on the ground to a new moment. Nothing in `body/` knows a galaxy or its scale: it takes `FlightFrames`.
+
+- The system's own metres round to 0.03 mm at 2 AU, five pixels for ground seen from 1 cm. So near a sphere the eye is taken in the sphere's frame.
+- `body/ground.ts` and `ground.wgsl` give places on the ground from an origin near the camera. Pages (step 3) should use these.
+- From 1 cm to 100,000 km and back in 1,800 frames, the planet turning once an hour: a mark on the ground is drawn within 0.0015 pixels of
+  double precision and the ground under a pixel is read within 0.0023 (picture 1890 high, 60 degrees). The largest change of the error in
+  one frame is 0.0018. The origin moves 86 times and the camera changes frame twice. Run `node tools/body/check.mjs`.
+- Near a planet the flying speed is at most 1.5 heights a second, so one key goes from the ground into space.
+
+## Glare
+
+A sun's light reaches the telescope pass whole: the sums before and after it agree to 1 part in 10^7, and the packed word does not clip.
+No glare shows because the ideal camera's point spread is 3 x 3 pixels by design, and because the live plan for real telescopes drops
+wings that hold under 10^-4 of the light. A sun is 10^14 times the galaxy's light a pixel, so there those wings matter: HST's give 10^-8 of
+a sun's face at 100 pixels. They must be added for resolved suns, from the full point spread.
+
 ## For step 2, the stored sky
 
 It replaces `M`, and needs nothing else changed: the raster already takes `through`, and the scene pass adds the layer.

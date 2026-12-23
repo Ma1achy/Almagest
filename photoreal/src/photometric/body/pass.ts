@@ -2,7 +2,7 @@
 import traceWgsl from '../../shaders/photometric/body/trace.wgsl?raw';
 import lightWgsl from '../../shaders/photometric/body/light.wgsl?raw';
 import packedLightWgsl from '../../shaders/photometric/packed-light.wgsl?raw';
-import { cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
+import { cameraFocalPx, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../rosse-core/camera';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
 import { bodyFrame, starsFrom, type Bands, type BodyFrame } from './frame';
 import type { BodyScene } from './scene';
@@ -56,12 +56,12 @@ export class BodyPass {
   }
 
   /** `near`: the star field's usual start, scene units. */
-  write(camera: CameraState, kpcPerUnit: number, near: number, solidAngleArcsec2: number, bands: Bands): void {
+  write(camera: CameraState, frames: FlightFrames, near: number, solidAngleArcsec2: number, bands: Bands): void {
     this.cfg.fill(0); this.at.fill(0); this.hidden.fill(0);
     this.frame = null;
     if (!this.scene) return;
-    const f = this.frame = bodyFrame(this.scene, camera, kpcPerUnit, bands), dev = this.device;
-    const focal = cameraFocalPx(camera), unitM = kpcPerUnit * 1e3 * M_PER_PC, w = camera.width, h = camera.height;
+    const f = this.frame = bodyFrame(this.scene, camera, frames, bands), dev = this.device;
+    const focal = cameraFocalPx(camera), unitM = frames.scene.unitPc * M_PER_PC, w = camera.width, h = camera.height;
     const view = new Float32Array([w, h, focal, solidAngleArcsec2 * SR_PER_ARCSEC2, 0, 0, 0, 0]);
     new Uint32Array(view.buffer).set([f.order.length, f.sourceRow.length], 4);
     dev.queue.writeBuffer(this.view, 0, view);

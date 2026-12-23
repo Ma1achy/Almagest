@@ -6,8 +6,7 @@ import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../photometric/physic
 import { bindCamera, instrumentFor, placeTarget } from '../rosse-core/camera-state';
 import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
 import { flightFrames } from '../photometric/scene/frames';
-import type { BodyScene } from '../photometric/body/scene';
-import type { Frame } from '../rosse-core/frames';
+import { systemFrames, type BodyScene } from '../photometric/body/scene';
 import { galaxyScale, renderGrid } from '../photometric/scene/units';
 import { INITIAL_SCENARIO } from '../photometric/generated/config';
 // One renderer session: the GPU device and renderer, plus the scene, camera and instrument state
@@ -22,6 +21,7 @@ import {
   defaultCamera,
   enterFlyFromOrbit,
   enterOrbitFromFly,
+  ride,
   stepFlyCamera,
   type CameraControlMode,
   type CameraGeometryPolicy,
@@ -185,11 +185,12 @@ export class RendererSession {
   /** Put a star system in the scene, or take it out. */
   setBodies(scene: BodyScene | null): void {
     this.renderer.bodies = scene;
-    this.systems = scene ? [scene.frame] : [];
+    this.system = scene ? systemFrames(scene) : undefined;
+    ride(this.camera, this.flightFrames());
     this.markDirty();
   }
-  private systems: Frame[] = [];
-  flightFrames() { return flightFrames(galaxyScale(this.params), this.systems); }
+  private system?: ReturnType<typeof systemFrames>;
+  flightFrames() { return flightFrames(galaxyScale(this.params), this.system); }
 
   private useScenario(scenario: GalaxyScenarioSpec): void {
     this.activeScenario = scenario;

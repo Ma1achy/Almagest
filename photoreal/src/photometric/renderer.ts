@@ -60,7 +60,8 @@ import dustClosureMarchWgsl from '../shaders/photometric/dust-closure-march.wgsl
 import dustClosureReadWgsl from '../shaders/photometric/dust-closure-read.wgsl?raw';
 import layerFrontWgsl from '../shaders/photometric/body/front.wgsl?raw';
 import { BodyPass } from './body/pass';
-import type { BodyScene } from './body/scene';
+import { systemFrames, type BodyScene } from './body/scene';
+import { flightFrames } from './scene/frames';
 import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
 import { DustVolume } from './dust-volume';
 import splatLodWgsl from '../shaders/photometric/splat-lod.wgsl?raw';
@@ -1707,7 +1708,7 @@ export class RenderResources {
     f32[75] = Number(allowTiles && virtual && obs.presentMode === 1 && !dbgMode &&
       this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0);
     f32[67] = Math.min(2, Math.hypot(.5, guiding));
-    this.body.write(effCamera, scale, nearClip, grid.solidAngleArcsec2,
+    this.body.write(effCamera, flightFrames(scale, this.body.scene ? systemFrames(this.body.scene) : undefined), nearClip, grid.solidAngleArcsec2,
       { channels: channelBands(obs), z: bandRedshift(obs) });
     f32.set(this.body.cfg, 76);
     // The march counts depth from the camera's numeric origin.
