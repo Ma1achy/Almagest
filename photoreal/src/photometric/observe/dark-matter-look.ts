@@ -4,7 +4,7 @@ export type DarkRange = 'galaxy' | 'sky' | 'web';
 export interface DarkObs {
   /** Show dark matter over the visible frame. Unset or false leaves every picture as it was. */
   darkMatter?: boolean;
-  /** 0 only light, 0.5 both in full, 1 only dark matter. */
+  /** 0 only light, 0.5 light in full over dimmed dark matter, 1 only dark matter. */
   darkMatterMix?: number;
   /** Fixed range of the column scale. */
   darkMatterRange?: DarkRange;
@@ -28,7 +28,8 @@ const SQUARED_RANGE = [1e-3, 1e4] as const;
 export function darkSettings(o: DarkObs) {
   const mix = Math.min(1, Math.max(0, o.darkMatterMix ?? .5)), quantity = o.darkMatterQuantity ?? 'column', squared = quantity === 'squared';
   const [low, high] = squared ? SQUARED_RANGE : DARK_RANGES[o.darkMatterRange ?? 'galaxy'];
-  return { mix, quantity, squared, web: o.darkMatterRange === 'web' && quantity === 'column', low, high, light: Math.min(1, 2*(1-mix)), dark: Math.min(1, 2*mix), gas: o.darkMatterGas === false ? 0 : 1,
+  return { mix, quantity, squared, web: o.darkMatterRange === 'web' && quantity === 'column', low, high, light: Math.min(1, 2*(1-mix)), // Dark matter steps back a little while light is in full, and the legend's bar with it.
+    dark: mix*(1.3-.3*mix), gas: o.darkMatterGas === false ? 0 : 1,
     legend: o.darkMatterLegend !== false && mix > 0 };
 }
 export const darkOnly = (o: DarkObs) => !!o.darkMatter && (o.darkMatterMix ?? .5) >= 1;

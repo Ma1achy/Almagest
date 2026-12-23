@@ -508,7 +508,7 @@ export function createSchema(session: RendererSession, actions: {
   o('darkMatter', 'Show dark matter', {read: () => !!obs.darkMatter,
     help: 'Lay the mass inferred from gravity under the visible galaxy. It is a model, not something seen.'});
   o('darkMatterMix', 'Light to dark matter', {...dark, range: [0, 1, .01], read: () => obs.darkMatterMix ?? .5,
-    help: '0 shows only light, 1 only dark matter. Both are in full in the middle.'});
+    help: '0 shows only light, 1 only dark matter. In the middle the light is in full and the dark matter a little dimmed.'});
   o('darkMatterRange', 'Scale', {...dark, read: () => obs.darkMatterRange ?? 'galaxy',
     options: {'Galaxy · 0.3 to 3000': 'galaxy', 'From inside · 10 to 3000': 'sky', 'Web · 0.03 to 300, 20 Mpc deep': 'web'},
     help: 'Suns per square parsec. The scale never follows the camera, so a brightness always means the same mass.'});

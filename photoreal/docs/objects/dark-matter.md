@@ -8,7 +8,7 @@
 
 1. Open the renderer and choose **Dark matter** in the camera library (the list with Hubble, JWST and the looks). The visible galaxy appears laid over its dark matter.
 2. For any other camera or look, open the **Galaxy** tab, find **Dark matter**, and tick **Show dark matter**.
-3. Slide **Light to dark matter**: left is only light, right is only dark matter, the middle shows both in full.
+3. Slide **Light to dark matter**: left is only light, right is only dark matter, the middle shows the light in full over slightly dimmed dark matter.
 4. **Scale** picks one of three fixed ranges. **Shows** picks mass, clumps (density squared, which is not mass) or the companion's trail (change from the smooth halo). **Surroundings** picks neighbours and threads, the heart of a cluster, or two clusters after a collision.
 5. To let the same halo drive the galaxy's rotation, set **Halo behind the rotation curve** to *Corrected* (an advanced control in the same place).
 

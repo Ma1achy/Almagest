@@ -268,7 +268,8 @@ export function compile(g:Graph) {
       if (d.ideal || d.instrument==='ideal_space') {
         const filters={bandIds:o.bandIds, bandLabels:o.bandLabels, bandWavelengthsUm:o.bandWavelengthsUm};
         if (d.look) installLook(o,d.look); else installIdeal(o);
-        if (d.dark) o.darkMatter=true;
+        // A fixed exposure, so that light too means the same from every distance and an empty frame stays dark.
+        if (d.dark) Object.assign(o,{darkMatter:true, exposureProgram:'M', exposureTimeSec:15000, stackCount:1});
         if (!d.ideal) Object.assign(o,filters);
         session.customBands=[...o.bandIds];
         if (d.cinematic) {
