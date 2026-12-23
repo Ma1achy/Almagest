@@ -838,6 +838,84 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
   return VtMarchSample(kd, neb);
 }
 
+// What a dust sample needs that varies slowly along the ray: the gas geometry
+// row (layer heights, arm twist; one component) and the halo dust.
+struct VtSlow { row: vec4f, halo: f32 }
+fn vt_slow(sys: u32, snode: u32, pl: vec3f, fpl: f32) -> VtSlow {
+  vt_sys_row = vt_systems[sys].tables.x;
+  let info = bitcast<vec4u>(vt_tables[vt_sys_row + VT_SYS_COMP + 4u]);
+  let geom = vt_tables[info.z];
+  let u = log(max(length(pl.xy), 1e-9) / geom.x) / geom.y;
+  return VtSlow(vt_gas_block_row(info.z, u, 0u), vt_halo_at(sys, snode, pl, fpl) * vt_local_per_world(sys));
+}
+// Dust and gas light at a point: vt_sample_march's own, with the slow part
+// supplied. x = density the noise multiplies, y = the local layer (which it
+// divides by the noise at the wall's width), z = the rest; w = that width.
+// neb: before the gas's clumping (vt_ion_clumps); dig: the diffuse layer's height, which that needs.
+struct VtGas { k: vec4f, neb: vec2f, dig: f32 }
+fn vt_gas_at(sys: u32, snode: u32, pl: vec3f, fpl: f32, slow: VtSlow) -> VtGas {
+  let r0 = vt_sys_row + VT_SYS_COMP;
+  let lw = vt_local_per_world(sys);
+  var gd: VtGasDirect;
+  var hs: VtHeights;
+  if (min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP) == 1u) {
+    let info = bitcast<vec4u>(vt_tables[r0 + 4u]);
+    let geo = vt_tables[r0 + 5u];
+    let geom = vt_tables[info.z];
+    let r = max(length(pl.xy), 1e-9);
+    let u = log(r / geom.x) / geom.y;
+    let turns = (atan2(pl.y, pl.x) - slow.row.w) / 6.283185307;
+    let texel = r * max(geom.y / geom.z, 6.283185307 / geom.w);
+    let lod = clamp(log2(max(fpl * geo.x, 1e-30) / texel), 0.0, f32(vt_gas_levels() - 1u));
+    let map = vt_gas_sample(2u * info.x, u, turns - floor(turns), lod);
+    let aux = vt_gas_sample(2u * info.x + 1u, u, turns - floor(turns), lod);
+    let edge = clamp((1.0 - u) * geom.z, 0.0, 1.0) * geo.y;
+    gd = VtGasDirect(map * edge, aux.w * edge, (pl.z - aux.x) / geo.x, aux.z * edge * geo.x * geo.x, aux.y * edge * geo.x * geo.x);
+    hs = VtHeights(vec4f(max(slow.row.xyz, vec3f(1e-9)), vt_tables[vt_sys_row + 13u].w), vt_tables[vt_sys_row + 14u].x);
+  } else {
+    let gh = vt_gas_direct_with_heights(sys, pl, fpl);
+    gd = gh.gd;
+    hs = gh.hs;
+  }
+  let h = hs.h;
+  var disc = ((gd.a.x + gd.clumped) * vt_sech2(gd.d, h.x) + gd.a.y * vt_sech2(gd.d, h.y) + gd.a.z * vt_sech2(gd.d, h.z) + gd.a.w * vt_expp(gd.d, h.w)) * lw;
+  var sol = 0.0;
+  var wall = 0.0;
+  if (vt_prim_range(snode).y > 0u) {
+    let cav = vt_cavity(snode, pl);
+    disc *= (1.0 - cav.blend) * cav.f;
+    if (cav.blend > 0.0) {
+      let lay = vt_solar_layer(cav, pl.z, h.w);
+      sol = (lay.x + lay.y + lay.z + lay.w) * cav.f * lw;
+      wall = cav.wall;
+    }
+  }
+  let l3 = lw * lw * lw;
+  return VtGas(vec4f(disc, sol, slow.halo, wall), vec2f(gd.young * vt_gauss(gd.d, h.x), gd.dig * vt_expp(gd.d, hs.dig)) * l3, hs.dig);
+}
+fn vt_halo_at(sys: u32, snode: u32, pl: vec3f, fpl: f32) -> f32 {
+  let lev = vt_level(fpl, sys);
+  let lv = i32(floor(lev));
+  let n = vt_locate(sys, snode, pl, lv);
+  if (n == VT_NONE) { return 0.0; }
+  let node = vt_nodes[n];
+  let up = vt_node_parent(node);
+  var c = vt_fetch_dust(n, pl);
+  if (vt_node_level(node) == lv && up != VT_NO_PARENT && lev < f32(vt_max_level(sys))) {
+    c = mix(c, vt_fetch_dust(up, pl), 1.0 - (lev - f32(lv)));
+  }
+  return c * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl);
+}
+// The noise's factor at a point, k from vt_gas_at: x for the dust it multiplies,
+// y for the local layer.
+fn vt_noise_at(sys: u32, pl: vec3f, fpl: f32, k: vec4f) -> vec2f {
+  if (vt_noise <= 0.0 || k.x + k.y <= 0.0) { return vec2f(1.0); }
+  if (k.y <= 0.0) { return vec2f(mix(1.0, vt_dust_field(vt_sys_row, pl, fpl), vt_noise), 1.0); }
+  vt_load(sys);
+  let pair = dust_pair(pl, vec2f(fpl, max(fpl, k.w)));
+  return mix(vec2f(1.0), vec2f(pair.x, pair.x / max(1e-3, pair.y)), vt_noise);
+}
+
 // Prim-free dense march sample: exact same physics as vt_sample_march when every
 // active span node has zero primitives (no cavity, no solar layer, no coarse wall
 // GAMER footprint, and no 32-float private u_dust_field copy).

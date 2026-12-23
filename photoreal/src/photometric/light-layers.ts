@@ -44,6 +44,7 @@ fn l_cluster(tag: u32) -> Light {
 fn l_nebula(i: u32) -> Light { return ${light(i => bands(i, `${LAYER_NEBULA_WORDS}u + 4u * i`))}; }
 fn l_phase(mu: f32) -> Light { return ${light(i => `b_phase(${bands(i, `${LAYER_NEBULA_WORDS + 20}u`)}, mu)`)}; }
 fn l_mul(a: Light, b: Light) -> Light { return ${light(i => `a[${i}] * b[${i}]`)}; }
+fn l_mix(a: Light, b: Light, u: f32) -> Light { return ${light(i => `mix(a[${i}], b[${i}], u)`)}; }
 fn l_any(a: Light) -> bool { return ${each(i => `any(a[${i}] != vec3f(0.0))`).join(' || ')}; }
 fn l_lo(a: Light) -> f32 { return ${fold('min', 'b_lo')}; }
 fn l_hi(a: Light) -> f32 { return ${fold('max', 'b_hi')}; }
