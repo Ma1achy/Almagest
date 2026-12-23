@@ -59,6 +59,16 @@ export function molecularColumn(g: MolecularData, r: number) {
   return g.masses.mH2 * Math.exp(-r / g.lH2) / (area * g.lH2 ** 2);
 }
 
+/** Radius (kpc) of a mass rank of the molecular disc. x: the rank as the radius over the scale length of an exponential disc,
+ * where (1 + x) e^-x of the mass lies outside. A Milky Way has a central zone, little beside the bar and a ring at 4-6 kpc. */
+export function molecularRadius(g: MolecularData, x: number) {
+  if (!g.ring) return g.lH2 * x;
+  const { outside, step } = g.ring, mass = (1 + x) * Math.exp(-x) * outside[0]!;
+  let lo = 0, hi = outside.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (outside[mid]! > mass) lo = mid; else hi = mid; }
+  return step * (lo + Math.min(1, Math.max(0, (outside[lo]! - mass) / Math.max(outside[lo]! - outside[hi]!, 1e-30))));
+}
+
 // Nakanishi & Sofue 2016 PASJ 68, 5, Fig. 4 (filled circles).
 // Approximate readings at 1 kpc bin centres, hydrogen only. In the
 // inner disc use Marasco+2017 Tables 1–2 (arXiv:1707.00743), the
