@@ -40,7 +40,7 @@ export interface Look {
 
 export const LOOKS = {
   signature: {name:'Signature', white:5400, atRest:true, hydrogen:true, glare:.15, reach:.7, black:.9, margin:2.2, key:.072, stretch:[6,45],
-    contrast:1.6, shoulder:2.5, detail:1, edge:.4, size:3.4, span:1.8, chroma:2.8, chromaLimit:.2, rolloff:.85, whiten:5},
+    contrast:1.6, shoulder:2.5, detail:1, edge:.4, size:3.4, span:1.8, chroma:2.8, chromaLimit:.25, rolloff:.85, whiten:5},
   eye: {name:'Eye without limits', white:5600, atRest:true, hydrogen:false, glare:.14, reach:.85, black:.8, margin:2.5, key:.09, stretch:[5,55],
     contrast:1.35, shoulder:2.2, detail:.3, edge:.5, size:3, span:1.8, chroma:1.7, chromaLimit:.17, rolloff:.7, whiten:4},
   gallery: {name:'Hubble gallery', white:5000, atRest:true, hydrogen:true, glare:.1, reach:.75, black:.9, margin:2, key:.085, stretch:[6,48],
