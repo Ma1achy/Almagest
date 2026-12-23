@@ -62,7 +62,7 @@ From the same front: shocked gas with density (r/R)^9 at even pressure; none whe
 
 ## 6. Rounds
 
-Sheets of 100 seeds in the order the scene draws them, none picked, on the branch `cloud/variety-2-images`: remnants five, bubbles and planetary nebulae three each, plus smaller trial sheets. The brief asked for four rounds of everything; bubbles and nebulae had three full ones and one partial. Close-ups at 800 to 1000 pixels between rounds, thirteen at 1600 at the end.
+Sheets of 100 seeds in the order the scene draws them, none picked, on the branch `cloud/variety-2-images`: remnants five, bubbles and planetary nebulae three each (r2 to r4), plus smaller trial sheets. The brief asked for four rounds of everything: bubbles and nebulae had three full ones and a partial first. Close-ups at 800 to 1000 pixels between rounds, thirteen at 1600 at the end.
 
 | Round | Worst faults seen | Fixed by |
 |---|---|---|
@@ -81,7 +81,11 @@ Sheets of 100 seeds in the order the scene draws them, none picked, on the branc
 | 58 | a fast shell with a few cooled knots 100 times brighter than its limb | true to the law; needs a longer exposure |
 | 85 | hydrogen-only shell bright all over instead of at the rim | front partly neutral everywhere at 5 atoms per cm3; the neutral share should come from the gas maps |
 | 88, 96 | a neighbour ten times nearer the frame than its own map was made for | in the renderer it would get a larger map |
-| bubbles and nebulae | see the README of the images branch | - |
+| bubbles 0, 29, 83 | bows inside a neighbour's shell, seen through haze | true to the scene; a neighbour's map is too coarse at this size |
+| bubbles 60, 64 | a brighter neighbour sets the exposure | true to the scene |
+| bubbles 9, 44, 51 | bows without [O III] around cool stars, all one outline | the outline needs the gas's own slope over the bow, not one number |
+| bubbles 52, 70, 91 | clumps drawn out where the shell runs close to the star | pattern now in space, but the map's texels are still set by angle |
+PNROW
 
 ## 7. What a ray costs
 
