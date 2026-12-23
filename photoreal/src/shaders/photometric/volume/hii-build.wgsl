@@ -76,7 +76,7 @@ fn hb_clouds() {
   for (var i = 0u; i < 8u; i++) {
     let l = job.gk[2u * i + 1u].x;
     if (l <= 0.0) { break; }
-    gk_at[i] = GkCloud(job.gk[2u * i].xyz, job.gk[2u * i].w, l, i, job.gk[2u * i + 1u].y);
+    gk_at[i] = GkCloud(job.gk[2u * i].xyz, job.gk[2u * i].w, l, i, job.gk[2u * i + 1u].y, 0.0);
     gk_n = i + 1u;
   }
 }

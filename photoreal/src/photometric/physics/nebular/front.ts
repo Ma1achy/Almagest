@@ -29,6 +29,8 @@ export const MSUN_PC3_PER_H = 1.4 * 1.67356e-24 * PC_CM ** 3 / 1.98847e33;
 export const T_ASSEMBLE = 0.3;
 /** Lifetime of a molecular cloud, Myr (Corbelli+2017, M33 [R]). */
 export const CLOUD_LIFE = 14;
+/** Myr that stars of this age have moved freely: held with their gas at first, on their own as the cloud goes (Corbelli+2017, M33). */
+export const freeMyr = (ageMyr: number) => { const t = Math.min(1, Math.max(0, (ageMyr - 3) / (CLOUD_LIFE - 3))); return ageMyr * t * t * (3 - 2 * t); };
 /** Ionising light: flat for 3 Myr, then an e-fold of 1 Myr (Scoville+2001) [R]. */
 const T_FLAT = 3, T_FADE = 1;
 /** Photons/s per Msun/yr of steady star formation (Kennicutt & Evans 2012), as ABSORBED_PER_SFR uses. */

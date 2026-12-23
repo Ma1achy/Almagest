@@ -36,8 +36,9 @@ export function ionisingSite(field: AnalyticDiscGas, donor: ObRootDonor) {
   // A drifting cluster illuminates less of the natal complex.
   // Model its projected covering with a 210 pc Gaussian and retain
   // a diffuse floor even after the association has left the cloud.
-  const dx = x * field.kpcPerUnit - birth.r * Math.cos(birth.phi);
-  const dy = y * field.kpcPerUnit - birth.r * Math.sin(birth.phi);
+  // The cloud goes round the disc with it, so only its own motion counts.
+  const dx = donor.movedHr[0] * field.kpcPerUnit;
+  const dy = donor.movedHr[1] * field.kpcPerUnit;
   const covering = Math.exp(-.5 * (dx * dx + dy * dy) / (.21 ** 2));
   const intercepted = .08 + (.68 + 10 * birth.ridge ** 2) * covering;
   return { x, y, z, ageMyr, weight: weight * intercepted, density, logZ: donor.logZSolar,

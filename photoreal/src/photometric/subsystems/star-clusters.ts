@@ -5,7 +5,7 @@ import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { birthplace, sceneDust } from '../physics/gas/birthplace';
 import { ASSOCIATION_LIFE, lightPerFormed, youngPlace } from '../physics/galaxy-model';
 import { oh12 } from '../physics/gas/metallicity';
-import { CLOUD_LIFE, T_ASSEMBLE } from '../physics/nebular/front';
+import { freeMyr, T_ASSEMBLE } from '../physics/nebular/front';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
 import { SplatArchetype, SplatComponent } from '../types';
@@ -68,7 +68,7 @@ export interface ObRootDonor {
   /** Macro record slot in this generation, for a local join only. */
   readonly macroIndex: number;
   readonly positionHr: readonly [number, number, number];
-  /** How far it has moved from its birth clump, scene units. */
+  /** How far its own motion has taken it from the cloud it formed in, scene units; both have gone round the disc since. */
   readonly movedHr: readonly [number, number, number];
   /** SSP population age in log10(year) at this scene snapshot, before binary16 packing. */
   readonly logAgeYr: number;
@@ -393,18 +393,16 @@ export function emitStarClustersSubsystem(
         const phi = site?.phi ?? hub?.phiShock ?? u0 * 2 * Math.PI;
         const r = radius * gas.kpcPerUnit;
         const kin = evalSpiralKinematics(ctx, radius);
-        // Born in a dense clump and carried round with it. The stars leave as
-        // the cloud is cleared (Corbelli+2017, M33), then drift
-        // downstream and apart at their own velocity.
-        const born = birthplace(gas, dust!, i, clock.generation, r, phi);
-        const free = clock.ageMyr * smoothstep01(3, CLOUD_LIFE, clock.ageMyr);
-        const turn = kin.driftPerUnitTime * (free / 20), ct = Math.cos(turn), st = Math.sin(turn);
+        // A cloud goes round the disc with its stars, so both leave the arm's lane together from birth on, downstream. They
+        // stand in a dense clump of the gas where they are now. Only the stars' own motion parts them, once the cloud is
+        // being cleared (Corbelli+2017, M33).
+        const free = freeMyr(clock.ageMyr), downstream = phi + kin.driftPerUnitTime * (clock.ageMyr / 20);
+        const born = birthplace(gas, dust!, i, clock.generation, r, downstream);
         const dispersion = (.007 + .014 * clouds.random(seed, i, 15)) * free / gas.kpcPerUnit;
-        const downstream = phi + turn;
-        x = ct * born[0] - st * born[1] + g1 * dispersion;
-        y = st * born[0] + ct * born[1] + g2 * dispersion;
-        z = born[2] + g3 * dispersion * .32;
-        moved = [x - born[0], y - born[1], z - born[2]];
+        moved = [g1 * dispersion, g2 * dispersion, g3 * dispersion * .32];
+        x = born[0] + moved[0]!;
+        y = born[1] + moved[1]!;
+        z = born[2] + moved[2]!;
         // Every site stands for the same molecular mass, and stars form in proportion to it (one depletion time), as the
         // gas maps' young light does. A hot spheroid's tides hold that back; by how much is assumed (a factor of two). A
         // nuclear ring is where they do not.

@@ -4,7 +4,8 @@
 // the other, by row, so a node's list has every cloud that a moved point can still meet (hii-gpu.ts pads them).
 const GK_MAX: u32 = 8u;
 // edge: 1 / R^2 of a clump, which ends at R (A |y|^2 / (1 + |y|^2 / R^2) above); 0: a cloud.
-struct GkCloud { at: vec3f, pull: f32, reach: f32, row: u32, edge: f32 }
+// rank: what it moves over the distance, where the ray passes nearest (gk_effect).
+struct GkCloud { at: vec3f, pull: f32, reach: f32, row: u32, edge: f32, rank: f32 }
 var<private> gk_n: u32 = 0u;
 var<private> gk_at: array<GkCloud, 8>;
 // inner: the width that parts eddies which came with the gas from those made since: wavelengths above about the distance
@@ -39,10 +40,10 @@ fn gk_move(p0: vec3f, fp: f32) -> GkMoved {
 fn gk_add(c: GkCloud) {
   var n = gk_n;
   if (n >= GK_MAX) {
-    // The weakest gives way.
-    var least = c.pull;
+    // The one that changes the gas least gives way (hii-clusters.ts, nearest).
+    var least = c.rank;
     var at = GK_MAX;
-    for (var j = 0u; j < GK_MAX; j++) { if (gk_at[j].pull < least) { least = gk_at[j].pull; at = j; } }
+    for (var j = 0u; j < GK_MAX; j++) { if (gk_at[j].rank < least) { least = gk_at[j].rank; at = j; } }
     if (at >= GK_MAX) { return; }
     for (var j = at; j + 1u < GK_MAX; j++) { gk_at[j] = gk_at[j + 1u]; }
     n = GK_MAX - 1u;
@@ -57,7 +58,12 @@ fn gk_meet(c: vec3f, g: vec3f, edge: f32, row: u32, ol: vec3f, dl: vec3f, t0: f3
   let o = ol - c;
   let near = o + clamp(-dot(o, dl) / max(dot(dl, dl), 1e-30), t0, t1) * dl;
   let far = g.y + g.z;
-  if (dot(near, near) < far * far) { gk_add(GkCloud(c, g.x, g.y, row, edge)); }
+  let r2 = dot(near, near);
+  if (r2 < far * far) {
+    let y = max(sqrt(r2), 0.02 * g.y);
+    let s = max(1.0 - y * y / (g.y * g.y), 0.0);
+    gk_add(GkCloud(c, g.x, g.y, row, edge, g.x * s * s / (y * (1.0 + y * y * edge))));
+  }
 }
 // The clouds a span's gas is drawn from.
 fn gk_begin(s: VtSpan, ray: VtRay) {
