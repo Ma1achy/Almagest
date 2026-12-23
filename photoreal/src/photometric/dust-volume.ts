@@ -15,7 +15,7 @@ import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
 import { lightLayers, LAYER_PEAK_WORDS, LAYER_SPECTRA_WORDS, MAX_LIGHT_LAYERS } from './light-layers';
 import { VtHost, type VtSceneInput } from './volume/host';
-import { CLOSURE_DEFAULTS, ClosurePages, closurePipes, usable, type ClosurePipes } from './volume/closure';
+import { CLOSURE_DEFAULTS, closureOptions, ClosurePages, closurePipes, usable, type ClosurePipes } from './volume/closure';
 
 export const DV_N = 128;
 export const DV_NZ = 64;
@@ -98,10 +98,7 @@ function defaultKernelSplit(): boolean {
   return new URLSearchParams(location.search).get('kernelSplit') !== '0';
 }
 /** ?closure=1 or 0 sets closure pages; a JSON object sets their options. */
-function closureQuery(): Partial<typeof CLOSURE_DEFAULTS> {
-  const q = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('closure');
-  return !q ? {} : q.startsWith('{') ? { on: true, ...JSON.parse(q) } : { on: q !== '0' };
-}
+const closureQuery = () => closureOptions(typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('closure'));
 /** Star map texels a side (stellar-source.wgsl SS_MAP). */
 export const SS_MAP = 1024;
 /** Catalogue slices of the spectra pass (stellar-spectra.wgsl SLICES). */
@@ -258,11 +255,6 @@ export class DustVolume {
   vtCount = false;
   /** The stellar grid has deposited at least once (its regions light the tree). */
   private radiationValid = false;
-  /**
-   * The raster reads `half`. The first tent writes the one-sample mean
-   * there directly. Phase one consumes it and writes `mean`. Later phases
-   * read `mean` and write `half` before saving the updated mean.
-   */
   /** Pages a moving distant camera reads instead of marching. With `on` false the planes and the march are as without them. */
   closure = { ...CLOSURE_DEFAULTS, ...closureQuery() };
   private pages: ClosurePages | null = null;
@@ -277,6 +269,11 @@ export class DustVolume {
   /** The raster shows planes read from a page until the still camera's mean is whole. */
   private paged = false;
   get closureStats() { return this.pages && { ...this.pages.stats, bytes: this.pages.bytes }; }
+  /**
+   * The raster reads `half`, or with pages the planes `publish` copies it to. The first tent writes the one-sample mean
+   * there directly. Phase one consumes it and writes `mean`. Later phases
+   * read `mean` and write `half` before saving the updated mean.
+   */
   private half: GPUTexture[] = [];
   private mean: GPUTexture[] = [];
   /**

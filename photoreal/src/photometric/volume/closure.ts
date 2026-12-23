@@ -67,6 +67,18 @@ export const CLOSURE_DEFAULTS: ClosureOptions = {
   on: true, inside: false, minFrames: 2, maxFrames: 64, share: 1 / 56, maxPoints: 16, maxTurnDeg: 8, maxZoom: 0.15, margin: 96, near: 0.35, maxTravel: 0.05, meanDepth: false, slab: 0.08, smooth: 0.1,
 };
 
+/** Options from a query value: 0 or 1, or a JSON object of them. What is malformed, unknown or of another type is left at its default. */
+export function closureOptions(q: string | null): Partial<ClosureOptions> {
+  if (q === '0' || q === '1') return { on: q === '1' };
+  if (!q) return {};
+  let given: unknown;
+  try { given = JSON.parse(q); } catch { return {}; }
+  if (typeof given !== 'object' || given === null || Array.isArray(given)) return {};
+  const known = Object.entries(given).filter(([k, x]) => Object.hasOwn(CLOSURE_DEFAULTS, k)
+    && typeof x === typeof CLOSURE_DEFAULTS[k as keyof ClosureOptions] && (typeof x !== 'number' || (x >= 0 && Number.isFinite(x))));
+  return Object.fromEntries(known);
+}
+
 type Quat = [number, number, number, number];
 const mul = (a: Quat, b: Quat): Quat => [
   a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],

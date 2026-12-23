@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { cameraFocalPx, cameraRotationMatrix, defaultCamera, toUnifiedPinholeCamera } from '../../src/rosse-core/camera';
-import { buildFrames, chord, CLOSURE_DEFAULTS, closureAge, extrapolateCamera, framePlan, moveStart, pageJoins, pairStep, sceneReach } from '../../src/photometric/volume/closure';
+import { buildFrames, chord, CLOSURE_DEFAULTS, closureAge, closureOptions, extrapolateCamera, framePlan, moveStart, pageJoins, pairStep, sceneReach } from '../../src/photometric/volume/closure';
 
 const at = (n: number) => { const c = defaultCamera(1200, 800); c.azDeg += n * 0.5; c.zoom *= 1.003 ** n; c.panGal[0] += n * 0.01; return c; };
 const near = (a: ArrayLike<number>, b: ArrayLike<number>) => { for (let i = 0; i < a.length; i++) expect(a[i]).toBeCloseTo(b[i]!, 6); };
 
 describe('closure pages', () => {
+  it('keeps the defaults for a malformed query', () => {
+    for (const q of [null, '', '{', '{"on":', 'yes', 'null', '[1]', '7']) expect(closureOptions(q)).toEqual({});
+    expect(closureOptions('0')).toEqual({ on: false });
+    expect(closureOptions('1')).toEqual({ on: true });
+    expect(closureOptions('{"inside":true,"share":0.1}')).toEqual({ inside: true, share: 0.1 });
+    expect(closureOptions('{"on":"no","margin":-4,"share":1e999,"other":1,"slab":0.1}')).toEqual({ slab: 0.1 });
+  });
   it('predicts a steady orbit, zoom and pan exactly', () => {
     const p = extrapolateCamera(at(0), at(4), 5), q = at(24);
     near(cameraRotationMatrix(p), cameraRotationMatrix(q));
