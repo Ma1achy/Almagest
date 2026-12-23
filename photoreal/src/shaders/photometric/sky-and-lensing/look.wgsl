@@ -44,8 +44,8 @@ fn look_output(flux: vec3f, p: vec2f) -> vec4f {
   let uv = p/obs.screen_cfg.xy;
   let sharp = max(flux,vec3f(0))*unit;
   let sum = textureSampleLevel(look_sum,look_sampler,uv,0.);
-  let blur = textureSampleLevel(look_blur,look_sampler,uv,0.).rgb;
-  let local = look.local.x*(sum.a+look.local.w*look_band(sharp,blur,black,look));
+  let blur = textureSampleLevel(look_blur,look_sampler,uv,0.).a;
+  let local = look.local.x*(sum.a+look.local.w*look_band(look_log(sharp,black,look),blur,look));
   let c = mix(sharp,sum.rgb,look.m2.w);
   // Black at the frame's faint level through a hyperbolic toe.
   let d = max(look_luma(c,look),0.)-black;

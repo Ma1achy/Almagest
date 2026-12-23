@@ -81,9 +81,9 @@ export class LookPass {
       });
       const buffer = (binding: number, b: GPUBuffer) => ({ binding, resource: { buffer: b } });
       const linear = { binding: 5, resource: this.sampler };
-      add(pipes.first, blur, 0, [buffer(0, obs), buffer(1, flux), buffer(2, meter)]);
+      add(pipes.first, blur, 0, [buffer(0, obs), buffer(1, flux), buffer(2, meter), buffer(7, this.uniform)]);
       for (let i = 1; i < blur.mipLevelCount; i++) add(pipes.down, blur, i, [{ binding: 3, resource: mip(blur, i-1) }, linear]);
-      for (let i = sum.mipLevelCount-1; i >= 0; i--) add(pipes.up, sum, i, [buffer(2, meter), { binding: 3, resource: mip(blur, i, 2) },
+      for (let i = sum.mipLevelCount-1; i >= 0; i--) add(pipes.up, sum, i, [{ binding: 3, resource: mip(blur, i, 2) },
         { binding: 4, resource: i+1 < sum.mipLevelCount ? mip(sum, i+1) : mip(blur, i+1) }, linear, buffer(7, this.uniform),
         { binding: 8, resource: { buffer: this.steps, offset: 256*i, size: 16 } }]);
     }

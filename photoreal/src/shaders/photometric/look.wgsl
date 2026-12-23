@@ -2,8 +2,9 @@
 // #import ./look-common.wgsl
 
 // Image pyramid of the telescope's linear light, in units of the metered
-// white. Going down it blurs; coming back up it sums glare (rgb) and local
-// contrast (a). Every step reads the next level through one bilinear tap.
+// white (rgb) and of its capped log (a). Going down it blurs; coming back up
+// it sums glare (rgb) and local contrast (a). Every step reads the next level
+// through one bilinear tap.
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<storage, read> flux: array<vec4f>;
 @group(0) @binding(2) var<storage, read> meter: array<f32>;
@@ -26,12 +27,14 @@ fn first(@builtin(global_invocation_id) id: vec3u) {
   let dims = textureDimensions(target_);
   if (any(id.xy>=dims)) { return; }
   let unit = 1./max(meter[6]*obs.flux_cfg.x,1e-30);
+  let black = meter[5]/max(meter[6],1e-30);
   let w = array(.125,.375,.375,.125);
-  var sum = vec3f(0);
+  var sum = vec4f(0);
   for (var y=0; y<4; y++) { for (var x=0; x<4; x++) {
-    sum += w[x]*w[y]*light(2*vec2i(id.xy)+vec2i(x,y)-1,size,unit);
+    let c = light(2*vec2i(id.xy)+vec2i(x,y)-1,size,unit);
+    sum += w[x]*w[y]*vec4f(c,look_log(c,black,look));
   } }
-  textureStore(target_,id.xy,vec4f(sum,0));
+  textureStore(target_,id.xy,sum);
 }
 
 @compute @workgroup_size(8,8)
@@ -51,9 +54,9 @@ fn up(@builtin(global_invocation_id) id: vec3u) {
   let dims = textureDimensions(target_);
   if (any(id.xy>=dims)) { return; }
   let uv = (vec2f(id.xy)+.5)/vec2f(dims);
-  let here = textureLoad(source,id.xy,0).rgb;
-  let next = textureSampleLevel(source,linear,uv,1.).rgb;
-  var sum = select(textureSampleLevel(above,linear,uv,0.),vec4f(step_.weight.z*next,0),step_.weight.z>0.);
-  sum += vec4f(step_.weight.x*here,step_.weight.y*look_band(here,next,meter[5]/max(meter[6],1e-30),look));
+  let here = textureLoad(source,id.xy,0);
+  let next = textureSampleLevel(source,linear,uv,1.);
+  var sum = select(textureSampleLevel(above,linear,uv,0.),vec4f(step_.weight.z*next.rgb,0),step_.weight.z>0.);
+  sum += vec4f(step_.weight.x*here.rgb,step_.weight.y*look_band(here.a,next.a,look));
   textureStore(target_,id.xy,sum);
 }

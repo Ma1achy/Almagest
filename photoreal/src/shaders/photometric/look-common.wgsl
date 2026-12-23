@@ -12,11 +12,16 @@ fn look_luma(c: vec3f, look: LookUniform) -> f32 {
   return dot(vec3f(.212639,.715169,.072192),vec3f(dot(look.m0.xyz,c),dot(look.m1.xyz,c),dot(look.m2.xyz,c)));
 }
 
+// Log light that local contrast compares, capped at the metered white: a star
+// far above it would otherwise darken a ring of the sky around itself.
+fn look_log(c: vec3f, black: f32, look: LookUniform) -> f32 {
+  return log(clamp(look_luma(c,look),0.,1.)+.5*black+3e-4);
+}
+
 // Log ratio of a pixel to its surroundings. Past `edge` the response falls
 // again, so the rim of a star or a bulge gets no boost and grows no halo.
-fn look_band(fine: vec3f, coarse: vec3f, black: f32, look: LookUniform) -> f32 {
-  let floor_ = .5*black+3e-4;
-  let d = log((max(look_luma(fine,look),0.)+floor_)/(max(look_luma(coarse,look),0.)+floor_));
+fn look_band(fine: f32, coarse: f32, look: LookUniform) -> f32 {
+  let d = fine-coarse;
   let e = d/look.local.y;
   return d/(1.+e*e);
 }
