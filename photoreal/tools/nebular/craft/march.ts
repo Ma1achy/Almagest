@@ -21,7 +21,11 @@ const past = (x0: number, x1: number, s: number) => Math.abs(x1 - x0) < 0.02 * s
 const solidOf = (t: number, n: number) => { const a = (2 * (t % n) + 1) / n - 1, b = (2 * Math.floor(t / n) + 1) / n - 1, x = Math.abs(a), y = Math.abs(b), z = 1 - x - y, u = z < 0 ? 1 - y : x, v = z < 0 ? 1 - x : y; return (u * u + v * v + z * z) ** -1.5; };
 
 /** Length of the steps inside a region against the shader's (test only). */
-const STEP = Number(process.env.STEP ?? 1);
+const READ_DEPTH = Number(process.env.READ_DEPTH ?? 0.05);
+const PACE = process.env.PACE !== '0', SPLIT = Number(process.env.SPLIT ?? 0);
+const MOVE = Number(process.env.MOVE ?? 0), SLOPE = Number(process.env.SLOPE ?? 0), LEAN = Number(process.env.LEAN ?? 0);
+export let splits = 0, probes = 0;
+const [STEP, NEAR, MID, FREE, CAP, HOLE] = ['STEP', 'NEAR', 'MID', 'FREE', 'CAP', 'HOLE'].map(k => Number(process.env[k] ?? 1)) as [number, number, number, number, number, number];
 export class Painter {
   readonly R0: number; readonly lit: number; readonly own: number;
   private readonly N: number; private readonly qH: number; private readonly L: number;
@@ -58,7 +62,8 @@ export class Painter {
   }
   private readonly lit3 = new Float64Array(3);
   private readonly mix: ReturnType<typeof lineMix>;
-  private readonly kn = Array.from({ length: 2 }, () => new Float64Array(14));
+  private readonly probe = new Float64Array(15);
+  private readonly kn = Array.from({ length: 2 }, () => new Float64Array(15));
   /** Front and crafted numbers toward p: r, R, K, w, used, soft, swept, wall, closed, then crafted a, b, rho, c. */
   private knot(px: number, py: number, pz: number, pix: number, o: Float64Array, craft: boolean) {
     const L3 = 3 * this.L, u = [px / L3 + 0.31, py / L3 + 0.77, pz / L3 + 0.13], fine = 1 - smooth(0.02, 0.08, pix / L3), r0 = Math.sqrt(px * px + py * py + pz * pz);
@@ -67,17 +72,19 @@ export class Painter {
     if (fine > 0) { const B = this.sc.tile([8 * u[0]! + 0.2, 8 * u[1]! + 0.6, 8 * u[2]! + 0.4]); sx += small * fine * B[0]!; sy += small * fine * B[1]!; sz += small * fine * B[2]!; }
     const x = px + push * sx, y = py + push * sy, z = pz + push * sz, r = Math.max(Math.sqrt(x * x + y * y + z * z), 1e-6), m = this.g.map, n = this.N;
     const [eu, ev] = octEncode([x, y, z]), fu = eu * n - 0.5, fv = ev * n - 0.5, i = Math.floor(fu), j = Math.floor(fv), a = fu - i, b = fv - j;
-    let lr = 0, K = 0, w = 0, used = 0, ls = 0, wall = 0, closed = 0;
+    let lr = 0, gu2 = 0, gv2 = 0, K = 0, w = 0, used = 0, ls = 0, wall = 0, closed = 0;
     for (let q = 0; q < 4; q++) {
       const dx = q & 1, dy = q >> 1, wt = (dx ? a : 1 - a) * (dy ? b : 1 - b);
       let ii = i + dx, jj = j + dy;
       if (ii < 0 || jj < 0 || ii >= n || jj >= n) [ii, jj] = octWrap(ii, jj, n);
       const t = ii + n * jj;
-      lr += wt * this.lnR[t]!; K += wt * m.K[t]!; w += wt * m.w[t]!; used += wt * m.absorbed[t]!; ls += wt * Math.log(this.swept[t]! + 1e-3); wall += wt * m.wall[t]! / m.R[t]!; closed += wt * m.closed[t]!;
+      lr += wt * this.lnR[t]!; gu2 += (dx ? 1 : -1) * (dy ? b : 1 - b) * this.lnR[t]!; gv2 += (dy ? 1 : -1) * (dx ? a : 1 - a) * this.lnR[t]!; K += wt * m.K[t]!; w += wt * m.w[t]!; used += wt * m.absorbed[t]!; ls += wt * Math.log(this.swept[t]! + 1e-3); wall += wt * m.wall[t]! / m.R[t]!; closed += wt * m.closed[t]!;
     }
     const R = Math.exp(lr), open = 0.2 * (1 - closed) * R, soft = Math.max(Math.sqrt(0.5 * pix * pix / 12 + open * open), 1e-3 * R);
     o[0] = r; o[1] = R; o[2] = K; o[3] = w; o[4] = used; o[5] = soft; o[6] = Math.exp(ls); o[7] = Math.max(wall * R, soft); o[8] = closed;
     o[12] = 0; o[13] = r0;
+    // Change of ln R per radian: the front leans by this much from the sphere through it.
+    o[14] = Math.hypot(gu2, gv2) * n / 3.5449;
     if (!craft) return;
     // The pieces are not stirred, so their map is read where the point really is.
     const C = this.g.craftMap!.data, nc = Math.sqrt(C.length / 4), [cu, cv] = octEncode([px, py, pz]), gu = cu * nc - 0.5, gv = cv * nc - 0.5, i2 = Math.floor(gu), j2 = Math.floor(gv), a2 = gu - i2, b2 = gv - j2;
@@ -115,19 +122,48 @@ export class Painter {
       if (!inner) dt = Math.min(Math.max(r - this.lit, 0.05 * this.lit), 0.25 * r);
       else {
         const front = held ? Math.min(Math.abs(A[1]! - A[0]!), A[12]! > 0 ? Math.abs(A[9]! - A[13]!) : 1e9) : 0;
-        dt = Math.min(Math.max(1.5 * pix, (front < 1.5 * tex * r ? 0.35 : 0.7) * tex * r, 0.4 * Math.max(0, front - 1.5 * tex * r)), 0.15 * this.lit); if (held && A[3]! > 0.02) dt = Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r, 0.5 * Math.abs(A[0]! - A[3]! * A[1]!), 0.12 * A[3]! * A[1]!)); fine = 0.6 * Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r));
+        dt = Math.min(Math.max(1.5 * pix, (front < 1.5 * tex * r ? 0.35 * NEAR : 0.7 * MID) * tex * r, 0.4 * FREE * Math.max(0, front - 1.5 * tex * r) / (held && SLOPE > 0 ? Math.hypot(1, SLOPE * A[14]! + LEAN) : 1)), 0.1 * CAP * this.lit); if (held && A[3]! > 0.02) dt = Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r, HOLE * 0.5 * Math.abs(A[0]! - A[3]! * A[1]!), HOLE * 0.12 * A[3]! * A[1]!)); fine = 0.6 * Math.min(dt, Math.max(1.5 * pix, 0.7 * tex * r));
       }
-      if (inner) dt *= STEP;
+      // Each ray has its own pace, as in hii_limit: equal steps print the same error beside the same error, as ribs.
+      if (inner) dt *= STEP * (PACE ? 0.7 + 0.6 * noise : 1);
       if (ids.length) {
         const s = craftDensity(g.craft!, sc.tile, [x0, y0, z0], pix, this.s, ids); gap = s.gap;
         dt = Math.min(dt, Math.max(gap, 1.2 * pix));
       }
       if (t + dt > t1) dt = t1 - t;
+      // The front's radius changes with direction: where it moves over the step by more than MOVE of the distance to it, the
+      // step was too bold.
+      if (inner && MOVE > 0 && held) for (let k = 0; k < 3; k++) {
+        const C = this.probe, base = Math.max(1.5 * pix, 0.7 * tex * r) * (0.7 + 0.6 * noise); if (dt <= base) break;
+        this.knot(o[0] + (t + dt) * v[0], o[1] + (t + dt) * v[1], o[2] + (t + dt) * v[2], pix, C, false); probes++;
+        const over = Math.abs(C[1]! - A[1]!) / (MOVE * Math.abs(A[1]! - A[0]!) + 1e-9); if (over <= 1) break;
+        dt = Math.max(base, dt * Math.max(0.9 / over, 0.25));
+      }
+      // A step that would pass the front ends on it: one or two secants on the map.
+      if (inner && SPLIT > 0 && held && dt > 2 * pix) {
+        const C = this.probe, a0 = A[1]! - A[0]!; let lo = 0, hi = dt, dlo = a0, dhi = 0;
+        this.knot(o[0] + (t + dt) * v[0], o[1] + (t + dt) * v[1], o[2] + (t + dt) * v[2], pix, C, false); dhi = C[1]! - C[0]!;
+        if (dlo * dhi < 0) {
+          for (let k = 0; k < SPLIT; k++) {
+            const at = lo + (hi - lo) * clamp(dlo / (dlo - dhi), 0.05, 0.95);
+            this.knot(o[0] + (t + at) * v[0], o[1] + (t + at) * v[1], o[2] + (t + at) * v[2], pix, C, false);
+            const d = C[1]! - C[0]!; if (d * dlo > 0) { lo = at; dlo = d; } else { hi = at; dhi = d; }
+          }
+          dt = Math.max(hi, 0.3 * pix); splits++;
+        }
+      }
       const h = t + dt * noise, x = o[0] + h * v[0], y = o[1] + h * v[1], z = o[2] + h * v[2], width = Math.max(pix, inner ? fine : 0.35 * dt);
-      const wx = cen[0] + x * u, wy = cen[1] + y * u, wz = cen[2] + z * u, phi = sc.field(wx, wy, wz, width * u);
+      const wx = cen[0] + x * u, wy = cen[1] + y * u, wz = cen[2] + z * u; let phi = sc.field(wx, wy, wz, width * u);
       const qx = x - at[0], qy = y - at[1], qz = z - at[2], gx = x - giant[0], gy = y - giant[1], gz = z - giant[2], gg = gx * gx + gy * gy + gz * gz;
-      const disc = g.mean(x, y, z) * phi * tau;
-      let clouds = phi * tau * (g.cloud.peak * Math.exp(-0.5 * Math.min((qx * qx + qy * qy + qz * qz) / s2, 80)) + g.cloud.giantPeak * Math.max(Math.exp(-4.5 * gg / (wide * wide)) - 0.011109, 0) / 0.988891);
+      const gasHere = g.mean(x, y, z), birth = g.cloud.peak * Math.exp(-0.5 * Math.min((qx * qx + qy * qy + qz * qz) / s2, 80)) + g.cloud.giantPeak * Math.max(Math.exp(-4.5 * gg / (wide * wide)) - 0.011109, 0) / 0.988891;
+      // Thick dust is read several times a step and averaged, as ks_region_dust does: one read a step leaves black dots.
+      const reads = 2 ** Math.round(Math.log2(clamp(Math.min(kx[0]!.k * T0 * (gasHere + birth) * tau * dt / READ_DEPTH, dt / pix), 1, 16)));
+      if (reads > 1) {
+        phi = 0;
+        for (let i = 0; i < reads; i++) { const q = (t + dt * (i + noise) / reads); phi += sc.field(cen[0] + (o[0] + q * v[0]) * u, cen[1] + (o[1] + q * v[1]) * u, cen[2] + (o[2] + q * v[2]) * u, width * u) / reads; }
+      }
+      const disc = gasHere * phi * tau;
+      const clouds = phi * tau * birth;
       const nc = ids.length ? craftDensity(g.craft!, sc.tile, [x, y, z], pix, this.s, ids).n : 0;
       let a0 = 0, a1 = 0, a2 = 0, dust = disc + clouds + nc * tau;
       if (inner) {

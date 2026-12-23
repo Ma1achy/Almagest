@@ -663,8 +663,8 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
         }),
       );
       const u32 = u32View(gen.splats);
-      // Bright regions give their own light, not a packet's.
-      let hiiLum = gen.mappedLineLum1e6LsunR + gen.mappedStarLum1e6LsunR;
+      // Bright regions give their own light, not a packet's; all their stars count, also those drawn one by one.
+      let hiiLum = gen.mappedLineLum1e6LsunR + (gen.structureCtx.gas?.ionised?.mappedStars ?? 0);
       let hiiCount = 0;
       let totalLum = hiiLum;
       for (let i = 0; i < gen.count; i++) {
