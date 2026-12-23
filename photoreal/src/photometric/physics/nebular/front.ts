@@ -259,8 +259,11 @@ export function buildFrontMap(src: FrontSource, density: GasDensity, n = 64, ste
   for (let t = 0; t < N; t++) {
     const R = out.R[t]! / (1 + (out.R[t]! / cap) ** 4) ** 0.25;
     for (let s = 0; s < steps && edge[s]! < R; s++) col[t]! += gas[t * steps + s]! * (Math.min(R, edge[s + 1]!) ** 3 - edge[s]! ** 3) / 3;
+    // A front near the end of the map has no wall there: its light fades toward it as on an open side.
+    const f = Math.min(1, Math.max(0, (out.R[t]! / cap - 0.4) / 0.6)), far = f * f * (3 - 2 * f);
     out.R[t] = Math.log(R);
-    if (!kind[t]) out.K[t] = x0;
+    out.K[t] = kind[t] ? out.K[t]! + (x0 - out.K[t]!) * far : x0;
+    out.closed[t]! *= 1 - far;
   }
   for (const a of [out.R, out.K, out.absorbed, out.closed, col]) {
     const was = a.slice();

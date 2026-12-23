@@ -177,7 +177,7 @@ fn hb_ring(s: u32, near: f32, outer: u32) -> f32 {
   if (s < HB_INNER) { return HB_RMIN * exp(f32(s) / f32(HB_INNER) * log(near / HB_RMIN)); }
   return near * exp(f32(s - HB_INNER) / f32(outer) * log(job.r_max / near));
 }
-// Front, how it stopped, mean radius of use, share used, column; then the same after hb_fill.
+// Front, how much of a wall stopped it, mean radius of use, share used, column; then the same after hb_fill.
 fn hb_front(i: vec2u) -> u32 { return HB_WORK0 + 10u * (i.x + job.n * i.y); }
 @compute @workgroup_size(8, 8)
 fn hb_march(@builtin(global_invocation_id) id: vec3u) {
@@ -204,7 +204,11 @@ fn hb_march(@builtin(global_invocation_id) id: vec3u) {
   let o = hb_front(id.xy);
   let cap = min(HB_REACH * mean_r, 0.85 * job.r_max);
   work[o] = q.r / pow(1.0 + pow(q.r / cap, 4.0), 0.25);
-  work[o + 1u] = f32(q.hit);
+  // A front near the end of the map has no wall there: its light fades out toward it as on an open side, or all such
+  // directions would end in one round edge.
+  let far = smoothstep(0.4, 1.0, q.r / cap);
+  m = mix(m, job.open_x, far);
+  work[o + 1u] = select(0.0, 1.0 - far, q.hit == 1u);
   work[o + 2u] = m;
   work[o + 3u] = select(min(q.used, 1.0), 1.0, q.hit == 1u || q.thin >= 1.0);
   work[o + 4u] = q.col * pow(work[o] / q.r, 3.0);
@@ -221,7 +225,7 @@ fn hb_fill(@builtin(global_invocation_id) id: vec3u) {
     let o = hb_front(hb_wrap(vec2i(id.xy) + q, i32(job.n)));
     let w = exp(-0.5 * f32(q.x * q.x + q.y * q.y) / (HB_FILL * HB_FILL));
     sum[0] += w * log(work[o]);
-    sum[1] += w * select(0.0, 1.0, work[o + 1u] == 1.0);
+    sum[1] += w * work[o + 1u];
     sum[2] += w * work[o + 2u];
     sum[3] += w * work[o + 3u];
     sum[4] += w * work[o + 4u];
