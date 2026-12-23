@@ -547,15 +547,15 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
 
 // Lean march-only sampler helpers (Item 6: avoids carrying 36-float VtPhys,
 // 20-word VtSpan, 16-word VtNode, and 80-word VtPrimHits across the inner loop).
-// Smooth line light per local volume: regions too small to draw sit in the dense gas that made their stars, so they
-// follow the field itself; the diffuse layer is warm gas lit by what leaks from the regions. Its density follows the
-// field's to the power 0.4 (rms of ln n 0.9 for the field's 2.2: transonic, not Mach 5-10 [A]) and its light the square,
-// over that power's mean at the footprint (measured on the field, within 3%).
+// Clumping of ionised gas: its light goes as phi^0.4 over that power's mean at footprint fp pc (measured on the
+// field, within 3%). ln n_e then has an rms of 0.45, as measured in H II regions and the warm layer (0.4-0.7,
+// Berkhuijsen & Fletcher 2008 [recalled]); the field's own 2.2 is that of cold, Mach 5-10 gas.
+fn vt_ion_clumps(phi: f32, fp: f32) -> f32 { return pow(max(phi, 1e-6), 0.4) / (0.55 + 0.45 * fp / (fp + 12.0)); }
+// Smooth line light per local volume: regions too small to draw, and the diffuse layer lit by what leaks from the others.
 var<private> vt_wisp: f32 = 1.0;
 fn vt_glowing(gd: VtGasDirect, d: f32, h: f32, hd: f32, phi: f32, fpl: f32) -> vec2f {
-  let fp = 1000.0 * fpl / max(hd, 1e-9);
-  vt_wisp = pow(max(phi, 1e-6), 0.8) / (0.75 + 0.25 * fp / (fp + 14.0));
-  return vec2f(gd.young * vt_gauss(d, h) * phi, gd.dig * vt_expp(d, hd) * vt_wisp);
+  vt_wisp = vt_ion_clumps(phi, 1000.0 * fpl / max(hd, 1e-9));
+  return vec2f(gd.young * vt_gauss(d, h), gd.dig * vt_expp(d, hd)) * vt_wisp;
 }
 struct VtMarchSample { kd: f32, neb: vec2f }
 struct VtPageCache {
@@ -667,9 +667,9 @@ fn vt_hii_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc: vec3f
   let wide2 = giant.w * giant.w + soft;
   let x = 0.5 * dot(ng, ng) / wide2;
   if (x > 8.0) { return; }
-  let scale = max(fp, 0.04 * giant.w);
-  let pair = dust_pair(og + giant.xyz + q.centre + tg * dl, vec2f(scale, max(scale, 2.0 * giant.w)));
-  vt_hit_add(hits, tg, (1.0 - show) * cloud.z * giant.w * giant.w / wide2 * exp(-x) * pair.x / max(pair.y, 1e-3));
+  // The field over the cloud, as up close, at a footprint that stands for its mean along the way through.
+  let phi = vt_dust_field(vt_sys_row, og + giant.xyz + q.centre + tg * dl, max(fp, 0.1 * giant.w));
+  vt_hit_add(hits, tg, (1.0 - show) * cloud.z * giant.w * giant.w / wide2 * exp(-x) * phi);
 }
 
 // The span's clouds (t-ordered) and the clusters whose light it crosses.

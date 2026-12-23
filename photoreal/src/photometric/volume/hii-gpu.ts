@@ -13,7 +13,7 @@ import { f32ToF16Bits } from '../types';
 import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_HII_BUILD_WGSL } from './fill';
-import { birthCloud, clusterStars, discMean, type BirthCloud, type HiiCluster } from './hii-clusters';
+import { birthCloud, CLOUD_N, clusterStars, discMean, type BirthCloud, type HiiCluster } from './hii-clusters';
 import { VT_HII_ROWS, VtPrimKind } from './layout';
 import type { VtPrimSource } from './prims';
 
@@ -39,7 +39,7 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     if (!ctx.hii || !ctx.gas) return;
     const pc = 1000 * ctx.gas.kpcPerUnit, dust = sceneDust(ctx), mean = discMean(ctx, ctx.gas);
     for (const c of ctx.hii.clusters) if (regions.length < VT_HII_MAX)
-      regions.push({ c, cloud: birthCloud(c, pc, (p, w) => dustField(dust, null, p, w), mean, kept), stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: 1 - clusterStars(c, ctx.params.seed >>> 0).share, kept, system, rMax: rMaxOf(c), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null });
+      regions.push({ c, cloud: birthCloud(c, pc, (p, w) => dustField(dust, null, p, w), mean, kept), stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0).share, kept, system, rMax: rMaxOf(c), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null });
   });
   const rows = new Float32Array(4 * VT_HII_ROWS * regions.length);
   regions.forEach((r, i) => {
@@ -48,8 +48,8 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     rows.set([r.radius, 0.7 * q49, 0.75, 0.85 * r.rMax], o);
     const b = r.cloud, tau = TAU_PER_H * 10 ** r.c.logZ;
     rows.set([0, 0, 0, r.core, ...b.at, b.sigma, b.peak * tau, tau, line, r.stars, ...b.giantAt, r.c.cloudPc], o + 4);
-    // From afar one Gaussian column holds the complex's whole gas.
-    rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, r.kept * r.c.cloudGas * tau / (2 * Math.PI * r.c.cloudPc ** 2), reach] : [0, 0, 0, reach], o + 20);
+    // From afar one column through the field holds the complex's whole gas.
+    rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, 0, 0, reach], o + 20);
     prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, e, r.system],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
   });

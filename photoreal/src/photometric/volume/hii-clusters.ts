@@ -37,7 +37,8 @@ const CLUMP_EFFICIENCY = 0.2;
  * The giant cloud a complex formed in, shared by its clusters: mean density 100 H per cm^3 (a 40 pc cloud of 100 Msun/pc^2
  * [D]) and 0.05 of its mass in stars (Milky Way star-forming clouds 0.02-0.08, Murray 2011 [M, recalled]).
  */
-const CLOUD_N = 100, CLOUD_EFFICIENCY = 0.05;
+export const CLOUD_N = 100;
+const CLOUD_EFFICIENCY = 0.05;
 /** A giant cloud ends this many of its sigmas out. */
 const CLOUD_SIGMAS = 3;
 /** Its hydrogen, H per cm^3 x pc^3: the integral of birthGas's shape is 14.6 sigma^3. */
@@ -164,7 +165,7 @@ export function clusterStars(c: HiiCluster, seed: number) {
 
 /** Red light (1e6 Lsun r) of all the single stars above. */
 export function clusterStarLum(ctx: GalaxyStructureContext) {
-  if (!ctx.hii || !ctx.gas) return 0;
+  if (!ctx.hii || !ctx.gas || ctx.params.enableCameraStars === false) return 0;
   const seed = ctx.params.seed >>> 0, unit = ctx.gas.ionised.mappedStars / ctx.hii.mass;
   return ctx.hii.clusters.reduce((a, c) => a + unit * c.massMsun * clusterStars(c, seed).share, 0);
 }

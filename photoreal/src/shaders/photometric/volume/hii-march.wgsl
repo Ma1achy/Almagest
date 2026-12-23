@@ -9,7 +9,7 @@
 //      line light per 1e49 photons/s (1e6 Lsun r), starlight (1e6 Lsun r)
 //   4  giant cloud centre from the star (pc), its sigma (pc)
 //   5  giant cloud peak (V optical depth per pc, before the field), radius (pc) where it ends and, for the view
-//      from afar, mean V optical depth through its middle (all 0 but for one region of each complex),
+//      from afar, V optical depth through its middle, before the field (all 0 but for one region of each complex),
 //      radius (pc) the region stays within
 // Frame rows 8..11: band light of the three line groups and of the young stars, per 1e6 Lsun r.
 @group(1) @binding(24) var t_hii: texture_2d_array<f32>;
@@ -63,9 +63,6 @@ fn hii_stir(row: u32, p: vec3f, px: f32) -> vec3f {
 // The gas field at the last sample, against its mean over a map texel: how far (texels) a clump holds the front back.
 var<private> hii_clump: f32 = 0.0;
 fn hii_rough() -> f32 { return clamp(0.35 + log(max(vt_phi, 1e-4) / max(vt_phi_wide, 1e-4)), -2.0, 2.0); }
-// Clumping of ionised gas: its emission goes as phi^0.4 (rms of ln n_e 0.45; H II regions' line densities exceed
-// their mean ones, so they are clumped [A for the size]) over that field's mean at footprint fp pc (measured, within 3%).
-fn hii_clumps(phi: f32, fp: f32) -> f32 { return pow(max(phi, 1e-6), 0.4) / (0.55 + 0.45 * fp / (fp + 12.0)); }
 fn hii_texel(row: u32) -> f32 { return 3.5449077 / vt_tables[row + 1u].z; }
 
 fn hii_knot(row: u32, p0: vec3f, px: f32) -> HiiKnot {
@@ -283,7 +280,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let fold = 0.3 * w * R;
     let glow0 = hii_edge_mean(d0, d1, k, a) - cut * hii_edge_mean(d0 - D - fold * was, d1 - D - fold * hii_clump, k, a);
     let per_world = (*h).scale / length(ray.d);
-    let glow = window * max(glow0, 0.0) * J * hii_clumps(vt_phi, vt_phi_fp * (*h).pc);
+    let glow = window * max(glow0, 0.0) * J * vt_ion_clumps(vt_phi, vt_phi_fp * (*h).pc);
     if (glow > 0.0) {
       let s = 0.5 * (hii_left(K, w, 1.0 - d0 / R, V) + hii_left(K, w, 1.0 - d1 / R, V));
       let L = hii_layers(s);

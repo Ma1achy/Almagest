@@ -885,7 +885,7 @@ export function placedStars(ctx: GalaxyStructureContext, map: DeformationMap | n
 /** The brightest stars of the clusters that light nebulae, in the galaxy's own frame. */
 export function regionStars(ctx: GalaxyStructureContext): { buf: Float32Array<ArrayBuffer>; count: number } {
   const seed = ctx.params.seed >>> 0, hii = ctx.hii, gas = ctx.gas;
-  if (!hii || !gas) return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
+  if (!hii || !gas || ctx.params.enableCameraStars === false) return { buf: new Float32Array(new ArrayBuffer(0)), count: 0 };
   const all = hii.clusters.map(c => clusterStars(c, seed).stars);
   const writer = new SplatBufferWriter(all.reduce((a, s) => a + s.length, 0)), pc = 1000 * gas.kpcPerUnit;
   hii.clusters.forEach((c, i) => {
