@@ -280,6 +280,19 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
   o.sca += stored.sca;
   o.dust = o.dust * stored.keep + stored.dust * o.keep;
   o.keep *= stored.keep;
+  // TEMP-DEBUG
+  let dbg = vt_frame.pix.w;
+  if (dbg == 1.0) { o.sca = l_zero(); }
+  if (dbg == 2.0) { o.add = l_zero(); }
+  if (dbg == 3.0) { o.sca = l_zero(); o.dust = 0.0; }
+  if (dbg == 4.0) { o.add = l_zero(); o.sca = l_zero(); }
+  if (dbg == 5.0) {
+    var S = -1e4;
+    if (hs_on && ta < hs_t.y && tb > hs_t.x) { S = hs_was[0].a.x; }
+    for (var i = 0u; i < hii_n; i++) { if (hii_at[i].held && tb <= hii_at[i].t1) { S = max(S, hii_at[i].knot.front - hii_at[i].knot.r); } }
+    o.sca = l_zero(); o.dust = 0.0;
+    o.add = l_nebula(1u) * select(0.0, 2.0 * (tb - ta) * length(ray.d), abs(S) < 1.0);
+  }
   return o;
 }
 

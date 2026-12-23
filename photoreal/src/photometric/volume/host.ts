@@ -415,7 +415,7 @@ export class VtHost {
     if (this.sum.encode(enc, this.bindGroup()!, sc.tree, this.tables, (globalThis as { __noSum?: boolean }).__noSum ? [] : this.sumRegions, // TEMP-DEBUG switch
       r => r.front / r.pc / Math.max(pix * Math.hypot(...at[r.system]!.map((x, a) => x - r.centre[a]!)), 1e-12), performance.now())) this.fills++;
     this.upload(sc);
-    ff[6] = this.sum.fade;
+    ff[6] = this.sum.fade; ff[7] = (globalThis as { __hsDbg?: number }).__hsDbg ?? 0; (globalThis as { __vtStats?: unknown }).__vtStats = this.poolStats(); // TEMP-DEBUG
     this.device.queue.writeBuffer(this.frame, 0, f);
     const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;

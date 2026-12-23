@@ -118,7 +118,8 @@ fn hs_piece(A: SumKnot, B: SumKnot, ds: f32, foot: f32, per_world: f32, kd_pc: f
   wall *= exp(a.z) * min(hii_x, 8.0);
   o.keep = max(1.0 - inside, 1e-4);
   o.dust = ds * (cloud * o.keep + wall + d.y * sqrt(glow));
-  let through = d.x + max(-0.5 * (d0 + d1), 0.0) * kd_pc;
+  // Gas past the front is taken as dense all the way as it is here: the stored way has the clouds at their mean.
+  let through = max(d.x + max(-0.5 * (d0 + d1), 0.0) * (kd_pc * o.keep + cloud - exp(a.w)), 0.0);
   let one = min(length(c.xyz), 1.0);
   let mu = -dot(c.xyz / max(one, 1e-4), normalize(hs_d));
   let phase = l_mix(l_attn(l_ext(), 0.0, 60.0), l_phase(mu), one);
