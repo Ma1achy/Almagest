@@ -574,11 +574,16 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
 // Clumping of ionised gas: its light goes as phi^0.4 over that power's mean at footprint fp pc (measured on the
 // field, within 3%). ln n_e then has an rms of 0.45, as measured in H II regions and the warm layer (0.4-0.7,
 // Berkhuijsen & Fletcher 2008 [recalled]); the field's own 2.2 is that of cold, Mach 5-10 gas.
-fn vt_ion_clumps(phi: f32, fp: f32) -> f32 { return pow(max(phi, 1e-6), 0.4) / (0.55 + 0.45 * fp / (fp + 12.0)); }
+// Where the field is not drawn, or only partly (vt_drawn), its light is the mean: 1.
+var<private> vt_drawn: vec2f = vec2f(1.0, 0.0); // the field last read, and the share of it that is drawn
+fn vt_ion_clumps(fp: f32) -> f32 {
+  if (vt_drawn.y <= 0.0) { return 1.0; }
+  return mix(1.0, pow(max(vt_drawn.x, 1e-6), 0.4) / (0.55 + 0.45 * fp / (fp + 12.0)), vt_drawn.y);
+}
 // Smooth line light per local volume: regions too small to draw, and the diffuse layer lit by what leaks from the others.
 var<private> vt_wisp: f32 = 1.0;
-fn vt_glowing(gd: VtGasDirect, d: f32, h: f32, hd: f32, phi: f32, fpl: f32) -> vec2f {
-  vt_wisp = vt_ion_clumps(phi, 1000.0 * fpl / max(hd, 1e-9));
+fn vt_glowing(gd: VtGasDirect, d: f32, h: f32, hd: f32, fpl: f32) -> vec2f {
+  vt_wisp = vt_ion_clumps(1000.0 * fpl / max(hd, 1e-9));
   return vec2f(gd.young * vt_gauss(d, h), gd.dig * vt_expp(d, hd)) * vt_wisp;
 }
 struct VtMarchSample { kd: f32, neb: vec2f }
@@ -786,6 +791,7 @@ fn vt_dust_drawn(sys_row: u32, world: vec3f, footprint: f32, at: vec3f, inner: f
   var here = GamerHere(p, sh, inner / scale.x, stretch);
   if (inner > 0.0) { here.at = vec3f(at.xy, at.z * scale.w) / scale.x; here.sh = dust_shear(length(at.xy)) * scale.z; }
   var phi = 1.0;
+  vt_drawn = vec2f(1.0, 0.0);
   var f0 = 1.0;
   for (var b = 0u; b < 4u; b++) {
     if (scale.y >= 1.04 && fp * max(dust_eddy_stretch(sh.y, f0), scale.w) * f0 >= 0.5) { break; }
@@ -870,8 +876,10 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
   let d = gd.d;
   let h = hs.h;
   var phi = 1.0;
+  vt_drawn = vec2f(1.0, 0.0);
   if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-    phi = mix(1.0, vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
+    vt_drawn = vec2f(vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
+    phi = mix(1.0, vt_drawn.x, vt_noise);
   }
   let s0 = vt_sech2(d, h.x);
   let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi;
@@ -879,7 +887,7 @@ fn vt_sample_dense1(sys: u32, snode: u32, p: vec3f, fp: f32, mask: u32, pc: VtPa
   var neb = vec2f(0.0);
   if ((mask & VT_NEB) != 0u) {
     let l3 = lw * lw * lw;
-    neb = vt_glowing(gd, d, h.x, hs.dig, phi, fpl) * l3;
+    neb = vt_glowing(gd, d, h.x, hs.dig, fpl) * l3;
   }
   vt_hint = vec3f(0.0, 1.0, bound);
   if ((vt_frame.epoch.w & VT_FLAG_COUNT) != 0u) { atomicAdd(&vt_stats.samples, 1u); }
@@ -973,10 +981,15 @@ fn vt_noise_at(sys: u32, p: vec3f, up: f32, fp0: f32, k: vec4f) -> vec2f {
   let gk = gk_move(p, fp0);
   let pl = dust_point(gk.p, up + gk.p.z - p.z);
   let at = dust_point(p, up);
+  vt_drawn = vec2f(1.0, 0.0);
   if (vt_noise <= 0.0 || k.x + k.y <= 0.0) { return vec2f(gk.dense, 1.0); }
-  if (k.y <= 0.0) { return vec2f(gk.dense * mix(1.0, vt_dust_drawn(vt_sys_row, pl, fp0, at, gk.inner, gk.stretch), vt_noise), 1.0); }
+  if (k.y <= 0.0) {
+    vt_drawn = vec2f(vt_dust_drawn(vt_sys_row, pl, fp0, at, gk.inner, gk.stretch), vt_noise);
+    return vec2f(gk.dense * mix(1.0, vt_drawn.x, vt_noise), 1.0);
+  }
   vt_load(sys);
   let pair = dust_pair_drawn(pl, vec2f(fp0, max(fp0, k.w)), at, gk.inner, gk.stretch);
+  vt_drawn = vec2f(pair.x, vt_noise);
   return vec2f(gk.dense, 1.0) * mix(vec2f(1.0), vec2f(pair.x, pair.x / max(1e-3, pair.y)), vt_noise);
 }
 
@@ -1032,15 +1045,17 @@ fn vt_sample_dense(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     let d = gd.d;
     let h = hs.h;
     var phi = 1.0;
+    vt_drawn = vec2f(1.0, 0.0);
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0 && (gd.a.x + gd.a.y + gd.a.z + gd.a.w + gd.clumped) > 0.0) {
-      phi = mix(1.0, vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
+      vt_drawn = vec2f(vt_dust_field(vt_sys_row, dust_point(pl, d), fpl), vt_noise);
+      phi = mix(1.0, vt_drawn.x, vt_noise);
     }
     let s0 = vt_sech2(d, h.x);
     let ksum = dot(vec4f(gd.a.x * s0, gd.a.y * vt_sech2(d, h.y), gd.a.z * vt_sech2(d, h.z), gd.a.w * vt_expp(d, h.w)), vt_phase_phi(phi, gd.calm)) + gd.clumped * s0 * phi;
     kd += (ksum + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl)) * lw;
     if ((mask & VT_NEB) != 0u) {
       let l3 = lw * lw * lw;
-      neb += vt_glowing(gd, d, h.x, hs.dig, phi, fpl) * l3;
+      neb += vt_glowing(gd, d, h.x, hs.dig, fpl) * l3;
     }
   }
   vt_hint = vec3f(0.0, 1.0, bound);
@@ -1101,11 +1116,14 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     let h = hs.h;
     let cav = vt_cavity(snode, pl);
     var phi = 1.0;
+    vt_drawn = vec2f(1.0, 0.0);
     var detail = 1.0;
+    var fine = fpl;
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
-      let fine = max(fpl, hii_fine);
+      fine = max(fpl, hii_fine);
       let pair = dust_pair_drawn(dust_point(gk.p, d), vec2f(fine, max(fine, select(hii_fp, cav.wall, cav.blend > 0.0))),
         dust_point(pl, d + pl.z - gk.p.z), gk.inner, gk.stretch);
+      vt_drawn = vec2f(pair.x, vt_noise);
       phi = mix(1.0, pair.x, vt_noise);
       vt_phi = phi;
       vt_phi_wide = mix(1.0, pair.y, vt_noise);
@@ -1124,7 +1142,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     kd += ksum * (cav.f * lw) + halo_c1 * vt_halo_profile(sys, pl) * vt_halo_inside(sys, pl) * lw;
     if ((mask & VT_NEB) != 0u) {
       let l3 = lw * lw * lw;
-      neb += vt_glowing(gd, d, h.x, hs.dig, phi, fpl) * (l3 * gk.dense);
+      neb += vt_glowing(gd, d, h.x, hs.dig, fine) * (l3 * gk.dense);
     }
   }
   vt_hint = vec3f(0.0, 1.0, bound);

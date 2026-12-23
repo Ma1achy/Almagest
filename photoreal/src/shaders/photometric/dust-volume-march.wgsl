@@ -2020,7 +2020,7 @@ fn ks_walk(tile_wg: u32, li: u32, sys: u32, node: u32, g: KsGeom, a: KsLight, b:
     let phi = vt_noise_at(sys, pl, gas.up, fpl, gas.k);
     let kd = gas.k.x * phi.x + gas.k.y * phi.y + gas.k.z;
     var add = l_mix(a.star, b.star, u) + l_mix(a.fr, b.fr, u) * kd;
-    vt_wisp = vt_ion_clumps(phi.x, 1000.0 * fpl / max(gas.dig, 1e-9));
+    vt_wisp = vt_ion_clumps(1000.0 * fpl / max(gas.dig, 1e-9));
     if (g.stars_on) { add += (gas.neb.x * gas_hii + gas.neb.y * mix(a.ion, b.ion, u) * gas_dig) * vt_wisp; }
     ks_interval(tile_wg, li, ta, ta + hi, kd * hw * dust, add * hw + glow * (hi / dt), tm);
     if (g.k_term * m_tau > g.term_tau) { return false; }

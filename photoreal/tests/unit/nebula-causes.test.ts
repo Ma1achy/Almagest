@@ -1,3 +1,5 @@
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import sampleSrc from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
 import { describe, expect, it } from 'vitest';
 import { birthColumn, boundColumn, drawnGas, gather, gathered, gatherPoint } from '../../src/photometric/physics/gas/gather';
 import { buildFrontMap, clusterQ, C_II, lightAt, MYR_S, octDecode, PAST_LIGHT, type FrontPast, type GasDensity } from '../../src/photometric/physics/nebular/front';
@@ -52,6 +54,28 @@ describe('overlapping clouds', () => {
     }
     const out = [-1.0001 * a.reach, 0, 0];
     expect(x(out)).toEqual(out);
+  });
+});
+describe('light of ionised gas in clumps', () => {
+  it('is its mean where the field is not drawn, and goes over to the clumps in step with it', () => {
+    const law = /var<private> vt_drawn[\s\S]*?\n}/.exec(sampleSrc)![0], out = new Float32Array(9);
+    new WgslExec(new WgslParser().parse(`${law}
+@group(0) @binding(0) var<storage, read_write> res: array<f32>;
+@compute @workgroup_size(1) fn main() {
+  for (var i = 0u; i < 9u; i++) { vt_drawn = vec2f(array<f32, 3>(0.05, 1.0, 6.0)[i / 3u], 0.5 * f32(i % 3u)); res[i] = vt_ion_clumps(0.3); }
+}`)).dispatchWorkgroups('main', 1, { 0: [out] });
+    for (const i of [0, 3, 6]) {
+      expect(out[i]).toBe(1);
+      expect(out[i + 1]).toBeCloseTo((1 + out[i + 2]!) / 2, 5);
+    }
+    expect(out[8]! / out[2]!).toBeCloseTo(120 ** 0.4, 3);
+  });
+  it('is the whole layer when marched without the field', () => {
+    // Every sampler sets what it drew before it asks for the light; none keeps the last ray's.
+    for (const body of sampleSrc.split(/\nfn /).filter(f => /vt_glowing\(gd/.test(f) && !f.startsWith('vt_glowing'))) {
+      expect(body.indexOf('vt_drawn = vec2f(1.0, 0.0)')).toBeGreaterThan(0);
+      expect(body.indexOf('vt_drawn = vec2f(1.0, 0.0)')).toBeLessThan(body.indexOf('vt_glowing(gd'));
+    }
   });
 });
 describe('births', () => {

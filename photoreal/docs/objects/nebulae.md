@@ -63,7 +63,7 @@ The map looks out to max(8 clump sigmas, 2.5 cloud radii, 30 pc, 5 even-gas radi
 - Colour: lines split in three groups (high-ion, hydrogen + continuum, low-ion) by share of photons left; each keeps its Byler+17 total through the display's own bands. No tints.
 - Walls lit by their own cluster through the swept column and the gas beyond the front, normal grain scattering. The bright stars of a cluster are drawn one by one from its mass and age.
 - **Dust in the ionised gas** dims the starlight on its way out (`crossed`). Its amount is the cloud's dust per hydrogen, unchanged. Check on region 02, half of whose light is scattered: equivalent width of H-beta 186 / 330 / 403 A over 0-0.3 / 0.3-0.6 / 0.6-1 R; Orion has 445 A (median) inside 1.6' and 190-350 A beyond (O'Dell & Harris 2010, arXiv:1008.1002, table 2). Measured dust there runs from normal (W3 A) to 5-10 times lower opacity (Orion, Salgado+2016, arXiv:1607.07811), so no single lower value is justified.
-- Distance: map mips, then between 6 and 3 pixels of radius a Gaussian of the same light times the field's structure. The same clumping law (field^0.4) serves regions, far regions, the young layer and the diffuse layer.
+- Distance: map mips, then between 6 and 3 pixels of radius a Gaussian of the same light times the field's structure. The same clumping law (field^0.4) serves regions, far regions, the young layer and the diffuse layer. Its mean is 1 at any share of the field that is drawn: where the field fades or is left out, the layers glow at their mean (before, up to 1/.55 = 1.8 times too bright there, and brighter again by density^0.4 inside gathered clouds on the finest steps).
 
 ## 5. One ionised gas: light counted once
 
