@@ -15,6 +15,8 @@ const VT_GLOW_O3: u32 = 0xFFFFFFFBu;
 const VT_GLOW_BALMER: u32 = 0xFFFFFFFAu;
 // Map reads a side may take; the last ones stretch to the end of the side.
 const RM_KNOTS: u32 = 24u;
+// More places a long step may spend on finding where it crosses the front.
+const RM_CLOSE: u32 = 4u;
 // Within this share of the radius from the front the map is read smoothly and with its fine wrinkles.
 const RM_NEAR: f32 = 0.03;
 // Low ions ([O II], [N II], [O I], [S II]) over the H II regions' own: about 2.5 of H-alpha behind a cooling shock [A].
@@ -109,15 +111,24 @@ fn rm_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, t: f32, sigma: f32, val:
   (*hits).glows += 1u;
 }
 
+struct RmSum { sum: vec2f, mean: vec2f, sq: vec2f }
+// Adds the piece of ray between two knots; at is measured from the start of the side.
+fn rm_piece(o: ptr<function, RmSum>, A: RmKnot, B: RmKnot, len: f32, at: f32, px: f32) {
+  let w = sqrt(RM_PIXEL * px * px + 0.5 * (A.wide + B.wide));
+  // Light per direction, spread over the layer: a shell gives all of it however it is folded.
+  let e = len / (A.r * B.r) * 0.5;
+  let v = e * vec2f(rm_layer(A.f + A.lag, B.f + B.lag, w) * (A.ha + B.ha), rm_layer(A.f, B.f, w) * (A.o3 + B.o3));
+  (*o).sum += v;
+  (*o).mean += v * at;
+  (*o).sq += v * at * at;
+}
 // One side of a shell between ray parameters ta and tb.
 fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc: vec3f, dl: vec3f, scale: f32, per: f32, ta: f32, tb: f32, show: f32) {
   if (tb <= ta) { return; }
   let light = vt_tables[row + 2u];
   var t = ta;
   var A = rm_knot(row, oc + t * dl, (ray.fp0 + ray.fp_rate * max(t, 0.0)) * per);
-  var sum = vec2f(0.0);
-  var mean = vec2f(0.0);
-  var sq = vec2f(0.0);
+  var o = RmSum(vec2f(0.0), vec2f(0.0), vec2f(0.0));
   for (var k = 1u; k < RM_KNOTS && t < tb; k++) {
     let px = (ray.fp0 + ray.fp_rate * max(t, 0.0)) * per;
     let d = sqrt(RM_PIXEL * px * px + A.wide);
@@ -126,20 +137,24 @@ fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc
     h = max(h, (tb - t) / f32(RM_KNOTS - k));
     let u = min(tb, t + h);
     let B = rm_knot(row, oc + u * dl, px);
-    let w = sqrt(RM_PIXEL * px * px + 0.5 * (A.wide + B.wide));
-    // Light per direction, spread over the layer: a shell gives all of it however it is folded.
-    let e = (u - t) * scale / (A.r * B.r) * 0.5;
-    let v = e * vec2f(rm_layer(A.f + A.lag, B.f + B.lag, w) * (A.ha + B.ha), rm_layer(A.f, B.f, w) * (A.o3 + B.o3));
-    let m = 0.5 * (t + u);
-    sum += v;
-    mean += v * (m - ta);
-    sq += v * (m - ta) * (m - ta);
+    // A long step through the front (few places on a deep side): close in on where it crosses before adding its light.
+    var P = A;
+    var Q = B;
+    var tp = t;
+    var tq = u;
+    for (var i = 0u; i < RM_CLOSE && P.f * Q.f < 0.0 && (tq - tp) * scale > 3.0 * max(px, d); i++) {
+      let m = mix(tp, tq, clamp(P.f / (P.f - Q.f), 0.08, 0.92));
+      let C = rm_knot(row, oc + m * dl, px);
+      if (C.f * P.f > 0.0) { rm_piece(&o, P, C, (m - tp) * scale, 0.5 * (tp + m) - ta, px); P = C; tp = m; }
+      else { rm_piece(&o, C, Q, (tq - m) * scale, 0.5 * (m + tq) - ta, px); Q = C; tq = m; }
+    }
+    rm_piece(&o, P, Q, (tq - tp) * scale, 0.5 * (tp + tq) - ta, px);
     t = u;
     A = B;
   }
-  let val = sum * light.xy * (show * 0.079577472 * per * per);
-  let c = mean / max(sum, vec2f(1e-30));
-  let sd = sqrt(max(sq / max(sum, vec2f(1e-30)) - c * c, vec2f(0.0)));
+  let val = o.sum * light.xy * (show * 0.079577472 * per * per);
+  let c = o.mean / max(o.sum, vec2f(1e-30));
+  let sd = sqrt(max(o.sq / max(o.sum, vec2f(1e-30)) - c * c, vec2f(0.0)));
   rm_glow(hits, s, ta + c.x, sd.x, val.x, select(VT_GLOW_BALMER, VT_GLOW_SHOCK, light.w > 0.0));
   rm_glow(hits, s, ta + c.y, sd.y, val.y, VT_GLOW_O3);
 }

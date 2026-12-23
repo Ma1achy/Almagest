@@ -6,7 +6,7 @@ type V3 = readonly [number, number, number];
 export interface ShellMap { levels: { n: number; data: Float64Array }[]; min: number; max: number }
 /** Within this share of the radius from the front the map is read smoothly. */
 export const SHELL_NEAR = 0.03;
-export const SHELL_KNOTS = 24;
+export const SHELL_KNOTS = 24, SHELL_CLOSE = 4;
 /** knots: places looked at; fetches: map reads (one far from the front, five near it, one or two at coarser levels). */
 export interface ShellSide { ha: number; o3: number; t: number; sd: number; knots: number; fetches: number }
 
@@ -117,10 +117,19 @@ export function walkShell(m: ShellMap, R: number, o: V3, v: V3, px: number, t0 =
     for (let k = 1; k < knots && t < tb; k++, n++) {
       const d = Math.sqrt(0.16 * px * px + A.wide), gap = Math.min(Math.abs(A.f), Math.abs(A.f + A.lag));
       const h = Math.max(stride * gap, Math.min(near * Math.max(px, d), 0.08 * A.r), (tb - t) / (knots - k)), u = Math.min(tb, t + h), B = at(u);
-      const w = Math.sqrt(0.16 * px * px + 0.5 * (A.wide + B.wide)), e = (u - t) / (A.r * B.r) * 0.5 / (4 * Math.PI);
-      const ha = e * layerMean(A.f + A.lag, B.f + B.lag, w) * (A.ha + B.ha), c = 0.5 * (t + u) - ta;
-      out.ha += ha; out.o3 += e * layerMean(A.f, B.f, w) * (A.o3 + B.o3);
-      mean += ha * c; sq += ha * c * c;
+      const piece = (P: typeof A, Q: typeof A, p: number, q: number) => {
+        const w = Math.sqrt(0.16 * px * px + 0.5 * (P.wide + Q.wide)), e = (q - p) / (P.r * Q.r) * 0.5 / (4 * Math.PI);
+        const ha = e * layerMean(P.f + P.lag, Q.f + Q.lag, w) * (P.ha + Q.ha), c = 0.5 * (p + q) - ta;
+        out.ha += ha; out.o3 += e * layerMean(P.f, Q.f, w) * (P.o3 + Q.o3);
+        mean += ha * c; sq += ha * c * c;
+      };
+      // A long step through the front: close in on where it crosses before adding its light.
+      let P = A, Q = B, p = t, q = u;
+      for (let i = 0; i < SHELL_CLOSE && P.f * Q.f < 0 && q - p > 3 * Math.max(px, d); i++, n++) {
+        const m = p + (q - p) * Math.min(0.92, Math.max(0.08, P.f / (P.f - Q.f))), C = at(m);
+        if (C.f * P.f > 0) { piece(P, C, p, m); P = C; p = m; } else { piece(C, Q, m, q); Q = C; q = m; }
+      }
+      piece(P, Q, p, q);
       t = u; A = B;
     }
     const c = mean / Math.max(out.ha, 1e-30);

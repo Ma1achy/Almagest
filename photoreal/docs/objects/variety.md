@@ -8,7 +8,7 @@ arXiv and most journal hosts are closed to this machine, so every new source bel
 
 Drawn from the two parent branches, seeds in order, none picked (`before-*.png`).
 
-- **Remnants.** Nearly all are one round shell with threads, seen at one size in one light. Broad green or red smears where the shell faces us. Six in ten could be swapped without anyone noticing.
+- **Remnants.** Patches on one round shell. About half show the same circle, whole or in pieces. The pieces differ, but only by chance: a random share of the sphere was told to shine. Broad green or red smears where the shell faces us; two smooth pink balls (12, 80).
 - **Wind bubbles.** The strongest house style: a blotchy oval with the same strand pattern, brighter at both ends of its axis every time.
 - **Planetary nebulae.** Bipolar and multipolar ones are varied. The round and elliptical half is one coin: a filled disc, one rim, a scalloped red edge.
 - **Three real errors** found while measuring:
@@ -20,7 +20,7 @@ Drawn from the two parent branches, seeds in order, none picked (`before-*.png`)
 
 Every cause is physical and drawn from the object's own seed. No knob sets a shape. Code: `physics/nebular/surroundings.ts`, its twin in `remnant-build.wgsl` (a unit test runs the shader's own functions against it), and the draws in `volume/remnants.ts`.
 
-**One change does most of the work:** each direction now has its own speed, density and swept column. Whether it shines, and in which line, follows from the cooling law. Before, a random share of the shell was told to shine.
+**One change does most of the work:** each direction now has its own speed, density and swept column. Whether it shines, and in which line, follows from the cooling law. Before, each object drew a random share of its shell to shine.
 
 | Cause | How it acts | How often | Basis |
 |---|---|---|---|
@@ -41,7 +41,35 @@ Planetary nebulae gained: a one-sided wind; a ring thrown off by a partner; ram 
 
 ## 3. Ours against the published numbers
 
-@@TABLE@@
+Ours: the whole Milky Way scene (1212 remnants, 318 bubbles) or the hundred drawn. "Bright" means log L(H-alpha) above 34.8, the M31 survey's faintest.
+
+| Quantity | Published | Ours before | Ours now | Verdict |
+|---|---|---|---|---|
+| **Remnants:** peak of the sizes, bright | 48 pc M31, 45 M33 R; LMC mean 39 ABS; SMC mean 42.6, scatter 15.8 ABS | 52 pc | 44 pc | matched |
+| Median size, bright | near the peak | 67 pc | 64 pc | too wide: too many large thin ones |
+| Slope of N(<D), 17-50 pc | 2.53 M31, 2.38 M33 R | 3.3 | 3.2 | too steep |
+| log L(H-alpha), 5-95 % | 34.8-37.2 M31 R | 34.3-36.0 | 33.6-36.1 | too narrow at the bright end |
+| Type Ia share | 23 % M31, 15 % M33 R | 0.1 % | 14 % | matched |
+| Touching a dense cloud | 10-15 % with masers ABS | none | 15 % | matched; masers miss some |
+| [O III]/H-beta, whole objects | 0.15-40 from place to place in the Cygnus Loop ABS | 0-5, half at 5.0 exactly | 0.1-5, median 2.1 | too narrow: no unfinished shocks above 10 |
+| Ovality under 5 % | 27 % of 59 in the LMC ABS | 16 % | 6 % | too few round ones. Theirs are radio and X-ray outlines, ours is H-alpha light |
+| Axis ratio, 5/50/95 % | - | 0.43 / 0.81 / 0.97 | 0.54 / 0.80 / 0.95 | no data |
+| Light's centre off the outline's centre, over R | - | 0.22 | 0.16 | no data |
+| P2/P0, P3/P0 (x 1e-7), median | tables closed; larger remnants longer and more lopsided ABS (96 in radio) | 241, 24 | 466, 36 | no data |
+| Ia rounder than core collapse | yes in X-rays, no difference in radio ABS | - | built in (0.18 against 0.55) | no data for optical light |
+| Filling, light in the outer quarter | - | 0.31, 0.48 | 0.39, 0.48 | no data |
+| Thread width over R | Cygnus Loop strands 0.004-0.007 pc in 18 pc: 0.0003 R | 0.035 | 0.037 | too wide: two pixels at this picture size |
+| Shell, composite, filled | 79-80, 12, 3 % R | - | - | no data: a radio scheme |
+| **Wind bubbles:** mean size | 12 pc Milky Way, 19 M33 R | 11.8 pc | 11.2 pc | matched |
+| Clean, broken, mixed | 29, 39, 32 % R | the same | the same | matched by input |
+| Bows | 5-24 % of runaways ABS | none | 11 % of bubbles | plausible, not the same base |
+| **Planetary nebulae:** round, elliptical, bipolar | 17, 37, 24 % R (2 kpc); 26, 61, 13 % ABS (255 northern) | 19, 41, 26 % (14 multipolar) | the same | matched |
+| Radii | even to 0.9 pc for a complete sample R | even | even | matched |
+| Shaped by the gas they move through | about 20 % ABS | under 5 % by eye | about 10 % by eye | too few |
+| Haloes | 60 % of well-imaged ones, 1/1000 as bright ABS | all, 0.035 of the density | the same | matched in brightness, too many |
+| Axis ratio, 5/50/95 % | - | 0.42 / 0.81 / 0.97 | 0.43 / 0.80 / 0.96 | no data |
+| Light's centre off the outline's centre, over R | - | 0.045 | 0.086 | no data |
+| [O III]/H-alpha median | - | 1.6 | 1.5 | no data |
 
 "Alike" is my own measure: the mean best match of every pair, over turns and mirrors, 1 being identical (`tools/variety/measure.py`).
 
@@ -51,8 +79,8 @@ Planetary nebulae gained: a one-sided wind; a ring thrown off by a partner; ram 
 
 | Fault | State |
 |---|---|
-| Remnants are round shells with threads | fixed in most; see the worst twelve |
-| Straight cut edges, stair-steps | fixed: the front runs on its own 128 x 128 grid with an 11 x 11 search that holds the fastest wavelet, and is read with a cubic spline |
+| Remnants are round shells with threads | mostly fixed: outlines now follow clouds, holes, slopes and neighbours; a fifth are still near-round balls of threads |
+| Straight cut edges, stair-steps | cut edges fixed, faint ribs left on the steepest walls: the front runs on its own 128 x 128 grid with an 11 x 11 search that holds the fastest wavelet, and is read with a cubic spline |
 | Type Ia facing us is a smooth red ball | fixed: a camera's exposure no longer lifts the face to the rim's level; the face has creases; young shells are patchy where the gas ahead is neutral |
 | [O III] neon green | fixed for the colour-camera preset: its blue layer now reaches past 500 nm. Survey presets keep their measured filters, so [O III] stays green there, as it does in the real data |
 | Nothing glows | pictures use true linear light, wide glare and a film curve (`tools/variety/develop.py`). `cloud/glow` had not been pushed |
@@ -87,7 +115,15 @@ The extra reads pay for the steeper fronts (steps of 0.45 of the gap instead of 
 
 Build order: superbubble walls, the second sheet, then the bands.
 
-@@WEAK@@
+## 7. Weakest points
+
+- **Measured variety barely moved for remnants.** The new hundred is not less alike by the number; what changed is why they differ. Bubbles and nebulae changed as the table above shows.
+- **New house styles.** Bows are all one bow (Wilkin's surface has one shape). About one remnant in ten shows radial feathers where a front runs into thin gas. Round and elliptical nebulae: a third are still one bright coin.
+- Bubbles keep one fine texture over the whole face.
+- Most shares marked A are guesses, and the published tables that could test shapes were closed.
+- The nets inside pulsar nebulae are still one pattern at different sizes.
+- Pictures show no dust in front except an average reddening.
+- The whole renderer was not run with the new maps on a graphics card.
 
 ## 8. Sources new to this note
 
