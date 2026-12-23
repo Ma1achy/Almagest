@@ -6,7 +6,7 @@
  * version (stellar-source.wgsl). One march integrates both and records
  * transmittance for point stars.
  */
-import { cameraEye, type CameraState } from '../rosse-core/camera';
+import { cameraEye, cameraRotationMatrix, type CameraState } from '../rosse-core/camera';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
@@ -303,6 +303,9 @@ export class DustVolume {
   /** A per-filter (uncached) march ran since the last cached one. */
   private filtered = false;
   private halfW = 0;
+  private ahead: [number, number, number] = [0, 0, -1];
+  /** Angle from the middle of the frame to its corners, for `pix` between two march pixels. */
+  private corner(pix: number) { return Math.atan(0.5 * pix * Math.hypot(this.halfW, this.halfH)); }
   private halfH = 0;
   dustEmit: GPUBuffer | null = null;
   private emitCap = 0;
@@ -528,7 +531,8 @@ export class DustVolume {
   /** Resolves once the tree's current scene is built (its gas maps, and the maps of the nebulae in view), so the next frame marches it. */
   async whenBuilt(): Promise<void> {
     await this.vt?.whenBuilt();
-    await this.vt?.whenMapped(this.eye, 2 / Math.max(this.obsNow?.[49] ?? 1000, 1e-6));
+    const pix = 2 / Math.max(this.obsNow?.[49] ?? 1000, 1e-6);
+    await this.vt?.whenMapped(this.eye, this.ahead, this.corner(pix), pix);
   }
 
   /** The scene the tree is built for (asynchronous; the march reads the previous one until it is ready). */
@@ -862,6 +866,8 @@ export class DustVolume {
       this.velocity = [0, 1, 2].map(k => (eye[k]! - this.eye[k]!) / dt) as [number, number, number];
     }
     this.eye = [eye[0], eye[1], eye[2]];
+    const r = cameraRotationMatrix(camera);
+    this.ahead = [-r[6]!, -r[7]!, -r[8]!];
     this.eyeAt = now;
     const u = this.clipF32;
     const galE = 1 / Math.max(vol[15] ?? 0.2, 1e-6);
@@ -957,7 +963,7 @@ export class DustVolume {
       }
       const focal = obs?.[49] ?? 1000;
       if (deposited) this.radiationValid = true;
-      this.vt.encode(enc, this.eye, this.velocity, 2 / Math.max(focal, 1e-6), this.radiation, deposited, this.radiationValid, this.vtCount);
+      this.vt.encode(enc, this.eye, this.ahead, this.corner(2 / Math.max(focal, 1e-6)), this.velocity, 2 / Math.max(focal, 1e-6), this.radiation, deposited, this.radiationValid, this.vtCount);
       this.vt.selectIr(enc, layer < 0 ? 0 : layer + 1);
     }
     return deposited;

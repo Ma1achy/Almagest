@@ -4,7 +4,7 @@ import { findScenario } from '../../src/photometric/presets';
 import { balmerHalpha, blastRadius, blastSpeed, HA_PER_HB, opticalUntil, OPTICAL_KMS, shellLight, shellRadius, shellTime, shockHbeta } from '../../src/photometric/physics/nebular/remnant';
 import { haPerMillionLsunR, nebulaGroupRatio, NEBULA_LOG_AGE } from '../../src/photometric/spectra';
 import { VT_SHELL_ROWS, VtPrimKind } from '../../src/photometric/volume/layout';
-import { lightBox, LIGHT_ATLAS, shapeBox, SHAPE_ATLAS, shellJob, shellPasses, shellScene, SHELL_SIZES, O3_DOUBLET } from '../../src/photometric/volume/remnant-gpu';
+import { lightBox, LIGHT_ATLAS, shapeBox, SHAPE_ATLAS, shellJob, shellMaps, shellPasses, shellPx, shellScene, SHELL_SIZES, O3_DOUBLET } from '../../src/photometric/volume/remnant-gpu';
 import { ShellKind } from '../../src/photometric/volume/remnants';
 
 const median = (x: number[]) => [...x].sort((a, b) => a - b)[Math.floor(x.length / 2)]!;
@@ -78,4 +78,18 @@ it('fits its maps into their atlases without overlap, and its passes into their 
     });
   }
   for (const { n } of SHELL_SIZES) for (const k of Object.values(ShellKind)) { const p = shellPasses(k, n); expect(Math.max(...[...p.shape, ...p.light].map(q => q.block))).toBeLessThan(88); }
+});
+
+it('gives maps to the shells of the frame, and lets them in without a jump when there are too many', () => {
+  const look = { eye: [0, 0, 0] as [number, number, number], ahead: [0, 0, 1] as [number, number, number], half: 0.4 };
+  expect(shellPx(0.1, [0, 0, 5], look, 0.001)).toBeCloseTo(20, 6);
+  expect(shellPx(0.1, [0, 0, -5], look, 0.001)).toBe(0);
+  expect(shellPx(0.1, [0, 0, -0.05], look, 0.001)).toBeGreaterThan(100);
+  // Turning brings a shell in bit by bit.
+  let was = 20; for (let a = 0; a < 3; a += 0.01) { const p = shellPx(0.1, [5 * Math.sin(a), 0, 5 * Math.cos(a)], look, 0.001); expect(was - p).toBeLessThan(0.7); was = p; }
+  const all = SHELL_SIZES.reduce((s, x) => s + x.count, 0), few = shellMaps([100, 40, 20, 5, 1], () => 0);
+  expect([...few.want.values()]).toEqual([512, 256, 128, 64]); expect(few.least).toBe(3);
+  // Ever more of them: every one with a map is at least as large as the largest without.
+  const px = Array.from({ length: 2 * all }, (_, i) => 200 / (1 + 0.05 * i)), many = shellMaps(px, () => 0);
+  expect(many.want.size).toBe(all); expect(many.least).toBe(px[all]);
 });

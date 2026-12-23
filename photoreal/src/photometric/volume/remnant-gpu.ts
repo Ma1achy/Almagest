@@ -12,7 +12,7 @@ import { ShellKind, SHELLS_MAX, type Shell } from './remnants';
 
 type V3 = [number, number, number];
 /** Maps held at once: directions per edge of the light's map, how many, and the radius in march pixels that asks for one. */
-export const SHELL_SIZES = [{ n: 512, count: 2, px: 160 }, { n: 256, count: 8, px: 50 }, { n: 128, count: 26, px: 3 }] as const;
+export const SHELL_SIZES = [{ n: 512, count: 2, px: 80 }, { n: 256, count: 8, px: 36 }, { n: 128, count: 26, px: 14 }, { n: 64, count: 96, px: 3 }] as const;
 /** The shape at twice the detail, but for small shells: one plain read of it then does for four smooth ones. */
 export const shapeSize = (n: number) => n >= 256 ? 2 * n : n;
 /** Texels of one shell in each atlas: the levels of a map side by side, and for the light its strands beside them. */
@@ -37,7 +37,7 @@ export const shellCellBytes = (n: number) => Math.max(4 * shapeRow(n) * shapeBox
 export const shellSteps = (n: number) => n >= 256 ? 72 : 40;
 /** The front's own grid: coarser than the map, which adds the wrinkles. */
 export const shellFront = (n: number) => n >= 256 ? 128 : 64;
-/** Map texels built in one frame: one map of 512, four of 256 or sixteen of 128. */
+/** Map texels built in one frame: one map of 512, four of 256 or sixteen smaller ones. */
 const BUILD_TEXELS = 512 * 512;
 const JOB_BYTES = 256, JOB_USED = 256;
 
@@ -47,6 +47,28 @@ export interface ShellScene { shells: Placed[]; prims: VtPrimSource[]; rows: Flo
 
 /** [O III] 4959 comes with 5007 at 1/2.98; both, with everything else in the high-ion colour row, per H-alpha there. */
 export const O3_DOUBLET = 1 + 1 / 2.98;
+
+/** Where the eye of a system looks (unit), and the angle from there to the frame's corners. */
+export interface Look { eye: V3; ahead: V3; half: number }
+/** What a shell of `r` at `c` counts for: its radius in pixels where the frame shows it, less and less beyond, so that nothing jumps as it comes in. */
+export function shellPx(r: number, c: V3, { eye, ahead, half }: Look, pix: number) {
+  const d = c.map((x, i) => x - eye[i]!) as V3, l = Math.hypot(...d), px = r / Math.max(pix * l, 1e-12);
+  if (l <= r) return px;
+  const off = Math.acos(Math.max(-1, Math.min(1, (d[0] * ahead[0] + d[1] * ahead[1] + d[2] * ahead[2]) / l))) - Math.asin(r / l) - half;
+  const t = Math.max(0, Math.min(1, (off - 0.1) / 0.5));
+  return px * (1 - t * t * (3 - 2 * t));
+}
+/** Which size of map each shell gets, the biggest first; `held`: the size it has. `least`: pixels of the largest one left without: shells fade into theirs from there on. */
+export function shellMaps(px: readonly number[], held: (i: number) => number) {
+  const small = SHELL_SIZES[SHELL_SIZES.length - 1]!.px, room = SHELL_SIZES.map(s => s.count as number), want = new Map<number, number>();
+  let least: number = small;
+  for (const i of px.map((_, i) => i).filter(i => px[i]! > small * 0.7).sort((a, b) => px[b]! - px[a]!)) {
+    // A held map stays until its shell is well below the size's threshold: no rebuilding back and forth.
+    const k = SHELL_SIZES.findIndex((s, k) => room[k]! > 0 && px[i]! >= s.px * (held(i) === s.n ? 0.7 : 1));
+    if (k >= 0) { room[k]!--; want.set(i, SHELL_SIZES[k]!.n); } else if (px[i]! > small) { least = px[i]!; break; }
+  }
+  return { want, least };
+}
 
 const phase = (key: number): V3 => [0.6180339, 0.7548777, 0.5698403].map(x => 97 * ((key * x) % 1)) as V3;
 
@@ -168,19 +190,12 @@ export class VtShells {
   }
 
   /** Give maps to the shells that need one from here and build the missing ones. Returns the maps built. */
-  encode(enc: GPUCommandEncoder, group: GPUBindGroup, tables: GPUBuffer, eyes: V3[], pix: number): number {
+  encode(enc: GPUCommandEncoder, group: GPUBindGroup, tables: GPUBuffer, looks: Look[], pix: number): { built: number; least: number } {
     const sc = this.scene;
-    if (!sc?.shells.length) return 0;
-    const seen = sc.shells.map((p, i) => {
-      const e = eyes[p.system]!, c = p.s.centre;
-      return { p, i, px: p.s.radiusPc / p.pc / Math.max(pix * Math.hypot(c[0] - e[0], c[1] - e[1], c[2] - e[2]), 1e-12) };
-    }).filter(s => s.px > SHELL_SIZES[2].px).sort((a, b) => b.px - a.px);
-    const room = new Map<number, number>(SHELL_SIZES.map(s => [s.n, s.count])), want = new Map<Placed, number>(), index = new Map<Placed, number>();
-    for (const { p, i, px } of seen) for (const s of SHELL_SIZES) {
-      // A held map stays until its shell is well below the size's threshold: no rebuilding back and forth.
-      if (px < s.px * (p.slot?.n === s.n ? 0.7 : 1) || !room.get(s.n)) continue;
-      room.set(s.n, room.get(s.n)! - 1); want.set(p, s.n); index.set(p, i); break;
-    }
+    if (!sc?.shells.length) return { built: 0, least: 1 };
+    const chosen = shellMaps(sc.shells.map(p => shellPx(p.s.radiusPc / p.pc, p.s.centre, looks[p.system]!, pix)), i => sc.shells[i]!.slot?.n ?? 0), least = chosen.least;
+    const want = new Map<Placed, number>(), index = new Map<Placed, number>();
+    for (const [i, n] of chosen.want) { want.set(sc.shells[i]!, n); index.set(sc.shells[i]!, i); }
     const Q = this.device.queue, rowAt = (i: number) => 16 * (sc.firstRow + VT_SHELL_ROWS * i), lost: Placed[] = [], jobs: Placed[] = [];
     for (const s of this.slots) if (s.shell && want.get(s.shell) !== s.n) { lost.push(s.shell); s.shell.slot = null; s.shell = null; }
     let texels = 0;
@@ -188,16 +203,16 @@ export class VtShells {
     for (const [p, n] of want) if (!p.slot) {
       // The biggest first; what does not fit in this frame stays a Gaussian of the same light until the next.
       if (texels >= BUILD_TEXELS) { this.waiting++; continue; }
-      texels += n * n;
+      texels += Math.max(n, 128) ** 2;
       const s = this.slots.find(x => x.n === n && !x.shell)!;
       s.shell = p; p.slot = s; jobs.push(p);
     }
     for (const p of lost) if (!p.slot) Q.writeBuffer(tables, rowAt(sc.shells.indexOf(p)) + 32, Float32Array.from(sizeRow(p.s, 0)));
-    if (!jobs.length) return 0;
+    if (!jobs.length) return { built: 0, least };
     this.allocate();
     jobs.forEach((p, i) => this.build(enc, group, tables, p, i, rowAt(index.get(p)!)));
     this.built += jobs.length;
-    return jobs.length;
+    return { built: jobs.length, least };
   }
 
   private build(enc: GPUCommandEncoder, group: GPUBindGroup, tables: GPUBuffer, p: Placed, job: number, row: number) {

@@ -180,13 +180,15 @@ fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc
   vt_neb_put(hits, s, tc, 1.0 / sig, (o.sum * vt_tables[row + 3u]).yxzw * (show * 0.079577472 * per * per), 0.0);
 }
 
+// Radius in pixels from which shells begin to show their maps: that of the largest one there was no room for (host.ts).
+fn rm_least() -> f32 { return max(RM_MIN_PX, vt_tables[VT_EYE_ROW].w); }
 // Squared distance (local units) from a shell's centre beyond which a pixel of width fp gets none of its light.
 fn rm_reach2(q: VtPrim, fp: f32) -> f32 {
   let row = u32(q.params.x);
   let g = vt_tables[row];
   let r = g.x / q.params.y;
   var far = 1.1 * g.z / q.params.y + 3.0 * fp;
-  if (r <= 2.0 * RM_MIN_PX * fp || vt_tables[row + 2u].x == 0.0) { far = 5.5 * sqrt(r * r / 3.0 + 0.25 * fp * fp); }
+  if (r <= 2.0 * rm_least() * fp || vt_tables[row + 2u].x == 0.0) { far = 5.5 * sqrt(r * r / 3.0 + 0.25 * fp * fp); }
   if (vt_tables[row + 5u].w > 0.0) { far = max(far, 5.5 * sqrt(0.13 * r * r + 0.25 * fp * fp)); }
   let lim = min(far, q.params.z);
   return lim * lim;
@@ -210,7 +212,7 @@ fn rm_shell(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc0: vec3f, 
   let per = lw * pc;
   let px = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * per;
   let c = vt_tables[row + 2u];
-  let show = select(0.0, 1.0, c.x > 0.0) * smoothstep(RM_MIN_PX, 2.0 * RM_MIN_PX, g.x / max(px, 1e-9));
+  let show = select(0.0, 1.0, c.x > 0.0) * smoothstep(rm_least(), 2.0 * rm_least(), g.x / max(px, 1e-9));
   let dd = nn / (pc * pc);
   let speed = length(dl0);
   // From afar, a Gaussian with the light and the size of the shell.
