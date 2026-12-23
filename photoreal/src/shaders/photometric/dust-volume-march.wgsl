@@ -55,6 +55,7 @@ struct DvAcc {
   jit: vec4<f32>,
   cfg: vec4<f32>,
   walk: vec4<f32>,
+  walk2: vec4<f32>, // x = noise knots a period (vt_octave_at); y, z: ks_walk_n
 }
 @group(0) @binding(26) var<uniform> u_acc: DvAcc;
 @group(0) @binding(27) var prev_a: texture_2d<f32>;
@@ -1824,18 +1825,37 @@ struct KsLight {
   star: Light, // starlight a unit volume
   fr: Light,   // scattered light and dust glow a unit of dust
   slow: VtSlow,
+  dust: f32,   // dust a unit length before the noise, for the sample count
 }
 fn ks_knot(sys: u32, node: u32, g: KsGeom, t: f32, fp: f32) -> KsLight {
   let p = g.eye + g.dir * t;
   var e = l_zero();
   if (g.stars_on) { e = star_emis(p, fp); }
-  return KsLight(e, dv_froxel(t), vt_slow(sys, node, vt_to_local(sys, p), max(fp, vt_frame.pix.y) * vt_local_per_world(sys)));
+  let pl = vt_to_local(sys, p);
+  let fpl = max(fp, vt_frame.pix.y) * vt_local_per_world(sys);
+  let slow = vt_slow(sys, node, pl, fpl);
+  var dust = 0.0;
+  if (u_acc.walk2.y > 0.0) {
+    let k = vt_gas_at(sys, node, pl, fpl, slow).k;
+    dust = (k.x + k.y) * obs.flux_cfg.w * g.d_len;
+  }
+  return KsLight(e, dv_froxel(t), slow, dust);
 }
-// Dust samples in a step whose light is dimmed to `trans` in the clearest band.
-fn ks_walk_n(trans: f32) -> u32 {
+// Dust samples in a step of smooth optical depth dtau. The noise's error in the
+// picture is about k dtau e^(-k tau) in a band of opacity k, whichever shown band
+// has most, so samples go in proportion: walk2.y of it each. Samples closer than
+// two filter widths of the pixel (span: the step in pixel footprints) add nothing.
+fn ks_walk_n(dtau: f32, span: f32) -> u32 {
   let w = u_acc.walk;
-  if (w.z <= 0.0) { return u32(w.x); }
-  return u32(clamp(ceil(w.x * min(trans / w.z, 1.0)), max(w.y, 1.0), w.x));
+  var n = w.x;
+  if (u_acc.walk2.y > 0.0) {
+    let k = l_ext();
+    n = l_hi(l_mul(k, l_attn(k, m_tau, 60.0))) * dtau / u_acc.walk2.y;
+  } else if (w.z > 0.0) {
+    n = w.x * min(exp(-occ_k * m_tau) / w.z, 1.0);
+  }
+  if (u_acc.walk2.z > 0.0) { n = min(n, u_acc.walk2.z * span); }
+  return u32(clamp(ceil(n), max(w.y, 1.0), w.x));
 }
 // One step [t, t + dt] between light a and b. False: the ray is dark.
 fn ks_walk(tile_wg: u32, li: u32, sys: u32, node: u32, g: KsGeom, a: KsLight, b: KsLight, t: f32, dt: f32, fp: f32, fade: vec2f) -> bool {
@@ -1844,7 +1864,7 @@ fn ks_walk(tile_wg: u32, li: u32, sys: u32, node: u32, g: KsGeom, a: KsLight, b:
   let d = vt_dir_to_local(sys, g.dir);
   let dust = obs.flux_cfg.w;
   let k_ext = l_ext();
-  let n = ks_walk_n(exp(-occ_k * m_tau));
+  let n = ks_walk_n(max(a.dust, b.dust) * dt, dt * g.d_len / max(fp, 1e-30));
   let h = dt / f32(n);
   let hw = h * g.d_len;
   let fpl = max(max(fp, u_acc.cfg.x * hw), vt_frame.pix.y) * lw;
@@ -1855,7 +1875,7 @@ fn ks_walk(tile_wg: u32, li: u32, sys: u32, node: u32, g: KsGeom, a: KsLight, b:
     let pl = o + d * tm;
     let gas = vt_gas_at(sys, node, pl, fpl, VtSlow(mix(a.slow.row, b.slow.row, u), mix(a.slow.halo, b.slow.halo, u)));
     vt_noise = ks_noise(fade, tm);
-    let phi = vt_noise_at(sys, pl, fpl, gas.k);
+    let phi = vt_noise_at(sys, VtNoiseRay(o, d, length(d), u_acc.walk2.x), tm, h, pl, fpl, gas.k);
     let clumped = gas.k.x * phi.x + gas.k.y * phi.y;
     let kd = clumped + gas.k.z;
     var add = l_mix(a.star, b.star, u) + l_mix(a.fr, b.fr, u) * kd;

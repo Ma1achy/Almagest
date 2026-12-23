@@ -4,10 +4,10 @@ import sys,os,subprocess,hashlib
 from score import *
 D,O,V,F,B=sys.argv[1:6]; S=sys.argv[6:]; T=os.environ.get('TAG',f'{V}-{F}'); REF=os.environ.get('REF','ref,y=.0625,ph=4,j=20'); os.makedirs(O+'/ref',exist_ok=True); bl=snap(B)
 def run(out,s): subprocess.run([os.path.join(H,'build/march'),D,V,F,B,out,*s],check=True)
-rf=f"{O}/ref/{V}-{F}-{hashlib.sha1((B+REF).encode()).hexdigest()[:8]}.f32"
+rf=f"{O}/ref/{V}-{F}-{hashlib.sha1((B+REF+''.join(os.environ.get(e,'') for e in ('KEXT','DUST','MOVE'))).encode()).hexdigest()[:8]}.f32"
 if not os.path.exists(rf): run(rf+'.part',[REF]); os.rename(rf+'.part',rf)
 raw=f'{O}/{T}.f32'; run(raw,S); a=[np.concatenate([r,x],2) for r,x in zip(load(rf,1,bl),load(raw,len(S),bl))]; S=[REF,*S]
-k=json.load(open(os.path.join(H,'tone.json')))[V]; N=[s.split(',')[0] for s in S]; R={}
+k=json.load(open(os.path.join(H,'tone.json')))[V.rstrip('0123456789')]; N=[s.split(',')[0] for s in S]; R={}
 for i,n in enumerate(N): R[n]=dict(score(a,i,0,k),setting=S[i]); print(row(n,R[n]),flush=True)
 json.dump(dict(view=V,frame=int(F),blocks=bl,rows=R),open(f'{O}/{T}.json','w'),indent=0)
 P=[]; up=lambda x:np.concatenate([np.repeat(np.repeat(x,2,0),2,1),np.zeros((2*x.shape[0],8,3))],1)

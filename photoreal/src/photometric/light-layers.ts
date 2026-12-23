@@ -40,6 +40,7 @@ fn l_cluster(tag: u32) -> Light {
   return ${light(i => `cluster_sed[${i}u * stride + 2u * tag].xyz`)};
 }
 fn l_mul(a: Light, b: Light) -> Light { return ${light(i => `a[${i}] * b[${i}]`)}; }
+fn l_mix(a: Light, b: Light, u: f32) -> Light { return ${light(i => `mix(a[${i}], b[${i}], u)`)}; }
 fn l_any(a: Light) -> bool { return ${each(i => `any(a[${i}] != vec3f(0.0))`).join(' || ')}; }
 fn l_lo(a: Light) -> f32 { return ${fold('min', 'b_lo')}; }
 fn l_hi(a: Light) -> f32 { return ${fold('max', 'b_hi')}; }

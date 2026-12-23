@@ -17,6 +17,8 @@ template<class T>static void per(T*&dst,const std::string&p,const char*n){std::s
 static void loadFrame(int i){std::string p=TAG+"."+std::to_string(i)+".";auto c=[&](void*d,size_t n,const char*nm){auto b=rd(p+nm);memcpy(d,b.data(),std::min(n,b.size()));};
  c(&obs,sizeof obs,"obs");c(&vt_frame,sizeof vt_frame,"frame");c(&u_acc,sizeof u_acc,"acc");clips=keep<DustClip>(p+"clips");vt_systems=keep<VtSystem>(p+"systems");
  per(vt_nodes,p,"nodes");per(vt_prims_buf,p,"prims");per(vt_tables,p,"tables");ldtex(t_froxel,p+"froxel",TMS["froxel"]);vt_frame.epoch.w&=0x7fffffff;
+ // Stress cases: KEXT scales every band's opacity (0.15: near-infrared), DUST the dust, MOVE x,y,z the camera.
+ if(char*e=getenv("KEXT")){float k=atof(e);obs.k_ext_flags.x*=k;obs.k_ext_flags.y*=k;obs.k_ext_flags.z*=k;}if(char*e=getenv("DUST"))obs.flux_cfg.w*=atof(e);if(char*e=getenv("MOVE")){float x,y,z;sscanf(e,"%f,%f,%f",&x,&y,&z);obs.inv_cam_r0.w+=x;obs.inv_cam_r1.w+=y;obs.inv_cam_r2.w+=z;}
  W2=(int)obs.screen_cfg.x/2;H2=(int)obs.screen_cfg.y/2;}
 static void loadScene(const std::string&dir,const std::string&tag){DIR=dir+"/";TAG=tag;std::ifstream f(DIR+tag+".txt");if(!f){fprintf(stderr,"no %s.txt\n",tag.c_str());exit(1);}std::string l;while(std::getline(f,l)){std::istringstream s(l);std::string n,fm;int k;s>>n>>fm>>k;TM m{fm,{}};for(int i=0;i<k;i++){int a,b,c;s>>a>>b>>c;m.d.push_back({a,b,c,nullptr});}TMS[n]=m;}
  cluster_sed=keep<float4>(tag+".sed");peak=keep<uint>(tag+".peak");u_blue=keep<uint4>(tag+".blue");
