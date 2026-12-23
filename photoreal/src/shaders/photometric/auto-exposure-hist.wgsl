@@ -83,6 +83,36 @@ fn display_levels() {
   let b = log2(max(black,exp2(AUTO_EXPOSURE_MIN_LOG2)));
   auto_exp_state[5] = select(exp2(b),0.,b<=AUTO_EXPOSURE_MIN_LOG2+.01);
   auto_exp_state[6] = white;
+  if (u_ae.look.y <= 0.) { return; }
+  let floor_ = auto_exp_state[5]*u_ae.look.x;
+  auto_exp_state[5] = floor_;
+  auto_exp_state[7] = look_stretch((level_log_mean(total)-floor_)/(white-floor_));
+}
+
+// Log mean of the frame between its 2 % and 98 % levels.
+fn level_log_mean(total: f32) -> f32 {
+  var cum = 0.;
+  var logs = 0.;
+  for (var i=0u; i<64u; i++) {
+    let c = f32(sh_counts[64u+i]);
+    let overlap = max(0.,min(cum+c,.98*total)-max(cum,.02*total));
+    logs += overlap*(AUTO_EXPOSURE_MIN_LOG2+max(f32(i)-.5,0.)*LEVEL_BIN_WIDTH);
+    cum += c;
+  }
+  return exp2(logs/(.96*total));
+}
+
+// The asinh stretch that puts that mean at the look's key, by bisection
+// in log k. It varies smoothly with the frame, so nothing jumps.
+fn look_stretch(mean: f32) -> f32 {
+  let x = max(mean,1e-5);
+  var lo = log(u_ae.look.z);
+  var hi = log(u_ae.look.w);
+  for (var i=0; i<14; i++) {
+    let k = exp(.5*(lo+hi));
+    if (asinh(k*x)/asinh(k) < u_ae.look.y) { lo = .5*(lo+hi); } else { hi = .5*(lo+hi); }
+  }
+  return exp(.5*(lo+hi));
 }
 
 @compute @workgroup_size(64)

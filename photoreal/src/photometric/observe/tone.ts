@@ -1,3 +1,4 @@
+import {lookFor} from '../../graph/looks';
 import type {ObsState} from '../types';
 
 // Display levels are set the way the real images are made: black at the
@@ -29,8 +30,14 @@ export function toneFamily(obs: ObsState): ToneFamily {
 }
 
 export function displayLevels(obs: ObsState): [number, number, number, number] {
-  const l = DISPLAY_LEVELS[toneFamily(obs)];
-  return [l.black, l.white, l.margin, 0];
+  const l = DISPLAY_LEVELS[toneFamily(obs)], look = lookFor(obs);
+  return look ? [.02, .995, look.margin, 0] : [l.black, l.white, l.margin, 0];
+}
+
+/** The meter's look word: black share, stretched key (0 = no look) and stretch range. */
+export function lookLevel(obs: ObsState): [number, number, number, number] {
+  const look = lookFor(obs);
+  return look ? [look.black, Math.min(.6, look.key*(obs.displayGainMult ?? 1))**(1/look.contrast), ...look.stretch] : [0, 0, 0, 0];
 }
 
 // Release layers reach asinh(PRESS_STRETCH) at the white level. Fitted to

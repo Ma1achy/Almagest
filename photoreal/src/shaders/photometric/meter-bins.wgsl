@@ -25,6 +25,9 @@ struct AutoExposureUniform {
   // Display levels for every program: x = black quantile, y = white
   // quantile, z = white margin (white level / quantile level).
   tone: vec4f,
+  // A developed look: share of the black level kept, stretched level of
+  // the frame's log mean (zero = no look), and the stretch's range.
+  look: vec4f,
 }
 
 // Bins 0-63 hold the exposure metric, 64-127 the displayed surface
