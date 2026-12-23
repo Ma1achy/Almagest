@@ -323,6 +323,10 @@ const DV_CROSS: u32 = 24u;
 fn dv_cross_level(j: u32) -> f32 { return 0.002 * pow(1.5, f32(j)); }
 // Hang guard (counted: step-cap hits are telemetry, never a correctness device).
 const DV_MAX_STEPS: u32 = 1024u;
+// A walk ends even where a place on the ray is not a number, which is never past the end: after so many spans, and after so many
+// calls of vt_next that found none in 256 tries.
+const DV_MAX_SPANS: u32 = 4096u;
+const DV_MAX_IDLE: u32 = 16u;
 // A step cut short by a cell edge goes on in the next cell: 'left' is its
 // remaining length in ray t. Restarting there would put neighbouring rays on
 // one sampling pattern, which aliases against the tightly wound dust near the
@@ -634,11 +638,15 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
       gas_hii = l_peak(0u);
       gas_dig = l_peak(3u);
       var mhits: VtMarchHits;
+      var walked = 0u;
+      var idle = 0u;
       loop {
-        if (steps >= DV_MAX_STEPS || k_term * m_tau > term_tau) { break; }
+        if (steps >= DV_MAX_STEPS || walked >= DV_MAX_SPANS || k_term * m_tau > term_tau) { break; }
+        walked += 1u;
         let span = vt_next(&cur, false);
         if (span.n == 0u) {
-          if (span.t1 >= ray.t1) { break; }
+          idle += 1u;
+          if (span.t1 >= ray.t1 || idle >= DV_MAX_IDLE) { break; }
           continue;
         }
         let len = span.t1 - span.t0;
@@ -1871,11 +1879,15 @@ fn ks_light(
     let ray = VtRay(g.eye, g.near, g.dir, 1e20, g.fp0, g.fp_rate, g.jit_x, 0.0);
     var cur = vt_begin(ray);
     if (cur.n_inst == 0u && m_cursor >= m_far) { return; }
+    var walked = 0u;
+    var idle = 0u;
     loop {
-      if (steps >= DV_MAX_STEPS || g.k_term * m_tau > g.term_tau) { break; }
+      if (steps >= DV_MAX_STEPS || walked >= DV_MAX_SPANS || g.k_term * m_tau > g.term_tau) { break; }
+      walked += 1u;
       let span = vt_next(&cur, false);
       if (span.n == 0u) {
-        if (span.t1 >= ray.t1) { break; }
+        idle += 1u;
+        if (span.t1 >= ray.t1 || idle >= DV_MAX_IDLE) { break; }
         continue;
       }
       let page = vt_nodes[span.node[0]];
@@ -1964,7 +1976,7 @@ fn ks_walk_n(dtau: f32, span: f32) -> f32 {
   let w = u_acc.walk;
   let k = l_ext();
   let n = l_hi(l_mul(k, l_attn(k, m_tau, 60.0))) * dtau / w.y;
-  return exp2(round(log2(clamp(min(n, w.z * span), 1.0, w.x))));
+  return exp2(round(log2(clamp(min(n, w.z * span), 1.0, min(w.x, 64.0)))));
 }
 // Mean dust of a step inside a region (n reads of the pattern, the mean gas of its middle); sets hii_dust to the pattern's mean.
 fn ks_region_dust(sys: u32, node: u32, g: KsGeom, t: f32, dt: f32, fp: f32, n: f32) -> f32 {
@@ -2196,11 +2208,15 @@ fn ks_denseN(
   if (cur.n_inst == 0u && m_cursor >= m_far) { return; }
   var steps = 0u;
   var left = 0.0;
+  var walked = 0u;
+  var idle = 0u;
   loop {
-    if (steps >= DV_MAX_STEPS || g.k_term * m_tau > g.term_tau) { break; }
+    if (steps >= DV_MAX_STEPS || walked >= DV_MAX_SPANS || g.k_term * m_tau > g.term_tau) { break; }
+    walked += 1u;
     let span = vt_next(&cur, false);
     if (span.n == 0u) {
-      if (span.t1 >= ray.t1) { break; }
+      idle += 1u;
+      if (span.t1 >= ray.t1 || idle >= DV_MAX_IDLE) { break; }
       continue;
     }
     let page = vt_nodes[span.node[0]];
@@ -2315,11 +2331,15 @@ fn ks_prim(
   var steps = 0u;
   var left = 0.0;
   var mhits: VtMarchHits;
+  var walked = 0u;
+  var idle = 0u;
   loop {
-    if (steps >= DV_MAX_STEPS || g.k_term * m_tau > g.term_tau) { break; }
+    if (steps >= DV_MAX_STEPS || walked >= DV_MAX_SPANS || g.k_term * m_tau > g.term_tau) { break; }
+    walked += 1u;
     let span = vt_next(&cur, false);
     if (span.n == 0u) {
-      if (span.t1 >= ray.t1) { break; }
+      idle += 1u;
+      if (span.t1 >= ray.t1 || idle >= DV_MAX_IDLE) { break; }
       continue;
     }
     let len = span.t1 - span.t0;

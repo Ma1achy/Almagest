@@ -160,7 +160,7 @@ fn hb_past(q: ptr<function, HbRay>, g: f32, e0: f32, e1: f32, c: f32, mean_r: f3
   let had = (*q).push * (1.0 - flash);
   var push = sqrt(max(had * had + 2.0 * after * rs * rs * net * dr, 0.0));
   if (push > after) { push = max(after, min(had, push)); }
-  let slots = u32(job.past.w);
+  let slots = min(u32(job.past.w), 8u);
   while ((*q).blast < slots) {
     let pair = job.blast[(*q).blast / 2u];
     let b = select(pair.xy, pair.zw, ((*q).blast & 1u) == 1u);
@@ -252,7 +252,9 @@ fn hb_mean(@builtin(local_invocation_index) li: u32) {
 // Edges of the full map's steps: beyond the inner part each is as long as the patch it reads is wide (two texels), so
 // no clump falls between two steps or counts for more than its size.
 fn hb_patch(n: u32) -> f32 { return 2.0 * 3.5449077 / f32(n); }
-fn hb_steps(near: f32) -> u32 { return u32(ceil(log(job.r_max / near) / hb_patch(job.n))); }
+// Never more than HB_OUTER: a job whose numbers are broken must still end.
+const HB_OUTER: f32 = 512.0;
+fn hb_steps(near: f32) -> u32 { return u32(clamp(ceil(log(job.r_max / near) / hb_patch(job.n)), 1.0, HB_OUTER)); }
 fn hb_ring(s: u32, near: f32, outer: u32) -> f32 {
   if (s < HB_INNER) { return HB_RMIN * exp(f32(s) / f32(HB_INNER) * log(near / HB_RMIN)); }
   return near * exp(f32(s - HB_INNER) / f32(outer) * log(job.r_max / near));

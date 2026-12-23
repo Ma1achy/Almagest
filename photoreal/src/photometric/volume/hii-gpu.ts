@@ -124,6 +124,8 @@ const ENTRIES = ['hb_sample', 'hb_mean', 'hb_march', 'hb_fill', 'hb_shape', 'hb_
 export const HII_TABLE_ROWS = VT_HII_ROWS * VT_HII_MAX + CRAFT_BLOCK * SIZES.reduce((a, s) => a + (s.n >= CRAFT_MIN_MAP ? s.count : 0), 0);
 /** Regions whose crafted gas is worked out per frame: up to about 60 ms each, once. */
 const CRAFT_A_FRAME = 1;
+/** Map texels built a frame: four large maps or sixteen small ones, the largest on screen first. All 152 at once would be one long hold of the GPU. */
+const TEXELS_A_FRAME = 4 * 128 ** 2;
 
 /** The field's own Alfven Mach number (turbulence.ts, 1.33 at 1.5) sets how far eddies are drawn out. */
 const STIR_STRETCH = 1.33;
@@ -155,6 +157,8 @@ export class VtHii {
   private scene: HiiScene | null = null;
   /** Maps built for the current scene. */
   built = 0;
+  /** Some regions wait for a later frame's maps. */
+  waiting = false;
 
   constructor(private device: GPUDevice, group: GPUBindGroupLayout) {
     this.atlas = device.createTexture({ label: 'hii front maps', size: [ATLAS.width, ATLAS.height, 3], format: 'rgba16float',
@@ -217,11 +221,14 @@ export class VtHii {
     const lost: Region[] = [];
     for (const s of this.slots) if (s.region && want.get(s.region) !== s.n) { lost.push(s.region); s.region.slot = null; s.region = null; }
     const jobs: Region[] = [];
-    let crafted = 0;
+    let crafted = 0, texels = 0;
+    this.waiting = false;
     for (const [r, n] of want) if (!r.slot) {
+      // One whose map only changes size is built at once: it is on screen already.
+      if (texels + n * n > TEXELS_A_FRAME && !lost.includes(r)) { this.waiting = true; continue; }
       if (r.crafted && r.craft === undefined && n >= CRAFT_MIN_MAP) { if (crafted++ >= CRAFT_A_FRAME) continue; r.craft = this.craftOf(r); }
       const s = this.slots.find(x => x.n === n && !x.region)!;
-      s.region = r; r.slot = s; jobs.push(r);
+      s.region = r; r.slot = s; jobs.push(r); texels += n * n;
     }
     for (const r of lost) if (!r.slot) Q.writeBuffer(tables, rowAt(r) + 16, Float32Array.of(0, 0, 0, r.core));
     if (!jobs.length) return 0;
