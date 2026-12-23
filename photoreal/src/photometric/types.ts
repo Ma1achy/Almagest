@@ -102,6 +102,8 @@ export interface DebugOverlayConfig {
 }
 
 export interface ProceduralGalaxyParams {
+  /** Halo behind the rotation curve (physics/potential.ts). Unset keeps the Hernquist halo. */
+  haloModel?: 'hernquist' | 'contracted';
   /** Physical scene scale, R_d / 0.55 (kpc). */
   kpcPerUnit?: number;
   /**
