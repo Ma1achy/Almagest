@@ -21,7 +21,7 @@ import { ownedByCatalogue } from '../scene/solar-neighbourhood';
 import { NEAR_ROWS } from '../stellar-volume';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
-import { GROUP_LIGHT, GROUP_MAX, GROUP_MIN } from '../physics/young-stars';
+import { GROUP_LIGHT } from '../physics/young-stars';
 import { historyOf, KNOT_LIFE, lightPerFormed, youngPlace, YOUNG_LIFE } from '../physics/galaxy-model';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatArchetype, SplatComponent, Word } from '../types';
 import { clusterLuminosityFunction, memberRankStep } from './cluster-frame';
@@ -39,8 +39,6 @@ const LIMIT = 12, PIXEL = 47.6;
 const CELLS = 11;
 /** Stars the estimate may promise: it is good to some per cent, single groups are not. */
 const BUDGET = .8 * NEAR_CAP;
-/** Most of one group's light a single star may have (as in cluster-frame.ts). */
-const ONE_STAR = .9;
 
 /** Faintest point star at `kpc`, 1e6 Lsun in r. */
 const DIM = .4 * Math.LN10 * DUST;
@@ -54,44 +52,27 @@ function shownTo(l: number, limit: number): number {
 }
 const inReach = (x: number) => 1 - smoothstep01(.75, 1, x);
 
-/** Hand `use` the luminosities of one group's members, brightest first, until it returns false (cluster-frame.ts law: a small group often has no bright star). */
-function members(seed: number, id: number, light: number, logAge: number, use: (l: number) => boolean) {
-  const lf = clusterLuminosityFunction(light, logAge);
-  let t = 0, left = ONE_STAR * light;
-  for (let j = 0; ; j++) {
-    t += memberRankStep(seed, id, j);
-    const l = Math.min(lf.luminosity(t), left);
-    if (!(l > 1e-9) || !use(l)) return;
-    left -= l;
-  }
-}
-
 /** Magnitudes the shares below are for: M_r of the faintest point, from -10 in halves. */
 const SHARES = 45;
 /**
- * Measured on the same draws the points come from: the share of the knots' and
- * of the skirt's light in stars over the hand-over, by the faintest point's M_r.
- * Slow; the result stands in SHARE and a test compares the two.
+ * Share of the knots' and of the skirt's light in stars over the hand-over, by the
+ * faintest point's M_r. A group is only a part of its complex, so its mass says nothing
+ * about its brightest star: every group draws from the one luminosity function of its age,
+ * and the share is that function's own, whatever the groups weigh.
  */
-export function measureShare(draws = 24): [number, number][] {
-  const light = [0, 0], point = Array.from({ length: SHARES }, () => [0, 0] as [number, number]), limits = point.map((_, i) => lightOf(i / 2 - 10));
-  const masses = 8, ages = 12;
-  let id = 1;
-  for (const c of [0, 1]) for (let a = 0; a < ages; a++) for (let m = 0; m < masses; m++) for (let k = 0; k < draws; k++, id++) {
+const SHARE = (() => {
+  const light = [0, 0], point = Array.from({ length: SHARES }, () => [0, 0] as [number, number]), ages = 24, steps = 400;
+  for (const c of [0, 1] as const) for (let a = 0; a < ages; a++) {
     const age = c ? KNOT_LIFE + (YOUNG_LIFE - KNOT_LIFE) * (a + .5) / ages : 1 + (KNOT_LIFE - 1) * (a + .5) / ages;
-    // Equal light in equal steps of ln mass (dN/dM ~ M^-2); a skirt group is four rows.
-    const mass = GROUP_MIN * (GROUP_MAX / GROUP_MIN) ** ((m + .5) / masses) / (c ? 4 : 1), l = 1e-6 * mass * lightPerFormed(age);
-    const w = (1 - youngPlace(age).region) * lightPerFormed(age);
+    const w = (1 - youngPlace(age).region) * lightPerFormed(age), lf = clusterLuminosityFunction(1, 6 + Math.log10(age)), low = lightOf(SHARES / 2 - 10), f = (lf.top / low) ** (1 / steps);
     light[c]! += w;
-    members(77, id, l, 6 + Math.log10(age), x => {
-      for (let i = SHARES - 1; i >= 0 && x > limits[i]!; i--) point[i]![c]! += w * x / l * smoothstep01(1, 2, x / limits[i]!);
-      return x > limits[SHARES - 1]!;
-    });
+    for (let j = 0, l = low; j < steps; j++, l *= f) {
+      const mid = l * Math.sqrt(f), own = w * mid * (lf.brighterThan(l) - lf.brighterThan(l * f));
+      for (let i = 0; i < SHARES; i++) point[i]![c]! += own * smoothstep01(1, 2, mid / lightOf(i / 2 - 10));
+    }
   }
-  return point.map(p => [p[0] / light[0]!, p[1] / light[1]!]);
-}
-// measureShare(400).
-const SHARE: readonly (readonly [number, number])[] = [[0,0], [0,0], [.0015,0], [.0359,.0001], [.1176,.0037], [.2134,.0152], [.3134,.0385], [.4101,.0721], [.5028,.115], [.585,.1659], [.6509,.2234], [.697,.2875], [.7278,.3512], [.7484,.4127], [.7623,.4676], [.772,.5117], [.7788,.5472], [.7836,.5751], [.787,.5953], [.7895,.6099], [.7913,.6204], [.7926,.628], [.7935,.6336], [.7942,.6377], [.7947,.6407], [.7951,.6429], [.7954,.6445], [.7956,.6456], [.7958,.6465], [.7959,.6472], [.7959,.6476], [.796,.648], [.796,.6482], [.7961,.6484], [.7961,.6485], [.7961,.6486], [.7961,.6487], [.7961,.6488], [.7961,.6488], [.7962,.6488], [.7962,.6489], [.7962,.6489], [.7962,.6489], [.7962,.6489], [.7962,.6489]];
+  return point.map(p => [Math.min(1, p[0] / light[0]!), Math.min(1, p[1] / light[1]!)] as const);
+})();
 
 /** Share of each population's light in points at `kpc`: over 1 Gyr, knots, skirt, .1-1 Gyr, as the march's `surf`. */
 export function pointShare(kpc: number, limit: number): [number, number, number, number] {
@@ -139,7 +120,7 @@ export function memberPlace(seed: number, id: number, j: number, sigmaPc: number
   }
 }
 
-interface Group { id: number; x: number; y: number; z: number; sigma: number; light: number; logAge: number; stars: number; raw: Float64Array; records: Float32Array; t: number; left: number; done: boolean; lf: ReturnType<typeof clusterLuminosityFunction> }
+interface Group { id: number; x: number; y: number; z: number; sigma: number; light: number; logAge: number; stars: number; raw: Float64Array; records: Float32Array; t: number; done: boolean; lf: ReturnType<typeof clusterLuminosityFunction> }
 
 /** What a list is made from: the group rows of young-stars.ts, their light (1e6 Lsun) and the scene's scale. */
 export interface NearInput { rows: Float32Array; stars: Float32Array; light: [number, number]; seed: number; kpcPerUnit: number; reach: number; real: boolean; field?: FieldInput }
@@ -214,7 +195,7 @@ export class NearStars {
       let g = this.held.get(i);
       if (!g) {
         const l = rows[o + 3]! * light[0] + rows[o + 4]! * light[1], logAge = stars[2 * i]!;
-        g = { id: i, x: rows[o]!, y: rows[o + 1]!, z: stars[2 * i + 1]!, sigma: rows[o + 2]!, light: l, logAge, stars: 0, raw: new Float64Array(8), records: new Float32Array(8 * STRIDE), t: 0, left: ONE_STAR * l, done: false, lf: clusterLuminosityFunction(l, logAge) };
+        g = { id: i, x: rows[o]!, y: rows[o + 1]!, z: stars[2 * i + 1]!, sigma: rows[o + 2]!, light: l, logAge, stars: 0, raw: new Float64Array(8), records: new Float32Array(8 * STRIDE), t: 0, done: false, lf: clusterLuminosityFunction(l, logAge) };
       }
       held.set(i, g);
     }
@@ -227,9 +208,8 @@ export class NearStars {
   private next(g: Group) {
     const seed = this.n.seed, id = 60000 + g.id, j = g.stars;
     g.t += memberRankStep(seed, id, j);
-    const raw = Math.min(g.lf.luminosity(g.t), g.left);
+    const raw = g.lf.luminosity(g.t);
     if (!(raw > 1e-9)) { g.done = true; return 0; }
-    g.left -= raw;
     if (j === g.raw.length) {
       const a = new Float64Array(2 * j), b = new Float32Array(2 * j * STRIDE);
       a.set(g.raw); b.set(g.records); g.raw = a; g.records = b;

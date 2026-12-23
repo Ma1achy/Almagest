@@ -954,11 +954,13 @@ FSPS gives 136, 159, 162, 129 and 99; the scenes draw 92 and 88 over 12 Myr.
   lengths 1.28 and .92 of the disc's. Not read: the census's clumping, drift, height
   and metals.
 - **Groups near the camera** (`subsystems/near-groups.ts`). The same groups are drawn as
-  stars where their stars can be told apart, and as glow elsewhere. Members follow the
-  usual mass function for the group's own mass and age, so small groups often have no
-  bright star, and lie in clumps of dimension 2.3. What becomes dots leaves the glow,
-  by apparent brightness, so nothing pops. Balance: .988 to 1.033 over the places
-  tested. A worker makes the list for the whole sky and keeps groups that stay in
+  stars where their stars can be told apart, and as glow elsewhere. Members are drawn at
+  random from the one luminosity function of their age, whatever the group weighs: a group is
+  a part of a complex, and its size is ours. (Before, no star could outshine its group. The
+  glow gave up the share of a group of 1,500 M_sun, but most hold .65 of that, so the points
+  came out 4 % faint, 9 % in places.) They lie in clumps of dimension 2.3. What becomes dots
+  leaves the glow, by apparent brightness, so nothing pops. Points over the glow they replace:
+  .991 over 12 seeds at 9 places, scatter .035 from place to place, the luck of a few supergiants. A worker makes the list for the whole sky and keeps groups that stay in
   range; the frame copies the last finished list. 13,000 dots at the Sun, 24,000 to
   42,000 in the ring and inner disc, of 65,536 at most.
 - **Assumed:** a fifth of a young complex lies outside its gas; half of an
@@ -1066,6 +1068,9 @@ Not done: the thick disc, bulge and halo stay glow; past 2 kpc everything over 1
 A galaxy's redshift decides what a filter sees of it, so nothing a band needs is kept for the whole frame. Each galaxy (at most four a scene) has its own:
 - band rows in its block of `vt_tables` (`volume/layout.ts`, rows 169 on): opacity, albedo, asymmetry, dust emission, 21 cm light;
 - band tables of stars, gas and dust in the cull (`band_lut`, [galaxy][filter layer]) and so its own population spectra;
+**Young groups are nested** (`physics/young-stars.ts`). Births come in complexes of dN/dM ~ M^-2 up to 8e5 M_sun, each split in four again and again down to 1,500, with mass as size^1.5 (LMC, Miller+2022; M33 1.6-2.0, Bastian+2007). Parts differ in age by 20 Myr over .2 kpc (Efremov & Elmegreen 1998) and in speed as clouds do (Larson 1981); stars leave a group at 3 km/s [assumed]. A tenth are born in bound clusters. This took away the thin closed rings of equal round balls.
+**Starlight near the Sun**, all but the thick disc: V .050 Lsun/pc³ against .054 ± 10 %, I .054 against .060, B .055 against .072 (Flynn+2006). B is 24 % low; not tuned.
+
 - dust emission table (`dust-ir.wgsl`, [galaxy][block]) and starlight on dust, weighted with its own opacity.
 
 The frame keeps the noise bounds, the step rule, and the least and greatest opacity of all galaxies: rays end by the least and step by the greatest.

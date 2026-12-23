@@ -119,12 +119,23 @@ const field = () => {
 };
 const lightAt = (r: Float32Array, i: number) => Math.log1p(Math.exp(r[i + Word.log_amp]!));
 
+it('has the measured starlight near the Sun', () => {
+  // Thin disc, light of a cubic parsec in V: .054 Lsun, good to 10 % (Flynn+2006, astro-ph/0608193, table 5: from the
+  // Tuorla model of the stars within 200 pc). Ours is all stars but the thick disc, turned from r to V by each age's own
+  // spectrum; sunlight has V 4.81 and r 4.65 (AB, Willmer 2018). The young groups are few: their mean within 1 kpc.
+  const input = field(), pc = input.kpcPerUnit * 1000, sun = [1.7346, 0, .0044] as const, near = new NearStars(input);
+  const lut = compileBandLut({ ...makeDefaultObs(), surveyPreset: 'custom_lambda', bandIds: ['custom_r', 'custom_g', 'custom_b'], bandWavelengthsUm: [.6166, .5512, .4381] } as never).lut;
+  const toV = (age: number, metals: number) => { const l = bandLight(lut, age, metals); return l[1] / l[0] * 10 ** (.4 * (4.81 - 4.65)); };
+  const older = near.field!.density(...sun).map((v, p) => { const k = input.field!.kinds[p]!, n = k.length / 2; let m = 0; for (let i = 0; i < n; i++) m += toV(k[2 * i]!, k[2 * i + 1]!) / n; return v * 1e6 / pc ** 3 * m; });
+  near.list(wholeSky(sun));
+  let young = 0;
+  for (const g of near.near) if (Math.hypot(g.x - sun[0], g.y) * pc < 1000 && Math.abs(g.z - sun[2]) * pc < 50) young += g.light * 1e6 * toV(g.logAge, 0) / (Math.PI * 1e6 * 100);
+  console.log('V light at the Sun, Lsun / pc^3: over 1 Gyr, .1-1 Gyr, younger', older[0]!.toFixed(4), older[1]!.toFixed(4), young.toFixed(4));
+  expect(Math.abs((older[0]! + older[1]! + young) / .054 - 1)).toBeLessThan(.2);   // twice the error
+}, 60000);
+
 it('draws the older stars the field gives up, at three limits', () => {
   const input = field(), kpc = input.kpcPerUnit, none = { ...input, rows: new Float32Array(0) };
-  // Near the Sun: .0115 and .0233 Lsun a cubic parsec.
-  const local = new NearStars(none).field!.density(1.7346, 0, .0044).map(v => v * 1e6 / (kpc * 1000) ** 3);
-  console.log('light density at the Sun', local.map(v => v.toFixed(4)).join(' '));
-  expect(local[0]! / .0115).toBeCloseTo(1, 0); expect(local[1]! / .0233).toBeCloseTo(1, 0);
   for (const limit of [8, 8.5, 9]) {
     let sum = 0, want = 0, bright = 0, stars = 0, ms = 0, over = 0, draws = 0;
     for (let e = 0; e < 8; e++) {
