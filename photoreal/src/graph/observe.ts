@@ -46,7 +46,7 @@ export const library: readonly Device[] = [
   {name:'Cinematic', survey:'hst_true_halpha', ideal:true, cinematic:true},
   ...(Object.keys(LOOKS) as LookId[]).map(look=>({name:LOOKS[look].name, survey:'hst_true_halpha', ideal:true, look} as const)),
   // The same frame with its dark matter laid under the light. The mix and range are ordinary controls.
-  {name:'Dark matter', survey:'hst_true_halpha', ideal:true, look:'night', dark:true},
+  {name:'Dark matter', survey:'hst_true_halpha', ideal:true, dark:true},
   ...releases,
   {name:'Canon AE-1 · Portra 400', film:'portra'},
   {name:'Canon AE-1 · CineStill 800T', film:'cinestill'},
@@ -162,7 +162,7 @@ export function currentGraph(o:ObsState):Graph {
   const forced=view && view!=='mode_a';
   const cinematic=o.tonemapMode==='cinematic_asinh';
   const preset=releaseFor(o) ?? library.find(d=>'survey' in d && !d.press && d.survey===survey && !forced &&
-    (d.ideal ? camera.presetId==='ideal_space' && !!d.cinematic===cinematic && !!d.dark===!!(o.darkMatter && o.look==='night') && d.look===(cinematic ? undefined : o.look) : !o.cameraPreset && !o.telescopeOptics));
+    (d.ideal ? camera.presetId==='ideal_space' && !!d.cinematic===cinematic && !!d.dark===!!(o.darkMatter && !o.look && !cinematic) && d.look===(cinematic ? undefined : o.look) : !o.cameraPreset && !o.telescopeOptics));
   if (preset) return graph(preset,o.directRadiance);
   // Hardware with no survey recipe uses registered custom bands. Recover
   // its identity on restore, until the user edits a channel.

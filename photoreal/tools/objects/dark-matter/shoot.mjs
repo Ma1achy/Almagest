@@ -67,7 +67,7 @@ try {
       await page.evaluate(({ s, pose, w, h, k }) => {
         const g = window.__galaxySession;
         if (s.params) g.setScene({ params: { kpcPerUnit: k, ...s.params } });
-        g.setInstrument({ obs: { freezeDetectorNoise: true, ...s.obs } });
+        g.setInstrument({ surveyPreset: s.survey, obs: { freezeDetectorNoise: true, ...s.obs } });
         g.setCameraMode('fly');
         window.__before = g.telemetry();
         window.__go = true;
