@@ -569,8 +569,9 @@ export function bandKernel(
     ? camera.pixelResponse : undefined;
   const extent = radius + Number(!!response);
   // A well sampled seeing disc already spans six or more cells. Doubling
-  // that grid again can exhaust mobile memory for a GALEX mosaic.
-  const factor = atmosphere ? Math.max(1, Math.ceil(6 / width)) : 1;
+  // that grid again can exhaust mobile memory for a GALEX mosaic. A disc far
+  // inside a pixel needs no finer one: a wide lens would take minutes for nothing.
+  const factor = atmosphere ? Math.min(16, Math.max(1, Math.ceil(6 / width))) : 1;
   const reach = Math.ceil(Math.min(disc, extent + (atmosphere ? 32 * width : 0)) * factor);
   // The cached pupil stays unblurred; the jitter applies to a copy.
   // The blurred pupil shares the pupil cache, so changing pitch reuses it.

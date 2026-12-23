@@ -265,7 +265,10 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
   // The ideal 3x3 transfer is exact and cheap: never approximate it.
   if (approximate && !split && kernels.length && kernels[0]!.radius > 1) {
     kernels = trimWings(kernels);
-    const sharp = splitSharp(kernels);
+    // A PSF inside one pixel has no wing to put on cells: it takes the direct pass.
+    const inside = !kernels[0]!.radius;
+    if (inside) kernels = kernels.map(({ flux }) => ({ radius: 1, flux: Float64Array.of(0, 0, 0, 0, flux[0]!, 0, 0, 0, 0) }));
+    const sharp = !inside && splitSharp(kernels);
     if (sharp) ({ split, kernels } = sharp);
   }
   if (split) {

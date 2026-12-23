@@ -29,7 +29,7 @@ async function serve(root) {
   return servers.get(root).resolvedUrls.local[0];
 }
 const ready = (page) => page.waitForFunction(() => {
-  const ok = globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && globalThis.__landReady !== false && window.__galaxySession.telemetry()?.dustAccumulating === false, now = performance.now();
+  const ok = globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && globalThis.__landReady !== false && window.__galaxySession.telemetry()?.dustAccumulating === false && !window.__galaxySession.telemetry().opticsPending, now = performance.now();
   if (!ok) globalThis.__readySince = 0; else globalThis.__readySince ||= now;
   return ok && now - globalThis.__readySince > 1500;
 }, null, { timeout: 300000, polling: 250 }).catch(() => console.log('not ready'));
@@ -134,7 +134,7 @@ try {
             path.fly(cam, i);
             const eye = r.convert(c.cameraPlace(cam, path.frames()), path.ground()).offset;
             t.turn(cam, t.overHorizon(eye, R, ahead, f.below), path.ground(), path.frames());
-            s.setBodies(scene);
+            s.setBodies(f.empty ? null : scene);
             s.setCamera(structuredClone(cam));
             await new Promise((d) => requestAnimationFrame(() => requestAnimationFrame(d)));
             return { h: path.height(i), edge: cam.height / 2 + Math.tan(f.below) * c.cameraFocalPx(s.state().camera), frame: c.cameraPlace(cam, path.frames()).frame.id };

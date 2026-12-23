@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as psf from '../../src/photometric/observe/psf';
 import { cellKernel, seeingLevels, splitSharpKernel } from '../../src/photometric/gpu/telescope-split';
-import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/generated/config';
+import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../../src/photometric/generated/config';
 import * as plans from '../../src/photometric/gpu/telescope-plan';
 import { type Kernel } from '../../src/photometric/observe/psf';
 import { TELESCOPE_PRESETS } from '../../src/photometric/observe/telescope';
@@ -204,3 +204,21 @@ describe('approximate live telescope plans', () => {
     expect(sharp.cores[0]).toHaveLength(6);
   });
 });
+
+const numbers = (p: plans.TransferPlan) => [...p.entries.flatMap(e => [e.sums, ...e.groups.map(g => g.packed)]), ...p.wing ? [p.wing.transfer] : [], p.pinhole.flat(), p.split?.cores.flat(2) ?? []];
+const finite = (p: plans.TransferPlan) => numbers(p).every(a => Array.prototype.every.call(a, Number.isFinite));
+
+it('holds only finite numbers in the plan drawn while the optics are computed, for every camera and scale', () => {
+  for (const camera of Object.values(PHYSICAL_CAMERA_PRESETS)) for (const pixelScaleArcsec of [0.05, 1, 5, 20, 54.7, 200])
+    expect(finite(plans.buildTransferPlan({ camera, survey: SURVEY_PRESETS.alexa65_rgb, pixelScaleArcsec }, 400, 256, {}, undefined, true, true)), `${camera.presetId} ${pixelScaleArcsec}`).toBe(true);
+}, 60_000);
+
+// A lens of a few cm in front of a wide field: diffraction and seeing are lost inside a pixel.
+it('keeps the light of a PSF inside one pixel', () => {
+  for (const id of ['alexa65', 'amateur_cmos', 'hst_acs'] as const) for (const draft of [true, false]) {
+    const p = plans.buildTransferPlan({ camera: PHYSICAL_CAMERA_PRESETS[id], survey: SURVEY_PRESETS.alexa65_rgb, pixelScaleArcsec: 54.7 }, 400, 256, {}, undefined, true, draft);
+    expect(finite(p)).toBe(true);
+    const centre = p.split ? p.split.cores[0]![0]! : [0, 1, 2].map(c => 1 - 4 * (p.pinhole[0]![2 * c]! + p.pinhole[0]![2 * c + 1]!));
+    for (const v of centre) expect(v).toBeGreaterThan(0.94);
+  }
+}, 60_000);

@@ -390,6 +390,8 @@ export interface FrameTelemetry {
   gpuPasses?: GpuPassTimingsMs | null;
   /** The dust march is still adding frames to its running mean. */
   dustAccumulating?: boolean;
+  /** The picture has the temporary optics; the exact ones are being computed. */
+  opticsPending?: boolean;
   /** The frame reused the previous optical samples and redrew only detector and display. */
   detectorOnly?: boolean;
 }
@@ -2932,6 +2934,7 @@ export class RenderResources {
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
       dustAccumulating: this.dustVolume.accumulating,
+      opticsPending: this.telescope?.pending,
       detectorOnly: Boolean(idle),
     };
     this.opticalView = view;
