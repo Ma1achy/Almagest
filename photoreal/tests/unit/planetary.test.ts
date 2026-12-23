@@ -4,7 +4,8 @@ import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { stellarBudget } from '../../src/photometric/physics/galaxy-model';
 import { haLum, o3Lum, planetaryNebulae, pnlfCount, pnlfMag, PN_CUTOFF, PN_FLOATS, PNLF_SLOPE, PNLF_SPAN, type PnPopulation } from '../../src/photometric/physics/planetary/population';
 import { drawNebula, nebulaClass, nebulaGas, nebulaMap, octDir, octUv, rnd, texelShare } from '../../src/photometric/physics/planetary/shape';
-import { choosePn, pnPrims, type PnGalaxy } from '../../src/photometric/volume/pn-gpu';
+import { ATLAS } from '../../src/photometric/volume/hii-gpu';
+import { choosePn, pnPrims, pnSlots, type PnGalaxy } from '../../src/photometric/volume/pn-gpu';
 import { pnChord, pnSteps, pnTexels } from '../../src/photometric/volume/pn-map';
 import { VT_PN_ROWS, VtNodeWord } from '../../src/photometric/volume/layout';
 import { attachPrims } from '../../src/photometric/volume/prims';
@@ -76,6 +77,14 @@ describe('one nebula', () => {
       }
       for (const s of totals) for (const x of s) expect(Math.abs(x - 1)).toBeLessThan(0.02);
     }
+  });
+
+  it('fits every map into its atlas layer', () => {
+    const { slots, rows } = pnSlots(ATLAS.width);
+    expect(rows).toBeLessThanOrEqual(ATLAS.height);
+    for (const { n, m, y } of slots) expect(y + Math.ceil(m / Math.floor(ATLAS.width / (n + 2))) * (n + 2)).toBeLessThanOrEqual(rows);
+    const t = pnTexels(3, 16, 12);
+    expect(t.width).toBeLessThanOrEqual(ATLAS.width); expect(t.texels.length).toBe(4 * t.width * t.height);
   });
 
   it('never needs more than 40 steps, two reads each', () => {

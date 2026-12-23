@@ -22,7 +22,14 @@ const RMS = 0.85, OUTER = 1;
 /** A map cannot reach past this many catalogue radii (ansae and all) [M on 400 draws: 1.1-6.3]. */
 export const PN_REACH = 7;
 /** Atlas room: how many maps of each size, and the radius in pixels that wants one. */
-const SIZES = [{ n: 160, m: 56, count: 1, px: 60 }, { n: 96, m: 44, count: 4, px: 5 }] as const;
+const SIZES = [{ n: 160, m: 60, count: 1, px: 60 }, { n: 96, m: 40, count: 5, px: 5 }] as const;
+/** Where each map sits in the atlas layer. */
+export function pnSlots(across: number) {
+  const out: { x: number; y: number; n: number; m: number }[] = [];
+  let y = 0;
+  for (const { n, m, count } of SIZES) for (let i = 0, h = Math.ceil(m / Math.floor(across / (n + 2))) * (n + 2); i < count; i++, y += h) out.push({ x: 0, y, n, m });
+  return { slots: out, rows: y };
+}
 
 export interface PnGalaxy { count: number; data: Float32Array; ids: Uint32Array; pc: number; unit: [number, number, number] }
 export function pnGalaxy(ctx: GalaxyStructureContext): PnGalaxy | null {
@@ -114,12 +121,9 @@ export class VtPn {
   onMap?: () => void;
 
   constructor(private device: GPUDevice, private atlas: GPUTexture) {
-    let y = 0;
-    for (const { n, m, count } of SIZES) {
-      const cols = Math.floor(ATLAS.width / (n + 2)), h = Math.ceil(m / cols) * (n + 2);
-      for (let i = 0; i < count; i++, y += h) this.slots.push({ x: 0, y, n, m, id: -1, system: 0, map: null, asked: 0 });
-    }
-    if (y > ATLAS.height) throw new RangeError(`planetary nebula atlas needs ${y} rows`);
+    const { slots, rows } = pnSlots(ATLAS.width);
+    if (rows > ATLAS.height) throw new RangeError(`planetary nebula atlas needs ${rows} rows`);
+    for (const s of slots) this.slots.push({ ...s, id: -1, system: 0, map: null, asked: 0 });
   }
   get pending() { return this.waiting.size; }
 

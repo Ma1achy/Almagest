@@ -56,7 +56,7 @@ Scatter for 43 Milky Way remnants (log-normal): energy 2.7e50 erg, factor 3.5; d
 ### Planetary nebulae
 - **Size and age:** true expansion 42 km/s; 0.9 pc after 21,000 +- 5000 yr R[5]. So a complete sample has radii spread evenly from 0 to 0.9 pc. The Gaia sample does not: 54 % are under 0.3 pc, mean 0.59 R[13]; large faint ones are easily missed, but the mismatch is open.
 - **Brightness:** log S(Halpha) = -3.63 log r - 5.34 (erg/s/cm2/sr, r in pc); thin nebulae -3.75, -5.73; thick -3.32, -4.97; distance scatter 28 % R[31]. Gives 7e34 erg/s at 0.1 pc and 2e33 at 0.9 pc (M).
-- **[O III] luminosity function:** N ~ e^(0.307M) (1 - e^(3(M*-M))) R[32]. M* = -4.54 (2.5e36 erg/s, M) comes from a multi-galaxy fit likely to include held-out galaxies: **re-cut to M31 before use.** M31 within 2.5 mag of M*: 39e-9 per Lsun in the disc, 274e-9 in the halo R[32].
+- **[O III] luminosity function:** N ~ e^(0.307M) (1 - e^(3(M*-M))) R[32]. M* = -4.54 (2.5e36 erg/s, M) comes from a multi-galaxy fit likely to include held-out galaxies: **re-cut to M31: -4.47, see `planetary-nebulae.md`.** M31 within 2.5 mag of M*: 39e-9 per Lsun in the disc, 274e-9 in the halo R[32].
 - **Shapes**, which depend strongly on the sample:
 
 | Sample | Round | Elliptical | Bipolar | Multipolar |
