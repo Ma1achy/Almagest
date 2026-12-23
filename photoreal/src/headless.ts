@@ -41,6 +41,8 @@ export interface HeadlessSessionApi {
   /** Seconds, f-number, metered light, ISO, frames, and the black, white and stretch the picture is shown with. */
   exposure: () => Promise<number[]>;
   readback: (options?: LinearReadbackOptions) => Promise<EncodedReadback>;
+  /** The renderer itself, for tools that must reach inside it. */
+  renderer: RendererSession['renderer'];
   state: () => SessionState;
   telemetry: () => RendererSession['telemetry'];
 }
@@ -48,6 +50,8 @@ export interface HeadlessSessionApi {
 declare global {
   interface Window {
     __galaxySession?: HeadlessSessionApi;
+    /** Set by a tool before the page loads: called once with the session, before its first frame. */
+    __beforeFrames?: (session: HeadlessSessionApi) => void;
   }
 }
 
@@ -91,9 +95,12 @@ async function boot(): Promise<void> {
     },
     exposure: () => session.renderer.readExposurePlan(),
     readback: async (options) => encodeReadback(await session.readback(options)),
+    renderer: session.renderer,
     state: () => ({ params: session.params, camera: session.camera, obs: session.obs }),
     telemetry: () => session.telemetry,
   };
+
+  window.__beforeFrames?.(window.__galaxySession);
 
   let lastFrameTime = performance.now();
   const tick = (now: number): void => {
