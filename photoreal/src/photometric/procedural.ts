@@ -470,7 +470,9 @@ export function generateGalaxySplats(
       sfActivity,
       exactBudgetMode,
     }, capture);
-    ctx.young = youngGroups(ctx);
+    const young = youngGroups(ctx);
+    ctx.young = young?.rows;
+    ctx.youngAges = young?.ages;
   }
 
   if (early) {

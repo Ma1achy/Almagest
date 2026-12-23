@@ -34,7 +34,8 @@ struct DustClip {
   spheroid: vec4f, // b_n, inner slope, luminosity normalization, placed system flag
   arms: array<ArmRow, 256>,
   halo: vec4f,
-  halo_fit: vec4f,
+  halo_fit: vec4f, // w = 1 / reach of the near stars (0: none drawn)
+  near: array<vec4f, 16>, // by distance over that reach: share of the knots' and skirt's light still in the field
 }
 
 // Every importer declares `clip: DustClip`.

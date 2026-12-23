@@ -3,8 +3,10 @@ import { BAR_Q } from './physics/stellar-bar';
 import { middleDepth, shapeOf, steadyBirths } from './physics/stellar-ages';
 import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from './subsystems/galaxy-field';
 
-// DustClip ends with five header vectors, 256 arm rows and two halo vectors.
-export const STELLAR_PATTERN_FLOATS = 20 + 256 * 12 + 8;
+// DustClip ends with five header vectors, 256 arm rows, two halo vectors and
+// the light near stars leave to the field (subsystems/near-groups.ts; none by default).
+export const NEAR_ROWS = 16;
+export const STELLAR_PATTERN_FLOATS = 20 + 256 * 12 + 8 + 4 * NEAR_ROWS;
 
 /** Normalize the Prugniel-Simien deprojection in units of the half-light radius. */
 export function spheroidFit(index: number) {
@@ -52,7 +54,7 @@ export function stellarPattern(ctx?: GalaxyStructureContext) {
   const icl = f*f*(3-2*f);
   const haloN = 1.6 + .8*icl;
   table.set([1.75 + .9*icl, Math.max(p.bulgeFlat*.95, .52), haloN, .25,
-    ...spheroidFit(haloN), 0], table.length - 8);
+    ...spheroidFit(haloN), 0], 20 + 256 * 12);
   // Each row: eight unwrapped arm phases (interpolated before taking the angular distance), then for the stars over and
   // under 1 Gyr their light over exp(-r / SCENE_RD), and the depth of their arms (physics/stellar-ages.ts).
   const ages = steadyBirths(ctx), old = shapeOf(ages, 3), middle = shapeOf(ages, 2), depth = p.scaffoldOnly ? 0 : armDepth(p.armStrength, ctx.wFlocc);

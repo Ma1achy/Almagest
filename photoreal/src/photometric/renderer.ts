@@ -1,4 +1,5 @@
 import { ClusterFrame, detectionLimit } from './subsystems/cluster-frame';
+import { NEAR_CAP, NearGroups } from './subsystems/near-groups';
 import { PopulationWeights } from './scene/stellar-partition';
 import { FIELD_CAP, StellarField, projectedFraction } from './scene/stellar-footprint';
 import { exposureLimits, meterResponse, shutter } from './observe/exposure';
@@ -589,6 +590,7 @@ export class RenderResources {
 
   private readonly hierarchy: FourArySplatHierarchy;
   private clusters = new ClusterFrame(new Float32Array());
+  private nearGroups = new NearGroups();
   // Session frames may keep the previous transfer plan while the worker
   // builds one for a new pixel scale. The session redraws on arrival.
   private deferOptics = false;
@@ -1530,6 +1532,11 @@ export class RenderResources {
       fieldWaves.reduce((m, um, c) => m + (um < SKY_MODEL_UM[0] || um > SKY_MODEL_UM[1] ? 1 << c : 0), 0);
     this.device.queue.writeBuffer(this.skyExtraBuf, 0, lensSky.extraUniformF32);
 
+    // Points of the near young groups come before the march's uniforms: it leaves their light out.
+    const points = !!this.currentData && !fixture && !(obs.presentMode === 1 && obs.shaderDebugMode);
+    if (points) this.nearGroups.project(camera);
+    this.dustVolume.near = this.nearGroups.keep;
+    this.dustVolume.nearReach = points ? this.nearGroups.inverseReach : 0;
     if (fixture) {
       // Fixture coordinates are literal. Never inherit the active galaxy's
       // spiral, local ISM, or population reduction.
@@ -1617,6 +1624,11 @@ export class RenderResources {
       }
       this.clusters.upload(this.device.queue, this.splatsBuf!, activeSlots);
       activeSlots += stars.count;
+    }
+    if (this.dustVolume.nearReach) {
+      const n = this.nearGroups.upload(this.device, this.splatsBuf!, activeSlots, this.lodWeightsCpu, camera);
+      if (n) this.device.queue.writeBuffer(this.lodWeightsBuf!, activeSlots * 4, this.lodWeightsCpu.buffer, activeSlots * 4, n * 4);
+      activeSlots += n;
     }
     // Append resolved field stars after the independently normalised
     // catalogue and King members. Only field continuum pays for these.
@@ -2093,9 +2105,12 @@ export class RenderResources {
 
     if (!this.device) return;
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
-    this.clusters = new ClusterFrame(data.splats, data.structureCtx);
+    // One galaxy in its own frame: its young groups are drawn themselves.
+    const own = USE_GAS_FIELD && !!data.structureCtx.young && (data.galaxies?.length ?? 1) === 1;
+    this.nearGroups = new NearGroups(own ? data.structureCtx : undefined);
+    this.clusters = new ClusterFrame(data.splats, data.structureCtx, own);
     const totalSlots = macroAndLodSlots + baseCount + this.currentDynamicCap + this.clusters.members.capacity;
-    this.ensureSplatBuffers(totalSlots + (USE_GAS_FIELD ? FIELD_CAP : 0));
+    this.ensureSplatBuffers(totalSlots + (USE_GAS_FIELD ? FIELD_CAP + NEAR_CAP : 0));
 
     // Bound the temporary copy made by writeBuffer for a large catalogue.
     sanitiseSplats(data.splats, data.count, this.owner.notice);

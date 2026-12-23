@@ -144,11 +144,11 @@ fn star_emis(p: vec3f, fp: f32) -> vec3f {
     stellar_sys=i;
     let q=local_position(i,p);
     let lw=length(clips[i].lv[0].xyz);
-    if(all(abs(q)<=vec3f(clips[i].cfg.w))){j+=star_local(q,fp*lw)*lw*lw*lw;}
+    if(all(abs(q)<=vec3f(clips[i].cfg.w))){j+=star_local(q,fp*lw,p)*lw*lw*lw;}
   }
   return j;
 }
-fn star_local(p: vec3f, fp: f32) -> vec3f {
+fn star_local(p: vec3f, fp: f32, world: vec3f) -> vec3f {
   let r = clips[stellar_sys].cfg.w;
   var surf = vec4f(0.0);
   let h = max(0.01, clips[stellar_sys].disc.w);
@@ -159,6 +159,16 @@ fn star_local(p: vec3f, fp: f32) -> vec3f {
     if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
       let n = f32(textureDimensions(t_star).x);
       surf = textureSampleLevel(t_star, s_star, uv, i32(stellar_sys), log2(max(fp * n / (2.0 * r), 1.0)));
+    }
+  }
+  // Young stars near the eye are drawn one by one (subsystems/near-groups.ts); the field keeps the rest.
+  let reach = clips[stellar_sys].halo_fit.w;
+  if (reach > 0.0) {
+    let d = length(world - camera_eye_world_3d(obs)) * reach;
+    if (d < 1.0) {
+      let i = min(u32(d * 15.0), 14u);
+      let keep = mix(clips[stellar_sys].near[i], clips[stellar_sys].near[i + 1u], d * 15.0 - f32(i));
+      surf = vec4f(surf.x, surf.yz * keep.xy, surf.w);
     }
   }
   return stellar_emissivity(p, fp, fp, surf);

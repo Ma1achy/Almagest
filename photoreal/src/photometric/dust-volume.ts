@@ -11,7 +11,7 @@ import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
 import { youngFace, youngSources } from './volume/young-map';
-import { stellarPattern, STELLAR_PATTERN_FLOATS } from './stellar-volume';
+import { stellarPattern, NEAR_ROWS, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
 import { VtHost, type VtSceneInput } from './volume/host';
@@ -254,6 +254,9 @@ export class DustVolume {
   private stellarModels: Float32Array[]=[]; private starCount=1; private readonly clipF32 = new Float32Array(28 + STELLAR_PATTERN_FLOATS);
   private armContext?: GalaxyStructureContext;
   private pattern = stellarPattern();
+  /** What the near stars leave to the field (subsystems/near-groups.ts), and 1 / their reach. */
+  near: Float32Array = new Float32Array(4 * NEAR_ROWS);
+  nearReach = 0;
   private spectraPipe?: GPUComputePipeline;
   enabled = false;
   // Deposit cache: the levels are rebuilt only when an input changes (the
@@ -679,6 +682,8 @@ export class DustVolume {
       this.mapDirty = true;
     }
     u.set(this.pattern, 28);
+    u.set(this.near, u.length - this.near.length);
+    u[u.length - this.near.length - 1] = this.nearReach;
     this.enabled = u[25] === 1;
     const systems=this.pendingScene?.galaxies.filter(g=>g.ctx.gas).slice(0,4)??[];
     this.starCount=Math.max(1,systems.length);
