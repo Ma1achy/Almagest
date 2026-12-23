@@ -1,5 +1,6 @@
+import { BAR_Q, barPoint, barShare } from '../physics/stellar-bar';
 import { VolumeKind } from '../types';
-import { MASS_NORMALIZATION, stellarML, discAge } from '../physics/galaxy-model';
+import { historyOf, KNOT_LIFE, YOUNG_LIFE, stellarML, discAge, youngParts, youngPlace } from '../physics/galaxy-model';
 import { stellarLight } from '../scene/populations';
 import { SCENE_RD } from '../physics/units';
 import { randF32 } from '../../rosse-core/rng';
@@ -10,7 +11,6 @@ import {
   barHook,
   barTipRadius,
   spiralArmAngleAtR,
-  barHookDeriv,
   boxMullerF32,
   evalBarSweptGap,
   evalDiscWarpZ,
@@ -372,7 +372,7 @@ export function emitDiffuseStellarSubsystem(
   nBudget: number,
   totalStellarLum1e6LsunR: number,
   exactBudgetMode = false,
-  light = { ...stellarLight(ctx.params, ctx), diffuse: 1, field: 0, resolved: 0, ob: 0, hii: 0, gc: 0, agn: 0 },
+  light = { ...stellarLight(ctx.params, ctx), diffuse: 1, field: 0, dispersed: 0, resolved: 0, ob: 0, hii: 0, gc: 0, agn: 0 },
 ): ((index: number) => boolean) | undefined {
   let fieldSlot: ((index: number) => boolean) | undefined;
   if (nBudget <= 0 || totalStellarLum1e6LsunR <= 1e-10) return;
@@ -395,7 +395,8 @@ export function emitDiffuseStellarSubsystem(
   // Smooth C1 luminosity shares from 0.000 (ZERO 0.02 / 0.03 / 0.15 step deadzones!)
   const bulgeShare = light.bulgeLight / light.diffuse;
   const field = light.field / light.diffuse;
-  const available = 1 - bulgeShare - field;
+  const dispersed = light.dispersed / light.diffuse;
+  const available = 1 - bulgeShare - field - dispersed;
   const fStaticMerger = available * smoothstep01(0.0, 0.45, sepVal) * 0.32 * Math.min(p.mergerMassRatio ?? 0.55, 1.0);
   const fDwarfComps = available * 0.085 * compVal;
   const fJet = available * 0.058 * jetVal;
@@ -431,7 +432,7 @@ export function emitDiffuseStellarSubsystem(
   const nuclearRing = p.nuclearRing ?? 0;
   const ringVal = Math.min(1, innerRing + .54 * outerRing + .15 * nuclearRing);
   // Fraction of the remaining diffuse disc, including trapped stars.
-  const rawBar = barVal * (.37 - .10 * barVal + .10 * trapping) * barSuppression;
+  const rawBar = barShare(p.bar, rawBulge);
   const rawRing = ringVal * 0.062 * (1.0 - rawBulge) * barSuppression;
   const wBulge = bulgeShare;
   const wHalo = hostShare * rawHalo;
@@ -443,9 +444,9 @@ export function emitDiffuseStellarSubsystem(
   // unit diffuse r light. Unresolved camera tracers use an effective
   // M/L, not a second draw of the host mass. OB/HII are a young SSP
   // quadrature and AGN continuum carries no stellar mass.
-  const tracerML = stellarML(light.fieldAge, 0);
+  const tracerML = stellarML(light.fieldAge, 0), { births } = historyOf(p), parts = youngParts(births);
   let discMass = ((1 - light.bulgeLight) * light.discML - (light.resolved + light.field) * tracerML
-    - MASS_NORMALIZATION * (.045 * light.ob + .02 * light.hii) - stellarML(10, 0) * light.gc) / light.diffuse
+    - parts[1]!.ml * light.ob - parts[0]!.ml * light.hii - stellarML(10, 0) * light.gc) / light.diffuse
     - wHalo * stellarML(10, 0) - (available - hostShare) * light.discML;
 
   // Splat capacity allocation:
@@ -502,7 +503,8 @@ export function emitDiffuseStellarSubsystem(
     const sc = nBudget / 8400;
     nBulge = wBulge > 1e-5 ? Math.max(48, Math.round(220 * sc)) : 0;
     nHalo = wHalo > 1e-5 ? Math.max(32, Math.round(64 * sc)) : 0;
-    nDisc = wDisc + field > 1e-5 ? Math.max(128, Math.round(2200 * sc)) : 0;
+    // A faint disc (an elliptical's last stars, .3 % of its light) takes few rows.
+    nDisc = wDisc + field > 1e-5 ? Math.max(128, Math.round(2200 * sc * Math.min(1, (wDisc + field) / .05))) : 0;
     nBarMax = Math.max(32, Math.round(640 * sc));
     nRingMax = Math.max(32, Math.round(520 * sc));
     nCollMax = Math.max(32, Math.round(720 * sc));
@@ -587,26 +589,23 @@ export function emitDiffuseStellarSubsystem(
       const coords = new Float32Array(nBarActive * 5);
       // The phase-mixed bar is smooth. Independent Poisson draws leave
       // bright groups of old orbits, especially above the midplane. Use
-      // a randomly translated R3 lattice for position along the bar and
-      // both normal variates. Its prefix is independent of the live pool.
-      const shifts = [0,1,2].map(j => randF32(seed, STREAM_PHOTO_STELLAR, ID_BAR, j));
-      const alpha = 1 / 1.2207440846057596; // reciprocal root of x^4 = x+1
+      // a randomly translated R4 lattice for the place in the bar's plane
+      // and the normal variates. Its prefix is independent of the live pool.
+      const shifts = [0,1,2,3].map(j => randF32(seed, STREAM_PHOTO_STELLAR, ID_BAR, j));
+      const alpha = 1 / 1.1673039782614187; // reciprocal root of x^5 = x+1
+      const axisRatio = Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q));
 
       for (let i = 0; i < nBarActive; i++) {
         const id = ID_BAR + i;
         const uMode = randF32(seed, STREAM_PHOTO_STELLAR, id, 6);
         const isX2Nuc = !exactBudgetMode && uMode < .09;
-        const u = 2 * ((shifts[0]! + i*alpha) % 1) - 1;
+        const along = (shifts[0]! + i*alpha) % 1;
+        const [u, v] = isX2Nuc ? [2 * along - 1, 0] : barPoint(along, (shifts[3]! + i*alpha**4) % 1, axisRatio);
         const au = Math.abs(u);
-        // Flat inner profile, steep outer taper and apocentre crowding at the ansae.
-        // Uniform steps in x undersample the long curved apocentre.
-        // Convert line density to dx with the hook arc-length Jacobian.
-        const hookDerivative = barHookDeriv(au);
-        const arcLength = Math.hypot(1, hookDerivative);
+        // Stars crowd at the ends of their orbits (ansae), on top of the smooth profile.
         const wItem = isX2Nuc
           ? (p.nuclearBar ?? 0) * (0.35 + 0.65 * x2Unquenched)
-          : (arcLength * (1 - mix(.48, .55) * au ** 6) +
-            fAnsae * Math.exp(-Math.pow((au - 0.90) / 0.075, 2))) *
+          : (1 + fAnsae * Math.exp(-Math.pow((au - 0.90) / 0.075, 2))) *
             (1 + imbalance * u * smoothstep01(.62, .90, au));
         const entrance = exactBudgetMode ? 1.0 : Math.min(Math.max(nBarEff - i, 0.0), 1.0);
         wMaxSum += entrance * wItem;
@@ -632,11 +631,7 @@ export function emitDiffuseStellarSubsystem(
         } else {
           const hookLocal = chi * Math.sign(u || 1) * barHook(au) * bLen;
           const lx = u * bLen;
-          // A broad, boxy inner orbital family gives way to a thinner
-          // outer bar. Compress the Gaussian wings only inside the lens.
-          const lens = 1 - smoothstep01(.34, .68, au);
-          const barHalfWidth = bLen * (Math.max(.04, Math.min(.25, p.barWidth ?? .066)) + .016 * lens);
-          const ly = barHalfWidth * (gLat + lens * (1.6 * Math.tanh(.85 * gLat) - gLat)) + hookLocal + bLen * bend * u * u;
+          const ly = bLen * v + hookLocal + bLen * bend * u * u;
 
           const xBuckle = au / 0.46;
           const peanutLobe = bp * xBuckle * xBuckle * Math.exp(-0.68 * xBuckle * xBuckle);
@@ -798,7 +793,11 @@ export function emitDiffuseStellarSubsystem(
     const support = new Float32Array(nDisc);
     // Reserve a fixed thin-disc lane for the unresolved field. Keep the
     // thick (0) and spiral segment (1) lanes in the mass solve.
-    const isField = (i: number) => field > 0 && i % 5 === 3;
+    const isField = (i: number) => field + dispersed > 0 && i % 5 === 3;
+    // One in three of its slots holds the stars of the last 100 Myr that have
+    // left their associations.
+    const isYoung = (i: number) => dispersed > 0 && i % 15 === 3;
+    let youngSum = 0, youngMass = 0;
     let fieldSum = 0, fieldMass = 0, dWSum = 0, thinMass = 0, thickMass = 0;
     const lop = p.lopsidedM1 ?? 0;
     const vdi = p.clumpVdi ?? 0;
@@ -967,8 +966,9 @@ export function emitDiffuseStellarSubsystem(
       // Zero [0.04..0.06] thickness clamp deadzone!
       // Cold associations are compact vertically too. Otherwise a
       // projected knot becomes a streak along the minor axis.
-      const zThick = isThick ? Math.max(p.thick * mix(2.15, 1.58), 0.045)
-        : Math.max(p.thick * mix(.68, .55) * (1 - mix(.8, .69) * knot), .015);
+      // Heights are drawn from a Gaussian: 1.2533 gives it the mean height of an exponential of that scale.
+      const zThick = 1.2533 * (isThick ? Math.max(p.thick * mix(2.15, 1.58), 0.045)
+        : Math.max(p.thick * mix(.68, .55) * (1 - mix(.8, .69) * knot), .015));
       const flare = 1 + mix(.16 * Math.max(r - 1.5, 0), .38 * smoothstep01(1.45, 2.65, r));
       let x = r * Math.cos(phi);
       let y = r * Math.sin(phi);
@@ -1105,14 +1105,23 @@ export function emitDiffuseStellarSubsystem(
         // Recently dispersed stars form over a longer radial scale
         // than the mass-bearing disc. Their birth abundance follows
         // the midplane. Suppress the youngest tail inside the bar.
-        const inner = 1 - smoothstep01(1, breakRadius, r / SCENE_RD);
-        // A spread in dissolution ages keeps the bright tail of the
-        // luminosity function even when the mean approaches 1 Gyr.
-        logAge = light.fieldAge + light.activity * (.32 * inner + .72 * (uPop - .5));
         logZ = Math.max(-1.45, Math.min(.25, .08 + massMetallicity - .35 * Math.min(r, 2) - outer));
-        fieldSum += normW;
-        ml = stellarML(logAge, logZ);
-        fieldMass += normW * ml;
+        if (isYoung(i)) {
+          // Even in age, each slot weighted by its births and light then.
+          const a = 1 + (YOUNG_LIFE - 1) * randF32(seed, STREAM_PHOTO_VARIATION, 58, i);
+          logAge = 6 + Math.log10(a);
+          ml = stellarML(logAge, logZ);
+          normW *= births[a < KNOT_LIFE ? 0 : 1]! * youngPlace(a).dispersed / stellarML(logAge, 0);
+          youngSum += normW;
+          youngMass += normW * ml;
+        } else {
+          const a = YOUNG_LIFE + (1000 - YOUNG_LIFE) * randF32(seed, STREAM_PHOTO_VARIATION, 58, i);
+          logAge = 6 + Math.log10(a);
+          ml = stellarML(logAge, logZ);
+          normW /= stellarML(logAge, 0);
+          fieldSum += normW;
+          fieldMass += normW * ml;
+        }
       } else {
         ml = stellarML(logAge, logZ);
         dWSum += normW;
@@ -1138,6 +1147,7 @@ export function emitDiffuseStellarSubsystem(
     // radial M/L ratios and every light weight. Extreme handmade mixes
     // saturate at the oldest/youngest available SSP.
     if (fieldSum) discMass += (light.field + light.resolved) / light.diffuse * (tracerML - fieldMass / fieldSum);
+    if (youngSum) discMass -= dispersed * youngMass / youngSum;
     const target = discMass * dWSum / Math.max(wDisc, 1e-9) - thickMass;
     let scaleML = Math.max(.01, target / Math.max(1e-9, thinMass));
     // Low-Z old populations can hit the age ceiling. Reallocate their
@@ -1157,14 +1167,15 @@ export function emitDiffuseStellarSubsystem(
       scaleML = (target - capped) / free;
     }
     // A tiny exact budget may have no field slot. Fold that share back in.
-    const discScale = totalStellarLum1e6LsunR * (wDisc + (fieldSum ? 0 : field)) / Math.max(dWSum, 1e-8);
+    const discScale = totalStellarLum1e6LsunR * (wDisc + (fieldSum ? 0 : field) + (youngSum ? 0 : dispersed)) / Math.max(dWSum, 1e-8);
     const fieldStart = writer.count;
-    if (fieldSum) fieldSlot = index => index >= fieldStart && index < fieldStart + nDisc && isField(index - fieldStart);
+    if (fieldSum) fieldSlot = index => index >= fieldStart && index < fieldStart + nDisc && isField(index - fieldStart) && !isYoung(index - fieldStart);
     const fieldScale = fieldSum ? totalStellarLum1e6LsunR * field / fieldSum : 0;
+    const youngScale = youngSum ? totalStellarLum1e6LsunR * dispersed / youngSum : 0;
     for (let i = 0; i < nDisc; i++) {
       const o = i * 8;
       const unresolved = isField(i);
-      const lum = (unresolved ? fieldScale : discScale) * dWeights[i]!;
+      const lum = (isYoung(i) ? youngScale : unresolved ? fieldScale : discScale) * dWeights[i]!;
       writer.population({
         x: dRec[o + 0] ?? 0,
         y: dRec[o + 1] ?? 0,

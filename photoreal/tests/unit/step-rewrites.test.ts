@@ -8,7 +8,7 @@ import {
   GAMER_OCTAVE_RMS,
   LUT_N,
   LUT_NA,
-  gamerBandAlpha,
+  gamerBandOf,
   gamerLogPhi,
   gamerLut,
   gamerLutRowRead,
@@ -86,7 +86,7 @@ describe('step-rewrites verification', () => {
         const sf = gamerSum(P, GAMER_DEFAULTS, p, fp);
         let tf = 0, tl = 0;
         for (let b = 0; b < GAMER_BANDS; b++) {
-          tf += gamerLogPhi(sf[b]!, { ...GAMER_DEFAULTS, alpha: gamerBandAlpha(GAMER_DEFAULTS, b) }, 2, b);
+          tf += gamerLogPhi(sf[b]!, gamerBandOf(GAMER_DEFAULTS, b), 2, b);
           tl += evalLut(sf[b]!.zr, sf[b]!.su, b);
         }
         mF += Math.exp(tf);
@@ -95,7 +95,8 @@ describe('step-rewrites verification', () => {
       }
       // Phi has a long tail (standard deviation 2.5): allow three standard errors of the mean.
       const mean = mF / pts.length;
-      const tol = 1e-4 + 3 * Math.sqrt(Math.max(0, mF2 / pts.length - mean * mean) / pts.length);
+      // and 0.1% for the reads between LUT rows.
+      const tol = 1e-3 + 3 * Math.sqrt(Math.max(0, mF2 / pts.length - mean * mean) / pts.length);
       expect(Math.abs(mean - 1)).toBeLessThan(tol);
       expect(Math.abs(mLut / pts.length - 1)).toBeLessThan(tol);
     }

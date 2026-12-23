@@ -10,7 +10,7 @@
 @group(0) @binding(3) var<storage, read> base_splats: array<RadiativeSplat3D>;
 @group(0) @binding(5) var<storage, read> lod_weights: array<f32>;
 @group(0) @binding(6) var<storage, read_write> dust_emit: array<vec4<f32>>;
-@group(0) @binding(11) var<storage, read_write> peak: array<u32, 128>;
+@group(0) @binding(11) var<storage, read_write> peak: array<u32, 256>;
 @group(0) @binding(12) var<storage, read_write> partial_sums: array<vec4f>;
 
 // The catalogue retains the mass/age quadrature, heating samples and
@@ -28,7 +28,6 @@ fn population(sp: RadiativeSplat3D) -> u32 {
     if (c == COMPONENT_BAR) { return 2u; }
     return select(3u, 5u, c == COMPONENT_CLUMP);
   }
-  // Inner and outer spectra retain radial abundance and age differences.
   if (a == VOLUME_CLUSTER && c == COMPONENT_CLUMP) { return 5u; }
   if (a != VOLUME_STELLAR || (sp.seed_id & 0xffffffu) >= 500000u) { return 8u; }
   if (c == COMPONENT_BULGE) { return 0u; }
@@ -36,6 +35,17 @@ fn population(sp: RadiativeSplat3D) -> u32 {
   if (c == COMPONENT_BAR) { return 2u; }
   if (c == COMPONENT_DISC) { return select(3u, 4u, (sp.seed_id & 0xffffffu) % 5u == 0u); }
   return 8u;
+}
+
+// The thin disc's stars by age: knots under 10 Myr (5), the skirt they leave
+// behind them to 100 Myr (7), 100 Myr-1 Gyr (6) and older (3). The disc's field
+// slots (3 of 5) hold the skirt's dispersed stars. The margins take in the
+// rounding of the packed age. Same rule as volume/young-map.ts youngClass.
+fn population_aged(sp: RadiativeSplat3D) -> u32 {
+  let pop = population(sp);
+  let age = unpack2x16float(sp.spec01).x;
+  if (pop == 5u || (pop == 3u && (sp.seed_id & 0xffffffu) % 5u == 3u && age < 8.002)) { return select(7u, 5u, age < 7.); }
+  return select(pop, 6u, pop == 3u && age < 9.002);
 }
 
 // Read the catalogue once per system for all ten sums (eight populations,
@@ -65,16 +75,8 @@ fn spectra(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
       if (splat_scores(sp).w < 2.0) { total[select(9u, 8u, sp.dust_or_neb < 1.0)] += light; }
       continue;
     }
-    let pop = population(sp);
-    if (pop == 3u || pop == 5u) {
-      // Complementary weights keep a moving association continuous and
-      // preserve its entire SED. Inner slots 6/7 pair with outer 3/5.
-      let inner = 1. - smoothstep(.33,.73,length(local_position(sys,sp.pos.xyz).xy));
-      total[pop] += (1.-inner)*light;
-      total[select(6u,7u,pop == 5u)] += inner*light;
-    } else if (pop < 8u) {
-      total[pop] += light;
-    }
+    let pop = population_aged(sp);
+    if (pop < 8u) { total[pop] += light; }
   }
   for (var k = 0u; k < 10u; k++) {
     workgroupBarrier();

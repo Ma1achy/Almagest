@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+import { freePort } from './free-port.mjs';
 
 const [, , folder, label = 'after'] = process.argv;
 mkdirSync(folder, {recursive:true});
-const server = await createServer({server:{port:0}, envFile:false});
+const server = await createServer({server:{port: await freePort(), strictPort: true}, envFile:false});
 await server.listen();
 const browser = await chromium.launch({channel:'chrome', args:[
   '--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist',

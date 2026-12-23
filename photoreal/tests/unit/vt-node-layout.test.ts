@@ -8,7 +8,8 @@ import neb from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
 import dustIr from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
 import { CLIPMAP_CELL } from '../../src/photometric/generated/config';
 import { VT_COMP_ROWS, VT_FRAME_BYTES, VT_GROUP, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VT_BINDINGS } from '../../src/photometric/volume/bindings';
-import { VT_COMP_ROWS_SYS, VT_GAS_BLOCK_ROWS, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
+import { GAS_PARAM_VEC4, GAS_TABLE } from '../../src/photometric/physics/dust/gas-maps';
+import { VT_ANCHOR_ROWS, VT_BAND_ROWS, VT_FRAME_ROWS, VT_SYSTEM_ROWS, VT_COMP_ROWS_SYS, VT_GAS_BLOCK_ROWS, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
 import { VT_LEVEL_BIAS } from '../../src/photometric/volume/lattice';
 
 const code = [field, traverse, neb, dustIr, sample].map(s => s.replace(/^\/\/\s*#import.*$/gm, '')).join('\n');
@@ -43,7 +44,7 @@ describe('VolumeSampler v1 layout', () => {
   });
   test('VtPhys carries the population amendments (A1: mh, 8 formed-mass bins)', () => {
     const phys = struct('VtPhys').members.map(m => m.name);
-    expect(phys).toEqual(['p', 'sys', 'kappa', 'kappa_clumped', 'kappa_halo', 's2', 'phi', 'mass', 'mh', 'neb', 'shadow']);
+    expect(phys).toEqual(['p', 'sys', 'kappa', 'kappa_clumped', 'kappa_halo', 's2', 'phi', 'mass', 'mh', 'neb']);
   });
   test('bindings and constants', () => {
     const bound = new Map<string, number>();
@@ -53,7 +54,7 @@ describe('VolumeSampler v1 layout', () => {
     }
     const names: Record<keyof typeof VT_BINDINGS, string> = {
       systems: 'vt_systems', nodes: 'vt_nodes', prims: 'vt_prims_buf', tables: 'vt_tables', ssp: 'vt_ssp',
-      frame: 'vt_frame', c1: 't_c1', s0: 't_s0', s1: 't_s1', s2: 't_s2', l0: 't_l0', l1: 't_l1',
+      frame: 'vt_frame', c1: 't_c1', s0: 't_s0', s1: 't_s1', s2: 't_s2',
       sampler: 's_vt', gamerLut: 't_gamer_lut', stats: 'vt_stats', s3: 't_s3',
       comp: 'vt_comp', neb: 'vt_neb', nebFrame: 'u_neb', gas: 't_gas', gasSampler: 's_gas', dustIr: 'vt_dust_ir',
     };
@@ -65,8 +66,15 @@ describe('VolumeSampler v1 layout', () => {
     expect(Number(/const VT_SYS_GAS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.gasRows);
     expect(Number(/const VT_LEVEL_BIAS: i32 = (\d+);/.exec(traverse)![1])).toBe(VT_LEVEL_BIAS);
     expect(Number(/const VT_SYS_COMP: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.comps);
+    expect(Number(/const VT_SYS_BANDS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.bands);
+    expect(VtSysRow.bands).toBe(VtSysRow.comps + VT_COMP_ROWS_SYS * VT_MAX_COMP);
+    expect(VtSysRow.anchor).toBe(VtSysRow.bands + VT_BAND_ROWS);
+    expect(VT_SYSTEM_ROWS).toBe(VtSysRow.anchor + VT_ANCHOR_ROWS);
+    expect(Number(/const VT_FRAME_ROWS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_FRAME_ROWS);
     expect(Number(/const VT_COMP_ROWS_SYS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_COMP_ROWS_SYS);
     expect(Number(/const VT_MAX_COMP: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_MAX_COMP);
     expect(Number(/const VT_GAS_BLOCK: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_GAS_BLOCK_ROWS);
+    expect(Number(/const VT_GAS_HI: u32 = (\d+)u;/.exec(traverse)![1])).toBe(GAS_PARAM_VEC4);
+    expect(VT_GAS_BLOCK_ROWS).toBe(GAS_PARAM_VEC4 + GAS_TABLE / 4);
   });
 });

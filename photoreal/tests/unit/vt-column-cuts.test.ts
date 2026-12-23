@@ -10,13 +10,13 @@ import march from '../../src/shaders/photometric/dust-volume-march.wgsl?raw';
 
 const fx = buildFixture();
 const at = fx.twin.atlas;
-const source = samplerSource([at.c0.dims, at.c1.dims, at.c2.dims, at.l0.dims, at.l1.dims])
+const source = samplerSource([at.c0.dims, at.c1.dims, at.c2.dims])
   // A flat exponential disc (scale 0.4) out to the map's edge.
   .replace(/fn vt_gas_texel\(layer: u32, lod: i32, i: vec2i\) -> vec4f \{[\s\S]*?\n\}/, `fn vt_gas_texel(layer: u32, lod: i32, i: vec2i) -> vec4f {
   let n = max(1.0, floor(64.0 / exp2(f32(lod))));
   let r = 0.01 * exp((f32(i.x) + 0.5) / n * log(400.0));
   if (layer % 2u == 0u) { return vec4f(1.0, 0.6, 0.9, 0.25) * exp(-r / 0.4); }
-  return vec4f(0.0, 0.0, exp(-r / 0.4), 0.2 * exp(-r / 0.4));
+  return vec4f(0.0, exp(-r / 0.4), exp(-r / 0.4), 0.2 * exp(-r / 0.4));
 }`);
 
 const JITTERS = 16;
@@ -67,7 +67,7 @@ fn total(ol: vec3f, dl: vec3f, t0: ptr<function, array<f32, 32>>, t1: ptr<functi
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, new Uint32Array(4),
       undefined, new Float32Array(4 * 770), new Float32Array(4), fx.twin.dustIr!.slice()],
     // No halo dust: its bricks are a separate field.
-    2: [at.c0.data.slice(), new Float32Array(at.c1.data.length), at.c2.data.slice(), at.l0.data.slice(), at.l1.data.slice()],
+    2: [at.c0.data.slice(), new Float32Array(at.c1.data.length), at.c2.data.slice()],
   });
   return rays.map((_, i) => [...result.slice(i * cutSets.length, (i + 1) * cutSets.length)]);
 }
@@ -87,9 +87,9 @@ describe('closed-form columns do not see node faces', () => {
     ['kd', 0.03, 'let c = vt_sheet_column(s, ray, ta, tb); tau += c.x + c.y + c.z + c.w;', `tau += ${block};`,
       `tau += vt_sheet_column_dense1(0u, s.node[0], ray.o, ray.d, ray.fp0, ray.fp_rate, ta, tb${/fn vt_sheet_column_dense1\([^)]*jitter/.test(source) ? ', ray.jitter' : ''});`],
     // The gas's own light over the same steps (the march's thin steps left it out).
-    ['neb.x', 0.03, `tau += 0.0 * ${block} + vt_col.hii;`],
+    ['neb.x', 0.03, `tau += 0.0 * ${block} + vt_col.neb.x;`],
     // Thicker than the layer its reading point is drawn from.
-    ['neb.y', 0.05, `tau += 0.0 * ${block} + vt_col.dig;`],
+    ['neb.y', 0.05, `tau += 0.0 * ${block} + vt_col.neb.y;`],
   ] as [string, number, ...string[]][])('%s of a step is what marching it gives', (field, tolerance, ...calls) => {
     const truth = columns(marched(field), rays, [even]);
     for (const call of calls) columns(call, rays, cutSets).forEach((cut, i) => cut.forEach((c, k) => {

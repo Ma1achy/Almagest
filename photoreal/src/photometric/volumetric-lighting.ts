@@ -20,10 +20,7 @@ import {
   type CameraState,
 } from '../rosse-core/camera';
 import { evaluateMergerCores, isDynamicalMergerEnabled } from './sim/merger-sim';
-import {
-  channelGrainOptics,
-  resolveBandWavelengthsUm,
-} from './spectra';
+import { bandScattering } from './spectra';
 import {
   type GalaxyStructureContext,
 } from './subsystems/galaxy-field';
@@ -56,16 +53,11 @@ export class VolumetricLightingCompiler {
     const msBoost = Math.min(Math.max(obs.multiScatterBoost ?? 1.0, 0.2), 1.6);
     const dustStr = obs.enableDust ? Math.max(params.dust, 0.0) : 0.0;
 
-    // 1. Albedo and asymmetry of the grain model per channel (physics/dust/grain.ts),
-    // over the filter's throughput where it has one, else at its rest wavelength.
-    const effBandLams = resolveBandWavelengthsUm(obs);
-    const inv1pZ = 1.0 / Math.max(1.0 + obs.redshiftZ, 1.0);
-    const lamR = Math.max(effBandLams[0] * inv1pZ, 0.09);
-    const lamG = Math.max(effBandLams[1] * inv1pZ, 0.09);
-    const lamB = Math.max(effBandLams[2] * inv1pZ, 0.09);
-    const [oR, oG, oB] = channelGrainOptics(obs, [lamR, lamG, lamB]);
-    const omR = oR.albedo, omG = oG.albedo, omB = oB.albedo;
-    const gR = oR.g, gG = oG.g, gB = oB.g;
+    // 1. Albedo and asymmetry of the grain model per channel (physics/dust/grain.ts).
+    const { restUm, albedo, g } = bandScattering(obs);
+    const [lamR, lamG, lamB] = restUm;
+    const [omR, omG, omB] = albedo as [number, number, number];
+    const [gR, gG, gB] = g as [number, number, number];
     const gMean = (omR * gR + omG * gG + omB * gB) / Math.max(omR + omG + omB, 1e-4);
 
     // 2. Multi-phase H II ionization zone tints (inner [O III] 0.501 um vs outer Ha/[N II]/[S II] 0.658 um & 3.3/7.7 um PAH)

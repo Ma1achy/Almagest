@@ -14,6 +14,8 @@ import sedTable from '../default_sed_v2.json';
 
 export const DIR_ROWS = 64;
 export const DIR_AXES = 56;
+/** Blocks a galaxy: the table being marched, then the display's and up to three filter layers'. */
+export const DIR_BLOCKS = 5;
 export const DUST_MASS_PER_H = 1.398e-26;
 /**
  * Absorbed (= emitted) power per H at U = 1 of DL07 MW3.1 dust, mean over
@@ -22,19 +24,12 @@ export const DUST_MASS_PER_H = 1.398e-26;
 export const DUST_IR_P1_PER_H = 4.47e-24;
 /** Extinction cross-section at V per gram of dust: tau_V / N_H = 4.88e-22 cm^2 (A_V / N_H = 5.3e-22) over 1.398e-26 g/H. */
 export const DUST_K_V_CM2_PER_G = 4.88e-22 / DUST_MASS_PER_H;
-/**
- * Mean absorption cross-section of dust for starlight over its V extinction
- * (bolometric). Interim constant until the light groups carry their own
- * component SEDs (S3, node stats): an old disc population absorbs at about
- * its optical albedo-corrected value, a young one well above it.
- */
-export const DUST_ABS_BOL_OVER_V = 1.0;
 /** q_PAH until x_ion is filled (S3): the DL07 Milky Way value. */
 export const DUST_Q_PAH_DEFAULT = 0.025;
 const LSUN_ERG = 3.828e33;
 const KPC_CM = 3.0857e21;
 
-/** Light-group flux to absorbed power per gram: c_F = K_V 1e6 L_sun / (cm per world unit)^2 (frame row 3.y). */
+/** Light-group flux to absorbed power per gram: c_F = K_V 1e6 L_sun / (cm per world unit)^2 (band row 3.y). */
 export function dustIrFluxScale(kpcPerUnit: number): number {
   const cm = kpcPerUnit * KPC_CM;
   return DUST_K_V_CM2_PER_G * 1e6 * LSUN_ERG / (cm * cm);

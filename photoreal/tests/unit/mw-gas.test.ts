@@ -5,7 +5,8 @@ import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/ga
 import { discDustRatio } from '../../src/photometric/physics/gas/gas-field';
 import { dispersionHI, dispersionH2 } from '../../src/photometric/physics/gas/vertical';
 import { atomicColumn } from '../../src/photometric/physics/gas/profiles';
-import { buildGasMaps, HALPHA_PER_SFR, HALPHA_UNIT } from '../../src/photometric/physics/dust/gas-maps';
+import { KPC, M_H, MSUN, TAU_V_PER_H } from '../../src/photometric/physics/spectrum/domain';
+import { buildGasMaps, GAS_PARAM_VEC4, GAS_TABLE, hydrogenPerDust, HALPHA_PER_SFR, HALPHA_UNIT } from '../../src/photometric/physics/dust/gas-maps';
 import { bubble, dustSmooth, solarLayer } from '../../src/photometric/physics/dust/density';
 import { radialSummary } from '../../src/photometric/dust-metrics';
 
@@ -74,11 +75,22 @@ it('resolves MW atomic lanes and the solar annulus without adding gas', () => {
     const r = m.rMin * Math.exp(i * m.lnSpan / n);
     const area = Math.PI * r * r * Math.expm1(2 * m.lnSpan / n) / n;
     for (let j = 0; j < n; j++) {
-      luminosity += m.aux[4 * (i*n+j) + 1]! * area;
+      luminosity += m.aux[4 * (i*n+j) + 1]! * area * m.params[4 * (GAS_PARAM_VEC4 - 1) + 1]!;
       young += m.aux[4 * (i*n+j) + 2]! * area;
     }
   }
   expect(young).toBeCloseTo(1, 5);
+  // The 21 cm line's hydrogen, undone from the dust maps, is the disc's own (helium apart) where it has dust.
+  const perDust = hydrogenPerDust(gas, m.rMin, m.lnSpan), warm = m.params[4 * (GAS_PARAM_VEC4 - 1) + 2]!;
+  let atoms = 0;
+  for (let i = 0; i < n; i++) {
+    const r = m.rMin * k * Math.exp((i + .5) * m.lnSpan / n), area = r * r * m.lnSpan / n * 2 * Math.PI / n * KPC ** 2;
+    const x = Math.min(Math.max((i + .5) * GAS_TABLE / n - .5, 0), GAS_TABLE - 1), a = Math.min(Math.floor(x), GAS_TABLE - 2);
+    const gain = perDust[a]! + (x - a) * (perDust[a + 1]! - perDust[a]!);
+    for (let j = 0; j < n; j++) atoms += (m.map[4 * (i * n + j) + 1]! + warm * m.map[4 * (i * n + j) + 2]!) * gain / TAU_V_PER_H * area;
+  }
+  expect(perDust.every((x) => x > 0)).toBe(true);
+  expect(Math.abs(atoms * M_H / MSUN / ((g.outside('HI', m.rMin * k) - g.outside('HI', m.rMin * k * Math.exp(m.lnSpan))) / 1.36 ) - 1)).toBeLessThan(.02);
   expect(luminosity * HALPHA_UNIT / HALPHA_PER_SFR).toBeCloseTo(g.masses.mH2 / g.masses.depletion, 2);
   for (const r of [.5 * g.r25, .7 * g.r25]) {
     const i = Math.round(Math.log(r / (m.rMin * k)) / m.lnSpan * m.params[2]! - .5);

@@ -36,10 +36,10 @@
 
 struct DustFieldParams {
   scale: vec4f,   // x top period (scene units), y period ratio, z shear multiplier (turnovers; B stretch), w vertical compression
-  shape: vec4f,   // x structure on (0 = flat field), y core radius of the log-spiral default shear (scene units), z unused, w unused
+  shape: vec4f,   // x structure on (0 = flat field), y core radius of the log-spiral default shear (scene units), z radius where the largest eddies reach the top period (scene units, 0 everywhere), w their size at the centre over that
   phase: vec4f,   // xyz noise phase (seed), w unused
   amp: array<vec4f, 4>, // GAMER octave amplitudes a_k / sigma_total (16)
-  gamer: vec4f,   // x alpha, y unresolved-rms factor (octave rms / sigma_total), z unused, w unused
+  gamer: vec4f,   // x alpha, y unresolved-rms factor (octave rms / sigma_total), z band decay (host only), w unused
 }
 
 const DUST_TILE_SPAN: f32 = 4.0;
@@ -98,16 +98,33 @@ fn dust_log_spiral_shear(r: f32) -> vec2f {
 fn dust_frame(rel: vec3f) -> vec4f { return dust_frame_at(rel, u_dust_field.scale); }
 
 fn dust_frame_at(rel: vec3f, scale: vec4f) -> vec4f {
-  let origin = dust_anchor(0u);
   let turn = dust_anchor(1u);
+  let at = dust_place(rel, scale);
+  let m = dust_turn(rel.xy, at.world, at.shear.x);
+  let stretch = max(dust_eddy_stretch(at.shear.y), scale.w);
+  return vec4f(turn.x * m.x - turn.y * m.y, turn.y * m.x + turn.x * m.y, at.rel.z, stretch);
+}
+
+struct DustPlace {
+  rel: vec3f,      // offset from the origin, z compressed
+  r: f32,          // galactocentric radius
+  world: vec2f,    // the point about the axis
+  shear: vec2f,    // backtrace angle less the origin's, strain (the largest eddies')
+}
+fn dust_place(rel: vec3f, scale: vec4f) -> DustPlace {
+  let origin = dust_anchor(0u);
   let world = origin.xy + rel.xy;
   let r = length(world);
   let dr = dot(2.0 * origin.xy + rel.xy, rel.xy) / max(r + origin.w, 1e-30);
-  let sh = dust_shear(r, dr) * scale.z;
+  return DustPlace(vec3f(rel.xy, rel.z * scale.w), r, world, dust_shear(r, dr) * scale.z);
+}
+
+// R(a) world - origin, for world = origin + rel.
+fn dust_turn(rel: vec2f, world: vec2f, a: f32) -> vec2f {
   // R(a) world - origin = rel + (R(a) - 1) world. Both terms are as small as
   // the offset, so its relative precision survives. The series keeps sin
   // relatively exact at small angles, where WGSL bounds only its absolute error.
-  let h = 0.5 * sh.x;
+  let h = 0.5 * a;
   let h2 = h * h;
   var sn = h * (1.0 - h2 * (0.166666667 - h2 * 0.00833333333));
   var cs = 1.0 - h2 * (0.5 - h2 * 0.0416666667);
@@ -117,20 +134,23 @@ fn dust_frame_at(rel: vec3f, scale: vec4f) -> vec4f {
   }
   let s = 2.0 * sn * cs;
   let v = 2.0 * sn * sn;
-  let m = rel.xy - vec2f(v * world.x + s * world.y, v * world.y - s * world.x);
-  let stretch = max(0.5 * (abs(sh.y) + sqrt(4.0 + sh.y * sh.y)), scale.w);
-  return vec4f(turn.x * m.x - turn.y * m.y, turn.y * m.x + turn.x * m.y, rel.z * scale.w, stretch);
+  return rel - vec2f(v * world.x + s * world.y, v * world.y - s * world.x);
 }
 
 // ---------------------------------------------------------------- origin
 // Rows of the origin's anchor (physics/dust/anchor.ts writes them).
 const DUST_ANCHOR_FREQ: u32 = 7u;
-const DUST_ANCHOR_OCTAVES: u32 = 11u;
-const DUST_ANCHOR_ROWS: u32 = 27u;
+const DUST_ANCHOR_AGE: u32 = 11u;
+const DUST_ANCHOR_TURNS: u32 = 15u;
+const DUST_ANCHOR_OCTAVES: u32 = 23u;
+// The turns and octaves are kept twice: for the disc's shear, and for the named clouds' smaller one.
+const DUST_ANCHOR_SET: u32 = 24u;
+const DUST_ANCHOR_ROWS: u32 = 63u;
+var<private> dust_anchor_set: u32 = 0u;
 
 // Noise of octave k at dp = frame offset from the origin x the octave's frequency.
 fn dust_octave(k: u32, dp: vec3f) -> f32 {
-  let at = dust_anchor(DUST_ANCHOR_OCTAVES + k);
+  let at = dust_anchor(dust_anchor_set + DUST_ANCHOR_OCTAVES + k);
   return gamer_noise(bitcast<u32>(at.w), at.xyz + GAMER_ROT[k] * dp);
 }
 
@@ -206,42 +226,118 @@ fn gamer_resolve(width: f32) -> f32 {
   return 1.0 - smoothstep(0.25, 0.5, width);
 }
 
+// The largest eddies follow the layer's height, close to a straight line in
+// radius (drive: shape.zw). Octaves wider than they are drop out and the rest
+// take their variance: the same turbulence, driven at a smaller size.
+// Twin: gamerDrive in gamer.ts.
+fn gamer_drive(b: u32, r: f32, drive: vec2f, frequency: f32) -> f32 {
+  if (b > 0u || r >= drive.x) { return 1.0; }
+  return 1.0 - smoothstep(1.0, 2.0, 1.0 / (max(mix(drive.y, 1.0, r / drive.x), 0.25) * frequency));
+}
+
+// A band's four octaves make two sums, 0 and 3, 1 and 2 (gamer.ts GAMER_PAIR). The
+// density peaks where both are 0, which is on lines; one sum alone is 0 on closed
+// surfaces, and its columns are nets with round holes. The variance in each sum's
+// octaves (driven) divides it. Returns the pair's length and rms unresolved sigma.
+// Each sum is first standardised (gamer_unit).
+// Which of the two sums octave j belongs to, as a unit vector (no indexing by a variable: slow in registers).
+fn gamer_own(j: u32) -> vec2f { return select(vec2f(1.0, 0.0), vec2f(0.0, 1.0), ((j ^ (j >> 1u)) & 1u) != 0u); }
+fn gamer_unit(sums: vec2f, driven: vec2f, octave_rms: f32) -> vec2f { return sums * inverseSqrt(driven) / octave_rms; }
+
+// Small strands run along the large ones they belong to. The finer bands are read
+// at a place shifted by the coarser bands' two sums, which squeezes them where the
+// sums change and so draws them out along the coarser lines. No extra read. A cloud
+// is small beside the coarsest band, whose squeeze is then the same all over it: at
+// 0.1 periods every cloud was combed one way. At 0.03 [assumed] the squeeze is 1.1 at
+// one sigma, 1.2 at two, which the filter allows for. The contrast of the clouds does
+// not depend on it.
+const GAMER_WARP: f32 = 0.03;
+const GAMER_SQUEEZE: f32 = 1.2;
+// f0: the band's first frequency; the shift comes in scene units.
+fn gamer_shift(z: vec2f, f0: f32) -> vec3f { return (z.x * vec3f(0.36, 0.48, 0.8) + z.y * vec3f(0.8, -0.6, 0.0)) * (GAMER_WARP / f0); }
+
+fn gamer_pair(z: vec2f, unresolved: vec2f, driven: vec2f) -> vec2f {
+  return vec2f(length(z), min(1.0, sqrt(0.5 * dot(unresolved, 1.0 / driven))));
+}
+
+// Length of path one read stands for (scene units), 0 for a point. An octave of
+// period p keeps (1 + depth / p)^-0.2 of its variance in that read and the rest
+// counts as unresolved. A mean of the noise itself would keep 1 / (1 + depth / p),
+// but the density peaks on thin lines, and a column of it stays rough: with 0.2 the
+// 16 largest clouds have rms 0.05 0.10 0.16 of ln column at 1-2, 2-4 and 4-8 pc,
+// Ophiuchus (Planck) 0.09 0.11 0.14.
+const GAMER_PATH: f32 = -0.1;
+var<private> gamer_depth: f32 = 0.0;
+
+// The disc's shear of one octave. An eddy gathers the strain of its own turnover, its size over its speed: size^(2/3)
+// for speed ~ size^(1/3) (cold clouds, speed ~ size^0.5, would give size^0.5). Small eddies are hardly drawn out.
+// The octaves' ages, 1 at the first, are rows of the anchor. strain: the largest eddies' times that age.
+fn dust_eddy_stretch(strain: f32) -> f32 { return 0.5 * (abs(strain) + sqrt(4.0 + strain * strain)); }
+// The point in octave k's frame, less the origin in that frame. angle: the octave's backtrace at the point
+// less that at the origin. Twin: eddyFrame in field.ts.
+fn dust_eddy_frame(rel: vec3f, world_xy: vec2f, angle: f32, k: u32) -> vec3f {
+  let m = dust_turn(rel.xy, world_xy, angle);
+  let pair = dust_anchor(dust_anchor_set + DUST_ANCHOR_TURNS + k / 2u);
+  let turn = select(pair.xy, pair.zw, (k & 1u) != 0u);
+  return vec3f(turn.x * m.x - turn.y * m.y, turn.y * m.x + turn.x * m.y, rel.z);
+}
+
 // The local shell and measured clouds need two conditional means at
 // the same position. The broader footprint can only remove octaves.
 // Share all eight lattice hashes per octave and filter each sum separately.
 struct GamerBand {
   fine: vec2f,
   coarse: vec2f,
-  has_fine: bool,
+  next: bool,      // some octave is resolved
+  shift: vec3f,    // scene units
   has_coarse: bool,
 }
 
-// dq: frame offset from the origin; fp in scene units.
-fn gamer_band(dq: vec3f, fp: vec2f, stretch: f32, b: u32) -> GamerBand {
-  var sum = vec2f(0);
-  var unresolved = vec2f(0);
-  var resolved = vec2<bool>(false);
+// rel: offset from the origin, z compressed; world_xy: the point about the galaxy's axis; moved, fp in scene units.
+fn gamer_band(rel: vec3f, world_xy: vec2f, r: f32, moved: vec3f, fp: vec2f, sh: vec2f, b: u32) -> GamerBand {
+  let scale = u_dust_field.scale;
   let freq = dust_anchor(DUST_ANCHOR_FREQ + b);
+  let age = dust_anchor(DUST_ANCHOR_AGE + b);
+  // Fine and coarse reads of the two sums.
+  var fine = vec2f(0);
+  var coarse = vec2f(0);
+  var left_fine = vec2f(0);
+  var left_coarse = vec2f(0);
+  var driven = vec2f(0);
+  var resolved = vec2<bool>(false);
   for (var j = 0u; j < 4u; j++) {
     let k = 4u * b + j;
-    let ak = u_dust_field.amp[b][j];
-    let width = fp * stretch * freq[j];
-    let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y));
-    unresolved += (1.0 - w * w) * ak * ak;
+    let own = gamer_own(j);
+    let ak = u_dust_field.amp[b][j] * gamer_drive(b, r, u_dust_field.shape.zw, freq[j] * scale.x);
+    driven += own * (ak * ak);
+    let width = fp * max(dust_eddy_stretch(sh.y * age[j]), scale.w) * freq[j];
+    let w = vec2f(gamer_resolve(width.x), gamer_resolve(width.y)) * pow(1.0 + gamer_depth * freq[j], GAMER_PATH);
+    left_fine += own * ((1.0 - w.x * w.x) * ak * ak);
+    left_coarse += own * ((1.0 - w.y * w.y) * ak * ak);
     if (w.x > 0.0) {
       resolved.x = true;
       resolved.y = resolved.y || w.y > 0.;
-      sum += w * ak * dust_octave(k, dq * freq[j]);
+      let n = ak * dust_octave(k, (dust_eddy_frame(rel, world_xy, sh.x * age[j], k) + moved) * freq[j]);
+      fine += own * (w.x * n);
+      coarse += own * (w.y * n);
     }
   }
-  let sigma = min(vec2f(1), sqrt(unresolved) * u_dust_field.gamer.y);
-  return GamerBand(vec2f(sum.x,sigma.x), vec2f(sum.y,sigma.y), resolved.x, resolved.y);
+  let rms = u_dust_field.gamer.y;
+  let z = gamer_unit(fine, driven, rms);
+  return GamerBand(gamer_pair(z, left_fine, driven),
+    gamer_pair(gamer_unit(coarse, driven, rms), left_coarse, driven),
+    resolved.x, gamer_shift(z, freq.x), resolved.y);
 }
 
 // Per-band (z_r, sigma_u) for the parity spec: band b at an offset from the origin.
 fn gamer_sum(rel: vec3f, footprint: f32, b: u32) -> vec2f {
-  let frame = dust_frame(rel);
-  return gamer_band(frame.xyz, vec2f(max(footprint, 0.0)), frame.w, b).fine;
+  let at = dust_place(rel, u_dust_field.scale);
+  let fp = vec2f(max(footprint, 0.0));
+  var moved = vec3f(0.0);
+  for (var c = 0u; c < b; c++) {
+    moved += gamer_band(at.rel, at.world, at.r, moved, fp * select(1.0, GAMER_SQUEEZE, c > 0u), at.shear, c).shift;
+  }
+  return gamer_band(at.rel, at.world, at.r, moved, fp * select(1.0, GAMER_SQUEEZE, b > 0u), at.shear, b).fine;
 }
 
 // Unit-mean filtered density from (z_r, sigma_u) for a filament power
@@ -249,9 +345,9 @@ fn gamer_sum(rel: vec3f, footprint: f32, b: u32) -> vec2f {
 // host sampler repeats.
 const GAMER_LUT_N: f32 = 64.0;
 const GAMER_LUT_NA: f32 = 4.0;
-// One LUT slice per band, baked at that band's filament power.
+// One LUT slice per band, baked at that band's filament power and floor.
 fn gamer_phi(zs: vec2f, band: u32) -> f32 {
-  let u = sqrt(min(abs(zs.x), 8.0) / 8.0);
+  let u = sqrt(min(zs.x, 8.0) / 8.0);
   let w = (f32(band) + 0.5) / GAMER_LUT_NA;
   // Rows sit at sigma_u = j / (N - 1), so sigma_u maps to texel centres exactly.
   let v = (clamp(zs.y, 0.0, 1.0) * (GAMER_LUT_N - 1.0) + 0.5) / GAMER_LUT_N;
@@ -262,26 +358,41 @@ fn gamer_phi(zs: vec2f, band: u32) -> f32 {
 
 // rel: offset from the origin in scene units (galaxy axes, z up); footprint
 // = pixel size at the sample in scene units. Returns a unit-mean density multiplier >= 0:
-// GAMER structure filtered to the footprint.
-fn dust_pair(rel: vec3f, footprint: vec2f) -> vec2f {
-  if (u_dust_field.shape.x == 0.0) { return vec2f(1); }
-  let frame = dust_frame(rel);
-  let fp = max(footprint, vec2f(0));
+// GAMER structure filtered to the footprint. xy: all bands at the two
+// footprints, zw: the first band alone, 350 to 44 pc.
+fn dust_pair(rel: vec3f, footprint: vec2f) -> vec4f {
+  if (u_dust_field.shape.x == 0.0) { return vec4f(1); }
+  let scale = u_dust_field.scale;
+  let at = dust_place(rel, scale);
+  var fp = max(footprint, vec2f(0));
+  // The coarser strands' shift, added in each octave's own frame.
+  var moved = vec3f(0.0);
   // GAMER band cascade: Phi = prod_b G(z_b, sigma_b) / M. A band with no
   // resolved octave filters to exactly 1, and so do all finer bands.
   var phi = vec2f(1);
+  var large = vec2f(1);
   for (var b = 0u; b < 4u; b++) {
     // GAMER_LAC >= 0.965, so at this ratio every octave is at least
     // as fine as the first. At width 0.5 gamer_resolve is already zero.
     // Keep the ordinary band test for custom ratios without this bound.
-    if (u_dust_field.scale.y >= 1.04 && fp.x * frame.w * dust_anchor(DUST_ANCHOR_FREQ + b).x >= 0.5) { break; }
-    let r = gamer_band(frame.xyz, fp, frame.w, b);
-    if (!r.has_fine) { break; }
+    let first = dust_anchor(DUST_ANCHOR_FREQ + b).x;
+    if (scale.y >= 1.04 && fp.x * max(dust_eddy_stretch(at.shear.y * dust_anchor(DUST_ANCHOR_AGE + b).x), scale.w) * first >= 0.5) { break; }
+    let r = gamer_band(at.rel, at.world, at.r, moved, fp, at.shear, b);
+    if (!r.next) { break; }
     phi.x *= gamer_phi(r.fine, b);
     if (r.has_coarse) { phi.y *= gamer_phi(r.coarse, b); }
+    moved += r.shift;
+    if (b == 0u) { fp *= GAMER_SQUEEZE; large = phi; }
   }
-  return phi;
+  return vec4f(phi, large);
 }
+
+// Where a point sits in the pattern. The gas is made in its own
+// layer, so its height is taken above the warped midplane (gas map aux.x):
+// a change of warp then carries the disc's structure with it. A named cloud
+// takes the height above its own centre, which moves with the midplane too.
+// mid: height of that plane in the galaxy.
+fn dust_point(rel: vec3f, mid: f32) -> vec3f { return vec3f(rel.xy, rel.z - mid); }
 
 fn dust_field(rel: vec3f, footprint: f32) -> f32 {
   return dust_pair(rel, vec2f(footprint)).x;

@@ -257,13 +257,15 @@ def condition(j, obs):
     else:
         bar = incidence * np.clip((obs["bar"] - 0.045) * 4, 0, 0.85)
     if not s4:
+        # Axis ratio with the transverse dispersion of the earlier fit: the
+        # profile of physics/stellar-bar.ts has a dispersion of .35 b.
         p["barWidth"] = float(
             np.clip(
-                0.188
-                - 0.18 * obs.get("ellipticity", 0.22)
-                - 0.012 * (obs.get("bar_contrast", 2) - 1),
-                0.075,
-                0.18,
+                0.533
+                - 0.51 * obs.get("ellipticity", 0.22)
+                - 0.034 * (obs.get("bar_contrast", 2) - 1),
+                0.21,
+                0.51,
             )
         )
     number = votes(j, "t11")

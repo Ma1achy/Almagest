@@ -1,8 +1,13 @@
+import { layerReach } from './physics/stellar-layers';
 import { ciottiSersicBn } from './subsystems/diffuse-stellar';
+import { BAR_Q } from './physics/stellar-bar';
+import { middleDepth, lightByAge, shapeOf } from './physics/stellar-ages';
 import { evalSpiralKinematics, spiralArmAngleAtR, type GalaxyStructureContext } from './subsystems/galaxy-field';
 
-// DustClip ends with five header vectors, 256 arm rows and two halo vectors.
-export const STELLAR_PATTERN_FLOATS = 20 + 256 * 12 + 8;
+// DustClip ends with five header vectors, 256 arm rows, two halo vectors and
+// the light near stars leave to the field (subsystems/near-groups.ts; none by default, 1 / their reach in slot 15).
+export const NEAR_ROWS = 16;
+export const STELLAR_PATTERN_FLOATS = 20 + 256 * 12 + 8 + 4 * NEAR_ROWS;
 
 /**
  * Normalize the Prugniel-Simien deprojection in units of the half-light radius.
@@ -28,6 +33,17 @@ export function spheroidFit(index: number, edge = Infinity) {
   return [bn, slope, norm, floor * norm] as const;
 }
 
+/**
+ * Depth of the old stars' arms (stellar-field.wgsl arms). Their arm to
+ * interarm light at 2 um is 1.32 in the Milky Way (Drimmel & Spergel 2001),
+ * whose arm strength here is .62, and 1.8-3 in M51 (Rix & Rieke 1993), as
+ * strong as arms get: 2.4 at strength 1. The power law between them is assumed.
+ * Flocculent arms are gas and young stars, so little of it is left there.
+ */
+export function armDepth(strength: number, flocculent: number) {
+  return .37 * Math.max(0, Math.min(1, strength)) ** 2.5 * (1 - .9 * flocculent);
+}
+
 /** `radius` (galaxy units): in-plane radius of the ellipsoid the starlight is drawn in (DustClip cfg.w, march star_bound). */
 export function stellarPattern(ctx?: GalaxyStructureContext, radius = Infinity) {
   const table = new Float32Array(STELLAR_PATTERN_FLOATS);
@@ -44,10 +60,10 @@ export function stellarPattern(ctx?: GalaxyStructureContext, radius = Infinity) 
   const bulgeRe = p.bulgeSize * (1 + .45 * ctx.wEllip);
   const bulge = spheroidFit(index, edge(Math.max(.025, bulgeRe), Math.max(.2, p.bulgeFlat)));
   table.set([
-    Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * (p.barWidth ?? .066),
+    Math.cos(ctx.barAngleRad), Math.sin(ctx.barAngleRad), p.barLen, p.barLen * Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q)),
     bulgeRe, p.bulgeFlat, index, p.bpPseudobulge ?? 0,
-    n, p.scaffoldOnly ? 0 : p.armStrength, p.armWidth, p.thick,
-    ctx.wBar, p.seed % 1024, p.warpStrength ?? 0, (p.warpAngleDeg ?? 0) * Math.PI / 180,
+    n, 0, p.armWidth, p.thick,
+    ctx.wBar, p.seed % 1024, layerReach(ctx, radius), 0,
     ...bulge.slice(0, 3), Number(!!ctx.placedPopulations),
   ]);
   // Match the extended stellar envelope used by the heating quadrature.
@@ -56,13 +72,16 @@ export function stellarPattern(ctx?: GalaxyStructureContext, radius = Infinity) 
   const haloN = 1.6 + .8*icl;
   const haloRe = 1.75 + .9*icl, haloFlat = Math.max(p.bulgeFlat*.95, .52);
   table.set([haloRe, haloFlat, haloN, bulge[3],
-    ...spheroidFit(haloN, edge(haloRe, haloFlat))], table.length - 8);
-  // Interpolate the unwrapped phases before taking the angular distance.
+    ...spheroidFit(haloN, edge(haloRe, haloFlat))], 20 + 256 * 12);
+  // Each row: eight unwrapped arm phases (interpolated before taking the angular distance), then for the stars over and
+  // under 1 Gyr their light over exp(-r / SCENE_RD), and the depth of their arms (physics/stellar-ages.ts).
+  const ages = lightByAge(ctx), old = shapeOf(ages, 3), middle = shapeOf(ages, 2), depth = p.scaffoldOnly ? 0 : armDepth(p.armStrength, ctx.wFlocc);
   for (let i = 0; i < 256; i++) {
     const r = i / 64;
     const j = 20 + 12 * i;
     for (let a = 0; a < n; a++) table[j + a] = spiralArmAngleAtR(ctx, a, r);
-    table[j + 8] = evalSpiralKinematics(ctx, Math.max(.01, r)).dustPhaseRad;
+    const kin = evalSpiralKinematics(ctx, Math.max(.01, r));
+    table.set([old[i]!, middle[i]!, depth, middleDepth(depth, n, ctx.tanPitch, kin.kappa / kin.omega)], j + 8);
   }
   return table;
 }

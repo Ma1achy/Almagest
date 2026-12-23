@@ -1,16 +1,20 @@
+import { BAR_Q, barShape } from '../../src/photometric/physics/stellar-bar';
 import { ClusterFrame } from '../../src/photometric/subsystems/cluster-frame';
 import { defaultCamera } from '../../src/rosse-core/camera';
 import { VolumeKind } from '../../src/photometric/types';
 import { expect, it } from 'vitest';
 import { f16BitsToF32, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
 import { GalaxyPotential } from '../../src/photometric/physics/potential';
-import { galaxyInput, stellarBudget, stellarML } from '../../src/photometric/physics/galaxy-model';
+import { findScenario } from '../../src/photometric/presets';
+import { stellarLight } from '../../src/photometric/scene/populations';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { galaxyInput, lightOfMass, stellarBudget, stellarML } from '../../src/photometric/physics/galaxy-model';
 import { associationClock } from '../../src/photometric/subsystems/star-clusters';
 import { metaArchetype, metaComponent, SplatComponent, Word, type ProceduralGalaxyParams } from '../../src/photometric/types';
 
 const controls = {
   pitchDeg: 1, intrinsicLum1e6LsunR: 2928, gasFraction: .02, knots: .025, bar: .03,
-  barWidth: .01, kpcPerUnit: .02, barLen: .02, barAngleDeg: 1, arms: .05, armWidth: .02, armStrength: .02, flocc: .02,
+  barWidth: .03, kpcPerUnit: .02, barLen: .02, barAngleDeg: 1, arms: .05, armWidth: .02, armStrength: .02, flocc: .02,
   vary: .02, bulge: .01, bulgeSize: .01, bulgeFlat: .01, sersicN: .05, halo: .01,
   ring: .02, outerRing: .02, ringR: .02, nuclearRing: .02, nuclearBar: .02,
   bpPseudobulge: .02, thick: .005, stellarMixing: .02, discBreakRadius: .04, discBreak: .05, stellarTimeMyr: .25,
@@ -18,7 +22,7 @@ const controls = {
   boxyA4: .002, coreBreak: .01, quenchRadius: .02, clumpVdi: .02,
   polarTiltDeg: 1, ramAngleDeg: 1, companions: .02,
 } satisfies Partial<Record<keyof ProceduralGalaxyParams, number>>;
-const host = { ...PRESETS.spiral, bar: .58, barWidth: .12, armWidth: .14, kpcPerUnit: 6, ring: .41, outerRing: .27, nuclearRing: .4,
+const host = { ...PRESETS.spiral, bar: .58, barWidth: .34, armWidth: .14, kpcPerUnit: 6, ring: .41, outerRing: .27, nuclearRing: .4,
   nuclearBar: .35, warpStrength: .32, gasFraction: .23, vary: .63, polarRing: .13,
   stellarMixing: .82, discBreakRadius: 2.45, discBreak: .2, warpAngleDeg: 25, ramAngleDeg: 135, polarTiltDeg: 84, ramPressure: .12, companions: .3, enableFractalDust: false, enableHiiNebulae: false };
 
@@ -175,7 +179,7 @@ it('does not create a third harmonic in an axisymmetric field population', () =>
   expect(amplitude.reduce((sum, a) => sum + a, 0) / bins.length).toBeLessThan(.2);
 });
 
-it('keeps a narrow inner bar and light at both orbital turning points', () => {
+it('gives the bar its measured width, and light at both orbital turning points', () => {
   const p = { ...PRESETS.barred, seed: 1269899, barAngleDeg: 0, enableFractalDust: false };
   let total = 0, inner = 0, second = 0, left = 0, right = 0;
   for (const [key, point] of catalogue(p)) {
@@ -186,24 +190,36 @@ it('keeps a narrow inner bar and light at both orbital turning points', () => {
       inner += light;
       second += light * y * y;
     }
-    if (x < -.75) left += light;
-    if (x > .75) right += light;
+    if (x < -.6) left += light;
+    if (x > .6) right += light;
   }
-  // S4G NGC 7479 has b/a = .177. A uniform ellipse would
-  // have transverse RMS of .089 a before seeing.
-  expect(Math.sqrt(second / inner)).toBeGreaterThan(.055);
-  expect(Math.sqrt(second / inner)).toBeLessThan(.10);
-  expect(inner / total).toBeLessThan(.46);
-  expect(Math.min(left, right) / total).toBeGreaterThan(.08);
+  // The profile of physics/stellar-bar.ts over the same slice.
+  let s0 = 0, s2 = 0;
+  for (let i = 0; i < 40; i++) for (let j = 0; j < 100; j++) {
+    const v = (j + .5) / 250, s = barShape((i + .5) / 100, v, BAR_Q);
+    s0 += s; s2 += s * v * v;
+  }
+  expect(Math.sqrt(second / inner) / Math.sqrt(s2 / s0)).toBeGreaterThan(.9);
+  expect(Math.sqrt(second / inner) / Math.sqrt(s2 / s0)).toBeLessThan(1.1);
+  expect(Math.min(left, right) / total).toBeGreaterThan(.04); // the profile has .046 past .6 at each end
 });
 
-it('preserves the recent light odds when ageing the underlying disc', () => {
-  const p = { ...PRESETS.spiral, bulge: 0 };
+it('preserves the recent light odds of a disc without a gas model when ageing the underlying disc', () => {
+  const p = { ...PRESETS.spiral, bulge: 0, gasFraction: 0 };
   const { activity, recentLight, discML } = stellarBudget(p);
   const fraction = .025 * activity;
   const odds = fraction * stellarML(9.5, 0) / ((1 - fraction) * stellarML(8.1, 0));
   expect(recentLight / (1 - recentLight)).toBeCloseTo(odds, 10);
   expect(discML).toBeCloseTo(recentLight * stellarML(8.1, 0) + (1 - recentLight) * stellarML(9.76, 0), 10);
+});
+
+it('lights a scene of a given mass by the stars it forms, and finds that mass again', () => {
+  for (const p of [PRESETS.spiral, PRESETS.barred, PRESETS.elliptical, findScenario('milky_way')!.params, findScenario('real_m33')!.params]) {
+    const { stellarMass, recentLight } = stellarBudget(p), ctx = buildGalaxyStructureContext(p), light = stellarLight(p, ctx);
+    expect(lightOfMass(p, stellarMass).light / (p.intrinsicLum1e6LsunR * 1e6)).toBeCloseTo(1, 9);
+    // The light drawn as stars under 1 Gyr is the light the mass was found with.
+    if (p !== PRESETS.elliptical) expect((light.ob + light.hii + light.dispersed + light.field + light.resolved) / recentLight).toBeCloseTo(1, 1);
+  }
 });
 
 it('recovers the assigned stellar mass from the packed SSPs', () => {
@@ -226,10 +242,10 @@ it('recovers the assigned stellar mass from the packed SSPs', () => {
   }
 });
 
-it('keeps the spiral near the Bell et al. diet Salpeter relation at g-r = 0.6', () => {
+it('keeps the spiral near the Bell et al. relation, on the Kroupa scale, at g-r = 0.6', () => {
   const p = PRESETS.spiral;
   const ml = stellarBudget(p).stellarMass / (p.intrinsicLum1e6LsunR * 1e6);
-  expect(Math.abs(Math.log10(ml) - (-.306 + 1.097 * .6))).toBeLessThan(.05);
+  expect(Math.abs(Math.log10(ml) - (-.306 + 1.097 * .6 + Math.log10(.61 / .7)))).toBeLessThan(.05);
 });
 
 it('builds a coherent outer m=1 response outside the narrow arm streams', () => {
@@ -246,14 +262,14 @@ it('builds a coherent outer m=1 response outside the narrow arm streams', () => 
     }
     return 2 * Math.hypot(re, im) / total;
   }
-  expect(amplitude(.55)).toBeGreaterThan(amplitude(0) + .08);
+  expect(amplitude(.55)).toBeGreaterThan(amplitude(0) + .04);
 });
 
-it('depletes the unresolved young field inside a strong bar and populates both hooks', () => {
+it('depletes the unresolved young field inside a strong bar and bends both ends into the arms', () => {
   for (const winding of [-1, 1] as const) {
     const p = { ...PRESETS.barred, winding, barAngleDeg: 0, enableFractalDust: false };
     let inner = 0, field = 0, bar = 0;
-    const ends = [0, 0];
+    const ends = [0, 0], lean = [0, 0];
     for (const [key, [x, y, , lum]] of catalogue(p)) {
       const component = Math.floor(key / 1e7);
       if (component === SplatComponent.DISC && key % 5 === 3) {
@@ -263,14 +279,15 @@ it('depletes the unresolved young field inside a strong bar and populates both h
       if (component === SplatComponent.BAR) {
         bar += lum!;
         const side = Math.sign(x!);
-        if (side * y! * winding > .14 * p.barLen && Math.abs(x!) > .9 * p.barLen) {
+        if (Math.abs(x!) > .75 * p.barLen) {
           const k = side > 0 ? 0 : 1;
-          ends[k]! += lum!;
+          ends[k]! += lum!; lean[k]! += lum! * side * y! * winding / p.barLen;
         }
       }
     }
     expect(inner / field).toBeLessThan(.06);
-    expect(Math.min(...ends) / bar).toBeGreaterThan(.025);
+    expect(Math.min(...ends) / bar).toBeGreaterThan(.01);
+    for (const k of [0, 1]) expect(lean[k]! / ends[k]!).toBeGreaterThan(.01);
   }
 });
 

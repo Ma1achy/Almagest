@@ -68,16 +68,16 @@ The origin is `cameraFrame(camera).origin`: the eye in flight, or the foot of th
 Uploaded per frame (`VtHost.setOrigin`, `volume/origin.ts`, `DustVolume.writeUniforms`):
 
 - per system, the two transforms with the origin taken out of their translations, in a second buffer (`vt systems (view)`);
-- per system, 29 rows of `vt_tables`: the origin's noise address per octave and its lattice cell;
+- per system, 65 rows of `vt_tables`: the origin's noise address per octave, once for the gas and once for the named clouds (which shear less), and its lattice cell;
 - per galaxy, its centre less the origin, for the stellar field.
 
-That is 464 bytes of rows and 224 of transforms per system. The march's world points are then offsets from the origin. Its eye is zero (or, far out, a small per-ray offset), and no galaxy coordinate passes through f32.
+That is 1040 bytes of rows and 224 of transforms per system. The march's world points are then offsets from the origin. Its eye is zero (or, far out, a small per-ray offset), and no galaxy coordinate passes through f32.
 
 ## 5. Stable noise and cache keys
 
-**Noise.** Octave k reads the lattice at `R_k q f_k + offset_k`, with q the galaxy point in the sheared flow frame. The CPU evaluates that at the origin in doubles and splits it into an integer cell and a remainder. The shader adds `R_k dq f_k`, where dq is the sample's small offset in the same frame, and hashes `cell + floor(remainder + ...)`. The hash starts from a sum that is linear in the cell, modulo 2^32, so the whole cell is uploaded as that one word. It sits beside the remainder: one `vec4` per octave, and no limit on distance. The address is that of the galaxy point whatever the origin is. The seed and the pattern are unchanged.
+**Noise.** Octave k reads the lattice at `R_k q f_k + offset_k`, with q the galaxy point in the sheared flow frame of that octave: small eddies live for less time, so they are wound less. The CPU evaluates that at the origin in doubles and splits it into an integer cell and a remainder. The shader adds `R_k dq f_k`, where dq is the sample's small offset in the same frame, and hashes `cell + floor(remainder + ...)`. The hash starts from a sum that is linear in the cell, modulo 2^32, so the whole cell is uploaded as that one word. It sits beside the remainder: one `vec4` per octave, and no limit on distance. The address is that of the galaxy point whatever the origin is. The seed and the pattern are unchanged.
 
-The flow frame rotates with radius, so dq is not a plain difference. `dust_frame_at` uses `R(a) w - o = rel + (R(a) - 1) w`, where `a` is the difference in backtrace angle, found from the difference in radius and from distances to the table's knots. Every term is as small as the offset.
+The flow frame rotates with radius, so dq is not a plain difference. `dust_place` and `dust_eddy_frame` use `R(a) w - o = rel + (R(a) - 1) w`, where `a` is the difference in backtrace angle, scaled by the octave's age and found from the difference in radius and from distances to the table's knots. Every term is as small as the offset.
 
 **Bricks.** Pages stay keyed by system, level and integer cell. `vt_box_rel` gives a node's corner relative to the origin by cancelling integer cells at level 20 first. The page cache uses it once per span. Finding a node and its exit faces still uses the f32 position. At level 10 that is 1/800 of a voxel; past about level 12 those functions must take the relative form too. This is the first job of any deeper content.
 
@@ -94,7 +94,7 @@ Counted from the source, per dense sample:
 | Part | Change |
 |---|---|
 | position, stellar field, brick texel | none; the same operations on smaller numbers |
-| flow frame, once per sample with noise | about 40 more float operations, 1 more `vec4` load; `sin` and `cos` only away from the camera |
+| flow frame, once per octave | not counted yet: each octave now has its own angle, so its own turn and half a `vec4` load |
 | each band of four octaves | 1 more `vec4` load |
 | each resolved octave | about 19 fewer float operations, 1 more integer one, 1 more `vec4` load |
 | per span | `vt_box_rel`: 2 loads and about 20 operations |

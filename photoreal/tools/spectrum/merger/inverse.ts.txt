@@ -1,0 +1,95 @@
+// Backward map of a torn disc, on the CPU: how large, how fast and how exact bricks holding
+// each sheet's original place would be (DESIGN.md section 15). Copy to tests/unit and run with vitest.
+import { it } from 'vitest';
+import * as P from '../../src/photometric/procedural';
+import { findScenario } from '../../src/photometric/presets';
+import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+type V = [number, number, number];
+interface Branch { q: V; det: number; area: number; fold: number }
+const REACH = +(process.env.REACH ?? .8);                          // kpc from the sheet that a texel must cover
+it('inverse', () => {
+  const all: any = P.PRESETS, p = all.antennae_merger ?? findScenario('antennae_merger')?.params ?? findScenario('antennae')?.params;
+  for (const mTime of (process.env.T ?? '10').split(',').map(Number)) for (const texel of (process.env.H ?? '.5').split(',').map(Number)) {
+    const discs = (t: number) => buildGalaxyScene({ ...p, mTime: t }).galaxies.filter(({ map }: any) => map?.kind === 'tidal');
+    const now = discs(mTime), next = discs(mTime + +(process.env.DT ?? .05));
+    for (const [gi, { spec, map }] of now.entries() as any) {
+      const g = buildGalaxyStructureContext(spec.params, true).gas!, k = g.kpcPerUnit, prof = g.tables.profiles, wk = k / map.scale;
+      let calls = 0;
+      const out: any = { x: [0, 0, 0], J: new Float64Array(9), stretch: 1, unbound: false };
+      const world = (m: any, x: number, y: number, z: number, positionOnly = false) => { calls++; m.map(x / k, y / k, z / k, false, out, positionOnly, 'gas', 0); return out; };
+      const clock = performance.now();
+      // Seeds: the sheet sampled no coarser than a texel, hashed at two texels.
+      const cell = 2 * texel, hash = new Map<string, number[][]>(), nR = 100, nF = 200, rMax = 25;
+      const at = (r: number, f: number) => { const o = world(map, r * Math.cos(f), r * Math.sin(f), 0, true).x; return [o[0] * wk, o[1] * wk, o[2] * wk, r, f]; };
+      const add = (s: number[]) => { const key = `${Math.floor(s[0]! / cell)},${Math.floor(s[1]! / cell)},${Math.floor(s[2]! / cell)}`, l = hash.get(key); if (l) l.push(s); else hash.set(key, [s]); };
+      const rows = Array.from({ length: nR + 1 }, (_, i) => Array.from({ length: nF + 1 }, (_, j) => at(.1 + (rMax - .1) * i / nR, 2 * Math.PI * j / nF)));
+      for (let i = 0; i < nR; i++) for (let j = 0; j < nF; j++) {
+        const a = rows[i]![j]!, b = rows[i + 1]![j]!, c = rows[i]![j + 1]!, d = (u: number[], v: number[]) => Math.hypot(u[0]! - v[0]!, u[1]! - v[1]!, u[2]! - v[2]!);
+        const nu = Math.min(12, Math.max(1, Math.ceil(d(a, b) / texel))), nv = Math.min(12, Math.max(1, Math.ceil(d(a, c) / texel)));
+        for (let u = 0; u < nu; u++) for (let v = 0; v < nv; v++) add(u || v ? at(.1 + (rMax - .1) * (i + u / nu) / nR, 2 * Math.PI * (j + v / nv) / nF) : a);
+      }
+      const seedMs = performance.now() - clock;
+      const solve = (m: any, w: V, x: number, y: number, z: number): Branch | null => {
+        for (let n = 0; n < 12; n++) {
+          const o = world(m, x, y, z), J = o.J, s = wk / k, e = [w[0] - o.x[0] * wk, w[1] - o.x[1] * wk, w[2] - o.x[2] * wk];
+          const [a, b, c, d, f, g2, h, i, l] = Array.from(J as Float64Array, v => v * s) as number[];
+          const A = f! * l! - g2! * i!, B = -(d! * l! - g2! * h!), C = d! * i! - f! * h!, det = a! * A + b! * B + c! * C;
+          if (Math.hypot(...e) < .002) {
+            const area = Math.hypot(d! * i! - h! * f!, h! * b! - a! * i!, a! * f! - d! * b!), R0 = m.m.rot;
+            return Math.abs(z) < REACH && Math.hypot(x, y) < rMax ? { q: [x, y, z], det, area, fold: Math.sign(c! * R0[2] + g2! * R0[5] + l! * R0[8]) } : null;
+          }
+          if (Math.abs(det) < 1e-9) return null;
+          let dx = (A * e[0]! + (c! * i! - b! * l!) * e[1]! + (b! * g2! - c! * f!) * e[2]!) / det;
+          let dy = (B * e[0]! + (a! * l! - c! * h!) * e[1]! + (c! * d! - a! * g2!) * e[2]!) / det;
+          let dz = (C * e[0]! + (b! * h! - a! * i!) * e[1]! + (a! * f! - b! * d!) * e[2]!) / det;
+          const len = Math.hypot(dx, dy, dz), lim = 1.5 / Math.max(1.5, len); dx *= lim; dy *= lim; dz *= lim;
+          x += dx; y += dy; z += dz;
+        }
+        return null;
+      };
+      // Every texel within reach of the sheet, and all its places of origin.
+      const texels = new Map<string, Branch[]>(), t0 = performance.now(); let tried = 0, solves = 0;
+      const want = new Set<string>(), n = Math.ceil(REACH / texel);
+      for (const l of hash.values()) for (const s of l) { const c = [0, 1, 2].map(a => Math.round(s[a]! / texel));
+        for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) for (let d = -n; d <= n; d++) if (Math.hypot(a, b, d) * texel <= REACH) want.add(`${c[0]! + a},${c[1]! + b},${c[2]! + d}`); }
+      const near = (w: V) => { const o: number[][] = [], c = w.map(v => Math.floor(v / cell)), m = Math.ceil(REACH / cell);
+        for (let a = -m; a <= m; a++) for (let b = -m; b <= m; b++) for (let d = -m; d <= m; d++) for (const s of hash.get(`${c[0]! + a},${c[1]! + b},${c[2]! + d}`) ?? []) { const e = Math.hypot(s[0]! - w[0], s[1]! - w[1], s[2]! - w[2]); if (e < REACH + texel) o.push([e, s[3]! * Math.cos(s[4]!), s[3]! * Math.sin(s[4]!)]); }
+        return o.sort((a, b) => a[0]! - b[0]!); };
+      const branches = (w: V) => { const seeds: number[][] = [], found: Branch[] = [];
+        for (const s of near(w)) { if (seeds.length >= 10) break; if (seeds.every(q => Math.hypot(q[1]! - s[1]!, q[2]! - s[2]!) > 1.5)) seeds.push(s); }
+        for (const s of seeds) { solves++; const b = solve(map, w, s[1]!, s[2]!, 0); if (b && found.every(f => Math.hypot(f.q[0] - b.q[0], f.q[1] - b.q[1]) > .1)) found.push(b); }
+        return found; };
+      for (const key of want) { tried++; const c = key.split(',').map(Number), b = branches(c.map(v => v * texel) as V); if (b.length) texels.set(key, b); }
+      const fillMs = performance.now() - t0, fillCalls = calls;
+      const bricks = new Set([...texels.keys()].map(s => s.split(',').map(v => Math.floor(+v / 7)).join())).size;
+      const count = [0, 0, 0, 0, 0]; for (const b of texels.values()) count[Math.min(4, b.length - 1)]!++;
+      // Gas parcels: which rank their sheet has where they are, and the round trip through the bricks.
+      const column = (q: V) => { const r = Math.hypot(q[0], q[1]); return prof.sigmaH2(r) + prof.sigmaHI(r); };
+      const rank = [0, 0, 0, 0]; let mass = 0, lost = 0, seen = 0; const inner = [0, 0], outer = [0, 0], err: number[][] = [], cells: number[][] = []; let s0 = 1;
+      const rnd = () => (s0 = Math.imul(s0, 1664525) + 1013904223 >>> 0) / 4294967296;
+      for (let i = 0; i < 6000; i++) {
+        const r = 25 * Math.sqrt(rnd()) , f = 2 * Math.PI * rnd(), z = .12 * (2 * rnd() - 1), q: V = [r * Math.cos(f), r * Math.sin(f), z], dm = column(q);
+        const o = world(map, ...q), w = o.x.map((v: number) => v * wk) as V, J = Array.from(o.J as Float64Array, v => v * wk / k); mass += dm; (r < 8 ? inner : outer)[1]! += dm;
+        const a0 = Math.hypot(J[3]! * J[7]! - J[6]! * J[4]!, J[6]! * J[1]! - J[0]! * J[7]!, J[0]! * J[4]! - J[3]! * J[1]!);
+        const mine = dm / Math.max(a0, .05), c = w.map(v => Math.floor(v / texel)), u = w.map((v, a) => v / texel - c[a]!);
+        const nearest = texels.get(w.map(v => Math.round(v / texel)).join()) ?? [];
+        rank[Math.min(3, nearest.filter(b => Math.hypot(b.q[0] - q[0], b.q[1] - q[1]) > 2.5 && column(b.q) / Math.max(b.area, .05) > mine).length)]! += dm;
+        const back = [0, 0, 0]; let ok = true;
+        for (let e = 0; e < 8 && ok; e++) { const d = [e & 1, e >> 1 & 1, e >> 2], wt = d.reduce((t, v, a) => t * (v ? u[a]! : 1 - u[a]!), 1);
+          const list = texels.get(d.map((v, a) => c[a]! + v).join()) ?? []; let best: Branch | null = null, bd = 4;
+          for (const b of list) { const x = Math.hypot(b.q[0] - q[0], b.q[1] - q[1]); if (x < bd) { bd = x; best = b; } }
+          if (!best) { ok = false; break; } for (let a = 0; a < 3; a++) back[a]! += wt * best.q[a]!; }
+        if (!ok) lost += dm; else { seen += dm; const e = Math.hypot(back[0]! - q[0], back[1]! - q[1]); err.push([e, dm]); cells.push([e / (r * 2 * Math.PI / 512), dm]); (r < 8 ? inner : outer)[0]! += e < r * 2 * Math.PI / 512 ? dm : 0; err[err.length - 1]!.push(Math.abs(back[2]! - z)); } }
+      const pct = (a: number[][], x: number, by = 0) => { const s = a.map(v => [v[by]!, v[1]!]).sort((m, n) => m[0]! - n[0]!); let t = 0; for (const v of s) { t += v[1]!; if (t >= x * seen) return v[0]!; } return NaN; };
+      // One timeline step: texels whose place of origin moves by more than half a gas-map cell.
+      const other = next[gi]!.map as any; let moved = 0, checked = 0;
+      for (const [key, b] of texels) { if (rnd() > 4000 / texels.size) continue; const c = key.split(',').map(Number), w = c.map(v => v * texel) as V; checked++;
+        const far = b.some(x => { const y = solve(other, w, ...x.q); return !y || Math.hypot(y.q[0] - x.q[0], y.q[1] - x.q[1]) > .5 * Math.hypot(x.q[0], x.q[1]) * 2 * Math.PI / 512; }); if (far) moved++; }
+      console.log(`t ${mTime} disc ${gi} texel ${texel} kpc | texels tried ${tried} kept ${texels.size} bricks(8^3) ${bricks} | sheets a texel 1..5+ ${count.map(v => (v / texels.size).toFixed(3)).join(' ')}` +
+        `\n  gas on rank 1,2,3,4+ sheet ${rank.map(v => (v / mass).toFixed(3)).join(' ')} | no brick value ${(lost / mass).toFixed(3)} | round trip kpc 50/90/99 % ${[.5, .9, .99].map(x => pct(err, x).toFixed(4)).join(' ')} map cells ${[.5, .9, .99].map(x => pct(cells, x).toFixed(2)).join(' ')} height ${[.5, .9, .99].map(x => pct(err, x, 2).toFixed(4)).join(' ')}` +
+        `\n  seeds ${seedMs.toFixed(0)} ms, fill ${fillMs.toFixed(0)} ms, map calls ${fillCalls}, solves ${solves}, ${(1e3 * fillMs / Math.max(1, fillCalls)).toFixed(2)} us a call | moved > half a cell in one step ${(moved / checked).toFixed(3)}` +
+        `\n  share of the gas read back within 1/4, 1, 4 map cells ${[.25, 1, 4].map(x => (cells.reduce((t, v) => t + (v[0]! < x ? v[1]! : 0), 0) / mass).toFixed(3)).join(' ')}; in the disc inside 8 kpc ${(inner[0]! / inner[1]!).toFixed(3)}, outside ${(outer[0]! / outer[1]!).toFixed(3)} within one`);
+    }
+  }
+}, 900000);

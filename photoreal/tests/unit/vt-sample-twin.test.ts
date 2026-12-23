@@ -1,7 +1,7 @@
 // VolumeSampler v1: the WGSL (run by the wgsl_reflect interpreter, with the
 // atlas reads replaced by the same clamp-to-edge trilinear the twin uses)
 // against the CPU twin along random rays through a tilted, scaled system
-// with full, flat, inherited and missing bricks, prims and light bricks.
+// with full, flat, inherited and missing bricks, and prims.
 // GAMER is off here (its hash needs u32 wrap the interpreter lacks; the
 // GAMER kernel itself has its own GPU parity spec, dust-gamer.spec.ts).
 // Hardware filtering on a GPU quantises trilinear weights, so a device
@@ -9,11 +9,11 @@
 import { describe, expect, test } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
-import { VtTwin, VT_DUST, VT_GAMER, VT_LIGHT, VT_NEB, type VtRay, type VtSpan, type V3 } from '../../src/photometric/volume/sample-twin';
+import { VtTwin, VT_DUST, VT_GAMER, VT_NEB, type VtRay, type VtSpan, type V3 } from '../../src/photometric/volume/sample-twin';
 import { buildFixture, lcg } from './vt-fixture';
 import { samplerSource } from './vt-sampler-source';
 
-const SPANS = 4, PER = 35;
+const SPANS = 4, PER = 27;
 
 describe('VolumeSampler v1 twin', () => {
   test('parallel axes never truncate a node exit, including on either face', () => {
@@ -66,7 +66,7 @@ describe('VolumeSampler v1 twin', () => {
   test('WGSL and the CPU twin agree on spans, samples, columns, emission and prims', () => {
     const fx = buildFixture();
     const at = fx.twin.atlas;
-    const dims = [at.c0.dims, at.c1.dims, at.c2.dims, at.l0.dims, at.l1.dims];
+    const dims = [at.c0.dims, at.c1.dims, at.c2.dims];
     const rnd = lcg(5);
     const rays: VtRay[] = Array.from({ length: 20 }, () => {
       const d = [rnd() - 0.5, rnd() - 0.5, 0.4 * (rnd() - 0.5)];
@@ -74,7 +74,7 @@ describe('VolumeSampler v1 twin', () => {
       return { o: [3 * (rnd() - 0.5), 3 * (rnd() - 0.5), 0.3 * (rnd() - 0.5)] as V3, d: d.map(x => x / l) as V3,
         t0: 0, t1: 5, fp0: 2e-4 + 2e-3 * rnd(), fpRate: 2e-3 * rnd(), jitter: 0.5 };
     });
-    const mask = VT_DUST | VT_NEB | VT_LIGHT | VT_GAMER;
+    const mask = VT_DUST | VT_NEB | VT_GAMER;
     // Spans from the twin's cursor (vt_begin/vt_next are checked on the GPU and against brute force).
     const twin = new VtTwin(fx.twin);
     const spans: { r: VtRay; s: VtSpan }[] = [];
@@ -107,21 +107,20 @@ describe('VolumeSampler v1 twin', () => {
     let p = ray.o + ray.d * tm;
     let fp = ray.fp0 + ray.fp_rate * tm;
     let x = ${i % 2 ? `vt_sample_page(s, p, fp, ${mask}u, vt_nodes[s.node[0]], true)` : `vt_sample(s, p, fp, ${mask}u)`};
-    let k3 = vt_kappa3(x);
+    let k3 = vt_kappa3(s.sys[0], x);
     let col = vt_sheet_column(s, ray, s.t0, s.t1);
-    let e3 = vt_emit3(x, ray.d, fp, ${mask}u);
+    let e3 = vt_emit3(x, ${mask}u);
     var h: VtPrimHits;
     let nh = vt_prims(s, ray, &h);
     result[b] = s.t0; result[b + 1u] = s.t1; result[b + 2u] = f32(s.node[0]); result[b + 3u] = vt_level(fp * vt_local_per_world(0u), 0u);
     result[b + 4u] = x.kappa.x; result[b + 5u] = x.kappa.y; result[b + 6u] = x.kappa.z; result[b + 7u] = x.kappa.w;
     result[b + 8u] = x.kappa_clumped; result[b + 9u] = x.kappa_halo;
     result[b + 10u] = x.neb.x; result[b + 11u] = x.neb.y; result[b + 12u] = x.neb.z; result[b + 13u] = x.neb.w;
-    for (var g = 0u; g < 8u; g++) { result[b + 14u + g] = x.shadow[g / 4u][g % 4u]; }
-    result[b + 22u] = k3.x; result[b + 23u] = k3.y; result[b + 24u] = k3.z;
-    result[b + 25u] = col.x; result[b + 26u] = col.y; result[b + 27u] = col.z; result[b + 28u] = col.w;
-    result[b + 29u] = e3.x; result[b + 30u] = e3.y; result[b + 31u] = e3.z;
-    result[b + 32u] = f32(nh); result[b + 33u] = select(0.0, h.hit[0].tau_v, nh > 0u);
-    result[b + 34u] = select(-1.0, f32(h.hit[0].prim), nh > 0u);
+    result[b + 14u] = k3.x; result[b + 15u] = k3.y; result[b + 16u] = k3.z;
+    result[b + 17u] = col.x; result[b + 18u] = col.y; result[b + 19u] = col.z; result[b + 20u] = col.w;
+    result[b + 21u] = e3.x; result[b + 22u] = e3.y; result[b + 23u] = e3.z;
+    result[b + 24u] = f32(nh); result[b + 25u] = select(0.0, h.hit[0].tau_v, nh > 0u);
+    result[b + 26u] = select(-1.0, f32(h.hit[0].prim), nh > 0u);
   }`).join('\n');
     const code = `${samplerSource(dims)}
 @group(0) @binding(0) var<storage, read_write> result: array<f32>;
@@ -140,7 +139,7 @@ describe('VolumeSampler v1 twin', () => {
       1: [fx.twin.systems.slice(), fx.twin.nodes.slice(), fx.prims.slice(), fx.tables.slice(), new Float32Array(4), new Float32Array(4 * 1029), frame,
         undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, stats,
         undefined, new Float32Array(4 * 770), new Float32Array(4), fx.twin.dustIr!.slice()],
-      2: [at.c0.data.slice(), at.c1.data.slice(), at.c2.data.slice(), at.l0.data.slice(), at.l1.data.slice()],
+      2: [at.c0.data.slice(), at.c1.data.slice(), at.c2.data.slice()],
     });
     let compared = 0;
     spans.forEach(({ r, s }, i) => {
@@ -148,8 +147,8 @@ describe('VolumeSampler v1 twin', () => {
       const tm = 0.5 * (s.t0 + s.t1), p = r.o.map((o, k) => o + r.d[k]! * tm) as V3, fp = r.fp0 + r.fpRate * tm;
       const x = twin.vtSample(s, p, fp, mask);
       const hits = twin.vtPrims(s, r);
-      const expected = [s.t0, s.t1, s.node[0]!, twin.vtLevel(fp * twin.localPerWorld(0), 0), ...x.kappa, x.kappaClumped, x.kappaHalo, ...x.neb, ...x.shadow,
-        ...twin.vtKappa3(x), ...twin.vtSheetColumn(s, r, s.t0, s.t1), ...twin.vtEmit3(x, r.d, fp, mask), hits.length, hits[0]?.tauV ?? 0, hits[0]?.prim ?? -1];
+      const expected = [s.t0, s.t1, s.node[0]!, twin.vtLevel(fp * twin.localPerWorld(0), 0), ...x.kappa, x.kappaClumped, x.kappaHalo, ...x.neb,
+        ...twin.vtKappa3(s.sys[0]!, x), ...twin.vtSheetColumn(s, r, s.t0, s.t1), ...twin.vtEmit3(x, mask), hits.length, hits[0]?.tauV ?? 0, hits[0]?.prim ?? -1];
       expected.forEach((e, k) => {
         const g = result[b + k]!;
         expect(Math.abs(g - e), `span ${i} field ${k}: wgsl ${g} twin ${e}`).toBeLessThanOrEqual(1e-4 * Math.abs(e) + 1e-6);
@@ -163,23 +162,4 @@ describe('VolumeSampler v1 twin', () => {
     expect(stats[0]).toBe(twin.stats.contentMiss - missBefore);
     expect(stats[0]).toBeGreaterThan(0);
   });
-});
-
-test('the light cache restores a constant sheet at the receiver after interpolation', () => {
-  const c: V3 = [0, 0, 0], h = 0.01;
-  const column = (p: V3) => VtTwin.shadowColumn(p, c, h, true);
-  expect(column(c)).toBe(0);
-  expect(column([0, 0, 1])).toBeCloseTo(0.5, 7);
-  expect(column([0.1, 0, 0])).toBeCloseTo(0.1 * 0.906899682 / (2 * h), 7);
-  const ends: V3[] = [[0.1, 0, -0.03], [0.1, 0, 0.03]];
-  const tau = (p: V3) => {
-    const r = Math.hypot(...p);
-    let sum = 0;
-    for (let i = 0; i < 1024; i++) sum += VtTwin.sech2(p[2] * (i + 0.5) / 1024, h);
-    return 0.7 * r * sum / 1024;
-  };
-  const residual = ends.reduce((a, p) => a + 0.5 * tau(p) / column(p), 0);
-  const mid: V3 = [0.1, 0, 0];
-  expect(residual * column(mid)).toBeCloseTo(tau(mid), 6);
-  expect(VtTwin.shadowColumn(mid, c, h, false)).toBeCloseTo(0.1, 7);
 });

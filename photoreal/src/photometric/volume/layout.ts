@@ -14,7 +14,7 @@ export const VtNodeWord = {
   ix: 0, iy: 1, iz: 2,
   /** low 8 bits: level + VT_LEVEL_BIAS; high 24 bits: parent node index (VT_NO_PARENT for a root). */
   levelParent: 3,
-  child: 4, dust: 5, star: 6, light: 7, prims: 8, kappa: 9, emis: 10, curv: 11,
+  child: 4, dust: 5, star: 6, spare: 7, prims: 8, kappa: 9, emis: 10, curv: 11,
   scaleDust: 12, scaleStar: 13, stats: 14, stars: 15,
 } as const;
 
@@ -79,21 +79,19 @@ export const VtPrimSlot = {
 
 /**
  * vt_tables (array<vec4f>): a frame block at row 0, then per-system blocks.
- * Frame block (VT_FRAME_ROWS rows):
- *   0 k_ext per frame band (A_band / A_V) xyz, w dust multiplier (column scale; 0 = dust off)
- *   1 single-scattering albedo per band xyz, w multiple-scattering factor f_ms
- *   2 HG asymmetry g per band xyz, w light groups in use
- *   3 dust IR: band emission per unit absorbed power at U = 1 xyz, w U slope (log-log)
- *   4..7 reserved
+ * Frame block (VT_FRAME_ROWS rows), nothing of which belongs to one galaxy:
+ *   0 GAMER bounds
+ *   1 x least extinction over tau_V the step rules assume, y 1 where a band of any galaxy holds its 21 cm line
+ *   2 least and 3 greatest k_ext of the galaxies, per band xyz: where a ray may end, and how finely it steps
  */
-export const VT_FRAME_ROWS = 8;
+export const VT_FRAME_ROWS = 4;
 /**
  * System block (VT_SYSTEM_ROWS rows from VtSystem.tables.x):
  *   0..7   DustFieldParams (dust-field.wgsl, 8 vec4)
  *   8..11  shear backtrace angles (16 radial nodes in sqrt R)
  *   12     x winding, y shear radius scale, z kpc per local unit, w local units per world unit
  *   13     gas geometry: x rMin, y ln(rMax/rMin), z radial rows, w lifted scale height
- *   14     x DIG scale height, y j_rec unit (C1.zw decode), z root level, w content max level
+ *   14     x DIG scale height, y loss of calm warm gas per young-star weight (gas-maps.ts CALM_LOSS), z root level, w content max level
  *   15     halo dust: x in-plane semi-axis of its ellipsoid about the local origin (0 = unbounded), y plane and centre z (local),
  *          z scale height (local; 0 = no profile), w vertical semi-axis (vt_halo_inside, applied analytically)
  *   16     nebular state of the smooth remainder (per system, not per frame):
@@ -103,22 +101,28 @@ export const VT_FRAME_ROWS = 8;
  *          canon_from_local (4 rows), info (x gas layer, y flags bit 0 primary, z absolute vt_tables row
  *          of the layer's gas block, w component count on component 0), geom (x canonical length per
  *          local length, y amplitude)
- *   169..197 the camera origin, rewritten when it moves (origin.ts): the noise anchor
+ *   169..173 what the picture's three bands see of this galaxy, at its own redshift (VT_BAND_ROWS, host.ts writeFrame):
+ *          0 k_ext (A_band / A_V) xyz, w dust multiplier (column scale; 0 = dust off)
+ *          1 single-scattering albedo xyz, w multiple-scattering factor f_ms
+ *          2 HG asymmetry g xyz
+ *          3 dust IR: y absorbed power per gram for a unit of light on the dust, z q_PAH, w on
+ *          4 x multiple-scatter boost, yzw 21 cm light per unit of dust depth and hydrogen per dust
+ *   174..238 the camera origin, rewritten when it moves (origin.ts): the noise anchor
  *          (physics/dust/anchor.ts, DUST_ANCHOR_ROWS), then the origin's lattice cell at
  *          VT_ANCHOR_LEVEL (biased integers) and its remainder
- * Gas blocks (VT_GAS_BLOCK_ROWS each, one per gas layer: that layer's GasMapParams) sit anywhere in
- * vt_tables (the host places them after the light rows); components name them by absolute row.
+ * Gas blocks (VT_GAS_BLOCK_ROWS each, one per gas layer: that layer's GasMapParams, then 64 values of hydrogen per dust) sit anywhere in
+ * vt_tables (the host places them after the eye's rows); components name them by absolute row.
  */
-export const VT_SYSTEM_ROWS = 198;
-export const VT_ANCHOR_ROWS = 29;
+export const VT_SYSTEM_ROWS = 239;
+export const VT_BAND_ROWS = 5;
+export const VT_ANCHOR_ROWS = 65;
 export const VT_MAX_COMP = 4;
 export const VT_COMP_ROWS_SYS = 6;
-export const VT_GAS_BLOCK_ROWS = 133;
-export const VtSysRow = { field: 0, shear: 8, misc: 12, gas: 13, misc2: 14, halo: 15, neb: 16, gasRows: 17, comps: 145, anchor: 169 } as const;
+export const VT_GAS_BLOCK_ROWS = 149;
+export const VtSysRow = { field: 0, shear: 8, misc: 12, gas: 13, misc2: 14, halo: 15, neb: 16, gasRows: 17, comps: 145, bands: 169, anchor: 174 } as const;
 export const VT_GAS_TABLE = 64;
-/** Light groups: 2 rows each from VtSystem.tables.y: (centre xyz local, r_soft), (L per frame band xyz, L_bol). */
-export const VT_LIGHT_GROUPS = 8;
-export const VT_LIGHT_ROWS = 2 * VT_LIGHT_GROUPS;
+/** Rows of the eye's starlight table from VtSystem.tables.y (starlight.ts eyeRows). */
+export const VT_EYE_ROWS = 3;
 
 /** Profile types of a channel's vertical reconstruction kernel (section 4.2). */
 export const VtProfile = { NONE: 0, SECH2: 1, GAUSS: 2, EXP: 3 } as const;

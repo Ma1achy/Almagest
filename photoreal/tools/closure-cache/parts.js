@@ -1,4 +1,4 @@
-// GPU timestamps of a page frame's parts (exclusive lock): read, one build slice, the rays entering, the froxel.
+// GPU timestamps of a page frame's parts (exclusive lock): read, one build slice, the rays entering, the dust's light table.
 const pg = d.pages, pose = i => poseAt('move', i * .5)
 const qs = dev.createQuerySet({ type: 'timestamp', count: 2 }), res = dev.createBuffer({ size: 256, usage: 516 }), rb = dev.createBuffer({ size: 256, usage: 9 })
 const T = { querySet: qs, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 }
@@ -14,7 +14,7 @@ const arms = {
   read: () => time(p => { p.setPipeline(pg.readPipe); p.setBindGroup(0, pg.front.readBg); p.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)) }),
   read_linear: () => time(p => { p.setPipeline(plain); p.setBindGroup(0, plainBg); p.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)) }),
   fill: () => time(p => { p.setPipeline(pg.fillPipe); p.setBindGroup(0, d.closureFillBg); p.setBindGroup(1, vt); p.setBindGroup(2, pg.front.fillU); p.dispatchWorkgroups(Math.ceil(w / 16), Math.ceil(h / 2)) }),
-  froxel: () => time(p => { p.setPipeline(d.froxelPipe); p.setBindGroup(0, d.froxelBg); p.setBindGroup(1, vt); p.dispatchWorkgroups(Math.ceil(d.froxelTex.width / 8), Math.ceil(d.froxelTex.height / 8), d.froxelTex.depthOrArrayLayers) }),
+  light: () => time(p => { d.vt.scene.tableKey = ''; d.lightTable(p) }),
   whole_1: slice(1, 1), slice_1_64: slice(1, 64), slice_3_64: slice(3, 64), slice_1_24: slice(1, 24), slice_1_12: slice(1, 12),
 }
 const names = Object.keys(arms), rows = Object.fromEntries(names.map(n => [n, []]))

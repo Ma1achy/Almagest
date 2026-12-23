@@ -1,5 +1,5 @@
 // The march's dust noise at a moving camera origin, on the GPU, through the
-// sampler's own vt_dust_field path (dust_frame_at, dust_shear, dust_octave):
+// sampler's own field (dust_place, dust_eddy_frame, dust_octave), for the disc and for a named cloud's shear:
 // against the double-precision field at the same galaxy points, and against
 // itself from another origin. The yardstick is the former scheme at its
 // best: the exact field at the galaxy point rounded to f32.
@@ -9,24 +9,22 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { defaultDustFieldParams, dustFieldUniform } from '../src/photometric/physics/dust/field';
 import { GAMER_DEFAULTS, gamerSum } from '../src/photometric/physics/dust/gamer';
+import { DUST_CLOUD_SHEAR } from '../src/photometric/physics/dust/anchor';
 import { systemAnchor } from '../src/photometric/volume/origin';
 import { VT_SYSTEM_ROWS, VtSysRow } from '../src/photometric/volume/layout';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (f: string) => fs.readFileSync(path.resolve(here, '../src/shaders/photometric', f), 'utf8').replace(/^\/\/\s*#import.*$/gm, '');
 const CODE = ['dust-field.wgsl', 'volume/vt-traverse.wgsl', 'volume/vt-neb.wgsl', 'volume/dust-ir.wgsl', 'volume/vt-sample.wgsl'].map(read).join('\n') + `
-@group(0) @binding(0) var<storage, read> probe: array<vec4f>;   // xyz offset, w unused
+@group(0) @binding(0) var<storage, read> probe: array<vec4f>;   // xyz offset, w 1 for a named cloud
 @group(0) @binding(1) var<storage, read_write> found: array<vec4f>;
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x; if (i >= arrayLength(&probe)) { return; }
   vt_sys_row = 0u;
-  let q = dust_frame_at(probe[i].xyz, vt_tables[0]);
-  var sum = vec4f(0.);
-  for (var k = 0u; k < 16u; k++) {
-    let ak = vt_tables[3u + k / 4u][k % 4u];
-    sum[k / 4u] += ak * dust_octave(k, q.xyz * dust_anchor(DUST_ANCHOR_FREQ + k / 4u)[k % 4u]);
-  }
-  found[i] = sum;
+  u_dust_field.scale = vt_tables[0]; u_dust_field.shape = vt_tables[1]; u_dust_field.phase = vt_tables[2]; u_dust_field.gamer = vt_tables[7];
+  for (var k = 0u; k < 4u; k++) { u_dust_field.amp[k] = vt_tables[3u + k]; }
+  if (probe[i].w > 0.) { u_dust_field.scale.z *= VT_CLOUD_SHEAR; dust_anchor_set = DUST_ANCHOR_SET; }
+  for (var b = 0u; b < 4u; b++) { found[i][b] = gamer_sum(probe[i].xyz, 0., b).x; }
 }`;
 
 const KPC = 3.6, PC = 1 / (1000 * KPC);
@@ -52,7 +50,7 @@ test('dust noise is that of the galaxy point, wherever the origin is', async ({ 
   // The uniform holds f32 parameters: the reference must use the same.
   const u = dustFieldUniform(params);
   const P = { ...params, topPeriod: u[0]!, ratio: u[1]!, shear: u[2]!, vertical: u[3]!, phase: [u[8]!, u[9]!, u[10]!] as V3 };
-  const run = async (origin: V3, offsets: V3[]) => {
+  const run = async (origin: V3, offsets: V3[], cloud: number) => {
     const table = rows.slice();
     const bits = new Uint32Array(table.buffer);
     bits.set(new Uint32Array(systemAnchor(rows, origin).buffer), 4 * VtSysRow.anchor);
@@ -82,7 +80,7 @@ test('dust noise is that of the galaxy point, wherever the origin is', async ({ 
       device.queue.submit([enc.finish()]);
       await back.mapAsync(GPUMapMode.READ);
       return Array.from(new Float32Array(back.getMappedRange()));
-    }, { code: CODE, table: Array.from(bits), probe: offsets.flatMap(o => [...o, 0]) });
+    }, { code: CODE, table: Array.from(bits), probe: offsets.flatMap(o => [...o, cloud]) });
   };
   await page.goto('/');
   const r = lcg(3), quantile = (a: number[], f: number) => [...a].sort((x, y) => x - y)[Math.floor(f * (a.length - 1))]!;
@@ -91,7 +89,8 @@ test('dust noise is that of the galaxy point, wherever the origin is', async ({ 
   const ring = maxR * (9 / 15) ** 2;
   const places: [string, V3][] = [['8 kpc', [8 / KPC * .8, -8 / KPC * .6, .006]], ['30 kpc', [20 / KPC, 22.4 / KPC, .3]],
     ['table knot', [(ring - .01 * PC) * .6, (ring - .01 * PC) * .8, 0]]];
-  for (const [name, origin] of places) {
+  for (const cloud of [0, 1]) for (const [place, origin] of places) {
+    const name = place + (cloud ? ', cloud' : ''), Q = { ...P, shear: P.shear * (cloud ? DUST_CLOUD_SHEAR : 1) };
     const n = 4096, near: V3[] = [];
     for (let i = 0; i < n; i++) {
       const d = 10 ** (-3 + 4 * r()) * PC, z = 2 * r() - 1, a = 2 * Math.PI * r(), c = Math.sqrt(1 - z * z);
@@ -99,13 +98,13 @@ test('dust noise is that of the galaxy point, wherever the origin is', async ({ 
     }
     // The same points from an origin a few parsecs away. The offsets are rounded to f32 again: that is the limit held here.
     const step: V3 = [3.1 * PC, -2.3 * PC, .7 * PC], moved = origin.map((x, i) => x + step[i]!) as V3;
-    const here = await run(origin, near);
-    const there = await run(moved, near.map(p => p.map((x, i) => Math.fround(x - step[i]!)) as V3));
+    const here = await run(origin, near, cloud);
+    const there = await run(moved, near.map(p => p.map((x, i) => Math.fround(x - step[i]!)) as V3), cloud);
     const now: number[] = [], old: number[] = [], shift: number[] = [];
     near.forEach((p, i) => {
       const point = p.map((x, k) => x + origin[k]!) as V3;
-      const ref = gamerSum(P, GAMER_DEFAULTS, point, 0, shear);
-      const rounded = gamerSum(P, GAMER_DEFAULTS, point.map(Math.fround) as V3, 0, shear);
+      const ref = gamerSum(Q, GAMER_DEFAULTS, point, 0, shear);
+      const rounded = gamerSum(Q, GAMER_DEFAULTS, point.map(Math.fround) as V3, 0, shear);
       for (let b = 0; b < 4; b++) {
         now.push(Math.abs(here[4 * i + b]! - ref[b]!.zr));
         old.push(Math.abs(rounded[b]!.zr - ref[b]!.zr));

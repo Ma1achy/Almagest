@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build, preview } from 'vite';
+import { freePort } from './free-port.mjs';
 
 export default async function startPreview() {
   const outDir = await mkdtemp(join(tmpdir(), 'rosse-preview-'));
@@ -30,7 +31,7 @@ export default async function startPreview() {
   };
   try {
     await build(config);
-    server = await preview({ ...config, preview: { host: '127.0.0.1', port: 0 } });
+    server = await preview({ ...config, preview: { host: '127.0.0.1', port: await freePort(), strictPort: true } });
     process.env.ROSSE_TEST_URL = server.resolvedUrls.local[0];
     return cleanup;
   } catch (error) {

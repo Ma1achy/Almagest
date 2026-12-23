@@ -20,7 +20,7 @@ struct RefRay { o: vec4f, d: vec4f, f: vec4f }   // o.w t0, d.w t1 (unit d); f.x
 @group(0) @binding(5) var t_lut: texture_3d<f32>;
 @group(0) @binding(6) var s_lut: sampler;
 // [0..3] shear table, [4] (winding, shear radius, wisp mean factor, local cloud count),
-// [5] cfg0, [6] ambient_cfg, [7] agn_cone, [8] hii_if_tint, [9..10] cav, [11..13] solar, [14..] local clouds (4 rows each)
+// [5] cfg0, [6] ambient_cfg, [7] agn_cone, [8] x calm loss, w halo extent, [9..10] cav, [11..13] solar, [14..] local clouds (4 rows each)
 @group(0) @binding(7) var<storage, read> r_cfg: array<vec4f>;
 @group(0) @binding(8) var<storage, read> r_rays: array<RefRay>;
 @group(0) @binding(9) var<storage, read_write> r_out: array<vec4f>;   // tau: disc field, halo, named clouds as prims (with detail), named clouds closed form (no detail)
@@ -38,6 +38,15 @@ fn dust_shear(r: f32, dr: f32) -> vec2f {
   let a = r_cfg[i / 4u][i % 4u];
   let b = r_cfg[j / 4u][j % 4u];
   return vec2f(cfg.x * (mix(a, b, u - f32(i)) - r_cfg[0].x), .5 * u * abs(b - a));
+}
+
+// Calm shares of the gas phases: vt-sample.wgsl vt_phase_phi and VtGasDirect.calm.
+fn ref_phase(phi: vec2f, calm: f32) -> vec4f { return vec4f(phi.x, phi.x, mix(phi.x, phi.y, calm), phi.x); }
+fn ref_calm(p: vec3f) -> f32 {
+  let u = log(max(length(p.xy), 1e-9) / u_gas.geom.x) / u_gas.geom.y;
+  let turns = (atan2(p.y, p.x) - gas_row(u, 0).w) / 6.283185307;
+  let edge = clamp((1.0 - u) * u_gas.geom.z, 0.0, 1.0);
+  return 0.81 * exp(-r_cfg[8].x * gas_bilinear_aux(u, turns - floor(turns)).z * edge);
 }
 
 // dust-volume-common.wgsl dv_cavity with the live clip.cav rows.
@@ -102,25 +111,25 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     let ph = dust_phases(p);
     let field = ph.rho.x + ph.rho.y + ph.rho.z + ph.rho.w + ph.clumped;
     var blend = 0.0;
-    var diffuse = 0.0;
+    var diffuse = vec4f(0.0);
     if (solar_on && distance(p.xy, cav0.xy) < 2.0 * radius) {
       blend = 1.0 - smoothstep(radius, 2.0 * radius, distance(p.xy, cav0.xy));
       let z = abs(p.z - r_cfg[13].x) * r_cfg[12];
       let e = exp(-1.813799364 * z.xyz);
       let profile = 4.0 * e / ((1.0 + e) * (1.0 + e));
-      diffuse = dot(r_cfg[11], vec4f(profile, exp(-z.w)));
+      diffuse = r_cfg[11] * vec4f(profile, exp(-z.w));
     }
-    if (field <= 0.0 && diffuse <= 0.0) { continue; }
+    if (field <= 0.0 && all(diffuse <= vec4f(0.0))) { continue; }
     let cavity = ref_cavity(p);
     if (cavity == 0.0) { continue; }
     let wall = select(1e20, max(fp, radius * r_cfg[10].w), blend > 0.);
-    let pair = dust_pair(p, vec2f(fp, wall));
-    let f = pair.x * cavity;
-    var density = field * f;
-    if (blend > 0.0 && f > 0.0) {
-      density = mix(density, diffuse * (f / max(1e-3, pair.y)), blend);
+    let pair = dust_pair(dust_point(p, ph.height), vec2f(fp, wall));
+    let calm = ref_calm(p);
+    var density = dot(ph.rho, ref_phase(pair.xz, calm)) + ph.clumped * pair.x;
+    if (blend > 0.0) {
+      density = mix(density, dot(diffuse, ref_phase(pair.xz / max(vec2f(1e-3), pair.yw), calm)), blend);
     }
-    disc += density * ds;
+    disc += density * cavity * ds;
   }
   // The same gas-map named clouds as BRICKS 4.5 prims (live dv_cloud_hits maths):
   // closed-form column at closest approach, times the GAMER detail below a 2 deg
@@ -150,8 +159,12 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
     // Rays start at the Sun (sunRays); prims.ts measures the beam from SUN_POSITION when the cavity is on.
     let beam = select(1e20, tan(radians(2.0)) * distance(cen.xyz, o), r_cfg[9].w > 0.0);
     let coarse = max(fine, min(2.0 * smax, beam));
-    let pair = dust_pair(p, vec2f(fine, coarse));
-    let detail = pair.x / max(pair.y, 1e-3);
+    var detail = 0.0;
+    for (var i = -1; i <= 1; i++) {
+      let at = p + f32(i) * 1.2247449 / sqrt(vv) * dir;
+      let pair = dust_pair(dust_point(at, at.z - cen.z), vec2f(fine, coarse));
+      detail += pair.x / max(pair.y, 1e-3) / 3.0;
+    }
     local += cen.w / (6.283185307 * sprod) * exp(-0.5 * q) / sqrt(vv) * detail;
   }
   // Gas-map named clouds (dust_clouds): Gaussian ellipsoids broadened by

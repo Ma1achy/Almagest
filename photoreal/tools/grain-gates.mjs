@@ -3,8 +3,9 @@ import { createServer } from 'vite';
 import { chromium } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { freePort } from './free-port.mjs';
 
-const server = await createServer({ server: { port: 0 }, envFile: false });
+const server = await createServer({ server: { port: await freePort(), strictPort: true }, envFile: false });
 await server.listen();
 const browser = await chromium.launch({ channel: 'chrome', args: [
   '--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist',

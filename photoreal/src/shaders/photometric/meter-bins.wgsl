@@ -31,6 +31,8 @@ struct AutoExposureUniform {
   // xyz = weights of the bands in the displayed surface brightness,
   // w = 1 with a star system in the scene: one stop a bin, up to a sun's face.
   surface: vec4f,
+  // xyz exposure of each channel in the ideal view, w = on.
+  channel_exposure: vec4f,
 }
 
 const AUTO_EXPOSURE_SUN_LOG2 = 49.;
@@ -53,12 +55,13 @@ fn metering_weight(pattern: u32, r2: f32) -> f32 {
   return 1.0;
 }
 
-// Add one block to the group's bins. `em` is its mean optical flux, with
+// Add one block to the group's bins. `light` is its mean optical flux, with
 // pixels beyond the frame edge repeating the last one.
-fn meter_block(em: vec3f, cell: vec2u) {
+fn meter_block(light: vec3f, cell: vec2u) {
   let size = max(vec2u(obs.screen_cfg.xy),vec2u(1));
   let first = cell*4u+1u;
   if (any(first >= size) || !(u_ae.cfg0.x > 0.5)) { return; }
+  let em = select(light, light * u_ae.channel_exposure.xyz, u_ae.channel_exposure.w > 0.5);
   let c_w = em * obs.display_weights.xyz;
   var lum = dot(c_w, vec3f(0.212639006, 0.715168679, 0.072192315));
 

@@ -15,7 +15,7 @@ import { vtMidplaneRange, vtMidplaneRows } from '../../src/photometric/volume/ga
 function countingPool(slots: number) {
   let full = 0, flat = 0;
   return {
-    alloc(group: 'dust' | 'light', isFlat: boolean): VtSlot | null {
+    alloc(group: 'dust', isFlat: boolean): VtSlot | null {
       if (isFlat) flat++; else full++;
       return full + Math.ceil(flat / 3) > slots ? null : { group, slot: full + flat, sub: 0, flat: isFlat };
     },
@@ -33,7 +33,7 @@ describe('vt residency', () => {
     const tree = new VtTree();
     const root = vtRootLevel(half);
     tree.addSystem({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0], aabbLo: [-half, -half, -1.15],
-      aabbHi: [half, half, 1.15], rootLevel: root, maxLevel: 10, kpcPerUnit: k, tableRow: 8, lightRow: 153 });
+      aabbHi: [half, half, 1.15], rootLevel: root, maxLevel: 10, kpcPerUnit: k, tableRow: 8, eyeRow: 153 });
     const rowAt = (r: number) => {
       const u = Math.log(Math.max(r, 1e-9) / P[0]!) / P[1]!, x = Math.min(Math.max(u * 64 - .5, 0), 63);
       const i = Math.min(Math.floor(x), 62), f = x - i;

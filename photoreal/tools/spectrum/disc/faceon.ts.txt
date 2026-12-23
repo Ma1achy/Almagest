@@ -1,0 +1,36 @@
+// Face-on dust column of a scene: gas maps alone (a), with the detail field at the pixel (b), H2 share (c). Writes f32.
+import { it } from 'vitest';
+import { writeFileSync } from 'node:fs';
+import { findScenario } from '../../src/photometric/presets';
+import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
+import { buildGasMaps, CALM } from '../../src/photometric/physics/dust/gas-maps';
+import { defaultDustFieldParams, dustField } from '../../src/photometric/physics/dust/field';
+it('face-on', () => {
+  const id = process.env.SCENE ?? 'milky_way', N = +(process.env.N ?? 800), half = +(process.env.HALF ?? 20);
+  const ctx = buildGalaxyStructureContext(findScenario(id)!.params), gas = ctx.gas!, k = gas.kpcPerUnit;
+  const t0 = performance.now(), m = buildGasMaps(gas), nR = 512, nP = 512;
+  console.log('maps ms', performance.now() - t0, 'warp', ctx.params.warpStrength, ctx.warpStart, 'k', k, 'arms', ctx.armsEff, 'winding', ctx.winding, 'pitch', Math.atan(ctx.tanPitch) * 57.3, 'floc', ctx.wFlocc, 'armStr', ctx.params.armStrength, 'maxR', gas.tables.maxR, 'r25', gas.tables.profiles.r25);
+  const P = m.params, tab = (u: number, c: number) => { const x = Math.min(Math.max(u * 64 - .5, 0), 63), i = Math.min(62, Math.floor(x)); return P[16 + 8 * i + c]! + (x - i) * (P[16 + 8 * (i + 1) + c]! - P[16 + 8 * i + c]!); };
+  const fp = defaultDustFieldParams(k, ctx.winding); fp.shear = 1.3; fp.vertical = 1 / Math.sqrt(.846);
+  const sh = gas.tables.shear, S = sh.turn.length;
+  const shear = (r: number) => { const x = Math.min(S - 1.001, Math.sqrt(r * k / sh.maxR) * (S - 1)), i = Math.floor(x); const g = sh.turn[i + 1]! - sh.turn[i]!; return [ctx.winding * (sh.turn[i]! + (x - i) * g), Math.abs(g) * x / 2] as const; };
+  const out = new Float32Array(3 * N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const X = ((x + .5) / N * 2 - 1) * half / k, Y = ((y + .5) / N * 2 - 1) * half / k, r = Math.hypot(X, Y), u = Math.log(r / m.rMin) / m.lnSpan;
+    if (u <= 0 || u >= 1) continue;
+    const t = (Math.atan2(Y, X) - tab(u, 3)) / (2 * Math.PI), v = (t - Math.floor(t)) * nP - .5, w = Math.min(nR - 1.001, Math.max(0, u * nR - .5));
+    const i = Math.floor(w), j = Math.floor(v), f = w - i, g = v - j; let s = 0, h2 = 0;
+    for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const o = 4 * ((i + a) * nP + (j + b + nP) % nP), q = (a ? f : 1 - f) * (b ? g : 1 - g);
+      const mol = m.map[o]! + m.aux[o + 3]!; s += q * (mol + m.map[o + 1]! + m.map[o + 2]! + m.map[o + 3]!); h2 += q * mol; }
+    const o = y * N + x; let whole = 0;
+    // Each phase through its own sech^2 layer, 9 samples of the vertical profile's quantiles.
+    if (!process.env.MAPONLY) for (let c = 0; c < 3; c++) {
+      let part = 0;
+      for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const o2 = 4 * ((i + a) * nP + (j + b + nP) % nP); part += (a ? f : 1 - f) * (b ? g : 1 - g) * (c ? m.map[o2 + c]! : m.map[o2]! + m.aux[o2 + 3]! + m.map[o2 + 3]!); }
+      let phi = 0; for (let q = 0; q < 9; q++) phi += dustField(fp, null, [X, Y, Math.atanh((q + .5) / 4.5 - 1) * tab(u, c) * 1.1027], 2 * half / N / k, shear) / 9;
+      whole += part * (c === 2 ? 1 + (1 - CALM) * (phi - 1) : phi);
+    }
+    out[o] = s; out[N * N + o] = whole; out[2 * N * N + o] = h2;
+  }
+  writeFileSync(process.env.OUT!, Buffer.from(out.buffer));
+}, 900000);

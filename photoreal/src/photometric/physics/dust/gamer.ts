@@ -3,28 +3,29 @@
 //
 //   s(x)   = sum_k a_k P(R_k f_k x + o_k)                          (fractal sum, 16 octaves)
 //   a_k    = f_k^-nu above the break (f_k < fBreak), continuing as f^-nuSmall below it
-//   z      = s / sigma_total                                      (standardised)
-//   Phi(x) = T(z) / E[T],   T(z) = (floor^2 + z^2)^(-alpha/2)    (Theta = 1/x, power alpha)
+//   z1, z2 = two such sums over halves of a band's octaves, each standardised
+//   Phi(x) = T(r) / E[T],   T(r) = (floor^2 + r^2)^(-alpha/2),  r^2 = z1^2 + z2^2
 //
-// The inversion turns the sum's zero crossings into a connected network of
-// sharp filaments. Amount and placement (GAMER's A_arm * D(z, r)) come from
+// One sum, as in the paper, peaks on the surfaces z = 0. They close round
+// cells of one size, and a line of sight sees a net with round holes. Two sums
+// are both 0 on lines, so the inversion makes filaments (2026-12-23). Amount and placement (GAMER's A_arm * D(z, r)) come from
 // the gas physics; this module supplies structure only, as a unit-mean
 // multiplier.
 //
 // Footprint filtering. s is linear, so at a footprint it splits into the
 // resolved octaves z_r (evaluated) and the unresolved remainder z_u, a sum
 // of many independent octaves that is close to Gaussian with known
-// variance sigma_u^2 (standardised units, sigma_u in [0, 1]). The filtered
-// density is the conditional mean
-//   Phi_f = E[T(z_r + z_u)] / E[T] = G(z_r, sigma_u) / M,
-// a 1D Gaussian convolution of T, tabulated once. Its average over z_r is M
+// variance sigma_u^2 (standardised units, sigma_u in [0, 1]; the mean of the
+// two sums'). The filtered density is the conditional mean
+//   Phi_f = E[T(|z_r + z_u|)] / E[T] = G(|z_r|, sigma_u) / M,
+// a 2D Gaussian convolution of T, tabulated once. Its average over z_r is M
 // at every footprint, so dust mass is conserved under zoom and nothing pops;
 // filaments sharpen continuously as octaves resolve. z is standardised by
 // the full-spectrum variance (a constant), never a running rms.
 
 import { randF32 } from '../../../rosse-core/rng';
 import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
-import { dustFrame, type DustFieldParams, type ShearFn } from './field';
+import { eddyFrame, eddyShear, type DustFieldParams, type ShearFn } from './field';
 
 // ---------------------------------------------------------------- octave table
 // 16 octaves from the top period (0.35 kpc) reach ~0.01 pc at lacunarity 2,
@@ -80,10 +81,21 @@ export interface GamerParams {
   floor: number;
   /** Per-band filament power decay: band b inverts with alpha * decay^b. */
   decay: number;
+  /** Amplitude index, filament power and core floor of the first band (350 to 44 pc). */
+  topNu: number; topAlpha: number; topFloor: number;
 }
-export const GAMER_DEFAULTS: GamerParams = { nu: 1, nuSmall: 1, fBreak: 1e9, alpha: 2, floor: 0.1, decay: 0.7 };
+// Against Planck's dust column of Ophiuchus (GNILC, 140 pc), rms of ln column
+// at 1-2, 2-4 and 4-8 pc 0.09 0.11 0.14: these give 0.10 0.14 0.15 through a
+// 25 pc deep cloud, one sum a band gave 0.06 0.09 0.12.
+export const GAMER_DEFAULTS: GamerParams = { nu: 1, nuSmall: 1, fBreak: 1e9, alpha: 8 / 3, floor: 0.1, decay: 0.75, topNu: .5, topAlpha: 2.5, topFloor: .15 };
 /** Filament power of band b. */
-export const gamerBandAlpha = (g: GamerParams, b: number) => g.alpha * g.decay ** b;
+export const gamerBandAlpha = (g: GamerParams, b: number) => b ? g.alpha * g.decay ** b : g.topAlpha;
+/** Core floor of band b. */
+export const gamerBandFloor = (g: GamerParams, b: number) => b ? g.floor : g.topFloor;
+/** One band's own transform. */
+export const gamerBandOf = (g: GamerParams, b: number): GamerParams => ({ ...g, alpha: gamerBandAlpha(g, b), floor: gamerBandFloor(g, b) });
+/** The octaves of a band that make each of its two sums. Both hold one of the two finest, so `gamerDrive` never empties one. */
+export const GAMER_PAIR = [[0, 3], [1, 2]] as const;
 /** Octaves per GAMER band; GAMER_K / GAMER_BAND bands multiply. */
 export const GAMER_BAND = 4;
 export const GAMER_BANDS = 4;
@@ -133,14 +145,14 @@ export function gamerFrequencies(ratio: number) {
 }
 
 /** Amplitudes (broken power law, continuous at the break) and the full-spectrum standard deviation of s. */
-export function gamerSpectrum(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak'>, ratio: number) {
+export function gamerSpectrum(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak' | 'topNu'>, ratio: number) {
   const f = gamerFrequencies(ratio);
-  const a = f.map(v => v <= g.fBreak ? v ** -g.nu : g.fBreak ** -g.nu * (v / g.fBreak) ** -g.nuSmall);
+  const a = f.map((v, k) => k < GAMER_BAND ? v ** -g.topNu : v <= g.fBreak ? v ** -g.nu : g.fBreak ** -g.nu * (v / g.fBreak) ** -g.nuSmall);
   const total = Math.sqrt(a.reduce((s, v) => s + v * v, 0)) * GAMER_OCTAVE_RMS;
-  // Each band is standardised by its own sigma; band[k] is a_k / sigma_band(k).
+  // Each sum is standardised by its own sigma; band[k] is a_k / sigma of octave k's sum.
   const band = a.map((v, k) => {
-    const b = Math.floor(k / GAMER_BAND);
-    return v / (Math.sqrt(a.slice(b * GAMER_BAND, (b + 1) * GAMER_BAND).reduce((s, x) => s + x * x, 0)) * GAMER_OCTAVE_RMS);
+    const b = k - k % GAMER_BAND, own = GAMER_PAIR.find(pair => (pair as readonly number[]).includes(k - b))!;
+    return v / (Math.hypot(a[b + own[0]]!, a[b + own[1]]!) * GAMER_OCTAVE_RMS);
   });
   return { f, a, total, band };
 }
@@ -156,119 +168,122 @@ export function gamerResolve(width: number) {
   return 1 - t * t * (3 - 2 * t);
 }
 
+/**
+ * Share of an octave the turbulence drives at radius r: the largest eddies
+ * follow the layer's height, close to a straight line in radius: from `core`
+ * times the top period at the centre to all of it at `full`. Wider octaves drop out
+ * and the rest take their variance: the same turbulence, driven at a smaller size.
+ */
+export function gamerDrive(band: number, r: number, [full, core]: readonly [number, number], frequency: number) {
+  if (band > 0 || r >= full) return 1;
+  const t = Math.min(1, Math.max(0, 1 / (Math.max(core + (1 - core) * r / full, .25) * frequency) - 1));
+  return 1 - t * t * (3 - 2 * t);
+}
+
 // ---------------------------------------------------------------- field
 
+/** Amplitude an octave keeps in a read that stands for a path, as a power of 1 + path / period (dust-field.wgsl GAMER_PATH). */
+export const GAMER_PATH = -.1;
+/** How far a band's sums move the finer bands, in its periods, and the squeeze the filter allows for (dust-field.wgsl). */
+export const GAMER_WARP = .03, GAMER_SQUEEZE = 1.2;
+/** zr: length of the pair of resolved sums; su: rms of their unresolved standard deviations. */
 export interface GamerSample { zr: number; su: number }
 
 /**
  * Resolved standardised sum z_r and unresolved standard deviation sigma_u at
  * a world point for a footprint (scene units). A partially resolved octave
  * contributes w a P to z_r and (1 - w^2) a^2 rms^2 to the unresolved variance.
+ * `warp`: the footprint whose sums place the finer bands (dust_pair shares the finer read's).
  */
-export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn): GamerSample[] {
-  const { q, stretch } = dustFrame(p, world, shear);
+export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn, warp = footprint): GamerSample[] {
   const { f, band } = gamerSpectrum(g, p.ratio);
-  const x = q[0] / p.topPeriod, y = q[1] / p.topPeriod, zq = q[2] / p.topPeriod;
-  const fp = footprint / p.topPeriod;
+  const twist = eddyShear(p, world, shear);
+  // The coarser strands' shift, added in each octave's own frame.
+  let x = 0, y = 0, zq = 0;
   const out: GamerSample[] = [];
   for (let b = 0; b < GAMER_BANDS; b++) {
-    let sum = 0, unresolved = 0;
-    for (let k = b * GAMER_BAND; k < (b + 1) * GAMER_BAND; k++) {
-      // One global anisotropy (p.vertical, inside dustFrame), as in GAMER.
-      const w = gamerResolve(fp * Math.max(stretch, p.vertical) * f[k]!);
-      const ak = band[k]!;
-      unresolved += (1 - w * w) * ak * ak;
-      if (w <= 0) continue;
-      const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!;
-      const px = x * f[k]!, py = y * f[k]!, pz = zq * f[k]!;
-      sum += w * ak * gamerNoise(
-        R[0]! * px + R[1]! * py + R[2]! * pz + 17 * o[0]! + 31 * p.phase[0]!,
-        R[3]! * px + R[4]! * py + R[5]! * pz + 17 * o[1]! + 31 * p.phase[1]!,
-        R[6]! * px + R[7]! * py + R[8]! * pz + 17 * o[2]! + 31 * p.phase[2]!);
+    let square = 0, share = 0;
+    const shift: number[] = [];
+    for (const pair of GAMER_PAIR) {
+      let sum = 0, unresolved = 0, driven = 0, moved = 0;
+      for (const j of pair) {
+        const k = b * GAMER_BAND + j;
+        // One global anisotropy (p.vertical, inside dustFrame), as in GAMER.
+        const { q, stretch } = eddyFrame(p, world, twist, f[k]!);
+        const squeeze = Math.max(stretch, p.vertical) * (b ? GAMER_SQUEEZE : 1) / p.topPeriod;
+        const path = (1 + (p.depth ?? 0) / p.topPeriod * f[k]!) ** GAMER_PATH;
+        const w = gamerResolve(footprint * squeeze * f[k]!) * path, m = gamerResolve(warp * squeeze * f[k]!) * path;
+        const ak = band[k]! * gamerDrive(b, Math.hypot(world[0], world[1]), p.drive ?? [0, 0], f[k]!);
+        driven += ak * ak;
+        unresolved += (1 - w * w) * ak * ak;
+        if (w <= 0 && m <= 0) continue;
+        const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!;
+        const px = (q[0] / p.topPeriod + x) * f[k]!, py = (q[1] / p.topPeriod + y) * f[k]!, pz = (q[2] / p.topPeriod + zq) * f[k]!;
+        const n = ak * gamerNoise(
+          R[0]! * px + R[1]! * py + R[2]! * pz + 17 * o[0]! + 31 * p.phase[0]!,
+          R[3]! * px + R[4]! * py + R[5]! * pz + 17 * o[1]! + 31 * p.phase[1]!,
+          R[6]! * px + R[7]! * py + R[8]! * pz + 17 * o[2]! + 31 * p.phase[2]!);
+        sum += w * n;
+        moved += m * n;
+      }
+      square += sum * sum / driven;
+      share += .5 * unresolved / driven;
+      shift.push(moved / Math.sqrt(driven) / GAMER_OCTAVE_RMS * GAMER_WARP / f[b * GAMER_BAND]!);
     }
-    out.push({ zr: sum, su: Math.min(1, Math.sqrt(unresolved) * GAMER_OCTAVE_RMS) });
+    x += .36 * shift[0]! + .8 * shift[1]!;
+    y += .48 * shift[0]! - .6 * shift[1]!;
+    zq += .8 * shift[0]!;
+    out.push({ zr: Math.sqrt(square) / GAMER_OCTAVE_RMS, su: Math.min(1, Math.sqrt(share)) });
   }
   return out;
 }
 
 // ---------------------------------------------------------------- transform and LUT
 
-export const gamerT = (z: number, g: GamerParams) => (g.floor * g.floor + z * z) ** (-0.5 * g.alpha);
+export const gamerT = (r: number, g: GamerParams) => (g.floor * g.floor + r * r) ** (-0.5 * g.alpha);
 
-// Gauss-Legendre-free 1D convolution on a fine grid: T is peaked (width
-// ~floor), so integrate on a uniform grid much finer than the floor.
-const DZ = 0.01, ZSPAN = 6;
-
-/** G(z_r, sigma_u) = E[T(z_r + e)], e ~ N(0, sigma_u^2). */
-export function gamerG(zr: number, su: number, g: GamerParams) {
-  if (su < 1e-4) return gamerT(zr, g);
-  let s = 0, wsum = 0;
-  const lo = zr - ZSPAN * su, hi = zr + ZSPAN * su;
-  const step = Math.min(DZ, su / 6);
-  for (let z = lo; z <= hi; z += step) {
-    const e = (z - zr) / su, w = Math.exp(-0.5 * e * e);
-    s += w * gamerT(z, g); wsum += w;
+/**
+ * G(r, sigma_u) = E[T(|(r, 0) + e|)], e two independent N(0, sigma_u^2). T is a
+ * sum of Gaussians, T = int s^(alpha/2 - 1) exp(-s (floor^2 + r^2)) ds / Gamma(alpha/2),
+ * and each blurs in closed form, which leaves one smooth integral over ln s.
+ */
+export function gamerG(r: number, su: number, g: GamerParams) {
+  if (su < 1e-4) return gamerT(r, g);
+  const a = g.alpha / 2, dt = .2; let sum = 0, unit = 0;
+  for (let t = -20; t < Math.log(40) - 2 * Math.log(g.floor); t += dt) {
+    const s = Math.exp(t), w = Math.exp(a * t - s * g.floor * g.floor), wide = 1 / (1 + 2 * s * su * su);
+    unit += w; sum += w * wide * Math.exp(-s * r * r * wide);
   }
-  return s / wsum;
+  // unit is Gamma(alpha/2) floor^-alpha, on the same nodes.
+  return sum / unit * g.floor ** -g.alpha;
 }
 
 // ---------------------------------------------------------------- normalisation
-// The resolved sum is not Gaussian when few octaves dominate (steep nu):
+// The resolved sums are not Gaussian when few octaves dominate (steep nu):
 // lattice gradient noise is platykurtic. As GAMER does, normalise by the
 // real distribution: for each unresolved level sigma_u (LUT row) and band, M
-// is the mean of G(z_r, sigma_u) over the distribution of z_r at the
-// footprint with that sigma_u. That distribution is exact up to one
-// octave's noise histogram: octaves are independent (own rotation, offset
-// and lattice scale), so the density of z_r = sum_k c_k P_k is the
-// convolution of the scaled single-octave densities (FFT on the fine grid).
-// The earlier estimate (2e5 joint samples, band 0's octaves for every band)
-// left a ~0.4% Monte Carlo error per row, correlated over rows.
-// G for every row comes from heat-equation steps (each row convolves the
-// previous with the small Gaussian of the variance increment).
-// The resolved sum is not Gaussian when few octaves dominate (steep nu):
-// lattice gradient noise is platykurtic. As GAMER does, normalise by the
-// measured distribution: for each unresolved level sigma_u (LUT row), M is
-// the mean of G(z_r, sigma_u) over real samples of z_r at a footprint with
-// that sigma_u. G for every row comes from heat-equation steps (each row
-// convolves the previous with the small Gaussian of the variance increment).
+// is the mean of G over the distribution of |z_r| at the footprint with that
+// sigma_u. It is exact up to one octave's noise histogram: octaves are
+// independent (own rotation, offset and lattice scale), so the density of each
+// sum is the convolution of its scaled single-octave densities (FFT on the
+// fine grid), and that of the length follows from the two.
 
 /** LUT: one slice per band, baked at that band's exact alpha (no alpha interpolation). */
 export const LUT_N = 64, LUT_NA = GAMER_BANDS, LUT_ZMAX = 8;
 const ZG = 10, NG = 4001, DG = 2 * ZG / (NG - 1);
-/** The fine z grid (z_i = -ZG + i DG, i < NG) of gamerSumDensity and the G rows. */
+/** The fine z grid (z_i = -ZG + i DG, i < NG) of gamerSumDensity. */
 export const GAMER_FINE_GRID = { ZG, NG, DG } as const;
+/** The grid of |z_r|: r_i = i^2 RG, i < NR, finest on the lines. */
+export const NR = 601, RG = ZG / (NR - 1) ** 2;
 // Rows include both ends: sigma_u = 0 (the bare transform) and 1 (nothing resolved: exactly 1).
 const rowSigma = (j: number, n = LUT_N) => j / (n - 1);
 
-/** G on the fine grid for every LUT row (sigma_u = (j + .5) / n), by incremental Gaussian smoothing. */
+/** ln G on the |z_r| grid for every LUT row. */
 function gamerRows(g: GamerParams, n = LUT_N) {
-  const rows: Float64Array[] = [];
-  let cur = new Float64Array(NG);
-  for (let i = 0; i < NG; i++) cur[i] = gamerT(-ZG + i * DG, g);
-  let prev = 0;
-  for (let j = 0; j < n; j++) {
-    const sd = Math.sqrt(Math.max(0, rowSigma(j, n) ** 2 - prev * prev));
-    if (sd === 0) { rows.push(cur.slice()); prev = rowSigma(j, n); continue; }
-    const h = Math.max(1, Math.ceil(6 * sd / DG));
-    const ker = new Float64Array(2 * h + 1);
-    let ks = 0;
-    for (let t = -h; t <= h; t++) ks += ker[t + h] = Math.exp(-0.5 * (t * DG / sd) ** 2);
-    const next = new Float64Array(NG);
-    for (let i = 0; i < NG; i++) {
-      let acc = 0;
-      for (let t = -h; t <= h; t++) {
-        const q = i + t;
-        // Beyond the grid T keeps its asymptote |z|^-alpha; clamp to the edge value.
-        acc += ker[t + h]! * cur[q < 0 ? 0 : q >= NG ? NG - 1 : q]!;
-      }
-      next[i] = acc / ks;
-    }
-    rows.push(next); cur = next; prev = rowSigma(j, n);
-  }
-  return rows;
+  return Array.from({ length: n }, (_, j) => Float64Array.from({ length: NR }, (_, i) => Math.log(gamerG(i * i * RG, rowSigma(j, n), g))));
 }
-const gridAt = (row: Float64Array, z: number) => {
-  const x = (Math.min(ZG, Math.max(-ZG, z)) + ZG) / DG, i = Math.min(NG - 2, Math.floor(x));
+const gridAt = (row: Float64Array, r: number) => {
+  const x = Math.min(NR - 1, Math.sqrt(Math.abs(r) / RG)), i = Math.min(NR - 2, Math.floor(x));
   return row[i]! + (x - i) * (row[i + 1]! - row[i]!);
 };
 
@@ -346,42 +361,64 @@ export function gamerSumDensity(c: number[]) {
   return out;
 }
 
-/**
- * The density of z_r for every LUT row of band `band`: the weights at the
- * footprint whose sigma_u is that row's (bisection on the band's own
- * spectrum and lacunarities, unsheared frame: a stretch only rescales the footprint).
- */
-function gamerResolvedDensity(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak'>, ratio: number, band: number, n = LUT_N) {
-  const sp = gamerSpectrum(g, ratio);
-  const f = sp.f.slice(band * GAMER_BAND, (band + 1) * GAMER_BAND), a = sp.a.slice(band * GAMER_BAND, (band + 1) * GAMER_BAND);
-  const total = Math.sqrt(a.reduce((s, v) => s + v * v, 0)) * GAMER_OCTAVE_RMS;
-  const weights = (fp: number) => f.map(fk => gamerResolve(fp * fk));
-  const suOf = (w: number[]) => Math.min(1, Math.sqrt(w.reduce((s, wk, k) => s + (1 - wk * wk) * a[k]! * a[k]!, 0)) * GAMER_OCTAVE_RMS / total);
-  const out: Float64Array[] = [];
-  for (let j = 0; j < n; j++) {
-    const want = rowSigma(j, n);
-    let lo = -9, hi = 4;
-    for (let it = 0; it < 60; it++) { const mid = 0.5 * (lo + hi); if (suOf(weights(10 ** mid)) < want) lo = mid; else hi = mid; }
-    out.push(gamerSumDensity(weights(10 ** (0.5 * (lo + hi))).map((wk, k) => wk * a[k]! / total)));
+/** Mass of |(z1, z2)| in each cell of the |z_r| grid, from the two sums' octave weights. */
+export function gamerLengthMass(sums: number[][]) {
+  const [p, q] = sums.map(gamerSumDensity) as [Float64Array, Float64Array], out = new Float64Array(NR), half = (NG - 1) / 2;
+  // Both are even: fold to |z|. `below` is the mass of the second sum under a bound.
+  const cum = new Float64Array(half + 2);
+  for (let i = 0; i <= half; i++) cum[i + 1] = cum[i]! + (i ? 2 : 1) * q[half + i]! * DG;
+  const below = (z: number) => {
+    const x = z / DG + .5, i = Math.min(half, Math.floor(x));
+    return x < 1 ? 2 * (x - .5) * cum[1]! : Math.min(1, cum[i]! + Math.min(1, x - i) * (cum[i + 1]! - cum[i]!));
+  };
+  for (let i = 0; i <= half; i++) {
+    const mass = (i ? 2 : 1) * p[half + i]! * DG, z = i * DG;
+    if (mass < 1e-12) continue;
+    let last = 0;
+    for (let k = Math.max(0, Math.floor(Math.sqrt(z / RG) - .5)); k < NR && last < 1 - 1e-9; k++) {
+      const edge = (k + .5) ** 2 * RG, c = k === NR - 1 ? 1 : edge > z ? below(Math.sqrt(edge * edge - z * z)) : 0;
+      out[k]! += mass * (c - last); last = c;
+    }
   }
   return out;
 }
 
-/** Filter table for one parameter set and band: G rows on the fine grid, the density of z_r per row and the means M. */
-export interface GamerTable { rows: Float64Array[]; mean: Float64Array; density: Float64Array[] }
+/**
+ * The distribution of |z_r| for every LUT row of band `band`: the weights at the
+ * footprint whose sigma_u is that row's (bisection on the band's own
+ * spectrum and lacunarities, unsheared frame: a stretch only rescales the footprint).
+ */
+export function gamerWeights(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak' | 'topNu'>, ratio: number, band: number, fp: number) {
+  const sp = gamerSpectrum(g, ratio); let unresolved = 0;
+  const sums = GAMER_PAIR.map(pair => pair.map(j => {
+    const k = band * GAMER_BAND + j, w = gamerResolve(fp * sp.f[k]!), a = sp.band[k]! * GAMER_OCTAVE_RMS;
+    unresolved += .5 * (1 - w * w) * a * a;
+    return w * sp.band[k]!;
+  }));
+  return { sums, su: Math.min(1, Math.sqrt(unresolved)) };
+}
+function gamerResolvedMass(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak' | 'topNu'>, ratio: number, band: number, n = LUT_N) {
+  return Array.from({ length: n }, (_, j) => {
+    let lo = -9, hi = 4;
+    for (let it = 0; it < 60; it++) { const mid = 0.5 * (lo + hi); if (gamerWeights(g, ratio, band, 10 ** mid).su < rowSigma(j, n)) lo = mid; else hi = mid; }
+    return gamerLengthMass(gamerWeights(g, ratio, band, 10 ** (0.5 * (lo + hi))).sums);
+  });
+}
+
+/** Filter table for one parameter set and band: rows of ln G, the distribution of |z_r| per row and the means M. */
+export interface GamerTable { rows: Float64Array[]; mean: Float64Array; mass: Float64Array[] }
 const tables = new Map<string, GamerTable>();
-const densityCache = new Map<string, Float64Array[]>();
+const massCache = new Map<string, Float64Array[]>();
+/** g: one band's own transform (gamerBandOf). */
 export function gamerTable(g: GamerParams, ratio = 2, band = 0): GamerTable {
-  const key = `${g.nu}|${g.nuSmall}|${g.fBreak}|${g.alpha}|${g.floor}|${ratio}|${band}`;
+  const dk = `${g.nu}|${g.nuSmall}|${g.fBreak}|${g.topNu}|${ratio}|${band}`, key = `${dk}|${g.alpha}|${g.floor}`;
   const hit = tables.get(key);
   if (hit) return hit;
-  const dk = `${g.nu}|${g.nuSmall}|${g.fBreak}|${ratio}|${band}`;
-  let density = densityCache.get(dk);
-  if (!density) { density = gamerResolvedDensity(g, ratio, band, LUT_N); densityCache.set(dk, density); }
+  let mass = massCache.get(dk);
+  if (!mass) { mass = gamerResolvedMass(g, ratio, band, LUT_N); massCache.set(dk, mass); }
   const rows = gamerRows(g);
-  const mean = new Float64Array(rows.length);
-  rows.forEach((row, j) => { let s = 0; const p = density![j]!; for (let i = 0; i < NG; i++) s += p[i]! * row[i]!; mean[j] = s * DG; });
-  const t = { rows, mean, density };
+  const mean = Float64Array.from(rows, (row, j) => row.reduce((s, v, i) => s + mass![j]![i]! * Math.exp(v), 0));
+  const t = { rows, mean, mass };
   tables.set(key, t);
   return t;
 }
@@ -390,21 +427,21 @@ export function gamerTable(g: GamerParams, ratio = 2, band = 0): GamerTable {
 export function gamerLogPhi(s: GamerSample, g: GamerParams, ratio = 2, band = 0) {
   const t = gamerTable(g, ratio, band), n = t.rows.length;
   const y = Math.min(n - 1, Math.max(0, s.su * (n - 1))), j = Math.min(n - 2, Math.floor(y)), f = y - j;
-  const a = Math.log(gridAt(t.rows[j]!, s.zr) / t.mean[j]!), b = Math.log(gridAt(t.rows[j + 1]!, s.zr) / t.mean[j + 1]!);
+  const a = gridAt(t.rows[j]!, s.zr) - Math.log(t.mean[j]!), b = gridAt(t.rows[j + 1]!, s.zr) - Math.log(t.mean[j + 1]!);
   return a + f * (b - a);
 }
 
 /** Unit-mean filtered density at a sample. */
 export const gamerPhi = (s: GamerSample | GamerSample[], g: GamerParams, ratio = 2) =>
-  Math.exp((Array.isArray(s) ? s : [s]).reduce((t, x, b) => t + gamerLogPhi(x, { ...g, alpha: gamerBandAlpha(g, b) }, ratio, b), 0));
+  Math.exp((Array.isArray(s) ? s : [s]).reduce((t, x, b) => t + gamerLogPhi(x, gamerBandOf(g, b), ratio, b), 0));
 
-/** Gaussian-closure normaliser E[T(z)], z ~ N(0, 1) (reference only: the field uses the measured means). */
+/** Gaussian-closure normaliser E[T(|z|)], z two N(0, 1) (reference only: the field uses the measured means). */
 export const gamerMean = (g: GamerParams) => gamerG(0, 1, g);
 
 // LUT layout (rgba16float 3D, LUT_N x LUT_N x LUT_NA, mip 0 only):
-//   x: u = sqrt(|z_r| / LUT_ZMAX)  (dense near z = 0, where the filaments are)
+//   x: u = sqrt(|z_r| / LUT_ZMAX)  (dense near 0, where the filaments are)
 //   y: sigma_u in [0, 1], row j at sigma_u = j / (LUT_N - 1), texel coordinate (sigma_u (LUT_N - 1) + .5) / LUT_N
-//   z: band b at w = (b + 0.5) / LUT_NA, baked at alpha * decay^b
+//   z: band b at w = (b + 0.5) / LUT_NA, baked at that band's alpha and floor
 //   r: ln(G / M) for the shared floor, nu and lacunarity; g, b, a unused.
 // Texel centres at (i + 0.5) / n; the shader clamps to the centre range.
 // Each row is then normalised as the shader reads it: f16 values, linear in
@@ -425,26 +462,25 @@ export function gamerLutRowRead(row: ArrayLike<number>, zr: number, n = LUT_N) {
   const x = Math.min(n - 1, Math.max(0, u * n - 0.5)), i = Math.min(n - 2, Math.floor(x));
   return row[i]! + (x - i) * (row[i + 1]! - row[i]!);
 }
-/** Mean of exp(read) over a density on the fine grid. */
-function rowReadMean(row: ArrayLike<number>, p: Float64Array, n: number) {
+/** Mean of exp(read) over a distribution on the |z_r| grid. */
+export function rowReadMean(row: ArrayLike<number>, mass: Float64Array, n: number) {
   let s = 0;
-  for (let i = 0; i < NG; i++) if (p[i]! > 0) s += p[i]! * Math.exp(gamerLutRowRead(row, -ZG + i * DG, n));
-  return s * DG;
+  for (let i = 0; i < NR; i++) if (mass[i]! > 0) s += mass[i]! * Math.exp(gamerLutRowRead(row, i * i * RG, n));
+  return s;
 }
 export function gamerLut(g: GamerParams, ratio = 2, n = LUT_N, na = LUT_NA) {
   const out = new Float32Array(4 * n * n * na);
   for (let k = 0; k < na; k++) {
-    const gk: GamerParams = { ...g, alpha: gamerBandAlpha(g, k) };
-    const t = gamerTable(gk, ratio, k);
+    const t = gamerTable(gamerBandOf(g, k), ratio, k);
     for (let j = 0; j < n; j++) {
       const row = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         const u = (i + 0.5) / n, zr = LUT_ZMAX * u * u;
-        row[i] = f16Round(Math.log(gridAt(t.rows[j]!, zr) / t.mean[j]!));
+        row[i] = f16Round(gridAt(t.rows[j]!, zr) - Math.log(t.mean[j]!));
       }
       // The last row (nothing resolved) is exactly 0 already.
       for (let it = 0; it < 3 && j < n - 1; it++) {
-        const c = Math.log(rowReadMean(row, t.density[j]!, n));
+        const c = Math.log(rowReadMean(row, t.mass[j]!, n));
         for (let i = 0; i < n; i++) row[i] = f16Round(row[i]! - c);
       }
       for (let i = 0; i < n; i++) out[4 * (i + n * (j + n * k))] = row[i]!;

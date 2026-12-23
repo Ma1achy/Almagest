@@ -167,6 +167,10 @@ export interface DustFieldParams {
   /** Relative field alignment, blending in the alternate fine structure above unity. */
   regime: number;
   phase: [number, number, number];
+  /** Radius (scene units) where the largest eddies reach the top period, and their size at the centre over it. Absent: the top period everywhere. */
+  /** Length of path one read stands for (gamer_depth in dust-field.wgsl); 0, the default, for a point. */
+  depth?: number;
+  drive?: [number, number];
 }
 
 // noise-fit relations.csv. Projected targets, calibrated only on
@@ -187,7 +191,7 @@ export const DUST_FIELD_FLOATS = 32;
 /** dust-field.wgsl DustFieldParams: scale, shape, phase, amp[4] (16 x a_k / sigma_band), gamer (alpha, octave rms, band decay). */
 export function dustFieldUniform(p: DustFieldParams, g: GamerParams = GAMER_DEFAULTS) {
   const { band } = gamerSpectrum(g, p.ratio);
-  return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength > 0 ? 1 : 0, p.core, 0, 0, ...p.phase, 0,
+  return Float32Array.of(p.topPeriod, p.ratio, p.shear, p.vertical, p.strength > 0 ? 1 : 0, p.core, ...(p.drive ?? [0, 0]), ...p.phase, 0,
     ...band, g.alpha, GAMER_OCTAVE_RMS, g.decay, 0);
 }
 
@@ -215,6 +219,17 @@ export const logSpiralShear = (p: DustFieldParams): ShearFn => r => {
   const c2 = p.core * p.core, r2 = r * r;
   return [0.5 * Math.log((r2 + c2) / c2), r2 / (r2 + c2)];
 };
+
+/** Angle and strain the disc's shear gives the largest eddies at a world point. */
+export function eddyShear(p: DustFieldParams, w: readonly [number, number, number], shear: ShearFn = logSpiralShear(p)): readonly [number, number] {
+  const [angle, strain] = shear(Math.hypot(w[0], w[1]));
+  return [angle * p.shear, strain * p.shear];
+}
+/** The frame of one octave (frequency over the top's), strained for its own turnover, size^(2/3). Twin: dust_eddy_frame (dust-field.wgsl). */
+export function eddyFrame(p: DustFieldParams, w: readonly [number, number, number], twist: readonly [number, number], frequency: number) {
+  const age = Math.max(frequency, 1) ** (-2 / 3), c = Math.cos(twist[0] * age), s = Math.sin(twist[0] * age), g = twist[1] * age;
+  return { q: [c * w[0] - s * w[1], s * w[0] + c * w[1], w[2] * p.vertical] as const, stretch: 0.5 * (Math.abs(g) + Math.sqrt(4 + g * g)) };
+}
 
 /** Map world to the sheared flow frame; returns the frame point and the largest stretch of the map. */
 export function dustFrame(p: DustFieldParams, w: readonly [number, number, number], shear: ShearFn = logSpiralShear(p)) {
@@ -254,10 +269,13 @@ export function tileSampler(levels: { n: number; data: Float32Array }[]): TileSa
   };
 }
 
+/** Where a galaxy-frame point sits in the pattern: its height is taken above the warped midplane, or above a named cloud's own centre (dust-field.wgsl dust_point). */
+export const dustPoint = (p: readonly [number, number, number], height: number): [number, number, number] => [p[0], p[1], height];
+
 /** CPU twin of dust_field (dust-field.wgsl): GAMER structure filtered to the footprint. The tile argument is unused. */
-export function dustField(p: DustFieldParams, _tile: TileSampler | null, world: readonly [number, number, number], footprint: number, shear?: ShearFn, g: GamerParams = GAMER_DEFAULTS) {
+export function dustField(p: DustFieldParams, _tile: TileSampler | null, world: readonly [number, number, number], footprint: number, shear?: ShearFn, g: GamerParams = GAMER_DEFAULTS, warp = footprint) {
   if (p.strength === 0) return 1;
-  return gamerPhi(gamerSum(p, g, world, footprint, shear), g, p.ratio);
+  return gamerPhi(gamerSum(p, g, world, footprint, shear, warp), g, p.ratio);
 }
 
 /** Defaults in kpc, converted to scene units. */

@@ -41,7 +41,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
       k++;
       if (t < s.t0) { continue; }
       let x = vt_sample(s, ray.o + ray.d * t, ray.fp_rate * t, VT_DUST | VT_GAMER);
-      let kv = vt_tables[0].y * vt_tables[0].w * (tb - ta);
+      let kv = vt_band(s.sys[0], 0u).y * vt_band(s.sys[0], 0u).w * (tb - ta);
       tau += (x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped) * kv;
       halo += x.kappa_halo * kv;
       samples++;

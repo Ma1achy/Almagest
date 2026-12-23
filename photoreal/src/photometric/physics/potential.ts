@@ -25,6 +25,8 @@ export interface GalaxyInput {
   armStrength?: number;
   spiralCrRd?: number;
   pitchOffsetDeg?: number;
+  /** What sweeps the gas out of the bar: 0 none, 1 a strong bar; and since when (Gyr). */
+  barSweep?: { strength: number; ageGyr: number };
   /** Milky Way molecular ring profile (GasProfiles). */
   molecularRing?: boolean;
 }
@@ -116,7 +118,8 @@ export class GalaxyPotential {
     this.kpcPerUnit = kpcPerUnit(rd);
     ({ stars: this.stars, gas: this.gas, bulge: this.bulge } = components(rd));
     if (joint) {
-      const g = this.profiles = new GasProfiles(rd, joint.masses, joint.r25, input.molecularRing);
+      const g = this.profiles = new GasProfiles(rd, joint.masses, joint.r25, input.molecularRing,
+        input.barSweep && { length: barLengthRd * rd, ...input.barSweep });
       this.gas = new Disc(joint.masses.mH2, g.lH2, 'gas');
       this.atomic = new Disc(joint.masses.mHI, g.rHIeff, 'gas');
     }

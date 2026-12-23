@@ -29,13 +29,17 @@ export {
 import { filmDevice, layerBasis } from './film/device';
 import mastar from './mastar.json';
 import sedTableRaw from './default_sed_v2.json';
-import type { DiffractionSpikeMode, ObsState, SurveyPresetId } from './types';
+import type { DiffractionSpikeMode, ObsState, ProceduralGalaxyParams, SurveyPresetId } from './types';
 import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
-import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, stromgrenLogU } from './physics/gas/nebula';
+import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, nebularTemperature, stromgrenLogU } from './physics/gas/nebula';
 import { lineFilterWeight } from './physics/gas/lines';
 import { coneBands } from './physics/cones';
 import { params as gasParams } from './physics/data/params';
+import { channelTransport, type Passband } from './physics/spectrum/band';
+import { H, M_H, MSUN, PC, TAU_V_PER_H, umOfNu } from './physics/spectrum/domain';
+import { H21 } from './physics/spectrum/lines';
+import { channelBand, channelNote, inTable, longWave, type ChannelNote } from './physics/spectrum/passband';
 
 interface BakedBandEntry {
   svo_filter_id: string;
@@ -102,8 +106,6 @@ const SED_TABLE = {
   grids: { ...raw.grids, bol_uv_nir_per_lr_cont: bol },
   scrubber: { ...raw.scrubber, star_cont },
 };
-
-const nativeProfiles = new Map(Object.values(SED_TABLE.bands).map(b => [b.svo_filter_id, b]));
 
 type BuiltinSurveyId = Exclude<SurveyPresetId, 'custom_lambda' | 'custom_bands'>;
 
@@ -215,7 +217,8 @@ export function channelGrainOptics(obs: ObsState, restUm: readonly [number, numb
   return restUm.map((lam, c) => {
     const id = obs.bandIds[c] ?? '';
     const band = !mixed && obs.surveyPreset !== 'custom_lambda' && bands.has(id) ? bandGrainOptics(id, bandRedshift(obs)) : null;
-    return band ?? grainOptics(lam);
+    const custom = band ? null : customBand(obs, c);
+    return band ?? (custom && !tableBand(obs, custom, c) ? channelExtinction(custom) : grainOptics(lam));
   }) as [BandOptics, BandOptics, BandOptics];
 }
 
@@ -227,6 +230,26 @@ export function channelGrainOptics(obs: ObsState, restUm: readonly [number, numb
  */
 export function bandRedshift(obs: Pick<ObsState, 'look' | 'showAtRest' | 'redshiftZ'>): number {
   return obs.look && obs.showAtRest ? 0 : obs.redshiftZ;
+}
+
+/** Redshift of each galaxy of the scene, in its order (scene/galaxy-spec.ts). */
+export const galaxyRedshifts = (params: Pick<ProceduralGalaxyParams, 'placements'>, obs: ObsState): number[] =>
+  params.placements?.length ? params.placements.map((p) => p.redshiftZ ?? obs.redshiftZ) : [obs.redshiftZ];
+
+/**
+ * The observation as it is of a galaxy at redshift z. The scene's geometry already carries its angular-diameter
+ * distance, so only the redshift's own dimming is left: at one angular distance the luminosity distance goes as
+ * (1 + z)^2, which with the band's (1 + z) dims a surface by (1 + z)^-3 per unit frequency.
+ */
+export const observationAt = (obs: ObsState, z: number): ObsState => z === obs.redshiftZ ? obs :
+  { ...obs, redshiftZ: z, distanceMpc: obs.distanceMpc * ((1 + z) / (1 + obs.redshiftZ)) ** 2 };
+
+/** Single-scattering albedo and asymmetry of the grain model per channel, over the filter's throughput where it has one, else at its rest wavelength. */
+export function bandScattering(obs: ObsState): { restUm: [number, number, number]; albedo: number[]; g: number[] } {
+  const inv = 1 / Math.max(1 + obs.redshiftZ, 1), lam = resolveBandWavelengthsUm(obs);
+  const restUm = [0, 1, 2].map((c) => Math.max(lam[c]! * inv, 0.09)) as [number, number, number];
+  const o = channelGrainOptics(obs, restUm);
+  return { restUm, albedo: o.map((x) => x.albedo), g: o.map((x) => x.g) };
 }
 
 export function observedFluxScale(distanceMpc: number, redshiftZ: number): number {
@@ -251,16 +274,47 @@ const HA_E = (() => {
   const width = .5 * Math.log(grid[i + 1]! / grid[i - 1]!);
   return raw.scrubber.star_neb_delta.map(row => row.map(v => width * Math.max(0, v[i]! - .5 * (v[i - 1]! + v[i + 1]!))));
 })();
+const RAW_GRID = raw.scrubber.wavelength_um;
+// The modelled lines end at Brγ. Redward of it the SSP table keeps its own
+// nebular spectrum (its infrared lines, from [Ar II] 7.0 to [O III] 88 um, outshine
+// the continuum by up to 1e3), except for Brα, a line of its own below.
+// Past the last line ([N II] 205 um) free-free is left: the table's is one
+// spectrum for every metallicity, that of 10,000 K gas (18 % above ours at 1 mm).
+const TABLE_FROM_UM = 2.25, TABLE_TO_UM = 220, BRA_UM = [3.75, 4.35] as const;
+const fromTable = (um: number) => um > TABLE_FROM_UM && um < TABLE_TO_UM && !(um > BRA_UM[0] && um < BRA_UM[1]);
 // Nebular continuum of the same regions (Byler+17 CLOUDY), tied to the
 // record's Hα: L_nu = (L_nu / L_Hα) * L_Hα, in table units per Hα line flux.
 const NEB_CONT = raw.grids.log10_z_solar.map((logZ, iz) => raw.grids.log10_age_yr.map((age, ia) => {
   const ha = (HA_E[iz]?.[ia] ?? 0) * 2.99792458e14 / lineRestUm('Ha');
-  return continuumOverHa(gasParams.solarOH + logZ, 10 ** age).map(v => v * ha);
+  const table = raw.scrubber.star_neb_delta[iz]![ia]!;
+  return continuumOverHa(gasParams.solarOH + logZ, 10 ** age).map((v, i) => fromTable(RAW_GRID[i]!) ? table[i]! : v * ha);
 }));
-const LINE_SHARE = raw.grids.log10_z_solar.map(logZ => raw.grids.log10_age_yr.map(age => {
-  const l = nebularLines({ q: 1, log10U: NEB_LOG_U, oh: gasParams.solarOH + logZ, ageYr: 10 ** age, neCm3: 10 });
+// He I 1.083 um over Hα (E = F lambda): the table's blend with Paγ, less the Case B Paγ.
+const HE_I_UM = 1.0833;
+const HE_I_SHARE = (() => {
+  const lo = RAW_GRID.findIndex(x => x > 1.0), hi = RAW_GRID.findIndex(x => x > 1.17);
+  const paG = caseBPerPhoton('Pag') / caseBPerPhoton('Ha') * lineRestUm('Pag') / lineRestUm('Ha');
+  return raw.scrubber.star_neb_delta.map((row, iz) => row.map((v, ia) => {
+    const ha = HA_E[iz]![ia]!;
+    if (!(ha > 0)) return 0;
+    let e = 0;
+    for (let i = lo + 1; i < hi; i++) {
+      const base = v[lo]! + (v[hi]! - v[lo]!) * (i - lo) / (hi - lo);
+      e += .5 * Math.log(RAW_GRID[i + 1]! / RAW_GRID[i - 1]!) * (v[i]! - base);
+    }
+    return Math.max(0, e / ha - paG);
+  }));
+})();
+const LINE_SHARE = raw.grids.log10_z_solar.map((logZ, iz) => raw.grids.log10_age_yr.map((age, ia) => {
+  const oh = gasParams.solarOH + logZ;
+  const l = nebularLines({ q: 1, log10U: NEB_LOG_U, oh, ageYr: 10 ** age, neCm3: 10 });
   // E_l / E_Hα = (L_l lambda_l) / (L_Hα lambda_Hα).
-  return NEBULAR_LINES.map(name => [nebularRestUm(name), l[name] * nebularRestUm(name) / (l.Ha * nebularRestUm('Ha'))] as const);
+  const lines = NEBULAR_LINES.map(name => [nebularRestUm(name), l[name] * nebularRestUm(name) / (l.Ha * nebularRestUm('Ha'))] as const);
+  // Hydrogen lines outside that grid, at the same temperature.
+  const te = nebularTemperature(oh);
+  const more = (['Pag', 'Bra'] as const).map(name =>
+    [lineRestUm(name), caseBPerPhoton(name, te, 10) * lineRestUm(name) / (caseBPerPhoton('Ha', te, 10) * lineRestUm('Ha'))] as const);
+  return [...lines, ...more, [HE_I_UM, HE_I_SHARE[iz]![ia]!] as const];
 }));
 
 function nebularTable(lineWeight: (restUm: number) => number, contWeights: Float64Array) {
@@ -274,7 +328,10 @@ function nebularTable(lineWeight: (restUm: number) => number, contWeights: Float
   }));
 }
 
-/** Rest-frame grid weights of a registered band at redshift z (sum 1). */
+/** No starlight is drawn blueward of this: hydrogen in the galaxy takes it (um). */
+const LYMAN_LIMIT_UM = 0.0911267;
+
+/** Rest-frame grid weights of a registered band at redshift z; what the band sees below the Lyman limit is dark. */
 function bandGridWeights(bandId: string, redshiftZ: number) {
   const band = bands.get(bandId)!;
   const grid = SED_TABLE.scrubber.wavelength_um;
@@ -282,6 +339,7 @@ function bandGridWeights(bandId: string, redshiftZ: number) {
   let j = 1;
   for (const [i, weight] of band.weights) {
     const rest = grid[i]! / (1 + redshiftZ);
+    if (rest < LYMAN_LIMIT_UM) continue;
     while (j < grid.length - 1 && grid[j]! < rest) j++;
     const t = Math.min(1, Math.max(0, (rest - grid[j-1]!) / (grid[j]! - grid[j-1]!)));
     w[j-1]! += weight * (1-t);
@@ -310,65 +368,25 @@ function interpBandZ(
 ): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; kExt: number } {
   const band = bands.get(bandId);
   if (!band) throw new Error('Unknown filter ' + bandId);
-  // Preserve native FSPS/DL07 integrations only for the same SVO release.
-  const b = fspsOnly ? raw.bands[bandId] : nativeProfiles.get(band.svoFilterId);
-  if (!b || (!fspsOnly && b.detector_type !== band.response)) {
-    const grid = SED_TABLE.scrubber.wavelength_um;
-    const w = new Float64Array(grid.length);
-    let kExt = 0;
-    let j = 1;
-    for (const [i, weight] of band.weights) {
-      const rest = grid[i]! / (1 + redshiftZ);
-      while (j < grid.length - 1 && grid[j]! < rest) j++;
-      const t = Math.min(1, Math.max(0, (rest - grid[j-1]!) / (grid[j]! - grid[j-1]!)));
-      w[j-1]! += weight * (1-t);
-      w[j]! += weight * t;
-      kExt += weight * attenuationKLambda(rest);
-    }
-    const out = integrateSed(w, bandGrainOptics(bandId, redshiftZ)?.k ?? kExt);
-    if (!fspsOnly) out.sn = nebularTable((um) => lineFilterWeight(bandId, um, redshiftZ), w);
-    return out;
-  }
+  if (fspsOnly && raw.bands[bandId]) return bakedBandZ(raw.bands[bandId]!, redshiftZ);
+  // One rule at every redshift: the filter shifted over the rest-frame spectra. Within 1 % of FSPS's own integrals
+  // at their nine redshifts wherever the filter stays redward of 1000 A.
+  const w = bandGridWeights(bandId, redshiftZ), out = integrateSed(w, bandGrainOptics(bandId, redshiftZ)?.k ??
+    band.weights.reduce((k, [i, weight]) => k + weight * attenuationKLambda(SED_TABLE.scrubber.wavelength_um[i]! / (1 + redshiftZ)), 0));
+  if (!fspsOnly) out.sn = nebularTable((um) => lineFilterWeight(bandId, um, redshiftZ), w);
+  return out;
+}
+
+/** The frozen Python twin's tables (0 <= z <= 4), for the raw parity fixture only. */
+function bakedBandZ(b: BakedBandEntry, redshiftZ: number) {
   const zg = SED_TABLE.grids.redshift_z;
-  const zClamped = Math.min(Math.max(redshiftZ, zg[0] ?? 0), zg[zg.length - 1] ?? 0.2);
+  const z = Math.min(Math.max(redshiftZ, zg[0]!), zg.at(-1)!);
   let hi = 1;
-  while (hi < zg.length - 1 && (zg[hi] ?? 0) < zClamped) hi++;
-  const lo = hi - 1;
-  const zLo = zg[lo] ?? 0;
-  const zHi = zg[hi] ?? 0.025;
-  const t = (zClamped - zLo) / Math.max(zHi - zLo, 1e-8);
-
-  const lerp2d = (a0: number[][], a1: number[][]): number[][] =>
-    a0.map((row, i) => row.map((v, j) => (1 - t) * v + t * (a1[i]?.[j] ?? v)));
-
-  // Preserve the native-resolution spectrum within each bin. Apply
-  // only the band-integrated difference between the two continua.
-  const sc = lerp2d(b.star_cont_by_z[lo] ?? [], b.star_cont_by_z[hi] ?? []);
-  const first = mastar.firstBin, last = first + mastar.flux[0]![0]!.length;
-  if (!fspsOnly) for (const [i, weight] of band.weights) {
-    const rest = wavelengths[i]! / (1 + zClamped);
-    if (rest <= wavelengths[first - 1]! || rest >= wavelengths[last]!) continue;
-    let j = first;
-    while (wavelengths[j]! < rest) j++;
-    const u = (rest - wavelengths[j-1]!) / (wavelengths[j]! - wavelengths[j-1]!);
-    for (let z = 0; z < sc.length; z++) {
-      for (let a = mastar.firstAge; a < sc[z]!.length; a++) {
-        const base = raw.scrubber.star_cont[z]![a]!, next = star_cont[z]![a]!;
-        sc[z]![a]! += weight * ((1-u) * (next[j-1]! - base[j-1]!) + u * (next[j]! - base[j]!));
-      }
-    }
-  }
-  return {
-    sc,
-    sn: fspsOnly ? lerp2d(b.star_neb_delta_by_z[lo] ?? [], b.star_neb_delta_by_z[hi] ?? []) :
-      nebularTable((um) => lineFilterWeight(bandId, um, zClamped), bandGridWeights(bandId, zClamped)),
-    dd: lerp2d(b.dust_diff_by_z[lo] ?? [], b.dust_diff_by_z[hi] ?? []),
-    dp: lerp2d(b.dust_pdr_by_z[lo] ?? [], b.dust_pdr_by_z[hi] ?? []),
-    // The grain model through the native throughput (the baked k_ext_by_z
-    // used a toy power-law curve). The frozen Python twin keeps its bake.
-    kExt: (fspsOnly ? undefined : bandGrainOptics(bandId, zClamped)?.k) ??
-      (1 - t) * (b.k_ext_by_z[lo] ?? 1) + t * (b.k_ext_by_z[hi] ?? 1),
-  };
+  while (hi < zg.length - 1 && zg[hi]! < z) hi++;
+  const lo = hi - 1, t = (z - zg[lo]!) / Math.max(zg[hi]! - zg[lo]!, 1e-8);
+  const mix = (q: number[][][]) => q[lo]!.map((row, i) => row.map((v, j) => (1 - t) * v + t * (q[hi]![i]?.[j] ?? v)));
+  return { sc: mix(b.star_cont_by_z), sn: mix(b.star_neb_delta_by_z), dd: mix(b.dust_diff_by_z), dp: mix(b.dust_pdr_by_z),
+    kExt: (1 - t) * b.k_ext_by_z[lo]! + t * b.k_ext_by_z[hi]! };
 }
 
 /** Rest-frame AB flux ratios to solar-normalized SDSS r, for LF moments. */
@@ -400,12 +418,85 @@ function scrubberBandTables(
   }
   if (wSum <= 1e-30) {
     w.fill(0);
-    w[bestIdx] = 1.0;
+    if (lamObsUm / (1 + redshiftZ) >= LYMAN_LIMIT_UM) w[bestIdx] = 1.0;
   } else {
     for (let l = 0; l < w.length; l++) w[l] = (w[l] ?? 0) / wSum;
   }
 
   return integrateSed(w, attenuationKLambda(lamObsUm / (1 + redshiftZ)));
+}
+
+/** The rest-frame filter of a custom channel at any wavelength, or null where a registered filter or film layer sets it. */
+function customBand(obs: ObsState, c: number): Passband | null {
+  if (obs.surveyPreset !== 'custom_lambda') return null;
+  const b = channelBand(obs.bandWavelengthsUm[c]!, obs.bandWidths?.[c]);
+  return { nu: b.nu.map((nu) => nu * (1 + obs.redshiftZ)), weight: b.weight };
+}
+/** The default filter well inside the spectral table keeps the table's own quadrature. */
+const tableBand = (obs: ObsState, b: Passband, c: number) => obs.bandWidths?.[c] == null && inTable(b);
+
+/**
+ * Extinction over tau_V, albedo and g of a channel. Gas is counted at the
+ * solar gas-to-dust ratio until the march carries it by radius.
+ */
+function channelExtinction(b: Passband): BandOptics {
+  const t = channelTransport(b), gas = t.gas.atomic / TAU_V_PER_H, k = t.dust.k + gas;
+  return { k, albedo: k > 0 ? t.dust.k * t.dust.albedo / k : 0, g: t.dust.g };
+}
+
+/** What each channel leaves out, for the interface and for exports. Registered filters lie inside the drawn range. */
+export function channelNotes(obs: ObsState): (ChannelNote | null)[] {
+  return [0, 1, 2].map((c) => { const b = customBand(obs, c); return b && channelNote(b, obs.redshiftZ); });
+}
+
+/**
+ * Band averages at any wavelength. Inside the table: its spectra. Past 1 mm:
+ * the same stars, ionised gas and dust carried on by their own laws, plus
+ * spinning dust. Below 912 A the scene has no light to give, and says so
+ * (channelNotes).
+ */
+function anyBandTables(b: Passband): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; kExt: number } {
+  const grid = SED_TABLE.scrubber.wavelength_um, last = grid.length - 1, logU = SED_TABLE.grids.log10_u_min;
+  const w = new Float64Array(grid.length);
+  const tail = { star: 0, neb: 0, dust: logU.map(() => 0), spin: logU.map(() => 0) };
+  const total = b.weight.reduce((x, y) => x + y, 0);
+  b.nu.forEach((nu, i) => {
+    const um = umOfNu(nu), q = b.weight[i]! / total;
+    if (um < LYMAN_LIMIT_UM) return;
+    if (um > grid[last]!) {
+      const l = longWave(nu, logU);
+      tail.star += q * l.star; tail.neb += q * l.neb;
+      logU.forEach((_, u) => { tail.dust[u]! += q * l.dust[u]!; tail.spin[u]! += q * l.spin[u]! / SED_TABLE.units.lum_1e6_lsun_r_to_nmgy_mpc2; });
+      return;
+    }
+    const x = Math.min(Math.max(Math.log(um / grid[0]!) / Math.log(grid[last]! / grid[0]!) * last, 0), last - 1e-9), j = Math.floor(x);
+    w[j]! += q * (1 - (x - j)); w[j + 1]! += q * (x - j);
+  });
+  const dot = (v: number[]) => { let s = 0; for (let l = 0; l <= last; l++) s += w[l]! * v[l]!; return s; };
+  const s = SED_TABLE.scrubber, edge = b.nu.length > 1 ? Math.log(b.nu[b.nu.length - 1]! / b.nu[0]!) / (b.nu.length - 1) / 2 : 0;
+  // Samples sit mid-cell, so the band reaches half a cell past the end ones.
+  const lo = b.nu[0]! * Math.exp(-Math.abs(edge)), hi = b.nu[b.nu.length - 1]! * Math.exp(Math.abs(edge)), dln = Math.abs(Math.log(hi / lo));
+  // A line inside the band adds its flux over the band's width.
+  const inside = (um: number) => { const nu = 2.99792458e14 / um; return dln > 0 && nu >= Math.min(lo, hi) && nu < Math.max(lo, hi); };
+  const neb = nebularTable((um) => {
+    if (!inside(um)) return 0;
+    let k = 0;
+    while (k < b.nu.length - 1 && Math.abs(Math.log(b.nu[k + 1]! * um / 2.99792458e14)) <= Math.abs(Math.log(b.nu[k]! * um / 2.99792458e14))) k++;
+    return b.weight[k]! / total / (dln / b.nu.length);
+  }, w);
+  const dust = (t: number[][][]) => t.map((row) => row.map((v, u) => dot(v) + v[last]! * tail.dust[u]! + tail.spin[u]!));
+  return {
+    sc: s.star_cont.map((row) => row.map((v) => dot(v) + v[last]! * tail.star)),
+    sn: neb.map((row, z) => row.map((v, a) => v + (raw.grids.log10_age_yr[a]! <= NEB_MAX_LOG_AGE ? NEB_CONT[z]![a]![last]! * tail.neb : 0))),
+    dd: dust(s.dust_diff), dp: dust(s.dust_pdr),
+    kExt: channelExtinction(b).k,
+  };
+}
+
+/** A custom channel: the table's quadrature for the default filter inside it, the general average otherwise. */
+function customTables(obs: ObsState, c: number) {
+  const b = customBand(obs, c);
+  return b && !tableBand(obs, b, c) ? anyBandTables(b) : scrubberBandTables(obs.bandWavelengthsUm[c] ?? 0.55, obs.redshiftZ);
 }
 
 function integrateSed(w: Float64Array, kExt: number) {
@@ -468,7 +559,7 @@ const NARROWBAND_DISPLAY = [1, 0, 0] as const;
  */
 export function transportKey(obs: ObsState): string {
   return [obs.filmDevice ?? '', obs.presentMode, obs.surveyPreset, obs.bandIds.join(','),
-    obs.bandWavelengthsUm.join(','), obs.distanceMpc, obs.redshiftZ, bandRedshift(obs), obs.halphaNarrowbandWeight ?? ''].join(':');
+    obs.bandWavelengthsUm.join(','), obs.bandWidths?.join(',') ?? '', obs.distanceMpc, obs.redshiftZ, bandRedshift(obs), obs.halphaNarrowbandWeight ?? ''].join(':');
 }
 
 // Weights that render a 5900 K black body neutral in F625W, F555W and F475W,
@@ -595,12 +686,11 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
       }
     } else {
       const bid = obs.bandIds[c] ?? '';
-      const lam = obs.bandWavelengthsUm[c] ?? 0.55;
       const layer = stock && layerBasis(stock,c,SED_TABLE.scrubber.wavelength_um,bandRedshift(obs));
       const tab = layer ? integrateSed(layer.weights,attenuationKLambda(layer.restUm)) :
         obs.surveyPreset !== 'custom_lambda' && bands.has(bid)
           ? interpBandZ(bid, bandRedshift(obs), fspsOnly)
-          : scrubberBandTables(lam, bandRedshift(obs));
+          : customTables(obs, c);
       kExt[c] = tab.kExt;
 
       // Rest-frame narrowband supplement in the red display channel.
@@ -625,6 +715,60 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
   }
 
   return { lut, kExt, ...displayStretch(obs) };
+}
+
+/**
+ * The ideal view: a custom wavelength on the ideal camera. No beam and no
+ * photon noise; each channel is exposed on its own, so a mix across regimes
+ * shows all three. A beam or noise comes with an instrument instead.
+ */
+export const idealSpectralView = (obs: ObsState, cameraId: string) =>
+  obs.surveyPreset === 'custom_lambda' && cameraId === 'ideal_space' && obs.presentMode === 1 &&
+  (!obs.filmDevice || obs.filmDevice === 'telescope');
+
+/**
+ * 21 cm light of one hydrogen atom in each channel, nMgy: h nu A times the
+ * 3/4 of atoms in the upper state (h nu << k T_s), over the passband's width.
+ * Emission only: the line is treated as optically thin. Registered filters
+ * lie in the infrared or shorter, where it is zero.
+ */
+export function hydrogenLineFlux(obs: ObsState): [number, number, number] {
+  const perAtom = 0.75 * H * H21.nu * H21.A;
+  const area = 4 * Math.PI * (Math.max(obs.distanceMpc, 1e-6) * 1e6 * PC) ** 2;
+  return [0, 1, 2].map((c) => {
+    const b = customBand(obs, c);
+    return b ? (1 + obs.redshiftZ) * perAtom / area * lineResponse(b, H21.nu) / 3.631e-29 : 0;
+  }) as [number, number, number];
+}
+/**
+ * True when a custom channel sees through the dust (k under 0.1, past about
+ * 2.5 um) and so draws the gas and dust themselves. The march then steps for
+ * their light instead of skipping spans that hardly absorb.
+ */
+export const drawsClearGas = (obs: ObsState, kExt: readonly number[]) =>
+  obs.surveyPreset === 'custom_lambda' && kExt.some((k) => k < 0.1);
+/** Mean flux density (per Hz) in a band of a line of unit power at nu, for the passband's equal steps in ln nu. */
+function lineResponse(b: Passband, nu: number) {
+  const n = b.nu.length, step = n > 1 ? Math.abs(Math.log(b.nu[n - 1]! / b.nu[0]!)) / (n - 1) : 0;
+  let k = 0;
+  for (let i = 1; i < n; i++) if (Math.abs(Math.log(b.nu[i]! / nu)) < Math.abs(Math.log(b.nu[k]! / nu))) k = i;
+  if (!step || Math.abs(Math.log(b.nu[k]! / nu)) > step / 2) return 0;
+  return b.weight[k]! / b.weight.reduce((s, x) => s + x, 0) / step / nu;
+}
+
+/** Brightness of a typical disc in each channel: old stars, 5 % of young light with its gas, dust that absorbs 30 %, and 0.2 Msun of neutral hydrogen per Lsun. */
+const HYDROGEN_PER_DISC = 0.2e6 * MSUN / M_H;
+function discBrightness(lut: Float32Array, line: readonly number[] = [0, 0, 0]) {
+  const z = SED_TABLE.grids.log10_z_solar.indexOf(0), at = (v: number) => SED_TABLE.grids.log10_age_yr.reduce((b, x, i, a) => Math.abs(x - v) < Math.abs(a[b]! - v) ? i : b, 0);
+  const old = z * BAND_LUT_N_AGE + at(9.7), young = z * BAND_LUT_N_AGE + at(6.6), bol = SED_TABLE.grids.bol_uv_nir_per_lr_cont[z]![at(9.7)]!;
+  const dust = 2 * BAND_LUT_N_UMIN + SED_TABLE.grids.log10_u_min.indexOf(0), o = BAND_LUT_HEADER_VEC4S;
+  return [0, 1, 2].map((c) => 0.95 * lut[4 * (o + old) + c]! + 0.05 * (lut[4 * (o + young) + c]! + lut[4 * (o + BAND_LUT_N_STAR + young) + c]!) +
+    0.3 * bol * lut[4 * (o + 2 * BAND_LUT_N_STAR + dust) + c]! + HYDROGEN_PER_DISC * line[c]!);
+}
+/** Per-channel exposure of the ideal view, relative to a disc in V; zero where the scene has no light to draw. */
+export function channelExposure(lut: Float32Array, obs: ObsState): [number, number, number] {
+  const v = visualDisc * observedFluxScale(obs.distanceMpc, obs.redshiftZ);
+  return discBrightness(lut, hydrogenLineFlux(obs)).map((s) => s > 0 ? v / s : 0) as [number, number, number];
 }
 
 /** Balmer lines in the Case-B line taps: one line per channel, [R, G, B]. */
@@ -732,6 +876,12 @@ function stellarGrid(log10AgeYr: number, log10ZSolar: number, fNeb: number, grid
   const fn = Math.min(Math.max(fNeb, 0), 1);
   return (1 - fn) * bc + fn * bn;
 }
+
+// A disc of 1e6 L_sun,r in V, in the table's unit.
+const visualDisc = (() => {
+  const obs = { surveyPreset: 'custom_lambda', bandIds: ['', '', ''], bandWavelengthsUm: [0.55, 0.55, 0.55], distanceMpc: 1, redshiftZ: 0, presentMode: 2 } as unknown as ObsState;
+  return discBrightness(compileBandLut(obs).lut)[1]! / observedFluxScale(1, 0);
+})();
 
 // Each additional raster holds at most one filter per channel. Keep the
 // display LUT intact for extinction, culling and exposure metering.

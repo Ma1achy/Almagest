@@ -102,7 +102,9 @@ try {
             s.setCamera(window.__pose);
           }, SKY[sky]);
           await page.waitForTimeout(500); await ready(page);
-          await page.screenshot({ path: join(out, `${id}.png`) });
+          // A snapshot marches every sample in one frame. A screenshot of the window holds pages built over time, which differ from run to run.
+          const png = await page.evaluate(() => window.__galaxySession.picture());
+          writeFileSync(join(out, `${id}.png`), Buffer.from(png, 'base64'));
           const state = await page.evaluate(() => structuredClone(window.__galaxySession.state())), images = {};
           for (const [band, how] of Object.entries(BANDS)) {
             const r = await page.evaluate((o) => window.__galaxySession.readback(o), { stage: 'scene', ...how });

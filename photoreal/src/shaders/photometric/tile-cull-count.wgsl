@@ -34,6 +34,8 @@ fn resolved_share(flux: vec3f, range2: f32) -> f32 {
   return smoothstep(3., 7., signal * inverseSqrt(max(signal + area*sky, 1e-20)));
 }
 
+const K_SDSS_R: f32 = .86012; // extinction at .6166 um over V's (spectra.ts attenuationKLambda)
+
 fn partition_flux(emitted: vec3f, share: f32) -> mat2x3f {
   let point = emitted * share;
   return mat2x3f(point, emitted - point);
@@ -191,7 +193,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let enable_dust = obs.flux_cfg.w > 0.5 && debug_mode != 3u && debug_mode != 4u;
   let tau_v0_unw = select(0.0, max(u_vec.z, 0.0), is_dust_ext && enable_dust);
 
-  var flux_unw_nmgy = eval_band_lut(0u, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
+  // The tables of this source's galaxy, at its redshift: four layers each.
+  let galaxy = 4u * min(sp.seed_id >> 24u, 3u) * BAND_LUT_TOTAL_VEC4S;
+  let layer_lut = galaxy + u32(obs.screen_cfg.w) * BAND_LUT_TOTAL_VEC4S;
+  var flux_unw_nmgy = eval_band_lut(galaxy, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
   if (debug_mode == 3u) {
     let lum = max(flux_unw_nmgy.x + flux_unw_nmgy.y + flux_unw_nmgy.z, tau_v0_unw * 1.5) * 0.35;
     // The tree level colours the march (dust-volume-march.wgsl); splats stay grey.
@@ -206,20 +211,20 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   // isolated line is too faint to survive the continuum culling threshold.
   var emitted = flux_obs_nmgy;
   if (obs.screen_cfg.w > 0.0) {
-    emitted = w_lod * eval_band_lut(u32(obs.screen_cfg.w)*BAND_LUT_TOTAL_VEC4S, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
+    emitted = w_lod * eval_band_lut(layer_lut, log_amp, u_vec, dust_or_neb, is_dust_emit, false);
   }
+  // A single star's colour (near-field.ts) is an optical depth over a hot continuum; it leaves r alone.
+  if (archetype == ARCHETYPE_POINT_STAR && u_vec.w > -1. && u_vec.w < 0.) { emitted *= exp(8. * u_vec.w * (obs.k_ext_flags.xyz - K_SDSS_R)); }
   // Match StellarField.catalogue. Fully resolved populations never
   // deposit their continuum, but retain the complete nebular delta.
   if (archetype == VOLUME_STELLAR && (flags & 7u) == 0u && obs.low_right.w > 0.) {
-    let offset = u32(obs.screen_cfg.w) * BAND_LUT_TOTAL_VEC4S;
-    let lines = w_lod * eval_band_lut(offset, log_amp, u_vec, dust_or_neb, false, true);
+    let lines = w_lod * eval_band_lut(layer_lut, log_amp, u_vec, dust_or_neb, false, true);
     emitted = mix(emitted, lines, obs.low_right.w);
   }
   // ClusterFrame splits only the stellar continuum. Restore the line
   // share of resolved members to the parent gas, in the active band.
   if (archetype == VOLUME_CLUSTER && dust_or_neb > 0. && w_lod < 1.) {
-    let offset = u32(obs.screen_cfg.w) * BAND_LUT_TOTAL_VEC4S;
-    emitted += (1. - w_lod) * eval_band_lut(offset, log_amp, u_vec, dust_or_neb, false, true);
+    emitted += (1. - w_lod) * eval_band_lut(layer_lut, log_amp, u_vec, dust_or_neb, false, true);
   }
   if (!is_star_like) {
     // Per unit source area: the march multiplies by flux_cfg.y, so the deposit
@@ -230,8 +235,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
   if (nuclear_point(pop_u)) {
     // Only the nebular delta of the nuclear SSP belongs to this gas.
-    let offset = u32(obs.screen_cfg.w) * BAND_LUT_TOTAL_VEC4S;
-    let lines = eval_band_lut(offset, log_amp, u_vec, 0.35, false, true);
+    let lines = eval_band_lut(layer_lut, log_amp, u_vec, 0.35, false, true);
     dust_emit[2u * idx] = vec4f(w_lod * lines, 0.);
   }
   // Split before any frustum or tile test. Secondary filters inherit the
@@ -302,7 +306,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     // The luminosity-weighted coefficient sums to zero per phase.
     // This leaves r and the integrated colours of each SSP intact.
     if (sp.quat.w == 2. && debug_mode == 0u) {
-      let offset = u32(obs.screen_cfg.w) * BAND_LUT_TOTAL_VEC4S + BAND_LUT_HEADER_VEC4S;
+      let offset = layer_lut + BAND_LUT_HEADER_VEC4S;
       let iz = find_interval(u_vec.y, 0u, BAND_LUT_N_Z);
       let lo = offset + u32(iz.x) * BAND_LUT_N_AGE;
       let hi = offset + u32(iz.y) * BAND_LUT_N_AGE;

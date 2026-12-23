@@ -2,11 +2,12 @@
 // solves and sparse descriptors cross the bus. No readback in production.
 import source from '../../../shaders/photometric/gas-maps.wgsl?raw';
 import { params as p } from '../data/params';
-import { armPatterns, barFront, barSense, coldNormalisation, ringParameters, type AnalyticDiscGas } from '../gas/gas-field';
+import { ARM_SHARE, armPatterns, barCalm, barFront, barSense, coldNormalisation, ringParameters, type AnalyticDiscGas } from '../gas/gas-field';
+import { LOG_SIGMA } from '../gas/disc-structure';
 import { leroyPressure } from '../gas/pressure';
 import { MYR_PER_KPC_PER_KMS } from '../units';
-import { evalYoungMidplaneZ, LOCAL_DISC_KPC, ringSpurData, smoothstep01, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
-import { buildGasMaps, GAS_MAP_R, prepareGasMaps } from './gas-maps';
+import { evalYoungMidplaneZ, LOCAL_DISC_KPC, smoothstep01, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
+import { buildGasMaps, DIG_GRID, DIG_HEIGHT_KPC, GAS_MAP_R, prepareGasMaps } from './gas-maps';
 
 const turn = Math.PI * 2;
 
@@ -20,8 +21,8 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
   list.push(...ctx.corrugation.waves);
   for (const pattern of patterns) for (const row of rows) {
     const { r, offset } = row, c = pattern.ctx;
-    const { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres,
-      compression, capture, sheetWidth, direction } = ringParameters(c, model, g, r, n);
+    const { sceneR, arms, sin, response, drift, activity, ring, oval, barGate, local, centres,
+      compression, capture, direction, structure, lane, wander, cell, holes, feathers } = ringParameters(c, model, g, r, n, bar);
     const profile = list.length;
     list.push(...response.profile, ...centres);
     const fleece = list.length;
@@ -30,13 +31,12 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
         list.push(w.phi0, w.dPhiHalf, w.r0, c.winding * w.tanPitchLocal, w.sigR, w.amp);
     }
     const spurs = list.length;
-    const { cache, grand, innerGate, sigPhi } = ringSpurData(c, sceneR, phase);
-    if (activity) for (const pt of cache) list.push(pt.phi, pt.env);
+    for (const f of feathers) list.push(f.phi, f.gain, 1 / f.width);
     const length = Math.max(c.params.barLen, p.barMinimum);
     const fade = bar && sceneR < length ? c.wBar * (1 - smoothstep01(.88, 1, sceneR / length)) : 0;
     const u = bar ? Math.max(0, Math.min(bar.radii.length - 1.001,
       sceneR * bar.length / length / (bar.radii[1]! - bar.radii[0]!) - .5)) : 0;
-    const ridge = barFront(c, bar, sceneR);
+    const [laneA, laneB] = barFront(c, bar, sceneR, !!g.ring), laneShare = laneA.front + laneB.front;
     const hi = g.sigmaHI(r), h2 = g.sigmaH2(r), stars = model.stars.surfaceDensity(r) / 1e6;
     const pressure = leroyPressure(hi + h2, stars, g.rd);
     const self = leroyPressure(hi + h2, 0, g.rd);
@@ -56,21 +56,25 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
     data.push(
       r, sceneR, offset, n,
       row.atomic, row.diffuse, row.lifted, row.clumped,
-      row.ha, row.young, p.warmDust, pattern.weight,
+      row.digNorm, row.young, p.warmDust, pattern.weight,
       profile, centres.length, arms, direction,
       sin, compression, activity * barGate, smoothstep01(.25, 1, r / g.rd),
-      capture, sheetWidth, sigma, Math.min(n / 2, Math.ceil(4 * sigma)),
+      capture, lane, sigma, Math.min(n / 2, Math.ceil(4 * sigma)),
       fleece, spurs, p.floccWeight * c.wFlocc, 3 * Math.max(0, Math.min(1, c.params.flocc)),
-      spurEnd, .52 * sigPhi, grand * innerGate, drift,
+      spurEnd, barCalm(c, sceneR), 0, drift,
       smoothstep01(p.nuclearInner, 2 * p.nuclearInner, sceneR) * (1 - smoothstep01(.8 * p.nuclearOuter, p.nuclearOuter, sceneR)),
       Math.max(p.nuclearArms, arms) / 2, c.barAngleRad + c.winding * Math.log(sceneR / p.nuclearInner) / p.nuclearTangent, p.nuclearWidth,
       ring, oval, 2 * Math.max(0, c.params.ring), c.barAngleRad,
       fade, u, bar?.thetaBins ?? 0, barSense(c),
-      ridge.centre, n > 64 ? ridge.front : 0, hi, h2,
+      laneA.centre, n > 64 ? laneShare : 0, hi, h2,
       pressure, self, p.pressureIndex, p.cnmPressure,
       coldNormalisation(g, r, pressure, capture), p.cnmMax, p.cnmIndex, patterns.length,
-      warp > 1e-4 ? warp * dr * dr / (1 + .45 * dr * dr) : 0, ctx.warpAngleRad, waves, ctx.corrugation.waves.length,
-      smoothstep01(.7, 3, r) * ctx.corrugation.amplitudePc / (1000 * ctx.units.kpcPerUnit), heights, 0, 0,
+      warp > 1e-4 ? warp * dr * dr / (1 + (ctx.warpLimit ?? .45) * dr * dr) : 0, ctx.warpAngleRad, waves, ctx.corrugation.waves.length,
+      smoothstep01(.7, 3, r) * ctx.corrugation.amplitudePc / (1000 * ctx.units.kpcPerUnit), heights, DIG_HEIGHT_KPC, header.lnSpan,
+      wander, structure.twist, structure.sun, cell,
+      ...structure.offset, barCalm(c, sceneR) * LOG_SIGMA.HI, barCalm(c, sceneR) * LOG_SIGMA.H2,
+      holes.share, holes.reach, laneA.width, ARM_SHARE,
+      laneB.centre, laneB.width, laneA.front / laneA.width, laneB.front / laneB.width,
     );
   }
   return { ...header, data: new Float32Array(data), list: new Float32Array(list), count: patterns.length };
@@ -135,12 +139,13 @@ export async function createGasMapBuilder(device: GPUDevice) {
   const pipeline = (entryPoint: string) => device.createComputePipelineAsync({
     layout: 'auto', compute: { module, entryPoint }, label: entryPoint,
   });
-  const [rings, finish] = await Promise.all([pipeline('rings'), pipeline('finish')]);
+  const [rings, digGather, digSpread, finish] = await Promise.all([pipeline('rings'), pipeline('digGather'), pipeline('digSpread'), pipeline('finish')]);
   return (gas: AnalyticDiscGas, ctx = gas.frame, n = GAS_MAP_R): GasTextures => {
     if (!Number.isInteger(n) || n < 2 || n > 512 || (n & (n - 1))) throw new RangeError('Expected power of two, 2..512');
     const { data, list, params, clouds, count } = descriptors(gas, ctx, n);
     const rows = upload(device, data), sparse = upload(device, list);
     const weights = device.createBuffer({ size: 16 * n * n * count, usage: GPUBufferUsage.STORAGE });
+    const grid = Math.min(DIG_GRID, n), dig = device.createBuffer({ size: 8 * grid * grid, usage: GPUBufferUsage.STORAGE });
     const result = outputs(device, n, params, clouds);
     const encoder = device.createCommandEncoder();
     const dispatch = (pipe: GPUComputePipeline, entries: GPUBindGroupEntry[], x: number, y: number) => {
@@ -152,10 +157,13 @@ export async function createGasMapBuilder(device: GPUDevice) {
     };
     const common = [{ binding: 0, resource: { buffer: rows } }, { binding: 2, resource: { buffer: weights } }];
     dispatch(rings, [...common, { binding: 1, resource: { buffer: sparse } }], n, count);
-    dispatch(finish, [...common, { binding: 1, resource: { buffer: sparse } },
+    const layer = { binding: 5, resource: { buffer: dig } };
+    dispatch(digGather, [...common, layer], Math.ceil(grid / 8), Math.ceil(grid / 8));
+    dispatch(digSpread, [common[0]!, layer], Math.ceil(grid / 8), Math.ceil(grid / 8));
+    dispatch(finish, [...common, layer, { binding: 1, resource: { buffer: sparse } },
       { binding: 3, resource: result.map.createView() }, { binding: 4, resource: result.aux.createView() }], Math.ceil(n / 8), Math.ceil(n / 8));
     device.queue.submit([encoder.finish()]);
-    rows.destroy(); sparse.destroy(); weights.destroy();
+    rows.destroy(); sparse.destroy(); weights.destroy(); dig.destroy();
     return result;
   };
 }

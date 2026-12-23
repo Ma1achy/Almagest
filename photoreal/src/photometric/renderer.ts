@@ -1,4 +1,5 @@
 import { ClusterFrame, detectionLimit } from './subsystems/cluster-frame';
+import { NEAR_CAP, NearGroups, pictureLimit } from './subsystems/near-groups';
 import { PopulationWeights } from './scene/stellar-partition';
 import { FIELD_CAP, StellarField, projectedFraction } from './scene/stellar-footprint';
 import { exposureLimits, meterResponse, shutter } from './observe/exposure';
@@ -15,10 +16,9 @@ import { grainPerExposure } from './film/rig';
 import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
-import { galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
-import type { VtDebugNode } from './volume/host';
+import { seenObs, galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
+import { MAX_SYSTEMS, type VtDebugNode } from './volume/host';
 import { VT_IDENTITY } from './volume/placement';
-import { VT_BOL_PER_LR } from './volume/host';
 import { VT_SAMPLER_WGSL } from './volume/fill';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
@@ -47,6 +47,7 @@ import noiseWgsl from '../rosse-core/noise.wgsl?raw';
 import meterBinsWgsl from '../shaders/photometric/meter-bins.wgsl?raw';
 import autoExposureHistWgsl from '../shaders/photometric/auto-exposure-hist.wgsl?raw';
 import bakeTurbulence3dWgsl from '../shaders/photometric/bake-turbulence-3d.wgsl?raw';
+import dustKnotsWgsl from '../shaders/photometric/dust-knots.wgsl?raw';
 import dustVolumeCommonWgsl from '../shaders/photometric/dust-volume-common.wgsl?raw';
 import dustVolumeJitterWgsl from '../shaders/photometric/dust-volume-jitter.wgsl?raw';
 import dustVolumeIntegrateWgsl from '../shaders/photometric/dust-volume-integrate.wgsl?raw';
@@ -74,7 +75,7 @@ import tileRadiativeRasterWgsl from '../shaders/photometric/tile-radiative-raste
 import lookPassWgsl from '../shaders/photometric/look.wgsl?raw';
 import tileSortWgsl from '../shaders/photometric/tile-sort.wgsl?raw';
 import defaultsRaw from './procedural_defaults.json';
-import {
+import { cameraEye,
   cameraAhead,
   cameraFocalPx,
   cameraViewKey,
@@ -126,7 +127,14 @@ import {
 import { generateProceduralSplats, type GeneratedSplatBuffers } from './procedural';
 import {
   BAND_LUT_TOTAL_VEC4S,
+  channelExposure,
+  drawsClearGas,
+  hydrogenLineFlux,
+  bandScattering,
   compileBandLut,
+  galaxyRedshifts,
+  observationAt,
+  idealSpectralView,
   compileLineTapLut,
   displayStretch,
   transportKey,
@@ -170,6 +178,7 @@ function resolveShaderImports(src: string): string {
     'tile-sort.wgsl': tileSortWgsl,
     'dust-volume-common.wgsl': dustVolumeCommonWgsl,
     'dust-volume-jitter.wgsl': dustVolumeJitterWgsl,
+    'dust-knots.wgsl': dustKnotsWgsl,
     'dust-closure.wgsl': dustClosureWgsl,
     'dust-volume-integrate.wgsl': dustVolumeIntegrateWgsl,
     'stellar-field.wgsl': stellarFieldWgsl,
@@ -179,6 +188,10 @@ function resolveShaderImports(src: string): string {
   });
 }
 
+/** Optics of the ideal view at any wavelength (idealSpectralView): the ideal camera's in V. */
+const IDEAL_VIEW_UM: [number, number, number] = [0.55, 0.55, 0.55];
+/** Range of the background galaxy and foreground star spectra, um. */
+const SKY_MODEL_UM = [0.0912, 1000] as const;
 const TILE_ENTRY_BYTES = Uint32Array.BYTES_PER_ELEMENT;
 // Four pairs per supplementary layer leave the primary graph's slots intact.
 const FILTER_SLOTS = [20, 24];
@@ -601,8 +614,8 @@ export class RenderResources {
   private opticalView = '';
   private opticalFrame: FrameTelemetry | null = null;
   private filmSceneKey?: string;
-  private readonly camOpticsF32 = new Float32Array(60);
-  private readonly autoExpUniF32 = new Float32Array(48);
+  private readonly camOpticsF32 = new Float32Array(64);
+  private readonly autoExpUniF32 = new Float32Array(52);
   private lastAutoExpEnabled = false;
   private prevSpotPx: [number, number] | null = null;
   private readonly lodUniBytes = new ArrayBuffer(32);
@@ -612,6 +625,9 @@ export class RenderResources {
 
   private readonly hierarchy: FourArySplatHierarchy;
   private clusters = new ClusterFrame(new Float32Array());
+  private nearGroups = new NearGroups();
+  /** The bands of the display, then of each filter layer. */
+  private bandTables: Float32Array[] = [];
   // Session frames may keep the previous transfer plan while the worker
   // builds one for a new pixel scale. The session redraws on arrival.
   private deferOptics = false;
@@ -684,6 +700,7 @@ export class RenderResources {
   /** Wait until all submitted WebGPU command buffers have finished executing. */
   /** The dust march is still adding frames to its running mean (the display keeps drawing until it holds). */
   get dustAccumulating(): boolean {
+    if (this.nearGroups.pending) return true;
     return this.dustVolume.accumulating;
   }
 
@@ -786,6 +803,7 @@ export class RenderResources {
     this.previewFilm?.destroy();
     for (const worker of this.workers) worker.stop();
     this.builder?.terminate();
+    this.nearGroups.destroy();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
     this.hierarchy.clearCache();
     this.device = null;
@@ -1025,7 +1043,7 @@ export class RenderResources {
     device.queue.writeBuffer(this.autoExpStateBuf, 0, new Float32Array([1.0, 1.0, 0.24, 0.0]));
     this.bandLutBuf = device.createBuffer({
       // Up to three survey terms plus the optional Balmer line.
-      size: 4 * BAND_LUT_TOTAL_VEC4S * 16 + 16,
+      size: MAX_SYSTEMS * 4 * BAND_LUT_TOTAL_VEC4S * 16 + 16, // [galaxy][filter layer], then the layer numbers
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
     });
     this.lodUniformBuf = device.createBuffer({
@@ -1500,21 +1518,32 @@ export class RenderResources {
     const lineOnly = obs.presentMode === 2 && (linearStage === 'lineHa' || linearStage === 'lineHaObserved');
     // Physical inputs only: display gain and stretch never rebuild the
     // tables, so they never re-deposit the dust volume (its depKey).
-    const lutKey = `${fixture}:${lineOnly ? 'lineHa' : ''}:${resolved}:${transportKey(obs)}`;
+    const redshifts = galaxyRedshifts(params, obs).slice(0, MAX_SYSTEMS);
+    const lutKey = `${fixture}:${lineOnly ? 'lineHa' : ''}:${resolved}:${transportKey(obs)}:${redshifts}`;
     if (lutKey !== this.lastLutKey || !this.cachedLut) {
-      this.cachedLut = lineOnly ? compileLineTapLut(obs) : compileBandLut(obs, fixture === 'raw');
-      this.supplements = obs.filmDevice && obs.filmDevice !== 'telescope' ? [] : displaySupplements(obs);
-      const physicalTable = stellarGpuTable(this.cachedLut.lut, resolved);
-      const tables = [physicalTable, ...this.supplements.map((layer) => layer.lut)];
-      if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
-      for (const table of tables) this.owner.sanitise(table);
-      tables.forEach((table, i) =>
-        this.device!.queue.writeBuffer(this.bandLutBuf!, i * table.byteLength, table),
-      );
-      this.dustVolume.setLuts(tables, lutKey);
+      const compile = (o: ObsState) => {
+        const lut = lineOnly ? compileLineTapLut(o) : compileBandLut(o, fixture === 'raw');
+        const supplements = o.filmDevice && o.filmDevice !== 'telescope' ? [] : displaySupplements(o);
+        const tables = [stellarGpuTable(lut.lut, resolved), ...supplements.map((layer) => layer.lut)];
+        if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
+        for (const table of tables) this.owner.sanitise(table);
+        const { albedo, g } = bandScattering(o);
+        return { lut, supplements, bands: { k: lut.kExt, albedo, g, hydrogenLine: lineOnly ? [0, 0, 0] : hydrogenLineFlux(o), tables } };
+      };
+      // One set a redshift; the first galaxy's also serves the passes that know only one (the points, the sky and the stretch).
+      const sets = new Map<number, ReturnType<typeof compile>>();
+      for (const z of redshifts) if (!sets.has(z)) sets.set(z, compile(lineOnly && z !== obs.redshiftZ
+        ? { ...observationAt(obs, z), bandWavelengthsUm: lineTapWavelengthsUm(z) } : observationAt(obs, z)));
+      const galaxies = redshifts.map((z) => sets.get(z)!), first = galaxies[0]!;
+      this.cachedLut = first.lut;
+      this.supplements = first.supplements;
+      this.bandTables = first.bands.tables;
+      for (let s = 0; s < MAX_SYSTEMS; s++) (galaxies[s] ?? galaxies.at(-1)!).bands.tables.forEach((table, i) =>
+        this.device!.queue.writeBuffer(this.bandLutBuf!, (4 * s + i) * table.byteLength, table as Float32Array<ArrayBuffer>));
+      this.dustVolume.setLuts(galaxies.map((g) => g.bands), lutKey, galaxies.some((g) => drawsClearGas(obs, g.lut.kExt)) ? 1 : 0);
       this.device.queue.writeBuffer(
         this.bandLutBuf,
-        4 * BAND_LUT_TOTAL_VEC4S * 16,
+        MAX_SYSTEMS * 4 * BAND_LUT_TOTAL_VEC4S * 16,
         Float32Array.of(0, 1, 2, 3),
       );
       this.lastLutKey = lutKey;
@@ -1580,8 +1609,25 @@ export class RenderResources {
       lensSky.lensCfg0[0]! < .5 && lensSky.skyCfg[0]! > .5 && lensSky.extraUniformF32[13]! > .0001 &&
       grid.pixelScaleArcsec < .35;
     lensSky.extraUniformF32[26] = Number(this.tileField);
+    // Channels where the background galaxies and stars have no model: hide
+    // them there instead of holding their last known colour.
+    lensSky.extraUniformF32[34] = obs.surveyPreset !== 'custom_lambda' ? 0 :
+      fieldWaves.reduce((m, um, c) => m + (um < SKY_MODEL_UM[0] || um > SKY_MODEL_UM[1] ? 1 << c : 0), 0);
     this.device.queue.writeBuffer(this.skyExtraBuf, 0, lensSky.extraUniformF32);
 
+    this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
+    // The stars drawn one by one come before the march's uniforms: it leaves their light out.
+    const points = !!this.currentData && !fixture && !(obs.presentMode === 1 && obs.shaderDebugMode);
+    if (points) {
+      const r = cameraRotationMatrix(camera), co = this.camOpticsF32;
+      this.nearGroups.update({ eye: cameraEye(camera), ahead: [-r[6]!, -r[7]!, -r[8]!], half: Math.atan(.5 * Math.hypot(camera.width, camera.height) / cameraFocalPx(camera)),
+        limit: pictureLimit(grid.solidAngleArcsec2, detectionLimit(co, Math.max(4, co[1]! ** 2 / grid.solidAngleArcsec2))) }, !this.deferOptics);
+    }
+    else this.nearGroups.pending = false;
+    if (this.nearGroups.keep) this.dustVolume.near = this.nearGroups.keep;
+    this.dustVolume.nearReach = points ? this.nearGroups.inverseReach : 0;
+    if (this.dustVolume.nearReach) this.dustVolume.nearDrawn = this.nearGroups.drawn(this.bandTables, this.cachedLut!.kExt, lutKey);
+    this.dustVolume.nearKey = this.nearGroups.key;
     if (fixture) {
       // Fixture coordinates are literal. Never inherit the active galaxy's
       // spiral, local ISM, or population reduction.
@@ -1609,7 +1655,6 @@ export class RenderResources {
         catalogue: data,
         galaxies: data.galaxies ?? [{ ctx: data.structureCtx, place: VT_IDENTITY }],
         kpcPerUnit: galaxyScale(params), vol: volBytes, ism: params,
-        lBol: (params.intrinsicLum1e6LsunR ?? 0) * VT_BOL_PER_LR,
       });
       this.dustVolume.writeUniforms(this.device.queue, effCamera,
         new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, this.currentData.structureCtx);
@@ -1639,6 +1684,8 @@ export class RenderResources {
     f32[30] = obs.presentMode === 1 ? displayAreaRatio(params, camera, obs) : 1;
     f32[31] = obs.enableDust ? 1.0 : 0.0;
     f32[32] = tilesX; f32[33] = tilesY; f32[34] = numTiles; f32[35] = this.maxTilePairs;
+    // The first galaxy's opacity, for the passes that read one depth of dust a pixel: points, telescope and sky.
+    // Goes with composition galaxy by galaxy (universe plan, step U4).
     f32[36] = compiledLut.kExt[0]; f32[37] = compiledLut.kExt[1]; f32[38] = compiledLut.kExt[2]; f32[39] = obs.provenanceFilter;
 
     f32.set(lensSky.lensCfg0, 40);
@@ -1652,7 +1699,6 @@ export class RenderResources {
     f32.set(lensSky.skyCfg, 56);
 
     const dbgMode = obs.presentMode === 1 ? (obs.shaderDebugMode ?? 0) : 0;
-    this.updateCameraOpticsAndAutoExposure(effCamera, obs, compiledLut.displayGain, params, linearStage === 'calibrated');
     if (this.clusters.sources.length) {
       const co = this.camOpticsF32;
       const beam = Math.max(4, co[1]! ** 2 / grid.solidAngleArcsec2);
@@ -1669,6 +1715,11 @@ export class RenderResources {
       }
       this.clusters.upload(this.device.queue, this.splatsBuf!, activeSlots);
       activeSlots += stars.count;
+    }
+    if (this.dustVolume.nearReach) {
+      const n = this.nearGroups.upload(this.device, this.splatsBuf!, activeSlots, this.lodWeightsCpu);
+      if (n) this.device.queue.writeBuffer(this.lodWeightsBuf!, activeSlots * 4, this.lodWeightsCpu.buffer, activeSlots * 4, n * 4);
+      activeSlots += n;
     }
     // Append resolved field stars after the independently normalised
     // catalogue and King members. Only field continuum pays for these.
@@ -1807,7 +1858,13 @@ export class RenderResources {
     co[40] = fNumber;
     co[41] = effCamCfg.exposureTimeSec;
     co[5] = calibrated ? 1 : 0;
-    const bands = resolveBandWavelengthsUm({...obs, presentMode: 2});
+    // The ideal view at any wavelength has no beam or photon count of its
+    // own: its optics are the ideal camera's in V.
+    const idealView = idealSpectralView(obs, presetId);
+    const balance = idealView && this.cachedLut ? channelExposure(this.cachedLut.lut, obs) : [1, 1, 1];
+    co.set([...balance, Number(idealView)], 60);
+    this.autoExpUniF32.set([...balance, Number(idealView)], 48);
+    const bands = idealView ? IDEAL_VIEW_UM : resolveBandWavelengthsUm({...obs, presentMode: 2});
     const frame = obs.detectorFrame ?? (obs.freezeDetectorNoise ? this.catalogue.detectorFrame
       : exposureSeed(camera, effCamCfg, bands));
     if (obs.presentMode === 1) this.catalogue.detectorFrame = frame;
@@ -1918,6 +1975,7 @@ export class RenderResources {
   // small film pass keeps the viewer's meter state; the next viewer frame
   // restores its own LUT and viewport buffers.
   async renderFilmPreview(params: ProceduralGalaxyParams, camera: CameraState, obs: ObsState) {
+    obs = seenObs(params, camera, obs);
     const dev = this.device;
     if (!dev || !obs.filmDevice || obs.filmDevice === 'telescope') throw Error('No film preview');
     const width = Math.max(64, Math.floor(camera.width)), height = Math.max(64, Math.floor(camera.height));
@@ -2155,9 +2213,13 @@ export class RenderResources {
 
     if (!this.device) return;
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
-    this.clusters = new ClusterFrame(data.splats, data.structureCtx);
+    // One galaxy in its own frame: its young groups are drawn themselves.
+    const own = USE_GAS_FIELD && !!data.structureCtx.young && (data.galaxies?.length ?? 1) === 1;
+    this.nearGroups.destroy();
+    this.nearGroups = new NearGroups(own ? data.structureCtx : undefined, data.splats, data.count);
+    this.clusters = new ClusterFrame(data.splats, data.structureCtx, own);
     const totalSlots = macroAndLodSlots + baseCount + this.currentDynamicCap + this.clusters.members.capacity;
-    this.ensureSplatBuffers(totalSlots + (USE_GAS_FIELD ? FIELD_CAP : 0));
+    this.ensureSplatBuffers(totalSlots + (USE_GAS_FIELD ? FIELD_CAP + NEAR_CAP : 0));
 
     // Bound the temporary copy made by writeBuffer for a large catalogue.
     sanitiseSplats(data.splats, data.count, this.owner.notice);
@@ -2209,7 +2271,7 @@ export class RenderResources {
   }
 
   /** The brick tree's nodes for the octree view (empty until the scene's tree is built). */
-  getDebugOctree(channel: 'dust' | 'gas' | 'ionised' | 'light'): { nodes: readonly VtDebugNode[]; rootLevel: number } {
+  getDebugOctree(channel: 'dust' | 'gas' | 'ionised'): { nodes: readonly VtDebugNode[]; rootLevel: number } {
     const vt = this.dustVolume.vt;
     return { nodes: vt?.debugTree(channel) ?? [], rootLevel: vt?.rootLevel ?? 0 };
   }
@@ -2558,7 +2620,7 @@ export class RenderResources {
         survey: {
           id: obs.surveyPreset,
           bandIds: obs.bandIds,
-          wavelengthsUm: resolveBandWavelengthsUm({ ...obs, presentMode: 2 }),
+          wavelengthsUm: idealSpectralView(obs, this.opticalCamera.presetId) ? IDEAL_VIEW_UM : resolveBandWavelengthsUm({ ...obs, presentMode: 2 }),
         },
       },
       points,
@@ -2652,7 +2714,7 @@ export class RenderResources {
       const selectLayer = (index: number) =>
         enc.copyBufferToBuffer(
           this.bandLutBuf!,
-          4 * BAND_LUT_TOTAL_VEC4S * 16 + 4 * index,
+          MAX_SYSTEMS * 4 * BAND_LUT_TOTAL_VEC4S * 16 + 4 * index,
           this.obsBuf!,
           27 * 4,
           4,
@@ -2765,6 +2827,7 @@ export class RenderResources {
     previousOptics: FrameTelemetry | null = null,
     progressive = false,
   ): FrameTelemetry {
+    obs = seenObs(params, camera, obs);
     const t0 = performance.now();
     const w = Math.max(64, Math.floor(camera.width));
     const h = Math.max(64, Math.floor(camera.height));
@@ -2919,7 +2982,7 @@ export class RenderResources {
       hasTimestampQuery: this.hasTimestampQuery,
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
-      dustAccumulating: this.dustVolume.accumulating,
+      dustAccumulating: this.dustAccumulating,
       detectorOnly: Boolean(idle),
     };
     this.opticalView = view;
@@ -3359,6 +3422,7 @@ export class RenderResources {
     geometryPolicy: CameraGeometryPolicy = 'literal',
     points?: PointSourceBuffer,
   ): Promise<Float32Array> {
+    obs = seenObs(params, camera, obs);
     if (!isTauStage(stage) && stage !== 'emissionNoDust' && stage !== 'lineHa' && stage !== 'lineHaObserved' &&
         stage !== 'scene' && stage !== 'raster' && stage !== 'optics' && stage !== 'calibrated') {
       throw new RangeError(`Unknown linear readback stage: ${stage}`);

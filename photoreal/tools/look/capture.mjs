@@ -8,6 +8,7 @@ import { createServer } from 'vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { freePort } from '../free-port.mjs';
 
 const [out, jobFile] = process.argv.slice(2);
 if (!jobFile) throw Error('usage: capture.mjs OUTPUT_DIR jobs.json');
@@ -19,7 +20,7 @@ async function serve(root) {
   const server = await createServer({
     root, configFile: false, envFile: false, cacheDir: join(process.env.TMPDIR ?? out, 'vite-colour-' + process.pid + '-' + servers.size),
     define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
-    server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error',
+    server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error',
   });
   servers.set(root, server);
   await server.listen();

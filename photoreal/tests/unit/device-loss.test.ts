@@ -1,5 +1,6 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {GpuContext, Lease, MemoryPressure, devicePlan, sanitise, sanitiseSplats, viewport} from '../../src/photometric/gpu/context';
+import {PassGraph, type TimedContext} from '../../src/photometric/gpu/pass-graph';
 import {loadDisplayLut} from '../../src/photometric/gpu/display';
 import {RendererOwner} from '../../src/photometric/renderer-owner';
 import type {RenderResources} from '../../src/photometric/renderer';
@@ -441,4 +442,29 @@ it('counts invalid samples before replacement across readbacks',()=>{
   owner.sanitise(Float32Array.of(1,NaN,Infinity));
   owner.sanitise(Float32Array.of(-Infinity,0));
   expect(owner.nonFiniteCount).toBe(3);
+});
+
+it('names the pass that threw, once, and stops at the second error of the same words', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const {owner, status, requestAdapter} = harness();
+  const graph = new PassGraph<TimedContext>('test', {}, [{ name: 'dust-march', reads: [], writes: [],
+    encode: () => { (undefined as unknown as {sigma: () => void}).sigma(); } }], {});
+  const draw = () => { try { owner.lease!.scope('Display frame', () => graph.execute({} as GPUCommandEncoder, {tsOn: false} as TimedContext)); } catch (e) { owner.fail(e); } };
+  await owner.connect();
+  draw();
+  expect(owner.phase).toBe('reconnecting');
+  expect(status).toHaveBeenLastCalledWith(expect.stringMatching(/Error in the frame.*pass 'dust-march'/));
+  await vi.advanceTimersByTimeAsync(251);
+  expect(owner.phase).toBe('ready');
+  owner.submitted(Promise.resolve());
+  await vi.advanceTimersByTimeAsync(1);
+  draw();
+  expect(owner.phase).toBe('failed');
+  expect(status).toHaveBeenLastCalledWith(expect.stringMatching(/same error twice.*pass 'dust-march'/), expect.any(Function));
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(requestAdapter).toHaveBeenCalledTimes(2);
+  expect(error).toHaveBeenCalledTimes(1);
+  status.mock.lastCall![1]();   // the reader's own retry still works
+  await vi.advanceTimersByTimeAsync(1);
+  expect(owner.phase).toBe('ready');
 });

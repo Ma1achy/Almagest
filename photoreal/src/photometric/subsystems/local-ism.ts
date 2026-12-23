@@ -45,6 +45,8 @@ export interface LocalCloud {
 type Vec = [number, number, number];
 export interface Complex {
   name: string;
+  /** Its parts when they are not a measured mixture: share of the mass, offset of the centre, axes and widths. */
+  parts?: { share: number; offset: Vec; axes: Complex['axes']; sigma: Vec }[];
   centre: Vec;
   axes: [number[], number[], number[]];
   sigma: Vec;
@@ -80,6 +82,7 @@ export function localParents(kpcPerUnit: number): Complex[] {
 // parent's physical frame. Each row is mass share, three offsets and three
 // widths in units of parent sigma. Preserve the budget after rounding.
 export function cloudComponents(c: Complex): Complex[] {
+  if (c.parts) return c.parts.map(p => ({ name: c.name, centre: c.centre.map((x, i) => x + p.offset[i]!) as Vec, axes: p.axes, sigma: p.sigma, mass: c.mass * p.share }));
   const rows = (mixture as Record<string, number[][]>)[c.name];
   if (!rows) return [c];
   const total = rows.reduce((s, a) => s + a[0]!, 0);
@@ -94,6 +97,10 @@ export function cloudComponents(c: Complex): Complex[] {
     return { name: c.name, centre, axes: rotate(c.axes), sigma: rotate(sigma), mass: c.mass * a[0]! / total };
   });
 }
+
+/** Measured mixtures with this many parts, and the complexes' sky aspect, for clouds known only by mass (named-clouds.ts). */
+export const complexShapes = (parts: number) => localIsm.clouds.map(c => ({ rows: (mixture as Record<string, number[][]>)[c.name] ?? [], aspect: c.majDeg / c.minDeg }))
+  .filter(c => c.rows.length === parts);
 
 export function localClouds(kpcPerUnit: number, strength: number): LocalCloud[] {
   if (!(strength > 0)) return [];

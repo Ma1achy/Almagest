@@ -19,15 +19,12 @@ export function samplerSource(dims: V3[]): string {
 @group(2) @binding(0) var<storage, read> a_c0: array<vec4f>;
 @group(2) @binding(1) var<storage, read> a_c1: array<vec4f>;
 @group(2) @binding(2) var<storage, read> a_c2: array<vec4f>;
-@group(2) @binding(3) var<storage, read> a_l0: array<vec4f>;
-@group(2) @binding(4) var<storage, read> a_l1: array<vec4f>;
 fn vt_atl_fetch(i: u32, k: u32) -> vec4f {
   switch i {
     case 0u: { return a_c0[k]; }
     case 1u: { return a_c1[k]; }
     case 2u: { return a_c2[k]; }
-    case 3u: { return a_l0[k]; }
-    default: { return a_l1[k]; }
+    default: { return a_c2[k]; }
   }
 }
 fn vt_atlas(i: u32, uvw: vec3f) -> vec4f {

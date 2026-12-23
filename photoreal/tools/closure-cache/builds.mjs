@@ -3,6 +3,7 @@ import { chromium } from 'playwright'
 import { mkdtempSync, readFileSync as read, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { build, preview } from 'vite'
+import { freePort } from '../free-port.mjs';
 const OUT = process.env.CC_OUT, T = process.env.TMPDIR, here = new URL('.', import.meta.url).pathname.replace(/%20/g, ' ')
 const [roots, ...jobs] = process.argv.slice(2), src = n => read(join(here, n), 'utf8'), sites = {}, dists = []
 const SRC = Object.fromEntries(['build', 'compose', 'merge', 'warm'].map(n => [n, src(n + '.wgsl')]))
@@ -20,7 +21,7 @@ try {
     const dist = mkdtempSync(join(T, 'dist-')); dists.push(dist)
     const cfg = { root, envDir: false, cacheDir: join(T, 'vite-' + name), configLoader: 'runner', logLevel: 'error', build: { outDir: dist, sourcemap: false }, plugins: [{ name: 'cc', enforce: 'pre',
       buildStart() { for (const [f, n] of [['tests/motion-paths.ts', 'motion'], ['src/bench/scenarios.ts', 'scenarios'], ['src/rosse-core/camera.ts', 'cam']]) this.emitFile({ type: 'chunk', id: join(root, f), fileName: 'cc-' + n + '.js', preserveSignature: 'strict' }) } }] }
-    await build(cfg); sites[name] = await preview({ ...cfg, preview: { host: '127.0.0.1', port: 0 } })
+    await build(cfg); sites[name] = await preview({ ...cfg, preview: { host: '127.0.0.1', port: await freePort(), strictPort: true } })
   }
   const launch = () => chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
   browser = await launch()

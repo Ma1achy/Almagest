@@ -115,16 +115,23 @@ export function ensureParamDefaults(p: ProceduralGalaxyParams): ProceduralGalaxy
 
 export function continuousWavelengthTriplet(centerUm: number): [number, number, number] {
   return [
-    Math.min(centerUm * 1.22, 600),
+    centerUm * 1.22,
     centerUm,
-    Math.max(centerUm / 1.22, 0.11),
+    centerUm / 1.22,
   ];
 }
 
 export function regimeLabelForWavelength(um: number): string {
+  const ev = 1.23984198 / um;
+  if (ev > 3e4) return ev > 1e11 ? 'Very-high-energy gamma ray' : ev > 1e5 ? 'Gamma ray' : 'Hard X-ray';
+  if (ev > 100) return ev > 1e4 ? 'Hard X-ray' : 'Soft X-ray';
+  if (ev > 13.6) return 'Extreme ultraviolet (gas is opaque)';
   if (um < 0.32) return 'Ultraviolet (Young OB)';
   if (um < 0.95) return 'Optical (Stars + Hα + Dust Lanes)';
   if (um < 4.5) return 'Near-IR (Old Stellar Mass)';
   if (um < 30.0) return 'Mid-IR (DL07 PAH + Warm Dust)';
-  return 'Far-IR / Sub-mm (Cold Dust)';
+  if (um < 1000) return 'Far-IR / Sub-mm (Cold Dust)';
+  if (um < 1e4) return 'Millimetre';
+  if (um < 1e6) return 'Microwave (Ionised Gas + Spinning Dust)';
+  return um < 1e8 ? 'Radio' : 'Long-wave radio (ionised gas is opaque)';
 }

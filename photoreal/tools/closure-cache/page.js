@@ -197,7 +197,7 @@ await settle(anchorCam)
 // The lifetime study's own copy of the march, last matched to arch/octree 2679326b; compiled only for the scripts that build sets.
 let buildP
 const buildPipe = async () => buildP ??= await pipeline(d.marchCode + '\n' + SRC.build, 'cc_main', dev.createPipelineLayout({ bindGroupLayouts: [buildL, d.vt.layout, bandL] }))
-const accB = ub(32, Float32Array.of(0, 0, 0, 1, .03, 1, d.froxel.tile, 0))
+const accB = ub(32, Float32Array.of(0, 0, 0, 1, .03, 1, 0, 0))
 const bandB = Array.from({ length: Math.ceil(h / 2) }, (_, i) => ub(16, Uint32Array.of(i * 2, 0, 0, 0))) // one per tile row
 const ccB = ub(16 + 64 + 16 + 1024)
 const FULL = new Float32Array(16).fill(1e6)
@@ -212,12 +212,12 @@ async function build(set, { first = 0, n = 16, filter = .03, flags = 1, cuts = t
   const view = t => t.createView({ dimension: '2d-array' })
   const bg = dev.createBindGroup({ layout: buildL, entries: [
     [0, { buffer: o.obsBuf }], [1, { buffer: d.clipBuf }], [6, { buffer: d.dustEmit }], [9, d.sampler], [10, { buffer: d.starPeak }],
-    [12, view(set.dist)], [13, view(set.steps)], [30, view(set.seg)], [20, d.starMap.createView()], [21, d.mapSampler], [26, { buffer: accB }], [31, { buffer: d.blue }], [32, d.froxelTex.createView()],
+    [12, view(set.dist)], [13, view(set.steps)], [30, view(set.seg)], [20, d.starMap.createView()], [21, d.mapSampler], [26, { buffer: accB }], [31, { buffer: d.blue }], [32, d.vt.eyeLight.createView()],
   ].map(([binding, resource]) => ({ binding, resource })) })
   const t0 = performance.now()
   for (let b = 0; b < BANDS; b++) {
     const enc = dev.createCommandEncoder(), p = enc.beginComputePass()
-    if (!b) { p.setPipeline(d.froxelPipe); p.setBindGroup(0, d.froxelBg); p.setBindGroup(1, d.vt.bindGroup()); p.dispatchWorkgroups(Math.ceil(d.froxelTex.width / 8), Math.ceil(d.froxelTex.height / 8), d.froxelTex.depthOrArrayLayers) }
+    if (!b) { d.vt.scene.tableKey = ''; d.lightTable(p) }
     p.setPipeline(buildP); p.setBindGroup(0, bg); p.setBindGroup(1, d.vt.bindGroup())
     p.setBindGroup(2, dev.createBindGroup({ layout: bandL, entries: [{ binding: 0, resource: { buffer: bandB[b * rows / 2] } }, { binding: 2, resource: { buffer: ccB } }] }))
     p.dispatchWorkgroups(Math.ceil(w / 16), Math.ceil(Math.min(rows, h - b * rows) / 2)); p.end(); q.submit([enc.finish()]); await idle(); check()

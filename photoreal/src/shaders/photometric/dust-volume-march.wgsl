@@ -1,5 +1,6 @@
 // #import ./splat-types.wgsl
 // #import ./dust-volume-common.wgsl
+// #import ./dust-knots.wgsl
 // #import ./dust-volume-jitter.wgsl
 // #import ./dust-volume-integrate.wgsl
 // #import ./stellar-field.wgsl
@@ -10,8 +11,8 @@
 // the sparse brick tree's spans (vt_next skips empty nodes), the sampler's
 // fields at a step-filtered footprint (vt_sample), named clouds as closed-
 // form screens (vt_prims) and exact smooth columns over spans too thin to
-// matter (vt_sheet_column), and their light from the light froxel
-// (light_froxel, once per frame). Unresolved starlight is the stellar field
+// matter (vt_sheet_column), and their light from the eye's starlight
+// table (volume/starlight.wgsl). Unresolved starlight is the stellar field
 // (stellar_emissivity) at the same samples, its disc modulation read from the
 // face-on star map (t_star, stellar-source.wgsl); star-only gaps between
 // dust spans take their own steps (star_gap).
@@ -33,7 +34,7 @@
 @group(0) @binding(6) var<storage, read> cluster_sed: array<vec4f>;
 @group(0) @binding(9) var s_lv: sampler;
 // Band SEDs of the stellar populations (stellar-spectra.wgsl; spectrum()).
-@group(0) @binding(10) var<storage, read> peak: array<u32, 128>;
+@group(0) @binding(10) var<storage, read> peak: array<u32, 256>;
 @group(0) @binding(12) var out_a: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(13) var out_b: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(14) var out_t: texture_storage_2d<rgba32float, write>;
@@ -41,6 +42,7 @@
 // the galaxy box (half-size clips[0].cfg.w), box-filtered mips.
 @group(0) @binding(20) var t_star: texture_2d_array<f32>;
 @group(0) @binding(21) var s_star: sampler;
+@group(0) @binding(33) var t_star_layers: texture_2d_array<f32>; // physics/stellar-layers.ts
 // Temporal accumulation (DustVolume.encode). jit.xyz = this frame's point
 // of the Halton(5, 2, 3) sequence (step, x, y in [0, 1)), rotated per texel by
 // dv_jitter; jit.w = weight of this frame in the running mean (1 for a
@@ -76,47 +78,29 @@ struct DvAcc {
 // runs as row bands (DustVolume.encode); a whole march is band 0 at row 0.
 @group(2) @binding(0) var<uniform> band: vec4<u32>;
 
-// ------------------------------------------------------------ light froxel (FRAME-ARCH 5)
-// Scattered light and dust IR per unit kappa_V toward the viewer, in the
-// frame's bands, on camera-aligned cells: u_acc.cfg.z half-resolution texels
-// across, log-spaced slices in axial depth over dv_froxel_range. Each cell
-// evaluates vt_emit3's exact 8-group sum (Henyey-Greenstein phase with its
-// own ray direction, each group's shadow from the light bricks) with kappa 1;
-// the march multiplies by its sample's kappa (vt_emit3 is linear in kappa,
-// dust IR included: U comes from the absorbed power per unit mass). A derived
-// product of this frame's camera and tree: written by light_froxel before
-// the march, read only by it. Raw mode: cfg.z 1 and more slices (parameters).
-@group(0) @binding(32) var t_froxel: texture_3d<f32>;
-@group(0) @binding(33) var out_froxel: texture_storage_3d<rgba16float, write>;
-
-// Axial range [a0, a1] from the eye that the slices span: the near plane (or
-// the nearest corner of any system's box) to the farthest corner.
-fn dv_froxel_range() -> vec2f {
-  let fwd = -vec3f(obs.inv_cam_r0.z, obs.inv_cam_r1.z, obs.inv_cam_r2.z);
-  let shift = obs.screen_cfg.z;
-  var lo = 1e30;
-  var hi = -1e30;
-  for (var s = 0u; s < vt_frame.epoch.z; s++) {
-    let sy = vt_systems[s];
-    for (var c = 0u; c < 8u; c++) {
-      let l = select(sy.aabb_lo.xyz, sy.aabb_hi.xyz, vec3<bool>((c & 1u) != 0u, (c & 2u) != 0u, (c & 4u) != 0u));
-      let a = dot(sy.view_from_local * vec4f(l, 1.0) - u_acc.at.xyz, fwd) + shift;
-      lo = min(lo, a);
-      hi = max(hi, a);
-    }
-  }
-  let a0 = max(obs.reserved0.z, lo);
-  return vec2f(a0, max(hi, a0 * 1.001));
+// ------------------------------------------------------------ the dust's own light
+// Scattered starlight and dust infrared per unit kappa_V toward the eye, in
+// the frame's bands, for every galaxy (volume/starlight.wgsl toward_eye).
+@group(0) @binding(32) var t_eye_light: texture_3d<f32>;
+var<private> m_eye: vec3f;
+var<private> m_dir: vec3f;
+fn dv_table_light(sys: u32, pl: vec3f) -> Light {
+  return l_table(sfe_uvw(sys, pl)) * (1.0 / sfe_flatten(pl));
 }
-
-// Light per unit kappa at half-resolution texel position xh (continuous) and axial t (march units).
-var<private> dv_fr: vec2f;
-var<private> dv_fr_uv: vec2f;
-var<private> dv_fr_log: vec2f;
-fn dv_froxel(t: f32) -> Light {
-  let a = max(t + obs.screen_cfg.z, dv_fr.x);
-  let w = log2(a) * dv_fr_log.x + dv_fr_log.y;
-  return l_froxel(vec3f(dv_fr_uv, w));
+// At march units t. Every galaxy's table holds the light of all of them, but
+// is fine only along its own dust layer. So where galaxies overlap the tables
+// are averaged, each by the dust its galaxy is likely to have at the point.
+fn dv_dust_light(t: f32) -> Light {
+  let p = m_eye + m_dir * t;
+  if (vt_frame.epoch.z < 2u) { return dv_table_light(0u, vt_to_local(0u, p)); }
+  var sum = l_zero();
+  var total = 0.0;
+  for (var s = 0u; s < vt_frame.epoch.z; s++) {
+    let q = vt_to_local(s, p);
+    let w = sfe_share(s, q);
+    if (w > 0.0) { sum += dv_table_light(s, q) * w; total += w; }
+  }
+  return sum * (1.0 / max(total, 1e-30));
 }
 
 // Light of the last closed-form column (vt_col). Its dust is lit where it lies: a step
@@ -124,10 +108,10 @@ fn dv_froxel(t: f32) -> Light {
 // The gas shines too, as in the marched steps: a step's method must not show.
 fn dv_col_light(stars_on: bool) -> Light {
   var j = l_zero();
-  if (stars_on) { j = vt_col.hii * gas_hii + vt_col.dig * gas_dig; }
+  if (stars_on) { j = dv_gas_light(vt_col.neb); }
   if (obs.flux_cfg.w <= 0.0 && obs.counts_pad.z != 2u) { return j; }
-  if (vt_col.disc > 0.0) { j += dv_froxel(vt_col.t_disc) * vt_col.disc; }
-  if (vt_col.halo > 0.0) { j += dv_froxel(vt_col.t_halo) * vt_col.halo; }
+  if (vt_col.disc > 0.0) { j += dv_dust_light(vt_col.t_disc) * vt_col.disc; }
+  if (vt_col.halo > 0.0) { j += dv_dust_light(vt_col.t_halo) * vt_col.halo; }
   return j;
 }
 // Column-weighted depth of that dust (t where the column is empty).
@@ -136,12 +120,31 @@ fn dv_col_t(t: f32) -> f32 {
   return select(t, (vt_col.t_disc * vt_col.disc + vt_col.t_halo * vt_col.halo) / max(c, 1e-30), c > 0.0);
 }
 
+// ------------------------------------------------------------ the galaxy the ray is in
+// Each galaxy has its own redshift, and so its own opacity, scattering and spectra in the picture's bands
+// (layout.ts, rows 169 on). They are read when a span opens in another galaxy, never per sample. Galaxies whose
+// dust shares a span lie together in space: the span's first one speaks for them.
+var<private> m_sys: u32 = 0xFFFFFFFFu;
+var<private> m_ext: vec3f;
+fn m_enter(sys: u32) {
+  if (sys == m_sys) { return; }
+  m_sys = sys;
+  m_ext = vt_band(sys, 0u).xyz;
+  gas_hii = l_peak(32u * sys);
+  gas_dig = l_peak(32u * sys + 3u);
+  gas_hi = l_each(vt_band(sys, 4u).yzw);
+}
+// Opacity of this galaxy, and the least and the greatest of them all.
+fn l_ext() -> Light { return l_each(m_ext); }
+fn l_ext_least() -> Light { return l_each(vt_tables[2].xyz); }
+fn l_ext_most() -> Light { return l_each(vt_tables[3].xyz); }
+
 // #light-layers begin
-fn l_ext() -> Light { return obs.k_ext_flags.xyz; }
-fn l_froxel(uvw: vec3f) -> Light { return textureSampleLevel(t_froxel, s_lv, uvw, 0.0).xyz; }
+fn l_each(a: vec3f) -> Light { return a; } // the same in every layer
+fn l_table(uvw: vec3f) -> Light { return textureSampleLevel(t_eye_light, s_lv, uvw, 0.0).xyz; }
 fn l_cluster(tag: u32) -> Light { return cluster_sed[2u * tag].xyz; }
+fn l_dust_ir(p_abs: f32, power: f32, q_pah: f32) -> Light { return dust_ir_emit3(m_sys, p_abs, power, q_pah); }
 // Componentwise operations.
-fn l_mul(a: Light, b: Light) -> Light { return a * b; }
 fn l_any(a: Light) -> bool { return any(a != vec3f(0.0)); }
 fn l_lo(a: Light) -> f32 { return b_lo(a); }
 fn l_hi(a: Light) -> f32 { return b_hi(a); }
@@ -164,69 +167,26 @@ fn b_self(x: vec3f, step_t: vec3f) -> vec3f {
   let safe_x = max(x, vec3f(1e-4));
   return select((vec3f(1.0) - step_t) / safe_x, small, x < vec3f(1e-3));
 }
+// Light of the gas per unit length (or over a column): x recombination, y diffuse, z neutral hydrogen's line.
+fn dv_gas_light(neb: vec3f) -> Light { return neb.x * gas_hii + neb.y * gas_dig + neb.z * gas_hi; }
 
-// The finest level holding light bricks (volume/host.ts VT_LIGHT_LEVEL; a unit test pins it).
-const DV_LIGHT_LEVEL: i32 = 1;
-// Light per unit kappa at a point, scattered along dir.
-fn froxel_light(p: vec3f, dir: vec3f, fp: f32) -> vec3f {
-  var j = vec3f(0.0);
-  // No dust outside every system's grid. Inside one, every system's light arrives,
-  // also from beyond that system's own grid: ending it there drew the grid's edge.
-  var dusty = false;
-  for (var s = 0u; s < vt_frame.epoch.z; s++) { dusty = dusty || vt_root_node(s, vt_to_local(s, p)) != VT_NONE; }
-  for (var s = 0u; dusty && s < vt_frame.epoch.z; s++) {
-    let pl = vt_root_entry(s, vt_to_local(s, p));
-    let root = vt_root_node(s, pl);
-    if (root == VT_NONE) { continue; }
-    // The light bricks as vt_sample reads them (level from the footprint,
-    // blended toward the parent). They stop at DV_LIGHT_LEVEL (finer nodes
-    // inherit it), so the walk never goes deeper than that.
-    let fpl = max(fp, vt_frame.pix.y) * vt_local_per_world(s);
-    let lev = vt_level(fpl, s);
-    let lv = i32(floor(lev));
-    let n = vt_locate(s, root, pl, min(lv, DV_LIGHT_LEVEL));
-    if (n == VT_NONE) { continue; }
-    let node = vt_nodes[n];
-    let up = vt_node_parent(node);
-    let w = select(0.0, 1.0 - (lev - f32(lv)), vt_node_level(node) == lv && up != VT_NO_PARENT && lev < f32(vt_max_level(s)));
-    var l = vt_fetch_light(n, pl);
-    if (w > 0.0) {
-      let b = vt_fetch_light(up, pl);
-      l = array<vec4f, 2>(mix(l[0], b[0], w), mix(l[1], b[1], w));
-    }
-    var x: VtPhys;
-    x.p = p;
-    x.sys = s;
-    x.kappa = vec4f(1.0, 0.0, 0.0, 0.0);
-    vt_load(s);
-    let h = vt_heights(pl).h.y;
-    x.shadow[0] = vt_restore_shadow(s, pl, h, 0u, l[0]);
-    x.shadow[1] = vt_restore_shadow(s, pl, h, 4u, l[1]);
-    // Every overlapping system's light groups light the dust here (a per-sample
-    // read took only the span's first system's).
-    j += vt_emit3(x, dir, fp, VT_LIGHT);
-  }
+// Light of the dust round a compact H II region between x0 and x1 along the ray
+// (from its centre, in its sigmas): its stars' light over their surroundings (even
+// dust, a Gaussian cluster, out to a reach within its layer), scattered and
+// re-emitted. The rest of that light is in the table (starlight.ts surroundings).
+fn dv_region_glow(g: VtMarchGlow, x0: f32, x1: f32) -> Light {
+  let a = clamp(x0, -g.half, g.half);
+  let b = clamp(x1, -g.half, g.half);
+  if (b <= a) { return l_zero(); }
+  // Integral of light / (4 pi r^2) along the chord, less its value at the edge.
+  let path = (atan(b / g.side) - atan(a / g.side)) / g.side - (b - a) * g.inv;
+  let dust = vt_band(m_sys, 0u);
+  let col = g.amp * path * dust.w;
+  let alb = vt_band(m_sys, 1u);
+  let ir = vt_band(m_sys, 3u);
+  var j = l_mul(l_each(dust.xyz * alb.xyz * alb.w * (g.near * col)), l_cluster(g.tag));
+  if (ir.w > 0.0) { j += l_dust_ir(ir.y * g.heat / (g.side * g.side), g.heat * col, ir.z); }
   return j;
-}
-@compute @workgroup_size(8, 8, 1)
-fn light_froxel(@builtin(global_invocation_id) id: vec3<u32>) {
-  let g = id + vec3u(0u, 0u, u32(u_acc.cfg.w)); // a closure page fills a few layers a frame
-  let dims = textureDimensions(out_froxel);
-  if (any(g >= dims)) { return; }
-  let focal = obs.reserved0.y;
-  let xp = 2.0 * (f32(g.x) + 0.5) * u_acc.cfg.z;
-  let yp = 2.0 * (f32(g.y) + 0.5) * u_acc.cfg.z;
-  let d_v = vec3f((xp - obs.cam_r0.w) / focal, (yp - obs.cam_r1.w) / focal, -1.0);
-  let d_len = length(d_v);
-  let dir = vec3f(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
-  let shift = obs.screen_cfg.z;
-  let o_v = vec3f(d_v.xy * shift, 0.0);
-  let eye = u_acc.at.xyz + vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
-  let r = dv_froxel_range();
-  let a = r.x * pow(r.y / r.x, (f32(g.z) + 0.5) / f32(dims.z));
-  let p = eye + dir * (a - shift);
-  let fp = a * d_len * 2.0 / focal;
-  textureStore(out_froxel, g, vec4f(froxel_light(p, dir, fp), 0.0));
 }
 
 // Luminance moments of the emission over depth: sum w, w t, w t^2. Moments
@@ -268,29 +228,75 @@ fn star_emis(p: vec3f, fp: f32) -> Light {
     stellar_sys=i;
     let q=view_position(i,p);
     let lw=length(clips[i].lv[0].xyz);
-    if(length(q*star_bound(i))<=clips[i].cfg.w){j+=star_local(q,fp*lw)*lw*lw*lw;}
+    if(length(q*star_bound(i))<=clips[i].cfg.w){j+=star_local(q,fp*lw,p)*lw*lw*lw;}
   }
   return j;
 }
-fn star_local(p: vec3f, fp: f32) -> Light {
+// The eye as an offset from the camera origin: ahead of it by the axial shift (camera_eye_world_3d less the origin).
+fn dv_eye() -> vec3f { return u_acc.at.xyz + obs.screen_cfg.z * obs.cam_r2.xyz; }
+fn star_local(p: vec3f, fp: f32, world: vec3f) -> Light {
   let r = clips[stellar_sys].cfg.w;
-  var surf = vec2f(0.0);
+  var surf = vec4f(0.0);
   let h = max(0.01, clips[stellar_sys].disc.w);
-  let rw = max(length(p.xy) - 1.0, 0.0);
-  let max_warp = abs(clips[stellar_sys].shape.z) * 0.1 * rw * rw;
-  if (abs(p.z) < 6.0 * h + fp + max_warp) {
+  var lay = vec4f(0.0, 0.0, 1.0, 1.0);
+  if (abs(p.z) < 8.0 * h + fp + clips[stellar_sys].shape.z) {
     let uv = (p.xy / r + 1.0) * 0.5;
     if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
       let n = f32(textureDimensions(t_star).x);
-      surf = textureSampleLevel(t_star, s_star, uv, i32(stellar_sys), log2(max(fp * n / (2.0 * r), 1.0))).xy;
+      surf = textureSampleLevel(t_star, s_star, uv, i32(stellar_sys), log2(max(fp * n / (2.0 * r), 1.0)));
+      lay = textureSampleLevel(t_star_layers, s_star, uv, i32(stellar_sys), 0.0);
     }
   }
-  return stellar_emissivity(p, fp, fp, surf);
+  // The disc's stars near the eye are drawn one by one (subsystems/near-groups.ts); the field keeps the rest.
+  let reach = clips[stellar_sys].shape.w;
+  if (reach > 0.0) {
+    let d = length(world - dv_eye()) * reach;
+    if (d < 1.0) {
+      let x = sqrt(d) * 15.0;
+      let i = min(u32(x), 14u);
+      surf = vec4f(surf.x, surf.yz * mix(clips[stellar_sys].near[i], clips[stellar_sys].near[i + 1u], x - f32(i)).yz, surf.w);
+      dv_drawn = x;
+    }
+  }
+  let light = stellar_emissivity(p, fp, fp, surf, lay);
+  dv_drawn = -1.;
+  return light;
 }
 
-// Absolute crossing levels recorded during the march (0.002 * 1.5^j).
+// Depth of the drawn bands against V. The column is always carried as tau_V;
+// `hi` and `lo` are the most and least opaque band's extinction over it.
+// `scale` is 1 for every band the dust alone sets (k <= DV_BAND_K_DUST), and
+// grows past it (gas below 912 A), so that rules written in tau_V can be read
+// in the depth the picture sees. A step rule that follows the band belongs
+// here too.
+struct DvBandDepth { hi: f32, lo: f32, scale: f32 }
+const DV_BAND_K_DUST: f32 = 6.0;
+fn dv_band_depth(k: Light) -> DvBandDepth {
+  let hi = l_hi(k);
+  return DvBandDepth(hi, l_lo(k), max(hi / DV_BAND_K_DUST, 1.0));
+}
+
+// Extinction over tau_V that spans, blocks and tile classes are judged by. A
+// span nearly clear in every band is read as one smooth column, without the
+// gas's structure. That is sound where dust only absorbs, not where a clear band
+// draws the gas itself (21 cm, free-free, far-infrared dust). A view with such
+// a custom band (vt_tables[1].x = 1, host.ts writeFrame) is judged no clearer
+// than V.
+fn dv_step_k(k: Light) -> f32 { return max(l_hi(k), vt_tables[1].x); }
+
+// Crossing levels recorded during the march, in tau_V: 24 from 0.002 to 22
+// (0.002 * 1.5^j). When a band is more opaque than dust makes it the first
+// level falls by `scale` and the ratio widens, so the same 24 reach from its
+// surface to the depth where the clearer bands end.
 const DV_CROSS: u32 = 24u;
-fn dv_cross_level(j: u32) -> f32 { return 0.002 * pow(1.5, f32(j)); }
+var<private> dv_cross_first: f32 = 0.002;
+var<private> dv_cross_ratio: f32 = 1.5;
+fn dv_cross_begin() {
+  let s = dv_band_depth(l_ext_most()).scale;
+  dv_cross_first = 0.002 / s;
+  dv_cross_ratio = select(1.5, 1.5 * pow(s, 1.0 / 23.0), s > 1.0);
+}
+fn dv_cross_level(j: u32) -> f32 { return dv_cross_first * pow(dv_cross_ratio, f32(j)); }
 // Hang guard (counted: step-cap hits are telemetry, never a correctness device).
 const DV_MAX_STEPS: u32 = 1024u;
 // A step cut short by a cell edge goes on in the next cell: 'left' is its
@@ -381,7 +387,7 @@ fn sg_light(e: vec3f, t: f32, detail: f32) {
 }
 fn sg_dust(dtau: f32, step_t: vec3f, t: f32) {
   if (!DV_SEGMENTED) { return; }
-  let a = exp(min(dv_lum(obs.k_ext_flags.xyz) * dtau, 8.0)) - 1.0; // deeper and V - F is lost to rounding
+  let a = exp(min(dv_lum(m_ext) * dtau, 8.0)) - 1.0; // deeper and V - F is lost to rounding
   let q = a * a * vec2f(1.0, t);
   sg_q0[sg_i] += q; sg_q1[sg_i] += q * sg_F; sg_q2[sg_i] += q * sg_F * sg_F;
   sg_tr *= step_t;
@@ -436,6 +442,7 @@ var<private> m_trans: Light;
 // Spectra of the recombination and diffuse gas light.
 var<private> gas_hii: Light;
 var<private> gas_dig: Light;
+var<private> gas_hi: Light;
 // Level of the first content node on the ray, relative to the root (-1: none): the Level of detail view.
 var<private> m_lvl: i32;
 var<private> m_emis: Light;
@@ -451,8 +458,6 @@ var<private> m_finish: f32;
 // knots stay continuous as the total passes a crossing level.
 var<private> m_tail_m: f32;
 var<private> m_tail_c: f32;
-var<private> m_eye: vec3f;
-var<private> m_dir: vec3f;
 var<private> m_dlen: f32;
 var<private> m_jit: f32;
 
@@ -513,7 +518,9 @@ fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32) -> Light {
     let g = (*hits).glow[i];
     let at = vt_gauss_cdf(t1 - g.t, 1.0 / g.rate);
     if (at > g.at) { j += l_cluster(g.tag) * (g.val * (at - g.at)); }
+    if (g.half > 0.0) { j += dv_region_glow(g, (g.begin - g.t) * g.rate, (t1 - g.t) * g.rate); }
     (*hits).glow[i].at = at;
+    (*hits).glow[i].begin = t1;
   }
   return j;
 }
@@ -594,6 +601,7 @@ fn m_aim(xp: vec2f, jitter: f32) {
   let o_v = vec3<f32>(d_v.xy * obs.screen_cfg.z, 0.0);
   m_eye = u_acc.at.xyz + vec3<f32>(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
   m_k = 0u;
+  dv_cross_begin();
   m_threshold = dv_cross_level(0u);
   m_tau = 0.0;
   m_trans = l_attn(l_zero(), 0.0, 60.0);
@@ -610,17 +618,11 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
     let eye = m_eye; let dir = m_dir; let d_len = m_dlen;
     let shift = obs.screen_cfg.z;
     let near = obs.reserved0.z - shift;
-    let k_ext = l_ext();
     let column = obs.counts_pad.z == 2u && (obs.counts_pad.w & 0x100u) != 0u;
-    let k_term = dv_termination_rate(k_ext, column);
+    let k_term = dv_termination_rate(l_ext_least(), column);
     let term_tau = dv_termination_tau();
     occ_k = k_term;
     let pix = 2.0 / obs.reserved0.y; // half-resolution footprint per unit range
-    dv_fr = dv_froxel_range();
-    let fdims = vec2f(textureDimensions(t_froxel).xy);
-    dv_fr_uv = xp * 0.5 / (u_acc.cfg.z * fdims);
-    let inv_log = 1.0 / log2(dv_fr.y / dv_fr.x);
-    dv_fr_log = vec2f(inv_log, -log2(dv_fr.x) * inv_log);
     m_cursor=1e20;
     m_far=-1e20;
     for(var i=0u;i<u32(clips[0].cfg.z);i++){
@@ -645,11 +647,8 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
       let fp_rate = d_len * pix;
       var ray = VtRay(eye, r0, dir, r1, shift * fp_rate, fp_rate, m_jit, 0.0);
       var cur = vt_begin(ray);
-      let k_hi = l_hi(k_ext);
-      // Light comes from the froxel (dv_froxel): no light bricks per sample.
-      let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, stars_on);
-      gas_hii = l_peak(0u);
-      gas_dig = l_peak(3u);
+      let k_hi = dv_step_k(l_ext_most());
+      let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, stars_on) | select(0u, VT_HI, stars_on && vt_tables[1].y > 0.0);
       var mhits: VtMarchHits;
       loop {
         if (steps >= DV_MAX_STEPS || k_term * m_tau > term_tau) { break; }
@@ -658,6 +657,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           if (span.t1 >= ray.t1) { break; }
           continue;
         }
+        m_enter(span.sys[0]);
         let len = span.t1 - span.t0;
         vt_prims_march(span, ray, &mhits);
         let np = mhits.n;
@@ -740,8 +740,8 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
             j_star = star_emis(eye + dir * tg, max(fp, u_acc.cfg.x * dg * d_len));
           }
           held = select(held + 1u, 0u, held + 1u == KS_STAR_STEPS);
-          if (stars_on) { stars = j_star; add = (stars + ms.neb.x * gas_hii + ms.neb.y * gas_dig) * step_w + m_glow(&mhits, t + dt); }
-          if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
+          if (stars_on) { stars = j_star; add = (stars + dv_gas_light(ms.neb)) * step_w + m_glow(&mhits, t + dt); }
+          if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_dust_light(tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
             var detail = 1.0;
             if (DV_SEGMENTED) { detail = 1.0 - min(1.0, dv_lum(l_show(stars)) * step_w / max(dv_lum(l_show(add)), 1e-30)); }
@@ -764,7 +764,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
     // the rest up to that depth as a screen where the march stopped.
     let deep = 11.0 / max(k_term, 1e-12);
     if (k_term * m_tau > term_tau && m_tau < deep) {
-      sg_dust(deep - m_tau, l_show(l_attn(k_ext, deep - m_tau, 60.0)), m_finish);
+      sg_dust(deep - m_tau, l_show(l_attn(l_ext(), deep - m_tau, 60.0)), m_finish);
       let k0 = m_k;
       while (m_k < DV_CROSS && deep >= m_threshold) {
         m_cross[m_k] = m_finish;
@@ -808,7 +808,7 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     // The deposit and the light rows are per unit source area.
     emis_scale = obs.flux_cfg.y / (m_dlen * m_dlen * m_dlen);
     m_emis *= emis_scale;
-    // Depth at each seventh of the column, interpolating the crossings.
+    // Depth at each knot of the column (dv_knot), interpolating the crossings.
     var knots = array<f32, 8>(0., 0., 0., 0., 0., 0., 0., 0.);
     let tail_lo = select(m_start, m_cross[max(m_k, 1u) - 1u], m_k > 0u);
     let tail_end = clamp(2.0 * m_tail_c / max(m_tail_m, 1e-20) - tail_lo, tail_lo, max(m_finish, tail_lo));
@@ -816,8 +816,9 @@ fn main(@builtin(global_invocation_id) local_gid: vec3<u32>) {
     knots[0] = m_start;
     knots[7] = end;
     let tau = m_tau;
+    let ratio = dv_knot_ratio(tau);
     for (var q = 1u; q < 7u; q++) {
-      let goal = tau * f32(q) / 7.0;
+      let goal = dv_knot(ratio, q);
       var lo_tau = 0.0;
       var lo_t = m_start;
       var hi_tau = tau;
@@ -966,7 +967,7 @@ fn ks_ray_geom_basic(gid: vec2<u32>) -> KsGeom {
   let eye = vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
   let near = obs.reserved0.z - shift;
   let column = obs.counts_pad.z == 2u && (obs.counts_pad.w & 0x100u) != 0u;
-  let k_term = dv_termination_rate(l_ext(), column);
+  let k_term = dv_termination_rate(l_ext_least(), column);
   let term_tau = dv_termination_tau();
   let stars_on = !(column || clips[0].spheroid.w > 0. || (obs.counts_pad.z == 1u && obs.counts_pad.w == 6u));
   let pix = 2.0 / focal;
@@ -981,12 +982,10 @@ fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
   let yp = f32(gid.y) * 2.0 + 2.0 * jit.z;
   dv_ref = g.near;
   occ_k = g.k_term;
-  dv_fr = dv_froxel_range();
-  let fdims = vec2f(textureDimensions(t_froxel).xy);
-  dv_fr_uv = (vec2f(xp, yp) * 0.5) / (u_acc.cfg.z * fdims);
-  let inv_log = 1.0 / log2(dv_fr.y / dv_fr.x);
-  dv_fr_log = vec2f(inv_log, -log2(dv_fr.x) * inv_log);
+  m_eye = g.eye;
+  m_dir = g.dir;
   m_k = 0u;
+  dv_cross_begin();
   m_threshold = dv_cross_level(0u);
   m_tau = 0.0;
   m_trans = l_attn(l_zero(), 0.0, 60.0);
@@ -1162,13 +1161,14 @@ fn ks_write_output(gid: vec2<u32>, tile_wg: u32, li: u32, steps: u32, g: KsGeom)
   var ka = vec4f(m_start, 0.0, 0.0, 0.0);
   var kb = vec4f(0.0, 0.0, 0.0, end);
   var q = 1u;
+  let ratio = dv_knot_ratio(tau);
   var lo_tau = 0.0;
   var lo_t = m_start;
   for (var j = 0u; j < m_k && q < 7u; j++) {
     let lv = dv_cross_level(j);
     let cx = ks_cross_r(tile_wg, li, j);
-    while (q < 7u && lv > tau * f32(q) / 7.0) {
-      let kv = mix(lo_t, cx, clamp((tau * f32(q) / 7.0 - lo_tau) / max(lv - lo_tau, 1e-12), 0.0, 1.0));
+    while (q < 7u && lv > dv_knot(ratio, q)) {
+      let kv = mix(lo_t, cx, clamp((dv_knot(ratio, q) - lo_tau) / max(lv - lo_tau, 1e-12), 0.0, 1.0));
       if (q < 4u) { ka[q] = kv; } else { kb[q - 4u] = kv; }
       q += 1u;
     }
@@ -1176,7 +1176,7 @@ fn ks_write_output(gid: vec2<u32>, tile_wg: u32, li: u32, steps: u32, g: KsGeom)
     lo_t = cx;
   }
   while (q < 7u) {
-    let kv = mix(lo_t, end, clamp((tau * f32(q) / 7.0 - lo_tau) / max(tau - lo_tau, 1e-12), 0.0, 1.0));
+    let kv = mix(lo_t, end, clamp((dv_knot(ratio, q) - lo_tau) / max(tau - lo_tau, 1e-12), 0.0, 1.0));
     if (q < 4u) { ka[q] = kv; } else { kb[q - 4u] = kv; }
     q += 1u;
   }
@@ -1250,7 +1250,7 @@ fn ks_star_gap_outer(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, t
     if (tb > ta) { gt0[g] = ta; gt1[g] = tb; }
   }
   let fp_rate = 2.0 * d_len / obs.reserved0.y;
-  let atten = l_attn(l_ext(), tau, 60.0);
+  let atten = m_trans;
   let grow = 2.0 * occ_grow(tau);
   let inv_dlen = 1.0 / d_len;
   var j = l_zero();
@@ -1285,13 +1285,9 @@ fn ks_star_gap_outer(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, t
         if (!(t >= gt0[g] && t < gt1[g])) { continue; }
         if (clips[g].spheroid.w > 0.0) { continue; }
         let qt = view_position(g, eye + dir * t);
-        let qe = view_position(g, eye + dir * seg_end);
         let ug = vec3f(dot(dir, clips[g].lv[0].xyz), dot(dir, clips[g].lv[1].xyz), dot(dir, clips[g].lv[2].xyz));
         let h = max(0.01, clips[g].disc.w);
-        let r_max = max(length(qt.xy), length(qe.xy));
-        let rw = max(r_max - 1.0, 0.0);
-        let wmax = abs(clips[g].shape.z) * 0.1 * rw * rw;
-        let z_guard = wmax + 14.0 * h + 0.15;
+        let z_guard = clips[g].shape.z + 14.0 * h + 0.15;
         let halo = clips[g].halo;
         let r_halo = length(vec3f(qt.xy, qt.z / max(halo.y, 0.2))) / max(halo.x, 0.1);
         if (abs(qt.z) <= z_guard || r_halo < 0.6) { smooth_outer = false; break; }
@@ -1674,8 +1670,7 @@ fn ks_classify(
         if (n_hit == 0u) {
           if (c_cur < c_far) { cls = 1u; } else { ks_write_empty(gid); }
         } else {
-          let k_ext = l_ext();
-          let k_hi = l_hi(k_ext);
+          let k_hi = dv_step_k(l_ext_most());
           if (n_hit == 1u) {
             let ol = vt_to_local(hit_sys, g.eye);
             let dl = vt_dir_to_local(hit_sys, g.dir);
@@ -1768,11 +1763,11 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
   for (var i = 0u; i < rows; i++) { dense = dense || ks.data[(row + i) * gx + id.x] >= 2u; }
   if (!dense) { return; }
   let g = ks_ray_geom(vec2<u32>(min(id.x * 16u + 8u, band.w - 1u), band.x + min(2u * row + rows, band.y - 1u)));
-  let k_ext = l_ext();
   let ns = vt_frame.epoch.z;
   var sw = array<f32, 5>(g.near, g.near, g.near, g.near, g.near);
   // Column views and scenes with more systems than the sums below hold keep all noise.
-  if (obs.counts_pad.z == 2u || ns > 4u) { sw = array<f32, 5>(1e30, 1e30, 1e30, 1e30, 1e30); }
+  // So do views that draw the gas itself: its light follows the noise and is not counted here.
+  if (obs.counts_pad.z == 2u || ns > 4u || vt_tables[1].x > 0.0) { sw = array<f32, 5>(1e30, 1e30, 1e30, 1e30, 1e30); }
   let eps = KS_FAR_EPS / f32(max(ns, 1u));
   let dust = max(obs.flux_cfg.w, 0.0) * g.d_len;
   var light = l_zero();
@@ -1784,6 +1779,8 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
       let t_in = max(tt.x, g.near);
       let t_out = tt.y;
       if (t_out <= t_in) { continue; }
+      m_enter(s);
+      let k_ext = l_ext();
       let ol = vt_to_local(s, g.eye);
       let dl = vt_dir_to_local(s, g.dir);
       let reach = length(ol) / max(length(dl), 1e-30);
@@ -1826,7 +1823,7 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
           let a = ta + dt * f32(k);
           let col = vt_sheet_column_dense1(s, node, g.eye, g.dir, g.fp0, g.fp_rate, a, a + dt, 0.5) * dust;
           let trans = l_attn(k_ext, tau + 0.5 * col, 30.0);
-          let j_dust = dv_froxel(a + 0.5 * dt) * (col / max(obs.flux_cfg.w, 1e-6));
+          let j_dust = dv_dust_light(a + 0.5 * dt) * (col / max(obs.flux_cfg.w, 1e-6));
           if (pass_i == 0u) {
             sum_s[s] += col;
             sum_d[s] += l_mul(trans, j_dust);
@@ -1870,12 +1867,9 @@ fn ks_light(
   if (gid.x >= band.w || gid.y >= band.x + band.y || gid.x >= dims.x || gid.y >= dims.y) { return; }
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let g = ks_ray_geom(gid);
-  let k_ext = l_ext();
-  let k_hi = l_hi(k_ext);
+  let k_hi = dv_step_k(l_ext_most());
   let dust_on = obs.flux_cfg.w;
   let d_scale = k_hi * max(dust_on, 1.0);
-  gas_hii = l_peak(0u);
-  gas_dig = l_peak(3u);
   var steps = 0u;
   let walk = vt_frame.epoch.z > 0u && (g.stars_on || dust_on > 0.0 || obs.counts_pad.z == 2u);
   if (walk) {
@@ -1889,6 +1883,7 @@ fn ks_light(
         if (span.t1 >= ray.t1) { break; }
         continue;
       }
+      m_enter(span.sys[0]);
       let page = vt_nodes[span.node[0]];
       let owner = page.dust & VT_SLOT_MASK;
       if (m_lvl < 0 && owner != VT_NO_SLOT) {
@@ -1983,13 +1978,11 @@ fn ks_dense1(
     let lw = vt_local_per_world(sys);
     let dl_len = max(length(dl), 1e-30);
     let reach = length(ol) / dl_len;
-    let k_ext = l_ext();
-    let k_hi = l_hi(k_ext);
+    m_enter(sys);
+    let k_hi = dv_step_k(l_ext_most());
     let dust_on = obs.flux_cfg.w;
-    let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on);
+    let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && vt_tables[1].y > 0.0);
     let inv_dlen = 1.0 / g.d_len;
-    gas_hii = l_peak(0u);
-    gas_dig = l_peak(3u);
     world_direction = g.dir;
     var t_cur = select(t_in, max(t_in, g.near + vt_nudge(g.near, reach)), t_in > g.near);
     var c_node = VT_NONE;
@@ -2063,11 +2056,11 @@ fn ks_dense1(
         var add = l_zero();
         if (g.stars_on) {
           let starlight = ks_starlight(&star, g, t, dt, step_t, s_t1, fp);
-          let j_gas = ms.neb.x * gas_hii + ms.neb.y * gas_dig;
+          let j_gas = dv_gas_light(ms.neb);
           gas = ks_gas_share(j_gas, star.j);
           add = starlight + j_gas * step_w;
         }
-        if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
+        if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_dust_light(tm) * (kd * step_w); }
         if (kd > 0.0 || g.stars_on) {
           ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
           if (g.k_term * m_tau > g.term_tau) { break; }
@@ -2097,13 +2090,10 @@ fn ks_denseN(
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let tile_id = ks_tile_id(2u, wg_id.x);
   let g = ks_ray_geom(gid);
-  let k_ext = l_ext();
-  let k_hi = l_hi(k_ext);
+  let k_hi = dv_step_k(l_ext_most());
   let dust_on = obs.flux_cfg.w;
-  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on);
+  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && vt_tables[1].y > 0.0);
   let inv_dlen = 1.0 / g.d_len;
-  gas_hii = l_peak(0u);
-  gas_dig = l_peak(3u);
   world_direction = g.dir;
   let ray = VtRay(g.eye, g.near, g.dir, 1e20, g.fp0, g.fp_rate, g.jit_x, 0.0);
   var cur = vt_begin(ray);
@@ -2117,6 +2107,7 @@ fn ks_denseN(
       if (span.t1 >= ray.t1) { break; }
       continue;
     }
+    m_enter(span.sys[0]);
     let page = vt_nodes[span.node[0]];
     let owner = page.dust & VT_SLOT_MASK;
     if (m_lvl < 0 && owner != VT_NO_SLOT) {
@@ -2178,11 +2169,11 @@ fn ks_denseN(
       var add = l_zero();
       if (g.stars_on) {
         let starlight = ks_starlight(&star, g, t, dt, step_t, t_end, fp);
-        let j_gas = ms.neb.x * gas_hii + ms.neb.y * gas_dig;
+        let j_gas = dv_gas_light(ms.neb);
         gas = ks_gas_share(j_gas, star.j);
         add = starlight + j_gas * step_w;
       }
-      if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
+      if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_dust_light(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {
         ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
         if (g.k_term * m_tau > g.term_tau) { break; }
@@ -2209,13 +2200,10 @@ fn ks_prim(
   if (clips[0].cfg.y <= 0.5 || u32(clips[0].cfg.x) == 0u) { return; }
   let tile_id = ks_tile_id(3u, wg_id.x);
   let g = ks_ray_geom(gid);
-  let k_ext = l_ext();
-  let k_hi = l_hi(k_ext);
+  let k_hi = dv_step_k(l_ext_most());
   let dust_on = obs.flux_cfg.w;
-  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on);
+  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && vt_tables[1].y > 0.0);
   let inv_dlen = 1.0 / g.d_len;
-  gas_hii = l_peak(0u);
-  gas_dig = l_peak(3u);
   world_direction = g.dir;
   let ray = VtRay(g.eye, g.near, g.dir, 1e20, g.fp0, g.fp_rate, g.jit_x, 0.0);
   var cur = vt_begin(ray);
@@ -2230,6 +2218,7 @@ fn ks_prim(
       if (span.t1 >= ray.t1) { break; }
       continue;
     }
+    m_enter(span.sys[0]);
     let len = span.t1 - span.t0;
     vt_prims_march(span, ray, &mhits);
     let np = mhits.n;
@@ -2302,11 +2291,11 @@ fn ks_prim(
       var add = l_zero();
       if (g.stars_on) {
         let starlight = ks_starlight(&star, g, t, dt, step_t, t_end, fp);
-        let j_gas = ms.neb.x * gas_hii + ms.neb.y * gas_dig;
+        let j_gas = dv_gas_light(ms.neb);
         gas = ks_gas_share(j_gas, star.j);
         add = starlight + j_gas * step_w + m_glow(&mhits, t + dt);
       }
-      if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_froxel(tm) * (kd * step_w); }
+      if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_dust_light(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {
         ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
         if (g.k_term * m_tau > g.term_tau) { break; }
