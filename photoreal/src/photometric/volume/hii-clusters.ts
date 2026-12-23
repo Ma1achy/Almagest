@@ -6,7 +6,7 @@
  * 60 pc across (Murray & Rahman 2010 [R]); each cluster gets its own front.
  */
 import { clump, sceneField, type SceneDust } from '../physics/gas/birthplace';
-import { drawnGas, gather, gathered, type Gather } from '../physics/gas/gather';
+import { boundColumn, clumpColumn, drawnGas, gather, gathered, type Gather } from '../physics/gas/gather';
 import type { Drawn } from '../physics/dust/gamer';
 import { boundEddy, LARSON_KMS } from '../physics/nebular/stir';
 import { random } from '../physics/gas/clouds';
@@ -55,7 +55,9 @@ interface Cluster { centre: V3; massMsun: number; ageMyr: number; key: number; /
 export interface HiiCluster extends Cluster {
   /** Its complex's cloud, gathered from the disc's gas (gather.ts): on the widest region, which draws it. */
   gather?: Gather;
-  /** Every such cloud its gas may come from, in the order of the list. */
+  /** The clump its cluster formed from, gathered from that cloud. */
+  clump?: Gather;
+  /** Every clump and cloud its gas may come from: clumps first, as they lie inside clouds, each in the order of the list. */
   gathers?: Gather[];
   /** Pressure P/k outside its cloud (K cm^-3) where it has been through a history (regionPast). */
   pressure?: number;
@@ -279,6 +281,13 @@ export function shareFronts(clusters: readonly HiiCluster[], pc: number) {
   return regions;
 }
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Clouds one place can be drawn from (gather.wgsl GK_MAX): the weakest give way. */
+export const MOST_CLOUDS = 8;
+const strongest = (g: Gather[]) => {
+  if (g.length <= MOST_CLOUDS) return g;
+  const least = g.map(x => x.pull).sort((a, b) => b - a)[MOST_CLOUDS - 1]!;
+  return g.filter(x => x.pull >= least).slice(0, MOST_CLOUDS);
+};
 /** Clouds gather while their stars assemble and are gone when the last regions are [A: the end over 9 to 12 Myr]. */
 const cloudThere = (ageMyr: number) => smooth(0, T_ASSEMBLE, ageMyr) * (1 - smooth(9, 12, ageMyr));
 /**
@@ -298,7 +307,7 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
     const slot = d.id.candidateIndex, key = 7919 * slot + 104729 * (d.id.generation ?? 0);
     const site = d.positionHr.map((x, a) => x - d.movedHr[a]!) as V3;
     const cloudPc = Math.cbrt(d.birthMsun / CLOUD_EFFICIENCY / (CLOUD_N * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI);
-    const cloud = fromDisc && clusterQ(clusterMass(d.birthMsun, 0), 1) >= HII_MIN_Q ? gather(site, d.birthMsun / CLOUD_EFFICIENCY, layers.pressure(site), pcs, scene) : undefined;
+    const cloud = fromDisc && clusterQ(clusterMass(d.birthMsun, 0), 1) >= HII_MIN_Q ? gather(site, d.birthMsun / CLOUD_EFFICIENCY, boundColumn(layers.pressure(site)), pcs, scene) : undefined;
     if (cloud) cloud.pull *= cloudThere(d.ageMyr);
     // Clusters form where the gathered gas is dense: both parts of its density decide between the places tried.
     const dense = cloud && ((p: V3, width: number) => {
@@ -329,6 +338,12 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
     if (bright.length && cloud) bright.reduce((a, b) => size(b) > size(a) ? b : a).gather = cloud;
     else if (bright.length) bright.reduce((a, b) => size(b) > size(a) ? b : a).cloudGas = giantGas(cloudPc)
       + bright.reduce((s, c) => s + (2 * Math.PI) ** 1.5 * c.nPeak * c.sigmaPc ** 3, 0);
+    if (cloud) for (const r of bright) {
+      // The cluster's own share of the region's stars; its gas comes from the cloud as it stands round it.
+      const mass = (r.massMsun - r.others.reduce((a, o) => a + o.massMsun, 0)) / CLUMP_EFFICIENCY;
+      r.clump = gather(r.centre, mass, clumpColumn(mass), pcs, (p, width) => { const o = drawnGas([cloud], p as V3, pcs); return o.dense * layers.mean(o.from) * field(o.from, width, o.drawn); }, undefined, 8, 24);
+      r.clump.pull *= cloudThere(r.ageMyr);
+    }
     for (const r of bright) r.around = d.luminosity1e6LsunR * r.massMsun / d.birthMsun;
     for (const r of regions) if (r.q >= HII_MIN_Q) { clusters.push(r); leaked += leakedPhotons(r); } else smooth(r);
     const rest = clusterQ(left, d.ageMyr);
@@ -338,9 +353,9 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
   }
   // A cloud can move a point into the next one: each knows how far.
   if (fromDisc) {
-    const clouds = clusters.flatMap(c => c.gather && c.gather.pull > 0 ? [c.gather] : []), moves = clouds.map(farthest);
+    const there = (g?: Gather) => g && g.pull > 0 ? [g] : [], clouds = [...clusters.flatMap(c => there(c.clump)), ...clusters.flatMap(c => there(c.gather))], moves = clouds.map(farthest);
     clouds.forEach((g, i) => { g.pad = Math.max(0, ...clouds.map((o, j) => i !== j && apart(g.at, o.at) * pcs < g.reach + o.reach + moves[i]! + moves[j]! ? moves[j]! : 0)); });
-    for (const c of clusters) { const far = frontReach(c); c.gathers = clouds.filter(g => apart(g.at, c.centre) * pcs < g.reach + g.pad! + far); }
+    for (const c of clusters) { const far = frontReach(c); c.gathers = strongest(clouds.filter(g => apart(g.at, c.centre) * pcs < g.reach + g.pad! + far)); }
   }
   const mass = clusters.reduce((a, c) => a + c.massMsun, 0);
   return { clusters, q, smoothQ, smoothUsed, diffuseQ: leaked, usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1) };

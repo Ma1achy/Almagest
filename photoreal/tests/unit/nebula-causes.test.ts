@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gather, gathered, gatherPoint } from '../../src/photometric/physics/gas/gather';
+import { boundColumn, clumpColumn, gather, gathered, gatherPoint } from '../../src/photometric/physics/gas/gather';
 import { buildFrontMap, clusterQ, C_II, lightAt, MYR_S, octDecode, PAST_LIGHT, type FrontPast, type GasDensity } from '../../src/photometric/physics/nebular/front';
 import { ALPHA_B, PC_CM } from '../../src/photometric/physics/gas/ionisation';
 import { regionPast, type HiiCluster } from '../../src/photometric/volume/hii-clusters';
@@ -8,7 +8,7 @@ import { boundEddy, EDDY_MOST, eddyStrain, stirFlow, stirTile, STIR_N } from '..
 const even = () => 5;
 describe('clouds gathered from the disc', () => {
   it('moves gas without making or losing any, and leaves the rest alone', () => {
-    const g = gather([0, 0, 0], 1e5, 2e4, 1, even);
+    const g = gather([0, 0, 0], 1e5, boundColumn(2e4), 1, even);
     // Gas now inside r is what was inside from(r).
     for (const r of [0.01, 0.1, 0.4, 0.7, 0.95].map(x => x * g.reach)) {
       let m = 0; const n = 20000;
@@ -21,11 +21,19 @@ describe('clouds gathered from the disc', () => {
     expect(gathered(g, g.radius).from / g.from).toBeCloseTo(1, 2);
   });
   it('is denser and smaller under higher pressure, and nothing is gathered for no mass', () => {
-    const a = gather([0, 0, 0], 1e5, 1e4, 1, even), b = gather([0, 0, 0], 1e5, 4e4, 1, even);
+    const a = gather([0, 0, 0], 1e5, boundColumn(1e4), 1, even), b = gather([0, 0, 0], 1e5, boundColumn(4e4), 1, even);
     expect(b.column / a.column).toBeCloseTo(2, 6); expect(b.radius).toBeLessThan(a.radius);
     const o = new Float64Array([0, 0, 0, 1, 1]);
-    gatherPoint(gather([0, 0, 0], 0, 1e4, 1, even), [3, 4, 5], 1, o);
+    gatherPoint(gather([0, 0, 0], 0, boundColumn(1e4), 1, even), [3, 4, 5], 1, o);
     expect([...o]).toEqual([3, 4, 5, 1, 1]);
+  });
+});
+describe('clumps', () => {
+  it('have the measured column and take their gas from around them', () => {
+    // Urquhart+2014: 840 Msun/pc^2 at 1 pc, thinner when larger.
+    expect(clumpColumn(2630)).toBeCloseTo(2630 / Math.PI, 6); expect(clumpColumn(26300)).toBeLessThan(clumpColumn(2630));
+    const g = gather([0, 0, 0], 3000, clumpColumn(3000), 1, () => 100, undefined, 8, 24);
+    expect(gathered(g, g.radius).from ** 3 * 100 * 4 / 3 * Math.PI * 0.03463 / 3000).toBeCloseTo(1, 1);
   });
 });
 describe('eddies', () => {

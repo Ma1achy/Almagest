@@ -63,11 +63,19 @@ export function drawnGas(clouds: readonly Gather[], p: V3, pcPerUnit: number) {
   return { from: [o[0]!, o[1]!, o[2]!] as [number, number, number], dense: o[3]!, drawn: { at: p, inner: o[5]! > 0 ? 1 / Math.sqrt(o[5]!) : 0, stretch: o[4]! } };
 }
 
-/** The cloud of mass Msun round `at`. n(p, width): the scene's gas (H cm^-3) read at a width in scene units. */
-export function gather(at: V3, mass: number, pressure: number, pcPerUnit: number, n: (p: V3, width: number) => number, left = LEFT): Gather {
-  const column = boundColumn(pressure), radius = Math.sqrt(mass / Math.PI / column), u = 1 / pcPerUnit;
+/**
+ * The clump a cluster forms from is far denser than its cloud: M = 2630 Msun (R / pc)^1.67 over some 1000 clumps with
+ * massive stars, 0.1 to 10 pc (Urquhart+2014, section 5.2 [M]), 840 Msun/pc^2 at 1 pc. Its mean column, for `gather`.
+ */
+export const clumpColumn = (mass: number) => mass / Math.PI / (mass / 2630) ** (2 / 1.67);
+/**
+ * A cloud of mass Msun and mean column (Msun/pc^2) round `at`. n(p, width): the scene's gas (H cm^-3) read at a width in
+ * scene units. K, N: shells and points on each that find where its gas came from.
+ */
+export function gather(at: V3, mass: number, column: number, pcPerUnit: number, n: (p: V3, width: number) => number, left = LEFT, K = 24, N = 48): Gather {
+  const radius = Math.sqrt(mass / Math.PI / column), u = 1 / pcPerUnit;
   // Radius that holds the cloud's mass now: shells outward, evenly spread points on each.
-  const K = 24, N = 48, far = 6 * radius;
+  const far = 6 * radius;
   let sum = 0, from = far;
   for (let k = 0; k < K; k++) {
     const r0 = far * k / K, r1 = far * (k + 1) / K, r = (r0 + r1) / 2;

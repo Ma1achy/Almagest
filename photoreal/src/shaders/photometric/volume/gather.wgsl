@@ -50,6 +50,13 @@ fn gk_add(c: GkCloud) {
   gk_at[i] = c;
   gk_n = n + 1u;
 }
+// Adds a cloud (A, L, and how far another can move a point before it meets this one) if the span meets it.
+fn gk_meet(c: vec3f, g: vec3f, row: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32) {
+  let o = ol - c;
+  let near = o + clamp(-dot(o, dl) / max(dot(dl, dl), 1e-30), t0, t1) * dl;
+  let far = g.y + g.z;
+  if (dot(near, near) < far * far) { gk_add(GkCloud(c, g.x, g.y, row)); }
+}
 // The clouds a span's gas is drawn from.
 fn gk_begin(s: VtSpan, ray: VtRay) {
   gk_n = 0u;
@@ -58,20 +65,17 @@ fn gk_begin(s: VtSpan, ray: VtRay) {
   let sys = s.sys[0];
   let ol = vt_to_local(sys, ray.o);
   let dl = vt_dir_to_local(sys, ray.d);
-  let dd = max(dot(dl, dl), 1e-30);
   for (var i = 0u; i < pr.y; i++) {
     let q = vt_prims_buf[pr.x + i];
     if ((q.kind_flags & 0xFFu) != VT_PRIM_HII) { continue; }
     let row = u32(q.params.x);
+    // The clump its cluster formed from, then its complex's cloud: a clump lies inside a cloud, so every clump goes first.
+    let clump = vt_tables[row + 12u];
+    if (clump.y > 0.0) { gk_meet(q.centre, clump.xyz / q.params.y, row, ol, dl, s.t0, s.t1); }
     let more = vt_tables[row + 5u];
     if (more.x > 0.0 || more.y <= 0.0) { continue; }
     let at = vt_tables[row + 4u];
-    let c = q.centre + at.xyz / q.params.y;
-    let o = ol - c;
-    let near = o + clamp(-dot(o, dl) / dd, s.t0, s.t1) * dl;
-    // more.z: how far another cloud can move a point before it meets this one.
-    let far = (more.y + more.z) / q.params.y;
-    if (dot(near, near) < far * far) { gk_add(GkCloud(c, at.w / q.params.y, more.y / q.params.y, row)); }
+    gk_meet(q.centre + at.xyz / q.params.y, vec3f(at.w, more.yz) / q.params.y, row + 0x1000000u, ol, dl, s.t0, s.t1);
   }
 }
 // Longest step (local units) at p that still follows a cloud's rise toward its middle.

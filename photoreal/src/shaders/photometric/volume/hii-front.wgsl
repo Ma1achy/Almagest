@@ -2,7 +2,7 @@
 // of a region hold) and by the maker of the stored sum (hii-sum-fill.wgsl).
 @group(1) @binding(24) var t_hii: texture_2d_array<f32>;
 
-const HII_ROWS: u32 = 12u;
+const HII_ROWS: u32 = 13u;
 const HII_COLOUR: u32 = 8u;
 // Mean of the [S II] group's share over a region's photons, 0.028 ln(1 + 1 / 0.028) (hii-clusters.ts RIM_MEAN).
 const HII_RIM_MEAN: f32 = 0.100889;
