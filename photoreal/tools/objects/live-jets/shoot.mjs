@@ -56,6 +56,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.mkdirSync(out, { recursive: true });
   const s = await open({ gpu: process.argv.includes('--gpu') });
   console.log('open', (process.uptime()).toFixed(0), 's');
+  // The page's own frames would share the processor with the shots.
+  if (!process.argv.includes('--gpu')) await s.page.evaluate(() => { window.requestAnimationFrame = () => 0; });
   for (const j of jobs) {
     const t = Date.now();
     try {

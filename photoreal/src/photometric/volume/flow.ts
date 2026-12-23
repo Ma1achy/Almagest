@@ -35,6 +35,8 @@ export interface FlowSpec {
   lengthPc?: number;
   /** Light of all lines, solar luminosities. */
   lumLsun?: number;
+  /** Brightness of the star at the origin over the piece's own (0: none). */
+  star?: number;
   /** Scale of the piece's own dust channel (0: none; the engine's dust always applies). */
   dust?: number;
 }
@@ -53,8 +55,8 @@ const BLOCK = 8;
 /** Emitter family of line packets (tile-cull-count.wgsl FAMILY_LINES). */
 export const FAMILY_LINES = 2;
 const LINES = 3, POINTS = 64;
-/** Catalogue slots a flow takes: its line packets, then its points. */
-export const FLOW_SLOTS = LINES + POINTS;
+/** Catalogue slots a flow takes: its line packets, its points, then its star. */
+export const FLOW_SLOTS = LINES + POINTS + 1;
 
 export interface FlowHead {
   name: string;
@@ -77,6 +79,8 @@ export interface FlowHead {
   lines: V3;
   /** x, y, z (cells) and the share of each line group. */
   points: number[][];
+  /** The star at the origin, if the object has one: solar luminosities (r band) and the population whose colour it takes. */
+  source?: { lumLsun: number; logAge: number; logZ: number };
 }
 export interface FlowPiece {
   head: FlowHead;
@@ -197,6 +201,7 @@ export interface PlacedFlow {
   lum: number;
   centre: V3;
   dust: number;
+  star: number;
 }
 
 /** Turn, mirror and size of a flow: what the spec does not say follows from its seed. */
@@ -211,7 +216,7 @@ export function placeFlow(s: FlowSpec, head: FlowHead, kpcPerUnit: number): Plac
   // A solution holds for any size at the same speeds: density falls as the length grows.
   const lengthPc = s.lengthPc ?? 0.15 * 8 ** u(4);
   return { rows: [x, y, z], cell: lengthPc / head.dims[0] / (1000 * kpcPerUnit), centre: [...s.centre],
-    lum: 1e-6 * (s.lumLsun ?? 10 ** (-2.5 + 1.5 * u(5))), dust: s.dust ?? 0 };
+    lum: 1e-6 * (s.lumLsun ?? 10 ** (-2.5 + 1.5 * u(5))), dust: s.dust ?? 0, star: s.star ?? 1 };
 }
 
 /** World point of a place in the box (cells). */
@@ -247,7 +252,7 @@ export function flowRecord(p: PlacedFlow, head: FlowHead, at: V3, camera: Camera
 }
 
 const f32 = new Float32Array(1);
-/** The three line packets of the volume, then the far view's points. Positions keep what f32 drops (the cull's subpixel tail). */
+/** The three line packets of the volume, the far view's points, then the star, which is a point at every distance. Positions keep what f32 drops (the cull's subpixel tail). */
 export function flowPackets(p: PlacedFlow, head: FlowHead, out: Float32Array, at: number): void {
   const words = new Uint32Array(out.buffer, out.byteOffset, out.length);
   const put = (k: number, pos: V3, share: readonly number[], archetype: number) => {
@@ -264,6 +269,14 @@ export function flowPackets(p: PlacedFlow, head: FlowHead, out: Float32Array, at
   for (let i = 0; i < POINTS; i++) {
     const q = head.points[i];
     put(LINES + i, q ? flowPoint(p, head.star, q) : p.centre, q ? q.slice(3) : [0, 0, 0], SplatArchetype.POINT_STAR);
+  }
+  put(LINES + POINTS, p.centre, [0, 0, 0], SplatArchetype.POINT_STAR);
+  if (head.source && p.star > 0) {
+    const o = (at + LINES + POINTS) * STRIDE;
+    words[o + Word.meta] = packPopulationBits(0, SplatComponent.CLUMP, 0, packSplatFlags({ archetype: SplatArchetype.POINT_STAR }));
+    out[o + Word.log_amp] = Math.log(Math.expm1(1e-6 * head.source.lumLsun * p.star));
+    words[o + Word.spec01] = packHalf2x16AsU32(head.source.logAge, head.source.logZ);
+    words[o + Word.spec23] = 0;
   }
 }
 
@@ -321,6 +334,8 @@ export class FlowLibrary {
       this.device.createTexture({ label: 'stored flow blocks', size: map, dimension: '3d', format: 'r8uint', usage })];
   }
   get(name: string): Loaded | undefined { return this.loaded.get(name); }
+  /** Pieces that did not load. Their flows stay points: nothing waits for them. */
+  readonly failed = new Set<string>();
   /** Bytes of the texture and the block map. */
   get bytes(): number { return [...this.loaded.values()].reduce((s, l) => s + l.piece.levels.reduce((a, b) => a + b.length, 0) + l.piece.map.length, 0); }
 
@@ -331,7 +346,7 @@ export class FlowLibrary {
       p = !url ? Promise.reject(new RangeError(`No stored flow named ${name}`)) :
         url().then(m => fetch(m.default)).then(r => { if (!r.ok) throw new Error(`Stored flow ${name}: ${r.status}`); return r.arrayBuffer(); })
           .then(file => readFlow(file, this.drop)).then(piece => this.add(name, piece));
-      p = p.catch((e: unknown) => console.error('A stored flow did not load; its light stays with its points.', e));
+      p = p.catch((e: unknown) => { this.failed.add(name); console.error(`The stored flow ${name} did not load and is not drawn.`, e); });
       this.wanted.set(name, p);
     }
     return p;
@@ -377,6 +392,8 @@ export class FlowScene {
   drawn = false;
   /** Volumes need the spliced march; until it is compiled every flow is its points. */
   marchReady = false;
+  /** Whether the octree has room for a box (volume/host.ts). A flow it cannot hold stays points. */
+  holds: (box: VtPrimSource) => boolean = () => false;
   private key = '';
   private specs: readonly FlowSpec[] = [];
   private kpcPerUnit = 1;
@@ -410,7 +427,7 @@ export class FlowScene {
   get slots(): number { return this.specs.length * FLOW_SLOTS; }
   /** Every piece the scene asks for has arrived. */
   async ready(): Promise<void> { await Promise.all(this.specs.map(s => this.library.want(s.piece))); this.set(this.specs, this.kpcPerUnit); }
-  get pending(): boolean { return this.placed.some(p => !p) && this.active; }
+  get pending(): boolean { return this.specs.some(s => !this.library.get(s.piece) && !this.library.failed.has(s.piece)); }
 
   /** The near plane must not cut a flow the camera is close to: a quarter of the way to the nearest. */
   nearClip(eye: readonly number[], near: number): number {
@@ -429,14 +446,14 @@ export class FlowScene {
   upload(queue: GPUQueue, splats: GPUBuffer, weightBuffer: GPUBuffer, weightsCpu: Float32Array, start: number, camera: CameraState): number {
     const { eye } = cameraFrame(camera), focal = cameraFocalPx(camera);
     const sized = this.placed.flatMap(f => f ? [{ ...f, ...flowWeight(f.p, f.at.piece.head.dims, eye, focal) }] : []);
-    const volumes = this.marchReady ? sized.filter(f => f.weight > 0).sort((a, b) => b.px - a.px || a.k - b.k).slice(0, FLOW_MAX).sort((a, b) => a.k - b.k) : [];
+    const volumes = this.marchReady ? sized.filter(f => f.weight > 0 && this.holds(flowPrim(f.p, f.at.piece.head, 0))).sort((a, b) => b.px - a.px || a.k - b.k).slice(0, FLOW_MAX).sort((a, b) => a.k - b.k) : [];
     if (this.weights.length !== this.slots) this.weights = new Float32Array(this.slots);
     this.weights.fill(0);
     for (const f of sized) this.weights.fill(1, f.k * FLOW_SLOTS + LINES, (f.k + 1) * FLOW_SLOTS);
     const records = new Float32Array(FLOW_FLOATS * FLOW_MAX);
     volumes.forEach((f, i) => {
       const o = f.k * FLOW_SLOTS;
-      this.weights.fill(f.weight, o, o + LINES).fill(1 - f.weight, o + LINES, o + FLOW_SLOTS);
+      this.weights.fill(f.weight, o, o + LINES).fill(1 - f.weight, o + LINES, o + LINES + POINTS);
       records.set(flowRecord(f.p, f.at.piece.head, f.at.at, camera, start + o, true), i * FLOW_FLOATS);
     });
     queue.writeBuffer(this.library.uniforms, 0, records);

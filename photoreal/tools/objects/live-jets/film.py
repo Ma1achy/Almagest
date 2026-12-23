@@ -18,7 +18,7 @@ def scene(o):
 
 
 def jobs(path, o):
-    n, a, b, w, h = int(o.get('n', 25)), float(o.get('from', 32)), float(o.get('to', 76)), int(o.get('w', 160)), int(o.get('h', 90)); kpc, pc, c = scene(o); L = .6; fov = 20.; f = h / 2 / np.tan(np.radians(fov / 2)); u = np.array([.94, .27, .2]); u /= np.linalg.norm(u); jet = dict(piece='young-star', centre=c, seed=5, axis=[.05, .98, .17], lengthPc=L, lumLsun=float(o.get('lum', 3.)))
+    n, a, b, w, h = int(o.get('n', 25)), float(o.get('from', 32)), float(o.get('to', 76)), int(o.get('w', 160)), int(o.get('h', 90)); kpc, pc, c = scene(o); L = .6; fov = 20.; f = h / 2 / np.tan(np.radians(fov / 2)); u = np.array([.94, .27, .2]); u /= np.linalg.norm(u); jet = dict(piece='young-star', centre=c, seed=5, axis=[.05, .98, .17], lengthPc=L, lumLsun=float(o.get('lum', 3.)), star=0)
     out = []
     for i, px in enumerate(np.geomspace(a, b, n)):
         d = L * pc * f / px; e = (np.array(c) + u * d).tolist()

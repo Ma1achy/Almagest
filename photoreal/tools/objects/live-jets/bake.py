@@ -99,12 +99,14 @@ def crop(v, star, keep=1e-5):
     (x, nx), (y, ny), (z, nz) = out; w = np.zeros((4, nz, ny, nx), np.float32); g = [slice(max(0, a), min(a + n, m)) for (a, n), m in zip((out[2], out[1], out[0]), v.shape[1:])]; w[(slice(None),) + tuple(slice(s.start - a, s.stop - a) for s, (a, n) in zip(g, (out[2], out[1], out[0])))] = v[(slice(None),) + tuple(g)]; return w, at
 
 
-def young_star(a, b, kappa=.06, rim=.16):
+def young_star(a, b, kappa=.06, rim=.3):
     """Two solved lobes joined at the star: light of three line groups per volume and own dust per cell."""
     import scenes
     A, B = [np.load(p) for p in (a, b)]; lobes = []; dx = float(A['dx']); assert abs(dx - float(B['dx'])) < 1e-6
-    for s in (A, B):
-        L = scenes.lines(s['light'].astype(np.float32) * float(s['scale'])); ny, nx = L.shape[2:]; r = np.abs(np.arange(ny) + .5 - ny / 2) / (ny / 2); r = np.maximum(r[:, None], r[None, :]); f = np.clip((1 - r) / rim, 0, 1)[..., None].astype(np.float32); f = f * f * (3 - 2 * f)
+    for side, s in enumerate((A, B)):
+        L = scenes.lines(s['light'].astype(np.float32) * float(s['scale'])); ny, nx = L.shape[2:]; r = np.abs(np.arange(ny) + .5 - ny / 2) / (ny / 2); r = (r[:, None]**5 + r[None, :]**5)**.2
+        # a wide lobe reaches the sides of the solver's box: let it end on a rounded, uneven surface, not on four planes
+        edge = .97 - .13 * np.clip(1.1 + scenes.noise3((ny, ny, nx), 71 + side, slope=-5.5, kmin=2.2), 0, 2.4); f = np.clip((edge - r[..., None]) / rim + .35, 0, 1).astype(np.float32); f = f * f * (3 - 2 * f)
         e = np.clip((nx - np.arange(nx) - .5) / 24, 0, 1).astype(np.float32); d = kappa * dx * s['rho'].astype(np.float32) * (1 - np.clip(s['tr'].astype(np.float32), 0, 1)); x = np.arange(nx) + .5; R = np.hypot(np.arange(ny) + .5 - ny / 2, (np.arange(ny) + .5 - ny / 2)[:, None])
         # each lobe met its own cloud, so their outer gas does not match at the star: it ends softly before the plane they share, where the dense core hides it anyway. The beam itself goes on.
         ss = lambda t: np.clip(t, 0, 1)**2 * (3 - 2 * np.clip(t, 0, 1)); beam = 1 - ss((R - 7) / 8); near = np.maximum(beam[..., None], ss((x - 6) / 60)).astype(np.float32) * ss(x / 7).astype(np.float32)  # and the first cells are the inlet, not flow
@@ -116,5 +118,5 @@ if __name__ == '__main__':
     out, a, b = sys.argv[1:4]; v, star, dx = young_star(a, b); q = v[:3].sum((1, 2, 3)); print('line shares', (q / q.sum()).round(3))
     v[3] = 0  # the parent cloud's dust is the engine's own; a second copy here would count it twice
     v = lift(v); print('light taken off as haze', (1 - v[:3].sum((1, 2, 3)) / q).round(3))
-    w, at = crop(v, star); lost = 1 - w[:3].sum((1, 2, 3)) / q; head, size = write(out, w, dict(name='young-star', spectrum='shock', star=at, cellPc=dx * 100 / 206265, lines=(q / q.sum()).round(4).tolist()))
+    w, at = crop(v, star); lost = 1 - w[:3].sum((1, 2, 3)) / q; head, size = write(out, w, dict(name='young-star', spectrum='shock', source=dict(lumLsun=1.5, logAge=10., logZ=0.), star=at, cellPc=dx * 100 / 206265, lines=(q / q.sum()).round(4).tolist()))
     n = np.prod(head['dims']); print('box', head['dims'], 'star', at, 'lost by the crop', lost.round(5), 'blocks filled %.2f' % (head['filled'][0] / (n / 512)), 'file %.2f MB' % (size / 1e6), 'texture %.1f MB' % (n * 4 * 8 / 7 / 1e6), 'points', len(head['points']))

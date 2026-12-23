@@ -3472,6 +3472,9 @@ export class RenderResources {
     // capture marches the scene it was asked for.
     await this.dustVolume.whenBuilt();
     this.lease!.check();
+    // Only now is it known which stored flows the tree can hold.
+    const flows = this.dustVolume.flows;
+    if (flows.active) flows.upload(this.device.queue, this.splatsBuf!, this.lodWeightsBuf!, this.lodWeightsCpu, activeTotalSlots - flows.slots, camLocal);
 
     const linTex = isTauStage(stage) ? null : this.device.createTexture({
       size: [w, h, 1],

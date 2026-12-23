@@ -149,6 +149,7 @@ export class VtHost {
   private libraryAt = -1;
 
   constructor(private device: GPUDevice, private lut: GPUTexture, private wisp: GPUTextureView, private wispSampler: GPUSampler, private flows: FlowScene) {
+    flows.holds = f => this.flowSystem(f) >= 0;
     const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, U = GPUBufferUsage.UNIFORM, CS = GPUBufferUsage.COPY_SRC;
     const buf = (label: string, size: number, usage: number) => device.createBuffer({ label, size, usage });
     this.layout = vtBindGroupLayout(device);
@@ -430,7 +431,7 @@ export class VtHost {
       sc.primsAt = t.count;
       this.flowsAt = this.flows.version;
       let offset=0;
-      const chunks=sc.prims.map((ps,i)=>{const a=attachPrims(t,i,[...ps,...this.flowPrims(sc,i)],offset);offset+=a.length/24;return a;});
+      const chunks=sc.prims.map((ps,i)=>{const a=attachPrims(t,i,[...ps,...this.flows.prims.filter(f=>this.flowSystem(f)===i).map(f=>this.flowBox(t.systems[i]!,f))],offset);offset+=a.length/24;return a;});
       const pr=new Float32Array(offset*24);
       let at=0;
       for(const a of chunks){new Uint32Array(pr.buffer).set(new Uint32Array(a.buffer),at);at+=a.length;}
@@ -447,23 +448,26 @@ export class VtHost {
     }
   }
 
-  /**
-   * Stored flows in the frame of system `i`. A flow belongs to the first system whose
-   * box holds its centre (none: its light stays with its points).
-   */
-  private flowPrims(sc: VtScene, i: number): VtPrimSource[] {
-    if (!this.flows.prims.length) return [];
-    const place = (m: Float32Array, p: V3) => [0,1,2].map(j=>m[j]!*p[0]+m[j+4]!*p[1]+m[j+8]!*p[2]+m[j+12]!) as V3;
-    const holds = (m: Float32Array, p: V3) => place(m, p).every((x, a) => x >= m[32 + a]! && x <= m[36 + a]!);
-    return this.flows.prims.filter(f => sc.tree.systems.findIndex(m => holds(m, f.centre)) === i).map(f => {
-      const m = sc.tree.systems[i]!, lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
-      for (let k = 0; k < 8; k++) {
-        const q = place(m, [0, 1, 2].map(a => (k >> a & 1 ? f.hi : f.lo)[a]!) as V3);
-        // Single precision places the box in the tree: allow for its rounding.
-        q.forEach((x, a) => { const e = 1e-6 * (1 + Math.abs(x)); lo[a] = Math.min(lo[a]!, x - e); hi[a] = Math.max(hi[a]!, x + e); });
-      }
-      return { ...f, centre: place(m, f.centre), lo, hi };
-    });
+  /** A stored flow belongs to the first system whose box holds all of it (-1: none, and its light stays with its points). */
+  private flowSystem(f: VtPrimSource): number {
+    return this.scene ? this.scene.tree.systems.findIndex(m => {
+      const q = this.flowBox(m, f);
+      return q.lo.every((x, a) => x >= m[32 + a]!) && q.hi.every((x, a) => x <= m[36 + a]!);
+    }) : -1;
+  }
+  /** Its bounding box in a system's frame. */
+  private flowBox(m: Float32Array, f: VtPrimSource): VtPrimSource {
+    const place = (p: V3) => [0, 1, 2].map(j => m[j]! * p[0] + m[j + 4]! * p[1] + m[j + 8]! * p[2] + m[j + 12]!) as V3;
+    const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < 8; k++) {
+      // Single precision places the box in the tree: allow for its rounding.
+      place([0, 1, 2].map(a => (k >> a & 1 ? f.hi : f.lo)[a]!) as V3).forEach((x, a) => {
+        const e = 1e-6 * (1 + Math.abs(x));
+        lo[a] = Math.min(lo[a]!, x - e);
+        hi[a] = Math.max(hi[a]!, x + e);
+      });
+    }
+    return { ...f, centre: place(f.centre), lo, hi };
   }
 
   private encodeLight(enc: GPUCommandEncoder, sc: VtScene, jobs: VtFillJob[]) {

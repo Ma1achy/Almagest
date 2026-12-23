@@ -230,8 +230,9 @@ export class DustVolume {
   private accBufs: GPUBuffer[] = [];
   /** The sparse brick tree the march reads dust, gas and their light through (group 1). */
   vt: VtHost | null = null;
-  /** Stored flows of the scene (volume/flow.ts). */
+  /** Stored flows of the scene (volume/flow.ts), from init on. */
   flows!: FlowScene;
+  private get drawsFlows(): boolean { return this.flows?.drawn ?? false; }
   private flowCode = '';
   /** Kernels that read stored flows: compiled when a scene first holds one. */
   private flowPipes: { classify: GPUComputePipeline; prim: GPUComputePipeline; main: GPUComputePipeline } | null = null;
@@ -784,7 +785,7 @@ export class DustVolume {
     if (n > MAX_LIGHT_LAYERS || n * this.emitCap * 32 > dev.limits.maxStorageBufferBindingSize
       || n * fx.depthOrArrayLayers > dev.limits.maxTextureDimension3D) return null;
     // With a stored flow in view the shared march carries it too.
-    const flow = this.flows.drawn, kind = flow ? n + MAX_LIGHT_LAYERS : n;
+    const flow = this.drawsFlows, kind = flow ? n + MAX_LIGHT_LAYERS : n;
     const pipes = this.layerPipes.get(kind);
     if (!pipes) {
       this.layerPipes.set(kind, 'wait');
@@ -1098,7 +1099,7 @@ export class DustVolume {
     this.lastMarch = cacheable ? marchKey : '';
     const deposited = this.prepare(enc, layer, deposit, depositTimestamps);
     // A page holds light by direction and four depths, too coarse for a stored flow near the eye.
-    if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge && !this.flows.drawn) {
+    if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge && !this.drawsFlows) {
       this.pages.discs = this.pendingScene?.galaxies.map(g => g.place) ?? [];
       const key = this.closureKey = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}`;
       if (march && this.pages.frame(enc, this.camera, this.obsNow!, key, this.vt!.bindGroup()!, this.froxelBg!, this.froxelTex!, this.closureFillBg!, this.closureNearBg!, undefined,
@@ -1252,7 +1253,7 @@ export class DustVolume {
         this.fillFroxel(p);
       }
       if (this.useKernels()) {
-        const kp = { ...this.ksPipes!, ...(this.flows.drawn ? this.flowPipes : null), ...layers?.pipes };
+        const kp = { ...this.ksPipes!, ...(this.drawsFlows ? this.flowPipes : null), ...layers?.pipes };
         if (!this.ksPrepBg) {
           this.ksPrepBg = this.device!.createBindGroup({
             layout: kp.prepScan.getBindGroupLayout(0),
@@ -1297,7 +1298,7 @@ export class DustVolume {
           p.dispatchWorkgroupsIndirect(ind, 48);
         }
       } else {
-        p.setPipeline(this.flows.drawn ? this.flowPipes!.main : this.marchPipe!);
+        p.setPipeline(this.drawsFlows ? this.flowPipes!.main : this.marchPipe!);
         p.setBindGroup(0, this.marchBgs[j]!);
         p.setBindGroup(1, this.vt!.bindGroup()!);
         p.setBindGroup(2, this.bandBgs[b]!);

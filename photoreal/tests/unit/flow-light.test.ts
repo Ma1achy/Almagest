@@ -17,13 +17,17 @@ describe('the light', () => {
   it('is the same in the volume packets and in the string of points, line by line', () => {
     const { out, p, u } = packets(), sum = [[0, 0, 0], [0, 0, 0]], centre = [0, 0, 0];
     let points = 0;
-    for (let k = 0; k < FLOW_SLOTS; k++) {
+    for (let k = 0; k < FLOW_SLOTS - 1; k++) {
       const o = k * STRIDE, amp = Math.log1p(Math.exp(out[o + Word.log_amp]!)), s = [half(u[o + Word.spec01]! & 65535), half(u[o + Word.spec01]! >>> 16), half(u[o + Word.spec23]! & 65535)];
       const star = metaArchetype(u[o + Word.meta]!) === SplatArchetype.POINT_STAR;
       expect(star).toBe(k >= 3);
       s.forEach((v, i) => { sum[Number(star)]![i]! += amp * v; });
       if (star) { points += amp; for (let i = 0; i < 3; i++) centre[i]! += amp * (out[o + Word.pos + i]! + out[o + Word.quat + i]! - p.centre[i]!); }
     }
+    // Last, the star: a point in the engine's own stellar spectra, not a line packet.
+    const last = (FLOW_SLOTS - 1) * STRIDE;
+    expect([metaArchetype(u[last + Word.meta]!), u[last + Word.meta]! >>> 23 & 7]).toEqual([SplatArchetype.POINT_STAR, 0]);
+    expect(Math.log1p(Math.exp(out[last + Word.log_amp]!))).toBeCloseTo(1.5e-6, 11);
     for (let i = 0; i < 3; i++) {
       expect(sum[0]![i]! / (p.lum * head.lines[i]!)).toBeCloseTo(1, 3);
       expect(sum[1]![i]! / sum[0]![i]!).toBeCloseTo(1, 3);
