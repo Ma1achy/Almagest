@@ -209,7 +209,7 @@ export class Starlight {
       dev.queue.writeBuffer(b, 0, data as Float32Array<ArrayBuffer>);
       return b;
     };
-    const T = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
+    const T = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC;
     const volume = (label: string, size: readonly [number, number, number], layers = 1) => dev.createTexture({ label, dimension: '3d',
       format: 'rgba16float', size: [size[0], size[1], size[2] * layers], usage: T });
     const stride = 28 + STELLAR_PATTERN_FLOATS;

@@ -23,10 +23,14 @@ fn arms(xy: vec2f, depths: vec2f) -> vec2f {
   return mix(vec2f(1.), vec2f(ridge/ARM_MEAN), min(1., n) * depths * smoothstep(.7*start, start+.22, r));
 }
 
-fn spectrum(pop: u32) -> vec3f {
-  let i = 32u*stellar_sys + 8u+3u*pop;
-  return bitcast<vec3f>(vec3u(peak[i], peak[i+1u], peak[i+2u]));
-}
+// #light-layers begin
+// The light one ray carries: three bands per filter layer. One layer here;
+// light-layers.ts writes this block for a march that carries several.
+alias Light = vec3f;
+fn l_zero() -> Light { return vec3f(0.0); }
+fn l_peak(i: u32) -> Light { return bitcast<vec3f>(vec3u(peak[i], peak[i+1u], peak[i+2u])); }
+// #light-layers end
+fn spectrum(pop: u32) -> Light { return l_peak(32u*stellar_sys + 8u+3u*pop); }
 
 // Unit integral over height. Average across the voxel for thin layers.
 // Cancellation-free branchless exp2 sheet integral (max rel err <= 3.49e-6 vs fp64).
@@ -116,7 +120,7 @@ fn bulge_density(p: vec3f, voxel: f32, dz: f32) -> f32 {
     let rb = max(.35*voxel,length(vec3f(p.xy,p.z/flat))) / re;
     let fit = clips[stellar_sys].spheroid.xyz;
     let lrb = log2(rb);
-    let spheroid = fit.z * exp2((-1.44269504089 * fit.x) * exp2(lrb / bulge.z) - fit.y * lrb) / (flat*re*re*re);
+    let spheroid = max(fit.z * exp2((-1.44269504089 * fit.x) * exp2(lrb / bulge.z) - fit.y * lrb) - clips[stellar_sys].halo.w, 0.) / (flat*re*re*re);
     bulge_d += (1.0 - bulge.w) * spheroid;
   }
   return bulge_d;
@@ -147,13 +151,13 @@ fn halo_density(p: vec3f, voxel: f32) -> f32 {
   let fit_h = clips[stellar_sys].halo_fit;
   let rh = max(.35*voxel, length(vec3f(p.xy, p.z/halo.y))) / halo.x;
   let lrh = log2(rh);
-  let density = fit_h.z * exp2((-1.44269504089 * fit_h.x) * exp2(lrh / halo.z) - fit_h.y * lrh);
+  let density = max(fit_h.z * exp2((-1.44269504089 * fit_h.x) * exp2(lrh / halo.z) - fit_h.y * lrh) - fit_h.w, 0.);
   return density/(halo.y*halo.x*halo.x*halo.x);
 }
 
 // Band emissivity of the eight stellar populations at p.
-fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f) -> vec3f {
-  if (clips[stellar_sys].spheroid.w > 0.) { return vec3f(0); }
+fn stellar_emissivity(p: vec3f, voxel: f32, dz: f32, surf: vec4f) -> Light {
+  if (clips[stellar_sys].spheroid.w > 0.) { return l_zero(); }
   let disc = disc_density(p, dz, surf);
   var j = spectrum(4u) * disc.thick;
   if (disc.old > 0.) {

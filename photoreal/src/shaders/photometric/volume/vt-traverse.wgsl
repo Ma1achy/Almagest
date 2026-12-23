@@ -143,6 +143,19 @@ fn vt_root_node(sys: u32, p: vec3f) -> u32 {
   return s.root.x + u.x + s.root.y * (u.y + s.root.z * u.z);
 }
 
+// Where a local point's line to the system's centre enters the root grid (the point
+// itself inside it). A system's dust ends there, so what shadows its light on the
+// way to a point beyond is what shadows it here.
+fn vt_root_entry(sys: u32, p: vec3f) -> vec3f {
+  let s = vt_systems[sys];
+  let e = vt_edge(s.root_lo.w);
+  let lo = vec3f(s.root_lo.xyz) * e;
+  let hi = lo + vec3f(s.root.yzw) * e;
+  let k = max(p / hi, p / lo);
+  let m = max(k.x, max(k.y, k.z));
+  return p * select(1.0, 0.99999 / m, m > 0.99999);
+}
+
 // Deepest node holding p no finer than `level`, starting from `start` (any
 // node, or VT_NONE): pop by parent links to an ancestor holding p, then
 // descend by child octant. The standard sparse-voxel-octree restart.

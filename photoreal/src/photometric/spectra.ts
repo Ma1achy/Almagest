@@ -34,6 +34,7 @@ import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
 import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, nebularTemperature, stromgrenLogU } from './physics/gas/nebula';
 import { lineFilterWeight } from './physics/gas/lines';
+import { coneBands } from './physics/cones';
 import { params as gasParams } from './physics/data/params';
 import { channelTransport, type Passband } from './physics/spectrum/band';
 import { H, M_H, MSUN, PC, TAU_V_PER_H, umOfNu } from './physics/spectrum/domain';
@@ -77,7 +78,7 @@ interface SedTableV2 {
   };
 }
 
-const bands = new Map(REGISTERED_BANDS.map(b => [b.id, b]));
+const bands = new Map([...REGISTERED_BANDS, ...coneBands(sedTableRaw.scrubber.wavelength_um)].map(b => [b.id, b as RegisteredBandInfo]));
 // MaStar red-optical extension, matched in intrinsic SDSS g/r at
 // fixed age. See tools/phase0/mastar.py and public/mastar.txt.
 const raw: SedTableV2 = sedTableRaw;
@@ -217,10 +218,20 @@ export function channelGrainOptics(obs: ObsState, restUm: readonly [number, numb
   const mixed = obs.presentMode === 1 && !!preset?.channelMix;
   return restUm.map((lam, c) => {
     const id = obs.bandIds[c] ?? '';
-    const band = !mixed && obs.surveyPreset !== 'custom_lambda' && bands.has(id) ? bandGrainOptics(id, obs.redshiftZ) : null;
+    const band = !mixed && obs.surveyPreset !== 'custom_lambda' && bands.has(id) ? bandGrainOptics(id, bandRedshift(obs)) : null;
     const custom = band ? null : customBand(obs, c);
     return band ?? (custom && !tableBand(obs, custom, c) ? channelExtinction(custom) : grainOptics(lam));
   }) as [BandOptics, BandOptics, BandOptics];
+}
+
+/**
+ * Redshift at which the light of the scene's own galaxies meets the bands. A
+ * developed look may show them at rest with the viewer. It is constant for a
+ * scene, so colours never shift in flight. Flux, scale, neighbours and the
+ * deep field keep the true redshift, as does every instrument.
+ */
+export function bandRedshift(obs: Pick<ObsState, 'look' | 'showAtRest' | 'redshiftZ'>): number {
+  return obs.look && obs.showAtRest ? 0 : obs.redshiftZ;
 }
 
 export function observedFluxScale(distanceMpc: number, redshiftZ: number): number {
@@ -566,15 +577,21 @@ const NARROWBAND_DISPLAY = [1, 0, 0] as const;
  */
 export function transportKey(obs: ObsState): string {
   return [obs.filmDevice ?? '', obs.presentMode, obs.surveyPreset, obs.bandIds.join(','),
-    obs.bandWavelengthsUm.join(','), obs.bandWidths?.join(',') ?? '', obs.distanceMpc, obs.redshiftZ, obs.halphaNarrowbandWeight ?? ''].join(':');
+    obs.bandWavelengthsUm.join(','), obs.bandWidths?.join(',') ?? '', obs.distanceMpc, obs.redshiftZ, bandRedshift(obs), obs.halphaNarrowbandWeight ?? ''].join(':');
 }
+
+// Weights that render a 5900 K black body neutral in F625W, F555W and F475W,
+// with their luminance gain. That is the white of the Hubble BVI weights in their own
+// filters. The ideal camera borrows that survey but not its filters: with the
+// BVI weights its white fell to 4340 K and every galaxy turned blue-grey.
+export const VISIBLE_WEIGHTS: [number, number, number] = [.828, 1.009, 1.291];
 
 /** Display-only stretch terms, evaluated every frame from the observation. */
 export function displayStretch(obs: ObsState) {
   const preset = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands'
     ? SURVEY_PRESETS[obs.surveyPreset] : null;
   return {
-    displayWeightsRgb: preset ? preset.displayWeightsRgb : [0.88, 1.0, 1.18] as [number, number, number],
+    displayWeightsRgb: preset ? preset.bandIds.every((id, i) => id === obs.bandIds[i]) ? preset.displayWeightsRgb : VISIBLE_WEIGHTS : [0.88, 1.0, 1.18] as [number, number, number],
     displayGain: (preset ? preset.displayGain : 0.44) * (obs.displayGainMult ?? 1.0),
     luptonQ: obs.luptonQ ?? (preset ? preset.luptonQ : 8.5),
   };
@@ -621,7 +638,7 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
     : 0;
   const haSn =
     halphaWeight > 0 && preset?.halphaBandId
-      ? displayLine(preset.halphaBandId, obs.redshiftZ)
+      ? displayLine(preset.halphaBandId, bandRedshift(obs))
       : null;
 
   for (let c = 0; c < 3; c++) {
@@ -633,8 +650,8 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
       const tabs = mixTerms.map((term) => {
         const t =
           bands.has(term.bandId)
-            ? interpBandZ(term.bandId, obs.redshiftZ)
-            : scrubberBandTables(obs.bandWavelengthsUm[c] ?? 0.55, obs.redshiftZ);
+            ? interpBandZ(term.bandId, bandRedshift(obs))
+            : scrubberBandTables(obs.bandWavelengthsUm[c] ?? 0.55, bandRedshift(obs));
         if (!term.nebularDeltaOnly) {
           kWeighted += term.weight * t.kExt;
           wNorm += term.weight;
@@ -674,10 +691,10 @@ export function compileBandLut(obs: ObsState, fspsOnly = false): CompiledBandLut
       }
     } else {
       const bid = obs.bandIds[c] ?? '';
-      const layer = stock && layerBasis(stock,c,SED_TABLE.scrubber.wavelength_um,obs.redshiftZ);
+      const layer = stock && layerBasis(stock,c,SED_TABLE.scrubber.wavelength_um,bandRedshift(obs));
       const tab = layer ? integrateSed(layer.weights,attenuationKLambda(layer.restUm)) :
         obs.surveyPreset !== 'custom_lambda' && bands.has(bid)
-          ? interpBandZ(bid, obs.redshiftZ, fspsOnly)
+          ? interpBandZ(bid, bandRedshift(obs), fspsOnly)
           : customTables(obs, c);
       kExt[c] = tab.kExt;
 
@@ -891,9 +908,9 @@ export function displaySupplements(obs: ObsState) {
       const band = bands.get(term.bandId);
       const wavelength = band?.effectiveWavelengthUm ?? obs.bandWavelengthsUm[c]!;
       const tab = band
-        ? interpBandZ(term.bandId, obs.redshiftZ)
-        : scrubberBandTables(wavelength, obs.redshiftZ);
-      if (narrow && term.nebularDeltaOnly) tab.sn = displayLine(term.bandId, obs.redshiftZ);
+        ? interpBandZ(term.bandId, bandRedshift(obs))
+        : scrubberBandTables(wavelength, bandRedshift(obs));
+      if (narrow && term.nebularDeltaOnly) tab.sn = displayLine(term.bandId, bandRedshift(obs));
       let offset = BAND_LUT_HEADER_VEC4S * 4 + c;
       for (const table of [tab.sc, tab.sn, tab.dd, tab.dp]) {
         for (const row of table)

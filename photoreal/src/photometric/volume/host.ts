@@ -114,7 +114,7 @@ interface VtScene {
   content: VtContent[]; prims: VtPrimSource[][]; fillData: GPUBuffer; kpcPerUnit: number; light: StarlightScene;
   /** Gas mass of each galaxy, relative (its share of the dust where galaxies overlap). */
   gasMass: number[];
-  eyeRow: number; bandsKey: string; primsAt: number; maxLevel: number;
+  eyeRow: number; bandsKey: string; tableKey: string; primsAt: number; maxLevel: number;
   bg?: GPUBindGroup;
   /** Writes this scene's rows into the buffers every scene shares. Only for the scene that is shown. */
   commit: () => void;
@@ -161,7 +161,7 @@ export class VtHost {
     this.stats = buf('vt stats', VT_STATS_BYTES, S | CD | CS);
     this.neb = buf('vt neb', 16 * VT_NEB_ROWS, U | CD);
     this.nebFrame = buf('vt neb frame', VT_NEB_FRAME_BYTES, U | CD);
-    this.dustIr = buf('vt dust ir', 16 * DIR_ROWS, U | CD);
+    this.dustIr = buf('vt dust ir', 5 * 16 * DIR_ROWS, U | CD);
     this.dustIrAll = buf('vt dust ir blocks', 4 * 16 * DIR_ROWS, CS | CD);
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.gasSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'repeat' });
@@ -314,7 +314,7 @@ export class VtHost {
       Q.writeBuffer(this.stats, 0, new Uint32Array(4));
     };
     return { key: inp.key, tree, pool, res, fill, gas, content, prims, fillData, kpcPerUnit: k, light,
-      gasMass: gals.map(g => gasMass(g.ctx.gas!)), eyeRow, bandsKey: '', primsAt: -1, maxLevel, commit };
+      gasMass: gals.map(g => gasMass(g.ctx.gas!)), eyeRow, bandsKey: '', tableKey: '', primsAt: -1, maxLevel, commit };
   }
 
   private destroyScene(sc: VtScene) {
@@ -350,7 +350,11 @@ export class VtHost {
       this.device.queue.writeBuffer(this.dustIr, 0, dustIrTable(tables[0]!) as Float32Array<ArrayBuffer>);
       return;
     }
-    tables.slice(0, 4).forEach((t, i) => this.device.queue.writeBuffer(this.dustIrAll, i * 16 * DIR_ROWS, dustIrTable(t) as Float32Array<ArrayBuffer>));
+    tables.slice(0, 4).forEach((t, i) => {
+      const rows = dustIrTable(t) as Float32Array<ArrayBuffer>;
+      this.device.queue.writeBuffer(this.dustIrAll, i * 16 * DIR_ROWS, rows);
+      this.device.queue.writeBuffer(this.dustIr, (i + 1) * 16 * DIR_ROWS, rows);
+    });
   }
 
   /** Select the dust IR rows of band table `block` for the marches encoded next. */
@@ -386,11 +390,6 @@ export class VtHost {
       sc.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: sc.fillData, gasMaps: sc.gas.maps,
         gasBounds: sc.gas.bounds, wisp: this.wisp, wispSampler: this.wispSampler, nodes: this.nodes });
     }
-    // The eye in each galaxy's frame, for the passes of lightFrame.
-    sc.tree.systems.forEach((m, i) => {
-      const local = [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3;
-      this.device.queue.writeBuffer(this.tables, 16 * (sc.eyeRow + i * VT_EYE_ROWS), eyeRows(local, sc.gasMass[i]) as Float32Array<ArrayBuffer>);
-    });
     (globalThis as { __vtReady?: boolean }).__vtReady = this.settled;
     (globalThis as { __vtLight?: unknown }).__vtLight = this.starlightStats;
   }
@@ -425,13 +424,21 @@ export class VtHost {
   }
 
   /**
-   * The starlight on the dust for this eye and these bands, in the march's
-   * own pass. `peak` holds the populations' band light (stellar-spectra.wgsl);
+   * The starlight on the dust for this eye (world) and these bands, in the
+   * march's own pass: every dispatch after it reads this eye's table. `peak` holds the populations' band light (stellar-spectra.wgsl);
    * `bands` changes whenever it or the frame's rows do.
    */
-  lightFrame(p: GPUComputePassEncoder, peak: GPUBuffer, bands: string) {
+  lightFrame(p: GPUComputePassEncoder, peak: GPUBuffer, bands: string, eye: V3) {
     const sc = this.scene;
     if (!sc) return;
+    const table = `${bands}|${eye}`;
+    if (sc.tableKey === table) return;
+    sc.tableKey = table;
+    // The eye in each galaxy's frame.
+    sc.tree.systems.forEach((m, i) => {
+      const local = [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3;
+      this.device.queue.writeBuffer(this.tables, 16 * (sc.eyeRow + i * VT_EYE_ROWS), eyeRows(local, sc.gasMass[i]) as Float32Array<ArrayBuffer>);
+    });
     if (sc.bandsKey !== bands) {
       sc.bandsKey = bands;
       this.starlight.encodeBands(p, sc.light, peak, this.bindGroup()!);

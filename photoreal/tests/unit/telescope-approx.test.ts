@@ -1,14 +1,11 @@
-import { serialFFT } from './telescope-serial';
-import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import telescope from '../../src/shaders/photometric/telescope.wgsl?raw';
-import records from '../../src/shaders/photometric/scene-buffers.wgsl?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as psf from '../../src/photometric/observe/psf';
+import { cellKernel, seeingLevels, splitSharpKernel } from '../../src/photometric/gpu/telescope-split';
+import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/generated/config';
 import * as plans from '../../src/photometric/gpu/telescope-plan';
-import { telescopeKernels, type Kernel } from '../../src/photometric/observe/psf';
+import { type Kernel } from '../../src/photometric/observe/psf';
 import { TELESCOPE_PRESETS } from '../../src/photometric/observe/telescope';
-import { TelescopePass } from '../../src/photometric/gpu/telescope';
-import { coarseKernel, smoothDecimation, trimWings, WING_EPSILON } from '../../src/photometric/gpu/telescope-plan';
+import { coarseKernel, trimWings, WING_EPSILON } from '../../src/photometric/gpu/telescope-plan';
 
 afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
@@ -28,55 +25,32 @@ function gaussian(radius: number, sigma: number): Kernel {
   return { radius, flux: flux.map((v) => v / total) };
 }
 
-// Edge-normalised direct convolution: each source divides by the kernel mass
-// landing inside the frame, as the telescope does.
-function convolve(k: Kernel, scene: Float64Array, w: number, h: number) {
-  const r = k.radius, side = 2 * r + 1, out = new Float64Array(w * h);
-  for (let sy = 0; sy < h; sy++)
-    for (let sx = 0; sx < w; sx++) {
-      const v = scene[sy * w + sx]!;
-      if (!v) continue;
-      let mass = 0;
-      for (let y = Math.max(0, sy - r); y <= Math.min(h - 1, sy + r); y++)
-        for (let x = Math.max(0, sx - r); x <= Math.min(w - 1, sx + r); x++)
-          mass += k.flux[(y - sy + r) * side + x - sx + r]!;
-      for (let y = Math.max(0, sy - r); y <= Math.min(h - 1, sy + r); y++)
-        for (let x = Math.max(0, sx - r); x <= Math.min(w - 1, sx + r); x++)
-          out[y * w + x]! += (v * k.flux[(y - sy + r) * side + x - sx + r]!) / mass;
+// The shader's tent chain on the CPU: the cells a source at p reaches after
+// `levels` halvings. Interpolation back to p reads the same cells and weights.
+function cellsOf(p: number, levels: number) {
+  let cells = new Map([[p, 1]]);
+  for (let l = 0; l < levels; l++) {
+    const next = new Map<number, number>();
+    for (const [i, w] of cells) {
+      const c = Math.floor(i / 2), side = i % 2 ? c + 1 : c - 1;
+      next.set(c, (next.get(c) ?? 0) + .75 * w);
+      next.set(side, (next.get(side) ?? 0) + .25 * w);
     }
-  return out;
+    cells = next;
+  }
+  return cells;
 }
 
-// The decimated algorithm on the CPU: cell sums, the coarse kernel on the
-// coarse grid, then bilinear interpolation between cell centres per pixel.
-function decimated(k: Kernel, scene: Float64Array, w: number, h: number, d: number) {
-  const gw = Math.ceil(w / d), gh = Math.ceil(h / d);
-  const cells = new Float64Array(gw * gh);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells[Math.floor(y / d) * gw + Math.floor(x / d)]! += scene[y * w + x]!;
-  const coarse = convolve(coarseKernel(k, d), cells, gw, gh);
-  return upsample(coarse, w, h, d);
-}
+const taken = (k: Kernel, y: number, x: number) => Math.max(Math.abs(y), Math.abs(x)) <= k.radius
+  ? k.flux[(y + k.radius) * (2 * k.radius + 1) + x + k.radius]! : 0;
 
-// Flux per pixel between cell centres, extrapolated linearly at the edges.
-// A partial cell at the far edge has its own, nearer centre.
-function upsample(coarse: Float64Array, w: number, h: number, d: number) {
-  const gw = Math.ceil(w / d), gh = Math.ceil(h / d), out = new Float64Array(w * h);
-  const size = (c: number, extent: number) => Math.min(d, extent - c * d);
-  const centre = (c: number, extent: number) => c * d + size(c, extent) / 2;
-  const axis = (p: number, cells: number, extent: number) => {
-    const lo = Math.min(Math.max(0, Math.floor(p / d - 0.5)), Math.max(0, cells - 2)), hi = Math.min(lo + 1, cells - 1);
-    const f = hi > lo ? (p - centre(lo, extent)) / (centre(hi, extent) - centre(lo, extent)) : 0;
-    return [[lo, 1 - f], [hi, f]] as const;
-  };
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      let v = 0;
-      for (const [cy, wy] of axis(y + 0.5, gh, h))
-        for (const [cx, wx] of axis(x + 0.5, gw, w))
-          v += (wx * wy * coarse[cy * gw + cx]!) / (size(cx, w) * size(cy, h));
-      out[y * w + x] = Math.max(0, v);
-    }
-  return out;
+// What a unit source at (sy,sx) leaves at (y,x) after the wing's passes.
+function throughCells(k: Kernel, levels: number, [sy, sx]: number[], [y, x]: number[]) {
+  let v = 0;
+  for (const [cy, wy] of cellsOf(y!, levels)) for (const [cx, wx] of cellsOf(x!, levels))
+    for (const [ky, uy] of cellsOf(sy!, levels)) for (const [kx, ux] of cellsOf(sx!, levels))
+      v += wy * wx * uy * ux * taken(k, cy - ky, cx - kx);
+  return v / 4 ** levels;
 }
 
 describe('approximate live telescope plans', () => {
@@ -170,114 +144,63 @@ describe('approximate live telescope plans', () => {
     expect(centre(t!) / centre(k) - 1).toBeGreaterThan(0);
   });
 
-  it('coarsens only a PSF that cell averaging leaves unchanged', () => {
-    expect(smoothDecimation([gaussian(600, 120)])).toBe(2);
-    expect(smoothDecimation([gaussian(2200, 480)])).toBe(8);
-    expect(smoothDecimation([gaussian(40, 2)])).toBe(1);
-    expect(smoothDecimation(telescopeKernels(TELESCOPE_PRESETS.hst))).toBe(1);
-  });
-
-  it('reproduces a smooth PSF on the coarse grid within display precision', () => {
-    // Sparse sources keep the direct reference affordable.
-    const w = 400, h = 300, sigma = 80, r = 360;
-    const k = gaussian(r, sigma);
-    const d = smoothDecimation([k]);
-    expect(d).toBe(2);
-    let seed = 5;
-    const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
-    const scene = new Float64Array(w * h);
-    for (let y = 140; y < 152; y++) for (let x = 190; x < 202; x++) scene[y * w + x] = 0.2;
-    scene[150 * w + 205] = 50;
-    const check = (limit: number) => {
-      const exact = convolve(k, scene, w, h);
-      const approx = decimated(k, scene, w, h, d);
-      const peak = exact.reduce((a, v) => Math.max(a, v), 0);
-      expect(exact.reduce((a, v, i) => Math.max(a, Math.abs(v - approx[i]!)), 0) / peak).toBeLessThan(limit);
-      expect(Math.abs(sum(approx) / sum(exact) - 1)).toBeLessThan(1e-3);
+  it('splits a sharp PSF into 5x5 taps and half-size cells', () => {
+    // The Ideal camera face-on: an Airy core of 1.3 pixels on 36 pixels of rings.
+    const grid = { camera: PHYSICAL_CAMERA_PRESETS.ideal_space, pixelScaleArcsec: .0437, survey: { bandIds: [], wavelengthsUm: [.6, .6, .6] } };
+    const k = trimWings(psf.telescopeKernels(grid as unknown as psf.OpticalGrid, 100))[0]!;
+    const split = splitSharpKernel(k);
+    expect(split.error).toBeLessThan(plans.SPLIT_TOLERANCE);
+    const orbit = (y: number, x: number) => {
+      const [a, b] = [Math.abs(y), Math.abs(x)].sort();
+      return split.core[[[0, 0], [0, 1], [1, 1], [0, 2], [1, 2], [2, 2]].findIndex(o => o[0] === a && o[1] === b)] ?? 0;
     };
-    check(1e-2);
-    // Edge normalisation per cell rather than per pixel misplaces up to
-    // about D / (2.5 sigma) of an edge source's light near that edge.
-    for (let i = 0; i < 60; i++) scene[Math.floor(random() * w * h)] = random();
-    scene[3 * w + w - 2] = 20;
-    check(1.5e-2);
-  });
-
-  it('runs the decimated plan through the shader stages', () => {
-    const n = 16, w = 22, h = 13, d = 2, radius = 6;
-    let seed = 41;
-    const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
-    const kernels = Array.from({ length: 3 }, () => {
-      const flux = Float64Array.from({ length: (2 * radius + 1) ** 2 }, random);
-      const total = sum(flux);
-      return { radius, flux: flux.map((v) => v / total) };
-    });
-    const scenes = kernels.map(() => Float64Array.from({ length: w * h }, random));
-    // The plan also trims the faintest wing; apply the same trim here.
-    const used = trimWings(kernels.map((k) => coarseKernel(k, d)));
-    const expected = scenes.map((scene, b) => {
-      const gw = Math.ceil(w / d), gh = Math.ceil(h / d);
-      const cells = new Float64Array(gw * gh);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells[Math.floor(y / d) * gw + Math.floor(x / d)]! += scene[y * w + x]!;
-      return upsample(convolve(used[b]!, cells, gw, gh), w, h, d);
-    });
-    const stride = Math.ceil(w / 16) * 16;
-    const scene = new Float32Array(4 * stride * h);
-    scenes.forEach((band, b) => band.forEach((v, i) => { scene[4 * (Math.floor(i / w) * stride + (i % w)) + b] = v; }));
-    const code = records + '\n' + serialFFT(telescope, 16);
-    const exec = new WgslExec(new WgslParser().parse(code));
-    type Group = { resource: { buffer: ArrayBuffer } }[];
-    const device = {
-      limits: { minUniformBufferOffsetAlignment: 256 },
-      createTexture: () => ({}),
-      createShaderModule: () => ({}),
-      createBindGroupLayout: () => ({}),
-      createPipelineLayout: () => ({}),
-      createComputePipeline: ({ compute }: { compute: { entryPoint: string } }) => compute.entryPoint,
-      createBuffer: ({ size }: { size: number }) => new ArrayBuffer(size),
-      queue: {
-        writeBuffer: (buffer: ArrayBuffer, offset: number, data: Uint8Array) =>
-          new Uint8Array(buffer, offset).set(new Uint8Array(data.buffer)),
-      },
-      createBindGroup: ({ entries }: { entries: Group }) => entries,
-    };
-    let bindings: (Uint32Array | Float32Array)[] = [];
-    let stage = '';
-    const stages: string[] = [];
-    const enc = {
-      copyTextureToBuffer: (_: unknown, { buffer }: { buffer: ArrayBuffer }) => new Float32Array(buffer).set(scene),
-      beginComputePass: () => ({
-        setBindGroup: (_: number, group: Group, [offset]: number[]) => {
-          bindings = group.map(({ resource: { buffer } }, i) =>
-            i === 0 ? new Uint32Array(buffer, offset, 48).slice() : i === 1 ? new Uint32Array(buffer) : new Float32Array(buffer));
-        },
-        setPipeline: (name: string) => { stage = name; stages.push(name); },
-        dispatchWorkgroups: (x: number, y: number, z: number) => {
-          exec.dispatchWorkgroups(stage, [stage === 'gather' ? n * (n / 2 + 1) : x, y, z], { 0: bindings });
-        },
-        end: () => {},
-      }),
-    };
-    vi.stubGlobal('GPUBufferUsage', {}).stubGlobal('GPUTextureUsage', {}).stubGlobal('GPUShaderStage', {});
-    try {
-      vi.spyOn(psf, 'transformSize').mockReturnValue(n);
-      vi.spyOn(psf, 'telescopeKernels').mockReturnValue(kernels);
-      const build = plans.buildTransferPlan;
-      vi.spyOn(plans, 'buildTransferPlan').mockImplementation((grid, width, height, limits, pupils, approximate) =>
-        build(grid, width, height, limits, pupils, approximate ? d : false));
-      const pass = new TelescopePass(device as unknown as GPUDevice, w, h);
-      pass.prepare(TELESCOPE_PRESETS.hst, undefined, false, true);
-      pass.encode(enc as unknown as GPUCommandEncoder);
-      expect(stages).toContain('decimate');
-      expect(stages.at(-1)).toBe('upsample');
-      const out = new Float32Array(pass.result as unknown as ArrayBuffer);
-      for (const [band, reference] of expected.entries()) {
-        const relative = reference.map((v, i) => Math.abs(out[4 * i + band]! - v) / v);
-        expect(Math.max(...relative)).toBeLessThan(1e-4);
+    const peak = taken(k, 0, 0), r = k.radius + 4;
+    for (const [sy, sx] of [[200, 200], [200, 201], [201, 201]] as const) {
+      let flux = 0, worst = 0;
+      for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+        const v = orbit(y, x) + throughCells(split.coarse, 1, [sy, sx], [sy + y, sx + x]);
+        flux += v;
+        worst = Math.max(worst, Math.abs(v - taken(k, y, x)));
       }
-    } finally {
-      vi.restoreAllMocks();
-      vi.unstubAllGlobals();
+      // No star changes brightness with its position on the cells.
+      expect(flux).toBeCloseTo(sum(k.flux), 3);
+      expect(worst / peak).toBeLessThan(.001);
     }
+  });
+
+  it('applies a wide PSF on cells as it would on pixels', () => {
+    // A seeing disc of 16 pixels FWHM, integrated over pixels and over cells.
+    const levels = seeingLevels(16), d = 2 ** levels, sigma = 16 / 2.3548;
+    expect(levels).toBe(2);
+    expect(seeingLevels(3.7)).toBe(0);
+    const over = (size: number, radius: number): Kernel => {
+      const n = 2 * radius + 1;
+      const axis = Float64Array.from({ length: n }, (_, i) => {
+        const x = (i - radius) * size, z = Math.SQRT2 * sigma;
+        return .5 * (psf.erf((x + size / 2) / z) - psf.erf((x - size / 2) / z));
+      });
+      return { radius, flux: Float64Array.from({ length: n * n }, (_, i) => axis[Math.floor(i / n)]! * axis[i % n]!) };
+    };
+    const native = over(1, 48), cells = cellKernel(over(d, 12), levels), peak = taken(native, 0, 0);
+    expect(sum(cells.flux)).toBeCloseTo(1, 6);
+    for (const [sy, sx] of [[400, 400], [401, 402], [403, 400]] as const)
+      for (let y = -24; y <= 24; y += 3) for (let x = -24; x <= 24; x += 3) {
+        const v = throughCells(cells, levels, [sy, sx], [sy + y, sx + x]);
+        expect(Math.abs(v - taken(native, y, x)) / peak).toBeLessThan(1e-2);
+      }
+  });
+
+  it('chooses the grid from the delivered width', () => {
+    const at = (camera: keyof typeof PHYSICAL_CAMERA_PRESETS, pixelScaleArcsec: number) => plans.buildTransferPlan({
+      camera: PHYSICAL_CAMERA_PRESETS[camera], pixelScaleArcsec, survey: { bandIds: [], wavelengthsUm: [.62, .62, .62] },
+    } as unknown as psf.OpticalGrid, 1512, 945, {}, undefined, true, true);
+    // SDSS seeing on the default face-on framing spans 30 pixels.
+    const wide = at('sdss_2p5m', .0442);
+    expect(wide.split).toMatchObject({ levels: 2, cores: [] });
+    expect(wide.pyramid).toBeUndefined();
+    expect(wide.bytes).toBeLessThan(64 << 20);
+    const sharp = at('ideal_space', .0442).split!;
+    expect(sharp.levels).toBe(1);
+    expect(sharp.cores[0]).toHaveLength(6);
   });
 });

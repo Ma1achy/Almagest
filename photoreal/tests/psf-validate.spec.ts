@@ -105,6 +105,33 @@ for (const survey of ['jwst_nircam','euclid_ero','sdss_opt'] as const) test('wid
   }
 });
 
+// Live frames split the kernel over cells (telescope-split.wgsl) and pack the planes.
+for (const [survey,scale,virtual] of [['sdss_opt',.0442,true],['sdss_opt',.0884,false],['galex_uv',.28,false]] as const)
+test('live PSF of '+(virtual ? 'the ideal camera' : survey),async({page},info)=>{
+  test.setTimeout(400000);
+  await start(page);
+  const rows = await page.evaluate(async([survey,scale,virtual])=>{
+    const path = '/psf-bench.js';
+    const module:typeof import('./psf/bench') = await import(path);
+    return module.live(survey,scale,virtual);
+  },[survey,scale,virtual] as const);
+  const out = dir ?? info.outputPath('psf');
+  mkdirSync(out,{recursive:true});
+  writeFileSync(join(out,'live-'+survey+'-'+scale+'.json'),JSON.stringify(rows));
+  for (const {defer,at,packed,pending,bands} of rows) {
+    if (!defer) continue;
+    expect(pending).toBe(false);
+    expect(packed).toBe(true);
+    for (const b of bands) {
+      // Measured: .2% to 1.8% for SDSS and the ideal camera, 2.2% for GALEX,
+      // of which 1% is the live plan's rounded scale. The pyramid the cells
+      // replace is off by up to 1.6% and 2.2% on the same stars.
+      expect.soft(b.worst,survey+' '+at).toBeLessThan(.025);
+      expect.soft(Math.abs(b.flux),survey+' '+at).toBeLessThan(.01);
+    }
+  }
+});
+
 // 30 arcsec pixels take the direct 3x3 kernel, the others the transform.
 for (const scale of [30,1,.4]) test('metering last pass at '+scale+' arcsec',async({page})=>{
   test.setTimeout(300000);

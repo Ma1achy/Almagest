@@ -26,16 +26,18 @@ struct ArmRow {
 }
 struct DustClip {
   lv: array<vec4<f32>, 6>, // xyz = minimum corner (galaxy frame), w = xy voxel size
-  cfg: vec4<f32>,          // x = levels, y = enabled, z = emission on (1) or off (0), w unused
+  cfg: vec4<f32>,          // x = levels, y = enabled, z = galaxies, w = radius the starlight ends inside
   bar: vec4f,
   bulge: vec4f,
   disc: vec4f,
   shape: vec4f,
   spheroid: vec4f, // b_n, inner slope, luminosity normalization, placed system flag
   arms: array<ArmRow, 256>,
-  halo: vec4f,
-  halo_fit: vec4f, // w = 1 / reach of the near stars (0: none drawn)
-  near: array<vec4f, 16>, // by distance over that reach: share of the knots' and skirt's light still in the field
+  halo: vec4f,     // half-light radius, flattening, index; w = the bulge's density at its edge
+  halo_fit: vec4f, // b_n, inner slope, luminosity normalization, density at the edge
+  // By distance over the near stars' reach: xy = share of the knots' and skirt's
+  // light still in the field. The first row's z = 1 / reach (0: none drawn).
+  near: array<vec4f, 16>,
 }
 
 // Every importer declares `clip: DustClip`.

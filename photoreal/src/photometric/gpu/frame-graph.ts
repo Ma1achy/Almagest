@@ -10,6 +10,7 @@
  */
 
 import type { TelescopePass } from './telescope';
+import type { LookPass } from './look';
 import { type RasterVariantTap, type SessionLinearTap, STAGE_TAPS } from '../observe/stages';
 import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
 import type { DustVolume } from '../dust-volume';
@@ -52,6 +53,7 @@ export interface FrameBindings {
     y: number;
     phases: number;
   };
+  look?: LookPass;
   displayBundle?: GPURenderBundle;
   skyDisplayPipe: GPURenderPipeline;
   skyDisplayBg: GPUBindGroup;
@@ -59,6 +61,8 @@ export interface FrameBindings {
   opticsBg: GPUBindGroup;
   sceneTilesPipe: GPUComputePipeline;
   sceneTilesBg: GPUBindGroup;
+  skyCellsPipe: GPUComputePipeline;
+  skyCellsBg: GPUBindGroup;
   skyLinearPipe: GPURenderPipeline;
   skyLinearBg: GPUBindGroup;
   fgEmissionBuf: GPUBuffer;
@@ -195,6 +199,7 @@ export const FRAME_RESOURCES = {
   autoExpHist: pass(),
 
   autoExpState: persistent(),
+  look: pass('texture'),
 
   displayTarget: transient('texture'),
   linearTarget: transient('texture'),
@@ -422,6 +427,16 @@ export const autoExposurePass: FramePass = {
   },
 };
 
+/** Glare and local contrast of a developed look (timestamp slot 15). */
+export const lookPass: FramePass = {
+  name: 'look',
+  reads: ['obs', 'telescopeFlux', 'autoExpState'],
+  writes: ['look'],
+  timestampSlots: [15],
+  enabled: (ctx) => !!ctx.b.look?.active,
+  encode: (enc, ctx) => ctx.b.look?.encode(enc, ctx.timestampWrites(15, ctx.tsOn)),
+};
+
 const COMPOSE_READS: readonly R[] = [
   'obs',
   'skyExtra',
@@ -514,8 +529,18 @@ const sceneTilesPass: FramePass = {
   writes: ['sceneTarget'],
   enabled: (ctx) => !!ctx.telescope && !ctx.filterRaster,
   timestampSlots: [19],
-  encode: (enc, ctx) => compute(enc, ctx, 19, ctx.b.sceneTilesPipe, ctx.b.sceneTilesBg,
-    Math.ceil(ctx.width/8), Math.ceil(ctx.height/8), 1),
+  encode: (enc, ctx) => {
+    const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(19, ctx.tsOn) });
+    if (ctx.tileField) {
+      p.setPipeline(ctx.b.skyCellsPipe);
+      p.setBindGroup(0, ctx.b.skyCellsBg);
+      p.dispatchWorkgroups(Math.ceil(ctx.width / 16), Math.ceil(ctx.height / 16));
+    }
+    p.setPipeline(ctx.b.sceneTilesPipe);
+    p.setBindGroup(0, ctx.b.sceneTilesBg);
+    p.dispatchWorkgroups(Math.ceil(ctx.width / 8), Math.ceil(ctx.height / 8));
+    p.end();
+  },
 };
 
 export const telescopePass: FramePass = {
@@ -623,7 +648,7 @@ export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.displa
     // The scene already sits in the telescope input: no copy.
     { ...telescopePass, encode: (enc, ctx) => ctx.telescope!.encode(enc, ctx.timestampWrites(13, ctx.tsOn),
       ctx.filterLayer, ctx.filterRaster, true, ctx.runAutoExposure) },
-    autoExposurePass, composeDisplayPass],
+    autoExposurePass, lookPass, composeDisplayPass],
   { display: { resource: 'displayTarget' } },
 );
 

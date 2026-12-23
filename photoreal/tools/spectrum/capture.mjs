@@ -1,6 +1,6 @@
 // Pictures of the running renderer at any wavelength, through the headless session:
 //   node tools/spectrum/capture.mjs OUTPUT_DIR jobs.json
-// A job: {id, preset?, params?, camera?, survey?, obs?, bands?: [{um, width?} x3], query?, width?, height?, dpr?, root? (another checkout)}.
+// A job: {id, preset?, params?, camera?, survey?, obs?, bands?: [{um, width?} x3], query?, width?, height?, dpr?, time? (GPU and main-thread ms while moving), root? (another checkout)}.
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -64,6 +64,25 @@ try {
     await page.waitForTimeout(job.settle ?? 8000);
     await page.screenshot({ path: join(out, job.id + '.png') });
     writeFileSync(join(out, job.id + '.txt'), notes.join('\n'));
+    if (job.time) console.log('TIME', job.id, JSON.stringify(await page.evaluate(async () => {
+      const s = window.__galaxySession, c = structuredClone(s.state().camera), gpu = [], cpu = []; let last;
+      for (let i = 0; i < 90; i++) {
+        s.setCamera({ ...c, flyPos: [c.flyPos[0] + 2e-6 * (i % 2 ? i : -i), c.flyPos[1], c.flyPos[2]] });
+        await new Promise(r => requestAnimationFrame(r));
+        const t = s.telemetry(); if (!t) continue;
+        cpu.push(t.cpuMs ?? t.frameMs ?? 0);
+        if (t.gpuPasses && t.gpuPasses !== last) { last = t.gpuPasses; gpu.push(structuredClone(last)); }
+      }
+      const fly = [];
+      for (let i = 0; i < 90; i++) {
+        const t0 = performance.now(); s.setCamera({ ...c, flyPos: [c.flyPos[0] - 3e-4 * i, c.flyPos[1], c.flyPos[2]] });
+        await new Promise(r => requestAnimationFrame(r)); const t = s.telemetry(); fly.push(+(t?.cpuMs ?? 0));
+      }
+      s.setCamera(c); fly.sort((x, y) => x - y);
+      const med = a => a.sort((x, y) => x - y)[a.length >> 1], passes = {};
+      for (const g of gpu) for (const [k, v] of Object.entries(g.subpasses ?? {})) (passes[k] ??= []).push(v ?? 0);
+      return { fly: [fly[45], fly[85], fly[89]], points: window.__near, active: s.telemetry()?.activeSplatCount, samples: gpu.length, span: med(gpu.map(g => g.gpuSpanMs)), cpu: med(cpu), stages: s.telemetry()?.cpuStages, passes: Object.fromEntries(Object.entries(passes).map(([k, v]) => [k, med(v)])) };
+    })));
     console.log('starlight', JSON.stringify(await page.evaluate(() => globalThis.__vtLight ?? null)));
     console.log(job.id, notes.length ? '\n  ' + notes.join('\n  ') : '');
     if (job.survey) await page.close();

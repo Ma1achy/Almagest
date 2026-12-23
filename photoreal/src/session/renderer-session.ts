@@ -1,6 +1,7 @@
 import { filmDevice } from '../photometric/film/device';
 import { setFocalLength, optics } from '../rosse-core/optical-zoom';
-import { installIdeal } from '../graph/observe';
+import { installIdeal, installLook } from '../graph/observe';
+import { DEFAULT_LOOK } from '../graph/looks';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { bindCamera, instrumentFor, placeTarget } from '../rosse-core/camera-state';
 import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
@@ -107,7 +108,7 @@ export const NO_FLY_INPUT: Readonly<FlyInputState> = Object.freeze({
 export function defaultSessionState(width: number, height: number, scenarioId: string = INITIAL_SCENARIO): SessionState {
   const scenario = findScenario(scenarioId);
   const obs=makeDefaultObs();
-  installIdeal(obs);
+  if (DEFAULT_LOOK) installLook(obs, DEFAULT_LOOK); else installIdeal(obs);
   Object.assign(obs, scenario.obsPatch);
   return {
     params: ensureParamDefaults(structuredClone(scenario.params)),
@@ -355,6 +356,9 @@ export class RendererSession {
       throw new RangeError('Invalid focal length');
     if (patch.apertureDiameterM !== undefined && !(Number.isFinite(patch.apertureDiameterM) && patch.apertureDiameterM>0))
       throw new RangeError('Invalid pupil diameter');
+    // A look and its bands belong together, whoever sets it.
+    if (!patch.bandIds && patch.look && patch.look !== this.obs.look) installLook(this.obs, patch.look);
+    else if (!patch.bandIds && 'look' in patch && !patch.look && this.obs.look) installIdeal(this.obs);
     Object.assign(this.obs, patch);
     if (patch.redshiftZ !== undefined || patch.distanceMpc !== undefined) {
       if (patch.redshiftZ === undefined) this.obs.redshiftZ = 0;
@@ -397,6 +401,8 @@ export class RendererSession {
   applySurveyPreset(pid: SurveyPresetId): void {
     const obs = this.obs;
     delete obs.pressProcessing;
+    delete obs.look;
+    delete obs.showAtRest;
     obs.surveyPreset = pid;
     delete obs.gainEPerAdu;
     delete obs.surveyReplay;
