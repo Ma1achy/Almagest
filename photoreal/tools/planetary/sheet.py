@@ -56,10 +56,10 @@ def picture(maps, meta, palette, field=True, deep=1.0):
     lit = y[y > .02 * np.quantile(y, .995)]
     white = 1.6 * np.quantile(lit, .985) / deep
     rng = np.random.default_rng(meta['seed'])
-    pts = [(n / 2 - .5, n / 2 - .5, white * 14 * meta['star'] * np.array([.55, .9, 1.7]) * s * s)]
+    pts = [(n / 2 - .5, n / 2 - .5, white * 160 * meta['star'] * np.array([.55, .9, 1.7]) * s * s)]
     if field:  # field stars: counts rise 0.3 dex per magnitude
         for _ in range(rng.poisson(90)):
-            t = rng.random(); f = white * 25 * s * s * 10 ** (-2.6 * rng.random() ** .5 - .4)
+            t = rng.random(); f = white * 60 * s * s * 10 ** (-2.6 * rng.random() ** .5 - .4)
             pts.append((rng.random() * n, rng.random() * n, f * np.array([1.5 - .9 * t, 1, .45 + 1.1 * t])))
     lin = lin + psf_points(lin.shape, pts, 1.9 * s)
     lin = lin + rng.normal(0, .0035 * white, lin.shape)  # sky noise

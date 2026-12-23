@@ -29,6 +29,7 @@ import type { VtPlace } from './placement';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { clusterPrims } from './cluster';
 import { hiiScene, VtHii, VT_HII_MAX } from './hii-gpu';
+import { pnGalaxy, PN_TABLE_ROWS, VtPn, type PnGalaxy } from './pn-gpu';
 import { reviveGas } from './revive';
 
 /**
@@ -105,7 +106,10 @@ function sceneContent(parts: { content: VtContent; R: number[]; s: number; c: V3
 interface VtScene {
   key: string;
   tree: VtTree; pool: VtPool; res: VtResidency; fill: VtFill; gas: VtGasMaps;
-  content: VtContent[]; prims: VtPrimSource[][]; fillData: GPUBuffer; kpcPerUnit: number; lBol: number;
+  content: VtContent[]; prims: VtPrimSource[][];
+  /** The prims that do not depend on the view; planetary nebulae join them (pn-gpu.ts). */
+  fixed: VtPrimSource[][]; pn: (PnGalaxy | null)[];
+  fillData: GPUBuffer; kpcPerUnit: number; lBol: number;
   lightRow: number; lightsFrozen: boolean; pendingLight: VtFillJob[]; primsAt: number; maxLevel: number;
   bg?: GPUBindGroup;
   /** Writes this scene's rows into the buffers every scene shares. Only for the scene that is shown. */
@@ -121,6 +125,7 @@ export class VtHost {
   private lightGroupsPipe!: GPUComputePipeline; private fillLightPipe!: GPUComputePipeline;
   private lgLayout: GPUBindGroupLayout; private flLayout: GPUBindGroupLayout;
   private readonly hii: VtHii;
+  private readonly pn: VtPn;
   private colours: Float32Array[] = [];
   private coloursAll: GPUBuffer;
   private scene: VtScene | null = null;
@@ -152,8 +157,10 @@ export class VtHost {
     this.systems = buf('vt systems', 256 * 4, S | CD);
     this.nodes = buf('vt nodes', MAX_NODES * VT_NODE_WORDS * 4, S | CD | CS);
     this.prims = buf('vt prims', 96 * 4096, S | CD);
-    this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + 4 * (VT_SYSTEM_ROWS + VT_LIGHT_ROWS + VT_GAS_BLOCK_ROWS) + VT_HII_ROWS * VT_HII_MAX), S | CD | CS);
+    this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + 4 * (VT_SYSTEM_ROWS + VT_LIGHT_ROWS + VT_GAS_BLOCK_ROWS) + VT_HII_ROWS * VT_HII_MAX + PN_TABLE_ROWS), S | CD | CS);
     this.hii = new VtHii(device, this.layout);
+    this.pn = new VtPn(device, this.hii.atlas);
+    this.pn.onMap = () => { this.fills++; this.onReady?.(); };
     this.comp = buf('vt comp', 16 * VT_COMP_ROWS, U | CD);
     this.frame = buf('vt frame', VT_FRAME_BYTES, U | CD);
     this.stats = buf('vt stats', VT_STATS_BYTES, S | CD | CS);
@@ -197,7 +204,7 @@ export class VtHost {
   get sceneKey(): string { return this.scene?.key ?? this.emptyKey; }
   get lightsFrozen(): boolean { return this.scene?.lightsFrozen ?? true; }
   /** Built, lit and every requested light brick filled: what a converged capture waits for. */
-  get settled(): boolean { return this.active && this.building === this.sceneKey && this.lightsFrozen && !(this.scene?.pendingLight.length); }
+  get settled(): boolean { return this.active && this.building === this.sceneKey && this.lightsFrozen && !(this.scene?.pendingLight.length) && !this.pn.pending; }
   /** Changes whenever what the march reads changes (scene, light groups, filled bricks). */
   get version(): string { return `${this.sceneKey}|${this.lightsFrozen}|${this.fills}`; }
 
@@ -257,6 +264,7 @@ export class VtHost {
     const gasRow = lightRow + VT_LIGHT_ROWS * gals.length;
     const hiiRow = gasRow + VT_GAS_BLOCK_ROWS * gals.length;
     const hii = hiiScene(gals.map((g, i) => ({ ctx: g.ctx, kept: gas.layers[i]!.kept })), hiiRow);
+    const pn = gals.map(g => pnGalaxy(g.ctx));
     const tables = new Float32Array(4 * hiiRow + hii.rows.length);
     tables.set(hii.rows, 4 * hiiRow);
     const prims: VtPrimSource[][] = [];
@@ -316,6 +324,7 @@ export class VtHost {
     const commit = () => {
       Q.writeBuffer(this.tables, 0, tables);
       this.hii.setScene(hii);
+      this.pn.setScene(pn, hiiRow + hii.rows.length / 4);
       Q.writeBuffer(this.systems, 0, tree.systemBuffer() as Float32Array<ArrayBuffer>);
       Q.writeBuffer(this.stats, 0, new Uint32Array(4));
       for (const [i, b] of this.lgParams.entries()) {
@@ -323,7 +332,7 @@ export class VtHost {
         Q.writeBuffer(b, 16, new Float32Array([inp.lBol, 0, 0, 0]));
       }
     };
-    return { key: inp.key, tree, pool, res, fill, gas, content, prims, fillData, kpcPerUnit: k, lBol: inp.lBol,
+    return { key: inp.key, tree, pool, res, fill, gas, content, prims, fixed: prims, pn, fillData, kpcPerUnit: k, lBol: inp.lBol,
       lightRow, lightsFrozen: false, pendingLight: [], primsAt: -1, maxLevel, commit };
   }
 
@@ -401,9 +410,12 @@ export class VtHost {
       const local=eyes.map(e=>({...e,eye:[0,1,2].map(j=>m[j]!*e.eye[0]+m[j+4]!*e.eye[1]+m[j+8]!*e.eye[2]+m[j+12]!) as V3}));
       return sc.res.select(i,c,local,{frame,lightLevel:sc.content.length>1?0:VT_LIGHT_LEVEL});
     });
+    const local = sc.tree.systems.map(m => [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
+    const nebulae = this.pn.choose(this.tables, local);
+    if (nebulae) { sc.prims = sc.fixed.map((p, i) => [...p, ...nebulae[i]!]); sc.primsAt = -1; this.fills++; }
+    this.pn.maps(this.tables, local, pix);
     this.upload(sc);
-    this.fills += this.hii.encode(enc, this.bindGroup()!, this.tables, sc.tree.systems.map(m =>
-      [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3), pix);
+    this.fills += this.hii.encode(enc, this.bindGroup()!, this.tables, local, pix);
     const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;
     sc.pendingLight.push(...jobs.filter(j => j.kind === 2));
@@ -616,6 +628,7 @@ export class VtHost {
   destroy() {
     if (this.scene) this.destroyScene(this.scene);
     this.hii.destroy();
+    this.pn.destroy();
     for (const b of [this.coloursAll, this.systems, this.nodes, this.prims, this.tables, this.comp, this.frame, this.stats, this.neb, this.nebFrame, this.dustIr, this.dustIrAll, ...this.lgParams, this.lightStaging]) b.destroy();
   }
 }

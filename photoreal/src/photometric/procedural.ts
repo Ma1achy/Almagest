@@ -1,3 +1,5 @@
+import { f16BitsToF32 } from './procedural-half';
+export { f16BitsToF32 };
 import { clusterStarLum, hiiClusters } from './volume/hii-clusters';
 import { sceneDust } from './physics/gas/birthplace';
 import { VolumeKind } from './types';
@@ -106,21 +108,6 @@ function heightMoment(z: number, sigma: number) {
   if (t >= 24 || !sigma) return Math.abs(z) * absMoment[24]! / 6;
   const i = Math.floor(t);
   return sigma * (absMoment[i]! + (t - i) * (absMoment[i + 1]! - absMoment[i]!));
-}
-
-// Exponents are exact powers of two. Avoid two pow calls per
-// heating source when unpacking the catalogue.
-const halfScale = Float32Array.from({ length: 32 }, (_, i) => 2 ** (i - 15));
-
-export function f16BitsToF32(h: number): number {
-  const s = (h & 0x8000) !== 0 ? -1 : 1;
-  const e = (h >>> 10) & 0x1f;
-  const m = h & 0x03ff;
-  if (e === 0) {
-    return m === 0 ? 0 : s * Math.pow(2, -14) * (m / 1024);
-  }
-  if (e === 31) return m === 0 ? s * Infinity : NaN;
-  return s * halfScale[e]! * (1 + m / 1024);
 }
 
 function unpackHalf2x16Bits(bits: number): [number, number] {

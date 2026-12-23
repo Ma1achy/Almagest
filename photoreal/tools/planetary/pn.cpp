@@ -65,7 +65,7 @@ static double net(V p, uint32_t s, int oct) {
 // ---- parameters
 struct Lobe { V axis; double len, wide; };
 struct Shell {
-  double scale, a, b, twist;      // surface: slow-wind law (a contrast, b opening) x scale, axis turning with radius
+  double scale, a, b, twist, core = 1;      // surface: slow-wind law (a contrast, b opening) x scale, axis turning with radius
   V axis; vector<Lobe> lobes;
   double rim, rimH, body, thick, lean; // density of the bright rim, its thickness, the body behind it, where that ends (x of the surface), waist excess
   double fill;                     // gas inside the surface
@@ -74,7 +74,7 @@ struct Knot { V dir; double r, size, peak, tail; };
 struct Nebula {
   uint32_t seed; std::string kind; double radiusPc, ageKyr;
   vector<Shell> shells;
-  double warp, clump, threads, stretch, freq;   // turbulence: displacement, log-density scatter, thread contrast, radial stretching, first frequency
+  double warp, clump, threads, stretch, freq, fold;   // turbulence: displacement, log-density scatter, thread contrast, radial stretching, first frequency
   double lump;                                   // largest-scale density differences
   V ism; double ismPush;                         // direction of motion through the gas around, and how strongly it is felt
   double q, qHe, uLow, nitrogen, dust;           // photons over what the gas can use; those above 54 eV; where low ions take over
@@ -90,7 +90,7 @@ static double p8(double x) { x *= x; x *= x; return x * x; }
 static double surface(const Shell& s, V n) {
   double c = dot(n, s.axis);
   double g = 1 - s.a * (1 - std::exp(-2 * s.b * c * c)) / (1 - std::exp(-2 * s.b));
-  double r = std::pow(g, -0.2);
+  double r = s.core * std::pow(g, -0.2);
   if (s.lobes.empty()) return s.scale * r;
   double sum = p8(r);
   for (auto& l : s.lobes) {
@@ -100,11 +100,11 @@ static double surface(const Shell& s, V n) {
   }
   return s.scale * std::pow(sum, 0.125);
 }
-static double shellGas(const Shell& s, double x, double soft) {
+static double shellGas(const Shell& s, double x, double soft, double uneven) {
   // x = r / surface. Rim on the inner edge, a flatter body behind it that ends in a slightly raised front.
   double in = sstep(1 - soft, 1 + soft, x), out = 1 - sstep(s.thick * (1 - 1.5 * soft), s.thick * (1 + 1.5 * soft), x);
   double t = clamp01((x - 1) / max(s.thick - 1, 1e-6));
-  return in * out * (s.rim * std::exp(-max(x - 1, 0.0) / s.rimH) + s.body * (0.75 + 0.5 * t * t)) + s.fill * (1 - in);
+  return in * out * (s.rim * uneven * std::exp(-max(x - 1, 0.0) / s.rimH) + s.body * (0.75 + 0.5 * t * t)) + s.fill * (1 - in);
 }
 // The slow wind beyond the shells, with its rings; densest round the waist. wig: how far a ring wanders, eddy: its clumps.
 static double wind(const Nebula& N, V d, double rr, double outer, double wig, double eddy) {
@@ -120,18 +120,20 @@ static double gas(const Nebula& N, V n, double r) {
   p = p + w * (N.warp * min(1.0, r * 2.5));
   double m = dot(unit(p), N.ism);
   double rr = len(p) * (1 + N.ismPush * m * std::fabs(m) * 0.5); V d = unit(p);
-  double rho = 0, outer = 0;
+  double rho = 0, outer = 0, uneven = std::exp(min(0.7, 2.6 * fbm(d * 1.9, N.seed ^ 17, 2)));
   for (auto& s : N.shells) {
     V e = s.twist == 0 ? d : rotate(d, unit(cross(s.axis, V{0.36, 0.48, 0.8})), -s.twist * (rr / s.scale - 1));
     double R = surface(s, e), x = rr / R;
     double waist = std::pow(s.scale / R, s.lean);
-    rho += waist * shellGas(s, x, 0.012 + 0.02 * (s.rimH > 0.15));
+    rho += waist * shellGas(s, x, 0.012 + 0.12 * s.rimH, uneven);
     outer = max(outer, R * s.thick);
   }
   // Clumps and threads, drawn out along the radius by the wind that made them.
   if (rho < 1e-5 && rr > outer) return wind(N, d, rr, outer, 0.25 * w.x, std::exp(1.2 * N.clump * w.y));
-  V q = d * (N.freq * 1.6); double lr = std::log(max(rr, 1e-3)) * N.freq * 1.6 * N.stretch; V k = q + V{lr, -0.6 * lr, 0.8 * lr};
-  double c = fbm(k, N.seed ^ 21, 6, 0.62);
+  // d r^e has e times fewer eddies along the radius than across it.
+  // Folding the pattern by the same eddies draws round clumps out into threads.
+  V k = (d + w * (0.35 * N.fold)) * (N.freq * 1.6 * std::pow(rr, N.stretch));
+  double c = fbm(k, N.seed ^ 21, 6, 0.5);
   double t = N.threads > 0 ? net(k * 1.3 + V{4, 4, 4}, N.seed ^ 31, 3) : 0;
   double big = noise(d * 1.1 + V{rr * 0.5, 0, 0}, N.seed ^ 41);
   double f = std::exp(N.clump * 2.2 * c - 0.18 * N.clump * N.clump * 2 + N.lump * 2 * big) * (1 + N.threads * (3.2 * t - 0.7));
@@ -157,30 +159,32 @@ static Nebula draw(uint32_t seed) {
     int pairs = N.kind == "bipolar" ? 1 : 2 + int(u(6) * 2.2);
     for (int i = 0; i < pairs; i++) {
       V a = i == 0 ? axis : unit(axis + randDir(S, 20 + 2 * i) * lin(30 + i, 0.6, 1.3));
-      double L = lin(33 + i, 1.7, 3.4), W = L * lin(36 + i, 0.16, 0.34);
+      double L = N.kind == "bipolar" ? lin(33, 1.6, 2.6) : lin(33 + i, 1.5, 2.8), W = L * lin(36 + i, 0.15, 0.36);
       m.lobes.push_back({a, L, W}); m.lobes.push_back({unit(a * -1 + randDir(S, 40 + i) * 0.05), L * lin(43 + i, 0.88, 1.1), W * lin(46 + i, 0.9, 1.1)});
     }
-    if (N.kind == "bipolar") m.a = min(m.a, 0.9);
+    if (N.kind == "bipolar") m.a = 0.5;
+    m.core = N.kind == "bipolar" ? lin(7, 0.28, 0.55) : lin(7, 0.5, 0.95);
   }
   bool point = u(50) < 0.45 * (1 - 0.6 * old);
-  if (point) m.twist = lin(51, 0.25, 0.75) * (u(52) < 0.5 ? -1 : 1);
+  if (point) m.twist = lin(51, 0.15, 0.6) * (u(52) < 0.5 ? -1 : 1);
   double thin = u(53);
-  m.rim = lin(54, 0.8, 2.2); m.rimH = lin(55, 0.05, 0.22); m.body = lin(56, 0.35, 0.9); m.thick = 1 + lin(57, 0.25, 0.9);
+  m.rim = lin(54, 1.2, 3.2); m.rimH = std::pow(10, lin(55, -1.25, -0.6)); m.body = lin(56, 0.25, 0.8); m.thick = 1 + lin(57, 0.25, 0.9);
   m.lean = N.kind == "bipolar" ? lin(58, 1.4, 2.2) : lin(58, 0.8, 2.2);
-  m.fill = std::pow(10, lin(59, -1.7, -0.45));
+  m.fill = std::pow(10, lin(59, -2, -0.6));
   double unitR = 1; // the main surface's pole-free scale
   if (u(60) < 0.45) { // an inner, younger bubble with its own axis
     Shell i{}; i.axis = unit(axis + randDir(S, 61) * 0.35); i.scale = lin(63, 0.35, 0.62); i.a = lin(64, 0.3, 0.95); i.b = lin(65, 0.4, 2);
     i.rim = lin(66, 1.4, 3.2); i.rimH = lin(67, 0.03, 0.09); i.body = 0.3; i.thick = 1 + lin(68, 0.1, 0.3); i.lean = 1; i.fill = m.fill * 0.5; i.twist = m.twist * 0.6;
-    m.fill = max(m.fill, 0.18); N.shells.push_back(i);
+    m.fill = max(m.fill, 0.14); N.shells.push_back(i);
   }
   N.shells.push_back(m);
   if (N.kind != "bipolar" && u(70) < 0.5) { // the ionised older envelope, rounder and fainter
-    Shell o{}; o.axis = axis; o.scale = m.scale * m.thick * lin(71, 1.0, 1.15) * std::pow(1 - min(m.a, 0.9), -0.12); o.a = m.a * 0.5; o.b = m.b;
-    o.rim = 0; o.rimH = 1; o.body = lin(72, 0.1, 0.28); o.thick = lin(73, 1.15, 1.6); o.lean = 0.6; o.fill = 0; N.shells.push_back(o);
+    Shell o{}; o.axis = axis; o.scale = m.thick * lin(71, 0.9, 1.05) * std::pow(1 - min(m.a, 0.9), -0.12); o.a = m.a * 0.5; o.b = m.b;
+    o.rim = 0; o.rimH = 1; o.body = lin(72, 0.1, 0.28); o.thick = lin(73, 1.15, 1.6); o.lean = 0.6; o.fill = 0.8 * o.body; N.shells.push_back(o);
   }
-  N.freq = lin(80, 1.6, 3.2) / unitR; N.warp = lin(81, 0.05, 0.16); N.clump = lin(82, 0.35, 0.85); N.stretch = std::pow(10, lin(83, -0.55, 0.25) + (u(79) < 0.6 ? 0.15 : 0));
-  N.threads = u(84) < 0.55 ? lin(85, 0.3, 1.0) : 0; N.lump = lin(86, 0.15, 0.6);
+  N.freq = lin(80, 1.6, 3.2) / unitR; N.warp = lin(81, 0.03, 0.14) * (0.6 + 0.6 * old); N.clump = lin(82, 0.12, 0.6) + 0.3 * old * u(78); N.stretch = u(79) < 0.6 ? lin(83, 0.6, 1.1) : lin(83, 0.12, 0.6);
+  N.threads = u(84) < 0.5 ? lin(85, 0.2, 0.9) : 0; N.lump = lin(86, 0.15, 0.6);
+  N.fold = lin(77, 0.2, 1.2);
   N.ism = randDir(S, 87); N.ismPush = old * old * lin(89, 0, 0.55);
   N.q = std::pow(10, lin(90, -0.35, 0.5)); N.qHe = std::pow(10, lin(91, -1.5, -0.25)); N.uLow = std::pow(10, lin(92, -0.9, 0.15));
   N.nitrogen = N.kind == "bipolar" ? lin(93, 1.2, 3.5) : lin(93, 0.6, 1.6); N.dust = N.kind == "bipolar" ? lin(94, 0.8, 3) : lin(94, 0.1, 0.8);
@@ -209,7 +213,7 @@ static Nebula draw(uint32_t seed) {
   N.star = lin(150, 0.6, 1.4);
   V z = randDir(S, 151); N.view = z; N.up = unit(cross(z, std::fabs(z.z) < 0.9 ? V{0, 0, 1} : V{1, 0, 0}));
   N.up = rotate(N.up, z, 2 * M_PI * u(153));
-  N.rOut = top * 1.08; for (auto& a : N.ansae) N.rOut = max(N.rOut, (a.r + 3 * a.size) * 1.03);
+  N.rOut = top * (1.08 + 0.35 * N.ismPush); for (auto& a : N.ansae) N.rOut = max(N.rOut, (a.r + 3 * a.size) * 1.03);
   return N;
 }
 
@@ -244,11 +248,11 @@ static Grid fill(const Nebula& N, int n, int m) {
     for (int dj = -w; dj <= w; dj++) for (int di = -w; di <= w; di++) {
       int ii = ci + di, jj = cj + dj; if (ii < -n / 2 || jj < -n / 2 || ii >= n * 3 / 2 || jj >= n * 3 / 2) continue;
       size_t c = G.wrap(ii, jj); V d = octDir((c % n + .5) / n, (c / n + .5) / n); double th = len(d - K.dir) * K.r / K.size; if (th > 3.2) continue;
-      double bumpy = round ? std::exp(1.6 * fbm(d * (3 / K.size), N.seed ^ 71, 3)) : 1;
+      auto lumps = [&](double r) { return round ? std::exp(2.2 * fbm(d * (K.r * 0.8 / K.size) + V{0, 0, (r - K.r) * 0.8 / K.size}, N.seed ^ 71, 3)) : 1; };
       float* o = &rho[c * m];
       for (int k = 0; k < m; k++) {
         double r = rad(k + .5), z = (r - K.r) / K.size; if (z < -3.2) continue; if (z > 3.2 && (round || r > K.r + K.tail)) break;
-        double g = K.peak * std::exp(-0.5 * (th * th + z * z)) * bumpy;
+        double g = K.peak * std::exp(-0.5 * (th * th + z * z)) * lumps(r);
         if (!round && z > 0) { double t = (r - K.r) / K.tail, e = (th - 1.1 - 0.5 * t) / 0.45; g += 0.16 * K.peak * std::exp(-0.5 * e * e) * std::pow(max(0.0, 1 - t), 1.5) * (1 - std::exp(-z)); }
         o[k] += g;
       }
@@ -285,6 +289,10 @@ static Grid fill(const Nebula& N, int n, int m) {
 }
 
 int main(int c, char** v) {
+  if (c == 3 && !strcmp(v[1], "probe")) { // densities at fixed places, for the twin's test
+    Nebula N = draw(strtoul(v[2], 0, 10)); printf("[%s, %.9g, %.9g", v[2], N.radiusPc, N.rOut);
+    for (int i = 0; i < 12; i++) printf(", %.9g", gas(N, randDir(9, 2 * i), 0.15 + 0.17 * i)); printf("]\n"); return 0;
+  }
   if (c < 3) return 1;
   uint32_t seed = strtoul(v[1], 0, 10); int size = c > 3 ? atoi(v[3]) : 1000, n = c > 4 ? atoi(v[4]) : 512, m = c > 5 ? atoi(v[5]) : 256;
   Nebula N = draw(seed);

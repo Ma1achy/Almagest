@@ -20,7 +20,8 @@ import type { VtPrimSource } from './prims';
 type V3 = [number, number, number];
 export const VT_HII_MAX = 4096;
 /** Atlas cells: maps of each size, and the radius in pixels from which a region wants that size. */
-const ATLAS = { width: 2048, height: 1960 };
+/** Layers 0 and 1 hold the front maps, layer 2 the planetary nebulae (pn-gpu.ts). */
+export const ATLAS = { width: 2048, height: 1960 };
 const SIZES = [{ n: 512, count: 2, px: 220 }, { n: 256, count: 10, px: 80 }, { n: 128, count: 40, px: 20 }, { n: 64, count: 100, px: 3 }] as const;
 const WORK_FLOATS = 32 * 32 * 48 + 10 * 512 * 512 + 8 * 512 * 512 * 4 / 3 + 64;
 const JOB_BYTES = 256;
@@ -87,7 +88,7 @@ export class VtHii {
   built = 0;
 
   constructor(private device: GPUDevice, group: GPUBindGroupLayout) {
-    this.atlas = device.createTexture({ label: 'hii front maps', size: [ATLAS.width, ATLAS.height, 2], format: 'rgba16float',
+    this.atlas = device.createTexture({ label: 'hii front maps', size: [ATLAS.width, ATLAS.height, 3], format: 'rgba16float',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.stir = device.createTexture({ label: 'hii stirring', size: [STIR_TEXELS, STIR_TEXELS, STIR_TEXELS], dimension: '3d', format: 'rgba16float',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });

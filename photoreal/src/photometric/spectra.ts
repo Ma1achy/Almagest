@@ -277,6 +277,11 @@ export function nebularGroupLight(obs: ObsState): Float32Array {
   return out;
 }
 export const NEBULA_LOG_AGE = 6.3;
+/** erg/s of the strongest line of each gas row above, per 1e6 Lsun r: [O III] 5007, H-alpha, [N II] 6584. */
+export function nebulaUnit(): [number, number, number] {
+  const l = nebularLines({ q: 1, log10U: NEB_LOG_U, oh: gasParams.solarOH, ageYr: 10 ** NEBULA_LOG_AGE, neCm3: 10 }), ha = haPerMillionLsunR(NEBULA_LOG_AGE, 0);
+  return [ha * l.OIII5007 / l.Ha, ha, ha * l.NII6584 / l.Ha];
+}
 /** Gas and star rows of a compiled band table at NEBULA_LOG_AGE and solar metals. */
 export function youngLight(lut: Float32Array) {
   const at = (offset: number, c: number) => stellarGrid(NEBULA_LOG_AGE, 0, 0, SED_TABLE.grids.log10_z_solar.map((_, z) =>
