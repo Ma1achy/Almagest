@@ -229,8 +229,21 @@ fn follow_light(share: f32) {
   if (share < 1.) { auto_exp_state[5] = mix(black, aim[5]/max(aim[6],1e-30), part.y)*auto_exp_state[6]; }
 }
 
-fn seen_beside(i: u32, highlight: f32) -> f32 {
-  return f32(sh_counts[i])*smoothstep(highlight-16.,highlight-12.,meter_ev(f32(i)-.5));
+// Stops of the first histogram below which this share of the picture lies, read inside the bin.
+fn reading_at(share: f32) -> f32 {
+  var all = 0.0;
+  for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) { all += f32(sh_counts[i]); }
+  var cum = 0.0;
+  for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) {
+    let c = f32(sh_counts[i]);
+    if (c > 0. && cum+c >= share*all) { return mix(meter_ev(f32(i)-1.),meter_ev(f32(i)),(share*all-cum)/c); }
+    cum += c;
+  }
+  return AUTO_EXPOSURE_MIN_LOG2;
+}
+
+fn seen_beside(i: u32, field: f32) -> f32 {
+  return f32(sh_counts[i])*smoothstep(field-16.,field-12.,meter_ev(f32(i)-.5));
 }
 
 fn read_light() {
@@ -313,28 +326,20 @@ fn read_light() {
     // hot pixels fall in the top tail, empty corners in the bottom. Bins
     // straddling a cut contribute their overlap, so the reading moves
     // continuously as the frame changes.
-    // 99.5th percentile, interpolated inside its bin.
-    var highlight = AUTO_EXPOSURE_MIN_LOG2;
-    var cum = 0.0;
-    for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) {
-      let c = f32(sh_counts[i]);
-      let ev = meter_ev(f32(i)-.5);
-      let all = f32(active_w);
-      if (c>0. && cum<.995*all && cum+c>=.995*all) {
-        highlight = select(ev - .5*22./63. + (.995*all-cum)/c*22./63., ev - .5 + (.995*all-cum)/c, wide_meter());
-      }
-      cum += c;
-    }
-    // Light 12 to 16 stops below that is black in any picture that shows it, so it has no say: the sky behind a sunlit planet.
+    // By area, not by the brightest pixel: `field` is the brightest light that fills a thirtieth of the picture. A sun, a star or a
+    // disc smaller than that counts as no more than 3 stops over it, so the land and the galaxy about it keep their say.
+    let field = reading_at(29./30.);
+    let highlight = min(reading_at(.995), field+3.);
+    // Light 12 to 16 stops below the field is black in any picture that shows it, so it has no say: the sky behind a sunlit planet.
     var total = 0.0;
-    for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) { total += seen_beside(i,highlight); }
+    for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) { total += seen_beside(i,field); }
     let lo = .02*total;
     let hi = .98*total;
-    cum = 0.0;
+    var cum = 0.0;
     var logs = 0.0;
     var kept = 0.0;
     for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) {
-      let c = seen_beside(i,highlight);
+      let c = seen_beside(i,field);
       let overlap = max(0.,min(cum+c,hi)-max(cum,lo));
       logs += meter_ev(f32(i)-.5)*overlap;
       kept += overlap;

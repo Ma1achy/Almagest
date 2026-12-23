@@ -60,6 +60,10 @@ the picture. Exposure and display levels go two thirds of the way to a reading i
 moves faster than 30 of 255 levels a second. The meter keeps the last reading's bins for this. The sky goes dark at an even pace; the
 stops between sky and planet, where nothing changes, pass at once. Snapshots and a change of instrument go at once.
 
+The meter reads by area. Its field is the light that a thirtieth of the picture exceeds; a sun, star or disc smaller than that counts as no more
+than 3 stops over it, and light 12 to 16 stops below it has no say. One rule for all, tested by numbers on a planet on black, a galaxy with bright
+stars, a sun over ground, and the Milky Way over ground (`compareMeter`). A planet on less than a thirtieth of the picture is therefore white.
+
 ## Ground pages
 
 `body/land/`: a dry world without air, made by workers. A page is a pure function of face, level, place and seed: 64 cells a side, shared
@@ -68,14 +72,14 @@ edge nodes, 18 bytes a texel.
 | Layer | Format | Content |
 |---|---|---|
 | height | rg16f | metres from the page's middle; variance of the slopes left out |
-| share | rgba8 | four substances, by the names in the page's head; the rest is the head's mean of the others |
-| state | rgba8 | loose cover, wetness, what grows or lies on it (grass, snow: zero here), one spare |
+| share | rgba8 | the first four of five substances, by the names in the page's head; what the five leave of 1 is the head's mean of the others |
+| state | rgba8 | loose cover, wetness, what grows or lies on it (grass, snow: zero here), share of the fifth substance |
 | cover | rgba8 | square root of the ground under loose pieces over 2 m, 0.5 to 2 m, 12 cm to 0.5 m, and finer |
 | horizon | 2 x rgba8snorm, half resolution | edge of the ground in eight directions |
 
 - **The horizon table is for sky light and far shadow only.** Its steps (about 0.7 degrees) are wider than a sun. A sun cut by a ridge comes from a
   march over the pages (`land_edge`), tested with a ridge crossing the disc: the edge is within 0.07 of the sun's radius and the share within 0.043.
-- **The four substances are per page.** Neighbours that name different ones agree on their edge to 0.03 of a share (tested, also over cube edges).
+- **The five substances are per page.** Neighbours that name different ones agree on their edge to 0.03 of a share (tested, also over cube edges).
 - The class "finer" means loose stone only. Grass and snow go into the third state value, not into it.
 - Spectra are provisional numbers; dust beyond 2 um is a stand-in.
 - Bounced light is not there yet: `land_around()` returns zero, and shadows are black.

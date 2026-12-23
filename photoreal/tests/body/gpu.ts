@@ -427,6 +427,42 @@ export async function compareWings(instruments = ['human_eye', 'amateur_cmos', '
   return { rows, errors };
 }
 
+/** What the light meter takes for the photographic key in made-up pictures: shares of the frame by stops, one rule for all. */
+export async function compareMeter() {
+  const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
+  device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
+  const code = resolveWgslModule('main', { main: autoExposure, 'meter-bins.wgsl': meterBins, 'packed-light.wgsl': packedLight, 'splat-types.wgsl': splatTypes, 'generated/abi.wgsl': abi, 'generated/constants.wgsl': constants });
+  const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'adapt_auto_exposure' } });
+  const uniform = device.createBuffer({ size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), bins = device.createBuffer({ size: 768, usage: S }), state = device.createBuffer({ size: 576, usage: S });
+  const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: ([[1, uniform], [3, bins], [4, state]] as const).map(([binding, buffer]) => ({ binding, resource: { buffer } })) });
+  // Bins of one stop: 1 is 2^-14 nMgy a square arcsecond.
+  const key = async (parts: [stops: number, share: number][]) => {
+    const u = new Float32Array(48), b = new Uint32Array(192);
+    u.set([2, 0, .5, 1, 1, 1, 1200, 100, 1, .01, 0, 1e-12], 0); u.set([1, 1, 1, 0, 0, 0, 1, 64, 100, 102400], 20); u.set([0, .995, 2, 0], 36); u[47] = 1;
+    for (const [at, share] of parts) { b[at + 15]! += share * 1e6; b[at + 79]! += share * 1e6; }
+    device.queue.writeBuffer(uniform, 0, u); device.queue.writeBuffer(bins, 0, b);
+    const back = device.createBuffer({ size: 64, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+    pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(1); pass.end();
+    enc.copyBufferToBuffer(state, 0, back, 0, 64);
+    device.queue.submit([enc.finish()]);
+    await back.mapAsync(GPUMapMode.READ);
+    return +(Math.log2(new Float32Array(back.getMappedRange())[2]! / 1.08e-4)).toFixed(2);
+  };
+  const spread = (from: number, to: number, share: number) => Array.from({ length: to - from + 1 }, (_, n) => [from + n, share / (to - from + 1)] as [number, number]);
+  const out = {
+    // The planet is at 21 to 23 stops, sky at 0 to 3.
+    planetOnBlack: await key([...spread(0, 3, .87), ...spread(21, 23, .13)]), planetSmall: await key([...spread(0, 3, .98), ...spread(21, 23, .02)]),
+    // A galaxy at -2 to 8 stops, with stars up to 30 on a hundredth of the picture.
+    galaxy: await key(spread(-2, 8, 1)), galaxyWithStars: await key([...spread(-2, 8, .99), ...spread(12, 30, .01)]),
+    // Ground at 19 to 23 stops, a sun at 41 on a thousandth and on a fiftieth.
+    ground: await key(spread(19, 23, 1)), groundWithSun: await key([...spread(19, 23, .999), [41, .001]]), groundWithWideSun: await key([...spread(19, 23, .98), [41, .02]]),
+    // Night: the Milky Way at 1 to 4 over ground of a fifth's albedo that it lights, at -3 to 0.
+    skyAlone: await key(spread(1, 4, 1)), skyOverGround: await key([...spread(1, 4, .6), ...spread(-3, 0, .4)]), errors,
+  };
+  device.destroy();
+  return out;
+}
+
 /** Exposure and display levels on their way from one light to another 20 stops brighter: never more than the pace allows, on without a new reading, and exact arrival. */
 export async function compareFollow() {
   const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;

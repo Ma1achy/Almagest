@@ -15,5 +15,5 @@ try {
   const page = await browser.newPage(), url = server.resolvedUrls.local[0];
   await page.route('**/blank', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await page.goto(url + 'blank');
-  console.log(JSON.stringify(await page.evaluate(async (names) => { const t = await import('/tests/body/gpu.ts'); const out = {}; for (const n of names) out[n] = await t[n](); return out; }, process.argv[2]?.split(',') ?? ['compareLight', 'compareRim', 'compareEvenGround', 'compareRidge', 'compareHorizon', 'compareFlight', 'compareWings', 'compareFollow']), null, 1));
+  console.log(JSON.stringify(await page.evaluate(async (names) => { const t = await import('/tests/body/gpu.ts'); const out = {}; for (const n of names) out[n] = await t[n](); return out; }, process.argv[2]?.split(',') ?? ['compareLight', 'compareRim', 'compareEvenGround', 'compareRidge', 'compareHorizon', 'compareFlight', 'compareWings', 'compareFollow', 'compareMeter']), null, 1));
 } finally { await browser?.close(); await server.close(); }
