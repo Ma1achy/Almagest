@@ -23,6 +23,8 @@ const HII_COLOUR: u32 = 8u;
 const HII_MAX: u32 = 12u;
 // alphaB x (cm per pc)^3 / 1e49.
 const HII_RECOMB: f32 = 7.61e-7;
+// Share of the largest front radius from which light in open directions thins out (its light is in hii-clusters.ts, escaping).
+const HII_FADE: f32 = 0.35;
 // Below this radius in pixels a region is a Gaussian of the same light; the map is full at twice it.
 const HII_MIN_PX: f32 = 3.0;
 
@@ -96,9 +98,9 @@ fn hii_stir(row: u32, p: vec3f, px: f32) -> vec4f { // w: the eddies' own x, uni
   let r = length(p);
   return vec4f(s * (0.0877 * L * sqrt(L) * r / (r + 0.15 * R)), s.x);
 }
-// A map holds one radius a direction, so its own fine detail can only be bumps on a ball. The march reads it at this
-// angle (radians, to the nearest level) and takes what is finer from the gas itself, where it is: hii_shift.
-const HII_ANGLE: f32 = 0.16;
+// A map holds one radius a direction, so its own fine detail can only be bumps on a ball or rays from the star; read much
+// coarser than this it loses the torn sheets that shadows make. The march reads it at this angle (radians, to the nearest level) and takes what is finer from the gas itself, where it is: hii_shift.
+const HII_ANGLE: f32 = 0.028;
 fn hii_texel(row: u32) -> f32 { return 3.5449077 / vt_tables[row + 1u].z; }
 fn hii_base(row: u32) -> f32 { return round(max(log2(HII_ANGLE / hii_texel(row)), 0.0)); }
 fn hii_patch(row: u32) -> f32 { return hii_texel(row) * exp2(hii_base(row)); }
@@ -268,17 +270,18 @@ fn hii_limit(ray: VtRay, t: f32) -> f32 {
     let wait = max((*h).t0 - t, 0.0);
     if (r > (*h).lit) { best = min(best, wait + max(r - (*h).lit, 0.05 * (*h).lit) / (*h).scale); continue; }
     let per = (*h).scale / length(ray.d);
-    let tex = hii_texel((*h).row) * r;
     // The gas's detail folds the front this far either side of the map's.
     let fold = 1.5 * hii_patch((*h).row) * (*h).knot.front;
     let gap = select(0.0, max(abs((*h).knot.front - (*h).knot.r) - fold, 0.0), (*h).held);
     let px = (ray.fp0 + ray.fp_rate * max(t, 0.0)) * per;
-    // The gap is the one toward the star; a lobe beside the ray can be nearer, so no step passes a twentieth of the region.
-    let near = min(min(max(max(2.0 * px, 1.4 * tex), 0.3 * gap), 0.05 * (*h).lit), crf_limit(i, p, px));
+    // The gap is the one toward the star; a lobe beside the ray can be nearer, so no step passes a tenth of the region.
+    let base = max(1.5 * px, 0.7 * hii_patch((*h).row) * r);
+    let hollow = select(1e30, max(0.5 * abs((*h).knot.r - (*h).knot.w * (*h).knot.front), 0.12 * (*h).knot.w * (*h).knot.front), (*h).held && (*h).knot.w > 0.02);
+    let near = min(min(max(base, min(0.4 * gap, hollow)), 0.1 * (*h).lit), crf_limit(i, p, px));
     // Each ray has its own pace: steps in step with the next ray's would print contour lines on a grazed wall.
     best = min(best, wait + near * (0.7 + 0.6 * ray.jitter) / (*h).scale);
     // Finer detail than this is smaller than a step, and than the depth clumps shift the front by: it would be grain.
-    if (near / (*h).pc < least) { least = near / (*h).pc; hii_fine = 0.6 * least; }
+    if (near / (*h).pc < least) { least = near / (*h).pc; hii_fine = 0.35 * least; }
     hii_fp = max(hii_fp, 2.0 * hii_patch((*h).row) * r / (*h).pc);
   }
   return best;
@@ -321,13 +324,14 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     }
     let rs = length(star);
     if (rs > (*h).own) { (*h).held = false; continue; }
-    let window = 1.0 - smoothstep(0.85 * (*h).lit, (*h).lit, rs);
     let foot = (ray.fp0 + ray.fp_rate * max(t1, 0.0)) * (*h).scale / length(ray.d);
     if (!(*h).held) { (*h).knot = hii_knot(row, (*h).oc + t0 * (*h).dl, foot); }
     let A = (*h).knot;
     let B = hii_knot(row, p1, foot);
     (*h).knot = B;
     (*h).held = true;
+    // Where no wall stops the light it runs on into the disc's thin gas: hand it over a long way, not at a ball's surface.
+    let window = (1.0 - smoothstep(0.85 * (*h).lit, (*h).lit, rs)) * (1.0 - (1.0 - 0.5 * (A.closed + B.closed)) * smoothstep(HII_FADE, 1.0, 1.3 * rs / (*h).lit));
     let R = sqrt(A.front * B.front);
     let K = 0.5 * (A.k + B.k);
     let w = 0.5 * (A.w + B.w);

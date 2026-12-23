@@ -83,15 +83,16 @@ export function clusterMass(total: number, k: number) {
 }
 
 /**
- * Ionising photons/s a region turns into lines: what its dust leaves (0.82 - 0.145 lg Q49) less what escapes
- * through its open side, by age. Fits [M] to the first 100 front maps of the Milky Way, within 3% on the total (single regions scatter by 0.36); the maps
+ * Ionising photons/s a region turns into lines: what its dust leaves (0.80 - 0.13 lg Q49) less what escapes
+ * through its open side, by age. Fits [M] to the first 100 front maps of the Milky Way with the thinning in open
+ * directions (HII_FADE in hii-march.wgsl), within 1% on the total (single regions scatter by 0.36); the maps
  * themselves decide what each region shows, this only what is left for the diffuse gas.
  */
 export function regionPhotons(c: { q: number; ageMyr: number }) {
   return leftByDust(c.q) * (1 - escaping(c.ageMyr));
 }
-const leftByDust = (q: number) => q * Math.max(0.3, 0.82 - 0.145 * Math.log10(q / 1e49));
-const escaping = (ageMyr: number) => 0.1 + 0.55 / (1 + (4.5 / Math.max(ageMyr, 0.01)) ** 3);
+const leftByDust = (q: number) => q * Math.max(0.3, 0.8 - 0.13 * Math.log10(q / 1e49));
+const escaping = (ageMyr: number) => 0.2 + 0.45 / (1 + (3.5 / Math.max(ageMyr, 0.01)) ** 3);
 /** ... and those it leaks to the diffuse gas around. */
 export const leakedPhotons = (c: { q: number; ageMyr: number }) => leftByDust(c.q) * escaping(c.ageMyr);
 
@@ -237,6 +238,9 @@ export function clusterStarLum(ctx: GalaxyStructureContext) {
   const seed = ctx.params.seed >>> 0, unit = ctx.gas.ionised.mappedStars / ctx.hii.mass, pc = 1000 * ctx.gas.kpcPerUnit;
   return ctx.hii.clusters.reduce((a, c) => a + unit * c.massMsun * clusterStars(c, seed, pc).share, 0);
 }
+
+/** How far a front map looks, pc: past the clouds, and past where thin gas lets the light go (fronts reach 0.6-3.6 times the even-gas radius [M, 100 maps]). */
+export const frontReach = (c: HiiCluster) => Math.max(8 * c.sigmaPc, 2.5 * c.cloudPc, 30, 5 * spitzer(c.q, CLOUD_N, c.ageMyr));
 
 /** The scene's density structure: unit-mean field at a scene point and footprint (scene units). */
 export type SceneField = (p: V3, footprint: number) => number;

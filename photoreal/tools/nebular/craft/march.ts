@@ -105,7 +105,7 @@ export class Painter {
         held = true;
         const R = Math.sqrt(A[1]! * B[1]!), K = 0.5 * (A[2]! + B[2]!), w = 0.5 * (A[3]! + B[3]!), a = 0.5 * (A[5]! + B[5]!), k = K / R, D = R * (1 - w), tx = tex * R;
         const d0 = A[1]! - A[0]! - 0.8 * tx * was, d1 = B[1]! - B[0]! - 0.8 * tx * clump, dm = 0.5 * (d0 + d1), used = 0.5 * (A[4]! + B[4]!);
-        const V = Math.max(shellVolume(K, w), 1e-5), cut = Math.exp(-clamp(k * D, -60, 60)), window = 1 - smooth(0.85 * this.lit, this.lit, r);
+        const V = Math.max(shellVolume(K, w), 1e-5), cut = Math.exp(-clamp(k * D, -60, 60)), window = (1 - smooth(0.85 * this.lit, this.lit, r)) * (1 - (1 - 0.5 * (A[8]! + B[8]!)) * smooth(0.35, 1, 1.3 * r / this.lit));
         const J = used * this.qH / (4 * Math.PI * (R ** 3 * V + 2 * a * a * R * shellDepth(K, w))), fold = 0.3 * w * R;
         let glow = window * Math.max(0, mean(d0, d1, k, a) - cut * mean(d0 - D - fold * was, d1 - D - fold * clump, k, a)) * J * Math.max(phi, 1e-6) ** 0.4 / (0.55 + 0.45 * width / (width + 12));
         const left = (q: number) => { const e = clamp(1 - q / R, w, 1); return e <= w ? 1 : 1 - clamp(Math.exp(-K * (1 - e)) * e ** 3 * shellVolume(K * e, w / e) / V, 0, 1); };

@@ -8,7 +8,7 @@ import { GAS_MAP_PHI, GAS_MAP_R, prepareGasMaps, TAU_PER_H } from '../../../src/
 import { HA_PER_PHOTON } from '../../../src/photometric/physics/gas/ionisation';
 import { buildFrontMap, octEncode, type FrontMap } from '../../../src/photometric/physics/nebular/front';
 import { channelGrainOptics, haPerMillionLsunR, NEBULA_LOG_AGE, nebularGroupLight, resolveBandWavelengthsUm } from '../../../src/photometric/spectra';
-import { birthGas, clusterStars, discMean, type HiiCluster } from '../../../src/photometric/volume/hii-clusters';
+import { birthGas, clusterStars, frontReach, discMean, type HiiCluster } from '../../../src/photometric/volume/hii-clusters';
 import { stirTile, STIR_N } from '../../../src/photometric/physics/nebular/stir';
 import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../src/photometric/physics/nebular/crafted';
 import { buildCraftMap, type CraftMap } from '../../../src/photometric/physics/nebular/crafted-front';
@@ -62,7 +62,7 @@ export interface Region {
 }
 export function region(s: Scene, c: HiiCluster, crafted: boolean, n = 512, cache?: string): Region {
   // The disc's mean gas hardly changes over a region: read it once on a coarse grid.
-  const rMax = Math.max(8 * c.sigmaPc, 2.5 * c.cloudPc, 30), G = 13, span = 1.3 * Math.max(rMax, 4 * c.cloudPc), grid = new Float64Array(G ** 3);
+  const rMax = frontReach(c), G = 13, span = 1.3 * Math.max(rMax, 4 * c.cloudPc), grid = new Float64Array(G ** 3);
   for (let k = 0; k < G; k++) for (let j = 0; j < G; j++) for (let i = 0; i < G; i++)
     grid[i + G * (j + G * k)] = s.mean([i, j, k].map((x, a) => c.centre[a]! + (2 * x / (G - 1) - 1) * span / s.pc) as V3);
   const mean = (x: number, y: number, z: number) => {
