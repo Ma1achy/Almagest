@@ -94,8 +94,9 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
         if (pass.name === range?.through) break;
         continue;
       }
-      // Both name the pass in what goes wrong: the group in the device's own message, the text in a thrown one.
-      enc.pushDebugGroup?.(pass.name);
+      // Both name the pass in what goes wrong: the label in the device's own message, the text in a thrown one.
+      // (No debug groups: a pass may leave the encoder it was given.)
+      enc.label = pass.name;
       let bits: ReturnType<typeof pass.encode>;
       try {
         bits = pass.encode(enc, ctx);
@@ -103,7 +104,6 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
         if (error instanceof TypeError || error instanceof ReferenceError) error.message = `pass '${pass.name}': ${error.message}`;
         throw error;
       }
-      enc.popDebugGroup?.();
       const r = typeof bits === 'number' ? { extra: bits } : bits ?? {};
       tsMask |= r.extra ?? 0;
       if (ctx.tsOn && pass.timestampSlots) {
