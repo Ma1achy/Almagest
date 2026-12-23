@@ -810,6 +810,12 @@ laid down is the parcels' own mass.
   of it has, with 59,000 calls.
 - Mass drawn over mass of the parcels at 3 Myr: .991, the same within 8 kpc, from
   8 to 20 and beyond. The missing .9 % is not traced yet.
+- Over 19 playback frames the drawn gas changes less from frame to frame than the
+  parcels do (second difference .056 against .121 at the median, .54 against 1.02
+  at the 99th percentile).
+- The flow is followed out to 1.1^8 = 2.1 times the old edge. Before, 54 % and 29 %
+  of the discs' atomic gas lay beyond the last ring and copied its motion, and the
+  parcels stopped at 25 kpc where the gas still had weight: a hard rim at 3 Myr.
 
 **On the GPU** (on paper; no shader yet). Portable WGSL has no atomic floats. Two
 ways: add in fixed point with atomic integers, or sort the parcels into bricks and
@@ -862,7 +868,7 @@ steps at playing speed. Pictures: the Antennae only.
 
 ## 16. Light of young stars against a published population
 
-Stars younger than 126 Myr are born once, from the galaxy's star formation rate,
+Stars younger than 100 Myr are born once, from the galaxy's star formation rate,
 and each age is drawn in one place: its H II region, its association, or the thin
 disc (`youngPlace`). Before, regions, associations and disc each had their own
 light, and the galaxy held about a fifth of what its rate makes.
@@ -894,15 +900,56 @@ FSPS gives 136, 159, 162, 129 and 99; the scenes draw 92 and 88 over 12 Myr.
   masses M^-2 from 1e3 to 1e5 M_sun (the top is assumed), so 20,000 to 40,000 of them in
   our scenes. Each is then moved for its own age: rotation past the arm, and the
   epicycle of its cloud's random speed (7.8 km/s, Stark & Brand 1989).
-  - *Knots*, under 20 Myr: still beside the gas.
-  - *Skirt*, 20-126 Myr: its stars leave at 3 km/s and shear into short streams,
+  - *Knots*, under 10 Myr: still beside the gas.
+  - *Skirt*, 10-100 Myr: its stars leave at 3 km/s and shear into short streams,
     a smooth blue band downstream of the lane.
+  - *Middle*, 100 Myr-1 Gyr: a thin layer with broad arms, deeper than the old
+    stars' by what their lower random speeds allow in the same wave (Lin & Shu's
+    reduction factor; speeds by age from Aumer & Binney 2009).
   - *Older*: the disc, with broad arms at the measured depth. Arm to interarm at
     2 um is 1.32 in the Milky Way (Drimmel & Spergel 2001) and 1.8-3 in M51 (Rix &
     Rieke 1993). It was 7 with a cusp, for all ages alike, plus a noise texture
     that old stars do not have. The rule between the two galaxies is assumed.
-  The two young ages have their own spectra (populations 5 and 7; before: outer and
-  inner). Light per age is unchanged. The catalogue's 1,100 association rows, seen as
-  single objects from near, still stand for more mass each than real ones.
+  Knots, skirt and middle have their own spectra (populations 5, 7 and 6).
+- **How much, by age** (`physics/star-history.ts`). The gas sets the present rate.
+  Earlier rates, and the radial shapes of the middle and old stars, are the mean of
+  the census galaxies (`census/`, taken unchanged) of the same stellar mass, rate and
+  bulge share. The reader makes three choices of its own:
+  - Births are read, not light: the census counts the r light of ionised gas with the
+    youngest stars, which here belongs to the H II regions (9.9e8 against 5.7e8 L_sun
+    per M_sun/yr).
+  - The present rate is the mean of the last 10 Myr, the rate H II regions show. With
+    the census's own latest step, a quiet galaxy's H II light came out 3.4 times
+    what its gas allows.
+  - The pool of 1,200 galaxies is baked (67 kB); drawing it took 0.1-0.4 s.
+  Milky Way: births .90 (10-100 Myr) and 1.24 (100 Myr-1 Gyr) of today's rate; scale
+  lengths 1.28 and .92 of the disc's. Not read: the census's clumping, drift, height
+  and metals.
+- **Groups near the camera** (`subsystems/near-groups.ts`). The same groups are drawn as
+  stars where their stars can be told apart, and as glow elsewhere. Members follow the
+  usual mass function for the group's own mass and age, so small groups often have no
+  bright star, and lie in clumps of dimension 2.3. What becomes dots leaves the glow,
+  by apparent brightness, so nothing pops. Balance: .988 to 1.033 over the places
+  tested. A worker makes the list for the whole sky and keeps groups that stay in
+  range; the frame copies the last finished list. 13,000 dots at the Sun, 24,000 to
+  42,000 in the ring and inner disc, of 65,536 at most.
 - **Assumed:** a fifth of a young complex lies outside its gas; half of an
   association is gone by 36 Myr (this decides which rows can be seen as objects).
+
+## 17. Where the march takes its light
+
+- **Starlight on dust**: the table of section 13, for every camera.
+- **Dust's own infrared**: a table in the galaxy's own coordinates, 96 x 64 x 32 a
+  system, summed toward the eye. It replaces the screen's froxel grid and that
+  grid's fill pass. A picture kept for far galaxies (`volume/closure.ts`) refills it
+  for its own camera; it is not refilled while the eye and bands stand still.
+- **Filter layers** (`light-layers.ts`): one march carries any number of channels. Each
+  layer stacks its own rows of that table. Step length follows the most opaque
+  channel, and structure is kept for the clearest one.
+- **H II regions**: gas light has three parts, ionised, diffuse and 21 cm, each with
+  its own spectrum. The warm dust of a region is spread along the chord with the
+  light of its cluster, so it has no edge.
+- **Noise table** (`gamer-lut.r16f`): each octave has its own shear frame. The CPU twin
+  agrees with the GPU to 8.2e-5, 1.3e-3, .026 and .30 at the 99th percentile of the
+  four bands, where one f32 step of position already moves them by 4.1e-5, 7.7e-4,
+  .017 and .18.

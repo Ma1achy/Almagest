@@ -2,13 +2,13 @@ import { expect, it } from 'vitest';
 import { SCENARIO_BY_ID } from '../../src/photometric/presets';
 import { galaxyInput, stellarBudget } from '../../src/photometric/physics/galaxy-model';
 import { drawPool } from '../../src/photometric/census/history-pool';
-import { bakedPool, BAKED_STEP, FIELDS, shapeAt, starHistory } from '../../src/photometric/physics/star-history';
+import { bakedPool, BAKED_STEP, FIELDS, HEAD, shapeAt, starHistory } from '../../src/photometric/physics/star-history';
 
 it('is baked from the census as it stands', () => {
   const live = drawPool(), baked = bakedPool();
   expect(baked.length).toBe(live.length);
   let worst = 0;
-  live.forEach((v, i) => { worst = Math.max(worst, Math.abs(Math.min(32.767, v) - baked[i]!) / BAKED_STEP[i % FIELDS < 6 ? 0 : 1]!); });
+  live.forEach((v, i) => { worst = Math.max(worst, Math.abs(Math.min(32.767, v) - baked[i]!) / BAKED_STEP[i % FIELDS < HEAD ? 0 : 1]!); });
   expect(worst).toBeLessThan(.51);
 });
 

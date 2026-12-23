@@ -59,27 +59,27 @@ const LOCKED: Record<string, {
   pitchDeg: number; hiMassMsun: number; hiRadiusKpc: number;
 }> = {
   real_m31: {
-    discScaleLengthKpc: 4.28, bulgeLightFraction: 0.196, bulgeHalfLightKpc: 0.73, discMeanAbsZKpc: 1.42,
+    discScaleLengthKpc: 4.25, bulgeLightFraction: 0.196, bulgeHalfLightKpc: 0.73, discMeanAbsZKpc: 1.81,
     pitchDeg: 8.71, hiMassMsun: 2.81e10, hiRadiusKpc: 45.5,
   },
   real_m33: {
-    discScaleLengthKpc: 1.77, bulgeLightFraction: 0.011, bulgeHalfLightKpc: 0.221, discMeanAbsZKpc: 0.290,
+    discScaleLengthKpc: 1.66, bulgeLightFraction: 0.011, bulgeHalfLightKpc: 0.221, discMeanAbsZKpc: 0.304,
     pitchDeg: 30.0, hiMassMsun: 4.16e9, hiRadiusKpc: 17.3,
   },
   real_lmc: {
-    discScaleLengthKpc: 1.09, bulgeLightFraction: 0.011, bulgeHalfLightKpc: 0.163, discMeanAbsZKpc: 0.620,
+    discScaleLengthKpc: 1.34, bulgeLightFraction: 0.011, bulgeHalfLightKpc: 0.163, discMeanAbsZKpc: 0.6,
     pitchDeg: 25.0, hiMassMsun: 1.88e9, hiRadiusKpc: 11.6,
   },
   real_ngc4565: {
-    discScaleLengthKpc: 4.90, bulgeLightFraction: 0.210, bulgeHalfLightKpc: 0.797, discMeanAbsZKpc: 0.611,
+    discScaleLengthKpc: 4.93, bulgeLightFraction: 0.210, bulgeHalfLightKpc: 0.797, discMeanAbsZKpc: 0.759,
     pitchDeg: 15, hiMassMsun: 2.24e10, hiRadiusKpc: 40.51,
   },
   real_m106: {
-    discScaleLengthKpc: 2.66, bulgeLightFraction: 0.053, bulgeHalfLightKpc: 0.400, discMeanAbsZKpc: 0.408,
+    discScaleLengthKpc: 2.66, bulgeLightFraction: 0.053, bulgeHalfLightKpc: 0.400, discMeanAbsZKpc: 0.513,
     pitchDeg: 13.2, hiMassMsun: 7.36e9, hiRadiusKpc: 23.07,
   },
   real_m51: {
-    discScaleLengthKpc: 2.66, bulgeLightFraction: 0.057, bulgeHalfLightKpc: 0.409, discMeanAbsZKpc: 0.387,
+    discScaleLengthKpc: 2.54, bulgeLightFraction: 0.057, bulgeHalfLightKpc: 0.409, discMeanAbsZKpc: 0.443,
     pitchDeg: 20.0, hiMassMsun: 1.21e10, hiRadiusKpc: 29.7,
   },
 };

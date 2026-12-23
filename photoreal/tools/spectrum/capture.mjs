@@ -1,6 +1,6 @@
 // Pictures of the running renderer at any wavelength, through the headless session:
 //   node tools/spectrum/capture.mjs OUTPUT_DIR jobs.json
-// A job: {id, preset?, params?, camera?, survey?, obs?, bands?: [{um, width?} x3], query?, width?, height?, dpr?, time? (GPU and main-thread ms while moving), root? (another checkout)}.
+// A job: {id, preset?, params?, camera?, survey?, obs?, bands?: [{um, width?} x3], query?, width?, height?, dpr?, time? (GPU and main-thread ms while moving), move? (a second picture, ID-moving, taken in flight), root? (another checkout)}.
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -48,7 +48,9 @@ try {
       const view = structuredClone(globalThis.__view);
       if (j.survey) s.setInstrument({ surveyPreset: j.survey });
       s.setInstrument({ obs: { freezeDetectorNoise: true, ...j.obs } });
-      const notes = j.bands ? s.observeBands(j.bands) : [];
+      const notes = j.bands && s.observeBands ? s.observeBands(j.bands) ?? [] : [];
+      // An older checkout knows only the three centres.
+      if (j.bands && !s.observeBands) s.setInstrument({ obs: { surveyPreset: 'custom_lambda', bandIds: ['custom_r', 'custom_g', 'custom_b'], bandWavelengthsUm: j.bands.map(b => b.um) } });
       // A new distance moves the camera to frame the target: go back to the preset's own view.
       s.setCamera(j.camera ?? view);
       return notes;
@@ -64,10 +66,21 @@ try {
     await page.waitForTimeout(job.settle ?? 8000);
     await page.screenshot({ path: join(out, job.id + '.png') });
     writeFileSync(join(out, job.id + '.txt'), notes.join('\n'));
+    // Small steady steps of the camera: along the disc in flight, round the target in orbit.
+    await page.evaluate(() => { globalThis.__step = (c, d) => c.mode === 'orbit' ? { ...c, azDeg: (c.azDeg ?? 0) + 200 * d } : { ...c, flyPos: [c.flyPos[0] + d, c.flyPos[1], c.flyPos[2]] }; });
+    if (job.move) {
+      await page.evaluate(async () => {
+        const s = window.__galaxySession, c = structuredClone(s.state().camera); let i = 0; globalThis.__moving = true;
+        const on = () => { if (!globalThis.__moving) { s.setCamera(c); return; } s.setCamera(globalThis.__step(c, 3e-4 * i++)); requestAnimationFrame(on); };
+        on(); await new Promise(r => setTimeout(r, 1500));
+      });
+      await page.screenshot({ path: join(out, job.id + '-moving.png') });
+      await page.evaluate(async () => { globalThis.__moving = false; await new Promise(r => setTimeout(r, 1000)); });
+    }
     if (job.time) console.log('TIME', job.id, JSON.stringify(await page.evaluate(async () => {
       const s = window.__galaxySession, c = structuredClone(s.state().camera), gpu = [], cpu = []; let last;
       for (let i = 0; i < 90; i++) {
-        s.setCamera({ ...c, flyPos: [c.flyPos[0] + 2e-6 * (i % 2 ? i : -i), c.flyPos[1], c.flyPos[2]] });
+        s.setCamera(globalThis.__step(c, 2e-6 * (i % 2 ? i : -i)));
         await new Promise(r => requestAnimationFrame(r));
         const t = s.telemetry(); if (!t) continue;
         cpu.push(t.cpuMs ?? t.frameMs ?? 0);
@@ -75,7 +88,7 @@ try {
       }
       const fly = [];
       for (let i = 0; i < 90; i++) {
-        const t0 = performance.now(); s.setCamera({ ...c, flyPos: [c.flyPos[0] - 3e-4 * i, c.flyPos[1], c.flyPos[2]] });
+        const t0 = performance.now(); s.setCamera(globalThis.__step(c, -3e-4 * i));
         await new Promise(r => requestAnimationFrame(r)); const t = s.telemetry(); fly.push(+(t?.cpuMs ?? 0));
       }
       s.setCamera(c); fly.sort((x, y) => x - y);

@@ -9,19 +9,22 @@
  *
  * The census counts the r light of ionised gas with the youngest stars. Here
  * that light belongs to the H II regions, so births are read, not light: each
- * group's census light over that of a steady present rate from the same table.
+ * group's census light over that of a steady rate from the same table. The
+ * present rate is the mean of the last 10 Myr, the one H II regions show and
+ * the one a scene's gas sets; the census's own is that of its latest step.
  */
 import baked from './data/star-history.json';
 
 /** Radii the shapes are kept at, disc scale lengths; between them ln light runs straight, as an exponential's does. */
 export const SHAPE_KNOTS = [0, .5, 1, 2, 3, 4.5, 7, 12] as const;
 const K = SHAPE_KNOTS.length;
-export const FIELDS = 6 + 2 * K;
-/** Steps of the baked whole numbers: the first six fields, the shapes. */
+/** Fields before the shapes, and all of them. */
+export const HEAD = 5, FIELDS = HEAD + 2 * K;
+/** Steps of the baked whole numbers: the head, the shapes. */
 export const BAKED_STEP = [1e-3, 2e-3] as const;
 
 export interface StarHistory {
-  /** Births of the last 10 Myr, 10-100 Myr and 100 Myr-1 Gyr over the present rate. */
+  /** Births of the last 10 Myr (1 by definition), 10-100 Myr and 100 Myr-1 Gyr over the present rate. */
   births: [number, number, number];
   /** ln r light per area of the 100 Myr-1 Gyr and of the older stars at SHAPE_KNOTS, for unit light and unit scale length. */
   middle: Float64Array; old: Float64Array;
@@ -34,7 +37,7 @@ export function bakedPool(): Float64Array {
   if (!pool) {
     const raw = atob(baked.pool), n = raw.length / 2;
     pool = new Float64Array(n);
-    for (let i = 0; i < n; i++) pool[i] = ((raw.charCodeAt(2 * i) | raw.charCodeAt(2 * i + 1) << 8) << 16 >> 16) * BAKED_STEP[i % FIELDS < 6 ? 0 : 1];
+    for (let i = 0; i < n; i++) pool[i] = ((raw.charCodeAt(2 * i) | raw.charCodeAt(2 * i + 1) << 8) << 16 >> 16) * BAKED_STEP[i % FIELDS < HEAD ? 0 : 1];
   }
   return pool;
 }
@@ -54,10 +57,10 @@ export function starHistory(stars: number, sfr: number, bulge: number): StarHist
     const w = Math.exp(.5 * (least - far[i]!));
     if (w < .01) continue;
     sum += w; squares += w * w;
-    for (let k = 3; k < FIELDS; k++) mean[k]! += w * (k < 6 ? all[i * FIELDS + k]! : Math.exp(all[i * FIELDS + k]!));
+    for (let k = 3; k < FIELDS; k++) mean[k]! += w * (k < HEAD ? all[i * FIELDS + k]! : Math.exp(all[i * FIELDS + k]!));
   }
-  for (let k = 3; k < FIELDS; k++) mean[k] = k < 6 ? mean[k]! / sum : Math.log(mean[k]! / sum);
-  const h: StarHistory = { births: [mean[3]!, mean[4]!, mean[5]!], middle: mean.slice(6, 6 + K), old: mean.slice(6 + K), weight: sum * sum / squares };
+  for (let k = 3; k < FIELDS; k++) mean[k] = k < HEAD ? mean[k]! / sum : Math.log(mean[k]! / sum);
+  const h: StarHistory = { births: [1, mean[3]!, mean[4]!], middle: mean.slice(HEAD, HEAD + K), old: mean.slice(HEAD + K), weight: sum * sum / squares };
   if (kept.size > 64) kept.clear();
   kept.set(key, h);
   return h;

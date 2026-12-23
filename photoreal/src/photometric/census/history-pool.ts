@@ -22,15 +22,15 @@ function steady(fe: number): number[] {
   return [sums[0]!, sums[1]! - sums[0]!, sums[2]! - sums[1]!];
 }
 
-/** Rows of FIELDS numbers: log stellar mass, log present rate, bulge share, births of the three groups over the present rate, then ln light per area of the middle and old stars at SHAPE_KNOTS. */
+/** Rows of FIELDS numbers: log stellar mass, log rate of the last 10 Myr, bulge share, births of 10-100 Myr and 100 Myr-1 Gyr over that rate, then ln light per area of the middle and old stars at SHAPE_KNOTS. */
 export function drawPool(): Float64Array {
   const out = new Float64Array(POOL * FIELDS);
   for (let i = 0; i < POOL; i++) {
     const name = { hi: 0x5e1f, lo: i }, f = formation({ name, path: pathOf(name, 10 ** (FIRST + SPAN * (i + .5) / POOL), 0), t: ageAt(0) }), g = f.galaxy;
     // The metals the census gave those very stars.
-    const one = steady(f.at(g.discScale)[0]!.metals), births = one.map((v, k) => g.byAge[k * NB + R_BAND]! / g.sfr / v);
+    const one = steady(f.at(g.discScale)[0]!.metals), [now, ...before] = one.map((v, k) => g.byAge[k * NB + R_BAND]! / v);
     const at = SHAPE_KNOTS.map(x => f.at(x * g.discScale)), unit = [2, 3].map(c => f.disc[c * NB + R_BAND]! / g.discScale ** 2 || 1);
-    out.set([Math.log10(g.stars), Math.log10(g.sfr), g.bulge, ...births, ...[0, 1].flatMap(c => at.map(p => Math.log(Math.max(1e-24, p[2 + c]!.light / unit[c]!))))], i * FIELDS);
+    out.set([Math.log10(g.stars), Math.log10(now!), g.bulge, ...before.map(v => v / now!), ...[0, 1].flatMap(c => at.map(p => Math.log(Math.max(1e-24, p[2 + c]!.light / unit[c]!))))], i * FIELDS);
   }
   return out;
 }
