@@ -25,6 +25,17 @@ fn spline(offset: f32) -> f32 {
   return select(tail * tail * tail, 4.0 - x * x * (6.0 - 3.0 * x), x < 1.0) / 6.0;
 }
 
+@group(0) @binding(16) var ball_warm: texture_2d_array<f32>;   // radiance by heat, 73 longitudes from noon by 37 latitudes from pole to pole: warm.ts
+fn warm(b: Ball, normal: vec3f) -> vec3f {
+  let y = clamp((asin(clamp(dot(normal, b.pole), -1.0, 1.0)) / 3.14159265 + 0.5) * 36.0, 0.0, 35.999);
+  let x = clamp(fract(atan2(dot(normal, b.side), dot(normal, b.noon)) / 6.2831853) * 72.0, 0.0, 71.999);
+  let o = vec2i(vec2f(x, y));
+  let f = fract(vec2f(x, y));
+  let k = i32(b.warm);
+  let low = mix(textureLoad(ball_warm, o, k, 0).rgb, textureLoad(ball_warm, o + vec2i(1, 0), k, 0).rgb, f.x);
+  return mix(low, mix(textureLoad(ball_warm, o + vec2i(0, 1), k, 0).rgb, textureLoad(ball_warm, o + vec2i(1, 1), k, 0).rgb, f.x), f.y);
+}
+
 // Radiance leaving the sphere at this normal, seen at cosine mu.
 fn leaving(b: Ball, normal: vec3f, mu: f32) -> vec3f {
   if (b.star > 0.5) { return b.glow * (1.0 - b.albedo * (1.0 - mu)); }
@@ -33,7 +44,7 @@ fn leaving(b: Ball, normal: vec3f, mu: f32) -> vec3f {
     let l = light_at(BodyPoint(b.id, normal, 0.0), k);
     sum += l.light * max(dot(normal, l.dir), 0.0);
   }
-  return b.glow + b.albedo * sum / 3.14159265;
+  return warm(b, normal) + b.albedo * sum / 3.14159265;
 }
 
 // The mean over the face of a sphere too small to have a shape.

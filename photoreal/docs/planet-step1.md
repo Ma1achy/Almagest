@@ -96,3 +96,14 @@ send 0.90 of what they would at rest.
 
 It replaces `M`, and needs nothing else changed: the raster already takes `through`, and the scene pass adds the layer.
 `u_acc.hidden` (two cones) tells the march which rays no one sees; a stored sky can use the same.
+
+## Heat
+
+Every lit place has its own temperature, and sends out (1 - share sent back) x the Planck law at each wavelength; a band adds up the product (`body/warm.ts`, `body/land/heat.ts`).
+The balance uses the same spectra: a star's light is taken by the star's own colour, heat goes out by the ground's. Loose ground, rock and the soil of an airless moon keep heat through the day.
+
+- Check: with the Moon's published thermal inertia of 55 (Hayne et al. 2017), 0.88 of sunlight taken and an emissivity of 0.95 (round numbers, not measured), the equator has 385 K at noon and 96 K before sunrise. Diviner: about 387 to 397 K and 95 K.
+- A slope has the days, and so the heat, of level ground that faces the same way. Hills that cut its day short are left out.
+- A shadow is taken to have lain for a 24th of a day. Against the full sum, for a shadow that falls at noon at the equator: loose ground 31 K too cold after 10 minutes, 7 K after 30, 10 K too warm after an hour, 41 K after four; rock within 12 K throughout. Ground that has just come out of a shadow is shown as if it had never been in one, and so too warm.
+- PROVISIONAL: the reflectance of every substance beyond 5 um, and so its emissivity in the thermal infrared, is one round number (`land/spectra.ts`). Every thermal picture depends on it.
+- Not there: the heat of air; light and heat from hills near by; an eclipse's effect on a sphere without ground.

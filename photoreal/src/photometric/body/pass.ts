@@ -8,6 +8,8 @@ import { resolveWgslModule } from '../gpu/wgsl-modules';
 import { bodyFrame, starsFrom, type Bands, type BodyFrame } from './frame';
 import { LandStore } from './land/store';
 import type { BodyScene } from './scene';
+import { greyGlow } from './warm';
+import { COLUMNS, ROWS } from './land/heat';
 
 export const bodyTraceCode = () => resolveWgslModule('body/trace.wgsl', {
   'body/trace.wgsl': traceWgsl, 'body/light.wgsl': lightWgsl, 'body/land.wgsl': landWgsl, 'packed-light.wgsl': packedLightWgsl,
@@ -39,6 +41,8 @@ export class BodyPass {
   makePage?: ConstructorParameters<typeof LandStore>[5];
   private readonly pipe: GPUComputePipeline;
   private readonly view: GPUBuffer;
+  /** Light sent out by heat, a layer for each lit sphere, and what each layer holds. */
+  private warm!: GPUTexture; private warmOf: string[] = [];
   private buffers: GPUBuffer[] = [];
   private bg: GPUBindGroup | null = null;
 
@@ -85,9 +89,11 @@ export class BodyPass {
       this.bg = null;
     }
     if (mean) this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
+    this.writeWarm(f, bands);
     data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
     this.bg ??= dev.createBindGroup({ layout: this.pipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: this.view } },
+      { binding: 16, resource: this.warm.createView({ dimension: '2d-array' }) },
       ...this.buffers.map((buffer, i) => ({ binding: 1 + i, resource: { buffer } })),
       ...[this.light, this.through, this.dist].map((t, i) => ({ binding: 5 + i, resource: t.createView() })),
       { binding: 8, resource: { buffer: this.land.data } }, { binding: 9, resource: { buffer: this.land.heads } }, { binding: 10, resource: this.land.sampler },
@@ -105,6 +111,21 @@ export class BodyPass {
       this.hidden.set([0, 1, 2].map(k => (r[k]! * c[0] + r[3 + k]! * c[1] + r[6 + k]! * c[2]) / d).concat(Math.cos(a)), 4 * i));
   }
 
+  private writeWarm(f: BodyFrame, bands: Bands): void {
+    if (this.warm?.depthOrArrayLayers !== Math.max(f.days.length, 1)) {
+      this.warm?.destroy();
+      this.warm = this.device.createTexture({ label: 'heat of spheres', format: 'rgba32float', size: [COLUMNS, ROWS, Math.max(f.days.length, 1)], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      this.warmOf = []; this.bg = null;
+    }
+    const suns = f.sourceRow.map(r => f.order[r]!);
+    f.days.forEach(({ sphere, day }, z) => {
+      const own = sphere.land ? this.land.glow(bands) : null, key = JSON.stringify([sphere.id, bands, own?.name ?? [day.suns, day.spin, sphere.albedo, sphere.inertia]]);
+      if (key === this.warmOf[z]) return;
+      this.warmOf[z] = key;
+      this.device.queue.writeTexture({ texture: this.warm, origin: [0, 0, z] }, own?.map() ?? greyGlow(sphere, day, suns, bands), { bytesPerRow: COLUMNS * 16 }, [COLUMNS, ROWS]);
+    });
+  }
+
   encode(enc: GPUCommandEncoder, timestampWrites?: GPUComputePassTimestampWrites): void {
     const p = enc.beginComputePass({ label: 'body trace', timestampWrites });
     p.setPipeline(this.pipe);
@@ -115,7 +136,7 @@ export class BodyPass {
 
   destroy(): void {
     this.land.destroy();
-    for (const t of [this.light, this.through, this.dist, this.front]) t.destroy();
+    for (const t of [this.light, this.through, this.dist, this.front, this.warm]) t?.destroy();
     for (const b of [this.view, ...this.buffers]) b.destroy();
   }
 }

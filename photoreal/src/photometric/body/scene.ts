@@ -15,10 +15,13 @@ export interface Sphere {
   id: string;
   position: V3;
   radiusM: number;
+  /** Of a star. A lit sphere has a temperature at every place, from the light it takes (warm.ts). */
   temperatureK: number;
   /** Share of light a lit sphere sends back, the same in all directions and bands. A sphere without it is a star. */
   albedo?: number;
-  /** Its ground: made of real substances, whose light and heat replace `albedo` and `temperatureK`. */
+  /** Thermal inertia of a lit sphere without ground, J m-2 K-1 s-1/2; as the Moon's soil when absent. */
+  inertia?: number;
+  /** Its ground: made of real substances, whose light and heat replace `albedo`. */
   land?: Land;
   /** Turning about `pole` (system axes) once in `periodS`. */
   spin?: { pole: V3; periodS: number };
@@ -95,8 +98,10 @@ export function twoSuns(): BodyScene {
   return { frame, detailed: 2, timeS: 0, spheres: [
     { id: 'sun a', position: a, radiusM: 1.2 * SUN_RADIUS_M, temperatureK: 6500 },
     { id: 'sun b', position: b, radiusM: 1.9 * SUN_RADIUS_M, temperatureK: 4300 },
-    { id: 'world', position: world, radiusM: 3.3895e6, temperatureK: 290, albedo: 0.2,
+    { id: 'world', position: world, radiusM: 3.3895e6, temperatureK: 0, albedo: 0.2,
       land: { seed: 4, gravity: 3.71, oldestGyr: 3.85 }, spin: { pole: [0, 0.4, 0.917], periodS: 86164 } },
-    { id: 'moon', position: world.map((x, i) => x + to[i]! / d * 4e8 + (i === 2 ? 1.5e6 : 0)) as V3, radiusM: 1.7374e6, temperatureK: 290, albedo: 0.12 },
+    { id: 'moon', position: world.map((x, i) => x + to[i]! / d * 4e8 + (i === 2 ? 1.5e6 : 0)) as V3, radiusM: 1.7374e6, temperatureK: 0, albedo: 0.12,
+      // One face always towards the world.
+      spin: { pole: [0, 0, 1], periodS: 7.7e6 } },
   ] };
 }

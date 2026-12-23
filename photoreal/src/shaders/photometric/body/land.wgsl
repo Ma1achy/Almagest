@@ -1,16 +1,16 @@
 // The ground of a sphere: its height and substances from pages (src/photometric/body/land), the ray that meets it, and the
 // light it sends back. Lengths in km. Needs light.wgsl and the trace's `view`.
 
-struct Soil { sent: vec3f, taken: f32, glow: vec3f, rock: f32 }   // share sent back in the bands; of all sunlight; emissivity; keeps its heat
+struct Soil { sent: vec3f, inertia: f32, takes: array<vec4f, 2> }   // share sent back in the bands; J m-2 K-1 s-1/2; share of each source's heat it takes
 struct LandData {
   axes: array<vec4f, 3>,       // the view's axes on the ground's
   pole: vec3f, radius: f32,
   noon: vec3f, top: f32,       // the first sun's meridian
-  bottom: f32, pixel: f32, levels: u32, pad: u32,
+  bottom: f32, pixel: f32, levels: u32, shade: f32,   // shade: s a shadow is taken to have lain
   watts: array<vec4f, 8>,      // W m-2 for each unit of a source's light in the green channel
   soils: array<Soil, 8>,
-  planck: array<vec4f, 64>,    // log of the black body's radiance, 20 K to 2500 K in even ratios
-  heat: array<vec2f, 2701>,    // K, loose ground and rock: heat.ts
+  glow: array<array<vec4f, 64>, 8>,        // of each soil, 20 K to 2500 K in even ratios: log of what it sends out in the bands; share of a black body's heat it sends out
+  heat: array<array<vec4f, 2>, 2701>,      // K, of each soil on level ground: heat.ts
 }
 // `high` and `steep` hold for the page and all finer ones on it: its highest ground and steepest slope.
 struct Head { mid: f32, names: u32, high: f32, steep: f32, rest: array<vec4f, 2>, slot: u32, fifth: u32, pad1: u32, pad2: u32 }
@@ -168,7 +168,7 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
   return hit;
 }
 
-struct Lie { slope: vec3f, spread: f32, sent: vec3f, taken: f32, glow: vec3f, rock: f32, strewn: vec4f }
+struct Lie { slope: vec3f, spread: f32, sent: vec3f, strewn: vec4f, soils: array<f32, 8> }
 // What lies at a place: gradient of the height (ground axes), and its substances mixed by the area they cover, which is right in every band.
 fn land_lie(p: vec3f, level: f32) -> Lie {
   let f = face_spot(p);
@@ -197,7 +197,8 @@ fn land_lie(p: vec3f, level: f32) -> Lie {
       if (part <= 0.0) { continue; }
       let q = land.soils[soil];
       part *= w;
-      o.sent += part * q.sent; o.taken += part * q.taken; o.glow += part * q.glow; o.rock += part * q.rock;
+      o.sent += part * q.sent;
+      o.soils[min(soil, 7u)] += part;
     }
     let c = read_page(land_cover, s, s.node);
     o.strewn += w * c * c;
@@ -261,16 +262,25 @@ fn land_law(n: vec3f, l: vec3f, v: vec3f, spread: f32) -> f32 {
 // Light that reaches the ground from the ground about it. Not worked out yet, and so dark: no even light stands in for it.
 fn land_around() -> vec3f { return vec3f(0.0); }
 
-fn glow_at(kelvin: f32) -> vec3f {
+// What a soil sends out by its heat: radiance in the bands, and its share of a black body's whole heat.
+fn glow_at(soil: u32, kelvin: f32) -> vec4f {
   let x = clamp(log(max(kelvin, 20.0) / 20.0) / log(125.0) * 63.0, 0.0, 62.999);
-  return exp(mix(land.planck[u32(x)].rgb, land.planck[u32(x) + 1u].rgb, fract(x)));
+  let g = mix(land.glow[soil][u32(x)], land.glow[soil][u32(x) + 1u], fract(x));
+  return vec4f(exp(g.rgb), g.a);
 }
-fn level_heat(p: vec3f) -> vec2f {
+struct Places { row: u32, f: vec2f }
+fn heat_place(p: vec3f) -> Places {
   let y = clamp((asin(clamp(dot(p, land.pole), -1.0, 1.0)) / 3.14159265 + 0.5) * 36.0, 0.0, 35.999);
   let x = clamp(fract(atan2(dot(p, cross(land.pole, land.noon)), dot(p, land.noon)) / 6.2831853) * 72.0, 0.0, 71.999);
   let o = u32(y) * 73u + u32(x);
   let f = vec2f(fract(x), fract(y));
-  return mix(mix(land.heat[o], land.heat[o + 1u], f.x), mix(land.heat[o + 73u], land.heat[o + 74u], f.x), f.y);
+  return Places(o, f);
+}
+fn level_heat(at: Places, soil: u32) -> f32 {
+  let v = soil / 4u;
+  let c = soil % 4u;
+  let o = at.row;
+  return mix(mix(land.heat[o][v][c], land.heat[o + 1u][v][c], at.f.x), mix(land.heat[o + 73u][v][c], land.heat[o + 74u][v][c], at.f.x), at.f.y);
 }
 
 // Radiance the ground sends to the eye.
@@ -282,20 +292,35 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
   // Loose pieces too small to draw stand up as well: they roughen the ground they lie on.
   let spread = min(0.5 * lie.spread + 0.5 * dot(lie.strewn, vec4f(1.0)), 0.6);
   var lit = vec3f(0.0);
-  var watts = vec2f(0.0);   // taken here, and by level open ground
+  var watts: array<vec2f, 8>;   // of each source: what falls here, and what would with nothing in the way
   for (var k = 0u; k < min(view.sources, 8u); k++) {
     let sun = to_ground(sun_way(BodyPoint(body, hit.at, 0.0), k));
     let edge = land_edge(p, hit.h, sun, lie.slope, hit.level);
     let l = light_at(BodyPoint(body, hit.at, edge), k);
     lit += l.light * land_law(n_view, l.dir, -d, spread);
     let whole = l.whole.y * land.watts[k].x;
-    watts += whole * vec2f(max(dot(n_view, l.dir), 0.0) * l.share.y, max(dot(p, sun), 0.0));
+    watts[k] = whole * vec2f(max(dot(n_view, l.dir), 0.0) * l.share.y, max(dot(n, sun), 0.0));
   }
   let sent = lie.sent * (lit / 3.14159265 + land_around());
-  // Slopes and shadows change the heat of loose ground almost at once, and of rock slowly.
-  let flat_heat = level_heat(p);
-  let more = (1.0 - lie.taken) * (watts.x - watts.y) / (0.95 * 5.670374e-8) * vec2f(0.85, 0.35);
-  let warm = pow(max(flat_heat * flat_heat * flat_heat * flat_heat + more, 0.05 * flat_heat * flat_heat * flat_heat * flat_heat), vec2f(0.25));
-  let stones = clamp(lie.rock + lie.strewn.x + lie.strewn.y + lie.strewn.z, 0.0, 1.0);
-  return sent + lie.glow * mix(glow_at(warm.x), glow_at(warm.y), stones);
+  // Every soil glows at its own heat. A slope has the days of the level ground that faces the same way, and so its heat, kept through
+  // the night too. A shadow cools it as a sudden loss of light does after `shade` seconds (a steady loss of heat into deep ground: Carslaw and Jaeger 1959, 2.9).
+  let place = heat_place(n);
+  var glow = vec3f(0.0);
+  for (var i = 0u; i < 8u; i++) {
+    if (lie.soils[i] <= 0.0) { continue; }
+    let flat_heat = level_heat(place, i);
+    var lost = 0.0;
+    for (var k = 0u; k < min(view.sources, 8u); k++) { lost += land.soils[i].takes[k / 4u][k % 4u] * max(watts[k].y - watts[k].x, 0.0); }
+    let gives = glow_at(i, flat_heat).a * 5.670374e-8;
+    let lead = 0.886227 * land.soils[i].inertia / sqrt(land.shade);
+    // What it gives off and what comes up from below, together less by the light lost: by Newton's steps, which close in from above.
+    var warm = flat_heat;
+    let whole = gives * warm * warm * warm * warm + lead * warm - lost;
+    for (var step = 0u; step < 4u && lost > 0.0; step++) {
+      let cube = gives * warm * warm * warm;
+      warm = max((3.0 * cube * warm + whole) / (4.0 * cube + lead), 20.0);
+    }
+    glow += lie.soils[i] * glow_at(i, warm).rgb;
+  }
+  return sent + glow;
 }

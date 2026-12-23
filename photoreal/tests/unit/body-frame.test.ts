@@ -51,8 +51,10 @@ describe('a star system in a frame', () => {
   });
   it('adds the bands a channel mixes', () => {
     const c = camera(poses(s, K).near!), one = bodyFrame(s, c, F(s), of(10, 5, 2)), other = bodyFrame(s, c, F(s), of(20, 8, 3));
-    const mix = bodyFrame(s, c, F(s), { channels: [[[10, 0.5], [20, 0.25]], [[5, 1]], [[2, 1]]], z: 0 }), o = row(mix, 'world') * BALL_FLOATS + 12;
-    expect(mix.balls[o]! / (0.5 * one.balls[o]! + 0.25 * other.balls[o]!)).toBeCloseTo(1, 5);
+    const mix = bodyFrame(s, c, F(s), { channels: [[[10, 0.5], [20, 0.25]], [[5, 1]], [[2, 1]]], z: 0 }), o = row(mix, 'sun a') * BALL_FLOATS + 12;
+    // Of its whole face: the darker edge is another in each band.
+    const all = (g: BodyFrame) => g.balls[o]! * (1 - g.balls[o + 4]! / 3);
+    expect(all(mix) / (0.5 * all(one) + 0.25 * all(other))).toBeCloseTo(1, 5);
   });
   it('ranks its suns in the bands in use', () => {
     const lead = (um: number[], small: number) => {

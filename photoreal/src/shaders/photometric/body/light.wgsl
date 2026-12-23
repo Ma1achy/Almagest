@@ -10,8 +10,10 @@ struct Ball {
   at: vec2f,                  // the centre on the image plane (focal length 1)
   ahead: f32,                 // 1 where `at` holds
   id: u32,                    // its row in `pairs`
-  glow: vec3f, star: f32,     // radiance per steradian; of the centre of the disc for a star
+  glow: vec3f, star: f32,     // of a star: radiance per steradian at the centre of the disc
   albedo: vec3f, land: f32,   // of a star: its limb darkening; land: 1 where it has ground
+  pole: vec3f, warm: f32,     // of a lit sphere: its axis; the layer of ball_warm with its heat
+  noon: vec3f, pad0: f32, side: vec3f, pad1: f32,   // the first sun's meridian, and the way longitudes grow from it
 }
 struct Source { flux: vec3f, body: u32, limb: vec3f, strips: u32 }   // flux at 1 AU
 // The row in `pairs`, the unit vector from its centre, and the sine of the height at which the ground there hides the sky (0: level ground).

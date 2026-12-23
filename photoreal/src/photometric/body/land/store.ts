@@ -2,11 +2,12 @@
 import { convertVector } from '../../../rosse-core/frames';
 import type { CameraState, FlightFrames } from '../../../rosse-core/camera';
 import { viewAxes, type Bands, type BodyFrame } from '../frame';
-import { AU_M, radiance, systemFrames, type BodyScene, type Sphere } from '../scene';
+import { AU_M, radiance, type BodyScene, type Sphere } from '../scene';
 import type { V3 } from '../light';
+import { glowMap, shadeS } from '../warm';
 import { STORE, pageIndex, pagesTo } from './cube';
-import { COLUMNS, ROWS, STEFAN, groundHeat } from './heat';
-import { cross, dot, unit } from './noise';
+import { COLUMNS, LOOSE, ROCK, ROWS, STEFAN, groundHeat, type Soil } from './heat';
+import { unit } from './noise';
 import { shareOf, type Page } from './page';
 import { BOTTOM_M, DRY, TOP_M } from './relief';
 import { SUBSTANCES, reflectance, sentBack } from './spectra';
@@ -16,7 +17,7 @@ import type { PageJob } from './worker';
 const SIDE = 30, PER_LAYER = SIDE * SIDE, HEAD_FLOATS = 16, GLOWS = 64, COLDEST = 20, HOTTEST = 2500;
 export type PageName = readonly [face: number, level: number, i: number, j: number];
 /** Floats of the shader's LandData. */
-const VIEW = 24, SUNS = 8, SOILS = 8, FLOATS = VIEW + SUNS * 4 + SOILS * 8 + GLOWS * 4 + ROWS * COLUMNS * 2 + 2;
+const VIEW = 24, SUNS = 8, SOILS = 8, SOIL = 12, GLOW_AT = VIEW + SUNS * 4 + SOILS * SOIL, HEAT_AT = GLOW_AT + SOILS * GLOWS * 4, FLOATS = HEAT_AT + ROWS * COLUMNS * SOILS;
 const TILES = ['height', 'share', 'state', 'cover'] as const;
 
 export class LandStore {
@@ -31,7 +32,9 @@ export class LandStore {
   private readonly workers: Worker[] = [];
   private readonly f32 = new Float32Array(FLOATS);
   private asked = 0; private readonly since = performance.now();
-  private heatKey = '';
+  /** Of level ground, K: a value for every place and soil. */
+  private heat: Float32Array | null = null;
+  private heatKey = ''; private glowKey = '';
 
   private readonly jobs: PageJob[] = [];
 
@@ -107,35 +110,50 @@ export class LandStore {
     return all ? [0, 1, 2].map(c => DRY.reduce((a, name, n) => a + this.sum[n]! / all * inBand(bands, c, um => reflectance(name, um)), 0)) as V3 : null;
   }
 
+  /** What the whole sphere sends out by its heat at every place, its soils mixed as on all of it; `name` says when it is another. */
+  glow(bands: Bands): { name: string; map: () => Float32Array<ArrayBuffer> } | null {
+    const all = this.sum.reduce((a, b) => a + b, 0), heat = this.heat;
+    if (!all || !heat) return null;
+    const share = DRY.map((_, n) => Math.round(this.sum[n]! / all * 50) / 50);
+    return { name: this.heatKey + share, map: () => glowMap(heat, DRY.map((n, k) => ({ share: share[k]!, sent: um => reflectance(n, um) })), bands) };
+  }
+
   write(scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, bands: Bands, pixelAngle: number): void {
     const s = this.sphere;
     if (!s) return;
     const d = this.f32, id = `${scene.frame.id}/${s.id}`, ground = frames.solid!.find(x => x.frame.id === id)!.ground, on = (v: V3, to = ground) => unit(convertVector(v, scene.frame, to) as V3);
     viewAxes(camera, frames, ground).forEach((a, k) => d.set([...a, 0], 4 * k));
-    const suns = f.sourceRow.map(r => f.order[r]!), to = suns.map(x => x.position.map((v, i) => v - s.position[i]!) as V3), pole = on(s.spin?.pole ?? [0, 0, 1]);
-    const first = on(to[0] ?? [1, 0, 0]), level = unit([first[0] - dot(first, pole) * pole[0], first[1] - dot(first, pole) * pole[1], first[2] - dot(first, pole) * pole[2]]), side = cross(pole, level);
+    const suns = f.sourceRow.map(r => f.order[r]!), day = f.days.find(x => x.sphere === s)!.day, pole = on(day.pole), level = on(day.noon);
     d.set([...pole, s.radiusM / 1e3], 12);
     d.set([...level, TOP_M / 1e3], 16);
-    d.set([BOTTOM_M / 1e3, pixelAngle, 0, 0], 20);
+    d.set([BOTTOM_M / 1e3, pixelAngle, 0, shadeS(s)], 20);
     new Uint32Array(d.buffer)[22] = this.levels;
     suns.slice(0, SUNS).forEach((x, k) => { d[VIEW + 4 * k] = STEFAN * x.temperatureK ** 4 * (x.radiusM / AU_M) ** 2 / Math.max(f.sources[8 * k + 1]!, 1e-30); });
     DRY.forEach((name, n) => {
       const sent = [0, 1, 2].map(c => inBand(bands, c, um => reflectance(name, um)));
-      d.set([...sent, sentBack(name, suns[0]?.temperatureK ?? 5800), ...sent.map(x => 1 - x), Number(SUBSTANCES[name].rock)], VIEW + SUNS * 4 + 8 * n);
+      d.set([...sent, SUBSTANCES[name].rock ? ROCK : LOOSE, ...suns.slice(0, SUNS).map(x => 1 - sentBack(name, x.temperatureK))], VIEW + SUNS * 4 + SOIL * n);
     });
-    for (let n = 0; n < GLOWS; n++) {
-      const T = COLDEST * (HOTTEST / COLDEST) ** (n / (GLOWS - 1));
-      for (let c = 0; c < 3; c++) d[VIEW + SUNS * 4 + SOILS * 8 + 4 * n + c] = Math.max(-80, Math.log(bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(T, um, bands.z), 0)));
+    const colours = JSON.stringify(bands), fresh = this.glowKey !== colours;
+    if (fresh) {
+      this.glowKey = colours;
+      DRY.forEach((name, n) => { for (let k = 0; k < GLOWS; k++) {
+        const T = COLDEST * (HOTTEST / COLDEST) ** (k / (GLOWS - 1)), o = GLOW_AT + 4 * (n * GLOWS + k);
+        // The share sent out goes with each wavelength's own light, and only then is the mean of the band taken.
+        for (let c = 0; c < 3; c++) d[o + c] = Math.max(-80, Math.log(bands.channels[c]!.reduce((a, [um, w]) => a + w * (1 - reflectance(name, um / (1 + bands.z))) * radiance(T, um, bands.z), 0)));
+        d[o + 3] = 1 - sentBack(name, T);
+      } });
     }
     // Heat moves with the suns' heights and distances only: the columns count from the first one.
-    const lit = suns.map((x, k) => {
-      const v = on(to[k]!), l = Math.hypot(...to[k]!);
-      return { sinLatitude: round(dot(v, pole)), longitude: round(Math.atan2(dot(v, side), dot(v, level))), watts: Math.round(STEFAN * x.temperatureK ** 4 * (x.radiusM / l) ** 2) };
-    });
-    const later = systemFrames({ ...scene, timeS: scene.timeS + 1e-3 * (s.spin?.periodS ?? 0) }).solid.find(x => x.frame.id === id)!.ground, moved = unit(convertVector(to[0] ?? [1, 0, 0], scene.frame, later) as V3);
-    const period = s.spin?.periodS ?? Infinity, spin = -Math.sign(dot(moved, side)) * 2 * Math.PI / Math.min(period, 1e9), key = JSON.stringify([lit, spin]);
-    if (key !== this.heatKey) { this.heatKey = key; d.set(groundHeat(lit, spin, [0.25, 0.15]), VIEW + SUNS * 4 + SOILS * 8 + GLOWS * 4); }
-    this.device.queue.writeBuffer(this.data, 0, d);
+    const key = JSON.stringify([day.suns, day.spin, suns.map(x => x.temperatureK)]);
+    const warmed = key !== this.heatKey;
+    if (warmed) {
+      this.heatKey = key;
+      const soils = DRY.map((name): Soil => ({ inertia: SUBSTANCES[name].rock ? ROCK : LOOSE, takes: suns.map(x => 1 - sentBack(name, x.temperatureK)), emits: T => 1 - sentBack(name, T) }));
+      const heat = this.heat = groundHeat(day.suns, day.spin, soils);
+      for (let at = 0; at < ROWS * COLUMNS; at++) for (let n = 0; n < soils.length; n++) d[HEAT_AT + at * SOILS + n] = heat[at * soils.length + n]!;
+    }
+    // The large tables only when they are new.
+    this.device.queue.writeBuffer(this.data, 0, d, 0, warmed || fresh ? FLOATS : GLOW_AT);
   }
 
   destroy(): void {
@@ -145,7 +163,6 @@ export class LandStore {
   }
 }
 
-const round = (x: number) => Math.round(x * 200) / 200;
 /** Mean over a channel's wavelengths, where the ground is: before the shift to the red. */
 const inBand = (b: Bands, c: number, f: (um: number) => number) => {
   let sum = 0, all = 0;
