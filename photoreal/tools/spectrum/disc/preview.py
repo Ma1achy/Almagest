@@ -27,13 +27,13 @@ def gamer(x,y,z,fp):
     r=np.hypot(x,y);u=min(14.999,15*np.sqrt(r/maxR));i=int(u);g=sh[i+1]-sh[i];th=SH*W_*(sh[i]+(u-i)*g);st=SH*abs(.5*u*g)
     c=np.cos(th);s=np.sin(th);qx=(c*x-s*y)/TP;qy=(s*x+c*y)/TP;qz=z*1.0872/TP;stretch=max(.5*(st+np.sqrt(4+st*st)),1.0872);out=0.
     for b in range(4):
-        zr=0.;un=0.
+        zr=0.;un=0.;dv=0.
         for o in range(4*b,4*b+4):
-            w=(1-ss(.25,.5,fp/TP*stretch*f[o]))*(1. if b or r>=DRIVE else 1-ss(1.,2.,1/(max(CORE+(1-CORE)*r/DRIVE,.125)*f[o])));un+=(1-w*w)*band[o]**2
+            w=1-ss(.25,.5,fp/TP*stretch*f[o]);e=band[o]*(1. if b or r>=DRIVE else 1-ss(1.,2.,1/(max(CORE+(1-CORE)*r/DRIVE,.125)*f[o])));dv+=e*e;un+=(1-w*w)*e*e
             if w<=0:continue
             R=rot[o];X=qx*f[o];Y=qy*f[o];Z=qz*f[o]
-            zr+=w*band[o]*noise(R[0,0]*X+R[0,1]*Y+R[0,2]*Z+17*off[o,0]+31*ph[0],R[1,0]*X+R[1,1]*Y+R[1,2]*Z+17*off[o,1]+31*ph[1],R[2,0]*X+R[2,1]*Y+R[2,2]*Z+17*off[o,2]+31*ph[2])
-        if b==0:zr+=LEVEL
+            zr+=w*e*noise(R[0,0]*X+R[0,1]*Y+R[0,2]*Z+17*off[o,0]+31*ph[0],R[1,0]*X+R[1,1]*Y+R[1,2]*Z+17*off[o,1]+31*ph[1],R[2,0]*X+R[2,1]*Y+R[2,2]*Z+17*off[o,2]+31*ph[2])
+        if b==0:zr=zr/(.27*np.sqrt(dv))+LEVEL;un/=dv*.0729
         su=min(1.,np.sqrt(un)*.27)
         if su>=1:break
         xx=min(62.999,max(0.,np.sqrt(min(abs(zr),8)/8)*64-.5));yy=min(62.999,su*63);i=int(xx);j=int(yy);a=xx-i;d=yy-j
@@ -44,7 +44,7 @@ W_=J['winding'];TP=.35/k;rMin=J['rMin'];ln=J['ln']
 @njit
 def rho(x,y,z,fp):
     r=np.hypot(x,y);u=np.log(max(r,1e-6)/rMin)/ln
-    if u<=0 or u>=.999:return 0.
+    if u>=.999:return 0.  # inside the first row the map keeps its value, as the renderer does
     q=min(62.999,max(0,u*64-.5));i=int(q);a=q-i;R=(1-a)*T[i]+a*T[i+1]
     t=(np.arctan2(y,x)-R[3])/(2*np.pi);v=(t-np.floor(t))*512-.5;w=min(510.999,max(0.,u*512-.5));i=int(w);j=int(np.floor(v));a=w-i;b=v-j
     m0=m1=m2=m3=zz=mc=yg=0.

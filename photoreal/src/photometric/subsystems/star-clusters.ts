@@ -3,6 +3,7 @@ import { galaxyScale } from '../scene/units';
 import * as clouds from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { birthplace, sceneDust } from '../physics/gas/birthplace';
+import { ASSOCIATION_LIFE, lightPerFormed, youngPlace } from '../physics/galaxy-model';
 import { oh12 } from '../physics/gas/metallicity';
 import { CLOUD_LIFE, T_ASSEMBLE } from '../physics/nebular/front';
 import { randF32 } from '../../rosse-core/rng';
@@ -351,7 +352,7 @@ export function emitStarClustersSubsystem(
     // Relative birth masses of all slots, dead or alive: their sum is what one cycle of star formation makes.
     const births: number[] = [];
     let birthSum = 0;
-    const cycleMsun = ctx.gas?.tables ? ctx.gas.tables.mH2 / ctx.gas.tables.depletion * sfStr * 72e6 : 0;
+    const cycleMsun = ctx.gas?.tables ? ctx.gas.tables.mH2 / ctx.gas.tables.depletion * sfStr * ASSOCIATION_LIFE * 1e6 : 0;
 
     const dust = ctx.gas && typeof ctx.gas.sigma === 'function' ? sceneDust(ctx) : undefined;
     for (let i = 0; i < budgets.nObMax; i++) {
@@ -569,10 +570,11 @@ export function emitStarClustersSubsystem(
       w *= 1 - .86 * shear * (1 - ctx.wEllip);
       // Hosts without gas maps draw sites past their stars; the maps' own H2 profile already ends the disc.
       const edge = ctx.gas ? 0 : smoothstep01(1.05, 2.35, radius);
+      // Stars formed by this slot (relative), and the light of those drawn in the association at this age.
       const birth = w * mass * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
       birthSum += birth;
       births.push(birth);
-      w *= mass * clock.weight * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
+      w = birth * youngPlace(clock.ageMyr).association * lightPerFormed(clock.ageMyr);
       // Sample both compact LEGUS clusters and expanding loose associations
       // in the existing pool. Radii are in pc, converted to Gaussian sigma.
       const re = i % 5 === 0 ? 3 * (mass / 4) ** .22 * Math.exp(.35 * g3)

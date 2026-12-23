@@ -192,6 +192,28 @@ fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
   return g;
 }
 
+// Structure of a named cloud's column over its smooth mean. The column runs
+// through the whole cloud, so it averages three places along the ray, at 0 and
+// +-1.22 sigma (`along`: 1 sigma of path): equal weights, right to third order
+// for a Gaussian, and each stands for the path to the next (gamer_depth). A
+// place alone is a cut through the pattern, and drew its thin walls as threads. A cloud lives a shorter time than the largest
+// eddies, so its pattern has less of their shear. Twin: VtTwin.cloudDetail.
+const VT_CLOUD_SHEAR: f32 = 0.4;  // 20 of 49 Myr (fill-tables.ts) [assumed]
+fn vt_cloud_detail(pl: vec3f, along: vec3f, z: f32, fp: vec2f) -> f32 {
+  let shear = u_dust_field.scale.z;
+  u_dust_field.scale.z = shear * VT_CLOUD_SHEAR;
+  gamer_depth = 1.2247449 * length(along);
+  var sum = 0.0;
+  for (var i = -1; i <= 1; i++) {
+    let p = pl + f32(i) * 1.2247449 * along;
+    let pair = dust_pair(dust_point(p, p.z - z), fp);
+    sum += pair.x / max(pair.y, 1e-3);
+  }
+  u_dust_field.scale.z = shear;
+  gamer_depth = 0.0;
+  return sum / 3.0;
+}
+
 // Layer heights at a local point (local units): H2, cold, warm, lifted; and DIG.
 struct VtHeights { h: vec4f, dig: f32 }
 fn vt_heights(pl: vec3f) -> VtHeights {
@@ -725,9 +747,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
       let s_big = 1.0 / sqrt(min(dot(m[0], m[0]), min(dot(m[1], m[1]), dot(m[2], m[2]))));
       let fp = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * lw;
       let fine = max(fp, 0.02 * s_big);
-      let coarse = max(fine, min(2.0 * s_big, q.params.y));
-      let pair = dust_pair(dust_point(pl, pl.z - q.centre.z), vec2f(fine, coarse));
-      let detail = pair.x / max(pair.y, 1e-3);
+      let detail = vt_cloud_detail(pl, dl / sqrt(vv), q.centre.z, vec2f(fine, max(fine, min(2.0 * s_big, q.params.y))));
       let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
       vt_hit_add(hits, ts, col);
     }
@@ -768,12 +788,14 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
     let amp_b = vt_tables[sys_row + 3u + b];
     var sum = 0.0;
     var unresolved = 0.0;
+    var driven = 0.0;
     var frequency = f0;
     var resolved = false;
     for (var j = 0u; j < 4u; j++) {
       let k = 4u * b + j;
-      let ak = amp_b[j];
-      let w = gamer_resolve(fp * stretch * frequency) * gamer_drive(b, radius, drive, frequency);
+      let ak = amp_b[j] * gamer_drive(b, radius, drive, frequency);
+      let w = gamer_resolve(fp * stretch * frequency);
+      driven += ak * ak;
       unresolved += (1.0 - w * w) * ak * ak;
       if (w > 0.0) {
         resolved = true;
@@ -782,7 +804,9 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
       frequency *= scale.y * GAMER_LAC[k];
     }
     if (!resolved) { break; }
-    let sigma = min(1.0, sqrt(unresolved) * gamer_y);
+    let norm = gamer_norm(b, driven, gamer_y);
+    sum *= norm;
+    let sigma = min(1.0, sqrt(unresolved) * gamer_y * norm);
     phi *= exp(gamer_ln_phi(vec2f(sum, sigma), b));
     f0 = frequency;
   }
@@ -1300,8 +1324,7 @@ fn vt_prims(s: VtSpan, ray: VtRay, hits: ptr<function, VtPrimHits>) -> u32 {
       if (kind == VT_PRIM_CLOUD) {
         let fine = max(fp, 0.02 * s_big);
         let coarse = max(fine, min(2.0 * s_big, q.params.y));
-        let pair = dust_pair(dust_point(pl, pl.z - q.centre.z), vec2f(fine, coarse));
-        detail = pair.x / max(pair.y, 1e-3);
+        detail = vt_cloud_detail(pl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse));
       }
       let col = q.params.x * length(dl) * exp(-0.5 * qq) / sqrt(vv) * detail;
       var j = (*hits).n;

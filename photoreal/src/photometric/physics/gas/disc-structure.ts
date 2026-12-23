@@ -32,9 +32,9 @@ export const LOG_GAIN = STRUCTURE_PERIODS.map((_, k) => LOG_FALL ** k / (logTota
 export const LOG_TOTAL = Math.sqrt(LOG_GAIN.reduce((s, g) => s + g * g, 0));
 export const SHIFT_GAIN = STRUCTURE_PERIODS.map((_, k) => SHIFT_FALL ** k / (shiftTotal * STRUCTURE_RMS));
 /** Spread of ln(column) this field adds to atomic and molecular gas. */
-export const LOG_SIGMA = { HI: .4, H2: .65 } as const;
+export const LOG_SIGMA = { HI: .15, H2: .22 } as const;
 /** More of it along an arm's lane, which gathers into cloud complexes with gaps between them (assumed). */
-export const LANE_SIGMA = .8;
+export const LANE_SIGMA = .65;
 
 /**
  * Scatter of a Milky Way arm about its log spiral, 1 sigma normal to the
@@ -59,6 +59,9 @@ export function discStructure(ctx: GalaxyStructureContext): DiscStructure {
 
 /** Radius of the measured neighbourhood of the Sun where the random field fades out, kpc (Edenhofer+2024 map: 1.25 kpc). */
 export const STRUCTURE_LOCAL = .8;
+
+/** Atomic and molecular gas at the Sun over their ring's means: the ring's own atomic column, and 1.0 Msun/pc^2 of H2 (McKee+2015 arXiv:1509.05334) where the ring has 2.3. */
+export const SUN_COLUMN = [1, .43] as const;
 
 /**
  * Ridged noise with the plain noise's mean and rms: gas swept up by shear and
@@ -131,6 +134,49 @@ const hash = (x: number, y: number, k: number) => {
 };
 const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/**
+ * Cloud complexes: few large, many small. The Milky Way's clouds follow
+ * dN / dM ~ M^-1.6 (Rice+2016 arXiv:1602.02791, inner disc). At one surface
+ * density M ~ D^2, so a halving of size takes 2^-0.8 of the mass and there are
+ * 2.3 times as many. `COMPLEX_MASS` of a ring's gas is in them, at up to
+ * 1 + `COMPLEX_PEAK` times the gas around, sheared longer the larger they are.
+ * Those three choices are assumed.
+ */
+export const COMPLEX_SIZES = [1.6, .8, .4] as const;    // kpc, middle of an octave of diameters
+const COMPLEX_MASS = .2;
+export const COMPLEX_PEAK = 3;
+const COMPLEX_FALL = 2 ** -.8;
+/** Strain of each size over the structure's own: a larger complex lives longer. */
+export const COMPLEX_TWIST = [1, .8, .6] as const;
+/** Mean over a complex's area of 1 - smoothstep(0, 1, d). */
+const COMPLEX_FILL = .3;
+/** Occupied share of the lattice cells per size. */
+export const COMPLEX_SHARE = COMPLEX_SIZES.map((_, k) =>
+  COMPLEX_MASS / (1 - COMPLEX_MASS) * COMPLEX_FALL ** k / COMPLEX_SIZES.reduce((s, _x, j) => s + COMPLEX_FALL ** j, 0) / (COMPLEX_PEAK * COMPLEX_FILL * HOLE_FULL));
+
+/** Gas gathered into complexes at a place, 1 outside them (the ring is normalised afterwards). */
+export function complexesAt(s: DiscStructure, r: number, phi: number, cell: number, gate: number) {
+  let sum = 0;
+  for (const [k, size] of COMPLEX_SIZES.entries()) {
+    const w = (1 - step(.12, .25, cell / size)) * step(.4, 1, r / size);
+    if (!w) continue;
+    const angle = phi + s.twist * COMPLEX_TWIST[k]! * Math.log(r), c = HOLE_CELL * size;
+    const X = r * Math.cos(angle) / c + s.offset[0] + 5 * k, Y = r * Math.sin(angle) / c + s.offset[1] + 11 * k;
+    // The lattice itself is bent, so its rows do not show as even spurs.
+    const x = X + 1.5 * gamerNoise(.45 * X, .45 * Y, k + 80.5), y = Y + 1.5 * gamerNoise(.45 * X, .45 * Y, k + 90.5), i = Math.floor(x), j = Math.floor(y);
+    const bend = Math.exp(1.6 * gamerNoise(2 * x * HOLE_CELL, 2 * y * HOLE_CELL, k + 70.5));
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const u = hash(i + a, j + b, 3 * k + 31), v = hash(i + a, j + b, 3 * k + 32);
+      const full = step(0, .15, COMPLEX_SHARE[k]! - (u >>> 16) / 65536);
+      if (!full) continue;
+      const radius = .5 / HOLE_CELL * 2 ** ((u & 65535) / 65536 - .5);
+      const d = Math.hypot(x - i - a - (v >>> 16) / 65536, y - j - b - (v & 65535) / 65536) / radius * bend;
+      if (d < 1) sum += w * full * (1 - step(0, 1, d));
+    }
+  }
+  return 1 + gate * COMPLEX_PEAK * sum;
+}
+
 /** Gas left by the holes at a place, mean 1: swept inside, piled up on the rim. `local` scales the share of filled cells. */
 export function holesAt(s: DiscStructure, h: HoleSetting, r: number, phi: number, cell: number, local: number, gate: number) {
   const angle = phi + s.twist * (HOLE_TWIST / STRUCTURE_TWIST) * Math.log(r), X = r * Math.cos(angle), Y = r * Math.sin(angle);
@@ -140,7 +186,9 @@ export function holesAt(s: DiscStructure, h: HoleSetting, r: number, phi: number
     if (!w || !share) continue;
     const c = HOLE_CELL * size, x = X / c + s.offset[0] + 7 * k, y = Y / c + s.offset[1] + 13 * k, i = Math.floor(x), j = Math.floor(y);
     // Ragged edges: the distance is bent by noise of half the hole's size.
-    const bend = Math.exp(1.2 * gamerNoise(2 * x * HOLE_CELL, 2 * y * HOLE_CELL, k + 40.5));
+    const bend = Math.exp(1.8 * gamerNoise(1.5 * x * HOLE_CELL, 1.5 * y * HOLE_CELL, k + 40.5));
+    // Broken rims: from none to about three times the even rim along the shell, one on average.
+    const whole = Math.max(0, 1 + 3.5 * gamerNoise(2 * x * HOLE_CELL, 2 * y * HOLE_CELL, k + 55.5)) / 1.083;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
       const u = hash(i + a, j + b, 3 * k + 1), v = hash(i + a, j + b, 3 * k + 2);
       const full = step(0, .15, share - (u >>> 16) / 65536);
@@ -150,7 +198,7 @@ export function holesAt(s: DiscStructure, h: HoleSetting, r: number, phi: number
       if (d > 1.5) continue;
       // A rim from 1 to 1.4 radii, thickest at 1.1, holds what left the inside (its integral over area is matched).
       const inside = 1 - step(.2, 1.15, d), rim = step(.7, 1.15, d) * (1 - step(1.15, 1.5, d));
-      gain *= 1 + full * w * open * (HOLE_DEPTH[0] + (HOLE_DEPTH[1] - HOLE_DEPTH[0]) * (((u ^ v) >>> 8) & 255) / 255) * gate * (HOLE_RIM * rim - inside);
+      gain *= 1 + full * w * open * (HOLE_DEPTH[0] + (HOLE_DEPTH[1] - HOLE_DEPTH[0]) * (((u ^ v) >>> 8) & 255) / 255) * gate * (HOLE_RIM * rim * whole - inside);
     }
   }
   return gain;

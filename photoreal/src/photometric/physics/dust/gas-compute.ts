@@ -22,7 +22,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
   for (const pattern of patterns) for (const row of rows) {
     const { r, offset } = row, c = pattern.ctx;
     const { sceneR, arms, sin, response, drift, activity, ring, oval, barGate, local, centres,
-      compression, capture, direction, structure, lane, wander, cell, holes, feathers } = ringParameters(c, model, g, r, n);
+      compression, capture, direction, structure, lane, wander, cell, holes, feathers } = ringParameters(c, model, g, r, n, bar);
     const profile = list.length;
     list.push(...response.profile, ...centres);
     const fleece = list.length;
@@ -36,7 +36,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
     const fade = bar && sceneR < length ? c.wBar * (1 - smoothstep01(.88, 1, sceneR / length)) : 0;
     const u = bar ? Math.max(0, Math.min(bar.radii.length - 1.001,
       sceneR * bar.length / length / (bar.radii[1]! - bar.radii[0]!) - .5)) : 0;
-    const ridge = barFront(c, bar, sceneR, !!g.ring);
+    const [laneA, laneB] = barFront(c, bar, sceneR, !!g.ring), laneShare = laneA.front + laneB.front;
     const hi = g.sigmaHI(r), h2 = g.sigmaH2(r), stars = model.stars.surfaceDensity(r) / 1e6;
     const pressure = leroyPressure(hi + h2, stars, g.rd);
     const self = leroyPressure(hi + h2, 0, g.rd);
@@ -61,19 +61,20 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
       sin, compression, activity * barGate, smoothstep01(.25, 1, r / g.rd),
       capture, lane, sigma, Math.min(n / 2, Math.ceil(4 * sigma)),
       fleece, spurs, p.floccWeight * c.wFlocc, 3 * Math.max(0, Math.min(1, c.params.flocc)),
-      spurEnd, 0, 0, drift,
+      spurEnd, barCalm(c, sceneR), 0, drift,
       smoothstep01(p.nuclearInner, 2 * p.nuclearInner, sceneR) * (1 - smoothstep01(.8 * p.nuclearOuter, p.nuclearOuter, sceneR)),
       Math.max(p.nuclearArms, arms) / 2, c.barAngleRad + c.winding * Math.log(sceneR / p.nuclearInner) / p.nuclearTangent, p.nuclearWidth,
       ring, oval, 2 * Math.max(0, c.params.ring), c.barAngleRad,
       fade, u, bar?.thetaBins ?? 0, barSense(c),
-      ridge.centre, n > 64 ? ridge.front : 0, hi, h2,
+      laneA.centre, n > 64 ? laneShare : 0, hi, h2,
       pressure, self, p.pressureIndex, p.cnmPressure,
       coldNormalisation(g, r, pressure, capture), p.cnmMax, p.cnmIndex, patterns.length,
       warp > 1e-4 ? warp * dr * dr / (1 + (ctx.warpLimit ?? .45) * dr * dr) : 0, ctx.warpAngleRad, waves, ctx.corrugation.waves.length,
       smoothstep01(.7, 3, r) * ctx.corrugation.amplitudePc / (1000 * ctx.units.kpcPerUnit), heights, DIG_HEIGHT_KPC, header.lnSpan,
       wander, structure.twist, structure.sun, cell,
       ...structure.offset, barCalm(c, sceneR) * LOG_SIGMA.HI, barCalm(c, sceneR) * LOG_SIGMA.H2,
-      holes.share, holes.reach, ridge.width, ARM_SHARE,
+      holes.share, holes.reach, laneA.width, ARM_SHARE,
+      laneB.centre, laneB.width, laneA.front / laneA.width, laneB.front / laneB.width,
     );
   }
   return { ...header, data: new Float32Array(data), list: new Float32Array(list), count: patterns.length };

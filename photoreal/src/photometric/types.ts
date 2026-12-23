@@ -188,6 +188,8 @@ export interface ProceduralGalaxyParams {
   bpPseudobulge?: number;
   /** Local Bubble around the Sun (0 none, 1 measured size); Milky Way only. */
   localBubble?: number;
+  /** Time since the bar formed, Gyr (default 8, the Milky Way's): how far it has emptied its gas. */
+  barAgeGyr?: number;
   /** Milky Way molecular profile: CMZ, inner deficit and 4-6 kpc ring (Heyer & Dame 2015), not an exponential. */
   molecularRing?: number;
   /** Measured molecular share of the gas mass (H2 / (HI + H2), both with helium); overrides the scaling relation. */

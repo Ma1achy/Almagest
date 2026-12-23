@@ -5,6 +5,9 @@ import { GalaxyPotential, type GalaxyInput } from './potential';
 import { abundanceMatch, spiralHaloMass } from './halo';
 import { SCENE_RD } from './units';
 
+/** Gyr since the Milky Way's bar formed, 8 +- 1 (Sanders+2024 arXiv:2311.00035); taken for bars with no measured age. */
+export const BAR_AGE = 8;
+
 // g2=0 retains the legacy comparison path.
 // The HUD uses physical unit metadata in either mode.
 // D1 catalogue remains independently reproducible in the G0 regression suite.
@@ -19,6 +22,8 @@ export const USE_GALAXY_POTENTIAL = query.get('g1b') === '1';
 // normalization for surviving mass, including remnants, in every inverse.
 export const MASS_NORMALIZATION = .70;
 const massGrid = sed.grids.mass_to_light_r_solar.map(row => row.map(ml => ml * MASS_NORMALIZATION));
+
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 function solarML(logAge: number): number {
   const g = sed.grids;
@@ -53,24 +58,34 @@ export function discAge(ml: number, z: number) {
   return ages[i]! + (ages[i+1]! - ages[i]!) * Math.max(0, Math.min(1, (ml - lo)/(hi - lo)));
 }
 
-/** r light (L_sun) and surviving mass (M_sun) of stars aged `from` to `to` Myr
- * formed at a steady 1 M_sun/yr, solar metallicity. The table's young stars
- * are per mass formed on the Kroupa scale of measured rates: its 0.1-0.2 um
- * light over 100 Myr is Kennicutt & Evans (2012)'s for the same rate. */
-export function youngStars(from: number, to: number) {
-  let light = 0;
-  const n = 200, dt = (to - from) / n * 1e6;
-  for (let i = 0; i < n; i++) light += dt * MASS_NORMALIZATION / stellarML(Math.log10(from * 1e6 + (i + .5) * dt), 0);
-  return { light, mass: (to - from) * 1e6 * MASS_NORMALIZATION };
+/** r light (L_sun) per M_sun formed at an age in Myr, solar metallicity. The
+ * table's young stars are per mass formed on the Kroupa scale of measured
+ * rates: its 0.1-0.2 um light over 100 Myr is Kennicutt & Evans (2012)'s. Under
+ * 12 Myr it is 12-24 % below FSPS (MIST, Kroupa); see DESIGN.md section 16. */
+export const lightPerFormed = (ageMyr: number) => MASS_NORMALIZATION / stellarML(6 + Math.log10(Math.max(1, ageMyr)), 0);
+
+/** Oldest star, Myr, the star formation rate's light counts; associations are gone by `ASSOCIATION_LIFE`. */
+export const YOUNG_LIFE = 126, ASSOCIATION_LIFE = 72;
+/** Where the stars of one age are drawn, shares that add to 1: in their H II
+ * region, in their association, and dispersed in the thin disc. Clusters leave
+ * their gas by about 5 Myr (Corbelli+2017, M33). A fifth of a younger complex
+ * lying outside its gas, and half of an association gone at 36 Myr, are assumed. */
+export function youngPlace(ageMyr: number) {
+  const cluster = smooth(0, 2, ageMyr) * (.2 + .8 * smooth(3, 6, ageMyr)), bound = 1 - smooth(0, ASSOCIATION_LIFE, ageMyr);
+  return { region: 1 - cluster, association: cluster * bound, dispersed: cluster * (1 - bound) };
 }
-/** Ages (Myr) that part the young stars: in their H II regions, in associations, dispersed in the thin disc. */
-export const YOUNG_AGES = [0, 5, 30, 126] as const;
-// H II regions are drawn at about 2.5 Myr, while they still ionise: five Myr of
-// births at that age's r light, not at the red-supergiant peak that follows.
-const BORN = youngStars(0, 5).mass;
-const YOUNG = [{ mass: BORN, light: BORN / stellarML(6.4, 0) }, youngStars(5, 30), youngStars(30, 126)] as const;
-/** Light and mass-to-light ratio of the three parts per M_sun/yr. */
-export const youngParts = () => YOUNG.map(y => ({ light: y.light, ml: y.mass / y.light }));
+/** Light and mass-to-light ratio of the three parts per M_sun/yr, over the ages above. */
+const YOUNG = (['region', 'association', 'dispersed'] as const).map(part => {
+  let light = 0, mass = 0;
+  const n = 2000, dt = YOUNG_LIFE / n;
+  for (let i = 0; i < n; i++) {
+    const t = (i + .5) * dt, share = youngPlace(t)[part] * dt * 1e6;
+    light += share * lightPerFormed(t);
+    mass += share * MASS_NORMALIZATION;
+  }
+  return { light, ml: mass / light };
+});
+export const youngParts = () => YOUNG;
 
 const old = solarML(10), disc = stellarML(9.76, 0), young = solarML(8.1);
 
@@ -93,6 +108,9 @@ export function stellarBudget(p: ProceduralGalaxyParams) {
   const recentLight = (1 - bulgeFraction) * recent / young / lightPerMass;
   return { stellarMass, bulgeFraction, bulgeLight, recentLight, activity, discML: 1 / discLight };
 }
+
+/** Bar strength 0 to 1, as the scene's wBar. */
+const barWeight = (bar: number) => { const x = Math.min(1, Math.max(0, bar / .65)); return x * x * (3 - 2 * x); };
 
 export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD): GalaxyInput {
   const { stellarMass, bulgeFraction, activity } = stellarBudget(p);
@@ -131,6 +149,7 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
     gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (p.gasFraction == null
       ? (1 - bulgeFraction) * .25 * activity : p.gasFraction / Math.max(.05, 1 - p.gasFraction)),
     barLengthRd: Math.max(0.25, p.barLen) / SCENE_RD,
+    barSweep: { strength: barWeight(p.bar), ageGyr: p.barAgeGyr ?? BAR_AGE },
     // Q_T(a) = 2 amplitude / Vc². Dilution by a hot central component.
     // At log M* = 10.65–10.8, the audit peak-force estimator gives
     // median Qb ≈ .16 (S⁴G). This is a quadrupole proxy for the bar.

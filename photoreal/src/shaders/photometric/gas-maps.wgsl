@@ -5,7 +5,7 @@ struct Row {
   arms: vec4f, spiral: vec4f, sheet: vec4f, fleece: vec4f,
   spurs: vec4f, nuclear: vec4f, oval: vec4f, bar: vec4f, ridge: vec4f,
   pressure: vec4f, cnm: vec4f, warp: vec4f, corr: vec4f,
-  wander: vec4f, patches: vec4f, holes: vec4f,
+  wander: vec4f, patches: vec4f, holes: vec4f, lanes: vec4f,
 }
 @group(0) @binding(0) var<storage, read> rows: array<Row>;
 @group(0) @binding(1) var<storage, read> data: array<f32>;
@@ -94,7 +94,8 @@ fn structure(q: Row, phi: f32) -> vec3f {
 // Superbubble holes: gas left at a place, mean 1. Twin: holesAt in disc-structure.ts.
 const HOLE_SIZE = array<f32, 3>(1., .5, .25);
 const HOLE_CELL = 1.5;
-const LANE_SIGMA = .8;
+const LANE_SIGMA = .65;
+const SUN_COLUMN = vec2f(1., .43);
 const HOLE_THROUGH = 0.666667;
 const HOLE_RIM = 0.558873;
 fn hash(x: i32, y: i32, k: u32) -> u32 {
@@ -115,7 +116,8 @@ fn holes(q: Row, phi: f32, local: f32, gate: f32) -> f32 {
     if (w <= 0. || share <= 0.) { continue; }
     let p = xy / (HOLE_CELL * size) + q.patches.xy + f32(k) * vec2f(7., 13.);
     let i = vec2i(floor(p));
-    let bend = exp(1.2 * noise(vec3f(2. * HOLE_CELL * p, f32(k) + 40.5)));
+    let bend = exp(1.8 * noise(vec3f(1.5 * HOLE_CELL * p, f32(k) + 40.5)));
+    let whole = max(0., 1. + 3.5 * noise(vec3f(2. * HOLE_CELL * p, f32(k) + 55.5))) / 1.083;
     for (var a = -1; a <= 1; a++) { for (var b = -1; b <= 1; b++) {
       let c = i + vec2i(a, b);
       let u = hash(c.x, c.y, 3u * k + 1u);
@@ -128,10 +130,42 @@ fn holes(q: Row, phi: f32, local: f32, gate: f32) -> f32 {
       if (d > 1.5) { continue; }
       let inside = 1. - smoothstep(.2, 1.15, d);
       let rim = smoothstep(.7, 1.15, d) * (1. - smoothstep(1.15, 1.5, d));
-      gain *= 1. + full * w * open * (.3 + .55 * f32(((u ^ v) >> 8u) & 255u) / 255.) * gate * (HOLE_RIM * rim - inside);
+      gain *= 1. + full * w * open * (.3 + .55 * f32(((u ^ v) >> 8u) & 255u) / 255.) * gate * (HOLE_RIM * rim * whole - inside);
     } }
   }
   return gain;
+}
+
+// Cloud complexes, few large and many small. Twin: complexesAt in disc-structure.ts.
+const COMPLEX_SIZE = array<f32, 3>(1.6, .8, .4);
+const COMPLEX_TWIST = array<f32, 3>(1., .8, .6);
+const COMPLEX_SHARE = array<f32, 3>(0.386221, 0.221826, 0.127405);
+const COMPLEX_PEAK = 3.;
+fn complexes(q: Row, phi: f32, gate: f32) -> f32 {
+  let r = q.geom.x;
+  var sum = 0.;
+  for (var k = 0u; k < 3u; k++) {
+    let size = COMPLEX_SIZE[k];
+    let w = (1. - smoothstep(.12, .25, q.wander.w / size)) * smoothstep(.4, 1., r / size);
+    if (w <= 0.) { continue; }
+    let angle = phi + q.wander.y * COMPLEX_TWIST[k] * log(r);
+    let e = r * vec2f(cos(angle), sin(angle)) / (HOLE_CELL * size) + q.patches.xy + f32(k) * vec2f(5., 11.);
+    // The lattice itself is bent, so its rows do not show as even spurs.
+    let p = e + 1.5 * vec2f(noise(vec3f(.45 * e, f32(k) + 80.5)), noise(vec3f(.45 * e, f32(k) + 90.5)));
+    let i = vec2i(floor(p));
+    let bend = exp(1.6 * noise(vec3f(2. * HOLE_CELL * p, f32(k) + 70.5)));
+    for (var a = -1; a <= 1; a++) { for (var b = -1; b <= 1; b++) {
+      let c = i + vec2i(a, b);
+      let u = hash(c.x, c.y, 3u * k + 31u);
+      let v = hash(c.x, c.y, 3u * k + 32u);
+      let full = smoothstep(0., .15, COMPLEX_SHARE[k] - f32(u >> 16u) / 65536.);
+      if (full <= 0.) { continue; }
+      let radius = .5 / HOLE_CELL * exp2(f32(u & 65535u) / 65536. - .5);
+      let d = length(p - vec2f(c) - vec2f(f32(v >> 16u), f32(v & 65535u)) / 65536.) / radius * bend;
+      if (d < 1.) { sum += w * full * (1. - smoothstep(0., 1., d)); }
+    } }
+  }
+  return 1. + gate * COMPLEX_PEAK * sum;
 }
 
 // W, the shocked lane, fragments and the log density of the patches.
@@ -158,7 +192,7 @@ fn response(q: Row, angle: f32, j: u32) -> vec4f {
     let x = wrap(arm - data[i]) * data[i+2u];
     if (x * x < 20.) { feather += data[i+1u] * exp(-.5 * x * x); }
   }
-  hole[j] = vec2f(field.z, holes(q, angle, 1. + q.spiral.z * (1.5 * born - .5), field.z) * (1. + feather * patchy));
+  hole[j] = vec2f(field.z, holes(q, angle, 1. + q.spiral.z * (1.5 * born - .5), field.z * q.spurs.y) * complexes(q, angle, field.z * q.spurs.y) * (1. + feather * patchy));
   var fl = 0.;
   for (var i = u32(q.fleece.x); i < u32(q.fleece.y); i += 6u) {
     let d = wrap(angle - data[i]);
@@ -200,7 +234,7 @@ fn reduce(t: u32, v: vec4f, peak: bool) -> vec4f {
 }
 
 // Dense part of a cell whose column is x over the column of equal parts. Twin: molecular in gas-field.ts.
-const SHIELD_INDEX = 1.4;
+const SHIELD_INDEX = 1.3;
 fn dense(x: f32) -> f32 { let a = pow(max(x, 0.), SHIELD_INDEX); return a / (1. + a); }
 var<workgroup> cells: array<f32, 512>;
 // Log of that column for a ring of `cells`, solved by Newton's method. Twin: equalColumn.
@@ -253,7 +287,7 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
     raw[j] = w * pair / (pair.x + pair.y);
     let d = phiAt(q, j) - q.ridge.x;
     let bar = exp(LANE_SIGMA * values[a].w - .5 * pow(LANE_SIGMA * hole[j].x, 2.)) *
-      (gaussian(q.geom.x * wrap(d) / q.holes.z) + gaussian(q.geom.x * wrap(d - TURN * .5) / q.holes.z));
+      (q.lanes.z * gaussian(q.geom.x * wrap(d) / q.holes.z) + q.lanes.w * gaussian(q.geom.x * wrap(phiAt(q, j) - q.lanes.x) / q.lanes.y));
     phases[a] = vec4f(0., 0., cold, bar);
     sums.z += bar;
     sums.w = max(sums.w, values[a].y);
@@ -305,7 +339,7 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
     let hi = ambient + cooled;
     let h2 = mix(b.y, b.w, q.ridge.y);
     let patches = hole[j].y * exp(q.patches.zw * values[a].w - .5 * pow(q.patches.zw * hole[j].x, vec2f(2.)));
-    phases[a] = vec4f(hi * patches.x, h2 * patches.y, (ambient*b.z+cooled)/hi, 0.);
+    phases[a] = vec4f(mix(SUN_COLUMN, vec2f(hi, h2) * patches, hole[j].x), (ambient*b.z+cooled)/hi, 0.);
     sums += vec4f(phases[a].xy, 0., 0.);
   }
   let whole = reduce(t, sums, false);

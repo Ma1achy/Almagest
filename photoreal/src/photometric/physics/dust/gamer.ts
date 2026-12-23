@@ -169,7 +169,8 @@ export function gamerResolve(width: number) {
 /**
  * Share of an octave the turbulence drives at radius r: the largest eddies
  * follow the layer's height, close to a straight line in radius: from `core`
- * times the top period at the centre to all of it at `full`. Wider octaves drop out.
+ * times the top period at the centre to all of it at `full`. Wider octaves drop out
+ * and the rest take their variance: the same turbulence, driven at a smaller size.
  */
 export function gamerDrive(band: number, r: number, [full, core]: readonly [number, number], frequency: number) {
   if (band > 0 || r >= full) return 1;
@@ -193,11 +194,12 @@ export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [nu
   const fp = footprint / p.topPeriod;
   const out: GamerSample[] = [];
   for (let b = 0; b < GAMER_BANDS; b++) {
-    let sum = 0, unresolved = 0;
+    let sum = 0, unresolved = 0, driven = 0;
     for (let k = b * GAMER_BAND; k < (b + 1) * GAMER_BAND; k++) {
       // One global anisotropy (p.vertical, inside dustFrame), as in GAMER.
-      const w = gamerResolve(fp * Math.max(stretch, p.vertical) * f[k]!) * gamerDrive(b, Math.hypot(world[0], world[1]), p.drive ?? [0, 0], f[k]!);
-      const ak = band[k]!;
+      const w = gamerResolve(fp * Math.max(stretch, p.vertical) * f[k]!) / Math.sqrt(1 + (p.depth ?? 0) / p.topPeriod * f[k]!);
+      const ak = band[k]! * gamerDrive(b, Math.hypot(world[0], world[1]), p.drive ?? [0, 0], f[k]!);
+      driven += ak * ak;
       unresolved += (1 - w * w) * ak * ak;
       if (w <= 0) continue;
       const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!;
@@ -207,7 +209,8 @@ export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [nu
         R[3]! * px + R[4]! * py + R[5]! * pz + 17 * o[1]! + 31 * p.phase[1]!,
         R[6]! * px + R[7]! * py + R[8]! * pz + 17 * o[2]! + 31 * p.phase[2]!);
     }
-    out.push({ zr: sum, su: Math.min(1, Math.sqrt(unresolved) * GAMER_OCTAVE_RMS) });
+    const norm = 1 / (GAMER_OCTAVE_RMS * Math.sqrt(driven));
+    out.push({ zr: sum * norm, su: Math.min(1, Math.sqrt(unresolved / driven)) });
   }
   return out;
 }

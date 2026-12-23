@@ -6,8 +6,9 @@ vi.mock('../../src/photometric/physics/galaxy-model', async original => ({
 }));
 it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks the final emitted layer on $seed', p => {
   const g = gasMetrics(generateProceduralSplats(p))!;
+  // The central depth is extrapolated from 1 to 3 scale lengths; a strong bar empties the inner part of that.
   for (const [value, lo, hi] of [
-    [g.hwhmHIPc, 100, 250], [g.hiFlare, 5, 8], [g.tauV0RT, .5, 1.5],
+    [g.hwhmHIPc, 100, 250], [g.hiFlare, 5, 8], [g.tauV0RT, p.bar > .65 ? .2 : .5, 1.5],
   ] as const) {
     expect(value).toBeGreaterThanOrEqual(lo);
     expect(value).toBeLessThanOrEqual(hi);

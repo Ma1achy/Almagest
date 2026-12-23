@@ -199,6 +199,7 @@ describe('gas maps', () => {
       expect(sigma).toBeLessThan(c.rKpc < .5 ? 7800 : 300);
       // Flattened to the molecular layer, never thicker than wide.
       expect(c.sigma[2]).toBeLessThanOrEqual(c.sigma[1]);
+      expect(c.sigma[0] / c.sigma[1]).toBeGreaterThan(1.2);
     }
   }, 60000);
 });

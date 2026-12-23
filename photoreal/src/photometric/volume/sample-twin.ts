@@ -224,6 +224,20 @@ export class VtTwin {
       return [cfg[0] * mix(a, b, u - i), 0.5 * u * Math.abs(b - a)];
     };
   }
+  /** vt_cloud_detail: mean over three places along the ray through a cloud. */
+  cloudDetail(pl: V3, along: V3, z: number, fp: [number, number]): number {
+    const shear = this.field!.shear;
+    this.field!.shear = shear * .4;  // VT_CLOUD_SHEAR
+    this.field!.depth = 1.2247449 * Math.hypot(...along);
+    let sum = 0;
+    for (const u of [-1.2247449, 0, 1.2247449]) {
+      const p = pl.map((x, i) => x + u * along[i]!) as V3, pair = this.dustPair(dustPoint(p, p[2] - z), fp);
+      sum += pair[0] / Math.max(pair[1], 1e-3);
+    }
+    this.field!.shear = shear;
+    this.field!.depth = 0;
+    return sum / 3;
+  }
   /** dust_pair: GAMER filtered at two footprints (local units). */
   dustPair(pl: V3, fp: [number, number]): [number, number] {
     const p = this.field!;
@@ -618,8 +632,7 @@ export class VtTwin {
         const sBig = 1 / Math.sqrt(Math.min(...q.rows.map(r => dot(r as V3, r as V3))));
         const fp = (ray.fp0 + ray.fpRate * Math.max(ts, 0)) * lw;
         const fine = Math.max(fp, 0.02 * sBig), coarse = Math.max(fine, Math.min(2 * sBig, q.params[1]));
-        const pair = this.dustPair(dustPoint(pl, pl[2] - q.centre[2]!), [fine, coarse]);
-        const detail = pair[0] / Math.max(pair[1], 1e-3);
+        const detail = this.cloudDetail(pl, dl.map(x => x / Math.sqrt(vv)) as V3, q.centre[2]!, [fine, coarse]);
         hits.push({ t: ts, tauV: q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * detail, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
       }
     }

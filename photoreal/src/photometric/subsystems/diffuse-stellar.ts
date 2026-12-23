@@ -1,5 +1,5 @@
 import { VolumeKind } from '../types';
-import { YOUNG_AGES, stellarML, discAge, youngParts } from '../physics/galaxy-model';
+import { YOUNG_LIFE, stellarML, discAge, youngParts, youngPlace } from '../physics/galaxy-model';
 import { stellarLight } from '../scene/populations';
 import { SCENE_RD } from '../physics/units';
 import { randF32 } from '../../rosse-core/rng';
@@ -1117,10 +1117,10 @@ export function emitDiffuseStellarSubsystem(
         logZ = Math.max(-1.45, Math.min(.25, .08 + massMetallicity - .35 * Math.min(r, 2) - outer));
         if (isYoung(i)) {
           // Steady births: even in age, each slot weighted by its light then.
-          const a = YOUNG_AGES[2] + (YOUNG_AGES[3] - YOUNG_AGES[2]) * randF32(seed, STREAM_PHOTO_VARIATION, 58, i);
+          const a = 1 + (YOUNG_LIFE - 1) * randF32(seed, STREAM_PHOTO_VARIATION, 58, i);
           logAge = 6 + Math.log10(a);
           ml = stellarML(logAge, logZ);
-          normW /= stellarML(logAge, 0);
+          normW *= youngPlace(a).dispersed / stellarML(logAge, 0);
           youngSum += normW;
           youngMass += normW * ml;
         } else {
