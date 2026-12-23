@@ -7,16 +7,19 @@ import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_SHELL_BUILD_WGSL } from './fill';
 import { VT_SHELL_ROWS, VtPrimKind } from './layout';
 import type { VtPrimSource } from './prims';
+import { aroundRows, paces } from '../physics/nebular/surroundings';
 import { ShellKind, SHELLS_MAX, type Shell } from './remnants';
 
 type V3 = [number, number, number];
 export const SHELL_ATLAS = { width: 2048, height: 1456 };
 export const SHELL_SIZES = [{ n: 512, count: 2, px: 160 }, { n: 256, count: 10, px: 50 }, { n: 128, count: 30, px: 3 }] as const;
 /** Steps the front is carried in (remnant-build.wgsl), over a factor 4 in radius. */
-export const shellSteps = (n: number) => n >= 512 ? 72 : n >= 256 ? 48 : 32;
+export const shellSteps = (n: number) => n >= 256 ? 72 : 40;
+/** The front's own grid: coarser than the map, which adds the wrinkles. */
+export const shellFront = (n: number) => n >= 256 ? 128 : 64;
 /** Map texels built in one frame: one map of 512, four of 256 or sixteen of 128. */
 const BUILD_TEXELS = 512 * 512;
-const JOB_BYTES = 256, JOB_USED = 112;
+const JOB_BYTES = 256, JOB_USED = 256;
 
 interface Placed { s: Shell; system: number; pc: number; slot: Slot | null }
 interface Slot { x: number; y: number; n: number; shell: Placed | null }
@@ -50,18 +53,18 @@ export function shellScene(galaxies: readonly GalaxyStructureContext[], firstRow
   return { shells, prims, rows, firstRow };
 }
 
-const ENTRIES = ['rb_mean', 'rb_init', 'rb_gas', 'rb_push', 'rb_grow', 'rb_ease', 'rb_sum_depth', 'rb_cut', 'rb_light', 'rb_sum_light', 'rb_total', 'rb_norm', 'rb_mip', 'rb_store'] as const;
+const ENTRIES = ['rb_mean', 'rb_init', 'rb_push', 'rb_grow', 'rb_ease', 'rb_sum_depth', 'rb_cut', 'rb_light', 'rb_sum_light', 'rb_total', 'rb_norm', 'rb_mip', 'rb_store'] as const;
 type Entry = (typeof ENTRIES)[number];
-export const shellWorkFloats = (n: number) => Math.ceil(5.25 * n * n + 8 * n + 16 / 3 * n * n) + 64;
+export const shellWorkFloats = (n: number) => Math.ceil(6 * shellFront(n) ** 2 + 8 * n + 16 / 3 * n * n) + 64;
 
 /** One build's passes in order: entry, workgroups x and y, uniform block. Blocks: one per step, then one per map level. */
 export function shellPasses(kind: number, n: number): { entry: Entry; x: number; y: number; block: number }[] {
-  const g = n / 8, steps = shellSteps(n), levels = Math.log2(n / 8) + 1, rows = Math.ceil(n / 16), out: ReturnType<typeof shellPasses> = [];
+  const g = n / 8, f = shellFront(n) / 8, steps = shellSteps(n), levels = Math.log2(n / 8) + 1, rows = Math.ceil(n / 16), out: ReturnType<typeof shellPasses> = [];
   const add = (entry: Entry, x: number, y: number, block = 0) => out.push({ entry, x, y, block });
   // Threads and ejecta are not fronts in the gas: they start from the plain sphere.
-  add('rb_mean', 1, 1); add('rb_init', g, g);
-  if (kind !== ShellKind.EJECTA && kind !== ShellKind.THREADS) for (let s = 0; s < steps; s++) {
-    add('rb_gas', Math.ceil(g / 2), Math.ceil(g / 2), s); add('rb_push', g, g, s); add('rb_grow', g, g, s); add('rb_ease', g, g, s);
+  add('rb_mean', 1, 1); add('rb_init', f, f);
+  if (kind !== ShellKind.EJECTA && kind !== ShellKind.THREADS && kind !== ShellKind.BOW) for (let s = 0; s < steps; s++) {
+    add('rb_push', f, f, s); add('rb_grow', f, f, s); add('rb_ease', f, f, s);
   }
   add('rb_sum_depth', rows, 1); add('rb_cut', 1, 1); add('rb_light', g, g); add('rb_sum_light', rows, 1); add('rb_total', 1, 1); add('rb_norm', g, g);
   for (let l = 1; l < levels; l++) add('rb_mip', Math.ceil((n >> l) / 8), Math.ceil((n >> l) / 8), steps + l);
@@ -72,11 +75,15 @@ export function shellPasses(kind: number, n: number): { entry: Entry; x: number;
 /** The uniform blocks of one build: one per step, then one per map level. */
 export function shellJob(s: Shell, pc: number, system: number, n: number) {
   const width = Math.ceil((n + n / 2 + 4) / 32) * 32, steps = shellSteps(n), blocks = steps + Math.log2(n / 8) + 1;
+  const front = s.kind === ShellKind.EJECTA || s.kind === ShellKind.THREADS || s.kind === ShellKind.BOW ? null : paces(s.around, s.radiusPc, steps, s.stretch, s.axis);
+  // Speeds on the map are over the plain gas's; the law's is the mean over all directions.
+  const speed = front ? s.speed / (front.v.reduce((a, x) => a + x, 0) / front.v.length) : s.speed;
   const block = new ArrayBuffer(JOB_BYTES * blocks), F = new Float32Array(block), U = new Uint32Array(block);
   for (let b = 0; b < blocks; b++) {
     const o = b * JOB_BYTES / 4;
-    F.set([...s.centre, pc, ...s.axis, s.stretch, ...s.field, s.along, ...phase(s.key), s.slope, s.radiusPc, s.soft, s.cover, s.speed], o);
-    U.set([s.kind, n, system, Math.min(b, steps), Math.max(0, b - steps), width, steps, 0], o + 20);
+    F.set([...s.centre, pc, ...s.axis, s.stretch, ...s.field, s.along, ...phase(s.key), s.slope, s.radiusPc, s.soft, s.cover, speed], o);
+    U.set([s.kind, n, system, Math.min(b, steps), Math.max(0, b - steps), width, steps, shellFront(n)], o + 20);
+    F.set(aroundRows(s.around, s.n, front?.paces[b] ?? 0), o + 28);
   }
   return block;
 }
@@ -127,7 +134,7 @@ export class VtShells {
     this.work = d.createBuffer({ label: 'shell work', size: 4 * shellWorkFloats(n), usage: S });
     this.cells = d.createBuffer({ label: 'shell cells', size: 8 * 800 * (n + 8), usage: S | GPUBufferUsage.COPY_SRC });
     this.state = d.createBuffer({ label: 'shell state', size: 48, usage: S | GPUBufferUsage.COPY_SRC });
-    this.jobs = d.createBuffer({ label: 'shell jobs', size: JOB_BYTES * 80 * this.slots.length, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.jobs = d.createBuffer({ label: 'shell jobs', size: JOB_BYTES * 88 * this.slots.length, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.bind = d.createBindGroup({ layout: this.layout, entries: [
       { binding: 0, resource: { buffer: this.jobs, size: JOB_USED } }, { binding: 1, resource: { buffer: this.work } },
       { binding: 2, resource: { buffer: this.cells } }, { binding: 3, resource: { buffer: this.state } }] });
@@ -168,7 +175,7 @@ export class VtShells {
 
   private build(enc: GPUCommandEncoder, group: GPUBindGroup, tables: GPUBuffer, p: Placed, job: number, row: number) {
     const { s, pc } = p, slot = p.slot!, n = slot.n, Q = this.device.queue, width = Math.ceil((n + n / 2 + 4) / 32) * 32;
-    const base = job * JOB_BYTES * 80;
+    const base = job * JOB_BYTES * 88;
     const block = shellJob(s, pc, p.system, n);
     Q.writeBuffer(this.jobs, base, block);
     Q.writeBuffer(tables, row + 16, Float32Array.of(slot.x, slot.y, n, s.kind === ShellKind.THREADS || s.kind === ShellKind.EJECTA ? 0 : s.slope));

@@ -1,0 +1,87 @@
+// Draws the scene's remnants or wind bubbles with the renderer's own shaders in software WebGPU, each with all its shells.
+//   NODE_PATH=$(npm root -g) node tools/variety/gallery.mjs OUT/ PX '{"class":"remnants","from":0,"count":100,"n":256}' [room]
+// Writes OUT/<i>.f32 (px x px x 4 floats: H-alpha with low ions, [O III], H-alpha alone, synchrotron) and <i>.json.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path';
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [, , out, size, wants, frame = '1.12'] = process.argv, px = +size;
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const scene = execFileSync('npx', ['vite-node', 'tools/variety/scene.ts', wants], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 29 });
+const server = http.createServer((q, s) => { s.setHeader('content-type', q.url === '/scene' ? 'application/json' : 'text/html'); s.end(q.url === '/scene' ? scene : '<html></html>'); }).listen(0);
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/opt/pw-browsers/chromium', args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--use-vulkan=swiftshader', '--no-sandbox'] });
+const page = await browser.newPage(); page.setDefaultTimeout(900000);
+page.on('console', m => console.log(m.text())); page.on('pageerror', e => console.log(String(e)));
+await page.goto(`http://127.0.0.1:${server.address().port}/`);
+await page.evaluate(async () => {
+  const sc = await (await fetch('/scene')).json(), ad = await navigator.gpu.requestAdapter();
+  const d = await ad.requestDevice({ requiredLimits: { maxStorageBufferBindingSize: ad.limits.maxStorageBufferBindingSize, maxBufferSize: ad.limits.maxBufferSize, maxStorageBuffersPerShaderStage: 8 } });
+  d.addEventListener('uncapturederror', e => console.log('GPU', e.error.message.slice(0, 800)));
+  const U = GPUBufferUsage, S = U.STORAGE | U.COPY_DST | U.COPY_SRC, T = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST, C = GPUShaderStage.COMPUTE;
+  const buf = (data, usage) => { const b = d.createBuffer({ size: Math.max(16, data.byteLength), usage: usage | U.COPY_DST }); d.queue.writeBuffer(b, 0, data); return b; };
+  const f16 = v => { const f = new Float32Array([v]), x = new Uint32Array(f.buffer)[0], s = x >>> 16 & 0x8000, e = (x >>> 23 & 255) - 112, m = x >>> 13 & 1023; return e <= 0 ? s : e >= 31 ? s | 0x7bff : s | e << 10 | m; };
+  const tex3 = (n, z, data) => { const t = d.createTexture({ size: [n, n, z], dimension: '3d', format: 'rgba16float', usage: T }); if (data) d.queue.writeTexture({ texture: t }, Uint16Array.from(data, f16), { bytesPerRow: 8 * n, rowsPerImage: n }, [n, n, z]); return t; };
+  const n = sc.stirN, N = n + 1, stir = new Float32Array(4 * N ** 3);
+  for (let i = 0; i < N ** 3; i++) { const o = i % N % n + n * (Math.floor(i / N) % N % n + n * (Math.floor(i / N / N) % n)); for (let c = 0; c < 4; c++) stir[4 * i + c] = sc.stir[4 * o + c]; }
+  const most = Math.max(...sc.jobs.flatMap(j => j.shells.map(s => s.n))), atlas = d.createTexture({ size: [Math.ceil((most * 1.5 + 4) / 32) * 32, most + 8], format: 'rgba16float', usage: T });
+  const tables = buf(Float32Array.from(sc.tables), S), nodes = new Uint32Array(16); nodes[8] = 1 << 20;
+  const prims = d.createBuffer({ size: 96, usage: S }), un = b => ({ buffer: { type: 'uniform' }, resource: { buffer: b } }), ro = b => ({ buffer: { type: 'read-only-storage' }, resource: { buffer: b } });
+  const items = { 0: ro(buf(Uint32Array.from(sc.systems), S)), 1: ro(buf(nodes, S)), 2: ro(prims), 3: ro(tables), 6: un(buf(new Uint32Array(12), U.UNIFORM)),
+    15: { sampler: {}, resource: d.createSampler({ magFilter: 'linear', minFilter: 'linear' }) }, 16: { texture: { viewDimension: '3d' }, resource: tex3(64, 4, sc.lut).createView() },
+    17: { buffer: { type: 'storage' }, resource: { buffer: d.createBuffer({ size: 16, usage: S }) } }, 22: { texture: { viewDimension: '2d-array' }, resource: d.createTexture({ size: [1, 1, 2], format: 'rgba16float', usage: T }).createView({ dimension: '2d-array' }) },
+    23: { sampler: {}, resource: d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) }, 25: { texture: { viewDimension: '3d' }, resource: tex3(N, N, stir).createView() }, 26: { texture: {}, resource: atlas.createView() } };
+  const group = skip => { const ks = Object.keys(items).filter(k => !skip.includes(+k)); const layout = d.createBindGroupLayout({ entries: ks.map(k => { const { resource, ...l } = items[k]; return { binding: +k, visibility: C, ...l }; }) });
+    return { layout, bind: d.createBindGroup({ layout, entries: ks.map(k => ({ binding: +k, resource: items[k].resource })) }) }; };
+  const g1b = group([26]), g1m = group([]);
+  const jobL = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 256 } }, ...[1, 2, 3].map(binding => ({ binding, visibility: C, buffer: { type: 'storage' } }))] });
+  const compile = async (code, layout, entry) => { const m = d.createShaderModule({ code }); for (const x of (await m.getCompilationInfo()).messages) if (x.type === 'error') console.log('WGSL', x.lineNum, x.message, code.split('\n')[x.lineNum - 1]);
+    return e => d.createComputePipelineAsync({ layout, compute: { module: m, entryPoint: e ?? entry } }); };
+  const buildOf = await compile(sc.build, d.createPipelineLayout({ bindGroupLayouts: [jobL, g1b.layout] })), pipes = {};
+  await Promise.all([...new Set(sc.jobs.flatMap(j => j.shells.flatMap(s => s.passes.map(p => p.entry))))].map(async e => { pipes[e] = await buildOf(e); }));
+  const shotL = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: C, buffer: { type: 'uniform' } }, { binding: 1, visibility: C, buffer: { type: 'storage' } }] });
+  const shoot = await (await compile(sc.code, d.createPipelineLayout({ bindGroupLayouts: [shotL, g1m.layout] }), 'shoot'))();
+  const read = async (b, size) => { const r = d.createBuffer({ size, usage: U.MAP_READ | U.COPY_DST }), e = d.createCommandEncoder(); e.copyBufferToBuffer(b, 0, r, 0, size); d.queue.submit([e.finish()]); await r.mapAsync(GPUMapMode.READ); return new Float32Array(r.getMappedRange()); };
+  const PC = sc.pcPerUnit;
+  const buildMap = async j => {
+    const width = Math.ceil((j.n * 1.5 + 4) / 32) * 32;
+    const work = d.createBuffer({ size: 4 * j.work, usage: S }), cells = d.createBuffer({ size: 8 * width * (j.n + 8), usage: S }), state = d.createBuffer({ size: 48, usage: S }), jobs = buf(Uint32Array.from(j.job), U.UNIFORM);
+    const bind = d.createBindGroup({ layout: jobL, entries: [{ binding: 0, resource: { buffer: jobs, size: Math.min(256, jobs.size) } }, ...[work, cells, state].map((buffer, i) => ({ binding: i + 1, resource: { buffer } }))] });
+    d.queue.writeBuffer(tables, 16 * sc.shellRow, Float32Array.from(j.rows)); d.queue.writeBuffer(tables, 16 * (sc.shellRow + 1), Float32Array.of(0, 0, j.n, j.mapSlope));
+    const pr = new Float32Array(24); pr.set(j.centre); new Uint32Array(pr.buffer)[3] = 5; pr.set([sc.shellRow, PC, 5 * j.radiusPc / PC, 0], 16); d.queue.writeBuffer(prims, 0, pr);
+    const e = d.createCommandEncoder(), p = e.beginComputePass(); p.setBindGroup(1, g1b.bind);
+    for (const q of j.passes) { p.setPipeline(pipes[q.entry]); p.setBindGroup(0, bind, [256 * q.block]); p.dispatchWorkgroups(q.x, q.y); }
+    p.end(); e.copyBufferToTexture({ buffer: cells, bytesPerRow: 8 * width }, { texture: atlas }, [j.n * 1.5 + 4, j.n + 6]); e.copyBufferToBuffer(state, 0, tables, 16 * sc.shellRow, 16); d.queue.submit([e.finish()]);
+    const st = [...await read(state, 48)]; for (const b of [work, cells, state, jobs]) b.destroy(); return st;
+  };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  // One picture of an object with all its shells: H-alpha with low ions, [O III], H-alpha alone (erg/s/pc^2), synchrotron (Lsun r/pc^2).
+  window.draw = async (k, px, room) => {
+    const o = sc.jobs[k], t0 = performance.now(), f = o.view, l = Math.hypot(f[0], f[1]), r0 = [-f[1] / l, f[0] / l, 0], d0 = cross(f, r0), c = Math.cos(o.roll), s = Math.sin(o.roll);
+    const right = r0.map((x, i) => c * x + s * d0[i]), down = cross(f, right), out = new Float32Array(4 * px * px), lights = []; let half = 0;
+    // The first pass over its own shells finds the frame; drawing them needs their maps again.
+    if (o.shells.length > 1) for (const j of o.shells.slice(0, o.own)) { const st = await buildMap(j), q = j.centre.map((x, i) => (x - o.centre[i]) * PC); half = Math.max(half, Math.hypot(...[right, down].map(a => a[0] * q[0] + a[1] * q[1] + a[2] * q[2])) + st[2]); }
+    for (const j of o.shells) {
+      const st = await buildMap(j); half ||= st[2];
+      const pix = 2 * room * half / px / PC, far = 24 * Math.max(half, st[2]) / PC, at = j.centre;
+      const u0 = buf(Float32Array.of(...o.centre.map((x, i) => x + f[i] * ((at[0] - o.centre[0]) * f[0] + (at[1] - o.centre[1]) * f[1] + (at[2] - o.centre[2]) * f[2]) - f[i] * far / 2), pix, ...right, px, ...down, far, ...f, 0), U.UNIFORM), shot = d.createBuffer({ size: 16 * px * px, usage: S });
+      const e = d.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline(shoot); p.setBindGroup(0, d.createBindGroup({ layout: shotL, entries: [{ binding: 0, resource: { buffer: u0 } }, { binding: 1, resource: { buffer: shot } }] })); p.setBindGroup(1, g1m.bind);
+      p.dispatchWorkgroups(Math.ceil(px / 8), Math.ceil(px / 8)); p.end(); d.queue.submit([e.finish()]);
+      const a = await read(shot, 16 * px * px); shot.destroy(); let ha = 0, o3 = 0; const per = 1 / PC ** 2, low = j.kind === 1 || j.kind === 6;
+      const q = at.map((x, i) => (x - o.centre[i]) * PC), cx = right[0] * q[0] + right[1] * q[1] + right[2] * q[2], cy = down[0] * q[0] + down[1] * q[1] + down[2] * q[2], sy = 0.45 * j.radiusPc, pp = pix * PC;
+      for (let i = 0; i < px * px; i++) {
+        ha += a[4 * i]; o3 += a[4 * i + 1]; out[4 * i + (low ? 2 : 0)] += a[4 * i] * per * j.light[0]; out[4 * i + 1] += a[4 * i + 1] * per * j.light[1];
+        if (j.synchrotron) { const x = (i % px + 0.5 - px / 2) * pp - cx, y = (Math.floor(i / px) + 0.5 - px / 2) * pp - cy; out[4 * i + 3] += 1e6 * j.synchrotron * Math.exp(-0.5 * (x * x + y * y) / sy / sy) / (2 * Math.PI * sy * sy); }
+      }
+      lights.push([ha * pix * pix, o3 * pix * pix].map(x => +x.toFixed(4)));
+    }
+    let str = ''; const b = new Uint8Array(out.buffer); for (let i = 0; i < b.length; i += 32768) str += String.fromCharCode(...b.subarray(i, i + 32768));
+    return { data: btoa(str), index: o.index, facts: { ...o.facts, half: half * room, drawn: lights, ms: Math.round(performance.now() - t0) } };
+  };
+  window.count = sc.jobs.length;
+});
+for (let k = 0, m = await page.evaluate(() => window.count); k < m; k++) {
+  const b = await page.evaluate(([k, px, r]) => window.draw(k, px, r), [k, px, +frame]);
+  fs.writeFileSync(`${out}${b.index}.f32`, Buffer.from(b.data, 'base64')); fs.writeFileSync(`${out}${b.index}.json`, JSON.stringify(b.facts));
+  console.log(`${b.index} ${b.facts.id} R ${b.facts.radiusPc.toFixed(1)} pc, light ${JSON.stringify(b.facts.drawn)}, ${b.facts.ms} ms`);
+}
+await browser.close(); server.close();

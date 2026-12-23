@@ -69,7 +69,7 @@ it('fits its maps into the atlas, and its passes into their uniform blocks', () 
   let y = 0;
   for (const { n, count } of SHELL_SIZES) {
     y += (n + 8) * Math.ceil(count / Math.floor(SHELL_ATLAS.width / (n + n / 2 + 4)));
-    for (const k of Object.values(ShellKind)) expect(Math.max(...shellPasses(k, n).map(p => p.block))).toBeLessThan(80);
+    for (const k of Object.values(ShellKind)) expect(Math.max(...shellPasses(k, n).map(p => p.block))).toBeLessThan(88);
   }
   expect(y).toBeLessThanOrEqual(SHELL_ATLAS.height);
 });

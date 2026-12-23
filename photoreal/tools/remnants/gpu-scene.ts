@@ -5,7 +5,7 @@ import traverseSrc from '../../src/shaders/photometric/volume/vt-traverse.wgsl?r
 import nebSrc from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
 import dustIrSrc from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
 import sampleSrc from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
-import hiiSrc from '../../src/shaders/photometric/volume/hii-march.wgsl?raw';
+import pnSrc from '../../src/shaders/photometric/volume/pn-march.wgsl?raw';
 import marchSrc from '../../src/shaders/photometric/volume/remnant-march.wgsl?raw';
 import probeSrc from './gpu-probe.wgsl?raw';
 import { dustFieldUniform, defaultDustFieldParams } from '../../src/photometric/physics/dust/field';
@@ -19,8 +19,7 @@ import type { Shell } from '../../src/photometric/volume/remnants';
 
 const KPC = 4.73, pc = 1000 * KPC;
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
-const oct = /fn hii_oct[\s\S]*?\n}\n/.exec(hiiSrc)![0];
-const code = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc].map(strip).join('\n') + '\n@group(1) @binding(25) var t_stir: texture_3d<f32>;\n' + oct + marchSrc + probeSrc;
+const code = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc].map(strip).join('\n') + marchSrc + probeSrc;
 
 const wants = JSON.parse(process.argv[2]!) as { kind: number; seed: number; n?: number; soft?: number; slope?: number; cover?: number; along?: number; stretch?: number; radiusPc?: number; speed?: number }[];
 let r = 1; const rnd = () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return r / 2 ** 32; };
