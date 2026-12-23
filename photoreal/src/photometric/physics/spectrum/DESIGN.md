@@ -640,9 +640,9 @@ the 64-bin mesh, the clouds and the young stars, so they stay together:
 
 | Face-on dust column, now | 3-7 kpc | 7-12 kpc | measured |
 |---|---|---|---|
-| spread at 167 pc, ring means removed | 0.31 dex | 0.28 dex | M31 0.26 (160 um), 0.20 (A_V) |
-| spread below 167 pc | 0.14 dex | 0.11 dex | LMC 0.19 |
-| slope of the power, 0.15-1.5 kpc | 2.40 | 2.43 | LMC 2.18, M31 2.46, M33 1.11 |
+| spread at 167 pc, ring means removed | 0.31 dex | 0.25 dex | M31 0.26 (160 um), 0.20 (A_V) |
+| spread below 167 pc | 0.18 dex | 0.11 dex | LMC 0.19 |
+| slope of the power, 0.15-1.5 kpc | 2.14 | 2.27 | LMC 2.18, M31 2.46, M33 1.11 |
 
 Before this section's work the slope was 1.55 and the spread 0.18 dex, over 4 to
 12 kpc. Sources: Koch+2020 (1912.09459), Utomo+2019, Berkhuijsen & Fletcher
@@ -717,6 +717,30 @@ along their length. The radial profile already fell off smoothly. The Milky Way
 had no warp; it now has the Cepheids' (Skowron+2019, z = 0.0152 (R - 8)^2 kpc
 about nodes at -28 degrees), bent over beyond 20 kpc to stay near the atomic
 warp's 1-2 kpc (Levine+2006; the bend is assumed).
+
+**Small dust pattern** (`dust/gamer.ts`, `shaders/dust-field.wgsl`). Real clouds are
+threads; the old noise drew sheets, seen as round cells.
+
+- *Lines.* Each band of four octaves makes two sums (octaves 1 and 4, 2 and 3).
+  The density peaks where both are near zero, on a line. One sum gives a
+  surface. Same number of texture reads.
+- *Strands follow strands.* A finer band is read at a place shifted by the
+  coarser band's sums, so thin threads run along thick ones. The shift (.1 of a
+  period) is assumed. It lengthens the strands but not the count of small closed
+  loops: in a CPU preview .24 with it and .20 without, per ten smoothing lengths
+  squared at 5 pixels. Planck and Herschel clouds have .00-.16.
+- *Path.* A named cloud is read once for its whole depth, so each octave keeps
+  amplitude x (path / period)^-.1. The value is set on Planck's Ophiuchus: rms of
+  ln column .09, .11, .14 at 1-2, 2-4, 4-8 pc; ours .08, .12, .15. An earlier
+  power of .5 wiped the clouds smooth.
+- *Which gas is stirred.* Diffuse molecular gas is cold and takes the full
+  turbulence of its own temperature. Only warm gas is calm.
+
+**Stellar bars** (`physics/stellar-bar.ts`). They were needles with straight
+sides. Now Sersic light (n .72) on boxy ellipses (c 2.7) with axis ratio .37,
+ending in nothing: medians of 291 galaxies (Gadotti 2011, 1003.1719). Half the
+light lies inside .41 of the length, read from his histograms. The Milky Way
+takes .28 (Wegg+2015, thin component).
 
 ## 15. Gas in mergers (proposed, not built)
 
@@ -832,5 +856,11 @@ FSPS gives 136, 159, 162, 129 and 99; the scenes draw 92 and 88 over 12 Myr.
 - **Total light** against before: far ultraviolet 1.97 (Milky Way) and 1.87
   (spiral), B 1.07 and 1.05, V 1.01, r .99. The total in r is an input, so the old
   disc gives way by what the young stars add.
+- **Where.** The unresolved light of associations is laid on the face-on star map at
+  their own catalogue places (`volume/young-map.ts`), outer and inner spectrum
+  apart. Before, a noise to the eighth power on a plain exponential disc spread
+  it, seen as soft blue blobs. The brightest are drawn on their own as well, so
+  the map favours their places slightly; the total is right. Stars dispersed
+  since 36-126 Myr still follow the old disc.
 - **Assumed:** a fifth of a young complex lies outside its gas; half of an
   association is gone by 36 Myr.
