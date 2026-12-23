@@ -17,5 +17,6 @@ it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks the final emi
 it('retains the M11 molecular arm contrast after spreading the shock', () => {
   const { h2Contrast } = gasMetrics(generateProceduralSplats(PRESETS.spiral))!;
   expect(h2Contrast).toBeGreaterThanOrEqual(3);
-  expect(h2Contrast).toBeLessThanOrEqual(5);
+  // The shielding split puts more of the arm's gas in molecules (gas-field.ts shield).
+  expect(h2Contrast).toBeLessThanOrEqual(8);
 });
