@@ -23,7 +23,30 @@ Dropped with the old branch: H II front maps and their build and march, birth cl
 
 | Where | What |
 |---|---|
-@@JOINTS
+<!-- joints -->
+| `src/photometric/procedural.ts:463` | places remnants and bubbles, once the clusters are born |
+| `src/photometric/subsystems/star-clusters.ts:657` | stars formed and age of each complex, for the rates |
+| `src/photometric/physics/gas/scene-gas.ts:18` | the gas a shell meets, on the CPU |
+| `src/photometric/volume/host.ts:285` | rows and prims of the shells, in the scene build |
+| `src/photometric/volume/host.ts:286` | the nebulae of each galaxy |
+| `src/photometric/volume/host.ts:466` | each frame: eye in two parts, choice of nebulae, their maps, shells' maps |
+| `src/photometric/volume/host.ts:480` | captures wait for the maps of their view |
+| `src/photometric/volume/host.ts:393` | colours of nebular light into the frame rows |
+| `src/photometric/dust-volume.ts:543` | the same per filter layer; `copyNebula` in `layersReady`'s march |
+| `src/photometric/renderer.ts:1500` | colours from the display's own bands |
+| `src/photometric/spectra.ts:281` | light of each ion group and of young stars, 5 rows |
+| `src/photometric/light-layers.ts:45` | the same rows in a march of several filter layers |
+| `src/photometric/volume/layout.ts:93` | frame rows 8 to 21; `VT_SHELL_ROWS`, `VT_PN_ROWS`; prim kinds 5 and 6 |
+| `src/photometric/volume/bindings.ts:15` | textures 24 to 27 of the tree's group |
+| `src/photometric/volume/fill.ts:27` | the build's shader; both marches join the sampler library |
+| `src/photometric/volume/prims.ts:16` | low part of a centre; `pad` for light spread over pixels |
+| `src/shaders/photometric/volume/vt-sample.wgsl:567` | the list of nebular light on a span, and what fills it |
+| `src/shaders/photometric/volume/vt-sample.wgsl:636` | where a span meets the objects |
+| `src/shaders/photometric/dust-volume-march.wgsl:137` | colour of each line group |
+| `src/shaders/photometric/dust-volume-march.wgsl:514` | their light joins the ray, behind the dust in front of it |
+| `src/shaders/photometric/dust-volume-march.wgsl:1034` | tiles that see one go to the prim kernel |
+| New files | `volume/remnants.ts`, `remnant-gpu.ts`, `remnant-map.ts`, `pn-gpu.ts`, `pn-map.ts`, `pn-worker.ts`; `physics/nebular/` (`remnant`, `shock`, `surroundings`, `stir`, `octa`), `physics/planetary/`; shaders `remnant-build`, `remnant-march`, `pn-march` |
+<!-- end -->
 
 ### Views without these objects
 
@@ -34,6 +57,85 @@ Rendered by the whole renderer in software WebGPU at 128 x 128, linear floats co
 | Elliptical, `enableHiiNebulae: false` | 4fff9a3c9791 | 4fff9a3c9791 |
 | Milky Way at 50 degrees, `enableHiiNebulae: false` | 83db799dcd56 | 83db799dcd56 |
 
-Every pixel is the same bit for bit. Such a scene has no prim of these kinds, so no tile changes its class and no ray reads more; what remains is one comparison of a counter per lit step in the tiles that hold clusters, and the memory of the atlases. An elliptical *with* its objects does change: it has 45,000 planetary nebulae.
+Every pixel is the same bit for bit. Such a scene has no prim of these kinds, so no tile changes its class and no ray reads more; what remains is one comparison of a counter per lit step in the tiles that hold clusters or clouds, and nothing else: the atlases and the stirring tile are made when the first scene with such objects comes. An elliptical *with* its objects does change: it has 45,000 planetary nebulae.
 
 **A fault found on the way.** Their light was summed in single precision in erg/s and ran past 3.4e38: the middle of an elliptical went black. It came with the old branch; the sums are double now, with a test.
+
+## 2. Speed
+
+Counted in the shaders themselves, software WebGPU, one shell wider than the view (radius about 640 march pixels in a 700 pixel frame, as in `variety-2`), rays that meet it, both sides (M):
+
+| | `variety-2` default | Cheap | **Now** | Reference |
+|---|---|---|---|---|
+| Settings | - | `RM_PRESS` -1e6 | `RM_PRESS` -14 | 90 places, stride 0.4 |
+| Reads a ray, mean | 74 | 29 to 32 | **33 to 41** | 82 |
+| Reads a ray, 95 % | 89 | 33 to 38 | **43 to 46** | 94 |
+| Places looked at | 31 | 23 | 26 | 57 |
+| Pieces whose light is worked out | 4.3 | 2.7 | 3.7 | 6.2 |
+| Difference from the reference after a blur of 1.2 pixels | 18 % | 4 to 7 % | **4 %** | 0 |
+
+(Three remnants: 10, 25, 27 of the new sheet. `variety-2` measured other three, since births have moved.) The budget of 40 is met on the mean ray of two of the three and missed by a pixel's worth of reads on the third and in the 95th percentile. The whole object, limb and all, takes 30 to 45 on the mean and up to 70 at the 95th percentile: rays along a folded rim cross it several times. A pulsar nebula inside a remnant is four shells deep and costs 86.
+
+**Both ideas were tried.**
+
+| | Shape at twice the detail | Each ray's crossing kept from the last frame |
+|---|---|---|
+| Reads, mean | 74 to about 38 | 45 to 28 on top of it |
+| Sides it helps | all | 59 to 64 %: the rest have folds, or no single clean crossing, and are walked anew |
+| Picture | closer to the reference than before | 4 to 5 % off the walked one even when nothing moves, since the walk then takes other pieces |
+| 95 % ray | falls as well | hardly falls: the dearest rays are the folded ones |
+| Memory and bindings | 32 MB in all | two more screen textures; the march already writes four storage textures and binds eight storage buffers, which is all WebGPU promises |
+
+So the shape map alone was kept. Refining a kept crossing would only pay with a reprojected buffer the engine does not have, and would add ghosts to guard against where there are none now.
+
+**What the shape map is.** ln radius at 1024 x 1024 directions for the two largest shells, in *two* half floats that add up. One half float moves in steps of a third of a pixel at this size; those steps were the fingerprint ripples of remnant 22. One plain read of the nearest level finds the front. The light has its own map with [N II] and [S II] apart.
+
+**Planetary nebulae** went from about 90 reads a ray to 38 to 49: a 3D texture blends the slices of radius in hardware (one read, not two), steps are 0.04 of the radius (32 at most), and one read of the stirring tile serves both the push and the threads, only where there is light.
+
+**Rays that miss.** A ray leaves a shell it passes by after one distance test.
+
+**Memory.** Shapes 29 MB, light 27 MB, nebula maps 34 MB (32 before), stirring tile 2 MB. The shells took 24 MB before.
+
+**Time on a real card is not known.** `node tools/variety/bench.mjs` prints an address; open it in Chrome (`tools/variety/BENCH.md`). It times the four cases at 3024 x 1890 (1512 x 945 march rays), with the same frame looking away taken off. It was run through in software to see that it works.
+
+### Light and steadiness at every distance
+
+`tools/variety/zoom.mjs` (M). Light drawn over the law's, for radii from 1.5 to 160 march pixels, and the change when the eye moves a tenth of a pixel sideways, beside the least any picture must change:
+
+| | Light | Change, small sizes | Change, large | Least |
+|---|---|---|---|---|
+| Remnant 25 | 1.00 to 1.05 | 0.036 to 0.073 | 0.049 | 0.035 to 0.076 |
+| Bubble 9 | 0.95 to 1.03 | 0.04 to 0.08 | 0.08 to 0.14 | 0.04 to 0.07 |
+| Planetary nebula 3 | 0.96 to 1.02 | 0.053 to 0.085 | 0.018 to 0.036 | 0.049 to 0.066 |
+
+Two faults showed up here and are cured. Nebulae of 4 to 10 pixels lost up to a quarter of their [N II] and flickered by 0.22 (one map, no coarser one; the note of `variety-2` had the flicker): each map now has a coarse copy. Bubbles gained 15 % up close, since strands had been weighed at a texel's width and drawn at a pixel's.
+
+A third: single precision placed a nebula of 0.3 pc a pixel off, and elsewhere each frame. The eye and the centres now travel in two parts that add up (`vt_from_centre`).
+
+## 3. The look
+
+| Asked | Cause | Now |
+|---|---|---|
+| Walls look brushed where the front leans | strands laid out along an axis, whatever way the sheet stood; walls held at the steepest lean still shone | strands lie in the sheet as it stands; held walls fade earlier. Torn left sides (remnant 22) remain, ragged rather than brushed |
+| Strands too soft and wide | brightness stored in texels, 4 to 9 pixels wide up close | the map stores the *distance* to the nearest strand; the march draws it as wide as it is (0.0008 of the radius) or as a pixel. Sharp at any distance for one read |
+| Globules all one ring with a tail | one drawn shape, two pixels wide | up to 384 a nebula, in half of all nebulae, found through a grid on the sky: a pinched head lit on the star's side, dark behind, bays in its rim, a shredded tail of 0 to 13 heads, sizes over a factor 6. Under 0.7 of a pixel they are not drawn and their light stays with the nebula |
+| Second glassy skin of bubbles | a second shell | gone. [O III] sits in the same sheet, a little ahead and in the gaps |
+| Straight edges of the bow's cone | the surface was cut at 7.5 stand-off distances | it ends in rags before that |
+| Bows share one outline | one curve, one tilt | opening 0.55 to 1.3 of Wilkin's, tilted, pushed aside by the gas's slope, flapping more the farther back |
+| Fingerprint ripples (remnant 22) | rounding of one half float, and the front's own coarse grid | two half floats; the front smoothed twice on its grid |
+| Round holes at the lower edge (remnant 94) | heavy round clouds slow the shock under what shows, all at one contour | the front is read a little to one side here and there, clumps reach into the threshold, slow shocks fade instead of stopping |
+| Reds alike in narrowband | one channel for all low ions | [N II] and [S II] apart from the shock table to the screen; `develop.py --narrow` shows gold, red and green |
+
+In the renderer itself the filters it knows hold no [S II] or [O III] narrow band (ACS F658N and HSC NB656 only), so there the two reds part only as far as those filters part them. The rows are ready for more.
+
+### Rounds
+
+| Round | Worst faults | Cured by |
+|---|---|---|
+| 1 | strands like cracks and spaghetti, dotted lines, crooked strokes on bow noses | two sets of strands, each along its own slowly bending axis; pixel-wide lower limit |
+| 2 | strands broken into dashes, the noise's square grid in the Crab-like net, bubbles all of one gravel, fog beyond the net | slower brightness along a strand; lines off the noise's nought; grain differs from bubble to bubble |
+| 3 | contour loops where strands met their axis's pole, a dot on bow noses, nebulae soft | poles faded; Wilkin's series at the nose; threads from the stirring tile |
+| 4 (1600 px) | saw-toothed, crowded lines (remnant 10) | lines dim where they crowd closer than the map can hold |
+| 5 | @@R5 | - |
+
+Pictures: branch `cloud/live-variety-images`.

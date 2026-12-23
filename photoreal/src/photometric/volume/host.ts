@@ -143,7 +143,8 @@ export class VtHost {
   private lgLayout: GPUBindGroupLayout; private flLayout: GPUBindGroupLayout;
   private readonly shells: VtShells;
   private readonly pn: VtPn;
-  private readonly stir: GPUTexture;
+  /** None until a scene has nebulae or shells. */
+  private stir: GPUTexture | null = null;
   /** Colours of nebulae per band table (spectra.ts nebulaRows). */
   private colours: Float32Array[] = [];
   private coloursAll: GPUBuffer;
@@ -180,7 +181,6 @@ export class VtHost {
     this.shells = new VtShells(device, this.layout);
     this.pn = new VtPn(device);
     this.pn.onMap = () => { this.fills++; this.onReady?.(); };
-    this.stir = stirTexture(device);
     this.coloursAll = buf('vt nebula colours', 4 * NEBULA_BYTES, CS | CD);
     this.comp = buf('vt comp', 16 * VT_COMP_ROWS, U | CD);
     this.frame = buf('vt frame', VT_FRAME_BYTES, U | CD);
@@ -342,6 +342,7 @@ export class VtHost {
     await fill.ready;
     const commit = () => {
       Q.writeBuffer(this.tables, 0, tables);
+      if (shells.shells.length || pn.some(Boolean)) this.stir ??= stirTexture(dev);
       this.shells.setScene(shells);
       this.pn.setScene(pn, pnRow);
       Q.writeBuffer(this.systems, 0, tree.systemBuffer() as Float32Array<ArrayBuffer>);
@@ -557,7 +558,8 @@ export class VtHost {
       { binding: B.dustIr, resource: { buffer: this.dustIr } },
       { binding: B.gas, resource: (sc?.gas.maps ?? this.flatMaps).createView({ dimension: '2d-array' }) },
       { binding: B.gasSampler, resource: this.gasSampler },
-      { binding: B.pn, resource: v3(this.pn.atlas) }, { binding: B.stir, resource: v3(this.stir) }, { binding: B.shape, resource: this.shells.shape.createView() }, { binding: B.shell, resource: this.shells.light.createView() },
+      { binding: B.pn, resource: v3(this.pn.atlas ?? this.flatAtlas) }, { binding: B.stir, resource: v3(this.stir ?? this.flatAtlas) },
+      { binding: B.shape, resource: (this.shells.shape ?? this.flatMaps).createView({ dimension: '2d', arrayLayerCount: 1 }) }, { binding: B.shell, resource: (this.shells.light ?? this.flatMaps).createView({ dimension: '2d', arrayLayerCount: 1 }) },
     ] });
     if (sc) sc.bg = bg;
     return bg;
@@ -664,7 +666,7 @@ export class VtHost {
 
   destroy() {
     if (this.scene) this.destroyScene(this.scene);
-    this.shells.destroy(); this.pn.destroy(); this.stir.destroy();
+    this.shells.destroy(); this.pn.destroy(); this.stir?.destroy();
     for (const b of [this.coloursAll, this.systems, this.nodes, this.prims, this.tables, this.comp, this.frame, this.stats, this.neb, this.nebFrame, this.dustIr, this.dustIrAll, ...this.lgParams, this.lightStaging]) b.destroy();
   }
 }

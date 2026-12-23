@@ -1,16 +1,18 @@
 # Variety tools
 
-- `population.ts`, `score.py`: the scene's remnants and bubbles as numbers, beside the published ones.
-- `scene.ts`, `gallery.mjs`, `probe.wgsl`: draws them with the renderer's own shaders in software WebGPU, each with all its shells.
-- `develop.py`: linear frames to pictures (exposure, glare, film curve, stars), true colour through the scene's own dust, or the narrowband palette (`--narrow`, `--both`). No survey stretch.
-- `bands.py`: X-ray and radio views of remnants from the same front (needs frames drawn with `"fronts":true`).
-- In `scene.ts`: `"reads":true` counts map reads + 512 x places + 65536 x lit pieces per ray into the fourth channel; `MARCH='RM_KNOTS=90u,RM_STRIDE=0.4'` overrides constants of the march, to compare step rules.
+Pictures, counts and checks of remnants, wind bubbles and planetary nebulae, all through the renderer's own shaders.
+
+- `scene.ts` lays out the Milky Way scene's objects one at a time, `lab.js` builds their maps and draws them in a bare WebGPU page, `open.mjs` opens that page.
+- `gallery.mjs`: linear frames of single objects with counts of map reads. `develop.py`: frames to pictures (exposure, glare, film curve, stars; true colour through the scene's own dust, or four narrow filters with `--narrow`, both with `--both`). No survey stretch.
+- `zoom.mjs`: light over the law's at every distance, and how much a picture changes when the eye moves a little.
+- `bench.mjs`, `bench.html`: times on a real graphics card, see `BENCH.md`.
+- `flight.ts`, `views.mjs`, `frames.py`: the whole renderer flown up to one object inside the galaxy, frame by frame; `views.mjs` also takes another checkout to compare with, pixel by pixel.
+- `population.ts`, `score.py`: the scene's remnants and bubbles as numbers beside the published ones. `measure.py`: shapes as numbers.
 - Shock lines: `../shocks/shock.py` (needs PyNeb) writes `src/photometric/physics/data/shock-lines.json`.
-- `measure.py`: axis ratio, roundness, lopsidedness, power ratios, filling, rim, threads, and how alike a set looks.
 
 ```sh
-npx vite-node tools/variety/population.ts pop.json && python3 tools/variety/score.py pop.json
-NODE_PATH=$(npm root -g) node tools/variety/gallery.mjs OUT/ 400 '{"class":"remnants","count":100}'    # or "wind"
-python3 tools/variety/develop.py PICTURES --sheet remnants 10 200 $(ls -v OUT/*.f32)
-python3 tools/variety/measure.py numbers.json OUT/*.f32
+node tools/variety/gallery.mjs OUT/ 400 '{"class":"remnants","count":100}'    # or "wind", "planetary"
+python3 tools/variety/develop.py PICTURES $(ls -v OUT/*.f32) --sheet remnants 10 200
+node tools/variety/zoom.mjs '{"class":"planetary","only":[3],"n":512}'
+npx vite-node tools/variety/flight.ts '{"class":"remnants","frames":24}' > VIEWS.json && node tools/variety/views.mjs OUT/ VIEWS.json && python3 tools/variety/frames.py PICTURES VIEWS.json OUT/ --film flight.gif 120
 ```

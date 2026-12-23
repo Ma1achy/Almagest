@@ -164,10 +164,10 @@ export class VtPn {
   built = 0;
   onMap?: () => void;
 
-  readonly atlas: GPUTexture;
+  /** None until a scene has nebulae. */
+  atlas: GPUTexture | null = null;
 
   constructor(private device: GPUDevice) {
-    this.atlas = device.createTexture({ label: 'planetary nebula maps', size: [...PN_ATLAS], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     for (const s of pnSlots()) this.slots.push({ ...s, id: -1, system: 0, map: null, asked: 0 });
   }
   get pending() { return this.waiting.size; }
@@ -177,6 +177,7 @@ export class VtPn {
   private tell() { this.onMap?.(); for (const f of this.heard.splice(0)) f(); }
 
   setScene(galaxies: (PnGalaxy | null)[], firstRow: number) {
+    if (galaxies.some(Boolean)) this.atlas ??= this.device.createTexture({ label: 'planetary nebula maps', size: [...PN_ATLAS], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.galaxies = galaxies; this.firstRow = firstRow; this.eyes = []; this.choice = galaxies.map(() => null); this.rowOf = galaxies.map(() => new Map()); this.waiting.clear();
     for (const s of this.slots) { s.id = -1; s.map = null; }
   }
@@ -271,13 +272,13 @@ export class VtPn {
       const t = e.data, s = this.waiting.get(t.job);
       if (!s) { this.tell(); return; }
       this.waiting.delete(t.job);
-      this.device.queue.writeTexture({ texture: this.atlas, origin: [s.x, s.y, 0] }, t.texels, { bytesPerRow: 8 * (t.n + 2), rowsPerImage: t.n + 2 }, [t.n + 2, t.n + 2, t.m]);
+      this.device.queue.writeTexture({ texture: this.atlas!, origin: [s.x, s.y, 0] }, t.texels, { bytesPerRow: 8 * (t.n + 2), rowsPerImage: t.n + 2 }, [t.n + 2, t.n + 2, t.m]);
       const c = PN_COARSE, w = c.n + 2;
-      this.device.queue.writeTexture({ texture: this.atlas, origin: [...coarseAt(this.slots.indexOf(s))] }, t.coarse, { bytesPerRow: 8 * w, rowsPerImage: w }, [w, w, c.m]);
+      this.device.queue.writeTexture({ texture: this.atlas!, origin: [...coarseAt(this.slots.indexOf(s))] }, t.coarse, { bytesPerRow: 8 * w, rowsPerImage: w }, [w, w, c.m]);
       s.map = t; this.link(tables, s); this.built++; this.tell();
     };
     this.worker.onerror = e => { console.error('planetary nebula worker failed', e.message); for (const s of this.waiting.values()) s.map = null; this.waiting.clear(); this.tell(); };
     return this.worker;
   }
-  destroy() { this.worker?.terminate(); this.atlas.destroy(); }
+  destroy() { this.worker?.terminate(); this.atlas?.destroy(); }
 }

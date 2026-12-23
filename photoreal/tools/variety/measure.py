@@ -21,13 +21,9 @@ from concurrent.futures import ProcessPoolExecutor
 from scipy import ndimage as nd
 
 def frame(f):
-    a = np.fromfile(f, 'f4')
-    if '/pn/' in f:
-        n = round((a.size / 5) ** .5); a = a.reshape(n, n, 5).astype('f8')
-        # pn.cpp counts relative to H-beta; [O III] there is both lines.
-        ha = 2.85 * a[..., 2]; return ha + a[..., 1] + a[..., 3] + a[..., 4] + a[..., 0] + a[..., 2], a[..., 1].sum() / 1.336 / ha.sum(), a
-    n = round((a.size / 4) ** .5); a = a.reshape(n, n, 4).astype('f8')
-    ha = (a[..., 0] + a[..., 2]).sum(); return a[..., :3].sum(-1), a[..., 1].sum() / 1.336 / max(ha, 1e-99), a
+    # gallery.mjs: [O III] pair, H-alpha, [N II] pair, [S II] with [O I], ...
+    a = np.fromfile(f, 'f4'); n = round((a.size / 8) ** .5); a = a.reshape(n, n, 8).astype('f8')
+    return a[..., :4].sum(-1), a[..., 0].sum() / 1.336 / max(a[..., 1].sum(), 1e-99), a
 def measure(f):
     L, o3, _ = frame(f); n = L.shape[0]; L = np.maximum(L, 0); top = np.quantile(L[L > 1e-4 * L.max()], .97)
     S = nd.gaussian_filter(L, n / 60); on = S > .015 * np.quantile(S[S > 1e-4 * S.max()], .97)

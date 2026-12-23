@@ -119,7 +119,8 @@ export function shellJob(s: Shell, pc: number, system: number, n: number) {
 }
 
 export class VtShells {
-  readonly shape: GPUTexture; readonly light: GPUTexture;
+  /** Atlases; none until a scene has shells. */
+  shape: GPUTexture | null = null; light: GPUTexture | null = null;
   readonly ready: Promise<void>;
   private readonly slots: Slot[] = [];
   private readonly layout: GPUBindGroupLayout;
@@ -133,8 +134,6 @@ export class VtShells {
   waiting = 0;
 
   constructor(private device: GPUDevice, group: GPUBindGroupLayout) {
-    const atlas = (label: string, { width, height }: typeof SHAPE_ATLAS, format: GPUTextureFormat) => device.createTexture({ label, size: [width, height], format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    this.shape = atlas('shell shapes', SHAPE_ATLAS, 'rg16float'); this.light = atlas('shell light', LIGHT_ATLAS, 'rgba16float');
     SHELL_SIZES.flatMap(({ n, count }) => Array<number>(count).fill(n)).forEach((n, i) => this.slots.push({ shape: SHAPE_ATLAS.at[i]!, light: LIGHT_ATLAS.at[i]!, n, shell: null }));
     const C = GPUShaderStage.COMPUTE;
     this.layout = device.createBindGroupLayout({ label: 'shell build', entries: [
@@ -148,6 +147,10 @@ export class VtShells {
 
   setScene(scene: ShellScene | null) {
     this.scene = scene; this.built = 0; this.waiting = 0;
+    if (scene?.shells.length) {
+      const atlas = (label: string, { width, height }: typeof SHAPE_ATLAS, format: GPUTextureFormat) => this.device.createTexture({ label, size: [width, height], format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      this.shape ??= atlas('shell shapes', SHAPE_ATLAS, 'rg16float'); this.light ??= atlas('shell light', LIGHT_ATLAS, 'rgba16float');
+    }
     for (const s of this.slots) s.shell = null;
     for (const p of scene?.shells ?? []) p.slot = null;
   }
@@ -212,12 +215,12 @@ export class VtShells {
       pass.end();
     };
     run(passes.shape);
-    enc.copyBufferToTexture({ buffer: this.cells, bytesPerRow: 4 * shapeRow(n) }, { texture: this.shape, origin: [slot.shape.x, slot.shape.y] }, [...shapeBox(n)]);
+    enc.copyBufferToTexture({ buffer: this.cells, bytesPerRow: 4 * shapeRow(n) }, { texture: this.shape!, origin: [slot.shape.x, slot.shape.y] }, [...shapeBox(n)]);
     run(passes.light);
-    enc.copyBufferToTexture({ buffer: this.cells, bytesPerRow: 8 * lightRow(n) }, { texture: this.light, origin: [slot.light.x, slot.light.y] }, [...lightBox(n)]);
+    enc.copyBufferToTexture({ buffer: this.cells, bytesPerRow: 8 * lightRow(n) }, { texture: this.light!, origin: [slot.light.x, slot.light.y] }, [...lightBox(n)]);
     enc.copyBufferToBuffer(this.state, 0, tables, row, 16);
     enc.copyBufferToBuffer(this.state, 48, tables, row + 44, 4);
   }
 
-  destroy() { this.shape.destroy(); this.light.destroy(); for (const b of [this.work, this.cells, this.state, this.jobs]) b?.destroy(); }
+  destroy() { this.shape?.destroy(); this.light?.destroy(); for (const b of [this.work, this.cells, this.state, this.jobs]) b?.destroy(); }
 }
