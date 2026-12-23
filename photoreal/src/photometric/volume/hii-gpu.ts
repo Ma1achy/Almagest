@@ -6,8 +6,8 @@
 import { DIG_HEIGHT_KPC, digKernel, TAU_PER_H } from '../physics/dust/gas-maps';
 import { sceneDust, sceneField } from '../physics/gas/birthplace';
 import { HA_PER_PHOTON } from '../physics/gas/ionisation';
-import { shellVolume, spitzer, type GasDensity } from '../physics/nebular/front';
-import { readTile, STIR_N, stirTile } from '../physics/nebular/stir';
+import { C_II, shellVolume, spitzer, type GasDensity } from '../physics/nebular/front';
+import { KMS_MYR, readTile, STIR_N, STIR_STRAINS, stirFlows, stirTile } from '../physics/nebular/stir';
 import { f32ToF16Bits } from '../types';
 import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
@@ -32,7 +32,7 @@ const BUILD_CLOUDS = 8;
 
 /** near: share of all leaked photons that the thin gas takes within reach of their own regions; reach: how far that is, pc, their mean (lightReach). */
 export interface HiiScene { nearLight: number; near: number; reach: number; regions: Region[]; prims: VtPrimSource[]; rows: Float32Array; firstRow: number }
-interface Region { c: HiiCluster; cloud: BirthCloud; stars: number; core: number; kept: number; system: number; /** Height of the disc's midplane there. */ plane: number; rMax: number; spread: number; radius: number; pc: number; slot: Slot | null; /** Mean and farthest front of map `known`, pc. */ front?: number; far?: number; known?: number; /** Changes with its map. */ map: number; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number; crafted: boolean }
+interface Region { c: HiiCluster; cloud: BirthCloud; stars: number; core: number; kept: number; system: number; /** Height of the disc's midplane there. */ plane: number; rMax: number; spread: number; radius: number; pc: number; slot: Slot | null; /** Mean and farthest front of map `known`, pc. */ front?: number; far?: number; known?: number; /** Changes with its map. */ map: number; /** Its crafted gas once asked for; null for none. */ craft?: CraftedRegion | null; gas: () => GasDensity; seed: number; crafted: boolean; /** Eddies by speed and density (stir.ts, eddyStrain). */ live: boolean }
 interface Slot { x: number; y: number; n: number; region: Region | null }
 
 
@@ -48,7 +48,7 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     const pc = 1000 * ctx.gas.kpcPerUnit, dust = sceneDust(ctx), field = sceneField(dust), mean = discMean(ctx, ctx.gas);
     for (const c of ctx.hii.clusters) if (regions.length < VT_HII_MAX)
       regions.push({ c, cloud: birthCloud(c, pc, field, mean, kept), stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, kept, system, plane: dust.plane(c.centre[0], c.centre[1]), rMax: frontReach(c), spread: sourceSpread(c, pc), radius: spitzer(c.q, 100, c.ageMyr), pc, slot: null, map: 0,
-        gas: () => birthGas(c, pc, field, mean, kept).density, seed: ctx.params.seed >>> 0, crafted: ctx.params.craftedGas === true });
+        gas: () => birthGas(c, pc, field, mean, kept).density, seed: ctx.params.seed >>> 0, crafted: ctx.params.craftedGas === true, live: ctx.params.liveEddies !== false });
   });
   const rows = new Float32Array(4 * VT_HII_ROWS * regions.length), out = lightReach(regions), halo = haloLight(regions);
   regions.forEach((r, i) => {
@@ -60,6 +60,7 @@ export function hiiScene(galaxies: { ctx: GalaxyStructureContext; kept: number }
     // From afar one column through the field holds the complex's whole gas.
     rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, g && g.pull > 0 ? g.reach : 0, g?.pad ?? 0, reach], o + 20);
     rows.set([0, 1, 1, r.stars + (r.c.around ?? 0), ...mixRow(r.c), ...c, out[i]!, r.pc, r.system, halo[i]!, WALL_TAU * r.radius * tau], o + 24);
+    if (r.live) rows.set([r.c.eddy / C_II, r.c.eddy * KMS_MYR * Math.max(r.c.ageMyr, 0.02)], o + 42);
     prims.push({ kind: VtPrimKind.HII, centre: c, params: [firstRow + VT_HII_ROWS * i, r.pc, e, r.plane],
       lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
   });
@@ -119,12 +120,15 @@ const STIR_STRETCH = 1.33;
 let stirTexels: Uint16Array<ArrayBuffer> | undefined;
 /** One texel more than the tile each way, a copy of the first, so that a clamping sampler reads it as periodic. */
 const STIR_TEXELS = STIR_N + 1;
+/** The tile, then where its flow carries a point for each strain (hii_stir). */
+const STIR_LAYERS = 1 + STIR_STRAINS.length;
 function stirHalf() {
   if (stirTexels) return stirTexels;
-  const tile = stirTile(STIR_STRETCH), n = STIR_TEXELS, out = new Uint16Array(4 * n ** 3);
+  const tile = stirTile(STIR_STRETCH), n = STIR_TEXELS, out = new Uint16Array(4 * n ** 3 * STIR_LAYERS), flows = stirFlows(tile);
   for (let i = 0; i < n ** 3; i++) {
     const o = i % n % STIR_N + STIR_N * (Math.floor(i / n) % n % STIR_N + STIR_N * (Math.floor(i / n / n) % STIR_N));
     for (let c = 0; c < 4; c++) out[4 * i + c] = f32ToF16Bits(tile[4 * o + c]!);
+    flows.forEach((f, l) => { for (let c = 0; c < 3; c++) out[4 * (i + (l + 1) * n ** 3) + c] = f32ToF16Bits(f[3 * o + c]!); });
   }
   return stirTexels = out;
 }
@@ -145,9 +149,9 @@ export class VtHii {
   constructor(private device: GPUDevice, group: GPUBindGroupLayout) {
     this.atlas = device.createTexture({ label: 'hii front maps', size: [ATLAS.width, ATLAS.height, 3], format: 'rgba16float',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    this.stir = device.createTexture({ label: 'hii stirring', size: [STIR_TEXELS, STIR_TEXELS, STIR_TEXELS], dimension: '3d', format: 'rgba16float',
+    this.stir = device.createTexture({ label: 'hii stirring', size: [STIR_TEXELS, STIR_TEXELS, STIR_TEXELS * STIR_LAYERS], dimension: '3d', format: 'rgba16float',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    device.queue.writeTexture({ texture: this.stir }, stirHalf(), { bytesPerRow: 8 * STIR_TEXELS, rowsPerImage: STIR_TEXELS }, [STIR_TEXELS, STIR_TEXELS, STIR_TEXELS]);
+    device.queue.writeTexture({ texture: this.stir }, stirHalf(), { bytesPerRow: 8 * STIR_TEXELS, rowsPerImage: STIR_TEXELS }, [STIR_TEXELS, STIR_TEXELS, STIR_TEXELS * STIR_LAYERS]);
     let y = 0;
     for (const { n, count } of SIZES) {
       const w = n + n / 2 + 4, h = n + 8, across = Math.floor(ATLAS.width / w);

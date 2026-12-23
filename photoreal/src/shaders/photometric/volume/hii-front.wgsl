@@ -73,17 +73,43 @@ fn hii_smooth(cell: vec4f, uv: vec2f, l: u32) -> HiiSmooth {
 // Larson's speed for one sound crossing, 0.0877 L^1.5 pc, up to the strain where the push would fold back on itself
 // (STIR_MAX, 0.08 of an eddy's size; the same for the eight times finer reading). p: from the star, pc; px: pixel, pc.
 @group(1) @binding(25) var t_stir: texture_3d<f32>;
+// Layer 0 is the tile; 1 to 3 where its flow carries a point for strains of 1/16, 1/8 and 1/4, in eddy sizes.
+fn hii_tile(u: vec3f, layer: f32) -> vec3f { return (fract(u) * 64.0 + vec3f(0.5, 0.5, 0.5 + 65.0 * layer)) / vec3f(65.0, 65.0, 260.0); }
+fn hii_flow(u: vec3f, strain: f32) -> vec3f {
+  if (strain <= 0.0625) { return (strain * 16.0) * textureSampleLevel(t_stir, s_vt, hii_tile(u, 1.0), 0.0).xyz; }
+  let x = min(log2(strain * 16.0), 1.999);
+  let l = floor(x);
+  return mix(textureSampleLevel(t_stir, s_vt, hii_tile(u, 1.0 + l), 0.0).xyz, textureSampleLevel(t_stir, s_vt, hii_tile(u, 2.0 + l), 0.0).xyz, exp2(x - l) - 1.0);
+}
 fn hii_stir(row: u32, p: vec3f, px: f32) -> vec4f { // w: the eddies' own x, unit rms
   let R = vt_tables[row].x;
   let L = 0.4 * R;
   let u = p / (3.0 * L) + fract(f32(row) * vec3f(0.6180339, 0.7548777, 0.5698403));
   let fine = 1.0 - smoothstep(0.02, 0.08, px / (3.0 * L));
-  var s = textureSampleLevel(t_stir, s_vt, (fract(u) * 64.0 + 0.5) / 65.0, 0.0).xyz;
+  var s = textureSampleLevel(t_stir, s_vt, hii_tile(u, 0.0), 0.0).xyz;
+  let own = vt_tables[row + 10u].zw;
+  let r = length(p);
+  let ease = r / (r + 0.15 * R);
+  if (own.x > 0.0) {
+    // stir.ts, eddyStrain: the swept gas's mean density and the ionised gas's at the front that way, over 13 degrees.
+    let cell = vt_tables[row + 1u];
+    let m = hii_level(cell, hii_oct(p / max(r, 1e-6)), firstLeadingBit(u32(cell.z)) - 4u);
+    let front = R * exp(m.a.x);
+    let n0 = 3.0 * exp(m.b.y) / front;
+    let nII = sqrt(3.0 * vt_tables[row].y / (12.566371 * HII_RECOMB * front * front * front));
+    let slow = own.x * sqrt(max(n0 / max(nII, 1e-6), 1.0));
+    let e = vec2f(L, 0.125 * L);
+    let strain = min(min(slow * sqrt(e), own.y / sqrt(e)), vec2f(0.25));
+    var d = L * hii_flow(u, strain.x);
+    let x = d.x / (strain.x * L);
+    // The small eddies ride on the large ones.
+    if (fine > 0.0) { d += (0.125 * L * fine) * hii_flow(8.0 * (u + d / (3.0 * L)) + vec3f(0.2, 0.6, 0.4), strain.y); }
+    return vec4f(d * ease, x);
+  }
   let larson = 0.0877 * sqrt(L);
   let push = min(larson, 0.08) * L;
-  if (fine > 0.0) { s += min(0.044194 * larson, 0.01) * L / push * fine * textureSampleLevel(t_stir, s_vt, (fract(8.0 * u + vec3f(0.2, 0.6, 0.4)) * 64.0 + 0.5) / 65.0, 0.0).xyz; }
-  let r = length(p);
-  return vec4f(s * (push * r / (r + 0.15 * R)), s.x);
+  if (fine > 0.0) { s += min(0.044194 * larson, 0.01) * L / push * fine * textureSampleLevel(t_stir, s_vt, hii_tile(8.0 * u + vec3f(0.2, 0.6, 0.4), 0.0), 0.0).xyz; }
+  return vec4f(s * (push * ease), s.x);
 }
 // A map holds one radius a direction, so its own fine detail can only be bumps on a ball or rays from the star; read much
 // coarser than this it loses the torn sheets that shadows make. The march reads it at this angle (radians, to the nearest level) and takes what is finer from the gas itself, where it is: hii_shift.

@@ -179,6 +179,8 @@ export interface ProceduralGalaxyParams {
   craftedGas?: boolean;
   /** Star-forming clouds drawn together from the disc's own gas (physics/gas/gather.ts); off: smooth birth clouds added to it. */
   gatheredClouds?: boolean;
+  /** Fronts frayed by eddies of the gas's own speed against the front's (physics/nebular/stir.ts); off: the same share everywhere. */
+  liveEddies?: boolean;
   enableStarClusters?: boolean;
   enableCameraStars?: boolean;
   /** Sample the local faint-star luminosity function in camera cells. */

@@ -142,7 +142,7 @@ export class VtSum {
   }
   private mark(tables: GPUBuffer, regions: readonly SumRegion[]) {
     const a = new Set(this.set.map(r => r.row)), b = new Set((this.next ? this.coming : this.set).map(r => r.row));
-    for (const r of regions) this.device.queue.writeBuffer(tables, 16 * (r.row + VT_HII_ROWS - 1), Float32Array.of(+a.has(r.row), +b.has(r.row), 0, 0));
+    for (const r of regions) this.device.queue.writeBuffer(tables, 16 * (r.row + VT_HII_ROWS - 1), Float32Array.of(+a.has(r.row), +b.has(r.row)));
   }
 
   /**

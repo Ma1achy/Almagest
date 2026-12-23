@@ -1,0 +1,5 @@
+import { stirFlows, stirTile, STIR_N, STIR_STRAINS } from '/src/photometric/physics/nebular/stir';
+const t=performance.now(),f=stirFlows(stirTile(1.33)),n=STIR_N,m=n-1,cells=n/3;console.log('ms',(performance.now()-t).toFixed(0));
+f.forEach((a,l)=>{let r=0,neg=0,lo=9,hi=-9,dv=0;for(let i=0;i<n**3;i++){const x=i%n,y=Math.floor(i/n)%n,z=Math.floor(i/n/n);r+=a[3*i]!**2+a[3*i+1]!**2+a[3*i+2]!**2;const J:number[][]=[];for(let k=0;k<3;k++){const p=[x,y,z];p[k]=(p[k]!+1)&m;const q=3*(p[0]!+n*(p[1]!+n*p[2]!));J.push([0,1,2].map(c=>(c===k?1:0)+(a[q+c]!-a[3*i+c]!)*cells));}
+ const d=J[0]![0]!*(J[1]![1]!*J[2]![2]!-J[1]![2]!*J[2]![1]!)-J[0]![1]!*(J[1]![0]!*J[2]![2]!-J[1]![2]!*J[2]![0]!)+J[0]![2]!*(J[1]![0]!*J[2]![1]!-J[1]![1]!*J[2]![0]!);if(d<=0)neg++;dv+=(d-1)**2;lo=Math.min(lo,d);hi=Math.max(hi,d);}
+ console.log('strain',STIR_STRAINS[l],'rms moved, L',Math.sqrt(r/n**3).toFixed(3),'folded %',(100*neg/n**3).toFixed(3),'volume change rms',Math.sqrt(dv/n**3).toFixed(3),lo.toFixed(2),hi.toFixed(2));});

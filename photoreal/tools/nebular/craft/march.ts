@@ -5,7 +5,7 @@ import { craftDensity, type CraftSample } from '../../../src/photometric/physics
 import { refill, SKIN } from '../../../src/photometric/physics/nebular/crafted-front';
 import { youngRay } from '../../../src/photometric/physics/nebular/young';
 import { edgeIntegral, edgeValue } from '../../../src/photometric/volume/hii-map';
-import { stirFine, stirLength, stirPush } from '../../../src/photometric/physics/nebular/stir';
+import { eddyStrain, stirFine, stirLength, stirPush, STIR_STRAINS } from '../../../src/photometric/physics/nebular/stir';
 import type { Region, Scene, V3 } from './region';
 import { highShare, lineMix, RIM } from '../../../src/photometric/volume/hii-clusters';
 import { lagOut } from './field';
@@ -34,6 +34,7 @@ function ionClumps(phi: number, width: number, R: number) {
 
 const READ_DEPTH = Number(process.env.READ_DEPTH ?? 0.05);
 /** HII_STRIDE of hii-march.wgsl; STEP shortens every step in a region, for a reference picture. */
+const LIVE = process.env.LIVE !== '0';
 const STRIDE = 0.6, STEP = Number(process.env.STEP ?? 1);
 export class Painter {
   readonly R0: number; readonly lit: number; readonly own: number;
@@ -61,6 +62,16 @@ export class Painter {
     this.R0 = m.meanR; this.N = m.n; this.qH = m.qH / 1e49 * (g.craftMap?.balance ?? 1) * (1 - (g.young?.caught ?? 0)); this.L = stirLength(m.meanR);
     this.lit = 1.3 * Math.min(2.6 * m.meanR, 0.85 * g.rMax); this.own = Math.max(this.lit, 5 * g.c.sigmaPc);
     this.swept = m.swept.map(x => x / 3.0857e18 * (1 - (g.craft?.share ?? 0))); this.lnR = m.R.map(x => Math.log(x));
+    const c0 = m.n / 16; this.wideR = new Float64Array(256); this.wideS = new Float64Array(256);
+    for (let j = 0; j < m.n; j++) for (let i = 0; i < m.n; i++) { const o = Math.floor(i / c0) + 16 * Math.floor(j / c0); this.wideR[o]! += this.lnR[i + m.n * j]! / c0 ** 2; this.wideS[o]! += Math.log(this.swept[i + m.n * j]! + 1e-3) / c0 ** 2; }
+  }
+  private readonly flow = new Float64Array(3);
+  private readonly wideR: Float64Array; private readonly wideS: Float64Array;
+  /** hii_flow: displacement (eddy sizes) at a strain. */
+  private carry(u: number[], strain: number, out: Float64Array) {
+    out.fill(0); const f = this.sc.flows, s0 = STIR_STRAINS[0]!;
+    if (strain <= s0) { f[0]!(u, strain / s0, out); return; }
+    const x = Math.min(Math.log2(strain / s0), 1.999), l = Math.floor(x), t = 2 ** (x - l) - 1; f[l]!(u, 1 - t, out); f[l + 1]!(u, t, out);
   }
   private readonly y = new Float64Array(3);
   /** hii_layers and hii_lines of hii-march.wgsl: band light of the lines that shine here. */
@@ -78,7 +89,17 @@ export class Painter {
     const A = this.sc.tile(u), ease = r0 / (r0 + 0.15 * this.R0), push = stirPush(this.L) * ease, small = stirFine(this.L) / stirPush(this.L);
     let sx = A[0]!, sy = A[1]!, sz = A[2]!;
     if (fine > 0) { const B = this.sc.tile([8 * u[0]! + 0.2, 8 * u[1]! + 0.6, 8 * u[2]! + 0.4]); sx += small * fine * B[0]!; sy += small * fine * B[1]!; sz += small * fine * B[2]!; }
-    const x = px + push * sx, y = py + push * sy, z = pz + push * sz, r = Math.max(Math.sqrt(x * x + y * y + z * z), 1e-6), m = this.g.map, n = this.N;
+    sx *= push; sy *= push; sz *= push;
+    if (LIVE) {
+      // hii_stir: the front's own speed that way sets how far the eddies carry it.
+      const [cu, cv] = octEncode([px, py, pz]), W = 16, fu = cu * W - 0.5, fv = cv * W - 0.5, i = Math.floor(fu), j = Math.floor(fv), a = fu - i, b = fv - j; let lr = 0, ls = 0;
+      for (let q = 0; q < 4; q++) { let ii = i + (q & 1), jj = j + (q >> 1); const wt = (q & 1 ? a : 1 - a) * (q >> 1 ? b : 1 - b); if (ii < 0 || jj < 0 || ii >= W || jj >= W) [ii, jj] = octWrap(ii, jj, W); lr += wt * this.wideR[ii + W * jj]!; ls += wt * this.wideS[ii + W * jj]!; }
+      const R = Math.exp(lr), n0 = 3 * Math.exp(ls) / R, nII = Math.sqrt(3 * this.qH / (4 * Math.PI * RECOMB * R ** 3)), L = this.L, c = this.g.c, age = Math.max(c.ageMyr, 0.02), D = this.flow, ws = [eddyStrain(L, c.eddy, age, n0, nII), eddyStrain(L / 8, c.eddy, age, n0, nII)];
+      this.carry(u, ws[0]!, D); sx = L * D[0]!; sy = L * D[1]!; sz = L * D[2]!;
+      if (fine > 0) { this.carry([8 * (u[0]! + sx / L3) + 0.2, 8 * (u[1]! + sy / L3) + 0.6, 8 * (u[2]! + sz / L3) + 0.4], ws[1]!, D); sx += L / 8 * fine * D[0]!; sy += L / 8 * fine * D[1]!; sz += L / 8 * fine * D[2]!; }
+      sx *= ease; sy *= ease; sz *= ease;
+    }
+    const x = px + sx, y = py + sy, z = pz + sz, r = Math.max(Math.sqrt(x * x + y * y + z * z), 1e-6), m = this.g.map, n = this.N;
     const [eu, ev] = octEncode([x, y, z]), fu = eu * n - 0.5, fv = ev * n - 0.5, i = Math.floor(fu), j = Math.floor(fv), a = fu - i, b = fv - j;
     let lr = 0, gu2 = 0, gv2 = 0, K = 0, w = 0, used = 0, ls = 0, wall = 0, closed = 0;
     for (let q = 0; q < 4; q++) {

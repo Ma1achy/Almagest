@@ -7,6 +7,7 @@
  */
 import { clump, sceneField, type SceneDust } from '../physics/gas/birthplace';
 import { gather, gathered, gatherPoint, type Gather } from '../physics/gas/gather';
+import { boundEddy, LARSON_KMS } from '../physics/nebular/stir';
 import { random } from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { nebularLines, stromgrenLogU } from '../physics/gas/nebula';
@@ -55,6 +56,8 @@ export interface HiiCluster extends Cluster {
   gather?: Gather;
   /** Every such cloud its gas may come from, in the order of the list. */
   gathers?: Gather[];
+  /** Speed of its gas's eddies at 1 pc, km/s (stir.ts). */
+  eddy: number;
   /** Stable over camera, detail and edits: slot, generation, rank in the complex. */
   id: string;
   /** Scene units. */
@@ -251,7 +254,7 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
       const clumpMsun = m / CLUMP_EFFICIENCY;
       here.push({ key: i, others: [], id: `${slot}.${d.id.generation ?? 0}.${k}`, massMsun: m, ageMyr: age, q: now, logZ: d.logZSolar,
         centre: place.map((x, a) => x + d.movedHr[a]!) as V3, cloudAt: site, cloudPc: cloud ? 0.6 * cloud.radius : cloudPc,
-        nPeak: cloud ? 0 : nPeak, sigmaPc: cloud ? 1 : Math.cbrt(clumpMsun / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
+        eddy: cloud ? boundEddy(cloud.column) : LARSON_KMS, nPeak: cloud ? 0 : nPeak, sigmaPc: cloud ? 1 : Math.cbrt(clumpMsun / (nPeak * MSUN_PC3_PER_H)) / Math.sqrt(2 * Math.PI) });
     }
     const regions = shareFronts(here, pc);
     const size = (c: HiiCluster) => spitzer(c.q, CLOUD_N, c.ageMyr), bright = regions.filter(r => r.q >= HII_MIN_Q);

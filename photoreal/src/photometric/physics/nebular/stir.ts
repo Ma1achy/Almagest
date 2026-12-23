@@ -12,12 +12,14 @@
 import { fft3 } from '../dust/field';
 import { randF32 } from '../../../rosse-core/rng';
 import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
+import { G } from '../units';
 import { C_II } from './front';
 
 export const STIR_N = 64;
 /** Longest eddies per tile period. */
 export const STIR_CYCLES = 3;
-const LARSON = 1.0e5;
+export const LARSON_KMS = 1;
+const LARSON = LARSON_KMS * 1e5;
 /** Eddy scale over the mean front radius [A]: flows cross the cavity, the largest eddies are a fraction of it. */
 export const STIR_SCALE = 0.4;
 export const stirLength = (meanRPc: number) => STIR_SCALE * meanRPc;
@@ -31,6 +33,48 @@ export const stirPush = (L: number) => Math.min(LARSON / C_II * L ** 1.5, STIR_M
 export const STIR_MAX = 0.08;
 /** The same tile eight times finer: its own push over L, by the same law (8^-1.5 of the longest) and the same strain. */
 export const stirFine = (L: number) => Math.min(8 ** -1.5 * LARSON / C_II * L ** 1.5, STIR_MAX * L / 8);
+/**
+ * Eddies from their causes, in place of a push that is the same share of every region. An eddy of size L turns at s(L) =
+ * eddy L^0.5: the speed that holds a cloud together at the column its outside pressure makes (gather.ts; Larson's 1 km/s
+ * at 1 pc for gas without a cloud). The front crosses it in L / v, and a front into gas n0 with ionised gas nII behind it
+ * goes at v = cII sqrt(nII / n0), at most cII (equal pressures, Spitzer 1978 [D]). So it is moved by s L / v: dense walls,
+ * which the front crosses slowly, are torn and thin sides stay smooth. No longer than the region is old, and no further
+ * than L / 4 [D: a wave of length L holds eddies L / 2 across, and gas turning in such a disc is moved by its radius, rms].
+ * Pushes this large are followed along the flow in small steps (stirFlows), so they never fold.
+ */
+export const EDDY_MOST = 0.25;
+export function eddyStrain(L: number, eddy: number, ageMyr: number, n0: number, nII: number) {
+  const s = eddy / Math.sqrt(L);
+  return Math.min(s * L / C_II * Math.sqrt(Math.max(n0 / Math.max(nII, 1e-6), 1)), s * KMS_MYR * ageMyr, EDDY_MOST);
+}
+/** pc per km/s Myr. */
+export const KMS_MYR = 1.0227;
+/** Eddy speed at 1 pc (km/s, all three components) in gas bound at this column (Msun/pc^2): sigma^2 / R = 2 pi G S / 5 [D, gather.ts]. */
+export const boundEddy = (column: number) => Math.sqrt(3 * 2 * Math.PI * G * 1000 * column / 5);
+/** Strains with a stored flow, and the displacement (in L) after each: xyz per cell. */
+export const STIR_STRAINS = [0.0625, 0.125, 0.25];
+export function stirFlows(tile: Float32Array, n = STIR_N): Float32Array[] {
+  const N = n ** 3, m = n - 1, at = new Float64Array(3 * N), v = new Float64Array(3), step = 0.03125, cells = n / STIR_CYCLES;
+  const read = (x: number, y: number, z: number) => {
+    const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), a = x - i, b = y - j, c = z - k;
+    v[0] = v[1] = v[2] = 0;
+    for (let q = 0; q < 8; q++) {
+      const w = (q & 1 ? a : 1 - a) * (q & 2 ? b : 1 - b) * (q & 4 ? c : 1 - c), o = 4 * (((i + (q & 1)) & m) + n * (((j + (q >> 1 & 1)) & m) + n * ((k + (q >> 2)) & m)));
+      v[0]! += w * tile[o]!; v[1]! += w * tile[o + 1]!; v[2]! += w * tile[o + 2]!;
+    }
+  };
+  let done = 0;
+  return STIR_STRAINS.map(e => {
+    for (; done < e - 1e-9; done += step) for (let i = 0; i < N; i++) {
+      const x = i % n, y = Math.floor(i / n) % n, z = Math.floor(i / n / n), o = 3 * i;
+      read(x + at[o]!, y + at[o + 1]!, z + at[o + 2]!);
+      const h = 0.5 * step * cells;
+      read(x + at[o]! + h * v[0]!, y + at[o + 1]! + h * v[1]!, z + at[o + 2]! + h * v[2]!);
+      for (let c = 0; c < 3; c++) at[o + c]! += 2 * h * v[c]!;
+    }
+    return Float32Array.from(at, x => x / cells);
+  });
+}
 /** rms of the log density inside the ionised gas: ln(1 + (b M)^2) at the same speed, M = s(L) / cII; b = 0.4. */
 export const clumpSigma = (L: number, b = 0.4) => Math.sqrt(Math.log1p((b * LARSON / C_II * Math.sqrt(L)) ** 2));
 

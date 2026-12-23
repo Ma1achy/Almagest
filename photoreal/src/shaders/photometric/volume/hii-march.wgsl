@@ -18,7 +18,8 @@
 //   8  star (system's local units), radius (pc) at which its light outside itself has gone
 //   9  pc per local unit, system, leaked photons the thin gas takes over the layer's own, times r^2 (pc^2),
 //      V optical depth of its wall before it has a map
-//   10 1 where the stored sum in use holds it, 1 where the next set does (hii-sum.wgsl), -, -
+//   10 1 where the stored sum in use holds it, 1 where the next set does (hii-sum.wgsl), its eddies' speed at 1 pc over
+//      that of ionised gas (0: the same push everywhere), and how far they go by its age (pc at 1 pc)
 // Frame rows 8..11: band light of the three line groups and of the young stars, per 1e6 Lsun r.
 struct HiiActive { row: u32, own: f32, lit: f32, pc: f32, t0: f32, t1: f32, scale: f32, oc: vec3f, dl: vec3f, show: f32, held: bool, knot: HiiKnot }
 struct HiiLight { add: Light, dust: f32, keep: f32, sca: Light }

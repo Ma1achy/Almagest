@@ -10,7 +10,7 @@ import { HA_PER_PHOTON } from '../../../src/photometric/physics/gas/ionisation';
 import { buildFrontMap, octEncode, type FrontMap } from '../../../src/photometric/physics/nebular/front';
 import { channelGrainOptics, haPerMillionLsunR, NEBULA_LOG_AGE, nebularGroupLight, resolveBandWavelengthsUm } from '../../../src/photometric/spectra';
 import { birthGas, clusterStars, frontReach, sourceSpread, discMean, type HiiCluster } from '../../../src/photometric/volume/hii-clusters';
-import { stirTile, STIR_N } from '../../../src/photometric/physics/nebular/stir';
+import { stirFlows, stirTile, STIR_N } from '../../../src/photometric/physics/nebular/stir';
 import { craftGas, sweptGas, type CraftedGas, type TileRead } from '../../../src/photometric/physics/nebular/crafted';
 import { buildCraftMap, type CraftMap } from '../../../src/photometric/physics/nebular/crafted-front';
 import { youngBodies, type YoungBodies } from '../../../src/photometric/physics/nebular/young';
@@ -37,6 +37,18 @@ export function tileReader(): TileRead {
   };
 }
 
+/** The same read of a stored flow (stirFlows). */
+function flowReader(f: Float32Array) {
+  const n = STIR_N, m = n - 1;
+  return (u: readonly number[], w0: number, out: Float64Array) => {
+    const x = u[0]! * n, y = u[1]! * n, z = u[2]! * n, i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), a = x - i, b = y - j, c = z - k;
+    for (let q = 0; q < 8; q++) {
+      const w = w0 * (q & 1 ? a : 1 - a) * (q & 2 ? b : 1 - b) * (q & 4 ? c : 1 - c), o = 3 * (((i + (q & 1)) & m) + n * (((j + (q >> 1 & 1)) & m) + n * ((k + (q >> 2)) & m)));
+      out[0]! += w * f[o]!; out[1]! += w * f[o + 1]!; out[2]! += w * f[o + 2]!;
+    }
+  };
+}
+
 const XYZ_RGB = [[3.2406, -1.5372, -0.4986], [-0.9689, 1.8758, 0.0415], [0.0557, -0.204, 1.057]];
 /** Light through the cone bands as linear sRGB. */
 const toRgb = (v: number[]) => {
@@ -54,7 +66,7 @@ export function scene(seed?: number) {
   const { kept } = prepareGasMaps(gas, ctx, GAS_MAP_R, GAS_MAP_PHI, true);
   return { ctx, gas, pc, kept, field, mean: discMean(ctx, gas), seed: params.seed >>> 0, clusters: ctx.hii!.clusters,
     colour: nebularGroupLight(obs), grain: channelGrainOptics(obs, resolveBandWavelengthsUm(obs)),
-    line: HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0), stars: gas.ionised.mappedStars / ctx.hii!.mass, tile: tileReader(), toRgb: process.env.BANDS ? (v: number[]) => v : toRgb };
+    line: HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0), stars: gas.ionised.mappedStars / ctx.hii!.mass, tile: tileReader(), flows: stirFlows(stirTile(1.33)).map(flowReader), toRgb: process.env.BANDS ? (v: number[]) => v : toRgb };
 }
 export type Scene = ReturnType<typeof scene>;
 
