@@ -603,6 +603,8 @@ fn vt_make_page_cache(page: VtNode) -> VtPageCache {
 var<private> vt_phi: f32 = 1.0;
 // ... its mean over hii_fp (local units) where that is wider, and the footprint it was read at.
 var<private> vt_phi_wide: f32 = 1.0;
+// ... and dust_lag of the two.
+var<private> vt_lag: f32 = 0.0;
 var<private> vt_phi_fp: f32 = 0.0;
 var<private> hii_fp: f32 = 0.0;
 // Finest detail the march can follow near a front (local units; 0 away from one).
@@ -1042,6 +1044,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
       phi = mix(1.0, pair.x, vt_noise);
       vt_phi = phi;
       vt_phi_wide = mix(1.0, pair.y, vt_noise);
+      vt_lag = dust_lag * vt_noise;
       vt_phi_fp = fine;
       detail = mix(1.0, pair.x / max(1e-3, pair.y), vt_noise);
     }

@@ -209,20 +209,23 @@ fn gamer_sum(world: vec3f, footprint: f32, b: u32) -> vec2f {
 const GAMER_LUT_N: f32 = 64.0;
 const GAMER_LUT_NA: f32 = 4.0;
 // One LUT slice per band, baked at that band's filament power.
-fn gamer_phi(zs: vec2f, band: u32) -> f32 {
+fn gamer_ln_phi(zs: vec2f, band: u32) -> f32 {
   let u = sqrt(min(abs(zs.x), 8.0) / 8.0);
   let w = (f32(band) + 0.5) / GAMER_LUT_NA;
   // Rows sit at sigma_u = j / (N - 1), so sigma_u maps to texel centres exactly.
   let v = (clamp(zs.y, 0.0, 1.0) * (GAMER_LUT_N - 1.0) + 0.5) / GAMER_LUT_N;
   let lo = vec3f(0.5 / GAMER_LUT_N, 0.5 / GAMER_LUT_N, 0.5 / GAMER_LUT_NA);
   let uvw = clamp(vec3f(u, v, w), lo, vec3f(1.0) - lo);
-  return exp(dust_tile(uvw, 0.0).x);
+  return dust_tile(uvw, 0.0).x;
 }
+// Set by dust_pair: ln of each band's density between the two footprints, times the size of its clumps (scene units), summed.
+var<private> dust_lag: f32 = 0.0;
 
 // world in scene units (galaxy frame, z up); footprint = pixel size at the
 // sample in scene units. Returns a unit-mean density multiplier >= 0:
 // GAMER structure filtered to the footprint.
 fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f {
+  dust_lag = 0.0;
   if (u_dust_field.shape.x == 0.0) { return vec2f(1); }
   let frame = dust_frame(world);
   let scale = u_dust_field.scale;
@@ -240,8 +243,10 @@ fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f {
     if (scale.y >= 1.04 && fp.x * stretch * f0 >= 0.5) { break; }
     let r = gamer_band(q, fp, stretch, b, f0);
     if (r.next < 0.0) { break; }
-    phi.x *= gamer_phi(r.fine, b);
-    if (r.has_coarse) { phi.y *= gamer_phi(r.coarse, b); }
+    let x = gamer_ln_phi(r.fine, b);
+    let y = select(0.0, gamer_ln_phi(r.coarse, b), r.has_coarse);
+    phi *= exp(vec2f(x, y));
+    dust_lag += (x - y) * min(scale.x / f0, footprint.y);
     f0 = r.next;
   }
   return phi;

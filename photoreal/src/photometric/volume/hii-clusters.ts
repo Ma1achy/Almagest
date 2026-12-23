@@ -83,18 +83,20 @@ export function clusterMass(total: number, k: number) {
 }
 
 /**
- * Ionising photons/s a region turns into lines: what its dust leaves (0.80 - 0.145 lg Q49) less what escapes
- * through its open side, by age. Fits [M] to 103 unpicked front maps, within 5% on the total (single regions scatter by 0.26); the maps
+ * Ionising photons/s a region turns into lines: what its dust leaves (0.82 - 0.145 lg Q49) less what escapes
+ * through its open side, by age. Fits [M] to the first 100 front maps of the Milky Way, within 3% on the total (single regions scatter by 0.36); the maps
  * themselves decide what each region shows, this only what is left for the diffuse gas.
  */
 export function regionPhotons(c: { q: number; ageMyr: number }) {
   return leftByDust(c.q) * (1 - escaping(c.ageMyr));
 }
-const leftByDust = (q: number) => q * Math.max(0.3, 0.8 - 0.145 * Math.log10(q / 1e49));
-const escaping = (ageMyr: number) => 0.14 + 0.56 / (1 + (3.1 / Math.max(ageMyr, 0.01)) ** 8);
+const leftByDust = (q: number) => q * Math.max(0.3, 0.82 - 0.145 * Math.log10(q / 1e49));
+const escaping = (ageMyr: number) => 0.1 + 0.55 / (1 + (4.5 / Math.max(ageMyr, 0.01)) ** 3);
 /** ... and those it leaks to the diffuse gas around. */
 export const leakedPhotons = (c: { q: number; ageMyr: number }) => leftByDust(c.q) * escaping(c.ageMyr);
 
+/** Share of a region's volume its ionised gas fills: 0.01-0.1 (Kennicutt 1984 [M, recalled]). Its local density is so much above the rms one. */
+const FILLING = 0.03;
 /**
  * A region's own [O III] and [N II] light over H-alpha, against the reference region behind the band tables (2 Myr, solar
  * metals, log U of 1e50 photons/s in 10 cm^-3). Same photoionisation grid (Byler+2017), read at this region's age, metals
@@ -103,7 +105,7 @@ export const leakedPhotons = (c: { q: number; ageMyr: number }) => leftByDust(c.
  */
 export function lineMix(c: Pick<HiiCluster, 'q' | 'ageMyr' | 'logZ' | 'massMsun' | 'others'>) {
   const q = leftByDust(c.q), R = 1.4 * spitzer(c.q, CLOUD_N, c.ageMyr);
-  const u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * ionisedDensity(q, R) * 2.998e10));
+  const u = Math.log10(q / (4 * Math.PI * (R * PC_CM) ** 2 * ionisedDensity(q, R) / Math.sqrt(FILLING) * 2.998e10));
   const at = (log10U: number, ageMyr: number, logZ: number) => {
     const l = nebularLines({ q: 1, log10U, oh: gasParams.solarOH + logZ, ageYr: 1e6 * Math.max(ageMyr, 0.1), neCm3: 10 });
     return [l.OIII5007 / l.Ha, l.NII6584 / l.Ha] as const;
