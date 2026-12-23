@@ -223,20 +223,27 @@ export class VtTwin {
       return [cfg[0] * mix(a, b, u - i), 0.5 * u * Math.abs(b - a)];
     };
   }
-  /** vt_cloud_detail: mean over three places along the ray through a cloud. */
-  cloudDetail(pl: V3, along: V3, z: number, fp: [number, number], mean: number): number {
-    if (mean < 1e-3) return 1;  // VT_CLOUD_FAINT
-    const shear = this.field!.shear;
-    this.field!.shear = shear * .4;  // VT_CLOUD_SHEAR
-    this.field!.depth = 1.2247449 * Math.hypot(...along);
+  /** vt_cloud_places: the pattern at one place that stands for the whole path through a cloud (each = 0), or the mean of three. */
+  private cloudPlaces(pl: V3, along: V3, z: number, fp: [number, number], each: 0 | 1): number {
+    this.field!.depth = 1.2247449 * Math.hypot(...along) * (3 - 2 * each);
     let sum = 0;
-    for (const u of [-1.2247449, 0, 1.2247449]) {
-      const p = pl.map((x, i) => x + u * along[i]!) as V3, pair = this.dustPair(dustPoint(p, p[2] - z), fp);
+    for (let i = -each; i <= each; i++) {
+      const p = pl.map((x, k) => x + i * 1.2247449 * along[k]!) as V3, pair = this.dustPair(dustPoint(p, p[2] - z), fp);
       sum += pair[0] / Math.max(pair[1], 1e-3);
     }
+    return sum / (1 + 2 * each);
+  }
+  /** vt_cloud_detail: structure of a cloud's column over its smooth mean tau_V; none in the faintest, one read in the thin, three in the thick. */
+  cloudDetail(pl: V3, along: V3, z: number, fp: [number, number], mean: number): number {
+    const faint = 5e-3, least = .03;  // VT_CLOUD_FAINT, VT_CLOUD_THICK
+    if (mean <= faint) return 1;
+    const step = (a: number, b: number) => { const t = clamp((mean - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const shear = this.field!.shear, thick = step(least, 1.5 * least);
+    this.field!.shear = shear * .4;  // VT_CLOUD_SHEAR
+    const detail = (thick < 1 ? (1 - thick) * this.cloudPlaces(pl, along, z, fp, 0) : 0) + (thick > 0 ? thick * this.cloudPlaces(pl, along, z, fp, 1) : 0);
     this.field!.shear = shear;
     this.field!.depth = 0;
-    return sum / 3;
+    return mix(1, detail, step(faint, 2 * faint));
   }
   /** dust_pair: GAMER filtered at two footprints (local units); all bands, then the first alone. */
   dustPair(pl: V3, fp: [number, number]): V4 {

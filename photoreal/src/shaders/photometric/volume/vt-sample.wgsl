@@ -202,25 +202,35 @@ fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
 // for a Gaussian, and each stands for the path to the next (gamer_depth). A
 // place alone is a cut through the pattern, and drew its thin walls as threads. A cloud lives a shorter time than the largest
 // eddies, so its pattern has less of their shear. Twin: VtTwin.cloudDetail.
-// mean: that mean, tau_V. The outskirts of a cloud, most of its area, are too thin
-// for their structure to show, and are left smooth.
-const VT_CLOUD_FAINT: f32 = 1e-3;
+// mean: that mean, tau_V. A ray near the Sun crosses 8 clouds, most of them through outskirts too thin for the eye:
+// structure of a depth t changes the light by about t/3. Under VT_CLOUD_FAINT the column stays smooth. Up to
+// VT_CLOUD_THICK one place stands for the whole path; the filter (gamer_depth) then takes the detail down by as much
+// as the path averages it. Three of four noise reads went to these.
+const VT_CLOUD_FAINT: f32 = 5e-3;
+const VT_CLOUD_THICK: f32 = 0.03;
 const VT_CLOUD_LEAST: f32 = 1e-4; // tau_V: a cloud's column that is not worth a place in the span's list
 const VT_CLOUD_SHEAR: f32 = 0.4;  // 20 of 49 Myr (fill-tables.ts) [assumed]
-fn vt_cloud_detail(pl: vec3f, along: vec3f, z: f32, fp: vec2f, mean: f32) -> f32 {
-  if (mean < VT_CLOUD_FAINT) { return 1.0; }
-  let shear = u_dust_field.scale.z;
-  u_dust_field.scale.z = shear * VT_CLOUD_SHEAR;
-  gamer_depth = 1.2247449 * length(along);
+fn vt_cloud_places(pl: vec3f, along: vec3f, z: f32, fp: vec2f, each: i32) -> f32 {
+  gamer_depth = 1.2247449 * length(along) * f32(3 - 2 * each);
   var sum = 0.0;
-  for (var i = -1; i <= 1; i++) {
+  for (var i = -each; i <= each; i++) {
     let p = pl + f32(i) * 1.2247449 * along;
     let pair = dust_pair(dust_point(p, p.z - z), fp);
     sum += pair.x / max(pair.y, 1e-3);
   }
+  return sum / f32(1 + 2 * each);
+}
+fn vt_cloud_detail(pl: vec3f, along: vec3f, z: f32, fp: vec2f, mean: f32) -> f32 {
+  if (mean <= VT_CLOUD_FAINT) { return 1.0; }
+  let shear = u_dust_field.scale.z;
+  u_dust_field.scale.z = shear * VT_CLOUD_SHEAR;
+  let thick = smoothstep(VT_CLOUD_THICK, 1.5 * VT_CLOUD_THICK, mean);
+  var detail = 0.0;
+  if (thick < 1.0) { detail = (1.0 - thick) * vt_cloud_places(pl, along, z, fp, 0); }
+  if (thick > 0.0) { detail += thick * vt_cloud_places(pl, along, z, fp, 1); }
   u_dust_field.scale.z = shear;
   gamer_depth = 0.0;
-  return sum / 3.0;
+  return mix(1.0, detail, smoothstep(VT_CLOUD_FAINT, 2.0 * VT_CLOUD_FAINT, mean));
 }
 
 struct VtHeights { h: vec4f, dig: f32 }
