@@ -59,12 +59,13 @@ export const VtSystemFloat = {
 /** VtPrim: 96 B, 24 floats. */
 export const VT_PRIM_FLOATS = 24;
 export const VT_PRIM_BYTES = 96;
-export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SHELL: 5 } as const;
+export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SHELL: 5, PN: 6 } as const;
 /**
  * Float offsets of the VtPrim slots per kind (BRICKS 4.5). rows[c] sits at
  * 4 + 4c (xyz), params at 16, params2 at 20. Lengths are local units.
  * HII: params x its first row in vt_tables, y pc per local unit, z attach radius (local)
  * SHELL: as HII, rows of remnant-march.wgsl
+ * PN: params x its first row in vt_tables, y pc per local unit, z attach radius (local)
  * CLUSTER (compact association with H II):
  *   rows[0..2] principal axes divided by their Gaussian sigma
  *   params  1/(2 pi sx sy sz), catalogue SED index, -, -
@@ -89,6 +90,8 @@ export const VT_FRAME_ROWS = 12;
 export const VT_HII_ROWS = 6;
 /** Rows of one shell (remnant-march.wgsl), after the H II regions. */
 export const VT_SHELL_ROWS = 5;
+/** Rows of one planetary nebula (pn-march.wgsl), after the H II regions. */
+export const VT_PN_ROWS = 3;
 /**
  * System block (VT_SYSTEM_ROWS rows from VtSystem.tables.x):
  *   0..7   DustFieldParams (dust-field.wgsl, 8 vec4)

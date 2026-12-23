@@ -12,7 +12,9 @@ import { VT_PRIM_FLOATS, VtNodeWord, VtPrimKind } from './layout';
 import { packPrim, type VtTree } from './tree';
 
 type V3 = [number, number, number];
-export interface VtPrimSource { kind: number; centre: V3; rows?: number[][]; params?: number[]; params2?: number[]; lo: V3; hi: V3 }
+export interface VtPrimSource { kind: number; centre: V3; rows?: number[][]; params?: number[]; params2?: number[]; lo: V3; hi: V3;
+  /** Reaches this share of a node's edge further at every level: light spread over pixels, which grow with the nodes read. */
+  pad?: number }
 
 /** Local Bubble from the live clip rows (local-ism.ts localCavity, 8 floats). Null when off. */
 // The solar layer (live clip.solar; density.ts solarLayer) rides on the cavity prim: rows[0].xyz,
@@ -62,8 +64,8 @@ export function attachPrims(tree: VtTree, system: number, prims: VtPrimSource[],
   const visit = (n: number, cand: number[]) => {
     const { lo, edge } = tree.box(n);
     const here = cand.filter(i => {
-      const p = sorted[i]!;
-      return p.lo[0] < lo[0] + edge && p.hi[0] > lo[0] && p.lo[1] < lo[1] + edge && p.hi[1] > lo[1] && p.lo[2] < lo[2] + edge && p.hi[2] > lo[2];
+      const p = sorted[i]!, e = (p.pad ?? 0) * edge;
+      return p.lo[0] - e < lo[0] + edge && p.hi[0] + e > lo[0] && p.lo[1] - e < lo[1] + edge && p.hi[1] + e > lo[1] && p.lo[2] - e < lo[2] + edge && p.hi[2] + e > lo[2];
     });
     lists[n] = here;
     const c = tree.word(n, VtNodeWord.child);

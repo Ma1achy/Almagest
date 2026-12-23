@@ -6,6 +6,7 @@
  */
 import fillSrc from '../../shaders/photometric/volume/vt-fill.wgsl?raw';
 import sampleSrc from '../../shaders/photometric/volume/vt-sample.wgsl?raw';
+import pnSrc from '../../shaders/photometric/volume/pn-march.wgsl?raw';
 import hiiSrc from '../../shaders/photometric/volume/hii-march.wgsl?raw';
 import shellSrc from '../../shaders/photometric/volume/remnant-march.wgsl?raw';
 import shellBuildSrc from '../../shaders/photometric/volume/remnant-build.wgsl?raw';
@@ -22,11 +23,11 @@ import type { VtFillJob } from './residency';
 
 const strip = (s: string) => s.replace(/^\/\/\s*#import.*$/gm, '');
 /** vt-fill.wgsl source with its imports inlined (dependency order). */
-export const VT_FILL_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, densitySrc, fillSrc].map(strip).join('\n');
+export const VT_FILL_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc, densitySrc, fillSrc].map(strip).join('\n');
 /** The VolumeSampler library without dust-field.wgsl (for hosts whose resolver supplies it). */
-export const VT_HII_BUILD_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, buildSrc].map(strip).join('\n');
-export const VT_SHELL_BUILD_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, shellBuildSrc].map(strip).join('\n');
-export const VT_SAMPLER_WGSL = [traverseSrc, nebSrc, dustIrSrc, sampleSrc, hiiSrc, shellSrc].map(strip).join('\n');
+export const VT_HII_BUILD_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc, buildSrc].map(strip).join('\n');
+export const VT_SHELL_BUILD_WGSL = [fieldSrc, traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc, shellBuildSrc].map(strip).join('\n');
+export const VT_SAMPLER_WGSL = [traverseSrc, nebSrc, dustIrSrc, sampleSrc, pnSrc, hiiSrc, shellSrc].map(strip).join('\n');
 
 const STAGE_BRICK_BYTES = 18 * 18 * 256;
 const ACC_JOB_BYTES = 5832 * 12 * 4;

@@ -400,6 +400,7 @@ fn m_glow_colour(tag: u32) -> Light {
   if (tag == VT_GLOW_SHOCK) { return l_nebula(1u) + RM_LOW * l_nebula(2u); }
   if (tag == VT_GLOW_BALMER) { return l_nebula(1u); }
   if (tag == VT_GLOW_O3) { return l_nebula(0u); }
+  if (tag >= VT_GLOW_PN && tag < VT_GLOW_PN + 3u) { return l_nebula(tag - VT_GLOW_PN); }
   return l_cluster(tag);
 }
 // Clusters' light between the last call and t1: a compact complex has a
@@ -898,6 +899,14 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0:
       let ts = clamp(-dot(oc, dl.xy) / max(vv, 1e-30), t0, t1);
       let d = oc + dl.xy * ts;
       if (dot(d, d) <= r * r) { return true; }
+      continue;
+    }
+    if (kind == VT_PRIM_PN) {
+      let oc = ol - q.centre;
+      let ts = clamp(-dot(oc, dl) / max(dot(dl, dl), 1e-30), t0, t1);
+      let near = oc + ts * dl;
+      let fp = (fp0 + fp_rate * max(ts, 0.0)) * lw;
+      if (dot(near, near) <= q.params.z * q.params.z + 7.5 * fp * fp) { return true; }
       continue;
     }
     if (kind == VT_PRIM_HII) {

@@ -11,8 +11,8 @@
 //   5  giant cloud peak (V optical depth per pc, before the field), radius (pc) where it ends and, for the view
 //      from afar, V optical depth through its middle, before the field (all 0 but for one region of each complex),
 //      radius (pc) the region stays within
+// Their atlas t_hii, t_stir and hii_oct: pn-march.wgsl.
 // Frame rows 8..11: band light of the three line groups and of the young stars, per 1e6 Lsun r.
-@group(1) @binding(24) var t_hii: texture_2d_array<f32>;
 
 const HII_ROWS: u32 = 6u;
 const HII_COLOUR: u32 = 8u;
@@ -29,11 +29,6 @@ struct HiiLight { add: Light, dust: f32, keep: f32, sca: Light }
 var<private> hii_n: u32 = 0u;
 var<private> hii_at: array<HiiActive, 12>;
 
-fn hii_oct(d: vec3f) -> vec2f {
-  let q = d.xy / max(abs(d.x) + abs(d.y) + abs(d.z), 1e-30);
-  let s = select(vec2f(-1.0), vec2f(1.0), q >= vec2f(0.0));
-  return 0.5 * select((1.0 - abs(q.yx)) * s, q, d.z >= 0.0) + 0.5;
-}
 struct HiiTexel { a: vec4f, b: vec4f }
 fn hii_level(cell: vec4f, uv: vec2f, l: u32) -> HiiTexel {
   let n0 = u32(cell.z);
@@ -49,7 +44,6 @@ fn hii_level(cell: vec4f, uv: vec2f, l: u32) -> HiiTexel {
 }
 // Turbulence displaces the ionised gas (physics/nebular/stir.ts): eddies up to L = 0.4 of the mean radius push it by
 // Larson's speed for one sound crossing, 0.0877 L^1.5 pc. p: from the star, pc; px: pixel, pc.
-@group(1) @binding(25) var t_stir: texture_3d<f32>;
 fn hii_stir(row: u32, p: vec3f, px: f32) -> vec3f {
   let R = vt_tables[row].x;
   let L = 0.4 * R;

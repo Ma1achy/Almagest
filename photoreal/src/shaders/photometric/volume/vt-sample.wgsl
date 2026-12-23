@@ -615,7 +615,10 @@ fn vt_glow_add(hits: ptr<function, VtMarchHits>, s: VtSpan, ts: f32, dd: f32, s2
   let rate = speed / sqrt(s2);
   let reach = sqrt(30.0 - dd / s2) / rate;
   if (ts + reach <= s.t0 || ts - reach >= s.t1) { return; }
-  let v = val * exp(-0.5 * dd / s2) / (6.283185307 * s2);
+  vt_glow_put(hits, s, ts, rate, val * exp(-0.5 * dd / s2) / (6.283185307 * s2), tag);
+}
+// Light v on this ray round ts, over a width of 1 / rate.
+fn vt_glow_put(hits: ptr<function, VtMarchHits>, s: VtSpan, ts: f32, rate: f32, v: f32, tag: u32) {
   var at = 0u;
   var count = 0u;
   var best = 1e30;
@@ -690,6 +693,10 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
     for (var i = 0u; i < pr.y; i++) {
       let q = vt_prims_buf[pr.x + i];
       let kind = q.kind_flags & 0xFFu;
+      if (kind == VT_PRIM_PN) {
+        vt_pn_glow(hits, s, q, ol - q.centre, dl, ray, lw);
+        continue;
+      }
       if (kind == VT_PRIM_HII) {
         vt_hii_glow(hits, s, q, ol - q.centre, dl, ray, lw);
         continue;
