@@ -7,6 +7,7 @@
  * cavities come first (vt_cavity stops at the first non-cavity). VtPrim
  * records are stored contiguously per node: VtNode.prims = first | count << 20.
  */
+import { MILKY_WAY } from '../milky-way';
 import { CLOUD_ROWS } from '../physics/dust/gas-maps';
 import { VT_PRIM_FLOATS, VtNodeWord, VtPrimKind } from './layout';
 import { packPrim, type VtTree } from './tree';
@@ -54,7 +55,10 @@ export function cloudPrims(rows: Float32Array, count: number, sun: V3 | null, ne
     const beam = sun ? Math.tan(2 * Math.PI / 180) * Math.hypot(c[0] - sun[0], c[1] - sun[1], c[2] - sun[2]) : 1e20;
     // Near clouds stand for the layer's gas, atomic but for a tenth: hydrogen over dust as in its cold atomic gas,
     // within 2 % of the gas left out for them. The complexes are molecular.
-    const measured = k >= count - near, detail = measured ? NEAR_DETAIL * Math.cbrt(sig[0]! * sig[1]! * sig[2]!) : beam;
+    // The complexes, all within .6 kpc, keep their measured mass too; the generated ones further out only have a drawn one.
+    const measured = k >= count - near, own = NEAR_DETAIL * Math.cbrt(sig[0]! * sig[1]! * sig[2]!);
+    const complex = sun !== null && Math.hypot(c[0] - sun[0], c[1] - sun[1], c[2] - sun[2]) < .6 / MILKY_WAY.r0Kpc * Math.hypot(sun[0], sun[1]);
+    const detail = measured ? own : complex ? Math.min(own, beam) : beam;
     const r = Math.sqrt(30) * Math.max(...sig);
     out.push({ kind: VtPrimKind.CLOUD, centre: c, rows: axes.map((a, i) => a.map(x => x / sig[i]!)), params: [tau0, detail, measured ? 1 : 0, 0],
       lo: [c[0] - r, c[1] - r, c[2] - r], hi: [c[0] + r, c[1] + r, c[2] + r] });

@@ -111,7 +111,13 @@ fn dv_col_light(stars_on: bool) -> Light {
 fn dv_hit_light(h: VtMarchHit, stars_on: bool) -> Light {
   var j = l_zero();
   if (stars_on && h.hi > 0.0) { j = dv_gas_light(vec3f(0.0, 0.0, h.hi)); }
-  if (obs.flux_cfg.w > 0.0 || obs.counts_pad.z == 2u) { j += dv_dust_light(h.t) * h.val; }
+  if (obs.flux_cfg.w > 0.0 || obs.counts_pad.z == 2u) {
+    // The table is the light round the cloud; its inside is in its own shade. A Gaussian cloud in an even field
+    // (Monte Carlo, albedo .67, g .54) sends out .84 .76 .56 .34 of unweakened single scattering at depths 1 2 4 8
+    // through its centre: the mean of exp(-x) along a third of the depth, .85 .73 .55 .35.
+    let shade = l_self(l_ext(), h.val / 3.0, l_attn(l_ext(), h.val / 3.0, 60.0));
+    j += l_mul(shade, dv_dust_light(h.t)) * h.val;
+  }
   return j;
 }
 // Column-weighted depth of that dust (t where the column is empty).
