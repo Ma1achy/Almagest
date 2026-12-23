@@ -10,7 +10,7 @@ struct AutoExposureUniform {
   // cfg2.xyz as base f-number, shutter seconds and sky surface brightness.
   // x = enabled (0/1), y = metering_mode (0=whole, 1=centre, 2=spot_galaxy), z = low_pct, w = high_pct
   cfg0: vec4<f32>,
-  // xy reserved, z = maximum shutter time, w = target key or ISO
+  // x = share of the way to go to this reading, y = arcsec2 a pixel, z = maximum shutter time, w = target key or ISO
   cfg1: vec4<f32>,
   // x = min_mult, y = max_mult, z = manual_mult, w = base_display_gain
   cfg2: vec4<f32>,

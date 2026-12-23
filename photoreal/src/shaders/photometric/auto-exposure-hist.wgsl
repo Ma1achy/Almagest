@@ -208,19 +208,19 @@ fn read_light() {
     var t = u_ae.cfg2.y;
     var n = u_ae.cfg2.x;
     var count = u_ae.timing.w;
-    if (program == 7.) {
-      // The upper bin edge bounds the 99.8th percentile. Exclude rare
-      // point sources while leaving headroom for unsampled structure.
-      var cumulative = 0u;
-      var peak = exp2(AUTO_EXPOSURE_MIN_LOG2);
-      for (var i=1u; i<64u; i++) {
-        cumulative += sh_counts[i];
-        if (f32(cumulative)>=.998*f32(active_w)) {
-          peak = exp2(meter_ev(f32(i)));
-          break;
-        }
+    // The upper bin edge bounds the 99.8th percentile. Exclude rare
+    // point sources while leaving headroom for unsampled structure.
+    var cumulative = 0u;
+    var peak = exp2(AUTO_EXPOSURE_MIN_LOG2);
+    for (var i=1u; i<64u; i++) {
+      cumulative += sh_counts[i];
+      if (f32(cumulative)>=.998*f32(active_w)) {
+        peak = exp2(meter_ev(f32(i)));
+        break;
       }
-      let safe = .55/peak;
+    }
+    let safe = .55/peak;
+    if (program == 7.) {
       let longest = u_ae.cfg1.z;
       let shortest = u_ae.cfg2.w;
       var dose = min(safe,clamp(u_ae.timing.z,shortest,longest));
@@ -248,6 +248,11 @@ fn read_light() {
     } else {
       aim[2] = t;
     }
+    // No reading is brighter than a full well. Where the shutter cannot save
+    // them, wells filled by a sun are white, not some grey below it.
+    let taken = t*pow(u_ae.cfg2.x/n,2.);
+    let full = 1./(max(u_ae.response.x,max(u_ae.response.y,u_ae.response.z))*taken*u_ae.cfg1.y);
+    if (u_ae.response.x > 0.) { aim[6] = max(min(aim[6],full*max(1.,4.*safe/taken)),aim[5]*1.01); }
     aim[0] = t;
     aim[1] = n;
     aim[3] = count;

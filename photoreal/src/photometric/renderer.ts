@@ -1853,6 +1853,7 @@ export class RenderResources {
     ae[0] = aeOn ? 1.0 : 0.0;
     ae[1] = meterIdx;
     ae[4] = this.lightShare;
+    ae[5] = renderGrid(params,camera,obs).solidAngleArcsec2;
     ae[2] = 0.48; // lowPercentile (clips void sky)
     ae[3] = 0.985; // highPercentile (clips individual bright foreground stars -> zero star-entry flicker!)
 
