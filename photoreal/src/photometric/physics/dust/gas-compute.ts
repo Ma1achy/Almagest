@@ -2,7 +2,7 @@
 // solves and sparse descriptors cross the bus. No readback in production.
 import source from '../../../shaders/photometric/gas-maps.wgsl?raw';
 import { params as p } from '../data/params';
-import { armPatterns, barFront, barSense, coldNormalisation, ringParameters, type AnalyticDiscGas } from '../gas/gas-field';
+import { ARM_SHARE, armPatterns, barFront, barSense, coldNormalisation, ringParameters, type AnalyticDiscGas } from '../gas/gas-field';
 import { LOG_SIGMA } from '../gas/disc-structure';
 import { leroyPressure } from '../gas/pressure';
 import { MYR_PER_KPC_PER_KMS } from '../units';
@@ -22,7 +22,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
   for (const pattern of patterns) for (const row of rows) {
     const { r, offset } = row, c = pattern.ctx;
     const { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres,
-      compression, capture, direction, structure, lane, wander, cell } = ringParameters(c, model, g, r, n);
+      compression, capture, direction, structure, lane, wander, cell, holes } = ringParameters(c, model, g, r, n);
     const profile = list.length;
     list.push(...response.profile, ...centres);
     const fleece = list.length;
@@ -74,6 +74,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
       smoothstep01(.7, 3, r) * ctx.corrugation.amplitudePc / (1000 * ctx.units.kpcPerUnit), heights, DIG_HEIGHT_KPC, header.lnSpan,
       wander, structure.twist, structure.sun, cell,
       ...structure.offset, LOG_SIGMA.HI, LOG_SIGMA.H2,
+      holes.share, holes.reach, ridge.width, ARM_SHARE,
     );
   }
   return { ...header, data: new Float32Array(data), list: new Float32Array(list), count: patterns.length };

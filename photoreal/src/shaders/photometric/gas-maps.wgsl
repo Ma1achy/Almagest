@@ -5,7 +5,7 @@ struct Row {
   arms: vec4f, spiral: vec4f, sheet: vec4f, fleece: vec4f,
   spurs: vec4f, nuclear: vec4f, oval: vec4f, bar: vec4f, ridge: vec4f,
   pressure: vec4f, cnm: vec4f, warp: vec4f, corr: vec4f,
-  wander: vec4f, patches: vec4f,
+  wander: vec4f, patches: vec4f, holes: vec4f,
 }
 @group(0) @binding(0) var<storage, read> rows: array<Row>;
 @group(0) @binding(1) var<storage, read> data: array<f32>;
@@ -58,15 +58,15 @@ fn noise(p: vec3f) -> f32 {
 }
 // Displacement normal to the arm (x, unit rms) and log density (y, unit
 // rms) of the kiloparsec structure. Twin: structureAt in disc-structure.ts.
-const PERIOD = vec4f(8., 4., 2., 1.);
-const LOG_GAIN = vec4f(2.013944, 1.815068, 1.635831, 1.474294);
-const SHIFT_GAIN = vec4f(3.048800, 1.524400, 0.762200, 0.000000);
+const PERIOD = array<f32, 5>(8.000000, 4.000000, 2.000000, 1.000000, 0.500000);
+const LOG_GAIN = array<f32, 5>(1.882346, 1.696465, 1.528940, 1.377958, 1.241885);
+const SHIFT_GAIN = array<f32, 5>(3.048800, 1.524400, 0.762200, 0.000000, 0.000000);
 fn structure(q: Row, phi: f32) -> vec3f {
   let r = q.geom.x;
   let angle = phi + q.wander.y * log(r);
   let xy = r * vec2f(cos(angle), sin(angle));
   var sum = vec2f(0.);
-  for (var k = 0u; k < 4u; k++) {
+  for (var k = 0u; k < 5u; k++) {
     let w = 1. - smoothstep(.25, .5, .5 * q.wander.w * length(vec2f(1., q.wander.y)) / PERIOD[k]);
     if (w <= 0.) { continue; }
     let p = xy / PERIOD[k] + q.patches.xy + f32(k) * vec2f(17., 29.);
@@ -78,12 +78,54 @@ fn structure(q: Row, phi: f32) -> vec3f {
   return vec3f(sum * gate, gate);
 }
 
+// Superbubble holes: gas left at a place, mean 1. Twin: holesAt in disc-structure.ts.
+const HOLE_SIZE = array<f32, 3>(1., .5, .25);
+const HOLE_CELL = 1.5;
+const HOLE_THROUGH = 0.666667;
+const HOLE_RIM = 0.742099;
+fn hash(x: i32, y: i32, k: u32) -> u32 {
+  var h = u32(x) * 0x8da6b343u + u32(y) * 0xd8163841u + k * 0xcb1ab31fu;
+  h = (h ^ (h >> 16u)) * 0x7feb352du;
+  h = (h ^ (h >> 15u)) * 0x846ca68bu;
+  return h ^ (h >> 16u);
+}
+fn holes(q: Row, phi: f32, local: f32, gate: f32) -> f32 {
+  let r = q.geom.x;
+  let angle = phi + .5 * q.wander.y * log(r);
+  let xy = r * vec2f(cos(angle), sin(angle));
+  var gain = 1.;
+  for (var k = 0u; k < 3u; k++) {
+    let size = HOLE_SIZE[k];
+    let share = q.holes.x * local * (1. - smoothstep(1., 2., size / q.holes.y));
+    let w = 1. - smoothstep(.12, .25, q.wander.w / size);
+    if (w <= 0. || share <= 0.) { continue; }
+    let p = xy / (HOLE_CELL * size) + q.patches.xy + f32(k) * vec2f(7., 13.);
+    let i = vec2i(floor(p));
+    let bend = exp(1.2 * noise(vec3f(2. * HOLE_CELL * p, f32(k) + 40.5)));
+    for (var a = -1; a <= 1; a++) { for (var b = -1; b <= 1; b++) {
+      let c = i + vec2i(a, b);
+      let u = hash(c.x, c.y, 3u * k + 1u);
+      let v = hash(c.x, c.y, 3u * k + 2u);
+      let full = smoothstep(0., .15, share - f32(u >> 16u) / 65536.);
+      if (full <= 0.) { continue; }
+      let x = exp2(f32(u & 65535u) / 65536. - .5);
+      let open = min(1., size * x / (HOLE_THROUGH * q.holes.y));
+      let d = length(p - vec2f(c) - vec2f(f32(v >> 16u), f32(v & 65535u)) / 65536.) / (.5 / HOLE_CELL * x) * bend;
+      if (d > 1.5) { continue; }
+      let inside = 1. - smoothstep(.4, 1.1, d);
+      let rim = smoothstep(.8, 1.1, d) * (1. - smoothstep(1.1, 1.5, d));
+      gain *= 1. + full * w * open * (.3 + .65 * f32(((u ^ v) >> 8u) & 255u) / 255.) * gate * (HOLE_RIM * rim - inside);
+    } }
+  }
+  return gain;
+}
+
 // W, the shocked lane, fragments and the log density of the patches.
-fn response(q: Row, angle: f32) -> vec4f {
+fn response(q: Row, angle: f32, j: u32) -> vec4f {
   let field = structure(q, angle);
   let arm = angle - q.wander.x * field.x;
   let base = u32(q.arms.x);
-  var norm = 0.; var shock = 0.; var lane = 0.;
+  var norm = 0.; var shock = 0.; var lane = 0.; var born = 0.;
   for (var k = 0u; k < u32(q.arms.y); k++) {
     let d = wrap(arm - data[base + 64u + k]);
     let u = fract(d * q.arms.w / 64.) * 64.;
@@ -92,8 +134,10 @@ fn response(q: Row, angle: f32) -> vec4f {
     norm += w;
     shock += w * mix(data[base + j], data[base + (j + 1u) % 64u], fract(u));
     lane += gaussian(q.geom.x * q.spiral.x * d / q.sheet.y);
+    born += gaussian(q.geom.x * q.spiral.x * wrap(d - .5 * q.spurs.w) / (2.5 * q.sheet.y));
   }
   shock /= max(norm, 1e-30);
+  hole[j] = vec2f(field.z, holes(q, angle, 1. + q.spiral.z * (1.5 * born - .5), field.z));
   var fl = 0.;
   for (var i = u32(q.fleece.x); i < u32(q.fleece.y); i += 6u) {
     let d = wrap(angle - data[i]);
@@ -123,6 +167,7 @@ fn response(q: Row, angle: f32) -> vec4f {
 var<workgroup> partial: array<vec4f, 128>;
 var<workgroup> raw: array<vec2f, 512>;
 var<workgroup> kernel: array<f32, 257>;
+var<workgroup> hole: array<vec2f, 512>;  // how far the random field counts here, gas left by the holes
 
 // The final component can reduce the maximum instead of the sum.
 fn reduce(t: u32, v: vec4f, peak: bool) -> vec4f {
@@ -156,7 +201,7 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
   var phases: array<vec4f, 4>;
   var sums = vec4f(0.);
   for (var j = t; j < n; j += 128u) {
-    let v = response(q, phiAt(q, j));
+    let v = response(q, phiAt(q, j), j);
     values[j/128u] = v;
     sums += v;
   }
@@ -171,7 +216,7 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
     let pair = vec2f(q.ridge.z, q.ridge.w * pow(pressure / q.pressure.x, q.pressure.z));
     raw[j] = w * pair / (pair.x + pair.y);
     let d = phiAt(q, j) - q.ridge.x;
-    let bar = gaussian(q.geom.x * wrap(d) / .095) + gaussian(q.geom.x * wrap(d - TURN * .5) / .095);
+    let bar = gaussian(q.geom.x * wrap(d) / q.holes.z) + gaussian(q.geom.x * wrap(d - TURN * .5) / q.holes.z);
     phases[a] = vec4f(0., 0., cold, bar);
     sums.z += bar;
     sums.w = max(sums.w, values[a].y);
@@ -182,7 +227,7 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
   }
   let ridges = reduce(t, sums, true);
   let mixed = .6 * q.spiral.z;
-  let front = .49 * mixed * min(1., 1.4 * ridges.w) * q.spiral.w;
+  let front = q.holes.w * mixed * min(1., 1.4 * ridges.w) * q.spiral.w;
   sums = vec4f(0.);
   for (var j = t; j < n; j += 128u) {
     let a = j / 128u;
@@ -222,8 +267,7 @@ fn rings(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) t: u
     let cooled = unit(values[a].y, totals.y, nf) * q.sheet.x;
     let hi = ambient + cooled;
     let h2 = mix(b.y, b.w, q.ridge.y);
-    let gate = structure(q, phiAt(q, j)).z;
-    let patches = exp(q.patches.zw * values[a].w - .5 * pow(q.patches.zw * gate, vec2f(2.)));
+    let patches = hole[j].y * exp(q.patches.zw * values[a].w - .5 * pow(q.patches.zw * hole[j].x, vec2f(2.)));
     phases[a] = vec4f(hi * patches.x, h2 * patches.y, (ambient*b.z+cooled)/hi, 0.);
     sums += vec4f(phases[a].xy, 0., 0.);
   }

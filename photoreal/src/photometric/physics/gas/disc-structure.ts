@@ -139,7 +139,7 @@ export function holesAt(s: DiscStructure, h: HoleSetting, r: number, phi: number
   }
   return gain;
 }
-const HOLE_RIM = (() => {
+export const HOLE_RIM = (() => {
   let inside = 0, rim = 0;
   for (let d = .0005; d < 1.5; d += .001) { inside += d * (1 - step(.4, 1.1, d)); rim += d * step(.8, 1.1, d) * (1 - step(1.1, 1.5, d)); }
   return inside / rim;
