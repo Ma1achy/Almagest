@@ -50,9 +50,11 @@ def glare(img, share=0.02, core=1.2, slope=2.2, reach=None):
 
 
 def curve(x):
-    """Film: straight in the shadows, shoulder towards white. Channels roll off
-    alone, so highlights whiten while the fall-off keeps its colour."""
-    return 1 - np.exp(-x * (1 + 0.35 * x) / (1 + 0.15 * x))
+    """Film: straight in the shadows, a long shoulder towards white: ten times
+    middle grey is still not white, so a core keeps its shape. Channels roll
+    off alone, so highlights whiten while the fall-off keeps its colour."""
+    n = 1.15
+    return 1 - (1 + 1.25 * x / n) ** -n
 
 
 def srgb(v):

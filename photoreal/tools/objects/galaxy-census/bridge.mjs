@@ -9,7 +9,7 @@ const { BAND_NAMES } = await import(src + 'starlight.ts');
 const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'irregular', 'clumpy', 'compact', 'merger', 'disc'];
 const plain = ['z', 't', 'halo', 'growth', 'infall', 'stars', 'sfr', 'smoothSfr', 'quietSince', 'offset', 'hi', 'h2', 'dust', 'oxygen', 'metals', 'gradient', 'age', 'lightAge',
   'bulge', 'discScale', 'bulgeRadius', 'radius', 'gasScale', 'spin', 'speed', 'dispersion', 'settled', 'clumpy', 'thickness', 'spheroidAxis', 'arms', 'pitch', 'armStrength', 'flocculence',
-  'bar', 'barLength', 'ring', 'outerRing', 'blackHole', 'eddington', 'activeErg', 'disturbed', 'major', 'av'];
+  'bar', 'barLength', 'ring', 'outerRing', 'blackHole', 'eddington', 'activeErg', 'disturbed', 'major', 'av', 'birthAv'];
 const past = process.argv.includes('--past');
 if (process.argv.includes('--fields')) {
   console.log(JSON.stringify({ fields: [...plain, 'kind', 'lastT', 'lastRatio', 'nextT', 'nextRatio', ...BAND_NAMES.map(b => 'light_' + b), ...BAND_NAMES.map(b => 'seen_' + b)],

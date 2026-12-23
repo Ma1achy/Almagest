@@ -76,8 +76,9 @@ def rows(g):
 
 
 # p: 0 Rd old, 1 Rd mid, 2 Rd young, 3 height, 4 gas height, 5 arms, 6 cot pitch, 7 arm contrast, 8 texture strength, 9 bend, 10 lopsided,
-#    11 bar, 12 bar length, 13 bar angle, 14 bulge radius, 15 bulge axis, 16 index shape, 17 ring, 18 ring radius, 19 outer ring, 20 tail, 21 wind, 22 hole, 23 Rd dust, 24 quiet, 25 clumpy, 26 grain, 27 reach, 28 share of middle-aged stars still in clumps
-NP = 29
+#    11 bar, 12 bar length, 13 bar angle, 14 bulge radius, 15 bulge axis, 16 index shape, 17 ring, 18 ring radius, 19 outer ring, 20 tail, 21 wind, 22 hole, 23 Rd dust, 24 quiet, 25 clumpy, 26 grain, 27 reach, 28 share of middle-aged stars still in clumps,
+#    29 flow (0 torn both ways, 1 drawn out along the turning), 30 unevenness of the arms, 31 flare
+NP = 32
 
 
 @njit(fastmath=True, cache=True)
@@ -103,16 +104,21 @@ def fields(x, y, z, p, c, octv, seed, out):
     arm, garm, lane = 1.0, 1.0, 1.0
     if p[5] > 0:
         w = 1.1 * fbm(x * .5 / Rd, y * .5 / Rd, 1.7, seed + 60, min(3.0, octv), .6) * (.35 + .5 * p[8])
+        # each arm has its own bends and gaps, and its winding changes outwards
+        u = p[30]
+        w += u * (.55 * np.sin(2.3 * lr + 6.28 * p[13]) + .9 * perlin(1.3 * np.cos(ph) + 7, 1.3 * np.sin(ph), 1.6 * lr, seed + 61))
         s0 = p[5] * (ph - p[13] + lr * p[6]) + w
+        gap = perlin(1.7 * np.cos(ph + 1.2 * lr) + 3, 1.7 * np.sin(ph + 1.2 * lr), 2.1 * lr + 5, seed + 62)
         start = p[12] * .9 if p[11] > 0 else .55 * Rd
-        amp = p[7] / (1 + np.exp(-(R - start) / (.18 * start + .05 * Rd))) * np.exp(-(R / (4.6 * Rd)) ** 4)
+        amp = p[7] / (1 + np.exp(-(R - start) / (.18 * start + .05 * Rd))) * np.exp(-(R / (4.6 * Rd)) ** 4) * min(1.35, max(.15, 1 + 2.2 * u * gap))
         cs = np.cos(s0)
         arm = 1 + .55 * amp * (cs + .3 * cs * abs(cs))
         cg = np.cos(s0 - .10)
         garm = np.exp(2.3 * amp * (cg - .55))
         cl = np.cos(s0 + .42)                 # lanes sit on the inner edge
         lane = .35 + 4.2 * amp * np.exp(-(1 - cl) * 11.0) + .55 * np.exp(1.2 * amp * (cg - .6))
-    h = p[3]
+    fl = 1 + p[31] * (R / (2.5 * Rd)) ** 2 if R < 5 * Rd else 1 + 4 * p[31]
+    h = p[3] * fl
     v = 1 / np.cosh(min(abs(z) / h, 18.0)) ** 2 / h
     edge = 1.0 if R < 3.3 * Rd else np.exp(-.75 * (R / Rd - 3.3))
     ring = 1.0
@@ -133,7 +139,7 @@ def fields(x, y, z, p, c, octv, seed, out):
             mid += p[20] * .4 * t * np.exp(.7 * fbm(x / Rd, y / Rd, z / Rd, seed + 70, min(octv, 5.0), .6)) / (Rd * Rd) * v
     mid *= far
     out[1] = mid
-    hg = p[4]
+    hg = p[4] * fl
     q = abs(z) / hg
     if q > 5 or p[24] > .985:
         out[3] = out[4] = out[5] = 0.0
@@ -144,17 +150,25 @@ def fields(x, y, z, p, c, octv, seed, out):
     xs, ys = x * cw - y * sw, x * sw + y * cw
     k = p[26] / Rd
     o3 = max(octv, 1.0)
-    q1, q2 = perlin(xs * k * .6, ys * k * .6, z * k, seed + 1), perlin(xs * k * .6 + 5.2, ys * k * .6 + 1.3, z * k, seed + 2)
-    n = fbm(xs * k + q1 * .9, ys * k + q2 * .9, z * k * 1.6, seed + 3, o3, .60)
-    r = ridge(xs * k * 1.1 + q2 * 1.1 + .25 * n, ys * k * 1.1 + q1 * 1.1 - .25 * n, z * k * 1.6, seed + 20, o3, .58)
-    sg = p[8]
+    # Gas is drawn out along the turning disc: on a cone of (angle, ln R), sheared as the disc turns, eddies are
+    # some three times longer along the flow than across it and keep that shape at every radius.
+    f_ = p[29]; ir = 1 / (R + .12 * Rd); ax, ay = 1.6 * p[26] * xs * ir, 1.6 * p[26] * ys * ir
+    b_ = 2.6 * p[26] * lr
+    X, Y, Zq = xs * k * (1 - f_) + f_ * ax, ys * k * (1 - f_) + f_ * ay, z * k * 1.6 + f_ * b_
+    q1, q2 = perlin(X * .6, Y * .6, Zq * .6, seed + 1), perlin(X * .6 + 5.2, Y * .6 + 1.3, Zq * .6, seed + 2)
+    n = fbm(X + q1 * .9, Y + q2 * .9, Zq + .5 * q1, seed + 3, o3, .60)
+    r = ridge(X * 1.1 + q2 * .9 + .25 * n, Y * 1.1 + q1 * .9 - .25 * n, Zq * 1.1 + .6 * q2, seed + 20, o3, .58)
+    # outside the star-forming disc the gas is warm and smooth: no threads, and soon no young stars
+    out_ = 1 / (1 + np.exp((R / Rd - 2.5) / .28)); sg = p[8] * (.25 + .75 * out_); r = r * (.25 + .75 * out_) + .30 * (1 - out_) * .75
     tex = np.exp(sg * n - .5 * sg * sg) * (.45 + 1.5 * r * r)
     base = far * np.exp(-R / p[23]) / (p[23] * p[23]) * vg * edge
     hole = 1 - p[22] * np.exp(-(R / (.55 * Rd)) ** 2)
     if p[11] > 0: hole *= 1 - .75 * np.exp(-(R / (.75 * p[12])) ** 4) * (1 - .9 * np.exp(-(R / (.12 * p[12])) ** 2))
     if p[17] > 0: hole *= ring
     out[5] = base * hole * tex * lane
-    yb_ = far * np.exp(-R / p[2]) / (p[2] * p[2]) * vg * edge * hole
+    # stars of the last two billion years still show where they were born
+    out[1] = mid * np.exp(.38 * p[8] * n - .072 * p[8] * p[8]) * (.82 + .5 * r)
+    yb_ = far * np.exp(-R / p[2]) / (p[2] * p[2]) * vg * edge * hole * (.04 + .96 / (1 + np.exp((R / Rd - 3.0) / .30)))
     out[3] = yb_ * garm * np.exp(1.25 * sg * n - .8 * sg * sg) * (.3 + 2.0 * r)
     ne = yb_ * garm ** 1.3 * np.exp(1.9 * sg * n - 1.8 * sg * sg) * r * r * r * 3
     cl_ = 0.0
@@ -163,8 +177,10 @@ def fields(x, y, z, p, c, octv, seed, out):
         dx, dy, dz = x - c[i, 0], y - c[i, 1], (z - c[i, 2]) * max(1.0, s / (1.4 * hg))
         d2 = (dx * dx + dy * dy + dz * dz) / (s * s)
         if d2 > 24: continue
-        d2 *= np.exp(.8 * (.35 - r) - .28 * n)
-        cl_ += c[i, 4] / (s * s * s) * np.exp(-.5 * d2) * (.4 + 2.2 * r * r)
+        # torn, not round: the edge follows the gas, and the light sits in its threads
+        m_ = fbm(dx * 1.1 / s + 3 * i, dy * 1.1 / s, dz * 1.1 / s, seed + 100 + i, min(5.0, octv), .62)
+        d2 *= np.exp(-.85 * m_)
+        cl_ += c[i, 4] / (s * s * s) * np.exp(-.5 * d2) * np.exp(1.15 * m_ - .85)
         out[5] += .10 * p[25] * c[i, 4] / (s * s * s) * np.exp(-(np.sqrt(d2) - 1.7) ** 2 / .5) * r
     # both parts integrate to about one: a share p[25] of the young light sits in clumps
     if c.shape[0]:
@@ -282,7 +298,11 @@ def setup(g):
     Rd = r1; arms = int(g["arms"])
     flat = g["thickness"] * g["discScale"]
     p = np.zeros(NP)
-    p[:5] = r0, r1, r1 * 1.12, flat, flat * (.42 + .4 * un)
+    # gas lies as low as its own turbulence lets it: a thin lane only in fast, calm discs (Dalcanton et al. 2004)
+    # Full of gas and dust, a restless disc wears its dust outside its stars: it reddens like a screen (Calzetti 1997), not greys.
+    dusty = np.clip((g["av"] - .8) / 1.4, 0, 1)
+    order = 1.2 * g["speed"] / 1.25 / g["dispersion"]; calm = np.clip((order - 9) / 9, 0, 1)
+    p[:5] = r0, r1, r1 * 1.12, flat * .8, flat * (.95 - .62 * calm + .75 * (1 - calm) * dusty)
     p[5], p[6], p[7] = arms, 1 / np.tan(np.radians(g["pitch"])), g["armStrength"] * (1 - .6 * quiet)
     p[8] = .75 + .5 * un + .35 * g["flocculence"]
     p[9] = .9 * un + .5 * min(g["disturbed"], 1) + .04; p[10] = (.55 * un + .5 * g["disturbed"]) * h(3)
@@ -290,7 +310,9 @@ def setup(g):
     p[14] = g["bulgeRadius"] / (1.82 if bt > .5 else 1.6); p[15] = g["spheroidAxis"] if bt > .5 else .65 + .3 * h(5)
     p[16] = 1.55 if bt > .5 else 1.75
     p[17], p[18], p[19] = .55 * g["ring"], (1.15 * g["barLength"] if g["bar"] else (1.2 + h(6)) * Rd), g["outerRing"]
-    p[20] = 1.6 * g["disturbed"] * (g["disturbed"] > .25); p[21] = (1 - un) * (min(2.6, .6 * p[6]) if arms else .45) * (1 if h(7) < 2 else -1); p[22] = .75 * bt ** .4 * (1 - un)
+    p[20] = 1.6 * g["disturbed"] * (g["disturbed"] > .25); p[21] = (1 - un) * (np.clip(.85 * p[6], 1.4, 3.2) if arms else 1.4) * (1 if h(7) < 2 else -1); p[22] = .75 * bt ** .4 * (1 - un)
+    p[29] = np.clip((g["settled"] - .35) / .5, 0, 1) * .75; p[30] = .35 + .65 * h(8); p[31] = .25 + .35 * (1 - calm)
+    p[9] += .22 * (1 - calm)
     p[23] = g["gasScale"]; p[24] = quiet; p[25] = 0; p[26] = 1.15 + .35 * (1 - un)
     # clumps: few and big where discs are restless, small knots in dwarfs
     nc = 9 if g["clumpy"] > .15 or g["settled"] < .6 else 0
@@ -298,9 +320,9 @@ def setup(g):
     c = np.zeros((nc, 5))
     if nc:
         R = Rd * (.35 + 2.1 * hash01(seed, 20, nc)); a = 2 * np.pi * hash01(seed, 21, nc); m = np.minimum(hash01(seed, 22, nc) ** -.8, 9); m /= m.sum()
-        s = Rd * (.10 + .20 * min(1, g["clumpy"])) * (m / m.max()) ** .33 * (.8 + .5 * hash01(seed, 23, nc))
+        s = Rd * (.08 + .17 * min(1, g["clumpy"])) * (m / m.max()) ** .33 * (.8 + .5 * hash01(seed, 23, nc))
         c[:] = np.stack([R * np.cos(a), R * np.sin(a), .5 * p[4] * gauss(seed, 24, nc), s, m], 1)
-        p[25] = min(.75, .15 + .8 * g["clumpy"])
+        p[25] = min(.75, .05 + .9 * g["clumpy"])
     p[28] = max(.5 * un, min(.6, 1.3 * (g["clumpy"] - .12)))
     box = max(7.5 * max(Rd, r0), (30 if bt > .3 else 12) * p[14])
     zmax = min(box, max(6 * flat, (30 if bt > .3 else 12) * p[14] if bt > .04 else 0))
@@ -309,8 +331,9 @@ def setup(g):
     vol = volumes(p, c, seed, 72, box, zmax)
     # dust per area: the record's mass; A_V = 1.086 * 7.3 * Msun/pc2
     kap = 7.3e-6 * g["dust"] * KRGB / KRGB[1] / max(vol[5], 1e-30)
-    own = 10 ** (-.4 * .45 * min(1.5, 10 ** (g["oxygen"] - 8.69)) * KRGB / KRGB[1] * min(1.0, (g["dust"] / 1e6) ** .3))     # birth clouds
-    pts, knots = .30, .65                                         # share of young starlight in clusters drawn as points
+    # Clouds the young sit in: the record's own depth. Its youngest tenth is buried, stars of 10 to 100 Myr half freed.
+    bury = 10 ** (-.4 * g["birthAv"] * KRGB / KRGB[1]); own = .35 * bury + .65 * bury ** .35
+    pts, knots = .12, .55                                         # share of young starlight in clusters drawn as points
     E = np.stack([oldc / vol[0], midc / vol[1], bul / vol[2], young * own * (1 - pts) / max(vol[3], 1e-30), neb * own * (1 - knots) / max(vol[4], 1e-30)])
     tau0 = kap[1] * vol[5] / (4 * np.pi * Rd * Rd)
     J0 = .5 * (oldc + midc + bul * .3 + young * own) / (4 * np.pi * 2 * np.pi * Rd * Rd) / (1 + tau0) * 2.2

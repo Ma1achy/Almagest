@@ -61,7 +61,7 @@ def place(img, tile, tr, x, y):
 
 def companion(g):
     """The galaxy it is about to join: same law, mass from the record's ratio, distance from the time left."""
-    if not g["nextRatio"] > .08 or not g["nextT"] - g["t"] < .8: return None
+    if not g["nextRatio"] > .08 or not g["nextT"] - g["t"] < 1.2: return None
     ids = (np.arange(24, dtype=np.uint64) * np.uint64(0x9E3779B97F4A7C15)) ^ np.uint64(int(g["id"])); z = g["z"]
     c = draw.rows(census.record(ids, g["halo"] * np.geomspace(.03, 1, 24), z, past=True)); k = min(c, key=lambda q: abs(np.log(q["stars"] / g["stars"] / g["nextRatio"])))
     k["disturbed"] = .5; left = max(.03, g["nextT"] - g["t"]); d = 14 * g["discScale"] ** .5 * (left / .3) ** .67 + 1.5 * g["discScale"]; a = 6.283 * draw.hash01(int(g["id"]) & 0xFFFFFFF, 70)[0]

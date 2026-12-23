@@ -553,7 +553,8 @@ export function galaxy(ask: Ask): Galaxy {
     gradient: logM < 9 ? -0.02 / discScale : -0.12 / (1.678 * discScale) * settled,
     age: now - ageSum / stars, lightAge: ageL / Math.max(1e-9, discLight), bulge: bt, discScale, bulgeRadius, radius, gasScale,
     spin: 0.035 * ten(spread * spinN), speed: u, dispersion: gasSpread(z), settled, clumpy,
-    thickness: Math.max(0.09, Math.min(0.6, (0.05 + 1.55 / order + 0.08 * smooth(10, 8.5, logM)) * ten(0.12 * normal(n, 17)))),
+    // height over length: 1/4.0 at z = 0.25 and 1/2.7 beyond z = 1.5 above 10^10 Suns (Yu et al. 2026, 2631 edge-on discs)
+    thickness: Math.max(0.09, Math.min(0.6, (3.2 / order + 0.08 * smooth(10, 8.5, logM)) * ten(0.12 * normal(n, 17)))),
     spheroidAxis: Math.max(0.35, Math.min(0.98, 0.72 + 0.12 * normal(n, 18) + 0.08 * smooth(11, 11.6, logM))),
     arms, pitch: 8 + 10 * gasRich + 9 * uniform(n, 19) + 3 * (1 - bt), armStrength: arms ? 0.45 + 0.5 * uniform(n, 20) : 0,
     flocculence: Math.min(1, 0.1 + 0.6 * gasRich + 0.3 * uniform(n, 21)),
