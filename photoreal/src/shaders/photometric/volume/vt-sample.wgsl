@@ -628,8 +628,8 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
   let sh = dust_shear(radius) * scale.z;
   let c = cos(sh.x);
   let s = sin(sh.x);
-  let stretch = max(0.5 * (abs(sh.y) + sqrt(4.0 + sh.y * sh.y)), scale.w);
-  let q = vec3f(c * world.x - s * world.y, s * world.x + c * world.y, world.z * scale.w) / scale.x;
+  var stretch = max(0.5 * (abs(sh.y) + sqrt(4.0 + sh.y * sh.y)), scale.w);
+  var q = vec3f(c * world.x - s * world.y, s * world.x + c * world.y, world.z * scale.w) / scale.x;
   let fp = max(footprint, 0.0) / scale.x;
   var phi = 1.0;
   var f0 = 1.0;
@@ -655,7 +655,10 @@ fn vt_dust_field(sys_row: u32, world: vec3f, footprint: f32) -> f32 {
       frequency *= scale.y * GAMER_LAC[k];
     }
     if (!resolved) { break; }
-    phi *= gamer_phi(gamer_pair(sum, unresolved, driven, gamer_y), b);
+    let z = gamer_unit(sum, driven, gamer_y);
+    phi *= gamer_phi(gamer_pair(z, unresolved, driven), b);
+    q += gamer_shift(z, f0);
+    if (b == 0u) { stretch *= GAMER_SQUEEZE; }
     f0 = frequency;
   }
   return phi;

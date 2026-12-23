@@ -1,12 +1,13 @@
 // The other way to give the march a torn disc's own coordinates: no inverse. Parcels of the sheet go
 // forward through the map once, and each leaves its linearised place of origin in the texels round it
 // (DESIGN.md section 15). Copy to tests/unit and run with vitest.
+import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import * as P from '../../src/photometric/procedural';
 import { findScenario } from '../../src/photometric/presets';
 import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
-const REACH = .6;                                                  // kpc above the sheet a texel keeps
+const REACH = +(process.env.REACH ?? .6);                                              // kpc above the sheet a texel keeps
 it('deposit', () => {
   const all: any = P.PRESETS, p = all.antennae_merger ?? findScenario('antennae_merger')?.params ?? findScenario('antennae')?.params;
   for (const mTime of (process.env.T ?? '3,10,25').split(',').map(Number)) for (const texel of (process.env.H ?? '.5,.25').split(',').map(Number)) {
@@ -18,14 +19,14 @@ it('deposit', () => {
       const column = (x: number, y: number) => { const r = Math.hypot(x, y); return prof.sigmaH2(r) + prof.sigmaHI(r); };
       // texel sums: weight, x, y, z, x2 + y2, column
       const cells = new Map<number, Float64Array>(), key = (a: number, b: number, c: number) => (a + 512) * 1048576 + (b + 512) * 1024 + (c + 512);
-      const rMax = 25, h = 1.25 * texel; let parcels = 0, writes = 0, massIn = 0;
+      const rMax = 25, h = 1.25 * texel; let parcels = 0, writes = 0, massIn = 0; const list: number[] = [];
       const t0 = performance.now();
       const put = (r: number, f: number, dA: number) => {
         const x = r * Math.cos(f), y = r * Math.sin(f), o = world(x, y, 0), s = wk / k, J = Array.from(o.J as Float64Array, v => v * s) as number[], c = o.x.map((v: number) => v * wk) as number[];
         const [a, b, e, d, m, n, q, i, l] = J as [number, number, number, number, number, number, number, number, number];
         const A = m * l - n * i, B = n * q - d * l, C = d * i - m * q, det = a * A + b * B + e * C; if (Math.abs(det) < 1e-6) return;
         const I = [A, e * i - b * l, b * n - e * m, B, a * l - e * q, e * d - a * n, C, b * q - a * i, a * m - b * d].map(v => v / det);
-        const area = Math.hypot(C, b * q - a * i, a * m - b * d), sig = column(x, y); massIn += sig * dA; parcels++;
+        const area = Math.hypot(C, b * q - a * i, a * m - b * d), sig = column(x, y); massIn += sig * dA; parcels++; list.push(c[0]!, c[1]!, c[2]!, sig * dA, r);
         const reach = Math.max(REACH, h), R = Math.ceil((reach + h) / texel), at = c.map(v => Math.round(v / texel));
         for (let u = -R; u <= R; u++) for (let v = -R; v <= R; v++) for (let w = -R; w <= R; w++) {
           const D = [(at[0]! + u) * texel - c[0]!, (at[1]! + v) * texel - c[1]!, (at[2]! + w) * texel - c[2]!] as [number, number, number];
@@ -46,6 +47,16 @@ it('deposit', () => {
         const nu = Math.min(24, Math.ceil(len(c, s) * dr / (.7 * texel))), nv = Math.min(24, Math.ceil(len(-s, c) * r * df / (.7 * texel)));
         for (let u = 0; u < nu; u++) for (let v = 0; v < nv; v++) { const R = (i + (u + .5) / nu) * dr; put(R, (j + (v + .5) / nv) * df, R * dr * df / nu / nv); } }
       const ms = performance.now() - t0, bricks = new Set([...cells.keys()].map(v => `${Math.floor((Math.floor(v / 1048576)) / 7)},${Math.floor((Math.floor(v / 1024) % 1024) / 7)},${Math.floor((v % 1024) / 7)}`)).size;
+      if (process.env.OUT) {
+        // For columns.py: texels (i, j, k, column, height over the sheet, its spread, spread of origin, r of origin), gas parcels and the stars' own.
+        const T = new Float32Array(cells.size * 8); let n = 0;
+        for (const [id, t] of cells) { const X = t[1]! / t[0]!, Y = t[2]! / t[0]!, Z = t[3]! / t[0]!;
+          T.set([Math.floor(id / 1048576) - 512, Math.floor(id / 1024) % 1024 - 512, id % 1024 - 512, t[0]!, Z, Math.sqrt(Math.max(0, t[5]! / t[0]! - Z * Z)), Math.sqrt(Math.max(0, t[4]! / t[0]! - X * X - Y * Y)), Math.hypot(X, Y)], 8 * n++); }
+        const stars: number[] = []; let q0 = 7; const rr = () => (q0 = Math.imul(q0, 1664525) + 1013904223 >>> 0) / 4294967296;
+        for (let i = 0; i < 60000; i++) { const r = 20 * Math.sqrt(rr()), f = 2 * Math.PI * rr(); map.map(r * Math.cos(f) / k, r * Math.sin(f) / k, .3 * (2 * rr() - 1) / k, false, out, true, 'star', 0); stars.push(out.x[0] * wk, out.x[1] * wk, out.x[2] * wk, Math.exp(-r / 3), r); }
+        const name = `${process.env.OUT}-${mTime}-${texel}-${gi}`;
+        writeFileSync(name + '.texels', T); writeFileSync(name + '.gas', new Float32Array(list)); writeFileSync(name + '.stars', new Float32Array(stars));
+      }
       // Read back at parcels off the sheet.
       let s0 = 1, mass = 0, lost = 0, coherent = 0, colErr = 0; const rnd = () => (s0 = Math.imul(s0, 1664525) + 1013904223 >>> 0) / 4294967296, err: number[][] = [], inner = [0, 0], outer = [0, 0];
       for (let i = 0; i < 6000; i++) {

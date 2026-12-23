@@ -173,8 +173,21 @@ fn gamer_drive(b: u32, r: f32, drive: vec2f, frequency: f32) -> f32 {
 // density peaks where both are 0, which is on lines; one sum alone is 0 on closed
 // surfaces, and its columns are nets with round holes. The variance in each sum's
 // octaves (driven) divides it. Returns the pair's length and rms unresolved sigma.
-fn gamer_pair(sums: vec2f, unresolved: vec2f, driven: vec2f, octave_rms: f32) -> vec2f {
-  return vec2f(sqrt(dot(sums * sums, 1.0 / driven)) / octave_rms, min(1.0, sqrt(0.5 * dot(unresolved, 1.0 / driven))));
+// Each sum is first standardised (gamer_unit).
+fn gamer_unit(sums: vec2f, driven: vec2f, octave_rms: f32) -> vec2f { return sums * inverseSqrt(driven) / octave_rms; }
+
+// Small strands run along the large ones they belong to. The finer bands are read
+// at a place shifted by the coarser bands' two sums, which squeezes them where the
+// sums change and so draws them out along the coarser lines. No extra read. The
+// shift, in periods of the band, set so that the rms of ln column of the 16 largest
+// clouds is 0.08 0.12 0.15 at 1-2, 2-4 and 4-8 pc (Ophiuchus in Planck's map: 0.09
+// 0.11 0.14). The squeeze is 1.3 at one sigma, 1.6 at two: the filter allows 1.5.
+const GAMER_WARP: f32 = 0.1;
+const GAMER_SQUEEZE: f32 = 1.5;
+fn gamer_shift(z: vec2f, f0: f32) -> vec3f { return (z.x * vec3f(0.36, 0.48, 0.8) + z.y * vec3f(0.8, -0.6, 0.0)) * (GAMER_WARP / f0); }
+
+fn gamer_pair(z: vec2f, unresolved: vec2f, driven: vec2f) -> vec2f {
+  return vec2f(length(z), min(1.0, sqrt(0.5 * dot(unresolved, 1.0 / driven))));
 }
 
 // Length of path one read stands for (scene units), 0 for a point. An octave of
@@ -193,6 +206,7 @@ struct GamerBand {
   fine: vec2f,
   coarse: vec2f,
   next: f32,
+  shift: vec3f,
   has_coarse: bool,
 }
 
@@ -219,8 +233,10 @@ fn gamer_band(q: vec3f, fp: vec2f, stretch: f32, b: u32, f0: f32) -> GamerBand {
     frequency *= scale.y * GAMER_LAC[k];
   }
   let rms = u_dust_field.gamer.y;
-  return GamerBand(gamer_pair(vec2f(sum[0].x, sum[1].x), vec2f(unresolved[0].x, unresolved[1].x), driven, rms),
-    gamer_pair(vec2f(sum[0].y, sum[1].y), vec2f(unresolved[0].y, unresolved[1].y), driven, rms), select(-1., frequency, resolved.x), resolved.y);
+  let z = gamer_unit(vec2f(sum[0].x, sum[1].x), driven, rms);
+  return GamerBand(gamer_pair(z, vec2f(unresolved[0].x, unresolved[1].x), driven),
+    gamer_pair(gamer_unit(vec2f(sum[0].y, sum[1].y), driven, rms), vec2f(unresolved[0].y, unresolved[1].y), driven),
+    select(-1., frequency, resolved.x), gamer_shift(z, f0), resolved.y);
 }
 
 // Per-band (z_r, sigma_u) for the parity spec: band b at a world point.
@@ -228,9 +244,14 @@ fn gamer_sum(world: vec3f, footprint: f32, b: u32) -> vec2f {
   let frame = dust_frame(world);
   let scale = u_dust_field.scale;
   var f0 = 1.0;
-  for (var k = 0u; k < 4u * b; k++) { f0 *= scale.y * GAMER_LAC[k]; }
-  let r = gamer_band(frame.xyz / scale.x, vec2f(max(footprint, 0.0) / scale.x), max(frame.w, scale.w), b, f0);
-  return r.fine;
+  var q = frame.xyz / scale.x;
+  let fp = vec2f(max(footprint, 0.0) / scale.x);
+  let stretch = max(frame.w, scale.w);
+  for (var c = 0u; c < b; c++) {
+    q += gamer_band(q, fp, stretch * select(1.0, GAMER_SQUEEZE, c > 0u), c, f0).shift;
+    for (var j = 0u; j < 4u; j++) { f0 *= scale.y * GAMER_LAC[4u * c + j]; }
+  }
+  return gamer_band(q, fp, stretch * select(1.0, GAMER_SQUEEZE, b > 0u), b, f0).fine;
 }
 
 // Unit-mean filtered density from (z_r, sigma_u) for a filament power
@@ -256,9 +277,9 @@ fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f {
   if (u_dust_field.shape.x == 0.0) { return vec2f(1); }
   let frame = dust_frame(world);
   let scale = u_dust_field.scale;
-  let q = frame.xyz / scale.x;
+  var q = frame.xyz / scale.x;
   let fp = max(footprint, vec2f(0)) / scale.x;
-  let stretch = max(frame.w, scale.w);
+  var stretch = max(frame.w, scale.w);
   // GAMER band cascade: Phi = prod_b G(z_b, sigma_b) / M. A band with no
   // resolved octave filters to exactly 1, and so do all finer bands.
   var phi = vec2f(1);
@@ -273,6 +294,8 @@ fn dust_pair(world: vec3f, footprint: vec2f) -> vec2f {
     phi.x *= gamer_phi(r.fine, b);
     if (r.has_coarse) { phi.y *= gamer_phi(r.coarse, b); }
     f0 = r.next;
+    q += r.shift;
+    if (b == 0u) { stretch *= GAMER_SQUEEZE; }
   }
   return phi;
 }

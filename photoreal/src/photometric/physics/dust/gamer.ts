@@ -180,6 +180,8 @@ export function gamerDrive(band: number, r: number, [full, core]: readonly [numb
 
 /** Amplitude an octave keeps in a read that stands for a path, as a power of 1 + path / period (dust-field.wgsl GAMER_PATH). */
 export const GAMER_PATH = -.1;
+/** How far a band's sums move the finer bands, in its periods, and the squeeze the filter allows for (dust-field.wgsl). */
+export const GAMER_WARP = .1, GAMER_SQUEEZE = 1.5;
 /** zr: length of the pair of resolved sums; su: rms of their unresolved standard deviations. */
 export interface GamerSample { zr: number; su: number }
 
@@ -187,35 +189,43 @@ export interface GamerSample { zr: number; su: number }
  * Resolved standardised sum z_r and unresolved standard deviation sigma_u at
  * a world point for a footprint (scene units). A partially resolved octave
  * contributes w a P to z_r and (1 - w^2) a^2 rms^2 to the unresolved variance.
+ * `warp`: the footprint whose sums place the finer bands (dust_pair shares the finer read's).
  */
-export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn): GamerSample[] {
+export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn, warp = footprint): GamerSample[] {
   const { q, stretch } = dustFrame(p, world, shear);
   const { f, band } = gamerSpectrum(g, p.ratio);
-  const x = q[0] / p.topPeriod, y = q[1] / p.topPeriod, zq = q[2] / p.topPeriod;
-  const fp = footprint / p.topPeriod;
+  let x = q[0] / p.topPeriod, y = q[1] / p.topPeriod, zq = q[2] / p.topPeriod;
   const out: GamerSample[] = [];
   for (let b = 0; b < GAMER_BANDS; b++) {
     let square = 0, share = 0;
+    const squeeze = Math.max(stretch, p.vertical) * (b ? GAMER_SQUEEZE : 1) / p.topPeriod, shift: number[] = [];
     for (const pair of GAMER_PAIR) {
-      let sum = 0, unresolved = 0, driven = 0;
+      let sum = 0, unresolved = 0, driven = 0, moved = 0;
       for (const j of pair) {
         const k = b * GAMER_BAND + j;
         // One global anisotropy (p.vertical, inside dustFrame), as in GAMER.
-        const w = gamerResolve(fp * Math.max(stretch, p.vertical) * f[k]!) * (1 + (p.depth ?? 0) / p.topPeriod * f[k]!) ** GAMER_PATH;
+        const path = (1 + (p.depth ?? 0) / p.topPeriod * f[k]!) ** GAMER_PATH;
+        const w = gamerResolve(footprint * squeeze * f[k]!) * path, m = gamerResolve(warp * squeeze * f[k]!) * path;
         const ak = band[k]! * gamerDrive(b, Math.hypot(world[0], world[1]), p.drive ?? [0, 0], f[k]!);
         driven += ak * ak;
         unresolved += (1 - w * w) * ak * ak;
-        if (w <= 0) continue;
+        if (w <= 0 && m <= 0) continue;
         const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!;
         const px = x * f[k]!, py = y * f[k]!, pz = zq * f[k]!;
-        sum += w * ak * gamerNoise(
+        const n = ak * gamerNoise(
           R[0]! * px + R[1]! * py + R[2]! * pz + 17 * o[0]! + 31 * p.phase[0]!,
           R[3]! * px + R[4]! * py + R[5]! * pz + 17 * o[1]! + 31 * p.phase[1]!,
           R[6]! * px + R[7]! * py + R[8]! * pz + 17 * o[2]! + 31 * p.phase[2]!);
+        sum += w * n;
+        moved += m * n;
       }
       square += sum * sum / driven;
       share += .5 * unresolved / driven;
+      shift.push(moved / Math.sqrt(driven) / GAMER_OCTAVE_RMS * GAMER_WARP / f[b * GAMER_BAND]!);
     }
+    x += .36 * shift[0]! + .8 * shift[1]!;
+    y += .48 * shift[0]! - .6 * shift[1]!;
+    zq += .8 * shift[0]!;
     out.push({ zr: Math.sqrt(square) / GAMER_OCTAVE_RMS, su: Math.min(1, Math.sqrt(share)) });
   }
   return out;

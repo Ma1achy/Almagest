@@ -241,7 +241,7 @@ export class VtTwin {
   dustPair(pl: V3, fp: [number, number]): [number, number] {
     const p = this.field!;
     if (!(p.strength > 0)) return [1, 1];
-    return [dustField(p, null, pl, fp[0], this.shear, this.gamer), dustField(p, null, pl, fp[1], this.shear, this.gamer)];
+    return [dustField(p, null, pl, fp[0], this.shear, this.gamer), dustField(p, null, pl, fp[1], this.shear, this.gamer, fp[0])];
   }
 
   // ---------------------------------------------------------- reconstruction kernels
