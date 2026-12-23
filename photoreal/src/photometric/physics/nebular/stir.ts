@@ -22,7 +22,15 @@ const LARSON = 1.0e5;
 export const STIR_SCALE = 0.4;
 export const stirLength = (meanRPc: number) => STIR_SCALE * meanRPc;
 /** rms displacement (pc, all three components together) by eddies up to L pc. */
-export const stirPush = (L: number) => LARSON / C_II * L ** 1.5;
+export const stirPush = (L: number) => Math.min(LARSON / C_II * L ** 1.5, STIR_MAX * L);
+/**
+ * Most the longest eddies may push gas, over their size. Eddies of a fluid never carry two pieces of gas to one place,
+ * but a push read off a fixed pattern does once its strain nears 1: at 0.25 L it folded back on itself over 19% of the
+ * volume and at 0.4 L over 40%, which drew sheets of thin parallel lines. At 0.08 L, with the finer reading, 0.03% is left.
+ */
+export const STIR_MAX = 0.08;
+/** The same tile eight times finer: its own push over L, by the same law (8^-1.5 of the longest) and the same strain. */
+export const stirFine = (L: number) => Math.min(8 ** -1.5 * LARSON / C_II * L ** 1.5, STIR_MAX * L / 8);
 /** rms of the log density inside the ionised gas: ln(1 + (b M)^2) at the same speed, M = s(L) / cII; b = 0.4. */
 export const clumpSigma = (L: number, b = 0.4) => Math.sqrt(Math.log1p((b * LARSON / C_II * Math.sqrt(L)) ** 2));
 

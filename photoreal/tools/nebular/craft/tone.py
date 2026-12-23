@@ -43,6 +43,10 @@ def load(p):
 
 if __name__ == '__main__':
     d = Path(sys.argv[1]); cols = int(sys.argv[3]) if len(sys.argv) > 3 else 4; tile = int(sys.argv[4]) if len(sys.argv) > 4 else 1000
+    for m in d.glob('*.json'):  # join a picture cut into rows (sheet.ts ROWS)
+        rows = sorted(d.glob(m.stem + '.r??'))
+        if rows and sum(r.stat().st_size for r in rows) == 12 * json.loads(m.read_text())['size'] ** 2:
+            m.with_suffix('.f32').write_bytes(b''.join(r.read_bytes() for r in rows))
     names = sorted(d.glob('*.f32')); out = []
     for p in names:
         img, m = load(p)

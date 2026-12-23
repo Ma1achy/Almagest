@@ -5,7 +5,7 @@ import { craftDensity, type CraftSample } from '../../../src/photometric/physics
 import { refill, SKIN } from '../../../src/photometric/physics/nebular/crafted-front';
 import { youngRay } from '../../../src/photometric/physics/nebular/young';
 import { edgeIntegral, edgeValue } from '../../../src/photometric/volume/hii-map';
-import { stirLength, stirPush } from '../../../src/photometric/physics/nebular/stir';
+import { stirFine, stirLength, stirPush } from '../../../src/photometric/physics/nebular/stir';
 import type { Region, Scene, V3 } from './region';
 import { highShare, lineMix, RIM } from '../../../src/photometric/volume/hii-clusters';
 import { lagOut } from './field';
@@ -26,6 +26,8 @@ export class Painter {
   private readonly swept: Float32Array; private readonly lnR: Float32Array;
   private readonly s: CraftSample = { n: 0, radius: 1, gap: 1e9 };
   readonly g: Region;
+  /** Light by source when set, 3 bands each: high-ion lines, hydrogen and continuum, low-ion lines, scattered starlight, scattered line light; then V depth of dust in ionised gas, wall, clouds. */
+  parts: Float64Array | null = null;
   private readonly shareUsed: number;
   constructor(private sc: Scene, g: Region) {
     let m = g.map;
@@ -58,9 +60,9 @@ export class Painter {
   /** Front and crafted numbers toward p: r, R, K, w, used, soft, swept, wall, closed, then crafted a, b, rho, c. */
   private knot(px: number, py: number, pz: number, pix: number, o: Float64Array, craft: boolean) {
     const L3 = 3 * this.L, u = [px / L3 + 0.31, py / L3 + 0.77, pz / L3 + 0.13], fine = 1 - smooth(0.02, 0.08, pix / L3), r0 = Math.sqrt(px * px + py * py + pz * pz);
-    const A = this.sc.tile(u), push = stirPush(this.L) * r0 / (r0 + 0.15 * this.R0);
+    const A = this.sc.tile(u), ease = r0 / (r0 + 0.15 * this.R0), push = stirPush(this.L) * ease, small = stirFine(this.L) / stirPush(this.L);
     let sx = A[0]!, sy = A[1]!, sz = A[2]!;
-    if (fine > 0) { const B = this.sc.tile([8 * u[0]! + 0.2, 8 * u[1]! + 0.6, 8 * u[2]! + 0.4]); sx += 0.0442 * fine * B[0]!; sy += 0.0442 * fine * B[1]!; sz += 0.0442 * fine * B[2]!; }
+    if (fine > 0) { const B = this.sc.tile([8 * u[0]! + 0.2, 8 * u[1]! + 0.6, 8 * u[2]! + 0.4]); sx += small * fine * B[0]!; sy += small * fine * B[1]!; sz += small * fine * B[2]!; }
     const x = px + push * sx, y = py + push * sy, z = pz + push * sz, r = Math.max(Math.sqrt(x * x + y * y + z * z), 1e-6), m = this.g.map, n = this.N;
     const [eu, ev] = octEncode([x, y, z]), fu = eu * n - 0.5, fv = ev * n - 0.5, i = Math.floor(fu), j = Math.floor(fv), a = fu - i, b = fv - j;
     let lr = 0, K = 0, w = 0, used = 0, ls = 0, wall = 0, closed = 0;
@@ -158,6 +160,10 @@ export class Painter {
         if (glow > 0) {
           const L = this.layers(1 - used * (1 - 0.5 * (left(d0) + left(d1))), r / R, x3), e = sc.line * glow * dt;
           a0 += e * L[0]!; a1 += e * L[1]!; a2 += e * L[2]!;
+          if (this.parts) {
+            const s4 = 1 - used * (1 - 0.5 * (left(d0) + left(d1))), m4 = this.mix, hi = highShare(s4, Math.max(r / R, 0.05), Math.max(x3, 0.02), m4.edge), hh = m4.high * hi / m4.mean, ll = m4.low * (1 - hi + RIM.light * Math.exp(-s4 / RIM.depth)) / (1.028 - m4.mean);
+            for (let b = 0; b < 3; b++) { const T = b === 0 ? T0 : b === 1 ? T1 : T2; this.parts[b]! += T * e * col[b]! * hh; this.parts[3 + b]! += T * e * col[4 + b]!; this.parts[6 + b]! += T * e * col[8 + b]! * ll; }
+          }
         }
         if (skin > 0) {
           const L = this.layers(skinLeft, 1, 3), e = sc.line * skin * dt;
@@ -170,10 +176,12 @@ export class Painter {
         const kept = nc * tau * (1 - inside * (1 - c * shade)) * clamp(phi / Math.max(wideField, 1e-4), 0.2, 4);
         dust = (disc + clouds) * (1 - inside) + wall + ion + kept;
         const rm = Math.max(0.5 * (A[0]! + B[0]!), 0.02 * R), skinned = c * shade * nc * tau * Math.max(-0.5 * ((cA > 0 ? A[9]! : B[9]!) - A[13]! + (cB > 0 ? B[9]! : A[9]!) - B[13]!), 0);
+        if (this.parts) { this.parts[15]! += ion * dt; this.parts[16]! += wall * dt; this.parts[17]! += (disc + clouds) * (1 - inside) * dt; }
         const through = nw * tau * W * (1 - Math.exp(Math.min(dm, 0) / W)) + Math.max(-dm, 0) * (disc * (1 - inside) + clouds) + skinned;
         const mu = -(x * v[0] + y * v[1] + z * v[2]) / Math.max(Math.sqrt(x * x + y * y + z * z), 1e-6), base = window / (4 * Math.PI) * (1 - c * behind) * dust * dt, ofStars = lum / (rm * rm), ofGas = sc.line * this.qH * this.shareUsed / (r * r + 0.5 * R * R);
         for (let b = 0; b < 3; b++) {
           const q = kx[b]!, f = base * Math.exp(-Math.min(q.k * through, 60)) * (1 - q.g * q.g) / Math.max(1 + q.g * q.g - 2 * q.g * mu, 1e-3) ** 1.5 * (col[12 + b]! * ofStars + (col[b]! * this.mix.high + col[4 + b]! + col[8 + b]! * this.mix.low) * ofGas) * q.k * q.albedo;
+          if (this.parts) { const T = b === 0 ? T0 : b === 1 ? T1 : T2, st = col[12 + b]! * ofStars, all = st + (col[b]! * this.mix.high + col[4 + b]! + col[8 + b]! * this.mix.low) * ofGas; this.parts[9 + b]! += T * f * st / all; this.parts[12 + b]! += T * f * (1 - st / all); }
           if (b === 0) a0 += f; else if (b === 1) a1 += f; else a2 += f;
         }
         was = clump;

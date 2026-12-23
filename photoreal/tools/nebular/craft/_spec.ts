@@ -19,7 +19,7 @@ function spec(f:(p:V3,w:number)=>number,L:number){const re=new Float64Array(N**3
  for(let z=0;z<N;z++)for(let y=0;y<N;y++)for(let x=0;x<N;x++,i++){const k=Math.hypot(g(x),g(y),g(z));if(k<1||k>=N/2)continue;const o=Math.min(5,Math.floor(Math.log2(k)));P[o]+=re[i]!**2+im[i]!**2;C[o]++}
  const norm=1/(N**6*.375**3);return{sd:Math.sqrt(sd/N**3),v:[...P].slice(0,5).map(x=>x*norm),slope:[...P].slice(0,5).map((x,j)=>x/C[j]!)}}
 const pc=s.pc;
-for(const id of ['339.0.12','97.0.45','326.0.28']){const c=s.clusters.find(x=>x.id===id);if(!c){console.log(id,'gone');continue}
+for(const id of ['339.0.12','97.0.45','326.0.28']){const c=s.clusters.find(x=>x.id===id||x.others.some(o=>o.id===id))??s.clusters.filter(x=>x.id.startsWith(id.split('.').slice(0,2).join('.')+'.')).sort((a,b)=>b.q-a.q)[0];if(!c){console.log(id,'gone');continue}
  const g=region(s,c,false,24),R=g.map.meanR,at=(p:V3)=>c.centre.map((x,a)=>x+p[a]!/pc) as V3;
  const show=(n:string,q:ReturnType<typeof spec>)=>console.log(' ',n.padEnd(22),'rms ln',q.sd.toFixed(2),'| variance by size',q.v.map((x,j)=>`${(4*R/2**(j+1)).toFixed(0)}-${(4*R/2**j).toFixed(0)}:${x.toFixed(2)}`).join(' '),'| 3D slope',q.slope.slice(1).map((x,j)=>Math.log2(x/q.slope[j]!).toFixed(1)).join(' '));
  console.log(id,'R',R.toFixed(1),'sigma',c.sigmaPc.toFixed(1),'giant',c.cloudPc.toFixed(1),'age',c.ageMyr.toFixed(2));

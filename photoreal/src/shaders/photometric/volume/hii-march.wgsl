@@ -89,7 +89,8 @@ fn hii_smooth(cell: vec4f, uv: vec2f, l: u32) -> HiiTexel {
   return o;
 }
 // Turbulence displaces the ionised gas (physics/nebular/stir.ts): eddies up to L = 0.4 of the mean radius push it by
-// Larson's speed for one sound crossing, 0.0877 L^1.5 pc. p: from the star, pc; px: pixel, pc.
+// Larson's speed for one sound crossing, 0.0877 L^1.5 pc, up to the strain where the push would fold back on itself
+// (STIR_MAX, 0.08 of an eddy's size; the same for the eight times finer reading). p: from the star, pc; px: pixel, pc.
 @group(1) @binding(25) var t_stir: texture_3d<f32>;
 fn hii_stir(row: u32, p: vec3f, px: f32) -> vec4f { // w: the eddies' own x, unit rms
   let R = vt_tables[row].x;
@@ -97,9 +98,11 @@ fn hii_stir(row: u32, p: vec3f, px: f32) -> vec4f { // w: the eddies' own x, uni
   let u = p / (3.0 * L) + fract(f32(row) * vec3f(0.6180339, 0.7548777, 0.5698403));
   let fine = 1.0 - smoothstep(0.02, 0.08, px / (3.0 * L));
   var s = textureSampleLevel(t_stir, s_vt, (fract(u) * 64.0 + 0.5) / 65.0, 0.0).xyz;
-  if (fine > 0.0) { s += 0.044194 * fine * textureSampleLevel(t_stir, s_vt, (fract(8.0 * u + vec3f(0.2, 0.6, 0.4)) * 64.0 + 0.5) / 65.0, 0.0).xyz; }
+  let larson = 0.0877 * sqrt(L);
+  let push = min(larson, 0.08) * L;
+  if (fine > 0.0) { s += min(0.044194 * larson, 0.01) * L / push * fine * textureSampleLevel(t_stir, s_vt, (fract(8.0 * u + vec3f(0.2, 0.6, 0.4)) * 64.0 + 0.5) / 65.0, 0.0).xyz; }
   let r = length(p);
-  return vec4f(s * (0.0877 * L * sqrt(L) * r / (r + 0.15 * R)), s.x);
+  return vec4f(s * (push * r / (r + 0.15 * R)), s.x);
 }
 // A map holds one radius a direction, so its own fine detail can only be bumps on a ball or rays from the star; read much
 // coarser than this it loses the torn sheets that shadows make. The march reads it at this angle (radians, to the nearest level) and takes what is finer from the gas itself, where it is: hii_shift.
