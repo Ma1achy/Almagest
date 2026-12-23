@@ -460,12 +460,18 @@ export function transportKey(obs: ObsState): string {
     obs.bandWavelengthsUm.join(','), obs.distanceMpc, obs.redshiftZ, obs.halphaNarrowbandWeight ?? ''].join(':');
 }
 
+// Weights that render a 5900 K black body neutral in F625W, F555W and F475W,
+// with their luminance gain. That is the white of the Hubble BVI weights in their own
+// filters. The ideal camera borrows that survey but not its filters: with the
+// BVI weights its white fell to 4340 K and every galaxy turned blue-grey.
+export const VISIBLE_WEIGHTS: [number, number, number] = [.828, 1.009, 1.291];
+
 /** Display-only stretch terms, evaluated every frame from the observation. */
 export function displayStretch(obs: ObsState) {
   const preset = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands'
     ? SURVEY_PRESETS[obs.surveyPreset] : null;
   return {
-    displayWeightsRgb: preset ? preset.displayWeightsRgb : [0.88, 1.0, 1.18] as [number, number, number],
+    displayWeightsRgb: preset ? preset.bandIds.every((id, i) => id === obs.bandIds[i]) ? preset.displayWeightsRgb : VISIBLE_WEIGHTS : [0.88, 1.0, 1.18] as [number, number, number],
     displayGain: (preset ? preset.displayGain : 0.44) * (obs.displayGainMult ?? 1.0),
     luptonQ: obs.luptonQ ?? (preset ? preset.luptonQ : 8.5),
   };
