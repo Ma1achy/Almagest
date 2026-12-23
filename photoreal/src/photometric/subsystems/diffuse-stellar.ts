@@ -432,7 +432,7 @@ export function emitDiffuseStellarSubsystem(
   const nuclearRing = p.nuclearRing ?? 0;
   const ringVal = Math.min(1, innerRing + .54 * outerRing + .15 * nuclearRing);
   // Fraction of the remaining diffuse disc, including trapped stars.
-  const rawBar = barShare(p.bar, rawBulge);
+  const rawBar = barShare(p.bar, rawBulge, p.barFraction);
   const rawRing = ringVal * 0.062 * (1.0 - rawBulge) * barSuppression;
   const wBulge = bulgeShare;
   const wHalo = hostShare * rawHalo;

@@ -158,6 +158,8 @@ export interface ProceduralGalaxyParams {
   barLen: number;
   /** Axis ratio b/a of the stellar bar (physics/stellar-bar.ts). */
   barWidth?: number;
+  /** Measured share of the stars outside the bulge that the bar holds. Without it the law of stellar-bar.ts, from `bar`. */
+  barFraction?: number;
   barAngleDeg: number;
   ring: number;
   ringR: number;

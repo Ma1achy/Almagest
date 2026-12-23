@@ -36,9 +36,13 @@ export const MILKY_WAY = {
   thickDisc: { scaleLengthKpc: 2.0, scaleHeightKpc: 0.9, localSurfaceDensityRatio: 0.12 },
   /** Total stellar mass, Msun. BHG16 sec. 6.4: 5 +- 1 x 10^10. */
   stellarMassMsun: 5e10,
-  /** Boxy/peanut bulge including the inner bar, Msun. BHG16 sec. 4.3,
-   * 1.4-1.7 x 10^10 (Portail et al. 2015, arXiv:1502.00633). */
-  bulgeMassMsun: 1.55e10,
+  /** The boxy, X-shaped part of the bar and the rest of it, Msun: components 1,
+   * and 2 with 3, of Sormani+2022 (arXiv:2204.13114, sec. 3), a fit to the
+   * star-count and velocity model of Portail+2017. Their disc holds 3.19 x
+   * 10^10. BHG16's 1.4-1.7 x 10^10 for the bulge counts the inner bar with it,
+   * so a bar beside that bulge would be there twice. */
+  bulgeMassMsun: 1.28e10,
+  barMassMsun: 0.55e10,
   /** Bulge exponential scale lengths, kpc, along the bar, across it and
    * vertically. Wegg & Gerhard 2013 (arXiv:1308.0593): axis ratios
    * 10:6.3:2.6 with a 0.70 kpc major-axis scale length. */
@@ -159,9 +163,9 @@ export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   halo: MILKY_WAY.stellarHaloMassMsun / MILKY_WAY.stellarMassMsun,
   arms: MILKY_WAY.arms,
   // The emitter blends 0.8 of the requested pitch with 0.2 of the swing
-  // pitch of the rotation curve (23.374 deg with the measured HI profile, subsystems/galaxy-field.ts).
+  // pitch of the rotation curve (24.131 deg with the measured HI profile, subsystems/galaxy-field.ts).
   // This request gives the literature 12 deg (milky-way.test.ts).
-  pitchDeg: (MILKY_WAY.pitchDeg - .2 * 23.374) / .8,
+  pitchDeg: (MILKY_WAY.pitchDeg - .2 * 24.131) / .8,
   // Free amplitudes: arm contrast, width and flocculence have no single
   // literature value. The Milky Way's arms are moderate, not grand design.
   armStrength: 0.62,
@@ -170,6 +174,7 @@ export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   bar: 0.6,
   barLen: unit(MILKY_WAY.barHalfLengthKpc),
   barWidth: MILKY_WAY.barAxisRatio,
+  barFraction: MILKY_WAY.barMassMsun / (MILKY_WAY.stellarMassMsun - MILKY_WAY.bulgeMassMsun),
   barAngleDeg: MILKY_WAY.barAngleDeg,
   ring: 0,
   winding: -1,

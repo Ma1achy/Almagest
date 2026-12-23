@@ -38,7 +38,7 @@ it('holds the light of the bulge and the bar, also in samples as tall as the bul
 it('shows no dark gap over the centre of the Milky Way, like the published model of its bar', () => {
   // Sormani+2022, all barred parts, seen from the side: light at 0, .5, 1 and 1.5 kpc along the bar over that at the centre.
   const model: Record<string, number[]> = { .2: [1, .758, .441, .262], .4: [1, .887, .606, .367], .7: [1, 1.006, .853, .560], 1: [1, 1.016, .950, .708], 1.5: [1, .999, .930, .771] };
-  const bulge = MILKY_WAY.bulgeMassMsun / MILKY_WAY.stellarMassMsun, bar = (1 - bulge) * barShare(P.bar!, bulge), along = [0, .5, 1, 1.5];
+  const bulge = MILKY_WAY.bulgeMassMsun / MILKY_WAY.stellarMassMsun, bar = (1 - bulge) * barShare(P.bar!, bulge, P.barFraction), along = [0, .5, 1, 1.5];
   for (const [z, want] of Object.entries(model)) {
     const points = along.flatMap(x => Array.from({ length: 50 }, (_, i) => [x, .05 + .1 * i, +z])), l = light(points);
     const at = along.map((_, k) => { let s = 0; for (let i = 0; i < 50; i++) s += bulge * l[4 * (50 * k + i)]! + bar * l[4 * (50 * k + i) + 1]!; return s; });
