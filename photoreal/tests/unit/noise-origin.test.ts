@@ -96,7 +96,7 @@ describe('noise anchor', () => {
           ${shear}
           @compute @workgroup_size(1) fn main() {
             dust_anchor_set = ${set ? 'DUST_ANCHOR_SET' : '0u'};
-            ${points.map((p, i) => `{ var scale = vt_tables[0]; scale.z *= ${set ? DUST_CLOUD_SHEAR : 1}.0;
+            ${points.map((p, i) => `{ var scale = vt_tables[0]; scale.z *= ${(set ? DUST_CLOUD_SHEAR : 1).toFixed(6)};
               let at = dust_place(vec3f(${p.map((v, k) => (v - o[k]!).toExponential(15)).join(', ')}), scale);
               for (var k = 0u; k < 16u; k++) {
                 let q = dust_eddy_frame(at.rel, at.world, at.shear.x * dust_anchor(DUST_ANCHOR_AGE + k / 4u)[k % 4u], k);

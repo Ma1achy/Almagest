@@ -5,8 +5,8 @@
 
 Linear images are put on 8 bits with one curve a channel, fixed by the REFERENCE image (black at its 1 % level, white at its
 99.7 % level, asinh between, sRGB), so a change of light cannot be metered away. The finished PNG is compared as it is.
-A pixel counts by its worst channel. `detail` is the energy of the new image over the reference's at two sizes, 1 to 4 and 4 to 16
-pixels, on the same curve: below 1 means softer. Noise of another seed leaves it at 1. Sheets: reference, new, and grey + 30 x (new - reference).
+A pixel counts by its worst channel. `detail` is the typical contrast of the new image over the reference's at two sizes, 1 to 4 and 4 to
+16 pixels, on the same curve: below 1 means softer. Noise of another seed leaves it at 1. Sheets: reference, new, and grey + 30 x (new - reference).
 """
 import argparse, json, re, sys
 from pathlib import Path
@@ -39,9 +39,19 @@ def blur(x, s):
 
 
 def detail(a, b):
-    def energy(x):
-        x4 = blur(x, 4); return ((x - x4) ** 2).mean(), ((x4 - blur(x, 16)) ** 2).mean()
-    return [float(y / x) if x else None for x, y in zip(energy(a.mean(2)), energy(b.mean(2)))]
+    """Typical size of the detail, new over reference. The median over the picture's parts, each part by its own median: bright stars
+    and clipped pixels, which grow when blurred, are few in any part and do not count."""
+    def typical(x):
+        x4 = blur(x, 4); out = []
+        for band in (x - x4, x4 - blur(x, 16)):
+            h, w = (n // 27 * 27 for n in band.shape); t = np.abs(band[:h, :w]).reshape(h // 27, 27, w // 27, 27).swapaxes(1, 2).reshape(-1, 27 * 27)
+            out.append(np.median(t, 1))
+        return out
+    ratios = []
+    for x, y in zip(typical(a.mean(2)), typical(b.mean(2))):
+        lit = x > .05   # levels; darker parts hold no detail to judge
+        ratios.append(float(np.median(y[lit] / x[lit])) if lit.sum() >= 20 else None)
+    return ratios
 
 
 def linear(folder, meta, band):
@@ -55,7 +65,7 @@ def main():
     p.add_argument('--seeds', action='store_true'); p.add_argument('--sheets', type=Path); p.add_argument('--only', default='.'); p.add_argument('--json', type=Path)
     o = p.parse_args(); rows = []; missing = []
     if o.seeds == bool(o.new): p.error('give NEW, or --seeds')
-    metas = [json.loads(f.read_text()) for f in sorted(o.ref.glob('*.json'))]
+    metas = [json.loads(f.read_text()) for f in sorted(o.ref.glob('*.s[12].json'))]
     print(f"{'view':34}{'band':13}{'>1 level':>9}{'>2':>9}{'worst':>6}  at           detail 1-4, 4-16 px; light new/ref, by channel")
     for m in metas:
         if not re.search(o.only, m['id']) or (o.seeds and m['seed'] != 1): continue

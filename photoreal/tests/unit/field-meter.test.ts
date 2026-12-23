@@ -12,7 +12,8 @@ function fieldMean(samples: number[]) {
     @group(0) @binding(0) var<storage, read> samples: array<f32>;
     @group(0) @binding(1) var<storage, read_write> result: array<f32>;
     var<private> sh_counts: array<u32, 192>;
-    ${bins.slice(bins.indexOf('const LEVEL_BIN_WIDTH'))}
+    fn wide_meter() -> bool { return false; }
+    ${bins.slice(bins.indexOf('fn level_width'))}
     ${shader.slice(shader.indexOf('// A dark lane can cover'),shader.indexOf('fn level_percentile'))}
     @compute @workgroup_size(1)
     fn main() {
