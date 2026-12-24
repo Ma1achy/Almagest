@@ -9,7 +9,7 @@ import { add, cross, dot, norm, smooth, clumpNormal, type Clump, type Tree, type
 import { calm, clumpSkin, dryOf, finish, ridges, stick, type Setup } from './draw-solid';
 import type { LandScene } from './scenes';
 
-export const AMOUNT = { sparse: .07, middle: .125, full: .2 } as const;
+export const AMOUNT = { sparse: .06, middle: .08, full: .1 } as const;
 export type Amount = keyof typeof AMOUNT;
 const GRADE: Record<Amount, number> = { sparse: 0, middle: .5, full: 1 };
 export const inkOf = (s: Setup) => { let a = 0; const q = s.page.ink; for (let i = 3; i < q.length; i += 4) a += q[i]!; return a / (q.length / 4); };
@@ -33,8 +33,8 @@ function once(s: Setup, S: LandScene, gain: number, grade: number) {
   // Shade lies across the shadow on flat ground and runs down where the ground is steep.
   const across: V = norm([S.sun[1], -S.sun[0], 0]), run = (a: number) => (_: P3, n: P3): P3 => { const st = Math.hypot(n[0], n[1]), k = smooth(.12, .4, st), down: V = st > .01 ? [n[0] / st, n[1] / st, 0] : [0, 0, 0], sgn = dot(down, across) < 0 ? -1 : 1, d = norm(add([across[0] * (1 - k) * sgn, across[1] * (1 - k) * sgn, 0], down, k)), t = norm(add(d, n, -dot(d, n))), b = cross(n, t); return norm(add([t[0] * Math.cos(a), t[1] * Math.cos(a), t[2] * Math.cos(a)], b, Math.sin(a))); };
   const skin = (item: number, ways: Skin['ways']): Skin => ({ roots: [{ u: -.5, v: -.5, size: 1, id: 700 + item }], place: (u, v) => [u * l.size, v * l.size, Math.max(0, l.at(u * l.size, v * l.size))], normal: p => item === 1 ? [0, 0, 1] : l.slope(p[0], p[1]), snap: p => [p[0], p[1], Math.max(0, l.at(p[0], p[1]))], scale: l.size, nearest: 7, ways, want: see(item) }), reach = (z: number): [number, number] => [.38 + .9 * Math.exp(-z / 420), Math.max(.52, .6 + .55 * Math.exp(-z / 260))];
-  if (dryOf(s)) { hatch(s.page, eye, skin(2, [run(.25)]), { ...pen, length: 120 * P, width: 22 * P, lay: stick(s, .5), covers: .62, most: .55, step: 5, size: z => [reach(z)[0], .35 + .75 * Math.exp(-z / 500)] }); hatch(s.page, eye, skin(1, [() => [1, 0, 0]]), { ...pen, length: 150 * P, width: 11 * P, lay: stick(s, .4), covers: .6, step: 5, bend: 1.2 }); pen.width *= 1.7; }
-  hatch(s.page, eye, skin(2, [run(.25), run(.95)]), { ...pen, size: reach, ...(light ? { most: .1 } : {}) });
+  if (dryOf(s)) { hatch(s.page, eye, skin(2, [run(.25)]), { ...pen, length: 120 * P, width: 22 * P, lay: stick(s, .5), covers: .5, most: .75, step: 5, size: z => [reach(z)[0], .35 + .75 * Math.exp(-z / 500)] }); hatch(s.page, eye, skin(1, [() => [1, 0, 0]]), { ...pen, length: 150 * P, width: 11 * P, lay: stick(s, .4), covers: .6, step: 5, bend: 1.2 }); pen.width *= 1.7; }
+  const ground = skin(2, [run(.25), run(.95)]); hatch(s.page, eye, light ? { ...ground, want: (x, y, f) => { const c = ground.want(x, y, f); return c < 0 ? c : c * .09; } } : ground, { ...pen, size: reach });
   hatch(s.page, eye, skin(1, [() => [1, 0, 0]]), { ...pen, length: 58 * P, width: 1.15 * P, wobble: 1.2, bend: 1.2, size: z => [.5 + .6 * Math.exp(-z / 300), Math.max(.65, .55 + .5 * Math.exp(-z / 300))] });
   if (light) for (let k = 0; k < 26; k++) { const h = name(9300, k), alt = .02 + .3 * (k / 26) ** 1.3, az = Math.atan2(S.sun[0], S.sun[1]), a0 = az + (unit(h, 1) - .62) * 1.1, wide = .25 + .3 * unit(h, 2), q: number[] = []; let lum = 0; for (let i = 0; i <= 30; i++) { const a = a0 + wide * i / 30, d: V = [Math.sin(a) * Math.cos(alt), Math.cos(a) * Math.cos(alt), Math.sin(alt)], [x, y, z] = eye.see(add(eye.eye, d, 1e5)); if (z <= 0 || x < 1 || y < 1 || x >= w - 1 || y >= h2(L) || L.item[Math.floor(y) * w + Math.floor(x)] !== -1) { if (q.length > 11) break; q.length = 0; lum = 0; continue; } q.push(x, y); lum += L.light[Math.floor(y) * w + Math.floor(x)]!; } const g = smooth(.62, .95, lum / (q.length / 2 || 1)); if (q.length > 11 && g > .05) stick(s, .34 * g)(q, 30 * P, h, 1); }
   ridges(s, [2, 1], 1.06, light ? 2.2 : 1.35);

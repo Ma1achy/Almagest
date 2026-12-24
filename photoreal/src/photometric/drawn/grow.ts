@@ -44,7 +44,7 @@ export class Hand {
     const quick = [0, 1, 2, 3].map(k => [1.25 * p.rough * Math.SQRT1_2, .08 + .3 * unit(seed, 110 + k) + .06 * k, 6.2832 * unit(seed, 120 + k)] as const);
     for (let i = 0; i < n; i++) {
       const a = Math.max(i - 1, 0), b = Math.min(i + 1, n - 1), tx = path[2 * b]! - path[2 * a]!, ty = path[2 * b + 1]! - path[2 * a + 1]!, l = Math.hypot(tx, ty) || 1, v = s[i]! / width, f = at(v); let off = 0; for (const [amp, fr, ph] of waves) off += amp * Math.sin(6.2832 * fr * v + ph);
-      off *= wobble * width; x[i] = path[2 * i]! - ty / l * off; y[i] = path[2 * i + 1]! + tx / l * off; const u = read(this.weight, f); let g = 0; for (const [amp, fr, ph] of quick) g += amp * Math.sin(6.2832 * fr * v + ph); w[i] = Math.max(.3, u + OWN * (read(p.width, f) - u) + OTHER * (read(q.width, f) - u) + g) * width;
+      off *= .88 * wobble * width; x[i] = path[2 * i]! - ty / l * off; y[i] = path[2 * i + 1]! + tx / l * off; const u = read(this.weight, f); let g = 0; for (const [amp, fr, ph] of quick) g += amp * Math.sin(6.2832 * fr * v + ph); w[i] = .97 * Math.max(.3, u + OWN * (read(p.width, f) - u) + OTHER * (read(q.width, f) - u) + g) * width;
     }
     return { x, y, w, n };
   }

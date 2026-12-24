@@ -172,7 +172,7 @@ Three scenes from one contract: **G** a galaxy with dust, **P** a planet with a 
 
 ### 5.2 Land on an ink budget
 
-Hatching every surface made nothing the subject. Now light is bare paper, and ink goes in this order: the one dark mass, shade near by, edges, shade far off. Shade stops with distance, strokes get shorter and thinner, far hills are outline only, water is a few level lines near its edge, the sky has cloud undersides only. The share of the page that is ink is solved for the frame (sparse 7 %, middle 12.5 %, full 20 %; edges cost what they cost and shade gives way).
+Hatching every surface made nothing the subject. Now light is bare paper, and ink goes in this order: the one dark mass, shade near by, edges, shade far off. Shade stops with distance, strokes get shorter and thinner, far hills are outline only, water is a few level lines near its edge, the sky has cloud undersides only. The share of the page that is ink is solved for the frame (sparse 6 %, middle 8 %, full 10 % by a low sun; edges cost what they cost and shade gives way).
 
 ## 6. The modes
 
