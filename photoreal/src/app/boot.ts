@@ -149,8 +149,8 @@ export async function boot(ui: Interface): Promise<void> {
     if (tel) {
       renderDebugOverlay(overlayCanvas, camera, debugCfg, renderer.getDebugSnapshot(), 4.5, 0.6, octreeDebug());
       if (engine.wantsPicture) engine.captured(capture(session, canvas, tel, engine.saved()));
-      readExposure(now);
     }
+    readExposure(now);
     const page = digicam.page?.id === 'settings' && digicam.page.tab === 4;
     if (page !== timed) { timed = page; renderer.setProfiling('overlay', page); }
     if (page && now - numbers > 500) { numbers = now; digicam.touch(); }

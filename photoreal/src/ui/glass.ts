@@ -47,6 +47,8 @@ export class Glass {
       m.tell(what === 'came' ? p.name : 'Controller gone', what === 'came' ? 'white' : 'amber'); this.ask();
     };
     m.out.learnPad = () => { m.learn = new Learn(); m.touch(); };
+    // The engine's loop sleeps when nothing moves; then whatever changes here asks for its own drawing.
+    m.onTouch = () => { if (performance.now() - this.led > 100) this.ask(); };
     this.listen();
     this.resize();
   }
@@ -55,7 +57,7 @@ export class Glass {
     this.asked = 0;
     // The engine asks for the hands with each of its pictures; without it they are read here.
     const alone = now - this.led > 100;
-    if (alone) this.pump(now);
+    if (alone) { this.pump(now); if (!this.m.hands.idle) this.m.engine?.session.onWake?.(); }
     this.draw();
     if (alone && !this.m.hands.idle) this.ask();
   }); }
@@ -188,10 +190,10 @@ export class Glass {
     });
     addEventListener('keyup', () => this.ask());
     // Every size has planes of its own. While the window is being dragged the picture is stretched; the last size is drawn.
-    let settling = 0;
+    let settling: ReturnType<typeof setTimeout> | undefined;
     addEventListener('resize', () => {
       this.resize(); clearTimeout(settling);
-      settling = window.setTimeout(() => { const c = m.engine?.session.camera; if (c) { c.width = Math.max(256, innerWidth); c.height = Math.max(256, innerHeight); m.engine!.session.markDirty(); } }, 120);
+      settling = setTimeout(() => { const c = m.engine?.session.camera; if (c) { c.width = Math.max(256, innerWidth); c.height = Math.max(256, innerHeight); m.engine!.session.markDirty(); } }, 120);
     });
     scene.addEventListener('pointerdown', () => { if (document.activeElement instanceof HTMLElement && document.activeElement !== scene) document.activeElement.blur(); });
     scene.addEventListener('pointermove', e => { if (m.measure && !e.buttons) { m.measure.at = this.point(e.clientX, e.clientY); m.touch(); this.ask(); } });
@@ -230,7 +232,6 @@ export class Glass {
       if (m.learn.done && p) { m.profile.pads[p.id] = m.learn.map; m.learn = null; m.feel({}); m.tell('Controller set up', 'green'); }
       if (m.learn?.n !== was) { m.touch(); this.ask(); }
     }
-    // A pad sends no events: a loop that sleeps over a still view is woken by hand.
     if (!m.hands.idle) { this.ask(); m.engine?.session.onWake?.(); }
     requestAnimationFrame(this.padTurn);
   };

@@ -1,5 +1,6 @@
 import type { RendererSession } from './renderer-session';
 import { RETRY_MS } from '../photometric/gpu/faults';
+
 export { missingLight } from './missing-light';
 
 /** The loop runs on this long after the last frame or input, then looks only every NAP_MS. */
