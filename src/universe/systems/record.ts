@@ -9,7 +9,7 @@ export type V3 = [number, number, number];
 export interface Orbit { a: number; e: number; inc: number; node: number; peri: number; phase: number }
 export type Kind = 'star' | 'planet' | 'moon' | 'dwarf' | 'comet';
 /** What a body is made of outside; its light and colour follow from this (place.ts). */
-export type Make = 'star' | 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot';
+export type Make = 'star' | 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot' | 'hole';
 export interface Ring { inner: number; outer: number; /** optical depth square to the ring */ depth: number; /** share of ice in its grains */ ice: number; seed: number }
 export interface Body {
   id: string; name: string; kind: Kind; make: Make;
@@ -23,12 +23,15 @@ export interface Body {
   /** Mean over the orbit, K; pressure of its air, Pa. */
   warmth: number; air: number;
   ring?: Ring;
+  /** Of a black hole: gas coming in, as a share of the Eddington limit. */
+  fed?: { eddington: number };
 }
 /** Two bodies or pairs going round their common middle. The second as seen from the first follows `orbit`. */
 export interface Pair { id: string; members: [string, string]; about: string | null; orbit: Orbit }
 export interface Belt { id: string; name: string; about: string; inner: number; outer: number; thick: number; inc: number; node: number; mass: number; ice: number }
 export interface Spec { seed: number; /** of the main star, suns */ mass: number; /** Gyr */ age: number; /** log10 of metals over the Sun's */ metals: number; stars?: number;
-  /** Light at 0.62 um over the Sun's, for a star seen in the galaxy before one goes there. */ light?: number }
+  /** Light at 0.62 um over the Sun's, for a star seen in the galaxy before one goes there. */ light?: number;
+  /** The main body is a black hole, fed at this share of the Eddington limit (hole.ts). */ fed?: number }
 export interface StarSystem { spec: Spec; bodies: Body[]; pairs: Pair[]; belts: Belt[] }
 
 export const G = 6.6743e-11, AU = 149597870700, SUN_KG = 1.98847e30, SUN_M = 6.957e8, SUN_K = 5772, EARTH_KG = 5.9722e24, EARTH_M = 6.371e6, DAY = 86400, STEFAN = 5.670374419e-8;

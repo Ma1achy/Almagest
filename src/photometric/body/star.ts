@@ -103,6 +103,15 @@ export function flaresAt(look: StarLook, kelvin: number, spots: readonly Spot[],
   return out;
 }
 
+/** The next moment, within ninety days, at which a flare burns brightly, and where on the star's own axes. */
+export function nextFlare(look: StarLook, kelvin: number, from: Moment): { time: Moment; at: V3 } | null {
+  for (let i = 0; i < 90 * 144; i++) {
+    const time = from + steps(600 * i), f = flaresAt(look, kelvin, spotsSeen(look, kelvin, time).spots, time)[0];
+    if (f && f.share > .5) return { time, at: f.at };
+  }
+  return null;
+}
+
 /**
  * Light a star's surface of this temperature sends out, nMgy per steradian: a black body, but for cool stars, whose molecules (titanium oxide above all) take the blue and
  * green away: what is left has the hue of a cooler body, .8 of the temperature from 3600 K down, as Betelgeuse's colours say (from memory, cloud/stars-look-3). All the

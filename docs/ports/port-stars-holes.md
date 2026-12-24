@@ -75,6 +75,14 @@ Missing or wrong:
 - Wider than 1536 pixels the thin ring at the shadow's edge is soft.
 - A new table of paths takes 20 to 25 ms on the page's thread, at each 2 % of distance. The eye must stay outside 3 GM/c^2; nearer, the hole is an even ball.
 - Light on planets round a hole comes as from a ball, not from a flat disc.
-- No scene in the app opens a hole yet.
 
 Heat rows and spots of stars are kept between pictures (`star.ts`): .17 to .04 ms a star on the page's thread. Spots move in steps of a three thousandth of a group's shortest life.
+
+## Opening them
+
+- **A hole is a body of a system's record** (`universe/systems/hole.ts`): `Spec.fed` is its feeding rate as a share of the Eddington limit, first value 6e-5. Size and heat follow from mass and rate. Both can be changed on its page (3 to 1e11 suns, 1e-6 to 1e-2) and are kept in links; more feeding or less mass is hotter and whiter. A changed value makes the disc's tables anew, some 70 ms on the page's thread.
+- **Ready scenes** (`src/ui/places.ts`, in the list of scenes): sun-like star; red dwarf with a flare, for which the clock goes to the next strong one and the eye to its side; black hole 5, 30 and 80 degrees above its disc. The hole stands 8 kpc out and 5 kpc above the galaxy's plane. Scenes of gravitational lenses were there already.
+- **Flying to a star** of the galaxy ends at the star itself, no longer at one of its worlds; those are in the list. A star is found by a click where at most three are about as bright, or as "Star ahead".
+
+Hooks: `record.ts` (`Make`, `Body.fed`, `Spec.fed`), `make.ts`, `edit.ts`, `body/system.ts`, `session/star-system.ts`, `ui/engine.ts`, one line in `ui/digicam.ts`.
+Missing: a hole has no worlds or stars round it, and the galaxy's own centre has none yet.

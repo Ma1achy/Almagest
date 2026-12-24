@@ -2,13 +2,14 @@
  * Disc of gas round a fed black hole: every bit of it a black body at its own temperature, seen on bent rays. From exp/hole-disc (offline form: cloud/disc-volume-4).
  * The disc's numbers come from its Rust core (core/, hole-disc.wasm); src/shaders/photometric/body/hole/disc.wgsl is its gas; layer.ts draws it.
  */
+import { gravityRadius } from '../../../universe/systems/hole';
+import { SUN_KG } from '../../../universe/systems/record';
 import { DiscTables } from './core';
 import { lnStar } from './far';
 
 /** Lengths in GM/c^2. The inner edge is not stored: it follows from the spin. */
 export interface HoleDisc { massSun: number; spin: number; eddington: number; outerRg: number; depth: number; height: number; stress: number; cells: number; smallest: number; calm: number; torn: number; seed: number }
-const RG_M = 1476.625;
-export const gravityM = (massSun: number) => RG_M * massSun;
+export const gravityM = (massSun: number) => gravityRadius(massSun * SUN_KG);
 /** The thin glowing disc of long wound threads (cloud/disc-volume-4). Depth, height and lumps are chosen, not yet a law of the feeding rate. */
 export const thinDisc = (massSun: number, eddington: number, outerRg: number, seed: number): HoleDisc =>
   ({ massSun, spin: 0, eddington, outerRg, depth: 0.4, height: 0.035, stress: 0.02, cells: 18, smallest: 0, calm: 1.75, torn: 1.55, seed });
@@ -24,5 +25,4 @@ export const makeTables = async (r: HoleDisc) => DiscTables.make(await code(), [
 export const reachRg = (r: HoleDisc) => 1.5 * r.outerRg;
 /** Kelvin that nothing in the disc passes as seen: the unit of its light in memory is made from it before anything is filled. */
 export const hottest = (r: HoleDisc) => Math.exp(lnStar(r) + 0.3);
-/** The shadow's edge, GM/c^2, without spin: the root of 27. */
-export const SHADOW_RG = Math.sqrt(27);
+export { SHADOW_RG } from '../../../universe/systems/hole';
