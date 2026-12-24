@@ -27,7 +27,7 @@ export const MODES: readonly [Mode, string][] = [['orbit', 'Orbit'], ['fly', 'Fl
 export type Dir = 'left' | 'right' | 'up' | 'down' | 'set';
 /** What one of the five does: [word in the bottom line, or none; the deed, or refused; its sound]. */
 export type Duty = [string, ((again: boolean) => void) | null, SoundId?];
-export type PageId = 'edit' | 'gear' | 'settings' | 'colours' | 'places' | 'find' | 'keys' | 'choice' | 'parts' | 'devices' | 'path' | 'stage' | 'bodies' | 'body' | 'engine';
+export type PageId = 'edit' | 'gear' | 'settings' | 'colours' | 'places' | 'find' | 'keys' | 'choice' | 'parts' | 'devices' | 'path' | 'stage' | 'bodies' | 'body' | 'engine' | 'picture' | 'share';
 /** `row`: the lit line; -1 the row of tabs next to the lines, -2 the one above it. */
 export interface Page { id: PageId; tab: number; /** In the second row of tabs. */ sub?: number; row: number; top: number; more?: boolean; q?: string; control?: string; slot?: string; /** Several pictures are being chosen: these, by id. */ chosen?: Set<number> }
 export const MARKS = ['None', 'Reticle', 'Nav ball', 'Blue nav ball'] as const;
@@ -57,6 +57,9 @@ export interface Outside {
   /** Lifts the dark screen: softly, or takes it away. */ unveil?(softly: boolean): void;
   /** The size of the picture was changed. */ resized?(): void;
   /** The numbers over the scene: shown or not, and with what. */ numbers?(shown: Tools): void;
+  /** Shows a kept picture over the scene, or takes it away. */ show?(file: Blob | null): void;
+  /** The picture itself onto the clipboard. */ copyPicture?(file: Promise<Blob>): Promise<boolean>;
+  /** A link to this view. */ copyView?(hash: string): Promise<boolean>;
   /** Puts the report where it can be pasted from. */ report?(): Promise<boolean>;
   /** A minute written into a file. False when one is running. */ record?(): boolean;
   benchmark?: { suites: [string, string][]; run(id: string): void };
@@ -105,6 +108,9 @@ export class Digicam {
   private jobs = new Map<string, () => void>();
   private deleted: Picture | null = null;
   private camRow = 0;
+  /** The picture just taken, small in the corner for a while. */ fresh: Picture | null = null;
+  /** Files leave with the place inside. */ placeInside = true;
+  private viewed: Picture | null = null;
 
   constructor(readonly out: Outside, readonly now: () => number = () => performance.now()) {
     let kept: string | null = null;
@@ -168,6 +174,8 @@ export class Digicam {
   rest() { this.awake = false; this.ring = false; this.page = null; this.back = []; this.typing = null; this.listen = null; this.hands.grab = undefined; this.measure = null; this.looking = false; this.touch(); }
   tell(text: string, colour: 'white' | 'green' | 'amber' = 'white', ms = 2600) { this.told = { text, colour }; this.later('told', ms, () => { this.told = null; }); this.touch(); }
   private sound(id: SoundId) { this.out.sound(id); }
+  /** Work that goes on by itself: when it fails, the visitor is told in these words. */
+  private heard(work: Promise<unknown> | undefined, failed: string) { work?.catch((e: unknown) => { console.error(e); this.taking = false; this.sound('no'); this.tell(failed, 'amber'); }); }
 
   // ---------------------------------------------------------------- opening and closing
 
@@ -178,6 +186,7 @@ export class Digicam {
     this.typing = null; this.listen = null; this.hands.grab = undefined; this.measure = null; this.looking = false;
     this.clampRow(); this.sound('open'); this.touch();
   }
+  private toAlbum(x: Picture) { this.page = null; this.back = []; this.open('places'); this.page!.row = Math.max(0, this.pictures.indexOf(x)); this.touch(); }
   /** One step back. False when there was none. */
   esc(): boolean {
     this.stirred();
@@ -227,9 +236,9 @@ export class Digicam {
     if (id === 'hide') { this.hidden = !this.hidden; if (this.hidden) { this.later('sayHide', 2000, () => {}); } else this.wake(); this.touch(); return; }
     if (id === 'numbers' || id === 'engine' || id === 'graph' || id === 'stages' || id === 'bench' || id === 'views' || id === 'report' || id === 'record') { this.instrument(id); this.touch(); return; }
     if (!e) { if (id === 'keys') this.toggle('keys'); return; }
-    if (id === 'shutter') void this.shoot();
-    else if (id === 'bookmark') void this.shoot(true);
-    else if (id === 'save') void this.savePicture();
+    if (id === 'shutter') this.heard(this.shoot(), 'No picture');
+    else if (id === 'bookmark') this.heard(this.shoot(true), 'Place not kept');
+    else if (id === 'save') this.heard(this.savePicture(), 'Not saved');
     else if (id === 'several') this.several();
     else if (id === 'places' || id === 'find' || id === 'keys') this.toggle(id);
     else if (id === 'look') this.look();
@@ -237,7 +246,7 @@ export class Digicam {
     else if (id === 'map') this.map();
     else if (id === 'marks') { const marks = (this.settings.marks + 1) % MARKS.length as 0 | 1 | 2 | 3; this.change({ marks, marksSet: true }); this.wake(); this.sound('ok'); this.tell('Marks: ' + MARKS[marks]); }
     else if (id === 'new') { this.sound('ok'); e.surprise(); this.tell(e.name()); }
-    else if (id === 'link') void this.copyLink();
+    else if (id === 'link') this.heard(this.copyLink(), 'Not copied');
     else if (id === 'undo') this.undo();
     else if (id === 'redo') { if (e.history.redo()) { this.sound('ok'); this.tell('Redone'); } else this.sound('no'); }
     else if (id === 'stop') { this.cruise = false; e.halt(); e.playing = false; e.session.timelinePlaying = false; this.sound('detent'); }
@@ -259,7 +268,7 @@ export class Digicam {
     else if (id === 'engine') { if (this.page?.id === 'engine') this.toggle('engine'); else menu('tool-numbers'); }
     else if (id === 'bench') menu('bench-' + this.out.benchmark?.suites[0]?.[0]);
     else if (id === 'views') menu(this.rows({ id: 'engine', tab: 0, row: 0, top: 0 }).find((_, i, all) => all[i - 1]?.id === 'head-views')?.id ?? '');
-    else if (id === 'report') void this.out.report?.().then(ok => { this.sound(ok ? 'ok' : 'no'); this.tell(ok ? 'Report copied' : 'Not copied', ok ? 'green' : 'amber'); });
+    else if (id === 'report') this.heard(this.out.report?.().then(ok => { this.sound(ok ? 'ok' : 'no'); this.tell(ok ? 'Report copied' : 'Not copied', ok ? 'green' : 'amber'); }), 'Not copied');
     else { const ok = this.out.record?.() ?? false; this.sound(ok ? 'ok' : 'no'); this.tell(ok ? 'Recording a minute' : 'Already recording', ok ? 'green' : 'amber'); }
   }
   /** Seven presses within four seconds on the version open the engine's menu, for hands without keys. */
@@ -279,7 +288,7 @@ export class Digicam {
   erase() { const r = this.page && this.rows()[this.page.row]; if (r?.remove) r.remove(); else if (this.measure?.points.length) { this.measure.points.pop(); this.sound('back'); } else this.sound('no'); this.touch(); }
   private toggle(id: PageId) { if (this.page?.id === id) { this.page = this.back.pop() ?? null; this.sound('back'); this.touch(); } else this.open(id); }
   undo() {
-    if (this.deleted) { const p = this.deleted; this.deleted = null; void this.out.keepPicture(p).then(n => { this.pictures = [{ ...p, id: n }, ...this.pictures].sort((a, b) => b.when - a.when); this.touch(); }); this.sound('ok'); return this.tell('Undone'); }
+    if (this.deleted) { const p = this.deleted; this.deleted = null; this.out.keepPicture(p).then(n => { this.pictures = [{ ...p, id: n }, ...this.pictures].sort((a, b) => b.when - a.when); this.sound('ok'); this.tell('Undone'); }, (e: unknown) => { console.error(e); this.deleted ??= p; this.sound('no'); this.tell('Not brought back', 'amber'); }); return; }
     if (this.engine?.history.undo()) { this.sound('ok'); this.tell('Undone'); this.clampRow(); } else this.sound('no');
   }
   look() {
@@ -304,20 +313,20 @@ export class Digicam {
       const { file, view, eye } = await e.take(), p: Picture = { ...view, id: 0, file, bookmark, at: view.system ? undefined : eye, scene: e.session.activeScenario.id + '/' + e.session.params.seed };
       p.id = await this.out.keepPicture(p);
       this.pictures = [p, ...this.pictures];
-      this.sound('saved'); this.tell(bookmark ? 'Place kept' : 'Picture kept', 'green');
+      this.sound('saved'); this.tell(bookmark ? 'Place kept' : 'Picture kept', 'green'); this.fresh = p; this.later('fresh', 7000, () => { this.fresh = null; });
     } catch { this.sound('no'); this.tell('No picture', 'amber'); }
     this.taking = false; this.touch();
   }
   /** Files go out with their place inside, without name and date (clean.ts); the album keeps its own as they are: the lit picture, the chosen ones as one archive, or, away from the pictures, the one just taken. */
   async savePicture() {
-    const page = this.page, among = page?.id === 'places' && page.tab === 0;
-    let list = !among ? [] : page.chosen ? this.pictures.filter(p => page.chosen!.has(p.id)) : [this.rows()[page.row]?.picture];
-    if (!among) { const before = this.pictures[0]; await this.shoot(); if (this.pictures[0] !== before) list = [this.pictures[0]]; }
+    const page = this.page, among = page?.id === 'places' && page.tab === 0, open = page?.id === 'picture' || page?.id === 'share' ? this.pictureOf(page) : undefined;
+    let list = open ? [open] : !among ? [] : page.chosen ? this.pictures.filter(p => page.chosen!.has(p.id)) : [this.rows()[page.row]?.picture];
+    if (!among && !open) { const before = this.pictures[0]; await this.shoot(); if (this.pictures[0] !== before) list = [this.pictures[0]]; }
     const files = list.flatMap(p => p?.file ? [{ name: fileName(p), file: p.file }] : []);
     if (!files.length) { this.sound('no'); if (page?.chosen) this.tell('None chosen'); return; }
     let unsure = 0;
     try {
-      for (const f of files) { const c = await clean(f.file); f.file = c.file; if (!c.sure) unsure++; }
+      for (const f of files) { const c = await clean(f.file, this.placeInside); f.file = c.file; if (!c.sure) unsure++; }
       if (files.length === 1) this.out.download(files[0]!.file, files[0]!.name);
       else { this.tell('Saving ' + files.length, 'white', 60000); this.out.download(await zip(files), `almagest-pictures-${files.length}.zip`); }
     } catch { this.sound('no'); this.tell('Not saved', 'amber'); return; }
@@ -335,6 +344,35 @@ export class Digicam {
     this.sound('ok'); this.touch();
   }
   private mark(id: number) { const c = this.page!.chosen!; if (!c.delete(id)) c.add(id); }
+  /** The picture a page is about. */
+  pictureOf(p = this.page): Picture | undefined { return p?.slot === undefined ? undefined : this.pictures.find(x => x.id === Number(p.slot)); }
+  view(p: Picture, onTop = true) { this.fresh = null; this.open('picture', { slot: String(p.id), row: -1 }, onTop); this.ring = false; }
+  /** The next kept picture, or the one before, while one is open. */
+  private leaf(d: number) { const p = this.page!, i = this.pictures.findIndex(x => x.id === Number(p.slot)), to = this.pictures[i + d]; if (to) { p.slot = String(to.id); this.sound('move'); this.touch(); } else this.sound('no'); }
+  /** What lies over the scene follows the page: called with every drawing. */
+  syncView() { const p = this.page?.id === 'picture' || this.page?.id === 'share' ? this.pictureOf() ?? null : null; if (p !== this.viewed) { this.viewed = p; this.out.show?.(p?.file ?? null); } }
+  private pictureRows(p: Picture): Row[] {
+    const line = (name: string, text: string): Row => ({ id: 'of-' + name.toLowerCase(), name, text });
+    return [line('Place', p.name), line('Taken', say.date(p.when)), ...this.engine!.told(p).map(([a, b]) => line(a, b))];
+  }
+  private shareRows(p: Picture): Row[] {
+    const say2 = (ok: boolean, text: string) => { this.sound(ok ? 'ok' : 'no'); this.tell(ok ? text : 'Not copied', ok ? 'green' : 'amber'); this.touch(); }, flip = () => { this.placeInside = !this.placeInside; this.sound('detent'); this.touch(); };
+    return [{ id: 'inside', name: 'Place inside', text: this.placeInside ? 'On' : 'Off', step: flip, run: flip, does: this.placeInside ? 'Off' : 'On' },
+      { id: 'save-file', name: 'Save picture', text: 'PNG', run: () => this.heard(this.savePicture(), 'Not saved'), does: 'Save' },
+      ...(this.out.copyPicture && p.file ? [{ id: 'copy-picture', name: 'Copy picture', run: () => this.heard(this.out.copyPicture!(clean(p.file!, this.placeInside).then(c => c.file)).then(ok => say2(ok, 'Picture copied')), 'Not copied'), does: 'Copy' }] : []),
+      ...(this.out.copyView ? [{ id: 'copy-view', name: 'Copy link', run: () => this.heard(this.out.copyView!(p.hash).then(ok => say2(ok, 'Link copied')), 'Not copied'), does: 'Copy' }] : [])];
+  }
+  /** Kept pictures in lines of four, the newest first: by the place, or by the day they were taken. Each line: what stands before it, and which pictures. */
+  albumLines(): { label: string; at: number[] }[] {
+    const out: { label: string; at: number[] }[] = [], day = this.page?.sub === 1, groups = new Map<string, number[]>();
+    this.pictures.forEach((x, i) => { const k = day ? say.date(x.when, false) : x.name || 'No name'; groups.set(k, [...groups.get(k) ?? [], i]); });
+    for (const [label, l] of groups) for (let i = 0; i < l.length; i += 4) out.push({ label: i ? '' : label, at: l.slice(i, i + 4) });
+    return out;
+  }
+  /** One line up or down in the album, to the nearest picture. Null at its ends. */
+  private albumStep(row: number, d: number): number | null {
+    const l = this.albumLines(), y = l.findIndex(x => x.at.includes(row)), to = l[y + d]; return y < 0 || !to ? null : to.at[Math.min(to.at.length - 1, l[y]!.at.indexOf(row))]!;
+  }
   /** Back to where a picture was taken: a flight within the same scene, else the picture seen now fades into it. */
   openPicture(p: SavedView) {
     const e = this.engine!, go = () => {
@@ -366,13 +404,13 @@ export class Digicam {
     return [];
   }
   /** The second row of tabs. */
-  subs(p = this.page): string[] { return p?.id === 'settings' && this.tabs(p)[p.tab] === 'Controls' ? ['Keyboard', 'Gamepad', 'Touch'] : []; }
+  subs(p = this.page): string[] { return p?.id === 'settings' && this.tabs(p)[p.tab] === 'Controls' ? ['Keyboard', 'Gamepad', 'Touch'] : p?.id === 'places' && p.tab === 0 && this.pictures.length ? ['Place', 'Day'] : []; }
   /** Rows of tabs over the lines. */
   private levels(p = this.page) { return this.tabs(p).length ? this.subs(p).length ? 2 : 1 : 0; }
   title(p = this.page): string {
     if (!p) return '';
     if (p.id === 'choice') return this.engine?.control(p.control!)?.label ?? '';
-    return { edit: this.engine?.name() ?? '', gear: this.engine ? this.engine!.film.deviceInUse(this.engine.session) : '', settings: 'Settings', colours: 'Colours', path: 'Signal path', stage: p.slot ?? '', bodies: 'This system', body: this.engine?.targets().find(t => t.id === p.slot)?.name ?? '', places: 'Places', find: 'Find', keys: 'Keys', engine: 'Engine', parts: this.engine!.film.SLOTS.find(s => s[0] === p.slot)?.[1] ?? '', devices: 'Camera' }[p.id];
+    return { edit: this.engine?.name() ?? '', gear: this.engine ? this.engine!.film.deviceInUse(this.engine.session) : '', settings: 'Settings', colours: 'Colours', path: 'Signal path', stage: p.slot ?? '', bodies: 'This system', body: this.engine?.targets().find(t => t.id === p.slot)?.name ?? '', places: 'Places', find: 'Find', keys: 'Keys', engine: 'Engine', picture: '', share: '', parts: this.engine!.film.SLOTS.find(s => s[0] === p.slot)?.[1] ?? '', devices: 'Camera' }[p.id];
   }
   /** The page is laid out as pictures side by side. */
   get pictured() { const p = this.page; return !!p && !!this.engine && (p.id === 'places' && p.tab === 0 || p.id === 'parts' && p.slot === 'stock' || p.id === 'devices' && this.tabs()[p.tab] === 'Film'); }
@@ -411,6 +449,7 @@ export class Digicam {
       return about(() => this.pressVersion());
     }
     if (p.id === 'engine') return this.engineRows();
+    if (p.id === 'picture' || p.id === 'share') { const x = this.pictureOf(p); return !x || !e ? [] : p.id === 'picture' ? this.pictureRows(x) : this.shareRows(x); }
     if (!e) return [];
     const S = e.session;
     if (p.id === 'choice') return choicesOf(e.control(p.control!)!, this.edits, () => { this.page = this.back.pop() ?? null; this.sound('ok'); this.touch(); });
@@ -445,9 +484,9 @@ export class Digicam {
     if (p.id === 'body') return this.bodyRows(p.slot!);
     if (p.id === 'colours') return [this.deviceRow(), ...this.section(c => c.tab === 'observation' && c.section === 'Filters')];
     if (p.id === 'places') {
-      if (p.tab === 0) return this.pictures.map(x => ({ id: 'picture-' + x.id, name: x.name, text: say.date(x.when), picture: x, ...(p.chosen ? { chosen: p.chosen.has(x.id), run: () => this.mark(x.id), does: p.chosen.has(x.id) ? 'Leave out' : 'Choose' } : { run: () => this.openPicture(x), does: 'Go' }), remove: () => this.removePicture(x) }));
+      if (p.tab === 0) return this.pictures.map(x => ({ id: 'picture-' + x.id, name: x.name, text: say.date(x.when), picture: x, ...(p.chosen ? { chosen: p.chosen.has(x.id), run: () => this.mark(x.id), does: p.chosen.has(x.id) ? 'Leave out' : 'Choose' } : { run: () => this.view(x), does: 'Open' }), remove: () => this.removePicture(x) }));
       if (p.tab === 1) return this.sceneRows();
-      return [{ id: 'link', name: 'Copy link to here', run: () => void this.copyLink(), does: 'Copy' }, { id: 'file', name: 'Open a picture file', run: () => this.out.openFile(), does: 'Open' }, ...e.targets().map(t => this.targetRow(t)), ...(e.system ? [{ id: 'galaxy', name: 'Galaxy', text: 'Leave', run: () => this.goTo('galaxy', 'Galaxy'), does: 'Go' }] : []), ...(e.record ? [{ id: 'bodies', name: 'Change this system', run: () => this.open('bodies', {}, true), does: 'Open' }] : []), ...this.starRow(), ...this.section(c => c.tab === 'navigation' && c.section === 'Viewpoints'), ...this.section(c => c.tab === 'navigation' && c.section === 'Camera')];
+      return [{ id: 'link', name: 'Copy link to here', run: () => this.heard(this.copyLink(), 'Not copied'), does: 'Copy' }, { id: 'file', name: 'Open a picture file', run: () => this.out.openFile(), does: 'Open' }, ...e.targets().map(t => this.targetRow(t)), ...(e.system ? [{ id: 'galaxy', name: 'Galaxy', text: 'Leave', run: () => this.goTo('galaxy', 'Galaxy'), does: 'Go' }] : []), ...(e.record ? [{ id: 'bodies', name: 'Change this system', run: () => this.open('bodies', {}, true), does: 'Open' }] : []), ...this.starRow(), ...this.section(c => c.tab === 'navigation' && c.section === 'Viewpoints'), ...this.section(c => c.tab === 'navigation' && c.section === 'Camera')];
     }
     if (p.id === 'find') return this.found(p.q ?? '');
     return [];
@@ -576,6 +615,8 @@ export class Digicam {
   }
 
   private clampRow() {
+    // What an opened picture says of itself is read, not chosen.
+    if (this.page?.id === 'picture') { this.page.row = -1; return; }
     const p = this.page;
     if (!p) return;
     this.held = null;
@@ -592,16 +633,16 @@ export class Digicam {
     const p = this.page, n = this.tabs().length;
     if (!p || !n) return;
     const over = p.row < 0 || to !== undefined;
-    p.tab = to ?? (p.tab + d + n) % n; p.sub = 0; p.more = false; delete p.chosen; this.fresh(over ? -this.levels() : 0);
+    p.tab = to ?? (p.tab + d + n) % n; p.sub = 0; p.more = false; delete p.chosen; this.anew(over ? -this.levels() : 0);
   }
   /** Another tab of the second row. */
   sub(d: number, to?: number) {
     const p = this.page!, n = this.subs().length;
     if (!n) return;
     const over = p.row < 0 || to !== undefined;
-    p.sub = to ?? ((p.sub ?? 0) + d + n) % n; this.fresh(over ? -1 : 0);
+    p.sub = to ?? ((p.sub ?? 0) + d + n) % n; this.anew(over ? -1 : 0);
   }
-  private fresh(row: number) { const p = this.page!; p.top = 0; p.row = row; this.typing = null; this.listen = null; this.clampRow(); this.sound('move'); this.touch(); }
+  private anew(row: number) { const p = this.page!; p.top = 0; p.row = row; this.typing = null; this.listen = null; this.clampRow(); this.sound('move'); this.touch(); }
   move(d: number) {
     const p = this.page!, up = this.levels();
     let to = p.row;
@@ -636,11 +677,20 @@ export class Digicam {
     if (this.fault) return this.fault.retry ? { ...all, set: [this.fault.label ?? 'Try again', () => this.fault!.retry!(), 'ok'] } : all;
     const p = this.page;
     if (p) {
+      if (p.id === 'picture') {
+        const x = this.pictureOf(), i = this.pictures.findIndex(q => q === x);
+        return !x ? all : { left: ['', i > 0 ? () => this.leaf(-1) : null], right: ['Next', i < this.pictures.length - 1 ? () => this.leaf(1) : null], up: ['Share', () => this.open('share', { slot: p.slot }, true)], down: ['Album', () => this.toAlbum(x)], set: ['Go', () => this.openPicture(x), 'ok'] };
+      }
       const rows = this.rows(), r = rows[p.row], pics = this.pictured && rows.length > 0, cols = 3;
       // On a row of tabs: left and right walk it to its ends, down and the middle go on.
       if (p.row < 0) {
         const first = p.row === -this.levels(), at = first ? p.tab : p.sub ?? 0, n = (first ? this.tabs() : this.subs()).length, go = (d: number) => first ? () => this.tab(d) : () => this.sub(d), on = p.row < -1 || this.beyond(-1, 1) !== null ? () => this.move(1) : null;
         return { left: ['', at > 0 ? go(-1) : null], right: ['Next', at < n - 1 ? go(1) : null], up: ['', first ? null : () => this.move(-1)], down: ['Down', on], set: ['', on] };
+      }
+      if (pics && p.id === 'places') {
+        // Left and right go through a line and on to the next; up and down keep to the column.
+        const flat = this.albumLines().flatMap(l => l.at), i = flat.indexOf(p.row), up = this.albumStep(p.row, -1), down = this.albumStep(p.row, 1), to = (n: number) => () => { p.row = n; this.sure = ''; this.sound('move'); this.touch(); };
+        return { left: ['', i > 0 ? to(flat[i - 1]!) : null], right: ['Next', i < flat.length - 1 ? to(flat[i + 1]!) : null], up: ['', up !== null ? to(up) : to(-1)], down: ['', down !== null ? to(down) : null], set: [r?.does ?? 'Open', () => this.runRow(r), 'ok'] };
       }
       if (pics) return { left: ['', p.row > 0 ? () => this.move(-1) : null], right: ['Next', p.row < rows.length - 1 ? () => this.move(1) : null], up: ['', () => { if (p.row < cols) { if (this.tabs().length) { p.row = -1; this.touch(); } else this.sound('no'); } else this.move(-cols); }], down: ['', p.row + cols < rows.length ? () => this.move(cols) : null], set: [r?.does ?? 'Go', () => this.runRow(r), 'ok'] };
       return {
@@ -665,7 +715,9 @@ export class Digicam {
     if (m === 'time') { const t = e.time(); if (t.kind === 'none') return all; const sys = t.kind === 'system'; return { left: ['', () => { e.stepTime(-1); this.touch(); }, 'detent'], right: ['Step', () => { e.stepTime(1); this.touch(); }, 'detent'], up: [sys ? 'Faster' : '', sys ? () => e.faster(1) : null, 'detent'], down: [sys ? 'Slower' : '', sys ? () => e.faster(-1) : null, 'detent'], set: [t.playing ? 'Stop' : 'Play', () => e.play(), 'ok'] }; }
     if (m === 'light') return { up: ['Shorter', () => e.sweep(-.12), 'gauge'], down: ['Longer', () => e.sweep(.12), 'gauge'], left: ['', () => this.nextDevice(-1), 'detent'], right: ['Next look', () => this.nextDevice(1), 'detent'], set: ['Colours', () => this.open('colours')] };
     if (m === 'make') return { ...all, set: ['Values', () => this.open('edit')] };
-    if (m === 'camera') { const rows = this.quick(), r = rows[this.camRow % rows.length]!, go = (d: number) => () => { this.camRow = (this.camRow + d + rows.length) % rows.length; this.sound('move'); this.touch(); }; return { up: ['', go(-1)], down: ['Next', go(1)], left: [r.share !== undefined ? 'Less' : '', r.step ? a => r.step!(-1, a) : null, 'detent'], right: [r.share !== undefined ? 'More' : 'Change', r.step ? a => r.step!(1, a) : null, 'detent'], set: [r.id === 'all' ? 'Open' : 'Picture', () => r.id === 'all' ? this.open('gear') : void this.shoot()] }; }
+    // Just after a picture the arrows are about it; the middle takes the next.
+    if (m === 'camera' && this.fresh) { const x = this.fresh; return { left: none, right: ['Share', () => { this.view(x, false); this.open('share', { slot: String(x.id) }, true); }], up: ['Open', () => this.view(x, false)], down: ['Album', () => { this.fresh = null; this.toAlbum(x); }], set: ['Next picture', () => this.heard(this.shoot(), 'No picture')] }; }
+    if (m === 'camera') { const rows = this.quick(), r = rows[this.camRow % rows.length]!, go = (d: number) => () => { this.camRow = (this.camRow + d + rows.length) % rows.length; this.sound('move'); this.touch(); }; return { up: ['', go(-1)], down: ['Next', go(1)], left: [r.share !== undefined ? 'Less' : '', r.step ? a => r.step!(-1, a) : null, 'detent'], right: [r.share !== undefined ? 'More' : 'Change', r.step ? a => r.step!(1, a) : null, 'detent'], set: [r.id === 'all' ? 'Open' : 'Picture', () => r.id === 'all' ? this.open('gear') : this.heard(this.shoot(), 'No picture')] }; }
     return all;
   }
   /** The few values beside the viewfinder. */
@@ -719,12 +771,16 @@ export class Digicam {
     if (e.trip) return [e.trip.name, say.speed(e.speed())];
     if (e.mapped) return ['Map', e.mapSteps()[e.mapStep]!];
     if (this.measure) return ['Measure', ''];
-    if (this.page) return [this.page.chosen ? this.page.chosen.size + ' chosen' : '', ''];
+    if (this.page) {
+      const p = this.page, x = p.id === 'picture' || p.id === 'share' ? this.pictureOf() : p.id === 'places' && p.tab === 0 ? this.rows()[p.row]?.picture : undefined;
+      return [p.chosen ? p.chosen.size + ' chosen' : x ? String(Math.abs(x.id)).padStart(3, '0') : '', x && !p.chosen ? x.name : ''];
+    }
     // Speed and height stand beside the reticle where there is one.
     if (this.mode === 'fly') return [e.moving ? this.settings.marks ? 'Fly' : say.speed(e.speed()) : 'Fly ' + say.value(e.session.camera.flySpeed ?? 1.8) + '×', this.settings.marks ? '' : say.length(e.distance())];
     if (this.mode === 'walk') return ['Walk', ''];
     if (this.mode === 'time') { const t = e.time(); return ['Time', t.kind === 'none' ? 'Nothing moves here' : t.kind === 'system' ? t.rate : t.text]; }
     if (this.mode === 'light') return ['Light', this.engine!.film.deviceInUse(e.session)];
+    if (this.mode === 'camera' && this.fresh) return [String(Math.abs(this.fresh.id)).padStart(3, '0'), ''];
     if (this.mode === 'camera') return [this.quick()[this.quickRow]?.name ?? 'Camera', ''];
     return this.mode === 'orbit' ? [e.name(), say.length(e.distance())] : [MODES.find(m => m[0] === this.mode)![1], ''];
   }

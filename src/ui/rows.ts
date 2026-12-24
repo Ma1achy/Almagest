@@ -21,7 +21,7 @@ export interface Row {
   /** While several are chosen: whether this one is. */ chosen?: boolean;
   /** A small picture, asked for each time the line is drawn. */ image?: () => CanvasImageSource | undefined;
 }
-export interface Picture extends SavedView { id: number; /** A small drawing of it, and the file. */ small?: CanvasImageSource; file?: Blob; bookmark?: boolean; /** In units of the scene or m of the system, with what scene that is. */ at?: [number, number, number]; scene?: string }
+export interface Picture extends SavedView { id: number; /** How much of it is dark to bright, 0 to 1, in 24 steps. */ light?: number[]; /** A small drawing of it, and the file. */ small?: CanvasImageSource; file?: Blob; bookmark?: boolean; /** In units of the scene or m of the system, with what scene that is. */ at?: [number, number, number]; scene?: string }
 
 type Span = [number, number, number];
 const log = (c: Control, [a, b]: Span) => !!c.logarithmic && a > 0 && b > 0;

@@ -46,12 +46,19 @@ export function paint(d: Dots, m: Digicam): Laid {
     if (m.looking) facts(d, e, f);
   }
   const begun = laid.zones.length;
+  if (m.fresh && m.awake && !m.page && !e?.mapped) fresh(d, m, f, laid);
+  const listed = laid.zones.length;
+  if (m.page && (m.page.id === 'picture' || m.page.id === 'share')) {
+    for (const [X, Y, a, b] of [[12, 12, 1, 1], [f.W - 13, 12, -1, 1], [12, f.H - 13, 1, -1], [f.W - 13, f.H - 13, -1, -1]] as const) { d.line(X, Y, X + 10 * a, Y, WHITE); d.line(X, Y, X, Y + 10 * b, WHITE); }
+    // The sign that the place is inside.
+    if (m.placeInside) { d.frame(25, 23, 13, 13, GREEN); d.rect(30, 25, 3, 1, GREEN); d.rect(29, 26, 5, 3, GREEN); d.rect(31, 27, 1, 1, BLACK); d.rect(30, 29, 3, 2, GREEN); d.rect(31, 31, 1, 2, GREEN); }
+  }
   if (m.page && !e?.mapped) {
     list(d, m, f, laid);
     // From the title to the last line, as wide as the lines may get.
-    const own = laid.zones.slice(begun), { x, w } = laid.list!, end = Math.max(f.top + 12, ...own.map(z => z.y + z.h));
+    const own = laid.zones.slice(listed), { x, w } = laid.list!, end = Math.max(f.top + 12, ...own.map(z => z.y + z.h));
     laid.areas.push(room({ x, y: f.top - 44, w, h: end - f.top + 44 }), ...own.filter(z => z.x < x).map(room));
-  } else if (begun) laid.areas.push(room(round(laid.zones)));
+  } else if (begun) laid.areas.push(room(round(laid.zones.slice(0, begun))));
   const wheels = laid.zones.length;
   wheel(d, m, f, laid); laid.areas.push(room(round(laid.zones.slice(wheels))));
   bottom(d, m, f, laid); const bar = m.wait.bar; if (bar?.failed) missed(d, m, bar.failed, f, laid);
@@ -85,13 +92,14 @@ const room = (b: Box): Box => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 1
 function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const { cx, cy } = f, at = Math.max(0, MODES.findIndex(x => x[0] === m.mode)), z = laid.zones;
   if (!m.awake) { d.icon('orbit', cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 18, y: cy - 18, w: 36, h: 36, act: () => m.wake() }); return; }
-  const lit = m.ring || !m.quiet, e = m.engine;
+  // Over an opened picture only the present mode stays.
+  const opened = !m.ring && (m.page?.id === 'picture' || m.page?.id === 'share'), lit = m.ring || !m.quiet && !opened, e = m.engine;
   MODES.forEach(([id, name], i) => {
     const k = (i - at + 8) % 8, a = (k / 8) * 2 * Math.PI, x = Math.round(cx + RING * Math.sin(a)), y = Math.round(cy - RING * Math.cos(a)), on = !k;
     const off = !e && id !== 'settings' || id === 'walk' && !!e && !e.system || id === 'time' && !!e && e.time().kind === 'none';
     if (on) { const shown: Icon = m.page?.id === 'find' ? 'find' : m.measure ? 'measure' : id; d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[shown], x - 7, y - 7, BLACK); d.icon('tri-down', x - 2, y - 14); }
     else if (lit) d.icon(id, x - 7, y - 7, off ? FAINT : WHITE);
-    z.push({ id: 'mode-' + id, label: name, x: x - 11, y: y - 11, w: 22, h: 22, on, act: () => m.turn(id) });
+    if (on || !opened) z.push({ id: 'mode-' + id, label: name, x: x - 11, y: y - 11, w: 22, h: 22, on, act: () => m.turn(id) });
   });
   const duty = m.duty();
   for (const [dir, x, y, name] of [['left', -19, 0, 'Left'], ['right', 19, 0, 'Right'], ['up', 0, -19, 'Up'], ['down', 0, 19, 'Down'], ['set', 0, 0, 'Middle']] as const) {
@@ -99,7 +107,7 @@ function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     if (dir === 'set') d.icon('tri-set', cx - 2, cy - 2, c); else d.icon(('arm-' + dir) as Icon, cx + x - 4, cy + y - 4, c);
     z.push({ id: 'pad-' + dir, label: duty[dir][0] || name, x: cx + x - 9, y: cy + y - 9, w: 18, h: 18, act: () => m.press(dir) });
   }
-  if (!e) return;
+  if (!e || opened) return;
   // Measure and Map stand outside the wheel.
   const out: [ActionId, Icon, string, boolean][] = [['map', 'map', 'Map', e.mapped], ['measure', 'measure', 'Measure', !!m.measure], ['find', 'find', 'Find', m.page?.id === 'find'], ['places', 'places', 'Places', m.page?.id === 'places']];
   const x = cx - 58;
@@ -145,7 +153,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
       if (text && deed) bits.push({ w: 8 + measure(text), draw: x => { d.icon(('tri-' + dir) as Icon, x, y + 1, m.lit === dir ? GREEN : WHITE); d.text(text, x + 8, y, m.lit === dir ? GREEN : WHITE); }, zone: { id: 'line-' + dir, label: text, act: () => m.press(dir) } });
     }
     if (m.listen?.clash || m.typing || m.page || m.measure || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
-    if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length) { const c = m.page.chosen; bits.push(key('save', 'Save'), key('several', !c ? 'Choose' : c.size < m.pictures.length ? 'All' : 'None')); }
+    if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length || m.page?.id === 'picture') { const c = m.page.chosen; bits.push(key('save', 'Save')); if (m.page.id === 'places') bits.push(key('several', !c ? 'Choose' : c.size < m.pictures.length ? 'All' : 'None')); }
     if (e?.mapped) bits.push(key('map', 'Back'));
     else if (e && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
     if (e && !m.page && !m.measure && !f.narrow) bits.push(key('places', 'Places'), key('find', 'Find'));
@@ -166,7 +174,7 @@ const ROW = 18, METER = 38;
 function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const p = m.page!, rows = m.rows(), tabs = m.tabs(), z = laid.zones, most = Math.min(f.narrow ? f.W - 20 : 250, f.right - 8), left = f.right - most;
   // The settings, places and Find say what they are by themselves; a thing that is changed is named.
-  if (!['settings', 'places', 'find'].includes(p.id)) d.textEnd(fit(m.title(), most), f.right, f.top - (tabs.length ? 40 : 21));
+  if (!['settings', 'places', 'find', 'picture', 'share'].includes(p.id)) d.textEnd(fit(m.title(), most), f.right, f.top - (tabs.length ? 40 : 21));
   const subs = m.subs(), bars: Walked[] = laid.bars = [];
   if (tabs.length) bars.push(tabRow(d, tabs, p.tab, p.row === (subs.length ? -2 : -1), f.top - 20, 'tab', f, most, z, (by, to) => m.tab(by, to)));
   let top = f.top;
@@ -175,6 +183,7 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const foot = f.bottom;
   laid.list = { x: left - 4, y: top - 6, w: most + 8, h: foot - top };
   if (!rows.length) { const say = { places: 'No pictures yet', find: 'Nothing found', edit: 'No changes' }[p.id as 'find']; if (say) d.textEnd(say, f.right, top, GREY); return; }
+  if (m.pictured && p.id === 'places') return album(d, m, rows, f, top, foot, z);
   if (m.pictured) return gallery(d, m, rows, f, top, foot, z);
   if (p.id === 'path') return path(d, m, rows, f, top, foot, z);
   const fits = Math.max(1, Math.floor((foot - top - 4) / ROW)), n = rows.length;
@@ -247,6 +256,41 @@ function row(d: Dots, m: Digicam, r: Row, i: number, y: number, end: number, lef
     meter(d, right - METER, y, r.share, !!r.held, r.was?.share);
     if (r.set) z.push({ id: 'meter-' + r.id, label: r.name + ' from least to most', x: right - METER - 2, y: y - 5, w: METER + 4, h: ROW - 1, act: () => {}, slide: (sx, _y, again) => { m.choose(i); r.set!(Math.min(1, Math.max(0, (sx * (METER + 4) - 4) / (METER - 4))), again); m.stirred(); } });
   }
+}
+/** Kept pictures in lines of four with the name of the place, or the day, before each group. */
+function album(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: number, z: Zone[]) {
+  const p = m.page!, lines = m.albumLines(), tight = f.right < 330, w = tight ? 34 : 48, h = tight ? 24 : 32, gap = tight ? 3 : 4, step = h + 8, fits = Math.max(1, Math.floor((foot - top) / step)), now = Math.max(0, lines.findIndex(l => l.at.includes(p.row))), x0 = f.right - 4 * w - 3 * gap;
+  if (now < p.top) p.top = now; if (now >= p.top + fits) p.top = now - fits + 1;
+  p.top = Math.min(Math.max(0, p.top), Math.max(0, lines.length - fits));
+  if (p.top > 0) d.icon('tri-up', f.right + 5, top + 1, GREY); if (p.top + fits < lines.length) d.icon('tri-down', f.right + 5, top + (fits - 1) * step + h - 6, GREY);
+  lines.slice(p.top, p.top + fits).forEach((l, j) => {
+    const y = top + j * step;
+    // A group that began above what is shown still says whose it is.
+    const full = l.label || (j ? '' : lines.slice(0, p.top + 1).reverse().find(q => q.label)?.label ?? '');
+    const short = (day: string) => day.replace(/^(\d+ \p{L}{3})\p{L}* \d+$/u, '$1'), label = tight && p.sub === 1 ? short(full) : full, day = !p.sub && l.label ? short(say.date(rows[l.at[0]!]!.picture!.when, false)) : '';
+    if (label) d.textEnd(fit(label, x0 - 16), x0 - 7, y + Math.floor(h / 2) - (day ? 9 : 3));
+    if (day) d.textEnd(day, x0 - 7, y + Math.floor(h / 2) + 2);
+    l.at.forEach((i, k) => {
+      const r = rows[i]!, x = x0 + k * (w + gap), on = i === p.row;
+      if (r.picture?.small) d.insets.push({ image: r.picture.small, x: x + 1, y: y + 1, w: w - 2, h: h - 2 });
+      d.frame(x, y, w, h, on ? GREEN : GREY);
+      if (r.chosen !== undefined) { d.rect(x + 2, y + 2, 9, 9, BLACK); d.frame(x + 2, y + 2, 9, 9, WHITE); if (r.chosen) d.rect(x + 4, y + 4, 5, 5, WHITE); }
+      if (r.picture?.bookmark) d.rect(x + w - 7, y + 3, 4, 4, GREEN);
+      z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x, y, w, h, on: r.chosen ?? on, act: () => { const again = m.page!.row === i; m.choose(i); if (again || r.chosen !== undefined) m.press('set'); } });
+    });
+  });
+}
+/** The picture just taken, small at the lower left with how its light is spread, its number and its time. */
+function fresh(d: Dots, m: Digicam, f: Frame, laid: Laid) {
+  const p = m.fresh!, x = f.narrow ? 8 : 25, y = (f.narrow ? f.bottom - 4 : f.H - (f.H < 330 ? 38 : 28)) - 48, w = 77, h = 48, X = x + w + 5;
+  if (y < 20) return;
+  if (p.small) d.insets.push({ image: p.small, x: x + 1, y: y + 1, w: w - 2, h: h - 2 });
+  d.frame(x, y, w, h, WHITE);
+  // On a narrow screen the ball stands where the curve would.
+  if (!f.narrow) p.light?.forEach((v, i) => { const n = Math.round(v * 28); if (n) d.rect(X + i * 2, y + 34 - n, 2, n, WHITE); });
+  d.text(String(Math.abs(p.id)).padStart(3, '0'), X, y + 39, GREEN); d.text(new Date(p.when).toTimeString().slice(0, 5), X + 24, y + 39);
+  const z: Zone = { id: 'fresh', label: 'Open the picture just taken', x, y, w, h, act: () => m.view(p, false) };
+  laid.zones.push(z); laid.areas.push(room(z));
 }
 function gallery(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: number, z: Zone[]) {
   const p = m.page!, cols = 3, w = f.narrow ? 60 : 66, h = 42, gap = 6, fits = Math.max(1, Math.floor((foot - top - 18) / (h + gap))), first = Math.max(0, Math.floor(Math.max(0, p.row) / cols));

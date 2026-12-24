@@ -114,3 +114,37 @@ it('tells a browser that lost the graphics card from one that never had WebGPU',
   vi.stubGlobal('navigator', {}); expect(faultWords('Graphics unavailable. No graphics adapter available')).toMatch(/has no WebGPU/);
   vi.stubGlobal('navigator', { gpu: {} }); expect(faultWords('Graphics unavailable. No graphics adapter available')).toMatch(/given up the graphics card.*open it again/);
 });
+it('opens a picture from the album over the scene, leafs, and goes there only when asked', () => {
+  const { m, press, engine } = gallery(), shown: (Blob | null)[] = [], was = engine.saved().hash; m.out.show = f => { shown.push(f); };
+  m.press('set'); m.syncView(); expect(m.page).toMatchObject({ id: 'picture', slot: '1' }); expect(engine.saved().hash).toBe(was);
+  m.press('right'); m.syncView(); expect(m.page!.slot).toBe('2'); m.press('left'); m.press('left'); expect(m.page!.slot).toBe('1');
+  m.press('down'); m.syncView(); expect(m.page?.id).toBe('places'); expect(m.page!.row).toBe(0); expect(shown.at(-1)).toBeNull();
+  press('row-picture-3'); press('row-picture-3'); expect(m.page).toMatchObject({ id: 'picture', slot: '3' });
+  m.press('set'); m.syncView(); expect(m.page).toBeNull(); expect(shown.at(-1)).toBeNull(); expect(m.told?.text).toMatch(/^Back at/);
+});
+it('keeps a removed picture for Undo when the album cannot take it back', async () => {
+  const { m } = gallery(), p = m.pictures[0]!; m.out.keepPicture = () => Promise.reject(new Error('closed')); const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+  m.removePicture(p); m.act('undo'); await settled(); expect(m.pictures).toHaveLength(4); expect(m.told).toMatchObject({ text: 'Not brought back', colour: 'amber' });
+  m.out.keepPicture = () => Promise.resolve(9); m.act('undo'); await settled(); expect(m.pictures).toHaveLength(5); expect(m.told?.text).toBe('Undone'); quiet.mockRestore();
+});
+it('goes up and down the album by its lines', () => {
+  const { m } = gallery(); m.pictures = m.pictures.map((p, i) => ({ ...p, name: i === 1 ? 'Ring' : 'Spiral' }));
+  expect(m.albumLines()).toEqual([{ label: 'Spiral', at: [0, 2, 3, 4] }, { label: 'Ring', at: [1] }]);
+  m.page!.row = 3; m.press('down'); expect(m.page!.row).toBe(1); m.press('up'); expect(m.page!.row).toBe(0); m.press('right'); expect(m.page!.row).toBe(2);
+});
+it('leaves the place out of a file when asked, also one it cannot read', async () => {
+  const { m, out, engine } = gallery(), broken = await embedViewportMetadata(file(1), '{"place":{"when":'), whole = await old(engine.saved()), copied: Blob[] = [];
+  m.out.copyPicture = async f => { copied.push(await f); return true; };
+  m.press('set'); m.press('up'); expect(m.page?.id).toBe('share'); m.runRow(m.rows()[0]!); expect(m.placeInside).toBe(false);
+  for (const f of [whole, broken]) { m.pictures[0] = { ...m.pictures[0]!, file: f }; m.runRow(m.rows()[1]!); await settled(); m.runRow(m.rows()[2]!); await settled(); }
+  const plain = await bytes(file(1)); expect([...out.map(x => x.blob), ...copied]).toHaveLength(4);
+  for (const b of [...out.map(x => x.blob), ...copied]) expect(await bytes(b)).toEqual(plain);
+});
+it('makes the arrows about the picture just taken, then gives them back', () => {
+  const { m, press, draw } = gallery(), p = m.pictures[1]!; m.page = null; m.act('camera'); const plain = m.duty().right[0];
+  m.fresh = p; expect([m.duty().right[0], m.duty().up[0], m.duty().down[0], m.duty().set[0]]).toEqual(['Share', 'Open', 'Album', 'Next picture']);
+  m.press('right'); expect(m.page).toMatchObject({ id: 'share', slot: '2' }); m.act('back'); expect(m.page).toMatchObject({ id: 'picture', slot: '2' });
+  expect(draw().zones.filter(z => z.id.startsWith('mode-'))).toHaveLength(1);
+  m.act('back'); expect(m.page).toBeNull(); expect(m.duty().right[0]).toBe(plain);
+  m.fresh = p; press('fresh'); expect(m.page).toMatchObject({ id: 'picture', slot: '2' });
+});
