@@ -1,4 +1,5 @@
 /** The star system's layer on the graphics card: what the galaxy's passes read of it (docs/planet-architecture.md 2.11, 3.3). */
+import { noteFault } from '../../core/spawn';
 import { computePipeline } from '../gpu/pipelines';
 import { retire } from '../gpu/retired';
 import traceWgsl from '../../shaders/photometric/body/trace.wgsl?raw';
@@ -41,7 +42,7 @@ const PARTS: { wanted(scene: BodyScene): boolean; make(device: GPUDevice, ready:
 /** The tables of a sphere's air for whoever else lights things in it. Null while they are not there: they are then made in slices, never here at once. */
 export function airFor(s: Sphere, bands: Bands, ground: V3): Float32Array<ArrayBuffer> | null {
   const kept = AIRS.peek(airKey(s, bands));
-  if (!kept) void AIRS.soon(airKey(s, bands), () => airSteps(s.air!, s.radiusM, s.gravity!, bands));
+  if (!kept) AIRS.soon(airKey(s, bands), () => airSteps(s.air!, s.radiusM, s.gravity!, bands)).catch((e: unknown) => noteFault(`The air of ${s.id} could not be laid out.`, e instanceof Error ? e.stack ?? e.message : String(e)));
   return kept ? airOver(kept, ground) : null;
 }
 
