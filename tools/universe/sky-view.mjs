@@ -28,6 +28,15 @@ page.setDefaultTimeout(most);
 await page.addInitScript(() => { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 || ms === 60000 ? 9e5 : ms, ...a); });
 page.on('pageerror', e => console.log('page error', e.message.slice(0, 600)));
 page.on('console', m => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) console.log(m.type(), m.text().slice(0, 600)); });
+// What the page asks of the device: shaders by hash, buffers and textures by size and use. Two builds that draw alike with something off ask alike.
+await page.addInitScript(() => {
+  const D = GPUDevice.prototype, asked = globalThis.__asked = { shaders: new Set(), buffers: new Set(), textures: new Set(), pipelines: new Set() };
+  const hash = s => { let a = 0x811c9dc5, b = 0x1000193; for (let i = 0; i < s.length; i++) { a = Math.imul(a ^ s.charCodeAt(i), 16777619); b = Math.imul(b ^ s.charCodeAt(i), 0x85ebca6b); } return (a >>> 0).toString(16) + (b >>> 0).toString(16) + ':' + s.length; };
+  for (const [name, note] of [['createShaderModule', d => asked.shaders.add(hash(d.code))], ['createBuffer', d => asked.buffers.add(`${d.label ?? ''} ${d.size} ${d.usage}`)], ['createTexture', d => asked.textures.add(`${JSON.stringify(d.size)} ${d.format} ${d.usage}`)],
+    ['createComputePipelineAsync', d => asked.pipelines.add(d.compute.entryPoint)], ['createComputePipeline', d => asked.pipelines.add(d.compute.entryPoint)], ['createRenderPipelineAsync', d => asked.pipelines.add(d.fragment?.entryPoint)], ['createRenderPipeline', d => asked.pipelines.add(d.fragment?.entryPoint)]]) {
+    const real = D[name]; D[name] = function (d) { note(d); return real.call(this, d); };
+  }
+});
 if (bare) {
   await page.addInitScript(`globalThis.__skeleton = ${wgslSkeleton.toString()};`);
   await page.addInitScript(() => {
@@ -76,7 +85,7 @@ try {
       return btoa(t);
     });
     writeFileSync(join(out, s.name + '.png'), Buffer.from(png, 'base64'));
-    const state = await page.evaluate(() => { const g = window.__galaxySession, u = g.universe?.(); return { state: structuredClone(g.state()), sky: u && { counts: u.counts, last: u.last, empty: u.empty, stage: u.stage.key, trouble: u.trouble, targets: u.targets(12) } }; });
+    const state = await page.evaluate(() => { const g = window.__galaxySession, u = g.universe?.(); return { asked: Object.fromEntries(Object.entries(globalThis.__asked).map(([k, v]) => [k, [...v].map(String).sort()])), state: structuredClone(g.state()), sky: u && { counts: u.counts, last: u.last, empty: u.empty, stage: u.stage.key, trouble: u.trouble, targets: u.targets(12) } }; });
     writeFileSync(join(out, s.name + '.json'), JSON.stringify(state, null, 1));
     console.log(s.name, at(), JSON.stringify(state.sky && { ...state.sky, targets: state.sky.targets.slice(0, 5).map(t => [t.key, t.kind, +t.size.toFixed(2), +t.distance.toFixed(3)]) }));
   } catch (e) { failed++; console.log(s.name, 'FAILED', at(), e.message.slice(0, 600)); }
