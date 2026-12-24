@@ -75,3 +75,9 @@ it.each([0, 1.5, 'seven'])('does not open again for ever when the settings thems
   const { s, frame, until } = begun(); (s.obs as { universeSeed?: unknown }).universeSeed = seed; await until(() => !!s.universe); const first = s.universe, hired = workers.length;
   for (let i = 0; i < 30; i++) { frame(); await wait(1); } expect(s.universe).toBe(first); expect(workers).toHaveLength(hired);
 });
+it('tells whoever waits when the sky is switched off before the opening began', async () => {
+  const { s, frame, until } = begun(); s.obs.universeSeed = 7; let told = ''; const waits = s.beginUniverse('spiral').catch((e: Error) => { told = e.message; });
+  s.obs.universeSky = false; frame(); await waits; expect(told).toBe('Another universe was asked for'); expect(workers).toEqual([]);
+  // The wish is gone with it: the next opening is a plain one.
+  delete s.obs.universeSeed; s.obs.universeSky = true; await until(() => !!s.universe); expect(s.universe!.seed).toBe(1); expect(s.obs.universeAt).toBeUndefined();
+});
