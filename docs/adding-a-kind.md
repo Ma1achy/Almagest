@@ -22,7 +22,7 @@ export interface Deer { heightM: number; coat: MaterialRow; ... }
 
 Plain numbers with their units in the name: everything the thing depends on, and nothing that follows from it. The same record always gives the same thing. Things about time (which leg is where) are not in the record: they follow from the record and the clock.
 
-An **item** is one record at one place. Many small things are one item with **pieces** (`piece: { row, values }`): a patch of stones, a flock. Pieces are placed in metres from the item's origin, in 32 bits: keep a patch under a kilometre across, and under 65535 pieces. An item of its own is right for what one could walk up to and name.
+An **item** is one record at one place. Many small things are one item with **pieces** (`piece: { row, values }`): a patch of stones, a flock. Pieces are placed in metres from the item's origin, in 32 bits: keep a patch under a kilometre across, and under 65535 pieces. Give a patch `groups`, runs of pieces that lie together: each gets a level by its own distance, so that a stone at your feet does not make the whole patch dear. An item of its own is right for what one could walk up to and name.
 
 ## 3. The row
 
@@ -40,7 +40,7 @@ From coarse to fine. Each says what it gets wrong **at worst**: a length in metr
 
 - **Level 0 needs nothing.** No job, no build, no page. It is what is drawn the moment the thing appears. A plain body with the right size, stance, material and brightness.
 - `corners`: how many the shader is asked for, for each piece, three to a triangle.
-- `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them. The queue is shared by everybody: what is wrong by most pixels goes first.
+- `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them. When a job needs only a part of the record, or nothing of it, say so with `of`: then it is done once for all. The queue is shared by everybody: what is wrong by most pixels goes first.
 
 A job sees the record and nothing else: no clock, no chance outside the record's own seed. It must end, and say in `estimateMs` how long it takes.
 
@@ -63,7 +63,7 @@ fn deer_matter(it: Head, h: Hit, fp: f32) -> Matter {
 ```
 
 - With pieces, `deer_piece_read(piece)` gives the piece's row.
-- `it` (`src/engine/surface/head.ts`): `level`, `made`, `up`, `wind` (what moves past it, m/s), `kelvin`.
+- `it` (`src/engine/surface/head.ts`): `level`, `made` (in `_pose` only), `pieces` (piece i is at `it.pieces + i * PIECE_WORDS`), `up`, `wind` (what moves past it, m/s), `kelvin`.
 - Give `mat_at` the point where it was **at rest**, or the pattern swims over a thing that moves or turns. Use `uv` or `part` to find it again.
 - `part` (16 bits), `edge` and `own` (8 bits each) are carried from `Vertex` to `Hit` for you: which part of the thing, how near a worn edge, this piece's own number.
 - **Never a colour, never a light.** A material names substances; the light, its shadows and the heat are the engine's. No kind may branch on a family of materials. If you need a substance or a family, add it at the end of the lists in `src/engine/matter/`, with its source.
@@ -72,10 +72,10 @@ fn deer_matter(it: Head, h: Hit, fp: f32) -> Matter {
 ## 6. Placing
 
 ```ts
-place: { cellM: 200, reachM: 3000, *items(ctx, cell) { ... } }
+place: { layers: [{ cellM: 200, reachM: 3000 }], *items(ctx, cell) { ... } }
 ```
 
-The engine asks for the cells round the eye. Causes come only from `ctx`: the seed, the settings, the world, the **shared fields**, and `ctx.chance(n, question)`. Never ask another kind, `Math.random` or the time of day. A field:
+The engine asks for the cells round the eye, in a worker. Things of very different sizes go in layers of their own, small things in small cells near by: see `loose-stones`. Causes come only from `ctx`: the seed, the settings, the world, the **shared fields**, and `ctx.chance(n, question)`. Never ask another kind, `Math.random` or the time of day. A field:
 
 ```ts
 const height = ctx.fields.at('land.height', { body: ctx.body.id, dir });

@@ -17,12 +17,6 @@ struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, pad: vec2u }   // pix
 @group(0) @binding(16) var sun_near: sampler_comparison;
 @group(1) @binding(0) var<uniform> part: Part;
 
-fn unfolded(q: vec2f) -> vec3f {
-  let z = 1.0 - abs(q.x) - abs(q.y);
-  let xy = select(q, (1.0 - abs(q.yx)) * select(vec2f(-1.0), vec2f(1.0), q >= vec2f(0.0)), z < 0.0);
-  return normalize(vec3f(xy, z));
-}
-
 // The only light a kind's surface gets. p: km from the eye on the view's axes; h: km over the sphere.
 fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
   let b = balls[it.body];
@@ -88,12 +82,13 @@ fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
     for (var r = s + 1; r < 4; r++) {
       if (all(what[r].xy == what[s].xy) && dot(normal[r], normal[s]) > 0.95) { weight += 0.25; what[r].x = 0u; }
     }
-    let it = head_read((what[s].x - 1u) * HEAD_WORDS);
+    var it = head_read((what[s].x - 1u) * HEAD_WORDS);
+    it.level = what[s].z;
     let along = view.near / max(textureLoad(seen_depth, here, s), 1e-37);
     let p = ray * along;
     let off = p - it.at;
     let own = vec3f(dot(off, it.x), dot(off, it.y), dot(off, it.z));
-    let hit = Hit(own, normal[s], unpack2x16float(form[s].z | (form[s].w << 16u)), what[s].y, f32(what[s].z) / 255.0, f32(what[s].w) / 255.0);
+    let hit = Hit(own, normal[s], unpack2x16float(form[s].z | (form[s].w << 16u)), what[s].y, f32(what[s].w & 255u) / 255.0, f32(what[s].w >> 8u) / 255.0);
     // Seen aslant a pixel covers more of it; the mean of both ways.
     let slant = max(abs(dot(it.x * normal[s].x + it.y * normal[s].y + it.z * normal[s].z, d)), 0.05);
     let m = K_matter(it, hit, along * len / (view.focal * sqrt(slant)));

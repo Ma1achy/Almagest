@@ -4,7 +4,8 @@ import { KINDS } from '../../../src/kinds/index';
 import { SCENES } from '../../../src/kinds/scenes';
 import { layoutsOf, rowValues } from '../../../src/engine/compose';
 import { newFields } from '../../../src/engine/fields/stubs';
-import type { Cell, PlaceContext, SettingsSpec } from '../../../src/engine/kind';
+import { cellKey, type Cell, type PlaceContext, type SettingsSpec } from '../../../src/engine/kind';
+import { cellLevel } from '../../../src/engine/place';
 import { randF32 } from '../../../src/core/rng';
 import { posed } from '../engine/pose';
 
@@ -46,19 +47,26 @@ describe.each(KINDS.map(k => [k.id, k] as const))('%s', (id, k) => {
     }
   });
 
+  it('has groups that hold all their pieces', () => {
+    for (const item of items) if (item.groups) {
+      expect(item.groups.reduce((a, g) => a + g.count, 0)).toBe(item.pieces!.length); let first = 0;
+      for (const g of item.groups) { const part = { ...item, pieces: item.pieces!.slice(first, first + g.count), groups: undefined }; first += g.count; for (const c of posed(k, part, 0, 999).flat()) expect(Math.hypot(...c.p.map((x, i) => x - g.at[i]!))).toBeLessThanOrEqual(g.reachM * 1.0001); }
+    }
+  });
+
   it('gives the same work back from its jobs', () => {
     for (const [name, job] of Object.entries(k.jobs ?? {})) for (const { data } of items.slice(0, 2)) {
-      const a = job.run(structuredClone(data)), b = job.run(data);
+      const of = job.of?.(data) ?? data, a = job.run(structuredClone(of)), b = job.run(of);
       expect(a.words.length === b.words.length && a.words.every((x, i) => x === b.words[i]) && a.index.every((x, i) => x === b.index[i]), name).toBe(true);
       expect(a.index.length % 3).toBe(0); expect(a.index.length).toBeGreaterThan(0);
     }
   });
 
   if (k.place) it('places the same things in any order of cells', () => {
-    const settings = Object.fromEntries(Object.entries((k.settings ?? {}) as SettingsSpec).map(([n, s]) => [n, s.default])), cells: Cell[] = Array.from({ length: 12 }, (_, i) => ({ frame: 'a/ground', level: 14, at: [i % 6, 5000 + i, 7000 - i] }));
+    const settings = Object.fromEntries(Object.entries((k.settings ?? {}) as SettingsSpec).map(([n, s]) => [n, s.default])), cells: Cell[] = k.place!.layers.flatMap((l: { cellM: number }, layer: number) => Array.from({ length: 6 }, (_, i): Cell => { const level = cellLevel(6e6, l.cellM), n = 2 ** level; return { frame: 'a/ground', level, at: [i, Math.floor(.3 * n) + i, Math.floor(.7 * n) - i], layer }; }));
     const all = (list: Cell[]) => new Map(list.map(c => {
       const ctx: PlaceContext<any> = { seed: 3, settings, body: { id: 'a', radiusM: 6e6, gravity: 9.8 }, fields: newFields().seal(), chance: (n, q) => randF32(c.at[0] * 7 + c.at[1], c.at[2], n, q) };
-      return [c.at.join(), plain([...k.place!.items(ctx, c)])];
+      return [cellKey(c), plain([...k.place!.items(ctx, c)])];
     }));
     const a = all(cells), b = all([...cells].reverse()); for (const [c, x] of a) expect(b.get(c)).toBe(x);
   });

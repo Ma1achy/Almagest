@@ -3,7 +3,7 @@ import { materialRow } from '../matter/types';
 import { substance } from '../matter/substances';
 import { Fields, type FieldId, type Owner } from './index';
 
-const STILL = [0, 0, 0] as const, GREY = { material: materialRow({ sub: [substance('grey'), 0xffffffff, 0xffffffff, 0xffffffff] }), wet: 0 };
+const STILL = [0, 0, 0] as const, GREY = { material: materialRow({ sub: [substance('grey'), 0xffffffff, 0xffffffff, 0xffffffff] }), wet: 0, broken: 0.3 };
 const YEAR = Array.from({ length: 12 }, () => ({ kelvin: 288, rainMm: 2, wind: STILL }));
 
 export const STUBS: { readonly [F in FieldId]: Owner<F> } = {

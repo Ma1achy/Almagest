@@ -9,7 +9,7 @@ Parts shared by every kind of thing, as [`docs/modules.md`](../../docs/modules.m
 | `rows` | from one declaration: how a record is written into the shared pool, and read here and in the shader |
 | `fields/` | what kinds must agree on (height of the ground, water, climate, air): one owner each, changes in a fixed order |
 | `items`, `choose` | what exists near by, where it is from the eye, and which level of it is drawn: no memory, so the way there cannot be seen |
-| `place` | fills the ground round the eye, cell by cell |
+| `place`, `fields/near` | fills the ground round the eye, cell by cell, in the workers; what the ground there is |
 | `jobs`, `crew`, `builds` | one queue for work in workers, open to anybody with an id and a list of jobs, one for work on the graphics card; the largest error on the screen first |
 | `compose` | joins a kind's shader functions with what the engine gives them |
 | `things` | what stands in the world, apart from any device |
@@ -27,7 +27,7 @@ Check the joined shader texts with `node tools/kinds/naga.mjs` (needs `naga`).
 
 After the spheres are traced (`body/pass.ts`), for each of eight strips of the picture:
 
-1. **See.** The depth of the ground where it covers a pixel whole, then one draw a thing: a corner comes from the kind's `K_pose`. Kept a sample: thing, part, edge, own number, normal, uv, depth. Four samples a pixel, 80 bytes, for one strip only (58 MB at 3024 x 1890).
+1. **See.** The depth of the ground where it covers a pixel whole, then one draw a thing, or one a level where its groups of pieces need several: a corner comes from the kind's `K_pose`. Kept a sample: thing, part, edge, own number, normal, uv, depth. Four samples a pixel, 80 bytes, for one strip only (58 MB at 3024 x 1890).
 2. **Light.** One compute shader a kind, over the rectangle its things may touch. Samples of one surface are lit once. Suns, their eclipses and the air come from the spheres' own shaders (`body/light.wgsl`, `body/air.wgsl`).
 3. **Join.** What the things hide is taken out of the spheres' light, their own light put in, into three planes of the same formats. The galaxy's passes read those in place of the spheres'.
 

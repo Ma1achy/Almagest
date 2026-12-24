@@ -1,7 +1,7 @@
 // The star system in the live renderer, through the headless session:
 //   node tools/body/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch}, hour? (of the scene), coarse? (only the pages of the whole globe), query? (of the page's address),
-//   thing? {kind, scene, over? (parts of the scene, other ones), lift? (m above the ground), gone? (put and taken away again)}: a scene of src/kinds on that world,
+//   thing? {kind, scene, over? (parts of the scene, other ones), with? [{kind, scene, at?}] (on the same site), chosen? {kind: settings} (kinds that fill the ground), lift? (m above the ground), gone? (put and taken away again)}: a scene of src/kinds on that world,
 //   init? (a script put in the page before its own), read? (an expression, for the line printed), poll? (one printed every 5 s from the start),
 //   Every picture is first drawn at a quarter and half its width, each in a page of its own; the job is refused if a pass would hold the card for over 100 ms at the next size (../gpu-safe).
 //   A timed job (time) is not: the same view must have been drawn by another job before it.
@@ -96,6 +96,12 @@ try {
             const [t, l, c] = await Promise.all(['/tools/kinds/site.ts', '/src/kinds/index.ts', '/src/kinds/scenes.ts'].map((x) => import(x))), kind = l.KINDS.find((x) => x.id === j.thing.kind);
             const shown = { ...c.SCENES[j.thing.kind].find((x) => x.name === j.thing.scene), ...j.thing.over };
             s.setCamera(t.onWorld(scene, k, kind, shown, s.renderer.things, 'world', j.thing.lift));
+            // Others on the same site, moved by `at`; and kinds that fill the ground by themselves.
+            for (const w of j.thing.with ?? []) {
+              const other = c.SCENES[w.kind].find((x) => x.name === w.scene), at = w.at ?? [0, 0, 0];
+              t.onWorld(scene, k, l.KINDS.find((x) => x.id === w.kind), { ...shown, items: other.items.map((i) => ({ ...i, place: { ...i.place, offset: i.place.offset.map((x, q) => x + at[q]) } })) }, s.renderer.things, 'world', j.thing.lift);
+            }
+            if (j.thing.chosen) s.renderer.things.chosen = j.thing.chosen;
             if (j.thing.gone) s.renderer.things.drop({ frame: `${scene.frame.id}/world/ground`, level: 0, at: [0, 0, 0] });
           } else if (j.pose) s.setCamera(m.poses(scene, k)[j.pose]);
           else { const c = structuredClone(s.state().camera); m.distant(c, scene, k, ...j.far); s.setCamera(c); }

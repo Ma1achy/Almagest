@@ -10,8 +10,8 @@ export interface GroundPoint { body: string; dir: V3 }
 export interface FieldTypes {
   /** m over the zero of the body. */
   'land.height': number;
-  /** What the ground is, and how wet. */
-  'land.matter': { material: MaterialRow; wet: number };
+  /** What the ground is, how wet, and how much broken rock lies on it, 0 to 1. */
+  'land.matter': { material: MaterialRow; wet: number; broken: number };
   /** m over the zero of the body; null: no water here. */
   'water.level': number | null;
   /** m/s, on the ground's axes. */

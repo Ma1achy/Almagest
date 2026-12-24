@@ -23,9 +23,9 @@ export interface Place {
 }
 
 /** The part of a frame that is filled at one go. On a ground: a face of the cube, 2^level cells to a side, `at` = face, column, row. Elsewhere a cube of `at`. */
-export interface Cell { frame: string; level: number; at: readonly [number, number, number] }
+export interface Cell { frame: string; level: number; at: readonly [number, number, number]; /** Which of the kind's layers (Kind.place); 0 when left out. */ layer?: number }
 /** Order and name of cells: never by arrival. */
-export const cellKey = (c: Cell): string => `${c.frame}|${c.level}|${c.at.join()}`;
+export const cellKey = (c: Cell): string => `${c.frame}|${c.level}|${c.at.join()}|${c.layer ?? 0}`;
 
 /**
  * One thing, or a patch of many small ones. An item is a patch, not a stone: its pieces are placed in 32-bit metres from the patch's own origin, so keep
@@ -37,7 +37,11 @@ export interface Item<R, P = never> {
   place: Place;
   data: R;
   pieces?: readonly P[];
+  /** Runs of pieces that lie close together, in their order, covering all of them. Each gets a level by its own distance, and is left out by itself when it is out of the picture. */
+  groups?: readonly PieceGroup[];
 }
+/** `at`: middle on the item's axes, m; `reachM`: holds all that its pieces draw. */
+export interface PieceGroup { count: number; at: readonly [number, number, number]; reachM: number }
 
 /** What a kind may know when it places its things. Same facts, same items: in any order, on any machine. */
 export interface PlaceContext<S = unknown> {
@@ -73,8 +77,8 @@ export interface Level<R> {
 /**
  * Shader functions, with the kind's id in front (`-` becomes `_`; here K). They bind nothing. src/engine/kind.wgsl has the types.
  *   fn K_pose(it: Head, piece: u32, v: u32) -> Vertex       // a corner, in the item's axes and metres
- *   fn K_matter(it: Head, h: Hit, fp: f32) -> Matter        // what is there: only through mat_at
- * Given: K_read(it.row) and K_piece_read(piece), made from the two rows below.
+ *   fn K_matter(it: Head, h: Hit, fp: f32) -> Matter        // what is there: only through mat_at; it.made is 0 here
+ * Given: K_read(it.row) and K_piece_read(piece), made from the two rows below. Piece i of a thing is at it.pieces + i * PIECE_WORDS.
  */
 export interface GpuPart { wgsl: string }
 
@@ -86,8 +90,11 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   /** Off by default, and may not write a shared field while off. */
   imagined?: true;
 
-  /** Causes in, records out. */
-  place?: { cellM: number; reachM: number; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>> };
+  /**
+   * Causes in, records out. Runs in a worker. Each layer is a lattice of cells about as wide as `cellM`, filled as far as `reachM` from the eye: small things in small
+   * cells near by, large ones in large cells far out. `cell.layer` says which one is asked for.
+   */
+  place?: { layers: readonly { cellM: number; reachM: number }[]; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>> };
   /** Radius round the item's origin that holds all it draws, m; never too small. */
   reachM(item: Item<R, P>): number;
   /** Coarse to fine. Level 0 is always there: no job, no build. */
@@ -101,7 +108,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   piece?: { row: RowSpec; values(p: P): Record<string, unknown> };
 
   /** Work off the page's thread (jobs.ts). */
-  jobs?: Readonly<Record<string, Job<R, Made>>>;
+  jobs?: Readonly<Record<string, Job<any, Made> & { /** The part of the record it depends on, when that is not all: what is the same for two things is made once. Give the same object again. */ of?(r: R): object }>>;
   builds?: Readonly<Record<string, Build<R>>>;
   /** Shared fields it reads when it places, owns, or changes (engine/fields). */
   fields?: { reads?: readonly FieldId[]; owns?: readonly OwnerOf[]; changes?: readonly ChangeOf[] };

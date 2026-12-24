@@ -12,6 +12,17 @@ struct Hit { p: vec3f, n: vec3f, uv: vec2f, part: u32, edge: f32, own: f32 }
 
 fn turned(v: vec3f, q: vec4f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
 
+// A unit vector in two numbers from -1 to 1, and back; in one word through pack2x16snorm. Twin: packNormal in surface/ball.ts.
+fn folded(n: vec3f) -> vec2f {
+  let q = n / (abs(n.x) + abs(n.y) + abs(n.z));
+  return select(q.xy, (1.0 - abs(q.yx)) * select(vec2f(-1.0), vec2f(1.0), q.xy >= vec2f(0.0)), q.z < 0.0);
+}
+fn unfolded(q: vec2f) -> vec3f {
+  let z = 1.0 - abs(q.x) - abs(q.y);
+  let xy = select(q, (1.0 - abs(q.yx)) * select(vec2f(-1.0), vec2f(1.0), q >= vec2f(0.0)), z < 0.0);
+  return normalize(vec3f(xy, z));
+}
+
 // A ball of 20 n x n triangles, unit radius: corner v. Twin and lists: surface/ball.ts.
 const BALL_A = 0.525731112;
 const BALL_B = 0.850650808;

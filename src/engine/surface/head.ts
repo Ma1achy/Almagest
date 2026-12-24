@@ -7,7 +7,7 @@ export const HEAD = new RowLayout({ fixed: {
   /** First word of the kind's own row: K_read(it.row). */
   row: 'u32',
   /** The item's axes on the view's. */
-  x: 'vec3f', made: 'u32',
+  x: 'vec3f', /** First word of what the level's job made. Put in by the draw, not written here: groups of one thing may be drawn at different levels. */ made: 'u32',
   y: 'vec3f', level: 'u32',
   z: 'vec3f', item: 'u32',
   /** Straight up, on the item's axes. `body`: the world it stands on, a row of the spheres. */
@@ -18,5 +18,7 @@ export const HEAD = new RowLayout({ fixed: {
   rise_km: 'f32',
   /** Which kind it is, for the engine. */
   sort: 'u32',
+  /** First word of its first piece. */
+  pieces: 'u32',
 } });
 export const headCode = () => HEAD.wgsl('head', 'Head');

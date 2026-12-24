@@ -40,8 +40,8 @@ export class SunView {
   depth: GPUTexture;
   readonly squares: GPUBuffer[];
   private drawn: string[] = ['', '', ''];
-  /** Squares to be drawn in this picture, and what goes into each. */
-  stale: { square: number; casters: readonly number[] }[] = [];
+  /** Squares to be drawn in this picture, and what goes into each. A square counts as drawn when it is recorded, not before (`took`). */
+  stale: { square: number; casters: readonly number[]; key: string }[] = [];
 
   constructor(private readonly device: GPUDevice) {
     this.uniform = device.createBuffer({ label: 'sun view', size: VIEW_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -69,11 +69,11 @@ export class SunView {
       let stamp = list.length;
       for (const i of list) stamp = Math.imul(stamp ^ casters[i]!.stamp, 16777619) >>> 0;
       const key = `${sun.frame}|${sun.axes.z.join()}|${sun.middles[square]!.join()}|${stamp}|${moving}`;
-      if (key === this.drawn[square]) return [];
-      this.drawn[square] = key;
-      return [{ square, casters: list }];
+      return key === this.drawn[square] ? [] : [{ square, casters: list, key }];
     });
   }
+  /** This square has been recorded. */
+  took(s: { square: number; key: string }): void { this.drawn[s.square] = s.key; }
   /** What was drawn is gone or was refused. */
   forget(): void { this.drawn = ['', '', '']; }
   destroy(): void { this.uniform.destroy(); this.depth.destroy(); for (const b of this.squares) b.destroy(); }
