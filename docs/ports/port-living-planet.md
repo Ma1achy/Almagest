@@ -175,3 +175,7 @@ Nothing may pop. Loose stones are bodies near the eye (`src/kinds/loose-stones`)
 - It lies in the sun view's own uniform, so there is no new binding. That buffer is 976 bytes, and `SunView` has a last member `carried`: a shader that writes the struct by hand needs it too.
 
 The air: `airFor(sphere, bands, ground)` in `body/pass.ts` (from the spine) is the one way to the tables. `airNow` goes in there after `??`.
+
+## Scales in thin cloud near the sun (24 December 2026)
+
+Seen at 756 x 472, 12 m over the sea, sun 8 degrees up. A ray through thin cloud uses its 160 fine steps within some 20 km; the rest of its way was crossed in steps of the coarsest page's texel, 32 km, each begun at a place drawn by chance for a block of 4 x 4 rays, so blocks side by side met other cloud. Steps are now those of the page at that place. `tools/living/march.py` runs the march's own text on the processor: `march.py OUT view.json 0 45 80 45` with `{"world":"wet","sun":8,"height":0.012,"pitch":-2,"turn":20,"width":756,"height_px":472}`. The rays of one pixel then differ by 0.01 of their light (median); with the old step, and cloud of one height to its edge, by 0.13. Not seen on a graphics chip yet.

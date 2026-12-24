@@ -20,3 +20,9 @@ it('every cloud pass of a living planet has its bindings, the mixing of two stat
   for (const n of [1, 2]) x.frame(enc as unknown as GPUCommandEncoder, { at: [1, 0, 0], alt: 1, fwd: [0, 1, 0], up: [1, 0, 0], fov: 1 }, [1, 0, 0], n, false, false);
   expect(ran).toEqual(['cloud-blend', 'cloud-light', 'cloud-march', 'cloud-resolve', 'cloud-light', 'cloud-march', 'cloud-resolve']);
 });
+
+it('far cloud is stepped as finely as the page there: with the coarsest page\'s 32 km steps thin cloud before the sun showed as scales, a block of rays each', () => {
+  const march = cloudSources()['cloud-march'], step = /let far_tx = ([^;]*);/.exec(march)![1]!;
+  expect(step).toContain('column_at(p0, za).tx'); expect(step).not.toContain('P.pages');
+  expect(march).toContain('clamp(ceil(run / far_tx), 1.0, f32(n2))');
+});
