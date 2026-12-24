@@ -611,6 +611,7 @@ export class FourArySplatHierarchy {
       meanZ += sh * gz;
     }
 
+    const parentSeed = parentWords[parentOffsetFloats + Word.seed_id]!;
     const lParent = softplus(logAmp);
     const pMin = Math.max(Math.min(sx, sy, sz), 1e-6);
     const cSx = sx * mx;
@@ -641,7 +642,9 @@ export class FourArySplatHierarchy {
       this.cpuChildPool[dst + Word.log_amp] = invSoftplus(lParent * sh);
       this.cpuChildPoolU32[dst + Word.spec01] = uPack0;
       this.cpuChildPoolU32[dst + Word.spec23] = zPacked;
-      this.cpuChildPoolU32[dst + Word.seed_id] = (key32 ^ Math.imul(j, 2654435761)) >>> 0;
+      // The spectra pass reads the population and the galaxy from the seed:
+      // children keep their parent's, or their light leaves the picture.
+      this.cpuChildPoolU32[dst + Word.seed_id] = parentSeed;
     }
   }
 
