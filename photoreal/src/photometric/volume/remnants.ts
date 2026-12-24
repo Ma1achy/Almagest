@@ -8,7 +8,7 @@ import { random } from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { params as gasParams } from '../physics/data/params';
 import { oh12 } from '../physics/gas/metallicity';
-import { blastRadius, CC_FROM, CC_PER_MSUN, CC_UNTIL, HA_PER_HB, IA_PER_CC, opticalUntil, OUTSIDE, pulsarRadius, WR_PER_SFR, WR_RINGS } from '../physics/nebular/remnant';
+import { blastRadius, CC_FROM, CC_PER_MSUN, CC_UNTIL, HA_PER_HB, HA_PER_PHOTON, IA_PER_CC, opticalUntil, OUTSIDE, pulsarRadius, WR_PER_SFR, WR_RINGS } from '../physics/nebular/remnant';
 import { carryFront, FEW, sectorLight, type Surroundings } from '../physics/nebular/surroundings';
 import type { ObRootDonor } from '../subsystems/star-clusters';
 import type { SceneMean } from '../physics/gas/scene-gas';
@@ -43,6 +43,8 @@ export interface RemnantPopulation {
   shells: Shell[];
   /** Per century; optical counts remnants whose whole front has cooled and is still above OPTICAL_KMS. */
   ccRate: number; iaRate: number; optical: number; hidden: number; windBubbles: number;
+  /** Ionising photons/s that the wind shells take from their stars: the diffuse gas goes without them (procedural.ts). */
+  photons: number;
 }
 export const SHELLS_MAX = 4096;
 /** Ages are drawn up to here, kyr: no remnant in gas above 0.03 per cm^3 is optical for longer. */
@@ -59,7 +61,7 @@ const count = (x: number, u: number) => Math.floor(x) + (u < x - Math.floor(x) ?
 
 export function remnants(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], mean: SceneMean): RemnantPopulation {
   const seed = (gas.frame.params.seed ^ 0x5e4a) >>> 0, pc = 1 / (1000 * gas.kpcPerUnit), shells: Shell[] = [];
-  const field = sceneField(dust), out: RemnantPopulation = { shells, ccRate: 0, iaRate: 0, optical: 0, hidden: 0, windBubbles: 0 };
+  const field = sceneField(dust), out: RemnantPopulation = { shells, ccRate: 0, iaRate: 0, optical: 0, hidden: 0, windBubbles: 0, photons: 0 };
   // Gas around a blast: the disc's mean, part of it the smooth warm gas that fills the space between the clouds (0.3 [A]),
   // the rest the field averaged over the remnant's size.
   const around = (p: V3) => Math.min(30, Math.max(0.03, mean(p) * (0.3 + 0.7 * field(p, 20 * pc))));
@@ -211,6 +213,7 @@ export function remnants(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly
       out.windBubbles++;
     }
   }
+  for (const s of shells) if (s.id[0] === 'w') out.photons += s.ha / HA_PER_PHOTON;
   // Type Ia follow the old disc: half thin, half 800 pc high; scale length from the galaxy's own frame.
   out.iaRate = IA_PER_CC * out.ccRate;
   const Rd = 2.9 / gas.kpcPerUnit;

@@ -50,6 +50,14 @@ describe('remnants of a Milky Way scene', () => {
     expect(median(old.map(s => Math.log10(s.ha)))).toBeGreaterThan(34.5); expect(Math.max(...old.map(s => Math.log10(s.ha)))).toBeLessThan(37.3);
     for (const s of pop.shells) { expect(s.radiusPc).toBeGreaterThan(0.04); expect(s.radiusPc).toBeLessThan(150); expect(s.ha).toBeGreaterThanOrEqual(0); }
   });
+  it('takes the light of its wind shells from the diffuse gas, once', () => {
+    const wind = pop.shells.filter(s => s.id[0] === 'w').reduce((a, s) => a + s.ha, 0) / 1.37e-12;
+    expect(pop.photons / wind).toBeCloseTo(1, 9); expect(wind).toBeGreaterThan(0);
+    const without = generateProceduralSplats({ ...findScenario('milky_way')!.params, smallNebulae: false }, { obRootDonorSceneRevision: 'remnants' }).structureCtx;
+    expect(without.remnants).toBeUndefined();
+    expect((without.hii!.diffuseQ - ctx.hii!.diffuseQ) / wind).toBeCloseTo(1, 6);
+    expect(wind / without.hii!.diffuseQ).toBeLessThan(0.05);
+  });
   it('is the same every time, with no two alike', () => {
     // The same seed again, from nothing: every number of every shell, and what the builder is handed.
     const again = generateProceduralSplats(findScenario('milky_way')!.params, { obRootDonorSceneRevision: 'remnants' }).structureCtx.remnants!;

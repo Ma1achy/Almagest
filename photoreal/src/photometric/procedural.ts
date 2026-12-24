@@ -514,7 +514,11 @@ export function generateGalaxySplats(
 
   if (ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, { fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false });
 
-  if (ctx.gas?.tables?.mH2 && nHiiMax && capture && ctx.params.smallNebulae !== false) ctx.remnants = remnants(ctx.gas, sceneDust(ctx), capture.records, discMean(ctx, ctx.gas));
+  if (ctx.gas?.tables?.mH2 && nHiiMax && capture && ctx.params.smallNebulae !== false) {
+    ctx.remnants = remnants(ctx.gas, sceneDust(ctx), capture.records, discMean(ctx, ctx.gas));
+    // A thin shell stops light that would have gone on into the diffuse gas: each photon is spent once.
+    if (ctx.hii) ctx.hii.diffuseQ = Math.max(0, ctx.hii.diffuseQ - ctx.remnants.photons);
+  }
 
   if (early) {
     early(ctx, resolvedStarLum);
