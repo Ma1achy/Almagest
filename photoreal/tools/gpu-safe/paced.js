@@ -142,8 +142,8 @@
    * runs from the begin to the end of the piece, that is read. (A small pass before and after would not do: nothing ties it to the work, and the chip runs it out of order.)
    */
   const theirs = u => (u.pass?.desc ?? u.desc)?.timestampWrites
-  /** What may go together: copies (which can be sent again), one pass with a clock of the page (which is read), and all else (which is stamped). */
-  const sort = u => u.kind === 'copy' ? 'copy' : theirs(u) ? u.pass ?? u : ''
+  /** What may go together: a copy goes alone (only so can it be sent again), one pass with a clock of the page (which is read), and all else (which is stamped). */
+  const sort = u => u.kind === 'copy' ? u : theirs(u) ? u.pass ?? u : ''
   function stamps(dev, units, rec) {
     const c = clockOf(dev), a = units[0], b = units[units.length - 1], t = theirs(a)
     if (c.off) { rec.says = c.off; return null }
@@ -199,10 +199,12 @@
   /**
    * One submission: its own time in ms. Under the limit that is the time on the wall less the waiting for others. Over it the chip's own
    * stamps decide where they can be read and end after they begin; what the wall shows beyond them is a stall, which is said and ends the
-   * job only over set.stall. Without stamps the wall decides, but a piece of a march or a copy (`repeats`: sent twice it writes the same) that shared
+   * job only over set.stall. Without stamps the wall decides, but a piece of a march or a single copy (`repeats`: sent twice it writes the same; of two copies the first may read what the second wrote) that shared
    * its time with a compile is sent once more first. Other work is not sent twice: it may add to what it has written.
+   * A march may be repeated because every kernel of it only stores: a class a tile, queues counted afresh, pictures written from the last frame's, which is
+   * another texture. Only its counters (vtCount) then count twice.
    */
-  async function run(q, dev, units, what, repeats = units.every(u => u.kind === 'copy')) {
+  async function run(q, dev, units, what, repeats = units.length === 1 && units[0].kind === 'copy') {
     await settle(q, dev); await ping(q, dev); await settle(q, dev); alive()
     flying = what ?? [...new Set(units.map(nameOf))].slice(0, 4).join(', ')
     const beside = during = [...compiles.values()].reduce((s, c) => s.add(c.name), new Set()), rec = last = { wall: 0, says: 'stamps not read' }, clock = stamps(dev, units, rec), t0 = performance.now()
