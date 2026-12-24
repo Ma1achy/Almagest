@@ -8,6 +8,7 @@
  * Read by dust-field.wgsl (dust_anchor).
  */
 import { GAMER_BANDS, GAMER_K, GAMER_OFFSETS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies } from './gamer';
+import { EDDY_AGE_POWER } from './field';
 
 type V = readonly [number, number, number];
 
@@ -31,9 +32,6 @@ export const DUST_ANCHOR_SET = GAMER_K / 2 + GAMER_K;
 export const DUST_ANCHOR_ROWS = DUST_ANCHOR_TURNS + 2 * DUST_ANCHOR_SET;
 /** Shear of a named cloud's pattern over the disc's: a cloud lives 20 of 49 Myr (vt-sample.wgsl VT_CLOUD_SHEAR) [assumed]. */
 export const DUST_CLOUD_SHEAR = 0.4;
-
-/** Power of an octave's frequency that its age goes by: 0, one shear for every size (the one-sum noise). -2/3 would strain each eddy for its own turnover. */
-export const EDDY_AGE_POWER = 0;
 
 /** The backtrace table of a system: 16 angles in sqrt(r / maxR), and the flow's sign. */
 export interface TurnTable { knots: ArrayLike<number>; winding: number; maxR: number }
