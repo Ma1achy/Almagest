@@ -22,7 +22,7 @@ export interface BlockOptions { move: Move; drive: 'free' | 'display'; frames?: 
 export interface Raw { cost: (number | null)[]; latency: (number | null)[]; cpu: (number | null)[]; /** Union of the passes' stamps, where a tap listens with stamps. */ gpu: (number | null)[]; drawn: number; hidden: boolean; seconds: number }
 
 export class Runner {
-  tap: Tap | null = null; /** Timed blocks go without the tap. */ quiet = false; private hidden = false; private units = 1 << 12; private probePipe: GPUComputePipeline | null = null; private readonly began = real();
+  tap: Tap | null = null; /** Timed blocks go without the tap. */ quiet = false; /** What the tap heard in the last block. */ heard: FrameRecord[] = []; private hidden = false; private units = 1 << 12; private probePipe: GPUComputePipeline | null = null; private readonly began = real();
   constructor(readonly subject: Subject) { document.addEventListener('visibilitychange', () => { if (document.hidden) this.hidden = true; }); }
   private get queue() { return this.subject.device.queue; }
 
@@ -68,7 +68,7 @@ export class Runner {
       }
       while (flying.length) await wait();
     } finally { clearInterval(watch); }
-    if (tap) for (const f of await tap.finish()) if (f.index >= 0 && f.passes.length) gpu[f.index] = frameGpuMs(f);
+    this.heard = (await tap?.finish() ?? []).filter(f => f.index >= 0 && f.passes.some(p => p.inFrame)); for (const f of this.heard) gpu[f.index] = frameGpuMs(f);
     return { cost, latency, cpu, gpu, drawn, hidden: this.hidden || document.hidden, seconds: (real() - start) / 1000 };
   }
 

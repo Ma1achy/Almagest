@@ -32,9 +32,10 @@ async function open(o: { subject: 'engine' | 'toy'; width: number; height: numbe
     size: (w: number, h: number) => subject.size(w, h), probe: (n?: number) => runner.probe(n), settle: (ms: number) => subject.settle(ms), switches: () => subject.switches(), turn: (n: string, on: boolean) => subject.turn(n, on), settings: (p: Record<string, unknown>) => subject.settings(p),
     async block(b: BlockOptions & { restMs?: number }): Promise<Raw> { if (b.restMs) await new Promise(r => setTimeout(r, b.restMs)); return runner.block(b); },
     pictures: (move: Move, dir: string, p: { frames?: number; keep?: number[] } = {}) => runner.pictures(move, { ...p, save: save(dir) }),
-    async profile(move: Move, p: { frames?: number; split?: boolean; stamps?: boolean; costs?: (number | null)[] } = {}) {
-      const { frames, cpu } = await runner.records({ move, frames: p.frames, tap: { stamps: p.stamps ?? true, split: p.split } }), costs = (p.costs ?? []).filter((x): x is number => x !== null);
-      return { ...account(frames, costs, cpu), uploads: frames.map(f => Object.values(f.bytes).reduce((a, b) => a + b, 0)), by: frames.reduce<Record<string, number>>((s, f) => { for (const [k, v] of Object.entries(f.bytes)) s[k] = (s[k] ?? 0) + v; return s; }, {}) };
+    /** Stamped frames, free running as the timed ones: the frame's cost and its passes come from the same frames. */
+    async profile(move: Move, p: { frames?: number; split?: boolean; stopMs?: number } = {}) {
+      runner.quiet = false; runner.tap ??= new Tap(subject.device); runner.tap.options = { stamps: true, split: p.split }; const raw = await runner.block({ move, drive: 'free', frames: p.frames, stopMs: p.stopMs }), frames = runner.heard, numbers = (v: (number | null)[]) => v.filter((x): x is number => x !== null);
+      return { ...account(frames, numbers(raw.cost), numbers(raw.cpu)), uploads: frames.map(f => Object.values(f.bytes).reduce((a, b) => a + b, 0)), by: frames.reduce<Record<string, number>>((s, f) => { for (const [k, v] of Object.entries(f.bytes)) s[k] = (s[k] ?? 0) + v; return s; }, {}) };
     },
     /** Leaves out the passes of a module, or none; both arms of such a test run through the tap. */
     drop: (module: string | null) => { if (!runner.tap) throw Error('open the page with the tap'); runner.tap.options = module ? { drop: { test: (n: string) => belongs(n).module === module } as RegExp } : {}; runner.quiet = false; },
