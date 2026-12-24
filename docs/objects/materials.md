@@ -1,5 +1,153 @@
 # Materials
 
-What every surface in the engine is made of. Code: `src/engine/matter/`.
+What every surface in the engine is made of. Code: `src/engine/matter/`. 24 December 2026.
 
-Status: begun 24 December 2026. The branch follows the change of order at the top of MATERIALS.md: straight into the engine, on `cloud/engine-materials` from `foundation-next`, instead of `cloud/materials`.
+The branch follows the change of order at the top of MATERIALS.md: straight into the engine (`cloud/engine-materials`, from `foundation-next`), not an offline maker on `cloud/materials`.
+
+## In short
+
+- **10 families, 57 substances, 43 named kinds**, and an endless maker (`material(seed, place)`). A kind is a row of numbers, 64 bytes. No kind has code of its own.
+- One law of years for all of them (`age.ts`).
+- Every family is written twice, in WGSL and in TypeScript. On real WebGPU (software adapter) 99 % of 4096 points agree within 0.0013, and 3 of them, on borders, differ by more than 0.01.
+- Colour, openness and total roughness hold from 0.1 mm to 30 m a pixel for every kind, new and old: colour within 8 %, openness within 0.06.
+- **Looks:** fresh judges, shown panels without names, named 31 of 43 kinds at the first guess (27 before the last mends). They called 21 of them nearly a photograph and **none a photograph**. The judges were language models that see pictures, three a round, two rounds; no person has judged.
+- **No spectrum is measured.** All come from memory or from tables of ours that were typed from memory.
+
+## How it works
+
+```
+seed, place ── material() ──┐
+named kind ──  KINDS.x()  ──┴─> row, 64 bytes ─> mat_young: the family lays its pieces ─> mat_aged: years ─> Matter ─> light
+```
+
+| File | Holds |
+|---|---|
+| `laws.ts` | hash, noise, bumps, cells, patches, lines, and how each goes over into its mean |
+| `families/` | `grains` (loose pieces), `rock` (crystal, layered, ice), `laid` (courses, sawn), `skins` (coat, metal, leaf), `plain` |
+| `age.ts` | what years do, for all families |
+| `substances.ts` | spectra, with where each comes from |
+| `kinds.ts` | the named materials |
+| `endless.ts` | seed and place in, row out; `between` two rows |
+| `tiles.ts` | flat patterns kept instead of worked out again |
+
+**From far.** Three rules keep a surface the same at any distance:
+1. A pattern of size s is drawn whole when it is three pixels wide, and is gone at one. Its place is taken by its mean, whose constants are measured in the tests.
+2. Slope that is lost goes into roughness: `rough² += lost slope²`.
+3. A line gives a pixel its exact share, however thin it is. So a joint does not break into dots.
+
+**Noise stands askew.** A floor at z = 0 cuts a grid of noise exactly along its planes, where the noise is strongest: a share of 15 % became 19 %. The grid is turned, so no wall or floor can lie along it.
+
+**Years.** From `Cause` and the seven answers of the row:
+
+| Answer | Does |
+|---|---|
+| life, water, on a film that grows (rust, lichen, moss) | spreads from spots with an edge and a thickness, up to all |
+| water, on a film that does not (dirt) | lies thin and evenly, in faint runs down steep faces |
+| wind | dust on what faces up |
+| time | tarnish and greying, by the square root of age |
+| touch | takes the film off at edges, makes them paler AND smoother |
+| radiation | pits: rougher and darker |
+| heat | **nothing yet** |
+
+A coat also comes off by age, and shows what is under it; the soft wood of old boards sinks between the rings.
+
+## Add a kind
+
+One line in `kinds.ts`: substances with shares, sizes in metres, the family's own numbers (their names are in `Family.numbers`), a film and what it answers to. Give its width in `SHOWN` (`tools/kinds/matter-sheets.ts`); if it lies on the ground, add it to `lying` in `tests/unit/engine/kinds-pass.ts`. Then:
+
+```sh
+npx vitest run tests/unit/engine              # about 20 s
+node tools/kinds/matter.mjs <folder> side     # look at it; also: more soft distance ages wet seeds endless
+```
+
+A film must be opaque where it is whole (`film(um)`), and must answer to something, or new things are dirty. The tests catch both.
+
+## Add a family
+
+1. A file in `families/` with `id`, `numbers`, `wgsl` and `twin`; its place at the END of the list in `families/index.ts`.
+2. Use the laws. Never a colour, never free noise as dirt, and every pattern goes through `shows`, `patches`, `line_of` or `bumps`.
+3. At least one kind. The tests then ask for nothing more: means, twin, range.
+4. `node tools/kinds/naga.mjs`, and `node tools/kinds/matter.mjs check` for the twin on real WebGPU.
+
+The interpreter of the tests has two faults to write around: `name.field` as an argument inside a constructor (take it out first with `let`), and a `for` without its first part.
+
+## How the other makers switch over
+
+1. Choose the kind by name (`KINDS.brick(seed)`), or make a row with `made(...)`; put it in your record as a `material`.
+2. In `K_matter` call `mat_at(row, p, n, fp, Cause(edge, own, up, age))`: p in metres **at rest**, z upright. Courses lie along z on walls; form 1 of `sawn` stands.
+3. Delete your colours, your roughness, your noise and `wearOf`. Real pieces (a stone drawn as a body) take the substance of the piece: `crystal` or `layered` with `own` from the piece, not `courses`.
+4. `edge`: 1 at a worn edge. `age`: share of its life, from the clock.
+
+## Cost
+
+**These are counts, not timings. Nothing has run on a graphics chip.** Reads of the hash (about 12 whole-number operations each) for one look, smallest and largest kind of the family, years included:
+
+| Family | 0.3 mm a pixel | 3 mm | 3 cm | 0.3 m | 30 m |
+|---|---|---|---|---|---|
+| grains | 86-126 | 56-107 | 0-86 | 0-8 | 0 |
+| crystal | 61-104 | 40-104 | 24-48 | 8 | 0 |
+| layered | 85-114 | 77-106 | 37-77 | 8-13 | 8 |
+| ice | 105 | 97-105 | 89 | 73 | 0 |
+| courses | 60-120 | 44-113 | 28-64 | 0-24 | 0 |
+| coat | 62-127 | 62-127 | 32-111 | 0-56 | 0 |
+| sawn | 74 | 58 | 24 | 7 | 7 |
+| metal | 64-128 | 64-112 | 48-76 | 0-8 | 0 |
+| leaf | 65 | 40 | 0 | 0 | 0 |
+
+So a near surface costs about 100 hash reads a pixel, a far one almost none; no texture is read. A full picture of near ground at 3024 x 1890 would be 570 million hash reads a frame. Whether that fits in a frame on a laptop chip is **not known** and must be measured first.
+
+**Memory:** 64 bytes a material, 64 a substance, 4 KB for the black body: under 10 KB for all of this.
+
+**Tiles** (`tiles.ts`) are the way out if near ground is too slow: grains and courses only, 8 bytes a texel, 128 x 128 texels, 256 tiles = 32 MB, at most 8 made a frame, the largest on the screen first. A tile is young matter; years go on after, so one serves every age. What is not ready is drawn from the row. **The host does not use them yet.** It must bind the store, collect the tiles in the picture, run `bakeCode()` and call `texel_matter` then `mat_aged`. The shader text is valid and the bookkeeping is tested; the bake itself has not been run.
+
+## What the engine must build, most useful first
+
+1. **Time one full picture of near ground** on the real chip, then decide on tiles.
+2. **A sky that has a picture in it, for smooth things.** `matter_sky` takes one mean light. So glaze, polished marble, brushed metal and worn steel look like flat grey paint, which every judge said. No row can mend that.
+3. **Light through** (`thick_m`): ice, snow, salt, marble and leaves are given a depth that nothing reads.
+4. **Shadow in the relief.** Pieces shade themselves but cast nothing on their neighbours. Height is not in `Matter`; one number more would allow it.
+5. **Gleam along one way** for brushed metal, cloth and hair: `Matter` has one roughness.
+6. `Cause` knows an edge but not a hollow, nor what drips from above. Runs under a sill or a rivet need one more number.
+
+## Faults
+
+- Not a photograph yet, by any judge. What they say most: detail lies too evenly; no gloss; one kind of stone is too like the next.
+- Named wrong: laid stone (seen as old brick), heat tiles, copper roof, salt crust, porphyry, painted hull, asphalt (gravel), rusted iron (rock), dry mud, brushed aluminium, marble, ashlar.
+- Large stains on dirt runs do not know where one block ends.
+- `flat_of` changes its axis at 45 degrees: courses and grains show a seam on round bodies. Rock, ice, metal and coats without plates have none.
+- Shares fall under a pixel as their mean, but roughness of two very different surfaces side by side becomes one middle roughness.
+- `between` changes a substance in one step at the middle when the two rows do not share it.
+- The endless maker makes natural ground only: no people's plaster, no beast's coat, nothing under `imagined`. No score of taste; nothing is thrown out.
+- Families still missing: weave and rope, glass, foil, skin, scale, feather and fur, shell and horn, bark, fungus, living light, liquids, thatch.
+- The offline makers were read for numbers and ways; no pair of OLD and NEW pictures was made, and no maker has switched over.
+
+## Of the catalogue
+
+| | |
+|---|---|
+| Entries in the catalogue | 654 |
+| Made here | 43 kinds |
+| Named by a fresh judge | 31 |
+| Weak | 12 |
+
+## Where numbers come from
+
+| What | From | Kind |
+|---|---|---|
+| Minerals, lichens, moss, 0.45 to 0.65 um | `cloud/ground-close` `src/kinds.rs` | from memory there |
+| White paint, red lead, burnt clay, leaf, black silica | `cloud/spacecraft` `src/mats.rs` | from memory there |
+| Six grounds | `body/land/spectra.ts` | from memory, it says so |
+| All others, all beyond 0.7 um, metals' n and k | general knowledge | PRIOR |
+| Thermal inertia of brick, granite, ice, dry sand, iron, steel, aluminium, copper | [thermal effusivity tables](https://en.wikipedia.org/wiki/Thermal_effusivity), seen as a search result | SECONDHAND |
+| Bumps as length to the 0.8 on broken rock | `cloud/rock-look` `land-kinds/matter.ts`, which names Bouchaud | from memory there |
+| Pebbles, boards, brick and stone sizes | the offline makers' records | OURS |
+
+The planned 30 sources were **not read**: the machine could not open the sites, and searches gave names without numbers.
+
+### Downloads to ask for
+
+To replace first, each a small table: iron, aluminium, copper and gold (refractiveindex.info: Johnson and Christy); ice from 0.2 to 30 um ([Warren and Brandt 2008](https://atmos.washington.edu/ice_optical_constants/)); minerals (USGS spectral library); brick, plaster and stone ([Karlsruhe library of urban materials](https://publikationen.bibliothek.kit.edu/1000098762/43042164)).
+
+## Pictures
+
+On `cloud/engine-materials-images`. Drawn by the engine's own shader in software WebGPU, in a plain sun and an even sky, one look a pixel.
