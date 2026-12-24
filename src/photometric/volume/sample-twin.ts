@@ -17,8 +17,9 @@ import { GAMER_DEFAULTS, gamerPhi, gamerSum, type GamerParams, type GamerSample 
 import { VT_INTERIOR, VT_LEVEL_BIAS } from './lattice';
 import {
   VT_EMPTY, VT_FLAT, VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_RESIDENT, VT_SLOT_MASK,
-  VT_COMP_ROWS_SYS, VT_GAS_TABLE, VT_MAX_COMP, VT_SYSTEM_FLOATS, VtNodeWord, VtPrimKind, VtSysRow, VtSystemFloat,
+  VT_GAS_TABLE, VT_MAX_COMP, VT_SYSTEM_FLOATS, VtNodeWord, VtPartRows, VtPrimKind, VtSysRow, VtSystemFloat,
 } from './layout';
+import { GasParams } from '../physics/dust/gas-rows';
 
 export type V3 = [number, number, number];
 export type V4 = [number, number, number, number];
@@ -106,22 +107,22 @@ export class VtTwin {
   private sysU(s: number, o: number) { return this.sysU32[s * VT_SYSTEM_FLOATS + o]!; }
   private sysI(s: number, o: number) { return this.sysI32[s * VT_SYSTEM_FLOATS + o]!; }
   private nodeW(n: number, w: number) { return this.tree.nodes[n * VT_NODE_WORDS + w]!; }
-  /** vt_halo_profile: the halo's vertical profile about its plane (system row 15). */
+  /** vt_halo_profile: the halo's vertical profile about its plane (system row `halo`). */
   haloProfile(pl: V3): number {
-    const r = this.row(this.sysRow + 15);
+    const r = this.row(this.sysRow + VtSysRow.halo);
     return r[2] > 0 ? Math.exp(-Math.abs(pl[2] - r[1]) / Math.max(r[2], 1e-6)) : 1;
   }
 
-  /** vt_halo_inside: the halo ellipsoid (row 15 x in-plane semi-axis, y centre z, w vertical semi-axis). */
+  /** vt_halo_inside: the halo ellipsoid (row `halo`: x in-plane semi-axis, y centre z, w vertical semi-axis). */
   haloInside(pl: V3): number {
-    const r = this.row(this.sysRow + 15);
+    const r = this.row(this.sysRow + VtSysRow.halo);
     if (r[0] <= 0) return 1;
     const q = [pl[0] / r[0], pl[1] / r[0], (pl[2] - r[1]) / Math.max(Math.abs(r[3]), 1e-6)], s = q[0]! * q[0]! + q[1]! * q[1]! + q[2]! * q[2]!;
     return s >= 1 ? 0 : r[3] < 0 ? 1 : 1 - s ** 3;
   }
   /** vt_halo_fade: its mean over a part of a chord. */
   haloFade(d: V3, chord: readonly [number, number], ta: number, tb: number): number {
-    const r = this.row(this.sysRow + 15);
+    const r = this.row(this.sysRow + VtSysRow.halo);
     if (r[0] <= 0 || r[3] < 0) return 1;
     const half = Math.max(0.5 * (chord[1] - chord[0]), 1e-30), deep = Math.min(((d[0] / r[0]) ** 2 + (d[1] / r[0]) ** 2 + (d[2] / Math.max(r[3], 1e-6)) ** 2) * half * half, 1);
     const mid = (0.5 * (ta + tb) - 0.5 * (chord[0] + chord[1])) / half;
@@ -130,7 +131,7 @@ export class VtTwin {
   }
   /** vt_halo_chord: [a, b] of o + d t inside the halo ellipsoid. */
   haloChord(o: V3, d: V3): [number, number] {
-    const r = this.row(this.sysRow + 15);
+    const r = this.row(this.sysRow + VtSysRow.halo);
     if (r[0] <= 0) return [-1e30, 1e30];
     const s = [1 / r[0], 1 / r[0], 1 / Math.max(Math.abs(r[3]), 1e-6)];
     const ro = [o[0] * s[0]!, o[1] * s[1]!, (o[2] - r[1]) * s[2]!], rd = [d[0] * s[0]!, d[1] * s[1]!, d[2] * s[2]!];
@@ -231,12 +232,12 @@ export class VtTwin {
     this.loaded = s;
     const r = this.sysU(s, VtSystemFloat.tables);
     this.sysRow = r;
-    const [r0, r1, r2, r7] = [this.row(r), this.row(r + 1), this.row(r + 2), this.row(r + 7)];
+    const [r0, r1, r2, r7] = [this.row(r + VtSysRow.fieldScale), this.row(r + VtSysRow.fieldShape), this.row(r + VtSysRow.fieldPhase), this.row(r + VtSysRow.fieldGamer)];
     this.field = { topPeriod: r0[0], ratio: r0[1], shear: r0[2], vertical: r0[3], strength: r1[0], core: r1[1],
       regime: 1, phase: [r2[0], r2[1], r2[2]], drive: [r1[2], r1[3]] };
     this.gamer = this.tree.gamer?.[s] ?? { ...GAMER_DEFAULTS, alpha: r7[0], decay: r7[2] };
-    const cfg = this.row(r + 12);
-    const node = (i: number) => this.row(r + 8 + (i >> 2))[i & 3]!;
+    const cfg = this.row(r + VtSysRow.misc);
+    const node = (i: number) => this.row(r + VtSysRow.shear + (i >> 2))[i & 3]!;
     this.shear = (rad: number) => {
       const u = clamp(15 * Math.sqrt(rad / Math.max(cfg[1], 1e-6)), 0, 15);
       const i = Math.min(Math.floor(u), 14), a = node(i), b = node(i + 1);
@@ -300,7 +301,7 @@ export class VtTwin {
   }
 
   private gasRow(u: number, k: number): V4 {
-    const x = clamp(u * 64 - 0.5, 0, 63), i = Math.min(Math.floor(x), 62), r = this.sysRow + 17;
+    const x = clamp(u * 64 - 0.5, 0, 63), i = Math.min(Math.floor(x), 62), r = this.sysRow + VtSysRow.heights;
     const a = this.row(r + 2 * i + k), b = this.row(r + 2 * (i + 1) + k);
     return a.map((v, c) => mix(v, b[c]!, x - i)) as V4;
   }
@@ -315,20 +316,20 @@ export class VtTwin {
   }
   private gasBlockRow(gb: number, u: number, k: number): V4 {
     const x = clamp(u * VT_GAS_TABLE - 0.5, 0, VT_GAS_TABLE - 1), i = Math.min(Math.floor(x), VT_GAS_TABLE - 2);
-    const a = this.row(gb + 4 + 2 * i + k), b = this.row(gb + 4 + 2 * (i + 1) + k);
+    const a = this.row(gb + GasParams.at.profile + 2 * i + k), b = this.row(gb + GasParams.at.profile + 2 * (i + 1) + k);
     return a.map((v, c) => mix(v, b[c]!, x - i)) as V4;
   }
   /** vt_gas_direct: amplitudes per phase, clumped H2 and d at local pl, footprint fpl (local). */
   gasDirect(sys: number, pl: V3, fpl: number): { a: V4; clumped: number; d: number; young: number; dig: number } {
     const g = { a: [0, 0, 0, 0] as V4, clumped: 0, d: 0, young: 0, dig: 0 };
-    const r0 = this.sysU(sys, VtSystemFloat.tables) + VtSysRow.comps;
+    const r0 = this.sysU(sys, VtSystemFloat.tables) + VtSysRow.comp;
     const tu = new Uint32Array(this.tree.tables.buffer, this.tree.tables.byteOffset, this.tree.tables.length);
-    const nc = Math.min(tu[4 * (r0 + 4) + 3]!, VT_MAX_COMP);
+    const nc = Math.min(tu[4 * r0 + VtPartRows.float('info', 'count')]!, VT_MAX_COMP);
     for (let c = 0; c < nc; c++) {
-      const cr = r0 + c * VT_COMP_ROWS_SYS;
+      const cr = r0 + c * VtPartRows.rows;
       const col = [0, 1, 2, 3].map(j => this.row(cr + j));
       const q = [0, 1, 2].map(r => col[0]![r]! * pl[0] + col[1]![r]! * pl[1] + col[2]![r]! * pl[2] + col[3]![r]!) as V3;
-      const info = [0, 1, 2, 3].map(j => tu[4 * (cr + 4) + j]!), geo = this.row(cr + 5);
+      const info = [0, 1, 2, 3].map(j => tu[4 * (cr + VtPartRows.at.info) + j]!), geo = this.row(cr + VtPartRows.at.geom);
       const gb = info[2]!, geom = this.row(gb);
       const r = Math.max(Math.hypot(q[0], q[1]), 1e-9), u = Math.log(r / geom[0]) / geom[1];
       const turns = (Math.atan2(q[1], q[0]) - this.gasBlockRow(gb, u, 0)[3]) / (2 * Math.PI), v = turns - Math.floor(turns);
@@ -355,10 +356,10 @@ export class VtTwin {
   }
 
   heights(pl: V3): { h: V4; dig: number } {
-    const g = this.row(this.sysRow + 13);
+    const g = this.row(this.sysRow + VtSysRow.geom);
     const u = Math.log(Math.max(Math.hypot(pl[0], pl[1]), 1e-9) / g[0]) / g[1];
     const row = this.gasRow(u, 0);
-    return { h: [Math.max(row[0], 1e-9), Math.max(row[1], 1e-9), Math.max(row[2], 1e-9), g[3]], dig: this.row(this.sysRow + 14)[0] };
+    return { h: [Math.max(row[0], 1e-9), Math.max(row[1], 1e-9), Math.max(row[2], 1e-9), g[3]], dig: this.row(this.sysRow + VtSysRow.dig)[0] };
   }
 
   // ---------------------------------------------------------- bricks
@@ -543,7 +544,7 @@ export class VtTwin {
         if (mask & VT_DUST) {
           const kap = [gd.a[0] * VtTwin.sech2(d, h[0]), gd.a[1] * VtTwin.sech2(d, h[1]), gd.a[2] * VtTwin.sech2(d, h[2]), gd.a[3] * VtTwin.expp(d, h[3])];
           const layer = cav.blend > 0 ? VtTwin.solarLayer(cav, pl[2], hs.h[3]) : [0, 0, 0, 0];
-          const calm = [0, 0, VT_CALM * Math.exp(-this.row(this.sysU(sys, VtSystemFloat.tables) + VtSysRow.misc2)[1] * gd.young), 0];
+          const calm = [0, 0, VT_CALM * Math.exp(-this.row(this.sysU(sys, VtSystemFloat.tables) + VtSysRow.dig)[1] * gd.young), 0];
           const of = (f: number[], i: number) => mix(f[0]!, f[1]!, calm[i]!);   // vt_phase_phi
           kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + (v * of(phi, i) * (1 - cav.blend) + layer[i]! * of(detail, i)) * cav.f * lw; });
           x.kappaClumped += gd.clumped * VtTwin.sech2(d, h[0]) * phi[0]! * (1 - cav.blend) * cav.f * lw;
@@ -641,7 +642,7 @@ export class VtTwin {
 
   /** vt_sheet_at: heights where the step comes nearest to the sheet, and the point that stands for its dust. */
   private sheetAt(pa: V3, pb: V3, da: number, db: number, jitter: number) {
-    const dd = db - da, w = this.row(this.sysRow + 13)[3];
+    const dd = db - da, w = this.row(this.sysRow + VtSysRow.geom)[3];
     const near = clamp(0.5 - 0.5 * (da + db) * dd / (dd * dd + w * w), 0, 1);
     const hs = this.heights(pa.map((v, i) => mix(v, pb[i]!, near)) as V3), k = 1.813799364 / hs.h[2];
     return { hs, s: VtTwin.profileAt(da * k, db * k, jitter) };
@@ -649,7 +650,7 @@ export class VtTwin {
 
   /** vt_halo_mean_exp: mean of haloProfile between heights za and zb. */
   private haloMeanExp(za: number, zb: number): number {
-    const r = this.row(this.sysRow + 15);
+    const r = this.row(this.sysRow + VtSysRow.halo);
     if (r[2] <= 0) return 1;
     const phi1 = (x: number) => x < 1e-3 ? 1 - x * (0.5 - x / 6) : (1 - Math.exp(-x)) / x;
     const a = (za - r[1]) / r[2], b = (zb - r[1]) / r[2], dz = Math.abs(b - a), aa = Math.abs(a), bb = Math.abs(b);
@@ -695,7 +696,7 @@ export class VtTwin {
       const hc = this.haloChord(ol, dl), ha = Math.max(ta, hc[0]), hb = Math.min(tb, hc[1]);
       col[3] += (gm.a[3] * f[3] * wm + lay[3]) * cav;
       if (hb > ha) {
-        const za = at(ha)[2], zb = at(hb)[2], r = this.row(this.sysRow + 15);
+        const za = at(ha)[2], zb = at(hb)[2], r = this.row(this.sysRow + VtSysRow.halo);
         const th = mix(ha, hb, r[2] > 0 ? VtTwin.profileAt((za - r[1]) / r[2], (zb - r[1]) / r[2], ray.jitter) : ray.jitter);
         const n = this.locate(sys, s.node[k]!, at(th), Math.floor(this.vtLevel(fpl, sys)));
         if (n !== VT_NONE) col[3] += this.fetchDust(n, at(th)) * this.haloMeanExp(za, zb) * this.haloFade(dl, hc, ha, hb) * (hb - ha) * Math.hypot(...dl);

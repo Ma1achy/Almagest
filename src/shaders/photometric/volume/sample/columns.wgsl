@@ -26,14 +26,14 @@ fn vt_profile_at(a: f32, b: f32, j: f32) -> f32 {
 // Signed distance to the primary sheet at pl (vt_gas_direct's d alone: one map read).
 fn vt_sheet_d(sys: u32, pl: vec3f, fpl: f32) -> f32 {
   let r0 = vt_systems[sys].tables.x + VT_SYS_COMP;
-  let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
+  let nc = min(bitcast<u32>(vt_tables[r0 + VT_PART_INFO].w), VT_MAX_COMP);
   var d = 0.0;
   for (var c = 0u; c < nc; c++) {
-    let cr = r0 + c * VT_COMP_ROWS_SYS;
-    let info = bitcast<vec4u>(vt_tables[cr + 4u]);
+    let cr = r0 + c * VT_PART_ROWS;
+    let info = bitcast<vec4u>(vt_tables[cr + VT_PART_INFO]);
     if ((info.y & 1u) == 0u) { continue; }
     let q = mat4x3f(vt_tables[cr].xyz, vt_tables[cr + 1u].xyz, vt_tables[cr + 2u].xyz, vt_tables[cr + 3u].xyz) * vec4f(pl, 1.0);
-    let geo = vt_tables[cr + 5u];
+    let geo = vt_tables[cr + VT_PART_GEOM];
     let geom = vt_tables[info.z];
     let r = max(length(q.xy), 1e-9);
     let u = log(r / geom.x) / geom.y;
@@ -50,7 +50,7 @@ fn vt_sheet_d(sys: u32, pl: vec3f, fpl: f32) -> f32 {
 struct VtSheetAt { hs: VtHeights, s: f32 }
 fn vt_sheet_at(pa: vec3f, pb: vec3f, da: f32, db: f32, jitter: f32) -> VtSheetAt {
   let dd = db - da;
-  let w = vt_tables[vt_sys_row + 13u].w;
+  let w = vt_tables[vt_sys_row + VT_SYS_GEOM].w;
   let near = clamp(0.5 - 0.5 * (da + db) * dd / (dd * dd + w * w), 0.0, 1.0);
   let hs = vt_heights(mix(pa, pb, near));
   // The warm layer's exponential tail: the widest and, far out, the main one.
@@ -59,7 +59,7 @@ fn vt_sheet_at(pa: vec3f, pb: vec3f, da: f32, db: f32, jitter: f32) -> VtSheetAt
 }
 // Point of the halo chord [ha, hb] (ray t) that stands for its dust.
 fn vt_halo_at(sys: u32, za: f32, zb: f32, jitter: f32) -> f32 {
-  let r = vt_tables[vt_systems[sys].tables.x + 15u];
+  let r = vt_tables[vt_systems[sys].tables.x + VT_SYS_HALO];
   if (r.z <= 0.0) { return jitter; }
   return vt_profile_at((za - r.y) / r.z, (zb - r.y) / r.z, jitter);
 }
@@ -107,7 +107,7 @@ fn vt_disc_column(sys: u32, pa: vec3f, pb: vec3f, len: f32, fpl: f32, jitter: f3
   }
   let tau = gm.a * f + vec4f(gm.clumped * f.x, 0.0, 0.0, 0.0);
   // The 21 cm line, when the bands hold it.
-  if (vt_tables[1].y > 0.0) { vt_col.neb.z += dot(tau.yz, vt_hi_gain(mix(pa, pb, sh.s))); }
+  if (vt_tables[VT_FRAME_STEPS].y > 0.0) { vt_col.neb.z += dot(tau.yz, vt_hi_gain(mix(pa, pb, sh.s))); }
   if (gm.young + gm.dig > 0.0) {
     let l2 = vt_local_per_world(sys) * vt_local_per_world(sys);
     let k = gm.young * l2;

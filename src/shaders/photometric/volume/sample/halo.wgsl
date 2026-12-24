@@ -16,7 +16,7 @@ struct VtCavity { f: f32, blend: f32, wall: f32, sol: vec4f, plane: f32, h: vec3
 // height; dust-volume-deposit halo_density's exp(-|z|/.78)). C1.y stores the
 // halo over this profile, so coarse bricks carry its vertical shape exactly.
 fn vt_halo_profile(sys: u32, pl: vec3f) -> f32 {
-  let r = vt_tables[vt_systems[sys].tables.x + 15u];
+  let r = vt_tables[vt_systems[sys].tables.x + VT_SYS_HALO];
   if (r.z <= 0.0) { return 1.0; }
   return exp(-abs(pl.z - r.y) / r.z);
 }
@@ -27,7 +27,7 @@ fn vt_halo_profile(sys: u32, pl: vec3f) -> f32 {
 // resampled by coarse texels. The dust fades out towards it as 1 - q^6 (q: share of the way from the middle), or a lens of light
 // with a sharp rim stands round an edge-on disc. w below 0: cut hard there, as before.
 fn vt_halo_inside(sys: u32, pl: vec3f) -> f32 {
-  let r = vt_tables[vt_systems[sys].tables.x + 15u];
+  let r = vt_tables[vt_systems[sys].tables.x + VT_SYS_HALO];
   if (r.x <= 0.0) { return 1.0; }
   let q = vec3f(pl.xy / r.x, (pl.z - r.y) / max(abs(r.w), 1e-6));
   let s = dot(q, q);
@@ -35,7 +35,7 @@ fn vt_halo_inside(sys: u32, pl: vec3f) -> f32 {
 }
 // Mean of vt_halo_inside over the part [ta, tb] of a chord (vt_halo_chord) of the ray's direction d: exact, by four points.
 fn vt_halo_fade(sys: u32, d: vec3f, chord: vec2f, ta: f32, tb: f32) -> f32 {
-  let r = vt_tables[vt_systems[sys].tables.x + 15u];
+  let r = vt_tables[vt_systems[sys].tables.x + VT_SYS_HALO];
   if (r.x <= 0.0 || r.w < 0.0) { return 1.0; }
   let half = max(0.5 * (chord.y - chord.x), 1e-30);
   let rd = d * vec3f(1.0 / r.x, 1.0 / r.x, 1.0 / max(r.w, 1e-6)) * half;
@@ -48,7 +48,7 @@ fn vt_halo_fade(sys: u32, d: vec3f, chord: vec2f, ta: f32, tb: f32) -> f32 {
 }
 // Parameter interval [a, b] of the local ray o + d t inside the halo ellipsoid (b <= a: none).
 fn vt_halo_chord(sys: u32, o: vec3f, d: vec3f) -> vec2f {
-  let r = vt_tables[vt_systems[sys].tables.x + 15u];
+  let r = vt_tables[vt_systems[sys].tables.x + VT_SYS_HALO];
   if (r.x <= 0.0) { return vec2f(-1e30, 1e30); }
   let s = vec3f(1.0 / r.x, 1.0 / r.x, 1.0 / max(abs(r.w), 1e-6));
   let ro = (o - vec3f(0.0, 0.0, r.y)) * s;

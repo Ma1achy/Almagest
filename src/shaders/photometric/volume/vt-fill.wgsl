@@ -32,12 +32,10 @@ struct VtFillJob { node: u32, slot: u32, kind: u32, system: u32 }
 // Storage budget: the device keeps default limits (8 storage buffers per
 // stage) and group 1 takes 3, so the fill's tables share one buffer, f_data:
 //   rows [0, 8 systems)       fill rows (VT_FILL_ROWS per system, below)
-//   then VT_FILL_COMP_ROWS per component (VtFillComp), then GAS_ROWS per gas layer (GasMapParams)
+//   then VT_PART_ROWS per component (VtFillComp), then GAS_PARAM_ROWS per gas layer (GasMapParams)
 // and the per-job results live after the accumulator (VT_RESULT_BASE).
 const VT_FILL_BATCH: u32 = 128u;
 const VT_RESULT_BASE: u32 = 8957952u;    // VT_FILL_BATCH * VT_ACC_JOB
-const VT_FILL_COMP_ROWS: u32 = 6u;
-const VT_GAS_ROWS: u32 = 133u;           // gas-maps.ts GAS_PARAM_VEC4
 // One preimage source of a system (rigid or identity map): canonical point
 // q = canon_from_local * p; `len` canonical length per local length. A face-on
 // column (tau_V) is invariant under a rigid map, so `amp` is 1 there; it is
@@ -145,10 +143,10 @@ var<workgroup> wg_halo: array<atomic<u32>, 2>;  // f32 bits (non-negative): min/
 
 // Conservative per-node disc & halo bounds (reusing 6 idle VtNode words under VT_BOUNDED).
 fn vt_bound_disc(node: VtNode, cr: u32, dst: u32, halo_lo: f32, halo_hi: f32) -> u32 {
-  let info = bitcast<vec4u>(f_data[cr + 4u]);
+  let info = bitcast<vec4u>(f_data[cr + VT_PART_INFO]);
   if ((info.y & 1u) == 0u || any(f_data[cr].xyz != vec3f(1,0,0)) ||
       any(f_data[cr+1u].xyz != vec3f(0,1,0)) || any(f_data[cr+2u].xyz != vec3f(0,0,1)) ||
-      any(f_data[cr+3u].xyz != vec3f(0)) || any(f_data[cr+5u].xy != vec2f(1))) { return 0u; }
+      any(f_data[cr+3u].xyz != vec3f(0)) || any(f_data[cr + VT_PART_GEOM].xy != vec2f(1))) { return 0u; }
   if (!(halo_lo >= 0.0 && halo_hi >= halo_lo && halo_hi < 65000.0)) { return 0u; }
   let h_lo_pad = select(0.0, max(0.0, halo_lo * 0.998 - 1e-6), halo_lo > 0.0);
   let h_hi_pad = select(0.0, halo_hi * 1.002 + 1e-6, halo_hi > 0.0);
@@ -251,16 +249,16 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     f_acc[acc0 + t * VT_ACC_TEXEL + 9u] = 1.0;   // h multiplier
   }
   for (var ci = 0u; ci < ncomp; ci++) {
-    let cr = first + ci * VT_FILL_COMP_ROWS;
+    let cr = first + ci * VT_PART_ROWS;
     var comp: VtFillComp;
     comp.canon_from_local = mat4x3f(f_data[cr].xyz, f_data[cr + 1u].xyz, f_data[cr + 2u].xyz, f_data[cr + 3u].xyz);
-    comp.info = bitcast<vec4u>(f_data[cr + 4u]);
-    comp.geom = f_data[cr + 5u];
+    comp.info = bitcast<vec4u>(f_data[cr + VT_PART_INFO]);
+    comp.geom = f_data[cr + VT_PART_GEOM];
     g_layer = i32(comp.info.x);
-    let gr = gas0 + comp.info.x * VT_GAS_ROWS;
-    u_gas.geom = f_data[gr]; u_gas.bubble0 = f_data[gr + 1u]; u_gas.bubble1 = f_data[gr + 2u]; u_gas.misc = f_data[gr + 3u];
-    for (var q = 0u; q < 128u; q++) { u_gas.rows[q] = f_data[gr + 4u + q]; }
-    u_gas.clouds = f_data[gr + 132u];
+    let gr = gas0 + comp.info.x * GAS_PARAM_ROWS;
+    u_gas.geom = f_data[gr]; u_gas.bubble0 = f_data[gr + GAS_PARAM_BUBBLE0]; u_gas.bubble1 = f_data[gr + GAS_PARAM_BUBBLE1]; u_gas.misc = f_data[gr + GAS_PARAM_MISC];
+    for (var q = 0u; q < 128u; q++) { u_gas.rows[q] = f_data[gr + GAS_PARAM_PROFILE + q]; }
+    u_gas.clouds = f_data[gr + GAS_PARAM_CLOUDS];
     let primary = (comp.info.y & 1u) != 0u;
     let len = comp.geom.x;
     for (var t = li; t < count; t += 64u) {

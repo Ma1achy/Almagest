@@ -341,13 +341,13 @@ fn hii_shine(row: u32, sys: u32, at: vec3f, d: vec3f, t0: f32, t1: f32, half: f3
     wall = mix(wall, w, own);
     open = mix(1.0, min((1.0 - m.w) / max(1.0 - g.z, 0.1), 4.0), own);
   }
-  let k = vt_band(sys, 0u).xyz;
+  let k = vt_band(sys, VT_BAND_EXT).xyz;
   let own_colours = vt_systems[sys].tables.x + VT_SYS_COLOUR;
   let lum = vt_tables[row + HII_LIGHT];
   let mix7 = vt_tables[row + HII_LINES];
   let lines = vt_tables[own_colours].xyz * mix7.x + vt_tables[own_colours + 1u].xyz + vt_tables[own_colours + 2u].xyz * mix7.y
     + vec3f(vt_tables[own_colours].w, vt_tables[own_colours + 1u].w, vt_tables[own_colours + 2u].w) * (vt_tables[row + HII_RIM].x * HII_RIM_MEAN);
   let light = vt_tables[own_colours + 3u].xyz * vt_tables[row + HII_CRAFT].w + lines * (lum.z * g.y * g.z);
-  let through = b_attn(k, wall + kappa * max(r - lit, 0.0), 60.0) * b_phase(vt_band(sys, 2u).xyz, -dot(pos / r, u));
+  let through = b_attn(k, wall + kappa * max(r - lit, 0.0), 60.0) * b_phase(vt_band(sys, VT_BAND_PHASE).xyz, -dot(pos / r, u));
   return vec4f(light * through * (all * per_world * per_world / 12.566371), halo * open * vt_tables[row + HII_OWN].z);
 }

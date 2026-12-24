@@ -83,16 +83,16 @@ var<private> m_ext: vec3f;
 fn m_enter(sys: u32) {
   if (sys == m_sys) { return; }
   m_sys = sys;
-  m_ext = vt_band(sys, 0u).xyz;
+  m_ext = vt_band(sys, VT_BAND_EXT).xyz;
   m_shade = pow(m_ext, vec3f(0.75));
   gas_hii = l_peak(32u * sys);
   gas_dig = l_peak(32u * sys + 3u);
-  gas_hi = l_each(vt_band(sys, 4u).yzw);
+  gas_hi = l_each(vt_band(sys, VT_BAND_LINE).yzw);
 }
 // Opacity of this galaxy, and the least and the greatest of them all.
 fn l_ext() -> Light { return l_each(m_ext); }
-fn l_ext_least() -> Light { return l_each(vt_tables[2].xyz); }
-fn l_ext_most() -> Light { return l_each(vt_tables[3].xyz); }
+fn l_ext_least() -> Light { return l_each(vt_tables[VT_FRAME_EXT_LEAST].xyz); }
+fn l_ext_most() -> Light { return l_each(vt_tables[VT_FRAME_EXT_MOST].xyz); }
 
 // #light-layers begin reads
 fn l_each(a: vec3f) -> Light { return a; } // the same in every layer
@@ -123,8 +123,8 @@ fn b_phase(g: vec3f, mu: f32) -> vec3f {
   return (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * mu, vec3f(1e-3)), vec3f(1.5));
 }
 // Phase function of this galaxy's dust, times 4 pi, and its albedo.
-fn l_phase(mu: f32) -> Light { return l_each(b_phase(vt_band(m_sys, 2u).xyz, mu)); }
-fn l_albedo() -> Light { return l_each(vt_band(m_sys, 1u).xyz); }
+fn l_phase(mu: f32) -> Light { return l_each(b_phase(vt_band(m_sys, VT_BAND_PHASE).xyz, mu)); }
+fn l_albedo() -> Light { return l_each(vt_band(m_sys, VT_BAND_ALBEDO).xyz); }
 fn b_floor(a: vec3f) -> vec3f { return max(a, vec3f(1e-30)); }
 // Transmittance of column x.
 fn b_attn(k: vec3f, x: f32, cap: f32) -> vec3f { return exp(-min(k * x, vec3f(cap))); }

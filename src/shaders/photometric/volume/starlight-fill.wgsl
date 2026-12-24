@@ -41,7 +41,16 @@ struct SfFill {
   ratio: array<vec4f, 4>,
   systems: vec4u,
 }
-const SF_GAS_ROWS: u32 = 133u;   // rows of one galaxy's gas parameters
+// One galaxy's gas parameters (physics/dust/gas-rows.ts).
+// rows of GAS_PARAM: written by tools/rows/write.mjs, do not edit
+const GAS_PARAM_ROWS: u32 = 133u;
+const GAS_PARAM_GEOM: u32 = 0u;  // rMin, lnSpan, nR, nPhi
+const GAS_PARAM_BUBBLE0: u32 = 1u;  // x, y, z, radius
+const GAS_PARAM_BUBBLE1: u32 = 2u;  // north, south, shell, on
+const GAS_PARAM_MISC: u32 = 3u;  // lifted, driving, digHeight, digShare
+const GAS_PARAM_PROFILE: u32 = 4u;  // 128 rows
+const GAS_PARAM_CLOUDS: u32 = 132u;  // count, halpha, warm, near
+// end of the rows of GAS_PARAM
 
 // The grid the rays read: azimuth, log radius, height.
 const SFB: vec3f = vec3f(256.0, 128.0, 64.0);
@@ -53,7 +62,7 @@ fn sfb_height(k: f32) -> f32 { let q = 2.0 * (k + 0.5) / SFB.z - 1.0; return SFB
 fn sf_gas_row(sys: u32, u: f32, k: u32) -> vec4f {
   let x = clamp(u * 64.0 - 0.5, 0.0, 63.0);
   let i = min(u32(x), 62u);
-  let r = sys * SF_GAS_ROWS + 4u + k;
+  let r = sys * GAS_PARAM_ROWS + GAS_PARAM_PROFILE + k;
   return mix(gas_rows[r + 2u * i], gas_rows[r + 2u * i + 2u], x - f32(i));
 }
 fn sf_layer(d: f32, h: f32) -> f32 {
@@ -97,7 +106,7 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
   let a = (f32(g.x) + 0.5) * 6.283185307 / SFB.x;
   let xy = r * vec2f(cos(a), sin(a));
   let voxel = r * max(SFB_LN / SFB.y, 6.283185307 / SFB.x);
-  let q = sys * SF_GAS_ROWS;
+  let q = sys * GAS_PARAM_ROWS;
   let geom = gas_rows[q];
   let u = log(r / geom.x) / geom.y;
   let row = sf_gas_row(sys, u, 0u);
@@ -108,9 +117,9 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
   let map = textureSampleLevel(t_gas, s_wrap_v, uv, i32(2u * sys), lod);
   let aux = textureSampleLevel(t_gas, s_wrap_v, uv, i32(2u * sys + 1u), lod);
   let edge = clamp((1.0 - u) * geom.z, 0.0, 1.0);
-  let lifted = gas_rows[q + 3u].x;
-  let bc = gas_rows[q + 1u];
-  let bs = gas_rows[q + 2u];
+  let lifted = gas_rows[q + GAS_PARAM_MISC].x;
+  let bc = gas_rows[q + GAS_PARAM_BUBBLE0];
+  let bs = gas_rows[q + GAS_PARAM_BUBBLE1];
   let old = stellar_disc_surface(xy);
   let surf = vec4f(old.x, young[(sys*u32(SFB.y) + g.y)*u32(SFB.x) + g.x], old.y);
   let share0 = sf.share[2u * sys];
@@ -176,7 +185,7 @@ fn sf_dir(i: u32, j: u32, n: vec2u, toward: vec2f) -> SfDir {
 fn sf_self(x: vec4f) -> vec4f { return select((vec4f(1.0) - exp(-x)) / max(x, vec4f(1e-4)), vec4f(1.0) - 0.5 * x, x < vec4f(1e-3)); }
 
 fn sf_position(c: vec3u, sys: u32) -> vec3f {
-  let geom = gas_rows[sys * SF_GAS_ROWS];
+  let geom = gas_rows[sys * GAS_PARAM_ROWS];
   let r = SF_R0 * exp(SF_LN * (f32(c.y) + 0.5) / SF_DIM.y);
   let u = log(r / geom.x) / geom.y;
   let row = sf_gas_row(sys, u, 0u);
@@ -313,7 +322,7 @@ fn dust_at(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= arrayLength(&regions)) { return; }
   let q = regions[id.x];
   let sys = u32(q.w);
-  let geom = gas_rows[sys * SF_GAS_ROWS];
+  let geom = gas_rows[sys * GAS_PARAM_ROWS];
   let h = sf_gas_row(sys, log(max(length(q.xy), 1e-9) / geom.x) / geom.y, 0u).x;
   surroundings[id.x] = vec2f(textureSampleLevel(t_dust, s_wrap_u, sf_grid(sys, q.xyz), 0.0).x, h);
 }

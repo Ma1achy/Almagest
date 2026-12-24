@@ -171,9 +171,9 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0:
       let fp = (fp0 + fp_rate * max(ts, 0.0)) * lw;
       let rl = g.x / q.params.y;
       let core = VT_YOUNG_PC / q.params.y;
-      let reach = select(5.5 * sqrt(max(0.2 * rl * rl, core * core) + 0.25 * fp * fp), max(5.5 * 0.45 * rl, hii_reach(row) / q.params.y), vt_tables[row + 1u].z > 0.0 && rl > 3.0 * fp);
+      let reach = select(5.5 * sqrt(max(0.2 * rl * rl, core * core) + 0.25 * fp * fp), max(5.5 * 0.45 * rl, hii_reach(row) / q.params.y), vt_tables[row + HII_MAP].z > 0.0 && rl > 3.0 * fp);
       // Gas drawn into a cloud is read by the walk that knows the clouds.
-      let lim = select(min(reach, q.params.z), q.params.z, vt_tables[row + 5u].x <= 0.0 && vt_tables[row + 5u].y > 0.0);
+      let lim = select(min(reach, q.params.z), q.params.z, vt_tables[row + HII_GIANT_GAS].x <= 0.0 && vt_tables[row + HII_GIANT_GAS].y > 0.0);
       if (dot(near, near) <= lim * lim) { return true; }
       continue;
     }

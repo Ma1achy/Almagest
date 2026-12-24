@@ -17,7 +17,7 @@ import { VT_HII_BUILD_WGSL } from './fill';
 import type { SumRegion } from './hii-sum';
 import { CRAFT_BLOCK, CRAFT_MIN_MAP, craftRegion, type CraftedRegion } from './crafted-gpu';
 import { birthCloud, birthGas, CLOUD_N, CLUSTER_PC, clusterStars, discMean, frontAge, frontPast, frontReach, leakedPhotons, meanFront, lineMix, regionPast, RIM_MEAN, sourceSpread, type BirthCloud, type HiiCluster } from './hii-clusters';
-import { HiiRows, VT_FRAME_ROWS, VT_HII_ROWS, VT_SYSTEM_ROWS, VtPrimKind, VtSysRow } from './layout';
+import { HiiRows, VT_FRAME_ROWS, VT_HII_ROWS, VT_SYSTEM_ROWS, VtPrimKind, VtSysRows } from './layout';
 import { sumRecord, type RegionLight, type VtPrimSource } from './prims';
 
 type V3 = [number, number, number];
@@ -189,8 +189,8 @@ const ENTRIES = ['hb_sample', 'hb_mean', 'hb_march', 'hb_fill', 'hb_shape', 'hb_
 const OWN_ROWS = VT_HII_ROWS * VT_HII_MAX + CRAFT_BLOCK * SIZES.reduce((a, s) => a + (s.n >= CRAFT_MIN_MAP ? s.count : 0), 0);
 /** ... then, with more regions than seats, each region's first row (0: none), four a row, and each seat's share. */
 export const HII_TABLE_ROWS = OWN_ROWS + VT_HII_ALL / 4 + VT_HII_MAX / 4;
-/** The frame's row on the regions (layout.ts VT_FRAME_SIZES.regions). */
-export const hiiFrameRow = (s: HiiScene) => [s.firstRow, Math.min(s.regions.length, VT_HII_MAX), s.regions.length > VT_HII_MAX ? s.firstRow + OWN_ROWS : 0, s.firstRow + OWN_ROWS + VT_HII_ALL / 4];
+/** The frame's row on the regions (layout.ts VtFrameRows). */
+export const hiiFrameRow = (s: HiiScene) => ({ first: s.firstRow, seats: Math.min(s.regions.length, VT_HII_MAX), list: s.regions.length > VT_HII_MAX ? s.firstRow + OWN_ROWS : 0, shares: s.firstRow + OWN_ROWS + VT_HII_ALL / 4 });
 /** Regions whose crafted gas is worked out per frame: up to about 60 ms each, once. */
 const CRAFT_A_FRAME = 1;
 /** Map texels built a frame: four large maps or sixteen small ones, the largest on screen first. All 152 at once would be one long hold of the GPU. */
@@ -273,7 +273,7 @@ export class VtHii {
     Q.writeBuffer(tables, base, Float32Array.from(R, r => r.row < 0 ? 0 : sc.firstRow + VT_HII_ROWS * r.row));
     Q.writeBuffer(tables, base + 4 * VT_HII_ALL, Float32Array.from(held, r => r?.share ?? 0));
     sc.light = hiiLight(sc);
-    sc.light.forEach((l, s) => { const pc = R.find(r => r.system === s)?.pc ?? 1; Q.writeBuffer(tables, 16 * (VT_FRAME_ROWS + VT_SYSTEM_ROWS * s + VtSysRow.hii), Float32Array.of(l.near, l.reach / pc, l.light)); });
+    sc.light.forEach((l, s) => { const pc = R.find(r => r.system === s)?.pc ?? 1; const p = VtSysRows.part(VT_FRAME_ROWS + VT_SYSTEM_ROWS * s, 'hii', { near: l.near, reach: l.reach / pc, light: l.light }); Q.writeBuffer(tables, p.byte, p.data); });
   }
 
   /**

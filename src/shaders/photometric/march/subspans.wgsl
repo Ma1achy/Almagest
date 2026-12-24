@@ -58,7 +58,7 @@ fn vt_subspan_bound(span: VtSpan, ray: VtRay, ta: f32, tb: f32, k_hi: f32, dust_
       let z0 = unpack2x16float(nd.stars);
       let d_min = max(0.0, max(z_lo - z0.y, z0.x - z_hi));
       let hh = unpack2x16float(nd.curv);
-      let h_dig = vt_tables[vt_systems[sys].tables.x + 14u].x;
+      let h_dig = vt_tables[vt_systems[sys].tables.x + VT_SYS_DIG].x;
       let fpl_min = max(span_fp(ray, ta), vt_frame.pix.y) * lw;
       let phi_max = vt_phi_max(sys, fpl_min);
       if (phi_max > 1.0) { smooth_disc = false; }
