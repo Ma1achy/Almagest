@@ -1405,7 +1405,9 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
     const existingLum = (p: typeof PRESETS.antennae_merger, gain: number): number => {
       let sum = 0;
       for (const g of buildGalaxyScene(p).galaxies) {
-        const gen = generateGalaxySplats(g.spec.params, undefined, { exactBudgetMode: false, starburstGain: gain });
+        // Emitted as the scene emits them, without an equilibrium of their own. An isolated galaxy with gas gives .35 % more:
+        // regions with maps add their line light to their stars' whole light, where a packet's lines are a part of its share.
+        const gen = generateGalaxySplats(g.spec.params, undefined, { exactBudgetMode: false, starburstGain: gain, dustBudget: g.spec.params.nDustEmit });
         sum += sumIntrinsicStellarLum(gen.splats, gen.count) + gen.resolvedStarLum1e6LsunR + gen.mappedLineLum1e6LsunR + gen.mappedStarLum1e6LsunR;
       }
       return sum;
