@@ -2,8 +2,6 @@
  * Optional, toggleable 2D Canvas scientific & engine debug visualisers stacked over WebGPU:
  * - 3D Galactic X/Y/Z triad + 3D dust volume AABB [-4.5, 4.5]^2 x [-0.6, 0.6] + physical scale bar
  * - The octree: the brick tree's nodes by level and residency per channel, the cursor's content and step-footprint levels
- * - Morton 64-splat spatial frustum-culling AABB bricks (visible vs culled vs subdivided)
- * - Live 4-ary splat hierarchy parent -> child tetrahedral subdivision links & level nodes (L0..L3)
  * - 6-DOF Fly Mode cockpit reticle, roll horizon indicator, and speed readout
  */
 
@@ -14,7 +12,6 @@ import {
   projectPoint3DToScreen,
   type CameraState,
 } from '../core/camera';
-import type { HierarchyDebugSnapshot } from './lod-cache';
 import type { OctreeCellDebugBox } from './subsystems/camera-starfield';
 import type { VtDebugNode } from './volume/host';
 
@@ -35,7 +32,7 @@ export function screenRay(cam: CameraState, sx: number, sy: number) {
   const len = Math.hypot(d[0]!, d[1]!, d[2]!);
   return { eye: cameraEye(cam), dir: d.map(v => v / len) as [number, number, number], pix: 2 / f };
 }
-import { type DebugOverlayConfig } from './types';
+import type { DebugOverlayConfig } from './types';
 
 const BOX_EDGES: readonly [number, number][] = [
   [0, 1],
@@ -114,9 +111,7 @@ function levelColorHex(lvl: number, alpha = 0.85): string {
 export function anyVectorOverlayActive(cfg: DebugOverlayConfig): boolean {
   return (
     cfg.showAxesAndDustBox ||
-    cfg.showOctree ||
-    cfg.showMortonBricks ||
-    cfg.showHierarchyTree
+    cfg.showOctree
   );
 }
 
@@ -131,7 +126,6 @@ export function renderDebugOverlay(
   canvas: HTMLCanvasElement,
   cam: CameraState,
   cfg: DebugOverlayConfig,
-  snap: HierarchyDebugSnapshot | null,
   dustBoundsXy = 4.5,
   dustBoundsZ = 0.6,
   octree: OctreeDebug | null = null,
@@ -147,56 +141,7 @@ export function renderDebugOverlay(
 
   if (!anyVectorOverlayActive(cfg)) return;
 
-  // 1. Morton 64-splat frustum bricks
-  if (cfg.showMortonBricks && snap) {
-    for (const br of snap.bricks) {
-      if (!br.visible) {
-        draw3DBox(
-          ctx,
-          cam,
-          br.minX,
-          br.minY,
-          br.minZ,
-          br.maxX,
-          br.maxY,
-          br.maxZ,
-          'rgba(240, 82, 82, 0.24)',
-          1,
-          true,
-        );
-      } else if (br.subdivided) {
-        draw3DBox(
-          ctx,
-          cam,
-          br.minX,
-          br.minY,
-          br.minZ,
-          br.maxX,
-          br.maxY,
-          br.maxZ,
-          'rgba(46, 230, 128, 0.45)',
-          1.15,
-          false,
-        );
-      } else {
-        draw3DBox(
-          ctx,
-          cam,
-          br.minX,
-          br.minY,
-          br.minZ,
-          br.maxX,
-          br.maxY,
-          br.maxZ,
-          'rgba(88, 166, 255, 0.25)',
-          0.9,
-          false,
-        );
-      }
-    }
-  }
-
-  // 2. The octree: the brick tree's nodes coloured by level (relative to
+  // The octree: the brick tree's nodes coloured by level (relative to
   // the root level), solid when resident in view, dashed when held for a
   // predicted eye (prefetch, LRU) and off screen, red when wanted without a
   // slot. Stars: the starfield cells until the stars join the tree (S3).
@@ -225,7 +170,7 @@ export function renderDebugOverlay(
     }
   }
 
-  // 3. 3D Galaxy Dust Volume AABB + Galactic X/Y/Z Axes + Disc Circle
+  // 3D Galaxy Dust Volume AABB + Galactic X/Y/Z Axes + Disc Circle
   if (cfg.showAxesAndDustBox) {
     draw3DBox(
       ctx,
@@ -292,29 +237,5 @@ export function renderDebugOverlay(
         ctx.restore();
       }
     }
-  }
-
-  // 4. 4-Ary Splat Hierarchy parent -> child tetrahedral links & nodes (L0 -> L1 -> L2 -> L3)
-  if (cfg.showHierarchyTree && snap && snap.links.length > 0) {
-    ctx.save();
-    ctx.lineWidth = 1.15;
-    for (const lnk of snap.links) {
-      const p0 = projectPoint3DToScreen(cam, lnk.px, lnk.py, lnk.pz);
-      const p1 = projectPoint3DToScreen(cam, lnk.cx, lnk.cy, lnk.cz);
-      if (!p0 || !p1) continue;
-      if (p1[0] < -40 || p1[0] > cam.width + 40 || p1[1] < -40 || p1[1] > cam.height + 40) continue;
-      const col = levelColorHex(lnk.childLevel, Math.min(0.9, 0.3 + 0.65 * lnk.weight));
-      ctx.strokeStyle = col;
-      ctx.beginPath();
-      ctx.moveTo(p0[0], p0[1]);
-      ctx.lineTo(p1[0], p1[1]);
-      ctx.stroke();
-
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.arc(p1[0], p1[1], lnk.childLevel >= 2 ? 2.0 : 2.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
   }
 }

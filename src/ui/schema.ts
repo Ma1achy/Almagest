@@ -4,7 +4,7 @@ import { incidentStop } from '../photometric/imax-meter';
 import { cineSeconds, lensChoices } from '../../data/devices/imax';
 import { presentationSettings } from '../graph/press';
 import { stageFor } from '../graph/observe';
-import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
+import { USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { idealCamera } from '../photometric/observe/detector';
 import { renderGrid } from '../photometric/scene/units';
 import { type FilmId, reciprocityWarning, filmStop, filmDevice, trackedSeconds } from '../photometric/film/device';
@@ -73,7 +73,6 @@ const families: Record<ScenarioFamilyId, string> = {
   gz2_archetypes: 'Galaxy Zoo morphologies',
 };
 export function createSchema(session: RendererSession, actions: {
-  setExperiment(key: 'g1b' | 'g2', enabled: boolean): void;
   applyPreset(id: string): void;
   runSurprise(): void;
   togglePointerLock(): void;
@@ -174,19 +173,6 @@ export function createSchema(session: RendererSession, actions: {
   o('volumetricScattering', 'Scattered light', {range: [0, 2.5, .02]});
   o('godRayStrength', 'Light shafts', {range: [0, 2.5, .02], kind: 'artistic'});
   o('multiScatterBoost', 'Cloud glow', {range: [.2, 1.6, .02], kind: 'artistic', help: 'Boosts light scattered more than once.'});
-
-  section = 'Experimental';
-  defaults = {};
-  add('g1b', 'G1b · Galaxy potential', {
-    transient: true, read: () => USE_GALAXY_POTENTIAL,
-    write: value => actions.setExperiment('g1b', !!value),
-    caption: () => 'Use gravity to shape spiral arms and rings. Reloads the scene.',
-  });
-  add('g2', 'G2 · Volumetric gas', {
-    transient: true, read: () => USE_GAS_FIELD,
-    write: value => actions.setExperiment('g2', !!value),
-    caption: () => 'Trace dust through 3D gas clouds. Reloads the scene.',
-  });
 
   section = 'Merger';
   defaults = {};
@@ -618,7 +604,7 @@ export function createSchema(session: RendererSession, actions: {
       const effective=sensorHeight/(2*Math.tan(Number(value)*Math.PI/360)*(camera.framingCrop??1));
       session.setCamera({focalLength_mm:effective});
     },read:()=>camera.fovYDeg??55});
-  c('freeZeroGFly', 'Free roll', {read: () => !!camera.freeZeroGFly});
+  c('freeZeroGFly', 'Free roll', {visibleWhen: () => true, read: () => !!camera.freeZeroGFly});
   o('motionBlurStrength', 'Motion blur', {range: [0, 1, .05], kind: 'artistic'});
   add('lock', 'Lock pointer', {transient: true, action: actions.togglePointerLock, caption: () => globalThis.document?.pointerLockElement ? 'Release pointer' : 'Lock pointer'});
   section = 'Viewpoints';
@@ -633,7 +619,7 @@ export function createSchema(session: RendererSession, actions: {
 
   tab = 'analysis';
   section = 'Rendering';
-  p('qualityTier', 'Quality', {options: {'Balanced · 32k': 'laptop_32k', 'High · 96k': 'desktop_96k', 'Ultra · 180k': 'ultra_180k'},
+  p('qualityTier', 'Quality', {options: {Balanced: 'laptop_32k', High: 'desktop_96k', Ultra: 'ultra_180k'},
     write: value => session.applyQualityTier(value as typeof session.qualityTier)});
   add('systemBodies', 'Bodies of a star system', {range: [4, 32, 1], visibleWhen: () => !!session.starSystem?.system,
     read: () => session.starSystem.most, write: value => session.starSystem.setMost(Number(value))});
@@ -641,18 +627,11 @@ export function createSchema(session: RendererSession, actions: {
   add('developer', 'Developer tools', {transient: true, kind: 'diagnostic', read: () => developer, write: value => { developer = !!value; }});
   section = 'Diagnostics';
   defaults = {kind: 'diagnostic', visibleWhen: () => developer, requires: 'developer'};
-  o('shaderDebugMode', 'Shader view', {options: {Photometric: 0, 'Dust depth': 1, Transmission: 2, 'Level of detail': 3, Component: 4, Overdraw: 5, Scattering: 6},
+  o('shaderDebugMode', 'Shader view', {options: {Photometric: 0, 'Dust depth': 1, Transmission: 2, 'Level of detail': 3, Scattering: 6},
     write: value => { debug.shaderDebugMode = obs.shaderDebugMode = value as typeof debug.shaderDebugMode; }});
-  o('provenanceFilter', 'Source filter', {options: {'All sources': -1, 'Main structure': 0, 'Fine detail': 2}});
   d('showOctree', 'Octree');
   d('octreeChannel', 'Octree channel', {options: {Dust: 'dust', Gas: 'gas', 'Ionised gas': 'ionised', Stars: 'stars'},
     visibleWhen: () => developer && debug.showOctree});
-  d('showHierarchyTree', 'Hierarchy tree');
-  d('showMortonBricks', 'Morton bricks');
   d('showAxesAndDustBox', 'Galactic axes');
-  const hierarchy = session.renderer.getHierarchy();
-  const setDepth = (v: Value) => hierarchy.setRuntimeConfig({maxLevel: Number(v)});
-  add('maxHierarchyLevel', 'Split depth', {options: {'0': 0, '1': 1, '2': 2, '3': 3, '4': 4},
-    read: () => hierarchy.maxLevel, restore: setDepth, write: setDepth});
   return controls;
 }

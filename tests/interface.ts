@@ -1,7 +1,7 @@
 /** The interface by name, for the browser tests: what a visitor would reach through its lists. */
 import type { Page } from '@playwright/test';
 
-export const drawn = (page: Page) => page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry && window.__interface?.digicam.engine, null, { timeout: 90_000 });
+export const drawn = (page: Page) => page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry && window.__interface?.digicam.engine && !window.__interface.digicam.opening, null, { timeout: 90_000 });
 export const useDevice = (page: Page, name: string) => page.evaluate(name => {
   const { digicam } = window.__interface!; digicam.wake(); digicam.act('find'); digicam.typed(name);
   const row = digicam.rows().find(r => r.id.startsWith('device-') && r.name.includes(name));

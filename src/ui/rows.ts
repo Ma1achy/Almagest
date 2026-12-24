@@ -8,6 +8,7 @@ export interface Row {
   /** Where it stands in its range, 0 to 1. */ share?: number;
   /** Chosen, in use. */ lit?: boolean;
   /** Cannot be changed now. */ held?: boolean;
+  /** Only a word over the lines below it. */ head?: boolean;
   /** Stands apart from the line before. */ apart?: boolean;
   step?: (d: number, again?: boolean) => void;
   set?: (share: number, again?: boolean) => void;
@@ -15,6 +16,7 @@ export interface Row {
   type?: (text: string) => boolean; typed?: string;
   remove?: () => void;
   picture?: Picture;
+  /** While several are chosen: whether this one is. */ chosen?: boolean;
   /** A small picture, asked for each time the line is drawn. */ image?: () => CanvasImageSource | undefined;
 }
 export interface Picture extends SavedView { id: number; /** A small drawing of it, and the file. */ small?: CanvasImageSource; file?: Blob; bookmark?: boolean; /** In units of the scene or m of the system, with what scene that is. */ at?: [number, number, number]; scene?: string }
