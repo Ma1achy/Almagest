@@ -1,5 +1,6 @@
 import type { Bands, BodyFrame } from './frame';
 import type { BodyScene } from './scene';
+import type { SkyReader } from './hole/layer';
 
 /**
  * Optional parts of the body trace (rings, star surfaces, living worlds). The trace and its light name fixed places, each a line `// #place NAME`; a part
@@ -44,6 +45,8 @@ export interface PartLayer {
   encode?(enc: GPUCommandEncoder, between?: () => void): void;
   /** Something it draws with is still being made. */
   readonly waits?: boolean;
+  /** A sky to read by direction, for a part that bends rays. */
+  sky?: SkyReader | null;
   destroy(): void;
 }
 /** The one order of parts, whatever the order they are asked in. */

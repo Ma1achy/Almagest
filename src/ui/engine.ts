@@ -24,7 +24,8 @@ import { MODES } from '../photometric/drawn/paper';
 import type { Control, Value } from './schema';
 import type { ViewerHistory } from './history';
 import * as say from './say';
-import { PLACES, type Place } from './places';
+import { JETS, PLACES, type Place } from './places';
+import { seededJets } from '../photometric/volume/flow';
 import { nextFlare } from '../photometric/body/star';
 import { DISC_RG, SHADOW_RG } from '../universe/systems/hole';
 import { add, cross, dot, facing, flight, len, round, turned, unit, type Flight, type Pose, type Rows, type V3 } from './travel';
@@ -69,7 +70,9 @@ export class Engine {
 
   readonly film = film;
   readonly scenes = ALL_SCENARIOS;
-  readonly places = PLACES;
+  readonly places: readonly { id: string; name: string; kind: string }[] = [...PLACES, JETS];
+  /** Set out as soon as the galaxy's young clusters are known. */
+  private toJet = false;
   readonly nameOf = sceneName;
   /** What the present bands leave out, in words. */
   missing() { return missingLight(this.session); }
@@ -245,9 +248,9 @@ export class Engine {
 
   // ---------------------------------------------------------------- scenes
 
-  private leaveAll() { this.glide = this.yaw = this.pitch = 0; this.trip = null; this.walking = false; this.about = null; this.playing = false; this.mapped = false; this.home = null; }
+  private leaveAll() { this.toJet = false; this.glide = this.yaw = this.pitch = 0; this.trip = null; this.walking = false; this.about = null; this.playing = false; this.mapped = false; this.home = null; }
   loadScene(id: string) {
-    const own = /^system:(\d{1,15})$/.exec(id), place = PLACES.find(p => p.id === id), now = id === 'two-suns' || own || place ? MILKY_WAY_SCENARIO_ID : id;
+    const own = /^system:(\d{1,15})$/.exec(id), place = PLACES.find(p => p.id === id), now = id === JETS.id ? JETS.galaxy : id === 'two-suns' || own || place ? MILKY_WAY_SCENARIO_ID : id;
     this.history.edit(() => {
       this.leaveAll();
       this.noSystem();
@@ -255,6 +258,7 @@ export class Engine {
       this.made = null;
       if (id === 'two-suns') this.enterSystem();
       if (place) this.enterPlace(place);
+      if (id === JETS.id) { this.session.setParams({ jets: JETS.count }); this.toJet = true; }
       if (own) this.enterSystem({ seed: Number(own[1]), mass: 1, age: 4.6, metals: 0, at: this.besideSun() });
     });
     this.keepBase();
@@ -268,6 +272,14 @@ export class Engine {
     const w = this.sphere(this.world)!;
     this.put(this.near2(w, 3.2, 40));
     this.about = { id: w.id };
+  }
+  private besideJet() {
+    const p = this.session.params, jet = seededJets(this.session.renderer.getStructureAnchors(), p.seed, p.jets ?? 0)[0];
+    if (!jet) return;
+    this.toJet = false;
+    const far = JETS.farPc * M_PER_PC / this.unitM, dir = unit([.4, -.8, .35]), at = [...jet.centre] as V3;
+    this.put({ at: add(at, dir, far), rows: facing([-dir[0], -dir[1], -dir[2]], [0, 0, 1]) }, this.frames.scene);
+    this.changed();
   }
   private enterPlace(p: Place) {
     this.openSystem(p.system);
@@ -499,6 +511,7 @@ export class Engine {
   }
   /** One frame of moving. `keys`: what is held, -1 to 1. */
   tick(dt: number, keys: FlyInputState, fast = false): FlyInputState {
+    if (this.toJet) this.besideJet();
     const c = this.session.camera, held = Math.abs(keys.forward) + Math.abs(keys.right) + Math.abs(keys.up) + Math.abs(keys.roll) > 1e-4;
     if (this.trip) {
       if (held && !this.mapped) this.halt();
