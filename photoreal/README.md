@@ -56,7 +56,7 @@ npm run test:parity          # every Playwright suite in playwright.config.ts (h
 npm run generate:instruments # after editing data/instruments/
 ```
 
-Playwright builds and serves a fresh preview itself (`tools/test-preview.mjs`) and needs Chrome with WebGPU. On the shared Mac, run GPU work inside the GPU lock, for example `zsh "$LAB/tmp/gpulock.sh" npx playwright test dust.spec.ts`; set `GPU_EXCLUSIVE=1` for timing runs. [tests/psf/README.md](tests/psf/README.md) shows the full pattern.
+Playwright builds and serves a fresh preview itself (`tools/test-preview.mjs`) and needs Chrome with WebGPU. On the shared Mac, run GPU work inside the GPU lock (`LAB` is the folder that holds the shared `tmp/` and `refs/`), for example `zsh "$LAB/tmp/gpulock.sh" npx playwright test dust.spec.ts`; set `GPU_EXCLUSIVE=1` for timing runs. [tests/psf/README.md](tests/psf/README.md) shows the full pattern.
 
 Performance:
 
