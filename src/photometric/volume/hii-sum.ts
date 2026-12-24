@@ -43,7 +43,9 @@ type Bricks = Map<number, Brick>;
 /** Nodes that hold the sum for `set`, with what reaches each. Breadth first over the scene's tree. */
 export function sumNodes(tree: VtTree, set: readonly SumRegion[], cells: (r: SumRegion) => number, pixel: (centre: V3, system: number) => number = () => 0, maxLevel = 16): Map<number, SumRegion[]> {
   const out = new Map<number, SumRegion[]>();
-  tree.roots.forEach(({ first, dims }, system) => {
+  tree.roots.forEach((root, system) => {
+    if (!root) return;
+    const { first, dims } = root;
     const own = set.filter(r => r.system === system);
     if (!own.length) return;
     const away = (c: V3, lo: V3, e: number) => Math.hypot(...c.map((x, a) => Math.max(lo[a]! - x, 0, x - lo[a]! - e)));

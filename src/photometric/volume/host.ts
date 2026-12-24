@@ -275,7 +275,7 @@ export class VtHost {
       return sc.res.select(i,c,local,{frame});
     });
     this.upload(sc);
-    const at = sc.tree.systems.map(m => [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
+    const at = sc.tree.systems.map(m => [0, 1, 2].map(j => !m ? 0 : m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
     const maps = this.hii.encode(enc, this.bindGroup()!, this.tables, at, pix);
     this.fills += maps;
     // What is made here goes alone: each kind has a most a frame, and together with a march they would not fit.
@@ -303,6 +303,7 @@ export class VtHost {
   private objects(enc: GPUCommandEncoder, sc: VtScene, eye: V3, ahead: V3, half: number, pix: number) {
     const local = sc.frames.map(f => originIn(sc.frame, f, eye));
     const looks = sc.tree.systems.map((m, i) => {
+      if (!m) return { eye: local[i]!, ahead, half };
       const a = [0, 1, 2].map(j => m[j]! * ahead[0] + m[j + 4]! * ahead[1] + m[j + 8]! * ahead[2]), l = Math.hypot(...a);
       return { eye: local[i]!, ahead: a.map(x => x / l) as V3, half };
     });
@@ -328,8 +329,8 @@ export class VtHost {
   private upload(sc: VtScene) {
     const t = sc.tree, Q = this.device.queue;
     uploadNodes(Q, this.nodes, t);
-    if (sc.prims.length && (t.count !== sc.primsAt || this.flows.version !== this.flowsAt)) {
-      sc.primsAt = t.count;
+    if (sc.prims.length && (t.made !== sc.primsAt || this.flows.version !== this.flowsAt)) {
+      sc.primsAt = t.made;
       this.flowsAt = this.flows.version;
       const pr = packPrims(sc, this.flows.prims);
       if (pr.byteLength > this.prims.size) {
