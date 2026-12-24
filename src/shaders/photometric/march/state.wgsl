@@ -155,14 +155,12 @@ const DV_NO_DISC: f32 = 1e-9;
 // The ray through full-resolution position xp (its samples at m_jit of each step).
 fn m_aim(xp: vec2f, jitter: f32) {
   dv_froxel_aim(xp);
-  let focal = obs.reserved0.y;
   m_jit = jitter;
-  let d_v = vec3<f32>((xp.x - obs.cam_r0.w) / focal, (xp.y - obs.cam_r1.w) / focal, -1.0);
-  m_dlen = length(d_v);
-  // #flow fl_d = d_v.xy;
-  m_dir = vec3<f32>(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
-  let o_v = vec3<f32>(d_v.xy * obs.screen_cfg.z, 0.0);
-  m_eye = u_acc.at.xyz + vec3<f32>(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
+  let ray = pixel_ray(xp);
+  m_dlen = ray.d_len;
+  // #flow fl_d = ray.slope;
+  m_dir = ray.dir;
+  m_eye = u_acc.at.xyz + ray.eye;
   m_k = 0u;
   dv_cross_begin();
   m_threshold = dv_cross_level(0u);

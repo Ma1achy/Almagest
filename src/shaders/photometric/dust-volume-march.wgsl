@@ -31,6 +31,7 @@
 // at (or, for a distant eye, projected onto) zero, and no galaxy coordinate
 // passes through f32 (docs/nested-frames.md).
 // #import ./march/bindings.wgsl
+// #import ./march/ray.wgsl
 // #import ./march/light.wgsl
 // #import ./march/regions.wgsl
 // #import ./march/stars.wgsl
