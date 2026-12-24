@@ -724,7 +724,7 @@ export class Digicam {
       return { left: ['', by(-1, 0)], right: ['Move', by(1, 0)], up: ['', by(0, -1)], down: ['', by(0, 1)], set: ['Set point', () => this.point(m.at)] }; }
     if (e.mapped) {
       const t = e.targets(), at = t.findIndex(x => x.id === this.mapPick?.id), n = e.mapSteps().length, hop = (d: number) => t.length ? () => { const x = t[(at < 0 ? d > 0 ? 0 : t.length - 1 : at + d + t.length) % t.length]!; this.mapPick = { id: x.id, name: x.name, distance: e.fromYou(x.id) }; this.sound('move'); this.touch(); } : null, pick = this.mapPick;
-      return { left: ['', hop(-1)], right: [t.length ? 'Next' : '', hop(1)], up: [n > 1 && e.mapStep < n - 1 ? e.mapSteps()[e.mapStep + 1]! : '', e.mapStep < n - 1 ? () => { e.toStep(e.mapStep + 1); this.mapPick = null; } : null, 'motor'], down: [n > 1 && e.mapStep ? e.mapSteps()[e.mapStep - 1]! : '', e.mapStep ? () => { e.toStep(e.mapStep - 1); this.mapPick = null; } : null, 'motor'],
+      return { left: ['', hop(-1)], right: [t.length ? 'Next' : '', hop(1)], up: [e.mapStep ? 'In' : '', e.mapStep ? () => { e.toStep(e.mapStep - 1); this.mapPick = null; } : null, 'motor'], down: [e.mapStep < n - 1 ? 'Out' : '', e.mapStep < n - 1 ? () => { e.toStep(e.mapStep + 1); this.mapPick = null; } : null, 'motor'],
         set: [pick ? 'Go' : '', pick ? () => this.goPick() : null, 'ok'] };
     }
     if (e.trip) return { ...all, set: ['Stop', () => e.halt(), 'detent'] };
@@ -819,7 +819,7 @@ export class Digicam {
     if (this.fault) return ['', ''];
     if (!e) return [this.wait.bar ? '' : this.starting ?? '', ''];
     if (e.trip) return [e.trip.name, say.speed(e.speed())];
-    if (e.mapped) return ['Map', e.mapSteps()[e.mapStep]!];
+    if (e.mapped) return [e.mapName(), ''];
     if (this.measure) return ['Measure', ''];
     if (this.page) {
       const p = this.page, x = p.id === 'picture' || p.id === 'share' ? this.pictureOf() : p.id === 'places' && p.tab === 0 ? this.rows()[p.row]?.picture : undefined;
