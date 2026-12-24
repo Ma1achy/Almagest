@@ -10,7 +10,7 @@ import { HOLE_TWIST, STRUCTURE_TWIST } from '../gas/disc-structure';
 import { KAPPA_D } from '../gas/metallicity';
 import { MSUN, M_H, PC, TAU_V_PER_H } from '../spectrum/domain';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
-import { cloudComponents, type Complex } from '../../subsystems/local-ism';
+import { cloudComponents, nearClouds, measuredShare, NEAR_WARM, type Complex } from '../../subsystems/local-ism';
 import { namedClouds } from './named-clouds';
 import { dispersionHI, dispersionH2, verticalAt } from '../gas/vertical';
 import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
@@ -33,7 +33,7 @@ export interface GasMaps {
   map: Float32Array;
   /** rgba per texel: r mid-plane z (scene units), g face-on source of the diffuse ionised layer and b young-star weight (both unit integral, per scene unit^2), a clumped molecular tau_V (face-on). */
   aux: Float32Array;
-  /** Named clouds, CLOUD_ROWS vec4s each (named-clouds.ts); the count is params[4 * (GAS_PARAM_VEC4 - 1)]. */
+  /** Named clouds, CLOUD_ROWS vec4s each (named-clouds.ts); the count is params[4 * (GAS_PARAM_VEC4 - 1)], and the last params[4 * GAS_PARAM_VEC4 - 1] of them are the measured clouds near the Sun (nearClouds). */
   clouds: Float32Array;
   rMin: number;
   lnSpan: number;
@@ -68,17 +68,20 @@ export const HALPHA_PER_SFR = 1.26e41;
 // factor in double precision when converting the march output to flux.
 export const HALPHA_UNIT = 1e41;
 // Diffuse ionised gas: about half the H-alpha of a star-forming disc
-// (Oey+2007 ApJ 661 801, mean 0.59 in SINGG), in a layer of ~1 kpc scale
-// height (Reynolds layer; Haffner+1999 ApJ 523 223).
+// (Oey+2007 ApJ 661 801, mean 0.59 in SINGG). Its light goes as the square
+// of the electrons' density, so it falls by e in a third of a kiloparsec
+// while they reach 1 kpc (gas.json digHeight).
 export const DIG_FRACTION = .5;
-export const DIG_HEIGHT_KPC = 1;
+export const DIG_HEIGHT_KPC = p.digHeight;
+/** How far up the disc's ionising light is taken to spread before the gas takes it: the height of the electrons [assumed]. */
+export const DIG_REACH_KPC = 1;
 /** Cells per side of the grid the layer's source is spread on; at z = 1 kpc cells under 1 kpc sum to within 0.2 %. */
 export const DIG_GRID = 64;
 /**
  * Share of a point source's ionising light that crosses a unit area at
  * height z and in-plane distance d: z / (2 pi (d^2 + z^2)^(3/2)), the flux
- * through a plane, whole over the plane. Evaluated at the layer's scale
- * height, so gas 1 kpc up is lit by the disc within about 1 kpc, not only by
+ * through a plane, whole over the plane. Evaluated at DIG_REACH_KPC, so
+ * gas 1 kpc up is lit by the disc within about 1 kpc, not only by
  * the stars directly beneath it.
  */
 export const digKernel = (d2: number, z: number) => z / (2 * Math.PI * (d2 + z * z) ** 1.5);
@@ -106,7 +109,7 @@ function digNorms(rMinKpc: number, lnSpan: number, m: number) {
   return Array.from(r, (s) => {
     let sum = 0;
     for (let i = 0; i < m; i++) for (let j = 0; j < m; j++)
-      sum += area(i) * digKernel(s * s + r[i]! ** 2 - 2 * s * r[i]! * Math.cos(2 * Math.PI * j / m), DIG_HEIGHT_KPC);
+      sum += area(i) * digKernel(s * s + r[i]! ** 2 - 2 * s * r[i]! * Math.cos(2 * Math.PI * j / m), DIG_REACH_KPC);
     return 1 / sum;
   });
 }
@@ -132,7 +135,7 @@ function spreadDig(aux: Float32Array, offsets: readonly number[], nPhi: number, 
     let s = 0;
     for (let i = 0; i < m; i++) {
       const p = r(I) ** 2 + r(i) ** 2, q = 2 * r(I) * r(i);
-      for (let j = 0; j < m; j++) s += src[i * m + j]! * digKernel(p - q * Math.cos(turn * (J - j) / m), DIG_HEIGHT_KPC);
+      for (let j = 0; j < m; j++) s += src[i * m + j]! * digKernel(p - q * Math.cos(turn * (J - j) / m), DIG_REACH_KPC);
     }
     out[I * m + J] = s;
   }
@@ -216,7 +219,10 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
   // Where a row had less clumped dust than its clouds, shrink them all.
   if (wanted > removed) for (const c of clouds) c.mass *= removed / wanted;
   const params = new Float32Array(4 * GAS_PARAM_VEC4);
-  const components = clouds.flatMap(cloudComponents);
+  // The clouds measured round the Sun hold what the map leaves out there (rasterRows), so they take nothing from the rings.
+  const near = named && (ctx.params.localBubble ?? 0) > 0 ? nearClouds(k) : [];
+  const components = [...clouds.flatMap(cloudComponents), ...near];
+  params[4 * GAS_PARAM_VEC4 - 1] = near.length;
   params[4 * (GAS_PARAM_VEC4 - 1)] = components.length;
   // H-alpha (10^41 erg/s) of the whole disc's star formation: multiplies the two unit-integral weights.
   params[4 * (GAS_PARAM_VEC4 - 1) + 1] = HALPHA_PER_SFR / HALPHA_UNIT * sfrTotal;
@@ -269,7 +275,7 @@ function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
   rows: ReturnType<typeof prepareGasMaps>['rows'], header: Omit<GasMaps, 'map' | 'aux'>, nPhi: number): GasMaps {
   const nR = rows.length;
   const t = gas.tables, g = t.profiles;
-  const patterns = armPatterns(ctx);
+  const patterns = armPatterns(ctx), solar = (ctx.params.localBubble ?? 0) > 0;
   const map = new Float32Array(4 * nR * nPhi);
   const aux = new Float32Array(4 * nR * nPhi);
   for (const [i, row] of rows.entries()) {
@@ -284,14 +290,15 @@ function rasterRows(gas: AnalyticDiscGas, ctx: GalaxyStructureContext,
     }
     for (let j = 0; j < nPhi; j++) {
       const o = 4 * (i * nPhi + j), h2 = w.H2[j]!, hi = row.atomic * w.HI[j]!, cold = w.cold[j]!;
-      map[o] = row.diffuse * Math.max(0, (h2 - (1 - p.diffuseH2) * w.clumped[j]!) / p.diffuseH2);
-      map[o + 1] = cold * hi;
-      map[o + 2] = (1 - cold) * p.warmDust * hi;
+      const phi = 2 * Math.PI * (j + .5) / nPhi + offset, left = solar ? 1 - measuredShare(r * Math.cos(phi), r * Math.sin(phi)) : 1;
+      map[o] = left * row.diffuse * Math.max(0, (h2 - (1 - p.diffuseH2) * w.clumped[j]!) / p.diffuseH2);
+      map[o + 1] = left * cold * hi;
+      map[o + 2] = (NEAR_WARM + (1 - NEAR_WARM) * left) * (1 - cold) * p.warmDust * hi;
       map[o + 3] = row.lifted * h2;
       aux[o] = evalYoungMidplaneZ(ctx, r / t.kpcPerUnit, 2 * Math.PI * (j + .5) / nPhi + offset);
       aux[o + 1] = row.young * h2;
       aux[o + 2] = row.young * h2;
-      aux[o + 3] = row.clumped * w.clumped[j]!;
+      aux[o + 3] = left * row.clumped * w.clumped[j]!;
     }
   }
   return { ...header, map, aux };

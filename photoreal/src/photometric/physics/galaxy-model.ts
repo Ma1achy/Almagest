@@ -66,6 +66,17 @@ export function discAge(ml: number, z: number) {
  * 12 Myr it is 12-24 % below FSPS (MIST, Kroupa); see DESIGN.md section 16. */
 export const lightPerFormed = (ageMyr: number) => MASS_NORMALIZATION / stellarML(6 + Math.log10(Math.max(1, ageMyr)), 0);
 
+/** A stellar mass's metals over the Milky Way's (5e10 Msun). */
+const metalsOfMass = (stellarMass: number) => .24 * (Math.tanh(Math.log10(Math.max(1, stellarMass)) - 10.4) - Math.tanh(Math.log10(5e10) - 10.4));
+/** log Z (solar 0) of a thin disc's stars, `lengths` scale lengths out. The Milky
+ * Way's are solar on average at the Sun, 8.2 kpc out, and fall by .06 dex a kpc
+ * (Bland-Hawthorn & Gerhard 2016 sec. 5.3), .156 in a scale length of 2.6 kpc.
+ * The same fall per scale length in other discs is assumed. */
+export const discMetals = (stellarMass: number, lengths: number) =>
+  Math.min(.25, Math.max(-1.45, metalsOfMass(stellarMass) - .156 * (lengths - 8.2 / 2.6)));
+/** log Z of a thick disc's stars: [Fe/H] of -.6 with alpha elements up by .3, so -.35 in all metals, and no fall with radius. */
+export const thickMetals = (stellarMass: number) => metalsOfMass(stellarMass) - .35;
+
 /** Oldest star, Myr, followed as a group of its birth place (stellar-ages.ts); associations are gone by `ASSOCIATION_LIFE`. */
 export const YOUNG_LIFE = 100, ASSOCIATION_LIFE = 72;
 /** Age that parts knots from skirt, Myr: the two spectra of the young stars (stellar-spectra.wgsl). */

@@ -57,14 +57,14 @@ export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: b
   if (external) fp.strength *= 1.4;
   // The largest eddies (350 pc at 7 km/s) live 49 Myr, 3.7 turnovers of the layer at the Sun, and are
   // half that old on average: 1.85 times the strain of one turnover (1.3 of the host's backtrace).
-  fp.shear = 2.4;
+  fp.shear = 1.3;
   if (ctx.gas) {
     const g = ctx.gas.tables.profiles;
     fp.regime += inverseWeight(g.masses.stars, g.r25) ?? 0;
   }
   fp.regime *= fieldStretch(ma) / fieldStretch(gasPriors.alfvenMach);
   fp.strength *= columnSigma(10, b) / columnSigma(10, gasPriors.drivingB);
-  if (gasParams) fp.drive = eddyDrive(gasParams, fp.topPeriod);
+  if (gasParams && !lutReady) fp.drive = eddyDrive(gasParams, fp.topPeriod);
   if (!lutReady) fp.strength = 0;
   return dustFieldUniform(fp);
 }

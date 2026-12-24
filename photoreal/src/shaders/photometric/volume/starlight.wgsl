@@ -17,6 +17,8 @@ struct SfBands {
   heat_k: array<vec4f, 2>,
   // x total luminosity of the scene's stars (1e6 L_sun)
   total: vec4f,
+  // The part of heat given back as the dust's red glow, laid out the same.
+  glow: array<vec4f, 8>,
 }
 @group(0) @binding(0) var<storage, read> sf_moments_in: array<u32>;
 @group(0) @binding(1) var<storage, read> peak: array<u32, 256>;
@@ -28,8 +30,8 @@ struct SfBands {
 
 // Layers of the band table, stacked in z:
 //   0 mean per band, w absorbed power; 1..6 the moments 1..8 of the three
-//   bands in order; 7 the bulge's beam per band beyond second order, w its spread.
-const SF_LAYERS: u32 = 8u;
+//   bands in order; 7 the bulge's beam per band beyond second order, w its spread; 8 x the red glow's power.
+const SF_LAYERS: u32 = 9u;
 
 const SF_POP_GROUP: array<u32, 8> = array<u32, 8>(3u, 3u, 3u, 1u, 2u, 0u, 1u, 0u);
 var<private> group_flux: array<vec3f, 4>;
@@ -71,6 +73,7 @@ fn to_bands(@builtin(global_invocation_id) id: vec3u) {
   var beam = vec3f(0.0);
   var spread = 0.0;
   var heat = 0.0;
+  var glow = 0.0;
   for (var g = 0u; g < 4u; g++) {
     var ln: vec4f;
     for (var b = 0u; b < 4u; b++) { ln[b] = log(max(sf_read(b, g, 0u), 1e-7)); }
@@ -97,7 +100,9 @@ fn to_bands(@builtin(global_invocation_id) id: vec3u) {
     }
     for (var q = 0u; q < 8u; q++) {
       let n = sf_node(sb.heat_k[q / 4u][q % 4u]);
-      heat += sb.heat[2u * g + q / 4u][q % 4u] * exp(mix(ln[n.i], ln[n.i + 1u], n.f));
+      let light = exp(mix(ln[n.i], ln[n.i + 1u], n.f));
+      heat += sb.heat[2u * g + q / 4u][q % 4u] * light;
+      glow += sb.glow[2u * g + q / 4u][q % 4u] * light;
     }
   }
   vt_load(sys);
@@ -114,6 +119,7 @@ fn to_bands(@builtin(global_invocation_id) id: vec3u) {
     textureStore(out_bands, at + vec3u(0u, 0u, (l + 1u) * dim.z), v);
   }
   textureStore(out_bands, at + vec3u(0u, 0u, 7u * dim.z), vec4f(beam * fall, spread));
+  textureStore(out_bands, at + vec3u(0u, 0u, 8u * dim.z), vec4f(glow * fall, 0.0, 0.0, 0.0));
 }
 
 @compute @workgroup_size(8, 8, 1)
@@ -137,16 +143,20 @@ fn toward_eye(@builtin(global_invocation_id) id: vec3u) {
   let rows = vt_gas_row(u, 0u);
   let turns = (atan2(pl.y, pl.x) - rows.w) / 6.283185307;
   let layer = bitcast<vec4u>(vt_tables[vt_sys_row + VT_SYS_COMP + 4u]).x;
-  let z0 = vt_gas_sample(2u * layer + 1u, u, turns - floor(turns), 1.0).x;
+  let aux = vt_gas_sample(2u * layer + 1u, u, turns - floor(turns), 1.0);
+  let z0 = aux.x;
+  // The layer's mean depth face-on, for the shade of its strands (dv_step_light).
+  let deep_v = dot(vt_gas_sample(2u * layer, u, turns - floor(turns), 1.0), vec4f(1.0)) + aux.w;
   let dz = pl.z - z0;
   let at = sf_table_uvw(pl.xy, rows.w, sf_height(dz, SF_HEIGHTS * rows.x));
   let deep = f32(SF_LAYERS * max(vt_frame.epoch.z, 1u));
   let base = f32(sys * SF_LAYERS);
-  var s: array<vec4f, 8>;
+  var s: array<vec4f, 9>;
   for (var l = 0u; l < SF_LAYERS; l++) { s[l] = textureSampleLevel(t_bands, s_phase, vec3f(at.xy, (at.z + base + f32(l)) / deep), 0.0); }
   let fall = 1.0 / sf_fall(radius * radius, dz);
   for (var l = 0u; l < 7u; l++) { s[l] *= fall; }
   s[7] = vec4f(s[7].xyz * fall, s[7].w);
+  let red = s[8].x * fall * sb.total.x;
   // Light moves along minus the direction it is seen in, so the cosine with
   // the way out to the eye is that of the direction from the eye.
   let o = normalize(pl - r2.xyz);
@@ -173,10 +183,11 @@ fn toward_eye(@builtin(global_invocation_id) id: vec3u) {
   let alb = vt_band(sys, 1u);
   let ir = vt_band(sys, 3u);
   let per = lw * lw / 12.566370614;
-  var j = fr.xyz * alb.xyz * alb.w * seen * total * per;
+  // The power given back in the red leaves the infrared.
+  var j = fr.xyz * alb.xyz * alb.w * seen * total * per + dust_red_glow(sys) * red * per;
   if (ir.w > 0.0) {
-    let absorbed = s[0].w * sb.total.x * per;
+    let absorbed = (s[0].w * sb.total.x - red) * per;
     j += dust_ir_emit3(sys, ir.y * absorbed, absorbed, ir.z);
   }
-  textureStore(out_eye, id, vec4f(j * fr.w * sfe_flatten(pl), 0.0));
+  textureStore(out_eye, id, vec4f(j * fr.w * sfe_flatten(pl), 0.053 * pow(max(deep_v, 0.0), 0.75)));
 }

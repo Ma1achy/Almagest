@@ -87,7 +87,7 @@ export interface GamerParams {
 // Against Planck's dust column of Ophiuchus (GNILC, 140 pc), rms of ln column
 // at 1-2, 2-4 and 4-8 pc 0.09 0.11 0.14: these give 0.10 0.14 0.15 through a
 // 25 pc deep cloud, one sum a band gave 0.06 0.09 0.12.
-export const GAMER_DEFAULTS: GamerParams = { nu: 1, nuSmall: 1, fBreak: 1e9, alpha: 8 / 3, floor: 0.1, decay: 0.75, topNu: .5, topAlpha: 2.5, topFloor: .15 };
+export const GAMER_DEFAULTS: GamerParams = { nu: 1, nuSmall: 1, fBreak: 1e9, alpha: 2, floor: 0.1, decay: 0.7, topNu: 1, topAlpha: 2, topFloor: .1 };
 /** Filament power of band b. */
 export const gamerBandAlpha = (g: GamerParams, b: number) => b ? g.alpha * g.decay ** b : g.topAlpha;
 /** Core floor of band b. */
@@ -95,7 +95,7 @@ export const gamerBandFloor = (g: GamerParams, b: number) => b ? g.floor : g.top
 /** One band's own transform. */
 export const gamerBandOf = (g: GamerParams, b: number): GamerParams => ({ ...g, alpha: gamerBandAlpha(g, b), floor: gamerBandFloor(g, b) });
 /** The octaves of a band that make each of its two sums. Both hold one of the two finest, so `gamerDrive` never empties one. */
-export const GAMER_PAIR = [[0, 3], [1, 2]] as const;
+export const GAMER_PAIR: readonly (readonly number[])[] = [[0, 1, 2, 3]];
 /** Octaves per GAMER band; GAMER_K / GAMER_BAND bands multiply. */
 export const GAMER_BAND = 4;
 export const GAMER_BANDS = 4;
@@ -152,7 +152,7 @@ export function gamerSpectrum(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak' |
   // Each sum is standardised by its own sigma; band[k] is a_k / sigma of octave k's sum.
   const band = a.map((v, k) => {
     const b = k - k % GAMER_BAND, own = GAMER_PAIR.find(pair => (pair as readonly number[]).includes(k - b))!;
-    return v / (Math.hypot(a[b + own[0]]!, a[b + own[1]]!) * GAMER_OCTAVE_RMS);
+    return v / (Math.hypot(...own.map(j => a[b + j]!)) * GAMER_OCTAVE_RMS);
   });
   return { f, a, total, band };
 }
@@ -185,7 +185,7 @@ export function gamerDrive(band: number, r: number, [full, core]: readonly [numb
 /** Amplitude an octave keeps in a read that stands for a path, as a power of 1 + path / period (dust-field.wgsl GAMER_PATH). */
 export const GAMER_PATH = -.1;
 /** How far a band's sums move the finer bands, in its periods, and the squeeze the filter allows for (dust-field.wgsl). */
-export const GAMER_WARP = .03, GAMER_SQUEEZE = 1.2;
+export const GAMER_WARP = 0, GAMER_SQUEEZE = 1;
 /** zr: length of the pair of resolved sums; su: rms of their unresolved standard deviations. */
 export interface GamerSample { zr: number; su: number }
 
@@ -227,11 +227,11 @@ export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [nu
         moved += m * n;
       }
       square += sum * sum / driven;
-      share += .5 * unresolved / driven;
-      shift.push(moved / Math.sqrt(driven) / GAMER_OCTAVE_RMS * GAMER_WARP / f[b * GAMER_BAND]!);
+      share += unresolved / driven / GAMER_PAIR.length;
+      shift.push(moved / Math.sqrt(driven) / GAMER_OCTAVE_RMS * (b === 0 && p.depth ? 0 : GAMER_WARP) / f[b * GAMER_BAND]!);
     }
-    x += .36 * shift[0]! + .8 * shift[1]!;
-    y += .48 * shift[0]! - .6 * shift[1]!;
+    x += .36 * shift[0]! + .8 * (shift[1] ?? 0);
+    y += .48 * shift[0]! - .6 * (shift[1] ?? 0);
     zq += .8 * shift[0]!;
     out.push({ zr: Math.sqrt(square) / GAMER_OCTAVE_RMS, su: Math.min(1, Math.sqrt(share)) });
   }
@@ -252,7 +252,7 @@ export function gamerG(r: number, su: number, g: GamerParams) {
   const a = g.alpha / 2, dt = .2; let sum = 0, unit = 0;
   for (let t = -20; t < Math.log(40) - 2 * Math.log(g.floor); t += dt) {
     const s = Math.exp(t), w = Math.exp(a * t - s * g.floor * g.floor), wide = 1 / (1 + 2 * s * su * su);
-    unit += w; sum += w * wide * Math.exp(-s * r * r * wide);
+    unit += w; sum += w * wide ** (GAMER_PAIR.length / 2) * Math.exp(-s * r * r * wide);
   }
   // unit is Gamma(alpha/2) floor^-alpha, on the same nodes.
   return sum / unit * g.floor ** -g.alpha;
@@ -363,7 +363,13 @@ export function gamerSumDensity(c: number[]) {
 
 /** Mass of |(z1, z2)| in each cell of the |z_r| grid, from the two sums' octave weights. */
 export function gamerLengthMass(sums: number[][]) {
-  const [p, q] = sums.map(gamerSumDensity) as [Float64Array, Float64Array], out = new Float64Array(NR), half = (NG - 1) / 2;
+  const [p, second] = sums.map(gamerSumDensity) as [Float64Array, Float64Array], out = new Float64Array(NR), half = (NG - 1) / 2;
+  if (!second) {
+    for (let i = 0; i <= half; i++) for (const [z, m] of i ? [[(i - .25) * DG, 1], [(i + .25) * DG, 1]] as const : [[.125 * DG, .5], [.375 * DG, .5]] as const)
+      out[Math.min(NR - 1, Math.round(Math.sqrt(z / RG)))]! += m * p[half + i]! * DG;
+    return out;
+  }
+  const q = second;
   // Both are even: fold to |z|. `below` is the mass of the second sum under a bound.
   const cum = new Float64Array(half + 2);
   for (let i = 0; i <= half; i++) cum[i + 1] = cum[i]! + (i ? 2 : 1) * q[half + i]! * DG;
@@ -392,7 +398,7 @@ export function gamerWeights(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak' | 
   const sp = gamerSpectrum(g, ratio); let unresolved = 0;
   const sums = GAMER_PAIR.map(pair => pair.map(j => {
     const k = band * GAMER_BAND + j, w = gamerResolve(fp * sp.f[k]!), a = sp.band[k]! * GAMER_OCTAVE_RMS;
-    unresolved += .5 * (1 - w * w) * a * a;
+    unresolved += (1 - w * w) * a * a / GAMER_PAIR.length;
     return w * sp.band[k]!;
   }));
   return { sums, su: Math.min(1, Math.sqrt(unresolved)) };

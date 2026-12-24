@@ -2,13 +2,15 @@
  "nu": 1,
  "nuSmall": 1,
  "fBreak": 1000000000,
- "alpha": 2.6666666666666665,
+ "alpha": 2,
  "floor": 0.1,
- "decay": 0.75,
- "topNu": 0.5,
- "topAlpha": 2.5,
- "topFloor": 0.15,
+ "decay": 0.7,
+ "topNu": 1,
+ "topAlpha": 2,
+ "topFloor": 0.1,
  "ratio": 2,
  "n": 64,
- "na": 4
+ "na": 4,
+ "formula": "ec6d6995",
+ "table": "308e7040"
 }

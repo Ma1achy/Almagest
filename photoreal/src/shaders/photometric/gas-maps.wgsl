@@ -188,13 +188,13 @@ fn response(q: Row, angle: f32, j: u32) -> vec4f {
   let patchy = exp(LANE_SIGMA * field.y - .5 * pow(LANE_SIGMA * field.z, 2.));
   // Feathers: crossings of this ring as azimuth, gain, 1 / width. Twin: feathers.ts featherSum.
   var feather = 0.;
-  for (var i = u32(q.fleece.y); i < u32(q.spurs.x); i += 3u) {
+  for (var i = u32(q.fleece.y); i < min(u32(q.spurs.x), arrayLength(&data)); i += 3u) {
     let x = wrap(arm - data[i]) * data[i+2u];
     if (x * x < 20.) { feather += data[i+1u] * exp(-.5 * x * x); }
   }
   hole[j] = vec2f(field.z, holes(q, angle, 1. + q.spiral.z * (1.5 * born - .5), field.z * q.spurs.y) * complexes(q, angle, field.z * q.spurs.y) * (1. + feather * patchy));
   var fl = 0.;
-  for (var i = u32(q.fleece.x); i < u32(q.fleece.y); i += 6u) {
+  for (var i = u32(q.fleece.x); i < min(u32(q.fleece.y), arrayLength(&data)); i += 6u) {
     let d = wrap(angle - data[i]);
     let a = d / data[i+1u];
     if (abs(a) <= 2.6) {
@@ -446,6 +446,18 @@ fn digLayer(q: Row, id: vec2u, n: u32) -> f32 {
   return mix(mix(dig[o + j0], dig[o + j1], y - floor(y)), mix(dig[o + m + j0], dig[o + m + j1], y - floor(y)), x - f32(i));
 }
 
+// Gas the map leaves out round the Sun, where measured clouds stand for it: all of the cold gas and
+// most of the warm. Twin: measuredShare and NEAR_WARM in local-ism.ts, from near-clouds.json and far-clouds.json.
+const NEAR_WARM = .3;
+fn measured_share(q: Row, at: vec2f) -> f32 {
+  if (q.wander.z == 0.) { return 0.; }
+  let to = vec2f(8.2 - at.x, at.y);
+  let d = length(to);
+  let l = (atan2(to.y, to.x) / TURN - floor(atan2(to.y, to.x) / TURN)) * 360.;
+  let side = smoothstep(0., 10., l) * (1. - smoothstep(230., 240., l));
+  return max(1. - smoothstep(.32, .43, d), side * (1. - smoothstep(1., 1.25, d)));
+}
+
 @compute @workgroup_size(8, 8)
 fn finish(@builtin(global_invocation_id) id: vec3u) {
   let n = textureDimensions(gas).x;
@@ -464,6 +476,7 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
   z = q.warp.x * sin(phi - q.warp.y) + q.corr.x * z;
   if (q.corr.y > 0.) { z = data[u32(q.corr.y) - 1u + id.y]; }
   let hi = w.x * q.column.x;
-  textureStore(gas, id.xy, vec4f(q.column.y*max(0., (w.y - (1. - DIFFUSE)*w.w) / DIFFUSE), hi*w.z, hi*(1.-w.z)*q.emission.z, q.column.z*w.y));
-  textureStore(aux, id.xy, vec4f(z, digLayer(q, id.xy, n), q.emission.y*w.y, q.column.w*w.w));
+  let left = 1. - measured_share(q, xy);
+  textureStore(gas, id.xy, vec4f(left*q.column.y*max(0., (w.y - (1. - DIFFUSE)*w.w) / DIFFUSE), left*hi*w.z, mix(NEAR_WARM, 1., left)*hi*(1.-w.z)*q.emission.z, q.column.z*w.y));
+  textureStore(aux, id.xy, vec4f(z, digLayer(q, id.xy, n), q.emission.y*w.y, left*q.column.w*w.w));
 }

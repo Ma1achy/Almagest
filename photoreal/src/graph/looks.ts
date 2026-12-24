@@ -7,8 +7,8 @@ import { CONE_XYZ } from '../photometric/physics/cones';
 // One row serves every view. The meter sets black, white and stretch.
 export interface Look {
   name: string;
-  /** Colour temperature (K) that renders neutral. 5400 keeps a Sun-like star near white and lets a disc part into warm and cool; 5000 is
-   *  the press habit of balancing on a whole spiral galaxy, which turns the same star blue. */
+  /** Colour temperature (K) that renders neutral. 5772 is sunlight, as film and cameras are balanced for the daytime sun; the chroma gain
+   *  turns what lies either side of it into colour. 5000 is the press habit of balancing on a whole spiral galaxy, which makes sunlight blue. */
   white: number;
   /** Colour the scene's galaxies as if at rest with the viewer (ObsState.showAtRest). */
   atRest: boolean;
@@ -39,7 +39,7 @@ export interface Look {
 }
 
 export const LOOKS = {
-  signature: {name:'Signature', white:5400, atRest:true, hydrogen:true, glare:.15, reach:.7, black:.9, margin:2.2, key:.072, stretch:[2.5,45],
+  signature: {name:'Signature', white:5772, atRest:true, hydrogen:true, glare:.15, reach:.7, black:.9, margin:2.2, key:.072, stretch:[2.5,45],
     contrast:1.6, shoulder:2.5, detail:1, edge:.4, size:3.4, span:1.8, chroma:2.8, chromaLimit:.25, rolloff:.85, whiten:5},
   eye: {name:'Eye without limits', white:5600, atRest:true, hydrogen:false, glare:.14, reach:.85, black:.8, margin:2.5, key:.09, stretch:[2.5,55],
     contrast:1.35, shoulder:2.2, detail:.3, edge:.5, size:3, span:1.8, chroma:1.7, chromaLimit:.17, rolloff:.7, whiten:4},

@@ -32,6 +32,9 @@ export const DUST_ANCHOR_ROWS = DUST_ANCHOR_TURNS + 2 * DUST_ANCHOR_SET;
 /** Shear of a named cloud's pattern over the disc's: a cloud lives 20 of 49 Myr (vt-sample.wgsl VT_CLOUD_SHEAR) [assumed]. */
 export const DUST_CLOUD_SHEAR = 0.4;
 
+/** Power of an octave's frequency that its age goes by: 0, one shear for every size (the one-sum noise). -2/3 would strain each eddy for its own turnover. */
+export const EDDY_AGE_POWER = 0;
+
 /** The backtrace table of a system: 16 angles in sqrt(r / maxR), and the flow's sign. */
 export interface TurnTable { knots: ArrayLike<number>; winding: number; maxR: number }
 
@@ -55,7 +58,7 @@ export function dustAnchor(field: ArrayLike<number>, turns: TurnTable | null, or
   }
   const theta = sign * angle * shear, c = Math.cos(theta), s = Math.sin(theta);
   out.set([...origin, r0, c, s, u0, rate, past, i0, u0 - i0, i0 + 1 - u0]);
-  const f = gamerFrequencies(ratio), ages = f.map(v => Math.max(v, 1) ** (-2 / 3));
+  const f = gamerFrequencies(ratio), ages = f.map(v => Math.max(v, 1) ** EDDY_AGE_POWER);
   f.forEach((v, k) => { out[4 * DUST_ANCHOR_FREQ + k] = v / top; out[4 * DUST_ANCHOR_AGE + k] = ages[k]!; });
   [1, DUST_CLOUD_SHEAR].forEach((part, set) => f.forEach((f, k) => {
     const turn = theta * part * ages[k]!, c = Math.cos(turn), s = Math.sin(turn), first = set * DUST_ANCHOR_SET;

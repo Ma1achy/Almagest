@@ -49,6 +49,7 @@ export function dustIrTable(lut: Float32Array): Float32Array {
   g.q_pah.slice(0, nq).forEach((q, k) => { out[4 * DIR_AXES + k] = q; });
   g.log10_u_min.slice(0, nu).forEach((u, k) => { out[4 * (DIR_AXES + 2) + k] = u; });
   out.set([DUST_IR_P1_PER_H, nq, nu, 0], 4 * (DIR_AXES + 5));
+  for (let c = 0; c < 3; c++) out[4 * (DIR_AXES + 6) + c] = lut[offDd + 4 * c + 3]!;
   return out;
 }
 

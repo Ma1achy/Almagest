@@ -241,23 +241,23 @@ fn gamer_drive(b: u32, r: f32, drive: vec2f, frequency: f32) -> f32 {
 // octaves (driven) divides it. Returns the pair's length and rms unresolved sigma.
 // Each sum is first standardised (gamer_unit).
 // Which of the two sums octave j belongs to, as a unit vector (no indexing by a variable: slow in registers).
-fn gamer_own(j: u32) -> vec2f { return select(vec2f(1.0, 0.0), vec2f(0.0, 1.0), ((j ^ (j >> 1u)) & 1u) != 0u); }
-fn gamer_unit(sums: vec2f, driven: vec2f, octave_rms: f32) -> vec2f { return sums * inverseSqrt(driven) / octave_rms; }
+fn gamer_own(j: u32) -> vec2f { return vec2f(1.0, 0.0); }
+fn gamer_unit(sums: vec2f, driven: vec2f, octave_rms: f32) -> vec2f { return vec2f(sums.x * inverseSqrt(driven.x) / octave_rms, 0.0); }
 
 // Small strands run along the large ones they belong to. The finer bands are read
 // at a place shifted by the coarser bands' two sums, which squeezes them where the
-// sums change and so draws them out along the coarser lines. No extra read. A cloud
-// is small beside the coarsest band, whose squeeze is then the same all over it: at
-// 0.1 periods every cloud was combed one way. At 0.03 [assumed] the squeeze is 1.1 at
+// sums change and so draws them out along the coarser lines. No extra read. A named cloud
+// (gamer_depth) is small beside the coarsest band, whose squeeze is then the same all over it and
+// combed the cloud one way: that shift is left out there (alignment of the strands .22 -> .06). At 0.03 [assumed] the squeeze is 1.1 at
 // one sigma, 1.2 at two, which the filter allows for. The contrast of the clouds does
 // not depend on it.
-const GAMER_WARP: f32 = 0.03;
-const GAMER_SQUEEZE: f32 = 1.2;
+const GAMER_WARP: f32 = 0.0;
+const GAMER_SQUEEZE: f32 = 1.0;
 // f0: the band's first frequency; the shift comes in scene units.
 fn gamer_shift(z: vec2f, f0: f32) -> vec3f { return (z.x * vec3f(0.36, 0.48, 0.8) + z.y * vec3f(0.8, -0.6, 0.0)) * (GAMER_WARP / f0); }
 
 fn gamer_pair(z: vec2f, unresolved: vec2f, driven: vec2f) -> vec2f {
-  return vec2f(length(z), min(1.0, sqrt(0.5 * dot(unresolved, 1.0 / driven))));
+  return vec2f(length(z), min(1.0, sqrt(unresolved.x / driven.x)));
 }
 
 // Length of path one read stands for (scene units), 0 for a point. An octave of
@@ -326,7 +326,7 @@ fn gamer_band(rel: vec3f, world_xy: vec2f, r: f32, moved: vec3f, fp: vec2f, sh: 
   let z = gamer_unit(fine, driven, rms);
   return GamerBand(gamer_pair(z, left_fine, driven),
     gamer_pair(gamer_unit(coarse, driven, rms), left_coarse, driven),
-    resolved.x, gamer_shift(z, freq.x), resolved.y);
+    resolved.x, select(gamer_shift(z, freq.x), vec3f(0.0), b == 0u && gamer_depth > 0.0), resolved.y);
 }
 
 // Per-band (z_r, sigma_u) for the parity spec: band b at an offset from the origin.

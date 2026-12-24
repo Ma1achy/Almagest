@@ -21,8 +21,9 @@ export function barShape(u: number, v: number, q: number): number {
   return s < 1 ? (Math.exp(-BAR_K * s ** (1 / (BAR_C * BAR_N))) - Math.exp(-BAR_K)) / (1 - Math.exp(-BAR_K)) : 0;
 }
 
-/** Share of the light outside the bulge that a bar of strength `bar` (0 to 1) holds. */
-export function barShare(bar: number, bulge: number): number {
+/** Share of the light outside the bulge that a bar of strength `bar` (0 to 1) holds, or the measured one. */
+export function barShare(bar: number, bulge: number, measured?: number): number {
+  if (measured != null) return Math.min(Math.max(measured, 0), 1);
   const v = Math.min(Math.max(bar, 0), 1), ramp = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   return v * (.37 - .10 * v + .10 * ramp(.1, .9, v)) * (1 - ramp(.78, .96, bulge));
 }

@@ -5,6 +5,7 @@
 // #import ./dust-volume-integrate.wgsl
 // #import ./stellar-field.wgsl
 // #import ./volume/vt-sample.wgsl
+// #import ./dust-reads.wgsl
 
 // Half-resolution front-to-back march. Dust, gas, scattered light and dust
 // IR are read through the VolumeSampler (volume/vt-sample.wgsl, group 1):
@@ -50,7 +51,8 @@
 // pass then resolves, or a frame for the reconstruction). cfg.x = the
 // field filter as a fraction of the step (0.12 on a resolved first frame,
 // 0.03 on frames that are averaged); cfg.y = step length scale (1 marches
-// every step; the reconstruction may take fewer samples).
+// every step; the reconstruction may take fewer samples); cfg.z and cfg.w = how
+// many times a step's dust is read (dv_reads).
 struct DvAcc {
   jit: vec4<f32>,
   cfg: vec4<f32>,
@@ -103,6 +105,17 @@ fn dv_dust_light(t: f32) -> Light {
   return sum * (1.0 / max(total, 1e-30));
 }
 
+// The same for a marched step's dust. The table is the light in evenly spread dust; a strand lies in its own shade
+// and the gaps between strands are lit from all round, the more the deeper the layer: (density / mean)^-e,
+// e = .053 (k tau_V)^.75 with tau_V the layer's mean depth face-on. A fit within a tenth (rms) to a Monte Carlo of this
+// noise in slabs of depth 1, 2.5 and 5 in B and R (DESIGN 13). Closed columns have no strands.
+var<private> m_deep: f32;        // .053 tau_V^.75
+var<private> m_shade: vec3f;     // k^.75
+fn dv_step_light(t: f32) -> Light {
+  let j = dv_dust_light(t);
+  return l_mul(j, l_attn(l_each(m_shade), log(max(vt_strand, 0.05)) * m_deep, 60.0));
+}
+
 // Light of the last closed-form column (vt_col). Its dust is lit where it lies: a step
 // is far longer than the sheet is thick, so any other point of it is lit differently.
 // The gas shines too, as in the marched steps: a step's method must not show.
@@ -112,6 +125,20 @@ fn dv_col_light(stars_on: bool) -> Light {
   if (obs.flux_cfg.w <= 0.0 && obs.counts_pad.z != 2u) { return j; }
   if (vt_col.disc > 0.0) { j += dv_dust_light(vt_col.t_disc) * vt_col.disc; }
   if (vt_col.halo > 0.0) { j += dv_dust_light(vt_col.t_halo) * vt_col.halo; }
+  return j;
+}
+// Light of a named cloud where the ray passes nearest its centre: its dust scatters and glows like any
+// other dust, and its atomic hydrogen has its line.
+fn dv_hit_light(h: VtMarchHit, stars_on: bool) -> Light {
+  var j = l_zero();
+  if (stars_on && h.hi > 0.0) { j = dv_gas_light(vec3f(0.0, 0.0, h.hi)); }
+  if (obs.flux_cfg.w > 0.0 || obs.counts_pad.z == 2u) {
+    // The table is the light round the cloud; its inside is in its own shade. A Gaussian cloud in an even field
+    // (Monte Carlo, albedo .67, g .54) sends out .84 .76 .56 .34 of unweakened single scattering at depths 1 2 4 8
+    // through its centre: the mean of exp(-x) along a third of the depth, .85 .73 .55 .35.
+    let shade = l_self(l_ext(), h.val / 3.0, l_attn(l_ext(), h.val / 3.0, 60.0));
+    j += l_mul(shade, dv_dust_light(h.t)) * h.val;
+  }
   return j;
 }
 // Column-weighted depth of that dust (t where the column is empty).
@@ -130,6 +157,7 @@ fn m_enter(sys: u32) {
   if (sys == m_sys) { return; }
   m_sys = sys;
   m_ext = vt_band(sys, 0u).xyz;
+  m_shade = pow(m_ext, vec3f(0.75));
   gas_hii = l_peak(32u * sys);
   gas_dig = l_peak(32u * sys + 3u);
   gas_hi = l_each(vt_band(sys, 4u).yzw);
@@ -141,7 +169,7 @@ fn l_ext_most() -> Light { return l_each(vt_tables[3].xyz); }
 
 // #light-layers begin
 fn l_each(a: vec3f) -> Light { return a; } // the same in every layer
-fn l_table(uvw: vec3f) -> Light { return textureSampleLevel(t_eye_light, s_lv, uvw, 0.0).xyz; }
+fn l_table(uvw: vec3f) -> Light { let t = textureSampleLevel(t_eye_light, s_lv, uvw, 0.0); m_deep = t.w; return t.xyz; }
 fn l_cluster(tag: u32) -> Light { return cluster_sed[2u * tag].xyz; }
 fn l_dust_ir(p_abs: f32, power: f32, q_pah: f32) -> Light { return dust_ir_emit3(m_sys, p_abs, power, q_pah); }
 // Componentwise operations.
@@ -239,12 +267,15 @@ fn star_local(p: vec3f, fp: f32, world: vec3f) -> Light {
   var surf = vec4f(0.0);
   let h = max(0.01, clips[stellar_sys].disc.w);
   var lay = vec4f(0.0, 0.0, 1.0, 1.0);
+  var own = vec4f(0.0, 1.0, 0.0, 1.0);
   if (abs(p.z) < 8.0 * h + fp + clips[stellar_sys].shape.z) {
     let uv = (p.xy / r + 1.0) * 0.5;
     if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
       let n = f32(textureDimensions(t_star).x);
-      surf = textureSampleLevel(t_star, s_star, uv, i32(stellar_sys), log2(max(fp * n / (2.0 * r), 1.0)));
+      let level = log2(max(fp * n / (2.0 * r), 1.0));
+      surf = textureSampleLevel(t_star, s_star, uv, i32(stellar_sys), level);
       lay = textureSampleLevel(t_star_layers, s_star, uv, i32(stellar_sys), 0.0);
+      if (surf.y + surf.z > 0.0) { own = own_layer(surf.yz, textureSampleLevel(t_star, s_star, uv, i32(stellar_sys) + DV_SYSTEMS, level), lay); }
     }
   }
   // The disc's stars near the eye are drawn one by one (subsystems/near-groups.ts); the field keeps the rest.
@@ -258,7 +289,7 @@ fn star_local(p: vec3f, fp: f32, world: vec3f) -> Light {
       dv_drawn = x;
     }
   }
-  let light = stellar_emissivity(p, fp, fp, surf, lay);
+  let light = stellar_emissivity(p, fp, fp, surf, lay, own);
   dv_drawn = -1.;
   return light;
 }
@@ -298,7 +329,8 @@ fn dv_cross_begin() {
 }
 fn dv_cross_level(j: u32) -> f32 { return dv_cross_first * pow(dv_cross_ratio, f32(j)); }
 // Hang guard (counted: step-cap hits are telemetry, never a correctness device).
-const DV_MAX_STEPS: u32 = 1024u;
+const DV_MAX_STEPS: u32 = 8192u; // dust reads
+const DV_MAX_GAP: u32 = 1024u;   // steps of starlight alone
 // Spans of a ray through one galaxy (ks_dense1); one cut short there is counted (vt_stats.single_cut).
 const KS_MAX_SPANS: u32 = 256u;
 // A step cut short by a cell edge goes on in the next cell: 'left' is its
@@ -308,6 +340,14 @@ const KS_MAX_SPANS: u32 = 256u;
 // remainder to the next step would be a jump that draws a visible edge.
 fn dv_plan(step_t: f32, left: f32) -> f32 {
   return select(step_t, clamp(left, 0.05 * step_t, step_t), left > 0.0);
+}
+// The reads of this ray's next step (dust-reads.wgsl). `smooth_k`: its dust a unit length without the noise, from the read before.
+// What is in front counts without the noise too: the depth met jumps with the jitter, and with it the count.
+fn dv_reads(smooth_k: f32, step_w: f32, fp: f32) -> u32 {
+  let k = l_ext();
+  let shows = l_hi(l_mul(k, l_attn(k, m_smooth, 60.0))) * smooth_k * step_w * obs.flux_cfg.w;
+  m_smooth += smooth_k * step_w;
+  return dust_reads(shows, step_w / max(fp, 1e-30), u_acc.cfg.z, u_acc.cfg.w);
 }
 
 // Least-opaque-band extinction rate of this ray (dv_termination_rate).
@@ -409,7 +449,7 @@ fn star_gap(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, tau: f32, 
   let gap_trans = m_trans;
   var j = l_zero();
   var t = begin;
-  for (var i = 0u; i < DV_MAX_STEPS && t < end; i++) {
+  for (var i = 0u; i < DV_MAX_GAP && t < end; i++) {
     let fp = max(t + obs.screen_cfg.z, 0.) * fp_rate;
     let step = max(2. * occ_grow(tau) * dv_level_w(eye+dir*t) / d_len, fp / d_len) * u_acc.cfg.y;
     sg_at(t);
@@ -440,6 +480,7 @@ fn dv_termination_tau() -> f32 {
 // One ray's running column, emission and depth bookkeeping (private: WGSL
 // functions cannot capture the entry point's locals).
 var<private> m_tau: f32;
+var<private> m_smooth: f32; // depth of the gas maps' dust in front, without the noise (dv_reads)
 var<private> m_trans: Light;
 // Spectra of the recombination and diffuse gas light.
 var<private> gas_hii: Light;
@@ -528,30 +569,6 @@ fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32) -> Light {
 }
 
 // A named cloud: a screen at its closest approach.
-fn m_screen(tc: f32, dtau: f32) {
-  if (dtau <= 0.0) { return; }
-  let dim = l_attn(l_ext(), dtau, 60.0);
-  sg_dust(dtau, l_show(dim), tc);
-  m_trans = l_mul(m_trans, dim);
-  let next = m_tau + dtau;
-  if (m_tau <= 0.0) { m_start = tc; }
-  let k0 = m_k;
-  while (m_k < DV_CROSS && next >= m_threshold) {
-    m_cross[m_k] = tc;
-    m_k += 1u;
-    m_threshold = dv_cross_level(m_k);
-  }
-  if (m_k > k0) {
-    m_tail_m = next - dv_cross_level(m_k - 1u);
-    m_tail_c = m_tail_m * tc;
-  } else {
-    m_tail_m += dtau;
-    m_tail_c += dtau * tc;
-  }
-  m_finish = max(m_finish, tc);
-  m_tau = next;
-}
-
 // Step control (BRICKS 7.3, S1 rule; S2 replaces it with node curvature
 // bounds). Across the sheets: c_v of the thinnest layer height, or half the
 // distance to the nearest sheet when the ray is far from every one, over
@@ -606,6 +623,7 @@ fn m_aim(xp: vec2f, jitter: f32) {
   dv_cross_begin();
   m_threshold = dv_cross_level(0u);
   m_tau = 0.0;
+  m_smooth = 0.0;
   m_trans = l_attn(l_zero(), 0.0, 60.0);
   m_lvl = -1;
   m_emis = l_zero();
@@ -705,22 +723,33 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           vert = min(vert, m_sheet_step(j, vt_to_local(j, eye) + d * t, d, span_fp(ray, t) * vt_local_per_world(j)));
         }
         var hi = 0u;
-        var held = 0u;
+        var star_end = t;
         var j_star = l_zero();
         var star_i = sg_i;
         let inv_dlen = 1.0 / d_len;
+        var plan = 0.0;
+        var part = 0.0;
+        var t_step = t;
+        var reads = 0u; // still to do in this step
         while (t < t_end) {
           if (steps >= DV_MAX_STEPS) { break; }
           steps += 1u;
           let fp = span_fp(ray, t);
           let along = 1.4 * max(fp, dv_level_w(eye + dir * t));
           let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-          let plan = dv_plan(step_t, left);
-          sg_at(t);
-          let dt = min(min(plan, t_end - t), sg_room(t));
-          left = plan - dt;
+          if (reads == 0u) {
+            plan = dv_plan(step_t, left);
+            sg_at(t);
+            let whole = min(min(plan, t_end - t), sg_room(t));
+            left = plan - whole;
+            reads = dv_reads(vt_smooth, whole * d_len, fp);
+            part = whole / f32(reads);
+            t_step = t + whole;
+          }
+          reads -= 1u;
+          let dt = select(part, max(t_step - t, 0.0), reads == 0u);
           while (hi < np && mhits.hit[hi].t < t + dt) {
-            m_screen(mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
+            m_interval(mhits.hit[hi].t, mhits.hit[hi].t, mhits.hit[hi].val * dust_on, dv_hit_light(mhits.hit[hi], stars_on), mhits.hit[hi].t, true, 1.0);
             hi += 1u;
           }
           let tm = t + m_jit * dt;
@@ -733,15 +762,15 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           let kd = ms.kd;
           var add = l_zero();
           var stars = l_zero();
-          if (DV_SEGMENTED && star_i != sg_i) { held = 0u; star_i = sg_i; } // a segment keeps its own light
-          if (stars_on && held == 0u) {
+          if (DV_SEGMENTED && star_i != sg_i) { star_end = t; star_i = sg_i; } // a segment keeps its own light
+          if (stars_on && t >= star_end - 1e-3 * dt) {
             let dg = min(min(plan + step_t * f32(KS_STAR_STEPS - 1u), t_end - t), sg_room(t));
             let tg = t + m_jit * dg;
             j_star = star_emis(eye + dir * tg, max(fp, u_acc.cfg.x * dg * d_len));
+            star_end = t + dg;
           }
-          held = select(held + 1u, 0u, held + 1u == KS_STAR_STEPS);
           if (stars_on) { stars = j_star; add = (stars + dv_gas_light(ms.neb)) * step_w + m_glow(&mhits, t + dt); }
-          if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_dust_light(tm) * (kd * step_w); }
+          if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_step_light(tm) * (kd * step_w); }
           if (kd > 0.0 || stars_on) {
             var detail = 1.0;
             if (DV_SEGMENTED) { detail = 1.0 - min(1.0, dv_lum(l_show(stars)) * step_w / max(dv_lum(l_show(add)), 1e-30)); }
@@ -751,7 +780,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           t += dt;
         }
         while (hi < np) {
-          m_screen(mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
+          m_interval(mhits.hit[hi].t, mhits.hit[hi].t, mhits.hit[hi].val * dust_on, dv_hit_light(mhits.hit[hi], stars_on), mhits.hit[hi].t, true, 1.0);
           hi += 1u;
         }
       }
@@ -989,6 +1018,7 @@ fn ks_ray_geom(gid: vec2<u32>) -> KsGeom {
   dv_cross_begin();
   m_threshold = dv_cross_level(0u);
   m_tau = 0.0;
+  m_smooth = 0.0;
   m_trans = l_attn(l_zero(), 0.0, 60.0);
   m_lvl = -1;
   m_emis = l_zero();
@@ -1081,28 +1111,6 @@ fn ks_interval(tile_wg: u32, li: u32, a: f32, b: f32, dtau: f32, add: Light, tm:
     m_tail_c += dtau * 0.5 * (a + b);
   }
   m_finish = b;
-  m_tau = next;
-}
-
-fn ks_screen(tile_wg: u32, li: u32, tc: f32, dtau: f32) {
-  if (dtau <= 0.0) { return; }
-  m_trans = l_mul(m_trans, l_attn(l_ext(), dtau, 60.0));
-  let next = m_tau + dtau;
-  if (m_tau <= 0.0) { m_start = tc; }
-  let k0 = m_k;
-  while (m_k < DV_CROSS && next >= m_threshold) {
-    ks_cross_w(tile_wg, li, m_k, tc);
-    m_k += 1u;
-    m_threshold = dv_cross_level(m_k);
-  }
-  if (m_k > k0) {
-    m_tail_m = next - dv_cross_level(m_k - 1u);
-    m_tail_c = m_tail_m * tc;
-  } else {
-    m_tail_m += dtau;
-    m_tail_c += dtau * tc;
-  }
-  m_finish = max(m_finish, tc);
   m_tau = next;
 }
 
@@ -1257,7 +1265,7 @@ fn ks_star_gap_outer(eye: vec3f, dir: vec3f, d_len: f32, begin: f32, end: f32, t
   let inv_dlen = 1.0 / d_len;
   var j = l_zero();
   var t = begin;
-  for (var i = 0u; i < DV_MAX_STEPS && t < end; i++) {
+  for (var i = 0u; i < DV_MAX_GAP && t < end; i++) {
     var seg_end = end;
     var in_box = false;
     var next_enter = end;
@@ -2037,15 +2045,26 @@ fn ks_dense1(
       var star = KsStar(l_zero(), t);
       let fade = ks_fade(tile_id);
       var gas = 0.0;
+      var plan = 0.0;
+      var part = 0.0;
+      var t_step = t;
+      var reads = 0u; // still to do in this step
       while (t < s_t1) {
         if (steps >= DV_MAX_STEPS) { break; }
         steps += 1u;
         let fp = max(g.fp0 + g.fp_rate * t, 0.0);
         let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
         let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-        let plan = dv_plan(step_t, left);
-        let dt = min(plan, s_t1 - t);
-        left = plan - dt;
+        if (reads == 0u) {
+          plan = dv_plan(step_t, left);
+          let whole = min(plan, s_t1 - t);
+          left = plan - whole;
+          reads = dv_reads(vt_smooth, whole * g.d_len, fp);
+          part = whole / f32(reads);
+          t_step = t + whole;
+        }
+        reads -= 1u;
+        let dt = select(part, max(t_step - t, 0.0), reads == 0u);
         let tm = t + g.jit_x * dt;
         let step_w = dt * g.d_len;
         let fpg = max(fp, u_acc.cfg.x * step_w);
@@ -2062,7 +2081,7 @@ fn ks_dense1(
           gas = ks_gas_share(j_gas, star.j);
           add = starlight + j_gas * step_w;
         }
-        if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_dust_light(tm) * (kd * step_w); }
+        if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_step_light(tm) * (kd * step_w); }
         if (kd > 0.0 || g.stars_on) {
           ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
           if (g.k_term * m_tau > g.term_tau) { break; }
@@ -2148,15 +2167,26 @@ fn ks_denseN(
     var star = KsStar(l_zero(), t);
     let fade = ks_fade(tile_id);
     var gas = 0.0;
+    var plan = 0.0;
+    var part = 0.0;
+    var t_step = t;
+    var reads = 0u; // still to do in this step
     while (t < t_end) {
       if (steps >= DV_MAX_STEPS) { break; }
       steps += 1u;
       let fp = max(g.fp0 + g.fp_rate * t, 0.0);
       let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
       let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-      let plan = dv_plan(step_t, left);
-      let dt = min(plan, t_end - t);
-      left = plan - dt;
+      if (reads == 0u) {
+        plan = dv_plan(step_t, left);
+        let whole = min(plan, t_end - t);
+        left = plan - whole;
+        reads = dv_reads(vt_smooth, whole * g.d_len, fp);
+        part = whole / f32(reads);
+        t_step = t + whole;
+      }
+      reads -= 1u;
+      let dt = select(part, max(t_step - t, 0.0), reads == 0u);
       let tm = t + g.jit_x * dt;
       let step_w = dt * g.d_len;
       let fpg = max(fp, u_acc.cfg.x * step_w);
@@ -2173,7 +2203,7 @@ fn ks_denseN(
         gas = ks_gas_share(j_gas, star.j);
         add = starlight + j_gas * step_w;
       }
-      if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_dust_light(tm) * (kd * step_w); }
+      if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_step_light(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {
         ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
         if (g.k_term * m_tau > g.term_tau) { break; }
@@ -2264,17 +2294,28 @@ fn ks_prim(
     var star = KsStar(l_zero(), t);
     let fade = ks_fade(tile_id);
     var gas = 0.0;
+    var plan = 0.0;
+    var part = 0.0;
+    var t_step = t;
+    var reads = 0u; // still to do in this step
     while (t < t_end) {
       if (steps >= DV_MAX_STEPS) { break; }
       steps += 1u;
       let fp = span_fp(ray, t);
       let along = 1.4 * max(fp, dv_level_w(g.eye + g.dir * t)) * ks_far_step(fade, t, gas);
       let step_t = max(min(along * inv_dlen, vert), fp * inv_dlen) * u_acc.cfg.y;
-      let plan = dv_plan(step_t, left);
-      let dt = min(plan, t_end - t);
-      left = plan - dt;
+      if (reads == 0u) {
+        plan = dv_plan(step_t, left);
+        let whole = min(plan, t_end - t);
+        left = plan - whole;
+        reads = dv_reads(vt_smooth, whole * g.d_len, fp);
+        part = whole / f32(reads);
+        t_step = t + whole;
+      }
+      reads -= 1u;
+      let dt = select(part, max(t_step - t, 0.0), reads == 0u);
       while (hi < np && mhits.hit[hi].t < t + dt) {
-        ks_screen(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
+        ks_interval(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].t, mhits.hit[hi].val * dust_on, dv_hit_light(mhits.hit[hi], g.stars_on), mhits.hit[hi].t);
         hi += 1u;
       }
       let tm = t + g.jit_x * dt;
@@ -2293,7 +2334,7 @@ fn ks_prim(
         gas = ks_gas_share(j_gas, star.j);
         add = starlight + j_gas * step_w + m_glow(&mhits, t + dt);
       }
-      if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_dust_light(tm) * (kd * step_w); }
+      if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_step_light(tm) * (kd * step_w); }
       if (kd > 0.0 || g.stars_on) {
         ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
         if (g.k_term * m_tau > g.term_tau) { break; }
@@ -2301,7 +2342,7 @@ fn ks_prim(
       t += dt;
     }
     while (hi < np) {
-      ks_screen(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].val * dust_on);
+      ks_interval(wg_id.x, li, mhits.hit[hi].t, mhits.hit[hi].t, mhits.hit[hi].val * dust_on, dv_hit_light(mhits.hit[hi], g.stars_on), mhits.hit[hi].t);
       hi += 1u;
     }
   }

@@ -8,6 +8,9 @@ import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { clusterPrims } from '../../src/photometric/volume/cluster';
 import { GAS_PARAM_VEC4 } from '../../src/photometric/physics/dust/gas-maps';
 import { grainOptics } from '../../src/photometric/physics/dust/grain';
+import { RED_GLOW, compileBandLut, observedFluxScale } from '../../src/photometric/spectra';
+import { DIR_AXES, dustIrTable } from '../../src/photometric/volume/dust-ir';
+import { makeDefaultObs } from '../../src/session/defaults';
 
 const list = (src: string, name: string) => src.match(new RegExp(`${name}\\b[^=]*= [^(]*\\(([^)]*)\\)`))![1]!.split(',').map(v => parseFloat(v));
 
@@ -54,4 +57,27 @@ it('puts the axis of the table through an eye in the disc and through the galaxy
   expect([...outside.slice(0, 2)]).toEqual([0, 0]);
   for (const r of [inside, outside]) expect(r.length).toBe(12);
   expect([...outside.slice(8, 11)]).toEqual([3, 9, 20]);
+});
+
+it('gives a few per cent of the absorbed light back in the red', () => {
+  const g = generateProceduralSplats(findScenario('milky_way')!.params), b = starlightBudget(g.splats, g.count, 1);
+  const sum = (x: number[]) => x.reduce((a, c) => a + c, 0);
+  b.glow.forEach((x, i) => x.forEach((v, j) => expect(v).toBeLessThanOrEqual(b.heat[i]![j]! * RED_GLOW.yield * RED_GLOW.below / RED_GLOW.um)));
+  // Of all the energy dust gives out: .5 and 1.8 % (Chellew+2022, north and south), 3 % (Gordon+1998).
+  const share = sum(b.glow.map(sum)) / sum(b.heat.map(sum));
+  console.log('red glow over absorbed power', b.glow.map((x, i) => sum(x) / sum(b.heat[i]!)), share);
+  expect(share).toBeGreaterThan(.01);
+  expect(share).toBeLessThan(.03);
+});
+
+it('puts the red glow in the red filter alone', () => {
+  const glow = (um: [number, number, number]) => {
+    const obs = { ...makeDefaultObs(), surveyPreset: 'custom_lambda' as const, bandWavelengthsUm: um };
+    return [...dustIrTable(compileBandLut(obs).lut).slice(4 * (DIR_AXES + 6), 4 * (DIR_AXES + 6) + 3)].map(v => v / observedFluxScale(obs.distanceMpc, obs.redshiftZ));
+  };
+  const [red, green, blue] = glow([.644, .55, .44]), [deep, far] = glow([.9, 100, .3]);
+  expect(green! / red!).toBeLessThan(.6);
+  expect(blue! / red!).toBeLessThan(.05);
+  expect(deep! / red!).toBeLessThan(.3);
+  expect(far).toBeLessThan(1e-6 * red!);
 });

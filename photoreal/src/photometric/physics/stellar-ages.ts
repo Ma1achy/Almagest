@@ -73,7 +73,7 @@ export function lightByAge(ctx: GalaxyStructureContext): LightByAge {
  * more than the disc had, a part of the disc is left [.15, assumed].
  */
 function sweepBar(table: LightByAge, ctx: GalaxyStructureContext) {
-  const p = ctx.params, taken = barShare(p.bar, p.bulge) * (1 - ctx.wEllip), a = p.barLen;
+  const p = ctx.params, taken = barShare(p.bar, p.bulge, p.barFraction) * (1 - ctx.wEllip), a = p.barLen;
   if (!(taken > 0) || !(a > 0)) return;
   const q = Math.max(.15, Math.min(.8, p.barWidth ?? BAR_Q));
   let light = 0;

@@ -38,7 +38,7 @@ describe('Milky Way scenario', () => {
     expect(galaxyScale(p)).toBeCloseTo(2.6 / 0.55, 9);
     const budget = stellarBudget(p);
     expect(budget.stellarMass / 1e10).toBeCloseTo(5, 6);
-    expect(budget.bulgeFraction * budget.stellarMass / 1e10).toBeCloseTo(1.55, 6);
+    expect(budget.bulgeFraction * budget.stellarMass / 1e10).toBeCloseTo(1.28, 6);
     expect(kpc(p.barLen)).toBeCloseTo(5, 9);
     expect(p.arms).toBe(4);
   });

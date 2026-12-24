@@ -481,6 +481,7 @@ export function generateGalaxySplats(
     const young = youngGroups(ctx);
     ctx.young = young?.rows;
     ctx.youngStars = young?.stars;
+    ctx.youngStand = young?.stand;
   }
   withLight(ctx);
 

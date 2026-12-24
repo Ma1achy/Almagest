@@ -22,7 +22,7 @@ import { lightPerFormed } from './galaxy-model';
 import { params as measured } from './data/params';
 
 /** sech^2(z / z0) has an rms height of .9069 z0. */
-const SECH2_RMS = Math.PI / Math.sqrt(12);
+export const SECH2_RMS = Math.PI / Math.sqrt(12);
 /** Radii of the height table, scene units: i / 64. */
 const ROWS = 1024;
 

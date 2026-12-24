@@ -299,7 +299,7 @@ export class VtHost {
       if (solar && single) {
         const cav=cavityPrim(localCavity(k,inp.ism.localIsm??0,inp.ism.localBubble),solar);
         if(cav)list.push(cav);
-        list.push(...cloudPrims(layer.clouds,layer.params[4*(GAS_PARAM_VEC4-1)]!,cav?[...SUN_POSITION] as V3:null));
+        list.push(...cloudPrims(layer.clouds,layer.params[4*(GAS_PARAM_VEC4-1)]!,cav?[...SUN_POSITION] as V3:null,layer.params[4*GAS_PARAM_VEC4-1]!));
       }
       for(const q of clusters){
         const c=transform(q.centre);

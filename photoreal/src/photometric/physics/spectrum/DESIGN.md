@@ -614,6 +614,33 @@ One spectrum per age group is shared by all galaxies of a scene. Dust glow does
 not heat dust, there is no floor from the microwave background, and the dust
 spectrum depends on the absorbed power but not on its colour.
 
+### Strands in their own shade
+
+The table holds the light in evenly spread dust. Real dust lies in strands: their insides are darker than the
+mean, the gaps brighter. A Monte Carlo of the noise in slabs (depth 1, 2.5 and 5 at V face-on; B and R; stars 100 and
+300 pc high) gives the light where the dust is, over the table's, by density over the mean:
+
+| depth, band | <.3 | .3-1 | 1-3 | 3-10 | 10-30 | >30 |
+|---|---|---|---|---|---|---|
+| 1, B | 1.12 | 1.05 | .98 | .92 | .85 | .74 |
+| 2.5, B | 1.33 | 1.17 | 1.02 | .89 | .73 | .53 |
+| 5, B | 1.73 | 1.42 | 1.14 | .90 | .62 | .38 |
+| 2.5, R | 1.17 | 1.08 | .99 | .91 | .81 | .67 |
+
+`dv_step_light` uses (density / mean)^-e, e = .053 (k tau_V)^.75: within 10 % rms, 27 % at worst. The total scattered
+light was right within some 3 % without it; lanes over clear at depth 2.5 were .72 in g against .65. With true
+scattering angles kept the reference is the same. The fit is for the first noise form (one sum a band); another
+form needs its own. The mean of the law is a little under 1 over a resolved strand field: up to a tenth of the
+scattered light at depth 2.5 in B.
+
+### The dust's red glow
+
+Dust turns part of the ultraviolet and blue light it absorbs into a band at 0.644 um (`RED_GLOW`, spectra.ts). Its
+power is summed over the same spectra as the heat, one more layer of the table, and leaves the infrared. Yield 7 % of the
+photons: 10 +- 3 % (Gordon+1998, astro-ph/9712032, Pioneer at high latitude), 7 and 2 % from Chellew+2022 (2201.01378,
+south and north). That is about 1.8 % of the absorbed power. The Pioneer check is therefore not independent of it. The dust
+close round compact H II regions, drawn apart, does not glow yet.
+
 ## 14. The gas disc between 0.35 and 10 kpc
 
 Seen from outside, the dust was four wire-thin even arms on a disc of small
@@ -927,11 +954,13 @@ FSPS gives 136, 159, 162, 129 and 99; the scenes draw 92 and 88 over 12 Myr.
   lengths 1.28 and .92 of the disc's. Not read: the census's clumping, drift, height
   and metals.
 - **Groups near the camera** (`subsystems/near-groups.ts`). The same groups are drawn as
-  stars where their stars can be told apart, and as glow elsewhere. Members follow the
-  usual mass function for the group's own mass and age, so small groups often have no
-  bright star, and lie in clumps of dimension 2.3. What becomes dots leaves the glow,
-  by apparent brightness, so nothing pops. Balance: .988 to 1.033 over the places
-  tested. A worker makes the list for the whole sky and keeps groups that stay in
+  stars where their stars can be told apart, and as glow elsewhere. Members are drawn at
+  random from the one luminosity function of their age, whatever the group weighs: a group is
+  a part of a complex, and its size is ours. (Before, no star could outshine its group. The
+  glow gave up the share of a group of 1,500 M_sun, but most hold .65 of that, so the points
+  came out 4 % faint, 9 % in places.) They lie in clumps of dimension 2.3. What becomes dots
+  leaves the glow, by apparent brightness, so nothing pops. Points over the glow they replace:
+  .991 over 12 seeds at 9 places, scatter .035 from place to place, the luck of a few supergiants. A worker makes the list for the whole sky and keeps groups that stay in
   range; the frame copies the last finished list. 13,000 dots at the Sun, 24,000 to
   42,000 in the ring and inner disc, of 65,536 at most.
 - **Assumed:** a fifth of a young complex lies outside its gas; half of an
@@ -991,6 +1020,19 @@ ln density per octave of scale within 390 pc, at 30 / 60 / 120 / 240 pc, and in 
 The CPU trial averages seven places at the Sun's radius. 120 and 240 pc are still
 too even by a third: the noise has no octave above 350 pc.
 
+### How often a step reads its dust
+
+A step near the Sun is some 190 pc long, the strands it crosses a few pc. One read a step makes those strands noise: against a march with sixteen times finer steps the plane came out 16 % too bright, and the picture's detail matched it with r = .1-.6. `dust-reads.wgsl` is the one rule for all marches, set by `DV_READS` (now one read a step, until the films are judged; the candidate is share .03): light, the gas maps and starlight are read once a step, dust once for every `share` of the light in front that the step may change (k dtau e^(-k tau)), at most 64 times, never closer than a pixel. Both depths are taken without the noise; with the depth really met, the count jumped with the jitter and patches flickered.
+
+Tested on the processor (twin of the march, rays 90 % through our own gas maps; dark lane, b 4, b 12). Reads a ray, mean and dearest tenth; flicker is the 99th centile of the change from frame to frame that the fine march does not have, in steps of 8 bits at mid grey, one frame alone; match is against the fine march's detail:
+
+| | reads | light | flicker | match at 2-4 / 4-8 / 8-16 px |
+|---|---|---|---|---|
+| one read a step | 33, 39 | 1.16 | 20.5 | .14 / .42 / .56 |
+| share .02 | 72, 85 | 1.02 | 21.2 | .59 / .80 / .96 |
+| share .03 | 60, 66 | 1.03 | 23.4 | .55 / .76 / .94 |
+| sixteen times finer steps | 740, 773 | 1 | (its own change: 9.8) | 1 |
+
 ## 18. Mass and light of a disc
 
 A scene states its r light, or its stellar mass, and never both. The two were tied by a
@@ -1026,6 +1068,9 @@ scale height of the old light is one number, 300 pc, though its younger half lie
 Stars under 100 Myr have the molecular layer's height and plane. Those of 100 Myr to 1 Gyr add the measured heating, 23.8 (t / 10 Gyr)^.445 km/s (Aumer & Binney 2009, table 6), in the same pull.
 The two sech² heights near the Sun are 84 and 111 pc: measured, 100 pc for A dwarfs (Bovy 2017). At 6 kpc the young stars' half width at half density is 50 pc: Cepheids, 51 pc (Skowron+ 2019). Derived: heights at other radii. Assumed: the same heating at all radii.
 
+**Young groups are nested** (`physics/young-stars.ts`). Births come in complexes of dN/dM ~ M^-2 up to 8e5 M_sun, each split in four again and again down to 1,500, with mass as size^1.5 (LMC, Miller+2022; M33 1.6-2.0, Bastian+2007). Parts differ in age by 20 Myr over .2 kpc (Efremov & Elmegreen 1998) and in speed as clouds do (Larson 1981); stars leave a group at 3 km/s [assumed]. A tenth are born in bound clusters. This took away the thin closed rings of equal round balls.
+**Starlight near the Sun**, all but the thick disc: V .050 Lsun/pc³ against .054 ± 10 %, I .054 against .060, B .055 against .072 (Flynn+2006). B is 24 % low; not tuned.
+
 **Near stars.** `subsystems/near-groups.ts` lists the points near the eye, `near-field.ts` those of them over 100 Myr.
 - The limit is r = 12 for a pixel of 47.6″ (11 in a 40° view 1,890 pixels high, 131,072 stars at most) and follows the solid angle of a pixel and the faintest star the exposure can show. Where the view holds more than the list, the limit gives way, smoothly with place and pointing.
 - Older stars come from cells fixed in space, one set for each magnitude from M_r = −6 to 8. Their density is the march's; their numbers are FSPS/MIST isochrones with a Kroupa mass function, baked in the file.
@@ -1050,6 +1095,54 @@ The frame keeps the noise bounds, the step rule, and the least and greatest opac
 Not done: the points, the telescope's bright stars and the sky behind read one V depth a pixel and dim it with the first galaxy's opacity (`obs.k_ext_flags`). They need composition galaxy by galaxy (universe plan, U4).
 
 **Redshift.** One rule at every redshift: the filter is shifted over the rest-frame spectra (.1 µm to 1 mm). The nine baked redshifts stopped at z = 4 and now serve only the frozen Python twin.
-Against FSPS's own integrals at those redshifts the shift is within .3–1.6 % for 26 filters where the filter stays redward of 1000 Å (F657N, a narrow one, 5.3 %; median under 1 %). Between them it follows the spectrum's breaks, which a straight line between z = 2 and 4 did not.
+Against FSPS's own integrals at those redshifts the shift is within .3–1.6 % for 26 filters where the filter stays redward of 1000 Å (F657N 5.3 %: the spectra have a sample every 240 Å there and the filter is 120 Å wide; to do when the spectra are next rebuilt: finer samples where narrow filters lie; median under 1 %). Between them it follows the spectrum's breaks, which a straight line between z = 2 and 4 did not.
 Blueward of 912 Å nothing is drawn; 912–1000 Å takes the spectrum's first sample.
 Not drawn: the hydrogen between the galaxies, which takes most light blueward of 1216 Å beyond z = 5 or so; the heat the microwave background gives dust (35 K at z = 12, 2.7 K here).
+
+## 21. The dust round the Sun, measured
+
+The model's cold gas near the Sun was a smooth sheet 135 pc thick, so the plane had no Great Rift and no windows. The
+mean column was right (.247 against .269 in tau_V); its place was not: toward b = 0 the first 420 pc held half the
+measured depth.
+
+- **Clouds.** 96 Gaussians fitted to the 3D dust map of Edenhofer+2024 (posterior mean, 69-422 pc, the part on disk),
+  after taking out the named complexes and a smooth floor. `tools/milky-way/near-clouds.py` writes `near-clouds.json`.
+  They join the named clouds' list; no second path. They belong to the Milky Way's entry, not to the law of galaxies.
+- **What they replace.** Within 320 pc of the Sun all cold and molecular gas and .7 of the warm gas leave the map, fading back by
+  430 pc (`measuredShare` in `local-ism.ts`, twin in `gas-maps.wgsl`). The .3 is the map's own floor: the 25th percentile of
+  its cells is .26-.43 of the warm layer at every height. Above the map's reach the clouds carry the model's layer.
+- **Check** (`near-clouds.test.ts`; the script's table against the map): depth to 420 pc at b = 0 .40, map .43, before
+  .21. Along the plane it follows the map with r = .95; single sightlines are within a factor .6 to 2.2.
+  Polar caps: south .0387 mag against Planck's .0394; north .0278 against .0403, where the map itself holds .021. Open: the north cap stays 31 % low.
+- **From other stars** the generated clouds do as well: 30 places in three seeds have a spread of ln depth of .60-1.07 in
+  the plane (map 1.04). Only the Sun's neighbourhood had been smoothed.
+
+**Clouds are lit.** A named cloud only dimmed what lay behind it. It now scatters and glows as other dust does, and the near
+clouds, nine tenths atomic, have their 21 cm line. A cloud's column counts only the part ahead of the camera, so
+it thins out as the camera passes through.
+
+**No comb.** Finer strands follow a shift taken from the coarser ones. The coarsest shift hardly varies across a cloud and drew all of it out
+one way; it is left out inside clouds. Alignment of the strands (0 none, 1 all one way) .13-.25 before, .04-.11 after.
+
+**Scattered light among clumps** (Monte Carlo, periodic kpc of disc, spread of ln density 1.3, face-on). The march sends starlight
+through the mean dust and lets the clumps scatter it to the eye. Scattered share of the light, exact / this rule /
+smooth disc: .240/.243/.265 at tau_V .5, .365/.370/.404 at 1, .471/.472/.568 at 2 (young stars); .224/.225/.242, .323/.323/.355,
+.411/.412/.463 (old stars). Clumps do scatter less than a smooth disc, and the rule has it. Checked on this model disc only, not on a whole galaxy's picture.
+
+### Shape of the bulge (2026-12-23)
+
+The dark notch over the centre in every view from outside was our own height law: the layer was thin on the axis and three
+times as thick half a kpc away, in every direction, so even a view along the bar showed a gap. Seen from the side, the
+light beside the axis was 1.27 / 1.46 / 1.63 of that on it at z = .7 / 1 / 1.5 kpc. The dynamical model of the Milky Way's
+bar (Portail+2017, in the closed form of Sormani+2022, arXiv:2204.13114, table 1) has 1.01 / 1.02 / 1.00: its X is a
+flat top, not a gap. The boxy bulge is now that closed form (component 1) and the bar has the height of all its barred
+stars. `bulge-shape.test.ts` compares both by running the shader's own code. Still open: bulge and bar together weigh
+2.3e10 Msun, the published bar 1.8e10.
+
+## Height of the diffuse ionised gas
+
+Its light goes as the electrons' density squared. The height in use, 1 kpc, was the electrons' (Haffner+1999): the light of an
+edge-on disc stood twice as thick as measured, and glowed violet far from the plane. Now .35 kpc (`gas.json`
+digHeight), between the .30 kpc at 5.5 kpc and the .40 at 10 kpc of the Milky Way (Hill+2014, table 1; measured). One height for
+every disc and radius is assumed. The disc's ionising light still spreads over 1 kpc sideways [assumed]. The total light is
+unchanged.

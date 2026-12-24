@@ -10,6 +10,8 @@ import { cameraEye, cameraFrame, type CameraState } from '../rosse-core/camera';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
+import gamerLutMeta from './physics/data/gamer-lut.json';
+import { digest, gamerFormula } from './physics/dust/gamer-lut';
 import { youngFace, youngSources } from './volume/young-map';
 import { LAYER_MAP, starLayerFace } from './physics/stellar-layers';
 import { stellarPattern, NEAR_ROWS, STELLAR_PATTERN_FLOATS } from './stellar-volume';
@@ -112,6 +114,11 @@ export const SPECTRA_SLICES = 32;
  */
 export const DV_ACC_FRAMES = 16;
 /**
+ * Share of the picture a dust read may carry, and most reads a step (dust-volume-march.wgsl dv_reads). One read a step until the films
+ * are judged; [.03, 64] is the candidate: twice the reads, and the plane's light within 3 % instead of 16 % too bright.
+ */
+export const DV_READS = [.03, 1] as const;
+/**
  * Still frames before the running mean starts. A drag that updates the
  * camera every second or third display frame then shows frame 0 every
  * frame, instead of alternating frame 0 with a two-frame mean (flicker).
@@ -164,6 +171,7 @@ export class DustVolume {
   private mapDirty = true;
   /** The associations of each system (volume/young-map.ts), and the map they are laid on while it fills. */
   private young: Float32Array[] = []; private youngBuf: GPUBuffer | null = null;
+  private youngStand: (Float32Array | undefined)[] = []; private tallBuf: GPUBuffer | null = null;
   private mapHalf = 0;
   private partialSums: GPUBuffer | null = null;
   private spectraMergePipe: GPUComputePipeline | null = null;
@@ -428,7 +436,7 @@ export class DustVolume {
     this.partialSums = device.createBuffer({ size: 4 * SPECTRA_SLICES * 10 * 16, usage: GPUBufferUsage.STORAGE });
     // The star map (stellar-source.wgsl).
     const mips = Math.log2(SS_MAP) + 1;
-    this.starMap = device.createTexture({ label: 'star map', size: [SS_MAP, SS_MAP, 4], format: 'rgba16float', mipLevelCount: mips,
+    this.starMap = device.createTexture({ label: 'star map', size: [SS_MAP, SS_MAP, 8], format: 'rgba16float', mipLevelCount: mips,
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     this.starLayers = device.createTexture({ label: 'star layers', size: [LAYER_MAP, LAYER_MAP, 4], format: 'rgba16float',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
@@ -445,13 +453,20 @@ export class DustVolume {
           this.youngBuf?.destroy();
           this.youngBuf = device.createBuffer({ label: 'associations', size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         }
-        for (let i = 0; i < this.starCount; i++) device.queue.writeBuffer(this.youngBuf, i * SS_MAP * SS_MAP * 8,
-          youngFace(this.young[i] ?? new Float32Array(0), SS_MAP, this.starCount > 1 ? 8 : this.mapHalf));
+        if (this.tallBuf?.size !== 2 * size) {
+          this.tallBuf?.destroy();
+          this.tallBuf = device.createBuffer({ label: 'heights of associations', size: 2 * size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+        }
+        for (let i = 0; i < this.starCount; i++) {
+          const face = youngFace(this.young[i] ?? new Float32Array(0), SS_MAP, this.starCount > 1 ? 8 : this.mapHalf, this.youngStand[i]);
+          device.queue.writeBuffer(this.youngBuf, i * SS_MAP * SS_MAP * 8, face.light);
+          device.queue.writeBuffer(this.tallBuf, i * SS_MAP * SS_MAP * 16, face.tall);
+        }
         const systems = this.pendingScene?.galaxies.filter(g => g.ctx.gas) ?? [];
         for (let i = 0; i < this.starCount; i++) device.queue.writeTexture({ texture: this.starLayers!, origin: [0, 0, i] },
           starLayerFace(systems[i]?.ctx ?? this.armContext, this.starCount > 1 ? 8 : this.mapHalf), { bytesPerRow: LAYER_MAP * 8 }, [LAYER_MAP, LAYER_MAP]);
         return device.createBindGroup({ layout: pipes.map.getBindGroupLayout(0), entries: [
-          { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 2, resource: { buffer: this.youngBuf } }, { binding: 3, resource: level(0) }] });
+          { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 2, resource: { buffer: this.youngBuf } }, { binding: 5, resource: { buffer: this.tallBuf } }, { binding: 3, resource: level(0) }] });
       },
       mips: Array.from({ length: mips - 1 }, (_, m) => device.createBindGroup({ layout: pipes.mip.getBindGroupLayout(0), entries: [
         { binding: 3, resource: level(m + 1) }, { binding: 4, resource: level(m) }] })),
@@ -483,8 +498,9 @@ export class DustVolume {
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
       const b = device.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // cfg: the field filter as a fraction of the step (an eighth on the
-      // resolved first frame, a thirty-third on averaged frames); step scale 1.
-      device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1), j === 0 ? 0.12 : 0.03, 1, 0, 0));
+      // resolved first frame, a thirty-third on averaged frames); step scale 1;
+      // how often a step's dust is read.
+      device.queue.writeBuffer(b, 0, Float32Array.of(...dvJitter(j), 1 / (j + 1), j === 0 ? 0.12 : 0.03, 1, ...DV_READS));
       this.accBufs.push(b);
     }
     this.ensureHalf(64, 64);
@@ -500,7 +516,9 @@ export class DustVolume {
     device.queue.writeBuffer(this.blue, 0, ranks);
     // Baked at build time (tools/gamer-lut.ts), 128 KiB. Until it arrives the
     // field is flat (unit mean), which is the right image for that moment.
+    if (gamerLutMeta.formula !== gamerFormula()) throw Error('gamer-lut.r16f was baked from another formula than gamer.ts holds: run tools/gamer-lut.ts');
     void fetch(gamerLutUrl).then(r => r.arrayBuffer()).then(buf => {
+      if (gamerLutMeta.table !== digest(new Uint8Array(buf))) throw Error('gamer-lut.r16f is not the table gamer-lut.json describes: run tools/gamer-lut.ts');
       const u16 = new Uint16Array(buf);
       device.queue.writeTexture({ texture: this.tile! }, u16, { bytesPerRow: LUT_N * 2, rowsPerImage: LUT_N }, [LUT_N, LUT_N, LUT_NA]);
       const slice = LUT_N * LUT_N;
@@ -524,7 +542,7 @@ export class DustVolume {
       // Redraw on arrival: an idle on-demand view would otherwise keep the flat field.
       (globalThis as { __dustFieldReady?: boolean }).__dustFieldReady = true;
       globalThis.dispatchEvent?.(new Event('rosse:dust-field-ready'));
-    }).catch(() => { /* keep the flat field */ });
+    }).catch(e => console.error('Dust noise table not loaded, dust stays flat:', e));
   }
 
   /** Resolves once the tree's current scene is built (its gas maps), so the next frame marches it. */
@@ -537,6 +555,7 @@ export class DustVolume {
     if (inp.key !== this.pendingScene?.key || inp.catalogue?.splats !== this.pendingScene.catalogue?.splats) {
       const c = inp.catalogue, systems = inp.galaxies.filter(g => g.ctx.gas).slice(0, 4);
       this.young = c ? (systems.length ? systems : inp.galaxies.slice(0, 1)).map((g, i, all) => g.ctx.young ?? youngSources(c.splats, c.count, i, all.length, g.place)) : [];
+      this.youngStand = c ? (systems.length ? systems : inp.galaxies.slice(0, 1)).map(g => g.ctx.young && g.ctx.youngStand) : [];
       this.mapDirty = true;
     }
     this.pendingScene = inp;
@@ -609,13 +628,13 @@ export class DustVolume {
     this.ksPrepBg = null;
   }
 
-  private ksStripeBg(y0: number, rows: number): GPUBindGroup {
-    const key = `${y0}:${rows}`;
+  private ksStripeBg(y0: number, rows: number, width: number): GPUBindGroup {
+    const key = `${y0}:${rows}:${width}`;
     const hit = this.ksStripeBufs.get(key);
     if (hit) return hit.bg;
     const dev = this.device!;
     const buf = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    dev.queue.writeBuffer(buf, 0, Uint32Array.of(y0, rows, this.ksMaxTiles, this.halfW));
+    dev.queue.writeBuffer(buf, 0, Uint32Array.of(y0, rows, this.ksMaxTiles, width));
     const bg = dev.createBindGroup({
       layout: this.ksBandLayout!,
       entries: [{ binding: 0, resource: { buffer: buf } }, { binding: 1, resource: { buffer: this.ksWorkBuf! } }],
@@ -1224,9 +1243,9 @@ export class DustVolume {
     this.bandHeight = rows;
   }
 
-  /** Rows y0 to y0 + rows of a march by the split kernels, in stripes. Captures on a shared graphics chip wrap this to cut a march finer. */
-  private ksMarch(p: GPUComputePassEncoder, mBg: GPUBindGroup, y0: number, rows: number, width: number, layerPipes?: MarchKernels): void {
-    const kp = { ...this.ksPipes!, ...layerPipes };
+  /** Rows [y0, y0 + rows) of a march by the split kernels, in stripes, over a plane `width` wide. Captures on a shared graphics chip wrap this to cut a march finer. */
+  private ksMarch(p: GPUComputePassEncoder, mBg: GPUBindGroup, y0: number, rows: number, width: number, pipes?: Partial<MarchKernels>): void {
+    const kp = { ...this.ksPipes!, ...pipes };
     if (!this.ksPrepBg) {
       this.ksPrepBg = this.device!.createBindGroup({
         layout: kp.prepScan.getBindGroupLayout(0),
@@ -1242,7 +1261,7 @@ export class DustVolume {
     const sStep = Math.max(this.ksStripeRows, 2);
     for (let sy = 0; sy < rows; sy += sStep) {
       const sRows = Math.min(sStep, rows - sy);
-      const sBg = this.ksStripeBg(y0 + sy, sRows);
+      const sBg = this.ksStripeBg(y0 + sy, sRows, width);
       const gx = Math.ceil(width / 16);
       const gy = Math.ceil(sRows / 2);
       p.setPipeline(kp.classify);

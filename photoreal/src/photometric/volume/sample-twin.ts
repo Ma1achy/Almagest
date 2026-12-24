@@ -82,7 +82,7 @@ function f16Unpack(w: number): [number, number] {
 
 // ------------------------------------------------------------ traversal (vt-traverse.wgsl)
 /** vt-sample.wgsl VT_CALM. */
-export const VT_CALM = .81;
+export const VT_CALM = 0;
 
 export class VtTwin {
   stats = vtStats();
@@ -223,20 +223,27 @@ export class VtTwin {
       return [cfg[0] * mix(a, b, u - i), 0.5 * u * Math.abs(b - a)];
     };
   }
-  /** vt_cloud_detail: mean over three places along the ray through a cloud. */
-  cloudDetail(pl: V3, along: V3, z: number, fp: [number, number], mean: number): number {
-    if (mean < 1e-3) return 1;  // VT_CLOUD_FAINT
-    const shear = this.field!.shear;
-    this.field!.shear = shear * .4;  // VT_CLOUD_SHEAR
-    this.field!.depth = 1.2247449 * Math.hypot(...along);
+  /** vt_cloud_places: the pattern at one place that stands for the whole path through a cloud (each = 0), or the mean of three. */
+  private cloudPlaces(pl: V3, along: V3, z: number, fp: [number, number], each: 0 | 1): number {
+    this.field!.depth = 1.2247449 * Math.hypot(...along) * (3 - 2 * each);
     let sum = 0;
-    for (const u of [-1.2247449, 0, 1.2247449]) {
-      const p = pl.map((x, i) => x + u * along[i]!) as V3, pair = this.dustPair(dustPoint(p, p[2] - z), fp);
+    for (let i = -each; i <= each; i++) {
+      const p = pl.map((x, k) => x + i * 1.2247449 * along[k]!) as V3, pair = this.dustPair(dustPoint(p, p[2] - z), fp);
       sum += pair[0] / Math.max(pair[1], 1e-3);
     }
+    return sum / (1 + 2 * each);
+  }
+  /** vt_cloud_detail: structure of a cloud's column over its smooth mean tau_V; none in the faintest, one read in the thin, three in the thick. */
+  cloudDetail(pl: V3, along: V3, z: number, fp: [number, number], mean: number): number {
+    const faint = 5e-3, least = .03;  // VT_CLOUD_FAINT, VT_CLOUD_THICK
+    if (mean <= faint) return 1;
+    const step = (a: number, b: number) => { const t = clamp((mean - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const shear = this.field!.shear, thick = step(least, 1.5 * least);
+    this.field!.shear = shear * .4;  // VT_CLOUD_SHEAR
+    const detail = (thick < 1 ? (1 - thick) * this.cloudPlaces(pl, along, z, fp, 0) : 0) + (thick > 0 ? thick * this.cloudPlaces(pl, along, z, fp, 1) : 0);
     this.field!.shear = shear;
     this.field!.depth = 0;
-    return sum / 3;
+    return mix(1, detail, step(faint, 2 * faint));
   }
   /** dust_pair: GAMER filtered at two footprints (local units); all bands, then the first alone. */
   dustPair(pl: V3, fp: [number, number]): V4 {
@@ -569,20 +576,30 @@ export class VtTwin {
         const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         const vv = Math.max(dot(v, v), 1e-30), ts = -dot(u0, v) / vv;
         const wq = [u0[0] + ts * v[0], u0[1] + ts * v[1], u0[2] + ts * v[2]] as V3, qq = dot(wq, wq);
-        if (qq > 30 || ts < s.t0 || ts >= s.t1) continue;
-        if (hits.length >= 16) break;
-        const pl = ol.map((x, c) => x + ts * dl[c]!) as V3;
+        const cloud = q.kind === VtPrimKind.CLOUD, at = cloud ? Math.max(ts, ray.t0) : ts;
+        if (qq > 30 || at < s.t0 || at >= s.t1) continue;
+        const mean = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * (.5 - VtTwin.gaussCdf((ray.t0 - ts) * Math.sqrt(vv), 1));
+        if (cloud && mean < 1e-4) continue;  // VT_CLOUD_LEAST
+        const full = hits.length >= 16;
+        if (full && !cloud) continue;
+        const pl = ol.map((x, c) => x + at * dl[c]!) as V3;
         if (q.kind === VtPrimKind.CLUSTER) {
           const jRec = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * lw * lw;
           hits.push({ t: ts, tauV: 0, jRec, kind: q.kind, prim: first + i });
           continue;
         }
         const sBig = 1 / Math.sqrt(Math.min(...q.rows.map(r => dot(r as V3, r as V3))));
-        const fp = (ray.fp0 + ray.fpRate * Math.max(ts, 0)) * lw;
+        const fp = (ray.fp0 + ray.fpRate * Math.max(at, 0)) * lw;
         const fine = Math.max(fp, 0.02 * sBig), coarse = Math.max(fine, Math.min(2 * sBig, q.params[1]));
-        const mean = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv);
         const detail = this.cloudDetail(pl, dl.map(x => x / Math.sqrt(vv)) as V3, q.centre[2]!, [fine, coarse], mean);
-        hits.push({ t: ts, tauV: mean * detail, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
+        const col = mean * detail;
+        if (full) {   // the nearest cloud takes this one's gas too
+          let near: VtPrimHit | undefined;
+          for (const h of hits.sort((a, b) => a.t - b.t)) if (h.kind === VtPrimKind.CLOUD && (!near || Math.abs(h.t - at) < Math.abs(near.t - at))) near = h;
+          if (near) { near.t += (at - near.t) * col / Math.max(near.tauV + col, 1e-30); near.tauV += col; }
+          continue;
+        }
+        hits.push({ t: at, tauV: col, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
       }
     }
     return hits.sort((a, b) => a.t - b.t);

@@ -182,25 +182,14 @@ describe('gas maps', () => {
     }
     const clouds = namedClouds(gas, ctx);
     let named = 0;
-    for (let k = 0; k < b.params[4 * (GAS_PARAM_VEC4 - 1)]!; k++) named += b.clouds[16 * k + 3]!;
+    // All but the clouds measured round the Sun, which stand for the smooth layer there.
+    const near = b.params[4 * GAS_PARAM_VEC4 - 1]!;
+    for (let k = 0; k < b.params[4 * (GAS_PARAM_VEC4 - 1)]! - near; k++) named += b.clouds[16 * k + 3]!;
     expect((after + named) / before).toBeCloseTo(1, 4);
-    expect(named / before).toBeGreaterThan(.05);
-    // The 64 most massive GMCs plus the 17 nearby complexes; GMCs follow
-    // the catalogue: at most the Rice+2016 cap, Larson-like columns.
-    expect(clouds.length).toBe(64 + 17);
-    for (const c of clouds.slice(0, 64)) {
-      expect(c.gasMsun).toBeLessThanOrEqual(6.31e6);
-      const sigma = c.gasMsun / (2 * Math.PI * c.sigma[0] * c.sigma[1] * (gas.kpcPerUnit * 1000) ** 2);
-      // Milky Way clouds span about 2 to 300 Msun/pc^2, helium included, with means of
-      // 41.9 inside 8.5 kpc and 10.4 outside (Miville-Deschenes, Murray & Lee 2017
-      // arXiv:1610.05918, table 2 and section 4.1.2).
-      // In the central zone, median N(H2) runs up to 3.6e23 cm^-2, 7800 Msun/pc^2
-      // (Battersby+2025 arXiv:2410.17332, table 1).
-      expect(sigma).toBeGreaterThan(2);
-      expect(sigma).toBeLessThan(c.rKpc < .5 ? 7800 : 300);
-      // Flattened to the molecular layer, never thicker than wide.
-      expect(c.sigma[2]).toBeLessThanOrEqual(c.sigma[1]);
-      expect(c.sigma[0] / c.sigma[1]).toBeGreaterThan(1.2);
-    }
+    expect(named).toBeGreaterThan(0);
+    // The 17 measured complexes round the Sun, and none in a galaxy without it.
+    expect(clouds.length).toBe(17);
+    const other = buildGalaxyStructureContext((findScenario('spiral') as unknown as { params: Parameters<typeof buildGalaxyStructureContext>[0] }).params);
+    expect(namedClouds(other.gas!, other)).toEqual([]);
   }, 60000);
 });

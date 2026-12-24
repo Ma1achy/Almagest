@@ -20,6 +20,7 @@ import commonSrc from '../../shaders/photometric/dust-volume-common.wgsl?raw';
 import stellarSrc from '../../shaders/photometric/stellar-field.wgsl?raw';
 import fieldSrc from '../../shaders/photometric/dust-field.wgsl?raw';
 import { VT_SAMPLER_WGSL } from './fill';
+import { GAS_PARAM_VEC4 } from '../physics/dust/gas-maps';
 import type { VtGasMaps } from './gas';
 import type { VtPlace } from './placement';
 import { starLayers } from '../physics/stellar-layers';
@@ -27,6 +28,7 @@ import { half, youngClass, youngPolar, youngSources } from './young-map';
 import { RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, SplatComponent, Word, metaArchetype, metaComponent } from '../generated/abi';
 import { VolumeKind } from '../types';
 import { grainOptics } from '../physics/dust/grain';
+import { RED_GLOW } from '../spectra';
 import { STELLAR_PATTERN_FLOATS, stellarPattern } from '../stellar-volume';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import sed from '../default_sed_v2.json';
@@ -38,7 +40,7 @@ export const STARLIGHT_PASS_WGSL = [fieldSrc, VT_SAMPLER_WGSL, tableSrc, passSrc
 /** starlight-table.wgsl and starlight-view.wgsl. */
 export const SF_DIM = [64, 64, 12] as const;
 export const SF_WORDS = 72;
-export const SF_LAYERS = 8;
+export const SF_LAYERS = 9;
 export const SFE_DIM = [96, 64, 32] as const;
 const SF_RADIUS = 8.4;
 const BAKE = [256, 128, 64] as const, BAKE_R0 = .0106, BAKE_LN = 7.2154;
@@ -65,6 +67,8 @@ export interface StarlightBudget {
   bol: number[][]; compact: number[];
   /** Light of each age group absorbed per unit of dust depth, at SF_HEAT_K (1e6 L_sun); compact regions apart, by galaxy. */
   heat: number[][]; compactHeat: number[][];
+  /** The part of `heat` the dust gives back as its red glow (RED_GLOW), and that of compact regions, by galaxy. */
+  glow: number[][]; compactGlow: number[][];
   /** Each compact region by its catalogue row: light, and light absorbed per unit of dust depth (1e6 L_sun). */
   regions: Map<number, { bol: number; heat: number }>;
   /** All starlight, 0.1 to 10 um (1e6 L_sun). */
@@ -120,30 +124,32 @@ export function starlightBudget(splats: Float32Array, count: number, galaxies: n
     let j = 0;
     while (j < 6 && x > SF_HEAT_K[j + 1]!) j++;
     const at = (k: number) => Math.log(1 + 3 * k);
-    return { hz: 2.99792458e14 * (1 / lo - 1 / hi) / 2, abs: op.k * (1 - op.albedo), j, f: (at(x) - at(SF_HEAT_K[j]!)) / (at(SF_HEAT_K[j + 1]!) - at(SF_HEAT_K[j]!)) };
+    return { hz: 2.99792458e14 * (1 / lo - 1 / hi) / 2, abs: op.k * (1 - op.albedo), red: l < RED_GLOW.below ? RED_GLOW.yield * l / RED_GLOW.um : 0, j, f: (at(x) - at(SF_HEAT_K[j]!)) / (at(SF_HEAT_K[j + 1]!) - at(SF_HEAT_K[j]!)) };
   });
   const node = Array.from({ length: n }, (_, i) => {
     const s = sed.scrubber.star_cont[Math.floor(i / ages.length)]![i % ages.length]!;
     let bol = 0;
-    const heat = new Array<number>(8).fill(0);
+    const heat = new Array<number>(8).fill(0), glow = new Array<number>(8).fill(0);
     bins.forEach((b, l) => {
       if (!b) return;
       const e = s[l]! * LNU * b.hz;
       bol += e;
       heat[b.j]! += e * b.abs * (1 - b.f);
       heat[b.j + 1]! += e * b.abs * b.f;
+      glow[b.j]! += e * b.abs * b.red * (1 - b.f);
+      glow[b.j + 1]! += e * b.abs * b.red * b.f;
     });
-    return { bol, heat };
+    return { bol, heat, glow };
   });
-  const heat = Array.from({ length: SF_GROUPS }, () => new Array<number>(8).fill(0));
-  const compactHeat = light.map(() => new Array<number>(8).fill(0));
+  const eights = (n: number) => Array.from({ length: n }, () => new Array<number>(8).fill(0));
+  const heat = eights(SF_GROUPS), glow = eights(SF_GROUPS), compactHeat = eights(galaxies), compactGlow = eights(galaxies);
   const bol = light.map((g, s) => g.map((t, p) => {
     let sum = 0;
-    const into = p === 8 ? compactHeat[s]! : heat[SF_POP_GROUP[p]!]!;
+    const into = p === 8 ? compactHeat[s]! : heat[SF_POP_GROUP[p]!]!, red = p === 8 ? compactGlow[s]! : glow[SF_POP_GROUP[p]!]!;
     t.forEach((l, i) => {
       if (!l) return;
       sum += l * node[i]!.bol;
-      node[i]!.heat.forEach((h, j) => { into[j]! += l * h; });
+      node[i]!.heat.forEach((h, j) => { into[j]! += l * h; red[j]! += l * node[i]!.glow[j]!; });
     });
     return sum;
   }));
@@ -153,7 +159,7 @@ export function starlightBudget(splats: Float32Array, count: number, galaxies: n
     const sum = (f: (n: (typeof node)[number]) => number) => c.lr * w.reduce((t, [i, x]) => x ? t + x * f(node[i]!) : t, 0);
     return [c.i, { bol: sum(n => n.bol), heat: sum(n => n.heat.reduce((x, y) => x + y, 0)) }] as const;
   }));
-  return { compactHeat, regions, bol: bol.map(b => b.slice(0, 8)), compact: bol.map(b => b[8]!), heat, total: bol.flat().reduce((a, b) => a + b, 0) };
+  return { compactHeat, regions, bol: bol.map(b => b.slice(0, 8)), compact: bol.map(b => b[8]!), heat, glow, compactGlow, total: bol.flat().reduce((a, b) => a + b, 0) };
 }
 
 /** A compact H II region: the stars of catalogue row `row`, spread like a Gaussian of `sigma` at `centre` (its galaxy's frame). */
@@ -283,11 +289,17 @@ export class Starlight {
     };
     const abandon = () => { temporary(); moments.destroy(); return null; };
     const rings = slicer(8);
+    const clouds = gas.layers.slice(0, n).map(l => {
+      const b = dev.createBuffer({ label: 'starlight clouds', size: Math.max(64, l.clouds.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      dev.queue.writeBuffer(b, 0, l.clouds as Float32Array<ArrayBuffer>);
+      jobs.push(b);
+      return { buffer: b, count: l.params[4 * (GAS_PARAM_VEC4 - 1)]! };
+    });
     for (let s = 0; s < n; s++) for (let first = 0; first < BAKE[1];) {
       if (stale()) return abandon();
       const count = rings.next(BAKE[1] - first);
       const bakeBg = dev.createBindGroup({ layout: this.bake.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: { buffer: clips } }, { binding: 2, resource: { buffer: sf } }, { binding: 3, resource: job(first, s, 0, 0) }, { binding: 4, resource: { buffer: gas.params } },
+        { binding: 0, resource: { buffer: clips } }, { binding: 2, resource: { buffer: sf } }, { binding: 3, resource: job(first, s, 0, clouds[s]!.count) }, { binding: 17, resource: { buffer: clouds[s]!.buffer } }, { binding: 4, resource: { buffer: gas.params } },
         { binding: 5, resource: gas.maps.createView({ dimension: '2d-array' }) }, { binding: 6, resource: this.wrapV },
         { binding: 7, resource: dust.createView() }, { binding: 8, resource: stars.createView() }, { binding: 15, resource: { buffer: young } }, { binding: 16, resource: { buffer: layers } }] });
       rings.took(count, await run(this.bake, bakeBg, [BAKE[0] / 8, Math.ceil(count / 8), 1]));
@@ -312,14 +324,16 @@ export class Starlight {
     }
     stats.ms = performance.now() - began;
     temporary();
-    const bandsData = new Float32Array(32 + 32 + 8 + 4);
+    const bandsData = new Float32Array(32 + 32 + 8 + 4 + 32);
     for (let s = 0; s < n; s++) for (let p = 0; p < 8; p++) {
       const l = budget.bol[s]![p]!;
       bandsData[8 * s + p] = SF_POP_GROUP[p] === 0 && l > 0 ? 1 + glow.leaves[s]! * this.compactShare(budget, s, p) / l : 1;
     }
     // The light of compact regions joins the young group beyond their own surroundings.
-    const heat = budget.heat.map((h, g) => g ? h : h.map((x, j) => x + budget.compactHeat.reduce((t, c, s) => t + c[j]! * glow.leaves[s]!, 0)));
-    heat.forEach((h, g) => bandsData.set(h.map(x => x / Math.max(budget.total, 1e-30)), 32 + 8 * g));
+    const perLight = (groups: number[][], compact: number[][], at: number) => groups.forEach((h, g) => bandsData.set(
+      h.map((x, j) => (x + (g ? 0 : compact.reduce((t, c, s) => t + c[j]! * glow.leaves[s]!, 0))) / Math.max(budget.total, 1e-30)), at + 8 * g));
+    perLight(budget.heat, budget.compactHeat, 32);
+    perLight(budget.glow, budget.compactGlow, 76);
     bandsData.set(SF_HEAT_K, 64);
     bandsData[72] = budget.total;
     const out: StarlightScene = { glow: glow.regions, moments, bands: volume('starlight bands', SF_DIM, SF_LAYERS * n), eye: volume('starlight eye', SFE_DIM, n),

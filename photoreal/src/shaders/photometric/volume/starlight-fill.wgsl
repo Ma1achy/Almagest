@@ -11,7 +11,7 @@
 @group(0) @binding(0) var<uniform> clips: array<DustClip, 4>;
 @group(0) @binding(1) var<storage, read> peak: array<u32>;   // declared for stellar-field.wgsl; unread
 @group(0) @binding(2) var<uniform> sf: SfFill;
-@group(0) @binding(3) var<uniform> job: vec4u;               // first cell, receiver galaxy, scattering order, _; bake: first ring, galaxy
+@group(0) @binding(3) var<uniform> job: vec4u;               // first cell, receiver galaxy, scattering order, _; bake: first ring, galaxy, _, clouds
 @group(0) @binding(4) var<storage, read> gas_rows: array<vec4f>;
 @group(0) @binding(5) var t_gas: texture_2d_array<f32>;
 @group(0) @binding(6) var s_wrap_v: sampler;                 // x clamps, y repeats
@@ -27,6 +27,8 @@
 @group(0) @binding(15) var<storage, read> young: array<vec2f>; // the young stars' light per unit area on the grid's rings (young-map.ts)
 
 @group(0) @binding(16) var<storage, read> layers: array<vec4f>; // where they stand (physics/stellar-layers.ts), one row of azimuths a ring
+
+@group(0) @binding(17) var<storage, read> clouds: array<vec4f>; // the galaxy's clouds (gas-maps.ts packClouds), job.w of them, 4 rows each
 
 // #import ./starlight-table.wgsl
 
@@ -58,6 +60,29 @@ fn sf_layer(d: f32, h: f32) -> f32 {
   let rate = 1.813799364 / max(h, 1e-9);
   let e = exp(-abs(d) * rate);
   return rate * e / ((1.0 + e) * (1.0 + e));
+}
+
+// Dust of the clouds that stand outside the gas map, averaged over a cell of the grid: each Gaussian widened by
+// half a cell each way, which keeps its mass (the cells' sum of it within 2 %).
+fn cloud_mean(p: vec3f, away: vec2f, cell: vec3f) -> f32 {
+  let w = 0.25 * cell * cell;
+  var sum = 0.0;
+  for (var c = 0u; c < job.w; c++) {
+    let at = clouds[4u * c];
+    let d = p - at.xyz;
+    let A = clouds[4u * c + 1u]; let B = clouds[4u * c + 2u]; let C = clouds[4u * c + 3u];
+    let wide = max(A.w, max(B.w, C.w));
+    if (dot(d, d) > 25.0 * (wide * wide + max(w.x, max(w.y, w.z)))) { continue; }
+    let across = vec3f(-away.y, away.x, 0.0);
+    let v = mat3x3f(A.xyz * (A.w * A.w * A.x) + B.xyz * (B.w * B.w * B.x) + C.xyz * (C.w * C.w * C.x) + vec3f(away, 0.0) * (w.x * away.x) + across * (w.y * across.x),
+      A.xyz * (A.w * A.w * A.y) + B.xyz * (B.w * B.w * B.y) + C.xyz * (C.w * C.w * C.y) + vec3f(away, 0.0) * (w.x * away.y) + across * (w.y * across.y),
+      A.xyz * (A.w * A.w * A.z) + B.xyz * (B.w * B.w * B.z) + C.xyz * (C.w * C.w * C.z) + vec3f(0.0, 0.0, w.z));
+    let k = cross(v[1], v[2]);
+    let det = dot(v[0], k);
+    let q = (d.x * dot(k, d) + d.y * dot(cross(v[2], v[0]), d) + d.z * dot(cross(v[0], v[1]), d)) / det;
+    sum += at.w * exp(-0.5 * q) / (15.74960995 * sqrt(det));
+  }
+  return sum;
 }
 
 // One column of the grid: the smooth and the clumped dust at its mean
@@ -106,9 +131,11 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
       let off = length(b) * (1.0 - 1.0 / max(e, 1e-6));
       rho *= smoothstep(0.0, 1.0, 0.5 + off / bs.z);
     }
+    rho += cloud_mean(vec3f(xy, z), vec2f(cos(a), sin(a)), vec3f(r * SFB_LN / SFB.y, r * 6.283185307 / SFB.x, dz));
     let h = SF_HEIGHTS * row.x;
     let p = vec3f(xy, z);
-    let disc = disc_density(p, dz, surf, layers[(sys*u32(SFB.y) + g.y)*u32(SFB.x) + g.x]);
+    let lay = layers[(sys*u32(SFB.y) + g.y)*u32(SFB.x) + g.x];
+    let disc = disc_density(p, dz, surf, lay, lay.xzxz);
     let stars = vec4f(
       dot(disc.young.xy, vec2f(share1.y, share1.w)),
       disc.old * share0.w + disc.young.z * share1.z,
