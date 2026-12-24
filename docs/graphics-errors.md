@@ -29,6 +29,18 @@ Code: `gpu/faults.ts` (our own errors), `gpu/context.ts` (what follows from each
 | `memorypressure` event | as out of memory | as out of memory |
 | The viewer closes | device destroyed | unchanged |
 
+### A pass that is left out
+
+Every pass says in its declaration what the picture is without it (`without`, `gpu/pass-graph.ts`):
+
+- `less`: still true, without what the pass adds (far wings, things on the ground, their shadows, stars taken out of the raster).
+- a stand-in that writes the same resources truly: for the telescope the same light without the blur, copied without a shader, so the exposure is read from real light; for a look the plain development.
+- `none`: no true picture. Nothing is drawn, the last whole picture stays, and the page says that the view cannot be drawn in full.
+
+A refusal arrives after the frame has been sent, so the passes behind the refused one have drawn from what an earlier frame left. The last whole picture therefore covers the screen at every refusal, also of a pass sent alone; without a kept one the screen goes dark. This was the white screen in Safari: its compiler refused a shader of the telescope, and the frames that found the pass out metered and showed an empty image.
+
+A telescope shader that cannot be made is known before it is used: the stand-in takes its place without a refused frame. Reports keep both ends of what a compiler says (`gpu/last-words.ts`), since WebKit puts the shader first and the error last, and repeat it where the device later only calls the pipeline invalid.
+
 A frame refused as a whole takes with it what later frames count on: spawned packets, bricks, maps, sums. `RenderResources.forget()` has all of it made again.
 
 ## For an interface

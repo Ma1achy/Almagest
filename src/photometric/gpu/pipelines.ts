@@ -2,6 +2,8 @@
  * Pipelines made in the background, a few at a time. Many at once hold up the browser's whole graphics process: on an M3 Pro an empty
  * submission waited 7.5 s behind the thirty or so that the start used to ask for in one go. One queue a device, first come, first made.
  */
+import { lastWords, noteRefused } from './last-words';
+
 const AT_ONCE = 2;
 /** Asked for and there, on this page. */
 export const shaders: { asked: number; made: number; hear?: () => void } = { asked: 0, made: 0 };
@@ -15,7 +17,9 @@ class Maker {
     shaders.asked++; shaders.hear?.();
     if (urgent) this.busy++; else if (this.busy >= AT_ONCE) await new Promise<void>(go => this.waiting.push(go)); else this.busy++;
     try { return await make(this.device); } catch (error) {
-      throw new Error(`Pipeline ${label} failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      const text = `Pipeline ${label} failed: ${lastWords(error instanceof Error ? error.message : String(error))}`;
+      noteRefused(text);
+      throw new Error(text, { cause: error });
     } finally { shaders.made++; shaders.hear?.(); const next = this.busy <= AT_ONCE ? this.waiting.shift() : undefined; if (next) next(); else this.busy--; }
   }
 }
