@@ -45,7 +45,7 @@ const TABLE = [
   { id: 'wheel', label: 'Light the wheel', kind: 'press', in: ALL },
   { id: 'ring', label: 'Turn the wheel', kind: 'pair', in: ALL, ends: ['Wheel left', 'Wheel right', 'Wheel up', 'Wheel down'], raw: true },
   { id: 'shutter', label: 'Take picture', kind: 'press', in: ALL },
-  { id: 'save', label: 'Save picture file', kind: 'press', in: ALL },
+  { id: 'save', label: 'Save picture', kind: 'press', in: ALL },
   { id: 'places', label: 'Places', kind: 'press', in: ALL },
   { id: 'find', label: 'Find', kind: 'press', in: ALL },
   { id: 'look', label: 'Look', kind: 'press', in: ALL },
@@ -70,6 +70,7 @@ const TABLE = [
   { id: 'tabBack', label: 'Tab before', kind: 'press', in: MENU },
   { id: 'tabNext', label: 'Next tab', kind: 'press', in: MENU },
   { id: 'erase', label: 'Remove', kind: 'press', in: MENU },
+  { id: 'several', label: 'Choose several pictures', kind: 'press', in: MENU },
 ] as const satisfies readonly Action[];
 
 export type ActionId = typeof TABLE[number]['id'];

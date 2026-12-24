@@ -29,7 +29,7 @@ export function fakeSession(id = 'spiral', w = 1440, h = 900): RendererSession {
 export const NONE: FlyInputState = { forward: 0, right: 0, up: 0, roll: 0, yawDeltaRad: 0, pitchDeltaRad: 0 };
 export function rig(w = 720, h = 450, id = 'spiral') {
   const kept = new Map<string, string>(), session = fakeSession(id), engine = new Engine(session), changed = () => engine.changed();
-  const controls = createSchema(session, { syncModeUi: changed, applyPreset: x => session.applyPreset(x), runSurprise: () => engine.surprise(), togglePointerLock() {}, switchCameraMode: m => engine.setMode(m), setExperiment() {} } as Parameters<typeof createSchema>[1]);
+  const controls = createSchema(session, { syncModeUi: changed, applyPreset: x => session.applyPreset(x), runSurprise: () => engine.surprise(), togglePointerLock() {}, switchCameraMode: m => engine.setMode(m) } as Parameters<typeof createSchema>[1]);
   const history = createHistory(session, controls, changed, null, { save: () => engine.extra(), load: x => engine.putExtra(x as ReturnType<Engine['extra']>) });
   engine.connect(controls, history);
   const clock = { now: 0 }, sounds: string[] = []; let next = 1;
@@ -38,7 +38,7 @@ export function rig(w = 720, h = 450, id = 'spiral') {
   const draw = () => paint(dots, m);
   /** Time goes on with these held. */
   const run = (seconds: number, keys: Partial<FlyInputState> = {}, dt = 1 / 30) => {
-    for (let t = 0; t < seconds; t += dt) { const i = engine.tick(dt, { ...NONE, ...keys }); if (session.camera.mode === 'fly') stepFlyCamera(session.camera, i, dt, [], session.flightFrames()); clock.now += dt * 1000; m.tick(); if (engine.wantsPicture) engine.captured(async () => new Blob(['x'])); }
+    for (let t = 0; t < seconds; t += dt) { const i = engine.tick(dt, { ...NONE, ...keys }); if (session.camera.mode === 'fly') stepFlyCamera(session.camera, i, dt, [], session.flightFrames()); clock.now += dt * 1000; m.tick(); if (engine.wantsPicture) engine.captured(async () => new Blob(['x']), engine.saved()); }
   };
   const press = (id: string) => { const z = draw().zones.find(x => x.id === id); if (!z) throw Error(`No ${id} among ${draw().zones.map(x => x.id).join(' ')}`); z.act(); };
   /** A key or button goes down and up, and what it asks for is done. */

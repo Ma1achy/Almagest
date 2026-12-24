@@ -33,7 +33,7 @@ describe('the bar of the first visit', () => {
       for (let i = 0; i <= 10; i++) { w.hear({ step: 'prepare', done: i, of: 4 + i * 5 }); w.hear({ step: 'make', done: i / 10, of: 1 }); look(); await vi.advanceTimersByTimeAsync(300); }
       expect(w.bar!.share).toBeLessThan(1); expect([...words]).toEqual(['Loading', 'Making the galaxy', 'Preparing']);
       expect(seen.every((s, i) => !i || s >= seen[i - 1]!)).toBe(true);
-      w.stands(); expect(w.bar!.share).toBe(1); await vi.advanceTimersByTimeAsync(160); expect(w.bar).toBe(null);
+      w.stands(); expect(w.bar!.share).toBe(1); w.stop(); expect(w.bar).toBe(null);
     } finally { vi.useRealTimers(); }
   });
   it('tells which file failed, and Retry goes on from what is there', async () => {
@@ -52,26 +52,37 @@ describe('the bar of the first visit', () => {
   });
 });
 
-describe('a second visit', () => {
-  it('shows no bar when all is there in a moment', async () => {
-    let t = 0; const w = new Wait(() => t, store()); w.begin(true);
-    for (; t < 450; t += 10) { w.hear({ step: 'load', done: 1, of: 1 }); expect(w.bar).toBe(null); }
-    w.stands(); for (; t < 3000; t += 10) expect(w.bar).toBe(null);
+describe('the first screen', () => {
+  const at = () => { const g = rig(), softly: boolean[] = []; g.m.out.unveil = x => { softly.push(x); }; return { ...g, softly }; };
+  it('holds only the mark and the bar, answers to nothing, and opens once when the whole picture is at rest', () => {
+    const { m, engine, clock, draw, dots, hold, softly } = at(), pass = (ms: number) => { clock.now += ms; m.tick(); };
+    m.begin(); m.attach(engine); const eye = structuredClone(engine.session.camera);
+    m.hear({ step: 'load', done: 1, of: 2 });
+    for (const key of ['Enter', 'KeyM', 'KeyC', 'Slash', 'KeyH', 'Space']) hold(key); m.pick([300, 300]); m.wake(); m.turn('camera'); expect(m.awake || !!m.page || engine.mapped || m.hidden).toBe(false);
+    expect(draw().zones).toEqual([]); expect(engine.session.camera).toEqual(eye);
+    // Everything drawn stands in the middle.
+    const lit = [...dots.data].flatMap((c, i) => c ? [[i % dots.w, Math.floor(i / dots.w)]] : []); expect(lit.length).toBeGreaterThan(50);
+    for (const [x, y] of lit) { expect(Math.abs(x! - dots.w / 2)).toBeLessThan(50); expect(Math.abs(y! - dots.h / 2)).toBeLessThan(30); }
+    m.stands(); pass(3000); expect(m.opening).toBe('shut'); m.reveal(); m.reveal(); expect(m.opening).toBe('fading'); pass(500); expect(m.opening).toBe('fading'); pass(401);
+    expect(m.opening).toBeNull(); expect(softly).toEqual([true, false]); m.wake(); expect(m.awake).toBe(true);
   });
-  it('shows one that stays long enough to be read when the galaxy takes its time, shared out as this browser measured', () => {
+  it('opens after a while on a machine whose picture never rests, and at once when something fails', () => {
+    const a = at(); a.m.begin(); a.m.stands(); a.clock.now += 11_900; a.m.tick(); expect(a.m.opening).toBe('shut'); a.clock.now += 200; a.m.tick(); expect(a.m.opening).toBe('fading');
+    const b = at(); b.m.begin(true); b.m.opened(); expect(b.m.opening).toBeNull(); expect(b.softly).toEqual([false]);
+  });
+  it('is the same with files that are here already: the bar begins where they leave it', () => {
     let t = 0; const s = store(), one = new Wait(() => t, s); one.begin();
     t = 1000; one.hear({ step: 'load', done: 1, of: 1 }); one.hear({ step: 'make', done: 0, of: 1 }); t = 7000; one.hear({ step: 'make', done: 1, of: 1 }); one.hear({ step: 'prepare', done: 50, of: 50 }); t = 8000; one.stands();
-    const w = new Wait(() => t, s); w.begin(true); t += 20; w.hear({ step: 'load', done: 1, of: 1 }); expect(w.bar).toBe(null);
-    t += 500; expect(w.bar!.word).toBe('Making the galaxy'); expect(w.bar!.share).toBeCloseTo(1 / 14, 2);
-    t += 10; w.stands(); t += 300; expect(w.bar).not.toBe(null); t += 200; expect(w.bar).toBe(null);
+    const w = new Wait(() => t, s); w.begin(true); t += 20; w.hear({ step: 'load', done: 1, of: 1 }); expect(w.bar!.word).toBe('Making the galaxy'); expect(w.bar!.share).toBeCloseTo(1 / 14, 2);
   });
+  it('names a file that fails, with Retry', () => { const { m, draw } = at(); let n = 0; m.begin(); m.hear({ step: 'load', done: 0, of: 1, failed: { file: 'boot.js', retry: () => { n++; } } }); const z = draw(); z.zones.find(x => x.id === 'retry-file')!.act(); expect(n).toBe(1); expect(z.said).toContain('boot.js did not load'); });
 });
 
 describe('after the first true picture', () => {
   it('opens no bar for anything, however long it takes', () => {
     const { m, engine, clock, draw } = rig(), stop = vi.spyOn(m.wait, 'hear');
-    m.wait.begin(); clock.now += 100; m.wait.stands(); m.attach(engine); clock.now += 1000; m.tick();
-    const still = () => { m.tick(); const z = draw(); expect(m.wait.bar).toBe(null); expect(z.said).not.toMatch(/Loading|Making|Preparing/); expect(m.wait.next).toBe(Infinity); };
+    m.begin(); clock.now += 100; m.stands(); m.reveal(); m.attach(engine); clock.now += 1000; m.tick(); expect(m.opening).toBeNull();
+    const still = () => { m.tick(); const z = draw(); expect(m.wait.bar).toBe(null); expect(z.said).not.toMatch(/Loading|Making|Preparing/); };
     // Every step there is, alone and together, begun, half done, never finished.
     for (const step of ['load', 'make', 'prepare'] as const) for (const done of [0, .1, .5, .99]) {
       m.hear({ step, done, of: 1, ...(step === 'load' ? { megabytes: [done, 1] as [number, number] } : {}) });

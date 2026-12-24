@@ -5449,8 +5449,6 @@ export const DEBUG: DebugOverlayConfig = {
   "showAxesAndDustBox": false,
   "showOctree": false,
   "octreeChannel": "dust",
-  "showMortonBricks": false,
-  "showHierarchyTree": false,
   "showFlyReticle": true,
   "showCriticalCaustics": false
 };

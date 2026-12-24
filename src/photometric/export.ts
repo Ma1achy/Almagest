@@ -4,11 +4,11 @@ import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-mode
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from '../core/camera-state';
 import { luminosityDistanceMpc } from './scene/cosmology';
 import type { CameraState, GoToFlightState } from '../core/camera';
-import {
-  type DebugOverlayConfig,
-  type ObsState,
-  type PersistentGalaxyState,
-  type ProceduralGalaxyParams,
+import type {
+  DebugOverlayConfig,
+  ObsState,
+  PersistentGalaxyState,
+  ProceduralGalaxyParams,
 } from './types';
 
 /** Serialise persistent galaxy state cleanly to formatted JSON. */
@@ -63,8 +63,7 @@ const flightFields = [
 ] as const satisfies readonly (keyof GoToFlightState)[];
 
 const overlayFields = [
-  'shaderDebugMode', 'showAxesAndDustBox', 'showOctree', 'octreeChannel', 'showMortonBricks', 'showHierarchyTree',
-  'showFlyReticle',
+  'shaderDebugMode', 'showAxesAndDustBox', 'showOctree', 'octreeChannel', 'showFlyReticle',
   'showCriticalCaustics',
 ] as const satisfies readonly (keyof DebugOverlayConfig)[];
 

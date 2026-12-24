@@ -8,7 +8,7 @@ const AWAKE_MS = 1000, NAP_MS = 1000;
 
 // Keep the UI live while the drawable is unavailable. A restored page may
 // have the same CSS size but a different display scale or an empty swapchain.
-export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement, draw: FrameRequestCallback) {
+export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement, draw: FrameRequestCallback, /** Most frames a second, 0: as many as the screen shows. */ most: () => number = () => 0) {
   const {renderer} = session;
   const {gpu} = renderer;
   let hidden = false;
@@ -21,10 +21,14 @@ export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement
   };
   /** Input may move the camera without marking anything first (a key held down). */
   const stir = () => { awake = performance.now(); if (!raf) schedule(); };
+  let shownAt = -Infinity;
   const tick = (now: number) => {
     raf = 0;
     clearTimeout(nap);
     if (!renderer.ready) return;
+    // A quarter of a frame early is on time: the screen's own rhythm is never quite even.
+    if (most() && now - shownAt < 750 / most()) { schedule(); return; }
+    shownAt = now;
     if (scale !== devicePixelRatio) {
       scale = devicePixelRatio;
       session.markDirty();

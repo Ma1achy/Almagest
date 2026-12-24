@@ -6,10 +6,19 @@ html, body, #viewport-root { width: 100%; height: 100%; margin: 0; overflow: hid
 #galaxy-canvas { touch-action: none; outline: none; cursor: crosshair; }
 #debug-overlay { pointer-events: none; }
 
+/* The start: one dark screen until the first whole picture is at rest, then a soft fade into it. */
+#veil { position: absolute; inset: 0; background: #050609; transition: opacity .9s ease-in-out; }
+.reveal #veil { opacity: 0; }
+.reveal #interface { opacity: 0; }
+
+/* The picture before, while another scene takes its place. */
+.still { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity .6s ease-in-out; }
+
 /* The interface: one small picture enlarged by a whole number of screen pixels. */
-#interface { position: absolute; left: 0; top: 0; image-rendering: pixelated; pointer-events: none; }
+#interface { position: absolute; left: 0; top: 0; image-rendering: pixelated; pointer-events: none; transition: opacity .4s ease-out; }
 /* Over it, buttons and fields that are felt and read out, not seen. */
-#hands { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#hands, #catch { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#catch > * { position: absolute; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
 #hands > * {
   position: absolute; left: 0; top: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: transparent; caret-color: transparent;
   pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: pointer; font: 16px/1 monospace;
