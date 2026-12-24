@@ -8,6 +8,7 @@ import type { FlightFrames } from '../../core/camera';
 import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milky-way';
 import { sceneFrame } from '../scene/frames';
 import { thinAir, type Air } from './air';
+import { radiance } from './planck';
 import type { V3 } from './light';
 import type { StarLook } from './star';
 import { DISC_RG, FEEDING } from '../../universe/systems/hole';
@@ -54,15 +55,6 @@ export interface BodyScene {
 
 export const AU_M = 149597870700;
 export const SUN_RADIUS_M = 6.957e8;
-/** 1 nMgy, W m-2 Hz-1. */
-const NMGY = 3.631e-32;
-
-/** Black-body radiance at an observed wavelength (um), nMgy per steradian. */
-export function radiance(temperatureK: number, um: number, z = 0): number {
-  const nu = 299792458 / (um * 1e-6) * (1 + z);
-  return 2 * 6.62607015e-34 * nu ** 3 / 299792458 ** 2 / Math.expm1(4.799243073e-11 * nu / temperatureK) / NMGY / (1 + z) ** 3;
-}
-
 /**
  * Linear limb darkening of a grey atmosphere in radiative balance: the disc shows the layer at optical depth mu, where
  * T^4 = 3/4 Teff^4 (mu + 2/3). At 0.55 um it gives the Sun 0.67 (seen: about 0.6), at 10 um 0.23.

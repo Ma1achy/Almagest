@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { boil, FLARES, flaresAt, granule, HEATS, heatRow, hotGas, leaves, POLES, spotLight, spotsAt, spotsSeen, spotted, STAR_ROWS, StarLayer, starRows, STARS, type StarLook } from '../../src/photometric/body/star';
-import { radiance, twoSuns } from '../../src/photometric/body/scene';
+import { radiance } from '../../src/photometric/body/planck';
+import { twoSuns } from '../../src/photometric/body/scene';
 import { placed, systemFrame } from '../../src/photometric/body/system';
 import { sceneFrame } from '../../src/photometric/scene/frames';
 import { makeSystem } from '../../src/universe/systems/make';
