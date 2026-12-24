@@ -42,7 +42,7 @@ export const form = (w: Who, f: Fine): Form => once(JSON.stringify(['form', w, f
 export const clip = (w: Who, gravity: number, day: number, hz: number): Clip => once(JSON.stringify(['clip', w, gravity, day, hz]), () => asked((c, list) => {
   c.clip(...who(w), gravity, day, hz); const n = list(1); return { words: list(0), frames: n[0]!, bones: n[1]!, reachM: new Float32Array(n.buffer)[2]! };
 }));
-/** Version of what grows a form: the first of fauna.wasm's SHA-256, and a letter for mesh.ts and fur.ts. A test holds it to the file. */
-export const BUILDER = '87df1b39-a';
+/** Version of what grows a form: hashes of fauna.wasm, which holds the records, and of mesh.ts with fur.ts. A test fails when they change and this does not. */
+export const BUILDER = '87df1b39-3e026dfe';
 /** Seconds of a clip. Twin: SECONDS in core/src/clip.rs. */
 export const CLIP_S = 52;
