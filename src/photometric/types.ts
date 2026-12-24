@@ -291,6 +291,10 @@ export interface ProceduralGalaxyParams {
   // --- Dynamical Two-Galaxy KDK Merger Physics (ported from Rosse src/sim/merger.ts) ---
   /** Enable full two-galaxy dynamical KDK merger simulation (overrides static companion when > 0). */
   mergerActive?: boolean;
+  /** Galaxies under each other's gravity, 3 or 4 (sim/group-sim.ts); fewer is none. The scene's own galaxy is the heaviest. */
+  groupMembers?: number;
+  /** Myr since the group was set going, 0 to 3000. */
+  groupTimeMyr?: number;
   /** Static group, including the primary. Equal shares of the catalogue and luminosity. */
   placements?: { centre: [number, number, number]; angleDeg: number; scale: number; /** The observation's when absent. */ redshiftZ?: number }[];
   /** Dynamical merger stage in [-1.5, 6.0] (-1 = first approach, 0.9 = parallel tails, 2.6 = Long Tails, 4.5 = Coalescing). */
