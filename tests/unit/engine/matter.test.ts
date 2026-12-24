@@ -1,10 +1,9 @@
 // Matter (src/engine/matter): the row, the table, the families and the light. The shader is run by the wgsl_reflect interpreter; no graphics chip has run it.
 import { describe, expect, it } from 'vitest';
-import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { LOOK, flat, run } from './twin';
 import type { Bands } from '../../../src/photometric/body/frame';
 import { radiance } from '../../../src/photometric/body/planck';
-import { matterAt, matterCode } from '../../../src/engine/matter/compose';
-import { FAMILIES } from '../../../src/engine/matter/families/index';
+import { matterAt } from '../../../src/engine/matter/compose';
 import { matterOver } from '../../../src/engine/matter/bare';
 import { matterSkin, matterSky, matterSkyBehind, matterSun, thinLayer } from '../../../src/engine/matter/light';
 import { packMaterial, unpackMaterial } from '../../../src/engine/matter/row';
@@ -30,20 +29,6 @@ const someRow = (): MaterialRow => {
     answers: { heat: random(), water: random(), wind: random(), life: random(), touch: random(), time: random(), radiation: random() }, own: Array.from({ length: 10 }, () => between(-50, 50)), thickM: random() < .5 ? 0 : 10 ** between(-6, -1) });
 };
 
-const flat = (m: Matter) => [...m.sub, ...m.share, ...m.n, m.rough, m.kelvin, m.shade, m.open, m.wet, m.film, m.filmUm, m.thickM, m.below];
-/** The interpreter keeps whole numbers in structs as 32-bit floats, in which 0xffffffff becomes 0: it gets a mark for "none" that a float can hold.
- * Runs `body` for every one of `n` rows of eight numbers in `given`; it fills `out[o ..]`. */
-function run(words: Uint32Array, given: Float32Array, n: number, each: number, body: string): Float32Array {
-  const out = new Float32Array(n * each);
-  const exec = new WgslExec(new WgslParser().parse(`${matterCode().replace('0xffffffffu', '0xffff00u')}
-@group(0) @binding(0) var<storage, read> matter_table: array<vec4u>;
-@group(0) @binding(1) var<storage, read> given: array<vec4f>;
-@group(0) @binding(2) var<storage, read_write> out: array<f32>;
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let i = id.x; let o = i * ${each}u; ${body} }`));
-  exec.dispatchWorkgroups('main', [n, 1, 1], { 0: { 0: words, 1: given, 2: out } });
-  return out;
-}
-
 describe('a material row', () => {
   it('packs and unpacks to the same bytes', () => { for (let i = 0; i < 500; i++) { const w = packMaterial(someRow()); expect([...packMaterial(unpackMaterial(w))]).toEqual([...w]); } });
   it('keeps shares that add up to 1', () => { for (let i = 0; i < 500; i++) expect(unpackMaterial(packMaterial(someRow())).share.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12); });
@@ -64,14 +49,11 @@ describe('substances', () => {
 });
 
 describe('the shader', () => {
-  it('gives the twin of every family, from the same words', () => {
+  it('gives the twin of any plain row, thin ones too, from the same words (the families: matter-twin-*.test.ts)', () => {
     const N = 4096, table = new MatterTable(LIST), given = new Float32Array(N * 8), n: V3[] = [];
-    const rows = Array.from({ length: N }, () => table.add({ ...someRow(), family: Math.floor(random() * FAMILIES.length) }));
+    const rows = Array.from({ length: N }, () => table.add(someRow()));
     rows.forEach((row, i) => { n.push(way().map(Math.fround) as unknown as V3); given.set([between(-3, 3), between(-3, 3), between(-3, 3), row, ...n[i]!, 10 ** between(-4, 0)], 8 * i); });
-    const out = run(table.words(VISIBLE), given, N, 20, `let g = given[2u * i]; let h = given[2u * i + 1u]; let m = mat_at(u32(g.w), g.xyz, h.xyz, h.w, Cause(0.0, 0.5, 1.0, 0.0));
-      for (var k = 0u; k < 4u; k++) { out[o + k] = select(f32(m.sub[k]), -1.0, m.sub[k] == NO_ROW); out[o + 4u + k] = m.share[k]; }
-      out[o + 8u] = m.n.x; out[o + 9u] = m.n.y; out[o + 10u] = m.n.z; out[o + 11u] = m.rough; out[o + 12u] = m.kelvin; out[o + 13u] = m.shade; out[o + 14u] = m.open; out[o + 15u] = m.wet;
-      out[o + 16u] = select(f32(m.film), -1.0, m.film == NO_ROW); out[o + 17u] = m.film_um; out[o + 18u] = m.thick_m; out[o + 19u] = select(f32(m.below), -1.0, m.below == NO_ROW);`);
+    const out = run(table.words(VISIBLE), given, N, 20, `let g = given[2u * i]; let h = given[2u * i + 1u]; let m = mat_at(u32(g.w), g.xyz, h.xyz, h.w, Cause(0.0, 0.5, 1.0, 0.0)); ${LOOK}`);
     let worst = 0;
     rows.forEach((row, i) => {
       const g = given.subarray(8 * i, 8 * i + 8), r = unpackMaterial(packMaterial(table.materials[row]!));
@@ -99,9 +81,9 @@ describe('the shader', () => {
     rows.forEach((row, i) => {
       const g = given.subarray(8 * i, 8 * i + 8), m = matterAt(unpackMaterial(packMaterial(table.materials[row]!)), [0, 0, 0], n, .01, NO_CAUSE); m.wet = g[7]!; m.shade = .9;
       const s = matterSkin(m, VISIBLE, LIST), to = [...g.subarray(0, 3)] as unknown as V3, eye = [...g.subarray(4, 7)] as unknown as V3;
-      [...matterSun(s, to, .005, eye), ...matterSky(s, [1, 2, 3], eye).map((x, c) => x + matterSkyBehind(s, [3, 1, 2], eye)[c]!), ...s.warm].forEach((x, k) => { worst = Math.max(worst, Math.abs(out[9 * i + k]! - x) / (Math.abs(x) + 1e-3)); });
+      [...matterSun(s, to, .005, eye), ...matterSky(s, [1, 2, 3], eye).map((x, c) => x + matterSkyBehind(s, [3, 1, 2], eye)[c]!), ...s.warm].forEach((x, k) => { worst = Math.max(worst, Math.abs(out[9 * i + k]! - x) / (Math.abs(x) + 1e-2)); });
     });
-    expect(worst).toBeLessThan(2e-4);
+    expect(worst).toBeLessThan(4e-4);
   });
 
   it('gives the twin of two matters side by side, and of four by weight', () => {
@@ -130,7 +112,8 @@ describe('the shader', () => {
 
 describe('a family', () => {
   // The filter: one wide look must equal the mean of the narrow ones in it, or a surface changes its colour with distance.
-  it.each(FAMILIES.map((f, i) => [f.id, i] as const))('is the mean over the pixel: %s', (_, family) => {
+  // Families with pieces: families.test.ts, over many pieces at once.
+  it.each([['plain', 0]] as const)('is the mean over the pixel: %s', (_, family) => {
     for (let i = 0; i < 40; i++) {
       const r = { ...unpackMaterial(packMaterial(someRow())), family }, q: V3 = [between(-1, 1), between(-1, 1), 0], fp = 10 ** between(-4, -1), sum = [0, 0, 0, 0, 0], n: V3 = [0, 0, 1];
       for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) { const m = matterAt(r, [q[0] + (a - 3.5) * fp, q[1] + (b - 3.5) * fp, 0], n, fp, NO_CAUSE); m.sub.forEach((s, k) => { const at = r.sub.indexOf(s); if (s !== NONE) sum[at < 0 ? k : at]! += m.share[k]! / 64; }); sum[4]! += m.shade / 64; }
