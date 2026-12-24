@@ -38,7 +38,7 @@ const close = async () => { await browser.close().catch(() => {}); await server.
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H } }), said = []; page.setDefaultTimeout(0);
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|^GPU (PING|STALL|CLOCK) /.test(m.text())) said.push(m.text().slice(0, 1500)); }); page.on('pageerror', e => said.push(`page: ${e.stack ?? e.message}`.slice(0, 1500)));
-  const guard = chip ? await guardPage(page, { job: `soak ${W}x${H} seed ${seed}${errors ? ' errors' : ''}`, build: buildId(join(root, 'src')), probing: .25, end: () => { void close().finally(() => process.exit(STOPPED)); } }) : null;
+  const guard = chip ? await guardPage(page, { job: `soak ${W}x${H} seed ${seed}${errors ? ' errors' : ''}`, build: buildId(join(root, 'src')), probing: .25, own: errors, end: () => { void close().finally(() => process.exit(STOPPED)); } }) : null;
   if (!chip) {
     // Without a chip the first frame shown on a canvas loses the device, and starting takes minutes.
     const own = 'src/measure/offscreen.ts', { code } = await transformWithEsbuild(readFileSync(join(here, own), 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });

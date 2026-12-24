@@ -255,6 +255,12 @@ describe('capture jobs on a shared graphics chip', () => {
     { const { g, open, said } = page({ cost: () => 500 }), d = await open(); await expect(march(g, d, 40, {})).rejects.toThrow('a submission took 500 ms on the chip'); expect(JSON.parse(said.find(s => s.startsWith('told: '))!.slice(6)).chip).toMatch(/: 500\.0 ms of 500\.0 on the wall$/); }
   });
 
+  it('goes on after a device lost only where the page destroyed it and the job says it does so', () => {
+    const src = readFileSync(new URL('../../tools/gpu-safe/guard.mjs', import.meta.url), 'utf8'), re = (n: string) => { const m = new RegExp(`^const ${n} = /(.*)/(i?)$`, 'm').exec(src)!; return new RegExp(m[1]!, m[2]); }, own = re('OWN'), lost = re('LOST');
+    const mine = '[Almagest GPU] Recovery #1: Graphics device lost (destroyed): Device was destroyed.'; expect(lost.test(mine)).toBe(true); expect(own.test(mine)).toBe(true);
+    for (const s of ['[Almagest GPU] Recovery #1: Graphics device lost (unknown): Caused GPU Hang Error', '[Almagest GPU] Graphics device lost (destroyed): Device was destroyed. GPU Hang', 'Graphics device lost (unknown): Device was destroyed.', 'GPUCommandBufferErrorTimeout']) expect(own.test(s), s).toBe(false);
+    expect(src).toContain('own = false,'); expect(src).toContain('LOST.test(s) && !(own && OWN.test(s))');
+  });
   it('ends the process and its browser at once', async () => {
     const guard = new URL('../../tools/gpu-safe/guard.mjs', import.meta.url).href, dir = mkdtempSync(join(tmpdir(), 'stop-'));
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { chromium } from 'playwright'; import { guardPage } from ${JSON.stringify(guard)}; import { softBrowser } from ${JSON.stringify(new URL('../../tools/soft-browser.mjs', import.meta.url).href)};
