@@ -7,7 +7,7 @@ import { AU_M, radiance, type BodyScene, type Sphere } from '../scene';
 import type { V3 } from '../light';
 import { glowMap, shadeS, type Day } from '../warm';
 import { TEXEL_PX, fitted, patchOf, type GroundView } from './ask';
-import { boundsKm, choose, onward, type Read } from './choose';
+import { boundsKm, choose, onward, type Heights, type Read } from './choose';
 import { DEEPEST, STORE, faceOf, finestLevel } from './cube';
 import { COLUMNS, LOOSE, ROCK, ROWS, STEFAN, groundHeatSteps, sendsOf, type Soil } from './heat';
 import { Kept } from '../kept';
@@ -27,7 +27,7 @@ const SPARE = 0.08, TAKE_IN = 12, AHEAD = 2;
 /** Share of the rest that one picture may read: what it will read next has the others. */
 const NOW = 0.7;
 /** How fast the width of texels may change in flight, a second (the logarithm's), and the share of late pages at which it widens. */
-const PACE = 1.5, LATE = 0.01, SLOWEST = 16;
+const PACE = 1.5, LATE = 0.01, SLOWEST = 16, WIDER = 3;
 /** Floats of the shader's Lands: what all grounds share, then a LandBody for each. */
 const SUNS = 8, SOILS = 8, SOIL = 12, GLOW_AT = 4 + SOILS * SOIL, SHARED = GLOW_AT + SOILS * GLOWS * 4;
 const WATTS = 32, FACES = WATTS + SUNS * 4, CELLS_AT = FACES + 12, HEAT_AT = CELLS_AT + 3 * (DEEPEST + 1) * 4, BODY = HEAT_AT + ROWS * COLUMNS * SOILS;
@@ -106,7 +106,7 @@ export class LandStore {
   /** Seconds from asking to having, lately. */
   private wait = 0.25;
   private early: { name: PageName; page: Page }[] = [];
-  private picture = 0; private viewKey = ''; private changed = true; private moving = false; private texelPx = TEXEL_PX;
+  private picture = 0; private viewKey = ''; private stood = ''; private changed = true; private moving = false; private texelPx = TEXEL_PX;
 
   constructor(private readonly device: GPUDevice, spheres: readonly Sphere[], private readonly onPage: () => void,
     private readonly options: LandOptions = {}) {
@@ -118,6 +118,7 @@ export class LandStore {
     this.table = new PageTable(room);
     this.low = new Float32Array(room); this.high = new Float32Array(room); this.steep = new Float32Array(room);
     this.mid = new Float64Array(3 * room); this.reach = new Float64Array(room);
+    this.heights = { low: this.low, high: this.high, mid: this.mid, reach: this.reach };
     this.head = new Float32Array(room * HEAD_FLOATS); this.bits = new Uint32Array(this.head.buffer);
     // The table first, then the heads, in one buffer: the trace has no binding to spare.
     this.heads = device.createBuffer({ label: 'ground pages', size: this.table.entries.byteLength + this.head.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -175,11 +176,14 @@ export class LandStore {
       const far = Math.min(Math.max(LOOK * this.wait, SOONEST), FARTHEST), under = g.sphere.radiusM / 1e3 + this.groundUnder(g, view.eye);
       return { g, views: [view, ...[0.25, 0.5, 1].map(x => onward(view, before, seconds, x * far, under))] };
     });
-    const key = JSON.stringify([views.map(v => v.views), this.texelPx, this.keep.length]);
+    // At rest the ground hangs on place and time alone, not on the way there.
+    const now = JSON.stringify(views.map(v => v.views[0])), rest = cut || !!make || now === this.stood;
+    this.stood = now;
+    const key = JSON.stringify([views.map(v => v.views), this.keep.length, rest]) + this.texelPx;
     for (let turn = 0; ; turn++) {
       // With pages made here and now, all that a picture needs is made for it, a level a turn.
       const came = this.takeIn(make || cut ? Infinity : TAKE_IN);
-      if (key !== this.viewKey || this.changed || came) this.ask(views, cut || make ? Infinity : seconds);
+      if (key !== this.viewKey || this.changed || came) this.ask(views, cut || make ? Infinity : seconds, rest);
       this.viewKey = key;
       if (!make || !this.queue.length && !this.changed || turn > 2 * DEEPEST) break;
       for (const name of this.queue.splice(0)) this.early.push({ name, page: make(this.job(name)!) });
@@ -206,13 +210,20 @@ export class LandStore {
     return high;
   }
 
-  private ask(views: { g: Ground; views: GroundView[] }[], seconds: number): void {
-    const table = this.table, room = table.capacity - Math.ceil(SPARE * table.capacity), missing: Read[] = [], heights = { low: this.low, high: this.high, mid: this.mid, reach: this.reach };
+  private ask(views: { g: Ground; views: GroundView[] }[], seconds: number, rest: boolean): void {
+    const table = this.table, room = table.capacity - Math.ceil(SPARE * table.capacity), missing: Read[] = [];
     this.picture++;
     this.changed = false;
+    const pace = Math.exp(PACE * seconds);
+    if (rest) {
+      this.hurry = 1; this.fits = this.widthAtRest(views, NOW * room);
+      // After a cut at once; where the eye has come to rest at the same pace as in flight.
+      this.texelPx = Math.min(Math.max(this.fits, this.texelPx / pace), this.texelPx * pace);
+      if (this.texelPx !== this.fits) this.changed = true;
+    }
     let read = 0, all = 0, late = 0, coarser = 0;
     for (const name of this.keep) { const slot = table.find(name); if (slot < 0) missing.push({ name, slot, when: 0 }); else table.want(slot, this.picture); }
-    for (const { g, views: seen } of views) for (const r of choose(table, heights, g.row, g.sphere.radiusM / 1e3, seen, this.texelPx, room - all, finestLevel(g.sphere.radiusM))) {
+    for (const { g, views: seen } of views) for (const r of choose(table, this.heightsOf(g), g.row, g.sphere.radiusM / 1e3, seen, this.texelPx, room - all, finestLevel(g.sphere.radiusM))) {
       all++;
       if (r.slot < 0) missing.push(r); else table.want(r.slot, this.picture);
       if (r.when) continue;
@@ -225,16 +236,38 @@ export class LandStore {
     }
     Object.assign(this.made, { read, late, coarser });
     // More is read than fits, or there is room again: another width of texels, and one more picture.
-    const pace = Math.exp(PACE * seconds), before = this.texelPx, short = missing.some(r => r.when === 0);
-    // While texels are wider for the makers' sake, few are read, which says nothing of what fits.
-    if (seconds === Infinity || this.hurry < 1.01 || read > NOW * room) this.fits = fitted(this.fits, read, NOW * room);
-    this.hurry = seconds === Infinity ? 1 : late > LATE * read ? Math.min(this.hurry * pace, SLOWEST) : short ? this.hurry : Math.max(1, this.hurry / pace);
-    this.texelPx = seconds === Infinity ? this.fits : Math.min(Math.max(this.fits * this.hurry, before / pace), before * pace);
-    if (Math.abs(this.texelPx / before - 1) > 0.001) this.changed = true;
+    if (!rest) {
+      const before = this.texelPx, short = missing.some(r => r.when === 0);
+      // While texels are wider for the makers' sake, few are read, which says nothing of what fits. Counted from the width that was read, not from
+      // the one aimed for: that would widen again every frame until the first has caught up.
+      if (this.hurry < 1.01 || read > NOW * room) this.fits = fitted(before / this.hurry, read, NOW * room);
+      this.hurry = late > LATE * read ? Math.min(this.hurry * pace, SLOWEST) : short ? this.hurry : Math.max(1, this.hurry / pace);
+      this.texelPx = Math.min(Math.max(this.fits * this.hurry, before / pace), before * pace);
+      // Wider than they need be: one more picture, which says whether the eye has come to rest.
+      if (Math.abs(this.texelPx / before - 1) > 0.001 || this.texelPx > 1.001 * TEXEL_PX) this.changed = true;
+    }
     const wanted = new Set(missing.map(r => text(r.name))), early = new Set(this.early.map(e => text(e.name)));
     this.early = this.early.filter(e => wanted.has(text(e.name)));
     // What this picture lacks first, then what is seen soonest; coarse pages before finer ones.
     this.queue = missing.filter(r => !early.has(text(r.name)) && !this.asked.has(text(r.name))).sort((a, b) => a.when - b.when || a.name.level - b.name.level).map(r => r.name);
+  }
+  /** What says which pages of a ground are read, besides the view: the same for the picture and for the width at rest. */
+  private heightsOf(_: Ground): Heights { return this.heights; }
+  private readonly heights: Heights;
+  /**
+   * The narrowest texels of a fixed row of widths whose pages fit: the same whatever was drawn before. It goes on from the width it had, a step
+   * narrower or a few wider a picture, so a picture costs at most 1 + WIDER counts of each ground, and two once it stands.
+   */
+  private widthAtRest(views: { g: Ground; views: GroundView[] }[], room: number): number {
+    const fits = (step: number) => {
+      let read = 0;
+      for (const { g, views: [view] } of views) read += choose(this.table, this.heightsOf(g), g.row, g.sphere.radiusM / 1e3, [view!], TEXEL_PX * 1.1 ** step, Infinity, finestLevel(g.sphere.radiusM)).length;
+      return read <= room;
+    };
+    let step = Math.max(0, Math.round(Math.log(this.fits / TEXEL_PX) / Math.log(1.1)));
+    if (fits(step)) { if (step > 0 && fits(step - 1)) { step--; this.changed = true; } }
+    else { let more = 0; do step++; while (++more < WIDER && !fits(step)); if (more === WIDER) this.changed = true; }
+    return TEXEL_PX * 1.1 ** step;
   }
   private job(name: PageName): PageJob | undefined {
     const g = this.grounds.find(x => x.row === name.ball);
