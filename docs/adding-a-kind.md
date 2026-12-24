@@ -116,6 +116,8 @@ npx vitest run tests/unit/kinds
 node tools/kinds/naga.mjs        # the joined shader text, checked without a graphics chip
 ```
 
+A level or job that says it takes more than 3 s (`estimateMs`) is tried in the whole suite only (`tests/unit/suite/kinds-slow.test.ts`). Say `keep` on such a job, with a version of what makes it, and it is kept in the browser between visits; the engine also asks for the next level ahead while the eye comes nearer.
+
 Add your own tests for your own laws beside them (`tests/unit/kinds/<id>.test.ts`): how tall, how many, what adds up.
 
 ## 8. When it is finished
