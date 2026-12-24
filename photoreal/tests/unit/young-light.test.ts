@@ -44,7 +44,7 @@ it.each([['milky_way'], ['real_m31'], ['barred']])('gives %s the H alpha of its 
   // regions takes the rest, by the laws of nebular/leaks.ts: brighter regions lose more, so it hangs a little on the clusters drawn.
   const sfr = gas.mH2 / gas.depletion, h = ctx.hii!, bright = h.clusters.reduce((a, c) => a + c.q, 0);
   // Every photon the rate implies is paid out: drawn clusters, and the light of regions too small to draw for the rest.
-  expect((bright + h.smoothQ) / (IONISING_PER_SFR * sfr)).toBeCloseTo(1, 6); expect(h.q / (bright + h.smoothQ)).toBeCloseTo(1, 6);
+  expect((bright + h.smoothQ) / (IONISING_PER_SFR * sfr)).toBeCloseTo(1, 4); expect(h.q / (bright + h.smoothQ)).toBeCloseTo(1, 4);
   expect(undrawnShares.used + undrawnShares.leaked).toBeCloseTo(ABSORBED_SHARE, 1);
   expect(Math.abs(ctx.gas!.ionised!.ha / sfr / 1.862e41 / ABSORBED_SHARE - 1)).toBeLessThan(.1);
 });

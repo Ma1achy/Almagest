@@ -7,7 +7,9 @@ it('publishes the first tent directly and keeps the right layer across phases', 
   const dust = new DustVolume();
   const tex = (name: string) => ({ createView: () => name });
   const plane = (name: string) => [0, 1, 2].map(i => tex(name + i));
-  const half = plane('half'), mean = plane('mean');
+  // half and mean: layers of one array each (dust-volume.ts Plane).
+  const layers = (name: string) => [0, 1, 2].map(i => ({ texture: tex(name + 0), origin: [0, 0, i], view: name + i }));
+  const half = layers('half'), mean = layers('mean');
   const trace: string[] = [];
   const enc = {
     beginComputePass: () => ({
@@ -16,8 +18,9 @@ it('publishes the first tent directly and keeps the right layer across phases', 
         if (index === 0) trace.push(bg[12] ? bg[27] + '>' + bg[12] : bg[0] + '>' + bg[3]);
       },
     }),
-    copyTextureToTexture(src: { texture: ReturnType<typeof tex> }, dst: typeof src) {
-      trace.push(src.texture.createView() + '>' + dst.texture.createView());
+    copyTextureToTexture(src: { texture: ReturnType<typeof tex>; view?: string }, dst: typeof src) {
+      const named = (x: typeof src) => x.view ?? x.texture.createView();
+      trace.push(named(src) + '>' + named(dst));
     },
   };
   Object.assign(dust, {
