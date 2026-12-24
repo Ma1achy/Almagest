@@ -27,7 +27,7 @@ import { createSchema } from '../ui/schema';
 export async function boot(ui: Interface): Promise<void> {
   const {digicam, glass} = ui;
   tellProgress({ step: 'load', done: 1, of: 1 });
-  ahead.fetch = name => ui.files.named(name);
+  ahead.fetch = (name, quiet) => ui.files.named(name, quiet);
   // Until the first true picture every shader counts; later only those a picture is held for.
   let held: { made: number; of: number } | null = null, standing = false;
   shaders.hear = () => {
@@ -162,7 +162,7 @@ export async function boot(ui: Interface): Promise<void> {
     lastFrameTime = now;
     const {fast, ...keys} = glass.read(now);
     if (session.advance(dtSec, digicam.running ? NO_FLY_INPUT : engine.tick(dtSec, keys, fast))) digicam.touch();
-    const tel = session.frame(now, engine.wantsPicture);
+    const tel = engine.previews.busy && !session.dirty && !engine.wantsPicture ? null : session.frame(now, engine.wantsPicture);
     if (tel) {
       heard(tel);
       renderDebugOverlay(overlayCanvas, camera, debugCfg, renderer.getDebugSnapshot(), 4.5, 0.6, octreeDebug());

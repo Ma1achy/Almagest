@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Previews } from '../../../src/ui/previews';
 import { decodeStateFromHash } from '../../../src/photometric/export';
+import { filmDevice } from '../../../src/photometric/film/device';
+import { loadTable } from '../../../src/photometric/film/halation';
 import { rig } from './rig';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -28,6 +30,7 @@ it('keeps the number of jets in a link', () => {
 });
 
 it('makes only the previews that are shown, once for each view', async () => {
+  for (const id of ['cinestill', 'portra', 'instant'] as const) if (!filmDevice(id).reflection) await loadTable(filmDevice(id).stock.id);
   vi.useFakeTimers();
   try {
     vi.stubGlobal('document', { hidden: false, createElement: () => ({ getContext: () => ({ putImageData() {} }) }) });
@@ -44,7 +47,10 @@ it('makes only the previews that are shown, once for each view', async () => {
     expect(made).toEqual(['portra', 'instant']);
     session.dirty = false; expect(p.film('portra')).toBeDefined(); await vi.advanceTimersByTimeAsync(2000);
     expect(made.length).toBe(2);
-    session.camera.zoom *= 2; expect(p.film('portra')).toBeDefined(); open = false; await vi.advanceTimersByTimeAsync(2000);
+    // Another film in the camera changes none of them; the viewer waits only while they are made.
+    session.obs.filmDevice = 'cinestill'; session.obs.filmSeconds = 9; p.film('portra'); await vi.advanceTimersByTimeAsync(2000); expect(made.length).toBe(2); expect(p.busy).toBe(false);
+    session.camera.zoom *= 2; p.film('portra'); await vi.advanceTimersByTimeAsync(200); expect(p.busy).toBe(false); session.dirty = true; await vi.advanceTimersByTimeAsync(1000); expect(made.length).toBe(2); expect(p.busy).toBe(false);
+    expect(p.film('portra')).toBeDefined(); open = false; await vi.advanceTimersByTimeAsync(2000);
     expect(made.length).toBe(2);
   } finally { vi.useRealTimers(); }
 });
