@@ -83,13 +83,13 @@ export function dustPhases(m: GasMaps, world: readonly [number, number, number])
   rho.push(bilinear(m, m.map, u, v, 3) * Math.exp(-Math.abs(dz) / he) / (2 * he) * b);
   const hd = q[14]!, dig = q[15]!;
   const s = Math.max(h[0]!, 1e-9);
-  const thin = Math.exp(-.5 * (dz / s) ** 2) / (Math.sqrt(2 * Math.PI) * s) * edge, ha = bilinear(m, m.aux, u, v, 1);
+  const thin = Math.exp(-.5 * (dz / s) ** 2) / (Math.sqrt(2 * Math.PI) * s) * edge, ha = q[4 * (GAS_PARAM_VEC4 - 1) + 1]!, young = bilinear(m, m.aux, u, v, 2);
   return {
     rho, variance,
     clumped: bilinear(m, m.aux, u, v, 3) * layer(0) * b,
-    hii: ha * (1 - dig) * thin,
-    dig: ha * dig * edge * Math.exp(-Math.abs(dz) / hd) / (2 * hd),
-    young: bilinear(m, m.aux, u, v, 2) * thin,
+    hii: young * ha * (1 - dig) * thin,
+    dig: bilinear(m, m.aux, u, v, 1) * ha * dig * edge * Math.exp(-Math.abs(dz) / hd) / (2 * hd),
+    young: young * thin,
   };
 }
 

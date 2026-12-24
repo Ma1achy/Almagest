@@ -35,7 +35,6 @@ const STRIP = 5;             // the strip holds one row in so many (framePlan ne
 const COST_RAYS = 24;
 const COST_EMPTY = 0.02;
 const COST_DISC = 0.214;     // of a ray through one scale length of a disc's gas and dust, growing as its length to the .75
-const LIGHT_COST = 2;        // of a page's light, for each disc
 const DUST = [15.8, 1.3];    // radius and half-height of what costs, in the disc's scale lengths
 
 export interface ClosureOptions {
@@ -193,15 +192,13 @@ export function pairStep(n: number): number {
  * Spread a page's light and its row pairs, of these costs in marching order, evenly over `frames`: the part of the light
  * and the number of pairs done after each. The first `lead` frames march at most `cap` pairs.
  */
-export function framePlan(costs: readonly number[], frames: number, light: number, lead = 0, cap = Infinity): { light: number[]; rows: number[] } {
-  const all = costs.reduce((a, b) => a + b, light), out = { light: [] as number[], rows: [] as number[] };
-  let q = 0, done = light;
+export function framePlan(costs: readonly number[], frames: number, lead = 0, cap = Infinity): number[] {
+  const all = costs.reduce((a, b) => a + b, 0), out: number[] = [];
+  let q = 0, done = 0;
   for (let i = 1; i <= frames; i++) {
     const goal = all * i / frames;
     while (q < costs.length && (i === frames || done + costs[q]! / 2 <= goal) && (i > lead || q < cap)) done += costs[q++]!;
-    // Rows are marched only once the light is whole.
-    out.light.push(q || i === frames ? 1 : Math.min(1, goal / light));
-    out.rows.push(q);
+    out.push(q);
   }
   return out;
 }
@@ -216,8 +213,8 @@ interface Page {
   camera: CameraState | null;
   key: string;
   points: number; done: number;
-  /** What each of its frames marches: the part of its light done after it, then its row pairs in marching order (pairRow). */
-  light: number[]; rows: number[]; pairs: number;
+  /** What each of its frames marches: its row pairs done after it, in marching order (pairRow). */
+  rows: number[]; pairs: number;
   /** First frames, whose rows wait in the strip while the page before fades out of this one's texels. */
   lead: number;
   /** Read through a 3 x 3 tent: a short page's few points are grain. */
@@ -228,12 +225,12 @@ interface Page {
   /** Image scale relative to its camera's: below 1 when its use needs more than the margin holds. */
   scale: number;
   obs: GPUBuffer; acc: GPUBuffer; u: GPUBuffer;
-  froxel: GPUTexture; seg: GPUTexture; dist: GPUTexture;
-  froxelBg: GPUBindGroup; buildBg: GPUBindGroup; buildU: GPUBindGroup; readBg: GPUBindGroup; fillU: GPUBindGroup;
+  seg: GPUTexture; dist: GPUTexture;
+  /** Marches into its texels, and into the strip; made by `bind` for the scene's table of the dust's own light. */
+  buildBg: GPUBindGroup | null; stripBg: GPUBindGroup | null; bind: (table: GPUTexture) => void;
+  buildU: GPUBindGroup; readBg: GPUBindGroup; fillU: GPUBindGroup;
   /** Draws this page into the scratch planes. */
   oldBg: GPUBindGroup;
-  /** Marches into the strip. */
-  stripBg: GPUBindGroup;
 }
 /** What the reader needs of a page. */
 type Shown = Pick<Page, 'camera' | 'need' | 'scale' | 'points' | 'tent' | 'plane' | 'cuts'>;
@@ -242,16 +239,16 @@ export interface ClosureHost {
   code: string;
   readCode: string;
   marchLayout: GPUBindGroupLayout; vtLayout: GPUBindGroupLayout;
-  froxelLayout: GPUBindGroupLayout; froxelPipe: GPUComputePipeline;
+  /** Makes the table of the dust's own light (starlight-view.wgsl) for this camera's eye, unless it holds it. */
+  light: (pass: GPUComputePassEncoder, camera: CameraState) => void;
   halton: (i: number, b: number) => number;
 }
 export interface ClosureScene {
-  clip: GPUBuffer; emit: GPUBuffer; sampler: GPUSampler; peak: GPUBuffer; starMap: GPUTexture; mapSampler: GPUSampler; blue: GPUBuffer;
+  clip: GPUBuffer; emit: GPUBuffer; sampler: GPUSampler; peak: GPUBuffer; starMap: GPUTexture; starLayers: GPUTexture; mapSampler: GPUSampler; blue: GPUBuffer;
   /** Scratch planes for the part marched every frame. */
   nearPlanes: GPUTexture[];
   /** Scratch planes for the page shown before, while the new one fades in. */
   oldPlanes: GPUTexture[];
-  froxelTile: number; froxelSlices: number;
 }
 
 export type ClosurePipes = ReturnType<typeof closurePipes>;
@@ -262,7 +259,7 @@ export function closurePipes(dev: GPUDevice, host: ClosureHost) {
   const smp = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: V, sampler: { type: 'filtering' } });
   const out = (binding: number, format: GPUTextureFormat): GPUBindGroupLayoutEntry => ({ binding, visibility: V, storageTexture: { access: 'write-only', format, viewDimension: '2d-array' } });
   const buildL = dev.createBindGroupLayout({ label: 'closure build', entries: [buf(0, 'uniform'), buf(1, 'uniform'), buf(6, 'read-only-storage'), smp(9), buf(10, 'read-only-storage'),
-    out(12, 'r32float'), out(30, 'rgba16float'), tex(20, '2d-array'), smp(21), buf(26, 'uniform'), buf(31, 'uniform'), tex(32, '3d')] });
+    out(12, 'r32float'), out(30, 'rgba16float'), tex(20, '2d-array'), tex(33, '2d-array'), smp(21), buf(26, 'uniform'), buf(31, 'uniform'), tex(32, '3d')] });
   const uL = dev.createBindGroupLayout({ label: 'closure page', entries: [buf(2, 'uniform')] });
   const module = dev.createShaderModule({ code: host.code, label: 'closure march' });
   const constants = { DV_SEGMENTED: 1 };
@@ -312,15 +309,14 @@ export class ClosurePages {
     this.buildPipe = pipes.buildPipe; this.fillPipe = pipes.fillPipe; this.nearPipe = pipes.nearPipe; this.readPipe = pipes.readPipe;
     const linear = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     const uniform = (size: number) => dev.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const T = scene.froxelTile, arr = { dimension: '2d-array' as const };
+    const arr = { dimension: '2d-array' as const };
     const strip = (label: string, format: GPUTextureFormat) => dev.createTexture({ label, size: [this.pw, 2 * Math.ceil(this.ph / 2 / STRIP), PLANES], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
     this.strip = { seg: strip('closure light strip', 'rgba16float'), dist: strip('closure depth strip', 'r32float') };
     this.stripU = uniform(U_FLOATS * 4);
     this.stripGroup = dev.createBindGroup({ layout: uL, entries: [{ binding: 2, resource: { buffer: this.stripU } }] });
     const page = (): Page => {
       const obs = uniform(320), acc = uniform(80), u = uniform(U_FLOATS * 4);
-      dev.queue.writeBuffer(acc, 0, Float32Array.of(0, 0, 0, 1, 0.12, 1, T, 0));
-      const froxel = dev.createTexture({ label: 'page froxel', dimension: '3d', format: 'rgba16float', size: [Math.ceil(this.pw / T), Math.ceil(this.ph / T), scene.froxelSlices], usage });
+      dev.queue.writeBuffer(acc, 0, Float32Array.of(0, 0, 0, 1, 0.12, 1, 0, 0));
       const seg = dev.createTexture({ label: 'closure light', size: [this.pw, this.ph, PLANES], format: 'rgba16float', usage: usage | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
       const dist = dev.createTexture({ label: 'closure depth', size: [this.pw, this.ph, PLANES], format: 'r32float', usage: usage | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
       const bg = (l: GPUBindGroupLayout, e: [number, GPUBindingResource][]) => dev.createBindGroup({ layout: l, entries: e.map(([binding, resource]) => ({ binding, resource })) });
@@ -328,28 +324,31 @@ export class ClosurePages {
         [7, scene.nearPlanes[0]!.createView()], [8, scene.nearPlanes[1]!.createView()],
         ...out.map((t, i): [number, GPUBindingResource] => [4 + i, t.createView()]), ...old.map((t, i): [number, GPUBindingResource] => [9 + i, t.createView()])]);
       const group2 = bg(uL, [[2, { buffer: u }]]);
-      const build = (d: GPUTexture, s: GPUTexture) => bg(buildL, [[0, { buffer: obs }], [1, { buffer: scene.clip }], [6, { buffer: scene.emit }], [9, scene.sampler], [10, { buffer: scene.peak }],
-        [12, d.createView(arr)], [30, s.createView(arr)], [20, scene.starMap.createView()], [21, scene.mapSampler], [26, { buffer: acc }], [31, { buffer: scene.blue }], [32, froxel.createView()]]);
-      return {
-        camera: null, key: '', points: 0, tent: false, light: [], rows: [], pairs: 1, done: 0, lead: 0, need: [0, 0, 0, 0], plane: [0, 0, 1], cuts: CUTS, scale: 1, obs, acc, u, froxel, seg, dist,
-        froxelBg: bg(host.froxelLayout, [[0, { buffer: obs }], [26, { buffer: acc }], [33, froxel.createView()]]),
-        buildBg: build(dist, seg), stripBg: build(this.strip.dist, this.strip.seg),
+      const build = (table: GPUTexture, d: GPUTexture, s: GPUTexture) => bg(buildL, [[0, { buffer: obs }], [1, { buffer: scene.clip }], [6, { buffer: scene.emit }], [9, scene.sampler], [10, { buffer: scene.peak }],
+        [12, d.createView(arr)], [30, s.createView(arr)], [20, scene.starMap.createView()], [33, scene.starLayers.createView()], [21, scene.mapSampler], [26, { buffer: acc }], [31, { buffer: scene.blue }], [32, table.createView()]]);
+      const p: Page = {
+        camera: null, key: '', points: 0, tent: false, rows: [], pairs: 1, done: 0, lead: 0, need: [0, 0, 0, 0], plane: [0, 0, 1], cuts: CUTS, scale: 1, obs, acc, u, seg, dist,
+        buildBg: null, stripBg: null, bind: (table) => { p.buildBg = build(table, dist, seg); p.stripBg = build(table, this.strip.dist, this.strip.seg); },
         buildU: group2, fillU: group2,
         readBg: read(this.shown, scene.oldPlanes), oldBg: read(scene.oldPlanes, this.shown),
       };
+      return p;
     };
     this.front = page(); this.back = page();
-    this.froxelPipe = host.froxelPipe;
+    this.light = host.light;
   }
-  private readonly froxelPipe: GPUComputePipeline;
+  private readonly light: ClosureHost['light'];
   private readonly strip: { seg: GPUTexture; dist: GPUTexture };
   private readonly stripU: GPUBuffer;
   private readonly stripGroup: GPUBindGroup;
 
+  /** The march reads the dust's own light from this table: again for each scene's. */
+  bindTable(table: GPUTexture): void { this.front.bind(table); this.back.bind(table); }
+
   destroy(): void {
     for (const t of [...this.shown, this.strip.seg, this.strip.dist]) t.destroy();
     this.stripU.destroy();
-    for (const p of [this.front, this.back]) { for (const t of [p.froxel, p.seg, p.dist]) t.destroy(); for (const b of [p.obs, p.acc, p.u]) b.destroy(); }
+    for (const p of [this.front, this.back]) { for (const t of [p.seg, p.dist]) t.destroy(); for (const b of [p.obs, p.acc, p.u]) b.destroy(); }
   }
   /** Bytes of the pages and planes. */
   get bytes(): number { return PLANES * this.pw * (2 * this.ph + this.strip.seg.height) * 12 + 3 * this.w * this.h * 16; }
@@ -394,8 +393,8 @@ export class ClosurePages {
     this.dev.queue.writeBuffer(p.obs, 0, o.buffer as ArrayBuffer, o.byteOffset, o.byteLength);
     this.dev.queue.writeBuffer(p.acc, 16, Float32Array.of(points > 1 ? 0.03 : 0.12)); // the field filter, as in the production march
     const first = Math.floor(need[1]! / 2), pairs = Math.ceil(need[3]! / 2) - first, cost = this.rowCosts(camera, scale, first, pairs), step = pairStep(pairs);
-    const plan = framePlan(Array.from({ length: pairs }, (_, i) => points * cost[i * step % pairs]!), frames, LIGHT_COST * Math.max(1, this.discs.length), lead, this.strip.seg.height / 2);
-    Object.assign(p, { camera, key, points, tent, pairs, ...plan, done: 0, need, scale, lead, ...pageJoins(camera, this.discs, this.options.slab) });
+    const rows = framePlan(Array.from({ length: pairs }, (_, i) => points * cost[i * step % pairs]!), frames, lead, this.strip.seg.height / 2);
+    Object.assign(p, { camera, key, points, tent, pairs, rows, done: 0, need, scale, lead, ...pageJoins(camera, this.discs, this.options.slab) });
   }
   /** Estimated work of a page's row pairs: what every ray costs, and its way through the discs. */
   private rowCosts(camera: CameraState, scale: number, first: number, pairs: number): number[] {
@@ -412,15 +411,10 @@ export class ClosurePages {
     });
   }
   private build(pass: GPUComputePassEncoder, p: Page, vt: GPUBindGroup): void {
-    const i = p.done++, strip = i < p.lead, layer = (x: number) => Math.round(x * p.froxel.depthOrArrayLayers), l0 = layer(p.light[i - 1] ?? 0), l1 = layer(p.light[i]!);
-    if (l1 > l0) {
-      this.dev.queue.writeBuffer(p.acc, 28, Float32Array.of(l0));
-      pass.setPipeline(this.froxelPipe);
-      pass.setBindGroup(0, p.froxelBg); pass.setBindGroup(1, vt);
-      pass.dispatchWorkgroups(Math.ceil(p.froxel.width / 8), Math.ceil(p.froxel.height / 8), l1 - l0);
-    }
+    const i = p.done++, strip = i < p.lead;
     const n = p.rows[i]! - (p.rows[i - 1] ?? 0);
     if (!n) return;
+    this.light(pass, p.camera!);
     pass.setBindGroup(0, strip ? p.stripBg : p.buildBg); pass.setBindGroup(1, vt); pass.setBindGroup(2, strip ? this.stripGroup : p.buildU);
     pass.setPipeline(this.buildPipe);
     pass.dispatchWorkgroups(Math.ceil(this.pw / 16), n);
@@ -469,7 +463,7 @@ export class ClosurePages {
    * False when the camera did not move from a known one, or is too close:
    * the caller marches, as it does with pages off.
    */
-  frame(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, key: string, vt: GPUBindGroup, froxelBg: GPUBindGroup, froxel: GPUTexture, fillBg: GPUBindGroup, nearBg: GPUBindGroup,
+  frame(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, key: string, vt: GPUBindGroup, fillBg: GPUBindGroup, nearBg: GPUBindGroup,
     timestampWrites?: GPUComputePassTimestampWrites, cut?: () => void): boolean {
     const o = this.options, last = this.history.at(-1), begun = moveStart(this.history, this.options), first = this.history[begun];
     if (!last || !first || !usable(camera, o) || last.width !== camera.width || last.height !== camera.height) { this.reset(); this.note(camera); return false; }
@@ -537,12 +531,9 @@ export class ClosurePages {
       }
     }
     const inside = !distant(this.front.camera!), fills = !this.covers(camera);
-    if (inside || fills) {
-      pass.setPipeline(this.froxelPipe);
-      pass.setBindGroup(0, froxelBg); pass.setBindGroup(1, vt);
-      pass.dispatchWorkgroups(Math.ceil(froxel.width / 8), Math.ceil(froxel.height / 8), froxel.depthOrArrayLayers);
-    }
     if (inside) {
+      // Near dust is lit for this eye. A distant one's direction to the dust hardly differs from its page's.
+      this.light(pass, camera);
       pass.setPipeline(this.nearPipe);
       pass.setBindGroup(0, nearBg); pass.setBindGroup(1, vt); pass.setBindGroup(2, this.front.fillU);
       pass.dispatchWorkgroups(Math.ceil(this.w / 16), Math.ceil(this.h / 2));

@@ -56,10 +56,10 @@ describe('volumetric dust', () => {
   // D1 integrals after changing the shared shock, fork and spur geometry. Include a partially
   // activated rank and pools either side of the density scaling pivot.
   it.each([
-    [128, 0.1, 0.1698370189789633],
-    [1600, 0.6, 1.4774399123307886],
-    [4600, 0.6, 1.4951865359140346],
-    [7200, 0.6, 1.4968478380873766],
+    [128, 0.1, 0.16983820413017336],
+    [1600, 0.6, 1.4774362665772787],
+    [4600, 0.6, 1.4951829245354509],
+    [7200, 0.6, 1.496842673081721],
   ] as const)('conserves the %i-cloud mass and absorbed luminosity', (count, dust, budget) => {
     const ctx = buildGalaxyStructureContext({ ...PRESETS.spiral, seed: 628, dust });
     const writer = new SplatBufferWriter(count);

@@ -6,8 +6,8 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import sample from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
 import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
-import { DUST_ANCHOR_FREQ, DUST_ANCHOR_OCTAVES, DUST_ANCHOR_ROWS, dustAnchor, type TurnTable } from '../../src/photometric/physics/dust/anchor';
-import { defaultDustFieldParams, dustFieldUniform, dustFrame } from '../../src/photometric/physics/dust/field';
+import { DUST_ANCHOR_AGE, DUST_ANCHOR_FREQ, DUST_ANCHOR_OCTAVES, DUST_ANCHOR_ROWS, DUST_ANCHOR_SET, DUST_ANCHOR_TURNS, DUST_CLOUD_SHEAR, dustAnchor, type TurnTable } from '../../src/photometric/physics/dust/anchor';
+import { defaultDustFieldParams, dustFieldUniform, eddyFrame, eddyShear } from '../../src/photometric/physics/dust/field';
 import { GAMER_K, GAMER_OFFSETS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies } from '../../src/photometric/physics/dust/gamer';
 import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
 import { CELL_BIAS, originIn, placedFrame, splitCell, systemAnchor, VT_ANCHOR_LEVEL, viewSystems } from '../../src/photometric/volume/origin';
@@ -23,20 +23,21 @@ const uniform = dustFieldUniform(params);
 const knots = Float32Array.from({ length: 16 }, (_, k) => 0.9 * Math.log(1 + 40 / (1 + k)));
 const turns: TurnTable = { knots, winding: -1, maxR: Math.fround(25 / KPC) };
 
-/** Noise address of a galaxy point in octave k, in doubles, from the field's definition. */
-function address(p: readonly number[], k: number): V3 {
-  const P = { ...params, topPeriod: uniform[0]!, ratio: uniform[1]!, shear: uniform[2]!, vertical: uniform[3]! };
-  const { q } = dustFrame(P, p as V3, r => {
+/** Noise address of a galaxy point in octave k, in doubles, from the field's definition. set 1: a named cloud's shear. */
+function address(p: readonly number[], k: number, set = 0): V3 {
+  const P = { ...params, topPeriod: uniform[0]!, ratio: uniform[1]!, shear: uniform[2]! * (set ? DUST_CLOUD_SHEAR : 1), vertical: uniform[3]! };
+  const { q } = eddyFrame(P, p as V3, eddyShear(P, p as V3, r => {
     const u = Math.min(15, 15 * Math.sqrt(r / turns.maxR)), i = Math.min(14, Math.floor(u));
     return [turns.winding * (knots[i]! + (knots[i + 1]! - knots[i]!) * (u - i)), 0];
-  });
+  }), gamerFrequencies(P.ratio)[k]!);
   const R = GAMER_ROTATIONS[k]!, f = gamerFrequencies(P.ratio)[k]! / P.topPeriod;
   return [0, 1, 2].map(i => (R[3 * i]! * q[0] + R[3 * i + 1]! * q[1] + R[3 * i + 2]! * q[2]) * f + 17 * GAMER_OFFSETS[k]![i]! + 31 * uniform[8 + i]!) as V3;
 }
-const restOf = (rows: Float32Array, k: number) => [0, 1, 2].map(i => rows[4 * (DUST_ANCHOR_OCTAVES + k) + i]!);
-const wordOf = (rows: Float32Array, k: number) => new Uint32Array(rows.buffer)[4 * (DUST_ANCHOR_OCTAVES + k) + 3]!;
+const octave = (k: number, set: number) => 4 * (DUST_ANCHOR_OCTAVES + set * DUST_ANCHOR_SET + k);
+const restOf = (rows: Float32Array, k: number, set = 0) => [0, 1, 2].map(i => rows[octave(k, set) + i]!);
+const wordOf = (rows: Float32Array, k: number, set = 0) => new Uint32Array(rows.buffer)[octave(k, set) + 3]!;
 /** The origin's cell: what its address leaves over its remainder. The shader only holds the cell's hash. */
-const cellOf = (rows: Float32Array, k: number, o: readonly number[]) => address(o, k).map((x, i) => Math.round(x - restOf(rows, k)[i]!));
+const cellOf = (rows: Float32Array, k: number, o: readonly number[], set = 0) => address(o, k, set).map((x, i) => Math.round(x - restOf(rows, k, set)[i]!));
 
 describe('noise anchor', () => {
   test('is the exact lattice cell and remainder of the origin', () => {
@@ -44,8 +45,8 @@ describe('noise anchor', () => {
     for (let n = 0; n < 200; n++) {
       const o: V3 = [(r() - .5) * 9, (r() - .5) * 9, (r() - .5) * .4];
       const rows = dustAnchor(uniform, turns, o);
-      for (let k = 0; k < GAMER_K; k++) {
-        const want = address(o, k), cell = cellOf(rows, k, o), rest = restOf(rows, k), word = wordOf(rows, k);
+      for (const set of [0, 1]) for (let k = 0; k < GAMER_K; k++) {
+        const want = address(o, k, set), cell = cellOf(rows, k, o, set), rest = restOf(rows, k, set), word = wordOf(rows, k, set);
         expect(word).toBe(gamerCellHash(cell[0]!, cell[1]!, cell[2]!));
         // Bits that a float load must not touch: no NaN, infinity or denormal.
         expect(((word >>> 23) & 255) % 255).toBeGreaterThan(0);
@@ -71,7 +72,7 @@ describe('noise anchor', () => {
   test('the shader reaches the same address from every origin', () => {
     const r = lcg(2), ring = turns.maxR * (9 / 15) ** 2;
     // One origin 8 kpc out, one a hair inside a knot of the backtrace, one beyond the table's end.
-    for (const [x, y, z] of [[1.7, -1.4, .01], [.6 * (ring - 1e-6), .8 * (ring - 1e-6), 0], [5.6, 4.3, .2]] as V3[]) {
+    for (const set of [0, 1]) for (const [x, y, z] of [[1.7, -1.4, .01], [.6 * (ring - 1e-6), .8 * (ring - 1e-6), 0], [5.6, 4.3, .2]] as V3[]) {
       const points = Array.from({ length: 12 }, (_, i) => {
         const d = 10 ** (-3 + i * .4) * PC, a = 6.28 * r();
         return [x + d * Math.cos(a), y + d * Math.sin(a), z + d * (r() - .5)] as V3;
@@ -94,19 +95,24 @@ describe('noise anchor', () => {
           fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
           ${shear}
           @compute @workgroup_size(1) fn main() {
-            ${points.map((p, i) => `{ let q = dust_frame_at(vec3f(${p.map((v, k) => (v - o[k]!).toExponential(15)).join(', ')}), vt_tables[0]);
-              result[${3 * i}] = q.x; result[${3 * i + 1}] = q.y; result[${3 * i + 2}] = q.z; }`).join('\n')}
+            dust_anchor_set = ${set ? 'DUST_ANCHOR_SET' : '0u'};
+            ${points.map((p, i) => `{ var scale = vt_tables[0]; scale.z *= ${(set ? DUST_CLOUD_SHEAR : 1).toFixed(6)};
+              let at = dust_place(vec3f(${p.map((v, k) => (v - o[k]!).toExponential(15)).join(', ')}), scale);
+              for (var k = 0u; k < 16u; k++) {
+                let q = dust_eddy_frame(at.rel, at.world, at.shear.x * dust_anchor(DUST_ANCHOR_AGE + k / 4u)[k % 4u], k);
+                let n = 3u * (16u * ${i}u + k); result[n] = q.x; result[n + 1u] = q.y; result[n + 2u] = q.z;
+              } }`).join('\n')}
           }`;
-        const q = new Float32Array(3 * points.length);
+        const q = new Float32Array(48 * points.length);
         new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [q, table] });
         return points.map((_, i) => Array.from({ length: GAMER_K }, (_, k) => {
-          const R = GAMER_ROTATIONS[k]!, c = cellOf(rows, k, o), e = restOf(rows, k), f = rows[4 * DUST_ANCHOR_FREQ + k]!;
-          return [0, 1, 2].map(j => c[j]! + (e[j]! + (R[3 * j]! * q[3 * i]! + R[3 * j + 1]! * q[3 * i + 1]! + R[3 * j + 2]! * q[3 * i + 2]!) * f));
+          const R = GAMER_ROTATIONS[k]!, c = cellOf(rows, k, o, set), e = restOf(rows, k, set), f = rows[4 * DUST_ANCHOR_FREQ + k]!, a = 3 * (16 * i + k);
+          return [0, 1, 2].map(j => c[j]! + (e[j]! + (R[3 * j]! * q[a]! + R[3 * j + 1]! * q[a + 1]! + R[3 * j + 2]! * q[a + 2]!) * f));
         }));
       });
       points.forEach((p, i) => {
         for (let k = 0; k < GAMER_K; k++) {
-          const want = address(p, k), scale = gamerFrequencies(2)[k]! / uniform[0]!;
+          const want = address(p, k, set), scale = gamerFrequencies(2)[k]! / uniform[0]!;
           addresses.forEach((a, n) => {
             const step = n === 0 ? 0 : n === 1 ? 5 * PC : 320 * PC;
             // Relative f32 precision of the offset from the origin, not of the galaxy coordinate.
@@ -123,6 +129,10 @@ describe('noise anchor', () => {
     expect(constant(field, 'DUST_ANCHOR_ROWS')).toBe(DUST_ANCHOR_ROWS);
     expect(constant(field, 'DUST_ANCHOR_OCTAVES')).toBe(DUST_ANCHOR_OCTAVES);
     expect(constant(field, 'DUST_ANCHOR_FREQ')).toBe(DUST_ANCHOR_FREQ);
+    expect(constant(field, 'DUST_ANCHOR_AGE')).toBe(DUST_ANCHOR_AGE);
+    expect(constant(field, 'DUST_ANCHOR_TURNS')).toBe(DUST_ANCHOR_TURNS);
+    expect(constant(field, 'DUST_ANCHOR_SET')).toBe(DUST_ANCHOR_SET);
+    expect(Number(sample.match(/const VT_CLOUD_SHEAR: f32 = ([\d.]+);/)![1])).toBe(DUST_CLOUD_SHEAR);
     expect(constant(traverse, 'VT_CELL_BIAS')).toBe(CELL_BIAS);
     expect(constant(traverse, 'VT_ANCHOR_LEVEL')).toBe(VT_ANCHOR_LEVEL);
     expect(constant(traverse, 'VT_SYS_ANCHOR')).toBe(VtSysRow.anchor);
@@ -136,7 +146,7 @@ describe('camera origin in the tree', () => {
   const frame = sceneFrame(KPC), galaxy = placedFrame(frame, place, 'g');
   const tree = new VtTree();
   tree.addSystem({ rotation: place.rotation, scale: place.scale, translation: originIn(frame, galaxy, [0, 0, 0]),
-    aabbLo: [-4, -4, -1], aabbHi: [4, 4, 1], rootLevel: -1, maxLevel: 10, kpcPerUnit: KPC, tableRow: 0, lightRow: 0 });
+    aabbLo: [-4, -4, -1], aabbHi: [4, 4, 1], rootLevel: -1, maxLevel: 10, kpcPerUnit: KPC, tableRow: 0, eyeRow: 0 });
 
   test('the view transforms undo the origin, and leave the tree and every other word alone', () => {
     const origin: V3 = [2.7, .4, .26], before = tree.systemBuffer();

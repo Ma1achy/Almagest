@@ -71,15 +71,13 @@ describe('closure pages', () => {
     // A disc edge on: a tenth of the rows cost ten times the rest.
     const n = 569, step = pairStep(n), costs = Array.from({ length: n }, (_, i) => Math.abs(i * step % n - 280) < 28 ? 10 : 1);
     for (const [frames, lead] of [[12, 2], [16, 0], [64, 6]] as const) {
-      const p = framePlan(costs, frames, 20, lead, 114), all = costs.reduce((a, b) => a + b, 20);
-      expect(p.rows).toHaveLength(frames);
-      expect(p.rows.at(-1)).toBe(n);
-      expect(p.light.at(-1)).toBe(1);
-      expect(lead ? p.rows[lead - 1]! : 0).toBeLessThanOrEqual(114);
-      p.rows.forEach((q, i) => {
-        const from = p.rows[i - 1] ?? 0, work = costs.slice(from, q).reduce((a, b) => a + b, 20 * (p.light[i]! - (p.light[i - 1] ?? 0)));
+      const p = framePlan(costs, frames, lead, 114), all = costs.reduce((a, b) => a + b, 0);
+      expect(p).toHaveLength(frames);
+      expect(p.at(-1)).toBe(n);
+      expect(lead ? p[lead - 1]! : 0).toBeLessThanOrEqual(114);
+      p.forEach((q, i) => {
+        const from = p[i - 1] ?? 0, work = costs.slice(from, q).reduce((a, b) => a + b, 0);
         expect(Math.abs(work - all / frames)).toBeLessThanOrEqual(11);
-        if (q > from) expect(p.light[i]).toBe(1);
       });
     }
   });

@@ -56,7 +56,7 @@ export const library: readonly Device[] = [
 type Port = 'Radiance'|'Irradiance'|'Filtered'|'Dose'|'Charge'|'Density'|'Colour'|'Encoded';
 export type Stage = 'Scene'|'Propagation'|'Optics'|'Filters'|'Exposure'|'Medium'|'Processing'|'Display';
 export type Tap = 'raster'|'scene'|'optics'|'calibrated'|'display'|'density';
-type Binding = keyof ObsState | 'focalLength_mm' | 'bandR' | 'bandG' | 'bandB' | 'log10LambdaUm'
+type Binding = keyof ObsState | 'focalLength_mm' | 'bandR' | 'bandG' | 'bandB' | 'log10LambdaUm' | 'lambdaR' | 'lambdaG' | 'lambdaB' | 'widthR' | 'widthG' | 'widthB'
   | 'incidentLux' | 'imaxLens' | 'cineFrame' | 'alexaLong' | 'filmLong' | 'toggleIsolated' | 'showCriticalCaustics' | `filmDefect_${Defect}`;
 export interface Part {
   id: Stage;
@@ -115,7 +115,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
     add('Display','Colour','Encoded','display','filmPresentation','filmFrameEdition');
   } else {
     add('Optics','Radiance','Irradiance',lens,'unlockOptics','zoomLens','focalLength_mm','apertureDiameterM');
-    add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','bandR','bandG','bandB');
+    add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','lambdaR','widthR','lambdaG','widthG','lambdaB','widthB','bandR','bandG','bandB');
     add('Exposure','Filtered','Dose',detector,'exposureTimeSec','gainEPerAdu','iso','meteringMode','stackCount','freezeDetectorNoise');
     add('Medium','Dose',recorded,detector,'fullWellElectrons','readNoiseElectrons');
     if (press) {

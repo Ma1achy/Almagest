@@ -82,7 +82,7 @@ export function barFlow(model: GalaxyPotential, g: GasProfiles | null, barLenKpc
   const mass = new Float64Array(nr * nt);
   const steps = 1024;
   for (const o of orbits) {
-    const sigma = g ? g.sigmaHI(o.r0) + g.sigmaH2(o.r0) : 1;
+    const sigma = g ? g.supply(o.r0) : 1;
     // Material is uniform in orbital phase in a steady flow: dm ~ dt.
     const w = sigma * o.r0 * (outer - inner) / n0 / steps;
     for (let j = 0; j < steps; j++) {

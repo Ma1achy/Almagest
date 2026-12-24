@@ -17,9 +17,6 @@ export const VT_FLAT_Z = 4;
 export const VT_FLAT_STORED_Z = VT_FLAT_Z + 2;
 /** Flat bricks per full atlas slot (stacked along z). */
 export const VT_FLAT_PER_SLOT = 3;
-/** Light bricks: 8^3 interior, 10^3 stored; two flat (8 x 8 x 2 interior, 10 x 10 x 4 stored) per slot. */
-export const VT_LIGHT_INTERIOR = 8;
-export const VT_LIGHT_STORED = VT_LIGHT_INTERIOR + 2;
 /** Levels are stored biased in VtNode.cell.w (low 8 bits). */
 export const VT_LEVEL_BIAS = 32;
 /** Deepest content level (desktop budget; phones use 9 via the budget table). */

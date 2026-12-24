@@ -7,17 +7,17 @@ async function time(rec) {
 }
 const S = newSet(), pose = poseAt('move', 1)
 await settle(pose)
-const froxel = p => { p.setPipeline(d.froxelPipe); p.setBindGroup(0, d.froxelBg); p.setBindGroup(1, d.vt.bindGroup()); p.dispatchWorkgroups(Math.ceil(d.froxelTex.width / 8), Math.ceil(d.froxelTex.height / 8), d.froxelTex.depthOrArrayLayers) }
+const light = p => { d.vt.scene.tableKey = ''; d.lightTable(p) }
 const arms = {}
-arms.production = () => time(e => { d.ensureBands(1); d.timedFrame = 0; d.lastFrame = 0; d.froxelDirty = true; d.encodeUnits(e, [[0, 0]], T) })
+arms.production = () => time(e => { d.ensureBands(1); d.timedFrame = 0; d.lastFrame = 0; d.lightDirty = true; d.encodeUnits(e, [[0, 0]], T) })
 arms.production_again = arms.production
 const view = t => t.createView({ dimension: '2d-array' })
 function march(lo, hi) {
   const b = ub(16 + 64 + 16 + 1024), f = new Float32Array(280), u = new Uint32Array(f.buffer)
   f.set([...(inside ? eyeA : normalA), .12]); f.set(radii, 4); u.set([0, 1, inside ? 1 : 9, lo | hi << 8], 20); f.set([halton(1, 5), halton(1, 2), halton(1, 3), 0], 24); q.writeBuffer(b, 0, f)
-  const bg = dev.createBindGroup({ layout: buildL, entries: [[0, { buffer: o.obsBuf }], [1, { buffer: d.clipBuf }], [6, { buffer: d.dustEmit }], [9, d.sampler], [10, { buffer: d.starPeak }], [12, view(S.dist)], [13, view(S.steps)], [30, view(S.seg)], [20, d.starMap.createView()], [21, d.mapSampler], [26, { buffer: accB }], [31, { buffer: d.blue }], [32, d.froxelTex.createView()]].map(([binding, resource]) => ({ binding, resource })) })
+  const bg = dev.createBindGroup({ layout: buildL, entries: [[0, { buffer: o.obsBuf }], [1, { buffer: d.clipBuf }], [6, { buffer: d.dustEmit }], [9, d.sampler], [10, { buffer: d.starPeak }], [12, view(S.dist)], [13, view(S.steps)], [30, view(S.seg)], [20, d.starMap.createView()], [21, d.mapSampler], [26, { buffer: accB }], [31, { buffer: d.blue }], [32, d.vt.eyeLight.createView()]].map(([binding, resource]) => ({ binding, resource })) })
   const g2 = dev.createBindGroup({ layout: bandL, entries: [{ binding: 0, resource: { buffer: bandB[0] } }, { binding: 2, resource: { buffer: b } }] })
-  return () => time(e => { const p = e.beginComputePass({ timestampWrites: T }); froxel(p); p.setPipeline(buildP); p.setBindGroup(0, bg); p.setBindGroup(1, d.vt.bindGroup()); p.setBindGroup(2, g2); p.dispatchWorkgroups(Math.ceil(w / 16), Math.ceil(h / 2)); p.end() })
+  return () => time(e => { const p = e.beginComputePass({ timestampWrites: T }); light(p); p.setPipeline(buildP); p.setBindGroup(0, bg); p.setBindGroup(1, d.vt.bindGroup()); p.setBindGroup(2, g2); p.dispatchWorkgroups(Math.ceil(w / 16), Math.ceil(h / 2)); p.end() })
 }
 arms.build = march(0, 16); for (const m of [1, 4, 6, 8, 10, 12]) arms['near' + m] = march(0, m); for (const m of [6, 8, 10, 12, 14]) arms['far' + m] = march(m, 16)
 arms.none = march(0, 0) // replaced below: one empty segment, the fixed cost of a dispatch over every ray

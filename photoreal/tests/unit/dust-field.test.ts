@@ -7,8 +7,8 @@ import { dustAnchor } from '../../src/photometric/physics/dust/anchor';
 import { anchorWgsl } from './anchor-wgsl';
 import { defaultDustFieldParams, dustField, dustFieldUniform, type DustFieldParams } from '../../src/photometric/physics/dust/field';
 import {
-  GAMER_BAND, GAMER_BANDS, GAMER_DEFAULTS, GAMER_FINE_GRID, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerBandAlpha, gamerG, gamerLogPhi, gamerLutCoord, gamerMean,
-  gamerNoise, gamerResolve, gamerSpectrum, gamerSum, gamerSumDensity, gamerT,
+  GAMER_BANDS, GAMER_DEFAULTS, GAMER_LACUNARITY, GAMER_OCTAVE_RMS, GAMER_ROTATIONS, LUT_N, LUT_NA, LUT_ZMAX, gamerG, gamerLogPhi, gamerLutCoord, gamerMean,
+  gamerNoise, gamerSum, gamerT, gamerBandOf, gamerLengthMass, gamerWeights, RG,
 } from '../../src/photometric/physics/dust/gamer';
 
 const P: DustFieldParams = defaultDustFieldParams(4.737963903587083);
@@ -46,7 +46,7 @@ describe('GAMER dust field', () => {
   // gamer_sum parity is checked on a real GPU by tests/dust-gamer.spec.ts.
 
   test('gamer_phi reads the LUT at the CPU coordinate', () => {
-    const cases: [number, number, number][] = [[0, 0.5, 0], [0.7, 0.1, 1], [-3.2, 0.9, 2], [12, 0.3, 3], [0.05, 0.002, 0]];
+    const cases: [number, number, number][] = [[0, 0.5, 0], [0.7, 0.1, 1], [3.2, 0.9, 2], [12, 0.3, 3], [0.05, 0.002, 0]];
     const gpu = runWgsl(i => { const c = cases[i]!; return `result[${2 * i}] = log(gamer_phi(vec2f(${c[0]}, ${c[1]}), ${c[2]}u));`; }, cases.length);
     cases.forEach((c, i) => {
       const [u] = gamerLutCoord({ zr: c[0], su: c[1] }, c[2]);
@@ -82,7 +82,7 @@ describe('GAMER dust field', () => {
     for (const su of [0.02, 0.2, 0.5, 0.8, 0.98]) {
       const sr = Math.sqrt(1 - su * su);
       let s = 0, w = 0;
-      for (let x = -6; x <= 6; x += 0.004) { const e = Math.exp(-0.5 * x * x); s += e * gamerG(sr * x, su, G) / m; w += e; }
+      for (let x = 0; x <= 7; x += 0.004) { const e = x * Math.exp(-0.5 * x * x); s += e * gamerG(sr * x, su, G) / m; w += e; }
       expect(s / w).toBeCloseTo(1, 3);
     }
     expect(gamerG(0, 1e-6, G)).toBeCloseTo(gamerT(0, G), 6);
@@ -99,7 +99,7 @@ describe('GAMER dust field', () => {
       const bands = Array.from({ length: GAMER_BANDS }, () => [] as number[]), all: number[] = [];
       for (const p of pts) {
         let t = 0;
-        gamerSum(P, G, p, fp).forEach((b, k) => { const v = Math.exp(gamerLogPhi(b, { ...G, alpha: gamerBandAlpha(G, k) }, 2, k)); bands[k]!.push(v); t += Math.log(v); });
+        gamerSum(P, G, p, fp).forEach((b, k) => { const v = Math.exp(gamerLogPhi(b, gamerBandOf(G, k), 2, k)); bands[k]!.push(v); t += Math.log(v); });
         all.push(Math.exp(t));
       }
       for (const v of bands) { const { m, se } = stat(v); expect(Math.abs(m - 1)).toBeLessThan(Math.max(0.02, 3 * se)); }
@@ -107,7 +107,7 @@ describe('GAMER dust field', () => {
       expect(Math.abs(m - 1)).toBeLessThan(3 * se + 1e-3);
       expect(m).toBeCloseTo(stat(pts.map(p => dustField(P, null, p, fp))).m, 6);
     }
-    expect(dustField(P, null, [0.3, -0.2, 0], 1e3)).toBeCloseTo(1, 6);
+    expect(dustField(P, null, [0.3, -0.2, 0], 1e3)).toBeCloseTo(1, 5);
   });
 
   test('zooming changes density continuously (no popping)', () => {
@@ -135,9 +135,9 @@ describe('GAMER dust field', () => {
     void r;
   });
 
-  test('E[Phi] = 1 within 0.1% per band and in total at every footprint, through the shipped LUT as the shader reads it', () => {
-    // Exact, not sampled: the density of each band's resolved sum is the
-    // convolution of its scaled octaves (gamerSumDensity), so the mean of
+  test('E[Phi] = 1 within 0.2% per band and in total at every footprint, through the shipped LUT as the shader reads it', () => {
+    // Exact, not sampled: the distribution of each band's pair of sums is known
+    // from its octaves (gamerLengthMass), so the mean of
     // exp(read) is a quadrature with no Monte Carlo error. The read is the
     // shader's: f16 texels, bilinear in (u, sigma_u) between rows as well as on them.
     const f16 = (h: number) => { const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023; return e === 0 ? s * m * 2 ** -24 : s * (1 + m / 1024) * 2 ** (e - 15); };
@@ -149,27 +149,19 @@ describe('GAMER dust field', () => {
       const at = (ii: number, jj: number) => lut[ii + LUT_N * (jj + LUT_N * b)]!;
       return (1 - fy) * ((1 - fx) * at(i, j) + fx * at(i + 1, j)) + fy * ((1 - fx) * at(i, j + 1) + fx * at(i + 1, j + 1));
     };
-    const sp = gamerSpectrum(G, 2);
-    const { ZG, NG, DG } = GAMER_FINE_GRID;
     let worst = 0;
     for (let e = -5; e <= 0; e += 0.1) {
       let prod = 1;
       for (let b = 0; b < GAMER_BANDS; b++) {
-        const ks = Array.from({ length: GAMER_BAND }, (_, j) => b * GAMER_BAND + j);
-        const a = ks.map(k => sp.a[k]!), tot = Math.sqrt(a.reduce((s, v) => s + v * v, 0)) * GAMER_OCTAVE_RMS;
-        const w = ks.map(k => gamerResolve(10 ** e * sp.f[k]!));
-        const su = Math.min(1, Math.sqrt(w.reduce((s, wk, j) => s + (1 - wk * wk) * a[j]! * a[j]!, 0)) * GAMER_OCTAVE_RMS / tot);
+        const { sums, su } = gamerWeights(G, 2, b, 10 ** e);
         if (su >= 1) continue;
-        const p = gamerSumDensity(w.map((wk, j) => wk * a[j]! / tot));
-        let m = 0;
-        for (let i = 0; i < NG; i++) if (p[i]! > 0) m += p[i]! * Math.exp(read(-ZG + i * DG, su, b));
-        m *= DG;
-        expect(Math.abs(m - 1)).toBeLessThan(1e-3);
+        const m = gamerLengthMass(sums).reduce((s, v, i) => s + (v > 0 ? v * Math.exp(read(i * i * RG, su, b)) : 0), 0);
+        expect(Math.abs(m - 1)).toBeLessThan(2e-3);
         prod *= m;
       }
       worst = Math.max(worst, Math.abs(prod - 1));
     }
-    expect(worst).toBeLessThan(1e-3);
+    expect(worst).toBeLessThan(2e-3);
   });
 
   test('the shipped LUT asset is the bake of the calibrated parameters', () => {

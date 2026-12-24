@@ -1,11 +1,11 @@
 import { DIR_AXES, DIR_ROWS } from '../../src/photometric/volume/dust-ir';
 // A small synthetic tree for the VolumeSampler v1 unit tests: one tilted,
-// scaled system with full, flat, inherited and missing bricks, light bricks,
+// scaled system with full, flat, inherited and missing bricks,
 // a cavity and named clouds. Atlas values are smooth functions, f16-rounded.
 import { f32ToF16Bits } from '../../src/photometric/types';
 import { vtRootLevel } from '../../src/photometric/volume/lattice';
 import {
-  VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_LIGHT_ROWS, VT_NO_SLOT, VT_PRIM_FLOATS, VT_SYSTEM_ROWS, VtNodeWord, VtPrimKind, packSlotWord,
+  VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NO_SLOT, VT_PRIM_FLOATS, VT_SYSTEM_ROWS, VtNodeWord, VtPrimKind, VtSysRow, packSlotWord,
 } from '../../src/photometric/volume/layout';
 import { VtTree, floatBits, packPrim } from '../../src/photometric/volume/tree';
 import { VT_FILL_COMP_FLOATS, vtFillComp, vtSystemComps } from '../../src/photometric/volume/fill-tables';
@@ -90,7 +90,7 @@ export function buildFixture(): Fixture {
     rotation: [c, -s, 0, s * 0.96, c * 0.96, -0.28, s * 0.28, c * 0.28, 0.96],
     scale: 1.25, translation: [0.4, -0.3, 0.05],
     aabbLo: [-half, -half, -0.8], aabbHi: [half, half, 0.8], rootLevel: root, maxLevel: root + 4, kpcPerUnit: 4.7,
-    tableRow: VT_FRAME_ROWS, lightRow: VT_FRAME_ROWS + VT_SYSTEM_ROWS,
+    tableRow: VT_FRAME_ROWS, eyeRow: VT_FRAME_ROWS + VT_SYSTEM_ROWS,
   });
   void sys;
   const { first, dims } = tree.roots[0]!;
@@ -110,9 +110,6 @@ export function buildFixture(): Fixture {
   }
   const cc = tree.split(cb + 2);
   for (let o = 0; o < 8; o++) tree.setWord(cc + o, VtNodeWord.dust, packSlotWord(o % 2 ? VT_NO_SLOT : slot++, { resident: true }));
-  // Light bricks: roots full, splitA's children flat pairs.
-  for (let i = 0; i < nRoot; i++) tree.setWord(first + i, VtNodeWord.light, packSlotWord(i, { resident: true }));
-  for (let o = 0; o < 2; o++) tree.setWord(ca + o, VtNodeWord.light, packSlotWord(nRoot, { sub: o, flat: true, resident: true }));
   // Scales and prims on some nodes.
   for (let n = 0; n < tree.count; n++) tree.setWord(n, VtNodeWord.scaleDust, floatBits(0.5 + (n % 7) * 0.25));
   const prims = new Float32Array(4 * VT_PRIM_FLOATS);
@@ -123,18 +120,18 @@ export function buildFixture(): Fixture {
   packPrim(prims, 2, { centre: [-0.5, 0.6, 0.0], kind: VtPrimKind.CLOUD, rows: [[20, 0, 0], [0, 30, 0], [0, 0, 50]], params: [3.0, 0.1, 0, 0] });
   packPrim(prims, 3, { centre: [0.9, -0.4, 0.02], kind: VtPrimKind.CLOUD, rows: [[14, 3, 0], [-2, 18, 1], [0, 0, 40]], params: [1.5, 0.08, 0, 0] });
   for (let n = 0; n < tree.count; n++) tree.setWord(n, VtNodeWord.prims, (0 | (4 << 20)) >>> 0);
-  // Tables: frame block, system block, light groups.
-  const gasBlock = VT_FRAME_ROWS + VT_SYSTEM_ROWS + VT_LIGHT_ROWS;
+  // Tables: frame block, system block.
+  const gasBlock = VT_FRAME_ROWS + VT_SYSTEM_ROWS + VT_EYE_ROWS;
   const rows = gasBlock + VT_GAS_BLOCK_ROWS;
   const tables = new Float32Array(4 * rows);
   const setRow = (r: number, v: number[]) => tables.set(v, 4 * r);
-  setRow(0, [1.3, 1.0, 0.75, 1.0]);
-  setRow(1, [0.62, 0.6, 0.57, 1.4]);
-  setRow(2, [0.55, 0.5, 0.45, 8]);
-  // A_bol, c_F (absorbed power per gram per unit light-group flux), q_PAH, IR on; multiple-scatter boost.
-  setRow(3, [1.0, 600, 0.025, 1]);
-  setRow(4, [1.1, 0, 0, 0]);
-  const S = VT_FRAME_ROWS;
+  const S = VT_FRAME_ROWS, B = S + VtSysRow.bands;
+  setRow(B, [1.3, 1.0, 0.75, 1.0]);
+  setRow(B + 1, [0.62, 0.6, 0.57, 1.4]);
+  setRow(B + 2, [0.55, 0.5, 0.45, 8]);
+  // Dust IR units, q_PAH, IR on.
+  setRow(B + 3, [1.0, 600, 0.025, 1]);
+  setRow(B + 4, [1.1, 0, 0, 0]);
   // DustFieldParams with structure off (shape.x = 0): GAMER hashing is GPU-only.
   setRow(S + 0, [0.075, 2, 0.8, 1]); setRow(S + 1, [0, 0.2, 0, 0]); setRow(S + 2, [0.137, 0.611, 0.293, 0]);
   setRow(S + 7, [2, 0.27, 0.7, 0]);
@@ -156,11 +153,6 @@ export function buildFixture(): Fixture {
   const comps = new Float32Array(VT_FILL_COMP_FLOATS);
   vtFillComp(comps, 0, { rotation: [Math.cos(0.1), -Math.sin(0.1), 0, Math.sin(0.1), Math.cos(0.1), 0, 0, 0, 1], scale: 1, centre: [0.05, -0.02, 0.003], layer: 0, primary: true });
   vtSystemComps(tables.subarray(4 * S, 4 * (S + VT_SYSTEM_ROWS)), comps, () => gasBlock);
-  const L = VT_FRAME_ROWS + VT_SYSTEM_ROWS;
-  for (let g = 0; g < 8; g++) {
-    setRow(L + 2 * g, [Math.cos(g) * 1.5, Math.sin(g) * 1.5, 0.02 * g, 0.2 + 0.05 * g]);
-    setRow(L + 2 * g + 1, [1 + g, 1.5 + 0.5 * g, 2 - 0.1 * g, 4 + g]);
-  }
   const atlas = (sd: V3, stored: number, fn: (x: number, y: number, z: number) => number[]) => {
     const dims = sd.map(d => d * stored) as V3;
     const data = new Float32Array(4 * dims[0] * dims[1] * dims[2]);
@@ -178,8 +170,6 @@ export function buildFixture(): Fixture {
       c0: atlas(sd, 18, (x, y, z) => [1 + Math.sin(0.3 * x), 0.5 + 0.4 * Math.cos(0.2 * y), 0.8 + 0.1 * Math.sin(0.5 * z + x), 0.2 + 0.01 * y]),
       c1: atlas(sd, 18, (x, y, z) => [0.3 + 0.2 * Math.sin(0.1 * x * y), 0.01 + 0.001 * z, 0.5 + 0.3 * Math.cos(0.4 * x), 0.05 + 0.02 * Math.sin(y)]),
       c2: atlas(sd, 18, (x, y, z) => [0.06 * (z % 18 - 9) / 9 + 0.003 * Math.sin(x), 1 + 0.1 * Math.sin(0.2 * y), 8.5 + 0.01 * x, 0.1 + 0.002 * y]),
-      l0: atlas([4, 4, 2], 10, (x, y, z) => [0.1 * x, 0.05 * y, 0.2 + 0.01 * z, 0.3]),
-      l1: atlas([4, 4, 2], 10, (x, y, z) => [0.02 * (x + y), 0.4, 0.1 * Math.sin(z), 0.05 * x]),
     },
     gas: { levels: GAS_LEVELS, texel: gasTexel },
     dustIr: dustIrFixture(),

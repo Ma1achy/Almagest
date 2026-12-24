@@ -12,10 +12,12 @@ import { fromVotesPhotometricFull, type Gz2CatalogExtras } from './from-votes-ph
 import { collideDust, deformSplatRange, mapPoint, newMapSample } from './scene/deformation';
 import { buildGalaxyScene, sceneDustBudget } from './scene/galaxy-spec';
 import { stellarLight, sfActivityOf } from './scene/populations';
+import { youngGroups } from './physics/young-stars';
 import { bolometricUvNirPerLr } from './spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
 import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
 import { vtPlace, type VtPlace } from './volume/placement';
+import { lightByAge } from './physics/stellar-ages';
 import {
   buildGalaxyStructureContext,
   type ClusterNebulaAnchor,
@@ -134,6 +136,12 @@ export interface GalaxyEmitOverrides {
   readonly starburstGain?: number;
 }
 
+/** The stars' rows by age go with every context: one that comes back from a worker has lost its gas profiles' methods. */
+function withLight(ctx: GalaxyStructureContext): GalaxyStructureContext {
+  ctx.lightAges ??= lightByAge(ctx);
+  return ctx;
+}
+
 /**
  * Generate compositional macro 3D radiative primitives (`diffuse stellar` + `H II Stromgren shells`
  * + `OB & globular clusters` + `AGN outflow` + `fractal dust` + optional `foreground stars`)
@@ -240,7 +248,7 @@ export function assembleScene(
     // carried the scene's dust); the tree gets the progenitor's own disc.
     galaxies: scene.galaxies.map((g, i) => {
       const own = parts[i]!.structureCtx;
-      return { ctx: own.gas ? own : buildGalaxyStructureContext(g.spec.params, true), place: vtPlace(g.map) };
+      return { ctx: withLight(own.gas ? own : buildGalaxyStructureContext(g.spec.params, true)), place: vtPlace(g.map) };
     }),
     resolvedStarLum1e6LsunR: resolved,
     absorbedBol1e6Lsun: absorbed,
@@ -336,6 +344,7 @@ export function generateGalaxySplats(
         seedId: 310100 + k,
       });
     }
+    withLight(ctx);
     const cnt = writer.count;
     return {
       ...(donorCapture ? { obRootDonors: donorCapture.records } : {}),
@@ -469,7 +478,11 @@ export function generateGalaxySplats(
       sfActivity,
       exactBudgetMode,
     }, capture);
+    const young = youngGroups(ctx);
+    ctx.young = young?.rows;
+    ctx.youngStars = young?.stars;
   }
+  withLight(ctx);
 
   if (early) {
     early(ctx, resolvedStarLum);

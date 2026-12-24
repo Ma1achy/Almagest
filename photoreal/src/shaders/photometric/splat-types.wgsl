@@ -96,7 +96,7 @@ struct ObsUniform {
   screen_cfg: vec4<f32>,      // x = width, y = height, z = axial origin shift in scene units, w = supplementary LUT index (0 for the complete scene)
   flux_cfg: vec4<f32>,        // x = on-axis arcsec²/px, y = source area/px, z = preview area ratio, w = enable_dust
   tile_cfg: vec4<f32>,        // x = tiles_x, y = tiles_y, z = num_tiles, w = max_tile_pairs
-  k_ext_flags: vec4<f32>,     // xyz = k(lambda) for 3 active bands; w = provenance_filter (-1=all)
+  k_ext_flags: vec4<f32>,     // xyz = k(lambda) for 3 active bands, of the first galaxy: for passes that read one dust depth a pixel, until they compose galaxy by galaxy (universe plan, U4). The march reads vt_band. w = provenance_filter (-1=all)
   lens_cfg0: vec4<f32>,       // x = enable_lensing, y = einstein_r_px, z = lens_q, w = lens_core_px
   display_weights: vec4<f32>, // xyz = presentation RGB weights [w_R, w_G, w_B]; w = display_gain
   reserved0: vec4<f32>,       // x = eye radius in scene units, y = focal_px, z = near_clip, w = exposure_scale
@@ -640,6 +640,9 @@ struct CameraOpticsUniform {
   band_read: vec4f, // RGB read RMS, w inverse squared field radius in native pixels
   band_well: vec4f, // linear charge limit, w horizontal boundary shift/e-
   band_dark: vec4f, // thermal electrons per integration, w vertical boundary shift/e-
+  // Ideal view at any wavelength: xyz exposure of each channel, w = on.
+  // Off, the display is the instrument's own.
+  channel_exposure: vec4f,
 }
 
 // Class 2 at a point bulge nucleus also locates the narrow-line gas.

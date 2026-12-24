@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
-import { spheroidFit, stellarPattern } from '../../src/photometric/stellar-volume';
+import { generateProceduralSplats } from '../../src/photometric/procedural';
+import { armDepth, spheroidFit, stellarPattern } from '../../src/photometric/stellar-volume';
 import { buildGalaxyStructureContext, spiralArmAngleAtR } from '../../src/photometric/subsystems/galaxy-field';
+import { SCENE_RD } from '../../src/photometric/physics/units';
 
 it('normalizes the spheroid luminosity independently of its Sérsic index', () => {
   for (const n of [.7, 1, 2, 4, 8]) {
@@ -15,22 +17,33 @@ it('normalizes the spheroid luminosity independently of its Sérsic index', () =
   }
 });
 
-it('shares unwrapped arm phases and reverses the lane offset across corotation', () => {
+it('shares unwrapped arm phases and gives the younger stars the longer disc and the deeper arms', () => {
   const ctx = buildGalaxyStructureContext(findScenario('milky_way').params);
   const table = stellarPattern(ctx);
-  const offsets = [];
+  const old = [0, 0], middle = [0, 0];
   for (let i = 1; i < 256; i++) {
     const j = 20 + i * 12;
     for (let a = 0; a < 4; a++) {
       expect(table[j + a]).toBe(Math.fround(spiralArmAngleAtR(ctx, a, i / 64)));
     }
-    offsets.push(table[j + 8]! * ctx.winding);
+    const r = i / 64, ring = Math.exp(-r / SCENE_RD) * 2 * Math.PI * r / 64;
+    old[0]! += table[j + 8]! * ring; old[1]! += table[j + 8]! * ring * r;
+    middle[0]! += table[j + 9]! * ring; middle[1]! += table[j + 9]! * ring * r;
+    expect(table[j + 10]).toBeCloseTo(armDepth(ctx.params.armStrength, ctx.wFlocc), 6);
+    expect(table[j + 11]).toBeGreaterThan(table[j + 10]!);
+    expect(table[j + 11]).toBeLessThanOrEqual(1);
   }
-  expect(offsets[0]).toBeGreaterThan(0);
-  expect(offsets.at(-1)).toBeLessThan(0);
+  // Unit light over the disc, in both.
+  expect(old[0]).toBeCloseTo(1, 1); expect(middle[0]).toBeCloseTo(1, 1);
+  expect(middle[1]! / middle[0]!).toBeGreaterThan(1.1 * old[1]! / old[0]!);
   expect(table[19]).toBe(0);
   expect(stellarPattern({ ...ctx, placedPopulations: true })[19]).toBe(1);
   expect(stellarPattern()[19]).toBe(1);
+});
+
+it('gives a context from the catalogue worker the same rows', () => {
+  const { structureCtx } = generateProceduralSplats({ ...findScenario('milky_way').params, nStellar: 800, nDustEmit: 64 });
+  expect(stellarPattern(structuredClone(structureCtx))).toEqual(stellarPattern(structureCtx));
 });
 
 it('packs halo scale, flattening and normalized profile after the arm rows', () => {
@@ -42,7 +55,7 @@ it('packs halo scale, flattening and normalized profile after the arm rows', () 
     expect(halo[1]).toBeCloseTo(Math.max(.52, p.bulgeFlat*.95));
     const n = gcSwarm ? 2.4 : 1.6;
     expect(halo[2]).toBeCloseTo(n);
-    expect(halo.slice(4)).toEqual(Float32Array.from(spheroidFit(n)));
+    expect(halo.slice(4, 8)).toEqual(Float32Array.from(spheroidFit(n)));
     // Drawn in a sphere of radius 8: the light ends on it, at either flattening.
     const drawn = stellarPattern(buildGalaxyStructureContext({ ...p, gcSwarm }), 8).slice(20 + 256*12);
     spheroidFit(n, 8 / (drawn[0]! * Math.max(1, drawn[1]!))).forEach((x, i) => expect(drawn[4 + i]! / x).toBeCloseTo(1, 5));

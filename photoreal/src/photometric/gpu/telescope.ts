@@ -2,6 +2,7 @@ import type { Lease } from './context';
 import { ghostPupil } from '../observe/artefacts';
 import shader from '../../shaders/photometric/telescope.wgsl?raw';
 import pyramidShader from '../../shaders/photometric/telescope-pyramid.wgsl?raw';
+import dustKnots from '../../shaders/photometric/dust-knots.wgsl?raw';
 import brightShader from '../../shaders/photometric/telescope-bright.wgsl?raw';
 import splatTypes from '../../shaders/photometric/splat-types.wgsl?raw';
 import abiWgsl from '../../shaders/photometric/generated/abi.wgsl?raw';
@@ -236,6 +237,7 @@ export class TelescopePass {
       code: resolveWgslModule('telescope-bright.wgsl', {
         'telescope-bright.wgsl': brightShader,
         'splat-types.wgsl': splatTypes,
+        'dust-knots.wgsl': dustKnots,
         'generated/abi.wgsl': abiWgsl,
         'generated/constants.wgsl': constantsWgsl,
         'scene-buffers.wgsl': records,

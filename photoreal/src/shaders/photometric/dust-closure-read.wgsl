@@ -1,4 +1,5 @@
 // Draw the half-resolution dust planes for this frame's camera from a page.
+// #import ./dust-knots.wgsl
 // #import ./dust-closure.wgsl
 @group(0) @binding(0) var<uniform> cl: ClosureU;
 @group(0) @binding(1) var t_seg: texture_2d_array<f32>;

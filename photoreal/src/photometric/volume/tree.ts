@@ -21,7 +21,7 @@ export interface VtSystemDesc {
   maxLevel: number;
   kpcPerUnit: number;
   tableRow: number;
-  lightRow: number;
+  eyeRow: number;
   key?: [number, number, number, number];
 }
 
@@ -48,7 +48,6 @@ export class VtTree {
     this.nodes[b + VtNodeWord.levelParent] = packLevelParent(level, parent);
     this.nodes[b + VtNodeWord.dust] = packSlotWord(VT_NO_SLOT);
     this.nodes[b + VtNodeWord.star] = packSlotWord(VT_NO_SLOT);
-    this.nodes[b + VtNodeWord.light] = packSlotWord(VT_NO_SLOT);
     this.nodes[b + VtNodeWord.scaleDust] = floatBits(1);
     this.nodes[b + VtNodeWord.scaleStar] = floatBits(1);
   }
@@ -93,7 +92,7 @@ export class VtTree {
     const su = new Uint32Array(s.buffer), si = new Int32Array(s.buffer);
     su.set([first, dims[0], dims[1], dims[2]], VtSystemFloat.root);
     si.set([lo[0], lo[1], lo[2], d.rootLevel], VtSystemFloat.rootLo);
-    su.set([d.tableRow, d.lightRow, 0, d.maxLevel + VT_LEVEL_BIAS], VtSystemFloat.tables);
+    su.set([d.tableRow, d.eyeRow, 0, d.maxLevel + VT_LEVEL_BIAS], VtSystemFloat.tables);
     su.set(d.key ?? [this.systems.length, 0, 0, 0], VtSystemFloat.key);
     this.systems.push(s);
     this.roots.push({ first, dims, lo, level: d.rootLevel });

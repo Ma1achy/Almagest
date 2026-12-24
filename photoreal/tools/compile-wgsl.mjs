@@ -81,7 +81,7 @@ try {
   states.splice(2, 0, { system: 'near', camera: { nearClip: undefined } });
   // From outside again, with everything loaded: only a distant camera asks for the pages.
   states.push({ preset: 'milky_way', path: 'face' });
-  const NEEDED = ['body trace', 'layer front', 'dust march', ...(regions ? ['hii-build'] : []), 'vt-fill (light)', 'look', 'closure march', 'closure read'];
+  const NEEDED = ['body trace', 'layer front', 'dust march', ...(regions ? ['hii-build'] : []), 'vt-fill', 'starlight fill', 'starlight', 'look', 'closure march', 'closure read'];
   // Files no pipeline asks for. Any other that is missing is a fault: a clean result must mean every shader was read.
   const ABSENT = ['photometric/dust-composition.wgsl', 'photometric/dust-field-probe.wgsl', 'photometric/body/ground.wgsl', 'photometric/specials/splats-to-samples.wgsl',
     'photometric/volume/neb-fields.wgsl', 'photometric/volume/neb-fields-probe.wgsl'];

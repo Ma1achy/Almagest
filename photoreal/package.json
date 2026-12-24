@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "validate:wgsl": "node tools/validate-wgsl.mjs",
+    "compile:wgsl": "node tools/compile-wgsl.mjs",
     "test:unit": "vitest run tests/unit",
     "test:parity": "playwright test",
     "perf": "node tools/perf/run.mjs",

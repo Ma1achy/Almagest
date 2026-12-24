@@ -110,3 +110,19 @@ it('keeps the black point bounded where band noise cancels in luminance', () => 
   expect(red[6]).toBeLessThan(.2);
   expect(red[8]).toBeCloseTo(3*.5*(2+Math.sqrt(4.04))/3, 5);
 });
+
+it('draws no black pixel where a nearly grey highlight passes white', () => {
+  const mapped = [.97, .98, .985, .99, .999, 1];
+  const samples = new Float32Array(mapped.flatMap(m => [m, 0, 0, 0]));
+  const code = `
+    @group(0) @binding(0) var<storage,read_write> samples:array<vec4f>;
+    ${aces.slice(aces.indexOf('fn srgb_encode'),aces.indexOf('fn aces_toe'))}
+    fn display_primaries(c: vec3f, p3: bool) -> vec3f { return c; }
+    ${display.slice(display.indexOf('fn tone_output'),display.indexOf('// The ACES 2 tone scale (SDR'))}
+    @compute @workgroup_size(1)
+    fn main(@builtin(global_invocation_id) id:vec3u){
+      samples[id.x]=vec4f(tone_output(vec3f(40.,40.,39.),40.,samples[id.x].x,.98,false),1);
+    }`;
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main',mapped.length,{0:[samples]});
+  samples.forEach(x => expect(x).toBeGreaterThan(.95));
+});

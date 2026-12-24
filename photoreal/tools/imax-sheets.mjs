@@ -4,9 +4,10 @@ import {chromium} from '@playwright/test';
 import {createServer} from 'vite';
 import {join} from 'node:path';
 import {writeFileSync} from 'node:fs';
+import { freePort } from './free-port.mjs';
 
 const out=process.argv[2];
-const server=await createServer({server:{host:'127.0.0.1',port:5267,hmr:false}});
+const server=await createServer({server:{host:'127.0.0.1',port: await freePort(), strictPort: true,hmr:false}});
 await server.listen();
 let browser;
 try {

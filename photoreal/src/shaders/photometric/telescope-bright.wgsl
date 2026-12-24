@@ -1,4 +1,5 @@
 // #import ./splat-types.wgsl
+// #import ./dust-knots.wgsl
 
 // Takes unresolved stars too bright for the pyramid's kernel error out of the
 // raster (after the dust march, before the tile lists) and lists them for the
@@ -166,12 +167,12 @@ fn dvTauAt(pxf: f32, pyf: f32, depth: f32) -> f32 {
   let invMass = 1.0f / max(mass, 1.0e-20f);
   let dLo = mLo * invMass;
   let dHi = mHi * invMass;
-  let seg = sumTau / 7.0f;
+  let steps = dv_knot_steps(sumTau);
   let eLo = vec4<f32>(dLo.y, dLo.z, dLo.w, dHi.x);
   let eHi = vec4<f32>(dHi.y, dHi.z, dHi.w, dHi.w + 1.0f);
   let lo = clamp((depth - dLo) / max(eLo - dLo, vec4<f32>(1.0e-7f)), vec4<f32>(0.0f), vec4<f32>(1.0f));
   let hi = clamp((depth - dHi) / max(eHi - dHi, vec4<f32>(1.0e-7f)), vec4<f32>(0.0f), vec4<f32>(1.0f));
-  return dot(vec4<f32>(seg, seg, seg, seg), lo) + dot(vec4<f32>(seg, seg, seg, 0.0f), hi);
+  return dot(steps[0], lo) + dot(steps[1], hi);
 }
 
 @compute @workgroup_size(64)

@@ -1,5 +1,5 @@
 // The reference set of the universe work: 24 saved views, each with two noise seeds.
-//   node tools/universe/reference.mjs OUTPUT_DIR [--root CHECKOUT/photoreal] [--only REGEX] [--seconds N] [--params JSON]
+//   node tools/universe/reference.mjs OUTPUT_DIR [--root CHECKOUT/photoreal] [--only REGEX] [--seconds N] [--params JSON] [--bands JSON]
 // 12 poses, with the sky layers on and off. Each view is stored as linear float32, planar (3, h, w), in nMgy per pixel before the
 // telescope, for four band sets, with the finished picture as PNG and the whole resolved state in JSON. Seeds change the march's
 // blue noise and the detector's noise, never the galaxy. Finished views are skipped, so an interrupted run goes on where it was.
@@ -38,9 +38,9 @@ const SKY = { sky: true, bare: false }, SEEDS = [1, 2];
 
 const args = process.argv.slice(2), option = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
 const root = resolve(option('--root', fileURLToPath(new URL('../..', import.meta.url))));
-const only = new RegExp(option('--only', '.')), seconds = +option('--seconds', 1e9), params = JSON.parse(option('--params', 'null'));
+const only = new RegExp(option('--only', '.')), seconds = +option('--seconds', 1e9), params = JSON.parse(option('--params', 'null')), bands = JSON.parse(option('--bands', 'null')) ?? BANDS;
 const [out] = args, t0 = Date.now(), since = () => (Date.now() - t0) / 1000;
-if (!out) throw Error('usage: reference.mjs OUTPUT_DIR [--root DIR] [--only REGEX] [--seconds N] [--params JSON]');
+if (!out) throw Error('usage: reference.mjs OUTPUT_DIR [--root DIR] [--only REGEX] [--seconds N] [--params JSON] [--bands JSON]');
 mkdirSync(out, { recursive: true });
 const commit = execFileSync('git', ['describe', '--always', '--dirty', '--abbrev=12'], { cwd: root, encoding: 'utf8' }).trim();
 
@@ -102,9 +102,11 @@ try {
             s.setCamera(window.__pose);
           }, SKY[sky]);
           await page.waitForTimeout(500); await ready(page);
-          await page.screenshot({ path: join(out, `${id}.png`) });
+          // A snapshot marches every sample in one frame. A screenshot of the window holds pages built over time, which differ from run to run.
+          const png = await page.evaluate(() => window.__galaxySession.picture());
+          writeFileSync(join(out, `${id}.png`), Buffer.from(png, 'base64'));
           const state = await page.evaluate(() => structuredClone(window.__galaxySession.state())), images = {};
-          for (const [band, how] of Object.entries(BANDS)) {
+          for (const [band, how] of Object.entries(bands)) {
             const r = await page.evaluate((o) => window.__galaxySession.readback(o), { stage: 'scene', ...how });
             writeFileSync(join(out, `${id}.${band}.f32`), Buffer.from(r.b64, 'base64'));
             images[band] = { shape: r.shape, stage: r.stage, unit: r.fluxUnit, pixelScaleArcsec: r.pixelScaleArcsec, ...how };

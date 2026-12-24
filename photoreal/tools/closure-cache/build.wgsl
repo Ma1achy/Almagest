@@ -122,10 +122,6 @@ fn cc_ray(gid: vec2u, jit: vec3f) {
   let term_tau = select(dv_termination_tau(), 1e9, (ccp.phase.z & 4u) != 0u);
   occ_k = select(k_term, 0.0, (ccp.phase.z & 4u) != 0u);
   let pix = 2.0 / focal;
-  dv_fr = dv_froxel_range();
-  dv_fr_uv = vec2f(xp, yp) * 0.5 / (u_acc.cfg.z * vec2f(textureDimensions(t_froxel).xy));
-  let inv_log = 1.0 / log2(dv_fr.y / dv_fr.x);
-  dv_fr_log = vec2f(inv_log, -log2(dv_fr.x) * inv_log);
   m_cursor = 1e20; m_far = -1e20;
   for (var i = 0u; i < u32(clips[0].cfg.z); i++) {
     let a = local_position(i, eye);
@@ -173,7 +169,7 @@ fn cc_ray(gid: vec2u, jit: vec3f) {
             cc_at(ta);
             cs_n[cs_i] += 1u;
             let tm = ta + jit.x * (tb - ta);
-            cc_interval(c * dust_on, select(vec3f(0.0), dv_froxel(tm) * c, lit), tm);
+            cc_interval(c * dust_on, select(vec3f(0.0), dv_dust_light(tm) * c, lit), tm);
             stop = tb;
           }
           ta = tb;
@@ -215,7 +211,7 @@ fn cc_ray(gid: vec2u, jit: vec3f) {
         let kd = ms.kd;
         var add = vec3f(0.0);
         if (stars_on) { add = (star_emis(pt, fpg) + ms.neb.x * neb_hii + ms.neb.y * neb_dig) * step_w; }
-        if (kd > 0.0 && dust_on > 0.0 && lit) { add += dv_froxel(tm) * (kd * step_w); }
+        if (kd > 0.0 && dust_on > 0.0 && lit) { add += dv_dust_light(tm) * (kd * step_w); }
         if (kd > 0.0 || stars_on) {
           cc_interval(kd * step_w * dust_on, add, tm);
           stop = t + dt;

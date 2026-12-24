@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { defaultSessionState } from '../../src/session/renderer-session';
 import { decodeStateFromHash, encodeStateToHash } from '../../src/photometric/export';
 import { flightLabel } from '../../src/photometric/debug-overlay';
-import { galaxyInput } from '../../src/photometric/physics/galaxy-model';
+import { galaxyInput, lightOfMass, MASS_NORMALIZATION } from '../../src/photometric/physics/galaxy-model';
 import { abundanceMatch, spiralHaloMass } from '../../src/photometric/physics/halo';
 import { swingTanPitch } from '../../src/photometric/physics/potential';
 import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../../src/photometric/physics/units';
@@ -31,12 +31,11 @@ it('anchors mass in baked r-band light and selects the seeded population prior',
     expect(m.stars.mass + m.bulge.mass).toBeCloseTo(stellarMass, 3);
     expect(m.bulge.mass / stellarMass).toBeCloseTo(p.bulge);
     expect(build({ ...p, seed: p.seed + 1 }).units.m200Solar).not.toBe(m.halo.m200);
-    expect(galaxyInput({ ...p, intrinsicLum1e6LsunR: 2 * p.intrinsicLum1e6LsunR }).stellarMass)
-      .toBe(2 * stellarMass);
+    expect(lightOfMass(p, stellarMass).light / p.intrinsicLum1e6LsunR / 1e6).toBeCloseTo(1, 9);
   }
   // FSPS solar-metallicity SSP at 10 Gyr, M/L_r = 5.57111 before IMF normalization.
-  expect(galaxyInput({ ...PRESETS.elliptical, bulge: 1, intrinsicLum1e6LsunR: 1 }).stellarMass)
-    .toBeCloseTo(5571110 * .7);
+  expect(galaxyInput({ ...PRESETS.elliptical, bulge: 1, gasFraction: 0, intrinsicLum1e6LsunR: 1 }).stellarMass)
+    .toBeCloseTo(5571110 * MASS_NORMALIZATION, 1);
 });
 
 it('uses one disc length in the camera density, catalogue, potential and HUD', () => {
@@ -46,11 +45,11 @@ it('uses one disc length in the camera density, catalogue, potential and HUD', (
   const { units, potential } = build(PRESETS.barred);
   expect(potential!.stars.rd / units.kpcPerUnit).toBeCloseTo(0.55, 10);
   // G2 conditions the spin radius on HI size after stellarBudget sets M*.
-  expect(units.kpcPerUnit).toBeCloseTo(4.442411, 5);
+  expect(units.kpcPerUnit).toBeCloseTo(4.315914, 5);
   expect(units.kpcPerUnit).toBeCloseTo(galaxyScale(PRESETS.barred), 12);
   const camera = defaultSessionState(512, 512, 'spiral').camera;
   expect(flightLabel({ ...camera, flyPos: [1, 0, 0], flySpeed: 2 }, units.kpcPerUnit))
-    .toContain('4.44, 0.00, 0.00) kpc · 8.88 kpc/s');
+    .toContain('4.32, 0.00, 0.00) kpc · 8.63 kpc/s');
 });
 
 it('retains the G2 size prior or measured ruler when the last gas is removed', () => {

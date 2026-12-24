@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { freePort } from '../free-port.mjs';
 
 const [out, jobFile] = process.argv.slice(2);
 if (!jobFile) throw Error('usage: capture.mjs OUTPUT_DIR jobs.json');
@@ -19,7 +20,7 @@ async function serve(root) {
   if (!servers.has(root)) {
     const server = await createServer({ root, configFile: false, envFile: false, cacheDir: join(out, `vite-${process.pid}-${servers.size}`),
       define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
-      server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error' });
+      server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error' });
     await server.listen();
     servers.set(root, server);
   }

@@ -81,7 +81,7 @@ export type CameraPresetSelectionId = import('./generated/config').PhysicalCamer
  */
 export type ShaderDebugMode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
-export type OctreeChannel = 'dust' | 'gas' | 'ionised' | 'light' | 'stars';
+export type OctreeChannel = 'dust' | 'gas' | 'ionised' | 'stars';
 
 export interface DebugOverlayConfig {
   shaderDebugMode: ShaderDebugMode;
@@ -156,7 +156,7 @@ export interface ProceduralGalaxyParams {
   flocc: number;
   bar: number;
   barLen: number;
-  /** Transverse stellar dispersion as a fraction of bar semi-length. */
+  /** Axis ratio b/a of the stellar bar (physics/stellar-bar.ts). */
   barWidth?: number;
   barAngleDeg: number;
   ring: number;
@@ -186,6 +186,8 @@ export interface ProceduralGalaxyParams {
   bpPseudobulge?: number;
   /** Local Bubble around the Sun (0 none, 1 measured size); Milky Way only. */
   localBubble?: number;
+  /** Time since the bar formed, Gyr (default 8, the Milky Way's): how far it has emptied its gas. */
+  barAgeGyr?: number;
   /** Milky Way molecular profile: CMZ, inner deficit and 4-6 kpc ring (Heyer & Dame 2015), not an exponential. */
   molecularRing?: number;
   /** Measured molecular share of the gas mass (H2 / (HI + H2), both with helium); overrides the scaling relation. */
@@ -263,7 +265,7 @@ export interface ProceduralGalaxyParams {
   /** Enable full two-galaxy dynamical KDK merger simulation (overrides static companion when > 0). */
   mergerActive?: boolean;
   /** Static group, including the primary. Equal shares of the catalogue and luminosity. */
-  placements?: { centre: [number, number, number]; angleDeg: number; scale: number }[];
+  placements?: { centre: [number, number, number]; angleDeg: number; scale: number; /** The observation's when absent. */ redshiftZ?: number }[];
   /** Dynamical merger stage in [-1.5, 6.0] (-1 = first approach, 0.9 = parallel tails, 2.6 = Long Tails, 4.5 = Coalescing). */
   mStage?: number;
   /** Interactive timeline playback scrub coordinate in [0, 30] (modulates orbital evolution / quasar delay). */
@@ -304,6 +306,8 @@ export interface ObsState {
   surveyPreset: SurveyPresetId;
   bandIds: [string, string, string];
   bandWavelengthsUm: [number, number, number];
+  /** Custom wavelengths only: top-hat width of each channel in ln(wavelength); null or absent is the default 14 % Gaussian. */
+  bandWidths?: [number | null, number | null, number | null];
   bandLabels: [string, string, string];
   /** Luminosity distance D_L in Mpc (converts intrinsic L_r -> observed nMgy). */
   distanceMpc: number;

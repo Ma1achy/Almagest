@@ -36,7 +36,7 @@ test('rigid subtrees merge dust and sources before integrating foreground attenu
     tree.addSystem({
       rotation: [1, 0, 0, 0, c, s, 0, -s, c], scale, translation: [0, -s * z / scale, -c * z / scale],
       aabbLo: [-1, -1, -0.4], aabbHi: [1, 1, 0.4], rootLevel: 1, maxLevel: 4,
-      kpcPerUnit: 1, tableRow: 0, lightRow: 0,
+      kpcPerUnit: 1, tableRow: 0, eyeRow: 0,
     });
   }
   const twin = new VtTwin({ ...buildFixture().twin, systems: tree.systemBuffer(), nodes: tree.nodes,
@@ -72,7 +72,7 @@ test('the CPU cursor admits all four coincident rigid systems', () => {
     tree.addSystem({
       rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0],
       aabbLo: [-1, -1, -1], aabbHi: [1, 1, 1], rootLevel: 1, maxLevel: 4,
-      kpcPerUnit: 1, tableRow: 0, lightRow: 0,
+      kpcPerUnit: 1, tableRow: 0, eyeRow: 0,
     });
   }
   const twin = new VtTwin({ ...buildFixture().twin, systems: tree.systemBuffer(), nodes: tree.nodes,

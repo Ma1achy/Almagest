@@ -25,7 +25,8 @@ fn l_zero() -> Light { return vec3f(0.0); }
 const KS_STAR_STEPS: u32 = 2u;
 struct KsGeom { eye: vec3f, dir: vec3f, d_len: f32, jit_x: f32 }
 struct Acc { cfg: vec4f }
-struct Sample { neb: vec2f }
+struct Sample { neb: vec3f }
+fn dv_gas_light(neb: vec3f) -> Light { return l_zero(); }
 var<private> u_acc: Acc;
 fn sech2(z: f32, h: f32) -> f32 { let e = exp(-2.0 * abs(z) / h); return 2.0 * e / (h * (1.0 + e) * (1.0 + e)); }
 fn star_emis(p: vec3f, fp: f32) -> Light { return vec3f(0.05 + 0.2 * sech2(p.z, 0.075) + 0.05 * sech2(p.z, 0.028)); }
@@ -33,7 +34,6 @@ fn ks_gas_share(a: Light, b: Light) -> f32 { return 0.0; }
 ${own}
 @group(0) @binding(0) var<storage, read_write> result: array<f32>;
 @compute @workgroup_size(1) fn main() {
-  let gas_hii = vec3f(0.0); let gas_dig = vec3f(0.0);
   var ms: Sample;
   let fp = 0.0;
   for (var i = 0u; i < ${N}u; i++) {
@@ -75,7 +75,7 @@ test('the next step is sized where this one ends, whatever the jitter', () => {
   const fx = buildFixture(), at = fx.twin.atlas;
   // One step seen by samples at four jitters; the same end each time.
   const ahead = samplerSource([at.c0.dims]).includes('vt_ahead');
-  const code = `${samplerSource([at.c0.dims, at.c1.dims, at.c2.dims, at.l0.dims, at.l1.dims])}
+  const code = `${samplerSource([at.c0.dims, at.c1.dims, at.c2.dims])}
 @group(0) @binding(0) var<storage, read_write> result: array<f32>;
 @compute @workgroup_size(1) fn main() {
   let o = vt_systems[0].view_from_local * vec4f(1.0, 0.4, 0.5, 1.0);
@@ -98,7 +98,7 @@ test('the next step is sized where this one ends, whatever the jitter', () => {
     1: [fx.twin.systems.slice(), fx.twin.nodes.slice(), fx.prims.slice(), fx.tables.slice(), new Float32Array(4), new Float32Array(4 * 1029), frame,
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, new Uint32Array(4),
       undefined, new Float32Array(4 * 770), new Float32Array(4), fx.twin.dustIr!.slice()],
-    2: [at.c0.data.slice(), at.c1.data.slice(), at.c2.data.slice(), at.l0.data.slice(), at.l1.data.slice()],
+    2: [at.c0.data.slice(), at.c1.data.slice(), at.c2.data.slice()],
   });
   expect(result[0]).toBeGreaterThan(0.1);
   // The sheet's gentle warp leaves a little; sized from the sample it varied by 4%.

@@ -4,7 +4,7 @@ import { rayParts, unsound } from '../../src/photometric/volume/sound';
 import { VtTree } from '../../src/photometric/volume/tree';
 
 const galaxy = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0] as [number, number, number], aabbLo: [-5, -5, -2] as [number, number, number],
-  aabbHi: [5, 5, 2] as [number, number, number], rootLevel: -1, maxLevel: 10, kpcPerUnit: 4, tableRow: 0, lightRow: 0 };
+  aabbHi: [5, 5, 2] as [number, number, number], rootLevel: -1, maxLevel: 10, kpcPerUnit: 4, tableRow: 0, eyeRow: 0 };
 
 describe('what a ray is made of', () => {
   it('refuses a galaxy with a transform or box that is no finite number, and says which', () => {

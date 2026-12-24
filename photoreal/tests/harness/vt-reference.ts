@@ -10,6 +10,7 @@ import densitySrc from '../../src/shaders/photometric/dust-density.wgsl?raw';
 import { dustAnchor } from '../../src/photometric/physics/dust/anchor';
 import { anchorWgsl } from '../unit/anchor-wgsl';
 import { LUT_N, LUT_NA } from '../../src/photometric/physics/dust/gamer';
+import { calmLoss } from '../../src/photometric/volume/fill-tables';
 import { galacticDirection } from '../../src/photometric/milky-way';
 
 export interface ReferenceInputs {
@@ -45,6 +46,8 @@ export function referenceCfg(inp: ReferenceInputs) {
   cfg.set(v.subarray(36, 40), 24);                        // ambient_cfg
   cfg.set(v.subarray(24, 28), 28);                        // agn_cone
   cfg.set(v.subarray(32, 36), 32);                        // hii_if_tint
+  // Loss of the warm gas's calm share per young-star weight (vt-sample.wgsl misc2.y); the top period is 0.35 kpc.
+  cfg[32] = calmLoss(inp.gasParams, .35 / inp.field[0]!);
   cfg.set(c.subarray(28, 36), 36);                        // cav[0..1]
   cfg.set(c.subarray(36 + 16 * DV_CLOUDS, 36 + 16 * DV_CLOUDS + 12), 44);  // solar[0..2]
   cfg.set(c.subarray(36, 36 + 16 * nLocal), 56);          // local clouds

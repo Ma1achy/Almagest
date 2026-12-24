@@ -22,7 +22,7 @@ const DV_MIN_SCALE: f32 = 1e-6;
 
 struct ArmRow {
   phase: array<vec4f, 2>,
-  shock: vec4f,
+  ages: vec4f, // light shape and arm depth of the stars over and under 1 Gyr (stellar-volume.ts)
 }
 struct DustClip {
   lv: array<vec4<f32>, 6>, // w = xy voxel size; xyz = [0..2] scene to galaxy axes, [3] galaxy centre, [4] centre less the camera origin
@@ -35,6 +35,9 @@ struct DustClip {
   arms: array<ArmRow, 256>,
   halo: vec4f,     // half-light radius, flattening, index; w = the bulge's density at its edge
   halo_fit: vec4f, // b_n, inner slope, luminosity normalization, density at the edge
+  // By the root of distance over the near stars' reach (shape.w = 1 / reach, 0: none
+  // drawn): yz = share of the knots' and skirt's light still in the field.
+  near: array<vec4f, 16>,
 }
 
 // Every importer declares `clip: DustClip`.

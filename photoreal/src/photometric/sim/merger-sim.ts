@@ -183,6 +183,13 @@ export interface MergerEvalOptions {
   isolate?: boolean;
 }
 
+/**
+ * Rings past the stellar disc's edge, each this much wider than the last: to
+ * twice that edge, where the atomic gas has thinned to nothing. Half of it lies
+ * past the edge, and a point past the last ring is moved as that ring is.
+ */
+export const SHEET_OUTER = 8;
+const SHEET_OUTER_RATIO = 1.1;
 interface GalSheetMeta {
   gal: 0 | 1;
   offset: number;
@@ -785,13 +792,13 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
       sheetsMeta.push({
         gal: gIdx,
         offset: cursor,
-        nR: SHEET_NR,
+        nR: SHEET_NR + SHEET_OUTER,
         nPhi: SHEET_NPHI,
-        rInit: new Float64Array(SHEET_NR),
+        rInit: new Float64Array(SHEET_NR + SHEET_OUTER),
         refBase: refCursor,
       });
-      cursor += SHEET_NR * SHEET_NPHI;
-      refCursor += SHEET_NR;
+      cursor += (SHEET_NR + SHEET_OUTER) * SHEET_NPHI;
+      refCursor += SHEET_NR + SHEET_OUTER;
     }
   }
   const nStellar = cursor;
@@ -828,8 +835,8 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
 
     for (let ir = 0; ir < sm.nR; ir++) {
       // Non-linear radial spacing: fine resolution in the inner disc, reach into the outer tidal tails.
-      const fr = ir / Math.max(sm.nR - 1, 1);
-      const R = rMin + (rMax - rMin) * (0.34 * fr + 0.66 * Math.pow(fr, 1.55));
+      const fr = Math.min(ir / (SHEET_NR - 1), 1);
+      const R = (rMin + (rMax - rMin) * (0.34 * fr + 0.66 * Math.pow(fr, 1.55))) * SHEET_OUTER_RATIO ** Math.max(ir - SHEET_NR + 1, 0);
       const vc = circularSpeed3D(G, R, 1.0);
       sm.rInit[ir] = R;
 
@@ -879,7 +886,7 @@ function buildMergerSim(p: ProceduralGalaxyParams, opts: MergerEvalOptions = {})
         const ct = Math.cos(th);
         const st = Math.sin(th);
         // Fixed stream key: the dynamics do not depend on the scene seed.
-        const zz = (randF32(MERGER_GAS_JITTER_KEY, STREAM_PHOTO_VARIATION, 12000 + idx, 0) - 0.5) * 2.0 * thickG;
+        const zz = (randF32(MERGER_GAS_JITTER_KEY, STREAM_PHOTO_VARIATION, 12000 + idx - nStellar, 0) - 0.5) * 2.0 * thickG;
 
         for (let a = 0; a < 3; a++) {
           const radDir = ct * G.e1[a]! + st * G.e2[a]!;

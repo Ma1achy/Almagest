@@ -5,8 +5,8 @@
 const VT_DUST:  u32 = 1u;   // channel mask bits for vt_sample
 const VT_STAR:  u32 = 2u;
 const VT_NEB:   u32 = 4u;
-const VT_LIGHT: u32 = 8u;
 const VT_GAMER: u32 = 16u;  // evaluate Phi (else Phi = 1: column-only bounds, transparent spans)
+const VT_HI:    u32 = 32u;  // neutral hydrogen (the 21 cm line) in the march samples
 const VT_MAX_OVERLAP: u32 = 4u;
 
 const VT_CELL0: f32 = 0.8;          // generated/config.ts CLIPMAP_CELL (unit test asserts)
@@ -24,18 +24,20 @@ const VT_BOUNDED: u32 = 0x4000000u;
 const VT_BOUND_FP: f32 = 0.5;
 const VT_NONE: u32 = 0xFFFFFFFFu;
 // Rows of vt_tables (volume/layout.ts).
-const VT_FRAME_ROWS: u32 = 8u;
+const VT_FRAME_ROWS: u32 = 4u;
 const VT_GAS_TABLE: i32 = 64;
 const VT_SYS_NEB: u32 = 16u;  // system row: smooth H II (log U, age yr), DIG (log U, age yr)
 const VT_SYS_GAS: u32 = 17u;  // first gas row
 const VT_SYS_COMP: u32 = 145u; // preimage components (VT_COMP_ROWS each, up to VT_MAX_COMP)
+const VT_SYS_BANDS: u32 = 169u; // what the picture's bands see of this galaxy, at its redshift (vt_band)
 const VT_COMP_ROWS_SYS: u32 = 6u;
 const VT_MAX_COMP: u32 = 4u;
-const VT_SYS_ANCHOR: u32 = 169u; // the camera origin: DUST_ANCHOR_ROWS rows (dust-field.wgsl), then VT_SYS_CELL
-const VT_SYS_CELL: u32 = 196u;   // origin's lattice cell at VT_ANCHOR_LEVEL (biased ints), then the remainder
+const VT_SYS_ANCHOR: u32 = 174u; // the camera origin: DUST_ANCHOR_ROWS rows (dust-field.wgsl), then VT_SYS_CELL
+const VT_SYS_CELL: u32 = 237u;   // origin's lattice cell at VT_ANCHOR_LEVEL (biased ints), then the remainder
 const VT_ANCHOR_LEVEL: i32 = 20;
 const VT_CELL_BIAS: i32 = 0x40000000;
-const VT_GAS_BLOCK: u32 = 133u; // rows of one gas layer's GasMapParams in vt_tables
+const VT_GAS_BLOCK: u32 = 149u; // rows of one gas layer in vt_tables: its GasMapParams, then hydrogen per dust
+const VT_GAS_HI: u32 = 133u;    // first row of hydrogen per dust in a gas block (64 values)
 // vt_frame.epoch.w bits.
 const VT_FLAG_COUNT: u32 = 0x80000000u;  // count spans and samples (telemetry runs only)
 
@@ -46,7 +48,7 @@ struct VtSystem {
   aabb_hi: vec4f,            // xyz, w = kpc per local unit
   root: vec4u,               // x first root node, yzw root grid dims
   root_lo: vec4i,            // lattice index of the root grid corner, w = root level
-  tables: vec4u,             // x system table row, y light-group row, z prim offset, w flags (x: content max level in bits 0..7)
+  tables: vec4u,             // x system table row, y first row of the eye's table (starlight-view.wgsl), z prim offset, w flags (x: content max level in bits 0..7)
   key: vec4u,                // SystemId, overrideVersion, tQ, epoch
 }
 struct VtNode {
@@ -54,7 +56,7 @@ struct VtNode {
   child: u32,       // first of 8 contiguous children (x fastest, then y, z); 0 = leaf
   dust: u32,        // slot word: 0..19 slot (VT_NO_SLOT = inherit), 20..21 sub, 22 flat, 23 resident, 24 empty, 25 refine
   star: u32,
-  light: u32,
+  spare: u32,
   prims: u32,       // first (20 bits) | count (12 bits) into vt_prims
   kappa: u32,       // pack2x16float(smooth kappa_V min, max) per local unit, incl. profile peaks
   emis: u32,        // pack2x16float(stellar band-luminosity density bound, max j_rec)
@@ -105,8 +107,6 @@ struct NebFrame {
 @group(1) @binding(10) var t_s0: texture_3d<f32>;
 @group(1) @binding(11) var t_s1: texture_3d<f32>;
 @group(1) @binding(12) var t_s2: texture_3d<f32>;
-@group(1) @binding(13) var t_l0: texture_3d<f32>;
-@group(1) @binding(14) var t_l1: texture_3d<f32>;
 @group(1) @binding(15) var s_vt: sampler;
 @group(1) @binding(16) var t_gamer_lut: texture_3d<f32>;
 @group(1) @binding(17) var<storage, read_write> vt_stats: VtStats;
@@ -119,6 +119,9 @@ struct NebFrame {
 // radius clamps, azimuth repeats).
 @group(1) @binding(22) var t_gas: texture_2d_array<f32>;
 @group(1) @binding(23) var s_gas: sampler;
+
+// Band row k of a galaxy: 0 k_ext and the dust multiplier, 1 albedo and f_ms, 2 g, 3 dust IR, 4 21 cm in yzw.
+fn vt_band(sys: u32, k: u32) -> vec4f { return vt_tables[vt_systems[sys].tables.x + VT_SYS_BANDS + k]; }
 
 fn vt_node_level(n: VtNode) -> i32 { return (n.cell.w & 0xFF) - VT_LEVEL_BIAS; }
 fn vt_node_parent(n: VtNode) -> u32 { return u32(n.cell.w) >> 8u; }

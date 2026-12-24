@@ -302,7 +302,7 @@ export function dustIrBandTable(bandIds: readonly [string, string, string], reds
 
 /**
  * Band emission per volume of dust of mass density rhoDust (g per volume)
- * absorbing pAbsPerGram (erg s^-1 g^-1) from the light groups, as
+ * absorbing pAbsPerGram (erg s^-1 g^-1) from the starlight, as
  * `dust_ir_emit3`: U = pAbs M_d/H / P(U = 1), shape bilinear in (log U, q_PAH).
  */
 export function dustIrEmit3(table: Float32Array, pAbsPerGram: number, rhoDust: number, qPah: number) {

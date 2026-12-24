@@ -9,9 +9,12 @@ import { barDensity, barFlow, orbitPoint, type BarFlow } from './bar-flow';
 import { dustToGas, KAPPA_D, oh12 } from './metallicity';
 import { leroyPressure } from './pressure';
 import { atomicColumn, molecularColumn, type GasProfiles } from './profiles';
-import { solveVertical, verticalPair } from './vertical';
+import { dispersionHI, solveVertical, verticalPair } from './vertical';
+import { complexesAt, discStructure, holesAt, holeSetting, LANE_SIGMA, laneWidth, LOG_SIGMA, patchGain, STRUCTURE_RMS, SUN_COLUMN, structureAt, wanderWidth } from './disc-structure';
+import { featherSum, feathersAt, type Crossing } from './feathers';
+import { gamerNoise } from '../dust/gamer';
 import {
-  buildGalaxyStructureContext, evalSpurPoint, ringSpurs, evalYoungMidplaneZ, evalSpiralKinematics,
+  buildGalaxyStructureContext, evalYoungMidplaneZ, evalSpiralKinematics,
   evalFlocculentResponse, smoothstep01, spiralArmAngleAtR, type GalaxyStructureContext,
 } from '../../subsystems/galaxy-field';
 
@@ -106,40 +109,125 @@ export const coldFraction = (pressure: number, normalisation = p.cnmSolar) =>
 // warm phase at its relative dust-to-gas ratio.
 export const carrier = (cold: number) => cold + p.warmDust * (1 - cold);
 
-export function barFront(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number) {
-  const length = Math.max(ctx.params.barLen, p.barMinimum);
-  if (!flow || !ctx.wBar || flow.ridge.length < 2 || sceneR >= length) return { front: 0, centre: 0 };
-  const at = sceneR * flow.length / length, ridge = flow.ridge;
-  let k = -1;
-  for (let j = 1; j < ridge.length; j++) {
-    const a = ridge[j - 1]!.r, b = ridge[j]!.r;
-    if ((at - a) * (at - b) <= 0) { k = j; break; }
+/**
+ * Share of the molecular response that sits in the arm's lane. Arm to
+ * interarm contrast of the molecular gas reaches 20 in M 31, of the atomic
+ * gas 4 (Nieten+2006 astro-ph/0512563); this gives about 5 in the Milky Way
+ * scene, whose four arms leave less room between them.
+ */
+export const ARM_SHARE = .7;
+/**
+ * Dust lanes of a bar. Their course is the flow's crowding ridge (bar-flow.ts)
+ * from the bar's end inwards, offset to the leading side; where that ridge
+ * leaves the lane for its own inner ring, the lane curves on through a quarter
+ * turn into the nuclear ring. The flow's linear orbits cannot shock, so the
+ * lane's share of the cold gas and its width are set: half the ring's gas, in
+ * 70 pc (1 sigma), fading where the bar's end joins the arms. Assumed; gas simulations of bars put a thin shock there
+ * and empty the rest of the bar (Athanassoula 1992 MNRAS 259 345).
+ */
+const BAR_LANE = { share: .5, width: .07 } as const;
+interface Lane { r: number[]; theta: number[] }
+const lanesOf = new WeakMap<BarFlow, Lane>();
+function barCourse(flow: BarFlow, nuclear: number): Lane {
+  let lane = lanesOf.get(flow);
+  if (lane) return lane;
+  const ridge = flow.ridge;
+  let first = ridge.length - 1;
+  while (first > 0 && Math.abs(ridge[first - 1]!.theta - ridge[first]!.theta) < .12) first--;
+  const r: number[] = [], theta: number[] = [];
+  const mean = (k: number) => {
+    let sum = 0, n = 0;
+    for (let j = Math.max(first, k - 3); j <= Math.min(ridge.length - 1, k + 3); j++) { sum += ridge[j]!.theta; n++; }
+    return sum / n;
+  };
+  const start = ridge[first]!.r, from = mean(first);
+  for (let k = 0; k < 24 && nuclear < start; k++) {
+    const u = k / 24;
+    r.push(nuclear * (start / nuclear) ** u);
+    theta.push(from + (1 - u) ** 1.5 * Math.PI / 2);
   }
-  if (k < 0) return { front: 0, centre: 0 };
-  const a = ridge[k - 1]!, b = ridge[k]!, f = (at - a.r) / (b.r - a.r || 1);
-  const theta = a.theta + f * (b.theta - a.theta), depth = a.depth + f * (b.depth - a.depth);
-  const front = .49 * ctx.wBar * smoothstep01(1.2, 3, depth) * (1 - smoothstep01(.88, 1, sceneR / length));
-  if (!(front > 0)) return { front: 0, centre: 0 };
-  const centre = ctx.barAngleRad + barSense(ctx) * theta;
-  return { centre, front };
+  for (let k = first; k < ridge.length; k++) { r.push(ridge[k]!.r); theta.push(mean(k)); }
+  lanesOf.set(flow, lane = { r, theta });
+  return lane;
+}
+/** One lane's crossing of a ring: azimuth, share of the ring's cold gas, 1 sigma width (kpc across the ring). */
+interface BarCrossing { centre: number; front: number; width: number }
+/** Length along a bar lane over which its width and strength change, kpc: the Jeans-like spacing of the arms' feathers near the centre. Assumed. */
+const BAR_PATCH = .8;
+/** Spread (ln) of a lane's gas and of its width along it. Assumed. */
+const BAR_LANE_SIGMA = .7, BAR_WIDTH_SIGMA = .45;
+export function barFront(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number, ringed = false): [BarCrossing, BarCrossing] {
+  const none = { front: 0, centre: 0, width: 1 }, length = Math.max(ctx.params.barLen, p.barMinimum);
+  if (!flow || !ctx.wBar || flow.ridge.length < 2 || sceneR >= 1.1 * length) return [none, none];
+  // The Milky Way's nuclear ring is measured, about 150 pc (Molinari+2011 arXiv:1105.5486: 100 pc);
+  // others get the x2 ring of the scene.
+  const scale = flow.length / length, at = sceneR * scale;
+  const { r, theta } = barCourse(flow, ringed ? .15 : (ctx.rings?.x2 ?? .17 * length) * scale);
+  if (at <= r[0]! || at >= r[r.length - 1]!) return [none, none];
+  let k = 1;
+  while (r[k]! < at) k++;
+  const f = (at - r[k - 1]!) / (r[k]! - r[k - 1]!), angle = theta[k - 1]! + f * (theta[k]! - theta[k - 1]!);
+  const slope = (theta[k]! - theta[k - 1]!) / (r[k]! - r[k - 1]!);
+  const { offset } = discStructure(ctx), u = at / flow.length;
+  // The two lanes are fed apart, so each has its own gaps and bulges.
+  return [0, 1].map(side => {
+    const rough = (lane: number) => (gamerNoise(at / BAR_PATCH + offset[0], 9.5 * side + 3.5, lane + .5) + .5 * gamerNoise(2 * at / BAR_PATCH + offset[1], 9.5 * side + 3.5, lane + 1.5)) / (STRUCTURE_RMS * Math.sqrt(1.25));
+    // The width is across the lane; the ring crosses it at a slant. Lanes thicken outwards, where the gas joins them.
+    const thick = BAR_LANE.width * (.7 + .9 * u) * patchGain(BAR_WIDTH_SIGMA, rough(100), 1);
+    const wander = .5 * BAR_LANE.width * rough(110) / at;
+    return { centre: ctx.barAngleRad + side * Math.PI + barSense(ctx) * (angle + wander), width: Math.min(.5 * at, thick * Math.hypot(1, at * slope)),
+      front: .5 * BAR_LANE.share * ctx.wBar * Math.min(1.8, patchGain(BAR_LANE_SIGMA, rough(120), 1)) * smoothstep01(r[0]!, 1.5 * r[0]!, at) * (1 - smoothstep01(.5, 1.05, u)) };
+  }) as [BarCrossing, BarCrossing];
 }
 
-function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number, r: number, n: number, offset: number) {
-  const lanes = new Float64Array(n);
-  const { centre, front } = barFront(ctx, flow, sceneR);
+/**
+ * Short feathers on the side the gas of a bar lane comes from: gas on its way
+ * in from the bar's end collects before it meets the shock, seen as dust spurs
+ * at a large angle to the lane (Sheth+2000 ApJ 532, 221). Listed like the
+ * arms' feathers, one ring at a time. Spacing, length (0.25 to 0.9 kpc),
+ * angle and contrast are assumed.
+ */
+export function barFeathers(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number, r: number, cell: number, ringed = false): Crossing[] {
+  const out: Crossing[] = [], length = Math.max(ctx.params.barLen, p.barMinimum);
+  if (!flow || !ctx.wBar || sceneR >= 1.1 * length || r < .15 * length) return out;
+  const k = r / sceneR, L = length * k, seed = ctx.params.seed >>> 0;
+  for (const side of [0, 1]) {
+    let root = .2 * L;
+    for (let i = 0; i < 40 && root < .95 * L; i++) {
+      const u = (lane: number) => randF32(seed, STREAM_PHOTO_DUST, 5000 + 40 * side + i, lane);
+      const reach = .25 + .65 * u(67), lean = .35 + .5 * u(68), gain = 1.5 + 3.5 * u(69);
+      const s = (r - root) / lean;
+      root += (.25 + .5 * u(70)) * Math.max(.5, Math.min(1, L / 4));
+      if (s < 0 || s > reach) continue;
+      const lane = barFront(ctx, flow, sceneR, ringed)[side]!;
+      if (!lane.front) continue;
+      const sigma = Math.hypot(.045, .5 * cell), slope = Math.sqrt(1 - lean * lean) / (lean * r);
+      // Upstream is behind the lane as the disc turns (barSense). It fades in outside the lane, whose gas it must not multiply.
+      out.push({ phi: lane.centre - barSense(ctx) * s * Math.sqrt(1 - lean * lean) / r, gain: ctx.wBar * gain * smoothstep01(1, 3.5, s * Math.sqrt(1 - lean * lean) / lane.width) * (1 - smoothstep01(.4, 1, s / reach)) * .045 / sigma,
+        width: sigma * Math.hypot(1, r * slope) / r, slope: -barSense(ctx) * slope, site: -1 - i });
+    }
+  }
+  return out;
+}
+
+function barLane(ctx: GalaxyStructureContext, flow: BarFlow | null, sceneR: number, r: number, n: number, offset: number, ringed: boolean, patchy: Float64Array) {
+  const lanes = new Float64Array(n), pair = barFront(ctx, flow, sceneR, ringed), front = pair[0].front + pair[1].front;
   if (!front) return { front, lanes };
   for (let i = 0; i < n; i++) {
     const phi = turn * (i + .5) / n + offset;
-    for (const s of [0, Math.PI]) {
-      const d = phi - centre - s;
-      lanes[i]! += gaussian(r * (d - turn * Math.round(d / turn)) / .095);
+    for (const c of pair) {
+      const d = phi - c.centre;
+      lanes[i]! += patchy[i]! * c.front / c.width * gaussian(r * (d - turn * Math.round(d / turn)) / c.width);
     }
   }
   normalise(lanes);
   return { front, lanes };
 }
 
-export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, n: number) {
+/** kpc normal to an arm per radian of azimuth. */
+const leverArm = (ctx: GalaxyStructureContext, r: number) => Math.max(.35, r * ctx.tanPitch / Math.hypot(1, ctx.tanPitch));
+
+export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, n: number, flow: BarFlow | null) {
   const sceneR = r / m.kpcPerUnit, arms = Math.max(1, ctx.armsEff);
   const sin = ctx.tanPitch / Math.hypot(1, ctx.tanPitch);
   const omega = m.sample('omega', r), pattern = m.sample('omega', ctx.rCorotation * m.kpcPerUnit);
@@ -148,7 +236,8 @@ export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, 
   const qs = Math.min(limit, p.qsBase + p.qsSlope * ctx.params.armStrength);
   const response = armResponse(mach, qs, m.sample('gamma', r), sin, turn * r * omega * sin / (arms * p.cEff), arms);
   const phase = evalSpiralKinematics(ctx, sceneR).dustPhaseRad;
-  const drift = ctx.winding * (omega - pattern) * p.lifetime / MYR_PER_KPC_PER_KMS;
+  // Trailing arms run as phi = winding ln(r) / tan(pitch), so the gas turns against winding (evalSpiralKinematics).
+  const drift = -ctx.winding * (omega - pattern) * p.lifetime / MYR_PER_KPC_PER_KMS;
   const activity = ctx.armsEff ? Math.max(0, Math.min(1, ctx.params.armStrength)) * (1 - ctx.wFlocc) : 0;
   const ring = Math.max(.1, ctx.params.ringR);
   const oval = .12 * ctx.wBar;
@@ -165,34 +254,49 @@ export function ringParameters(ctx: GalaxyStructureContext, m: GalaxyPotential, 
   // atomic mass in the cold front, occupying 1% of the arm spacing.
   // This gas cools in the shock, before the cloud-lifetime smoothing.
   // Use the cold sound speed for the sonic transition, and fade below
-  // SU2's 5% forcing or inside the bar. Approximate a cell average by
-  // adding its top-hat variance to the equal-area Gaussian width.
+  // SU2's 5% forcing or inside the bar. That sheet is the peak of a one-
+  // dimensional run; in three dimensions it is folded and torn, so it is
+  // spread over the same lane as the molecular front.
   const capture = g.ring ? .14 * smoothstep01(0, .05, activity * barGate * qs)
     * smoothstep01(1, 2, Math.abs(mach) * p.cEff / .8) : 0;
-  const sheetWidth = Math.hypot(.01 * turn / arms / Math.sqrt(turn), turn / n / Math.sqrt(12));
-  const direction = ctx.winding * Math.sign(mach) * arms * bins / turn;
-  return { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, sheetWidth, direction };
+  const structure = discStructure(ctx), lane = laneWidth(r), wander = barGate * wanderWidth(r) / leverArm(ctx, r), cell = turn * r / n;
+  // The response table runs along the flow: a sharp front, then the wake downstream.
+  const direction = -ctx.winding * Math.sign(mach) * arms * bins / turn;
+  // Clusters that open the holes formed in the arm and have drifted on.
+  const holes = holeSetting(g.sigmaH2(r) * 1e9 / g.masses.depletion, dispersionHI(r / g.r25) / m.sample('nuZ', r));
+  const feathers = [...feathersAt(ctx, m, r, activity * barGate, cell), ...barFeathers(ctx, flow, sceneR, r, cell, !!g.ring)];
+  return { holes, feathers, sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, direction, structure, lane, wander, cell };
 }
 
+/** Share of the spiral patches' spread left inside a bar (a quarter, assumed), rising over its outer half. */
+export const barCalm = (ctx: GalaxyStructureContext, sceneR: number) =>
+  1 - .75 * ctx.wBar * (1 - smoothstep01(.4, .85, sceneR / Math.max(ctx.params.barLen, p.barMinimum)));
+
 export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: GasProfiles, r: number, flow: BarFlow | null, n = bins, offset = 0) {
-  const { sceneR, arms, sin, response, phase, drift, activity, ring, oval, barGate, local, centres, compression, capture, sheetWidth, direction } =
-    ringParameters(ctx, m, g, r, n);
-  const upstream = ringSpurs(ctx, sceneR, phase);
+  const { sceneR, arms, sin, response, drift, activity, ring, oval, barGate, local, centres, compression, capture, direction, structure, lane: width, wander, cell, holes, feathers } =
+    ringParameters(ctx, m, g, r, n, flow);
   const W = new Float64Array(n), HI = new Float64Array(n), H2 = new Float64Array(n), lanes = new Float64Array(n), fragments = new Float64Array(n);
-  const sheet = new Float64Array(n);
+  const patch = new Float64Array(n), gates = new Float64Array(n), near = new Float64Array(n), hole = new Float64Array(n), patchy = new Float64Array(n);
+  // Orbits along a bar stream through one another: spiral patches fade there.
+  const calm = barCalm(ctx, sceneR);
   for (let i = 0; i < n; i++) {
-    const phi = turn * (i + .5) / n + offset;
-    let shock = 0, norm = 0, lane = 0;
+    const phi = turn * (i + .5) / n + offset, { shift, log, gate } = structureAt(structure, r, phi, cell);
+    const wandered = phi - wander * shift;
+    patch[i] = calm * log;
+    gates[i] = calm * gate;
+    near[i] = gate;
+    let shock = 0, norm = 0, lane = 0, born = 0;
     for (const centre of centres) {
-      const d = phi - centre;
+      const d = wandered - centre;
       const offset = d - turn * Math.round(d / turn);
       const u = (offset * direction % bins + bins) % bins;
       const j = Math.floor(u), a = response.profile[j]!;
       const w = gaussian(offset * arms / 1.35);
       norm += w;
       shock += w * (a + (u - j) * (response.profile[(j + 1) % bins]! - a));
-      if (capture) sheet[i]! += gaussian(offset / sheetWidth);
-      lane += gaussian(r * sin * offset / .095);
+      lane += gaussian(r * sin * offset / width);
+      const aged = d - .5 * drift;
+      born += gaussian(r * sin * (aged - turn * Math.round(aged / turn)) / (2.5 * width));
     }
     // The response table is already a function of the Mach number;
     // scaling it again by a compression factor counted it twice.
@@ -201,19 +305,10 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     // A finite residence time leaves both a compressed front and a
     // dispersed molecular component. Use the same seeded short segments
     // as the star-forming complexes, including in grand-design discs.
-    lanes[i] = lane * compression;
+    hole[i] = holesAt(structure, holes, r, phi, cell, 1 + activity * barGate * (1.5 * born - .5), gate * calm) * complexesAt(structure, r, phi, cell, gate * calm) * (1 + featherSum(feathers, wandered) * patchGain(LANE_SIGMA, log, gate));
+    patchy[i] = patchGain(LANE_SIGMA, log, gate);
+    lanes[i] = lane * compression * patchy[i]!;
     fragments[i] = 1 + 3 * Math.max(0, Math.min(1, ctx.params.flocc)) * fl ** 2;
-
-    // Carry an arm overdensity away from the shock with the gas in
-    // the rotating pattern. Average the upstream source over surviving
-    // ages. Differential rotation winds this wake without prescribing
-    // its downstream pitch. Spur launch sites are still the G1 seeds.
-    let wake = 0;
-    if (activity && ctx.spurs.length) {
-      for (const age of [.5 - 1 / Math.sqrt(12), .5 + 1 / Math.sqrt(12)]) {
-        wake += upstream(phi - drift * age) / 2;
-      }
-    }
     const fragmentsGain = 1 + p.floccWeight * ctx.wFlocc * fl;
     const nuclear = 1 + smoothstep01(p.nuclearInner, 2 * p.nuclearInner, sceneR) *
       (1 - smoothstep01(.8 * p.nuclearOuter, p.nuclearOuter, sceneR)) *
@@ -223,7 +318,7 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     const ringRadius = sceneR * (1 - oval * Math.cos(2 * (phi - ctx.barAngleRad)));
     const crowding = 1 + 2 * Math.max(0, ctx.params.ring) *
       gaussian((ringRadius - ring) / (.08 * ring));
-    const excess = shock - 1 + wake * Math.max(0, response.profile[0]! - 1);
+    const excess = shock - 1;
     W[i] = (1 + activity * barGate * excess) * fragmentsGain * nuclear * crowding * barWeight(ctx, flow, sceneR, phi);
   }
   normalise(W);
@@ -273,10 +368,10 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   normalise(HI);
   normalise(fragments);
   // Soft morphology parameters. Let an increasingly strong pattern
-  // redistribute gas into a narrow (95 pc sigma) front and fragments.
+  // redistribute gas into a narrow (laneWidth) front and fragments.
   // Never normalise a vanishingly weak front to a finite mass share.
   const mixed = .6 * activity * barGate;
-  const front = .49 * mixed * Math.min(1, 1.4 * Math.max(...lanes)) * smoothstep01(.25, 1, r / g.rd);
+  const front = ARM_SHARE * mixed * Math.min(1, 1.4 * Math.max(...lanes)) * smoothstep01(.25, 1, r / g.rd);
   normalise(lanes);
   for (let i = 0; i < n; i++) {
     H2[i] = (1 - mixed) * H2[i]! + (mixed - front) * fragments[i]! + front * lanes[i]!;
@@ -290,9 +385,9 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
   // The bar's leading shock collects the cold gas of its orbit-crowding
   // ridge (bar-flow.ts) into a narrow lane, as the arm front does, in
   // proportion to the crowding depth. Both lanes, bar end to nuclear ring.
-  // A 95 pc lane is below the 64-bin mesh's azimuthal cell, so only the
+  // The lane is below the 64-bin mesh's azimuthal cell, so only the
   // map resolution carries it; the mesh keeps the crowding ridge.
-  const bar = n > bins ? barLane(ctx, flow, sceneR, r, n, offset) : { front: 0, lanes: W };
+  const bar = n > bins ? barLane(ctx, flow, sceneR, r, n, offset, !!g.ring, patchy) : { front: 0, lanes: W };
   if (bar.front > 0) {
     for (let i = 0; i < n; i++) {
       H2[i] = (1 - bar.front) * H2[i]! + bar.front * bar.lanes[i]!;
@@ -301,14 +396,80 @@ export function ringWeights(ctx: GalaxyStructureContext, m: GalaxyPotential, g: 
     normalise(HI);
   }
   if (capture) {
-    normalise(sheet);
     for (let i = 0; i < n; i++) {
-      const ambient = HI[i]! * (1 - capture), shocked = capture * sheet[i]!;
+      const ambient = HI[i]! * (1 - capture), shocked = capture * lanes[i]!;
       HI[i] = ambient + shocked;
       cold[i] = (ambient * cold[i]! + shocked) / HI[i]!;
     }
   }
-  return { HI, H2, W, cold };
+  // Patches and gaps between the arm spacing and the turbulent field, ring by
+  // ring, so the measured radial profiles stay as they are.
+  for (let i = 0; i < n; i++) {
+    // Round the Sun the arm rules give way too, to the measured columns.
+    HI[i] = SUN_COLUMN[0] + near[i]! * (HI[i]! * hole[i]! * patchGain(LOG_SIGMA.HI, patch[i]!, gates[i]!) - SUN_COLUMN[0]);
+    H2[i] = SUN_COLUMN[1] + near[i]! * (H2[i]! * hole[i]! * patchGain(LOG_SIGMA.H2, patch[i]!, gates[i]!) - SUN_COLUMN[1]);
+  }
+  normalise(HI);
+  normalise(H2);
+  shield(HI, H2, hi, h2);
+  return { HI, H2, W, cold, clumped: cloudShare(H2) };
+}
+
+/** Molecular share of a cell whose column is x shielding columns. */
+const molecular = (x: number) => { const q = x > 0 ? x ** SHIELD_INDEX : 0; return q / (1 + q); };
+/**
+ * H2 / HI grows as (column / shielding column)^1.3: simulations that follow
+ * the H2 chemistry (Gnedin & Draine 2014 arXiv:1406.4129, eq. 9:
+ * 1 + 0.7 s^0.5 / (1 + s), s = (0.001 + 0.1 U)^0.7, which is 1.26 at the
+ * Sun's ultraviolet field and 1.35 at ten times it). Fitted at 0.5 kpc
+ * and coarser; its use on 0.1 kpc cells is an assumption.
+ */
+export const SHIELD_INDEX = 1.3;
+const SHIELD_STEPS = 8;
+/**
+ * Column at which the two parts of a ring are equal, for a ring total whose
+ * dense part is `ratio` times the rest: Newton's method on the logarithms,
+ * where the ratio is nearly a power law.
+ */
+function equalColumn(total: Float64Array, ratio: number) {
+  let log = Math.log(total.reduce((a, x) => a + x, 0) / total.length) - Math.log(ratio) / SHIELD_INDEX;
+  for (let k = 0; k < SHIELD_STEPS; k++) {
+    const scale = Math.exp(-log);
+    let dense = 0, rest = 0, slope = 0;
+    for (const x of total) { const f = molecular(x * scale); dense += x * f; rest += x * (1 - f); slope += x * f * (1 - f); }
+    if (!(dense > 0 && rest > 0)) break;
+    log += (Math.log(dense / rest) - Math.log(ratio)) / (SHIELD_INDEX * slope * (1 / dense + 1 / rest));
+  }
+  return Math.exp(log);
+}
+/**
+ * Splits each cell's hydrogen by its own column: the outside of a cloud
+ * shields the inside, so the atomic part levels off and the rest is molecular.
+ * The shielding column is solved per ring for the ring's own molecular mass,
+ * so the measured profiles stay. Returns that column.
+ */
+export function shield(HI: Float64Array, H2: Float64Array, hi: number, h2: number) {
+  if (!(hi > 0 && h2 > 0)) return 0;
+  const total = HI.map((x, i) => hi * x + h2 * H2[i]!), column = equalColumn(total, h2 / hi);
+  for (const [i, x] of total.entries()) {
+    const f = molecular(x / column);
+    H2[i] = x * f / h2;
+    HI[i] = x * (1 - f) / hi;
+  }
+  normalise(HI);
+  normalise(H2);
+  return column;
+}
+/**
+ * Molecular gas in clouds, unit mean. The ring keeps its share outside clouds
+ * (diffuseH2); in a cell the cloud share grows with the column by the same
+ * law, so arms and complexes are clumpy and the gas between them smooth
+ * (assumed form, scale solved per ring).
+ */
+export function cloudShare(H2: Float64Array) {
+  const column = equalColumn(H2, (1 - p.diffuseH2) / p.diffuseH2), out = H2.map((x) => x * molecular(x / column));
+  normalise(out);
+  return out;
 }
 
 // Cross-fade complete normalised endpoint patterns. Both are generated
@@ -327,40 +488,14 @@ export function armPatterns(ctx: GalaxyStructureContext) {
 // each stratum's mass, D/G and hydrostatic height. Tangents are measured
 // relative to the local azimuthal direction, modulo pi.
 function front(c: GalaxyStructureContext, k: number, r: number, phaseShift: number) {
-  const radius = r / c.units.kpcPerUnit;
-  const phase = c.arms[k]!.wigglePhase;
-  const bend = (.035 * Math.sin(6 * r + phase) + .012 * Math.sin(15 * r - phase)) /
-    Math.max(.35, r * Math.sin(Math.atan(c.tanPitch)));
-  return spiralArmAngleAtR(c, k, radius, phaseShift + bend);
-}
-
-export function featherFrame(c: GalaxyStructureContext) {
-  const scale = c.units.kpcPerUnit;
-  const length = Math.max(.25, c.params.barLen);
-  // Feather spacing along the arm, from Mandowara et al. (2022),
-  // table 4 (La Vigne et al. 2006 remeasured), held-out galaxies
-  // (NGC 628, 1300, 4736, 5055, 5236) removed: a least-squares line
-  // through the other 12 galaxies' 46 spacings gives 0.36 kpc +
-  // 0.073 R (rms 0.32 kpc). Integrate dR/dn = sin(pitch) * that.
-  // Keep launch ranks fixed during edits, fading at corotation.
-  const start = .22 + c.wBar * (length - .22);
-  const pitch = Math.atan(c.tanPitch);
-  let rank = 0;
-  const spurs = c.spurs.map((sp, i) => {
-    // A renewal process lets groups and gaps persist across edits.
-    if (!i || c.spurs[i - 1]!.armIdx !== sp.armIdx) rank = 0;
-    rank += (rank ? 1 : .5) * (.30 + 1.14 * randF32(c.params.seed, STREAM_PHOTO_DUST, i, 56));
-    const r0 = start + (start + .36 / (.073 * scale)) * Math.expm1(.073 * Math.sin(pitch) * rank);
-    const kinematics = evalSpiralKinematics(c, r0);
-    return { ...sp, r0, kinematics, length: (.48 + 1.18 * randF32(c.params.seed, STREAM_PHOTO_DUST, i, 57)) / scale,
-      launch: front(c, sp.armIdx, r0 * scale, kinematics.dustPhaseRad) - kinematics.dustPhaseRad };
-  });
-  return { ...c, spurs };
+  const centre = spiralArmAngleAtR(c, k, r / c.units.kpcPerUnit, phaseShift);
+  const s = discStructure(c), width = wanderWidth(r) / leverArm(c, r);
+  // Where the wandered pattern of ringWeights crosses the arm: one correction to the first guess.
+  const first = centre + width * structureAt(s, r, centre, 0).shift;
+  return centre + width * structureAt(s, r, first, 0).shift;
 }
 
 function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas) {
-  const frame = featherFrame(c);
-  const { spurs } = frame;
   const pitch = Math.atan(c.tanPitch);
   const length = Math.max(.25, c.params.barLen);
   // The lane is the leading density ridge of the damped bar flow, from
@@ -409,22 +544,8 @@ function laneGeometry(c: GalaxyStructureContext, field: AnalyticDiscGas) {
       at += (p.barSpurGap + p.barSpurGap * 1.5 * randF32(c.params.seed, STREAM_PHOTO_DUST, n++, 59)) * length;
     }
   }
-  // Bucket by radial support so the hot path visits only local spurs.
-  const byRadius = new Map<number, { i: number; dr: number }[]>();
-  for (const [i, sp] of spurs.entries()) {
-    const dr = Math.tanh(8 * sp.kinematics.deltaOmega / sp.kinematics.omega) * sp.length;
-    // Keep only the outward branch. The capture fades to zero
-    // before a rank crosses corotation, even during a pitch edit.
-    if (dr <= 0) continue;
-    const end = sp.r0 + dr;
-    for (let j = Math.floor(10 * Math.min(sp.r0, end)); j <= 10 * Math.max(sp.r0, end); j++) {
-      let list = byRadius.get(j);
-      if (!list) byRadius.set(j, list = []);
-      list.push({ i, dr });
-    }
-  }
   const patternSpeed = field.model.sample('omega', c.rCorotation * field.kpcPerUnit);
-  return { frame, length, bar, barSpurs, byRadius, pitch, sin: Math.sin(pitch), patternSpeed };
+  return { frame: c, length, bar, barSpurs, pitch, sin: Math.sin(pitch), patternSpeed };
 }
 
 const geometry = new WeakMap<AnalyticDiscGas, ReturnType<typeof laneGeometryWithWeights>>();
@@ -441,7 +562,7 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
     const t = angle - phi;
     return t - turn * Math.round(t / turn);
   };
-  for (const { frame: c, weight, length, bar, barSpurs, byRadius, pitch, sin, patternSpeed } of patterns) {
+  for (const { frame: c, weight, length, bar, barSpurs, pitch, sin, patternSpeed } of patterns) {
     const u = radius / length;
     const barred = c.wBar * (1 - smoothstep01(.96, 1.08, u));
     const kin = evalSpiralKinematics(c, radius);
@@ -492,34 +613,15 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
       attract(offset(angle + Math.PI), reach, .98 * strength, tangent);
     }
     if (!activity || !c.armsEff) continue;
-    if (feather && c.spurs.length) {
-      const reach = Math.min(1.1, 2.65 / r);
-      for (const { i, dr } of byRadius.get(Math.floor(10 * radius)) ?? []) {
+    if (feather && c.armsEff) {
+      // The same curves as the gas maps draw (feathers.ts), wandering with their arms.
+      const reach = Math.min(1.1, 1.2 / r), bow = wanderWidth(r) / leverArm(c, r) * structureAt(discStructure(c), r, phi, 0).shift;
+      for (const f of feathersAt(c, field.model, r, 1)) {
         // Interleaved streams follow separate trajectories where
         // adjacent captures overlap. Averaging them fills the gaps.
-        if (i % 2 !== stream) continue;
-        const sp = c.spurs[i]!;
-        const launch = sp.kinematics!;
-        const s = (radius - sp.r0) / dr;
-        if (!(s > 0 && s < 1)) continue;
-        const pt = evalSpurPoint(c, i, s);
-        const d = offset(pt.phi);
-        if (Math.abs(d) >= reach) continue;
-        // Shut off capture if shear brings a trajectory back across
-        // the actual perturbed front, including at the bar transition.
-        const host = front(c, sp.armIdx, r, kin.dustPhaseRad);
-        const lag = c.winding * (host - pt.phi);
-        // Stop before material could form an upstream branch of the
-        // next arm. Use unwrapped phase so old paths cannot reappear.
-        const trailing = smoothstep01(0, .09, lag * r * sin) *
-          (1 - smoothstep01(.35, .5, lag * c.armsEff / turn));
-        const relative = pt.tangentAngle - pt.phi;
-        const tangent = Math.atan2(Math.sin(relative), Math.cos(relative)) - c.winding * Math.PI / 2;
-        // As the radial drift changes sign, a vanishing spur must
-        // lose its capture width too.
-        const fade = smoothstep01(0, .06, dr) *
-          trailing * (1 - smoothstep01(.55, 1, s));
-        attract(d, reach, activity * fade * (.95 + .05 * launch.shockGate), tangent);
+        if (f.site % 2 !== stream) continue;
+        const relative = -c.winding * Math.atan2(1, c.winding * r * f.slope);
+        attract(offset(f.phi + bow), reach, activity * smoothstep01(0, .6, f.gain), relative);
       }
     } else {
       const reach = Math.min(Math.PI, 3.8 / c.armsEff, 1.22 / (sin * r));
@@ -542,7 +644,7 @@ export function shockSite(field: AnalyticDiscGas, r: number, phi: number, feathe
   return { phi: phi + delta / norm, ridge: ridge / norm, bend: bend / norm };
 }
 
-function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPotential, g: GasProfiles, r: number, index: number,
+function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPotential, g: GasProfiles, r: number,
   flow: BarFlow | null) {
   const first = patterns[0]!;
   const base = ringWeights(first.ctx, model, g, r, flow);
@@ -553,21 +655,6 @@ function mixedPattern(patterns: ReturnType<typeof armPatterns>, model: GalaxyPot
       base[k][i] = first.weight * base[k][i]! + second.weight * other[k][i]!;
   }
   const { HI, H2, W, cold } = base;
-  // The polar mesh is a material grid. Use one seeded lognormal draw
-  // per element for both phases, with a stronger compressive response
-  // in H2. The small positive tail approximates intermittent collapse.
-  // Normalise *after* adding structure to preserve each phase integral.
-  const seed = first.ctx.params.seed;
-  for (let j = 0; j < bins; j++) {
-    const id = index * bins + j;
-    const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, randF32(seed, STREAM_PHOTO_DUST, id, 54)))) *
-      Math.cos(turn * randF32(seed, STREAM_PHOTO_DUST, id, 55));
-    const log = .3 * z + .12 * Math.max(0, z - 1.5) ** 2;
-    HI[j]! *= Math.exp(.45 * log);
-    H2[j]! *= Math.exp(log);
-  }
-  normalise(HI);
-  normalise(H2);
   // Shared inverse transform for GMCs, associations and diffuse parcels.
   function cumulative(a: Float64Array) {
     let sum = 0;
@@ -660,7 +747,7 @@ function buildTables(model: GalaxyPotential, g: GasProfiles, ctx: GalaxyStructur
     const lo = edge(i), hi = edge(i + 1), r = (lo + hi) / 2;
     const mass = (k: 'HI' | 'H2') => g.outside(k, lo) - (i === bins - 1 ? 0 : g.outside(k, hi));
     const dg = discDustRatio(g, r, ctx.params.dust);
-    return { index: i, lo, hi, r, dg, mHI: mass('HI'), mH2: mass('H2'), lift: 1, ...mixedPattern(patterns, model, g, r, i, bar) };
+    return { index: i, lo, hi, r, dg, mHI: mass('HI'), mH2: mass('H2'), lift: 1, ...mixedPattern(patterns, model, g, r, bar) };
   });
   const dustMass = rings.reduce((s, a) => s + (a.mHI * a.coldMean + a.mH2) * a.dg, 0);
   // Feedback lifts dust only where superbubbles break out of the layer,

@@ -183,9 +183,10 @@ export class ClusterFrame {
   }
   private uploadedBuffer?: GPUBuffer;
 
-  constructor(splats: Float32Array, ctx?: GalaxyStructureContext) {
+  /** `groups`: the disc's own young groups are drawn (near-groups.ts), so its association rows only carry their spectra. */
+  constructor(splats: Float32Array, ctx?: GalaxyStructureContext, groups = false) {
     if (ctx) this.integrate = foreground(ctx);
-    this.sources = clusterUnresolvedSources(splats);
+    this.sources = clusterUnresolvedSources(splats).filter(s => !groups || s.concentration === 1.5);
     this.totals = this.sources.map(s => s.lum1e6LsunR);
     this.functions = this.sources.map(s => clusterLuminosityFunction(s.lum1e6LsunR, s.logAgeYr));
     this.members = new SplatBufferWriter(this.sources.length ? CAPACITY : 1);

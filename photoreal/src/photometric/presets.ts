@@ -8,7 +8,7 @@ import { realGalaxyScenarios } from './real-galaxies';
 import { tierBudgets } from './subsystems/galaxy-field';
 import type { ObsState, ProceduralGalaxyParams, QualityTierId } from './types';
 import type { CameraState } from '../rosse-core/camera';
-import { stellarBudget } from './physics/galaxy-model';
+import { lightOfMass } from './physics/galaxy-model';
 import {
   MILKY_WAY, MILKY_WAY_FREE, MILKY_WAY_OBS, MILKY_WAY_OUTSIDE, MILKY_WAY_SCENARIO_ID, MILKY_WAY_STRUCTURE, sunPose,
 } from './milky-way';
@@ -108,8 +108,7 @@ const GZ2_SCENARIOS: readonly GalaxyScenarioSpec[] = GZ2_PEAK_VOTE_ARCHETYPES.ma
  * mass-to-light (physics/galaxy-model.ts). */
 function milkyWayParams(): ProceduralGalaxyParams {
   const p = baseGal({ ...MILKY_WAY_STRUCTURE, ...MILKY_WAY_FREE });
-  const lightPerMass = p.intrinsicLum1e6LsunR * 1e6 / stellarBudget(p).stellarMass;
-  p.intrinsicLum1e6LsunR = MILKY_WAY.stellarMassMsun * lightPerMass / 1e6;
+  p.intrinsicLum1e6LsunR = lightOfMass(p, MILKY_WAY.stellarMassMsun).light / 1e6;
   return p;
 }
 
