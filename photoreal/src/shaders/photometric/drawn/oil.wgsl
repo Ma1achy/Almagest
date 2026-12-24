@@ -89,7 +89,7 @@ fn keep(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) l: u32
 fn sum() { var b = 0u; for (var k = 0u; k < 4u; k++) { var n = 0u; for (var i = 0u; i < (counted.count[k] + 255u) / 256u; i++) { let m = blocks[b].n; blocks[b].n = n; n += m; b++; } draws[k] = vec4u(4u, n, 0u, 0u); } }
 @compute @workgroup_size(256)
 fn write_list(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) l: u32) {
-  let b = block_at(g.x); let mine = blocks[g.x].bits[l / 32u]; if (b.x > 3u || (mine >> (l % 32u) & 1u) == 0u) { return; }
+  let b = block_at(g.x); let mine = blocks[g.x].bits[l / 32u]; if (b.x > 3u || ((mine >> (l % 32u)) & 1u) == 0u) { return; }
   var n = blocks[g.x].n + countOneBits(mine & ((1u << (l % 32u)) - 1u)); for (var k = 0u; k < l / 32u; k++) { n += countOneBits(blocks[g.x].bits[k]); } list[counted.start[b.x] + n] = counted.start[b.x] + b.y * 256u + l;
 }
 
