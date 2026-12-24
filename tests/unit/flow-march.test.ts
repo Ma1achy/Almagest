@@ -1,7 +1,7 @@
 // The stored flow in the march (volume/flow.wgsl): shader joints and the integral along a ray.
 import { WgslExec, WgslParser, WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { describe, expect, it } from 'vitest';
-import march from '../../src/shaders/photometric/dust-volume-march.wgsl?raw';
+import { MARCH_WGSL as march } from '../../src/photometric/volume/march-wgsl';
 import cull from '../../src/shaders/photometric/tile-cull-count.wgsl?raw';
 import flow from '../../src/shaders/photometric/volume/flow.wgsl?raw';
 import { VT_FLOW_BINDINGS } from '../../src/photometric/volume/bindings';

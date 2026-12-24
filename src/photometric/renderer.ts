@@ -26,6 +26,7 @@ import { subjectOf } from './meter-subject';
 import { PC_PER_KM } from '../core/frames';
 import { VT_IDENTITY } from './volume/placement';
 import { VT_MARCH_WGSL } from './volume/fill';
+import { MARCH_WGSL } from './volume/march-wgsl';
 import { vtSceneVolume } from './volume/host';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
@@ -64,7 +65,6 @@ import stellarFieldWgsl from '../shaders/photometric/stellar-field.wgsl?raw';
 import stellarSpectraWgsl from '../shaders/photometric/stellar-spectra.wgsl?raw';
 import stellarSourceWgsl from '../shaders/photometric/stellar-source.wgsl?raw';
 import dustReadsWgsl from '../shaders/photometric/dust-reads.wgsl?raw';
-import dustVolumeMarchWgsl from '../shaders/photometric/dust-volume-march.wgsl?raw';
 import dustVolumeSpatialWgsl from '../shaders/photometric/dust-volume-spatial.wgsl?raw';
 import dustClosureWgsl from '../shaders/photometric/dust-closure.wgsl?raw';
 import dustClosureMarchWgsl from '../shaders/photometric/dust-closure-march.wgsl?raw';
@@ -1020,7 +1020,7 @@ export class RenderResources {
       spectra: resolveShaderImports(stellarSpectraWgsl),
       source: resolveShaderImports(stellarSourceWgsl),
       // The VolumeSampler library is inlined (dust-field.wgsl through the resolver).
-      march: resolveShaderImports(dustVolumeMarchWgsl.replace('// #import ./volume/vt-sample.wgsl', `// #import ./dust-field.wgsl\n${VT_MARCH_WGSL}`)),
+      march: resolveShaderImports(MARCH_WGSL.replace('// #import ./volume/vt-sample.wgsl', `// #import ./dust-field.wgsl\n${VT_MARCH_WGSL}`)),
       spatial: dustVolumeSpatialWgsl,
       closureMarch: resolveShaderImports(dustClosureMarchWgsl),
       closureRead: resolveShaderImports(dustClosureReadWgsl),

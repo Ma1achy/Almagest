@@ -1,3 +1,4 @@
+import { MARCH_WGSL } from '../../src/photometric/volume/march-wgsl';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,7 +54,7 @@ it('knows every kernel that walks a ray of the dust', () => {
   // The walk is m_march; whatever kernel reaches it by any function has to be one that paced.js cuts.
   const kernels: string[] = [];
   for (const f of shaders.filter(f => /dust-(volume|closure)-march\.wgsl$/.test(f))) {
-    const code = readFileSync(join(ROOT, 'src/shaders', f), 'utf8').replace(/\/\/.*$/gm, ''), body = new Map([...code.matchAll(/fn (\w+)\([\s\S]*?\n}/g)].map(m => [m[1]!, m[0]]));
+    const code = (f.includes('closure') ? readFileSync(join(ROOT, 'src/shaders', f), 'utf8') : MARCH_WGSL).replace(/\/\/.*$/gm, ''), body = new Map([...code.matchAll(/fn (\w+)\([\s\S]*?\n}/g)].map(m => [m[1]!, m[0]]));
     const reaches = (n: string, seen = new Set<string>()): boolean => { if (n === 'm_march') return true; if (seen.has(n) || !body.has(n)) return false; seen.add(n); return [...body.get(n)!.slice(3 + n.length).matchAll(/\b(\w+)\(/g)].some(m => reaches(m[1]!, seen)); };
     for (const m of code.matchAll(/@compute[^{]*?fn (\w+)/g)) if (reaches(m[1]!)) kernels.push(`${f.includes('closure') ? 'closure march' : 'dust march'}/${m[1]}`);
   }
@@ -61,7 +62,7 @@ it('knows every kernel that walks a ray of the dust', () => {
   for (const k of kernels) expect(MARCH.test(k), `${k}: paced.js does not know it as a march`).toBe(true);
   // No other shader walks it, but the one that sends four rays whatever the picture's size.
   expect(read('src/shaders/photometric/body/front.wgsl')).toMatch(/const FRONT_RAYS = 4u;\s*@compute @workgroup_size\(1\)/);
-  for (const f of shaders) if (!/(dust-(volume|closure)-march|body\/front)\.wgsl$/.test(f)) expect(/\bm_march\(/.test(readFileSync(join(ROOT, 'src/shaders', f), 'utf8').replace(/\/\/.*$/gm, '')), f).toBe(false);
+  for (const f of shaders) if (!/(dust-closure-march|\/march\/\w+|body\/front)\.wgsl$/.test(f)) expect(/\bm_march\(/.test(readFileSync(join(ROOT, 'src/shaders', f), 'utf8').replace(/\/\/.*$/gm, '')), f).toBe(false);
 });
 it('draws with those kernels only where a capture can cut them', () => {
   const plugin = handMarch();
