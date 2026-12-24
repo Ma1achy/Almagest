@@ -395,6 +395,15 @@ Only after the engine merges of the checkpoint, and before any port except the p
 | **H7 See, matter, light** | Body trace in three; distance formats of 2.2; ground becomes kind `land` | Planet's own tests and pictures |
 | **H8 Sweep** | Old entry points and unused branches out; a test fails if `src/engine` names a kind | - |
 
+**H2 in detail.** It starts when `port-galaxies` has joined. Two commits of moves first, then two small changes:
+
+1. *Named hooks.* Today some optional parts find their place in the march by its exact text: carried gas (`volume/carried-wgsl.ts`, six functions renamed and three lines) and uneven discs (`volume/uneven-gpu.ts`, one line of `stellar-source.wgsl`). Stored flows and light layers have marked places already. Those places become marked lines, as `body/parts.ts` has them for the body trace, and a test fails if a mark is missing or stands twice. Without optional parts the text stays byte for byte the same.
+2. *One function from pixel to ray*, used by every kernel (`ks_ray_geom_basic`, `dv_cell_ray`, `cl_ray_march`), so that rays bent by a mass can reach the gas later.
+
+**Passes that nothing cuts.** The raster, the tile spill and the scene pass each go to the graphics card as one job, however much is in the picture. That is a likely cause of the lost device in a scene of three galaxies, not a proven one; the bench times them first. They are then cut into strips with `between`, as the body trace and the march are. This belongs to the renderer (H6), but does not wait for it if the times show that it is the cause.
+
+Kept as they are for the far sky: `closurePipes().buildPipe`, `cl_build`, `ClosureU`, `DvAcc.at` and the march's bind group layout.
+
 H7 also changes the layer's readers: `renderer.ts`, `frame-graph.ts`, `scene-tiles.wgsl`, `sky-and-lensing/bindings.wgsl`, `telescope-bright.wgsl`, `tile-radiative-raster.wgsl`. It can run beside H2 to H5, **not beside H6**. `dist.wgsl` comes first of all: three lanes wait for it. Check `volume/layers.ts` and `tile-move.wgsl` on `exp/galaxy-pages` before writing it. `spectra.ts` is not split now: `exp/full-spectrum-near` already rebuilds it.
 
 ## 4. One planet in the engine

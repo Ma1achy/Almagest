@@ -40,6 +40,7 @@ fn warm(b: Ball, normal: vec3f) -> vec3f {
 
 // Radiance leaving the sphere at this normal, seen at cosine mu.
 fn leaving(b: Ball, normal: vec3f, mu: f32) -> vec3f {
+  // #place leaving
   if (b.star > 0.5) { return b.glow * (1.0 - b.albedo * (1.0 - mu)); }
   var sum = vec3f(0.0);
   for (var k = 0u; k < view.sources; k++) {
@@ -91,8 +92,10 @@ fn body_trace(@builtin(global_invocation_id) place: vec3u) {
   var light = vec3f(0.0);
   var through = vec3f(1.0);
   var dist = 0.0;
+  // #place begin
   for (var i = 0u; i < view.balls && any(through > vec3f(0.0)); i++) {
     let b = balls[i];
+    // #place ball
     // The angle from the centre comes from the offset on the image plane, which holds in the narrowest field.
     var m = cross(d, b.dir);
     if (b.ahead > 0.5) {
@@ -119,6 +122,7 @@ fn body_trace(@builtin(global_invocation_id) place: vec3u) {
     let eye = -b.dir * b.dist;
     // Angle inside the edge, in pixels.
     let inside = select((cos_t - b.cos_a) / b.sin_a, (b.sin_a - sin_t) / b.cos_a, narrow) / pixel;
+    // #place surface
     if (b.land > 0.5 && r_px > LAND_PX) {
       ground = u32(b.land) - 1u;
       let half2 = select((cos_t - b.cos_a) * (cos_t + b.cos_a), (b.sin_a - sin_t) * (b.sin_a + sin_t), narrow);
@@ -154,6 +158,7 @@ fn body_trace(@builtin(global_invocation_id) place: vec3u) {
       light += through * haze.light;
       through *= select(haze.sharp, haze.soft, hits);
     }
+    // #place over
     // The ramp's own width adds pi / 12 to a disc's area: take it off small ones.
     let c = clamp(0.5 + inside - 1.0 / (24.0 * max(r_px, 0.5)), 0.0, 1.0);
     if (c <= 0.0) { continue; }
@@ -169,6 +174,7 @@ fn body_trace(@builtin(global_invocation_id) place: vec3u) {
     if (dist == 0.0) { dist = b.power / (b.dist * ct + half); }
     through *= 1.0 - c;
   }
+  // #place end
   if (dist == 0.0 && any(through < vec3f(1.0))) { dist = balls[0].dist; }   // air alone
   textureStore(layer_light, id.xy, vec4u(pack_light(light * view.omega / (len * len * len)), 0u, 0u, 0u));
   textureStore(layer_through, id.xy, vec4f(through, 1.0 - dot(through, vec3f(1.0 / 3.0))));

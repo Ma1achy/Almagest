@@ -34,6 +34,15 @@ The planet's air and heat are now computed in slices on `foundation-unify`. The 
 
 The resources are `SunView.uniform`, `.depth` and `.sampler` (`src/engine/light/sun.ts`). `depth` is another texture after the first shadow: bind again when it changes. Multiply direct light only, never the sky's. Once the ground asks for its share itself, the join stops darkening bare ground (`bare` in `src/engine/surface/host.ts`); both at once would count the shadow twice.
 
-## The ground's own shader
+## The store of ground pages
 
-`land_hit` in `src/shaders/photometric/body/land.wgsl` is being mended against gaps in the terrain, on `exp/seamless`. Do not change that function here. Its bindings, its structs, `land_h` and the other functions stay as they are, so what builds on them goes on working.
+The width of ground texels is being mended on `exp/seamless`, in `ask()` and `follow()` of `src/photometric/body/land/store.ts`. The one line this port changes there, the call of `choose()` with `drowned`, stays free for it. Please leave the rest of those two functions alone.
+
+## Its places in the body trace
+
+`src/photometric/body/parts.ts` lists the fixed places of the trace and the one order of parts. This replaces point 5 above:
+
+- The living ball becomes a part with the id `living`: its line stands at `surface` and ends with `continue`; its functions go into `module`. No text of the trace is replaced any more.
+- It keeps bind groups 2 and 3. `BodyPass` has no hook for them yet, nor for its 32 strips: add both in one small block, and say so here.
+- `view_share` multiplies the direct light at `beam`, and in its own `falls()` on `o.beams[k]`.
+- Rings are a part too (`ringPart`); take out the copy (point 4). With rings and a living ball in one scene the shader is `living+rings`; `tests/unit/body-parts.test.ts` compiles every mix.

@@ -113,6 +113,7 @@ fn sun_way(p: BodyPoint, src: u32) -> vec3f {
   return normalize(pairs[row + sources[src].body].xyz - p.normal * (pairs[row + p.body].w + p.rise));
 }
 
+// #place light_at
 fn light_at(p: BodyPoint, src: u32) -> Lit {
   let S = sources[src];
   let n = u32(sqrt(f32(arrayLength(&pairs))) + 0.5);
