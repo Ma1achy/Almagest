@@ -3330,7 +3330,7 @@ export class RenderResources {
     this.dustVolume.converge = false;
     this.deferOptics = false;
     // What is laid over the finished picture goes under a drawing by hand, which draws from it, unless the camera's graph has it behind (graph/chain.ts).
-    const over = (id: 'DarkMatter' | 'Numbers') => !!byHand && !!obs.overlays && obs.overlays.indexOf(id) > obs.overlays.indexOf('Drawing') && obs.overlays.includes('Drawing');
+    const over = (id: 'DarkMatter' | 'Numbers') => { if (byHand) { const o = obs.overlays ?? []; return o.includes('Drawing') && o.indexOf(id) > o.indexOf('Drawing'); } return false; };
     const hand = () => { if (byHand) { const guard = this.frameCtx.guard, draw = () => byHand.encode(enc, canvas(), camera, obs.drawn!, { balls: this.body.frame?.balls, between: this.frameCtx.between }); if (guard) guard.run('drawn', draw); else draw(); } };
     const handFirst = (dark && over('DarkMatter')) || (!dark && over('Numbers'));
     if (handFirst) hand();

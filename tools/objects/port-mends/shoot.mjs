@@ -42,7 +42,7 @@ try {
         const g = window.__galaxySession;
         if (cam) g.setCameraMode(cam.mode ?? 'orbit');
         g.setCamera({ ...cam, width: w, height: h });
-      }, { j, w, h, cam: j.look ? look(j.look) : j.camera }); };
+      }, { j, w, h, cam: j.look?.from ? look(j.look) : j.look ?? j.camera }); };
       await page.evaluate(j => { const g = window.__galaxySession;
         if (j.preset || j.params) g.setScene({ preset: j.preset, params: j.params });
         if (j.before) (0, eval)('g => {' + j.before + '}')(g);
@@ -53,8 +53,8 @@ try {
       await page.evaluate(() => window.__galaxySession.picture());
       for (let k = 0; k < 600 && !await stands(); k++) await page.waitForTimeout(500);
       if (process.env.VERBOSE) console.log(j.name, 'scene stands', ((Date.now() - start) / 1000).toFixed(0), 's');
-      // aim: JS giving { from, at, up?, fov? } once the scene stands, for a camera beside something it holds.
-      if (j.aim) { j.look = await page.evaluate(`(() => { const g = window.__galaxySession, vt = g.renderer.resources.dustVolume.vt; return (${j.aim}); })()`); if (process.env.VERBOSE) console.log(j.name, JSON.stringify(j.look)); }
+      // aim: JS giving { from, at, up?, fov? } or a camera's own fields once the scene stands, for a camera beside something it holds.
+      if (j.aim) { j.look = await page.evaluate(`(async () => { const g = window.__galaxySession, vt = g.renderer.resources.dustVolume.vt; return (${j.aim}); })()`); if (process.env.VERBOSE) console.log(j.name, JSON.stringify(j.look)); }
       await set(width, height);
       await page.evaluate(async n => { for (let i = 0; i < n; i++) await window.__galaxySession.picture(); }, j.frames ?? 2);
       const data = await page.evaluate(async () => { const c = document.getElementById('galaxy-canvas'), p = await __offscreen.readOffscreen(c), d = document.createElement('canvas'); d.width = p.width; d.height = p.height; d.getContext('2d').putImageData(new ImageData(p.data, p.width, p.height), 0, 0); return d.toDataURL('image/png').split(',')[1]; });
