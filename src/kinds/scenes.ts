@@ -1,7 +1,9 @@
 /** Scenes of every kind, by its id. For tests and tools only: the page does not load them. */
 import type { KindScene } from '../engine/scene';
+import { scenes as fern } from './fern/scenes';
 import { scenes as laidBuilding } from './laid-building/scenes';
 import { scenes as looseStones } from './loose-stones/scenes';
+import { scenes as tree } from './tree/scenes';
 import { scenes as template } from './template/scenes';
 
-export const SCENES: Readonly<Record<string, readonly KindScene[]>> = { template, 'loose-stones': looseStones, 'laid-building': laidBuilding };
+export const SCENES: Readonly<Record<string, readonly KindScene[]>> = { template, 'loose-stones': looseStones, 'laid-building': laidBuilding, tree, fern };

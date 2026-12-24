@@ -28,10 +28,8 @@ fn loose_stones_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let one = loose_stones_piece_read(piece);
   let shape = one.shape & 7u;
   let own = f32(one.shape >> 8u) / 255.0;
-  // Towards the end of their reach stones sink away one by one, each at a distance of its own: none is seen to come or go.
   let middle = it.at + it.x * one.at.x + it.y * one.at.y + it.z * one.at.z;
-  let end = all.reach * (0.6 + 0.4 * own);
-  let size = one.size * clamp((end - length(middle)) / (0.2 * end), 0.0, 1.0);
+  let size = one.size * arrived(it, middle, one.size, all.reach, own);
   var p: vec3f;
   var n: vec3f;
   var edge = 0.0;

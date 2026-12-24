@@ -46,7 +46,7 @@ function host(s: ReturnType<typeof stage>, crew?: Crew) {
   let calls = 0;
   const h = new ItemHost(g.dev, body, things, { kinds: KINDS, jobs: () => { calls++; return new Jobs(crew ?? { size: 1, run: async (_k, _j, d) => template.jobs!.fine!.run(d as never) as Made, stop() {} }); }, onReady: () => {}, leftOut: () => left });
   let left = false;
-  return { ...g, h, things, body, crews: () => calls, leave: () => { left = true; }, write: () => h.write(s.camera, s.frames, BANDS, 1e-9) };
+  return { ...g, h, things, body, crews: () => calls, leave: () => { left = true; }, write: (seconds?: number) => h.write(s.camera, s.frames, BANDS, 1e-9, seconds) };
 }
 /** The sun view's few bytes and its one texel, which the ground's shaders bind. */
 const SUN = ['sun view', 'sun square', 'sun square', 'sun square', 'sun depth'];
@@ -77,11 +77,16 @@ describe('a ball', () => {
     t.write(); await later(); t.write(); expect(t.h.state).toMatchObject({ drawn: 20 }); expect(t.h.state.cut).toBeGreaterThan(0); t.h.encode(t.enc, () => cuts++); expect(cuts).toBeGreaterThanOrEqual(7 + 19); let inPass = 0; for (const l of t.log) { if (l.startsWith('see')) inPass = 0; if (l.startsWith('draw 600')) inPass += 600 * 2000; expect(inPass).toBeLessThanOrEqual(2e6); }
   });
   it('gives each group its own level, joins neighbours of one level, and never makes a draw too large', async () => {
-    const s = stage(6), t = host(s), pieces = Array.from({ length: 400 }, () => greyBall(1)), groups = Array.from({ length: 40 }, (_, i) => ({ count: 10, at: [0, i * 40, 0] as const, reachM: 3 }));
+    const s = stage(6), t = host(s), pieces = Array.from({ length: 400 }, () => greyBall(1)), q = s.ball(0).place.turn, ahead = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(e => inFrame(q, e as never)[1]!), groups = Array.from({ length: 40 }, (_, i) => ({ count: 10, at: ahead.map(x => x * i * 40) as never, reachM: 3 }));
     const row = { ...template, piece: { row: { fixed: { a: 'f32' } }, values: () => ({ a: 0 }) }, reachM: () => 1700 } as never; t.things.put(s.cell, row, [{ ...s.ball(0), pieces, groups }]); for (let i = 0; i < 4; i++) { t.write(); await later(); } t.h.encode(t.enc);
     const drawn = t.log.filter(l => l.startsWith('draw 60,') || l.startsWith('draw 960,') || l.startsWith('indexed')); expect(new Set(drawn.map(l => l.split(',')[0])).size).toBeGreaterThan(1);
     // Every piece in the picture is in one draw of a strip, and no draw is over a quarter of a submission.
     for (const l of drawn) { const [n, count] = l.replace(/^\w+ /, '').split(',').map(Number) as [number, number]; expect(n * count).toBeLessThan(5e5 + 1); } expect(t.h.state.cut).toBe(0);
+  });
+  it('lets what is put there late come in over some pictures, and is not finished before', async () => {
+    const s = stage(30), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.write(); await later(); for (let i = 0; i < 40; i++) t.write(1 / 60); await later(); t.write(1 / 60); expect(t.h.ready).toBe(true);
+    // As the placer does it: with the host's clock, which stands at some 0.8 s now.
+    t.things.index.put({ ...s.cell, level: 1 }, template, [s.ball(1, 3)], .75); let n = 0; do { t.write(1 / 60); n++; } while (!t.h.ready && n < 200); expect(n).toBeGreaterThan(20); expect(n).toBeLessThan(70);
   });
   it('gives the layer back when it goes, or when its pass was left out', async () => {
     const s = stage(30), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.write(); await later(); t.write(); expect(t.h.on).toBe(true); t.leave(); expect(t.write()).toBe(true); expect(t.h.layer).toBe(t.body);
@@ -98,7 +103,7 @@ describe('a ball', () => {
 it('a corner lands on the pixel whose ray the spheres\' trace sends through it, in every strip, inside its box', () => {
   const s = stage(6), x = new Things(); x.index.put(s.cell, template, [s.ball(0, 0, 2)]);
   const v = seen([...x.index.all()][0]!, new FramesNow(s.camera, s.frames))!, focal = cameraFocalPx(s.camera), pool = new Uint32Array(HEAD.words + 8), W = 640, H = 400;
-  HEAD.write({ ...headOf(v, 0, s.frame, newFields().seal(), s.frames), row: HEAD.words + 2, made: 0, level: 0, item: 0, sort: 0, pieces: 0 }, pool, 0, () => 0); new Float32Array(pool.buffer)[HEAD.words + 2] = 2;
+  HEAD.write({ ...headOf(v, 0, s.frame, newFields().seal(), s.frames), row: HEAD.words + 2, made: 0, level: 0, item: 0, sort: 0, pieces: 0, there: 1 }, pool, 0, () => 0); new Float32Array(pool.buffer)[HEAD.words + 2] = 2;
   const box = boxOf(v, s.camera, focal, .02)!;
   for (const [top, rows] of [[0, 56], [168, 56], [392, 8]] as const) {
     const out = new Float32Array(60 * 8), eye = new Float32Array([W, H, focal, .02, top, rows, 0, 0]);

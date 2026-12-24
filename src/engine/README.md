@@ -37,4 +37,6 @@ Before the spheres are traced, the **sun view** is brought up to date (`light/`)
 
 On ground without air the join darkens the spheres' light by itself, as for level ground; with air, or in bands where heat is seen, the ground's own shader must call `view_share`, and until it does a thing casts no shadow there.
 
-Not there yet: the ground's own shadow on things (a stone in the shade of a hill is lit), shadows of any but the strongest sun, light through thin things, a light list away from star systems, and the ink and chalk modes, which draw the spheres only.
+What is put on the ground while somebody looks comes in over 0.8 s (`there` in the head, `arrived` in `kind.wgsl`); until then only the ground is to be seen. **For the ground's own shader:** it should carry what is not there yet from the same record, the field `land.matter` (`broken`; how much of it each width of stones covers is `share` in `src/kinds/loose-stones/index.ts`). It does not do so yet.
+
+Not there yet: the shadow of a planet's rings on things (`surface/pipes.ts` reads `body/light.wgsl` as plain text, so its `light_at` knows no rings; it must take the text with the scene's parts, by one function shared with the body trace, and their bindings: no second copy of the law), the ground's own shadow on things (a stone in the shade of a hill is lit), shadows of any but the strongest sun, light through thin things, a light list away from star systems, and the ink and chalk modes, which draw the spheres only.

@@ -76,8 +76,8 @@ export class Placer {
   private waiting = 0;
   constructor(private readonly index: ItemIndex) {}
 
-  /** `kinds`: those switched on. `source`: from `placing`. True: something was placed or taken away. */
-  update(kinds: readonly AnyKind[], grounds: readonly NearGround[], settings: (k: AnyKind) => Readonly<Record<string, unknown>>, jobs: () => Jobs, source: JobSource): boolean {
+  /** `kinds`: those switched on. `source`: from `placing`. `clock`: the host's, s: what is put now comes in from here on. True: something was placed or taken away. */
+  update(kinds: readonly AnyKind[], grounds: readonly NearGround[], settings: (k: AnyKind) => Readonly<Record<string, unknown>>, jobs: () => Jobs, source: JobSource, clock = -Infinity): boolean {
     const placed = kinds.filter(k => k.place), on = kinds.map(k => k.id);
     if (!placed.length && !this.held.size) return false;
     let changed = false;
@@ -105,7 +105,7 @@ export class Placer {
       if (!made && !failed) { queue.ask(source, 'cell', h.ask, CELL_PX * (1 - 0.9 * h.far)); this.waiting++; continue; }
       h.there = changed = true;
       // A cell that failed stays empty: one bad cell must not take the picture with it.
-      this.index.put(h.cell, h.kind, made?.items ?? []);
+      this.index.put(h.cell, h.kind, made?.items ?? [], clock);
     }
     queue.begin(source);
     return changed;

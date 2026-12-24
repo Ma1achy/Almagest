@@ -35,6 +35,7 @@ const TAKE_BYTES = 2 ** 22, BUILD_MS = 4;
 /** Pixels of error allowed: the one knob of detail. */
 const ERROR_PX = 1;
 const PART_BYTES = 256;
+const ARRIVE_S = 0.8;
 /** Corners in one submission, and in one picture for each of the two passes that draw them: nearer things first, the rest is left out and counted. */
 const PART_CORNERS = 2e6, MOST_CORNERS = 2.4e7;
 
@@ -77,6 +78,8 @@ export class ItemHost {
   private draws: Draw[] = []; private casters: Draw[] = [];
   private lights: { kind: AnyKind; strip: number; box: Box; offset: number }[] = [];
   private readonly noRoom = new Set<string>();
+  /** Seconds of pictures shown; what is put on the ground late comes in over ARRIVE_S. */
+  private clock = 0;
 
   constructor(private readonly device: GPUDevice, private readonly body: BodyPass, private readonly things: Things, private readonly o: HostOptions) { this.sun = new SunView(device); this.places = placing(o.kinds); }
 
@@ -84,7 +87,9 @@ export class ItemHost {
   get layer(): Layer { return this.on && this.planes ? this.planes.layer : this.body; }
 
   /** After the spheres are written. True: `layer` is another one, and whoever reads it must bind again. */
-  write(camera: CameraState, flight: FlightFrames, bands: Bands, solidAngle: number): boolean {
+  write(camera: CameraState, flight: FlightFrames, bands: Bands, solidAngle: number, seconds = Infinity): boolean {
+    // After a pause or a jump nothing has been seen in between: what comes then still comes in slowly.
+    this.clock += Math.min(Math.max(seconds, 0), 0.05);
     const was = this.layer.light;
     this.draws = []; this.casters = []; this.lights = [];
     const wants = !this.things.none;
@@ -129,7 +134,7 @@ export class ItemHost {
       if (!resident) { this.lacking++; return []; }
       if (!resident.pieces) return [];
       const at = resident.slot * HEAD.words;
-      HEAD.write({ ...headOf(s, row(s), f, fields, flight), row: resident.rowAt, made: 0, level: 0, item: item.n, sort: sorts.get(kind.id) ?? 0xffff, pieces: resident.piecesAt }, R.pool.words, at, () => 0);
+      HEAD.write({ ...headOf(s, row(s), f, fields, flight), row: resident.rowAt, made: 0, level: 0, item: item.n, sort: sorts.get(kind.id) ?? 0xffff, pieces: resident.piecesAt, there: Math.min(1, (this.clock - s.entry.came) / ARRIVE_S) }, R.pool.words, at, () => 0);
       R.pool.touch(at, HEAD.words);
       const draws: Draw[] = [];
       for (const g of this.runsOf(s, focal)) {
@@ -146,11 +151,13 @@ export class ItemHost {
     this.casters = sun && !this.o.leftOut('sun-view') ? this.within(served.filter(d => SQUARES.some((w, k) => inSquare(inLight(d.seen, sun, k), d.seen.entry.reachM, w)))) : [];
     this.jobsMade?.begin(...this.o.kinds);
     Object.assign(this.state, { drawn: this.draws.length, casting: this.casters.length, waiting: this.waiting, noRoom: this.lacking, why: '' });
-    this.settled(!this.waiting && this.things.placer.idle && pipes.idle);
+    const arriving = served.some(d => this.clock - d.seen.entry.came < ARRIVE_S);
+    this.settled(!this.waiting && !arriving && this.things.placer.idle && pipes.idle);
+    if (arriving) this.o.onReady();
     if (!this.draws.length && !this.casters.length) { S.off(); return false; }
     // Until the ground's own shader asks the sun view, the join darkens it; it can do that only without air, and where light is sent back (join.wgsl).
     const ground = sun && f.order[sun.world]!, bare = !!ground?.land && !ground.air && Math.max(...bands.channels.flat().map(([um]) => um / (1 + bands.z))) < 3.5;
-    if (sun) S.write(sun, this.casters.map(d => ({ seen: d.seen, stamp: (d.resident.serial * 16 + d.level) * 65537 + d.first })), this.casters.some(d => d.seen.entry.kind.time) ? String(scene.time) : '', bare);
+    if (sun) S.write(sun, this.casters.map(d => ({ seen: d.seen, stamp: (d.resident.serial * 16 + d.level) * 65537 + d.first + 7919 * Math.min(255, Math.max(0, Math.floor(255 * (this.clock - d.seen.entry.came) / ARRIVE_S))) })), this.casters.some(d => d.seen.entry.kind.time) ? String(scene.time) : '', bare);
 
     if (this.planes?.width !== this.body.light.width || this.planes.height !== this.body.light.height) {
       if (this.planes) retire(this.device, ...this.planes.all());
@@ -218,7 +225,7 @@ export class ItemHost {
       if (!at || b.albedo === undefined || Math.hypot(...at.eye) * at.metres > b.radiusM + most + 3e4) return [];
       return [{ body: b.id, frame, radiusM: b.radiusM, gravity: b.gravity ?? 0, seed: b.land?.seed ?? 1, land: b.land, eyeM: at.eye.map(x => x * at.metres) as [number, number, number] }];
     });
-    this.things.placer.update(on, grounds, k => settingsOf(k, this.things.chosen[k.id]), () => this.jobs, this.places);
+    this.things.placer.update(on, grounds, k => settingsOf(k, this.things.chosen[k.id]), () => this.jobs, this.places, this.clock);
   }
 
   private upload(camera: CameraState, focal: number, solidAngle: number, f: BodyFrame, bands: Bands, bandsKey: string, sorts: Map<string, number>): void {

@@ -18,6 +18,8 @@ export const HEAD = new RowLayout({ fixed: {
   rise_km: 'f32',
   /** Which kind it is, for the engine. */
   sort: 'u32',
+  /** How far it has come in, 0 to 1: 1 but for the first moments after its cell was filled. `arrived` in kind.wgsl reads it. */
+  there: 'f32',
   /** First word of its first piece. */
   pieces: 'u32',
 } });

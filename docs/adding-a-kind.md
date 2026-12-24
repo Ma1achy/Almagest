@@ -67,6 +67,7 @@ fn deer_matter(it: Head, h: Hit, fp: f32) -> Matter {
 - Give `mat_at` the point where it was **at rest**, or the pattern swims over a thing that moves or turns. Use `uv` or `part` to find it again.
 - `part` (16 bits), `edge` and `own` (8 bits each) are carried from `Vertex` to `Hit` for you: which part of the thing, how near a worn edge, this piece's own number.
 - **Never a colour, never a light.** A material names substances; the light, its shadows and the heat are the engine's. No kind may branch on a family of materials. If you need a substance or a family, add it at the end of the lists in `src/engine/matter/`, with its source.
+- `arrived(it, middle, across, reach, own)` is the size of a piece from 0 to 1: it sinks away towards the end of its reach, and grows in when its cell was filled late, the largest on the screen first. Without it things pop.
 - `ball_corner` gives a round body for level 0; its twin for jobs is `src/engine/surface/ball.ts`.
 
 ## 6. Placing
@@ -100,6 +101,21 @@ Add your own tests for your own laws beside them (`tests/unit/kinds/<id>.test.ts
 ## 8. When it is finished
 
 The free tests pass. It draws at level 0 with nothing ready. Off leaves the picture identical. No colour, light, sky or noise of its own. A picture OLD (the offline maker) left and NEW (engine) right for each scene, and three bands shown or named as missing.
+
+## What the plants showed
+
+`tree` and `fern` were added by this page as a test of it (24 December). Two folders, one line each in the two lists, and the free tests passed without a change to the host, the pool or the queues. What the engine or this page did not give:
+
+- **Engine files touched for the plants:** `matter/substances.ts` (six rows at the end, as section 5 says) and `matter/pigment.ts` (new: a leaf's spectrum from its pigments).
+- **Code shared by kinds** has no place in this page. It lies in `src/flora/`; a kind may import from there, never from another kind.
+- **One thing has one mesh.** A tree is therefore two things, wood and leaves, with the same place. A list of meshes in one level would do away with that.
+- **Small meshes put many times in a thing** (shoots in a crown) have no form of their own. `src/flora/pack.ts` does it in the job's words, so that all trees of one form share it, and needs no index of its own for each tree.
+- **A kind may want to mix its substances at a point** (furrow, crust and moss on bark). `tree_matter` writes `m.share` after `mat_at`. That works for the plain family only; it should be a number handed to `mat_at`.
+- **`error` is a length.** Leaves that are thinned out and made larger are not off by a length; the tree's and the fern's numbers are chosen by cost and say so.
+- **Neighbours.** A fern cannot ask whether it stands in the shade of a tree, nor a tree how close the next one is: nobody owns `cover` yet.
+- **Light through leaves** is missing in the engine, so leaves against the sun are too dark.
+
+Things come and go unseen by `arrived` (`kind.wgsl`): multiply the size of a piece by it.
 
 ## What works today
 
