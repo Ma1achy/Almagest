@@ -46,7 +46,7 @@ export function fit(text: string, most: number): string {
 
 export interface Box { x: number; y: number; w: number; h: number }
 /** A small picture shown in the field, itself drawn in dots. */
-export interface Inset extends Box { image: CanvasImageSource }
+export interface Inset extends Box { image: CanvasImageSource; /** Only so much of it, from the top. */ part?: number }
 
 export class Dots {
   data: Uint32Array<ArrayBuffer>;

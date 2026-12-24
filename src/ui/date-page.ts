@@ -4,8 +4,6 @@ import type { SavedView } from './engine';
 import type { Row } from './rows';
 import * as say from './say';
 
-/** `24 Dec 2026 16:17`: a list of dates has no room for long months. */
-const brief = (ms: number) => say.date(ms).replace(/^(\d+ \p{L}{3})\p{L}* (-?\d+), /u, '$1 $2 ');
 export class DatePage {
   /** Where and when one was before each jump, the last first. They last as long as the page. */
   been: SavedView[] = [];
@@ -14,8 +12,8 @@ export class DatePage {
   /** Notes where and when one is, before a jump to elsewhere. */
   leave() { this.been = [this.m.engine!.saved(), ...this.been].slice(0, 12); }
   private before(): Row[] {
-    const e = this.m.engine!, when = (v: SavedView) => brief(e.unixOf(v.moment));
-    return [{ id: 'been-now', name: 'Now', text: brief(e.unix()), lit: true }, ...this.been.map((v, i): Row => ({ id: 'been-' + i, name: v.name || 'Here', text: v.system ? when(v) : 'Galaxy', run: () => this.m.openPicture(v), does: 'Go', apart: !i }))];
+    const e = this.m.engine!, when = (v: SavedView) => say.brief(e.unixOf(v.moment));
+    return [{ id: 'been-now', name: 'Now', text: say.brief(e.unix()), lit: true }, ...this.been.map((v, i): Row => ({ id: 'been-' + i, name: v.name || 'Here', text: v.system ? when(v) : 'Galaxy', run: () => this.m.openPicture(v), does: 'Go', apart: !i }))];
   }
   /** Each part of the date on a line. A day that is typed, or that the new month does not have, becomes its last; a step past the end carries on into the next. */
   private date(): Row[] {
@@ -31,6 +29,6 @@ export class DatePage {
     const line = (i: number, name: string, text: string, least: number, most: number): Row => ({ id: 'date-' + name.toLowerCase(), name, text, typed: String(i === 1 ? at[1] + 1 : at[i]), step: (by, again) => { set(i, at[i]! + by, again); },
       type: t => { const m = i === 1 ? say.month(t) : -1, n = m >= 0 ? m + 1 : /^-?\d+$/.test(t.trim()) ? Number(t) : NaN; if (!(n >= least && n <= most)) return false; const last = new Date(0); last.setUTCFullYear(at[0], at[1] + 1, 0);
         return set(i, i === 1 ? n - 1 : i === 2 ? Math.min(n, last.getUTCDate()) : n); } });
-    return [line(0, 'Year', String(at[0]), -200000, 200000), line(1, 'Month', brief(e.unix()).split(' ')[1]!, 1, 12), line(2, 'Day', String(at[2]), 1, 31), line(3, 'Hour', String(at[3]).padStart(2, '0'), 0, 23), line(4, 'Minute', String(at[4]).padStart(2, '0'), 0, 59)];
+    return [line(0, 'Year', String(at[0]), -200000, 200000), line(1, 'Month', say.brief(e.unix()).split(' ')[1]!, 1, 12), line(2, 'Day', String(at[2]), 1, 31), line(3, 'Hour', String(at[3]).padStart(2, '0'), 0, 23), line(4, 'Minute', String(at[4]).padStart(2, '0'), 0, 59)];
   }
 }

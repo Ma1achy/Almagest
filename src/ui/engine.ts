@@ -24,6 +24,8 @@ import { FIRST, STARTING, Universes, fromFile, randomSeed, toFile } from './univ
 import { UniversePage } from './universe-page';
 import { DatePage } from './date-page';
 import { SearchPage } from './search-page';
+import { PicturesPage } from './pictures-page';
+import { toSaved, type PlaceRecord } from '../names/place';
 import { Namer } from '../names/name';
 import { isAddress, type GalaxyAt, type Where } from '../names/where';
 import { addressOf } from '../session/universe';
@@ -797,6 +799,7 @@ export class Engine {
   /** The universes made on this device. They come with the engine, so that the first screen stays small. */
   shelf = new Universes();
   readonly universes = { first: FIRST, starting: STARTING, seedOf: universeOf, random: randomSeed, toFile, fromFile };
+  picturesPage(m: Digicam) { return new PicturesPage(m); }
   searchPage(m: Digicam) { return new SearchPage(m); }
   datePage(m: Digicam) { return new DatePage(m); }
   /** Draws the map (chart.ts). */ readonly chart = chart;
@@ -815,8 +818,8 @@ export class Engine {
     this.changed();
     return this.session.beginUniverse(start).then(() => { this.changed(); });
   }
-  /** What must be the same for a flight from here to there: the scene, the system in it and the lens. */
-  private stand() { const s = this.session; return JSON.stringify([this.universe, s.obs.universeAt, s.activeScenario.id, s.params, this.system ? this.savedSystem() : null, (this.focal() / s.camera.height).toPrecision(2)]); }
+  /** What must be the same for a flight from here to there: the scene, the system in it and the lens. A link brings the same values in another order. */
+  private stand() { const s = this.session; return JSON.stringify([this.universe, s.obs.universeAt, s.activeScenario.id, Object.entries(s.params).filter(p => p[1] !== undefined).sort((a, b) => a[0] < b[0] ? -1 : 1), this.system ? this.savedSystem() : null, (this.focal() / s.camera.height).toPrecision(2)]); }
   /** Puts back all of a kept view, standing still. `fly`: from here through the scene, where that can be done. */
   restore(v: SavedView, fly = false): boolean {
     if (typeof v?.hash !== 'string' || !/^-?\d{1,30}$/.test(String(v.moment ?? '0'))) return false;
@@ -848,6 +851,13 @@ export class Engine {
       this.walking = walking; this.about = about;
     }, .01);
   }
+  /** A kept view out of the record that a link or a picture carries; what the record does not bring stays as it is here. */
+  fromPlace(r: PlaceRecord): SavedView {
+    const s = 'id' in r.scene ? r.scene : null, scene = s && ALL_SCENARIOS.find(x => x.id === s.id);
+    return { ...toSaved(r, readLink(this.history.hash())!), name: r.system ? '' : scene && s.seed === scene.params.seed ? sceneName(scene) : s ? 'Galaxy ' + s.seed : 'Galaxy', when: 0 };
+  }
+  /** Where a kept view is, in a word or two. */
+  whereOf(v: SavedView): string { return v.system === 'two-suns' ? 'Two suns' : v.system ? 'Star system' : v.name || 'Galaxy ' + (readLink(v.hash)?.params.seed ?? ''); }
   /** What a kept view says of itself, read from it and not from the scene that is open: lens, camera and seed. */
   told(v: SavedView): [string, string][] {
     const s = readLink(v.hash); if (!s) return [];

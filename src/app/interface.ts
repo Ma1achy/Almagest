@@ -3,7 +3,7 @@ import { Digicam } from '../ui/digicam';
 import { Glass } from '../ui/glass';
 import { Player } from '../ui/sounds';
 import { gaveUp } from '../ui/say';
-import { Album, readPlace } from '../ui/album';
+import { Album } from '../ui/album';
 import { downloadBlob } from '../ui/download';
 import type { EngineNews } from '../photometric/gpu/context';
 import { onNote } from '../status-banner';
@@ -58,8 +58,7 @@ export function startInterface(script = ''): Interface {
   const take = async (file: File | undefined) => {
     if (!file) return;
     if (/\.json$/i.test(file.name) || file.type === 'application/json') { if (file.size > 2 ** 22 || !digicam.universe?.take(await file.text())) digicam.tell('No universe in this file', 'amber'); glass.ask(); return; }
-    const place = await readPlace(file).catch((e: unknown) => { console.error(e); return null; });
-    if (place && digicam.engine) digicam.openPicture(place); else digicam.tell(place ? 'Not ready yet' : 'No place in this picture', 'amber');
+    if (digicam.photos) await digicam.photos.drop(file); else digicam.tell('Not ready yet', 'amber');
     glass.ask();
   };
   const open = (file: File | undefined) => { take(file).catch((e: unknown) => { console.error(e); digicam.tell('That picture did not open', 'amber'); glass.ask(); }); };

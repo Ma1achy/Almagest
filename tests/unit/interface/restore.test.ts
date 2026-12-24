@@ -44,7 +44,7 @@ const PRESETS = process.env.RESTORE_PRESETS?.split(',') ?? ['spiral', 'antennae_
 it('keeps the place of the frame that was drawn, not of the press', async () => {
   const r = rig(); r.m.attach(r.engine); r.engine.setMode('fly'); r.m.act('shutter'); await Promise.resolve();
   r.run(1, { forward: 1 }); await new Promise(done => setTimeout(done, 5)); r.run(.1, { forward: 1 }); await new Promise(done => setTimeout(done, 5));
-  const p = r.m.pictures[0]!, later = rig(); later.m.attach(later.engine); later.m.openPicture(p);
+  const p = r.m.pictures[0]!, later = rig(); later.m.attach(later.engine); later.m.openPicture(p); expect(later.engine.trip).not.toBeNull(); for (let n = 0; n < 60 && later.engine.trip; n++) later.run(.5);
   expect(cameraEye(later.session.camera).map(x => x.toFixed(6))).toEqual(p.at!.map(x => x.toFixed(6)));
 });
 for (const id of PRESETS) for (const [name, go] of Object.entries(CASES)) for (const [away, leave] of Object.entries(AWAY)) it(`${id}: ${name}, opened ${away}`, () => {
