@@ -64,4 +64,31 @@ export const cases = {
     host.selectIr({ copyBufferToBuffer: (a, from, b, to, n) => device.queue.writeBuffer(b, to, a.bytes.slice(from, from + n)) }, 1); await stage('another filter');
     host.scene = null; host.writeFrame([band(0)], 0, { fMs: 0, boost: 0 }); await stage('no galaxy');
   },
+
+  /** Remnants and wind shells, planetary nebulae and their globules: made, given maps, given up. */
+  async shells({ load, device, encoder, thing, stage }) {
+    const { VtShells, shellScene } = await load('photometric/volume/remnant-gpu.ts'), pn = await load('photometric/volume/pn-gpu.ts'), { VtTiles } = await load('photometric/volume/tiles.ts');
+    const all = (await galaxies(load, [101, 202])).map(g => g.ctx), sc = shellScene(all, 300), shells = new VtShells(device, thing());
+    const buffer = (label, rows) => device.createBuffer({ label, size: 16 * rows, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+    const tables = buffer('shell tables', 300 + sc.rows.length / 4);
+    await shells.ready; shells.setScene(sc); device.queue.writeBuffer(tables, 16 * 300, sc.rows);
+    await stage(`${sc.shells.length} shells`, { rows: sc.rows, prims: Float32Array.from(sc.prims.flatMap(p => [...p.centre, ...p.params, ...p.lo, ...p.hi])) });
+    const wide = [...sc.shells].sort((a, b) => b.s.radiusPc - a.s.radiusPc), looks = (p, far) => all.map((_, i) => ({ eye: i === p.system ? p.s.centre.map((x, k) => x - (k === 0 ? far * p.s.radiusPc / p.pc : 0)) : [0, 0, 40], ahead: [1, 0, 0], half: 0.6 }));
+    for (const [what, p, far] of [['beside one', wide[0], 4], ['nearer', wide[0], 2], ['beside another', wide[5], 3], ['far', wide[0], 1e5]]) {
+      let built = 0; for (let k = 0; k < 4; k++) built += shells.encode(encoder(), thing(), tables, looks(p, far), 1e-3).built;
+      await stage(`${what}: ${sc.shells.filter(x => x.slot).length} maps, ${built} built`, { least: Float32Array.of(shells.encode(encoder(), thing(), tables, looks(p, far), 1e-3).least) });
+    }
+    const found = all.map(pn.pnGalaxy), v = new pn.VtPn(device, new VtTiles(device)), nebulae = buffer('nebula tables', 700 + pn.PN_TABLE_ROWS);
+    v.setScene(found, 700); v.thread = () => ({ postMessage() {} });
+    const g = found[0], F = g.data.length / g.count, close = i => { const o = i * F, d = g.data[o + 3] / g.pc; return [[g.data[o] + 3 * d, g.data[o + 1], g.data[o + 2]], [0, 0, 20]]; };
+    let globules = 0;
+    while (globules < g.count && !pn.globuleRows(g.ids[globules], [3, 0, 0], 1e-3)) globules++;
+    for (const [what, eyes, pix] of [['beside a nebula with globules', close(globules), 1e-3], ['beside another', close((globules + 1) % g.count), 1e-3], ['far', [[0, 0, 900], [0, 0, 900]], 1e-2]]) {
+      const prims = v.choose(nebulae, eyes); v.maps(nebulae, eyes, pix);
+      await stage(`${what}: asked for ${v.pending} maps`, { prims: Float32Array.from((prims ?? []).flat().flatMap(p => [...p.centre, ...p.params, ...p.lo, ...p.hi, 0])) });
+      for (const [job, s] of [...v.waiting]) { v.waiting.delete(job); s.map = { n: s.n, m: s.m, rOutPc: 0.31, rmsPc: 0.12 }; v.link(nebulae, s); }
+      v.maps(nebulae, eyes, pix);
+      await stage(`${what}: maps there`, { globules: pn.globuleRows(g.ids[globules], [3, 0.2, 0.1], 1e-3) ?? new Float32Array(1) });
+    }
+  },
 };

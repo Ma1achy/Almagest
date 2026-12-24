@@ -67,6 +67,9 @@ describe('a table declared once', () => {
     expect(once).not.toContain('old');
     expect(once.startsWith('fn a() {}\n') && once.endsWith('\nfn b() {}\n')).toBe(true);
     expect(withRows(once, T)).toBe(once);
+    // Another table whose prefix begins the same stands beside it.
+    const beside = `${text}// rows of REG_TWO: written by tools/rows/write.mjs, do not edit\n// end of the rows of REG_TWO\n`;
+    expect(withRows(withRows(beside, T), new Table('REG_TWO', { a: ['a'] }))).toContain('const REG_TWO_A: u32 = 0u;');
     expect(() => withRows('fn a() {}', T)).toThrow(/marks/);
     expect(() => withRows(text + text, T)).toThrow(/marks/);
   });

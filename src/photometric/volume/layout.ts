@@ -122,8 +122,15 @@ export const HiiRows = new Table('HII', {
 } as const);
 export const VT_HII_ROWS = HiiRows.rows;
 
-/** Rows of one remnant or wind shell (remnant-march.wgsl), after the regions, and of one planetary nebula (pn-march.wgsl) after those. */
-export const VT_SHELL_ROWS = 6, VT_PN_ROWS = 3;
+/** One remnant or wind shell, after the regions (remnant-march.wgsl says what its numbers are). */
+export const ShellRows = new Table('SHELL', {
+  radii: ['mean', 'least', 'most', 'behind'], maps: ['shapeX', 'shapeY', 'lightX', 'lightY'], size: ['light', 'slope', 'shape', 'strands'],
+  light: ['hydrogen', 'o3', 'n2', 's2'], field: ['x', 'y', 'z', 'along'], phase: ['x', 'y', 'z', 'smooth'],
+} as const);
+export const VT_SHELL_ROWS = ShellRows.rows;
+/** One planetary nebula, after the shells (pn-march.wgsl). */
+export const PnRows = new Table('PN', { light: ['high', 'hydrogen', 'low', 'star'], map: ['x', 'y', 'n', 'm'], size: ['grid', 'rms', 'outer', 'globules'] } as const);
+export const VT_PN_ROWS = PnRows.rows;
 /** What the picture's three bands see of one galaxy, at its own redshift (host.ts writeFrame). */
 export const VtBandRows = new Table('VT_BAND', {
   /** A_band / A_V, and the dust's multiplier (column scale; 0 = dust off). */

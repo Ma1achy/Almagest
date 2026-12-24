@@ -96,7 +96,7 @@ export class Table<S extends TableShape = TableShape> {
   }
 }
 
-const marks = (prefix: string) => [`// rows of ${prefix}: written by tools/rows/write.mjs, do not edit`, `// end of the rows of ${prefix}`] as const;
+const marks = (prefix: string) => [`// rows of ${prefix}: written by tools/rows/write.mjs, do not edit`, `// end of the rows of ${prefix}\n`] as const;
 /** `text` with the table's constants between its two marks. Each mark must stand there once. */
 export function withRows(text: string, table: Table): string {
   const [from, to] = marks(table.prefix), a = text.split(from), b = text.split(to);
