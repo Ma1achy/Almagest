@@ -15,6 +15,8 @@ import { defects, type Defect } from '../photometric/film/parameters';
 import type { RendererSession } from '../session/renderer-session';
 import { onTurningGround, type CameraControlMode } from '../core/camera';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
+import { RING_LAST_MYR, RING_MYR } from '../photometric/scene/displaced';
+import { GROUP_MYR } from '../photometric/scene/galaxy-spec';
 import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from '../photometric/presets';
 import { REGISTERED_BANDS } from '../photometric/spectra';
 import { PHYSICAL_CAMERA_PRESETS, resolveCameraPresetForState } from '../photometric/camera-optics';
@@ -192,12 +194,19 @@ export function createSchema(session: RendererSession, actions: {
       params.mTime = Number(value);
       session.markScrubDirty();
     }});
-  add('play', 'Play', {visibleWhen: timeline, caption: () => session.timelinePlaying ? 'Pause' : 'Play',
+  const plays = () => timeline() || session.hasTimeline() && !obs.enableLensedSource;
+  add('play', 'Play', {visibleWhen: plays, caption: () => session.timelinePlaying ? 'Pause' : 'Play',
     action: () => { session.timelinePlaying = !session.timelinePlaying; }});
   add('resetTime', 'Reset', {visibleWhen: timeline, action: () => {
     session.timelinePlaying = false;
     session.setParams({mTime: MERGER_DEFAULT_MTIME});
   }});
+
+  const group = () => (params.groupMembers ?? 0) >= 3;
+  p('groupMembers', 'Group', {visibleWhen: () => !params.mergerActive, options: {None: 0, 'Three galaxies': 3, 'Four galaxies': 4},
+    read: () => params.groupMembers ?? 0, write: value => { session.setParams({groupMembers: Number(value)}); },
+    help: 'Several galaxies under gravity. The seed sets their orbits.'});
+  p('groupTimeMyr', 'Group age', {range: [0, 3000, 10], unit: 'Myr', visibleWhen: group, read: () => params.groupTimeMyr ?? GROUP_MYR});
 
   section = 'Features';
   defaults = {group: 'Nucleus & jets', range: fraction};
@@ -209,6 +218,8 @@ export function createSchema(session: RendererSession, actions: {
   p('ring', 'Resonance rings', {help: 'Inner and outer R1/R2 rings at orbital resonances.'});
   p('polarRing', 'Polar ring');
   p('collisionalRing', 'Collision ring', {help: 'Expanding ring like the Cartwheel galaxy.'});
+  p('encounterMyr', 'Ring age', {range: [0, RING_LAST_MYR, 5], unit: 'Myr', help: 'Time since a galaxy went through the disc.',
+    visibleWhen: () => (params.collisionalRing ?? 0) > 0, read: () => params.encounterMyr ?? RING_MYR});
   defaults.group = 'Streams, shells & satellites';
   p('streamStrength', 'Tidal streams', {help: 'Streams of stripped stars with Küpper overdensities.'});
   p('tidalShells', 'Shells');
@@ -216,6 +227,8 @@ export function createSchema(session: RendererSession, actions: {
   p('companions', 'Dwarf satellites', {range: [0, 1, .05]});
   p('gcSwarm', 'Globular clusters');
   defaults.group = 'Environment';
+  p('uneven', 'Uneven disc', {range: [0, 2, .05], read: () => params.uneven ?? 0,
+    help: 'Arms of their own strength, width and pitch, gaps and forks, a lopsided or warped disc. 1 is like measured galaxies.'});
   p('warpStrength', 'Disc warp', {range: [0, 1.2, .02]});
   p('ramPressure', 'Ram pressure', {help: 'Strips gas into a tail as in jellyfish galaxies.'});
 
@@ -623,15 +636,13 @@ export function createSchema(session: RendererSession, actions: {
     write: value => session.applyQualityTier(value as typeof session.qualityTier)});
   add('systemBodies', 'Bodies of a star system', {range: [4, 32, 1], visibleWhen: () => !!session.starSystem?.system,
     read: () => session.starSystem.most, write: value => session.starSystem.setMost(Number(value))});
-  let developer = new URLSearchParams(globalThis.location?.search).get('dev') === '1';
-  add('developer', 'Developer tools', {transient: true, kind: 'diagnostic', read: () => developer, write: value => { developer = !!value; }});
   section = 'Diagnostics';
-  defaults = {kind: 'diagnostic', visibleWhen: () => developer, requires: 'developer'};
+  defaults = {kind: 'diagnostic'};
   o('shaderDebugMode', 'Shader view', {options: {Photometric: 0, 'Dust depth': 1, Transmission: 2, 'Level of detail': 3, Scattering: 6},
     write: value => { debug.shaderDebugMode = obs.shaderDebugMode = value as typeof debug.shaderDebugMode; }});
   d('showOctree', 'Octree');
   d('octreeChannel', 'Octree channel', {options: {Dust: 'dust', Gas: 'gas', 'Ionised gas': 'ionised', Stars: 'stars'},
-    visibleWhen: () => developer && debug.showOctree});
+    visibleWhen: () => debug.showOctree});
   d('showAxesAndDustBox', 'Galactic axes');
   return controls;
 }

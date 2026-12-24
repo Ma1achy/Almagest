@@ -46,15 +46,17 @@ function host(s: ReturnType<typeof stage>, crew?: Crew) {
   let calls = 0;
   const h = new ItemHost(g.dev, body, things, { kinds: KINDS, jobs: () => { calls++; return new Jobs(crew ?? { size: 1, run: async (_k, _j, d) => template.jobs!.fine!.run(d as never) as Made, stop() {} }); }, onReady: () => {}, leftOut: () => left });
   let left = false;
-  return { ...g, h, things, body, crews: () => calls, leave: () => { left = true; }, write: () => h.write(s.camera, s.frames, BANDS, 1e-9) };
+  return { ...g, h, things, body, crews: () => calls, leave: () => { left = true; }, write: (seconds?: number) => h.write(s.camera, s.frames, BANDS, 1e-9, seconds) };
 }
+/** The sun view's few bytes and its one texel, which the ground's shaders bind. */
+const SUN = ['sun view', 'sun square', 'sun square', 'sun square', 'sun depth'];
 const later = () => new Promise(r => setTimeout(r, 5));
 
 describe('without a thing', () => {
   it('nothing is made, nothing runs, and the layer is the spheres\' own', () => {
-    const t = host(stage(20)); expect(t.write()).toBe(false); expect([t.h.on, t.made, t.crews(), t.h.ready]).toEqual([false, [], 0, true]); expect(t.h.layer).toBe(t.body); expect(t.h.layer.light).toBe(t.body.light);
+    const t = host(stage(20)); expect(t.write()).toBe(false); expect([t.h.on, t.made, t.crews(), t.h.ready]).toEqual([false, SUN, 0, true]); expect(t.h.layer).toBe(t.body); expect(t.h.layer.light).toBe(t.body.light);
   });
-  it('things without a star system near say why they are not drawn', () => { const s = stage(20), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.body.scene = null; expect(t.write()).toBe(false); expect(t.h.state.why).toContain('star system'); expect(t.made).toEqual([]); });
+  it('things without a star system near say why they are not drawn', () => { const s = stage(20), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.body.scene = null; expect(t.write()).toBe(false); expect(t.h.state.why).toContain('star system'); expect(t.made).toEqual(SUN); });
 });
 
 describe('a ball', () => {
@@ -64,6 +66,32 @@ describe('a ball', () => {
     expect(t.write()).toBe(true); expect(t.h.layer).not.toBe(t.body); t.h.encode(t.enc); expect(t.log.some(l => l.startsWith('draw 960,1,'))).toBe(true); expect(t.h.ready).toBe(false);
     await later(); t.write(); t.log.length = 0; t.h.encode(t.enc); expect(t.log.some(l => l.startsWith('indexed 15360,1,'))).toBe(true); expect(t.h.ready).toBe(true); expect(t.h.state).toMatchObject({ drawn: 1, waiting: 0, noRoom: 0, why: '' });
     expect(t.log.filter(l => l === 'see things seen')).toHaveLength(8); expect(t.h.state.casting).toBe(1); expect(t.write()).toBe(false);
+  });
+  it('draws the sun view when it is recorded, not when it was only planned, and once', async () => {
+    const s = stage(8), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.write(); await later(); t.write(); expect(t.h.shades).toBe(true); t.write(); expect(t.h.shades).toBe(true);
+    t.h.encodeSun(t.enc); expect(t.log.filter(l => l === 'see sun view')).toHaveLength(3); t.write(); expect(t.h.shades).toBe(false); t.h.forget(); t.write(); expect(t.h.shades).toBe(true);
+  });
+  it('is cut into submissions of a fair size, and what is over the cap is counted', async () => {
+    const s = stage(4000), t = host(s), many = Array.from({ length: 2000 }, () => greyBall(1)); let cuts = 0;
+    const crowd = { ...template, levels: [{ ...template.levels[0], corners: 600 }], reachM: () => 60, piece: { row: { fixed: { a: 'f32' } }, values: () => ({ a: 0 }) } } as never; t.things.put(s.cell, crowd, Array.from({ length: 30 }, (_, n) => ({ ...s.ball(n, n * 5), pieces: many }))); t.things.put({ ...s.cell, level: 1 }, crowd, [{ ...s.ball(0), pieces: [...many, ...many] }]);
+    t.write(); await later(); t.write(); expect(t.h.state).toMatchObject({ drawn: 20 }); expect(t.h.state.cut).toBeGreaterThan(0); t.h.encode(t.enc, () => cuts++); expect(cuts).toBeGreaterThanOrEqual(7 + 19); let inPass = 0; for (const l of t.log) { if (l.startsWith('see')) inPass = 0; if (l.startsWith('draw 600')) inPass += 600 * 2000; expect(inPass).toBeLessThanOrEqual(2e6); }
+  });
+  it('gives each group its own level, joins neighbours of one level, and never makes a draw too large', async () => {
+    const s = stage(6), t = host(s), pieces = Array.from({ length: 400 }, () => greyBall(1)), q = s.ball(0).place.turn, ahead = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(e => inFrame(q, e as never)[1]!), groups = Array.from({ length: 40 }, (_, i) => ({ count: 10, at: ahead.map(x => x * i * 40) as never, reachM: 3 }));
+    const row = { ...template, piece: { row: { fixed: { a: 'f32' } }, values: () => ({ a: 0 }) }, reachM: () => 1700 } as never; t.things.put(s.cell, row, [{ ...s.ball(0), pieces, groups }]); for (let i = 0; i < 4; i++) { t.write(); await later(); } t.h.encode(t.enc);
+    const drawn = t.log.filter(l => l.startsWith('draw 60,') || l.startsWith('draw 960,') || l.startsWith('indexed')); expect(new Set(drawn.map(l => l.split(',')[0])).size).toBeGreaterThan(1);
+    // Every piece in the picture is in one draw of a strip, and no draw is over a quarter of a submission.
+    for (const l of drawn) { const [n, count] = l.replace(/^\w+ /, '').split(',').map(Number) as [number, number]; expect(n * count).toBeLessThan(5e5 + 1); } expect(t.h.state.cut).toBe(0);
+  });
+  it('lets what is put there late come in over some pictures, and is not finished before', async () => {
+    const s = stage(30), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.write(); await later(); for (let i = 0; i < 40; i++) t.write(1 / 60); await later(); t.write(1 / 60); expect(t.h.ready).toBe(true);
+    // As the placer does it: with the host's clock, which stands at some 0.8 s now.
+    t.things.index.put({ ...s.cell, level: 1 }, template, [s.ball(1, 3)], .75); let n = 0; do { t.write(1 / 60); n++; } while (!t.h.ready && n < 200); expect(n).toBeGreaterThan(20); expect(n).toBeLessThan(70);
+  });
+  it('of several meshes: a far level stands for all of it at once, near ones go group by group, and a mesh without a part is not drawn', async () => {
+    const levels = [{ ...template.levels[0], corners: 30, whole: true, more: [{ corners: 0 }] }, { ...template.levels[1], corners: 300, more: [{ corners: 600 }] }, { error: () => ({ lengthM: 1e-9, light: 0 }), bytes: () => 0, corners: 900, more: [{ corners: 1200 }] }];
+    const of = { ...template, levels, jobs: {}, reachM: () => 5, piece: { row: { fixed: { a: 'f32' } }, values: () => ({ a: 0 }) } } as never, draw = async (dist: number) => { const s = stage(dist), t = host(s); t.things.put(s.cell, of, [{ ...s.ball(0), pieces: Array.from({ length: 5 }, () => greyBall(1)), groups: [{ count: 1, at: [0, 0, 0], reachM: 1, mesh: 0 }, { count: 2, at: [0, 0, 0], reachM: 1, mesh: 1 }, { count: 2, at: [0, 0, 1], reachM: 1, mesh: 1 }] }]); t.write(); await later(); t.write(); t.h.encode(t.enc); return new Set(t.log.filter(l => /^draw (30|300|600|900|1200),/.test(l)).map(l => l.split(',').slice(0, 2).join())); };
+    expect([...await draw(3000)]).toEqual(['draw 30,1']); expect([...await draw(9)].sort()).toEqual(['draw 300,1', 'draw 600,4']);
   });
   it('gives the layer back when it goes, or when its pass was left out', async () => {
     const s = stage(30), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.write(); await later(); t.write(); expect(t.h.on).toBe(true); t.leave(); expect(t.write()).toBe(true); expect(t.h.layer).toBe(t.body);
@@ -80,11 +108,11 @@ describe('a ball', () => {
 it('a corner lands on the pixel whose ray the spheres\' trace sends through it, in every strip, inside its box', () => {
   const s = stage(6), x = new Things(); x.index.put(s.cell, template, [s.ball(0, 0, 2)]);
   const v = seen([...x.index.all()][0]!, new FramesNow(s.camera, s.frames))!, focal = cameraFocalPx(s.camera), pool = new Uint32Array(HEAD.words + 8), W = 640, H = 400;
-  HEAD.write({ ...headOf(v, 0, s.frame, newFields().seal(), s.frames), row: HEAD.words + 2, made: 0, level: 0, item: 0, sort: 0 }, pool, 0, () => 0); new Float32Array(pool.buffer)[HEAD.words + 2] = 2;
+  HEAD.write({ ...headOf(v, 0, s.frame, newFields().seal(), s.frames), row: HEAD.words + 2, made: 0, level: 0, item: 0, sort: 0, pieces: 0, there: 1, mesh: 0 }, pool, 0, () => 0); new Float32Array(pool.buffer)[HEAD.words + 2] = 2;
   const box = boxOf(v, s.camera, focal, .02)!;
   for (const [top, rows] of [[0, 56], [168, 56], [392, 8]] as const) {
     const out = new Float32Array(60 * 8), eye = new Float32Array([W, H, focal, .02, top, rows, 0, 0]);
-    const code = seeCode(template).replace('@group(0) @binding(0) var<uniform> eye: Eye;', '@group(0) @binding(0) var<storage, read> given: array<f32>;').replaceAll('@vertex ', '').replace(/@fragment[\s\S]*$/, '').replaceAll('0xffffffffu', '0xffff00u').replace('fn see_corner(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32)', 'fn see_corner(v: u32, i: u32)').replace('  let piece = i * PIECE_WORDS;', '  let eye = Eye(vec2f(given[0], given[1]), given[2], given[3], given[4], given[5], 0.0, 0.0);\n  let piece = 0u;').replace('let head = pool[piece];', 'let head = 0u;');
+    const code = seeCode(template).replace('@group(0) @binding(0) var<uniform> eye: Eye;', '@group(0) @binding(0) var<storage, read> given: array<f32>;').replaceAll('@vertex ', '').replace(/@fragment[\s\S]*$/, '').replaceAll('0xffffffffu', '0xffff00u').replace('fn see_corner(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32)', 'fn see_corner(v: u32, i: u32)').replace('  let piece = i * PIECE_WORDS;', '  let eye = Eye(vec2f(given[0], given[1]), given[2], given[3], given[4], given[5], 0.0, 0.0);\n  let piece = 0u;').replace('@group(1) @binding(0) var<uniform> drawn: vec4u;', 'const drawn = vec4u(0u);').replace('let head = pool[piece];', 'let head = 0u;');
     new WgslExec(new WgslParser().parse(`${code}\n@group(0) @binding(3) var<storage, read_write> out: array<f32>;\n@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let c = see_corner(id.x, 0u); let o = 8u * id.x; out[o] = c.at.x; out[o + 1u] = c.at.y; out[o + 2u] = c.at.z; out[o + 3u] = c.at.w; let it = head_read(0u); let k = template_pose(it, 0u, id.x); let p = it.at + it.x * k.p.x + it.y * k.p.y + it.z * k.p.z; out[o + 4u] = p.x; out[o + 5u] = p.y; out[o + 6u] = p.z; }`)).dispatchWorkgroups('main', [60, 1, 1], { 0: { 0: eye, 1: pool, 2: new Uint32Array(16), 3: out } });
     for (let i = 0; i < 60; i++) {
       const [cx, cy, cz, cw, px, py, pz] = out.subarray(8 * i, 8 * i + 7) as unknown as [number, number, number, number, number, number, number];

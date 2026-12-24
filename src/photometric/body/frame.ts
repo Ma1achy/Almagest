@@ -1,8 +1,12 @@
 /** What the body pass needs for one picture, from the system and the camera in double precision. Layouts: body/light.wgsl. */
-import { cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../core/camera';
+import { cameraFocalPx, cameraPlace, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../core/camera';
 import { commonFrame, convert, convertVector, sameFrame, type Frame } from '../../core/frames';
 import { dayOf, type Day } from './warm';
-import { AU_M, limbDarkening, radiance, sentAt, type BodyScene, type Sphere } from './scene';
+import { radiance } from './planck';
+import { AU_M, limbDarkening, sentAt, type BodyScene, type Sphere } from './scene';
+import { farAt } from './hole/far';
+import { gravityM } from './hole/index';
+import { leaves } from './star';
 import { COARSE_STRIPS, STRIPS, lightAt, type CoverSeen, type Lit, type SourceSeen, type V3 } from './light';
 
 export const BALL_FLOATS = 32, SOURCE_FLOATS = 8;
@@ -20,6 +24,10 @@ export interface BodyFrame {
   days: { sphere: Sphere; day: Day }[];
   /** Eye to the middle of the system and the radius holding all of it, m. */
   distanceM: number; extentM: number;
+  /** The picture, pixels. */
+  width: number; height: number; focal: number;
+  /** A direction of the system's axes on the view axes. */
+  view: (v: readonly number[]) => V3;
 }
 
 const sentIn = (table: NonNullable<Sphere['reflects']>, bands: Bands): V3 => each(c => {
@@ -71,9 +79,15 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
   }).sort((a, b) => a.power - b.power || (a.sphere.id < b.sphere.id ? -1 : 1));
   const order = seen.map(s => s.sphere), n = order.length;
   if (n > 32) throw new RangeError('A star system holds at most 32 spheres');
-  const light = (s: Sphere) => each(c => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(s.temperatureK, um, bands.z), 0));
-  const limb = (s: Sphere) => each(c => bands.channels[c]!.reduce((a, [um, w]) =>
-    a + w * radiance(s.temperatureK, um, bands.z) * limbDarkening(s.temperatureK, um, bands.z), 0) / Math.max(light(s)[c]!, 1e-30));
+  const plain = (s: Sphere) => each(c => bands.channels[c]!.reduce((a, [um, w]) => a + w * (s.star ? leaves : radiance)(s.temperatureK, um, bands.z), 0));
+  // A hole's ball stands for its disc: the light that one sends this way, over the ball's face.
+  const light = (s: Sphere): V3 => {
+    if (!s.hole) return plain(s);
+    const at = seen.find(x => x.sphere === s)!, up = view(s.hole.axes.slice(6, 9) as V3), sine = -(up[0] * at.rel[0] + up[1] * at.rel[1] + up[2] * at.rel[2]) / at.dist, wide = (s.hole.disc.outerRg * gravityM(s.hole.disc.massSun) / s.radiusM) ** 2;
+    return farAt(s.hole.disc, bands, sine).map(x => x * wide) as V3;
+  };
+  const limb = (s: Sphere) => s.hole ? [0, 0, 0] as V3 : each(c => bands.channels[c]!.reduce((a, [um, w]) =>
+    a + w * (s.star ? leaves : radiance)(s.temperatureK, um, bands.z) * limbDarkening(s.temperatureK, um, bands.z), 0) / Math.max(light(s)[c]!, 1e-30));
 
   const balls = new Float32Array(n * BALL_FLOATS), id = new Uint32Array(balls.buffer);
   seen.forEach(({ sphere, rel, dist, power }, i) => {
@@ -105,7 +119,7 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
   });
   days.forEach(({ sphere, day }, k) => balls.set([...view(day.pole), k, ...view(day.noon), 0, ...view(day.side), 0], order.indexOf(sphere) * BALL_FLOATS + 20));
   const centre = each(i => order.reduce((a, s) => a + s.position[i]! / n, 0));
-  return { order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover, days, sourceRow: stars.map(s => s.row),
+  return { width: camera.width, height: camera.height, focal: cameraFocalPx(camera), view: v => view(v as V3), order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover, days, sourceRow: stars.map(s => s.row),
     distanceM: Math.hypot(...fromEye(centre)),
     extentM: Math.max(...order.map(s => Math.hypot(...each(i => s.position[i]! - centre[i]!)) + s.radiusM)) };
 }

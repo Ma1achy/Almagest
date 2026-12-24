@@ -1,0 +1,31 @@
+// What a name, a number or a search result points at. No second scheme: a galaxy is the catalogue's address (universe/interface.ts)
+// or a built-in scene, a star is a point of the engine's star field with the seed its system is made from (session/star-system.ts),
+// a body is its id in that system's record (universe/systems/record.ts).
+import type { Address } from '../universe/interface';
+import type { Body } from '../universe/systems/record';
+
+export type V3 = [number, number, number];
+/** A scene that is no record of the catalogue: its id and its seed. */
+export interface SceneAt { scene: string; seed: number }
+export type GalaxyAt = Address | SceneAt;
+/** A star of the galaxy: its number and place in the star field (scene units), and what its system is made from. */
+export interface StarAt { seed: number; at: V3; /** of the Sun's red light */ light: number; /** Gyr */ age: number; metals: number }
+export interface Where {
+  galaxy: GalaxyAt; star?: StarAt;
+  /** Id in the system's record: `A`, `A2`, `A2-c`. */ body?: string;
+  /** A place on that body, degrees. */ point?: { lat: number; lon: number };
+}
+export const isAddress = (g: GalaxyAt): g is Address => 'cell' in g;
+export type WorldKind = 'lava world' | 'rock world' | 'cloud world' | 'ocean world' | 'ice world' | 'ice giant' | 'gas giant' | 'hot giant' | 'small world';
+/** What one would call a body that is no star, comet or moon. */
+export function worldKind(b: Pick<Body, 'kind' | 'make' | 'warmth'>): WorldKind {
+  if (b.kind === 'dwarf') return 'small world';
+  switch (b.make) {
+    case 'giant': return b.warmth > 1000 ? 'hot giant' : 'gas giant';
+    case 'neptune': return 'ice giant';
+    case 'sea': return 'ocean world';
+    case 'ice': return 'ice world';
+    case 'cloud': return 'cloud world';
+    default: return b.warmth > 1000 ? 'lava world' : 'rock world';
+  }
+}

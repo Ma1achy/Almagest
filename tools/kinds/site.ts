@@ -1,4 +1,4 @@
-/** A kind's scene put on the built-in dry world (body/scene.ts twoSuns): where its first sun stands as high as the scene asks. For the bench and for tests. */
+/** A kind's scene put on the built-in dry world (body/scene.ts twoSuns): at a flat place where its first sun stands as high as the scene asks. For the bench and for tests. */
 import type { AnyKind, Item } from '../../src/engine/kind';
 import type { KindScene } from '../../src/engine/scene';
 import { inFrame, standing } from '../../src/engine/stand';
@@ -19,7 +19,10 @@ const mul = (a: readonly number[], b: readonly number[]) => [a[3]! * b[0]! + a[0
 export function onWorld(scene: BodyScene, kpcPerUnit: number, k: AnyKind, s: KindScene, things: Pick<Things, 'put'>, world = 'world', lift = 0): Partial<CameraState> {
   const solid = systemFrames(scene).solid, frames = flightFrames(kpcPerUnit, systemFrames(scene)), g = solid.find(x => x.ground.id === groundOf(scene, world))!, ball = scene.spheres.find(x => x.id === world)!, sun = scene.spheres[0]!;
   const to = unit(convertVector(unit(sun.position.map((x, i) => x - ball.position[i]!)), scene.frame, g.ground)), side = unit(cross(Math.abs(to[2]) < .9 ? [0, 0, 1] : [1, 0, 0], to)), h = s.sun.heightDeg * Math.PI / 180;
-  const up = to.map((x, i) => x * Math.sin(h) + side[i]! * Math.cos(h)) as V3;
+  // The sun stands as high all round the place it is overhead: the flattest of 32 such sites, by the heights of a cross 16 m wide.
+  const other = cross(to, side), site = (k: number) => { const a = 2 * Math.PI * k / 32; return to.map((x, i) => x * Math.sin(h) + (side[i]! * Math.cos(a) + other[i]! * Math.sin(a)) * Math.cos(h)) as V3; };
+  const uneven = (u: V3) => { const q = standing(u), e = [inFrame(q, [1, 0, 0]), inFrame(q, [0, 1, 0])], at = (x: number, y: number) => g.height?.(unit(u.map((v, i) => v + (e[0]![i]! * x + e[1]![i]! * y) / ball.radiusM))) ?? 0, all = [at(0, 0), at(8, 0), at(-8, 0), at(0, 8), at(0, -8)]; return Math.max(...all) - Math.min(...all); };
+  const up = Array.from({ length: 32 }, (_, k) => site(k)).map(u => ({ u, r: uneven(u) })).reduce((a, b) => b.r < a.r ? b : a).u;
   // Heading so that the sun stands at its azimuth, counted from north (y) over east (x).
   const flat = (q: ReturnType<typeof standing>) => { const e = inFrame(q, [1, 0, 0]), n = inFrame(q, [0, 1, 0]); return Math.atan2(to.reduce((a, x, i) => a + x * e[i]!, 0), to.reduce((a, x, i) => a + x * n[i]!, 0)); };
   const turn = standing(up, s.sun.azimuthDeg * Math.PI / 180 - flat(standing(up, 0))), foot = ball.radiusM + (g.height?.(up) ?? 0) + lift;

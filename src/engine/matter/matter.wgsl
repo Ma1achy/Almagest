@@ -27,7 +27,7 @@ struct MaterialRow {
   film: u32, film_um: f32, rough: f32, relief: f32,
   piece: vec4f,          // length, height, depth, joint, m
   answers: vec4f,        // to heat, water, wind, life
-  ages: vec4f,           // to touch, time, radiation
+  ages: vec4f,           // to touch, time, radiation; the last: how thick, coded (thin_m)
   own: array<f32, 10>,
 }
 struct SubstanceRow {
@@ -88,7 +88,57 @@ fn substance_row(row: u32) -> SubstanceRow {
   return SubstanceRow(a.xyz, a.w, b.xyz, b.w, c.xyz, c.w, d.xyz, d.w);
 }
 
+// A thickness as one byte, 0 to 1 here: 0 is none, the rest runs evenly in the logarithm from 1 um to 0.1 m (row.ts).
+fn thin_m(code: f32) -> f32 { return select(0.0, 1e-6 * exp((code * 255.0 - 1.0) / 254.0 * 11.512925), code > 0.002); }
+
 // The bare material, before its family says how its pieces lie.
 fn matter_of(r: MaterialRow, n: vec3f) -> Matter {
-  return Matter(r.sub, r.share, n, r.rough, 0.0, 1.0, 1.0, 0.0, r.film, r.film_um, 0.0, NO_ROW);
+  return Matter(r.sub, r.share, n, r.rough, 0.0, 1.0, 1.0, 0.0, r.film, r.film_um, thin_m(r.ages.w), NO_ROW);
+}
+
+// Two matters side by side in one pixel, `top` on the share w of it: moss on bark, dust on stone, bare metal in worn paint. Twin: matterOver in bare.ts.
+fn matter_over(under: Matter, top: Matter, w: f32) -> Matter {
+  if (w <= 0.0) { return under; }
+  if (w >= 1.0) { return top; }
+  // Each side's grey factor goes with its shares, or the darker one would darken both.
+  let a = (1.0 - w) * under.shade;
+  let b = w * top.shade;
+  var row: array<u32, 8>;
+  var part: array<f32, 8>;
+  for (var i = 0u; i < 4u; i++) {
+    row[i] = under.sub[i];
+    part[i] = select(a * under.share[i], 0.0, under.sub[i] == NO_ROW);
+    row[4u + i] = top.sub[i];
+    part[4u + i] = select(b * top.share[i], 0.0, top.sub[i] == NO_ROW);
+  }
+  for (var i = 4u; i < 8u; i++) {
+    for (var k = 0u; k < 4u; k++) { if (row[k] == row[i] && part[k] > 0.0) { part[k] += part[i]; part[i] = 0.0; } }
+  }
+  // The four largest are kept.
+  var o = under;
+  var kept: array<u32, 4>;
+  var held: array<f32, 4>;
+  var sum = 0.0;
+  for (var q = 0u; q < 4u; q++) {
+    var best = 0u;
+    for (var i = 1u; i < 8u; i++) { if (part[i] > part[best]) { best = i; } }
+    kept[q] = select(NO_ROW, row[best], part[best] > 0.0);
+    held[q] = part[best];
+    sum += part[best];
+    part[best] = 0.0;
+  }
+  o.sub = vec4u(kept[0], kept[1], kept[2], kept[3]);
+  o.share = vec4f(held[0], held[1], held[2], held[3]) / max(sum, 1e-9);
+  let more = w > 0.5;
+  o.n = normalize(mix(under.n, top.n, w));
+  o.rough = mix(under.rough, top.rough, w);
+  o.kelvin = select(select(under.kelvin, top.kelvin, more), mix(under.kelvin, top.kelvin, w), under.kelvin > 0.0 && top.kelvin > 0.0);
+  o.shade = a + b;
+  o.open = mix(under.open, top.open, w);
+  o.wet = mix(under.wet, top.wet, w);
+  o.film = select(under.film, top.film, more);
+  o.film_um = select(under.film_um, top.film_um, more);
+  o.thick_m = select(under.thick_m, top.thick_m, more);
+  o.below = select(under.below, top.below, more);
+  return o;
 }

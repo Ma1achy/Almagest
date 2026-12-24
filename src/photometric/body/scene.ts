@@ -8,7 +8,11 @@ import type { FlightFrames } from '../../core/camera';
 import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milky-way';
 import { sceneFrame } from '../scene/frames';
 import { thinAir, type Air } from './air';
+import { radiance } from './planck';
 import type { V3 } from './light';
+import type { StarLook } from './star';
+import { DISC_RG, FEEDING } from '../../universe/systems/hole';
+import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from './hole/index';
 import type { Ring } from '../../universe/systems/record';
 import { finestLevel } from './land/cube';
 import { groundHeight, world, type Land } from './land/relief';
@@ -19,6 +23,10 @@ export interface Sphere {
   radiusM: number;
   /** Of a star. A lit sphere has a temperature at every place, from the light it takes (warm.ts). */
   temperatureK: number;
+  /** Of a star: what covers it, drawn where it is wide enough (star.ts). Without it a star is an even disc. */
+  star?: StarLook;
+  /** Of a black hole with a disc of gas (hole/layer.ts). `axes`: the disc's own, right-handed as one sees them, as rows on the scene's axes; its pole last, and its gas turns from the first to the second. */
+  hole?: { disc: HoleDisc; axes: number[] };
   /** Share of light a lit sphere sends back, the same in all directions and bands. A sphere without it is a star. */
   albedo?: number;
   /** Thermal inertia of a lit sphere without ground, J m-2 K-1 s-1/2; as the Moon's soil when absent. */
@@ -47,21 +55,23 @@ export interface BodyScene {
 
 export const AU_M = 149597870700;
 export const SUN_RADIUS_M = 6.957e8;
-/** 1 nMgy, W m-2 Hz-1. */
-const NMGY = 3.631e-32;
-
-/** Black-body radiance at an observed wavelength (um), nMgy per steradian. */
-export function radiance(temperatureK: number, um: number, z = 0): number {
-  const nu = 299792458 / (um * 1e-6) * (1 + z);
-  return 2 * 6.62607015e-34 * nu ** 3 / 299792458 ** 2 / Math.expm1(4.799243073e-11 * nu / temperatureK) / NMGY / (1 + z) ** 3;
-}
-
 /**
  * Linear limb darkening of a grey atmosphere in radiative balance: the disc shows the layer at optical depth mu, where
  * T^4 = 3/4 Teff^4 (mu + 2/3). At 0.55 um it gives the Sun 0.67 (seen: about 0.6), at 10 um 0.23.
  */
 export const limbDarkening = (teffK: number, um: number, z = 0): number =>
   1 - radiance(teffK * 0.5 ** 0.25, um, z) / radiance(teffK * 1.25 ** 0.25, um, z);
+
+/** The ball a fed hole is among the others: as wide as its shadow, as warm as makes up for all the disc sends out. */
+export function holeSphere(id: string, position: V3, disc: HoleDisc, axes: number[]): Sphere {
+  const radiusM = SHADOW_RG * gravityM(disc.massSun), watts = disc.eddington * 1.257e31 * disc.massSun;
+  return { id, position, radiusM, temperatureK: (watts / (4 * Math.PI * radiusM ** 2 * 5.670374e-8)) ** .25, hole: { disc, axes } };
+}
+/** A hole with its thin disc alone, the pole toward the galaxy's north. 4.5e10 suns: gas round so heavy a one is no warmer than a star's skin, so it glows orange. */
+export function fedHole(massSun = 4.5e10, eddington = FEEDING, seed = 1): BodyScene {
+  const disc = thinDisc(massSun, eddington, DISC_RG, seed), frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: 'fed-hole', kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [0, 0, 0], radius: 1e4 * gravityM(massSun) });
+  return { frame, time: 0n, detailed: 2, spheres: [holeSphere('hole', [0, 0, 0], disc, [1, 0, 0, 0, -1, 0, 0, 0, 1])] };
+}
 
 /** Share sent back at a wavelength, um, by a table of a sphere. */
 export function sentAt(table: NonNullable<Sphere['reflects']>, um: number): number {

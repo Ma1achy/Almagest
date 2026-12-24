@@ -118,11 +118,20 @@ it.each([[128, .1], [1600, .6], [4600, .6], [7200, .6]] as const)(
 );
 
 it.each([PRESETS.cartwheel_ring, PRESETS.polar_ring, PRESETS.jellyfish_rps])(
-  'excludes non-equilibrium hosts from the axisymmetric gas model ($seed)', p => {
-    expect(buildGalaxyStructureContext(p).gas).toBeNull();
+  'gives ring, polar ring and jellyfish the one gas model, on discs a map takes away ($seed)', p => {
+    const scene = buildGalaxyScene(p), carried = scene.galaxies.filter(g => g.map?.kind === 'tidal');
+    expect(carried).toHaveLength(1);
+    for (const { spec } of scene.galaxies) {
+      expect(spec.params.collisionalRing || spec.params.polarRing || spec.params.ramPressure).toBeFalsy();
+    }
+    const gas = buildGalaxyStructureContext(carried[0]!.spec.params).gas!;
+    expect(gas.tables.profiles.masses.mHI).toBeGreaterThan(1e8);
+    expect(gas.tables.dustMass).toBeGreaterThan(1e5);
+    expect(scene.galaxies.reduce((t, g) => t + g.spec.params.intrinsicLum1e6LsunR, 0)).toBeCloseTo(p.intrinsicLum1e6LsunR, 6);
   });
 
 import { galaxyScale } from '../../src/photometric/scene/units';
+import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
 
 it('shares the S0 grid with both generated and saved physical gas discs', () => {
   for (const p of [PRESETS.spiral, PRESETS.edge_on, PRESETS.barred]) {

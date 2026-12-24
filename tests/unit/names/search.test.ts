@@ -1,0 +1,71 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { openCatalogue, addressRow } from '../../../src/universe/catalogue';
+import { ETA_NOW } from '../../../src/universe/cosmology';
+import { makeSystem } from '../../../src/universe/systems/make';
+import { ALL_SCENARIOS } from '../../../src/photometric/presets';
+import { HOME } from '../../../src/session/universe';
+import { read } from '../../../src/search/ask';
+import { Finder, LIMITS, specOf, type Hit, type Look, type Told } from '../../../src/search/find';
+import { SearchClient, serveSearch, type FromSearch, type Port, type ToSearch } from '../../../src/search/worker';
+import { worldKind, type StarAt, type V3 } from '../../../src/names/where';
+import type { Vec3 } from '../../../src/universe/interface';
+
+let q = 5; const rnd = () => (q = q * 48271 % 2147483647) / 2147483647;
+const stars: StarAt[] = Array.from({ length: 400 }, () => ({ seed: Math.floor(rnd() * 2 ** 53), at: [0, 1, 2].map(() => (rnd() - .5) * .02) as V3, light: 10 ** (-3 + 4 * rnd()), age: .1 + 12 * rnd(), metals: rnd() - .6 }));
+const sky = openCatalogue({ seed: 1 }), place = sky.recordNow(HOME, ETA_NOW).place, look: Look = { galaxy: HOME, place, at: [0, 0, 0], unitPc: 4700, stars };
+const isHit = (x: Hit | Told): x is Hit => 'where' in x;
+const all = async (f: Finder, text: string, o = {}) => { const out: (Hit | Told)[] = []; for await (const h of f.ask(text, o)) out.push(h); return { hits: out.filter(isHit), notes: out.filter(x => !isHit(x)).map(x => (x as Told).note) }; };
+
+describe('reading a question', () => {
+  it('kinds, orders and limits', () => {
+    expect(read('Ringed planet warmer than 300 K')).toEqual({ question: { aim: { of: 'world' }, order: 'near', range: { kelvin: [300, Infinity] }, ringed: true }, rest: '' });
+    expect(read('ocean worlds with two suns').question).toEqual({ aim: { of: 'world', kinds: ['ocean world'] }, order: 'near', range: { suns: [2, 2] } });
+    expect(read('the biggest galaxy').question).toMatchObject({ aim: { of: 'galaxy' }, order: 'big' }); expect(read('barred spiral galaxies').question).toMatchObject({ aim: { of: 'galaxy', kinds: ['barred spiral'] } });
+    expect(read('nearest red dwarfs within 10 light years').question).toMatchObject({ aim: { of: 'star', kinds: ['red dwarf'] }, range: { distance: [-Infinity, expect.closeTo(3.06601, 6)] } });
+    expect(read('planet between -20 and 40 celsius').question!.range.kelvin![0]).toBeCloseTo(253.15); expect(read('moon heavier than 0.1 earths').question).toMatchObject({ aim: { of: 'world', moon: true }, range: { mass: [.1, Infinity] } });
+    expect(read('Loronot, Kepea')).toMatchObject({ question: null, rest: 'loronot kepea' });
+  });
+  it('takes any text', () => { for (const t of ['', ' ', '((((', 'a'.repeat(5000), '\u0000☃', 'planet planet planet']) expect(() => read(t)).not.toThrow(); });
+});
+
+describe('finding', () => {
+  let f: Finder; beforeAll(() => { f = new Finder(sky); f.setScenes(ALL_SCENARIOS.map(s => ({ id: s.id, label: s.label, seed: s.params.seed }))); f.move(look); });
+  it('worlds: the same, in the same order, as a look into every star', async () => {
+    const away = (s: StarAt) => Math.hypot(...s.at) * 4700, want = [...stars].sort((a, b) => away(a) - away(b)).flatMap(s => makeSystem(specOf(s)).bodies.filter(b => b.kind === 'planet' && worldKind(b) === 'ocean world').map(b => `${s.seed}/${b.id}`)).slice(0, 15);
+    const { hits } = await all(f, 'ocean world', { max: 15 }); expect(want.length).toBeGreaterThan(5); expect(hits.map(h => `${h.where.star!.seed}/${h.where.body}`)).toEqual(want);
+    expect(hits.every(h => h.kind === 'ocean world' && h.number!.startsWith('UnS'))).toBe(true); expect(hits.map(h => h.distance)).toEqual([...hits.map(h => h.distance!)].sort((a, b) => a - b));
+  });
+  it('orders and limits hold for what is given back', async () => {
+    const hot = await all(f, 'hottest planet', { max: 5 }), k = hot.hits.map(h => makeSystem(specOf(h.where.star!)).bodies.find(b => b.id === h.where.body)!.warmth); expect(k).toEqual([...k].sort((a, b) => b - a)); expect(k[0]).toBe(Math.max(...stars.flatMap(s => makeSystem(specOf(s)).bodies.filter(b => b.kind === 'planet').map(b => b.warmth))));
+    const two = await all(f, 'gas giant with two suns', { max: 5 }); for (const h of two.hits) expect(makeSystem(specOf(h.where.star!)).bodies.filter(b => b.kind === 'star').length).toBe(2);
+    expect((await all(f, 'planet warmer than 90000 K')).notes).toContain('Nothing found');
+  });
+  it('nearest galaxies come nearest first and are really there', async () => {
+    const { hits } = await all(f, 'galaxy', { max: 12 }); expect(hits.length).toBe(12); expect(hits[0]!.where.galaxy).toEqual(HOME); expect(hits[0]!.distance).toBeLessThan(1);
+    const d = hits.map(h => h.distance!); expect(d).toEqual([...d].sort((a, b) => a - b)); for (const h of hits) expect(f.about(h.where)).toEqual(h);
+    const e = sky.around(place, 2, { etaNow: ETA_NOW, s: 0, origin: { cell: [0, 0, 0] as Vec3, offset: [0, 0, 0] as Vec3 } }, 1e10), inside = new Set(Array.from({ length: e.count }, (_, i) => JSON.stringify(addressRow(e, i)))); expect(hits.filter(h => h.distance! < 1.9e6).every(h => inside.has(JSON.stringify(h.where.galaxy)))).toBe(true);
+  });
+  it('by number and by name, from what it has itself given', async () => {
+    const world = (await all(f, 'planet', { max: 3 })).hits[2]!, galaxy = (await all(f, 'spiral', { max: 1 })).hits[0]!;
+    for (const h of [world, galaxy]) expect((await all(f, h.number!)).hits[0]).toEqual(h);
+    expect((await all(f, galaxy.full)).hits.map(h => h.number)).toContain(galaxy.number);
+    expect((await all(f, world.full)).hits.map(h => h.number)).toContain(world.number);
+    expect((await all(f, 'andromeda')).hits[0]!.name).toBe('Andromeda Galaxy'); expect((await all(f, 'Milky Way')).hits[0]!.where).toMatchObject({ galaxy: { scene: 'milky_way' } });
+  });
+  it('a star that is not at hand: its galaxy, and says so', async () => { const far = new Finder(sky); far.move({ ...look, stars: [] }); const r = await all(far, 'UnS ' + f.about({ galaxy: HOME, star: stars[0]! })!.number!.slice(4)); expect(r.notes[0]).toContain('not among those in view'); expect(r.hits[0]!.where).toEqual({ galaxy: HOME }); });
+  it('says why there is nothing, without a place, stars or sense', async () => {
+    const empty = new Finder(null); expect((await all(empty, 'nearest planet')).notes[0]).toContain('No stars'); expect((await all(empty, 'biggest galaxy')).notes[0]).toContain('no place'); expect((await all(f, 'xyzzy plugh')).notes).toEqual(['Nothing found']); expect((await all(f, '')).hits).toEqual([]);
+  });
+  it('ends at its count and its time, stops when told, and drops stars that are not sound', async () => {
+    expect((await all(f, 'moon', { max: 4 })).hits.length).toBe(4); expect((await all(f, 'planet', { max: 1e9 })).hits.length).toBeLessThanOrEqual(LIMITS.results);
+    const t = performance.now(); expect((await all(new Finder(openCatalogue({ seed: 3 })), 'hottest planet', { time: 1 })).hits).toEqual([]); expect(performance.now() - t).toBeLessThan(2000);
+    const stop = new AbortController(); let n = 0; for await (const _ of f.ask('planet', { signal: stop.signal })) { if (++n === 2) stop.abort(); } expect(n).toBe(2);
+    const g = new Finder(null); g.move({ ...look, galaxy: { scene: 'spiral', seed: 1 }, stars: [{ ...stars[0]!, age: NaN }, { ...stars[1]!, seed: -4 }, { ...stars[2]!, at: [1, 2] as unknown as V3 }, stars[3]!] }); expect((await all(g, 'star')).notes[0]).toMatch(/Among the 1 /);
+  });
+  it('through the worker\'s messages, a new question ends the old', async () => {
+    const port: Port = { onmessage: null, postMessage(m) { void answer(structuredClone(m) as ToSearch); } }, answer = serveSearch((m: FromSearch) => { const c = structuredClone(m); setTimeout(() => port.onmessage?.({ data: c }), 0); });
+    const c = new SearchClient(port); c.move(look); const first = c.ask('planet'); expect(isHit((await first.next()).value as Hit)).toBe(true);
+    const got: (Hit | Told)[] = []; for await (const h of c.ask('comet', { max: 2 })) got.push(h); expect(got.filter(isHit).map(h => h.kind)).toEqual(['comet', 'comet']);
+    let left = 0; for await (const _ of first) left++; expect(left).toBeLessThan(LIMITS.results); expect((await c.about({ galaxy: HOME }))!.number).toMatch(/^UnG/); expect(await c.about({ galaxy: { ...HOME, path: [63] } })).toBeNull();
+  });
+});

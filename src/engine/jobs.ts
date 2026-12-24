@@ -57,7 +57,7 @@ export class Jobs {
   /** As many as the crew takes. Also when one ends, from the last wishes, without waiting for a frame. */
   private next(): void {
     while (this.list.length && this.running.size < this.crew.size) {
-      const w = this.list.shift()!, id = w.source.id;
+      const w = this.list.splice(this.turn(), 1)[0]!, id = w.source.id;
       this.running.set(w.key, id);
       const end = () => { this.running.delete(w.key); this.next(); for (const f of this.hear) f(); };
       this.crew.run(id, w.job, w.data, w.source.jobs![w.job]!.estimateMs).then(made => {
@@ -70,6 +70,12 @@ export class Jobs {
         end();
       });
     }
+  }
+  /** Whose turn it is: the first of the list, unless its asker holds three quarters of the places and somebody else is waiting. */
+  private turn(): number {
+    const held = new Map<string, number>(), most = Math.max(1, Math.floor(0.75 * this.crew.size));
+    for (const id of this.running.values()) held.set(id, (held.get(id) ?? 0) + 1);
+    return Math.max(0, this.list.findIndex(w => (held.get(w.source.id) ?? 0) < most));
   }
   /** What has come for one asker, up to so many bytes, at least one: in the order of names, so that nothing depends on who was first. */
   take<M extends object = object>(source: JobSource, maxBytes: number): Done<M>[] {

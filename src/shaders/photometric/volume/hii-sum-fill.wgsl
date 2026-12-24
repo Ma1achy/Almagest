@@ -39,17 +39,17 @@ fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u, fine: b
   for (var i = 0u; i < n; i++) {
     let row = hs_list[job.first + i];
     let g = vt_tables[row];
-    let lum = vt_tables[row + 3u];
-    let craft = vt_tables[row + 6u];
-    let pc = vt_tables[row + 9u].x;
-    let star = (pl - vt_tables[row + 8u].xyz) * pc;
+    let lum = vt_tables[row + HII_LIGHT];
+    let craft = vt_tables[row + HII_CRAFT];
+    let pc = vt_tables[row + HII_OWN].x;
+    let star = (pl - vt_tables[row + HII_PLACE].xyz) * pc;
     let rs = max(length(star), 1e-4);
-    let more = vt_tables[row + 5u];
+    let more = vt_tables[row + HII_GIANT_GAS];
     if (more.x > 0.0) {
-      let o = star - vt_tables[row + 4u].xyz;
+      let o = star - vt_tables[row + HII_GIANT].xyz;
       clouds += more.x * max(exp(-4.5 * dot(o, o) / (more.y * more.y)) - 0.011109, 0.0) / 0.988891;
     }
-    let cloud = vt_tables[row + 2u];
+    let cloud = vt_tables[row + HII_CLOUD];
     let pm = star - cloud.xyz;
     clouds += lum.x * exp(-0.5 * min(dot(pm, pm) / (cloud.w * cloud.w), 80.0));
     let A = hii_knot(row, star, cell_local * pc);
@@ -68,7 +68,7 @@ fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u, fine: b
     let glow = win * J * select(max(hii_edge(d, kk, a) - exp(-clamp(kk * depth, -60.0, 60.0)) * hii_edge(d - depth - 0.3 * A.w * R * A.eddy, kk, a), 0.0) / edge,
       1.0 / (1.0 + hii_q(kk, a)), d < 0.0);
     let s = 1.0 - A.used * (1.0 - hii_left(A.k, A.w, 1.0 - d / R, V));
-    let own = vt_tables[row + 7u];
+    let own = vt_tables[row + HII_LINES];
     let L = hii_layers(row, s, rs / R, 1.0);
     grain = max(grain, lum.y / sqrt(HII_RECOMB * max(lum.z, 1e-20)));
     let warm = sqrt(3.0 * g.y / (12.566371 * HII_RECOMB * max(rs * rs * rs, 1e-6))) * lum.y;
@@ -121,9 +121,9 @@ fn hs_cell(job: SumJob, pl: vec3f, cell_local: f32, base: u32, k: vec3u, fine: b
   for (var i = 0u; i < n; i++) {
     let row = hs_list[job.first + i];
     let g = vt_tables[row];
-    let lum = vt_tables[row + 3u];
-    let craft = vt_tables[row + 6u];
-    let star = (pl - vt_tables[row + 8u].xyz) * vt_tables[row + 9u].x;
+    let lum = vt_tables[row + HII_LIGHT];
+    let craft = vt_tables[row + HII_CRAFT];
+    let star = (pl - vt_tables[row + HII_PLACE].xyz) * vt_tables[row + HII_OWN].x;
     let rs = max(length(star), 1e-4);
     let q = hs_part[i];
     let bound = 1.0 - smoothstep(0.85 * hii_lit(row), hii_lit(row), rs);

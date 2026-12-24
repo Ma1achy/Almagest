@@ -2,7 +2,7 @@
 // shader and in its twin; with the switch off the cut is the old hard one.
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import sampleSrc from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
+import { SAMPLE_WGSL as sampleSrc } from '../../src/photometric/volume/sample-wgsl';
 import { VtTwin } from '../../src/photometric/volume/sample-twin';
 
 type V3 = [number, number, number];

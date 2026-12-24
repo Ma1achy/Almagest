@@ -3,6 +3,7 @@ import { graphLink, restoreGraph } from '../graph/link';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from '../core/camera-state';
 import { luminosityDistanceMpc } from './scene/cosmology';
+import { galaxyScale } from './scene/units';
 import type { CameraState, GoToFlightState } from '../core/camera';
 import type {
   DebugOverlayConfig,
@@ -21,7 +22,7 @@ const sceneFields = [
   'halo', 'arms', 'pitchDeg', 'pitchOffsetDeg', 'armStrength', 'armWidth', 'flocc', 'bar', 'barLen', 'barWidth', 'barFraction', 'discBreak', 'discBreakRadius', 'stellarMixing', 'barAngleDeg', 'ring',
   'ringR', 'nRings', 'dust', 'knots', 'intrinsicLum1e6LsunR', 'photometricLit', 'scaffoldOnly',
   'unrestricted', 'qualityTier', 'enableDiffuseStellar', 'enableFractalDust', 'enableHiiNebulae', 'smallNebulae', 'softHaloEdge', 'craftedGas', 'gatheredClouds', 'liveEddies', 'regionHistory', 'jets',
-  'enableStarClusters', 'enableCameraStars', 'bpPseudobulge', 'warpStrength', 'warpAngleDeg', 'lopsidedM1',
+  'enableStarClusters', 'enableCameraStars', 'bpPseudobulge', 'warpStrength', 'warpAngleDeg', 'lopsidedM1', 'uneven', 'encounterMyr', 'groupMembers', 'groupTimeMyr',
   'quenchRadius', 'agnStrength', 'agnConeDeg', 'clumpVdi', 'tidalShells', 'streamStrength', 'mergerSep',
   'mergerAngleDeg', 'mergerMassRatio', 'collisionalRing', 'polarRing', 'polarTiltDeg', 'ramPressure',
   'ramAngleDeg', 'gcSwarm', 'winding', 'vary', 'prolate', 'boxyA4', 'isophoteTwistDeg', 'coreBreak',
@@ -30,7 +31,13 @@ const sceneFields = [
   'mFriction', 'mType1', 'mType2', 'mArms1', 'mArms2', 'mBar1', 'mBar2', 'companions',
   'subjectMode', 'starSubjectBright', 'alfvenMach', 'drivingB',
   'gasFraction', 'molecularFraction', 'starFormationRate', 'gasOH', 'ages',
+  'mNode1Deg', 'mNode2Deg', 'localIsm', 'localBubble', 'solarNeighbourhood', 'molecularRing', 'outerRing', 'nuclearRing', 'nuclearBar', 'barAgeGyr',
+  'lookbackGyr', 'stellarTimeMyr', 'tidalProgenitor', 'enablePopulationStars', 'placements', 'flows',
 ] as const satisfies readonly (keyof ProceduralGalaxyParams)[];
+// A parameter left out here is lost in every kept picture and link, and the view opens on another galaxy. A new one does not compile until it stands above.
+type Forgotten = Exclude<keyof ProceduralGalaxyParams, typeof sceneFields[number]>;
+const none: Forgotten extends never ? true : Forgotten = true;
+void none;
 
 const observationFields = [
   'surveyPreset', 'bandIds', 'bandWavelengthsUm', 'bandWidths', 'bandLabels', 'distanceMpc', 'redshiftZ',
@@ -71,12 +78,19 @@ function capturePrimitive(value: unknown): boolean {
   return value === null || typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean';
 }
 
+function plainRecord(value: unknown, depth = 3): boolean {
+  if (capturePrimitive(value) || value === undefined) return true;
+  return depth > 0 && typeof value === 'object' && (Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype) && Object.values(value as object).every(v => plainRecord(v, depth - 1));
+}
+
 function captureFields<T extends object>(state: T, fields: readonly (keyof T)[]): Partial<T> {
   const result: Partial<T> = {};
   for (const key of fields) {
     const value = state[key];
     if (capturePrimitive(value)) result[key] = value;
     else if (Array.isArray(value) && value.every(capturePrimitive)) result[key] = value.slice() as T[typeof key];
+    // Lists of small records, such as the galaxies of a group: numbers, words and lists of them, nothing else.
+    else if (Array.isArray(value) && value.every(v => plainRecord(v))) result[key] = structuredClone(value) as T[typeof key];
   }
   return result;
 }
@@ -166,7 +180,9 @@ export function parseGalaxyState(json: string): PersistentGalaxyState {
     const saved = state.camera as CameraState | CameraStateV2;
     const v = 'anchor' in saved && saved.schema === 2 ? saved : migrateCameraV1(state.camera,state.params,state.obs);
     state.camera = restoreCamera(v);
-    state.params.kpcPerUnit = v.anchor.kpcPerUnit;
+    // A scale that follows from the galaxy is not written into it: the galaxy would count as another one and be made anew.
+    const { kpcPerUnit: _written, ...own } = state.params; void _written;
+    if (galaxyScale(own) === v.anchor.kpcPerUnit) delete state.params.kpcPerUnit; else state.params.kpcPerUnit = v.anchor.kpcPerUnit;
   }
   return state;
 }

@@ -29,6 +29,19 @@ jobs:
       - run: npm run typecheck
       - run: npm run validate:wgsl
 
+  # By itself: no other job needs it, so a fault here, or in the lint tool, holds up no page.
+  promises:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run promises
+
   page:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: check

@@ -30,14 +30,14 @@ var<private> hii_at: array<HiiActive, 12>;
 
 // Line light per 1e6 Lsun r of hydrogen light for a mix of the four groups.
 fn hii_lines(row: u32, mix: vec4f) -> Light {
-  let own = vt_tables[row + 7u];
-  return l_nebula(0u) * (mix.x * own.x) + l_nebula(1u) * mix.y + l_nebula(2u) * (mix.z * own.y) + l_rim() * (mix.w * vt_tables[row + 11u].x);
+  let own = vt_tables[row + HII_LINES];
+  return l_nebula(0u) * (mix.x * own.x) + l_nebula(1u) * mix.y + l_nebula(2u) * (mix.z * own.y) + l_rim() * (mix.w * vt_tables[row + HII_RIM].x);
 }
 // ... and with its complex's giant cloud, if it carries that.
-fn hii_weight(row: u32) -> f32 { let m = vt_tables[row + 5u]; return select(0.0, m.y, m.x > 0.0); }
+fn hii_weight(row: u32) -> f32 { let m = vt_tables[row + HII_GIANT_GAS]; return select(0.0, m.y, m.x > 0.0); }
 fn hii_reach(row: u32) -> f32 {
-  let more = vt_tables[row + 5u];
-  return max(hii_own(row), select(0.0, length(vt_tables[row + 4u].xyz) + more.y, more.x > 0.0));
+  let more = vt_tables[row + HII_GIANT_GAS];
+  return max(hii_own(row), select(0.0, length(vt_tables[row + HII_GIANT].xyz) + more.y, more.x > 0.0));
 }
 
 // Regions this span meets, clipped to it.
@@ -58,7 +58,7 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
       let seat = vt_hii_seat(q);
       if (seat.share <= 0.0) { continue; }
       let row = seat.row;
-      let cell = vt_tables[row + 1u];
+      let cell = vt_tables[row + HII_MAP];
       if (cell.z <= 0.0) { continue; }
       let g = vt_tables[row];
       let pc = q.params.y;
@@ -75,7 +75,7 @@ fn hii_begin(s: VtSpan, ray: VtRay) -> u32 {
       let t1 = min(s.t1, -b + h);
       if (t1 <= t0) { continue; }
       let px = (ray.fp0 + ray.fp_rate * max(-b, 0.0)) * lw * pc;
-      let kept = vt_tables[row + 10u].xy;
+      let kept = vt_tables[row + HII_SUM].xy;
       if (kept.x + kept.y > 0.0) {
         if (!hs_on) { hs_begin(sys, s.node[k], ray, pc); }
         hs_t = vec2f(min(hs_t.x, t0), max(hs_t.y, t1));
@@ -171,16 +171,16 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     if (t1 <= t0) { continue; }
     let row = (*h).row;
     let g = vt_tables[row];
-    let cloud = vt_tables[row + 2u];
-    let lum = vt_tables[row + 3u];
+    let cloud = vt_tables[row + HII_CLOUD];
+    let lum = vt_tables[row + HII_LIGHT];
     let p1 = (*h).oc + t1 * (*h).dl;
     let star = 0.5 * ((*h).oc + t0 * (*h).dl + p1);
     let ds = (t1 - t0) * (*h).scale;             // pc
     let part = (*h).show * ds;
-    let more = vt_tables[row + 5u];
+    let more = vt_tables[row + HII_GIANT_GAS];
     var giant = 0.0;
     if (more.x > 0.0) {
-      let pg = star - vt_tables[row + 4u].xyz;
+      let pg = star - vt_tables[row + HII_GIANT].xyz;
       let gg2 = dot(pg, pg);
       giant = hii_dust * more.x * max(exp(-4.5 * gg2 / (more.y * more.y)) - 0.011109, 0.0) / 0.988891;
       clouds += part * giant;
@@ -211,7 +211,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
     let V = max(hii_volume(K, w), 1e-5);
     let cut = exp(-clamp(k * D, -60.0, 60.0));
     // Emission per volume that uses this direction's photons, 1e49/s per pc^3.
-    let craft = vt_tables[row + 6u];
+    let craft = vt_tables[row + HII_CRAFT];
     let J = 0.5 * (A.used + B.used) * g.y * craft.z / (12.566371 * (R * R * R * V + 2.0 * a * a * R * hii_depth(K, w)));
     // The hot wind's surface is folded by the eddies it mixes with (Lancaster+2021 [R]; rms 0.3 of its radius [A]), not
     // by clumps: that would leave them as loose lit dots in the hollow.
@@ -312,7 +312,7 @@ fn hii_chord(s0: f32, s1: f32, b2: f32, within2: f32, reach2: f32) -> f32 {
 // depth from there; half: half its width, pc; kappa: V optical depth per pc; px: the region's radius in pixels.
 fn hii_shine(row: u32, sys: u32, at: vec3f, d: vec3f, t0: f32, t1: f32, half: f32, kappa: f32, px: f32, per_world: f32) -> vec4f {
   let g = vt_tables[row];
-  let reach = vt_tables[row + 8u].w;
+  let reach = vt_tables[row + HII_PLACE].w;
   let speed = length(d);
   let u = d / speed;
   let along = dot(at, u);
@@ -331,23 +331,23 @@ fn hii_shine(row: u32, sys: u32, at: vec3f, d: vec3f, t0: f32, t1: f32, half: f3
   let pos = off + 0.5 * (clamp(s0, -c, c) + clamp(s1, -c, c)) * u;
   let r = max(length(pos), 1e-3);
   // Which way the light gets out is the front map's to say; without one, the mean.
-  var wall = vt_tables[row + 9u].w;
+  var wall = vt_tables[row + HII_OWN].w;
   var open = 1.0;
-  let cell = vt_tables[row + 1u];
+  let cell = vt_tables[row + HII_MAP];
   let own = smoothstep(HII_MIN_PX, 2.0 * HII_MIN_PX, px);
   if (cell.z > 0.0 && own > 0.0) {
     let m = hii_level(cell, hii_oct(pos / r), u32(log2(cell.z / 16.0))).b;
-    let w = vt_tables[row + 6u].y * m.w * exp(m.y) * vt_tables[row + 3u].y / (1.0 + 2.0 * m.z + 2.0 * m.z * m.z);
+    let w = vt_tables[row + HII_CRAFT].y * m.w * exp(m.y) * vt_tables[row + HII_LIGHT].y / (1.0 + 2.0 * m.z + 2.0 * m.z * m.z);
     wall = mix(wall, w, own);
     open = mix(1.0, min((1.0 - m.w) / max(1.0 - g.z, 0.1), 4.0), own);
   }
   let k = vt_band(sys, 0u).xyz;
   let own_colours = vt_systems[sys].tables.x + VT_SYS_COLOUR;
-  let lum = vt_tables[row + 3u];
-  let mix7 = vt_tables[row + 7u];
+  let lum = vt_tables[row + HII_LIGHT];
+  let mix7 = vt_tables[row + HII_LINES];
   let lines = vt_tables[own_colours].xyz * mix7.x + vt_tables[own_colours + 1u].xyz + vt_tables[own_colours + 2u].xyz * mix7.y
-    + vec3f(vt_tables[own_colours].w, vt_tables[own_colours + 1u].w, vt_tables[own_colours + 2u].w) * (vt_tables[row + 11u].x * HII_RIM_MEAN);
-  let light = vt_tables[own_colours + 3u].xyz * vt_tables[row + 6u].w + lines * (lum.z * g.y * g.z);
+    + vec3f(vt_tables[own_colours].w, vt_tables[own_colours + 1u].w, vt_tables[own_colours + 2u].w) * (vt_tables[row + HII_RIM].x * HII_RIM_MEAN);
+  let light = vt_tables[own_colours + 3u].xyz * vt_tables[row + HII_CRAFT].w + lines * (lum.z * g.y * g.z);
   let through = b_attn(k, wall + kappa * max(r - lit, 0.0), 60.0) * b_phase(vt_band(sys, 2u).xyz, -dot(pos / r, u));
-  return vec4f(light * through * (all * per_world * per_world / 12.566371), halo * open * vt_tables[row + 9u].z);
+  return vec4f(light * through * (all * per_world * per_world / 12.566371), halo * open * vt_tables[row + HII_OWN].z);
 }

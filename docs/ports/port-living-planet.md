@@ -34,6 +34,27 @@ The planet's air and heat are now computed in slices on `foundation-unify`. The 
 
 The resources are `SunView.uniform`, `.depth` and `.sampler` (`src/engine/light/sun.ts`). `depth` is another texture after the first shadow: bind again when it changes. Multiply direct light only, never the sky's. Once the ground asks for its share itself, the join stops darkening bare ground (`bare` in `src/engine/surface/host.ts`); both at once would count the shadow twice.
 
-## The ground's own shader
+## The store of ground pages
 
-`land_hit` in `src/shaders/photometric/body/land.wgsl` is being mended against gaps in the terrain, on `exp/seamless`. Do not change that function here. Its bindings, its structs, `land_h` and the other functions stay as they are, so what builds on them goes on working.
+The width of ground texels is being mended on `exp/seamless`, in `ask()` and `follow()` of `src/photometric/body/land/store.ts`. The one line this port changes there, the call of `choose()` with `drowned`, stays free for it. Please leave the rest of those two functions alone.
+
+## Its places in the body trace
+
+`src/photometric/body/parts.ts` lists the fixed places of the trace and the one order of parts. This replaces point 5 above:
+
+- The living ball becomes a part with the id `living`: its line stands at `surface` and ends with `continue`; its functions go into `module`. No text of the trace is replaced any more.
+- It keeps bind groups 2 and 3. `BodyPass` has no hook for them yet, nor for its 32 strips: add both in one small block, and say so here.
+- `view_share` multiplies the direct light at `beam`, and in its own `falls()` on `o.beams[k]`.
+- Rings are a part too (`ringPart`); take out the copy (point 4). With rings and a living ball in one scene the shader is `living+rings`; `tests/unit/body-parts.test.ts` compiles every mix.
+
+## The ground carries the stones it does not show
+
+Nothing may pop. Loose stones are bodies near the eye (`src/kinds/loose-stones`); farther off, or while a patch is not there yet, the ground's own surface must carry them:
+
+- `broken`, 0 to 1, comes from the field `land.matter`, the number the placing reads (`src/engine/fields/near.ts`).
+- The share of ground under stones between d/2 and d wide is `share(d, k)` in `src/kinds/loose-stones/index.ts`, with k = 0.02 + 0.18 `broken`, times the setting `amount`, for d = 4, 2, 1, 0.5, 0.25 and 0.125 m.
+- For each width whose stones are not drawn as bodies, mix the rock into the ground by that share, colour and roughness: `matter_over(ground, rock, share)`. The bodies sink away between 0.48 and 1 of 450 d; the ground's share comes up over the same stretch.
+- Which cells are filled says `carried_there(layer: u32, face: u32, uv: vec2f) -> bool` in `src/engine/light/view.wgsl`: layer 0 is stones of 4 m, each further one half as wide, 5 the last; `face` and `uv` (-1 to 1) of the cube as in `land/cube.ts`. True: the bodies stand there, and the ground carries nothing of that width within their reach. It turns true when a cell is filled; its stones then grow in over 0.8 s, and the ground's share must go down over the same time. False also on another face of the cube than the eye's, and where stones are switched off.
+- It lies in the sun view's own uniform, so there is no new binding. That buffer is 976 bytes, and `SunView` has a last member `carried`: a shader that writes the struct by hand needs it too.
+
+The air: `airFor(sphere, bands, ground)` in `body/pass.ts` (from the spine) is the one way to the tables. `airNow` goes in there after `??`.

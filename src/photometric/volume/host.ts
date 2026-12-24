@@ -28,6 +28,8 @@ import { KPC, TAU_V_PER_H } from '../physics/spectrum/domain';
 import { localCavity } from '../subsystems/local-ism';
 import { SUN_POSITION } from '../milky-way';
 import type { VtPlace } from './placement';
+import { type CarriedField } from './carried';
+import { carriedContent, carriedKey, CarriedBricks, hangBricks } from './carried-gpu';
 import { rayParts, unsound } from './sound';
 import { originIn, placedFrame, systemAnchor, viewSystems } from './origin';
 import type { Frame } from '../../core/frames';
@@ -59,7 +61,7 @@ export const VT_BUDGET: VtPoolBudget = { dustSlots: 768 };
 const MAX_NODES = 65536;
 
 export interface VtDebugNode { lo: V3; edge: number; level: number; missing: boolean }
-export interface VtGalaxy { ctx: GalaxyStructureContext; place: VtPlace }
+export interface VtGalaxy { ctx: GalaxyStructureContext; place: VtPlace; carried?: CarriedField }
 /** What the picture's three channels see of one galaxy, at its own redshift (renderer.ts galaxyBands). */
 export interface GalaxyBands {
   /** Extinction over tau_V, single-scattering albedo and asymmetry. */
@@ -165,6 +167,7 @@ interface VtScene {
   frame: Frame; frames: Frame[]; places: VtPlace[]; tables: Float32Array;
   /** Group VT_GROUP for the march (origin-relative transforms) and for the fills (the tree's own). */
   bg?: GPUBindGroup; fillBg?: GPUBindGroup;
+  carried: CarriedBricks | null;
   /** Writes this scene's rows into the buffers every scene shares. Only for the scene that is shown. */
   commit: () => void;
 }
@@ -344,6 +347,7 @@ export class VtHost {
     half = Math.max(half, haloR + Math.hypot(haloC[0], haloC[1]));
     const zHalf = Math.max(haloZ + Math.abs(haloC[2]), ...parts.map(p => Math.abs(p.c[2]) + 0.6 * p.s));
     const tree = new VtTree(), maxLevel = 10;
+    const carried = CarriedBricks.of(gals.map(g => g.carried));
     const eyeRow = VT_FRAME_ROWS + VT_SYSTEM_ROWS * gals.length;
     const gasRow = eyeRow + VT_EYE_ROWS * gals.length;
     const hiiRow = gasRow + VT_GAS_BLOCK_ROWS * gals.length;
@@ -366,8 +370,9 @@ export class VtHost {
         R[3*j]! * v[0]! + R[3*j+1]! * v[1]! + R[3*j+2]! * v[2]!) as V3;
       const transform = (v:V3) => rotate(v.map((x,j)=>(x-centre[j]!)/scale));
       const single = gals.length === 1;
-      const radius = single ? half : Math.max(4.8,ctx.gas!.tables.maxR / ctx.gas!.tables.kpcPerUnit);
-      const height = single ? zHalf : 2.25;
+      const own = gals[i]!.carried;
+      const radius = Math.max(single ? half : Math.max(4.8,ctx.gas!.tables.maxR / ctx.gas!.tables.kpcPerUnit), ...own ? [...own.lo, ...own.hi].map(Math.abs) : []);
+      const height = own ? Math.max(single ? zHalf : 2.25, Math.abs(own.lo[2]), Math.abs(own.hi[2])) : single ? zHalf : 2.25;
       const hc: V3 = single ? haloC : [0,0,0];
       const hr = single ? haloR : 4.8;
       const rootLevel = vtRootLevel(radius);
@@ -377,14 +382,17 @@ export class VtHost {
       vtFillComp(comp,0,{rotation:identity, scale:1, centre:[0,0,0], layer:i, primary:true});
       const sysRows = vtSystemRows({ctx,ism:inp.ism,lutReady:true,gasParams:layer.params,localPerWorld:1/scale,
         rootLevel,maxLevel,halo:{z:hc[2],height:.78,r:hr,zExt:inp.ism.softHaloEdge===false?-haloZ:haloZ}});
+      if (own) comp[21] = own.left;
+      if (ctx.gasFree) comp[21] = 0;
       vtSystemComps(sysRows,comp,l=>gasRow+VT_GAS_BLOCK_ROWS*l);
-      const own=hii.light[i]!;
-      sysRows.set([own.near, own.reach/(1000*ctx.gas!.kpcPerUnit), own.light], 4*VtSysRow.hii);
+      const lit=hii.light[i]!;
+      sysRows.set([lit.near, lit.reach/(1000*ctx.gas!.kpcPerUnit), lit.light], 4*VtSysRow.hii);
       tables.set(sysRows,4*tableRow);
       tables.set(vtGasBlock(layer.params,layer.hydrogen),4*(gasRow+VT_GAS_BLOCK_ROWS*i));
       tree.addSystem({rotation:R,scale,translation:transform([0,0,0]),aabbLo:[-radius,-radius,-height],
-        aabbHi:[radius,radius,height],rootLevel,maxLevel,kpcPerUnit:k,tableRow,eyeRow:eyeRow+i*VT_EYE_ROWS});
-      content.push(sceneContent([{content:parts[i]!.content,R:identity,c:[0,0,0],s:1}],{c:hc,r:hr,z:haloZ},single?VT_CONTENT_CAP:-1));
+        aabbHi:[radius,radius,height],rootLevel,maxLevel,kpcPerUnit:k,tableRow,eyeRow:eyeRow+i*VT_EYE_ROWS,...own && {key:carriedKey(i,own)}});
+      if (own) { hangBricks(tree, i, own, carried!.first[i]!, {c:hc,r:hr,z:haloZ}); content.push(carriedContent(own, {c:hc,r:hr,z:haloZ})); }
+      else content.push(ctx.gasFree ? sceneContent([],null,-1) : sceneContent([{content:parts[i]!.content,R:identity,c:[0,0,0],s:1}],{c:hc,r:hr,z:haloZ},single?VT_CONTENT_CAP:-1));
       const list:VtPrimSource[]=[];
       const solar = vtSolarLayer(ctx);
       if (solar && single) {
@@ -433,7 +441,7 @@ export class VtHost {
     const frame = sceneFrame(k);
     const places = gals.map(g => g.place);
     const scene: VtScene = { key: inp.key, records: inp.catalogue?.splats, frame, places, tables, hii, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), tree, pool, res, fill, gas, content, prims, fixed: prims, fillData, kpcPerUnit: k, light,
-      gasMass: gals.map(g => gasMass(g.ctx.gas!)), eyeRow, bandsKey: '', tableKey: '', primsAt: -1, maxLevel, commit };
+      gasMass: gals.map(g => gasMass(g.ctx.gas!)), eyeRow, bandsKey: '', tableKey: '', primsAt: -1, maxLevel, commit, carried };
     return scene;
   }
 
@@ -640,6 +648,9 @@ export class VtHost {
     }
   }
 
+  /** The shown scene has carried gas: the march needs its kernels for that (carried-wgsl.ts). */
+  get carries(): boolean { return !!this.scene?.carried; }
+
   /** A stored flow belongs to the first galaxy whose box holds all of it (-1: none, and its light stays with its points). */
   private flowSystem(f: VtPrimSource): number {
     return this.scene ? this.scene.tree.systems.slice(0, this.scene.content.length).findIndex(m => {
@@ -694,6 +705,7 @@ export class VtHost {
   /** Group VT_GROUP for this scene (or the empty tree before the first build). `fill`: points in the scene frame, not relative to the camera origin. */
   bindGroup(fill = false): GPUBindGroup | null {
     const sc = this.scene, library = this.flows.library, F = VT_FLOW_BINDINGS;
+    sc?.carried?.keep(this.device, this.tiles);
     // A piece that arrives brings a new texture: both groups of the scene must be made again.
     if (this.libraryAt !== library.version) { this.libraryAt = library.version; if (sc) sc.bg = sc.fillBg = undefined; }
     if (this.tilesAt !== this.tiles.version) { this.tilesAt = this.tiles.version; if (sc) sc.bg = sc.fillBg = undefined; }

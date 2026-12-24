@@ -449,3 +449,23 @@ it('counts invalid samples before replacement across readbacks',()=>{
   owner.sanitise(Float32Array.of(-Infinity,0));
   expect(owner.nonFiniteCount).toBe(3);
 });
+
+it('hears an error of its own while it asks for a device again, and does not wait for ever', async () => {
+  const {owner, requestAdapter} = harness();
+  requestAdapter.mockResolvedValue(null as never);
+  for (let i = 0; i < 12 && owner.phase !== 'failed'; i++) { if (i === 0) await owner.connect(); await vi.advanceTimersByTimeAsync(10_000); }
+  expect(owner.phase).toBe('failed');
+  // A listener of ours throws once, in the middle of the next attempt.
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const asked = requestAdapter.mock.calls.length;
+  const real = (owner as unknown as {unconnected(m: string): void}).unconnected.bind(owner);
+  let thrown = false;
+  (owner as unknown as {unconnected(m: string): void}).unconnected = m => { if (!thrown) { thrown = true; throw new Error('a listener of ours'); } real(m); };
+  expect(owner.askAgain()).toBe(true);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(requestAdapter.mock.calls.length).toBe(asked + 1);
+  expect(thrown).toBe(true);
+  expect(owner.phase).toBe('failed');
+  expect(owner.faults.log.join()).toContain('a listener of ours');
+  owner.close();
+});

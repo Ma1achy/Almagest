@@ -8,6 +8,10 @@ export const MATERIAL_WORDS = 16;
 export const OWN_NUMBERS = 10;
 const ANSWERS: (keyof Answers)[] = ['heat', 'water', 'wind', 'life', 'touch', 'time', 'radiation'];
 
+/** A thickness as one byte: 0 is none, 1 to 255 run evenly in the logarithm from 1 um to 0.1 m. */
+const THIN = { from: 1e-6, to: 0.1 } as const, THIN_LN = Math.log(THIN.to / THIN.from);
+const thinByte = (m: number) => m > 0 ? 1 + Math.round(254 * Math.min(Math.max(Math.log(m / THIN.from) / THIN_LN, 0), 1)) : 0;
+const thinM = (b: number) => b ? THIN.from * Math.exp((b - 1) / 254 * THIN_LN) : 0;
 const two16 = (a: number, b: number) => ((b & 0xffff) << 16 | (a & 0xffff)) >>> 0;
 const halves = (a: number, b: number) => two16(f32ToF16Bits(a), f32ToF16Bits(b));
 const row16 = (x: number) => {
@@ -35,7 +39,7 @@ export function packMaterial(r: MaterialRow, out = new Uint32Array(MATERIAL_WORD
     (r.family & 255 | (r.form & 255) << 8 | (r.flags & 0xffff) << 16) >>> 0, r.seed >>> 0,
     two16(row16(r.sub[0]), row16(r.sub[1])), two16(row16(r.sub[2]), row16(r.sub[3])), shareBytes(r.share),
     two16(row16(r.film), f32ToF16Bits(r.filmUm)), halves(r.rough, r.reliefM), halves(p.length, p.height), halves(p.depth, p.joint),
-    unorm4(ANSWERS.slice(0, 4).map(k => r.answers[k])), unorm4(ANSWERS.slice(4).map(k => r.answers[k])),
+    unorm4(ANSWERS.slice(0, 4).map(k => r.answers[k])), unorm4([...ANSWERS.slice(4).map(k => r.answers[k]), thinByte(r.thickM) / 255]),
     ...[0, 2, 4, 6, 8].map(i => halves(own(i), own(i + 1))),
   ], at);
   return out;
@@ -50,6 +54,6 @@ export function unpackMaterial(w: Uint32Array, at = 0): MaterialRow {
     family: word(0) & 255, form: word(0) >>> 8 & 255, flags: high(0), seed: word(1),
     sub: [wide(low(2)), wide(high(2)), wide(low(3)), wide(high(3))], share: from4(word(4)) as [number, number, number, number],
     film: wide(low(5)), filmUm: f16BitsToF32(high(5)), rough, reliefM, piece: { length, height, depth, joint },
-    answers: Object.fromEntries(ANSWERS.map((k, i) => [k, a[i]!])) as unknown as Answers, own: [11, 12, 13, 14, 15].flatMap(half),
+    answers: Object.fromEntries(ANSWERS.map((k, i) => [k, a[i]!])) as unknown as Answers, thickM: thinM(word(10) >>> 24), own: [11, 12, 13, 14, 15].flatMap(half),
   };
 }

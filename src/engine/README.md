@@ -9,7 +9,7 @@ Parts shared by every kind of thing, as [`docs/modules.md`](../../docs/modules.m
 | `rows` | from one declaration: how a record is written into the shared pool, and read here and in the shader |
 | `fields/` | what kinds must agree on (height of the ground, water, climate, air): one owner each, changes in a fixed order |
 | `items`, `choose` | what exists near by, where it is from the eye, and which level of it is drawn: no memory, so the way there cannot be seen |
-| `place` | fills the ground round the eye, cell by cell |
+| `place`, `fields/near` | fills the ground round the eye, cell by cell, in the workers; what the ground there is |
 | `jobs`, `crew`, `builds` | one queue for work in workers, open to anybody with an id and a list of jobs, one for work on the graphics card; the largest error on the screen first |
 | `compose` | joins a kind's shader functions with what the engine gives them |
 | `things` | what stands in the world, apart from any device |
@@ -27,7 +27,7 @@ Check the joined shader texts with `node tools/kinds/naga.mjs` (needs `naga`).
 
 After the spheres are traced (`body/pass.ts`), for each of eight strips of the picture:
 
-1. **See.** The depth of the ground where it covers a pixel whole, then one draw a thing: a corner comes from the kind's `K_pose`. Kept a sample: thing, part, edge, own number, normal, uv, depth. Four samples a pixel, 80 bytes, for one strip only (58 MB at 3024 x 1890).
+1. **See.** The depth of the ground where it covers a pixel whole, then one draw a thing, or one a level where its groups of pieces need several: a corner comes from the kind's `K_pose`. Kept a sample: thing, part, edge, own number, normal, uv, depth. Four samples a pixel, 80 bytes, for one strip only (58 MB at 3024 x 1890).
 2. **Light.** One compute shader a kind, over the rectangle its things may touch. Samples of one surface are lit once. Suns, their eclipses and the air come from the spheres' own shaders (`body/light.wgsl`, `body/air.wgsl`).
 3. **Join.** What the things hide is taken out of the spheres' light, their own light put in, into three planes of the same formats. The galaxy's passes read those in place of the spheres'.
 
@@ -37,4 +37,6 @@ Before the spheres are traced, the **sun view** is brought up to date (`light/`)
 
 On ground without air the join darkens the spheres' light by itself, as for level ground; with air, or in bands where heat is seen, the ground's own shader must call `view_share`, and until it does a thing casts no shadow there.
 
-Not there yet: the ground's own shadow on things (a stone in the shade of a hill is lit), shadows of any but the strongest sun, light through thin things, a light list away from star systems, and the ink and chalk modes, which draw the spheres only.
+What is put on the ground while somebody looks comes in over 0.8 s (`there` in the head, `arrived` in `kind.wgsl`); until then only the ground is to be seen. **For the ground's own shader:** it should carry what is not there yet from the same record, the field `land.matter` (`broken`; how much of it each width of stones covers is `share` in `src/kinds/loose-stones/index.ts`). `carried_there(layer, face, uv)` in `light/view.wgsl` says whether a width of stones (layer 0: 4 m, each further one half) stands there as bodies by now. It does not do so yet.
+
+Not there yet: the shadow of a planet's rings on things (`surface/pipes.ts` reads `body/light.wgsl` as plain text, so its `light_at` knows no rings; it must take the text with the scene's parts, by one function shared with the body trace, and their bindings: no second copy of the law), the ground's own shadow on things (a stone in the shade of a hill is lit), shadows of any but the strongest sun, light that has come through one leaf and falls on the next (the sun view takes every thing for opaque), a light list away from star systems, and the ink and chalk modes, which draw the spheres only.

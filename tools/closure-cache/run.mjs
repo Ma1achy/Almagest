@@ -19,7 +19,7 @@ const cfg = { root, envDir: false, cacheDir: join(T, 'vite'), configLoader: 'run
   // CC_CELLS: another number of light cells across the view.
   load(id) { if (process.env.CC_CELLS && id.endsWith('/photometric/dust-volume.ts')) { const a = read(id, 'utf8'), b = a.replace('cells: 48,', `cells: ${process.env.CC_CELLS},`); if (a === b) throw Error('cells hook'); return b }
     // CC_STEPS: another limit on a ray's steps, for stills marched in finer ones.
-    if (process.env.CC_STEPS && id.endsWith('/photometric/dust-volume-march.wgsl?raw')) { const a = read(id.split('?')[0], 'utf8'), b = a.replace('DV_MAX_STEPS: u32 = 1024u', `DV_MAX_STEPS: u32 = ${process.env.CC_STEPS}u`); if (a === b) throw Error('steps hook'); return 'export default ' + JSON.stringify(b) }
+    if (process.env.CC_STEPS && id.endsWith('/photometric/march/stars.wgsl?raw')) { const a = read(id.split('?')[0], 'utf8'), b = a.replace('DV_MAX_STEPS: u32 = 8192u', `DV_MAX_STEPS: u32 = ${process.env.CC_STEPS}u`); if (a === b) throw Error('steps hook'); return 'export default ' + JSON.stringify(b) }
     if (!id.endsWith('/photometric/sky-and-lensing.wgsl?raw')) return
     const a = read(id.split('?')[0], 'utf8'), b = a.replace('observed = detector_image(p_px,filtered.xyz);', 'observed = filtered.xyz;'); if (a === b) throw Error('detector hook'); return 'export default ' + JSON.stringify(b) } }] }
 let server, browser, bad = 0

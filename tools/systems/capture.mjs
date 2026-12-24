@@ -49,7 +49,7 @@ try {
   await page.goto(server.resolvedUrls.local[0] + 'headless.html?submitBudgetMs=50&scenario=milky_way', { timeout: 120000 });
   await page.waitForFunction(() => window.__galaxySession, null, { timeout: 180000 });
   const ready = () => page.waitForFunction(whole => { const s = window.__galaxySession, t = s.telemetry(), now = performance.now(), f = s.renderer.gpu.frames;
-    const ok = !s.renderer.resources?.body?.ringsWaited && (!globalThis.__scene || s.renderer.resources?.body?.scene === globalThis.__scene) && globalThis.__landReady !== false && f >= globalThis.__from + 1 && (!whole || globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && t?.dustAccumulating === false && !t.opticsPending);
+    const ok = !s.renderer.resources?.body?.partsWaited && (!globalThis.__scene || s.renderer.resources?.body?.scene === globalThis.__scene) && globalThis.__landReady !== false && f >= globalThis.__from + 1 && (!whole || globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && t?.dustAccumulating === false && !t.opticsPending);
     if (!ok) globalThis.__since = 0; else globalThis.__since ||= now; return ok && now - globalThis.__since > (whole ? 1500 : 200); }, process.env.WHOLE === '1', { timeout: 400000, polling: 250 });
   for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
     const t0 = Date.now(); let note = '';

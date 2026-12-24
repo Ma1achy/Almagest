@@ -12,7 +12,7 @@ struct CrfBody { t: f32, h: f32, l: f32, dust: f32 }
 var<private> crf_at: array<CrfActive, 12>;
 var<private> crf_body: array<CrfBody, 72>;      // CRF_HELD a region, in order along the ray
 
-fn crf_block(row: u32) -> u32 { return u32(vt_tables[row + 6u].x); }
+fn crf_block(row: u32) -> u32 { return u32(vt_tables[row + HII_CRAFT].x); }
 
 // ------------------------------------------------------------ small bodies (young.ts youngAt, youngRay)
 fn crf_noise(seed: f32, k: f32) -> f32 {
@@ -171,7 +171,7 @@ fn crf_level(cell: vec4f, uv: vec2f, l: u32) -> vec4f {
 }
 fn crf_knot(row: u32, p: vec3f, px: f32) -> CrfKnot {
   let r = max(length(p), 1e-6);
-  let cell = vt_tables[row + 1u];
+  let cell = vt_tables[row + HII_MAP];
   let uv = hii_oct(p / r);
   let lod = clamp(log2(max(px / r * cell.z / 3.5449077, 1e-6)), 0.0, log2(cell.z / 8.0));
   let l = u32(lod);
