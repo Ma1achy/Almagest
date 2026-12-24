@@ -30,6 +30,7 @@ fn point_put(at: u32, v: vec3f) { pool[at] = bitcast<u32>(v.x); pool[at + 1u] = 
     let s = sqrt(1.0 - high * high) * (cos(turn) * side + sin(turn) * fore) + high * up;
     let n = normalize(s / form.half_m);
     var m = mat_at(form.mat, s * form.half_m, n, 2.0 * form.reach, Cause(0.0, 0.5, dot(n, it.up), 0.0));
+    m.lamp = form.lamp;
     m.rough = max(m.rough, LEAST_SPREAD);
     // Asked for from outside all that it draws: its own mesh in the sun view is no shade on it.
     let off = n * form.reach;

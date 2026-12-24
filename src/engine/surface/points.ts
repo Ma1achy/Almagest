@@ -18,7 +18,7 @@ import type { Planes } from './planes';
 
 /** A point's own words, after a head in the same row. The last three are written by points.wgsl. */
 export const POINT = new RowLayout({ fixed: {
-  half_m: 'vec3f', filled: 'f32', mat: 'material', /** Radius round the middle that holds the whole thing, m. */ reach: 'f32',
+  half_m: 'vec3f', filled: 'f32', mat: 'material', lamp: 'vec2f', /** Radius round the middle that holds the whole thing, m. */ reach: 'f32',
   /** Share of it that the point stands for; the mesh has the rest. */ share: 'f32', /** Its mesh among the heads, from 1; 0: there is none. */ own: 'u32',
   /** Light and heat it sends to the eye, times its angle, sr: as they leave it, and through the air before the eye. */ bare: 'vec3f', hazed: 'vec3f', omega: 'f32',
 } }, HEAD.words);
@@ -88,7 +88,7 @@ export class Points {
     far.forEach(({ of, seen, form, share }, i) => {
       const at = i * POINT.words, zero = [0, 0, 0];
       HEAD.write({ ...head(seen), row: 0, made: 0, level: 0, item: of.entry.item.n, sort: 0, there: 1, mesh: 0, pieces: 0, joints: 0 }, this.words, at, material);
-      POINT.write({ half_m: form.halfM, filled: form.filled ?? 1, mat: form.material, reach: of.entry.reachM + Math.hypot(...form.at ?? zero), share: share * there(of), own: own(of), bare: zero, hazed: zero, omega: 0 }, this.words, at, material);
+      POINT.write({ half_m: form.halfM, filled: form.filled ?? 1, mat: form.material, lamp: form.lamp ?? [0, 0], reach: of.entry.reachM + Math.hypot(...form.at ?? zero), share: share * there(of), own: own(of), bare: zero, hazed: zero, omega: 0 }, this.words, at, material);
     });
   }
 

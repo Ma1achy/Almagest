@@ -12,6 +12,8 @@ export const HEAD = new RowLayout({ fixed: {
   z: 'vec3f', item: 'u32',
   /** Straight up, on the item's axes. `body`: the world it stands on, a row of the spheres. */
   up: 'vec3f', body: 'u32',
+  /** Towards the middle of the strongest sun, a unit vector on the item's axes: also when something stands before it. */
+  sun: 'vec3f',
   /** What moves past it, m/s on the item's axes (field `medium`), and how warm it is, K. */
   wind: 'vec3f', kelvin: 'f32',
   /** Height of its origin over the sphere, km. */
