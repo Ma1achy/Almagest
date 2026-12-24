@@ -57,3 +57,16 @@ for (const id of PRESETS) for (const [name, go] of Object.entries(CASES)) for (c
   if (process.env.RESTORE_LIST) console.log('CASE', id, name, '|', away, '\n' + out.map(x => '   D ' + x).join('\n'));
   expect(out).toEqual([]);
 });
+
+it.each(['spiral', 'merger_parallel_tails'])('begins to fly at the view that is shown after a kept orbit of %s is opened', scene => {
+  const at = (e: ReturnType<typeof rig>['engine']) => { const c = e.view(); return [...cameraEye(c), ...Array.from(cameraRotationMatrix(c) as ArrayLike<number>), 2 * Math.atan(c.height / 2 / (cameraFocalPx(c) * (c.digitalZoom ?? 1)))]; };
+  const same = (a: number[], b: number[]) => { expect(a).toHaveLength(13); a.forEach((v, i) => expect(Math.abs(v - b[i]!)).toBeLessThan(1e-9 * Math.max(1, Math.hypot(...a.slice(0, 3))))); };
+  const a = rig(720, 450, scene); a.m.attach(a.engine); a.m.wake(); a.engine.look(140, -60); a.engine.approach(.7); a.run(3); expect(a.session.camera.mode ?? 'orbit').toBe('orbit');
+  // The fields of flight are left over from anywhere: an orbit does not use them.
+  Object.assign(a.session.camera, { flyPos: [3, 4, 5], flyQuat: [0, 0, 0, 1], fovYDeg: 7 }); const shown = at(a.engine), kept = a.engine.saved();
+  const b = rig(720, 450, 'spiral'); b.m.attach(b.engine); b.m.wake(); b.m.openPicture(kept); for (let i = 0; i < 40 && (b.engine.trip || !i); i++) b.run(.5);
+  expect(b.session.camera.mode ?? 'orbit').toBe('orbit'); same(shown, at(b.engine));
+  b.m.wake(); b.m.act('fly'); expect(b.session.camera.mode).toBe('fly'); same(shown, at(b.engine)); b.run(.2); same(shown, at(b.engine));
+  // The comparison does see a turn.
+  b.engine.look(40, 0); b.run(.2); expect(() => same(shown, at(b.engine))).toThrow();
+});

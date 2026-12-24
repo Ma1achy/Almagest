@@ -726,7 +726,10 @@ export class Digicam {
     }
     if (e.trip) return { ...all, set: ['Stop', () => e.halt(), 'detent'] };
     const m = this.mode;
-    if (m === 'orbit') { const by = (x: number, y: number) => (again: boolean) => { const k = again ? 14 : 28; if (e.system) e.look(-x * k, -y * k); else e.look(x * k, y * k); this.touch(); }; return { left: ['', by(1, 0)], right: ['Turn', by(-1, 0)], up: ['Nearer', () => e.approach(.18), 'motor'], down: ['Farther', () => e.approach(-.18), 'motor'], set: this.looking && e.further().length ? [this.further ? 'Less' : 'More', () => { this.further = !this.further; }, 'detent'] : [this.looking ? 'Close' : 'Look', () => this.look()] }; }
+    if (m === 'orbit') {
+      const near = this.neighbours(), set: Duty = this.looking && e.further().length ? [this.further ? 'Less' : 'More', () => { this.further = !this.further; }, 'detent'] : [this.looking ? 'Close' : 'Look', () => this.look()];
+      return { left: ['', near.next && (() => near.next!(-1))], right: ['Next', near.next && (() => near.next!(1))], up: near.in, down: near.out, set };
+    }
     if (m === 'fly') { const k = 90; return { left: ['', () => e.look(-k, 0)], right: ['Turn', () => e.look(k, 0)], up: ['Faster', () => e.approach(.35), 'detent'], down: ['Slower', () => e.approach(-.35), 'detent'], set: [this.cruise ? 'Stop' : 'Go', () => { this.cruise = !this.cruise; if (!this.cruise) e.halt(); }, 'detent'] }; }
     if (m === 'walk') { if (!e.walking) return { ...all, set: ['Ground', () => { e.land(); this.tell('Ground'); }, 'ok'] }; const k = 90; return { left: ['', () => e.look(-k, 0)], right: ['Turn', () => e.look(k, 0)], up: ['Look up', () => e.look(0, -k)], down: ['Look down', () => e.look(0, k)], set: [this.cruise ? 'Stop' : 'Go', () => { this.cruise = !this.cruise; }, 'detent'] }; }
     if (m === 'time') { const t = e.time(); if (t.kind === 'none') return all; const sys = t.kind === 'system'; return { left: ['', () => { e.stepTime(-1); this.touch(); }, 'detent'], right: ['Step', () => { e.stepTime(1); this.touch(); }, 'detent'], up: [sys ? 'Faster' : '', sys ? () => e.faster(1) : null, 'detent'], down: [sys ? 'Slower' : '', sys ? () => e.faster(-1) : null, 'detent'], set: [t.playing ? 'Stop' : 'Play', () => e.play(), 'ok'] }; }
@@ -736,6 +739,18 @@ export class Digicam {
     if (m === 'camera' && this.fresh) { const x = this.fresh; return { left: none, right: ['Share', () => { this.view(x, false); this.open('share', { slot: String(x.id) }, true); }], up: ['Open', () => this.view(x, false)], down: ['Album', () => { this.fresh = null; this.toAlbum(x); }], set: ['Next picture', () => this.heard(this.shoot(), 'No picture')] }; }
     if (m === 'camera') { const rows = this.quick(), r = rows[this.camRow % rows.length]!, go = (d: number) => () => { this.camRow = (this.camRow + d + rows.length) % rows.length; this.sound('move'); this.touch(); }; return { up: ['', go(-1)], down: ['Next', go(1)], left: [r.share !== undefined ? 'Less' : '', r.step ? a => r.step!(-1, a) : null, 'detent'], right: [r.share !== undefined ? 'More' : 'Change', r.step ? a => r.step!(1, a) : null, 'detent'], set: [r.id === 'all' ? 'Open' : 'Picture', () => r.id === 'all' ? this.open('gear') : this.heard(this.shoot(), 'No picture')] }; }
     return all;
+  }
+  /** What lies beside, inside and outside the place one looks at. Turning and coming nearer have keys, sticks and the pointer of their own. */
+  private neighbours(): { next: ((d: number) => void) | null; in: Duty; out: Duty } {
+    const e = this.engine!;
+    if (e.trip) return { next: null, in: ['', null], out: ['', null] };
+    if (e.system) {
+      const all = e.ids(), t = e.targets(), now = all.indexOf(e.nearest()?.id ?? ''), to = (d: number) => { const id = all[(now + d + all.length) % all.length]!; this.goTo(id, t.find(x => x.id === id)?.name ?? ''); };
+      return { next: all.length > 1 ? to : null, in: e.nearest()?.albedo !== undefined ? ['Land', () => this.act('walk')] : ['', null], out: ['Galaxy', () => this.goTo('galaxy', 'Galaxy')] };
+    }
+    const all = e.scenes, now = all.findIndex(s => s.id === e.session.activeScenario.id), open = (id: string, name: string) => { this.sound('ok'); e.loadScene(id); this.mode = e.mode; this.tell(name, 'green'); };
+    return { next: all.length > 1 ? d => { const s = all[(now + d + all.length) % all.length]!; open(s.id, e.nameOf(s)); } : null,
+      in: ['Star system', () => { const star = e.aheadStar(); if (star) { this.sound('ok'); e.goStar(star); this.tell('Star ahead'); } else open('system:' + e.session.params.seed, 'Star system'); }], out: ['Map', () => this.act('map')] };
   }
   /** The few values beside the viewfinder. */
   quick(): Row[] {
@@ -801,7 +816,7 @@ export class Digicam {
     if (this.mode === 'light') return ['Light', this.engine!.film.deviceInUse(e.session)];
     if (this.mode === 'camera' && this.fresh) return [String(Math.abs(this.fresh.id)).padStart(3, '0'), ''];
     if (this.mode === 'camera') return [this.quick()[this.quickRow]?.name ?? 'Camera', ''];
-    return this.mode === 'orbit' ? [e.name(), say.length(e.distance())] : [MODES.find(m => m[0] === this.mode)![1], ''];
+    return this.mode === 'orbit' ? [e.name(), ''] : [MODES.find(m => m[0] === this.mode)![1], ''];
   }
 }
 
