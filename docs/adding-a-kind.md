@@ -81,6 +81,8 @@ The engine asks for the cells round the eye. Causes come only from `ctx`: the se
 const height = ctx.fields.at('land.height', { body: ctx.body.id, dir });
 ```
 
+An item's `place` is a frame's id (`cell.frame`), an offset in it and `standing(up, heading)` from `src/engine/stand.ts`, which puts the item's z upright. Things are made on right-handed axes; do not build a turn from the frame's axes by hand.
+
 Until somebody owns a field it answers for a flat, dry, mild, grey world (`src/engine/fields/stubs.ts`), so you can begin before your neighbours exist. If your kind owns or changes a field, say so in `fields`; two owners, or fields that wait for one another in a ring, stop the start with the names.
 
 ## 7. Scenes and tests
@@ -102,6 +104,6 @@ The free tests pass. It draws at level 0 with nothing ready. Off leaves the pict
 ## What works today
 
 - Kinds, rows, levels, jobs as pure functions, matter, fields with stubs, the free tests: yes.
-- Drawing in the engine: not yet. Host, queues and placing round the eye come next (commits C and D).
+- Drawing in the engine: the host stands (`src/engine/README.md`), near a star system only. Things put by hand: `renderer.things.put(cell, kind, items)`; kinds that fill the ground: `renderer.things.chosen = { deer: {} }`.
 - Shadows of things on one another and on the ground: not yet (commit E).
 - Light through thin things (`thick_m`), and things that shine: not yet. Do not make up your own.

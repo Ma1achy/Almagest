@@ -91,6 +91,8 @@ export class RendererOwner {
     this.gpu.bodies = scene;
     this.resources?.showBodies(scene);
   }
+  /** What stands on the worlds of the system. It outlives the device. */
+  get things() { return this.gpu.things; }
   /** The catalogue as the sky behind the scene, or null: the painted deep field. It outlives the device. */
   get universe() { return this.gpu.universe; }
   set universe(sky: SkySource | null) { this.gpu.universe = sky; }
@@ -248,7 +250,7 @@ export class RendererOwner {
     }
     const {faults} = gpu;
     // Asked for only after errors: what a pass that is out waits to see change, and what a stopped renderer does.
-    const scene = () => JSON.stringify([args[6] ?? args[0], args[2], gpu.bodies], (_, v: unknown) => typeof v === 'bigint' ? String(v) : v);
+    const scene = () => JSON.stringify([args[6] ?? args[0], args[2], gpu.bodies, gpu.things.edits], (_, v: unknown) => typeof v === 'bigint' ? String(v) : v);
     if (faults.changed(scene)) resources.forget();
     try {
       const telemetry = lease.scope('Display frame', () => resources.render(...args));
@@ -266,7 +268,7 @@ export class RendererOwner {
 
   /** False while an error of ours that no pass can be blamed for stands in the way of just this view. */
   mayDraw(params: ProceduralGalaxyParams, camera: CameraState, obs: ObsState): boolean {
-    return this.gpu.faults.mayDraw(() => JSON.stringify([params, camera, obs, this.gpu.bodies], (_, v: unknown) => typeof v === 'bigint' ? String(v) : v));
+    return this.gpu.faults.mayDraw(() => JSON.stringify([params, camera, obs, this.gpu.bodies, this.gpu.things.edits], (_, v: unknown) => typeof v === 'bigint' ? String(v) : v));
   }
 
   restartWorker() { this.current.prefetch?.restart(); }

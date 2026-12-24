@@ -69,6 +69,9 @@ import dustClosureMarchWgsl from '../shaders/photometric/dust-closure-march.wgsl
 import dustClosureReadWgsl from '../shaders/photometric/dust-closure-read.wgsl?raw';
 import layerFrontWgsl from '../shaders/photometric/body/front.wgsl?raw';
 import { BodyPass } from './body/pass';
+import { workerCrew } from '../engine/crew';
+import { ItemHost } from '../engine/surface/host';
+import { KINDS } from '../kinds/index';
 import { systemFrames, type BodyScene } from './body/scene';
 import { flightFrames } from './scene/frames';
 import flowWgsl from '../shaders/photometric/volume/flow.wgsl?raw';
@@ -694,6 +697,7 @@ export class RenderResources {
   private readonly volCompiler = new VolumetricLightingCompiler();
   private readonly dustVolume = new DustVolume();
   private body!: BodyPass;
+  private items!: ItemHost;
   private drawn?: DrawnStage;
   /**
    * Resolves when the next snapshot frame can be the converged image: the
@@ -910,6 +914,7 @@ export class RenderResources {
     this.lastModelKey = ''; this.lastParamsEpoch = -1;
     this.dustVolume.remake();
     this.body.remake();
+    this.items.remake();
     retire(this.device!, this.cellPlane);
     this.cellPlane = undefined;
     this.forget();
@@ -920,6 +925,7 @@ export class RenderResources {
     this.film?.destroy();
     this.telescope?.destroy();
     this.dustVolume.destroy();
+    this.items?.destroy();
     this.body?.destroy();
     this.previewFilm?.destroy();
     for (const worker of this.workers) worker.stop();
@@ -1019,6 +1025,11 @@ export class RenderResources {
     }));
     this.dustVolume.onReady = () => this.owner.onOpticsReady?.();
     this.body.landLayers = this.owner.landLayers;
+    this.items = new ItemHost(device, this.body, this.owner.things, {
+      kinds: KINDS, crew: () => workerCrew(() => new Worker(new URL('../kinds/worker.ts', import.meta.url), { type: 'module' })),
+      onReady: () => { this.opticalFrame = null; this.owner.onOpticsReady?.(); }, leftOut: () => this.owner.faults.passesOut.includes('items'),
+    });
+    this.owner.things.onChange = () => { this.opticalFrame = null; this.owner.onOpticsReady?.(); };
     this.showBodies(this.owner.bodies);
     compute('bakePipe', { layout: 'auto', compute: { module: device.createShaderModule({ label: 'bake turbulence', code: bakeTurbulence3dWgsl }), entryPoint: 'main' } }, pipe => lease.scope('Bake turbulence', () => {
       const enc = device.createCommandEncoder(), pass = enc.beginComputePass(), n = TURB_3D_RES / 4;
@@ -1507,8 +1518,8 @@ export class RenderResources {
       { binding: 6, resource: { buffer: this.fgTransBuf! } },
       { binding: 8, resource: { buffer: this.tileCountsBuf! } },
       ...this.dustVolume.rasterEntries(),
-      { binding: 22, resource: this.body.through.createView() },
-      { binding: 23, resource: this.body.dist.createView() },
+      { binding: 22, resource: this.items.layer.through.createView() },
+      { binding: 23, resource: this.items.layer.dist.createView() },
     ];
     this.rasterBg = bindBands(this.rasterTilesPipe!, rasterEntries);
     this.spillBg = dev.createBindGroup({
@@ -1546,8 +1557,8 @@ export class RenderResources {
       { binding: 12, resource: { buffer: this.telescope!.result } },
       { binding: 14, resource: { buffer: this.autoExpStateBuf! } },
       { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
-      { binding: 27, resource: this.body.light.createView() },
-      { binding: 28, resource: this.body.through.createView() },
+      { binding: 27, resource: this.items.layer.light.createView() },
+      { binding: 28, resource: this.items.layer.through.createView() },
       { binding: 29, resource: this.body.front.createView() },
     ];
 
@@ -1943,8 +1954,9 @@ export class RenderResources {
     f32[75] = Number(allowTiles && virtual && obs.presentMode === 1 && !dbgMode &&
       this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0);
     f32[67] = Math.min(2, Math.hypot(.5, guiding));
-    this.body.write(effCamera, flightFrames(scale, this.body.scene ? systemFrames(this.body.scene) : undefined), nearClip, grid.solidAngleArcsec2,
-      { channels: channelBands(obs), z: bandRedshift(obs) }, this.frameSeconds);
+    const flight = flightFrames(scale, this.body.scene ? systemFrames(this.body.scene) : undefined), bands = { channels: channelBands(obs), z: bandRedshift(obs) };
+    this.body.write(effCamera, flight, nearClip, grid.solidAngleArcsec2, bands, this.frameSeconds);
+    if (this.items.write(effCamera, flight, bands, grid.solidAngleArcsec2 * (Math.PI / 648000) ** 2)) this.invalidateBindGroups();
     f32.set(this.body.cfg, 76);
     // The march counts depth from the camera's numeric origin.
     this.body.at[2]! -= shift;
@@ -2694,6 +2706,7 @@ export class RenderResources {
     b.cullBg = this.cullBg!;
     b.dustVolume = this.dustVolume;
     b.body = this.body;
+    b.items = this.items;
     b.prefixTilesPipe = this.prefixTilesPipe!;
     b.prefixBg = this.prefixBg!;
     b.scatterTilesPipe = this.scatterTilesPipe!;
@@ -2732,7 +2745,7 @@ export class RenderResources {
             projPrimsBuf: this.projPrimsBuf,
             tileBoundsBuf: this.tileBoundsBuf,
             autoExpStateBuf: this.autoExpStateBuf,
-            layerViews: [this.body.through.createView(), this.body.dist.createView()],
+            layerViews: [this.items.layer.through.createView(), this.items.layer.dist.createView()],
           }
         : undefined;
   }

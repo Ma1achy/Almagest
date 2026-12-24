@@ -8,7 +8,15 @@ import type { AnyKind, Made } from './kind';
 export interface Crew { readonly size: number; run(kind: string, job: string, data: unknown, estimateMs: number): Promise<Made>; stop(): void }
 interface Wish { key: string; kind: AnyKind; job: string; data: unknown; priority: number }
 
-export const jobKey = (kind: AnyKind, job: string, data: unknown): string => `${kind.id}|${job}|${JSON.stringify(data)}`;
+const texts = new WeakMap<object, string>();
+/** A record in words, worked out once: records do not change, a changed one is another object. */
+export function recordText(data: unknown): string {
+  if (typeof data !== 'object' || !data) return JSON.stringify(data);
+  let t = texts.get(data);
+  if (t === undefined) texts.set(data, t = JSON.stringify(data));
+  return t;
+}
+export const jobKey = (kind: AnyKind, job: string, data: unknown): string => `${kind.id}|${job}|${recordText(data)}`;
 export const madeBytes = (m: Made): number => m.index.byteLength + m.words.byteLength;
 
 export class Jobs {

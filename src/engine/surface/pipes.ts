@@ -1,0 +1,83 @@
+/** The host's shaders: two that serve everybody, and two for each kind, made in the background when the kind is first near. */
+import airWgsl from '../../shaders/photometric/body/air.wgsl?raw';
+import bodyLightWgsl from '../../shaders/photometric/body/light.wgsl?raw';
+import packedLightWgsl from '../../shaders/photometric/packed-light.wgsl?raw';
+import { computePipeline, renderPipeline } from '../../photometric/gpu/pipelines';
+import { kindCode, layoutsOf } from '../compose';
+import { wgslName, type AnyKind } from '../kind';
+import groundWgsl from './ground.wgsl?raw';
+import { HEAD } from './head';
+import joinWgsl from './join.wgsl?raw';
+import lightWgsl from './light.wgsl?raw';
+import { DEPTH, FORM, SAMPLES, WHAT } from './planes';
+import seeWgsl from './see.wgsl?raw';
+
+const named = (k: AnyKind, text: string) => text.replace(/\bK_(pose|matter)\b/g, `${wgslName(k.id)}_$1`);
+const HEAD_WORDS = `const HEAD_WORDS = ${HEAD.words}u;`;
+export const seeCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst PIECE_WORDS = ${layoutsOf(k).piece.words}u;\n${kindCode(k)}
+@group(0) @binding(2) var<storage, read> matter_table: array<vec4u>;\n${named(k, seeWgsl)}`;
+export const lightCode = (k: AnyKind): string => `${HEAD_WORDS}\n${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${kindCode(k)}\n${named(k, lightWgsl)}`;
+export const joinCode = (): string => `${packedLightWgsl}\n${joinWgsl}`;
+export const groundCode = (): string => groundWgsl;
+
+const V = 1, F = 2, C = 4;   // GPUShaderStage, which tests do not have
+type Entry = GPUBindGroupLayoutEntry;
+const uniform = (binding: number, visibility: number): Entry => ({ binding, visibility, buffer: { type: 'uniform' } });
+const storage = (binding: number, visibility: number): Entry => ({ binding, visibility, buffer: { type: 'read-only-storage' } });
+const texture = (binding: number, visibility: number, sampleType: GPUTextureSampleType, multisampled = false): Entry => ({ binding, visibility, texture: { sampleType, multisampled } });
+const store = (binding: number, format: GPUTextureFormat): Entry => ({ binding, visibility: C, storageTexture: { format, access: 'write-only' } });
+
+/** Every binding of the host, written once. */
+export const LAYOUTS = {
+  see: [uniform(0, V | F), storage(1, V)],
+  ground: [uniform(0, F), texture(1, F, 'unfilterable-float'), texture(2, F, 'unfilterable-float')],
+  join: [uniform(0, C), texture(1, C, 'uint'), texture(2, C, 'unfilterable-float'), texture(3, C, 'unfilterable-float'), texture(4, C, 'uint', true), texture(5, C, 'depth', true), store(6, 'r32uint'), store(7, 'rgba8unorm'), store(8, 'r32float'), storage(9, C)],
+  light: [uniform(0, C), ...[1, 2, 3, 4, 5, 6, 15].map(b => storage(b, C)), { binding: 7, visibility: C, buffer: { type: 'storage' } } satisfies Entry, texture(8, C, 'unfilterable-float'), texture(9, C, 'unfilterable-float'), texture(10, C, 'uint', true), texture(11, C, 'uint', true), texture(12, C, 'depth', true)],
+  part: [{ binding: 0, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 32 } } satisfies Entry],
+} as const;
+
+export interface KindPipes { see: GPURenderPipeline; light: GPUComputePipeline }
+const TARGETS = (writeMask: number): GPUColorTargetState[] => [WHAT, FORM].map(format => ({ format, writeMask }));
+
+export class Pipes {
+  readonly layout: { [K in keyof typeof LAYOUTS]: GPUBindGroupLayout };
+  shared: { ground: GPURenderPipeline; join: GPUComputePipeline } | null = null;
+  private asked = false;
+  private readonly kinds = new Map<string, KindPipes | 'made' | 'refused'>();
+  private busy = 0;
+
+  constructor(private readonly device: GPUDevice, private readonly onReady: () => void) {
+    this.layout = Object.fromEntries(Object.entries(LAYOUTS).map(([k, entries]) => [k, device.createBindGroupLayout({ label: `items, ${k}`, entries: [...entries] })])) as typeof this.layout;
+  }
+  /** Both shaders of a kind, or null while they are being made or when they were refused. */
+  of(k: AnyKind): KindPipes | null {
+    if (!this.asked) { this.asked = true; this.wait('the things of every kind', this.makeShared().then(p => { this.shared = p; })); }
+    const had = this.kinds.get(k.id);
+    if (had) return typeof had === 'object' ? had : null;
+    this.kinds.set(k.id, 'made');
+    this.wait(`'${k.id}'`, this.makeKind(k).then(p => { this.kinds.set(k.id, p); }, (e: unknown) => { this.kinds.set(k.id, 'refused'); throw e; }));
+    return null;
+  }
+  get idle(): boolean { return this.busy === 0; }
+
+  private wait(what: string, p: Promise<void>): void {
+    this.busy++;
+    void p.catch((e: unknown) => console.error(`The shaders for ${what} cannot be used; they are left out.`, e)).finally(() => { this.busy--; this.onReady(); });
+  }
+  private async makeShared() {
+    const d = this.device, ground = d.createShaderModule({ label: 'items, ground', code: groundCode() });
+    const [g, join] = await Promise.all([
+      renderPipeline(d, 'items, ground', { label: 'items, ground', layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.ground] }), vertex: { module: ground }, fragment: { module: ground, targets: TARGETS(0) },
+        depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'always' }, multisample: { count: SAMPLES } }),
+      computePipeline(d, 'items, join', { label: 'items, join', layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.join] }), compute: { module: d.createShaderModule({ label: 'items, join', code: joinCode() }) } })]);
+    return { ground: g, join };
+  }
+  private async makeKind(k: AnyKind): Promise<KindPipes> {
+    const d = this.device, module = d.createShaderModule({ label: `see ${k.id}`, code: seeCode(k) });
+    const [see, light] = await Promise.all([
+      renderPipeline(d, `see ${k.id}`, { label: `see ${k.id}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.see] }), vertex: { module }, fragment: { module, targets: TARGETS(15) },
+        primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: SAMPLES } }),
+      computePipeline(d, `light ${k.id}`, { label: `light ${k.id}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.light, this.layout.part] }), compute: { module: d.createShaderModule({ label: `light ${k.id}`, code: lightCode(k) }) } })]);
+    return { see, light };
+  }
+}

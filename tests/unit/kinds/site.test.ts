@@ -1,0 +1,21 @@
+// The scene tool's site (tools/kinds/site.ts): the first sun stands where a scene asks, and the eye looks where it asks.
+import { expect, it } from 'vitest';
+import { defaultCamera, type CameraState } from '../../../src/core/camera';
+import { bodyFrame } from '../../../src/photometric/body/frame';
+import { systemFrames, twoSuns } from '../../../src/photometric/body/scene';
+import { flightFrames } from '../../../src/photometric/scene/frames';
+import { FramesNow, seen } from '../../../src/engine/items';
+import { onSite, type KindScene } from '../../../src/engine/scene';
+import { worldOf } from '../../../src/engine/surface/frame';
+import { Things } from '../../../src/engine/things';
+import { greyBall, template } from '../../../src/kinds/template/index';
+import { onWorld } from '../../../tools/kinds/site';
+
+it.each([[35, 250], [10, 40], [80, 180]])('sun %i degrees high, at %i', (heightDeg, azimuthDeg) => {
+  const s: KindScene = { name: 'x', items: [onSite(0, [0, 0, 1], greyBall(1)), onSite(1, [2, 0, 1], greyBall(1)), onSite(2, [0, 0, 3], greyBall(1))], eye: [0, -8, 1], to: [0, 0, 1], fovDeg: 40, sun: { heightDeg, azimuthDeg } };
+  const scene = twoSuns(), things = new Things(), camera = { ...defaultCamera(900, 600), focalLength_mm: undefined, ...onWorld(scene, 10, template, s, things) } as CameraState, frames = flightFrames(10, systemFrames(scene)), f = bodyFrame(scene, camera, frames, { channels: [[[.6, 1]], [[.5, 1]], [[.4, 1]]], z: 0 });
+  const [a, east, high] = [...things.index.all()].map(e => seen(e, new FramesNow(camera, frames))!) as [ReturnType<typeof seen> & object, ReturnType<typeof seen> & object, ReturnType<typeof seen> & object];
+  [0, 0, -8].forEach((x, i) => expect(a.at[i]).toBeCloseTo(x, 4)); [2, 0, -8].forEach((x, i) => expect(east.at[i]).toBeCloseTo(x, 4)); [0, -2, -8].forEach((x, i) => expect(high.at[i]).toBeCloseTo(x, 4));
+  const row = worldOf(a, scene, f), n = f.order.length, sun = f.order.findIndex(b => b.id === 'sun a'), to = [0, 1, 2].map(i => f.pairs[(row * n + sun) * 4 + i]!), l = Math.hypot(...to), on = a.axes.map(e => e.reduce((q, x, i) => q + x * to[i]! / l, 0));
+  expect(Math.asin(on[2]!) * 180 / Math.PI).toBeCloseTo(heightDeg, 2); expect((Math.atan2(on[0]!, on[1]!) * 180 / Math.PI + 360) % 360).toBeCloseTo(azimuthDeg, 2);
+});

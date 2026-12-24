@@ -14,6 +14,7 @@ import type { LookPass } from './look';
 import { type RasterVariantTap, type SessionLinearTap, STAGE_TAPS } from '../observe/stages';
 import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
 import type { DustVolume } from '../dust-volume';
+import type { ItemHost } from '../../engine/surface/host';
 import type { BodyPass } from '../body/pass';
 import type { SubmitCut } from './submit-budget';
 import type { PassGuard } from './faults';
@@ -30,6 +31,7 @@ export interface FrameBindings {
   cullBg: GPUBindGroup;
   dustVolume: DustVolume;
   body: BodyPass;
+  items: ItemHost;
   prefixTilesPipe: GPUComputePipeline;
   prefixBg: GPUBindGroup;
   scatterTilesPipe: GPUComputePipeline;
@@ -305,6 +307,15 @@ export const bodyTracePass: FramePass = {
   timestampSlots: [7],
   enabled: (ctx) => !!ctx.b.body.scene,
   encode: (enc, ctx) => ctx.b.body.encode(enc, ctx.timestampWrites(7, ctx.tsOn), ctx.between),
+};
+
+/** Things on and between the spheres, joined with their layer: seen, lit and joined strip by strip (engine/surface/host.ts). */
+export const itemsPass: FramePass = {
+  name: 'items',
+  reads: ['bodies', 'layer'],
+  writes: ['layer'],
+  enabled: (ctx) => !!ctx.b.items?.on,
+  encode: (enc, ctx) => ctx.b.items.encode(enc, ctx.between),
 };
 
 /** The dust and light between the eye and that system: a few rays (slot 8). */
@@ -666,6 +677,7 @@ export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
   clearTilesPass,
   cullCountPass,
   bodyTracePass,
+  itemsPass,
   dustVolumePass,
   layerFrontPass,
   prefixTilesPass,

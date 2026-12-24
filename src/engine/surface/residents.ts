@@ -1,0 +1,95 @@
+/** Which things have their rows in the pool, and which made meshes. A thing enters when it is first drawn and leaves when the room is wanted and nobody has drawn it for a while. */
+import type { Bands } from '../../photometric/body/frame';
+import type { Moment } from '../../universe/clock';
+import { layoutsOf, rowValues } from '../compose';
+import type { Entry } from '../items';
+import type { Made } from '../kind';
+import type { MaterialRowOf } from '../rows';
+import { HEAD } from './head';
+import { Pool } from './pool';
+
+export interface Resident { entry: Entry; slot: number; rowAt: number; piecesAt: number; pieces: number; pieceWords: number; bands: string; moment: Moment; last: number }
+export interface MadeAt { words: number; wordsAt: number; index: number; indexAt: number; last: number }
+
+/** Pictures a thing is kept for that nobody draws. */
+const KEEP = 240;
+
+export class Residents {
+  private readonly items = new Map<string, Resident>();
+  private readonly made = new Map<string, MadeAt>();
+  private readonly slots: number[] = [];
+  private picture = 0;
+  readonly pool: Pool;
+
+  constructor(device: GPUDevice, most: number, private readonly materialRow: MaterialRowOf) { this.pool = new Pool(device, most * HEAD.words); for (let i = most - 1; i >= 0; i--) this.slots.push(i); }
+
+  next(): void {
+    this.picture++;
+    if (this.picture % 60) return;
+    for (const [key, r] of this.items) if (r.last < this.picture - KEEP) this.leave(key, r);
+    if (this.pool.usedWords > 0.75 * this.pool.mostWords) for (const [key, m] of this.made) if (m.last < this.picture - KEEP) this.forgetMade(key, m);
+  }
+
+  /** The thing's rows, written where they are new. Null: no room, and it is left out of this picture. */
+  item(entry: Entry, t: Moment, bands: Bands, bandsKey: string): Resident | null {
+    let r = this.items.get(entry.key);
+    if (r && r.entry !== entry) { this.leave(entry.key, r); r = undefined; }
+    const { row, piece } = layoutsOf(entry.kind), k = entry.kind, data = entry.item.data as object, words = this.pool;
+    if (!r) {
+      const list = entry.item.pieces, pieces = list?.length ?? 1, slot = this.slots.pop();
+      if (slot === undefined) return this.squeeze() ? this.item(entry, t, bands, bandsKey) : null;
+      const rowAt = words.take(row.words), piecesAt = rowAt < 0 || !pieces ? -1 : words.take(pieces * piece.words, piece.words);
+      if (rowAt < 0 || piecesAt < 0 && pieces) {
+        if (rowAt >= 0) words.give(rowAt, row.words);
+        this.slots.push(slot);
+        return this.squeeze() ? this.item(entry, t, bands, bandsKey) : null;
+      }
+      r = { entry, slot, rowAt, piecesAt, pieces, pieceWords: piece.words, bands: bandsKey, moment: t, last: this.picture };
+      row.write(rowValues(k, data, t, bands), words.words, rowAt, this.materialRow);
+      words.touch(rowAt, row.words);
+      for (let i = 0; i < pieces; i++) {
+        const at = piecesAt + i * piece.words;
+        words.words[at] = slot * HEAD.words;
+        if (list) piece.write(k.piece!.values(list[i] as object), words.words, at, this.materialRow);
+      }
+      if (pieces) words.touch(piecesAt, pieces * piece.words);
+      this.items.set(entry.key, r);
+    }
+    r.last = this.picture;
+    if (k.time && r.moment !== t) { row.write(k.time(data, t) as Record<string, unknown>, words.words, r.rowAt, this.materialRow, 'time'); words.touch(r.rowAt + row.blocks.time.at, row.blocks.time.words); r.moment = t; }
+    if (k.band && r.bands !== bandsKey) { row.write(k.band(data, bands) as Record<string, unknown>, words.words, r.rowAt, this.materialRow, 'band'); words.touch(r.rowAt + row.blocks.band.at, row.blocks.band.words); }
+    r.bands = bandsKey;
+    return r;
+  }
+
+  has(key: string): boolean { return this.made.has(key); }
+  use(key: string): MadeAt | null { const m = this.made.get(key); if (m) m.last = this.picture; return m ?? null; }
+  /** False: no room even after others were let go. */
+  take(key: string, made: Made): boolean {
+    if (this.made.has(key)) return true;
+    for (;;) {
+      const wordsAt = made.words.length ? this.pool.take(made.words.length) : 0, indexAt = wordsAt < 0 ? -1 : this.pool.take(made.index.length);
+      if (indexAt >= 0) {
+        this.pool.put(wordsAt, made.words); this.pool.put(indexAt, made.index);
+        this.made.set(key, { words: made.words.length, wordsAt, index: made.index.length, indexAt, last: this.picture });
+        return true;
+      }
+      if (wordsAt > 0) this.pool.give(wordsAt, made.words.length);
+      if (!this.squeeze()) return false;
+    }
+  }
+  /** Lets go of what was drawn longest ago, never of what this picture or the one before draws. False: nothing to let go. */
+  private squeeze(): boolean {
+    let oldest: (() => void) | null = null, last = this.picture - 1;
+    for (const [key, r] of this.items) if (r.last < last) { last = r.last; oldest = () => this.leave(key, r); }
+    for (const [key, m] of this.made) if (m.last < last) { last = m.last; oldest = () => this.forgetMade(key, m); }
+    oldest?.();
+    return !!oldest;
+  }
+  private leave(key: string, r: Resident): void {
+    this.items.delete(key); this.slots.push(r.slot);
+    this.pool.give(r.rowAt, layoutsOf(r.entry.kind).row.words); if (r.pieces) this.pool.give(r.piecesAt, r.pieces * r.pieceWords);
+  }
+  private forgetMade(key: string, m: MadeAt): void { this.made.delete(key); this.pool.give(m.wordsAt, m.words); this.pool.give(m.indexAt, m.index); }
+  get counts() { return { items: this.items.size, made: this.made.size, words: this.pool.usedWords }; }
+}

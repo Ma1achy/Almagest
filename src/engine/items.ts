@@ -6,8 +6,9 @@ import { cameraPlace, type CameraState, type FlightFrames } from '../core/camera
 import { convert, type Frame, type Vec3 } from '../core/frames';
 import { PC_PER_KM } from '../core/frames';
 import { viewAxes } from '../photometric/body/frame';
-import { cellKey, type AnyKind, type Cell, type Item, type Quat } from './kind';
+import { cellKey, type AnyKind, type Cell, type Item } from './kind';
 import type { V3 } from './matter/types';
+import { inFrame } from './stand';
 
 const PC_PER_M = PC_PER_KM / 1e3;
 export interface Entry { kind: AnyKind; cell: Cell; item: Item<any, any>; /** Its name among all: cell, kind, number. */ key: string; reachM: number }
@@ -62,16 +63,14 @@ export class FramesNow {
   }
 }
 
-export const turnBy = (q: Quat, v: V3): V3 => {
-  const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
-  return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx];
-};
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 export interface Seen {
   entry: Entry;
   /** Its origin from the eye, m, and its axes, all on the view's. */
   at: V3; axes: [V3, V3, V3];
+  /** Its axes on the frame it is placed in. */
+  own: [V3, V3, V3];
   /** To the nearest it can be, m: 0 inside it. */
   distM: number;
   originM: number;
@@ -80,6 +79,6 @@ export interface Seen {
 export function seen(entry: Entry, now: FramesNow): Seen | null {
   const { place } = entry.item, f = now.in(place.frame);
   if (!f) return null;
-  const rel = place.offset.map((x, i) => (x - f.eye[i]!) * f.metres) as Vec3, on = (v: V3): V3 => [dot(f.axes[0]!, v), dot(f.axes[1]!, v), dot(f.axes[2]!, v)], originM = Math.hypot(...rel);
-  return { entry, at: on(rel), axes: [on(turnBy(place.turn, [1, 0, 0])), on(turnBy(place.turn, [0, 1, 0])), on(turnBy(place.turn, [0, 0, 1]))], distM: Math.max(0, originM - entry.reachM), originM };
+  const own = [inFrame(place.turn, [1, 0, 0]), inFrame(place.turn, [0, 1, 0]), inFrame(place.turn, [0, 0, 1])] as [V3, V3, V3], rel = place.offset.map((x, i) => (x - f.eye[i]!) * f.metres) as Vec3, on = (v: V3): V3 => [dot(f.axes[0]!, v), dot(f.axes[1]!, v), dot(f.axes[2]!, v)], originM = Math.hypot(...rel);
+  return { entry, at: on(rel), axes: [on(own[0]), on(own[1]), on(own[2])], own, distM: Math.max(0, originM - entry.reachM), originM };
 }

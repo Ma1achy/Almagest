@@ -15,7 +15,7 @@ let state = 5;
 const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
 const shuffled = <T>(a: readonly T[]) => [...a].map(x => [random(), x] as const).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 const cell = (i: number): Cell => ({ frame: 'g', level: 3, at: [0, i, 0] }), ball = (n: number, r = 1): Item<any> => ({ n, place: { frame: 'g', offset: [0, 0, 0], turn: [0, 0, 0, 1] }, data: greyBall(r) });
-const view = { width: 1000, height: 800 }, at = (entry: Entry, p: [number, number, number]): Seen => ({ entry, at: p, axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], originM: Math.hypot(...p), distM: Math.max(0, Math.hypot(...p) - entry.reachM) });
+const view = { width: 1000, height: 800 }, at = (entry: Entry, p: [number, number, number]): Seen => ({ entry, at: p, axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], own: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], originM: Math.hypot(...p), distM: Math.max(0, Math.hypot(...p) - entry.reachM) });
 
 describe('the list', () => {
   it('has the same order from any order of arrival', () => {

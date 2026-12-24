@@ -17,7 +17,7 @@ export interface Place {
   frame: string;
   /** In that frame's unit, in double precision. */
   offset: Vec3;
-  /** Turns the item's own axes onto the frame's. */
+  /** How its own axes lie in the frame. Get it from `standing(up, heading)` (stand.ts), never from the frame's axes: they are left-handed and a thing's are not. */
   turn: Quat;
 }
 
