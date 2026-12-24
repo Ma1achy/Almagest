@@ -25,6 +25,7 @@ it('publishes the first tent directly and keeps the right layer across phases', 
       Object.fromEntries(Array.from(entries, e => [e.binding, e.resource])) },
     spatialPipe: { getBindGroupLayout() {} }, vt: { bindGroup() {}, lightFrame() {}, eyeLight: tex('light') },
     half, mean, starMap: tex('star'), starLayers: tex('layers'), depth: tex('depth'),
+    regionTex: tex('regions'), regionLayout: {},
     accBufs: [{}, {}, {}], bandCount: 2, bandHeight: 2, halfW: 4, halfH: 4,
     bandBgs: [{}, {}], kept: new Map([[0, { tex: plane('saved') }]]),
   });
