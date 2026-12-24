@@ -860,7 +860,7 @@ export class TelescopePass {
       this.worker.onerror = this.worker.onmessageerror = (event: Event) => {
         event.preventDefault?.();
         // Live plans then build on the main thread for the rest of the session.
-        console.warn('[Rosse GPU]', `Telescope plan worker failed: ${(event as ErrorEvent).message ?? event.type}; building plans on the main thread`);
+        console.warn('[Almagest GPU]', `Telescope plan worker failed: ${(event as ErrorEvent).message ?? event.type}; building plans on the main thread`);
         this.worker?.terminate();
         this.worker = null;
         this.inflight = this.queued = undefined;

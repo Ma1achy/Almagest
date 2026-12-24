@@ -61,8 +61,6 @@ jobs:
       # The front page at the top; the engine beside it, started only by a press.
       - run: |
           cp -r site page
-          mkdir page/fonts
-          cp assets/fonts/Heros-400.otf assets/fonts/Heros-700.otf page/fonts/
           cp -r docs/readme page/readme
           cp -r photoreal/dist page/engine
           find page/engine -name '*.map' -delete

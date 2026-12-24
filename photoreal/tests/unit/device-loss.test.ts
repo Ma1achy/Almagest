@@ -167,7 +167,7 @@ it.each(['heap','oom'] as const)('reduces quality after %s pressure, on the same
   expect(owner.telemetry).toMatchObject({gpuTier: 1, recoveryCount: 0});
   expect(adapters).toHaveLength(1);
   expect(adapters[0]!.device.destroy).not.toHaveBeenCalled();
-  expect(console.warn).toHaveBeenCalledWith('[Rosse GPU]', expect.stringContaining('level 1'));
+  expect(console.warn).toHaveBeenCalledWith('[Almagest GPU]', expect.stringContaining('level 1'));
   expect(notice).toHaveBeenCalledWith(expect.stringContaining('reduced splat budget'));
 });
 
@@ -334,7 +334,7 @@ it('waits for consecutive slow capture frames but reports real device loss acros
   await vi.advanceTimersByTimeAsync(1);
   // One loss does not lower the quality tier.
   expect(owner.telemetry).toMatchObject({gpuTier: 0, recoveryCount: 1});
-  expect(console.warn).toHaveBeenCalledWith('[Rosse GPU]', expect.stringContaining('Graphics device lost (unknown)'));
+  expect(console.warn).toHaveBeenCalledWith('[Almagest GPU]', expect.stringContaining('Graphics device lost (unknown)'));
 });
 
 it('reports a feature retry even when the replacement still has tier zero', async () => {
@@ -366,7 +366,7 @@ it('reports the catalogue sent to readback and warns about caps even at tier zer
     gpuTier: 0, requestedStars: 220000, actualStars: 200000, catalogueReduced: true,
   });
   expect(read.mock.calls[0]![0].nStellar).toBe(200000);
-  expect(console.warn).toHaveBeenCalledWith('[Rosse GPU]', expect.stringContaining('220000 → 200000'));
+  expect(console.warn).toHaveBeenCalledWith('[Almagest GPU]', expect.stringContaining('220000 → 200000'));
   await renderer.renderSceneLinearReadback({...params, nStellar: 8400}, camera, obs);
   expect(renderer.telemetry).toMatchObject({requestedStars: 8400, actualStars: 8400, catalogueReduced: false});
 });
