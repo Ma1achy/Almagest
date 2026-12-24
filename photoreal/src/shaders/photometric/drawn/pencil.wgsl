@@ -99,7 +99,7 @@ fn mark_at(m: Thing, j: u32, t: f32) -> vec2f {
 }
 @vertex fn vs_mark(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Stroke {
   let m = things_in[i / 3u]; let j = i % 3u; if (m.half.x < 0.6) { return nothing(); } let size = m.half.x / d.touch.w; let round_ = size < 4.5 && m.half.y > 0.62 * m.half.x; if (round_ && (j == 2u || (j == 1u && m.c.w <= 0.38))) { return nothing(); }
-  let t = f32(v / 2u) / BITS; let come = smoothstep(0.05, 0.12, m.c.w); let press = come * (0.55 + 0.5 * min(1.0, 2.0 * m.c.w)) * swell(t, 0.4, 0.08, select(0.35, 0.12, round_)); return ribbon(v, mark_at(m, j, t - 0.02), mark_at(m, j, t), mark_at(m, j, t + 0.02), 0u, 0.0, 1.35, press, 1.0);
+  let t = f32(v / 2u) / (0.5 * BITS); let come = smoothstep(0.05, 0.12, m.c.w); let press = come * (0.55 + 0.5 * min(1.0, 2.0 * m.c.w)) * swell(t, 0.4, 0.08, select(0.35, 0.12, round_)); return ribbon(v, mark_at(m, j, t - 0.02), mark_at(m, j, t), mark_at(m, j, t + 0.02), 0u, 0.0, 1.35, press, 1.0);
 }
 
 // ---- Colour. Four washes: the thing's own hue, its shade, what glows in it, and a loose one behind it that fades out. Each laid by eye beside the drawing, never into it.

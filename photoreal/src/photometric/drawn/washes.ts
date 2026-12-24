@@ -29,11 +29,11 @@ export class WashPart {
     this.darkness = d.createBuffer({ label: 'wash darkness', size: 8 * W * H, usage: GPUBufferUsage.STORAGE }); this.made.push(this.darkness);
     this.passes.push({ pipe: this.dark, x: Math.ceil(W / 8), y: Math.ceil(H / 8), group: d.createBindGroup({ layout: this.dark.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.uniform } }, { binding: 4, resource: view(this.soft) }, { binding: 6, resource: { buffer: this.darkness } }, { binding: 11, resource: this.linear }] }) });
   }
-  encode(enc: GPUCommandEncoder, seen: GPUTexture, target: GPUTextureView, format: GPUTextureFormat) {
+  encode(enc: GPUCommandEncoder, seen: GPUTexture, target: GPUTextureView, format: GPUTextureFormat, between?: () => void) {
     const d = this.device; if (this.laid?.format !== format) { this.laid = { format, pipe: d.createRenderPipeline({ label: 'wash', layout: 'auto', vertex: { module: this.module, entryPoint: 'vs_wash' }, fragment: { module: this.module, entryPoint: 'fs_wash', targets: [{ format }] } }) }; this.group = undefined; }
     if (this.last !== seen) this.prepare(seen);
     this.group ??= d.createBindGroup({ layout: this.laid.pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.uniform } }, { binding: 1, resource: seen.createView() }, { binding: 4, resource: this.soft!.createView() }, { binding: 5, resource: this.wide!.createView() }, { binding: 7, resource: { buffer: this.darkness! } }, { binding: 8, resource: this.paper.createView() }, { binding: 9, resource: this.lattice.createView() }, { binding: 11, resource: this.linear }] });
-    run(enc, 'wash softening', this.passes);
+    run(enc, 'wash softening', this.passes); between?.();
     const r = enc.beginRenderPass({ label: 'wash', colorAttachments: [{ view: target, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] }); r.setPipeline(this.laid.pipe); r.setBindGroup(0, this.group); r.draw(3); r.end();
   }
   destroy() { for (const m of this.made) m.destroy(); }

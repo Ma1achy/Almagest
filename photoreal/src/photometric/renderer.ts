@@ -3182,7 +3182,7 @@ export class RenderResources {
       if (darkOnly(obs) || !guard) draw();
       else if (!guard.skips('dark matter')) guard.run('dark matter', draw);
     }
-    if (byHand) { const guard = this.frameCtx.guard, draw = () => byHand.encode(enc, canvas(), this.format, camera, obs.drawn!, { balls: this.body.frame?.balls }); if (guard) guard.run('drawn', draw); else draw(); }
+    if (byHand) { const guard = this.frameCtx.guard, draw = () => byHand.encode(enc, canvas(), this.format, camera, obs.drawn!, { balls: this.body.frame?.balls, between: this.frameCtx.between }); if (guard) guard.run('drawn', draw); else draw(); }
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;

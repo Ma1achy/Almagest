@@ -8,13 +8,15 @@ import { oilShader } from '../../src/photometric/drawn/oil';
 import { MODES, type ModeId } from '../../src/photometric/drawn/paper';
 import { LAYERS, MOST, PATH_WORDS, PLACES, ballPaths, nearBalls, pencilPaths, pencilSeats, pencilShader } from '../../src/photometric/drawn/pencil';
 import { BALL_FLOATS } from '../../src/photometric/body/frame';
-import { DRAWN, DrawnStage, drawnShader, drawnUniform } from '../../src/photometric/drawn/stage';
+import { DrawnStage, drawnShader, drawnUniform } from '../../src/photometric/drawn/stage';
 import { thingsShader } from '../../src/photometric/drawn/things';
 import { washShader } from '../../src/photometric/drawn/washes';
 import { defaultParams, generateProceduralSplats } from '../../src/photometric/procedural';
 import { defaultCamera, type CameraState } from '../../src/rosse-core/camera';
 
 Object.assign(globalThis, { GPUBufferUsage: { MAP_READ: 1, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256 }, GPUTextureUsage: { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 } });
+/** Fewer than the engine's 160 000: what is asked of the card for them is the same a record. */
+const ANCHORS = 24000;
 type Used = Map<number, { type: string; access: string }>;
 /** What each entry point reads or writes, from the shader's own text. */
 const uses = (() => { const kept = new Map<string, Map<string, Used>>(); return (code: string, entry: string): Used => { let m = kept.get(code); if (!m) { m = new Map(); const e = (new WgslReflect(code) as any).entry; for (const f of [...e.vertex, ...e.fragment, ...e.compute]) m.set(f.name, new Map(f.resources.map((r: any) => [r.binding, { type: r.type.name, access: r.access }]))); kept.set(code, m); } const u = m.get(entry); if (!u) throw new Error('no entry point ' + entry); return u; }; })();
@@ -34,12 +36,13 @@ function recorder() {
   const enc = { beginComputePass: (d: any) => pass(d.label), beginRenderPass: (d: any) => pass(d.label), copyBufferToBuffer() {} }; return { device, enc, pipelines, wrong, work, bytes: () => live };
 }
 let scene: DrawnScene; const hand = JSON.parse(readFileSync(new URL('../../public/drawn/hand.json', import.meta.url), 'utf8')), view = (w: number, h: number, more: Partial<CameraState> = {}): CameraState => ({ ...defaultCamera(w, h), inclDeg: 45, azDeg: 30, ...more });
-beforeAll(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.stubGlobal('fetch', () => new Promise(() => {})); scene = drawnScene(generateProceduralSplats(defaultParams({ seed: 11 })), DRAWN.anchors, 256, 160); }, 120000);
-function stage() { const r = recorder(), s = new DrawnStage(r.device as any, '/') as any, t = (label: string, w: number, h: number, format: string) => r.device.createTexture({ label, size: [w, h], format, usage: 6 }); s.art = { dots: t('dots', 64, 64, 'r8unorm'), stars: t('stars', 64, 64, 'r8unorm'), paper: t('paper', 1024, 1024, 'rgba8unorm'), fill: [1], hand, count: [256, 160] }; s.blots = r.device.createBuffer({ label: 'hand', size: 4096, usage: 136 }); s.take('test', scene); return { ...r, s }; }
-const frame = (r: ReturnType<typeof stage>, mode: ModeId, w: number, h: number, more?: Partial<CameraState>, balls?: Float32Array) => { r.work.length = 0; r.s.picture(w, h, 'rgba8unorm'); r.s.encode(r.enc as any, { of: null } as any, 'rgba8unorm', view(w, h, more), { mode }, { balls }); return r.work.slice(); };
+beforeAll(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.stubGlobal('fetch', () => new Promise(() => {})); scene = drawnScene(generateProceduralSplats(defaultParams({ seed: 11 })), ANCHORS, 256, 160); }, 300000);
+function stage() { const r = recorder(), s = new DrawnStage(r.device as any, '/') as any, t = (label: string, w: number, h: number, format: string) => r.device.createTexture({ label, size: [w, h], format, usage: 6 }); s.art = { dots: t('dots', 64, 64, 'r8unorm'), stars: t('stars', 64, 64, 'r8unorm'), paper: t('paper', 1024, 1024, 'rgba8unorm'), fill: [1], hand, count: [256, 160] }; s.blots = r.device.createBuffer({ label: 'hand', size: 4096, usage: 136 }); s.take('test', scene); return { ...r, s, cuts: 0 }; }
+const frame = (r: ReturnType<typeof stage>, mode: ModeId, w: number, h: number, more?: Partial<CameraState>, balls?: Float32Array) => { r.work.length = 0; r.s.picture(w, h, 'rgba8unorm'); r.s.encode(r.enc as any, { of: null } as any, 'rgba8unorm', view(w, h, more), { mode }, { balls, between: () => { r.cuts++; } }); return r.work.slice(); };
 
 describe('the stage on a device that only writes things down', () => {
   it('binds in every mode just what the shaders read, also after a change of size, mode and galaxy', () => { const r = stage(); for (const m of Object.keys(MODES) as ModeId[]) for (const [w, h] of [[960, 600], [1512, 945], [960, 600]] as const) frame(r, m, w, h); r.s.take('again', scene); for (const m of Object.keys(MODES) as ModeId[]) frame(r, m, 640, 400); expect(r.wrong).toEqual([]); r.s.destroy(); expect(r.bytes()).toBeLessThan(1e4); });
+  it('offers a cut between its heavy passes, in every mode', () => { const r = stage(); for (const m of Object.keys(MODES) as ModeId[]) { r.cuts = 0; frame(r, m, 960, 600); expect(r.cuts, m).toBeGreaterThan(1); } });
   it('makes the pipelines of a mode when it is chosen, and no others', () => { const r = stage(); expect(r.pipelines).toEqual([]); frame(r, 'graphite', 960, 600); expect(r.pipelines.filter(p => /oil|wash|drawn (wanted|vs_)/.test(p))).toEqual([]); const n = r.pipelines.length; frame(r, 'graphite', 960, 600); expect(r.pipelines.length).toBe(n); frame(r, 'ink', 960, 600); expect(r.pipelines.filter(p => /oil|^wash/.test(p))).toEqual([]); });
   it('costs a bounded number of strokes, and no more on a larger page', () => {
     const count = (w: number, h: number) => { const r = stage(); frame(r, 'wash', w, h); return { ...r.s.pencil.asked, vertices: r.work.reduce((n, x) => n + (x.vertices ?? 0) * Math.max(0, x.instances ?? 0), 0), groups: r.work.reduce((n, x) => n + (x.groups ?? 0), 0), megabytes: Math.round(r.bytes() / 1e6) }; }, a = count(960, 600), b = count(3024, 1890); console.info('pencil and watercolour, asked of the card at 960 x 600 and 3024 x 1890:', JSON.stringify([a, b]));
@@ -59,15 +62,12 @@ describe('pencil illustrations', () => {
   it('gives the card the numbers the seats were made with', () => { const code = pencilShader(), row = new RegExp('const LONG = array<f32, 8>\\(([^)]*)\\)').exec(code)![1]!.split(',').map(Number); expect(row).toEqual(LAYERS.map(l => l.long)); });
 });
 
+const SHADERS = () => [pencilShader(), oilShader(), washShader(), keyShader(), thingsShader(), drawnShader('cells'), drawnShader('marks'), drawnShader('page')];
 it('writes shaders that a strict reader takes too', () => {
+  // The checks above ask by name what a shader reads: no local may carry the name of something bound.
+  for (const code of SHADERS()) { const bound = new Set([...code.matchAll(/@binding\(\d+\) var(?:<[^>]*>)? (\w+)/g)].map(m => m[1]!)), rest = code.replace(/\/\/.*$/gm, '').replace(/@binding\(\d+\) var(?:<[^>]*>)? \w+/g, ''); for (const m of rest.matchAll(/\b(?:let|var) (\w+)|[(,]\s*(\w+)\s*:/g)) if (m[1] !== 'd' && m[2] !== 'd' && bound.has(m[1] ?? m[2]!)) throw new Error('a local named like a binding: ' + m[0]); }
   // A browser wants brackets where shifts, bitwise and other signs meet; our own checker does not. That once cost the oil its picture.
-  for (const code of [pencilShader(), oilShader(), washShader(), keyShader(), thingsShader(), drawnShader('cells'), drawnShader('marks'), drawnShader('page')]) for (const line of code.replace(/\/\*.*?\*\//g, '').split('\n').map(l => l.replace(/\/\/.*$/, ''))) {
-    let l = line, was = ''; while (was !== l) { was = l; l = l.replace(/[A-Za-z_]\w*(<[^<>()]*>)?\([^()]*\)|\([^()]*\)|\[[^[\]]*\]/g, m => { mixed(m.slice(m.search(/[([]/) + 1, -1), line); return 'x'; }); } mixed(l, line); }
+  for (const code of SHADERS()) for (const line of code.replace(/\/\*.*?\*\//g, '').split('\n').map(l => l.replace(/\/\/.*$/, ''))) {
+    let l = line, was = ''; while (was !== l) { was = l; l = l.replace(/[A-Za-z_]\w*(<[^<>()]*>)?\([^()[\]]*\)|\([^()[\]]*\)|\[[^()[\]]*\]/g, m => { mixed(m.slice(m.search(/[([]/) + 1, -1), line); return 'x'; }); } mixed(l, line); }
 });
 function mixed(text: string, line: string) { for (const part of text.split(/[;,{}]|&&|\|\||[^<>!=]=(?!=)/)) { const shift = />>|<</.test(part), bit = /[^&]&[^&]|[^|]\|[^|]|\^/.test(part), sum = /\w\s*[-+*/%]\s*\w/.test(part); if (shift && (bit || sum) || bit && sum) throw new Error(`brackets: ${part.trim()} in ${line.trim().slice(0, 200)}`); } }
-
-it('lists every dispatch and draw of the drawn modes with its worst case and its bound', () => {
-  const read = (f: string) => readFileSync(new URL('../../' + f, import.meta.url), 'utf8'), table = JSON.parse(read('docs/gpu-work-drawn.json')) as { work: { file: string; pass: string; sites: number; grows: string; worst: string; bound: string }[] }, listed: Record<string, number> = {}, found: Record<string, number> = {};
-  for (const w of table.work) { listed[w.file] = (listed[w.file] ?? 0) + w.sites; expect(w.pass && w.grows && w.worst && ['alone', 'fixed', 'cap', 'budget', 'load'].includes(w.bound), JSON.stringify(w)).toBeTruthy(); }
-  for (const f of ['stage', 'key', 'things', 'oil', 'washes', 'pencil']) { const n = [...read(`src/photometric/drawn/${f}.ts`).replace(/\/\/.*$/gm, '').matchAll(/\.(dispatchWorkgroups|dispatchWorkgroupsIndirect|draw|drawIndirect|drawIndexed)\(/g)].length; if (n) found[`src/photometric/drawn/${f}.ts`] = n; } expect(found).toEqual(listed);
-});

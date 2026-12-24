@@ -255,9 +255,22 @@ One more mode of the same stage (`oil.ts`, `oil.wgsl`). A stroke is a **record**
 
 **Outline rule** (the owner's): the shape comes first. Strokes at an outline lie along it as it is seen in this frame, and nothing sticks out by more than about a third of a stroke's width. A little wobble is good, saw teeth are not.
 
-**Not there:** the engine has no black hole yet, so the hole's rings wait. Strokes of a farther ball are not hidden by a nearer one. Ridges and trunks have no outlines. **No picture of this version has been seen**: it type checks, its shaders are read by our checker, and a test device checks what each pass binds (`drawn-stage.test.ts`).
+**Not there:** the engine has no black hole yet, so the hole's rings wait. Strokes of a farther ball are not hidden by a nearer one. Ridges and trunks have no outlines. **No picture of this version has been seen.** It type checks, our checker reads its shaders, and a test device checks what each pass binds (`drawn-stage.test.ts`).
 
-What each pass costs at most stands in `gpu-work-drawn.json`, in the form of `gpu-work.json`.
+**Counted on the test device**, a spiral at 45 degrees with all of it wanted:
+
+| | 960 x 600 | 3024 x 1890 |
+|---|---|---|
+| Seats of hatching | 12,040 | 11,469 |
+| Paths | 189 | 189 |
+| Squares for small marks, three strokes each | 5,130 | 5,040 |
+| Corners the vertex stage works on | 723,000 | 701,000 |
+| Groups of 64 pixels in compute passes | 34,000 | 339,000 |
+| Memory of the stage | 28 MB | 214 MB |
+
+Strokes do not grow with pixels, for they keep their share of the page; softening, colour and paper do. Memory at 3024 x 1890 for the others: oil 209 MB, watercolour 223, ink and chalk 149 (with 24,000 anchors; the engine's 160,000 add about 5, and 8 more for oil). Time on a chip is not known.
+
+What each pass costs at most stands in `gpu-work.json`. While a frame is slow, each goes to the card in a submit of its own.
 
 ## 7. The hand, measured
 

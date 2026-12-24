@@ -21,7 +21,7 @@ export const run = (enc: GPUCommandEncoder, label: string, passes: readonly Pass
 export type { Pass };
 
 export class KeyPart {
-  private readonly pipe: GPUComputePipeline; private readonly linear: GPUSampler; private made: (GPUTexture | GPUBuffer)[] = []; private passes: Pass[] = []; private last?: GPUTexture; private out?: GPUTexture; /** The plain picture softened: a little, at half its size, and over an arm's surroundings, at a quarter. */ near?: GPUTexture; around?: GPUTexture;
+  private readonly pipe: GPUComputePipeline; private readonly linear: GPUSampler; private made: (GPUTexture | GPUBuffer)[] = []; private passes: Pass[] = []; private last?: GPUTexture; out?: GPUTexture; /** The plain picture softened: a little, at half its size, and over an arm's surroundings, at a quarter. */ near?: GPUTexture; around?: GPUTexture;
   constructor(private readonly device: GPUDevice, private readonly softener: Softener) { this.pipe = device.createComputePipeline({ label: 'key', layout: 'auto', compute: { module: softener.module, entryPoint: 'key' } }); this.linear = device.createSampler({ minFilter: 'linear', magFilter: 'linear' }); }
   /** Where the keyed picture will be: the same texture until the picture changes its size. */
   encode(enc: GPUCommandEncoder, seen: GPUTexture): GPUTexture {

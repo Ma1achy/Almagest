@@ -21,13 +21,13 @@ fn see(d: Drawn, p: vec3f) -> Seen {
 }
 struct Mark { form: u32, size: f32, ink: f32 }
 fn mark_of(d: Drawn, id: u32, big: bool, depth: f32, at: vec2f) -> Mark {
-  let near = clamp(d.hold.x / depth, 0.75, 1.35); let v = unit(id, 30u); let u = unit(id, 20u); var m = Mark(0u, (2.2 + 4.2 * pow(u, 2.2)) * (1.0 + 0.55 * smoothstep(1.0, 3.4, length(at))), 0.62);
+  let closer = clamp(d.hold.x / depth, 0.75, 1.35); let v = unit(id, 30u); let u = unit(id, 20u); var m = Mark(0u, (2.2 + 4.2 * pow(u, 2.2)) * (1.0 + 0.55 * smoothstep(1.0, 3.4, length(at))), 0.62);
   if ((big && v < 0.035) || v > 0.988) { m = Mark(2u, 11.0 + 9.0 * u * u, 0.16); } else if (big && v < 0.12) { m = Mark(1u, 7.0 + 6.0 * u, 0.32); }
-  m.size = max(1.6, m.size * d.page.w * near); m.ink *= m.size * m.size; return m;
+  m.size = max(1.6, m.size * d.page.w * closer); m.ink *= m.size * m.size; return m;
 }
 // Light of the keyed picture, its night taken off (key.wgsl).
 fn keyed_light(c: vec3f) -> f32 { return clamp((dot(c, vec3f(0.2126, 0.7152, 0.0722)) - 0.036) / 0.964, 0.0, 1.0); }
-fn grown(rank: f32, cut: f32, soft: f32) -> f32 { return clamp((cut * (1.0 + soft / 2.0) - rank) / (soft * max(cut, 1e-6)), 0.0, 1.0); }
+fn grown(rank: f32, least: f32, ease: f32) -> f32 { return clamp((least * (1.0 + ease / 2.0) - rank) / (ease * max(least, 1e-6)), 0.0, 1.0); }
 // Place and rank; its number; bits 0-3 ink, 4 bright, 8-17 which dot of the owner's, 18-26 which star.
 struct Anchor { at: vec3f, rank: f32, id: u32, bits: u32, pad0: u32, pad1: u32 }
 // A small thing far away: where, which way it lies, half its length and width, its colour, and how far it stands above its surroundings.
