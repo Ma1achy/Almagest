@@ -36,7 +36,8 @@ import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { clusterPrims } from './cluster';
 import { VtPrimKind } from './layout';
 import { Starlight, type StarlightRegion, type StarlightScene, eyeRows, mappedStars, starlightBudget } from './starlight';
-import { hiiFrameRow, hiiScene, HII_TABLE_ROWS, VtHii, type HiiScene } from './hii-gpu';
+import { breath, inSlices } from '../slices';
+import { hiiFrameRow, hiiSceneSteps, HII_TABLE_ROWS, VtHii, type HiiScene } from './hii-gpu';
 import { sumOn, VtSum, type SumRegion } from './hii-sum';
 import { pnGalaxy, PN_TABLE_ROWS, VtPn } from './pn-gpu';
 import { VtTiles } from './tiles';
@@ -292,6 +293,7 @@ export class VtHost {
     // Gas-free galaxies (no equilibrium gas profiles) have no dust source in the tree.
     if (!found.length) return null;
     const gals = found.map(g => ({ ...g, ctx: reviveGas(g.ctx) }));
+    await breath();
     const gas = await VtGasMaps.build(dev, gals.map(g => ({ gas: g.ctx.gas!, ctx: g.ctx })), 512);
 
     const vol = inp.vol, k = inp.kpcPerUnit;
@@ -322,9 +324,12 @@ export class VtHost {
     const eyeRow = VT_FRAME_ROWS + VT_SYSTEM_ROWS * gals.length;
     const gasRow = eyeRow + VT_EYE_ROWS * gals.length;
     const hiiRow = gasRow + VT_GAS_BLOCK_ROWS * gals.length;
-    const hii = hiiScene(gals.map((g, i) => ({ ctx: g.ctx, kept: gas.layers[i]!.kept })), hiiRow);
+    // Over a second of work for a large spiral: in slices.
+    const hii = await inSlices(hiiSceneSteps(gals.map((g, i) => ({ ctx: g.ctx, kept: gas.layers[i]!.kept })), hiiRow));
+    await breath();
     const shellRow = hiiRow + HII_TABLE_ROWS, shells = shellScene(gals.map(g => g.ctx), shellRow), pnRow = shellRow + shells.rows.length / 4;
     const pn = gals.map(g => pnGalaxy(g.ctx));
+    await breath();
     const tables = new Float32Array(4 * pnRow);
     tables.set(shells.rows, 4 * shellRow);
     tables.set(hii.rows, 4 * hiiRow);
