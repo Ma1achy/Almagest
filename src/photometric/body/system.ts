@@ -81,7 +81,11 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null
   // The ball that is nearest by its own size is never left out: the camera may stand in its frame.
   const near = [...all].sort((x, y) => y.size - x.size), first = near.filter((x, i) => !i || x.b.id === kept), rest = [...first, ...all.filter(x => !first.includes(x))].slice(0, Math.max(1, Math.min(most, MOST_EVER) - suns.length)), landed = new Set(near.filter(x => rest.includes(x))
     .filter(x => x.b.make === 'rock' && x.b.radius > 2.5e5 && x.d < LAND_RADII * x.b.radius).slice(0, LANDS).map(x => x.b)), airy = near.find(x => rest.includes(x) && x.d < 3 * LAND_RADII * x.b.radius && airOf(x.b))?.b;
-  const spheres: Sphere[] = suns.map(b => ({ id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature }));
+  const spheres: Sphere[] = suns.map(b => {
+    const [x, y, z] = turnOf(s, b, time).map(flip) as [V3, V3, V3];
+    return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature,
+      star: { seed: (s.spec.seed ^ Math.imul(b.id.charCodeAt(0), 0x9e3779b1)) >>> 0, gravity: gravity(b), day: Math.abs(b.day), axes: [...x, -y[0], -y[1], -y[2], ...z] } };
+  });
   for (const { b } of rest) {
     // The ground's rows: x and the pole as they are, and the middle one turned about, so that a proper turn leads from the system's axes to them.
     const [x, y, z] = turnOf(s, b, time).map(flip) as [V3, V3, V3], table = colour(b);
