@@ -225,7 +225,7 @@ export class BodyPass {
         ? { querySet: timestampWrites.querySet, beginningOfPassWriteIndex: from, endOfPassWriteIndex: to } : undefined });
       p.setPipeline(this.pipe);
       p.setBindGroup(0, this.bg!);
-      if (life) p.setBindGroup(2, life.group);
+      if (life) { p.setBindGroup(2, life.group); p.setBindGroup(3, life.seaGroup); }
       const strip = this.strips[k]!;
       p.setBindGroup(1, strip.bg ??= this.device.createBindGroup({ layout: this.pipe.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: strip.rows } }] }));
       p.dispatchWorkgroups(Math.ceil(this.light.width / 8), Math.min(this.stripGroups, groups - k * this.stripGroups));

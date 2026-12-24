@@ -4,6 +4,8 @@ import worldWgsl from '../../../shaders/photometric/body/living/world.wgsl?raw';
 import shadeWgsl from '../../../shaders/photometric/body/living/shade.wgsl?raw';
 import cloudReadWgsl from '../../../shaders/photometric/body/living/cloud-read.wgsl?raw';
 import wavesWgsl from '../../../shaders/photometric/body/living/waves.wgsl?raw';
+import seaCommonWgsl from '../../../shaders/photometric/planet/sea-common.wgsl?raw';
+import seaReadWgsl from '../../../shaders/photometric/planet/sea-read.wgsl?raw';
 import giantWgsl from '../../../shaders/photometric/body/living/giant.wgsl?raw';
 
 export const LIVING_SOURCES = { 'body/living/world.wgsl': worldWgsl, 'body/living/shade.wgsl': shadeWgsl, 'body/living/cloud-read.wgsl': cloudReadWgsl, 'body/living/waves.wgsl': wavesWgsl, 'body/living/giant.wgsl': giantWgsl };
@@ -17,7 +19,17 @@ const LINE = `    if (b.id == living.body && r_px > LAND_PX) {
       continue;
     }
 `;
+/** The wave passes' own readers, with their bindings as the trace's fourth group, and their table as a uniform: the trace has no storage buffer to spare. */
+export const WIND_ROWS = 400;
+function seaText(): string {
+  const put = (s: string, a: string, b: string) => { if (!s.includes(a)) throw new Error(`The sea's text has no "${a}"`); return s.replaceAll(a, b); };
+  let c = put(seaCommonWgsl, '@group(0)', '@group(3)'), r = seaReadWgsl;
+  c = put(c, 'var<storage, read> tab: array<f32>', `var<uniform> tab: array<vec4f, ${WIND_ROWS}>`);
+  c = put(c, 'mix(tab[o], tab[o + 1u], x - f32(i))', 'mix(tab[o >> 2u][o & 3u], tab[(o + 1u) >> 2u][(o + 1u) & 3u], x - f32(i))');
+  for (let k = 3; k >= 0; k--) r = put(r, `@group(1) @binding(${k})`, `@group(3) @binding(${5 + k})`);
+  return `${c}\n${r}`;
+}
 export function livingTrace(trace: string): string {
   if (trace.split(BEFORE).length !== 2) throw new Error('The body trace has no single place for a living planet');
-  return `${trace.replace(BEFORE, () => LINE + BEFORE)}\n${resolveWgslModule('body/living/world.wgsl', LIVING_SOURCES)}`;
+  return `${trace.replace(BEFORE, () => LINE + BEFORE)}\n${resolveWgslModule('body/living/world.wgsl', LIVING_SOURCES)}\n${seaText()}`;
 }

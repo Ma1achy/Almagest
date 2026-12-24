@@ -38,7 +38,8 @@ export function large(p: Planet, d: V3): Large {
   // Plates: ranges run where two slow fields change sign, as belts and not as spots.
   const belt = Math.abs(sum(w, 1.5, 3, 0.9, s + 200)), young = smooth(0.42, 0.02, belt) * smooth(-0.9, 0.5, noise(d[0] * 2.3, d[1] * 2.3, d[2] * 2.3, s + 230)), old = smooth(0.25, 0, Math.abs(sum(w, 2.6, 2, 0.9, s + 260))) * 0.35;
   const range = Math.max(young, old);
-  return { land: 0.75 * sum(w, 1.15, 7, 0.95, s + 100) + 0.5 * range, range, rough: sat(0.25 + 0.9 * range + 0.18 * noise(d[0] * 9, d[1] * 9, d[2] * 9, s + 270)) };
+  // Old wide plates first, then their ragged edges; ranges add a little land and island arcs, and do not make it.
+  return { land: 1.0 * sum(w, 0.85, 1, 1, s + 90) + 0.62 * sum(w, 1.9, 7, 0.85, s + 100) + 0.22 * range, range, rough: sat(0.25 + 0.9 * range + 0.18 * noise(d[0] * 9, d[1] * 9, d[2] * 9, s + 270)) };
 }
 /** Height of the large forms, m: shelf, slope and deep floor under the sea; plains, uplands and the feet of ranges over it. */
 export function broad(l: Large, shore: number, p: Planet): number {

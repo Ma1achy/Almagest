@@ -5,6 +5,7 @@ import { gasScaleM } from '../air';
 import { viewAxes, type Bands, type BodyFrame } from '../frame';
 import type { V3 } from '../light';
 import { radiance, type BodyScene, type Sphere } from '../scene';
+import { reflectAt, tops } from './giant';
 import { airWarmth, drops, soaks, takenAt } from './gas';
 import { lapse, type Globe } from './globe';
 import { molar, wet, type Planet } from './record';
@@ -12,8 +13,8 @@ import { hold, held, keyOf } from './relief';
 import { MAP, weatherMap } from './weather';
 import type { LifeJob } from './worker';
 
-const DAY = 86400n << 32n, HOUR = 3600n << 32n;
-export const LIVING_BYTES = 16 * 13, TAB = 64, SUN_BYTES = 5 * 48;
+const YEAR = 31536000n << 32n, DAY = 86400n << 32n, HOUR = 3600n << 32n;
+export const LIVING_BYTES = 16 * 18, TAB = 64, SUN_BYTES = 5 * 48;
 export type LivingBall = Sphere & { planet: Planet };
 export const isAlive = (s: Sphere): s is LivingBall => !!s.planet;
 
@@ -75,12 +76,13 @@ export class LivingStore {
     void this.ask<{ globe: Globe }>({ planet, radiusM }).then(({ globe }) => { hold(k, globe); if (this.asked === k) { this.globe = globe; this.onMap(); } });
   }
 
-  write(scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, bands: Bands, clouds: boolean, waves: boolean): void {
+  write(scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, bands: Bands, clouds: boolean, waves: { east: V3; north: V3; at: [number, number] } | null): void {
     const b = this.ball, u = this.data, words = new Uint32Array(u.buffer);
     u.fill(0); words[0] = 0xffffffff;
     if (b) {
       const p = b.planet, row = f.order.indexOf(b), solid = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/${b.id}`)!.ground, topM = p.pressure > 0 ? 8 * gasScaleM(b.air ?? { temperatureK: p.warmth, molarKg: molar(p.gases) } as never, p.gravity) : 1e4;
-      words.set([row, Number(!!p.giant), Number(clouds), Number(waves)]);
+      words.set([row, Number(!!p.giant), Number(clouds), Number(!!waves)]);
+      if (waves) u.set([...waves.east, waves.at[0], ...waves.north, waves.at[1]], 64);
       viewAxes(camera, frames, solid).forEach((a, k) => u.set(a, 4 + 4 * k));
       const sea = wet(p), a = passes(bands, soaks, 2);
       // Bits of life and air in clear sea: a few hundredths a metre at the blue end; what is sent back goes with the inverse of the wavelength.
@@ -93,10 +95,15 @@ export class LivingStore {
       u.set([b.radiusM / 1e3, Number(!sea || p.clouds === 'off'), p.warmth, 1e3 * lapse(p)], 32);
       const t = scene.time;
       u.set([seconds((t % DAY + DAY) % DAY), seconds((t % HOUR + HOUR) % HOUR), 0, 0], 36);
-      u.set([p.seed % 1024, 1, 0, 0], 40);
+      if (p.giant) {
+        // Round once in some 60 days against the inside; the pattern is taken as born on the clock's day, so that it stays wound as much as real ones look.
+        u.set([p.seed % 1024, 0, 0, 2 + 0.6 * Math.sin(2 * Math.PI * seconds(((t % YEAR) + YEAR) % YEAR) / 31536000)], 40);
+        const top = tops(p); for (const [k, tint] of [top.pale, top.dark, top.red].entries()) u.set(three(bands, um => reflectAt(tint, um)), 44 + 4 * k);
+        u[47] = p.warmth;
+      }
       const ring = b.ringed, day = f.days.find(x => x.sphere === b)?.day, pole = day ? viewAxes(camera, frames, scene.frame).map(a => a[0] * day.pole[0] + a[1] * day.pole[1] + a[2] * day.pole[2]) : [0, 0, 1];
-      u.set([...pole, b.radiusM / 1e3], 44);
-      if (ring) u.set([ring.inner / b.radiusM, ring.outer / b.radiusM, ring.depth, 1], 48);
+      u.set([...pole, b.radiusM / 1e3], 56);
+      if (ring) u.set([ring.inner / b.radiusM, ring.outer / b.radiusM, ring.depth, 1], 60);
       const key = JSON.stringify([p, bands, topM]);
       if (key !== this.tabOf) { this.tabOf = key; this.device.queue.writeTexture({ texture: this.tab }, tableOf(p, bands, topM), { bytesPerRow: TAB * 16 }, [TAB, 3]); }
       if (this.globe && this.weatherOf !== this.globe) { this.weatherOf = this.globe; this.device.queue.writeTexture({ texture: this.weather }, weatherMap(p, this.globe), { bytesPerRow: MAP[0] * 4, rowsPerImage: MAP[1] }, [MAP[0], MAP[1], 2]); }

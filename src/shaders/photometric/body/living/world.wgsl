@@ -6,8 +6,10 @@ struct Living {
   soak: vec4f, murk: vec4f,     // of its sea: light taken and sent back, per m; w: refractive index; warmth at which it freezes, K
   veil: vec4f, spent: vec4f,    // of cloud, by band: depth over that at 0.55 um; share of its light a deep cloud keeps. w: height the tables end, km; gravity over the Earth's
   wind: vec4f, seconds: vec4f,  // m/s: strong wind of the seas; -; mean warmth; - . seconds of its weather, of its waves (each within a day)
-  band: vec4f,                  // giant: number of belts, strength, storms, phase of its turning
+  band: vec4f,                  // giant: seed, -, -, radians that its fastest wind has gone round
+  pale: vec4f, dark: vec4f, red: vec4f,   // giant: light sent back by zones, belts and red storms; w of the first: warmth of its tops, K
   ring: vec4f, ringer: vec4f,   // pole (view axes), and inner and outer edge over its radius, depth, on
+  east: vec4f, north: vec4f,    // of the plane the waves are worked out in (view axes); w: the eye's place on it, m
 }
 @group(2) @binding(0) var<uniform> living: Living;
 @group(2) @binding(1) var smooth_wrap: sampler;               // round the globe, not over the poles
@@ -253,7 +255,7 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
   var parts: array<vec4f, 2>;      // light and cover of what is met, near first
   var fars = vec2f(1e30);
   if (living.kind == 1u) {
-    if (c > 0.0) { let at = normalize(eye + d * select(b.dist * cos_t, round, half2 > 0.0)); parts[0] = vec4f(giant_light(b, at, d), c); fars.x = select(b.dist * cos_t, round, half2 > 0.0); }
+    if (c > 0.0) { let at = normalize(eye + d * select(b.dist * cos_t, round, half2 > 0.0)); parts[0] = vec4f(giant_light(b, at, d, pixel * b.dist / b.radius), c); fars.x = select(b.dist * cos_t, round, half2 > 0.0); }
   } else {
     var land = LandHit();
     if (b.land > 0.5) {
