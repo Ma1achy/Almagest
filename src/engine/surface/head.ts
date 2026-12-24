@@ -20,6 +20,8 @@ export const HEAD = new RowLayout({ fixed: {
   sort: 'u32',
   /** How far it has come in, 0 to 1: 1 but for the first moments after its cell was filled. `arrived` in kind.wgsl reads it. */
   there: 'f32',
+  /** Which of the level's meshes. Put in by the draw, like `level` and `made`. */
+  mesh: 'u32',
   /** First word of its first piece. */
   pieces: 'u32',
 } });

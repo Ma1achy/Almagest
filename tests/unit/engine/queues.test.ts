@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { childFrame, universeFrame } from '../../../src/core/frames';
 import { Builds } from '../../../src/engine/builds';
-import { choose, inView, pick, wanted } from '../../../src/engine/choose';
+import { choose, inPixels, inView, pick, wanted } from '../../../src/engine/choose';
 import { ItemIndex, type Entry, type Seen } from '../../../src/engine/items';
 import { Jobs, jobKey, madeBytes, type Crew } from '../../../src/engine/jobs';
 import { answer, workerCrew, type CrewCall, type CrewReply } from '../../../src/engine/crew';
@@ -31,9 +31,9 @@ describe('the list', () => {
 
 describe('the choice', () => {
   it('is the coarsest level under a pixel, and never one that is not there', () => {
-    const d = greyBall(1), want = (m: number) => wanted(template.levels, d, m, 1000, 1);
+    const d = greyBall(1), want = (m: number) => wanted(template.levels, d, inPixels(m, 1000, 1));
     expect([want(1), want(12), want(200)]).toEqual([2, 1, 0]);
-    expect(choose(template, d, 1, 1000, 1, () => false)).toEqual({ want: 2, draw: 0 }); expect(choose(template, d, 1, 1000, 1, l => l < 2)).toEqual({ want: 2, draw: 1 }); expect(choose(template, d, 0, 1000, 1, () => true).draw).toBe(2);
+    expect(choose(template, d, inPixels(1, 1000, 1), () => false)).toEqual({ want: 2, draw: 0 }); expect(choose(template, d, inPixels(1, 1000, 1), l => l < 2)).toEqual({ want: 2, draw: 1 }); expect(choose(template, d, inPixels(0, 1000, 1), () => true).draw).toBe(2);
   });
   it('gives the same picture from any order, with the farthest left out over the cap', () => {
     const x = new ItemIndex(); x.put(cell(0), template, Array.from({ length: 300 }, (_, i) => ball(i, .5 + random())));

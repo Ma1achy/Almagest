@@ -10,38 +10,31 @@ import type { BodyPass } from '../../photometric/body/pass';
 import type { BodyScene } from '../../photometric/body/scene';
 import { retire } from '../../photometric/gpu/retired';
 import { Builds } from '../builds';
-import { MOST_ITEMS, choose, pick, wanted } from '../choose';
+import { MOST_ITEMS, inPixels, pick } from '../choose';
 import type { Fields } from '../fields/index';
 import { LEVEL_GROUND, fieldsWith } from '../fields/near';
 import { FramesNow, seen, type Seen } from '../items';
-import { jobKey, type JobSource, type Jobs } from '../jobs';
+import type { JobSource, Jobs } from '../jobs';
 import type { AnyKind, Made } from '../kind';
 import { MatterTable } from '../matter/table';
 import type { V3 } from '../matter/types';
 import { placing, settingsOf, type NearGround } from '../place';
 import type { Things } from '../things';
 import { inLight, sunNow, SunView, type SunNow } from '../light/sun';
-import { SQUARES, inSquare } from '../light/view';
+import { SQUARES, TEXELS, inSquare } from '../light/view';
+import { Chooser, NEAR_M, PART_CORNERS, cornersOf, levelKey, within, type Draw } from './draws';
 import { around, boxOf, cut, groundOf, headOf, worldOf, type Box } from './frame';
 import { HEAD } from './head';
 import { Pipes } from './pipes';
 import { Planes, type Layer } from './planes';
-import { Residents, type MadeAt, type Resident } from './residents';
+import { Residents, type Resident } from './residents';
 
-/** Nearest distance drawn, m. Reversed depth in 32 bits keeps its precision however far. */
-const NEAR_M = 0.02;
 /** Most that made meshes may bring to the graphics card in one frame, bytes; for builds, ms. */
 const TAKE_BYTES = 2 ** 22, BUILD_MS = 4;
 /** Pixels of error allowed: the one knob of detail. */
 const ERROR_PX = 1;
 const PART_BYTES = 256;
 const ARRIVE_S = 0.8;
-/** Corners in one submission, and in one picture for each of the two passes that draw them: nearer things first, the rest is left out and counted. */
-const PART_CORNERS = 2e6, MOST_CORNERS = 2.4e7;
-
-const cornersOf = (x: Draw): number => (x.made?.index ?? x.corners) * x.count;
-const levelKey = (x: Draw): string => `${x.level} ${x.made?.wordsAt ?? 0}`;
-
 export interface HostOptions {
   kinds: readonly AnyKind[];
   /** The engine's one queue; asked for when the first thing needs work. */
@@ -51,9 +44,6 @@ export interface HostOptions {
   /** Was a pass left out after an error? Without 'items' the spheres' own layer is what is shown; without 'sun-view' nothing casts a shadow. */
   leftOut: (pass: 'items' | 'sun-view') => boolean;
 }
-interface Draw { seen: Seen; resident: Resident; made: MadeAt | null; level: number; corners: number; box: Box | null; /** Its run of pieces. */ first: number; count: number }
-/** A thing, or a run of its pieces, as if it were one. */
-interface Part extends Seen { first: number; count: number }
 
 export class ItemHost {
   /** For the debug panel: things drawn, too small, over the cap, without room, and why nothing is drawn. */
@@ -75,7 +65,7 @@ export class ItemHost {
   private groups: { eye: { see: GPUBindGroup; ground: GPUBindGroup; join: GPUBindGroup }[]; light: GPUBindGroup; part: GPUBindGroup; suns: GPUBindGroup; shade: GPUBindGroup; squares: GPUBindGroup[]; drawn: GPUBindGroup } | null = null; private groupsOf: unknown[] = [];
   /** What stands in the way of the strongest sun. It is there from the start, one texel large, for the shaders of the ground to bind. */
   readonly sun: SunView; private sunLast: SunNow | null = null;
-  private draws: Draw[] = []; private casters: Draw[] = [];
+  private draws: Draw[] = []; /** For each square of the sun view. */ private casters: Draw[][] = [[], [], []];
   private lights: { kind: AnyKind; strip: number; box: Box; offset: number }[] = [];
   private readonly noRoom = new Set<string>();
   /** Seconds of pictures shown; what is put on the ground late comes in over ARRIVE_S. */
@@ -91,7 +81,7 @@ export class ItemHost {
     // After a pause or a jump nothing has been seen in between: what comes then still comes in slowly.
     this.clock += Math.min(Math.max(seconds, 0), 0.05);
     const was = this.layer.light;
-    this.draws = []; this.casters = []; this.lights = [];
+    this.draws = []; this.casters = [[], [], []]; this.lights = [];
     const wants = !this.things.none;
     this.on = wants && this.prepare(camera, flight, bands, solidAngle);
     if (!this.on) this.sun.off();
@@ -127,37 +117,33 @@ export class ItemHost {
 
     const bandsKey = JSON.stringify(bands), sorts = new Map(this.o.kinds.map((k, i) => [k.id, i])), row = (s: Seen) => worldOf(s, scene, f);
     this.waiting = this.lacking = this.state.cut = 0;
-    const serve = (s: Seen): Draw[] => {
+    const serve = (s: Seen): Resident | null => {
       const { kind, item } = s.entry;
-      if (!pipes.of(kind) || !pipes.shared) return [];
+      if (!pipes.of(kind) || !pipes.shared) return null;
       const resident = R.item(s.entry, scene.time, bands, bandsKey);
-      if (!resident) { this.lacking++; return []; }
-      if (!resident.pieces) return [];
+      if (!resident) { this.lacking++; return null; }
+      if (!resident.pieces) return null;
       const at = resident.slot * HEAD.words;
-      HEAD.write({ ...headOf(s, row(s), f, fields, flight), row: resident.rowAt, made: 0, level: 0, item: item.n, sort: sorts.get(kind.id) ?? 0xffff, pieces: resident.piecesAt, there: Math.min(1, (this.clock - s.entry.came) / ARRIVE_S) }, R.pool.words, at, () => 0);
+      HEAD.write({ ...headOf(s, row(s), f, fields, flight), row: resident.rowAt, made: 0, level: 0, mesh: 0, item: item.n, sort: sorts.get(kind.id) ?? 0xffff, pieces: resident.piecesAt, there: Math.min(1, (this.clock - s.entry.came) / ARRIVE_S) }, R.pool.words, at, () => 0);
       R.pool.touch(at, HEAD.words);
-      const draws: Draw[] = [];
-      for (const g of this.runsOf(s, focal)) {
-        const level = this.levelOf(g, focal), last = draws[draws.length - 1], box = boxOf(g, camera, focal, NEAR_M);
-        // Neighbours of one level go in one draw, as long as it stays well under a submission.
-        if (last?.level === level && !!last.box === !!box && cornersOf(last) / last.count * (last.count + g.count) < PART_CORNERS / 4) { last.count += g.count; if (box) last.box = around(last.box!, box); continue; }
-        const job = kind.levels[level]!.needs?.job;
-        draws.push({ seen: s, resident, made: job ? R.use(this.nameOf(kind, job, item.data)) : null, level, corners: kind.levels[level]!.corners ?? 0, box, first: g.first, count: g.count });
-      }
-      return draws;
+      return resident;
     };
-    const served = [...picked.items, ...beside].flatMap(serve);
-    this.draws = this.within(served.filter(d => d.box && inPicture.has(d.seen)));
-    this.casters = sun && !this.o.leftOut('sun-view') ? this.within(served.filter(d => SQUARES.some((w, k) => inSquare(inLight(d.seen, sun, k), d.seen.entry.reachM, w)))) : [];
+    const chooser = new Chooser(R, () => this.jobs, this.builds, this.noRoom), served = new Map<Seen, Resident>(), cutOne = () => { this.state.cut++; };
+    for (const s of [...picked.items, ...beside]) { const r = serve(s); if (r) served.set(s, r); }
+    this.draws = within(picked.items.flatMap(s => { const r = served.get(s); return r ? chooser.of(s, r, d => inPixels(d, focal, ERROR_PX), p => boxOf(p, camera, focal, NEAR_M)) : []; }).filter(d => d.box), cutOne);
+    // In the sun view a thing need be no better than a texel shows, however near it is.
+    this.casters = SQUARES.map((w, k) => sun && !this.o.leftOut('sun-view') ? within([...served].flatMap(([s, r]) => inSquare(inLight(s, sun, k), s.entry.reachM, w) ? chooser.of(s, r, () => ({ lengthM: w / TEXELS, light: 1 }), () => null) : []), cutOne) : []);
+    this.waiting = chooser.waiting;
     this.jobsMade?.begin(...this.o.kinds);
-    Object.assign(this.state, { drawn: this.draws.length, casting: this.casters.length, waiting: this.waiting, noRoom: this.lacking, why: '' });
-    const arriving = served.some(d => this.clock - d.seen.entry.came < ARRIVE_S);
+    Object.assign(this.state, { drawn: this.draws.length, casting: this.casters[2]!.length, waiting: this.waiting, noRoom: this.lacking, why: '' });
+    const arriving = [...served.keys()].some(s => this.clock - s.entry.came < ARRIVE_S);
     this.settled(!this.waiting && !arriving && this.things.placer.idle && pipes.idle);
     if (arriving) this.o.onReady();
-    if (!this.draws.length && !this.casters.length) { S.off(); return false; }
+    if (!this.draws.length && this.casters.every(c => !c.length)) { S.off(); return false; }
     // Until the ground's own shader asks the sun view, the join darkens it; it can do that only without air, and where light is sent back (join.wgsl).
     const ground = sun && f.order[sun.world]!, bare = !!ground?.land && !ground.air && Math.max(...bands.channels.flat().map(([um]) => um / (1 + bands.z))) < 3.5;
-    if (sun) S.write(sun, this.casters.map(d => ({ seen: d.seen, stamp: (d.resident.serial * 16 + d.level) * 65537 + d.first + 7919 * Math.min(255, Math.max(0, Math.floor(255 * (this.clock - d.seen.entry.came) / ARRIVE_S))) })), this.casters.some(d => d.seen.entry.kind.time) ? String(scene.time) : '', bare);
+    const stamp = (d: Draw) => (d.resident.serial * 16 + d.level) * 65537 + d.first + 7919 * Math.min(255, Math.max(0, Math.floor(255 * (this.clock - d.seen.entry.came) / ARRIVE_S)));
+    if (sun) S.write(sun, this.casters.map(list => list.map(d => ({ stamp: stamp(d) }))), this.casters.some(list => list.some(d => d.seen.entry.kind.time)) ? String(scene.time) : '', bare);
 
     if (this.planes?.width !== this.body.light.width || this.planes.height !== this.body.light.height) {
       if (this.planes) retire(this.device, ...this.planes.all());
@@ -174,40 +160,7 @@ export class ItemHost {
       this.noRoom.add(m.key); console.error(`No room for ${m.key.slice(0, 80)}; it stays at a coarser level.`);
     }
   }
-  /** As many as the corners of one picture allow. One thing alone may never have more than a submission's worth. */
-  private within(list: readonly Draw[]): Draw[] {
-    let sum = 0;
-    return list.filter(x => { const n = cornersOf(x), ok = n <= PART_CORNERS && sum + n <= MOST_CORNERS; if (ok) sum += n; else this.state.cut++; return ok; });
-  }
   private waiting = 0; private lacking = 0;
-  /** Its groups, each with its own place and size; the whole thing where it has none or the nearest of them would be drawn at level 0 anyway. */
-  private runsOf(s: Seen, focal: number): Part[] {
-    const { item, kind } = s.entry, all = item.pieces?.length ?? 1;
-    if (!item.groups || wanted(kind.levels, item.data, Math.max(s.distM, NEAR_M), focal, ERROR_PX) === 0) return [{ ...s, first: 0, count: all }];
-    let first = 0;
-    return item.groups.map(g => {
-      const at = s.at.map((x, i) => x + s.axes[0][i]! * g.at[0] + s.axes[1][i]! * g.at[1] + s.axes[2][i]! * g.at[2]) as unknown as V3, originM = Math.hypot(...at);
-      const part = { ...s, entry: { ...s.entry, reachM: g.reachM }, at, originM, distM: Math.max(0, originM - g.reachM), first, count: g.count };
-      first += g.count;
-      return part;
-    });
-  }
-  private inputOf(kind: AnyKind, job: string, data: unknown): unknown { return kind.jobs![job]!.of?.(data) ?? data; }
-  private nameOf(kind: AnyKind, job: string, data: unknown): string { return jobKey(kind, job, this.inputOf(kind, job, data)); }
-  /** The level to draw now. What a better one needs is asked for. */
-  private levelOf(s: Seen, focal: number): number {
-    const { kind, item: { data } } = s.entry, R = this.residents!, dist = Math.max(s.distM, NEAR_M), missing: number[] = [], need = (l: number) => kind.levels[l]!.needs;
-    const jobOf = (l: number) => { const job = need(l)?.job; return job ? this.nameOf(kind, job, data) : ''; }, buildOf = (l: number) => { const b = need(l)?.build; return b ? jobKey(kind, b, data) : ''; };
-    const level = choose(kind, data, dist, focal, ERROR_PX, l => { const j = jobOf(l), b = buildOf(l), ok = (!j || R.has(j)) && (!b || this.builds.ready(b)); if (!ok) missing.push(l); return ok; });
-    const px = kind.levels[level.draw]!.error(data).lengthM * focal / dist;
-    for (const l of missing) {
-      const j = jobOf(l), first = l === level.want ? px : px / 2;
-      if (j && (this.noRoom.has(j) || this.jobs.hopeless(j))) continue;
-      this.waiting++;
-      if (j && !R.has(j)) this.jobs.ask(kind, need(l)!.job!, this.inputOf(kind, need(l)!.job!, data), first); else this.builds.ask(kind, need(l)!.build!, data, first);
-    }
-    return level.draw;
-  }
 
   private *around(now: FramesNow): Iterable<Seen> { for (const e of this.things.index.all()) { const s = seen(e, now); if (s) yield s; } }
 
@@ -253,9 +206,9 @@ export class ItemHost {
     q.writeBuffer(this.parts, 0, parts);
     // One entry for each level of each thing made, however many draws share it.
     this.levels.clear();
-    for (const x of [...this.draws, ...this.casters]) if (!this.levels.has(levelKey(x))) this.levels.set(levelKey(x), this.levels.size * PART_BYTES);
+    for (const x of [...this.draws, ...this.casters.flat()]) if (!this.levels.has(levelKey(x))) this.levels.set(levelKey(x), this.levels.size * PART_BYTES);
     const levels = new Uint32Array(this.levels.size * PART_BYTES / 4);
-    for (const x of [...this.draws, ...this.casters]) levels.set([x.level, x.made?.wordsAt ?? 0], this.levels.get(levelKey(x))! / 4);
+    for (const x of [...this.draws, ...this.casters.flat()]) levels.set([x.level, x.made?.wordsAt ?? 0, x.mesh], this.levels.get(levelKey(x))! / 4);
     if (!this.levelBuffer || this.levelBuffer.size < levels.byteLength) this.levelBuffer = fit(this.levelBuffer, 'items, levels', 2 * levels.byteLength, usage);
     q.writeBuffer(this.levelBuffer, 0, levels);
     this.bind();
@@ -307,7 +260,7 @@ export class ItemHost {
     let first = true;
     for (const stale of S.stale) {
       const view = S.depth.createView({ dimension: '2d', baseArrayLayer: stale.square, arrayLayerCount: 1 });
-      this.inParts(stale.casters.map(c => this.casters[c]!), 'shade', again => {
+      this.inParts(this.casters[stale.square]!, 'shade', again => {
         if (!first) between?.();
         first = false;
         const pass = enc.beginRenderPass({ label: 'sun view', colorAttachments: [], depthStencilAttachment: { view, depthLoadOp: again ? 'load' : 'clear', depthStoreOp: 'store', depthClearValue: 0 } });

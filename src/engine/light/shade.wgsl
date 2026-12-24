@@ -9,6 +9,7 @@
   var it = head_read(pool[piece]);
   it.level = drawn.x;
   it.made = drawn.y;
+  it.mesh = drawn.z;
   let c = K_pose(it, piece, v);
   let p = it.at + it.x * c.p.x + it.y * c.p.y + it.z * c.p.z;
   let s = sun_view.squares[square.x];

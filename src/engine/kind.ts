@@ -39,9 +39,11 @@ export interface Item<R, P = never> {
   pieces?: readonly P[];
   /** Runs of pieces that lie close together, in their order, covering all of them. Each gets a level by its own distance, and is left out by itself when it is out of the picture. */
   groups?: readonly PieceGroup[];
+  /** Factor on every group's place and radius, so that things of one form and different size can share one list. 1 when left out; the shader does the same to its corners. */
+  size?: number;
 }
 /** `at`: middle on the item's axes, m; `reachM`: holds all that its pieces draw. */
-export interface PieceGroup { count: number; at: readonly [number, number, number]; reachM: number }
+export interface PieceGroup { count: number; at: readonly [number, number, number]; reachM: number; /** Which mesh its pieces are drawn with: 0 the level's own, then those of `more`. */ mesh?: number }
 
 /** What a kind may know when it places its things. Same facts, same items: in any order, on any machine. */
 export interface PlaceContext<S = unknown> {
@@ -63,15 +65,22 @@ export interface Made { index: Uint32Array<ArrayBuffer>; words: Uint32Array<Arra
 /** Work on the graphics card, before a level may be shown. */
 export interface Build<R> { estimateMs(r: R): number; encode(enc: GPUCommandEncoder, r: R): void }
 
-export interface Level<R> {
+/** Where the corners of a piece come from. */
+export interface LevelMesh {
+  /** Corners drawn for each piece when no job makes them: K_pose is asked for 0 .. corners - 1, three to a triangle. 0 without a job: this mesh has no part in the level. */
+  corners?: number;
+  /** Made before this level may be shown. Until then a coarser one draws. */
+  needs?: { job?: string; build?: string };
+}
+export interface Level<R> extends LevelMesh {
   /** What this level gets wrong at worst: a length, and a share of the thing's light. */
   error(r: R): { lengthM: number; light: number };
   /** Memory on the graphics card, bytes. */
   bytes(r: R): number;
-  /** Corners drawn for each piece when no job makes them: K_pose is asked for 0 .. corners - 1, three to a triangle. */
-  corners?: number;
-  /** Made before this level may be shown. Until then a coarser one draws. */
-  needs?: { job?: string; build?: string };
+  /** Further meshes of the thing: pieces of a group with `mesh` m are drawn with more[m - 1]. As many in every level. In the shader `it.mesh` says which. */
+  more?: readonly LevelMesh[];
+  /** Chosen for the thing as one, by its nearest point, not for each group: far forms that stand for all of it. Only the first levels may. */
+  whole?: true;
 }
 
 /**
@@ -122,12 +131,16 @@ export function kind<S extends RowSpec, R extends object, P extends object = nev
   const wrong = (why: string): never => { throw new Error(`Kind '${k.id}': ${why}`); };
   if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(k.id)) wrong('an id has small letters and figures, joined by -');
   const first = k.levels[0] ?? wrong('it has no level');
-  if (first.needs) wrong('level 0 may need nothing: it is what is drawn while everything else is being made');
+  if (first.needs || first.more?.some(m => m.needs)) wrong('level 0 may need nothing: it is what is drawn while everything else is being made');
   k.levels.forEach((l, i) => {
-    if (!l.needs?.job && !((l.corners ?? 0) >= 3 && l.corners! % 3 === 0)) wrong(`level ${i} has neither a job nor corners, three to a triangle`);
+    if ((l.more?.length ?? 0) !== (first.more?.length ?? 0)) wrong(`level ${i} has ${1 + (l.more?.length ?? 0)} meshes and level 0 has ${1 + (first.more?.length ?? 0)}: a mesh without a part in a level has corners 0`);
+    if (l.whole && i && !k.levels[i - 1]!.whole) wrong(`level ${i} stands for the whole thing and level ${i - 1} does not`);
+  });
+  k.levels.forEach((level, i) => [level, ...level.more ?? []].forEach((l, _, all) => {
+    if (all.every(m => !m.needs?.job && !m.corners) || (l.corners ?? 0) % 3) wrong(`level ${i} has neither a job nor corners, three to a triangle`);
     if (l.needs?.job && !k.jobs?.[l.needs.job]) wrong(`level ${i} needs the job '${l.needs.job}', which it does not have`);
     if (l.needs?.build && !k.builds?.[l.needs.build]) wrong(`level ${i} needs the build '${l.needs.build}', which it does not have`);
-  });
+  }));
   if (k.row.time && !k.time) wrong('its row has a time block and nobody fills it');
   if (k.row.band && !k.band) wrong('its row has a band block and nobody fills it');
   const name = wgslName(k.id);

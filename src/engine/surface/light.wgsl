@@ -85,7 +85,8 @@ fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
       if (all(what[r].xy == what[s].xy) && dot(normal[r], normal[s]) > 0.95) { weight += 0.25; what[r].x = 0u; }
     }
     var it = head_read((what[s].x - 1u) * HEAD_WORDS);
-    it.level = what[s].z;
+    it.level = what[s].z & 255u;
+    it.mesh = what[s].z >> 8u;
     let along = view.near / max(textureLoad(seen_depth, here, s), 1e-37);
     let p = ray * along;
     let off = p - it.at;
