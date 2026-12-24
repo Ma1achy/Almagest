@@ -31,6 +31,7 @@ const sceneFields = [
   'haloModel', 'irregularMode', 'mergerActive', 'mStage', 'mTime', 'mPeri', 'mSpin1', 'mSpin2', 'mTilt', 'mEcc',
   'mFriction', 'mType1', 'mType2', 'mArms1', 'mArms2', 'mBar1', 'mBar2', 'companions',
   'subjectMode', 'starSubjectBright', 'alfvenMach', 'drivingB',
+  'gasFraction', 'molecularFraction', 'starFormationRate', 'gasOH', 'ages',
 ] as const satisfies readonly (keyof ProceduralGalaxyParams)[];
 
 const observationFields = [
