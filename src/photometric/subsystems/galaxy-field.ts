@@ -2,6 +2,8 @@ import type { HiiPopulation } from '../volume/hii-clusters';
 import type { RemnantPopulation } from '../volume/remnants';
 import { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { MILKY_WAY } from '../milky-way';
+import { unevenArms, unevenParams, unevenTable, type UnevenTable } from '../physics/gas/uneven';
+import { verticalAt } from '../physics/gas/vertical';
 import { galaxyInput, USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
 import { GalaxyPotential, sampleTable } from '../physics/potential';
 import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../physics/units';
@@ -156,6 +158,8 @@ export interface GalaxyStructureContext {
   placedPopulations?: boolean;
   /** The galaxy has no gas: its tables only give the octree a frame and scales, and nothing is read from them (procedural.ts withFrame). */
   gasFree?: boolean;
+  /** What makes this disc uneven (physics/gas/uneven.ts); absent where it is even. */
+  uneven?: UnevenTable | null;
   // The LOD worker has its own URL. Carry the scene's dust choice with it.
   readonly useDustColumn: boolean;
   gas: AnalyticDiscGas | null;
@@ -297,7 +301,8 @@ export function quatFromTangentAndNormal(
   return [qx / qn, qy / qn, qz / qn, qw / qn];
 }
 
-export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isolated = true, patternOnly = false): GalaxyStructureContext {
+export function buildGalaxyStructureContext(given: ProceduralGalaxyParams, isolated = true, patternOnly = false): GalaxyStructureContext {
+  const params = unevenParams(given);
   const seed = params.seed >>> 0;
   const armsEff = params.unrestricted
     ? Math.max(0, Math.ceil(params.arms))
@@ -377,6 +382,8 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
     arms.push({ pitchMult: pm, amp: amp * smoothstep01(k,k+1,params.arms),
       phase, rMax, wiggleAmp, wiggleFreq, wigglePhase, wave, beat });
   }
+
+  unevenArms(params, arms);
 
   // Quasi-periodic Poisson-clustered Kim & Ostriker (2002, 2006) magneto-Jeans sheared feathers (30-55 deg to arm!)
   const rBarMin = 0.18 * (1.0 - wBar) + wBar * (rBarTipFull + 0.04);
@@ -600,6 +607,8 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
   if (ctxObj.equilibriumGas && model.profiles) {
     ctxObj.superbubbles = [];
     ctxObj.gas = new AnalyticDiscGas(model, model.profiles, ctxObj);
+    const uneven = unevenTable(ctxObj, kpc => verticalAt(ctxObj.gas!.tables.vertical, kpc).H2.rms / 1000);
+    if (uneven) ctxObj.uneven = uneven;
   }
   return ctxObj;
 }

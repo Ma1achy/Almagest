@@ -3,6 +3,7 @@
 // 0.35 kpc top period of the turbulent field (dust/gamer.ts). Read by the
 // gas maps, the 64-bin mesh, the clouds and the young stars, so dust and
 // star formation share one pattern. GPU twin: gas-maps.wgsl `structure`.
+import { unevenScale } from './uneven';
 import { MILKY_WAY } from '../../milky-way';
 import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_DUST } from '../../../core/streams';
@@ -33,6 +34,15 @@ export const LOG_TOTAL = Math.sqrt(LOG_GAIN.reduce((s, g) => s + g * g, 0));
 export const SHIFT_GAIN = STRUCTURE_PERIODS.map((_, k) => SHIFT_FALL ** k / (shiftTotal * STRUCTURE_RMS));
 /** Spread of ln(column) this field adds to atomic and molecular gas. */
 export const LOG_SIGMA = { HI: .15, H2: .22 } as const;
+/**
+ * In an uneven disc (uneven.ts) as much of it as a column spectrum of slope -2.3 has above half a kiloparsec: nearly what the
+ * four octaves below hold, whose spread is near .7 in molecular gas. At .22 the fine noise alone was seen, as small even dashes.
+ */
+const LOG_SIGMA_UNEVEN = { HI: .4, H2: .8 } as const;
+export function logSigma(ctx: GalaxyStructureContext): { readonly HI: number; readonly H2: number } {
+  const s = Math.min(1, unevenScale(ctx.params));
+  return s ? { HI: LOG_SIGMA.HI + s * (LOG_SIGMA_UNEVEN.HI - LOG_SIGMA.HI), H2: LOG_SIGMA.H2 + s * (LOG_SIGMA_UNEVEN.H2 - LOG_SIGMA.H2) } : LOG_SIGMA;
+}
 /** More of it along an arm's lane, which gathers into cloud complexes with gaps between them (assumed). */
 export const LANE_SIGMA = .65;
 

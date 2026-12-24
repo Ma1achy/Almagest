@@ -18,6 +18,7 @@ import { fromVotesPhotometricFull, type Gz2CatalogExtras } from './from-votes-ph
 import { collideDust, deformSplatRange, mapPoint, newMapSample } from './scene/deformation';
 import { buildGalaxyScene, sceneDustBudget } from './scene/galaxy-spec';
 import { galaxyScale } from './scene/units';
+import { unevenAt } from './physics/gas/uneven';
 import { impliedPhotons } from './physics/gas/ionisation';
 import { smoothstep01 } from './subsystems/galaxy-field';
 import { stellarLight, sfActivityOf } from './scene/populations';
@@ -160,6 +161,42 @@ export interface GalaxyEmitOverrides {
 function withLight(ctx: GalaxyStructureContext): GalaxyStructureContext {
   ctx.lightAges ??= lightByAge(ctx);
   return ctx;
+}
+
+/**
+ * An uneven disc's births and points: moved with their disc's centre and layer, brighter or fainter with the gas they are born from,
+ * their light in all unchanged. The arms they lie on have their own pitch already.
+ */
+function unevenPoints(ctx: GalaxyStructureContext, writer: SplatBufferWriter): void {
+  const t = ctx.uneven!, place = (c: { x: number; y: number; z: number }) => { const u = unevenAt(t, c.x, c.y); return { ...u, x: c.x + u.shift[0], y: c.y + u.shift[1], z: c.z + u.height }; };
+  const before = new Map<number, [number, number]>(), moved: [number, number, number][] = [];
+  for (let i = 0; i < writer.count; i++) {
+    const o = i * RADIATIVE_SPLAT_3D_FLOATS, meta = writer.words[o + Word.meta]!, part = metaComponent(meta), kind = metaArchetype(meta);
+    if (part === SplatComponent.BULGE || part === SplatComponent.HALO || part === SplatComponent.FOREGROUND_STAR) continue;
+    const u = place({ x: writer.buf[o]!, y: writer.buf[o + 1]!, z: writer.buf[o + 2]! });
+    writer.buf[o] = u.x; writer.buf[o + 1] = u.y;
+    if (part !== SplatComponent.CLUMP || kind === VolumeKind.STELLAR) continue;
+    writer.buf[o + 2] = u.z;
+    const x = writer.buf[o + Word.log_amp]!, light = x > 20 ? x : Math.log1p(Math.exp(x)), sum = before.get(kind) ?? [0, 0];
+    sum[0] += light; sum[1] += light * u.births; before.set(kind, sum); moved.push([o, kind, light * u.births]);
+  }
+  for (const [o, kind, light] of moved) { const [was, now] = before.get(kind)!, l = light * (now ? was / now : 1); writer.buf[o + Word.log_amp] = l > 20 ? l : Math.log(Math.expm1(Math.max(l, 1e-9))); }
+  for (const rows of [ctx.young]) if (rows) {
+    const sum = [0, 0];
+    for (let i = 0; i < rows.length; i += 5) { const u = place({ x: rows[i]!, y: rows[i + 1]!, z: 0 }); rows[i] = u.x; rows[i + 1] = u.y; for (const c of [0, 1]) sum[c]! += rows[i + 3 + c]! *= u.births; }
+    for (let i = 0; i < rows.length; i += 5) for (const c of [0, 1]) rows[i + 3 + c]! /= sum[c] || 1;
+  }
+  const all = ctx.hii?.clusters ?? [], q = all.reduce((s, c) => s + c.q, 0), kept = all.map(c => { const u = place({ x: c.centre[0], y: c.centre[1], z: c.centre[2] }); return u; }), sumQ = all.reduce((s, c, i) => s + c.q * kept[i]!.births, 0);
+  const mass = all.reduce((s, c) => s + c.massMsun, 0), sumM = all.reduce((s, c, i) => s + c.massMsun * kept[i]!.births, 0), gathers = new Set<object>();
+  all.forEach((c, i) => {
+    const u = kept[i]!, k = u.births * (sumQ ? q / sumQ : 1), m = u.births * (sumM ? mass / sumM : 1), d = [u.x - c.centre[0], u.y - c.centre[1], u.z - c.centre[2]] as const;
+    c.centre = [u.x, u.y, u.z]; c.cloudAt = [c.cloudAt[0] + d[0], c.cloudAt[1] + d[1], c.cloudAt[2] + d[2]];
+    c.q *= k; c.massMsun *= m;
+    for (const other of c.others) { other.centre = [other.centre[0] + d[0], other.centre[1] + d[1], other.centre[2] + d[2]]; other.massMsun *= m; }
+    if (c.gather && !gathers.has(c.gather)) { gathers.add(c.gather); c.gather.at = [c.gather.at[0] + d[0], c.gather.at[1] + d[1], c.gather.at[2] + d[2]]; }
+  });
+  for (const s of ctx.remnants?.shells ?? []) { const u = place({ x: s.centre[0], y: s.centre[1], z: s.centre[2] }); s.centre = [u.x, u.y, u.z]; }
+  for (const a of ctx.anchors) if (a.kind) Object.assign(a, (({ x, y, z }) => ({ x, y, z }))(place(a)));
 }
 
 /**
@@ -660,6 +697,7 @@ export function generateGalaxySplats(
     }
   }
 
+  if (ctx.uneven) unevenPoints(ctx, writer);
   const finalCount = writer.count;
   const splats = writer.buf.subarray(
     0,

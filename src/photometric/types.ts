@@ -223,6 +223,8 @@ export interface ProceduralGalaxyParams {
   warpStrength?: number;
   /** Azimuthal line of nodes of outer disc warp (deg). */
   warpAngleDeg?: number;
+  /** How far the disc departs from the even pattern of its type (physics/gas/uneven.ts): 0 none, 1 like measured discs, 2 doubled. */
+  uneven?: number;
   /** m=1 azimuthal lopsidedness amplitude in [0, 0.7]. */
   lopsidedM1?: number;
   /** TNG50 kinetic-AGN inside-out star-formation quenching radius in h_R (0 = unquenched). */

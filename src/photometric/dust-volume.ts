@@ -26,6 +26,7 @@ import { deviceMemoryBudget } from './gpu/memory-budget';
 import { FlowLibrary, FlowScene } from './volume/flow';
 import { withFlow } from './volume/flow-wgsl';
 import { withCarried } from './volume/carried-wgsl';
+import { unevenRows, UNEVEN_FLOATS, withUneven } from './volume/uneven-gpu';
 import { CLOSURE_DEFAULTS, closureOptions, ClosurePages, closurePipes, usable, type ClosurePipes, type Pieces } from './volume/closure';
 import { DV_HII_READS, DV_READS } from './volume/reads';
 
@@ -186,7 +187,24 @@ export class DustVolume {
   private partialSums: GPUBuffer | null = null;
   private spectraMergePipe: GPUComputePipeline | null = null;
   private sourcePipes: { map: GPUComputePipeline; mip: GPUComputePipeline } | null = null;
-  private sourceBgs: { map: () => GPUBindGroup; mips: GPUBindGroup[] } | null = null;
+  /** The star map of uneven discs (volume/uneven-gpu.ts): made when a scene first holds one. */
+  private unevenPipe: GPUComputePipeline | null = null;
+  private unevenBuild: Promise<void> | null = null;
+  private unevenBuf: GPUBuffer | null = null;
+  private sourceCode = '';
+  private get unevenDiscs() {
+    const all = this.pendingScene?.galaxies.filter(g => g.ctx.gas).slice(0, 4) ?? [];
+    return all.some(g => g.ctx.uneven) ? all.map(g => g.ctx.uneven) : null;
+  }
+  /** False while an uneven disc's star map waits for its shader: the even one is not shown in its place. */
+  private unevenReady(): boolean {
+    if (!this.unevenDiscs || this.unevenPipe) return true;
+    const dev = this.device!;
+    this.unevenBuild ??= computePipeline(dev, 'uneven star_map', { layout: 'auto', compute: { module: dev.createShaderModule({ code: withUneven(this.sourceCode), label: 'uneven stellar source' }), entryPoint: 'star_map' } })
+      .then(p => { this.unevenPipe = p; this.markInputsChanged(); this.onReady?.(); }, (e: unknown) => console.error('The star map of uneven discs did not compile.', e));
+    return false;
+  }
+  private sourceBgs: { map: (uneven?: GPUComputePipeline) => GPUBindGroup; mips: GPUBindGroup[] } | null = null;
   private spectraLayout: GPUBindGroupLayout | null = null;
   private spectraBg: GPUBindGroup | null = null;
   private clipBuf: GPUBuffer | null = null;
@@ -484,7 +502,7 @@ export class DustVolume {
     const sp = (entryPoint: string) => computePipeline(device, entryPoint, { layout: 'auto', compute: { module: src, entryPoint } });
     const level = (m: number) => this.starMap!.createView({ baseMipLevel: m, mipLevelCount: 1 });
     const sourceBgs = (pipes: NonNullable<typeof this.sourcePipes>): typeof this.sourceBgs => ({
-      map: () => {
+      map: (uneven) => {
         const size = this.starCount * SS_MAP * SS_MAP * 8;
         if (this.youngBuf?.size !== size) {
           retire(device, this.youngBuf);
@@ -502,7 +520,14 @@ export class DustVolume {
         const systems = this.pendingScene?.galaxies.filter(g => g.ctx.gas) ?? [];
         for (let i = 0; i < this.starCount; i++) device.queue.writeTexture({ texture: this.starLayers!, origin: [0, 0, i] },
           starLayerFace(systems[i]?.ctx ?? this.armContext, this.starCount > 1 ? 8 : this.mapHalf), { bytesPerRow: LAYER_MAP * 8 }, [LAYER_MAP, LAYER_MAP]);
-        return device.createBindGroup({ layout: pipes.map.getBindGroupLayout(0), entries: [
+        const rows: GPUBindGroupEntry[] = [];
+        if (uneven) {
+          const discs = this.unevenDiscs!;
+          this.unevenBuf ??= device.createBuffer({ label: 'uneven discs', size: 4 * 4 * UNEVEN_FLOATS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+          discs.forEach((t, i) => device.queue.writeBuffer(this.unevenBuf!, i * 4 * UNEVEN_FLOATS, unevenRows(t)));
+          rows.push({ binding: 6, resource: { buffer: this.unevenBuf } });
+        }
+        return device.createBindGroup({ layout: (uneven ?? pipes.map).getBindGroupLayout(0), entries: [...rows,
           { binding: 0, resource: { buffer: this.clipBuf! } }, { binding: 2, resource: { buffer: this.youngBuf } }, { binding: 5, resource: { buffer: this.tallBuf } }, { binding: 3, resource: level(0) }] });
       },
       mips: Array.from({ length: mips - 1 }, (_, m) => device.createBindGroup({ layout: pipes.mip.getBindGroupLayout(0), entries: [
@@ -514,6 +539,7 @@ export class DustVolume {
       computePipeline(device, 'dust tent', { layout: 'auto', compute: { module: device.createShaderModule({ code: shaders.spatial, label: 'dust tent' }), entryPoint: 'main' } }).then(p => { this.spatialPipe = p; }),
     ];
     this.marchCode = shaders.march;
+    this.sourceCode = shaders.source;
     this.frontCode = shaders.front;
     this.flowCode = shaders.flow;
     this.carriedCode = shaders.carried;
@@ -1149,10 +1175,11 @@ export class DustVolume {
       d.setPipeline(this.spectraMergePipe!);
       d.dispatchWorkgroups(1,this.starCount);
       const P = this.sourcePipes!, B = this.sourceBgs!;
-      if (this.mapDirty && this.facesReady()) {
+      if (this.mapDirty && this.unevenReady() && this.facesReady()) {
         this.mapDirty = false;
-        d.setPipeline(P.map);
-        d.setBindGroup(0, B.map());
+        const uneven = this.unevenDiscs ? this.unevenPipe! : undefined;
+        d.setPipeline(uneven ?? P.map);
+        d.setBindGroup(0, B.map(uneven));
         d.dispatchWorkgroups(SS_MAP / 8, SS_MAP / 8,this.starCount);
         d.setPipeline(P.mip);
         B.mips.forEach((bg, m) => {
