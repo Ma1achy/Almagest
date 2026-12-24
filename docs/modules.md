@@ -26,7 +26,8 @@ Status: 24 December 2026, design, no code changed. It fits `universe-architectur
 - **Lensing** has one folder, `src/photometric/lens/` with `src/shaders/photometric/lens/`. `physics/lensing` and the hole's path files moved in.
 - **Settings** have no Engine tab: what is for developers is behind F3 (`app/instruments.ts`, `ui/overlay.ts`).
 - **Every new dispatch** goes into `docs/gpu-work.json` with its bound. **Moves are proved** by `node tools/moves/check.mjs`: it compares the finished shaders of two commits.
-- Next to be split: `volume/host.ts` (H3), then `dust-volume.ts` (H5). A port that changes them does well to hand that part over soon.
+- **The volume's host**, `volume/host.ts`, keeps the life of the scene. Its types are in `scene.ts`, building it in `scene-build.ts`, the bind group in `group.ts`, the rows of a frame in `frame-rows.ts`, uploads in `scene-upload.ts`, tree view and counters in `scene-look.ts`, all in `src/photometric/volume/`.
+- Next to be split: `dust-volume.ts` (H5). A port that changes it does well to hand that part over soon.
 
 ## 1. The module shape
 
