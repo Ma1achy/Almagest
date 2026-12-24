@@ -24,9 +24,10 @@ export class Glass {
   private canvas = document.createElement('canvas');
   private ctx = this.canvas.getContext('2d')!;
   private layer = document.createElement('div');
+  /** Under the buttons: keeps what begins between them from the scene. */ private ground = document.createElement('div');
   private voice = document.createElement('div');
   private dots = new Dots(1, 1);
-  private laid: Laid = { zones: [], list: null, said: '' };
+  private laid: Laid = { zones: [], areas: [], list: null, said: '' };
   private made = new Map<string, HTMLElement>();
   private each = 1;
   private drawn = -1;
@@ -39,8 +40,8 @@ export class Glass {
 
   constructor(readonly root: HTMLElement, readonly scene: HTMLCanvasElement, readonly m: Digicam) {
     this.canvas.id = 'interface'; this.canvas.setAttribute('aria-hidden', 'true');
-    this.layer.id = 'hands'; this.voice.className = 'voice'; this.voice.setAttribute('role', 'status'); this.voice.ariaLive = 'polite';
-    root.append(this.canvas, this.layer, this.voice);
+    this.layer.id = 'hands'; this.ground.id = 'catch'; this.voice.className = 'voice'; this.voice.setAttribute('role', 'status'); this.voice.ariaLive = 'polite';
+    root.append(this.canvas, this.ground, this.layer, this.voice);
     this.pads = new Pads(e => m.hands.say(e), () => m.profile.pads);
     this.pads.onChange = (what, p) => {
       const last = this.pads.latest; m.family = last ? identify(last.id).family : 'plain';
@@ -120,6 +121,12 @@ export class Glass {
   // ---------------------------------------------------------------- the buttons that cannot be seen
 
   private place() {
+    const { areas } = this.laid, s = this.each;
+    while (this.ground.childElementCount > areas.length) this.ground.lastElementChild!.remove();
+    areas.forEach((a, i) => {
+      const e = (this.ground.children[i] ?? this.ground.appendChild(this.catcher())) as HTMLElement, css = `left:${a.x * s}px;top:${a.y * s}px;width:${a.w * s}px;height:${a.h * s}px`;
+      if (e.dataset.at !== css) { e.dataset.at = css; e.style.cssText = css; }
+    });
     const seen = new Set<string>();
     let at: Element | null = this.layer.firstElementChild;
     for (const z of this.laid.zones) {
@@ -137,6 +144,13 @@ export class Glass {
       if (z.field) { const i = b as HTMLInputElement; if (i.value !== z.field.text) i.value = z.field.text; }
     }
     for (const [id, b] of this.made) if (!seen.has(id)) { b.remove(); this.made.delete(id); if (b instanceof HTMLInputElement) this.scene.focus({ preventScroll: true }); }
+  }
+  private catcher(): HTMLElement {
+    const e = document.createElement('div');
+    e.onmousedown = x => x.preventDefault();
+    e.oncontextmenu = x => x.preventDefault();
+    e.onpointerdown = x => { e.setPointerCapture(x.pointerId); this.m.hands.use(x.pointerType === 'touch' ? 'touch' : 'mouse'); this.m.stirred(); this.ask(); };
+    return e;
   }
   private zone(id: string) { return this.laid.zones.find(z => z.id === id); }
   private button(z: Zone): HTMLElement {
@@ -212,8 +226,7 @@ export class Glass {
         rolled += delta; const n = Math.trunc(rolled / 28); rolled -= n * 28;
         for (let i = 0; i < Math.min(12, Math.abs(n)); i++) m.scroll(Math.sign(n));
       } else if (bar && inside({ ...bar, x: bar.x - 60, w: bar.w + 60 })) m.engine?.sweep(-delta * .0008);
-      else if (e.target !== scene) h.say({ at: e.timeStamp, kind: 'step', input: delta < 0 ? 'wheel:up' : 'wheel:down', x: Math.abs(delta) });
-      else return;
+      else if (e.target === scene) return;
       e.preventDefault(); e.stopPropagation();
     }, { passive: false, capture: true });
     document.addEventListener('pointerlockchange', () => { m.touch(); this.ask(); });

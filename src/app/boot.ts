@@ -1,3 +1,4 @@
+import { Fade } from './fade';
 import { installFaults } from './debug-faults';
 import type { Interface } from './interface';
 import { runFrameLoop } from '../session/frame-loop';
@@ -139,6 +140,8 @@ export async function boot(ui: Interface): Promise<void> {
     void renderer.readExposurePlan().then(([t, n, , iso, count]) => show([(count > 1 ? Math.round(count) + ' × ' : '') + duration(t * 2 ** grey(t)) + (grey(t) ? ' ND ' + grey(t) : ''), 'f/' + n.toFixed(1), ['ideal_space', 'alexa65'].includes(instrumentFor(session.obs).presetId) ? 'ISO ' + Math.round(iso) : ''].filter(Boolean).join('  ')))
       .catch(() => {}).finally(() => { reading = false; });
   };
+  const fade = new Fade(canvas, () => session.markDirty(), () => !!engine.trip);
+  digicam.out.hold = then => fade.hold(then);
   const tick = (now: number): void => {
     if (session.scriptedRafActive) return;
     const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
@@ -150,7 +153,8 @@ export async function boot(ui: Interface): Promise<void> {
       heard(tel);
       if (!tel.held) engine.previews.drawn(canvas);
       renderDebugOverlay(overlayCanvas, camera, debugCfg, 4.5, 0.6, octreeDebug());
-      if (engine.wantsPicture) engine.captured(capture(session, canvas, tel, engine.saved()));
+      if (engine.wantsPicture) { const view = engine.saved(); engine.captured(capture(session, canvas, tel, view), view); }
+      if (!tel.held) fade.drawn();
     }
     // At rest with nothing on its way: this is the picture, whatever the engine calls it.
     else if ((!standing || digicam.opening === 'shut') && session.lastTelemetry && !session.lastTelemetry.held && !session.lastTelemetry.waiting && !session.wantsFrame(now)) heard({ stands: true });

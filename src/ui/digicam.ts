@@ -10,6 +10,7 @@ import { Capture } from '../controls/capture';
 import { type Family, type Learn } from '../controls/pads';
 import { FEEL, LIMITS, PLACE, Profile, type Feel } from '../controls/profile';
 import type { Engine, SavedView } from './engine';
+import { zip } from './zip';
 // The engine and all that comes with it is loaded after the interface: only its types here.
 import { choicesOf, rowOf, textOf, type Edits, type Picture, type Row } from './rows';
 import type { Control } from './schema';
@@ -27,15 +28,15 @@ export type Dir = 'left' | 'right' | 'up' | 'down' | 'set';
 export type Duty = [string, ((again: boolean) => void) | null, SoundId?];
 export type PageId = 'edit' | 'gear' | 'settings' | 'colours' | 'places' | 'find' | 'keys' | 'choice' | 'parts' | 'devices' | 'path' | 'stage' | 'bodies' | 'body';
 /** `row`: the lit line; -1 the row of tabs next to the lines, -2 the one above it. */
-export interface Page { id: PageId; tab: number; /** In the second row of tabs. */ sub?: number; row: number; top: number; more?: boolean; q?: string; control?: string; slot?: string }
-export const MARKS = ['None', 'Reticle', 'Nav ball'] as const;
+export interface Page { id: PageId; tab: number; /** In the second row of tabs. */ sub?: number; row: number; top: number; more?: boolean; q?: string; control?: string; slot?: string; /** Several pictures are being chosen: these, by id. */ chosen?: Set<number> }
+export const MARKS = ['None', 'Reticle', 'Nav ball', 'Blue nav ball'] as const;
 export const EFFECTS = ['Off', 'Light', 'Strong'] as const;
 /** Dots drawn for each point of the window; 0: as many as the screen has. */
 export const RESOLUTIONS = [['50 %', .5], ['75 %', .75], ['100 %', 1], ['Full', 0]] as const;
 export const RATES = [['Screen', 0], ['60', 60], ['30', 30]] as const;
 const FADE = [['Sooner', .5], ['Normal', 1], ['Later', 2.5], ['Never', 0]] as const;
 
-export interface Settings { marks: 0 | 1 | 2; marksSet: boolean; effect: 0 | 1 | 2; audio: SoundSettings; fade: number; size: number; resolution: number; frames: number }
+export interface Settings { marks: 0 | 1 | 2 | 3; marksSet: boolean; effect: 0 | 1 | 2; audio: SoundSettings; fade: number; size: number; resolution: number; frames: number }
 const USUAL: Settings = { marks: 0, marksSet: false, effect: 1, audio: SILENT, fade: 1, size: 0, resolution: 1, frames: 0 };
 /** Longest wait for a whole picture to come to rest, and the fade into it. */
 const REST_MS = 12_000, FADE_MS = 900;
@@ -47,6 +48,7 @@ export interface Outside {
   sound(id: SoundId): void;
   copy(text: string): Promise<boolean>;
   download(blob: Blob, name: string): void;
+  /** Keeps the picture on the screen, does this, and lets the kept one fade into what comes. */ hold?(then: () => void): void;
   openFile(): void;
   keepPicture(p: Picture): Promise<number>;
   dropPicture(id: number): void;
@@ -174,6 +176,7 @@ export class Digicam {
     this.stirred();
     if (this.typing) this.typing = null;
     else if (this.listen) this.quit(); else if (this.learn) this.learn = null;
+    else if (this.page?.chosen) delete this.page.chosen;
     else if (this.page) this.page = this.back.pop() ?? null;
     else if (this.measure) this.measure = null;
     else if (this.engine?.mapped) { this.engine.closeMap(); this.mapPick = null; }
@@ -219,11 +222,12 @@ export class Digicam {
     if (id === 'shutter') void this.shoot();
     else if (id === 'bookmark') void this.shoot(true);
     else if (id === 'save') void this.savePicture();
+    else if (id === 'several') this.several();
     else if (id === 'places' || id === 'find' || id === 'keys') this.toggle(id);
     else if (id === 'look') this.look();
     else if (id === 'measure') { this.wake(); this.page = null; this.looking = false; const c = e.session.camera; this.measure = this.measure ? null : { points: [], at: [c.width / 2, c.height / 2] }; this.sound(this.measure ? 'open' : 'back'); }
     else if (id === 'map') this.map();
-    else if (id === 'marks') { const marks = (this.settings.marks + 1) % 3 as 0 | 1 | 2; this.change({ marks, marksSet: true }); this.wake(); this.sound('ok'); this.tell('Marks: ' + MARKS[marks]); }
+    else if (id === 'marks') { const marks = (this.settings.marks + 1) % MARKS.length as 0 | 1 | 2 | 3; this.change({ marks, marksSet: true }); this.wake(); this.sound('ok'); this.tell('Marks: ' + MARKS[marks]); }
     else if (id === 'new') { this.sound('ok'); e.surprise(); this.tell(e.name()); }
     else if (id === 'link') void this.copyLink();
     else if (id === 'undo') this.undo();
@@ -263,26 +267,46 @@ export class Digicam {
     const e = this.engine!;
     if (this.taking || e.mapped) { this.sound('no'); return; }
     this.taking = true; this.sound(bookmark ? 'ok' : 'shutter'); this.touch();
-    const view = e.saved();
     try {
-      const file = await e.take(), p: Picture = { ...view, id: 0, file, bookmark, at: e.system ? undefined : [...this.eye()], scene: e.session.activeScenario.id + '/' + e.session.params.seed };
+      const { file, view, eye } = await e.take(), p: Picture = { ...view, id: 0, file, bookmark, at: view.system ? undefined : eye, scene: e.session.activeScenario.id + '/' + e.session.params.seed };
       p.id = await this.out.keepPicture(p);
       this.pictures = [p, ...this.pictures];
       this.sound('saved'); this.tell(bookmark ? 'Place kept' : 'Picture kept', 'green');
     } catch { this.sound('no'); this.tell('No picture', 'amber'); }
     this.taking = false; this.touch();
   }
-  /** The lit picture as a file, or the one just taken. */
+  /** Files go out as they were kept, with their place inside: the lit picture, the chosen ones as one archive, or, away from the pictures, the one just taken. */
   async savePicture() {
-    let p = this.page?.id === 'places' && this.page.tab === 0 ? this.rows()[this.page.row]?.picture : undefined;
-    if (!p) { const before = this.pictures[0]; await this.shoot(); p = this.pictures[0] !== before ? this.pictures[0] : undefined; }
-    if (!p?.file) { this.sound('no'); return; }
-    this.out.download(p.file, `almagest-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'picture'}-${p.id > 0 ? p.id : p.when}.png`);
-    this.tell('File saved', 'green');
+    const page = this.page, among = page?.id === 'places' && page.tab === 0;
+    let list = !among ? [] : page.chosen ? this.pictures.filter(p => page.chosen!.has(p.id)) : [this.rows()[page.row]?.picture];
+    if (!among) { const before = this.pictures[0]; await this.shoot(); if (this.pictures[0] !== before) list = [this.pictures[0]]; }
+    const files = list.flatMap(p => p?.file ? [{ name: fileName(p), file: p.file, when: p.when }] : []);
+    if (!files.length) { this.sound('no'); if (page?.chosen) this.tell('None chosen'); return; }
+    try {
+      if (files.length === 1) this.out.download(files[0]!.file, files[0]!.name);
+      else { this.tell('Saving ' + files.length, 'white', 60000); this.out.download(await zip(files), `almagest-pictures-${files.length}.zip`); }
+    } catch { this.sound('no'); this.tell('Not saved', 'amber'); return; }
+    if (page) { delete page.chosen; this.touch(); }
+    this.sound('ok'); this.tell(files.length > 1 ? files.length + ' saved' : 'Saved', 'green');
   }
-  private eye(): V3 { const c = this.engine!.session.camera; return (c.mode === 'fly' && c.flyPos ? c.flyPos : c.panGal) as V3; }
-  openPicture(p: SavedView) { if (this.engine!.restore(p)) { this.sound('ok'); this.page = null; this.back = []; this.mode = this.engine!.mode; this.tell(p.name, 'green'); } else { this.sound('no'); this.tell('This place cannot be opened', 'amber'); } }
-  removePicture(p: Picture) { this.pictures = this.pictures.filter(x => x.id !== p.id); this.deleted = p; this.out.dropPicture(p.id); this.sound('back'); this.tell('Removed'); this.clampRow(); }
+  /** Begins to choose several pictures; again takes all of them, or none. */
+  several() {
+    const p = this.page;
+    if (p?.id !== 'places' || p.tab !== 0 || !this.pictures.length) return this.sound('no');
+    if (!p.chosen) { const lit = this.rows()[p.row]?.picture; p.chosen = new Set(lit ? [lit.id] : []); if (p.row < 0) p.row = 0; }
+    else p.chosen = new Set(p.chosen.size < this.pictures.length ? this.pictures.map(x => x.id) : []);
+    this.sound('ok'); this.touch();
+  }
+  private mark(id: number) { const c = this.page!.chosen!; if (!c.delete(id)) c.add(id); }
+  /** Back to where a picture was taken: a flight within the same scene, else the picture seen now fades into it. */
+  openPicture(p: SavedView) {
+    const e = this.engine!, go = () => {
+      if (!e.restore(p, true)) { this.sound('no'); this.tell('This place cannot be opened', 'amber'); return; }
+      this.sound('ok'); this.page = null; this.back = []; this.mode = e.mode; this.tell('Back at ' + p.name, 'green');
+    };
+    if (this.out.hold) this.out.hold(go); else go();
+  }
+  removePicture(p: Picture) { this.page?.chosen?.delete(p.id); this.pictures = this.pictures.filter(x => x.id !== p.id); this.deleted = p; this.out.dropPicture(p.id); this.sound('back'); this.tell('Removed'); this.clampRow(); }
 
   // ---------------------------------------------------------------- lists
 
@@ -393,7 +417,7 @@ export class Digicam {
     if (p.id === 'body') return this.bodyRows(p.slot!);
     if (p.id === 'colours') return [this.deviceRow(), ...this.section(c => c.tab === 'observation' && c.section === 'Filters')];
     if (p.id === 'places') {
-      if (p.tab === 0) return this.pictures.map(x => ({ id: 'picture-' + x.id, name: x.name, text: say.date(x.when), picture: x, run: () => this.openPicture(x), does: 'Go', remove: () => this.removePicture(x) }));
+      if (p.tab === 0) return this.pictures.map(x => ({ id: 'picture-' + x.id, name: x.name, text: say.date(x.when), picture: x, ...(p.chosen ? { chosen: p.chosen.has(x.id), run: () => this.mark(x.id), does: p.chosen.has(x.id) ? 'Leave out' : 'Choose' } : { run: () => this.openPicture(x), does: 'Go' }), remove: () => this.removePicture(x) }));
       if (p.tab === 1) return this.sceneRows();
       return [{ id: 'link', name: 'Copy link to here', run: () => void this.copyLink(), does: 'Copy' }, { id: 'file', name: 'Open a picture file', run: () => this.out.openFile(), does: 'Open' }, ...e.targets().map(t => this.targetRow(t)), ...(e.system ? [{ id: 'galaxy', name: 'Galaxy', text: 'Leave', run: () => this.goTo('galaxy', 'Galaxy'), does: 'Go' }] : []), ...(e.record ? [{ id: 'bodies', name: 'Change this system', run: () => this.open('bodies', {}, true), does: 'Open' }] : []), ...this.starRow(), ...this.section(c => c.tab === 'navigation' && c.section === 'Viewpoints'), ...this.section(c => c.tab === 'navigation' && c.section === 'Camera')];
     }
@@ -537,7 +561,7 @@ export class Digicam {
     const p = this.page, n = this.tabs().length;
     if (!p || !n) return;
     const over = p.row < 0 || to !== undefined;
-    p.tab = to ?? (p.tab + d + n) % n; p.sub = 0; p.more = false; this.fresh(over ? -this.levels() : 0);
+    p.tab = to ?? (p.tab + d + n) % n; p.sub = 0; p.more = false; delete p.chosen; this.fresh(over ? -this.levels() : 0);
   }
   /** Another tab of the second row. */
   sub(d: number, to?: number) {
@@ -664,7 +688,7 @@ export class Digicam {
     if (e.trip) return [e.trip.name, say.speed(e.speed())];
     if (e.mapped) return ['Map', e.mapSteps()[e.mapStep]!];
     if (this.measure) return ['Measure', ''];
-    if (this.page) return ['', ''];
+    if (this.page) return [this.page.chosen ? this.page.chosen.size + ' chosen' : '', ''];
     if (this.mode === 'fly') return ['Fly', e.moving ? say.speed(e.speed()) : say.value(e.session.camera.flySpeed ?? 1.8) + '×'];
     if (this.mode === 'walk') return ['Walk', ''];
     if (this.mode === 'time') { const t = e.time(); return ['Time', t.kind === 'none' ? 'Nothing moves here' : t.kind === 'system' ? t.rate : t.text]; }
@@ -673,6 +697,8 @@ export class Digicam {
     return [MODES.find(m => m[0] === this.mode)![1], this.mode === 'orbit' ? say.length(e.distance()) : ''];
   }
 }
+
+const fileName = (p: Picture) => `almagest-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'picture'}-${p.id > 0 ? p.id : p.when}.png`;
 
 const about = (): Row[] => [
   { id: 'about-1', name: 'Almagest', text: buildName() }, { id: 'about-2', name: 'Star spectra: MaStar', text: 'Maraston et al. 2025', apart: true }, { id: 'about-3', name: 'Licence', text: 'CC BY 4.0' },

@@ -38,7 +38,7 @@ export function rig(w = 720, h = 450, id = 'spiral') {
   const draw = () => paint(dots, m);
   /** Time goes on with these held. */
   const run = (seconds: number, keys: Partial<FlyInputState> = {}, dt = 1 / 30) => {
-    for (let t = 0; t < seconds; t += dt) { const i = engine.tick(dt, { ...NONE, ...keys }); if (session.camera.mode === 'fly') stepFlyCamera(session.camera, i, dt, [], session.flightFrames()); clock.now += dt * 1000; m.tick(); if (engine.wantsPicture) engine.captured(async () => new Blob(['x'])); }
+    for (let t = 0; t < seconds; t += dt) { const i = engine.tick(dt, { ...NONE, ...keys }); if (session.camera.mode === 'fly') stepFlyCamera(session.camera, i, dt, [], session.flightFrames()); clock.now += dt * 1000; m.tick(); if (engine.wantsPicture) engine.captured(async () => new Blob(['x']), engine.saved()); }
   };
   const press = (id: string) => { const z = draw().zones.find(x => x.id === id); if (!z) throw Error(`No ${id} among ${draw().zones.map(x => x.id).join(' ')}`); z.act(); };
   /** A key or button goes down and up, and what it asks for is done. */

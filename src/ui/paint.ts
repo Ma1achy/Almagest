@@ -17,7 +17,7 @@ export interface Zone extends Box {
   /** Turned by the wheel of a mouse. */ list?: boolean;
 }
 interface Walked extends Box { walk: (by: number) => void }
-export interface Laid { /** Rows of tabs. */ bars?: Walked[]; zones: Zone[]; list: Box | null; /** What a screen reader is told. */ said: string }
+export interface Laid { /** Rows of tabs. */ bars?: Walked[]; /** Where the interface stands: what a hand begins here is never the scene's. */ areas: Box[]; zones: Zone[]; list: Box | null; /** What a screen reader is told. */ said: string }
 const RED = ink('#ff5a4a'), LEAF = ink('#4fe06a'), BLUE = ink('#5a9cff');
 
 const RING = 40;
@@ -31,7 +31,7 @@ export function frameOf(W: number, H: number): Frame {
 
 export function paint(d: Dots, m: Digicam): Laid {
   d.clear(); d.pale = !!m.engine?.pale;
-  const laid: Laid = { zones: [], list: null, said: '' }, f = frameOf(d.w, d.h), e = m.engine;
+  const laid: Laid = { zones: [], areas: [], list: null, said: '' }, f = frameOf(d.w, d.h), e = m.engine;
   if (m.opening && !m.fault) { opens(d, m, laid); d.finish(); return laid; }
   if (m.running) { running(d, m, f, laid); d.finish(); return laid; }
   if (m.fault) { fault(d, m, f, laid); d.finish(); return laid; }
@@ -45,8 +45,15 @@ export function paint(d: Dots, m: Digicam): Laid {
     if (m.awake && m.mode === 'time' && !m.page && !m.measure && !e.mapped && e.time().kind !== 'none') d.textEnd(e.time().text, f.edge, f.top, e.time().playing ? GREEN : WHITE);
     if (m.looking) facts(d, e, f);
   }
-  if (m.page && !e?.mapped) list(d, m, f, laid);
-  wheel(d, m, f, laid);
+  const begun = laid.zones.length;
+  if (m.page && !e?.mapped) {
+    list(d, m, f, laid);
+    // From the title to the last line, as wide as the lines may get.
+    const own = laid.zones.slice(begun), { x, w } = laid.list!, end = Math.max(f.top + 12, ...own.map(z => z.y + z.h));
+    laid.areas.push(room({ x, y: f.top - 44, w, h: end - f.top + 44 }), ...own.filter(z => z.x < x).map(room));
+  } else if (begun) laid.areas.push(room(round(laid.zones)));
+  const wheels = laid.zones.length;
+  wheel(d, m, f, laid); laid.areas.push(room(round(laid.zones.slice(wheels))));
   bottom(d, m, f, laid); const bar = m.wait.bar; if (bar?.failed) missed(d, m, bar.failed, f, laid);
   laid.said = [m.told?.text, bar?.failed && bar.failed.file + ' did not load', ...m.state()].filter(Boolean).join(', ');
   d.finish();
@@ -63,6 +70,10 @@ function cap(d: Dots, name: string, x: number, y: number, c = WHITE): number {
 
 // ---------------------------------------------------------------- the wheel
 
+/** Round all of these. */
+function round(l: readonly Box[]): Box { const x = Math.min(...l.map(b => b.x)), y = Math.min(...l.map(b => b.y)); return { x, y, w: Math.max(...l.map(b => b.x + b.w)) - x, h: Math.max(...l.map(b => b.y + b.h)) - y }; }
+/** With the margin a hand needs. */
+const room = (b: Box): Box => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 });
 function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const { cx, cy } = f, at = Math.max(0, MODES.findIndex(x => x[0] === m.mode)), z = laid.zones;
   if (!m.awake) { d.icon('orbit', cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 18, y: cy - 18, w: 36, h: 36, act: () => m.wake() }); return; }
@@ -125,7 +136,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
       if (text && deed) bits.push({ w: 8 + measure(text), draw: x => { d.icon(('tri-' + dir) as Icon, x, y + 1, m.lit === dir ? GREEN : WHITE); d.text(text, x + 8, y, m.lit === dir ? GREEN : WHITE); }, zone: { id: 'line-' + dir, label: text, act: () => m.press(dir) } });
     }
     if (m.listen?.clash || m.typing || m.page || m.measure || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
-    if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length) bits.push(key('save', 'Save file'));
+    if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length) { const c = m.page.chosen; bits.push(key('save', 'Save'), key('several', !c ? 'Choose' : c.size < m.pictures.length ? 'All' : 'None')); }
     if (e?.mapped) bits.push(key('map', 'Back'));
     else if (e && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
     if (e && !m.page && !m.measure && m.hand !== 'touch') bits.push(key('keys', 'Keys'));
@@ -135,6 +146,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   // The least needed go first: from the end, but never the state and the way back.
   while (total > most && bits.length > 1) { const i = bits.length > 3 && m.page ? bits.length - 2 : bits.length - 1; total -= bits[i]!.w + gap; bits.splice(i, 1); }
   let x = Math.max(4, edge - total);
+  if (bits.length) laid.areas.push(room({ x, y: y - 5, w: total, h: 17 }));
   for (const b of bits) { b.draw(x); if (b.zone) laid.zones.push({ ...b.zone, x: x - 3, y: y - 5, w: b.w + 6, h: 17 }); x += b.w + gap; }
 }
 
@@ -219,8 +231,9 @@ function gallery(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: 
     if (image) d.insets.push({ image, x: x + 1, y: y + 1, w: w - 2, h: h - 2 });
     d.frame(x, y, w, h, r.lit ? GREEN : on ? WHITE : FAINT);
     if (on) d.frame(x - 2, y - 2, w + 4, h + 4, WHITE);
+    if (r.chosen !== undefined) { d.rect(x + 3, y + 3, 9, 9, BLACK); d.frame(x + 3, y + 3, 9, 9, WHITE); if (r.chosen) d.rect(x + 5, y + 5, 5, 5, WHITE); }
     if (r.picture?.bookmark) d.rect(x + w - 9, y + 3, 5, 5, GREEN);
-    z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x, y, w, h, on, act: () => { const again = m.page!.row === i; m.choose(i); if (again) m.press('set'); } });
+    z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x, y, w, h, on: r.chosen ?? on, act: () => { const again = m.page!.row === i; m.choose(i); if (again || r.chosen !== undefined) m.press('set'); } });
   });
   const r = rows[p.row];
   if (r) d.textEnd(fit(r.name + (r.text ? ' ' + r.text : ''), f.right - 8), f.right, Math.min(foot - 10, top + Math.min(fits, Math.ceil(rows.length / cols) - p.top) * (h + gap) + 2));
@@ -345,24 +358,29 @@ function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
   }
   const v = (c.flyVel ?? [0, 0, 0]) as V3;
   if (!e.trip && len(v) > 0 && !e.walking) { const u = unit(v), z = -dot(r[2], u); if (z > .2) { const k = e.focal() / c.height * d.h, px = x + dot(r[0], u) / z * k, py = y + dot(r[1], u) / z * k; d.ring(px, py, 3, GREEN); d.dot(px, py - 5, GREEN); d.dot(px - 5, py, GREEN); d.dot(px + 5, py, GREEN); } }
-  if (m.settings.marks === 2) ball(d, e, f, r, v);
+  if (m.settings.marks >= 2) ball(d, m, e, f, r, v);
 }
-/** Up is away from the ground, or from the galaxy's plane. */
-function ball(d: Dots, e: Engine, f: Frame, r: readonly V3[], v: V3) {
-  const R = 27, x0 = f.narrow ? 38 : Math.round(d.w / 2), y0 = f.narrow ? d.h - 48 : d.h - 72, up = e.up(), pole: V3 = [0, 0, 1];
+/** [sky, sky at the rim, lines in it, ground, ground at the rim, lines in it]. The second set is the brighter ball. */
+const BALLS = [['#1b2730', '#131c23', '#8fa3ad', '#6b5442', '#4c3b2e', '#c9b39d'], ['#2c7bc8', '#1f5896', '#a1ccfa', '#865735', '#5e3b22', '#d2ad92']].map(s => s.map(c => ink(c)));
+/** Above the wheel, on its axis. Up is away from the ground, or from the galaxy's plane. Sizes and colours: D02-pages, P01 Flight c and g. */
+function ball(d: Dots, m: Digicam, e: Engine, f: Frame, r: readonly V3[], v: V3) {
+  const R = 21.6, C = 22, x0 = f.cx, y0 = f.cy - (f.narrow ? 112 : 85), up = e.up(), pole: V3 = [0, 0, 1], [sky, skyRim, skyLine, ground, groundRim, groundLine] = BALLS[m.settings.marks - 2]! as [number, number, number, number, number, number];
+  // The words of Look come down to here in a low window.
+  if (y0 - 38 < (m.looking ? f.top + 13 * (e.facts().length + 1) : 2)) return;
   let north = add(pole, up, -dot(pole, up)); north = len(north) > 1e-3 ? unit(north) : unit(cross(up, [1, 0, 0]));
-  const east = cross(up, north), was = (a: number, b: number, s: number) => Math.floor(a / s) !== Math.floor(b / s);
-  const look = (x: number, y: number): [number, number] => { const X = x / R, Y = y / R, z = Math.sqrt(Math.max(0, 1 - X * X - Y * Y)), w = add(add(add([0, 0, 0], r[0]!, X), r[1]!, Y), r[2]!, -z); return [Math.asin(Math.min(1, Math.max(-1, dot(w, up)))) * 180 / Math.PI, Math.atan2(dot(w, east), dot(w, north)) * 180 / Math.PI]; };
-  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
-    const q = x * x + y * y;
-    if (q > R * R) continue;
-    const [a, o] = look(x, y), [a1, o1] = look(x + 1, y), [a2, o2] = look(x, y + 1), level = was(a, a1, 180) || Math.sign(a) !== Math.sign(a1) || Math.sign(a) !== Math.sign(a2);
-    const line = was(a, a1, 30) || was(a, a2, 30) || Math.abs(a) < 80 && (was(o, o1, 45) || was(o, o2, 45));
-    d.dot(x0 + x, y0 + y, q > (R - 1) ** 2 || level ? WHITE : line ? DIM : a < 0 && (x + y) % 2 === 0 ? FAINT : BLACK);
+  const east = cross(north, up), deg = 180 / Math.PI, near = (a: number, step: number, within: number) => Math.abs(((a % step) + step * 1.5) % step - step / 2) < within;
+  for (let j = -C; j <= C; j++) for (let i = -C; i <= C; i++) {
+    const X = i / R, Y = j / R, q = X * X + Y * Y;
+    if (q > 1.06) continue;
+    if (q > .955) { d.dot(x0 + i, y0 + j, WHITE); continue; }
+    const w = add(add(add([0, 0, 0], r[0]!, X), r[1]!, Y), r[2]!, -Math.sqrt(1 - q)), a = Math.asin(Math.min(1, Math.max(-1, dot(w, up)))) * deg, o = Math.atan2(dot(w, east), dot(w, north)) * deg, flat = Math.cos(a / deg);
+    const line = near(o, 90, 1.7 / Math.max(flat, .25)) && Math.abs(a) < 74 || near(a, 30, 1.6) && Math.abs(a) > 10 && near(o, 30, 8 / Math.max(flat, .3));
+    d.dot(x0 + i, y0 + j, Math.abs(a) < 1.8 ? WHITE : line ? a > 0 ? skyLine : groundLine : a > 0 ? q > .62 ? skyRim : sky : q > .62 ? groundRim : ground);
   }
-  for (const [t, w] of [['N', north], ['E', east], ['S', add([0, 0, 0], north, -1)], ['W', add([0, 0, 0], east, -1)]] as const) if (-dot(r[2]!, w) > .35) d.textMid(t, x0 + dot(r[0]!, w) * R, y0 + dot(r[1]!, w) * R - 3, t === 'N' ? AMBER : WHITE);
-  d.rect(x0 - 11, y0, 7, 1, GREEN); d.rect(x0 + 5, y0, 7, 1, GREEN); d.dot(x0, y0, GREEN);
-  if (len(v) > 0) { const u = unit(v), z = -dot(r[2]!, u); if (z > 0) d.ring(x0 + dot(r[0]!, u) * R, y0 + dot(r[1]!, u) * R, 2, GREEN); }
+  for (const x of [-10, 4]) d.rect(x0 + x, y0 - 1, 7, 3, BLACK);
+  d.rect(x0 - 1, y0 - 1, 3, 3, BLACK); d.rect(x0 - 9, y0, 5, 1, WHITE); d.rect(x0 + 5, y0, 5, 1, WHITE); d.dot(x0, y0, WHITE);
+  if (len(v) > 0) { const u = unit(v), z = -dot(r[2]!, u); if (z > 0) d.ring(x0 + dot(r[0]!, u) * (R - 3), y0 + dot(r[1]!, u) * (R - 3), 3, GREEN); }
+  d.textMid(m.mode === 'orbit' && !e.trip ? 'Orbit' : (Math.round(Math.atan2(-dot(r[2]!, east), -dot(r[2]!, north)) * deg) + 360) % 360 + '°', x0, y0 - 37);
 }
 function ruler(d: Dots, m: Digicam, e: Engine, f: Frame) {
   const M = m.measure!, [x, y] = toDots(d, e, M.at), p = M.points.map(q => { const s = e.project(q); return s && toDots(d, e, s); });

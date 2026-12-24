@@ -33,6 +33,7 @@ const EYES = 1.7, PACE = 1.4, RUN = 6;
 export const RATES = [1, 60, 600, 3600, 21600, 86400] as const;
 
 export interface Target { id: string; name: string; kind: string; /** m */ distance: number; /** Dots of the camera's picture, or null out of sight. */ at: [number, number] | null }
+export interface Taken { file: Blob; view: SavedView; eye: V3 }
 export interface SavedView { hash: string; system?: 'two-suns' | SavedSystem; moment: string; place?: { frame: string; offset: V3 }; walking?: boolean; name: string; when: number }
 export interface Time { kind: 'none' | 'system' | 'merger'; text: string; playing: boolean; rate: string }
 
@@ -55,7 +56,7 @@ export class Engine {
   /** Values of the scene as it was loaded, for the list of changes. */
   private base = new Map<string, Value>();
   private made: string | null = null;
-  private wanted: { done: (b: Blob) => void; fail: (e: unknown) => void } | null = null;
+  private wanted: { done: (b: Taken) => void; fail: (e: unknown) => void } | null = null;
   /** The view a map was opened from. */
   private home: { camera: CameraState; walking: boolean; about: { id: string } | null } | null = null;
   mapped = false;
@@ -238,7 +239,7 @@ export class Engine {
 
   // ---------------------------------------------------------------- scenes
 
-  private leaveAll() { this.trip = null; this.walking = false; this.about = null; this.playing = false; this.mapped = false; this.home = null; }
+  private leaveAll() { this.glide = this.yaw = this.pitch = 0; this.trip = null; this.walking = false; this.about = null; this.playing = false; this.mapped = false; this.home = null; }
   loadScene(id: string) {
     const own = /^system:(\d{1,15})$/.exec(id), now = id === 'two-suns' || own ? MILKY_WAY_SCENARIO_ID : id;
     this.history.edit(() => {
@@ -643,16 +644,36 @@ export class Engine {
     const p = this.system ? cameraPlace(this.session.camera, this.frames) : null;
     return { hash: this.history.hash(), moment: String(this.session.clock.now), name, when: Date.now(), ...(this.system ? { system: this.savedSystem(), place: { frame: p!.frame.id, offset: [...p!.offset] as V3 }, walking: this.walking } : {}) };
   }
-  restore(v: SavedView): boolean {
+  /** What must be the same for a flight from here to there: the scene, the system in it and the lens. */
+  private stand() { const s = this.session; return JSON.stringify([s.activeScenario.id, s.params, this.system ? this.savedSystem() : null, (this.focal() / s.camera.height).toPrecision(2)]); }
+  /** Puts back all of a kept view, standing still. `fly`: from here through the scene, where that can be done. */
+  restore(v: SavedView, fly = false): boolean {
     if (typeof v?.hash !== 'string' || !/^-?\d{1,30}$/.test(String(v.moment ?? '0'))) return false;
+    if (this.home) { Object.assign(this.session.camera, structuredClone(this.home.camera)); fly = false; }
+    const here = fly && !this.trip ? { stand: this.stand(), pose: this.pose() } : null;
     this.leaveAll();
     if (!this.history.open(v.hash)) return false;
     this.session.clock.now = moment(BigInt(v.moment ?? '0'));
     this.openSystem(v.system);
     this.place(v);
     this.made = v.name === sceneName(this.session.activeScenario) || !/^Galaxy \d+$/.test(v.name ?? '') ? null : v.name;
+    const c = this.session.camera;
+    c.flyVel = [0, 0, 0]; c.goToFlight = null;
+    if (here && here.stand === this.stand()) this.flyBack(here.pose, v.name);
     this.changed();
     return true;
+  }
+  /** From an earlier pose to the camera as it is now, which is put back to the last digit at the end. */
+  private flyBack(from: Pose, name: string) {
+    const c = this.session.camera, to = this.pose(), last = structuredClone(c), { walking, about } = this, b = this.system ? this.standsBy() : null;
+    if (len(add(to.at, from.at, -1)) < 1e-6 * len(to.at) && to.rows.every((r, i) => dot(r, from.rows[i]!) > .999999)) return;
+    if (this.system) this.put(from); else { if (c.mode !== 'fly') this.session.setCameraMode('fly'); this.put(from, this.frames.scene); }
+    this.fly(to, b ? { centre: b.position, radius: b.radiusM } : { centre: [0, 0, 0], radius: 0 }, name, () => {
+      const { width, height } = c;
+      for (const k of Object.keys(c)) Reflect.deleteProperty(c, k);
+      Object.assign(c, last, { width, height });
+      this.walking = walking; this.about = about;
+    }, .01);
   }
   private place(v: Pick<SavedView, 'place' | 'walking'>) {
     if (this.record && typeof v.place?.frame === 'string') this.host.keep(v.place.frame.split('/')[1]);
@@ -673,7 +694,7 @@ export class Engine {
     this.about = x.about ?? null;
   }
   /** The next finished frame as a PNG with its place inside. The frame loop calls `captured`. */
-  take(): Promise<Blob> {
+  take(): Promise<Taken> {
     if (this.wanted) return Promise.reject(new Error('Busy'));
     return new Promise((done, fail) => {
       const { renderer, obs } = this.session;
@@ -681,7 +702,8 @@ export class Engine {
     });
   }
   get wantsPicture() { return !!this.wanted; }
-  captured(png: () => Promise<Blob>) { const w = this.wanted; this.wanted = null; if (w) void png().then(w.done, w.fail); }
+  /** `view`: the place this very frame was drawn from, not where the button was pressed. */
+  captured(png: () => Promise<Blob>, view: SavedView) { const w = this.wanted, eye = [...cameraEye(this.session.camera)] as V3; this.wanted = null; if (w) void png().then(file => w.done({ file, view, eye }), w.fail); }
   /** Distance between two points of the picture, m; null when one meets nothing. */
   span(a: V3, b: V3) { return len(add(b, a, -1)) * (this.system ? 1 : this.metres(this.frames.scene)); }
   pick(px: number, py: number): V3 | null {

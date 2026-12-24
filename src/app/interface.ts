@@ -13,6 +13,8 @@ export interface Interface { digicam: Digicam; glass: Glass; album: Album; files
 declare global { interface Window { /** For tools and tests. */ __interface?: Interface } }
 /** Plain words for the ways a start or a picture can fail. The full message stays in the console. */
 export function faultWords(text: string): string {
+  // The browser knows WebGPU but gives no device: after crashes of the graphics driver it stays so until it is started again.
+  if (/No graphics adapter/i.test(text) && globalThis.navigator?.gpu) return 'The browser has stopped using the graphics card. Close it fully and open it again.';
   if (/No graphics adapter|requestAdapter|WebGPU is unavailable|navigator\.gpu/i.test(text)) return 'This browser has no WebGPU. Safari 26, Chrome or Edge can show this.';
   if (/dynamically imported|Importing a module|module script/i.test(text)) return 'The engine did not load.';
   if (/timed out/i.test(text)) return 'The graphics chip did not answer.';
