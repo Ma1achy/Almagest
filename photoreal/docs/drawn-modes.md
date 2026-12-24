@@ -256,6 +256,8 @@ From the present sheets (MEASURED, 499 dots and 54 clean single strokes):
 
 **Weak:** the cut-outs are small. Lines are 2 to 4 px wide, so speed, pressure and tremor cannot be read; some strokes were cut and straightened, which also touches the start and end figures. At least 9 dots touch their cell edge, and several knots and stroke ends are cut flat. Page scans fix this.
 
+**Far galaxies** (study only so far): the owner's whole drawings, single galaxies, placed in the sky. PL-5 and its kind (OM, PL: two galaxies pulling at each other) are kept for places where the engine really has an interacting pair far away; they are not used for single ones.
+
 ### 7.1 The hand, learned from the full scans
 
 27 sheets and two doodle pages, photographed at about 2.9 pixels a point: 1021 strokes, 43 rings, 1689 dots, 58 patches (MEASURED). Sheet 18 is left out: the owner struck it out.
