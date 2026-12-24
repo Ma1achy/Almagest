@@ -142,10 +142,11 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   if (tabs.length) tabRow(d, m, tabs, f, most, z);
   let top = f.top;
   if (p.id === 'find') { field(d, f, top, most, p.q ?? '', 'Name, place, seed or setting', z, 'find-field', () => {}); top += 24; }
-  const pics = p.id === 'places' && p.tab === 0, foot = f.bottom;
+  const foot = f.bottom;
   laid.list = { x: left - 4, y: top - 6, w: most + 8, h: foot - top };
   if (!rows.length) { const say = { places: 'No pictures yet', find: 'Nothing found', edit: 'No changes' }[p.id as 'find']; if (say) d.textEnd(say, f.right, top, GREY); return; }
-  if (pics) return gallery(d, m, rows, f, top, foot, z);
+  if (m.pictured) return gallery(d, m, rows, f, top, foot, z);
+  if (p.id === 'path') return path(d, m, rows, f, top, foot, z);
   const fits = Math.max(1, Math.floor((foot - top - 4) / ROW)), n = rows.length;
   if (p.row >= 0) { if (p.row < p.top) p.top = p.row; if (p.row >= p.top + fits) p.top = p.row - fits + 1; }
   p.top = Math.min(Math.max(0, p.top), Math.max(0, n - fits));
@@ -204,14 +205,43 @@ function gallery(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: 
   if (first < p.top) p.top = first; if (first >= p.top + fits) p.top = first - fits + 1;
   rows.slice(p.top * cols, (p.top + fits) * cols).forEach((r, k) => {
     const i = p.top * cols + k, x = f.right - (cols - k % cols) * (w + gap) + gap, y = top + Math.floor(k / cols) * (h + gap), on = i === p.row;
-    if (r.picture?.small) d.insets.push({ image: r.picture.small, x: x + 1, y: y + 1, w: w - 2, h: h - 2 });
-    d.frame(x, y, w, h, on ? WHITE : FAINT);
+    const image = r.image ? r.image() : r.picture?.small;
+    if (image) d.insets.push({ image, x: x + 1, y: y + 1, w: w - 2, h: h - 2 });
+    d.frame(x, y, w, h, r.lit ? GREEN : on ? WHITE : FAINT);
     if (on) d.frame(x - 2, y - 2, w + 4, h + 4, WHITE);
     if (r.picture?.bookmark) d.rect(x + w - 9, y + 3, 5, 5, GREEN);
-    z.push({ id: 'row-' + r.id, label: r.name + ', ' + r.text, x, y, w, h, on, act: () => { const again = m.page!.row === i; m.choose(i); if (again) m.press('set'); } });
+    z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x, y, w, h, on, act: () => { const again = m.page!.row === i; m.choose(i); if (again) m.press('set'); } });
   });
   const r = rows[p.row];
-  if (r) d.textEnd(fit(r.name + ' ' + r.text, f.right - 8), f.right, Math.min(foot - 10, top + Math.min(fits, Math.ceil(rows.length / cols) - p.top) * (h + gap) + 2));
+  if (r) d.textEnd(fit(r.name + (r.text ? ' ' + r.text : ''), f.right - 8), f.right, Math.min(foot - 10, top + Math.min(fits, Math.ceil(rows.length / cols) - p.top) * (h + gap) + 2));
+}
+
+// ---------------------------------------------------------------- the way of the light
+
+/** The stages one under the other, a picture of the light after each, and the line it goes along. */
+function path(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: number, z: Zone[]) {
+  const p = m.page!, h = 28, w = 40, X = f.right - w - 12, fits = Math.max(1, Math.floor((foot - top) / h)), left = Math.max(8, X - 150), mid = X + w / 2;
+  if (p.row < p.top) p.top = p.row; if (p.row >= p.top + fits) p.top = p.row - fits + 1;
+  p.top = Math.min(Math.max(0, p.top), Math.max(0, rows.length - fits));
+  const at = (i: number) => top + (i - p.top) * h, shown = (i: number) => i >= p.top && i < p.top + fits, past = rows.findIndex(r => r.held);
+  for (let i = p.top; i < Math.min(rows.length, p.top + fits); i++) {
+    const r = rows[i]!, y = at(i), on = i === p.row, image = r.image?.(), c = r.held ? DIM : WHITE;
+    if (image) d.insets.push({ image, x: X + 1, y: y + 1, w: w - 2, h: h - 6 });
+    d.frame(X, y, w, h - 4, on ? WHITE : r.held ? DIM : FAINT);
+    if (on) d.frame(X - 2, y - 2, w + 4, h, WHITE);
+    if (i && i !== past && i - 1 !== past) d.rect(mid, y - 4, 1, 4, GREEN);
+    if (r.name.length) { const nw = measure(r.name); if (on) { d.rect(X - 10 - nw, y + 1, nw + 6, 12, WHITE); d.text(r.name, X - 7 - nw, y + 3, BLACK); } else d.textEnd(r.name, X - 7, y + 3, c); }
+    if (r.text) d.textEnd(fit(r.text, X - 7 - left), X - 7, y + 14, r.held ? DIM : GREY);
+    z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x: left, y: y - 1, w: X + w - left, h: h - 1, on: on, act: () => { const again = m.page!.row === i; m.choose(i); if (again) m.press('set'); } });
+  }
+  // Past what bends it: round the outside, from the one before to the one after.
+  if (past > 0 && shown(past - 1) && shown(past)) {
+    const x = X + w + 6, a = at(past - 1) + 12, b = shown(past + 1) ? at(past + 1) + 12 : at(past) + h - 4;
+    d.rect(X + w, a, 7, 1, GREEN); d.rect(x, a, 1, b - a + 1, GREEN); if (shown(past + 1)) d.rect(X + w, b, 7, 1, GREEN);
+  }
+  // The one line that can be laid otherwise is taken hold of beside its stage.
+  const i = rows.findIndex(r => r.id === 'step-Propagation');
+  if (i >= 0 && shown(i)) { const y = at(i) + 9; if (past < 0) { d.rect(X + w + 4, y, 5, 5, DIM); d.rect(X + w + 5, y + 1, 3, 3, BLACK); } z.push({ id: 'pass-by', label: past < 0 ? 'Lead the light past the lens' : 'Lead the light through the lens', x: X + w + 1, y: y - 8, w: 12, h: 22, act: () => { m.choose(i); rows[i]!.remove!(); } }); }
 }
 
 // ---------------------------------------------------------------- light

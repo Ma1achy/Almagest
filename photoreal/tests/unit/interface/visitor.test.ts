@@ -43,7 +43,7 @@ it.runIf(!!process.env.SHEETS)('draws its states', () => {
     const g = rig(w, h), { m, engine } = g, shot = (id: string) => { g.draw(); writeFileSync(join(dir, `${name}-${id}.png`), png(g.dots)); };
     m.attach(engine); shot('rest'); m.wake(); shot('orbit');
     for (const a of ['fly', 'light', 'camera', 'make', 'settings', 'places', 'find', 'keys', 'look', 'measure'] as const) { m.act(a); g.run(.2); shot(a); }
-    m.esc(); m.act('make'); m.tab(9); shot('seeds'); m.act('settings'); m.tab(1); m.move(3); shot('bindings'); m.act('fly'); m.settings.marks = 2; shot('ball');
+    m.esc(); m.act('make'); m.tab(9); shot('seeds'); m.act('settings'); m.tab(1); m.move(3); shot('bindings'); m.act('camera'); m.open('path'); m.move(1); shot('path'); m.erase(); shot('path-past'); m.erase(); m.open('stage', { slot: 'Exposure' }); shot('stage'); m.open('devices', { tab: 2 }); m.move(1); shot('films'); m.act('fly'); m.settings.marks = 2; shot('ball');
     m.act('map'); g.run(20); shot('map-galaxy'); m.act('map'); g.run(20);
     engine.loadScene('two-suns'); m.mode = 'orbit'; shot('suns'); m.act('look'); shot('suns-look'); m.esc(); engine.land(); g.run(20); m.mode = 'walk'; shot('ground');
     m.act('map'); g.run(20); shot('map-world'); engine.toStep(1); g.run(20); shot('map-system'); m.press('right'); shot('map-pick'); m.fault = { text: 'This browser has no WebGPU. Safari 26, Chrome or Edge can show this.', retry() {} }; shot('fault');

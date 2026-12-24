@@ -47,6 +47,8 @@
 
 - [x] Gauge with rainbow and changing wave, needle, name of the light; the three colours of the picture beside it as the legend
 - [x] Sweep from radio to gamma rays; each channel's centre and width; filters; what a band leaves out is said
+- [ ] Views of numbers: each element, density, metallicity, true temperature, beside dark matter, which is in. The engine must measure them first
+- [ ] Views by laser distance and by echo. Asked for; the engine has neither
 - [ ] Palettes and gradients of one's own. The engine shows three channels as red, green and blue and has no other mapping
 
 ## Camera and pictures
@@ -54,6 +56,10 @@
 - [x] Every camera, telescope and film of the engine, lens, body, film and print parts, exposure, sensor, process
 - [x] Take a picture; album; a picture is a way back to its place and time; keep a place without the shutter
 - [x] The place is written into the file; drop it on the page, or open it, to go there
+- [x] Signal path: the camera's graph of eight stages, the light after each as a small picture, every stage opens its values, and the light can be led past the lens
+- [ ] More lines of the graph that can be laid otherwise. The engine has one
+- [x] Films shown by the scene itself on each of them, made while nothing else is drawn
+- [ ] A field guide filled by one's pictures: kinds in the universe, then each system, world, its life and its people
 - [ ] A code hidden in the colours that survives compression and cropping. cloud/picture-codes is a first pass, to be joined
 - [ ] Short links and printed codes (cloud/share-links). A link works, but is long
 - [ ] Two-stage shutter, focus. The engine has no focus
@@ -65,6 +71,7 @@
 - [ ] Find by kind and property among all galaxies, stars and worlds, and nice names. cloud/names-and-search finds things the engine does not show yet
 - [x] Look: name and short facts at the edge, corner marks for two seconds
 - [x] Measure: a mode of its own; between two points, sizes, height, latitude, view, scale
+- [x] Jets of young stars, 0 to 32, in Edit, Gas
 - [x] Edit every value of a galaxy; list of what was changed, put back one by one; seeds; new galaxy
 - [ ] Edit worlds and stars. The star system is fixed in the engine
 - [ ] Compare before and after by holding a key; age of a galaxy

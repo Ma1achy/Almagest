@@ -16,6 +16,7 @@ import { NO_FLY_INPUT, type RendererSession } from '../session/renderer-session'
 import { fromUnixMs, moment, seconds, steps, ZERO_UNIX_MS } from '../universe/clock';
 import { missingLight } from '../session/missing-light';
 import * as film from './film-parts';
+import { Previews } from './previews';
 import type { Control, Value } from './schema';
 import type { ViewerHistory } from './history';
 import * as say from './say';
@@ -62,7 +63,8 @@ export class Engine {
   /** What the present bands leave out, in words. */
   missing() { return missingLight(this.session); }
 
-  constructor(readonly session: RendererSession) {}
+  readonly previews: Previews;
+  constructor(readonly session: RendererSession) { this.previews = new Previews(session, () => this.onChange()); }
   connect(controls: Control[], history: ViewerHistory) {
     this.controls = controls;
     this.history = history;
