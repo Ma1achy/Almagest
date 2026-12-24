@@ -230,6 +230,8 @@ export function progenitorMap(
   });
 }
 
+/** Myr a group is shown at when none is given: after the first passages. */
+export const GROUP_MYR = 600;
 /** Is this scene a group under its own gravity? Two galaxies are a merger (mergerActive), which has more physics. */
 export const isGroup = (p: ProceduralGalaxyParams) => !p.mergerActive && !p.placements?.length && !isDisplaced(p) && Math.round(p.groupMembers ?? 0) >= 3;
 const PATHS = new Map<string, GroupPaths>();
@@ -244,7 +246,7 @@ export function groupMembers(p: ProceduralGalaxyParams): GroupMember[] {
   });
 }
 function groupScene(params: ProceduralGalaxyParams): GalaxyScene {
-  const members = groupMembers(params), key = JSON.stringify([members, params.seed]), time = Math.min(GROUP_LAST_MYR, Math.max(0, params.groupTimeMyr ?? 600)) / MERGER_TIME_UNIT_MYR;
+  const members = groupMembers(params), key = JSON.stringify([members, params.seed]), time = Math.min(GROUP_LAST_MYR, Math.max(0, params.groupTimeMyr ?? GROUP_MYR)) / MERGER_TIME_UNIT_MYR;
   let paths = PATHS.get(key);
   if (!paths) { if (PATHS.size > 3) PATHS.clear(); PATHS.set(key, paths = groupPaths(members, params.seed)); }
   // One unit of the first galaxy is one of the scene, whose middle is the group's.

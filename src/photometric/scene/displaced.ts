@@ -131,6 +131,8 @@ const REST: VtPlace = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, centre:
 export const isDisplaced = (p: ProceduralGalaxyParams) => !p.mergerActive && ((p.collisionalRing ?? 0) > 1e-3 || (p.polarRing ?? 0) > 1e-3 || (p.ramPressure ?? 0) > 1e-3);
 /** Myr since the passage a ring is shown at when none is given. */
 export const RING_MYR = 170;
+/** ... and the last moment of its playing: by then the ring has left the disc. */
+export const RING_LAST_MYR = 500;
 
 export interface DisplacedPart { key: number; params: ProceduralGalaxyParams; map: DeformationMap | null; share: number }
 /** The scene's discs, each with its share of the light and its map. `kpc`: kpc a unit of the scene. */

@@ -15,7 +15,8 @@ import { defects, type Defect } from '../photometric/film/parameters';
 import type { RendererSession } from '../session/renderer-session';
 import { onTurningGround, type CameraControlMode } from '../core/camera';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
-import { RING_MYR } from '../photometric/scene/displaced';
+import { RING_LAST_MYR, RING_MYR } from '../photometric/scene/displaced';
+import { GROUP_MYR } from '../photometric/scene/galaxy-spec';
 import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from '../photometric/presets';
 import { REGISTERED_BANDS } from '../photometric/spectra';
 import { PHYSICAL_CAMERA_PRESETS, resolveCameraPresetForState } from '../photometric/camera-optics';
@@ -207,7 +208,8 @@ export function createSchema(session: RendererSession, actions: {
       params.mTime = Number(value);
       session.markScrubDirty();
     }});
-  add('play', 'Play', {visibleWhen: timeline, caption: () => session.timelinePlaying ? 'Pause' : 'Play',
+  const plays = () => timeline() || session.hasTimeline() && !obs.enableLensedSource;
+  add('play', 'Play', {visibleWhen: plays, caption: () => session.timelinePlaying ? 'Pause' : 'Play',
     action: () => { session.timelinePlaying = !session.timelinePlaying; }});
   add('resetTime', 'Reset', {visibleWhen: timeline, action: () => {
     session.timelinePlaying = false;
@@ -218,7 +220,7 @@ export function createSchema(session: RendererSession, actions: {
   p('groupMembers', 'Group', {visibleWhen: () => !params.mergerActive, options: {None: 0, 'Three galaxies': 3, 'Four galaxies': 4},
     read: () => params.groupMembers ?? 0, write: value => { session.setParams({groupMembers: Number(value)}); },
     help: 'Several galaxies under gravity. The seed sets their orbits.'});
-  p('groupTimeMyr', 'Group age', {range: [0, 3000, 10], unit: 'Myr', visibleWhen: group, read: () => params.groupTimeMyr ?? 600});
+  p('groupTimeMyr', 'Group age', {range: [0, 3000, 10], unit: 'Myr', visibleWhen: group, read: () => params.groupTimeMyr ?? GROUP_MYR});
 
   section = 'Features';
   defaults = {group: 'Nucleus & jets', range: fraction};
@@ -230,7 +232,7 @@ export function createSchema(session: RendererSession, actions: {
   p('ring', 'Resonance rings', {help: 'Inner and outer R1/R2 rings at orbital resonances.'});
   p('polarRing', 'Polar ring');
   p('collisionalRing', 'Collision ring', {help: 'Expanding ring like the Cartwheel galaxy.'});
-  p('encounterMyr', 'Ring age', {range: [0, 500, 5], unit: 'Myr', help: 'Time since a galaxy went through the disc.',
+  p('encounterMyr', 'Ring age', {range: [0, RING_LAST_MYR, 5], unit: 'Myr', help: 'Time since a galaxy went through the disc.',
     visibleWhen: () => (params.collisionalRing ?? 0) > 0, read: () => params.encounterMyr ?? RING_MYR});
   defaults.group = 'Streams, shells & satellites';
   p('streamStrength', 'Tidal streams', {help: 'Streams of stripped stars with Küpper overdensities.'});

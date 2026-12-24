@@ -19,7 +19,8 @@ const root = resolve(option('--root', '.')), [width, height] = option('--size', 
 const [out, list] = args, shots = JSON.parse(readFileSync(list, 'utf8')), t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
 mkdirSync(out, { recursive: true });
 // This browser can compute and not show (measure/offscreen.ts), so the page draws into a texture of its own.
-const patient = { name: 'offscreen', enforce: 'pre', transform(code, id) { return id.split('?')[0].endsWith('/src/headless.ts') ? "import { drawOffscreen, readOffscreen } from './measure/offscreen'; drawOffscreen(); globalThis.__read = readOffscreen;\n" + code : undefined; } };
+// The light on the dust is worked out in slices of 5 to 12 ms, hundreds of frames of them: a processor has no picture to hold up, so longer ones here.
+const patient = { name: 'offscreen', enforce: 'pre', transform(code, id) { if (id.split('?')[0].endsWith('/volume/starlight.ts')) return code.replace('SLICE_MS = 5, LOADING_SLICE_MS = 12', 'SLICE_MS = 1500, LOADING_SLICE_MS = 1500'); return id.split('?')[0].endsWith('/src/headless.ts') ? "import { drawOffscreen, readOffscreen } from './measure/offscreen'; drawOffscreen(); globalThis.__read = readOffscreen;\n" + code : undefined; } };
 const server = await createServer({ root, configFile: false, envFile: false, plugins: [patient], cacheDir: join(tmpdir(), `vite-sky-${process.pid}`), worker: { format: 'es' }, define: { __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }), __ALMAGEST_VERSION__: '"0"' },
   server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error' });
 await server.listen();

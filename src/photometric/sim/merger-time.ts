@@ -24,3 +24,14 @@ export class MergerTimeline {
     return this.given = stageAt(to, this.start);
   }
 }
+
+const MYR = 1e6 * 31557600;
+/** The same for a scene that counts Myr: a ring since its passage, a group since it was set going. After `last` it begins again. */
+export class MyrTimeline {
+  start: Moment = 0n;
+  private given?: number;
+  play(now: Moment, to: Moment, myr: number, last: number): number {
+    if (myr !== this.given) this.start = now - steps(myr * MYR);
+    return this.given = Number((window(to, steps(last * MYR), this.start).share * last).toFixed(3));
+  }
+}

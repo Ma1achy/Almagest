@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PRESETS } from '../../src/photometric/procedural';
 import { buildGalaxyScene, groupMembers, isGroup } from '../../src/photometric/scene/galaxy-spec';
 import { newMapSample } from '../../src/photometric/scene/deformation';
+import { MyrTimeline } from '../../src/photometric/sim/merger-time';
+import { steps } from '../../src/universe/clock';
 import { groupCores, groupFlow, groupPaths, type GroupMember } from '../../src/photometric/sim/group-sim';
 
 const four: GroupMember[] = [{ mass: 1, type: 'spiral', bulge: .2 }, { mass: .6, type: 'spiral', bulge: .2 }, { mass: .4, type: 'elliptical', bulge: .8 }, { mass: .2, type: 'spiral', bulge: .1 }];
@@ -35,4 +37,13 @@ describe('a group under gravity', () => {
     for (const g of scene.galaxies) { g.map!.map(.4, .3, 0, false, at, true); expect(at.x.every(Number.isFinite)).toBe(true); expect(isGroup(g.spec.params)).toBe(false); }
     expect(buildGalaxyScene({ ...p, groupMembers: 2 }).galaxies).toHaveLength(1);
   });
+});
+
+it('plays by the universe\'s clock: the same moment however it was reached, and round again after the last', () => {
+  const myr = steps(1e6 * 31557600), a = new MyrTimeline(), b = new MyrTimeline();
+  let now = 7n * myr, at = 100;
+  for (let i = 0; i < 5; i++) { at = a.play(now, now + 10n * myr, at, 500); now += 10n * myr; }
+  expect(at).toBeCloseTo(150, 2);
+  expect(b.play(7n * myr, 57n * myr, 100, 500)).toBeCloseTo(150, 2);
+  expect(new MyrTimeline().play(0n, 450n * myr, 100, 500)).toBeCloseTo(50, 2);
 });
