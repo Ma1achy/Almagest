@@ -2,15 +2,20 @@
 // request for the rest of a page's life once its device is lost, so the
 // only way back is a reload: the view is kept for this tab and restored on
 // the next boot. A loss the browser does not explain (iOS ending long GPU
-// work) also teaches this device a smaller safe render area, kept per build
-// so a later build that costs less per pixel starts afresh.
+// work) also teaches this device a smaller safe render area, kept for this build
+// and a few days, and forgotten after ten minutes of good running.
 
-const AREA_KEY = 'rosse.gpu.safeArea';
+// Another name than before: areas stored under the old one also came from errors of ours, and had no build or date.
+const AREA_KEY = 'rosse.gpu.heldArea';
 const STATE_KEY = 'rosse.recovery.state';
 const RELOADS_KEY = 'rosse.recovery.reloads';
 /** Reloads allowed within RELOAD_WINDOW_MS before the page gives up and asks. */
-export const MAX_RECOVERY_RELOADS = 3;
-export const RELOAD_WINDOW_MS = 5 * 60_000;
+export const MAX_RECOVERY_RELOADS = 1;
+export const RELOAD_WINDOW_MS = 10 * 60_000;
+/** A loss teaches nothing about the machine for longer than this. */
+export const UNSAFE_DAYS = 3;
+/** The picture is never made smaller than this many pixels. */
+export const LEAST_AREA = 960 * 600;
 /** One quality tier of area (the 1/1.5 viewport scale, squared). */
 export const AREA_STEP = 1.5 ** 2;
 
@@ -38,19 +43,27 @@ export function deviceSignature(info: Partial<GPUAdapterInfo> | undefined, scree
     `${screen.width}x${screen.height}`, dpr, build].map(v => String(v ?? '')).join('|');
 }
 
-/** The largest render area (pixels) this device has held, or null when none was learned. */
-export function safeArea(signature: string, store = local()): number | null {
-  const areas = read<Record<string, number>>(store, AREA_KEY);
-  const area = areas?.[signature];
-  return typeof area === 'number' && area > 0 ? area : null;
+interface Learned { area: number; t: number }
+const learned = (store: Store | null, signature: string, now: number): Learned | null => {
+  const it = read<Record<string, Learned>>(store, AREA_KEY)?.[signature];
+  return it && it.area > 0 && now - it.t < UNSAFE_DAYS * 86_400_000 ? it : null;
+};
+
+/** The render area (pixels) to stay under after a loss on this device, or null when none is remembered. */
+export function safeArea(signature: string, store = local(), now = Date.now()): number | null {
+  return learned(store, signature, now)?.area ?? null;
 }
 
-/** An unexplained loss at this area: from now on render one tier smaller. Returns the new safe area. */
-export function markUnsafe(signature: string, area: number, store = local()): number {
-  const areas = read<Record<string, number>>(store, AREA_KEY) ?? {};
-  const safe = Math.floor(Math.min(areas[signature] ?? Infinity, area / AREA_STEP));
-  write(store, AREA_KEY, {...areas, [signature]: safe});
+/** An unexplained loss at this area: for a while render one step smaller. Returns the new safe area. What other builds learned goes. */
+export function markUnsafe(signature: string, area: number, store = local(), now = Date.now()): number {
+  const safe = Math.max(Math.min(area, LEAST_AREA), Math.floor(Math.min(learned(store, signature, now)?.area ?? Infinity, area / AREA_STEP)));
+  write(store, AREA_KEY, {[signature]: {area: safe, t: now}});
   return safe;
+}
+
+/** Good running for long enough: full size again. */
+export function forgetUnsafe(signature: string, store = local()): void {
+  if (learned(store, signature, 0)) write(store, AREA_KEY, {});
 }
 
 /** Counts one recovery reload; false once MAX_RECOVERY_RELOADS ran within the window. */

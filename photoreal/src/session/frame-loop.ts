@@ -54,7 +54,7 @@ export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement
       draw(now);
       note();
     } catch (error) {
-      gpu.fail(error);
+      gpu.frameFailed(error);
     }
     schedule();
   };

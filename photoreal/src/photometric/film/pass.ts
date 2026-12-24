@@ -193,13 +193,14 @@ export class FilmPass {
   // The session has verified the scene, camera, crop, stock and noise seed.
   // Development time only changes dye transfer and veil. The next
   // adaptation frame resumes the meter with the full elapsed time.
-  reprocess(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView,
+  reprocess(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView | (() => GPUTextureView),
             changes: Pick<FilmFrame,'metering'|'developmentMin'|'temperatureC'>, stamps?: FilmTimestamps) {
     if (!this.lastFrame) throw Error('Missing film exposure');
     this.encode(enc, scene, target, {...this.lastFrame, ...changes}, true, stamps);
   }
 
-  encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView, frame: FilmFrame, timeOnly = false,
+  /** `target` as a function is asked for only when the scan is drawn. */
+  encode(enc: GPUCommandEncoder, scene: GPUTexture, target: GPUTextureView | (() => GPUTextureView), frame: FilmFrame, timeOnly = false,
          stamps?: FilmTimestamps, sceneChanged = false) {
     // A thumbnail can replace the telescope while this camera is idle.
     // Neither borrowed plane carries persistent state between submissions.
@@ -368,7 +369,7 @@ export class FilmPass {
     if (scannerFlare) run('scanner_light',a,b);
     pass.end();
     const draw = enc.beginRenderPass({colorAttachments:[{
-      view:target,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1],
+      view:typeof target === 'function' ? target() : target,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1],
     }], timestampWrites:stamps && {querySet:stamps.querySet,endOfPassWriteIndex:stamps.end}});
     draw.setPipeline(this.display);
     draw.setBindGroup(0,group('scan',this.display,scannerFlare || (params[40] && print[2]) || print[23*4] ? b : a));

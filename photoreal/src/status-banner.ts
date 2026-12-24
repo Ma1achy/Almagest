@@ -44,7 +44,7 @@ export function installBuildStamp(): void {
   document.body.appendChild(el);
 }
 
-export function graphicsStatus(message: string, retry?: () => void): void {
+export function graphicsStatus(message: string, retry?: () => void, label = 'Retry'): void {
   const existing = document.getElementById('graphics-status');
   if (!message) { existing?.remove(); return; }
   const line = existing ?? document.createElement('div');
@@ -53,7 +53,7 @@ export function graphicsStatus(message: string, retry?: () => void): void {
   line.textContent = message;
   if (retry) {
     const button = document.createElement('button');
-    button.textContent = 'Retry';
+    button.textContent = label;
     button.style.pointerEvents = 'auto';
     button.onclick = retry;
     line.append(' ', button);

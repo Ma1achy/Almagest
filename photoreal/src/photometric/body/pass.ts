@@ -87,6 +87,20 @@ export class BodyPass {
     return true;
   }
 
+  /** One of the planes could not be made: the next size() makes them again. */
+  remake(): void {
+    for (const t of [this.light, this.through, this.dist]) t?.destroy();
+    this.light = this.through = this.dist = undefined!;
+    this.bg = null;
+  }
+
+  /** The store of ground pages again with one layer. False when it is that small already. */
+  shed(): boolean {
+    if (this.landKey.length < 3 || this.landLayers === 1) return false;
+    this.landLayers = 1; this.landKey = '';
+    return true;
+  }
+
   /** Rows of 8 pixels in a strip. */
   private get stripGroups() { return Math.ceil(this.light.height / 8 / STRIPS); }
 
