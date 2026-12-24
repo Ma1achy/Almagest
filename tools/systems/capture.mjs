@@ -1,11 +1,13 @@
 // Star systems from seeds in the real engine, without a page: SOFT=1 node tools/systems/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, seed, spec? (mass, age, metals, stars), edits? (as in the link), most?, days? (of the clock), at? (id of a body), radii? (from its middle), side? (degrees from its sun's direction),
-//   up? (degrees over its orbit), fov?, look? (id of another body to look at), from? (m on the system's axes, with look), obs?, wait? (s for land), read? (an expression for the line printed)}.
+//   suns? (instead of a seed: the built-in system from this pose of tests/body/poses.ts), hash? (also the SHA-256 of the linear light),
+//   up? (degrees over its orbit), fov?, look? (id of another body to look at), from? (m on the system's axes, with look), obs?, read? (an expression for the line printed)}.
 // The galaxy's march takes many minutes to compile in software: unless WHOLE=1 its long shaders get an empty body, and the galaxy next to no stars: the sky is black. STARS=1: its stars, without glow and dust.
 // All jobs share one page, so the shaders are made once. Prints a JSON line a job.
 import { chromium } from '@playwright/test';
 import { createServer, transformWithEsbuild } from 'vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '../free-port.mjs';
@@ -54,6 +56,10 @@ try {
       const info = await page.evaluate(async j => {
         const s = window.__galaxySession, get = p => import(p), [m, b, f, u, c, o, e, r] = await Promise.all(['/src/universe/systems/make.ts', '/src/photometric/body/system.ts', '/src/photometric/scene/frames.ts', '/src/photometric/scene/units.ts', '/src/universe/clock.ts', '/tests/body/poses.ts', '/src/universe/systems/edit.ts', '/src/photometric/milky-way.ts'].map(x => get(x).catch(() => null)));
         s.setInstrument({ obs: { freezeDetectorNoise: true, ...j.obs } });
+        if (j.suns) {
+          const [y, U] = await Promise.all(['/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map(get)), scene = y.twoSuns(); s.setBodies(scene); globalThis.__scene = scene; globalThis.__from = s.renderer.gpu.frames;
+          s.setCamera({ ...s.state().camera, ...o.poses(scene, U.galaxyScale(s.state().params))[j.suns], width: innerWidth, height: innerHeight }); return { suns: j.suns };
+        }
         if (j.seed === undefined) { globalThis.__scene = null; globalThis.__from = s.renderer.gpu.frames; s.setBodies(null); return null; }
         let sys = m.makeSystem({ seed: j.seed, mass: 1, age: 4.6, metals: 0, ...j.spec }); if (j.edits) sys = e.edited(sys, j.edits);
         const k = u.galaxyScale(s.state().params), frame = b.systemFrame(sys, f.sceneFrame(k), j.place ?? [r.SUN_POSITION[0] + 2e-4, r.SUN_POSITION[1] + 1e-4, r.SUN_POSITION[2] + 1e-4]), time = c.steps(86400 * (j.days ?? 0));
@@ -72,7 +78,7 @@ try {
       }, job);
       await ready().catch(() => { note = 'not ready'; });
       writeFileSync(join(out, `${job.id}.png`), Buffer.from(await page.evaluate(async () => { await window.__galaxySession.picture(); const p = await globalThis.__offscreen.readOffscreen(document.getElementById('galaxy-canvas')), to = new OffscreenCanvas(p.width, p.height); to.getContext('2d').putImageData(new ImageData(p.data, p.width, p.height), 0, 0); const b = new Uint8Array(await (await to.convertToBlob({ type: 'image/png' })).arrayBuffer()); let t = ''; for (let i = 0; i < b.length; i += 8192) t += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(t); }), 'base64'));
-      console.log(JSON.stringify({ id: job.id, ...info, note, s: Math.round((Date.now() - t0) / 1000), ...job.read && { read: await page.evaluate(job.read) } }));
+      console.log(JSON.stringify({ id: job.id, ...info, note, s: Math.round((Date.now() - t0) / 1000), ...job.hash && { linear: createHash('sha256').update(Buffer.from(await page.evaluate(async () => (await window.__galaxySession.readback({ stage: 'scene' })).b64), 'base64')).digest('hex').slice(0, 24) }, ...job.read && { read: await page.evaluate(job.read) } }));
     } catch (e) { bad++; console.log(job.id, 'FAILED', e.message.slice(0, 1500)); }
   }
   clearInterval(say);

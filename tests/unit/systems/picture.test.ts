@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { briskHeat } from '../../../src/photometric/body/brisk';
+import { groundHeat } from '../../../src/photometric/body/land/heat';
 import { dayOf } from '../../../src/photometric/body/warm';
 import { bodyTraceCode } from '../../../src/photometric/body/pass';
 import { profile, withRings } from '../../../src/photometric/body/ring';
@@ -59,6 +61,14 @@ describe('a system in the picture', () => {
     expect(most).toBe(1); expect(least).toBeLessThan(.97);
   });
   it('is lit by each of its suns by their distance', () => { const s = make(3, { stars: 3 }), scene = at(s), w = scene.spheres.find(x => x.albedo !== undefined)!, cam = Object.assign(defaultCamera(640, 400), place(scene, K, w.position.map((x, i) => x + (i ? 0 : 9 * w.radiusM)) as V3, [-1, 0, 0], [0, 0, 1], 40)) as CameraState, f = bodyFrame(scene, cam, flightFrames(K, systemFrames(scene)), bands); expect(f.sourceRow.length).toBe(stars(s).length); expect(f.sources.every(Number.isFinite)).toBe(true); expect(f.balls.every(Number.isFinite)).toBe(true); expect(AU_M).toBeGreaterThan(0); });
+});
+describe('the quick heat of far bodies', () => {
+  it('gives back what it takes, and comes near the slow sum by day and by night', () => {
+    for (const [spin, inertia] of [[7e-5, 55], [7e-5, 2000], [2.6e-6, 55], [1e-9, 300]] as const) {
+      const suns = [{ sinLatitude: .2, longitude: 0, watts: 1000 }], soil = { inertia, takes: [.85], emits: () => .9 }, a = briskHeat(suns, spin, soil), b = groundHeat(suns, spin, [soil]);
+      for (const r of [12, 18, 24]) { const day = [...a.slice(r * 73, r * 73 + 73)], slow = [...b.slice(r * 73, r * 73 + 73)]; expect(Math.max(...day) / Math.max(...slow), `noon ${spin} ${inertia}`).toBeCloseTo(1, 0); expect(Math.abs(Math.max(...day) / Math.max(...slow) - 1)).toBeLessThan(.12); const sent = day.slice(1).reduce((s, T) => s + .9 * 5.670374e-8 * T ** 4 / 72, 0), slat = Math.sin((r / 36 - .5) * Math.PI), clat = Math.sqrt(1 - slat * slat); let taken = 0; for (let i = 0; i < 72; i++) taken += 850 * Math.max(slat * .2 + clat * Math.sqrt(.96) * Math.cos(i * Math.PI / 36), 0) / 72; expect(sent / taken).toBeCloseTo(1, 2); }
+    }
+  });
 });
 describe('rings', () => {
   it('lie between their edges, with gaps, by their seed alone', () => {

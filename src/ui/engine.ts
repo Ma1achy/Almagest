@@ -533,8 +533,10 @@ export class Engine {
       this.fly({ at: add(b.position, dir, this.fit(b.radiusM)), rows: facing([-dir[0], -dir[1], -dir[2]], [0, 0, 1]) }, { centre: b.position, radius: b.radiusM }, 'Map', () => { this.about = { id: b.id }; });
       return;
     }
-    const w = this.standsBy(), mid = w.position, pole = this.record ? this.host.pole : null, side = pole && unit(cross(pole, Math.abs(pole[0]) < .8 ? [1, 0, 0] : [0, 1, 0])), dir = pole ? unit(add(pole, side!, .7)) : unit([.25, -.55, .8] as V3), at = add(add([0, 0, 0], mid, .5), dir, this.fit(1.1 * len(mid), .9));
-    this.fly({ at, rows: facing(add(add([0, 0, 0], mid, .5), at, -1), pole ?? [0, 0, 1]) }, { centre: w.position, radius: w.radiusM }, 'Map', () => { this.about = null; });
+    const w = this.standsBy(), own = this.record && this.host.around(w.id), mid = own ? own.at : add([0, 0, 0], w.position, .5), up: V3 = own ? this.host.pole : [0, 0, 1];
+    // From above the plane that the planets keep to, or over the built-in suns as before.
+    const dir = own ? unit(add(up, unit(cross(up, Math.abs(up[0]) < .8 ? [1, 0, 0] : [0, 1, 0])), .7)) : unit([.25, -.55, .8] as V3), at = add(mid, dir, this.fit(own ? own.reach : 1.1 * len(w.position), .9));
+    this.fly({ at, rows: facing(add(mid, at, -1), up) }, { centre: w.position, radius: w.radiusM }, 'Map', () => { this.about = null; });
   }
   private homeAt(): V3 { return convert(cameraPlace(this.home!.camera, this.frames), this.stage).offset as V3; }
   private standsBy(): Sphere {

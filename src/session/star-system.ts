@@ -130,6 +130,15 @@ export class StarSystemHost {
 
   /** The way square to the system's plane, on its frame's axes. */
   get pole(): V3 { return this.system ? outward(this.system)([0, 0, 1]) : [0, 0, 1]; }
+  /** What a body's planets circle, a star or a close pair: its place, and how far the planets go. */
+  around(id: string): { at: V3; reach: number } | null {
+    const s = this.system;
+    if (!s) return null;
+    let up = id;
+    for (let k = 0; k < 8 && bodyOf(s, up)?.about; k++) up = bodyOf(s, up)!.about!;
+    const reach = Math.max(...s.bodies.filter(b => b.about === up && b.orbit && b.kind === 'planet').map(b => b.orbit!.a * (1 + b.orbit!.e)), 0) || Math.max(...s.bodies.map(b => b.orbit?.a ?? 0), 1e11);
+    return { at: outward(s)(places(s, this.session.clock.now).get(up)!), reach };
+  }
   /** For the map: orbits as places in m on the system's axes, with names, and the belts as pairs of circles. Data only; the interface draws. */
   map(): SystemMap | null {
     const s = this.system;
