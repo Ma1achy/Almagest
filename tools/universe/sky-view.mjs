@@ -30,6 +30,7 @@ page.on('pageerror', e => console.log('page error', e.message.slice(0, 600)));
 page.on('console', m => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) console.log(m.type(), m.text().slice(0, 600)); });
 // What the page asks of the device: shaders by hash, buffers and textures by size and use. Two builds that draw alike with something off ask alike.
 await page.addInitScript(() => {
+  globalThis.__frames = 0; const submit = GPUQueue.prototype.submit; GPUQueue.prototype.submit = function (b) { globalThis.__frames++; return submit.call(this, b); };
   const D = GPUDevice.prototype, asked = globalThis.__asked = { shaders: new Set(), buffers: new Set(), textures: new Set(), pipelines: new Set() };
   const hash = s => { let a = 0x811c9dc5, b = 0x1000193; for (let i = 0; i < s.length; i++) { a = Math.imul(a ^ s.charCodeAt(i), 16777619); b = Math.imul(b ^ s.charCodeAt(i), 0x85ebca6b); } return (a >>> 0).toString(16) + (b >>> 0).toString(16) + ':' + s.length; };
   for (const [name, note] of [['createShaderModule', d => asked.shaders.add(hash(d.code))], ['createBuffer', d => asked.buffers.add(`${d.label ?? ''} ${d.size} ${d.usage}`)], ['createTexture', d => asked.textures.add(`${JSON.stringify(d.size)} ${d.format} ${d.usage}`)],
@@ -50,7 +51,7 @@ if (bare) {
 }
 let failed = 0;
 // Every half minute, what the page is at.
-const watch = setInterval(() => page.evaluate(() => { const g = window.__galaxySession, t = g?.telemetry(), u = g?.universe?.(); return g && { vt: globalThis.__vtReady, dust: globalThis.__dustFieldReady, adding: t?.dustAccumulating, waiting: t?.waiting, drawn: !!t, sky: u && [u.last.magnitude, u.last.count, u.empty, u.stage?.key] }; }).then(x => console.log(at(), JSON.stringify(x))).catch(() => {}), 30000);
+const watch = setInterval(() => page.evaluate(() => { const g = window.__galaxySession, t = g?.telemetry(), u = g?.universe?.(); return g && { vt: globalThis.__vtReady, dust: globalThis.__dustFieldReady, adding: t?.dustAccumulating, waiting: t?.waiting, drawn: !!t, march: (d => d && { frames: d.accFrames, settled: d.vt?.settled, sum: d.vt?.sum.busy, hii: d.vt?.hii.waiting, shells: d.vt?.shells.waiting, pn: d.vt?.pn.pending, key: d.vt?.version.slice(-12) })(g.renderer.resources?.dustVolume), asks: globalThis.__frames, sky: u && [u.last.magnitude, u.last.count, u.empty, u.stage?.key] }; }).then(x => console.log(at(), JSON.stringify(x))).catch(() => {}), 30000);
 try {
   await page.goto(`${server.resolvedUrls.local[0]}headless.html?scenario=${shots[0].scene ?? 'spiral'}`);
   await page.waitForFunction(() => window.__galaxySession, null, { polling: 500 });

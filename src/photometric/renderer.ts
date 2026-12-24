@@ -1736,6 +1736,7 @@ export class RenderResources {
       this.localKey = localKey;
     }
     if (universe) {
+      this.sky = { at: null, travel: 0, share: 1 };
       const sky = universe.sky({ width: camera.width, height: camera.height, focal: focalPx, rotation: rCam, position, unitKpc: scale * (1 + obs.redshiftZ) }, fieldWaves, (fieldBytes + localBytes) / 16);
       if (this.fieldMeans.set !== sky.mean.join()) {
         this.device.queue.writeBuffer(this.fieldBuffer, 48, Float32Array.from(sky.mean));
