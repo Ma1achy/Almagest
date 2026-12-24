@@ -186,7 +186,7 @@ Hatching every surface made nothing the subject. Now light is bare paper, and in
 | **Coloured pencil** | cream | three colours that mean something: ochre for old stars and sunlit ground, blue for young stars and shade, rose for glowing gas |
 | **Watercolour** (study) | white, bare at the rim | 6.2 |
 | **Pencil and watercolour** (study) | white | 6.2 |
-| **Dabs** (study) | primed cloth | 6.3 |
+| **Oil** | primed cloth | broken colour in four coats, 6.3; in the stage for galaxies, 6.4 |
 | Engraved (trial) | white | parallel lines that swell with tone |
 
 Ink, sepia and chalk keep the first engine's colour plate of fifteen inks. In other bands the inks are the nearest to the band's own legend.
@@ -216,6 +216,29 @@ Sizes and colours are measured on eight paintings by Claude Monet (National Gall
 | Layer below showing through | 0.5 to 1 % in calm water, 12 to 39 % elsewhere: upper strokes are half dry and catch only the raised threads (0.4 to 0.7 mm apart) |
 
 So a dab leans less where nothing happens, and in busy places a third or more of the upper dabs are dry and broken towards their end. The threads are finer than a pixel on most screens; what is seen is the raggedness.
+
+**Spread of widths:** inside one painting, tile by tile (3 cm), the wide places (90 %) are 2.4 to 3.9 times as wide as the narrow ones (10 %). A made picture of one single width reads 1.5, so part of that is the meter. Hence four coats, not one brush.
+
+| Coat | Length x width at 560 lines | Laid over | |
+|---|---|---|---|
+| 1 stain | 58 x 18 | 2.6 | thin, under everything, colour of the masses |
+| 2 stroke | 27 x 8 | 1.35 x how much happens there | form turns here; calm sky and water get a fifth |
+| 3 touch | 14 x 4.4 | 0.7 x the same | the subject only; some half dry |
+| 4 light | 18 x 5.6 | 0.3 on the lights | thick, few, along the edge of the light |
+
+### 6.4 Oil in the engine
+
+One more mode of the same stage (`oil.ts`, `oil.wgsl`). A stroke is a **record** made once: place, way it runs, rank, size, number, coat; 48 bytes. The galaxy's anchors and 90,000 places of the sky give 250,000 records (12 MB, sorted in the worker, so that who lies on whom never changes). The picture gives only colour and how many are kept.
+
+**Solid things** give seats (`seated.ts`): as many as a coat needs at each distance, by size on the screen, coarse ones among the fine. Tested on a ball: per quarter degree less than 3 % of the strokes come or go, the rest stay on their stone. **Not wired:** a solid thing needs `seen_what` and `seen_dist` (4a) to know what hides it, so planets and land wait for H7.
+
+| Cost at 1920 x 1080 | |
+|---|---|
+| Strokes drawn | 3,600 to 7,200 (counted, four study scenes) |
+| Overdraw, whole boxes | 5.5 to 6.8 layers (counted), into `rgba16float` and `r16float` |
+| Records looked at | 250,000 twice, once to count and once to place (counted) |
+| Memory | 12 MB records, 21 MB paint and height (counted from the formats) |
+| Time | **not known**: the stage has not yet run on any adapter |
 
 ## 7. The hand, measured
 
