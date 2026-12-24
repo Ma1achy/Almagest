@@ -42,6 +42,7 @@ const KS_FAR_W: f32 = 1.1512925;
 // would be exp(KS_FAR_W), 3.2 times that). Continuous in the column. Read once
 // a node: a stale value only keeps noise longer.
 fn ks_fade(tile_id: u32) -> vec2f {
+  // #place noise_fade
   let l = min(occ_k * m_tau / KS_FAR_W, f32(KS_FADE - 1u));
   let i = u32(l);
   let b = 773u * band.z + tile_id * KS_FADE;

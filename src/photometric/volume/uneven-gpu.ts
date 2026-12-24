@@ -2,6 +2,7 @@
  * The table of an uneven galaxy (physics/gas/uneven.ts) on its gas maps and its star map. Both are made once a galaxy; this
  * takes the place of one copy there and adds one read to the other. An even galaxy never makes these pipelines.
  */
+import { withPart } from './marks';
 import { computePipeline, perDevice } from '../gpu/pipelines';
 import { UNEVEN_PHI, UNEVEN_R, UNEVEN_REACH, type UnevenTable } from '../physics/gas/uneven';
 
@@ -105,10 +106,6 @@ export const unevenGasPipe = perDevice((device: GPUDevice) => computePipeline(de
   compute: { module: device.createShaderModule({ code: UNEVEN_GAS_WGSL, label: 'uneven gas' }), entryPoint: 'main' } }));
 
 /** stellar-source.wgsl with the older stars' map read through the table. The young stars' places have moved already (procedural.ts). */
-export function withUneven(source: string): string {
-  const from = '  let disc = stellar_disc_surface(p);\n';
-  if (source.split(from).length !== 2) throw new Error('The star map lost the place of its uneven disc');
-  return `${source.replace(from, '  let disc = stellar_disc_surface(p - un_shift(gid.z, length(p))) * un_at(gid.z, p).y;\n')}
-@group(0) @binding(6) var<storage, read> uneven: array<vec4f>;
-${READ}`;
-}
+export const withUneven = (source: string): string => withPart(source, { id: 'uneven discs',
+  at: { star_map_disc: 'let disc = stellar_disc_surface(p - un_shift(gid.z, length(p))) * un_at(gid.z, p).y;' },
+  module: `@group(0) @binding(6) var<storage, read> uneven: array<vec4f>;\n${READ}` });

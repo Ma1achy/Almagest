@@ -115,6 +115,7 @@ fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32, wisp: f32) -> Light {
 // distance to the nearest sheet when the ray is far from every one, over
 // the rate the ray crosses it (per unit t). Returns t units.
 const DV_STEP_V: f32 = 0.35;
+// #wraps sheet_step
 fn m_sheet_step(sys: u32, pl: vec3f, dl: vec3f, fpl: f32) -> f32 {
   let r0 = vt_systems[sys].tables.x + VT_SYS_COMP;
   let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
