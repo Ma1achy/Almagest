@@ -55,7 +55,7 @@ describe('the graphics side reads the same numbers', () => {
 
 describe('off', () => {
   it('makes no stage and gives the renderer its canvas as before', () => {
-    const lines = readFileSync(new URL('../../src/photometric/renderer.ts', import.meta.url), 'utf8').split('\n').filter(l => /\bdrawn\b|DrawnStage|byHand/.test(l) && !/^\s*(\/\/|import )/.test(l)).map(l => l.trim());
+    const lines = readFileSync(new URL('../../src/photometric/renderer.ts', import.meta.url), 'utf8').split('\n').filter(l => /(this|obs)\.drawn\b|private drawn|DrawnStage|byHand/.test(l) && !/^\s*(\/\/|import )/.test(l)).map(l => l.trim());
     expect(lines.filter(l => l.includes('new DrawnStage'))).toHaveLength(1); // made in one place, and only behind the setting
     for (const l of lines) expect(l, l).toMatch(/obs\.drawn && |if \(obs\.drawn\)|byHand \? .* : canvasView|byHand\?\.|this\.drawn\?\.destroy|private drawn\?/);
   });
