@@ -21,9 +21,9 @@ One instrument, `src/measure/` (in the page) and `tools/measure/bench.mjs` (the 
 
 ## Measures
 
-- **Frames follow an index.** A run draws poses 0..n in order, however long each takes. Two ways to drive them. *Free*: the next frame is sent when at most one is in flight; the cost of a frame is the time from one completion to the next. This shows room under vsync. *Display*: one frame a display callback; shows what is presented.
+- **Frames follow an index.** A run draws poses 0..n in order, however long each takes. Two ways to drive them. *Free*: the next frame is sent when at most one is in flight; the cost of a frame is the time from one completion to the next. This shows room under vsync. *Display*: one frame a display callback; shows what is presented. Two in flight hide delay, so the time from setting the pose to the completion of its frame is a row of its own.
 - **Shown as** median, 95th, 99th, worst, longest stall, frames that miss at 60 and 120 Hz. No averages.
-- **Speed with error.** The same frames are drawn again under a stopped clock, kept, and compared with settled ones of the same poses: share of pixels off by more than 2 of 255 levels, 99th percentile, detail left (1 = as sharp), flicker (change of the error between frames), ghosting (share of the previous frame left in this one). A row always holds both.
+- **Speed with error.** The same frames are drawn again under a stopped clock, kept, and compared with settled ones of the same poses: share of pixels off by more than 2 of 255 levels, 99th percentile, an error weighted as an eye would (by size on the screen and by how busy the picture is there), detail left (1 = as sharp), flicker (change of the error between frames), ghosting (share of the previous frame left in this one). A row always holds both. The 2 levels are a guide, not a gate: the pictures are kept and a person decides on look.
 - **Two versions** run A B B A or B A A B, drawn by lot, on the same frame indices. Each group of four gives one number: the median over frames of log(B/A). The interval is Student's over groups, not frames. If it contains zero, or lies within 0.5 %, the verdict is "cannot tell", with the largest difference that is still possible.
 - **Profiler.** The device is wrapped from outside, so every pass is stamped without slots. The timeline keeps raw begin and end; a frame's GPU time is the union of its passes; gaps and overlap are lines of their own. A pass belongs to a module by its pipeline (module label / entry point; a kind's id in front once kinds exist).
 - **What a module costs** is measured by turning it off, or dropping its dispatches, in A B B A. Pass times do not add up. Three sizes separate cost per pixel from fixed cost.
@@ -37,6 +37,10 @@ One instrument, `src/measure/` (in the page) and `tools/measure/bench.mjs` (the 
 | GPU pass times | overlap; union yes | no: others' work lies between stamps | upper bound of a piece | no |
 | Processor time | yes, if the load is low | same | no | no |
 | Counters, bytes, memory, pictures | yes | yes | yes | yes |
+
+**Order on the chip**, checked by `chip.ts` before each stage: paced at a quarter of the size, at half, at full; ten whole frames; a look; the run. Whole frames need consent for that very run, a paced full-size frame under 250 ms with no piece over 100 ms, and stop at 400 ms. While others use the chip only A against B runs, in blocks of at most 60 frames with rests.
+
+**Budgets** belong to one machine by name ("Apple M3 Pro"). Another machine has none until it has been measured.
 
 **Shared chip.** An empty probe (small fixed work, sent alone) runs before, between and after blocks. Its spread, its best time against the best known on this machine, and where it exists the system's own use counter, read before our work starts, make a run *clean*, *contended* or *unknown*. Contended and clean runs are never compared.
 
