@@ -44,7 +44,6 @@ export interface Outside {
   openFile(): void;
   keepPicture(p: Picture): Promise<number>;
   dropPicture(id: number): void;
-  exportScene(format: 'ply' | 'splat'): boolean;
   benchmark?: { suites: [string, string][]; run(id: string): void };
   lockPointer(): void;
   learnPad?(): void;
@@ -329,8 +328,6 @@ export class Digicam {
       if (p.tab === 5) return [
         { id: 'link', name: 'Copy link', run: () => void this.copyLink(), does: 'Copy' },
         { id: 'file', name: 'Open a picture', run: () => this.out.openFile(), does: 'Open' },
-        { id: 'ply', name: 'Export PLY', run: () => { if (!this.out.exportScene('ply')) this.tell('Nothing to export', 'amber'); }, does: 'Export' },
-        { id: 'splat', name: 'Export SPLAT', run: () => { if (!this.out.exportScene('splat')) this.tell('Nothing to export', 'amber'); }, does: 'Export' },
         ...this.from(['g1b', 'g2']),
       ];
       return about();

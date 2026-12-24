@@ -35,7 +35,6 @@ export function startInterface(script = ''): Interface {
     openFile: () => pick.click(),
     keepPicture: p => album.keep(p),
     dropPicture: id => void album.drop(id),
-    exportScene: () => false,
     lockPointer: () => { if (document.pointerLockElement) document.exitPointerLock(); else void scene.requestPointerLock?.(); },
   });
   const glass = new Glass(root, scene, digicam);

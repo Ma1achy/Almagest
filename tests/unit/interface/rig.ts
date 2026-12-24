@@ -33,7 +33,7 @@ export function rig(w = 720, h = 450, id = 'spiral') {
   const history = createHistory(session, controls, changed, null, { save: () => engine.extra(), load: x => engine.putExtra(x as ReturnType<Engine['extra']>) });
   engine.connect(controls, history);
   const clock = { now: 0 }, sounds: string[] = []; let next = 1;
-  const out: Outside = { store: { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); } }, sound: s => { sounds.push(s); }, copy: async () => true, download() {}, openFile() {}, keepPicture: async () => next++, dropPicture() {}, exportScene: () => true, lockPointer() {} };
+  const out: Outside = { store: { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); } }, sound: s => { sounds.push(s); }, copy: async () => true, download() {}, openFile() {}, keepPicture: async () => next++, dropPicture() {}, lockPointer() {} };
   const m = new Digicam(out, () => clock.now), dots = new Dots(w, h);
   const draw = () => paint(dots, m);
   /** Time goes on with these held. */

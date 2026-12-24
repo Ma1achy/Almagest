@@ -33,3 +33,7 @@ The planet's air and heat are now computed in slices on `foundation-unify`. The 
 - `var sun_near: sampler_comparison;`
 
 The resources are `SunView.uniform`, `.depth` and `.sampler` (`src/engine/light/sun.ts`). `depth` is another texture after the first shadow: bind again when it changes. Multiply direct light only, never the sky's. Once the ground asks for its share itself, the join stops darkening bare ground (`bare` in `src/engine/surface/host.ts`); both at once would count the shadow twice.
+
+## The ground's own shader
+
+`land_hit` in `src/shaders/photometric/body/land.wgsl` is being mended against gaps in the terrain, on `exp/seamless`. Do not change that function here. Its bindings, its structs, `land_h` and the other functions stay as they are, so what builds on them goes on working.

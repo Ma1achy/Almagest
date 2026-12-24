@@ -5451,10 +5451,6 @@ export const DEBUG: DebugOverlayConfig = {
   "octreeChannel": "dust",
   "showMortonBricks": false,
   "showHierarchyTree": false,
-  "showSplatEllipses": false,
-  "ellipseColorBy": "component",
-  "maxEllipses": 450,
-  "ellipseSigma": 1.5,
   "showFlyReticle": true,
   "showCriticalCaustics": false
 };

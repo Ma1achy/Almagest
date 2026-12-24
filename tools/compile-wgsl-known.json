@@ -3,7 +3,6 @@
   "photometric/body/ground.wgsl": "only tests/body takes it",
   "photometric/dust-composition.wgsl": "no pipeline of the app takes it; tests only",
   "photometric/dust-field-probe.wgsl": "no code takes it",
-  "photometric/specials/splats-to-samples.wgsl": "no code takes it",
   "photometric/telescope-pyramid.wgsl": "telescope transform for very wide spread functions; NOT run whole yet: owed on the chip",
   "photometric/volume/neb-fields-probe.wgsl": "a probe of tests/neb-fields.spec.ts",
   "photometric/volume/neb-fields.wgsl": "no pipeline of the app takes it; tests/neb-fields.spec.ts does",
