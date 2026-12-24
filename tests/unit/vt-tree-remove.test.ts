@@ -1,11 +1,12 @@
 // A galaxy leaves the one tree: its nodes and bricks go to the next, and nothing of the others changes.
 import { expect, it } from 'vitest';
 import { VT_NODE_WORDS, VtNodeWord } from '../../src/photometric/volume/layout';
-import type { VtPool, VtSlot } from '../../src/photometric/volume/pool';
+import { VtPool, type VtSlot } from '../../src/photometric/volume/pool';
 import { Ranges } from '../../src/photometric/volume/ranges';
 import { VtResidency, type VtContent } from '../../src/photometric/volume/residency';
 import { uploadNodes } from '../../src/photometric/volume/scene-upload';
 import { VtTree } from '../../src/photometric/volume/tree';
+import { madeUpGpu } from './made-up-gpu';
 
 const box = (half: number) => ({ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0] as [number, number, number], aabbLo: [-half, -half, -1] as [number, number, number],
   aabbHi: [half, half, 1] as [number, number, number], rootLevel: 0, maxLevel: 6, kpcPerUnit: 1, tableRow: 0, eyeRow: 0 });
@@ -71,4 +72,10 @@ it('never gives a dividing node the first node for a child: 0 means none', () =>
   // Seen again from the same place, nothing is divided anew; and the free run was used, but for its first node.
   const made = tree.made; see(b, .02, 3); expect(tree.made).toBe(made);
   expect(tree.count - count).toBeLessThan(nodes.length - first); expect(freed).toBeGreaterThan(8);
+});
+
+it('hands bricks out as a new pool does once all are free', () => {
+  const { device } = madeUpGpu(), pool = new VtPool(device, { dustSlots: 6 }), take = () => Array.from({ length: 5 }, (_, i) => { const s = pool.alloc('dust', i % 2 === 0)!; return [s.slot, s.sub]; });
+  const first = take(); pool.clear();
+  expect(pool.bytes().dustUsed).toBe(0); expect(take()).toEqual(first);
 });

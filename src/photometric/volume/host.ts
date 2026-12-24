@@ -29,11 +29,12 @@ import { sumOn, VtSum, type SumRegion } from './hii-sum';
 import { VtPn } from './pn-gpu';
 import { VtTiles } from './tiles';
 import { VtShells } from './remnant-gpu';
-import { type VtScene, type VtSceneInput, type GalaxyBands, type VtDebugNode, MAX_SYSTEMS, VT_PREDICT_S } from './scene';
+import { type VtScene, type VtSceneInput, type GalaxyBands, type VtDebugNode, MAX_SYSTEMS, VT_BUDGET, VT_PREDICT_S } from './scene';
 import { buildScene } from './scene-build';
 import { vtBindGroup, vtBindGroupLayout } from './group';
 import { debugTree, probe, readStats } from './scene-look';
 import { writeFrameRows, writeLuts, copyNebula, selectIr, type LutBuffers } from './frame-rows';
+import { VtStore } from './store';
 import { eyeRow, PN_ROW, systemRow, TABLE_ROWS } from './table-rows';
 import { MAX_NODES, uploadNodes, packPrims, flowSystem } from './scene-upload';
 
@@ -45,6 +46,8 @@ export class VtHost {
   private dustIr: GPUBuffer; private dustIrAll: GPUBuffer;
   private sampler: GPUSampler; private gasSampler: GPUSampler;
   private starlight: Starlight;
+  /** What outlives a scene. */
+  private store: VtStore;
   private readonly hii: VtHii;
   private readonly sum: VtSum;
   private sumRegions: SumRegion[] = [];
@@ -113,6 +116,7 @@ export class VtHost {
     this.gasSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'repeat' });
     this.flatMaps = device.createTexture({ size: [1, 1, 2], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
     this.flatAtlas = device.createTexture({ size: [1, 1, 1], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
+    this.store = new VtStore(device, VT_BUDGET);
     this.starlight = new Starlight(device, this.layout);
     this.ready = Promise.all([marched, this.starlight.ready, this.hii.ready, this.sum.ready, this.shells.ready, this.tiles.ready]).then(() => undefined);
   }
@@ -157,6 +161,7 @@ export class VtHost {
       if (this.scene) this.destroyScene(this.scene);
       // Builds overlap and can finish out of order, and the previous scene
       // renders meanwhile: the shared buffers change with the swap, not before.
+      this.store.clear();
       sc?.commit();
       this.scene = sc;
       this.failed = null;
@@ -180,7 +185,7 @@ export class VtHost {
 
   private async build(inp: VtSceneInput): Promise<VtScene | null> {
     await this.ready;
-    return buildScene(this.device, this.starlight, inp, () => this.building !== inp.key, () => !this.scene, scene => this.write(scene));
+    return buildScene(this.device, this.store, this.starlight, inp, () => this.building !== inp.key, () => !this.scene, scene => this.write(scene));
   }
   /** Writes a scene's rows into the buffers every scene shares. Only for the scene that is shown. */
     private write(scene: VtScene): void {
@@ -221,7 +226,7 @@ export class VtHost {
   }
 
   private destroyScene(sc: VtScene) {
-    sc.pool.destroy(); sc.fill.destroy(); sc.gas.destroy(); sc.fillData.destroy(); sc.light.destroy();
+    sc.gas.destroy(); sc.fillData.destroy(); sc.light.destroy();
   }
 
   /**
@@ -292,7 +297,7 @@ export class VtHost {
     const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;
     if (dust.length) {
-      sc.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: sc.fillData, gasMaps: sc.gas.maps,
+      this.store.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: sc.fillData, gasMaps: sc.gas.maps,
         gasBounds: sc.gas.bounds, wisp: this.wisp, wispSampler: this.wispSampler, nodes: this.nodes }, by);
     }
     (globalThis as { __vtReady?: boolean }).__vtReady = this.settled;
@@ -390,7 +395,7 @@ export class VtHost {
     if (held) return held;
     const bg = vtBindGroup(this.device, { layout: this.layout, systems: fill ? this.systems : this.viewSystems, nodes: this.nodes, prims: this.prims, tables: this.tables, comp: this.comp, frame: this.frame,
       stats: this.stats, neb: this.neb, nebFrame: this.nebFrame, dustIr: this.dustIr, sampler: this.sampler, gasSampler: this.gasSampler, lut: this.lut, library,
-      c1: sc?.pool.c1 ?? this.flatAtlas, gas: sc?.gas.maps ?? this.flatMaps, hii: this.hii.atlas, tiles: this.tiles.texture, shell: this.shells.atlas ?? this.flatMaps });
+      c1: sc ? this.store.pool.c1 : this.flatAtlas, gas: sc?.gas.maps ?? this.flatMaps, hii: this.hii.atlas, tiles: this.tiles.texture, shell: this.shells.atlas ?? this.flatMaps });
     if (sc) sc[fill ? 'fillBg' : 'bg'] = bg;
     return bg;
   }
@@ -437,12 +442,12 @@ export class VtHost {
   probe(o: V3, d: V3, pix: number) { return this.scene ? probe(this.scene, o, d, pix) : null; }
 
   /** Pool use (slots) and residency for telemetry. */
-  poolStats() { return this.scene ? { sum: this.sum.bricks(), ...this.scene.pool.bytes(), nodes: this.scene.tree.count, evicted: this.scene.res.evicted, select: this.scene.res.stats, starlight: this.starlightStats } : null; }
+  poolStats() { return this.scene ? { sum: this.sum.bricks(), ...this.store.pool.bytes(), nodes: this.scene.tree.count, evicted: this.scene.res.evicted, select: this.scene.res.stats, starlight: this.starlightStats } : null; }
 
   destroy() {
     this.building = ''; this.input = null;
     if (this.scene) this.destroyScene(this.scene);
-    this.hii.destroy(); this.sum.destroy(); this.shells.destroy(); this.pn.destroy(); this.tiles.destroy();
+    this.store.destroy(); this.hii.destroy(); this.sum.destroy(); this.shells.destroy(); this.pn.destroy(); this.tiles.destroy();
     for (const b of [this.coloursAll, this.systems, this.viewSystems, this.nodes, this.prims, this.tables, this.comp, this.frame, this.stats, this.neb, this.nebFrame, this.dustIr, this.dustIrAll]) b.destroy();
   }
 }

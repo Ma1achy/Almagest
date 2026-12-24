@@ -3,13 +3,12 @@ import type { Frame } from '../../core/frames';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import type { CarriedField } from './carried';
 import type { CarriedBricks } from './carried-gpu';
-import type { VtFill } from './fill';
 import type { VtIsm } from './fill-tables';
 import type { VtGasMaps } from './gas';
 import type { HiiScene } from './hii-gpu';
 import type { VtPlace } from './placement';
 import type { pnGalaxy } from './pn-gpu';
-import type { VtPool, VtPoolBudget } from './pool';
+import type { VtPoolBudget } from './pool';
 import type { VtPrimSource } from './prims';
 import type { shellScene } from './remnant-gpu';
 import type { V3, VtContent, VtResidency } from './residency';
@@ -67,7 +66,7 @@ export function vtSceneVolume(vol: Float32Array, dust: number): Float32Array {
 /** A scene in the tree: its galaxies, with all that the march and the fills read of them. */
 export interface VtScene {
   key: string; hii: HiiScene;
-  tree: VtTree; pool: VtPool; res: VtResidency; fill: VtFill; gas: VtGasMaps;
+  tree: VtTree; res: VtResidency; gas: VtGasMaps;
   content: VtContent[]; prims: VtPrimSource[][];
   /** The prims that do not depend on the view; planetary nebulae join them (pn-gpu.ts). */
   fixed: VtPrimSource[][];

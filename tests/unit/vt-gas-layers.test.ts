@@ -6,6 +6,7 @@ import { buildGalaxyStructureContext, type GalaxyStructureContext } from '../../
 import { VtGasMaps } from '../../src/photometric/volume/gas';
 import { buildScene } from '../../src/photometric/volume/scene-build';
 import { VT_IDENTITY } from '../../src/photometric/volume/placement';
+import { VtStore } from '../../src/photometric/volume/store';
 import type { Starlight } from '../../src/photometric/volume/starlight';
 import { withFrame } from '../../src/photometric/procedural';
 import { madeUpGpu } from './made-up-gpu';
@@ -38,8 +39,8 @@ it('writes one galaxy\'s maps, parameters and bounds, and nothing of its neighbo
 });
 
 it('has no scene, and so no maps without a galaxy that somebody could read, where nothing has gas', async () => {
-  const { device } = madeUpGpu(), made = vi.spyOn(device, 'createTexture'), bare = { ...buildGalaxyStructureContext(findScenario('milky_way')!.params, true), gas: null };
-  const scene = (ctx: GalaxyStructureContext) => buildScene(device, { fill: async () => null } as unknown as Starlight, { key: 'a', galaxies: [{ ctx, place: VT_IDENTITY }], kpcPerUnit: 4.6, vol: new Float32Array(256), ism: {} }, () => false, () => true, () => {});
+  const { device } = madeUpGpu(), store = new VtStore(device, { dustSlots: 8 }), made = vi.spyOn(device, 'createTexture'), bare = { ...buildGalaxyStructureContext(findScenario('milky_way')!.params, true), gas: null };
+  const scene = (ctx: GalaxyStructureContext) => buildScene(device, store, { fill: async () => null } as unknown as Starlight, { key: 'a', galaxies: [{ ctx, place: VT_IDENTITY }], kpcPerUnit: 4.6, vol: new Float32Array(256), ism: {} }, () => false, () => true, () => {});
   expect(await scene(bare)).toBeNull(); expect(made).not.toHaveBeenCalled();
   // A gasless galaxy as the engine hands it over has a trace of gas, and a layer of its own.
   await scene(withFrame(bare));
