@@ -52,9 +52,11 @@ import {
 } from './generated/abi';
 import { checkPrimitiveCapacity } from './gpu/primitive-capacity';
 import { SPILL_RUN_SIZE, summariseTiles } from './gpu/tile-diagnostics';
+import { skyGlow } from './film/night';
 import rngWgsl from '../core/rng.wgsl?raw';
 import noiseWgsl from '../core/noise.wgsl?raw';
 import meterBinsWgsl from '../shaders/photometric/meter-bins.wgsl?raw';
+import lightReadingWgsl from '../shaders/photometric/light-reading.wgsl?raw';
 import autoExposureHistWgsl from '../shaders/photometric/auto-exposure-hist.wgsl?raw';
 import bakeTurbulence3dWgsl from '../shaders/photometric/bake-turbulence-3d.wgsl?raw';
 import dustKnotsWgsl from '../shaders/photometric/dust-knots.wgsl?raw';
@@ -204,6 +206,7 @@ export function resolveShaderImports(src: string): string {
     'entry.wgsl': gasShader(src, USE_GAS_FIELD),
     'field-tiles.wgsl': fieldTiles,
     'meter-bins.wgsl': meterBinsWgsl,
+    'light-reading.wgsl': lightReadingWgsl,
     'tile-sort.wgsl': tileSortWgsl,
     'dust-volume-common.wgsl': dustVolumeCommonWgsl,
     'dust-reads.wgsl': dustReadsWgsl,
@@ -2120,11 +2123,13 @@ export class RenderResources {
       // A tracked ACS-length visit. Meter the sky-subtracted subject
       // for Ideal Auto. Keep the sky in the actual photon budget.
       const visit = !lens && program === 'Auto';
-      ae[6] = visit ? 1200 : limits.max;
+      // A body with a short longest time stands on a tripod and holds its shutter open, or has grey filters before the lens, as film cameras do.
+      const stands = !!lens && program !== 'M' && !obs.filmHandHeld;
+      ae[6] = visit || stands ? Math.max(1200, limits.max) : limits.max;
       ae[2] = lens ? lens.fNumberRange[0] : visit ? fNumber : .5*fNumber;
       ae[3] = lens ? lens.fNumberRange[1] : fNumber;
       ae[7] = obs.iso ?? lens?.exposureIndex ?? 100;
-      ae[11] = lens ? limits.min : .05;
+      ae[11] = stands ? 1e-12 : lens ? limits.min : .05;
       ae[8] = fNumber;
       ae[9] = effCamCfg.exposureTimeSec;
       ae[10] = visit ? 0 : co[21]! / co[17]! / renderGrid(params,camera,obs).solidAngleArcsec2;
@@ -3046,10 +3051,10 @@ export class RenderResources {
         id: film, stackCount:obs.stackCount ?? 1, p3: this.gamut === 'display-p3' && !this.previewFormat, perPixelFlux:true,
         focalMm: effCam.filmFocalMm, unlockOptics: obs.unlockOptics,
         cdPerUnit:  108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
-        skyCd: 108864*10**(-.4*(obs.filmSkyMag ?? 21.8)),
+        skyCd: skyGlow(camera, this.owner.bodies?.spheres, obs.filmSkyMag),
         seconds: obs.filmSeconds ?? 1/60, fNumber: obs.filmAperture ?? 1.8,
         program: obs.filmProgram, index: obs.filmIndex, metering: obs.meteringMode,
-        automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false, still: !onTurningGround(camera),
+        automatic: obs.filmAutomatic ?? true, tracking: obs.filmTracking ?? false, still: !onTurningGround(camera), handHeld: obs.filmHandHeld,
         temperatureC: obs.filmTemperatureC, developmentMin: obs.filmDevelopmentMin,
         leak: obs.filmLeak, leakStyle: obs.filmLeakStyle, ageYears: obs.filmAgeYears, storageC: obs.filmStorageC, defects: obs.filmDefects, pullSpeed: obs.filmPullSpeed, shield: obs.filmShield, pocket: obs.filmPocket,
         spread: obs.filmSpread, presentation: obs.filmPresentation, frameEdition: obs.filmFrameEdition,

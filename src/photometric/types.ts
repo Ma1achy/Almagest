@@ -432,6 +432,8 @@ export interface ObsState extends DarkObs {
   filmAperture?: number;
   filmAutomatic?: boolean;
   filmTracking?: boolean;
+  /** Held in the hand: automatic exposure keeps to the body's own shutter times. Otherwise it stands on a tripod (film/parameters.ts). */
+  filmHandHeld?: boolean;
   filmCrop?: number;
   filmSkyMag?: number;
   filmTemperatureC?: number;

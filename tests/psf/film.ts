@@ -1,4 +1,4 @@
-import code from '../../src/shaders/photometric/film.wgsl?raw';
+import { source as code } from '../../src/photometric/film/pass';
 import { library, type Hardware } from '../../src/photometric/film/device';
 import { measure } from './measure';
 import { read, side } from './read';

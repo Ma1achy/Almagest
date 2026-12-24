@@ -309,6 +309,8 @@ export function createSchema(session: RendererSession, actions: {
       instant() ? 'Modified SX-70 · f/8' : lensOf() === 'prime1000' ? 'Prime focus · f/10' : (obs.filmSeconds ?? 0)>2 ? 'Bulb' : 'Seconds')});
   o('filmTracking','Track the stars',{visibleWhen:()=>onFilm() && turning(),lockedWhen:()=>!!obs.surveyReplay,read:()=>obs.filmTracking ?? false,
     help:'Compensates for Earth’s rotation. Without tracking, stars drift at 15 arcseconds per second at the equator.'});
+  o('filmHandHeld','Hand-held',{visibleWhen:()=>alexa() ? !!obs.exposureProgram && obs.exposureProgram!=='M' : onFilm() && automatic(),read:()=>!!obs.filmHandHeld,
+    help:'Keeps to the shutter times of the body. Otherwise the camera stands on a tripod: B in the dark, a grey filter in glaring light.'});
   add('filmLong','Try a tracked exposure',{action:()=>{
     delete obs.surveyReplay;
     obs.filmTracking = true;
@@ -382,7 +384,7 @@ export function createSchema(session: RendererSession, actions: {
     read:()=>obs.filmFrameEdition ?? editions()[0]!});
   tab = 'galaxy';
   section = 'Sky';
-  o('filmSkyMag','Sky brightness',{help:'Higher magnitudes give a darker sky.',range:[16,26,.1],unit:'mag/arcsec²',read:()=>obs.filmSkyMag ?? 21.8});
+  o('filmSkyMag','Sky brightness',{visibleWhen:()=>onFilm() && onTurningGround(camera),help:'Higher magnitudes give a darker sky.',range:[16,26,.1],unit:'mag/arcsec²',read:()=>obs.filmSkyMag ?? 21.8});
   tab = 'observation';
   o('filmCrop','Film crop',{range:[1,6,.1],unit:'×',read:()=>obs.filmCrop ?? 1,
     help:'Maps the current composition to a smaller central area of the film.'});
