@@ -401,7 +401,8 @@ export class DustVolume {
     // provenance filter (36..39), active count, mode and debug word.
     let dep = `${obs[71]}|${obs[27]},${obs[31]}|${j(obs.subarray(36, 40))}|${counts[2]},${counts[3]}`;
     // Not the exposure (reserved0.w) or the noise seed (counts.y).
-    this.marchKeyIn = `${vol ? j(vol) : ''}|${j(obs.subarray(0, 32))}|${obs[48]},${obs[49]},${obs[50]}`;
+    // 64 to 74: what f32 loses of the origin and axes. Without them a turn of less than 6e-8 rad keeps the old picture's dust.
+    this.marchKeyIn = `${vol ? j(vol) : ''}|${j(obs.subarray(0, 32))}|${obs[48]},${obs[49]},${obs[50]}|${j(obs.subarray(64, 67))},${j(obs.subarray(68, 71))},${j(obs.subarray(72, 75))}`;
     // Detection uses range and the fixed instrument, independent of
     // orientation, subpixel phase, the live meter and detector noise.
     dep += `|${eye}|${obs[28]},${obs[29]},${obs[49]},${optics[1]}|${j(optics.subarray(16,28))}`;

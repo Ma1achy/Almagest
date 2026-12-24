@@ -1,0 +1,11 @@
+# another star's planet as the home world shows it from 3.62 pc: the world, coast and weather of cloud/one-world-2, morning light, seen straight down
+# copied beside home.rec by planet_pages.sh
+use=home.rec
+abs=1
+aa=1
+sun=42
+saz=120
+breeze=5.5:62
+swell=0.7:95:35
+surfto=55
+finest=1.5
