@@ -4,10 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { randF32 } from '../../../src/core/rng';
 import { newFields } from '../../../src/engine/fields/stubs';
 import type { Cell } from '../../../src/engine/kind';
-import { cellLevel } from '../../../src/engine/place';
+import { ItemIndex } from '../../../src/engine/items';
+import { Jobs } from '../../../src/engine/jobs';
+import { cellLevel, Placer, placing, settingsOf, type NearGround } from '../../../src/engine/place';
 import { onSite } from '../../../src/engine/scene';
 import { BUILDER, clip } from '../../../src/fauna/core';
-import { coatWord, sentByHair } from '../../../src/fauna/fur';
+import { sentByHair } from '../../../src/engine/matter/hair';
+import { coatWord } from '../../../src/fauna/fur';
 import { roundFor, wayOf } from '../../../src/fauna/round';
 import { onLand } from '../../../src/engine/way';
 import { steps } from '../../../src/universe/clock';
@@ -18,7 +21,7 @@ const place = onSite(0, [0, 0, 0], 0).place, wasm = readFileSync(new URL('../../
 describe('a red deer', () => {
   it('is grown by the builder that its kept forms are named after, which tells nobody\'s home', () => {
     const own = (n: string) => readFileSync(new URL(`../../../src/fauna/${n}`, import.meta.url)), hash = (...b: Uint8Array[]) => { const h = createHash('sha256'); for (const x of b) h.update(x); return h.digest('hex').slice(0, 8); };
-    expect(BUILDER, 'What grows a form has changed: write this into BUILDER (src/fauna/core.ts)').toBe(`${hash(wasm)}-${hash(own('mesh.ts'), own('fur.ts'), own('round.ts'))}`);
+    expect(BUILDER, 'What grows a form has changed: write this into BUILDER (src/fauna/core.ts)').toBe(`${hash(wasm)}-${hash(own('mesh.ts'), own('fur.ts'), own('round.ts'), own('../engine/matter/hair.ts'))}`);
     expect(wasm.toString('latin1')).not.toMatch(/\/(Users|home)\/|[A-Z]:\\Users/);
   });
   it('stands on the ground and inside its reach all through its round', () => {
@@ -49,9 +52,20 @@ describe('a red deer', () => {
     for (const [dark, red] of [[0.6, 2.4], [0.1, 1.2], [2.3, 1.8], [0.05, 0.6]] as const) { const w = coatWord(byte(dark) | byte(red) << 8 | 40 << 16), s = [0, 8, 16].map(b => (w >>> b & 255) / 255); expect(w >>> 24).toBe(40); expect(s[0]! + s[1]! + s[2]!).toBeCloseTo(1, 1);
       for (const um of [0.62, 0.55, 0.46]) expect(Math.abs(own.reduce((a, [d, r], i) => a + s[i]! * sentByHair(d, r, um), 0) - sentByHair(dark, red, um)), `${dark} ${red} ${um}`).toBeLessThan(0.035); }
   });
-  it('lives where grass grows and it is cool', () => {
-    const herd = (kelvin: number, rainMm: number) => { const fields = newFields(); fields.own({ id: 't', field: 'climate', value: () => Array.from({ length: 12 }, () => ({ kelvin, rainMm, wind: [0, 0, 0] as const })) }); const sealed = fields.seal(), level = cellLevel(6.4e6, 600); let n = 0;
-      for (let i = 0; i < 60; i++) { const cell: Cell = { frame: 'a', level, at: [1, 5000 + i, 7000 - 3 * i], layer: 0 }; n += [...redDeer.place!.items({ seed: 1, settings: { amount: 1 }, body: { id: 'a', radiusM: 6.4e6, gravity: 9.81 }, fields: sealed, chance: (k, q) => randF32(cell.at[1], cell.at[2], k, q) }, cell)].length; } return n; };
-    expect(herd(281, 2.5)).toBeGreaterThan(20); expect(herd(300, 0.05)).toBe(0); expect(herd(250, 1)).toBe(0);
+  /** Animals in sixty cells of a mild grassland, or another climate, at a setting. */
+  const herd = (kelvin: number, rainMm: number, amount: number) => {
+    const fields = newFields(); fields.own({ id: 't', field: 'climate', value: () => Array.from({ length: 12 }, () => ({ kelvin, rainMm, wind: [0, 0, 0] as const })) });
+    const sealed = fields.seal(), level = cellLevel(6.4e6, 600);
+    return Array.from({ length: 60 }, (_, i): Cell => ({ frame: 'a', level, at: [1, 5000 + i, 7000 - 3 * i], layer: 0 }))
+      .flatMap(cell => [...redDeer.place!.items({ seed: 1, settings: { amount }, body: { id: 'a', radiusM: 6.4e6, gravity: 9.81 }, fields: sealed, chance: (k, q) => randF32(cell.at[1], cell.at[2], k, q) }, cell)]).length;
+  };
+  it('lives where grass grows and it is cool', () => { expect(herd(281, 2.5, 1)).toBeGreaterThan(20); expect(herd(300, 0.05, 1)).toBe(0); expect(herd(250, 1, 1)).toBe(0); });
+  it('stands nowhere by itself: a world with its settings untouched places none and asks for no work', () => {
+    const ground: NearGround = { frame: 'a', body: 'a', seed: 1, radiusM: 6.4e6, gravity: 9.81, eyeM: [0, 0, 6.4e6 + 2] }, asked: string[] = [];
+    const jobs = new Jobs({ size: 1, stop() {}, run: (source, job) => { asked.push(`${source} ${job}`); return new Promise(() => {}); } }), p = new Placer(new ItemIndex());
+    const look = (chosen: Record<string, unknown>) => p.update([redDeer], [ground], k => settingsOf(k, chosen), () => jobs, placing([redDeer]));
+    look({}); expect(p.idle).toBe(true); expect(asked).toEqual([]);
+    look({ amount: 1 }); expect(p.idle).toBe(false); expect(asked).toEqual(['place cell']);
+    look({}); expect(p.idle).toBe(true);
   });
 });

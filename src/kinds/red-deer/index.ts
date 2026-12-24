@@ -56,7 +56,8 @@ const CELL = 600;
 export const redDeer = kind({
   id: 'red-deer',
   under: ['body'],
-  settings: { amount: { default: 1, range: [0, 3], help: 'Herds where they find food, times what the land would feed.' } },
+  // None by themselves until their picture holds beside the old one.
+  settings: { amount: { default: 0, range: [0, 3], help: 'Herds where they find food, times what the land would feed.' } },
   place: {
     layers: [{ cellM: CELL, reachM: SEEN }],
     *items(ctx, cell) {

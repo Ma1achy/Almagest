@@ -85,7 +85,7 @@ fn deer_matter(it: Head, h: Hit, fp: f32) -> Matter {
 place: { layers: [{ cellM: 200, reachM: 3000 }], *items(ctx, cell) { ... } }
 ```
 
-The engine asks for the cells round the eye, in a worker. Things of very different sizes go in layers of their own, small things in small cells near by: see `loose-stones`. Causes come only from `ctx`: the seed, the settings, the world, the **shared fields**, and `ctx.chance(n, question)`. Never ask another kind, `Math.random` or the time of day. A field:
+The engine asks for the cells round the eye, in a worker. Things of very different sizes go in layers of their own, small things in small cells near by: see `loose-stones`. Causes come only from `ctx`: the seed, the settings, the world, the **shared fields**, and `ctx.chance(n, question)`. Never ask another kind, `Math.random` or the time of day. A field: A setting called `amount` at 0 means that the kind is not asked at all; that is the default of one whose picture does not hold yet.
 
 ```ts
 const height = ctx.fields.at('land.height', { body: ctx.body.id, dir });
