@@ -212,9 +212,11 @@ fn hii_clumps(phi: f32, fp: f32, front: f32) -> f32 {
 }
 // Line strengths where the ionised gas is n dense (rms, cm^-3), over those at the region's own density: gas too dense to
 // cool in the far infrared is warmer and stronger in [O III]; collisions put [S II] out (hii-clusters.ts, denseHigh, denseRim).
-fn hii_dense(row: u32, L: vec4f, rms: f32) -> vec4f {
+// The dust field shows part of the clumps (2.25 in n^2); the rest go with the share of a region as wide as the front is here that
+// dense gas fills, as in hii_clumps: where a cloud holds the front close, its gas fills more of it.
+fn hii_dense(row: u32, L: vec4f, rms: f32, front: f32) -> vec4f {
   let own = vt_tables[row + 11u].z;
-  let n = rms * vt_tables[row + 11u].w;
+  let n = rms * max(1.0, inverseSqrt(2.25 * clamp(27.0 / (front * front), 0.01, 0.3)));
   return L * vec4f(exp(1.87 * (n / (n + 350.0) - own / (own + 350.0))), 1.0, 1.0, (1.0 + own / 2100.0) / (1.0 + n / 2100.0));
 }
 // Which lines shine at a share s of the photons left, at rho of the front's radius, in gas x times as dense as around it.

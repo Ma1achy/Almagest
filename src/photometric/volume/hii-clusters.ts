@@ -107,6 +107,8 @@ export { leakedPhotons, regionPhotons } from '../physics/nebular/leaks';
  * less there, as they see only the densest gas. Bounds [A]: 0.01 and 0.3.
  */
 const filling = (rPc: number) => Math.min(0.3, Math.max(0.01, 0.03 * (30 / rPc) ** 2));
+/** Rms density of clumps too fine for the dust field over the density it shows, in a region this wide (hii_dense). */
+export const unseen = (rPc: number) => Math.max(1, 1 / Math.sqrt(2.25 * filling(rPc)));
 /**
  * A region's own [O III] and [N II] light over H-alpha, against the reference region behind the band tables (2 Myr, solar
  * metals, log U of 1e50 photons/s in 10 cm^-3). Same photoionisation grid (Byler+2017), read at this region's age, metals
@@ -132,7 +134,7 @@ export function lineMix(c: Pick<HiiCluster, 'key' | 'centre' | 'drawn' | 'q' | '
   // 30, 300 and 5000 cm^-3: 0.65, 0.54, 0.18 of [N II], this times the grid's 0.6, 0.55 and 0.18 [D].
   const s2 = thin * 0.72 / (1 + n / 2100);
   const edge = o3Edge(starTeff(hot), edgeU + Math.log10(2.25));
-  return { high: o3 / ref[0], low: n2 / ref[1], rim: s2 / ref[2], edge, ...meanShares(edge), log10U: u, n, unseen: Math.max(1, 1 / Math.sqrt(2.25 * filling(R))), o3, n2, s2, hot };
+  return { high: o3 / ref[0], low: n2 / ref[1], rim: s2 / ref[2], edge, ...meanShares(edge), log10U: u, n, o3, n2, s2, hot };
 }
 /**
  * Share of the gas's doubly ionised oxygen where a share s of the star's photons is left, at rho of the front's radius,
@@ -154,7 +156,7 @@ export const rimShare = (s: number) => 1 / (1 + s / RIM_DEPTH);
 const LOW_DEPTH = 0.15, RIM_DEPTH = 0.028;
 /**
  * The same lines where the ionised gas is n dense, over those at the region's own density: denseO3 for a 40 kK star, and
- * [S II] put out by collisions. n is the march's rms density times `unseen`, for clumps finer than the dust field's own
+ * [S II] put out by collisions. n is the march's rms density times `unseen` at the front's radius there, for clumps finer than the dust field's own
  * (whose n^2 is 2.25 times its mean's [M, ln rms 0.9]), so that a region's filling is counted once.
  */
 export const denseHigh = (n: number, region: number) => Math.exp(1.87 * (n / (n + 350) - region / (region + 350)));
