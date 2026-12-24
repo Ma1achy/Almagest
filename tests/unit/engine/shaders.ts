@@ -2,6 +2,7 @@
 import { KINDS } from '../../../src/kinds/index';
 import { groundCode, joinCode, lightCode, seeCode, shadeCode } from '../../../src/engine/surface/pipes';
 import { matterCode } from '../../../src/engine/matter/compose';
+import { bakeCode } from '../../../src/engine/matter/tiles';
 
 export const shaders = (): Record<string, string> => ({
   matter: `${matterCode()}
@@ -12,6 +13,7 @@ export const shaders = (): Record<string, string> => ({
   let s = matter_skin(m);
   seen[0] = vec4f(matter_sun(s, vec3f(0.0, 0.0, 1.0), 0.005, vec3f(0.0, 0.0, 1.0)) + matter_sky(s, vec3f(1.0), vec3f(0.0, 0.0, 1.0)) + matter_warm(s, 300.0), 1.0);
 }`,
+  'matter-tiles': bakeCode(),
   ground: groundCode(), join: joinCode(),
   ...Object.fromEntries(KINDS.flatMap(k => [[`see-${k.id}`, seeCode(k)], [`light-${k.id}`, lightCode(k)], [`shade-${k.id}`, shadeCode(k)]])),
 });

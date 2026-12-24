@@ -24,7 +24,7 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   var s = whole;
   for (var i = 0u; i < 3u; i++) {
     let f = shows(s, fp);
-    var cover = 0.552 * many;
+    var cover = 0.448 * many;
     var made = mean;
     var grey = 1.0;
     var free = 0.83;
@@ -41,7 +41,7 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
       let side = 1.2566371;
       let a = atan2(to.y, to.x) + 3.1415927;
       let sharp = 1.149 * 0.809017 / cos(a - side * floor(a / side) - 0.5 * side);
-      let reach = (0.34 + 0.2 * mr(id, 1)) * mix(sharp, 1.0, round);
+      let reach = (0.3 + 0.18 * mr(id, 1)) * mix(sharp, 1.0, round);
       let there = select(0.0, 1.0, mr(id, 2) < many);
       let x = min(d / reach, 1.0);
       let out = (t * to.x * 0.86 + vec2f(-t.y, t.x) * to.y * 1.163) / max(d, 1e-4);
@@ -93,11 +93,11 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
     let share: V4 = [0, 0, 0, 0], g: V3 = [0, 0, 0], lost = 0, shade = 0, open = 0, left = 1, under = 1, s = whole;
     for (let i = 0; i < 3; i++) {
       const f = seen(s, fp);
-      let cover = 0.552 * many, made = mean, grey = 1, free = 0.83, slope: V3 = [0, 0, 0], hides = 1 - 0.17 * many;
+      let cover = 0.448 * many, made = mean, grey = 1, free = 0.83, slope: V3 = [0, 0, 0], hides = 1 - 0.17 * many;
       if (f > 0) {
         const k = cells2(at.q[0] / s + i * 7.7, at.q[1] / s + i * 7.7, r.seed + i), turn = 6.2831853 * mr(k.id, 0), t = [Math.cos(turn), Math.sin(turn)] as const;
         const x0 = (k.to[0] * t[0] + k.to[1] * t[1]) * 0.86, y0 = (k.to[1] * t[0] - k.to[0] * t[1]) * 1.163, d = Math.hypot(x0, y0), side = 1.2566371, a = Math.atan2(y0, x0) + 3.1415927;
-        const sharp = 1.149 * 0.809017 / Math.cos(a - side * Math.floor(a / side) - 0.5 * side), reach = (0.34 + 0.2 * mr(k.id, 1)) * mix(sharp, 1, round), there = +(mr(k.id, 2) < many), x = Math.min(d / reach, 1), e = Math.max(d, 1e-4);
+        const sharp = 1.149 * 0.809017 / Math.cos(a - side * Math.floor(a / side) - 0.5 * side), reach = (0.3 + 0.18 * mr(k.id, 1)) * mix(sharp, 1, round), there = +(mr(k.id, 2) < many), x = Math.min(d / reach, 1), e = Math.max(d, 1e-4);
         const by = thick * mix(2 * ease(0.72, 0.9, x), x / reach, round), rise = [0, 1].map(j => (j ? t[1] * x0 * 0.86 + t[0] * y0 * 1.163 : t[0] * x0 * 0.86 - t[1] * y0 * 1.163) / e * by + 1.6 * thick * (mr(k.id, 3 + j) - 0.5) * (1 - round));
         slope = add(mul(at.u, rise[0]! * f), at.v, rise[1]! * f);
         cover = mix(cover, there * pastLine((reach - d) * s, fp), f); made = oneOf(r.share, 3, mr(k.id, 5), f); grey = 1 + own(r, 3) * (2 * mr(k.id, 6) - 1) * f;

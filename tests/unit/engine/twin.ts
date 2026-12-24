@@ -1,5 +1,4 @@
 /** The shader of matter run by the wgsl_reflect interpreter, and beside its twin in TypeScript. A quarter of the 4096 points in each of matter-twin-*.test.ts, which run at once. */
-import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { matterAt, matterCode } from '../../../src/engine/matter/compose';
 import { FAMILIES } from '../../../src/engine/matter/families/index';
@@ -47,11 +46,8 @@ export function apart(table: MatterTable, given: Float32Array, out: Float32Array
     return { far: Math.max(...far), family: FAMILIES[r.family]!.id };
   });
 }
-export function twinTest(part: number): void {
-  it(`the shader gives the twin of every family, from the same words, part ${part}`, () => {
-    const { table, given } = points(1024, part), all = apart(table, given, run(table.words({ channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]], z: 0 }), given, 1024, LOOKS, SHADER)), sorted = all.map(x => x.far).sort((a, b) => a - b);
-    expect(sorted[Math.floor(.95 * 1024)], 'most agree').toBeLessThan(1e-4);
-    // Numbers in structs are kept in 32 bits: a border moves by 1e-7 m, which is seen where a pixel is 0.1 mm.
-    expect(all.filter(x => x.far > .05), 'none is another surface').toEqual([]);
-  }, 60000);
+/** Differences of 1024 points, rising. */
+export function twins(part: number) {
+  const { table, given } = points(1024, part);
+  return apart(table, given, run(table.words({ channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]], z: 0 }), given, 1024, LOOKS, SHADER)).sort((a, b) => a.far - b.far);
 }
