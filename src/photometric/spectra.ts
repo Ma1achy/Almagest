@@ -29,7 +29,7 @@ export {
 import { filmDevice, layerBasis } from './film/device';
 import mastar from './mastar.json';
 import sedTableRaw from './default_sed_v2.json';
-import { BAND_LAYERS, channelMixFor } from './observe/band-colours';
+import { BAND_LAYERS, channelMixFor, whiteOf } from './observe/band-colours';
 import type { DiffractionSpikeMode, ObsState, ProceduralGalaxyParams, SurveyPresetId } from './types';
 import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
@@ -654,7 +654,7 @@ export function displayStretch(obs: ObsState) {
   const preset = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands'
     ? SURVEY_PRESETS[obs.surveyPreset] : null;
   return {
-    displayWeightsRgb: preset ? preset.bandIds.every((id, i) => id === obs.bandIds[i]) ? preset.displayWeightsRgb : VISIBLE_WEIGHTS : [0.88, 1.0, 1.18] as [number, number, number],
+    displayWeightsRgb: obs.bandPalette?.length ? whiteOf(obs.bandPalette) : preset ? preset.bandIds.every((id, i) => id === obs.bandIds[i]) ? preset.displayWeightsRgb : VISIBLE_WEIGHTS : [0.88, 1.0, 1.18] as [number, number, number],
     displayGain: (preset ? preset.displayGain : 0.44) * (obs.displayGainMult ?? 1.0),
     luptonQ: obs.luptonQ ?? (preset ? preset.luptonQ : 8.5),
   };

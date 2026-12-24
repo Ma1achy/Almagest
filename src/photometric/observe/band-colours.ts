@@ -60,6 +60,20 @@ export function channelMixFor(o: { bandPalette?: readonly BandColour[]; surveyPr
   if (key !== made.key) made = { key, mix: paletteProblems(o.bandPalette).length ? undefined : mixOf(o.bandPalette) };
   return made.mix;
 }
+/** Light per frequency of a black body, any unit. */
+const planck = (um: number, kelvin: number) => { const x = 14387.77 / (um * kelvin); return um ** -3 / Math.expm1(x); };
+/** Black body that is white in a palette's picture: that of the ideal camera's bands (spectra.ts VISIBLE_WEIGHTS). */
+const WHITE_KELVIN = 5900;
+/**
+ * Display weights of the three channels that show sunlike starlight white, as published composites are balanced; without them a galaxy of
+ * old stars, faint in the far infrared, takes the colour of the short bands. Their mean by luminance stays 1.
+ */
+export function whiteOf(bands: readonly BandColour[]): [number, number, number] {
+  const light = mixOf(bands).map(t => t.reduce((s, x) => s + x.weight * planck(info.get(x.bandId)!.effectiveWavelengthUm, WHITE_KELVIN), 0)), share = [.2126, .7152, .0722];
+  const sum = light.reduce((s, l, c) => s + share[c]! * l, 0), all = share.reduce((s, x, c) => s + (light[c] ? x : 0), 0);
+  // A channel no band has stays as it is.
+  return light.map(l => l > 0 ? sum / all / l : 1) as [number, number, number];
+}
 /** The bands that stand for the three channels where one each is asked for (labels, sky, the point spread of what is not layered). */
 export function leadBands(bands: readonly BandColour[]): [string, string, string] {
   const mix = mixOf(bands), any = mix.flat()[0]?.bandId ?? REGISTERED_BANDS[0]!.id;

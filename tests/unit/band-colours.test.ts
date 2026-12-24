@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { GRADIENTS, MAX_BANDS, PALETTES, channelMixFor, gradientPalette, leadBands, mixOf, paletteOfSurvey, paletteProblems, type GradientId } from '../../src/photometric/observe/band-colours';
-import { compileBandLut, displaySupplements, transportKey } from '../../src/photometric/spectra';
+import { whiteOf, GRADIENTS, MAX_BANDS, PALETTES, channelMixFor, gradientPalette, leadBands, mixOf, paletteOfSurvey, paletteProblems, type GradientId } from '../../src/photometric/observe/band-colours';
+import { compileBandLut, displaySupplements, displayStretch, transportKey } from '../../src/photometric/spectra';
 import { REGISTERED_BANDS, SURVEY_PRESETS } from '../../src/photometric/generated/config';
 import { makeDefaultObs } from '../../src/session/defaults';
 import { RendererSession, defaultSessionState } from '../../src/session/renderer-session';
@@ -64,4 +64,15 @@ it('says what is wrong with a palette and does not take it', () => {
   expect(s.obs.bandPalette).toHaveLength(6); expect(s.obs.surveyPreset).toBe('custom_bands');
   s.applySurveyPreset('sdss_opt');
   expect(s.obs.bandPalette).toBeUndefined();
+});
+it('shows sunlike starlight white, and leaves the balance of a survey alone', () => {
+  const six = PALETTES.cliffs.bands.map(b => ({ ...b })), w = whiteOf(six);
+  // Webb's red channel has the faint end of starlight: it needs several times the blue one's weight.
+  expect(w[0] / w[2]).toBeGreaterThan(3); expect(w[0] / w[2]).toBeLessThan(12);
+  expect(displayStretch(custom(leadBands(six), six)).displayWeightsRgb).toEqual(w);
+  // In the ideal camera's own bands it is that camera's balance.
+  const own = whiteOf([{ band: 'hst.acs.f625w', colour: [1, 0, 0] }, { band: 'hst.acs.f555w', colour: [0, 1, 0] }, { band: 'hst.acs.f475w', colour: [0, 0, 1] }]);
+  expect(own[0] / own[1]).toBeCloseTo(.828 / 1.009, 1); expect(own[2] / own[1]).toBeCloseTo(1.291 / 1.009, 1);
+  expect(whiteOf([{ band: 'sdss.r', colour: [1, 0, 0] }]).slice(1)).toEqual([1, 1]);
+  expect(displayStretch(custom(['sdss.i', 'sdss.r', 'sdss.g'])).displayWeightsRgb).toEqual([.88, 1, 1.18]);
 });
