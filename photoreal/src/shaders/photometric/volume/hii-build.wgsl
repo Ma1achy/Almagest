@@ -68,8 +68,10 @@ fn hb_gas(d: vec3f, r: f32, width: f32) -> f32 {
   let b = d * r - job.giant.xyz;
   let bb = dot(b, b);
   let clouds = job.peak * exp(-0.5 * min(dot(o, o), 80.0)) + job.giant_peak * max(exp(-4.5 * bb / (job.wide * job.wide)) - 0.011109, 0.0) / 0.988891;
-  // NOISE-COMMIT: large eddies where the gas came from, small ones where it is now (vt_dust_drawn). Offsets from the camera's origin.
-  let pair = vt_dust_field(vt_sys_row, dust_point(pl - vt_origin(job.sys), pl.z - g.d), width / job.pc);
+  // Large eddies are read where the gas came from, small ones where it is now. The noise takes offsets from the camera's origin.
+  let now = at - vt_origin(job.sys);
+  let mid = pl.z - g.d;
+  let pair = vt_dust_drawn(vt_sys_row, dust_point(now + gk.by, mid), width / job.pc, dust_point(now, mid), gk.inner, gk.stretch);
   let phi = pair.x;
   return (gk.dense * (dot(disc, vt_phase_phi(pair, g.calm)) + g.clumped * vt_sech2(g.d, h.x) * phi) / job.pc + phi * clouds) / job.tau_h;
 }

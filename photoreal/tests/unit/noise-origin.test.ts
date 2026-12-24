@@ -6,9 +6,9 @@ import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import sample from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
 import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
-import { DUST_ANCHOR_AGE, DUST_ANCHOR_FREQ, DUST_ANCHOR_OCTAVES, DUST_ANCHOR_ROWS, DUST_ANCHOR_SET, DUST_ANCHOR_TURNS, DUST_CLOUD_SHEAR, dustAnchor, type TurnTable } from '../../src/photometric/physics/dust/anchor';
-import { defaultDustFieldParams, dustFieldUniform, eddyFrame, eddyShear } from '../../src/photometric/physics/dust/field';
-import { GAMER_K, GAMER_OFFSETS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies } from '../../src/photometric/physics/dust/gamer';
+import { DUST_ANCHOR_FREQ, DUST_ANCHOR_OCTAVES, DUST_ANCHOR_ROWS, DUST_ANCHOR_SET, DUST_ANCHOR_TURN, DUST_CLOUD_SHEAR, dustAnchor, type TurnTable } from '../../src/photometric/physics/dust/anchor';
+import { defaultDustFieldParams, dustFieldUniform, dustFrame } from '../../src/photometric/physics/dust/field';
+import { GAMER_K, GAMER_OFFSETS, GAMER_DEFAULTS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies, gamerNoise, gamerSum, type Drawn } from '../../src/photometric/physics/dust/gamer';
 import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
 import { CELL_BIAS, originIn, placedFrame, splitCell, systemAnchor, VT_ANCHOR_LEVEL, viewSystems } from '../../src/photometric/volume/origin';
 import { sceneFrame } from '../../src/photometric/scene/frames';
@@ -26,10 +26,10 @@ const turns: TurnTable = { knots, winding: -1, maxR: Math.fround(25 / KPC) };
 /** Noise address of a galaxy point in octave k, in doubles, from the field's definition. set 1: a named cloud's shear. */
 function address(p: readonly number[], k: number, set = 0): V3 {
   const P = { ...params, topPeriod: uniform[0]!, ratio: uniform[1]!, shear: uniform[2]! * (set ? DUST_CLOUD_SHEAR : 1), vertical: uniform[3]! };
-  const { q } = eddyFrame(P, p as V3, eddyShear(P, p as V3, r => {
+  const { q } = dustFrame(P, p as V3, r => {
     const u = Math.min(15, 15 * Math.sqrt(r / turns.maxR)), i = Math.min(14, Math.floor(u));
     return [turns.winding * (knots[i]! + (knots[i + 1]! - knots[i]!) * (u - i)), 0];
-  }), gamerFrequencies(P.ratio)[k]!);
+  });
   const R = GAMER_ROTATIONS[k]!, f = gamerFrequencies(P.ratio)[k]! / P.topPeriod;
   return [0, 1, 2].map(i => (R[3 * i]! * q[0] + R[3 * i + 1]! * q[1] + R[3 * i + 2]! * q[2]) * f + 17 * GAMER_OFFSETS[k]![i]! + 31 * uniform[8 + i]!) as V3;
 }
@@ -98,10 +98,7 @@ describe('noise anchor', () => {
             dust_anchor_set = ${set ? 'DUST_ANCHOR_SET' : '0u'};
             ${points.map((p, i) => `{ var scale = vt_tables[0]; scale.z *= ${(set ? DUST_CLOUD_SHEAR : 1).toFixed(6)};
               let at = dust_place(vec3f(${p.map((v, k) => (v - o[k]!).toExponential(15)).join(', ')}), scale);
-              for (var k = 0u; k < 16u; k++) {
-                let q = dust_eddy_frame(at.rel, at.world, at.shear.x * dust_anchor(DUST_ANCHOR_AGE + k / 4u)[k % 4u], k);
-                let n = 3u * (16u * ${i}u + k); result[n] = q.x; result[n + 1u] = q.y; result[n + 2u] = q.z;
-              } }`).join('\n')}
+              for (var k = 0u; k < 16u; k++) { let n = 3u * (16u * ${i}u + k); result[n] = at.q.x; result[n + 1u] = at.q.y; result[n + 2u] = at.q.z; } }`).join('\n')}
           }`;
         const q = new Float32Array(48 * points.length);
         new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [q, table] });
@@ -124,13 +121,94 @@ describe('noise anchor', () => {
     }
   });
 
+  test('read from the camera is the plain field at the same place, from every origin, in both patterns, gathered gas too', () => {
+    // The interpreter cannot wrap u32 products, so the noise itself comes from its twin: a first run writes down the
+    // addresses the shader asks for, a second gets their values back in the same order.
+    const PARTS = [1, DUST_CLOUD_SHEAR], place: V3 = [1.7, -1.4, .01], far = 6 * PC, r = lcg(3);
+    const shear = (part: number) => (radius: number): [number, number] => {
+      const u = Math.min(15, 15 * Math.sqrt(radius / turns.maxR)), i = Math.min(14, Math.floor(u)), step = knots[i + 1]! - knots[i]!;
+      return [part * turns.winding * (knots[i]! + step * (u - i)), part * .5 * u * Math.abs(step)];
+    };
+    const P = { ...params, topPeriod: uniform[0]!, ratio: uniform[1]!, shear: uniform[2]!, vertical: uniform[3]! };
+    const cases = Array.from({ length: 12 }, (_, i) => ({ set: i & 1, fp: [3e-6, 3e-4, 4e-3, 1.5e-5][(i >> 1) & 3]!, inner: i % 3 === 2 ? 20 * PC : 0, stretch: i % 3 !== 2 ? 1 : i & 1 ? .7 : 1.6,
+      depth: i % 5 === 1 ? 8 * PC : 0, born: place.map(v => v + (r() - .5) * far * 8) as V3, at: place.map(v => v + (r() - .5) * far) as V3 }));
+    // Seen from the gas's own place the second band would just be gone; drawn in from a smaller one it is not.
+    const edge = cases[11]!; edge.inner = 1e-3 * PC;
+    edge.fp = .6 / dustFrame({ ...P, shear: P.shear * PARTS[1]! }, edge.born, shear(1)).stretch / (gamerFrequencies(P.ratio)[4]! / P.topPeriod);
+    for (const step of [[0, 0, 0], [2.5 * PC, -4 * PC, PC], [-300 * PC, 80 * PC, -20 * PC]]) {
+      const o = place.map((v, i) => v + step[i]!) as V3, table = new Float32Array(4 * VT_SYSTEM_ROWS);
+      table.set(uniform); table.set(knots, 4 * VtSysRow.shear); table.set([turns.winding, turns.maxR, KPC, 1], 4 * VtSysRow.misc);
+      const rows = systemAnchor(table, o), bits = new Uint32Array(rows.buffer);
+      new Uint32Array(table.buffer).set(bits, 4 * VtSysRow.anchor);
+      const cells = new Map<string, number[]>([0, 1].flatMap(set => Array.from({ length: GAMER_K }, (_, k) => [`${set},${k}`, cellOf(rows, k, o, set)] as const)));
+      const vec = (p: V3) => `vec3f(${p.map((v, k) => (v - o[k]!).toExponential(15)).join(', ')})`;
+      const code = `${field.replace(/^\/\/\s*#import.*$/gm, '').replace(/fn gamer_noise\([\s\S]*?\n\}\n/, `fn gamer_noise(at: u32, p: vec3f) -> f32 {
+          asked[4u * count] = f32(octave); asked[4u * count + 1u] = p.x; asked[4u * count + 2u] = p.y; asked[4u * count + 3u] = p.z;
+          count += 1u; return given[count - 1u]; }\n`)
+        // The interpreter lays a struct's bools over its first field.
+        .replace(/has_(fine|coarse): bool/g, 'has_$1: u32').replace('resolved.x, resolved.y, first)', 'u32(resolved.x), u32(resolved.y), first)').replace(/!r\.has_fine/, 'r.has_fine == 0u').replace(/, r\.has_coarse\)/, ', r.has_coarse > 0u)')
+        .replace('fn dust_octave(k: u32, dp: vec3f) -> f32 {', 'fn dust_octave(k: u32, dp: vec3f) -> f32 {\n  octave = k;')}
+        @group(0) @binding(0) var<storage, read_write> result: array<f32>;
+        @group(0) @binding(1) var<storage, read> vt_tables: array<vec4f>;
+        @group(0) @binding(2) var<storage, read_write> asked: array<f32>;
+        @group(0) @binding(3) var<storage, read> given: array<f32>;
+        const VT_SYS_ANCHOR: u32 = ${VtSysRow.anchor}u;
+        var<private> vt_sys_row: u32 = 0u;
+        var<private> count: u32 = 0u;
+        var<private> octave: u32 = 0u;
+        var<private> u_dust_field: DustFieldParams;
+        fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(uvw.x + 2.0 * uvw.y + 0.5 * uvw.z, 0.0, 0.0, 0.0); }
+        ${sample.match(/fn dust_anchor[\s\S]*?\n\}\n(?=\n)/)![0]}
+        @compute @workgroup_size(1) fn main() {
+          ${cases.map((c, i) => `{ dust_anchor_set = ${c.set}u * DUST_ANCHOR_SET; u_dust_field.scale = vt_tables[0]; u_dust_field.scale.z *= ${PARTS[c.set]}; u_dust_field.shape = vt_tables[1];
+            for (var b = 0u; b < 4u; b++) { u_dust_field.amp[b] = vt_tables[3u + b]; } u_dust_field.gamer = vt_tables[7];
+            let p = dust_place(${vec(c.born)}, u_dust_field.scale); let here = GamerHere(dust_place(${vec(c.at)}, u_dust_field.scale).q.xyz, ${c.inner.toExponential(15)}, ${c.stretch.toFixed(1)}); gamer_depth = ${c.depth.toExponential(15)};
+            for (var b = 0u; b < 4u; b++) { let z = gamer_band(p, vec2f(${c.fp}), b, here).fine; let n = ${12 * i}u + 2u * b; result[n] = z.x; result[n + 1u] = z.y; }
+            count = ${128 * i + 64}u; let pair = dust_pair_drawn(${vec(c.born)}, vec2f(${c.fp}, ${2 * c.fp}), ${vec(c.at)}, ${c.inner.toExponential(15)}, ${c.stretch.toFixed(1)});
+            result[${12 * i + 8}] = pair.x; result[${12 * i + 9}] = pair.y; count = ${128 * (i + 1)}u; }`).join('\n')}
+        }`;
+      const run = (given: Float32Array) => {
+        const result = new Float32Array(12 * cases.length), asked = new Float32Array(4 * 128 * cases.length).fill(NaN);
+        new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [result, table, asked, given] });
+        return { result, asked };
+      };
+      const { asked } = run(new Float32Array(128 * cases.length)), given = Float32Array.from({ length: 128 * cases.length }, (_, i) => {
+        const [k, x, y, z] = asked.subarray(4 * i, 4 * i + 4) as unknown as [number, number, number, number];
+        if (Number.isNaN(k)) return 0;
+        const c = cells.get(`${cases[i >> 7]!.set},${k}`)!;
+        return gamerNoise(c[0]! + x, c[1]! + y, c[2]! + z);
+      });
+      const { result } = run(given);
+      cases.forEach((c, i) => {
+        const drawn: Drawn | undefined = c.inner ? { at: c.at, inner: c.inner, stretch: c.stretch } : undefined, sums = (fp: number) => gamerSum({ ...P, depth: c.depth }, GAMER_DEFAULTS, c.born, fp, shear(PARTS[c.set]!), drawn);
+        // The stand-in table (dust_tile above) at the shader's texel coordinates.
+        const whole = (fp: number) => Math.exp(sums(fp).reduce((t, { zr, su }, b) => t + (su >= 1 ? 0 : Math.min(1 - .5 / 64, Math.max(.5 / 64, Math.sqrt(Math.min(zr, 8) / 8))) + 2 * (su * 63 + .5) / 64 + .5 * (b + .5) / 4), 0));
+        [c.fp, 2 * c.fp].forEach((fp, j) => expect(result[12 * i + 8 + j]! / whole(fp), `case ${i} whole ${j}`).toBeCloseTo(1, 2));
+        sums(c.fp).forEach((want, b) => {
+          expect(Math.abs(result[12 * i + 2 * b]! - want.zr), `case ${i} band ${b}`).toBeLessThan(2e-3);
+          expect(Math.abs(result[12 * i + 2 * b + 1]! - want.su), `case ${i} band ${b}`).toBeLessThan(1e-3);
+        });
+      });
+    }
+  });
+
+  test('the law is that of the chosen one-sum noise', () => {
+    // Printed by gamerSum of exp/full-spectrum-field-b 038d9c25d: (size of the sum, rms of the rest) of each band.
+    const P = { ...params };
+    const known = [[[1.7, -1.4, .01], 1e-6, [[.844803, 0], [1.884439, 0], [.428919, 0], [.03787, .147522]]],
+      [[.3, .9, -.02], 2e-4, [[1.708004, 0], [.845725, .10629], [0, 1], [0, 1]]], [[-2.1, .4, .004], 4e-3, [[1.382819, .144276], [0, 1], [0, 1], [0, 1]]]] as const;
+    for (const [p, fp, bands] of known) gamerSum(P, GAMER_DEFAULTS, p, fp).forEach((b, k) => {
+      expect(b.zr).toBeCloseTo(bands[k]![0], 5);
+      expect(b.su).toBeCloseTo(bands[k]![1], 5);
+    });
+  });
+
   test('the layouts agree with the shaders', () => {
     const constant = (src: string, name: string) => Number(src.match(new RegExp(`const ${name}: [ui]32 = (0x[0-9a-f]+|\\d+)`))![1]);
     expect(constant(field, 'DUST_ANCHOR_ROWS')).toBe(DUST_ANCHOR_ROWS);
     expect(constant(field, 'DUST_ANCHOR_OCTAVES')).toBe(DUST_ANCHOR_OCTAVES);
     expect(constant(field, 'DUST_ANCHOR_FREQ')).toBe(DUST_ANCHOR_FREQ);
-    expect(constant(field, 'DUST_ANCHOR_AGE')).toBe(DUST_ANCHOR_AGE);
-    expect(constant(field, 'DUST_ANCHOR_TURNS')).toBe(DUST_ANCHOR_TURNS);
+    expect(constant(field, 'DUST_ANCHOR_TURN')).toBe(DUST_ANCHOR_TURN);
     expect(constant(field, 'DUST_ANCHOR_SET')).toBe(DUST_ANCHOR_SET);
     expect(Number(sample.match(/const VT_CLOUD_SHEAR: f32 = ([\d.]+);/)![1])).toBe(DUST_CLOUD_SHEAR);
     expect(constant(traverse, 'VT_CELL_BIAS')).toBe(CELL_BIAS);

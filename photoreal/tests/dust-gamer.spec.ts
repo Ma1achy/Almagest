@@ -3,7 +3,7 @@
 // Evaluates every band's gamer_sum and dust_field on the GPU at random points and
 // footprints and compares with the CPU twin (physics/dust/gamer.ts).
 //
-// The two finest bands cannot agree closely: positions are absolute, in 32 bits,
+// The two finest bands cannot agree closely: the origin is the galaxy's centre here, so positions are in 32 bits,
 // and one f32 step at 9 kpc is about .06 of a period of the finest octave. So each
 // band is held to three times what one such step does to the CPU twin at the same
 // points. Positions relative to the camera should cure those bands; tighten the
@@ -152,12 +152,12 @@ test('GAMER dust field matches its CPU twin on the GPU', async ({ page }) => {
 
 test('the parity bound notices a formula that is slightly wrong', async ({ page }) => {
   const swap = (a: string, b: string) => { expect(FIELD).toContain(a); return FIELD.replace(a, b); };
-  const phase = 'at.xyz + GAMER_ROT[k] * dp)';
+  const phase = 'start.xyz + GAMER_ROT[k] * dp)';
   const broken: [string, string][] = [
     // A phase off by .05 of a period in one band alone.
-    ...[0, 1, 2, 3].map(b => [`band ${b} phase`, swap(phase, `at.xyz + select(0.0, 0.05, k / 4u == ${b}u) + GAMER_ROT[k] * dp)`)] as [string, string]),
-    ['shift 10 % long', swap('GAMER_WARP: f32 = 0.03;', 'GAMER_WARP: f32 = 0.033;')],
-    ['squeeze 5 % off', swap('GAMER_SQUEEZE: f32 = 1.2;', 'GAMER_SQUEEZE: f32 = 1.26;')],
+    ...[0, 1, 2, 3].map(b => [`band ${b} phase`, swap(phase, `start.xyz + select(0.0, 0.05, k / 4u == ${b}u) + GAMER_ROT[k] * dp)`)] as [string, string]),
+    ['shear angle 1 % off', swap('let h = 0.5 * sh.x;', 'let h = 0.505 * sh.x;')],
+    ['filter 10 % wide', swap('let width = fp * (span', 'let width = fp * (1.1 * span')],
   ];
   const outs = await onGpu(page, broken.map(b => b[1]));
   const found = broken.map(([name], i) => [name, judge(outs[i]!).wrong] as const);

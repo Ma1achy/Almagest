@@ -249,7 +249,7 @@ export class VtTwin {
   dustPair(pl: V3, fp: [number, number]): V4 {
     const p = this.field!;
     if (!(p.strength > 0)) return [1, 1, 1, 1];
-    const [a, b] = fp.map(x => gamerSum(p, this.gamer, pl, x, this.shear, fp[0])) as [GamerSample[], GamerSample[]];
+    const [a, b] = fp.map(x => gamerSum(p, this.gamer, pl, x, this.shear)) as [GamerSample[], GamerSample[]];
     return [gamerPhi(a, this.gamer, p.ratio), gamerPhi(b, this.gamer, p.ratio), gamerPhi(a[0]!, this.gamer, p.ratio), gamerPhi(b[0]!, this.gamer, p.ratio)];
   }
 

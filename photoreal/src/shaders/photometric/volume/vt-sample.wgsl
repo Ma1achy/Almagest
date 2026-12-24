@@ -241,7 +241,7 @@ fn vt_gas_direct(sys: u32, pl: vec3f, fpl: f32) -> VtGasDirect {
 const VT_CLOUD_FAINT: f32 = 5e-3;
 const VT_CLOUD_THICK: f32 = 0.03;
 const VT_CLOUD_LEAST: f32 = 1e-4; // tau_V: a cloud's column that is not worth a place in the span's list
-const VT_CLOUD_SHEAR: f32 = 0.4;  // 20 of 49 Myr (fill-tables.ts) [assumed]. The anchor holds its turns: DUST_CLOUD_SHEAR in anchor.ts
+const VT_CLOUD_SHEAR: f32 = 0.4;  // clouds are younger than the eddies round them [assumed; 20 of 49 Myr when the disc's own was 2.4]. The anchor holds its turns: DUST_CLOUD_SHEAR in anchor.ts
 // rel: offset from the origin in the system's axes.
 fn vt_cloud_places(rel: vec3f, along: vec3f, z: f32, fp: vec2f, each: i32) -> f32 {
   gamer_depth = 1.2247449 * length(along) * f32(3 - 2 * each);
@@ -851,46 +851,46 @@ var<private> vt_noise: f32 = 1.0;
 
 // Single-footprint GAMER field reading directly from vt_tables[sys_row] without
 // keeping the 32-float u_dust_field struct in per-thread private registers.
-// Uses the exact same dust_place, gamer_resolve, dust_octave, gamer_phi physics.
+// Uses the exact same dust_place, gamer_resolve, dust_octave, gamer_ln_phi physics.
 // rel: offset from the origin in the system's axes (sys_row is vt_sys_row). x: all bands, y: the first band alone (dust_pair).
-fn vt_dust_field(sys_row: u32, rel: vec3f, footprint: f32) -> vec2f {
-  if (vt_tables[sys_row + 1u].x == 0.0) { return vec2f(1.0); }
+fn vt_dust_field(sys_row: u32, rel: vec3f, footprint: f32) -> vec2f { return vt_dust_drawn(sys_row, rel, footprint, rel, 0.0, 1.0); }
+// dust_pair_drawn for one footprint.
+fn vt_dust_drawn(sys_row: u32, rel: vec3f, footprint: f32, now: vec3f, inner: f32, stretch: f32) -> vec2f {
+  let shape = vt_tables[sys_row + 1u];
+  if (shape.x == 0.0) { return vec2f(1.0); }
   let scale = vt_tables[sys_row];
   let gamer_y = vt_tables[sys_row + 7u].y;
-  let drive = vt_tables[sys_row + 1u].zw;
-  let at = dust_place(rel, scale);
-  var moved = vec3f(0.0);
-  var fp = max(footprint, 0.0);
-  var phi = 1.0;
-  var large = 1.0;
+  let p = dust_place(rel, scale);
+  let fp = max(footprint, 0.0);
+  var here = GamerHere(p.q.xyz, inner, stretch);
+  if (inner > 0.0) { here.at = dust_place(now, scale).q.xyz; }
+  var ln = 0.0;
+  var large = 0.0;
   for (var b = 0u; b < 4u; b++) {
     let freq = dust_anchor(DUST_ANCHOR_FREQ + b);
-    let age = dust_anchor(DUST_ANCHOR_AGE + b);
-    if (scale.y >= 1.04 && fp * max(dust_eddy_stretch(at.shear.y * age.x), scale.w) * freq.x >= 0.5) { break; }
+    if (gamer_gone(fp * p.q.w * freq.x * min(1.0, stretch), scale.y)) { break; }
     let amp_b = vt_tables[sys_row + 3u + b];
-    var sum = vec2f(0.0);
-    var unresolved = vec2f(0.0);
-    var driven = vec2f(0.0);
+    var sum = 0.0;
+    var unresolved = 0.0;
+    var driven = 0.0;
     var resolved = false;
     for (var j = 0u; j < 4u; j++) {
-      let k = 4u * b + j;
-      let own = gamer_own(j);
-      let ak = amp_b[j] * gamer_drive(b, at.r, drive, freq[j] * scale.x);
-      let w = gamer_resolve(fp * max(dust_eddy_stretch(at.shear.y * age[j]), scale.w) * freq[j]);
-      driven += own * (ak * ak);
-      unresolved += own * ((1.0 - w * w) * ak * ak);
+      let ak = amp_b[j] * gamer_drive(b, p.r, shape.zw, freq[j] * scale.x);
+      let span = p.q.w * freq[j];
+      let came = gamer_came(here, span);
+      let w = gamer_resolve(fp * span * mix(1.0, stretch, came));
+      driven += ak * ak;
+      unresolved += (1.0 - w * w) * ak * ak;
       if (w > 0.0) {
         resolved = true;
-        sum += own * (w * ak) * dust_octave(k, (dust_eddy_frame(at.rel, at.world, at.shear.x * age[j], k) + moved) * freq[j]);
+        sum += w * ak * gamer_eddy(4u * b + j, p.q.xyz, here, came, freq[j]);
       }
     }
-    if (!resolved) { break; }
-    let z = gamer_unit(sum, driven, gamer_y);
-    phi *= gamer_phi(gamer_pair(z, unresolved, driven), b);
-    moved += gamer_shift(z, freq.x);
-    if (b == 0u) { fp *= GAMER_SQUEEZE; large = phi; }
+    if (!resolved) { if (inner > 0.0) { continue; } break; }
+    ln += gamer_ln_phi(gamer_unit(sum, unresolved, driven, gamer_y), b);
+    if (b == 0u) { large = ln; }
   }
-  return vec2f(phi, large);
+  return exp(vec2f(ln, large));
 }
 
 // Single-system prim-free dense march sample: exact same physics as vt_sample_dense
@@ -1093,7 +1093,7 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
       halo_c1 = mix(halo_c1, vt_fetch_dust(up, pl), w);
     }
     // The disc's gas is read where the clouds drew it from (gather.wgsl); the bubble and the halo stay in place.
-    var gk = GkMoved(pl, 1.0, 1.0, 0.0);
+    var gk = GkMoved(pl, 1.0, 1.0, 0.0, vec3f(0.0));
     if (k == 0u) { gk = gk_move(pl, fpl); }
     let gh = vt_gas_direct_with_heights(sys, gk.p, fpl * gk.stretch);
     let gd = gh.gd;
@@ -1111,9 +1111,11 @@ fn vt_sample_march(s_n: u32, s_sys: vec4u, s_node: vec4u, p: vec3f, fp: f32, mas
     var fine = fpl;
     if ((mask & VT_GAMER) != 0u && vt_noise > 0.0) {
       fine = max(fpl, hii_fine);
-      // NOISE-COMMIT: large eddies where the gas came from, small ones where it is now (dust_pair_drawn, dust_lag). Until then all of the
-      // pattern moves with the gas.
-      let pair = dust_pair(dust_point(at + (gk.p - pl), gk.p.z - d), vec2f(fine, max(fine, select(hii_fp, cav.wall, cav.blend > 0.0))));
+      // Large eddies are read where the gas came from, small ones where it is now, over one midplane.
+      let mid = gk.p.z - d;
+      let pair = dust_pair_drawn(dust_point(at + gk.by, mid), vec2f(fine, max(fine, select(hii_fp, cav.wall, cav.blend > 0.0))),
+        dust_point(at, mid), gk.inner, gk.stretch);
+      vt_lag = dust_lag * vt_noise;
       vt_drawn = vec2f(pair.x, vt_noise);
       phi = mix(vec2f(1.0), pair.xz, vt_noise);
       detail = mix(vec2f(1.0), pair.xz / max(vec2f(1e-3), pair.yw), vt_noise);

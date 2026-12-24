@@ -6,7 +6,7 @@
 import { randF32 } from '../../../rosse-core/rng';
 import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
 import { f32ToF16Bits } from '../../types';
-import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerPhi, gamerSpectrum, gamerSum, type GamerParams } from './gamer';
+import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerPhi, gamerSpectrum, gamerSum, type Drawn, type GamerParams } from './gamer';
 
 export const DUST_TILE = 64;
 export const CHANNEL_SIGMA = [0.36, 0.56, 0.76, 0.76] as const;
@@ -220,19 +220,6 @@ export const logSpiralShear = (p: DustFieldParams): ShearFn => r => {
   return [0.5 * Math.log((r2 + c2) / c2), r2 / (r2 + c2)];
 };
 
-/** Angle and strain the disc's shear gives the largest eddies at a world point. */
-export function eddyShear(p: DustFieldParams, w: readonly [number, number, number], shear: ShearFn = logSpiralShear(p)): readonly [number, number] {
-  const [angle, strain] = shear(Math.hypot(w[0], w[1]));
-  return [angle * p.shear, strain * p.shear];
-}
-/** Power of an octave's frequency that its age goes by: 0, one shear for every size (the one-sum noise). -2/3 would strain each eddy for its own turnover. */
-export const EDDY_AGE_POWER = 0;
-/** The frame of one octave (frequency over the top's), strained for its own turnover, size^(2/3). Twin: dust_eddy_frame (dust-field.wgsl). */
-export function eddyFrame(p: DustFieldParams, w: readonly [number, number, number], twist: readonly [number, number], frequency: number) {
-  const age = Math.max(frequency, 1) ** EDDY_AGE_POWER, c = Math.cos(twist[0] * age), s = Math.sin(twist[0] * age), g = twist[1] * age;
-  return { q: [c * w[0] - s * w[1], s * w[0] + c * w[1], w[2] * p.vertical] as const, stretch: 0.5 * (Math.abs(g) + Math.sqrt(4 + g * g)) };
-}
-
 /** Map world to the sheared flow frame; returns the frame point and the largest stretch of the map. */
 export function dustFrame(p: DustFieldParams, w: readonly [number, number, number], shear: ShearFn = logSpiralShear(p)) {
   const [angle, strain] = shear(Math.hypot(w[0], w[1]));
@@ -275,9 +262,9 @@ export function tileSampler(levels: { n: number; data: Float32Array }[]): TileSa
 export const dustPoint = (p: readonly [number, number, number], height: number): [number, number, number] => [p[0], p[1], height];
 
 /** CPU twin of dust_field (dust-field.wgsl): GAMER structure filtered to the footprint. The tile argument is unused. */
-export function dustField(p: DustFieldParams, _tile: TileSampler | null, world: readonly [number, number, number], footprint: number, shear?: ShearFn, g: GamerParams = GAMER_DEFAULTS, warp = footprint) {
+export function dustField(p: DustFieldParams, _tile: TileSampler | null, world: readonly [number, number, number], footprint: number, shear?: ShearFn, g: GamerParams = GAMER_DEFAULTS, drawn?: Drawn) {
   if (p.strength === 0) return 1;
-  return gamerPhi(gamerSum(p, g, world, footprint, shear, warp), g, p.ratio);
+  return gamerPhi(gamerSum(p, g, world, footprint, shear, drawn), g, p.ratio);
 }
 
 /** Defaults in kpc, converted to scene units. */

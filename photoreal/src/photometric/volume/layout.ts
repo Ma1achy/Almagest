@@ -114,7 +114,7 @@ export const VT_HII_ROWS = 12;
 
 export const VT_BAND_ROWS = 5;
 export const VT_COLOUR_ROWS = 4;
-export const VT_ANCHOR_ROWS = 65;
+export const VT_ANCHOR_ROWS = 47;
 export const VT_MAX_COMP = 4;
 export const VT_COMP_ROWS_SYS = 6;
 /** System block, from VtSystem.tables.x. */
