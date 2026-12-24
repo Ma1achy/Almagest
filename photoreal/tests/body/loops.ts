@@ -1,13 +1,12 @@
 /** How often the loops of the ground's shader run in each pose, and what bounds them: tools/body/check.mjs countLoops. */
 import { BodyPass } from '../../src/photometric/body/pass';
 import { systemFrames, twoSuns } from '../../src/photometric/body/scene';
-import { LandStore } from '../../src/photometric/body/land/store';
 import { makePage, type Page } from '../../src/photometric/body/land/page';
 import { world } from '../../src/photometric/body/land/relief';
 import { defaultCamera } from '../../src/rosse-core/camera';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
 import { flightFrames } from '../../src/photometric/scene/frames';
-import { pagesFor, place, poses, sphere, unit } from './poses';
+import { place, poses, sphere, unit } from './poses';
 import type { V3 } from '../../src/photometric/body/light';
 
 const NAMES = ['lookups', 'past the finest level', 'level not a number', 'place not a number', 'most steps of the lookup', 'lookups cut at 1000', 'most steps of the ray', 'ray at a place not a number',
@@ -20,13 +19,13 @@ export function counted(code: string, way: 'free' | 'even' | 'now'): string {
   swap('fn page_spot(f: FaceSpot, wanted: u32) -> PageSpot {', `@group(2) @binding(0) var<storage, read_write> tally: array<atomic<u32>, 22>;
 fn page_spot(f: FaceSpot, wanted: u32) -> PageSpot {
   atomicAdd(&tally[0], 1u);
-  if (wanted > land.levels) { atomicAdd(&tally[1], 1u); }
+  if (wanted > lands.bodies[ground].levels) { atomicAdd(&tally[1], 1u); }
   if (${bits('f.uv.x + f.uv.y')}) { atomicAdd(&tally[3], 1u); }
   var turns = 0u;`);
   if (way !== 'now') swap('const LAND_EVEN = 64u;', 'const LAND_EVEN = 100000u;');
-  if (way === 'free') { swap('var level = min(wanted, land.levels);', 'var level = wanted;'); swap('const LAND_STEPS = 160u;', 'const LAND_STEPS = 4000u;'); swap('const EDGE_FAR = 96u;', 'const EDGE_FAR = 1000u;'); }
-  swap('    let across = f32(1u << level);\n    let g =', '    turns++; atomicMax(&tally[4], turns);\n    if (turns > 1000u) { atomicAdd(&tally[5], 1u); level = 0u; }\n    let across = f32(1u << level);\n    let g =');
-  swap('fn land_h(p: vec3f, level: f32) -> f32 {', `fn land_h(p: vec3f, level: f32) -> f32 {\n  if (${bits('level')}) { atomicAdd(&tally[2], 1u); }`);
+  if (way === 'free') { swap('var level = min(wanted, lands.bodies[ground].levels);', 'var level = wanted;'); swap('const LAND_STEPS = 160u;', 'const LAND_STEPS = 4000u;'); swap('const EDGE_FAR = 96u;', 'const EDGE_FAR = 1000u;'); }
+  swap('    let across = f32(1u << level);\n    var ij = vec2i(0);', '    turns++; atomicMax(&tally[4], turns);\n    if (turns > 1000u) { atomicAdd(&tally[5], 1u); level = 0u; }\n    let across = f32(1u << level);\n    var ij = vec2i(0);');
+  swap('fn land_h(off: vec3f, level: f32) -> f32 {', `fn land_h(off: vec3f, level: f32) -> f32 {\n  if (${bits('level')}) { atomicAdd(&tally[2], 1u); }`);
   swap('  for (; i < LAND_STEPS && v <= q.last; i++) {', `  for (; i < LAND_STEPS && v <= q.last; i++) {\n    atomicMax(&tally[6], i + 1u); atomicAdd(&tally[10], 1u);\n    if (${bits('v')}) { atomicAdd(&tally[7], 1u); }`);
   const loop = /  for \(var i = 0u; i < EDGE_FAR[^\n]*\{\n/.exec(code);
   if (!loop) throw Error('no loop to the horizon');
@@ -44,20 +43,17 @@ fn page_spot(f: FaceSpot, wanted: u32) -> PageSpot {
   return code;
 }
 
-/** Counts of one pose, said as soon as they are there. `have`: only so many pages made; `fine`: the pages a picture of it wants. Every `skip`th strip of 8 rows of the whole picture. */
-export async function countLoops(jobs: [pose: string, have: number, fine: boolean][] = [['low', 1e9, true], ['ground', 1e9, true], ['pole', 1e9, true], ['galaxy', 1e9, false], ['galaxy', 6, false]], skip = 24, w = 3024, h = 1890) {
+/** Counts of one pose, said as soon as they are there. Every `skip`th strip of 8 rows of the whole picture. */
+export async function countLoops(jobs: string[] = ['low', 'ground', 'pole', 'galaxy'], skip = 24, w = 3024, h = 1890) {
   const k = MILKY_WAY_KPC_PER_UNIT, pages = new Map<string, Page>(), rows = [], errors: string[] = [];
-  const store = LandStore.prototype as unknown as { put(job: { slot: number }, page: Page): void }, put = store.put;
-  try { for (const [pose, have, fine] of jobs) for (const way of ['even', 'now', 'free'] as const) {
+  for (const pose of jobs) for (const way of ['even', 'now', 'free'] as const) {
     const scene = twoSuns(), ball = sphere(scene, 'world'), w0 = world(ball.land!, ball.radiusM), pole = unit(ball.spin!.pole as V3);
     // From 30 km over the pole towards the horizon, where the ground's rays graze.
     const eye = pole.map((x, i) => ball.position[i]! + x * (ball.radiusM + 3e4)) as V3, views = { ...poses(scene, k), pole: place(scene, k, eye, [1, 0.1, -0.15], pole, 60) } as ReturnType<typeof poses>;
     const cam = Object.assign(defaultCamera(w, h), views[pose]);
-    if (fine) scene.pages = pagesFor(scene, cam, k, 4, 9);
     const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), make = device.createShaderModule.bind(device);
     device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
     device.createShaderModule = d => make({ ...d, code: d.label === 'body trace' ? counted(d.code, way) : d.code });
-    store.put = function (job, page) { if (job.slot < have) put.call(this, job, page); };
     const pass = new BodyPass(device), inside = pass as unknown as { pipe: GPUComputePipeline; bg: GPUBindGroup };
     pass.makePage = job => { const name = [job.face, job.level, job.i, job.j].join(); return pages.get(name) ?? pages.set(name, makePage(w0, job.face, job.level, job.i, job.j)).get(name)!; };
     pass.scene = scene;
@@ -80,9 +76,9 @@ export async function countLoops(jobs: [pose: string, have: number, fine: boolea
     const enc = device.createCommandEncoder(); enc.copyBufferToBuffer(tally, 0, back, 0, 96); device.queue.submit([enc.finish()]);
     await back.mapAsync(GPUMapMode.READ);
     const n = [...new Uint32Array(back.getMappedRange())]; n[14] = 100000 - n[14]!;
-    const row = { way, pose, pages: Math.min(have, pass.land.made.pages), levels: pass.land.levels, ...Object.fromEntries(NAMES.map((x, i) => [x, n[i]])) };
+    const row = { way, pose, pages: pass.land.made.held, levels: pass.land.made.deepest, ...Object.fromEntries(NAMES.map((x, i) => [x, n[i]])) };
     rows.push(row); console.log('COUNT', Object.entries(row).filter(x => x[1]).map(x => x.join('=')).join(' | '));
     pass.destroy(); device.destroy();
-  } } finally { store.put = put; }
+  }
   return { rows: rows.length, errors };
 }

@@ -120,6 +120,7 @@ fn body_trace(@builtin(global_invocation_id) place: vec3u) {
     // Angle inside the edge, in pixels.
     let inside = select((cos_t - b.cos_a) / b.sin_a, (b.sin_a - sin_t) / b.cos_a, narrow) / pixel;
     if (b.land > 0.5 && r_px > LAND_PX) {
+      ground = u32(b.land) - 1u;
       let half2 = select((cos_t - b.cos_a) * (cos_t + b.cos_a), (b.sin_a - sin_t) * (b.sin_a + sin_t), narrow);
       let hit = land_hit(d * (b.dist * cos_t) - b.dir * b.dist, d, b.dist * cos_t, b.power, half2 * b.dist * b.dist, 1.0 / (24.0 * r_px));
       if (airy && hit.cover < 1.0) {
@@ -130,7 +131,7 @@ fn body_trace(@builtin(global_invocation_id) place: vec3u) {
       }
       if (hit.cover <= 0.0) { continue; }
       var seen = land_light(hit, b.id, d);
-      if (inside < EDGE_PX && land.top < b.dist * pixel) {
+      if (inside < EDGE_PX && lands.bodies[ground].top < b.dist * pixel) {
         // Seen from far off, where the hills are under a pixel: the mean over the pixel at the edge, as a plain sphere has it.
         let mu = sqrt(clamp(half2, 0.0, 1.0)) * b.dist / b.radius;
         let away = normalize(cross(b.dir, m) / max(sin_t, 1e-30) * cos_t - b.dir * sin_t);
@@ -138,7 +139,7 @@ fn body_trace(@builtin(global_invocation_id) place: vec3u) {
         let point = leaving(b, hit.at, mu);
         seen *= clamp(whole / max(point, vec3f(1e-30)), vec3f(0.0), vec3f(4.0));
       }
-      let far = length(hit.at * (b.radius + hit.h) - eye);
+      let far = hit.far;
       if (airy) { let haze = air_on(b, eye, d, 0.0, far); seen = seen * haze.soft + haze.light; }
       light += through * hit.cover * seen;
       if (dist == 0.0) { dist = far; }

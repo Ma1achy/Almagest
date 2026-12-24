@@ -7,8 +7,6 @@ import type { V3 } from '../light';
 
 /** Intervals across a page; nodes stored a side: one before, the 65 of the page, two after, for cubic reads. */
 export const CELLS = 64, STORE = CELLS + 4;
-/** Level of the finest pages that are made. */
-export const FINEST = 12;
 /** Faces 0..5 are +x -x +y -y +z -z; the face's two directions follow the axis in turn. */
 export const axisOf = (face: number) => face >> 1;
 
@@ -30,6 +28,6 @@ export function faceOf(d: V3): { face: number; u: number; v: number } {
 export const nodeAt = (level: number, n: number) => n / (CELLS / 2 * 2 ** level) - 1;
 /** The width of a texel in the middle of a face, m. At a corner it is 0.58 of it one way and 0.33 the other. */
 export const texelM = (radiusM: number, level: number) => radiusM / (CELLS / 2 * 2 ** level);
-/** Place of a page in the list of all pages down to its level, coarse ones first. */
-export const pageIndex = (face: number, level: number, i: number, j: number) => 2 * (4 ** level - 1) + face * 4 ** level + j * 2 ** level + i;
-export const pagesTo = (level: number) => 2 * (4 ** (level + 1) - 1);
+/** Finest texel that is made, m: under it nothing is said about the ground. And the deepest level a page's name has room for. */
+export const FINEST_TEXEL_M = 0.004, DEEPEST = 25;
+export const finestLevel = (radiusM: number) => Math.min(DEEPEST, Math.max(0, Math.ceil(Math.log2(texelM(radiusM, 0) / FINEST_TEXEL_M))));

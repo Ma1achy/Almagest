@@ -1,6 +1,6 @@
 /** Pages of ground (src/photometric/body/land): pure functions of their place whose edges hold the same numbers. */
 import { expect, it } from 'vitest';
-import { CELLS, STORE, direction, faceOf, nodeAt, onFace, pageIndex, pagesTo } from '../../src/photometric/body/land/cube';
+import { CELLS, STORE, direction, faceOf, nodeAt, onFace } from '../../src/photometric/body/land/cube';
 import { DIRECTIONS, HALF, makePage, shareOf, type Page } from '../../src/photometric/body/land/page';
 import { DRY, world } from '../../src/photometric/body/land/relief';
 
@@ -32,7 +32,6 @@ it('finds the place of a direction on the face it was made from', () => {
     const q = faceOf(direction(f, u!, v!));
     expect(q.face).toBe(f); expect(q.u).toBeCloseTo(u!, 12); expect(q.v).toBeCloseTo(v!, 12);
   }
-  expect(pageIndex(5, 2, 3, 3)).toBe(pagesTo(2) - 1); expect(pageIndex(0, 3, 0, 0)).toBe(pagesTo(2));
 });
 
 // Heights are stored from the page's middle in single precision: 0.5 mm at 10 km.

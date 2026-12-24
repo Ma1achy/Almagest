@@ -99,10 +99,6 @@ try {
         if (j.sun) s.setCamera((await import('/src/photometric/milky-way.ts')).sunPose(...j.sun, 62));
         if (j.view) s.setCamera(j.view);
         s.setCamera({ width: innerWidth * devicePixelRatio, height: innerHeight * devicePixelRatio });
-        if (j.pose && j.bodies !== false && !j.film && !j.coarse) {
-          const [m, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/scene/units.ts'].map((x) => import(x)));
-          window.__scene.pages = m.pagesFor(window.__scene, s.state().camera, u.galaxyScale(s.state().params)); s.setBodies(window.__scene);
-        }
         return info;
       }, job);
       await ready(page);

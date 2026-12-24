@@ -1,11 +1,10 @@
 /** Cameras for the built-in star system: in the browser (tools/body/capture.mjs) and in the unit tests. */
-import { aimCamera, cameraFocalPx, cameraPlace, cameraRotationMatrix, flyBy, mat3ToQuat, ride, type CameraState, type FlightFrames } from '../../src/rosse-core/camera';
+import { aimCamera, cameraPlace, flyBy, mat3ToQuat, ride, type CameraState, type FlightFrames } from '../../src/rosse-core/camera';
 import { convert, convertVector, settle, type Frame, type FramePosition } from '../../src/rosse-core/frames';
 import { flightFrames } from '../../src/photometric/scene/frames';
 import { AU_M, systemFrames, type BodyScene } from '../../src/photometric/body/scene';
-import { FINEST, direction, nodeAt, texelM } from '../../src/photometric/body/land/cube';
+import { finestLevel } from '../../src/photometric/body/land/cube';
 import { groundHeight, world as landOf } from '../../src/photometric/body/land/relief';
-import type { PageName } from '../../src/photometric/body/land/store';
 import type { V3 } from '../../src/photometric/body/light';
 
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
@@ -39,7 +38,7 @@ export function poses(s: BodyScene, k: number): Record<string, Partial<CameraSta
   const hit = add(moon.position, axis, along - Math.sqrt(R * R - off * off)), up = unit(add(hit, W, -1));
   const rim = unit(add(up, side, 0.22)), turned = systemFrames(s).solid.find(x => x.frame.id === `${s.frame.id}/world`)!;
   // 10 m above the ground, which turns with the planet and has hills.
-  const stands = world.land ? groundHeight(landOf(world.land, R), FINEST)(unit([...convertVector(rim, s.frame, turned.ground)] as V3)) : 0, rimEye = add(W, rim, R + stands + 10);
+  const stands = world.land ? groundHeight(landOf(world.land, R), finestLevel(R))(unit([...convertVector(rim, s.frame, turned.ground)] as V3)) : 0, rimEye = add(W, rim, R + stands + 10);
   return {
     far: seen(add(toA, side, 1.2), 1e6, 3),
     galaxy: seen(add(add(side, toA, -1.1), north, 0.1), 40000, 62, [0.25, 0.1, 0.12]),
@@ -104,21 +103,3 @@ export function overHorizon(eye: V3, radiusM: number, ahead: V3, below: number):
   return [right, cross(back, right), back];
 }
 export { AU_M };
-
-/** The pages a camera needs for texels as wide as `texelPx` of its pixels, level 4 and finer: in the picture and before the horizon. */
-export function pagesFor(s: BodyScene, camera: CameraState, k: number, texelPx = 1.2, finest = 9): PageName[] {
-  const frames = flightFrames(k, systemFrames(s)), w = s.spheres.find(x => x.land)!, ground = frames.solid!.find(x => x.frame.id === `${s.frame.id}/${w.id}`)!.ground;
-  const eye = convert(cameraPlace(camera, frames), ground).offset as V3, r = cameraRotationMatrix(camera), axes = [0, 3, 6].map(i => unit(convertVector([r[i]!, r[i + 1]!, r[i + 2]!], frames.scene, ground) as V3));
-  const f = cameraFocalPx(camera), R = w.radiusM, dist = Math.hypot(...eye), out: PageName[] = [], dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const visit = (face: number, level: number, i: number, j: number): void => {
-    const c = direction(face, nodeAt(level, 64 * i + 32), nodeAt(level, 64 * j + 32)), size = 1.7321 * R / 2 ** level, at = add([0, 0, 0], c, R), to = add(at, eye, -1), l = Math.hypot(...to);
-    // Behind the edge of the ball, with 25 km of hills on it, or outside the picture.
-    if (Math.acos(Math.min(1, dot(unit(eye), c))) > Math.acos(Math.min(1, R / dist)) + Math.sqrt(50e3 / R) + size / R) return;
-    const ahead = -dot(to, axes[2]!);
-    if (ahead < -size || Math.abs(dot(to, axes[0]!)) > (ahead + size) * 0.5 * camera.width / f + 1.6 * size || Math.abs(dot(to, axes[1]!)) > (ahead + size) * 0.5 * camera.height / f + 1.6 * size) return;
-    if (level > 3) out.push([face, level, i, j]);
-    if (level < finest && texelM(R, level) > texelPx * Math.max(l - size, dist - R) / f) for (let q = 0; q < 4; q++) visit(face, level + 1, 2 * i + (q & 1), 2 * j + (q >> 1));
-  };
-  for (let face = 0; face < 6; face++) visit(face, 0, 0, 0);
-  return out;
-}

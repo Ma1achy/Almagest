@@ -188,20 +188,23 @@ export async function compareEvenGround() {
   const bands = { channels: [0.63, 0.53, 0.45].map(x => [[x, 1]] as [number, number][]), z: 0 };
   for (const pose of ['far', 'near', 'edges', 'shadow', 'ground']) {
     const draw = async (land: boolean) => {
-      const scene = twoSuns(), world = sphere(scene, 'world'), pass = new BodyPass(device);
+      const scene = twoSuns(), world = sphere(scene, 'world'), pass = new BodyPass(device), from = poses(scene, k)[pose];   // before the hills go, on which the lowest eye stands
+      // Air ends a ray at the ground or passes it by, and so has another cover over a plain sphere's soft edge: the ground alone.
+      delete world.air;
       if (!land) { delete world.land; world.albedo = reflectance('dust', 0.53); }
       else pass.makePage = madeUp(() => 0);
       pass.scene = scene;
       pass.size(w, h);
-      pass.write(Object.assign(defaultCamera(w, h), poses(scene, k)[pose]), flightFrames(k, systemFrames(scene)), 1, 1, bands);
+      pass.write(Object.assign(defaultCamera(w, h), from), flightFrames(k, systemFrames(scene)), 1, 1, bands);
       const got = await traced(device, pass, w, h), rgb = unpackLight(got.light), step = rgb.length / (w * h);
       pass.destroy();
       return { light: got.cover.map((_, i) => rgb[i * step + 1]!), cover: got.cover };
     };
-    const got = await draw(true), want = await draw(false), top = Math.max(...want.light.filter((_, i) => want.cover[i]! > 0));
+    const got = await draw(true), want = await draw(false), top = want.light.reduce((a, v, i) => want.cover[i]! > 0 ? Math.max(a, v) : a, 0);
     let light = 0, cover = 0, sum = 0, all = 0;
     want.light.forEach((v, i) => { light = Math.max(light, Math.abs(got.light[i]! - v) / top); cover = Math.max(cover, Math.abs(got.cover[i]! - want.cover[i]!)); sum += got.cover[i]! - want.cover[i]!; all += want.cover[i]!; });
-    rows.push({ pose, worstLightOfTop: light, worstCover: cover, areaError: sum / Math.max(all, 1) });
+    const off = [...want.light.keys()].filter(i => Math.abs(got.light[i]! - want.light[i]!) > 0.03 * top).map(i => [i % w, Math.floor(i / w), +(got.light[i]! / top).toFixed(3), +(want.light[i]! / top).toFixed(3), +got.cover[i]!.toFixed(2), +want.cover[i]!.toFixed(2)]);
+    rows.push({ pose, worstLightOfTop: light, worstCover: cover, areaError: sum / Math.max(all, 1), pixelsOff: off.length, some: JSON.stringify(off.slice(0, 12)) });
   }
   device.destroy();
   return { rows, errors };
@@ -215,7 +218,7 @@ export async function compareRidge() {
   // As the pages hold it: straight between nodes.
   const height = (u: number) => { const x = (u + 1) * 512, i = Math.floor(x); return wave(i / 512 - 1) * (1 - x + i) + wave((i + 1) / 512 - 1) * (x - i); };
   pass.makePage = madeUp((face, u) => face === 0 ? wave(u) : 0);
-  scene.pages = Array.from({ length: 256 }, (_, n) => [0, LEVEL, n % 16, n >> 4] as const);
+  pass.keep = [1, 2, 3, LEVEL].flatMap(level => Array.from({ length: 4 ** level }, (_, n) => ({ ball: 0, face: 0, level, i: n % 2 ** level, j: n >> level })));
   pass.scene = scene;
   pass.size(8, 8);
   pass.write(Object.assign(defaultCamera(8, 8), poses(scene, k).near), flightFrames(k, systemFrames(scene)), 1, 1, { channels: [[[0.6, 1]], [[0.5, 1]], [[0.4, 1]]], z: 0 });
@@ -234,7 +237,7 @@ export async function compareRidge() {
 struct AskEdge { p: vec4f, sun: vec4f, slope: vec4f }
 @group(1) @binding(0) var<storage, read> ask: array<AskEdge>;
 @group(1) @binding(1) var<storage, read_write> found: array<f32>;
-@compute @workgroup_size(1) fn probe(@builtin(global_invocation_id) id: vec3u) { let a = ask[id.x]; found[id.x] = land_edge(a.p.xyz, a.p.w, a.sun.xyz, a.slope.xyz, a.slope.w); }`;
+@compute @workgroup_size(1) fn probe(@builtin(global_invocation_id) id: vec3u) { let a = ask[id.x]; ground = 0u; found[id.x] = land_edge(a.p.xyz, a.p.xyz - lands.bodies[0].under, a.p.w, a.sun.xyz, a.slope.xyz, a.slope.w); }`;
   const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'probe' } });
   const data = new Float32Array(ask), given = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(given, 0, data);

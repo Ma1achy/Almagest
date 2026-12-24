@@ -587,6 +587,7 @@ export class RendererSession {
     this.lightKey = key;
     this.lightCut = cut;
     this.lightCamera = structuredClone(this.camera);
+    this.renderer.frameSeconds = cut ? Infinity : seconds;
     this.lightLeft = cut || this.frameSeconds !== undefined ? 0 : this.dirty || this.refining ? LIGHT_ARRIVES : this.lightLeft - seconds;
     return cut || (this.frameSeconds === undefined && this.lightLeft <= 0) ? 1 : 1 - Math.exp(-seconds / LIGHT_SECONDS);
   }

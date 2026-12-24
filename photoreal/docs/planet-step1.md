@@ -125,3 +125,15 @@ The balance uses the same spectra: a star's light is taken by the star's own col
 as spheres (Mie), so its colour and its glow about a sun follow from its size and what it absorbs; the later light is even in
 all directions (Hillaire 2020). It stands in for the solver of planet-air-2 (harmonics, order 4), which is right in thicker dust.
 Not there: air beyond 3 um (its bands and glow), light bent by the air, ridges' shadows in the haze, dust that varies from place to place.
+
+## Ground pages in one store of fixed size
+
+One store holds the pages of every sphere: 3,600 pages of 74 KB, 266 MB; `renderer.landLayers` sets 1 to 4 layers of 66 MB. A hashed table in front of the page heads finds a page by its name (sphere, face, level, place), so depth costs nothing: level 25 has texels of 3 mm on this world. A page is here only with its coarser one, and the six faces of a sphere never leave. Places on the ground are counted from the point under the eye, which keeps a texel exact to 0.002 of itself at every level (single precision, tested against double). Which pages are wanted is worked out anew each picture by the rule the scene's tree uses (`ask.ts`); the walk in `choose.ts` keeps nothing and goes when the tree asks.
+
+**Known faults**
+
+- **Late pages on fast descents.** From 400 km to 2 m in 60 s with four workers at 50 ms a page (about today's), 78 % of the pictures lack some page and texels grow to 32 pixels; in 30 s with eight makers at 8 ms it is 6 % and 5 pixels. Pages are asked for up to 3 s ahead: the makers are the limit. A late page blends in over 0.4 s.
+- **Not all fits.** A wide view near flat ground wants more pages than the store has at 1.2 pixels a texel. Texels are then 4.2 pixels wide from 10 m, 1.8 from orbit.
+- Choosing the pages took 4 to 14 ms a picture on a busy machine. Not measured on a quiet one.
+- No picture or timing on a real graphics card yet.
+
