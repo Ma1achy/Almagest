@@ -56,7 +56,7 @@ Parts that move against one another are **joints**: `joints: { count: r => n, at
 Two functions. They bind nothing and read `pool` only through the readers.
 
 ```wgsl
-// Corner v of a piece, in metres on the item's own axes. x, y, z as you like; `it.up` is straight up on them.
+// Corner v of a piece, in metres on the item's own axes. x, y, z as you like; `it.up` is straight up on them, `it.sun` towards the strongest sun.
 fn deer_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let deer = deer_read(it.row);
   ...

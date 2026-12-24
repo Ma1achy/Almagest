@@ -27,13 +27,14 @@ export function restKelvin(row: number, f: BodyFrame): number {
 /** What the head of a thing says (head.ts), but for its places in the pool. */
 export function headOf(s: Seen, row: number, f: BodyFrame, fields: Fields, flight: FlightFrames) {
   const c = f.eyeKm[row]!, from = s.at.map((x, k) => x / 1e3 - c[k]!) as unknown as V3, far = Math.hypot(...from), up = s.axes.map(a => dot(a, from) / Math.max(far, 1e-9)) as unknown as V3;
+  const star = f.eyeKm[f.sourceRow[0] ?? row]!, way = s.at.map((x, k) => star[k]! - x / 1e3) as unknown as V3, l = Math.max(Math.hypot(...way), 1e-9), sun = s.axes.map(a => dot(a, way) / l) as unknown as V3;
   let wind: V3 = [0, 0, 0], kelvin = restKelvin(row, f);
   const solid = flight.solid?.find(x => x.ground.id === s.entry.item.place.frame);
   if (solid && fields.who('medium') !== 'stub') {
     const o = s.offset, l = Math.hypot(...o), m = fields.at('medium', { body: f.order[row]!.id, dir: [o[0] / l, o[1] / l, o[2] / l], radiusM: f.order[row]!.radiusM });
     wind = s.own.map(a => dot(a, m.velocity)) as unknown as V3; kelvin = m.kelvin;
   }
-  return { at: s.at, x: s.axes[0], y: s.axes[1], z: s.axes[2], up, body: row, wind, kelvin, rise_km: far - f.order[row]!.radiusM / 1e3, shown: 1 };
+  return { at: s.at, x: s.axes[0], y: s.axes[1], z: s.axes[2], up, body: row, sun, wind, kelvin, rise_km: far - f.order[row]!.radiusM / 1e3, shown: 1 };
 }
 
 export interface Box { x0: number; y0: number; x1: number; y1: number }

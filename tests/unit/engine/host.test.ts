@@ -66,7 +66,7 @@ describe('a ball', () => {
     const s = stage(20), e = [...(() => { const x = new Things(); x.index.put(s.cell, template, [s.ball(0)]); return x.index; })().all()][0]!, v = seen(e, new FramesNow(s.camera, s.frames))!;
     expect(v.at[0]).toBeCloseTo(0, 5); expect(v.at[1]).toBeCloseTo(0, 5); expect(v.at[2]).toBeCloseTo(-20, 5);
     const row = worldOf(v, s.scene, s.frame), head = headOf(v, row, s.frame, newFields().seal(), s.frames); expect(s.frame.order[row]!.id).toBe('world'); expect(head.rise_km).toBeCloseTo(.1, 6);
-    [0, 0, 1].forEach((x, i) => expect(head.up[i]).toBeCloseTo(x, 6)); expect(restKelvin(row, s.frame)).toBeGreaterThan(150); expect(restKelvin(row, s.frame)).toBeLessThan(400);
+    [0, 0, 1].forEach((x, i) => expect(head.up[i]).toBeCloseTo(x, 6)); const o = 4 * (row * s.frame.order.length + s.frame.sourceRow[0]!), to = [0, 1, 2].map(i => s.frame.pairs[o + i]!), far = Math.hypot(...to); v.axes.forEach((a, i) => expect(head.sun[i]).toBeCloseTo(a.reduce((q, x, k) => q + x * to[k]!, 0) / far, 4)); expect(restKelvin(row, s.frame)).toBeGreaterThan(150); expect(restKelvin(row, s.frame)).toBeLessThan(400);
   });
 });
 
