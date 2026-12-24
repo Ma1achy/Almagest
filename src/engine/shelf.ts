@@ -4,7 +4,7 @@
  */
 export interface Note { name: string; bytes: number; /** When it was last wanted, ms. */ used: number }
 /** Where things lie. Any of these may fail. */
-export interface Room { get(name: string): Promise<object | undefined>; put(note: Note, made: object): Promise<void>; touch(note: Note): Promise<void>; drop(names: readonly string[]): Promise<void>; notes(): Promise<Note[]> }
+export interface Room { get(name: string): Promise<object | undefined>; put(note: Note, made: object): Promise<void>; /** Only if it is still there. */ touch(name: string, used: number): Promise<void>; drop(names: readonly string[]): Promise<void>; notes(): Promise<Note[]> }
 
 export const MOST_BYTES = 256 * 2 ** 20;
 /** Longer than this for an answer, ms, and the work is done instead of waited for. */
@@ -20,10 +20,15 @@ export class Shelf {
   /** What is kept under this name, or what `make` makes, which is then kept. */
   async through(name: string, make: () => Promise<object>): Promise<object> {
     const had = await this.look(name);
-    if (had) { this.later(() => this.room.touch({ name, bytes: bytesOf(had), used: this.now() })); return had; }
+    if (had) { this.later(() => this.room.touch(name, this.now())); return had; }
     const made = await make(), bytes = bytesOf(made);
     // A copy, at once: whoever gets the work may give its arrays away.
-    if (!this.off && bytes <= this.most / 4) { const copy = structuredClone(made); this.later(() => this.keep({ name, bytes, used: this.now() }, copy)); }
+    if (!this.off && bytes <= this.most / 4) {
+      let copy: object | undefined;
+      // No memory for a copy: then it is not kept, but it is made all the same.
+      try { copy = structuredClone(made); } catch { /* handed back below */ }
+      if (copy) this.later(() => this.keep({ name, bytes, used: this.now() }, copy));
+    }
     return made;
   }
   /** Everything asked so far is written. */
@@ -32,7 +37,8 @@ export class Shelf {
   private look(name: string): Promise<object | undefined> {
     if (this.off) return Promise.resolve(undefined);
     return new Promise(done => {
-      const late = setTimeout(() => done(undefined), PATIENCE);
+      // One that does not answer once is not asked again.
+      const late = setTimeout(() => { this.off = true; done(undefined); }, PATIENCE);
       this.room.get(name).then(x => { clearTimeout(late); done(x); }, () => { clearTimeout(late); this.off = true; done(undefined); });
     });
   }
@@ -67,7 +73,7 @@ export function browserRoom(): Room {
   return {
     get: async name => asked((await base()).transaction(MADE).objectStore(MADE).get(name) as IDBRequest<object | undefined>),
     put: (note, made) => write((m, n) => { m.put(made, note.name); n.put(note); }),
-    touch: note => write((_, n) => { n.put(note); }),
+    touch: (name, used) => write((_, n) => { const r = n.get(name) as IDBRequest<Note | undefined>; r.onsuccess = () => { if (r.result) n.put({ ...r.result, used }); }; }),
     drop: names => write((m, n) => { for (const x of names) { m.delete(x); n.delete(x); } }),
     notes: async () => asked((await base()).transaction(NOTES).objectStore(NOTES).getAll() as IDBRequest<Note[]>),
   };

@@ -5,7 +5,7 @@ import { Jobs, type Crew } from '../../../src/engine/jobs';
 const made = (n: number, kb = 1) => ({ words: new Uint32Array(256 * kb).fill(n) });
 function room(limit = Infinity) {
   const all = new Map<string, { note: Note; made: object }>(), r: Room & { all: typeof all; puts: number } = { all, puts: 0,
-    get: async n => all.get(n)?.made, touch: async note => { all.get(note.name)!.note = note; }, drop: async names => { for (const n of names) all.delete(n); }, notes: async () => [...all.values()].map(x => x.note),
+    get: async n => all.get(n)?.made, touch: async (name, used) => { const x = all.get(name); if (x) x.note = { ...x.note, used }; }, drop: async names => { for (const n of names) all.delete(n); }, notes: async () => [...all.values()].map(x => x.note),
     put: async (note, m) => { r.puts++; if ([...all.values()].reduce((a, x) => a + x.note.bytes, note.bytes) > limit) throw new Error('full'); all.set(note.name, { note, made: m }); } };
   return r;
 }
@@ -25,7 +25,9 @@ it('keeps to its limit: what was wanted longest ago goes', async () => {
 it('makes room when the browser gives less, and goes on without a store that fails', async () => {
   const r = room(4 * 1024), s = new Shelf(r); for (const n of ['a', 'b', 'c', 'd', 'e']) { await s.through(n, async () => made(1)); await s.settled(); } expect(r.all.has('e')).toBe(true); expect(r.all.size).toBeLessThan(5);
   const none = new Shelf({ ...room(), get: async () => { throw new Error('refused'); } }); let n = 0; for (let i = 0; i < 3; i++) await none.through('x', async () => made(++n)); expect(n).toBe(3);
-  const slow = new Shelf({ ...room(), get: () => new Promise(() => {}) }); expect(await slow.through('x', async () => made(5))).toEqual(made(5));
+  const slow = new Shelf({ ...room(), get: () => new Promise(() => {}) }); const from = performance.now(); for (let i = 0; i < 4; i++) expect(await slow.through('x', async () => made(5))).toEqual(made(5)); expect(performance.now() - from).toBeLessThan(2900);
+  // What cannot be copied is handed back all the same.
+  const odd = { words: new Uint32Array(1), f: () => 0 }; expect(await new Shelf(room()).through('x', async () => odd)).toBe(odd);
 });
 it('is asked by jobs that say so, under the version of their maker', async () => {
   const r = room(), ran: string[] = [], crew: Crew = { size: 2, run: async (_, job) => { ran.push(job); return made(1); }, stop() {} }, source = { id: 'k', jobs: { long: { estimateMs: 1, run: () => made(1), keep: 'v1' }, short: { estimateMs: 1, run: () => made(1) } } };
