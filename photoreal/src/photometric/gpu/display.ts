@@ -79,11 +79,13 @@ export function configureOutput(
   context: GPUCanvasContext, device: GPUDevice, preferred: GPUTextureFormat,
   gamut: DisplayGamut, hdr: boolean,
 ): CanvasOutput {
+  // RENDER_ATTACHMENT, and TEXTURE_BINDING: the last picture is copied out of the canvas (last-picture.ts).
+  const usage = 0x10 | 0x04;
   if (hdr && context.getConfiguration) {
     for (const colorSpace of ['rec2100-pq', gamut] as const) {
       try {
         // PQ is experimental. Never send ST 2084 to an sRGB canvas.
-        context.configure({device, format: 'rgba16float', alphaMode: 'opaque',
+        context.configure({device, usage, format: 'rgba16float', alphaMode: 'opaque',
           colorSpace: colorSpace as PredefinedColorSpace, toneMapping: {mode: 'extended'}});
         const active = context.getConfiguration();
         if (active?.format === 'rgba16float' && String(active.colorSpace) === colorSpace &&
@@ -99,7 +101,7 @@ export function configureOutput(
   }
   if (gamut === 'display-p3') {
     try {
-      context.configure({device, format: preferred, alphaMode: 'opaque', colorSpace: gamut});
+      context.configure({device, usage, format: preferred, alphaMode: 'opaque', colorSpace: gamut});
       if (context.getConfiguration?.()?.colorSpace === gamut) {
         return {encoding: 'sdr', gamut, format: preferred};
       }
@@ -107,6 +109,6 @@ export function configureOutput(
       // Older implementations only support the default sRGB canvas.
     }
   }
-  context.configure({device, format: preferred, alphaMode: 'opaque'});
+  context.configure({device, usage, format: preferred, alphaMode: 'opaque'});
   return {encoding: 'sdr', gamut: 'srgb', format: preferred};
 }

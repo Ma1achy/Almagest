@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AREA_STEP, MAX_RECOVERY_RELOADS, RELOAD_WINDOW_MS, allowReload, deviceSignature, keepState, markUnsafe, safeArea, takeState } from '../../src/photometric/gpu/recovery';
+import { AREA_STEP, LEAST_AREA, UNSAFE_DAYS, forgetUnsafe, MAX_RECOVERY_RELOADS, RELOAD_WINDOW_MS, allowReload, deviceSignature, keepState, markUnsafe, safeArea, takeState } from '../../src/photometric/gpu/recovery';
 import { viewport } from '../../src/photometric/gpu/context';
 
 function store() {
@@ -9,24 +9,30 @@ function store() {
 }
 
 describe('device recovery', () => {
-  it('learns a smaller safe area per device and build after an unexplained loss', () => {
-    const local = store();
+  it('learns a smaller safe area per device and build after an unexplained loss, for a few days', () => {
+    const local = store(), day = 86_400_000, t = 1e12;
     const phone = deviceSignature({vendor: 'apple', architecture: 'apple'}, {width: 402, height: 874}, 3, 'v1');
     const next = deviceSignature({vendor: 'apple', architecture: 'apple'}, {width: 402, height: 874}, 3, 'v2');
-    expect(safeArea(phone, local)).toBeNull();
+    expect(safeArea(phone, local, t)).toBeNull();
     const native = 1206 * 1980;
-    expect(markUnsafe(phone, native, local)).toBe(Math.floor(native / AREA_STEP));
-    // Only ever smaller.
-    expect(markUnsafe(phone, native * 4, local)).toBe(Math.floor(native / AREA_STEP));
-    expect(safeArea(phone, local)).toBe(Math.floor(native / AREA_STEP));
-    // A new build relearns.
-    expect(safeArea(next, local)).toBeNull();
+    expect(markUnsafe(phone, native, local, t)).toBe(Math.floor(native / AREA_STEP));
+    // Only ever smaller, down to a floor.
+    expect(markUnsafe(phone, native * 4, local, t)).toBe(Math.floor(native / AREA_STEP));
+    for (let i = 0; i < 9; i++) markUnsafe(phone, safeArea(phone, local, t)!, local, t);
+    expect(safeArea(phone, local, t)).toBe(LEAST_AREA);
+    expect(safeArea(phone, local, t + (UNSAFE_DAYS + 1) * day)).toBeNull();
+    // A new build starts afresh, and what it learns replaces the old.
+    expect(safeArea(next, local, t)).toBeNull();
+    markUnsafe(next, native, local, t);
+    expect(safeArea(phone, local, t)).toBeNull();
     // The viewport keeps the aspect and fits the area.
     const limits = {maxTextureDimension2D: 16384, maxStorageBufferBindingSize: 1 << 30, maxBufferSize: 1 << 30} as GPUSupportedLimits;
-    const size = viewport(1206, 1980, limits, 0, safeArea(phone, local)!);
+    const size = viewport(1206, 1980, limits, 0, safeArea(next, local, t)!);
     expect(size.width * size.height).toBeLessThanOrEqual(native / AREA_STEP);
     expect(size.width / size.height).toBeCloseTo(1206 / 1980, 2);
     expect(viewport(1206, 1980, limits, 0)).toEqual({width: 1206, height: 1980});
+    forgetUnsafe(next, local);
+    expect(safeArea(next, local, t)).toBeNull();
   });
 
   it('bounds recovery reloads in a window and hands the view to the next page once', () => {

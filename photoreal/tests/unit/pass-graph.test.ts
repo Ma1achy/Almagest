@@ -131,7 +131,7 @@ describe('frame graphs', () => {
 
   it('replays the display bundle only with its original detector bindings', () => {
     const trace: string[] = [];
-    const c = ctx({displayTarget: 'canvas' as unknown as GPUTextureView});
+    const c = ctx({displayTarget: () => 'canvas' as unknown as GPUTextureView});
     c.b.displayBundle = 'display' as unknown as GPURenderBundle;
     composeDisplayPass.encode(recordingEncoder(trace), c);
     expect(trace).toContain('  bundles display');
@@ -160,7 +160,7 @@ describe('frame graphs', () => {
         { passSlot: 0, workgroups: 3 },
         { passSlot: 1, workgroups: 1 },
       ],
-      displayTarget: 'canvasView' as unknown as GPUTextureView,
+      displayTarget: () => 'canvasView' as unknown as GPUTextureView,
     });
     const mask = displayGraph.execute(recordingEncoder(trace), c);
     const cp = (ts: number, pipe: string, bg: string, d: string) =>
@@ -197,7 +197,7 @@ describe('frame graphs', () => {
     b.dustVolume.encode = () => ({ deposited: false, marched: true });
     const mask = displayGraph.execute(
       recordingEncoder([]),
-      ctx({ ...ALL_ON, tsOn: true, b: b as unknown as FrameBindings, displayTarget: 'v' as unknown as GPUTextureView }),
+      ctx({ ...ALL_ON, tsOn: true, b: b as unknown as FrameBindings, displayTarget: () => 'v' as unknown as GPUTextureView }),
     );
     expect(mask & (1 << 30)).toBe(0);
     expect(mask & (1 << 29)).not.toBe(0);
@@ -207,7 +207,7 @@ describe('frame graphs', () => {
     const trace: string[] = [];
     const mask = displayGraph.execute(
       recordingEncoder(trace),
-      ctx({ ...ALL_ON, lodDispatches: [{ passSlot: 0, workgroups: 1 }], displayTarget: 'v' as unknown as GPUTextureView }),
+      ctx({ ...ALL_ON, lodDispatches: [{ passSlot: 0, workgroups: 1 }], displayTarget: () => 'v' as unknown as GPUTextureView }),
     );
     expect(mask).toBe(0);
     expect(trace.filter((l) => l.includes(' ts'))).toEqual([]);

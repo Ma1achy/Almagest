@@ -2,9 +2,17 @@ import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../generated/abi';
 import { TARGET_MAX_TILE_PAIRS, TURB_3D_RES } from '../generated/config';
 import type { BodyScene } from '../body/scene';
 import { GpuMemoryTracker } from './memory-tracker';
-import { deviceSignature, markUnsafe, safeArea } from './recovery';
+import { deviceSignature, forgetUnsafe, markUnsafe, safeArea } from './recovery';
+import { Faults } from './faults';
 
-export type Status = (message: string, retry?: () => void) => void;
+export type Status = (message: string, act?: () => void, label?: string) => void;
+/**
+ * For an interface: what the engine is doing, in one word and one short sentence. Sent as the window event `rosse:engine` whenever either
+ * changes, and kept in `GpuContext.engine` for who comes later. `act` is there when only a click can help; `label` names it.
+ */
+export type EngineState = 'starting' | 'running' | 'recovering' | 'stopped';
+export interface EngineNews { state: EngineState; text: string; act?: () => void; label?: string }
+export const ENGINE_EVENT = 'rosse:engine';
 export type Phase = 'starting' | 'ready' | 'reconnecting' | 'failed' | 'closed';
 export type Fault = 'unknown' | 'destroy' | 'adapter' | 'fallback' | 'limits' | 'pipeline' |
   'canvas' | 'hdr' | 'oom' | 'heap' | 'map' | 'slow';
@@ -86,10 +94,24 @@ export function sanitiseSplats(data: Float32Array, count: number, notice: (messa
   if (invalid) notice('Non-finite splats detected and suppressed.');
 }
 
-// A lease belongs to exactly one device. Never hold an error scope across an await:
+/** Commands or an object the device refused: our mistake, and the device is as good as before. `where` is the scope that saw it. */
+export class Refused extends Error {
+  constructor(readonly where: string, readonly detail: string) {
+    super(`${where || 'A command'} failed: ${detail}`);
+  }
+}
+
+const outOfMemory = (error: unknown, message: string) => error instanceof MemoryPressure || /out of memory/i.test(message) ||
+  (error instanceof RangeError && /memory pressure|allocation|array buffer|typed array length/i.test(message));
+
+// A lease is one set of resources on one device. Never hold an error scope across an await:
 // concurrent readbacks and the display loop share the device's scope stack.
 export class Lease {
   active = true;
+  /** Raised when memory was freed: what was asked for before that is no news. */
+  relief = 0;
+  /** Refusals by the device since this lease began. */
+  refusals = 0;
   private readonly pending = new Set<Promise<void>>();
 
   // A completed submit may still have failed validation. Only acknowledge a
@@ -117,14 +139,13 @@ export class Lease {
   }
 
   mapFailed() {
-    // A lost device rejects pending maps too. Let its loss notification win
-    // before reconnecting at the same quality after a map error.
+    // A lost device rejects pending maps too. Its loss notification comes first.
     setTimeout(() => { if (this.active) this.fail(new Error('Readback mapping failed')); }, 50);
   }
 
   scope<T>(label: string, create: () => T): T {
     this.check();
-    const device = this.device;
+    const device = this.device, relief = this.relief;
     const filters: GPUErrorFilter[] = ['out-of-memory', 'internal', 'validation'];
     for (const filter of filters) device.pushErrorScope(filter);
     try {
@@ -135,17 +156,35 @@ export class Lease {
     } finally {
       const results = filters.reverse().map(() => device.popErrorScope());
       const validation = Promise.all(results).then(errors => {
-        if (!this.active) return;
+        // After memory was freed, errors about what could not be made before are settled.
+        if (!this.active || relief !== this.relief) return;
         const error = errors.find(Boolean);
+        if (error) this.refusals++;
         if (errors[2]) this.fail(new MemoryPressure(`GPU memory pressure during ${label}`));
-        else if (error) this.fail(new Error(`${label} failed: ${error.message.slice(-400)}`));
-      }, this.fail);
+        else if (error) this.fail(new Refused(label, error.message));
+      }, () => { /* The device is gone, and says so itself. */ });
       this.pending.add(validation);
       void validation.then(() => this.pending.delete(validation), this.fail);
     }
   }
 }
 
+/** Clean drawing after which a loss is forgotten: the smaller area it taught, and the count of attempts. */
+export const GOOD_MS = 10 * 60_000;
+/** A loss this soon after an error of our own says nothing about the machine. */
+const OUR_FAULT_MS = 10_000;
+/** Rebuilds, or connections, in a row without one good frame between them. */
+const ATTEMPTS = 3;
+/** The browser may take long to answer while its graphics process is busy: say so after the first, give up after the second. */
+const ANSWER_MS = 15_000, GIVE_UP_MS = 60_000;
+
+/**
+ * Owns the connection to the graphics device. What went wrong decides what happens (docs/graphics-errors.md):
+ *
+ * - our own errors (a refused pass, an exception in a frame) cost that pass or frame, never the device (faults.ts);
+ * - too little memory: caches go, in a fixed order, then the resources are made again on the same device for less;
+ * - only the browser's own `device.lost` is a loss, and only then is a new device asked for.
+ */
 export class GpuContext {
   generation = 0;
   bodies: BodyScene | null = null;
@@ -173,8 +212,16 @@ export class GpuContext {
    * (WebKit, for the rest of the page's life): only a reload recovers.
    */
   adapterGone = false;
-  /** Reload the page to recover; returns false when it will not (the caller keeps the error). */
-  onAdapterGone?: () => boolean;
+  /** Reload the page to recover. Returns false when it will not, unless `asked` by a click. */
+  onAdapterGone?: (asked?: boolean) => boolean;
+  /** Free something: caches and stores in a fixed order. Returns what went, or null when nothing is left to free. */
+  onPressure?: () => string | null;
+  /** Commands that were already counted as done were not: whatever they were to make must be made again. */
+  onForget?: () => void;
+  /** The last good picture, to stand in while there is none. */
+  picture?: { show(): void };
+  /** A frame came back without errors. */
+  onGood?: () => void;
   /** Build identity for learned limits; a new build relearns them. */
   buildId = '';
   /** Pixels of the last display frame: the area an unexplained loss is charged to. */
@@ -186,6 +233,11 @@ export class GpuContext {
   /** Star generation worker restarts on this page (across devices), and the last reason. */
   workerRestarts = 0;
   workerReason: string | null = null;
+  /** Our own errors on this device, and what they cost. */
+  readonly faults = new Faults();
+  /** Connections, rebuilds on the same device and times memory was freed, for reports. */
+  devices = 0; rebuilds = 0; reliefs = 0;
+  engine: EngineNews = { state: 'starting', text: 'Starting.' };
   private signature = '';
   private leased = false;
 
@@ -197,13 +249,15 @@ export class GpuContext {
   // Unlike the backoff counter this survives successful frames and lease changes.
   private recoveryCount = 0;
   private failures = 0;
-  /** Message of the last error made by our own frame. */
-  private frameError = '';
   private pressure = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private fault?: Fault;
   private reducedFeatures = false;
   private reason = '';
+  private seen = new WeakSet<object>();
+  /** Drawing time without a loss, and when the last good frame was. */
+  private goodMs = 0; private goodAt = 0;
+  private lossAt = -Infinity;
 
   constructor(
     private readonly build: (lease: Lease) => void | Promise<void>,
@@ -223,6 +277,16 @@ export class GpuContext {
     };
   }
 
+  /** Tell the interface, once a change. An empty text while running takes the line on the screen away. */
+  private tell(state: EngineState, text: string, act?: () => void, label = 'Retry') {
+    const was = this.engine;
+    if (was.state !== state || was.text !== text) {
+      this.engine = act ? { state, text, act, label } : { state, text };
+      if (typeof CustomEvent !== 'undefined') globalThis.dispatchEvent?.(new CustomEvent<EngineNews>(ENGINE_EVENT, { detail: this.engine }));
+    }
+    if (act) this.status(text, act, label); else this.status(state === 'running' || this.phase === 'closed' && state === 'stopped' ? '' : text);
+  }
+
   downgrade(message: string) {
     // The batch renderer collects console warnings, including after its last telemetry poll.
     console.warn('[Rosse GPU]', message);
@@ -232,165 +296,303 @@ export class GpuContext {
   setPaused(paused: boolean) {
     if (paused === this.paused) return;
     this.paused = paused;
+    this.goodAt = 0;
     if (!paused && this.phase === 'reconnecting' && !this.timer) void this.connect();
     this.onChange();
   }
 
-  private release() {
+  /** Let go of the resources, and of the device when it is gone or the viewer closes. */
+  private release(device: boolean): GPUDevice | undefined {
     clearTimeout(this.timer);
     this.timer = undefined;
     const old = this.lease;
     this.lease = undefined;
     this.generation++;
-    if (old) {
-      old.active = false;
-      try { this.discard(); } finally { old.device.destroy(); }
+    if (!old) return undefined;
+    old.active = false;
+    try { this.discard(); } finally {
+      if (device) old.device.destroy();
+      else this.memory?.destroyAll();
     }
+    return old.device;
   }
 
   close() {
     this.phase = 'closed';
-    this.release();
-    this.status('');
+    this.release(true);
+    this.tell('stopped', 'Closed.');
     this.onChange();
   }
+
+  // ---------------------------------------------------------------- a device
 
   async connect() {
     if (this.phase === 'closed' || this.lease) return;
     const generation = ++this.generation;
     this.phase = 'starting';
     const current = () => generation === this.generation;
-    const fail = (error: unknown) => { if (current()) this.fail(error); };
-    // The first attempt is awaited by boot. Let it return even if the GPU
-    // process never answers. A late device is destroyed by the generation check.
-    let timeout: ReturnType<typeof setTimeout>;
-    const deadline = new Promise<void>(resolve => {
-      timeout = setTimeout(() => { fail('Graphics connection timed out'); resolve(); }, 15000);
+    // Boot awaits this. It goes on after a while even if the browser never answers. The question stays open: a second one
+    // would only queue behind it, and a device that comes late is taken.
+    let slow: ReturnType<typeof setTimeout>, end: ReturnType<typeof setTimeout>;
+    const patience = new Promise<void>(resolve => {
+      slow = setTimeout(() => { if (current() && !this.lease) this.tell('starting', 'Waiting for the graphics device.'); resolve(); }, ANSWER_MS);
+      end = setTimeout(() => { if (current() && !this.lease) this.tell('stopped', 'The browser does not answer the request for a graphics device.', () => this.reload(), 'Reload'); }, GIVE_UP_MS);
     });
-    await Promise.race([this.acquire(current, fail), deadline]);
-    clearTimeout(timeout!);
+    const answered = () => { clearTimeout(slow); clearTimeout(end); };
+    const run = this.acquire(current).then(lease => { answered(); return lease && this.buildOn(lease); }, error => { answered(); if (current()) this.fail(error); });
+    await Promise.race([run, patience]);
   }
 
-  private async acquire(current: () => boolean, fail: (error: unknown) => void) {
-    try {
-      // Adapters are single-use, even if the previous requestDevice failed.
-      const injected = this.fault === 'adapter';
-      const adapter = injected ? null :
-        await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-      if (!current()) return;
-      if (!adapter && !injected && this.leased) {
-        this.adapterGone = true;
-        if (this.onAdapterGone?.()) {
-          this.status('Reloading the page to recover the graphics device…');
-          return;
-        }
+  private reload() { if (!this.onAdapterGone?.(true)) globalThis.location?.reload(); }
+
+  private async acquire(current: () => boolean): Promise<Lease | undefined> {
+    // Adapters are single-use, even if the previous requestDevice failed.
+    const injected = this.fault === 'adapter';
+    const adapter = injected ? null :
+      await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!current()) return;
+    if (!adapter && !injected && this.leased) {
+      this.adapterGone = true;
+      // A browser that restarts its graphics process has none for a moment. Asked twice in vain, only a new page helps.
+      if (this.failures >= 2 && this.onAdapterGone?.()) {
+        this.phase = 'closed';
+        this.tell('recovering', 'Reloading the page to get the graphics device back.');
+        return;
       }
-      if (!adapter) throw new Error('No graphics adapter available');
-      if (this.fault === 'limits') throw new Error('Graphics limit maxComputeWorkgroupStorageSize');
-      const {tier, descriptor} = devicePlan(adapter, this.pressure);
-      if (this.reducedFeatures) descriptor.requiredFeatures = [];
-      const device = await adapter.requestDevice(descriptor).catch(error => {
-        if (current()) this.reducedFeatures = true;
-        throw error;
-      });
-      if (!current()) { device.destroy(); return; }
-      this.memory = new GpuMemoryTracker(device);
-      this.adapter = adapter;
-      this.leased = true;
-      this.adapterGone = false;
-      const screen = globalThis.screen ?? {width: 0, height: 0};
-      this.signature = deviceSignature(adapter.info, screen, globalThis.devicePixelRatio ?? 1, this.buildId);
-      this.safeArea = safeArea(this.signature);
-      this.lease = new Lease(device, tier, fail);
-      this.frames = 0;
-      device.addEventListener('uncapturederror', event => {
-        event.preventDefault();
-        fail(event.error instanceof GPUOutOfMemoryError ? new MemoryPressure('GPU allocation') : event.error.message);
-      });
-      void device.lost.then(info => {
-        // close() invalidates the lease before intentional destruction. An external
-        // destroy (including the test harness) still leaves a live viewer to repair.
-        fail(info.reason === 'destroyed' ? 'Device destroyed externally' : new DeviceLoss(info.reason, info.message));
-      }, fail);
+    }
+    if (!adapter) throw new Error('No graphics adapter available');
+    if (this.fault === 'limits') throw new Error('Graphics limit maxComputeWorkgroupStorageSize');
+    const {descriptor} = devicePlan(adapter, this.pressure);
+    if (this.reducedFeatures) descriptor.requiredFeatures = [];
+    const device = await adapter.requestDevice(descriptor).catch(error => {
+      if (current()) this.reducedFeatures = true;
+      throw error;
+    });
+    if (!current()) { device.destroy(); return; }
+    this.devices++;
+    this.memory = new GpuMemoryTracker(device);
+    this.adapter = adapter;
+    this.leased = true;
+    this.adapterGone = false;
+    const screen = globalThis.screen ?? {width: 0, height: 0};
+    this.signature = deviceSignature(adapter.info, screen, globalThis.devicePixelRatio ?? 1, this.buildId);
+    this.safeArea = safeArea(this.signature);
+    const mine = () => this.lease?.device === device;
+    device.addEventListener('uncapturederror', event => {
+      event.preventDefault();
+      if (mine()) this.fail(event.error instanceof GPUOutOfMemoryError ? new MemoryPressure('GPU allocation') : new Refused('', event.error.message));
+    });
+    const lease = this.take(device);
+    void device.lost.then(info => {
+      // Ours is let go first (release), so only a loss from outside arrives here.
+      if (mine()) this.fail(new DeviceLoss(info.reason, info.message));
+    });
+    return lease;
+  }
+
+  private take(device: GPUDevice): Lease {
+    const lease = this.lease = new Lease(device, this.pressure, error => { if (this.lease === lease) this.fail(error); });
+    this.frames = 0;
+    return lease;
+  }
+
+  private async buildOn(lease: Lease) {
+    try {
       if (this.fault === 'canvas') throw new Error('Canvas configuration failed');
       if (this.fault === 'pipeline') throw new Error('Pipeline rasterTiles failed');
-      const lease = this.lease;
       await this.build(lease);
       await lease.settled();
-      if (!current()) return;
+      if (this.lease !== lease) return;
       this.phase = 'ready';
       if (this.reducedFeatures) this.downgrade('Optional GPU features disabled after device request failed.');
-      if (tier) this.downgrade(`${this.reason || 'Graphics limits'} — reduced splat budget, tile cache and resolution (level ${tier}).`);
+      if (lease.tier) this.downgrade(`${this.reason || 'Graphics limits'} — reduced splat budget, tile cache and resolution (level ${lease.tier}).`);
       this.onChange();
     } catch (error) {
-      fail(error);
+      if (this.lease === lease) this.fail(error);
     }
   }
+
+  /** Every resource again, on the device we have. */
+  private rebuild(why: string) {
+    this.picture?.show();
+    const device = this.release(false)!;
+    this.rebuilds++;
+    this.faults.reset();
+    this.phase = 'starting';
+    this.tell('recovering', 'Setting the graphics up again.');
+    console.warn('[Rosse GPU]', `Set up again on the same device: ${why}`);
+    const lease = this.take(device), wait = 250 * 2 ** Math.max(0, this.failures - 1);
+    this.onChange();
+    if (!this.failures) void this.buildOn(lease);
+    else this.timer = setTimeout(() => { this.timer = undefined; if (this.lease === lease) void this.buildOn(lease); }, wait);
+  }
+
+  // ---------------------------------------------------------------- what went wrong
 
   fail(error: unknown) {
     if (this.phase === 'closed' || this.phase === 'failed' || this.phase === 'reconnecting') return;
+    if (error instanceof DOMException && error.name === 'AbortError') return;
+    if (error && typeof error === 'object') { if (this.seen.has(error)) return; this.seen.add(error); }
     const message = error instanceof Error ? error.message : String(error);
     this.lastError = message;
-    if (this.lease) this.lastLoss = message;
-    if (/Pipeline (sortTilesPipe|spillPipe)/.test(message)) {
+    if (error instanceof DeviceLoss) return this.lost(error);
+    if (!this.lease) return this.unconnected(message);
+    if (outOfMemory(error, message)) return this.relieve(message);
+    if (!this.compactSort && /Pipeline (sortTilesPipe|spillPipe)/.test(message)) {
       this.compactSort = true;
       this.notice('Using smaller tile sorting groups for this device.');
+      return this.rebuild(message);
     }
-    if (message.includes('HDR') || message.includes('Pipeline skyDisplayPipe')) {
+    if (!this.forceSdr && (message.includes('HDR') || message.includes('Pipeline skyDisplayPipe'))) {
       this.forceSdr = true;
       this.downgrade('Extended range unavailable — using SDR.');
+      return this.onChange();
     }
-    if (error instanceof MemoryPressure || /out of memory/i.test(message) ||
-        (error instanceof RangeError && /memory pressure|allocation|array buffer|typed array length/i.test(message))) {
-      this.pressure = Math.min(2, (this.lease?.tier ?? this.pressure) + 1);
-      this.reason = message || 'Memory pressure';
+    if (error instanceof Refused) return this.refused(error);
+    if (this.phase === 'starting') return this.unbuilt(message);
+    this.faults.say(message + (error instanceof Error && error.stack ? `\n${error.stack}` : ''));
+  }
+
+  /** An exception ended our own frame. It is given up; the device and everything on it stay. */
+  frameFailed(error: unknown) {
+    if (this.phase !== 'ready' || error instanceof DOMException && error.name === 'AbortError') return;
+    if (error instanceof DeviceLoss) return this.fail(error);
+    if (error && typeof error === 'object') { if (this.seen.has(error)) return; this.seen.add(error); }
+    const message = error instanceof Error ? error.message : String(error);
+    if (outOfMemory(error, message) || /HDR|Pipeline (sortTilesPipe|spillPipe|skyDisplayPipe)/.test(message)) {
+      this.seen.delete(error as object);
+      return this.fail(error);
     }
-    // An unexplained loss is treated as pressure too: one tier smaller now,
-    // and this device keeps a smaller safe area across reloads.
-    if (error instanceof DeviceLoss && error.reason !== 'destroyed') {
-      this.pressure = Math.min(2, (this.lease?.tier ?? this.pressure) + 1);
-      this.reason = message;
-      if (this.renderArea > 0 && this.signature) this.safeArea = markUnsafe(this.signature, this.renderArea);
+    this.lastError = message;
+    this.faults.throw(error);
+    this.onForget?.();
+    this.sayStopped();
+  }
+
+  private refused(error: Refused) {
+    // While the resources are made, a refused object only matters to the pass that needs it.
+    const building = this.phase === 'starting', { where } = error;
+    if (building) return this.faults.say(error.message);
+    const again = this.faults.refuse(where, error.detail);
+    // One submission held the whole frame, so all of it is missing: also what later frames count on.
+    if (where === 'Display frame' || where.startsWith('Readback')) this.onForget?.();
+    if (where === 'Display frame') this.picture?.show();
+    this.sayStopped();
+    if (again) this.onChange();
+  }
+
+  private sayStopped() {
+    if (this.faults.stopped) this.tell('stopped', `This view cannot be drawn: ${this.faults.stopped.slice(0, 200)}`, () => this.rebuild('asked for'), 'Try again');
+  }
+
+  /** Free memory, first what is only kept to save time, at last quality. */
+  private relieve(message: string) {
+    const lease = this.lease!;
+    lease.relief++;
+    this.reliefs++;
+    const gone = this.phase === 'ready' ? this.onPressure?.() : null;
+    if (gone) {
+      console.warn('[Rosse GPU]', `${message}. Freed: ${gone}.`);
+      this.onChange();
+      return;
     }
+    if (lease.tier >= 2) {
+      this.unbuilt(message);
+      return;
+    }
+    this.pressure = lease.tier + 1;
+    this.reason = message || 'Memory pressure';
+    this.rebuild(message);
+  }
+
+  /** The resources could not be made on a healthy device. */
+  private unbuilt(message: string) {
+    if (++this.failures <= ATTEMPTS) return this.rebuild(message);
+    this.stop(`Graphics unavailable. ${message}`);
+  }
+
+  /** No device came. */
+  private unconnected(message: string) {
     this.recoveryCount++;
-    // An error in our own frame is no lost device. A second one of the same words will not go away by trying again.
-    const ours = this.lease !== undefined && !(error instanceof DOMException) &&
-      (error instanceof TypeError || error instanceof ReferenceError || message.startsWith('Display frame failed'));
-    const again = ours && message === this.frameError;
-    if (ours) this.frameError = message;
-    if (!ours) console.warn('[Rosse GPU]', `Recovery #${this.recoveryCount}: ${message}`);
-    else if (!again) console.error('[Rosse GPU]', `Error in the frame: ${message}`, error instanceof Error ? (error.cause as Error | undefined)?.stack ?? error.stack ?? '' : '');
-    this.release();
-    if (++this.failures > 3 || again) {
-      this.phase = 'failed';
-      this.status(again ? `Drawing stopped: the same error twice. ${message}` : `Graphics unavailable. ${message}`, () => {
-        if (this.phase !== 'failed') return;
-        this.fault = undefined;
-        this.failures = 0;
-        this.frameError = '';
-        this.phase = 'reconnecting';
-        this.status('Reconnecting…');
-        if (!this.paused) void this.connect();
-      });
-    } else {
-      this.phase = 'reconnecting';
-      this.status(ours ? `Error in the frame — drawing again… ${message}` : 'Graphics device lost — reconnecting…');
-      this.timer = setTimeout(() => {
-        this.timer = undefined;
-        if (!this.paused) void this.connect();
-      }, 250 * 2 ** (this.failures - 1));
+    console.warn('[Rosse GPU]', `Recovery #${this.recoveryCount}: ${message}`);
+    this.release(true);
+    if (++this.failures > ATTEMPTS) {
+      return this.adapterGone
+        ? this.stop('The browser took the graphics device away and gives this page no new one. Reloading the page brings it back; the view is kept.', () => this.reload(), 'Reload')
+        : this.stop(`Graphics unavailable. ${message}`);
     }
+    this.reconnect();
+  }
+
+  /** The browser took the device. Nothing of the scene lives on it alone. */
+  private lost(loss: DeviceLoss) {
+    this.lastLoss = loss.message;
+    this.recoveryCount++;
+    console.warn('[Rosse GPU]', `Recovery #${this.recoveryCount}: ${loss.message}`);
+    const now = performance.now(), ours = now - this.faults.lastAt < OUR_FAULT_MS;
+    // Unexplained, while drawing, and not after an error of ours: the work may have been too much for this machine.
+    if (loss.reason !== 'destroyed' && !ours && !this.paused && this.renderArea > 0 && this.signature) {
+      this.safeArea = markUnsafe(this.signature, this.renderArea);
+      // A second one although the picture is smaller: fewer stars too.
+      if (now - this.lossAt < GOOD_MS) { this.pressure = Math.min(2, this.pressure + 1); this.reason = loss.message; }
+      this.lossAt = now;
+    }
+    this.goodMs = 0;
+    this.picture?.show();
+    this.release(true);
+    this.faults.reset();
+    if (++this.failures > ATTEMPTS) return this.stop(`Graphics unavailable. ${loss.message}`);
+    this.reconnect();
+  }
+
+  private reconnect() {
+    this.phase = 'reconnecting';
+    this.tell('recovering', 'The browser took the graphics device away. Asking for a new one.');
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      if (!this.paused) void this.connect();
+    }, 250 * 2 ** (this.failures - 1));
+    this.onChange();
+  }
+
+  /** Nothing more by itself: a sentence and a button. */
+  private stop(message: string, act?: () => void, label?: string) {
+    const device = this.lease && this.release(false);
+    this.phase = 'failed';
+    this.tell('stopped', message, act ?? (() => {
+      if (this.phase !== 'failed') return;
+      this.fault = undefined;
+      this.failures = 0;
+      if (device) { this.phase = 'starting'; this.tell('recovering', 'Setting the graphics up again.'); void this.buildOn(this.take(device)); return; }
+      this.phase = 'reconnecting';
+      this.tell('recovering', 'Asking for a graphics device.');
+      if (!this.paused) void this.connect();
+    }), label);
     this.onChange();
   }
 
   submitted(done: Promise<void>) {
-    const lease = this.lease!;
+    const lease = this.lease!, refusals = lease.refusals;
     void done.then(() => lease.settled()).then(() => {
       if (!lease.active) return;
       this.frames++;
       this.failures = 0;
-      this.status('');
-    }, lease.fail);
+      if (lease.refusals !== refusals) return;
+      this.faults.clean();
+      if (!this.faults.stopped) this.tell('running', '');
+      this.onGood?.();
+      this.good();
+    }, error => { if (lease.active) lease.fail(error); });
+  }
+
+  /** Time in which frames came back well; pauses do not count. */
+  private good() {
+    const now = performance.now();
+    if (this.goodAt) this.goodMs += Math.min(1000, now - this.goodAt);
+    this.goodAt = now;
+    if (this.goodMs < GOOD_MS) return;
+    this.goodMs = 0;
+    if (this.safeArea !== null) { forgetUnsafe(this.signature); this.safeArea = null; this.onChange(); }
   }
 
   inject(fault: Fault) {
@@ -401,7 +603,7 @@ export class GpuContext {
       case 'slow': return;
       case 'map': this.fail(new Error('Readback mapping failed')); return;
       case 'oom': this.fail(new MemoryPressure('GPU memory pressure')); return;
-      default: this.fault = fault; this.fail('Graphics device lost');
+      default: this.fault = fault; this.fail(new DeviceLoss('destroyed', 'test'));
     }
   }
 }

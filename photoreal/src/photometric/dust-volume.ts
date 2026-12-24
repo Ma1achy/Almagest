@@ -551,6 +551,7 @@ export class DustVolume {
     // field is flat (unit mean), which is the right image for that moment.
     if (gamerLutMeta.formula !== gamerFormula()) throw Error('gamer-lut.r16f was baked from another formula than gamer.ts holds: run tools/gamer-lut.ts');
     void fetch(gamerLutUrl).then(r => r.arrayBuffer()).then(buf => {
+      if (this.gone) return;
       if (gamerLutMeta.table !== digest(new Uint8Array(buf))) throw Error('gamer-lut.r16f is not the table gamer-lut.json describes: run tools/gamer-lut.ts');
       const u16 = new Uint16Array(buf);
       device.queue.writeTexture({ texture: this.tile! }, u16, { bytesPerRow: LUT_N * 2, rowsPerImage: LUT_N }, [LUT_N, LUT_N, LUT_NA]);
@@ -700,6 +701,37 @@ export class DustVolume {
     this.ksStripeBufs.set(key, { buf, bg });
     return bg;
   }
+
+  /** What was recorded to be kept was never done: fill and march all of it again (renderer.ts forget). */
+  forget(): void {
+    this.converge = this.filtered = false;
+    this.dataVersion++;
+    this.mapDirty = true;
+    this.dropPages();
+    this.vt?.forget();
+    this.invalidate();
+  }
+  private dropPages(): boolean {
+    const had = !!this.pages;
+    this.pages?.destroy();
+    this.pages = null;
+    this.wantPages = this.paged = false;
+    return had;
+  }
+  /** Free what only saves time: the pages for a moving camera and the filters' copies. */
+  shed(): boolean {
+    const had = this.dropPages() || this.kept.size > 0 || !!this.layerSet;
+    this.closure.on = false;
+    for (const k of this.kept.values()) for (const t of k.tex) t.destroy();
+    this.kept.clear();
+    this.freeLayerSet();
+    this.invalidate();
+    return had;
+  }
+  /** One of the planes could not be made: the next frame makes them again. */
+  remake(): void { this.halfW = this.halfH = this.emitCap = 0; }
+  private gone = false;
+  destroy(): void { this.gone = true; this.pages?.destroy(); this.vt?.destroy(); }
 
   invalidate(): void {
     this.lastDeposit = '';

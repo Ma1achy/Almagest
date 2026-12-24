@@ -173,7 +173,7 @@ export type SubmitCut = (kind: 'deposit' | 'march', estimateMs: number, marchPix
 export function splitEncoder(
   device: GPUDevice,
   submit: (commands: GPUCommandBuffer, kind: 'deposit' | 'march', estimateMs: number, marchPixels: number, band?: BandPart) => void,
-): {enc: GPUCommandEncoder; cut: SubmitCut} {
+): {enc: GPUCommandEncoder; cut: SubmitCut; send: () => void} {
   let inner = device.createCommandEncoder();
   // What is set on the encoder (pass-graph.ts names the passes so) stays on it after a cut. Its methods look for the encoder when they are called.
   const own = new Map<PropertyKey, unknown>();
@@ -185,9 +185,11 @@ export function splitEncoder(
     },
     set: (_, key, value) => { own.set(key, value); return true; },
   });
-  return {enc, cut: (kind, estimateMs, marchPixels, band) => {
+  const take = () => {
     const commands = inner.finish();
     inner = device.createCommandEncoder();
-    submit(commands, kind, estimateMs, marchPixels, band);
-  }};
+    return commands;
+  };
+  // `send`: off with it, unmeasured (a pass sent alone to see whether the device takes it).
+  return {enc, cut: (kind, estimateMs, marchPixels, band) => submit(take(), kind, estimateMs, marchPixels, band), send: () => device.queue.submit([take()])};
 }

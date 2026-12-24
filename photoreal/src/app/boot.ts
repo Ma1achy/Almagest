@@ -197,11 +197,12 @@ export async function boot(): Promise<void> {
   });
   installViewerApi(session, viewportRoot, actions);
   installBenchmark(session, canvas, viewportRoot, setAllGuiVisible, () => keepState(history.hash()));
-  // WebKit gives a page no adapter after its device is lost: reload, keeping
-  // the view. A running benchmark reloads itself with its checkpoint.
-  renderer.gpu.onAdapterGone = () => {
-    if (window.__galaxyBenchmark?.running || !allowReload()) return false;
+  // WebKit gives a page no adapter after its device is lost: reload once, keeping
+  // the view and the picture, then only when asked. A running benchmark reloads itself with its checkpoint.
+  renderer.gpu.onAdapterGone = asked => {
+    if (!asked && (window.__galaxyBenchmark?.running || !allowReload())) return false;
     keepState(history.hash());
+    renderer.picture.save();
     location.reload();
     return true;
   };

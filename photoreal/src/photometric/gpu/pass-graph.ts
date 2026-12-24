@@ -19,6 +19,8 @@ function named(enc: GPUCommandEncoder) {
   }
 }
 
+import type { PassGuard } from './faults';
+
 export type ResourceKind = 'buffer' | 'texture';
 
 /**
@@ -67,6 +69,8 @@ export interface TapDecl {
 export interface TimedContext {
   /** True when this execution records timestamp queries. */
   readonly tsOn: boolean;
+  /** Leaves out passes that failed, and names the one that fails (faults.ts). */
+  readonly guard?: PassGuard;
 }
 
 export class PassGraph<C extends TimedContext, T extends string = string> {
@@ -102,7 +106,7 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
         on = pass.name === range!.after;
         continue;
       }
-      if (pass.enabled && !pass.enabled(ctx)) {
+      if (pass.enabled && !pass.enabled(ctx) || ctx.guard?.skips(pass.name)) {
         if (pass.name === range?.through) break;
         continue;
       }
@@ -110,7 +114,7 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
       naming.set(enc, pass.name);
       let bits: ReturnType<typeof pass.encode>;
       try {
-        bits = pass.encode(enc, ctx);
+        bits = ctx.guard ? ctx.guard.run(pass.name, () => pass.encode(enc, ctx)) : pass.encode(enc, ctx);
       } catch (error) {
         if (error instanceof TypeError || error instanceof ReferenceError) error.message = `pass '${pass.name}': ${error.message}`;
         throw error;

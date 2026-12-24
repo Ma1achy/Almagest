@@ -26,6 +26,7 @@ import { VT_MARCH_WGSL } from './volume/fill';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
 import { type GpuContext, type Lease, sanitiseSplats } from './gpu/context';
+import type { LastPicture } from './gpu/last-picture';
 import { RendererOwner } from './renderer-owner';
 
 import { exposureSeed, detectorUniforms, idealCamera } from './observe/detector';
@@ -816,7 +817,7 @@ export class RenderResources {
   constructor(canvas: HTMLCanvasElement, hierarchy: FourArySplatHierarchy,
     private readonly owner: GpuContext,
     private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers; detectorFrame: number},
-    private readonly lease?: Lease) {
+    private readonly lease?: Lease, private readonly keep?: LastPicture) {
     this.canvas = canvas;
     this.hierarchy = hierarchy;
     this.starfield = new CameraStarfieldRefiner(false, lease?.tier ? 1024 : HELD_CELLS);
@@ -850,8 +851,58 @@ export class RenderResources {
     }
   }
 
+  /**
+   * Commands that a frame counted as sent were refused or given up. All that is kept from frame to frame on the device is made
+   * again: spawned packets, bricks, maps, sums, the star map, light tables, the running mean.
+   */
+  forget(): void {
+    this.hierarchy.clearCache();
+    this.dustVolume.forget();
+    this.filmSceneKey = undefined;
+    this.opticalView = '';
+    this.invalidateBindGroups();
+  }
+
+  /** Free memory without touching the picture's quality, dearest leisure first. Returns what went; null: nothing is left but quality. */
+  shed(): string | null {
+    while (this.shedding < 3) {
+      const step = this.shedding++, gone: string[] = [];
+      if (step === 0) {
+        if (this.dustVolume.shed()) gone.push('pages and copies of the dust march');
+        if (this.previewFilm) { this.previewFilm.destroy(); this.previewFilm = undefined; gone.push('film preview'); }
+        if (this.darkPass) { this.darkPass.destroy(); this.darkPass = undefined; gone.push('dark matter view'); }
+        this.history.clear();
+        gone.push('earlier scenes', 'transfer plans');
+      } else if (step === 1) {
+        if (!this.body.shed()) continue;
+        this.owner.landLayers = 1;
+        gone.push('ground pages, all but one layer');
+      } else if (this.film) { this.film.destroy(); this.film = undefined; gone.push('film planes'); } else continue;
+      this.remake();
+      return gone.join(', ');
+    }
+    return null;
+  }
+  private shedding = 0;
+
+  /** The planes and lists sized by the picture and the scene, one of which could not be made, are made again by the next frame. */
+  private remake(): void {
+    this.telescope?.destroy();
+    this.telescope = undefined;
+    this.allocatedTiles = this.allocatedPixels = this.allocatedSplatSlots = 0;
+    this.lastModelKey = ''; this.lastParamsEpoch = -1;
+    this.dustVolume.remake();
+    this.body.remake();
+    retire(this.device!, this.cellPlane);
+    this.cellPlane = undefined;
+    this.forget();
+  }
+
   dispose() {
     this.film?.destroy();
+    this.telescope?.destroy();
+    this.dustVolume.destroy();
+    this.body?.destroy();
     this.previewFilm?.destroy();
     for (const worker of this.workers) worker.stop();
     this.builder?.terminate();
@@ -908,7 +959,7 @@ export class RenderResources {
     this.outputRequest = '';
     this.gamut = 'srgb';
     this.format = navigator.gpu.getPreferredCanvasFormat();
-    ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
+    configureOutput(ctx, device, this.format, 'srgb', false);
 
     // 1. Bake seamless periodic 128^3 rgba8unorm 3D turbulence volume once at startup (< 1 ms)
     this.turb3dTex = device.createTexture({
@@ -2107,7 +2158,7 @@ export class RenderResources {
       this.film = this.previewFilm;
       this.previewFormat = 'rgba8unorm';
       try {
-        const {enc} = this.encodeSingleDisplayFrame(params, {...camera, width, height}, obs, texture.createView(), false, false, false);
+        const {enc} = this.encodeSingleDisplayFrame(params, {...camera, width, height}, obs, () => texture.createView(), false, false, false);
         enc.copyTextureToBuffer({texture}, {buffer, bytesPerRow:row}, [width, height]);
         dev.queue.submit([enc.finish()]);
         cpuMs = performance.now() - t0;
@@ -2500,6 +2551,7 @@ export class RenderResources {
     ctx.linearTarget = null;
     ctx.linearReadback = null;
     ctx.fixtureReadback = null;
+    ctx.guard = undefined;
     ctx.cut = undefined;
     ctx.deferDust = false;
     return ctx;
@@ -2634,7 +2686,7 @@ export class RenderResources {
     params: ProceduralGalaxyParams,
     camera: CameraState,
     obs: ObsState,
-    targetView: GPUTextureView,
+    targetView: () => GPUTextureView,
     collectDebug: boolean,
     showCritCaustics: boolean,
     recordTimestamps: boolean,
@@ -2788,7 +2840,7 @@ export class RenderResources {
     this.ensureBindGroups();
     // Dust march groups over the submit budget go to the queue as they are encoded.
     const clock = this.dustVolume.clock;
-    const {enc, cut} = splitEncoder(dev, (cmd, kind, ms, pixels, band) => {
+    const {enc, cut, send} = splitEncoder(dev, (cmd, kind, ms, pixels, band) => {
       dev.queue.submit([cmd]);
       clock.track(dev.queue.onSubmittedWorkDone(), kind, ms, pixels, band);
     });
@@ -2809,6 +2861,7 @@ export class RenderResources {
     );
     ctx.telescope = telescope;
     ctx.cut = cut;
+    const lease = this.lease!, guard = ctx.guard = this.owner.faults.guard((label, run) => lease.scope(label, run), send);
     const pitch = this.camOpticsF32[24]!;
     if (!film && !dbg && obs.presentMode === 1 && pitch >= 2) {
       // Round outwards by one more cell than the GPU to allow for f32 division.
@@ -2847,7 +2900,7 @@ export class RenderResources {
         this.film = this.lease!.scope('Film camera', () => new FilmPass(dev,w,h,format,this.lease,() => this.telescope!,() => this.fgEmissionBuf!));
       }
       if (ctx.tsOn) tsMask |= 1 << 14;
-      this.film.encode(enc,ctx.telescope.scene,targetView,{
+      const drawFilm = () => this.film!.encode(enc,ctx.telescope!.scene,targetView,{
         id: film, stackCount:obs.stackCount ?? 1, p3: this.gamut === 'display-p3' && !this.previewFormat, perPixelFlux:true,
         focalMm: effCam.filmFocalMm, unlockOptics: obs.unlockOptics,
         cdPerUnit:  108864e-9/renderGrid(params,effCam,obs).solidAngleArcsec2,
@@ -2863,6 +2916,8 @@ export class RenderResources {
         backingFog: obs.filmBackingFog, pressureMarks: obs.filmPressureMarks, frameNumber: obs.filmFrameNumber,
         crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed, exposure: obs.filmExposureIndex ?? (grainPerExposure(film,obs.filmGrainPerExposure) ? this.exposureSeed : 0),
       }, false, this.filmTimestamps(ctx.tsOn), Boolean(sceneChanged));
+      if (!ctx.guard) drawFilm();
+      else if (!ctx.guard.skips('film')) ctx.guard.run('film', drawFilm);
     } else if (supplements.length) {
       // Queue writes happen before submission. Encode the layer selector
       // between draws so each sees its own LUT and the same spawned stars.
@@ -2877,11 +2932,12 @@ export class RenderResources {
         );
       // The layers share one march where it can carry them; each then finds its own result.
       const sourceCtx = { ...ctx, tsOn: false };
-      if (this.dustVolume.encodeLayers(enc, ctx.activeSlots, supplements.length, (layer) => {
+      const together = () => this.dustVolume.encodeLayers(enc, ctx.activeSlots, supplements.length, (layer) => {
         selectLayer(layer + 1);
         clearTilesPass.encode(enc, sourceCtx);
         cullCountPass.encode(enc, sourceCtx);
-      }, ctx.timestampWrites(30, ctx.tsOn), ctx.timestampWrites(29, ctx.tsOn), cut) && ctx.tsOn) tsMask |= (1 << 29) | (1 << 30);
+      }, ctx.timestampWrites(30, ctx.tsOn), ctx.timestampWrites(29, ctx.tsOn), cut);
+      if (!guard.skips('march for all filters') && guard.run('march for all filters', together) && ctx.tsOn) tsMask |= (1 << 29) | (1 << 30);
       for (let i = 0; i < supplements.length; i++) {
         selectLayer(i + 1);
         const stationary = this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0;
@@ -3064,10 +3120,13 @@ export class RenderResources {
     const prior = this.opticalFrame;
     const repeat = prior && view && view === this.opticalView && !prior.dustAccumulating &&
       prior.modelRebuilds === this.modelRebuilds && !prior.hierarchy.spawnsThisFrame;
-    const idle = prior && (previousOptics === prior || repeat) && (!scan || this.film) &&
+    const idle = !this.owner.faults.active && prior && (previousOptics === prior || repeat) && (!scan || this.film) &&
       !obs.motionBlurStrength && !obs.shaderDebugMode &&
       obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
-    const target = this.context.getCurrentTexture().createView();
+    // The canvas is touched only by what draws on it: a frame given up before that leaves the old picture there.
+    const context = this.context;
+    let shown: GPUTexture | undefined, view_: GPUTextureView | undefined;
+    const target = () => view_ ??= (shown = context.getCurrentTexture()).createView();
     // Every frame is the converged dust march (as a readback is) unless the
     // caller redraws until settled: the session refines over frames instead.
     this.dustVolume.converge = snapshot || !progressive;
@@ -3092,7 +3151,11 @@ export class RenderResources {
     this.frameSeconds = Infinity;
     this.dustVolume.converge = false;
     this.deferOptics = false;
-    if (dark) this.encodeDarkMatter(enc, target, params, camera, obs);
+    if (dark) {
+      const guard = this.frameCtx.guard, draw = () => this.encodeDarkMatter(enc, target(), params, camera, obs);
+      if (darkOnly(obs) || !guard) draw();
+      else if (!guard.skips('dark matter')) guard.run('dark matter', draw);
+    }
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;
@@ -3100,9 +3163,14 @@ export class RenderResources {
       enc.copyBufferToBuffer(this.tsResolveBuf, 0, dstBuf, 0, TIMESTAMP_FRAME_BYTES);
     }
 
+    const whole = !this.dustAccumulating && !this.telescope?.pending && !stats.spawnsThisFrame, picture = this.keep;
+    const viewNow = picture && shown && this.encoding !== 'pq' && !this.profiling && !this.owner.probeArea ? cameraViewKey(camera) + paramsEpoch : '';
+    const kept = viewNow && picture!.wants(viewNow, whole) ? picture!.copy(this.device, enc, shown!, this.gamut, viewNow, whole) : null;
+
     this.inFlightGpuFrames++;
     this.device.queue.submit([enc.finish()]);
     freeRetired(this.device);
+    kept?.();
     this.film?.pollMeter();
     const lease = this.lease!;
     const done = this.device.queue.onSubmittedWorkDone();
@@ -3185,7 +3253,7 @@ export class RenderResources {
     this.darkPass.encode(enc, target, this.format, this.darkScene.scene, camera, obs, darkOnly(obs));
   }
 
-  private encodeDetectorFrame(previous: FrameTelemetry, target: GPUTextureView, timed: boolean, obs: ObsState) {
+  private encodeDetectorFrame(previous: FrameTelemetry, target: () => GPUTextureView, timed: boolean, obs: ObsState) {
     const start = performance.now();
     let reweighted = false;
     const enc = this.device!.createCommandEncoder();
@@ -3282,7 +3350,7 @@ export class RenderResources {
         params,
         warmCam,
         obs,
-        benchTargetView,
+        () => benchTargetView,
         false,
         false,
         false,
@@ -3315,7 +3383,7 @@ export class RenderResources {
     for (let f = 0; f < numFrames; f++) {
       const camF: CameraState = { ...cameras[f]!, width: w, height: h };
       const { enc, stats, sfStats, cpuStages, tsMask, activeSplatCount } =
-        this.encodeSingleDisplayFrame(params, camF, obs, benchTargetView, false, false, useTs);
+        this.encodeSingleDisplayFrame(params, camF, obs, () => benchTargetView, false, false, useTs);
 
       if (useTs && benchTsBuf && this.tsQuerySet && this.tsResolveBuf && tsMask !== 0) {
         enc.resolveQuerySet(this.tsQuerySet, 0, TIMESTAMP_QUERY_COUNT, this.tsResolveBuf, 0);
