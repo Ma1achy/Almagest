@@ -2,7 +2,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { KINDS } from '../../../src/kinds/index';
 import { SCENES } from '../../../src/kinds/scenes';
-import { layoutsOf, rowValues } from '../../../src/engine/compose';
+import { kindCode, layoutsOf, rowValues } from '../../../src/engine/compose';
+import { FAMILIES } from '../../../src/engine/matter/families/index';
+import type { MaterialRow } from '../../../src/engine/matter/types';
 import { newFields } from '../../../src/engine/fields/stubs';
 import { cellKey, type Cell, type Item, type PlaceContext, type SettingsSpec } from '../../../src/engine/kind';
 import { cellLevel } from '../../../src/engine/place';
@@ -35,6 +37,13 @@ describe.each(KINDS.map(k => [k.id, k] as const))('%s', (id, k) => {
       const bad = row.fields.filter(f => { const v = row.read(a, 0)[f.name]!; return !(Array.isArray(v) ? v : [v]).every(Number.isFinite); });
       expect(bad.map(f => f.name)).toEqual([]);
     }
+  });
+
+  it('names every family of matter that its materials belong to, and has no other in its shader', () => {
+    const { row, piece } = layoutsOf(k), met = new Set<string>(), look = (m: MaterialRow) => { met.add(FAMILIES[m.family]!.id); return 0; };
+    for (const item of items) { row.write(rowValues(k, item.data, 0n, BANDS), new Uint32Array(row.words), 0, look); for (const p of (item.pieces ?? []).slice(0, 200)) piece.write(k.piece!.values(p), new Uint32Array(piece.words), 0, look); }
+    met.delete('plain'); expect([...met].filter(f => !k.matter?.includes(f))).toEqual([]); expect((k.matter ?? []).filter(f => !FAMILIES.some(x => x.id === f))).toEqual([]);
+    const code = kindCode(k), text = (f: string) => code.includes(`fn mat_${f}(`); for (const f of FAMILIES) expect(text(f.id), f.id).toBe(f.id === 'plain' || !!k.matter?.includes(f.id));
   });
 
   it('gets better level by level', () => {

@@ -1,5 +1,4 @@
 /** The grounds of all spheres on the graphics card: one store of pages, made by workers, and what turns substances into light. Layouts: body/land.wgsl. */
-import { NEAR_BYTES, groundEye, groundWords, type GroundPlace } from '../../../engine/matter/ground';
 import { retire } from '../../gpu/retired';
 import { noteFault, spawn } from '../../../core/spawn';
 import { PC_PER_KM, convert, convertVector } from '../../../core/frames';
@@ -66,8 +65,6 @@ export interface LandOptions {
 }
 
 /** One sphere's ground. `row` names it in the table and among the shader's bodies for as long as it is in the scene. */
-/** Higher than this over a sphere no pixel is as small as a pebble, m: over the highest ground and what a long lens sees from there. */
-const NEAR_M = 1e5, NOWHERE: GroundPlace = { seed: 0, gravity: 1, ageGyr: 0, air: false, rainMm: 0 };
 interface Ground {
   sphere: Sphere; key: string; row: number; faces: number; sum: Float64Array;
   /** Of level ground, K: a value for every place and soil. */
@@ -102,7 +99,7 @@ export class LandStore {
     late: 0, coarser: 0 };
   /** In flight, how much wider texels are than fits the store, so that the makers keep up: an even, slowly changing width in place of late patches. */
   private hurry = 1; private fits = TEXEL_PX;
-  data!: GPUBuffer; readonly heads: GPUBuffer; /** The materials of the ground the eye is by (engine/matter/ground.ts). */ readonly near: GPUBuffer; private nearOf = ''; readonly sampler: GPUSampler;
+  data!: GPUBuffer; readonly heads: GPUBuffer; readonly sampler: GPUSampler;
   readonly tiles: Record<typeof TILES[number], GPUTexture>;
   readonly table: PageTable;
   /** Changes when `data` is another buffer. */
@@ -147,8 +144,6 @@ export class LandStore {
     this.head = new Float32Array(room * HEAD_FLOATS); this.bits = new Uint32Array(this.head.buffer);
     // The table first, then the heads, in one buffer: the trace has no binding to spare.
     this.heads = device.createBuffer({ label: 'ground pages', size: this.table.entries.byteLength + this.head.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.near = device.createBuffer({ label: 'ground materials', size: NEAR_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.device.queue.writeBuffer(this.near, 0, groundEye([0, 0, 0], 0, -1, NOWHERE));
     this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.scene(spheres);
   }
@@ -434,15 +429,11 @@ export class LandStore {
     // The large tables only when they are new.
     this.device.queue.writeBuffer(this.data, 0, d, 0, fresh ? SHARED : GLOW_AT);
     for (const g of this.grounds) this.body(g, scene, camera, frames, f, suns, pixelAngle);
-    this.look(bands);
   }
-  /** The materials of the lowest ground under the eye: only there can a grain be seen. */
-  private look(bands: Bands): void {
-    const g = this.grounds.reduce<Ground | null>((a, x) => x.eye && (!a || x.eye.highM < a.eye!.highM) ? x : a, null), q = this.device.queue;
-    if (!g?.eye) return;
-    const s = g.sphere, land = s.land!, place: GroundPlace = { seed: land.seed, gravity: land.gravity, ageGyr: land.oldestGyr, air: !!s.air, rainMm: 0 }, key = JSON.stringify([place, bands]);
-    if (key !== this.nearOf) { this.nearOf = key; q.writeBuffer(this.near, 0, groundWords(DRY, place, bands)); }
-    q.writeBuffer(this.near, 0, groundEye(g.eye.n, s.radiusM, g.eye.highM < NEAR_M ? g.row : -1, place));
+  /** The ground the eye is lowest over, and the eye from that world's middle: where a grain could be seen. */
+  get under(): { sphere: Sphere; row: number; n: V3; highM: number } | null {
+    const g = this.grounds.reduce<Ground | null>((a, x) => x.eye && (!a || x.eye.highM < a.eye!.highM) ? x : a, null);
+    return g?.eye ? { sphere: g.sphere, row: g.row, ...g.eye } : null;
   }
 
   private body(g: Ground, scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, suns: Sphere[], pixelAngle: number): void {
@@ -471,7 +462,7 @@ export class LandStore {
   destroy(): void {
     for (const w of this.makers) w.maker.stop();
     for (const name of TILES) this.tiles[name].destroy();
-    this.data.destroy(); this.heads.destroy(); this.near.destroy();
+    this.data.destroy(); this.heads.destroy();
   }
 }
 

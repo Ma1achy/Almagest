@@ -51,6 +51,8 @@ A job sees the record and nothing else: no clock, no chance outside the record's
 
 ## 5. The shader
 
+Name in `matter: ['grains', 'coat']` the families your materials belong to (`src/engine/matter/families`); `plain` is always there. Only those are in your shaders. A material of another family is drawn plain, and the console says so.
+
 Parts that move against one another are **joints**: `joints: { count: r => n, at: (r, t, out) => ... }` in the kind fills eight numbers a part (`setJoint` in `src/engine/joints.ts`): from the place at rest to the place at that moment, of the record and the clock alone. In the shader `jointed(joint(it, i), p)` moves a place with one part, `skinned(it, p, n, parts, shares)` a skin over up to four. `reachM` and the groups' radii must hold every pose. A swaying plant or a turning wheel needs none of this: one number in the `time` block does.
 
 Two functions. They bind nothing and read `pool` only through the readers.

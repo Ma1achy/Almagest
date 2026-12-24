@@ -1,7 +1,7 @@
 /** Which things have their rows in the pool, and which made meshes. A thing enters when it is first drawn and leaves when the room is wanted and nobody has drawn it for a while. */
 import type { Bands } from '../../photometric/body/frame';
 import type { Moment } from '../../universe/clock';
-import { layoutsOf, rowValues } from '../compose';
+import { layoutsOf, materialsOf, rowValues } from '../compose';
 import type { Entry } from '../items';
 import { JOINT_WORDS } from '../joints';
 import type { Made } from '../kind';
@@ -35,7 +35,7 @@ export class Residents {
   item(entry: Entry, t: Moment, bands: Bands, bandsKey: string): Resident | null {
     let r = this.items.get(entry.key);
     if (r && r.entry !== entry) { this.leave(entry.key, r); r = undefined; }
-    const { row, piece } = layoutsOf(entry.kind), k = entry.kind, data = entry.item.data as object, words = this.pool;
+    const { row, piece } = layoutsOf(entry.kind), k = entry.kind, materialRow = materialsOf(k, this.materialRow), data = entry.item.data as object, words = this.pool;
     if (!r) {
       const list = entry.item.pieces, pieces = list?.length ?? 1, slot = this.slots.pop();
       if (slot === undefined) return this.squeeze() ? this.item(entry, t, bands, bandsKey) : null;
@@ -49,12 +49,12 @@ export class Residents {
         return this.squeeze() ? this.item(entry, t, bands, bandsKey) : null;
       }
       r = { entry, slot, rowAt, piecesAt, pieces, pieceWords: piece.words, jointsAt, joints, bands: bandsKey, moment: t, last: this.picture, serial: ++this.serial };
-      row.write(rowValues(k, data, t, bands), words.words, rowAt, this.materialRow);
+      row.write(rowValues(k, data, t, bands), words.words, rowAt, materialRow);
       words.touch(rowAt, row.words);
       for (let i = 0; i < pieces; i++) {
         const at = piecesAt + i * piece.words;
         words.words[at] = slot * HEAD.words;
-        if (list) piece.write(k.piece!.values(list[i] as object), words.words, at, this.materialRow);
+        if (list) piece.write(k.piece!.values(list[i] as object), words.words, at, materialRow);
       }
       if (pieces) words.touch(piecesAt, pieces * piece.words);
       this.items.set(entry.key, r);
@@ -62,8 +62,8 @@ export class Residents {
     }
     r.last = this.picture;
     if (k.joints && r.moment !== t) { this.pose(r, t); if (!k.time) r.moment = t; }
-    if (k.time && r.moment !== t) { row.write(k.time(data, t) as Record<string, unknown>, words.words, r.rowAt, this.materialRow, 'time'); words.touch(r.rowAt + row.blocks.time.at, row.blocks.time.words); r.moment = t; }
-    if (k.band && r.bands !== bandsKey) { row.write(k.band(data, bands) as Record<string, unknown>, words.words, r.rowAt, this.materialRow, 'band'); words.touch(r.rowAt + row.blocks.band.at, row.blocks.band.words); }
+    if (k.time && r.moment !== t) { row.write(k.time(data, t) as Record<string, unknown>, words.words, r.rowAt, materialRow, 'time'); words.touch(r.rowAt + row.blocks.time.at, row.blocks.time.words); r.moment = t; }
+    if (k.band && r.bands !== bandsKey) { row.write(k.band(data, bands) as Record<string, unknown>, words.words, r.rowAt, materialRow, 'band'); words.touch(r.rowAt + row.blocks.band.at, row.blocks.band.words); }
     r.bands = bandsKey;
     return r;
   }

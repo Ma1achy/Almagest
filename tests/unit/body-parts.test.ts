@@ -10,9 +10,8 @@ import { livingStandIn, mixes, parts } from './engine/trace-parts';
 const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 describe('optional parts of the body trace', () => {
   it('leave no mark when there are none: the text is that of before there were places', () => {
-    // The trace's own text without its marks. The ground's materials are left out: they change with every family (engine/matter), and have tests of their own.
-    const own = bodyTraceCode().replace(/const GROUND_WORDS = [\s\S]*?(?=\/\/ What the ground looks like close by)/, '');
-    expect(own).not.toContain('fn mat_young'); expect(hash(own)).toBe('825475b2a8404918');
+    // It changes when the trace itself is edited, and then only.
+    expect(hash(bodyTraceCode())).toBe('8a33de2b60bc5f77');
     for (const code of Object.values(mixes())) expect(code).not.toContain('#place');
   });
   it('stand in one written order, however they are asked', () => {

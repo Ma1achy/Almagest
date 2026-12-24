@@ -260,7 +260,7 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
   return hit;
 }
 
-// `slope`, `soils`: as the pages have them, for the shape of the ground and its heat. `high`: its height, km. What only the eye sees close by (ground-matter.wgsl):
+// `slope`, `soils`: as the pages have them, for the shape of the ground and its heat. `high`: its height, km. What only the eye sees close by, where the part `close` is on (ground-matter.wgsl):
 // `grain`, to be added to the slope for the light alone; `sand`, by how much the second soil's own pattern changes its colour; `sent` and `spread` have it in them.
 struct Lie { slope: vec3f, spread: f32, sent: vec3f, high: f32, strewn: vec4f, soils: array<f32, 8>, grain: vec3f, sand: vec3f }
 fn lie_on(o: ptr<function, Lie>, f: FaceSpot, s: PageSpot, w: f32) {
@@ -306,7 +306,9 @@ fn land_lie(off: vec3f, level: f32) -> Lie {
       s = page_spot(f, s.level - 1u);
     }
   }
-  return ground_near(o, off);
+  o.sand = vec3f(1.0);
+  // #place lie
+  return o;
 }
 
 const EDGE_GROWS = 1.15;

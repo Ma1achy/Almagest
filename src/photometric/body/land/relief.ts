@@ -9,7 +9,7 @@ import { climateOf, lies, weathered, type Weathered } from './weathered';
 import type { V3 } from '../light';
 
 /** What a sphere's land is made from; everything else follows. */
-export interface Land { seed: number; gravity: number; oldestGyr: number }
+export interface Land { seed: number; gravity: number; oldestGyr: number; /** Drawn with the grain of its soils close by (close.ts). Off when left out: then neither shader nor pages know of it. */ close?: boolean }
 export interface World extends Land { radiusM: number; law: CraterLaw; low: V3; basins: Crater[]; weathered: Weathered }
 export function world(land: Land, radiusM: number): World {
   const law: CraterLaw = { g: land.gravity, mars: true, wear: 2, dmin: 6, wet: [exposure(3.55), exposure(3.75)] };

@@ -102,7 +102,7 @@ So a near surface costs about 100 hash reads a pixel, a far one almost none; no 
 
 ## On the ground
 
-Close by the ground is made of these rows too (`ground.ts`, `body/ground-matter.wgsl`); there is no second way. The pages of the ground say, from the place's history, which soils lie there and how much of each; `groundRows` says how each is built on that world: its pull, its age, whether there is air to carry sand and rain to round stones.
+Switched off by default: a land says `close: true` (body/land/relief.ts), and only then are its shader text and its buffer there (the part `close` of the trace, `body/land/close.ts`). Close by such a ground is made of these rows too (`ground.ts`, `body/ground-matter.wgsl`); there is no second way. The pages of the ground say, from the place's history, which soils lie there and how much of each; `groundRows` says how each is built on that world: its pull, its age, whether there is air to carry sand and rain to round stones.
 
 - Where a pixel is narrower than 0.6 m, soils lie in patches beside one another instead of being mixed, and each has its grains, crystals or beds. Level bedrock shows its joints, steep bedrock its beds. Pebbles finer than a hand lie over it, as many as the pages count.
 - Each soil's colour, openness and roughness are taken over the mean of its own row. So the mean of the ground stays what the pages give it, at every distance.
