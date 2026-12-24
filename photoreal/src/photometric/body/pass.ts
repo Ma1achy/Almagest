@@ -1,4 +1,5 @@
 /** The star system's layer on the graphics card: what the galaxy's passes read of it (docs/planet-architecture.md 2.11, 3.3). */
+import { computePipeline } from '../gpu/pipelines';
 import { retire } from '../gpu/retired';
 import traceWgsl from '../../shaders/photometric/body/trace.wgsl?raw';
 import airWgsl from '../../shaders/photometric/body/air.wgsl?raw';
@@ -47,7 +48,7 @@ export class BodyPass {
   makePage?: LandOptions['make'];
   /** Layers of the store of ground pages: read when the first ground comes. */
   landLayers?: number;
-  private readonly pipe: GPUComputePipeline;
+  private made?: GPUComputePipeline;
   private readonly view: GPUBuffer;
   /** Light sent out by heat, a layer for each lit sphere, and what each layer holds. */
   private warm!: GPUTexture; private warmOf: string[] = [];
@@ -55,22 +56,25 @@ export class BodyPass {
   private airOf = '';
   private buffers: GPUBuffer[] = [];
   private bg: GPUBindGroup | null = null;
-  private readonly strips: { rows: GPUBuffer; bg: GPUBindGroup }[];
+  private readonly strips: { rows: GPUBuffer; bg?: GPUBindGroup }[];
 
   constructor(private readonly device: GPUDevice, private readonly onLand: () => void = () => {}) {
     this.land = new LandStore(device, [], onLand);
-    this.pipe = device.createComputePipeline({ label: 'body trace', layout: 'auto',
-      compute: { module: device.createShaderModule({ code: bodyTraceCode(), label: 'body trace' }), entryPoint: 'body_trace' } });
     this.view = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.air = device.createBuffer({ label: 'air', size: AIR_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.strips = Array.from({ length: STRIPS }, () => {
-      const rows = device.createBuffer({ label: 'body strip', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-      return { rows, bg: device.createBindGroup({ layout: this.pipe.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: rows } }] }) };
-    });
+    this.strips = Array.from({ length: STRIPS }, () => ({ rows: device.createBuffer({ label: 'body strip', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }) }));
     this.front = device.createTexture({ label: 'layer front', size: [1, 1], format: 'rgba32float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     this.size(1, 1);
   }
+
+  private get plan(): GPUComputePipelineDescriptor {
+    return { label: 'body trace', layout: 'auto', compute: { module: this.device.createShaderModule({ code: bodyTraceCode(), label: 'body trace' }), entryPoint: 'body_trace' } };
+  }
+  /** Compiled at the first system, not before. compile() does it in the background; who draws without having waited pays for it there. */
+  private get pipe(): GPUComputePipeline { return this.made ??= this.device.createComputePipeline(this.plan); }
+  get compiled(): boolean { return !!this.made; }
+  async compile(): Promise<void> { if (!this.made) { const p = await computePipeline(this.device, 'body trace', this.plan); this.made ??= p; } }
 
   /** True when the planes were made again: every pass that reads them must bind again. */
   size(width: number, height: number): boolean {
@@ -191,7 +195,9 @@ export class BodyPass {
       const p = enc.beginComputePass({ label: 'body trace', timestampWrites: timestampWrites && (from !== undefined || to !== undefined)
         ? { querySet: timestampWrites.querySet, beginningOfPassWriteIndex: from, endOfPassWriteIndex: to } : undefined });
       p.setPipeline(this.pipe);
-      p.setBindGroup(0, this.bg!); p.setBindGroup(1, this.strips[k]!.bg);
+      p.setBindGroup(0, this.bg!); 
+      const strip = this.strips[k]!;
+      p.setBindGroup(1, strip.bg ??= this.device.createBindGroup({ layout: this.pipe.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: strip.rows } }] }));
       p.dispatchWorkgroups(Math.ceil(this.light.width / 8), Math.min(this.stripGroups, groups - k * this.stripGroups));
       p.end();
     }

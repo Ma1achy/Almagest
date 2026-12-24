@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { CLOSURE_DEFAULTS, ClosurePages, closurePipes, pieces, type ClosureHost, type ClosureScene } from '../../src/photometric/volume/closure';
+import { CLOSURE_DEFAULTS, ClosurePages, type ClosurePipes, pieces, type ClosureHost, type ClosureScene } from '../../src/photometric/volume/closure';
 import { GpuClock, SUBMIT_BUDGET_MS } from '../../src/photometric/gpu/submit-budget';
 import { defaultCamera } from '../../src/rosse-core/camera';
 import { handMarch } from '../../tools/gpu-safe/hook.mjs';
@@ -15,11 +15,12 @@ Object.assign(globalThis, { GPUTextureUsage: { STORAGE_BINDING: 8, TEXTURE_BINDI
 function bench(perRay: number | null) {
   const log: { kind: string; first: number; pairs: number; submit: number }[] = []; let submit = 0; const spent: number[] = [];
   const any: any = new Proxy(function () {}, { get: (_, k) => k === 'width' ? 95 : k === 'height' ? 60 : k === 'depthOrArrayLayers' ? 128 : k === Symbol.toPrimitive ? () => 0 : any, apply: () => any });
-  const dev: any = new Proxy({}, { get: (_, k) => k === 'createComputePipeline' ? (d: any) => ({ name: d.compute.entryPoint, getBindGroupLayout: () => any }) : any });
+  const dev: any = any, pipe = (name: string): any => ({ name, getBindGroupLayout: () => any });
+  const pipes: ClosurePipes = { buildL: any, uL: any, buildPipe: pipe('cl_build'), fillPipe: pipe('cl_fill'), nearPipe: pipe('cl_near'), readPipe: pipe('main') };
   const pass = () => { let pipe: any, at = 0; return { setPipeline: (p: any) => { pipe = p; }, setBindGroup: (i: number, _g: any, o?: number[]) => { if (i === 2 && o) at = o[0]! / 256; }, end() {}, dispatchWorkgroups: (_x: number, y: number) => { log.push({ kind: pipe.name, first: at, pairs: y, submit }); } }; };
   const enc: any = { beginComputePass: pass, copyTextureToTexture() {} };
-  const host = { code: '', readCode: '', marchLayout: any, vtLayout: any, light() {}, regions: { grid: () => ({ texture: any, tile: 16 }), group: any, fill() {} }, halton: () => .5 } as ClosureHost;
-  const pages = new ClosurePages(dev, 1512, 945, host, { ...any, clip: any, nearPlanes: [any, any], oldPlanes: [any, any, any], froxelTile: 16, froxelSlices: 128, starMap: any } as ClosureScene, closurePipes(dev, host), { ...CLOSURE_DEFAULTS, inside: true });
+  const host = { light() {}, regions: { grid: () => ({ texture: any, tile: 16 }), group: any, fill() {} }, halton: () => .5 } as ClosureHost;
+  const pages = new ClosurePages(dev, 1512, 945, host, { ...any, clip: any, nearPlanes: [any, any], oldPlanes: [any, any, any], froxelTile: 16, froxelSlices: 128, starMap: any } as ClosureScene, pipes, { ...CLOSURE_DEFAULTS, inside: true });
   pages.discs = [{ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, centre: [0, 0, 0] }];
   const by = perRay === null ? undefined : { ms: (rays: number) => rays * perRay, budget: SUBMIT_BUDGET_MS, cut: (ms: number) => { spent.push(ms); submit++; } };
   return { pages, enc, any, log, spent, by };

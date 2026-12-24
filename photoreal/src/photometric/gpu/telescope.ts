@@ -1,4 +1,5 @@
 import type { Lease } from './context';
+import { computePipeline } from './pipelines';
 import { ghostPupil } from '../observe/artefacts';
 import shader from '../../shaders/photometric/telescope.wgsl?raw';
 import pyramidShader from '../../shaders/photometric/telescope-pyramid.wgsl?raw';
@@ -44,7 +45,8 @@ type Stage = (typeof stages)[number] | SplitStage;
 type Call = [Stage, number, number, number];
 type Block = { dx: number; dy: number; transfer: GPUBuffer };
 type Group = { first: number; count: number; transfer: GPUBuffer };
-type Job = { layer: number; group: GPUBindGroup; meterGroup?: GPUBindGroup; offset: number; calls: Call[]; pipeSet?: GPUComputePipeline[] };
+type Job = { layer: number; group: GPUBindGroup; meterGroup?: GPUBindGroup; offset: number; calls: Call[]; pipeSet?: StageSet };
+type StageSet = { n: number; packed: boolean };
 /** The last stages that can meter the image as they write it (telescope-meter.wgsl). */
 type Metered = 'pinholeMeter' | 'finish3Meter' | 'near2Meter';
 type Planes = [scene: GPUBuffer, result: GPUBuffer];
@@ -57,6 +59,200 @@ const PARAM_BYTES = 256;
 const PLAN_CACHE_BYTES = Math.min(256 << 20, deviceMemoryBudget().budgetBytes / 16);
 
 // Scene and result are separate so each tile sees the same unfiltered halo.
+/** Made at its first use. */
+const once = <T>(make: () => T) => { let made: { it: T } | undefined; return () => (made ??= { it: make() }).it; };
+
+/**
+ * The telescope's layouts and pipelines, one set a device: a picture of another size keeps them. Each pipeline is made when a plan first
+ * asks for it, so nothing is compiled that the present optics do not use.
+ */
+class TelescopePipes {
+  private static readonly all = new WeakMap<GPUDevice, TelescopePipes>();
+  static of(device: GPUDevice, lease?: Lease): TelescopePipes {
+    let set = this.all.get(device);
+    if (!set) this.all.set(device, set = new TelescopePipes(device));
+    if (lease) set.lease = lease;
+    return set;
+  }
+  private lease?: Lease;
+  readonly layout: GPUBindGroupLayout;
+  readonly pyramidLayout: GPUBindGroupLayout;
+  readonly brightExtractLayout: GPUBindGroupLayout;
+  readonly meterLayouts: [image: GPUBindGroupLayout, meter: GPUBindGroupLayout];
+  readonly pointLayout: GPUBindGroupLayout;
+  readonly brightExtract: () => GPUComputePipeline;
+  readonly stageFor: (stage: (typeof stages)[number], n: number, packed: boolean) => GPUComputePipeline;
+  readonly splitFor: (stage: SplitStage, reach: number, packed: boolean) => GPUComputePipeline;
+  readonly meterFor: (stage: Exclude<Metered, 'near2Meter'>, n: number, packed: boolean) => GPUComputePipeline;
+  readonly deposit: () => GPUComputePipeline;
+  readonly mergeDeposits: (packed: boolean) => GPUComputePipeline;
+  /** Make what `ask` asks for in the background, one after another. */
+  readonly warm: (ask: (set: TelescopePipes) => void) => Promise<void>;
+
+  private constructor(device: GPUDevice) {
+    const pipeline = (descriptor: GPUComputePipelineDescriptor) => {
+      const create = () => device.createComputePipeline(descriptor), { lease } = this;
+      return lease?.active ? lease.scope(`Telescope pipeline ${descriptor.compute.entryPoint}`, create) : create();
+    };
+    const cache = new Map<string, GPUComputePipeline>();
+    let ahead: [string, () => GPUComputePipelineDescriptor][] | null = null;
+    const get = (key: string, plan: () => GPUComputePipelineDescriptor): GPUComputePipeline => {
+      const made = cache.get(key);
+      if (made) return made;
+      if (ahead) { ahead.push([key, plan]); return undefined!; }
+      const pipe = pipeline(plan());
+      cache.set(key, pipe);
+      return pipe;
+    };
+    this.warm = async ask => {
+      const list = ahead = [];
+      try { ask(this); } finally { ahead = null; }
+      for (const [key, plan] of list as [string, () => GPUComputePipelineDescriptor][]) {
+        if (cache.has(key)) continue;
+        const d = plan(), pipe = await computePipeline(device, `telescope ${d.compute.entryPoint}`, d);
+        // A frame may have needed it meanwhile and made its own.
+        if (!cache.has(key)) cache.set(key, pipe);
+      }
+    };
+    const sources = {
+      'telescope.wgsl': shader,
+      'light-planes.wgsl': floatPlanes,
+      'telescope-meter.wgsl': meterShader,
+      'telescope-split.wgsl': splitShader,
+      'meter-bins.wgsl': meterBins,
+      'splat-types.wgsl': splatTypes,
+      'generated/abi.wgsl': abiWgsl,
+      'generated/constants.wgsl': constantsWgsl,
+      'scene-buffers.wgsl': records,
+    };
+    // The same shaders over either format of the two planes.
+    const packedSources = { ...sources, 'light-planes.wgsl': packedPlanes, 'packed-light.wgsl': packedLight };
+    const modules = new Map<string, GPUShaderModule>();
+    // `size`: WebKit cannot specialise one module with two values of the same override, so each value has a module of its own.
+    const moduleFor = (entry: string, packed: boolean, size = 0) => {
+      const key = `${entry}:${packed}:${size}`;
+      let made = modules.get(key);
+      if (!made) modules.set(key, made = device.createShaderModule({ label: `telescope ${entry}`, code: resolveWgslModule(entry, packed ? packedSources : sources) }));
+      return made;
+    };
+    this.layout = device.createBindGroupLayout({
+      entries: Array.from({ length: 9 }, (_, binding) => ({
+        binding,
+        visibility: GPUShaderStage.COMPUTE,
+        buffer: {
+          type:
+            binding === 0
+              ? 'uniform'
+              : binding <= 3 || binding === 8
+                ? 'storage'
+                : 'read-only-storage',
+          hasDynamicOffset: binding === 0,
+        },
+      })),
+    });
+    const layout = device.createPipelineLayout({ bindGroupLayouts: [this.layout] });
+    const pyramidModule = once(() => device.createShaderModule({ label: 'telescope pyramid', code: pyramidShader }));
+    this.pyramidLayout = device.createBindGroupLayout({
+      entries: Array.from({ length: 8 }, (_, binding) => ({
+        binding,
+        visibility: GPUShaderStage.COMPUTE,
+        buffer: {
+          type: binding === 0 ? 'uniform' : binding === 2 ? 'storage' : 'read-only-storage',
+          hasDynamicOffset: binding === 0,
+        },
+      })),
+    });
+    const pyrLayout = device.createPipelineLayout({ bindGroupLayouts: [this.pyramidLayout] });
+    const brightModule = () => device.createShaderModule({
+      label: 'telescope bright',
+      code: resolveWgslModule('telescope-bright.wgsl', {
+        'telescope-bright.wgsl': brightShader,
+        'splat-types.wgsl': splatTypes,
+        'dust-knots.wgsl': dustKnots,
+        'generated/abi.wgsl': abiWgsl,
+        'generated/constants.wgsl': constantsWgsl,
+        'scene-buffers.wgsl': records,
+      }),
+    });
+    this.brightExtractLayout = device.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 7, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
+        { binding: 8, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
+        { binding: 9, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
+        { binding: 10, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 11, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 12, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 13, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
+        { binding: 14, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
+      ],
+    });
+    const brightLayout = device.createPipelineLayout({ bindGroupLayouts: [this.brightExtractLayout] });
+    this.brightExtract = once(() => pipeline({
+      layout: brightLayout,
+      compute: { module: brightModule(), entryPoint: 'extractBrightStars' },
+    }));
+    // Six storage buffers: scene, result, scratch, sums, roots and the bins.
+    const entry = (binding: number, type: GPUBufferBindingType, hasDynamicOffset = false) =>
+      ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type, hasDynamicOffset } });
+    this.meterLayouts = [
+      device.createBindGroupLayout({ entries: [entry(0, 'uniform', true), entry(1, 'storage'), entry(2, 'storage'),
+        entry(3, 'storage'), entry(5, 'read-only-storage'), entry(6, 'read-only-storage')] }),
+      device.createBindGroupLayout({ entries: [entry(0, 'uniform'), entry(1, 'uniform'), entry(2, 'storage')] }),
+    ];
+    const meterLayout = device.createPipelineLayout({ bindGroupLayouts: this.meterLayouts });
+    this.meterFor = (stage, n, packed) => {
+      const key = `${stage}:${stage === 'pinholeMeter' ? '' : n}:${packed}`;
+      return get(key, () => ({ layout: meterLayout, compute: { module: moduleFor('telescope-meter.wgsl', packed, stage === 'finish3Meter' ? n : 0), entryPoint: stage,
+        constants: stage === 'finish3Meter' ? { N: n, LANES: n / 4 } : undefined } }));
+    };
+    this.splitFor = (stage, reach, packed) => {
+      const near = stage === 'near2' || stage === 'near2Meter', key = `${stage}:${near ? reach : ''}:${packed}`;
+      return get(key, () => ({ layout: stage === 'near2Meter' ? meterLayout : layout, compute: { module: moduleFor('telescope-split.wgsl', packed, near ? reach : 0), entryPoint: stage,
+        constants: near ? { REACH: reach } : undefined } }));
+    };
+    this.stageFor = (stage, n, packed) => {
+      const pyramid = stage === 'restrict2x' || stage === 'conv64Rgb' || stage === 'brightGather';
+      const sized = stage === 'rows3' || stage === 'columns' || stage === 'finish3';
+      const planes = packed && ['pinhole', 'rows3', 'finish3'].includes(stage);
+      const key = `${stage}:${sized ? n : ''}:${planes}`;
+      return get(key, () => (pyramid ? { layout: pyrLayout, compute: { module: pyramidModule(), entryPoint: stage } } : {
+        layout, compute: { module: moduleFor('telescope.wgsl', planes, sized ? n : 0), entryPoint: stage,
+          constants: sized ? { N: n, LANES: stage === 'columns' && (n === 256 || n === 512) ? n / 8 : n / 4 } : undefined },
+      }));
+    };
+
+    // A separate layout keeps the FFT within the eight-storage-buffer limit.
+    this.pointLayout = device.createBindGroupLayout({
+      entries: [0, 1, 7, 9].map((binding) => ({
+        binding,
+        visibility: GPUShaderStage.COMPUTE,
+        buffer: { type: binding === 0 ? 'uniform' : binding === 7 ? 'read-only-storage' : 'storage' },
+      })),
+    });
+    const pointLayout = device.createPipelineLayout({ bindGroupLayouts: [this.pointLayout] });
+    const pointPipeline = (entryPoint: string, packed = false) =>
+      pipeline({ layout: pointLayout, compute: { module: moduleFor('telescope.wgsl', packed), entryPoint } });
+    this.deposit = once(() => pointPipeline('deposit'));
+    const merges = [once(() => pointPipeline('mergeDeposits')), once(() => pointPipeline('mergeDeposits', true))];
+    this.mergeDeposits = packed => merges[Number(packed)]!();
+  }
+}
+
+/** The ideal camera of the first picture needs these two and no more. */
+export const warmFirst = (device: GPUDevice) => TelescopePipes.of(device).warm(p => { p.meterFor('pinholeMeter', 0, true); p.stageFor('pinhole', 0, true); });
+/** What a real telescope draws a moving or still view with (telescope-plan.ts: a split or a single transform), before anybody picks one. */
+export const warmLater = (device: GPUDevice) => TelescopePipes.of(device).warm(p => {
+  for (const stage of ['down2', 'up2'] as const) p.splitFor(stage, 0, true);
+  for (const reach of [2, 3]) { p.splitFor('near2Meter', reach, true); p.splitFor('near2', reach, true); }
+  for (const stage of ['rows3', 'columns', 'finish3'] as const) p.stageFor(stage, 256, true);
+  p.meterFor('finish3Meter', 256, true);
+});
+
 // Keep transfer functions and dispatch plans resident across camera motion.
 export class TelescopePass {
   // Direct display frames never render to the intermediate scene texture.
@@ -79,13 +275,7 @@ export class TelescopePass {
   input!: GPUBuffer;
   result!: GPUBuffer;
   private readonly stride: number;
-  private readonly layout: GPUBindGroupLayout;
-  private readonly pyramidLayout: GPUBindGroupLayout;
-  private readonly pyramidRestrict: GPUComputePipeline;
-  private readonly pyramidConv64: GPUComputePipeline;
-  private readonly pyramidBrightGather: GPUComputePipeline;
-  private readonly brightExtractLayout: GPUBindGroupLayout;
-  private readonly brightExtractPipe: GPUComputePipeline;
+  private readonly pipes: TelescopePipes;
   private readonly brightExtractParams: GPUBuffer;
   private pyrSumsExactBuf?: GPUBuffer;
   private pyrEnvKBuf?: GPUBuffer;
@@ -104,11 +294,8 @@ export class TelescopePass {
   get layerCount() {
     return this.layers;
   }
-  private readonly pipelinesFor: (n: number, packed: boolean) => GPUComputePipeline[];
-  private pipelines: GPUComputePipeline[] = [];
-  private readonly splitFor: (stage: SplitStage, reach: number, packed: boolean) => GPUComputePipeline;
-  private readonly meterFor: (stage: Exclude<Metered, 'near2Meter'>, n: number, packed: boolean) => GPUComputePipeline;
-  private readonly meterLayouts: [image: GPUBindGroupLayout, meter: GPUBindGroupLayout];
+  /** Transform length and plane format of the plan's own stages. */
+  private stages: StageSet = { n: 256, packed: false };
   private meterGroup?: GPUBindGroup;
   /** Of the prepared plan: its last pass can fill the light meter's bins. */
   private meterStage?: { stage: Metered; n: number };
@@ -129,9 +316,6 @@ export class TelescopePass {
   private points?: GPUBuffer;
   private pointGroup?: GPUBindGroup;
   private readonly pointParams: GPUBuffer;
-  private readonly pointLayout: GPUBindGroupLayout;
-  private readonly deposit: GPUComputePipeline;
-  private readonly mergeDeposits: (packed: boolean) => GPUComputePipeline;
   private deposits?: GPUBuffer;
   private rasterBindings?: GPUBuffer[];
   private raster?: GPUBuffer;
@@ -164,74 +348,12 @@ export class TelescopePass {
     lease?: Lease,
     private readonly spare?: () => GPUBuffer,
   ) {
-    const pipeline = (descriptor: GPUComputePipelineDescriptor) => {
-      const create = () => device.createComputePipeline(descriptor);
-      return lease ? lease.scope(`Telescope pipeline ${descriptor.compute.entryPoint}`, create) : create();
-    };
     this.pointParams = device.createBuffer({
       size: PARAM_BYTES,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.stride = Math.ceil(width / 16) * 16;
     this.sizePlanes(false);
-    const sources = {
-      'telescope.wgsl': shader,
-      'light-planes.wgsl': floatPlanes,
-      'telescope-meter.wgsl': meterShader,
-      'telescope-split.wgsl': splitShader,
-      'meter-bins.wgsl': meterBins,
-      'splat-types.wgsl': splatTypes,
-      'generated/abi.wgsl': abiWgsl,
-      'generated/constants.wgsl': constantsWgsl,
-      'scene-buffers.wgsl': records,
-    };
-    // The same shaders over either format of the two planes.
-    const packedSources = { ...sources, 'light-planes.wgsl': packedPlanes, 'packed-light.wgsl': packedLight };
-    const modules = new Map<string, GPUShaderModule>();
-    const moduleFor = (entry: string, packed: boolean) => {
-      const key = entry + packed;
-      let made = modules.get(key);
-      if (!made) modules.set(key, made = device.createShaderModule({ label: `telescope ${entry}`, code: resolveWgslModule(entry, packed ? packedSources : sources) }));
-      return made;
-    };
-    const module = moduleFor('telescope.wgsl', false);
-    this.layout = device.createBindGroupLayout({
-      entries: Array.from({ length: 9 }, (_, binding) => ({
-        binding,
-        visibility: GPUShaderStage.COMPUTE,
-        buffer: {
-          type:
-            binding === 0
-              ? 'uniform'
-              : binding <= 3 || binding === 8
-                ? 'storage'
-                : 'read-only-storage',
-          hasDynamicOffset: binding === 0,
-        },
-      })),
-    });
-    const layout = device.createPipelineLayout({ bindGroupLayouts: [this.layout] });
-    // Specialise only the transforms. In particular the direct and film
-    // paths should not have to compile three variants of every pipeline.
-    const cache = new Map<string, GPUComputePipeline[]>();
-    const fixed = stages.map(entryPoint =>
-      ['rows3', 'finish3', 'columns', 'restrict2x', 'conv64Rgb', 'brightGather'].includes(entryPoint)
-        ? undefined : pipeline({ layout, compute: { module, entryPoint } }));
-    const pyramidModule = device.createShaderModule({ label: 'telescope pyramid', code: pyramidShader });
-    this.pyramidLayout = device.createBindGroupLayout({
-      entries: Array.from({ length: 8 }, (_, binding) => ({
-        binding,
-        visibility: GPUShaderStage.COMPUTE,
-        buffer: {
-          type: binding === 0 ? 'uniform' : binding === 2 ? 'storage' : 'read-only-storage',
-          hasDynamicOffset: binding === 0,
-        },
-      })),
-    });
-    const pyrLayout = device.createPipelineLayout({ bindGroupLayouts: [this.pyramidLayout] });
-    this.pyramidRestrict = pipeline({ layout: pyrLayout, compute: { module: pyramidModule, entryPoint: 'restrict2x' } });
-    this.pyramidConv64 = pipeline({ layout: pyrLayout, compute: { module: pyramidModule, entryPoint: 'conv64Rgb' } });
-    this.pyramidBrightGather = pipeline({ layout: pyrLayout, compute: { module: pyramidModule, entryPoint: 'brightGather' } });
     this.brightBuf = device.createBuffer({
       size: 16 + this.maxBright * 32,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
@@ -240,112 +362,12 @@ export class TelescopePass {
       size: 48,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
-    const brightModule = device.createShaderModule({
-      label: 'telescope bright',
-      code: resolveWgslModule('telescope-bright.wgsl', {
-        'telescope-bright.wgsl': brightShader,
-        'splat-types.wgsl': splatTypes,
-        'dust-knots.wgsl': dustKnots,
-        'generated/abi.wgsl': abiWgsl,
-        'generated/constants.wgsl': constantsWgsl,
-        'scene-buffers.wgsl': records,
-      }),
-    });
-    this.brightExtractLayout = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
-        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-        { binding: 2, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        { binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        { binding: 7, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform' } },
-        { binding: 8, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-        { binding: 9, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'read-only-storage' } },
-        { binding: 10, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
-        { binding: 11, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
-        { binding: 12, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
-        { binding: 13, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
-        { binding: 14, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: 'unfilterable-float' } },
-      ],
-    });
-    this.brightExtractPipe = pipeline({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [this.brightExtractLayout] }),
-      compute: { module: brightModule, entryPoint: 'extractBrightStars' },
-    });
-    // Six storage buffers: scene, result, scratch, sums, roots and the bins.
-    const entry = (binding: number, type: GPUBufferBindingType, hasDynamicOffset = false) =>
-      ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type, hasDynamicOffset } });
-    this.meterLayouts = [
-      device.createBindGroupLayout({ entries: [entry(0, 'uniform', true), entry(1, 'storage'), entry(2, 'storage'),
-        entry(3, 'storage'), entry(5, 'read-only-storage'), entry(6, 'read-only-storage')] }),
-      device.createBindGroupLayout({ entries: [entry(0, 'uniform'), entry(1, 'uniform'), entry(2, 'storage')] }),
-    ];
-    const meterLayout = device.createPipelineLayout({ bindGroupLayouts: this.meterLayouts });
-    const meterCache = new Map<string, GPUComputePipeline>();
-    this.meterFor = (stage, n, packed) => {
-      const key = `${stage}:${stage === 'pinholeMeter' ? '' : n}:${packed}`;
-      let pipe = meterCache.get(key);
-      if (!pipe) {
-        pipe = pipeline({ layout: meterLayout, compute: { module: moduleFor('telescope-meter.wgsl', packed), entryPoint: stage,
-          constants: stage === 'finish3Meter' ? { N: n, LANES: n / 4 } : undefined } });
-        meterCache.set(key, pipe);
-      }
-      return pipe;
-    };
-    const splitCache = new Map<string, GPUComputePipeline>();
-    this.splitFor = (stage, reach, packed) => {
-      const near = stage === 'near2' || stage === 'near2Meter', key = `${stage}:${near ? reach : ''}:${packed}`;
-      let pipe = splitCache.get(key);
-      if (!pipe) {
-        pipe = pipeline({ layout: stage === 'near2Meter' ? meterLayout : layout, compute: { module: moduleFor('telescope-split.wgsl', packed), entryPoint: stage,
-          constants: near ? { REACH: reach } : undefined } });
-        splitCache.set(key, pipe);
-      }
-      return pipe;
-    };
-    this.pipelinesFor = (n, packed) => {
-      const key = `${n}:${packed}`;
-      let set = cache.get(key);
-      if (!set) {
-        set = stages.map((entryPoint, i) => {
-          if (entryPoint === 'restrict2x') return this.pyramidRestrict;
-          if (entryPoint === 'conv64Rgb') return this.pyramidConv64;
-          if (entryPoint === 'brightGather') return this.pyramidBrightGather;
-          const planes = packed && ['pinhole', 'rows3', 'finish3'].includes(entryPoint);
-          return !planes && fixed[i] || pipeline({
-            layout, compute: {
-              module: moduleFor('telescope.wgsl', planes), entryPoint,
-              constants: entryPoint === 'pinhole' ? undefined : {
-                N: n, LANES: entryPoint === 'columns' && (n === 256 || n === 512) ? n / 8 : n / 4,
-              },
-            },
-          });
-        });
-        cache.set(key, set);
-      }
-      return set;
-    };
-
-    // A separate layout keeps the FFT within the eight-storage-buffer limit.
-    this.pointLayout = device.createBindGroupLayout({
-      entries: [0, 1, 7, 9].map((binding) => ({
-        binding,
-        visibility: GPUShaderStage.COMPUTE,
-        buffer: { type: binding === 0 ? 'uniform' : binding === 7 ? 'read-only-storage' : 'storage' },
-      })),
-    });
-    const pointLayout = device.createPipelineLayout({ bindGroupLayouts: [this.pointLayout] });
-    const pointPipeline = (entryPoint: string, packed = false) =>
-      pipeline({ layout: pointLayout, compute: { module: moduleFor('telescope.wgsl', packed), entryPoint } });
-    this.deposit = pointPipeline('deposit');
-    const merge = pointPipeline('mergeDeposits');
-    let mergePacked: GPUComputePipeline | undefined;
-    this.mergeDeposits = (packed) => packed ? mergePacked ??= pointPipeline('mergeDeposits', true) : merge;
+    this.pipes = TelescopePipes.of(device, lease);
   }
 
   /** The light meter's camera, program and bins, for encode({ meter }). */
   bindMeter(obs: GPUBuffer, program: GPUBuffer, bins: GPUBuffer) {
-    this.meterGroup = this.device.createBindGroup({ layout: this.meterLayouts[1],
+    this.meterGroup = this.device.createBindGroup({ layout: this.pipes.meterLayouts[1],
       entries: [obs, program, bins].map((buffer, binding) => ({ binding, resource: { buffer } })) });
   }
 
@@ -580,7 +602,7 @@ export class TelescopePass {
       this.kernelScale = kernelScale;
       return;
     }
-    this.pipelines = this.pipelinesFor(n, this.packed);
+    this.stages = { n, packed: this.packed };
     // Grids of a split PSF: each level halves the last. The transforms see
     // only the coarsest one.
     const grids = [{ w: width, h: height, stride: this.stride }];
@@ -766,7 +788,7 @@ export class TelescopePass {
       if (!group) groups.set(key, group = this.bind(buffers));
       const last = calls.at(-1)![0];
       const meterGroup = this.meterStage?.stage === last + 'Meter'
-        ? device.createBindGroup({ layout: this.meterLayouts[0], entries: [0, 1, 2, 3, 5, 6].map(binding => ({
+        ? device.createBindGroup({ layout: this.pipes.meterLayouts[0], entries: [0, 1, 2, 3, 5, 6].map(binding => ({
           binding, resource: { buffer: buffers[binding]!, size: binding ? undefined : PARAM_BYTES } })) })
         : undefined;
       this.jobs.push({ layer, group, meterGroup, offset: index * stride, calls });
@@ -883,7 +905,7 @@ export class TelescopePass {
 
   private bind(buffers: GPUBuffer[]) {
     return this.device.createBindGroup({
-      layout: this.layout,
+      layout: this.pipes.layout,
       entries: buffers.map((buffer, binding) => ({
         binding,
         resource: { buffer, size: binding === 0 ? PARAM_BYTES : undefined },
@@ -909,7 +931,7 @@ export class TelescopePass {
           usage: GPUBufferUsage.STORAGE,
         });
         this.pointGroup = this.device.createBindGroup({
-          layout: this.pointLayout,
+          layout: this.pipes.pointLayout,
           entries: [
             { binding: 0, resource: { buffer: this.pointParams } },
             { binding: 1, resource: { buffer: this.input } },
@@ -941,9 +963,9 @@ export class TelescopePass {
   private depositPoints(pass: GPUComputePassEncoder) {
     if (!this.pointGroup) return;
     pass.setBindGroup(0, this.pointGroup);
-    pass.setPipeline(this.deposit);
+    pass.setPipeline(this.pipes.deposit());
     pass.dispatchWorkgroups(Math.ceil(this.count / 64));
-    pass.setPipeline(this.mergeDeposits(this.packed));
+    pass.setPipeline(this.pipes.mergeDeposits(this.packed));
     pass.dispatchWorkgroups(Math.ceil(this.width / 8), Math.ceil(this.height / 8));
   }
 
@@ -969,7 +991,7 @@ export class TelescopePass {
     if (args.activeSlots <= 0) return;
     this.writeBrightParams(args.activeSlots);
     const bg = this.device.createBindGroup({
-      layout: this.brightExtractLayout,
+      layout: this.pipes.brightExtractLayout,
       entries: [
         { binding: 0, resource: { buffer: this.brightExtractParams } },
         { binding: 1, resource: { buffer: this.brightBuf } },
@@ -987,7 +1009,7 @@ export class TelescopePass {
       ],
     });
     const pass = enc.beginComputePass({ label: 'Telescope bright-star extract' });
-    pass.setPipeline(this.brightExtractPipe);
+    pass.setPipeline(this.pipes.brightExtract());
     pass.setBindGroup(0, bg);
     pass.dispatchWorkgroups(Math.ceil(args.activeSlots / 64));
     pass.end();
@@ -1007,7 +1029,7 @@ export class TelescopePass {
     const alignment = device.limits.minUniformBufferOffsetAlignment;
     const uStride = Math.ceil(80 / alignment) * alignment;
     const sepStride = Math.ceil(PARAM_BYTES / alignment) * alignment;
-    this.pipelines = this.pipelinesFor(256, false);
+    this.stages = { n: 256, packed: false };
 
     let uSep: GPUBuffer | undefined;
     if (this.layers > 0) {
@@ -1106,7 +1128,7 @@ export class TelescopePass {
       }
 
       // 2. Coarsest level convolution (either 512 Stockham FFT or conv64Rgb)
-      let stockhamJob: { group: GPUBindGroup; offset: number; calls: Call[]; pipeSet: GPUComputePipeline[] } | undefined;
+      let stockhamJob: { group: GPUBindGroup; offset: number; calls: Call[]; pipeSet: StageSet } | undefined;
       const top = levels - 1;
       if (levels >= 2 && useStockhamCoarsest && pyr.stockhamOtf) {
         const cTop = dims[top]!;
@@ -1132,7 +1154,7 @@ export class TelescopePass {
           group: groupC,
           offset: 0,
           calls: [['rows3', nC, totalC, 1], ['columns', nC / 2 + 1, totalC, 3], ['finish3', stepC, totalC, 1]],
-          pipeSet: this.pipelinesFor(nC, false),
+          pipeSet: { n: nC, packed: false },
         };
       }
 
@@ -1203,7 +1225,7 @@ export class TelescopePass {
 
       const makePyrGroup = (src: GPUBuffer, dst: GPUBuffer, otf: GPUBuffer, coarse: GPUBuffer) =>
         device.createBindGroup({
-          layout: this.pyramidLayout,
+          layout: this.pipes.pyramidLayout,
           entries: [
             { binding: 0, resource: { buffer: uPyr, size: 80 } },
             { binding: 1, resource: { buffer: src } },
@@ -1304,11 +1326,11 @@ export class TelescopePass {
       if (job.layer !== layer) continue;
       const direct = raster && job.calls[0]?.[0] === 'separate';
       pass.setBindGroup(0, direct ? this.rasterGroup! : job.group, [job.offset]);
-      const pipes = job.pipeSet ?? this.pipelines;
+      const set = job.pipeSet ?? this.stages;
       for (const [stage, x, y, z] of job.calls) {
         const { stage: metered, n = 0 } = this.meterStage ?? {};
         if (this.metered && job.meterGroup && metered === stage + 'Meter') {
-          pass.setPipeline(metered === 'near2Meter' ? this.splitFor(metered, n, this.packed) : this.meterFor(metered, n, this.packed));
+          pass.setPipeline(metered === 'near2Meter' ? this.pipes.splitFor(metered, n, this.packed) : this.pipes.meterFor(metered, n, this.packed));
           pass.setBindGroup(0, job.meterGroup, [job.offset]);
           pass.setBindGroup(1, this.meterGroup!);
           if (stage === 'pinhole') pass.dispatchWorkgroups(Math.ceil(this.width / 16), Math.ceil(this.height / 8));
@@ -1316,7 +1338,7 @@ export class TelescopePass {
           continue;
         }
         pass.setPipeline(stage === 'down2' || stage === 'up2' || stage === 'near2' || stage === 'near2Meter'
-          ? this.splitFor(stage, this.reach, this.packed) : pipes[stages.indexOf(direct ? 'isolateRaster' : stage)]!);
+          ? this.pipes.splitFor(stage, this.reach, this.packed) : this.pipes.stageFor(direct ? 'isolateRaster' : stage, set.n, set.packed));
         pass.dispatchWorkgroups(x, y, z);
       }
       if (job.calls[0]?.[0] === 'separate' && layer === this.layers) this.depositPoints(pass);

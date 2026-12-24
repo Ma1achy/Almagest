@@ -153,7 +153,11 @@ export class RendererSession {
   /** Red, green and blue channel band ids that the 'custom_bands' filter set uses. */
   customBands: [string, string, string];
 
-  dirty = true;
+  private dirtyNow = true;
+  get dirty(): boolean { return this.dirtyNow; }
+  set dirty(on: boolean) { this.dirtyNow = on; if (on) this.onWake?.(); }
+  /** The frame loop may have gone to sleep. */
+  onWake?: () => void;
   continuousRender = false;
   /** A scripted sequence or readback owns the renderer; the frame loop stands aside. */
   scriptedRafActive = false;
@@ -595,15 +599,18 @@ export class RendererSession {
     this.lightCut = cut;
     this.lightCamera = structuredClone(this.camera);
     this.renderer.frameSeconds = cut ? Infinity : seconds;
-    this.lightLeft = cut || this.frameSeconds !== undefined ? 0 : this.dirty || this.refining ? LIGHT_ARRIVES : this.lightLeft - seconds;
+    this.lightLeft = cut || this.frameSeconds !== undefined ? 0 : this.dirty || this.moreToCome ? LIGHT_ARRIVES : this.lightLeft - seconds;
     return cut || (this.frameSeconds === undefined && this.lightLeft <= 0) ? 1 : 1 - Math.exp(-seconds / LIGHT_SECONDS);
   }
+
+  /** The next frame brings something this one had not. */
+  private get moreToCome(): boolean { return this.refining && !this.lastTelemetry?.waiting; }
 
   /** frame(now) would draw: something changed, content is still refining, or exposure is adapting. */
   wantsFrame(now: number): boolean {
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
     const adapting = film && this.obs.filmAutomatic && this.obs.presentMode===1 && now<this.adaptUntil;
-    return Boolean(this.dirty || this.refining || this.continuousRender || adapting || this.lightLeft > 0);
+    return Boolean(this.dirty || this.moreToCome || this.continuousRender || adapting || this.lightLeft > 0);
   }
 
   frame(now: number, snapshot = false): FrameTelemetry | null {

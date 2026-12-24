@@ -4,6 +4,7 @@
  * (gas-compute.ts, 512^2), with a box-filtered mip chain so a voxel reads
  * the maps at its own footprint (vt-fill.wgsl vt_gas_fp). Fill-only.
  */
+import { computePipeline } from '../gpu/pipelines';
 import { createGasMapBuilder } from '../physics/dust/gas-compute';
 import { GAS_MAP_R, GAS_PARAM_VEC4, hydrogenPerDust, prepareGasMaps } from '../physics/dust/gas-maps';
 import { evalYoungMidplaneZ } from '../subsystems/galaxy-field';
@@ -109,8 +110,8 @@ export class VtGasMaps {
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const out = new VtGasMaps(maps, params);
     const build = await createGasMapBuilder(device);
-    const mip = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: MIP_WGSL, label: 'vt gas mip' }), entryPoint: 'main' } });
-    const copy = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: COPY_WGSL, label: 'vt gas copy' }), entryPoint: 'main' } });
+    const mip = await computePipeline(device, 'gas mip', { layout: 'auto', compute: { module: device.createShaderModule({ code: MIP_WGSL, label: 'vt gas mip' }), entryPoint: 'main' } });
+    const copy = await computePipeline(device, 'gas copy', { layout: 'auto', compute: { module: device.createShaderModule({ code: COPY_WGSL, label: 'vt gas copy' }), entryPoint: 'main' } });
     const view = (l: number, a: number) => maps.createView({ dimension: '2d', baseMipLevel: l, mipLevelCount: 1, baseArrayLayer: a, arrayLayerCount: 1 });
     for (const [layer, c] of comps.entries()) {
       const prep = prepareGasMaps(c.gas, c.ctx, n, n, true);
@@ -142,7 +143,7 @@ export class VtGasMaps {
     }
     if (spanBounds) {
       out.bounds = device.createBuffer({ label: 'vt gas bounds', size: layers * 1024 * 32, usage: GPUBufferUsage.STORAGE });
-      const pipe = await device.createComputePipelineAsync({ layout: 'auto',
+      const pipe = await computePipeline(device, 'gas bounds', { layout: 'auto',
         compute: { module: device.createShaderModule({ code: BOUNDS_WGSL, label: 'vt gas bounds' }), entryPoint: 'main' } });
       const enc = device.createCommandEncoder();
       const pass = enc.beginComputePass({ label: 'vt gas bounds' });

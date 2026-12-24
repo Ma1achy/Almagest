@@ -6,6 +6,7 @@
  * version (stellar-source.wgsl). One march integrates both and records
  * transmittance for point stars.
  */
+import { computePipeline } from './gpu/pipelines';
 import { retire } from './gpu/retired';
 import { cameraEye, cameraFrame, cameraRotationMatrix, type CameraState } from '../rosse-core/camera';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
@@ -412,7 +413,7 @@ export class DustVolume {
    */
   noteInputs(vol: Float32Array | null, obs: Float32Array, optics: Float32Array, eye: readonly number[], camera: CameraState | null = null): boolean {
     this.camera = camera;
-    const first = this.closure.on && !this.wantPages && !!camera && usable(camera, this.closure);
+    const first = this.closure.on && !this.wantPages && !!camera && usable(camera, this.closure) && this.pagesReady();
     this.wantPages ||= first;
     this.obsNow = obs;
     this.volNow = vol;
@@ -431,10 +432,19 @@ export class DustVolume {
     return first;
   }
 
+  /** The pages' pipelines, asked for by the first camera that could use them, after the march's own. */
+  private pagesReady(): boolean {
+    if (this.closurePipes) return true;
+    if (this.ksPipes && this.vt) this.pagesAsked ??= closurePipes(this.device!, { code: this.closureCode.march, readCode: this.closureCode.read, marchLayout: this.marchLayout!, vtLayout: this.vt.layout })
+      .then(p => { this.closurePipes = p; globalThis.dispatchEvent?.(new Event('rosse:vt-ready')); this.onReady?.(); }, (e: unknown) => console.error('The pages of the dust march did not compile; every camera marches.', e));
+    return false;
+  }
+  private pagesAsked?: Promise<void>;
+
   init(
     device: GPUDevice,
     shaders: DustVolumeShaders,
-  ): void {
+  ): Promise<unknown>[] {
     this.device = device;
     this.starPeak = device.createBuffer({ size: 4 * LAYER_PEAK_WORDS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
     this.drawnBuf = device.createBuffer({ label: 'light in near stars', size: 512 * MAX_LIGHT_LAYERS, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
@@ -444,22 +454,14 @@ export class DustVolume {
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge',
     });
     const C = GPUShaderStage.COMPUTE;
-    const pipe = (code: string, label: string) => device.createComputePipeline({
-      layout: 'auto',
-      compute: { module: device.createShaderModule({ code, label }), entryPoint: 'main' },
-    });
     const buf = (binding: number, type: GPUBufferBindingType): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type } });
     this.spectraLayout = device.createBindGroupLayout({ label: 'stellar spectra', entries: [
       buf(0, 'uniform'), buf(1, 'uniform'), buf(3, 'read-only-storage'), buf(5, 'read-only-storage'),
       buf(6, 'storage'), buf(11, 'storage'), buf(12, 'storage'),
     ] });
     const spectraModule = device.createShaderModule({ code: shaders.spectra, label: 'stellar spectra' });
-    const spectraPipe = (entryPoint: string) => device.createComputePipeline({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [this.spectraLayout!] }),
-      compute: { module: spectraModule, entryPoint },
-    });
-    this.spectraPipe = spectraPipe('spectra');
-    this.spectraMergePipe = spectraPipe('spectra_merge');
+    const spectraPipes = device.createPipelineLayout({ bindGroupLayouts: [this.spectraLayout] });
+    const spectraPipe = (entryPoint: string) => computePipeline(device, entryPoint, { layout: spectraPipes, compute: { module: spectraModule, entryPoint } });
     this.partialSums = device.createBuffer({ size: 4 * SPECTRA_SLICES * 10 * 16, usage: GPUBufferUsage.STORAGE });
     // The star map (stellar-source.wgsl).
     const mips = Math.log2(SS_MAP) + 1;
@@ -470,10 +472,9 @@ export class DustVolume {
     this.mapSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear',
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
     const src = device.createShaderModule({ code: shaders.source, label: 'stellar source' });
-    const sp = (entryPoint: string) => device.createComputePipeline({ layout: 'auto', compute: { module: src, entryPoint } });
-    const pipes = this.sourcePipes = { map: sp('star_map'), mip: sp('star_mip') };
+    const sp = (entryPoint: string) => computePipeline(device, entryPoint, { layout: 'auto', compute: { module: src, entryPoint } });
     const level = (m: number) => this.starMap!.createView({ baseMipLevel: m, mipLevelCount: 1 });
-    this.sourceBgs = {
+    const sourceBgs = (pipes: NonNullable<typeof this.sourcePipes>): typeof this.sourceBgs => ({
       map: () => {
         const size = this.starCount * SS_MAP * SS_MAP * 8;
         if (this.youngBuf?.size !== size) {
@@ -497,7 +498,12 @@ export class DustVolume {
       },
       mips: Array.from({ length: mips - 1 }, (_, m) => device.createBindGroup({ layout: pipes.mip.getBindGroupLayout(0), entries: [
         { binding: 3, resource: level(m + 1) }, { binding: 4, resource: level(m) }] })),
-    };
+    });
+    const made = [
+      spectraPipe('spectra').then(p => { this.spectraPipe = p; }), spectraPipe('spectra_merge').then(p => { this.spectraMergePipe = p; }),
+      Promise.all([sp('star_map'), sp('star_mip')]).then(([map, mip]) => { this.sourcePipes = { map, mip }; if (!this.gone) this.sourceBgs = sourceBgs(this.sourcePipes); }),
+      computePipeline(device, 'dust tent', { layout: 'auto', compute: { module: device.createShaderModule({ code: shaders.spatial, label: 'dust tent' }), entryPoint: 'main' } }).then(p => { this.spatialPipe = p; }),
+    ];
     this.marchCode = shaders.march;
     this.frontCode = shaders.front;
     this.flowCode = shaders.flow;
@@ -527,7 +533,6 @@ export class DustVolume {
     ] });
     this.bandLayout = device.createBindGroupLayout({ label: 'dust march band', entries: [buf(0, 'uniform')] });
     this.ksBandLayout = device.createBindGroupLayout({ label: 'dust march ks band', entries: [buf(0, 'uniform'), buf(1, 'storage')] });
-    this.spatialPipe = pipe(shaders.spatial, 'dust tent');
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
       const b = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // cfg: the field filter as a fraction of the step (an eighth on the
@@ -576,7 +581,9 @@ export class DustVolume {
       // Redraw on arrival: an idle on-demand view would otherwise keep the flat field.
       (globalThis as { __dustFieldReady?: boolean }).__dustFieldReady = true;
       globalThis.dispatchEvent?.(new Event('rosse:dust-field-ready'));
+      this.onReady?.();
     }).catch(e => console.error('Dust noise table not loaded, dust stays flat:', e));
+    return made;
   }
 
   /**
@@ -587,7 +594,7 @@ export class DustVolume {
     if (!this.flows.active || !this.vt) return this.flowBuild ?? Promise.resolve();
     return this.flowBuild ??= (async () => {
       const dev = this.device!, module = dev.createShaderModule({ code: withFlow(this.marchCode, this.flowCode), label: 'dust march, stored flows' });
-      const pipe = (entryPoint: string, last: GPUBindGroupLayout) => dev.createComputePipelineAsync({
+      const pipe = (entryPoint: string, last: GPUBindGroupLayout) => computePipeline(dev, entryPoint, {
         layout: dev.createPipelineLayout({ bindGroupLayouts: [this.marchLayout!, this.vt!.layout, last] }), compute: { module, entryPoint } });
       const [classify, prim, main] = await Promise.all([pipe('ks_classify', this.ksBandLayout!), pipe('ks_prim', this.ksBandLayout!), pipe('main', this.bandLayout!)]);
       this.flowPipes = { classify, prim, main };
@@ -597,8 +604,9 @@ export class DustVolume {
   }
 
   /** Resolves once the tree's current scene is built (its gas maps, and the maps of the nebulae in view), so the next frame marches it. */
-  async whenBuilt(): Promise<void> {
+  async whenBuilt(front = false): Promise<void> {
     await this.vt?.whenBuilt();
+    if (front) await this.compileFront();
     const pix = 2 / Math.max(this.obsNow?.[49] ?? 1000, 1e-6);
     await this.vt?.whenMapped(this.eye, this.ahead, this.corner(pix), pix);
   }
@@ -755,9 +763,30 @@ export class DustVolume {
       || (!!this.pages && !this.drawsFlows && !!this.camera && this.closureKey !== '' && !this.pages.ready(this.camera, this.closureKey)));
   }
 
+  /** Something that was waited for is there. */
+  onReady?: () => void;
+  /** Not settled, but another frame would look like this one: the march has all its samples (or cannot run yet) and a scene is being built. */
+  get waiting(): boolean { return !this.ksPipes || (!!this.vt?.awaiting && (!this.vt.active || !this.enabled || this.accFrames >= DV_ACC_FRAMES)); }
+
   /** Raster bindings 19..21. */
   rasterEntries(): GPUBindGroupEntry[] {
     return (this.pages?.shown.map(t => t.createView()) ?? this.half.map(p => p.view)).map((resource, i) => ({ binding: 19 + i, resource }));
+  }
+
+  /** The march and what goes with it, in the background. Until they are there no galaxy is marched: the picture has its stars without dust or diffuse light. */
+  private async makeMarch(vt: GPUBindGroupLayout): Promise<void> {
+    const dev = this.device!, C = GPUShaderStage.COMPUTE, over = (...bindGroupLayouts: GPUBindGroupLayout[]) => dev.createPipelineLayout({ bindGroupLayouts });
+    const module = dev.createShaderModule({ code: this.marchCode, label: 'dust march' }), prep = dev.createShaderModule({ code: KS_PREP_WGSL, label: 'ks prep' });
+    const buffer = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type: 'storage' } });
+    const make = (entryPoint: string, layout: GPUPipelineLayout, m = module) => computePipeline(dev, entryPoint, { label: entryPoint, layout, compute: { module: m, entryPoint } });
+    const kernels = over(this.marchLayout!, vt, this.ksBandLayout!);
+    const [region, prepScan, main, ...rest] = await Promise.all([make('region_froxel', over(this.regionLayout!, vt)),
+      make('prep_scan', over(dev.createBindGroupLayout({ label: 'ks prep', entries: [buffer(0), buffer(1)] })), prep),
+      // The undivided march is the longest shader of all, and drawn with only where the kernels are switched off.
+      this.wantKernels() ? null : make('main', over(this.marchLayout!, vt, this.bandLayout!)),
+      ...Object.values(KERNELS).map(entry => make(entry, kernels))]);
+    this.regionPipe = region; this.marchPipe = main;
+    this.ksPipes = { prepScan, ...Object.fromEntries(Object.keys(KERNELS).map((k, i) => [k, rest[i]!])) as MarchKernels };
   }
 
   bind(obs: GPUBuffer, _vol: GPUBuffer, splats: GPUBuffer, _residuals: GPUBuffer, lodWeights: GPUBuffer,
@@ -766,44 +795,21 @@ export class DustVolume {
     if (this.marchBgs.length) return;
     this.obsBuffer = obs;
     if (!this.vt) {
-      this.vt = new VtHost(dev, this.tile!, turbulence, repeat, this.flows);
+      this.vt = new VtHost(dev, this.tile!, turbulence, repeat, this.flows, layout => this.makeMarch(layout));
       if (this.gamerBounds) this.vt.setGamerBounds(this.gamerBounds);
-      this.vt.onReady = () => globalThis.dispatchEvent?.(new Event('rosse:vt-ready'));
+      this.vt.onReady = () => { globalThis.dispatchEvent?.(new Event('rosse:vt-ready')); this.onReady?.(); };
       this.vt.setOrigin(this.origin);
       if (this.pendingScene) this.vt.setScene(this.pendingScene);
-      const module = dev.createShaderModule({ code: this.marchCode, label: 'dust march' });
-      this.marchPipe = dev.createComputePipeline({
-        layout: dev.createPipelineLayout({ bindGroupLayouts: [this.marchLayout!, this.vt.layout, this.bandLayout!] }),
-        compute: { module, entryPoint: 'main' },
-      });
-      const ksLayout = dev.createPipelineLayout({ bindGroupLayouts: [this.marchLayout!, this.vt.layout, this.ksBandLayout!] });
-      const ksPipe = (entryPoint: string) => dev.createComputePipeline({
-        layout: ksLayout,
-        compute: { module, entryPoint },
-      });
-      this.regionPipe = dev.createComputePipeline({ label: 'region froxel',
-        layout: dev.createPipelineLayout({ bindGroupLayouts: [this.regionLayout!, this.vt.layout] }), compute: { module, entryPoint: 'region_froxel' } });
-      const prepMod = dev.createShaderModule({ code: KS_PREP_WGSL, label: 'ks prep' });
-      const prepLayout = dev.createBindGroupLayout({ label: 'ks prep', entries: [
-        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-        { binding: 1, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
-      ] });
-      const prepPL = dev.createPipelineLayout({ bindGroupLayouts: [prepLayout] });
-      const prepPipe = (entryPoint: string) => dev.createComputePipeline({ layout: prepPL, compute: { module: prepMod, entryPoint } });
-      this.ksPipes = {
-        prepScan: prepPipe('prep_scan'),
-        ...Object.fromEntries(Object.entries(KERNELS).map(([k, entry]) => [k, ksPipe(entry)])) as MarchKernels,
-      };
     }
-    if (this.closure.on && this.wantPages && this.clipBuf) {
+    if (this.closure.on && this.wantPages && this.clipBuf && this.closurePipes) {
       this.pages?.destroy();
       this.paged = false;
-      const host = { code: this.closureCode.march, readCode: this.closureCode.read, marchLayout: this.marchLayout!, vtLayout: this.vt.layout, halton,
+      const host = { halton,
         light: (p: GPUComputePassEncoder, camera: CameraState) => this.lightTable(p, camera),
         regions: { grid: (w: number, h: number) => this.regionGrid(w, h), group: (obs: GPUBuffer, acc: GPUBuffer, table: GPUTexture, cells: GPUTexture) => this.regionGroup(obs, acc, table, cells),
           fill: (p: GPUComputePassEncoder, group?: GPUBindGroup, cells?: GPUTexture) => this.fillRegions(p, group ?? this.regionBg!, cells ?? this.regionTex!) } };
       this.pages = new ClosurePages(dev, this.halfW, this.halfH, host,
-        { clip: this.clipBuf, emit: this.dustEmit!, sampler: this.sampler!, peak: this.starPeak!, starMap: this.starMap!, starLayers: this.starLayers!, mapSampler: this.mapSampler!, blue: this.blue!, nearPlanes: this.mean.map(p => p.view), oldPlanes: this.half.map(p => p.view) }, this.closurePipes ??= closurePipes(dev, host), this.closure);
+        { clip: this.clipBuf, emit: this.dustEmit!, sampler: this.sampler!, peak: this.starPeak!, starMap: this.starMap!, starLayers: this.starLayers!, mapSampler: this.mapSampler!, blue: this.blue!, nearPlanes: this.mean.map(p => p.view), oldPlanes: this.half.map(p => p.view) }, this.closurePipes, this.closure);
     }
     this.spectraBg = dev.createBindGroup({ layout: this.spectraLayout!, entries: [
       { binding: 0, resource: { buffer: obs } }, { binding: 1, resource: { buffer: this.clipBuf! } },
@@ -852,9 +858,8 @@ export class DustVolume {
   encodeFront(enc: GPUCommandEncoder, at: Float32Array, out: GPUTexture, timestampWrites?: GPUComputePassTimestampWrites): void {
     const dev = this.device!, group = this.vt?.bindGroup();
     if (!group) return;
-    this.frontPipe ??= dev.createComputePipeline({ label: 'layer front',
-      layout: dev.createPipelineLayout({ bindGroupLayouts: [this.marchLayout!, this.vt!.layout, this.bandLayout!] }),
-      compute: { module: dev.createShaderModule({ code: `${this.marchCode}\n${this.frontCode}`, label: 'layer front' }), entryPoint: 'layer_front' } });
+    // Until it is compiled nothing of the galaxy stands in front of the system.
+    if (!this.frontPipe) { void this.compileFront(); return; }
     if (this.front?.out !== out) {
       const spare = () => dev.createTexture({ size: [1, 1], format: 'rgba32float', usage: GPUTextureUsage.STORAGE_BINDING }).createView();
       const band = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -869,6 +874,14 @@ export class DustVolume {
     p.setBindGroup(2, this.front.bandBg);
     p.dispatchWorkgroups(1);
     p.end();
+  }
+
+  private frontAsked?: Promise<void>;
+  private compileFront(): Promise<void> {
+    const dev = this.device!, layouts = [this.marchLayout!, this.vt!.layout, this.bandLayout!];
+    return this.frontAsked ??= computePipeline(dev, 'layer front', { label: 'layer front', layout: dev.createPipelineLayout({ bindGroupLayouts: layouts }),
+      compute: { module: dev.createShaderModule({ code: `${this.marchCode}\n${this.frontCode}`, label: 'layer front' }), entryPoint: 'layer_front' } })
+      .then(p => { this.frontPipe = p; globalThis.dispatchEvent?.(new Event('rosse:vt-ready')); this.onReady?.(); }, (e: unknown) => console.error('The layer in front of the star system did not compile.', e));
   }
 
   private marchBindGroup(layout: GPUBindGroupLayout, acc: GPUBuffer, out: GPUTextureView[], prev: Plane[],
@@ -935,7 +948,7 @@ export class DustVolume {
       void dev.popErrorScope();
       const layout = dev.createPipelineLayout({ bindGroupLayouts: [this.layersLayout!, this.vt!.layout, this.ksBandLayout!] });
       void Promise.all(Object.entries(KERNELS).map(async ([k, entryPoint]) =>
-        [k, await dev.createComputePipelineAsync({ layout, compute: { module, entryPoint } })] as const))
+        [k, await computePipeline(dev, entryPoint, { layout, compute: { module, entryPoint } })] as const))
         .then(all => { this.layerPipes.set(kind, Object.fromEntries(all) as MarchKernels); })
         .catch((e: unknown) => console.error('The march for several filter layers did not compile; each layer marches alone.', e));
     }
@@ -1139,8 +1152,9 @@ export class DustVolume {
   }
 
   private useKernels(): boolean {
-    return !!(this.kernelSplit && this.ksPipes && this.ksWorkBuf && this.ksIndirectBuf && !(globalThis as { __dispatch11?: unknown }).__dispatch11);
+    return !!(this.wantKernels() && this.ksPipes && this.ksWorkBuf && this.ksIndirectBuf);
   }
+  private wantKernels(): boolean { return this.kernelSplit && !(globalThis as { __dispatch11?: unknown }).__dispatch11; }
 
   /** The starlight on the dust for the eye of `camera` (a page's) or the display's, in the frame's bands. */
   private lightTable(p: GPUComputePassEncoder, camera?: CameraState): void {
@@ -1214,6 +1228,7 @@ export class DustVolume {
     cut?: SubmitCut,
     defer = false,
   ): { deposited: boolean; marched: boolean } {
+    if (!this.ksPipes) return { deposited: false, marched: false };
     const depKey = this.depositKey(activeSlots, layer);
     const marchKey = this.marchKey(depKey);
     // Supplementary layers and the display march after them share the

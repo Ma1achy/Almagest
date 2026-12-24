@@ -200,7 +200,7 @@ export class VtHost {
   private flowsAt = -1;
   private libraryAt = -1;
 
-  constructor(private device: GPUDevice, private lut: GPUTexture, private wisp: GPUTextureView, private wispSampler: GPUSampler, private flows: FlowScene) {
+  constructor(private device: GPUDevice, private lut: GPUTexture, private wisp: GPUTextureView, private wispSampler: GPUSampler, private flows: FlowScene, march: (layout: GPUBindGroupLayout) => Promise<void> = async () => {}) {
     flows.holds = f => this.flowSystem(f) >= 0;
     const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, U = GPUBufferUsage.UNIFORM, CS = GPUBufferUsage.COPY_SRC;
     const buf = (label: string, size: number, usage: number) => device.createBuffer({ label, size, usage });
@@ -210,6 +210,8 @@ export class VtHost {
     this.nodes = buf('vt nodes', MAX_NODES * VT_NODE_WORDS * 4, S | CD | CS);
     this.prims = buf('vt prims', 96 * 4096, S | CD);
     this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + MAX_SYSTEMS * (VT_SYSTEM_ROWS + VT_EYE_ROWS + VT_GAS_BLOCK_ROWS) + HII_TABLE_ROWS + VT_SHELL_ROWS * 2 * SHELLS_MAX + PN_TABLE_ROWS), S | CD | CS);
+    // First in the queue: nothing of a galaxy shows without it.
+    const marched = march(this.layout);
     this.hii = new VtHii(device, this.layout);
     this.tiles = new VtTiles(device);
     this.sum = new VtSum(device, this.layout, this.tiles);
@@ -229,7 +231,7 @@ export class VtHost {
     this.flatMaps = device.createTexture({ size: [1, 1, 2], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
     this.flatAtlas = device.createTexture({ size: [1, 1, 1], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     this.starlight = new Starlight(device, this.layout);
-    this.ready = Promise.all([this.starlight.ready, this.hii.ready, this.sum.ready, this.shells.ready]).then(() => undefined);
+    this.ready = Promise.all([marched, this.starlight.ready, this.hii.ready, this.sum.ready, this.shells.ready]).then(() => undefined);
   }
 
   private built: Promise<void> = Promise.resolve();
@@ -244,6 +246,8 @@ export class VtHost {
 
   /** The scene is built and its pinned set filled: the march reads the tree. */
   get active(): boolean { return this.scene !== null || this.emptyKey !== ''; }
+  /** A scene is being built, or could not be: drawing again shows nothing new until onReady. */
+  get awaiting(): boolean { return this.building !== this.sceneKey; }
   get sceneKey(): string { return this.scene?.key ?? this.emptyKey; }
   /** Built and lit: what a converged capture waits for. */
   get settled(): boolean { return this.active && this.building === this.sceneKey && !this.sum.busy && !this.hii.waiting && !this.shells.waiting && !this.pn.pending; }

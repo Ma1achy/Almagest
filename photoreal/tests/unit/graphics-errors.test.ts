@@ -51,7 +51,7 @@ function world() {
 /** A renderer with four passes on that device; `broken` and `throwing` name the bad ones. */
 class Small {
   static createHierarchy() { return {}; }
-  static broken = new Set<string>(); static throwing = new Set<string>(); static frames = 0; static made = 0; static forgot = 0; static shedding: string[] = []; static outside = '';
+  static broken = new Set<string>(); static throwing = new Set<string>(); static frames = 0; static made = 0; static forgot = 0; static shedding: string[] = []; static outside = ''; static waiting = false;
   drawn = 0;
   constructor(_c: unknown, _h: unknown, private owner: GpuContext, _k: unknown, private lease: Lease) { Small.made++; }
   build() {} dispose() {} forget() { Small.forgot++; } shed() { return Small.shedding.shift() ?? null; }
@@ -68,7 +68,7 @@ class Small {
     d.queue.submit([enc.finish()]);
     this.owner.submitted(d.queue.onSubmittedWorkDone() as Promise<undefined>);
     Small.frames++; void a;
-    return { hierarchy: { spawnsThisFrame: 0 }, starfield: { baseStarCount: 0 }, dustAccumulating: false };
+    return { hierarchy: { spawnsThisFrame: 0 }, starfield: { baseStarCount: 0 }, dustAccumulating: Small.waiting, waiting: Small.waiting };
   }
 }
 type Raf = (t: number) => void;
@@ -98,7 +98,7 @@ beforeEach(() => {
   vi.useFakeTimers(); vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.stubGlobal('GPUOutOfMemoryError', class extends Error {});
   const kept = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  Object.assign(Small, { broken: new Set(), throwing: new Set(), frames: 0, made: 0, forgot: 0, shedding: [], outside: '' });
+  Object.assign(Small, { broken: new Set(), throwing: new Set(), frames: 0, made: 0, forgot: 0, shedding: [], outside: '', waiting: false });
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -253,4 +253,19 @@ it('sends its state as one event with a short sentence', async () => {
   gpu.close();
   expect(news.map(n => n.state)).toEqual(['running', 'recovering', 'running', 'recovering', 'running', 'stopped']);
   for (const n of news) expect(n.text.length).toBeLessThan(90);
+});
+
+it('a finished still scene costs a look a second, and wakes at once', async () => {
+  const { frame, session, rafs } = await start(); await frame(3); let ticks = 0;
+  const count = async (ms: number) => { ticks = 0; for (let t = 0; t < ms; t += 17) { ticks += rafs.length; await frame(); } return ticks; };
+  await count(2000); expect(await count(10000)).toBeLessThan(15);
+  const n = Small.frames; session.setCamera({ azDeg: 12 }); await frame(1); expect(Small.frames).toBe(n + 1);
+  expect(await count(500)).toBeGreaterThan(20);
+});
+
+it('does not draw the same picture again and again while a scene is being built', async () => {
+  const { frame, session } = await start(); await frame(2);
+  Small.waiting = true; session.markDirty(); await frame(700); const n = Small.frames; await frame(100);  // exposure glides for 9 s
+  expect(Small.frames).toBe(n);
+  Small.waiting = false; session.markDirty(); await frame(1); expect(Small.frames).toBe(n + 1);
 });

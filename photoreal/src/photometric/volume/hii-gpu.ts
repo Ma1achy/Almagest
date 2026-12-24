@@ -3,6 +3,7 @@
  * build of their front maps (hii-build.wgsl) into one atlas. A region gets a
  * map when it is big enough on screen; the biggest get the finest maps.
  */
+import { computePipeline } from '../gpu/pipelines';
 import { DIG_HEIGHT_KPC, DIG_REACH_KPC, digKernel, TAU_PER_H } from '../physics/dust/gas-maps';
 import { sceneDust, sceneField } from '../physics/gas/birthplace';
 import { HA_PER_PHOTON } from '../physics/gas/ionisation';
@@ -207,7 +208,7 @@ export class VtHii {
       ...[1, 2, 3].map(binding => ({ binding, visibility: C, buffer: { type: 'storage' as const } }))] });
     const module = device.createShaderModule({ code: VT_HII_BUILD_WGSL, label: 'hii-build' });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.layout, group] });
-    this.ready = Promise.all(ENTRIES.map(entryPoint => device.createComputePipelineAsync({ layout, compute: { module, entryPoint } })))
+    this.ready = Promise.all(ENTRIES.map(entryPoint => computePipeline(device, `regions ${entryPoint}`, { layout, compute: { module, entryPoint } })))
       .then(p => { this.pipes = Object.fromEntries(ENTRIES.map((e, i) => [e, p[i]!])) as typeof this.pipes; });
   }
 
