@@ -17,13 +17,13 @@ import { youngFace, youngSources } from './volume/young-map';
 import { LAYER_MAP, starLayerFace } from './physics/stellar-layers';
 import { stellarPattern, NEAR_ROWS, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
-import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
+import { GpuClock, SUBMIT_BUDGET_MS, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
 import { lightLayers, LAYER_PEAK_WORDS, LAYER_NEBULA_WORDS, LAYER_SPECTRA_WORDS, MAX_LIGHT_LAYERS } from './light-layers';
 import { VtHost, type GalaxyBands, type VtSceneInput } from './volume/host';
 import { deviceMemoryBudget } from './gpu/memory-budget';
 import { FlowLibrary, FlowScene } from './volume/flow';
 import { withFlow } from './volume/flow-wgsl';
-import { CLOSURE_DEFAULTS, closureOptions, ClosurePages, closurePipes, usable, type ClosurePipes } from './volume/closure';
+import { CLOSURE_DEFAULTS, closureOptions, ClosurePages, closurePipes, usable, type ClosurePipes, type Pieces } from './volume/closure';
 import { DV_HII_READS, DV_READS } from './volume/reads';
 
 export const DV_N = 128;
@@ -216,7 +216,7 @@ export class DustVolume {
   private marchBgs: GPUBindGroup[] = [];
   /** First row of each row band (group 1 of the march). Band 0 starts at row 0. */
   private bandBufs: GPUBuffer[] = [];
-  private bandBgs: GPUBindGroup[] = [];
+  private bandBgs = new Map<number, GPUBindGroup>();
   private bandHeight = 0;
   private bandCount = 1;
   /** Submitted GPU work and the measured cost of a march pixel. */
@@ -1223,8 +1223,7 @@ export class DustVolume {
     if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge && !this.drawsFlows) {
       this.pages.discs = this.pendingScene?.galaxies.map(g => g.place) ?? [];
       const key = this.closureKey = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}`;
-      if (march && this.pages.frame(enc, this.camera, this.obsNow!, key, this.vt!.bindGroup()!, this.closureFillBg!, this.closureNearBg!, undefined,
-        cut && (() => cut('march', this.clock.marchMs(this.halfW * this.halfH) / 8, 0)))) {
+      if (march && this.pages.frame(enc, this.camera, this.obsNow!, key, this.vt!.bindGroup()!, this.closureFillBg!, this.closureNearBg!, this.pagePieces(cut))) {
         // The still camera's own mean starts from here, shown as far as it improves on the page.
         this.paged = true;
         this.accFrames = this.stillFrames = 0;
@@ -1234,7 +1233,7 @@ export class DustVolume {
     }
     if (march) this.paged = false;
     else if (this.pages && !this.drawsFlows && this.camera && this.enabled && cacheable && layer < 0 && this.accFrames >= DV_ACC_FRAMES && !this.deferred.length)
-      this.pages.still(enc, this.camera, this.obsNow!, this.closureKey, this.vt!.bindGroup()!);
+      this.pages.still(enc, this.camera, this.obsNow!, this.closureKey, this.vt!.bindGroup()!, this.pagePieces(cut));
     // A change restarts the running mean; once it holds every frame, the
     // march stops and the result stays bit-identical.
     if (march) this.accFrames = this.stillFrames = 0;
@@ -1268,6 +1267,10 @@ export class DustVolume {
       this.accFrames = DV_ACC_FRAMES;
     }
     return { deposited, marched: true };
+  }
+
+  private pagePieces(cut?: SubmitCut): Pieces | undefined {
+    return cut && { ms: rays => this.clock.pageMs(rays), budget: SUBMIT_BUDGET_MS, cut: ms => cut('page', ms, 0) };
   }
 
   private keepAfter: { layer: number; key: string; frames: number } | null = null;
@@ -1322,22 +1325,29 @@ export class DustVolume {
 
   /** Row offsets for this many bands of the current half-resolution height. */
   private ensureBands(bands: number): void {
-    const dev = this.device!;
     const rows = bands > 1 ? bandRows(this.halfH, bands) : this.halfH;
-    while (this.bandBufs.length < bands) {
-      const buffer = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-      this.bandBufs.push(buffer);
-      this.bandBgs.push(dev.createBindGroup({
-        layout: this.bandLayout!,
-        entries: [{ binding: 0, resource: { buffer } }],
-      }));
-      this.bandHeight = -1;
-    }
     this.bandCount = bands;
-    if (rows === this.bandHeight) return;
-    // Written before the submits that read them; earlier submits keep theirs.
-    this.bandBufs.forEach((b, k) => dev.queue.writeBuffer(b, 0, Uint32Array.of(k * rows, 0, 0, 0)));
     this.bandHeight = rows;
+  }
+
+  private bandAt(y0: number): GPUBindGroup {
+    let bg = this.bandBgs.get(y0);
+    if (!bg) {
+      const dev = this.device!, buffer = dev.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      dev.queue.writeBuffer(buffer, 0, Uint32Array.of(y0, 0, 0, 0));
+      this.bandBufs.push(buffer);
+      this.bandBgs.set(y0, bg = dev.createBindGroup({ layout: this.bandLayout!, entries: [{ binding: 0, resource: { buffer } }] }));
+    }
+    return bg;
+  }
+
+  /** Rows [y0, y0 + rows) of a march by its one kernel, while the split ones are not there. Wrapped by captures like ksMarch. */
+  private mainMarch(p: GPUComputePassEncoder, mBg: GPUBindGroup, y0: number, rows: number, width: number, pipes: { main: GPUComputePipeline }): void {
+    p.setPipeline(pipes.main);
+    p.setBindGroup(0, mBg);
+    p.setBindGroup(1, this.vt!.bindGroup()!);
+    p.setBindGroup(2, this.bandAt(y0));
+    p.dispatchWorkgroups(Math.ceil(width / 16), Math.ceil(rows / 2), 1);
   }
 
   /** Rows [y0, y0 + rows) of a march by the split kernels, in stripes, over a plane `width` wide. Captures on a shared graphics chip wrap this to cut a march finer. */
@@ -1424,11 +1434,7 @@ export class DustVolume {
       if (this.useKernels()) {
         this.ksMarch(p, layers?.bg ?? this.marchBgs[j]!, y0, rows, this.halfW, layers?.pipes ?? (this.drawsFlows ? this.flowPipes! : undefined));
       } else {
-        p.setPipeline(this.drawsFlows ? this.flowPipes!.main : this.marchPipe!);
-        p.setBindGroup(0, this.marchBgs[j]!);
-        p.setBindGroup(1, this.vt!.bindGroup()!);
-        p.setBindGroup(2, this.bandBgs[b]!);
-        p.dispatchWorkgroups(Math.ceil(this.halfW / 16), Math.ceil(rows / 2), 1);
+        this.mainMarch(p, this.marchBgs[j]!, y0, rows, this.halfW, { main: this.drawsFlows ? this.flowPipes!.main : this.marchPipe! });
       }
       // Several layers go through the tent one at a time (encodeLayers).
       if (j === 0 && last && !layers) {
