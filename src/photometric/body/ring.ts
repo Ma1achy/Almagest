@@ -2,9 +2,10 @@
  * Rings of planets in the body trace: flat sheets of grains with their depth by radius in a texture, lit from both sides, shaded by the planet and shading it.
  * Their code goes into the trace only when a scene has rings: without them the shader, its bindings and its buffers are what they were.
  */
+import { Table } from '../../engine/table';
 import ringWgsl from '../../shaders/photometric/body/ring.wgsl?raw';
 import type { Ring } from '../../universe/systems/record';
-import { BALL_FLOATS, type Bands, type BodyFrame } from './frame';
+import { BALL_FLOATS, BallRows, type Bands, type BodyFrame } from './frame';
 import type { V3 } from './light';
 import type { AirNow, PartLayer, TracePart } from './parts';
 import { LAYER_TEXELS, type TableRoom } from './tables';
@@ -13,7 +14,10 @@ import { sentAt, type BodyScene } from './scene';
 
 /** Ringed planets drawn at once; texels across a ring, and rows of halved ones for smaller pictures of it. */
 export const RINGS = 3, ACROSS = 1024, LEVELS = 6;
-const FLOATS = 20;
+/** Struct Ring of body/ring.wgsl, and Rings, that holds the list of them. */
+export const RingRows = new Table('RING', { plane: ['x', 'y', 'z', 'inner'], edge: ['outer', 'ball:u32'], bright: ['r', 'g', 'b'], dark: ['r', 'g', 'b'], glow: ['r', 'g', 'b'] } as const);
+export const RingsRows = new Table('RINGS', { head: ['count:u32', 'first:u32'], list: RINGS * RingRows.rows } as const);
+const rgb = (v: ArrayLike<number>) => ({ r: v[0]!, g: v[1]!, b: v[2]! });
 /** Layers of the shared tables (tables.ts) a ring's rows fill. */
 const OF_A_RING = Math.ceil(ACROSS * LEVELS / LAYER_TEXELS);
 
@@ -64,7 +68,7 @@ export class RingLayer implements PartLayer {
   readonly part = ringPart;
   readonly data: GPUBuffer; private of: string[] = [];
   constructor(private readonly device: GPUDevice) {
-    this.data = device.createBuffer({ label: 'rings', size: 16 + RINGS * FLOATS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.data = device.createBuffer({ label: 'rings', size: 16 * RingsRows.rows, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
   wanted(scene: BodyScene) { return scene.spheres.some(s => s.ring); }
   entries(): GPUBindGroupEntry[] { return [{ binding: 17, resource: { buffer: this.data } }]; }
@@ -74,15 +78,13 @@ export class RingLayer implements PartLayer {
     if (!room) throw new Error('Rings need their place among the tables');
     if (room.fresh) this.of = [];
     const ringed = f.order.map((s, row) => ({ s, row, size: s.ring ? s.ring.outer / Math.hypot(...f.eyeKm[row]!) : 0 })).filter(x => x.s.ring).sort((a, b) => b.size - a.size || (a.s.id < b.s.id ? -1 : 1)).slice(0, RINGS), out = new Float32Array(this.data.size / 4);
-    new Uint32Array(out.buffer).set([ringed.length, room.first]);
+    RingsRows.writeSome({ head: { count: ringed.length, first: room.first } }, out);
     ringed.forEach(({ s, row }, k) => {
-      const r = s.ring!, key = JSON.stringify([r]), o = 4 + k * FLOATS, B = row * BALL_FLOATS, T = s.ring!.kelvin;
+      const r = s.ring!, key = JSON.stringify([r]), pole = row * BALL_FLOATS + BallRows.float('pole'), T = s.ring!.kelvin;
       if (this.of[k] !== key) { this.of[k] = key; room.put(k * OF_A_RING, tableOf(r)); }
-      out.set([f.balls[B + 20]!, f.balls[B + 21]!, f.balls[B + 22]!, r.inner / 1e3, r.outer / 1e3], o);
-      new Uint32Array(out.buffer)[o + 5] = row;
       const bright = [0, 1, 2].map(c => mean(bands, c, um => r.ice * sentAt(ICE, um) + (1 - r.ice) * sentAt(STONE, um))) as V3, dark = [0, 1, 2].map(c => mean(bands, c, um => sentAt(DIRT, um) * (1 + r.ice))) as V3;
-      out.set([...bright, 0], o + 8); out.set([...dark, 0], o + 12);
-      out.set([0, 1, 2].map(c => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(T, um, bands.z), 0)), o + 16);
+      RingRows.writeSome({ plane: { x: f.balls[pole]!, y: f.balls[pole + 1]!, z: f.balls[pole + 2]!, inner: r.inner / 1e3 }, edge: { outer: r.outer / 1e3, ball: row }, bright: rgb(bright), dark: rgb(dark),
+        glow: rgb([0, 1, 2].map(c => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(T, um, bands.z), 0))) }, out, RingsRows.at.list + k * RingRows.rows);
     });
     this.device.queue.writeBuffer(this.data, 0, out);
   }
