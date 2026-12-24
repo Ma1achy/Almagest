@@ -1,0 +1,66 @@
+// Views of the engine with the catalogue as its sky, in the software browser.
+//   node tools/universe/sky-view.mjs OUTPUT_DIR SHOTS.json [--root CHECKOUT] [--size 640x400] [--seconds 900]
+// SHOTS: [{ name, scene?, obs?, camera?, universe?: true, depth?, fly?: ADDRESS, still?, steps? }]. One page for all; each shot changes what it names.
+// Writes NAME.png and NAME.json (state, counts of the sky's lists, seconds). Prints what the page says is wrong.
+import { chromium } from '@playwright/test';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createServer } from 'vite';
+import { freePort } from '../free-port.mjs';
+import { softBrowser } from '../soft-browser.mjs';
+
+const args = process.argv.slice(2), option = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args.splice(i, 2)[1]; };
+const root = resolve(option('--root', '.')), [width, height] = option('--size', '640x400').split('x').map(Number), most = 1000 * +option('--seconds', 900);
+const [out, list] = args, shots = JSON.parse(readFileSync(list, 'utf8')), t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
+mkdirSync(out, { recursive: true });
+// This browser can compute and not show (measure/offscreen.ts), so the page draws into a texture of its own.
+const patient = { name: 'offscreen', enforce: 'pre', transform(code, id) { return id.split('?')[0].endsWith('/src/headless.ts') ? "import { drawOffscreen, readOffscreen } from './measure/offscreen'; drawOffscreen(); globalThis.__read = readOffscreen;\n" + code : undefined; } };
+const server = await createServer({ root, configFile: false, envFile: false, plugins: [patient], cacheDir: join(tmpdir(), `vite-sky-${process.pid}`), worker: { format: 'es' }, define: { __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }), __ALMAGEST_VERSION__: '"0"' },
+  server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error' });
+await server.listen();
+const browser = await softBrowser(chromium), page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+page.setDefaultTimeout(most);
+// The software browser needs minutes for its first pipelines; the page gives a graphics chip 15 s.
+await page.addInitScript(() => { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 || ms === 60000 ? 9e5 : ms, ...a); });
+page.on('pageerror', e => console.log('page error', e.message.slice(0, 600)));
+page.on('console', m => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) console.log(m.type(), m.text().slice(0, 600)); });
+let failed = 0;
+try {
+  await page.goto(`${server.resolvedUrls.local[0]}headless.html?scenario=${shots[0].scene ?? 'spiral'}`);
+  await page.waitForFunction(() => window.__galaxySession, null, { polling: 500 });
+  console.log('page', at());
+  for (const s of shots) try {
+    await page.evaluate(async s => {
+      const g = window.__galaxySession;
+      if (s.scene) g.setScene({ preset: s.scene });
+      if (s.params) g.setScene({ params: s.params });
+      if (s.obs) g.setInstrument({ obs: s.obs });
+      if (s.mode) g.setCameraMode(s.mode);
+      if (s.camera) g.setCamera(s.camera);
+    }, s);
+    if (s.universe) {
+      await page.waitForFunction(depth => { const u = window.__galaxySession.universe(); return u && (u.last.magnitude >= depth || u.trouble || u.depth === Infinity); }, s.depth ?? 12, { polling: 500 });
+      if (s.fly) await page.evaluate(async key => { const u = window.__galaxySession.universe(); await u.flyTo({ galaxy: (([level, x, y, z, ...path]) => ({ level, cell: [x, y, z], path }))(key.split('/').map(Number)) }); }, s.fly);
+      if (s.fly) await page.waitForFunction(() => !window.__galaxySession.universe().travelling, null, { polling: 500 });
+    }
+    await page.waitForTimeout(800);
+    await page.waitForFunction(() => {
+      const g = window.__galaxySession, ok = globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && g.telemetry()?.dustAccumulating === false, now = performance.now();
+      if (!ok) globalThis.__since = 0; else globalThis.__since ||= now;
+      return ok && now - globalThis.__since > 1500;
+    }, null, { polling: 500 });
+    const png = await page.evaluate(async () => {
+      await window.__galaxySession.picture();
+      const { width, height, data } = await globalThis.__read(document.getElementById('galaxy-canvas')), c = new OffscreenCanvas(width, height);
+      c.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0);
+      const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768));
+      return btoa(t);
+    });
+    writeFileSync(join(out, s.name + '.png'), Buffer.from(png, 'base64'));
+    const state = await page.evaluate(() => { const g = window.__galaxySession, u = g.universe?.(); return { state: structuredClone(g.state()), sky: u && { counts: u.counts, last: u.last, empty: u.empty, stage: u.stage.key, trouble: u.trouble, targets: u.targets(12) } }; });
+    writeFileSync(join(out, s.name + '.json'), JSON.stringify(state, null, 1));
+    console.log(s.name, at(), JSON.stringify(state.sky && { ...state.sky, targets: state.sky.targets.slice(0, 5).map(t => [t.key, t.kind, +t.size.toFixed(2), +t.distance.toFixed(3)]) }));
+  } catch (e) { failed++; console.log(s.name, 'FAILED', at(), e.message.slice(0, 600)); }
+} finally { await browser.close(); await server.close(); }
+process.exit(failed ? 1 : 0);

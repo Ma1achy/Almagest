@@ -73,7 +73,7 @@ export class Universe implements SkySource {
   private version = 0;
   private pool: Pool;
   private asking = false; private stopped = false;
-  private depth = SHALLOW; private asked: { from: Place; axis: Vec3; half: number } | null = null;
+  depth = SHALLOW; private asked: { from: Place; axis: Vec3; half: number } | null = null;
   private means: { mean: Float32Array; magnitude: number } | null = null;
   private next: Stage | null = null; private fetching = '';
   private voyage: Voyage | null = null;
