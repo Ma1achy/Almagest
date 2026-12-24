@@ -211,6 +211,13 @@ it('adds up a whole elliptical without running past single precision', () => {
   expect(drawn * g.unit[1] / all).toBeCloseTo(1, 4);
 });
 
+it('shows the nebulae of a galaxy without gas or young regions, and none with their switch off', () => {
+  const p = findScenario('elliptical')!.params, count = (more: object) => pnGalaxy(generateProceduralSplats({ ...p, ...more }).structureCtx)?.count ?? 0;
+  expect(count({})).toBeGreaterThan(1000);
+  expect(count({ gasFraction: 0, enableHiiNebulae: false })).toBeGreaterThan(1000);
+  expect(count({ smallNebulae: false })).toBe(0);
+});
+
 it('keeps the whole of every light in the coarse copy of a map', () => {
   for (const [n, m] of [[96, 40], [160, 60]] as const) {
     const t = pnTexels(5, n, m), C = PN_COARSE, vol = sliceVolumes(C.m), sum = [0, 0, 0];

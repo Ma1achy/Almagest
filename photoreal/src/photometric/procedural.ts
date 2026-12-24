@@ -514,7 +514,7 @@ export function generateGalaxySplats(
 
   if (ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, { fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false });
 
-  if (ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.remnants = remnants(ctx.gas, sceneDust(ctx), capture.records, discMean(ctx, ctx.gas));
+  if (ctx.gas?.tables?.mH2 && nHiiMax && capture && ctx.params.smallNebulae !== false) ctx.remnants = remnants(ctx.gas, sceneDust(ctx), capture.records, discMean(ctx, ctx.gas));
 
   if (early) {
     early(ctx, resolvedStarLum);

@@ -78,7 +78,7 @@ export function globuleRows(id: number, eye: V3, pix: number): Float32Array | nu
 
 export interface PnGalaxy { count: number; data: Float32Array; ids: Uint32Array; pc: number; unit: [number, number, number] }
 export function pnGalaxy(ctx: GalaxyStructureContext): PnGalaxy | null {
-  if (!ctx.gas || ctx.params.scaffoldOnly || ctx.params.enableHiiNebulae === false) return null;
+  if (!ctx.gas || ctx.params.scaffoldOnly || ctx.params.smallNebulae === false) return null;
   const p = planetaryNebulae(ctx);
   return p.count ? { ...p, pc: 1000 * ctx.gas.kpcPerUnit, unit: nebulaUnit() } : null;
 }
