@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultCamera, type CameraState } from '../../src/core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
 import { bodyFrame, type Bands } from '../../src/photometric/body/frame';
@@ -10,8 +10,10 @@ import { BodyPass } from '../../src/photometric/body/pass';
 import { gravityM, hottest, makeTables, reachRg, SHADOW_RG, thinDisc, useCore } from '../../src/photometric/body/hole/index';
 import type { DiscTables } from '../../src/photometric/body/hole/core';
 import { farAt } from '../../src/photometric/body/hole/far';
-import { paths } from '../../src/photometric/body/hole/paths';
-import { bentTo, eyeOf, HoleLayer, leaves, MOST, planckRows, rowsFor, SIDES, sideFor, tableDistance, turned, window as part } from '../../src/photometric/body/hole/layer';
+import { paths } from '../../src/photometric/lens/paths';
+import { bentTo } from '../../src/photometric/lens/bend';
+import { RayTable } from '../../src/photometric/lens/table';
+import { eyeOf, HoleLayer, MOST, planckRows, rowsFor, SIDES, sideFor, tableDistance, turned, window as part } from '../../src/photometric/body/hole/layer';
 import { HEAD, ROW } from '../../src/photometric/body/hole/rows';
 import type { V3 } from '../../src/photometric/body/light';
 import { place, unit } from '../body/poses';
@@ -25,8 +27,8 @@ const seen = (above: number, far: number, fov = 45) => {
   return bodyFrame(scene, Object.assign(defaultCamera(800, 500), place(scene, K, eye, to.map(x => -x) as V3, [0, 0, 1], fov)) as CameraState, flightFrames(K, systemFrames(scene)), bands);
 };
 const axesOf = (f: ReturnType<typeof seen>) => [0, 1, 2].map(i => f.view(hole.axes.slice(3 * i, 3 * i + 3)));
-let made: DiscTables;
-beforeAll(async () => { const b = readFileSync(new URL('../../src/photometric/body/hole/hole-disc.wasm', import.meta.url)); useCore(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer); made = await makeTables(hole.disc); }, 60_000);
+let made: DiscTables, core: ArrayBuffer;
+beforeAll(async () => { const b = readFileSync(new URL('../../src/photometric/body/hole/hole-disc.wasm', import.meta.url)); core = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; useCore(core); made = await makeTables(hole.disc); }, 60_000);
 
 describe('a black hole with a disc', () => {
   it('makes nothing where there is none: no layer, buffer, texture or shader', () => {
@@ -79,13 +81,25 @@ describe('a black hole with a disc', () => {
     expect(face(89) / wide / farAt(hole.disc, bands, 1)[1]).toBeCloseTo(1, 1); expect(reachRg(thinDisc(1e8, 1e-4, 26, 1))).toBe(39);
   });
   it('says where a bent ray comes from: straight on far from the hole, 4 GM/c^2 over the distance aside nearer, and nothing for one that falls in', () => {
-    const r = 1000, all = Float32Array.from(paths(r, 256, 128).all); expect(leaves(all, r, .001)).toBeNull();
+    const r = 1000, all = new RayTable(Float32Array.from(paths(r, 256, 128).all), r); expect(all.round(.001)).toBeNull();
     // From the eye's place round the hole to where the ray goes: a straight one goes to pi less its angle.
-    const bend = (turn: number) => leaves(all, r, turn)! - (Math.PI - turn);
+    const bend = (turn: number) => all.round(turn)! - (Math.PI - turn);
     for (const turn of [.05, .1, .3, 1, 2]) { const b = r * Math.sin(turn), weak = 2 * (1 + Math.cos(turn)) / b; expect(bend(turn) / weak, `${turn}`).toBeGreaterThan(.93); expect(bend(turn) / weak).toBeLessThan(1.2); }
     // Between rows of the table it stays smooth to a tenth of a pixel of 3e-4.
     for (let t = .3; t < 2.5; t += .013) { const m = bend(t), h = .004; expect(Math.abs(m - (bend(t - h) + bend(t + h)) / 2)).toBeLessThan(3e-5 + 3 * h * h * m); }
     expect(bentTo(1e6, 4e-4)).toBeCloseTo(.01, 6);
+  });
+  it('asks for its core again after 1, 4 and 16 seconds, and then gives up', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {}); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    // The broken core is refused in real time, off the clock that is moved by hand: a wait may begin up to 100 ms before or after, so the looks keep away from its end.
+    const move = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r)); };
+    try {
+      Object.assign(globalThis, { GPUBufferUsage: {}, GPUTextureUsage: {} }); const thing = () => ({ destroy() {}, createView: () => ({}), getBindGroupLayout: () => ({}), getCompilationInfo: async () => ({ messages: [] }) }), f = seen(30, 75); let asked = 0;
+      const device = { queue: { writeBuffer() {} }, createBuffer: thing, createTexture: thing, createSampler: thing, createShaderModule: thing, createComputePipelineAsync: async () => thing() } as unknown as GPUDevice, layer: HoleLayer = new HoleLayer(device, () => { asked++; layer.write(f, bands, scene); });
+      useCore(new ArrayBuffer(4)); layer.write(f, bands, scene); await move(10); expect(layer.waits).toBe(true); expect(said).not.toHaveBeenCalled();
+      for (const s of [1, 4]) { const was = asked; await move(1000 * s - 300); expect(asked).toBe(was); await move(400); expect(asked).toBeGreaterThan(was); expect(said).not.toHaveBeenCalled(); }
+      await move(16100); expect(said).toHaveBeenCalledTimes(1); expect(layer.waits).toBe(false); layer.destroy();
+    } finally { vi.useRealTimers(); said.mockRestore(); useCore(core); }
   });
   it('shows one moment as one picture: with the clock stopped it draws on until all gas is of that moment', async () => {
     const lay = async (way: bigint[]) => {

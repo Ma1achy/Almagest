@@ -33,7 +33,7 @@ All of it is private to the background sky. Gas, dust, stars and the galaxy itse
 | `sky-and-lensing/bindings.wgsl:5-14`, `splat-types.wgsl:100` | lens uniforms | delete |
 | `src/photometric/lensing.ts:87-107, 128-257` | Einstein radius as a slider in pixels, distance ratio clamped to 0.05–0.98 | delete the lens part, keep the sky part |
 | `src/ui/schema.ts:504-525` | sliders | replace by the exaggeration factor (section 9) |
-| `src/photometric/physics/lensing/{fields,mass,planes,compact}.ts` | tested physical lens maths, not used by the renderer | **keep as the CPU truth**; add the terms of 3.1 |
+| `src/photometric/lens/{fields,mass,planes,compact}.ts` | tested physical lens maths, now under the one face `lens/bend.ts`; the renderer uses it for the hole only | **keep as the CPU truth**; add the terms of 3.1 |
 
 The lens presets in `generated/config.ts` must become real scenes: a lens galaxy at its distance and a source galaxy behind it.
 

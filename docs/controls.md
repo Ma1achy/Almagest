@@ -7,3 +7,11 @@ A context says where the hand is: `orbit`, `fly`, `foot`, `menu` (a list or Meas
 Arrows, Enter and Esc, and on a pad the cross, South, East and Start, always work the interface. L1 held is the second layer of a pad; with the left stick it turns the wheel.
 
 A new action: one line in `actions.ts`, one in `defaults.ts`, one in `Digicam.act`.
+
+## The engine's own menu
+
+Nothing for developers is in the settings or in Find. F3 shows and hides the numbers over the scene; the semicolon does the same, since many Macs keep F3 for the system. Held with a letter: H the menu, G the graph, P the time of each part, B the benchmark, V views and switches, C copies a report, R records a minute into a file. All of them can be changed under Controls. Without a keyboard: seven quick presses on the version in Settings, About.
+
+The numbers come from one place, `measure/frame-numbers.ts`; `app/instruments.ts` puts them into words and `ui/overlay.ts` draws them on a small canvas of its own, about three times a second, so that the interface is not drawn again for them. Hidden, nothing is counted and no pass is timed. The report names the machine, the build and what went wrong, never an address or a path.
+
+`?benchmark=short` (with `benchScenes`, `benchOptics` and `benchCanvases`) still starts a benchmark from the address, without the question.

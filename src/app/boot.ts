@@ -2,7 +2,7 @@ import { Fade } from './fade';
 import { installFaults } from './debug-faults';
 import type { Interface } from './interface';
 import { runFrameLoop } from '../session/frame-loop';
-import { showStatus } from '../status-banner';
+import { buildName, showStatus } from '../status-banner';
 import { ensureParamDefaults, makeDefaultObs } from '../session/defaults';
 import { NO_FLY_INPUT, RendererSession, defaultSessionState } from '../session/renderer-session';
 import { cameraViewKey, defaultCamera } from '../core/camera';
@@ -18,6 +18,8 @@ import { tellProgress } from '../progress';
 import { shaders } from '../photometric/gpu/pipelines';
 import { ahead } from '../photometric/film/halation';
 import { Engine } from '../ui/engine';
+import { Overlay } from '../ui/overlay';
+import { Instruments } from './instruments';
 import { onFilm } from '../ui/film-parts';
 import { besideLink, createHistory, readLink } from '../ui/history';
 import { duration } from '../ui/say';
@@ -35,6 +37,8 @@ export async function boot(ui: Interface): Promise<void> {
     if (!standing && tel.stands) { standing = true; shaders.hear = undefined; digicam.stands(); glass.ask(); }
     // Whole and at rest: nothing would change any more if nobody touched it.
     if (standing && digicam.opening === 'shut' && !tel.held && !tel.dustAccumulating && !tel.opticsPending && !tel.hierarchy?.spawnsThisFrame) { digicam.reveal(); glass.ask(); }
+    // The bar's last part goes on while the picture comes to rest.
+    if (standing && digicam.opening === 'shut') { digicam.touch(); glass.ask(); }
     // A file that failed for a film no longer in the camera is nobody's concern.
     if (standing && !tel.held && !digicam.opening && digicam.wait.forget()) { digicam.touch(); glass.ask(); }
   };
@@ -106,6 +110,11 @@ export async function boot(ui: Interface): Promise<void> {
   const setGuiVisible = (visible: boolean) => { if (digicam.hidden === visible) digicam.act('hide'); glass.ask(); };
   installViewerApi(session, digicam, {syncModeUi: changed, applyPreset: id => engine.loadScene(id), runSurprise: () => engine.surprise(), setAllGuiVisible: setGuiVisible, switchCameraMode: mode => engine.setMode(mode)});
   digicam.out.benchmark = installBenchmark(session, canvas, digicam, () => glass.ask(), () => keepState(history.hash()));
+  // The developer's numbers (docs/controls.md). Hidden, they count nothing.
+  const tools = new Instruments(session, engine, buildName()), overlay = new Overlay(document.getElementById('viewport-root')!, () => tools.read(digicam.tools.stages, digicam.tools.graph), () => glass.grid());
+  digicam.out.numbers = t => { if (t.on) tools.numbers.open(); else tools.numbers.close(); overlay.show(t.on); };
+  digicam.out.report = () => tools.copy();
+  digicam.out.record = () => { if (tools.recording) return false; tools.record(60, () => { digicam.tell('Recording saved', 'green'); glass.ask(); }); return true; };
   digicam.attach(engine);
   glass.ask();
   // WebKit gives a page no adapter after its device is lost: reload once, keeping
@@ -126,7 +135,7 @@ export async function boot(ui: Interface): Promise<void> {
   const minute = new URLSearchParams(location.search).get('record');
   if (minute !== null) void import('./record').then(({ record, offerFile }) => record(renderer, Math.min(600, Number(minute) || 60), offerFile));
 
-  let lastFrameTime = performance.now(), view = '', readAt = 0, reading = false, timed = false, numbers = 0;
+  let lastFrameTime = performance.now(), view = '', readAt = 0, reading = false;
   const readExposure = (now: number) => {
     // The exposure is read back only while the camera is in the hand.
     if (digicam.mode !== 'camera' || !digicam.awake || reading || now - readAt < 400) return;
@@ -159,9 +168,6 @@ export async function boot(ui: Interface): Promise<void> {
     // At rest with nothing on its way: this is the picture, whatever the engine calls it.
     else if ((!standing || digicam.opening === 'shut') && session.lastTelemetry && !session.lastTelemetry.held && !session.lastTelemetry.waiting && !session.wantsFrame(now)) heard({ stands: true });
     readExposure(now);
-    const page = digicam.page?.id === 'settings' && digicam.tabs()[digicam.page.tab] === 'Engine';
-    if (page !== timed) { timed = page; renderer.setProfiling('overlay', page); }
-    if (page && now - numbers > 500) { numbers = now; digicam.touch(); }
     const key = cameraViewKey(camera);
     glass.follow(key !== view);
     view = key;

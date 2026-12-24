@@ -11,8 +11,8 @@ import discWgsl from '../../../shaders/photometric/body/hole/disc.wgsl?raw';
 import fillWgsl from '../../../shaders/photometric/body/hole/fill.wgsl?raw';
 import hostWgsl from '../../../shaders/photometric/body/hole/bent-host.wgsl?raw';
 import kindWgsl from '../../../shaders/photometric/body/hole/kind.wgsl?raw';
-import lensWgsl from '../../../shaders/photometric/body/hole/lens.wgsl?raw';
-import skyWgsl from '../../../shaders/photometric/body/hole/sky.wgsl?raw';
+import lensWgsl from '../../../shaders/photometric/lens/paths.wgsl?raw';
+import skyWgsl from '../../../shaders/photometric/lens/sky.wgsl?raw';
 import lookWgsl from '../../../shaders/photometric/body/hole/look.wgsl?raw';
 import type { Bands, BodyFrame } from '../frame';
 import type { V3 } from '../light';
@@ -21,7 +21,10 @@ import { radiance } from '../planck';
 import { type BodyScene } from '../scene';
 import type { DiscTables } from './core';
 import { gravityM, hottest, makeTables, reachRg, type HoleDisc } from './index';
-import { paths } from './paths';
+import { SUN_KG } from '../../../universe/systems/record';
+import { bentTo, Lenses } from '../../lens/bend';
+import { paths } from '../../lens/paths';
+import { RayTable } from '../../lens/table';
 import { HEAD, ROW, rowsWgsl } from './rows';
 
 /** Widths the layer is made in. The last is the most: a disc wider in the picture than that has wider texels. */
@@ -39,8 +42,6 @@ export const marchCode = (sky = '') => `${kindWgsl}\n${rowsWgsl}\n${discWgsl}\n$
 /** A sky that can be read by direction (volume/far-sky.ts). `code` declares its bindings, group 0 from SKY_FROM on, in the order of `bindings`, and `far_light(d)`. */
 export interface SkyReader { code: string; bindings: () => GPUBindingResource[]; /** Changes with what is in it. */ stamp: () => string | number; /** Directions wanted, scene axes, and the width of a pixel, radians. None: no more. */ ask: (who: string, directions: V3[], radians: number) => void }
 export const SKY_FROM = 14;
-/** Beyond this angle from the hole its bend, 4 GM/c^2 over the distance passed at, is under a pixel. */
-export const bentTo = (distanceRg: number, pixel: number) => 4 / (distanceRg * pixel);
 export const holePart: TracePart = { id: 'hole', module: lookWgsl, at: { ball: `if (hole.ready > 0.5 && f32(b.id) == hole.ball) {
   let seen = hole_look(id.xy);
   light += through * seen.light;
@@ -86,14 +87,6 @@ export function planckRows(bands: Bands): Float32Array<ArrayBuffer> {
 /** Bytes of a row of cells in the buffer a slice is made in. */
 const stride = (level: number) => Math.ceil((CELLS[0] >> level) * 2 / 256) * 256;
 
-/** Twin of sky.wgsl, for the directions to ask for: where a ray from the angle `turn` from the hole comes from, as the angle from the eye's own place round the hole. Null: it falls in. */
-export function leaves(all: Float32Array, distance: number, turn: number): number | null {
-  const u = 1 / distance, edge = Math.asin(Math.min(5.196152 * u * Math.sqrt(1 - 2 * u), 1)), H = PATHS / 2;
-  if (turn < edge) return null;
-  const E = Math.exp(12) - 1, k = Math.min(Math.log(1 + (turn - edge) / (Math.PI - edge) * E) / 12 * (H - 1), H - 1.001), i = Math.floor(k), at = (j: number) => all[H + j]! + edge + (Math.PI - edge) * (Math.exp(12 * j / (H - 1)) - 1) / E;
-  return at(i) + (at(i + 1) - at(i)) * (k - i) - turn;
-}
-
 interface Made { key: string; tables: DiscTables; rows: GPUBuffer; /** When each slice was made; null: never. */ at: (Moment | null)[] }
 type Bound = GPUBuffer | GPUBindingResource;
 export class HoleLayer implements PartLayer {
@@ -103,7 +96,7 @@ export class HoleLayer implements PartLayer {
   private store?: GPUTexture[]; private staging?: GPUBuffer[]; private sampler?: GPUSampler;
   /** What stands behind the hole, or null: it is then drawn straight, as without a hole. */
   sky: SkyReader | null = null;
-  private readonly bent: GPUBuffer; private withSky?: GPUComputePipeline | null; private all = new Float32Array(PATHS); private asking = false; private skyMaking = false;
+  private readonly bent: GPUBuffer; private withSky: GPUComputePipeline | null = null; /** What `withSky` was made from: another sky makes another march. */ private skyCode = ''; private rays: RayTable | null = null; private asking = false; private skyMaking = false;
   private fill?: GPUComputePipeline; private march?: GPUComputePipeline; private asked = false; private failed = false;
   /** Slices of another moment are still in the picture, and the clock stands. */
   private uneven = false; private last: Moment | null = null;
@@ -144,19 +137,18 @@ export class HoleLayer implements PartLayer {
   /** The march with this sky in it, once it is made; the one without goes on until then. */
   private skyReady(): boolean {
     if (!this.sky) return false;
-    if (this.withSky === undefined) {
-      this.withSky = null; this.skyMaking = true; const label = 'hole march with sky', code = marchCode(this.sky.code);
-      void computePipeline(this.device, label, { label, layout: 'auto', compute: { module: this.device.createShaderModule({ label, code }), entryPoint: 'bent' } }).then(p => { this.withSky = p; }, (e: unknown) => console.error('The sky behind the hole stays straight.', e)).finally(() => { this.skyMaking = false; this.ready(); });
+    if (this.skyCode !== this.sky.code) {
+      const mine = this.skyCode = this.sky.code; this.withSky = null; this.skyMaking = true; const label = 'hole march with sky', code = marchCode(this.sky.code);
+      void computePipeline(this.device, label, { label, layout: 'auto', compute: { module: this.device.createShaderModule({ label, code }), entryPoint: 'bent' } }).then(p => { if (this.skyCode === mine) this.withSky = p; }, (e: unknown) => console.error('The sky behind the hole stays straight.', e)).finally(() => { if (this.skyCode === mine) this.skyMaking = false; this.ready(); });
     }
     return !!this.withSky;
   }
   /** Says which directions the picture will read: a coarse net over it, bent as the rays are. */
-  private askFor(f: BodyFrame, axes: number[], e: ReturnType<typeof eyeOf>, r0: number, k: number): void {
-    const out: V3[] = [], l = Math.hypot(...e.eye), e1 = e.eye.map(x => x / l) as V3;
+  private askFor(f: BodyFrame, axes: number[], e: ReturnType<typeof eyeOf>, massSun: number): void {
+    const out: V3[] = [], g = gravityM(massSun), rays = new Lenses([{ id: 'hole', at: e.eye.map(x => -x * g) as V3, kg: massSun * SUN_KG, metric: { kind: 'hole' }, table: this.rays! }], 1 / f.focal);
     for (let j = 0; j <= 9; j++) for (let i = 0; i <= 16; i++) {
-      const X = (i / 16 - .5) * f.width / f.focal, Y = (.5 - j / 9) * f.height / f.focal, v = e.fwd.map((x, q) => x + X * e.right[q]! + Y * e.up[q]!) as V3, n = Math.hypot(...v), d = v.map(x => x / n) as V3, c = d[0] * e1[0] + d[1] * e1[1] + d[2] * e1[2], side = d.map((x, q) => x - c * e1[q]!) as V3, s = Math.max(Math.hypot(...side), 1e-9), turn = Math.atan2(s, -c), phi = leaves(this.all, r0, Math.min(turn / k, Math.PI));
-      if (phi === null) continue;
-      const a = phi + turn / k - turn, w = e1.map((x, q) => x * Math.cos(a) + side[q]! / s * Math.sin(a)); out.push([0, 1, 2].map(q => w[0]! * axes[q]! + w[1]! * axes[3 + q]! + w[2]! * axes[6 + q]!) as V3);
+      const X = (i / 16 - .5) * f.width / f.focal, Y = (.5 - j / 9) * f.height / f.focal, w = rays.from(e.fwd.map((x, q) => x + X * e.right[q]! + Y * e.up[q]!) as V3);
+      if (w) out.push([0, 1, 2].map(q => w[0] * axes[q]! + w[1] * axes[3 + q]! + w[2] * axes[6 + q]!) as V3);
     }
     this.sky!.ask('hole', out, 1 / f.focal); this.asking = true;
   }
@@ -201,7 +193,7 @@ export class HoleLayer implements PartLayer {
     const bandKey = JSON.stringify(bands);
     if (bandKey !== this.bandsOf) { this.bandsOf = bandKey; q.writeBuffer(this.heats, 0, planckRows(bands)); }
     const r0 = tableDistance(r), k = r0 / r;
-    if (r0 !== this.tableOf) { this.tableOf = r0; const p = paths(r0, PATHS, PATHS / 2); this.all = Float32Array.from(p.all); q.writeBuffer(this.table, 0, p.table as Float32Array<ArrayBuffer>); q.writeBuffer(this.swept, 0, p.all as Float32Array<ArrayBuffer>); }
+    if (r0 !== this.tableOf) { this.tableOf = r0; const p = paths(r0, PATHS, PATHS / 2); this.rays = new RayTable(Float32Array.from(p.all), r0); q.writeBuffer(this.table, 0, p.table as Float32Array<ArrayBuffer>); q.writeBuffer(this.swept, 0, p.all as Float32Array<ArrayBuffer>); }
     q.writeBuffer(made.rows, 16 * ROW.clocks, made.tables.clocks(scene.time) as Float32Array<ArrayBuffer>);
     // Slices farther from this moment than the shortest life of a patch near the inner edge are all made now; else one a picture, in turn.
     const age = (i: number) => made.at[i] === null ? Infinity : seconds(scene.time - made.at[i]!) / made.tables.unitS, slices = Array.from({ length: SLICES }, (_, i) => i).filter(i => Math.abs(age(i)) > 21);
@@ -214,7 +206,7 @@ export class HoleLayer implements PartLayer {
     q.writeBuffer(this.ages, 0, Float32Array.from({ length: SLICES }, (_, i) => age(i)));
 
     const fresh = this.layer(sideFor(Math.max(w.w, w.h), this.side)), side = this.side, texel = Math.max(1, w.w / side, w.h / side), wide = Math.min(side, Math.ceil(w.w / texel)), high = Math.min(side, Math.ceil(w.h / texel)), e = eyeOf(centre, [0, 1, 2].map(i => f.view(hole.axes.slice(3 * i, 3 * i + 3))), rgKm);
-    if (bend) { const a = hole.axes; q.writeBuffer(this.bent, 0, new Float32Array([a[0]!, a[1]!, a[2]!, k, a[3]!, a[4]!, a[5]!, 0, a[6]!, a[7]!, a[8]!, 0])); this.askFor(f, a, e, r0, k); }
+    if (bend) { const a = hole.axes; q.writeBuffer(this.bent, 0, new Float32Array([a[0]!, a[1]!, a[2]!, k, a[3]!, a[4]!, a[5]!, 0, a[6]!, a[7]!, a[8]!, 0])); this.askFor(f, a, e, disc.massSun); }
     // The unit of the light in memory: a power of two over the hottest it can send.
     const units = [0, 1, 2].map(c => 2 ** (Math.ceil(Math.log2(Math.max(sum(bands, c, hottest(disc)), 1e-30))) - 15)), v = new Float32Array(28), u = new Uint32Array(v.buffer);
     v.set([...e.eye.map(x => x * k), wide, ...e.right, high, ...e.up, texel / f.focal / k, ...turned(e.fwd, e.eye, k), reachRg(disc), .35, .15]);

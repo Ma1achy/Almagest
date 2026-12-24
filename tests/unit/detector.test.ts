@@ -287,6 +287,8 @@ it('gives a flying view the same noise when it is opened again from its picture'
   // An eye that came from an orbit still carries that orbit's zoom.
   const eye = { ...defaultCamera(960, 600), zoom: .68, mode: 'fly' as const, flyPos: [.31, -.12, .04] as [number, number, number], flyQuat: [0, 0, 0, 1] as [number, number, number, number], flyBankRad: 0, fovYDeg: 47 };
   const again = restoreCamera(migrateCameraV1(eye, p, obs));
-  expect(again.zoom).not.toBe(eye.zoom); expect(exposureSeed(again, cam, bands)).toBe(exposureSeed(eye, cam, bands));
+  expect(exposureSeed(again, cam, bands)).toBe(exposureSeed(eye, cam, bands));
+  // Whichever orbit it came from.
+  expect(exposureSeed({ ...eye, zoom: 3 }, cam, bands)).toBe(exposureSeed(eye, cam, bands));
   expect(exposureSeed({ ...eye, fovYDeg: 20 }, cam, bands)).not.toBe(exposureSeed(eye, cam, bands));
 });

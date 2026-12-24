@@ -96,7 +96,11 @@ fn hole_disc_most(row: u32, mid: vec3f, half: vec3f) -> vec2f {
 }
 // the length along this way in which the gas changes about e-fold: its height, longer at a slant; HD_FLAT of the radius across the strands, which lie along
 // azimuth + shear ln r; four times that along them. Longer ones step over whole strands, and the picture turns sandy
-const HD_FLAT = 0.017;   // strands lie .015 to .03 apart in ln r; at .05 they showed as stripes from a low angle
+// how fast this way crosses the strands, in ln r for each s
+fn hole_disc_across(row: u32, w: Way) -> f32 {
+  let h = hole_disc_head(row); let Rc = max(length(w.p.xy), h.edge); return abs(dot(w.p.xy, w.d.xy) + (w.p.x * w.d.y - w.p.y * w.d.x) / h.shear) / (Rc * Rc);
+}
+const HD_FLAT = 0.0085;   // strands lie .015 to .03 apart in ln r; at .05 they showed as stripes from a low angle
 fn hole_disc_stride(row: u32, w: Way, fp: f32) -> f32 {
   let h = hole_disc_head(row); let r = length(w.p); let lr = log(max(length(w.p.xy), h.edge)); let H = exp(hd_row(row, h, lr).h); let slant = abs(w.d.z) + abs(dot(w.d, w.p)) / r * H / r; let Rc = max(length(w.p.xy), h.edge); let away = dot(w.p.xy, w.d.xy) / (Rc * Rc); let round = (w.p.x * w.d.y - w.p.y * w.d.x) / (Rc * Rc);   // of ln r and azimuth, for each s
   return min(H / max(slant, 1e-4), HD_FLAT / max(abs(away + round / h.shear), 0.25 / r));

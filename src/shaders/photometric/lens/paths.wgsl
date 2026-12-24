@@ -1,4 +1,4 @@
-// Bent paths round a hole without spin, from a table (body/hole/paths.ts). One table a camera distance, one row a path; both halves of the rows crowd towards the
+// Bent paths round a hole without spin, from a table (src/photometric/lens/paths.ts). One table a camera distance, one row a path; both halves of the rows crowd towards the
 // path that winds for ever. Light round such a hole stays in a plane, so the table holds only radius, its slope and the delay.
 const PATH_N = 256u; const PATH_HALF = 128u; const PATH_CROWD = 12.0;
 @group(0) @binding(4) var<storage, read> path_table: array<vec4f>;      // [row][step]: b/r, d(b/r)/dphi, delay less the eye's distance, b^2 d(1/r)/db at the same angle
