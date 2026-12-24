@@ -1,5 +1,5 @@
 // Tests every kind gets for nothing, from its record and its scenes (docs/adding-a-kind.md). The shader is run by the wgsl_reflect interpreter.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { KINDS } from '../../../src/kinds/index';
 import { SCENES } from '../../../src/kinds/scenes';
 import { layoutsOf, rowValues } from '../../../src/engine/compose';
@@ -10,6 +10,9 @@ import { randF32 } from '../../../src/core/rng';
 import { posed } from '../engine/pose';
 
 const BANDS = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]] as [number, number][][], z: 0 }, plain = (x: unknown) => JSON.stringify(x, (_, v) => typeof v === 'bigint' ? String(v) : v);
+
+// All of this runs without a pause, a minute and more on a busy machine: let the runner hear from it between two tests, or it gives up.
+afterEach(() => new Promise<void>(r => { setTimeout(r); }));
 
 it('no two kinds share an id', () => expect(new Set(KINDS.map(k => k.id)).size).toBe(KINDS.length));
 
