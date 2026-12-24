@@ -2,7 +2,7 @@
 // interface but its bar, can be stopped at any time and hands over its
 // report as a file. Everything stays on this device.
 
-import { BenchmarkRunner, CONSOLE_LINES, resumeFrom, type BenchCheckpoint } from '../bench/runner';
+import { ASK_AGAIN_MS, BenchmarkRunner, CONSOLE_LINES, resumeFrom, type BenchCheckpoint } from '../bench/runner';
 import { BrowserHost } from '../bench/browser-host';
 import { SessionEngine } from '../bench/session-engine';
 import { SUITES, findSuite, restrictSuite } from '../bench/scenarios';
@@ -160,7 +160,7 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
           if (!cancelled) show(`${Math.min(p.run + 1, p.runs)} of ${p.runs}, ${minutes(p.remainingMs)} left`, p.fraction, p.stage);
         },
       });
-      const forced = new Promise<BenchmarkReport>(resolve => { stopped = () => resolve(runner.partial()); });
+      const forced = new Promise<BenchmarkReport>(resolve => { stopped = () => resolve(runner.abandon()); });
       report = state.report = await Promise.race([runner.run(), forced]);
     } finally {
       screen.release();
@@ -211,11 +211,17 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     const reason = saved.reloads > MAX_RELOADS ? `stopped after ${saved.reloads} page reloads` : undefined;
     // Let the fresh page connect its device first, so startup is not logged as a loss.
     const start = performance.now();
+    // It counts as running from here on: until it has ended, the page reloads only when the benchmark says so (app/boot.ts).
+    state.running = true;
+    const go = (reason?: string) => { state.running = false; void begin(saved.suite, saved, reason); };
     show('Going on after a reload', 0);
+    let asked = 0, since = start;
     const ready = () => {
-      if (session.renderer.ready || cancelled) void begin(saved.suite, saved, reason);
+      const now = performance.now();
+      if (!session.renderer.ready && asked < ASK_AGAIN_MS.length && now - since > ASK_AGAIN_MS[asked]! && engine.askAgain()) { asked++; since = now; }
+      if (session.renderer.ready || cancelled) go(reason);
       // Drawing on without a device would only end in the next reload.
-      else if (session.renderer.gpu.phase === 'failed' || performance.now() - start > DEVICE_MS) void begin(saved.suite, saved, gaveUp(navigator.userAgent));
+      else if (now - start > DEVICE_MS) go(gaveUp(navigator.userAgent));
       else requestAnimationFrame(ready);
     };
     requestAnimationFrame(ready);
