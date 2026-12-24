@@ -15,7 +15,7 @@ function strewn(n: number, middle: V3, widthM: number, sideM: number, count: num
   return p;
 }
 export const scenes: readonly KindScene<Patch, Stone>[] = [
-  { name: 'at your feet', items: [strewn(0, [0, 3, 0], 0.4, 8, 60), strewn(1, [0, 8, 0], 1.2, 24, 24)], eye: [0, -3, 1.6], to: [0, 3, 0.2], fovDeg: 50, sun: { heightDeg: 25, azimuthDeg: 280 } },
+  { name: 'at your feet', items: [strewn(0, [0, 3, 0], 0.4, 8, 60), strewn(1, [0, 8, 0], 1.2, 24, 24)], eye: [0, -3, 1.6], to: [0, 3, 0.2], fovDeg: 50, sun: { heightDeg: 25, azimuthDeg: 280 }, like: ['ground-close-images/views/mars', 'ground-close-images/views/moon'] },
   // All eight bodies, where the levels change.
   { name: 'eight', items: [patch(0, onSite(0, [0, 0, 0], 0).place, 1, material, [Array.from({ length: 8 }, (_, i): Stone => ({ at: [(i % 4 - 1.5) * 1.4, Math.floor(i / 4) * 1.6, 0.25], turn: [0, 0, 0, 1], sizeM: 1, shape: i, own: 0.5 }))])!], eye: [0, -6, 2.2], to: [0, 0.6, 0.3], fovDeg: 45, sun: { heightDeg: 30, azimuthDeg: 240 } },
 ];
