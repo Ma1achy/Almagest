@@ -4,6 +4,16 @@ Status: 24 December 2026, design, no code changed. It fits `universe-architectur
 
 **One correction to the starting fact.** A first piece of planet already runs in the engine, on `scratch/planet` dc2dfb59e: a turning globe with craters, ground made from its history, heat through the day, thin dusty air, two suns and eclipses (`src/photometric/body/`). Water, clouds, plants, animals and buildings do not. So planets are ported **onto that body pass**, not onto a new one.
 
+**Corrections from building it (24 December).** The code in `src/engine/` is right where this page differs.
+
+- An item may be a patch with `pieces`. `K_pose(it, piece, v) -> Vertex` and `K_matter(it, h, fp) -> Matter` take the item's head, not a row number; `Hit` has the point, `part`, `edge` and `own`.
+- `Matter` is the longer one of `engine/matter/matter.wgsl`. Kinds reach materials only through `mat_at`. `K_matter` may not read shared fields: what an item needs of the ground goes into its row when it is placed.
+- `row`, `fixed`, `time` and `band` of a kind take the place of `record`, `rows`, `timeRows` and `bandRows`. `shines`, `veils`, `weighs`, `sounds`, `modes` and `nature` are not in the type until a host reads them.
+- 2.2: `seen_what.y` is part 16 bits, edge 8, own 8. A new plane `seen_form` (rg32uint) holds the normal and uv, each 2 x 16.
+- 2.1: See for the ground stays in the body pass until H7 splits it; until then the join carries the weight.
+- 2.4: every ground shader must multiply its direct light by `view_share`, or nothing that stands on it casts a shadow there.
+- Items live in a flat map until the one tree can hold things on a turning ground.
+
 ## 1. The module shape
 
 **In one paragraph.** A *kind* (nebula, ocean, herd) is one folder and one line in a list. It turns causes into plain *records*, says how big its error is at each level, and gives a few shader functions with fixed names. It never owns a loop over pixels and **never adds a binding to one**. Four *hosts* own the loops: **surface, volume, points, light**. The engine writes the glue between hosts and kinds, so nobody edits a hot file to add a kind.

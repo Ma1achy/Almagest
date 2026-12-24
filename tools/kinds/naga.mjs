@@ -1,0 +1,23 @@
+// Checks the shader text that the engine puts together, without a graphics chip: node tools/kinds/naga.mjs
+// The list of texts is tests/unit/engine/shaders.ts; vite's own loader resolves the imports. Needs the `naga` program (cargo); says so when it is missing.
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createServer } from 'vite';
+
+const naga = [process.env.NAGA, join(homedir(), '.cargo/bin/naga')].find(p => p && existsSync(p));
+if (!naga) { console.error('No naga program found (set NAGA to its path).'); process.exit(2); }
+const root = resolve(import.meta.dirname, '../..'), dir = mkdtempSync(join(tmpdir(), 'naga-'));
+const server = await createServer({ root, configFile: false, envFile: false, logLevel: 'error', cacheDir: join(dir, 'vite'), server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } });
+let bad = 0;
+try {
+  const { shaders } = await server.ssrLoadModule('/tests/unit/engine/shaders.ts');
+  for (const [name, code] of Object.entries(shaders())) {
+    const file = join(dir, `${name}.wgsl`);
+    writeFileSync(file, code);
+    try { execFileSync(naga, [file], { stdio: ['ignore', 'ignore', 'pipe'] }); console.log(`ok   ${name}`); }
+    catch (e) { bad++; console.log(`FAIL ${name}\n${String(e.stderr).slice(0, 3000)}`); }
+  }
+} finally { await server.close(); rmSync(dir, { recursive: true, force: true }); }
+process.exit(bad ? 1 : 0);

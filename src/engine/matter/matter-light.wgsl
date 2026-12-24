@@ -1,0 +1,100 @@
+// Light leaving a surface: one law for everything there is. Twin: light.ts, where its sources are named. Light is one value a channel.
+// First the substances are read once a pixel (matter_skin), then every source is added (matter_sun, matter_sky), then its own heat (matter_warm).
+
+struct Skin {
+  n: vec3f, rough: f32,      // rough: spread of slope
+  sent: vec3f, front: f32,   // sent back from inside; mirrored straight on by its clear surface
+  mirror: vec3f, open: f32,  // mirrored straight on by its metal
+  warm: vec3f, clear: f32,   // share of a black body's light; share of the surface that is not metal
+}
+
+const WATER_INDEX = 1.33;
+const LEAST_ROUGH = 0.02;
+
+fn mirror_front(index: f32) -> f32 { let a = (index - 1.0) / (index + 1.0); return a * a; }
+
+fn matter_skin(m: Matter) -> Skin {
+  var sent = vec3f(0.0);
+  var mirror = vec3f(0.0);
+  var warm = vec3f(0.0);
+  var front = 0.0;
+  var metal = 0.0;
+  for (var i = 0u; i < 4u; i++) {
+    if (m.sub[i] == NO_ROW || m.share[i] <= 0.0) { continue; }
+    let s = substance_row(m.sub[i]);
+    let w = m.share[i];
+    sent += w * s.sent;
+    mirror += w * s.mirror;
+    warm += w * s.warm;
+    metal += w * s.metal;
+    front += w * (1.0 - s.metal) * mirror_front(s.index);
+  }
+  if (m.film != NO_ROW && m.film_um > 0.0) {
+    // The coat is crossed twice by what comes from under it.
+    let f = substance_row(m.film);
+    let past = exp(-2e-6 * m.film_um * (f.loss + f.scatter));
+    let bare = (past.x + past.y + past.z) / 3.0;
+    sent = mix(f.sent, sent, past);
+    mirror *= past;
+    warm = mix(f.warm, warm, past);
+    metal *= bare;
+    front = mix(mirror_front(f.index), front, bare);
+  }
+  let clear = 1.0 - metal;
+  // Light sent back into water is partly turned round at its surface and meets the ground again.
+  let wet = clamp(m.wet, 0.0, 1.0);
+  let under = sent / (WATER_INDEX * WATER_INDEX * (1.0 - sent) + sent);
+  let seen = mix(sent, under, wet) * max(m.shade, 0.0);
+  warm += sent - seen;
+  front = mix(front, clear * mirror_front(WATER_INDEX), wet);
+  return Skin(m.n, clamp(m.rough * (1.0 - 0.7 * wet), LEAST_ROUGH, 1.0), clamp(seen, vec3f(0.0), vec3f(1.0)), front,
+    clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear);
+}
+
+// How the mirrored share grows from `front` straight on to `whole` along the surface.
+fn mirror_grow(cosine: f32) -> f32 { let q = 1.0 - clamp(cosine, 0.0, 1.0); let q2 = q * q; return q2 * q2 * q; }
+fn mirror_glass(s: Skin, cosine: f32) -> f32 { return s.front + (s.clear - s.front) * mirror_grow(cosine); }
+fn mirror_metal(s: Skin, cosine: f32) -> vec3f { return s.mirror + (1.0 - s.clear - s.mirror) * mirror_grow(cosine); }
+// Share of light that gets through the clear front.
+fn past_front(s: Skin, cosine: f32) -> f32 { return 1.0 - mirror_glass(s, cosine) / max(s.clear, 1e-3); }
+
+// Radiance sent to `out` for each unit of light on a face turned to the source. `to`: unit vector to it; `width`: its angular radius.
+fn matter_sun(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
+  let l = dot(s.n, to);
+  let v = max(dot(s.n, out), 1e-3);
+  if (l <= 0.0) { return vec3f(0.0); }
+  // A wide source blurs its mirror image as roughness does.
+  let a = min(s.rough + 0.5 * width, 1.0);
+  let a2 = a * a;
+  let h = normalize(to + out);
+  let nh = clamp(dot(s.n, h), 0.0, 1.0);
+  let d = nh * nh * (a2 - 1.0) + 1.0;
+  let spread = a2 / (3.14159265 * d * d);
+  let hidden = 0.5 / (l * sqrt(v * v * (1.0 - a2) + a2) + v * sqrt(l * l * (1.0 - a2) + a2));
+  let hv = dot(h, out);
+  let gleam = mirror_metal(s, hv) + mirror_glass(s, hv);
+  let inside = s.sent * past_front(s, l) * past_front(s, v) / 3.14159265;
+  return (inside + gleam * spread * hidden) * l;
+}
+
+// Of an even sky that gives `light` on a level face; its relief hides part of it.
+fn matter_sky(s: Skin, light: vec3f, out: vec3f) -> vec3f {
+  let v = dot(s.n, out);
+  return light * s.open / 3.14159265 * (s.sent * past_front(s, v) + mirror_metal(s, v) + mirror_glass(s, v));
+}
+
+const PLANCK_LOW = 0.6931472;    // ln 2 K
+const PLANCK_SPAN = 18.826146;   // ln of 3e8 K over 2 K
+// Radiance of a black body in the bands, 2 K to 3e8 K. In Wien's part ln B runs straight in 1 / T, so the steps are joined there.
+// Takes ln T: a shift by g is read as ln(g T).
+fn planck(ln_kelvin: f32) -> vec3f {
+  let steps = f32(matter_table[0].w - 1u);
+  let step = PLANCK_SPAN / steps;
+  let x = clamp((ln_kelvin - PLANCK_LOW) / step, 0.0, steps);
+  let i = min(floor(x), steps - 1.0);
+  let o = matter_table[0].z + u32(i);
+  let f = (1.0 - exp((i - x) * step)) / (1.0 - exp(-step));
+  return exp(mix(bitcast<vec4f>(matter_table[o]).xyz, bitcast<vec4f>(matter_table[o + 1u]).xyz, f));
+}
+
+fn matter_warm(s: Skin, kelvin: f32) -> vec3f { return select(vec3f(0.0), s.warm * planck(log(max(kelvin, 1e-3))), kelvin > 0.0); }

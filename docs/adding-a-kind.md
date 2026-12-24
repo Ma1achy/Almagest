@@ -1,0 +1,107 @@
+# Adding a kind
+
+A **kind** is one sort of thing: a stone, a house, a deer. It is one folder in `src/kinds/` and one line in two lists. You say what the thing is, how wrong each level of detail is, where its corners are and what it is made of. The engine chooses the level, makes the work, draws, lights, puts it behind or in front of everything else, and saves it. The reasons are in [`modules.md`](modules.md).
+
+What works today is in the last section. Read it before you plan.
+
+## 1. Copy the template
+
+```sh
+cp -r src/kinds/template src/kinds/deer
+```
+
+Rename `template` to `deer` in all three files, and in the names of the shader functions. An id has small letters and figures joined by `-`; in the shader `-` becomes `_` (`loose-stones`: `loose_stones_pose`). Then one line each in `src/kinds/index.ts` and `src/kinds/scenes.ts`.
+
+If you find that you must change something in `src/engine/`, stop: the interface is too small, and it is changed for all kinds at once by one person. Write the smallest change you want into `NEEDS.md` in your folder, work round it, go on.
+
+## 2. The record
+
+```ts
+export interface Deer { heightM: number; coat: MaterialRow; ... }
+```
+
+Plain numbers with their units in the name: everything the thing depends on, and nothing that follows from it. The same record always gives the same thing. Things about time (which leg is where) are not in the record: they follow from the record and the clock.
+
+An **item** is one record at one place. Many small things are one item with **pieces** (`piece: { row, values }`): a patch of stones, a flock. Pieces are placed in metres from the item's origin, in 32 bits: keep a patch under a kilometre across, and under 65535 pieces. An item of its own is right for what one could walk up to and name.
+
+## 3. The row
+
+```ts
+row: { fixed: { height: 'f32', coat: 'material' }, time: { stride: 'f32' } },
+fixed: d => ({ height: d.heightM, coat: d.coat }),
+time: (d, t) => ({ stride: phase(t, rate(...)) }),
+```
+
+This is what the shader gets. From it come the writer, `struct deer_Row` and `fn deer_read(o: u32)`. Nobody counts words. Types: `f32 u32 vec2f vec3f vec4f quat material unorm4 half2`. Three blocks, by how long they hold: `fixed`; `time`, written each frame it is drawn, a function of the moment alone; `band`, made again when the wavelengths change. Names: small letters, figures, `_`.
+
+## 4. The levels
+
+From coarse to fine. Each says what it gets wrong **at worst**: a length in metres, and a share of its light. The engine draws the coarsest whose length is under a pixel. So these two numbers decide speed and look. Measure them, do not guess.
+
+- **Level 0 needs nothing.** No job, no build, no page. It is what is drawn the moment the thing appears. A plain body with the right size, stance, material and brightness.
+- `corners`: how many the shader is asked for, for each piece, three to a triangle.
+- `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them.
+
+A job sees the record and nothing else: no clock, no chance outside the record's own seed. It must end, and say in `estimateMs` how long it takes.
+
+## 5. The shader
+
+Two functions. They bind nothing and read `pool` only through the readers.
+
+```wgsl
+// Corner v of a piece, in metres on the item's own axes. x, y, z as you like; `it.up` is straight up on them.
+fn deer_pose(it: Head, piece: u32, v: u32) -> Vertex {
+  let deer = deer_read(it.row);
+  ...
+  return Vertex(p, n, uv, part, edge, own);
+}
+// What is there. h.p is the point, fp the metres a pixel covers.
+fn deer_matter(it: Head, h: Hit, fp: f32) -> Matter {
+  let deer = deer_read(it.row);
+  return mat_at(deer.coat, rest_point, normalize(h.n), fp, Cause(h.edge, h.own, dot(h.n, it.up), 0.0));
+}
+```
+
+- With pieces, `deer_piece_read(piece)` gives the piece's row.
+- `it` (`src/engine/surface/head.ts`): `level`, `made`, `up`, `wind` (what moves past it, m/s), `kelvin`.
+- Give `mat_at` the point where it was **at rest**, or the pattern swims over a thing that moves or turns. Use `uv` or `part` to find it again.
+- `part` (16 bits), `edge` and `own` (8 bits each) are carried from `Vertex` to `Hit` for you: which part of the thing, how near a worn edge, this piece's own number.
+- **Never a colour, never a light.** A material names substances; the light, its shadows and the heat are the engine's. No kind may branch on a family of materials. If you need a substance or a family, add it at the end of the lists in `src/engine/matter/`, with its source.
+- `ball_corner` gives a round body for level 0; its twin for jobs is `src/engine/surface/ball.ts`.
+
+## 6. Placing
+
+```ts
+place: { cellM: 200, reachM: 3000, *items(ctx, cell) { ... } }
+```
+
+The engine asks for the cells round the eye. Causes come only from `ctx`: the seed, the settings, the world, the **shared fields**, and `ctx.chance(n, question)`. Never ask another kind, `Math.random` or the time of day. A field:
+
+```ts
+const height = ctx.fields.at('land.height', { body: ctx.body.id, dir });
+```
+
+Until somebody owns a field it answers for a flat, dry, mild, grey world (`src/engine/fields/stubs.ts`), so you can begin before your neighbours exist. If your kind owns or changes a field, say so in `fields`; two owners, or fields that wait for one another in a ring, stop the start with the names.
+
+## 7. Scenes and tests
+
+`scenes.ts`: at least one near, one at the distance where the levels change, one far. They stand on a level `site`, z up. With them your kind gets for nothing: its row is whole and the same twice; levels get better; every corner at every level is a number, inside `reachM`, with a normal of length 1; jobs give the same twice; placing does not depend on order.
+
+```sh
+npm run typecheck
+npx vitest run tests/unit/kinds
+node tools/kinds/naga.mjs        # the joined shader text, checked without a graphics chip
+```
+
+Add your own tests for your own laws beside them (`tests/unit/kinds/<id>.test.ts`): how tall, how many, what adds up.
+
+## 8. When it is finished
+
+The free tests pass. It draws at level 0 with nothing ready. Off leaves the picture identical. No colour, light, sky or noise of its own. A picture OLD (the offline maker) left and NEW (engine) right for each scene, and three bands shown or named as missing.
+
+## What works today
+
+- Kinds, rows, levels, jobs as pure functions, matter, fields with stubs, the free tests: yes.
+- Drawing in the engine: not yet. Host, queues and placing round the eye come next (commits C and D).
+- Shadows of things on one another and on the ground: not yet (commit E).
+- Light through thin things (`thick_m`), and things that shine: not yet. Do not make up your own.
