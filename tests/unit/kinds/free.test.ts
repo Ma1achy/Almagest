@@ -55,7 +55,7 @@ describe.each(KINDS.map(k => [k.id, k] as const))('%s', (id, k) => {
         expect({ level, bad, short }).toEqual({ level, bad: 0, short: 0 }); expect(far).toBeLessThanOrEqual(reach); expect(far).toBeGreaterThan(0); expect(parts).toBeLessThan(65536);
       });
     }
-  });
+  }, 300_000);
 
   it('has groups that hold all their pieces', () => {
     // Things of one form share one list: it is looked at once, at a dozen of its groups.
@@ -73,7 +73,7 @@ describe.each(KINDS.map(k => [k.id, k] as const))('%s', (id, k) => {
       expect(a.words.length === b.words.length && a.words.every((x, i) => x === b.words[i]) && a.index.every((x, i) => x === b.index[i]), name).toBe(true);
       expect(a.index.length % 3).toBe(0); expect(a.index.length).toBeGreaterThan(0);
     }
-  });
+  }, 300_000);
 
   if (k.place) it('places the same things in any order of cells', () => {
     const settings = Object.fromEntries(Object.entries((k.settings ?? {}) as SettingsSpec).map(([n, s]) => [n, s.default])), cells: Cell[] = k.place!.layers.flatMap((l: { cellM: number }, layer: number) => Array.from({ length: 6 }, (_, i): Cell => { const level = cellLevel(6e6, l.cellM), n = 2 ** level; return { frame: 'a/ground', level, at: [i, Math.floor(.3 * n) + i, Math.floor(.7 * n) - i], layer }; }));

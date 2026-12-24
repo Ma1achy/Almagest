@@ -1,0 +1,4 @@
+//! What a coarse net loses on thin legs: volume of the skin below knee height, and the time.
+use fauna::{body::*, form::middle, *}; use std::time::Instant;
+fn main() { let b = grow(0, Who { seed: 7, ..Who::default() }); let shank = |s: &Skin| { let t: Vec<[u32; 3]> = s.m.t.iter().filter(|t| t.iter().all(|&k| s.m.p[k as usize].2 < 0.38 && s.m.p[k as usize].2 > 0.1)).copied().collect(); let a: f32 = t.iter().map(|t| { let g = |k: usize| s.m.p[t[k] as usize]; (g(1) - g(0)).cross(g(2) - g(0)).len() * 0.5 }).sum(); (a, middle(&s.m.p, &s.m.t).1) };
+    for f in [8.0, 6.0, 5.0, 4.0, 3.5, 3.0] { let t = Instant::now(); let s = b.skin_split(f, 0); let e = t.elapsed().as_secs_f32(); let (a, v) = shank(&s); println!("{f}: {} points {e:.2} s, shanks {a:.4} m2, volume {v:.4}", s.m.p.len()); } let s = b.skin_split(3.0, 1); let (a, v) = shank(&s); println!("fine: shanks {a:.4}, volume {v:.4}"); }
