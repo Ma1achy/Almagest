@@ -73,11 +73,11 @@ fn crf_bubble(seed: f32, shape: f32, p: vec3f) -> vec3f {
 }
 // Rows: place (pc from the star), size | axis, kind | light over its unit sum, number, shape, first pixel size it shows at.
 fn crf_small(at: u32, k: u32, o: vec3f, v: vec3f, px: f32, slot: u32, lo: f32, hi: f32) {
-  let r0 = vt_tables[at + CRF_BODIES + 3u * k];
-  let r2 = vt_tables[at + CRF_BODIES + 3u * k + 2u];
+  let r0 = vt_tables[at + CRF_BLOCK_BODIES + CRF_BODY_ROWS * k];
+  let r2 = vt_tables[at + CRF_BLOCK_BODIES + CRF_BODY_ROWS * k + CRF_BODY_LOOK];
   let show = smoothstep(r2.w, 2.0 * r2.w, r0.w / max(px, 1e-9));
   if (show <= 0.0) { return; }
-  let r1 = vt_tables[at + CRF_BODIES + 3u * k + 1u];
+  let r1 = vt_tables[at + CRF_BLOCK_BODIES + CRF_BODY_ROWS * k + CRF_BODY_AXIS];
   let kind = u32(r1.w);
   let p = (o - r0.xyz) / r0.w;
   let tm = -dot(p, v);
@@ -142,7 +142,7 @@ fn crf_begin(slot: u32, row: u32, oc: vec3f, d: vec3f, px: f32, lo: f32, hi: f32
   let head = vt_tables[at];
   var ids = 0u;
   for (var k = 0u; k < u32(head.x); k++) {
-    let ball = vt_tables[at + 1u + 3u * k];
+    let ball = vt_tables[at + CRF_BLOCK_PIECES + CRF_PIECE_ROWS * k];
     let to = ball.xyz - oc;
     let b = dot(to, v);
     if (dot(to, to) - b * b < ball.w * ball.w) { ids |= 1u << k; }
