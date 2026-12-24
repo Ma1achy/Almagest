@@ -1,5 +1,6 @@
 // #import ./meter-bins.wgsl
 // #import ./packed-light.wgsl
+// #import ./light-reading.wgsl
 
 // GPU Reduced-Resolution Log2-Luminance Histogram & Through-the-Lens Metering
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
@@ -230,22 +231,7 @@ fn follow_light(share: f32) {
   if (share < 1.) { auto_exp_state[5] = mix(black, aim[5]/max(aim[6],1e-30), part.y)*auto_exp_state[6]; }
 }
 
-// Stops of the first histogram below which this share of the picture lies, read inside the bin.
-fn reading_at(share: f32) -> f32 {
-  var all = 0.0;
-  for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) { all += f32(sh_counts[i]); }
-  var cum = 0.0;
-  for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) {
-    let c = f32(sh_counts[i]);
-    if (c > 0. && cum+c >= share*all) { return mix(meter_ev(f32(i)-1.),meter_ev(f32(i)),(share*all-cum)/c); }
-    cum += c;
-  }
-  return AUTO_EXPOSURE_MIN_LOG2;
-}
-
-fn seen_beside(i: u32, field: f32) -> f32 {
-  return f32(sh_counts[i])*smoothstep(field-16.,field-12.,meter_ev(f32(i)-.5));
-}
+fn bin_light(i: u32) -> f32 { return meter_ev(f32(i)-.5); }
 
 fn read_light() {
   display_levels();
@@ -323,32 +309,10 @@ fn read_light() {
     return;
   }
   if (program > 1.5) {
-    // Log mean between the 2nd and 98th weighted percentiles: stars and
-    // hot pixels fall in the top tail, empty corners in the bottom. Bins
-    // straddling a cut contribute their overlap, so the reading moves
-    // continuously as the frame changes.
-    // By area, not by the brightest pixel: `field` is the brightest light that fills a thirtieth of the picture. A sun, a star or a
-    // disc smaller than that counts as no more than 3 stops over it, so the land and the galaxy about it keep their say.
     // times[1].w = 1: by the brightest light and the plain mean instead (obs.meterByArea false), to compare.
-    let plain = u_ae.times[1].w > .5;
-    let field = select(reading_at(29./30.), -1000., plain);
-    let highlight = select(min(reading_at(.995), field+3.), reading_at(.995), plain);
-    // Light 12 to 16 stops below the field is black in any picture that shows it, so it has no say: the sky behind a sunlit planet.
-    var total = 0.0;
-    for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) { total += seen_beside(i,field); }
-    let lo = .02*total;
-    let hi = .98*total;
-    var cum = 0.0;
-    var logs = 0.0;
-    var kept = 0.0;
-    for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) {
-      let c = seen_beside(i,field);
-      let overlap = max(0.,min(cum+c,hi)-max(cum,lo));
-      logs += meter_ev(f32(i)-.5)*overlap;
-      kept += overlap;
-      cum += c;
-    }
-    let mean = select(highlight-6.5,logs/max(kept,1e-6),kept>0.);
+    let metered = light_reading(u_ae.times[1].w > .5);
+    let mean = metered.x;
+    let highlight = metered.y;
     let pattern = u32(round(u_ae.cfg0.y));
     // The 99.5th percentile sits 6.5 stops over the meter reading at the
     // camera curve's white (ACES 2 reaches 0.9 at 10x the 0.09 key).

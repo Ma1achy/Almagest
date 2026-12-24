@@ -4,16 +4,20 @@ import {HalationPass} from './halation-pass';
 import {controlOptics,hasTable,loadTable} from './halation';
 import type { Lease } from '../gpu/context';
 import { filmDevice, grainTexture, type FilmId } from './device';
-import source from '../../shaders/photometric/film.wgsl?raw';
+import film from '../../shaders/photometric/film.wgsl?raw';
+import reading from '../../shaders/photometric/light-reading.wgsl?raw';
 import leakSource from '../../shaders/photometric/leak.wgsl?raw';
 import instantSource from '../../shaders/photometric/instant.wgsl?raw';
 import { filmParameters, type FilmFrame } from './parameters';
 import { instantParameters, instantRows } from './instant';
 
+/** The camera's shader with the meter's law, which digital bodies share. */
+export const source = reading+film;
+
 // Bindings used by each entry point in film.wgsl. All bodies and media
 // share the same pipelines, including the four extra integral-print passes.
 const bindings = {
-  compare_scene: [0,1,2,9], meter_tiles: [0,1,2,9], meter: [0,1,3,9,10],
+  compare_scene: [0,1,2,9], meter_tiles: [0,1,9], meter: [0,3,9,10],
   prefix_flux: [0,1,2], prefix_rows: [0,1,2], project: [0,1,2,3,4],
   mass_x: [0,1,2,3], mass_y: [0,1,2,3], mix_veil: [0,1,2,3],
   veil_x: [0,1,2,3], veil_y: [0,1,2,3],
@@ -62,6 +66,13 @@ function compileFilm(device: GPUDevice) {
     return displays.get(format)!;
   }
   return {descriptors,scan,display,displays,compute:new Map<Kernel,GPUComputePipeline>()};
+}
+
+/** What the camera did, for its display. Past the body's longest time the shutter is held open: B. */
+export function exposureText(f: number, t: number, status: number, longest: number): string {
+  const say = (s: number) => s>=5400 ? Number((s/3600).toPrecision(2))+' h' : s>=100 ? Math.round(s/60)+' min' : s>=1 ? Number(s.toPrecision(2))+' s' : '1/'+Math.round(1/s)+' s';
+  const before = status===-1 ? 'Low light · ' : status===1 ? 'Too bright · ' : status>1 ? status+' × ' : '';
+  return before+'f/'+Number(f.toPrecision(2))+' · '+(t>longest*1.01 ? 'B ' : '')+say(t)+(status<-2 ? ' · ND '+Math.round(-2-status) : '');
 }
 
 type Workspace = { readonly input: GPUBuffer; readonly result: GPUBuffer };
@@ -113,7 +124,7 @@ export class FilmPass {
     const { input, result } = borrowed?.() ?? {input:allocate(),result:allocate()};
     this.workspace = { input, result };
     this.sceneInput = allocate();
-    this.state = allocate(64);
+    this.state = allocate(544);
     this.dispatch = device.createBuffer({size:21*16,usage:GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT});
     if (!deviceMemoryBudget().mobile) this.fieldNoise = allocate();
     this.instant = allocate(4*4*instantRows);
@@ -172,11 +183,11 @@ export class FilmPass {
     const enc = this.device.createCommandEncoder();
     enc.copyBufferToBuffer(this.meter,0,buf,0,16);
     this.device.queue.submit([enc.finish()]);
+    const longest = this.lastFrame ? filmDevice(this.lastFrame.id).body.shutterS![1]! : Infinity;
     void (this.lease?.map(buf) ?? buf.mapAsync(GPUMapMode.READ)).then(() => {
       this.lease?.check();
       const v = new Float32Array(buf.getMappedRange());
-      const flag = v[3]! < 0 ? 'Low light · ' : v[3]===1 ? 'Too bright · ' : v[3]!>1 ? v[3]+' × ' : '';
-      this.reading = flag + 'f/' + v[0]!.toFixed(1) + ' · ' + Number(v[1]!.toPrecision(4)) + ' s';
+      this.reading = exposureText(v[0]!,v[1]!,v[3]!,longest);
     }).catch(() => { this.reading = ''; }).finally(() => {
       buf.destroy();
       this.pending = false;
@@ -310,7 +321,7 @@ export class FilmPass {
       // survives, so also regenerate the print on a cache hit.
       if (resume) pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
       else if (name==='meter') pass.dispatchWorkgroups(1);
-      else if (name==='meter_tiles') pass.dispatchWorkgroups(Math.min(256,this.width*this.height));
+      else if (name==='meter_tiles') pass.dispatchWorkgroups(Math.min(256,Math.ceil(this.width/4)*Math.ceil(this.height/4)));
       else if ((name==='grain_field' && this.fieldNoise) || name==='compare_scene' ||
                ((name==='print' || name==='scanner_light') && this.borrowed)) {
         pass.dispatchWorkgroups(Math.ceil(this.width/8),Math.ceil(this.height/8));
