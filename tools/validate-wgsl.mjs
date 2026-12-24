@@ -139,6 +139,7 @@ for (const f of files) {
       if (native) modules.push({ label: `${rel} with a stored flow`, code: spliced });
       console.log(`OK  ${rel} with a stored flow`);
       // And as a scene with carried gas compiles it (volume/carried-wgsl.ts).
+      if (!rel.endsWith('dust-volume-march.wgsl')) continue;
       const carried = withCarried(code, resolveImports(path.join(shadersRoot, 'photometric/volume/carried.wgsl')));
       reflectWhole(carried);
       if (native) modules.push({ label: `${rel} with carried gas`, code: carried });

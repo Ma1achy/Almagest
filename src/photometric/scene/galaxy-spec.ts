@@ -22,6 +22,8 @@ import {
 import { tierBudgets } from '../subsystems/galaxy-field';
 import type { ProceduralGalaxyParams } from '../types';
 import type { NodeFrame } from './frame';
+import { displacedParts, isDisplaced } from './displaced';
+import { galaxyScale } from './units';
 import {
   canonicalToDiscBasis,
   RigidMap,
@@ -231,6 +233,13 @@ const SCENE_CACHE_MAX = 8;
 /** Resolve a scene's galaxies. Pure in `params`; cached because emitters, starfield and worker all ask. */
 export function buildGalaxyScene(params: ProceduralGalaxyParams): GalaxyScene {
   if (!isDynamicalMergerEnabled(params)) {
+    if (isDisplaced(params) && !params.placements?.length) {
+      const dust = sceneDustBudget(params, params.nStellar <= 1800);
+      return { starburstGain: 1, dynamics: null, galaxies: displacedParts(params, galaxyScale(params)).map(({ key, params: own, map, share }) => ({
+        map: map ?? (key ? new RigidMap([-2.35, 1, 1.4], Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1), .38) : new RigidMap([0, 0, 0], Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1), 1)),
+        spec: { key, params: { ...own, seed: childSeed(params.seed, key), nStellar: Math.round(params.nStellar * share), nDustEmit: Math.round(dust * share),
+          intrinsicLum1e6LsunR: params.intrinsicLum1e6LsunR * share, nFgStars: key ? 0 : params.nFgStars } } })) };
+    }
     const group = params.placements;
     if (group?.length) {
       const n = group.length;

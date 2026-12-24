@@ -360,6 +360,7 @@ export class VtHost {
       const sysRows = vtSystemRows({ctx,ism:inp.ism,lutReady:true,gasParams:layer.params,localPerWorld:1/scale,
         rootLevel,maxLevel,halo:{z:hc[2],height:.78,r:hr,zExt:inp.ism.softHaloEdge===false?-haloZ:haloZ}});
       if (own) comp[21] = own.left;
+      if (ctx.gasFree) comp[21] = 0;
       vtSystemComps(sysRows,comp,l=>gasRow+VT_GAS_BLOCK_ROWS*l);
       const lit=hii.light[i]!;
       sysRows.set([lit.near, lit.reach/(1000*ctx.gas!.kpcPerUnit), lit.light], 4*VtSysRow.hii);
@@ -368,7 +369,7 @@ export class VtHost {
       tree.addSystem({rotation:R,scale,translation:transform([0,0,0]),aabbLo:[-radius,-radius,-height],
         aabbHi:[radius,radius,height],rootLevel,maxLevel,kpcPerUnit:k,tableRow,eyeRow:eyeRow+i*VT_EYE_ROWS,...own && {key:carriedKey(i,own)}});
       if (own) { hangBricks(tree, i, own, carried!.first[i]!, {c:hc,r:hr,z:haloZ}); content.push(carriedContent(own, {c:hc,r:hr,z:haloZ})); }
-      else content.push(sceneContent([{content:parts[i]!.content,R:identity,c:[0,0,0],s:1}],{c:hc,r:hr,z:haloZ},single?VT_CONTENT_CAP:-1));
+      else content.push(ctx.gasFree ? sceneContent([],null,-1) : sceneContent([{content:parts[i]!.content,R:identity,c:[0,0,0],s:1}],{c:hc,r:hr,z:haloZ},single?VT_CONTENT_CAP:-1));
       const list:VtPrimSource[]=[];
       const solar = vtSolarLayer(ctx);
       if (solar && single) {

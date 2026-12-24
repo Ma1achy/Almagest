@@ -245,6 +245,8 @@ export interface ProceduralGalaxyParams {
   mergerMassRatio?: number;
   /** Expanding collisional ring (Cartwheel) strength in [0, 1]. */
   collisionalRing?: number;
+  /** Myr since a galaxy went through the disc and sent out the ring (scene/displaced.ts RING_MYR when absent). */
+  encounterMyr?: number;
   /** Orthogonal polar-ring gas/stellar disc (Smirnov+23) strength in [0, 1]. */
   polarRing?: number;
   /** Polar ring tilt relative to host midplane (deg, typically ~86°). */

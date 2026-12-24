@@ -20,6 +20,9 @@ fn cg_has(sys: u32) -> bool { return vt_systems[sys].key.w != 0u; }
 fn cg_texel(sys: u32) -> f32 { return vt_edge(cg_level(sys)) / CG_CELLS; }
 fn cg_reach(sys: u32) -> f32 { return bitcast<f32>(vt_systems[sys].key.z); }
 
+// Births over their share in the undisturbed disc: gas makes stars as its column to the power 1.4 (Kennicutt 1998).
+fn cg_births(thin: f32) -> f32 { return pow(clamp(thin, 0.02, 8.0), 0.4); }
+
 fn cg_read(sys: u32, pl: vec3f) -> CgGas {
   if (sys != cg_sys || any(pl < cg_lo) || any(pl >= cg_lo + cg_edge)) {
     cg_sys = sys;
@@ -55,8 +58,8 @@ fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights 
   let share = c.one * c.thin;
   g.gd.a *= share;
   g.gd.clumped *= share;
-  g.gd.young *= share;
-  g.gd.dig *= share;
+  g.gd.young *= share * cg_births(c.thin);
+  g.gd.dig *= share * cg_births(c.thin);
   // Loose gas is given as a density: as much warm gas in the layer's own law as makes it here.
   if (c.gas > 0.0) {
     let amp = vt_tables[vt_sys_row + VT_SYS_COMP + 5u].y;
@@ -84,16 +87,10 @@ fn star_bound(i: u32) -> vec3f {
   return vec3f(min(1.0, clips[i].cfg.w / cg_reach(i)));
 }
 
-// Disc and bar go with the sheet; bulge and halo stay round the core.
-fn star_local(p: vec3f, fp: f32, world: vec3f) -> Light {
-  if (!cg_has(stellar_sys)) { return star_in_disc(p, fp, world); }
-  var j = spectrum(0u) * bulge_density(p, fp, fp) + spectrum(1u) * halo_density(p, fp);
-  let c = cg_read(stellar_sys, p);
-  if (c.stars > 0.0) { j += (spectrum(3u) + spectrum(4u) + spectrum(6u)) * c.stars; }
-  let share = c.still * c.thin;
-  if (share <= 0.0) { return j; }
+// The disc's stars at a place in it (star_in_disc without bulge and halo): old ones and the bar, and the young.
+struct CgStars { old: Light, young: Light }
+fn cg_disc_stars(q: vec3f, fp: f32) -> CgStars {
   let r = clips[stellar_sys].cfg.w;
-  let q = c.at;
   let uv = (q.xy / r + 1.0) * 0.5;
   var surf = vec4f(0.0);
   var lay = vec4f(0.0, 0.0, 1.0, 1.0);
@@ -106,9 +103,23 @@ fn star_local(p: vec3f, fp: f32, world: vec3f) -> Light {
     if (surf.y + surf.z > 0.0) { own = own_layer(surf.yz, textureSampleLevel(t_star, s_star, uv, i32(stellar_sys) + DV_SYSTEMS, level), lay); }
   }
   let disc = disc_density(q, fp, surf, lay, own);
-  let bar = bar_density(q, fp);
-  return j + (spectrum(4u) * disc.thick + spectrum(3u) * disc.old + spectrum(5u) * disc.young.x + spectrum(7u) * disc.young.y
-    + spectrum(6u) * disc.young.z + spectrum(2u) * bar) * share;
+  return CgStars(spectrum(4u) * disc.thick + spectrum(3u) * disc.old + spectrum(6u) * disc.young.z + spectrum(2u) * bar_density(q, fp),
+    spectrum(5u) * disc.young.x + spectrum(7u) * disc.young.y);
+}
+// Disc and bar go with the sheet; bulge and halo stay round the core. A wind takes the gas and what is born in it alone.
+fn star_local(p: vec3f, fp: f32, world: vec3f) -> Light {
+  if (!cg_has(stellar_sys)) { return star_in_disc(p, fp, world); }
+  var j = spectrum(0u) * bulge_density(p, fp, fp) + spectrum(1u) * halo_density(p, fp);
+  let c = cg_read(stellar_sys, p);
+  if (vt_systems[stellar_sys].key.y != 0u) {
+    j += cg_disc_stars(p, fp).old;
+    if (c.one > 0.0) { j += cg_disc_stars(c.at, fp).young * (c.one * c.thin); }
+    return j;
+  }
+  if (c.stars > 0.0) { j += (spectrum(3u) + spectrum(4u) + spectrum(6u)) * c.stars; }
+  if (c.still <= 0.0) { return j; }
+  let s = cg_disc_stars(c.at, fp);
+  return j + (s.old + s.young * cg_births(c.thin)) * (c.still * c.thin);
 }
 fn dv_level_w(p: vec3f) -> f32 {
   var w = dv_level_disc(p);

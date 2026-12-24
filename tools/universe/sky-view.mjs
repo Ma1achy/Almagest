@@ -2,6 +2,7 @@
 //   node tools/universe/sky-view.mjs OUTPUT_DIR SHOTS.json [--root CHECKOUT] [--size 640x400] [--seconds 900]
 // SHOTS: [{ name, scene?, obs?, camera?, universe?: true, depth?, fly?: ADDRESS, share?, row? }]. One page for all; each shot changes what it names.
 // --sky empties the long marches, whose compiling takes a software browser ten minutes: stars and sky only, for a look at the sky.
+// --frames N takes the picture after N frames of the march's mean instead of all 16: grainier, for a look at shapes.
 // Writes NAME.png and NAME.json (state, counts of the sky's lists, seconds). Prints what the page says is wrong.
 import { chromium } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { wgslSkeleton } from '../wgsl-skeleton.mjs';
 
 const args = process.argv.slice(2), bare = args.includes('--sky'); if (bare) args.splice(args.indexOf('--sky'), 1);
 const option = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args.splice(i, 2)[1]; };
-const root = resolve(option('--root', '.')), [width, height] = option('--size', '640x400').split('x').map(Number), most = 1000 * +option('--seconds', 900);
+const root = resolve(option('--root', '.')), [width, height] = option('--size', '640x400').split('x').map(Number), most = 1000 * +option('--seconds', 900), frames = +option('--frames', 0);
 const [out, list] = args, shots = JSON.parse(readFileSync(list, 'utf8')), t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
 mkdirSync(out, { recursive: true });
 // This browser can compute and not show (measure/offscreen.ts), so the page draws into a texture of its own.
@@ -72,11 +73,12 @@ try {
     // The scene's galaxy as its row of the sky, or in full again: the two sides of a hand-over from one place.
     if (s.row !== undefined) await page.evaluate(on => { const u = window.__galaxySession.universe(); if (on) { u.handOver = () => {}; u.fold(); } else delete u.handOver; }, s.row);
     await page.waitForTimeout(800);
-    await page.waitForFunction(bare => {
-      const g = window.__galaxySession, ok = g.telemetry() && (bare || (globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && g.telemetry().dustAccumulating === false)), now = performance.now();
+    await page.waitForFunction(([bare, frames]) => {
+      const g = window.__galaxySession, d = g.renderer.dustVolume, held = frames && d?.accFrames >= frames && !d.awaitsCarried && !d.waiting && !d.making;
+      const ok = g.telemetry() && (bare || (globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && (held || g.telemetry().dustAccumulating === false))), now = performance.now();
       if (!ok) globalThis.__since = 0; else globalThis.__since ||= now;
-      return ok && now - globalThis.__since > 1500;
-    }, bare, { polling: 500 });
+      return ok && now - globalThis.__since > (held ? 0 : 1500);
+    }, [bare, frames], { polling: 500 });
     const png = await page.evaluate(async () => {
       await window.__galaxySession.picture();
       const { width, height, data } = await globalThis.__read(document.getElementById('galaxy-canvas')), c = new OffscreenCanvas(width, height);

@@ -52,6 +52,8 @@ export interface CarriedField {
   texels: Uint16Array<ArrayBuffer>;
   /** Box that holds every brick (local units). */
   lo: [number, number, number]; hi: [number, number, number];
+  /** Only gas and young stars were carried: the older stars are where they were (a wind). */
+  starsStay: boolean;
   /** Share of the gas the encounter has left (stars were made of the rest). */
   left: number;
   /** Of all gas: laid down over given, and the share that is in one sheet. */
@@ -222,7 +224,7 @@ function pack(level: number, h: number, held: Float32Array[], bricks: Map<number
       for (let k = 0; k < 4; k++) { texels[2 * block * b + to + k] = one(m[o + k]!); texels[2 * block * b + block + to + k] = one(m[o + 4 + k]!); }
     }
   }
-  return { level, edge: N * h, left: 1, cells: Int32Array.from(cells), texels, lo, hi, kept: laid * h ** 3 / Math.max(given, 1e-30), single: single / Math.max(laid, 1e-30) };
+  return { level, edge: N * h, left: 1, starsStay: false, cells: Int32Array.from(cells), texels, lo, hi, kept: laid * h ** 3 / Math.max(given, 1e-30), single: single / Math.max(laid, 1e-30) };
 }
 
 /** The carried gas of a placed galaxy, if its map tears it: its own gas and stars, forward through that map. */
@@ -236,5 +238,5 @@ export function carriedGas(ctx: GalaxyStructureContext, map: DeformationMap | nu
   const field = carry({ map, place, radius: radius / k,
     gas: r => KAPPA_D * radialPair(t, r * k).dg * column(r * k),
     stars: r => Math.exp(-r / SCENE_RD) / (2 * Math.PI * SCENE_RD ** 2) }, most);
-  return field ? { ...field, left: map.dustRemaining ?? 1 } : undefined;
+  return field ? { ...field, left: map.dustRemaining ?? 1, starsStay: !!map.starsStay } : undefined;
 }

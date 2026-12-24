@@ -17,6 +17,7 @@ import { STREAM_PHOTO_FGSTARS } from '../core/streams';
 import { fromVotesPhotometricFull, type Gz2CatalogExtras } from './from-votes-photometric';
 import { collideDust, deformSplatRange, mapPoint, newMapSample } from './scene/deformation';
 import { buildGalaxyScene, sceneDustBudget } from './scene/galaxy-spec';
+import { galaxyScale } from './scene/units';
 import { impliedPhotons } from './physics/gas/ionisation';
 import { smoothstep01 } from './subsystems/galaxy-field';
 import { stellarLight, sfActivityOf } from './scene/populations';
@@ -151,12 +152,25 @@ export interface GalaxyEmitOverrides {
   readonly foregroundLum1e6LsunR?: number;
   /** Galaxy-wide SFR enhancement for the young (H II + OB) populations; 1 = isolated. */
   readonly starburstGain?: number;
+  /** Bricks of carried gas (volume/carried.ts) this galaxy may take: its share of the scene's. */
+  readonly carried?: number;
 }
 
 /** The stars' rows by age go with every context: one that comes back from a worker has lost its gas profiles' methods. */
 function withLight(ctx: GalaxyStructureContext): GalaxyStructureContext {
   ctx.lightAges ??= lightByAge(ctx);
   return ctx;
+}
+
+/**
+ * A galaxy as the octree takes it. One without gas gets the tables of a trace of gas, for the frame, the heights and the
+ * starlight table that hang on them, and is marked: the tree then holds no gas for it, and its stars are drawn like any other's.
+ */
+export function withFrame(ctx: GalaxyStructureContext): GalaxyStructureContext {
+  if (ctx.gas) return withLight(ctx);
+  const params = { ...ctx.params, gasFraction: 1e-7, collisionalRing: 0, polarRing: 0, ramPressure: 0, kpcPerUnit: galaxyScale(ctx.params) };
+  const { gas } = buildGalaxyStructureContext(params, true);
+  return { ...withLight(ctx), params, gas, gasFree: true };
 }
 
 /**
@@ -172,7 +186,8 @@ export function generateProceduralSplats(
 ): GeneratedSplatBuffers {
   const scene = buildGalaxyScene(params);
   if (scene.galaxies.length === 1 && scene.galaxies[0]!.map === null) {
-    return generateGalaxySplats(params, options);
+    const only = generateGalaxySplats(params, options), ctx = only.structureCtx;
+    return ctx.gas || (params.subjectMode ?? 'galaxy') !== 'galaxy' ? only : { ...only, galaxies: [{ ctx: withFrame(ctx), place: VT_IDENTITY }] };
   }
   const parts = scene.galaxies.map(({ spec, map }) =>
     emitPlacedGalaxy(spec.params, map, emissionSettings(params, scene, spec.params), options));
@@ -184,9 +199,10 @@ export function emissionSettings(params: ProceduralGalaxyParams,
   return {
     exactBudgetMode: Math.max(0, Math.round(params.nStellar)) <= 1800,
     starburstGain: scene.starburstGain,
+    carried: Math.floor(CARRY_MOST / Math.max(1, scene.galaxies.filter(g => g.map?.kind === 'tidal').length)),
     foregroundLum1e6LsunR: params.intrinsicLum1e6LsunR,
     // Interacting specs already carry their share of the scene dust floor.
-    dustBudget: scene.dynamics || params.placements?.length ? child.nDustEmit : undefined,
+    dustBudget: scene.dynamics || params.placements?.length || scene.galaxies.length > 1 || scene.galaxies[0]!.map ? child.nDustEmit : undefined,
   };
 }
 
@@ -199,7 +215,7 @@ export function emitPlacedGalaxy(params: ProceduralGalaxyParams,
   if (!map) return part;
   // Interacting specs emit without an equilibrium; the tree gets the progenitor's own disc, and what the tide made of it.
   const place = vtPlace(map), own = map.kind === 'tidal' ? withLight(part.structureCtx.gas ? part.structureCtx : buildGalaxyStructureContext(params, true)) : undefined;
-  const field = own && carriedGas(own, map, place, CARRY_MOST >> 1);
+  const field = own && carriedGas(own, map, place, settings.carried);
   // The young stars' map goes with the disc, so it is made before they are moved.
   if (own && field) own.young ??= youngSources(part.splats, part.count, 0, 1, VT_IDENTITY);
   const flowDisturbance = new Float32Array(part.count);
@@ -274,7 +290,7 @@ export function assembleScene(
     galaxies: scene.galaxies.map((g, i) => {
       const own = parts[i]!.structureCtx, torn = parts[i]!.carried;
       if (torn) return { ctx: torn.ctx, place: vtPlace(g.map), carried: torn.field };
-      return { ctx: withLight(own.gas ? own : buildGalaxyStructureContext(g.spec.params, true)), place: vtPlace(g.map) };
+      return { ctx: withFrame(own.gas ? own : buildGalaxyStructureContext(g.spec.params, true)), place: vtPlace(g.map) };
     }),
     resolvedStarLum1e6LsunR: resolved,
     mappedLineLum1e6LsunR: mapped,

@@ -38,7 +38,7 @@ export function carriedContent(f: CarriedField, halo: HaloBound): VtContent {
 
 /** VtSystem.key of a galaxy with carried gas: how far it reaches from the core, and the level of its bricks. */
 export const carriedKey = (system: number, f: CarriedField): [number, number, number, number] =>
-  [system, 0, floatBits(Math.hypot(...[0, 1, 2].map(k => Math.max(Math.abs(f.lo[k]!), Math.abs(f.hi[k]!))))), f.level + VT_LEVEL_BIAS];
+  [system, f.starsStay ? 1 : 0, floatBits(Math.hypot(...[0, 1, 2].map(k => Math.max(Math.abs(f.lo[k]!), Math.abs(f.hi[k]!))))), f.level + VT_LEVEL_BIAS];
 
 /** Split the galaxy's nodes down to its bricks and write each brick's place into its node. */
 export function hangBricks(tree: VtTree, system: number, f: CarriedField, first: number, halo: HaloBound): void {
