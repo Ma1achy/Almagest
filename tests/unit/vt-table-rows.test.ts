@@ -40,4 +40,11 @@ it('leaves the rows of a galaxy in place when another joins it', async () => {
   const shells = (s: VtScene) => s.prims[0]!.filter(p => p.kind === VtPrimKind.SHELL).map(p => p.params![0]);
   expect(shells(one)[0]).toBe(SHELL_ROW); expect(shells(two)).toEqual(shells(one));
   expect([one.hii.firstRow, two.hii.firstRow]).toEqual([HII_ROW, HII_ROW]);
+  // One rule for one and for several: the second galaxy, the same as the first, holds all that it has alone.
+  const holds = (s: VtScene, i: number) => { const n: Record<number, number> = {}; for (const p of s.prims[i]!) n[p.kind] = (n[p.kind] ?? 0) + 1; return n; };
+  expect(holds(one, 0)[VtPrimKind.CAVITY]).toBe(1); expect(holds(one, 0)[VtPrimKind.CLOUD]).toBeGreaterThan(0);
+  expect([holds(two, 0), holds(two, 1)]).toEqual([holds(one, 0), holds(one, 0)]);
+  const box = (s: VtScene, i: number) => { const f = new Float32Array(s.tree.systemBuffer().slice().buffer); return [...f.subarray(VT_SYSTEM_FLOATS * i + VtSystemFloat.aabbLo, VT_SYSTEM_FLOATS * i + VtSystemFloat.aabbLo + 3)]; };
+  expect(box(two, 1)).toEqual(box(one, 0));
+  for (const lo of [[1.6, 0, -.05], [3, -2, 0], [0, 0, 1]] as [number, number, number][]) expect(two.content[1]!.level(lo, .1)).toBe(one.content[0]!.level(lo, .1));
 }, 60000);
