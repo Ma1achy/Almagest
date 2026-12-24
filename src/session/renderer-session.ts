@@ -1,3 +1,4 @@
+import { leadBands, paletteProblems, type BandColour } from '../photometric/observe/band-colours';
 import { UniverseClock } from '../universe/clock';
 import { MergerTimeline, STAGE_SECONDS } from '../photometric/sim/merger-time';
 import { filmDevice } from '../photometric/film/device';
@@ -435,6 +436,7 @@ export class RendererSession {
     delete obs.look;
     delete obs.showAtRest;
     obs.surveyPreset = pid;
+    delete obs.bandPalette;
     delete obs.gainEPerAdu;
     delete obs.surveyReplay;
     if (pid !== 'custom_lambda' && pid !== 'custom_bands') {
@@ -490,6 +492,20 @@ export class RendererSession {
     this.markDirty();
   }
 
+  /**
+   * Any number of registered bands at once, each in its own colour (observe/band-colours.ts: PALETTES, paletteOfSurvey, gradientPalette).
+   * Returns what is wrong with them; then nothing has changed.
+   */
+  applyBandPalette(bands: readonly BandColour[]): string[] {
+    const wrong = paletteProblems(bands);
+    if (wrong.length) return wrong;
+    this.customBands = leadBands(bands);
+    this.applySurveyPreset('custom_bands');
+    this.obs.bandPalette = bands.map((b) => ({ ...b }));
+    this.markDirty();
+    return [];
+  }
+
   /** Observe three neighbouring bands about `centerUm`, held inside the spectrum's physical ends (`CENTRE_UM`); returns the centre used. */
   applyContinuousWavelength(centerUm: number): number {
     const centre = Math.min(Math.max(centerUm, CENTRE_UM[0]), CENTRE_UM[1]);
@@ -506,6 +522,7 @@ export class RendererSession {
     for (const { um, width } of channels) channelBand(um, width);
     const obs = this.obs;
     obs.surveyPreset = 'custom_lambda';
+    delete obs.bandPalette;
     obs.halphaNarrowbandWeight = 0;
     obs.bandIds = ['custom_r', 'custom_g', 'custom_b'];
     obs.bandWavelengthsUm = channels.map((c) => c.um) as [number, number, number];

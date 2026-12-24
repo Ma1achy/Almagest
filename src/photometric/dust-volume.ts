@@ -884,6 +884,18 @@ export class DustVolume {
       .then(p => { this.frontPipe = p; globalThis.dispatchEvent?.(new Event('almagest:vt-ready')); this.onReady?.(); }, (e: unknown) => console.error('The layer in front of the star system did not compile.', e));
   }
 
+  /** The march's text and layouts, for another kernel over the same tree (gpu/numbers.ts). Null until the scene's host stands. */
+  get kernelText(): { code: string; layouts: [GPUBindGroupLayout, GPUBindGroupLayout] } | null {
+    return this.vt && this.marchLayout && this.obsBuffer ? { code: this.marchCode, layouts: [this.marchLayout, this.vt.layout] } : null;
+  }
+  /** The march's own bindings with other population weights, writing `out` (out_t) alone. */
+  kernelGroup(peak: GPUBuffer, out: GPUTextureView): GPUBindGroup {
+    this.spareOut ??= this.device!.createTexture({ label: 'unused march output', size: [1, 1, 2], format: 'rgba32float', usage: GPUTextureUsage.STORAGE_BINDING });
+    const spare = (z: number) => this.spareOut!.createView({ dimension: '2d', baseArrayLayer: z, arrayLayerCount: 1 });
+    return this.marchBindGroup(this.marchLayout!, this.accBufs[0]!, [spare(0), spare(1), out], this.mean, this.dustEmit!, peak, this.vt!.eyeLight);
+  }
+  private spareOut?: GPUTexture;
+
   private marchBindGroup(layout: GPUBindGroupLayout, acc: GPUBuffer, out: GPUTextureView[], prev: Plane[],
     emit: GPUBuffer, peak: GPUBuffer, table: GPUTexture): GPUBindGroup {
     return this.device!.createBindGroup({ layout, entries: [

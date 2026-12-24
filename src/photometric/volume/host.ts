@@ -150,6 +150,7 @@ function gasMass(gas: AnalyticDiscGas): number {
 
 interface VtScene {
   key: string; hii: HiiScene;
+  ctxs: GalaxyStructureContext[];
   tree: VtTree; pool: VtPool; res: VtResidency; fill: VtFill; gas: VtGasMaps;
   content: VtContent[]; prims: VtPrimSource[][];
   /** The prims that do not depend on the view; planetary nebulae join them (pn-gpu.ts). */
@@ -427,7 +428,7 @@ export class VtHost {
     };
     const frame = sceneFrame(k);
     const places = gals.map(g => g.place);
-    const scene: VtScene = { key: inp.key, records: inp.catalogue?.splats, frame, places, tables, hii, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), tree, pool, res, fill, gas, content, prims, fixed: prims, fillData, kpcPerUnit: k, light,
+    const scene: VtScene = { key: inp.key, records: inp.catalogue?.splats, ctxs: gals.map(g => g.ctx), frame, places, tables, hii, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), tree, pool, res, fill, gas, content, prims, fixed: prims, fillData, kpcPerUnit: k, light,
       gasMass: gals.map(g => gasMass(g.ctx.gas!)), eyeRow, bandsKey: '', tableKey: '', primsAt: -1, maxLevel, commit };
     return scene;
   }
@@ -834,6 +835,11 @@ export class VtHost {
       s += t.box(n).edge * 0.25;
     }
     return null;
+  }
+
+  /** The gas model and its tables, of each galaxy whose gas is in the tree (gpu/numbers.ts). */
+  get gasLayers(): { ctx: GalaxyStructureContext; params: Float32Array; hydrogen: Float32Array }[] {
+    return this.scene?.gas.layers.map((l, i) => ({ ctx: this.scene!.ctxs[i]!, params: l.params, hydrogen: l.hydrogen })) ?? [];
   }
 
   /** Pool use (slots) and residency for telemetry. */

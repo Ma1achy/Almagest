@@ -176,6 +176,7 @@ import { LookPass } from './gpu/look';
 import { VtTree } from './volume/tree';
 import { surroundingGalaxies } from './scene/dark-surroundings';
 import { DarkMatterPass } from './gpu/dark-matter';
+import { NumbersPass } from './gpu/numbers';
 import { darkOnly, darkSettings, darkShutter } from './observe/dark-matter-look';
 import { buildDarkScene, type DarkScene } from './scene/dark-matter-scene';
 import {
@@ -648,6 +649,9 @@ export class RenderResources {
   private skyDisplayBg: GPUBindGroup | null = null;
   private lookPass!: LookPass;
   private darkPass?: DarkMatterPass;
+  /** The views of the numbers (observe/numbers.ts), made when one is first asked for. */
+  private numbersPass?: NumbersPass;
+  get numbers() { return this.numbersPass; }
   private darkScene?: { key: string; tree: VtTree; scene: DarkScene };
   /** Stands in until the march has built the scene's tree, or for a scene without gas. */
   private darkTree?: { model: string; tree: VtTree };
@@ -891,6 +895,7 @@ export class RenderResources {
         if (this.dustVolume.shed()) gone.push('pages and copies of the dust march');
         if (this.previewFilm) { this.previewFilm.destroy(); this.previewFilm = undefined; gone.push('film preview'); }
         if (this.darkPass) { this.darkPass.destroy(); this.darkPass = undefined; gone.push('dark matter view'); }
+        if (this.numbersPass) { this.numbersPass.destroy(); this.numbersPass = undefined; gone.push('views of the numbers'); }
         this.history.clear();
         gone.push('earlier scenes', 'transfer plans');
       } else if (step === 1) {
@@ -931,6 +936,7 @@ export class RenderResources {
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
     this.hierarchy.clearCache();
     this.darkPass?.destroy();
+    this.numbersPass?.destroy();
     this.device = null;
   }
 
@@ -3190,6 +3196,16 @@ export class RenderResources {
       if (darkOnly(obs) || !guard) draw();
       else if (!guard.skips('dark matter')) guard.run('dark matter', draw);
     }
+    const counted = !dark && obs.numbers && !obs.shaderDebugMode && !scan;
+    if (counted) {
+      const { guard, cut } = this.frameCtx;
+      const draw = () => {
+        this.numbersPass ??= this.lease!.scope('Views of the numbers', () => new NumbersPass(this.device!, () => this.dustVolume.onReady?.()));
+        this.numbersPass.encode(enc, target, this.format, this.dustVolume, { camera, obs, model: this.lastModelKey!, catalogue: data, kpcPerUnit: galaxyScale(params),
+          whole: snapshot, cut: idle || !cut ? undefined : ms => cut('rest', ms, 0) });
+      };
+      if (!guard || idle) draw(); else if (!guard.skips('numbers')) guard.run('numbers', draw);
+    }
     if (byHand) { const guard = this.frameCtx.guard, draw = () => byHand.encode(enc, canvas(), camera, obs.drawn!, { balls: this.body.frame?.balls, between: this.frameCtx.between }); if (guard) guard.run('drawn', draw); else draw(); }
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
@@ -3264,7 +3280,7 @@ export class RenderResources {
       hasTimestampQuery: this.hasTimestampQuery,
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
-      dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)) || Boolean(obs.drawn && this.drawn?.waiting),
+      dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)) || Boolean(counted && this.numbersPass?.pending) || Boolean(obs.drawn && this.drawn?.waiting),
       // Marks being made by hand ask for the next frame themselves.
       waiting: this.dustVolume.waiting && !this.nearGroups.pending && this.sky.share >= 1 && !stats.spawnsThisFrame && !(obs.drawn && this.drawn?.waiting),
       opticsPending: this.telescope?.pending,

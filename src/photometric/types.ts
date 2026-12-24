@@ -7,6 +7,7 @@ import {
 } from './generated/abi';
 
 import type { DarkObs } from './observe/dark-matter-look';
+import type { NumbersObs } from './observe/numbers';
 export * from './generated/abi';
 
 // Internal volume quadrature records share the 64-byte upload stride with
@@ -325,9 +326,11 @@ export interface ProceduralGalaxyParams {
   starSubjectBright?: number;
 }
 
-export interface ObsState extends DarkObs {
+export interface ObsState extends DarkObs, NumbersObs {
   surveyPreset: SurveyPresetId;
   bandIds: [string, string, string];
+  /** Bands with a colour each, in place of the three above, which then name the strongest of each channel (observe/band-colours.ts). */
+  bandPalette?: import('./observe/band-colours').BandColour[];
   bandWavelengthsUm: [number, number, number];
   /** Custom wavelengths only: top-hat width of each channel in ln(wavelength); null or absent is the default 14 % Gaussian. */
   bandWidths?: [number | null, number | null, number | null];
