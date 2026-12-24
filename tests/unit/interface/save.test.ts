@@ -2,14 +2,27 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { crc32 } from 'node:zlib';
 import { afterEach, expect, it, vi } from 'vitest';
 import { faultWords } from '../../../src/app/interface';
 import { travels } from '../../../src/ui/capture';
 import type { SavedView } from '../../../src/ui/engine';
 import { zip } from '../../../src/ui/zip';
+import { Dots } from '../../../src/ui/screen';
+import { readPlace } from '../../../src/ui/album';
+import { clean } from '../../../src/ui/clean';
+import { embedViewportMetadata } from '../../../src/photometric/export';
 import { png, rig } from './rig';
 
-const file = (n: number) => new Blob([Uint8Array.from({ length: 300 + n }, (_, i) => (i * 7 + n) & 255)], { type: 'image/png' });
+const dots = (n: number) => { const d = new Dots(20 + n, 12); d.text('A', 2, 2); return png(d); };
+/** A picture without a place in it. */
+const file = (n: number) => new Blob([new Uint8Array(dots(n))], { type: 'image/png' });
+/** The data of every chunk, by its kind, and whether each checksum is right. */
+function chunks(b: Uint8Array) {
+  const v = new DataView(b.buffer, b.byteOffset, b.length), out: { kind: string; data: string; right: boolean }[] = [];
+  for (let i = 8; i < b.length;) { const n = v.getUint32(i); out.push({ kind: String.fromCharCode(...b.subarray(i + 4, i + 8)), data: Buffer.from(b.subarray(i + 8, i + 8 + n)).toString('latin1'), right: crc32(b.subarray(i + 4, i + 8 + n)) === v.getUint32(i + 8 + n) }); i += 12 + n; }
+  return out;
+}
 function gallery(w = 720, h = 450) {
   const r = rig(w, h), out: { blob: Blob; name: string }[] = [];
   r.m.attach(r.engine);
@@ -60,6 +73,33 @@ it('writes an archive that another program unpacks to the same files', async () 
 it('lets no name and no date of this device travel in a file', () => {
   const { engine } = gallery(), v = engine.saved(), out = travels(v), { name, when, ...rest } = v;
   expect(name).toBeTruthy(); expect(when).toBeGreaterThan(0); expect(out).toEqual(rest); expect(Object.keys(out)).not.toContain('name'); expect(JSON.stringify(out)).not.toContain(String(when));
+});
+/** As versions before 24 December wrote it, and with a date in more places than they did. */
+const old = async (view: SavedView) => embedViewportMetadata(file(1), JSON.stringify({ version: 1, viewport: { width: 21, height: 12 }, capturedAt: '2026-12-24T19:00:00.000Z', selectedPresetId: 'spiral', source: { mode: 'production' }, place: view, render: { cpuSubmitMs: 3, createdAt: view.when } }));
+it('takes name and date out of a picture kept earlier, and nothing else', async () => {
+  const { engine, m, out } = gallery(), when = Date.UTC(2026, 11, 24, 19), v = { ...engine.saved(), name: 'My däy at 2026', when }, was = await old(v), before = await bytes(was);
+  m.pictures[0] = { ...m.pictures[0]!, ...v, file: was }; m.act('save'); await settled();
+  const now = out[0]!.blob, b = new Uint8Array(await now.arrayBuffer()), text = Buffer.from(b).toString('utf8'), a = chunks(new Uint8Array(before)), c = chunks(b);
+  expect(m.told?.text).toBe('Saved');
+  expect(text).not.toContain('2026'); expect(text).not.toContain(String(when)); expect(text).not.toContain('My d');
+  expect(c.every(x => x.right)).toBe(true); expect(c.map(x => x.kind)).toEqual(a.map(x => x.kind));
+  expect(c.filter(x => x.kind !== 'iTXt')).toEqual(a.filter(x => x.kind !== 'iTXt'));
+  const p = (await readPlace(now))!; expect({ ...p, name: 0, when: 0 }).toEqual({ ...JSON.parse(JSON.stringify(v)), name: 0, when: 0 });
+  // What lies in the album is as it was.
+  expect(await bytes(m.pictures[0]!.file!)).toEqual(before); expect(m.pictures[0]!.when).toBe(when);
+});
+it('cleans every picture of a ZIP', async () => {
+  const { engine, m, out } = gallery(), when = Date.UTC(2026, 11, 24, 19), was = await old({ ...engine.saved(), name: 'My day', when });
+  for (const i of [0, 1]) m.pictures[i] = { ...m.pictures[i]!, file: was }; m.act('several'); m.press('right'); m.press('set'); m.act('save'); await settled();
+  const text = Buffer.from(await out[0]!.blob.arrayBuffer()).toString('utf8'); expect(out[0]!.name).toBe('almagest-pictures-2.zip'); expect(text).not.toContain('2026'); expect(text).not.toContain(String(when)); expect(text).not.toContain('My day');
+});
+it('hands out a file it cannot read as it is, and says so', async () => {
+  const good = new Uint8Array(await (await embedViewportMetadata(file(1), '{"place":{"when":')).arrayBuffer());
+  for (const x of [good, good.slice(0, -5), new Uint8Array([1, 2, 3])]) {
+    const { m, out } = gallery(), f = new Blob([x]); m.pictures[0] = { ...m.pictures[0]!, file: f }; m.act('save'); await settled();
+    expect(await bytes(out[0]!.blob)).toEqual([...x]); expect(m.told).toMatchObject({ text: 'Saved. It may hold a date', colour: 'amber' });
+  }
+  const one = file(2); expect(await clean(one)).toEqual({ file: one, sure: true });
 });
 it('opens a place that has no name, and one of before that has', () => {
   for (const change of [travels, (v: SavedView) => v]) {
