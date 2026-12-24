@@ -16,7 +16,7 @@ import { paint } from '../../../src/ui/paint';
 import { stepFlyCamera, type FlyInputState } from '../../../src/core/camera';
 
 export function fakeSession(id = 'spiral', w = 1440, h = 900): RendererSession {
-  const renderer = { bodies: null, ready: true, getStructureAnchors: () => [], getHierarchy: () => ({ maxLevel: 4, setRuntimeConfig() {} }), complete: async () => {}, isGpuQueueSaturated: () => true, telemetry: {}, filmReading: '', splatBuffers: null, gpu: {} };
+  const renderer = { bodies: null, ready: true, getStructureAnchors: () => [], getHierarchy: () => ({ maxLevel: 4, setRuntimeConfig() {} }), complete: async () => {}, filmFetched: async () => {}, isGpuQueueSaturated: () => true, telemetry: {}, filmReading: '', splatBuffers: null, gpu: {} };
   const s = Object.assign(Object.create(RendererSession.prototype), defaultSessionState(w, h, id), {
     renderer, debug: makeDefaultDebugConfig(), perfMonitor: new FramePerformanceMonitor(60), clock: new UniverseClock(), merger: new MergerTimeline(), activeScenario: findScenario(id), scenarioSky: {}, qualityTier: 'desktop_96k',
     paramsEpoch: 1, dirty: true, timelinePlaying: false, interactiveScrub: false, scrubSettleTimer: null, lastTelemetry: null }) as RendererSession;

@@ -101,6 +101,7 @@ async function boot(): Promise<void> {
     exposure: () => session.renderer.readExposurePlan(),
     readback: async (options) => encodeReadback(await session.readback(options)),
     picture: async () => {
+      await session.renderer.filmFetched(session.obs);
       for (let tries = 0; tries < 200; tries++) {
         // A frame is refused while others are under way: a heavy scene's last one can outlast its settling.
         const busy = session.renderer.isGpuQueueSaturated();

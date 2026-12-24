@@ -593,7 +593,8 @@ export class Engine {
   take(): Promise<Blob> {
     if (this.wanted) return Promise.reject(new Error('Busy'));
     return new Promise((done, fail) => {
-      void this.session.renderer.complete().then(() => { this.wanted = { done, fail }; this.session.markDirty(); }, fail);
+      const { renderer, obs } = this.session;
+      void Promise.all([renderer.complete(), renderer.filmFetched(obs)]).then(() => { this.wanted = { done, fail }; this.session.markDirty(); }, fail);
     });
   }
   get wantsPicture() { return !!this.wanted; }

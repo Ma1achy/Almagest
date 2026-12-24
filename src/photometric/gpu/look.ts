@@ -1,3 +1,4 @@
+import { computePipeline } from './pipelines';
 import { lookLevels, lookMatrix, lookWeights, type Look } from '../../graph/looks';
 
 /** Floats of LookUniform (look-common.wgsl). */
@@ -65,11 +66,18 @@ export class LookPass {
     return true;
   }
 
-  /** With the first look. */
+  private plan(entryPoint: string, module: GPUShaderModule): GPUComputePipelineDescriptor { return { layout: 'auto', compute: { module, entryPoint } }; }
+  private get module() { return this.device.createShaderModule({ code: this.code(), label: 'look' }); }
+  /** On the spot, for who draws without having waited. */
   private compile() {
-    const module = this.device.createShaderModule({ code: this.code(), label: 'look' });
-    const pipe = (entryPoint: string) => this.device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint } });
+    const { module } = this, pipe = (entryPoint: string) => this.device.createComputePipeline(this.plan(entryPoint, module));
     return { first: pipe('first'), down: pipe('down'), up: pipe('up') };
+  }
+  /** In the background, before the first look is drawn. */
+  async ready(): Promise<void> {
+    if (this.pipes) return;
+    const { module } = this, [first, down, up] = await Promise.all(['first', 'down', 'up'].map(e => computePipeline(this.device, `look ${e}`, this.plan(e, module), true)));
+    this.pipes ??= { first: first!, down: down!, up: up! };
   }
 
   /** Bind groups follow the telescope's buffers, so rebuild them with the display's. */

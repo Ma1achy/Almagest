@@ -15,6 +15,8 @@ export function spread(ms: readonly number[]) {
   const s = [...ms].sort((a, b) => a - b), at = (q: number) => s.length ? Math.round(10 * s[Math.min(s.length - 1, Math.floor(q * s.length))]!) / 10 : null;
   return { count: s.length, median: at(.5), p95: at(.95), p99: at(.99), longest: at(1) };
 }
+/** Milliseconds from the opening of the page. */
+export const startTimes = () => Object.fromEntries((performance.getEntriesByType?.('mark') ?? []).filter(m => m.name.startsWith('engine: ')).reverse().map(m => [m.name.slice(8), Math.round(m.startTime)]));
 const limitsOf = (of?: GPUSupportedLimits) => of ? Object.fromEntries(LIMITS.map(k => [k, of[k]])) : null;
 
 export function record(renderer: PhotometricGalaxyRenderer, seconds: number, offer: (text: string, name: string) => void) {
@@ -38,7 +40,7 @@ export function record(renderer: PhotometricGalaxyRenderer, seconds: number, off
     end = true; clearInterval(clock); console.error = real.error; console.warn = real.warn;
     removeEventListener(ENGINE_EVENT, news); removeEventListener('error', error); removeEventListener('unhandledrejection', refused);
     const source = typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : null;
-    offer(JSON.stringify({ kind: 'engine recording', version: 1, build: source, seconds, machine: machine(), frameMs: spread(between), events, eventsLeftOut: left, every: [...every, look()] }, null, 1), 'engine-recording.json');
+    offer(JSON.stringify({ kind: 'engine recording', version: 1, build: source, seconds, machine: machine(), start: startTimes(), frameMs: spread(between), events, eventsLeftOut: left, every: [...every, look()] }, null, 1), 'engine-recording.json');
   }, seconds * 1000);
 }
 

@@ -14,7 +14,8 @@ import { blueNoiseRanks } from './generated/blue-noise';
 import gamerLutUrl from './physics/data/gamer-lut.r16f?url';
 import gamerLutMeta from './physics/data/gamer-lut.json';
 import { digest, gamerFormula } from './physics/dust/gamer-lut';
-import { youngFace, youngSources } from './volume/young-map';
+import { atOnce, inSlices } from './slices';
+import { youngFaceSteps, youngSources, type YoungFace } from './volume/young-map';
 import { LAYER_MAP, starLayerFace } from './physics/stellar-layers';
 import { stellarPattern, NEAR_ROWS, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
@@ -486,7 +487,7 @@ export class DustVolume {
           this.tallBuf = device.createBuffer({ label: 'heights of associations', size: 2 * size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         }
         for (let i = 0; i < this.starCount; i++) {
-          const face = youngFace(this.young[i] ?? new Float32Array(0), SS_MAP, this.starCount > 1 ? 8 : this.mapHalf, this.youngStand[i]);
+          const face = this.faces!.list[i]!;
           device.queue.writeBuffer(this.youngBuf, i * SS_MAP * SS_MAP * 8, face.light);
           device.queue.writeBuffer(this.tallBuf, i * SS_MAP * SS_MAP * 16, face.tall);
         }
@@ -1119,7 +1120,7 @@ export class DustVolume {
       d.setPipeline(this.spectraMergePipe!);
       d.dispatchWorkgroups(1,this.starCount);
       const P = this.sourcePipes!, B = this.sourceBgs!;
-      if (this.mapDirty) {
+      if (this.mapDirty && this.facesReady()) {
         this.mapDirty = false;
         d.setPipeline(P.map);
         d.setBindGroup(0, B.map());
@@ -1149,6 +1150,27 @@ export class DustVolume {
       this.bindTable();
     }
     return deposited;
+  }
+
+  /** The young stars laid on the star map: a quarter of a second of work, in slices. Until it is done the map before stays; a capture has it at once. */
+  private faces: { of: string; young: unknown; list: YoungFace[] } | null = null;
+  private facesAsked: { of: string; young: unknown } | null = null;
+  private facesReady(): boolean {
+    const { young, youngStand, starCount } = this, half = starCount > 1 ? 8 : this.mapHalf, of = `${starCount}|${half}`;
+    const same = (x: { of: string; young: unknown } | null) => x?.of === of && x.young === young;
+    if (same(this.faces)) return true;
+    const steps = (i: number) => youngFaceSteps(young[i] ?? new Float32Array(0), SS_MAP, half, youngStand[i]), all = Array.from({ length: starCount }, (_, i) => i);
+    if (this.converge) { this.faces = { of, young, list: all.map(i => atOnce(steps(i))) }; return true; }
+    if (same(this.facesAsked)) return false;
+    const mine = this.facesAsked = { of, young };
+    void (async () => {
+      const list: YoungFace[] = [];
+      for (const i of all) { list.push(await inSlices(steps(i))); if (this.facesAsked !== mine || this.gone) return; }
+      this.faces = { ...mine, list }; this.facesAsked = null;
+      this.markInputsChanged();
+      this.onReady?.();
+    })();
+    return false;
   }
 
   private useKernels(): boolean {
