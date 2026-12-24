@@ -1,0 +1,136 @@
+// The star system in the live renderer, through the headless session:
+//   node tools/body/capture.mjs OUTPUT_DIR jobs.json
+// A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch},
+//   budget? (the suns' light into and out of the telescope pass, and how it falls off outside a disc),
+//   sights? [[l, b]] with distances [pc], obs?, params?, preset?, width?, height?, hash? (keeps the linear light), png?, time?: frames, root? (another checkout, without bodies)}.
+// Prints one JSON line a job: SHA-256 of the linear light, and median GPU ms of every pass.
+import { chromium } from '@playwright/test';
+import { createServer } from 'vite';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { freePort } from '../free-port.mjs';
+
+const [out, jobFile] = process.argv.slice(2);
+if (!jobFile) throw Error('usage: capture.mjs OUTPUT_DIR jobs.json');
+mkdirSync(out, { recursive: true });
+const here = fileURLToPath(new URL('../..', import.meta.url)), servers = new Map();
+async function serve(root) {
+  if (!servers.has(root)) {
+    const server = await createServer({ root, configFile: false, envFile: false, cacheDir: join(out, `vite-${process.pid}-${servers.size}`),
+      define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
+      server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, watch: null, fs: { strict: false } }, logLevel: 'error' });
+    await server.listen();
+    servers.set(root, server);
+  }
+  return servers.get(root).resolvedUrls.local[0];
+}
+const ready = (page) => page.waitForFunction(() => {
+  const ok = globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && window.__galaxySession.telemetry()?.dustAccumulating === false, now = performance.now();
+  if (!ok) globalThis.__readySince = 0; else globalThis.__readySince ||= now;
+  return ok && now - globalThis.__readySince > 1500;
+}, null, { timeout: 90000, polling: 250 }).catch(() => console.log('not ready'));
+let browser, bad = 0;
+const software = process.env.SOFTWARE === '1';
+process.on('SIGTERM', () => { void browser?.close(); process.exit(1); });
+try {
+  browser = await chromium.launch({ channel: 'chrome', args: software
+    ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--ignore-gpu-blocklist', '--disable-crash-reporter']
+    : ['--use-angle=metal', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
+  for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
+    const page = await browser.newPage({ viewport: { width: (job.width ?? 3024) / 2, height: (job.height ?? 1890) / 2 }, deviceScaleFactor: 2 });
+    page.on('pageerror', (e) => console.error(job.id, e.message));
+    page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) console.error(job.id, m.text().slice(0, 1500)); });
+    try {
+      await page.goto(await serve(job.root ? resolve(job.root) : here) + 'headless.html');
+      await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
+      const at = await page.evaluate(async (j) => {
+        const s = window.__galaxySession;
+        s.setScene({ preset: j.preset ?? 'milky_way' });
+        if (j.params) s.setScene({ params: j.params });
+        s.setInstrument({ obs: { freezeDetectorNoise: true, ...j.obs } });
+        let info = null;
+        if (j.pose || j.far) {
+          const [m, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map((x) => import(x)));
+          const scene = b.twoSuns(), k = u.galaxyScale(s.state().params);
+          for (const sphere of scene.spheres) Object.assign(sphere, j.spheres?.[sphere.id]);
+          if (j.detailed !== undefined) scene.detailed = j.detailed;
+          if (j.bodies !== false) s.setBodies(scene);
+          if (j.pose) s.setCamera(m.poses(scene, k)[j.pose]);
+          else { const c = structuredClone(s.state().camera); m.distant(c, scene, k, ...j.far); s.setCamera(c); }
+          window.__scene = scene; info = s.state().camera.fovYDeg;
+        }
+        if (j.sun) s.setCamera((await import('/src/photometric/milky-way.ts')).sunPose(...j.sun, 62));
+        if (j.view) s.setCamera(j.view);
+        s.setCamera({ width: innerWidth * devicePixelRatio, height: innerHeight * devicePixelRatio });
+        return info;
+      }, job);
+      await ready(page);
+      await page.waitForTimeout(job.settle ?? 1200);
+      const row = { id: job.id, fov: at };
+      if (job.hash) {
+        const raw = Buffer.from(await page.evaluate(async (bands) => (await window.__galaxySession.readback({ stage: 'optics', ...bands && { bandIds: bands } })).b64, job.bands), 'base64');
+        writeFileSync(join(out, `${job.id}.f32`), raw);
+        row.linear = createHash('sha256').update(raw).digest('hex').slice(0, 24);
+      }
+      // Light of the world's face from `pc` along each [l, b], with dust and without: what the galaxy in front lets through.
+      if (job.sights) row.sights = await page.evaluate(async ({ sights, distances }) => {
+        const s = window.__galaxySession, [m, u, g] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/scene/units.ts', '/src/photometric/milky-way.ts'].map((x) => import(x)));
+        const k = u.galaxyScale(s.state().params), out = [];
+        const face = async () => {
+          const r = await s.readback({ stage: 'scene' }), v = new Float32Array(Uint8Array.from(atob(r.b64), (c) => c.charCodeAt(0)).buffer), [, h, w] = r.shape;
+          return [0, 1, 2].map((c) => { let t = 0; for (let y = -8; y < 8; y++) for (let x = -8; x < 8; x++) t += v[(c * h + (h >> 1) + y) * w + (w >> 1) + x]; return t / 256; });
+        };
+        for (const [l, b] of sights) for (const pc of distances) {
+          const c = structuredClone(s.state().camera);
+          m.distant(c, window.__scene, k, g.galacticDirection(l, b), pc, 1.6); s.setCamera(c);
+          s.setInstrument({ obs: { enableDust: true } }); const a = await face();
+          s.setInstrument({ obs: { enableDust: false } }); const z = await face();
+          out.push([l, b, pc, ...a.map((x, i) => +(x / z[i]).toFixed(4)), +z[1].toPrecision(3)]);
+        }
+        return out;
+      }, job);
+      // Green light of the frame before and after the telescope, over what the suns send by their temperatures and sizes.
+      if (job.budget) row.budget = await page.evaluate(async () => {
+        const s = window.__galaxySession, [f, p, u, b, n] = await Promise.all(['/src/photometric/body/frame.ts', '/src/photometric/spectra.ts', '/src/photometric/scene/units.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/frames.ts'].map((x) => import(x)));
+        const { camera, obs, params } = s.state(), fr = f.bodyFrame(window.__scene, camera, n.flightFrames(u.galaxyScale(params), b.systemFrames(window.__scene)), { channels: p.channelBands({ ...obs, presentMode: 2 }), z: 0 }), out = {};   // the bands readback uses
+        const stars = fr.sourceRow.map((r, k) => ({ sent: fr.sources[k * 8 + 1] * (149597870.7 / Math.hypot(...fr.eyeKm[r])) ** 2, c: fr.eyeKm[r],
+          rad: fr.order[r].radiusM / 1e3 / Math.hypot(...fr.eyeKm[r]) }));
+        out.sent = stars.map((x) => x.sent);
+        for (const stage of ['scene', 'optics']) {
+          const r = await s.readback({ stage }), v = new Float32Array(Uint8Array.from(atob(r.b64), (c) => c.charCodeAt(0)).buffer), [, h, w] = r.shape;
+          const focal = h / 2 / Math.tan(camera.fovYDeg * Math.PI / 360), g = v.subarray(h * w, 2 * h * w);
+          let sum = 0, top = 0; for (const x of g) { sum += x; top = Math.max(top, x); }
+          out[stage] = { sum, top, overSent: sum / out.sent.reduce((a, b) => a + b) };
+          const k = stars[0], cx = w / 2 - k.c[0] / k.c[2] * focal, cy = h / 2 + k.c[1] / k.c[2] * focal, R = k.rad * focal;
+          out[stage].radiusPx = R;
+          // Mean of the rings at R + 2, 4, 8 ... pixels, over the brightest pixel.
+          out[stage].fall = [2, 4, 8, 16, 32, 64, 128].map((d) => { let t = 0, n = 0; for (let i = 0; i < 720; i++) { const x = Math.round(cx + (R + d) * Math.cos(i / 114.6)), y = Math.round(cy + (R + d) * Math.sin(i / 114.6));
+            if (x >= 0 && y >= 0 && x < w && y < h) { t += g[y * w + x]; n++; } } return n ? +(t / n / top).toPrecision(3) : null; });
+        }
+        return out;
+      });
+      if (job.png !== false) await page.screenshot({ path: join(out, `${job.id}.png`) });
+      if (job.time) row.ms = await page.evaluate(async (n) => {
+        const s = window.__galaxySession, base = structuredClone(s.state().camera), rows = {}, q = base.flyQuat;
+        for (let i = 0; i < n; i++) {
+          // A slow turn: every pass runs again in every frame.
+          const a = 1e-5 * (i + 1), c = Math.cos(a), t = Math.sin(a);
+          s.setCamera({ flyQuat: [q[0] * c + q[3] * t, q[1] * c + q[2] * t, q[2] * c - q[1] * t, q[3] * c - q[0] * t] });
+          await new Promise((r) => requestAnimationFrame(r));
+          const g = s.telemetry()?.gpuPasses;
+          if (i < 30 || !g) continue;
+          for (const [k, v] of Object.entries({ ...g.subpasses, total: g.totalPassesMs, span: g.gpuSpanMs })) (rows[k] ??= []).push(v);
+        }
+        s.setCamera(base);
+        return Object.fromEntries(Object.entries(rows).map(([k, v]) => [k, [+v.sort((a, b) => a - b)[v.length >> 1].toFixed(3), +v[Math.floor(v.length * .9)].toFixed(3)]]));
+      }, job.time);
+      console.log(JSON.stringify(row));
+    } catch (e) { bad++; console.log(job.id, 'FAILED', e.message.slice(0, 1500)); } finally { await page.close(); }
+  }
+} finally {
+  await browser?.close();
+  for (const s of servers.values()) await s.close();
+}
+process.exit(bad ? 1 : 0);

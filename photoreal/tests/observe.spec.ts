@@ -108,7 +108,7 @@ test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobil
   await click('Browse library');
   await page.getByPlaceholder('Find a device or band').fill('wavelength');
   await page.locator('.og-table b').filter({hasText:'Custom wavelength'}).click();
-  expect(await ids()).toEqual(['log10LambdaUm']);
+  expect(await ids()).toEqual(['log10LambdaUm','lambdaR','widthR','lambdaG','widthG','lambdaB','widthB']);
   expect(errors).toEqual([]);
 });
 

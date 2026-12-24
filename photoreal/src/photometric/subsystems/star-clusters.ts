@@ -2,6 +2,7 @@ import { VolumeKind } from '../types';
 import { galaxyScale } from '../scene/units';
 import * as clouds from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
+import { ASSOCIATION_LIFE, lightPerFormed, youngPlace } from '../physics/galaxy-model';
 import { oh12 } from '../physics/gas/metallicity';
 import { randF32 } from '../../rosse-core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../rosse-core/streams';
@@ -33,6 +34,24 @@ export function associationClock(seed: number, index: number, timeMyr: number) {
   const ageMyr = phase - generation * 72;
   const active = smoothstep01(0, 2, ageMyr) * (1 - smoothstep01(49, 72, ageMyr));
   return { generation, ageMyr, weight: active / (1 + (ageMyr / 9) ** 1.25) };
+}
+
+/**
+ * What holds back or favours births at a radius, and light at the place (x, y) it has moved to: tides of a hot
+ * spheroid (by how much is assumed, a factor of two; a nuclear ring is where they do not), gas removed from the
+ * outer disc, shear along the bar.
+ */
+export function birthFactor(ctx: GalaxyStructureContext, birthRadius: number, x: number, y: number): number {
+  const p = ctx.params, q = p.quenchRadius ?? 0, radius = Math.hypot(x, y);
+  const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
+  const quench = 1 - smoothstep01(0, .22, q) * (1 - 1 / (1 + Math.exp(-(birthRadius - q) / .16)));
+  return (1 - .5 * hot * (1 - smoothstep01(.65, 1.6, radius / Math.max(.06, p.bulgeSize)))) * quench * barShear(ctx, radius);
+}
+
+/** Strong shear inhibits new associations along the bar shaft. */
+function barShear(ctx: GalaxyStructureContext, radius: number): number {
+  const p = ctx.params;
+  return 1 - .86 * smoothstep01(.3, 1, p.bar) * (1 - smoothstep01(.35, .95, radius / Math.max(.25, p.barLen))) * (1 - ctx.wEllip);
 }
 
 /** King concentrations log10(r_t / r_c): loose associations, young massive clusters, globulars. */
@@ -68,6 +87,8 @@ export interface ObRootDonor {
   readonly logAgeYr: number;
   readonly logZSolar: number;
   readonly luminosity1e6LsunR: number;
+  /** Stars formed by this complex, Msun: its share of the galaxy's star formation over one 72 Myr cycle. */
+  readonly birthMsun: number;
 }
 
 export interface ObRootDonorCapture {
@@ -339,6 +360,10 @@ export function emitStarClustersSubsystem(
     const pcPerUnit = 1000 * (p.kpcPerUnit ?? (ctx.gas ? ctx.units.kpcPerUnit : galaxyScale(p)));
     const scratch = ensureObScratch(budgets.nObMax);
     let wMaxSum = 0.0;
+    // Relative birth masses of all slots, dead or alive: their sum is what one cycle of star formation makes.
+    const births: number[] = [];
+    let birthSum = 0;
+    const cycleMsun = ctx.gas?.tables ? ctx.gas.tables.mH2 / ctx.gas.tables.depletion * sfStr * ASSOCIATION_LIFE * 1e6 : 0;
 
     for (let i = 0; i < budgets.nObMax; i++) {
       const id = 40000 + i;
@@ -376,7 +401,6 @@ export function emitStarClustersSubsystem(
         const radius = site ? site.r / gas.kpcPerUnit : hub?.rShock ?? .1 + 2 * u1;
         const phi = site?.phi ?? hub?.phiShock ?? u0 * 2 * Math.PI;
         const r = radius * gas.kpcPerUnit;
-        const column = Math.max(0, gas.sigma('H2', r, phi));
         const kin = evalSpiralKinematics(ctx, radius);
         const downstream = phi + kin.driftPerUnitTime * (clock.ageMyr / 20);
         // Small groups disperse early. Massive associations stay near
@@ -387,11 +411,9 @@ export function emitStarClustersSubsystem(
         x = radius * Math.cos(downstream) + g1 * dispersion;
         y = radius * Math.sin(downstream) + g2 * dispersion;
         z = evalYoungMidplaneZ(ctx, radius, downstream) + g3 * dispersion * .32;
-        // Suppress ordinary births in the dynamically hot spheroid.
-        // Nuclear rings explicitly restore an inner star-forming population.
-        const hot = smoothstep01(0, .18, p.bulge) * (1 - smoothstep01(0, .4, p.nuclearRing ?? 0));
-        const formation = 1 - hot * (1 - smoothstep01(.65, 1.6, Math.hypot(x, y) / Math.max(.06, p.bulgeSize)));
-        w = (.00001 + .99999 * formation) * column / (column + 5) * evalQuench(radius);
+        // Every site stands for the same molecular mass, and stars form in proportion to it (one depletion time), as the
+        // gas maps' young light does. The bar's shear is applied below, for every host.
+        w = birthFactor(ctx, radius, x, y) / barShear(ctx, Math.hypot(x, y));
         logZ = oh12(gas.tables.profiles, r) - 8.69;
         obTang = downstream + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
       } else if (wEllDusty > 1e-3 && uRole < wEllDusty) {
@@ -546,12 +568,14 @@ export function emitStarClustersSubsystem(
 
       const age = 6 + Math.log10(1 + clock.ageMyr);
       const radius = Math.hypot(x, y);
-      // Strong shear inhibits new associations along the bar shaft.
-      // Return the light to active sites at the ends and in the arms.
-      const shear = smoothstep01(.3, 1, p.bar) * (1 - smoothstep01(.35, .95, radius / Math.max(.25, p.barLen)));
-      w *= 1 - .86 * shear * (1 - ctx.wEllip);
-      const edge = smoothstep01(1.05, 2.35, radius);
-      w *= mass * clock.weight * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
+      w *= barShear(ctx, radius);
+      // Hosts without gas maps draw sites past their stars; the maps' own H2 profile already ends the disc.
+      const edge = ctx.gas ? 0 : smoothstep01(1.05, 2.35, radius);
+      // Stars formed by this slot (relative), and the light of those drawn in the association at this age.
+      const birth = w * mass * (1 - .94 * edge * (1 - Math.max(coll, ram, polar, sepStr)));
+      birthSum += birth;
+      births.push(birth);
+      w = birth * youngPlace(clock.ageMyr).association * lightPerFormed(clock.ageMyr);
       // Sample both compact LEGUS clusters and expanding loose associations
       // in the existing pool. Radii are in pc, converted to Gaussian sigma.
       const re = i % 5 === 0 ? 3 * (mass / 4) ** .22 * Math.exp(.35 * g3)
@@ -643,6 +667,7 @@ export function emitStarClustersSubsystem(
           logAgeYr: rAge,
           logZSolar: rLogZ,
           luminosity1e6LsunR: lum,
+          birthMsun: birthSum > 0 ? cycleMsun * births[i]! / birthSum : 0,
         });
       }
     }

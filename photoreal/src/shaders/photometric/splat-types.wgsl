@@ -85,7 +85,7 @@ struct VolumetricUniform {
   dust_shear: array<vec4<f32>, 4>, // backtrace angle over one eddy turnover at R = w (k / 15)^2
 }
 
-// 304 bytes (19 x vec4) — Camera, tile grid, extinction, lensing, sky, and display configuration
+// 320 bytes (20 x vec4) — Camera, tile grid, extinction, lensing, sky, and display configuration
 struct ObsUniform {
   cam_r0: vec4<f32>,          // xyz = R[0,*]; w = cx (px)
   cam_r1: vec4<f32>,          // xyz = R[1,*]; w = cy (px)
@@ -96,7 +96,7 @@ struct ObsUniform {
   screen_cfg: vec4<f32>,      // x = width, y = height, z = axial origin shift in scene units, w = supplementary LUT index (0 for the complete scene)
   flux_cfg: vec4<f32>,        // x = on-axis arcsec²/px, y = source area/px, z = preview area ratio, w = enable_dust
   tile_cfg: vec4<f32>,        // x = tiles_x, y = tiles_y, z = num_tiles, w = max_tile_pairs
-  k_ext_flags: vec4<f32>,     // xyz = k(lambda) for 3 active bands; w = provenance_filter (-1=all)
+  k_ext_flags: vec4<f32>,     // xyz = k(lambda) for 3 active bands, of the first galaxy: for passes that read one dust depth a pixel, until they compose galaxy by galaxy (universe plan, U4). The march reads vt_band. w = provenance_filter (-1=all)
   lens_cfg0: vec4<f32>,       // x = enable_lensing, y = einstein_r_px, z = lens_q, w = lens_core_px
   display_weights: vec4<f32>, // xyz = presentation RGB weights [w_R, w_G, w_B]; w = display_gain
   reserved0: vec4<f32>,       // x = eye radius in scene units, y = focal_px, z = near_clip, w = exposure_scale
@@ -105,8 +105,13 @@ struct ObsUniform {
   counts_pad: vec4<u32>,      // active slots, seed, presentation mode, debug or readback stage
   low_origin: vec4f, // xyz = origin residue, w = charge spread sigma (px)
   low_right: vec4f, // w = fraction of field continuum assigned to points
-  low_down: vec4f, // w = compose empty tiles directly from the volume
+  low_down: vec4f, // w = 1 to compose empty tiles directly from the volume, plus 2 for packed light planes
+  layer_cfg: vec4f, // x = 1 with a star system in front (body/trace.wgsl), y = scene units per km, z = where the stars start
 }
+
+fn composes_empty(obs: ObsUniform) -> bool { return (u32(obs.low_down.w)&1u) != 0u; }
+fn has_layer(obs: ObsUniform) -> bool { return obs.layer_cfg.x > .5; }
+fn packs_light(obs: ObsUniform) -> bool { return (u32(obs.low_down.w)&2u) != 0u; }
 
 fn camera_eye_world_3d(obs: ObsUniform) -> vec3<f32> {
   let ref_orig = vec3<f32>(obs.inv_cam_r0.w, obs.inv_cam_r1.w, obs.inv_cam_r2.w);
@@ -635,6 +640,9 @@ struct CameraOpticsUniform {
   band_read: vec4f, // RGB read RMS, w inverse squared field radius in native pixels
   band_well: vec4f, // linear charge limit, w horizontal boundary shift/e-
   band_dark: vec4f, // thermal electrons per integration, w vertical boundary shift/e-
+  // Ideal view at any wavelength: xyz exposure of each channel, w = on.
+  // Off, the display is the instrument's own.
+  channel_exposure: vec4f,
 }
 
 // Class 2 at a point bulge nucleus also locates the narrow-line gas.

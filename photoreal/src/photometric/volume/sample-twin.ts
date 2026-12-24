@@ -11,10 +11,9 @@
  * at the filter's precision (tests/unit/vt-sample-twin.test.ts states it);
  * the interpreter parity (same atlas function) is exact to f32.
  */
-import { dustIrEmit3 } from './dust-ir';
 import { CLIPMAP_CELL } from '../generated/config';
-import { dustField, type DustFieldParams, type ShearFn } from '../physics/dust/field';
-import { GAMER_DEFAULTS, type GamerParams } from '../physics/dust/gamer';
+import { dustPoint, type DustFieldParams, type ShearFn } from '../physics/dust/field';
+import { GAMER_DEFAULTS, gamerPhi, gamerSum, type GamerParams, type GamerSample } from '../physics/dust/gamer';
 import { VT_INTERIOR, VT_LEVEL_BIAS } from './lattice';
 import {
   VT_EMPTY, VT_FLAT, VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_RESIDENT, VT_SLOT_MASK,
@@ -24,7 +23,7 @@ import {
 export type V3 = [number, number, number];
 export type V4 = [number, number, number, number];
 export const VT_NONE = 0xffffffff;
-export const VT_DUST = 1, VT_STAR = 2, VT_NEB = 4, VT_LIGHT = 8, VT_GAMER = 16;
+export const VT_DUST = 1, VT_STAR = 2, VT_NEB = 4, VT_GAMER = 16;
 export const VT_MAX_OVERLAP = 4;
 
 export interface VtTwinAtlas { dims: V3; data: Float32Array }
@@ -34,7 +33,7 @@ export interface VtTwinTree {
   prims: Float32Array;        // VT_PRIM_FLOATS per prim (kind_flags bit-cast)
   tables: Float32Array;       // vec4 rows
   frame: { pix: V4; systems: number };
-  atlas: { c0: VtTwinAtlas; c1: VtTwinAtlas; c2: VtTwinAtlas; l0: VtTwinAtlas; l1: VtTwinAtlas };
+  atlas: { c0: VtTwinAtlas; c1: VtTwinAtlas; c2: VtTwinAtlas };
   /** GAMER parameters per system (default: GAMER_DEFAULTS with the table's alpha and decay). */
   gamer?: GamerParams[];
   /**
@@ -60,7 +59,7 @@ export interface VtSpan {
 }
 export interface VtPhys {
   p: V3; sys: number; kappa: V4; kappaClumped: number; kappaHalo: number; s2: number; phi: [number, number];
-  mass: number[]; mh: V4; neb: V4; shadow: number[];
+  mass: number[]; mh: V4; neb: V4;
 }
 /** prim: index into the prim buffer (a shell's ionisation state reaches neb_weight). */
 export interface VtPrimHit { t: number; tauV: number; jRec: number; kind: number; prim: number }
@@ -82,6 +81,9 @@ function f16Unpack(w: number): [number, number] {
 }
 
 // ------------------------------------------------------------ traversal (vt-traverse.wgsl)
+/** vt-sample.wgsl VT_CALM. */
+export const VT_CALM = 0;
+
 export class VtTwin {
   stats = vtStats();
   private loaded = -1;
@@ -211,7 +213,7 @@ export class VtTwin {
     this.sysRow = r;
     const [r0, r1, r2, r7] = [this.row(r), this.row(r + 1), this.row(r + 2), this.row(r + 7)];
     this.field = { topPeriod: r0[0], ratio: r0[1], shear: r0[2], vertical: r0[3], strength: r1[0], core: r1[1],
-      regime: 1, phase: [r2[0], r2[1], r2[2]] };
+      regime: 1, phase: [r2[0], r2[1], r2[2]], drive: [r1[2], r1[3]] };
     this.gamer = this.tree.gamer?.[s] ?? { ...GAMER_DEFAULTS, alpha: r7[0], decay: r7[2] };
     const cfg = this.row(r + 12);
     const node = (i: number) => this.row(r + 8 + (i >> 2))[i & 3]!;
@@ -221,11 +223,34 @@ export class VtTwin {
       return [cfg[0] * mix(a, b, u - i), 0.5 * u * Math.abs(b - a)];
     };
   }
-  /** dust_pair: GAMER filtered at two footprints (local units). */
-  dustPair(pl: V3, fp: [number, number]): [number, number] {
+  /** vt_cloud_places: the pattern at one place that stands for the whole path through a cloud (each = 0), or the mean of three. */
+  private cloudPlaces(pl: V3, along: V3, z: number, fp: [number, number], each: 0 | 1): number {
+    this.field!.depth = 1.2247449 * Math.hypot(...along) * (3 - 2 * each);
+    let sum = 0;
+    for (let i = -each; i <= each; i++) {
+      const p = pl.map((x, k) => x + i * 1.2247449 * along[k]!) as V3, pair = this.dustPair(dustPoint(p, p[2] - z), fp);
+      sum += pair[0] / Math.max(pair[1], 1e-3);
+    }
+    return sum / (1 + 2 * each);
+  }
+  /** vt_cloud_detail: structure of a cloud's column over its smooth mean tau_V; none in the faintest, one read in the thin, three in the thick. */
+  cloudDetail(pl: V3, along: V3, z: number, fp: [number, number], mean: number): number {
+    const faint = 5e-3, least = .03;  // VT_CLOUD_FAINT, VT_CLOUD_THICK
+    if (mean <= faint) return 1;
+    const step = (a: number, b: number) => { const t = clamp((mean - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const shear = this.field!.shear, thick = step(least, 1.5 * least);
+    this.field!.shear = shear * .4;  // VT_CLOUD_SHEAR
+    const detail = (thick < 1 ? (1 - thick) * this.cloudPlaces(pl, along, z, fp, 0) : 0) + (thick > 0 ? thick * this.cloudPlaces(pl, along, z, fp, 1) : 0);
+    this.field!.shear = shear;
+    this.field!.depth = 0;
+    return mix(1, detail, step(faint, 2 * faint));
+  }
+  /** dust_pair: GAMER filtered at two footprints (local units); all bands, then the first alone. */
+  dustPair(pl: V3, fp: [number, number]): V4 {
     const p = this.field!;
-    if (!(p.strength > 0)) return [1, 1];
-    return [dustField(p, null, pl, fp[0], this.shear, this.gamer), dustField(p, null, pl, fp[1], this.shear, this.gamer)];
+    if (!(p.strength > 0)) return [1, 1, 1, 1];
+    const [a, b] = fp.map(x => gamerSum(p, this.gamer, pl, x, this.shear, fp[0])) as [GamerSample[], GamerSample[]];
+    return [gamerPhi(a, this.gamer, p.ratio), gamerPhi(b, this.gamer, p.ratio), gamerPhi(a[0]!, this.gamer, p.ratio), gamerPhi(b[0]!, this.gamer, p.ratio)];
   }
 
   // ---------------------------------------------------------- reconstruction kernels
@@ -234,13 +259,6 @@ export class VtTwin {
     const d = z - c.plane, h = c.h.map(v => Math.max(v, 1e-6));  // a cavity without a layer has zero rows
     return [c.blend * c.sol[0] * VtTwin.sech2(d, h[0]!), c.blend * c.sol[1] * VtTwin.sech2(d, h[1]!),
       c.blend * c.sol[2] * VtTwin.sech2(d, h[2]!), c.blend * c.sol[3] * VtTwin.expp(d, Math.max(hw, 1e-6))];
-  }
-  static shadowColumn(p: V3, c: V3, h: number, single: boolean): number {
-    const dz = c[2] - p[2], r = Math.hypot(c[0] - p[0], c[1] - p[1], dz);
-    if (!r) return 0;
-    const mean = !single ? 1 : Math.abs(dz) < 0.01 * h
-      ? VtTwin.sech2(0.5 * (p[2] + c[2]), h) : VtTwin.sech2CdfDiff(p[2], c[2], h) / dz;
-    return Math.max(0.001, r * mean);
   }
   static sech2(d: number, h: number) { const rate = 1.813799364 / h, e = Math.exp(-Math.abs(d) * rate); return rate * e / ((1 + e) * (1 + e)); }
   static gauss(d: number, h: number) { return Math.exp(-0.5 * (d / h) ** 2) / (2.506628275 * h); }
@@ -281,8 +299,8 @@ export class VtTwin {
     return a.map((v, c) => mix(v, b[c]!, x - i)) as V4;
   }
   /** vt_gas_direct: amplitudes per phase, clumped H2 and d at local pl, footprint fpl (local). */
-  gasDirect(sys: number, pl: V3, fpl: number): { a: V4; clumped: number; d: number; young: number } {
-    const g = { a: [0, 0, 0, 0] as V4, clumped: 0, d: 0, young: 0 };
+  gasDirect(sys: number, pl: V3, fpl: number): { a: V4; clumped: number; d: number; young: number; dig: number } {
+    const g = { a: [0, 0, 0, 0] as V4, clumped: 0, d: 0, young: 0, dig: 0 };
     const r0 = this.sysU(sys, VtSystemFloat.tables) + VtSysRow.comps;
     const tu = new Uint32Array(this.tree.tables.buffer, this.tree.tables.byteOffset, this.tree.tables.length);
     const nc = Math.min(tu[4 * (r0 + 4) + 3]!, VT_MAX_COMP);
@@ -310,6 +328,7 @@ export class VtTwin {
       for (let ch = 0; ch < 4; ch++) g.a[ch] = g.a[ch]! + map[ch]! * edge;
       g.clumped += aux[3] * edge;
       g.young += aux[2] * edge * geo[0] ** 2;
+      g.dig += aux[1] * edge * geo[0] ** 2;
       if (info[1]! & 1) g.d = (q[2] - aux[0]) / geo[0];
     }
     return g;
@@ -325,7 +344,7 @@ export class VtTwin {
   // ---------------------------------------------------------- bricks
   /** Hardware-style trilinear, clamp to edge, texel centres at (i + .5) / n. */
   atlas(i: number, uvw: V3): V4 {
-    const a = [this.tree.atlas.c0, this.tree.atlas.c1, this.tree.atlas.c2, this.tree.atlas.l0, this.tree.atlas.l1][i]!;
+    const a = [this.tree.atlas.c0, this.tree.atlas.c1, this.tree.atlas.c2][i]!;
     const [nx, ny, nz] = a.dims;
     const c = uvw.map((u, k) => u * a.dims[k]! - 0.5);
     const i0 = c.map(Math.floor), f = c.map((x, k) => x - i0[k]!);
@@ -340,7 +359,7 @@ export class VtTwin {
     }
     return out;
   }
-  atlasDims(i: number): V3 { return (i >= 3 ? this.tree.atlas.l0 : this.tree.atlas.c0).dims; }
+  atlasDims(_i: number): V3 { return this.tree.atlas.c0.dims; }
 
   private uvw(word: number, owner: number, pl: V3, dims: V3, stored: number, interior: number, flatZ: number): V3 {
     const slot = word & VT_SLOT_MASK, sub = (word >>> 20) & 3, flat = (word & VT_FLAT) !== 0;
@@ -364,26 +383,12 @@ export class VtTwin {
     }
     return VT_NONE;
   }
-  fetchDust(n: number, pl: V3): { c0: V4; c1: V4; c2: V4 } {
+  fetchDust(n: number, pl: V3): number {
     const o = this.dustOwner(n);
-    if (o === VT_NONE) return { c0: [0, 0, 0, 0], c1: [0, 0, 0, 0], c2: [0, 1, 0, 0] };
+    if (o === VT_NONE) return 0;
     const uvw = this.uvw(this.nodeW(o, VtNodeWord.dust), o, pl, this.atlasDims(1), 18, 16, 6);
     u32v[0] = this.nodeW(o, VtNodeWord.scaleDust); const s = f32v[0]!;
-    const ju = this.row(this.sysRow + 14)[1];
-    const c1 = this.atlas(1, uvw);
-    return { c0: [0, 0, 0, 0], c1: [c1[0] * s, c1[1] * s, c1[2] * s * ju, c1[3] * s * ju], c2: this.atlas(2, uvw) };
-  }
-  fetchLight(n0: number, pl: V3): number[] {
-    let n = n0, o = VT_NONE;
-    for (let i = 0; i < 24 && n !== VT_NONE; i++) {
-      const w = this.nodeW(n, VtNodeWord.light);
-      if ((w & VT_SLOT_MASK) !== VT_NO_SLOT && (w & VT_RESIDENT)) { o = n; break; }
-      const up = this.parent(n);
-      n = up === VT_NO_PARENT ? VT_NONE : up;
-    }
-    if (o === VT_NONE) return new Array(8).fill(0);
-    const uvw = this.uvw(this.nodeW(o, VtNodeWord.light), o, pl, this.atlasDims(3), 10, 8, 4);
-    return [...this.atlas(3, uvw), ...this.atlas(4, uvw)];
+    return this.atlas(1, uvw)[0] * s;
   }
 
   // ---------------------------------------------------------- prims
@@ -492,7 +497,7 @@ export class VtTwin {
   // ---------------------------------------------------------- sampling
   vtSample(s: VtSpan, p: V3, fp: number, mask: number): VtPhys {
     const x: VtPhys = { p, sys: s.n > 0 ? s.sys[0]! : 0, kappa: [0, 0, 0, 0], kappaClumped: 0, kappaHalo: 0, s2: 0, phi: [1, 1],
-      mass: new Array(8).fill(0), mh: [0, 0, 0, 0], neb: [0, 0, 0, 0], shadow: new Array(8).fill(0) };
+      mass: new Array(8).fill(0), mh: [0, 0, 0, 0], neb: [0, 0, 0, 0] };
     for (let k = 0; k < s.n; k++) {
       const sys = s.sys[k]!;
       this.load(sys);
@@ -503,52 +508,41 @@ export class VtTwin {
       const up = this.parent(n);
       const w = this.level(n) === lv && up !== VT_NO_PARENT && lev < this.maxLevel(sys) ? 1 - (lev - lv) : 0;
       if (mask & (VT_DUST | VT_NEB)) {
-        let b = this.fetchDust(n, pl);
+        let haloC1 = this.fetchDust(n, pl);
         if (w > 0) {
-          const a = this.fetchDust(up, pl);
-          const m4 = (u: V4, v: V4) => u.map((q, i) => mix(q, v[i]!, w)) as V4;
-          b = { c0: m4(b.c0, a.c0), c1: m4(b.c1, a.c1), c2: m4(b.c2, a.c2) };
+          haloC1 = mix(haloC1, this.fetchDust(up, pl), w);
         }
-        const hs = this.heights(pl), gd = this.gasDirect(sys, pl, fpl), m = 1, d = gd.d;
+        const hs = this.heights(pl), gd = this.gasDirect(sys, pl, fpl), d = gd.d;
         const h = hs.h;
         const cav = this.cavity(s.node[k]!, pl);
-        let phi = 1, detail = 1;
+        let phi = [1, 1], detail = [1, 1];
         if ((mask & VT_GAMER) && (mask & VT_DUST)) {
-          const pair = this.dustPair(pl, [fpl, Math.max(fpl, cav.wall)]);
-          phi = pair[0]; detail = pair[0] / Math.max(1e-3, pair[1]);
+          const pair = this.dustPair(dustPoint(pl, d), [fpl, Math.max(fpl, cav.wall)]);
+          phi = [pair[0], pair[2]]; detail = [pair[0] / Math.max(1e-3, pair[1]), pair[2] / Math.max(1e-3, pair[3])];
         }
-        if (k === 0) x.phi = [mix(phi, detail, cav.blend), phi];
+        if (k === 0) x.phi = [mix(phi[0]!, detail[0]!, cav.blend), phi[0]!];
         if (mask & VT_DUST) {
           const kap = [gd.a[0] * VtTwin.sech2(d, h[0]), gd.a[1] * VtTwin.sech2(d, h[1]), gd.a[2] * VtTwin.sech2(d, h[2]), gd.a[3] * VtTwin.expp(d, h[3])];
           const layer = cav.blend > 0 ? VtTwin.solarLayer(cav, pl[2], hs.h[3]) : [0, 0, 0, 0];
-          kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + (v * phi * (1 - cav.blend) + layer[i]! * detail) * cav.f * lw; });
-          x.kappaClumped += gd.clumped * VtTwin.sech2(d, h[0]) * phi * (1 - cav.blend) * cav.f * lw;
-          x.kappaHalo += b.c1[1] * this.haloProfile(pl) * this.haloInside(pl) * lw;  // the halo is outside the disc ISM the cavity evacuates
+          const calm = [0, 0, VT_CALM * Math.exp(-this.row(this.sysU(sys, VtSystemFloat.tables) + VtSysRow.misc2)[1] * gd.young), 0];
+          const of = (f: number[], i: number) => mix(f[0]!, f[1]!, calm[i]!);   // vt_phase_phi
+          kap.forEach((v, i) => { x.kappa[i] = x.kappa[i]! + (v * of(phi, i) * (1 - cav.blend) + layer[i]! * of(detail, i)) * cav.f * lw; });
+          x.kappaClumped += gd.clumped * VtTwin.sech2(d, h[0]) * phi[0]! * (1 - cav.blend) * cav.f * lw;
+          x.kappaHalo += haloC1 * this.haloProfile(pl) * this.haloInside(pl) * lw;  // the halo is outside the disc ISM the cavity evacuates
         }
         if (mask & VT_NEB) {
           const l3 = lw ** 3;
           x.neb[0] += gd.young * VtTwin.gauss(d, h[0]) * l3;
-          x.neb[1] += gd.young * VtTwin.expp(d, hs.dig * m) * l3;
-          if (k === 0) { x.neb[2] = b.c2[3]; x.neb[3] = b.c2[2]; }
+          x.neb[1] += gd.dig * VtTwin.expp(d, hs.dig) * l3;
         }
-      }
-      if ((mask & VT_LIGHT) && k === 0) {
-        let l = this.fetchLight(n, pl);
-        if (w > 0) { const a = this.fetchLight(up, pl); l = l.map((v, i) => mix(v, a[i]!, w)); }
-        const h = this.heights(pl).h[1], row = this.sysU(sys, VtSystemFloat.tables + 1);
-        for (let g = 0; g < Math.min(Math.floor(this.row(2)[3]), 8); g++) {
-          const c = this.row(row + 2 * g);
-          l[g] = l[g]! * VtTwin.shadowColumn(pl, [c[0], c[1], c[2]], h, this.tree.frame.systems === 1);
-        }
-        x.shadow = l;
       }
     }
     this.stats.samples++;
     return x;
   }
 
-  vtKappa3(x: VtPhys): V3 {
-    const f = this.row(0);
+  vtKappa3(sys: number, x: VtPhys): V3 {
+    const f = this.row(this.sysU(sys, VtSystemFloat.tables) + VtSysRow.bands);
     const total = x.kappa[0] + x.kappa[1] + x.kappa[2] + x.kappa[3] + x.kappaClumped + x.kappaHalo;
     return [total * f[0] * f[3], total * f[1] * f[3], total * f[2] * f[3]];
   }
@@ -558,33 +552,9 @@ export class VtTwin {
   /** Integrated band sums from the catalogue spectra reduction. */
   nebHii: V3 = [0, 0, 0];
   nebDig: V3 = [0, 0, 0];
-  vtEmit3(x: VtPhys, rayDir: V3, _fp: number, mask: number): V3 {
+  vtEmit3(x: VtPhys, mask: number): V3 {
     const j: V3 = [0, 0, 0];
     if (mask & VT_NEB) for (let c = 0; c < 3; c++) j[c] = x.neb[0] * this.nebHii[c]! + x.neb[1] * this.nebDig[c]!;
-    if (!(mask & VT_LIGHT)) return j;
-    const fr = this.row(0), alb = this.row(1), gg = this.row(2), ir = this.row(3);
-    const kd = x.kappa[0] + x.kappa[1] + x.kappa[2] + x.kappa[3] + x.kappaClumped + x.kappaHalo;
-    if (kd <= 0 || fr[3] <= 0) return j;
-    const sys = x.sys, lw = this.localPerWorld(sys), pl = this.toLocal(sys, x.p);
-    const row = this.sysU(sys, VtSystemFloat.tables + 1), ng = Math.min(Math.floor(gg[3]), 8);
-    const rl = Math.hypot(...rayDir), out: V3 = [-rayDir[0] / rl, -rayDir[1] / rl, -rayDir[2] / rl];
-    const sca: V3 = [0, 0, 0];
-    let absorbed = 0;
-    for (let g = 0; g < ng; g++) {
-      const c = this.row(row + 2 * g), lum = this.row(row + 2 * g + 1);
-      const r = [pl[0] - c[0], pl[1] - c[1], pl[2] - c[2]] as V3;
-      const r2 = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2] + c[3] * c[3]) / (lw * lw);
-      const tau = x.shadow[g]!, flux = 1 / (12.566370614 * r2);
-      const kv = this.dirToView(sys, r), kl = Math.hypot(...kv);
-      const cosang = (kv[0] * out[0] + kv[1] * out[1] + kv[2] * out[2]) / kl;
-      for (let b = 0; b < 3; b++) sca[b] = sca[b]! + lum[b]! * flux * VtTwin.hg(cosang, gg[b]!) * Math.exp(-fr[b]! * tau);
-      absorbed += lum[3] * flux * Math.exp(-tau);
-    }
-    for (let b = 0; b < 3; b++) j[b] = j[b]! + kd * fr[b]! * fr[3] * alb[b]! * sca[b]! * alb[3];
-    if (ir[3] > 0 && absorbed > 0 && this.tree.dustIr) {
-      const e = dustIrEmit3(this.tree.dustIr, ir[0] * ir[1] * absorbed, kd * fr[3] * ir[0] * absorbed, ir[2]);
-      for (let b = 0; b < 3; b++) j[b] = j[b]! + e[b]!;
-    }
     return j;
   }
 
@@ -606,23 +576,64 @@ export class VtTwin {
         const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         const vv = Math.max(dot(v, v), 1e-30), ts = -dot(u0, v) / vv;
         const wq = [u0[0] + ts * v[0], u0[1] + ts * v[1], u0[2] + ts * v[2]] as V3, qq = dot(wq, wq);
-        if (qq > 30 || ts < s.t0 || ts >= s.t1) continue;
-        if (hits.length >= 16) break;
-        const pl = ol.map((x, c) => x + ts * dl[c]!) as V3;
+        const cloud = q.kind === VtPrimKind.CLOUD, at = cloud ? Math.max(ts, ray.t0) : ts;
+        if (qq > 30 || at < s.t0 || at >= s.t1) continue;
+        const mean = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * (.5 - VtTwin.gaussCdf((ray.t0 - ts) * Math.sqrt(vv), 1));
+        if (cloud && mean < 1e-4) continue;  // VT_CLOUD_LEAST
+        const full = hits.length >= 16;
+        if (full && !cloud) continue;
+        const pl = ol.map((x, c) => x + at * dl[c]!) as V3;
         if (q.kind === VtPrimKind.CLUSTER) {
           const jRec = q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * lw * lw;
           hits.push({ t: ts, tauV: 0, jRec, kind: q.kind, prim: first + i });
           continue;
         }
         const sBig = 1 / Math.sqrt(Math.min(...q.rows.map(r => dot(r as V3, r as V3))));
-        const fp = (ray.fp0 + ray.fpRate * Math.max(ts, 0)) * lw;
+        const fp = (ray.fp0 + ray.fpRate * Math.max(at, 0)) * lw;
         const fine = Math.max(fp, 0.02 * sBig), coarse = Math.max(fine, Math.min(2 * sBig, q.params[1]));
-        const pair = this.dustPair(pl, [fine, coarse]);
-        const detail = pair[0] / Math.max(pair[1], 1e-3);
-        hits.push({ t: ts, tauV: q.params[0] * Math.hypot(...dl) * Math.exp(-0.5 * qq) / Math.sqrt(vv) * detail, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
+        const detail = this.cloudDetail(pl, dl.map(x => x / Math.sqrt(vv)) as V3, q.centre[2]!, [fine, coarse], mean);
+        const col = mean * detail;
+        if (full) {   // the nearest cloud takes this one's gas too
+          let near: VtPrimHit | undefined;
+          for (const h of hits.sort((a, b) => a.t - b.t)) if (h.kind === VtPrimKind.CLOUD && (!near || Math.abs(h.t - at) < Math.abs(near.t - at))) near = h;
+          if (near) { near.t += (at - near.t) * col / Math.max(near.tauV + col, 1e-30); near.tauV += col; }
+          continue;
+        }
+        hits.push({ t: at, tauV: col, jRec: 0, kind: VtPrimKind.CLOUD, prim: first + i });
       }
     }
     return hits.sort((a, b) => a.t - b.t);
+  }
+
+  /** vt_profile_at: fraction from a to b (heights in scale heights) below which a share j of the integral of exp(-|x|) lies. */
+  static profileAt(a: number, b: number, j: number): number {
+    const x = Math.abs(b - a);
+    if (x < 1e-3) return j;
+    if (a * b >= 0) {
+      const fromA = Math.abs(a) <= Math.abs(b), k = fromA ? j : 1 - j;
+      const u = clamp(-Math.log(Math.max(1 - k * (1 - Math.exp(-x)), 1e-30)) / x, 0, 1);
+      return fromA ? u : 1 - u;
+    }
+    const wa = 1 - Math.exp(-Math.abs(a)), y = j * (wa + 1 - Math.exp(-Math.abs(b))) - wa;
+    return clamp((Math.abs(a) - Math.sign(y) * Math.log(Math.max(1 - Math.abs(y), 1e-30))) / x, 0, 1);
+  }
+
+  /** vt_sheet_at: heights where the step comes nearest to the sheet, and the point that stands for its dust. */
+  private sheetAt(pa: V3, pb: V3, da: number, db: number, jitter: number) {
+    const dd = db - da, w = this.row(this.sysRow + 13)[3];
+    const near = clamp(0.5 - 0.5 * (da + db) * dd / (dd * dd + w * w), 0, 1);
+    const hs = this.heights(pa.map((v, i) => mix(v, pb[i]!, near)) as V3), k = 1.813799364 / hs.h[2];
+    return { hs, s: VtTwin.profileAt(da * k, db * k, jitter) };
+  }
+
+  /** vt_halo_mean_exp: mean of haloProfile between heights za and zb. */
+  private haloMeanExp(za: number, zb: number): number {
+    const r = this.row(this.sysRow + 15);
+    if (r[2] <= 0) return 1;
+    const phi1 = (x: number) => x < 1e-3 ? 1 - x * (0.5 - x / 6) : (1 - Math.exp(-x)) / x;
+    const a = (za - r[1]) / r[2], b = (zb - r[1]) / r[2], dz = Math.abs(b - a), aa = Math.abs(a), bb = Math.abs(b);
+    if (dz < 1e-5) return Math.exp(-0.5 * Math.abs(a + b));
+    return a * b < 0 ? (aa * phi1(aa) + bb * phi1(bb)) / dz : Math.exp(-Math.min(aa, bb)) * phi1(dz);
   }
 
   vtSheetColumn(s: VtSpan, ray: VtRay, ta: number, tb: number): V4 {
@@ -634,12 +645,10 @@ export class VtTwin {
       const at = (t: number) => ol.map((x, i) => x + dl[i]! * t) as V3;
       const tm = 0.5 * (ta + tb), pm = at(tm);
       const fpl = Math.max(ray.fp0 + ray.fpRate * tm, this.tree.frame.pix[1]) * lw;
-      const n = this.locate(sys, s.node[k]!, pm, Math.floor(this.vtLevel(fpl, sys)));
-      if (n === VT_NONE) continue;
-      const b = this.fetchDust(n, pm), gm = this.gasDirect(sys, pm, fpl);
       const da = this.gasDirect(sys, at(ta), fpl).d, db = this.gasDirect(sys, at(tb), fpl).d;
+      const sh = this.sheetAt(at(ta), at(tb), da, db, ray.jitter), hs = sh.hs, h = hs.h;
+      const gm = this.gasDirect(sys, at(mix(ta, tb, sh.s)), fpl);
       const len = (tb - ta) * Math.hypot(...dl);
-      const hs = this.heights(pm), h = hs.h;
       const cv = this.cavity(s.node[k]!, pm), cav = cv.f;
       const dd = db - da;
       let f: V4;
@@ -663,8 +672,13 @@ export class VtTwin {
       col[1] += (gm.a[1] * f[1] * wm + lay[1]) * cav;
       col[2] += (gm.a[2] * f[2] * wm + lay[2]) * cav;
       const hc = this.haloChord(ol, dl), ha = Math.max(ta, hc[0]), hb = Math.min(tb, hc[1]);
-      const hp = hb > ha ? (this.haloProfile(at(ha)) + 4 * this.haloProfile(at(0.5 * (ha + hb))) + this.haloProfile(at(hb))) * (hb - ha) / (tb - ta) : 0;
-      col[3] += (gm.a[3] * f[3] * wm + lay[3]) * cav + b.c1[1] * len * hp / 6;
+      col[3] += (gm.a[3] * f[3] * wm + lay[3]) * cav;
+      if (hb > ha) {
+        const za = at(ha)[2], zb = at(hb)[2], r = this.row(this.sysRow + 15);
+        const th = mix(ha, hb, r[2] > 0 ? VtTwin.profileAt((za - r[1]) / r[2], (zb - r[1]) / r[2], ray.jitter) : ray.jitter);
+        const n = this.locate(sys, s.node[k]!, at(th), Math.floor(this.vtLevel(fpl, sys)));
+        if (n !== VT_NONE) col[3] += this.fetchDust(n, at(th)) * this.haloMeanExp(za, zb) * (hb - ha) * Math.hypot(...dl);
+      }
     }
     return col;
   }

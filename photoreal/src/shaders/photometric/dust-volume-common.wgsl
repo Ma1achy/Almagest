@@ -8,6 +8,8 @@
 const DV_N: u32 = 128u;
 const DV_NZ: u32 = 64u;
 const DV_LEVELS: u32 = 6u;
+// Galaxies a scene may hold; the star map keeps the layer of system s at s + this.
+const DV_SYSTEMS: i32 = 4;
 // Fixed point of the atomic emission accumulator.
 const DV_EMIT_COUNTS: f32 = 4194304.0;
 // Stored emission = emissivity * 2048 / (brightest single-packet voxel
@@ -22,19 +24,22 @@ const DV_MIN_SCALE: f32 = 1e-6;
 
 struct ArmRow {
   phase: array<vec4f, 2>,
-  shock: vec4f,
+  ages: vec4f, // light shape and arm depth of the stars over and under 1 Gyr (stellar-volume.ts)
 }
 struct DustClip {
-  lv: array<vec4<f32>, 6>, // xyz = minimum corner (galaxy frame), w = xy voxel size
-  cfg: vec4<f32>,          // x = levels, y = enabled, z = emission on (1) or off (0), w unused
+  lv: array<vec4<f32>, 6>, // w = xy voxel size; xyz = [0..2] scene to galaxy axes, [3] galaxy centre, [4] centre less the camera origin
+  cfg: vec4<f32>,          // x = levels, y = enabled, z = galaxies, w = radius the starlight ends inside
   bar: vec4f,
   bulge: vec4f,
   disc: vec4f,
   shape: vec4f,
   spheroid: vec4f, // b_n, inner slope, luminosity normalization, placed system flag
   arms: array<ArmRow, 256>,
-  halo: vec4f,
-  halo_fit: vec4f,
+  halo: vec4f,     // half-light radius, flattening, index; w = the bulge's density at its edge
+  halo_fit: vec4f, // b_n, inner slope, luminosity normalization, density at the edge
+  // By the root of distance over the near stars' reach (shape.w = 1 / reach, 0: none
+  // drawn): yz = share of the knots' and skirt's light still in the field.
+  near: array<vec4f, 16>,
 }
 
 // Every importer declares `clip: DustClip`.
@@ -65,7 +70,10 @@ fn dv_coords(l: u32, p: vec3f, stars: bool) -> vec3f {
 }
 
 var<private> stellar_sys:u32;
-fn local_position(i:u32, p:vec3f)->vec3f{
- let d=p-clips[i].lv[3].xyz;
+// A catalogue point (scene frame) in galaxy i's frame.
+fn local_position(i:u32, p:vec3f)->vec3f{ return clip_axes(i,p-clips[i].lv[3].xyz); }
+// The same for an offset from the camera origin, as the march's points are.
+fn view_position(i:u32, p:vec3f)->vec3f{ return clip_axes(i,p-clips[i].lv[4].xyz); }
+fn clip_axes(i:u32, d:vec3f)->vec3f{
  return vec3f(dot(d,clips[i].lv[0].xyz),dot(d,clips[i].lv[1].xyz),dot(d,clips[i].lv[2].xyz));
 }

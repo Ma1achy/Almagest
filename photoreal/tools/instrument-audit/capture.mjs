@@ -8,6 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FIELD, jobs } from './jobs.mjs';
+import { freePort } from '../free-port.mjs';
 
 const [out, ...only] = process.argv.slice(2);
 if (!out) throw Error('usage: capture.mjs OUTPUT_DIR [ids]');
@@ -16,7 +17,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const server = await createServer({
   root, configFile: false, envFile: false, cacheDir: join(out, 'vite'),
   define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
-  server: { host: '127.0.0.1', port: 0, hmr: false },
+  server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false },
 });
 let browser;
 try {

@@ -7,6 +7,7 @@
  * cavities come first (vt_cavity stops at the first non-cavity). VtPrim
  * records are stored contiguously per node: VtNode.prims = first | count << 20.
  */
+import { MILKY_WAY } from '../milky-way';
 import { CLOUD_ROWS } from '../physics/dust/gas-maps';
 import { VT_PRIM_FLOATS, VtNodeWord, VtPrimKind } from './layout';
 import { packPrim, type VtTree } from './tree';
@@ -34,8 +35,13 @@ export function cavityPrim(cav: ArrayLike<number>, solar?: VtSolarLayer): VtPrim
     lo: [c[0] - r, c[1] - r, c[2] - z], hi: [c[0] + r, c[1] + r, c[2] + z] };
 }
 
-/** Named clouds from the gas maps' packed rows (gas-maps.ts packClouds). */
-export function cloudPrims(rows: Float32Array, count: number, sun: V3 | null): VtPrimSource[] {
+/**
+ * The structure added inside a near cloud starts at this share of its size (cube root of its sigmas): what is
+ * wider is measured, and noise near the cloud's own size would change its mass (.8-1.2 at .7, .5-2.2 at 2).
+ */
+const NEAR_DETAIL = .7;
+/** Named clouds from the gas maps' packed rows (gas-maps.ts packClouds); the last `near` are the clouds measured round the Sun. */
+export function cloudPrims(rows: Float32Array, count: number, sun: V3 | null, near = 0): VtPrimSource[] {
   const out: VtPrimSource[] = [];
   for (let k = 0; k < count; k++) {
     const b = 4 * CLOUD_ROWS * k;
@@ -47,8 +53,14 @@ export function cloudPrims(rows: Float32Array, count: number, sun: V3 | null): V
     const tau0 = mass / (2 * Math.PI * sig[0]! * sig[1]! * sig[2]!);
     // Detail below the measured envelope (live dv_cloud_hits): a 2 deg beam from the Sun.
     const beam = sun ? Math.tan(2 * Math.PI / 180) * Math.hypot(c[0] - sun[0], c[1] - sun[1], c[2] - sun[2]) : 1e20;
+    // Near clouds stand for the layer's gas, atomic but for a tenth: hydrogen over dust as in its cold atomic gas,
+    // within 2 % of the gas left out for them. The complexes are molecular.
+    // The complexes, all within .6 kpc, keep their measured mass too; the generated ones further out only have a drawn one.
+    const measured = k >= count - near, own = NEAR_DETAIL * Math.cbrt(sig[0]! * sig[1]! * sig[2]!);
+    const complex = sun !== null && Math.hypot(c[0] - sun[0], c[1] - sun[1], c[2] - sun[2]) < .6 / MILKY_WAY.r0Kpc * Math.hypot(sun[0], sun[1]);
+    const detail = measured ? own : complex ? Math.min(own, beam) : beam;
     const r = Math.sqrt(30) * Math.max(...sig);
-    out.push({ kind: VtPrimKind.CLOUD, centre: c, rows: axes.map((a, i) => a.map(x => x / sig[i]!)), params: [tau0, beam, 0, 0],
+    out.push({ kind: VtPrimKind.CLOUD, centre: c, rows: axes.map((a, i) => a.map(x => x / sig[i]!)), params: [tau0, detail, measured ? 1 : 0, 0],
       lo: [c[0] - r, c[1] - r, c[2] - r], hi: [c[0] + r, c[1] + r, c[2] + r] });
   }
   return out;

@@ -2,6 +2,7 @@ import { PHYSICAL_CAMERA_PRESETS, REGISTERED_BANDS } from '../generated/config';
 import {cameraEye,cameraRotationMatrix,type CameraState} from '../../rosse-core/camera';
 import type {ObsState} from '../types';
 import {bandCamera} from './telescope';
+import { nuOfUm, thermal } from '../physics/spectrum/domain';
 import {computeCameraPixelScaleArcsec, evaluateDetectorElectronsAndSnr,type PhysicalCameraConfig} from '../camera-optics';
 // Driver et al. 2016, Table 2, extrapolated integrated galaxy light.
 // Wavelength (µm), νIν (nW/m²/sr). Interpolate between filters, not RGB slots.
@@ -24,11 +25,7 @@ export function extragalactic(um: number) {
 
 // Planck Bν in nMgy/arcsec². Temperatures, emissivities and colour proxies
 // below are illustrative, not fitted observatory throughput/background curves.
-function planck(um: number, kelvin: number) {
-  const nu = 2.99792458e14 / um;
-  return 2 * 6.62607015e-34 * nu ** 3 / 299792458 ** 2 /
-    Math.expm1(14387.77 / (um * kelvin)) * srPerArcsec2 / 3.631e-32;
-}
+const planck = (um: number, kelvin: number) => 1e-3 * thermal(nuOfUm(um), kelvin) * srPerArcsec2 / 3.631e-32;
 
 export function skyComponents(id: PhysicalCameraConfig['presetId'], um: number, latitude: number,
   location: ObsState['observerLocation'], localR = 0) {

@@ -1,5 +1,5 @@
 import caseB from '../data/case-b.json';
-import curves from '../data/filter-curves.json';
+import { NATIVE_CURVES as BANDS } from '../cones';
 
 // Hydrogen recombination lines and their weight in real filters.
 //
@@ -54,8 +54,6 @@ export function alphaEff(line: CaseBLine, teK = 1e4, neCm3 = 100) {
   return caseBEmissivity(line, teK, neCm3) / (H_ERG_S * C_UM_S / lineRestUm(line));
 }
 
-type Curve = { response: string; lnNorm: number; nuNorm: number; um: number[]; t: number[] };
-const BANDS = curves.bands as Record<string, Curve>;
 
 /** Native-resolution throughput of a registered band at an observed wavelength (um). */
 export function throughputAt(bandId: string, um: number) {
@@ -84,7 +82,8 @@ export function lineFilterWeight(bandId: string, restUm: number, z = 0, vKms = 0
   const c = BANDS[bandId];
   if (!c) throw new Error('No native curve for ' + bandId);
   const um = restUm * (1 + z) * (1 + vKms / C_KMS);
-  const t = throughputAt(bandId, um);
+  // H-alpha and [N II] by rest wavelength, for bands that carry an extra exposure of them.
+  const t = throughputAt(bandId, um) * (c.ha && restUm > .6545 && restUm < .659 ? c.ha : 1);
   return c.response === 'energy' ? t / (um * c.nuNorm) : t / c.lnNorm;
 }
 

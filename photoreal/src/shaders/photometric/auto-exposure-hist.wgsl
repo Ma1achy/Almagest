@@ -1,50 +1,18 @@
-// #import ./splat-types.wgsl
+// #import ./meter-bins.wgsl
+// #import ./packed-light.wgsl
 
 // GPU Reduced-Resolution Log2-Luminance Histogram & Through-the-Lens Metering
-struct AutoExposureUniform {
-  // Physical programs use cfg0.zw for lens limits, cfg2.w for minimum time,
-  // cfg1.zw as maximum shutter time and exposure index,
-  // cfg2.xyz as base f-number, shutter seconds and sky surface brightness.
-  // x = enabled (0/1), y = metering_mode (0=whole, 1=centre, 2=spot_galaxy), z = low_pct, w = high_pct
-  cfg0: vec4<f32>,
-  // xy reserved, z = maximum shutter time, w = target key or ISO
-  cfg1: vec4<f32>,
-  // x = min_mult, y = max_mult, z = manual_mult, w = base_display_gain
-  cfg2: vec4<f32>,
-  // x = spot_cx_px, y = spot_cy_px, z = spot_radius_px, w reserved
-  cfg3: vec4<f32>,
-  response: vec4f, // xyz native well fractions per nMgy/s, w frame time the flight software skips
-  sky: vec4f,      // xyz background well fractions/s, w stack limit
-  timing: vec4f,   // frame interval, read overhead, preferred duration, reads
-  // Survey programs: a menu of up to eight frame times (zero = unused).
-  // Photographic programs: times.xy is the lens body's exposure index range.
-  times: array<vec4f, 2>,
-  // Display levels for every program: x = black quantile, y = white
-  // quantile, z = white margin (white level / quantile level).
-  tone: vec4f,
-}
-
 @group(0) @binding(0) var<uniform> obs: ObsUniform;
 @group(0) @binding(1) var<uniform> u_ae: AutoExposureUniform;
 @group(0) @binding(2) var<storage, read> optical_flux: array<vec4<f32>>;
 @group(0) @binding(3) var<storage, read_write> hist_bins: array<atomic<u32>>;
 @group(0) @binding(4) var<storage, read_write> auto_exp_state: array<f32>;
 
-// Bins 0-63 hold the exposure metric, 64-127 the displayed surface
-// brightness (sky excluded) that sets the black and white levels.
-var<workgroup> sh_bins: array<atomic<u32>, 128>;
-var<workgroup> sh_counts: array<u32, 128>;
+var<workgroup> sh_counts: array<u32, 192>;
 
-// Metering patterns, as on a camera body (Nikon/Canon manuals):
-//   0 matrix     uniform zones; the statistic ignores small bright points
-//   1 centre     Gaussian, sigma 0.2 half-heights: about two thirds of the
-//                weight inside the central circle a third of the frame high
-//   2 spot       Gaussian on about 3% of the frame (sigma 0.124)
-//   3 highlight  uniform; holds highlights 1.5 stops under the matrix guard
-fn metering_weight(pattern: u32, r2: f32) -> f32 {
-  if (pattern == 1u) { return 0.005 + exp(-r2/(2.0*0.2*0.2)); }
-  if (pattern == 2u) { return exp(-r2/(2.0*0.124*0.124)); }
-  return 1.0;
+fn optical_pixel(i: u32) -> vec3f {
+  if (packs_light(obs)) { return unpack_light(bitcast<u32>(optical_flux[i>>2u][i&3u])); }
+  return max(optical_flux[i].xyz,vec3f(0));
 }
 
 @compute @workgroup_size(16, 16)
@@ -52,74 +20,48 @@ fn build_lum_histogram(
   @builtin(global_invocation_id) gid: vec3<u32>,
   @builtin(local_invocation_index) tid: u32,
 ) {
-  // Workgroup memory starts at zero for each block.
-  if (u_ae.cfg0.x > 0.5) {
-    let w_u = max(u32(obs.screen_cfg.x), 1u);
-    let h_u = max(u32(obs.screen_cfg.y), 1u);
-    let px = gid.x * 4u + 1u;
-    let py = gid.y * 4u + 1u;
-
-    if (px < w_u && py < h_u) {
-      // Average the 4x4 block so a star contributes its light without
-      // flipping a point sample on and off as it moves by a pixel.
-      var em = vec3f(0);
-      for (var j=0u; j<4u; j++) {
-        for (var i=0u; i<4u; i++) {
-          let q = vec2u(min(gid.x*4u+i,w_u-1u),min(gid.y*4u+j,h_u-1u));
-          em += max(optical_flux[q.y*w_u+q.x].xyz,vec3f(0));
-        }
-      }
-      em *= 1.0/16.0;
-      let c_w = em * obs.display_weights.xyz;
-      var lum = dot(c_w, vec3f(0.212639006, 0.715168679, 0.072192315));
-
-      // Bin surface brightness, independent of render tier and display gain.
-      let physical = u_ae.cfg0.x > 1.5;
-      if (physical) {
-        lum = dot(em,vec3f(.2126,.7152,.0722))/obs.flux_cfg.x + u_ae.cfg2.z;
-      }
-      if (u_ae.cfg0.x >= 7.) {
-        // Meter the first channel to fill, including its sky pedestal.
-        let rates = em*u_ae.response.xyz + u_ae.sky.xyz;
-        lum = max(rates.x,max(rates.y,rates.z));
-      }
-      // Metering pattern weight, smooth everywhere so nothing pumps as it
-      // crosses a zone edge. Radius in units of the frame half-height.
-      let scr = vec2f(f32(w_u), f32(h_u));
-      let r = (vec2f(f32(px)+1.5, f32(py)+1.5) - 0.5*scr) / max(0.5*scr.y, 1.0);
-      let w_f = metering_weight(u32(round(u_ae.cfg0.y)), dot(r,r));
-      // The display levels describe the whole frame, whatever the pattern.
-      atomicAdd(&sh_bins[64u+level_bin(dot(em,vec3f(.2126,.7152,.0722))/obs.flux_cfg.x)], 1u);
-      let meter_w = u32(round(1024.0*w_f));
-      if (meter_w > 0u) {
-        atomicAdd(&sh_bins[lum_bin(lum)], meter_w);
+  let size = max(vec2u(obs.screen_cfg.xy),vec2u(1));
+  let first = gid.xy*4u+1u;
+  if (all(first < size)) {
+    // Average the 4x4 block so a star contributes its light without
+    // flipping a point sample on and off as it moves by a pixel.
+    var em = vec3f(0);
+    for (var j=0u; j<4u; j++) {
+      for (var i=0u; i<4u; i++) {
+        let q = min(gid.xy*4u+vec2u(i,j),size-1u);
+        em += optical_pixel(q.y*size.x+q.x);
       }
     }
+    meter_block(em/16.,gid.xy);
   }
   workgroupBarrier();
+  publish_bins(tid,256u);
+}
 
-  if (tid < 128u) {
-    let local_c = atomicLoad(&sh_bins[tid]);
-    if (local_c > 0u) {
-      atomicAdd(&hist_bins[tid], local_c);
+// A dark lane can cover the centre while most of the detector still
+// sees bright extended light. Limit Auto's dose to put the field's mean
+// irradiance at or below the same photographic key. Apply the same 2–98%
+// trim to reject isolated stars. Empty sky occupies area with zero flux.
+fn field_mean() -> f32 {
+  var total = 0.;
+  for (var i=64u; i<128u; i++) { total += f32(sh_counts[i]); }
+  var cum = f32(sh_counts[64u]);
+  var flux = 0.;
+  for (var i=1u; i<64u; i++) {
+    let count = f32(sh_counts[64u+i]);
+    let overlap = min(cum+count,.98*total) - max(cum,.02*total);
+    if (overlap > 0.) {
+      let offset = f32(sh_counts[128u+i]) / (255.*count);
+      flux += overlap * level_start(i) * (1.+level_span()*offset);
     }
+    cum += count;
   }
+  return flux / max(.96*total,1e-6);
 }
 
-fn lum_bin(lum: f32) -> u32 {
-  if (lum <= exp2(AUTO_EXPOSURE_MIN_LOG2)) { return 0u; }
-  let t = clamp((log2(lum) - AUTO_EXPOSURE_MIN_LOG2) / (AUTO_EXPOSURE_MAX_LOG2 - AUTO_EXPOSURE_MIN_LOG2), 0.0, 0.9999);
-  return 1u + u32(floor(t * f32(AUTO_EXPOSURE_HIST_BINS - 1u)));
-}
-
-// The second histogram measures nMgy/arcsec², not well fractions.
-// Warm dust can exceed the shutter histogram ceiling (256) across
-// most of an IR frame. Half-stop bins span -14 to +17.5 stops.
-const LEVEL_BIN_WIDTH = .5;
-fn level_bin(surface: f32) -> u32 {
-  if (surface<=exp2(AUTO_EXPOSURE_MIN_LOG2)) { return 0u; }
-  let bin = floor((log2(surface)-AUTO_EXPOSURE_MIN_LOG2)/LEVEL_BIN_WIDTH);
-  return min(63u,1u+u32(bin));
+// Stops at bin `i` of the first histogram.
+fn meter_ev(i: f32) -> f32 {
+  return select(mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_MAX_LOG2,i/63.0),mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_SUN_LOG2,i/63.0),wide_meter());
 }
 
 fn level_percentile(q: f32, total: f32) -> f32 {
@@ -128,11 +70,11 @@ fn level_percentile(q: f32, total: f32) -> f32 {
   for (var i=1u; i<64u; i++) {
     let c = f32(sh_counts[64u+i]);
     if (c>0. && cum+c>=q*total) {
-      return AUTO_EXPOSURE_MIN_LOG2+(f32(i)-1.+(q*total-cum)/c)*LEVEL_BIN_WIDTH;
+      return AUTO_EXPOSURE_MIN_LOG2+(f32(i)-1.+(q*total-cum)/c)*level_width();
     }
     cum += c;
   }
-  return AUTO_EXPOSURE_MIN_LOG2+63.*LEVEL_BIN_WIDTH;
+  return AUTO_EXPOSURE_MIN_LOG2+63.*level_width();
 }
 
 // Meter each optical image independently. The spatial block average and
@@ -152,6 +94,55 @@ fn display_levels() {
   let b = log2(max(black,exp2(AUTO_EXPOSURE_MIN_LOG2)));
   auto_exp_state[5] = select(exp2(b),0.,b<=AUTO_EXPOSURE_MIN_LOG2+.01);
   auto_exp_state[6] = white;
+  if (u_ae.look.y <= 0.) { return; }
+  let floor_ = auto_exp_state[5]*u_ae.look.x;
+  let white_ = white*exp2(-patch_excess(total));
+  auto_exp_state[5] = floor_;
+  auto_exp_state[6] = white_;
+  auto_exp_state[7] = look_stretch(lit_log_mean(total,floor_,white_-floor_));
+}
+
+// Stops by which one bright patch, such as a gas cloud close to the camera,
+// holds white above an otherwise evenly lit frame. A galaxy against dark sky
+// has the same bright tail, but there half the frame, or nearly all of it,
+// lies far below.
+fn patch_excess(total: f32) -> f32 {
+  let top = level_percentile(u_ae.tone.y,total);
+  let p90 = level_percentile(.9,total);
+  let even = (1.-smoothstep(2.3,2.65,p90-level_percentile(.5,total)))*(1.-smoothstep(4.,5.5,top-p90));
+  return even*max(0.,top-min(level_percentile(.98,total)+1.,p90+2.9));
+}
+
+// Log mean between the 2 % and 98 % levels, relative to white. Empty sky
+// has no say: counting it drove the stretch to its limit whenever a galaxy
+// sat small in the frame, and lifted every faint background galaxy.
+fn lit_log_mean(total: f32, black: f32, span: f32) -> f32 {
+  var cum = 0.;
+  var kept = 0.;
+  var logs = 0.;
+  for (var i=0u; i<64u; i++) {
+    let c = f32(sh_counts[64u+i]);
+    let overlap = max(0.,min(cum+c,.98*total)-max(cum,.02*total));
+    let x = max((exp2(AUTO_EXPOSURE_MIN_LOG2+max(f32(i)-.5,0.)*level_width())-black)/span,1e-6);
+    let lit = overlap*x*x/(x*x+1e-4);
+    logs += lit*log(x);
+    kept += lit;
+    cum += c;
+  }
+  return exp(logs/max(kept,1e-9));
+}
+
+// The asinh stretch that puts that mean at the look's key, by bisection
+// in log k. It varies smoothly with the frame, so nothing jumps.
+fn look_stretch(mean: f32) -> f32 {
+  let x = max(mean,1e-5);
+  var lo = log(u_ae.look.z);
+  var hi = log(u_ae.look.w);
+  for (var i=0; i<14; i++) {
+    let k = exp(.5*(lo+hi));
+    if (asinh(k*x)/asinh(k) < u_ae.look.y) { lo = .5*(lo+hi); } else { hi = .5*(lo+hi); }
+  }
+  return exp(.5*(lo+hi));
 }
 
 @compute @workgroup_size(64)
@@ -161,6 +152,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     // any early exit so the next metering pass can accumulate directly.
     sh_counts[tid] = atomicExchange(&hist_bins[tid], 0u);
     sh_counts[tid+64u] = atomicExchange(&hist_bins[tid+64u], 0u);
+    sh_counts[tid+128u] = atomicExchange(&hist_bins[tid+128u], 0u);
   }
   workgroupBarrier();
 
@@ -198,7 +190,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
       for (var i=1u; i<64u; i++) {
         cumulative += sh_counts[i];
         if (f32(cumulative)>=.998*f32(active_w)) {
-          peak = exp2(mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_MAX_LOG2,f32(i)/63.));
+          peak = exp2(meter_ev(f32(i)));
           break;
         }
       }
@@ -250,13 +242,13 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     var highlight = AUTO_EXPOSURE_MIN_LOG2;
     for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) {
       let c = f32(sh_counts[i]);
-      let ev = mix(AUTO_EXPOSURE_MIN_LOG2,AUTO_EXPOSURE_MAX_LOG2,(f32(i)-.5)/63.0);
+      let ev = meter_ev(f32(i)-.5);
       let overlap = max(0.,min(cum+c,hi)-max(cum,lo));
       logs += ev*overlap;
       kept += overlap;
       // 99.5th percentile, interpolated inside its bin.
       if (c>0. && cum<.995*total && cum+c>=.995*total) {
-        highlight = ev - .5*22./63. + (.995*total-cum)/c*22./63.;
+        highlight = select(ev - .5*22./63. + (.995*total-cum)/c*22./63., ev - .5 + (.995*total-cum)/c, wide_meter());
       }
       cum += c;
     }
@@ -268,9 +260,12 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     // them 1.5 stops lower, inside the shoulder (ACES 2 ~0.8), and like a
     // body's highlight mode never exposes brighter than the mean: placing
     // p99.5 at white overexposed the low-contrast view from the Sun
-    // (floor .56, median .74). Centre and spot read their zone alone.
+    // (floor .56, median .74). Spot always reads its zone alone.
     var average = exp2(mean);
     if (pattern == 0u) { average = exp2(max(mean,highlight-6.5)); }
+    if (program == 2. && pattern == 1u) {
+      average = max(average,field_mean()+u_ae.cfg2.z);
+    }
     if (pattern == 3u) { average = exp2(max(mean,highlight-5.0)); }
     // V-band approximation, 1 nMgy/arcsec² = 22.5 AB mag/arcsec².
     let L = max(1e-10,average*1.08e-4);
@@ -323,7 +318,7 @@ fn adapt_auto_exposure(@builtin(local_invocation_index) tid: u32) {
     let w_f = f32(active_w);
     let lo_t = w_f * clamp(u_ae.cfg0.z, 0.05, 0.90);
     let hi_t = w_f * clamp(u_ae.cfg0.w, clamp(u_ae.cfg0.z, 0.05, 0.90) + 0.05, 0.999);
-    let span_log2 = AUTO_EXPOSURE_MAX_LOG2 - AUTO_EXPOSURE_MIN_LOG2;
+    let span_log2 = meter_ev(63.) - AUTO_EXPOSURE_MIN_LOG2;
 
     var cum = 0.0;
     var sum_log2 = 0.0;

@@ -26,7 +26,8 @@ function smooth(t: number) {
   return t * t * (3 - 2 * t);
 }
 export function projectedFraction(camera: CameraState) {
-  return smooth(cameraFrame(camera).shift / 12);
+  // Aimed or not, the same stars: an aim only moves the numeric origin.
+  return smooth(cameraFrame({ ...camera, aim: undefined }).shift / 12);
 }
 
 export const FIELD_CAP = 65536;
@@ -66,8 +67,65 @@ export type StellarPackets = Pick<GeneratedSplatBuffers, 'splats' | 'count'> & {
 // A cone's view frustum: the pivot, the apex distance in front of it along
 // the third camera row, and the rotation (cameraFrame, cameraRotationMatrix).
 type Frame = { origin: readonly number[]; shift: number; r: ArrayLike<number> };
-type Cone = { wx: number; wy: number; records: Float32Array; frame: Frame };
-export type StellarCones = { pose: string; cones: Cone[] };
+type Cone = { wx: number; wy: number; records: Float32Array; frame: Frame; blocks?: Float64Array };
+/** Lists built off thread. `full` marks one too crowded to finish: evidence, not a list. */
+export type StellarCones = { reserved: number; cones: (Cone & { bin: number; full?: boolean })[] };
+/** One LF bin's list to rebuild ahead of the view. */
+export type StellarRefill = { bin: number; wx: number; wy: number; frame: Frame };
+
+// Bounding spheres of each run of BLOCK records. A list keeps catalogue
+// order, which follows the density tree, so runs are compact.
+const BLOCK = 64;
+function blocksOf(cone: Pick<Cone, 'records' | 'blocks'>): Float64Array {
+  if (cone.blocks) return cone.blocks;
+  const q = cone.records, n = q.length / stride;
+  const out = new Float64Array(4 * Math.ceil(n / BLOCK));
+  for (let k = 0, o = 0; k < n; k += BLOCK, o += 4) {
+    const end = Math.min(n, k + BLOCK) * stride;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let i = k * stride; i < end; i += stride) {
+      const x = q[i]! + q[i + 8]!, y = q[i + 1]! + q[i + 9]!, z = q[i + 2]! + q[i + 10]!;
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (z < z0) z0 = z; if (z > z1) z1 = z;
+    }
+    const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+    out[o] = (x0 + x1) / 2; out[o + 1] = (y0 + y1) / 2; out[o + 2] = (z0 + z1) / 2;
+    out[o + 3] = Math.sqrt(dx * dx + dy * dy + dz * dz) / 2;
+  }
+  return cone.blocks = out;
+}
+
+type Listed = Pick<Cone, 'records' | 'blocks'>;
+/** Whether a bounding sphere is outside a frustum (-1), inside it (1) or neither (0). */
+function placer({ origin, shift, r }: Frame, wx: number, wy: number) {
+  const [ox, oy, oz] = origin as [number, number, number];
+  const [r0, r1, r2, r3, r4, r5, r6, r7, r8] = r as unknown as
+    [number, number, number, number, number, number, number, number, number];
+  // Each edge plane's distance function changes by at most these
+  // factors per unit length: whole blocks are in, out, or undecided.
+  const sx = Math.sqrt(1 + wx * wx) * (1 + 1e-9), sy = Math.sqrt(1 + wy * wy) * (1 + 1e-9);
+  return (m: Float64Array, o: number) => {
+    const x = m[o]! - ox, y = m[o + 1]! - oy, z = m[o + 2]! - oz, radius = m[o + 3]!;
+    const distance = shift - x * r6 - y * r7 - z * r8;
+    const slack = 1e-12 * (Math.abs(shift) + Math.abs(x) + Math.abs(y) + Math.abs(z));
+    const ix = wx * distance - Math.abs(x * r0 + y * r1 + z * r2);
+    const iy = wy * distance - Math.abs(x * r3 + y * r4 + z * r5);
+    const ax = radius * sx + slack, ay = radius * sy + slack;
+    return ix < -ax || iy < -ay ? -1 : ix > ax && iy > ay ? 1 : 0;
+  };
+}
+// A list too long to draw is dropped whole. Prove that from any
+// stars known to be in view, before copying or generating one.
+function crowds(list: Listed | undefined, place: ReturnType<typeof placer>, room: number) {
+  if (!list) return false;
+  const m = blocksOf(list), n = list.records.length / stride;
+  if (n < room) return false;
+  let sure = 0;
+  for (let k = 0, o = 0; k < n && sure < room; k += BLOCK, o += 4)
+    if (place(m, o) > 0) sure += Math.min(BLOCK, n - k);
+  return sure >= room;
+}
 
 function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) {
   const s = data.splats,
@@ -151,6 +209,37 @@ function extent(roots: ReturnType<typeof catalogue>) {
   return box;
 }
 
+/** Each LF bin's frustum and how far it has resolved, or nothing where no field star is drawn. */
+function populations(data: StellarPackets, camera: CameraState, reserved: number, prefetch = false) {
+  const distant = projectedFraction(camera);
+  const params = data.structureCtx.params;
+  if (
+    !distant ||
+    !(reserved >= 0 && reserved < 1) ||
+    params.enableCameraStars === false ||
+    params.scaffoldOnly ||
+    params.nStellar < 1000 ||
+    !(params.intrinsicLum1e6LsunR > 0)
+  )
+    return undefined;
+  const { origin, shift, axial } = cameraFrame(camera);
+  const focal = cameraFocalPx(camera);
+  const frame: Frame = { origin: [...origin], shift, r: Array.from(cameraRotationMatrix(camera)) };
+  const pitch = axial / focal;
+  const reference = (params.intrinsicLum1e6LsunR * 1e6 * Math.exp(-2)) / (2 * Math.PI * SCENE_RD ** 2);
+  const lf = fieldLF(reserved);
+  const ml = stellarBudget(params).stellarMass / (params.intrinsicLum1e6LsunR * 1e6);
+  return { frame, bins: lf.map(({ share, power: l }, b) => {
+    // Resolve the sparse giant tail before the much more numerous dwarfs.
+    const density = reference * (b === lf.length - 1 ? ml / 0.4 : share / (100 * l));
+    const onset = b === lf.length - 1 ? 4 : 6;
+    const focus = prefetch ? onset * axial * Math.sqrt(density) : focal;
+    const spacing = 1 / (pitch * Math.sqrt(density));
+    return { share, wx: (camera.width / 2 + 12) / focus, wy: (camera.height / 2 + 12) / focus,
+      fade: distant * smooth((spacing - onset) / (onset === 4 ? 2 : 10)) };
+  }) };
+}
+
 export class StellarField {
   private tree = new StellarTree();
   private data?: StellarPackets;
@@ -158,12 +247,16 @@ export class StellarField {
   private reserved = -1;
   private pose = '';
   private cones: Cone[] = [];
+  // Built off thread for where the view is heading.
+  private next: (Cone | undefined)[] = [];
   private key = '';
   private length = 0;
   private records = new Float32Array(0);
   private superset = new Float32Array(0);
   // Frames left before an LF bin too crowded for a wider list tries again.
   private crowded = new Int32Array(fieldLF(0).length);
+  // Part of such a bin: enough of it in view proves the rest cannot be drawn.
+  private crowd: (Listed[] | undefined)[] = [];
   // Remaining first moment and RMS in units of the original SSP.
   residual = 1;
   readonly fades = new Float64Array(fieldLF(0).length);
@@ -192,18 +285,51 @@ export class StellarField {
   // Use exactly the synchronous traversal. A late or obsolete answer
   // cannot change which stars are drawn.
   prefetch(data: StellarPackets, camera: CameraState, reserved: number): StellarCones {
+    this.adopt(data, reserved);
+    // Lists already sent have left this thread.
+    this.cones = [];
     this.project(data, camera, reserved, true);
-    return { pose: this.pose, cones: this.cones };
+    return { reserved, cones: this.cones.flatMap((cone, bin) => cone ? [{ ...cone, bin }] : []) };
   }
 
-  ingest({ pose, cones }: StellarCones) {
-    if (pose !== this.pose) return;
-    cones.forEach((cone, b) => {
-      const held = this.cones[b];
-      if (!held || held.wx < cone.wx || !covers(cone, held.frame.origin, held.frame.shift, held.frame.r, held.wx, held.wy, this.box())) {
-        this.cones[b] = cone;
-      }
+  /** Build the wider lists a moving view asked for. */
+  refill(data: StellarPackets, wants: readonly StellarRefill[], reserved: number): StellarCones {
+    this.adopt(data, reserved);
+    const lf = fieldLF(reserved);
+    if (wants.length && !this.superset.length) this.superset = new Float32Array(SUPERSET_CAP * stride);
+    return { reserved, cones: wants.map(({ bin, wx, wy, frame }) => {
+      const n = this.generate(data, lf, bin, frame.origin, frame.shift, frame.r, wx, wy, this.superset, 0, SUPERSET_CAP);
+      const cone = { bin, wx, wy, frame, records: this.superset.slice(0, n * stride), full: n === SUPERSET_CAP };
+      blocksOf(cone);
+      return cone;
+    }) };
+  }
+
+  // Each list carries its own frustum, so a late one is still a true one.
+  ingest({ reserved, cones }: StellarCones) {
+    if (reserved !== this.reserved) return;
+    for (const { bin, full, ...cone } of cones) {
+      if (full) this.crowd[bin] = [...this.crowd[bin]?.slice(-1) ?? [], cone];
+      else this.next[bin] = cone;
+    }
+  }
+
+  /** The lists a view at `camera` would have to build. */
+  wants(camera: CameraState): StellarRefill[] {
+    const { data, reserved } = this;
+    if (!data) return [];
+    const view = populations(data, camera, reserved);
+    if (!view) return [];
+    const { frame, bins } = view, out: StellarRefill[] = [];
+    bins.forEach(({ wx, wy, fade, share }, bin) => {
+      if (!fade || !share) return;
+      const place = placer(frame, wx, wy), cone = this.cones[bin], next = this.next[bin];
+      const held = (c?: Cone) => c && covers(c, frame.origin, frame.shift, frame.r, wx, wy, this.box());
+      if (held(cone) || held(next) || crowds(cone, place, FIELD_CAP) || crowds(next, place, FIELD_CAP) ||
+        this.crowd[bin]?.some(c => crowds(c, place, FIELD_CAP))) return;
+      out.push({ bin, wx: wx * (1 + REUSE_MARGIN), wy: wy * (1 + REUSE_MARGIN), frame });
     });
+    return out;
   }
 
   /** Append the stars of LF bin `b` inside a frustum to `s` from index `count`, up to `cap`, in catalogue order. */
@@ -307,81 +433,94 @@ export class StellarField {
     return this.pose;
   }
 
+  private adopt(data: StellarPackets, reserved: number) {
+    if (this.data === data && (reserved < 0 || reserved === this.reserved)) return;
+    this.reserved = reserved;
+    this.roots = undefined;
+    this.extentOf = undefined;
+    this.cones = [];
+    this.next = [];
+    this.crowded.fill(0);
+    this.crowd = [];
+    this.data = data;
+  }
+
   project(data: StellarPackets, camera: CameraState, reserved: number, prefetch = false) {
-    if (this.data !== data || (reserved >= 0 && reserved !== this.reserved)) {
-      this.reserved = reserved;
-      this.roots = undefined;
-      this.extentOf = undefined;
-      this.cones = [];
-      this.crowded.fill(0);
-      this.data = data;
-    }
+    this.adopt(data, reserved);
     this.residual = 1;
     this.fades.fill(0);
-    const distant = projectedFraction(camera);
-    const params = data.structureCtx.params;
-    if (
-      !distant ||
-      !(reserved >= 0 && reserved < 1) ||
-      params.enableCameraStars === false ||
-      params.scaffoldOnly ||
-      params.nStellar < 1000 ||
-      !(params.intrinsicLum1e6LsunR > 0)
-    )
-      return 0;
-    const { origin, shift, axial } = cameraFrame(camera);
-    const focal = cameraFocalPx(camera),
-      r = cameraRotationMatrix(camera);
+    const view = populations(data, camera, reserved, prefetch);
+    if (!view) return 0;
+    const { frame, bins } = view, { origin, shift, r } = frame;
     // Cones stay valid across poses: each carries its own frustum.
-    this.pose = [...origin, shift, ...r, reserved].join('/');
-    const frame: Frame = { origin: [...origin], shift, r: Array.from(r) };
-    const pitch = axial / focal;
-    const reference = (params.intrinsicLum1e6LsunR * 1e6 * Math.exp(-2)) / (2 * Math.PI * SCENE_RD ** 2);
+    this.pose = [...origin, shift, ...Array.from(r), reserved].join('/');
     const lf = fieldLF(reserved);
-    const ml = stellarBudget(params).stellarMass / (params.intrinsicLum1e6LsunR * 1e6);
     let count = 0,
       remaining = 0;
-    for (let b = 0; b < lf.length; b++) {
-      const { share, power: l } = lf[b]!;
-      // Resolve the sparse giant tail before the much more numerous dwarfs.
-      const density = reference * (b === lf.length - 1 ? ml / 0.4 : share / (100 * l));
+    for (let b = 0; b < bins.length; b++) {
+      const { share, wx, wy } = bins[b]!;
+      let { fade } = bins[b]!;
       if (prefetch) count = 0;
-      const onset = b === lf.length - 1 ? 4 : 6;
-      const focus = prefetch ? onset * axial * Math.sqrt(density) : focal;
-      const wx = (camera.width / 2 + 12) / focus,
-        wy = (camera.height / 2 + 12) / focus;
-      const spacing = 1 / (pitch * Math.sqrt(density));
-      let fade = distant * smooth((spacing - onset) / (onset === 4 ? 2 : 10));
       const begin = count;
       if ((prefetch || fade) && share) {
         if (!this.records.length) this.records = new Float32Array(FIELD_CAP * stride);
         const s = this.records,
           u = new Uint32Array(s.buffer);
         // Filter a complete cached list by this frustum, in its order.
-        const filter = (q: Float32Array) => {
-          const words = new Uint32Array(q.buffer);
-          for (let i = 0; i < q.length && count < FIELD_CAP; i += stride) {
-            const x = q[i]! + q[i + 8]! - origin[0],
-              y = q[i + 1]! + q[i + 9]! - origin[1],
-              z = q[i + 2]! + q[i + 10]! - origin[2];
-            const distance = shift - x * r[6]! - y * r[7]! - z * r[8]!;
-            if (
-              Math.abs(x * r[0]! + y * r[1]! + z * r[2]!) > wx * distance ||
-              Math.abs(x * r[3]! + y * r[4]! + z * r[5]!) > wy * distance
-            )
-              continue;
-            const offset = count++ * stride;
-            for (let j = 0; j < stride; j++) u[offset + j] = words[i + j]!;
+        const [ox, oy, oz] = origin as [number, number, number];
+        const [r0, r1, r2, r3, r4, r5, r6, r7, r8] = r as unknown as
+          [number, number, number, number, number, number, number, number, number];
+        const place = placer(frame, wx, wy);
+        const full = (list: Listed | undefined) => crowds(list, place, FIELD_CAP - count);
+        const filter = (list: Cone) => {
+          const q = list.records, m = blocksOf(list);
+          const words = new Uint32Array(q.buffer, q.byteOffset, q.length);
+          const room = FIELD_CAP * stride, last = q.length;
+          let to = count * stride;
+          for (let start = 0, o = 0; start < last && to < room; start += BLOCK * stride, o += 4) {
+          const end = Math.min(last, start + BLOCK * stride), where = place(m, o);
+          if (where < 0) continue;
+          if (where > 0) {
+            const stop = Math.min(end, start + room - to);
+            u.set(words.subarray(start, stop), to);
+            to += stop - start;
+            continue;
           }
+          for (let i = start; i < end && to < room; i += stride) {
+            const x = q[i]! + q[i + 8]! - ox,
+              y = q[i + 1]! + q[i + 9]! - oy,
+              z = q[i + 2]! + q[i + 10]! - oz;
+            const distance = shift - x * r6 - y * r7 - z * r8;
+            const px = x * r0 + y * r1 + z * r2, lx = wx * distance;
+            if (px > lx || -px > lx) continue;
+            const py = x * r3 + y * r4 + z * r5, ly = wy * distance;
+            if (py > ly || -py > ly) continue;
+            for (let j = i, stop = i + stride; j < stop; j += 4, to += 4) {
+              u[to] = words[j]!;
+              u[to + 1] = words[j + 1]!;
+              u[to + 2] = words[j + 2]!;
+              u[to + 3] = words[j + 3]!;
+            }
+          }
+          }
+          count = to / stride;
         };
         // A cached list covers any frustum inside its own: an optical
         // change or a small camera move filters it instead of a traversal.
         let cone = this.cones[b];
-        if (cone && covers(cone, origin, shift, r, wx, wy, this.box(data, lf))) filter(cone.records);
+        const next = this.next[b];
+        if (next && !(cone && covers(cone, origin, shift, r, wx, wy, this.box(data, lf))) &&
+          covers(next, origin, shift, r, wx, wy, this.box(data, lf))) {
+          cone = this.cones[b] = next;
+          this.next[b] = undefined;
+        }
+        if (!prefetch && (full(cone) || this.crowd[b]?.some(full))) count = FIELD_CAP;
+        else if (cone && covers(cone, origin, shift, r, wx, wy, this.box(data, lf))) filter(cone);
         else if (prefetch || this.crowded[b]! > 0) {
           if (!prefetch) this.crowded[b]!--;
           count = this.generate(data, lf, b, origin, shift, r, wx, wy, s, count, FIELD_CAP);
           if (count < FIELD_CAP) this.cones[b] = { wx, wy, frame, records: s.slice(begin * stride, count * stride) };
+          else if (!prefetch) this.crowd[b] = [{ records: s.slice(begin * stride, count * stride) }];
         } else {
           // Build one wider list for this and the next few poses.
           const gx = wx * (1 + REUSE_MARGIN),
@@ -390,10 +529,12 @@ export class StellarField {
           const n = this.generate(data, lf, b, origin, shift, r, gx, gy, this.superset, 0, SUPERSET_CAP);
           if (n < SUPERSET_CAP) {
             cone = this.cones[b] = { wx: gx, wy: gy, frame, records: this.superset.slice(0, n * stride) };
-            filter(cone.records);
+            this.crowd[b] = undefined;
+            filter(cone);
           } else {
             // Too crowded to widen: traverse this frustum for a while.
             this.crowded[b] = 30;
+            this.crowd[b] = [{ records: this.superset.slice() }];
             count = this.generate(data, lf, b, origin, shift, r, wx, wy, s, count, FIELD_CAP);
             if (count < FIELD_CAP) this.cones[b] = { wx, wy, frame, records: s.slice(begin * stride, count * stride) };
           }

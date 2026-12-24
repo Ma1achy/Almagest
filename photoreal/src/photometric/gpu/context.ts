@@ -1,5 +1,6 @@
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../generated/abi';
 import { TARGET_MAX_TILE_PAIRS, TURB_3D_RES } from '../generated/config';
+import type { BodyScene } from '../body/scene';
 import { GpuMemoryTracker } from './memory-tracker';
 import { deviceSignature, markUnsafe, safeArea } from './recovery';
 
@@ -130,7 +131,7 @@ export class Lease {
       return create();
     } catch (error) {
       if (error instanceof RangeError || error instanceof MemoryPressure) throw error;
-      throw new Error(`${label} failed: ${String(error)}`);
+      throw new Error(`${label} failed: ${String(error)}`, { cause: error });
     } finally {
       const results = filters.reverse().map(() => device.popErrorScope());
       const validation = Promise.all(results).then(errors => {
@@ -147,6 +148,7 @@ export class Lease {
 
 export class GpuContext {
   generation = 0;
+  bodies: BodyScene | null = null;
   /** A deferred telescope plan is ready. The session draws again. */
   onOpticsReady?: () => void;
   phase: Phase = 'starting';
@@ -193,6 +195,8 @@ export class GpuContext {
   // Unlike the backoff counter this survives successful frames and lease changes.
   private recoveryCount = 0;
   private failures = 0;
+  /** Message of the last error made by our own frame. */
+  private frameError = '';
   private pressure = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private fault?: Fault;
@@ -347,21 +351,28 @@ export class GpuContext {
       if (this.renderArea > 0 && this.signature) this.safeArea = markUnsafe(this.signature, this.renderArea);
     }
     this.recoveryCount++;
-    console.warn('[Rosse GPU]', `Recovery #${this.recoveryCount}: ${message}`);
+    // An error in our own frame is no lost device. A second one of the same words will not go away by trying again.
+    const ours = this.lease !== undefined && !(error instanceof DOMException) &&
+      (error instanceof TypeError || error instanceof ReferenceError || message.startsWith('Display frame failed'));
+    const again = ours && message === this.frameError;
+    if (ours) this.frameError = message;
+    if (!ours) console.warn('[Rosse GPU]', `Recovery #${this.recoveryCount}: ${message}`);
+    else if (!again) console.error('[Rosse GPU]', `Error in the frame: ${message}`, error instanceof Error ? (error.cause as Error | undefined)?.stack ?? error.stack ?? '' : '');
     this.release();
-    if (++this.failures > 3) {
+    if (++this.failures > 3 || again) {
       this.phase = 'failed';
-      this.status(`Graphics unavailable. ${message}`, () => {
+      this.status(again ? `Drawing stopped: the same error twice. ${message}` : `Graphics unavailable. ${message}`, () => {
         if (this.phase !== 'failed') return;
         this.fault = undefined;
         this.failures = 0;
+        this.frameError = '';
         this.phase = 'reconnecting';
         this.status('Reconnecting…');
         if (!this.paused) void this.connect();
       });
     } else {
       this.phase = 'reconnecting';
-      this.status('Graphics device lost — reconnecting…');
+      this.status(ours ? `Error in the frame — drawing again… ${message}` : 'Graphics device lost — reconnecting…');
       this.timer = setTimeout(() => {
         this.timer = undefined;
         if (!this.paused) void this.connect();

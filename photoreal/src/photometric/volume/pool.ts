@@ -1,18 +1,17 @@
 /**
  * Brick pools (BRICKS.md sections 3.4 and 6.5): shared 3D atlases per
- * channel group, allocated by slot. A dust slot is 18^3 texels and holds one
- * full brick or three flat ones (18 x 18 x 6, stacked in z); a light slot is
- * 10^3 and holds one full light brick or two flat ones. Pool sizes are
+ * channel group, allocated by slot. A slot is 18^3 texels and holds one
+ * full brick or three flat ones (18 x 18 x 6, stacked in z). Pool sizes are
  * parameters from the memory budget, never a device branch.
  */
-import { VT_FLAT_PER_SLOT, VT_LIGHT_STORED, VT_STORED } from './lattice';
+import { VT_FLAT_PER_SLOT, VT_STORED } from './lattice';
 import { VT_ATLAS_FORMAT } from './bindings';
 
-export type VtGroup = 'dust' | 'light';
+export type VtGroup = 'dust';
 export interface VtSlot { group: VtGroup; slot: number; sub: number; flat: boolean }
-export interface VtPoolBudget { dustSlots: number; lightSlots: number }
-export const VT_BUDGET_DESKTOP: VtPoolBudget = { dustSlots: 1792, lightSlots: 3072 };
-export const VT_BUDGET_PHONE: VtPoolBudget = { dustSlots: 1152, lightSlots: 1536 };
+export interface VtPoolBudget { dustSlots: number }
+export const VT_BUDGET_DESKTOP: VtPoolBudget = { dustSlots: 1792 };
+export const VT_BUDGET_PHONE: VtPoolBudget = { dustSlots: 1152 };
 
 /** Slot grid for n slots: x and y at most 16 (288 texels), z the rest. */
 export function slotGrid(n: number): [number, number, number] {
@@ -54,47 +53,38 @@ class SlotList {
 
 export class VtPool {
   readonly dustGrid: [number, number, number];
-  readonly lightGrid: [number, number, number];
-  readonly c0: GPUTexture; readonly c1: GPUTexture; readonly c2: GPUTexture;
-  readonly l0: GPUTexture; readonly l1: GPUTexture;
+  readonly c1: GPUTexture;
   private dust: SlotList;
-  private light: SlotList;
 
   constructor(device: GPUDevice, readonly budget: VtPoolBudget) {
     this.dustGrid = slotGrid(budget.dustSlots);
-    this.lightGrid = slotGrid(budget.lightSlots);
     this.dust = new SlotList(budget.dustSlots, VT_FLAT_PER_SLOT);
-    this.light = new SlotList(budget.lightSlots, 2);
     const atlas = (grid: number[], stored: number, format: GPUTextureFormat, label: string) => device.createTexture({
       label, dimension: '3d', format, size: grid.map(g => g * stored) as [number, number, number],
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC,
     });
-    this.c0 = atlas(this.dustGrid, VT_STORED, VT_ATLAS_FORMAT.c0, 'vt C0');
     this.c1 = atlas(this.dustGrid, VT_STORED, VT_ATLAS_FORMAT.c1, 'vt C1');
-    this.c2 = atlas(this.dustGrid, VT_STORED, VT_ATLAS_FORMAT.c2, 'vt C2');
-    this.l0 = atlas(this.lightGrid, VT_LIGHT_STORED, VT_ATLAS_FORMAT.l0, 'vt L0');
-    this.l1 = atlas(this.lightGrid, VT_LIGHT_STORED, VT_ATLAS_FORMAT.l1, 'vt L1');
   }
 
   alloc(group: VtGroup, flat: boolean): VtSlot | null {
-    const r = (group === 'dust' ? this.dust : this.light).alloc(flat);
+    const r = this.dust.alloc(flat);
     return r && { group, slot: r.slot, sub: r.sub, flat };
   }
-  free(s: VtSlot) { (s.group === 'dust' ? this.dust : this.light).release(s.slot, s.sub, s.flat); }
+  free(s: VtSlot) { this.dust.release(s.slot, s.sub, s.flat); }
 
   /** Texel origin of a slot (and flat sub-slot) in its atlas. */
   origin(s: VtSlot): [number, number, number] {
-    const g = s.group === 'dust' ? this.dustGrid : this.lightGrid;
-    const n = s.group === 'dust' ? VT_STORED : VT_LIGHT_STORED;
-    const sub = s.group === 'dust' ? 6 : 4;
+    const g = this.dustGrid;
+    const n = VT_STORED;
+    const sub = 6;
     return [(s.slot % g[0]) * n, (Math.floor(s.slot / g[0]) % g[1]) * n, Math.floor(s.slot / (g[0] * g[1])) * n + s.sub * sub];
   }
 
   bytes() {
     const vox = (g: number[], n: number) => g[0]! * g[1]! * g[2]! * n ** 3;
-    return { dust: 3 * 8 * vox(this.dustGrid, VT_STORED), light: 2 * 8 * vox(this.lightGrid, VT_LIGHT_STORED),
-      dustUsed: this.dust.used(), lightUsed: this.light.used() };
+    return { dust: 2 * vox(this.dustGrid, VT_STORED),
+      dustUsed: this.dust.used() };
   }
 
-  destroy() { for (const t of [this.c0, this.c1, this.c2, this.l0, this.l1]) t.destroy(); }
+  destroy() { this.c1.destroy(); }
 }

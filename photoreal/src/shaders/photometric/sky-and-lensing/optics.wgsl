@@ -11,7 +11,7 @@ fn optics_motion_blur(i_fg_in: vec3<f32>, p_px: vec2<f32>, w_u: u32, h_u: u32) -
     for (var k: u32 = 0u; k < 4u; k = k + 1u) {
       let sx_m = u32(clamp(i32(round(p_px.x + mb_v.x * taps[k])), 0, i32(w_u) - 1));
       let sy_m = u32(clamp(i32(round(p_px.y + mb_v.y * taps[k])), 0, i32(h_u) - 1));
-      let sample_rgb = max(fg_emission[sy_m * w_u + sx_m].xyz, vec3f(0));
+      let sample_rgb = max(raster_light(sy_m * w_u + sx_m).xyz, vec3f(0));
       mb_acc += sample_rgb * ws[k];
     }
     i_fg = mb_acc;

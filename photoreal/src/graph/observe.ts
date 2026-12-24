@@ -2,6 +2,8 @@ import { filmCamera } from '../photometric/film/camera';
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix } from '../rosse-core/camera';
 import { imaxFilms } from '../../data/devices/imax';
 import {hardware} from './hardware';
+import { LOOKS, type LookId } from './looks';
+import { EYE_BANDS, EYE_HA_BANDS, EYE_WAVELENGTHS_UM } from '../photometric/physics/cones';
 import { installRelease, presentation, releaseFor, releases } from './press';
 import { automaticSeconds, filmDevice, type FilmId } from '../photometric/film/device';
 import { filmName } from '../photometric/film/rig';
@@ -16,7 +18,7 @@ import type { RendererSession } from '../session/renderer-session';
 // channel and the illustrative narrow-band hydrogen overlay.
 export function installIdeal(o:ObsState) {
   Object.assign(o,{
-    cameraPreset:'ideal_space', surveyStretch:undefined, exposureProgram:'Auto', meteringMode:'matrix', tonemapMode:undefined, spikeMode:'clean',
+    cameraPreset:'ideal_space', surveyStretch:undefined, exposureProgram:'Auto', meteringMode:'matrix', tonemapMode:undefined, look:undefined, showAtRest:undefined, spikeMode:'clean',
     bandIds:[...hardware.human_eye],
     bandWavelengthsUm:[.62662,.533175,.470887], bandLabels:['625 nm','555 nm','475 nm'],
     halphaNarrowbandWeight:0, autoExposure:false, presentMode:1, displayGainMult:1,
@@ -24,9 +26,17 @@ export function installIdeal(o:ObsState) {
   });
 }
 
+// A look develops the ideal camera's light, received by the eye's cones
+// instead of red, green and blue filters.
+export function installLook(o:ObsState, look:LookId) {
+  installIdeal(o);
+  Object.assign(o,{look, showAtRest:LOOKS[look].atRest, bandIds:[...LOOKS[look].hydrogen ? EYE_HA_BANDS : EYE_BANDS],
+    bandWavelengthsUm:EYE_WAVELENGTHS_UM, bandLabels:['Long cones','Middle cones','Short cones']});
+}
+
 export type Device = {name:string} & (
   | {film:FilmId}
-  | {survey:SurveyPresetId; press?:boolean; ideal?:boolean; cinematic?:boolean; view?:ObsState['viewSurveyMode']; instrument?:ObsState['cameraPreset']}
+  | {survey:SurveyPresetId; press?:boolean; ideal?:boolean; cinematic?:boolean; look?:LookId; view?:ObsState['viewSurveyMode']; instrument?:ObsState['cameraPreset']}
 );
 export const library: readonly Device[] = [
   {name:'Hubble ACS', survey:'hst_true_halpha'},
@@ -34,6 +44,7 @@ export const library: readonly Device[] = [
   {name:'JWST NIRCam', survey:'jwst_nircam'},
   {name:'Ideal space camera', survey:'hst_true_halpha', ideal:true},
   {name:'Cinematic', survey:'hst_true_halpha', ideal:true, cinematic:true},
+  ...(Object.keys(LOOKS) as LookId[]).map(look=>({name:LOOKS[look].name, survey:'hst_true_halpha', ideal:true, look} as const)),
   ...releases,
   {name:'Canon AE-1 · Portra 400', film:'portra'},
   {name:'Canon AE-1 · CineStill 800T', film:'cinestill'},
@@ -45,7 +56,7 @@ export const library: readonly Device[] = [
 type Port = 'Radiance'|'Irradiance'|'Filtered'|'Dose'|'Charge'|'Density'|'Colour'|'Encoded';
 export type Stage = 'Scene'|'Propagation'|'Optics'|'Filters'|'Exposure'|'Medium'|'Processing'|'Display';
 export type Tap = 'raster'|'scene'|'optics'|'calibrated'|'display'|'density';
-type Binding = keyof ObsState | 'focalLength_mm' | 'bandR' | 'bandG' | 'bandB' | 'log10LambdaUm'
+type Binding = keyof ObsState | 'focalLength_mm' | 'bandR' | 'bandG' | 'bandB' | 'log10LambdaUm' | 'lambdaR' | 'lambdaG' | 'lambdaB' | 'widthR' | 'widthG' | 'widthB'
   | 'incidentLux' | 'imaxLens' | 'cineFrame' | 'alexaLong' | 'filmLong' | 'toggleIsolated' | 'showCriticalCaustics' | `filmDefect_${Defect}`;
 export interface Part {
   id: Stage;
@@ -104,7 +115,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
     add('Display','Colour','Encoded','display','filmPresentation','filmFrameEdition');
   } else {
     add('Optics','Radiance','Irradiance',lens,'unlockOptics','zoomLens','focalLength_mm','apertureDiameterM');
-    add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','bandR','bandG','bandB');
+    add('Filters','Irradiance','Filtered',lens,'log10LambdaUm','lambdaR','widthR','lambdaG','widthG','lambdaB','widthB','bandR','bandG','bandB');
     add('Exposure','Filtered','Dose',detector,'exposureTimeSec','gainEPerAdu','iso','meteringMode','stackCount','freezeDetectorNoise');
     add('Medium','Dose',recorded,detector,'fullWellElectrons','readNoiseElectrons');
     if (press) {
@@ -115,7 +126,7 @@ function parts(film:boolean, direct=false, press=false):Part[] {
     }
     add('Processing',recorded,'Colour',detector,'halphaNarrowbandWeight');
     add('Display','Colour','Encoded','display','presentMode','autoExposure',
-      'displayGainMult','tonemapMode','luptonQ','displayGamut','preferHdrDisplay');
+      'displayGainMult','showAtRest','tonemapMode','luptonQ','displayGamut','preferHdrDisplay');
   }
   return nodes;
 }
@@ -149,7 +160,7 @@ export function currentGraph(o:ObsState):Graph {
   const forced=view && view!=='mode_a';
   const cinematic=o.tonemapMode==='cinematic_asinh';
   const preset=releaseFor(o) ?? library.find(d=>'survey' in d && !d.press && d.survey===survey && !forced &&
-    (d.ideal ? camera.presetId==='ideal_space' && !!d.cinematic===cinematic : !o.cameraPreset && !o.telescopeOptics));
+    (d.ideal ? camera.presetId==='ideal_space' && !!d.cinematic===cinematic && d.look===(cinematic ? undefined : o.look) : !o.cameraPreset && !o.telescopeOptics));
   if (preset) return graph(preset,o.directRadiance);
   // Hardware with no survey recipe uses registered custom bands. Recover
   // its identity on restore, until the user edits a channel.
@@ -197,6 +208,8 @@ export function compile(g:Graph) {
     o.meteringMode='matrix';
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
     delete o.pressProcessing;
+    delete o.look;
+    delete o.showAtRest;
     delete o.surveyReplay;
     delete o.gainEPerAdu;
     if ('film' in d) {
@@ -251,7 +264,7 @@ export function compile(g:Graph) {
       }
       if (d.ideal || d.instrument==='ideal_space') {
         const filters={bandIds:o.bandIds, bandLabels:o.bandLabels, bandWavelengthsUm:o.bandWavelengthsUm};
-        installIdeal(o);
+        if (d.look) installLook(o,d.look); else installIdeal(o);
         if (!d.ideal) Object.assign(o,filters);
         session.customBands=[...o.bandIds];
         if (d.cinematic) {

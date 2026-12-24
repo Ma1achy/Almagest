@@ -639,6 +639,23 @@ export function bandKernel(
   return normalise({ radius, flux });
 }
 
+/** Delivered FWHM in arcseconds: measured, else seeing and diffraction. */
+export function deliveredFwhm(camera: PhysicalCameraConfig, um: number) {
+  return registeredFwhm(camera, um) ?? Math.hypot(
+    camera.seeingFwhmArcsec * (um / .55) ** -.2, 1.028 * rayleighArcsec(um, camera.apertureDiameterM) / 1.22);
+}
+
+/** Gaussians of the delivered width, in no time, while the optics are computed. */
+export function draftKernels(grid: OpticalGrid, maxOffset = Infinity): Kernel[] {
+  const scale = grid.pixelScaleArcsec ?? computeCameraPixelScaleArcsec(grid.camera);
+  const primary = grid.survey.wavelengthsUm;
+  const waves = [...grid.supplements ?? [], { wavelengths: primary }].flatMap(f => f.wavelengths.map((um, c) => um || primary[c]!));
+  const widths = waves.map(um => deliveredFwhm(bandCamera(grid.camera, grid.survey.id, um), um) / scale);
+  const widest = Math.max(...widths);
+  const cache = new Map<number, Kernel>();
+  return widths.map(w => cache.get(w) ?? (cache.set(w, coreKernel(w, widest, maxOffset)), cache.get(w)!));
+}
+
 export type OpticalGrid = Pick<TelescopePreset, 'camera'> & {
   bypass?: boolean;
   /** A monochromatic primary exposure, using the same optics as a line layer. */

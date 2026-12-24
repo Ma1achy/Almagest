@@ -36,9 +36,13 @@ export const MILKY_WAY = {
   thickDisc: { scaleLengthKpc: 2.0, scaleHeightKpc: 0.9, localSurfaceDensityRatio: 0.12 },
   /** Total stellar mass, Msun. BHG16 sec. 6.4: 5 +- 1 x 10^10. */
   stellarMassMsun: 5e10,
-  /** Boxy/peanut bulge including the inner bar, Msun. BHG16 sec. 4.3,
-   * 1.4-1.7 x 10^10 (Portail et al. 2015, arXiv:1502.00633). */
-  bulgeMassMsun: 1.55e10,
+  /** The boxy, X-shaped part of the bar and the rest of it, Msun: components 1,
+   * and 2 with 3, of Sormani+2022 (arXiv:2204.13114, sec. 3), a fit to the
+   * star-count and velocity model of Portail+2017. Their disc holds 3.19 x
+   * 10^10. BHG16's 1.4-1.7 x 10^10 for the bulge counts the inner bar with it,
+   * so a bar beside that bulge would be there twice. */
+  bulgeMassMsun: 1.28e10,
+  barMassMsun: 0.55e10,
   /** Bulge exponential scale lengths, kpc, along the bar, across it and
    * vertically. Wegg & Gerhard 2013 (arXiv:1308.0593): axis ratios
    * 10:6.3:2.6 with a 0.70 kpc major-axis scale length. */
@@ -46,10 +50,19 @@ export const MILKY_WAY = {
   /** Long bar half-length, kpc. Wegg, Gerhard & Portail 2015
    * (arXiv:1504.01401), 5.0 +- 0.2 kpc; BHG16 sec. 4.4. */
   barHalfLengthKpc: 5.0,
+  /** Axis ratio of the long bar in the plane: scale lengths .23 over .82 kpc
+   * of its thin component, Wegg, Gerhard & Portail 2015 table 1. */
+  barAxisRatio: 0.23 / 0.82,
   /** Bar major axis to the Sun-GC line, deg, near end at positive l.
    * Wegg & Gerhard 2013, 27 +- 2 deg; BHG16 sec. 4.2-4.4 adopts 27-33 deg
    * for the bulge and long bar together. */
   barAngleDeg: 27,
+  /** Warp of the young disc and gas: z = 0.0152 (R - 8)^2 sin(phi + 28 deg) kpc,
+   * classical Cepheids to about 20 kpc (Skowron+2019, arXiv:1806.10653,
+   * eq. S3). `limit` (per scene unit^2) bends it over beyond, to about 2.2 kpc
+   * at R = 28 kpc: the atomic warp's modes reach 1-2 kpc there (Levine+2006,
+   * arXiv:astro-ph/0601697). */
+  warp: { startKpc: 8, curvaturePerKpc: .0152, nodeDeg: -28, limit: .1 },
   /** Four arms, mean pitch about 12 deg. Reid et al. 2019 (arXiv:1910.03357)
    * Table 2 fits 9-17 deg for individual arms. The Sun lies between the
    * Sagittarius-Carina arm (inside, about 6.5-7 kpc toward the GC) and the
@@ -150,9 +163,9 @@ export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   halo: MILKY_WAY.stellarHaloMassMsun / MILKY_WAY.stellarMassMsun,
   arms: MILKY_WAY.arms,
   // The emitter blends 0.8 of the requested pitch with 0.2 of the swing
-  // pitch of the rotation curve (23.374 deg with the measured HI profile, subsystems/galaxy-field.ts).
+  // pitch of the rotation curve (24.131 deg with the measured HI profile, subsystems/galaxy-field.ts).
   // This request gives the literature 12 deg (milky-way.test.ts).
-  pitchDeg: (MILKY_WAY.pitchDeg - .2 * 23.374) / .8,
+  pitchDeg: (MILKY_WAY.pitchDeg - .2 * 24.131) / .8,
   // Free amplitudes: arm contrast, width and flocculence have no single
   // literature value. The Milky Way's arms are moderate, not grand design.
   armStrength: 0.62,
@@ -160,6 +173,8 @@ export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   flocc: 0.3,
   bar: 0.6,
   barLen: unit(MILKY_WAY.barHalfLengthKpc),
+  barWidth: MILKY_WAY.barAxisRatio,
+  barFraction: MILKY_WAY.barMassMsun / (MILKY_WAY.stellarMassMsun - MILKY_WAY.bulgeMassMsun),
   barAngleDeg: MILKY_WAY.barAngleDeg,
   ring: 0,
   winding: -1,
@@ -168,7 +183,8 @@ export const MILKY_WAY_STRUCTURE: Partial<ProceduralGalaxyParams> = {
   // The Sun's neighbourhood is the real sky: Hipparcos stars replace the
   // procedural ones the Sun would see brighter than V 6.5.
   solarNeighbourhood: true,
-  warpStrength: 0,
+  warpStrength: MILKY_WAY.warp.curvaturePerKpc / unit(1),
+  warpAngleDeg: MILKY_WAY.warp.nodeDeg,
   lopsidedM1: 0,
   // The Sun's neighbourhood: the Local Bubble (physics/data/local-ism.json).
   localIsm: 1,

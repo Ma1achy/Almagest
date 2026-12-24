@@ -63,7 +63,8 @@ function runWgsl(m: GasMaps, body: string, n: number) {
     fn gas_cloud(i: i32) -> vec4f { return cloud_data[i]; }
     fn gas_map(i: vec2i) -> vec4f { return gas_data[i.x * i32(u_gas.geom.w) + i.y]; }
     fn gas_aux(i: vec2i) -> vec4f { return aux_data[i.x * i32(u_gas.geom.w) + i.y]; }
-    fn dust_shear(r: f32) -> vec2f { return dust_log_spiral_shear(r); }
+    fn dust_shear(r: f32, dr: f32) -> vec2f { return dust_log_spiral_shear(r); }
+    fn dust_anchor(i: u32) -> vec4f { return select(vec4f(0.0), vec4f(1.0, 0.0, 0.0, 0.0), i == 1u); }
     @compute @workgroup_size(1) fn main() { ${body} }`;
   const result = new Float32Array(n);
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1,
@@ -181,19 +182,14 @@ describe('gas maps', () => {
     }
     const clouds = namedClouds(gas, ctx);
     let named = 0;
-    for (let k = 0; k < b.params[4 * (GAS_PARAM_VEC4 - 1)]!; k++) named += b.clouds[16 * k + 3]!;
+    // All but the clouds measured round the Sun, which stand for the smooth layer there.
+    const near = b.params[4 * GAS_PARAM_VEC4 - 1]!;
+    for (let k = 0; k < b.params[4 * (GAS_PARAM_VEC4 - 1)]! - near; k++) named += b.clouds[16 * k + 3]!;
     expect((after + named) / before).toBeCloseTo(1, 4);
-    expect(named / before).toBeGreaterThan(.05);
-    // The 64 most massive GMCs plus the 17 nearby complexes; GMCs follow
-    // the catalogue: at most the Rice+2016 cap, Larson-like columns.
-    expect(clouds.length).toBe(64 + 17);
-    for (const c of clouds.slice(0, 64)) {
-      expect(c.gasMsun).toBeLessThanOrEqual(6.31e6);
-      const sigma = c.gasMsun / (2 * Math.PI * (c.sigma[0] * gas.kpcPerUnit * 1000) ** 2);
-      expect(sigma).toBeGreaterThan(10);
-      expect(sigma).toBeLessThan(300);
-      // Flattened to the molecular layer, never thicker than wide.
-      expect(c.sigma[2]).toBeLessThanOrEqual(c.sigma[0]);
-    }
+    expect(named).toBeGreaterThan(0);
+    // The 17 measured complexes round the Sun, and none in a galaxy without it.
+    expect(clouds.length).toBe(17);
+    const other = buildGalaxyStructureContext((findScenario('spiral') as unknown as { params: Parameters<typeof buildGalaxyStructureContext>[0] }).params);
+    expect(namedClouds(other.gas!, other)).toEqual([]);
   }, 60000);
 });

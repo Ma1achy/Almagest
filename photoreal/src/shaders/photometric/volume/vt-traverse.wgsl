@@ -5,8 +5,8 @@
 const VT_DUST:  u32 = 1u;   // channel mask bits for vt_sample
 const VT_STAR:  u32 = 2u;
 const VT_NEB:   u32 = 4u;
-const VT_LIGHT: u32 = 8u;
 const VT_GAMER: u32 = 16u;  // evaluate Phi (else Phi = 1: column-only bounds, transparent spans)
+const VT_HI:    u32 = 32u;  // neutral hydrogen (the 21 cm line) in the march samples
 const VT_MAX_OVERLAP: u32 = 4u;
 
 const VT_CELL0: f32 = 0.8;          // generated/config.ts CLIPMAP_CELL (unit test asserts)
@@ -20,16 +20,24 @@ const VT_SLOT_MASK: u32 = 0xFFFFFu;
 const VT_FLAT: u32 = 0x400000u;
 const VT_RESIDENT: u32 = 0x800000u;
 const VT_EMPTY: u32 = 0x1000000u;
+const VT_BOUNDED: u32 = 0x4000000u;
+const VT_BOUND_FP: f32 = 0.5;
 const VT_NONE: u32 = 0xFFFFFFFFu;
 // Rows of vt_tables (volume/layout.ts).
-const VT_FRAME_ROWS: u32 = 8u;
+const VT_FRAME_ROWS: u32 = 4u;
 const VT_GAS_TABLE: i32 = 64;
 const VT_SYS_NEB: u32 = 16u;  // system row: smooth H II (log U, age yr), DIG (log U, age yr)
 const VT_SYS_GAS: u32 = 17u;  // first gas row
 const VT_SYS_COMP: u32 = 145u; // preimage components (VT_COMP_ROWS each, up to VT_MAX_COMP)
+const VT_SYS_BANDS: u32 = 169u; // what the picture's bands see of this galaxy, at its redshift (vt_band)
 const VT_COMP_ROWS_SYS: u32 = 6u;
 const VT_MAX_COMP: u32 = 4u;
-const VT_GAS_BLOCK: u32 = 133u; // rows of one gas layer's GasMapParams in vt_tables
+const VT_SYS_ANCHOR: u32 = 174u; // the camera origin: DUST_ANCHOR_ROWS rows (dust-field.wgsl), then VT_SYS_CELL
+const VT_SYS_CELL: u32 = 237u;   // origin's lattice cell at VT_ANCHOR_LEVEL (biased ints), then the remainder
+const VT_ANCHOR_LEVEL: i32 = 20;
+const VT_CELL_BIAS: i32 = 0x40000000;
+const VT_GAS_BLOCK: u32 = 149u; // rows of one gas layer in vt_tables: its GasMapParams, then hydrogen per dust
+const VT_GAS_HI: u32 = 133u;    // first row of hydrogen per dust in a gas block (64 values)
 // vt_frame.epoch.w bits.
 const VT_FLAG_COUNT: u32 = 0x80000000u;  // count spans and samples (telemetry runs only)
 
@@ -40,7 +48,7 @@ struct VtSystem {
   aabb_hi: vec4f,            // xyz, w = kpc per local unit
   root: vec4u,               // x first root node, yzw root grid dims
   root_lo: vec4i,            // lattice index of the root grid corner, w = root level
-  tables: vec4u,             // x system table row, y light-group row, z prim offset, w flags (x: content max level in bits 0..7)
+  tables: vec4u,             // x system table row, y first row of the eye's table (starlight-view.wgsl), z prim offset, w flags (x: content max level in bits 0..7)
   key: vec4u,                // SystemId, overrideVersion, tQ, epoch
 }
 struct VtNode {
@@ -48,7 +56,7 @@ struct VtNode {
   child: u32,       // first of 8 contiguous children (x fastest, then y, z); 0 = leaf
   dust: u32,        // slot word: 0..19 slot (VT_NO_SLOT = inherit), 20..21 sub, 22 flat, 23 resident, 24 empty, 25 refine
   star: u32,
-  light: u32,
+  spare: u32,
   prims: u32,       // first (20 bits) | count (12 bits) into vt_prims
   kappa: u32,       // pack2x16float(smooth kappa_V min, max) per local unit, incl. profile peaks
   emis: u32,        // pack2x16float(stellar band-luminosity density bound, max j_rec)
@@ -69,7 +77,13 @@ struct VtFrame {
   pix: vec4f,        // x footprint per unit axial range, y footprint floor, z, w reserved
   epoch: vec4u,      // x tree epoch, y frame index, z systems, w flags (VT_FLAG_*)
 }
-struct VtStats { content_miss: atomic<u32>, overlap_drop: atomic<u32>, spans: atomic<u32>, samples: atomic<u32> }
+struct VtStats {
+  content_miss: atomic<u32>, overlap_drop: atomic<u32>, spans: atomic<u32>, samples: atomic<u32>,
+  walk_cut: atomic<u32>, step_cut: atomic<u32>,      // rays cut short by the cap on their spans and on their steps: always counted
+  most_spans: atomic<u32>, most_idle: atomic<u32>,   // the longest walk, and the most answers without a span on one (VT_FLAG_COUNT)
+  most_single: atomic<u32>, single_cut: atomic<u32>, // the same two of the march through one galaxy (ks_dense1), which has a cap of its own
+  rays: atomic<u32>,                                 // rays marched to their end (VT_FLAG_COUNT)
+}
 
 @group(1) @binding(0) var<storage, read> vt_systems: array<VtSystem>;
 @group(1) @binding(1) var<storage, read> vt_nodes: array<VtNode>;
@@ -88,14 +102,11 @@ struct NebFrame {
 }
 @group(1) @binding(5) var<uniform> vt_comp: array<vec4f, VT_COMP_ROWS>;
 @group(1) @binding(6) var<uniform> vt_frame: VtFrame;
-// Binding 7 (C0, sheet amplitudes) is fill-side only: the sampler reads the gas maps directly.
+// Bindings 7 (C0) and 9 (C2) are unused: the sampler reads the gas maps directly; C1 holds halo-only r16float.
 @group(1) @binding(8) var t_c1: texture_3d<f32>;
-@group(1) @binding(9) var t_c2: texture_3d<f32>;
 @group(1) @binding(10) var t_s0: texture_3d<f32>;
 @group(1) @binding(11) var t_s1: texture_3d<f32>;
 @group(1) @binding(12) var t_s2: texture_3d<f32>;
-@group(1) @binding(13) var t_l0: texture_3d<f32>;
-@group(1) @binding(14) var t_l1: texture_3d<f32>;
 @group(1) @binding(15) var s_vt: sampler;
 @group(1) @binding(16) var t_gamer_lut: texture_3d<f32>;
 @group(1) @binding(17) var<storage, read_write> vt_stats: VtStats;
@@ -109,6 +120,9 @@ struct NebFrame {
 @group(1) @binding(22) var t_gas: texture_2d_array<f32>;
 @group(1) @binding(23) var s_gas: sampler;
 
+// Band row k of a galaxy: 0 k_ext and the dust multiplier, 1 albedo and f_ms, 2 g, 3 dust IR, 4 21 cm in yzw.
+fn vt_band(sys: u32, k: u32) -> vec4f { return vt_tables[vt_systems[sys].tables.x + VT_SYS_BANDS + k]; }
+
 fn vt_node_level(n: VtNode) -> i32 { return (n.cell.w & 0xFF) - VT_LEVEL_BIAS; }
 fn vt_node_parent(n: VtNode) -> u32 { return u32(n.cell.w) >> 8u; }
 fn vt_edge(level: i32) -> f32 { return VT_CELL0 * exp2(f32(1 - level)); }
@@ -118,6 +132,20 @@ fn vt_box_lo(n: VtNode) -> vec3f { return vec3f(n.cell.xyz) * vt_edge(vt_node_le
 fn vt_local_per_world(sys: u32) -> f32 { return length(vt_systems[sys].local_from_view[0]); }
 fn vt_to_local(sys: u32, p: vec3f) -> vec3f { return vt_systems[sys].local_from_view * vec4f(p, 1.0); }
 fn vt_dir_to_local(sys: u32, d: vec3f) -> vec3f { return vt_systems[sys].local_from_view * vec4f(d, 0.0); }
+// The camera origin in the system's frame (f32: smooth fields only).
+fn vt_origin(sys: u32) -> vec3f { return vt_systems[sys].local_from_view[3]; }
+// A node's low corner less the camera origin. Integer cells cancel first, so
+// the result is precise for a node beside the camera at any depth down to
+// VT_ANCHOR_LEVEL.
+fn vt_box_rel(sys: u32, n: VtNode) -> vec3f {
+  let r = vt_systems[sys].tables.x + VT_SYS_CELL;
+  let cell = bitcast<vec3i>(vt_tables[r].xyz) - VT_CELL_BIAS;
+  let level = vt_node_level(n);
+  let shift = vec3u(u32(VT_ANCHOR_LEVEL - level));
+  let up = cell >> shift;
+  let rest = vec3f(cell - (up << shift)) * vt_edge(VT_ANCHOR_LEVEL) + vt_tables[r + 1u].xyz;
+  return vec3f(n.cell.xyz - up) * vt_edge(level) - rest;
+}
 fn vt_max_level(sys: u32) -> i32 { return i32(vt_systems[sys].tables.w & 0xFFu) - VT_LEVEL_BIAS; }
 
 // Fractional read level for a footprint in local units (volume/lattice.ts vtLevel).
@@ -141,6 +169,19 @@ fn vt_root_node(sys: u32, p: vec3f) -> u32 {
   if (any(c < vec3i(0)) || any(c >= vec3i(s.root.yzw))) { return VT_NONE; }
   let u = vec3u(c);
   return s.root.x + u.x + s.root.y * (u.y + s.root.z * u.z);
+}
+
+// Where a local point's line to the system's centre enters the root grid (the point
+// itself inside it). A system's dust ends there, so what shadows its light on the
+// way to a point beyond is what shadows it here.
+fn vt_root_entry(sys: u32, p: vec3f) -> vec3f {
+  let s = vt_systems[sys];
+  let e = vt_edge(s.root_lo.w);
+  let lo = vec3f(s.root_lo.xyz) * e;
+  let hi = lo + vec3f(s.root.yzw) * e;
+  let k = max(p / hi, p / lo);
+  let m = max(k.x, max(k.y, k.z));
+  return p * select(1.0, 0.99999 / m, m > 0.99999);
 }
 
 // Deepest node holding p no finer than `level`, starting from `start` (any

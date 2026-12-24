@@ -5,9 +5,10 @@ import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { freePort } from './free-port.mjs';
 
 const out = process.argv[2];
-const server = await createServer({configFile:false,envFile:false,server:{host:'127.0.0.1',port:5261}});
+const server = await createServer({configFile:false,envFile:false,server:{host:'127.0.0.1',port: await freePort(), strictPort: true}});
 await server.listen();
 const browser = await chromium.launch({channel:'chrome',args:['--enable-unsafe-webgpu','--use-angle=metal','--ignore-gpu-blocklist']});
 try {

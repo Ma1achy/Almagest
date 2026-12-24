@@ -1,4 +1,4 @@
-import { runFrameLoop } from './session/frame-loop';
+import { missingLight, runFrameLoop } from './session/frame-loop';
 // Headless entry (headless.html): one RendererSession on a bare canvas, with no UI, banner or
 // stamp. Batch tools drive it through window.__galaxySession; Galaxy-JEPA's
 // tools/realism_loop/webgpu_batch_render.mjs does so when a batch spec sets `entry: "headless"`.
@@ -7,6 +7,7 @@ import { runFrameLoop } from './session/frame-loop';
 
 import type { CameraControlMode, CameraState } from './rosse-core/camera';
 import type { ObsState, ProceduralGalaxyParams, SurveyPresetId } from './photometric/types';
+import type { BodyScene } from './photometric/body/scene';
 import { INITIAL_SCENARIO } from './photometric/generated/config';
 import {
   NO_FLY_INPUT,
@@ -31,14 +32,25 @@ export interface HeadlessSessionApi {
   setInstrument: (instrument: { surveyPreset?: SurveyPresetId; obs?: Partial<ObsState> }) => void;
   setCameraMode: (mode: CameraControlMode) => void;
   setCamera: (patch: Partial<CameraState>) => void;
+  /** Put a star system in the scene (photometric/body/scene.ts), or take it out. */
+  setBodies: (scene: BodyScene | null) => void;
   readback: (options?: LinearReadbackOptions) => Promise<EncodedReadback>;
+  picture: () => Promise<string>;
+  /** The renderer itself, for tools that must reach inside it. */
+  renderer: RendererSession['renderer'];
+  /** Galaxies marched, rays cut short, and why any galaxy is missing. `counted`: the picture is drawn once more for its longest walks. */
+  march: (counted?: boolean) => ReturnType<RendererSession['renderer']['marchReport']>;
   state: () => SessionState;
   telemetry: () => RendererSession['telemetry'];
+  /** Any three channels, 100 Hz to 1e20 eV; returns what the picture leaves out. */
+  observeBands: (channels: Parameters<RendererSession['observeBands']>[0]) => string[];
 }
 
 declare global {
   interface Window {
     __galaxySession?: HeadlessSessionApi;
+    /** Set by a tool before the page loads: called once with the session, before its first frame. */
+    __beforeFrames?: (session: HeadlessSessionApi) => void;
   }
 }
 
@@ -73,10 +85,31 @@ async function boot(): Promise<void> {
       session.setCameraMode(mode);
     },
     setCamera: (patch) => session.setCamera(patch),
+    setBodies: (scene) => session.setBodies(scene),
     readback: async (options) => encodeReadback(await session.readback(options)),
+    picture: async () => {
+      for (let tries = 0; tries < 200; tries++) {
+        // A frame is refused while others are under way: a heavy scene's last one can outlast its settling.
+        const busy = session.renderer.isGpuQueueSaturated();
+        if (session.frame(performance.now(), true)) return canvas.toDataURL('image/png').split(',')[1]!;
+        if (!busy) throw new Error('the renderer gave no snapshot frame, with the queue free');
+        console.warn('picture: queue busy, waiting');
+        await session.renderer.waitForGpuIdle();
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      throw new Error('no snapshot frame: the queue stayed busy');
+    },
+    renderer: session.renderer,
+    march: (counted) => session.renderer.marchReport(counted ? () => window.__galaxySession!.picture() : undefined),
     state: () => ({ params: session.params, camera: session.camera, obs: session.obs }),
     telemetry: () => session.telemetry,
+    observeBands: (channels) => {
+      session.observeBands(channels);
+      return missingLight(session);
+    },
   };
+
+  window.__beforeFrames?.(window.__galaxySession);
 
   let lastFrameTime = performance.now();
   const tick = (now: number): void => {

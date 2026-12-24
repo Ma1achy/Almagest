@@ -277,6 +277,7 @@ export function installViewerApi(session: RendererSession, viewportRoot: HTMLEle
         },
         dtSec,
         renderer.getStructureAnchors(),
+        session.flightFrames(),
       );
       markDirty();
     },

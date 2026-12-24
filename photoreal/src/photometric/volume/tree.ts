@@ -3,7 +3,8 @@
  * of each system and children stored contiguously, packed exactly as the
  * GPU reads them (layout.ts). The worker and the twin share it.
  */
-import { VT_LEVEL_BIAS, vtCellSize } from './lattice';
+import { unsound } from './sound';
+import { VT_LEVEL_BIAS, VT_LEVEL_MAX, vtCellSize } from './lattice';
 import {
   VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_SYSTEM_FLOATS, VtNodeWord, VtSystemFloat,
   packLevelParent, packSlotWord,
@@ -20,7 +21,7 @@ export interface VtSystemDesc {
   maxLevel: number;
   kpcPerUnit: number;
   tableRow: number;
-  lightRow: number;
+  eyeRow: number;
   key?: [number, number, number, number];
 }
 
@@ -47,18 +48,27 @@ export class VtTree {
     this.nodes[b + VtNodeWord.levelParent] = packLevelParent(level, parent);
     this.nodes[b + VtNodeWord.dust] = packSlotWord(VT_NO_SLOT);
     this.nodes[b + VtNodeWord.star] = packSlotWord(VT_NO_SLOT);
-    this.nodes[b + VtNodeWord.light] = packSlotWord(VT_NO_SLOT);
     this.nodes[b + VtNodeWord.scaleDust] = floatBits(1);
     this.nodes[b + VtNodeWord.scaleStar] = floatBits(1);
   }
 
   /** Add a system with its dense root grid covering the AABB; returns its index. */
   addSystem(d: VtSystemDesc): number {
+    const bad = unsound({ rotation: d.rotation, 'scale and its inverse': [d.scale, 1 / d.scale], translation: d.translation,
+      'low corner': d.aabbLo, 'high corner': d.aabbHi, 'kpc per unit': [d.kpcPerUnit] });
+    if (bad) throw new RangeError(`vt: galaxy ${this.systems.length} refused, its ${bad}`);
     const e = vtCellSize(d.rootLevel);
     const lo = d.aabbLo.map(x => Math.floor(x / e)) as [number, number, number];
     const hi = d.aabbHi.map(x => Math.ceil(x / e)) as [number, number, number];
     const dims = [0, 1, 2].map(i => Math.max(1, hi[i]! - lo[i]!)) as [number, number, number];
     const first = this.count;
+    // The whole numbers of a walk: a wrong root node, grid or level sends it round without an end.
+    const whole = (x: number, lo: number, hi: number) => Number.isInteger(x) && x >= lo && x <= hi, I = 2 ** 31 - 1;
+    const wrong = !whole(d.rootLevel, 1 - VT_LEVEL_BIAS, VT_LEVEL_MAX) ? `root level is ${d.rootLevel}`
+      : !whole(d.maxLevel, 1 - VT_LEVEL_BIAS, VT_LEVEL_MAX) ? `finest level is ${d.maxLevel}`
+      : ![0, 1, 2].every(i => d.aabbLo[i]! < d.aabbHi[i]! && whole(lo[i]!, -I, I) && whole(hi[i]!, -I, I)) ? `box is ${d.aabbLo.join(', ')} to ${d.aabbHi.join(', ')}`
+      : first + dims[0] * dims[1] * dims[2] >= VT_NO_PARENT ? `root grid is ${dims.join(' by ')} from node ${first}` : '';
+    if (wrong) throw new RangeError(`vt: galaxy ${this.systems.length} refused, its ${wrong}`);
     this.grow(first + dims[0] * dims[1] * dims[2]);
     for (let z = 0; z < dims[2]; z++) for (let y = 0; y < dims[1]; y++) for (let x = 0; x < dims[0]; x++) {
       this.init(this.count++, d.rootLevel, lo[0] + x, lo[1] + y, lo[2] + z, VT_NO_PARENT);
@@ -82,7 +92,7 @@ export class VtTree {
     const su = new Uint32Array(s.buffer), si = new Int32Array(s.buffer);
     su.set([first, dims[0], dims[1], dims[2]], VtSystemFloat.root);
     si.set([lo[0], lo[1], lo[2], d.rootLevel], VtSystemFloat.rootLo);
-    su.set([d.tableRow, d.lightRow, 0, d.maxLevel + VT_LEVEL_BIAS], VtSystemFloat.tables);
+    su.set([d.tableRow, d.eyeRow, 0, d.maxLevel + VT_LEVEL_BIAS], VtSystemFloat.tables);
     su.set(d.key ?? [this.systems.length, 0, 0, 0], VtSystemFloat.key);
     this.systems.push(s);
     this.roots.push({ first, dims, lo, level: d.rootLevel });

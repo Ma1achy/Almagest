@@ -1,4 +1,5 @@
 import { AnalyticDiscGas } from '../physics/gas/gas-field';
+import { MILKY_WAY } from '../milky-way';
 import { galaxyInput, USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
 import { GalaxyPotential, sampleTable } from '../physics/potential';
 import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../physics/units';
@@ -156,6 +157,8 @@ export interface GalaxyStructureContext {
   gas: AnalyticDiscGas | null;
   readonly equilibriumGas: boolean;
   readonly warpStart?: number;
+  /** Bend-over of the warp, per scene unit^2 (default 0.45). */
+  readonly warpLimit?: number;
   readonly units: { kpcPerUnit: number; m200Solar: number };
   readonly potential: GalaxyPotential | null;
   readonly rings: { x2: number; inner: number; outer: number } | null;
@@ -181,6 +184,14 @@ export interface GalaxyStructureContext {
   /** Corrugation of the gas layer and the stars born from it (evalCorrugationZ). Plain data for the worker. */
   corrugation: Corrugation;
   anchors: ClusterNebulaAnchor[];
+  /** Where the young stars of a gas disc are (physics/young-stars.ts). */
+  young?: Float32Array;
+  /** log10 age (yr) of each of its rows. */
+  youngStars?: Float32Array;
+  /** Where each of them stands in its layer (physics/young-stars.ts `stand`). */
+  youngStand?: Float32Array;
+  /** Disc light by radius and age (physics/stellar-ages.ts), kept by the generator. */
+  lightAges?: Float64Array;
 }
 
 export function tierBudgets(
@@ -440,7 +451,8 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
     // A settled gas layer can orbit a spheroid. The stellar arm weight
     // must not switch an isolated dusty host to the merger sampler.
     equilibriumGas: !!model.profiles,
-    ...(model.profiles ? { warpStart: model.profiles.r25 / scale } : {}),
+    ...(model.profiles?.ring ? { warpStart: MILKY_WAY.warp.startKpc / scale, warpLimit: MILKY_WAY.warp.limit }
+      : model.profiles ? { warpStart: model.profiles.r25 / scale } : {}),
     units: { kpcPerUnit: scale, m200Solar: model.halo.m200 },
     potential,
     rings,
@@ -708,37 +720,40 @@ export function evalCorrugationZ(ctx: GalaxyStructureContext, x: number, y: numb
   const c = ctx.corrugation;
   if (!c?.amplitudePc) return 0;
   const kpc = ctx.units.kpcPerUnit, xk = x * kpc, yk = y * kpc;
+  const fraction = Math.abs(xk) >= 3 || Math.abs(yk) >= 3 ? 1 : smoothstep01(.7, 3, Math.sqrt(xk * xk + yk * yk));
+  if (!fraction) return 0;
   let sum = 0;
   for (let j = 0; j < c.waves.length; j += 3) sum += Math.sin(c.waves[j]! * xk + c.waves[j + 1]! * yk + c.waves[j + 2]!);
-  return smoothstep01(.7, 3, Math.hypot(xk, yk)) * c.amplitudePc * sum / (1000 * kpc);
+  return fraction * c.amplitudePc * sum / (1000 * kpc);
 }
 
 export const LOCAL_DISC_KPC = 1.1;
 
 /** Mid-plane of the gas layer and of the stars it forms: the warp plus the corrugation. */
-export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: number): number {
-  const x = r * Math.cos(phi), y = r * Math.sin(phi);
+export function evalYoungMidplaneZ(ctx: GalaxyStructureContext, r: number, phi: number,
+  x = r * Math.cos(phi), y = r * Math.sin(phi)): number {
   const background = evalDiscWarpZ(ctx, r, phi) + evalCorrugationZ(ctx, x, y);
   const strength = ctx.params.localBubble ?? 0;
   if (!(strength > 0)) return background;
   const k = ctx.units.kpcPerUnit;
   const dx = x * k - gasPriors.sunR, dy = y * k;
-  const d = Math.hypot(dx, dy);
+  if (Math.abs(dx) >= LOCAL_DISC_KPC || Math.abs(dy) >= LOCAL_DISC_KPC) return background;
+  const d = Math.sqrt(dx * dx + dy * dy);
   if (d >= LOCAL_DISC_KPC) return background;
   // Edenhofer 2024, tools/milky-way/complexes.py --plane. Dust-weighted
   // height in pc on a 1.1 kpc disc, polynomial in Cartesian coordinates.
   // Blend over one cavity radius at the survey boundary. The evacuated
-  // interior has no measured disc, so retain its existing polar model.
+  // interior has no measured disc: there the plane is z = 0, from which the
+  // Sun's own height is measured.
   const wall = gasPriors.bubbleRadius / 1000;
-  const w = Math.min(1, strength) * smoothstep01(0, wall, d)
-    * smoothstep01(0, wall, LOCAL_DISC_KPC - d);
+  const inner = smoothstep01(0, wall, d), w = Math.min(1, strength) * smoothstep01(0, wall, LOCAL_DISC_KPC - d);
   let z = 0, index = localPlane.length;
   for (let i = 9; i >= 0; i--) {
     let term = 0;
     for (let j = 9 - i; j >= 0; j--) term = term * (dy / LOCAL_DISC_KPC) + localPlane[--index]!;
     z = z * (dx / LOCAL_DISC_KPC) + term;
   }
-  return background + w * (z / (1000 * k) - background);
+  return background + w * (inner * z / (1000 * k) - background);
 }
 
 export function evalDiscWarpZ(ctx: GalaxyStructureContext, r: number, phi: number): number {
@@ -749,7 +764,7 @@ export function evalDiscWarpZ(ctx: GalaxyStructureContext, r: number, phi: numbe
   const start = ctx.warpStart ?? 1.25;
   if (wStr <= 1e-4 || r <= start) return 0;
   const dr = r - start;
-  const amp = (wStr * (dr * dr)) / (1.0 + 0.45 * dr * dr);
+  const amp = (wStr * (dr * dr)) / (1.0 + (ctx.warpLimit ?? 0.45) * dr * dr);
   return amp * Math.sin(phi - ctx.warpAngleRad);
 }
 
@@ -1095,24 +1110,3 @@ function spurResponse(ctx: GalaxyStructureContext, r: number, phi: number, phase
   return spurBest;
 }
 
-// A ring evaluates the same upstream feathers at 128 phases. Cache
-// the launch geometry once and avoid reevaluating unrelated arm light.
-export function ringSpurData(ctx: GalaxyStructureContext, r: number, phase: number) {
-  const { innerGate, sigPhi } = armEnvelope(ctx, r);
-  if (!ctx.armsEff || ctx.params.armStrength <= 1e-3 || innerGate <= 1e-3) return { cache: [], sigPhi, grand: 0, innerGate };
-  const grand = ctx.wFlocc > 1e-3 ? 1 - .8 * ctx.wFlocc : 1;
-  const cache: { phi: number; env: number }[] = [];
-  spurResponse(ctx, r, 0, phase, sigPhi, cache);
-  return { cache, sigPhi, grand, innerGate };
-}
-
-export function ringSpurs(ctx: GalaxyStructureContext, r: number, phase: number) {
-  const { cache, sigPhi, grand, innerGate } = ringSpurData(ctx, r, phase);
-  return (phi: number) => {
-    let best = 0;
-    for (const pt of cache) {
-      best = Math.max(best, spurWeight(phi - pt.phi, sigPhi, pt.env));
-    }
-    return best * grand * innerGate;
-  };
-}

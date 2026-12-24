@@ -3,7 +3,8 @@ import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
 import { smoothstep01 } from '../../subsystems/galaxy-field';
 import { params as p } from '../data/params';
 import { G } from '../units';
-import { azimuth, shockSite, modulation, radialPair, ringIndex, type AnalyticDiscGas } from './gas-field';
+import { complexesAt, discStructure, LOG_SIGMA, patchGain, structureAt } from './disc-structure';
+import { azimuth, bins, shockSite, modulation, radialPair, ringIndex, type AnalyticDiscGas } from './gas-field';
 import { verticalAt } from './vertical';
 
 export function cloudSigma(pressure: number, e: number) {
@@ -48,6 +49,14 @@ export function quantile(cdf: Float64Array, u: number) {
 // The OB draw and GMC catalogue share a finite prefix. Reuse its
 // coordinates for this immutable gas pattern only. A new edit gets a
 // new field. Changes to the vertical solver do not affect planar ranks.
+/** Places weighed for one cloud. */
+const PLACES = 8;
+/** H2 of the gas maps' own patches and complexes (disc-structure.ts) at a place, over what the 64 steps of a ring's table hold of them. */
+export function gathered(field: AnalyticDiscGas, r: number, phi: number): number {
+  const s = discStructure(field.frame);
+  const at = (cell: number) => { const { log, gate } = structureAt(s, r, phi, cell); return patchGain(LOG_SIGMA.H2, log, gate) * complexesAt(s, r, phi, cell, gate); };
+  return at(.05) / at(2 * Math.PI * r / bins);
+}
 type Site = { r: number; phi: number; e: number; ridge: number; bend: number };
 const siteCache = new WeakMap<AnalyticDiscGas, Site[]>();
 export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) {
@@ -58,11 +67,24 @@ export function molecularSite(field: AnalyticDiscGas, id: number, seed: number) 
     if (cache[id]) return cache[id];
   }
   const t = field.tables;
-  // Sum of exponential variates has PDF x exp(-x).
-  const r = -t.profiles.lH2 * Math.log(Math.max(1e-10, random(seed, id, 7) * random(seed, id, 8)));
-  const row = radialPair(t, r);
-  const angle = azimuth(row, false, (random(seed, 0, 1) + id * goldenStep) % 1);
-  const { phi, ridge, bend } = shockSite(field, r, angle, random(seed, id, 9) < .32, 0, id % 2);
+  // Sum of exponential variates has PDF x exp(-x), so (1 + x) exp(-x) of the
+  // gas lies outside x: carry that rank to the galaxy's own profile.
+  const x = -Math.log(Math.max(1e-10, random(seed, id, 7) * random(seed, id, 8)));
+  const r = t.profiles.molecularRadius((1 + x) * Math.exp(-x), t.profiles.lH2 * x);
+  const row = radialPair(t, r), captured = random(seed, id, 9) < .32;
+  const place = (rank: number) => shockSite(field, r, azimuth(row, false, rank % 1), captured, 0, id % 2);
+  // The CDF knows the ring in 64 steps. The gas maps' finer patches and complexes decide between a few places of the same law.
+  const first = random(seed, 0, 1) + id * goldenStep;
+  let chosen = place(first);
+  if (id < 4096) {
+    let sum = gathered(field, r, chosen.phi);
+    for (let k = 1; k < PLACES; k++) {
+      const other = place(first + random(seed, id, 30 + 2 * k)), w = gathered(field, r, other.phi);
+      sum += w;
+      if (random(seed, id, 31 + 2 * k) * sum < w) chosen = other;
+    }
+  }
+  const { phi, ridge, bend } = chosen;
   const inner = 1 - smoothstep01(p.inner, p.outer, r / t.profiles.r25);
   const e = Math.max(inner, smoothstep01(.9, 2, modulation(row, 'H2', phi)));
   const site = { r, phi, e, ridge, bend };

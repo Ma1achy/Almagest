@@ -1,9 +1,12 @@
 // #import ./tile-sort.wgsl
 // #import ./sky-and-lensing/hash.wgsl
+// #import ./packed-light.wgsl
+// #import ./dust-knots.wgsl
 
 // Only resolved sources reach the tile lists. The march supplies the sky and column.
 @group(0) @binding(1) var<storage, read> proj_prims: array<TileProjectedPrim>;
-@group(0) @binding(5) var<storage, read_write> fg_emission: array<vec4<f32>>;
+// Light and tau_V. One vec2 per pixel on live frames, the light packed; two otherwise.
+@group(0) @binding(5) var<storage, read_write> fg_emission: array<vec2f>;
 @group(0) @binding(6) var<storage, read_write> fg_trans: array<vec4<f32>>;
 @group(0) @binding(8) var<storage, read> axis_cache: array<f32>;
 var<workgroup> sh_axes: array<vec2f,64>;
@@ -13,6 +16,9 @@ const CHUNK_SIZE = 64u;
 @group(0) @binding(19) var t_dv_a: texture_2d<f32>;
 @group(0) @binding(20) var t_dv_b: texture_2d<f32>;
 @group(0) @binding(21) var t_dv_t: texture_2d<f32>;
+// The star system in front (body/trace.wgsl): the share that passes, and its distance in km.
+@group(0) @binding(22) var layer_through: texture_2d<f32>;
+@group(0) @binding(23) var layer_dist: texture_2d<f32>;
 
 // Dust no longer reaches the tile lists in the full scene (cull). Every
 // other contribution takes the volume's transmittance at its own depth.
@@ -27,7 +33,7 @@ var<private> dv_inv_hi: vec4f;
 
 // Returns (total tau_V, emission rgb) and fills the private segment table.
 // Each march texel stores the depths of the start, the six interior
-// sevenths and the end of its column. Blend depths weighted by column.
+// knots (dv_knot) and the end of its column. Blend depths weighted by column.
 fn dv_setup(px: u32, py: u32) -> vec4f {
   let dims = vec2<i32>(textureDimensions(t_dv_t));
   let u = vec2f(f32(px), f32(py)) * 0.5 - 0.25;
@@ -52,9 +58,9 @@ fn dv_setup(px: u32, py: u32) -> vec4f {
   // Depths: start, q1..q6, end. Segment k runs from depth k-1 to depth k.
   let d_lo = m_lo / max(mass, 1e-20);
   var d_hi = m_hi / max(mass, 1e-20);
-  let seg = sum.x / 7.;
-  dv_amount_lo = vec4f(seg, seg, seg, seg);
-  dv_amount_hi = vec4f(seg, seg, seg, 0.);
+  let steps = dv_knot_steps(sum.x);
+  dv_amount_lo = steps[0];
+  dv_amount_hi = steps[1];
   let e_lo = vec4f(d_lo.y, d_lo.z, d_lo.w, d_hi.x);
   let e_hi = vec4f(d_hi.y, d_hi.z, d_hi.w, d_hi.w + 1.);
   dv_start_lo = d_lo;
@@ -109,7 +115,7 @@ fn main(
     sh_tile_meta = vec2<u32>(tile_offsets[tile_id], tile_cursors[tile_id]);
   }
   let info = workgroupUniformLoad(&sh_tile_meta);
-  if (info.y == 0u && obs.low_down.w > .5) { return; }
+  if (info.y == 0u && composes_empty(obs)) { return; }
   if (info.x != DEFERRED_TILE) {
     raster_tile(wid.xy, lid.xy + vec2u(0, local_tile.z * 4u), tid, info.x, info.y);
   }
@@ -130,6 +136,18 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let is_scatter_debug = debug_mode == 6u;
   var dv_pixel = vec4f(0);
   if (inside) { dv_pixel = dv_setup(px, py); }
+  // Light from behind a body is cut here, once: the march's and each star's.
+  var passes = vec3f(1);
+  var body_depth = 1e30;
+  if (has_layer(obs) && inside) {
+    let km = textureLoad(layer_dist, vec2u(px, py), 0).x;
+    if (km > 0.) {
+      passes = textureLoad(layer_through, vec2u(px, py), 0).rgb;
+      let slope = (vec2f(xp, yp) - .5 * obs.screen_cfg.xy) / obs.reserved0.y;
+      body_depth = km * obs.layer_cfg.y / sqrt(1. + dot(slope, slope)) - obs.screen_cfg.z;
+      dv_pixel = vec4f(dv_pixel.x, dv_pixel.yzw * passes);
+    }
+  }
   var accum_rgb = vec3<f32>(0.0);
   var overdraw = 0.;
   for (var base = 0u; base < tile_cnt; base += CHUNK_SIZE) {
@@ -171,6 +189,7 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
             transmission = exp(-k_ext * dv_tau(mu_s.w) * (1. - mu_s.z));
           }
           let star = transmission * fq_s.xyz;
+          if (mu_s.w > body_depth) { accum_rgb += star * env_s * passes; overdraw += 1.0; continue; }
           accum_rgb += star * env_s;
           overdraw = overdraw + 1.0;
         }
@@ -183,7 +202,12 @@ fn raster_tile(wid: vec2<u32>, lid: vec2<u32>, tid: u32, tile_off: u32, tile_cnt
   let accum_tau_v = dv_pixel.x;
   if (inside) {
     let pix_idx = py * w_u + px;
-    fg_emission[pix_idx] = vec4<f32>(accum_rgb, accum_tau_v);
+    if (packs_light(obs)) {
+      fg_emission[pix_idx] = vec2f(bitcast<f32>(pack_light(accum_rgb)),accum_tau_v);
+    } else {
+      fg_emission[2u*pix_idx] = accum_rgb.xy;
+      fg_emission[2u*pix_idx+1u] = vec2f(accum_rgb.z,accum_tau_v);
+    }
     // The scene derives transmittance from tau_V; only the overdraw view reads this.
     if (obs.counts_pad.w == 5u) { fg_trans[pix_idx] = vec4<f32>(trans_rgb, overdraw); }
   }

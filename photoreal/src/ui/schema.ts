@@ -18,6 +18,8 @@ import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merge
 import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from '../photometric/presets';
 import { REGISTERED_BANDS } from '../photometric/spectra';
 import { PHYSICAL_CAMERA_PRESETS, resolveCameraPresetForState } from '../photometric/camera-optics';
+import { CENTRE_UM, DEFAULT_BAND_SIGMA } from '../photometric/physics/spectrum/passband';
+import type { ChannelChoice } from '../session/renderer-session';
 import { regimeLabelForWavelength } from '../session/defaults';
 import { viewpoints } from './viewpoints';
 
@@ -378,7 +380,7 @@ export function createSchema(session: RendererSession, actions: {
   const telescopeStart = controls.length;
   defaults = {};
   add('log10LambdaUm', 'Wavelength', {
-    visibleWhen: () => obs.surveyPreset === 'custom_lambda', logarithmic: true, unit: 'µm', range: [.12, 500, .001],
+    visibleWhen: () => obs.surveyPreset === 'custom_lambda', logarithmic: true, unit: 'µm', range: [1e-18, 1e12, 1e-20],
     read: () => obs.bandWavelengthsUm[1], write: v => session.applyContinuousWavelength(Number(v)),
     caption: () => regimeLabelForWavelength(obs.bandWavelengthsUm[1]),
     help: 'Centre wavelength on a logarithmic scale. Enter the value in micrometres.',
@@ -392,6 +394,16 @@ export function createSchema(session: RendererSession, actions: {
         session.customBands[i] = String(value);
         session.applySurveyPreset('custom_bands');
       }});
+    // Any centre and width per channel, in any mix.
+    const channel = (patch: Partial<ChannelChoice>) => session.observeBands([0, 1, 2].map((k) => ({
+      um: obs.bandWavelengthsUm[k]!, width: obs.bandWidths?.[k] ?? null, ...(k === i ? patch : {}),
+    })) as [ChannelChoice, ChannelChoice, ChannelChoice]);
+    add('lambda' + name[0], name + ' centre', {visibleWhen: () => obs.surveyPreset === 'custom_lambda', logarithmic: true, unit: 'µm', range: [1e-18, 1e12, 1e-20],
+      read: () => obs.bandWavelengthsUm[i]!, write: v => channel({um: Math.min(Math.max(Number(v), CENTRE_UM[0]), CENTRE_UM[1])}),
+      caption: () => regimeLabelForWavelength(obs.bandWavelengthsUm[i]!), help: 'Centre wavelength of the ' + name.toLowerCase() + ' channel alone.'});
+    add('width' + name[0], name + ' width', {visibleWhen: () => obs.surveyPreset === 'custom_lambda', logarithmic: true, unit: 'e-folds', range: [.001, 4, .001],
+      read: () => obs.bandWidths?.[i] ?? DEFAULT_BAND_SIGMA * 2.355, write: v => channel({width: Number(v)}),
+      help: 'Top-hat width in ln(wavelength). Until it is set the filter is a 14 % Gaussian.'});
   });
 
   const instrument = () => PHYSICAL_CAMERA_PRESETS[resolveCameraPresetForState(
@@ -467,6 +479,8 @@ export function createSchema(session: RendererSession, actions: {
     read: () => obs.tonemapMode ?? 'device',
     write: v => { obs.tonemapMode = v === 'device' ? undefined : v as typeof obs.tonemapMode; },
     help: 'Instrument uses the fitted Ideal curve in SDR, ACES 2 in HDR and an astronomical stretch for surveys.'});
+  o('showAtRest','Show galaxy at rest',{visibleWhen:()=>!!obs.look,read:()=>!!obs.showAtRest,
+    help:'Colour this galaxy as someone beside it would see it. Background galaxies keep their redshift.'});
   o('halphaNarrowbandWeight','Hα weight',{help:'Contribution of narrowband hydrogen emission.',range:[0,5,.01],
     visibleWhen:()=>obs.surveyPreset==='hst_true_halpha',read:()=>obs.halphaNarrowbandWeight??0});
   o('luptonQ', 'Compression', {range: [1.5, 16, .25], visibleWhen: () => stretched() && (obs.tonemapMode === 'lupton_asinh' || (!obs.tonemapMode && instrument().presetId !== 'ideal_space')),
@@ -591,7 +605,7 @@ export function createSchema(session: RendererSession, actions: {
     write: value => { debug.shaderDebugMode = obs.shaderDebugMode = value as typeof debug.shaderDebugMode; }});
   o('provenanceFilter', 'Source filter', {options: {'All sources': -1, 'Main structure': 0, 'Fine detail': 2}});
   d('showOctree', 'Octree');
-  d('octreeChannel', 'Octree channel', {options: {Dust: 'dust', Gas: 'gas', 'Ionised gas': 'ionised', Light: 'light', Stars: 'stars'},
+  d('octreeChannel', 'Octree channel', {options: {Dust: 'dust', Gas: 'gas', 'Ionised gas': 'ionised', Stars: 'stars'},
     visibleWhen: () => developer && debug.showOctree});
   d('showHierarchyTree', 'Hierarchy tree');
   d('showMortonBricks', 'Morton bricks');

@@ -10,9 +10,11 @@
  */
 
 import type { TelescopePass } from './telescope';
+import type { LookPass } from './look';
 import { type RasterVariantTap, type SessionLinearTap, STAGE_TAPS } from '../observe/stages';
 import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
 import type { DustVolume } from '../dust-volume';
+import type { BodyPass } from '../body/pass';
 import type { SubmitCut } from './submit-budget';
 
 export const MAX_LOD_PASSES = 5;
@@ -26,6 +28,7 @@ export interface FrameBindings {
   cullCountPipe: GPUComputePipeline;
   cullBg: GPUBindGroup;
   dustVolume: DustVolume;
+  body: BodyPass;
   prefixTilesPipe: GPUComputePipeline;
   prefixBg: GPUBindGroup;
   scatterTilesPipe: GPUComputePipeline;
@@ -52,6 +55,7 @@ export interface FrameBindings {
     y: number;
     phases: number;
   };
+  look?: LookPass;
   displayBundle?: GPURenderBundle;
   skyDisplayPipe: GPURenderPipeline;
   skyDisplayBg: GPUBindGroup;
@@ -59,9 +63,18 @@ export interface FrameBindings {
   opticsBg: GPUBindGroup;
   sceneTilesPipe: GPUComputePipeline;
   sceneTilesBg: GPUBindGroup;
+  skyCellsPipe: GPUComputePipeline;
+  skyCellsBg: GPUBindGroup;
   skyLinearPipe: GPURenderPipeline;
   skyLinearBg: GPUBindGroup;
   fgEmissionBuf: GPUBuffer;
+  brightExtractArgs?: {
+    obsBuf: GPUBuffer;
+    projPrimsBuf: GPUBuffer;
+    tileBoundsBuf: GPUBuffer;
+    autoExpStateBuf: GPUBuffer;
+    layerViews: [GPUTextureView, GPUTextureView];
+  };
 }
 
 /** One LOD spawn dispatch: a run of tasks at one child level, with its uniform slot. */
@@ -184,11 +197,16 @@ export const FRAME_RESOURCES = {
   // Dust clipmap levels, per-splat dust emission and the march outputs.
   dustEmit: pass(),
   dustVolume: pass('texture'),
+  // A star system in front of the galaxy: written and read only while the scene holds one.
+  bodies: upload(),
+  layer: persistent('texture'),
+  layerFront: persistent('texture'),
   fgEmission: pass(),
   fgTrans: pass(),
   autoExpHist: pass(),
 
   autoExpState: persistent(),
+  look: pass('texture'),
 
   displayTarget: transient('texture'),
   linearTarget: transient('texture'),
@@ -270,6 +288,26 @@ export const cullCountPass: FramePass = {
     compute(enc, ctx, 6, ctx.b.cullCountPipe, ctx.b.cullBg, blocks(ctx.activeSlots)),
 };
 
+/** A star system's spheres and suns as one layer, before the march, which skips what they hide (slot 7). */
+export const bodyTracePass: FramePass = {
+  name: 'body-trace',
+  reads: ['bodies'],
+  writes: ['layer'],
+  timestampSlots: [7],
+  enabled: (ctx) => !!ctx.b.body.scene,
+  encode: (enc, ctx) => ctx.b.body.encode(enc, ctx.timestampWrites(7, ctx.tsOn)),
+};
+
+/** The dust and light between the eye and that system: a few rays (slot 8). */
+export const layerFrontPass: FramePass = {
+  name: 'layer-front',
+  reads: ['obs', 'bodies', 'dustEmit', 'turb3d', 'dustVolume'],
+  writes: ['layerFront'],
+  timestampSlots: [8],
+  enabled: (ctx) => !!ctx.b.body.scene,
+  encode: (enc, ctx) => ctx.b.dustVolume.encodeFront(enc, ctx.b.body.at, ctx.b.body.front, ctx.timestampWrites(8, ctx.tsOn)),
+};
+
 /** Pass 1d': dust clipmap deposit and resolve (slot 30), then the half-resolution dust march (slot 29). */
 export const dustVolumePass: FramePass = {
   name: 'dust-volume',
@@ -282,6 +320,32 @@ export const dustVolumePass: FramePass = {
       true, -1, ctx.cut, ctx.deferDust);
     // A cached frame reports 0 for the pass it skipped, not the last run's time.
     return { skipped: (r.deposited ? 0 : 1 << 30) | (r.marched ? 0 : 1 << 29) };
+  },
+};
+
+/** Pass 1e: Extract bright unresolved point stars from projPrims into pyramid brightList. */
+export const extractBrightStarsPass: FramePass = {
+  name: 'extract-bright-stars',
+  reads: ['obs', 'projPrims', 'tileBounds', 'dustVolume', 'autoExpState', 'layer'],
+  writes: ['projPrims'],
+  enabled: (ctx) =>
+    !!ctx.telescope?.activePyramid &&
+    ctx.telescope.layerCount === 0 &&
+    !ctx.filterRaster &&
+    !!ctx.b.brightExtractArgs,
+  encode: (enc, ctx) => {
+    const a = ctx.b.brightExtractArgs!;
+    const dv = ctx.b.dustVolume.rasterEntries();
+    if (dv.length !== 3) return;
+    ctx.telescope!.encodeExtractBrightStars(enc, {
+      ...a,
+      dvViews: [
+        dv[0]!.resource as GPUTextureView,
+        dv[1]!.resource as GPUTextureView,
+        dv[2]!.resource as GPUTextureView,
+      ],
+      activeSlots: ctx.activeSlots,
+    });
   },
 };
 
@@ -347,6 +411,7 @@ export const rasterTilesPass: FramePass = {
     'tileEntries',
     'tileBounds',
     'dustVolume',
+    'layer',
   ],
   writes: ['fgEmission', 'fgTrans', 'tileCursors', 'tileEntries'],
   timestampSlots: [12],
@@ -373,19 +438,31 @@ export const autoExposurePass: FramePass = {
   encode: (enc, ctx) => {
     const b = ctx.b;
     const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(18, ctx.tsOn) });
-    p.setPipeline(b.autoExpHistPipe);
-    p.setBindGroup(0, b.autoExpHistBg);
-    p.dispatchWorkgroups(
-      Math.max(1, Math.ceil(ctx.width / 64)),
-      Math.max(1, Math.ceil(ctx.height / 64)),
-      1,
-    );
+    if (!ctx.telescope?.metered) {
+      p.setPipeline(b.autoExpHistPipe);
+      p.setBindGroup(0, b.autoExpHistBg);
+      p.dispatchWorkgroups(
+        Math.max(1, Math.ceil(ctx.width / 64)),
+        Math.max(1, Math.ceil(ctx.height / 64)),
+        1,
+      );
+    }
 
     p.setPipeline(b.autoExpAdaptPipe);
     p.setBindGroup(0, b.autoExpAdaptBg);
     p.dispatchWorkgroups(1);
     p.end();
   },
+};
+
+/** Glare and local contrast of a developed look (timestamp slot 15). */
+export const lookPass: FramePass = {
+  name: 'look',
+  reads: ['obs', 'telescopeFlux', 'autoExpState'],
+  writes: ['look'],
+  timestampSlots: [15],
+  enabled: (ctx) => !!ctx.b.look?.active,
+  encode: (enc, ctx) => ctx.b.look?.encode(enc, ctx.timestampWrites(15, ctx.tsOn)),
 };
 
 const COMPOSE_READS: readonly R[] = [
@@ -396,6 +473,8 @@ const COMPOSE_READS: readonly R[] = [
   'fgTrans',
   'turb3d',
   'camOptics',
+  'layer',
+  'layerFront',
 ];
 
 /** Pass 6: detector and tone mapping into the canvas (timestamp slot 16). */
@@ -480,8 +559,18 @@ const sceneTilesPass: FramePass = {
   writes: ['sceneTarget'],
   enabled: (ctx) => !!ctx.telescope && !ctx.filterRaster,
   timestampSlots: [19],
-  encode: (enc, ctx) => compute(enc, ctx, 19, ctx.b.sceneTilesPipe, ctx.b.sceneTilesBg,
-    Math.ceil(ctx.width/8), Math.ceil(ctx.height/8), 1),
+  encode: (enc, ctx) => {
+    const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(19, ctx.tsOn) });
+    if (ctx.tileField) {
+      p.setPipeline(ctx.b.skyCellsPipe);
+      p.setBindGroup(0, ctx.b.skyCellsBg);
+      p.dispatchWorkgroups(Math.ceil(ctx.width / 16), Math.ceil(ctx.height / 16));
+    }
+    p.setPipeline(ctx.b.sceneTilesPipe);
+    p.setBindGroup(0, ctx.b.sceneTilesBg);
+    p.dispatchWorkgroups(Math.ceil(ctx.width / 8), Math.ceil(ctx.height / 8));
+    p.end();
+  },
 };
 
 export const telescopePass: FramePass = {
@@ -552,12 +641,19 @@ export const fixtureReadbackPass: FramePass = {
 export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
   clearTilesPass,
   cullCountPass,
+  bodyTracePass,
   dustVolumePass,
+  layerFrontPass,
   prefixTilesPass,
   scatterTilesPass,
   sortTilesPass,
   rasterTilesPass,
 ];
+
+// The telescope draws the stars this pass takes out of the raster, so only
+// graphs that end in the telescope may run it. Film and fixtures must not.
+const TELESCOPE_PASSES: readonly FramePass[] = TILE_RADIATIVE_PASSES.flatMap(
+  (p) => p === dustVolumePass ? [p, extractBrightStarsPass] : [p]);
 
 // --------------------------------------------------------------------------- graphs and taps
 
@@ -580,18 +676,18 @@ export const filmSceneGraph = new PassGraph<FrameContext, never>(
 export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.display>(
   'display',
   FRAME_RESOURCES,
-  [lodSpawnPass, ...TILE_RADIATIVE_PASSES, sceneTilesPass,
+  [lodSpawnPass, ...TELESCOPE_PASSES, sceneTilesPass,
     // The scene already sits in the telescope input: no copy.
     { ...telescopePass, encode: (enc, ctx) => ctx.telescope!.encode(enc, ctx.timestampWrites(13, ctx.tsOn),
-      ctx.filterLayer, ctx.filterRaster, true) },
-    autoExposurePass, composeDisplayPass],
+      ctx.filterLayer, ctx.filterRaster, true, ctx.runAutoExposure) },
+    autoExposurePass, lookPass, composeDisplayPass],
   { display: { resource: 'displayTarget' } },
 );
 
 export const linearGraph = new PassGraph<FrameContext, LinearTapName>(
   'linear',
   FRAME_RESOURCES,
-  [...TILE_RADIATIVE_PASSES, scenePass, telescopePass, autoExposurePass, linearOutputPass, linearReadbackPass],
+  [...TELESCOPE_PASSES, scenePass, telescopePass, autoExposurePass, linearOutputPass, linearReadbackPass],
   LINEAR_TAPS,
 );
 

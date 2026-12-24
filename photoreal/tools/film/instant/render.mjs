@@ -10,6 +10,7 @@ import { createServer } from 'vite';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { acquireLock } from '../../perf/lib.mjs';
+import { freePort } from '../../free-port.mjs';
 
 const [jobPath, out] = process.argv.slice(2);
 if (!jobPath || !out) throw Error('usage: render.mjs job.json outdir');
@@ -19,7 +20,7 @@ const scenes = job.scenes.map(s => ({...s,
   data: Buffer.from(readFileSync(resolve(s.f32))).toString('base64')}));
 const lock = process.env.GALAXY_GPU_LOCK ? await acquireLock(resolve(process.env.GALAXY_GPU_LOCK)) : null;
 const server = await createServer({configFile: false, envFile: false, logLevel: 'error',
-  server: {host: '127.0.0.1', port: 5000 + Math.floor(Math.random()*900)}});
+  server: {host: '127.0.0.1', port: await freePort(), strictPort: true}});
 await server.listen();
 const browser = await chromium.launch({channel: 'chrome',
   args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist']});

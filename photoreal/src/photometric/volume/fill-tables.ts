@@ -6,7 +6,8 @@
  */
 import { defaultDustFieldParams, dustFieldUniform, inverseWeight } from '../physics/dust/field';
 import { solarLayer } from '../physics/dust/density';
-import { GAS_PARAM_VEC4, GAS_TABLE } from '../physics/dust/gas-maps';
+import { CALM_LOSS, GAS_PARAM_VEC4, HALPHA_PER_SFR, HALPHA_UNIT, GAS_TABLE } from '../physics/dust/gas-maps';
+import { SFR_SUN } from '../physics/gas/disc-structure';
 import { params as gasPriors } from '../physics/data/params';
 import { columnSigma, fieldStretch } from '../physics/gas/turbulence';
 import { localCavity } from '../subsystems/local-ism';
@@ -24,11 +25,28 @@ export const VT_FILL_COMP_FLOATS = 24;
 export interface VtIsm { alfvenMach?: number; drivingB?: number; localIsm?: number; localBubble?: number }
 
 /**
+ * Largest eddies over the rms height of the molecular layer: 350 pc (gamer.ts)
+ * over the 95 pc of the Milky Way scene at the Sun. That the ratio holds at
+ * other radii is assumed: a layer cannot hold eddies much wider than itself.
+ */
+const EDDY_PER_HEIGHT = 3.7;
+/** Radius (scene units) at which the layer is high enough for the largest eddies, and their size at the centre over that, from the height a third of the way out. */
+export function eddyDrive(g: Float32Array, topPeriod: number): [number, number] {
+  const size = (i: number) => g[4 * (4 + 2 * i)]! * EDDY_PER_HEIGHT / topPeriod, radius = (i: number) => g[0]! * Math.exp(g[1]! * (i + .5) / GAS_TABLE);
+  let k = 0;
+  while (k < GAS_TABLE - 1 && size(k) < 1) k++;
+  let j = k;
+  while (j > 0 && radius(j) > radius(k) / 3) j--;
+  const x = radius(j) / radius(k);
+  return [radius(k), k ? Math.min(.9, Math.max(0, (size(j) - x) / (1 - x))) : 1];
+}
+
+/**
  * GAMER field parameters of a galaxy: the live march's rules (b scales the
  * log-column width, sub-Alfvenic fields move octaves to filaments, external
- * discs carry 1.4x contrast, Milky Way twirl 1.3), as dust-field.wgsl's uniform.
+ * discs carry 1.4x contrast), as dust-field.wgsl's uniform.
  */
-export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: boolean): Float32Array {
+export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: boolean, gasParams?: Float32Array): Float32Array {
   const kpcPerUnit = ctx.gas?.tables.kpcPerUnit ?? 1;
   const fp = defaultDustFieldParams(kpcPerUnit, ctx.winding);
   const b = ism.drivingB ?? gasPriors.drivingB;
@@ -37,6 +55,8 @@ export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: b
   // Planck/Edenhofer high-pass gradients: structure about 9% flatter than wide.
   fp.vertical = 1 / Math.sqrt(.846);
   if (external) fp.strength *= 1.4;
+  // The largest eddies (350 pc at 7 km/s) live 49 Myr, 3.7 turnovers of the layer at the Sun, and are
+  // half that old on average: 1.85 times the strain of one turnover (1.3 of the host's backtrace).
   fp.shear = 1.3;
   if (ctx.gas) {
     const g = ctx.gas.tables.profiles;
@@ -44,6 +64,7 @@ export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: b
   }
   fp.regime *= fieldStretch(ma) / fieldStretch(gasPriors.alfvenMach);
   fp.strength *= columnSigma(10, b) / columnSigma(10, gasPriors.drivingB);
+  if (gasParams && !lutReady) fp.drive = eddyDrive(gasParams, fp.topPeriod);
   if (!lutReady) fp.strength = 0;
   return dustFieldUniform(fp);
 }
@@ -65,18 +86,22 @@ export interface VtSystemTableInput {
   halo?: { z: number; height: number; r?: number; zExt?: number };
 }
 
+/** x the young-star weight of the gas map (unit integral over the disc, scene units): the exponent of gas-maps.ts CALM_LOSS. */
+export const calmLoss = (g: Float32Array, k: number) =>
+  CALM_LOSS * g[4 * (GAS_PARAM_VEC4 - 1) + 1]! * HALPHA_UNIT / HALPHA_PER_SFR / (SFR_SUN * 1e-3 * k * k);
+
 /** The system block of vt_tables (VT_SYSTEM_ROWS vec4 rows). */
 export function vtSystemRows(i: VtSystemTableInput): Float32Array {
   const rows = new Float32Array(4 * VT_SYSTEM_ROWS);
   const k = i.ctx.gas?.tables.kpcPerUnit ?? 1;
-  rows.set(vtDustField(i.ctx, i.ism, i.lutReady), 4 * VtSysRow.field);
+  rows.set(vtDustField(i.ctx, i.ism, i.lutReady, i.gasParams), 4 * VtSysRow.field);
   const shear = i.ctx.gas?.tables.shear;
   if (shear) rows.set(shear.turn.slice(0, 16), 4 * VtSysRow.shear);
   rows.set([i.ctx.winding, shear ? shear.maxR / k : 1, k, i.localPerWorld], 4 * VtSysRow.misc);
   const g = i.gasParams;
   // GasMapParams: geom, bubble0, bubble1, misc, rows[2 * GAS_TABLE], clouds.
   rows.set([g[0]!, g[1]!, g[2]!, g[12]!], 4 * VtSysRow.gas);
-  rows.set([g[14]!, 1, i.rootLevel, i.maxLevel], 4 * VtSysRow.misc2);
+  rows.set([g[14]!, calmLoss(g, k), i.rootLevel, i.maxLevel], 4 * VtSysRow.misc2);
   rows.set(g.subarray(16, 16 + 8 * GAS_TABLE), 4 * VtSysRow.gasRows);
   if (i.halo) rows.set([i.halo.r ?? 0, i.halo.z, i.halo.height, i.halo.zExt ?? 0], 4 * VtSysRow.halo);
   return rows;
@@ -163,9 +188,12 @@ export function vtSystemComps(sysRows: Float32Array, comps: Float32Array, gasBlo
   }
 }
 
-/** One gas layer's block of vt_tables (VT_GAS_BLOCK_ROWS rows): its GasMapParams. */
-export function vtGasBlock(gasParams: Float32Array): Float32Array {
-  return gasParams.slice(0, 4 * VT_GAS_BLOCK_ROWS);
+/** One gas layer's block of vt_tables (VT_GAS_BLOCK_ROWS rows): its GasMapParams, then hydrogen per dust. */
+export function vtGasBlock(gasParams: Float32Array, hydrogen: Float32Array): Float32Array {
+  const out = new Float32Array(4 * VT_GAS_BLOCK_ROWS);
+  out.set(gasParams.subarray(0, 4 * GAS_PARAM_VEC4));
+  out.set(hydrogen, 4 * GAS_PARAM_VEC4);
+  return out;
 }
 
 /**

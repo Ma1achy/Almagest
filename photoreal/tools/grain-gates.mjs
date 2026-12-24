@@ -3,8 +3,9 @@ import { createServer } from 'vite';
 import { chromium } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { freePort } from './free-port.mjs';
 
-const server = await createServer({ server: { port: 0 }, envFile: false });
+const server = await createServer({ server: { port: await freePort(), strictPort: true }, envFile: false });
 await server.listen();
 const browser = await chromium.launch({ channel: 'chrome', args: [
   '--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist',
@@ -138,7 +139,7 @@ try {
       @group(0) @binding(4) var<storage,read_write> result:array<f32>;
       @compute @workgroup_size(8,8)
       fn probe(@builtin(global_invocation_id) id:vec3u) {
-        result[id.y*512u+id.x]=detector_image(vec2f(id.xy)+0.5).y;
+        result[id.y*512u+id.x]=detector_image(vec2f(id.xy)+0.5,optical_at(vec2f(id.xy)+0.5)).y;
       }`;
     const pipe=await device.createComputePipelineAsync({layout:'auto',compute:{module:device.createShaderModule({code}),entryPoint:'probe'}});
     const U=GPUBufferUsage;

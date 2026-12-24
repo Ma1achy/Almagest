@@ -1,4 +1,5 @@
 // #import ../splat-types.wgsl
+// #import ../packed-light.wgsl
 
 // Bind group 0 of the sky/compose pass: its two extra uniforms and every binding. Shared by all modules.
 
@@ -19,7 +20,7 @@ struct SkyLensExtraUniform {
   sky_fx_cfg: vec4<f32>,
   // vec4 7: x = artefact_mode_id, y = source radiance (nMgy/arcsec²), z = galaxy_is_ellip, w = survey mode
   artefact_cfg: vec4<f32>,
-  // vec4 8: x = Galactic foreground stars, y = space CCD dither sequence, zw reserved
+  // vec4 8: x = Galactic foreground stars, y = space CCD dither sequence, z = bitmask of channels with no sky model, w reserved
   foreground_cfg: vec4<f32>,
 }
 
@@ -33,3 +34,31 @@ struct SkyLensExtraUniform {
 @group(0) @binding(12) var<storage, read> telescope_flux: array<vec4<f32>>;
 @group(0) @binding(14) var<storage, read> auto_exp_ro: array<f32>;
 @group(0) @binding(15) var<uniform> u_cam_opt: CameraOpticsUniform;
+
+// The star system in front (body/trace.wgsl): its light, the share that passes, and per frame the
+// galaxy's dust column and light between it and the eye.
+@group(0) @binding(27) var layer_light: texture_2d<u32>;
+@group(0) @binding(28) var layer_through: texture_2d<f32>;
+@group(0) @binding(29) var layer_front: texture_2d<f32>;
+
+// F + S_near + T L + through (M - F + S_far + T_all sky). `cut` is S_near + through (M + S_far) from the raster; `whole` adds the sky.
+fn with_layer(p: vec2u, cut: vec3f, whole: vec3f) -> vec3f {
+  let passes = textureLoad(layer_through, p, 0).rgb;
+  let front = textureLoad(layer_front, vec2u(0), 0);
+  let light = unpack_light(textureLoad(layer_light, p, 0).x);
+  return cut + passes * (whole - cut) + (1. - passes) * front.yzw + exp(-obs.k_ext_flags.xyz * front.x) * light;
+}
+
+// The raster's light and dust column at a pixel.
+fn raster_light(i: u32) -> vec4f {
+  if (!packs_light(obs)) { return fg_emission[i]; }
+  let pair = fg_emission[i>>1u];
+  let own = select(pair.xy,pair.zw,(i&1u)==1u);
+  return vec4f(unpack_light(bitcast<u32>(own.x)),own.y);
+}
+
+// One pixel of the telescope's image: a packed word on live frames.
+fn telescope_pixel(i: u32) -> vec4f {
+  if (packs_light(obs)) { return vec4f(unpack_light(bitcast<u32>(telescope_flux[i>>2u][i&3u])),0); }
+  return telescope_flux[i];
+}

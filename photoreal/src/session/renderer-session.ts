@@ -1,9 +1,12 @@
 import { filmDevice } from '../photometric/film/device';
 import { setFocalLength, optics } from '../rosse-core/optical-zoom';
-import { installIdeal } from '../graph/observe';
+import { installIdeal, installLook } from '../graph/observe';
+import { DEFAULT_LOOK } from '../graph/looks';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
 import { bindCamera, instrumentFor, placeTarget } from '../rosse-core/camera-state';
 import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
+import { flightFrames } from '../photometric/scene/frames';
+import { systemFrames, type BodyScene } from '../photometric/body/scene';
 import { galaxyScale, renderGrid } from '../photometric/scene/units';
 import { INITIAL_SCENARIO } from '../photometric/generated/config';
 // One renderer session: the GPU device and renderer, plus the scene, camera and instrument state
@@ -18,6 +21,7 @@ import {
   defaultCamera,
   enterFlyFromOrbit,
   enterOrbitFromFly,
+  ride,
   stepFlyCamera,
   type CameraControlMode,
   type CameraGeometryPolicy,
@@ -40,6 +44,7 @@ import {
   MERGER_MAX_MTIME,
 } from '../photometric/sim/merger-sim';
 import { REGISTERED_BANDS, SURVEY_PRESETS } from '../photometric/spectra';
+import { CENTRE_UM, channelBand, wavelengthLabel } from '../photometric/physics/spectrum/passband';
 import { tierBudgets } from '../photometric/subsystems/galaxy-field';
 import type {
   DebugOverlayConfig,
@@ -54,6 +59,9 @@ import {
   makeDefaultDebugConfig,
   makeDefaultObs,
 } from './defaults';
+
+/** One channel of `observeBands`. */
+export interface ChannelChoice { um: number; width?: number | null }
 
 export type BackendKind = Awaited<ReturnType<PhotometricGalaxyRenderer['init']>>;
 
@@ -103,7 +111,7 @@ export const NO_FLY_INPUT: Readonly<FlyInputState> = Object.freeze({
 export function defaultSessionState(width: number, height: number, scenarioId: string = INITIAL_SCENARIO): SessionState {
   const scenario = findScenario(scenarioId);
   const obs=makeDefaultObs();
-  installIdeal(obs);
+  if (DEFAULT_LOOK) installLook(obs, DEFAULT_LOOK); else installIdeal(obs);
   Object.assign(obs, scenario.obsPatch);
   return {
     params: ensureParamDefaults(structuredClone(scenario.params)),
@@ -177,6 +185,16 @@ export class RendererSession {
     const backend = await renderer.init();
     return new RendererSession(renderer, backend, initial(renderer), scenarioId);
   }
+
+  /** Put a star system in the scene, or take it out. */
+  setBodies(scene: BodyScene | null): void {
+    this.renderer.bodies = scene;
+    this.system = scene ? systemFrames(scene) : undefined;
+    ride(this.camera, this.flightFrames());
+    this.markDirty();
+  }
+  private system?: ReturnType<typeof systemFrames>;
+  flightFrames() { return flightFrames(galaxyScale(this.params), this.system); }
 
   private useScenario(scenario: GalaxyScenarioSpec): void {
     this.activeScenario = scenario;
@@ -351,6 +369,9 @@ export class RendererSession {
       throw new RangeError('Invalid focal length');
     if (patch.apertureDiameterM !== undefined && !(Number.isFinite(patch.apertureDiameterM) && patch.apertureDiameterM>0))
       throw new RangeError('Invalid pupil diameter');
+    // A look and its bands belong together, whoever sets it.
+    if (!patch.bandIds && patch.look && patch.look !== this.obs.look) installLook(this.obs, patch.look);
+    else if (!patch.bandIds && 'look' in patch && !patch.look && this.obs.look) installIdeal(this.obs);
     Object.assign(this.obs, patch);
     if (patch.redshiftZ !== undefined || patch.distanceMpc !== undefined) {
       if (patch.redshiftZ === undefined) this.obs.redshiftZ = 0;
@@ -393,6 +414,8 @@ export class RendererSession {
   applySurveyPreset(pid: SurveyPresetId): void {
     const obs = this.obs;
     delete obs.pressProcessing;
+    delete obs.look;
+    delete obs.showAtRest;
     obs.surveyPreset = pid;
     delete obs.gainEPerAdu;
     delete obs.surveyReplay;
@@ -449,22 +472,28 @@ export class RendererSession {
     this.markDirty();
   }
 
-  /** Observe three bands around `centerUm` (clamped to 0.12-500 µm); returns the clamped centre. */
+  /** Observe three neighbouring bands about `centerUm`, held inside the spectrum's physical ends (`CENTRE_UM`); returns the centre used. */
   applyContinuousWavelength(centerUm: number): number {
-    const clamped = Math.min(Math.max(centerUm, 0.12), 500.0);
-    const trip = continuousWavelengthTriplet(clamped);
+    const centre = Math.min(Math.max(centerUm, CENTRE_UM[0]), CENTRE_UM[1]);
+    this.observeBands(continuousWavelengthTriplet(centre).map((um) => ({ um })) as [ChannelChoice, ChannelChoice, ChannelChoice]);
+    return centre;
+  }
+
+  /**
+   * Observe any three channels: a centre (um) and a width in ln(wavelength)
+   * each, from 100 Hz radio to 1e20 eV gamma rays, in any mix. Without a
+   * width the filter is the default 14 % Gaussian. Throws outside that range.
+   */
+  observeBands(channels: readonly [ChannelChoice, ChannelChoice, ChannelChoice]): void {
+    for (const { um, width } of channels) channelBand(um, width);
     const obs = this.obs;
     obs.surveyPreset = 'custom_lambda';
     obs.halphaNarrowbandWeight = 0;
     obs.bandIds = ['custom_r', 'custom_g', 'custom_b'];
-    obs.bandWavelengthsUm = trip;
-    obs.bandLabels = [
-      `${trip[0].toFixed(2)} µm`,
-      `${trip[1].toFixed(2)} µm`,
-      `${trip[2].toFixed(2)} µm`,
-    ];
+    obs.bandWavelengthsUm = channels.map((c) => c.um) as [number, number, number];
+    obs.bandWidths = channels.some((c) => c.width != null) ? channels.map((c) => c.width ?? null) as ObsState['bandWidths'] : undefined;
+    obs.bandLabels = channels.map((c) => wavelengthLabel(c.um)) as [string, string, string];
     this.markDirty();
-    return clamped;
   }
 
   // ------------------------------------------------------------------ camera
@@ -519,7 +548,8 @@ export class RendererSession {
     }
 
     if (this.camera.mode === 'fly') {
-      const moved = stepFlyCamera(this.camera, fly, dtSec, this.renderer.getStructureAnchors());
+      const moved = stepFlyCamera(this.camera, fly, dtSec, this.renderer.getStructureAnchors(),
+        this.flightFrames());
       if (moved) this.dirty = true;
     }
     return timelineMoved;

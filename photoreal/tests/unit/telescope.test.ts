@@ -1,7 +1,8 @@
 import { serialFFT } from './telescope-serial';
 import aces from '../../src/shaders/photometric/sky-and-lensing/aces.wgsl?raw';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import telescope from '../../src/shaders/photometric/telescope.wgsl?raw';
+import telescopeStages from '../../src/shaders/photometric/telescope.wgsl?raw';
+import floatPlanes from '../../src/shaders/photometric/light-planes.wgsl?raw';
 import records from '../../src/shaders/photometric/scene-buffers.wgsl?raw';
 import detector from '../../src/shaders/photometric/sky-and-lensing/detector.wgsl?raw';
 import display from '../../src/shaders/photometric/sky-and-lensing/display.wgsl?raw';
@@ -38,6 +39,8 @@ import type { OpticalGrid } from '../../src/photometric/observe/psf';
 // The synchronous FFT cases can occupy a worker for over a minute.
 // Let Vitest acknowledge progress between cases, as in splat.test.ts.
 afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
+
+const telescope = floatPlanes + '\n' + telescopeStages;
 
 const sum = (a: Float64Array) => a.reduce((s, x) => s + x, 0);
 
@@ -234,7 +237,7 @@ describe('global telescope', () => {
   });
   it('shares the telescope between display and optics only', () => {
     const ctx = createFrameContext(
-      {} as FrameBindings,
+      { body: { scene: null } } as unknown as FrameBindings,
       () => undefined,
       () => undefined,
     );
@@ -316,11 +319,19 @@ it('transforms an impulse with the shader butterflies and an asymmetric transfer
   const scene = new Float32Array(64);
   scene[20] = 1;
   const out = new Float32Array(64);
-  const transfer = new Float32Array(2 * n * n);
-  for (let i = 0; i < n * n; i++) {
-    const phase = (-2 * Math.PI * ((i % n) + Math.floor(i / n))) / n;
-    transfer[2 * i] = 0.7 + 0.3 * Math.cos(phase);
-    transfer[2 * i + 1] = 0.3 * Math.sin(phase);
+  const area = (n / 2 + 1) * n * 2;
+  const transfer = new Float32Array(3 * area);
+  for (let x = 0; x <= n / 2; x++) {
+    for (let y = 0; y < n; y++) {
+      const phase = (-2 * Math.PI * (x + y)) / n;
+      const re = 0.7 + 0.3 * Math.cos(phase);
+      const im = 0.3 * Math.sin(phase);
+      for (let c = 0; c < 3; c++) {
+        const idx = c * area + 2 * (x * n + y);
+        transfer[idx] = re;
+        transfer[idx + 1] = im;
+      }
+    }
   }
   const roots = Float32Array.from({ length: n }, (_, i) =>
     (i % 2 ? Math.sin : Math.cos)((-2 * Math.PI * Math.floor(i / 2)) / n),
@@ -329,16 +340,17 @@ it('transforms an impulse with the shader butterflies and an asymmetric transfer
     cfg,
     new Uint32Array(scene.buffer),
     out,
-    new Float32Array(2 * n * n),
+    new Float32Array(3 * area),
     transfer,
-    Float32Array.of(0, 0, 0, 1),
+    Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1),
     roots,
     new Float32Array(8),
     new Float32Array(64),
   ];
   exec.dispatchWorkgroups('separate', 1, { 0: bindings });
-  for (const name of ['rows', 'columns', 'finish'])
-    exec.dispatchWorkgroups(name, name === 'finish' ? 4 : n, { 0: bindings });
+  exec.dispatchWorkgroups('rows3', [n, 1, 1], { 0: bindings });
+  exec.dispatchWorkgroups('columns', [n / 2 + 1, 1, 3], { 0: bindings });
+  exec.dispatchWorkgroups('finish3', [4, 1, 1], { 0: bindings });
   expect(out[20]).toBeCloseTo(0.7, 6);
   expect(out[40]).toBeCloseTo(0.3, 6);
   expect(out.reduce((s, x) => s + x, 0)).toBeCloseTo(1, 6);
@@ -350,12 +362,13 @@ it('transforms an impulse with the shader butterflies and an asymmetric transfer
   scene[20] = 3;
   exec.dispatchWorkgroups('separate', 1, { 0: bindings });
   expect(scene[20]).toBeCloseTo(2, 6);
-  for (let i = 0; i < n * n; i++) {
-    transfer[2 * i] = 1;
-    transfer[2 * i + 1] = 0;
+  for (let i = 0; i < transfer.length; i += 2) {
+    transfer[i] = 1;
+    transfer[i + 1] = 0;
   }
-  for (const name of ['rows', 'columns', 'finish'])
-    exec.dispatchWorkgroups(name, name === 'finish' ? 4 : n, { 0: bindings });
+  exec.dispatchWorkgroups('rows3', [n, 1, 1], { 0: bindings });
+  exec.dispatchWorkgroups('columns', [n / 2 + 1, 1, 3], { 0: bindings });
+  exec.dispatchWorkgroups('finish3', [4, 1, 1], { 0: bindings });
   expect(out[20]).toBeCloseTo(2.7, 6);
   expect(out[40]).toBeCloseTo(0.3, 6);
   expect(out.reduce((a, b) => a + b, 0)).toBeCloseTo(3, 6);
@@ -398,6 +411,7 @@ it('bleeds a saturated optical image only along the enabled CCD column', () => {
     var<private> u_cam_opt:Camera;
     var<private> u_sky:Sky;
     @group(0) @binding(0) var<storage,read> telescope_flux:array<vec4<f32>>;
+    fn telescope_pixel(i:u32) -> vec4f { return telescope_flux[i]; }
     @group(0) @binding(1) var<storage,read_write> pixels:array<vec4<f32>>;
     ${detector.slice(detector.indexOf('fn optical_at'), detector.indexOf('fn expose'))}
     @compute @workgroup_size(1)
@@ -420,13 +434,13 @@ it('bleeds a saturated optical image only along the enabled CCD column', () => {
   }
 });
 
-// Execute the actual dispatch plan, including uniform offsets, packed spectra
-// and the workgroup butterflies. A small workgroup limit forces the same
-// partitioning as the long-wave survey without interpreting millions of lanes.
-it.each([1, 6])('matches the original FFT on random RGB scenes at radius %i', (radius) => {
+// Execute the actual narrow multi-layer dispatch plan, including uniform offsets,
+// separation, and workgroup butterflies.
+it('matches the original FFT on random RGB scenes at radius 1', () => {
+  const radius = 1;
   const n = 16,
     w = 15,
-    h = radius === 6 ? 45 : 5; // Force a second batch of source spectra.
+    h = 5;
   let seed = 237;
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -451,10 +465,8 @@ it.each([1, 6])('matches the original FFT on random RGB scenes at radius %i', (r
     serialFFT(telescope, 16);
   const exec = new WgslExec(new WgslParser().parse(code));
   type Group = { resource: { buffer: ArrayBuffer } }[];
-  // At radius 6, pack two shifted transfers per binding to split the gather.
-  const packed = radius === 6 ? { maxStorageBufferBindingSize: 2 * (n / 2 + 1) * n * 8 } : {};
   const device = {
-    limits: { minUniformBufferOffsetAlignment: 256, ...packed },
+    limits: { minUniformBufferOffsetAlignment: 256 },
     createTexture: () => ({}),
     createShaderModule: () => ({}),
     createBindGroupLayout: () => ({}),
@@ -470,6 +482,7 @@ it.each([1, 6])('matches the original FFT on random RGB scenes at radius %i', (r
   let bindings: (Uint32Array | Float32Array)[] = [];
   let stage = '';
   const enc = {
+    clearBuffer: vi.fn(),
     copyTextureToBuffer: (_: unknown, { buffer }: { buffer: ArrayBuffer }) =>
       new Float32Array(buffer).set(scene),
     beginComputePass: () => ({
@@ -486,7 +499,7 @@ it.each([1, 6])('matches the original FFT on random RGB scenes at radius %i', (r
         stage = name;
       },
       dispatchWorkgroups: (x: number, y: number, z: number) => {
-        exec.dispatchWorkgroups(stage, [stage === 'gather' ? n * (n / 2 + 1) : x, y, z], {
+        exec.dispatchWorkgroups(stage, [x, y, z], {
           0: bindings,
         });
       },
@@ -541,6 +554,23 @@ it.each([1, 6])('matches the original FFT on random RGB scenes at radius %i', (r
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
+});
+
+it('routes wide PSFs onto the anti-aliased pyramid tier by default with exact mass conservation', () => {
+  const plan = buildTransferPlan(TELESCOPE_PRESETS.jwst, 512, 512, {});
+  expect(plan.pyramid).toBeDefined();
+  expect(plan.pyramid!.levels).toBe(4);
+  for (let c = 0; c < 3; c++) {
+    expect(plan.pyramid!.interiorMassAA[c]).toBeCloseTo(1, 5);
+    const dc =
+      plan.pyramid!.otfs64[0]![c * 33 * 64 * 2]! +
+      plan.pyramid!.otfs64[1]![c * 33 * 64 * 2]! +
+      plan.pyramid!.otfs64[2]![c * 33 * 64 * 2]! +
+      (plan.pyramid!.stockhamOtf?.[c * 257 * 512 * 2] ?? 0);
+    expect(dc).toBeCloseTo(1, 5);
+  }
+  const narrowPlan = buildTransferPlan(TELESCOPE_PRESETS.hst, 512, 512, {}, undefined, true);
+  expect(narrowPlan.pyramid).toBeUndefined();
 });
 
 it.each([256, 512, 1024])('packs exactly the reference f32 transfer at size %i', (n) => {
@@ -724,6 +754,66 @@ it('exchanges equal and opposite charge across a DECam N1 boundary',()=>{
   expect(cells[8]).toBeCloseTo(-125,3);
 });
 
+it('builds and transfers narrow and wide plans in the worker module', async () => {
+  const replies: { key: string; plan: ReturnType<typeof buildTransferPlan> }[] = [];
+  const scope: { onmessage?: (event: { data: unknown }) => void; postMessage: (data: never, transfer: ArrayBuffer[]) => void } = {
+    postMessage: (data, transfer) => { replies.push(structuredClone(data, { transfer })); },
+  };
+  vi.stubGlobal('self', scope);
+  try {
+    await import('../../src/photometric/gpu/telescope-worker');
+    const grids = [
+      { ...TELESCOPE_PRESETS.hst, pixelScaleArcsec: .5 },
+      { ...TELESCOPE_PRESETS.jwst, pixelScaleArcsec: .03 },
+    ];
+    grids.forEach((grid, i) => scope.onmessage!({ data: { key: String(i), grid, width: 272, height: 32, limits: {}, approximate: true } }));
+    expect(replies.map(r => r.key)).toEqual(['0', '1']);
+    grids.forEach((grid, i) => expect(replies[i]!.plan).toEqual(buildTransferPlan(grid, 272, 32, {}, undefined, true)));
+    expect(replies.map(r => Boolean(r.plan.pyramid))).toEqual([false, true]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('never binds a writable buffer twice in one dispatch', () => {
+  const groups: { layout: unknown; buffers: unknown[] }[] = [];
+  const device = {
+    limits: { minUniformBufferOffsetAlignment: 256, maxComputeWorkgroupsPerDimension: 65535 },
+    createTexture: vi.fn(),
+    createShaderModule: vi.fn(),
+    createBindGroupLayout: (d: GPUBindGroupLayoutDescriptor) => d,
+    createPipelineLayout: vi.fn(),
+    createComputePipeline: ({ compute }: { compute: { entryPoint: string } }) => compute.entryPoint,
+    createBuffer: ({ size }: GPUBufferDescriptor) => ({ size, destroy: vi.fn() }),
+    createBindGroup: ({ layout, entries }: GPUBindGroupDescriptor) => {
+      groups.push({ layout, buffers: [...entries].map(e => (e.resource as GPUBufferBinding).buffer) });
+      return {};
+    },
+    queue: { writeBuffer: vi.fn() },
+  } as unknown as GPUDevice;
+  vi.stubGlobal('GPUBufferUsage', {}).stubGlobal('GPUTextureUsage', {}).stubGlobal('GPUShaderStage', {});
+  try {
+    const jwst = { ...TELESCOPE_PRESETS.jwst, pixelScaleArcsec: .03 };
+    const layered = { ...jwst, supplements: [{ wavelengths: jwst.survey.wavelengthsUm, narrow: false }] };
+    const hst = { ...TELESCOPE_PRESETS.hst, pixelScaleArcsec: .5 };
+    for (const grid of [jwst, layered, hst, { ...hst, supplements: layered.supplements }]) {
+      groups.length = 0;
+      const pass = new TelescopePass(device, 272, 32);
+      pass.prepare(grid, undefined, false, true);
+      // A raster drawn straight into the pass replaces one read-only binding.
+      const raster = (pass as unknown as { rasterBindings?: unknown[] }).rasterBindings;
+      const all = groups.map(g => g.buffers).filter(b => b.length === 9);
+      if (raster) all.push(raster);
+      expect(all.length).toBeGreaterThan(0);
+      expect(Boolean((pass as unknown as { activePyramid?: object }).activePyramid)).toBe(grid.camera === jwst.camera);
+      for (const b of all) for (const w of [1, 2, 3, 8])
+        expect(b.filter(other => other === b[w])).toHaveLength(1);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('draws with the previous plan while a worker builds the next scale', () => {
   const device = {
     limits: { minUniformBufferOffsetAlignment: 256, maxComputeWorkgroupsPerDimension: 65535 },
@@ -754,12 +844,19 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     const pass = new TelescopePass(device, 16, 16);
     const ready = vi.fn();
     pass.onPlan = ready;
-    // The first plan is built in place, so the first frame is complete.
+    // Real optics are slow. The first frame draws Gaussians of the right width.
     pass.prepare(at(.5), undefined, false, true);
-    expect(build).toHaveBeenCalledTimes(1);
+    expect(build).not.toHaveBeenCalled();
+    expect(pass.pending).toBe(true);
+    const first = posts.shift()!;
+    worker!.onmessage({ data: { key: first.key, plan: buildTransferPlan(first.grid, first.width, first.height, first.limits) } });
+    expect(ready).toHaveBeenCalledTimes(1);
+    pass.prepare(at(.5), undefined, false, true);
     expect(pass.pending).toBe(false);
+    ready.mockClear();
+    build.mockClear();
     pass.prepare(at(.55), undefined, false, true);
-    expect(build).toHaveBeenCalledTimes(1);
+    expect(build).not.toHaveBeenCalled();
     expect(pass.pending).toBe(true);
     expect(posts.map(m => m.grid.pixelScaleArcsec)).toEqual([2 ** (Math.round(Math.log2(.55) * 64) / 64)]);
     const reply = ({ key, grid, width, height, limits }: Message) =>
@@ -787,8 +884,9 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     expect(pass.pending).toBe(false);
     // A jump beyond a quarter octave is never drawn with the old plan.
     pass.prepare(at(1.2), undefined, false, true);
-    expect(build).toHaveBeenCalledTimes(2);
-    expect(pass.pending).toBe(false);
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(pass.pending).toBe(true);
+    expect(JSON.stringify(posts.at(-1)!.grid.pixelScaleArcsec)).toBe(JSON.stringify(2 ** (Math.round(Math.log2(1.2) * 64) / 64)));
   } finally {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
