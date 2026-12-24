@@ -307,7 +307,7 @@ export class GpuContext {
     if (paused === this.paused) return;
     this.paused = paused;
     this.goodAt = 0;
-    if (!paused && this.phase === 'reconnecting' && !this.timer) void this.connect();
+    if (!paused && this.phase === 'reconnecting' && !this.timer) this.ask();
     this.onChange();
   }
 
@@ -358,11 +358,20 @@ export class GpuContext {
     if (this.phase !== 'failed' || this.lease) return false;
     this.failures = 0;
     this.phase = 'reconnecting';
-    if (!this.paused) void this.connect();
+    if (!this.paused) this.ask();
     return true;
   }
 
   private reload() { if (!this.onAdapterGone?.(true)) globalThis.location?.reload(); }
+
+  /** connect(), for who does not wait for it. What it cannot settle itself is an error of our own: said, and never a wait without end. */
+  private ask() {
+    this.connect().catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      this.faults.say(`Asking for the graphics device: ${error instanceof Error && error.stack || message}`);
+      if (!this.lease && this.phase === 'starting') this.stop(`Graphics unavailable. ${message}`);
+    });
+  }
 
   private async acquire(current: () => boolean): Promise<Lease | undefined> {
     // Adapters are single-use, even if the previous requestDevice failed.
@@ -574,7 +583,7 @@ export class GpuContext {
     this.tell('recovering', 'The browser took the graphics device away. Asking for a new one.');
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      if (!this.paused) void this.connect();
+      if (!this.paused) this.ask();
     }, 250 * 2 ** (this.failures - 1));
     this.onChange();
   }
@@ -590,7 +599,7 @@ export class GpuContext {
       if (device) { this.phase = 'starting'; this.tell('recovering', 'Setting the graphics up again.'); void this.buildOn(this.take(device)); return; }
       this.phase = 'reconnecting';
       this.tell('recovering', 'Asking for a graphics device.');
-      if (!this.paused) void this.connect();
+      if (!this.paused) this.ask();
     }), label);
     this.onChange();
   }

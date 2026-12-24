@@ -1,4 +1,5 @@
 // One worker of the pool: a catalogue that answers messages.
+import { answering } from '../core/spawn';
 import { openCatalogue, type Options, type Sky } from './catalogue';
 import type { Call, Reply } from './pool';
 
@@ -22,4 +23,4 @@ export function serve(post: (m: Reply, transfer: ArrayBuffer[]) => void) {
 }
 // in a browser's worker; tests call `serve` themselves
 const here = globalThis as unknown as { WorkerGlobalScope?: unknown; postMessage(m: unknown, t: Transferable[]): void; onmessage: ((e: { data: Call }) => void) | null };
-if (here.WorkerGlobalScope) { const answer = serve((m, t) => here.postMessage(m, t)); here.onmessage = e => void answer(e.data); }
+if (here.WorkerGlobalScope) { const answer = serve((m, t) => here.postMessage(m, t)); here.onmessage = answering(e => answer(e.data)); }
