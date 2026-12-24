@@ -43,6 +43,22 @@ const VT_ANCHOR_LEVEL: i32 = 20;
 const VT_CELL_BIAS: i32 = 0x40000000;
 const VT_GAS_BLOCK: u32 = 149u; // rows of one gas layer in vt_tables: its GasMapParams, then hydrogen per dust
 const VT_GAS_HI: u32 = 133u;    // first row of hydrogen per dust in a gas block (64 values)
+// One H II region (hii-march.wgsl says what its numbers are). Here, for gather.wgsl reads it in texts that have no march of regions.
+// rows of HII: written by tools/rows/write.mjs, do not edit
+const HII_ROWS: u32 = 12u;
+const HII_FRONT: u32 = 0u;  // radius, used, absorbed, widest
+const HII_MAP: u32 = 1u;  // x, y, size, core
+const HII_CLOUD: u32 = 2u;  // x, y, z, sigma
+const HII_LIGHT: u32 = 3u;  // peak, tau, line, stars
+const HII_GIANT: u32 = 4u;  // x, y, z, sigma
+const HII_GIANT_GAS: u32 = 5u;  // peak, radius, through, within
+const HII_CRAFT: u32 = 6u;  // block, walls, light, stars
+const HII_LINES: u32 = 7u;  // high, low, edge, mean
+const HII_PLACE: u32 = 8u;  // x, y, z, reach
+const HII_OWN: u32 = 9u;  // pc, system, halo, wall
+const HII_SUM: u32 = 10u;  // held, coming, push, drift
+const HII_RIM: u32 = 11u;  // sulphur, nitrogen
+// end of the rows of HII
 // vt_frame.epoch.w bits.
 const VT_FLAG_COUNT: u32 = 0x80000000u;  // count spans and samples (telemetry runs only)
 

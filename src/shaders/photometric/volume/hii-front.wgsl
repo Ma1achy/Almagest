@@ -2,7 +2,6 @@
 // of a region hold) and by the maker of the stored sum (hii-sum-fill.wgsl).
 @group(1) @binding(24) var t_hii: texture_2d_array<f32>;
 
-const HII_ROWS: u32 = 12u;
 // Mean of the [S II] group's share over a region's photons, 0.028 ln(1 + 1 / 0.028) (hii-clusters.ts RIM_MEAN).
 const HII_RIM_MEAN: f32 = 0.100889;
 const HII_MAX: u32 = 12u;
@@ -76,7 +75,7 @@ fn hii_smooth(cell: vec4f, uv: vec2f, l: u32) -> HiiSmooth {
 // vt_stir: layer 0 is the tile; 1 where its flow carries a point for a strain of 1/4, in eddy sizes (stir.ts, stirFlow).
 fn hii_flow(u: vec3f, strain: f32) -> vec3f { return (4.0 * strain) * vt_stir(u, 1.0).xyz; }
 // Every region has a part of the tile of its own, by its place in its galaxy.
-fn hii_place(row: u32, p: vec3f, L: f32) -> vec3f { return p / (3.0 * L) + fract(0.137 * vt_tables[row + 9u].x * vt_tables[row + 8u].xyz); }
+fn hii_place(row: u32, p: vec3f, L: f32) -> vec3f { return p / (3.0 * L) + fract(0.137 * vt_tables[row + HII_OWN].x * vt_tables[row + HII_PLACE].xyz); }
 // Nothing at the star, where all directions meet.
 fn hii_ease(r: f32, R: f32) -> f32 { return r / (r + 0.15 * R); }
 // The large eddies: one read. Their strain is the most an eddy can take nearly everywhere, whatever the gas, so only the
@@ -85,7 +84,7 @@ fn hii_stir(row: u32, p: vec3f, px: f32) -> vec4f { // w: the eddies' own x, uni
   let R = vt_tables[row].x;
   let L = 0.4 * R;
   let u = hii_place(row, p, L);
-  let own = vt_tables[row + 10u].zw;
+  let own = vt_tables[row + HII_SUM].zw;
   let ease = hii_ease(length(p), R);
   if (own.x > 0.0) {
     let strain = min(own.y / sqrt(L), 0.25);
@@ -102,7 +101,7 @@ fn hii_stir(row: u32, p: vec3f, px: f32) -> vec4f { // w: the eddies' own x, uni
 // A map holds one radius a direction, so its own fine detail can only be bumps on a ball or rays from the star; read much
 // coarser than this it loses the torn sheets that shadows make. The march reads it at this angle (radians, to the nearest level) and takes what is finer from the gas itself, where it is: hii_shift.
 const HII_ANGLE: f32 = 0.028;
-fn hii_texel(row: u32) -> f32 { return 3.5449077 / vt_tables[row + 1u].z; }
+fn hii_texel(row: u32) -> f32 { return 3.5449077 / vt_tables[row + HII_MAP].z; }
 fn hii_base(row: u32) -> f32 { return round(max(log2(HII_ANGLE / hii_texel(row)), 0.0)); }
 fn hii_patch(row: u32) -> f32 { return hii_texel(row) * exp2(hii_base(row)); }
 // The gas field at the last sample over its mean on that patch, and vt_lag there.
@@ -121,7 +120,7 @@ fn hii_shift(k: HiiKnot, lag: f32) -> f32 {
 // map (1/80 of the radius), so the map is not read again: only the distance to the front changes. Left out where they are
 // under a pixel, where they are weak, and away from the front, where all the gas is lit or none is.
 fn hii_small(row: u32, p: vec3f, px: f32, front: f32, swept: f32) -> f32 {
-  let own = vt_tables[row + 10u].zw;
+  let own = vt_tables[row + HII_SUM].zw;
   let L = 0.05 * vt_tables[row].x;
   if (own.x <= 0.0) { return 0.0; }
   let r = length(p);
@@ -138,7 +137,7 @@ fn hii_knot(row: u32, p0: vec3f, px: f32) -> HiiKnot {
   let stir = hii_stir(row, p0, px);
   let p = p0 + stir.xyz;
   let g = vt_tables[row];
-  let cell = vt_tables[row + 1u];
+  let cell = vt_tables[row + HII_MAP];
   let r = max(length(p), 1e-6);
   let uv = hii_oct(p / r);
   let lod = clamp(max(log2(px / r / hii_texel(row)), hii_base(row)), 0.0, log2(cell.z / 8.0));
@@ -218,14 +217,14 @@ fn hii_clumps(phi: f32, fp: f32, front: f32) -> f32 {
 // [S II] down) may come back only divided by its mean over the region's light, worked out with the region's map; the test is the line
 // totals near against far (hii-light.test.ts). Without that a region drawn from its map shone up to four times too strong in [O III].
 fn hii_layers(row: u32, s: f32, rho: f32, x: f32) -> vec4f {
-  let own = vt_tables[row + 7u];
+  let own = vt_tables[row + HII_LINES];
   let r = pow(1.0 - own.z, 0.3333333) / max(rho, 0.05);
   let u = s / own.z * r * r / max(x, 0.02);
   let hi = u * u / (1.0 + u * u);
-  return vec4f(hi / own.w, 1.0, (1.0 - hi) / ((1.0 + s / 0.15) * vt_tables[row + 11u].y), 1.0 / (1.0 + s / 0.028));
+  return vec4f(hi / own.w, 1.0, (1.0 - hi) / ((1.0 + s / 0.15) * vt_tables[row + HII_RIM].y), 1.0 / (1.0 + s / 0.028));
 }
 
 // No front of a mapped region goes beyond this radius (pc; hii-build's cap with room for the stirring).
 fn hii_lit(row: u32) -> f32 { return 1.3 * min(2.6 * vt_tables[row].x, vt_tables[row].w); }
 // ... nor any of its birth cloud beyond this.
-fn hii_own(row: u32) -> f32 { return max(hii_lit(row), 5.0 * vt_tables[row + 2u].w); }
+fn hii_own(row: u32) -> f32 { return max(hii_lit(row), 5.0 * vt_tables[row + HII_CLOUD].w); }

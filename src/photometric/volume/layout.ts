@@ -4,6 +4,7 @@
  * Every offset here is mirrored in WGSL; tests/unit/vt-node-layout.test.ts
  * checks the struct sizes against the shader via wgsl_reflect.
  */
+import { Table } from '../../engine/table';
 import { VT_LEVEL_BIAS } from './lattice';
 
 /** VtNode: 20 words, 80 B. */
@@ -117,8 +118,13 @@ export const VT_FRAME_SIZES = {
 } as const;
 export const VtFrameRow = firstRows(VT_FRAME_SIZES);
 export const VT_FRAME_ROWS = allRows(VT_FRAME_SIZES);
-/** Rows of one H II region (hii-march.wgsl), after the gas blocks. */
-export const VT_HII_ROWS = 12;
+/** One H II region, after the gas blocks. hii-march.wgsl says what each number is; its constants there (HII_MAP and so on) are written from this list. */
+export const HiiRows = new Table('HII', {
+  front: ['radius', 'used', 'absorbed', 'widest'], map: ['x', 'y', 'size', 'core'], cloud: ['x', 'y', 'z', 'sigma'], light: ['peak', 'tau', 'line', 'stars'],
+  giant: ['x', 'y', 'z', 'sigma'], giantGas: ['peak', 'radius', 'through', 'within'], craft: ['block', 'walls', 'light', 'stars'], lines: ['high', 'low', 'edge', 'mean'],
+  place: ['x', 'y', 'z', 'reach'], own: ['pc', 'system', 'halo', 'wall'], sum: ['held', 'coming', 'push', 'drift'], rim: ['sulphur', 'nitrogen'],
+} as const);
+export const VT_HII_ROWS = HiiRows.rows;
 
 export const VT_BAND_ROWS = 5;
 export const VT_COLOUR_ROWS = 4;
