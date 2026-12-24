@@ -167,7 +167,7 @@ fn noise3(cell: vec3i, f: vec3f, seed: u32) -> f32;
 
 | Thing | Fits by | Changed in the interface for it |
 |---|---|---|
-| Spores, Astrophage on a star | Hangs from the star as from a planet: share of the surface, then streams (volume), then single cells (points, mesh). Black shells are matter at 370 K; the 26 µm drive is a line in `bandRows` with a direction, which `Way` gives | `veils`; and the field `medium` holds for a star's gas too, so light push and drag have one source |
+| Spores, plasma life on a star | Hangs from the star as from a planet: share of the surface, then streams (volume), then single cells (points, mesh). Black shells are matter at 370 K; the 26 µm drive is a line in `bandRows` with a direction, which `Way` gives | `veils`; and the field `medium` holds for a star's gas too, so light push and drag have one source |
 | Rock life in thick CO2 | Animals with other substances and a slow gait | The **sound view**: same See stage, sound sources in place of lights, `matter_sound` in place of `matter_light`. Substances therefore also carry density and stiffness. The echo is late by path over speed, worked out from when the pulse left, so nothing is stored |
 | Roads, railways, canals, cities | A network is solved for a large cell; its pieces are items. Cities are blocks along it | `region`; pieces change `land.height` and `land.matter` as operators in every page they touch |
 | Swarm round a star | Level 0 is **the star itself**, dimmer, with warm light added; then a thin shell (volume), then bodies (mesh). Heat given back is Planck light at its own temperature | `veils` gives the share let through **by direction**, and `light_at` asks it like any other blocker. So planets cool and shadows fall without knowing about swarms |
