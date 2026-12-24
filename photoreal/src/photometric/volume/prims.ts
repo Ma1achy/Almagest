@@ -14,9 +14,13 @@ import { vtCellSize, vtVoxel } from './lattice';
 import { packPrim, type VtTree } from './tree';
 
 type V3 = [number, number, number];
+/** What single precision leaves of a centre, as a prim's first row (vt_from_centre): the two add up to the real place. */
+export const fineCentre = (c: V3): number[][] => [c.map(x => x - Math.fround(x)), [0, 0, 0], [0, 0, 0]];
 export interface VtPrimSource { kind: number; centre: V3; rows?: number[][]; params?: number[]; params2?: number[]; lo: V3; hi: V3;
   /** An H II region as the merged light of a node counts it. */
-  sum?: RegionLight }
+  sum?: RegionLight;
+  /** Reaches this share of a node's edge further at every level: light spread over pixels, which grow with the nodes read. */
+  pad?: number }
 export interface RegionLight {
   at: V3;
   /** Line light by group (high-ion, hydrogen + continuum, [N II], [S II] and [O I]), then starlight, 1e6 Lsun r. */
@@ -130,7 +134,7 @@ export function attachPrims(tree: VtTree, system: number, prims: VtPrimSource[],
     const { lo, edge } = tree.box(n);
     const here = cand.filter(i => {
       const p = sorted[i]!;
-      const m = p.kind === VtPrimKind.CLUSTER ? GLOW * edge : 0;
+      const m = (p.kind === VtPrimKind.CLUSTER ? GLOW : p.pad ?? 0) * edge;
       return [0, 1, 2].every(k => p.lo[k]! - m < lo[k]! + edge && p.hi[k]! + m > lo[k]!);
     });
     const c = tree.word(n, VtNodeWord.child), m = regions.length ? mergedAt(tree.level(n), !c) : null;

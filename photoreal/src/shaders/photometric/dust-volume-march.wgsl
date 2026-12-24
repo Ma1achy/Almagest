@@ -757,6 +757,14 @@ fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32, wisp: f32) -> Light {
     (*hits).glow[i].at = at;
     (*hits).glow[i].begin = t1;
   }
+  for (var i = 0u; i < (*hits).nebs; i++) {
+    let g = (*hits).neb[i];
+    let at = vt_gauss_cdf(t1 - g.t, 1.0 / g.rate);
+    if (at > g.at) {
+      j += (l_nebula(0u) * g.val.x + l_nebula(1u) * g.val.y + l_nebula(2u) * g.val.z + l_rim() * g.val.w + l_nebula(3u) * g.young) * (at - g.at);
+    }
+    (*hits).neb[i].at = at;
+  }
   return j;
 }
 
@@ -1288,6 +1296,16 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0:
       // Gas drawn into a cloud is read by the walk that knows the clouds.
       let lim = select(min(reach, q.params.z), q.params.z, vt_tables[row + 5u].x <= 0.0 && vt_tables[row + 5u].y > 0.0);
       if (dot(near, near) <= lim * lim) { return true; }
+      continue;
+    }
+    if (kind == VT_PRIM_SHELL || kind == VT_PRIM_PN) {
+      let oc = ol - q.centre;
+      let ts = clamp(-dot(oc, dl) / max(dot(dl, dl), 1e-30), t0, t1);
+      let near = oc + ts * dl;
+      let fp = (fp0 + fp_rate * max(ts, 0.0)) * lw;
+      var lim2 = q.params.z * q.params.z + 7.5 * fp * fp;
+      if (kind == VT_PRIM_SHELL) { lim2 = rm_reach2(q, fp); }
+      if (dot(near, near) <= lim2) { return true; }
       continue;
     }
     if (kind != VT_PRIM_CLOUD && kind != VT_PRIM_CLUSTER) { continue; }

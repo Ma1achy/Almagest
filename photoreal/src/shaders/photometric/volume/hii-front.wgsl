@@ -73,10 +73,8 @@ fn hii_smooth(cell: vec4f, uv: vec2f, l: u32) -> HiiSmooth {
 // Turbulence displaces the ionised gas (physics/nebular/stir.ts): eddies up to L = 0.4 of the mean radius push it by
 // Larson's speed for one sound crossing, 0.0877 L^1.5 pc, up to the strain where the push would fold back on itself
 // (STIR_MAX, 0.08 of an eddy's size; the same for the eight times finer reading). p: from the star, pc; px: pixel, pc.
-@group(1) @binding(25) var t_stir: texture_3d<f32>;
-// Layer 0 is the tile; 1 where its flow carries a point for a strain of 1/4, in eddy sizes (stir.ts, stirFlow).
-fn hii_tile(u: vec3f, layer: f32) -> vec3f { return (fract(u) * 64.0 + vec3f(0.5, 0.5, 0.5 + 65.0 * layer)) / vec3f(65.0, 65.0, 130.0); }
-fn hii_flow(u: vec3f, strain: f32) -> vec3f { return (4.0 * strain) * textureSampleLevel(t_stir, s_vt, hii_tile(u, 1.0), 0.0).xyz; }
+// vt_stir: layer 0 is the tile; 1 where its flow carries a point for a strain of 1/4, in eddy sizes (stir.ts, stirFlow).
+fn hii_flow(u: vec3f, strain: f32) -> vec3f { return (4.0 * strain) * vt_stir(u, 1.0).xyz; }
 // Every region has a part of the tile of its own, by its place in its galaxy.
 fn hii_place(row: u32, p: vec3f, L: f32) -> vec3f { return p / (3.0 * L) + fract(0.137 * vt_tables[row + 9u].x * vt_tables[row + 8u].xyz); }
 // Nothing at the star, where all directions meet.
@@ -95,10 +93,10 @@ fn hii_stir(row: u32, p: vec3f, px: f32) -> vec4f { // w: the eddies' own x, uni
     return vec4f(d * (L * ease), d.x / strain);
   }
   let fine = 1.0 - smoothstep(0.02, 0.08, px / (3.0 * L));
-  var s = textureSampleLevel(t_stir, s_vt, hii_tile(u, 0.0), 0.0).xyz;
+  var s = vt_stir(u, 0.0).xyz;
   let larson = 0.0877 * sqrt(L);
   let push = min(larson, 0.08) * L;
-  if (fine > 0.0) { s += min(0.044194 * larson, 0.01) * L / push * fine * textureSampleLevel(t_stir, s_vt, hii_tile(8.0 * u + vec3f(0.2, 0.6, 0.4), 0.0), 0.0).xyz; }
+  if (fine > 0.0) { s += min(0.044194 * larson, 0.01) * L / push * fine * vt_stir(8.0 * u + vec3f(0.2, 0.6, 0.4), 0.0).xyz; }
   return vec4f(s * (push * ease), s.x);
 }
 // A map holds one radius a direction, so its own fine detail can only be bumps on a ball or rays from the star; read much

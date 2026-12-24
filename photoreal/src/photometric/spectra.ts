@@ -360,6 +360,18 @@ export function nebularGroupLight(obs: ObsState): Float32Array {
   return out;
 }
 export const NEBULA_LOG_AGE = 6.3;
+/** Energy in each group's lines over H-alpha, in the state the rows stand for; [O II] 3727 is left out, a camera does not see it. */
+export function nebulaGroupRatio(): Record<'high' | 'nitrogen' | 'sulphur', number> {
+  const iz = raw.grids.log10_z_solar.reduce((b, z, i, a) => Math.abs(z) < Math.abs(a[b]!) ? i : b, 0);
+  const ia = raw.grids.log10_age_yr.reduce((b, t, i, a) => Math.abs(t - NEBULA_LOG_AGE) < Math.abs(a[b]! - NEBULA_LOG_AGE) ? i : b, 0);
+  const sum = (g: NebularGroup) => LINE_SHARE[iz]![ia]!.reduce((s, [um, share], i) => s + (inGroup[i] === g && (g !== 'low' || um > 0.5) ? share : 0), 0);
+  return { high: sum('high'), nitrogen: sum('low'), sulphur: sum('rim') };
+}
+/** erg/s of the strongest line of each gas row, per 1e6 Lsun r: [O III] 5007, H-alpha, [N II] 6584. */
+export function nebulaUnit(): [number, number, number] {
+  const l = nebularLines({ q: 1, log10U: NEB_LOG_U, oh: gasParams.solarOH, ageYr: 10 ** NEBULA_LOG_AGE, neCm3: 10 }), ha = haPerMillionLsunR(NEBULA_LOG_AGE, 0);
+  return [ha * l.OIII5007 / l.Ha, ha, ha * l.NII6584 / l.Ha];
+}
 /** Gas and star rows of a compiled band table at NEBULA_LOG_AGE and solar metals. */
 export function youngLight(lut: Float32Array) {
   const at = (offset: number, c: number) => stellarGrid(NEBULA_LOG_AGE, 0, 0, SED_TABLE.grids.log10_z_solar.map((_, z) =>

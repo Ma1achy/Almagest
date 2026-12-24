@@ -24,8 +24,10 @@ const VT_BOUNDED: u32 = 0x4000000u;
 const VT_BOUND_FP: f32 = 0.5;
 const VT_NONE: u32 = 0xFFFFFFFFu;
 // Rows of vt_tables (volume/layout.ts).
-const VT_FRAME_ROWS: u32 = 5u;
+const VT_FRAME_ROWS: u32 = 14u;
 const VT_FRAME_REGIONS: u32 = 4u; // first row and count of the H II regions of every galaxy
+const VT_FRAME_PLACES: u32 = 5u;  // the camera origin in each galaxy, two rows that add up (vt_from_centre)
+const VT_FRAME_SHELLS: u32 = 13u; // x: pixels below which no shell has a map
 const VT_GAS_TABLE: i32 = 64;
 const VT_SYS_NEB: u32 = 16u;  // system row: smooth H II (log U, age yr), DIG (log U, age yr)
 const VT_SYS_GAS: u32 = 17u;  // first gas row
@@ -124,6 +126,14 @@ struct NebFrame {
 // radius clamps, azimuth repeats).
 @group(1) @binding(22) var t_gas: texture_2d_array<f32>;
 @group(1) @binding(23) var s_gas: sampler;
+// Small 3d tiles in one texture (tiles.ts): the stirring of ionised gas (physics/nebular/stir.ts, periodic, 64 cells and the
+// first again) and beside it where its flow carries a point; behind them in y the maps of planetary nebulae, in z the stored sum.
+@group(1) @binding(25) var t_tiles: texture_3d<f32>;
+const VT_TILES_NEBULAE: f32 = 65.0;
+const VT_TILES_SUM: u32 = 65u;
+fn vt_stir(u: vec3f, layer: f32) -> vec4f {
+  return textureSampleLevel(t_tiles, s_vt, (fract(u) * 64.0 + vec3f(0.5 + 65.0 * layer, 0.5, 0.5)) / vec3f(textureDimensions(t_tiles)), 0.0);
+}
 
 // Band row k of a galaxy: 0 k_ext and the dust multiplier, 1 albedo and f_ms, 2 g, 3 dust IR, 4 21 cm in yzw.
 fn vt_band(sys: u32, k: u32) -> vec4f { return vt_tables[vt_systems[sys].tables.x + VT_SYS_BANDS + k]; }

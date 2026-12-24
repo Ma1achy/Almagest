@@ -59,6 +59,15 @@ function collectWgsl(dir) {
   return out.sort();
 }
 
+/** The reflection parser stops at a stray brace without a word: every function of the text must have been read. */
+function reflectWhole(code) {
+  const reflect = new WgslReflect(code), read = new Set(reflect.functions.map((f) => f.name));
+  const text = code.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const lost = [...text.matchAll(/\bfn\s+(\w+)\s*\(/g)].map((m) => m[1]).filter((name) => !read.has(name));
+  if (lost.length) throw new Error(`The parser stopped before ${lost.slice(0, 5).join(', ')}${lost.length > 5 ? ` and ${lost.length - 5} more` : ''}`);
+  return reflect;
+}
+
 const EXPECTED_STRUCT_SIZES = {
   RadiativeSplat3D: 64,
   TileProjectedPrim: 80,
@@ -88,7 +97,7 @@ for (const f of files) {
   const rel = path.relative(shadersRoot, f);
   try {
     const code = resolveImports(f);
-    const reflect = new WgslReflect(code);
+    const reflect = reflectWhole(code);
     for (const s of reflect.structs) {
       if (s.name === 'RadiativeSplat3D') {
         // Independent ABI assertion, including the scalar following each vec3.
@@ -125,7 +134,7 @@ for (const f of files) {
     if (/^\s*\/\/ #flow /m.test(code)) {
       const flow = resolveImports(path.join(shadersRoot, 'photometric/volume/flow.wgsl'));
       const spliced = code.replace('// #flow-module', () => flow).replace(/^(\s*)\/\/ #flow /gm, '$1');
-      new WgslReflect(spliced);
+      reflectWhole(spliced);
       if (native) modules.push({ label: `${rel} with a stored flow`, code: spliced });
       console.log(`OK  ${rel} with a stored flow`);
     }

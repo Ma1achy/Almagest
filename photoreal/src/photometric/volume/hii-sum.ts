@@ -10,6 +10,7 @@
 import { VT_HII_SUM_WGSL } from './fill';
 import { vtVoxel } from './lattice';
 import { VtNodeWord } from './layout';
+import { SUM_AT, type VtTiles } from './tiles';
 import type { VtTree } from './tree';
 import type { V3 } from './residency';
 
@@ -69,11 +70,10 @@ export function sumNodes(tree: VtTree, set: readonly SumRegion[], cells: (r: Sum
   return out;
 }
 
-/** Off until its pictures match the live ones (docs/objects/nebulae.md, section 10); its texture is then a stub. TEMP-DEBUG switch. */
+/** Off until its pictures match the live ones (docs/objects/nebulae.md, section 10); it then takes no room among the tiles. TEMP-DEBUG switch. */
 export const sumOn = () => (globalThis as { __sum?: boolean }).__sum === true;
 
 export class VtSum {
-  readonly atlas: GPUTexture;
   readonly ready: Promise<void>;
   private pipe!: GPUComputePipeline;
   private readonly layout: GPUBindGroupLayout;
@@ -93,9 +93,8 @@ export class VtSum {
   /** Bricks made for this scene (telemetry). */
   made = 0;
 
-  constructor(private device: GPUDevice, group: GPUBindGroupLayout) {
-    this.atlas = device.createTexture({ label: 'hii sum', dimension: '3d', format: 'rgba16float', size: sumOn() ? SIZE : [1, 1, 1],
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  constructor(private device: GPUDevice, group: GPUBindGroupLayout, private tiles: VtTiles) {
+    if (sumOn()) tiles.room([SIZE[0], SIZE[1], SUM_AT + SIZE[2]]);
     this.staging = device.createBuffer({ label: 'hii sum staging', size: BRICK_BYTES * A_FRAME, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const C = GPUShaderStage.COMPUTE;
     this.layout = device.createBindGroupLayout({ label: 'hii sum', entries: [0, 1, 2].map(binding => ({ binding, visibility: C, buffer: { type: binding < 2 ? 'read-only-storage' as const : 'storage' as const } })) });
@@ -210,10 +209,10 @@ export class VtSum {
     const spot = (slot: number, g: readonly [number, number, ...number[]], a: number, deep: number, from: number) => [(slot % g[0]) * a, (Math.floor(slot / g[0]) % g[1]) * a, from + Math.floor(slot / (g[0] * g[1])) * deep];
     batch.forEach(([, b], i) => {
       const at = i * BRICK_BYTES;
-      enc.copyBufferToTexture({ buffer: this.staging, offset: at, bytesPerRow: ROW, rowsPerImage: STORED }, { texture: this.atlas, origin: spot(b.slot, GRID, STORED, STORED, 0) }, [STORED, STORED, STORED]);
-      enc.copyBufferToTexture({ buffer: this.staging, offset: at + FINE_BYTES, bytesPerRow: ROW, rowsPerImage: HALF }, { texture: this.atlas, origin: spot(b.slot, GRID2, HALF, HALF_DEEP, DEEP) }, [HALF, HALF, HALF_DEEP]);
+      enc.copyBufferToTexture({ buffer: this.staging, offset: at, bytesPerRow: ROW, rowsPerImage: STORED }, { texture: this.tiles.texture, origin: spot(b.slot, GRID, STORED, STORED, SUM_AT) }, [STORED, STORED, STORED]);
+      enc.copyBufferToTexture({ buffer: this.staging, offset: at + FINE_BYTES, bytesPerRow: ROW, rowsPerImage: HALF }, { texture: this.tiles.texture, origin: spot(b.slot, GRID2, HALF, HALF_DEEP, SUM_AT + DEEP) }, [HALF, HALF, HALF_DEEP]);
     });
   }
 
-  destroy() { this.atlas.destroy(); this.staging.destroy(); }
+  destroy() { this.staging.destroy(); }
 }

@@ -88,7 +88,7 @@ try {
   // From outside again, with everything loaded: only a distant camera asks for the pages.
   // Jets of young stars: the march and the point pass with stored flows in them.
   states.push({ obs: { darkMatter: true } }, { obs: { darkMatter: undefined }, params: { jets: 2 } }, { preset: 'milky_way', params: { jets: 0 }, path: 'face' });
-  const NEEDED = ['body trace', 'layer front', 'telescope wings', 'dust march', 'hii-build', 'vt-fill', 'starlight fill', 'starlight', 'stellar source', 'look', 'closure march', 'closure read', 'dark matter', 'dust march, stored flows'];
+  const NEEDED = ['body trace', 'layer front', 'telescope wings', 'dust march', 'hii-build', 'remnant-build', 'vt-fill', 'starlight fill', 'starlight', 'stellar source', 'look', 'closure march', 'closure read', 'dark matter', 'dust march, stored flows'];
   // Files no pipeline asks for. Any other that is missing is a fault: a clean result must mean every shader was read.
   const ABSENT = ['photometric/dust-composition.wgsl', 'photometric/dust-field-probe.wgsl', 'photometric/body/ground.wgsl', 'photometric/specials/splats-to-samples.wgsl',
     'photometric/volume/neb-fields.wgsl', 'photometric/volume/neb-fields-probe.wgsl'];
