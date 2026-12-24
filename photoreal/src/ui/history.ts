@@ -93,7 +93,7 @@ export function createHistory(session: RendererSession, schema: Control[], refre
       Object.assign(target, state[key]);
     }
     Object.assign(camera, {width, height});
-    if (camera.mode !== 'fly' && document.pointerLockElement) document.exitPointerLock();
+    if (camera.mode !== 'fly' && globalThis.document?.pointerLockElement) document.exitPointerLock();
     session.customBands = [...obs.bandIds];
     session.qualityTier = params.qualityTier ?? 'desktop_96k';
     restoreExtras(state);
