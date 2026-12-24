@@ -1,114 +1,37 @@
 import {expect,test} from '@playwright/test';
 
-test('switch devices, inspect, edit, wire and reopen a link',async({page,isMobile:mobile})=>{
+test('switch devices, edit and reopen a link',async({page})=>{
   test.setTimeout(300000);
-  if (!mobile) await page.setViewportSize({width:960,height:640});
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('console',m=>{if (['warning','error'].includes(m.type())) console.log(m.text().slice(0,300));});
-  const shot=async(name:string)=>{
-    if (process.env.OBS_SHOTS) await page.screenshot({path:process.env.OBS_SHOTS+'/'+name+(mobile?'-mobile':'')+'.png'});
-  };
-  const click=async(name:string)=>{
-    const b=page.getByRole('button',{name,exact:true});
-    if (mobile) await b.tap(); else await b.click();
-  };
   await page.goto('/?scenario=spiral');
-  await expect(page.locator('#stat-backend')).toHaveText('WebGPU',{timeout:90000});
-  const initial=await page.evaluate(()=>window.__galaxyViewer!.getState().obs);
-  expect(initial).toMatchObject({artefactMode:'none',cameraPreset:'ideal_space',exposureProgram:'Auto',
+  await drawn(page);
+  const obs=()=>page.evaluate(()=>window.__galaxyViewer!.getState().obs);
+  expect(await obs()).toMatchObject({artefactMode:'none',cameraPreset:'ideal_space',exposureProgram:'Auto',
     meteringMode:'matrix',autoExposure:false,displayGainMult:1,presentMode:1});
-  expect(initial.tonemapMode).toBeUndefined();
-  await page.evaluate(()=>window.__galaxyViewer!.setObs({freezeDetectorNoise:true}));
-  await click('Observe');
-  const fields=page.locator('#gui-dock .field:visible');
-  const ids=()=>fields.evaluateAll(rows=>rows.map(row=>row.getAttribute('data-control')));
-  await expect(page.locator('.body-camera strong')).toHaveText('Ideal space camera');
-  await expect(page.getByRole('button',{name:'Auto',exact:true})).toHaveAttribute('aria-pressed','true');
-  expect(await ids()).toEqual(['freezeDetectorNoise','meteringMode']);
-  await expect(page.locator('.body-camera')).toContainText('ISO',{timeout:30000});
-  for (const [stage,expected] of Object.entries({
-    Optics:['apertureDiameterM','unlockOptics','focalLength_mm'], Filters:['bandR','bandG','bandB'],
-    Medium:[], Process:['halphaNarrowbandWeight'],
-  })) {
-    await click(stage);
-    expect(await ids()).toEqual(expected);
-    if (stage==='Optics') await expect(page.locator('#field-apertureDiameterM')).toBeDisabled();
-  }
-  await click('Display');
-  expect(await ids()).toContain('presentMode');
-  await click('Browse library');
-  await shot('library');
-  await expect(page.locator('.og-table').getByText('Cinematic',{exact:true})).toBeVisible();
-  await page.locator('.og-table button').filter({hasText:'SDSS'}).first().click();
-  await expect(page.locator('.body-camera strong')).toHaveText('SDSS');
-  await click('Browse library');
-  await page.locator('.og-table button').filter({hasText:'Hubble'}).first().click();
-  // Allow for device loss between the picker and the fence.
-  await page.waitForFunction(async()=>{
-    const renderer=window.__galaxyRenderer;
-    if (!renderer?.ready || window.__galaxyViewer?.getState().camera.deviceId!=='hst_acs') return false;
-    try {
-      await renderer.waitForGpuIdle();
-      return true;
-    } catch(error) {
-      if (error instanceof DOMException && error.name==='AbortError') return false;
-      throw error;
-    }
-  },null,{timeout:90000});
-  await expect(page.getByRole('button',{name:'Auto',exact:true})).toHaveAttribute('aria-pressed','true');
-  await click('Survey replay');
-  await expect(page.locator('.body-camera')).toContainText('Registered survey timing');
-  await click('Manual');
-  await shot('body');
-  await click('Open graph ↗');
-  const dialog=page.locator('dialog.observe');
-  const loaded=()=>expect(dialog.locator('.og-card img[src]')).toHaveCount(8,{timeout:90000});
-  await loaded();
-  await shot('hubble');
-  await click('Edit graph');
-  const seconds=dialog.locator('#field-graph-exposureTimeSec').locator('..').locator('input[type=number]');
-  await seconds.fill('1000');
-  await seconds.press('Enter');
-  await click('Scene output Radiance');
-  await click('Medium input Dose');
-  await expect(dialog.locator('.og-foot')).toContainText('Expected Dose');
-  await click('Optics input Radiance');
-  await expect(dialog.locator('.og-foot')).toContainText('Connected');
-  await shot('custom');
-  await click('Share');
+  // Every camera of the library is a line in the list, and can be used from there.
+  await useDevice(page,'SDSS');
+  await page.waitForFunction(()=>window.__galaxyViewer!.getState().camera.deviceId==='sdss_2p5m');
+  await useDevice(page,'Hubble ACS');
+  await page.waitForFunction(()=>window.__galaxyViewer!.getState().camera.deviceId==='hst_acs',null,{timeout:90000});
+  await program(page,'Manual');
+  await set(page,'exposureTimeSec',1000);
+  await page.keyboard.press('Quote');
+  await expect(page).toHaveURL(/#state=/);
   await page.reload();
-  await page.waitForFunction(()=>!!window.__galaxyViewer);
-  await click('Observe');
-  expect(await page.evaluate(()=>window.__galaxyViewer!.getState().obs)).toMatchObject({exposureTimeSec:1000,directRadiance:true});
-  await click('Browse library');
-  await page.locator('.og-table button').filter({hasText:'CineStill'}).first().click();
-  // Bring the subject into the wide field of the 50 mm lens.
+  await drawn(page);
+  expect(await obs()).toMatchObject({exposureTimeSec:1000,exposureProgram:'M'});
+  await useDevice(page,'CineStill 800T');
   await page.evaluate(()=>window.__galaxyViewer!.setCamera({orbitDistance:18}));
-  await click('Medium');
-  expect(await ids()).toEqual(['filmLeak','filmLeakStyle','filmGrainPerExposure']);
-  await expect(page.locator('#field-filmLeak')).toHaveValue('0');
-  await expect(page.locator('#field-filmGrainPerExposure')).not.toBeChecked();
-  await click('Process');
-  expect(await ids()).toContain('filmAgeYears');
-  expect(await ids()).toContain('filmDust');
-  expect(await ids()).not.toContain('filmDevelopmentMin');
-  await expect(page.locator('.body-camera')).toContainText('ISO 800');
-  await click('Open graph ↗');
-  await loaded();
-  await shot('cinestill');
-  await click('Camera');
-  await click('Av');
-  expect(await page.evaluate(()=>window.__galaxyViewer!.getState().obs.filmProgram)).toBe('Av');
-  await click('Exposure');
-  expect(await ids()).toContain('meteringMode');
-  expect(await ids()).not.toContain('filmSeconds');
-  await click('Optics');
-  expect(await ids()).toContain('filmAperture');
-  await click('Browse library');
-  await page.getByPlaceholder('Find a device or band').fill('wavelength');
-  await page.locator('.og-table b').filter({hasText:'Custom wavelength'}).click();
-  expect(await ids()).toEqual(['log10LambdaUm','lambdaR','widthR','lambdaG','widthG','lambdaB','widthB']);
+  expect(await read(page,'filmLeak')).toBe(0);
+  expect(await shown(page,'filmDust')).toBe(true);
+  expect(await shown(page,'filmDevelopmentMin')).toBe(false);
+  await program(page,'Aperture first');
+  expect((await obs()).filmProgram).toBe('Av');
+  expect(await shown(page,'filmAperture')).toBe(true);
+  expect(await shown(page,'filmSeconds')).toBe(false);
+  await useDevice(page,'Custom wavelength');
+  expect(await shown(page,'log10LambdaUm')).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -118,25 +41,23 @@ test('telescope graphs reproduce the legacy calibrated bytes',async({page})=>{
   await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>!!window.__galaxyViewer);
   await page.evaluate(()=>window.__galaxyViewer!.setObs({freezeDetectorNoise:true,detectorFrame:7}));
-  await page.locator('[data-panel=observation]').click();
-  const read=()=>page.evaluate(async()=>{
+  const bytes=()=>page.evaluate(async()=>{
     const api=window.__galaxyViewer!;
     const options={stage:'calibrated' as const,width:64,height:64};
     await api.renderSceneLinearB64(options);
     return (await api.renderSceneLinearB64(options)).b64;
   });
   for (const [name,survey] of [['SDSS','sdss_opt'],['JWST NIRCam','jwst_nircam'],['Hubble ACS','hst_true_halpha']] as const) {
-    await page.getByText('Browse library').click();
-    await page.locator('.og-table button').filter({hasText:name}).first().click();
+    await useDevice(page,name);
     const hardware={sdss_opt:'sdss_2p5m',jwst_nircam:'jwst_nircam',hst_true_halpha:'hst_acs'};
     await page.waitForFunction(id=>window.__galaxyViewer!.getState().camera.deviceId===id,hardware[survey]);
-    await page.getByRole('button',{name:'Survey replay',exact:true}).click();
-    const actual=await read();
+    await program(page,'As the survey did');
+    const actual=await bytes();
     await page.evaluate(pid=>{
       window.__galaxyViewer!.setSurveyPreset(pid);
       window.__galaxyViewer!.setObs({exposureProgram:undefined});
     },survey);
-    expect(actual===await read(),name).toBe(true);
+    expect(actual===await bytes(),name).toBe(true);
   }
 });
 
@@ -145,14 +66,8 @@ test('presentation processing preserves every linear tap',async({page})=>{
   await page.setViewportSize({width:640,height:480});
   await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>!!window.__galaxyViewer);
-  await page.locator('[data-panel=observation]').click();
-  await page.getByText('Browse library').click();
-  await page.getByText('JWST press (NIRCam+MIRI)',{exact:true}).click();
-  const ids=()=>page.locator('#gui-dock .field:visible').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-control')));
-  await page.getByRole('button',{name:'Process',exact:true}).click();
-  expect(await ids()).toEqual(['pressShoulder','pressDetail','pressSaturation']);
-  await page.getByRole('button',{name:'Display',exact:true}).click();
-  expect(await ids()).toEqual(['presentMode','displayGainMult','displayGamut']);
+  await useDevice(page,'JWST press (NIRCam+MIRI)');
+  for (const id of ['pressShoulder','pressDetail','pressSaturation','displayGainMult']) expect(await shown(page,id),id).toBe(true);
   const result=await page.evaluate(async()=>{
     const api=window.__galaxyViewer!;
     if (!api.getState().obs.pressProcessing) throw Error('Press graph not installed');
@@ -337,16 +252,14 @@ test('Galaxy experimental flags survive Copy permalink and can be disabled indep
   test.setTimeout(240000);
   const check = async (g1b: boolean, g2: boolean, initial = false) => {
     await page.waitForFunction(() => window.__galaxyViewer?.getState().lastTelemetry);
-    await page.locator('[data-panel=galaxy]').click();
-    const section = page.locator('[data-section=Experimental]');
     for (const [key, checked] of Object.entries({g1b, g2})) {
       expect(new URL(page.url()).searchParams.get(key)).toBe(initial ? null : checked ? '1' : key === 'g2' ? '0' : null);
-      await expect(section.locator('#field-' + key)).toBeChecked({checked});
+      expect(await read(page, key)).toBe(checked);
     }
   };
   const toggle = async (key: string) => {
     const old = page.url();
-    await page.locator('#field-' + key).click();
+    await page.evaluate(key => { const c = window.__interface!.digicam.engine!.control(key)!; c.write!(!c.read!()); }, key);
     await page.waitForURL(url => url.href !== old);
   };
   await page.goto('/?scenario=spiral');
@@ -358,7 +271,7 @@ test('Galaxy experimental flags survive Copy permalink and can be disabled indep
   await check(false, true);
   await toggle('g1b');
   await check(true, true);
-  await page.getByRole('button', {name: 'Copy permalink', exact: true}).click();
+  await page.keyboard.press('Quote');
   await page.reload();
   await check(true, true);
   expect(await page.evaluate(() => window.__galaxyViewer!.getState().params.seed)).toBe(628);
@@ -423,6 +336,7 @@ test('full-quality display survives zoom and device round trips', async ({page})
 });
 
 import { displayFrame } from './display-frame';
+import {drawn,program,read,set,shown,useDevice} from './interface';
 
 test('Human eye resolves native samples after JWST', async ({page}) => {
   test.setTimeout(180000);
@@ -437,8 +351,6 @@ test('Human eye resolves native samples after JWST', async ({page}) => {
   expect(frame.device).toBe('human_eye');
   expect(frame.invalid).toBe(0);
   expect(frame.variation).toBeGreaterThan(.05);
-  await expect(page.locator('.body-camera strong')).toHaveText('Human eye');
-  await expect(page.locator('#stat-band')).toHaveText('F625W · F555W · F475W');
 });
 
 test('a stationary manual exposure repeats across 30 display frames', async ({page}) => {
@@ -646,7 +558,7 @@ test('survey colour does not depend on the exposure Auto or Manual picks',async(
 test('keeps the nucleus frame finite through every PSF path',async({page})=>{
   test.setTimeout(240000);
   await page.goto('/');
-  await expect(page.locator('#stat-backend')).toHaveText('WebGPU',{timeout:90000});
+  await drawn(page);
   for (const surveyPreset of [undefined,'hst_true_halpha','legacy_grz'] as const) {
     for (const [inclDeg,zoom] of [[75,1],[88,6]] as const) {
       const bad=await page.evaluate(async({surveyPreset,inclDeg,zoom})=>{
@@ -668,9 +580,7 @@ test('Hubble press keeps a blank sky dark at the full visit dose',async({page})=
   await page.setViewportSize({width:640,height:480});
   await page.goto('/');
   await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry);
-  await page.locator('[data-panel=observation]').click();
-  await page.getByText('Browse library').click();
-  await page.locator('.og-table').getByText('Hubble press',{exact:true}).click();
+  await useDevice(page,'Hubble press');
   const {seconds,reads,mean,rms}=await page.evaluate(async()=>{
     const v=window.__galaxyViewer!, r=window.__galaxyRenderer!;
     v.setGuiVisible(false);

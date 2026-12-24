@@ -236,20 +236,16 @@ test('same sensor and pose in Orbit and Fly across the device library',async({pa
   await page.setViewportSize({width:640,height:480});
   await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry);
-  await page.locator('[data-panel=observation]').click();
   const names=await page.evaluate(()=>{
-    document.querySelector<HTMLButtonElement>('.body-camera .og-header button')!.click();
-    const names=Array.from(document.querySelectorAll('.og-table button b'),b=>b.textContent!);
-    document.querySelector('dialog.observe')!.dispatchEvent(new Event('cancel'));
-    return names;
+    const {digicam}=window.__interface!;
+    return ['Looks','Telescopes','Film','Other'].flatMap((_,tab)=>digicam.rows({id:'devices',tab,row:0,top:0}).map(r=>[tab,r.name] as [number,string]));
   });
-  for (const [index,name] of names.entries()) {
+  for (const [tab,name] of names) {
     if (process.env.CAMERA_ONLY && !new RegExp(process.env.CAMERA_ONLY).test(name)) continue;
-    const metrics=await page.evaluate(async index=>{
+    const metrics=await page.evaluate(async ([tab,name])=>{
       const v=window.__galaxyViewer!, renderer=window.__galaxyRenderer!;
       v.setCameraMode('orbit');
-      document.querySelector<HTMLButtonElement>('.body-camera .og-header button')!.click();
-      document.querySelectorAll<HTMLButtonElement>('.og-table button')[index]!.click();
+      window.__interface!.digicam.rows({id:'devices',tab,row:0,top:0}).find(r=>r.name===name)!.run!();
       v.setObs({freezeDetectorNoise:true,adaptationTimeSec:.1});
       const {params,camera:c,obs}=v.getState();
       const automatic=obs.filmDevice && obs.filmDevice!=='telescope' ? obs.filmAutomatic : obs.exposureProgram==='Auto';
@@ -310,8 +306,10 @@ test('same sensor and pose in Orbit and Fly across the device library',async({pa
       } finally {performance.now=now;}
       // Select an actual supported time in the panel, then check that
       // navigation and repeated metering cannot overwrite Manual.
-      const select=(label:string)=>Array.from(document.querySelectorAll<HTMLButtonElement>('.body-camera .modes button'))
-        .find(b=>b.textContent===label)!.click();
+      const select=(name:string)=>{
+        const program=()=>window.__interface!.digicam.rows({id:'gear',tab:0,row:0,top:0}).find(r=>r.id==='program')!;
+        for (let i=0;i<6 && program().text!==name;i++) program().step!(1);
+      };
       select('Manual');
       const film=obs.filmDevice && obs.filmDevice!=='telescope';
       const eye=c.deviceId==='human_eye';
@@ -330,12 +328,12 @@ test('same sensor and pose in Orbit and Fly across the device library',async({pa
         }
         manual &&= snapshot===JSON.stringify(obs);
       }
-      select('Survey replay');
+      select('As the survey did');
       const replay=film ? !!obs.surveyReplay : !obs.exposureProgram;
       select('Auto');
       await renderer.waitForGpuIdle();
       return {automatic,results,manual,replay};
-    },index);
+    },[tab,name] as [number,string]);
     console.log(name,JSON.stringify(metrics));
     expect.soft(metrics.automatic,name).toBe(true);
     expect.soft(metrics.manual,name+' Manual').toBe(true);
@@ -422,36 +420,27 @@ test('option-wheel changes the lens without moving the camera or cropping the de
   expect(after.digitalZoom).toBe(before.digitalZoom);
 });
 
-test('F-wheel sweeps the observing wavelength in orbit and fly, shift-wheel keeps fly speed',async({page})=>{
+test('brackets sweep the wavelength; the wheel sets the speed in flight and leaves the light alone',async({page})=>{
   test.setTimeout(120000);
   await page.goto('/?scenario=spiral');
   await page.waitForFunction(()=>window.__galaxyViewer?.getState().lastTelemetry);
-  await page.evaluate(()=>window.__galaxyViewer!.setGuiVisible(false));
   const um=()=>page.evaluate(()=>window.__galaxyViewer!.getState().obs.bandWavelengthsUm[1]);
   const before=await um();
   await page.locator('#galaxy-canvas').hover();
-  await page.keyboard.down('KeyF');
-  await page.mouse.wheel(0,-120);
-  await page.keyboard.up('KeyF');
-  const after=await um();
-  expect(after).toBeGreaterThan(before);
-  expect(await page.evaluate(()=>window.__galaxyViewer!.getState().camera.mode ?? 'orbit')).toBe('orbit');
-  await page.evaluate(()=>window.__galaxyViewer!.setCamera({mode:'fly'}));
-  const speed=await page.evaluate(()=>window.__galaxyViewer!.getState().camera.flySpeed ?? 0);
-  await page.keyboard.down('KeyF');
-  await page.mouse.wheel(0,120);
-  await page.keyboard.up('KeyF');
-  expect(await um()).toBeLessThan(after);
-  expect(await page.evaluate(()=>window.__galaxyViewer!.getState().camera.flySpeed ?? 0)).toBe(speed);
-  expect(await page.evaluate(()=>window.__galaxyViewer!.getState().camera.mode)).toBe('fly');
+  await page.keyboard.down('BracketRight');
+  await page.waitForTimeout(300);
+  await page.keyboard.up('BracketRight');
+  await page.waitForFunction(b=>window.__galaxyViewer!.getState().obs.bandWavelengthsUm[1]>b,before);
+  await page.waitForTimeout(400);
   const lambda=await um();
-  await page.keyboard.down('Shift');
+  await page.keyboard.press('KeyY');
+  await page.waitForFunction(()=>window.__galaxyViewer!.getState().camera.mode==='fly');
+  const speed=await page.evaluate(()=>window.__galaxyViewer!.getState().camera.flySpeed ?? 0);
   await page.mouse.wheel(0,-120);
-  await page.keyboard.up('Shift');
+  await page.waitForFunction(s=>(window.__galaxyViewer!.getState().camera.flySpeed ?? 0)>s,speed);
   expect(await um()).toBe(lambda);
-  expect(await page.evaluate(()=>window.__galaxyViewer!.getState().camera.flySpeed ?? 0)).toBeGreaterThan(speed);
-  await page.keyboard.press('KeyF');
-  expect(await page.evaluate(()=>window.__galaxyViewer!.getState().camera.mode ?? 'orbit')).toBe('orbit');
+  await page.keyboard.press('KeyO');
+  await page.waitForFunction(()=>window.__galaxyViewer!.getState().camera.mode==='orbit');
 });
 
 test('orbit wheel moves the camera and keeps the field of view',async({page})=>{

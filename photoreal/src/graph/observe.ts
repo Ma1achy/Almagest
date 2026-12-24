@@ -142,6 +142,7 @@ for (const node of [...parts(true),...parts(false),...parts(false,false,true)]) 
 
 stageFor.set('imaxLens','Optics');
 stageFor.set('rotatorDeg','Optics');
+stageFor.set('directRadiance','Optics');
 stageFor.set('pulseFuv','Medium');
 stageFor.set('pulseNuv','Medium');
 stageFor.set('incidentLux','Exposure');

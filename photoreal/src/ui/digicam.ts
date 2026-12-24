@@ -76,7 +76,7 @@ export class Digicam {
   mapPick: { id?: string; at?: V3; name: string; distance: number } | null = null;
   pictures: Picture[] = [];
   taking = false;
-  running: { text: string; share: number; stop: () => void } | null = null;
+  running: { text: string; share: number; /** For tools. */ stage?: string; stop: () => void } | null = null;
   /** Counts every change: nothing is drawn while it stands still. */ rev = 0;
   lit: Dir | null = null;
   /** Flies on without a key held. */ cruise = false;

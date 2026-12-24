@@ -582,6 +582,9 @@ export function createSchema(session: RendererSession, actions: {
     visibleWhen:()=>true, read:()=>!!obs.unlockOptics,
     write:v=>session.setObs({unlockOptics:!!v}),
     help:'Modify the focal length and entrance pupil beyond the fitted hardware. Relock to restore hardware limits.'});
+  o('directRadiance','Light bent by gravity', {
+    visibleWhen:()=>true, read:()=>!obs.directRadiance,
+    write:v=>{ obs.directRadiance=v ? undefined : true; if (!v) obs.enableLensing=false; }});
   o('zoomLens','Fit 70–200 mm zoom', {
     visibleWhen:()=>!!instrument().lens && !onFilm(), read:()=>!!obs.zoomLens,
     write:v=>session.setObs({zoomLens:!!v})});

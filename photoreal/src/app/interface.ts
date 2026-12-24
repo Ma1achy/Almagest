@@ -9,6 +9,7 @@ import { onNote } from '../status-banner';
 
 export interface Interface { digicam: Digicam; glass: Glass; album: Album }
 
+declare global { interface Window { /** For tools and tests. */ __interface?: Interface } }
 /** Plain words for the ways a start or a picture can fail. The full message stays in the console. */
 export function faultWords(text: string): string {
   if (/No graphics adapter|requestAdapter|WebGPU is unavailable|navigator\.gpu/i.test(text)) return 'This browser has no WebGPU. Safari 26, Chrome or Edge can show this.';
@@ -56,5 +57,5 @@ export function startInterface(): Interface {
   // An error is told once in short; the whole of it stays in the console.
   onNote(n => { if (n.kind === 'error') { digicam.tell(n.text.slice(0, 90), 'amber', 6000); glass.ask(); } });
   glass.draw();
-  return { digicam, glass, album };
+  return window.__interface = { digicam, glass, album };
 }

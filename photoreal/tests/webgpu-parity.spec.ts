@@ -10,6 +10,7 @@ import {
   SPLAT_RESIDUAL_FLOATS,
 } from '../src/photometric/generated/abi';
 import type { ParityFixtureInput } from '../src/photometric/renderer';
+import { drawn } from './interface';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -171,7 +172,7 @@ test('WebGPU 3DGRT f32 tile rasteriser matches PyTorch webgpu_twin across all 8 
 }) => {
   const { scenes, manifest } = readManifest();
   await page.goto('/?scenario=spiral');
-  await expect(page.locator('#stat-backend')).toContainText('WebGPU', { timeout: 15_000 });
+  await drawn(page);
 
   const summaryRows: string[] = [];
 
@@ -371,7 +372,7 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
 
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto('/?scenario=spiral');
-  await expect(page.locator('#stat-backend')).toContainText('WebGPU', { timeout: 15_000 });
+  await drawn(page);
   await page.waitForTimeout(450);
 
   // 1. Capture full interactive Dev Viewer UI screenshot (HST True-Colour + Hα + Deep Field + JWST Spikes)
@@ -389,8 +390,8 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
   expect(dIncl).toBeLessThan(0.95); // strictly fractional degree, never snapped to 0 or 1!
 
   // 3. Test 6-DOF WASD + Q/E + Space/Shift + Scroll Speed Fly Mode + SpaceEngine 3D Octree Overlay
-  await page.keyboard.press('KeyF');
-  await expect(page.locator('#stat-camera')).toContainText('Fly');
+  await page.keyboard.press('KeyY');
+  await page.waitForFunction(() => window.__galaxyViewer!.getState().camera.mode === 'fly');
   const speed0 = await page.evaluate(() => window.__galaxyViewer!.getState().camera.flySpeed ?? 0);
   await page.locator('#galaxy-canvas').hover({ position: { x: 640, y: 430 } });
   await page.mouse.wheel(0, -120);
@@ -400,12 +401,12 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
 
   await page.keyboard.down('KeyW');
   await page.keyboard.down('KeyD');
-  await page.keyboard.down('Space');
+  await page.keyboard.down('KeyR');
   await page.keyboard.down('KeyE');
   await page.waitForTimeout(200);
   await page.keyboard.up('KeyW');
   await page.keyboard.up('KeyD');
-  await page.keyboard.up('Space');
+  await page.keyboard.up('KeyR');
   await page.keyboard.up('KeyE');
 
   await page.evaluate(() => {
@@ -428,10 +429,7 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
   // 4. Switch to clean 1024x1024 scientific frame (hide HUD & GUI) to capture TNG50, Zoom, Grazing & Lensing sheets!
   await page.setViewportSize({ width: 1024, height: 1024 });
   await page.evaluate(() => {
-    document.getElementById('imgui-hud')?.classList.add('hidden');
-    document.getElementById('gui-dock')?.classList.add('hidden');
-    document.getElementById('controls-hint')?.classList.add('hidden');
-    document.getElementById('debug-legend')?.classList.add('hidden');
+    window.__galaxyViewer!.setGuiVisible(false);
     window.__galaxyViewer!.setDebugOverlay({
       shaderDebugMode: 0,
       showAxesAndDustBox: false,
@@ -583,7 +581,7 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
 
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto('/?scenario=spiral');
-  await expect(page.locator('#stat-backend')).toContainText('WebGPU', { timeout: 15_000 });
+  await drawn(page);
   await page.waitForTimeout(500);
 
   // Capture S0 v4 live WebGPU UI screenshot (with merger timeline bar visible on Antennae merger)
@@ -593,24 +591,10 @@ test('Stage S0 v4 verifies [H] zero-chrome UI hide, zero-floor deep field, no bl
   await page.waitForTimeout(450);
   await page.screenshot({ path: path.join(screenshots(), 'v4_ui_live_webgpu.png') });
 
-  // 1. Verify [H] hides 100% of UI chrome (#imgui-hud, #gui-dock, #timeline-bar) and pressing [H] again restores it
+  // 1. H hides the whole interface
   await page.keyboard.press('KeyH');
   await page.waitForTimeout(260);
-  const hideCheck = await page.evaluate(() => {
-    const hudDisp = getComputedStyle(document.getElementById('imgui-hud')!).display;
-    const guiDisp = getComputedStyle(document.getElementById('gui-dock')!).display;
-    const tlDisp = getComputedStyle(document.getElementById('timeline-bar')!).display;
-    return {
-      guiHidden: window.__galaxyViewer!.getState().guiHidden,
-      hudDisp,
-      guiDisp,
-      tlDisp,
-    };
-  });
-  expect(hideCheck.guiHidden).toBe(true);
-  expect(hideCheck.hudDisp).toBe('none');
-  expect(hideCheck.guiDisp).toBe('none');
-  expect(hideCheck.tlDisp).toBe('none');
+  expect(await page.evaluate(() => window.__galaxyViewer!.getState().guiHidden)).toBe(true);
 
   // Switch to crisp 896x896 zero-chrome cinema viewport for all 4 S0 v4 visual contact sheets
   await page.setViewportSize({ width: 896, height: 896 });

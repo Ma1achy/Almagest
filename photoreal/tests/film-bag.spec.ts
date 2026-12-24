@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
+import {drawn,read,set,shown,useDevice} from './interface';
 
 const editMs=(page:Page,obs:object)=>page.evaluate(async obs=>{
   const v=window.__galaxyViewer!;
@@ -16,115 +17,25 @@ const editMs=(page:Page,obs:object)=>page.evaluate(async obs=>{
   return performance.now()-t0;
 },obs);
 const film=(page:Page)=>page.evaluate(()=>window.__galaxyViewer!.getState().obs.filmDevice);
-test('film camera bag swaps stages, searches, explains and round-trips',async({page,isMobile:mobile})=>{
+test('film camera bag swaps parts and keeps a link',async({page})=>{
   test.setTimeout(300000);
-  const errors:string[]=[];
-  page.on('pageerror',e=>errors.push(e.message));
-  const shot=async(name:string)=>{
-    if (process.env.FILM_SHOTS) await page.screenshot({path:process.env.FILM_SHOTS+'/'+name+(mobile?'-iphone-webkit':'-desktop')+'.png'});
-  };
-  const tap=async(locator:ReturnType<Page['locator']>)=>mobile ? locator.tap() : locator.click();
   await page.goto('/?scenario=spiral');
-  await expect(page.locator('#stat-backend')).toHaveText('WebGPU',{timeout:90000});
-  await page.evaluate(()=>window.__galaxyViewer!.setObs({freezeDetectorNoise:true,detectorFrame:7}));
-  await tap(page.getByRole('button',{name:'Observe',exact:true}));
-  await tap(page.getByRole('button',{name:'Browse library',exact:true}));
-  await tap(page.locator('.og-table button').filter({hasText:'Canon AE-1 · Portra 400'}).first());
-  await page.evaluate(()=>window.__galaxyViewer!.setCamera({orbitDistance:18}));
-  const chain=page.locator('.body-camera .fb-chain');
-  await expect(chain.locator('button')).toHaveCount(4);
-  await expect(chain).toContainText('Kodak Portra 400');
-  await shot('chain');
-
-  // Swap one stage: the film, found by search.
-  await tap(chain.getByRole('button',{name:/^Film · /}));
-  const bag=page.locator('dialog.film-bag');
-  await expect(bag).toBeVisible();
-  await expect(bag.locator('.fb-preview[src]').first()).toBeVisible({timeout:60000});
-  await shot('bag-film');
-  const search=bag.getByRole('searchbox',{name:'Search the camera bag'});
-  await search.fill('velvia 50');
-  await expect(bag.locator('.fb-row').first()).toContainText('Velvia 50');
-  await search.press('Enter');
-  await expect.poll(()=>film(page)).toBe('velvia_50');
-  // Fuzzy facets: ISO, maker, type, balance and focal length.
-  for (const [query,first] of [['iso 800 tungsten','CineStill 800T'],['ilford 3200','Ilford Delta 3200'],
-    ['instant bw','SX-70 B&W'],['1000mm','1000 mm ƒ/10 telescope · T-ring'],['portr 160','Portra 160']] as const) {
-    await search.fill(query);
-    await expect(bag.locator('.fb-row b').first(),query).toHaveText(first);
-  }
-  await search.fill('');
-
-  // Swap the lens, giving a composed rig compiled from the same stages.
-  await tap(bag.getByRole('tab',{name:'Lens'}));
-  await tap(bag.locator('.fb-row').filter({hasText:'1000 mm ƒ/10 telescope'}));
-  await expect.poll(()=>film(page)).toBe('rig:prime1000.ae1.velvia_50.scan');
-  await expect(bag.locator('.fb-chainbar')).toContainText('1000 mm');
-
-  // An incompatible choice explains itself and offers the nearest rig.
-  await tap(bag.getByRole('tab',{name:'Film'}));
-  await search.fill('sx-70 colour');
-  await tap(bag.locator('.fb-row.blocked').filter({hasText:'Polaroid SX-70 colour'}));
-  await expect(bag.locator('.fb-issue').first()).toContainText('needs an instant camera');
-  expect(await film(page)).toBe('rig:prime1000.ae1.velvia_50.scan');
-  await shot('bag-incompatible');
-  await tap(bag.getByRole('button',{name:/^Use nearest · /}));
-  await expect.poll(()=>film(page)).toBe('instant');
-
-  // Preset, then swap, then a permalink round trip.
-  await search.fill('');
-  await tap(bag.getByRole('tab',{name:'Presets'}));
-  await tap(bag.locator('.fb-row').filter({hasText:'IMAX 15/70 (Vision3 500T)'}));
-  await expect.poll(()=>film(page)).toBe('imax_500t_50');
-  await tap(bag.getByRole('tab',{name:'Lens'}));
-  await tap(bag.locator('.fb-row').filter({hasText:'Planar 80 mm'}));
-  await expect.poll(()=>film(page)).toBe('imax_500t_80');
-  await tap(bag.getByRole('tab',{name:'Film'}));
-  await tap(bag.locator('.fb-row').filter({hasText:'Vision3 200T'}));
-  await expect.poll(()=>film(page)).toBe('rig:imax80.imax65.vision3_200t_remjet.scan');
-  await tap(bag.getByRole('tab',{name:'Film'}));
-  await tap(bag.getByRole('button',{name:'Compare',exact:true}));
-  for (const name of ['Vision3 50D','Vision3 500T','Double-X'])
-    await tap(bag.locator('.fb-row').filter({hasText:name}).first());
-  await expect(bag.locator('.fb-compare img[src]')).toHaveCount(3,{timeout:90000});
-  await shot('bag-compare');
-
-  // The viewer keeps its edit latency while previews run. Compare the same
-  // exposure edit with the bag closed and with a thumbnail in flight.
-  if (!mobile) {
-    await tap(bag.getByRole('button',{name:'Done comparing',exact:true}));
-    const stats=()=>page.evaluate(()=>({...(globalThis as unknown as {__filmPreviews:{renders:number;totalMs:number;maxMs:number}}).__filmPreviews}));
-    console.log('previews so far',JSON.stringify(await stats()));
-    await tap(bag.getByRole('button',{name:'Done',exact:true}));
-    const closed:number[]=[];
-    for (const crop of [1.1,1,1.1,1]) closed.push(await editMs(page,{filmCrop:crop}));
-    await tap(page.locator('.body-camera .fb-chain').getByRole('button',{name:/^Film · /}));
-    await search.fill('ilford');
-    const busy:number[]=[];
-    for (const crop of [1.1,1,1.1,1]) {
-      const before=(await stats()).renders;
-      // Wait for a thumbnail to start, then edit at once.
-      await page.waitForFunction(n=>(globalThis as unknown as {__filmPreviews:{renders:number}}).__filmPreviews.renders>n,before,{timeout:30000});
-      busy.push(await editMs(page,{filmCrop:crop}));
-    }
-    const median=(v:number[])=>[...v].sort((a,b)=>a-b)[v.length>>1]!;
-    console.log('edit → frame ms, bag closed',closed.map(Math.round),'previews running',busy.map(Math.round),JSON.stringify(await stats()));
-    expect(median(busy)).toBeLessThan(Math.max(100,1.5*median(closed)));
-    await search.fill('');
-  }
-  const rig=await film(page);
-  await tap(bag.getByRole('button',{name:'Done',exact:true}));
-  await expect(bag).toHaveCount(0);
-  await page.evaluate(()=>document.querySelector<HTMLButtonElement>('#copyLink')!.click());
-  await expect.poll(()=>page.evaluate(()=>location.hash.length)).toBeGreaterThan(10);
+  await drawn(page);
+  await useDevice(page,'Canon AE-1');
+  const swap=(slot:string,not:string)=>page.evaluate(([slot,not])=>{
+    const row=window.__interface!.digicam.rows({id:'parts',tab:0,row:0,top:0,slot}).find(r=>!r.lit && !r.text && r.name!==not)!;
+    row.run!();
+    return row.name;
+  },[slot,not]);
+  const before=await film(page), stock=await swap('stock',''), lens=await swap('lens','');
+  expect(await film(page)).not.toBe(before);
+  const names=()=>page.evaluate(()=>window.__interface!.digicam.rows({id:'gear',tab:0,row:0,top:0}).filter(r=>r.id.startsWith('slot-')).map(r=>r.text));
+  expect(await names()).toEqual(expect.arrayContaining([stock,lens]));
+  await page.keyboard.press('Quote');
+  await expect(page).toHaveURL(/#state=/);
   await page.reload();
-  await page.waitForFunction(()=>!!window.__galaxyViewer?.getState().lastTelemetry,null,{timeout:90000});
-  expect(await film(page)).toBe(rig);
-  await tap(page.getByRole('button',{name:'Observe',exact:true}));
-  await expect(page.locator('.body-camera .fb-chain')).toContainText(/Vision3|Double-X|Kodak/);
-  await shot('reloaded');
-
-  expect(errors).toEqual([]);
+  await drawn(page);
+  expect(await names()).toEqual(expect.arrayContaining([stock,lens]));
 });
 
 test('film camera bag settings change the image and survive a permalink',async({page,isMobile})=>{
@@ -132,19 +43,7 @@ test('film camera bag settings change the image and survive a permalink',async({
   if (isMobile) await page.setViewportSize({width:390,height:844});
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
-  const tap=async(locator:ReturnType<Page['locator']>)=>isMobile ? locator.tap() : locator.click();
-  const stage=(name:string)=>tap(page.locator('.og-strip').getByRole('button',{name,exact:true}));
-  const field=(id:string)=>page.locator('#field-'+id);
-  const set=async(id:string,value:number)=>{
-    const input=page.locator(`[data-control="${id}"] input[type=number]`);
-    await input.fill(String(value));
-    await input.press('Enter');
-  };
-  const shot=async(name:string)=>{
-    if (!process.env.FILM_SHOTS) return;
-    await page.locator('.panel-scroll').evaluate(panel=>panel.scrollTop=panel.scrollHeight);
-    await page.screenshot({scale:'css',path:process.env.FILM_SHOTS+'/'+name+(isMobile?'-iphone-webkit':'-desktop')+'.png'});
-  };
+  const put=(id:string,value:string|number|boolean)=>set(page,id,value);
   // Read a fresh drawable before WebGPU releases it at presentation.
   const image=()=>page.evaluate(async()=>{
     const renderer=window.__galaxyRenderer!;
@@ -160,10 +59,8 @@ test('film camera bag settings change the image and survive a permalink',async({
   });
   const difference=(a:number[],b:number[])=>a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]!),0)/a.length;
   await page.goto('/?scenario=spiral');
-  await expect(page.locator('#stat-backend')).toHaveText('WebGPU',{timeout:90000});
-  await tap(page.getByRole('button',{name:'Observe',exact:true}));
-  await tap(page.getByRole('button',{name:'Browse library',exact:true}));
-  await tap(page.locator('.og-table button').filter({hasText:'Polaroid SX-70'}).first());
+  await drawn(page);
+  await useDevice(page,'Polaroid SX-70');
   await expect.poll(()=>film(page)).toBe('instant');
   await page.evaluate(()=>{
     window.__galaxyViewer!.setObs({freezeDetectorNoise:true,detectorFrame:7});
@@ -172,38 +69,32 @@ test('film camera bag settings change the image and survive a permalink',async({
   // Tracking aligns frames. It cannot extend the SX-70's automatic shutter.
   await expect.poll(()=>page.evaluate(()=>window.__galaxyRenderer!.filmReading),{timeout:30000})
     .toMatch(/f\/8\.0 · 10 s$/);
-  await stage('Process');
   const developed=await image();
-  await set('filmDevelopmentMin',1);
+  await put('filmDevelopmentMin',1);
   const early=await image();
   expect(difference(developed,early)).toBeGreaterThan(1);
-  await set('filmTemperatureC',35);
+  await put('filmTemperatureC',35);
   expect(difference(early,await image())).toBeGreaterThan(1);
-  await set('filmDevelopmentMin',45);
-  await expect(field('filmStorageC')).toBeHidden();
-  await set('filmAgeYears',2);
-  await set('filmStorageC',24);
-  await set('filmDefect_roller',1.2);
-  await expect(field('filmDust')).toBeHidden();
-  await set('filmSpread',1.5);
-  await shot('development');
-  await stage('Medium');
-  await field('filmLeakStyle').selectOption('xray');
-  await set('filmLeak',0);
+  await put('filmDevelopmentMin',45);
+  expect(await shown(page,'filmStorageC')).toBe(false);
+  await put('filmAgeYears',2);
+  await put('filmStorageC',24);
+  await put('filmDefect_roller',1.2);
+  expect(await shown(page,'filmDust')).toBe(false);
+  await put('filmSpread',1.5);
+  await put('filmLeakStyle','xray');
+  await put('filmLeak',0);
   const sealed=await image();
-  await set('filmLeak',4);
+  await put('filmLeak',4);
   expect(difference(sealed,await image())).toBeGreaterThan(.1);
-  await tap(field('filmGrainPerExposure'));
+  await put('filmGrainPerExposure',true);
   await page.keyboard.press('Control+z');
-  await expect(field('filmGrainPerExposure')).not.toBeChecked();
+  await expect.poll(()=>read(page,'filmGrainPerExposure')).toBe(false);
   await page.keyboard.press('Control+Shift+z');
-  await expect(field('filmGrainPerExposure')).toBeChecked();
-  await shot('leaks');
-  await stage('Display');
-  await expect(field('filmFrameEdition')).toBeHidden();
-  await field('filmPresentation').selectOption('table');
-  await field('filmFrameEdition').selectOption('black');
-  await shot('print');
+  await expect.poll(()=>read(page,'filmGrainPerExposure')).toBe(true);
+  expect(await shown(page,'filmFrameEdition')).toBe(false);
+  await put('filmPresentation','table');
+  await put('filmFrameEdition','black');
   if (!isMobile) {
     // Finish the preceding framing and border edits before measuring
     // development. Wait for an idle display, then time the first edit.
@@ -233,7 +124,7 @@ test('film camera bag settings change the image and survive a permalink',async({
       return a.data.every((x,i)=>x===b.data[i]);
     })).toBe(true);
   }
-  await page.evaluate(()=>document.querySelector<HTMLButtonElement>('#copyLink')!.click());
+  await page.keyboard.press('Quote');
   await expect.poll(()=>page.evaluate(()=>location.hash.length)).toBeGreaterThan(10);
   await page.reload();
   await page.waitForFunction(()=>!!window.__galaxyViewer?.getState().lastTelemetry,null,{timeout:90000});

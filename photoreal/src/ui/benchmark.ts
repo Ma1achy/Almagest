@@ -97,7 +97,7 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
   const state: {report: BenchmarkReport | null; running: boolean; engine: SessionEngine} = {report: null, running: false, engine};
   window.__galaxyBenchmark = state;
   let cancelled = false;
-  const show = (text: string, share: number) => { ui.running = {text, share, stop: () => { cancelled = true; ui.running!.text = 'Stopping'; ui.touch(); }}; ui.touch(); draw(); };
+  const show = (text: string, share: number, stage?: string) => { ui.running = {text, share, stage, stop: () => { cancelled = true; ui.running!.text = 'Stopping'; ui.touch(); }}; ui.touch(); draw(); };
 
   async function begin(suiteId: string, resume?: BenchCheckpoint, abortReason?: string) {
     if (state.running) return;
@@ -120,7 +120,7 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
         },
         cancelled: () => cancelled,
         onProgress: p => {
-          if (!cancelled) show(`${Math.min(p.run + 1, p.runs)} of ${p.runs}, ${minutes(p.remainingMs)} left`, p.fraction);
+          if (!cancelled) show(`${Math.min(p.run + 1, p.runs)} of ${p.runs}, ${minutes(p.remainingMs)} left`, p.fraction, p.stage);
         },
       });
     } finally {
