@@ -283,6 +283,8 @@ export class Engine {
     this.changed();
   }
   seeds() { const n = this.session.params.seed; return [1, 2, 3, 4, 5].map(i => (Math.imul(n + i * 7919, 1664525) >>> 0) % 99999 + 1); }
+  /** The value a changed one had. */
+  was(c: Control): Value | undefined { return c.scope === 'params' ? this.base.get(c.id) : undefined; }
   changes(): { control: Control; was: Value; is: Value }[] {
     return this.controls.filter(c => c.scope === 'params' && c.read && this.base.has(c.id)).map(c => ({ control: c, was: this.base.get(c.id)!, is: c.read!() })).filter(x => x.was !== x.is);
   }

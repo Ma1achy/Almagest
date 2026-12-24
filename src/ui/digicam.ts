@@ -321,6 +321,7 @@ export class Digicam {
       write: (c, v, again) => { const go = () => c.write!(v); if (again || c.transient) go(); else e.history.edit(go); this.deleted = null; e.changed(); this.clampRow(); },
       act: c => { if (c.transient) c.action!(); else e.history.edit(c.action!); e.changed(); this.sound('ok'); this.clampRow(); },
       choose: c => this.open('choice', { control: c.id }, true),
+      was: c => e.was(c),
     };
   }
   tabs(p = this.page): string[] {
@@ -373,7 +374,7 @@ export class Digicam {
       if (tab === 'Audio') {
         const a = s.audio, put = (patch: Partial<SoundSettings>) => { this.change({ audio: { ...a, ...patch } }); this.sound('ok'); };
         return [flip('sound', 'Sound', a.on, on => put({ on })), share('volume', 'Volume', a.volume, volume => put({ volume })), pick('output', 'Output', OUTPUTS, a.output, i => put({ output: i as 0 })),
-          ...SOUNDING.flatMap(k => { const [on, v] = ofKind(a, k); return [head(KINDS[k]), flip('sound-' + k, 'On', on, x => put({ kinds: { ...a.kinds, [k]: [x, v] } })), share('volume-' + k, 'Volume', v, x => put({ kinds: { ...a.kinds, [k]: [on, x] } })), ...(k === 'interface' ? [flip('beeps', 'Beeps', a.beeps, beeps => put({ beeps }))] : [])]; })];
+          ...SOUNDING.flatMap(k => { const [on, v] = ofKind(a, k); return [head(KINDS[k]), flip('sound-' + k, 'Sound', on, x => put({ kinds: { ...a.kinds, [k]: [x, v] } })), share('volume-' + k, 'Volume', v, x => put({ kinds: { ...a.kinds, [k]: [on, x] } })), ...(k === 'interface' ? [flip('beeps', 'Beeps', a.beeps, beeps => put({ beeps }))] : [])]; })];
       }
       if (tab === 'About') return about();
       if (!e) return [];
@@ -508,7 +509,7 @@ export class Digicam {
       const l = this.listen?.slot === s.id && this.listen.device === device ? this.listen : null, first = g !== last, now = P.all(s.id).find(b => deviceOf(b.input) === device); last = g;
       // Gestures of the fingers are fixed.
       if (device === 'touch') return { id: 'bind-' + s.id, name: name(s), text: sign(now), apart: first };
-      return { id: 'bind-' + s.id, name: name(s), apart: first, lit: P.changed(s.id, device), does: l?.clash ? 'Swap' : 'Change',
+      return { id: 'bind-' + s.id, name: name(s), apart: first, caps: l ? ['Press'] : now ? [sign(now)] : ['None'], wait: !!l, none: !now && P.changed(s.id, device), does: l?.clash ? 'Swap' : 'Change',
         text: l?.clash ? `${sign(l.clash.binding)} is ${l.clash.with}` : l ? device === 'pad' ? 'Press a button' : 'Press a key' : sign(now),
         remove: () => { P.reset(s.id, device); this.keepHands(); this.sound('back'); },
         run: () => { if (l?.clash) { P.swap(s.id, l.clash.binding); this.keepHands(); this.quit(); this.sound('ok'); } else this.await(s, device); this.touch(); } };
@@ -542,9 +543,9 @@ export class Digicam {
   }
   /** What can be done here and now, a dozen at most. */
   private keyRows(): Row[] {
-    const e = this.engine, line = (id: ActionId): Row => ({ id: 'key-' + id, name: ACTIONS.find(x => x.id === id)!.label, text: this.sign(id), run: () => { this.page = null; this.act(id); }, does: 'Do' });
+    const e = this.engine, line = (id: ActionId): Row => ({ id: 'key-' + id, name: ACTIONS.find(x => x.id === id)!.label, text: this.sign(id), caps: [this.sign(id)].filter(Boolean), run: () => { this.page = null; this.act(id); }, does: 'Do' });
     const pairs: [string, string, string][] = [['move:up', 'move:down', 'move:whole'], ['move:left', 'move:right', ''], ['rise:+', 'rise:-', ''], ['roll:-', 'roll:+', '']];
-    const moving: Row[] = !e ? [] : pairs.slice(0, e.mode === 'walk' ? 2 : e.mode === 'orbit' && e.system ? 3 : 4).filter(([, , whole], i) => this.hand !== 'pad' || whole || i > 1).map(([a, b, whole]) => this.hand === 'pad' && whole ? { id: 'key-' + a, name: 'Move', text: this.sign(whole) } : { id: 'key-' + a, name: `${slot(a)!.label}, ${slot(b)!.label.toLowerCase()}`, text: `${this.sign(a)} ${this.sign(b)}` });
+    const moving: Row[] = !e ? [] : pairs.slice(0, e.mode === 'walk' ? 2 : e.mode === 'orbit' && e.system ? 3 : 4).filter(([, , whole], i) => this.hand !== 'pad' || whole || i > 1).map(([a, b, whole]) => this.hand === 'pad' && whole ? { id: 'key-' + a, name: 'Move', text: this.sign(whole), caps: [this.sign(whole)] } : { id: 'key-' + a, name: `${slot(a)!.label}, ${slot(b)!.label.toLowerCase()}`, text: `${this.sign(a)} ${this.sign(b)}`, caps: [this.sign(a), this.sign(b)].filter(Boolean) });
     const then: ActionId[] = e?.mapped ? ['map', 'find', 'hide'] : [e?.mode === 'orbit' ? 'fly' : 'orbit', ...(e?.ground ? ['walk' as const] : []), 'shutter', 'find', 'look', 'map', 'marks', 'undo', 'hide'];
     return [...moving, ...then.map(line)].slice(0, 12);
   }
