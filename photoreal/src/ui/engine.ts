@@ -390,7 +390,7 @@ export class Engine {
     this.put({ at: add(n.s.position, up, n.s.radiusM + h + EYES), rows: this.upright(r, up, 1) });
   }
   /** One frame of moving. `keys`: what is held, -1 to 1. */
-  tick(dt: number, keys: FlyInputState, fast = false, slow = false): FlyInputState {
+  tick(dt: number, keys: FlyInputState, fast = false): FlyInputState {
     const c = this.session.camera, held = Math.abs(keys.forward) + Math.abs(keys.right) + Math.abs(keys.up) + Math.abs(keys.roll) > 1e-4;
     if (this.trip) {
       if (held && !this.mapped) this.halt();
@@ -406,7 +406,7 @@ export class Engine {
     }
     if (this.playing && this.system) this.setMoment(this.session.clock.now + steps(dt * RATES[this.rate]!));
     if (this.walking) { this.step(dt, keys, fast); return NO_FLY_INPUT; }
-    const pace = fast ? 4 : slow ? .2 : 1;
+    const pace = fast ? 4 : 1;
     if (this.mode === 'orbit') {
       if (this.system) { if (held) this.turnAbout(-keys.right * dt * pace, keys.up * dt * pace, Math.exp(-keys.forward * dt * 1.4 * pace)); }
       else if (held) { orbitDragScreenDelta(c, -keys.right * 260 * dt * pace, keys.up * 260 * dt * pace); c.paDeg += keys.roll * 60 * dt; this.glide += keys.forward * dt * 1.4 * pace; this.session.markDirty(); }

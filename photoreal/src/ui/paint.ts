@@ -1,6 +1,6 @@
 /** Draws the interface into its field of dots and lists what can be pressed, where. Everything in dots; the same for tests and browsers. */
 import { ICONS, type Icon } from './dots';
-import { keyName, padName, type ActionId } from './actions';
+import type { ActionId } from '../controls/actions';
 import { AMBER, BLACK, DIM, GREEN, GREY, WHITE, fit, ink, measure, type Box, type Dots } from './screen';
 import { MARKS, MODES, type Digicam, type Dir } from './digicam';
 import type { Engine } from './engine';
@@ -19,7 +19,7 @@ export interface Zone extends Box {
 export interface Laid { zones: Zone[]; list: Box | null; /** What a screen reader is told. */ said: string }
 const FAINT = ink('#c3cbc8', .55), RED = ink('#ff5a4a'), LEAF = ink('#4fe06a'), BLUE = ink('#5a9cff');
 
-const RING = 40, ICON = 14;
+const RING = 40;
 export interface Frame { W: number; H: number; cx: number; cy: number; right: number; top: number; bottom: number; narrow: boolean }
 export function frameOf(W: number, H: number): Frame {
   const narrow = W < 330, low = H < 330, side = narrow ? 52 : 56;
@@ -31,7 +31,7 @@ export function paint(d: Dots, m: Digicam): Laid {
   const laid: Laid = { zones: [], list: null, said: '' }, f = frameOf(d.w, d.h), e = m.engine;
   if (m.running) { running(d, m, f, laid); d.finish(); return laid; }
   if (m.fault) { fault(d, m, f, laid); d.finish(); return laid; }
-  if (m.hidden) { if (m.said) { const k = keyName(m.bindings.of('hide')); cap(d, k, f.W - 34, f.H - 20); d.text('Show', f.W - 22, f.H - 18); } laid.zones.push({ id: 'show', label: 'Show the interface', x: f.W - 40, y: f.H - 28, w: 40, h: 28, act: () => m.act('hide') }); d.finish(); return laid; }
+  if (m.hidden) { if (m.said) { const k = m.sign('hide'); cap(d, k, f.W - 34 - measure(k) + 5, f.H - 20); d.text('Show', f.W - 22, f.H - 18); } laid.zones.push({ id: 'show', label: 'Show the interface', x: f.W - 40, y: f.H - 28, w: 40, h: 28, act: () => m.act('hide') }); d.finish(); return laid; }
   if (e) {
     if (e.mapped) chart(d, m, e, f);
     else { if (m.settings.marks && (m.awake || e.moving || m.mode === 'fly' || m.mode === 'walk') && m.mode !== 'camera' && !m.page) marks(d, m, e, f); if (m.corners) corners(d, e); }
@@ -100,7 +100,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   type Bit = { w: number; draw: (x: number) => void; zone?: Omit<Zone, 'x' | 'y' | 'w' | 'h'> };
   const bits: Bit[] = [], words = (text: string, c: number): Bit => ({ w: measure(text), draw: x => { d.text(text, x, y, c); } });
   const key = (id: ActionId, text: string, sign?: string): Bit => {
-    const pad = m.hand === 'pad' ? m.bindings.of(id, 'pad') : '', name = sign ?? (pad ? padName(pad) : keyName(m.bindings.of(id))), touch = m.hand === 'touch', w = (touch ? 0 : measure(name) + 10) + measure(text);
+    const name = sign ?? m.sign(id), touch = m.hand === 'touch' || !name, w = (touch ? 0 : measure(name) + 10) + measure(text);
     return { w, draw: x => { if (!touch) x += cap(d, name, x, y - 2) + 4; d.text(text, x, y); }, zone: { id: 'line-' + id + (sign ?? ''), label: text, act: () => sign ? void m.esc() : m.act(id) } };
   };
   if (!m.awake) {
@@ -108,7 +108,8 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     else if (!e && m.starting) d.textEnd(m.starting, f.cx - 16, f.cy - 3);
     return;
   }
-  if (m.told) bits.push(words(m.told.text, m.told.colour === 'green' ? GREEN : m.told.colour === 'amber' ? AMBER : WHITE));
+  if (m.question) bits.push(words(m.question, AMBER));
+  else if (m.told) bits.push(words(m.told.text, m.told.colour === 'green' ? GREEN : m.told.colour === 'amber' ? AMBER : WHITE));
   else {
     const [a, b] = m.state();
     if (a) bits.push(words(a, GREEN));
@@ -120,7 +121,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
       const [text, deed] = duty[dir];
       if (text && deed) bits.push({ w: 8 + measure(text), draw: x => { d.icon(('tri-' + dir) as Icon, x, y + 1, m.lit === dir ? GREEN : WHITE); d.text(text, x + 8, y, m.lit === dir ? GREEN : WHITE); }, zone: { id: 'line-' + dir, label: text, act: () => m.press(dir) } });
     }
-    if (m.listen?.clash || m.typing || m.page || m.measure || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.hand === 'pad' ? 'East' : 'Esc'));
+    if (m.listen?.clash || m.typing || m.page || m.measure || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
     if (e?.mapped) bits.push(key('map', 'Back'));
     else if (e && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
     if (e && !m.page && !m.measure && m.hand !== 'touch') bits.push(key('keys', 'Keys'));
@@ -379,7 +380,7 @@ function fault(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   for (const w of words) { const t = (lines.at(-1) + ' ' + w).trim(); if (measure(t) > Math.min(230, f.W - 20) && lines.length < 6) lines.push(w); else lines[lines.length - 1] = t; }
   const y = f.H - 34 - lines.length * 12;
   lines.forEach((t, i) => d.textEnd(fit(t, f.W - 20), x, y + i * 12, AMBER));
-  if (m.fault!.retry) { const w = measure('Try again'); d.rect(x - w - 4, f.H - 26, w + 8, 13, WHITE); d.text('Try again', x - w, f.H - 23, BLACK); laid.zones.push({ id: 'retry', label: 'Try again', x: x - w - 6, y: f.H - 30, w: w + 12, h: 20, act: () => m.fault?.retry?.() }); }
+  if (m.fault!.retry) { const again = m.fault!.label ?? 'Try again', w = measure(again); d.rect(x - w - 4, f.H - 26, w + 8, 13, WHITE); d.text(again, x - w, f.H - 23, BLACK); laid.zones.push({ id: 'retry', label: again, x: x - w - 6, y: f.H - 30, w: w + 12, h: 20, act: () => m.fault?.retry?.() }); }
   laid.said = m.fault!.text;
 }
 function running(d: Dots, m: Digicam, f: Frame, laid: Laid) {

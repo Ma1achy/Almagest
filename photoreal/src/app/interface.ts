@@ -1,12 +1,13 @@
 /** Puts the interface on the page, before there is an engine. */
 import { Digicam } from '../ui/digicam';
-import { Hands } from '../ui/hands';
+import { Glass } from '../ui/glass';
 import { Player } from '../ui/sounds';
 import { Album, readPlace } from '../ui/album';
 import { downloadBlob } from '../ui/capture';
-import { onStatus } from '../status-banner';
+import { ENGINE_EVENT, type EngineNews } from '../photometric/gpu/context';
+import { onNote } from '../status-banner';
 
-export interface Interface { digicam: Digicam; hands: Hands; album: Album }
+export interface Interface { digicam: Digicam; glass: Glass; album: Album }
 
 /** Plain words for the ways a start or a picture can fail. The full message stays in the console. */
 export function faultWords(text: string): string {
@@ -33,28 +34,27 @@ export function startInterface(): Interface {
     exportScene: () => false,
     lockPointer: () => { if (document.pointerLockElement) document.exitPointerLock(); else void scene.requestPointerLock?.(); },
   });
-  const hands = new Hands(root, scene, digicam);
+  const glass = new Glass(root, scene, digicam);
   const take = async (file: File | undefined) => {
     if (!file) return;
     const place = await readPlace(file);
     if (place && digicam.engine) digicam.openPicture(place); else digicam.tell(place ? 'Not ready yet' : 'No place in this picture', 'amber');
-    hands.ask();
+    glass.ask();
   };
   pick.onchange = () => { void take(pick.files?.[0]); pick.value = ''; };
-  addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); if (digicam.told?.text !== 'Drop it here') { digicam.wake(); digicam.tell('Drop it here', 'green'); hands.ask(); } } });
+  addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); if (digicam.told?.text !== 'Drop it here') { digicam.wake(); digicam.tell('Drop it here', 'green'); glass.ask(); } } });
   addEventListener('drop', e => { if (e.dataTransfer?.files.length) { e.preventDefault(); void take(e.dataTransfer.files[0]); } });
-  void album.all().then(list => { digicam.pictures = [...digicam.pictures, ...list]; digicam.touch(); hands.ask(); }, () => {});
-  let heard = 0;
-  onStatus(s => {
-    const g = s.graphics;
-    digicam.starting = g && !g.retry ? /reconnect|again|reloading/i.test(g.text) ? 'Starting again' : digicam.starting : digicam.starting;
-    digicam.fault = g?.retry ? { text: faultWords(g.text), retry: g.retry } : null;
-    if (g && !g.retry && digicam.engine) digicam.tell('Starting again', 'amber', 4000);
-    // A later note is told once; an error stays in the console.
-    for (const n of s.notes.slice(heard)) if (n.kind === 'error') digicam.tell(n.text.slice(0, 90), 'amber', 6000);
-    heard = s.notes.length;
-    digicam.touch(); hands.ask();
+  void album.all().then(list => { digicam.pictures = [...digicam.pictures, ...list]; digicam.touch(); glass.ask(); }, () => {});
+  addEventListener(ENGINE_EVENT, e => {
+    const { state, text, act, label } = (e as CustomEvent<EngineNews>).detail;
+    // While it starts or recovers there may be nothing to do but wait; a button is there when only a click can help.
+    digicam.fault = act || state === 'stopped' ? { text: faultWords(text), ...(act ? { retry: act, label } : {}) } : null;
+    if (state === 'starting') digicam.starting = 'Starting';
+    if (state === 'recovering' && digicam.engine) digicam.tell('Starting again', 'amber', 4000);
+    digicam.touch(); glass.ask();
   });
-  hands.draw();
-  return { digicam, hands, album };
+  // An error is told once in short; the whole of it stays in the console.
+  onNote(n => { if (n.kind === 'error') { digicam.tell(n.text.slice(0, 90), 'amber', 6000); glass.ask(); } });
+  glass.draw();
+  return { digicam, glass, album };
 }

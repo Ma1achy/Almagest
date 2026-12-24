@@ -2,7 +2,13 @@
  * The interface as a state: what is open, what the four arrows and the middle do, what each list holds. No page, no canvas, no clock of
  * its own; `paint.ts` draws it and `hands.ts` feeds it keys, pointers and pads.
  */
-import { ACTIONS, Bindings, FIXED, keyName, padName, type Action, type ActionId, type Hand } from './actions';
+import { ACTIONS, SLOTS, groupOf, slot, type ActionId, type Context, type Slot } from '../controls/actions';
+import { deviceOf, type Binding, type Device } from '../controls/inputs';
+import { Hands } from '../controls/hands';
+import { Layout, hintFor, words } from '../controls/names';
+import { Capture } from '../controls/capture';
+import { type Family, type Learn } from '../controls/pads';
+import { LIMITS, PLACE, Profile, type Feel } from '../controls/profile';
 import type { Engine, SavedView } from './engine';
 import { sceneName, scenes } from './engine';
 import * as film from './film-parts';
@@ -24,8 +30,8 @@ export const EFFECTS = ['Off', 'Light', 'Strong'] as const;
 const SOUND = ['Off', 'Buttons', 'All'] as const;
 const FADE = [['Sooner', .5], ['Normal', 1], ['Later', 2.5], ['Never', 0]] as const;
 
-export interface Settings { marks: 0 | 1 | 2; marksSet: boolean; effect: 0 | 1 | 2; sound: 0 | 1 | 2; volume: number; fade: number; size: number; turning: number; invert: boolean; dead: number }
-const USUAL: Settings = { marks: 0, marksSet: false, effect: 1, sound: 0, volume: .6, fade: 1, size: 0, turning: 1, invert: false, dead: .15 };
+export interface Settings { marks: 0 | 1 | 2; marksSet: boolean; effect: 0 | 1 | 2; sound: 0 | 1 | 2; volume: number; fade: number; size: number }
+const USUAL: Settings = { marks: 0, marksSet: false, effect: 1, sound: 0, volume: .6, fade: 1, size: 0 };
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 /** What the browser does for the interface. */
@@ -40,8 +46,9 @@ export interface Outside {
   exportScene(format: 'ply' | 'splat'): boolean;
   benchmark?: { suites: [string, string][]; run(id: string): void };
   lockPointer(): void;
+  learnPad?(): void;
 }
-export interface Fault { text: string; retry?: () => void }
+export interface Fault { text: string; retry?: () => void; label?: string }
 
 export class Digicam {
   mode: Mode = 'orbit';
@@ -52,14 +59,17 @@ export class Digicam {
   page: Page | null = null;
   private back: Page[] = [];
   typing: { id: string; text: string } | null = null;
-  listen: { id: ActionId; hand: Hand; clash?: { slot: string; with: Action[] } } | null = null;
+  listen: { slot: string; device: Device; clash?: { binding: Binding; with: string } } | null = null;
   settings: Settings = { ...USUAL };
-  bindings: Bindings;
+  /** Everything a hand does arrives here by the name of an action. */ readonly hands: Hands;
+  readonly layout = new Layout(typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform));
+  family: Family = 'plain';
+  learn: Learn | null = null;
+  /** A controller that has its own order is plugged in. */ strange = false;
   told: { text: string; colour: 'white' | 'green' | 'amber' } | null = null;
   notice = '';
   fault: Fault | null = null;
   starting: string | null = 'Starting';
-  /** Device used last: the bottom line shows its signs. */ hand: Hand | 'touch' = 'key';
   measure: { points: V3[]; at: [number, number] } | null = null;
   /** Name and facts of what is looked at. */ looking = false;
   corners = false;
@@ -78,9 +88,22 @@ export class Digicam {
   private camRow = 0;
 
   constructor(readonly out: Outside, readonly now: () => number = () => performance.now()) {
-    this.bindings = new Bindings(out.store);
+    let kept: string | null = null;
+    try { kept = out.store?.getItem(PLACE) ?? null; } catch { /* the usual keys */ }
+    this.hands = new Hands(Profile.read(kept).profile, () => this.context());
+    this.hands.onDevice = () => this.touch();
+    this.layout.onChange = () => this.touch();
     try { const s = JSON.parse(out.store?.getItem('almagest.settings') ?? '{}') as Partial<Settings>; for (const k of Object.keys(USUAL) as (keyof Settings)[]) if (typeof s?.[k] === typeof USUAL[k]) Object.assign(this.settings, { [k]: s[k] }); } catch { /* the usual ones */ }
   }
+  get profile() { return this.hands.profile; }
+  /** Where the hand is, for the table of actions. */
+  context(): Context { return this.page || this.measure ? 'menu' : { orbit: 'orbit', fly: 'fly', walk: 'foot' }[this.engine?.mode ?? 'orbit'] as Context; }
+  /** The device whose signs the bottom line shows. */
+  get hand(): 'keys' | 'pad' | 'touch' { const d = this.hands.device; return d === 'mouse' ? 'keys' : d; }
+  /** What brings an action about, on that device. */
+  sign(id: string): string { const b = hintFor(this.profile.all(id), this.hand === 'touch' ? 'keys' : this.hand); return b ? words(b, this.layout, this.family) : ''; }
+  private keepHands() { try { this.out.store?.setItem(PLACE, this.profile.file()); } catch { /* for this visit */ } this.touch(); }
+  feel(patch: Partial<Feel>) { Object.assign(this.profile.feel, patch); this.profile.version++; this.keepHands(); }
   attach(engine: Engine) { this.engine = engine; this.starting = null; engine.onChange = () => this.touch(); this.mode = engine.mode; this.touch(); }
   touch() { this.rev++; }
   private keepSettings() { try { this.out.store?.setItem('almagest.settings', JSON.stringify(this.settings)); } catch { /* for this visit */ } this.touch(); }
@@ -111,7 +134,7 @@ export class Digicam {
   private get busy() { return !!(this.typing || this.listen || this.page || this.measure || this.engine?.mapped || this.engine?.trip); }
   ringUp() { if (!this.ring) this.touch(); this.ring = true; this.later('ring', 2600 * (this.settings.fade || 1), () => { this.ring = false; }); }
   wake() { this.stirred(); if (this.hidden) this.hidden = false; if (!this.awake) { this.awake = true; this.ringUp(); } this.touch(); }
-  rest() { this.awake = false; this.ring = false; this.page = null; this.back = []; this.typing = null; this.listen = null; this.measure = null; this.looking = false; this.touch(); }
+  rest() { this.awake = false; this.ring = false; this.page = null; this.back = []; this.typing = null; this.listen = null; this.hands.grab = undefined; this.measure = null; this.looking = false; this.touch(); }
   tell(text: string, colour: 'white' | 'green' | 'amber' = 'white', ms = 2600) { this.told = { text, colour }; this.later('told', ms, () => { this.told = null; }); this.touch(); }
   private sound(id: SoundId) { this.out.sound(id); }
 
@@ -121,14 +144,14 @@ export class Digicam {
     this.wake();
     if (onTop && this.page) this.back.push(this.page); else this.back = [];
     this.page = { id, tab: 0, row: 0, top: 0, ...more };
-    this.typing = null; this.listen = null; this.measure = null; this.looking = false;
+    this.typing = null; this.listen = null; this.hands.grab = undefined; this.measure = null; this.looking = false;
     this.clampRow(); this.sound('open'); this.touch();
   }
   /** One step back. False when there was none. */
   esc(): boolean {
     this.stirred();
     if (this.typing) this.typing = null;
-    else if (this.listen) this.listen = null;
+    else if (this.listen) this.quit(); else if (this.learn) this.learn = null;
     else if (this.page) this.page = this.back.pop() ?? null;
     else if (this.measure) this.measure = null;
     else if (this.engine?.mapped) { this.engine.closeMap(); this.mapPick = null; }
@@ -142,7 +165,7 @@ export class Digicam {
   turn(mode: Mode) {
     this.wake(); this.sound('detent'); this.ringUp();
     const e = this.engine;
-    this.page = null; this.back = []; this.typing = null; this.listen = null; this.measure = null; this.cruise = false;
+    this.page = null; this.back = []; this.typing = null; this.listen = null; this.hands.grab = undefined; this.measure = null; this.cruise = false;
     if (mode === 'settings') { this.mode = mode; this.open('settings'); return; }
     this.mode = mode;
     if (e && !e.mapped) {
@@ -155,10 +178,14 @@ export class Digicam {
   /** Modes by which way the wheel turns. */
   spin(d: number) { const i = MODES.findIndex(m => m[0] === this.mode); this.turn(MODES[(i + d + MODES.length) % MODES.length]![0]); }
 
-  act(id: ActionId) {
+  /** One thing is asked for by name. `again`: it is still held. */
+  act(id: ActionId, again = false) {
     const e = this.engine;
     this.stirred();
-    if (this.running) return;
+    if (this.running) { if (id === 'back') this.running.stop(); return; }
+    if (id === 'up' || id === 'down' || id === 'left' || id === 'right') return this.press(id, again);
+    if (id === 'accept') return this.typing ? this.enter() : this.press('set');
+    if (id === 'back') { this.esc(); return; }
     if (id !== 'hide' && this.hidden) this.wake();
     if (MODES.some(m => m[0] === id)) {
       if (this.mode === id && this.awake && (this.page || id === 'light' || id === 'time' || id === 'camera')) { if (this.page) this.page = null; else this.rest(); this.touch(); return; }
@@ -182,8 +209,13 @@ export class Digicam {
     else if (id === 'lock') this.out.lockPointer();
     else if (id === 'tabBack') this.tab(-1);
     else if (id === 'tabNext') this.tab(1);
+    else if (id === 'wheel') { this.wake(); this.ringUp(); }
+    else if (id === 'cruise') { this.cruise = !this.cruise; if (!this.cruise) e.halt(); }
+    else if (id === 'erase') this.erase();
     this.touch();
   }
+  /** Takes out the line that is lit, or the last point measured. */
+  erase() { const r = this.page && this.rows()[this.page.row]; if (r?.remove) r.remove(); else if (this.measure?.points.length) { this.measure.points.pop(); this.sound('back'); } else this.sound('no'); this.touch(); }
   private toggle(id: PageId) { if (this.page?.id === id) { this.page = this.back.pop() ?? null; this.sound('back'); this.touch(); } else this.open(id); }
   undo() {
     if (this.deleted) { const p = this.deleted; this.deleted = null; void this.out.keepPicture(p).then(n => { this.pictures = [{ ...p, id: n }, ...this.pictures].sort((a, b) => b.when - a.when); this.touch(); }); this.sound('ok'); return this.tell('Undone'); }
@@ -264,7 +296,7 @@ export class Digicam {
         pick('fade', 'Fades', FADE.map(f => f[0]), Math.max(0, FADE.findIndex(f => f[1] === s.fade)), i => { this.change({ fade: FADE[i]![1] }); this.stirred(); }),
         ...this.from(['preferHdrDisplay', 'displayGamut', 'exposureGlide']),
       ];
-      if (p.tab === 1 || p.tab === 2) return this.bindRows(p.tab === 1 ? 'key' : 'pad');
+      if (p.tab === 1 || p.tab === 2) return this.bindRows(p.tab === 1 ? 'keys' : 'pad');
       if (p.tab === 3) return [pick('sound', 'Sound', SOUND, s.sound, i => { this.change({ sound: i as 0 }); if (i === 2) this.sound('start'); }),
         { id: 'volume', name: 'Volume', text: Math.round(s.volume * 100) + ' %', share: s.volume, step: d => this.change({ volume: Math.min(1, Math.max(0, Math.round(s.volume * 10 + d) / 10)) }), set: v => this.change({ volume: Math.round(v * 20) / 20 }) }];
       if (!e) return p.tab === 6 ? about() : [];
@@ -352,36 +384,54 @@ export class Digicam {
     const score = (r: string) => { const n = r.toLowerCase(); return n.startsWith(text) ? 0 : n.split(/[\s·,(]+/).some(w => w.startsWith(text)) ? 1 : text.split(/\s+/).every(w => n.includes(w)) ? 2 : 9; };
     const pool: Row[] = [...near, ...(e.system ? [] : [{ id: 'go-world', name: 'World', text: 'Star system', run: () => this.goTo('world', 'World'), does: 'Go' }]),
       ...this.sceneRows().map(r => ({ ...r, apart: false })), ...this.pictures.map((x): Row => ({ id: 'picture-' + x.id, name: x.name, text: say.date(x.when, false), run: () => this.openPicture(x), does: 'Go' })),
-      ...ACTIONS.filter(a => !a.held && a.context !== 'menu' && a.id !== 'find').map((a): Row => ({ id: 'do-' + a.id, name: a.name, text: keyName(this.bindings.of(a.id)), run: () => { this.page = null; this.act(a.id); }, does: 'Do' })),
+      ...ACTIONS.filter(a => NAMED.has(a.id)).map((a): Row => ({ id: 'do-' + a.id, name: a.label, text: this.sign(a.id), run: () => { this.page = null; this.act(a.id); }, does: 'Do' })),
       ...film.devices(e.session).map((d): Row => ({ id: 'device-' + d.name, name: d.name, text: 'Camera', run: () => { this.sound('ok'); e.history.edit(() => film.useDevice(e.session, d.device)); e.changed(); this.page = null; }, does: 'Use' })),
       ...e.controls.filter(c => c.visibleWhen?.() ?? true).filter(c => c.id !== 'scenarioId').map((c): Row => ({ ...rowOf(c, this.edits) }))];
     const seen = new Set(out.map(r => r.id));
     for (const r of pool.map(r => ({ r, s: Math.min(score(r.name), score(r.text ?? '') + 3) })).filter(x => x.s < 9 ).sort((a, b) => a.s - b.s)) if (!seen.has(r.r.id) && out.length < 60) { seen.add(r.r.id); out.push(r.r); }
     return out;
   }
-  private bindRows(hand: Hand): Row[] {
-    let last = '';
-    const list = ACTIONS.filter(a => hand === 'key' || a.pad !== undefined || this.bindings.of(a.id, 'pad')).map((a): Row => {
-      const l = this.listen?.id === a.id && this.listen.hand === hand ? this.listen : null, first = a.context !== last; last = a.context;
-      return { id: 'bind-' + a.id, name: a.name, apart: first && a !== ACTIONS[0], lit: this.bindings.isChanged(a.id, hand),
-        text: l?.clash ? `${hand === 'key' ? keyName(l.clash.slot) : padName(l.clash.slot)} is ${l.clash.with.map(x => x.name).join(', ')}` : l ? hand === 'key' ? 'Press a key' : 'Press a button' : hand === 'key' ? keyName(this.bindings.of(a.id)) : padName(this.bindings.of(a.id, 'pad')),
-        does: l?.clash ? 'Swap' : 'Change', remove: () => { this.bindings.reset(a.id); this.sound('back'); this.touch(); },
-        run: () => { if (l?.clash) { this.bindings.bind(a.id, l.clash.slot, hand); this.listen = null; this.sound('ok'); } else { this.listen = { id: a.id, hand }; this.later('listen', 5000, () => { if (this.listen && !this.listen.clash) this.listen = null; }); this.sound('open'); } this.touch(); } };
+  private bindRows(device: 'keys' | 'pad'): Row[] {
+    const P = this.profile, shown = SLOTS.filter(s => device === 'keys' ? s.end !== 'whole' && s.action.id !== 'ring' && (P.list(s.id, 'keys').length || P.changed(s.id, 'keys') || s.action.id === 'turn') : (s.end === 'whole' || s.action.kind !== 'pair') && (P.list(s.id, 'pad').length || P.changed(s.id, 'pad') || s.end !== 'whole' && !['pick', 'centre'].includes(s.action.id)));
+    const name = (s: Slot) => s.end === 'whole' ? s.action.label : s.label, sign = (b?: Binding) => b ? words(b, this.layout, this.family) : 'None';
+    let last = -1;
+    const list = shown.map(s => ({ s, g: groupOf(s.action) })).sort((a, b) => a.g - b.g).map(({ s, g }): Row => {
+      const l = this.listen?.slot === s.id && this.listen.device === device ? this.listen : null, first = g !== last; last = g;
+      return { id: 'bind-' + s.id, name: name(s), apart: first, lit: P.changed(s.id, device), does: l?.clash ? 'Swap' : 'Change',
+        text: l?.clash ? `${sign(l.clash.binding)} is ${l.clash.with}` : l ? device === 'pad' ? 'Press a button' : 'Press a key' : sign(P.all(s.id).find(b => deviceOf(b.input) === device)),
+        remove: () => { P.reset(s.id, device); this.keepHands(); this.sound('back'); },
+        run: () => { if (l?.clash) { P.swap(s.id, l.clash.binding); this.keepHands(); this.quit(); this.sound('ok'); } else this.await(s, device); this.touch(); } };
     });
-    const s = this.settings;
-    const extra: Row[] = [
-      { id: 'turning', name: 'Turning speed', text: say.value(s.turning) + '×', share: (s.turning - .2) / 2.8, step: d => this.change({ turning: Math.min(3, Math.max(.2, Math.round(s.turning * 10 + d) / 10)) }), set: v => this.change({ turning: Math.round((.2 + v * 2.8) * 10) / 10 }), apart: true },
-      { id: 'invert', name: 'Invert up and down', text: s.invert ? 'On' : 'Off', step: () => this.change({ invert: !s.invert }), run: () => this.change({ invert: !s.invert }), does: s.invert ? 'Off' : 'On' },
-      ...(hand === 'pad' ? [{ id: 'dead', name: 'Dead zone', text: Math.round(s.dead * 100) + ' %', share: s.dead / .5, step: (d: number) => this.change({ dead: Math.min(.5, Math.max(.05, Math.round(s.dead * 20 + d) / 20)) }), set: (v: number) => this.change({ dead: Math.max(.05, Math.round(v * 10) / 20) }) }] : []),
-      { id: 'reset', name: 'Reset all', run: () => { this.bindings.reset(); this.sound('ok'); this.tell('Reset'); }, does: 'Reset' },
-    ];
-    return [...list, ...extra];
+    const F = P.feel, number = (key: 'mouseTurn' | 'padTurn' | 'touchTurn' | 'dead' | 'curve', label: string, percent = false): Row => {
+      const [a, b, step] = LIMITS[key]!, put = (v: number) => this.feel({ [key]: Math.min(b, Math.max(a, Number((Math.round(v / step) * step).toFixed(3)))) });
+      return { id: key, name: label, text: percent ? Math.round(F[key] * 100) + ' %' : say.value(F[key]) + '×', share: (F[key] - a) / (b - a), step: d => put(F[key] + d * step), set: v => put(a + v * (b - a)) };
+    };
+    const flip = (key: 'mouseInvertY' | 'padInvertY'): Row => ({ id: key, name: 'Invert up and down', text: F[key] ? 'On' : 'Off', step: () => this.feel({ [key]: !F[key] }), run: () => this.feel({ [key]: !F[key] }), does: F[key] ? 'Off' : 'On' });
+    const stay: Row = { id: 'stay', name: 'Faster stays on', text: F.toggle.fast ? 'On' : 'Off', step: () => this.feel({ toggle: { fast: !F.toggle.fast } }), run: () => this.feel({ toggle: { fast: !F.toggle.fast } }), does: F.toggle.fast ? 'Off' : 'On' };
+    const extra: Row[] = device === 'pad' ? [...(this.strange || this.learn ? [{ id: 'learn', name: 'Set up controller', run: () => this.out.learnPad?.(), does: 'Begin' }] : []), number('padTurn', 'Turning speed'), number('dead', 'Dead zone', true), number('curve', 'Gentle middle'), flip('padInvertY')] : [number('mouseTurn', 'Turning speed'), number('touchTurn', 'Turning by touch'), flip('mouseInvertY'), stay];
+    extra[0]!.apart = true;
+    return [...list, ...extra, { id: 'reset', name: 'Reset all', run: () => { P.resetAll(); this.keepHands(); this.sound('ok'); this.tell('Reset'); }, does: 'Reset' }];
+  }
+  /** The next key or button is for this line. */
+  private await(s: Slot, device: Device) {
+    this.quit(); this.listen = { slot: s.id, device }; this.sound('open');
+    const take = new Capture(s, device, b => b === 'cancel' ? (this.quit(), this.sound('back')) : this.given(s, b), () => this.sound('no'), Object.keys(this.hands.state().down));
+    this.hands.grab = e => take.take(e);
+    this.later('listen', 5000, () => { if (!this.listen?.clash) this.quit(); });
+  }
+  /** Listens no more. */
+  quit() { this.listen = null; this.hands.grab = undefined; this.touch(); }
+  private given(s: Slot, b: Binding) {
+    const why = this.profile.refuse(s.id, b), others = this.profile.clashes(s.id, b);
+    if (why) { this.quit(); this.sound('no'); this.tell(why, 'amber', 4000); return; }
+    if (others.length) { this.hands.grab = undefined; this.listen = { slot: s.id, device: deviceOf(b.input), clash: { binding: b, with: others.map(o => o.slot.end === 'whole' ? o.slot.action.label : o.slot.label).join(', ') } }; this.sound('no'); this.touch(); return; }
+    this.profile.bind(s.id, b); this.keepHands(); this.quit(); this.sound('ok');
   }
   /** What can be done here and now, a dozen at most. */
   private keyRows(): Row[] {
-    const e = this.engine, line = (id: ActionId): Row => { const a = ACTIONS.find(x => x.id === id)!; return { id: 'key-' + id, name: a.name, text: this.hand === 'pad' && a.pad ? padName(this.bindings.of(id, 'pad')) : keyName(this.bindings.of(id)), run: a.held ? undefined : () => { this.page = null; this.act(id); }, does: 'Do' }; };
-    const move = [['forward', 'back'], ['left', 'right'], ['rise', 'sink'], ['rollLeft', 'rollRight']] as const;
-    const moving: Row[] = !e ? [] : move.slice(0, e.mode === 'walk' ? 2 : e.mode === 'orbit' && e.system ? 3 : 4).map(([a, b]) => ({ id: 'key-' + a, name: `${ACTIONS.find(x => x.id === a)!.name}, ${ACTIONS.find(x => x.id === b)!.name.toLowerCase()}`, text: `${keyName(this.bindings.of(a))} ${keyName(this.bindings.of(b))}` }));
+    const e = this.engine, line = (id: ActionId): Row => ({ id: 'key-' + id, name: ACTIONS.find(x => x.id === id)!.label, text: this.sign(id), run: () => { this.page = null; this.act(id); }, does: 'Do' });
+    const pairs: [string, string, string][] = [['move:up', 'move:down', 'move:whole'], ['move:left', 'move:right', ''], ['rise:+', 'rise:-', ''], ['roll:-', 'roll:+', '']];
+    const moving: Row[] = !e ? [] : pairs.slice(0, e.mode === 'walk' ? 2 : e.mode === 'orbit' && e.system ? 3 : 4).filter(([, , whole], i) => this.hand !== 'pad' || whole || i > 1).map(([a, b, whole]) => this.hand === 'pad' && whole ? { id: 'key-' + a, name: 'Move', text: this.sign(whole) } : { id: 'key-' + a, name: `${slot(a)!.label}, ${slot(b)!.label.toLowerCase()}`, text: `${this.sign(a)} ${this.sign(b)}` });
     const then: ActionId[] = e?.mapped ? ['map', 'find', 'hide'] : [e?.mode === 'orbit' ? 'fly' : 'orbit', ...(e?.ground ? ['walk' as const] : []), 'shutter', 'find', 'look', 'map', 'marks', 'undo', 'hide'];
     return [...moving, ...then.map(line)].slice(0, 12);
   }
@@ -427,7 +477,7 @@ export class Digicam {
 
   duty(): Record<Dir, Duty> {
     const none: Duty = ['', null], e = this.engine, all = { left: none, right: none, up: none, down: none, set: none } as Record<Dir, Duty>;
-    if (this.fault) return this.fault.retry ? { ...all, set: ['Try again', () => this.fault!.retry!(), 'ok'] } : all;
+    if (this.fault) return this.fault.retry ? { ...all, set: [this.fault.label ?? 'Try again', () => this.fault!.retry!(), 'ok'] } : all;
     const p = this.page;
     if (p) {
       const rows = this.rows(), r = rows[p.row], pics = p.id === 'places' && p.tab === 0 && rows.length > 0, cols = 3;
@@ -491,39 +541,16 @@ export class Digicam {
     deed(again); this.touch();
   }
 
-  // ---------------------------------------------------------------- keys
+  /** A plain click or tap on the scene: chooses in the map and when measuring, wakes, or closes what is open. */
+  pick(at: [number, number]) {
+    if (this.running || this.fault) return;
+    if (this.measure || this.engine?.mapped) this.point(at); else if (!this.awake || this.hidden) this.wake(); else if (this.page || this.looking) this.esc(); else this.stirred();
+  }
+  /** Digits go into the number that is lit. */
+  digit(d: string): boolean { const r = this.page && this.rows()[this.page.row]; if (!r?.type || this.typing) return false; this.typing = { id: r.id, text: d }; this.stirred(); this.touch(); return true; }
+  /** The question put to a controller that has its own order. */
+  get question() { return this.learn?.question; }
 
-  /** A key goes down. True: it was ours. `field`: the visitor is typing in one. */
-  key(code: string, again: boolean, mods: { shift: boolean; command: boolean; alt: boolean }, field: boolean): boolean {
-    this.hand = 'key';
-    if (this.running) { if (code === 'Escape') this.running.stop(); return true; }
-    if (mods.command) { if (code !== 'KeyZ' || field) return false; if (mods.shift) this.act('redo'); else { this.stirred(); this.undo(); } return true; }
-    if (mods.alt) return false;
-    if (this.listen && !this.listen.clash && this.listen.hand === 'key') {
-      if (again) return true;
-      if (code === 'Escape' || FIXED.has(code) || /^F\d+$/.test(code)) { this.listen = null; this.sound('back'); this.touch(); return true; }
-      this.bound(code); return true;
-    }
-    const arrow = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as const)[code as 'ArrowUp'];
-    if (arrow) { if (field && (arrow === 'left' || arrow === 'right')) return false; this.press(arrow, again); return true; }
-    if (code === 'Enter' || code === 'NumpadEnter') { if (again) return true; this.stirred(); if (field && this.typing) this.enter(); else this.press('set'); return true; }
-    if (code === 'Escape') { this.esc(); return true; }
-    if (field) return false;
-    if (code === 'Delete' || code === 'Backspace') { const r = this.page && this.rows()[this.page.row]; if (r?.remove) { if (!again) r.remove(); return true; } if (this.measure?.points.length) { this.measure.points.pop(); this.touch(); return true; } }
-    const r = this.page && this.rows()[this.page.row];
-    if (/^(Digit|Numpad)\d$/.test(code) && r?.type && !this.typing) { this.typing = { id: r.id, text: code.slice(-1) }; this.touch(); return true; }
-    const a = this.bindings.find(code, 'key', !!this.page);
-    if (!a) return false;
-    if (a.held) { this.stirred(); return true; }
-    if (!again) this.act(a.id);
-    return true;
-  }
-  /** A key or button pressed while one is listened for. */
-  bound(slot: string) {
-    const l = this.listen!, clash = this.bindings.clash(l.id, slot, l.hand);
-    if (clash.length) { l.clash = { slot, with: clash }; this.sound('no'); } else { this.bindings.bind(l.id, slot, l.hand); this.listen = null; this.sound('ok'); }
-    this.touch();
-  }
   /** What the state word in the bottom line says. */
   state(): [string, string] {
     const e = this.engine;
@@ -546,6 +573,7 @@ const about = (): Row[] => [
   { id: 'about-1', name: 'Almagest' }, { id: 'about-2', name: 'Star spectra: MaStar population models', text: 'Maraston et al. 2025', apart: true }, { id: 'about-3', name: 'Licence', text: 'CC BY 4.0' },
   { id: 'about-link', name: 'Authors and changes', run: () => { globalThis.open?.('./mastar.txt', '_blank', 'noopener'); }, does: 'Open' },
 ];
+const NAMED = new Set<ActionId>(['orbit', 'fly', 'walk', 'time', 'light', 'make', 'camera', 'settings', 'shutter', 'places', 'look', 'measure', 'map', 'marks', 'keys', 'bookmark', 'new', 'link', 'hide', 'undo', 'redo', 'stop', 'level']);
 const NOT_HERE = new Set(['scenarioId', 'surprise', 'seed', 'reroll', 'mode', 'lock', 'g1b', 'g2', 'preferHdrDisplay', 'displayGamut']);
 export const EDIT_TABS: readonly [string, (c: Control) => boolean][] = [
   ['Shape', c => c.section === 'Structure'], ['Stars', c => c.section === 'Stars & populations' || ['gcSwarm', 'companions'].includes(c.id)], ['Gas', c => c.section === 'Dust & gas'],

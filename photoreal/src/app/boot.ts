@@ -21,7 +21,7 @@ import { createSchema } from '../ui/schema';
 
 /** Starts the engine and joins the interface to it. */
 export async function boot(ui: Interface): Promise<void> {
-  const {digicam, hands} = ui;
+  const {digicam, glass} = ui;
   const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
   const overlayCanvas = document.getElementById('debug-overlay') as HTMLCanvasElement;
   // The octree view's cursor (camera pixels), for its content / footprint level readout.
@@ -103,11 +103,11 @@ export async function boot(ui: Interface): Promise<void> {
       return true;
     },
   });
-  const setGuiVisible = (visible: boolean) => { if (digicam.hidden === visible) digicam.act('hide'); hands.ask(); };
+  const setGuiVisible = (visible: boolean) => { if (digicam.hidden === visible) digicam.act('hide'); glass.ask(); };
   installViewerApi(session, digicam, {syncModeUi: changed, applyPreset: id => engine.loadScene(id), runSurprise: () => engine.surprise(), setAllGuiVisible: setGuiVisible, switchCameraMode: mode => engine.setMode(mode)});
-  digicam.out.benchmark = installBenchmark(session, canvas, digicam, () => hands.ask(), () => keepState(history.hash()));
+  digicam.out.benchmark = installBenchmark(session, canvas, digicam, () => glass.ask(), () => keepState(history.hash()));
   digicam.attach(engine);
-  hands.ask();
+  glass.ask();
   // WebKit gives a page no adapter after its device is lost: reload once, keeping
   // the view and the picture, then only when asked. A running benchmark reloads itself with its checkpoint.
   renderer.gpu.onAdapterGone = asked => {
@@ -117,7 +117,7 @@ export async function boot(ui: Interface): Promise<void> {
     location.reload();
     return true;
   };
-  addEventListener('hashchange', () => { if (location.hash.startsWith('#state=') && location.hash !== opened) { history.open(location.hash); hands.ask(); } });
+  addEventListener('hashchange', () => { if (location.hash.startsWith('#state=') && location.hash !== opened) { history.open(location.hash); glass.ask(); } });
 
   // Each pass is timed only while its numbers are on screen, during the benchmark, or with ?profile=1.
   if (new URLSearchParams(location.search).get('profile') === '1') renderer.setProfiling('url', true);
@@ -128,7 +128,7 @@ export async function boot(ui: Interface): Promise<void> {
     // The exposure is read back only while the camera is in the hand.
     if (digicam.mode !== 'camera' || !digicam.awake || reading || now - readAt < 400) return;
     readAt = now;
-    const show = (text: string) => { if (text !== digicam.exposure) { digicam.exposure = text; digicam.touch(); hands.ask(); } };
+    const show = (text: string) => { if (text !== digicam.exposure) { digicam.exposure = text; digicam.touch(); glass.ask(); } };
     if (onFilm(session)) return show(renderer.filmReading ?? '');
     if (!session.obs.exposureProgram) return show('');
     reading = true;
@@ -139,8 +139,8 @@ export async function boot(ui: Interface): Promise<void> {
     if (session.scriptedRafActive) return;
     const dtSec = Math.min(Math.max((now - lastFrameTime) * 0.001, 0.001), 0.1);
     lastFrameTime = now;
-    const {fast, slow, ...keys} = hands.read();
-    if (session.advance(dtSec, digicam.running ? NO_FLY_INPUT : engine.tick(dtSec, keys, fast, slow))) digicam.touch();
+    const {fast, ...keys} = glass.read(now);
+    if (session.advance(dtSec, digicam.running ? NO_FLY_INPUT : engine.tick(dtSec, keys, fast))) digicam.touch();
     const tel = session.frame(now, engine.wantsPicture);
     if (tel) {
       renderDebugOverlay(overlayCanvas, camera, debugCfg, renderer.getDebugSnapshot(), 4.5, 0.6, octreeDebug());
@@ -151,7 +151,7 @@ export async function boot(ui: Interface): Promise<void> {
     if (page !== timed) { timed = page; renderer.setProfiling('overlay', page); }
     if (page && now - numbers > 500) { numbers = now; digicam.touch(); }
     const key = cameraViewKey(camera);
-    hands.follow(key !== view);
+    glass.follow(key !== view);
     view = key;
   };
   runFrameLoop(session, canvas, tick);

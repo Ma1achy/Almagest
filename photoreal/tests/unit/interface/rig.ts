@@ -39,7 +39,10 @@ export function rig(w = 720, h = 450, id = 'spiral') {
     for (let t = 0; t < seconds; t += dt) { const i = engine.tick(dt, { ...NONE, ...keys }); if (session.camera.mode === 'fly') stepFlyCamera(session.camera, i, dt, [], session.flightFrames()); clock.now += dt * 1000; m.tick(); if (engine.wantsPicture) engine.captured(async () => new Blob(['x'])); }
   };
   const press = (id: string) => { const z = draw().zones.find(x => x.id === id); if (!z) throw Error(`No ${id} among ${draw().zones.map(x => x.id).join(' ')}`); z.act(); };
-  return { session, engine, m, dots, draw, run, press, clock, kept, sounds, history };
+  /** A key or button goes down and up, and what it asks for is done. */
+  let step = 0;
+  const hold = (key: string) => { const l = key.split('&'), go = () => { const s = m.hands.one(step += 9); for (const id of s.struck) if (id !== 'pick' && id !== 'centre') m.act(id); }; for (const k of l) { m.hands.say({ at: step, kind: 'down', input: k }); go(); } for (const k of l.reverse()) { m.hands.say({ at: step, kind: 'up', input: k }); go(); } };
+  return { hold, session, engine, m, dots, draw, run, press, clock, kept, sounds, history };
 }
 /** The field over a grey ground, as a PNG: what the canvas would show. */
 export function png(d: Dots, ground = [46, 50, 58], k = 2): Buffer {

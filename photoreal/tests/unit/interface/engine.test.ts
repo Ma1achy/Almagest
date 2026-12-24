@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { cameraEye, cameraRotationMatrix } from '../../../src/rosse-core/camera';
-import { ACTIONS, Bindings } from '../../../src/ui/actions';
 import { Dots, fit, measure } from '../../../src/ui/screen';
 import { height, umAt } from '../../../src/ui/paint';
-import { dotSize } from '../../../src/ui/hands';
-import { Pads, stick, SLOTS } from '../../../src/ui/pads';
+import { dotSize } from '../../../src/ui/glass';
 import { between, dot, facing, flight, len, type Rows, type V3 } from '../../../src/ui/travel';
 import * as say from '../../../src/ui/say';
 import { rig } from './rig';
@@ -73,17 +71,16 @@ describe('flights', () => {
 });
 
 describe('keys', () => {
-  it('mean one thing each, on the keyboard and on a pad', () => { const b = new Bindings(); for (const a of ACTIONS) for (const h of ['key', 'pad'] as const) if (b.of(a.id, h)) expect(b.clash(a.id, b.of(a.id, h), h).map(x => x.id), a.id).toEqual([]); });
-  it('swap, reset and are remembered', () => {
-    const kept = new Map<string, string>(), store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } }, b = new Bindings(store);
-    expect(b.clash('map', 'KeyL').map(a => a.id)).toEqual(['light']); b.bind('map', 'KeyL'); expect([b.of('map'), b.of('light')]).toEqual(['KeyL', 'KeyM']);
-    expect(new Bindings(store).of('light')).toBe('KeyM'); b.reset('map'); expect([b.of('map'), b.of('light')]).toEqual(['KeyM', 'KeyL']); kept.set('almagest.keys', '{"map":{"key":3},'); expect(new Bindings(store).of('map')).toBe('KeyM');
+  it('change by the page of keys: swap with whoever has it, reset, remember', () => {
+    const { m, engine, kept, hold } = rig(); m.attach(engine); m.act('settings'); m.tab(0, 1);
+    m.choose(m.rows().findIndex(r => r.id === 'bind-map')); m.act('accept'); expect(m.listen?.slot).toBe('map');
+    hold('KeyL'); expect(m.listen?.clash?.with).toBe('Light'); m.act('accept'); expect([m.sign('map'), m.sign('light')]).toEqual(['L', 'M']); expect(kept.get('almagest.controls')).toContain('KeyL');
+    m.act('erase'); expect(m.sign('map')).toBe('M');
+    m.act('accept'); hold('Escape'); expect(m.listen).toBeNull(); expect(m.sign('map')).toBe('M');
   });
-  it('a pad reaches everything it is given', () => {
-    const { m, engine } = rig(), down = new Set<string>(), pad = { mapping: 'standard', axes: [0, 0, 0, 0], get buttons() { return SLOTS.map(s => ({ pressed: down.has(s), value: down.has(s) ? 1 : 0 })); } }, p = new Pads(m, () => [pad]); let t = 0;
-    const hit = (...s: string[]) => { for (const x of s) { down.add(x); p.poll(t += 20); } for (const x of s.reverse()) { down.delete(x); p.poll(t += 20); } };
-    m.attach(engine); hit('south'); expect(m.awake).toBe(true); hit('l1', 'south'); expect(m.page?.id).toBe('find'); hit('east'); expect(m.page).toBeNull(); hit('l1', 'east'); expect(engine.mapped).toBe(true);
-    pad.axes = [0, -1, 0, 0]; p.poll(t += 20); expect(p.move[1]).toBeCloseTo(-1); expect(stick(.1, .05, .15)).toEqual([0, 0]);
+  it('give the same words the bottom line has', () => { const { m, engine } = rig(); m.attach(engine); expect(['map', 'keys', 'hide', 'settings', 'back'].map(x => m.sign(x))).toEqual(['M', 'K', 'H', ',', 'Esc']); m.hands.use('pad'); expect(m.sign('map')).toBe('L1 + East'); });
+  it('work through the hands alone, from rest to the map and back', () => {
+    const { m, engine, hold, run } = rig(); m.attach(engine); hold('Enter'); expect(m.awake).toBe(true); hold('Slash'); expect(m.page?.id).toBe('find'); hold('Escape'); expect(m.page).toBeNull(); hold('KeyM'); expect(engine.mapped).toBe(true); run(20); hold('KeyM'); run(20); expect(engine.mapped).toBe(false);
   });
 });
 

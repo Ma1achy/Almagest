@@ -4,10 +4,12 @@
  */
 import { Dots } from './screen';
 import { paint, type Laid, type Zone } from './paint';
-import type { Digicam, Dir } from './digicam';
-import type { ActionId } from './actions';
+import { MODES, type Digicam, type Dir } from './digicam';
+import type { ActionId } from '../controls/actions';
+import { pair, type Said } from '../controls/hands';
+import { listenKeys, listenPointer } from '../controls/browser';
+import { Learn, Pads, identify } from '../controls/pads';
 import type { FlyInputState } from '../rosse-core/camera';
-import { Pads } from './pads';
 
 /** Screen pixels a dot is wide: 2 points on a window of 1440 by 900, whole on every screen. */
 export function dotSize(width: number, height: number, ratio: number, size = 0): number {
@@ -15,7 +17,10 @@ export function dotSize(width: number, height: number, ratio: number, size = 0):
   return Math.max(1, Math.round(points * ratio));
 }
 
-export class Hands {
+/** Radians the engine's own drag turns for a pixel. */
+const DRAG = .0024;
+
+export class Glass {
   private canvas = document.createElement('canvas');
   private ctx = this.canvas.getContext('2d')!;
   private layer = document.createElement('div');
@@ -27,8 +32,6 @@ export class Hands {
   private drawn = -1;
   private asked = 0;
   private timer = 0;
-  readonly held = new Set<ActionId>();
-  private tabbing = false;
   private pads: Pads;
   /** ms spent on the last drawing, for the tests. */
   spent = 0;
@@ -38,12 +41,23 @@ export class Hands {
     this.canvas.id = 'interface'; this.canvas.setAttribute('aria-hidden', 'true');
     this.layer.id = 'hands'; this.voice.className = 'voice'; this.voice.setAttribute('role', 'status'); this.voice.ariaLive = 'polite';
     root.append(this.canvas, this.layer, this.voice);
-    this.pads = new Pads(m);
+    this.pads = new Pads(e => m.hands.say(e), () => m.profile.pads);
+    this.pads.onChange = (what, p) => {
+      const last = this.pads.latest; m.family = last ? identify(last.id).family : 'plain';
+      m.tell(what === 'came' ? p.name : 'Controller gone', what === 'came' ? 'white' : 'amber'); this.ask();
+    };
+    m.out.learnPad = () => { m.learn = new Learn(); m.touch(); };
     this.listen();
     this.resize();
   }
   /** Something changed: draw before the next picture. */
-  ask() { if (!this.asked) this.asked = requestAnimationFrame(() => { this.asked = 0; this.draw(); }); }
+  ask() { if (!this.asked) this.asked = requestAnimationFrame(now => {
+    this.asked = 0;
+    // The engine asks for the hands with each of its pictures; without it they are read here.
+    if (now - this.pumped > 100) this.pump(now);
+    this.draw();
+    if (!this.m.hands.idle && !this.m.engine?.session.renderer.ready) this.ask();
+  }); }
   /** Called with every picture of the engine. `moved`: the eye did. */
   follow(moved: boolean) {
     const m = this.m, e = m.engine;
@@ -125,9 +139,11 @@ export class Hands {
     let last = 0, again = 0, from: DOMRect | null = null;
     const slide = (e: PointerEvent, more: boolean) => { const r = from!; this.zone(id)?.slide?.(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)), more); this.ask(); };
     const stop = () => { clearTimeout(again); again = 0; from = null; };
+    // Only the Tab key gives it the focus.
+    b.onmousedown = e => e.preventDefault();
     b.onpointerdown = e => {
       if (e.button) return;
-      this.device(e); this.tabbing = false; this.m.out.sound('down');
+      this.m.hands.use(e.pointerType === 'touch' ? 'touch' : 'mouse'); this.m.stirred(); this.m.out.sound('down');
       const now = this.zone(id);
       if (now?.slide) { from = b.getBoundingClientRect(); b.setPointerCapture(e.pointerId); slide(e, false); return; }
       if (id.startsWith('pad-') && id !== 'pad-set') {
@@ -152,110 +168,110 @@ export class Hands {
     return i;
   }
 
-  // ---------------------------------------------------------------- keys, pointers, fingers
+  // ---------------------------------------------------------------- hands
 
-  private device(e: PointerEvent) { this.m.hand = e.pointerType === 'touch' ? 'touch' : 'key'; this.m.stirred(); }
-  private point(e: { clientX: number; clientY: number }): [number, number] { const r = this.scene.getBoundingClientRect(), c = this.m.engine?.session.camera; return [(e.clientX - r.left) / Math.max(1, r.width) * (c?.width ?? 1), (e.clientY - r.top) / Math.max(1, r.height) * (c?.height ?? 1)]; }
+  private point(x: number, y: number): [number, number] { const r = this.scene.getBoundingClientRect(), c = this.m.engine?.session.camera; return [(x - r.left) / Math.max(1, r.width) * (c?.width ?? 1), (y - r.top) / Math.max(1, r.height) * (c?.height ?? 1)]; }
+  private shift = false;
   private listen() {
-    const m = this.m, scene = this.scene;
+    const m = this.m, scene = this.scene, h = m.hands, say: typeof h.say = e => { h.say(e); m.stirred(); this.ask(); };
     scene.tabIndex = -1;
+    listenPointer(scene, say, { place: (x, y) => this.point(x, y), thumb: () => m.engine?.mode === 'fly' || m.engine?.mode === 'walk' });
+    listenKeys({ hands: h, layout: m.layout, context: () => m.context() });
     addEventListener('keydown', e => {
-      if (e.key === 'Tab') { this.tabbing = true; m.wake(); this.ask(); return; }
-      const field = e.target instanceof HTMLInputElement;
-      // Reached with Tab, a button works by itself.
-      if (this.tabbing && e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return;
-      if (e.code.startsWith('Arrow')) this.tabbing = false;
-      const a = field || e.metaKey || e.altKey || m.listen ? undefined : m.bindings.find(e.code, 'key', !!m.page), ours = m.key(e.code, e.repeat, { shift: e.shiftKey, command: e.metaKey || e.ctrlKey && e.code !== 'ControlLeft' && !this.held.has('slow'), alt: e.altKey }, field);
-      if (ours && !e.repeat) m.out.sound('down');
-      if (ours) e.preventDefault();
-      if (a?.held && ours) { this.held.add(a.id); m.cruise = false; }
-      this.ask();
+      this.shift = e.shiftKey;
+      if (e.key === 'Tab') m.wake();
+      else if (e.target instanceof HTMLInputElement) this.inField(e);
+      else if (/^(Digit|Numpad)\d$/.test(e.code) && !e.metaKey && !e.ctrlKey && !e.altKey && !h.grab) m.digit(e.code.slice(-1));
+      if (!e.repeat && !/^(Shift|Control|Alt|Meta)/.test(e.key)) m.out.sound('down');
+      m.stirred(); this.ask();
     });
-    addEventListener('keyup', e => { const a = m.bindings.find(e.code); if (a?.held) this.held.delete(a.id); if (a) for (const h of [...this.held]) if (m.bindings.of(h) === e.code) this.held.delete(h); });
-    const drop = () => { this.held.clear(); this.fingers.clear(); this.drag = null; };
-    addEventListener('blur', drop);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) drop(); });
+    addEventListener('keyup', () => this.ask());
     addEventListener('resize', () => { this.resize(); const c = m.engine?.session.camera; if (c) { c.width = Math.max(256, innerWidth); c.height = Math.max(256, innerHeight); m.engine!.session.markDirty(); } });
-    scene.addEventListener('contextmenu', e => e.preventDefault());
-    scene.addEventListener('pointerdown', e => this.pointerDown(e));
-    addEventListener('pointermove', e => this.pointerMove(e));
-    addEventListener('pointerup', e => this.pointerUp(e));
-    scene.addEventListener('pointercancel', () => { this.fingers.clear(); this.drag = null; });
-    scene.addEventListener('dblclick', e => { if (m.page || m.measure || m.engine?.mapped || m.running) return; m.engine?.centre(...this.point(e)); this.ask(); });
-    const wheel = (e: WheelEvent) => { e.preventDefault(); this.turned(e); };
-    scene.addEventListener('wheel', wheel, { passive: false }); this.layer.addEventListener('wheel', wheel, { passive: false });
+    scene.addEventListener('pointerdown', () => { if (document.activeElement instanceof HTMLElement && document.activeElement !== scene) document.activeElement.blur(); });
+    scene.addEventListener('pointermove', e => { if (m.measure && !e.buttons) { m.measure.at = this.point(e.clientX, e.clientY); m.touch(); this.ask(); } });
+    // Over a list the wheel walks it, over the gauge it moves the needle; anywhere else it is the scene's.
+    let rolled = 0;
+    this.root.addEventListener('wheel', e => {
+      const l = this.laid.list, x = e.clientX / this.each, y = e.clientY / this.each, delta = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1), inside = (b: { x: number; y: number; w: number; h: number }) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h, bar = this.zone('gauge');
+      m.stirred(); this.ask();
+      if (m.page && l && inside(l)) {
+        rolled += delta; const n = Math.trunc(rolled / 28); rolled -= n * 28;
+        for (let i = 0; i < Math.min(12, Math.abs(n)); i++) m.scroll(Math.sign(n));
+      } else if (bar && inside({ ...bar, x: bar.x - 60, w: bar.w + 60 })) m.engine?.sweep(-delta * .0008);
+      else if (e.target !== scene) h.say({ at: e.timeStamp, kind: 'step', input: delta < 0 ? 'wheel:up' : 'wheel:down', x: Math.abs(delta) });
+      else return;
+      e.preventDefault(); e.stopPropagation();
+    }, { passive: false, capture: true });
     document.addEventListener('pointerlockchange', () => { m.touch(); this.ask(); });
-    addEventListener('gamepadconnected', () => { this.pads.on = true; m.tell('Controller'); this.padTurn(); });
-    addEventListener('gamepaddisconnected', () => { this.pads.leave(); });
+    addEventListener('gamepadconnected', () => { if (!this.padding) this.padTurn(); });
   }
-  private padTurn = () => { if (!this.pads.on) return; if (this.pads.poll()) this.ask(); requestAnimationFrame(this.padTurn); };
-  private drag: { x: number; y: number; far: number; button: number; shift: boolean } | null = null;
-  private fingers = new Map<number, [number, number]>();
-  private pinch: { apart: number; x: number; y: number } | null = null;
-  private spread() { const [a, b] = [...this.fingers.values()] as [[number, number], [number, number]]; return { apart: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; }
-  private pointerDown(e: PointerEvent) {
-    this.device(e); this.tabbing = false;
-    if (document.activeElement instanceof HTMLElement && document.activeElement !== this.scene) document.activeElement.blur();
-    if (e.pointerType === 'touch') { this.fingers.set(e.pointerId, [e.clientX, e.clientY]); if (this.fingers.size === 2) this.pinch = this.spread(); }
-    this.drag = { x: e.clientX, y: e.clientY, far: this.fingers.size > 1 ? 99 : 0, button: e.button, shift: e.shiftKey };
-    this.ask();
+  /** A field keeps its letters; what walks the list or ends the typing goes on. */
+  private inField(e: KeyboardEvent) {
+    if (e.isComposing) return;
+    const id = ({ ArrowUp: 'up', ArrowDown: 'down', Enter: 'accept', NumpadEnter: 'accept', Escape: 'back' } as const)[e.code as 'Enter'];
+    if (id) { e.preventDefault(); this.m.act(id, e.repeat); }
   }
-  private pointerMove(e: PointerEvent) {
-    const m = this.m, eng = m.engine, s = m.settings;
-    if (!eng || m.running) return;
-    if (this.fingers.has(e.pointerId)) {
-      this.fingers.set(e.pointerId, [e.clientX, e.clientY]);
-      if (this.fingers.size >= 2 && this.pinch) {
-        const n = this.spread(), by = Math.log(n.apart / this.pinch.apart);
-        if (eng.mode === 'orbit') { eng.approach(by, this.point({ clientX: n.x, clientY: n.y })); if (!eng.system) eng.look(n.x - this.pinch.x, n.y - this.pinch.y, true); } else eng.zoom(by);
-        this.pinch = n; m.touch(); this.ask(); return;
-      }
+  private padding = false;
+  /** Pads tell nothing by themselves: looked at with each picture, while there is one. */
+  private padTurn = () => {
+    const list = navigator.getGamepads?.() ?? [], m = this.m; this.padding = list.some(Boolean);
+    if (!this.padding && !this.pads.count) return;
+    this.pads.read(list, performance.now());
+    m.strange = this.pads.strange.length > 0;
+    if (m.learn) {
+      const p = this.pads.strange[0] ?? this.pads.latest, was = m.learn.n;
+      if (p) m.learn.read(p, performance.now());
+      if (m.learn.done && p) { m.profile.pads[p.id] = m.learn.map; m.learn = null; m.feel({}); m.tell('Controller set up', 'green'); }
+      if (m.learn?.n !== was) { m.touch(); this.ask(); }
     }
-    if (m.measure && !this.drag) { m.measure.at = this.point(e); m.touch(); this.ask(); return; }
-    const locked = document.pointerLockElement === this.scene;
-    if (!locked && !this.drag) return;
-    // A warped cursor sends one long step: never more than 140 points at once.
-    const cut = (v: number) => Math.min(140, Math.max(-140, v)), dx = cut(locked ? e.movementX : e.clientX - this.drag!.x), dy = cut(locked ? e.movementY : e.clientY - this.drag!.y);
-    if (this.drag) { this.drag.far += Math.abs(dx) + Math.abs(dy); this.drag.x = e.clientX; this.drag.y = e.clientY; }
-    if (this.drag && this.drag.far < 4) return;
-    const turn = eng.mode === 'orbit' ? 1 : s.turning;
-    eng.look(dx * turn, dy * turn * (s.invert && eng.mode !== 'orbit' ? -1 : 1), !!this.drag && (this.drag.shift || this.drag.button > 0));
-    m.stirred();
-    if (m.awake) { m.touch(); this.ask(); }
+    if (!m.hands.idle) this.ask();
+    requestAnimationFrame(this.padTurn);
+  };
+
+  private pumped = -1e9;
+  private level = { move: [0, 0] as [number, number], rise: 0, roll: 0, fast: false };
+  private turned = [0, 0]; private slid = [0, 0]; private aim: number | null = null;
+  private lastArrow = { id: '' as string, step: -99 };
+  /** What the hands have asked for since the last picture, handed to the interface and kept for the eye. */
+  pump(now: number) {
+    const m = this.m, h = m.hands; this.pumped = now;
+    h.frame(now, s => this.said(s));
   }
-  private pointerUp(e: PointerEvent) {
-    const touch = this.fingers.delete(e.pointerId), d = this.drag;
-    this.pinch = this.fingers.size >= 2 ? this.spread() : null;
-    const rest = [...this.fingers.values()][0];
-    this.drag = rest ? { x: rest[0], y: rest[1], far: 99, button: 0, shift: false } : null;
-    if (!d || rest || d.far >= (touch ? 10 : 4) || d.button || e.target !== this.scene || this.m.running) return;
-    const m = this.m;
-    if (m.measure || m.engine?.mapped) m.point(this.point(e));
-    else if (!m.awake || m.hidden) m.wake();
-    else if (m.page || m.looking) m.esc();
+  private said(s: Said) {
+    const m = this.m, e = m.engine, at = s.at ? [...s.at] as [number, number] : null, sign = m.context() === 'orbit' ? -1 : 1;
+    this.level = { move: [...pair(s, 'move')], rise: s.axes.rise ?? 0, roll: s.axes.roll ?? 0, fast: s.held.includes('fast') };
+    if (this.level.move[0] || this.level.move[1]) m.cruise = false;
+    const [tx, ty] = pair(s, 'turn'), [px, py] = pair(s, 'pan');
+    this.turned[0]! += tx / DRAG * sign; this.turned[1]! += ty / DRAG * sign; this.slid[0]! -= px; this.slid[1]! -= py;
+    if (e && !m.running) {
+      if (s.axes.nearer) { e.approach(s.axes.nearer, at ?? undefined); if (m.awake) m.touch(); }
+      if (s.axes.zoom) e.zoom(s.axes.zoom);
+      if (s.axes.wave) e.sweep(s.axes.wave);
+    }
+    const [rx, ry] = pair(s, 'ring');
+    if (Math.hypot(rx, ry) > .5) { const n = (Math.round(Math.atan2(rx, -ry) / (Math.PI / 4)) + MODES.findIndex(x => x[0] === m.mode) + 16) % 8; if (n !== this.aim) { this.aim = n; m.wake(); m.tell(MODES[n]![1]); } }
+    else if (this.aim !== null) { const to = MODES[this.aim]![0]; this.aim = null; m.turn(to); }
+    for (const id of s.struck) this.struck(id, at);
+  }
+  private struck(id: ActionId, at: [number, number] | null) {
+    const m = this.m, h = m.hands, e = m.engine;
+    if (id === 'pick') { if (at) m.pick(at); }
+    else if (id === 'centre') { if (at && e && !m.page && !m.measure && !e.mapped && !m.running) e.centre(...at); }
+    else if (id === 'undo' && this.shift && h.isDown('Mod')) m.act('redo');
+    else {
+      // The same arrow, asked for by being held.
+      const gap = h.step - this.lastArrow.step, again = this.lastArrow.id === id && (gap === 11 || gap === 48); this.lastArrow = { id, step: h.step };
+      if (h.device === 'pad' && !again) m.out.sound('down');
+      m.act(id, again);
+    }
     this.ask();
   }
-  private rolled = 0;
-  private turned(e: WheelEvent) {
-    const m = this.m, eng = m.engine;
-    if (!eng || m.running) return;
-    const delta = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1), l = this.laid.list, x = e.clientX / this.each, y = e.clientY / this.each;
-    m.stirred();
-    if (m.page && l && x >= l.x && x < l.x + l.w && y >= l.y && y < l.y + l.h) {
-      this.rolled += delta;
-      const n = Math.trunc(this.rolled / 28);
-      if (n) { this.rolled -= n * 28; for (let i = 0; i < Math.min(12, Math.abs(n)); i++) m.scroll(Math.sign(n)); }
-    } else if (e.altKey) eng.zoom(-delta * .00145);
-    else if (e.ctrlKey && eng.mode !== 'orbit') eng.zoom(-delta * .01);
-    else if (m.mode === 'light' && m.awake && !m.page && this.laid.zones.some(z => z.id === 'gauge' && x >= z.x - 60 && x < z.x + z.w && y >= z.y && y < z.y + z.h)) eng.sweep(-delta * .0008);
-    else eng.approach(-delta * (e.ctrlKey ? .01 : .00145), this.point(e));
-    if (m.awake) m.touch();
-    this.ask();
-  }
-  /** What is held on the keys and the pad, for this picture. */
-  read(): FlyInputState & { fast: boolean; slow: boolean } {
-    const on = (a: ActionId) => this.held.has(a) || this.pads.held.has(a) ? 1 : 0, p = this.pads, k = this.m.cruise ? 1 : 0, cut = (v: number) => Math.min(1, Math.max(-1, v));
-    if (p.look[0] || p.look[1]) { const e = this.m.engine!, s = this.m.settings, n = (e.mode === 'orbit' ? 6 : 14) * s.turning; e.look(p.look[0] * n, p.look[1] * n * (s.invert ? -1 : 1)); }
-    return { forward: cut(on('forward') - on('back') - p.move[1] + k), right: cut(on('right') - on('left') + p.move[0]), up: on('rise') - on('sink'), roll: on('rollRight') - on('rollLeft'), yawDeltaRad: 0, pitchDeltaRad: 0, fast: !!on('fast'), slow: !!on('slow') };
+  /** What moves the eye in this picture. The engine asks once for each. */
+  read(now: number): FlyInputState & { fast: boolean } {
+    this.pump(now);
+    const e = this.m.engine!, l = this.level;
+    if (!this.m.running) { const [x, y] = this.turned, [u, v] = this.slid; if (x || y) e.look(x!, y!); if (u || v) e.look(u!, v!, true); if ((x || y || u || v) && this.m.awake) this.m.touch(); }
+    this.turned = [0, 0]; this.slid = [0, 0];
+    return { forward: this.m.cruise ? 1 : -l.move[1] + 0, right: l.move[0], up: l.rise, roll: l.roll, yawDeltaRad: 0, pitchDeltaRad: 0, fast: l.fast };
   }
 }

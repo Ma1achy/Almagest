@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ACTIONS } from '../../../src/ui/actions';
+import { ACTIONS } from '../../../src/controls/actions';
 import type { Digicam } from '../../../src/ui/digicam';
 import { png, rig } from './rig';
 
@@ -19,8 +19,8 @@ describe('a visitor who presses anything', () => {
       try {
         if (did < .45 && laid.zones.length) { const z = pick(laid.zones); say(z.id); if (z.slide) z.slide(r(), r(), r() < .5); else z.act(); if (z.field) m.typed(pick(['12', 'wor', '10 20 3 km', 'x', '-4e9', '1 June 2030', '', 'spiral'])); }
         else if (did < .7) { const a = pick(ACTIONS); say(a.id); m.act(a.id); }
-        else if (did < .9) { const k = pick(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Delete', 'Digit3', 'KeyQ', 'F5', 'Backspace']); say(k); m.key(k, r() < .2, { shift: false, command: false, alt: false }, r() < .1); }
-        else if (did < .95) { say('point'); m.point([r() * 1440, r() * 900]); engine.look(r() * 90 - 45, r() * 90 - 45, r() < .3); engine.approach(r() * 2 - 1); }
+        else if (did < .9) { const k = pick(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Delete', 'Digit3', 'KeyQ', 'F5', 'Backspace', 'pad:4&pad:0', 'pad:2']); say(k); if (k === 'Digit3') m.digit('3'); else g.hold(k); }
+        else if (did < .95) { say('point'); m.pick([r() * 1440, r() * 900]); engine.look(r() * 90 - 45, r() * 90 - 45, r() < .3); engine.approach(r() * 2 - 1); }
         else { say('time'); g.run(r() * 3, { forward: r() * 2 - 1, right: r() * 2 - 1, roll: r() < .3 ? 1 : 0 }); }
         const after = g.draw();
         expect(words(m)).not.toMatch(/NaN|undefined|Infinity|null|\[object/);
