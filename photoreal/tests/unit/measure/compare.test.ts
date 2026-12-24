@@ -38,7 +38,8 @@ describe('cannot tell', () => {
   it('with too few groups, and with groups that were cut short', () => {
     expect(compare(quiet.filter(b => b.group < 4)).typical.word).toBe('cannot tell');
     expect(compare(quiet.filter((_, i) => i % 4 !== 3)).typical).toMatchObject({ word: 'cannot tell', groups: 0, percent: null });
-    expect(compare(quiet.map(b => ({ ...b, costs: b.costs.map((c, i) => i % 3 ? NaN : c) }))).typical.groups).toBe(0);
+    expect(compare(quiet.map(b => ({ ...b, costs: b.costs.map((c, i) => i % 3 && b.arm === 'B' ? NaN : c) }))).typical.groups).toBe(0);
+    expect(compare(quiet.map(b => ({ ...b, costs: b.costs.map((c, i) => i > 15 ? NaN : c) }))).typical.word, 'at rest: neither draws on').toBe('slower');
   });
   it('where the clock is too coarse for the frames', () => expect(compare(madeUpChip({ b: 1.5, frame: .4, step: .1 }, 1).run(8).blocks, { stepMs: .1 }).typical.word).toBe('cannot tell'));
   it('is asked for more certainty when the result is looked at as it grows', () => expect(compare(quiet, { looks: 5 }).typical.level).toBeCloseTo(.99));

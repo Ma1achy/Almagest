@@ -10,7 +10,8 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": { "@engine/*": ["./src/*"] }
   },
   "include": ["src", "tests", "tools/export-splat-scene.ts"]
 }

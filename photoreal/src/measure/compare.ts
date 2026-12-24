@@ -64,7 +64,9 @@ export function compare(blocks: readonly Block[], options: CompareOptions = {}):
       const [a, c, b, d] = [A[0]![i]!, A[1]![i]!, B[0]![i]!, B[1]![i]!];
       if ([a, b, c, d].every(x => x > 0 && Number.isFinite(x))) each.push((Math.log(b) + Math.log(d) - Math.log(a) - Math.log(c)) / 2);
     }
-    if (each.length < Math.max(4, n / 2)) continue;
+    // A view at rest stops drawing: frames that neither version drew are not missing.
+    const asked = Array.from({ length: n }, (_, i) => i).filter(i => [...A, ...B].some(c => Number.isFinite(c[i]!))).length;
+    if (each.length < Math.max(4, asked / 2)) continue;
     if (median([...A, ...B].flat()) < 10 * step) tooFine = true;
     typical.push(median(each));
     // Block by block, so that drift inside the group cancels here too.
