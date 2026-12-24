@@ -7,7 +7,6 @@ import { randF32 } from '../../../rosse-core/rng';
 import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
 import { f32ToF16Bits } from '../../types';
 import { GAMER_DEFAULTS, GAMER_OCTAVE_RMS, gamerPhi, gamerSpectrum, gamerSum, type GamerParams } from './gamer';
-import { EDDY_AGE_POWER } from './anchor';
 
 export const DUST_TILE = 64;
 export const CHANNEL_SIGMA = [0.36, 0.56, 0.76, 0.76] as const;
@@ -226,6 +225,8 @@ export function eddyShear(p: DustFieldParams, w: readonly [number, number, numbe
   const [angle, strain] = shear(Math.hypot(w[0], w[1]));
   return [angle * p.shear, strain * p.shear];
 }
+/** Power of an octave's frequency that its age goes by: 0, one shear for every size (the one-sum noise). -2/3 would strain each eddy for its own turnover. */
+export const EDDY_AGE_POWER = 0;
 /** The frame of one octave (frequency over the top's), strained for its own turnover, size^(2/3). Twin: dust_eddy_frame (dust-field.wgsl). */
 export function eddyFrame(p: DustFieldParams, w: readonly [number, number, number], twist: readonly [number, number], frequency: number) {
   const age = Math.max(frequency, 1) ** EDDY_AGE_POWER, c = Math.cos(twist[0] * age), s = Math.sin(twist[0] * age), g = twist[1] * age;
