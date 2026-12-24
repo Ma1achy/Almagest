@@ -32,7 +32,8 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
     var hides = 1.0 - 0.17 * many;
     if (f > 0.0) {
       let k = cells2(at.q / s + f32(i) * 7.7, r.seed + i);
-      let turn = 6.2831853 * mr(k.id, 0);
+      let id = k.id;
+      let turn = 6.2831853 * mr(id, 0);
       let t = vec2f(cos(turn), sin(turn));
       // Longer one way, of the same area.
       let to = vec2f(dot(k.to.xy, t) * 0.86, dot(k.to.xy, vec2f(-t.y, t.x)) * 1.163);
@@ -40,16 +41,16 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
       let side = 1.2566371;
       let a = atan2(to.y, to.x) + 3.1415927;
       let sharp = 1.149 * 0.809017 / cos(a - side * floor(a / side) - 0.5 * side);
-      let reach = (0.34 + 0.2 * mr(k.id, 1)) * mix(sharp, 1.0, round);
-      let there = select(0.0, 1.0, mr(k.id, 2) < many);
+      let reach = (0.34 + 0.2 * mr(id, 1)) * mix(sharp, 1.0, round);
+      let there = select(0.0, 1.0, mr(id, 2) < many);
       let x = min(d / reach, 1.0);
       let out = (t * to.x * 0.86 + vec2f(-t.y, t.x) * to.y * 1.163) / max(d, 1e-4);
-      let tilt = 1.6 * thick * (vec2f(mr(k.id, 3), mr(k.id, 4)) - 0.5);
+      let tilt = 1.6 * thick * (vec2f(mr(id, 3), mr(id, 4)) - 0.5);
       let rise = out * (thick * mix(2.0 * smoothstep(0.72, 0.9, x), x / reach, round)) + tilt * (1.0 - round);
       slope = (at.u * rise.x + at.v * rise.y) * f;
       cover = mix(cover, there * past_line((reach - d) * s, fp), f);
-      made = one_of(r.share, 3u, mr(k.id, 5), f);
-      grey = 1.0 + r.own[3] * (2.0 * mr(k.id, 6) - 1.0) * f;
+      made = one_of(r.share, 3u, mr(id, 5), f);
+      grey = 1.0 + r.own[3] * (2.0 * mr(id, 6) - 1.0) * f;
       free = mix(free, 1.0 - 0.5 * x * x * x * x, f);
       hides = mix(hides, 1.0 - 0.6 * there * exp(-max(d - reach, 0.0) * 8.0), f);
     }

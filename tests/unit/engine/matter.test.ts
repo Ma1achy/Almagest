@@ -1,16 +1,14 @@
 // Matter (src/engine/matter): the row, the table, the families and the light. The shader is run by the wgsl_reflect interpreter; no graphics chip has run it.
 import { describe, expect, it } from 'vitest';
-import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { run } from './twin';
 import type { Bands } from '../../../src/photometric/body/frame';
 import { radiance } from '../../../src/photometric/body/scene';
-import { matterAt, matterCode } from '../../../src/engine/matter/compose';
-import { FAMILIES } from '../../../src/engine/matter/families/index';
+import { matterAt } from '../../../src/engine/matter/compose';
 import { matterSkin, matterSky, matterSun } from '../../../src/engine/matter/light';
-import { KINDS } from '../../../src/engine/matter/kinds';
 import { packMaterial, unpackMaterial } from '../../../src/engine/matter/row';
 import { SUBSTANCES } from '../../../src/engine/matter/substances';
 import { MatterTable, PLANCK, substanceFloats } from '../../../src/engine/matter/table';
-import { NONE, NO_CAUSE, materialRow, type Cause, type Matter, type MaterialRow, type Substance, type V3 } from '../../../src/engine/matter/types';
+import { NONE, NO_CAUSE, materialRow, type MaterialRow, type Substance, type V3 } from '../../../src/engine/matter/types';
 
 let state = 7;
 const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
@@ -28,23 +26,6 @@ const someRow = (): MaterialRow => {
     film: random() < .5 ? NONE : 1, filmUm: between(0, 300), rough: between(0, 1), reliefM: between(0, .01), piece: { length: between(0, .5), height: random(), depth: random(), joint: between(0, .02) },
     answers: { heat: random(), water: random(), wind: random(), life: random(), touch: random(), time: random(), radiation: random() }, own: Array.from({ length: 10 }, () => between(-50, 50)) });
 };
-
-const flat = (m: Matter) => [...m.sub, ...m.share, ...m.n, m.rough, m.kelvin, m.shade, m.open, m.wet, m.film, m.filmUm, m.thickM, m.below];
-/** The interpreter multiplies in doubles and loses low bits: the same product in halves, which it keeps. */
-const exact = (code: string) => { const out = code.replace('{ return a * b; }', '{ let lo = (a & 65535u) * (b & 65535u); let hi = ((a >> 16u) & 65535u) * (b & 65535u) + (a & 65535u) * ((b >> 16u) & 65535u); return lo + (hi & 65535u) * 65536u; }'); if (out === code) throw new Error('no mm to replace'); return out; };
-const kindRow = (i: number): MaterialRow => { const all = Object.values(KINDS), r = all[i % all.length]!(1 + Math.floor(random() * 2 ** 31)); return { ...r, own: r.own.map(x => x * between(.8, 1.2)) }; };
-/** The interpreter keeps whole numbers in structs as 32-bit floats, in which 0xffffffff becomes 0: it gets a mark for "none" that a float can hold.
- * Runs `body` for every one of `n` rows of eight numbers in `given`; it fills `out[o ..]`. */
-function run(words: Uint32Array, given: Float32Array, n: number, each: number, body: string): Float32Array {
-  const out = new Float32Array(n * each);
-  const exec = new WgslExec(new WgslParser().parse(`${exact(matterCode()).replace('0xffffffffu', '0xffff00u')}
-@group(0) @binding(0) var<storage, read> matter_table: array<vec4u>;
-@group(0) @binding(1) var<storage, read> given: array<vec4f>;
-@group(0) @binding(2) var<storage, read_write> out: array<f32>;
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) { let i = id.x; let o = i * ${each}u; ${body} }`));
-  exec.dispatchWorkgroups('main', [n, 1, 1], { 0: { 0: words, 1: given, 2: out } });
-  return out;
-}
 
 describe('a material row', () => {
   it('packs and unpacks to the same bytes', () => { for (let i = 0; i < 500; i++) { const w = packMaterial(someRow()); expect([...packMaterial(unpackMaterial(w))]).toEqual([...w]); } });
@@ -66,24 +47,6 @@ describe('substances', () => {
 });
 
 describe('the shader', () => {
-  it('gives the twin of every family, from the same words', () => {
-    const N = 4096, table = new MatterTable(), given = new Float32Array(N * 12), n: V3[] = [];
-    const rows = Array.from({ length: N }, (_, i) => table.add(i % 20 ? kindRow(i) : materialRow({ seed: i, rough: random() }))), causes = rows.map((): Cause => ({ edge: random(), own: random(), up: between(-1, 1), age: random() < .2 ? 0 : random() }));
-    rows.forEach((row, i) => { n.push(way().map(Math.fround) as unknown as V3); given.set([between(-3, 3), between(-3, 3), between(-3, 3), row, ...n[i]!, 10 ** between(-4, 0), causes[i]!.edge, causes[i]!.own, causes[i]!.up, causes[i]!.age], 12 * i); });
-    const out = run(table.words(VISIBLE), given, N, 20, `let g = given[3u * i]; let h = given[3u * i + 1u]; let q = given[3u * i + 2u]; let m = mat_at(u32(g.w), g.xyz, h.xyz, h.w, Cause(q.x, q.y, q.z, q.w));
-      for (var k = 0u; k < 4u; k++) { out[o + k] = select(f32(m.sub[k]), -1.0, m.sub[k] == NO_ROW); out[o + 4u + k] = m.share[k]; }
-      out[o + 8u] = m.n.x; out[o + 9u] = m.n.y; out[o + 10u] = m.n.z; out[o + 11u] = m.rough; out[o + 12u] = m.kelvin; out[o + 13u] = m.shade; out[o + 14u] = m.open; out[o + 15u] = m.wet;
-      out[o + 16u] = select(f32(m.film), -1.0, m.film == NO_ROW); out[o + 17u] = m.film_um; out[o + 18u] = m.thick_m; out[o + 19u] = select(f32(m.below), -1.0, m.below == NO_ROW);`);
-    const bad: Record<string, number> = {};
-    rows.forEach((row, i) => {
-      const g = given.subarray(12 * i, 12 * i + 12), r = unpackMaterial(packMaterial(table.materials[row]!));
-      const far = Math.max(...flat(matterAt(r, [g[0]!, g[1]!, g[2]!], n[i]!, g[7]!, { edge: g[8]!, own: g[9]!, up: g[10]!, age: g[11]! })).map((x, k) => { const w = x === NONE ? -1 : x; return Math.abs(out[20 * i + k]! - w) / Math.max(1, Math.abs(w)); }));
-      if (!(far < 1e-4)) { const id = FAMILIES[r.family]!.id; bad[id] = (bad[id] ?? 0) + 1; }
-    });
-    // A point on a border may fall to the other side of it by the last bit of a number.
-    expect(bad, JSON.stringify(bad)).toEqual({});
-  });
-
   it('gives the twin of the light', () => {
     const N = 600, table = new MatterTable(LIST), given = new Float32Array(N * 8), rows = Array.from({ length: N }, () => table.add(someRow())), n: V3 = [0, 0, 1], wet = rows.map(() => random());
     rows.forEach((row, i) => given.set([...way(true), row, ...way(true), wet[i]!], 8 * i));

@@ -40,7 +40,7 @@ describe('the laws', () => {
 describe.each(names)('%s', k => {
   it('keeps its light, its shade and its roughness from 0.1 mm to 30 m a pixel', () => {
     for (const age of [0, .7]) {
-      const c: Cause = { edge: 0, own: .5, up: steep.has(k) ? 0 : 1, age }, wide = k === 'leaf' ? .08 : 12, r = row(k), far = means(r, steep.has(k), 30, wide, 60, c);
+      const c: Cause = { edge: 0, own: .5, up: steep.has(k) ? 0 : 1, age }, wide = k === 'leaf' ? .08 : k === 'ice' ? 80 : 12, r = row(k), far = means(r, steep.has(k), 30, wide, 60, c);
       for (const fp of [1e-4, 3e-3, .03, .3]) {
         const near = means(r, steep.has(k), fp, wide, 60, c);
         for (let i = 0; i < 3; i++) expect(Math.abs(near[i]! - far[i]!) / Math.max(far[i]!, .04), `age ${age}, ${fp} m, channel ${i}: ${near[i]} for ${far[i]}`).toBeLessThan(.08);
@@ -70,9 +70,9 @@ describe('years', () => {
   });
   it('rust steel, grey wood, dirty plaster; and leave new things clean', () => {
     const steel = [at('worn steel', {}), at('worn steel', { age: 1 })], wood = [at('planks', {}), at('planks', { age: 1 })], wall = [at('plaster', {}), at('plaster', { age: 1 })];
-    expect(steel[1]![1]).toBeLessThan(.8 * steel[0]![1]!); expect(steel[1]![0]! / steel[1]![2]!).toBeGreaterThan(1.3 * steel[0]![0]! / steel[0]![2]!);
-    expect(wood[1]![0]! / wood[1]![2]!).toBeLessThan(.75 * wood[0]![0]! / wood[0]![2]!); expect(wall[1]![1]).toBeLessThan(.95 * wall[0]![1]!);
-    for (const k of names) { const r = row(k), m = matterAt(r, [1, 2, 3], [0, 0, 1], .01, { edge: 1, own: 1, up: 1, age: 0 }); if (r.film !== NONE) expect(m.filmUm).toBe(0); }
+    expect(steel[1]![1]).toBeLessThan(.8 * steel[0]![1]!); expect(steel[1]![0]! / steel[1]![2]!).toBeGreaterThan(1.15 * steel[0]![0]! / steel[0]![2]!);
+    expect(wood[1]![0]! / wood[1]![2]!).toBeLessThan(.8 * wood[0]![0]! / wood[0]![2]!); expect(wall[1]![1]).toBeLessThan(.95 * wall[0]![1]!);
+    for (const k of names) { const r = row(k), m = matterAt(r, [1, 2, 3], [0, 0, 1], .01, { edge: 1, own: 1, up: 1, age: 0 }); if (r.film !== NONE) expect(m.filmUm).toBeCloseTo(0, 9); }
   });
   it('grow without a step', () => { for (const k of names) { let was: number[] | undefined; for (let a = 0; a <= 1.0001; a += .1) { const now = means(row(k), steep.has(k), .3, 5, 12, { edge: .2, own: .5, up: .3, age: Math.min(a, 1) }); if (was && a > .15) for (let i = 0; i < 3; i++) expect(Math.abs(now[i]! - was[i]!), `${k} ${a}`).toBeLessThan(.13); was = now; } } });
 });

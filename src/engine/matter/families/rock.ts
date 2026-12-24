@@ -1,5 +1,5 @@
 /** Rock: crystals grown into one another, and beds laid on one another. Both asked in space, so a wall is never a drawn-out plan. */
-import { add, bend, bumps, cells3, dot, ease, lineOf, lose, matterOf, mix, mix4, mh, mr, mul, oneOf, own, patches, seen, slot, wave3 } from '../laws';
+import { add, bend, bumps, cells3, dot, ease, lineOf, lose, matterOf, mix, mix4, mixRough, mh, mr, mul, oneOf, own, patches, seen, slot, wave3 } from '../laws';
 import type { Family, V3 } from '../types';
 
 const mhBed = (k: number, what: number, seed: number) => mh(k, what, 0, seed);
@@ -21,16 +21,18 @@ fn mat_crystal(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter 
   var grey = 1.0;
   if (f > 0.0) {
     let k = cells3(p / s, r.seed);
-    share = one_of(r.share, 4u, mr(k.id, 0), f);
-    tilt = (vec3f(mr(k.id, 1), mr(k.id, 2), mr(k.id, 3)) - 0.5) * f;
-    grey += r.own[3] * (2.0 * mr(k.id, 4) - 1.0) * f;
+      let id = k.id;
+    share = one_of(r.share, 4u, mr(id, 0), f);
+    tilt = (vec3f(mr(id, 1), mr(id, 2), mr(id, 3)) - 0.5) * f;
+    grey += r.own[3] * (2.0 * mr(id, 4) - 1.0) * f;
   }
   var held = large;
   if (fb > 0.0 && large > 0.0) {
     let k = cells3(p / big, r.seed + 1u);
-    let here = select(0.0, 1.0, mr(k.id, 0) < large);
+      let id = k.id;
+    let here = select(0.0, 1.0, mr(id, 0) < large);
     held = mix(large, here, fb);
-    tilt = mix(tilt, (vec3f(mr(k.id, 1), mr(k.id, 2), mr(k.id, 3)) - 0.5) * fb, here * fb);
+    tilt = mix(tilt, (vec3f(mr(id, 1), mr(id, 2), mr(id, 3)) - 0.5) * fb, here * fb);
   }
   m.share = mix(share, slot(r, 1u), held);
   let b = bumps(p, r.relief, max(r.own[4], 1e-3), fp, r.seed + 9u);
@@ -121,7 +123,7 @@ fn mat_ice(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   let far = max(r.own[2], 1e-3);
   let wide = min(max(r.own[3], 0.0), 0.2 * far);
   let f = shows(far, fp);
-  var crack = min(1.0, 2.6 * wide / far);
+  var crack = min(1.0, 2.8 * wide / far);
   if (f > 0.0 && wide > 0.0) {
     let k = cells3(p / far + 0.12 * wave3(p * (3.0 / far), r.seed + 8u).xyz, r.seed + 7u);
     crack = mix(crack, line_of(k.edge * far, wide * 2.0 * mr(k.id, 1), fp), f);
@@ -131,16 +133,16 @@ fn mat_ice(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   m.share = mix(clear, slot(r, 2u), white);
   let b = bumps(p, r.relief, max(r.own[6], 1e-3), fp, r.seed + 9u);
   m.n = bend(n, b.xyz * (1.0 - 0.6 * snow));
-  m.rough = lose(mix(r.rough, 0.8, white), b.w);
+  m.rough = lose(mix_rough(r.rough, 0.8, white), b.w);
   m.thick_m = r.own[7] * (1.0 - white);
   return m;
 }
 `,
   twin(r, p, n, fp, c) {
     const m = matterOf(r, n), size = (i: number) => Math.max(own(r, i), 1e-3), cloud = patches(p, size(1), own(r, 0), fp, r.seed), snow = patches(p, size(5), own(r, 4) * ease(-0.2, 0.7, c.up), fp, r.seed + 4), far = size(2), wide = Math.min(Math.max(own(r, 3), 0), 0.2 * far), f = seen(far, fp);
-    let crack = Math.min(1, 2.6 * wide / far);
+    let crack = Math.min(1, 2.8 * wide / far);
     if (f > 0 && wide > 0) { const w = wave3(mul(p, 3 / far), r.seed + 8), k = cells3(p.map((x, i) => x / far + 0.12 * w[i]!) as unknown as V3, r.seed + 7); crack = mix(crack, lineOf(k.edge * far, wide * 2 * mr(k.id, 1), fp), f); }
     const white = 1 - (1 - snow) * (1 - 0.8 * crack), b = bumps(p, r.reliefM, size(6), fp, r.seed + 9);
-    return { ...m, share: mix4(mix4(slot(r, 0), slot(r, 1), cloud), slot(r, 2), white), n: bend(n, mul([b[0], b[1], b[2]], 1 - 0.6 * snow)), rough: lose(mix(r.rough, 0.8, white), b[3]), thickM: own(r, 7) * (1 - white) };
+    return { ...m, share: mix4(mix4(slot(r, 0), slot(r, 1), cloud), slot(r, 2), white), n: bend(n, mul([b[0], b[1], b[2]], 1 - 0.6 * snow)), rough: lose(mixRough(r.rough, 0.8, white), b[3]), thickM: own(r, 7) * (1 - white) };
   },
 };

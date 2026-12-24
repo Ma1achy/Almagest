@@ -15,18 +15,24 @@ fn mh(x: i32, y: i32, z: i32, s: u32) -> u32 {
   h = mm(h ^ ((h >> 12u) & 0xfffffu), 0x297a2d39u);
   return (h >> 8u) & 0xffffffu;
 }
-// Number k of a thing with hash h, 0 to 1.
-fn mr(h: u32, k: i32) -> f32 { return f32(mh(i32(h), k, 0, 77u)) / 16777216.0; }
+// Number nth of a thing with this hash, 0 to 1.
+fn mr(what: u32, nth: i32) -> f32 { return f32(mh(i32(what), nth, 0, 77u)) / 16777216.0; }
 // 1: as large as three pixels or more, drawn; 0: under one, gone into its mean.
 fn shows(size: f32, fp: f32) -> f32 { return smoothstep(1.0, 3.0, size / max(fp, 1e-9)); }
 // Share of a pixel past a border, d its distance in metres.
 fn past_line(d: f32, fp: f32) -> f32 { return clamp(d / max(fp, 1e-6) + 0.5, 0.0, 1.0); }
 fn lose(rough: f32, slope2: f32) -> f32 { return min(sqrt(rough * rough + slope2), 1.0); }
+// Two surfaces side by side: the spread adds as squares.
+fn mix_rough(a: f32, b: f32, t: f32) -> f32 { return sqrt(mix(a * a, b * b, t)); }
 // The normal of a surface whose height rises by g for each metre.
 fn bend(n: vec3f, g: vec3f) -> vec3f { return normalize(n - (g - n * dot(g, n))); }
 
+// The grid of all noise stands askew: a floor or a wall that lay along it would cut it at one height and get more, or less, than its share.
+fn askew(p: vec3f) -> vec3f { return vec3f(0.8 * p.y + 0.6 * p.z, -0.8 * p.x + 0.36 * p.y - 0.48 * p.z, -0.6 * p.x - 0.48 * p.y + 0.64 * p.z); }
+fn upright(q: vec3f) -> vec3f { return vec3f(-0.8 * q.y - 0.6 * q.z, 0.8 * q.x + 0.36 * q.y - 0.48 * q.z, 0.6 * q.x - 0.48 * q.y + 0.64 * q.z); }
 // Smooth noise: slope for each cell (xyz) and value (w), -1 to 1.
-fn wave3(p: vec3f, s: u32) -> vec4f {
+fn wave3(at: vec3f, s: u32) -> vec4f {
+  let p = askew(at);
   let i = floor(p);
   let f = p - i;
   let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
@@ -42,7 +48,7 @@ fn wave3(p: vec3f, s: u32) -> vec4f {
   let y1 = mix(x2, x3, u.y);
   let gx = mix(mix(v[1] - v[0], v[3] - v[2], u.y), mix(v[5] - v[4], v[7] - v[6], u.y), u.z);
   let gy = mix(x1 - x0, x3 - x2, u.z);
-  return vec4f(vec3f(gx, gy, y1 - y0) * d, mix(y0, y1, u.z));
+  return vec4f(upright(vec3f(gx, gy, y1 - y0) * d), mix(y0, y1, u.z));
 }
 
 // A broken or worn face: slope (xyz) and the spread of slope too fine to see (w). high: height of its bumps on a metre, falling as length to the
@@ -60,7 +66,7 @@ fn bumps(p: vec3f, high: f32, big: f32, fp: f32, s: u32) -> vec4f {
   return out;
 }
 
-struct Cell { id: u32, edge: f32, to: vec3f }   // of the nearest middle: its number, how far its border is, the way to it; in cells
+struct Cell { id: u32, edge: f32, to: vec3f }   // of the nearest middle: its number, how far its border is, the way to it (of cells3 on the askew grid); in cells
 fn cells2(p: vec2f, s: u32) -> Cell {
   let i = floor(p);
   var a = vec3f(9.0);
@@ -77,7 +83,8 @@ fn cells2(p: vec2f, s: u32) -> Cell {
   return Cell(id, 0.5 * (db - da) / max(length(b - a), 1e-4), a);
 }
 // Eight middles, each within 0.3 of the centre of its cell.
-fn cells3(p: vec3f, s: u32) -> Cell {
+fn cells3(at: vec3f, s: u32) -> Cell {
+  let p = askew(at);
   let i = floor(p - 0.5);
   var a = vec3f(9.0);
   var b = vec3f(9.0);
@@ -124,10 +131,10 @@ fn one_of(share: vec4f, k: u32, x: f32, f: f32) -> vec4f {
   w /= all;
   var one = vec4f(0.0);
   var past = 0.0;
-  var i = 0u;
-  for (; i < k - 1u; i++) { past += w[i]; if (x < past) { break; } }
-  if (w[i] <= 0.0) { i = 0u; }
-  one[i] = 1.0;
+  var found = k - 1u;
+  for (var i = 0u; i < k - 1u; i++) { past += w[i]; if (x < past) { found = i; break; } }
+  if (w[found] <= 0.0) { found = 0u; }
+  one[found] = 1.0;
   return mix(w, one, f);
 }
 // Substance i of a material alone, or the first when a material leaves it out.
@@ -163,14 +170,18 @@ export const mr = (h: number, k: number) => mh(h, k, 0, 77) / 16777216;
 export const seen = (size: number, fp: number) => ease(1, 3, size / Math.max(fp, 1e-9));
 export const pastLine = (d: number, fp: number) => sat(d / Math.max(fp, 1e-6) + 0.5);
 export const lose = (rough: number, slope2: number) => Math.min(Math.sqrt(rough * rough + slope2), 1);
+export const mixRough = (a: number, b: number, t: number) => Math.sqrt(mix(a * a, b * b, t));
 export const bend = (n: V3, g: V3): V3 => { const d = dot(g, n); return unit([n[0] - g[0] + n[0] * d, n[1] - g[1] + n[1] * d, n[2] - g[2] + n[2] * d]); };
 
-export function wave3(p: V3, s: number): V4 {
+const askew = (p: V3): V3 => [0.8 * p[1] + 0.6 * p[2], -0.8 * p[0] + 0.36 * p[1] - 0.48 * p[2], -0.6 * p[0] - 0.48 * p[1] + 0.64 * p[2]];
+const upright = (q: V3): V3 => [-0.8 * q[1] - 0.6 * q[2], 0.8 * q[0] + 0.36 * q[1] - 0.48 * q[2], 0.6 * q[0] - 0.48 * q[1] + 0.64 * q[2]];
+export function wave3(at: V3, s: number): V4 {
+  const p = askew(at);
   const i = p.map(F), f = p.map((x, k) => x - i[k]!), u = f.map(t => t * t * t * (t * (t * 6 - 15) + 10)), d = f.map(t => 30 * t * t * (t - 1) * (t - 1));
   const v = [0, 1, 2, 3, 4, 5, 6, 7].map(k => mh(i[0]! + (k & 1), i[1]! + (k >> 1 & 1), i[2]! + (k >> 2 & 1), s) / 8388608 - 1);
   const [x0, x1, x2, x3] = [0, 2, 4, 6].map(k => mix(v[k]!, v[k + 1]!, u[0]!)) as V4, y0 = mix(x0, x1, u[1]!), y1 = mix(x2, x3, u[1]!);
   const gx = mix(mix(v[1]! - v[0]!, v[3]! - v[2]!, u[1]!), mix(v[5]! - v[4]!, v[7]! - v[6]!, u[1]!), u[2]!);
-  return [gx * d[0]!, mix(x1 - x0, x3 - x2, u[2]!) * d[1]!, (y1 - y0) * d[2]!, mix(y0, y1, u[2]!)];
+  return [...upright([gx * d[0]!, mix(x1 - x0, x3 - x2, u[2]!) * d[1]!, (y1 - y0) * d[2]!]), mix(y0, y1, u[2]!)];
 }
 /** Mean square slope of wave3 within a plane, per cell squared (measured: tests/unit/engine/families.test.ts). */
 export const WAVE_SLOPE2 = 1.18;
@@ -195,8 +206,8 @@ export function cells2(x: number, y: number, s: number): Cell {
   for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const h = mh(ix + a, iy + b, 0, s); all.push({ id: h, to: [ix + a + 0.1 + 0.8 * (h & 4095) / 4096 - x, iy + b + 0.1 + 0.8 * (h >> 12 & 4095) / 4096 - y, 0] }); }
   return nearest(all);
 }
-export function cells3(p: V3, s: number): Cell {
-  const i = p.map(x => F(x - 0.5)), all: { id: number; to: V3 }[] = [];
+export function cells3(at: V3, s: number): Cell {
+  const p = askew(at), i = p.map(x => F(x - 0.5)), all: { id: number; to: V3 }[] = [];
   for (let k = 0; k < 8; k++) {
     const o = [k & 1, k >> 1 & 1, k >> 2 & 1], h = mh(i[0]! + o[0]!, i[1]! + o[1]!, i[2]! + o[2]!, s);
     all.push({ id: h, to: [0, 1, 2].map(c => i[c]! + o[c]! + 0.2 + 0.6 * (h >> 8 * c & 255) / 255 - p[c]!) as unknown as V3 });
