@@ -1,14 +1,6 @@
 [
  {
   "file": "src/app/interface.ts",
-  "text": "void album.drop(id)"
- },
- {
-  "file": "src/app/interface.ts",
-  "text": "void scene.requestPointerLock?.();"
- },
- {
-  "file": "src/app/interface.ts",
   "text": "void take(pick.files?.[0]);"
  },
  {
@@ -34,33 +26,5 @@
  {
   "file": "src/photometric/volume/host.ts",
   "text": "void this.watch();"
- },
- {
-  "file": "src/ui/digicam.ts",
-  "text": "void this.shoot();"
- },
- {
-  "file": "src/ui/digicam.ts",
-  "text": "void this.shoot(true);"
- },
- {
-  "file": "src/ui/digicam.ts",
-  "text": "void this.savePicture();"
- },
- {
-  "file": "src/ui/digicam.ts",
-  "text": "void this.copyLink();"
- },
- {
-  "file": "src/ui/digicam.ts",
-  "text": "void this.out.keepPicture(p).then(n => { this.pictures = [{ ...p, id: n }, ...this.pictures].sort((a, b) => b.when - a.when); this.touch(); });"
- },
- {
-  "file": "src/ui/digicam.ts",
-  "text": "void this.copyLink()"
- },
- {
-  "file": "src/ui/engine.ts",
-  "text": "void this.session.universe!.flyTo(far.where);"
  }
 ]
