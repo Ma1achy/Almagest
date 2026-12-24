@@ -35,9 +35,9 @@ const lift = (r: number, g: number, b: number) => { const l = .3 * r + .59 * g +
 export const LEAN = [WARM, ROSE, WARM.map(v => -v), ROSE.map(v => -v)] as readonly (readonly number[])[];
 /**
  * Measured on eight paintings (tools/drawn/intake/dabs.py): a dab is 0.5 to 1.1 % of the picture's height wide and 2.7 to 5 times as long; inside a hand's breadth colour
- * varies as much as lightness, rose to green as much as warm to cool; the darkest paint is a cool L of 20 to 48, never black. So light keeps its order, and starts higher.
+ * varies as much as lightness, rose to green as much as warm to cool; the darkest paint has L 20 to 48, never black, and is cool only where the light is. So light keeps its order, and starts higher.
  */
-export const DARKEST = [.2, .21, .32] as const;
+export const DARKEST = [.19, .2, .26] as const;
 export const raised = (c: number, k: number) => DARKEST[k]! + (1 - DARKEST[k]!) * c;
 export interface Canvas { w: number; h: number; rgb: Float32Array; high: Float32Array; put: number }
 export const canvas = (w: number, h: number, ground: readonly [number, number, number]): Canvas => { const rgb = new Float32Array(3 * w * h); for (let i = 0; i < 3 * w * h; i++) rgb[i] = ground[i % 3]!; return { w, h, rgb, high: new Float32Array(w * h), put: 0 }; };

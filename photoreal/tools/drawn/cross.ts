@@ -4,7 +4,7 @@ import { areaFor, coverOf } from '../../src/photometric/drawn/tone';
 import { fbm3, name, noise3, unit } from '../../src/photometric/drawn/chance';
 import { byHand } from '../../src/photometric/drawn/hand';
 import { hatch, outline, type P3, type Skin } from '../../src/photometric/drawn/hatch';
-import { add, blank, camera, cross, dot, enc, hitBall, land, len, mul, norm, smooth, type Ball, type Cam, type Eye3, type Look, type V } from './solid';
+import { add, blank, camera, cross, dot, enc, hitBall, land, mul, norm, smooth, type Ball, type Cam, type V } from './solid';
 import { ballSkin, along, slanted, lookPlanet, planet, POLE } from './scenes';
 import { drawPlanet, dryOf, finish, limb, setup, stars, stick, type Setup } from './draw-solid';
 import { compose, kit, toneError } from './draw-galaxy';

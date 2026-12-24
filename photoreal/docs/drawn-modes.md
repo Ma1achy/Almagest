@@ -201,7 +201,7 @@ Transparent layers over bare paper, light to dark, at most five. The edge of a l
 
 ### 6.3 Dabs
 
-Opaque strokes on the same ranked anchors, three sizes, large first. Each is one clean colour: the picture's colour under it, leaned warm, rose, cool or green. The four leanings add up to nothing and none changes lightness, so any wavelength view keeps its colours on average. Light keeps its order but starts at a dark violet blue instead of black.
+Opaque strokes on the same ranked anchors, three sizes, large first. Each is one clean colour: the picture's colour under it, leaned warm, rose, cool or green. The four leanings add up to nothing and none changes lightness, so any wavelength view keeps its colours on average. Light keeps its order but starts at a dark, slightly cool grey instead of black.
 
 Sizes and colours are measured on eight paintings by Claude Monet (National Gallery of Art, Washington, open access, 1873 to 1903). The pictures were for study only and are not in this repository. The size meter was tried on strokes of known size: it reads 0.5 to 0.67 of the true size, corrected by the middle factor (1.56 wide, 1.94 long), so single sizes may be off by a quarter.
 

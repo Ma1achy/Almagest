@@ -2,7 +2,6 @@
  * Four painterly media on four scenes: media.ts <out> <scenes galaxy,nebula,planet,river> <media pencil,watercolour,both,dabs> [w h] [turn in degrees]
  * The river is a finished picture without depth: its marks hang on the page, so it says nothing about motion.
  */
-import { readFileSync } from 'node:fs';
 import { camera, blank, fbm3, norm, smooth, add, type Look, type V } from './solid'; import { POLE, lookPlanet, planet } from './scenes'; import { drawPlanet, finish, setup, type Setup } from './draw-solid'; import { compose, drawGalaxy, kit, MODES } from './draw-galaxy'; import { dustPlane, galaxy, project, shown, type Eye } from './galaxy'; import { HEAT, cloud, glowPlane, nebula } from './nebula'; import { readPng, writePng } from './files';
 import { blurred, canvas, clean, dab, lit, over, raised, wash, type Dab, type Picture, type Place } from '../../src/photometric/drawn/paint'; import { Cells, grown } from '../../src/photometric/drawn/tone'; import { evenOrder } from '../../src/photometric/drawn/order'; import { name, noise3, unit } from '../../src/photometric/drawn/chance'; import { byHand } from '../../src/photometric/drawn/hand'; import { InkPage } from '../../src/photometric/drawn/page'; import { levels } from '../../src/photometric/drawn/levels';
 const [out, scenes = 'galaxy,nebula,planet,river', media = 'pencil,watercolour,both,dabs', w0 = '800', h0 = '560', deg = '0'] = process.argv.slice(2) as string[], W = +w0!, H = +h0!, K = kit(), turn = +deg! * Math.PI / 180, tag = turn ? '-t' + deg : '';
