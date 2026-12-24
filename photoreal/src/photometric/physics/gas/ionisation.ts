@@ -15,8 +15,8 @@ export const IONISING_PER_SFR = 1.36e53;
  * Share of them that ionises the disc's gas, in regions or outside: assumed. Dust
  * inside the regions takes the rest or it leaves the galaxy; which is not told apart.
  * What escapes a region but not the galaxy is inside this share and lights the
- * diffuse gas, once (DIG_FRACTION in dust/gas-maps.ts). To be replaced by the laws
- * by age and brightness of exp/nebulae-next.
+ * diffuse gas, once (DIG_FRACTION in dust/gas-maps.ts). For galaxies without mapped regions;
+ * the others follow the laws by age and brightness (nebular/leaks.ts), whose mean is .67.
  */
 export const ABSORBED_SHARE = .65;
 export const ABSORBED_PER_SFR = ABSORBED_SHARE * IONISING_PER_SFR;
@@ -68,6 +68,9 @@ export function recombination(q: number, ne: number, tauV = 0, teK = 1e4) {
 
 /** Hα per absorbed ionising photon at 10^4 K and 100 cm^-3, erg. */
 export const HA_PER_PHOTON = caseBPerPhoton('Ha');
+
+/** Ionising photons/s that a galaxy's star formation rate implies. */
+export const impliedPhotons = (field: AnalyticDiscGas, activity: number) => IONISING_PER_SFR * field.tables.mH2 / field.tables.depletion * activity;
 
 // Kennicutt & Evans 2012, Table 1, for a steadily forming population.
 // The fraction absorbed by H (vs dust and escape) is an unresolved prior.
