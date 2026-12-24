@@ -3,16 +3,6 @@ import type { FrameTelemetry } from '../photometric/renderer';
 import { embedViewportMetadata, snapshotViewportState } from '../photometric/export';
 import type { SavedView } from './engine';
 
-export function downloadBlob(data: BlobPart, filename: string, mime: string): void {
-  const blob = new Blob([data], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
-
 /** The picture as it stands on the canvas now, as a PNG that says where, when and how it was taken. Call it in the turn that drew it. */
 export function capture(session: RendererSession, canvas: HTMLCanvasElement, telemetry: FrameTelemetry, place: SavedView): () => Promise<Blob> {
   const {params, camera, obs} = session, out = document.createElement('canvas');

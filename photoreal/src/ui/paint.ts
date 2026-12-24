@@ -5,7 +5,6 @@ import { AMBER, BLACK, DIM, GREEN, GREY, WHITE, fit, ink, measure, type Box, typ
 import { MARKS, MODES, type Digicam, type Dir } from './digicam';
 import type { Engine } from './engine';
 import type { Row } from './rows';
-import { missingLight } from '../session/missing-light';
 import * as say from './say';
 import { add, cross, dot, len, unit, type V3 } from './travel';
 
@@ -256,7 +255,7 @@ function gauge(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid) {
   for (const [v, t] of [[.98, 'Gamma'], [.02, 'Radio']] as const) if (Math.abs(at(v) - needle) > 22) d.textEnd(t, x - 5, at(v) - 3, DIM);
   let last = -1;
   laid.zones.push({ id: 'gauge', label: 'Wavelength', x: x - 6, y, w: w + 22, h, act: () => {}, slide: (_x, v) => { const to = umAt(1 - v); if (Math.abs(1 - v - last) < .002) return; last = 1 - v; e.sweep(Math.log(to / e.session.obs.bandWavelengthsUm[1])); m.stirred(); } });
-  missingLight(e.session).slice(0, 2).forEach((t, i) => d.textEnd(fit(t, f.right - 12), f.right, y + h + 6 + i * 11, AMBER));
+  e.missing().slice(0, 2).forEach((t, i) => d.textEnd(fit(t, f.right - 12), f.right, y + h + 6 + i * 11, AMBER));
 }
 
 // ---------------------------------------------------------------- camera

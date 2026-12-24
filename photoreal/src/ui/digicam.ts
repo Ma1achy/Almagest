@@ -10,8 +10,7 @@ import { Capture } from '../controls/capture';
 import { type Family, type Learn } from '../controls/pads';
 import { LIMITS, PLACE, Profile, type Feel } from '../controls/profile';
 import type { Engine, SavedView } from './engine';
-import { sceneName, scenes } from './engine';
-import * as film from './film-parts';
+// The engine and all that comes with it is loaded after the interface: only its types here.
 import { choicesOf, rowOf, textOf, type Edits, type Picture, type Row } from './rows';
 import type { Control } from './schema';
 import type { SoundId } from './sounds';
@@ -283,7 +282,7 @@ export class Digicam {
   title(p = this.page): string {
     if (!p) return '';
     if (p.id === 'choice') return this.engine?.control(p.control!)?.label ?? '';
-    return { edit: this.engine?.name() ?? '', gear: this.engine ? film.deviceInUse(this.engine.session) : '', settings: 'Settings', colours: 'Colours', places: 'Places', find: 'Find', keys: 'Keys', parts: film.SLOTS.find(s => s[0] === p.slot)?.[1] ?? '', devices: 'Camera' }[p.id];
+    return { edit: this.engine?.name() ?? '', gear: this.engine ? this.engine!.film.deviceInUse(this.engine.session) : '', settings: 'Settings', colours: 'Colours', places: 'Places', find: 'Find', keys: 'Keys', parts: this.engine!.film.SLOTS.find(s => s[0] === p.slot)?.[1] ?? '', devices: 'Camera' }[p.id];
   }
   private held: { key: string; rows: Row[] } | null = null;
   rows(p = this.page): Row[] {
@@ -328,8 +327,8 @@ export class Digicam {
     if (!e) return [];
     const S = e.session;
     if (p.id === 'choice') return choicesOf(e.control(p.control!)!, this.edits, () => { this.page = this.back.pop() ?? null; this.sound('ok'); this.touch(); });
-    if (p.id === 'devices') return film.devices(S).filter(d => d.group === this.tabs(p)[p.tab]).map(d => ({ id: 'device-' + d.name, name: d.name, lit: d.inUse, does: 'Use', run: () => { this.sound('ok'); e.history.edit(() => film.useDevice(S, d.device)); S.customBands = [...S.obs.bandIds]; e.changed(); this.touch(); } }));
-    if (p.id === 'parts') return film.onFilm(S) ? film.parts(S, p.slot as 'lens').map(x => ({ id: 'part-' + x.id, name: x.name, text: x.needs ? 'with ' + x.needs : undefined, lit: x.inUse, does: 'Use', run: () => { this.sound('ok'); e.history.edit(() => film.useFilm(S, x.film!)); e.changed(); this.touch(); } })) : [];
+    if (p.id === 'devices') return this.engine!.film.devices(S).filter(d => d.group === this.tabs(p)[p.tab]).map(d => ({ id: 'device-' + d.name, name: d.name, lit: d.inUse, does: 'Use', run: () => { this.sound('ok'); e.history.edit(() => this.engine!.film.useDevice(S, d.device)); S.customBands = [...S.obs.bandIds]; e.changed(); this.touch(); } }));
+    if (p.id === 'parts') return this.engine!.film.onFilm(S) ? this.engine!.film.parts(S, p.slot as 'lens').map(x => ({ id: 'part-' + x.id, name: x.name, text: x.needs ? 'with ' + x.needs : undefined, lit: x.inUse, does: 'Use', run: () => { this.sound('ok'); e.history.edit(() => this.engine!.film.useFilm(S, x.film!)); e.changed(); this.touch(); } })) : [];
     if (p.id === 'edit') {
       const [name, test] = EDIT_TABS[p.tab]!;
       if (name === 'Changes') return e.changes().map(({ control, was }) => ({ id: 'was-' + control.id, name: control.label, text: textOf(control) + ', was ' + textOf(control, was), does: 'Put back', run: () => { this.edits.write(control, was, false); this.sound('ok'); } }));
@@ -360,22 +359,22 @@ export class Digicam {
   }
   private from(ids: string[]): Row[] { const e = this.engine; return e ? ids.map(i => e.control(i)).filter((c): c is Control => !!c && (c.visibleWhen?.() ?? true)).map(c => rowOf(c, this.edits)) : []; }
   private section(test: (c: Control) => boolean, all = false): Row[] { return this.engine!.controls.filter(c => test(c) && (all || !NOT_HERE.has(c.id)) && (c.visibleWhen?.() ?? true)).map(c => rowOf(c, this.edits)); }
-  private deviceRow(): Row { const S = this.engine!.session; return { id: 'device', name: 'Camera', text: film.deviceInUse(S), run: () => this.open('devices', { tab: Math.max(0, ['Looks', 'Telescopes', 'Film', 'Other'].indexOf(film.devices(S).find(d => d.inUse)?.group ?? 'Looks')) }, true), does: 'List', step: d => this.nextDevice(d) }; }
+  private deviceRow(): Row { const S = this.engine!.session; return { id: 'device', name: 'Camera', text: this.engine!.film.deviceInUse(S), run: () => this.open('devices', { tab: Math.max(0, ['Looks', 'Telescopes', 'Film', 'Other'].indexOf(this.engine!.film.devices(S).find(d => d.inUse)?.group ?? 'Looks')) }, true), does: 'List', step: d => this.nextDevice(d) }; }
   private programRow(): Row {
-    const e = this.engine!, { now, all } = film.programs(e.session), use = (d: number) => { const n = all[(all.indexOf(now) + d + all.length) % all.length]!; e.history.edit(() => film.useProgram(e.session, n)); e.changed(); };
-    return { id: 'program', name: 'Exposes', text: film.PROGRAMS[now], step: use, run: () => use(1), does: 'Next' };
+    const e = this.engine!, { now, all } = this.engine!.film.programs(e.session), use = (d: number) => { const n = all[(all.indexOf(now) + d + all.length) % all.length]!; e.history.edit(() => this.engine!.film.useProgram(e.session, n)); e.changed(); };
+    return { id: 'program', name: 'Exposes', text: this.engine!.film.PROGRAMS[now], step: use, run: () => use(1), does: 'Next' };
   }
-  private partRows(): Row[] { const S = this.engine!.session; return film.onFilm(S) ? film.SLOTS.map(([slot, name]) => ({ id: 'slot-' + slot, name, text: film.partName(S, slot), run: () => this.open('parts', { slot }, true), does: 'List' })) : []; }
+  private partRows(): Row[] { const S = this.engine!.session; return this.engine!.film.onFilm(S) ? this.engine!.film.SLOTS.map(([slot, name]) => ({ id: 'slot-' + slot, name, text: this.engine!.film.partName(S, slot), run: () => this.open('parts', { slot }, true), does: 'List' })) : []; }
   nextDevice(d: number) {
-    const e = this.engine!, all = film.devices(e.session), at = all.findIndex(x => x.inUse), group = all[at]?.group ?? 'Looks', same = all.filter(x => x.group === group), n = same[(same.findIndex(x => x.inUse) + d + same.length) % same.length]!;
-    e.history.edit(() => film.useDevice(e.session, n.device)); e.session.customBands = [...e.session.obs.bandIds]; e.changed();
+    const e = this.engine!, all = this.engine!.film.devices(e.session), at = all.findIndex(x => x.inUse), group = all[at]?.group ?? 'Looks', same = all.filter(x => x.group === group), n = same[(same.findIndex(x => x.inUse) + d + same.length) % same.length]!;
+    e.history.edit(() => this.engine!.film.useDevice(e.session, n.device)); e.session.customBands = [...e.session.obs.bandIds]; e.changed();
   }
   private targetRow(t: { id: string; name: string; kind: string; distance: number }): Row { return { id: 'go-' + t.id, name: t.name, text: say.length(t.distance), run: () => this.goTo(t.id, t.name), does: 'Go' }; }
   goTo(id: string, name: string) { this.page = null; this.back = []; this.sound('ok'); this.engine!.go(id); this.tell(name); if (this.settings.marks === 0 && !this.settings.marksSet) this.change({ marks: 1, marksSet: true }); }
   private sceneRows(): Row[] {
     const e = this.engine!, now = e.system ? 'two-suns' : e.session.activeScenario.id, open = (id: string, name: string) => { this.sound('ok'); e.loadScene(id); this.mode = e.mode; this.page = null; this.back = []; this.tell(name, 'green'); };
     const star: Row = { id: 'scene-two-suns', name: 'Two suns', text: 'Star system', lit: now === 'two-suns', run: () => open('two-suns', 'Two suns'), does: 'Go' };
-    return [star, ...scenes().map((s, i): Row => ({ id: 'scene-' + s.id, name: sceneName(s), text: FAMILY[s.family], lit: now === s.id, run: () => open(s.id, sceneName(s)), does: 'Go', apart: !i }))];
+    return [star, ...e.scenes.map((s, i): Row => ({ id: 'scene-' + s.id, name: e.nameOf(s), text: FAMILY[s.family], lit: now === s.id, run: () => open(s.id, e.nameOf(s)), does: 'Go', apart: !i }))];
   }
   /** Where a name, a word or a place on the ground leads. */
   found(q: string): Row[] {
@@ -394,7 +393,7 @@ export class Digicam {
     const pool: Row[] = [...near, ...(e.system ? [] : [{ id: 'go-world', name: 'World', text: 'Star system', run: () => this.goTo('world', 'World'), does: 'Go' }]),
       ...this.sceneRows().map(r => ({ ...r, apart: false })), ...this.pictures.map((x): Row => ({ id: 'picture-' + x.id, name: x.name, text: say.date(x.when, false), run: () => this.openPicture(x), does: 'Go' })),
       ...ACTIONS.filter(a => NAMED.has(a.id)).map((a): Row => ({ id: 'do-' + a.id, name: a.label, text: this.sign(a.id), run: () => { this.page = null; this.act(a.id); }, does: 'Do' })),
-      ...film.devices(e.session).map((d): Row => ({ id: 'device-' + d.name, name: d.name, text: 'Camera', run: () => { this.sound('ok'); e.history.edit(() => film.useDevice(e.session, d.device)); e.changed(); this.page = null; }, does: 'Use' })),
+      ...this.engine!.film.devices(e.session).map((d): Row => ({ id: 'device-' + d.name, name: d.name, text: 'Camera', run: () => { this.sound('ok'); e.history.edit(() => this.engine!.film.useDevice(e.session, d.device)); e.changed(); this.page = null; }, does: 'Use' })),
       ...e.controls.filter(c => c.visibleWhen?.() ?? true).filter(c => c.id !== 'scenarioId').map((c): Row => ({ ...rowOf(c, this.edits) }))];
     const seen = new Set(out.map(r => r.id));
     for (const r of pool.map(r => ({ r, s: Math.min(score(r.name), score(r.text ?? '') + 3) })).filter(x => x.s < 9 ).sort((a, b) => a.s - b.s)) if (!seen.has(r.r.id) && out.length < 60) { seen.add(r.r.id); out.push(r.r); }
@@ -572,7 +571,7 @@ export class Digicam {
     if (this.mode === 'fly') return ['Fly', e.moving ? say.speed(e.speed()) : say.value(e.session.camera.flySpeed ?? 1.8) + '×'];
     if (this.mode === 'walk') return ['Walk', ''];
     if (this.mode === 'time') { const t = e.time(); return ['Time', t.kind === 'none' ? 'Nothing moves here' : t.kind === 'system' ? t.rate : t.text]; }
-    if (this.mode === 'light') return ['Light', film.deviceInUse(e.session)];
+    if (this.mode === 'light') return ['Light', this.engine!.film.deviceInUse(e.session)];
     if (this.mode === 'camera') return ['Camera', ''];
     return [MODES.find(m => m[0] === this.mode)![1], this.mode === 'orbit' ? say.length(e.distance()) : ''];
   }

@@ -1,7 +1,6 @@
 /** Pictures kept on this device, and the place each was taken, inside the file itself. */
 import type { Picture } from './rows';
 import type { SavedView } from './engine';
-import { encodeStateToHash } from '../photometric/export';
 import type { PersistentGalaxyState } from '../photometric/types';
 
 const open = () => new Promise<IDBDatabase>((done, fail) => {
@@ -53,7 +52,7 @@ export async function readPlace(file: Blob): Promise<SavedView | null> {
       try {
         const said = JSON.parse(new TextDecoder().decode(b.subarray(i + 8 + name.length + 5, i + 8 + n))) as { place?: SavedView; scene?: PersistentGalaxyState };
         if (typeof said.place?.hash === 'string') return { ...said.place, name: String(said.place.name ?? '').slice(0, 60) };
-        if (said.scene) return { hash: encodeStateToHash(said.scene), moment: '0', name: '', when: 0 };
+        if (said.scene) return { hash: (await import('../photometric/export')).encodeStateToHash(said.scene), moment: '0', name: '', when: 0 };
       } catch { return null; }
     }
     i += 12 + n;

@@ -3,8 +3,8 @@ import { Digicam } from '../ui/digicam';
 import { Glass } from '../ui/glass';
 import { Player } from '../ui/sounds';
 import { Album, readPlace } from '../ui/album';
-import { downloadBlob } from '../ui/capture';
-import { ENGINE_EVENT, type EngineNews } from '../photometric/gpu/context';
+import { downloadBlob } from '../ui/download';
+import type { EngineNews } from '../photometric/gpu/context';
 import { onNote } from '../status-banner';
 
 export interface Interface { digicam: Digicam; glass: Glass; album: Album }
@@ -13,6 +13,7 @@ declare global { interface Window { /** For tools and tests. */ __interface?: In
 /** Plain words for the ways a start or a picture can fail. The full message stays in the console. */
 export function faultWords(text: string): string {
   if (/No graphics adapter|requestAdapter|WebGPU is unavailable|navigator\.gpu/i.test(text)) return 'This browser has no WebGPU. Safari 26, Chrome or Edge can show this.';
+  if (/dynamically imported|Importing a module|module script/i.test(text)) return 'The engine did not load.';
   if (/timed out/i.test(text)) return 'The graphics chip did not answer.';
   if (/memory/i.test(text)) return 'Out of graphics memory.';
   return text.replace(/^(Graphics unavailable|Renderer failed to start)[.:]\s*/, '').slice(0, 220);
@@ -46,7 +47,7 @@ export function startInterface(): Interface {
   addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); if (digicam.told?.text !== 'Drop it here') { digicam.wake(); digicam.tell('Drop it here', 'green'); glass.ask(); } } });
   addEventListener('drop', e => { if (e.dataTransfer?.files.length) { e.preventDefault(); void take(e.dataTransfer.files[0]); } });
   void album.all().then(list => { digicam.pictures = [...digicam.pictures, ...list]; digicam.touch(); glass.ask(); }, () => {});
-  addEventListener(ENGINE_EVENT, e => {
+  addEventListener('rosse:engine', e => {
     const { state, text, act, label } = (e as CustomEvent<EngineNews>).detail;
     // While it starts or recovers there may be nothing to do but wait; a button is there when only a click can help.
     digicam.fault = act || state === 'stopped' ? { text: faultWords(text), ...(act ? { retry: act, label } : {}) } : null;

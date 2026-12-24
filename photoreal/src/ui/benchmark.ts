@@ -8,7 +8,7 @@ import { SessionEngine } from '../bench/session-engine';
 import { SUITES, findSuite, restrictSuite } from '../bench/scenarios';
 import { BENCH_SCHEMA_VERSION, type BenchmarkReport } from '../bench/schema';
 import type { RendererSession } from '../session/renderer-session';
-import { downloadBlob } from './capture';
+import { downloadBlob } from './download';
 import type { Digicam } from './digicam';
 
 declare global {

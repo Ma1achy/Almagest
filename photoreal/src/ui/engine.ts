@@ -14,6 +14,8 @@ import { ALL_SCENARIOS, type GalaxyScenarioSpec } from '../photometric/presets';
 import { generateSurpriseGalaxy } from '../photometric/surprise';
 import { NO_FLY_INPUT, type RendererSession } from '../session/renderer-session';
 import { fromUnixMs, moment, seconds, steps, ZERO_UNIX_MS } from '../universe/clock';
+import { missingLight } from '../session/missing-light';
+import * as film from './film-parts';
 import type { Control, Value } from './schema';
 import type { ViewerHistory } from './history';
 import * as say from './say';
@@ -53,6 +55,12 @@ export class Engine {
   history!: ViewerHistory;
   controls: Control[] = [];
   onChange: () => void = () => {};
+
+  readonly film = film;
+  readonly scenes = ALL_SCENARIOS;
+  readonly nameOf = sceneName;
+  /** What the present bands leave out, in words. */
+  missing() { return missingLight(this.session); }
 
   constructor(readonly session: RendererSession) {}
   connect(controls: Control[], history: ViewerHistory) {
@@ -595,4 +603,3 @@ export class Engine {
     return Number.isFinite(best) ? add(eye, d, best) : null;
   }
 }
-export const scenes = () => ALL_SCENARIOS;
