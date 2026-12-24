@@ -72,7 +72,8 @@ export interface VtScene {
   fixed: VtPrimSource[][];
   /** The catalogue the cluster prims index. */
   records?: Float32Array;
-  fillData: GPUBuffer; kpcPerUnit: number; light: StarlightScene;
+  /** Its rows of the store's fill data. */
+  fillData: Float32Array; kpcPerUnit: number; light: StarlightScene;
   /** Gas mass of each galaxy, relative (its share of the dust where galaxies overlap). */
   gasMass: number[];
   bandsKey: string; tableKey: string; primsAt: number; maxLevel: number;

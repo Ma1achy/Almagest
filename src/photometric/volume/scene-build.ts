@@ -68,7 +68,6 @@ function gasMass(gas: AnalyticDiscGas): number {
  * scene was asked for meanwhile (`late`). `alone`: no scene is shown yet, so the light may take the whole chip. `write`: puts its rows into the shared buffers.
  */
 export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Starlight, inp: VtSceneInput, late: () => boolean, alone: () => boolean, write: (scene: VtScene) => void): Promise<VtScene | null> {
-  const Q = dev.queue;
   const found = inp.galaxies.filter(g => g.ctx.gas).slice(0, MAX_SYSTEMS);
   // Gas-free galaxies (no equilibrium gas profiles) have no dust source in the tree.
   if (!found.length) return null;
@@ -154,9 +153,7 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
       cone:[vol[24]??0,vol[25]??0,vol[26]??1,vol[27]??1],bound:haloR},wisp:{frequency:.34,on:true}});
     return {rows,comps:comp};
   });
-  const packed = vtFillData(fills,gals.map((_,i)=>gas.layers[i]!.params),MAX_SYSTEMS);
-  const fillData = dev.createBuffer({label:'vt fill data',size:packed.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
-  Q.writeBuffer(fillData,0,packed as Float32Array<ArrayBuffer>);
+  const fillData = vtFillData(fills,gals.map((_,i)=>gas.layers[i]!.params),MAX_SYSTEMS);
   const res = new VtResidency(tree, store.pool, maxLevel);
   await store.ready;
   // The stars' light through the mean dust, before the scene is shown.
@@ -167,7 +164,7 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
   } });
   const budget = starlightBudget(inp.catalogue?.splats ?? new Float32Array(0), inp.catalogue?.count ?? 0, gals.length, gals.map(g => mappedStars(g.ctx)));
   const light = await starlight.fill(gals, inp.catalogue, gas, budget, regions, late, alone());
-  if (!light) { gas.destroy(); fillData.destroy(); return null; }
+  if (!light) { gas.destroy(); return null; }
   // The march's region_glow reads the dust and the heating light from the prim.
   light.glow.forEach((g, i) => { lit[i]!.params!.splice(2, 2, g.kappa, g.heat); lit[i]!.params2 = [regions[i]!.system, g.reach2, 0, 0]; });
   const frame = sceneFrame(k);

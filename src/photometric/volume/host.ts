@@ -191,6 +191,7 @@ export class VtHost {
     private write(scene: VtScene): void {
       const { shells, pn } = scene.shared, Q = this.device.queue;
       Q.writeBuffer(this.tables, 0, scene.tables as Float32Array<ArrayBuffer>);
+      Q.writeBuffer(this.store.fillData, 0, scene.fillData as Float32Array<ArrayBuffer>);
       this.hii.setScene(scene.hii);
       this.sum.reset(); this.sumRegions = this.hii.sumRegions();
       this.shells.setScene(shells);
@@ -228,7 +229,7 @@ export class VtHost {
   private destroyScene(sc: VtScene) {
     // The maps of a scene that was shown are the store's, which lets go of them when the next are shown.
     if (sc.gas !== this.store.gas) sc.gas.destroy();
-    sc.fillData.destroy(); sc.light.destroy();
+    sc.light.destroy();
   }
 
   /**
@@ -299,7 +300,7 @@ export class VtHost {
     const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;
     if (dust.length) {
-      this.store.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: sc.fillData, gasMaps: this.store.gas!.maps,
+      this.store.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: this.store.fillData, gasMaps: this.store.gas!.maps,
         gasBounds: this.store.gas!.bounds, wisp: this.wisp, wispSampler: this.wispSampler, nodes: this.nodes }, by);
     }
     (globalThis as { __vtReady?: boolean }).__vtReady = this.settled;
