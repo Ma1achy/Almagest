@@ -22,11 +22,20 @@ it('keeps to its limit: what was wanted longest ago goes', async () => {
   // One thing may not take the whole shelf.
   await s.through('big', async () => made(1, 3)); await s.settled(); expect(r.all.has('big')).toBe(false);
 });
+it('leaves nothing behind for a thing that another page has dropped', async () => {
+  const r = room(), s = new Shelf(r); await s.through('a', async () => made(1)); await s.settled();
+  // Read here, dropped there, before the note of its use is written.
+  const read = r.get; r.get = async n => { const x = await read(n); r.all.delete(n); return x; };
+  await s.through('a', async () => { throw new Error('it is there'); }); await s.settled(); expect(await r.notes()).toEqual([]);
+});
 it('makes room when the browser gives less, and goes on without a store that fails', async () => {
   const r = room(4 * 1024), s = new Shelf(r); for (const n of ['a', 'b', 'c', 'd', 'e']) { await s.through(n, async () => made(1)); await s.settled(); } expect(r.all.has('e')).toBe(true); expect(r.all.size).toBeLessThan(5);
   const none = new Shelf({ ...room(), get: async () => { throw new Error('refused'); } }); let n = 0; for (let i = 0; i < 3; i++) await none.through('x', async () => made(++n)); expect(n).toBe(3);
+});
+it('waits once for a store that never answers, not for every job', async () => {
   const slow = new Shelf({ ...room(), get: () => new Promise(() => {}) }); const from = performance.now(); for (let i = 0; i < 4; i++) expect(await slow.through('x', async () => made(5))).toEqual(made(5)); expect(performance.now() - from).toBeLessThan(2900);
-  // What cannot be copied is handed back all the same.
+});
+it('hands back finished work that cannot be copied', async () => {
   const odd = { words: new Uint32Array(1), f: () => 0 }; expect(await new Shelf(room()).through('x', async () => odd)).toBe(odd);
 });
 it('is asked by jobs that say so, under the version of their maker', async () => {
