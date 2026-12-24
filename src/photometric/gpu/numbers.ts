@@ -7,7 +7,7 @@ import { cameraEye, cameraFocalPx, cameraViewKey, type CameraState } from '../..
 import { f32ToF16Bits } from '../types';
 import { GAS_TABLE } from '../physics/dust/gas-maps';
 import { PC } from '../physics/spectrum/domain';
-import { IONISED_SHARES, NM_PHASES, NUMBERS_LEGEND, NUMBER_RAMPS, drawNumbersLegend, gasWeights, numbersSettings, readsGas, readsStars, starMasses, starWeights,
+import { IONISED_SHARES, NM_PHASES, NUMBER_RAMPS, drawNumbersLegend, gasWeights, numbersLegend, numbersSettings, readsGas, readsStars, starMasses, starWeights,
   type NumberRamp, type NumbersObs, type NumbersSettings } from '../observe/numbers';
 import type { DustVolume } from '../dust-volume';
 
@@ -176,7 +176,7 @@ export class NumbersPass {
   }
 
   private colour(enc: GPUCommandEncoder, target: GPUTextureView, format: GPUTextureFormat, s: NumbersSettings, sums: Sums, camera: CameraState, kpcPerUnit: number, w: number, h: number) {
-    const dev = this.device, zoom = Math.max(1, h / 900), size = NUMBERS_LEGEND.map(x => Math.round(x * zoom)) as [number, number], pad = Math.round(20 * zoom);
+    const dev = this.device, zoom = Math.max(1, h / 900), size = numbersLegend(s.mix).map(x => Math.round(x * zoom)) as [number, number], pad = Math.round(20 * zoom);
     if (this.rampNow !== s.ramp) {
       this.rampNow = s.ramp;
       const texels = new Uint16Array(4 * RAMP), f = NUMBER_RAMPS[s.ramp] ?? NUMBER_RAMPS.embers;

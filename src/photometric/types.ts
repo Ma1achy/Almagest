@@ -511,6 +511,8 @@ export interface ObsState extends DarkObs, NumbersObs {
   look?: LookId;
   /** Put the picture down by hand, on paper or a board (drawn/stage.ts). Off when unset. */
   drawn?: import('./drawn/stage').DrawnSettings;
+  /** Order of what is laid over the finished picture; unset: dark matter, numbers, then the drawing (graph/chain.ts). */
+  overlays?: ('DarkMatter' | 'Numbers' | 'Drawing')[];
   /** With a look: colour the scene's galaxies as if at rest with the viewer, as they are for anyone near them.
    *  Background galaxies, brightness and scale keep the true redshift. */
   showAtRest?: boolean;

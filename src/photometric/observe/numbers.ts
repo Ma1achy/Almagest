@@ -225,7 +225,7 @@ export function scaleMarks(c: Pick<NumberChannel, 'low' | 'high' | 'linear'>): {
   return out;
 }
 
-export const NUMBERS_LEGEND = [380, 132] as const;
+export const numbersLegend = (mix: boolean) => [380, mix ? 118 : 104] as const;
 /** The legend: what is shown, its scale with marks and unit, and a length at the galaxy's distance. */
 export function drawNumbersLegend(size: readonly [number, number], k: number, s: NumbersSettings, kpcPerPx: number) {
   const canvas = new OffscreenCanvas(size[0], size[1]), g = canvas.getContext('2d')!;
