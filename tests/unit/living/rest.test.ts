@@ -7,7 +7,8 @@ import { Planet as Passes } from '../../../src/photometric/planet/planet';
 
 afterEach(() => vi.restoreAllMocks());
 const P = { ...WORLDS.wet, clouds: 'cheap' as const }, R = 6.2e6, unit = (v: number[]) => v.map(x => x / Math.hypot(...v)) as [number, number, number];
-const view = (lon: number, altKm: number, hours: number): CloudView => { const a = lon * Math.PI / 180, at = unit([Math.cos(a), Math.sin(a), .3]); return { at, altKm, right: unit([-at[1], at[0], 0]), up: [0, 0, 1], fwd: at.map(x => -x) as [number, number, number], focalPx: 500, width: 320, height: 200, sun: unit([1, hours / 24, 0]), hours }; };
+const TURN = 2 * Math.PI / 24;
+const view = (lon: number, altKm: number, hours: number): CloudView => { const a = lon * Math.PI / 180, at = unit([Math.cos(a), Math.sin(a), .3]); return { at, altKm, right: unit([-at[1], at[0], 0]), up: [0, 0, 1], fwd: at.map(x => -x) as [number, number, number], focalPx: 500, width: 320, height: 200, sun: [Math.cos(TURN * hours), Math.sin(TURN * hours), 0], turn: TURN, hours }; };
 interface Seen { places: unknown; states: unknown[][]; share: number; air: unknown; since: unknown[] }
 type Page = { c: unknown; lo: Float32Array; hi: Float32Array; name: { step: number } };
 /** The clouds over passes that only write down what they are given, and a worker that takes its time. */

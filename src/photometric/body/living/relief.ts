@@ -6,7 +6,7 @@ import { CELLS, direction, nodeAt, texelM } from '../land/cube';
 import { add, clamp, cross, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../land/noise';
 import type { Sheet } from '../land/relief';
 import type { V3 } from '../light';
-import { A, LAKE, REACH, VALLEY_M, B, broad, cellOf, eastOf, globe, lapse, large, readAt, type Globe } from './globe';
+import { A, LAKE, REACH, VALLEY_M, lakeReachM, B, broad, cellOf, eastOf, globe, lapse, large, readAt, type Globe } from './globe';
 import type { Planet } from './record';
 
 /** What a planet's ground is made from, for all its pages. */
@@ -63,7 +63,7 @@ export function livingSheet(w: Living, face: number, level: number, x0: number, 
       for (let q = 0; q < 4; q++) for (let c = 0; c < 4; c++) { const z = wx[c]! * wy[q]!, i = ((b - gy + q - 1) * kx + a - gx + c - 1) * F; for (let k = 0; k < F; k++) m[o + k]! += z * g[i + k]!; }
     }
   }
-  const { reaches, lakes } = near(w, at, x0, y0, nx, ny), at_ = new Float64Array(3 * (reaches.length + lakes.length));
+  const { reaches, lakes } = near(w, at, x0, y0, nx, ny, texel), at_ = new Float64Array(3 * (reaches.length + lakes.length));
   for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
     const i = y * nx + x, o = i * F, d = at(x0 + x, y0 + y), q = scale(d, R), range = sat(m[o + 1]!), rough = sat(m[o + 2]!), base = broad({ land: m[o]!, range, rough }, w.globe.shore, p);
     lost.v = 0;
@@ -78,16 +78,16 @@ export function livingSheet(w: Living, face: number, level: number, x0: number, 
       let b = q;
       for (const [l, a, k] of [[31000, 3600, 0], [8300, 1300, 5], [2300, 380, 10], [610, 90, 15]] as const) { const c = shown(l, texel) * a; if (c > 0) b = add(b, [c * noise(q[0] / l, q[1] / l, q[2] / l, s + 700 + k), c * noise(q[0] / l, q[1] / l, q[2] / l, s + 701 + k), c * noise(q[0] / l, q[1] / l, q[2] / l, s + 702 + k)]); }
       let bed = 0, bank = -Infinity;
-      // Ground and water may rise from the lowest water near by as a mountainside does, and no steeper. A river or lake that would stand over that is not there: two
+      // Ground and water may rise from the lowest water near by as a mountainside does, and no steeper. The water of a river or lake that would stand over that is not there, and its bank ends in that side: two
       // waters of unlike level side by side, each with a bank of its own, made a wall between them.
       let cap = Infinity; const nR = reaches.length, nL = lakes.length;
       for (let k = 0; k < nR; k++) { const e = reaches[k]!, v = add(b, scale(e.a, -1)), t = sat(dot(v, e.ab) / e.l2), W = half(e.qa + (e.qb - e.qa) * t); at_[3 * k] = t; at_[3 * k + 1] = len(add(v, scale(e.ab, -t))); at_[3 * k + 2] = W; cap = Math.min(cap, e.za + (e.zb - e.za) * t + 1.6 + SLOPE * Math.max(at_[3 * k + 1]! - W, 0)); }
       for (let k = 0; k < nL; k++) { const e = lakes[k]!, far = len(add(b, scale(e.c, -1))), edge = e.r * (1 + 0.22 * noise(b[0] / e.r / 0.8, b[1] / e.r / 0.8, b[2] / e.r / 0.8, e.seed)), o = 3 * (nR + k); at_[o] = far; at_[o + 1] = edge; cap = Math.min(cap, e.z + 1.6 + SLOPE * Math.max(far - edge, 0)); }
       // Where two waters cover a place the lower one has it: nothing hangs over it.
-      const pour = (code: number, z: number) => { if (water > 0 && z > bed + 3 || code < 0.02 || water > 0 && Math.abs(z - bed) <= 3 && code <= water) return; water = code; bed = z; };
+      const pour = (code: number, z: number) => { if (z > cap || water > 0 && z > bed + 3 || code < 0.02 || water > 0 && Math.abs(z - bed) <= 3 && code <= water) return; water = code; bed = z; };
       for (let k = 0; k < nR; k++) {
         const e = reaches[k]!, t = at_[3 * k]!, far = at_[3 * k + 1]!, W = at_[3 * k + 2]!, flow = e.qa + (e.qb - e.qa) * t, z = e.za + (e.zb - e.za) * t, off = far - W;
-        if (off > VALLEY_M || z > cap) continue;
+        if (off > VALLEY_M) continue;
         // The valley: a flat floor that floods made, then sides that steepen; and banks where the land lay below the river.
         const plain = 260 + 5 * W, side = Math.max(off - plain, 0) / 1500, floor = z + 1.6 + 0.0022 * Math.max(off, 0) + 190 * side ** 1.35;
         h = Math.min(h, floor + 0.12 * Math.max(Math.min(h - floor, 200), 0));
@@ -99,11 +99,11 @@ export function livingSheet(w: Living, face: number, level: number, x0: number, 
       }
       for (let k = 0; k < nL; k++) {
         const e = lakes[k]!, far = at_[3 * (nR + k)]!, edge = at_[3 * (nR + k) + 1]!, off = far - edge;
-        if (off > 2.2 * e.r + 6500 || e.z > cap) continue;
+        if (off > 1.2 * e.r + 6500) continue;
         // On the very edge too, where a texel is half water: the land that was there, far over or under the lake, would stand in it as a wall.
         const out_ = Math.max(off, 0); h = Math.min(h, e.z + 2 + 0.05 * out_ + 6e-5 * out_ * out_); const down = Math.max(out_ - 0.15 * e.r - 200, 0);
         // Down to the sea from any lake before its reach ends.
-        bank = Math.max(bank, e.z + 1.5 - 0.004 * out_ - 0.3 * down - 6e-5 * down * down); if (off > 0) damp = Math.max(damp, sat(1 - off / 900));
+        bank = Math.max(bank, e.z + 1.5 - 0.004 * out_ - 0.3 * down - 1.5e-4 * down * down); if (off > 0) damp = Math.max(damp, sat(1 - off / 900));
         const share = sat(0.5 - off / texel) * Math.min(1, 2 * edge / texel);
         if (share > 0) { const deep = e.deep * (1 - (Math.min(far / edge, 1)) ** 2.5), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, e.z); }
       }
@@ -118,20 +118,20 @@ export function livingSheet(w: Living, face: number, level: number, x0: number, 
   return out;
 }
 
-function near(w: Living, at: (x: number, y: number) => V3, x0: number, y0: number, nx: number, ny: number): { reaches: Reach[]; lakes: Lake[] } {
+function near(w: Living, at: (x: number, y: number) => V3, x0: number, y0: number, nx: number, ny: number, texel: number): { reaches: Reach[]; lakes: Lake[] } {
   const g = w.globe, R = w.radiusM, ids = new Set<number>(), k = Math.max(2, Math.ceil(len(add(at(x0, y0), scale(at(x0 + nx, y0 + ny), -1))) * B)), reaches: Reach[] = [], lakes: Lake[] = [], count = g.rivers.length / REACH;
   if (!g.list.length) return { reaches, lakes };
   for (let b = 0; b <= k; b++) for (let a = 0; a <= k; a++) { const c = cellOf(at(x0 + a * (nx - 1) / k, y0 + b * (ny - 1) / k)); for (let i = g.start[c]!; i < g.start[c + 1]!; i++) ids.add(g.list[i]!); }
   const mid = scale(at(x0 + (nx - 1) / 2, y0 + (ny - 1) / 2), R), reach = Math.max(...[[0, 0], [nx - 1, 0], [0, ny - 1], [nx - 1, ny - 1]].map(([a, b]) => len(add(scale(at(x0 + a!, y0 + b!), R), scale(mid, -1)))));
-  // From space only the great rivers have a texel to show in; their valleys go with them.
-  const texel = 2 * reach / Math.max(nx, 2);
+  // From space only the great rivers have a texel to show in; their valleys go with them. By the texel of the level, which all sheets of it share: by the size a sheet
+  // happens to have on the ball, one had a lake and the next had not.
   for (const id of [...ids].sort((a, b) => a - b)) if (id < count) {
     const o = id * REACH, r = g.rivers, a = scale([r[o]!, r[o + 1]!, r[o + 2]!], R), b = scale([r[o + 3]!, r[o + 4]!, r[o + 5]!], R), ab = add(b, scale(a, -1)), l2 = Math.max(dot(ab, ab), 1), t = sat(dot(add(mid, scale(a, -1)), ab) / l2);
     if (half(r[o + 9]!) < 0.03 * texel || len(add(mid, scale(add(a, scale(ab, t)), -1))) > reach + 16000 + 12 * half(r[o + 9]!)) continue;
     reaches.push({ a, ab, l2, za: r[o + 6]!, zb: r[o + 7]!, qa: r[o + 8]!, qb: r[o + 9]! });
   } else {
     const o = (id - count) * LAKE, l = g.lakes, c = scale([l[o]!, l[o + 1]!, l[o + 2]!], R);
-    if (l[o + 3]! > 0.2 * texel && len(add(mid, scale(c, -1))) < reach + 2.6 * l[o + 3]! + 9000) lakes.push({ c, r: l[o + 3]!, z: l[o + 4]!, deep: l[o + 5]!, seed: w.planet.seed + 720 + (id - count) % 977 });
+    if (l[o + 3]! > 0.2 * texel && len(add(mid, scale(c, -1))) < reach + lakeReachM(l[o + 3]!)) lakes.push({ c, r: l[o + 3]!, z: l[o + 4]!, deep: l[o + 5]!, seed: w.planet.seed + 720 + (id - count) % 977 });
   }
   return { reaches, lakes };
 }

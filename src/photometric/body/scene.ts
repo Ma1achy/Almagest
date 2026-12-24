@@ -100,8 +100,15 @@ function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
   const { pole, periodS } = s.spin ?? { pole: [0, 0, 1], periodS: Infinity }, t = -2 * Math.PI * phase(scene.time, rate(periodS));
   if (s.spin?.axes) return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius), rotation: s.spin.axes });
   const [x, y, z] = pole.map(v => v / Math.hypot(...pole)) as V3, c = Math.cos(t), n = Math.sin(t), k = 1 - c;
-  return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius),
-    rotation: [c + k * x * x, k * x * y + n * z, k * x * z - n * y, k * x * y - n * z, c + k * y * y, k * y * z + n * x, k * x * z + n * y, k * y * z - n * x, c + k * z * z] });
+  const turned = [c + k * x * x, k * x * y + n * z, k * x * z - n * y, k * x * y - n * z, c + k * y * y, k * y * z + n * x, k * x * z + n * y, k * y * z - n * x, c + k * z * z];
+  return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius), rotation: s.planet ? onPole([x, y, z], turned) : turned });
+}
+
+/** The same turning ground with its third axis on the pole it turns about: a living planet's climate goes by latitude, and latitude is told from that axis. Without it the ice
+ * and the winds of the made worlds went round the true pole once a day. The cratered ground of others knows no latitude and keeps its axes. */
+function onPole(p: V3, turned: readonly number[]): number[] {
+  const l = Math.hypot(1 - p[0] * p[0], p[0] * p[1], p[0] * p[2]), a: V3 = l > 1e-6 ? [(1 - p[0] * p[0]) / l, -p[0] * p[1] / l, -p[0] * p[2] / l] : [0, 1, 0], b: V3 = [p[1] * a[2] - p[2] * a[1], p[2] * a[0] - p[0] * a[2], p[0] * a[1] - p[1] * a[0]];
+  return [a, b, p].flatMap(r => [0, 1, 2].map(j => r[0] * turned[j]! + r[1] * turned[3 + j]! + r[2] * turned[6 + j]!));
 }
 
 const heights = new WeakMap<Land, (d: V3) => number>();
