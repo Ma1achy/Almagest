@@ -7,7 +7,7 @@ import { youngRay } from '../../../src/photometric/physics/nebular/young';
 import { edgeIntegral, edgeValue } from '../../../src/photometric/volume/hii-map';
 import { EDDY_MOST, EDDY_NEAR, eddyStrain, KMS_MYR, stirFine, stirLength, stirPush } from '../../../src/photometric/physics/nebular/stir';
 import type { Region, Scene, V3 } from './region';
-import { denseHigh, denseRim, highShare, lineMix, lowShare, RIM_MEAN, rimShare, unseen } from '../../../src/photometric/volume/hii-clusters';
+import { highShare, lineMix, lowShare, RIM_MEAN, rimShare } from '../../../src/photometric/volume/hii-clusters';
 import { lagOut } from '../../../src/photometric/physics/dust/fast-field';
 // HII_ANGLE and hii_shift of hii-march.wgsl.
 const ANGLE = 0.028, shift = (R: number, lag: number) => R * (Math.exp(clamp(-0.5 * lag / R, -0.7, 0.35)) - 1);
@@ -69,8 +69,8 @@ export class Painter {
   private carry(u: number[], strain: number, out: Float64Array) { out.fill(0); this.sc.flow(u, strain / EDDY_MOST, out); }
   private readonly y = new Float64Array(3);
   /** hii_layers and hii_lines of hii-march.wgsl: band light of the lines that shine here. */
-  private layers(s: number, rho: number, x: number, rms = 0, front = 1) {
-    const m = this.mix, c = this.sc.colour, hi = highShare(s, Math.max(rho, 0.05), Math.max(x, 0.02), m.edge), n = rms ? rms * unseen(front) : m.n, h = m.high * hi / m.mean * denseHigh(n, m.n), l = m.low * lowShare(s, hi) / m.meanLow, e = m.rim * rimShare(s) / RIM_MEAN * denseRim(n, m.n);
+  private layers(s: number, rho: number, x: number) {
+    const m = this.mix, c = this.sc.colour, hi = highShare(s, Math.max(rho, 0.05), Math.max(x, 0.02), m.edge), h = m.high * hi / m.mean, l = m.low * lowShare(s, hi) / m.meanLow, e = m.rim * rimShare(s) / RIM_MEAN;
     for (let b = 0; b < 3; b++) this.lit3[b] = c[b]! * h + c[4 + b]! + c[8 + b]! * l + c[4 * b + 3]! * e;
     return this.lit3;
   }
@@ -205,10 +205,10 @@ export class Painter {
           behind *= 1 - back;
         }
         if (glow > 0) {
-          const L = this.layers(1 - used * (1 - 0.5 * (left(d0) + left(d1))), r / R, x3, Math.sqrt(glow / RECOMB), R), e = sc.line * glow * dt;
+          const L = this.layers(1 - used * (1 - 0.5 * (left(d0) + left(d1))), r / R, x3), e = sc.line * glow * dt;
           a0 += e * L[0]!; a1 += e * L[1]!; a2 += e * L[2]!;
           if (this.parts) {
-            const s4 = 1 - used * (1 - 0.5 * (left(d0) + left(d1))), m4 = this.mix, hi = highShare(s4, Math.max(r / R, 0.05), Math.max(x3, 0.02), m4.edge), n4 = Math.sqrt(glow / RECOMB) * unseen(R), hh = m4.high * hi / m4.mean * denseHigh(n4, m4.n), ll = m4.low * lowShare(s4, hi) / m4.meanLow, ee = m4.rim * rimShare(s4) / RIM_MEAN * denseRim(n4, m4.n);
+            const s4 = 1 - used * (1 - 0.5 * (left(d0) + left(d1))), m4 = this.mix, hi = highShare(s4, Math.max(r / R, 0.05), Math.max(x3, 0.02), m4.edge), hh = m4.high * hi / m4.mean, ll = m4.low * lowShare(s4, hi) / m4.meanLow, ee = m4.rim * rimShare(s4) / RIM_MEAN;
             for (let b = 0; b < 3; b++) { const T = b === 0 ? T0 : b === 1 ? T1 : T2; this.parts[b]! += T * e * col[b]! * hh; this.parts[3 + b]! += T * e * col[4 + b]!; this.parts[6 + b]! += T * e * col[8 + b]! * ll; this.parts[18 + b]! += T * e * col[4 * b + 3]! * ee; }
           }
         }

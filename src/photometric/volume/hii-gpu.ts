@@ -48,8 +48,8 @@ interface Slot { x: number; y: number; n: number; region: Region | null }
 
 
 const mixRow = (c: HiiCluster) => { const m = lineMix(c); return [m.high, m.low, m.edge, m.mean]; };
-/** [S II] over the reference region's, over its mean share; mean share of the [N II] zone; ionised density (cm^-3) those stand for. */
-const rimRow = (c: HiiCluster) => { const m = lineMix(c); return [m.rim / RIM_MEAN, m.meanLow, m.n, 0]; };
+/** [S II] over the reference region's, over its mean share; mean share of the [N II] zone. */
+const rimRow = (c: HiiCluster) => { const m = lineMix(c); return [m.rim / RIM_MEAN, m.meanLow, 0, 0]; };
 
 /** How much a region shows from an eye (its galaxy's local units): the root of its light times the area it covers there. */
 export function regionScore(r: Pick<Region, 'c' | 'radius' | 'pc'>, eye: V3) {

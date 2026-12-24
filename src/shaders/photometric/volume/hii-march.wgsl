@@ -20,8 +20,7 @@
 //      V optical depth of its wall before it has a map
 //   10 1 where the stored sum in use holds it, 1 where the next set does (hii-sum.wgsl), its eddies' speed at 1 pc over
 //      that of ionised gas (0: the same push everywhere), and how far they go by its age (pc at 1 pc)
-//   11 [S II] over the reference region's over its mean share, mean share of the [N II] zone, ionised density (cm^-3) that rows 7
-//      and 11 stand for
+//   11 [S II] over the reference region's over its mean share, mean share of the [N II] zone
 // VT_SYS_COLOUR rows of its galaxy: band light of the three line groups and of the young stars, per 1e6 Lsun r.
 struct HiiActive { row: u32, own: f32, lit: f32, pc: f32, t0: f32, t1: f32, scale: f32, oc: vec3f, dl: vec3f, show: f32, held: bool, knot: HiiKnot }
 struct HiiLight { add: Light, dust: f32, keep: f32, sca: Light }
@@ -241,7 +240,7 @@ fn hii_step(ray: VtRay, ta: f32, tb: f32, kd: f32) -> HiiLight {
       // Of all the star's photons in this direction. Where many leak, none of the gas is near the edge of ionisation
       // and the low-ion lines stay faint.
       let s = 1.0 - 0.5 * (A.used + B.used) * (1.0 - 0.5 * (hii_left(K, w, 1.0 - d0 / R, V) + hii_left(K, w, 1.0 - d1 / R, V)));
-      let L = hii_dense(row, hii_layers(row, s, rs / R, hii_x), sqrt(glow / HII_RECOMB), R);
+      let L = hii_layers(row, s, rs / R, hii_x);
       let c = hii_lines(row, L);
       o.add += c * ((*h).show * lum.z * glow * ds * per_world * per_world);
     }

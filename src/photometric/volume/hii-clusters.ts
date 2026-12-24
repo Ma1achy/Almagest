@@ -107,8 +107,6 @@ export { leakedPhotons, regionPhotons } from '../physics/nebular/leaks';
  * less there, as they see only the densest gas. Bounds [A]: 0.01 and 0.3.
  */
 const filling = (rPc: number) => Math.min(0.3, Math.max(0.01, 0.03 * (30 / rPc) ** 2));
-/** Rms density of clumps too fine for the dust field over the density it shows, in a region this wide (hii_dense). */
-export const unseen = (rPc: number) => Math.max(1, 1 / Math.sqrt(2.25 * filling(rPc)));
 /**
  * A region's own [O III] and [N II] light over H-alpha, against the reference region behind the band tables (2 Myr, solar
  * metals, log U of 1e50 photons/s in 10 cm^-3). Same photoionisation grid (Byler+2017), read at this region's age, metals
@@ -154,13 +152,6 @@ export const highShare = (s: number, rho: number, x: number, edge: number) => {
 export const lowShare = (s: number, high: number) => (1 - high) / (1 + s / LOW_DEPTH);
 export const rimShare = (s: number) => 1 / (1 + s / RIM_DEPTH);
 const LOW_DEPTH = 0.15, RIM_DEPTH = 0.028;
-/**
- * The same lines where the ionised gas is n dense, over those at the region's own density: denseO3 for a 40 kK star, and
- * [S II] put out by collisions. n is the march's rms density times `unseen` at the front's radius there, for clumps finer than the dust field's own
- * (whose n^2 is 2.25 times its mean's [M, ln rms 0.9]), so that a region's filling is counted once.
- */
-export const denseHigh = (n: number, region: number) => Math.exp(1.87 * (n / (n + 350) - region / (region + 350)));
-export const denseRim = (n: number, region: number) => (1 + region / 2100) / (1 + n / 2100);
 /** Mean of rimShare over a region's photons. */
 export const RIM_MEAN = RIM_DEPTH * Math.log(1 + 1 / RIM_DEPTH);
 /** Means of highShare and lowShare over a region's photons (even gas, clumped like the dust field: ln x of rms 0.9 [M, field at 0.35 of a step]). */

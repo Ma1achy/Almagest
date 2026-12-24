@@ -116,13 +116,18 @@ it('sums regions into the nodes of the octree with the same light at every cut, 
 });
 
 it('gives a region the same lines summed from afar as marched from near, so it keeps its colour as it comes closer', () => {
-  const scene = pair(), regions = scene.regions.filter(r => r.row >= 0).sort((a, b) => b.c.q - a.c.q).slice(0, 12), S = 24, Z = [[-1.7321, 1 / 6], [0, 2 / 3], [1.7321, 1 / 6]] as const;
+  const scene = pair(), all = scene.regions.filter(r => r.row >= 0).sort((a, b) => a.radius - b.radius), S = 24,
+    // Compact, middle and giant, by the radius of the front.
+    regions = [.02, .05, .5, .55, .97, .999].map(q => all[Math.floor(q * all.length)]!), Z = [[-1.7321, 1 / 6], [0, 2 / 3], [1.7321, 1 / 6]] as const;
   // The march's own function, over the shares s of the photons left through even gas with the dust field's clumps.
   const code = `@group(0) @binding(0) var<storage, read_write> out: array<vec4f>;
 @group(0) @binding(1) var<storage, read> vt_tables: array<vec4f>;
 ${fn('hii_layers')}
 @compute @workgroup_size(1) fn main() { for (var i = 0u; i < ${regions.length}u; i++) { for (var k = 0u; k < ${S}u; k++) { let s = (f32(k) + 0.5) / ${S}.0;
 ${Z.map(([z], j) => `out[(i * ${S}u + k) * 3u + ${j}u] = hii_layers(i * ${VT_HII_ROWS}u, s, pow(1.0 - s, 0.3333333), ${Math.exp(0.9 * z).toFixed(5)});`).join('\n')} } } }`;
+  expect(regions[5]!.radius / regions[0]!.radius).toBeGreaterThan(5);
+  // Nothing else weighs the lines in the march.
+  expect(march).toMatch(/let L = hii_layers\(row, s, rs \/ R, hii_x\);\s*let c = hii_lines\(row, L\);/);
   const out = new Float32Array(regions.length * S * 12), rows = new Float32Array(regions.length * VT_HII_ROWS * 4);
   regions.forEach((r, i) => rows.set(scene.rows.subarray(4 * VT_HII_ROWS * r.row, 4 * VT_HII_ROWS * (r.row + 1)), 4 * VT_HII_ROWS * i));
   new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('main', 1, { 0: [out, rows] });
