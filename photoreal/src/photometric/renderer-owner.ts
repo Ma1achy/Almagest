@@ -33,6 +33,8 @@ export class RendererOwner {
     this.gpu = new GpuContext(lease => {
       this.resources = new this.Resources(canvas, this.hierarchy, this.gpu, this.catalogue, lease, this.picture);
       this.resources.profiling = this.profiling;
+      // Its stars and gas take longest of all: begun while the shaders are made.
+      if (this.first && this.bounded(this.first) === this.first) this.resources.prepareEdit(this.first, 1, false);
       return this.resources.build(lease);
     }, () => {
       this.resources?.dispose();
@@ -205,6 +207,11 @@ export class RendererOwner {
   prefetchScenario(params: ProceduralGalaxyParams) {
     if (this.bounded(params) === params) this.current.prefetchScenario(params);
   }
+
+  /** The scene the session will ask for first. */
+  first?: ProceduralGalaxyParams;
+  /** What comes next is another scene, not an edit of this one. */
+  freshScene() { this.resources?.freshScene(); }
 
   prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean, ready?: () => void) {
     return this.bounded(params) === params ? this.current.prepareEdit(params, epoch, moving, ready) : params;

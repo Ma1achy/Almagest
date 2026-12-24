@@ -817,7 +817,8 @@ export class TelescopePass {
     this.kernelScale = kernelScale;
   }
 
-  private making = false;
+  /** Shaders of the prepared plan are being made. */
+  making = false;
   /**
    * Whether shaders of the prepared plan are still being made. They are asked for here, and onPlan calls when they are there: meanwhile the
    * picture on screen stays, and no frame stalls. One that cannot be made is left to the frame, which says what is wrong with it.

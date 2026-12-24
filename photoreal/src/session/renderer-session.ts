@@ -200,8 +200,11 @@ export class RendererSession {
     scenarioId?: string,
   ): Promise<RendererSession> {
     const renderer = new PhotometricGalaxyRenderer(canvas);
+    const state = initial(renderer);
+    renderer.first = state.params;
     const backend = await renderer.init();
-    return new RendererSession(renderer, backend, initial(renderer), scenarioId);
+    renderer.first = undefined;
+    return new RendererSession(renderer, backend, state, scenarioId);
   }
 
   /** Put a star system in the scene, or take it out. */
@@ -299,6 +302,7 @@ export class RendererSession {
       if (specObsPatch?.[key] === undefined) Object.assign(obs, {[key]: sky[key]});
     }
     this.scenarioSky = {};
+    this.renderer.freshScene?.();
     if (scenarioId) {
       this.useScenario(findScenario(scenarioId));
     }

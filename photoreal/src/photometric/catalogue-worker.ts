@@ -142,7 +142,7 @@ if (self.name === childName) {
     self.postMessage(part, { transfer });
   };
 } else {
-  if (navigator.hardwareConcurrency >= 4) {
+  if (navigator.hardwareConcurrency >= 4 && self.name !== 'sketch') {
     try {
       companion = new Worker(self.location.href, { type: 'module', name: childName });
       companion.onerror = e => { e.preventDefault(); companion?.terminate(); companion = undefined; };

@@ -54,7 +54,7 @@ class Small {
   static broken = new Set<string>(); static throwing = new Set<string>(); static frames = 0; static made = 0; static forgot = 0; static shedding: string[] = []; static outside = ''; static waiting = false; static held = false;
   drawn = 0;
   constructor(_c: unknown, _h: unknown, private owner: GpuContext, _k: unknown, private lease: Lease) { Small.made++; }
-  build() {} dispose() {} forget() { Small.forgot++; } shed() { return Small.shedding.shift() ?? null; }
+  build() {} dispose() {} freshScene() {} forget() { Small.forgot++; } shed() { return Small.shedding.shift() ?? null; }
   graph = new PassGraph<TimedContext>('small', {}, ['cull', 'march', 'look', 'compose-display'].map(name => ({ name, reads: [], writes: [], encode: (enc: GPUCommandEncoder) => {
     if (Small.throwing.has(name)) (undefined as never as { sigma(): void }).sigma();
     const p = enc.beginComputePass() as never as Pass; if (Small.broken.has(name)) p.wrong(); p.end();

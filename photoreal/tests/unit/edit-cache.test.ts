@@ -1,5 +1,5 @@
 import { catalogueKey, RenderResources } from '../../src/photometric/renderer';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { EditCache } from '../../src/photometric/scene/edit-cache';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
 import { CameraStarfieldRefiner, generateBaseStars, regionStars } from '../../src/photometric/subsystems/camera-starfield';
@@ -66,4 +66,42 @@ it('notifies a history hit once, outside the input stack, without dispatching', 
   expect(renderer.prepareEdit(params, 1, false)).toBe(params);
   await Promise.resolve();
   expect(calls).toBe(1);
+});
+
+/** The part of the renderer that asks for scenes, with workers that answer when told. */
+function asks(first = false) {
+  const made: { name: string; jobs: { key: string; params: typeof PRESETS.barred }[]; over: boolean; onmessage?: (e: { data: object }) => void }[] = [];
+  vi.stubGlobal('Worker', class { name: string; jobs: never[] = []; over = false; onmessage = undefined; constructor(_: URL, o: { name?: string }) { this.name = o.name ?? 'builder'; made.push(this); } postMessage(j: never) { this.jobs.push(j); } terminate() { this.over = true; } });
+  vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
+  const renderer = Object.assign(Object.create(RenderResources.prototype), { history: new EditCache(10), lastParamsEpoch: -1, lastModelKey: 'before', pendingSince: 0, currentData: first ? undefined : { structureCtx: { params: PRESETS.spiral } }, owner: { onOpticsReady: vi.fn() } }) as RenderResources;
+  (renderer as unknown as { startBuilder(): void }).startBuilder();
+  const answer = (w: (typeof made)[number]) => { const { key } = w.jobs.at(-1)!; w.onmessage!({ data: { key, data: {} } }); };
+  return { renderer, made, answer };
+}
+
+it('waits for the worker however long the galaxy takes, and never makes it on the main thread as well', () => {
+  vi.useFakeTimers(); try {
+    const { renderer, made, answer } = asks(), p = PRESETS.barred; expect(renderer.prepareEdit(p, 2, false)).toBeNull();
+    for (let s = 0; s < 20; s++) { vi.advanceTimersByTime(1000); expect(renderer.prepareEdit(p, 2, false)).toBeNull(); }
+    expect(made).toHaveLength(1); expect(made[0]!.over).toBe(false); answer(made[0]!); expect(renderer.prepareEdit(p, 2, false)).toBe(p);
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it('drops a job that is no longer wanted, also one begun ahead, and starts the wanted one at once', () => {
+  try {
+    const { renderer, made } = asks(); renderer.prefetchScenario(PRESETS.spiral); expect(renderer.prepareEdit(PRESETS.barred, 2, false)).toBeNull();
+    expect(made.map(w => w.over)).toEqual([true, false]); const other = { ...PRESETS.barred, seed: 99 }; expect(renderer.prepareEdit(other, 3, false)).toBeNull();
+    expect(made.map(w => w.over)).toEqual([true, true, false]); expect(made[2]!.jobs[0]!.params.seed).toBe(99);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('shows a quick version of a new scene until the whole one is there, but not of an edit', () => {
+  try {
+    const { renderer, made, answer } = asks(true), p = PRESETS.barred; expect(renderer.prepareEdit(p, 2, false)).toBeNull();
+    expect(made.map(w => w.name)).toEqual(['builder', 'sketch']); answer(made[1]!); const quick = renderer.prepareEdit(p, 2, false)!;
+    expect(quick).toMatchObject({ seed: p.seed, enableHiiNebulae: false }); expect(renderer.prepareEdit(p, 2, false)).toEqual(quick);
+    (renderer as unknown as { sketch: { shown: boolean } }).sketch.shown = true; expect(renderer.prepareEdit(p, 2, false)).toBeNull();
+    answer(made[0]!); expect(renderer.prepareEdit(p, 2, false)).toBe(p);
+    const edit = asks(); edit.renderer.prepareEdit(p, 2, false); expect(edit.made.map(w => w.name)).toEqual(['builder']);
+  } finally { vi.unstubAllGlobals(); }
 });

@@ -492,6 +492,10 @@ function orderedFields<T extends object>(params: T) {
   return Object.fromEntries(keys.map(key => [key, params[key]]));
 }
 
+/** A worker that has not answered for so long hangs. */
+const BUILDER_PATIENCE_MS = 60_000;
+/** catalogue-worker.ts: this one has no helper of its own. */
+const SKETCH_WORKER = 'sketch';
 export function catalogueKey(params: ProceduralGalaxyParams) {
   // Stored flows are placed over the finished galaxy.
   const { flows: _flows, jets: _jets, ...galaxy } = params;
@@ -834,20 +838,7 @@ export class RenderResources {
     this.spawnTasksWords = new Uint32Array(Math.max(1024, this.hierarchy.maxSpawnsPerFrame) * 4);
     // The worker has its own URL. Non-default experiment flags must
     // stay on the path which loaded the page's galaxy model.
-    if (lease && !lease.tier && USE_GAS_FIELD && !USE_GALAXY_POTENTIAL && typeof Worker !== 'undefined') {
-      try {
-        this.builder = new Worker(new URL('./catalogue-worker.ts', import.meta.url), {type:'module'});
-        this.builder.onmessage = (event: MessageEvent<PreparedScene>) => {
-          this.pendingSince = 0;
-          this.prepared = event.data;
-          const ready = this.editReady;
-          this.editReady = undefined;
-          ready?.();
-        };
-        this.builder.onerror = event => { event.preventDefault(); this.stopBuilder(); };
-        this.builder.onmessageerror = () => this.stopBuilder();
-      } catch { this.stopBuilder(); }
-    }
+    if (lease && !lease.tier && USE_GAS_FIELD && !USE_GALAXY_POTENTIAL && typeof Worker !== 'undefined') this.startBuilder();
     if (lease && !lease.tier && typeof Worker !== 'undefined') {
       const cores = navigator.hardwareConcurrency ?? 4;
       for (let i = 0; i < (cores > 4 ? 2 : 1); i++) this.workers.push(new Prefetch(msg => {
@@ -924,6 +915,7 @@ export class RenderResources {
     this.previewFilm?.destroy();
     for (const worker of this.workers) worker.stop();
     this.builder?.terminate();
+    this.sketcher?.terminate();
     this.nearGroups.destroy();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
     this.hierarchy.clearCache();
@@ -2261,6 +2253,7 @@ export class RenderResources {
     if (key === this.lastModelKey || this.history.get(key)) return;
     this.speculativeKey = key;
     this.pendingSince = performance.now();
+    this.pendingKey = key;
     try { this.builder.postMessage({key, params, reuseStars: false}); }
     catch { this.stopBuilder(); }
   }
@@ -2269,12 +2262,54 @@ export class RenderResources {
   private pendingSince = 0;
   private prepared?: PreparedScene;
 
+  private pendingKey = '';
+  private startBuilder() {
+    try {
+      this.builder = new Worker(new URL('./catalogue-worker.ts', import.meta.url), {type:'module'});
+      this.builder.onmessage = (event: MessageEvent<PreparedScene>) => {
+        this.pendingSince = 0;
+        this.prepared = event.data;
+        const ready = this.editReady;
+        this.editReady = undefined;
+        ready?.();
+      };
+      this.builder.onerror = event => { event.preventDefault(); this.stopBuilder(); };
+      this.builder.onmessageerror = () => this.stopBuilder();
+    } catch { this.stopBuilder(); }
+  }
+
+  /** The next scene is another one, not an edit of this: a quick version of it may be shown first. */
+  freshScene(): void { this.fresh = true; }
+  private fresh = false;
+  /** A new scene without its star-forming regions and old remnants, which take two thirds of the time to place. */
+  private sketch?: PreparedScene & { of: string; shown?: boolean };
+  private sketcher?: Worker;
+  private startSketch(params: ProceduralGalaxyParams, of: string) {
+    this.sketcher?.terminate();
+    this.sketch = this.sketcher = undefined;
+    if ((navigator.hardwareConcurrency ?? 4) < 4 || !params.enableHiiNebulae && params.enableHiiNebulae !== undefined) return;
+    const quick = { ...params, enableHiiNebulae: false, smallNebulae: false };
+    try {
+      const worker = this.sketcher = new Worker(new URL('./catalogue-worker.ts', import.meta.url), { type: 'module', name: SKETCH_WORKER });
+      worker.onmessage = (event: MessageEvent<PreparedScene>) => {
+        worker.terminate();
+        if (this.sketcher !== worker) return;
+        this.sketcher = undefined;
+        if (this.pendingKey !== of || !this.pendingSince) return;
+        this.sketch = { ...event.data, of };
+        this.owner.onOpticsReady?.();
+      };
+      worker.onerror = event => { event.preventDefault(); worker.terminate(); };
+      worker.postMessage({ key: catalogueKey(quick), params: quick, reuseStars: false });
+    } catch { /* The whole scene comes all the same. */ }
+  }
+
   // One job in flight, no backlog. While it runs the event loop continues
   // to accept edits. Readbacks and explicit renders always run synchronously.
   prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean, ready?: () => void) {
     if (!this.builder || this.lastParamsEpoch === epoch) return params;
     const key = catalogueKey(params);
-    if (key === this.lastModelKey || this.history.get(key)) {
+    if (key === this.lastModelKey || this.history.get(key) || this.catalogue?.key === key) {
       if (!this.speculativeKey) this.prepared = undefined;
       // A history hit can submit as soon as the input event finishes,
       // just like a worker reply. The session rechecks the epoch, scrub
@@ -2282,22 +2317,23 @@ export class RenderResources {
       if (ready && key !== this.lastModelKey) queueMicrotask(ready);
       return params;
     }
-    // A speculative result must never become a scrub sample. During
-    // a miss let the synchronous emitter take priority over prefetch.
     if (this.speculativeKey) {
-      if (this.pendingSince) {
-        if (this.speculativeKey !== key) return params;
-        this.editReady = ready ?? this.editReady;
-      } else {
-        if (this.speculativeKey !== key) this.prepared = undefined;
-        this.speculativeKey = undefined;
-      }
+      if (this.speculativeKey === key) this.editReady = ready ?? this.editReady;
+      else this.prepared = undefined;
+      // What is wanted now goes before what may be wanted next. A speculative result must never become a scrub sample.
+      if (this.speculativeKey !== key && this.pendingSince) this.restartBuilder();
+      this.speculativeKey = undefined;
     }
     if (this.prepared?.key === key) return params;
     if (this.pendingSince) {
-      if (performance.now() - this.pendingSince < 2000) return null;
-      this.stopBuilder();
-      return params;
+      // A galaxy takes several seconds: the picture before stays, the page stays alive. Never make it here as well.
+      if (this.pendingKey === key || moving) {
+        if (performance.now() - this.pendingSince < BUILDER_PATIENCE_MS) return this.quickScene(key);
+        this.stopBuilder();
+        return params;
+      }
+      this.restartBuilder();
+      if (!this.builder) return params;
     }
     // During a drag or playback, display a completed sample while the
     // next one generates. Once released, accept only the requested scene.
@@ -2305,6 +2341,7 @@ export class RenderResources {
     if (!sample) this.prepared = undefined;
     this.editReady = ready;
     this.pendingSince = performance.now();
+    this.pendingKey = key;
     try {
       const prior = this.currentData?.structureCtx;
       const independent = !!prior?.gas && prior.useDustColumn && prior.wEllip <= .02;
@@ -2314,7 +2351,24 @@ export class RenderResources {
       this.stopBuilder();
       return params;
     }
+    if (!moving && (this.fresh || !this.currentData)) this.startSketch(params, key);
+    this.fresh = false;
     return sample ?? null;
+  }
+
+  /** The quick version of the scene that is being made, until it has been on screen; then nothing new until the whole one is there. */
+  private quickScene(key: string): ProceduralGalaxyParams | null {
+    const s = this.sketch;
+    if (s?.of !== key || s.shown || this.asked || this.telescope?.making) return null;
+    return JSON.parse(s.key) as ProceduralGalaxyParams;
+  }
+
+  /** Its job is no longer wanted, and a worker cannot be told so. */
+  private restartBuilder() {
+    this.builder?.terminate();
+    this.pendingSince = 0;
+    this.editReady = undefined;
+    this.startBuilder();
   }
 
   private stopBuilder() {
@@ -2379,8 +2433,9 @@ export class RenderResources {
 
     // The CPU catalogue survives a reset. GPU residency and LOD weights
     // must still be rebuilt, even on a catalogue hit.
-    const prepared = this.prepared?.key === key ? this.prepared : undefined;
-    if (!this.speculativeKey || prepared) this.prepared = undefined;
+    const quick = this.sketch?.key === key ? this.sketch : undefined;
+    const prepared = this.prepared?.key === key ? this.prepared : quick;
+    if (!quick) { if (!this.speculativeKey || prepared) this.prepared = undefined; this.sketch = undefined; }
     let data = this.catalogue.key === key ? this.catalogue.data : this.history.get(key);
     if (!data) {
       // The session mutates its controls in place. A retained context
@@ -3240,6 +3295,7 @@ export class RenderResources {
     const march = this.dustVolume.takeFrameMarch();
     clock.track(done, 'frame', clock.estimate('frame'), march.pixels, march.band, sound);
     const timedPixels = this.dustVolume.timedPixels;
+    if (this.sketch && !this.holding && this.lastModelKey === this.sketch.key) this.sketch.shown = true;
     this.owner.submitted(done, !this.holding);
     void done.then(() => {
       if (lease.active) this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
