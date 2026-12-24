@@ -1,5 +1,6 @@
 // Star systems from seeds in the real engine, without a page: SOFT=1 node tools/systems/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, seed, spec? (mass, age, metals, stars), edits? (as in the link), most?, days? (of the clock), at? (id of a body), radii? (from its middle), side? (degrees from its sun's direction),
+//   star? ([l, b]: a star of the galaxy that way from the Sun, picked by the first such job with gap or world; needs STARS=1), gap? (pc before it), world? (beside a planet of it),
 //   suns? (instead of a seed: the built-in system from this pose of tests/body/poses.ts), hash? (also the SHA-256 of the linear light),
 //   up? (degrees over its orbit), fov?, look? (id of another body to look at), from? (m on the system's axes, with look), obs?, read? (an expression for the line printed)}.
 // The galaxy's march takes many minutes to compile in software: unless WHOLE=1 its long shaders get an empty body, and the galaxy next to no stars: the sky is black. STARS=1: its stars, without glow and dust.
@@ -56,6 +57,19 @@ try {
       const info = await page.evaluate(async j => {
         const s = window.__galaxySession, get = p => import(p), [m, b, f, u, c, o, e, r] = await Promise.all(['/src/universe/systems/make.ts', '/src/photometric/body/system.ts', '/src/photometric/scene/frames.ts', '/src/photometric/scene/units.ts', '/src/universe/clock.ts', '/tests/body/poses.ts', '/src/universe/systems/edit.ts', '/src/photometric/milky-way.ts'].map(x => get(x).catch(() => null)));
         s.setInstrument({ obs: { freezeDetectorNoise: true, ...j.obs } });
+        // On the road to a star of the galaxy: from the Sun's place first, then `gap` pc before it, then beside a world of its system.
+        if (j.star) {
+          const { sunPose, MILKY_WAY_KPC_PER_UNIT: k } = r, H = s.starSystem; globalThis.__scene = null; globalThis.__from = s.renderer.gpu.frames;
+          if (j.gap === undefined && !j.world) { H.close(); s.setCamera({ ...s.state().camera, ...sunPose(...j.star, 40), width: innerWidth, height: innerHeight }); return { from: 'the Sun' }; }
+          if (!globalThis.__star) { globalThis.__star = H.starAt(innerWidth / 2, innerHeight / 2, innerHeight / 3); if (!globalThis.__star) throw Error('no star ahead'); H.open(H.ofStar(globalThis.__star)); }
+          const t = globalThis.__star, sys = H.system, way = r.galacticDirection(...j.star), add = (a, x, q = 1) => a.map((v, i) => v + q * x[i]); let eye, look, up = [0, 0, 1], fov = j.fov ?? 40;
+          if (j.world) { const ps = sys.bodies.filter(q => q.kind === 'planet'), id = (ps.find(q => q.make === 'sea') ?? ps.find(q => q.make === 'rock') ?? ps[0]).id, w = H.ball(id), sun = H.balls()[0], to = o.unit(add(sun.position, w.position, -1)), side = o.unit(o.cross([0, 0, 1], to)); eye = add(w.position, o.unit(add(to, side, .9)), (j.radii ?? 5) * w.radiusM); look = add(w.position, eye, -1); }
+          else { eye = way.map(v => -v * j.gap * 3.0856775814913673e16); look = way; }
+          // As the interface's flight sets it: the camera first, and the system answers.
+          const p = o.place({ frame: H.frame, spheres: [], time: 0n }, k, eye, look, up, fov);
+          s.setCamera({ ...s.state().camera, ...p, focalLength_mm: undefined, freeZeroGFly: true, width: innerWidth, height: innerHeight }); H.update();
+          return { star: { light: t.light, age: t.age, pc: t.distance * k * 1000 }, seed: sys.spec.seed, bodies: sys.bodies.length, shown: H.inPicture };
+        }
         if (j.suns) {
           const [y, U] = await Promise.all(['/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map(get)), scene = y.twoSuns(); s.setBodies(scene); globalThis.__scene = scene; globalThis.__from = s.renderer.gpu.frames;
           s.setCamera({ ...s.state().camera, ...o.poses(scene, U.galaxyScale(s.state().params))[j.suns], width: innerWidth, height: innerHeight }); return { suns: j.suns };

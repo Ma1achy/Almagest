@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { steps, YEAR_S } from '../../../src/universe/clock';
 import { makeSystem } from '../../../src/universe/systems/make';
+import { redLight } from '../../../src/universe/systems/bodies';
 import { trouble } from '../../../src/universe/systems/stable';
 import { anomaly, orbitAxes, places, turnOf } from '../../../src/universe/systems/orbit';
 import { AU, G, massOf, periodOf, stars, type V3 } from '../../../src/universe/systems/record';
@@ -15,6 +16,9 @@ describe('systems from seeds', () => {
     const n = many.map(s => stars(s).length); expect(Math.min(...n)).toBe(1); expect(Math.max(...n)).toBeLessThanOrEqual(6); const alone = n.filter(x => x === 1).length / n.length; expect(alone).toBeGreaterThan(.44); expect(alone).toBeLessThan(.65);
     for (const [i, s] of many.entries()) expect(trouble(s), `seed ${i + 1}`).toEqual([]);
     for (const k of [1, 2, 3, 4, 5, 6]) expect(stars(make(3, { stars: k })).length).toBeLessThanOrEqual(k);
+  });
+  it('share among all suns the light that was seen as one star', () => {
+    for (let seed = 1; seed < 80; seed++) for (const [light, age] of [[1, 4], [30, 1], [900, 9], [2e5, .01]] as const) { const s = makeSystem({ seed, mass: 1, age, metals: 0, light }), all = stars(s).reduce((a, b) => a + redLight(b.radius / 6.957e8, b.temperature), 0); expect(all / light, `${seed} ${light} ${stars(s).length}`).toBeCloseTo(1, 2); }
   });
   it('have names and numbers that are finite and used once', () => {
     for (const s of many) { const ids = [...s.bodies, ...s.pairs].map(b => b.id); expect(new Set(ids).size).toBe(ids.length); JSON.stringify(s, (_, v) => { if (typeof v === 'number') expect(Number.isFinite(v)).toBe(true); return v; }); }
