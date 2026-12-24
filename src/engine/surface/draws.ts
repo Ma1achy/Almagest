@@ -67,6 +67,11 @@ export class Chooser {
     return draw;
   }
 
+  /** Asks for work that nothing in this picture waits for (ahead.ts): behind all that is seen. */
+  early(kind: AnyKind, data: unknown, job: string): void {
+    const name = this.nameOf(kind, job, data);
+    if (!this.noRoom.has(name) && !this.residents.has(name) && !this.jobs().hopeless(name)) this.jobs().ask(kind, job, this.inputOf(kind, job, data), 0.5);
+  }
   /** The draws of a thing. `off`: how far a part at this distance may be off. `box`: where a part is on the screen; null: nowhere. */
   of(s: Seen, resident: Resident, off: (distM: number) => LevelChoice, box: (p: Seen) => Box | null): Draw[] {
     const { kind, item: { data, groups } } = s.entry, meshes = [...new Set(groups?.map(g => g.mesh ?? 0) ?? [0])], out: Draw[] = [];

@@ -48,7 +48,8 @@ fn craft_facing(it: Head, p: vec3f, n: vec3f) -> vec3f {
   return select(n, -n, dot(n, normalize(eye - p)) < -0.15);
 }
 // `with`: what the lines of its pattern are made of. `hot`: how warm the coolers of a drive are, K; 0: as warm as the place.
-fn craft_matter(row: u32, line: u32, h: Hit, n: vec3f, up: f32, fp: f32, hot: f32) -> Matter {
+// `lit`: colour temperature of the lamps in its rooms, K; 0: dark.
+fn craft_matter(row: u32, line: u32, h: Hit, n: vec3f, up: f32, fp: f32, hot: f32, lit: f32) -> Matter {
   let cause = Cause(h.edge, h.own, up, 0.3);
   if (h.part == CRAFT_CELL) {
     // Cells 8 cm across, with the thread of metal that gathers their current.
@@ -66,5 +67,7 @@ fn craft_matter(row: u32, line: u32, h: Hit, n: vec3f, up: f32, fp: f32, hot: f3
     default: {}
   }
   if (h.part == CRAFT_HOT) { m.kelvin = hot; }
+  // A lit room behind the pane: about 100 cd/m2.
+  if (h.part == CRAFT_GLASS && lit > 0.0) { m.lamp = vec2f(lit, 1e-5); }
   return m;
 }

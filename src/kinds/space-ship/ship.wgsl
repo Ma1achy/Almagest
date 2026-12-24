@@ -14,5 +14,5 @@ fn space_ship_pose(it: Head, piece: u32, v: u32) -> Vertex {
 fn space_ship_matter(it: Head, h: Hit, fp: f32) -> Matter {
   let ship = space_ship_read(it.row);
   let n = craft_facing(it, h.p, normalize(h.n));
-  return craft_matter(space_ship_stuff(ship, h.part), ship.foil, h, n, dot(n, it.up), fp, ship.warm_k);
+  return craft_matter(space_ship_stuff(ship, h.part), ship.foil, h, n, dot(n, it.up), fp, ship.warm_k, ship.lit);
 }

@@ -18,7 +18,7 @@ Off, the code of the universe is not even loaded (it is imported at first use), 
 |---|---|
 | Entries of the catalogue to rows of the sky; colours; tiles' lists; picking; glow of the unlisted; first light | `src/universe/sky.ts` |
 | Where the scene stands, questions to the catalogue, hand-over, flights, links | `src/session/universe.ts` |
-| Tiles kept in the browser between visits (IndexedDB, under the build's name) | `src/universe/store.ts` |
+| Tiles kept in the browser between visits (IndexedDB, under the build's name) | `src/engine/shelf.ts` |
 
 1. **Size on screen decides.** Under a pixel a galaxy is one row: a point with all its light. Above, two rows: spheroid and disc, each with its own colour, size and tilt, the disc with the painted field's faint arms. Above `FULL_PX` (14 pixels of half-light radius on a picture 1000 high) it is made in full.
 2. **Colour** comes from the record's eight bands after dust, shifted, dimmed by 1 / (distance² (1 + z)) and by the hydrogen on the way. Past 2 µm: dust as a grey body, then the radio law; X-rays from the record. The band's middle wavelength is used, not the filter's curve.

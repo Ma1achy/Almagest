@@ -71,6 +71,7 @@ import dustClosureMarchWgsl from '../shaders/photometric/dust-closure-march.wgsl
 import dustClosureReadWgsl from '../shaders/photometric/dust-closure-read.wgsl?raw';
 import layerFrontWgsl from '../shaders/photometric/body/front.wgsl?raw';
 import { BodyPass } from './body/pass';
+import { browserShelf } from '../engine/shelf';
 import { workerCrew } from '../engine/crew';
 import { Jobs } from '../engine/jobs';
 import { ItemHost } from '../engine/surface/host';
@@ -707,7 +708,7 @@ export class RenderResources {
   private items!: ItemHost;
   private jobsMade?: Jobs;
   /** The one queue of work for the engine's workers (engine/jobs.ts); its workers start with the first job. */
-  private get jobs(): Jobs { return this.jobsMade ??= new Jobs(workerCrew(() => new Worker(new URL('../kinds/worker.ts', import.meta.url), { type: 'module' }))); }
+  private get jobs(): Jobs { return this.jobsMade ??= new Jobs(workerCrew(() => new Worker(new URL('../kinds/worker.ts', import.meta.url), { type: 'module' })), undefined, browserShelf()); }
   private drawn?: DrawnStage;
   /**
    * Resolves when the next snapshot frame can be the converged image: the

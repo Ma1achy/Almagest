@@ -1,12 +1,12 @@
 /**
  * A ship for people between two worlds, some thirty years from now: a reactor that heats hydrogen, tanks, goods, and cabins on turning arms. Its task decides its size (work.ts).
- * It stands where it is put; a place on an orbit, the light of its drive and a far point are the engine's to give (../space-station/NEEDS.md).
+ * It goes round a world on an orbit (craft/orbit.ts), its arms turn by the clock and its windows are lit. The light of its drive and a point when far are still missing (../space-station/NEEDS.md).
  */
 import { kind, type Item } from '../../engine/kind';
 import { randF32 } from '../../core/rng';
 import craftWgsl from '../../craft/craft.wgsl?raw';
 import { PIECE_ROW, jobsOf, meshesOf, pieceValues, type Piece } from '../../craft/pieces';
-import { MATTER, STUFF_ROW, STUFF_WORDS, stuffCode } from '../../craft/stuff';
+import { MATTER, ROOM_K, STUFF_ROW, STUFF_WORDS, stuffCode } from '../../craft/stuff';
 import { phase, rate } from '../../universe/clock';
 import { MESHES, build, parts } from './form';
 import { work, type Ship } from './work';
@@ -20,8 +20,8 @@ export const spaceShip = kind({
   imagined: true,
   reachM: (item: Item<Ship, Piece>) => parts(item.data).reachM * 1.001,
   levels: OFF.map((lengthM, l) => { const { own, more } = meshesOf(MESHES, l); return { error: () => ({ lengthM, light: 0.01 }), bytes: () => [0, 2e5, 1.2e6, 4.5e6, 9e6][l]!, ...own, more, ...l === 0 && { whole: true as const } }; }),
-  row: { fixed: { ...STUFF_ROW, warm_k: 'f32' }, time: { way: 'f32' } },
-  fixed: (s: Ship) => ({ ...MATTER, warm_k: s.pushing ? work(s).coolerK : 0 }),
+  row: { fixed: { ...STUFF_ROW, warm_k: 'f32', lit: 'f32' }, time: { way: 'f32' } },
+  fixed: (s: Ship) => ({ ...MATTER, warm_k: s.pushing ? work(s).coolerK : 0, lit: s.crew ? ROOM_K : 0 }),
   time: (s, t) => ({ way: 2 * Math.PI * phase(t, rate(60 / s.spinRpm)) }),
   piece: { row: PIECE_ROW, values: pieceValues },
   jobs: jobsOf(MESHES, OFF, 100, build),

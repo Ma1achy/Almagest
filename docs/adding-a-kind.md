@@ -87,7 +87,7 @@ fn deer_matter(it: Head, h: Hit, fp: f32) -> Matter {
 place: { layers: [{ cellM: 200, reachM: 3000 }], *items(ctx, cell) { ... } }
 ```
 
-The engine asks for the cells round the eye, in a worker. Things of very different sizes go in layers of their own, small things in small cells near by: see `loose-stones`. Causes come only from `ctx`: the seed, the settings, the world, the **shared fields**, and `ctx.chance(n, question)`. Never ask another kind, `Math.random` or the time of day. A field:
+The engine asks for the cells round the eye, in a worker. Things of very different sizes go in layers of their own, small things in small cells near by: see `loose-stones`. Causes come only from `ctx`: the seed, the settings, the world, the **shared fields**, and `ctx.chance(n, question)`. Never ask another kind, `Math.random` or the time of day. A field: A setting called `amount` at 0 means that the kind is not asked at all; that is the default of one whose picture does not hold yet.
 
 ```ts
 const height = ctx.fields.at('land.height', { body: ctx.body.id, dir });
@@ -117,6 +117,8 @@ npm run typecheck
 npx vitest run tests/unit/kinds
 node tools/kinds/naga.mjs        # the joined shader text, checked without a graphics chip
 ```
+
+A level or job that says it takes more than 3 s (`estimateMs`) is tried in the whole suite only (`tests/unit/suite/kinds-slow.test.ts`). Say `keep` on such a job, with a version of what makes it, and it is kept in the browser between visits; the engine also asks for the next level ahead while the eye comes nearer.
 
 Add your own tests for your own laws beside them (`tests/unit/kinds/<id>.test.ts`): how tall, how many, what adds up.
 

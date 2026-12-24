@@ -78,7 +78,8 @@ export class Placer {
 
   /** `kinds`: those switched on. `source`: from `placing`. `clock`: the host's, s: what is put now comes in from here on. True: something was placed or taken away. */
   update(kinds: readonly AnyKind[], grounds: readonly NearGround[], settings: (k: AnyKind) => Readonly<Record<string, unknown>>, jobs: () => Jobs, source: JobSource, clock = -Infinity): boolean {
-    const placed = kinds.filter(k => k.place), on = kinds.map(k => k.id);
+    // An amount of none asks for nothing: no cell of it is looked at.
+    const placed = kinds.filter(k => k.place && settings(k).amount !== 0), on = kinds.map(k => k.id);
     if (!placed.length && !this.held.size) return false;
     let changed = false;
     const least = Math.min(...placed.flatMap(k => k.place!.layers.map(l => l.cellM)), 1e9) / 10, whole = JSON.stringify([placed.map(k => [k.id, settings(k)]), on, grounds.map(g => [g.frame, g.seed, g.land])]);
