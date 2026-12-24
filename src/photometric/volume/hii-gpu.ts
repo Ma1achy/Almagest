@@ -17,6 +17,7 @@ import { VT_HII_BUILD_WGSL } from './fill';
 import type { SumRegion } from './hii-sum';
 import { CRAFT_BLOCK, CRAFT_MIN_MAP, craftRegion, type CraftedRegion } from './crafted-gpu';
 import { birthCloud, birthGas, CLOUD_N, CLUSTER_PC, clusterStars, discMean, frontAge, frontPast, frontReach, leakedPhotons, meanFront, lineMix, regionPast, RIM_MEAN, sourceSpread, type BirthCloud, type HiiCluster } from './hii-clusters';
+import { Table } from '../../engine/table';
 import { HiiRows, VT_FRAME_ROWS, VT_HII_ROWS, VT_SYSTEM_ROWS, VtPrimKind, VtSysRows } from './layout';
 import { sumRecord, type RegionLight, type VtPrimSource } from './prims';
 
@@ -31,7 +32,17 @@ const ATLAS = { width: 2048, height: 1176 };
 const SIZES = [{ n: 128, count: 52, px: 20 }, { n: 64, count: 100, px: 3 }] as const;
 const MAX_N = SIZES[0].n, WORK_FLOATS = 32 * 32 * 48 + 10 * MAX_N ** 2 + 8 * MAX_N ** 2 * 4 / 3 + 64;
 const CELLS = Math.ceil((1.5 * MAX_N + 4) / 32) * 32 * (MAX_N + 8) * 2;
-const JOB_BYTES = 512;
+/** HiiJob (hii-build.wgsl): the uniform of one step of a map. */
+export const HiiJobRows = new Table('HB_JOB', {
+  star: ['x', 'y', 'z', 'pc'], cloud: ['x', 'y', 'z', 'sigma'], front: ['q49', 'age', 'rMax', 'd2g'], gas: ['peak', 'tau', 'openX', 'level:u32'],
+  grid: ['n:u32', 'system:u32', 'rowWords:u32', 'giantPeak'], giant: ['x', 'y', 'z', 'sigma'],
+  /** Radius where the giant cloud ends; first row of the crafted gas (0: none); how far its light spreads. */
+  more: ['wide', 'craft', 'spread'],
+  /** Gathered clouds, two rows each: birthplace and pull; reach. */
+  gathers: 16,
+  light: 4, blast: 4, past: ['on', 'push', 'outside', 'blasts'],
+} as const);
+const JOB_BYTES = 16 * HiiJobRows.rows;
 
 /** One galaxy's. near: share of its leaked photons that the thin gas takes within reach of their own regions; reach: how far
  * that is, pc, their mean (lightReach); light: starlight that dust near them scatters itself. */
@@ -326,20 +337,24 @@ export class VtHii {
     r.map = ++this.maps;
     const d2g = 10 ** c.logZ, tau = TAU_PER_H * d2g, q49 = c.q / 1e49, width = Math.ceil((n + n / 2 + 4) / 32) * 32;
     const V = shellVolume(-4, 0), levels = Math.log2(n / 8) + 1;
-    const block = new ArrayBuffer(JOB_BYTES * 8), F = new Float32Array(block), U = new Uint32Array(block);
+    const block = new ArrayBuffer(JOB_BYTES * 8), F = new Float32Array(block);
     const past = c.pressure === undefined ? null : regionPast(c), before = past && frontPast(c, past);
-    for (let l = 0; l < levels; l++) {
-      const o = l * JOB_BYTES / 4;
-      F.set([...c.centre, pc, ...cloud.at, cloud.sigma, q49, past?.ageMyr ?? Math.max(c.ageMyr, 0.02), r.rMax, d2g,
-        cloud.peak * tau, tau, (1 - 3 * V) / -4 / V], o);
-      U.set([l, n, r.system, width], o + 15);
-      F.set([cloud.giantPeak * tau, ...cloud.giantAt, c.cloudPc, cloud.wide, 0, r.spread], o + 19);
-      (c.gathers ?? []).forEach((g, i) => F.set([...g.at, g.pull / pc, g.reach / pc], o + 28 + 8 * i));
-      if (past) { F.set(past.light, o + 92); F.set(past.blasts.flat(), o + 108); F.set([1, ...holdBack(before!.outside!), past.blasts.length], o + 124); }
-    }
     // Crafted gas goes to the block of this atlas cell; the pair of distances is built after the map (crafted-build.wgsl).
     const craft = n >= CRAFT_MIN_MAP ? r.craft ?? null : null, at = craft ? this.scene!.firstRow + VT_HII_ROWS * VT_HII_MAX + CRAFT_BLOCK * this.slots.indexOf(s) : 0;
-    if (craft) { for (let l = 0; l < levels; l++) F[l * JOB_BYTES / 4 + 25] = at; Q.writeBuffer(tables, 16 * at, craft.rows); }
+    for (let l = 0; l < levels; l++) {
+      const o = l * HiiJobRows.rows, run = (name: 'gathers' | 'light' | 'blast', v: ArrayLike<number>, from = 0) => F.set(v, 4 * o + HiiJobRows.float(name) + from);
+      HiiJobRows.writeSome({
+        star: { ...xyz(c.centre), pc }, cloud: { ...xyz(cloud.at), sigma: cloud.sigma }, front: { q49, age: past?.ageMyr ?? Math.max(c.ageMyr, 0.02), rMax: r.rMax, d2g },
+        gas: { peak: cloud.peak * tau, tau, openX: (1 - 3 * V) / -4 / V, level: l }, grid: { n, system: r.system, rowWords: width, giantPeak: cloud.giantPeak * tau },
+        giant: { ...xyz(cloud.giantAt), sigma: c.cloudPc }, more: { wide: cloud.wide, craft: at, spread: r.spread } }, F, o);
+      (c.gathers ?? []).forEach((g, i) => run('gathers', [...g.at, g.pull / pc, g.reach / pc], 8 * i));
+      if (past) {
+        const [push, outside] = holdBack(before!.outside!);
+        run('light', past.light); run('blast', past.blasts.flat());
+        HiiJobRows.writeSome({ past: { on: 1, push: push!, outside: outside!, blasts: past.blasts.length } }, F, o);
+      }
+    }
+    if (craft) Q.writeBuffer(tables, 16 * at, craft.rows);
     Q.writeBuffer(tables, HiiRows.byte(row, 'craft'), HiiRows.patch({ craft: craftRow(r, at) }).data);
     Q.writeBuffer(this.jobs, job * block.byteLength, block);
     Q.writeBuffer(tables, HiiRows.byte(row, 'map'), HiiRows.patch({ map: mapRow(r, s) }).data);

@@ -17,7 +17,7 @@ export const VtNodeWord = {
   ix: 0, iy: 1, iz: 2,
   /** low 8 bits: level + VT_LEVEL_BIAS; high 24 bits: parent node index (VT_NO_PARENT for a root). */
   levelParent: 3,
-  child: 4, dust: 5, star: 6, spare: 7, prims: 8, kappa: 9, emis: 10, curv: 11,
+  child: 4, dust: 5, star: 6, /** Its brick of carried gas + 1 (carried-gpu.ts), 0: none. */ carried: 7, prims: 8, kappa: 9, emis: 10, curv: 11,
   scaleDust: 12, scaleStar: 13, stats: 14, stars: 15,
   /** Stored sum of the regions (hii-sum.ts): slot + 1 in use, slot + 1 of the next set, first child only it reads, bit 0: a node below holds one. */
   sum: 16, sumNext: 17, sumChild: 18, sumBelow: 19,
@@ -57,13 +57,17 @@ export const VtSystemFloat = {
   rootLo: 44,
   /** u32: table offset (vec4 rows), light-group offset, prim offset, flags. */
   tables: 48,
-  /** u32: SystemId, overrideVersion, tQ, epoch. */
+  /** Its number, and of its carried gas (VtKey; carried-gpu.ts carriedKey, all 0 without). */
   key: 52,
 } as const;
 
-/** VtPrim: 96 B, 24 floats. */
-export const VT_PRIM_FLOATS = 24;
-export const VT_PRIM_BYTES = 96;
+/** VtSystem.key as words; `reach` is a float's bits. */
+export const VtKey = { system: 0, starsStay: 1, reach: 2, level: 3 } as const;
+
+/** VtPrim. */
+export const VtPrimRows = new Table('VT_PRIM', { centre: ['x', 'y', 'z', 'kind:u32'], frame: 3, params: 1, params2: 1 } as const);
+export const VT_PRIM_FLOATS = 4 * VtPrimRows.rows;
+export const VT_PRIM_BYTES = 4 * VT_PRIM_FLOATS;
 export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5, FLOW: 6, SHELL: 7, PN: 8 } as const;
 /**
  * Float offsets of the VtPrim slots per kind (BRICKS 4.5). rows[c] sits at
@@ -83,7 +87,7 @@ export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5, FLO
  * Readers go through these names, never raw offsets.
  */
 export const VtPrimSlot = {
-  cluster: { axes: 4, norm: 16, sed: 17 },
+  cluster: { axes: VtPrimRows.float('frame'), norm: VtPrimRows.float('params'), sed: VtPrimRows.float('params') + 1 },
 } as const;
 
 /**

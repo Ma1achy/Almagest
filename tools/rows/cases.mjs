@@ -48,7 +48,10 @@ export const cases = {
     fill.vtSystemComps(made[1].rows, comps.slice(0, fill.VT_FILL_COMP_FLOATS), () => 77);
     const whole = Object.fromEntries(made.flatMap(({ maps, rows, filled, seen }, i) => [[`params ${i}`, maps.params], [`block ${i}`, rows.slice()], [`fill ${i}`, filled], [`gas ${i}`, seen],
       [`gas block ${i}`, fill.vtGasBlock(maps.params, hydrogenPerDust(all[i].ctx.gas, maps.rMin, maps.lnSpan))], [`eye in ${i}`, eyeRows([-1.7, 0.2, 0.004], 0.6)], [`eye out ${i}`, eyeRows([3, 9, 20])]]));
-    await stage('made', { ...whole, comps, 'fill data': fill.vtFillData(made.map((m, i) => ({ rows: m.filled, comps: comps.slice(24 * i, 24 * (i + 1)) })), made.map(m => m.maps.params)), anchor: systemAnchor(made[0].rows, [1.7, -0.3, 0.004]) });
+    const { packPrim } = await load('photometric/volume/tree.ts'), { carriedKey } = await load('photometric/volume/carried-gpu.ts'), prim = new Float32Array(3 * layout.VT_PRIM_FLOATS);
+    packPrim(prim, 0, { centre: [1, 2, 3], kind: 3, rows: [[4, 5, 6], [7, 8, 9], [10, 11, 12]], params: [13, 14, 15, 16], params2: [17, 18, 19, 20] }); packPrim(prim, 2, { centre: [1, 2, 3], kind: 0x105 });
+    const key = Uint32Array.from(carriedKey(1, { starsStay: true, lo: [-1, -2, -0.1], hi: [3, 1, 0.2], level: 4 }));
+    await stage('made', { ...whole, prim, key, comps, 'fill data': fill.vtFillData(made.map((m, i) => ({ rows: m.filled, comps: comps.slice(24 * i, 24 * (i + 1)) })), made.map(m => m.maps.params)), anchor: systemAnchor(made[0].rows, [1.7, -0.3, 0.004]) });
     // The host's own writes: bands, bounds, the camera's origin, the colours of another filter.
     const host = Object.create(VtHost.prototype), hii = hiiScene(all, 1200), lots = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
     const buffer = (label, size) => device.createBuffer({ label, size, usage: lots }), tables = buffer('tables', 16 * (F + 2 * S)), rows = new Float32Array(4 * (F + 2 * S));
