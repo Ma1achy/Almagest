@@ -1,4 +1,5 @@
 /** The grounds of all spheres on the graphics card: one store of pages, made by workers, and what turns substances into light. Layouts: body/land.wgsl. */
+import { retire } from '../../gpu/retired';
 import { PC_PER_KM, convert, convertVector } from '../../../rosse-core/frames';
 import { cameraFocalPx, cameraPlace, type CameraState, type FlightFrames } from '../../../rosse-core/camera';
 import { viewAxes, type Bands, type BodyFrame } from '../frame';
@@ -142,7 +143,7 @@ export class LandStore {
     this.queue = []; this.early = []; this.asked.clear();
     const rows = Math.max(1, ...this.grounds.map(g => g.row + 1)), size = 4 * (SHARED + rows * BODY);
     if (this.data?.size !== size) {
-      this.data?.destroy();
+      retire(this.device, this.data);
       this.data = this.device.createBuffer({ label: 'ground data', size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       this.version++; this.glowKey = '';
       for (const g of this.grounds) g.heatKey = '';

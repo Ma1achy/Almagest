@@ -10,6 +10,7 @@
  * fills and the starlight on the dust (starlight.ts). Everything is encoded before
  * the march that reads it, so a content miss is a bug (gate 0).
  */
+import { retire } from '../gpu/retired';
 import { VT_BINDINGS, VT_FLOW_BINDINGS, VT_COMP_ROWS, VT_FRAME_BYTES, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VtStatsWord } from './bindings';
 import { DIR_BLOCKS, DIR_ROWS, DUST_Q_PAH_DEFAULT, dustIrFluxScale, dustIrTable } from './dust-ir';
 import { VT_FILL_COMP_FLOATS, type VtIsm, vtFillComp, vtFillData, vtFillRows, vtGasBlock, vtSolarLayer, vtSystemComps, vtSystemRows } from './fill-tables';
@@ -582,7 +583,8 @@ export class VtHost {
       let at=0;
       for(const a of chunks){new Uint32Array(pr.buffer).set(new Uint32Array(a.buffer),at);at+=a.length;}
       if (pr.byteLength > this.prims.size) {
-        // Not destroyed: passes of this frame, encoded before the list grew, still read the old one. The browser frees it after them.
+        // Passes of this frame, recorded before the list grew, still read the old one.
+        retire(this.device, this.prims);
         this.prims = this.device.createBuffer({ label: 'vt prims', size: pr.byteLength,
           usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         sc.bg = sc.fillBg = undefined;

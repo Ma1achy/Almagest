@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { freeRetired } from '../../src/photometric/gpu/retired';
 import { VtHost } from '../../src/photometric/volume/host';
 import { VtPrimKind } from '../../src/photometric/volume/layout';
 import { VtTree } from '../../src/photometric/volume/tree';
@@ -48,4 +49,10 @@ it('a list of prims that grows within a frame leaves the buffer that the frame a
   expect(host.prims).not.toBe(first); expect(host.prims.size).toBeGreaterThan(first.size);
   expect(written).toContain(host.prims); expect(scene.bg).toBeUndefined();
   expect(buffers.filter(b => b.gone)).toEqual([]);
+  // The frame is sent: what was replaced goes then, and nothing in use.
+  freeRetired(host.device);
+  expect(first.gone).toBe(true);
+  expect(buffers.filter(b => !b.gone)).toEqual([host.prims, host.nodes].sort((a, b) => buffers.indexOf(a) - buffers.indexOf(b)));
+  freeRetired(host.device);
+  expect(host.prims.gone).toBe(false);
 });

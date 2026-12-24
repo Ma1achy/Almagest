@@ -1,3 +1,4 @@
+import { retire } from './retired';
 import wgsl from '../../shaders/photometric/dark-matter.wgsl?raw';
 import { bodyReach, CLUMP_COLUMN, REACH_COLUMN, type DarkBody, type Term } from '../physics/dark-matter';
 import { cameraEye, cameraFocalPx, cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
@@ -111,14 +112,12 @@ export class DarkMatterPass {
     });
     this.termData = data;
     this.outer = scene.groups.map(g => ({ at: first.get(g.terms)!, count: g.terms.length }));
-    this.web?.destroy();
+    retire(this.device, this.web, this.bodies, this.terms);
     this.web = undefined;
     if (scene.web) {
       this.web = this.device.createBuffer({ label: 'dark matter web', size: scene.web.cells.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       this.device.queue.writeBuffer(this.web, 0, scene.web.cells);
     }
-    this.bodies?.destroy();
-    this.terms?.destroy();
     const usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
     this.bodies = this.device.createBuffer({ label: 'dark matter bodies', size: this.packed.byteLength, usage });
     this.terms = this.device.createBuffer({ label: 'dark matter terms', size: data.byteLength, usage });
@@ -195,7 +194,7 @@ export class DarkMatterPass {
     this.down = down;
     const { r, focal, eye, middle } = this.place(scene, camera, s.squared, s.quantity === 'contrast', down);
     if (this.target?.width !== w || this.target.height !== h) {
-      this.target?.destroy();
+      retire(dev, this.target);
       this.target = dev.createTexture({ label: 'dark matter columns', size: [w, h], format: 'rgba16float',
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     }
@@ -208,7 +207,7 @@ export class DarkMatterPass {
       this.legendKey = key;
       const canvas = drawLegend(size, zoom, s, kpcPerPx, scene);
       if (this.legend?.width !== size[0] || this.legend.height !== size[1]) {
-        this.legend?.destroy();
+        retire(dev, this.legend);
         this.legend = dev.createTexture({ label: 'dark matter legend', size, format: 'rgba8unorm',
           usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
       }
@@ -216,7 +215,7 @@ export class DarkMatterPass {
     }
     const ww = Math.ceil(w/down), wh = Math.ceil(h/down);
     if (this.webTarget?.width !== ww || this.webTarget.height !== wh) {
-      this.webTarget?.destroy();
+      retire(dev, this.webTarget);
       this.webTarget = dev.createTexture({ label: 'dark matter soft columns', size: [ww, wh], format: 'rgba16float',
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     }

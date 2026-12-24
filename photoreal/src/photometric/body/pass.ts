@@ -1,4 +1,5 @@
 /** The star system's layer on the graphics card: what the galaxy's passes read of it (docs/planet-architecture.md 2.11, 3.3). */
+import { retire } from '../gpu/retired';
 import traceWgsl from '../../shaders/photometric/body/trace.wgsl?raw';
 import airWgsl from '../../shaders/photometric/body/air.wgsl?raw';
 import landWgsl from '../../shaders/photometric/body/land.wgsl?raw';
@@ -146,7 +147,7 @@ export class BodyPass {
 
   private writeWarm(f: BodyFrame, bands: Bands): void {
     if (this.warm?.depthOrArrayLayers !== Math.max(f.days.length, 1)) {
-      this.warm?.destroy();
+      retire(this.device, this.warm);
       this.warm = this.device.createTexture({ label: 'heat of spheres', format: 'rgba32float', size: [COLUMNS, ROWS, Math.max(f.days.length, 1)], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
       this.warmOf = []; this.bg = null;
     }

@@ -1,3 +1,4 @@
+import { freeRetired, retire } from './gpu/retired';
 import { ClusterFrame, detectionLimit } from './subsystems/cluster-frame';
 import { NEAR_CAP, NearGroups, pictureLimit } from './subsystems/near-groups';
 import { PopulationWeights } from './scene/stellar-partition';
@@ -1236,7 +1237,7 @@ export class RenderResources {
   private ensureCells(count: number) {
     const dev = this.device!, size = 16 * count;
     if (!this.cellPlane || this.cellPlane.size < size || this.cellPlane.size > 4 * size) {
-      this.cellPlane?.destroy();
+      retire(dev, this.cellPlane);
       this.cellPlane = dev.createBuffer({ size: Math.ceil(1.25 * size / 16) * 16, usage: GPUBufferUsage.STORAGE });
       this.cellWrite = this.cellRead = undefined;
     }
@@ -3101,6 +3102,7 @@ export class RenderResources {
 
     this.inFlightGpuFrames++;
     this.device.queue.submit([enc.finish()]);
+    freeRetired(this.device);
     this.film?.pollMeter();
     const lease = this.lease!;
     const done = this.device.queue.onSubmittedWorkDone();
@@ -3794,6 +3796,7 @@ export class RenderResources {
       }
       this.lease!.scope('Readback frame', () => graph.execute(enc, ctx, { after: dustVolumePass.name }));
       dev.queue.submit([enc.finish()]);
+      freeRetired(dev);
       clock.track(dev.queue.onSubmittedWorkDone(), 'frame', clock.estimate('frame'), group.pixels, group.band);
     } catch (error) {
       readBuf.destroy();

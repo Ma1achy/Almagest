@@ -6,6 +6,7 @@
  * version (stellar-source.wgsl). One march integrates both and records
  * transmittance for point stars.
  */
+import { retire } from './gpu/retired';
 import { cameraEye, cameraFrame, cameraRotationMatrix, type CameraState } from '../rosse-core/camera';
 import { LUT_N, LUT_NA } from './physics/dust/gamer';
 import { blueNoiseRanks } from './generated/blue-noise';
@@ -476,11 +477,11 @@ export class DustVolume {
       map: () => {
         const size = this.starCount * SS_MAP * SS_MAP * 8;
         if (this.youngBuf?.size !== size) {
-          this.youngBuf?.destroy();
+          retire(device, this.youngBuf);
           this.youngBuf = device.createBuffer({ label: 'associations', size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         }
         if (this.tallBuf?.size !== 2 * size) {
-          this.tallBuf?.destroy();
+          retire(device, this.tallBuf);
           this.tallBuf = device.createBuffer({ label: 'heights of associations', size: 2 * size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         }
         for (let i = 0; i < this.starCount; i++) {
