@@ -18,8 +18,10 @@ it('nothing in the maps jumps at the edges of the cube, nor anywhere else', () =
     note('height', Math.abs(broad(large(P, p), g.shore, P) - broad(large(P, q), g.shore, P)));
     column(P, g, W, p, 6, 6200, 0, a, 0); column(P, g, W, q, 6, 6200, 0, b, 0);
     for (const k of [2, 5, 8]) note('cloud ' + k, Math.abs(a[k]! - b[k]!));
+    // Ten times nearer a steep edge is ten times lower, and a jump as high as it was.
+    const near = unit([0, 1, 2].map(k => p[k]! + 0.1 * (q[k]! - p[k]!)) as V3); column(P, g, W, near, 6, 6200, 0, b, 0); for (const k of [2, 5, 8]) note('jump ' + k, Math.abs(a[k]! - b[k]!));
   }
   expect(worst.warmth).toBeLessThan(0.05); expect(worst.rain).toBeLessThan(0.05); for (const k of ['heaps', 'decks', 'high']) expect(worst[k], k).toBeLessThan(0.01);
-  expect(worst.height).toBeLessThan(45); for (const k of [2, 5, 8]) expect(worst['cloud ' + k], 'cloud ' + k).toBeLessThan(0.5);
+  expect(worst.height).toBeLessThan(45); for (const k of [2, 5, 8]) { expect(worst['cloud ' + k], 'cloud ' + k).toBeLessThan(0.8); expect(worst['jump ' + k], 'jump ' + k).toBeLessThan(0.1); }
   const m = weatherMap(P, g); expect(m.length).toBe(MAP[0] * MAP[1] * 8);
 });

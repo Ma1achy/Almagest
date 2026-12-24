@@ -8,7 +8,7 @@ import { add, clamp, cross, dot, hash4, mix, noise, sat, scale, smooth, unit } f
 import type { V3 } from '../light';
 import { A, N, broad, eastOf, large, lapse, meanWind, readAt, cellEdge, type Globe } from './globe';
 import { wet, type Planet } from './record';
-void N; void mix; void meanWind;
+void N; void meanWind;
 
 export const MAP = [512, 256] as const;
 /** Two layers, 8 bits: heaped, layered and high cloud, sea ice; warmth over 400 K, rain over 8 m, wind over 40 m/s, full. Longitude by sine of latitude. */
@@ -44,6 +44,8 @@ export function whirls(p: Planet, g: Globe, hours: number): Whirl[] {
   return out;
 }
 
+/** Eddies that draw cloud out, wide to small: turns on the globe, how far they carry (radii of the planet), their noise. */
+const FLOW = [[2.1, 0.055, 40], [5.3, 0.02, 43]] as const;
 /** heaped base, top (km), depth (1/km); layered base, top, depth; ice base, top, depth; how heaped the second and the first are; rain. As planet-clouds/export writes them. */
 export function column(p: Planet, g: Globe, W: readonly Whirl[], d: V3, texelKm: number, radiusKm: number, hours: number, o: Float32Array, at: number): void {
   const s = p.seed + 900, c0 = readAt(g.heaps, A, d), k0 = readAt(g.decks, A, d), h0 = readAt(g.high, A, d), rain = readAt(g.rain, A, d), T = readAt(g.warmth, A, d);
@@ -61,22 +63,29 @@ export function column(p: Planet, g: Globe, W: readonly Whirl[], d: V3, texelKm:
     clear = Math.max(clear, w.eye ? 0 : 0.8 * smooth(0, -0.7, arm) * Math.exp(-(((r - 0.7) / 0.5) ** 2)));
     band = Math.max(band, Math.exp(-r));
   }
+  // The air has drawn its cloud out: every place looks back along the flow that brought it, wide eddies first, then smaller ones on what those left. Fields that
+  // were spots become streaks and hooks. Towards the equator the wind blows along the circles of latitude, and so do the streaks.
+  for (const [f, far, k] of FLOW) { const a = 0.00012 * hours * f, x = q[0] * f + a, y = q[1] * f - 0.6 * a, z = q[2] * f; q = unit(add(q, scale(cross(q, [noise(x, y, z, s + k), noise(x, y, z, s + k + 1), noise(x, y, z, s + k + 2)]), far))); }
+  const flat = 1 + 1.3 * smooth(0.62, 0.2, Math.abs(d[2])); q = [q[0], q[1], q[2] * flat];
   const drift = 0.00012 * hours, n = (f: number, k: number) => noise(q[0] * f + drift * f, q[1] * f - drift * f * 0.6, q[2] * f, s + k), fine = (km: number, k: number) => { const f = radiusKm / km, a = sat(km / texelKm / 2 - 0.6); return a > 0 ? a * noise(d[0] * f, d[1] * f, d[2] * f, s + k) : 0; };
-  const wide = 0.62 * n(5.5, 0) + 0.5 * n(12, 1) + 0.4 * n(27, 2) + 0.32 * n(61, 3), small = 0.36 * fine(52, 4) + 0.33 * fine(23, 5) + 0.3 * fine(10, 6) + 0.26 * fine(4.4, 7) + 0.2 * fine(1.9, 8), all = wide + small;
+  const wide = 0.5 * n(2.3, 15) + 0.55 * n(5.5, 0) + 0.45 * n(12, 1) + 0.36 * n(27, 2) + 0.3 * n(61, 3), small = 0.36 * fine(52, 4) + 0.33 * fine(23, 5) + 0.3 * fine(10, 6) + 0.26 * fine(4.4, 7) + 0.2 * fine(1.9, 8), all = wide + small;
   // Cover to a threshold of a field of about unit spread; the share above it is the cover.
   const over = (cover: number, x: number, soft: number) => smooth(-soft, soft, x + 2.05 * Math.log(Math.max(cover, 1e-3) / Math.max(1 - cover, 1e-3)) / 3.3 - 0);
   // Heaps stand together in clusters, along lines and rings, with wide clear air between; what a texel cannot part is thinner, as the mean is.
-  const parted = sat(5 / texelKm), cells = 0.55 * n(9, 9) + 0.5 * n(21, 10) + 0.5 * fine(38, 11) + 0.55 * fine(15, 12) + 0.5 * fine(6, 13) + 0.42 * fine(2.6, 14), base = Math.max(0.35 + 0.012 * Math.max(T - 283, 0) * 3, 0.3), dry = 1 - clear;
+  const parted = sat(5 / texelKm), cells = 0.45 * n(3.1, 16) + 0.5 * n(9, 9) + 0.45 * n(21, 10) + 0.5 * fine(38, 11) + 0.55 * fine(15, 12) + 0.5 * fine(6, 13) + 0.42 * fine(2.6, 14), base = Math.max(0.35 + 0.012 * Math.max(T - 283, 0) * 3, 0.3), dry = 1 - clear;
   const lowK = c0 * dry, low = over(lowK, cells + 0.3 * wide, 1.15 - 0.8 * parted), tall = 0.5 + 1.9 * sat(0.5 + 0.35 * cells) * (0.55 + 0.45 * smooth(280, 300, T));
   // Layers of the belts and the storms' arms; towers where it rains in the warm.
   const storm = sat(deep), layer = Math.max(over(k0 * dry * (1 - 0.35 * band), all, 0.75) ** 1.4, storm * smooth(-1.1, 0.5, all + 1.5 * storm - 0.5)), towers = smooth(292, 299, T) * smooth(1.2, 3.2, rain) * smooth(0.75, 1.7, 0.75 * wide + 0.6 * cells);
   const second = Math.max(layer, towers), high = over(sat(h0 * dry + 0.35 * storm), 0.8 * wide + 0.6 * n(18, 20) + 0.35 * small, 0.9), H = p.gases.h2 ? 3 : clamp(8.4 * 9.81 / p.gravity / 8.4, 0.5, 2);
   // A cloud is lower at its rim than in its middle. Seen from so far that its lumps are gone, one height to the very edge would stand there as a box.
-  const rise = (share: number) => 0.25 + 0.75 * Math.sqrt(share);
-  o[at] = base * H; o[at + 1] = (base + tall * rise(low)) * H; o[at + 2] = low > 0.02 ? (2.2 + 20 * parted) * low ** (1.5 - 0.5 * parted) : 0;
-  o[at + 3] = (towers > layer ? 0.9 : 1.5 + 0.8 * sat(0.5 + 0.4 * n(9, 21))) * H; o[at + 4] = o[at + 3]! + (towers > layer ? 5 + 6 * towers : 0.7 + 3.6 * storm + 0.7 * sat(all * 0.5 + 0.5)) * rise(second) * H; o[at + 5] = second > 0.02 ? (towers > layer ? 9 : 11) * second ** 1.3 : 0;
-  o[at + 6] = 8.2 * H; o[at + 7] = (9.2 + 1.4 * high) * H; o[at + 8] = high > 0.03 ? 0.42 * high ** 1.6 : 0;
-  o[at + 9] = towers > layer ? 0.9 : 0.25 * sat(cells); o[at + 10] = sat(0.9 - 0.5 * k0); o[at + 11] = rain * second;
+  // None below a fiftieth, and from there on from nothing.
+  const grown = (share: number) => Math.max(share - 0.02, 0) / 0.98, rise = (share: number) => 0.25 + 0.75 * Math.sqrt(share);
+  o[at] = base * H; o[at + 1] = (base + tall * rise(low)) * H; o[at + 2] = (2.2 + 20 * parted) * grown(low) ** (1.5 - 0.5 * parted);
+  // Where a layer gives way to towers, one passes into the other: a switch would cut the cloud there.
+  const up = smooth(-0.08, 0.08, towers - layer);
+  o[at + 3] = mix(1.5 + 0.8 * sat(0.5 + 0.4 * n(9, 21)), 0.9, up) * H; o[at + 4] = o[at + 3]! + mix(0.7 + 3.6 * storm + 0.7 * sat(all * 0.5 + 0.5), 5 + 6 * towers, up) * rise(second) * H; o[at + 5] = mix(11, 9, up) * grown(second) ** 1.3;
+  o[at + 6] = 8.2 * H; o[at + 7] = (9.2 + 1.4 * high) * H; o[at + 8] = 0.42 * grown(high) ** 1.6;
+  o[at + 9] = mix(0.25 * sat(cells), 0.9, up); o[at + 10] = sat(0.9 - 0.5 * k0); o[at + 11] = rain * second;
 }
 void lapse; void broad; void large;
 
