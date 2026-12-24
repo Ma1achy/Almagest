@@ -391,9 +391,8 @@ export class TelescopePass {
     for (const buffer of this.pool.values()) buffer.destroy();
   }
 
-  // Choose the planes' format. Film needs full floats. The result first
-  // holds the raster's light: a packed word and a dust
-  // column per pixel on live frames (scene-tiles.wgsl).
+  // Choose the planes' format. Film needs full floats. Nothing but an image
+  // is ever in the result: the display takes what is there for the picture.
   sizePlanes(packed: boolean) {
     const pixels = this.stride * this.height;
     if (this.input && this.packed === packed) return;
@@ -401,7 +400,7 @@ export class TelescopePass {
     this.input?.destroy();
     this.result?.destroy();
     this.input = this.device.createBuffer({ size: pixels * (packed ? 4 : 16), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE });
-    this.result = this.device.createBuffer({ size: pixels * (packed ? 8 : 16), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    this.result = this.device.createBuffer({ size: pixels * (packed ? 4 : 16), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     this.points = this.pointGroup = undefined;
   }
 
@@ -555,7 +554,8 @@ export class TelescopePass {
     const kept = new Map<string, GPUBuffer>();
     const work = (role: string, size: number, fill?: () => Float32Array<ArrayBuffer>) => {
       const key = role + ':' + size;
-      let buffer = this.pool.get(key);
+      // Layers of one plan run in turn and share their planes.
+      let buffer = kept.get(key) ?? this.pool.get(key);
       if (!buffer) {
         buffer = create(size);
         if (fill) device.queue.writeBuffer(buffer, 0, fill());
@@ -1089,12 +1089,15 @@ export class TelescopePass {
       const { levels, rcCoarsest, useStockhamCoarsest, coreRadii, hfRadius, sumsRadius, sumsStride, interiorMassAA } = pyr;
       const otfBufs = pyr.otfs64.map((a) => upload(a));
       const sumsBuf = upload(pyr.sumsAA);
-      const exactKBuf = upload(pyr.exactKernel);
-      if (isPrimary) {
+      // Bright stars leave the raster only without filter layers
+      // (extractBrightStarsPass), and nothing else reads the exact kernel.
+      const gather = isPrimary && !this.layers;
+      const exactKBuf = gather ? upload(pyr.exactKernel) : dummy;
+      if (gather) {
         this.pyrSumsExactBuf = upload(pyr.sumsExact);
         this.pyrEnvKBuf = upload(pyr.envK);
       }
-      const sumsFlag = sumsStride > 1 ? 32 : 0;
+      const sumsFlag = Math.log2(sumsStride) << 5;
 
       // Allocate padded coarse planes for levels 1..levels-1 (1/2x, 1/4x, 1/8x, optional 1/16x).
       const dims: { w: number; h: number; s: number; pad: number; cIn: GPUBuffer; cOut: GPUBuffer }[] = [
@@ -1157,17 +1160,17 @@ export class TelescopePass {
         });
       }
 
-      // 2. Coarsest level convolution (either 512 Stockham FFT or conv64Rgb)
+      // 2. Coarsest level convolution (a 512 or 1024 Stockham FFT, or conv64Rgb)
       let stockhamJob: { group: GPUBindGroup; offset: number; calls: Call[]; pipeSet: StageSet } | undefined;
       const top = levels - 1;
       if (levels >= 2 && useStockhamCoarsest && pyr.stockhamOtf) {
         const cTop = dims[top]!;
-        const nC = 512;
+        const nC = pyr.stockhamN;
         const stepC = nC - 2 * rcCoarsest;
         const tilesXC = Math.ceil(cTop.w / stepC);
         const totalC = tilesXC * Math.ceil(cTop.h / stepC);
         const bytesC = (nC / 2 + 1) * nC * 8;
-        const scratchC = work('pyr_scratch512', totalC * 3 * bytesC);
+        const scratchC = work('pyr_scratch', totalC * 3 * bytesC);
         const rootsC = work('roots', nC * 4, () =>
           Float32Array.from({ length: nC }, (_, i) => {
             const angle = (-2 * Math.PI * Math.floor(i / 2)) / nC;
@@ -1222,7 +1225,7 @@ export class TelescopePass {
       }
 
       // 4. Dedicated high-occupancy bright-star exact-kernel gather on primary native level
-      if (isPrimary) {
+      if (gather) {
         addPyr('brightGather', Math.ceil(width / 32), Math.ceil(height / 32), this.input, this.result, otfBufs[0]!, dummy, {
           srcW: width, srcH: height, dstW: width, dstH: height,
           srcStride: this.stride, dstStride: width, padCells: 0, coarsePadCells: 0,

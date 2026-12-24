@@ -8,13 +8,14 @@ import lightWgsl from '../../shaders/photometric/body/light.wgsl?raw';
 import packedLightWgsl from '../../shaders/photometric/packed-light.wgsl?raw';
 import { cameraFocalPx, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../core/camera';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
-import { AIR_FLOATS, airTables } from './air';
-import { bodyFrame, starsFrom, type Bands, type BodyFrame } from './frame';
-import { LandStore, type LandOptions } from './land/store';
+import { AIR_FLOATS, airOver, airSteps, type AirParts } from './air';
+import { bodyFrame, lighting, starsFrom, type Bands, type BodyFrame } from './frame';
+import { heatSoon, LandStore, type LandOptions } from './land/store';
 import type { PageName } from './land/table';
 import type { V3 } from './light';
-import type { BodyScene } from './scene';
-import { greyGlow } from './warm';
+import type { BodyScene, Sphere } from './scene';
+import { greyGlow, greySoon } from './warm';
+import { Kept } from './kept';
 import { RingLayer, withRings } from './ring';
 import { COLUMNS, ROWS } from './land/heat';
 
@@ -26,6 +27,8 @@ const M_PER_PC = 3.0856775814913673e16, SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2
 const STRIPS = 8;
 /** Pixels kept round a covered disc where the march still runs: the raster and the tent read that far. */
 const MARGIN_PX = 8;
+
+const AIRS = new Kept<AirParts>(6), airKey = (s: Sphere, bands: Bands) => JSON.stringify([s.air, s.radiusM, s.gravity, bands]);
 
 export class BodyPass {
   /** The system in the scene. Without one no pass runs, and every other pass draws as if this did not exist. */
@@ -77,6 +80,19 @@ export class BodyPass {
   /** Compiled at the first system, not before. compile() does it in the background; who draws without having waited pays for it there. */
   private get pipe(): GPUComputePipeline { return this.drawsRings ? this.ringed! : this.made ??= this.device.createComputePipeline(this.plan); }
   get compiled(): boolean { return !!this.made; }
+  /** Shader and tables of a first system, in the background: the frame that shows it finds them there. */
+  async prepare(scene: BodyScene): Promise<void> {
+    const bands = this.bands, tables = async () => {
+      if (!bands) return;
+      for (const s of scene.spheres) if (s.air) await AIRS.soon(airKey(s, bands), () => airSteps(s.air!, s.radiusM, s.gravity!, bands));
+      const { suns, days } = lighting(scene, bands);
+      // A ground is drawn as a plain sphere until its pages come.
+      for (const { sphere, day } of days) { if (!scene.calm) await greySoon(sphere, day, suns); if (sphere.land) await heatSoon(day, suns); }
+    };
+    await Promise.all([this.compile(), tables()]);
+  }
+  /** The bands of the last picture. */
+  private bands?: Bands;
   private making?: Promise<void>;
   compile(): Promise<void> {
     if (this.made) return Promise.resolve();
@@ -144,7 +160,7 @@ export class BodyPass {
   /** `near`: the star field's usual start, scene units. `seconds` since the last frame, endless after a cut. */
   write(camera: CameraState, frames: FlightFrames, near: number, solidAngleArcsec2: number, bands: Bands, seconds = Infinity): void {
     this.cfg.fill(0); this.at.fill(0); this.hidden.fill(0);
-    this.frame = null;
+    this.frame = null; this.bands = bands;
     if (!this.scene) return;
     const drawsRings = this.withRings(this.scene);
     if (drawsRings !== this.drawsRings) { this.drawsRings = drawsRings; this.bg = null; for (const s of this.strips) s.bg = undefined; }
@@ -199,15 +215,15 @@ export class BodyPass {
       const own = sphere.land ? this.land.glow(sphere.id, bands) : null, key = JSON.stringify([sphere.id, bands, own?.name ?? [day.suns, day.spin, sphere.albedo, sphere.inertia]]);
       if (key === this.warmOf[z]) return;
       this.warmOf[z] = key;
-      this.device.queue.writeTexture({ texture: this.warm, origin: [0, 0, z] }, own?.map() ?? greyGlow(sphere, day, suns, bands), { bytesPerRow: COLUMNS * 16 }, [COLUMNS, ROWS]);
+      this.device.queue.writeTexture({ texture: this.warm, origin: [0, 0, z] }, own?.map() ?? greyGlow(sphere, day, suns, bands, !!this.scene!.calm), { bytesPerRow: COLUMNS * 16 }, [COLUMNS, ROWS]);
     });
   }
 
-  /** Its tables are made again only when the air, the bands or the colour of the ground change. */
+  /** Its tables are made again only when the air or the bands change; the ground's colour is added to them. */
   private writeAir(f: BodyFrame, bands: Bands): void {
     const row = f.order.findIndex(s => s.air), s = f.order[row], mean = s && this.land.mean(s.id, bands), ground = (mean ?? [0, 1, 2].map(() => s?.albedo ?? 0)).map(x => Math.round(x * 50) / 50) as V3;
     const key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, bands, ground]) : 'none';
-    if (key !== this.airOf) { this.airOf = key; this.device.queue.writeBuffer(this.air, 0, s ? airTables(s.air!, s.radiusM, s.gravity!, bands, ground) as Float32Array<ArrayBuffer> : new Float32Array(4)); }
+    if (key !== this.airOf) { this.airOf = key; this.device.queue.writeBuffer(this.air, 0, s ? airOver(AIRS.get(airKey(s, bands), () => airSteps(s.air!, s.radiusM, s.gravity!, bands)), ground) : new Float32Array(4)); }
     this.device.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
   }
 

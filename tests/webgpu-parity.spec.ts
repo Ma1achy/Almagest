@@ -436,7 +436,6 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
       showOctree: false,
       showMortonBricks: false,
       showHierarchyTree: false,
-      showSplatEllipses: false,
       showFlyReticle: false,
       showCriticalCaustics: false,
     });

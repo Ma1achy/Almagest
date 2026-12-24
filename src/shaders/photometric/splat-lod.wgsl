@@ -98,7 +98,9 @@ fn synthesize_child_splat(
   child.log_amp = log_amp_child;
   child.spec01 = parent.spec01;
   child.spec23 = z_packed;
-  child.seed_id = task.key32 ^ (j * 2654435761u);
+  // The spectra pass reads the population and the galaxy from the seed:
+  // children keep their parent's, or their light leaves the picture.
+  child.seed_id = parent.seed_id;
   return child;
 }
 

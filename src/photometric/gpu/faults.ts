@@ -17,8 +17,10 @@ export const CAREFUL_FRAMES = 60;
 export const STRIKES = 2;
 /** A stopped renderer tries a changed view at most this often. */
 export const RETRY_MS = 500;
-/** Without the one of these that draws the view there is no picture at all. */
-const LAST = new Set(['compose-display', 'film']);
+/** Without one of these, where the view needs it, there is no picture at all: the display reads what the telescope leaves and nothing else. */
+const LAST = new Set(['telescope', 'compose-display', 'film']);
+/** Texts kept for reports. */
+const KEPT = 40;
 /** What belongs to no pass. */
 const FRAME = 'the frame';
 
@@ -41,6 +43,8 @@ export class Faults {
   private strikes = new Map<string, number>();
   private out = new Map<string, string>();
   private said = new Set<string>();
+  /** What the last careful frame was drawn with: a change made just after it failed counts as a change. */
+  private frameAt = ''; private viewAt = '';
   private outAt = ''; private stoppedAt = ''; private triedAt = -Infinity;
   /** The pass being recorded, for errors thrown out of it. */
   private threw = new WeakMap<object, string>();
@@ -49,11 +53,15 @@ export class Faults {
     private readonly now: () => number = () => performance.now()) {}
 
   get passesOut(): string[] { return [...this.out.keys()]; }
+  /** Why each pass is left out, in the device's own words. */
+  get reasons(): Record<string, string> { return Object.fromEntries(this.out); }
+  /** What was said, first to last: for reports, long after the console is gone. */
+  readonly log: string[] = [];
   /** A frame must be recorded whole: no short cut through what an earlier one left. */
   get active(): boolean { return this.careful > 0 || this.out.size > 0; }
 
   /** Say something once; `what` tells it from other things where the text also holds a stack. */
-  say(text: string, what = text): void { if (!this.said.has(what)) { this.said.add(what); this.tell(text); } }
+  say(text: string, what = text): void { if (!this.said.has(what)) { this.said.add(what); if (this.log.length < KEPT) this.log.push(text); this.tell(text); } }
 
   /** Remember in which pass an error was thrown. */
   mark(error: unknown, pass: string): void { if (error && typeof error === 'object' && !this.threw.has(error)) this.threw.set(error, pass); }
@@ -94,7 +102,7 @@ export class Faults {
     this.strikes.set(pass, n);
     if (n < STRIKES || pass === FRAME) return true;
     this.out.set(pass, message);
-    this.leftOut++; this.outAt = '';
+    this.leftOut++; this.outAt = this.frameAt;
     if (LAST.has(pass)) this.stopped = message;
     this.say(`Pass '${pass}' failed twice and is left out until the scene or a setting changes.`);
     return true;
@@ -103,10 +111,11 @@ export class Faults {
   /** A frame came back without any error. */
   clean(): void { if (this.careful && !--this.careful) for (const p of [...this.strikes.keys()]) if (!this.out.has(p)) this.strikes.delete(p); }
 
-  /** Before a frame. `scene` names scene and settings; asked only while a pass is out. True when passes come back: what they had made must be made again. */
+  /** Before a frame. `scene` names scene and settings; asked only after errors. True when passes come back: what they had made must be made again. */
   changed(scene: () => string): boolean {
+    if (!this.active) { this.frameAt = ''; return false; }
+    const key = this.frameAt = scene();
     if (!this.out.size) return false;
-    const key = scene();
     if (!this.outAt) { this.outAt = key; return false; }
     if (key === this.outAt) return false;
     // One more failure is enough now, and it costs that pass alone.
@@ -117,11 +126,11 @@ export class Faults {
     return true;
   }
 
-  /** Before a frame: whether to draw. `view` names scene, settings and camera; asked only while the drawing is stopped. */
+  /** Before a frame: whether to draw. `view` names scene, settings and camera; asked only after errors. */
   mayDraw(view: () => string): boolean {
-    if (!this.stopped) return true;
+    if (!this.stopped) { this.viewAt = this.active ? view() : ''; return true; }
     const now = this.now();
-    if (!this.stoppedAt) { this.stoppedAt = view(); this.triedAt = now; return false; }
+    if (!this.stoppedAt) { this.stoppedAt = this.viewAt || view(); this.triedAt = now; return false; }
     if (now - this.triedAt < RETRY_MS) return false;
     this.triedAt = now;
     if (view() === this.stoppedAt) return false;
@@ -132,7 +141,7 @@ export class Faults {
   }
 
   /** A new device or new resources: nothing is known against any pass. */
-  reset(): void { this.careful = 0; this.strikes.clear(); this.out.clear(); this.stopped = this.stoppedAt = this.outAt = ''; }
+  reset(): void { this.careful = 0; this.strikes.clear(); this.out.clear(); this.stopped = this.stoppedAt = this.outAt = this.frameAt = this.viewAt = ''; }
 
   /** For one frame. `send` submits what is recorded so far; `scope` is the lease's. */
   guard(scope: <T>(label: string, run: () => T) => T, send: () => void): PassGuard {

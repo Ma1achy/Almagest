@@ -4,7 +4,7 @@
  * would not last is calmed or left out before anyone sees it (stable.ts).
  */
 import * as det from '../det';
-import { balance, dwarf, radiusOf, solid, starOf } from './bodies';
+import { balance, dwarf, radiusOf, redLight, solid, starOf } from './bodies';
 import { acos, Chance, clamp, lg, poisson, power, rayleigh, S, smooth, ten } from './chance';
 import { crowded, hill, room, threeStars } from './stable';
 import { AU, DAY, EARTH_KG, EARTH_M, G, SUN_KG, SUN_M, kepler3, luminosity, massOf, starsUnder, type Belt, type Body, type Make, type Orbit, type Pair, type Spec, type StarSystem } from './record';
@@ -19,13 +19,21 @@ function starCount(c: Chance, mass: number): number {
   return u < 1 - more ? 1 : k < .74 ? 2 : k < .93 ? 3 : k < .975 ? 4 : k < .99 ? 5 : 6;
 }
 
+/** The main star of a group that was seen as one: all of them together send the light that was seen. `parts`: the others' masses over its own. */
+function shared(light: number, age: number, parts: readonly number[]): ReturnType<typeof starOf> {
+  const glow = (m: number) => { const d = dwarf(Math.max(.08, m)); return redLight(d.radius, d.temperature); }, rest = (m: number) => parts.reduce((a, q) => a + glow(q * m), 0);
+  let lo = 0, hi = light;
+  for (let i = 0; parts.length && i < 48; i++) { const x = (lo + hi) / 2; if (x + rest(starOf(x, age).mass) < light) lo = x; else hi = x; }
+  return starOf(parts.length ? Math.max((lo + hi) / 2, light * 1e-3) : light, age);
+}
+
 function makeStars(c: Chance, spec: Spec): { bodies: Body[]; pairs: Pair[]; root: string } {
-  const own = spec.light === undefined ? undefined : starOf(spec.light, spec.age), mass = own?.mass ?? spec.mass, n = clamp(Math.round(spec.stars ?? starCount(c, mass)), 1, 6);
+  const seen = spec.light === undefined ? undefined : starOf(spec.light, spec.age), n0 = seen?.mass ?? spec.mass, n = clamp(Math.round(spec.stars ?? starCount(c, n0)), 1, 6), old = pow(10 / Math.max(spec.age, 1e-3), .4);
   for (let go = 0; go < 200; go++) {
-    const k = go * 64, bodies: Body[] = [], pairs: Pair[] = [];
+    const k = go * 64, part = Array.from({ length: n }, (_, i) => i ? .1 + .88 * c.u(S.stars, k + i, 0) : 1), own = seen && shared(spec.light!, spec.age, part.slice(1)), mass = own?.mass ?? spec.mass, bodies: Body[] = [], pairs: Pair[] = [];
     let left: { id: string; mass: number }[] = [];
     for (let i = 0; i < n; i++) {
-      const m = i ? Math.max(.08, mass * (.1 + .88 * c.u(S.stars, k + i, 0))) : mass, d = i || !own ? dwarf(Math.min(m, i ? m : pow(10 / Math.max(spec.age, 1e-3), .4))) : own, id = 'ABCDEF'[i]!;
+      const m = i ? Math.max(.08, mass * part[i]!) : mass, d = i || !own ? dwarf(i ? m : Math.min(m, old)) : own, id = 'ABCDEF'[i]!;
       const r = d.radius * SUN_M;
       bodies.push({ id, name: n > 1 ? `Star ${id}` : 'Star', kind: 'star', make: 'star', about: null, orbit: null, mass: m * SUN_KG, radius: r, temperature: d.temperature,
         day: DAY * clamp(25 * pow(spec.age / 4.6, .5) * pow(m, -1.2), .4, 90), tilt: .1 * c.u(S.spin, 900 + i, 0), lean: TAU * c.u(S.spin, 900 + i, 1), turn: c.u(S.spin, 900 + i, 2), locked: false, warmth: d.temperature, air: 0 });

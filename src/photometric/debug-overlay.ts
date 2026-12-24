@@ -4,19 +4,17 @@
  * - The octree: the brick tree's nodes by level and residency per channel, the cursor's content and step-footprint levels
  * - Morton 64-splat spatial frustum-culling AABB bricks (visible vs culled vs subdivided)
  * - Live 4-ary splat hierarchy parent -> child tetrahedral subdivision links & level nodes (L0..L3)
- * - Projected 2D Gaussian covariance ellipses + principal axes (coloured by component or hierarchy level)
  * - 6-DOF Fly Mode cockpit reticle, roll horizon indicator, and speed readout
  */
 
 import {
   cameraFocalPx,
-  cameraFrame,
   cameraRotationMatrix,
   cameraEye,
   projectPoint3DToScreen,
   type CameraState,
 } from '../core/camera';
-import type { ActiveSplatDebug, HierarchyDebugSnapshot } from './lod-cache';
+import type { HierarchyDebugSnapshot } from './lod-cache';
 import type { OctreeCellDebugBox } from './subsystems/camera-starfield';
 import type { VtDebugNode } from './volume/host';
 
@@ -37,7 +35,7 @@ export function screenRay(cam: CameraState, sx: number, sy: number) {
   const len = Math.hypot(d[0]!, d[1]!, d[2]!);
   return { eye: cameraEye(cam), dir: d.map(v => v / len) as [number, number, number], pix: 2 / f };
 }
-import { SplatComponent, type DebugOverlayConfig } from './types';
+import { type DebugOverlayConfig } from './types';
 
 const BOX_EDGES: readonly [number, number][] = [
   [0, 1],
@@ -113,36 +111,12 @@ function levelColorHex(lvl: number, alpha = 0.85): string {
   return `rgba(250, 68, 226, ${alpha})`;
 }
 
-function componentColorHex(sp: ActiveSplatDebug, alpha = 0.8): string {
-  if (sp.isFgStar) return `rgba(255, 255, 255, ${alpha})`;
-  if (sp.isDustEmit || sp.component === SplatComponent.DUST_EMISSION) {
-    return `rgba(242, 68, 62, ${alpha})`;
-  }
-  switch (sp.component) {
-    case SplatComponent.BULGE:
-      return `rgba(255, 204, 72, ${alpha})`;
-    case SplatComponent.BAR:
-      return `rgba(255, 125, 46, ${alpha})`;
-    case SplatComponent.RING:
-      return `rgba(48, 232, 238, ${alpha})`;
-    case SplatComponent.DISC:
-      return `rgba(74, 146, 255, ${alpha})`;
-    case SplatComponent.HALO:
-      return `rgba(154, 118, 240, ${alpha})`;
-    case SplatComponent.CLUMP:
-      return `rgba(250, 74, 204, ${alpha})`;
-    default:
-      return `rgba(176, 188, 206, ${alpha})`;
-  }
-}
-
 export function anyVectorOverlayActive(cfg: DebugOverlayConfig): boolean {
   return (
     cfg.showAxesAndDustBox ||
     cfg.showOctree ||
     cfg.showMortonBricks ||
-    cfg.showHierarchyTree ||
-    cfg.showSplatEllipses
+    cfg.showHierarchyTree
   );
 }
 
@@ -340,104 +314,6 @@ export function renderDebugOverlay(
       ctx.beginPath();
       ctx.arc(p1[0], p1[1], lnk.childLevel >= 2 ? 2.0 : 2.6, 0, Math.PI * 2);
       ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  // 5. Projected 2D Gaussian Splat Covariance Ellipses + Principal Axes
-  if (cfg.showSplatEllipses && snap && snap.activeSplats.length > 0) {
-    const rCam = cameraRotationMatrix(cam);
-    const r00 = rCam[0] ?? 1;
-    const r01 = rCam[1] ?? 0;
-    const r02 = rCam[2] ?? 0;
-    const r10 = rCam[3] ?? 0;
-    const r11 = rCam[4] ?? 1;
-    const r12 = rCam[5] ?? 0;
-    const r20 = rCam[6] ?? 0;
-    const r21 = rCam[7] ?? 0;
-    const r22 = rCam[8] ?? 1;
-
-    const {origin:orig,shift} = cameraFrame(cam);
-    const focalPx = cameraFocalPx(cam);
-    const nearClip = cam.nearClip ?? .012;
-    const cx0 = 0.5 * cam.width;
-    const cy0 = 0.5 * cam.height;
-
-    const total = snap.activeSplats.length;
-    const maxDraw = Math.max(32, Math.round(cfg.maxEllipses));
-    const stride = Math.max(1, Math.floor(total / maxDraw));
-    const nSig = Math.max(0.5, cfg.ellipseSigma);
-
-    ctx.save();
-    ctx.lineWidth = 1.05;
-    let drawn = 0;
-    for (let i = 0; i < total && drawn < maxDraw; i += stride) {
-      const sp = snap.activeSplats[i]!;
-      const dx = sp.x - orig[0];
-      const dy = sp.y - orig[1];
-      const dz = sp.z - orig[2];
-      const xv = r00 * dx + r01 * dy + r02 * dz;
-      const yv = r10 * dx + r11 * dy + r12 * dz;
-      const zv = r20 * dx + r21 * dy + r22 * dz;
-
-      if (shift-zv <= nearClip) continue;
-      const sEff = focalPx / (shift-zv);
-      const sxScreen = cx0 + xv * sEff;
-      const syScreen = cy0 + yv * sEff;
-      if (
-        sxScreen < -80 ||
-        sxScreen > cam.width + 80 ||
-        syScreen < -80 ||
-        syScreen > cam.height + 80
-      ) {
-        continue;
-      }
-
-      const qn = Math.max(Math.hypot(sp.qx, sp.qy, sp.qz, sp.qw), 1e-8);
-      const x = sp.qx / qn;
-      const y = sp.qy / qn;
-      const z = sp.qz / qn;
-      const w = sp.qw / qn;
-      const q00 = 1 - 2 * (y * y + z * z);
-      const q01 = 2 * (x * y - w * z);
-      const q02 = 2 * (x * z + w * y);
-      const q10 = 2 * (x * y + w * z);
-      const q11 = 1 - 2 * (x * x + z * z);
-      const q12 = 2 * (y * z - w * x);
-      const q20 = 2 * (x * z - w * y);
-      const q21 = 2 * (y * z + w * x);
-      const q22 = 1 - 2 * (x * x + y * y);
-
-      const m00 = (r00 * q00 + r01 * q10 + r02 * q20) * sp.sx;
-      const m01 = (r00 * q01 + r01 * q11 + r02 * q21) * sp.sy;
-      const m02 = (r00 * q02 + r01 * q12 + r02 * q22) * sp.sz;
-      const m10 = (r10 * q00 + r11 * q10 + r12 * q20) * sp.sx;
-      const m11 = (r10 * q01 + r11 * q11 + r12 * q21) * sp.sy;
-      const m12 = (r10 * q02 + r11 * q12 + r12 * q22) * sp.sz;
-
-      const s2 = sEff * sEff;
-      const c00 = (m00 * m00 + m01 * m01 + m02 * m02) * s2 + 0.25;
-      const c01 = (m00 * m10 + m01 * m11 + m02 * m12) * s2;
-      const c11 = (m10 * m10 + m11 * m11 + m12 * m12) * s2 + 0.25;
-
-      const tr = c00 + c11;
-      const det = c00 * c11 - c01 * c01;
-      const disc = Math.sqrt(Math.max(0.25 * tr * tr - det, 0));
-      const lam1 = Math.max(0.5 * tr + disc, 0.25);
-      const lam2 = Math.max(0.5 * tr - disc, 0.25);
-      const aPx = Math.min(nSig * Math.sqrt(lam1), cam.width * 0.45);
-      const bPx = Math.min(nSig * Math.sqrt(lam2), cam.width * 0.45);
-      const angle = 0.5 * Math.atan2(2 * c01, c00 - c11);
-
-      const alpha = Math.min(0.85, 0.28 + 0.55 * sp.weight);
-      ctx.strokeStyle =
-        cfg.ellipseColorBy === 'hierarchy'
-          ? levelColorHex(sp.level, alpha)
-          : componentColorHex(sp, alpha);
-      ctx.beginPath();
-      ctx.ellipse(sxScreen, syScreen, aPx, bPx, angle, 0, Math.PI * 2);
-      ctx.stroke();
-      drawn++;
     }
     ctx.restore();
   }

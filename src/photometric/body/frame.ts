@@ -45,6 +45,18 @@ export function viewAxes(camera: CameraState, frames: FlightFrames, to: Frame): 
   });
 }
 
+/** The suns by the light in these bands at the middle of what is lit, then by name, and the lit spheres with their days, by name: the order of the list never matters. */
+export function lighting(scene: BodyScene, bands: Bands) {
+  const light = (s: Sphere) => each(c => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(s.temperatureK, um, bands.z), 0));
+  const byName = [...scene.spheres].sort((a, b) => a.id < b.id ? -1 : 1), lit = byName.filter(s => s.albedo !== undefined), mid = each(i => lit.reduce((a, s) => a + s.position[i]! / lit.length, 0));
+  const stars = byName.filter(s => s.albedo === undefined).map(sphere => {
+    const flux = each(c => Math.PI * light(sphere)[c]! * (sphere.radiusM / AU_M) ** 2);
+    return { sphere, flux, strength: Math.max(...flux) / Math.hypot(...each(i => sphere.position[i]! - mid[i]!)) ** 2 };
+  }).sort((a, b) => b.strength - a.strength || (a.sphere.id < b.sphere.id ? -1 : 1));
+  const suns = stars.map(s => s.sphere);
+  return { stars, suns, days: lit.map(sphere => ({ sphere, day: dayOf(scene, sphere, suns) })) };
+}
+
 /** `means`: for spheres with ground, the share of light the whole of it sends back in each channel, and its row among the grounds (land/store.ts). */
 export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightFrames, bands: Bands, means: ReadonlyMap<string, { mean: V3; row: number }> = new Map()): BodyFrame {
   // In the camera's own frame near a sphere: the system's metres are too coarse there (0.03 mm at 2 AU).
@@ -76,12 +88,7 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
     balls[o + 19] = mean ? mean.row + 1 : 0;
   });
 
-  // Rank by the light in these bands at the middle of what is lit, then by name: the order of the list never matters.
-  const lit = order.filter(s => s.albedo !== undefined), mid = each(i => lit.reduce((a, s) => a + s.position[i]! / lit.length, 0));
-  const stars = order.map((sphere, row) => ({ sphere, row, flux: each(c => Math.PI * light(sphere)[c]! * (sphere.radiusM / AU_M) ** 2) }))
-    .filter(s => s.sphere.albedo === undefined)
-    .map(s => ({ ...s, strength: Math.max(...s.flux) / Math.hypot(...each(i => s.sphere.position[i]! - mid[i]!)) ** 2 }))
-    .sort((a, b) => b.strength - a.strength || (a.sphere.id < b.sphere.id ? -1 : 1));
+  const { stars: ranked, days } = lighting(scene, bands), stars = ranked.map(s => ({ ...s, row: order.indexOf(s.sphere) }));
   const sources = new Float32Array(Math.max(stars.length, 1) * SOURCE_FLOATS), words = new Uint32Array(sources.buffer);
   stars.forEach((s, i) => {
     sources.set([...s.flux, 0, ...limb(s.sphere)], i * SOURCE_FLOATS);
@@ -96,7 +103,6 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
       if (c !== body && c !== s.sphere && between(body, s.sphere, c)) cover[i * stars.length + k]! |= 1 << j;
     }));
   });
-  const suns = stars.map(s => s.sphere), days = [...lit].sort((a, b) => a.id < b.id ? -1 : 1).map(sphere => ({ sphere, day: dayOf(scene, sphere, suns) }));
   days.forEach(({ sphere, day }, k) => balls.set([...view(day.pole), k, ...view(day.noon), 0, ...view(day.side), 0], order.indexOf(sphere) * BALL_FLOATS + 20));
   const centre = each(i => order.reduce((a, s) => a + s.position[i]! / n, 0));
   return { order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover, days, sourceRow: stars.map(s => s.row),

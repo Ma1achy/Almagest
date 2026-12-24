@@ -67,19 +67,25 @@ fn sumsPrefixAt(p: vec2<u32>, ch: u32, side: u32) -> f32 {
   return sumsExact[(ch * side + p.y) * side + p.x];
 }
 
+// The mass tables keep whole pixels within SUMS_CORE of the kernel's centre and
+// cells of 2^shift pixels beyond (telescope-pyramid.ts buildSumsTable). Node of
+// the boundary below kernel offset b; in the wings, the next one toward the core.
+const SUMS_CORE: i32 = 64;
+fn massNode(b: i32, r: i32, shift: u32) -> i32 {
+  var n = b + r;
+  if (shift > 0u && b < -SUMS_CORE) { n = r - SUMS_CORE - ((-SUMS_CORE - b) >> shift); }
+  if (shift > 0u && b > SUMS_CORE + 1) { n = r + SUMS_CORE + 1 + ((b - SUMS_CORE - 1) >> shift); }
+  return clamp(n, 0, 2 * r + 1);
+}
+
 fn boxMassAt(px: i32, py: i32, rAct: i32) -> vec3<f32> {
-  let stride2 = cfg.sumsStride > 1u;
-  let rs = select(rAct, (rAct + 1) >> 1, stride2);
-  let sx = select(px, px >> 1, stride2);
-  let sy = select(py, py >> 1, stride2);
-  let w = select(i32(cfg.size.x), (i32(cfg.size.x) + 1) >> 1, stride2);
-  let h = select(i32(cfg.size.y), (i32(cfg.size.y) + 1) >> 1, stride2);
   let r = i32(cfg.sumsRadius);
+  let shift = firstTrailingBit(cfg.sumsStride);
   let side = 2u * cfg.sumsRadius + 2u;
-  let loX = max(0, max(r - rs, r - sx));
-  let hiX = min(2 * r + 1, min(r + rs + 1, w + r - sx));
-  let loY = max(0, max(r - rs, r - sy));
-  let hiY = min(2 * r + 1, min(r + rs + 1, h + r - sy));
+  let loX = massNode(max(-rAct, -px), r, shift);
+  let hiX = massNode(min(rAct + 1, i32(cfg.size.x) - px), r, shift);
+  let loY = massNode(max(-rAct, -py), r, shift);
+  let hiY = massNode(min(rAct + 1, i32(cfg.size.y) - py), r, shift);
   if (loX >= hiX || loY >= hiY) {
     return vec3<f32>(1.0e-20f);
   }

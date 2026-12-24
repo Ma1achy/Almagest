@@ -2,7 +2,9 @@
 import { steps, type Moment } from '../../universe/clock';
 import { convertVector } from '../../core/frames';
 import type { Bands } from './frame';
-import { COLUMNS, REGOLITH, ROWS, STEFAN, groundHeat, type Heater, type Soil } from './land/heat';
+import { COLUMNS, REGOLITH, ROWS, STEFAN, groundHeatSteps, type Heater, type Soil } from './land/heat';
+import { briskHeat } from './brisk';
+import { Kept } from './kept';
 import { cross, dot, unit } from './land/noise';
 import type { V3 } from './light';
 import { radiance, sentAt, systemFrames, type BodyScene, type Sphere } from './scene';
@@ -44,6 +46,10 @@ export function glowMap(heat: Float32Array, parts: readonly Part[], bands: Bands
 
 /** A sphere without ground: one grey soil that sends back `albedo` in every band. */
 export const greySoil = (s: Sphere, suns: readonly Sphere[]): Soil => ({ inertia: s.inertia ?? REGOLITH, takes: suns.map(() => 1 - s.albedo!), emits: () => 1 - s.albedo! });
-export function greyGlow(s: Sphere, day: Day, suns: readonly Sphere[], bands: Bands): Float32Array<ArrayBuffer> {
-  return glowMap(groundHeat(day.suns, day.spin, [greySoil(s, suns)]), [{ share: 1, sent: s.reflects ? um => sentAt(s.reflects!, um) : () => s.albedo! }], bands);
+const HEATS = new Kept<Float32Array>(32), heatKey = (s: Sphere, day: Day) => JSON.stringify([day.suns, day.spin, s.albedo, s.inertia]);
+const heatOf = (s: Sphere, day: Day, suns: readonly Sphere[]) => () => groundHeatSteps(day.suns, day.spin, [greySoil(s, suns)]);
+/** Ahead of its first picture, in slices. */
+export const greySoon = (s: Sphere, day: Day, suns: readonly Sphere[]) => HEATS.soon(heatKey(s, day), heatOf(s, day, suns));
+export function greyGlow(s: Sphere, day: Day, suns: readonly Sphere[], bands: Bands, brisk = false): Float32Array<ArrayBuffer> {
+  return glowMap(brisk ? briskHeat(day.suns, day.spin, greySoil(s, suns)) : HEATS.get(heatKey(s, day), heatOf(s, day, suns)), [{ share: 1, sent: s.reflects ? um => sentAt(s.reflects!, um) : () => s.albedo! }], bands);
 }

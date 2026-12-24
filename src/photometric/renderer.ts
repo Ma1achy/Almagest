@@ -25,6 +25,7 @@ import { subjectOf } from './meter-subject';
 import { PC_PER_KM } from '../core/frames';
 import { VT_IDENTITY } from './volume/placement';
 import { VT_MARCH_WGSL } from './volume/fill';
+import { vtSceneVolume } from './volume/host';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
 import { type GpuContext, type Lease, sanitiseSplats } from './gpu/context';
@@ -639,11 +640,9 @@ export class RenderResources {
   private tileEntriesBuf: GPUBuffer | null = null;
   private allocatedTiles = 0;
 
-  private separateEmission: GPUBuffer | null = null;
+  private fgEmissionBuf: GPUBuffer | null = null;
   private boundResult?: GPUBuffer;
-  private get fgEmissionBuf() { return this.separateEmission ?? this.telescope!.result; }
   private fgTransBuf: GPUBuffer | null = null;
-  private allocatedPixels = 0;
 
   // Cached persistent GPUBindGroups
   private lodPassBgs: (GPUBindGroup | null)[] = [null, null, null, null, null];
@@ -915,7 +914,9 @@ export class RenderResources {
   private remake(): void {
     this.telescope?.destroy();
     this.telescope = undefined;
-    this.allocatedTiles = this.allocatedPixels = this.allocatedSplatSlots = 0;
+    this.fgEmissionBuf?.destroy();
+    this.fgEmissionBuf = null;
+    this.allocatedTiles = this.allocatedSplatSlots = 0;
     this.lastModelKey = ''; this.lastParamsEpoch = -1;
     this.dustVolume.remake();
     this.body.remake();
@@ -1281,27 +1282,13 @@ export class RenderResources {
     this.invalidateBindGroups();
   }
 
-  // In a single-layer display the raster dies as soon as the scene
-  // reaches input. The PSF can overwrite it with the output. Filters
-  // accumulate across rasters and film uses both planes simultaneously.
-  private ensureEmission(share: boolean) {
-    const padded = Math.ceil(this.telescope!.width / 16) * 16 * this.telescope!.height;
-    if (share) {
-      if (!this.separateEmission) return;
-      this.separateEmission.destroy();
-      this.separateEmission = null;
-      this.allocatedPixels = 0;
-    } else {
-      const cap = Math.max(padded,65536);
-      if (this.separateEmission && this.allocatedPixels >= cap &&
-          (!this.mobile || this.allocatedPixels <= 2*cap)) return;
-      this.separateEmission?.destroy();
-      this.separateEmission = this.device!.createBuffer({
-        size: cap * 16,
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
-      });
-      this.allocatedPixels = cap;
-    }
+  // The raster's light and dust column a pixel: two words on frames whose planes are packed, else four floats (always for a readback). A buffer of its own, also where the raster
+  // is dead before the telescope writes: the display cannot tell these words from an image, so they must never lie where it looks for one.
+  private ensureEmission(packed: boolean) {
+    const { width, height } = this.telescope!, size = Math.max(Math.ceil(width / 16) * 16 * height, 65536) * (packed ? 8 : 16);
+    if (this.fgEmissionBuf?.size === size) return;
+    this.fgEmissionBuf?.destroy();
+    this.fgEmissionBuf = this.device!.createBuffer({ label: 'raster', size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     this.invalidateBindGroups();
   }
 
@@ -1753,6 +1740,7 @@ export class RenderResources {
       this.localKey = localKey;
     }
     if (universe) {
+      this.sky = { at: null, travel: 0, share: 1 };
       const sky = universe.sky({ width: camera.width, height: camera.height, focal: focalPx, rotation: rCam, position, unitKpc: scale * (1 + obs.redshiftZ) }, fieldWaves, (fieldBytes + localBytes) / 16);
       if (this.fieldMeans.set !== sky.mean.join()) {
         this.device.queue.writeBuffer(this.fieldBuffer, 48, Float32Array.from(sky.mean));
@@ -1839,12 +1827,13 @@ export class RenderResources {
       // The brick tree's scene: what its build reads (gas per galaxy, the
       // halo floats, the ISM), not the lighting sliders.
       const data = this.currentData;
-      const halo = [3, 24, 25, 26, 27, 35, 36, 37, 38, 39].map(i => volBytes[i]);
+      const vol = vtSceneVolume(volBytes, params.dust);
+      const halo = [3, 24, 25, 26, 27, 35, 36, 37, 38, 39].map(i => vol[i]);
       this.dustVolume.setScene({
         key: `${this.lastModelKey}|${halo}|${params.alfvenMach},${params.drivingB},${params.localIsm},${params.localBubble},${params.softHaloEdge}`,
         catalogue: data,
         galaxies: data.galaxies ?? [{ ctx: data.structureCtx, place: VT_IDENTITY }],
-        kpcPerUnit: galaxyScale(params), vol: volBytes, ism: params,
+        kpcPerUnit: galaxyScale(params), vol, ism: params,
       });
       this.dustVolume.writeUniforms(this.device.queue, effCamera,
         new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, this.currentData.structureCtx);
@@ -2583,10 +2572,10 @@ export class RenderResources {
   }
 
   private bodiesAsked?: Promise<void>;
-  /** A first system shows once its shader is compiled; until then the galaxy is drawn without it. */
+  /** A first system shows once its shader and tables are made; until then the galaxy is drawn without it. */
   showBodies(scene: BodyScene | null): void {
     if (scene && !this.body.compiled) {
-      this.bodiesAsked = this.body.compile().then(() => {
+      this.bodiesAsked = this.body.prepare(scene).then(() => {
         if (!this.device || this.owner.bodies !== scene) return;
         this.showBodies(scene);
         this.owner.onOpticsReady?.();
@@ -2978,7 +2967,7 @@ export class RenderResources {
       this.deferOptics && !collectDebug && !reference,
     );
     this.setPlaneFormat();
-    this.ensureEmission(!film && !supplements.length);
+    this.ensureEmission(this.telescope!.packed);
     this.ensureBindGroups();
     this.holding = this.deferOptics && this.waitsForShaders(film, supplements.length > 0);
     // Dust march groups over the submit budget go to the queue as they are encoded.
@@ -3139,22 +3128,25 @@ export class RenderResources {
 
   /** This frame draws nothing new: shaders it needs are being made. */
   private holding = false;
-  private asked = false;
+  /** The film, or the layers, whose shaders are being made. */
+  private asked?: string;
   /** What could not be made: tried again when something else is wanted. */
   private gaveUp?: string;
   private waitsForShaders(film: ObsState['filmDevice'], layers: boolean): boolean {
     if (!film && this.telescope!.hold()) return true;
-    if (this.asked) return true;
     const device = this.device!, { format } = this;
     const id = film && film !== 'telescope' ? film : undefined, wants = id ?? 'layers';
+    // Another view does not wait for what this one no longer needs: a film's table may never come.
+    if (this.asked === wants && (id || layers)) return true;
     if (this.gaveUp === wants || !(id ? !FilmPass.ready(device, format, id) || !this.skyLinearPipe : layers && !this.skyLinearPipe)) return false;
-    this.asked = true;
+    this.asked = wants;
     const linear = renderPipeline(device, 'fs_main', { layout: 'auto', vertex: { module: this.skyShaderMod, entryPoint: 'vs_main' },
       fragment: { module: this.skyShaderMod, entryPoint: 'fs_main', targets: [{ format: 'rgba32float' }] } }, true).then(p => { this.skyLinearPipe ??= p; });
     // What cannot be made is left to the frame, which says what is wrong with it.
     void Promise.all([linear, id && FilmPass.warmup(device, format, true), id && FilmPass.loadFilm(id)]).then(() => { this.gaveUp = undefined; }, () => { this.gaveUp = wants; }).then(() => {
       if (this.device !== device) return;
-      this.asked = false; this.opticalFrame = null;
+      if (this.asked === wants) this.asked = undefined;
+      this.opticalFrame = null;
       this.owner.onOpticsReady?.();
     });
     return true;

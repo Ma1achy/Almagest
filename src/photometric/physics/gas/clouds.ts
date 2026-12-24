@@ -54,7 +54,7 @@ const PLACES = 8;
 /** H2 of the gas maps' own patches and complexes (disc-structure.ts) at a place, over what the 64 steps of a ring's table hold of them. */
 export function gathered(field: AnalyticDiscGas, r: number, phi: number): number {
   const s = discStructure(field.frame);
-  const at = (cell: number) => { const { log, gate } = structureAt(s, r, phi, cell); return patchGain(LOG_SIGMA.H2, log, gate) * complexesAt(s, r, phi, cell, gate); };
+  const at = (cell: number) => { const { log, gate } = structureAt(s, r, phi, cell, false); return patchGain(LOG_SIGMA.H2, log, gate) * complexesAt(s, r, phi, cell, gate); };
   return at(.05) / at(2 * Math.PI * r / bins);
 }
 type Site = { r: number; phi: number; e: number; ridge: number; bend: number };

@@ -282,6 +282,8 @@ export interface BenchmarkReport {
     gateDpr1: GateRecord;
   };
   errors: string[];
+  /** The last errors and warnings of the page's console, oldest first. */
+  consoleErrors?: string[];
 }
 
 // ---------------------------------------------------------------- validation
@@ -418,5 +420,6 @@ const report = shape({
 export function validateReport(value: unknown): string[] {
   const errors: string[] = [];
   report(value, '$', errors);
+  if (isObject(value) && value.consoleErrors !== undefined) strings(value.consoleErrors, '$.consoleErrors', errors);
   return errors;
 }

@@ -42,6 +42,11 @@ export interface PassDecl<C> {
   readonly name: string;
   readonly reads: readonly string[];
   readonly writes: readonly string[];
+  /**
+   * Passes this one cannot do without: it reads or adds to what they made, in a form only they leave. Where one of them is left out after
+   * errors, this one is as well, and what it writes keeps the last good content.
+   */
+  readonly needs?: readonly string[];
   /** Timestamp-query slots this pass writes; the executor sets their mask bits when timing. */
   readonly timestampSlots?: readonly number[];
   /** Absent means always enabled. */
@@ -103,12 +108,15 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
     let tsMask = 0;
     named(enc);
     let on = !range?.after, encoded = false;
+    const absent = new Set<string>();
     for (const pass of this.passes) {
       if (!on) {
         on = pass.name === range!.after;
         continue;
       }
-      if (pass.enabled && !pass.enabled(ctx) || ctx.guard?.skips(pass.name)) {
+      const off = pass.enabled && !pass.enabled(ctx);
+      if (!off && (ctx.guard?.skips(pass.name) || pass.needs?.some(n => absent.has(n)))) absent.add(pass.name);
+      if (off || absent.has(pass.name)) {
         if (pass.name === range?.through) break;
         continue;
       }
@@ -168,6 +176,7 @@ export function validateGraph<C extends TimedContext>(graph: PassGraph<C, string
         throw new Error(`${where}: pass '${pass.name}' reads '${r}' before any pass writes it`);
       }
     }
+    for (const n of pass.needs ?? []) if (!seen.has(n)) throw new Error(`${where}: pass '${pass.name}' needs '${n}', which does not come before it`);
     for (const r of pass.writes) written.add(r);
   }
   for (const [tap, decl] of Object.entries(graph.taps) as [string, TapDecl][]) {

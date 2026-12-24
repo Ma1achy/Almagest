@@ -14,3 +14,26 @@ Read at 15bb01cad (first living trace, cloud passes; not yet seen drawn). Before
 8. `get pipe()` still makes the pipeline on the spot when nothing is compiled, which freezes the page for seconds. Draw the ball as before until `compiled`.
 9. The clouds gather over frames. At rest they must end at one picture that hangs on place and time only, not on the way there or on the number of frames.
 10. The tables of water, gas and drops move into the shared substances (`src/engine/matter`) later; add no colour by hand until then.
+
+## Where it meets the sliced air and heat
+
+The planet's air and heat are now computed in slices on `foundation-unify`. The living planet has to use the same steps:
+
+- `longest` belongs in `airSteps` and in `airKey` (`body/air.ts`); `airNow` stays what `airOver` returns.
+- `planet` belongs in `heatKey`, and the living heat in `heatOf` (`body/land/store.ts`), so a kept answer is never one of another planet.
+- `prepare(scene)` in `body/pass.ts` must also call the living pass's `compile(scene)`, so nothing is compiled in the first picture.
+- One mean colour for a whole planet: `LivingPass.mean` and the plain sphere must read the same value, or the planet changes colour where one takes over from the other.
+
+## Shadows of things: the final form
+
+`fn view_share(p: vec3f, n: vec3f, src: u32) -> f32` as in point 1; `p` is in metres. The text comes from `sunViewCode()` in `src/engine/surface/pipes.ts`. The shader that takes it in declares, at bindings of its own:
+
+- `var<uniform> sun_view: SunView;`
+- `var sun_depth: texture_depth_2d_array;`
+- `var sun_near: sampler_comparison;`
+
+The resources are `SunView.uniform`, `.depth` and `.sampler` (`src/engine/light/sun.ts`). `depth` is another texture after the first shadow: bind again when it changes. Multiply direct light only, never the sky's. Once the ground asks for its share itself, the join stops darkening bare ground (`bare` in `src/engine/surface/host.ts`); both at once would count the shadow twice.
+
+## The ground's own shader
+
+`land_hit` in `src/shaders/photometric/body/land.wgsl` is being mended against gaps in the terrain, on `exp/seamless`. Do not change that function here. Its bindings, its structs, `land_h` and the other functions stay as they are, so what builds on them goes on working.

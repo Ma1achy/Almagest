@@ -293,6 +293,7 @@ export const clearTilesPass: FramePass = {
 /** Pass 1d: ellipsoid setup, band LUT and tile counting. */
 export const cullCountPass: FramePass = {
   name: 'cull-count',
+  needs: ['clear-tiles'],
   reads: ['obs', 'splats', 'residuals', 'bandLut', 'lodWeights', 'camOptics'],
   writes: ['projPrims', 'tileBounds', 'tileCounts', 'dustEmit'],
   timestampSlots: [6],
@@ -356,6 +357,7 @@ export const dustVolumePass: FramePass = {
 /** Pass 1e: Extract bright unresolved point stars from projPrims into pyramid brightList. */
 export const extractBrightStarsPass: FramePass = {
   name: 'extract-bright-stars',
+  needs: ['cull-count'],
   reads: ['obs', 'projPrims', 'tileBounds', 'dustVolume', 'autoExpState', 'layer'],
   writes: ['projPrims'],
   enabled: (ctx) =>
@@ -382,6 +384,7 @@ export const extractBrightStarsPass: FramePass = {
 /** Pass 2: single-workgroup exclusive prefix sum across tiles. */
 export const prefixTilesPass: FramePass = {
   name: 'prefix-tiles',
+  needs: ['cull-count'],
   reads: ['obs', 'tileCounts'],
   writes: ['tileOffsets', 'spillDispatch'],
   timestampSlots: [9],
@@ -391,6 +394,7 @@ export const prefixTilesPass: FramePass = {
 /** Pass 3: atomic scatter into contiguous per-tile slices. */
 export const scatterTilesPass: FramePass = {
   name: 'scatter-tiles',
+  needs: ['prefix-tiles'],
   reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'projPrims', 'tileCounts'],
   writes: ['tileEntries', 'tileCursors', 'tileCounts'],
   timestampSlots: [10],
@@ -413,6 +417,7 @@ function dispatchBands(pass: GPUComputePassEncoder, ctx: FrameContext, groups: G
 /** Rank short lists directly, then use the prefix index for longer runs. */
 export const sortTilesPass: FramePass = {
   name: 'sort-tiles',
+  needs: ['scatter-tiles'],
   reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'tileEntries', 'spillDispatch'],
   writes: ['tileOffsets', 'tileEntries'],
   timestampSlots: [11],
@@ -431,6 +436,8 @@ export const sortTilesPass: FramePass = {
 /** Pass 5: 16x16 front-to-back f32 radiative integrator into the emission and transmittance buffers. */
 export const rasterTilesPass: FramePass = {
   name: 'raster-tiles',
+  // Unsorted lists have the same form and blend in the wrong order.
+  needs: ['sort-tiles'],
   reads: [
     'obs',
     'projPrims',
@@ -482,6 +489,9 @@ export const autoExposurePass: FramePass = {
     p.setBindGroup(0, b.autoExpAdaptBg);
     p.dispatchWorkgroups(1);
     p.end();
+    // The reduction empties the bins. A detector-only frame that meters the
+    // same image again (a new pattern) must fill them itself.
+    if (ctx.telescope) ctx.telescope.metered = false;
   },
 };
 
@@ -727,7 +737,8 @@ export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.displa
     // The scene already sits in the telescope input: no copy.
     { ...telescopePass, encode: (enc, ctx) => ctx.telescope!.encode(enc, ctx.timestampWrites(13, ctx.tsOn),
       ctx.filterLayer, ctx.filterRaster, true, ctx.runAutoExposure) },
-    autoExposurePass, wingsPass, lookPass, composeDisplayPass],
+    // All four take the telescope's image for this frame's; the wings add to it.
+    ...[autoExposurePass, wingsPass, lookPass, composeDisplayPass].map(p => ({ ...p, needs: ['telescope'] }))],
   { display: { resource: 'displayTarget' } },
 );
 

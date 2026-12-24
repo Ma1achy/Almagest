@@ -186,7 +186,14 @@ try {
     const list = (title, names) => { console.log(`\n${title}: ${names.length}`); for (const n of names) { const why = reason(n); if (!why) failed++; console.log(`  ${why ? '' : 'FAULT '}${n}${passes.hollow.includes(n) ? ' (empty body)' : ''}${why ? `: ${why}` : ''}`); } };
     console.log(`\nDrawn and run with its real body: ${drawn.size}\n  ${[...drawn].join(', ')}`);
     list('Compiled only', only); list('Never reached', never);
-    for (const n of Object.keys(known)) if (![...only, ...never].some(x => x === n || (n.endsWith('/') && x.startsWith(n)))) { failed++; console.log(`  FAULT ${n} is reached now: take it off compile-wgsl-known.json`); }
+    // A file is reached when a function of it was compiled, a pass when it was drawn. A pass that no view made was not reached: it is
+    // in neither list above, so it is named here with its reason and still owed.
+    // A label may change while the entry point stays, so a name that nothing was made under counts as drawn if its entry point was.
+    const file = n => /\/$|\.wgsl$/.test(n), entry = n => n.split(' ').pop(), entries = new Set(passes.real.map(entry));
+    const reached = n => drawn.has(n) || !passes.made.includes(n) && entries.has(entry(n));
+    const unmade = Object.keys(known).filter(n => !file(n) && !passes.made.includes(n) && !reached(n));
+    list('Never made by the views here', unmade);
+    for (const n of Object.keys(known)) if (file(n) ? !never.some(x => x === n || (n.endsWith('/') && x.startsWith(n))) : reached(n)) { failed++; console.log(`  FAULT ${n} is reached now: take it off compile-wgsl-known.json`); }
   }
   if (whole) console.log(`${mods.length} modules compiled, ${failed} faults.`);
 } finally { await browser.close(); await server.close(); }

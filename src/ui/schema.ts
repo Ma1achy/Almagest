@@ -635,6 +635,8 @@ export function createSchema(session: RendererSession, actions: {
   section = 'Rendering';
   p('qualityTier', 'Quality', {options: {'Balanced · 32k': 'laptop_32k', 'High · 96k': 'desktop_96k', 'Ultra · 180k': 'ultra_180k'},
     write: value => session.applyQualityTier(value as typeof session.qualityTier)});
+  add('systemBodies', 'Bodies of a star system', {range: [4, 32, 1], visibleWhen: () => !!session.starSystem?.system,
+    read: () => session.starSystem.most, write: value => session.starSystem.setMost(Number(value))});
   let developer = new URLSearchParams(globalThis.location?.search).get('dev') === '1';
   add('developer', 'Developer tools', {transient: true, kind: 'diagnostic', read: () => developer, write: value => { developer = !!value; }});
   section = 'Diagnostics';
@@ -647,7 +649,6 @@ export function createSchema(session: RendererSession, actions: {
     visibleWhen: () => developer && debug.showOctree});
   d('showHierarchyTree', 'Hierarchy tree');
   d('showMortonBricks', 'Morton bricks');
-  d('showSplatEllipses', 'Splat ellipses');
   d('showAxesAndDustBox', 'Galactic axes');
   const hierarchy = session.renderer.getHierarchy();
   const setDepth = (v: Value) => hierarchy.setRuntimeConfig({maxLevel: Number(v)});

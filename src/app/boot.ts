@@ -7,7 +7,6 @@ import { NO_FLY_INPUT, RendererSession, defaultSessionState } from '../session/r
 import { cameraViewKey, defaultCamera } from '../core/camera';
 import { instrumentFor } from '../core/camera-state';
 import { renderDebugOverlay, screenRay, type OctreeDebug } from '../photometric/debug-overlay';
-import { exportSplatsToDotSplat, exportSplatsToPly } from '../photometric/export';
 import { INITIAL_SCENARIO } from '../photometric/generated/config';
 import { allowReload, keepState, takeState } from '../photometric/gpu/recovery';
 import { installViewerApi } from './viewer-api';
@@ -16,7 +15,6 @@ import { capture } from '../ui/capture';
 import { tellProgress } from '../progress';
 import { shaders } from '../photometric/gpu/pipelines';
 import { ahead } from '../photometric/film/halation';
-import { downloadBlob } from '../ui/download';
 import { Engine } from '../ui/engine';
 import { onFilm } from '../ui/film-parts';
 import { besideLink, createHistory, readLink } from '../ui/history';
@@ -28,17 +26,13 @@ export async function boot(ui: Interface): Promise<void> {
   const {digicam, glass} = ui;
   tellProgress({ step: 'load', done: 1, of: 1 });
   ahead.fetch = (name, quiet) => ui.files.named(name, quiet);
-  // Until the first true picture every shader counts; later only those a picture is held for.
-  let held: { made: number; of: number } | null = null, standing = false;
-  shaders.hear = () => {
-    if (!standing) tellProgress({ step: 'prepare', done: shaders.made, of: shaders.asked });
-    else if (held) tellProgress({ step: 'prepare', done: Math.min(held.of, shaders.made - held.made), of: held.of });
-  };
+  // The bar is for the start alone. After the first true picture nothing tells of a wait: the picture before stays until the next is there.
+  let standing = false;
+  shaders.hear = () => tellProgress({ step: 'prepare', done: shaders.made, of: shaders.asked });
   const heard = (tel: { held?: boolean; stands?: boolean }) => {
-    if (!standing && tel.stands) { standing = true; digicam.wait.stands(); digicam.waited(); digicam.touch(); glass.ask(); }
-    if (!standing) return;
-    if (tel.held && !held && shaders.asked > shaders.made) { held = { made: shaders.made, of: shaders.asked - shaders.made }; shaders.hear!(); }
-    else if (!tel.held && held) { const { of } = held; held = null; tellProgress({ step: 'prepare', done: of, of }); }
+    if (!standing && tel.stands) { standing = true; shaders.hear = undefined; digicam.wait.stands(); digicam.waited(); digicam.touch(); glass.ask(); }
+    // A file that failed for a film no longer in the camera is nobody's concern.
+    if (standing && !tel.held && digicam.wait.forget()) { digicam.touch(); glass.ask(); }
   };
   const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
   const overlayCanvas = document.getElementById('debug-overlay') as HTMLCanvasElement;
@@ -113,14 +107,6 @@ export async function boot(ui: Interface): Promise<void> {
   const beside = besideLink(opened);
   if (fromHash && beside) engine.putExtra(beside as ReturnType<Engine['extra']>);
 
-  Object.assign(digicam.out, {
-    exportScene(format: 'ply' | 'splat') {
-      const data = renderer.splatBuffers;
-      if (!data) return false;
-      downloadBlob((format === 'ply' ? exportSplatsToPly : exportSplatsToDotSplat)(data.splats, data.count), `almagest-${session.params.seed}.${format}`, 'application/octet-stream');
-      return true;
-    },
-  });
   const setGuiVisible = (visible: boolean) => { if (digicam.hidden === visible) digicam.act('hide'); glass.ask(); };
   installViewerApi(session, digicam, {syncModeUi: changed, applyPreset: id => engine.loadScene(id), runSurprise: () => engine.surprise(), setAllGuiVisible: setGuiVisible, switchCameraMode: mode => engine.setMode(mode)});
   digicam.out.benchmark = installBenchmark(session, canvas, digicam, () => glass.ask(), () => keepState(history.hash()));
