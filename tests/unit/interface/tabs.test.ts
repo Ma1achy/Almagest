@@ -52,14 +52,13 @@ describe('a row of tabs', () => {
 });
 
 describe('settings', () => {
-  it('are Controls, Video, Audio, Engine and About, and nothing that was there is gone', () => {
-    const { m, engine } = rig(); m.attach(engine); m.out.benchmark = { suites: [['quick', 'Quick']], run() {} }; engine.control('developer')!.write!(true); m.open('settings');
+  it('are Controls, Video, Audio and About, and nothing that was there is gone', () => {
+    const { m, engine } = rig(); m.attach(engine); m.out.benchmark = { suites: [['quick', 'Quick']], run() {} }; m.open('settings');
     const ids = (tab: string, sub = 0) => m.rows({ id: 'settings', tab: m.tabs().indexOf(tab), sub, row: 0, top: 0 }).map(r => r.id);
-    expect(m.tabs()).toEqual(['Controls', 'Video', 'Audio', 'Engine', 'About']);
+    expect(m.tabs()).toEqual(['Controls', 'Video', 'Audio', 'About']);
     expect(ids('Controls')).toEqual(expect.arrayContaining(['stay-fast', 'mouseTurn', 'mouseInvertY', 'bind-map', 'reset'])); expect(ids('Controls', 1)).toEqual(expect.arrayContaining(['padTurn', 'dead', 'curve', 'padInvertY', 'bind-map', 'reset'])); expect(ids('Controls', 2)).toContain('touchTurn');
     for (const sub of [0, 1, 2]) expect(ids('Controls', sub).slice(0, 4)).toEqual(ids('Controls').slice(0, 4));
     expect(ids('Video')).toEqual(expect.arrayContaining(['resolution', 'frames', 'qualityTier', 'displayGamut', 'size', 'effect', 'fade', 'marks'])); expect(ids('Audio')).toEqual(expect.arrayContaining(['sound', 'volume', 'output', 'volume-interface', 'beeps']));
-    expect(ids('Engine')[1]).toBe('bench-quick'); expect(ids('Engine')).toEqual(expect.arrayContaining(['fps', 'gpu', 'cpu', 'showOctree', 'shaderDebugMode']));
     expect(m.rows({ id: 'places', tab: 2, row: 0, top: 0 }).map(r => r.id)).toEqual(expect.arrayContaining(['link', 'file']));
     for (const t of m.tabs()) for (const s of [0, 1, 2]) for (const r of m.rows({ id: 'settings', tab: m.tabs().indexOf(t), sub: s, row: 0, top: 0 })) expect(r.name + (r.text ?? '')).not.toMatch(/splat|32k|undefined/i);
   });

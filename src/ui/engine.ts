@@ -582,6 +582,11 @@ export class Engine {
   }
   /** Where the visitor stands while the eye is out: m of the system, or units of the scene. */
   you(): V3 | null { return this.home ? this.homeAt() : null; }
+  /** Where the eye is, for the overlay and reports, from the middle of the galaxy or of the frame in a star system: the frame, the place in it, and the clock in seconds. */
+  whereabouts(): { frame: string; place: string; seconds: number } {
+    const p = cameraPlace(this.session.camera, this.frames), cell = p.cell.some(Boolean) ? `, cell ${p.cell.join(' ')}` : '', from = this.system ? p : convert(p, this.frames.scene), m = this.metres(from.frame), at = from.offset.map(x => x * m), far = Math.max(...at.map(Math.abs)) > 1e15, k = far ? 1e3 * M_PER_PC : 1e3;
+    return { frame: p.frame.id + cell, place: 'At ' + at.map(x => far ? (x / k).toFixed(4) : say.grouped(x / k, 1)).join(', ') + (far ? ' kpc' : ' km'), seconds: seconds(this.session.clock.now) };
+  }
   /** m from where the visitor stands to the edge of a ball. */
   fromYou(id: string) { const b = this.sphere(id)!, y = this.you() ?? this.here().offset as V3; return Math.max(0, len(add(y, b.position, -1)) - b.radiusM); }
   closeMap() {

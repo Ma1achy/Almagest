@@ -45,7 +45,7 @@ const KEPT: Record<string, string> = {
   Tab: 'Tab walks through the buttons of the page.',
   Mod: 'Ctrl or ⌘ with another key belongs to the browser: with W it would close this page.',
   Alt: 'Alt opens the browser’s own menu on some machines. It can be held with the wheel.',
-  F1: 'F1 opens the browser’s help.', F3: 'F3 is the browser’s own search.', F5: 'F5 loads the page again.', F6: 'F6 goes to the address line.', F7: 'F7 is the browser’s text cursor.', F11: 'F11 is the browser’s full screen.', F12: 'F12 opens the browser’s tools.',
+  F1: 'F1 opens the browser’s help.', F5: 'F5 loads the page again.', F6: 'F6 goes to the address line.', F7: 'F7 is the browser’s text cursor.', F11: 'F11 is the browser’s full screen.', F12: 'F12 opens the browser’s tools.',
   CapsLock: 'Caps Lock does not say when it is let go on every machine.', NumLock: 'Num Lock changes the number pad.', ScrollLock: 'Scroll Lock switches a lamp and is not held.',
   PrintScreen: 'Print Screen belongs to the system.', ContextMenu: 'This key opens a menu of the browser.', Pause: 'Pause does not say when it is let go.',
   KanaMode: 'This key changes the writing system.', Lang1: 'This key changes the writing system.', Lang2: 'This key changes the writing system.', Lang3: 'This key changes the writing system.', Lang4: 'This key changes the writing system.', Lang5: 'This key changes the writing system.', Convert: 'This key changes the writing system.', NonConvert: 'This key changes the writing system.',
