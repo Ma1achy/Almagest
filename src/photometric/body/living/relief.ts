@@ -139,7 +139,7 @@ export function livingMatter(w: Living, d: V3, s: LivingSheet, i: number, rise: 
   take(6, 0.93 * wood);
   // Grass shows its soil between; where it is dry it is straw, of the brightness of sand.
   const g = left * grass; o[6]! += 0.62 * g * (1 - 0.6 * dry); o[1]! += 0.22 * g; o[3]! += g * (0.16 + 0.372 * dry); left -= g;
-  const sand = dry * sat(0.45 + 0.6 * n(11, 809) + 0.35 * fine(14000, 810)); o[1]! += left * (0.25 + 0.5 * sand); o[2]! += left * 0.45 * dry * (1 - 0.6 * sand); left -= left * (0.25 + 0.5 * sand) + left * 0.45 * dry * (1 - 0.6 * sand); o[3]! += Math.max(left, 0) * 0.8; o[4]! += Math.max(left, 0) * 0.2;
+  const sand = dry * sat(0.45 + 0.6 * n(11, 809) + 0.35 * fine(14000, 810)); o[1]! += left * (0.2 + 0.38 * sand); o[5]! += left * (0.05 + 0.12 * sand); o[2]! += left * 0.45 * dry * (1 - 0.6 * sand); left -= left * (0.25 + 0.5 * sand) + left * 0.45 * dry * (1 - 0.6 * sand); o[3]! += Math.max(left, 0) * 0.8; o[4]! += Math.max(left, 0) * 0.2;
   const all = o.reduce((a, b) => a + b, 0); for (let k = 0; k < o.length; k++) o[k]! /= all;
   out.loose = sat(1 - rock);
   const k = clamp(0.02 + 0.25 * rock + 0.1 * s.rubble[i]! * (1 - wood), 0.002, 0.4) * (1 - 0.9 * snow), over = (D: number) => k * Math.exp(-(1.79 + 0.152 / k) * D);

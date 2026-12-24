@@ -66,6 +66,8 @@ export class LivingClouds {
 
   /** Still something to come: pages, shadows, or rays of a view that stands. */
   get settling() { return !this.failed && (this.building || this.job || !this.passes || this.stood < COSTS[this.grade].settle); }
+  /** Seen at least once with all its pages: enough for a quick look. */
+  get seen() { return this.ready && !this.building && !this.job && this.stood > 0; }
   get grade(): 'cheap' | 'usual' | 'fine' { const c = this.planet?.clouds; return c === 'cheap' || c === 'fine' ? c : 'usual'; }
   get ready() { return !!this.passes && this.pages.length === CLOUD_PAGES; }
 

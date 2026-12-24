@@ -128,8 +128,8 @@ function climate(p: Planet, h: Float32Array) {
   for (let i = 0; i < n; i++) {
     const T = warmth[i]! - lapse(p) * H[i]!, r = q[i]! / holds(T), wetness = sat(rain[i]! / 1.8), x = Math.abs(d2(at[i]!)) / edge;
     // Heaps over warm wet ground and trades; layers in the storms' belts and over cool sea under sinking air (Klein and Hartmann 1993); high ice where it rains.
-    heaps[i] = clamp(0.12 + 0.5 * r * smooth(278, 296, T) + (sea[i] ? 0.08 : 0) - 0.12 * smooth(0.5, 0.2, r), 0.02, 0.75);
-    decks[i] = clamp(0.62 * Math.exp(-(((x - 1.8) / 0.6) ** 2)) * (0.5 + 0.5 * wetness) + (sea[i] ? 0.4 * Math.exp(-(((x - 0.85) / 0.3) ** 2)) * smooth(0.2, -0.6, noise(at[i]![0] * 2, at[i]![1] * 2, at[i]![2] * 2, p.seed + 460)) : 0) + 0.3 * smooth(1.6, 2.6, x), 0, 0.85);
+    heaps[i] = clamp(0.05 + 0.3 * r * smooth(276, 296, T) + (sea[i] ? 0.03 : 0) - 0.1 * smooth(0.5, 0.2, r), 0.01, 0.5);
+    decks[i] = clamp(0.48 * Math.exp(-(((x - 1.8) / 0.6) ** 2)) * (0.5 + 0.5 * wetness) + (sea[i] ? 0.4 * Math.exp(-(((x - 0.85) / 0.3) ** 2)) * smooth(0.2, -0.6, noise(at[i]![0] * 2, at[i]![1] * 2, at[i]![2] * 2, p.seed + 460)) : 0) + 0.3 * smooth(1.6, 2.6, x), 0, 0.85);
     high[i] = clamp(0.06 + 0.42 * wetness + 0.16 * Math.exp(-(((x - 1.6) / 0.6) ** 2)), 0, 0.7);
   }
   return { warmth, rain, heaps, decks, high, east, north };

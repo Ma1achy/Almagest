@@ -64,12 +64,13 @@ export function column(p: Planet, g: Globe, W: readonly Whirl[], d: V3, texelKm:
   const wide = 0.62 * n(5.5, 0) + 0.5 * n(12, 1) + 0.4 * n(27, 2) + 0.32 * n(61, 3), small = 0.36 * fine(52, 4) + 0.33 * fine(23, 5) + 0.3 * fine(10, 6) + 0.26 * fine(4.4, 7) + 0.2 * fine(1.9, 8), all = wide + small;
   // Cover to a threshold of a field of about unit spread; the share above it is the cover.
   const over = (cover: number, x: number, soft: number) => smooth(-soft, soft, x + 2.05 * Math.log(Math.max(cover, 1e-3) / Math.max(1 - cover, 1e-3)) / 3.3 - 0);
-  const cells = 0.7 * n(33, 10) + 0.5 * fine(38, 11) + 0.55 * fine(15, 12) + 0.5 * fine(6, 13) + 0.42 * fine(2.6, 14), base = Math.max(0.35 + 0.012 * Math.max(T - 283, 0) * 3, 0.3), dry = 1 - clear;
-  const lowK = c0 * dry, low = over(lowK, cells + 0.35 * wide, 0.42), tall = 0.5 + 1.9 * sat(0.5 + 0.35 * cells) * (0.55 + 0.45 * smooth(280, 300, T));
+  // Heaps stand together in clusters, along lines and rings, with wide clear air between; what a texel cannot part is thinner, as the mean is.
+  const parted = sat(5 / texelKm), cells = 0.55 * n(9, 9) + 0.5 * n(21, 10) + 0.5 * fine(38, 11) + 0.55 * fine(15, 12) + 0.5 * fine(6, 13) + 0.42 * fine(2.6, 14), base = Math.max(0.35 + 0.012 * Math.max(T - 283, 0) * 3, 0.3), dry = 1 - clear;
+  const lowK = c0 * dry, low = over(lowK, cells + 0.3 * wide, 1.15 - 0.8 * parted), tall = 0.5 + 1.9 * sat(0.5 + 0.35 * cells) * (0.55 + 0.45 * smooth(280, 300, T));
   // Layers of the belts and the storms' arms; towers where it rains in the warm.
-  const storm = sat(deep), layer = Math.max(over(k0 * dry * (1 - 0.35 * band), all, 0.5), storm * smooth(-1.1, 0.5, all + 1.5 * storm - 0.5)), towers = smooth(292, 299, T) * smooth(1.2, 3.2, rain) * smooth(0.65, 1.5, 0.75 * wide + 0.6 * cells);
+  const storm = sat(deep), layer = Math.max(over(k0 * dry * (1 - 0.35 * band), all, 0.75) ** 1.4, storm * smooth(-1.1, 0.5, all + 1.5 * storm - 0.5)), towers = smooth(292, 299, T) * smooth(1.2, 3.2, rain) * smooth(0.75, 1.7, 0.75 * wide + 0.6 * cells);
   const second = Math.max(layer, towers), high = over(sat(h0 * dry + 0.35 * storm), 0.8 * wide + 0.6 * n(18, 20) + 0.35 * small, 0.9), H = p.gases.h2 ? 3 : clamp(8.4 * 9.81 / p.gravity / 8.4, 0.5, 2);
-  o[at] = base * H; o[at + 1] = (base + tall) * H; o[at + 2] = low > 0.02 ? 22 * low : 0;
+  o[at] = base * H; o[at + 1] = (base + tall) * H; o[at + 2] = low > 0.02 ? (2.2 + 20 * parted) * low ** (1.5 - 0.5 * parted) : 0;
   o[at + 3] = (towers > layer ? 0.9 : 1.5 + 0.8 * sat(0.5 + 0.4 * n(9, 21))) * H; o[at + 4] = o[at + 3]! + (towers > layer ? 5 + 6 * towers : 0.7 + 3.6 * storm + 0.7 * sat(all * 0.5 + 0.5)) * H; o[at + 5] = second > 0.02 ? (towers > layer ? 9 : 11) * second ** 1.3 : 0;
   o[at + 6] = 8.2 * H; o[at + 7] = (9.2 + 1.4 * high) * H; o[at + 8] = high > 0.03 ? 0.42 * high ** 1.6 : 0;
   o[at + 9] = towers > layer ? 0.9 : 0.25 * sat(cells); o[at + 10] = sat(0.9 - 0.5 * k0); o[at + 11] = rain * second;
