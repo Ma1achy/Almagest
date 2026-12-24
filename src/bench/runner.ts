@@ -129,6 +129,8 @@ export interface RunnerOptions {
   onCheckpoint?: (checkpoint: BenchCheckpoint) => void;
   /** Called when a run starts drawing, so a page ended during it can skip it on reload. */
   onRunStart?: (runId: string) => void;
+  /** The last errors and warnings of the console, for the report. */
+  consoleErrors?: () => string[];
   /** How long to wait for the app to reconnect a lost device before giving up (default 20 s). */
   recoveryWaitMs?: number;
   /** End at once with this reason: the remaining runs are recorded as not reached. */
@@ -155,7 +157,14 @@ export interface BenchCheckpoint {
   baseBytes: number | null;
   perPixelBytes: number | null;
   reloads: number;
+  /** The device as it was before the reload: afterwards there may be none to describe. */
+  device?: DeviceRecord | null;
+  /** Errors and warnings of the console before the reload. */
+  consoleErrors?: string[];
 }
+
+/** Lines of the console kept for the report. */
+export const CONSOLE_LINES = 30;
 
 /** Below this per extra pixel the calibration is not trusted (two rgba32f per-pixel buffers). */
 const MIN_PER_PIXEL_BYTES = 32;
@@ -695,10 +704,20 @@ export class BenchmarkRunner {
       deviceEvents: [...this.events], flightIntervals: [...this.flightIntervals], refreshMs: this.refreshMs,
       interrupted: this.interrupted, inProgress: null, editedScenes: [...this.editedScenes],
       baseBytes: this.baseBytes, perPixelBytes: this.perPixelBytes, reloads: this.reloads,
+      device: this.device, consoleErrors: this.consoleErrors(),
     };
   }
 
   private readonly editedScenes = new Set<string>();
+  private runs: RunRecord[] = [];
+  private createdAt = '';
+  private device: DeviceRecord | null = null;
+  private quality: QualityRecord | null = null;
+  private overheadRecord: OverheadRecord | null = null;
+
+  private consoleErrors() {
+    return [...this.options.resume?.consoleErrors ?? [], ...this.options.consoleErrors?.() ?? []].slice(-CONSOLE_LINES);
+  }
 
   async run(): Promise<BenchmarkReport> {
     const {host, engine, suite} = this;
@@ -708,6 +727,8 @@ export class BenchmarkRunner {
     this.estimate = estimateDurationMs(suite, s => engine.poseCounts(s));
     const createdAt = resume?.createdAt ?? this.options.createdAt ?? new Date().toISOString();
     const runs: RunRecord[] = resume ? [...resume.runs] : [];
+    this.runs = runs;
+    this.createdAt = createdAt;
     if (resume) {
       this.errors = [...resume.errors];
       this.events = [...resume.deviceEvents];
@@ -722,12 +743,12 @@ export class BenchmarkRunner {
       this.event('resumed', 'continued after a page reload');
     }
     const state = engine.begin();
-    const quality = engine.quality();
-    // Read the device now: after a loss there may be no adapter to describe.
-    const device = host.device();
+    this.quality = engine.quality();
+    // Read the device now: after a loss there may be no adapter to describe, and after a reload without one the record of before stands.
+    const seen = host.device();
+    this.device = seen.adapter || !resume?.device ? seen : {...resume.device};
     let cancelled = false;
     let aborted: string | null = null;
-    let overhead: OverheadRecord | null = null;
     const view = host.view();
     // Native and DPR 1 coincide on a DPR 1 display: run that size once.
     const duplicateNative = view.dpr === 1;
@@ -754,6 +775,8 @@ export class BenchmarkRunner {
       this.losses.push({optics: killed.optics.id, area: lostArea(record)});
       this.events.push({t: round3(host.now() - this.started), at: new Date().toISOString(), run: killed.id, kind: 'lost',
         reason: 'the page was ended during this run'});
+      // Kept at once: the page may end again before the next run is over, and then this one must not be tried anew.
+      this.options.onCheckpoint?.(this.checkpoint(resume!.nextRun + 1, runs, createdAt));
     }
     if (engine.backend === 'webgpu') {
       const status = engine.gpuStatus();
@@ -907,7 +930,7 @@ export class BenchmarkRunner {
       if (!cancelled && !aborted) {
         try {
           await this.awaitDevice();
-          overhead = await this.overhead();
+          this.overheadRecord = await this.overhead();
         } catch (error) {
           if (error instanceof Cancelled) cancelled = true;
           else if (error instanceof DeviceUnavailable) aborted = `No graphics device: ${error.message}`;
@@ -927,20 +950,26 @@ export class BenchmarkRunner {
         this.errors.push(`restore: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
+    return this.report(cancelled, aborted);
+  }
+
+  /** What there is so far, for a stop that cannot wait for the runner: a graphics device may never answer again. */
+  partial(): BenchmarkReport { return this.report(true, null); }
+
+  private report(cancelled: boolean, aborted: string | null): BenchmarkReport {
+    const {host, engine, suite} = this;
     // Runs never reached after a cancel or a lost device.
-    for (const run of this.plan.slice(runs.length)) {
-      runs.push(aborted ? {...this.emptyRun(run, 'skipped', `not reached: ${aborted}`),
-        limit: {kind: 'deviceLost', estimateBytes: null, budgetBytes: null, peakBytes: null, detail: aborted}}
-        : this.emptyRun(run, 'cancelled', 'Cancelled'));
-    }
-    device.refreshHz = this.refreshMs ? round3(1000 / this.refreshMs) : null;
+    const runs = [...this.runs, ...this.plan.slice(this.runs.length).map(run => aborted
+      ? {...this.emptyRun(run, 'skipped', `not reached: ${aborted}`),
+        limit: {kind: 'deviceLost' as const, estimateBytes: null, budgetBytes: null, peakBytes: null, detail: aborted}}
+      : this.emptyRun(run, 'cancelled', 'Cancelled'))];
     const memory = engine.memory();
     return {
       schema: BENCH_SCHEMA,
       schemaVersion: BENCH_SCHEMA_VERSION,
       scenarioSetVersion: SCENARIO_SET_VERSION,
       suite: suite.id,
-      createdAt,
+      createdAt: this.createdAt,
       durationMs: round3(host.now() - this.started),
       completed: !cancelled && !aborted && runs.every(r => r.status !== 'cancelled'),
       cancelled,
@@ -950,16 +979,17 @@ export class BenchmarkRunner {
       memoryBudget: {...host.memoryBudget(), baseBytes: this.baseBytes, perPixelBytes: this.perPixelBytes},
       interrupted: this.interrupted,
       build: host.build(),
-      device,
-      quality,
+      device: {...this.device ?? host.device(), refreshHz: this.refreshMs ? round3(1000 / this.refreshMs) : null},
+      quality: this.quality ?? engine.quality(),
       qualityTiers: null,
       boot: engine.boot(),
       memory: {peakTrackedBytes: memory?.peakBytes ?? null, liveTrackedBytes: memory?.liveBytes ?? null},
-      profilingOverhead: overhead,
+      profilingOverhead: this.overheadRecord,
       runs,
       summary: {...summarise(runs), gate: gate(runs, this.flightIntervals, this.refreshMs),
         gateDpr1: gate(runs, this.flightIntervals, this.refreshMs, GATE_DPR1)},
       errors: this.errors,
+      consoleErrors: this.consoleErrors(),
     };
   }
 }
@@ -1088,6 +1118,6 @@ export function resumeFrom(report: BenchmarkReport, previous: BenchCheckpoint | 
     interrupted: report.interrupted, inProgress: null,
     editedScenes: [...new Set([...previous?.editedScenes ?? [], ...done.filter(r => r.edits).map(r => r.scene)])],
     baseBytes: report.memoryBudget.baseBytes, perPixelBytes: report.memoryBudget.perPixelBytes,
-    reloads: report.reloads + 1,
+    reloads: report.reloads + 1, device: report.device, consoleErrors: report.consoleErrors ?? [],
   };
 }
