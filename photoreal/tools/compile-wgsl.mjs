@@ -41,21 +41,23 @@ try {
     };
     // Pipelines as the renderer makes them, against their real layouts. Those with long bodies get an empty one with the
     // same resources (wgsl-skeleton.mjs): in software the real march takes minutes. FULL=1: every body real.
-    const sources = new WeakMap(), titles = new WeakMap(), bound = new WeakMap(), idle = globalThis.__gpuIdle = new Set(), done = new Set(), errors = globalThis.__gpuErrors = [], ran = globalThis.__gpuRan = { pipelines: 0, empty: 0, left: [], groups: 0, dispatches: 0, draws: 0 };
+    const sources = new WeakMap(), titles = new WeakMap(), bound = new WeakMap(), idle = globalThis.__gpuIdle = new Set(), done = new Set(), errors = globalThis.__gpuErrors = [], allMade = globalThis.__gpuMade = new Set(), allReal = globalThis.__gpuReal = new Set(), hollow = globalThis.__gpuHollow = new Set(), ran = globalThis.__gpuRan = { pending: 0, pipelines: 0, empty: 0, left: [], groups: 0, dispatches: 0, draws: 0 };
     const note = (what, e) => { const m = `${what}: ${e?.message ?? e}`; if (!errors.includes(m)) errors.push(m); };
     const made = D.createShaderModule;
     D.createShaderModule = function (d) { const m = made.call(this, d); sources.set(m, d.code); return m; };
     const ask = GPUAdapter.prototype.requestDevice;
     GPUAdapter.prototype.requestDevice = async function (...a) { const d = await ask.apply(this, a); d.addEventListener('uncapturederror', e => note('uncaptured', e.error)); d.lost.then(i => { if (i.reason !== 'destroyed') note('device lost', i); }); return d; };
     for (const name of ['createComputePipeline', 'createComputePipelineAsync', 'createRenderPipeline', 'createRenderPipelineAsync']) {
-      const real = D[name];
+      const make0 = D[name];
       D[name] = function (d) {
         ran.pipelines++;
-        const source = d.compute && sources.get(d.compute.module), entry = d.compute?.entryPoint ?? /@compute[\s\S]*?fn\s+(\w+)/.exec(source ?? '')?.[1];
+        let bare = false; const source = d.compute && sources.get(d.compute.module), entry = d.compute?.entryPoint ?? /@compute[\s\S]*?fn\s+(\w+)/.exec(source ?? '')?.[1];
         // The starlight fill takes its layout from the shader; its empty body names the same resources.
         const s = source && !full && (d.layout !== 'auto' || /^starlight/.test(d.label ?? '')) ? skeleton(source, entry) : null;
-        if (s && s.calls > 6000) { ran.empty++; ran.left.push(`${d.label ?? ''} ${entry}`.trim()); d = { label: d.label, layout: d.layout, compute: { ...d.compute, module: make.call(this, { code: s.code, label: `${d.label ?? ''} ${entry}` }), entryPoint: entry, constants: undefined } }; }
-        const out = real.call(this, d), title = `${d.label ?? sources.get(d.vertex?.module)?.match(/fn (\w+)/)?.[1] ?? ''} ${entry ?? d.fragment?.entryPoint ?? ''}`.trim();
+        if (s && s.calls > 6000) { bare = true; ran.empty++; ran.left.push(`${d.label ?? ''} ${entry}`.trim()); d = { label: d.label, layout: d.layout, compute: { ...d.compute, module: make.call(this, { code: s.code, label: `${d.label ?? ''} ${entry}` }), entryPoint: entry, constants: undefined } }; }
+        const out = make0.call(this, d), title = `${d.label ?? sources.get(d.vertex?.module)?.match(/fn (\w+)/)?.[1] ?? ''} ${entry ?? d.fragment?.entryPoint ?? ''}`.trim();
+        allMade.add(title); if (bare) hollow.add(title);
+        if (name.endsWith('Async')) { ran.pending++; out.catch(() => {}).finally(() => { ran.pending--; }); }
         // A renderer made anew makes its pipelines again: once run is enough.
         if (!done.has(title)) idle.add(title);
         if (!name.endsWith('Async')) { titles.set(out, title); return out; }
@@ -67,7 +69,7 @@ try {
     for (const [proto, key, names] of [[GPUComputePassEncoder.prototype, 'dispatches', ['dispatchWorkgroups', 'dispatchWorkgroupsIndirect']],
       ...[GPURenderPassEncoder, GPURenderBundleEncoder].map(E => [E.prototype, 'draws', ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect']])]) {
       wrap(proto, 'setPipeline', function (p) { bound.set(this, p); });
-      for (const n of names) wrap(proto, n, function () { const t = titles.get(bound.get(this)); ran[key]++; idle.delete(t); done.add(t); if (/^layer front/.test(t)) ran.layer = true; });
+      for (const n of names) wrap(proto, n, function () { const t = titles.get(bound.get(this)); ran[key]++; idle.delete(t); done.add(t); if (!hollow.has(t)) allReal.add(t); if (/^layer front/.test(t)) ran.layer = true; });
     }
   }, process.env.FULL === '1');
   // A pipeline the app gives up on is reported here, not as an uncaptured error.
@@ -93,11 +95,8 @@ try {
   states.splice(3, 0, { system: 'near', camera: { nearClip: undefined } }, { system: 'suns', obs: { cameraPreset: 'human_eye' } }, { obs: { cameraPreset: undefined } });
   // From outside again, with everything loaded: only a distant camera asks for the pages.
   // Jets of young stars: the march and the point pass with stored flows in them.
-  states.push({ obs: { darkMatter: true } }, { obs: { darkMatter: undefined }, params: { jets: 2 } }, { preset: 'milky_way', params: { jets: 0 }, path: 'face' });
+  states.push({ obs: { darkMatter: true }, asks: ['dark matter'] }, { obs: { darkMatter: undefined }, params: { jets: 2 }, asks: ['dust march, stored flows'] }, { preset: 'milky_way', params: { jets: 0 }, path: 'face', asks: ['closure march', 'closure read'] });
   const NEEDED = ['body trace', 'layer front', 'telescope wings', 'dust march', 'hii-build', 'remnant-build', 'vt-fill', 'starlight fill', 'starlight', 'stellar source', 'look', 'closure march', 'closure read', 'dark matter', 'dust march, stored flows'];
-  // Files no pipeline asks for. Any other that is missing is a fault: a clean result must mean every shader was read.
-  const ABSENT = ['photometric/dust-composition.wgsl', 'photometric/dust-field-probe.wgsl', 'photometric/body/ground.wgsl', 'photometric/specials/splats-to-samples.wgsl',
-    'photometric/volume/neb-fields.wgsl', 'photometric/volume/neb-fields-probe.wgsl'];
   await page.evaluate(() => { globalThis.__besideRegion = async (params) => {
     const [{ generateProceduralSplats }, { frontAge, CLOUD_N }, { hasCrafted }, { spitzer }] = await Promise.all(['procedural', 'volume/hii-clusters', 'physics/nebular/crafted', 'physics/nebular/front'].map(f => import(`/src/photometric/${f}.ts`)));
     const ctx = generateProceduralSplats({ ...params }).structureCtx, pc = 1000 * ctx.gas.kpcPerUnit;
@@ -112,7 +111,9 @@ try {
   // part judges whether every shader was read.
   const [part, parts] = (process.env.PART ?? '1/1').split('/').map(Number), cut = i => Math.ceil(states.length * i / parts), whole = part === parts;
   const began = Date.now(), told = new Set();
+  const shown = () => page.evaluate(() => window.__galaxySession.renderer.gpu.frames);
   for (const s of states.slice(cut(part - 1), cut(part))) {
+    const before = await shown();
     await page.evaluate(async x => { const g = window.__galaxySession; if (x.system) { const [t, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map(f => import(f))), scene = b.twoSuns(); g.setBodies(scene); x.camera = t.poses(scene, u.galaxyScale(g.state().params))[x.system]; } else g.setBodies(null); if (x.region) x.camera.flyPos = await globalThis.__besideRegion(g.state().params); if (x.preset || x.params) g.setScene({ preset: x.preset, params: x.params }); if (x.survey) g.setInstrument({ surveyPreset: x.survey }); if (x.obs) g.setInstrument({ obs: x.obs }); if (x.path) x.camera = (await import('/tests/motion-paths.ts')).origin(x.path, g.state().params); if (x.camera) g.setCamera(x.camera); }, s).catch(e => console.log('state', JSON.stringify(s), String(e).split('\n')[0]));
     if (s.built) await page.waitForFunction((pass) => globalThis.__vtReady === true && ![...globalThis.__gpuIdle].some(t => t === pass || t.endsWith(` ${pass}`)), s.built, { timeout: 800000, polling: 500 }).catch(async () => {
       failed++;
@@ -120,11 +121,16 @@ try {
       console.error(`${s.built}: ${settled ? '' : `the scene did not settle in time: ${light}. `}${idle ? 'It never ran: nebula maps not built, or the camera of this check no longer stands near a region that needs them.' : 'It ran.'}`);
     });
     if (s.system) await page.waitForFunction(() => globalThis.__gpuRan.layer, null, { timeout: 240000, polling: 500 }).catch(() => { failed++; console.error('The star system never ran.'); });
+    // A view counts once it was drawn (twice: the first picture may still be of the view before) and has asked for its own shaders.
+    // A settled view stands still, so the engine is told to draw again.
+    await page.waitForFunction(({ before, asks }) => { const g = window.__galaxySession, n = g.renderer.gpu.frames, open = n < before + 2 || asks.some(a => !globalThis.__asked.has(a)); if (open) g.markDirty(); return !open && !globalThis.__gpuRan.pending; }, { before, asks: s.asks ?? [] }, { timeout: 800000, polling: 1000 }).catch(async () => {
+      failed++; const [n, pending, left] = await page.evaluate(asks => [window.__galaxySession.renderer.gpu.frames, globalThis.__gpuRan.pending, asks.filter(a => !globalThis.__asked.has(a))], s.asks ?? []);
+      console.error(`NOT SHOWN ${JSON.stringify({ ...s, camera: undefined })}: ${n - before} pictures, ${pending} pipelines still being made, never asked for: ${left.join(', ') || 'none'}`); });
     for (let quiet = 0; quiet < 6;) { await page.waitForTimeout(500); const n = await page.evaluate(() => globalThis.__wgsl.size); quiet = n === last ? quiet + 1 : 0; last = n; }
     const gone = await page.evaluate(() => globalThis.__gpuErrors.find(e => e.startsWith('device lost')));
     if (gone) throw Error(`NO VERDICT: the device went before the shaders were read. ${gone}`);
     for (const e of [...await page.evaluate(() => globalThis.__gpuErrors), ...said]) if (!told.has(e)) { told.add(e); console.log(`so far: ${e.slice(0, 600)}`); }
-    console.log(`${Math.round((Date.now() - began) / 1000)} s: ${JSON.stringify({ ...s, camera: undefined })}`);
+    console.log(`${Math.round((Date.now() - began) / 1000)} s: ${JSON.stringify({ ...s, camera: undefined })}, ${await shown() - before} pictures`);
   }
   // Pages, near groups and the like ask for their modules late. Wait for all of them, not for a quiet moment.
   // Not an async test: its promise would count as true at once.
@@ -150,11 +156,9 @@ try {
     console.log(`${good ? 'ok    ' : 'FAILED'} ray walk, ${r.name}: ${r.seen} galaxies, ${r.spans} spans, ${r.idle} empty answers, ${r.cut ? 'cut and counted' : 'ends by itself'}; without caps ${r.openEnds ? `ends after ${r.open}` : `still going after ${r.open}`}`);
   }
   if (walks.rows.length && walks.rows.every(r => r.openEnds)) { failed++; console.error('FAILED ray walk: no case needs the caps, so they are not tested'); }
-  const { errors, ran, idle } = await page.evaluate(() => ({ errors: globalThis.__gpuErrors, ran: globalThis.__gpuRan, idle: [...globalThis.__gpuIdle] }));
+  const { errors, ran, passes } = await page.evaluate(() => ({ errors: globalThis.__gpuErrors, ran: globalThis.__gpuRan, passes: { made: [...globalThis.__gpuMade], real: [...globalThis.__gpuReal], hollow: [...globalThis.__gpuHollow] } }));
   for (const e of new Set([...errors, ...said])) { failed++; console.error(`FAILED ${e.slice(0, 900)}`); }
   console.log(`${ran.pipelines} pipelines (${ran.empty} with empty bodies), ${ran.groups} bind groups, ${ran.dispatches} dispatches, ${ran.draws} draws.`);
-  if (ran.left.length) console.log(`Compiled whole, but run with an empty body (their results were not computed): ${[...new Set(ran.left)].join(', ')}`);
-  if (idle.length) console.log(`Made and checked against their layouts, but never run here: ${idle.join(', ')}`);
   if (!ran.dispatches) { failed++; console.error('Nothing was dispatched.'); }
   const all = mods.map(m => m.code).join('\n'), dir = join(root, 'src/shaders');
   // Read: the page imported the file, and a function of it is in a compiled module. A name alone can come from another file.
@@ -164,21 +168,24 @@ try {
     const names = [...readFileSync(join(dir, f), 'utf8').matchAll(/^\s*(?:@\w+(?:\([^)]*\))?\s*)*fn (\w+)/gm)].map(x => x[1]);
     return names.length && !names.some(n => new RegExp(`fn ${n}\\b`).test(all));
   });
-  const before = process.env.SEEN && existsSync(process.env.SEEN) && part > 1 ? JSON.parse(readFileSync(process.env.SEEN, 'utf8')) : { labels: [], read: null };
+  const before = process.env.SEEN && existsSync(process.env.SEEN) && part > 1 ? JSON.parse(readFileSync(process.env.SEEN, 'utf8')) : { labels: [], read: null, passes: { made: [], real: [], hollow: [] } };
+  for (const k of Object.keys(passes)) passes[k] = [...new Set([...before.passes[k], ...passes[k]])].sort();
   const labels = new Set([...before.labels, ...mods.map(m => m.label)]);
   if (before.read) missed.splice(0, missed.length, ...missed.filter(f => !before.read.includes(f)));
   if (!whole) {
-    writeFileSync(process.env.SEEN, JSON.stringify({ labels: [...labels], read: readdirSync(dir, { recursive: true }).filter(f => f.endsWith('.wgsl') && !missed.includes(f)) }));
+    writeFileSync(process.env.SEEN, JSON.stringify({ labels: [...labels], passes, read: readdirSync(dir, { recursive: true }).filter(f => f.endsWith('.wgsl') && !missed.includes(f)) }));
     console.log(`Part ${part} of ${parts}: ${mods.length} modules compiled, ${failed} faults. Whether every shader was read is for the last part to say.`);
-    NEEDED.length = missed.length = ABSENT.length = 0;
+    
   }
-  for (const n of NEEDED) if (!labels.has(n)) { failed++; console.error(`Never compiled: ${n}`); }
-  // The planet's air, sea and cloud passes: made only by tools/objects/planet-speed until the body pass takes them. NOT checked here.
-  const apart = missed.filter(f => f.startsWith('photometric/planet/'));
-  if (apart.length) console.log(`Not in the app yet, so not compiled here: ${apart.length} files of photometric/planet.`);
-  for (const f of missed) if (!ABSENT.includes(f) && !apart.includes(f)) { failed++; console.error(`Never compiled: ${f}`); }
-  for (const f of ABSENT) if (!missed.includes(f)) { failed++; console.error(`Compiled now, so take it off the list of absent files: ${f}`); }
+  // Three lists over all parts. A name in the last two is a fault unless compile-wgsl-known.json gives its reason.
+  if (whole) {
+    const known = JSON.parse(readFileSync(join(root, 'tools/compile-wgsl-known.json'), 'utf8')), drawn = new Set(passes.real), only = passes.made.filter(t => !drawn.has(t)), never = [...NEEDED.filter(n => !labels.has(n)), ...missed];
+    const reason = n => known[n] ?? known[Object.keys(known).find(k => k.endsWith('/') && n.startsWith(k))];
+    const list = (title, names) => { console.log(`\n${title}: ${names.length}`); for (const n of names) { const why = reason(n); if (!why) failed++; console.log(`  ${why ? '' : 'FAULT '}${n}${passes.hollow.includes(n) ? ' (empty body)' : ''}${why ? `: ${why}` : ''}`); } };
+    console.log(`\nDrawn and run with its real body: ${drawn.size}\n  ${[...drawn].join(', ')}`);
+    list('Compiled only', only); list('Never reached', never);
+    for (const n of Object.keys(known)) if (![...only, ...never].some(x => x === n || (n.endsWith('/') && x.startsWith(n)))) { failed++; console.log(`  FAULT ${n} is reached now: take it off compile-wgsl-known.json`); }
+  }
   if (whole) console.log(`${mods.length} modules compiled, ${failed} faults.`);
-  if (whole) console.log(`Every shader file read but ${ABSENT.join(', ')}: ${failed ? 'NO' : 'yes'}`);
 } finally { await browser.close(); await server.close(); }
 process.exit(failed ? 1 : 0);
