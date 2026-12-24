@@ -9,6 +9,7 @@ import { setFocalLength, optics } from '../core/optical-zoom';
 import { filmCamera } from '../photometric/film/camera';
 import { galaxyScale } from '../photometric/scene/units';
 import { twoSuns, type BodyScene, type Sphere } from '../photometric/body/scene';
+import { SYSTEMS, systemOf } from '../photometric/body/living/scenes';
 import { MILKY_WAY_SCENARIO_ID, SUN_POSITION } from '../photometric/milky-way';
 import { ALL_SCENARIOS, type GalaxyScenarioSpec } from '../photometric/presets';
 import { generateSurpriseGalaxy } from '../photometric/surprise';
@@ -29,7 +30,7 @@ const EYES = 1.7, PACE = 1.4, RUN = 6;
 export const RATES = [1, 60, 600, 3600, 21600, 86400] as const;
 
 export interface Target { id: string; name: string; kind: string; /** m */ distance: number; /** Dots of the camera's picture, or null out of sight. */ at: [number, number] | null }
-export interface SavedView { hash: string; system?: 'two-suns'; moment: string; place?: { frame: string; offset: V3 }; walking?: boolean; name: string; when: number }
+export interface SavedView { hash: string; system?: string; moment: string; place?: { frame: string; offset: V3 }; walking?: boolean; name: string; when: number }
 export interface Time { kind: 'none' | 'system' | 'merger'; text: string; playing: boolean; rate: string }
 
 const NAMES: Record<string, string> = { 'sun a': 'Sun A', 'sun b': 'Sun B', world: 'World', moon: 'Moon' };
@@ -59,6 +60,8 @@ export class Engine {
 
   readonly film = film;
   readonly scenes = ALL_SCENARIOS;
+  /** Star systems that can be opened by name. */
+  readonly systems = SYSTEMS;
   readonly nameOf = sceneName;
   /** What the present bands leave out, in words. */
   missing() { return missingLight(this.session); }
@@ -212,19 +215,19 @@ export class Engine {
 
   private leaveAll() { this.trip = null; this.walking = false; this.about = null; this.playing = false; this.mapped = false; this.home = null; }
   loadScene(id: string) {
-    const now = id === 'two-suns' ? MILKY_WAY_SCENARIO_ID : id;
+    const system = systemOf(id), now = system ? MILKY_WAY_SCENARIO_ID : id;
     this.history.edit(() => {
       this.leaveAll();
       this.session.setBodies(null);
       this.session.applyPreset(now);
       this.made = null;
-      if (id === 'two-suns') this.enterSystem();
+      if (system) this.enterSystem(system);
     });
     this.keepBase();
     this.changed();
   }
-  private enterSystem() {
-    this.session.setBodies(twoSuns());
+  private enterSystem(system: BodyScene) {
+    this.session.setBodies(system);
     this.session.camera.freeZeroGFly = true;
     const w = this.sphere('world')!;
     this.put(this.near2(w, 3.2, 40));
@@ -556,14 +559,15 @@ export class Engine {
 
   saved(name = this.name()): SavedView {
     const p = this.system ? cameraPlace(this.session.camera, this.frames) : null;
-    return { hash: this.history.hash(), moment: String(this.session.clock.now), name, when: Date.now(), ...(this.system ? { system: 'two-suns' as const, place: { frame: p!.frame.id, offset: [...p!.offset] as V3 }, walking: this.walking } : {}) };
+    return { hash: this.history.hash(), moment: String(this.session.clock.now), name, when: Date.now(), ...(this.system ? { system: this.system.frame.id, place: { frame: p!.frame.id, offset: [...p!.offset] as V3 }, walking: this.walking } : {}) };
   }
   restore(v: SavedView): boolean {
     if (typeof v?.hash !== 'string' || !/^-?\d{1,30}$/.test(String(v.moment ?? '0'))) return false;
     this.leaveAll();
     if (!this.history.open(v.hash)) return false;
     this.session.clock.now = moment(BigInt(v.moment ?? '0'));
-    this.session.setBodies(v.system === 'two-suns' ? { ...twoSuns(), time: this.session.clock.now } : null);
+    const system = systemOf(v.system);
+    this.session.setBodies(system && { ...system, time: this.session.clock.now });
     this.place(v);
     this.made = v.name === sceneName(this.session.activeScenario) || !/^Galaxy \d+$/.test(v.name ?? '') ? null : v.name;
     this.changed();
@@ -576,13 +580,13 @@ export class Engine {
     this.walking = !!v.walking;
   }
   /** What a step of undo must also bring back. */
-  extra() { return this.system ? { system: 'two-suns' as const, moment: String(this.session.clock.now), place: { frame: cameraPlace(this.session.camera, this.frames).frame.id, offset: [...cameraPlace(this.session.camera, this.frames).offset] as V3 }, about: this.about, made: this.made } : { made: this.made }; }
+  extra() { return this.system ? { system: this.system.frame.id, moment: String(this.session.clock.now), place: { frame: cameraPlace(this.session.camera, this.frames).frame.id, offset: [...cameraPlace(this.session.camera, this.frames).offset] as V3 }, about: this.about, made: this.made } : { made: this.made }; }
   putExtra(x: ReturnType<Engine['extra']> | undefined) {
     this.trip = null; this.walking = false; this.about = null; this.mapped = false; this.home = null;
     this.made = x?.made ?? null;
     if (!x || !('system' in x)) { this.session.setBodies(null); return; }
     this.session.clock.now = moment(BigInt(x.moment!));
-    this.session.setBodies({ ...twoSuns(), time: this.session.clock.now });
+    this.session.setBodies({ ...systemOf(x.system) ?? twoSuns(), time: this.session.clock.now });
     this.place(x);
     this.about = x.about ?? null;
   }
