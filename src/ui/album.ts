@@ -41,7 +41,7 @@ async function small(p: Picture) {
   } catch { /* a file without a picture still has its place */ }
 }
 /** The name `export.ts` writes the place under. */
-const PLACE_KEY = 'Almagest viewport';
+export const PLACE_KEY = 'Almagest viewport';
 /** The place a PNG was taken, or null. Never more than text and numbers: `restore` checks them. */
 export async function readPlace(file: Blob): Promise<SavedView | null> {
   if (file.size > 2 ** 27) return null;

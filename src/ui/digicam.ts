@@ -10,6 +10,7 @@ import { Capture } from '../controls/capture';
 import { type Family, type Learn } from '../controls/pads';
 import { FEEL, LIMITS, PLACE, Profile, type Feel } from '../controls/profile';
 import type { Engine, SavedView } from './engine';
+import { clean } from './clean';
 import { zip } from './zip';
 // The engine and all that comes with it is loaded after the interface: only its types here.
 import { choicesOf, rowOf, textOf, type Edits, type Picture, type Row } from './rows';
@@ -275,19 +276,23 @@ export class Digicam {
     } catch { this.sound('no'); this.tell('No picture', 'amber'); }
     this.taking = false; this.touch();
   }
-  /** Files go out as they were kept, with their place inside: the lit picture, the chosen ones as one archive, or, away from the pictures, the one just taken. */
+  /** Files go out with their place inside, without name and date (clean.ts); the album keeps its own as they are: the lit picture, the chosen ones as one archive, or, away from the pictures, the one just taken. */
   async savePicture() {
     const page = this.page, among = page?.id === 'places' && page.tab === 0;
     let list = !among ? [] : page.chosen ? this.pictures.filter(p => page.chosen!.has(p.id)) : [this.rows()[page.row]?.picture];
     if (!among) { const before = this.pictures[0]; await this.shoot(); if (this.pictures[0] !== before) list = [this.pictures[0]]; }
     const files = list.flatMap(p => p?.file ? [{ name: fileName(p), file: p.file }] : []);
     if (!files.length) { this.sound('no'); if (page?.chosen) this.tell('None chosen'); return; }
+    let unsure = 0;
     try {
+      for (const f of files) { const c = await clean(f.file); f.file = c.file; if (!c.sure) unsure++; }
       if (files.length === 1) this.out.download(files[0]!.file, files[0]!.name);
       else { this.tell('Saving ' + files.length, 'white', 60000); this.out.download(await zip(files), `almagest-pictures-${files.length}.zip`); }
     } catch { this.sound('no'); this.tell('Not saved', 'amber'); return; }
     if (page) { delete page.chosen; this.touch(); }
-    this.sound('ok'); this.tell(files.length > 1 ? files.length + ' saved' : 'Saved', 'green');
+    this.sound('ok');
+    if (unsure) this.tell(files.length === 1 ? 'Saved. It may hold a date' : `${files.length} saved. ${unsure} may hold a date`, 'amber', 8000);
+    else this.tell(files.length > 1 ? files.length + ' saved' : 'Saved', 'green');
   }
   /** Begins to choose several pictures; again takes all of them, or none. */
   several() {

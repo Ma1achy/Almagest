@@ -1,6 +1,7 @@
 /** Several files as one plain ZIP archive. They are stored as they are: pictures do not get smaller. No dates of this device: all say 1 January 1980. */
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => { for (let i = 0; i < 8; i++) n = (n >>> 1) ^ (n & 1 ? 0xedb88320 : 0); return n; });
-function sum(b: Uint8Array): number { let c = ~0; for (const v of b) c = (c >>> 8) ^ TABLE[(c ^ v) & 255]!; return ~c >>> 0; }
+/** The checksum of a ZIP and of a PNG's chunks. */
+export function sum(b: Uint8Array): number { let c = ~0; for (const v of b) c = (c >>> 8) ^ TABLE[(c ^ v) & 255]!; return ~c >>> 0; }
 
 export interface Packed { name: string; file: Blob }
 /** The files are read one after another, so only one lies in memory at a time. */
