@@ -30,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { cameraPath, combineRepeats, gate, summariseRun } from './gate.mjs';
 import { acquireLock, buildAndServe } from './lib.mjs';
+import { openBrowser } from '../soft-browser.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG = path.resolve(HERE, '../..');
@@ -41,7 +42,7 @@ function parseArgs(argv) {
   const opts = {
     scenarios: null, tiers: null, repeat: null, frames: null, gate: false, baseline: BASELINE_PATH,
     gpuLock: process.env.GALAXY_GPU_LOCK ?? null, noLock: false, allowDirty: false, out: null,
-    url: null, writeBaseline: false, headed: false,
+    url: null, writeBaseline: false,
   };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
@@ -61,7 +62,6 @@ function parseArgs(argv) {
     else if (a === '--out') opts.out = path.resolve(next());
     else if (a === '--url') opts.url = next();
     else if (a === '--write-baseline') opts.writeBaseline = true;
-    else if (a === '--headed') opts.headed = true;
     else throw new Error(`Unknown argument ${a}`);
   }
   return opts;
@@ -185,21 +185,7 @@ async function main() {
   const raw = {};
   const meta = {};
   try {
-    browser = await chromium.launch({
-      channel: 'chrome',
-      headless: !opts.headed,
-      args: [
-        '--enable-unsafe-webgpu',
-        // Unquantised timestamp queries; without it Chrome rounds them to 100 us.
-        '--enable-webgpu-developer-features',
-        '--use-angle=metal',
-        '--ignore-gpu-blocklist',
-        '--enable-gpu-rasterization',
-        '--disable-background-timer-throttling',
-        '--disable-renderer-backgrounding',
-        '--disable-backgrounding-occluded-windows',
-      ],
-    });
+    browser = await openBrowser(chromium, { args: ['--enable-webgpu-developer-features', '--enable-gpu-rasterization', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
     // The first page of a browser session runs cold (shader and pipeline caches); one discarded
     // load keeps it out of the first measured repeat.
     {

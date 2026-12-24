@@ -4,11 +4,12 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs'; import path from 'node:path';
 import { createRequire } from 'node:module';
+import { softBrowser } from '../soft-browser.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , out, file, folder = '.'] = process.argv, views = JSON.parse(fs.readFileSync(file, 'utf8'));
 const { buildAndServe } = await import(path.resolve(folder, 'tools/perf/lib.mjs'));
 const site = await buildAndServe(); fs.mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined), args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--use-vulkan=swiftshader', '--no-sandbox'] });
+const browser = await softBrowser(chromium);
 try {
   const page = await browser.newPage({ viewport: { width: 256, height: 256 } }); page.setDefaultTimeout(1800000);
   // Software start-up takes longer than the page allows a graphics card.

@@ -2,6 +2,7 @@
 import {createRequire} from 'node:module'
 import {mkdtempSync,mkdirSync,readFileSync as read,rmSync,writeFileSync,appendFileSync} from 'node:fs'
 import {join} from 'node:path'
+import { openBrowser } from '../soft-browser.mjs';
 const root=process.env.MM_ROOT,here=new URL('.',import.meta.url).pathname.replace(/%20/g,' '),OUT=process.env.MM_OUT,T=process.env.TMPDIR
 process.chdir(root);const rq=createRequire(join(root,'package.json'))
 const {chromium}=await import(rq.resolve('playwright').replace(/index\.js$/,'index.mjs')),{build,preview}=await import(join(root,'node_modules/vite/dist/node/index.js'))
@@ -16,7 +17,7 @@ const cfg={root,envDir:false,cacheDir:join(T,'vite-mm'),configLoader:'runner',lo
 let s,b,bad=0
 try{
  await build(cfg);s=await preview({...cfg,preview:{host:'127.0.0.1',port:0}})
- b=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-webgpu','--ignore-gpu-blocklist','--enable-gpu-rasterization','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
+ b=await openBrowser(chromium, { args: ['--enable-gpu-rasterization', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
  for(const j of jobs){const a=JSON.parse(j),t0=Date.now(),p=await b.newPage({viewport:{width:1512,height:945},deviceScaleFactor:2})
   p.on('pageerror',e=>console.log('pageerror',e.message));p.on('console',m=>{if(m.type()==='error'||m.text().startsWith('LOG'))console.log(m.text().slice(0,1500))})
   await p.exposeFunction('__put',(n,x,k)=>{(k?appendFileSync:writeFileSync)(join(OUT,n),Buffer.from(x,'base64'))})

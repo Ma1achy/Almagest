@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
 import { acquireLock, buildAndServe } from './lib.mjs';
+import { openBrowser } from '../soft-browser.mjs';
 
 // Historical caps only, for comparing changes against the pre-P2 raster.
 const MAX_PRIMS_PER_TILE = 4096;
@@ -169,11 +170,7 @@ async function main() {
 
   const app = await buildAndServe();
   const lock = await acquireLock(path.resolve(lockPath));
-  const browser = await chromium.launch({
-    channel: 'chrome',
-    headless: true,
-    args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'],
-  });
+  const browser = await openBrowser(chromium, { args: ['--enable-gpu-rasterization'] });
   const report = {};
   try {
     for (const v of VIEWS[mode]) {

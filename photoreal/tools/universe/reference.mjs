@@ -11,6 +11,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { freePort } from '../free-port.mjs';
+import { openBrowser } from '../soft-browser.mjs';
 
 export const BANDS = {
   visible: { bandIds: ['sdss.i', 'sdss.r', 'sdss.g'] },
@@ -59,7 +60,7 @@ async function serve(seed) {
   servers.push(server); await server.listen();
   return server.resolvedUrls.local[0];
 }
-const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
+const browser = await openBrowser(chromium);
 // The GPU queue ends a job with SIGALRM, which stops node without `finally` and would leave the browser running.
 process.on('SIGALRM', () => browser.close().finally(() => process.exit(142)));
 const ready = (page) => page.waitForFunction(() => {

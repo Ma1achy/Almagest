@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { chipOptions } from './tools/soft-browser.mjs';
 
 export default defineConfig({
   testDir: './tests',
@@ -12,17 +13,8 @@ export default defineConfig({
   projects: [
     {name:'Safari',testMatch:['safari.spec.ts']},
     {name:'desktop',use:{
-        channel: 'chrome',
-        headless: true,
         viewport: { width: 1280, height: 860 },
-        launchOptions: {
-          args: [
-            '--enable-unsafe-webgpu',
-            '--use-angle=metal',
-            '--ignore-gpu-blocklist',
-            '--enable-gpu-rasterization',
-          ],
-        },
+        launchOptions: chipOptions(['--enable-gpu-rasterization']),
       }},
     {name:'iPhone WebKit',testMatch:['observe.spec.ts','field.spec.ts', 'stellar.spec.ts', 'milky-way.spec.ts', 'film-bag.spec.ts', 'benchmark.spec.ts'],grep:/switch devices|deep field on each survey|inside-disc speckle|film camera bag|benchmark short suite/,
       use:{...devices['iPhone 13'],browserName:'webkit'}},

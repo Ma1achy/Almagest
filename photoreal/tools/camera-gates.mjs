@@ -4,12 +4,11 @@ import { chromium } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { freePort } from './free-port.mjs';
+import { openBrowser } from './soft-browser.mjs';
 
 const server = await createServer({ server: { port: await freePort(), strictPort: true }, envFile: false });
 await server.listen();
-const browser = await chromium.launch({ channel: 'chrome', args: [
-  '--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist',
-] });
+const browser = await openBrowser(chromium);
 try {
   const page = await browser.newPage({ viewport: {width: 512,height: 512} });
   page.on('pageerror', console.error);

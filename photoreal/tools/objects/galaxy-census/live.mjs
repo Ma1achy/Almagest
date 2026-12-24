@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
 import { buildAndServe } from '../../perf/lib.mjs';
+import { softBrowser } from '../../soft-browser.mjs';
 const [file, out, px = '256', only] = process.argv.slice(2), list = JSON.parse(fs.readFileSync(file, 'utf8')).filter(g => !only || only.split(',').includes(g.name)), server = await buildAndServe();
-const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--use-vulkan=swiftshader', '--no-sandbox'] });
+const browser = await softBrowser(chromium);
 try {
   const page = await browser.newPage({ viewport: { width: +px, height: +px } });
   page.setDefaultTimeout(1500000); page.on('pageerror', e => console.log(String(e)));

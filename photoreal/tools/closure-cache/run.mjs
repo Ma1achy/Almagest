@@ -5,6 +5,7 @@ import { execSync } from 'node:child_process'
 import { join } from 'node:path'
 import { build, preview } from 'vite'
 import { freePort } from '../free-port.mjs';
+import { openBrowser } from '../soft-browser.mjs';
 const OUT = process.env.CC_OUT, T = process.env.TMPDIR, root = process.cwd(), here = new URL('.', import.meta.url).pathname.replace(/%20/g, ' ')
 const [script, ...jobs] = process.argv.slice(2)
 for (const x of ['raw', 'images']) mkdirSync(join(OUT, x), { recursive: true })
@@ -24,7 +25,7 @@ const cfg = { root, envDir: false, cacheDir: join(T, 'vite'), configLoader: 'run
 let server, browser, bad = 0
 try {
   await build(cfg); server = await preview({ ...cfg, preview: { host: '127.0.0.1', port: await freePort(), strictPort: true } })
-  const launch = () => chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CC_ARGS ?? '').split(' ').filter(Boolean)] })
+  const launch = () => openBrowser(chromium, { args: ['--enable-gpu-rasterization', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CC_ARGS ?? '').split(' ').filter(Boolean)] })
   browser = await launch()
   for (const j of jobs) for (let again = 1, turn = 0; again && turn < 3; turn++) {
     again = 0

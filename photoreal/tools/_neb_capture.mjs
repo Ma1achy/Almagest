@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildId, guardPage, judge, mayStart, STOPPED } from './gpu-safe/guard.mjs';
 import { handMarch } from './gpu-safe/hook.mjs';
+import { openBrowser } from './soft-browser.mjs';
 
 const [out, jobFile] = process.argv.slice(2);
 if (!jobFile) throw Error('usage: capture.mjs OUTPUT_DIR jobs.json');
@@ -56,7 +57,7 @@ if (PACED) mayStart();
 const builds = new Map(), buildOf = (root) => { if (!builds.has(root)) builds.set(root, buildId(join(root, 'src'))); return builds.get(root); };
 let browser;
 try {
-  browser = await chromium.launch({ channel: 'chrome', args: [...(process.env.SOFT ? ['--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal']), '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-crash-reporter'] });
+  browser = await openBrowser(chromium);
   // Each pose at a quarter and at half of its size first (gpu-safe/guard.mjs).
   for (const [asked, size] of JSON.parse(readFileSync(jobFile, 'utf8').replaceAll('$LAB', process.env.LAB ?? '')).flatMap((j) => process.env.SOFT ? [[j, 1]] : [[j, 0.25], [j, 0.5], [j, 1]])) {
     const job = size < 1 ? { ...asked, shots: (asked.shots ?? [{ id: 'n' }]).slice(0, 1), views: asked.views?.slice(0, 1), gas: false, count: 0, time: 0 } : asked;

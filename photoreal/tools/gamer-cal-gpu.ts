@@ -15,6 +15,7 @@ import path from 'node:path';
 import { chromium } from '@playwright/test';
 import { defaultDustFieldParams, dustFieldUniform } from '../src/photometric/physics/dust/field';
 import type { GamerParams } from '../src/photometric/physics/dust/gamer';
+import { openBrowser } from './soft-browser.mjs';
 
 const FIELD = readFileSync(path.resolve(import.meta.dirname, '../src/shaders/photometric/dust-field.wgsl'), 'utf8');
 const TZ = 512, TS = 64, ZT = 8;
@@ -172,7 +173,7 @@ function jobs(cfg: Cfg) {
 const server = http.createServer((_, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>cal</title>'); });
 await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
 const port = (server.address() as { port: number }).port;
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist'] });
+const browser = await openBrowser(chromium);
 const page = await browser.newPage();
 await page.goto(`http://127.0.0.1:${port}/`);
 await page.evaluate(async ({ field, tableCode, mapCode, sunCode, tz, ts }) => {

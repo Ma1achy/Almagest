@@ -1,11 +1,11 @@
-// A bare page in software WebGPU (or on a real card, with CHROMIUM set) that serves lab.js and a scene of scene.ts.
+// A bare page in software WebGPU that serves lab.js and a scene of scene.ts.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path';
 import { createRequire } from 'node:module';
+import { softBrowser } from '../soft-browser.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(new URL(import.meta.url).pathname), root = path.resolve(here, '../..');
-export const SOFTWARE = ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--use-vulkan=swiftshader', '--no-sandbox'];
-export const launch = () => chromium.launch({ executablePath: process.env.CHROMIUM ?? (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined), args: SOFTWARE });
+export const launch = () => softBrowser(chromium);
 export const sceneOf = wants => execFileSync('npx', ['vite-node', 'tools/variety/scene.ts', wants], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
 /** Serves /scene, /lab.js and one page; post: what to do with a body sent to /done. */
 export function serve(scene, html = '<html></html>', post = () => {}) {

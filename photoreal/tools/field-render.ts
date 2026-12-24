@@ -7,10 +7,8 @@ import { REGISTERED_BANDS } from '../src/photometric/generated/config';
 import { projectCone } from '../src/photometric/light-cone';
 import { localBytes, fieldTable } from '../src/photometric/deep-field';
 import { skyAndLensingShaderCode } from '../src/photometric/sky-and-lensing-shader';
-const browser = await chromium.launch({
-  channel: 'chrome',
-  args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist'],
-});
+import { openBrowser } from './soft-browser.mjs';
+const browser = await openBrowser(chromium);
 try {
   const page = await browser.newPage();
   await page.route('https://localhost/**', (route) =>

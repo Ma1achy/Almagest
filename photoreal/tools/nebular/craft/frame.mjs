@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { softBrowser } from '../../soft-browser.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const { buildAndServe } = await import(pathToFileURL(path.resolve('tools/perf/lib.mjs')).href);
 const [meta, out, sizeArg, zoomArg] = process.argv.slice(2), m = JSON.parse(fs.readFileSync(meta, 'utf8')), size = Number(sizeArg ?? 256), zoom = Number(zoomArg ?? 1);
@@ -16,7 +17,7 @@ const quat = r => { // rows of a rotation to [x, y, z, w]
   if (w > 1e-3) return [(r[2][1] - r[1][2]) / (4 * w), (r[0][2] - r[2][0]) / (4 * w), (r[1][0] - r[0][1]) / (4 * w), w];
   const x = Math.sqrt(Math.max(0, 1 + r[0][0] - r[1][1] - r[2][2])) / 2; return [x, (r[0][1] + r[1][0]) / (4 * x), (r[0][2] + r[2][0]) / (4 * x), 0]; };
 const server = await buildAndServe(); say('built');
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/opt/pw-browsers/chromium', args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--use-vulkan=swiftshader'] });
+const browser = await softBrowser(chromium);
 try {
   const page = await browser.newPage({ viewport: { width: size, height: size } });
   page.setDefaultTimeout(1500000);

@@ -9,6 +9,7 @@ import {build} from 'esbuild';
 import {chromium} from 'playwright';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import { openBrowser } from '../soft-browser.mjs';
 
 const [mode,dir,...flags]=process.argv.slice(2);
 const dense=flags.includes('--dense'), tall=flags.includes('--tall');
@@ -16,7 +17,7 @@ if (!dir || !['baseline','after'].includes(mode)) throw Error('Expected baseline
 const bundle=await build({stdin:{contents:`export {FilmPass} from './src/photometric/film/pass';
   export {filmDevice} from './src/photometric/film/device';`,resolveDir:process.cwd()},bundle:true,write:false,
   loader:{'.wgsl':'text'},globalName:'filmModule'});
-const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-webgpu','--use-angle=metal','--ignore-gpu-blocklist']});
+const browser=await openBrowser(chromium);
 try {
   const page=await browser.newPage();
   page.on('console',m=>console.log(m.text()));
