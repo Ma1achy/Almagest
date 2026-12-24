@@ -83,7 +83,7 @@ export const gasScaleM = (a: Air, gravity: number) => 8.314462618 * a.temperatur
 /** Density of dust over that at the ground: mixed with the gas, thinning out above (Conrath 1975, nu = 0.03). */
 export const dustAt = (h: number, scale: number) => Math.exp(-h / scale + 0.03 * (1 - Math.exp(Math.max(h, 0) / scale)));
 
-export function channelsOf(a: Air, gravity: number, bands: Bands): Channel[] {
+export function channelsOf(a: Air, gravity: number, bands: Bands, longest = LONGEST_UM): Channel[] {
   const H = gasScaleM(a, gravity), base = grains(a.dust, 0.55).extinction, n = a.pressurePa / (1.380649e-23 * a.temperatureK);
   let column = 0;
   for (let h = 50; h < 12 * H; h += 100) column += 100 * dustAt(h, H);
@@ -93,7 +93,7 @@ export function channelsOf(a: Air, gravity: number, bands: Bands): Channel[] {
     for (const [seen, w] of list) {
       const um = seen / (1 + bands.z);
       all += w;
-      if (um > LONGEST_UM || !(w > 0)) continue;
+      if (um > longest || !(w > 0)) continue;
       const g = grains(a.dust, um), e = a.dust.depth / column / base;
       out.gas += w * n * a.rayleighM2 * (0.55 / um) ** 4.08; out.dust += w * e * g.extinction; out.scatter += w * e * g.scatter;
       g.phase.forEach((v, q) => { out.phase[q]! += w * e * g.scatter * v; });
@@ -113,9 +113,9 @@ export const DEPTHS = HEAD + 4 * ANGLES, LATERS = DEPTHS + 4 * DEPTH[0] * DEPTH[
 const LOW_M = -9000;
 const clamp = (x: number, a: number, b: number) => Math.min(Math.max(x, a), b);
 
-/** The buffer of body/air.wgsl; its first word, the sphere's row, is left out. Lengths in km. */
-export function airTables(a: Air, radiusM: number, gravity: number, bands: Bands, ground: V3): Float32Array {
-  const C = channelsOf(a, gravity, bands), H = gasScaleM(a, gravity) / 1e3, R = radiusM / 1e3, low = R + LOW_M / 1e3, top = TOP_SCALES * H, out = new Float32Array(AIR_FLOATS);
+/** The buffer of body/air.wgsl; `longest`: um up to which gas and grains scatter, for air whose own glow is known (living/gas.ts). Its first word, the sphere's row, is left out. Lengths in km. */
+export function airTables(a: Air, radiusM: number, gravity: number, bands: Bands, ground: V3, longest?: number): Float32Array {
+  const C = channelsOf(a, gravity, bands, longest), H = gasScaleM(a, gravity) / 1e3, R = radiusM / 1e3, low = R + LOW_M / 1e3, top = TOP_SCALES * H, out = new Float32Array(AIR_FLOATS);
   const per = (f: (c: Channel) => number) => C.map(c => 1e3 * f(c)), gas = per(c => c.gas), taken = per(c => c.dust - c.peak * c.scatter), sent = per(c => (1 - c.peak) * c.scatter);
   out.set([0, top, H, LOW_M / 1e3, ...gas, 0, ...per(c => c.dust), 0, ...per(c => c.scatter), 0, ...taken, 0, ...ground, 0]);
   for (let q = 0; q < ANGLES; q++) C.forEach((c, i) => { out[HEAD + 4 * q + i] = c.phase[q]!; });

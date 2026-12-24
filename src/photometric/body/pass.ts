@@ -15,6 +15,8 @@ import type { PageName } from './land/table';
 import type { V3 } from './light';
 import type { BodyScene } from './scene';
 import { greyGlow } from './warm';
+import { LivingPass } from './living/pass';
+import { livingTrace } from './living/compose';
 import { COLUMNS, ROWS } from './land/heat';
 
 export const bodyTraceCode = () => resolveWgslModule('body/trace.wgsl', {
@@ -23,6 +25,8 @@ export const bodyTraceCode = () => resolveWgslModule('body/trace.wgsl', {
 const M_PER_PC = 3.0856775814913673e16, SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
 /** Strips the picture is traced in, a pass each, so that no single one holds the graphics card for long. */
 const STRIPS = 8;
+/** With a living planet a pixel may cost ten times as much. */
+const LIVING_STRIPS = 32;
 /** Pixels kept round a covered disc where the march still runs: the raster and the tent read that far. */
 const MARGIN_PX = 8;
 
@@ -49,6 +53,8 @@ export class BodyPass {
   /** Layers of the store of ground pages: read when the first ground comes. */
   landLayers?: number;
   private made?: GPUComputePipeline;
+  /** Everything of a living planet: made with the first and only then. */
+  private life?: LivingPass;
   private readonly view: GPUBuffer;
   /** Light sent out by heat, a layer for each lit sphere, and what each layer holds. */
   private warm!: GPUTexture; private warmOf: string[] = [];
@@ -62,19 +68,24 @@ export class BodyPass {
     this.land = new LandStore(device, [], onLand);
     this.view = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.air = device.createBuffer({ label: 'air', size: AIR_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    this.strips = Array.from({ length: STRIPS }, () => ({ rows: device.createBuffer({ label: 'body strip', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }) }));
+    this.strips = Array.from({ length: STRIPS }, () => this.strip());
     this.front = device.createTexture({ label: 'layer front', size: [1, 1], format: 'rgba32float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     this.size(1, 1);
   }
 
+  /** Whether the scene has a planet with sea, weather or belts: its trace is another pipeline. */
+  private static alive(scene: BodyScene | null) { return !!scene?.spheres.some(s => s.planet); }
   private get plan(): GPUComputePipelineDescriptor {
     return { label: 'body trace', layout: 'auto', compute: { module: this.device.createShaderModule({ code: bodyTraceCode(), label: 'body trace' }), entryPoint: 'body_trace' } };
   }
   /** Compiled at the first system, not before. compile() does it in the background; who draws without having waited pays for it there. */
-  private get pipe(): GPUComputePipeline { return this.made ??= this.device.createComputePipeline(this.plan); }
-  get compiled(): boolean { return !!this.made; }
-  async compile(): Promise<void> { if (!this.made) { const p = await computePipeline(this.device, 'body trace', this.plan); this.made ??= p; } }
+  private get pipe(): GPUComputePipeline { return this.alive?.pipe ?? (this.made ??= this.device.createComputePipeline(this.plan)); }
+  private get alive(): LivingPass | undefined { return BodyPass.alive(this.scene) ? this.life ??= new LivingPass(this.device, () => livingTrace(bodyTraceCode()), this.onLand) : undefined; }
+  compiled(scene: BodyScene): boolean { return BodyPass.alive(scene) ? !!this.life?.compiled : !!this.made; }
+  async compile(scene: BodyScene): Promise<void> {
+    if (BodyPass.alive(scene)) return (this.life ??= new LivingPass(this.device, () => livingTrace(bodyTraceCode()), this.onLand)).compile();
+    if (!this.made) { const p = await computePipeline(this.device, 'body trace', this.plan); this.made ??= p; } }
 
   /** True when the planes were made again: every pass that reads them must bind again. */
   size(width: number, height: number): boolean {
@@ -86,7 +97,7 @@ export class BodyPass {
     this.light = make('layer light', 'r32uint');
     this.through = make('layer through', 'rgba8unorm');
     this.dist = make('layer distance', 'r32float');
-    this.strips.forEach((s, k) => this.device.queue.writeBuffer(s.rows, 0, new Uint32Array([0, 8 * k * this.stripGroups, 0, 0])));
+    this.layStrips();
     this.bg = null;
     return true;
   }
@@ -106,7 +117,19 @@ export class BodyPass {
   }
 
   /** Rows of 8 pixels in a strip. */
-  private get stripGroups() { return Math.ceil(this.light.height / 8 / STRIPS); }
+  private get stripGroups() { return Math.ceil(this.light.height / 8 / this.strips.length); }
+  /** Another pipeline, and as many strips as its pixels need, where a living planet comes or goes. */
+  private suit(): void {
+    const alive = !!this.alive, count = alive ? LIVING_STRIPS : STRIPS;
+    if (this.wasAlive !== alive) { this.wasAlive = alive; this.bg = null; for (const s of this.strips) s.bg = undefined; }
+    if (this.strips.length === count) return;
+    for (const s of this.strips.splice(count)) s.rows.destroy();
+    while (this.strips.length < count) this.strips.push(this.strip());
+    this.layStrips();
+  }
+  private wasAlive = false;
+  private strip() { return { rows: this.device.createBuffer({ label: 'body strip', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }) }; }
+  private layStrips(): void { this.strips.forEach((s, k) => this.device.queue.writeBuffer(s.rows, 0, new Uint32Array([0, 8 * k * this.stripGroups, 0, 0]))); }
 
   /** The store for the spheres that have ground. It is made with the first and stays. */
   private grounds(): void {
@@ -125,9 +148,10 @@ export class BodyPass {
     this.cfg.fill(0); this.at.fill(0); this.hidden.fill(0);
     this.frame = null;
     if (!this.scene) return;
+    this.suit();
     this.grounds();
     this.land.update(this.scene, camera, frames, seconds);
-    const means = new Map(this.scene.spheres.flatMap(x => { const mean = this.land.mean(x.id, bands); return mean ? [[x.id, { mean, row: this.land.row(x.id)! }] as const] : []; }));
+    const means = new Map(this.scene.spheres.flatMap(x => { const mean = this.land.mean(x.id, bands); return mean ? [[x.id, { mean: LivingPass.mean(x, mean), row: this.land.row(x.id)! }] as const] : []; }));
     const dev = this.device, f = this.frame = bodyFrame(this.scene, camera, frames, bands, means);
     const focal = cameraFocalPx(camera), unitM = frames.scene.unitPc * M_PER_PC, w = camera.width, h = camera.height;
     const view = new Float32Array([w, h, focal, solidAngleArcsec2 * SR_PER_ARCSEC2, 0, 0, 0, 0]);
@@ -139,7 +163,10 @@ export class BodyPass {
       this.buffers = data.map(d => dev.createBuffer({ size: d.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
       this.bg = null;
     }
+    const life = this.alive;
+    life?.store.choose(f);
     this.writeAir(f, bands);
+    life?.write(this.scene, camera, frames, f, bands);
     this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
     this.writeWarm(f, bands);
     data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
@@ -180,22 +207,25 @@ export class BodyPass {
 
   /** Its tables are made again only when the air, the bands or the colour of the ground change. */
   private writeAir(f: BodyFrame, bands: Bands): void {
-    const row = f.order.findIndex(s => s.air), s = f.order[row], mean = s && this.land.mean(s.id, bands), ground = (mean ?? [0, 1, 2].map(() => s?.albedo ?? 0)).map(x => Math.round(x * 50) / 50) as V3;
-    const key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, bands, ground]) : 'none';
-    if (key !== this.airOf) { this.airOf = key; this.device.queue.writeBuffer(this.air, 0, s ? airTables(s.air!, s.radiusM, s.gravity!, bands, ground) as Float32Array<ArrayBuffer> : new Float32Array(4)); }
+    const ball = this.alive?.store.ball, row = ball ? ball.air ? f.order.indexOf(ball) : -1 : f.order.findIndex(s => s.air), s = f.order[row], bare = s && this.land.mean(s.id, bands), mean = bare && LivingPass.mean(s, bare), ground = (mean ?? [0, 1, 2].map(() => s?.albedo ?? 0)).map(x => Math.round(x * 50) / 50) as V3;
+    const longest = s?.planet ? 1e7 : undefined, key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, bands, ground, ...longest ? [longest] : []]) : 'none';
+    if (key !== this.airOf) { this.airOf = key; this.device.queue.writeBuffer(this.air, 0, s ? airTables(s.air!, s.radiusM, s.gravity!, bands, ground, longest) as Float32Array<ArrayBuffer> : new Float32Array(4)); }
     this.device.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
   }
 
   encode(enc: GPUCommandEncoder, timestampWrites?: GPUComputePassTimestampWrites, between?: () => void): void {
+    const life = this.alive;
+    life?.encode(enc, between);
     const groups = Math.ceil(this.light.height / 8), count = Math.ceil(groups / this.stripGroups);
     for (let k = 0; k < count; k++) {
-      if (k) between?.();
+      if (k || life) between?.();
       // The first strip's pass takes the time it starts, the last one's the time it ends.
       const from = k === 0 ? timestampWrites?.beginningOfPassWriteIndex : undefined, to = k === count - 1 ? timestampWrites?.endOfPassWriteIndex : undefined;
       const p = enc.beginComputePass({ label: 'body trace', timestampWrites: timestampWrites && (from !== undefined || to !== undefined)
         ? { querySet: timestampWrites.querySet, beginningOfPassWriteIndex: from, endOfPassWriteIndex: to } : undefined });
       p.setPipeline(this.pipe);
-      p.setBindGroup(0, this.bg!); 
+      p.setBindGroup(0, this.bg!);
+      if (life) p.setBindGroup(2, life.group);
       const strip = this.strips[k]!;
       p.setBindGroup(1, strip.bg ??= this.device.createBindGroup({ layout: this.pipe.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: strip.rows } }] }));
       p.dispatchWorkgroups(Math.ceil(this.light.width / 8), Math.min(this.stripGroups, groups - k * this.stripGroups));
@@ -204,6 +234,7 @@ export class BodyPass {
   }
 
   destroy(): void {
+    this.life?.destroy();
     this.land.destroy();
     for (const t of [this.light, this.through, this.dist, this.front, this.warm]) t?.destroy();
     for (const b of [this.view, this.air, ...this.strips.map(x => x.rows), ...this.buffers]) b.destroy();

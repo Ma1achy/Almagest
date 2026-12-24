@@ -1,0 +1,150 @@
+/**
+ * Pages of ground with water on it: plains, ranges, valleys with their rivers, lakes, beaches, snow and leaves. The same sheets and
+ * substances as the dry world's (land/relief.ts), which hands over to this when its land knows a planet. Every value depends on its place only.
+ */
+import { CELLS, direction, nodeAt, texelM } from '../land/cube';
+import { add, clamp, cross, dot, fbm, len, lost, mix, noise, ridges, sat, scale, shown, smooth, unit } from '../land/noise';
+import type { Sheet } from '../land/relief';
+import type { V3 } from '../light';
+import { A, LAKE, REACH, VALLEY_M, B, broad, cellOf, eastOf, globe, lapse, large, readAt, type Globe } from './globe';
+import type { Planet } from './record';
+
+/** What a planet's ground is made from, for all its pages. */
+export interface Living { planet: Planet; radiusM: number; globe: Globe }
+const made = new Map<string, Globe>();
+/** The slow map of a planet, made here if it is not yet (1.5 s): workers do so. The last two are kept. */
+export function globeOf(p: Planet, radiusM: number): Globe {
+  const k = keyOf(p, radiusM), g = made.get(k) ?? globe(p, radiusM);
+  hold(k, g);
+  return g;
+}
+export const keyOf = (p: Planet, radiusM: number) => JSON.stringify([radiusM, p.seed, p.gravity, p.water, p.warmth, p.pressure, p.gases, p.day, p.tilt, p.giant, p.rivers]);
+export function hold(k: string, g: Globe): void { made.delete(k); made.set(k, g); if (made.size > 2) made.delete(made.keys().next().value!); }
+export const held = (p: Planet, radiusM: number): Globe | undefined => made.get(keyOf(p, radiusM));
+
+/** Beyond the sheet of land/relief.ts: share of the surface under fresh water and its depth in one number (0 to 0.5: share; to 1: depth, root of it over 60 m), warmth at sea level, rain. */
+export interface LivingSheet extends Sheet { water: Float32Array; warm: Float32Array; rain: Float32Array; damp: Float32Array }
+export const DEEP_M = 60;
+
+const F = 5, COARSE = 8;   // land, range, roughness, warmth, rain
+const cubic = (t: number) => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
+function fields(w: Living, d: V3, o: Float64Array, i: number): void { const l = large(w.planet, d); o[i] = l.land; o[i + 1] = l.range; o[i + 2] = l.rough; o[i + 3] = readAt(w.globe.warmth, A, d); o[i + 4] = readAt(w.globe.rain, A, d); }
+
+interface Reach { a: V3; ab: V3; l2: number; za: number; zb: number; qa: number; qb: number }
+interface Lake { c: V3; r: number; z: number; deep: number; seed: number }
+/** Half the width and the depth of a river, m, by its flow (Leopold and Maddock 1953). */
+const half = (q: number) => 2.4 * Math.sqrt(q), depth = (q: number) => 0.33 * q ** 0.38;
+
+export function livingSheet(w: Living, face: number, level: number, x0: number, y0: number, nx: number, ny: number): LivingSheet {
+  const n = nx * ny, R = w.radiusM, p = w.planet, s = p.seed, texel = texelM(R, level), at = (x: number, y: number) => direction(face, nodeAt(level, x), nodeAt(level, y)), none = () => new Float32Array(n), up = Math.min(9.81 / p.gravity, 2);
+  const out: LivingSheet = { x0, y0, nx, ny, h: new Float64Array(n), lost: none(), age: none(), fresh: none(), held: none(), wake: none(), rubble: none(), m: new Float64Array(n * 6), water: none(), warm: none(), rain: none(), damp: none() };
+  const m = new Float64Array(n * F);
+  if (texel * CELLS > R / 60) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) fields(w, at(x0 + x, y0 + y), m, (y * nx + x) * F);
+  else {
+    const gx = Math.floor(x0 / COARSE) - 1, gy = Math.floor(y0 / COARSE) - 1, kx = Math.floor((x0 + nx - 1) / COARSE) + 3 - gx, ky = Math.floor((y0 + ny - 1) / COARSE) + 3 - gy, g = new Float64Array(kx * ky * F);
+    for (let y = 0; y < ky; y++) for (let x = 0; x < kx; x++) fields(w, at((gx + x) * COARSE, (gy + y) * COARSE), g, (y * kx + x) * F);
+    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+      const X = (x0 + x) / COARSE, Y = (y0 + y) / COARSE, a = Math.floor(X), b = Math.floor(Y), wx = cubic(X - a), wy = cubic(Y - b), o = (y * nx + x) * F;
+      for (let q = 0; q < 4; q++) for (let c = 0; c < 4; c++) { const z = wx[c]! * wy[q]!, i = ((b - gy + q - 1) * kx + a - gx + c - 1) * F; for (let k = 0; k < F; k++) m[o + k]! += z * g[i + k]!; }
+    }
+  }
+  const { reaches, lakes } = near(w, at, x0, y0, nx, ny);
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    const i = y * nx + x, o = i * F, d = at(x0 + x, y0 + y), q = scale(d, R), range = sat(m[o + 1]!), rough = sat(m[o + 2]!), base = broad({ land: m[o]!, range, rough }, w.globe.shore, p);
+    lost.v = 0;
+    // Ranges are cut deep and hills are low; the sea floor is smoother. All fade towards the shore, where the finest of it draws the coast.
+    const land = smooth(-250, 500, base), high = up * mix(90, 2300 * range ** 1.3 + 260 * rough, land) * smooth(-3500, 200, base + 400) + 30;
+    let h = base + ridges(q, 52000, 0.55 * high, 0.86, texel, s + 600, 24) + 0.35 * high + fbm(q, 21000, 0.09 * high + 26, 0.8, texel, s + 640, 90) + fbm(q, 60, 0.28 * (0.3 + rough), 0.85, texel, s + 670, 0.02);
+    let water = 0, damp = 0;
+    if (reaches.length || lakes.length) {
+      // Rivers wind: the place is moved by waves of the sizes that bends have, and the straight reaches read there.
+      let b = q;
+      for (const [l, a, k] of [[31000, 3600, 0], [8300, 1300, 5], [2300, 380, 10], [610, 90, 15]] as const) { const c = shown(l, texel) * a; if (c > 0) b = add(b, [c * noise(q[0] / l, q[1] / l, q[2] / l, s + 700 + k), c * noise(q[0] / l, q[1] / l, q[2] / l, s + 701 + k), c * noise(q[0] / l, q[1] / l, q[2] / l, s + 702 + k)]); }
+      let bed = 0;
+      for (const e of reaches) {
+        const v = add(b, scale(e.a, -1)), t = sat(dot(v, e.ab) / e.l2), far = len(add(v, scale(e.ab, -t))), flow = e.qa + (e.qb - e.qa) * t, W = half(flow), z = e.za + (e.zb - e.za) * t, off = far - W;
+        if (off > VALLEY_M) continue;
+        // The valley: a flat floor that floods made, then sides that steepen; and banks where the land lay below the river.
+        const plain = 260 + 5 * W, side = Math.max(off - plain, 0) / 1500, floor = z + 1.6 + 0.0022 * Math.max(off, 0) + 190 * side ** 1.35;
+        h = Math.min(h, floor + 0.12 * Math.max(Math.min(h - floor, 200), 0));
+        if (off < 2500) h = Math.max(h, z + 1.2 - 0.004 * Math.max(off, 0));
+        damp = Math.max(damp, sat(1 - Math.max(off, 0) / (300 + 6 * W)));
+        // The share of a texel that the river takes; seen in whole texels, its depth.
+        const share = sat((W - far) / texel + 0.5) * Math.min(1, 2 * W / texel);
+        if (share > 0) { const deep = depth(flow) * Math.max(1 - (far / W) ** 2, 0), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); if (code > water) { water = code; bed = z; } }
+      }
+      for (const e of lakes) {
+        const v = add(b, scale(e.c, -1)), far = len(v), edge = e.r * (1 + 0.22 * noise(b[0] / e.r / 0.8, b[1] / e.r / 0.8, b[2] / e.r / 0.8, e.seed)), off = far - edge;
+        if (off > 1.2 * e.r + 3000) continue;
+        if (off > 0) { h = Math.min(h, e.z + 2 + 0.05 * off + 3e-6 * off * off * 8); h = Math.max(h, e.z + 1.5 - 0.01 * Math.max(off - 0.4 * e.r, 0)); damp = Math.max(damp, sat(1 - off / 900)); }
+        const share = sat(0.5 - off / texel) * Math.min(1, 2 * edge / texel);
+        if (share > 0) { const deep = e.deep * (1 - (Math.min(far / edge, 1)) ** 2.5), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); if (code > water) { water = code; bed = e.z; } }
+      }
+      // Rivers end at the sea: what lies lower is its business.
+      if (water > 0) { if (bed <= 0.5 && h < 0.5) water = 0; else h = mix(h, bed, Math.min(1, 2 * water)); }
+    }
+    // A flat shore: sand lies where waves reach.
+    if (Math.abs(h) < 40 && water === 0) h = h < 0 ? h * (0.35 + 0.65 * smooth(0, 40, -h)) : h * (0.3 + 0.7 * smooth(0, 40, h));
+    out.h[i] = h; out.lost[i] = lost.v; out.water[i] = water; out.warm[i] = m[o + 3]!; out.rain[i] = Math.max(m[o + 4]!, 0); out.damp[i] = damp; out.rubble[i] = 0.4 * range; out.age[i] = 1;
+  }
+  return out;
+}
+
+function near(w: Living, at: (x: number, y: number) => V3, x0: number, y0: number, nx: number, ny: number): { reaches: Reach[]; lakes: Lake[] } {
+  const g = w.globe, R = w.radiusM, ids = new Set<number>(), k = Math.max(2, Math.ceil(len(add(at(x0, y0), scale(at(x0 + nx, y0 + ny), -1))) * B)), reaches: Reach[] = [], lakes: Lake[] = [], count = g.rivers.length / REACH;
+  if (!g.list.length) return { reaches, lakes };
+  for (let b = 0; b <= k; b++) for (let a = 0; a <= k; a++) { const c = cellOf(at(x0 + a * (nx - 1) / k, y0 + b * (ny - 1) / k)); for (let i = g.start[c]!; i < g.start[c + 1]!; i++) ids.add(g.list[i]!); }
+  const mid = scale(at(x0 + (nx - 1) / 2, y0 + (ny - 1) / 2), R), reach = Math.max(...[[0, 0], [nx - 1, 0], [0, ny - 1], [nx - 1, ny - 1]].map(([a, b]) => len(add(scale(at(x0 + a!, y0 + b!), R), scale(mid, -1)))));
+  // From space only the great rivers have a texel to show in; their valleys go with them.
+  const texel = 2 * reach / Math.max(nx, 2);
+  for (const id of [...ids].sort((a, b) => a - b)) if (id < count) {
+    const o = id * REACH, r = g.rivers, a = scale([r[o]!, r[o + 1]!, r[o + 2]!], R), b = scale([r[o + 3]!, r[o + 4]!, r[o + 5]!], R), ab = add(b, scale(a, -1)), l2 = Math.max(dot(ab, ab), 1), t = sat(dot(add(mid, scale(a, -1)), ab) / l2);
+    if (half(r[o + 9]!) < 0.03 * texel || len(add(mid, scale(add(a, scale(ab, t)), -1))) > reach + 16000 + 12 * half(r[o + 9]!)) continue;
+    reaches.push({ a, ab, l2, za: r[o + 6]!, zb: r[o + 7]!, qa: r[o + 8]!, qb: r[o + 9]! });
+  } else {
+    const o = (id - count) * LAKE, l = g.lakes, c = scale([l[o]!, l[o + 1]!, l[o + 2]!], R);
+    if (l[o + 3]! > 0.2 * texel && len(add(mid, scale(c, -1))) < reach + 2.6 * l[o + 3]! + 9000) lakes.push({ c, r: l[o + 3]!, z: l[o + 4]!, deep: l[o + 5]!, seed: w.planet.seed + 720 + (id - count) % 977 });
+  }
+  return { reaches, lakes };
+}
+
+/** Rows of spectra.ts: the dry world's six and what grows and falls on a wet one. */
+export const LIVE = ['basalt', 'sandstone', 'dust', 'stained soil', 'dark sand', 'shale', 'leaves', 'snow'] as const;
+export interface LivingMatter { share: Float64Array; loose: number; cover: [number, number, number, number]; wet?: number; water?: number }
+
+/** Water the air could take back, m a year: doubles every 10 K (planet-climate, history/conditions.ts). */
+export const takes = (T: number) => 1.0 * Math.exp(0.07 * clamp(T - 288, -60, 25));
+/** Shares of leaves (closed wood and grass) and of snow over the year, by warmth, rain over what the air takes, and slope. */
+export function grows(T: number, moist: number, tan: number, alive: boolean): { wood: number; grass: number; snow: number } {
+  const steep = smooth(1.15, 0.55, tan), warm = smooth(269, 279, T), snow = smooth(271, 263, T) * smooth(1.6, 0.8, tan) * smooth(0.02, 0.3, moist + 0.2);
+  if (!alive) return { wood: 0, grass: 0, snow };
+  return { wood: warm * smooth(272, 280, T) * smooth(0.45, 1.1, moist) * steep, grass: warm * smooth(0.12, 0.55, moist) * steep, snow };
+}
+
+export function livingMatter(w: Living, d: V3, s: LivingSheet, i: number, rise: V3, texel: number, out: LivingMatter): void {
+  const p = w.planet, h = s.h[i]!, seed = p.seed, n = (f: number, k: number) => noise(d[0] * f, d[1] * f, d[2] * f, seed + k), tan = len(rise), q = scale(d, w.radiusM), alive = (p.gases.o2 ?? 0) > 0.02;
+  const fine = (l: number, k: number) => shown(l, texel) * noise(q[0] / l, q[1] / l, q[2] / l, seed + k);
+  const T = s.warm[i]! - lapse(p) * Math.max(h, 0) + 1.6 * n(60, 800) + 1.2 * fine(1900, 801), R = s.rain[i]! * Math.exp(0.22 * n(35, 802) + 0.2 * fine(5200, 803)), damp = s.damp[i]!, moist = R / takes(T) + 0.8 * damp + 0.15 * fine(420, 804);
+  const spread = Math.sqrt(s.lost[i]! / 2 + 0.0016), way = tan > 1e-5 ? dot(rise, eastOf(d)) / tan : 0; void way; void cross; void unit;
+  // Over the slopes there are in the texel, as the dry world's ground has them.
+  let wood = 0, grass = 0, snow = 0, rock = 0;
+  for (const [t, k] of [[tan, 0.5], [Math.abs(tan - 1.2 * spread), 0.25], [tan + 1.2 * spread, 0.25]] as const) { const g = grows(T, moist, t, alive); wood += k * g.wood; grass += k * g.grass; snow += k * g.snow; rock += k * smooth(0.55, 1.05, t); }
+  wood *= sat(0.92 + 0.35 * fine(900, 805) + 0.3 * fine(170, 806)); grass *= sat(0.8 + 0.3 * fine(260, 807));
+  const beach = h > -400 && h < 5 ? smooth(5, 2.2, h) * smooth(0.16, 0.05, tan) : 0, dry = smooth(0.42, 0.1, moist), o = out.share;
+  o.fill(0);
+  let left = 1;
+  const take = (k: number, v: number) => { const x = left * sat(v); o[k]! += x; left -= x; };
+  take(7, snow); take(1, 0.85 * beach);
+  const bare = left * rock * 0.85, kind = sat(0.5 + 0.7 * n(6, 808)); o[0]! += bare * kind * 0.8; o[5]! += bare * (1 - kind); o[1]! += bare * kind * 0.2; left -= bare;
+  take(6, 0.93 * wood);
+  // Grass shows its soil between; where it is dry it is straw, of the brightness of sand.
+  const g = left * grass; o[6]! += 0.62 * g * (1 - 0.6 * dry); o[1]! += 0.22 * g; o[3]! += g * (0.16 + 0.372 * dry); left -= g;
+  const sand = dry * sat(0.45 + 0.6 * n(11, 809) + 0.35 * fine(14000, 810)); o[1]! += left * (0.25 + 0.5 * sand); o[2]! += left * 0.45 * dry * (1 - 0.6 * sand); left -= left * (0.25 + 0.5 * sand) + left * 0.45 * dry * (1 - 0.6 * sand); o[3]! += Math.max(left, 0) * 0.8; o[4]! += Math.max(left, 0) * 0.2;
+  const all = o.reduce((a, b) => a + b, 0); for (let k = 0; k < o.length; k++) o[k]! /= all;
+  out.loose = sat(1 - rock);
+  const k = clamp(0.02 + 0.25 * rock + 0.1 * s.rubble[i]! * (1 - wood), 0.002, 0.4) * (1 - 0.9 * snow), over = (D: number) => k * Math.exp(-(1.79 + 0.152 / k) * D);
+  out.cover = [over(2), over(0.5) - over(2), over(0.125) - over(0.5), k - over(0.125)];
+  out.water = s.water[i]!;
+  // Soaked by the river, the swash and yesterday's rain.
+  out.wet = sat(Math.max(0.35 * smooth(0.6, 1.8, moist), damp, h > -300 && h < 1.4 ? 1 : 0));
+}

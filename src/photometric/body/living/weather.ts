@@ -1,0 +1,99 @@
+/**
+ * The weather, from the slow map (globe.ts): a picture of the globe for the shaders, and columns of cloud for the pages of the cloud passes
+ * (planet/data.ts). A column is three layers: heaped cloud near the ground, layered or towering cloud, and ice. Cover, not shape, comes from
+ * the climate; the shape of fields comes from noise carried round by whirls, and lumps nearer than a page's texel from the cloud march.
+ */
+import { readPage, skipMaps, type PageData } from '../../planet/data';
+import { add, clamp, cross, dot, hash4, mix, noise, sat, scale, smooth, unit } from '../land/noise';
+import type { V3 } from '../light';
+import { A, N, broad, eastOf, large, lapse, meanWind, readAt, cellEdge, type Globe } from './globe';
+import { wet, type Planet } from './record';
+void N; void mix; void meanWind;
+
+export const MAP = [512, 256] as const;
+/** Two layers, 8 bits: heaped, layered and high cloud, sea ice; warmth over 400 K, rain over 8 m, wind over 40 m/s, full. Longitude by sine of latitude. */
+export function weatherMap(p: Planet, g: Globe): Uint8Array<ArrayBuffer> {
+  const [W, H] = MAP, out = new Uint8Array(W * H * 8), c = (x: number) => Math.round(255 * sat(x));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const z = 2 * (y + 0.5) / H - 1, a = 2 * Math.PI * ((x + 0.5) / W - 0.5), r = Math.sqrt(1 - z * z), d: V3 = [r * Math.cos(a), r * Math.sin(a), z], o = 4 * (y * W + x), T = readAt(g.warmth, A, d);
+    // Strong winds are some 1.6 of the mean's size and the storms' own.
+    const wind = 1.25 * Math.hypot(readAt(g.east, A, d), readAt(g.north, A, d)) + 2;
+    const ice = wet(p) ? smooth(271.5, 266, T + 1.5 * noise(d[0] * 14, d[1] * 14, d[2] * 14, p.seed + 830) + noise(d[0] * 45, d[1] * 45, d[2] * 45, p.seed + 831)) : 0;
+    out.set([c(readAt(g.heaps, A, d)), c(readAt(g.decks, A, d)), c(readAt(g.high, A, d)), c(ice)], o);
+    out.set([c(T / 400), c(readAt(g.rain, A, d) / 8), c(wind / 40), 255], o + 4 * W * H);
+  }
+  return out;
+}
+
+/** Whirls of the storm belts and of warm seas: where, which way round, how wide, how strong. */
+export interface Whirl { at: V3; e: V3; n: V3; wide: number; turn: number; eye: boolean }
+export function whirls(p: Planet, g: Globe, hours: number): Whirl[] {
+  const out: Whirl[] = [], edge = cellEdge(p), spun = clamp(86164 / p.day, 0, 3);
+  if (!wet(p) || spun < 0.08) return out;
+  const COUNT = 26;
+  for (let k = 0; k < COUNT; k++) {
+    const u = (i: number) => hash4(k, i, 7, p.seed) / 2 ** 32, warm = k % 5 === 4, side = k % 2 ? 1 : -1, lat = side * (warm ? 0.3 + 0.35 * u(0) : 1.25 + 0.85 * u(0)) * edge;
+    // They drift with the wind of their belt, a turn of the globe in two to four weeks.
+    const lon = 2 * Math.PI * (u(1) + (warm ? -1 : 1) * hours / 24 / (14 + 14 * u(2)));
+    if (Math.abs(lat) > 1.45) continue;
+    const at: V3 = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
+    if (warm && (readAt(g.warmth, A, at) < 299 || u(4) < 0.35)) continue;
+    const e = eastOf(at);
+    out.push({ at, e, n: cross(at, e), wide: (warm ? 0.05 : 0.13 + 0.12 * u(3)) / Math.max(spun, 0.5) ** 0.5, turn: -side * (warm ? 5 : 2.4 + 1.6 * u(5)), eye: warm });
+  }
+  return out;
+}
+
+/** heaped base, top (km), depth (1/km); layered base, top, depth; ice base, top, depth; how heaped the second and the first are; rain. As planet-clouds/export writes them. */
+export function column(p: Planet, g: Globe, W: readonly Whirl[], d: V3, texelKm: number, radiusKm: number, hours: number, o: Float32Array, at: number): void {
+  const s = p.seed + 900, c0 = readAt(g.heaps, A, d), k0 = readAt(g.decks, A, d), h0 = readAt(g.high, A, d), rain = readAt(g.rain, A, d), T = readAt(g.warmth, A, d);
+  // The place that the air here came from: turned round every whirl near by, and slid with the hours.
+  let q = d, deep = 0, clear = 0, band = 0;
+  for (const w of W) {
+    const x = dot(d, w.e), y = dot(d, w.n), r = Math.hypot(x, y) / w.wide;
+    if (r > 3.2 || dot(d, w.at) < 0) continue;
+    const a = w.turn * Math.exp(-r * r * 0.7) / (0.35 + r), ca = Math.cos(a), sa = Math.sin(a), back: V3 = unit(add(scale(w.at, dot(d, w.at)), add(scale(w.e, ca * x - sa * y), scale(w.n, sa * x + ca * y))));
+    q = back;
+    // Arms: a comma of cloud that winds out from the middle.
+    const phi = Math.atan2(y, x) * Math.sign(-w.turn), arm = Math.cos(phi - 2.2 * Math.log(r + 0.12) - 1.2), core = Math.exp(-((r / (w.eye ? 0.7 : 0.55)) ** 2));
+    deep = Math.max(deep, w.eye ? smooth(0.05, 0.12, r) * (core + 0.7 * smooth(0.1, 0.8, arm) * Math.exp(-((r / 1.3) ** 2))) : core * 0.8 + smooth(0.05, 0.75, arm) * Math.exp(-(((r - 0.8) / 0.75) ** 2)));
+    clear = Math.max(clear, w.eye ? 0 : 0.8 * smooth(0, -0.7, arm) * Math.exp(-(((r - 0.7) / 0.5) ** 2)));
+    band = Math.max(band, Math.exp(-r));
+  }
+  const drift = 0.00012 * hours, n = (f: number, k: number) => noise(q[0] * f + drift * f, q[1] * f - drift * f * 0.6, q[2] * f, s + k), fine = (km: number, k: number) => { const f = radiusKm / km, a = sat(km / texelKm / 2 - 0.6); return a > 0 ? a * noise(d[0] * f, d[1] * f, d[2] * f, s + k) : 0; };
+  const wide = 0.62 * n(5.5, 0) + 0.5 * n(12, 1) + 0.4 * n(27, 2) + 0.32 * n(61, 3), small = 0.36 * fine(52, 4) + 0.33 * fine(23, 5) + 0.3 * fine(10, 6) + 0.26 * fine(4.4, 7) + 0.2 * fine(1.9, 8), all = wide + small;
+  // Cover to a threshold of a field of about unit spread; the share above it is the cover.
+  const over = (cover: number, x: number, soft: number) => smooth(-soft, soft, x + 2.05 * Math.log(Math.max(cover, 1e-3) / Math.max(1 - cover, 1e-3)) / 3.3 - 0);
+  const cells = 0.7 * n(33, 10) + 0.5 * fine(38, 11) + 0.55 * fine(15, 12) + 0.5 * fine(6, 13) + 0.42 * fine(2.6, 14), base = Math.max(0.35 + 0.012 * Math.max(T - 283, 0) * 3, 0.3), dry = 1 - clear;
+  const lowK = c0 * dry, low = over(lowK, cells + 0.35 * wide, 0.42), tall = 0.5 + 1.9 * sat(0.5 + 0.35 * cells) * (0.55 + 0.45 * smooth(280, 300, T));
+  // Layers of the belts and the storms' arms; towers where it rains in the warm.
+  const storm = sat(deep), layer = Math.max(over(k0 * dry * (1 - 0.35 * band), all, 0.5), storm * smooth(-1.1, 0.5, all + 1.5 * storm - 0.5)), towers = smooth(292, 299, T) * smooth(1.2, 3.2, rain) * smooth(0.65, 1.5, 0.75 * wide + 0.6 * cells);
+  const second = Math.max(layer, towers), high = over(sat(h0 * dry + 0.35 * storm), 0.8 * wide + 0.6 * n(18, 20) + 0.35 * small, 0.9), H = p.gases.h2 ? 3 : clamp(8.4 * 9.81 / p.gravity / 8.4, 0.5, 2);
+  o[at] = base * H; o[at + 1] = (base + tall) * H; o[at + 2] = low > 0.02 ? 22 * low : 0;
+  o[at + 3] = (towers > layer ? 0.9 : 1.5 + 0.8 * sat(0.5 + 0.4 * n(9, 21))) * H; o[at + 4] = o[at + 3]! + (towers > layer ? 5 + 6 * towers : 0.7 + 3.6 * storm + 0.7 * sat(all * 0.5 + 0.5)) * H; o[at + 5] = second > 0.02 ? (towers > layer ? 9 : 11) * second ** 1.3 : 0;
+  o[at + 6] = 8.2 * H; o[at + 7] = (9.2 + 1.4 * high) * H; o[at + 8] = high > 0.03 ? 0.42 * high ** 1.6 : 0;
+  o[at + 9] = towers > layer ? 0.9 : 0.25 * sat(cells); o[at + 10] = sat(0.9 - 0.5 * k0); o[at + 11] = rain * second;
+}
+void lapse; void broad; void large;
+
+/** Pages of columns, finest first: width of a texel, km, and texels a side. The last sees half the globe. */
+export const SIDE = 256, WIDTHS_KM = [0.3, 1.4, 6.5] as const, CLOUD_PAGES = WIDTHS_KM.length + 1;
+/** hours: of the weather, a whole number of steps (WEATHER_STEP_H); at: the middle of each page on the ground's axes, or null to leave it as it is. */
+export interface CloudJob { hours: number; at: (V3 | null)[]; side: number }
+export const WEATHER_STEP_H = 0.5;
+export const widthKm = (i: number, radiusKm: number, side: number) => i < WIDTHS_KM.length ? WIDTHS_KM[i]! * SIDE / side : 2 * radiusKm / side;
+export function cloudPages(p: Planet, g: Globe, radiusM: number, job: CloudJob): (PageData | null)[] {
+  const R = radiusM / 1e3, W = whirls(p, g, job.hours), n = job.side, LAND = 2, pages = job.at.map((c, i) => {
+    if (!c) return null;
+    const texel = widthKm(i, R, n), e = eastOf(c), m = cross(c, e), file = new ArrayBuffer(96 + n * n * 48 + LAND * LAND * 32), h = new Float64Array(file, 0, 12), a = new Float32Array(file, 96, n * n * 12);
+    h.set([...c, ...e, ...m, texel, n, LAND]);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = ((x + 0.5) / n - 0.5) * texel * n / R, v = ((y + 0.5) / n - 0.5) * texel * n / R, w = 1 - u * u - v * v;
+      if (w <= 1e-4) continue;
+      column(p, g, W, add(add(scale(e, u), scale(m, v)), scale(c, Math.sqrt(w))), texel, R, job.hours, a, (y * n + x) * 12);
+    }
+    return readPage(file);
+  });
+  skipMaps(pages.filter((x): x is PageData => !!x), R);
+  return pages;
+}

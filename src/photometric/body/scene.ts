@@ -11,6 +11,8 @@ import { thinAir, type Air } from './air';
 import type { V3 } from './light';
 import { finestLevel } from './land/cube';
 import { groundHeight, world, type Land } from './land/relief';
+import type { Planet } from './living/record';
+import { held } from './living/relief';
 
 export interface Sphere {
   id: string;
@@ -26,6 +28,10 @@ export interface Sphere {
   land?: Land;
   /** Its air, held by this gravity (m s-2). */
   air?: Air; gravity?: number;
+  /** A living planet: sea, weather, thick air or belts, all from this record (living/). One is drawn at a time; `land` and `air` follow from it (living/scenes.ts). */
+  planet?: Planet;
+  /** A flat ring over its equator, m, and its depth: for its shadow on the ball. */
+  ringed?: { inner: number; outer: number; depth: number };
   /** Turning about `pole` (system axes) once in `periodS`. */
   spin?: { pole: V3; periodS: number };
 }
@@ -75,7 +81,7 @@ function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
 }
 
 const heights = new WeakMap<Land, (d: V3) => number>();
-const heightOf = (land: Land, radiusM: number) => heights.get(land) ?? heights.set(land, groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
+const heightOf = (land: Land, radiusM: number): (d: V3) => number => land.planet && !held(land.planet, radiusM) && typeof Worker !== 'undefined' ? () => 0 : heights.get(land) ?? heights.set(land, groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
 
 /** Every frame a camera may enter in this system now, and its solid spheres. */
 export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> {
