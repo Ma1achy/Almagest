@@ -79,7 +79,7 @@ describe('GAMER dust field', () => {
     for (const su of [0.02, 0.2, 0.5, 0.8, 0.98]) {
       const sr = Math.sqrt(1 - su * su);
       let s = 0, w = 0;
-      for (let x = 0; x <= 7; x += 0.004) { const e = x * Math.exp(-0.5 * x * x); s += e * gamerG(sr * x, su, G) / m; w += e; }
+      for (let x = -6; x <= 6; x += 0.004) { const e = Math.exp(-0.5 * x * x); s += e * gamerG(sr * x, su, G) / m; w += e; } // one Gaussian sum a band
       expect(s / w).toBeCloseTo(1, 3);
     }
     expect(gamerG(0, 1e-6, G)).toBeCloseTo(gamerT(0, G), 6);
