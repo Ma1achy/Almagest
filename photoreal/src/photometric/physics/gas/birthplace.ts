@@ -11,7 +11,7 @@ import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystem
 import { vtDustField } from '../../volume/fill-tables';
 import { sceneShear } from '../dust/scene-shear';
 import { dustField, dustPoint, type DustFieldParams, type ShearFn } from '../dust/field';
-import type { Drawn } from '../dust/fast-field';
+import type { Drawn } from '../dust/gamer';
 import { GAS_TABLE } from '../dust/gas-maps';
 import type { AnalyticDiscGas } from './gas-field';
 import { random } from './clouds';
@@ -42,8 +42,7 @@ function layerRows(gas: AnalyticDiscGas) {
 /** The dust pattern at a point of the galaxy, as the march reads it. */
 export const sceneField = (dust: SceneDust) => (p: V3, width: number, drawn?: Drawn) => {
   const plane = dust.plane(p[0], p[1]);
-  void drawn; // NOISE-COMMIT (fast-field.ts Drawn)
-  return dustField(dust, null, dustPoint(p, p[2] - plane), width, dust.turn);
+  return dustField(dust, null, dustPoint(p, p[2] - plane), width, dust.turn, undefined, drawn && { ...drawn, at: dustPoint(drawn.at, drawn.at[2] - plane) });
 };
 
 /** Draw a dense place near `from`. The candidates already follow the mean gas; the field's own mean is one. Points are (x, y, height above the midplane). */

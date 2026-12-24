@@ -94,13 +94,14 @@ describe('the march and the maps', () => {
 ${clouds.map((g, i) => `  gk_at[${i}] = GkCloud(vec3f(${g.at.map(f).join(', ')}), ${f(g.pull * pc)}, ${f(g.reach * pc)}, ${i}u, 0.0, 1.0);`).join('\n')}
   let m = gk_move(pts[id.x].xyz, 0.0);
   res[2u * id.x] = vec4f(m.p, m.dense);
-  res[2u * id.x + 1u] = vec4f(m.stretch, m.inner, 0.0, 0.0);
+  res[2u * id.x + 1u] = vec4f(m.stretch, m.inner, length(m.by), 0.0);
 }`)).dispatchWorkgroups('main', [pts.length, 1, 1], { 0: [into, out] });
     let moved = 0;
     pts.forEach((p, i) => {
       const w = drawnGas(clouds, p, 1 / pc), o = out.subarray(8 * i, 8 * i + 8);
       if (w.dense !== 1) moved++;
       expect(Math.hypot(...w.from.map((x, a) => x - o[a]!)) / pc).toBeLessThan(0.1);
+      expect(Math.abs(o[6]! - Math.hypot(...w.from.map((x, a) => x - p[a]!))) / pc).toBeLessThan(0.1);
       expect(o[3]! / w.dense).toBeCloseTo(1, 2);
       expect(o[4]! / w.drawn.stretch).toBeCloseTo(1, 2);
       if (w.drawn.inner > 0) expect(o[5]! / w.drawn.inner).toBeCloseTo(1, 1);
@@ -113,7 +114,7 @@ describe('births', () => {
     const ctx = generateProceduralSplats(defaultSessionState(256, 256).params).structureCtx, gas = ctx.gas!, dust = sceneDust(ctx), pc = 1 / (1000 * gas.kpcPerUnit);
     const field = sceneField(dust), quick = fastField(dust), mean = discMean(ctx, gas), young = ctx.hii!.clusters.filter(c => c.ageMyr < 2.5 && c.gathers?.length);
     const at = (p: readonly number[], c: (typeof young)[number]) => { const o = drawnGas(c.gathers!, p as [number, number, number], 1 / pc); return o.dense * mean(o.from) * field(o.from, 3 * pc, o.drawn); };
-    const finished = (c: (typeof young)[number]) => { const o = drawnGas(c.gathers!, c.centre as [number, number, number], 1 / pc), w = c.bornIn![1] * pc; return o.dense * mean(o.from) * quick(...o.from, w, undefined, w, o.drawn); };
+    const finished = (c: (typeof young)[number]) => { const o = drawnGas(c.gathers!, c.centre as [number, number, number], 1 / pc), w = c.bornIn![1] * pc; return o.dense * mean(o.from) * quick(...o.from, w, undefined, o.drawn); };
     const median = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1]!;
     expect(young.length).toBeGreaterThan(100);
     // Ten times denser than the same clouds are 40 pc away.

@@ -9,7 +9,8 @@ var<private> gk_n: u32 = 0u;
 var<private> gk_at: array<GkCloud, 8>;
 // inner: the width that parts eddies which came with the gas from those made since: wavelengths above about the distance
 // to the cloud's middle came with it (gamer_resolve is a half at .375 of a wavelength). 0: nothing moved.
-struct GkMoved { p: vec3f, dense: f32, stretch: f32, inner: f32 }
+// by: p less the point asked for, without the rounding of a galaxy's own coordinates.
+struct GkMoved { p: vec3f, dense: f32, stretch: f32, inner: f32, by: vec3f }
 const GK_INNER: f32 = 0.375;
 
 // x: the moved volume over |y|^2 but for y^2, y: 1 - (|y| / L)^3, z: (|y| / R)^8. r2: distance squared.
@@ -21,7 +22,7 @@ fn gk_law(pull: f32, reach: f32, r2: f32) -> vec3f {
   return vec3f(pull * inverseSqrt(sqrt(1.0 + q)), max(1.0 - v * sqrt(v), 0.0), q);
 }
 fn gk_move(p0: vec3f, fp: f32) -> GkMoved {
-  var o = GkMoved(p0, 1.0, 1.0, 0.0);
+  var o = GkMoved(p0, 1.0, 1.0, 0.0, vec3f(0.0));
   for (var i = 0u; i < gk_n; i++) {
     let c = gk_at[i];
     let d = o.p - c.at;
@@ -36,7 +37,9 @@ fn gk_move(p0: vec3f, fp: f32) -> GkMoved {
     let pull = seen * law.x;
     let s = law.y;
     let dense = 1.0 + pull * s * (2.0 * s / (1.0 + law.z) - 6.0 * (1.0 - s)) / (3.0 * y);
-    o.p = c.at + d * pow(1.0 + pull * s * s / y, 0.33333333);
+    let out = pow(1.0 + pull * s * s / y, 0.33333333);
+    o.p = c.at + d * out;
+    o.by += d * (out - 1.0);
     o.dense *= dense;
     o.stretch *= pow(dense, 0.33333333);
     let near = s * s / (GK_INNER * y);

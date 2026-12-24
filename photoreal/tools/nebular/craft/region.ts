@@ -101,7 +101,7 @@ export function region(s: Scene, c: HiiCluster, crafted: boolean, n = 128, cache
     return 0.35 * best;
   };
   const local = (p: V3) => mean((p[0] - c.centre[0]) * s.pc, (p[1] - c.centre[1]) * s.pc, (p[2] - c.centre[2]) * s.pc);
-  const cloud = birthGas(c, s.pc, (p, w, drawn) => s.field(p[0], p[1], p[2], w, undefined, w, drawn), local, s.kept);
+  const cloud = birthGas(c, s.pc, (p, w, drawn) => s.field(p[0], p[1], p[2], w, undefined, drawn), local, s.kept);
   const src = { q: c.q, ...frontAge(c), rMax, dustToGas: 10 ** c.logZ, spread: sourceSpread(c, s.pc) };
   const small = buildFrontMap(src, cloud.density, 24, 48, 0.05);
   const site = { seed: s.seed, key: c.key, ageMyr: c.ageMyr, meanR: small.meanR, front: (d: V3) => { const [u, v] = octEncode(d); return small.R[Math.min(23, Math.floor(u * 24)) + 24 * Math.min(23, Math.floor(v * 24))]!; } };

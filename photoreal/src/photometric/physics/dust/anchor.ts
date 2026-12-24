@@ -8,29 +8,26 @@
  * Read by dust-field.wgsl (dust_anchor).
  */
 import { GAMER_BANDS, GAMER_K, GAMER_OFFSETS, GAMER_ROTATIONS, gamerCellHash, gamerFrequencies } from './gamer';
-import { EDDY_AGE_POWER } from './field';
 
 type V = readonly [number, number, number];
 
 /**
  * Rows (vec4) of dust-field.wgsl's dust_anchor:
  *   0       origin xyz, its cylindrical radius r0
- *   1       cos and sin of the origin's backtrace (the largest eddies'), its table coordinate u0, 225 / table radius
+ *   1       -, -, the origin's table coordinate u0, 225 / table radius
  *   2       r0 past the table's end, segment i0, u0 - i0, i0 + 1 - u0
  *   3..6    the backtrace table's 16 knots less the origin's angle, signed by the flow
  *   7..10   octave frequencies per scene unit, a band per row
- *   11..14  octave ages: share of the largest eddies' strain (field.ts eddyFrame)
- *   15..22  cos and sin of the origin's backtrace at each octave's age, two octaves a row
- *   23..38  per octave: remainder xyz, hash of the cell (u32 bits)
- *   39..62  rows 15..38 again for the shear of the named clouds
+ *   11      cos and sin of the origin's backtrace
+ *   12..27  per octave: remainder xyz, hash of the cell (u32 bits)
+ *   28..44  rows 11..27 again for the shear of the named clouds
  */
 export const DUST_ANCHOR_FREQ = 7;
-export const DUST_ANCHOR_AGE = DUST_ANCHOR_FREQ + GAMER_BANDS;
-export const DUST_ANCHOR_TURNS = DUST_ANCHOR_AGE + GAMER_BANDS;
-export const DUST_ANCHOR_OCTAVES = DUST_ANCHOR_TURNS + GAMER_K / 2;
-export const DUST_ANCHOR_SET = GAMER_K / 2 + GAMER_K;
-export const DUST_ANCHOR_ROWS = DUST_ANCHOR_TURNS + 2 * DUST_ANCHOR_SET;
-/** Shear of a named cloud's pattern over the disc's: a cloud lives 20 of 49 Myr (vt-sample.wgsl VT_CLOUD_SHEAR) [assumed]. */
+export const DUST_ANCHOR_TURN = DUST_ANCHOR_FREQ + GAMER_BANDS;
+export const DUST_ANCHOR_OCTAVES = DUST_ANCHOR_TURN + 1;
+export const DUST_ANCHOR_SET = 1 + GAMER_K;
+export const DUST_ANCHOR_ROWS = DUST_ANCHOR_TURN + 2 * DUST_ANCHOR_SET;
+/** Shear of a named cloud's pattern over the disc's: clouds are younger than the eddies round them (vt-sample.wgsl VT_CLOUD_SHEAR) [assumed; 20 of 49 Myr when the disc's own was 2.4]. */
 export const DUST_CLOUD_SHEAR = 0.4;
 
 /** The backtrace table of a system: 16 angles in sqrt(r / maxR), and the flow's sign. */
@@ -54,23 +51,24 @@ export function dustAnchor(field: ArrayLike<number>, turns: TurnTable | null, or
     angle = a[i0]! + (a[i0 + 1]! - a[i0]!) * (u0 - i0);
     for (let k = 0; k < 16; k++) out[12 + k] = sign * (a[k]! - angle);
   }
-  const theta = sign * angle * shear, c = Math.cos(theta), s = Math.sin(theta);
-  out.set([...origin, r0, c, s, u0, rate, past, i0, u0 - i0, i0 + 1 - u0]);
-  const f = gamerFrequencies(ratio), ages = f.map(v => Math.max(v, 1) ** EDDY_AGE_POWER);
-  f.forEach((v, k) => { out[4 * DUST_ANCHOR_FREQ + k] = v / top; out[4 * DUST_ANCHOR_AGE + k] = ages[k]!; });
-  [1, DUST_CLOUD_SHEAR].forEach((part, set) => f.forEach((f, k) => {
-    const turn = theta * part * ages[k]!, c = Math.cos(turn), s = Math.sin(turn), first = set * DUST_ANCHOR_SET;
-    out.set([c, s], 4 * (DUST_ANCHOR_TURNS + first) + 2 * k);
+  out.set([...origin, r0, 0, 0, u0, rate, past, i0, u0 - i0, i0 + 1 - u0]);
+  const frequency = gamerFrequencies(ratio).map(v => v / top);
+  out.set(frequency, 4 * DUST_ANCHOR_FREQ);
+  [1, DUST_CLOUD_SHEAR].forEach((part, set) => {
+    const turn = sign * angle * shear * part, c = Math.cos(turn), s = Math.sin(turn), first = set * DUST_ANCHOR_SET;
+    out.set([c, s], 4 * (DUST_ANCHOR_TURN + first));
     const q = [c * origin[0] - s * origin[1], s * origin[0] + c * origin[1], origin[2] * vertical];
-    const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!, b = 4 * (DUST_ANCHOR_OCTAVES + first + k);
-    const x = [0, 1, 2].map(i => (R[3 * i]! * q[0]! + R[3 * i + 1]! * q[1]! + R[3 * i + 2]! * q[2]!) * f / top + 17 * o[i]! + 31 * field[8 + i]!);
-    const cell = x.map(Math.floor);
-    // A cell and its remainder split many ways: step back until the word is a normal float.
-    let back = 0;
-    while (!carries(gamerCellHash(cell[0]! - back, cell[1]!, cell[2]!))) back++;
-    cell[0]! -= back;
-    x.forEach((v, i) => { out[b + i] = v - cell[i]!; });
-    bits[b + 3] = gamerCellHash(cell[0]!, cell[1]!, cell[2]!);
-  }));
+    frequency.forEach((f, k) => {
+      const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!, b = 4 * (DUST_ANCHOR_OCTAVES + first + k);
+      const x = [0, 1, 2].map(i => (R[3 * i]! * q[0]! + R[3 * i + 1]! * q[1]! + R[3 * i + 2]! * q[2]!) * f + 17 * o[i]! + 31 * field[8 + i]!);
+      const cell = x.map(Math.floor);
+      // A cell and its remainder split many ways: step back until the word is a normal float.
+      let back = 0;
+      while (!carries(gamerCellHash(cell[0]! - back, cell[1]!, cell[2]!))) back++;
+      cell[0]! -= back;
+      x.forEach((v, i) => { out[b + i] = v - cell[i]!; });
+      bits[b + 3] = gamerCellHash(cell[0]!, cell[1]!, cell[2]!);
+    });
+  });
   return out;
 }

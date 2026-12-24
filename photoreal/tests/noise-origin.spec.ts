@@ -1,5 +1,5 @@
 // The march's dust noise at a moving camera origin, on the GPU, through the
-// sampler's own field (dust_place, dust_eddy_frame, dust_octave), for the disc and for a named cloud's shear:
+// sampler's own field (dust_place, dust_octave), for the disc and for a named cloud's shear:
 // against the double-precision field at the same galaxy points, and against
 // itself from another origin. The yardstick is the former scheme at its
 // best: the exact field at the galaxy point rounded to f32.
