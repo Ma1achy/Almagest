@@ -45,11 +45,13 @@ From coarse to fine. Each says what it gets wrong **at worst**: a length in metr
 - `size` of an item scales its groups, so that things of one form can share one list. Do the same to the corners in `_pose`.
 - `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them. When a job needs only a part of the record, or nothing of it, say so with `of`: then it is done once for all. The queue is shared by everybody: what is wrong by most pixels goes first.
 
-**From afar.** A thing under 0.4 pixels of radius is left out. If it must stay in sight (a ship, a station, an animal on a plain), give `point: r => ({ halfM, material })`: an ellipsoid with the thing's own half lengths and the mean material of its outside, `at` for its middle if that is not the origin, `filled` for the solid share of its outline. From 3 down to 1.5 pixels of `reachM` the mesh fades into a point of light, which then stays. It is lit as the mesh is; its phase follows from its shape, its turn and the suns.
+**From afar.** A thing under 0.4 pixels of radius is left out. If it must stay in sight (a ship, a station, an animal on a plain), give `point: r => ({ halfM, material })`: an ellipsoid with the thing's own half lengths and the mean material of its outside, `at` for its middle if that is not the origin, `filled` for the solid share of its outline. From 3 down to 1.5 pixels of `reachM` the mesh fades into a point of light, which then stays. It is lit as the mesh is; its phase follows from its shape, its turn and the suns. Limit: a flat body (30 x 3 x 22 m) seen nearly edge-on and against the light is up to twice too bright or too dark there, and its glint can flicker as it turns: a ring's plate, a sail or a mirror needs more than this.
 
 A job sees the record and nothing else: no clock, no chance outside the record's own seed. It must end, and say in `estimateMs` how long it takes.
 
 ## 5. The shader
+
+Parts that move against one another are **joints**: `joints: { count: r => n, at: (r, t, out) => ... }` in the kind fills eight numbers a part (`setJoint` in `src/engine/joints.ts`): from the place at rest to the place at that moment, of the record and the clock alone. In the shader `jointed(joint(it, i), p)` moves a place with one part, `skinned(it, p, n, parts, shares)` a skin over up to four. `reachM` and the groups' radii must hold every pose. A swaying plant or a turning wheel needs none of this: one number in the `time` block does.
 
 Two functions. They bind nothing and read `pool` only through the readers.
 

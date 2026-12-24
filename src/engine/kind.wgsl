@@ -12,6 +12,28 @@ struct Hit { p: vec3f, n: vec3f, uv: vec2f, part: u32, edge: f32, own: f32 }
 
 fn turned(v: vec3f, q: vec4f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
 
+// How a part of a thing lies now (Kind.joints): from its place at rest on the item's axes to where it is. Twins in joints.ts.
+struct Joint { turn: vec4f, at: vec3f, size: f32 }
+struct Posed { p: vec3f, n: vec3f }
+fn joint(it: Head, i: u32) -> Joint {
+  let o = it.joints + 8u * i;
+  return Joint(vec4f(bitcast<f32>(pool[o]), bitcast<f32>(pool[o + 1u]), bitcast<f32>(pool[o + 2u]), bitcast<f32>(pool[o + 3u])),
+    vec3f(bitcast<f32>(pool[o + 4u]), bitcast<f32>(pool[o + 5u]), bitcast<f32>(pool[o + 6u])), bitcast<f32>(pool[o + 7u]));
+}
+fn jointed(j: Joint, p: vec3f) -> vec3f { return j.at + j.size * turned(p, j.turn); }
+// A place and its normal on a skin over up to four parts, by their shares (sum 1; a share of 0 is not read).
+fn skinned(it: Head, p: vec3f, n: vec3f, parts: vec4u, share: vec4f) -> Posed {
+  var out = Posed(vec3f(0.0), vec3f(0.0));
+  for (var i = 0u; i < 4u; i++) {
+    if (share[i] <= 0.0) { continue; }
+    let j = joint(it, parts[i]);
+    out.p += share[i] * jointed(j, p);
+    out.n += share[i] * turned(n, j.turn);
+  }
+  out.n = normalize(out.n);
+  return out;
+}
+
 // A unit vector in two numbers from -1 to 1, and back; in one word through pack2x16snorm. Twin: packNormal in surface/ball.ts.
 fn folded(n: vec3f) -> vec2f {
   let q = n / (abs(n.x) + abs(n.y) + abs(n.z));

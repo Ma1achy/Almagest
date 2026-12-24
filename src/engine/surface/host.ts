@@ -131,7 +131,7 @@ export class ItemHost {
       if (!resident) { this.lacking++; return null; }
       if (!resident.pieces) return null;
       const at = resident.slot * HEAD.words;
-      HEAD.write({ ...headOf(s, row(s), f, fields, flight), row: resident.rowAt, made: 0, level: 0, mesh: 0, item: item.n, sort: sorts.get(kind.id) ?? 0xffff, pieces: resident.piecesAt, shown: fade.get(s) ?? 1, there: there(s) }, R.pool.words, at, () => 0);
+      HEAD.write({ ...headOf(s, row(s), f, fields, flight), row: resident.rowAt, made: 0, level: 0, mesh: 0, item: item.n, sort: sorts.get(kind.id) ?? 0xffff, pieces: resident.piecesAt, joints: resident.jointsAt, shown: fade.get(s) ?? 1, there: there(s) }, R.pool.words, at, () => 0);
       R.pool.touch(at, HEAD.words);
       return resident;
     };
@@ -151,7 +151,7 @@ export class ItemHost {
     // Until the ground's own shader asks the sun view, the join darkens it; it can do that only without air, and where light is sent back (join.wgsl).
     const ground = sun && f.order[sun.world]!, bare = !!ground?.land && !ground.air && Math.max(...bands.channels.flat().map(([um]) => um / (1 + bands.z))) < 3.5;
     const stamp = (d: Draw) => (d.resident.serial * 16 + d.level) * 65537 + d.first + 7919 * Math.min(255, Math.max(0, Math.floor(255 * (this.clock - d.seen.entry.came) / ARRIVE_S)));
-    if (sun) S.write(sun, this.casters.map(list => list.map(d => ({ stamp: stamp(d) }))), this.casters.some(list => list.some(d => d.seen.entry.kind.time || d.seen.entry.item.place.way)) ? String(scene.time) : '', bare);
+    if (sun) S.write(sun, this.casters.map(list => list.map(d => ({ stamp: stamp(d) }))), this.casters.some(list => list.some(d => d.seen.entry.kind.time || d.seen.entry.kind.joints || d.seen.entry.item.place.way)) ? String(scene.time) : '', bare);
 
     if (this.planes?.width !== this.body.light.width || this.planes.height !== this.body.light.height) {
       if (this.planes) retire(this.device, ...this.planes.all());

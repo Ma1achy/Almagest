@@ -8,6 +8,7 @@ import type { Bands } from '../photometric/body/frame';
 import type { Moment } from '../universe/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from './fields/index';
 import type { Job } from './jobs';
+import type { Joints } from './joints';
 import type { MaterialRow } from './matter/types';
 import type { Way } from './way';
 import type { BlockValues, RowSpec, RowValues } from './rows';
@@ -131,6 +132,8 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   fixed(r: R): BlockValues<S, 'fixed'>;
   time?(r: R, t: Moment): BlockValues<S, 'time'>;
   band?(r: R, bands: Bands): BlockValues<S, 'band'>;
+  /** Parts that move against one another. Written for each picture the thing is drawn in or throws a shadow into; `reachM` and the groups' radii must hold every pose. */
+  joints?: Joints<R, Moment>;
   piece?: { row: RowSpec; values(p: P): Record<string, unknown> };
 
   /** Work off the page's thread (jobs.ts). */

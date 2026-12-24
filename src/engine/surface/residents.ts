@@ -3,12 +3,13 @@ import type { Bands } from '../../photometric/body/frame';
 import type { Moment } from '../../universe/clock';
 import { layoutsOf, rowValues } from '../compose';
 import type { Entry } from '../items';
+import { JOINT_WORDS } from '../joints';
 import type { Made } from '../kind';
 import type { MaterialRowOf } from '../rows';
 import { HEAD } from './head';
 import { Pool } from './pool';
 
-export interface Resident { entry: Entry; slot: number; rowAt: number; piecesAt: number; pieces: number; pieceWords: number; bands: string; moment: Moment; last: number; /** Another number each time a thing is brought in. */ serial: number }
+export interface Resident { entry: Entry; slot: number; rowAt: number; piecesAt: number; pieces: number; pieceWords: number; /** Of its joints; 0 without any. */ jointsAt: number; joints: number; bands: string; moment: Moment; last: number; /** Another number each time a thing is brought in. */ serial: number }
 export interface MadeAt { words: number; wordsAt: number; index: number; indexAt: number; last: number }
 
 /** Pictures a thing is kept for that nobody draws. */
@@ -39,12 +40,15 @@ export class Residents {
       const list = entry.item.pieces, pieces = list?.length ?? 1, slot = this.slots.pop();
       if (slot === undefined) return this.squeeze() ? this.item(entry, t, bands, bandsKey) : null;
       const rowAt = words.take(row.words), piecesAt = rowAt < 0 || !pieces ? -1 : words.take(pieces * piece.words, piece.words);
-      if (rowAt < 0 || piecesAt < 0 && pieces) {
+      const joints = k.joints?.count(data) ?? 0, jointsAt = rowAt < 0 || !joints ? 0 : words.take(joints * JOINT_WORDS);
+      if (rowAt < 0 || piecesAt < 0 && pieces || jointsAt < 0) {
         if (rowAt >= 0) words.give(rowAt, row.words);
+        if (piecesAt >= 0) words.give(piecesAt, pieces * piece.words);
+        if (jointsAt > 0) words.give(jointsAt, joints * JOINT_WORDS);
         this.slots.push(slot);
         return this.squeeze() ? this.item(entry, t, bands, bandsKey) : null;
       }
-      r = { entry, slot, rowAt, piecesAt, pieces, pieceWords: piece.words, bands: bandsKey, moment: t, last: this.picture, serial: ++this.serial };
+      r = { entry, slot, rowAt, piecesAt, pieces, pieceWords: piece.words, jointsAt, joints, bands: bandsKey, moment: t, last: this.picture, serial: ++this.serial };
       row.write(rowValues(k, data, t, bands), words.words, rowAt, this.materialRow);
       words.touch(rowAt, row.words);
       for (let i = 0; i < pieces; i++) {
@@ -54,12 +58,21 @@ export class Residents {
       }
       if (pieces) words.touch(piecesAt, pieces * piece.words);
       this.items.set(entry.key, r);
+      this.pose(r, t);
     }
     r.last = this.picture;
+    if (k.joints && r.moment !== t) { this.pose(r, t); if (!k.time) r.moment = t; }
     if (k.time && r.moment !== t) { row.write(k.time(data, t) as Record<string, unknown>, words.words, r.rowAt, this.materialRow, 'time'); words.touch(r.rowAt + row.blocks.time.at, row.blocks.time.words); r.moment = t; }
     if (k.band && r.bands !== bandsKey) { row.write(k.band(data, bands) as Record<string, unknown>, words.words, r.rowAt, this.materialRow, 'band'); words.touch(r.rowAt + row.blocks.band.at, row.blocks.band.words); }
     r.bands = bandsKey;
     return r;
+  }
+
+  private pose(r: Resident, t: Moment): void {
+    if (!r.joints) return;
+    const words = this.pool.words, n = r.joints * JOINT_WORDS;
+    r.entry.kind.joints!.at(r.entry.item.data, t, new Float32Array(words.buffer, words.byteOffset + 4 * r.jointsAt, n));
+    this.pool.touch(r.jointsAt, n);
   }
 
   has(key: string): boolean { return this.made.has(key); }
@@ -89,6 +102,7 @@ export class Residents {
   private leave(key: string, r: Resident): void {
     this.items.delete(key); this.slots.push(r.slot);
     this.pool.give(r.rowAt, layoutsOf(r.entry.kind).row.words); if (r.pieces) this.pool.give(r.piecesAt, r.pieces * r.pieceWords);
+    if (r.joints) this.pool.give(r.jointsAt, r.joints * JOINT_WORDS);
   }
   private forgetMade(key: string, m: MadeAt): void { this.made.delete(key); this.pool.give(m.wordsAt, m.words); this.pool.give(m.indexAt, m.index); }
   get counts() { return { items: this.items.size, made: this.made.size, words: this.pool.usedWords }; }
