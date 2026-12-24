@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { findShell, realAdapter } from '../../tools/soft-browser.mjs';
+import { findShell, guarded, realAdapter } from '../../tools/soft-browser.mjs';
 
 const build = (store: string, name: string, lib?: string) => { const d = join(store, name, 'chrome-mac'); mkdirSync(d, { recursive: true }); writeFileSync(join(d, 'headless_shell'), ''); if (lib) writeFileSync(join(d, lib), ''); return join(d, 'headless_shell'); };
 const place = () => mkdtempSync(join(tmpdir(), 'browsers-'));
@@ -20,3 +21,9 @@ it('refuses where there is none, and a browser that opens the chip by itself, al
   const app = join(place(), 'Some.app/Contents'); mkdirSync(join(app, 'MacOS'), { recursive: true }); mkdirSync(join(app, 'Frameworks')); writeFileSync(join(app, 'MacOS/browser'), ''); writeFileSync(join(app, 'Frameworks/liboptimization_guide_internal.dylib'), ''); expect(() => findShell({ SOFT_CHROME: join(app, 'MacOS/browser') })).toThrow('opens the graphics chip');
 });
 it('is what the software tools start', () => { for (const f of ['compile-wgsl', 'validate-wgsl', 'closure-cache/soft', 'body/capture', 'measure/bench']) expect(readFileSync(`tools/${f}.mjs`, 'utf8'), f).toContain('softBrowser(chromium'); });
+it('hears what the started program writes, a real adapter too, and hands on its arguments', () => {
+  const dir = place(), shell = join(dir, "it's a shell"); writeFileSync(shell, '#!/bin/sh\necho "I0000 environment.cc:564] Selected adapter: Apple M3 Pro, backend=Metal, adapterType=Integrated GPU" >&2\necho "$1|$2"\n'); chmodSync(shell, 0o755);
+  const g = guarded(shell, dir), lines: string[] = [], ear = g.watch(l => lines.push(l)); expect(ear.heard()).toBe(false);
+  expect(execFileSync(g.run, ['a b', 'c'], { encoding: 'utf8' })).toBe('a b|c\n'); expect(ear.heard()).toBe(true); ear.end();
+  expect(lines[0]).toBe('soft-browser: listening'); expect(lines.map(realAdapter).filter(Boolean)).toEqual(['Apple M3 Pro, backend=Metal, adapterType=Integrated GPU']);
+});
