@@ -9,6 +9,7 @@ import { resolveWgslModule } from '../gpu/wgsl-modules';
 import { AIR_FLOATS, airTables } from './air';
 import { bodyFrame, starsFrom, type Bands, type BodyFrame } from './frame';
 import { LandStore } from './land/store';
+import type { PageName } from './land/table';
 import type { V3 } from './light';
 import type { BodyScene } from './scene';
 import { greyGlow } from './warm';
@@ -22,8 +23,6 @@ const M_PER_PC = 3.0856775814913673e16, SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2
 const STRIPS = 8;
 /** Pixels kept round a covered disc where the march still runs: the raster and the tent read that far. */
 const MARGIN_PX = 8;
-/** Finest level of the ground's pages held for a whole sphere: 512 texels across a face. */
-const GLOBE_LEVELS = 3;
 
 export class BodyPass {
   /** The system in the scene. Without one no pass runs, and every other pass draws as if this did not exist. */
@@ -38,12 +37,13 @@ export class BodyPass {
   readonly at = new Float32Array(3);
   /** Cones in which an opaque body near by hides the whole galaxy: direction on scene axes and cosine. */
   readonly hidden = new Float32Array(8);
-  /** Ground of the one sphere that has any. */
+  /** The grounds of all spheres that have any. */
   land: LandStore;
-  private landOf = '';
-  private pagesOf: BodyScene['pages'];
+  private landOf: BodyScene | null = null; private landKey = ''; private landVersion = 0;
+  /** Set by tests: pages of the ground kept besides those read. */
+  keep: readonly PageName[] = [];
   /** Set by tests to make the pages here, without workers. */
-  makePage?: ConstructorParameters<typeof LandStore>[5];
+  makePage?: ConstructorParameters<typeof LandStore>[3];
   private readonly pipe: GPUComputePipeline;
   private readonly view: GPUBuffer;
   /** Light sent out by heat, a layer for each lit sphere, and what each layer holds. */
@@ -55,7 +55,7 @@ export class BodyPass {
   private readonly strips: { rows: GPUBuffer; bg: GPUBindGroup }[];
 
   constructor(private readonly device: GPUDevice, private readonly onLand: () => void = () => {}) {
-    this.land = new LandStore(device, null, 0, [], onLand);
+    this.land = new LandStore(device, [], onLand);
     this.pipe = device.createComputePipeline({ label: 'body trace', layout: 'auto',
       compute: { module: device.createShaderModule({ code: bodyTraceCode(), label: 'body trace' }), entryPoint: 'body_trace' } });
     this.view = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -87,14 +87,27 @@ export class BodyPass {
   /** Rows of 8 pixels in a strip. */
   private get stripGroups() { return Math.ceil(this.light.height / 8 / STRIPS); }
 
-  /** `near`: the star field's usual start, scene units. */
-  write(camera: CameraState, frames: FlightFrames, near: number, solidAngleArcsec2: number, bands: Bands): void {
+  /** The store for the spheres that have ground. It is made with the first and stays. */
+  private grounds(): void {
+    const s = this.scene!, lands = s.spheres.filter(x => x.land), key = JSON.stringify(lands.map(x => [x.id, x.radiusM, x.land]));
+    if (key !== this.landKey) {
+      if (lands.length && this.landKey.length < 3) { this.land.destroy(); this.land = new LandStore(this.device, lands, this.onLand, this.makePage); this.bg = null; }
+      else this.land.scene(lands);
+    } else if (s !== this.landOf) this.land.scene(lands);
+    this.landKey = key; this.landOf = s;
+    this.land.keep = this.keep;
+    if (this.landVersion !== this.land.version) { this.landVersion = this.land.version; this.bg = null; }
+  }
+
+  /** `near`: the star field's usual start, scene units. `seconds` since the last frame, endless after a cut. */
+  write(camera: CameraState, frames: FlightFrames, near: number, solidAngleArcsec2: number, bands: Bands, seconds = Infinity): void {
     this.cfg.fill(0); this.at.fill(0); this.hidden.fill(0);
     this.frame = null;
     if (!this.scene) return;
-    const dev = this.device, world = this.scene.spheres.find(s => s.land) ?? null, key = world ? JSON.stringify([world.id, world.radiusM, world.land]) : '';
-    if (key !== this.landOf || this.scene.pages !== this.pagesOf) { this.land.destroy(); this.land = new LandStore(dev, world, GLOBE_LEVELS, this.scene.pages ?? [], this.onLand, this.makePage); this.landOf = key; this.pagesOf = this.scene.pages; this.bg = null; }
-    const mean = world && this.land.mean(bands), f = this.frame = bodyFrame(this.scene, camera, frames, bands, new Map(mean ? [[world.id, mean]] : []));
+    this.grounds();
+    this.land.update(this.scene, camera, frames, seconds);
+    const means = new Map(this.scene.spheres.flatMap(x => { const mean = this.land.mean(x.id, bands); return mean ? [[x.id, { mean, row: this.land.row(x.id)! }] as const] : []; }));
+    const dev = this.device, f = this.frame = bodyFrame(this.scene, camera, frames, bands, means);
     const focal = cameraFocalPx(camera), unitM = frames.scene.unitPc * M_PER_PC, w = camera.width, h = camera.height;
     const view = new Float32Array([w, h, focal, solidAngleArcsec2 * SR_PER_ARCSEC2, 0, 0, 0, 0]);
     new Uint32Array(view.buffer).set([f.order.length, f.sourceRow.length], 4);
@@ -105,8 +118,8 @@ export class BodyPass {
       this.buffers = data.map(d => dev.createBuffer({ size: d.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
       this.bg = null;
     }
-    this.writeAir(f, bands, mean);
-    if (mean) this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
+    this.writeAir(f, bands);
+    this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
     this.writeWarm(f, bands);
     data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
     this.bg ??= dev.createBindGroup({ layout: this.pipe.getBindGroupLayout(0), entries: [
@@ -137,7 +150,7 @@ export class BodyPass {
     }
     const suns = f.sourceRow.map(r => f.order[r]!);
     f.days.forEach(({ sphere, day }, z) => {
-      const own = sphere.land ? this.land.glow(bands) : null, key = JSON.stringify([sphere.id, bands, own?.name ?? [day.suns, day.spin, sphere.albedo, sphere.inertia]]);
+      const own = sphere.land ? this.land.glow(sphere.id, bands) : null, key = JSON.stringify([sphere.id, bands, own?.name ?? [day.suns, day.spin, sphere.albedo, sphere.inertia]]);
       if (key === this.warmOf[z]) return;
       this.warmOf[z] = key;
       this.device.queue.writeTexture({ texture: this.warm, origin: [0, 0, z] }, own?.map() ?? greyGlow(sphere, day, suns, bands), { bytesPerRow: COLUMNS * 16 }, [COLUMNS, ROWS]);
@@ -145,8 +158,8 @@ export class BodyPass {
   }
 
   /** Its tables are made again only when the air, the bands or the colour of the ground change. */
-  private writeAir(f: BodyFrame, bands: Bands, mean: V3 | null): void {
-    const row = f.order.findIndex(s => s.air), s = f.order[row], ground = (mean ?? [0, 1, 2].map(() => s?.albedo ?? 0)).map(x => Math.round(x * 50) / 50) as V3;
+  private writeAir(f: BodyFrame, bands: Bands): void {
+    const row = f.order.findIndex(s => s.air), s = f.order[row], mean = s && this.land.mean(s.id, bands), ground = (mean ?? [0, 1, 2].map(() => s?.albedo ?? 0)).map(x => Math.round(x * 50) / 50) as V3;
     const key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, bands, ground]) : 'none';
     if (key !== this.airOf) { this.airOf = key; this.device.queue.writeBuffer(this.air, 0, s ? airTables(s.air!, s.radiusM, s.gravity!, bands, ground) as Float32Array<ArrayBuffer> : new Float32Array(4)); }
     this.device.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));

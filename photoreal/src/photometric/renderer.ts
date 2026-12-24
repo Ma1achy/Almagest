@@ -610,6 +610,8 @@ export class RenderResources {
   private lastAutoExpEnabled = false;
   /** The share of the way that exposure and display levels go to this frame's reading. */
   lightShare = 1;
+  /** Since the last frame; endless after a cut, when nothing may still be on its way. */
+  frameSeconds = Infinity;
   private prevSpotPx: [number, number] | null = null;
   private readonly lodUniBytes = new ArrayBuffer(32);
   private readonly lodUniU32 = new Uint32Array(this.lodUniBytes, 0, 4);
@@ -1720,7 +1722,7 @@ export class RenderResources {
       this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0);
     f32[67] = Math.min(2, Math.hypot(.5, guiding));
     this.body.write(effCamera, flightFrames(scale, this.body.scene ? systemFrames(this.body.scene) : undefined), nearClip, grid.solidAngleArcsec2,
-      { channels: channelBands(obs), z: bandRedshift(obs) });
+      { channels: channelBands(obs), z: bandRedshift(obs) }, this.frameSeconds);
     f32.set(this.body.cfg, 76);
     // The march counts depth from the camera's numeric origin.
     this.body.at[2]! -= shift;
@@ -2874,6 +2876,7 @@ export class RenderResources {
         snapshot,
       );
     this.lightShare = 1;
+    this.frameSeconds = Infinity;
     this.dustVolume.converge = false;
     this.deferOptics = false;
 

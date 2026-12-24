@@ -40,8 +40,8 @@ export function viewAxes(camera: CameraState, frames: FlightFrames, to: Frame): 
   });
 }
 
-/** `means`: for spheres with ground, the share of light the whole of it sends back in each channel. */
-export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightFrames, bands: Bands, means: ReadonlyMap<string, V3> = new Map()): BodyFrame {
+/** `means`: for spheres with ground, the share of light the whole of it sends back in each channel, and its row among the grounds (land/store.ts). */
+export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightFrames, bands: Bands, means: ReadonlyMap<string, { mean: V3; row: number }> = new Map()): BodyFrame {
   // In the camera's own frame near a sphere: the system's metres are too coarse there (0.03 mm at 2 AU).
   const at = cameraPlace(camera, frames), home = sameFrame(commonFrame(at.frame, scene.frame), scene.frame) ? at.frame : scene.frame;
   const eye = convert(at, home).offset, turned = viewAxes(camera, frames, home), axes = viewAxes(camera, frames, scene.frame);
@@ -67,8 +67,8 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
     id[o + 11] = i;
     if (star) balls.set(each(c => own[c]! / (1 - u[c]! / 3)), o + 12);
     balls[o + 15] = Number(star);
-    balls.set(star ? u : mean ?? [sphere.albedo!, sphere.albedo!, sphere.albedo!], o + 16);
-    balls[o + 19] = Number(!!mean);
+    balls.set(star ? u : mean?.mean ?? [sphere.albedo!, sphere.albedo!, sphere.albedo!], o + 16);
+    balls[o + 19] = mean ? mean.row + 1 : 0;
   });
 
   // Rank by the light in these bands at the middle of what is lit, then by name: the order of the list never matters.

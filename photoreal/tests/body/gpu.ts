@@ -215,7 +215,7 @@ export async function compareRidge() {
   // As the pages hold it: straight between nodes.
   const height = (u: number) => { const x = (u + 1) * 512, i = Math.floor(x); return wave(i / 512 - 1) * (1 - x + i) + wave((i + 1) / 512 - 1) * (x - i); };
   pass.makePage = madeUp((face, u) => face === 0 ? wave(u) : 0);
-  scene.pages = Array.from({ length: 256 }, (_, n) => [0, LEVEL, n % 16, n >> 4] as const);
+  pass.keep = [1, 2, 3, LEVEL].flatMap(level => Array.from({ length: 4 ** level }, (_, n) => ({ ball: 0, face: 0, level, i: n % 2 ** level, j: n >> level })));
   pass.scene = scene;
   pass.size(8, 8);
   pass.write(Object.assign(defaultCamera(8, 8), poses(scene, k).near), flightFrames(k, systemFrames(scene)), 1, 1, { channels: [[[0.6, 1]], [[0.5, 1]], [[0.4, 1]]], z: 0 });
@@ -234,7 +234,7 @@ export async function compareRidge() {
 struct AskEdge { p: vec4f, sun: vec4f, slope: vec4f }
 @group(1) @binding(0) var<storage, read> ask: array<AskEdge>;
 @group(1) @binding(1) var<storage, read_write> found: array<f32>;
-@compute @workgroup_size(1) fn probe(@builtin(global_invocation_id) id: vec3u) { let a = ask[id.x]; found[id.x] = land_edge(a.p.xyz, a.p.w, a.sun.xyz, a.slope.xyz, a.slope.w); }`;
+@compute @workgroup_size(1) fn probe(@builtin(global_invocation_id) id: vec3u) { let a = ask[id.x]; ground = 0u; found[id.x] = land_edge(a.p.xyz, a.p.xyz - lands.bodies[0].under, a.p.w, a.sun.xyz, a.slope.xyz, a.slope.w); }`;
   const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'probe' } });
   const data = new Float32Array(ask), given = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(given, 0, data);

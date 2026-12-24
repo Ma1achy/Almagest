@@ -11,7 +11,7 @@ struct Ball {
   ahead: f32,                 // 1 where `at` holds
   id: u32,                    // its row in `pairs`
   glow: vec3f, star: f32,     // of a star: radiance per steradian at the centre of the disc
-  albedo: vec3f, land: f32,   // of a star: its limb darkening; land: 1 where it has ground
+  albedo: vec3f, land: f32,   // of a star: its limb darkening; land: 1 and the row of its ground, or 0
   pole: vec3f, warm: f32,     // of a lit sphere: its axis; the layer of ball_warm with its heat
   noon: vec3f, pad0: f32, side: vec3f, pad1: f32,   // the first sun's meridian, and the way longitudes grow from it
 }
