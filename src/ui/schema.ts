@@ -22,6 +22,7 @@ import { CENTRE_UM, DEFAULT_BAND_SIGMA } from '../photometric/physics/spectrum/p
 import type { ChannelChoice } from '../session/renderer-session';
 import { regimeLabelForWavelength } from '../session/defaults';
 import { viewpoints } from './viewpoints';
+import { CHANGES_DISC, keepPlaces } from '../photometric/physics/gas/place-disc';
 import { ELEMENT_NAMES, NUMBERS, NUMBER_ELEMENTS } from '../photometric/observe/numbers';
 
 export type Value = string | number | boolean;
@@ -100,6 +101,7 @@ export function createSchema(session: RendererSession, actions: {
             session.setParams({pitchDeg: Number(value)});
             return;
           }
+          if (scope === 'params' && CHANGES_DISC.includes(id)) keepPlaces(params);
           Reflect.set(target, id, value);
           if (scope === 'params') {
             if (id === 'arms' && Number(value) > 6) params.unrestricted = true;

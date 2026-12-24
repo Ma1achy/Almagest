@@ -224,6 +224,8 @@ export interface ProceduralGalaxyParams {
   warpStrength?: number;
   /** Azimuthal line of nodes of outer disc warp (deg). */
   warpAngleDeg?: number;
+  /** Thickness and warp of the disc in which young stars' places were drawn, set by the first edit of either (physics/gas/place-disc.ts). */
+  placeThick?: number; placeWarp?: number; placeWarpAngle?: number;
   /** m=1 azimuthal lopsidedness amplitude in [0, 0.7]. */
   lopsidedM1?: number;
   /** TNG50 kinetic-AGN inside-out star-formation quenching radius in h_R (0 = unquenched). */

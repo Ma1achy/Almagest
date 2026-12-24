@@ -1,3 +1,4 @@
+import { CHANGES_DISC, keepPlaces } from '../photometric/physics/gas/place-disc';
 import { leadBands, paletteProblems, type BandColour } from '../photometric/observe/band-colours';
 import { UniverseClock } from '../universe/clock';
 import { MergerTimeline, STAGE_SECONDS } from '../photometric/sim/merger-time';
@@ -342,6 +343,7 @@ export class RendererSession {
 
   setParams(patch: Partial<ProceduralGalaxyParams>): void {
     const before = galaxyScale(this.params);
+    if (CHANGES_DISC.some(k => k in patch) && patch.placeThick === undefined) keepPlaces(this.params);
     Object.assign(this.params, patch);
     if (USE_GALAXY_POTENTIAL && patch.pitchDeg !== undefined && patch.pitchOffsetDeg === undefined) {
       this.params.pitchOffsetDeg = absolutePitchOffset(this.params);
