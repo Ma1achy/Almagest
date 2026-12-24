@@ -484,8 +484,8 @@ describe('gas-backed catalogue', () => {
   // Nebular S0: alpha_B is Storey & Hummer at 10^4 K, 100 cm^-3 (Strömgren radii).
   // Composition: D/G from the depleted solid phase (physics/abundances.ts).
   it.each([
-    ['spiral', '3284a25eafdc0ad5c213a24806abfd440c841b1ae051d2b3c2bec1e53b5c8198'],
-    ['barred', '428f1c35ac3de118fab00544c72434eb29f2be8f43979b2f1a2e2e2c29a2dcb7'],
+    ['spiral', '0fdef267171faba6b1b208b0deae8773e9304c15575a847ab435f09204c40e9f'],
+    ['barred', 'b1077f9295c3ca55a5e18ba9efbecdd1f0f5a2b3fbbbbced74b0c48691e76c2d'],
   ] as const)('replays all packed fields of the %s gas disc', (name, digest) => {
     const { splats: records } = generateProceduralSplats(PRESETS[name]);
     const splats = legacyCatalogueBytes(records);

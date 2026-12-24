@@ -15,7 +15,9 @@ Status: 24 December 2026, design, no code changed. It fits `universe-architectur
 export interface Kind<R extends object, S extends object = {}> {
   id: string;                                   // 'ocean': folder name, shader prefix, settings branch
   under: FrameKind[];                           // frames it may hang from: universe, galaxy, system, body
-  record: RowSpec<R>;                           // fields, units, packing. TypeScript and WGSL readers are both generated from it
+  record: RowSpec<R>;                           // fields, units, packing; TypeScript and WGSL readers are both generated from it. Always three
+                                                // blocks in this order, by how long they hold: `fixed` (record, settings), `time` (T), `band` (bands)
+  unit?(r: R): { lengthM: number; timeS: number };                       // of its frame, for every length and time its shader sees; default m and s
   settings: SettingsSpec<S>;                    // section 5: default, range, unit, help, and what a change makes again
   imagined?: true;                              // off by default; its own lane of chance; may not write a shared field while off
 
@@ -24,20 +26,22 @@ export interface Kind<R extends object, S extends object = {}> {
   region?: { cellM: number; solve: Job<R> };    // things that cross pages (roads, rivers): solved once for a large cell, joined at points drawn on its border
   bounds(r: R, t: Time): Bounds;                // ball or slab in the parent frame; never too small. The engine widens it by the lens's reach
 
-  // Detail. Level 0 is always there and is a share of the parent's own look (cover, mean light).
+  // Detail. Level 0 is always there, from the record alone in closed form or by a small table shipped with the kind: no job, no build.
   levels: readonly Level<R>[];                  // coarse to fine
 
   // What it gives to others.
-  shines?(r: R, t: Time): LightSource | null;   // enters the one light list; may carry a small table by angle and band (a disc is brighter face-on)
+  shines?(r: R, t: Time, band: Bands): LightSource | null;   // enters the one light list; one number a band, or a table by angle and band. Works without any job
   veils?(r: R): Veil | null;                    // dims its parent's own light by direction, for every reader, and gives the heat back
   sounds?(r: R, t: Time): SoundSource | null;   // for the sound view: place, loudness by pitch, when each pulse left
   weighs?(r: R): MassTerm[];                    // lensing and the dark matter view
-  keeps?(r: R, lengthM: number): number;        // seconds until something in it has moved by lengthM (a pixel there); default for ever
   fields?: { reads: FieldId[]; writes: FieldWrite[] };                  // section 2.3
 
-  work?: Record<string, Job<R>>;                // worker or WASM: input rows -> typed arrays, with an estimate in ms
+  work?: Record<string, Job<R>>;                // worker or WASM: input rows -> typed arrays, with an estimate in ms. The results are `made`, by name
+  rows?(r: R, s: S, made: Made): Float32Array;  // the fixed block, where packing the record is not enough
+  timeRows?(r: R, t: Time, made: Made): Float32Array;                    // the time block: a function of T, written whole each frame it is drawn
   gpu: GpuPart<R>;
-  bandRows?(r: R, band: Bands): Float32Array;   // only this is made again when the band changes
+  bandRows?(r: R, band: Bands, made: Made): Float32Array;                // only this is made again when the band changes
+  nature?: Nature<R>;                           // volumes and moving things: store, path, keeps, lives (VOLUMES.md 2)
   modes?: Partial<Record<ViewMode, 'same' | 'hidden' | ShaderText>>;    // default 'same'; a missing band says so on screen
   proof: { twin?: CpuTwin<R>; scenes: SceneName[]; laws: LawTest<R>[] };                 // section 1.5
 }
@@ -79,20 +83,22 @@ A new kind gets **no texture of its own**: it asks for room among the tiles (3d,
 ```wgsl
 // Given to every kind (engine/kind.wgsl). Lengths in the kind's frame; Light is one value a channel.
 struct Ray    { o: vec3f, d: vec3f, width: f32, spread: f32 }          // footprint = width + spread * t
-struct Way    { p: vec3f, d: vec3f, energy: f32, spin: f32, delay: f32 }  // a point on a path: place, direction there, energy and turning at infinity,
-                                                                        // light delay. Straight hosts fill in 1, 0, 0
+struct Way    { p: vec3f, energy: f32, d: vec3f, spin: f32, delay: f32, rate: f32 }   // a point on a path; see "Paths" below
 struct Seg    { t0: f32, t1: f32, fp: f32 }
-struct Medium { ext: Light, sca: Light, glow: Light, g: f32 }          // per unit length
+struct Medium { ext: Light, sca: Light, glow: Light, g: f32 }          // per unit of s; glow is light as the eye will get it, all shifts made
 struct Part   { through: Light, add: Light, sca: Light, lit_at: f32, dust_at: f32 }   // a whole segment, and where its light and its dust sit:
                                                                         // kept tiles move by these, so every kind that shines must give them
 struct Hit    { t: f32, n: vec3f, item: u32, uv: vec2f }
 struct Matter { sub: vec4u, share: vec4f, rough: f32, kelvin: f32, shade: f32, below: u32 }  // below: medium under the surface, 0 none
 
 // Volume kinds
-fn K_span(row: u32, r: Ray) -> vec2f;                    // where it can matter; empty if t0 >= t1
-fn K_stride(row: u32, r: Ray, t: f32) -> f32;            // longest safe step from here
-fn K_at(row: u32, w: Way, fp: f32) -> Medium;            // one of these two;
-fn K_over(row: u32, r: Ray, s: Seg) -> Part;             // the second when it knows the whole segment better
+fn K_at(row: u32, w: Way, fp: f32) -> Medium;            // what is at a point
+fn K_most(row: u32, mid: vec3f, half: vec3f) -> vec2f;   // extinction and glow are never more than this in the box; 0: nothing there
+// optional
+fn K_stride(row: u32, w: Way, fp: f32) -> f32;           // s in which the medium changes about e-fold along this way; never past the next thing it can meet
+fn K_over(row: u32, r: Ray, s: Seg) -> Part;             // it knows a whole straight stretch exactly
+fn K_fill(row: u32, uvw: vec3f, half: vec3f) -> vec4f;   // its field, to be stored; half: half a cell, so it can fade what a cell cannot hold
+fn K_was(row: u32, p: vec3f, dt: f32) -> vec3f;          // where what is here now was dt ago
 // Surface kinds
 fn K_hit(row: u32, r: Ray, s: Seg) -> Hit;               // trace, or
 fn K_pose(row: u32, v: u32, t: f32) -> Vertex;           // mesh
@@ -104,17 +110,30 @@ fn K_point(row: u32, i: u32) -> Point;                   // place, light, size
 fn light_at(p: vec3f, n: vec3f, fp: f32) -> Lit;         // every source, shadow and sky included
 fn matter_light(m: Matter, l: Lit, out: vec3f) -> Light; // one law for all substances, reflected and warm
 fn field_height(d: vec3f, fp: f32) -> f32;  fn field_medium(p: vec3f, t: f32) -> Flow;   // ... one per shared field
-fn planck(kelvin: f32) -> Light;  fn noise3(cell: vec3i, f: vec3f, seed: u32) -> f32;
+fn planck(ln_kelvin: f32) -> Light;                      // one table for every kind, 2 K to 3e8 K; a shift g is read as ln(g T)
+fn store_read(row: u32, uvw: vec3f, cells: f32) -> vec4f;  fn store_cells(row: u32) -> vec3f;  fn store_age(row: u32, uvw: vec3f) -> f32;   // VOLUMES.md 2
+fn noise3(cell: vec3i, f: vec3f, seed: u32) -> f32;
 ```
+
+**Paths.** One length `s` is used along every path, straight or bent: the affine length, scaled so that light has energy 1 far away. In flat space it is plain length. All of `Medium`, `K_stride` and every step are per `s` or in `s`.
+
+- `d` is dx/ds. Its length is 1 only in flat space, so no kind may assume it. `energy`: energy far away of light that this eye sees at energy 1. `spin`: its angular momentum about the frame's axis, over that energy. `delay`: how much earlier than the item's own shown moment this place is seen.
+- `rate` is for hosts only: `s` for each unit of the lens's own parameter. So the lens may tabulate by angle, and no kind knows.
+- Straight hosts have energy 1, spin 0, rate 1, and a delay only for kinds that move fast. What a kind does not read is meant to cost nothing; H4 checks that.
+- **Frames of kinds are right-handed.** The scene's axes are left-handed. The one mirror sits in `frames.ts`, between the scene and its child frames; no row and no shader ever sees it.
 
 **Glue.** The march is already split into queues of blocks (`ks_classify`, `ks_dense1`, `ks_prim` ...). Each volume kind gets its own queue and kernel there, so a costly kind does not swell the others' registers. `engine/compose-wgsl.ts` joins a host with the kinds present in the scene and writes the `switch`. Each host shader exists once per *set* of kinds. A new set is compiled in the background while the old picture's set goes on drawing with the new kind at level 0. So a galaxy view does not pay for the ocean's code.
 
 ### 1.3 Rules that keep it one system
 
-1. **Properties, never colours.** `Matter` holds substances and kelvin, `Medium` holds coefficients from `bandRows`. The host makes light. Every band and view mode then comes free, or is stated as missing.
+1. **Properties, never colours.** `Matter` holds substances and kelvin, `Medium` holds coefficients from `bandRows`. The host makes light. Heat always comes from the engine's `planck`; no kind carries its own colour table, and none fits colours to a screen. Every band and view mode then comes free, or is stated as missing.
 2. **Causes only from `PlaceContext`:** parent record, shared fields, seed, settings, time. A kind may not import another kind.
-3. **Time is an input.** State is a function of seed and time. If something must be stored (foam, wetness), it is a page with an age and a rule for starting cold.
-4. **Never a hole.** Level 0 needs no job and no build.
+3. **Time is an input.** State is a function of seed and time. Rows that move are the `time` block, worked out from T alone (CLOCK.md): waiting and jumping give the same rows, and there is nothing to refill but stores. If something must be stored (foam, wetness), it is a page with an age and a rule for starting cold.
+4. **Never a hole, never a visible settling.** Level 0 needs no job and no build. What is drawn until a finer level is ready:
+   - *Coming near:* jobs are asked for as early as they say they take, not a fixed 4 s ahead. The finer level then waits for its size on screen. It never comes in because a job has just finished.
+   - *Its light* is always level 0's. A finer level is scaled to it where it takes over (about 3 px) and the scale fades out by about 24 px, as for galaxies.
+   - *A jump to beside it:* the picture before stays until every item over 8 px has a level that is right for its size. At 10 s the best there is appears, marked as loading. (3, 24 and 8 px and 10 s are starting values.)
+   - A kind whose level 0 cannot be told from its record is not finished.
 5. **Budgets are shared.** Jobs and builds say what they cost; one queue spends a fixed amount a frame, largest error on screen first.
 6. **Off means absent.** A switched-off kind places nothing, writes nothing, and every other pixel stays identical.
 
@@ -128,7 +147,7 @@ fn planck(kelvin: f32) -> Light;  fn noise3(cell: vec3i, f: vec3f, seed: u32) ->
 | Nebula | galaxy | volume | part of the mean gas | - |
 | Star system | galaxy | none: it makes frames and bodies (4.3) | its stars' summed light | places, light, mass |
 | Star | system | points, then surface | a point | light, mass |
-| Black hole disc | system, galaxy | own volume on bent rays | a point | light by angle, mass |
+| Black hole disc | system, galaxy | own volume on bent rays | a point, from a shipped table | light by angle and band, mass |
 | Ocean | body | surface with a medium below | slope spread and colour of the globe | `water.level` |
 | Forest | body | surface (mesh); leaves also thin the sun view | share of cover | `cover`; slows `medium` |
 | Animals | body | surface (mesh) | nothing, or a tint | `land.tracks` |
@@ -161,7 +180,7 @@ export const nebula: Kind<Region, NebulaSettings> = {
   proof: { twin: hiiMap, scenes: ['region-near', 'region-from-disc', 'galaxy-face-halpha'], laws: [linesAddUp, photonsKept] },
 };
 ```
-`hii_begin` becomes `nebula_span`, `hii_limit` with `hii_ahead` `nebula_stride`, `hii_step` `nebula_over`. Remnants, planetary nebulae and crafted gas become three more kinds. The level errors above are placeholders to be fitted.
+`hii_begin` becomes `nebula_most`, `hii_limit` with `hii_ahead` `nebula_stride`, `hii_step` `nebula_over`. Remnants, planetary nebulae and crafted gas become three more kinds. The level errors above are placeholders to be fitted.
 
 **Ocean (port; `ocean-2`, `planet-speed`).** It is a surface *and* the medium below it. `Matter.below` tells the host to split the ray: mirror part to the sky, the rest through the ocean's own `ocean_at` down to the ground.
 
@@ -202,20 +221,33 @@ export const herd: Kind<Herd, HerdSettings> = {
 **Black hole disc (port; `exp/disc-volume` b5cf8fb3e: offline tool and a WGSL bench).** It needs curved rays, so its volume is `own`.
 
 ```ts
-export const holeDisc: Kind<HoleDisc, DiscSettings> = {
-  id: 'hole-disc', under: ['system', 'galaxy'], record: discRows,         // mass, spin, feeding rate, tilt, outer radius, depth, inner stress, pattern numbers
+export const holeDisc: Kind<HoleDisc, DiscSettings> = {                   // as built on exp/hole-disc, with the rulings of section 9
+  id: 'hole-disc', under: ['system', 'galaxy'], record: discRows,         // mass, spin, feeding rate, outer radius, depth, height, inner stress, pattern, axis
   settings: { contrast: range(1, [0, 2]), strands: choice('few', ['few', 'fine']) },   // the inner edge is not stored: it follows from the spin
-  place: ctx => ctx.parent.hole?.fed ? [discOf(ctx.parent.hole)] : [],
-  bounds: r => ball(r.at, 1.5 * r.outerM),                    // where the gas ends; its bent image is wider, which the engine adds
-  levels: [ { error: r => ({ lengthM: 2 * r.outerM, light: .02 }), bytes: () => 0 },                       // a point with its summed spectrum
-            { error: r => ({ lengthM: r.outerM / 32, light: .02 }), bytes: () => 64 ** 2 * 8, needs: { build: 'portrait' } },   // one direction, one distance: remade after 4 deg or 15 %
-            { error: r => ({ lengthM: r.gravityM / 10, light: .1 }), bytes: () => 14 * MB, needs: { build: 'flow' } } ],
-  shines: r => discLight(r), weighs: r => [r.metric], keeps: (r, m) => m / r.innerSpeed,   // light by angle and band
-  gpu: { volume: { text: discWgsl, cost: 'own' }, builds: { flow: discFlow, portrait: marchPortrait } },
-  proof: { twin: discTracer, scenes: ['disc-5deg', 'disc-60deg', 'disc-edge-on', 'disc-mid-ir'], laws: [heatOutIsHeatMade, shiftKeepsIOverNu3] },
+  unit: r => ({ lengthM: gravityM(r), timeS: gravityM(r) / C }),
+  place: ctx => ctx.parent.hole?.fed ? [discOf(ctx.parent.hole)] : [],    // `fed` (rate, outer radius, axis): the galaxy says it for its centre, the system for a companion
+  bounds: r => ball(r.at, 1.5 * r.outerM),                    // where the gas ends; the lens adds what its bent image needs
+  levels: [ { error: r => ({ lengthM: 3 * r.outerM, light: .15 }), bytes: () => 0 },
+            { error: r => ({ lengthM: r.gravityM / 10, light: .05 }), bytes: () => 21 * MB, needs: { job: 'tables', build: 'store' } } ],
+  shines: farLight, weighs: r => [r.metric],                  // farLight: shipped table by angle and T x wavelength
+  work: { tables: wasmJob('hole-disc', 'make', { ms: 2800 }) }, timeRows: patchClocks,
+  nature: { path: 'lens', keeps: (r, m) => m / (C / 2), lives: patchLife, step: { share: .7, depth: .3 },
+            store: { chart: 'polar', cells: [512, 512, 32], slices: 16, format: 'r16float', levels: 2 } },
+  gpu: { volume: { text: discWgsl, cost: 'own' } },
+  proof: { twin: discCore, scenes: ['disc-5deg', 'disc-60deg', 'disc-edge-on', 'disc-mid-ir'], laws: [heatOutIsHeatMade, shiftKeepsIOverNu3] },
 };
 ```
-The **lens system owns the path**, not the disc: `fn ray_at(path: u32, s: f32) -> Way`. Without spin that is one read of a 512 x 512 table; nothing is stepped outside the gas. Straight pieces were my first idea and are wrong here: the gas is so thin that they would have to be very short. The disc works out **its own shift at each point**, from the gas's speed and the ray's direction, and reads both its colour (at g x T) and its opacity with it. One factor on finished light would give wrong colours. The host hands the leaving ray on for the background. Kept tiles are never read where a ray bends. The light error above is a placeholder: an older stored gas gave 0.92 of the light, the present one is not measured.
+The **portrait** (a small tile seen from one direction) is not a level of the kind: the engine makes it for any volume by its own march. The **lens system owns the path**, not the disc: `fn ray_at(path: u32, x: f32) -> Way`, x being the lens's own parameter. Without spin that is one read of a 512 x 512 table; nothing is stepped outside the gas. Straight pieces were my first idea and are wrong here: the gas is so thin that they would have to be very short. The disc works out **its own shift at each point**, from the gas's speed and the ray's direction, and reads both its colour (at g x T) and its opacity with it. One factor on finished light would give wrong colours. The host hands the leaving ray on for the background. Kept tiles are never read where a ray bends. The light errors above are still to be measured.
+
+**Its brightness depends on angle and band, so no cosine will do.** Run on its processor twin, one disc (peak 12,000 K), one moment, light arriving over that from straight above; good to some 15 %:
+
+| Wavelength | 60 degrees above the plane | 30 | 7 | in the plane |
+|---|---|---|---|---|
+| 0.25 um | 3.3 | 21 | 55 | 59 |
+| 0.55 um | 1.3 | 2.3 | 2.5 | 1.9 |
+| 2.2 um | .95 | .87 | .66 | .45 |
+
+**Its far light needs no job.** At equal T x wavelength the light over the cube of the frequency is the same for any mass (tested to 4 digits over a factor 10,000). So a table by angle, T x wavelength, spin and a few feeding rates, some 20 kB, ships with the kind and answers for every band. The feeding rate enters by itself only through the gas inside the last stable orbit: for a factor 100, up to 20 % at 0.55 um and 7 times at 0.25 um. Seeds and moments scatter by some 5 to 20 % in the visible: the table holds their mean.
 
 ### 1.5 Tests every kind gets for free, from its record
 
@@ -268,6 +300,20 @@ interface MarchJob { eye: FramePosition; plane: { rotation: Mat3; scale: number 
 | Raster of instances | depth32float, reversed, no far plane, started from `seen_dist` | Copied back into `seen_dist` |
 | **Soft things and kept tiles** | the lanes' 32-bit word: light place 11, dust middle 10, nebula 1, reach before 5, past 5 bits. Places are even in 1/distance, but made from **x, the distance past the scale's near end**: `u = x / (p + c x)`, with near, p and c held per tile, copy or layer; a reach is a share of u. (`(1/distance - a) * b` was the first form: in 32 bits it leaves a galaxy 30 kpc deep at 1 Gpc only a few hundred of its 2047 places.) The caller measures x in the thing's own frame, never as a difference of two f32 distances from the eye | One file, `src/engine/dist.wgsl` (twin `dist.ts`, branch `scratch/dist`), packs, reads and moves both. Discs, pages and shells use it. Words of two scales are compared by `dist_ahead`, words of one by `dist_rank`, never whole |
 
+**Near a mass** the distance is the length along the bent path, and a path may go round more than once. The far end of the scale is then the ball's own depth and 20 GM/c^2 more. The lens adds that, not the kind.
+
+**Light in memory: one rule for every store.** In flight, light is f32 in nMgy per steradian. In memory it is always light **over a unit, one number a channel**, kept beside the store's distance scale. (A black body of 4000 K is 1e23; a half float ends at 65504.)
+
+| Store | Format | Its unit |
+|---|---|---|
+| Soft layers, pages, shells, portraits, light cells | rgba16float or rgb9e5 | Of the item: the brightest any ray through it can bring, over 2^15, rounded to a power of two. Known **before** the store is filled, from its hottest `planck`, its `K_most` glow over extinction, or the light that falls on it |
+| Joined planes of the picture | the packed 32-bit word, a pixel | Of the band set: the planet plan's `scale`, one for each channel |
+| Tables over many decades | f32, natural logarithm | none |
+
+- `light_put(L, unit)` and `light_get(x, unit)` are the only way in and out. Today's `LIGHT = 1e-3` in pages and shells becomes such a unit.
+- It holds about 5e8 to 1 inside one item. Things that differ more lie in different layers, each with its own unit, and meet only in the join, in f32.
+- The unit changes with record or band, never with exposure or the frame. A power of two changes no digit, so a kept copy with another unit can be converted.
+
 Splitting the body trace also frees storage textures: See writes 2, Matter with Light writes 2, where one shader writes 3 today.
 
 **Order along a ray** is by distance, near to far, each layer giving light, share let through and the word above. Stars read the share at their own distance. **A join pass** merges writers by distance; no pass writes another's planes. Hard bodies keep 8 bits for the share let through; soft layers use rgba16float, since deep gas needs more. **The lens system owns `leave_dir`** (rg32float), the direction in which each ray leaves; stars, galaxies and other holes read it.
@@ -293,7 +339,7 @@ One owner writes a field; the others read it by the same function on the process
 
 ### 2.4 One light list, one shadow rule
 
-- **List.** Every shining thing gives `{ place, radius, spectrum row, darkening to the edge }`: suns, discs, lava, lightning, ships. Strong ones at the place being lit (up to 8) are handled exactly. The rest go into light cells round the eye; what is left is the mean sky.
+- **List.** Every shining thing gives `{ place, radius, spectrum row, darkening to the edge }`, or a table by angle and band where it is brighter from one side: suns, discs, lava, lightning, ships. Strong ones at the place being lit (up to 8) are handled exactly. The rest go into light cells round the eye; what is left is the mean sky.
 - **`light_at` is the only function that knows a source's direction.** It multiplies four answers:
 
 | Blocker | Answer |
@@ -308,7 +354,7 @@ One owner writes a field; the others read it by the same function on the process
 
 ### 2.5 Adding a kind
 
-1. Folder `src/kinds/<id>/`: `index.ts`, `rows.ts`, `*.wgsl`, `*.test.ts`, perhaps a WASM job. 2. One line in `src/kinds/index.ts`. 3. Scenes in its own file. Galaxies themselves are the kind `galaxy`, whose `place` is the universe catalogue. Galaxies themselves are the kind `galaxy`, whose `place` is the universe catalogue. The settings panel, saving, level choice, bands, free tests and glue follow from the record. **If a new kind needs an edit in `src/engine/`, the interface is wrong: change the interface for all.**
+1. Folder `src/kinds/<id>/`: `index.ts`, `rows.ts`, `*.wgsl`, `*.test.ts`, perhaps a WASM job. 2. One line in `src/kinds/index.ts`. 3. Scenes in its own file. Galaxies themselves are the kind `galaxy`, whose `place` is the universe catalogue. The settings panel, saving, level choice, bands, free tests and glue follow from the record. **If a new kind needs an edit in `src/engine/`, the interface is wrong: change the interface for all.**
 
 ### 2.6 Many agents porting at once
 
@@ -330,10 +376,10 @@ Only after the engine merges of the checkpoint, and before any port except the p
 
 | Step | Move | Proof |
 |---|---|---|
-| **H1 Named rows** | `volume/layout.ts`, `vt_tables`, regions' rows and band rows are declared once (`RowSpec`); offsets and WGSL readers are generated. First, because hand-numbered rows are where merges break silently | Same bytes in the buffers |
+| **H1 Named rows** | `volume/layout.ts`, `vt_tables`, regions' rows and band rows are declared once (`RowSpec`, blocks `fixed`, `time`, `band`); offsets and WGSL readers are generated. First, because hand-numbered rows are where merges break silently | Same bytes in the buffers |
 | **H2 Pure moves** | `vt-sample.wgsl` (1457 lines) into traverse, bricks, gas maps, prims, columns, bounds; `dust-volume-march.wgsl` (2323) into light cells, segments, classify, dense, tail, regions | Function by function the joined text is unchanged (small script to write); every entry compiles (`tools/compile-wgsl.mjs`) |
 | **H3 Slots** | `volume/host.ts` (660) into slot builder, frame uniforms, pool client. Bands and unit per system. **This is U1, and `scratch/universe-u1` 289c51b0a already gives each galaxy its own slot:** bring that over | Pictures within one 8-bit step |
-| **H4 Glue, first kind** | `compose-wgsl.ts` with nebula as the only plugged kind; then remnants, planetary nebulae, crafted gas, jets | Same pictures; compile time and frame time not worse than 5 % |
+| **H4 Glue, first kind** | `compose-wgsl.ts` with nebula as the only plugged kind, through `K_at`, `K_most`, `K_stride`, `K_over`; then remnants, planetary nebulae, crafted gas, jets | Same pictures; compile time and frame time not worse than 5 % |
 | **H5 March as a service** | `dust-volume.ts` (1368) into kernels, planes and history, kept-tile store, light cells. `march(tiles ...)` | Whole frame as tiles equals the frame |
 | **H6 Renderer** | `renderer.ts` (3585) into frame, catalogue and stars (kind `stars`), metering, read-back, benchmark. `FrameBindings` goes: a pass holds its own | Same pictures and pass names |
 | **H7 See, matter, light** | Body trace in three; distance formats of 2.2; ground becomes kind `land` | Planet's own tests and pictures |
@@ -523,3 +569,25 @@ interface SavedScene { format: number; seed: Name; clock: Clock; edits: Edit[]; 
 - The levels' errors, job times and byte counts in section 1.4 are placeholders or estimates.
 - I read code and documents and ran nothing in the engine. I looked at one sheet of nine pictures or fewer each for land, plants, animals, water and clouds, small. **No sheet was opened** for air, weather, rivers beyond three views, rock blocks (`crags`), `birds`, `reef-life` or alien life. Their rows rest on documents, dates and tests.
 - Kept tiles: how old a tile may get is still unmeasured, and the pages' planner saves nothing edge-on in its own model. The march service does not depend on either.
+
+## 9. Changed on 24 December: the disc as first kind
+
+Answers to `src/kinds/hole-disc/FIT.md` (`exp/hole-disc` b60e4f8a3), by its numbers. E: the design changed. K: the kind changes. Nothing was drawn; the numbers in 1.4 are from the disc's processor twin.
+
+| # | | Ruling |
+|---|---|---|
+| 1 | E, K | `K_stride` stays, optional. Today's dust and nebula steps already do the same (`dust-volume-march.wgsl` layer step, `hii_limit`), and cloud and giants' decks need it. **K:** return the bare length, without the .7; that is `step.share`. **K:** at 5 degrees the gain is 4, not 11: its own limit of .1 r cuts it. And .1 r jumps 8 cells round the disc and 21 along ln r of the store. Test that as a cause of the sandy grain |
+| 2, 3 | E | `s` is affine length at energy 1 far away; `d` need not have length 1; `Way.rate` replaces `ray_ds` |
+| 4 | E, K | Blocks `fixed`, `time`, `band`. **K:** its 2048 colours go: they are the engine's `planck`. Rows fall from 58 to 25 kB |
+| 5 | E, K | Level 0 by a shipped table (1.4), rule 4 for the rest. **K:** most of its 2.8 s job samples the pattern for five numbers (two of `mass_law`, three of `settle`). By the code these do not depend on mass, and the tables moved by at most .01 with the seed. Ship them for the usual discs |
+| 6 | E | One rule for light in memory (2.2) |
+| 7 to 10 | E | `K_fill` takes `half`; `store` has `format` and `levels`; levels average the values themselves; the chart sets the sampler's edges. FIT's 8.4 MB is for one byte a cell: at a half float it is 16.8, and 21 with the coarser level as its code counts |
+| 11 | E | `K_most` finds empty space and says how little is left to gain. It never sets a step. Loose values cost time, not truth |
+| 12 | E | Right-handed frames, one mirror |
+| 13 | E | The lens adds image size and 20 GM/c^2 of path |
+| 14 | E | Table by angle and band; the old remark was wrong |
+| 15 | E | `hole.fed` comes from the parent's record: galaxy or system |
+| 16 | E | Portraits are the engine's |
+| new | E, K | **Not in its list:** the store is filled a slice a frame, but `hole_disc_at` turns the gas only by `delay`. Gas would stand still between fills and then jump. The engine gives `store_age`; **K:** turn by `delay - store_age`. Also ask `store_cells(row)`, not the size of `store_0`, since stores will share an atlas |
+
+`K_span` is gone. `keeps` moved into `nature`. `shines` gets the bands and no longer waits for a job.

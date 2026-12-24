@@ -43,35 +43,32 @@ Noise is the cost to look for: without it the near march falls from 150 to 78 ms
 
 ## 2. The service
 
-**A kind hands in two functions and one small record; three more functions are optional.** This replaces `K_span` and `K_stride` of MODULES 1.2: the engine now does both.
+**A kind hands in two functions and one small record; four more functions are optional.** The functions and the meaning of `Way` and `s` are in MODULES 1.2; in short: `K_at` and `K_most`, then `K_stride`, `K_over`, `K_fill`, `K_was`.
 
-```wgsl
-fn K_at(row: u32, w: Way, fp: f32) -> Medium;                 // extinction, scattering, glow, lean, at a point, for a footprint
-fn K_most(row: u32, mid: vec3f, half: vec3f) -> vec2f;        // never less than the largest extinction and glow in this box
-// optional
-fn K_over(row: u32, r: Ray, s: Seg) -> Part;                  // it knows a whole stretch exactly (air table, thin sheet)
-fn K_fill(row: u32, uvw: vec3f, fp: f32) -> vec4f;            // its field, to be stored; K_at then reads the store
-fn K_was(row: u32, p: vec3f, dt: f32) -> vec3f;               // where what is here now was dt ago
-```
 ```ts
-interface Nature { bounds: Ball | Slab | Shell;  path?: 'lens';  smooth?: boolean;    // smooth: no detail finer than its bounds
-  store?: { chart: 'box' | 'polar' | 'column' | 'sphere'; cells: Vec3; slices: number };
-  keeps(r, lengthM): number;                                  // MODULES 1.1: seconds until something moved by this length
-  lives?(r, lengthM): number }                                // seconds a pattern of this size exists
+interface Nature<R> { path?: 'lens';  smooth?: boolean;          // smooth: no detail finer than its bounds
+  store?: { chart: 'box' | 'polar' | 'column' | 'sphere'; cells: Vec3; slices: number;
+            format: 'r8unorm' | 'r16float' | 'rgba8unorm' | 'rgba16float'; levels: number };
+  step?: { share: number; depth: number };                       // of K_stride, and of optical depth, a step may take; set against its own reference
+  keeps(r: R, lengthM: number): number;                          // seconds until something moved by this length (a pixel there)
+  lives?(r: R, lengthM: number): number }                        // seconds a pattern of this size exists
 ```
 
 **It gets, without code of its own:**
 
-- **Skipping** from a coarse grid of `K_most`, or of the store's own largest values.
-- **Steps** from one rule: depth a step, pixel width, and what the step can still show. The number of reads never depends on the frame's jitter.
+- **Skipping** where `K_most`, or the store's own largest value, is 0. Any other value only tells how little the rest of a ray can still add. It never sets a step, so a loose one costs time and nothing else.
+- **Steps** from one rule, the least of: `step.share` of `K_stride`; `step.depth` of optical depth; what the step can still show. Without `K_stride`: two cells of the store **along the ray**, so that a thin layer met at a slant takes long steps by itself; without a store, the pixel's width. Decks of cloud, layers of dust, giants' bands, fronts of nebulae and thin discs hand in `K_stride`. The number of reads never depends on the frame's jitter.
 - **Level** from `fp` and the knob `e`.
-- **The store**, filled a slice at a time within the budget; each slice is swapped in whole.
+- **The store**, filled a slice at a time within the budget; each slice is swapped in whole, and after a jump all are filled at one T.
+  - It holds a quantity that **adds up** (density, not its logarithm), so that a coarser level is a plain mean. `levels` says how many such means stay true: the disc keeps 2, a third made its gas 3 to 11 % too deep. Past the last one the next rung of detail takes over.
+  - The chart sets the edges: `polar` and `sphere` repeat round, the rest hold.
+  - `store_age(row, uvw)` is the time since that slice was made. A kind whose gas moves turns or carries it by that, on top of `delay`; else it stands still between fills and jumps at each.
 - **Rays** at every pixel, 1 in 4 or 1 in 16, by `smooth`, cell size on screen and knob; one rebuild pass for all.
 - **Kept pictures, shells and tiles** where section 3 allows, **light** (section 4), its own kernel, budget, guard, and a count of rays that hit a cap.
 
 **Joins.** Solid things end the ray at `seen_dist`. Volumes that lie apart are joined near to far by the distance word. Volumes that overlap (nebula in dust, plume in cloud) share **one** loop, their media added. Smooth ones (air, haze) answer `K_over` for each stretch between the others' cuts.
 
-**The two hard cases.** *The disc:* `path: 'lens'`, so `Way` comes from `ray_at` with direction, energy and delay; `K_at` works out its own shift; the store is polar in the gas's own time, read back by the delay (the clock rule in D). *Near cloud:* the broad shape is stored in columns and fine billows are added in `K_at` by footprint. Shade must use the same billows: a simpler density left lumps unshaded (planet-speed).
+**The two hard cases.** *The disc:* `path: 'lens'`, so `Way` comes from `ray_at` with direction, energy and delay; `K_at` works out its own shift; the store is polar in the gas's own time, read at `delay - store_age` (the clock rule in D). *Near cloud:* the broad shape is stored in columns and fine billows are added in `K_at` by footprint. Shade must use the same billows: a simpler density left lumps unshaded (planet-speed).
 
 ## 3. Time
 
@@ -80,7 +77,7 @@ interface Nature { bounds: Ball | Slab | Shell;  path?: 'lens';  smooth?: boolea
 | Thing | Field | Picture | So |
 |---|---|---|---|
 | Dust, gas, nebulae, remnants | never changes | parallax only | keep the picture, move by distance |
-| Disc | shears and is born anew: patches last 2 to 21 GM/c^3 | different from frame to frame at show speed | keep the field in its turning chart; **no picture history** at first |
+| Disc | shears and is born anew: near the hole patches last 2 to 21 GM/c^3 | different from frame to frame at show speed | keep the field in its turning chart, each slice turned by its age; **no picture history** at first |
 | Clouds, smoke, storms | minutes; drift | parallax and wind | keep both: `K_was` moves it by the `medium` field, then parallax |
 | Jet of a hole, aurora, flares | seconds | useless | store the slow part, draw the picture each frame |
 | Air, haze, water light | with the sun | - | tables; no history |
@@ -106,7 +103,7 @@ A source inside a volume, such as a nebula's own star, stays exact and is left o
 
 | # | Step | The one measurement that decides (bench-2, A against B, same frames) |
 |---|---|---|
-| 0 | `K_at`, `K_most`, glue; dust and nebulae moved over unchanged | Frame time not worse by more than 2 %, pictures equal |
+| 0 | `K_at`, `K_most`, `K_stride`, glue; dust and nebulae moved over unchanged | Frame time not worse by more than 2 %, pictures equal |
 | **1** | **Longer steps on rays that add almost nothing**, for all kinds, judged against the darkest level the present exposure shows | Edge and close: ms, and share of pixels off by over 2 levels at normal **and** 30 times contrast |
 | **2** | **The store** (`K_fill`, slices, largest values), first the disc, then remnants and jets | First, per kind: ms with its noise off. Store it if noise is over half. Then ms at equal error, near and far |
 | **3** | **Few rays and one rebuild pass**, first on the disc, then clouds | The rebuild's own ms at 3024 x 1890. Go on only if rays plus rebuild are under 60 % of full rays at the same weighted error, in motion |
@@ -129,4 +126,6 @@ Shells and pages return by their own lists and are not counted here. Step 1 is f
 | Water's surface, photon ring, rims of remnants | Edges: they need every ray |
 | One big kernel | Failed (P35) |
 
-**Open:** the disc's missing 15 % of light must be found before step 2 is judged on it; whether adding media in one loop costs more registers than it saves; `K_most` for noise that is not stored may be too loose to skip anything.
+**Open:** the disc's missing 15 % of light must be found before step 2 is judged on it; whether adding media in one loop costs more registers than it saves. (`K_most` for noise that is not stored may be too loose to help beyond finding emptiness; nothing else rests on it now.)
+
+**Changed on 24 December,** after the disc was written as the first kind (rulings in MODULES 9): `K_stride` is back, optional; `K_most` finds emptiness and no longer sets steps; `Nature` has `step`, and `format` and `levels` for the store; stores hold what adds up; new `store_age`; light in memory by the one rule of MODULES 2.2.

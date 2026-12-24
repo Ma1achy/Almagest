@@ -22,7 +22,7 @@ export const VT_FILL_COMP_ROWS = 6;
 /** VtFillComp: mat4x3f (16 floats) + info vec4u + geom vec4f = 24 floats. */
 export const VT_FILL_COMP_FLOATS = 24;
 
-export interface VtIsm { alfvenMach?: number; drivingB?: number; localIsm?: number; localBubble?: number }
+export interface VtIsm { alfvenMach?: number; drivingB?: number; localIsm?: number; localBubble?: number; softHaloEdge?: boolean }
 
 /**
  * Largest eddies over the rms height of the molecular layer: 350 pc (gamer.ts)

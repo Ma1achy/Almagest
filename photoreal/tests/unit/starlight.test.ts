@@ -2,7 +2,7 @@
 // its absorbed power never sees the displayed bands, and the numbers shared
 // between the host and the shaders agree.
 import { expect, it } from 'vitest';
-import { SFE_DIM, SF_DIM, SF_HEAT_K, SF_LAYERS, SF_POP_GROUP, SF_WORDS, STARLIGHT_FILL_WGSL, STARLIGHT_PASS_WGSL, eyeRows, starlightBudget } from '../../src/photometric/volume/starlight';
+import { SFE_DIM, SF_DIM, SF_HEAT_K, SF_LAYERS, SF_POP_GROUP, SF_WORDS, STARLIGHT_FILL_WGSL, STARLIGHT_PASS_WGSL, eyeRows, mappedStars, starlightBudget } from '../../src/photometric/volume/starlight';
 import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { clusterPrims } from '../../src/photometric/volume/cluster';
@@ -31,7 +31,16 @@ it('shares its numbers between the host and the shaders', () => {
 });
 
 it('counts the light of the catalogue once', () => {
-  const g = generateProceduralSplats(findScenario('milky_way')!.params);
+  // Regions with maps are in no packet: their stars are handed in, all of them and once.
+  const m = generateProceduralSplats(findScenario('milky_way')!.params), mapped = mappedStars(m.structureCtx);
+  const sum = (x: readonly number[]) => x.reduce((t, l) => t + l, 0), without = starlightBudget(m.splats, m.count, 1), all = starlightBudget(m.splats, m.count, 1, [mapped]);
+  expect(mapped.length).toBeGreaterThan(100); expect(without.regions.size).toBe(0);
+  expect(all.total / (sum(all.bol[0]!) + all.compact[0]!)).toBeCloseTo(1, 10);
+  const stars = sum(mapped.map(c => c.light1e6LsunR)), had = m.structureCtx.gas!.ionised!.mappedStars;
+  expect(stars / had).toBeCloseTo(1, 10); expect(all.total).toBeGreaterThan(without.total + stars);
+  // A galaxy whose regions are packets still.
+  const g = generateProceduralSplats({ ...findScenario('milky_way')!.params, enableStarClusters: false });
+  expect(g.structureCtx.hii).toBeUndefined();
   const b = starlightBudget(g.splats, g.count, 1);
   const regions = [...b.regions.values()].reduce((t, r) => t + r.bol, 0);
   expect(regions).toBeCloseTo(b.compact[0]!, 0);

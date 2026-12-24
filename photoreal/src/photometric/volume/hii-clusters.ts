@@ -313,16 +313,30 @@ function settle(at: V3, seed: number, key: number, pc: number, width: number, n:
 /** Clouds gather while their stars assemble and are gone when the last regions are [A: the end over 9 to 12 Myr]. */
 const cloudThere = (ageMyr: number) => smooth(0, T_ASSEMBLE, ageMyr) * (1 - smooth(9, 12, ageMyr));
 /**
- * Clusters bright enough for a nebula of their own. fromDisc: their clouds are drawn from the disc's own gas; false: smooth
+ * What becomes of the photons of clusters that a seed has not drawn: the mean of the laws of leaks.ts over the cluster masses (as
+ * many photons per factor of mass) and over the ages of a steady rate. used: turned into lines in their regions, leaked: outside.
+ */
+export const undrawnShares = (() => {
+  let all = 0, used = 0, leaked = 0;
+  const n = 60, top = Math.log(CLUSTER_MAX / CLUSTER_MIN);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const m = CLUSTER_MIN * Math.exp(top * (i + .5) / n), ageMyr = 12 * (j + .5) / n, w = clusterQ(m, ageMyr) / m, c = { q: Math.max(clusterQ(m, ageMyr), HII_MIN_Q), ageMyr };
+    all += w; used += w * regionPhotons(c) / c.q; leaked += w * leakedPhotons(c) / c.q;
+  }
+  return { used: used / all, leaked: leaked / all };
+})();
+/**
+ * Clusters bright enough for a nebula of their own. total: ionising photons/s that the star formation rate implies. What the drawn
+ * clusters fall short of it is light of unresolved regions, spread as the young stars are; what they have too much comes off that light. fromDisc: their clouds are drawn from the disc's own gas; false: smooth
  * birth clouds on top of it, debited from the disc's ring.
  */
-export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], { fromDisc = true, history = true } = {}): HiiPopulation {
+export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], { fromDisc = true, history = true, total }: { fromDisc?: boolean; history?: boolean; total?: number } = {}): HiiPopulation {
   const layers = discLayers(gas, dust.plane), fast = fastField(dust), field: SceneField = (p, width, drawn) => fast(p[0], p[1], p[2], width, undefined, drawn), pcs = 1000 * gas.kpcPerUnit;
   const scene = (p: readonly number[], width: number) => layers.mean(p) * field(p as V3, width);
   const seed = gas.frame.params.seed >>> 0, clusters: HiiCluster[] = [];
   const pc = 1 / (1000 * gas.kpcPerUnit);
-  let q = 0, smoothQ = 0, smoothUsed = 0, leaked = 0, born = 0;
-  const smooth = (c: { q: number; ageMyr: number }) => { smoothQ += c.q; smoothUsed += regionPhotons(c); leaked += leakedPhotons(c); };
+  let q = 0, smoothQ = 0, smoothUsed = 0, leaked = 0, smoothLeaked = 0, born = 0;
+  const smooth = (c: { q: number; ageMyr: number }) => { smoothQ += c.q; smoothUsed += regionPhotons(c); smoothLeaked += leakedPhotons(c); };
   // Every cloud first: neighbours overlap, and a cluster must find its place in the gas as all of them leave it.
   const placeOf = (d: ObRootDonor) => d.positionHr.map((x, a) => x - d.movedHr[a]!) as V3, keyOf = (d: ObRootDonor) => 7919 * d.id.candidateIndex + 104729 * (d.id.generation ?? 0);
   const clouds = new Map<ObRootDonor, Gather>();
@@ -385,7 +399,7 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
     const rest = clusterQ(left, d.ageMyr);
     q += drawn + rest;
     // Many small clusters: each as bright as the faintest region with a nebula of its own.
-    if (rest > 0) { const n = Math.max(1, rest / HII_MIN_Q), one = { q: rest / n, ageMyr: d.ageMyr }; smoothQ += rest; smoothUsed += n * regionPhotons(one); leaked += n * leakedPhotons(one); }
+    if (rest > 0) { const n = Math.max(1, rest / HII_MIN_Q), one = { q: rest / n, ageMyr: d.ageMyr }; smoothQ += rest; smoothUsed += n * regionPhotons(one); smoothLeaked += n * leakedPhotons(one); }
   }
   // A cloud can move a point into the next one: each knows how far.
   if (fromDisc) {
@@ -393,8 +407,14 @@ export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: reado
     all.forEach((g, i) => { g.pad = Math.max(0, ...all.map((o, j) => i !== j && apart(g.at, o.at) * pcs < g.reach + o.reach + far[i]! + far[j]! ? far[j]! : 0)); });
     for (const c of clusters) { const far = frontReach(c); c.gathers = nearest(all.filter(g => apart(g.at, c.centre) * pcs < g.reach + g.pad! + far), c.centre, pcs); }
   }
+  const owed = total === undefined ? 0 : total - q;
+  if (owed > 0) { smoothQ += owed; smoothUsed += owed * undrawnShares.used; smoothLeaked += owed * undrawnShares.leaked; q += owed; }
+  else if (owed < 0 && smoothQ > 0) {
+    const kept = Math.max(0, 1 + owed / smoothQ);
+    q -= (1 - kept) * smoothQ; smoothQ *= kept; smoothUsed *= kept; smoothLeaked *= kept;
+  }
   const mass = clusters.reduce((a, c) => a + c.massMsun, 0);
-  return { clusters, q, smoothQ, smoothUsed, diffuseQ: leaked, usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1) };
+  return { clusters, q, smoothQ, smoothUsed, diffuseQ: leaked + smoothLeaked, usedQ: clusters.reduce((a, c) => a + regionPhotons(c), 0), mass, massShare: mass / Math.max(born, 1) };
 }
 
 /** Rms size of a young cluster per axis, pc: they are 1-3 pc across (Portegies Zwart+2010 [M, recalled]). */
@@ -424,14 +444,19 @@ function starsOf(c: Cluster, massMsun: number, seed: number) {
   }
   return { stars: stars.map(s => ({ at: s.at, light: s.light / total })), share: total > 0 ? sum / total : 0 };
 }
-/** The same for all the clusters of a region: light as a share of the region's, places in pc from its centre. */
+/**
+ * The same for all the clusters of a region: light as a share of the region's, places in pc from its centre, key: whose and which. Only
+ * clusters bright enough for a region of their own: whether a small one lies inside a neighbour's front hangs on where the gas puts it, and
+ * its stars would come and go with that.
+ */
 export function clusterStars(c: HiiCluster, seed: number, pcPerUnit: number) {
-  const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0), stars: { at: V3; light: number }[] = [];
+  const own = c.massMsun - c.others.reduce((a, o) => a + o.massMsun, 0), stars: { at: V3; light: number; key: number }[] = [];
   let share = 0;
   for (const [o, mass] of [[c, own] as const, ...c.others.map(o => [o, o.massMsun] as const)]) {
+    if (clusterQ(mass, o.ageMyr) < HII_MIN_Q) continue;
     const part = starsOf(o, mass, seed), w = mass / c.massMsun;
     share += w * part.share;
-    for (const s of part.stars) stars.push({ light: w * s.light, at: s.at.map((x, a) => x + (o.centre[a]! - c.centre[a]!) * pcPerUnit) as V3 });
+    for (const s of part.stars) stars.push({ key: o.key, light: w * s.light, at: s.at.map((x, a) => x + (o.centre[a]! - c.centre[a]!) * pcPerUnit) as V3 });
   }
   return { stars, share };
 }
