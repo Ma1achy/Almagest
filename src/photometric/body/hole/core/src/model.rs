@@ -18,11 +18,11 @@ pub struct Record {
     pub rim: f64, pub tear: f64, pub soft: f64, pub thin: f64, pub spread: f64, pub sink: f64, pub pattern: Pattern,
 }
 impl Record {
-    /// The orange disc that was agreed on.
+    /// The drained disc of `cloud/disc-volume-4`: long fine threads, wound tight. Fed at 6e-5, not 1e-4: a tenth cooler, so that the Planck law alone gives the oranges and reds that the study's film deepened.
     pub fn thin() -> Self {
-        Record { mass: 4.5e10, rate: 1e-4, spin: 0.0, rout: 26.0, tau: 0.4, height: 0.035, flare: 0.0, stress: 0.02, limb: 0.6, skin: [0.35, 0.5], sig: [1.75, 1.55], sig_t: [0.02, 0.02],
-            taper: 0.6, floor: 0.15, hump: 0.02, haze: 1e-3, wisps: 0.55, fold: 0.35, rim: 0.9, tear: 0.35, soft: 0.8, thin: 1.0, spread: 0.0, sink: 0.0,
-            pattern: Pattern { spin: 0.0, life: 0.35, cells: 10.0, octaves: 8, slope: 0.3, warp: 0.6, rise: 0.06, tall: 2.0, ridge: 0.45, seed: 1, born: 3.0, rough: 0.55, fine: 0.12, lean: 1.0, wide: 5.0, ease: 0.2, large: 1.0 } }
+        Record { mass: 4.5e10, rate: 6e-5, spin: 0.0, rout: 26.0, tau: 0.4, height: 0.035, flare: 0.0, stress: 0.02, limb: 0.6, skin: [0.35, 0.5], sig: [1.75, 1.55], sig_t: [0.02, 0.02],
+            taper: 0.6, floor: 0.06, hump: 0.02, haze: 1e-3, wisps: 0.55, fold: 0.35, rim: 0.9, tear: 0.35, soft: 0.8, thin: 1.0, spread: 0.0, sink: 0.0,
+            pattern: Pattern { spin: 0.0, life: 0.9, cells: 18.0, octaves: 8, slope: 0.15, warp: 0.3, rise: 0.06, tall: 10.0, ridge: 0.45, seed: 1, born: 7.0, rough: 0.55, fine: 0.12, lean: 2.5, wide: 1.0, ease: 0.0, large: 1.0 } }
     }
 }
 
@@ -130,11 +130,12 @@ impl Disc {
         let known = if balance { shipped(&e) } else { None }; let mass_law = known.map_or_else(|| fit(&swirl::sample(&e.pattern, 150_000, |o| swirl::lumps(o, e.pattern.ridge))), |k| k.law);
         let v = swirl::sample(&e.pattern, if e.sig_t[0].max(e.sig_t[1]) > 0.05 { 150_000 } else { 4096 }, swirl::heat); let st: Vec<f64> = r.iter().map(|&r| e.sig_t[0] + (e.sig_t[1] - e.sig_t[0]) * ((r / 10.0).ln() / 4f64.ln()).clamp(0.0, 1.0)).collect();
         let most = st.iter().cloned().fold(1e-3, f64::max); let keep: Vec<f64> = (0..24).map(|i| { let x = most * i as f64 / 23.0; (v.iter().map(|v| (4.0 * x * v).exp()).sum::<f64>() / v.len() as f64).ln() / 4.0 }).collect();
-        let ex: Vec<f64> = tau.iter().map(|t| 0.25 / t.max(1e-4)).collect(); let exi = interp_r(ri * 1.001, &r, &ex); let table = leaves_table();
+        // Gas that falls inside the last stable orbit makes no heat, so it has no balance to keep: it carries in the correction it had there. With its own small depth it came out up to three times too hot, a false bright ring.
+        let table = leaves_table();
         let rows = (0..ROWS).map(|i| {
-            let (q0, q1) = leaves(tau[i].max(1e-4), &table);
+            let own = (if r[i] < ri { tri } else { tau[i] }).max(1e-4); let (q0, q1) = leaves(own, &table);
             Row { ln_t: t[i].ln(), ln_h: hh[i].ln(), ln_tau: cut[i].max(1e-12).ln(), contrast: if r[i] < ri { 0.7 } else { 1.0 } * e.sig[1], spread_t: st[i], skin: skin[i], keep: interp(st[i], 0.0, most / 23.0, &keep),
-                extra: if r[i] < ri { exi * (-((ri - r[i]) / (0.1 * ri)).clamp(0.0, 50.0)).exp() } else { ex[i] }, q0, q1 }
+                extra: 0.25 / own, q0, q1 }
         }).collect();
         let mut d = Disc { record: e, ri, horizon, lr0, dlr, rows, ease, mass_law };
         if balance && d.record.sig[1] > 0.0 { let c = known.map_or_else(|| d.settling(), |k| k.settle); d.settle(c); }
@@ -208,10 +209,10 @@ impl Disc {
 fn shipped(e: &Record) -> Option<Sampled> {
     let u = Record::thin(); let (p, q) = (&e.pattern, &u.pattern); let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let same = e.spin == 0.0 && near(e.tau, u.tau) && near(e.height, u.height) && near(e.rout, u.rout) && e.sig == u.sig && e.sig_t == u.sig_t && near(e.floor, u.floor) && near(e.spread, 0.0) && near(e.sink, 0.0) && near(e.flare, u.flare) && e.skin == u.skin
-        && near(e.hump, u.hump) && near(e.haze, u.haze) && near(e.tear, u.tear) && near(e.soft, u.soft) && near(e.rim, u.rim) && near(p.life, q.life) && near(p.cells, q.cells) && p.octaves == q.octaves && near(p.slope, q.slope) && near(p.warp, q.warp) && near(p.tall, q.tall) && near(p.ridge, q.ridge) && near(p.born, q.born) && near(p.rough, q.rough) && near(p.fine, q.fine) && near(p.lean, q.lean) && near(p.wide, q.wide) && near(p.large, q.large) && (p.ease - 0.0053061).abs() < 1e-5;
+        && near(e.hump, u.hump) && near(e.haze, u.haze) && near(e.tear, u.tear) && near(e.soft, u.soft) && near(e.rim, u.rim) && near(p.life, q.life) && near(p.cells, q.cells) && p.octaves == q.octaves && near(p.slope, q.slope) && near(p.warp, q.warp) && near(p.tall, q.tall) && near(p.ridge, q.ridge) && near(p.born, q.born) && near(p.rough, q.rough) && near(p.fine, q.fine) && near(p.lean, q.lean) && near(p.wide, q.wide) && near(p.large, q.large) && p.ease.abs() < 1e-9;
     same.then_some(USUAL)
 }
-const USUAL: Sampled = Sampled { law: [0.28945, 0.15260], settle: [-1.84242, 1.38597, -0.33271] };
+const USUAL: Sampled = Sampled { law: [0.55977, 0.13654], settle: [-0.90815, 0.59335, -0.17419] };
 /// Source at depth t in a grey layer open on both sides, over that of its mean temperature (Hubeny 1990).
 pub fn grey(t: f64, t0: f64, u: f64) -> f64 { ((1.0 - u) + u * t * (1.0 - 0.5 * t / t0.max(1e-9))) / (1.0 - 0.5 * u) }
 

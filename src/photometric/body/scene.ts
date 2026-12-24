@@ -75,7 +75,7 @@ export function holeSphere(id: string, position: V3, disc: HoleDisc, axes: numbe
   return { id, position, radiusM, temperatureK: (watts / (4 * Math.PI * radiusM ** 2 * 5.670374e-8)) ** .25, hole: { disc, axes } };
 }
 /** A hole with its thin disc alone, the pole toward the galaxy's north. 4.5e10 suns: gas round so heavy a one is no warmer than a star's skin, so it glows orange. */
-export function fedHole(massSun = 4.5e10, eddington = 1e-4, seed = 1): BodyScene {
+export function fedHole(massSun = 4.5e10, eddington = 6e-5, seed = 1): BodyScene {
   const disc = thinDisc(massSun, eddington, 26, seed), frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: 'fed-hole', kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [0, 0, 0], radius: 1e4 * gravityM(massSun) });
   return { frame, time: 0n, detailed: 2, spheres: [holeSphere('hole', [0, 0, 0], disc, [1, 0, 0, 0, -1, 0, 0, 0, 1])] };
 }

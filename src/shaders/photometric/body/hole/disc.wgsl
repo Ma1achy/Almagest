@@ -18,8 +18,8 @@ fn hd_noise(p: vec3f, ny: u32, s: u32) -> f32 {
   return o * 3.72;
 }
 fn hd_tame(v: f32) -> f32 { let x = v * v / 10.24; return v / pow(1.0 + x * x * x, 1.0 / 6.0); }
-// The pattern (swirl.rs, fields): rounded, ridges, largest lumps, share of the first too fine for a cell. cell: a cell in the plane over r; cz: its height over r
-fn hd_fields(row: u32, h: HoleDisc, lr: f32, phi: f32, zr: f32, cell: f32, cz: f32) -> vec4f {
+// The pattern (swirl.rs, fields): rounded, ridges, largest lumps, share of the first too fine for a cell. cell: of the store, in azimuth and in ln r; cz: its height over r
+fn hd_fields(row: u32, h: HoleDisc, lr: f32, phi: f32, zr: f32, cell: vec2f, cz: f32) -> vec4f {
   let b = lr / HD_BAND; let j = floor(b); var f = b - j; f = f * f * (3.0 - 2.0 * f); let om = 1.0 / (exp(1.5 * lr) + h.a); let n = i32(h.octaves); let two = sqrt(h.large * h.large + exp2(-2.0 * h.slope));
   var tot = 0.0; var tof = 0.0; for (var e = 0; e < n; e++) { let g = select(1.0, h.large * h.large, e == 0); tot += g * exp2(-2.0 * h.slope * f32(e)); tof += g * exp2(-2.0 * h.fine * f32(e)); }
   var s = vec4f(0.0); var full = 1e-12;
@@ -28,7 +28,7 @@ fn hd_fields(row: u32, h: HoleDisc, lr: f32, phi: f32, zr: f32, cell: f32, cz: f
     for (var l = 0; l < 2; l++) {
       let c = rows[row + HD_CLOCKS + u32((i32(j) + q + 2) * 2 + l)]; let age = c.x; let sd = u32(c.z); let w = wb * sin(HD_PI * age / c.y); if (w < 1e-3) { continue; }
       let turns = age * om / HD_TP; let born = h.born * (0.7 + 0.6 * f32((sd * 7919u) & 1023u) / 1023.0); let y0 = fract((phi - om * age + born * lr) / HD_TP); let sh = born + HD_TP * 1.5 * turns; let st = sqrt(h.wide * h.wide + sh * sh);
-      let low = h.ease * st; let blur = max(max(low, cell * sqrt(h.wide * h.wide + (sh - h.shear) * (sh - h.shear))), cz * st / h.tall); let ny = max(floor(h.cells * (0.8 + 0.8 * f32((sd * 6271u) & 1023u) / 1023.0) + 0.5), 3.0);
+      let low = h.ease * st; let blur = max(max(low, max(cell.x, cell.y * sqrt(h.wide * h.wide + (sh - h.shear) * (sh - h.shear)))), cz * st / h.tall); let ny = max(floor(h.cells * (0.8 + 0.8 * f32((sd * 6271u) & 1023u) / 1023.0) + 0.5), 3.0);
       var x0 = lr / HD_TP * h.wide; let z0 = (zr - h.rise * turns) * st / (HD_TP * h.tall);
       if (h.lean > 0.0) { x0 += h.lean * zr / HD_TP * h.wide * (0.6 + 0.5 * hd_noise(vec3f(x0 * ny * 1.7 + 41.3, y0 * ny, 7.7), u32(ny), sd + 55u)) * select(-1.0, 1.0, (sd & 1u) == 1u); }
       for (var e = 0; e < n; e++) { let g = w * clamp(1.5 - 2.2 * low * ny * exp2(f32(e)) / HD_TP, 0.0, 1.0) * exp2(-h.slope * f32(e)) * select(1.0, h.large, e == 0); full += g * g; }
@@ -76,7 +76,7 @@ fn hd_grey(tu: f32, tm: f32, u: f32, extra: f32) -> f32 { let t = min(tu, min(tm
 // The store's cell: polar, x round the disc and slanted along the arms, y ln r, z height over the local height. half: half a cell
 fn hole_disc_fill(row: u32, uvw: vec3f, half: vec3f) -> vec4f {
   let h = hole_disc_head(row); let lr = mix(h.in_, h.out_, uvw.y); let q = h.reach * (2.0 * uvw.z - 1.0); let w = hd_row(row, h, lr); let hr = exp(w.h - lr);
-  let o = hd_fields(row, h, lr, uvw.x * HD_TP - h.shear * (lr - h.in_), q * hr, max(2.0 * half.x * HD_TP, 2.0 * half.y * (h.out_ - h.in_)), 4.0 * h.reach * half.z * hr);
+  let o = hd_fields(row, h, lr, uvw.x * HD_TP - h.shear * (lr - h.in_), q * hr, vec2f(2.0 * half.x * HD_TP, 2.0 * half.y * (h.out_ - h.in_)), 4.0 * h.reach * half.z * hr);
   return vec4f(min(hd_dense(h, w, lr, q, o) * clamp((h.reach - abs(q)) * 3.0, 0.0, 1.0), 6e4), 0.0, 0.0, 0.0);
 }
 fn hole_disc_at(row: u32, w: Way, fp: f32) -> Medium {
@@ -96,7 +96,7 @@ fn hole_disc_most(row: u32, mid: vec3f, half: vec3f) -> vec2f {
 }
 // the length along this way in which the gas changes about e-fold: its height, longer at a slant; HD_FLAT of the radius across the strands, which lie along
 // azimuth + shear ln r; four times that along them. Longer ones step over whole strands, and the picture turns sandy
-const HD_FLAT = 0.05;
+const HD_FLAT = 0.017;   // strands lie .015 to .03 apart in ln r; at .05 they showed as stripes from a low angle
 fn hole_disc_stride(row: u32, w: Way, fp: f32) -> f32 {
   let h = hole_disc_head(row); let r = length(w.p); let lr = log(max(length(w.p.xy), h.edge)); let H = exp(hd_row(row, h, lr).h); let slant = abs(w.d.z) + abs(dot(w.d, w.p)) / r * H / r; let Rc = max(length(w.p.xy), h.edge); let out = dot(w.p.xy, w.d.xy) / (Rc * Rc); let round = (w.p.x * w.d.y - w.p.y * w.d.x) / (Rc * Rc);   // of ln r and azimuth, for each s
   return min(H / max(slant, 1e-4), HD_FLAT / max(abs(out + round / h.shear), 0.25 / r));

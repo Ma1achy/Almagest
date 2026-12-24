@@ -17,13 +17,15 @@ pub fn velocity(r: f64, nz: f64) -> (f64, f64, f64) {
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Seen { pub light: [f64; 3], pub through: f64 }
 
+/// Longest step out or in, of ln r: a strand is .015 to .03 wide, and longer steps show as stripes at a low angle.
+pub const FLAT: f64 = 0.012;
 /// Bins of ln(g T / T*) for `Eye::spread`: how much sky each shifted temperature covers.
 pub const BINS: usize = 128;
 pub const BIN0: f64 = -3.6;
 pub const BIN: f64 = 0.028;
 
-/// `frozen`: the gas of one moment, turned back by the delay, as the store shows it; else the gas of the moment the light left it.
-pub struct Eye<'a> { pub disc: &'a Disc, pub table: &'a [[f32; 4]], pub time: f64, pub frozen: bool }
+/// `frozen`: the gas of one moment, turned back by the delay, as the store shows it; else the gas of the moment the light left it. `pixel`: its angle; strands finer than it are left out, their gas is not. 0: all are kept.
+pub struct Eye<'a> { pub disc: &'a Disc, pub table: &'a [[f32; 4]], pub time: f64, pub frozen: bool, pub pixel: f64 }
 impl Eye<'_> {
     fn colour(&self, lt: f64) -> [f64; 3] { let (a, b) = light::range(); let x = ((lt - a) / (b - a) * (light::ROWS - 1) as f64).clamp(0.0, light::ROWS as f64 - 1.001); let i = x as usize; let f = x - i as f64; [0, 1, 2].map(|k| (self.table[i][k] as f64 * (1.0 - f) + self.table[i + 1][k] as f64 * f).exp()) }
     /// `eye`: place of a camera at rest, GM/c^2, disc axes; `d`: unit direction it looks along. `step`: length of a step in heights of the disc.
@@ -42,7 +44,7 @@ impl Eye<'_> {
             let mut far = 1e9; let mut here = None;
             if r < rim * 1.02 && r > disc.horizon * 1.02 {
                 if q < 9.0 {
-                    let az = n[1].atan2(n[0]); let turn = 1.0 / (rc * rc.sqrt() + disc.record.spin); let (rho, above, _) = if self.frozen { disc.density(rc.ln(), az + t * turn, r * n[2], self.time, 0.0) } else { disc.density(rc.ln(), az, r * n[2], self.time - t, 0.0) };
+                    let az = n[1].atan2(n[0]); let turn = 1.0 / (rc * rc.sqrt() + disc.record.spin); let foot = self.pixel * (t + r0).max(0.0) / r; let (rho, above, _) = if self.frozen { disc.density(rc.ln(), az + t * turn, r * n[2], self.time, foot) } else { disc.density(rc.ln(), az, r * n[2], self.time - t, foot) };
                     let (ut, ur, up) = velocity(r, n[2]); let nu = (ut + lam * up - v * l * r / (r - 2.0) * ur).max(1e-3);
                     let tm = w.ln_tau.exp(); let lm = disc.record.limb; let nn = ((1.0 - lm) * w.q0 + lm * w.q1) / (1.0 - lm / 3.0) + w.extra * w.q0;
                     let lt = w.ln_t + 0.25 * ((grey(above.min(tm).min(6.0), tm, lm) + w.extra * (1.0 - lm / 3.0) / (1.0 - 0.5 * lm)) / nn).ln() - (nu * lapse).ln();
@@ -55,7 +57,7 @@ impl Eye<'_> {
                 if dt > 1e-9 { let e = (-dt).exp(); let z = if dt < 0.02 { 1.0 - 0.5 * dt } else { (1.0 - e) / dt }; for (k, lt, w) in [(k0, t0, z - e), (k1, t1, 1.0 - z)] { let lt = if k > 0.0 { lt } else { t0.max(t1) }; each(lt, o.through * w); if !self.table.is_empty() { let c = self.colour(lt); for i in 0..3 { o.light[i] += o.through * w * c[i]; } } } o.through *= e; }
             }
             // slope of height with the angle, and a step that keeps the path right
-            let dz = (e2[2] * ph.cos() - e1[2] * ph.sin()).abs() * r + (n[2] * v * r * r).abs(); let mut s = (far / dz.max(0.02 * r)).min(0.02).min(0.05 * l * u); /* the last: far out the delay grows as 1/u^2 for each radian */ if let Some((k, _)) = here { if k > 0.0 { s = s.min(2.0 * dtau / k).max(1e-6); } }
+            let dz = (e2[2] * ph.cos() - e1[2] * ph.sin()).abs() * r + (n[2] * v * r * r).abs(); let mut s = (far / dz.max(0.02 * r)).min(0.02).min(0.05 * l * u).min(if here.is_some() { FLAT / (v * r).abs().max(1e-6) } else { 1.0 }); /* the last: far out the delay grows as 1/u^2 for each radian */ if let Some((k, _)) = here { if k > 0.0 { s = s.min(2.0 * dtau / k).max(1e-6); } }
             let f = |u: f64| u * (3.0 * u - 1.0); let (u1, v1) = (u + 0.5 * s * v, v + 0.5 * s * f(u)); let (u2, v2) = (u + 0.5 * s * v1, v + 0.5 * s * f(u1)); let (u3, v3) = (u + s * v2, v + s * f(u2));
             let (un, vn) = (u + s / 6.0 * (v + 2.0 * v1 + 2.0 * v2 + v3), v + s / 6.0 * (f(u) + 2.0 * f(u1) + 2.0 * f(u2) + f(u3))); let g = |u: f64| 1.0 / (l * u * u * (1.0 - 2.0 * u).max(1e-3));
             let next_t = t + s / 6.0 * (g(u) + 4.0 * g((u + 0.5 * s * v1).max(1e-6)) + g(un.max(1e-6)));

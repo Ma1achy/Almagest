@@ -53,24 +53,28 @@ Missing or wrong:
 
 ## Black hole with its disc
 
-`src/photometric/body/hole/` and `src/shaders/photometric/body/hole/`, from `exp/hole-disc` (its gas, tables and Rust core unchanged). A sphere with `hole { disc, axes }` is a hole; `fedHole()` in `scene.ts` is one alone. Without one nothing is made: no buffer, texture or shader (a test counts them).
+`src/photometric/body/hole/` and `src/shaders/photometric/body/hole/`, from `exp/hole-disc` (its tables and Rust core), with the gas of `cloud/disc-volume-4`: 18 long threads wound tight, not the 10 broad ones of the later study. A sphere with `hole { disc, axes }` is a hole; `fedHole()` in `scene.ts` is one alone. Without one nothing is made: no buffer, texture or shader (a test counts them).
 
 - **Numbers** come from the core (`core/`, `hole-disc.wasm`, 116 kB, read when the first hole comes): heat, density and height by radius, and the clocks, from mass, feeding rate, size and seed.
-- **Gas** is kept in a store of 512 x 512 x 32 cells and one coarser level, 21 MB. One of its 16 slices is made anew in each picture; after a jump in time all are.
-- **March** (`bent-host.wgsl`) along bent rays, hole without spin, from a table of paths made for the eye's distance in steps of 2 %. Each bit of gas is a black body at its own heat, shifted by its motion and the hole. No tint.
+- **Gas** is kept in a store of 512 x 1024 x 32 cells and one coarser level, 42 MB: threads lie .015 to .03 apart in ln r. One of its 32 slices is made anew in each picture; after a jump in time all are.
+- **March** (`bent-host.wgsl`) along bent rays, hole without spin, from a table of paths made for the eye's distance in steps of 2 %. Each bit of gas is a black body at its own heat, shifted by its motion and the hole. No tint. The study's orange came from a film that raised the ratios of the channels to the power 1.6. Here the gas is fed at 6e-5 of the Eddington rate, not 1e-4, so it is a tenth cooler, and the Planck law gives white, yellow, orange and brown-red by itself.
+- **Falling gas** inside the last stable orbit makes no heat and keeps the correction it had there. The later study gave it that of its own thin column, which made a false white ring round the hole.
 - **Layer**: the march writes light, share let through and distance over the part of the picture that can hold gas, a texel a pixel up to 1536 (`MOST`, the one setting that bounds its cost), wider texels beyond. It is made in widths of 512, 1024 and 1536 and only grows. A pass has at most 16384 texels, and `between` is called after each. When nothing moved, nothing is marched.
 - **In the picture** it stands at place `ball`, so planets and stars cover it or are covered. Below two pixels it is a point with the disc's far light, by angle.
 - **Hooks**: `PartLayer.encode`, `waits`, and `write` that returns true when it must be bound again; `Sphere.hole`; the hole's light in `frame.ts`; a hole does not hide the galaxy behind it (`pass.ts`).
 
-COUNTED, a hole that fills a picture of 3024 x 1890: 1536 x 1536 texels, 1 to 4 rays each, at most 600 steps a ray, in 192 passes. Not timed.
+COUNTED at 1600 x 900 with the shader's own text: 1.03 to 1.08 rays a texel, 43 to 53 looks for gas, and where there is gas 38 reads at 30 degrees, 101 at 5 degrees, 30 from above. Steps twice as long read half as much and leave grain. The most: 1536 x 1536 texels, 4 rays each, 600 steps a ray, in 192 passes. Not timed.
 
-`tools/hole-look.ts` draws the disc by the core's own march, not by the shader, with the engine's camera. Set beside the study (`cloud/disc-volume-4`) at 5, 30 and 86 degrees: shadow, ring, arcs over and under and the bright side agree. The strands differ on purpose: the study was changed later to 10 large strands (`exp/disc-volume`), and the core follows that. Its colour is the light's own; the study's first film deepened the orange.
+`python3 tools/hole/draw.py OUT 1600 30 75 25.6` runs the engine's own layer with a device that only records, then its shaders on the processor: store, march and the read of the layer. `tools/hole/look.ts` draws the same by the core's march, without a store. Set beside the study at 5, 30 and 86 degrees: shadow, dark gap, thin ring, arcs, threads and the bright side agree; the outer rings are dimmer and browner than its film made them, since a black body is not deep red above some 1300 K.
 
 Missing or wrong:
 - The shaders have never been compiled on a graphics chip in this form.
+- The innermost thin ring is dotted: it is narrower than a texel and gets 4 rays at most. Faint grain is left at a low angle.
 - The sky behind is not bent yet: it stands unbent round the shadow, and the shadow hides it. Next: `far_light` of the far sky.
 - No spin and no charge. Opacity is the same in all bands, so X-ray, ultraviolet and radio pictures are wrong. No jets.
 - Wider than 1536 pixels the thin ring at the shadow's edge is soft.
 - A new table of paths takes 20 to 25 ms on the page's thread, at each 2 % of distance. The eye must stay outside 3 GM/c^2; nearer, the hole is an even ball.
 - Light on planets round a hole comes as from a ball, not from a flat disc.
 - No scene in the app opens a hole yet.
+
+Heat rows and spots of stars are kept between pictures (`star.ts`): .17 to .04 ms a star on the page's thread. Spots move in steps of a three thousandth of a group's shortest life.

@@ -24,7 +24,7 @@ fn give(m: &mut Made, v: Vec<f32>) -> *const f32 { m.out = v; m.out.as_ptr() }
     let m = &mut *d; let (a, p, b) = (&m.disc, &m.disc.record.pattern, &m.disc.record); let inner = a.horizon * 1.25; // further in the gas sends under a thousandth of the light. Rows must reach it: past the last one its strands were drawn on as blades into the shadow
    
     let mut o: Vec<f32> = [a.lr0, a.dlr, inner.ln(), (1.5 * b.rout).ln(), a.horizon * 1.02, a.ri, b.spin, b.limb, b.sig[0], p.ridge, a.mass_law[0], a.mass_law[1], b.floor, p.lean, p.wide, p.ease,
-        p.cells, p.octaves as f64, p.slope, p.large, p.born, p.rough, p.fine, p.warp, p.rise, p.tall, b.hump, b.haze, b.wisps, b.fold, b.rout.ln(), b.rim, b.tear, b.soft, 5.0, 3.6, 0.0, 0.0, 0.0, 0.0].iter().map(|&x| x as f32).collect();
+        p.cells, p.octaves as f64, p.slope, p.large, p.born, p.rough, p.fine, p.warp, p.rise, p.tall, b.hump, b.haze, b.wisps, b.fold, b.rout.ln(), b.rim, b.tear, b.soft, p.born + 1.5 * std::f64::consts::PI * p.life, 3.6, 0.0, 0.0, 0.0, 0.0].iter().map(|&x| x as f32).collect();
     for (t, w) in a.thin_rows().iter().zip(&a.rows) { let mut t = *t; t[7] = w.contrast as f32; o.extend(t); }
     give(m, o)
 }
@@ -40,10 +40,10 @@ fn give(m: &mut Made, v: Vec<f32>) -> *const f32 { m.out = v; m.out.as_ptr() }
 /// Gas at n places: (ln r, azimuth, z, time) in, (opacity times density, depth above) out. Time in GM/c^3.
 #[no_mangle] pub unsafe extern "C" fn disc_gas(d: *mut Made, p: *const f64, n: usize) -> *const f32 { let m = &mut *d; let v = std::slice::from_raw_parts(p, 4 * n).chunks(4).flat_map(|c| { let g = m.disc.density(c[0], c[1], c[2], c[3], 0.0); [g.0 as f32, g.1 as f32] }).collect(); give(m, v) }
 /// Rays: (eye, direction, time) by seven in, light and share let through by four out. Hole without spin. Ask for bands first. `frozen` 1: the gas of one moment, turned by the delay, as the store shows it.
-#[no_mangle] pub unsafe extern "C" fn disc_look(d: *mut Made, p: *const f64, n: usize, step: f64, dtau: f64, frozen: usize) -> *const f32 {
-    let m = &mut *d; let v = std::slice::from_raw_parts(p, 7 * n).chunks(7).flat_map(|c| { let s = Eye { disc: &m.disc, table: &m.table, time: c[6], frozen: frozen > 0 }.look([c[0], c[1], c[2]], [c[3], c[4], c[5]], step, dtau); [s.light[0] as f32, s.light[1] as f32, s.light[2] as f32, s.through as f32] }).collect(); give(m, v)
+#[no_mangle] pub unsafe extern "C" fn disc_look(d: *mut Made, p: *const f64, n: usize, step: f64, dtau: f64, frozen: usize, pixel: f64) -> *const f32 {
+    let m = &mut *d; let v = std::slice::from_raw_parts(p, 7 * n).chunks(7).flat_map(|c| { let s = Eye { disc: &m.disc, table: &m.table, time: c[6], frozen: frozen > 0, pixel }.look([c[0], c[1], c[2]], [c[3], c[4], c[5]], step, dtau); [s.light[0] as f32, s.light[1] as f32, s.light[2] as f32, s.through as f32] }).collect(); give(m, v)
 }
 /// Light of the whole disc from far away at `n` angles above the plane (degrees): three channels each, over pi r_out^2 / distance^2. The twin of `far.ts`.
 #[no_mangle] pub unsafe extern "C" fn disc_far(d: *mut Made, above: *const f64, n: usize, rays: usize, time: f64) -> *const f32 {
-    let m = &mut *d; let v = std::slice::from_raw_parts(above, n).iter().flat_map(|a| Eye { disc: &m.disc, table: &m.table, time, frozen: false }.whole(90.0 - a, rays).map(|x| x as f32)).collect(); give(m, v)
+    let m = &mut *d; let v = std::slice::from_raw_parts(above, n).iter().flat_map(|a| Eye { disc: &m.disc, table: &m.table, time, frozen: false, pixel: 0.0 }.whole(90.0 - a, rays).map(|x| x as f32)).collect(); give(m, v)
 }

@@ -9,9 +9,9 @@ import { lnStar } from './far';
 export interface HoleDisc { massSun: number; spin: number; eddington: number; outerRg: number; depth: number; height: number; stress: number; cells: number; smallest: number; calm: number; torn: number; seed: number }
 const RG_M = 1476.625;
 export const gravityM = (massSun: number) => RG_M * massSun;
-/** The thin orange disc that was agreed on. Depth, height and lumps are chosen, not yet a law of the feeding rate. */
+/** The thin glowing disc of long wound threads (cloud/disc-volume-4). Depth, height and lumps are chosen, not yet a law of the feeding rate. */
 export const thinDisc = (massSun: number, eddington: number, outerRg: number, seed: number): HoleDisc =>
-  ({ massSun, spin: 0, eddington, outerRg, depth: 0.4, height: 0.035, stress: 0.02, cells: 10, smallest: 0.2, calm: 1.75, torn: 1.55, seed });
+  ({ massSun, spin: 0, eddington, outerRg, depth: 0.4, height: 0.035, stress: 0.02, cells: 18, smallest: 0, calm: 1.75, torn: 1.55, seed });
 
 let wasm: Promise<ArrayBuffer> | null = null;
 /** Read when the first disc comes, never at the start. */

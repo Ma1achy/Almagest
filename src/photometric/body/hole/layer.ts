@@ -27,7 +27,7 @@ export const SIDES = [512, 1024, 1536] as const, MOST = SIDES[2];
 /** The least width that holds so many pixels, and never less than the one there is: coming and going does not make it again and again. */
 export const sideFor = (pixels: number, now = 0): number => Math.max(now, SIDES.find(s => s >= pixels) ?? MOST);
 /** Cells of the stored gas: round the disc, outward, up; and its slices, of which one is made anew in each picture. */
-export const CELLS = [512, 512, 32] as const, SLICES = 16;
+export const CELLS = [512, 1024, 32] as const, SLICES = 32;
 /** Rows of the layer in a pass: the wider, the fewer, so that none has more than 16384 texels. */
 export const rowsFor = (side: number) => Math.floor(16384 / side / 4) * 4;
 const HEATS = 2048, HEAT_FROM = 300, HEAT_SPAN = 1e6, PATHS = 256;
@@ -162,7 +162,7 @@ export class HoleLayer implements PartLayer {
     const fresh = this.layer(sideFor(Math.max(w.w, w.h), this.side)), side = this.side, texel = Math.max(1, w.w / side, w.h / side), wide = Math.min(side, Math.ceil(w.w / texel)), high = Math.min(side, Math.ceil(w.h / texel)), e = eyeOf(centre, [0, 1, 2].map(i => f.view(hole.axes.slice(3 * i, 3 * i + 3))), rgKm);
     // The unit of the light in memory: a power of two over the hottest it can send.
     const units = [0, 1, 2].map(c => 2 ** (Math.ceil(Math.log2(Math.max(sum(bands, c, hottest(disc)), 1e-30))) - 15)), v = new Float32Array(28), u = new Uint32Array(v.buffer);
-    v.set([...e.eye.map(x => x * k), wide, ...e.right, high, ...e.up, texel / f.focal / k, ...turned(e.fwd, e.eye, k), reachRg(disc), .7, .3]);
+    v.set([...e.eye.map(x => x * k), wide, ...e.right, high, ...e.up, texel / f.focal / k, ...turned(e.fwd, e.eye, k), reachRg(disc), .35, .15]);
     // Rays a texel: 0, by how far apart they land. The finest that shows: a quarter of GM/c^2, the bright inner edge and the thin ring.
     v.set([...units, 0], 20); v[25] = .25; v[26] = (w.x + wide * texel / 2 - f.width / 2) / texel; v[27] = -(w.y + high * texel / 2 - f.height / 2) / texel; u[18] = 0; u[24] = 0;
     out.set([...units, row, w.x, w.y, texel, rgKm / k, wide, high, 1]); q.writeBuffer(this.head, 0, out);
