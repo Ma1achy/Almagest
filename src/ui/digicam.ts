@@ -557,7 +557,7 @@ export class Digicam {
   }
   /** Where a name, a word or a place on the ground leads. */
   found(q: string): Row[] {
-    const e = this.engine!, text = q.trim().toLowerCase(), search = this.search!;
+    const e = this.engine!, text = q.trim().toLowerCase().replace(/^(?:go to|fly to|take me to) +/, ''), search = this.search!;
     if (!text) return search.start(this.page?.tab ?? 0, () => this.sceneRows());
     const near = search.near();
     const out: Row[] = [], spot = /^(-?\d+(?:\.\d+)?)\s*°?\s*([ns])?[ ,]+(-?\d+(?:\.\d+)?)\s*°?\s*([ew])?(?:[ ,]+(\d+(?:\.\d+)?)\s*(k?m)?)?$/.exec(text);

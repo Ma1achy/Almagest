@@ -33,7 +33,7 @@ it('brackets what is lit, and points to it from the edge where it is out of the 
   const r = begun('system:1719'), green = () => { r.draw(); let n = 0; for (let y = 60; y < 340; y++) for (let x = 0; x < 400; x++) if (r.dots.data[y * 720 + x] === GREEN) n++; return n; };
   const all = r.engine.targets(), out = all.findIndex(t => !t.at); expect(out).toBeGreaterThan(-1);
   for (const [i, t] of all.entries()) { r.m.choose(i); const g = r.engine.towards(r.engine.sphere(t.id)!.position); r.draw(); expect(t.at ? -g[2] : 1).toBeGreaterThan(0); }
-  r.m.typed(all[out]!.name); expect(r.m.rows()[0]!.goal).toBe(all[out]!.id); r.m.page!.row = 0; shot(r, 'edge'); r.m.typed('nothing at all like it'); r.m.typed('12 n 30 e'); expect(r.m.rows()[0]!.spot).toEqual([12, 30]); shot(r, 'place'); expect(green()).toBeGreaterThanOrEqual(0);
+  r.m.typed('go to ' + all[out]!.name); expect(r.m.rows()[0]!.goal).toBe(all[out]!.id); r.m.page!.row = 0; shot(r, 'edge'); r.m.typed('nothing at all like it'); r.m.typed('12 n 30 e'); expect(r.m.rows()[0]!.spot).toEqual([12, 30]); shot(r, 'place'); expect(green()).toBeGreaterThanOrEqual(0);
 });
 it('finds stars and worlds by what they are, and goes there from the galaxy and from one star to the next', async () => {
   const r = begun('milky_way'); await until(() => r.m.rows().length >= 12); shot(r, 'stars');
