@@ -97,18 +97,36 @@ export function globe(p: Planet, radiusM: number): Globe {
   return { shore, ...air, ...water, ...sorted(water.rivers, water.lakes, radiusM), ms: performance.now() - t0 };
 }
 
+/** How much warmer or colder than its latitude the sea is for the currents of its basin, K. Winds turn the water of a basin round: what runs away from the
+ *  equator hugs the shore on the west of the basin, warm; what comes back lies along the shore on its east, cold, and colder still where water wells up there
+ *  (Stommel 1948). Poleward of the storms' belt it is the other way about. Land counts by how near it lies, so nothing jumps. Without turning there are none. */
+export function currents(p: Planet, h: Float32Array, d: V3): number {
+  const spun = clamp(86164 / Math.abs(p.day), 0, 1.5), r = Math.hypot(d[0], d[1]), x = Math.abs(Math.asin(clamp(d[2], -1, 1))) / cellEdge(p);
+  if (spun < 0.05 || r < 0.2) return 0;
+  // Along three circles of latitude side by side: along one alone every cape draws a stripe over the sea.
+  const lon = Math.atan2(d[1], d[0]), lat = Math.asin(clamp(d[2], -1, 1)), STEP = 0.045, REACH_RAD = 0.2;
+  const side = (way: number) => { let near = 0, all = 0; for (const [off, much] of [[-0.05, 1], [0, 2], [0.05, 1]] as const) { const c = Math.cos(lat + off), z = Math.sin(lat + off); if (c < 0.15) continue; for (let i = 1; i <= 13; i++) { const a = lon + way * i * STEP / c, w = much * Math.exp(-i * STEP / REACH_RAD); all += w; near += w * sat(readAt(h, N, [c * Math.cos(a), c * Math.sin(a), z]) / 150); } } return all ? near / all : 0; };
+  const west = side(-1), east = side(1), turn = smooth(0.05, 0.3, x) * smooth(1.55, 1.2, x), back = smooth(1.45, 1.9, x) * smooth(2.9, 2.4, x);
+  return Math.min(spun, 1) * (turn * (5 * west - 8 * east) + back * (5 * east - 4 * west));
+}
+
 function climate(p: Planet, h: Float32Array) {
   const n = NODES(A), f = () => new Float32Array(n), warmth = f(), rain = f(), heaps = f(), decks = f(), high = f(), east = f(), north = f(), at = Array.from({ length: n }, (_, i) => place(A, i)), sea = at.map(d => readAt(h, N, d) < 0), H = at.map(d => Math.max(readAt(h, N, d), 0));
-  const from: V3[] = [], rise = f(), wetWorld = wet(p), edge = cellEdge(p);
+  const from: V3[] = [], rise = f(), slopes = f(), flows = f(), shores = f(), wetWorld = wet(p), edge = cellEdge(p);
   for (let i = 0; i < n; i++) {
     const d = at[i]!, [e, v] = meanWind(p, d), E = eastOf(d), M = cross(d, E);
     warmth[i] = level(p, d[2]) + (sea[i] ? 1.5 : 3 * (1 - Math.abs(d[2]) * 2)) + 2.2 * noise(d[0] * 1.6, d[1] * 1.6, d[2] * 1.6, p.seed + 440);
+    if (wetWorld) {
+      // Share of land round about: 1 far inland, 0 far out, half at a shore.
+      let land = 0; for (let k = 0; k < 8; k++) land += smooth(-60, 60, readAt(h, N, unit(add(d, add(scale(E, 0.03 * Math.cos(k * Math.PI / 4)), scale(M, 0.03 * Math.sin(k * Math.PI / 4))))))) / 8; shores[i] = land;
+      flows[i] = currents(p, h, d) * (1 - land); warmth[i]! += flows[i]!;
+    }
     east[i] = e; north[i] = v;
     // A step of the air: some 350 km at 8 m/s on the Earth, as an angle.
     from.push(unit(add(d, add(scale(E, -0.0069 * e), scale(M, -0.0069 * v)))));
     const x = Math.abs(Math.asin(d[2])) / edge;
     // Rising air at the equator and in the storms, sinking at the cells' edge; and up the slopes that face the wind.
-    rise[i] = 0.55 * Math.exp(-((x / 0.28) ** 2)) - 0.42 * Math.exp(-(((x - 0.92) / 0.3) ** 2)) + 0.3 * Math.exp(-(((x - 1.75) / 0.5) ** 2)) + clamp((H[i]! - Math.max(readAt(h, N, from[i]!), 0)) / 700, -0.6, 0.9);
+    rise[i] = 0.55 * Math.exp(-((x / 0.28) ** 2)) - 0.42 * Math.exp(-(((x - 0.92) / 0.3) ** 2)) + 0.3 * Math.exp(-(((x - 1.75) / 0.5) ** 2)) + (slopes[i] = clamp((H[i]! - Math.max(readAt(h, N, from[i]!), 0)) / 700, -0.6, 0.9));
   }
   if (!wetWorld) { for (let i = 0; i < n; i++) high[i] = p.pressure > 3000 ? 0.12 : 0.03; return { warmth, rain, heaps, decks, high, east, north }; }
   let q = f().map((_, i) => sea[i] ? 0.6 * holds(warmth[i]!) : 0.2 * holds(warmth[i]!)), next = f();
@@ -127,9 +145,11 @@ function climate(p: Planet, h: Float32Array) {
   }
   for (let i = 0; i < n; i++) {
     const T = warmth[i]! - lapse(p) * H[i]!, r = q[i]! / holds(T), wetness = sat(rain[i]! / 1.8), x = Math.abs(d2(at[i]!)) / edge;
-    // Heaps over warm wet ground and trades; layers in the storms' belts and over cool sea under sinking air (Klein and Hartmann 1993); high ice where it rains.
-    heaps[i] = clamp(0.05 + 0.3 * r * smooth(276, 296, T) + (sea[i] ? 0.03 : 0) - 0.1 * smooth(0.5, 0.2, r), 0.01, 0.5);
-    decks[i] = clamp(0.48 * Math.exp(-(((x - 1.8) / 0.6) ** 2)) * (0.5 + 0.5 * wetness) + (sea[i] ? 0.4 * Math.exp(-(((x - 0.85) / 0.3) ** 2)) * smooth(0.2, -0.6, noise(at[i]![0] * 2, at[i]![1] * 2, at[i]![2] * 2, p.seed + 460)) : 0) + 0.3 * smooth(1.6, 2.6, x), 0, 0.85);
+    // Heaps over warm wet ground and trades, most over the land behind a shore, where the sea's wind rises, and few over the water before it; high ice where it rains.
+    // Layers in the storms' belts, and over cold currents under sinking air (Klein and Hartmann 1993). Air that climbs a range hangs its cloud there and comes down clear.
+    const up = Math.max(slopes[i]!, 0), lee = 1 - 0.9 * sat(-slopes[i]!), shore = 4 * shores[i]! * (1 - shores[i]!), cold = sat(-flows[i]! / 4);
+    heaps[i] = clamp((0.05 + 0.3 * r * smooth(276, 296, T) + (sea[i] ? 0.03 : 0) - 0.1 * smooth(0.5, 0.2, r) + 0.1 * shore * (shores[i]! - 0.4) * 2 * r + 0.12 * up * r) * lee * (1 - 0.6 * cold), 0.01, 0.5);
+    decks[i] = clamp((0.48 * Math.exp(-(((x - 1.8) / 0.6) ** 2)) * (0.5 + 0.5 * wetness) + (sea[i] ? Math.exp(-(((x - 0.85) / 0.4) ** 2)) * (0.62 * cold + 0.12 * smooth(0.2, -0.6, noise(at[i]![0] * 2, at[i]![1] * 2, at[i]![2] * 2, p.seed + 460))) : 0) + 0.3 * smooth(1.6, 2.6, x) + 0.45 * up * r) * lee, 0, 0.85);
     high[i] = clamp(0.06 + 0.42 * wetness + 0.16 * Math.exp(-(((x - 1.6) / 0.6) ** 2)), 0, 0.7);
   }
   return { warmth, rain, heaps, decks, high, east, north };
@@ -174,12 +194,14 @@ function rivers(p: Planet, radiusM: number, h: Float32Array, dirs: Float32Array,
     if (to[i]! >= 0) flow[to[i]!]! += flow[i]! * (1 - loss);
   }
   const LEAST = 60;
+  // The steepest course of a river into or out of each node. A lake is level and its river is not: on a steep course only a small one can lie, or it would end in a wall.
+  const course = new Float32Array(n); for (const i of order) { const j = to[i]!; if (flow[i]! < LEAST || j < 0) continue; const fall = Math.max(fill[i]! - Math.max(fill[j]!, 0), 0) / cell; course[i] = Math.max(course[i]!, fall); course[j] = Math.max(course[j]!, fall); }
   for (const i of order) {
     const j = to[i]!; if (flow[i]! < LEAST) continue;
     out.push(...jit(i), ...jit(j), fill[i]!, h[j]! > 0 ? fill[j]! : 0, flow[i]!, Math.max(flow[j]!, flow[i]!));
     // A lake where the land dips below its way out, and now and then where ice or a fault dug one.
     const dip = fill[i]! - h[i]!, luck = hash4(i, 3, 0, p.seed) / 2 ** 32, cool = readAt(warmth, A, dir(i)) - lapse(p) * h[i]!;
-    if (h[i]! > 0 && fill[i]! > 6 && (dip > 260 || luck < (cool < 280 ? 0.16 : 0.05))) lakes.push(...jit(i), cell * (0.07 + 0.2 * (hash4(i, 4, 0, p.seed) / 2 ** 32) ** 2), fill[i]!, 25 + 0.25 * Math.min(Math.max(dip, 0), 800));
+    if (h[i]! > 0 && fill[i]! > 6 && (dip > 260 || luck < (cool < 280 ? 0.16 : 0.05))) lakes.push(...jit(i), Math.min(cell * (0.07 + 0.2 * (hash4(i, 4, 0, p.seed) / 2 ** 32) ** 2), 25 / Math.max(course[i]!, 1e-6)), fill[i]!, 25 + 0.25 * Math.min(Math.max(dip, 0), 800));
   }
   return { rivers: Float32Array.from(out), lakes: Float32Array.from(lakes) };
 }
