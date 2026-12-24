@@ -13,6 +13,7 @@ import { DIR_BLOCKS, DIR_ROWS } from '../../src/photometric/volume/dust-ir';
 import type { VtGasMaps } from '../../src/photometric/volume/gas';
 import { sceneFrame } from '../../src/photometric/scene/frames';
 import { placedFrame } from '../../src/photometric/volume/origin';
+import { FlowLibrary, FlowScene } from '../../src/photometric/volume/flow';
 import { VtHost, type GalaxyBands } from '../../src/photometric/volume/host';
 import { VT_GAS_BLOCK_ROWS, VT_FRAME_ROWS, VT_SYSTEM_ROWS } from '../../src/photometric/volume/layout';
 import { VT_IDENTITY } from '../../src/photometric/volume/placement';
@@ -36,7 +37,7 @@ async function show(order: Name[], built = 0) {
   const gpu = madeUpGpu(), dev = gpu.device;
   vi.spyOn(performance, 'now').mockImplementation(gpu.now);
   const flat = dev.createTexture({ size: [1, 1, 1], format: 'rgba16float', usage: 0 });
-  const host = new VtHost(dev, flat, flat.createView(), dev.createSampler());
+  const host = new VtHost(dev, flat, flat.createView(), dev.createSampler(), new FlowScene(new FlowLibrary(dev)));
   const own = host as unknown as { scene: unknown; tables: GPUBuffer; dustIr: GPUBuffer; starlight: Starlight };
   const vt = host.bindGroup();
   const peak = dev.createBuffer({ label: 'spectra', size: 1024, usage: 0 });
@@ -45,7 +46,7 @@ async function show(order: Name[], built = 0) {
     const gas = { params: dev.createBuffer({ size: params.byteLength, usage: 0 }), maps: flat, layers: [{ params, clouds: new Float32Array(16) }] } as unknown as VtGasMaps;
     const light = (await own.starlight.fill([{ ctx: g.structureCtx, place: VT_IDENTITY }], undefined, gas, budget, [], () => false))!;
     const frame = sceneFrame(4.6);
-    own.scene = { key: 'galaxy', light, bg: vt, frame, frames: [placedFrame(frame, VT_IDENTITY, 'scene/0')], tree: { roots: [0] }, gasMass: [1], kpcPerUnit: 4.6,
+    own.scene = { key: 'galaxy', light, bg: vt, frame, frames: [placedFrame(frame, VT_IDENTITY, 'scene/0')], tree: { roots: [0] }, content: [{}], hii: { regions: [] }, gasMass: [1], kpcPerUnit: 4.6,
       eyeRow: VT_FRAME_ROWS + VT_SYSTEM_ROWS + VT_GAS_BLOCK_ROWS, bandsKey: '', tableKey: '' };
   };
   for (const [i, name] of order.entries()) {

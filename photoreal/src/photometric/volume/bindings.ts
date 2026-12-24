@@ -13,10 +13,10 @@ export const VT_BINDINGS = {
   dustIr: 21, gas: 22, gasSampler: 23,
   /** H II front maps (hii-march.wgsl): 2d-array of three rgba16float layers; the third is crafted gas (crafted-build.wgsl). */
   hii: 24,
-  /** Stirring of ionised gas (physics/nebular/stir.ts): periodic 64^3 displacement tile. */
-  stir: 25,
-  /** Stored sum of all regions (hii-sum.wgsl): 3d atlas, five rgba16float slabs a brick. */
-  sum: 26,
+  /** Small 3d tiles in one texture (tiles.ts): the stirring of ionised gas, the maps of planetary nebulae and the stored sum of regions. */
+  tiles: 25,
+  /** Maps of remnants and wind shells (remnant-march.wgsl), shapes and light in one atlas. 27 to 30 are the stored flows (flow-wgsl.ts). */
+  shell: 26,
 } as const;
 
 /** Atlas formats per channel group. C1 holds halo-only r16float; S2 is [M/H] (amendment A1). */
@@ -37,3 +37,6 @@ export const VT_STATS_BYTES = 48;
 export const VtStatsWord = { contentMiss: 0, overlapDrop: 1, spans: 2, samples: 3, walkCut: 4, stepCut: 5, mostSpans: 6, mostIdle: 7, mostSingle: 8, singleCut: 9, rays: 10, steps: 11 } as const;
 /** vt_frame.epoch.w flags. */
 export const VT_FLAG_COUNT = 0x80000000;
+
+/** Stored flows (flow.wgsl): records, library texture, block map, sampler. Always bound, read only by shaders spliced with a flow. */
+export const VT_FLOW_BINDINGS = { flows: 27, texture: 28, map: 29, sampler: 30 } as const;

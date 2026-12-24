@@ -17,6 +17,7 @@ import records from '../../shaders/photometric/scene-buffers.wgsl?raw';
 import { resolveWgslModule } from './wgsl-modules';
 import { computeCameraPixelScaleArcsec } from '../camera-optics';
 import type { OpticalGrid } from '../observe/psf';
+import { TelescopeWings } from './telescope-wings';
 import { buildTransferPlan, type TransferPlan } from './telescope-plan';
 import type { PyramidTransfer } from './telescope-pyramid';
 import { deviceMemoryBudget } from './memory-budget';
@@ -48,6 +49,8 @@ type Job = { layer: number; group: GPUBindGroup; meterGroup?: GPUBindGroup; offs
 type Metered = 'pinholeMeter' | 'finish3Meter' | 'near2Meter';
 type Planes = [scene: GPUBuffer, result: GPUBuffer];
 type Prefetch = { parts: unknown[]; at: number; step: number };
+/** telescope.wgsl Params. */
+const PARAM_BYTES = 256;
 // CPU copies of recent transfer plans. One wide HST plan is about 80 MiB.
 // A sixteenth of the memory budget: 256 MiB on a 4 GB desktop budget, 96 MiB
 // on a phone.
@@ -134,6 +137,8 @@ export class TelescopePass {
   private raster?: GPUBuffer;
   private rasterGroup?: GPUBindGroup;
   private count = 0;
+  /** Far wings of the brightest light, when the instrument has them. */
+  private wings?: TelescopeWings;
   /** Core taps of the prepared split PSF. */
   private reach = 0;
   private layers = 0;
@@ -143,7 +148,9 @@ export class TelescopePass {
   private planBytes = 0;
   private worker?: Worker | null;
   private inflight?: string;
-  private queued?: { key: string; grid: OpticalGrid };
+  private queued?: { key: string; grid: OpticalGrid; first: boolean };
+  /** Plans on the way from Gaussians to the finished one: one a frame. */
+  private steps?: { key: string; plans: TransferPlan[] };
   private wanted?: string;
   private next?: Prefetch;
   private grid?: OpticalGrid;
@@ -162,7 +169,7 @@ export class TelescopePass {
       return lease ? lease.scope(`Telescope pipeline ${descriptor.compute.entryPoint}`, create) : create();
     };
     this.pointParams = device.createBuffer({
-      size: 192,
+      size: PARAM_BYTES,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.stride = Math.ceil(width / 16) * 16;
@@ -350,6 +357,7 @@ export class TelescopePass {
     this.pointParams.destroy();
     this.brightBuf.destroy();
     this.brightExtractParams.destroy();
+    this.wings?.destroy();
     this.deposits?.destroy();
     this.releaseScene();
     this.input.destroy();
@@ -430,7 +438,7 @@ export class TelescopePass {
     const kernelScale = deferred ? 2 ** (Math.round(Math.log2(scale) * 64) / 64) : scale;
     const optics = [
       ghost,
-      grid.bypass, grid.monochromatic,
+      grid.bypass, grid.monochromatic, grid.farWings,
       camera.presetId, grid.survey.id,
       camera.aureoleCorePx,
       camera.aureoleEnergyFrac,
@@ -458,8 +466,16 @@ export class TelescopePass {
     const at = 0;
     const family = JSON.stringify(optics);
     const kernelGrid = { ...grid, pixelScaleArcsec: kernelScale };
-    let plan = this.plans.get(key), draft = false;
-    if (plan) {
+    // Gaussians, or one of the steps from them to the finished plan, are in use.
+    const drafted = this.key.startsWith('draft ');
+    const next = drafted && deferred && this.steps?.key === key ? this.steps.plans.shift() : undefined;
+    let plan = this.plans.get(key), draft = !!next;
+    if (next) {
+      plan = next;
+      this.wanted = key;
+      // The next step belongs to the next frame.
+      queueMicrotask(() => { if (this.wanted === key && (this.steps?.plans.length || this.plans.has(key))) this.onPlan?.(); });
+    } else if (plan) {
       this.plans.delete(key);
       this.plans.set(key, plan);
     } else {
@@ -472,7 +488,7 @@ export class TelescopePass {
       // Real optics take seconds. Meanwhile draw Gaussians of the delivered width.
       if (deferred && (near || !camera.virtualCamera)) {
         const step = near ? Math.sign(kernelScale - this.kernelScale) : 0;
-        if (this.request(key, kernelGrid, { parts, at, step })) {
+        if (this.request(key, kernelGrid, { parts, at, step }, !near || drafted)) {
           if (near) return this.preparePoints(points);
           draft = true;
         }
@@ -482,6 +498,14 @@ export class TelescopePass {
     }
     if (!draft) this.wanted = undefined;
     this.key = '';
+    // A virtual camera has no wings by design, and supplementary filters leave no plane with all the light.
+    if (grid.bypass || grid.farWings === false || camera.virtualCamera || grid.supplements?.length) {
+      this.wings?.destroy();
+      this.wings = undefined;
+    } else {
+      this.wings ??= new TelescopeWings(device, width, height, this.stride);
+      this.wings.prepare(camera, wavelengths, kernelScale, plan.pyramid?.fullRadius ?? plan.wing?.fullRadius ?? Math.max(1, plan.r * 2 ** (plan.split?.levels ?? 0)));
+    }
     for (const buffer of this.buffers) buffer.destroy();
     this.buffers = [];
     this.jobs = [];
@@ -524,7 +548,7 @@ export class TelescopePass {
     // A later stage would change the image after it was metered. At 1024 the
     // two transform lines already fill the workgroup memory limit.
     const { split } = plan;
-    this.reach = split?.cores.length ? 2 : 0;
+    this.reach = split?.cores.length ? split.cores[0]!.length > 6 ? 3 : 2 : 0;
     this.sizePlanes(deferred && !this.layers && !ghost && !plan.pyramid && !plan.wing);
     this.meterStage = this.layers || ghost || plan.pyramid || plan.wing ? undefined
       : split ? { stage: 'near2Meter', n: this.reach }
@@ -720,7 +744,7 @@ export class TelescopePass {
       params.push([width, height, 0, 0, side]);
     }
     const alignment = device.limits.minUniformBufferOffsetAlignment;
-    const stride = Math.ceil(192 / alignment) * alignment;
+    const stride = Math.ceil(PARAM_BYTES / alignment) * alignment;
     const data = new Int32Array((params.length * stride) / 4);
     params.forEach((words, i) => data.set(words, (i * stride) / 4));
     const uniforms = allocate(data.byteLength, GPUBufferUsage.UNIFORM);
@@ -743,7 +767,7 @@ export class TelescopePass {
       const last = calls.at(-1)![0];
       const meterGroup = this.meterStage?.stage === last + 'Meter'
         ? device.createBindGroup({ layout: this.meterLayouts[0], entries: [0, 1, 2, 3, 5, 6].map(binding => ({
-          binding, resource: { buffer: buffers[binding]!, size: binding ? undefined : 192 } })) })
+          binding, resource: { buffer: buffers[binding]!, size: binding ? undefined : PARAM_BYTES } })) })
         : undefined;
       this.jobs.push({ layer, group, meterGroup, offset: index * stride, calls });
     }
@@ -787,7 +811,7 @@ export class TelescopePass {
     }
   }
 
-  private request(key: string, grid: OpticalGrid, next: Prefetch): boolean {
+  private request(key: string, grid: OpticalGrid, next: Prefetch, first: boolean): boolean {
     if (this.worker === null || typeof Worker === 'undefined') return false;
     if (!this.worker) {
       try {
@@ -796,12 +820,18 @@ export class TelescopePass {
         this.worker = null;
         return false;
       }
-      this.worker.onmessage = ({ data }: MessageEvent<{ key: string; plan: TransferPlan }>) => {
+      this.worker.onmessage = ({ data }: MessageEvent<{ key: string; plan: TransferPlan; first?: boolean }>) => {
+        if (data.first) {
+          if (this.steps?.key !== data.key) this.steps = { key: data.key, plans: [] };
+          this.steps.plans.push(data.plan);
+          if (data.key === this.wanted) this.onPlan?.();
+          return;
+        }
         this.inflight = undefined;
         this.store(data.key, data.plan);
         const queued = this.queued;
         this.queued = undefined;
-        if (queued && !this.plans.has(queued.key)) this.post(queued.key, queued.grid);
+        if (queued && !this.plans.has(queued.key)) this.post(queued.key, queued.grid, queued.first);
         else this.prefetch();
         if (data.key === this.wanted) this.onPlan?.();
       };
@@ -821,17 +851,17 @@ export class TelescopePass {
     this.grid = grid;
     if (this.inflight === key) return true;
     if (this.inflight) {
-      this.queued = { key, grid };
+      this.queued = { key, grid, first };
       return true;
     }
-    return this.post(key, grid);
+    return this.post(key, grid, first);
   }
 
-  private post(key: string, grid: OpticalGrid) {
+  private post(key: string, grid: OpticalGrid, first = false) {
     const { maxStorageBufferBindingSize, maxBufferSize } = this.device.limits;
     try {
       this.worker!.postMessage({ key, grid, width: this.width, height: this.height,
-        limits: { maxStorageBufferBindingSize, maxBufferSize }, approximate: true });
+        limits: { maxStorageBufferBindingSize, maxBufferSize }, approximate: true, first });
     } catch {
       return false;
     }
@@ -856,7 +886,7 @@ export class TelescopePass {
       layout: this.layout,
       entries: buffers.map((buffer, binding) => ({
         binding,
-        resource: { buffer, size: binding === 0 ? 192 : undefined },
+        resource: { buffer, size: binding === 0 ? PARAM_BYTES : undefined },
       })),
     });
   }
@@ -976,7 +1006,7 @@ export class TelescopePass {
     const { device, width, height } = this;
     const alignment = device.limits.minUniformBufferOffsetAlignment;
     const uStride = Math.ceil(80 / alignment) * alignment;
-    const sepStride = Math.ceil(192 / alignment) * alignment;
+    const sepStride = Math.ceil(PARAM_BYTES / alignment) * alignment;
     this.pipelines = this.pipelinesFor(256, false);
 
     let uSep: GPUBuffer | undefined;
@@ -1093,7 +1123,7 @@ export class TelescopePass {
           }),
         );
         const trC = upload(pyr.stockhamOtf);
-        const uFft = allocate(Math.ceil(192 / alignment) * alignment, GPUBufferUsage.UNIFORM);
+        const uFft = allocate(Math.ceil(PARAM_BYTES / alignment) * alignment, GPUBufferUsage.UNIFORM);
         device.queue.writeBuffer(uFft, 0, new Int32Array([
           cTop.w, cTop.h, 0, 0, 0, 0, nC, 0, 0, 1, 0, cTop.s, 0, 0, stepC, tilesXC, tilesXC, totalC, rcCoarsest, totalC, 0,
         ]));
@@ -1216,7 +1246,7 @@ export class TelescopePass {
       const reflection = new Float32Array(3 + pupil.length);
       reflection.set(ghost.wavelengths.map((um) => 0.012 + 0.068 / (1 + (um / 0.56) ** 4)));
       reflection.set(pupil, 3);
-      const uGhost = allocate(Math.ceil(192 / alignment) * alignment, GPUBufferUsage.UNIFORM);
+      const uGhost = allocate(Math.ceil(PARAM_BYTES / alignment) * alignment, GPUBufferUsage.UNIFORM);
       device.queue.writeBuffer(uGhost, 0, new Int32Array([width, height, 0, 0, side]));
       const ghostGroup = this.bind([uGhost, this.input, this.result, unused, allocate(16), upload(reflection), dummy, dummy, dummyAcc]);
       this.jobs.push({
@@ -1230,6 +1260,15 @@ export class TelescopePass {
       });
     }
     return uSep;
+  }
+
+  get hasWings() {
+    return Boolean(this.wings);
+  }
+
+  /** After encode, with the light meter's state of the same picture. */
+  encodeWings(enc: GPUCommandEncoder, exposure: GPUBuffer, obs: GPUBuffer) {
+    this.wings?.encode(enc, this.packed, this.input, this.result, exposure, obs);
   }
 
   encode(

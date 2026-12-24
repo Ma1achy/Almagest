@@ -1,4 +1,4 @@
-// light_at of the shader against the CPU, and thin lit rims against a finer picture, the horizon from 10 m in motion, a flight from 1 cm to 100,000 km and back: node tools/body/check.mjs   (SOFTWARE=1: Chrome's software adapter)
+// light_at of the shader against the CPU, and thin lit rims against a finer picture, the horizon from 10 m in motion, a flight from 1 cm to 100,000 km and back, the far wings of a bitten sun, even ground, a ridge across a sun: node tools/body/check.mjs [names]   (SOFTWARE=1: Chrome's software adapter)
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 import { join } from 'node:path';
@@ -13,8 +13,9 @@ try {
   await server.listen();
   browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist',
     ...process.env.SOFTWARE === '1' ? ['--use-webgpu-adapter=swiftshader'] : ['--use-angle=metal']] });
-  const page = await browser.newPage(), url = server.resolvedUrls.local[0];
+  const page = await browser.newPage(); page.on('console', (m) => { if (m.text().startsWith('COUNT')) console.log(m.text()); });
+  const url = server.resolvedUrls.local[0];
   await page.route('**/blank', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await page.goto(url + 'blank');
-  console.log(JSON.stringify(await page.evaluate(async () => { const t = await import('/tests/body/gpu.ts'); return [await t.compareLight(), await t.compareRim(), await t.compareHorizon(), await t.compareFlight()]; }), null, 1));
+  console.log(JSON.stringify(await page.evaluate(async (names) => { const t = { ...await import('/tests/body/gpu.ts'), ...await import('/tests/body/loops.ts') }; const out = {}; for (const n of names) out[n] = await t[n](); return out; }, process.argv[2]?.split(',') ?? ['compareLight', 'compareRim', 'compareEvenGround', 'compareRidge', 'compareHorizon', 'compareFlight', 'compareWings', 'compareFollow', 'compareMeter']), null, 1));
 } finally { await browser?.close(); await server.close(); }

@@ -5,7 +5,6 @@
 const CB_STEPS: u32 = 160u;
 const CB_BARE: f32 = 0.58295;      // cII x CRAFT_BARE, pc
 // The scene's gas pipelines bind the turbulence tile here too (hii-march.wgsl).
-@group(1) @binding(25) var t_stir: texture_3d<f32>;
 
 fn cb_raw(i: vec2u) -> u32 { return HB_WORK0 + 4u * (i.x + job.n * i.y); }
 fn cb_level(l: u32) -> u32 {

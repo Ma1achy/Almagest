@@ -10,6 +10,7 @@
 import { VT_HII_SUM_WGSL } from './fill';
 import { vtVoxel } from './lattice';
 import { VtNodeWord } from './layout';
+import { SUM_AT, type VtTiles } from './tiles';
 import type { VtTree } from './tree';
 import type { V3 } from './residency';
 
@@ -69,11 +70,10 @@ export function sumNodes(tree: VtTree, set: readonly SumRegion[], cells: (r: Sum
   return out;
 }
 
-/** Off until its pictures match the live ones (docs/objects/nebulae.md, section 10); its texture is then a stub. TEMP-DEBUG switch. */
+/** Off until its pictures match the live ones (docs/objects/nebulae.md, section 10); it then takes no room among the tiles. TEMP-DEBUG switch. */
 export const sumOn = () => (globalThis as { __sum?: boolean }).__sum === true;
 
 export class VtSum {
-  readonly atlas: GPUTexture;
   readonly ready: Promise<void>;
   private pipe!: GPUComputePipeline;
   private readonly layout: GPUBindGroupLayout;
@@ -84,7 +84,6 @@ export class VtSum {
   private set: SumRegion[] = [];
   private coming: SumRegion[] = [];
   private queue: [number, Brick][] = [];
-  private fadeFrom = 0;
   private below = new Set<number>();
   /** What the last plan was made for: planning walks the tree, so only when this changes. */
   private planned = '';
@@ -93,9 +92,8 @@ export class VtSum {
   /** Bricks made for this scene (telemetry). */
   made = 0;
 
-  constructor(private device: GPUDevice, group: GPUBindGroupLayout) {
-    this.atlas = device.createTexture({ label: 'hii sum', dimension: '3d', format: 'rgba16float', size: sumOn() ? SIZE : [1, 1, 1],
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  constructor(private device: GPUDevice, group: GPUBindGroupLayout, private tiles: VtTiles) {
+    if (sumOn()) tiles.room([SIZE[0], SIZE[1], SUM_AT + SIZE[2]]);
     this.staging = device.createBuffer({ label: 'hii sum staging', size: BRICK_BYTES * A_FRAME, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     const C = GPUShaderStage.COMPUTE;
     this.layout = device.createBindGroupLayout({ label: 'hii sum', entries: [0, 1, 2].map(binding => ({ binding, visibility: C, buffer: { type: binding < 2 ? 'read-only-storage' as const : 'storage' as const } })) });
@@ -150,10 +148,10 @@ export class VtSum {
 
   /**
    * One frame: plan a new set if this one no longer fits the view, make some of its bricks, or fade to it.
-   * `px`: a region's mean front in pixels from here. Words are set on the CPU tree; the host uploads them after this.
+   * `px`: a region's mean front in pixels from here; `sinceS`: seconds since the last frame, Infinity for a camera at rest. Words are set on the CPU tree; the host uploads them after this.
    * True when what the march draws has changed.
    */
-  encode(enc: GPUCommandEncoder, group: GPUBindGroup, tree: VtTree, tables: GPUBuffer, regions: readonly SumRegion[], pixel: (centre: V3, system: number) => number, px: (r: SumRegion) => number, timeMs: number): boolean {
+  encode(enc: GPUCommandEncoder, group: GPUBindGroup, tree: VtTree, tables: GPUBuffer, regions: readonly SumRegion[], pixel: (centre: V3, system: number) => number, px: (r: SumRegion) => number, sinceS: number): boolean {
     const maps = new Map(regions.map(r => [r.row, r.map]));
     // A map that changed under a set in the making starts it over.
     if (this.next && this.fade === 0 && this.coming.some(r => maps.get(r.row) !== r.map)) this.drop();
@@ -176,10 +174,11 @@ export class VtSum {
       for (const n of this.now.keys()) if (!this.next.has(n)) tree.setWord(n, VtNodeWord.sumNext, 0);
       for (const [n, b] of this.next) tree.setWord(n, VtNodeWord.sumNext, b.slot + 1);
       this.words(tree); this.mark(tables, regions);
-      this.fadeFrom = timeMs; this.fade = 1e-3;
-      return true;
+      this.fade = 1e-3;
+      // A camera at rest gets the new set at once.
+      if (sinceS < Infinity) return true;
     }
-    this.fade = Math.min(1, Math.max(1e-3, (timeMs - this.fadeFrom) / 1000 / FADE_S));
+    this.fade = Math.min(1, this.fade + sinceS / FADE_S);
     if (this.fade < 1) return true;
     // Hand over: the next set is the one in use.
     for (const [n, b] of this.now) if (this.next.get(n) !== b) this.free.push(b.slot);
@@ -210,10 +209,10 @@ export class VtSum {
     const spot = (slot: number, g: readonly [number, number, ...number[]], a: number, deep: number, from: number) => [(slot % g[0]) * a, (Math.floor(slot / g[0]) % g[1]) * a, from + Math.floor(slot / (g[0] * g[1])) * deep];
     batch.forEach(([, b], i) => {
       const at = i * BRICK_BYTES;
-      enc.copyBufferToTexture({ buffer: this.staging, offset: at, bytesPerRow: ROW, rowsPerImage: STORED }, { texture: this.atlas, origin: spot(b.slot, GRID, STORED, STORED, 0) }, [STORED, STORED, STORED]);
-      enc.copyBufferToTexture({ buffer: this.staging, offset: at + FINE_BYTES, bytesPerRow: ROW, rowsPerImage: HALF }, { texture: this.atlas, origin: spot(b.slot, GRID2, HALF, HALF_DEEP, DEEP) }, [HALF, HALF, HALF_DEEP]);
+      enc.copyBufferToTexture({ buffer: this.staging, offset: at, bytesPerRow: ROW, rowsPerImage: STORED }, { texture: this.tiles.texture, origin: spot(b.slot, GRID, STORED, STORED, SUM_AT) }, [STORED, STORED, STORED]);
+      enc.copyBufferToTexture({ buffer: this.staging, offset: at + FINE_BYTES, bytesPerRow: ROW, rowsPerImage: HALF }, { texture: this.tiles.texture, origin: spot(b.slot, GRID2, HALF, HALF_DEEP, SUM_AT + DEEP) }, [HALF, HALF, HALF_DEEP]);
     });
   }
 
-  destroy() { this.atlas.destroy(); this.staging.destroy(); }
+  destroy() { this.staging.destroy(); }
 }

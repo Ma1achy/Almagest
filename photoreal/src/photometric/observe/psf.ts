@@ -66,17 +66,19 @@ function seeing(k: Kernel, fwhm: number) {
     for (let x = -r; x <= r; x++)
       re[(y + n / 2) * n + x + n / 2] = k.flux[(y + r) * (2 * r + 1) + x + r]!;
   fft2dInPlace(re, im, n);
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      const freq = Math.hypot(Math.min(x, n - x), Math.min(y, n - y)) / n;
-      const otf = Math.exp(-3.44 * ((freq * fwhm) / 0.976) ** (5 / 3));
-      re[y * n + x]! *= otf;
-      im[y * n + x]! *= otf;
+  // The same in all four quarters.
+  for (let y = 0; y <= n / 2; y++)
+    for (let x = 0; x <= n / 2; x++) {
+      const otf = Math.exp(-3.44 * ((Math.hypot(x, y) / n * fwhm) / 0.976) ** (5 / 3));
+      for (const v of y % (n / 2) ? [y, n - y] : [y]) for (const u of x % (n / 2) ? [x, n - x] : [x]) {
+        re[v * n + u]! *= otf;
+        im[v * n + u]! *= otf;
+      }
     }
   fft2dInPlace(re, im, n, true);
   const flux = new Float64Array((n + 1) ** 2);
   for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) flux[y * (n + 1) + x] = Math.max(0, re[y * n + x]!);
+    for (let x = 0; x < n; x++) flux[y * (n + 1) + x] = re[y * n + x]!;
   return { radius: n / 2, flux };
 }
 
@@ -321,7 +323,7 @@ function extendSpikes(k: Kernel, camera: PhysicalCameraConfig, disc: number, lim
 // Broadband speckles stretch radially. Use one fixed realization for the
 // observer, one diffraction cell wide at the scatter scale. This approximates
 // their angular structure only, retaining the existing radial scatter law.
-function ocularCorona(core: number, airy: number) {
+export function coronaRays(core: number, airy: number) {
   const count = Math.max(1, Math.round(2 * Math.PI * core / airy));
   const power = new Float64Array(count);
   // Discard the first Park-Miller draw from unity (a near-zero uniform
@@ -332,10 +334,14 @@ function ocularCorona(core: number, airy: number) {
     power[i] = -Math.log(seed / 2147483647);
     sum += power[i]!;
   }
+  return power.map(v => v * count / sum);
+}
+function ocularCorona(core: number, airy: number) {
+  const power = coronaRays(core, airy), count = power.length;
   return (x: number, y: number) => {
     const t = (1 + Math.atan2(y, x) / (2 * Math.PI)) * count;
     const i = Math.floor(t), f = t - i;
-    const value = ((1-f)*power[i % count]! + f*power[(i+1) % count]!) * count / sum;
+    const value = (1-f)*power[i % count]! + f*power[(i+1) % count]!;
     // Fade unresolved structure in the core and on coarse detector grids.
     return 1 + (value - 1) * Math.min(1, Math.hypot(x,y) / core, airy);
   };
@@ -418,6 +424,9 @@ function coreKernel(fwhm: number, widest: number, maxOffset: number): Kernel {
   return normalise({radius,flux});
 }
 
+/** Cells a pixel for the seeing in the wings of a wide kernel, and how far out from the middle finer ones are kept, pixels. */
+const WING_CELLS = 2;
+export const NEAR_PX = 24;
 export function bandKernel(
   camera: PhysicalCameraConfig,
   wavelengthUm: number,
@@ -565,9 +574,9 @@ export function bandKernel(
     ? camera.pixelResponse : undefined;
   const extent = radius + Number(!!response);
   // A well sampled seeing disc already spans six or more cells. Doubling
-  // that grid again can exhaust mobile memory for a GALEX mosaic.
-  const factor = atmosphere ? Math.max(1, Math.ceil(6 / width)) : 1;
-  const reach = Math.ceil(Math.min(disc, extent + (atmosphere ? 32 * width : 0)) * factor);
+  // that grid again can exhaust mobile memory for a GALEX mosaic. A disc far
+  // inside a pixel needs no finer one: a wide lens would take minutes for nothing.
+  const factor = atmosphere ? Math.min(16, Math.max(1, Math.ceil(6 / width))) : 1;
   // The cached pupil stays unblurred; the jitter applies to a copy.
   // The blurred pupil shares the pupil cache, so changing pitch reuses it.
   let source = fine;
@@ -579,30 +588,32 @@ export function bandKernel(
       pupils.set(blurKey, source);
     }
   }
-  let k = integratePixels(source, (step * factor) / pixelScale, 0, 0, reach);
-  for (let y = -k.radius; y <= k.radius; y++)
-    for (let x = -k.radius; x <= k.radius; x++)
-      k.flux[(y + k.radius) * (2 * k.radius + 1) + x + k.radius]! *= windowWeight(
-        Math.hypot(x, y),
-        disc * factor,
-      );
-  // A line source is a suitable approximation only for straight vanes
-  // on an annular pupil with seeing at least three diffraction cells wide.
-  // Where an outer aureole has been measured, keep that empirical wing.
-  // Adding an independent extrapolation would count its spike light twice.
-  if (atmosphere && !camera.aureoleOuterArcsec && camera.apertureShape === 'circular' && camera.spiderVanes.length
-      && extra >= 9 * step && extent > disc) {
-    const { scales, weights } = psfQuadrature(camera, wavelengthUm, narrow ? 1 : 17, [], quantiles);
-    const pitches = scales.map(s => 3 * step * factor / (pixelScale * s));
-    // A diffuse scatter radius can be several arcminutes. Keep the ray
-    // calculation within one atmospheric padding span of the FFT disc,
-    // independent of the scatter tail and any requested image crop.
-    const taper = disc + 32 * width;
-    const limit = Math.min(extent + 4 * width, taper);
-    k = extendSpikes(k, camera, disc * factor, limit * factor, taper * factor, pitches, weights);
-  }
-  normalise(k);
-  if (atmosphere) {
+  /** The pupil's light over `extent` pixels each way, on cells `factor` times finer than a pixel for the seeing. Its sum is not one yet. */
+  const light = (factor: number, extent: number, radius: number) => {
+    const reach = Math.ceil(Math.min(disc, extent + (atmosphere ? 32 * width : 0)) * factor);
+    let k = integratePixels(source, (step * factor) / pixelScale, 0, 0, reach);
+    for (let y = -k.radius; y <= k.radius; y++)
+      for (let x = -k.radius; x <= k.radius; x++)
+        k.flux[(y + k.radius) * (2 * k.radius + 1) + x + k.radius]! *= windowWeight(
+          Math.hypot(x, y),
+          disc * factor,
+        );
+    // A line source is a suitable approximation only for straight vanes
+    // on an annular pupil with seeing at least three diffraction cells wide.
+    // Where an outer aureole has been measured, keep that empirical wing.
+    // Adding an independent extrapolation would count its spike light twice.
+    if (atmosphere && !camera.aureoleOuterArcsec && camera.apertureShape === 'circular' && camera.spiderVanes.length
+        && extra >= 9 * step && extent > disc) {
+      const { scales, weights } = psfQuadrature(camera, wavelengthUm, narrow ? 1 : 17, [], quantiles);
+      const pitches = scales.map(s => 3 * step * factor / (pixelScale * s));
+      // A diffuse scatter radius can be several arcminutes. Keep the ray
+      // calculation within one atmospheric padding span of the FFT disc,
+      // independent of the scatter tail and any requested image crop.
+      const taper = disc + 32 * width;
+      const limit = Math.min(extent + 4 * width, taper);
+      k = extendSpikes(k, camera, disc * factor, limit * factor, taper * factor, pitches, weights);
+    }
+    if (!atmosphere) return k;
     // Apply seeing above detector Nyquist to avoid alternating sidelobes.
     const blurred = seeing(k, width * factor);
     k = integratePixels(Float32Array.from(blurred.flux), 1 / factor, 0, 0, radius);
@@ -613,8 +624,23 @@ export function bandKernel(
           Math.hypot(x, y),
           (blurred.radius - 1) / factor,
         );
-    normalise(k);
+    // Side lobes of cells coarser than the seeing alternate and cancel within a pixel: what is left below nothing goes only here.
+    k.flux.forEach((v, i) => { k.flux[i] = Math.max(0, v); });
+    return k;
+  };
+  // A disc of seeing inside a pixel needs the fine cells only where the light changes within its width, near the middle.
+  // Over a whole wide kernel they would take a gigabyte and a minute; farther out two to a pixel do.
+  const parted = atmosphere && factor > WING_CELLS && extent > 2 * NEAR_PX;
+  const k = light(parted ? WING_CELLS : factor, extent, radius);
+  if (parted) {
+    const near = light(factor, NEAR_PX, NEAR_PX), m = 2 * NEAR_PX + 1, wide = 2 * k.radius + 1;
+    for (let y = -NEAR_PX; y <= NEAR_PX; y++)
+      for (let x = -NEAR_PX; x <= NEAR_PX; x++) {
+        const i = (y + k.radius) * wide + x + k.radius, share = windowWeight(Math.hypot(x, y), NEAR_PX);
+        k.flux[i] = share * near.flux[(y + NEAR_PX) * m + x + NEAR_PX]! + (1 - share) * k.flux[i]!;
+      }
   }
+  normalise(k);
   const stride = 2 * extent + 1;
   const incident = new Float64Array(stride * stride);
   const corona = camera.detectorType === 'retina' && core > 0
@@ -660,6 +686,8 @@ export type OpticalGrid = Pick<TelescopePreset, 'camera'> & {
   bypass?: boolean;
   /** A monochromatic primary exposure, using the same optics as a line layer. */
   monochromatic?: boolean;
+  /** false: no wide wings round light far above white. */
+  farWings?: boolean;
   pixelScaleArcsec?: number;
   survey: Pick<TelescopePreset['survey'], 'bandIds' | 'wavelengthsUm'> & {id?: import('../types').SurveyPresetId};
   supplements?: readonly { wavelengths: readonly number[]; narrow: boolean }[];

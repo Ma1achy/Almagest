@@ -16,8 +16,6 @@ const CRF_FINE_FOLD: f32 = 0.3;
 
 struct CrfSample { n: f32, radius: f32, gap: f32 }
 
-fn crf_tile(u: vec3f) -> vec4f { return textureSampleLevel(t_stir, s_vt, (fract(u) * 64.0 + 0.5) / vec3f(65.0, 65.0, 130.0), 0.0); }
-
 // Crafted gas at p (pc from the star), averaged over about `width` pc. Bits of `ids`: the pieces to look at.
 fn crf_density(at: u32, ids: u32, p: vec3f, width: f32) -> CrfSample {
   var o = CrfSample(0.0, 1.0, 1e9);
@@ -33,13 +31,13 @@ fn crf_density(at: u32, ids: u32, p: vec3f, width: f32) -> CrfSample {
     let form = vt_tables[row + 2u];
     let u = p / place.w + place.xyz;
     let c0 = CRF_ROUGH.x * form.y;
-    let A = crf_tile(u);
+    let A = vt_stir(u, 0.0);
     var push = form.x * A.xyz;
     var lg = c0 * A.w - 0.5 * c0 * c0;
     // Folds finer than the pixel only blur the edge.
     let fine = 1.0 - smoothstep(0.15, 0.6, width * CRF_FINER * 3.0 / place.w);
     if (fine > 0.0) {
-      let B = crf_tile(u * CRF_FINER + vec3f(0.37, 0.11, 0.73));
+      let B = vt_stir(u * CRF_FINER + vec3f(0.37, 0.11, 0.73), 0.0);
       let c1 = CRF_ROUGH.y * form.y * fine;
       push += form.x * CRF_FINE_FOLD * fine * B.xyz;
       lg += c1 * B.w - 0.5 * c1 * c1;

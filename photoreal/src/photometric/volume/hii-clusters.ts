@@ -8,7 +8,7 @@
 import { clump, type SceneDust } from '../physics/gas/birthplace';
 import { fastField } from '../physics/dust/fast-field';
 import { gatherEffect, birthColumn, clumpColumn, drawnGas, gather, gathered, type Gather } from '../physics/gas/gather';
-import type { Drawn } from '../physics/dust/fast-field';
+import type { Drawn } from '../physics/dust/gamer';
 import { boundEddy, LARSON_KMS } from '../physics/nebular/stir';
 import { random } from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
@@ -317,7 +317,7 @@ const cloudThere = (ageMyr: number) => smooth(0, T_ASSEMBLE, ageMyr) * (1 - smoo
  * birth clouds on top of it, debited from the disc's ring.
  */
 export function hiiClusters(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], { fromDisc = true, history = true } = {}): HiiPopulation {
-  const layers = discLayers(gas, dust.plane), fast = fastField(dust), field: SceneField = (p, width, drawn) => fast(p[0], p[1], p[2], width, undefined, width, drawn), pcs = 1000 * gas.kpcPerUnit;
+  const layers = discLayers(gas, dust.plane), fast = fastField(dust), field: SceneField = (p, width, drawn) => fast(p[0], p[1], p[2], width, undefined, drawn), pcs = 1000 * gas.kpcPerUnit;
   const scene = (p: readonly number[], width: number) => layers.mean(p) * field(p as V3, width);
   const seed = gas.frame.params.seed >>> 0, clusters: HiiCluster[] = [];
   const pc = 1 / (1000 * gas.kpcPerUnit);

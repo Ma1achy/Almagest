@@ -22,7 +22,7 @@ export async function meter(survey:keyof typeof SURVEY_PRESETS, pixelScaleArcsec
     return buffer;
   };
   // screen_cfg, flux_cfg and display_weights; Auto with centre metering.
-  const obs = uniform(76,{24:[width,height],28:[1],44:[1,1,1]}), program = uniform(44,{0:[2,1]});
+  const obs = uniform(80,{24:[width,height],28:[1],44:[1,1,1]}), program = uniform(48,{0:[2,1]});
   const hist = device.createBuffer({size:768,usage:STORAGE|COPY_SRC|COPY_DST});
   pass.prepare({camera:cameras[SURVEY_PRESETS[survey].camera],survey:SURVEY_PRESETS[survey],pixelScaleArcsec});
   pass.bindMeter(obs,program,hist);

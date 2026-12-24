@@ -1,4 +1,5 @@
 /** The shader's own light_at and trace on a device, against the CPU's. Imported by a page served by vite (tools/body/check.mjs). */
+import { meterSubject } from '../../src/photometric/meter-subject';
 import { bodyFrame, lightAtPoint } from '../../src/photometric/body/frame';
 import { bodyTraceCode } from '../../src/photometric/body/pass';
 import { systemFrames, twoSuns, type BodyScene } from '../../src/photometric/body/scene';
@@ -7,18 +8,35 @@ import { defaultCamera } from '../../src/rosse-core/camera';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
 import { unpackLight } from '../../src/photometric/gpu/packed-light';
 import { BodyPass } from '../../src/photometric/body/pass';
-import { cameraFocalPx, cameraPlace, flyBy, mat3ToQuat, ride, type CameraState } from '../../src/rosse-core/camera';
-import { convert, convertVector } from '../../src/rosse-core/frames';
+import { cameraFocalPx, cameraPlace, type CameraState } from '../../src/rosse-core/camera';
+import { convert } from '../../src/rosse-core/frames';
 import { groundView } from '../../src/photometric/body/ground';
 import { viewAxes } from '../../src/photometric/body/frame';
 import { resolveWgslModule } from '../../src/photometric/gpu/wgsl-modules';
 import groundWgsl from '../../src/shaders/photometric/body/ground.wgsl?raw';
 import { flightFrames } from '../../src/photometric/scene/frames';
-import { place, poses, sphere } from './poses';
+import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/camera-optics';
+import autoExposure from '../../src/shaders/photometric/auto-exposure-hist.wgsl?raw';
+import meterBins from '../../src/shaders/photometric/meter-bins.wgsl?raw';
+import packedLight from '../../src/shaders/photometric/packed-light.wgsl?raw';
+import splatTypes from '../../src/shaders/photometric/splat-types.wgsl?raw';
+import abi from '../../src/shaders/photometric/generated/abi.wgsl?raw';
+import constants from '../../src/shaders/photometric/generated/constants.wgsl?raw';
+import { TelescopeWings } from '../../src/photometric/gpu/telescope-wings';
+import { wingAt } from '../../src/photometric/observe/wings';
+import { KM_PER_AU, lightAt } from '../../src/photometric/body/light';
+import { CELLS, STORE, nodeAt } from '../../src/photometric/body/land/cube';
+import { bounds, type Page } from '../../src/photometric/body/land/page';
+import { reflectance } from '../../src/photometric/body/land/spectra';
+import type { PageJob } from '../../src/photometric/body/land/worker';
+import { cross, flight, place, poses, sphere, turn, unit } from './poses';
+
+/** The built-in system with plain spheres, no ground. */
+function plainSuns(): BodyScene { const s = twoSuns(); for (const x of s.spheres) delete x.land; return s; }
 
 /** Every sphere from everywhere, and closely where a source rises or a cover meets it. */
 function points(scene: BodyScene, um: V3) {
-  const cam = Object.assign(defaultCamera(1512, 945), poses(twoSuns(), MILKY_WAY_KPC_PER_UNIT).near);
+  const cam = Object.assign(defaultCamera(1512, 945), poses(plainSuns(), MILKY_WAY_KPC_PER_UNIT).near);
   const f = bodyFrame(scene, cam, flightFrames(MILKY_WAY_KPC_PER_UNIT, systemFrames(scene)), { channels: um.map(x => [[x, 1]]), z: 0 }), at: { row: number; n: V3; k: number }[] = [];
   let state = 7;
   const random = () => (state = state * 48271 % 2147483647) / 2147483647;
@@ -41,7 +59,7 @@ export async function compareLight(um: V3 = [0.63, 0.53, 0.45]) {
   const adapter = (await navigator.gpu.requestAdapter())!, device = await adapter.requestDevice();
   const errors: string[] = [];
   device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
-  const { f, at } = points(twoSuns(), um);
+  const { f, at } = points(plainSuns(), um);
   const code = bodyTraceCode() + `
 struct Ask { normal: vec3f, word: u32 }
 @group(1) @binding(0) var<storage, read> ask: array<Ask>;
@@ -49,7 +67,7 @@ struct Ask { normal: vec3f, word: u32 }
 @compute @workgroup_size(64) fn probe(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= arrayLength(&ask)) { return; }
   let a = ask[id.x];
-  let l = light_at(BodyPoint(a.word >> 8u, a.normal), a.word & 255u);
+  let l = light_at(BodyPoint(a.word >> 8u, a.normal, 0.0, 0.0), a.word & 255u);
   found[2u * id.x] = vec4f(l.light, l.width);
   found[2u * id.x + 1u] = vec4f(l.dir, l.share.y);
 }`;
@@ -128,7 +146,7 @@ async function traced(device: GPUDevice, pass: BodyPass, w: number, h: number) {
 export async function compareRim(phases = [150, 170, 176], radiusPx = 40) {
   const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], rows = [];
   device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
-  const scene = twoSuns(), k = MILKY_WAY_KPC_PER_UNIT, moon = sphere(scene, 'moon'), sun = sphere(scene, 'sun a');
+  const scene = plainSuns(), k = MILKY_WAY_KPC_PER_UNIT, moon = sphere(scene, 'moon'), sun = sphere(scene, 'sun a');
   const to = sun.position.map((x, i) => x - moon.position[i]!) as V3, l = Math.hypot(...to), far = 40 * moon.radiusM, n = 128;
   const e = to.map(x => x / l) as V3, h = Math.hypot(e[0], e[1]), side: V3 = [-e[1] / h, e[0] / h, 0];
   const draw = async (phase: number, fine: number) => {
@@ -155,9 +173,97 @@ export async function compareRim(phases = [150, 170, 176], radiusPx = 40) {
   return { rows, errors };
 }
 
+/** Pages of a made-up ground: one substance (row 2 of the list, dust) everywhere, and this height (m) at a face and place on it. */
+const madeUp = (height: (face: number, u: number, v: number) => number) => ({ face, level, i, j }: PageJob): Page => {
+  const n = STORE * STORE, p: Page = { height: new Float32Array(2 * n), share: new Uint8Array(4 * n).map((_, k) => k % 4 === 2 ? 255 : 0), state: new Uint8Array(4 * n), cover: new Uint8Array(4 * n),
+    horizon: new Int8Array(0), ...bounds(3.3895e6, face, level, i, j, (x, y) => height(face, nodeAt(level, i * CELLS + x), nodeAt(level, j * CELLS + y))), midM: 0, names: [0, 1, 2, 3, 4], rest: new Float32Array(8) };
+  for (let y = 0; y < STORE; y++) for (let x = 0; x < STORE; x++) p.height[2 * (y * STORE + x)] = height(face, nodeAt(level, i * CELLS + x - 1), nodeAt(level, j * CELLS + y - 1));
+  return p;
+};
+
+/** Even ground of one substance against the plain sphere of the same: light and cover of every pixel, whole, near and at the edge. */
+export async function compareEvenGround() {
+  const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], rows = [], w = 512, h = 320, k = MILKY_WAY_KPC_PER_UNIT;
+  device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
+  const bands = { channels: [0.63, 0.53, 0.45].map(x => [[x, 1]] as [number, number][]), z: 0 };
+  for (const pose of ['far', 'near', 'edges', 'shadow', 'ground']) {
+    const draw = async (land: boolean) => {
+      const scene = twoSuns(), world = sphere(scene, 'world'), pass = new BodyPass(device), from = poses(scene, k)[pose];   // before the hills go, on which the lowest eye stands
+      // Air ends a ray at the ground or passes it by, and so has another cover over a plain sphere's soft edge: the ground alone.
+      delete world.air;
+      if (!land) { delete world.land; world.albedo = reflectance('dust', 0.53); }
+      else pass.makePage = madeUp(() => 0);
+      pass.scene = scene;
+      pass.size(w, h);
+      pass.write(Object.assign(defaultCamera(w, h), from), flightFrames(k, systemFrames(scene)), 1, 1, bands);
+      const got = await traced(device, pass, w, h), rgb = unpackLight(got.light), step = rgb.length / (w * h);
+      pass.destroy();
+      return { light: got.cover.map((_, i) => rgb[i * step + 1]!), cover: got.cover };
+    };
+    const got = await draw(true), want = await draw(false), top = want.light.reduce((a, v, i) => want.cover[i]! > 0 ? Math.max(a, v) : a, 0);
+    let light = 0, cover = 0, sum = 0, all = 0;
+    want.light.forEach((v, i) => { light = Math.max(light, Math.abs(got.light[i]! - v) / top); cover = Math.max(cover, Math.abs(got.cover[i]! - want.cover[i]!)); sum += got.cover[i]! - want.cover[i]!; all += want.cover[i]!; });
+    const off = [...want.light.keys()].filter(i => Math.abs(got.light[i]! - want.light[i]!) > 0.03 * top).map(i => [i % w, Math.floor(i / w), +(got.light[i]! / top).toFixed(3), +(want.light[i]! / top).toFixed(3), +got.cover[i]!.toFixed(2), +want.cover[i]!.toFixed(2)]);
+    rows.push({ pose, worstLightOfTop: light, worstCover: cover, areaError: sum / Math.max(all, 1), pixelsOff: off.length, some: JSON.stringify(off.slice(0, 12)) });
+  }
+  device.destroy();
+  return { rows, errors };
+}
+
+/** A ridge that crosses a sun's disc as seen from places behind it: the march of the shader against a fine one in double precision. */
+export async function compareRidge() {
+  const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], R = 3.3895e6, k = MILKY_WAY_KPC_PER_UNIT, LEVEL = 4;
+  device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
+  const wave = (u: number) => 6000 * Math.exp(-(((u - 0.2) / 0.012) ** 2)), scene = twoSuns(), pass = new BodyPass(device);
+  // As the pages hold it: straight between nodes.
+  const height = (u: number) => { const x = (u + 1) * 512, i = Math.floor(x); return wave(i / 512 - 1) * (1 - x + i) + wave((i + 1) / 512 - 1) * (x - i); };
+  pass.makePage = madeUp((face, u) => face === 0 ? wave(u) : 0);
+  pass.keep = [1, 2, 3, LEVEL].flatMap(level => Array.from({ length: 4 ** level }, (_, n) => ({ ball: 0, face: 0, level, i: n % 2 ** level, j: n >> level })));
+  pass.scene = scene;
+  pass.size(8, 8);
+  pass.write(Object.assign(defaultCamera(8, 8), poses(scene, k).near), flightFrames(k, systemFrames(scene)), 1, 1, { channels: [[[0.6, 1]], [[0.5, 1]], [[0.4, 1]]], z: 0 });
+  const ask: number[] = [], want: number[] = [], width = 0.0045;
+  // Places west of the ridge at v = 0; the sun over the ridge at heights about the one at which it is cut.
+  for (let n = 0; n < 60; n++) {
+    const u = 0.12 + n * 0.001, a0 = Math.atan(u), h0 = height(u);
+    let edge = -1;
+    for (let a = a0 + 2e-6; a < a0 + 0.3; a += 2e-6) { const q = R + height(Math.tan(a)), up = q * Math.cos(a - a0) - (R + h0); edge = Math.max(edge, up / Math.hypot(up, q * Math.sin(a - a0))); }
+    const high = Math.asin(edge), p: V3 = [Math.cos(a0), Math.sin(a0), 0], way: V3 = [-Math.sin(a0), Math.cos(a0), 0];
+    const slope = (height(u + 1e-4) - height(u - 1e-4)) / (R * 2e-4 * Math.cos(a0) ** 2);
+    ask.push(...p, h0 / 1e3, ...p.map((x, i) => x * Math.sin(high) + way[i]! * Math.cos(high)), 0, ...way.map(x => x * slope), LEVEL);
+    want.push(high);
+  }
+  const code = bodyTraceCode() + `
+struct AskEdge { p: vec4f, sun: vec4f, slope: vec4f }
+@group(1) @binding(0) var<storage, read> ask: array<AskEdge>;
+@group(1) @binding(1) var<storage, read_write> found: array<f32>;
+@compute @workgroup_size(1) fn probe(@builtin(global_invocation_id) id: vec3u) { let a = ask[id.x]; ground = 0u; found[id.x] = land_edge(a.p.xyz, a.p.xyz - lands.bodies[0].under, a.p.w, a.sun.xyz, a.slope.xyz, a.slope.w); }`;
+  const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'probe' } });
+  const data = new Float32Array(ask), given = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(given, 0, data);
+  const size = want.length * 4, found = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }), back = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const enc = device.createCommandEncoder(), p = enc.beginComputePass();
+  p.setPipeline(pipe);
+  p.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 8, resource: { buffer: pass.land.data } }, { binding: 9, resource: { buffer: pass.land.heads } },
+    { binding: 10, resource: pass.land.sampler }, { binding: 11, resource: pass.land.tiles.height.createView({ dimension: '2d-array' }) }] }));
+  p.setBindGroup(1, device.createBindGroup({ layout: pipe.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: given } }, { binding: 1, resource: { buffer: found } }] }));
+  p.dispatchWorkgroups(want.length);
+  p.end();
+  enc.copyBufferToBuffer(found, 0, back, 0, size);
+  device.queue.submit([enc.finish()]);
+  await back.mapAsync(GPUMapMode.READ);
+  const got = [...new Float32Array(back.getMappedRange())].map(x => Math.asin(x)), off = got.map((x, i) => (x - want[i]!) / width);
+  // The share of a sun whose middle stands at the true edge is a half; the error in height moves it.
+  const sun = { at: [0, 0, KM_PER_AU] as V3, radiusKm: width * KM_PER_AU, flux: [1, 1, 1] as V3, limb: [0, 0, 0] as V3, strips: 8 };
+  const share = (up: number) => lightAt([Math.cos(up), 0, Math.sin(up)], 1, sun, []).share[1];
+  pass.destroy(); device.destroy();
+  return { errors, places: want.length, highestDeg: Math.max(...want) * 57.3, worstEdgeInSunRadii: Math.max(...off.map(Math.abs)), worstShare: Math.max(...off.map(x => Math.abs(share(-x * width) - 0.5))),
+    worstStepBetweenPlaces: Math.max(...off.slice(1).map((x, i) => Math.abs(x - off[i]!))), off: off.map(x => +x.toFixed(3)) };
+}
+
 /** Walking and turning at `height` m above the ground: the horizon in every column against double precision, pixels. */
 export async function compareHorizon(height = 10, steps = 60) {
-  const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), scene = twoSuns(), k = MILKY_WAY_KPC_PER_UNIT, w = 64, h = 512;
+  const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), scene = plainSuns(), k = MILKY_WAY_KPC_PER_UNIT, w = 64, h = 512;
   const world = sphere(scene, 'world'), pass = new BodyPass(device), R = world.radiusM + height, rows = [];
   scene.spheres = scene.spheres.filter(s => s.id !== 'moon');
   pass.scene = scene;
@@ -201,15 +307,9 @@ export async function compareHorizon(height = 10, steps = 60) {
 export async function compareFlight(legs = 900, periodS = 3600, fps = 60) {
   const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [];
   device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
-  const scene = twoSuns(), world = sphere(scene, 'world'), R = world.radiusM, k = MILKY_WAY_KPC_PER_UNIT, N = 32, id = `${scene.frame.id}/world`;
+  const scene = plainSuns(), world = sphere(scene, 'world'), R = world.radiusM, k = MILKY_WAY_KPC_PER_UNIT, N = 32, id = `${scene.frame.id}/world`;
   world.spin = { pole: [0, 0.4, 0.917], periodS };
-  const now = (i: number) => { scene.timeS = i / fps; return flightFrames(k, systemFrames(scene)); };
-  const unit = (v: V3): V3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
-  const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const up = unit([0.6, -0.7, 0.39]), east = unit(cross([0, 0, 1], up)), mark = up.map(x => x * R) as V3;
-  // Height by equal steps of its logarithm, slow at both ends; the camera hangs a little to the side of the mark.
-  const height = (i: number) => { const u = 1 - Math.abs(i / legs - 1), s = u * u * (3 - 2 * u); return 10 ** (-2 + 10 * s); };
-  const planned = (i: number): V3 => { const h = height(i), p = unit(up.map((x, j) => x + east[j]! * Math.min(h, R) / R) as V3); return p.map(x => x * (R + h)) as V3; };
+  const up = unit([0.6, -0.7, 0.39]), mark = up.map(x => x * R) as V3, path = flight(scene, k, up, legs, fps), planned = path.planned;
   const pass = new BodyPass(device);
   pass.scene = scene;
   pass.size(N, N);
@@ -230,30 +330,15 @@ struct Ask { ground: Ground, mark: vec3f, focal: f32 }
   const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: probe, entryPoint: 'main' } });
   const size = (1 + N * N) * 16, ask = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const found = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }), back = device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-  let frames = now(0);
-  const ground = () => frames.solid!.find(s => s.frame.id === id)!.ground;
-  const cam = Object.assign(defaultCamera(N, N), place(scene, k, convert({ frame: ground(), cell: [0, 0, 0], offset: planned(0) }, scene.frame).offset, [1, 0, 0], [0, 0, 1], 2 * Math.atan(N / 1890 * Math.tan(Math.PI / 6)) * 180 / Math.PI)) as CameraState;
-  // Start exactly: the pose above went through the system's metres.
-  const start = { frame: ground(), cell: [0, 0, 0] as V3, offset: planned(0) };
-  cam.flyPos = [...convert(start, frames.scene).offset] as V3;
-  cam.place = { at: start, flyPos: [...cam.flyPos] };
+  const cam = Object.assign(defaultCamera(N, N), { mode: 'fly', fovYDeg: 2 * Math.atan(N / 1890 * Math.tan(Math.PI / 6)) * 180 / Math.PI }) as CameraState;
   const rows: { i: number; h: number; drawn: number; read: number; frame: string; origin: string; dx: number; dy: number; off: number }[] = [];
   for (let i = 0; i <= 2 * legs; i++) {
-    if (i) {
-      // The camera is carried by the frame it is in, then flies the rest of the way to where it is wanted.
-      const from = convert({ frame: ground(), cell: [0, 0, 0], offset: planned(i - 1) }, cameraPlace(cam, frames).frame).offset;
-      const home = cameraPlace(cam, frames).frame.id;
-      frames = now(i);
-      ride(cam, frames);
-      const f = cameraPlace(cam, frames).frame, to = convert({ frame: ground(), cell: [0, 0, 0], offset: planned(i) }, f).offset;
-      if (f.id !== home) throw Error('riding changed the frame');
-      flyBy(cam, convertVector(to.map((x, j) => x - from[j]!) as V3, f, frames.scene), frames);
-    }
-    const G = ground(), eye = convert(cameraPlace(cam, frames), G).offset, focal = cameraFocalPx(cam);
+    path.fly(cam, i);
+    const frames = path.frames(), G = path.ground(), eye = convert(cameraPlace(cam, frames), G).offset, focal = cameraFocalPx(cam);
     // Look beside the mark, by an angle that drifts: it crosses pixels.
     const to = unit(mark.map((x, j) => x - eye[j]!) as V3), side = unit(cross(to, up)), a = 6 / focal * Math.sin(i / 37);
     const fore = unit(to.map((x, j) => x + a * side[j]!) as V3), top = cross(side, fore), axes = [cross(fore, top), top, fore.map(x => -x) as V3];
-    cam.flyQuat = mat3ToQuat(axes.flatMap(v => { const w = convertVector(v, G, frames.scene); return w.map(x => x / Math.hypot(...w)); }));
+    turn(cam, axes, G, frames);
     pass.write(cam, frames, 1, 1, { channels: [0.63, 0.53, 0.45].map(x => [[x, 1]]), z: 0 });
     const g = groundView(cam, frames, id), data = new Float32Array(16);
     data.set(g.view); data.set([...mark.map((x, j) => x - g.origin[j]!), focal], 12);
@@ -283,7 +368,7 @@ struct Ask { ground: Ground, mark: vec3f, focal: f32 }
     rows.push({ i, h: Math.hypot(...eye) - R, drawn: Math.hypot(dx, dy), read, frame: cameraPlace(cam, frames).frame.id, origin: g.origin.join(), dx, dy,
       off: Math.hypot(...eye.map((x, j) => x - planned(i)[j]!)) / Math.hypot(...eye.map((x, j) => x - mark[j]!)) * focal });
   }
-  const end = convert(cameraPlace(cam, frames), ground()).offset;
+  const end = convert(cameraPlace(cam, path.frames()), path.ground()).offset;
   pass.destroy(); device.destroy();
   const decades = Array.from({ length: 10 }, (_, d) => rows.filter(r => Math.min(9, Math.max(0, Math.floor(Math.log10(r.h) + 2 + 1e-9))) === d)).map((r, d) => ({ from: `1e${d - 2} m`, frames: r.length,
     drawnPx: Math.max(...r.map(x => x.drawn)), readPx: Math.max(...r.map(x => x.read)) }));
@@ -293,4 +378,159 @@ struct Ask { ground: Ground, mark: vec3f, focal: f32 }
     frameChanges: { ...most(pair.filter(x => x.r.frame !== x.was.frame)), at: pair.filter(x => x.r.frame !== x.was.frame).map(x => `${x.was.frame} > ${x.r.frame} at ${(x.r.h / 1e3).toFixed(0)} km`) },
     // The flown place against the planned one, seen from the mark's distance.
     cameraOffPlanPx: Math.max(...rows.map(r => r.off)), returnedWithinM: Math.hypot(...end.map((x, j) => x - planned(0)[j]!)), errors };
+}
+
+/** The far wings of a bitten sun against the sum of the laws over its pixels, the light that remains, and how they come in as it brightens. */
+export async function compareWings(instruments = ['human_eye', 'amateur_cmos', 'hst_acs', 'jwst_nircam'] as const, fov = 14, reach = 6) {
+  const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], rows = [];
+  device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
+  const w = 640, h = 480, S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC, plane = w * h * 16;
+  const scene = device.createBuffer({ size: plane, usage: S }), result = device.createBuffer({ size: plane, usage: S }), state = device.createBuffer({ size: 64, usage: S });
+  const obs = device.createBuffer({ size: 1024, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const one = new Float32Array(256); one[28] = 1;
+  device.queue.writeBuffer(obs, 0, one);
+  device.queue.writeBuffer(state, 0, new Float32Array([1, 1, .1, 0, 0, 0, 1, 0]));
+  const sun: [number, number][] = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.hypot(x - 300, y - 220) < 24 && Math.hypot(x - 284, y - 206) > 22) sun.push([x, y]);
+  for (const id of instruments) {
+    const pass = new TelescopeWings(device, w, h, w);
+    pass.prepare(PHYSICAL_CAMERA_PRESETS[id], [.65, .55, .45], fov * 3600 / 3024, reach);
+    const draw = async (level: number) => {
+      const at = new Float32Array(w * h * 4);
+      for (const [x, y] of sun) at.fill(level, 4 * (y * w + x), 4 * (y * w + x) + 3);
+      device.queue.writeBuffer(scene, 0, at); device.queue.writeBuffer(result, 0, at);
+      const back = device.createBuffer({ size: plane, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = device.createCommandEncoder();
+      pass.encode(enc, false, scene, result, state, obs);
+      enc.copyBufferToBuffer(result, 0, back, 0, plane);
+      device.queue.submit([enc.finish()]);
+      await back.mapAsync(GPUMapMode.READ);
+      const got = new Float32Array(back.getMappedRange()).slice();
+      back.destroy();
+      return got;
+    };
+    const level = 1e6, got = await draw(level), ratios: number[] = [];
+    for (let y = 2; y < h; y += 12) for (let x = 2; x < w; x += 12) {
+      const near = Math.min(...sun.map(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y))));
+      if (near < reach + 24) continue;
+      ratios.push(got[4 * (y * w + x) + 1]! / sun.reduce((s, [a, b]) => s + level * wingAt(pass.laws, x - a, y - b, 1), 0));
+    }
+    ratios.sort((a, b) => a - b);
+    // What the picture holds afterwards; the rest is outside it.
+    let kept = 0, inside = 0;
+    for (let i = 0; i < w * h; i++) kept += got[4 * i + 1]!;
+    for (const [a, b] of sun) inside += got[4 * (b * w + a) + 1]!;
+    // The source brightening through the threshold: the most the glare grows for each 5% more light.
+    let last = 0, step = 0;
+    const spot = 4 * (220 * w + 400) + 1, full = got[spot]! / level, levels: number[] = [];
+    for (let l = .02 / Math.max(...pass.share) / 2; levels.length < 60; l *= 1.05) { const v = (await draw(l))[spot]! / full; step = Math.max(step, v - last); last = v; levels.push(v / l); }
+    rows.push({ id, share: pass.share[1], ratio: [0, .05, .5, .95, 1].map(q => ratios[Math.floor(q * (ratios.length - 1))]), kept: kept / sun.length / level, inside: inside / sun.length / level,
+      onset: [levels[0], levels[20], levels.at(-1)], largestStepOfWhite: step * full });
+    pass.destroy();
+  }
+  device.destroy();
+  return { rows, errors };
+}
+
+/** What the light meter takes for the photographic key in made-up pictures: shares of the frame by stops, one rule for all. */
+export async function compareMeter() {
+  const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
+  device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
+  const code = resolveWgslModule('main', { main: autoExposure, 'meter-bins.wgsl': meterBins, 'packed-light.wgsl': packedLight, 'splat-types.wgsl': splatTypes, 'generated/abi.wgsl': abi, 'generated/constants.wgsl': constants });
+  const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'adapt_auto_exposure' } });
+  const uniform = device.createBuffer({ size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), bins = device.createBuffer({ size: 768, usage: S }), state = device.createBuffer({ size: 576, usage: S });
+  const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: ([[1, uniform], [3, bins], [4, state]] as const).map(([binding, buffer]) => ({ binding, resource: { buffer } })) });
+  // Bins of one stop: 1 is 2^-14 nMgy a square arcsecond.
+  const key = async (parts: [stops: number, share: number][]) => {
+    const u = new Float32Array(48), b = new Uint32Array(192);
+    u.set([2, 0, .5, 1, 1, 1, 1200, 100, 1, .01, 0, 1e-12], 0); u.set([1, 1, 1, 0, 0, 0, 1, 64, 100, 102400], 20); u.set([0, .995, 2, 0], 36); u[47] = 1;
+    for (const [at, share] of parts) { b[at + 15]! += share * 1e6; b[at + 79]! += share * 1e6; }
+    device.queue.writeBuffer(uniform, 0, u); device.queue.writeBuffer(bins, 0, b);
+    const back = device.createBuffer({ size: 64, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+    pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(1); pass.end();
+    enc.copyBufferToBuffer(state, 0, back, 0, 64);
+    device.queue.submit([enc.finish()]);
+    await back.mapAsync(GPUMapMode.READ);
+    return +(Math.log2(new Float32Array(back.getMappedRange())[2]! / 1.08e-4)).toFixed(2);
+  };
+  // A whole picture through the meter: a ball of 2^22 before a sky of 2, aimed at or not.
+  const W = 640, H = 400, histogram = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'build_lum_histogram' } });
+  const picture = async (r: number, aimed: boolean) => {
+    const u = new Float32Array(48), o = new Float32Array(80), light = new Float32Array(4 * W * H), b = (size: number, usage: number) => device.createBuffer({ size, usage });
+    u.set([2, 0, .5, 1, 1, 1, 1200, 100, 1, .01, 0, 1e-12, ...meterSubject(aimed ? [{ at: [0, 0, -1000], radius: r }] : [], W, H, 1000)], 0); u.set([1, 1, 1, 0, 0, 0, 1, 64, 100, 102400], 20); u.set([.02, .995, 2, 4 * Math.ceil((W - 1) / 4) * Math.ceil((H - 1) / 4)], 36); u.set([.2126, .7152, .0722, 1], 44);
+    o.set([W, H], 24); o[28] = 1; o.set([1, 1, 1], 44);
+    // Half of the ball is dark ground.
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) light.fill(Math.hypot(x + .5 - W / 2, y + .5 - H / 2) < r ? x > W / 2 ? 2 ** 22 : 2 ** 12 : 2, 4 * (y * W + x), 4 * (y * W + x) + 3);
+    const flux = b(light.byteLength, S), obs = b(320, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), back = b(64, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ);
+    device.queue.writeBuffer(uniform, 0, u); device.queue.writeBuffer(obs, 0, o); device.queue.writeBuffer(flux, 0, light); device.queue.writeBuffer(bins, 0, new Uint32Array(192));
+    const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+    pass.setPipeline(histogram); pass.setBindGroup(0, device.createBindGroup({ layout: histogram.getBindGroupLayout(0), entries: [obs, uniform, flux, bins].map((buffer, binding) => ({ binding, resource: { buffer } })) }));
+    pass.dispatchWorkgroups(Math.ceil(W / 64), Math.ceil(H / 64)); pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(1); pass.end();
+    enc.copyBufferToBuffer(state, 0, back, 0, 64); device.queue.submit([enc.finish()]); await back.mapAsync(GPUMapMode.READ);
+    const v = new Float32Array(back.getMappedRange());
+    return [+Math.log2(v[2]! / 1.08e-4).toFixed(2), +Math.log2(v[6]!).toFixed(2), +Math.log2(v[5]!).toFixed(2)];
+  };
+  const spread = (from: number, to: number, share: number) => Array.from({ length: to - from + 1 }, (_, n) => [from + n, share / (to - from + 1)] as [number, number]);
+  const aimed: Record<number, number[]> = {};
+  for (const r of [3, 6, 12, 40, 120]) aimed[r] = await picture(r, true);
+  const out = {
+    // The planet is at 21 to 23 stops, sky at 0 to 3.
+    planetOnBlack: await key([...spread(0, 3, .87), ...spread(21, 23, .13)]), planetSmall: await key([...spread(0, 3, .98), ...spread(21, 23, .02)]),
+    // A galaxy at -2 to 8 stops, with stars up to 30 on a hundredth of the picture.
+    galaxy: await key(spread(-2, 8, 1)), galaxyWithStars: await key([...spread(-2, 8, .99), ...spread(12, 30, .01)]),
+    // Ground at 19 to 23 stops, a sun at 41 on a thousandth and on a fiftieth.
+    ground: await key(spread(19, 23, 1)), groundWithSun: await key([...spread(19, 23, .999), [41, .001]]), groundWithWideSun: await key([...spread(19, 23, .98), [41, .02]]),
+    // Night: the Milky Way at 1 to 4 over ground of a fifth's albedo that it lights, at -3 to 0.
+    skyAlone: await key(spread(1, 4, 1)), skyOverGround: await key([...spread(1, 4, .6), ...spread(-3, 0, .4)]),
+    // Key, white and black of a half-lit ball at 22 before a sky at 1, by its radius in pixels.
+    aimedAt: aimed, notAimedAt: await picture(12, false), errors,
+  };
+  device.destroy();
+  return out;
+}
+
+/** Exposure and display levels on their way from one light to another 20 stops brighter: never more than the pace allows, on without a new reading, and exact arrival. */
+export async function compareFollow() {
+  const device = await (await navigator.gpu.requestAdapter())!.requestDevice(), errors: string[] = [], S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
+  device.addEventListener('uncapturederror', e => errors.push((e as GPUUncapturedErrorEvent).error.message));
+  const code = resolveWgslModule('main', { main: autoExposure, 'meter-bins.wgsl': meterBins, 'packed-light.wgsl': packedLight, 'splat-types.wgsl': splatTypes, 'generated/abi.wgsl': abi, 'generated/constants.wgsl': constants });
+  const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'adapt_auto_exposure' } });
+  const uniform = device.createBuffer({ size: 192, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), bins = device.createBuffer({ size: 768, usage: S }), state = device.createBuffer({ size: 576, usage: S });
+  const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: ([[1, uniform], [3, bins], [4, state]] as const).map(([binding, buffer]) => ({ binding, resource: { buffer } })) });
+  const step = async (counts: Record<number, number>, share: number) => {
+    const u = new Float32Array(48);
+    u.set([2, 0, .5, 1, share, 1, 1200, 100, 1, .01, 0, 1e-12], 0); u.set([1, 1, 1, 0, 0, 0, 1, 64, 100, 102400], 20); u.set([0, .995, 2, 0], 36); u[47] = 1;
+    device.queue.writeBuffer(uniform, 0, u);
+    const b = new Uint32Array(192);
+    for (const [bin, n] of Object.entries(counts)) { b[+bin] = n; b[64 + +bin] = n; }
+    device.queue.writeBuffer(bins, 0, b);
+    const back = device.createBuffer({ size: 64, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+    pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(1); pass.end();
+    enc.copyBufferToBuffer(state, 0, back, 0, 64);
+    device.queue.submit([enc.finish()]);
+    await back.mapAsync(GPUMapMode.READ);
+    return [...new Float32Array(back.getMappedRange())];
+  };
+  const stops = (a: number, b: number) => Math.log2(a / b), level = (v: number[]) => v[0]! * v[3]! / v[1]! ** 2;
+  // A tenth of the picture turns from sky into a lit planet, 23 bins of one stop above it.
+  const sky = { 20: 1e6 }, both = { 20: 9e5, 43: 1e5 }, share = 1 - Math.exp(-1 / 30 / .45), rows: number[][] = [];
+  // The picture's mean by the shader's plain curves, seen under each state.
+  const mean = (v: number[], white: boolean) => 255 * Object.entries(both).reduce((m, [bin, n]) => {
+    const x = 2 ** (-14 + +bin - .5) / (white ? v[6]! : v[2]! / 1.08e-4), k = Math.max(v[7]!, 1);
+    return m + n / 1e6 * (white ? Math.min(Math.asinh(k * x) / Math.asinh(k), 1) : (1 - Math.exp(-1.5 * .09 * x)) ** (1 / 2.2));
+  }, 0);
+  // One and a half seconds on, in pictures of a 30th and a 60th.
+  const after = async (fps: number) => { await step(sky, 1); let v: number[] = []; for (let n = 0; n < fps * 1.5; n++) v = await step(n ? {} : both, 1 - Math.exp(-1 / fps / .45)); return stops(level(v), level(await step(sky, 1))); };
+  const rates = [await after(30), await after(60)];
+  const a = await step(sky, 1);
+  let was = a, largest = [0, 0], frames = 0, left = 0;
+  for (; frames < 400; frames++) {
+    const v = await step(frames ? {} : both, share);
+    largest = largest.map((m, q) => Math.max(m, Math.abs(mean(v, q === 1) - mean(was, q === 1))));
+    was = v; left = Math.max(Math.abs(stops(level(v), level(v.slice(8)))), Math.abs(stops(v[6]!, v[14]!)));
+    if (frames % 15 === 0) rows.push([frames, stops(level(v), level(a)), stops(v[6]!, a[6]!)]);
+    if (left < .05) break;
+  }
+  const d = await step({}, 1);
+  device.destroy();
+  return { arrivesAtOnce: a.slice(0, 8).every((x, i) => x === a[8 + i]), exposureStops: stops(level(d), level(a)), whiteStops: stops(d[6]!, a[6]!), largestLevels: largest, frames, left, arrivesExactly: d.slice(0, 8).every((x, i) => x === d[8 + i]), rows, stopsAt30And60: rates, errors };
 }

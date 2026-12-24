@@ -90,6 +90,9 @@ function bend(z: number) {
   const a = z / (1 + z), rise = Math.max(0, Math.min(1, (z - 3) / 6));
   return { e: 2 * Math.max(0, LAW.e0 + LAW.ez * a) * 10 ** (LAW.early * rise), m: LN10 * (LAW.m1 + LAW.m1z * a + LAW.m1y * a * a), b: LAW.b0 + LAW.bz * a + LAW.by * a * a, c: LAW.c0 + LAW.cz * a };
 }
+let bendZ = NaN, bendQ: ReturnType<typeof bend>;
+/** `bend` for the redshift asked last: a cell shares one. */
+const bendAt = (z: number) => z === bendZ ? bendQ : (bendQ = bend(bendZ = z));
 const bent = (lnM: number, q: ReturnType<typeof bend>) => { const x = lnM - q.m; return q.e / (Math.exp(-q.b * x) + Math.exp(q.c * x)); };
 let rungs: { bend: ReturnType<typeof bend>[]; limit: Float64Array; size: Float64Array } | undefined;
 const ladder = () => rungs ??= { bend: Array.from(ZM, bend), limit: Z.map(z => Math.exp((LN10 * (LAW.quiet + LAW.quietZ * Math.min(z, 4)) - LN12) / 10)), size: ZM.map((_, k) => Math.log(LAW.size) + LAW.sizeZ * LN1Z[k]! + LNR1[k]!) };
@@ -112,7 +115,7 @@ function climb(path: Path, steps: number) {
 const tenPower = (y: number) => { const y2 = y * y, y4 = y2 * y2; return y4 * y4 * y2; };
 
 export function efficiency(m: number, z: number) {
-  return bent(Math.log(m), bend(z));
+  return bent(Math.log(m), bendAt(z));
 }
 
 /** Main sequence of star formation, Popesso et al. (2023): log Msun/yr, against mass and cosmic time. */
@@ -140,7 +143,7 @@ export const SOLAR_OH = 8.69;
 let mean: Float64Array | undefined;
 const HM = 60, HM0 = 8.5, HMD = 0.1;
 /** After a change of LAW. */
-export function forgetMeans() { mean = undefined; rungs = undefined; }
+export function forgetMeans() { mean = undefined; rungs = undefined; bendZ = NaN; }
 function meanStars(m: number, z: number) {
   if (!mean) {
     mean = new Float64Array(HM * (FALLS + 1));
@@ -178,7 +181,7 @@ const FEND = FZ.map(reach), FMID = FM.map(reach);
 const brisk = (path: Path, k: number) => path.law ? Math.exp(-1.33 * Math.log(Math.max(0.35, path.law.at + path.law.pull * FMID[k]!))) : Math.exp(0.133 * Math.log(path.mass(FM[k]!) / 1e12));
 const HUB = FM.map(expansion);
 const GROW = Float64Array.from({ length: FALLS }, (_, k) => (1 + FM[k]!) ** 0.0993 * (FZ[k]! - FZ[k + 1]!));
-export interface Arrival { name: Name; ratio: number; halo: number; z: number; t: number; merges: number; turn: number }
+export interface Arrival { name: Name; /** Its number among this halo's arrivals, for good: an address. */ slot: number; ratio: number; halo: number; z: number; t: number; merges: number; turn: number }
 function poisson(mean: number, u: number) {
   if (mean > 60) return Math.max(0, Math.round(mean + Math.sqrt(mean) * normal({ hi: 0, lo: (u * 4294967296) >>> 0 }, 3)));
   let p = Math.exp(-mean), s = p, k = 0;
@@ -189,6 +192,23 @@ function poisson(mean: number, u: number) {
  * `least` leaves out smaller haloes, `keep` a random share, `alive` those merged by `until`; none changes the others. */
 export function arrivals(n: Name, path: Path, until: number, { bins = 4, from = 0.8, least = 0, keep = 1, alive = false } = {}): Arrival[] {
   return gather(n, path, until, bins, from, least, keep, alive);
+}
+/** One arrival by its place in the list: rung k, mass bin j, and its own chance. None if it comes after `until` or merges outside (over, late]. */
+function arrive(n: Name, path: Path, k: number, j: number, slot: number, until = Infinity, over = -Infinity, late = Infinity): Arrival | undefined {
+  const l = path.law, hi = EDGE[j]!, lo = EDGE[j + 1]!, c = child(n, slot), t = FT[k]! + uniform(c, 1) * (FT[k + 1]! - FT[k]!), ratio = 1 / (1 / lo - uniform(c, 0) * (1 / lo - 1 / hi));
+  if (t >= until) return undefined;
+  // sinking time: Boylan-Kolchin, Ma & Quataert (2008)
+  const turn = 0.3 + 0.6 * uniform(c, 2), merges = t + LAW.sink * 0.216 * 0.1 * HUBBLE_GYR / HUB[k]! * Math.exp(1.9 * turn - 1.3 * Math.log(ratio)) / Math.log(1 + 1 / ratio);
+  if (merges > late || merges <= over) return undefined;
+  const zi = redshiftOn(k, t), halo = ratio * (l ? 1e12 * tenPower(1 / Math.max(0.35, l.at + l.pull * (FEND[k]! + (zi - FZ[k]!) * 1.11 - 0.11 * Math.log((1 + zi) / (1 + FZ[k]!))))) : path.mass(zi));
+  return { name: child(c, 3), slot, ratio, halo, z: zi, t, merges, turn };
+}
+/** The arrival with this slot, without listing the others; nothing if the halo has none there. */
+export function arrivalAt(n: Name, path: Path, slot: number): Arrival | undefined {
+  const lane = Math.floor(slot / 4096) - 4096, i = slot % 4096, k = lane >> 6, j = lane & 63;
+  if (lane < 0 || k >= FALLS || j >= RATE.length || FT[k + 1]! < 0.8) return undefined;
+  const near = brisk(path, k & ~3), next = brisk(path, Math.min(FALLS - 1, (k & ~3) + 4)), few = (near + (next - near) * (k & 3) / (k < 60 ? 4 : 3)) * GROW[k]! * RATE[j]!, u = uniform(n, 4096 + lane);
+  return u > 1 - few && i < poisson(few, u) ? arrive(n, path, k, j, slot) : undefined;
 }
 function gather(n: Name, path: Path, until: number, bins: number, from: number, least: number, keep: number, alive: boolean, late = Infinity): Arrival[] {
   const out: Arrival[] = [], l = path.law;
@@ -201,22 +221,16 @@ function gather(n: Name, path: Path, until: number, bins: number, from: number, 
     const top = least ? l ? 1e12 * tenPower(1 / Math.max(0.35, l.at + l.pull * FEND[k + 1]!)) : path.mass(FZ[k + 1]!) : 0;
     const rate = (near + (next - near) * (k & 3) / (k < 60 ? 4 : 3)) * GROW[k]!;
     for (let j = 0; j < bins; j++) {
-      const hi = EDGE[j]!, lo = EDGE[j + 1]!;
-      if (hi * top < least) break;
+      if (EDGE[j]! * top < least) break;
       const lane = 4096 + 64 * k + j, few = rate * RATE[j]!, u = uniform(n, lane);
       if (u <= 1 - few) continue;          // none: exp(-few) is never less
       const count = poisson(few, u);
       for (let i = 0; i < count; i++) {
         const slot = lane * 4096 + i;
         if (keep < 1 && uniform(n, slot) > keep) continue;
-        const c = child(n, slot), ratio = 1 / (1 / lo - uniform(c, 0) * (1 / lo - 1 / hi)), t = FT[k]! + uniform(c, 1) * (FT[k + 1]! - FT[k]!);
-        if (t >= until) continue;
-        // sinking time: Boylan-Kolchin, Ma & Quataert (2008)
-        const turn = 0.3 + 0.6 * uniform(c, 2), merges = t + LAW.sink * 0.216 * 0.1 * HUBBLE_GYR / HUB[k]! * Math.exp(1.9 * turn - 1.3 * Math.log(ratio)) / Math.log(1 + 1 / ratio);
-        if (merges > late || (alive && merges <= until)) continue;
-        const zi = redshiftOn(k, t), halo = ratio * (l ? 1e12 * tenPower(1 / Math.max(0.35, l.at + l.pull * (FEND[k]! + (zi - FZ[k]!) * 1.11 - 0.11 * Math.log((1 + zi) / (1 + FZ[k]!))))) : path.mass(zi));
-        if (halo < least) continue;
-        out.push({ name: child(c, 3), ratio, halo, z: zi, t, merges, turn });
+        const a = arrive(n, path, k, j, slot, until, alive ? until : -Infinity, late);
+        if (!a || a.halo < least) continue;
+        out.push(a);
       }
     }
   }
@@ -254,7 +268,7 @@ export interface Galaxy {
   /** Luminosity by band, Lsun(r)-like units of F_nu, before and after dust (all directions averaged). */
   light: Record<Band, number>; seen: Record<Band, number>; av: number;
   /** The same light before dust, split by age of the stars: AGE_GROUPS rows of NB bands. */
-  byAge: Float64Array;
+  byAge: number[];
   /** V magnitudes of the clouds the youngest stars sit in, and of the open disc. */
   birthAv: number;
   kind: Kind;
@@ -315,7 +329,7 @@ function moleculeTime(logM: number, z: number, offset: number) {
 
 /** Light today of the whole past, by age group and band, and the sums that ages and sizes are read from. `g5`..`g65`: flicker of the last 100 Myr. */
 function shineOf(past: Past, first: number, steps: number, now: number, sfr: number, rich: number, g5: number, g20: number, g65: number) {
-  const byAge = new Float64Array(AGE_GROUPS * NB), shine = epoch(now, steps), D = shine.light;
+  const byAge = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], shine = epoch(now, steps), D = shine.light;
   let p = 0, mass = 0, ironSum = 0, discMass = 0, logR = 0, discLight = 0, logRL = 0, ageL = 0;
   past.light?.fill(0); past.guests?.fill(0);
   while (p < shine.count && shine.step[p]! < first) p++;
@@ -386,7 +400,7 @@ function grow(n: Name, path: Path, past: Past, steps: number, now: number, z: nu
       }
     }
     const slope = fell ? still!.slope * (cut ? (1 + 1.11 * zm) * expansion(zm) : PACE_MID[k]!) : cut ? path.slope(zm) : SLOPE[k]!;
-    sfr = BARYONS * slope * bent(lnH, cut ? bend(zm) : turn[k]!) * Math.exp(lift + swing * slowly(tm));
+    sfr = BARYONS * slope * bent(lnH, cut ? bendAt(zm) : turn[k]!) * Math.exp(lift + swing * slowly(tm));
     if (t1 > quietAt) {
       // mean of the decay over the step
       const a = Math.max(t0, quietAt), free = Math.max(0, quietAt - t0);
@@ -454,10 +468,10 @@ export function galaxy(ask: Ask): Galaxy {
   const own = LAW.own * normal(n, 1), limit = LAW.quietSpread * normal(n, 2), spinN = normal(n, 4);
   const fallen = infall < now, zIn = fallen ? redshiftAt(infall) : z;
   const haloNow = path.mass(zIn);
-  climb(path, STEPS);
+  const steps = rungOf(z);
+  climb(path, steps);
   const events = gather(n, path, Math.min(now, infall), 4, 0.8, 0, 1, false, now + 1.2).sort((a, b) => a.merges - b.merges);
 
-  const steps = rungOf(z);
   past.steps = steps;
   const first = firstRung(steps);
   if (first) for (const a of [past.rate, past.disc, past.oxygen, past.centre, past.brought]) a.fill(0, 0, first);
@@ -493,7 +507,8 @@ export function galaxy(ask: Ask): Galaxy {
   const hi = stars * ten(atomic(logM) + 0.45 * Math.max(-2.2, Math.min(0.8, offset)) + 0.35 * spinN + 0.35 * normal(n, 9)) * (1 + Math.min(z, 4)) ** 1.1;
   const gas = hi + h2, share = h2 / Math.max(1, stars + h2);
   const dg = Math.min(0.02, ten(-2.21 + oh - SOLAR_OH + 0.6 * Math.min(0, oh - 8.6)));
-  const dust = LAW.dustScale * dg * (h2 + 0.2 * hi) * (offset < -1 ? 0.5 : 1);
+  // atomic gas of small galaxies lies far out and is poor; in big ones it shares the disc's metals (Casey et al. 2026 stacks)
+  const dust = LAW.dustScale * dg * (h2 + (0.13 + 0.5 * smooth(9.6, 11.2, logM)) * hi) * (offset < -1 ? 0.5 : 1);
 
   const quietness = smooth(-0.7, -1.4, offset);
   // light, ages and size from the whole past
@@ -552,7 +567,8 @@ export function galaxy(ask: Ask): Galaxy {
     gradient: logM < 9 ? -0.02 / discScale : -0.12 / (1.678 * discScale) * settled,
     age: now - ageSum / stars, lightAge: ageL / Math.max(1e-9, discLight), bulge: bt, discScale, bulgeRadius, radius, gasScale,
     spin: 0.035 * ten(spread * spinN), speed: u, dispersion: gasSpread(z), settled, clumpy,
-    thickness: Math.max(0.09, Math.min(0.6, (0.05 + 1.55 / order + 0.08 * smooth(10, 8.5, logM)) * ten(0.12 * normal(n, 17)))),
+    // height over length: 1/4.0 at z = 0.25 and 1/2.7 beyond z = 1.5 above 10^10 Suns (Yu et al. 2026, 2631 edge-on discs)
+    thickness: Math.max(0.09, Math.min(0.6, (3.2 / order + 0.08 * smooth(10, 8.5, logM)) * ten(0.12 * normal(n, 17)))),
     spheroidAxis: Math.max(0.35, Math.min(0.98, 0.72 + 0.12 * normal(n, 18) + 0.08 * smooth(11, 11.6, logM))),
     arms, pitch: 8 + 10 * gasRich + 9 * uniform(n, 19) + 3 * (1 - bt), armStrength: arms ? 0.45 + 0.5 * uniform(n, 20) : 0,
     flocculence: Math.min(1, 0.1 + 0.6 * gasRich + 0.3 * uniform(n, 21)),
@@ -574,11 +590,16 @@ function halfRadius(b: number, d: number, s: number) {
   // share inside r: disc 1-(1+x)e^-x, spheroid r^2/(r^2+0.6 r s+...) close to a de Vaucouleurs law
   const c = Math.log(s), k = 1.678 / d;
   let lo = Math.log(Math.min(d, s) * 0.5), hi = Math.log(Math.max(d, s) * 1.01);
-  for (let i = 0; i < 12; i++) {
-    const l = (lo + hi) / 2, x = k * Math.exp(l), q = Math.exp(1.1 * (l - c)), f = (1 - b) * (1 - (1 + x) * Math.exp(-x)) + b * q / (1 + q);
-    if (f < 0.5) lo = l; else hi = l;
+  // Newton on ln r, held inside the bracket: five steps reach 1e-9
+  let l = (1 - b) * Math.log(d) + b * c;
+  for (let i = 0; i < 6; i++) {
+    const x = k * Math.exp(l), e = Math.exp(-x), q = Math.exp(1.1 * (l - c)), f = (1 - b) * (1 - (1 + x) * e) + b * q / (1 + q) - 0.5;
+    if (f < 0) lo = l; else hi = l;
+    const next = l - f / ((1 - b) * x * x * e + b * 1.1 * q / ((1 + q) * (1 + q)));
+    l = next > lo && next < hi ? next : (lo + hi) / 2;
+    if (Math.abs(f) < 1e-7) break;
   }
-  return Math.exp((lo + hi) / 2);
+  return Math.exp(l);
 }
 export { newPast };
 /** A past that also keeps its light step by step, for `formation`. */

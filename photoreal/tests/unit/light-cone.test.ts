@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { angularDistance, cohorts, neighbours } from '../../src/photometric/deep-field';
-import { projectCone } from '../../src/photometric/light-cone';
+import { angularDistance, cohorts, fieldTable, neighbours } from '../../src/photometric/deep-field';
+import { coneFade, drawnMean, projectCone, sharpReach, skyTravel, sourceShare, unresolvedMean } from '../../src/photometric/light-cone';
 
 const camera = {
   width: 800,
@@ -104,28 +104,48 @@ it('reprojects held sky samples into the tables of a cold start', () => {
   backward.forEach((table, k) => expect(table).toEqual(forward[k]));
 });
 
-it('assigns deflected rays in each 8x8 bundle to distinct bin parity slots', () => {
-  // Test the screen-space bound used by field-tiles, including lens centres
-  // on tile corners, far off axis and across a partially filled edge tile.
-  let four = false;
-  for (const pitch of [.0001, .01387, .04097, .349]) {
-    for (const [cx, cy] of [[0, 0], [16, 16], [35.25, 11.75], [-500, 450], [3024, 1890]] as const) {
-      for (let y = 0; y < 51; y += 8) for (let x = 0; x < 59; x += 8) {
-        const slots = new Map<number, number>();
-        for (let j = y; j < y + 8; j++) for (let i = x; i < x + 8; i++) {
-          const dx = (i + .5 - cx) * pitch, dy = (j + .5 - cy) * pitch;
-          const scale = .5 / (pitch * Math.sqrt(dx * dx + dy * dy + 4));
-          const u = Math.floor((i + .5 - scale * dx) / 16);
-          const v = Math.floor((j + .5 - scale * dy) / 16);
-          if (u < 0 || v < 0 || u >= 4 || v >= 4) continue;
-          const slot = u % 2 + 2 * (v % 2);
-          const index = 1 + u + 4 * v;
-          if (slots.has(slot) && slots.get(slot) !== index) throw Error('Aliased deep-field bins');
-          slots.set(slot, index);
-        }
-        four ||= slots.size === 4;
-      }
+it('lists for each bin every source whose sharp part reaches it, in the order of the whole list', () => {
+  const table = projectCone(camera), [nx, ny, first] = table as unknown as [number, number, number], pitch = 648000 / Math.PI / camera.focal;
+  let all = 0, sharp = 0;
+  for (let i = 0; i < nx * ny; i++) {
+    const [a, n, b, m] = table.slice(4 + 4 * i, 8 + 4 * i) as unknown as [number, number, number, number];
+    const x = (i % nx) * 16, y = Math.floor(i / nx) * 16, want: number[] = [];
+    for (const entry of table.slice(a, a + n)) {
+      const [px, py, scale, idx, , , , support] = table.slice(4 * (first + entry), 4 * (first + entry) + 8) as unknown as number[];
+      const s = catalogue[(idx! - 4) / 2]!, reach = Math.min(support!, sharpReach((s.re * scale!) / pitch, s.q, s.n, !!s.irregular));
+      if (reach > 0 && Math.abs(px! - Math.max(x, Math.min(x + 16, camera.width, px!))) < reach && Math.abs(py! - Math.max(y, Math.min(y + 16, camera.height, py!))) < reach) want.push(entry);
     }
+    const got = Array.from(table.slice(b, b + m));
+    expect(got.filter(e => want.includes(e))).toEqual(want);
+    all += n; sharp += m;
   }
-  expect(four).toBe(true);
+  expect(sharp).toBeLessThan(all);
 });
+
+it('takes a racing sky to its mean light, and a held or rolling one to its sources', () => {
+  const D = 20.96, turned = (deg: number, roll = 0) => { const a = deg * Math.PI / 180, r = roll * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), x = [0, c, s], y = [1, 0, 0], z = [0, -s, c];
+    return { ...camera, rotation: new Float64Array([...x.map((v, i) => v * Math.cos(r) + y[i]! * Math.sin(r)), ...y.map((v, i) => v * Math.cos(r) - x[i]! * Math.sin(r)), ...z]), eye: z.map(v => v * D) }; };
+  // An orbit turns the sky with the camera: 1/6 degree is 1088065 x .0029 px, four images of 800.
+  expect(skyTravel(turned(10), turned(10 + 1 / 6))).toBeGreaterThan(3.5);
+  expect(skyTravel(turned(10), turned(10 + 1 / 6))).toBeLessThan(4.5);
+  expect(skyTravel(turned(10), turned(10, 5))).toBeLessThan(1e-6);
+  expect([0, .1, 1, 5].map(sourceShare)).toEqual([1, 1, 0, 0]);
+  expect(sourceShare(.35)).toBeCloseTo(.5, 1);
+  const whole = projectCone(camera), half = projectCone(camera, .5), none = projectCone(camera, 0);
+  expect(half[3]).toBeCloseTo(whole[3]! / 2, 6); expect(half.slice(4)).toEqual(whole.slice(4)); expect([...none]).toEqual([0, 0, 0, 0]);
+});
+
+it('keeps the total light of a racing sky', () => {
+  const table = fieldTable(['', '', ''], [.45, .55, .65]), W = 3024, H = 1890, focal = 5e6, D = 20.96, frames = 160, sum = [0, 0, 0];
+  for (let k = 0; k < frames; k++) {
+    const a = k * .37, b = Math.asin(((k * .618) % 1) * 1.8 - .9), z = [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)], x = [-Math.sin(a), Math.cos(a), 0];
+    const y = [z[1]! * x[2]! - z[2]! * x[1]!, z[2]! * x[0]! - z[0]! * x[2]!, z[0]! * x[1]! - z[1]! * x[0]!];
+    const d = projectCone({ ...camera, width: W, height: H, focal, rotation: new Float64Array([...x, ...y, ...z]), eye: z.map(v => v * D) });
+    for (let i = 4 * d[2]!; i < d[4]!; i += 8) if (d[i]! > 0 && d[i + 1]! > 0 && d[i]! < W && d[i + 1]! < H) for (let c = 0; c < 3; c++) sum[c]! += table[4 * d[i + 3]! + c]! * d[i + 2]! ** 2;
+  }
+  // The brightest galaxies are rare: the mean of 160 frames is good to a few per cent.
+  drawnMean(table).forEach((m, c) => expect(sum[c]! / (frames * W * H * (206264.8 / focal) ** 2) / m).toBeCloseTo(1, 1));
+  expect(unresolvedMean([1, 1, 1], [2, 3, 4], 1, 0)).toEqual([2, 3, 4]);
+  expect(unresolvedMean([1, 1, 1], [2, 3, 4], .5, 1)).toEqual([1, 1, 1]);
+  expect(coneFade(W, H, focal, 1)).toBe(1);
+}, 60000);

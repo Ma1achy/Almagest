@@ -1,0 +1,66 @@
+{
+ "note": "Chabrier stars, H0 = 70 as published; compare.py shifts to 67.7. Labels: DATA = author data files or transcriptions in public repositories; ABSTRACT; SECONDHAND; DERIVED; PRIOR = memory. No paper was read in full (no access to arXiv from here). No held-out galaxy or sample built on one.",
+ "massFunction": {
+  "mass": [8.5, 9.0, 9.5, 10.0, 10.5, 11.0, 11.25, 11.5],
+  "all": [
+   {"z": 0.05, "source": "Driver+2022 GAMA table 6, interpolated", "label": "DATA", "phi": [-1.65, -1.84, -2.08, -2.24, -2.34, -2.78, -3.3, -4.3], "err": [0.06, 0.04, 0.03, 0.03, 0.03, 0.04, 0.08, 0.15]},
+   {"z": 0.35, "source": "Weaver+2023 COSMOS2020", "label": "DATA", "phi": [-1.75, -1.95, -2.19, -2.40, -2.55, -2.93, -3.38, -3.96], "err": [0.07, 0.07, 0.08, 0.08, 0.09, 0.12, 0.14, 0.18]},
+   {"z": 0.95, "source": "Weaver+2023 COSMOS2020", "label": "DATA", "phi": [-1.93, -2.04, -2.22, -2.40, -2.55, -2.89, -3.29, -3.88], "err": [0.06, 0.06, 0.06, 0.06, 0.07, 0.10, 0.12, 0.15]},
+   {"z": 1.75, "source": "Weaver+2023 COSMOS2020", "label": "DATA", "phi": [null, -2.28, -2.50, -2.75, -2.88, -3.26, -3.68, -4.35], "err": [0, 0.08, 0.06, 0.06, 0.07, 0.10, 0.12, 0.16]},
+   {"z": 2.75, "source": "Weaver+2023 COSMOS2020", "label": "DATA", "phi": [null, null, -2.56, -2.92, -3.25, -3.78, -4.19, -4.74], "err": [0, 0, 0.10, 0.09, 0.10, 0.16, 0.20, 0.28]},
+   {"z": 4.0, "source": "Weaver+2023; 8.5-9 Weibel+2024", "label": "DATA", "phi": [-2.17, -2.57, -2.97, -3.35, -3.89, -4.35, -4.65, -5.07], "err": [0.15, 0.12, 0.10, 0.10, 0.13, 0.20, 0.26, 0.35]},
+   {"z": 6.0, "source": "Weibel+2024", "label": "DATA", "phi": [-2.45, -2.95, -3.55, -4.15, -4.85, null, null, null], "err": [0.2, 0.2, 0.2, 0.3, 0.4, 0, 0, 0]},
+   {"z": 8.0, "source": "mean of Weibel+2024, Harvey+2025, Navarro-Carrera+2024", "label": "DATA", "phi": [-3.05, -3.65, -4.2, null, null, null, null, null], "err": [0.3, 0.3, 0.35, 0, 0, 0, 0, 0]}
+  ]
+ },
+ "quietShare": {
+  "mass": [9.0, 9.5, 10.0, 10.5, 11.0, 11.25],
+  "rows": [
+   {"z": 0.05, "source": "between Davies+2016 GAMA (.03 .07 .19 .33 .46 .53) and SDSS, Wetzel+2012 (- .16 .34 .59 .80 .90)", "label": "DATA", "share": [0.06, 0.12, 0.26, 0.46, 0.64, 0.72], "err": [0.05, 0.05, 0.07, 0.10, 0.12, 0.13]},
+   {"z": 0.35, "source": "COSMOS2020; Muzzin+2013 at the top", "label": "DATA", "share": [0.10, 0.14, 0.24, 0.40, 0.63, 0.72], "err": [0.05, 0.05, 0.05, 0.06, 0.10, 0.12]},
+   {"z": 0.95, "source": "COSMOS2020; Muzzin+2013 at the top", "label": "DATA", "share": [0.05, 0.07, 0.19, 0.37, 0.54, 0.64], "err": [0.04, 0.04, 0.05, 0.06, 0.09, 0.12]},
+   {"z": 1.75, "source": "COSMOS2020; Muzzin+2013 at the top", "label": "DATA", "share": [null, 0.01, 0.07, 0.25, 0.33, 0.38], "err": [0, 0.02, 0.04, 0.06, 0.08, 0.10]},
+   {"z": 2.75, "source": "COSMOS2020", "label": "DATA", "share": [null, null, 0.02, 0.13, 0.22, 0.21], "err": [0, 0, 0.03, 0.05, 0.07, 0.09]},
+   {"z": 4.0, "source": "COSMOS2020", "label": "DATA", "share": [null, null, 0.01, 0.09, 0.25, null], "err": [0, 0, 0.03, 0.06, 0.12, 0]}
+  ]
+ },
+ "sequence": {
+  "note": "log SFR of star-forming galaxies: mean of Popesso+2023 (PRIOR) and Speagle+2014 (DATA), half their difference added to 0.1 dex",
+  "mass": [9.0, 10.0, 10.5, 11.0],
+  "rows": [
+   {"z": 0.05, "sfr": [-0.62, -0.03, 0.17, 0.33], "err": [0.12, 0.10, 0.10, 0.15]},
+   {"z": 0.95, "sfr": [0.24, 1.02, 1.34, 1.59], "err": [0.13, 0.10, 0.10, 0.15]},
+   {"z": 1.75, "sfr": [0.50, 1.33, 1.69, 1.97], "err": [0.14, 0.10, 0.10, 0.16]},
+   {"z": 4.0, "sfr": [0.77, 1.63, 2.02, 2.34], "err": [0.15, 0.12, 0.12, 0.17]}
+  ]
+ },
+ "cosmicRate": {"source": "Madau & Dickinson 2014 with D'Silva+2023, 2025, Chabrier", "label": "DATA",
+  "z": [0.05, 0.35, 0.95, 1.75, 2.75, 4.0, 6.0, 8.0], "log": [-2.03, -1.70, -1.25, -1.11, -1.23, -1.52, -1.82, -2.0], "err": [0.08, 0.10, 0.08, 0.08, 0.08, 0.12, 0.2, 0.3]},
+ "cosmicStars": {"source": "Driver+2018; Weaver+2023 above z = 3; Santini+2023", "label": "DATA",
+  "z": [0.05, 0.35, 0.95, 1.75, 2.75, 4.0, 6.0, 8.0], "log": [8.40, 8.22, 8.25, 7.92, 7.55, 7.05, 6.2, 5.4]},
+ "size": {"source": "van der Wel+2014, log Re/kpc = A + B (log M - 10.7), semi-major", "label": "PRIOR (slopes and evolution ABSTRACT)",
+  "z": [0.25, 0.75, 1.25, 1.75, 2.25, 2.75], "late": [[0.86, 0.25], [0.78, 0.22], [0.70, 0.22], [0.65, 0.23], [0.55, 0.22], [0.51, 0.18]], "early": [[0.60, 0.75], [0.42, 0.71], [0.22, 0.76], [0.09, 0.76], [-0.05, 0.76], [-0.06, 0.79]], "scatter": [0.17, 0.13]},
+ "gas": {"source": "xGASS and xCOLD GASS medians (Catinella+2018, Saintonge+2017), all galaxies, non-detections at their limits", "label": "DATA",
+  "mass": [8.95, 9.25, 9.55, 9.85, 10.15, 10.45, 10.75, 11.05, 11.35], "hi": [-0.02, -0.17, -0.55, -0.61, -0.97, -1.45, -1.32, -1.71, -1.81], "h2": [-0.89, -0.97, -1.19, -1.20, -1.18, -1.56, -1.92, -2.14, -2.24], "low": 0.5, "high": 0.55},
+ "gasMean": {"source": "Brown+2015 stacks", "label": "DATA", "mass": [9.21, 9.64, 10.14, 10.62, 11.07], "hi": [0.18, -0.19, -0.63, -1.02, -1.41]},
+ "hiFunction": {"source": "Jones+2018 ALFALFA (blind; holds a few held-out galaxies among 22,000: shown, not fitted)", "label": "DATA", "logM": 9.942, "phi": 4.52e-3, "alpha": -1.252},
+ "h2Function": {"source": "Fletcher+2021, points", "label": "DATA", "mass": [8.31, 8.66, 9.01, 9.37, 9.72, 9.89, 10.07], "log": [-2.04, -1.94, -2.39, -2.49, -2.82, -3.11, -3.68]},
+ "cosmicH2": {"source": "ASPECS (Walter, Decarli), COLDz, xCOLD GASS", "label": "DATA", "z": [0.0, 0.47, 0.81, 1.31, 1.95, 2.76, 3.86, 5.8], "log": [7.34, 7.16, 7.38, 7.69, 7.50, 7.62, 7.25, 6.67], "err": [0.2, 0.39, 0.3, 0.1, 0.1, 0.1, 0.35, 0.5]},
+ "cosmicHI": {"source": "Rhee+2018 compilation, times 1.36e11 h70^2 critical density", "label": "DATA", "z": [0.0, 0.2, 1.17, 2.15, 3.05, 4.01], "log": [7.73, 7.66, 7.89, 8.01, 8.06, 8.12], "err": [0.06, 0.12, 0.2, 0.05, 0.05, 0.1]},
+ "oxygen": {"source": "Curti+2020; Sanders+2021 at 2.3 and 3.3 (zero points PRIOR); Nakajima+2023 at 6 (PRIOR)", "label": "DATA",
+  "rows": [{"z": 0.05, "mass": [8.55, 9.0, 9.46, 10.06, 10.51, 11.11], "oh": [8.40, 8.52, 8.62, 8.73, 8.78, 8.80]}, {"z": 2.3, "mass": [9.0, 9.5, 10.0, 10.5], "oh": [8.21, 8.36, 8.51, 8.63]}, {"z": 3.3, "mass": [9.0, 9.5, 10.0, 10.5], "oh": [8.11, 8.26, 8.41, 8.54]}, {"z": 6.0, "mass": [8.0, 9.0, 10.0], "oh": [7.74, 7.99, 8.24]}]},
+ "starMetals": {"source": "Gallazzi+2005 medians", "label": "DATA", "mass": [8.95, 9.35, 9.75, 10.15, 10.57, 10.96, 11.35], "log": [-0.41, -0.45, -0.32, -0.03, 0.19, 0.28, 0.33], "low": 0.45, "high": 0.4},
+ "dust": {"source": "Casey+2026 stacks", "label": "DATA", "mass": [9.625, 10.125, 10.625, 11.125], "rows": [{"z": 0.25, "log": [6.41, 6.95, 7.33, 7.35]}, {"z": 0.75, "log": [6.89, 7.37, 7.75, 7.91]}, {"z": 1.75, "log": [6.97, 7.45, 7.96, 8.30]}, {"z": 2.75, "log": [7.17, 7.62, 8.15, 8.43]}, {"z": 4.25, "log": [7.17, 7.83, 8.20, 8.66]}]},
+ "dustFunction": {"source": "Beeston+2018", "label": "ABSTRACT", "logM": 7.667, "phi": 6.26e-3, "alpha": -1.22},
+ "colour": {"source": "g-r, Blanton+2005 catalogue, two Gaussians fitted here", "label": "DERIVED", "mr": [-18.27, -19.02, -19.77, -20.52, -21.27, -22.02], "blue": [0.42, 0.44, 0.50, 0.58, 0.65, 0.68], "blueWidth": [0.10, 0.10, 0.11, 0.13, 0.11, 0.10], "red": [0.69, 0.72, 0.74, 0.76, 0.78, 0.79], "redWidth": [0.06, 0.049, 0.045, 0.035, 0.031, 0.034], "redShare": [0.18, 0.24, 0.32, 0.34, 0.37, 0.46]},
+ "bulge": {"source": "mean bulge over total, Mendel-type fits", "label": "PRIOR", "mass": [9.5, 10.0, 10.5, 11.0, 11.5], "share": [0.15, 0.25, 0.40, 0.55, 0.70], "spheroidMass": 0.5, "spheroidSource": "Moffett+2016, half of all stars in spheroids, ABSTRACT"},
+ "bars": {"source": "discs above 10^10: strong only and all (Masters+2011, Geron+2021; Guo+2025; Le Conte+2026; Geron+2025)", "label": "ABSTRACT/SECONDHAND", "z": [0.03, 0.75, 1.5, 2.5, 3.5], "low": [0.25, 0.21, 0.15, 0.08, 0.02], "high": [0.50, 0.32, 0.20, 0.14, 0.09]},
+ "clumpy": {"source": "Guo+2015, Sattari+2023, Shibuya+2016 (z = 0)", "label": "SECONDHAND", "z": [0.05, 0.75, 1.5, 2.75, 3.5], "low": [0.05, 0.22, 0.40, 0.45, 0.35], "high": [0.25, 0.45, 0.65, 0.65, 0.60]},
+ "arms": {"source": "Hart+2016", "label": "SECONDHAND", "share": {"1": 0.03, "2": 0.642, "3": 0.20, "4": 0.06, "5": 0.068}},
+ "spin": {"source": "Bullock+2001", "median": 0.035, "sigmaLn": 0.5},
+ "dispersion": {"source": "Uebler+2019 ionised 23.3 + 9.8 z; molecular 10.9 + 11 z (PRIOR)"},
+ "satellites": {"source": "Yang+2008, Wetzel+2012 (PRIOR); van Uitert+2016 (SECONDHAND)", "mass": [9.5, 10.0, 10.5, 11.0, 11.5], "share": [0.37, 0.33, 0.28, 0.17, 0.07]},
+ "majorMergers": {"source": "Rodriguez-Gomez+2015 at 10^10.7 (SECONDHAND), per Gyr", "z": [0, 1, 2, 3], "rate": [0.018, 0.09, 0.22, 0.4]},
+ "groups": {"source": "Driver+2022b halo mass function", "logM": 14.13, "logPhi": -3.96, "alpha": -1.68, "beta": 0.63},
+ "holes": {"source": "Reines & Volonteri 2015, active galaxies", "label": "SECONDHAND", "zero": 7.45, "slope": 1.05}
+}

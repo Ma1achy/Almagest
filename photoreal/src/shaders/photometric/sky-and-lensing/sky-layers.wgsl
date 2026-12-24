@@ -66,9 +66,23 @@ fn field_gauss(uv: vec2f, axes: vec2f, pitch: f32) -> f32 {
   return 0.15915494*exp(-0.5*dot(uv,uv/v))*inverseSqrt(v.x*v.y);
 }
 
+// A knot of an irregular galaxy: place in units of its axes, width in units
+// of Re, and light, to be divided by the sum over its knots.
+struct Knot { at: vec2f, width: f32, light: vec3f };
+fn knot_of(k: i32, phase: f32, wave: vec3f) -> Knot {
+  let t = phase + (2.4+.65*sin(phase*5.0))*f32(k);
+  let age = cos(phase*3.+2.094395*f32(k));
+  return Knot(vec2f(cos(t),sin(t))*(.4+.46*f32(k)+.21*sin(7.0*t)),.15+.07*sin(3.*t)+.035*age,
+    exp(.85*sin(4.*t)+1.45*age*log(wave)));
+}
+// Patchy dust and age gradients tilt each knot's continuum: the parent flux
+// is partitioned separately in every observed band.
+fn knot_wave(redshift: f32) -> vec3f { return clamp(u_sky.band_lambdas_mode.xyz/(.55*(1.+redshift)),vec3f(.18),vec3f(2.)); }
+fn knot_share(re: f32, pitch: f32, phase: f32) -> f32 { return (.34+.16*sin(phase))*smoothstep(.8,2.5,re/pitch); }
+
 // Nonnegative Gaussian mixtures fitted to the enclosed Sersic light,
 // convolved component by component with the detector pixel response.
-fn field_profile(uv: vec2f, re: f32, shape: vec4f, pitch: f32, phase: f32) -> vec3f {
+fn field_smooth(uv: vec2f, re: f32, shape: vec4f, pitch: f32, phase: f32) -> f32 {
   let axes = re*vec2f(1,shape.x);
   let n = shape.y;
   let a = field_gauss(uv,axes*.68,pitch);
@@ -87,31 +101,27 @@ fn field_profile(uv: vec2f, re: f32, shape: vec4f, pitch: f32, phase: f32) -> ve
   let detail = smoothstep(.8,2.5,re/pitch);
   if (detail>0.0 && shape.z>=0.) {
     let u = uv/axes;
-    if (shape.z>0.5) {
-      // Patchy dust and age gradients tilt each knot's continuum.
-      // Partition the parent flux separately in every observed band.
-      let wave = clamp(u_sky.band_lambdas_mode.xyz/(.55*(1.+shape.w)),vec3f(.18),vec3f(2.));
-      var knots = vec3f(0);
-      var weights = vec3f(0);
-      for(var k=0; k<3; k++) {
-        let t = phase + (2.4+.65*sin(phase*5.0))*f32(k);
-        let centre = axes*vec2f(cos(t),sin(t))*(.4+.46*f32(k)+.21*sin(7.0*t));
-        let age = cos(phase*3.+2.094395*f32(k));
-        let weight = exp(.85*sin(4.*t)+1.45*age*log(wave));
-        let width = re*(.15+.07*sin(3.*t)+.035*age);
-        knots += weight*field_gauss(uv-centre,vec2f(width),pitch);
-        weights += weight;
-      }
-      return mix(vec3f(light),knots/weights,(.34+.16*sin(phase))*detail);
-    } else {
-      if (n>3.0) { return vec3f(light); }
-      // Zero angular mean at each radius. Suppress unresolved structure.
-      let r = length(u);
-      let az = atan2(u.y,u.x+1e-7)*select(-1.0,1.0,phase>3.141593);
-      light *= 1.0+.68*detail*smoothstep(.35,1.0,r)*cos(2.0*az-5.0*log(1.0+r)+phase);
-    }
+    if (n>3.0 || shape.z>.5) { return light; }
+    // Zero angular mean at each radius. Suppress unresolved structure.
+    let r = length(u);
+    let az = atan2(u.y,u.x+1e-7)*select(-1.0,1.0,phase>3.141593);
+    light *= 1.0+.68*detail*smoothstep(.35,1.0,r)*cos(2.0*az-5.0*log(1.0+r)+phase);
   }
-  return vec3f(light);
+  return light;
+}
+fn field_profile(uv: vec2f, re: f32, shape: vec4f, pitch: f32, phase: f32) -> vec3f {
+  let light = vec3f(field_smooth(uv,re,shape,pitch,phase));
+  let share = knot_share(re,pitch,phase);
+  if (shape.z<=.5 || re<=.8*pitch) { return light; }
+  let wave = knot_wave(shape.w);
+  var knots = vec3f(0);
+  var weights = vec3f(0);
+  for(var k=0; k<3; k++) {
+    let knot = knot_of(k,phase,wave);
+    knots += knot.light*field_gauss(uv-re*vec2f(1,shape.x)*knot.at,vec2f(re*knot.width),pitch);
+    weights += knot.light;
+  }
+  return mix(light,knots/weights,share);
 }
 
 // Gaia DR3 G counts per square degree in half-degree cones. Interpolate
@@ -147,7 +157,34 @@ fn star_magnitude(rank:f32, counts:array<f32,6>) -> f32 {
   return 21.-2.*log(max(.0001,2.-rank/counts[5]));
 }
 
+// Whether a foreground star may shine within `turn` radians of a direction.
+fn foreground_near(dir:vec3f,turn:f32,pitch:f32,seed:u32) -> bool {
+  let radius = 13000.;
+  let most = 2.*star_count_total(u_sky.wave_and_flags.w);
+  let per_degree = radius*radius/3282.80635;
+  let far = turn+3.25*pitch/206264.806;
+  let reach = .52*abs(dir)+vec3f(.02+1.52*far*radius);
+  let lo = vec3i(floor(dir*radius-reach));
+  let hi = vec3i(floor(dir*radius+reach));
+  for (var z=lo.z; z<=hi.z; z++) {
+    for (var y=lo.y; y<=hi.y; y++) {
+      for (var x=lo.x; x<=hi.x; x++) {
+        let h = pcg3d_voxel(x,y,z,seed+3u*821u);
+        if (u32_to_u01(h.x)*per_degree>=most) { continue; }
+        let a = pcg3d_sky(h.x,h.y,h.z);
+        let q = vec3f(f32(x),f32(y),f32(z))+vec3f(u32_to_u01(h.y),u32_to_u01(h.z),u32_to_u01(a.x));
+        let r = length(q);
+        if (abs(r-radius)<.5 && distance(q/r,dir)<far) { return true; }
+      }
+    }
+  }
+  return false;
+}
+// Set by the scene pass where its tile holds none.
+var<private> no_stars: bool;
+
 fn foreground_stars(dir:vec3f,pitch:f32,seed:u32) -> vec3f {
+  if (no_stars) { return vec3f(0); }
   // A fixed sphere and random density rank keep positions stationary
   // through camera, latitude and exposure edits.
   let radius = 13000.;
@@ -202,22 +239,16 @@ fn cone_source(base:u32, header:vec4f, entry:u32) -> ConeSource {
   return ConeSource(pos,field[j+1u],field[idx],field[idx+1u]);
 }
 
-// Image position, support radius and list entry of a source.
+// Image position, support radius and record of a source.
 fn cone_reach(base:u32, header:vec4f, entry:u32, pitch:f32) -> vec4f {
   let j = base+u32(header.z+field[base+entry/4u][entry%4u]);
   let pos = field[j];
-  var reach = field[j+1u].w;
-  if (field_part==FIELD_PIXELS) {
-    let idx = u32(pos.w);
-    let re = field[idx].w*pos.z/pitch;
-    reach = min(reach,sharp_reach(re,field[idx+1u]));
-  }
-  return vec4f(pos.xy,reach,f32(entry));
+  return vec4f(pos.xy,field[j+1u].w,f32(j-base-u32(header.z)));
 }
 
 // How far from its centre, in pixels, a galaxy has components too sharp for
 // the cells. Follows field_profile's mixture and knots.
-fn sharp_reach(re:f32, shape:vec4f) -> f32 {
+fn sharp_reach(re:f32, shape:vec4f, phase:f32) -> f32 {
   let widths = array<f32,5>(.09,.32,.68,1.2,2.3);
   let first = select(select(2u,1u,shape.y>.8),0u,shape.y>1.5);
   let last = select(3u,4u,shape.y>.8);
@@ -226,11 +257,17 @@ fn sharp_reach(re:f32, shape:vec4f) -> f32 {
     // Four and a quarter sigma along the major axis, pixel box included.
     if (widths[k]*re*min(1.,shape.x)<CELL_SIGMA.y) { reach = 4.25*(widths[k]*re+.6); }
   }
-  // Knots lie within 1.6 Re and may be as narrow as .045 Re.
-  if (shape.z>.5 && re>.8 && .045*re<CELL_SIGMA.y) { reach = max(reach,1.6*re+4.25*(CELL_SIGMA.y+.6)); }
+  if (shape.z>.5 && re>.8) {
+    for (var k=0; k<3; k++) {
+      let knot = knot_of(k,phase,vec3f(1));
+      let width = knot.width*re;
+      if (width<CELL_SIGMA.y) { reach = max(reach,re*length(knot.at*vec2f(1,shape.x))+4.25*(width+.6)); }
+    }
+  }
   return reach;
 }
 
+fn cone_flux(hit:ConeSource, d2:f32) -> vec3f { return (1.-smoothstep(.8,1.,d2))*hit.pos.z*hit.pos.z*hit.source.rgb; }
 fn cone_light(hit:ConeSource, pixel:vec2f, pitch:f32) -> vec3f {
   let pos = hit.pos;
   let axes = hit.axes;
@@ -240,7 +277,7 @@ fn cone_light(hit:ConeSource, pixel:vec2f, pitch:f32) -> vec3f {
   if (d2>=1.) { return vec3f(0); }
   let uv = pitch*vec2f(dot(delta,axes.xy),dot(delta,vec2f(-axes.y,axes.x)));
   let profile = field_profile(uv,source.w*pos.z,hit.shape,pitch,axes.z);
-  return (1.-smoothstep(.8,1.,d2))*pos.z*pos.z*source.rgb*profile;
+  return cone_flux(hit,d2)*profile;
 }
 
 // One colour for the whole frame. The fused scene pass shares it across a
@@ -306,7 +343,7 @@ fn local_group(ray:vec3f, eye:vec3f, pitch:f32, transmission:vec3f) -> vec3f {
     let xy = vec2f(dot(residual,axis),dot(residual,cross(view,axis)))*(206264.806/depth);
     let dl = depth*.001*a*a;
     // Negative detail flag selects a smooth, quiescent spheroid.
-    let profile = field_profile(xy,obj.w*206264.806/depth,
+    let profile = field_smooth(xy,obj.w*206264.806/depth,
       vec4f(q,shape.w,select(0.,-1.,shape.w>1.),0),pitch,shape.x*6.);
     light += select(transmission,vec3f(1),dot(obj.xyz,ray)<0.)*colour.rgb*profile*
       (1.-smoothstep(.8,1.,length(residual)/limit))/(dl*dl);

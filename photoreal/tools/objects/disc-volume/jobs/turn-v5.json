@@ -1,0 +1,1 @@
+{"name": "turn-v5", "view": "v5", "state": "thin", "frames": 200, "dt": 1.8, "w": 768, "ss": 1, "scene": {"light": false, "nr": 96, "npn": 384, "nq": 40}, "shoot": {"step": 1.6, "dtau": 0.8, "skin": 0.4, "leap": true}, "band": [0.55, 0.81], "fine": {"step": 0.45, "dtau": 0.35, "skin": 0.12}}

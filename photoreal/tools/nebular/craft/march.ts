@@ -8,7 +8,7 @@ import { edgeIntegral, edgeValue } from '../../../src/photometric/volume/hii-map
 import { EDDY_MOST, EDDY_NEAR, eddyStrain, KMS_MYR, stirFine, stirLength, stirPush } from '../../../src/photometric/physics/nebular/stir';
 import type { Region, Scene, V3 } from './region';
 import { denseHigh, denseRim, highShare, lineMix, lowShare, RIM_MEAN, rimShare } from '../../../src/photometric/volume/hii-clusters';
-import { lagOut } from './field';
+import { lagOut } from '../../../src/photometric/physics/dust/fast-field';
 // HII_ANGLE and hii_shift of hii-march.wgsl.
 const ANGLE = 0.028, shift = (R: number, lag: number) => R * (Math.exp(clamp(-0.5 * lag / R, -0.7, 0.35)) - 1);
 const RECOMB = 7.61e-7, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x;
@@ -161,14 +161,14 @@ export class Painter {
       dt = Math.min(dt, Math.max(g.pace(cen[0] + x0 * u, cen[1] + y0 * u, cen[2] + z0 * u), 1.2 * pix));
       if (t + dt > t1) dt = t1 - t;
       const h = t + dt * noise, x = o[0] + h * v[0], y = o[1] + h * v[1], z = o[2] + h * v[2], width = Math.max(pix, inner ? fine : 0.35 * dt);
-      const wx = cen[0] + x * u, wy = cen[1] + y * u, wz = cen[2] + z * u, m = g.from(wx, wy, wz), [wx1, wy1, wz1] = m.from, dense = m.dense; let phi = sc.field(wx1, wy1, wz1, width * u, undefined, width * u, m.drawn);
+      const wx = cen[0] + x * u, wy = cen[1] + y * u, wz = cen[2] + z * u, m = g.from(wx, wy, wz), [wx1, wy1, wz1] = m.from, dense = m.dense; let phi = sc.field(wx1, wy1, wz1, width * u, undefined, m.drawn);
       const qx = x - at[0], qy = y - at[1], qz = z - at[2], gx = x - giant[0], gy = y - giant[1], gz = z - giant[2], gg = gx * gx + gy * gy + gz * gz;
       const gasHere = dense * g.mean((wx1 - cen[0]) / u, (wy1 - cen[1]) / u, (wz1 - cen[2]) / u), birth = g.cloud.peak * Math.exp(-0.5 * Math.min((qx * qx + qy * qy + qz * qz) / s2, 80)) + g.cloud.giantPeak * Math.max(Math.exp(-4.5 * gg / (wide * wide)) - 0.011109, 0) / 0.988891;
       // Thick dust is read several times a step and averaged, as ks_region_dust does: one read a step leaves black dots.
       const reads = 2 ** Math.round(Math.log2(clamp(Math.min(kx[0]!.k * T0 * (gasHere + birth) * tau * dt / READ_DEPTH, dt / pix), 1, 16)));
       if (reads > 1) {
         phi = 0;
-        for (let i = 0; i < reads; i++) { const q = (t + dt * (i + noise) / reads), m = g.from(cen[0] + (o[0] + q * v[0]) * u, cen[1] + (o[1] + q * v[1]) * u, cen[2] + (o[2] + q * v[2]) * u); phi += m.dense / dense * sc.field(m.from[0], m.from[1], m.from[2], width * u, undefined, width * u, m.drawn) / reads; }
+        for (let i = 0; i < reads; i++) { const q = (t + dt * (i + noise) / reads), m = g.from(cen[0] + (o[0] + q * v[0]) * u, cen[1] + (o[1] + q * v[1]) * u, cen[2] + (o[2] + q * v[2]) * u); phi += m.dense / dense * sc.field(m.from[0], m.from[1], m.from[2], width * u, undefined, m.drawn) / reads; }
       }
       const disc = gasHere * phi * tau;
       const clouds = phi * tau * birth;

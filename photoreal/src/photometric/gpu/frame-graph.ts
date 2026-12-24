@@ -65,6 +65,10 @@ export interface FrameBindings {
   sceneTilesBg: GPUBindGroup;
   skyCellsPipe: GPUComputePipeline;
   skyCellsBg: GPUBindGroup;
+  fieldKnotsPipe: GPUComputePipeline;
+  fieldKnotsBg: GPUBindGroup;
+  fieldTestsPipe: GPUComputePipeline;
+  fieldTestsBg: GPUBindGroup;
   skyLinearPipe: GPURenderPipeline;
   skyLinearBg: GPUBindGroup;
   fgEmissionBuf: GPUBuffer;
@@ -455,6 +459,15 @@ export const autoExposurePass: FramePass = {
   },
 };
 
+/** Far wings of light much brighter than white. The meter comes first: it does not see them, so they cannot make it swing. */
+export const wingsPass: FramePass = {
+  name: 'telescope-wings',
+  reads: ['obs', 'telescopeFlux', 'autoExpState'],
+  writes: ['telescopeFlux'],
+  enabled: (ctx) => !!ctx.telescope?.hasWings && !!ctx.b.brightExtractArgs && !ctx.filterRaster,
+  encode: (enc, ctx) => ctx.telescope!.encodeWings(enc, ctx.b.brightExtractArgs!.autoExpStateBuf, ctx.b.brightExtractArgs!.obsBuf),
+};
+
 /** Glare and local contrast of a developed look (timestamp slot 15). */
 export const lookPass: FramePass = {
   name: 'look',
@@ -561,7 +574,13 @@ const sceneTilesPass: FramePass = {
   timestampSlots: [19],
   encode: (enc, ctx) => {
     const p = enc.beginComputePass({ timestampWrites: ctx.timestampWrites(19, ctx.tsOn) });
+    p.setPipeline(ctx.b.fieldTestsPipe);
+    p.setBindGroup(0, ctx.b.fieldTestsBg);
+    p.dispatchWorkgroups(Math.ceil(ctx.width / 128), Math.ceil(ctx.height / 128));
     if (ctx.tileField) {
+      p.setPipeline(ctx.b.fieldKnotsPipe);
+      p.setBindGroup(0, ctx.b.fieldKnotsBg);
+      p.dispatchWorkgroups(256); // the whole table: groups past the last source stop at once
       p.setPipeline(ctx.b.skyCellsPipe);
       p.setBindGroup(0, ctx.b.skyCellsBg);
       p.dispatchWorkgroups(Math.ceil(ctx.width / 16), Math.ceil(ctx.height / 16));
@@ -680,7 +699,7 @@ export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.displa
     // The scene already sits in the telescope input: no copy.
     { ...telescopePass, encode: (enc, ctx) => ctx.telescope!.encode(enc, ctx.timestampWrites(13, ctx.tsOn),
       ctx.filterLayer, ctx.filterRaster, true, ctx.runAutoExposure) },
-    autoExposurePass, lookPass, composeDisplayPass],
+    autoExposurePass, wingsPass, lookPass, composeDisplayPass],
   { display: { resource: 'displayTarget' } },
 );
 

@@ -3,13 +3,14 @@ import { describe, expect, test } from 'vitest';
 import { WgslReflect } from 'wgsl_reflect/wgsl_reflect.module.js';
 import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
 import sample from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
+import flow from '../../src/shaders/photometric/volume/flow.wgsl?raw';
 import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import neb from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
 import dustIr from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
 import { CLIPMAP_CELL } from '../../src/photometric/generated/config';
 import { VT_COMP_ROWS, VT_FRAME_BYTES, VT_GROUP, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VT_BINDINGS } from '../../src/photometric/volume/bindings';
 import { GAS_PARAM_VEC4, GAS_TABLE } from '../../src/photometric/physics/dust/gas-maps';
-import { VT_ANCHOR_ROWS, VT_BAND_ROWS, VT_FRAME_ROWS, VT_FRAME_SIZES, VT_SYS_SIZES, VtFrameRow, VT_SYSTEM_ROWS, VT_COMP_ROWS_SYS, VT_GAS_BLOCK_ROWS, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
+import { VT_ANCHOR_ROWS, VT_BAND_ROWS, VT_FRAME_ROWS, VT_FRAME_SIZES, VT_SYS_SIZES, VtFrameRow, VT_SYSTEM_ROWS, VT_COMP_ROWS_SYS, VT_GAS_BLOCK_ROWS, VT_MAX_COMP, VT_NODE_BYTES, VT_PRIM_BYTES, VT_SYSTEM_BYTES, VtNodeWord, VtPrimKind, VtSysRow, VtSystemFloat } from '../../src/photometric/volume/layout';
 import { VT_LEVEL_BIAS } from '../../src/photometric/volume/lattice';
 
 const code = [field, traverse, neb, dustIr, sample].map(s => s.replace(/^\/\/\s*#import.*$/gm, '')).join('\n');
@@ -55,8 +56,10 @@ describe('VolumeSampler v1 layout', () => {
       expect(owner.flatMap((names, row) => names.length === 1 ? [] : [`${row}: ${names.join(' and ') || 'nobody'}`])).toEqual([]);
       return owner;
     };
-    const owner = owners(VtSysRow, VT_SYS_SIZES, VT_SYSTEM_ROWS), frame = owners(VtFrameRow, VT_FRAME_SIZES, VT_FRAME_ROWS);
-    expect(frame[Number(/const VT_FRAME_REGIONS: u32 = (\d+)u;/.exec(traverse)![1])]).toEqual(['regions']);
+    const owner = owners(VtSysRow, VT_SYS_SIZES, VT_SYSTEM_ROWS);
+    owners(VtFrameRow, VT_FRAME_SIZES, VT_FRAME_ROWS);
+    for (const [name, part] of [['REGIONS', 'regions'], ['PLACES', 'places'], ['SHELLS', 'shells']] as const)
+      expect(Number(new RegExp(`const VT_FRAME_${name}: u32 = (\\d+)u;`).exec(traverse)![1]), name).toBe(VtFrameRow[part]);
     // Each constant names the first row of its part, but the cell, which lies inside the anchor.
     for (const [name, part] of [['NEB', 'neb'], ['GAS', 'gasRows'], ['COMP', 'comps'], ['BANDS', 'bands'], ['COLOUR', 'colours'], ['HII', 'hii'], ['ANCHOR', 'anchor']] as const)
       expect(Number(new RegExp(`const VT_SYS_${name}: u32 = (\\d+)u;`).exec(traverse)![1]), name).toBe(VtSysRow[part]);
@@ -71,11 +74,11 @@ describe('VolumeSampler v1 layout', () => {
       expect(v.group).toBe(VT_GROUP);
       bound.set(v.name, v.binding);
     }
-    const names: Record<Exclude<keyof typeof VT_BINDINGS, 'hii' | 'stir' | 'sum'>, string> = {
+    const names: Record<Exclude<keyof typeof VT_BINDINGS, 'hii' | 'shell'>, string> = {
       systems: 'vt_systems', nodes: 'vt_nodes', prims: 'vt_prims_buf', tables: 'vt_tables', ssp: 'vt_ssp',
       frame: 'vt_frame', c1: 't_c1', s0: 't_s0', s1: 't_s1', s2: 't_s2',
       sampler: 's_vt', gamerLut: 't_gamer_lut', stats: 'vt_stats', s3: 't_s3',
-      comp: 'vt_comp', neb: 'vt_neb', nebFrame: 'u_neb', gas: 't_gas', gasSampler: 's_gas', dustIr: 'vt_dust_ir',
+      comp: 'vt_comp', neb: 'vt_neb', nebFrame: 'u_neb', gas: 't_gas', gasSampler: 's_gas', dustIr: 'vt_dust_ir', tiles: 't_tiles',
     };
     for (const [k, n] of Object.entries(names)) expect(bound.get(n), n).toBe(VT_BINDINGS[k as keyof typeof VT_BINDINGS]);
     expect(Number(/const VT_CELL0: f32 = ([\d.]+);/.exec(traverse)![1])).toBe(CLIPMAP_CELL);
@@ -88,6 +91,7 @@ describe('VolumeSampler v1 layout', () => {
     expect(Number(/const VT_SYS_BANDS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VtSysRow.bands);
     expect(VtSysRow.bands).toBe(VtSysRow.comps + VT_COMP_ROWS_SYS * VT_MAX_COMP);
     expect(VtSysRow.colours).toBe(VtSysRow.bands + VT_BAND_ROWS);
+    for (const [name, kind] of Object.entries(VtPrimKind)) expect(Number(new RegExp(`const VT_PRIM_${name}: u32 = (\\d+)u;`).exec(name === 'FLOW' ? flow : sample)![1]), name).toBe(kind);
     expect(VT_SYSTEM_ROWS).toBe(VtSysRow.anchor + VT_ANCHOR_ROWS);
     expect(Number(/const VT_FRAME_ROWS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_FRAME_ROWS);
     expect(Number(/const VT_COMP_ROWS_SYS: u32 = (\d+)u;/.exec(traverse)![1])).toBe(VT_COMP_ROWS_SYS);

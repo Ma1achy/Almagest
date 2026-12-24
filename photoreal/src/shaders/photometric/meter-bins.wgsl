@@ -10,20 +10,21 @@ struct AutoExposureUniform {
   // cfg2.xyz as base f-number, shutter seconds and sky surface brightness.
   // x = enabled (0/1), y = metering_mode (0=whole, 1=centre, 2=spot_galaxy), z = low_pct, w = high_pct
   cfg0: vec4<f32>,
-  // xy reserved, z = maximum shutter time, w = target key or ISO
+  // x = share of the way to go to this reading, y = arcsec2 a pixel, z = maximum shutter time, w = target key or ISO
   cfg1: vec4<f32>,
   // x = min_mult, y = max_mult, z = manual_mult, w = base_display_gain
   cfg2: vec4<f32>,
-  // x = spot_cx_px, y = spot_cy_px, z = spot_radius_px, w reserved
+  // The subject (meter-subject.ts): xy = its middle, z = its radius, pixels, w = weight of a block on it over one beside it
   cfg3: vec4<f32>,
   response: vec4f, // xyz native well fractions per nMgy/s, w frame time the flight software skips
   sky: vec4f,      // xyz background well fractions/s, w stack limit
   timing: vec4f,   // frame interval, read overhead, preferred duration, reads
   // Survey programs: a menu of up to eight frame times (zero = unused).
-  // Photographic programs: times.xy is the lens body's exposure index range.
+  // Photographic programs: times[0].xy is the lens body's exposure index range, times[1].w = 1 meters by the brightest light.
   times: array<vec4f, 2>,
   // Display levels for every program: x = black quantile, y = white
-  // quantile, z = white margin (white level / quantile level).
+  // quantile, z = white margin (white level / quantile level), w = weight
+  // of all blocks of the picture without a subject (0: not known).
   tone: vec4f,
   // A developed look: share of the black level kept, stretched level of
   // the frame's log mean (zero = no look), and the stretch's range.
@@ -55,6 +56,12 @@ fn metering_weight(pattern: u32, r2: f32) -> f32 {
   return 1.0;
 }
 
+// Weight of a block for being on what the camera is aimed at, however small that is.
+fn subject_weight(cell: vec2u) -> f32 {
+  let on = clamp((u_ae.cfg3.z-length(vec2f(cell)*4.+2.-u_ae.cfg3.xy))/4.+.5,0.,1.);
+  return 1.+on*max(u_ae.cfg3.w-1.,0.);
+}
+
 // Add one block to the group's bins. `light` is its mean optical flux, with
 // pixels beyond the frame edge repeating the last one.
 fn meter_block(light: vec3f, cell: vec2u) {
@@ -79,13 +86,15 @@ fn meter_block(light: vec3f, cell: vec2u) {
   // crosses a zone edge. Radius in units of the frame half-height.
   let scr = vec2f(size);
   let r = (vec2f(cell)*4.+2.5 - 0.5*scr) / max(0.5*scr.y, 1.0);
-  let w_f = metering_weight(u32(round(u_ae.cfg0.y)), dot(r,r));
-  // The display levels describe the whole frame, whatever the pattern.
+  let subject = subject_weight(cell);
+  let w_f = metering_weight(u32(round(u_ae.cfg0.y)), dot(r,r))*subject;
+  // The display levels describe the whole frame, whatever the pattern. A plain block counts 4, so weights are held to a quarter.
+  let blocks = u32(round(4.*subject));
   let surface = dot(em,u_ae.surface.xyz)/obs.flux_cfg.x;
   let level = level_bin(surface);
-  atomicAdd(&sh_bins[64u+level], 1u);
+  atomicAdd(&sh_bins[64u+level], blocks);
   if (u_ae.cfg0.x == 2. && u_ae.cfg0.y == 1. && level > 0u) {
-    atomicAdd(&sh_bins[128u+level], level_offset(surface,level));
+    atomicAdd(&sh_bins[128u+level], blocks*level_offset(surface,level));
   }
   let meter_w = u32(round(1024.0*w_f));
   if (meter_w > 0u) {
@@ -120,7 +129,7 @@ fn level_bin(surface: f32) -> u32 {
 
 // Integrate the detector's linear signal without rounding a whole patch
 // of uniform sky to a half-stop bin centre. Each 4x4 block contributes
-// at most 255, so even 2^24 blocks fit in an unsigned atomic sum.
+// at most 4*255, the subject half the picture again: 2^21 blocks fit in an unsigned sum.
 const LEVEL_SPAN = exp2(.5) - 1.;
 fn level_span() -> f32 { return select(LEVEL_SPAN, 1., wide_meter()); }
 fn level_start(i: u32) -> f32 {

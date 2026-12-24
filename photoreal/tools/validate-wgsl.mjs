@@ -59,6 +59,15 @@ function collectWgsl(dir) {
   return out.sort();
 }
 
+/** The reflection parser stops at a stray brace without a word: every function of the text must have been read. */
+function reflectWhole(code) {
+  const reflect = new WgslReflect(code), read = new Set(reflect.functions.map((f) => f.name));
+  const text = code.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const lost = [...text.matchAll(/\bfn\s+(\w+)\s*\(/g)].map((m) => m[1]).filter((name) => !read.has(name));
+  if (lost.length) throw new Error(`The parser stopped before ${lost.slice(0, 5).join(', ')}${lost.length > 5 ? ` and ${lost.length - 5} more` : ''}`);
+  return reflect;
+}
+
 const EXPECTED_STRUCT_SIZES = {
   RadiativeSplat3D: 64,
   TileProjectedPrim: 80,
@@ -88,7 +97,7 @@ for (const f of files) {
   const rel = path.relative(shadersRoot, f);
   try {
     const code = resolveImports(f);
-    const reflect = new WgslReflect(code);
+    const reflect = reflectWhole(code);
     for (const s of reflect.structs) {
       if (s.name === 'RadiativeSplat3D') {
         // Independent ABI assertion, including the scalar following each vec3.
@@ -121,6 +130,14 @@ for (const f of files) {
     ];
     if (native) modules.push({ label: rel, code });
     console.log(`OK  ${rel}  [${eps.join(', ') || 'library'}]`);
+    // The same shader as a scene with a stored flow compiles it (volume/flow-wgsl.ts).
+    if (/^\s*\/\/ #flow /m.test(code)) {
+      const flow = resolveImports(path.join(shadersRoot, 'photometric/volume/flow.wgsl'));
+      const spliced = code.replace('// #flow-module', () => flow).replace(/^(\s*)\/\/ #flow /gm, '$1');
+      reflectWhole(spliced);
+      if (native) modules.push({ label: `${rel} with a stored flow`, code: spliced });
+      console.log(`OK  ${rel} with a stored flow`);
+    }
   } catch (err) {
     failed++;
     console.error(`ERR ${rel}: ${err instanceof Error ? err.message : String(err)}`);
@@ -129,11 +146,14 @@ for (const f of files) {
 
 if (native && modules.length) {
   const { chromium } = await import('@playwright/test');
+  // ROSSE_CHROMIUM: a Chromium to use with software WebGPU, on a machine without a graphics card.
+  const software = process.env.ROSSE_CHROMIUM;
   const browser = await chromium.launch({
-    channel: 'chrome',
+    ...(software ? { executablePath: software } : { channel: 'chrome' }),
     headless: true,
     timeout: 30_000,
-    args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'],
+    args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist',
+      ...(software ? ['--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-vulkan=swiftshader'] : [])],
   });
   let deadline;
   try {

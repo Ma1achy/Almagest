@@ -83,10 +83,11 @@ export interface CoverSeen { at: V3; radiusKm: number }
 export interface Lit { dir: V3; width: number; light: V3; share: V3 }
 export const KM_PER_AU = 149597870.7;
 
-/** The light of one source at a point of a sphere: normal n, radius km. Flux is given at 1 AU; `light` is on a face turned to it. */
-export function lightAt(n: V3, radiusKm: number, src: SourceSeen, covers: readonly CoverSeen[]): Lit {
+/** The light of one source at a point of a sphere: normal n, radius km. Flux is given at 1 AU; `light` is on a face turned to it.
+ * `edge`: sine of the height up to which the ground there hides the sky. */
+export function lightAt(n: V3, radiusKm: number, src: SourceSeen, covers: readonly CoverSeen[], edge = 0): Lit {
   const to = each(i => src.at[i]! - n[i]! * radiusKm), d = Math.hypot(...to), s = each(i => to[i]! / d);
-  const width = Math.asin(Math.min(src.radiusKm / d, 1)), sinUp = dot(n, s), up = Math.asin(clamp(sinUp, -1, 1));
+  const width = Math.asin(Math.min(src.radiusKm / d, 1)), sinUp = dot(n, s), up = Math.asin(clamp(sinUp, -1, 1)) - Math.asin(edge);
   const full = each(c => src.flux[c]! * (KM_PER_AU / d) ** 2);
   const dark: Lit = { dir: s, width, light: [0, 0, 0], share: [0, 0, 0] };
   if (up <= -width) return dark;

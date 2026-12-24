@@ -19,7 +19,7 @@ const CELL_SCALE = 64.;
 fn sky_cells_pass(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) tid: u32) {
   let p_px = vec2f(id.xy)*2.+1.;
   field_part = FIELD_CELLS;
-  var sky = tiled_field(p_px,tid);
+  var sky = tiled_field(p_px);
   field_part = FIELD_WHOLE;
   if (tid == 0u) { shared_web = web_colour(); }
   web_colour_here = vec4f(workgroupUniformLoad(&shared_web),1);
@@ -35,32 +35,7 @@ fn sky_cells_pass(@builtin(global_invocation_id) id: vec3u, @builtin(local_invoc
   textureStore(sky_cells_out,id.xy,vec4f(min(sky*CELL_SCALE,vec3f(65000)),1));
 }
 
-// Each lane tests one nearby galaxy against the entire bundle of rays.
-// A normalised pinhole ray moves at most 1/f per pixel. The furthest
-// centre is sqrt(2)*3.5 pixels away. The residual is a projection onto
-// the ray's normal plane, so its change is at most distance * sin(angle).
-var<workgroup> visible: array<atomic<u32>,2>;
 var<workgroup> shared_web: vec3f;
-
-fn local_candidates(id: vec2u, tid: u32) {
-  let base = u32(field[3].w);
-  let header = field[base];
-  if (tid < u32(header.x)) {
-    let centre = vec2f(id/8u*8u)+4.;
-    let ray = pixel_to_world_dir(centre);
-    let obj = field[base+1u+3u*tid];
-    let offset = obj.xyz-camera_eye_world_3d(obs)*header.y;
-    let distance = length(offset);
-    let residual = offset-dot(offset,ray)*ray;
-    let limit = max(6.*obj.w,3.25*sqrt(obs.flux_cfg.x)*distance/206264.806);
-    let bound = limit + distance*(5./obs.reserved0.y+4e-6);
-    if (dot(residual,residual)<=bound*bound) {
-      atomicOr(&visible[tid/32u],1u<<(tid%32u));
-    }
-  }
-  workgroupBarrier();
-  local_mask = vec2u(atomicLoad(&visible[0]),atomicLoad(&visible[1]));
-}
 
 // With no points, the only live output of dv_setup is the four-tap
 // emission and total depth. Match its order, including clamped edges.
@@ -97,17 +72,21 @@ fn foreground(id: vec2u) -> vec4f {
 
 @compute @workgroup_size(8,8)
 fn scene_tiles(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) tid: u32) {
-  if (obs.sky_cfg.x>.5 && u_sky.wave_and_flags.y>1e-4) { local_candidates(id.xy,tid); }
+  // Past the image a tile has no row; those pixels are dropped below.
+  let near = prepared[tile_row(id.xy)];
+  local_mask = near.xy;
+  no_stars = near.z==0u;
   if (u_sky.sky_fx_cfg.z > .5) {
     let p_px = vec2f(id.xy)+.5;
     field_part = FIELD_PIXELS;
-    let sharp = tiled_field(p_px,tid);
+    let sharp = tiled_field(p_px);
     field_part = FIELD_WHOLE;
     let smooth_sky = textureSampleLevel(sky_cells,s_cells,p_px*.5/vec2f(textureDimensions(sky_cells)),0.).rgb/CELL_SCALE;
     tiled_sky_here = vec4f(sharp+smooth_sky,1);
+  } else { // the cells hold the web otherwise
+    if (tid == 0u) { shared_web = web_colour(); }
+    web_colour_here = vec4f(workgroupUniformLoad(&shared_web),1);
   }
-  if (tid == 0u) { shared_web = web_colour(); }
-  web_colour_here = vec4f(workgroupUniformLoad(&shared_web),1);
   if (any(id.xy >= vec2u(obs.screen_cfg.xy))) { return; }
   let stride = (u32(obs.screen_cfg.x)+15u)/16u*16u;
   let i = id.y*stride+id.x;

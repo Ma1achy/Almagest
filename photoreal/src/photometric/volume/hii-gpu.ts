@@ -7,8 +7,8 @@ import { DIG_HEIGHT_KPC, DIG_REACH_KPC, digKernel, TAU_PER_H } from '../physics/
 import { sceneDust, sceneField } from '../physics/gas/birthplace';
 import { HA_PER_PHOTON } from '../physics/gas/ionisation';
 import { C_II, holdBack, shellVolume, spitzer, type GasDensity } from '../physics/nebular/front';
-import { KMS_MYR, readTile, STIR_N, stirFlow, stirTile } from '../physics/nebular/stir';
-import { f32ToF16Bits } from '../types';
+import { KMS_MYR, readTile, STIR_N, stirTile } from '../physics/nebular/stir';
+import { STIR_STRETCH } from './tiles';
 import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_HII_BUILD_WGSL } from './fill';
@@ -177,27 +177,8 @@ const CRAFT_A_FRAME = 1;
 /** Map texels built a frame: four large maps or sixteen small ones, the largest on screen first. All 152 at once would be one long hold of the GPU. */
 const TEXELS_A_FRAME = 4 * 128 ** 2;
 
-/** The field's own Alfven Mach number (turbulence.ts, 1.33 at 1.5) sets how far eddies are drawn out. */
-const STIR_STRETCH = 1.33;
-let stirTexels: Uint16Array<ArrayBuffer> | undefined;
-/** One texel more than the tile each way, a copy of the first, so that a clamping sampler reads it as periodic. */
-const STIR_TEXELS = STIR_N + 1;
-/** The tile, then where its flow carries a point (hii_stir). */
-const STIR_LAYERS = 2;
-function stirHalf() {
-  if (stirTexels) return stirTexels;
-  const tile = stirTile(STIR_STRETCH), n = STIR_TEXELS, out = new Uint16Array(4 * n ** 3 * STIR_LAYERS), flow = stirFlow(tile);
-  for (let i = 0; i < n ** 3; i++) {
-    const o = i % n % STIR_N + STIR_N * (Math.floor(i / n) % n % STIR_N + STIR_N * (Math.floor(i / n / n) % STIR_N));
-    for (let c = 0; c < 4; c++) out[4 * i + c] = f32ToF16Bits(tile[4 * o + c]!);
-    for (let c = 0; c < 3; c++) out[4 * (i + n ** 3) + c] = f32ToF16Bits(flow[3 * o + c]!);
-  }
-  return stirTexels = out;
-}
-
 export class VtHii {
   readonly atlas: GPUTexture;
-  readonly stir: GPUTexture;
   readonly ready: Promise<void>;
   private readonly slots: Slot[] = [];
   private readonly layout: GPUBindGroupLayout;
@@ -213,9 +194,6 @@ export class VtHii {
   constructor(private device: GPUDevice, group: GPUBindGroupLayout) {
     this.atlas = device.createTexture({ label: 'hii front maps', size: [ATLAS.width, ATLAS.height, 3], format: 'rgba16float',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    this.stir = device.createTexture({ label: 'hii stirring', size: [STIR_TEXELS, STIR_TEXELS, STIR_TEXELS * STIR_LAYERS], dimension: '3d', format: 'rgba16float',
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-    device.queue.writeTexture({ texture: this.stir }, stirHalf(), { bytesPerRow: 8 * STIR_TEXELS, rowsPerImage: STIR_TEXELS }, [STIR_TEXELS, STIR_TEXELS, STIR_TEXELS * STIR_LAYERS]);
     let y = 0;
     for (const { n, count } of SIZES) {
       const w = n + n / 2 + 4, h = n + 8, across = Math.floor(ATLAS.width / w);
@@ -402,5 +380,5 @@ export class VtHii {
     }) : [];
   }
 
-  destroy() { this.atlas.destroy(); this.stir.destroy(); for (const b of [this.work, this.cells, this.state, this.jobs]) b?.destroy(); }
+  destroy() { this.atlas.destroy(); for (const b of [this.work, this.cells, this.state, this.jobs]) b?.destroy(); }
 }
