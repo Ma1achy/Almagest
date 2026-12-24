@@ -19,7 +19,17 @@
 // the sampler. Within two cavity radii of the Sun the amplitudes blend to the
 // solar plane-parallel layer (density.ts solarLayer), as the live march did.
 
+// rows of VT_FILL: written by tools/rows/write.mjs, do not edit
 const VT_FILL_ROWS: u32 = 8u;
+const VT_FILL_HEAD: u32 = 0u;  // parts, count, oh, gas
+const VT_FILL_CAVITY: u32 = 1u;  // x, y, z, radius
+const VT_FILL_SOLAR: u32 = 2u;  // h2, cold, warm, lifted
+const VT_FILL_HALO: u32 = 3u;  // x, y, z, strength
+const VT_FILL_CONE: u32 = 4u;  // x, y, z, cos
+const VT_FILL_MISC: u32 = 5u;  // agn, bound, wisp, wispOn
+const VT_FILL_PLANE: u32 = 6u;  // z
+const VT_FILL_SPARE: u32 = 7u;  // 1 row
+// end of the rows of VT_FILL
 const VT_JOB_DUST: u32 = 0u;
 // Staging: per (job, atlas) one full brick of 256 B rows (18 x 18 rows), packed rgba16float.
 const VT_STAGE_ROW_BYTES: u32 = 256u;
@@ -31,7 +41,7 @@ const VT_ACC_JOB: u32 = 69984u;          // 5832 * 12
 struct VtFillJob { node: u32, slot: u32, kind: u32, system: u32 }
 // Storage budget: the device keeps default limits (8 storage buffers per
 // stage) and group 1 takes 3, so the fill's tables share one buffer, f_data:
-//   rows [0, 8 systems)       fill rows (VT_FILL_ROWS per system, below)
+//   VT_FILL_ROWS a system     fill rows (VT_FILL_ROWS per system, below)
 //   then VT_PART_ROWS per component (VtFillComp), then GAS_PARAM_ROWS per gas layer (GasMapParams)
 // and the per-job results live after the accumulator (VT_RESULT_BASE).
 const VT_FILL_BATCH: u32 = 128u;
@@ -51,15 +61,7 @@ struct VtFillComp {
 @group(0) @binding(3) var<storage, read> f_data: array<vec4f>;
 @group(0) @binding(5) var t_gmap: texture_2d_array<f32>;                // rgba32float, mip chain
 @group(0) @binding(6) var<storage, read> f_bounds: array<vec4f>;       // gas.ts, pairs of radial extrema
-// Per-system fill rows (volume/fill-tables.ts VtFillRow), at f_data[8 system]:
-//   0 x first comp row (u32 bits), y comps (u32 bits), z total 12+log(O/H), w first gas row (u32 bits)
-//   1 cavity centre xyz (local), w in-plane radius (solar blend over [r, 2r]; 0 = off)
-//   2 solar layer amplitudes per phase (H2, cold, warm, lifted): kappa bounds only (the layer itself is on the cavity prim)
-//   3 halo centre xyz (local), w halo dust strength (u_vol cfg0.w)
-//   4 AGN cone axis xyz, w cos half angle
-//   5 x AGN strength, y halo bound (u_vol hii_if_tint.w), z wisp frequency (per local unit), w wisp on
-//   6 x solar layer plane z (local; the gas map's mid-plane at the Sun): kappa bounds only; yzw reserved
-//   7 reserved
+// What each row holds: volume/fill-tables.ts VtFillRows.
 @group(0) @binding(8) var t_wisp: texture_3d<f32>;
 @group(0) @binding(9) var s_wisp: sampler;
 @group(0) @binding(10) var<storage, read_write> f_acc: array<f32>;      // accumulators, then results (4 words per job)
@@ -110,9 +112,9 @@ fn vt_gas_fp(q: vec3f, fp: f32) -> VtGasFp {
 
 // dust-volume-deposit.wgsl halo_density without its ellipsoid cut, in local units, rows from f_rows.
 fn vt_fill_halo(p: vec3f, base: u32) -> f32 {
-  let c = f_data[base + 3u];
-  let cone_c = f_data[base + 4u];
-  let misc = f_data[base + 5u];
+  let c = f_data[base + VT_FILL_HALO];
+  let cone_c = f_data[base + VT_FILL_CONE];
+  let misc = f_data[base + VT_FILL_MISC];
   let d = p - c.xyz;
   let agn = misc.x;
   // Unbounded: the sampler applies the ellipsoid analytically (vt_halo_inside).
@@ -274,8 +276,8 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     }
   }
   // Pass 2: solar blend, halo, composition; then the brick maxima.
-  let cav = f_data[base + 1u];
-  let sol = f_data[base + 2u];
+  let cav = f_data[base + VT_FILL_CAVITY];
+  let sol = f_data[base + VT_FILL_SOLAR];
   let oh = r0.z;
   for (var t = li; t < count; t += 64u) {
     let p = vt_fill_texel_pos(node, flat, t);
@@ -300,7 +302,7 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     let hs = vt_heights(p);
     let d = f_acc[b + 8u];
     let ls = blend * sol;
-    let dl = p.z - f_data[base + 6u].x;
+    let dl = p.z - f_data[base + VT_FILL_PLANE].x;
     let am = a * (1.0 - blend);
     let cm = clumped * (1.0 - blend);
     let peak = (am.x + cm) * vt_sech2(0.0, hs.h.x) + am.y * vt_sech2(0.0, hs.h.y) + am.z * vt_sech2(0.0, hs.h.z) + am.w * vt_expp(0.0, hs.h.w) + hb

@@ -68,7 +68,7 @@ describe('gas carried off its disc', () => {
     hangBricks(tree, 0, f, 5, halo);
     const found = new Set<number>(), content = carriedContent(f, halo);
     for (let n = 0; n < tree.count; n++) {
-      const slot = tree.word(n, VtNodeWord.spare);
+      const slot = tree.word(n, VtNodeWord.carried);
       if (slot) { found.add(slot); expect(tree.level(n)).toBe(f.level); expect(tree.cell(n)).toEqual([...f.cells.subarray(3 * (slot - 6), 3 * (slot - 5))]); }
       const { lo, edge } = tree.box(n), empty = !!(tree.word(n, VtNodeWord.dust) & VT_EMPTY);
       expect(content.holds(lo, edge)).toBe(!empty);

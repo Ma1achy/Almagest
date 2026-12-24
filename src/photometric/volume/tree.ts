@@ -6,7 +6,7 @@
 import { unsound } from './sound';
 import { VT_LEVEL_BIAS, VT_LEVEL_MAX, vtCellSize } from './lattice';
 import {
-  VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_SYSTEM_FLOATS, VtNodeWord, VtSystemFloat,
+  VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_SYSTEM_FLOATS, VtNodeWord, VtPrimRows, VtSystemFloat,
   packLevelParent, packSlotWord,
 } from './layout';
 
@@ -162,8 +162,8 @@ export function packPrim(out: Float32Array, i: number, p: {
 }) {
   const b = i * VT_PRIM_FLOATS;
   out.set(p.centre, b);
-  new Uint32Array(out.buffer, out.byteOffset)[b + 3] = p.kind >>> 0;
-  (p.rows ?? [[0, 0, 0], [0, 0, 0], [0, 0, 0]]).forEach((r, c) => out.set(r, b + 4 + 4 * c));
-  out.set(p.params ?? [0, 0, 0, 0], b + 16);
-  out.set(p.params2 ?? [0, 0, 0, 0], b + 20);
+  new Uint32Array(out.buffer, out.byteOffset)[b + VtPrimRows.float('centre', 'kind')] = p.kind >>> 0;
+  (p.rows ?? [[0, 0, 0], [0, 0, 0], [0, 0, 0]]).forEach((r, c) => out.set(r, b + VtPrimRows.float('frame') + 4 * c));
+  out.set(p.params ?? [0, 0, 0, 0], b + VtPrimRows.float('params'));
+  out.set(p.params2 ?? [0, 0, 0, 0], b + VtPrimRows.float('params2'));
 }
