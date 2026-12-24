@@ -45,6 +45,7 @@ export class GpuMemoryTracker implements GpuMemory {
   buffers = 0;
   textures = 0;
   private readonly sizes = new WeakMap<object, number>();
+  private readonly live = new Map<object, WeakRef<GPUBuffer | GPUTexture>>();
   private readonly collected = typeof FinalizationRegistry === 'undefined' ? null
     : new FinalizationRegistry<{bytes: number; texture: boolean; token: object}>(held => this.release(held.token, held));
 
@@ -78,11 +79,17 @@ export class GpuMemoryTracker implements GpuMemory {
     return {liveBytes: this.liveBytes, peakBytes: this.peakBytes, buffers: this.buffers, textures: this.textures};
   }
 
+  /** Give everything back, on a device that stays. */
+  destroyAll() {
+    for (const ref of [...this.live.values()]) ref.deref()?.destroy();
+  }
+
   private track<T extends GPUBuffer | GPUTexture>(resource: T, bytes: number, texture: boolean): T {
     // The token outlives the resource's destroy() so a later collection cannot release twice.
     const token = {};
     const held = {bytes, texture, token};
     this.sizes.set(token, bytes);
+    this.live.set(token, new WeakRef(resource));
     this.liveBytes += bytes;
     if (texture) this.textures++;
     else this.buffers++;
@@ -103,6 +110,7 @@ export class GpuMemoryTracker implements GpuMemory {
   private release(token: object, held: {bytes: number; texture: boolean}) {
     if (!this.sizes.has(token)) return;
     this.sizes.delete(token);
+    this.live.delete(token);
     this.collected?.unregister(token);
     this.liveBytes -= held.bytes;
     if (held.texture) this.textures--;

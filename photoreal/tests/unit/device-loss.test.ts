@@ -1,6 +1,5 @@
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {GpuContext, Lease, MemoryPressure, devicePlan, sanitise, sanitiseSplats, viewport} from '../../src/photometric/gpu/context';
-import {PassGraph, type TimedContext} from '../../src/photometric/gpu/pass-graph';
 import {loadDisplayLut} from '../../src/photometric/gpu/display';
 import {RendererOwner} from '../../src/photometric/renderer-owner';
 import type {RenderResources} from '../../src/photometric/renderer';
@@ -160,12 +159,14 @@ it('destroys failed maps and ignores a stale map rejection', async () => {
   expect(fail).toHaveBeenCalledOnce();
 });
 
-it.each(['heap','oom'] as const)('reduces quality after %s pressure', async kind => {
-  const {owner,notice} = harness();
+it.each(['heap','oom'] as const)('reduces quality after %s pressure, on the same device', async kind => {
+  const {owner,notice,adapters} = harness();
   await owner.connect();
   owner.inject(kind);
   await vi.runAllTimersAsync();
-  expect(owner.telemetry).toMatchObject({gpuTier: 1, recoveryCount: 1});
+  expect(owner.telemetry).toMatchObject({gpuTier: 1, recoveryCount: 0});
+  expect(adapters).toHaveLength(1);
+  expect(adapters[0]!.device.destroy).not.toHaveBeenCalled();
   expect(console.warn).toHaveBeenCalledWith('[Rosse GPU]', expect.stringContaining('level 1'));
   expect(notice).toHaveBeenCalledWith(expect.stringContaining('reduced splat budget'));
 });
@@ -229,21 +230,23 @@ it('isolates non-finite samples and reports corrupt links', () => {
   expect(notice).toHaveBeenCalledTimes(2);
 });
 
-it('destroys a late requestDevice result after timeout and keeps the replacement', async () => {
+it('asks once and takes a device that comes late, while boot goes on after 15 s', async () => {
   const {owner,requestAdapter} = harness();
   const first = fakeAdapter();
   const late = deferred<typeof first.device>();
   first.adapter.requestDevice.mockReturnValue(late.promise);
   requestAdapter.mockResolvedValueOnce(first.adapter);
   const connecting = owner.connect();
-  await vi.advanceTimersByTimeAsync(15251);
+  await vi.advanceTimersByTimeAsync(15001);
   await connecting;
-  const replacement = owner.lease;
-  expect(replacement).toBeDefined();
+  expect(owner.engine).toMatchObject({state: 'starting', text: expect.stringContaining('Waiting')});
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(requestAdapter).toHaveBeenCalledOnce();
   late.resolve(first.device);
   await vi.advanceTimersByTimeAsync(1);
-  expect(first.device.destroy).toHaveBeenCalledOnce();
-  expect(owner.lease).toBe(replacement);
+  expect(first.device.destroy).not.toHaveBeenCalled();
+  expect(owner.lease!.device).toBe(first.device);
+  expect(owner.phase).toBe('ready');
 });
 
 it('counts a shared queue stall only once so a cold start cannot downgrade the capture catalogue', async () => {
@@ -329,8 +332,8 @@ it('waits for consecutive slow capture frames but reports real device loss acros
   expect(owner.phase).toBe('ready');
   owner.submitted(Promise.resolve());
   await vi.advanceTimersByTimeAsync(1);
-  // An unexplained loss counts as pressure: one tier down.
-  expect(owner.telemetry).toMatchObject({gpuTier: 1, recoveryCount: 1});
+  // One loss does not lower the quality tier.
+  expect(owner.telemetry).toMatchObject({gpuTier: 0, recoveryCount: 1});
   expect(console.warn).toHaveBeenCalledWith('[Rosse GPU]', expect.stringContaining('Graphics device lost (unknown)'));
 });
 
@@ -393,14 +396,17 @@ it.each([false,true])('responds to sustained batched fences without losing the d
   owner.close();
 });
 
-it('ignores slow-frame fault injection and retries map failures at full quality', async () => {
+it('ignores slow-frame fault injection and keeps everything after a failed map', async () => {
   const {owner} = harness();
   await owner.connect();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const {lease} = owner;
   owner.inject('slow');
   expect(owner.telemetry.recoveryCount).toBe(0);
   owner.inject('map');
   await vi.runAllTimersAsync();
-  expect(owner.telemetry).toMatchObject({gpuTier: 0, reducedFeatures: false, recoveryCount: 1});
+  expect(owner.telemetry).toMatchObject({gpuTier: 0, reducedFeatures: false, recoveryCount: 0});
+  expect(owner.lease).toBe(lease);
   owner.close();
 });
 
@@ -442,29 +448,4 @@ it('counts invalid samples before replacement across readbacks',()=>{
   owner.sanitise(Float32Array.of(1,NaN,Infinity));
   owner.sanitise(Float32Array.of(-Infinity,0));
   expect(owner.nonFiniteCount).toBe(3);
-});
-
-it('names the pass that threw, once, and stops at the second error of the same words', async () => {
-  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const {owner, status, requestAdapter} = harness();
-  const graph = new PassGraph<TimedContext>('test', {}, [{ name: 'dust-march', reads: [], writes: [],
-    encode: () => { (undefined as unknown as {sigma: () => void}).sigma(); } }], {});
-  const draw = () => { try { owner.lease!.scope('Display frame', () => graph.execute({} as GPUCommandEncoder, {tsOn: false} as TimedContext)); } catch (e) { owner.fail(e); } };
-  await owner.connect();
-  draw();
-  expect(owner.phase).toBe('reconnecting');
-  expect(status).toHaveBeenLastCalledWith(expect.stringMatching(/Error in the frame.*pass 'dust-march'/));
-  await vi.advanceTimersByTimeAsync(251);
-  expect(owner.phase).toBe('ready');
-  owner.submitted(Promise.resolve());
-  await vi.advanceTimersByTimeAsync(1);
-  draw();
-  expect(owner.phase).toBe('failed');
-  expect(status).toHaveBeenLastCalledWith(expect.stringMatching(/same error twice.*pass 'dust-march'/), expect.any(Function));
-  await vi.advanceTimersByTimeAsync(10000);
-  expect(requestAdapter).toHaveBeenCalledTimes(2);
-  expect(error).toHaveBeenCalledTimes(1);
-  status.mock.lastCall![1]();   // the reader's own retry still works
-  await vi.advanceTimersByTimeAsync(1);
-  expect(owner.phase).toBe('ready');
 });

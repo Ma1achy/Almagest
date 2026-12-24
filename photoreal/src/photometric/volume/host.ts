@@ -248,12 +248,13 @@ export class VtHost {
   /** Built and lit: what a converged capture waits for. */
   get settled(): boolean { return this.active && this.building === this.sceneKey && !this.sum.busy && !this.hii.waiting && !this.shells.waiting && !this.pn.pending; }
   /** Changes whenever what the march reads changes (scene, filled bricks). */
-  get version(): string { return `${this.sceneKey}|${this.fills}${this.flows.active ? `|${this.flows.version}` : ''}`; }
+  get version(): string { return `${this.sceneKey}|${this.again}.${this.fills}${this.flows.active ? `|${this.flows.version}` : ''}`; }
 
   /** Start building a scene version (asynchronous: the gas maps); the previous one renders until it is ready. */
   setScene(inp: VtSceneInput): void {
     if (inp.key === this.building) return;
     this.building = inp.key;
+    this.input = inp;
     this.built = this.build(inp).then(sc => {
       if (this.building !== inp.key) { if (sc) this.destroyScene(sc); return; }
       if (this.scene) this.destroyScene(this.scene);
@@ -267,6 +268,17 @@ export class VtHost {
       this.onReady?.();
     }).catch(e => { if (this.building === inp.key) this.failed = `the scene was not built: ${e}`; console.error('vt scene build failed', e); });
     (globalThis as { __vtReady?: boolean }).__vtReady = false;
+  }
+
+  private input: VtSceneInput | null = null;
+  private again = 0;
+  /** Bricks, maps and tables recorded as filled were not: build the scene anew. The old one is drawn until then. */
+  forget(): void {
+    if (this.scene) this.scene.tableKey = this.scene.bandsKey = '';
+    this.again++;
+    if (!this.input) return;
+    this.building = '';
+    this.setScene(this.input);
   }
 
   private async build(inp: VtSceneInput): Promise<VtScene | null> {
@@ -801,6 +813,7 @@ export class VtHost {
   poolStats() { return this.scene ? { sum: this.sum.bricks(), ...this.scene.pool.bytes(), nodes: this.scene.tree.count, evicted: this.scene.res.evicted, select: this.scene.res.stats, starlight: this.starlightStats } : null; }
 
   destroy() {
+    this.building = ''; this.input = null;
     if (this.scene) this.destroyScene(this.scene);
     this.hii.destroy(); this.sum.destroy(); this.shells.destroy(); this.pn.destroy(); this.tiles.destroy();
     for (const b of [this.coloursAll, this.systems, this.viewSystems, this.nodes, this.prims, this.tables, this.comp, this.frame, this.stats, this.neb, this.nebFrame, this.dustIr, this.dustIrAll]) b.destroy();

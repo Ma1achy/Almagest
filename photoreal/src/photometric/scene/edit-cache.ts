@@ -5,6 +5,8 @@ export class EditCache<T> {
   private used = 0;
   constructor(private readonly budget: number, private readonly limit = 12) {}
 
+  clear() { this.entries.clear(); this.used = 0; }
+
   get(key: string): T | undefined {
     const entry = this.entries.get(key);
     if (!entry) return;

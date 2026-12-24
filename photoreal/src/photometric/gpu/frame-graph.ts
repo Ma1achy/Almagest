@@ -16,6 +16,7 @@ import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from '
 import type { DustVolume } from '../dust-volume';
 import type { BodyPass } from '../body/pass';
 import type { SubmitCut } from './submit-budget';
+import type { PassGuard } from './faults';
 
 export const MAX_LOD_PASSES = 5;
 
@@ -114,8 +115,8 @@ export interface FrameContext extends TimedContext {
   telescope?: TelescopePass;
   filterLayer?: number;
   filterRaster?: GPUBuffer;
-  /** Canvas view for `displayGraph`. */
-  displayTarget: GPUTextureView | null;
+  /** Canvas view for `displayGraph`. Asked for by the last pass only: a frame given up before it leaves the canvas as it was. */
+  displayTarget: (() => GPUTextureView) | null;
   /** rgba32float target and its mappable copy for `linearGraph`. */
   linearTarget: GPUTexture | null;
   linearReadback: { buffer: GPUBuffer; bytesPerRow: number } | null;
@@ -125,6 +126,8 @@ export interface FrameContext extends TimedContext {
   cut?: SubmitCut;
   /** The caller encodes the remaining march groups itself, waiting between submits. */
   deferDust?: boolean;
+  /** Only the display's frames leave passes out; a readback fails as a whole. */
+  guard?: PassGuard;
 }
 
 export function createFrameContext(
@@ -511,7 +514,7 @@ export const composeDisplayPass: FramePass = {
     const p = enc.beginRenderPass({
       colorAttachments: [
         {
-          view: ctx.displayTarget!,
+          view: ctx.displayTarget!(),
           loadOp: 'clear',
           storeOp: 'store',
           clearValue: { r: 0, g: 0, b: 0, a: 1 },

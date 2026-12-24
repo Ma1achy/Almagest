@@ -1,22 +1,12 @@
-/**
- * What the program has to say about itself, for whatever shows it. Said before anyone listens, it waits; the engine's state (`graphics`)
- * stands until it is cleared, notes pass.
- */
-export interface Said { graphics: { text: string; retry?: () => void } | null; notes: { text: string; kind: 'error' | 'notice' }[] }
-const said: Said = { graphics: null, notes: [] };
-let hear: ((s: Said) => void) | null = null;
-export function onStatus(listener: (s: Said) => void) { hear = listener; if (said.graphics || said.notes.length) listener(said); }
+/** What the program has to say in passing, for whatever shows it. Said before anyone listens, it waits. The engine's own state comes as an event (gpu/context.ts). */
+export interface Note { text: string; kind: 'error' | 'notice' }
+const notes: Note[] = [];
+let hear: ((n: Note) => void) | null = null;
+export function onNote(listener: (n: Note) => void) { hear = listener; notes.splice(0).forEach(listener); }
 
-export function showStatus(message: string, kind: 'error' | 'notice' = 'error'): void {
-  if (said.notes.some(n => n.text === message)) return;
-  said.notes.push({ text: message, kind });
-  if (said.notes.length > 5) said.notes.shift();
-  hear?.(said);
-}
-export function graphicsStatus(message: string, retry?: () => void): void {
-  if (!message && !said.graphics) return;
-  said.graphics = message ? { text: message, ...(retry ? { retry } : {}) } : null;
-  hear?.(said);
+export function showStatus(message: string, kind: Note['kind'] = 'error'): void {
+  const note = { text: message, kind };
+  if (hear) hear(note); else if (notes.length < 5) notes.push(note);
 }
 export function installErrorReporting(): void {
   window.addEventListener('error', e => {

@@ -1,0 +1,39 @@
+# What happens when the graphics go wrong
+
+The rule: **only the browser's own `device.lost` is a loss.** Everything else happens on a healthy device, which is kept. WebKit gives a page no second device once it had one, so throwing one away ourselves forced a reload.
+
+Code: `gpu/faults.ts` (our own errors), `gpu/context.ts` (what follows from each kind), `gpu/last-picture.ts` (what is shown meanwhile), `gpu/recovery.ts` (what outlives the page). Tests: `tests/unit/graphics-errors.test.ts`, on a device that refuses commands as the standard says.
+
+## Every road
+
+"Before" is the state up to a730ed58d. There, each of the first eleven rows ended in `fail()`, `release()`, `device.destroy()` and a full new start: adapter, device, all pipelines, all bakes. The fourth in a row, or the same exception twice, stopped the viewer for good.
+
+| Cause | Before | Now |
+|---|---|---|
+| A pass is refused (validation, internal) | device destroyed | The frame is missing. The next frames send each pass alone in its own error scopes, so the next refusal names its pass and costs only that. Twice: the pass is left out until the scene or a setting changes, then gets one more try |
+| An uncaptured error from work beside the frame (maps, stores) | device destroyed | said once in the console; careful frames follow |
+| An exception in a pass | device destroyed; the second time the viewer stopped | the frame is given up before it touches the canvas; the second time the pass is left out |
+| An exception in a frame outside every pass | the same | twice: drawing stops for this view, with a sentence and a button. Another view or setting is tried, at most twice a second |
+| A failed readback map | device destroyed | the reader gets the error, nothing else happens |
+| A refused readback | device destroyed | the reader gets an error in place of old contents; what the work was to leave behind is made again |
+| Out of memory (scope, uncaptured, or a failed array) | device destroyed, one quality tier down for the page's life | caches go in a fixed order, one step an error: pages and copies of the dust march, film preview, dark matter view, earlier scenes, transfer plans; ground pages but one layer; film planes. Then all resources again on the same device, one tier down, at most two |
+| A refused sort pipeline | device destroyed | resources again on the same device with smaller sort groups |
+| HDR canvas or display pipeline refused | device destroyed | SDR from the next frame |
+| The resources cannot be made (exception, a table that does not load) | device destroyed | again on the same device up to three times, then a sentence and a button |
+| Making the resources takes more than 15 s | "connection timed out", device destroyed, three more tries, then "Graphics unavailable" | the clock covers only the browser's answer. After 15 s the page goes on and says that it waits; it does not ask twice, and takes a device that comes late. After 60 s there is a button |
+| No adapter, or no device, at the start | four tries, then a button | unchanged |
+| `device.lost`, unexplained | new device; one tier down for the page's life; area divided by 2.25 and stored without a date, in fact for every later build too, since the build's name was the package version | new device, last picture on screen, scene, camera and settings untouched. Area divided by 2.25 (never under 960 x 600), for this build, three days, or ten minutes of good drawing. A tier only for a second loss within ten minutes. Neither when an error of ours came less than 10 s before, or the tab was hidden |
+| `device.lost`, reason "destroyed" (a test, a tool) | new device | the same, nothing learned |
+| The browser refuses a new adapter | up to three reloads in five minutes | after the third refusal one reload in ten minutes, with the view and the picture kept. Then a sentence and a Reload button |
+| `memorypressure` event | as out of memory | as out of memory |
+| The viewer closes | device destroyed | unchanged |
+
+A frame refused as a whole takes with it what later frames count on: spawned packets, bricks, maps, sums. `RenderResources.forget()` has all of it made again.
+
+## For an interface
+
+One window event, `rosse:engine`, sent when the state or its sentence changes. `detail` is `EngineNews` (`gpu/context.ts`): `state` is `starting`, `running`, `recovering` or `stopped`; `text` is a short sentence, empty while running; `act` and `label` are there when only a click can help. `renderer.gpu.engine` holds the latest for listeners that come later.
+
+## In normal running
+
+One submission a frame as before; no scope a pass. New is a copy of the finished picture, at most 1600 pixels wide, when the view has settled or every 8 s while it changes; it goes with the frame's own commands and is read back without waiting.

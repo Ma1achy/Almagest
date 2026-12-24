@@ -415,7 +415,7 @@ export class RendererSession {
           if (this.renderer.ready && this.dirty && !this.scriptedRafActive &&
               !this.interactiveScrub && !this.timelinePlaying) this.frame(performance.now());
         } catch (error) {
-          this.renderer.gpu.fail(error);
+          this.renderer.gpu.frameFailed(error);
         } finally {
           this.instrumentEditPending = false;
         }
@@ -616,6 +616,7 @@ export class RendererSession {
     // Backpressure guard: if >= 2 GPU command buffers are already in flight in Dawn/Metal,
     // coalesce input onto the next rAF instead of blocking on CAMetalLayer 3-drawable swapchain exhaustion!
     if (this.renderer.isGpuQueueSaturated(this.dirty)) return null;
+    if (this.renderer.mayDraw && !this.renderer.mayDraw(this.params, this.camera, this.obs)) return null;
     this.syncInstrument();
     const wantOverlay = anyVectorOverlayActive(this.debug);
     const scene = !snapshot && this.dirty && this.renderer.prepareEdit

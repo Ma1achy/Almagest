@@ -1,12 +1,14 @@
-import { GpuContext, viewport } from './gpu/context';
+import { GpuContext, Refused, viewport } from './gpu/context';
+import { LastPicture } from './gpu/last-picture';
 import type { BodyScene } from './body/scene';
 import type { RenderResources } from './renderer';
-import { graphicsStatus, showStatus } from '../status-banner';
+import { showStatus } from '../status-banner';
 import { makeDefaultObs } from '../session/defaults';
 import { SURVEY_PRESETS } from './spectra';
 import { channelBand } from './physics/spectrum/passband';
 import type { GeneratedSplatBuffers } from './procedural';
 import type { ObsState, ProceduralGalaxyParams } from './types';
+import { cameraViewKey, type CameraState } from '../rosse-core/camera';
 
 type Args<K extends keyof RenderResources> = RenderResources[K] extends (...args: infer A) => unknown ? A : never;
 
@@ -23,19 +25,32 @@ export class RendererOwner {
   private resources?: RenderResources;
   private readonly hierarchy: ReturnType<typeof RenderResources.createHierarchy>;
   readonly gpu: GpuContext;
+  /** Stands in while nothing new can be shown. */
+  readonly picture: LastPicture;
   private fallback = false;
   constructor(private readonly canvas: HTMLCanvasElement, private readonly Resources: typeof RenderResources) {
     this.hierarchy = Resources.createHierarchy();
     this.gpu = new GpuContext(lease => {
-      this.resources = new this.Resources(canvas, this.hierarchy, this.gpu, this.catalogue, lease);
+      this.resources = new this.Resources(canvas, this.hierarchy, this.gpu, this.catalogue, lease, this.picture);
       this.resources.profiling = this.profiling;
       return this.resources.build(lease);
     }, () => {
       this.resources?.dispose();
       this.resources = undefined;
-    }, graphicsStatus, message => showStatus(message, 'notice'));
-    this.gpu.buildId = typeof __ROSSE_VERSION__ === 'string' ? __ROSSE_VERSION__ : '';
+      this.picture.forget();
+    }, () => { /* The interface hears the event. */ }, message => showStatus(message, 'notice'));
+    const source = typeof __ROSSE_BUILD_SOURCE__ === 'object' ? __ROSSE_BUILD_SOURCE__ : null;
+    this.gpu.buildId = [typeof __ROSSE_VERSION__ === 'string' ? __ROSSE_VERSION__ : '', source?.mode === 'build' ? source.commit : 'dev'].join(' ');
+    this.gpu.picture = this.picture = new LastPicture(canvas);
+    // The page before this one left it, if it reloaded to get its device back.
+    this.picture.restore();
+    this.gpu.onPressure = () => this.resources?.shed() ?? null;
+    this.gpu.onForget = () => this.resources?.forget();
+    this.gpu.onGood = () => this.picture.drawn(this.shownView !== this.standsFor, this.whole);
   }
+
+  /** The view last drawn, whether it was complete, and the view at the first frame under a stand-in. */
+  private shownView = ''; private whole = false; private standsFor = '';
 
   async init(): Promise<'webgpu' | 'canvas2d-fallback'> {
     if (!navigator.gpu) {
@@ -97,11 +112,16 @@ export class RendererOwner {
     const lease = this.gpu.lease;
     const resources = this.current;
     if (!lease) return run(resources);
+    const refusals = lease.refusals;
     try {
       const result = await lease.scope('Readback', () => run(resources));
       await lease.settled();
+      // What was read may be what lay there before.
+      if (lease.refusals !== refusals) throw new Refused('Readback', this.gpu.lastError);
       return result;
     } catch (error) {
+      // Work it had begun is lost, and later frames count on it.
+      if (lease.active && !(error instanceof RangeError)) resources.forget();
       if (lease.active && error instanceof RangeError) {
         if (/allocation|array buffer|typed array length/i.test(error.message)) lease.fail(error);
         else this.gpu.notice(error.message);
@@ -208,12 +228,27 @@ export class RendererOwner {
         : 'Resolution adjusted to fit the graphics device.');
       args[1] = {...camera, ...size};
     }
+    const {faults} = gpu;
+    // Asked for only after errors: what a pass that is out waits to see change, and what a stopped renderer does.
+    const scene = () => JSON.stringify([args[6] ?? args[0], args[2], gpu.bodies]);
+    if (faults.changed(scene)) resources.forget();
     try {
-      return lease.scope('Display frame', () => resources.render(...args));
+      const telemetry = lease.scope('Display frame', () => resources.render(...args));
+      if (this.picture.shown) {
+        this.shownView = cameraViewKey(args[1]);
+        this.standsFor ||= this.shownView;
+        this.whole = !telemetry.dustAccumulating && !telemetry.opticsPending && !telemetry.hierarchy.spawnsThisFrame;
+      } else this.standsFor = '';
+      return telemetry;
     } catch (error) {
-      lease.fail(error);
+      gpu.frameFailed(error);
       throw error;
     }
+  }
+
+  /** False while an error of ours that no pass can be blamed for stands in the way of just this view. */
+  mayDraw(params: ProceduralGalaxyParams, camera: CameraState, obs: ObsState): boolean {
+    return this.gpu.faults.mayDraw(() => JSON.stringify([params, camera, obs, this.gpu.bodies]));
   }
 
   restartWorker() { this.current.prefetch?.restart(); }

@@ -22,7 +22,7 @@ export function runFrameLoop(session: RendererSession, canvas: HTMLCanvasElement
     try {
       draw(now);
     } catch (error) {
-      gpu.fail(error);
+      gpu.frameFailed(error);
     }
     schedule();
   };
