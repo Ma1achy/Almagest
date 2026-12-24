@@ -7,10 +7,13 @@ import glob, json, os, sys
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
-O = sys.argv[1]; E8 = np.ones((3, 3), int); gone = {}
+# Struck out by the owner, or under the note "I don't like these" on sheet 18: kept in the archive, used nowhere. The notes themselves are writing, not marks.
+REFUSED = {'NR', 'PR'}; NOTES = {'EXTRA18'}
+O = sys.argv[1]; E8 = np.ones((3, 3), int); gone = {}; refused = []
 for f in sorted(glob.glob(os.path.join(O, 'records', 'sheet-*.json'))):
     j = json.load(open(f)); keep = []
     for m in j['marks']:
+        if m['id'].split('-')[0] in REFUSED | NOTES: refused.append(m['id']); os.remove(os.path.join(O, 'marks', m['id'] + '.png')); continue
         k = m.get('px_per_pt') or 0
         if not k: keep.append(m); continue
         p = os.path.join(O, 'marks', m['id'] + '.png'); raw = np.asarray(Image.open(p)); d = raw.astype(np.float32) / 65535 * 2; lab, n = nd.label(d > .2, E8); bad = np.zeros(d.shape, bool); box = m.get('box')
@@ -25,4 +28,4 @@ for f in sorted(glob.glob(os.path.join(O, 'records', 'sheet-*.json'))):
         if box or (raw > 9000).sum() > 60: keep.append(m)
         else: os.remove(p)
     j['marks'] = keep; json.dump(j, open(f, 'w'))
-print('marks cleaned', len(gone), 'pixels taken', sum(gone.values()))
+print('left out at the owner\'s wish', len(refused)); print('marks cleaned', len(gone), 'pixels taken', sum(gone.values()))
