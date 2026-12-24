@@ -23,9 +23,9 @@ export interface Place {
 }
 
 /** The part of a frame that is filled at one go. On a ground: a face of the cube, 2^level cells to a side, `at` = face, column, row. Elsewhere a cube of `at`. */
-export interface Cell { frame: string; level: number; at: readonly [number, number, number] }
+export interface Cell { frame: string; level: number; at: readonly [number, number, number]; /** Which of the kind's layers (Kind.place); 0 when left out. */ layer?: number }
 /** Order and name of cells: never by arrival. */
-export const cellKey = (c: Cell): string => `${c.frame}|${c.level}|${c.at.join()}`;
+export const cellKey = (c: Cell): string => `${c.frame}|${c.level}|${c.at.join()}|${c.layer ?? 0}`;
 
 /**
  * One thing, or a patch of many small ones. An item is a patch, not a stone: its pieces are placed in 32-bit metres from the patch's own origin, so keep
@@ -37,7 +37,13 @@ export interface Item<R, P = never> {
   place: Place;
   data: R;
   pieces?: readonly P[];
+  /** Runs of pieces that lie close together, in their order, covering all of them. Each gets a level by its own distance, and is left out by itself when it is out of the picture. */
+  groups?: readonly PieceGroup[];
+  /** Factor on every group's place and radius, so that things of one form and different size can share one list. 1 when left out; the shader does the same to its corners. */
+  size?: number;
 }
+/** `at`: middle on the item's axes, m; `reachM`: holds all that its pieces draw. */
+export interface PieceGroup { count: number; at: readonly [number, number, number]; reachM: number; /** Which mesh its pieces are drawn with: 0 the level's own, then those of `more`. */ mesh?: number }
 
 /** What a kind may know when it places its things. Same facts, same items: in any order, on any machine. */
 export interface PlaceContext<S = unknown> {
@@ -59,22 +65,29 @@ export interface Made { index: Uint32Array<ArrayBuffer>; words: Uint32Array<Arra
 /** Work on the graphics card, before a level may be shown. */
 export interface Build<R> { estimateMs(r: R): number; encode(enc: GPUCommandEncoder, r: R): void }
 
-export interface Level<R> {
+/** Where the corners of a piece come from. */
+export interface LevelMesh {
+  /** Corners drawn for each piece when no job makes them: K_pose is asked for 0 .. corners - 1, three to a triangle. 0 without a job: this mesh has no part in the level. */
+  corners?: number;
+  /** Made before this level may be shown. Until then a coarser one draws. */
+  needs?: { job?: string; build?: string };
+}
+export interface Level<R> extends LevelMesh {
   /** What this level gets wrong at worst: a length, and a share of the thing's light. */
   error(r: R): { lengthM: number; light: number };
   /** Memory on the graphics card, bytes. */
   bytes(r: R): number;
-  /** Corners drawn for each piece when no job makes them: K_pose is asked for 0 .. corners - 1, three to a triangle. */
-  corners?: number;
-  /** Made before this level may be shown. Until then a coarser one draws. */
-  needs?: { job?: string; build?: string };
+  /** Further meshes of the thing: pieces of a group with `mesh` m are drawn with more[m - 1]. As many in every level. In the shader `it.mesh` says which. */
+  more?: readonly LevelMesh[];
+  /** Chosen for the thing as one, by its nearest point, not for each group: far forms that stand for all of it. Only the first levels may. */
+  whole?: true;
 }
 
 /**
  * Shader functions, with the kind's id in front (`-` becomes `_`; here K). They bind nothing. src/engine/kind.wgsl has the types.
  *   fn K_pose(it: Head, piece: u32, v: u32) -> Vertex       // a corner, in the item's axes and metres
- *   fn K_matter(it: Head, h: Hit, fp: f32) -> Matter        // what is there: only through mat_at
- * Given: K_read(it.row) and K_piece_read(piece), made from the two rows below.
+ *   fn K_matter(it: Head, h: Hit, fp: f32) -> Matter        // what is there: only through mat_at; it.made is 0 here
+ * Given: K_read(it.row) and K_piece_read(piece), made from the two rows below. Piece i of a thing is at it.pieces + i * PIECE_WORDS.
  */
 export interface GpuPart { wgsl: string }
 
@@ -86,8 +99,11 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   /** Off by default, and may not write a shared field while off. */
   imagined?: true;
 
-  /** Causes in, records out. */
-  place?: { cellM: number; reachM: number; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>> };
+  /**
+   * Causes in, records out. Runs in a worker. Each layer is a lattice of cells about as wide as `cellM`, filled as far as `reachM` from the eye: small things in small
+   * cells near by, large ones in large cells far out. `cell.layer` says which one is asked for.
+   */
+  place?: { layers: readonly { cellM: number; reachM: number; /** Belongs to the ground's own surface until it stands there: that is told which cells are filled (light/carried.ts). */ carried?: true }[]; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>> };
   /** Radius round the item's origin that holds all it draws, m; never too small. */
   reachM(item: Item<R, P>): number;
   /** Coarse to fine. Level 0 is always there: no job, no build. */
@@ -101,7 +117,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   piece?: { row: RowSpec; values(p: P): Record<string, unknown> };
 
   /** Work off the page's thread (jobs.ts). */
-  jobs?: Readonly<Record<string, Job<R, Made>>>;
+  jobs?: Readonly<Record<string, Job<any, Made> & { /** The part of the record it depends on, when that is not all: what is the same for two things is made once. Give the same object again. */ of?(r: R): object }>>;
   builds?: Readonly<Record<string, Build<R>>>;
   /** Shared fields it reads when it places, owns, or changes (engine/fields). */
   fields?: { reads?: readonly FieldId[]; owns?: readonly OwnerOf[]; changes?: readonly ChangeOf[] };
@@ -115,12 +131,16 @@ export function kind<S extends RowSpec, R extends object, P extends object = nev
   const wrong = (why: string): never => { throw new Error(`Kind '${k.id}': ${why}`); };
   if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(k.id)) wrong('an id has small letters and figures, joined by -');
   const first = k.levels[0] ?? wrong('it has no level');
-  if (first.needs) wrong('level 0 may need nothing: it is what is drawn while everything else is being made');
+  if (first.needs || first.more?.some(m => m.needs)) wrong('level 0 may need nothing: it is what is drawn while everything else is being made');
   k.levels.forEach((l, i) => {
-    if (!l.needs?.job && !((l.corners ?? 0) >= 3 && l.corners! % 3 === 0)) wrong(`level ${i} has neither a job nor corners, three to a triangle`);
+    if ((l.more?.length ?? 0) !== (first.more?.length ?? 0)) wrong(`level ${i} has ${1 + (l.more?.length ?? 0)} meshes and level 0 has ${1 + (first.more?.length ?? 0)}: a mesh without a part in a level has corners 0`);
+    if (l.whole && i && !k.levels[i - 1]!.whole) wrong(`level ${i} stands for the whole thing and level ${i - 1} does not`);
+  });
+  k.levels.forEach((level, i) => [level, ...level.more ?? []].forEach((l, _, all) => {
+    if (all.every(m => !m.needs?.job && !m.corners) || (l.corners ?? 0) % 3) wrong(`level ${i} has neither a job nor corners, three to a triangle`);
     if (l.needs?.job && !k.jobs?.[l.needs.job]) wrong(`level ${i} needs the job '${l.needs.job}', which it does not have`);
     if (l.needs?.build && !k.builds?.[l.needs.build]) wrong(`level ${i} needs the build '${l.needs.build}', which it does not have`);
-  });
+  }));
   if (k.row.time && !k.time) wrong('its row has a time block and nobody fills it');
   if (k.row.band && !k.band) wrong('its row has a band block and nobody fills it');
   const name = wgslName(k.id);

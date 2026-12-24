@@ -36,6 +36,13 @@ const PARTS: { wanted(scene: BodyScene): boolean; make(device: GPUDevice): PartL
   { wanted: StarLayer.wanted, make: d => new StarLayer(d) },
 ];
 
+/** The tables of a sphere's air for whoever else lights things in it. Null while they are not there: they are then made in slices, never here at once. */
+export function airFor(s: Sphere, bands: Bands, ground: V3): Float32Array<ArrayBuffer> | null {
+  const kept = AIRS.peek(airKey(s, bands));
+  if (!kept) void AIRS.soon(airKey(s, bands), () => airSteps(s.air!, s.radiusM, s.gravity!, bands));
+  return kept ? airOver(kept, ground) : null;
+}
+
 export class BodyPass {
   /** The system in the scene. Without one no pass runs, and every other pass draws as if this did not exist. */
   scene: BodyScene | null = null;

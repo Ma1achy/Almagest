@@ -24,7 +24,7 @@ export const seeCode = (k: AnyKind): string => `${pieceCode(k)}\n${named(k, seeW
 /** For any shader that lights ground or things: `view_share` and what it reads, but for the three bindings (light/view.wgsl). */
 export const sunViewCode = (): string => `${structWgsl}\n${viewWgsl}`;
 export const shadeCode = (k: AnyKind): string => `${pieceCode(k)}\n${structWgsl}\n${named(k, shadeWgsl)}`;
-export const lightCode = (k: AnyKind): string => `${HEAD_WORDS}\n${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindCode(k)}\n${named(k, lightWgsl)}`;
+export const lightCode = (k: AnyKind): string => `${HEAD_WORDS}\nconst PIECE_WORDS = ${layoutsOf(k).piece.words}u;\n${packedLightWgsl}\n${bodyLightWgsl}\n${airWgsl}\n${sunViewCode()}\n${kindCode(k)}\n${named(k, lightWgsl)}`;
 export const joinCode = (): string => `${packedLightWgsl}\n${bodyLightWgsl}\n${sunViewCode()}\n${joinWgsl}`;
 export const groundCode = (): string => groundWgsl;
 
@@ -46,6 +46,7 @@ export const LAYOUTS = {
   suns: [...[1, 2, 3, 4].map(b => storage(b, C)), ...sun(0, 5, 6)],
   shade: [uniform(0, V), storage(1, V)],
   square: [uniform(0, V)],
+  drawn: [{ binding: 0, visibility: V, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 16 } } satisfies Entry],
   part: [{ binding: 0, visibility: C, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 32 } } satisfies Entry],
 } as const;
 
@@ -88,10 +89,10 @@ export class Pipes {
   private async makeKind(k: AnyKind): Promise<KindPipes> {
     const d = this.device, module = d.createShaderModule({ label: `see ${k.id}`, code: seeCode(k) }), cast = d.createShaderModule({ label: `shade ${k.id}`, code: shadeCode(k) });
     const [see, light, shade] = await Promise.all([
-      renderPipeline(d, `see ${k.id}`, { label: `see ${k.id}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.see] }), vertex: { module }, fragment: { module, targets: TARGETS(15) },
+      renderPipeline(d, `see ${k.id}`, { label: `see ${k.id}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.see, this.layout.drawn] }), vertex: { module }, fragment: { module, targets: TARGETS(15) },
         primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'greater' }, multisample: { count: SAMPLES } }),
       computePipeline(d, `light ${k.id}`, { label: `light ${k.id}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.light, this.layout.part] }), compute: { module: d.createShaderModule({ label: `light ${k.id}`, code: lightCode(k) }) } }),
-      renderPipeline(d, `shade ${k.id}`, { label: `shade ${k.id}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.shade, this.layout.square] }), vertex: { module: cast },
+      renderPipeline(d, `shade ${k.id}`, { label: `shade ${k.id}`, layout: d.createPipelineLayout({ bindGroupLayouts: [this.layout.shade, this.layout.drawn, this.layout.square] }), vertex: { module: cast },
         primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'greater' } })]);
     return { see, light, shade };
   }

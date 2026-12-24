@@ -12,6 +12,7 @@ Status: 24 December 2026, design, no code changed. It fits `universe-architectur
 - 2.2: `seen_what.y` is part 16 bits, edge 8, own 8. A new plane `seen_form` (rg32uint) holds the normal and uv, each 2 x 16.
 - 2.1: See for the ground stays in the body pass until H7 splits it; until then the join carries the weight.
 - 2.4: every ground shader must multiply its direct light by `view_share`, or nothing that stands on it casts a shadow there.
+- 2.3: `cover` is `{ share, heightM, light }`, owned by `tree`; not by layer yet.
 - Items live in a flat map until the one tree can hold things on a turning ground.
 
 ## 1. The module shape

@@ -15,6 +15,20 @@ ${families.map((f, i) => i ? `    case ${i}u: { return mat_${f.id}(r, p, n, fp, 
     default: { return mat_${families[0]!.id}(r, p, n, fp, cause); }
   }
 }
+// Up to four materials at one point, each by its weight: 0 or more, any sum. A row of NO_ROW counts for nothing.
+fn mat_mixed(rows: vec4u, weights: vec4f, p: vec3f, n: vec3f, fp: f32, cause: Cause) -> Matter {
+  var all = 0.0;
+  var m: Matter;
+  for (var i = 0u; i < 4u; i++) {
+    let w = max(weights[i], 0.0);
+    if (rows[i] == NO_ROW || w < 1e-3) { continue; }
+    let one = mat_at(rows[i], p, n, fp, cause);
+    all += w;
+    if (all == w) { m = one; } else { m = matter_over(m, one, w / all); }
+  }
+  if (all == 0.0) { m = mat_at(rows.x, p, n, fp, cause); }
+  return m;
+}
 ${lightWgsl}`;
 }
 

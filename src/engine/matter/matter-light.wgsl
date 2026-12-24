@@ -6,6 +6,7 @@ struct Skin {
   sent: vec3f, front: f32,   // sent back from inside; mirrored straight on by its clear surface
   mirror: vec3f, open: f32,  // mirrored straight on by its metal
   warm: vec3f, clear: f32,   // share of a black body's light; share of the surface that is not metal
+  through: vec3f,            // let through by a thin thing, all ways on its far side
 }
 
 const WATER_INDEX = 1.33;
@@ -13,19 +14,39 @@ const LEAST_ROUGH = 0.02;
 
 fn mirror_front(index: f32) -> f32 { let a = (index - 1.0) / (index + 1.0); return a * a; }
 
+// What a layer of a substance sends back and lets through: two streams of light in it (Kubelka and Munk 1931). By e^-x, so that a thick one stays finite.
+struct Layer { back: vec3f, through: vec3f }
+fn thin_layer(s: SubstanceRow, thick: f32) -> Layer {
+  if (s.metal > 0.5 || (s.scatter <= 0.0 && all(s.loss <= vec3f(0.0)))) { return Layer(s.sent, vec3f(0.0)); }
+  let turned = max(vec3f(s.scatter), max(1e-3 * s.loss, vec3f(1e-6)));
+  let a = 1.0 + s.loss / turned;
+  let b = max(sqrt(a * a - 1.0), vec3f(0.01));
+  let e = exp(-b * turned * thick);
+  let under = (a + b) - (a - b) * e * e;
+  return Layer((1.0 - e * e) / under, 2.0 * b * e / under);
+}
+
 fn matter_skin(m: Matter) -> Skin {
   var sent = vec3f(0.0);
   var mirror = vec3f(0.0);
   var warm = vec3f(0.0);
   var front = 0.0;
   var metal = 0.0;
+  var through = vec3f(0.0);
   for (var i = 0u; i < 4u; i++) {
     if (m.sub[i] == NO_ROW || m.share[i] <= 0.0) { continue; }
     let s = substance_row(m.sub[i]);
     let w = m.share[i];
-    sent += w * s.sent;
+    if (m.thick_m > 0.0) {
+      let l = thin_layer(s, m.thick_m);
+      sent += w * l.back;
+      through += w * l.through;
+      warm += w * (s.warm + s.sent - l.back - l.through);
+    } else {
+      sent += w * s.sent;
+      warm += w * s.warm;
+    }
     mirror += w * s.mirror;
-    warm += w * s.warm;
     metal += w * s.metal;
     front += w * (1.0 - s.metal) * mirror_front(s.index);
   }
@@ -36,6 +57,7 @@ fn matter_skin(m: Matter) -> Skin {
     let bare = (past.x + past.y + past.z) / 3.0;
     sent = mix(f.sent, sent, past);
     mirror *= past;
+    through *= past;
     warm = mix(f.warm, warm, past);
     metal *= bare;
     front = mix(mirror_front(f.index), front, bare);
@@ -48,7 +70,7 @@ fn matter_skin(m: Matter) -> Skin {
   warm += sent - seen;
   front = mix(front, clear * mirror_front(WATER_INDEX), wet);
   return Skin(m.n, clamp(m.rough * (1.0 - 0.7 * wet), LEAST_ROUGH, 1.0), clamp(seen, vec3f(0.0), vec3f(1.0)), front,
-    clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear);
+    clamp(mirror, vec3f(0.0), vec3f(metal)), clamp(m.open, 0.0, 1.0), clamp(warm, vec3f(0.0), vec3f(1.0)), clear, clamp(through, vec3f(0.0), max(vec3f(1.0) - seen, vec3f(0.0))));
 }
 
 // How the mirrored share grows from `front` straight on to `whole` along the surface.
@@ -62,7 +84,8 @@ fn past_front(s: Skin, cosine: f32) -> f32 { return 1.0 - mirror_glass(s, cosine
 fn matter_sun(s: Skin, to: vec3f, width: f32, out: vec3f) -> vec3f {
   let l = dot(s.n, to);
   let v = max(dot(s.n, out), 1e-3);
-  if (l <= 0.0) { return vec3f(0.0); }
+  // From behind only what a thin thing lets through, evenly to all sides.
+  if (l <= 0.0) { return s.through * past_front(s, -l) * past_front(s, v) * -l / 3.14159265; }
   // A wide source blurs its mirror image as roughness does.
   let a = min(s.rough + 0.5 * width, 1.0);
   let a2 = a * a;
@@ -82,6 +105,9 @@ fn matter_sky(s: Skin, light: vec3f, out: vec3f) -> vec3f {
   let v = dot(s.n, out);
   return light * s.open / 3.14159265 * (s.sent * past_front(s, v) + mirror_metal(s, v) + mirror_glass(s, v));
 }
+
+// Of an even sky that gives `light` on the far side of a thin thing.
+fn matter_sky_behind(s: Skin, light: vec3f, out: vec3f) -> vec3f { return light * s.open / 3.14159265 * s.through * past_front(s, dot(s.n, out)); }
 
 const PLANCK_LOW = 0.6931472;    // ln 2 K
 const PLANCK_SPAN = 18.826146;   // ln of 3e8 K over 2 K

@@ -16,7 +16,7 @@ export interface Substance {
   /** Share of light sent back in all directions by a thick layer, 0 to 1. Of a metal it is not read. */
   sent: readonly number[];
   metal?: { n: readonly number[]; k: readonly number[] };
-  /** Light taken on the way through, for each metre. */
+  /** Light taken on the way through, for each metre. A substance with neither this nor `scatterPerM` lets none through, however thin. */
   lossPerM?: readonly number[];
   /** Light turned aside on the way through, for each metre. */
   scatterPerM?: number;
@@ -51,6 +51,8 @@ export interface MaterialRow {
   /** The pieces it is laid or grown from; 0: none. */
   piece: { length: number; height: number; depth: number; joint: number };
   answers: Answers;
+  /** Thickness of a thing so thin that light comes out behind (leaf, petal, fin, cloth, wing), 1 um to 0.1 m; 0: lets none through. Kept in steps of 4.6 %. */
+  thickM: number;
   /** Ten numbers whose meaning the family gives (Family.numbers). */
   own: readonly number[];
 }
@@ -85,7 +87,7 @@ export interface Matter {
   wet: number;
   film: number;
   filmUm: number;
-  /** Way through for light, m; 0: lets none through. */
+  /** Way through for light, m; 0: lets none through. The material's own, unless the kind knows better at this point. */
   thickM: number;
   /** Material to show where this one is worn through, or NONE. */
   below: number;
@@ -116,4 +118,4 @@ export const NO_ANSWERS: Answers = { heat: 0, water: 0, wind: 0, life: 0, touch:
 export const NO_CAUSE: Cause = { edge: 0, own: 0.5, up: 1, age: 0 };
 /** A material of one substance; the rest as given. */
 export const materialRow = (r: Partial<MaterialRow>): MaterialRow => ({ family: 0, form: 0, flags: 0, seed: 0, sub: [0, NONE, NONE, NONE], share: [1, 0, 0, 0], film: NONE, filmUm: 0,
-  rough: 0.3, reliefM: 0, piece: { length: 0, height: 0, depth: 0, joint: 0 }, answers: NO_ANSWERS, own: [], ...r });
+  rough: 0.3, reliefM: 0, piece: { length: 0, height: 0, depth: 0, joint: 0 }, answers: NO_ANSWERS, thickM: 0, own: [], ...r });

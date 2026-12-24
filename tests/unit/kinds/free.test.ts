@@ -4,7 +4,8 @@ import { KINDS } from '../../../src/kinds/index';
 import { SCENES } from '../../../src/kinds/scenes';
 import { layoutsOf, rowValues } from '../../../src/engine/compose';
 import { newFields } from '../../../src/engine/fields/stubs';
-import type { Cell, PlaceContext, SettingsSpec } from '../../../src/engine/kind';
+import { cellKey, type Cell, type Item, type PlaceContext, type SettingsSpec } from '../../../src/engine/kind';
+import { cellLevel } from '../../../src/engine/place';
 import { randF32 } from '../../../src/core/rng';
 import { posed } from '../engine/pose';
 
@@ -13,6 +14,13 @@ const BANDS = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]] as [number, numbe
 it('no two kinds share an id', () => expect(new Set(KINDS.map(k => k.id)).size).toBe(KINDS.length));
 
 describe.each(KINDS.map(k => [k.id, k] as const))('%s', (id, k) => {
+  /** The meshes that have a part in a level, each with a few of its pieces. */
+  const meshes = (item: Item<any, any>, level: number): [number, Item<any, any>][] => {
+    if (!item.groups) return [[0, item]];
+    const by = new Map<number, unknown[]>(); let first = 0;
+    for (const g of item.groups) { by.set(g.mesh ?? 0, [...by.get(g.mesh ?? 0) ?? [], ...item.pieces!.slice(first, first + g.count)]); first += g.count; }
+    return [...by].filter(([m]) => { const use = m ? k.levels[level]!.more![m - 1]! : k.levels[level]!; return use.corners || use.needs?.job; }).map(([m, pieces]) => [m, { ...item, pieces, groups: undefined }]);
+  };
   const scenes = SCENES[id] ?? [], items = scenes.flatMap(s => s.items);
   it('has scenes', () => expect(items.length).toBeGreaterThan(0));
 
@@ -40,25 +48,35 @@ describe.each(KINDS.map(k => [k.id, k] as const))('%s', (id, k) => {
       const reach = k.reachM(item) * 1.00001;
       k.levels.forEach((_, level) => {
         let far = 0, bad = 0, short = 0, parts = 0;
-        for (const c of posed(k, item, level).flat()) { const r = Math.hypot(...c.p); if (!Number.isFinite(r + c.n[0] + c.uv[0] + c.edge)) bad++; far = Math.max(far, r); if (Math.abs(Math.hypot(...c.n) - 1) > .01) short++; parts = Math.max(parts, c.part); }
+        for (const c of meshes(item, level).flatMap(([mesh, own]) => posed(k, own, level, undefined, undefined, mesh)).flat()) { const r = Math.hypot(...c.p); if (!Number.isFinite(r + c.n[0] + c.uv[0] + c.edge)) bad++; far = Math.max(far, r); if (Math.abs(Math.hypot(...c.n) - 1) > .01) short++; parts = Math.max(parts, c.part); }
         expect({ level, bad, short }).toEqual({ level, bad: 0, short: 0 }); expect(far).toBeLessThanOrEqual(reach); expect(far).toBeGreaterThan(0); expect(parts).toBeLessThan(65536);
       });
     }
   });
 
+  it('has groups that hold all their pieces', () => {
+    // Things of one form share one list: it is looked at once, at a dozen of its groups.
+    const seen = new Set<unknown>();
+    for (const item of items) if (item.groups && !seen.has(item.groups)) {
+      seen.add(item.groups); const step = Math.ceil(item.groups.length / 12);
+      expect(item.groups.reduce((a, g) => a + g.count, 0)).toBe(item.pieces!.length); let first = 0;
+      for (const [i, g] of item.groups.entries()) { const part = { ...item, pieces: item.pieces!.slice(first, first + g.count), groups: undefined }; first += g.count; if (i % step) continue; const l = k.levels.findIndex(x => !x.whole), m = g.mesh ?? 0, use = m ? k.levels[l]!.more![m - 1]! : k.levels[l]!; if (use.corners || use.needs?.job) for (const c of posed(k, part, l, 999, 300, m).flat()) expect(Math.hypot(...c.p.map((x, i) => x - g.at[i]! * (item.size ?? 1)))).toBeLessThanOrEqual(g.reachM * (item.size ?? 1) * 1.0001); }
+    }
+  });
+
   it('gives the same work back from its jobs', () => {
     for (const [name, job] of Object.entries(k.jobs ?? {})) for (const { data } of items.slice(0, 2)) {
-      const a = job.run(structuredClone(data)), b = job.run(data);
+      const of = job.of?.(data) ?? data, a = job.run(structuredClone(of)), b = job.run(of);
       expect(a.words.length === b.words.length && a.words.every((x, i) => x === b.words[i]) && a.index.every((x, i) => x === b.index[i]), name).toBe(true);
       expect(a.index.length % 3).toBe(0); expect(a.index.length).toBeGreaterThan(0);
     }
   });
 
   if (k.place) it('places the same things in any order of cells', () => {
-    const settings = Object.fromEntries(Object.entries((k.settings ?? {}) as SettingsSpec).map(([n, s]) => [n, s.default])), cells: Cell[] = Array.from({ length: 12 }, (_, i) => ({ frame: 'a/ground', level: 14, at: [i % 6, 5000 + i, 7000 - i] }));
+    const settings = Object.fromEntries(Object.entries((k.settings ?? {}) as SettingsSpec).map(([n, s]) => [n, s.default])), cells: Cell[] = k.place!.layers.flatMap((l: { cellM: number }, layer: number) => Array.from({ length: 6 }, (_, i): Cell => { const level = cellLevel(6e6, l.cellM), n = 2 ** level; return { frame: 'a/ground', level, at: [i, Math.floor(.3 * n) + i, Math.floor(.7 * n) - i], layer }; }));
     const all = (list: Cell[]) => new Map(list.map(c => {
       const ctx: PlaceContext<any> = { seed: 3, settings, body: { id: 'a', radiusM: 6e6, gravity: 9.8 }, fields: newFields().seal(), chance: (n, q) => randF32(c.at[0] * 7 + c.at[1], c.at[2], n, q) };
-      return [c.at.join(), plain([...k.place!.items(ctx, c)])];
+      return [cellKey(c), plain([...k.place!.items(ctx, c)])];
     }));
     const a = all(cells), b = all([...cells].reverse()); for (const [c, x] of a) expect(b.get(c)).toBe(x);
   });
