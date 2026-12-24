@@ -1,5 +1,6 @@
 /** Grown strokes and dots in the same small pictures as the owner's: node tools/drawn/run.mjs tools/drawn/blind.ts <hand.json> <work folder> */
-import { readFileSync, writeFileSync } from 'node:fs'; import { Hand } from '../../src/photometric/drawn/grow'; import { InkPage } from '../../src/photometric/drawn/page'; import { name, unit } from '../../src/photometric/drawn/chance';
+import { readFileSync, writeFileSync } from 'node:fs'; import { Hand, LAID } from '../../src/photometric/drawn/grow'; import { InkPage } from '../../src/photometric/drawn/page'; import { name, unit } from '../../src/photometric/drawn/chance';
+LAID.shake = +(process.env.SHAKE ?? LAID.shake); LAID.rough = +(process.env.ROUGH ?? LAID.rough);
 const [hand, T] = process.argv.slice(2) as [string, string], H = new Hand(JSON.parse(readFileSync(hand, 'utf8'))), rd = (k: string) => JSON.parse(readFileSync(`${T}/${k}-real.json`, 'utf8')) as { size: number; row: { w: number; long: number; bend: number; way: number[] } }[];
 for (const [kind, S] of [['stroke', 160], ['dot', 48]] as const) { const R = rd(kind), out: Uint8Array[] = []; for (let i = 0; i < R.length; i++) { const id = name(i, kind === 'dot' ? 1 : 2, 77), p = new InkPage(S, S), r = R[Math.floor(unit(id, 1) * R.length)]!, q = R[Math.floor(unit(id, 2) * R.length)]!;
   if (kind === 'dot') { const b = H.dot(r.size, id); p.blot(b, S / 2 + unit(id, 3), S / 2 + unit(id, 4), b.size * 2, 6.283 * unit(id, 5), [0, 0, 0], 1); }

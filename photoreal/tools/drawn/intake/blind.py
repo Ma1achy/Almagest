@@ -54,6 +54,7 @@ def judge(T):
     from sklearn.ensemble import RandomForestClassifier; from sklearn.linear_model import LogisticRegression; from sklearn.neighbors import KNeighborsClassifier; from sklearn.model_selection import cross_val_predict; from sklearn.preprocessing import StandardScaler; from sklearn.pipeline import make_pipeline; from sklearn.decomposition import PCA; from sklearn.metrics import roc_auc_score
     rng = np.random.default_rng(7); lines = []
     for kind, S in (('stroke', 160), ('dot', 48)):
+        if '--stroke' in sys.argv and kind == 'dot': continue
         a, b = (np.fromfile(os.path.join(T, '%s-%s.bin' % (kind, w)), np.uint8).reshape(-1, S, S) for w in ('real', 'grown')); n = min(len(a), len(b), 500); a, b = a[rng.permutation(len(a))[:n]], b[rng.permutation(len(b))[:n]]; fa = np.median(features(a[:160]), 0); best = None
         for blur in (.7, .9, 1.1, 1.3, 1.5):
             for vary in (.05, .1, .16, .22):
