@@ -6,6 +6,7 @@
  * version (stellar-source.wgsl). One march integrates both and records
  * transmittance for point stars.
  */
+import { DustShafts, SHAFT_CELLS, SHAFT_MOST } from './gpu/dust-shafts';
 import { computePipeline } from './gpu/pipelines';
 import { retire } from './gpu/retired';
 import { cameraEye, cameraFrame, cameraRotationMatrix, type CameraState } from '../core/camera';
@@ -739,7 +740,7 @@ export class DustVolume {
   /** One of the planes could not be made: the next frame makes them again. */
   remake(): void { this.halfW = this.halfH = this.emitCap = 0; }
   private gone = false;
-  destroy(): void { this.gone = true; this.pages?.destroy(); this.vt?.destroy(); }
+  destroy(): void { this.gone = true; this.shafts?.destroy(); this.pages?.destroy(); this.vt?.destroy(); }
 
   invalidate(): void {
     this.lastDeposit = '';
@@ -759,7 +760,7 @@ export class DustVolume {
 
   /** The march is still accumulating frames: keep drawing until it holds. */
   get accumulating(): boolean {
-    return this.enabled && (this.flows?.pending || (this.flows?.active && !this.flows.marchReady) || (this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES) || (this.vt !== null && !this.vt.settled)
+    return this.enabled && (this.shafts?.pending || this.flows?.pending || (this.flows?.active && !this.flows.marchReady) || (this.lastMarch !== '' && this.accFrames < DV_ACC_FRAMES) || (this.vt !== null && !this.vt.settled)
       || (!!this.pages && !this.drawsFlows && !!this.camera && this.closureKey !== '' && !this.pages.ready(this.camera, this.closureKey)));
   }
 
@@ -931,10 +932,27 @@ export class DustVolume {
   /** Fill the cells, once a camera and set of bands, after the starlight table of the same eye. Nothing where no galaxy has regions. */
   private fillRegions(p: GPUComputePassEncoder, group: GPUBindGroup, cells: GPUTexture): void {
     if (!this.regionPipe || !this.vt!.regions) return;
-    p.setPipeline(this.regionPipe);
+    if (!this.shafts?.begin(p)) p.setPipeline(this.regionPipe);
     p.setBindGroup(0, group);
     p.setBindGroup(1, this.vt!.bindGroup()!);
     p.dispatchWorkgroups(Math.ceil(cells.width / 8), Math.ceil(cells.height / 8), cells.depthOrArrayLayers);
+  }
+
+  private shafts: DustShafts | null = null;
+  private plainCells?: { cells: number; slices: number };
+  /** Shadows of the dust in the light of the brightest `count` regions (gpu/dust-shafts.ts); 0: none, and nothing of it is made. */
+  setShafts(count: number): void {
+    const n = Math.min(SHAFT_MOST, Math.max(0, Math.round(count)));
+    if (n === (this.shafts?.count ?? 0) || !this.vt || !this.regionLayout) return;
+    if (!this.shafts || !n) {
+      this.plainCells ??= { cells: this.regionCells.cells, slices: this.regionCells.slices };
+      Object.assign(this.regionCells, n ? SHAFT_CELLS : this.plainCells);
+      this.freeLayerSet();
+      this.remake();
+    }
+    this.shafts?.destroy();
+    this.shafts = n ? new DustShafts(this.device!, this.marchCode, this.regionLayout, this.vt.layout, n, () => this.onReady?.()) : null;
+    this.lastMarch = '';
   }
 
   private freeLayerSet(): void {
@@ -1113,7 +1131,7 @@ export class DustVolume {
   }
 
   private marchKey(depKey: string): string {
-    return `${depKey}|${this.nearKey}|${this.marchKeyIn}|${this.hiddenKey}|${this.tileReady}|${this.halfW}x${this.halfH}|${this.vt?.version ?? ''}`;
+    return `${depKey}|${this.nearKey}|${this.marchKeyIn}|${this.hiddenKey}|${this.tileReady}|${this.halfW}x${this.halfH}|${this.vt?.version ?? ''}${this.shafts?.key ?? ''}`;
   }
 
   /** A layer's light: its spectra and light-group sources, then the tree's fills. Returns whether it deposited. */
@@ -1241,6 +1259,8 @@ export class DustVolume {
     defer = false,
   ): { deposited: boolean; marched: boolean } {
     if (!this.ksPipes) return { deposited: false, marched: false };
+    if (this.shafts && this.vt?.active && this.enabled)
+      this.shafts.encode(this.vt.sceneKey, this.vt.brightRegions(this.eye), this.vt.bindGroup()!, this.clock.msPerPixel, this.converge);
     const depKey = this.depositKey(activeSlots, layer);
     const marchKey = this.marchKey(depKey);
     // Supplementary layers and the display march after them share the
@@ -1281,7 +1301,7 @@ export class DustVolume {
     // A page holds light by direction and four depths, too coarse for a stored flow near the eye.
     if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge && !this.drawsFlows) {
       this.pages.discs = this.pendingScene?.galaxies.map(g => g.place) ?? [];
-      const key = this.closureKey = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}`;
+      const key = this.closureKey = `${String(this.lutKey)}|${this.pendingScene?.key}|${this.tileReady}|${this.dustKey()}${this.shafts?.key ?? ''}`;
       if (march && this.pages.frame(enc, this.camera, this.obsNow!, key, this.vt!.bindGroup()!, this.closureFillBg!, this.closureNearBg!, this.pagePieces(cut))) {
         // The still camera's own mean starts from here, shown as far as it improves on the page.
         this.paged = true;

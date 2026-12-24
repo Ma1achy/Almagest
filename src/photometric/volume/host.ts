@@ -36,7 +36,7 @@ import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { clusterPrims, placeCluster } from './cluster';
 import { VtPrimKind } from './layout';
 import { Starlight, type StarlightRegion, type StarlightScene, eyeRows, mappedStars, starlightBudget } from './starlight';
-import { hiiFrameRow, hiiScene, HII_TABLE_ROWS, VtHii, type HiiScene } from './hii-gpu';
+import { hiiFrameRow, hiiScene, HII_TABLE_ROWS, regionScore, VtHii, type HiiScene } from './hii-gpu';
 import { sumOn, VtSum, type SumRegion } from './hii-sum';
 import { pnGalaxy, PN_TABLE_ROWS, VtPn } from './pn-gpu';
 import { VtTiles } from './tiles';
@@ -682,6 +682,13 @@ export class VtHost {
   }
   /** Whether any galaxy has H II regions of its own (region_froxel). */
   get regions(): boolean { return !!this.scene?.hii.regions.length && !this.refused; }
+  /** The regions drawn from rows of their own and how much each shows from this eye (gpu/dust-shafts.ts). */
+  brightRegions(eye: V3): { of: object; seat: number; score: number }[] {
+    const sc = this.scene;
+    if (!sc || this.refused) return [];
+    const at = sc.tree.systems.map(m => [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
+    return sc.hii.regions.flatMap(r => r.row >= 0 && r.share > 0 && r.stars > 0 ? [{ of: r, seat: r.row, score: r.share * regionScore(r, at[r.system]!) }] : []);
+  }
   /** The table the march reads the dust's own light from. */
   get eyeLight(): GPUTexture { return this.scene?.light.eye ?? this.flatAtlas; }
   /** The last fill of the starlight tables and its memory. */

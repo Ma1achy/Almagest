@@ -2730,6 +2730,7 @@ export class RenderResources {
     const data = this.currentData!;
     const w = Math.max(64, Math.floor(camera.width));
     const h = Math.max(64, Math.floor(camera.height));
+    this.dustVolume.setShafts(obs.dustShafts ?? 0);
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h, obs.shaderDebugMode === 5, true);
     const look = lookFor(obs);
     if (this.lookPass.prepare(look, w, h)) this.invalidateBindGroups();
@@ -3399,6 +3400,7 @@ export class RenderResources {
     const warmupFrames = Math.max(2, opts?.warmupFrames ?? 8);
 
     this.rebuildModelIfNeeded(params);
+    this.dustVolume.setShafts(obs.dustShafts ?? 0);
     this.ensureViewportBuffers(w, h);
 
     const benchTargetTex = dev.createTexture({
@@ -3797,6 +3799,7 @@ export class RenderResources {
     const data = this.currentData!;
     if (this.flowSpecs.length) {
       // A capture holds the flows it was asked for: their pieces and kernels first.
+      this.dustVolume.setShafts(obs.dustShafts ?? 0);
       this.ensureViewportBuffers(w, h);
       this.ensureBindGroups();
       this.dustVolume.flows.set(this.flowSpecs, galaxyScale(params));
@@ -3804,6 +3807,7 @@ export class RenderResources {
       this.lease!.check();
     }
     const camLocal = this.nearFlows(resolveCameraGeometry({ ...camera, width: w, height: h }, geometryPolicy, data.structureCtx.anchors));
+    this.dustVolume.setShafts(obs.dustShafts ?? 0);
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;
     let activeTotalSlots = macroAndLodSlots;

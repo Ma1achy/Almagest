@@ -351,6 +351,8 @@ export interface ObsState extends DarkObs, NumbersObs {
   provenanceFilter: -1 | 0 | 1 | 2;
   /** Legacy compatibility field. */
   dustStepsPerSlab?: number;
+  /** Shadows of the dust in the light of this many of the brightest star-forming regions (gpu/dust-shafts.ts); unset or 0: none. */
+  dustShafts?: number;
   /** Presentation Lupton brightness gain multiplier (default 1.0). */
   displayGainMult?: number;
   /** Meter a view with a star system in it for the galaxy, and let its suns and sunlit ground burn out. */
