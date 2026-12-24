@@ -35,7 +35,7 @@ export function drawGalaxy(g: Galaxy, e: Eye, mode: Mode, K: Kit, ask: Ask = {})
   const sizes: [number, number][] = [], fresh = new Set<number>();
   let kept = 0; const set = K.dots.meta.size as number[];
   const line = (at: (s: number) => [number, number, number] | null, n: number, draw: (q: number[], cut: number, d: number) => void) => { let q: number[] = [], c = 0, d = 0, m = 0; const go = () => { if (q.length > 7) draw(q, c / m, d / m); q = []; c = d = m = 0; };
-    for (let i = 0; i <= n; i++) { const p = at(i / n); if (!p) { go(); continue; } const [x, y, z] = project(e, p[0], p[1], p[2]); if (z < 0) { go(); continue; } q.push(x, y); c += x > 0 && y > 0 && x < e.w && y < e.h ? L[Math.floor(y) * e.w + Math.floor(x)]! * dust.at(x, y, z) ** .5 : 0; d += z; m++; } go(); };
+    for (let i = 0; i <= n; i++) { const p = at(i / n); if (!p) { go(); continue; } const [x, y, z] = project(e, p[0], p[1], p[2]); if (z < 0 || x > 0 && y > 0 && x < e.w && y < e.h && L[Math.floor(y) * e.w + Math.floor(x)]! < .1) { go(); continue; } q.push(x, y); c += x > 0 && y > 0 && x < e.w && y < e.h ? L[Math.floor(y) * e.w + Math.floor(x)]! * dust.at(x, y, z) ** .5 : 0; d += z; m++; } go(); };
   if (ask.lines !== false && !ask.dotsOnly) {
     const kinds = K.strokes.meta.kind as string[], pool = (k: string[]) => kinds.map((q, i) => ({ q, i })).filter(a => k.includes(a.q)).map(a => a.i), long = pool(['plain', 'spurred', 'broken', 'WP', 'WS', 'WK', 'WB']), faint = pool(['faint', 'broken', 'WF', 'WD', 'WK']);
     for (let k = 0; k < g.arms; k++) { const r0 = g.rTip, r1 = Math.min(g.rEnd[k % g.rEnd.length]!, 2.7), W = .035 + .05 * .5;

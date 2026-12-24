@@ -41,7 +41,7 @@ export class Hand {
     const row = p.long * (1 - t) + q.long * t, at = (v: number) => { const end = Math.min(.25 * row, .45 * len), f = v < end ? v / row : v > len - end ? 1 - (len - v) / row : end / row + (v - end) / Math.max(len - 2 * end, 1e-6) * (1 - 2 * end / row); return Math.min(Math.max(f, 0), 1) * (m - 1); };
     const read = (r: number[], f: number) => { const i = Math.min(Math.floor(f), m - 2), g = f - i; return r[i]! * (1 - g) + r[i + 1]! * g; };
     const waves: [number, number, number][] = []; BANDS.forEach(([lo, hi], b) => { const amp = p.spec[b]! * (1 - t) + q.spec[b]! * t; for (let k = 0; k < 3; k++) waves.push([amp * Math.SQRT2 / Math.sqrt(3), lo + (hi - lo) * unit(seed, 70 + 3 * b + k), 6.2832 * unit(seed, 90 + 3 * b + k)]); });
-    const quick = [0, 1, 2, 3].map(k => [p.rough * Math.SQRT1_2, .08 + .3 * unit(seed, 110 + k) + .06 * k, 6.2832 * unit(seed, 120 + k)] as const);
+    const quick = [0, 1, 2, 3].map(k => [1.25 * p.rough * Math.SQRT1_2, .08 + .3 * unit(seed, 110 + k) + .06 * k, 6.2832 * unit(seed, 120 + k)] as const);
     for (let i = 0; i < n; i++) {
       const a = Math.max(i - 1, 0), b = Math.min(i + 1, n - 1), tx = path[2 * b]! - path[2 * a]!, ty = path[2 * b + 1]! - path[2 * a + 1]!, l = Math.hypot(tx, ty) || 1, v = s[i]! / width, f = at(v); let off = 0; for (const [amp, fr, ph] of waves) off += amp * Math.sin(6.2832 * fr * v + ph);
       off *= wobble * width; x[i] = path[2 * i]! - ty / l * off; y[i] = path[2 * i + 1]! + tx / l * off; const u = read(this.weight, f); let g = 0; for (const [amp, fr, ph] of quick) g += amp * Math.sin(6.2832 * fr * v + ph); w[i] = Math.max(.3, u + OWN * (read(p.width, f) - u) + OTHER * (read(q.width, f) - u) + g) * width;

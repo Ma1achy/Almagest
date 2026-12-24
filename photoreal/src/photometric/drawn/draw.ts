@@ -1,9 +1,10 @@
 /** The drawn stage on the processor: the twin of stage.ts and its shaders, step for step. Tests and offline pictures use it. */
 import type { DrawnScene } from './anchors';
 import { unit } from './chance';
+import { dryFor, settle } from './dry';
 import type { Hand } from './grow';
 import { byHand } from './hand';
-import { InkPage, type Bite, type Rgb, type Sheet } from './page';
+import { InkPage, type Rgb, type Sheet } from './page';
 import type { Mode } from './paper';
 import { Cells, coverOf, grown } from './tone';
 
@@ -20,17 +21,18 @@ export function markOf(id: number, big: number, near: number, pen: number): { fo
 export const nearness = (home: number, depth: number) => Math.min(1.35, Math.max(.75, home / depth));
 
 /** `shown`: the engine's picture, light 0 to 1 as encoded for the screen. `home`: distance at which marks have their plain size. */
-export function drawPoints(page: InkPage, see: See, home: number, scene: DrawnScene, shown: Float32Array, D: Drawings, ask: Ask, bite?: Bite): { placed: Placed[]; cover: Float32Array } {
+export function drawPoints(page: InkPage, see: See, home: number, scene: DrawnScene, shown: Float32Array, D: Drawings, ask: Ask, tooth?: Float32Array): { placed: Placed[]; cover: Float32Array } {
   const { w, h } = page, A = scene.anchors, cells = new Cells(w, h, 12), cover = shown.map(v => coverOf(v, true)), placed: Placed[] = [], at: ([number, number, ReturnType<typeof markOf>] | null)[] = [];
   cells.wantFrom(cover);
   for (let i = 0; i < A.n; i++) { const p = see(A.x[i]!, A.y[i]!, A.z[i]!); if (!p || p[0] < -20 || p[1] < -20 || p[0] > w + 20 || p[1] > h + 20) { at.push(null); continue; } const m = markOf(A.id[i]!, A.big[i]!, nearness(home, p[2]), ask.pen); at.push([p[0], p[1], m]); cells.offer(p[0], p[1], m.ink); }
   cells.finish(); const ink = (heat: number): Rgb => ask.colour ? ask.mode.inks[heat]! : ask.mode.ink;
-  for (const s of scene.strands) { const q: number[] = []; let light = 0, n = 0, depth = 0; const go = () => { if (n > 3) { const amp = grown(s.order, light / n, .5); if (amp) page.stroke(byHand(q, ask.pen * Math.min(1.3, nearness(home, depth / n)) * s.weight * Math.sqrt(amp), s.id, 1.3 * ask.wobble), ask.mode.ink, 1, bite); } q.length = 0; light = n = depth = 0; };
+  for (const s of scene.strands) { const q: number[] = []; let light = 0, n = 0, depth = 0; const go = () => { if (n > 3) { const amp = grown(s.order, light / n, .5); if (amp) page.stroke(byHand(q, ask.pen * Math.min(1.3, nearness(home, depth / n)) * s.weight * Math.sqrt(amp), s.id, 1.3 * ask.wobble), ask.mode.ink); } q.length = 0; light = n = depth = 0; };
     for (let i = 0; i < s.at.length; i += 3) { const p = see(s.at[i]!, s.at[i + 1]!, s.at[i + 2]!); if (!p) { go(); continue; } q.push(p[0], p[1]); depth += p[2]; n++; if (p[0] >= 0 && p[1] >= 0 && p[0] < w && p[1] < h) light += shown[Math.floor(p[1]) * w + Math.floor(p[0])]!; } go(); }
   for (let i = 0; i < A.n; i++) { const p = at[i]; if (!p) continue; const [x, y, m] = p, g = grown(A.rank[i]!, cells.at(x, y)); if (!g) continue; const id = A.id[i]!, side = m.size * Math.sqrt(g), c = ink(A.heat[i]!), made = m.form !== 2 && !!D.hand && unit(id, 40) > ask.own; placed.push({ index: i, x, y, size: side, form: (['dot', 'knot', 'star'] as const)[m.form], made });
-    if (m.form === 2) { const a = (unit(id, 22) - .5) * .7, k = side * 1.15; page.stamp(D.stars, scene.star[i]!, x, y, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), c, 1, bite); }
-    else if (made) { const pt = m.form ? 8 : 3.2 + 2 * unit(id, 41), b = D.hand!.dot(pt, id); page.blot(b, x, y, side * .5 * (b.size / pt), unit(id, 22) * 6.283185, c, 1, bite); }
-    else { const f = scene.face[i]!, a = unit(id, 22) * 6.283185, k = side / D.dots.fill[f]!; page.stamp(D.dots, f, x, y, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), c, 1, bite); } }
+    if (m.form === 2) { const a = (unit(id, 22) - .5) * .7, k = side * 1.15; page.stamp(D.stars, scene.star[i]!, x, y, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), c, 1); }
+    else if (made) { const pt = m.form ? 8 : 3.2 + 2 * unit(id, 41), b = D.hand!.dot(pt, id); page.blot(b, x, y, side * .5 * (b.size / pt), unit(id, 22) * 6.283185, c, 1); }
+    else { const f = scene.face[i]!, a = unit(id, 22) * 6.283185, k = side / D.dots.fill[f]!; page.stamp(D.dots, f, x, y, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), c, 1); } }
+  const dry = dryFor(ask.mode.id); if (dry && tooth) settle(page, tooth, Math.sqrt(tooth.length), dry);
   return { placed, cover };
 }
 /** Drawn cover against wanted, RMS over squares of the page. */

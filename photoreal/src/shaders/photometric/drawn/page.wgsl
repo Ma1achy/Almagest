@@ -11,7 +11,12 @@ fn soft(b: f32, s: f32) -> f32 { if (s <= 0.5) { return b - (1.0 - 2.0 * s) * b 
   let p = floor(pos.xy); let t = 1.0 + (sheet(p) - 1.0) * d.look.x; var b = d.field.rgb * t; if (d.field.w > 0.5) { b = vec3f(soft(d.field.r, t.r), soft(d.field.g, t.g), soft(d.field.b, t.b)); }
   let e = min(p, d.page.xy - 1.0 - p); let v = d.look.y * 0.7 * (1.0 - (1.0 - exp(-pow(e.x / 60.0, 1.4))) * (1.0 - exp(-pow(e.y / 60.0, 1.4)))); b *= 1.0 - v;
   var i = textureLoad(ink_page, vec2i(p), 0);
-  // Dry medium: the peaks of the paper take it first. The paper's own light stands for its height in its alpha.
-  if (d.ink.w > 0.0 && i.a > 0.0) { let n = vec2i(textureDimensions(paper)); let h = textureLoad(paper, wrap(vec2i(p), n), 0).a; let press = i.a * (1.25 - 0.25 * d.ink.w); let bite = clamp((h - (1.0 - press)) / 0.22 + 0.5, 0.0, 1.0); let a = i.a * (1.0 - d.ink.w) + d.ink.w * bite * min(1.0, 0.55 + 0.5 * i.a); i = i * (a / i.a); }
+  // Dry media: what lies on the page is pressure. The peaks of the paper take it first, and loose dust from near by fills the hollows. The paper's light stands for its height in its alpha.
+  if (d.ink.w > 0.0) {
+    let n = vec2i(textureDimensions(paper)); let h = textureLoad(paper, wrap(vec2i(p), n), 0).a; let last = vec2i(d.page.xy) - 1; let reach = d.dry.z; var near = vec4f(0.0);
+    for (var k = 0; k < 12; k++) { let r = reach * select(0.45, 1.0, k > 4); let t = f32(k) * 2.4; near += textureLoad(ink_page, clamp(vec2i(p + r * vec2f(cos(t), sin(t))), vec2i(0), last), 0) / 12.0; }
+    let press = i.a; let stick = clamp((h - 1.0 + press * 1.1) / 0.16 + 0.5 * min(1.0, press / 0.3), 0.0, 1.0); let a = press * (1.0 - d.ink.w) + d.ink.w * stick * min(1.0, 0.5 + 0.62 * press);
+    let dust = near.a * d.dry.y * (0.55 + 0.45 * (1.0 - h)); let all = min(d.dry.x, 1.0 - (1.0 - a) * (1.0 - dust)); var c = vec3f(0.0); if (press > 0.002) { c += i.rgb / press * a; } if (near.a > 0.002) { c += near.rgb / near.a * dust; } i = vec4f(c / max(a + dust, 1e-5) * all, all);
+  }
   return vec4f(clamp(b * (1.0 - i.a) + i.rgb, vec3f(0.0), vec3f(1.0)), 1.0);
 }

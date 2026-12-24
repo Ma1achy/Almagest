@@ -32,6 +32,12 @@ export interface Dab { x: number; y: number; dir: number; long: number; wide: nu
 /** Four leanings that add up to nothing, each without change of lightness: warm, cool, rose, green. */
 const lift = (r: number, g: number, b: number) => { const l = .3 * r + .59 * g + .11 * b; return [r - l, g - l, b - l] as const; }, WARM = lift(.6, .1, -.75), ROSE = lift(.5, -.32, .4);
 export const LEAN = [WARM, ROSE, WARM.map(v => -v), ROSE.map(v => -v)] as readonly (readonly number[])[];
+/**
+ * Measured on eight paintings (tools/drawn/intake/dabs.py): a dab is 0.5 to 1.1 % of the picture's height wide and 2.7 to 5 times as long; inside a hand's breadth colour
+ * varies as much as lightness, rose to green as much as warm to cool; the darkest paint is a cool L of 20 to 48, never black. So light keeps its order, and starts higher.
+ */
+export const DARKEST = [.2, .21, .32] as const;
+export const raised = (c: number, k: number) => DARKEST[k]! + (1 - DARKEST[k]!) * c;
 export interface Canvas { w: number; h: number; rgb: Float32Array; high: Float32Array; put: number }
 export const canvas = (w: number, h: number, ground: readonly [number, number, number]): Canvas => { const rgb = new Float32Array(3 * w * h); for (let i = 0; i < 3 * w * h; i++) rgb[i] = ground[i % 3]!; return { w, h, rgb, high: new Float32Array(w * h), put: 0 }; };
 /** The finished colour of a dab: mean of the picture under it, leaned. The lean is cut to the room the colour has, equally for all four, so that the mean stays. */

@@ -10,6 +10,7 @@ import { cameraEye, cameraFocalPx, cameraFrame, cameraRotationMatrix, type Camer
 import { resolveWgslModule } from '../gpu/wgsl-modules';
 import type { ProceduralGalaxyParams } from '../types';
 import type { DrawnScene } from './anchors';
+import { dryFor } from './dry';
 import { Hand, type HandData } from './grow';
 import { MODES, toothOf, type ModeId } from './paper';
 import type { AnchorRequest } from './worker';
@@ -17,14 +18,14 @@ import type { AnchorRequest } from './worker';
 export interface DrawnSettings { mode: ModeId; pen?: number; colour?: boolean; /** Share of the owner's own dots; the rest are grown from the learned hand. */ own?: number; wobble?: number }
 export const DRAWN = { pen: 1, own: .35, wobble: 1, cell: 12, anchors: 160000, layers: 256, stars: 160 } as const;
 export const drawnShader = (file: 'cells' | 'marks' | 'page') => resolveWgslModule(file + '.wgsl', { 'common.wgsl': common, 'cells.wgsl': cellsWgsl, 'marks.wgsl': marksWgsl, 'page.wgsl': pageWgsl });
-const FLOATS = 40 + 60;
+const FLOATS = 44 + 60;
 
 /** The uniform of common.wgsl. */
 export function drawnUniform(camera: CameraState, s: DrawnSettings, w: number, h: number, anchors: number, rows: number, paper: number): Float32Array<ArrayBuffer> {
-  const out = new Float32Array(FLOATS), r = cameraRotationMatrix(camera), f = cameraFrame(camera), eye = cameraEye(camera), m = MODES[s.mode], dpr = Math.max(1, h / 1000);
+  const out = new Float32Array(FLOATS), r = cameraRotationMatrix(camera), f = cameraFrame(camera), eye = cameraEye(camera), m = MODES[s.mode], dry = dryFor(s.mode), dpr = Math.max(1, h / 1000);
   out.set([r[0]!, r[1]!, r[2]!, .5 * w, r[3]!, r[4]!, r[5]!, .5 * h, r[6]!, r[7]!, r[8]!, f.shift, ...f.origin, cameraFocalPx(camera)]); out.set([w, h, DRAWN.cell * dpr, (s.pen ?? DRAWN.pen) * dpr], 16);
   new Uint32Array(out.buffer).set([Math.ceil(w / (DRAWN.cell * dpr)) + 1, Math.ceil(h / (DRAWN.cell * dpr)) + 1, anchors, Number(s.colour ?? m.colour)], 20);
-  out.set([Math.max(.5, Math.hypot(...eye)), s.own ?? DRAWN.own, camera.nearClip ?? .012, rows, ...m.ink, m.tooth, ...m.field, Number(m.blend === 'soft-light'), m.grain, m.vignette, paper / (512 * dpr), s.wobble ?? DRAWN.wobble], 24); m.inks.forEach((c, i) => out.set(c, 40 + 4 * i)); return out;
+  out.set([Math.max(.5, Math.hypot(...eye)), s.own ?? DRAWN.own, camera.nearClip ?? .012, rows, ...m.ink, dry?.tooth ?? 0, ...m.field, Number(m.blend === 'soft-light'), m.grain, m.vignette, paper / (512 * dpr), s.wobble ?? DRAWN.wobble, dry?.most ?? 1, dry?.dust ?? 0, (dry?.rub ?? 0) * dpr, 0], 24); m.inks.forEach((c, i) => out.set(c, 44 + 4 * i)); return out;
 }
 
 /** The pen's lines as pieces the card can place: weight and sidestep along them come from the hand, in line widths. */
