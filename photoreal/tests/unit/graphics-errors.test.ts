@@ -269,3 +269,11 @@ it('does not draw the same picture again and again while a scene is being built'
   expect(Small.frames).toBe(n);
   Small.waiting = false; session.markDirty(); await frame(1); expect(Small.frames).toBe(n + 1);
 });
+
+it('stays under the memory meant for the machine: one step a frame, on the same device, and gives up when nothing is left', async () => {
+  const { frame, gpu, session, device, devices } = await start(); await frame(2);
+  Small.shedding = ['pages', 'ground']; gpu.mostBytes = 10; gpu.memory!.liveBytes = 1e9;
+  for (let i = 0; i < 6; i++) { session.markDirty(); await frame(); }
+  expect(gpu.reliefs).toBe(2); expect(Small.shedding).toEqual([]);
+  expect([devices.length, device().destroyed, Small.made, gpu.telemetry.gpuTier]).toEqual([1, 0, 1, 0]);
+});

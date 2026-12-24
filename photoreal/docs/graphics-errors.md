@@ -17,6 +17,7 @@ Code: `gpu/faults.ts` (our own errors), `gpu/context.ts` (what follows from each
 | A failed readback map | device destroyed | the reader gets the error, nothing else happens |
 | A refused readback | device destroyed | the reader gets an error in place of old contents; what the work was to leave behind is made again |
 | Out of memory (scope, uncaptured, or a failed array) | device destroyed, one quality tier down for the page's life | caches go in a fixed order, one step an error: pages and copies of the dust march, film preview, dark matter view, earlier scenes, transfer plans; ground pages but one layer; film planes. Then all resources again on the same device, one tier down, at most two |
+| More memory held than meant for the machine (three quarters of `memory-budget.ts`: 3 GB on a desktop, 1.1 GB on a phone) | nothing watched it | the same steps, one a frame, before anything is refused; quality stays |
 | A refused sort pipeline | device destroyed | resources again on the same device with smaller sort groups |
 | HDR canvas or display pipeline refused | device destroyed | SDR from the next frame |
 | The resources cannot be made (exception, a table that does not load) | device destroyed | again on the same device up to three times, then a sentence and a button |
@@ -37,3 +38,13 @@ One window event, `rosse:engine`, sent when the state or its sentence changes. `
 ## In normal running
 
 A frame goes in as many submissions as the budget asks for (`gpu/submit-budget.ts`). A piece that holds one pass is finished and sent in an error scope of its own (`gpu/pieces.ts`), so its refusal names the pass; the whole frame counts as missing even so, and the clock learns nothing from it. The pieces after a refused one still run: until the browser reports the refusal, and the last picture covers the canvas, that frame can be seen without the pass. A frame in one submission has no scope a pass. New is a copy of the finished picture, at most 1600 pixels wide, when the view has settled or every 8 s while it changes; it goes with the frame's own commands and is read back without waiting.
+
+## Other machines
+
+Read from the code, not tried on one: a PC with an RTX 2080 SUPER (8 GB of its own, Chrome on Direct3D 12).
+
+- **Asked of the device:** nothing beyond the standard's own minimum but larger buffers where the adapter has them (at most 256 MB, bindings 128 MB). Two optional features, `timestamp-query` and `float32-blendable`; the engine draws without either. No half floats in shaders (`f16`), no subgroups, no filtering of 32-bit textures.
+- **Time limit of the driver.** Windows resets it after about 2 s in one piece of work. The march is cut from the first frame on by an assumed cost (that of a phone) to 120 ms, and the passes round it go one to a submission until eight frames were quick. Not divided further, so without a proven most: a very crowded tile in the raster, the whole telescope transform, dark matter columns that cover the picture (`docs/gpu-work.json`).
+- **First compile** is slower there than on a Mac. It runs in the background; what is still made on the spot is listed in `docs/start.md`.
+- **Timestamps** come in steps of 100 microseconds in Chrome. They only refine the estimate; a pass timed as 0 is ignored.
+- **Not checked:** differences in rounding and in what a shader makes of infinities, colours on that screen, and any speed. `?record` gives a file with the machine's limits, frame times and errors.
