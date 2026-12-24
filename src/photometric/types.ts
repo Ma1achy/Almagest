@@ -365,6 +365,8 @@ export interface ObsState extends DarkObs {
   universeSky?: boolean;
   /** Address of the catalogue's galaxy that the scene is, as text; absent for a scene that is no record. */
   universeAt?: string;
+  /** Near a star, planet or hole the galaxy round the camera is read from a store by direction (volume/far-sky.ts). */
+  farSky?: boolean;
   /** Milky Way foreground stars, independent of the extragalactic field (default on). */
   enableForegroundStars?: boolean;
   spikeMode?: DiffractionSpikeMode;

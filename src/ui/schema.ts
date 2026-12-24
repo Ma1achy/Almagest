@@ -510,6 +510,7 @@ export function createSchema(session: RendererSession, actions: {
   defaults = {};
   o('enableDeepField', 'Background galaxies',{help:'Include distant galaxies behind the target.'});
   o('universeSky', 'Real places', {read:()=>!!obs.universeSky, visibleWhen:()=>!!obs.enableDeepField, help:'The galaxies behind are those of one seeded universe. Choose one, fly to it. The first sky takes a minute.'});
+  o('farSky', 'Keep the far sky', {read:()=>!!obs.farSky, help:'Inside a galaxy, keep its light and dust by direction and march again only what has shifted.'});
   o('compactBackground', 'Arcminute field', {read:()=>!!obs.compactBackground, visibleWhen:()=>!!obs.enableDeepField && !obs.universeSky});
   o('deepFieldDensity', 'Galaxy density', {requires: 'enableDeepField', range: [0, 2.5, .01], visibleWhen: () => !!obs.enableDeepField && !obs.universeSky});
   o('enableForegroundStars', 'Foreground stars', {read:()=>!!obs.enableForegroundStars, help:'Include Milky Way stars in front of the target.'});

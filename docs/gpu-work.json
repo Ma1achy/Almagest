@@ -18,6 +18,8 @@
     {"file": "src/photometric/dust-volume.ts", "sites": 1, "pass": "dust march, one kernel", "grows": "pixels x steps", "worst": "1512 x 945 rays; until the split kernels are there", "bound": "budget"},
     {"file": "src/photometric/volume/closure.ts", "sites": 1, "pass": "closure march: build, near, fill", "grows": "pixels x steps x points", "worst": "a page of 1512 x 945 and its margin; near and fill 1512 x 945", "bound": "budget"},
     {"file": "src/photometric/volume/closure.ts", "sites": 3, "pass": "closure read: settle, old, new", "grows": "pixels", "worst": "2 x 1512 x 945", "bound": "alone"},
+    {"file": "src/photometric/volume/far-sky.ts", "sites": 1, "pass": "closure march: tiles of the far sky", "grows": "tiles a frame x points x steps", "worst": "4 tiles of 68 x 68, 4 rays a texel: 74 000 rays", "bound": "budget"},
+    {"file": "src/photometric/volume/far-sky.ts", "sites": 1, "pass": "far sky read", "grows": "pixels", "worst": "1512 x 945, 4 layers, at most 68 loads and 3 searches of 32 a layer", "bound": "alone"},
     {"file": "src/photometric/renderer.ts", "sites": 1, "pass": "bake turbulence", "grows": "fixed", "worst": "128 x 128 x 128", "bound": "load"},
     {"file": "src/photometric/renderer.ts", "sites": 1, "pass": "display (bundle)", "grows": "pixels", "worst": "3024 x 1890", "bound": "alone"},
     {"file": "src/photometric/renderer.ts", "sites": 1, "pass": "exposure alone", "grows": "fixed", "worst": "1 group", "bound": "fixed"},

@@ -68,6 +68,8 @@ import dustVolumeSpatialWgsl from '../shaders/photometric/dust-volume-spatial.wg
 import dustClosureWgsl from '../shaders/photometric/dust-closure.wgsl?raw';
 import dustClosureMarchWgsl from '../shaders/photometric/dust-closure-march.wgsl?raw';
 import dustClosureReadWgsl from '../shaders/photometric/dust-closure-read.wgsl?raw';
+import farSkyWgsl from '../shaders/photometric/far-sky.wgsl?raw';
+import farSkyReadWgsl from '../shaders/photometric/far-sky-read.wgsl?raw';
 import layerFrontWgsl from '../shaders/photometric/body/front.wgsl?raw';
 import { BodyPass } from './body/pass';
 import { systemFrames, type BodyScene } from './body/scene';
@@ -204,6 +206,7 @@ export function resolveShaderImports(src: string): string {
     'dust-volume-jitter.wgsl': dustVolumeJitterWgsl,
     'dust-knots.wgsl': dustKnotsWgsl,
     'dust-closure.wgsl': dustClosureWgsl,
+    'far-sky.wgsl': farSkyWgsl,
     'dust-volume-integrate.wgsl': dustVolumeIntegrateWgsl,
     'stellar-field.wgsl': stellarFieldWgsl,
     'dust-field.wgsl': dustFieldWgsl,
@@ -1010,6 +1013,7 @@ export class RenderResources {
       spatial: dustVolumeSpatialWgsl,
       closureMarch: resolveShaderImports(dustClosureMarchWgsl),
       closureRead: resolveShaderImports(dustClosureReadWgsl),
+      farSky: resolveShaderImports(farSkyReadWgsl),
       front: layerFrontWgsl,
       flow: flowWgsl,
     })));
@@ -1955,6 +1959,7 @@ export class RenderResources {
     this.owner.sanitise(f32.subarray(0, 60));
     this.owner.sanitise(f32.subarray(64));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
+    this.dustVolume.farSky.on = !!obs.farSky;
     if (this.dustVolume.noteInputs(this.dustVolumeVol, this.obsF32, this.camOpticsF32, position, effCamera)) this.invalidateBindGroups();
     return activeSlots;
   }
