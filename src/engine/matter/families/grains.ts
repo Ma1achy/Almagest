@@ -55,9 +55,9 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
       let reach = a.y;
       let there = select(0.0, 1.0, mr(id, 2) < many);
       let x = min(d / reach, 1.0);
-      let out = a.zw;
+      let away = a.zw;
       let tilt = 1.6 * thick * (vec2f(mr(id, 3), mr(id, 4)) - 0.5);
-      let rise = out * (thick * mix(2.0 * smoothstep(0.72, 0.9, x), x / reach, round)) + tilt * (1.0 - round);
+      let rise = away * (thick * mix(2.0 * smoothstep(0.72, 0.9, x), x / reach, round)) + tilt * (1.0 - round);
       slope = (at.u * rise.x + at.v * rise.y) * f;
       cover = mix(cover, there * past_line((reach - d) * s, fp), f);
       made = one_of(r.share, 3u, mr(id, 5), f);

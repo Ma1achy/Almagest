@@ -54,16 +54,16 @@ fn wave3(at: vec3f, s: u32) -> vec4f {
 // A broken or worn face: slope (xyz) and the spread of slope too fine to see (w). high: height of its bumps on a metre, falling as length to the
 // 0.8 as on broken rock; big: its longest bump. Five lengths, each 0.3 of the last; one under a pixel costs no reads.
 fn bumps(p: vec3f, high: f32, big: f32, fp: f32, s: u32) -> vec4f {
-  var out = vec4f(0.0);
+  var sum = vec4f(0.0);
   var l = max(big, 1e-4);
   for (var i = 0u; i < 5u; i++) {
     let steep = high * pow(l, -0.2);
     let f = shows(l, fp);
-    if (f > 0.0 && high > 0.0) { out += vec4f(wave3(p / l + vec3f(f32(i) * 17.3), s + i).xyz * (steep * f), 0.0); }
-    out.w += (1.0 - f * f) * steep * steep * 1.18;
+    if (f > 0.0 && high > 0.0) { sum += vec4f(wave3(p / l + vec3f(f32(i) * 17.3), s + i).xyz * (steep * f), 0.0); }
+    sum.w += (1.0 - f * f) * steep * steep * 1.18;
     l *= 0.3;
   }
-  return out;
+  return sum;
 }
 
 struct Cell { id: u32, edge: f32, to: vec3f, id2: u32, to2: vec3f }   // of the nearest middle: its number, how far its border is, the way to it (of cells3 on the askew grid); id2, to2: the next nearest; in cells

@@ -119,6 +119,7 @@ So a near surface costs about 100 hash reads a pixel, a far one almost none; no 
 - `between` changes a substance in one step at the middle when the two rows do not share it.
 - The endless maker makes natural ground only: no people's plaster, no beast's coat, nothing under `imagined`. No score of taste; nothing is thrown out.
 - Families still missing: weave and rope, glass, foil, skin, scale, feather and fur, shell and horn, bark, fungus, living light, liquids, thatch.
+- Not from this work: three tests of the whole suite fail here and in the same way on `foundation-next` c498408d (merger flux in `splat.test.ts`, barred gas in `ism-continuity.test.ts`, browser refusal in `soft-browser.test.ts`).
 - The offline makers were read for numbers and ways; no pair of OLD and NEW pictures was made, and no maker has switched over.
 
 ## Of the catalogue
