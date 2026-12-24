@@ -218,6 +218,8 @@ export class RendererSession {
         if (this.universeAsked && !this.universe) this.universe = u; else u.close();
       }).catch((e: unknown) => console.error('The catalogue cannot be opened; the painted sky stays.', e));
     }
+    // A link or an undone step names another galaxy.
+    if (this.universe?.elsewhere()) { this.universe.close(); this.universe = null; this.universeAsked = false; return; }
     this.universe?.tick(dt, fly);
   }
 
@@ -584,8 +586,12 @@ export class RendererSession {
     }
 
     if (this.camera.mode === 'fly') {
+      // Between galaxies the way to the nearest sets the pace.
+      const pace = this.universe?.pace() ?? 1, speed = this.camera.flySpeed;
+      if (pace > 1) this.camera.flySpeed = (speed ?? 1.8) * pace;
       const moved = stepFlyCamera(this.camera, fly, dtSec, this.renderer.getStructureAnchors(),
         this.flightFrames());
+      if (pace > 1) this.camera.flySpeed = speed;
       if (moved) this.dirty = true;
     }
     this.followUniverse(dtSec, fly);

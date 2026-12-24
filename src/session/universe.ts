@@ -107,9 +107,20 @@ export class Universe implements SkySource {
     this.host.markDirty();
   }
   get ready() { return !!this.stage; }
+  /** The settings name another galaxy than the one the scene is. */
+  elsewhere() { return !this.next && !this.voyage && (this.host.obs.universeAt ?? '') !== (this.stage.own ? '' : this.stage.key); }
+  /** How many times faster than beside a galaxy a flight may go: by the way to the nearest listed one, past 45 scene units. */
+  pace(): number {
+    if (!this.stage || !this.listing || !this.empty) return 1;
+    const eye = between(this.listing.from, this.eye());
+    let least = Infinity;
+    for (const s of this.galaxies()) least = Math.min(least, Math.hypot(s.at[0] - eye[0], s.at[1] - eye[1], s.at[2] - eye[2]));
+    return Math.max(1, Math.min(1e6, least * 1000 / this.unitKpc() / 45));
+  }
   /** The scene as it is when nothing of it moved: a preset or an edit changes the guest, or makes a guest of a record. */
   edited(): void {
     if (!this.stage || this.next) return;
+    delete this.host.obs.universeAt;
     this.stage = { ...this.stage, params: structuredClone(this.host.params), seen: { ...guest(this.stage.key, this.host.params), at: this.stage.seen.at }, own: true };
     this.kept.set(this.stage.key, this.stage);
   }
@@ -264,6 +275,8 @@ export class Universe implements SkySource {
     if (r.canPrepare && r.sceneState(n.params) === 'none' && performance.now() - this.since < 8000) { r.prefetchScenario?.(n.params); return; }
     const at = this.eye(), rows = this.rows(), { params, obs, camera } = this.host, old = this.unitKpc(), speed = camera.flyVel ?? [0, 0, 0], from = this.stage.axes;
     this.next = null;
+    // What was changed by hand stays changed.
+    if (JSON.stringify(params) !== JSON.stringify(this.stage.params)) this.edited();
     this.empty = true; this.hidden = new Set();
     for (const k of Object.keys(params) as (keyof ProceduralGalaxyParams)[]) delete params[k];
     Object.assign(params, structuredClone(n.params));
@@ -282,7 +295,10 @@ export class Universe implements SkySource {
   /** The galaxy of the sky under a point of the picture, in the camera's pixels. */
   pick(x: number, y: number): Found | null {
     if (!this.stage || !this.listing) return null;
-    const c = this.host.camera, z = c.digitalZoom ?? 1, s = pickSpot(spots(this.view(), this.galaxies()).filter(q => !this.hidden.has(q.seen.key)), c.width / 2 + (x - c.width / 2) / z, c.height / 2 + (y - c.height / 2) / z);
+    const c = this.host.camera, z = c.digitalZoom ?? 1, all = spots(this.view(), this.galaxies()), px = c.width / 2 + (x - c.width / 2) / z, py = c.height / 2 + (y - c.height / 2) / z;
+    // The galaxy drawn in full stands before the sky: a point on it is its own.
+    if (all.some(q => this.hidden.has(q.seen.key) && Math.hypot(q.x - px, q.y - py) < 2.5 * q.size)) return null;
+    const s = pickSpot(all.filter(q => !this.hidden.has(q.seen.key)), px, py);
     return s && this.found(s);
   }
   private found(s: Spot): Found {
