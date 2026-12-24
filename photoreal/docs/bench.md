@@ -51,14 +51,33 @@ One instrument, `src/measure/` (in the page) and `tools/measure/bench.mjs` (the 
 - Apple GPUs overlap vertex, fragment and compute work; running passes one by one "doesn't represent runtime performance", and performance depends on a state set by heat and system settings ([Apple](https://developer.apple.com/documentation/xcode/optimizing-gpu-performance)). A later pass's vertex stage may start during an earlier one's fragments ([Apple](https://developer.apple.com/documentation/metal/tailor-your-apps-for-apple-gpus-and-tile-based-deferred-rendering)). A page cannot fix the clock rate, hence interleaving.
 - Chrome gives hidden pages no display callbacks and treats covered windows as hidden unless told not to ([Chrome](https://developer.chrome.com/blog/background_tabs), [flags](https://github.com/GoogleChrome/chrome-launcher/blob/main/docs/chrome-flags-for-tools.md)). A run that was hidden is void.
 
+## Use
+
+```
+node tools/measure/bench.mjs run --scenes inside,edge --moves fast,travel --pictures       frames, error, budget
+node tools/measure/bench.mjs run --scenes inside --moves fast --profile --heat              where the time goes
+node tools/measure/bench.mjs compare --scenes inside --moves fast --b root=OTHER/photoreal  two builds; also set=JSON, off=dust, drop=telescope
+node tools/measure/bench.mjs report RESULT.json                                             the report once more
+```
+
+`LAB` names the folder for results and for the best probe of each machine. Without `--chip` the processor draws: a test of the instrument and of pictures, never of speed. `--rehearse` takes the order and the guard of a chip run through the processor. In the engine, `?measure=live` shows a line of numbers with a button that saves 120 frames.
+
+`--subject toy` measures a stand-in with planted faults (a march of known steps, a trail of known strength, a page every tenth frame): what is planted must come out.
+
 ## Files
 
-`src/measure/`: `stats`, `compare`, `contention`, `schema`, `scenes`, `subject` (what is measured; nothing else knows the engine), `runner`, `picture`, `tap` (device wrapper), `timeline`, `modules` (names to modules), `heat`, `live`. `tools/measure/`: `bench.mjs`, `report.mjs`, `budgets.json`. Tests in `tests/unit/measure/`.
+`src/measure/`: `stats`, `compare`, `contention`, `schema`, `scenes`, `subject` (what is measured; nothing else knows the engine), `runner`, `picture`, `offscreen` (a browser without a chip cannot show a canvas), `tap` (device wrapper), `timeline`, `modules` (names to modules), `heat`, `live`. `tools/measure/`: `bench.mjs`, `report.mjs`, `heat-hook.mjs` (a build that counts steps for each ray; never timed), `budgets.json`. Tests in `tests/unit/measure/`.
 
-## Hooks wanted
+## Hooks
 
-1. `app/boot.ts`, one line: load `measure/live` when the address has `measure=live`. Off: nothing is loaded.
-2. `dust-volume.ts`, one line: the streaming velocity reads `performance.now()`. The replay stops that clock in the page; a clock handed in by the frame would be cleaner.
-3. `pass-graph.ts`: pass names are lost after a submission is cut, since the names sit on the first encoder. Pipelines name such passes meanwhile.
-4. Labels on the shader modules that have none.
-5. `VtStats`: a word for march steps. Today it counts spans and field reads.
+One small commit each, "Hook 1" to "Hook 5" on `exp/bench-2`; the instrument works without them.
+
+1. `app/boot.ts`: loads `measure/live` when the address asks for it.
+2. `dust-volume.ts`: the streaming velocity reads a clock that can be handed in.
+3. `submit-budget.ts`: passes keep their names after a submission is cut.
+4. Labels on the shader modules that had none.
+5. `VtStats` counts march steps.
+
+## Going
+
+After the new instrument has given one known result of the old: `src/bench/*`, `src/ui/benchmark.ts` with its button, `src/photometric/perf-monitor.ts`, `tests/benchmark.spec.ts`, `tests/unit/{bench-*,perf-gate}.test.ts`, `tools/perf/*`, `tools/closure-cache/{bench,parts,rows,frametime}.js`, `perf*` in `package.json`. With H6: the stamps in `renderer.ts` and `benchmarkCameraSequence`.

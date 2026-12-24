@@ -1,6 +1,7 @@
 // What is measured. The runner knows nothing else of the engine, so it can be tried on a small stand-in (toy.ts), and an older
 // checkout can be measured by today's instrument.
 import type { Picture } from './picture';
+import { readOffscreen } from './offscreen';
 import type { Move, Scene } from './scenes';
 
 export type Drawn = 'drawn' | 'nothing to draw' | 'busy';
@@ -39,5 +40,6 @@ const paced = () => (globalThis as { paced?: { on: boolean; pixels(c: HTMLCanvas
 /** The canvas as 8-bit RGBA. Under the guard the frame is drawn later, and read from the guard's own texture. */
 export async function pixels(canvas: HTMLCanvasElement): Promise<Picture> {
   const { width, height } = canvas, g = paced(); if (g?.on) { await g.idle(); return { width, height, data: await g.pixels(canvas) }; }
+  const own = readOffscreen(canvas); if (own) return own;
   const flat = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!; flat.fillRect(0, 0, width, height); flat.drawImage(canvas, 0, 0); return { width, height, data: flat.getImageData(0, 0, width, height).data };
 }

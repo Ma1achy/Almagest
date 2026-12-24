@@ -22,7 +22,7 @@ export interface BlockOptions { move: Move; drive: 'free' | 'display'; frames?: 
 export interface Raw { cost: (number | null)[]; latency: (number | null)[]; cpu: (number | null)[]; /** Union of the passes' stamps, where a tap listens with stamps. */ gpu: (number | null)[]; drawn: number; hidden: boolean; seconds: number }
 
 export class Runner {
-  tap: Tap | null = null; private hidden = false; private units = 1 << 12; private probePipe: GPUComputePipeline | null = null; private readonly began = real();
+  tap: Tap | null = null; /** Timed blocks go without the tap. */ quiet = false; private hidden = false; private units = 1 << 12; private probePipe: GPUComputePipeline | null = null; private readonly began = real();
   constructor(readonly subject: Subject) { document.addEventListener('visibilitychange', () => { if (document.hidden) this.hidden = true; }); }
   private get queue() { return this.subject.device.queue; }
 
@@ -50,7 +50,7 @@ export class Runner {
     const cost: (number | null)[] = Array(n).fill(null), latency = [...cost], cpu = [...cost], gpu = [...cost]; let last: number | null = null, drawn = 0, late = '', due = Infinity; const flying: { done: Promise<void>; sent: number }[] = [], start = real(); this.hidden = document.hidden;
     // The watch also ends a frame that never comes back.
     const watch = setInterval(() => { if (real() > due) late ||= `a frame was not back after ${Math.round(real() - due + stop)} ms, limit ${stop}`; }, 20), wait = async () => { const f = flying[0]!; while (!late && await Promise.race([f.done.then(() => false), later(25).then(() => true)])); if (late) throw new Stopped(late); };
-    const tap = this.tap; await tap?.finish(); const raf = () => new Promise<number>(r => requestAnimationFrame(r));
+    const tap = this.quiet ? null : this.tap; await this.tap?.finish(); const raf = () => new Promise<number>(r => requestAnimationFrame(r));
     try {
       let shown: number | null = null;
       for (let i = -m.lead; i < n; i++) {

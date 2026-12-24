@@ -31,7 +31,7 @@ const PC_M = 3.0856775814913673e16;
 export class Engine implements Subject {
   readonly name = 'engine';
   private scene!: Scene; private from!: CameraState; private to!: CameraState; private cut!: CameraState; private between?: (t: number) => CameraState;
-  private base: { obs: ObsState; params: ProceduralGalaxyParams } | null = null; private patch: Record<string, unknown> = {}; private readonly off = new Set<string>(); private edited = false;
+  private base: { obs: ObsState; params: ProceduralGalaxyParams } | null = null; private patch: Record<string, unknown> = {}; private readonly off = new Set<string>(); private edited = false; private posed = '';
   private constructor(private readonly session: RendererSession, readonly canvas: HTMLCanvasElement) {}
 
   static async open(canvas: HTMLCanvasElement, width: number, height: number): Promise<Engine> {
@@ -41,10 +41,10 @@ export class Engine implements Subject {
   }
   get device() { const d = this.session.renderer.device; if (!d) throw Error(`the graphics device is gone: ${this.session.renderer.gpu.lastLoss}`); return d; }
 
-  size(width: number, height: number) { this.session.setCamera({ width, height }); for (const c of [this.from, this.to, this.cut]) if (c) Object.assign(c, { width, height }); }
+  size(width: number, height: number) { this.session.setCamera({ width, height }); this.posed = ''; for (const c of [this.from, this.to, this.cut]) if (c) Object.assign(c, { width, height }); }
 
   async load(scene: Scene): Promise<string | null> {
-    if (scene.waits) return scene.waits; const s = this.session, { width, height } = s.camera; this.scene = scene; this.off.clear(); this.edited = false;
+    if (scene.waits) return scene.waits; const s = this.session, { width, height } = s.camera; this.scene = scene; this.off.clear(); this.edited = false; this.posed = '';
     s.setBodies(null); s.applyPreset(scene.preset); s.scriptedRafActive = true; s.setParams(structuredClone(scene.params) as Partial<ProceduralGalaxyParams>); s.setObs({ ...FIXED, ...scene.obs } as Partial<ObsState>);
     if (scene.bodies) s.setBodies(twoSuns()); s.setCamera({ width, height }); this.base = { obs: structuredClone(s.obs), params: structuredClone(s.params) }; if (Object.keys(this.patch).length) this.settings(this.patch);
     try {
@@ -79,7 +79,7 @@ export class Engine implements Subject {
   pose(move: Move, i: number, frames: number) {
     const s = this.session, { width, height } = s.camera, c = cameraAt(move, i, this.from as never, this.to as never, this.cut as never, frames, this.between as never) as unknown as CameraState;
     const edit = editAt(move, i); if (edit) this.edit(edit === 'there'); else if (move !== 'edit' && this.edited) this.edit(false);
-    if (JSON.stringify({ ...s.camera, width, height }) === JSON.stringify({ ...c, width, height })) return; // a camera at rest is no edit: the engine may stop drawing
+    const key = JSON.stringify(c); if (key === this.posed) return; this.posed = key; // a camera at rest is no edit: the engine may stop drawing
     for (const k of Object.keys(s.camera) as (keyof CameraState)[]) if (!(k in c)) delete s.camera[k]; Object.assign(s.camera, c, { width, height }); s.markDirty();
   }
   private edit(there: boolean) { const e = this.scene.edit, back = (keys: object | undefined, from: object) => Object.fromEntries(Object.keys(keys ?? {}).map(k => [k, (from as Record<string, unknown>)[k]])); this.edited = there;
@@ -109,14 +109,14 @@ export class Engine implements Subject {
   settings(patch: Record<string, unknown>) { this.patch = patch; if (this.base) this.apply(); }
   async counters() {
     const s = this.session, r = await s.renderer.marchReport(async () => { s.markDirty(); for (let k = 0; k < 200 && this.draw() !== 'drawn'; k++) { await this.device.queue.onSubmittedWorkDone(); await new Promise(f => setTimeout(f, 5)); } }), t = s.telemetry, out: Record<string, number> = {};
-    if (r) Object.assign(out, { rays: r.rays, spans: r.spans, 'field reads': r.samples, 'content missing on the chip': r.contentMiss, 'pages asked for and missed': r.cpuMissed, 'rays cut short': r.walkCut + r.singleCut + r.stepCut, galaxies: r.galaxies });
+    if (r) Object.assign(out, { rays: r.rays, 'march steps': (r as { steps?: number }).steps ?? 0, spans: r.spans, 'field reads': r.samples, 'content missing on the chip': r.contentMiss, 'pages asked for and missed': r.cpuMissed, 'rays cut short': r.walkCut + r.singleCut + r.stepCut, galaxies: r.galaxies });
     if (t) Object.assign(out, { 'points drawn': t.activeSplatCount, 'points made this frame': t.hierarchy.spawnsThisFrame }); return out;
   }
   /** Only a build with tools/measure/heat-hook.mjs knows it: the march's counters are then followed by two words a ray. */
   async heat() {
     const volume = (this.session.renderer as unknown as { resources?: { dustVolume?: { halfW: number; halfH: number; vt?: { stats: GPUBuffer } } } }).resources?.dustVolume, stats = volume?.vt?.stats; if (!volume || !stats || stats.size < 1000) return null;
     await this.settle(120000); await this.counters(); const d = this.device, size = stats.size, b = d.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = d.createCommandEncoder(); e.copyBufferToBuffer(stats, 0, b, 0, size); d.queue.submit([e.finish()]); await b.mapAsync(GPUMapMode.READ);
-    const all = new Uint32Array(b.getMappedRange().slice(44)), across = 2048, width = Math.min(volume.halfW, across), height = Math.min(volume.halfH, 1024), steps = new Uint32Array(width * height); b.destroy();
+    const all = new Uint32Array(b.getMappedRange().slice(48)), across = 2048, width = Math.min(volume.halfW, across), height = Math.min(volume.halfH, 1024), steps = new Uint32Array(width * height); b.destroy();
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) steps[y * width + x] = all[y * across + x]!; return { width, height, unit: 'march steps', values: steps };
   }
   memory() { const m = this.session.renderer.gpu.memory; return m?.active ? { liveBytes: m.liveBytes, peakBytes: m.peakBytes } : null; }

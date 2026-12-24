@@ -4,6 +4,7 @@ import { Toy } from './toy';
 import { Runner, pageStepMs, type BlockOptions, type Raw } from './runner';
 import { MOVES, find, type Move, type Scene } from './scenes';
 import { Tap, tapDevices } from './tap';
+import { drawOffscreen } from './offscreen';
 import { belongs } from './modules';
 import { account } from './timeline';
 import type { Subject } from './subject';
@@ -16,8 +17,8 @@ async function png(p: Picture): Promise<string> {
 }
 const refresh = async () => { const t: number[] = []; let last = 0; for (let k = 0; k < 24; k++) { const now = await Promise.race([new Promise<number>(r => requestAnimationFrame(r)), new Promise<number>(r => setTimeout(() => r(NaN), 500))]); if (k) t.push(now - last); last = now; } const m = t.filter(Number.isFinite).sort((a, b) => a - b); return m.length > 10 ? 1000 / m[m.length >> 1]! : null; };
 
-async function open(o: { subject: 'engine' | 'toy'; width: number; height: number; tap: boolean }) {
-  const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement, taps: { tap: Tap; device: GPUDevice }[] = []; canvas.width = o.width; canvas.height = o.height;
+async function open(o: { subject: 'engine' | 'toy'; width: number; height: number; tap: boolean; offscreen: boolean }) {
+  const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement, taps: { tap: Tap; device: GPUDevice }[] = []; canvas.width = o.width; canvas.height = o.height; if (o.offscreen) drawOffscreen();
   if (o.tap) tapDevices({}, (tap, device) => { taps.push({ tap, device }); tap.begin(-1); });
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }), info = adapter?.info, subject: Subject = o.subject === 'toy' ? await Toy.open(canvas) : await Engine.open(canvas, o.width, o.height), runner = new Runner(subject);
   void subject.device.lost.then(l => { if (l.reason !== 'destroyed') console.error(`the graphics device was lost: ${l.message}`); }); subject.device.addEventListener('uncapturederror', e => console.error(e.error.message));
@@ -36,9 +37,9 @@ async function open(o: { subject: 'engine' | 'toy'; width: number; height: numbe
       return { ...account(frames, costs, cpu), uploads: frames.map(f => Object.values(f.bytes).reduce((a, b) => a + b, 0)), by: frames.reduce<Record<string, number>>((s, f) => { for (const [k, v] of Object.entries(f.bytes)) s[k] = (s[k] ?? 0) + v; return s; }, {}) };
     },
     /** Leaves out the passes of a module, or none; both arms of such a test run through the tap. */
-    drop: (module: string | null) => { if (!runner.tap) throw Error('open the page with the tap'); runner.tap.options = module ? { drop: { test: (n: string) => belongs(n).module === module } as RegExp } : {}; runner.tap.begin(0); },
-    /** Listens during timed blocks: not at all, counting only, or with stamps. For what the instrument itself costs, and for the chip's time of a frame. */
-    async listen(how: 'none' | 'count' | 'stamps') { if (runner.tap) { await runner.tap.finish(); runner.tap.remove(); runner.tap = null; } if (how !== 'none') runner.tap = new Tap(subject.device, { stamps: how === 'stamps', now: performance.now.bind(performance) }); },
+    drop: (module: string | null) => { if (!runner.tap) throw Error('open the page with the tap'); runner.tap.options = module ? { drop: { test: (n: string) => belongs(n).module === module } as RegExp } : {}; runner.quiet = false; },
+    /** How a timed block is listened to: not at all, counting only, or with stamps. A tap that was there from the start goes on keeping the memory book. */
+    listen(how: 'none' | 'count' | 'stamps') { if (how !== 'none') { runner.tap ??= new Tap(subject.device, { now: performance.now.bind(performance) }); runner.tap.options = { stamps: how === 'stamps' }; } runner.quiet = how === 'none'; },
     counters: () => subject.counters(),
     memory: () => { const m = subject.memory(), t = runner.tap; return { liveBytes: m?.liveBytes ?? t?.live ?? 0, peakBytes: m?.peakBytes ?? t?.peak ?? 0, owners: Object.fromEntries([...(t?.owners ?? [])].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])) }; },
     /** The middle of a move, march steps for each ray. */

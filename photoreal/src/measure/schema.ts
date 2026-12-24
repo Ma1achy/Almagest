@@ -52,7 +52,7 @@ export interface Profile {
   sizes: { width: number; height: number; medianMs: number }[]; perMegapixelMs: number | null; fixedMs: number | null;
   heat: { file: string; unit: string; p50: number; p99: number; most: number } | null;
 }
-export interface Overhead { off: Comparison['typical'] | null; stamps: Comparison['typical'] | null; cpuUsPerPass: number | null }
+export interface Overhead { off: Comparison['typical'] | null; stamps: Comparison['typical'] | null }
 
 export interface Result {
   schema: typeof SCHEMA; version: typeof VERSION; id: string; at: string; seconds: number;
@@ -90,7 +90,7 @@ const result = shape({ schema: one(SCHEMA), version: one(VERSION), id: str, at: 
     timeline: list(shape({ pass: str, module: str, begin: num, end: num })), cpu: table(none(spread)), bursts: list(shape({ cause: str, count: num, frames: num, cpuMs: num, gpuMs: num, bytes: num })), counters: table(num), stamped: num, dropped: num,
     switches: list(shape({ name: str, how: str, frameMs: none(num), verdict })), sizes: list(shape({ width: num, height: num, medianMs: num })), perMegapixelMs: none(num), fixedMs: none(num),
     heat: none(shape({ file: str, unit: str, p50: num, p99: num, most: num })) })),
-  overhead: none(shape({ off: none(verdict), stamps: none(verdict), cpuUsPerPass: none(num) })), notes: list(str) });
+  overhead: none(shape({ off: none(verdict), stamps: none(verdict) })), notes: list(str) });
 
 /** Faults of a value that should be a Result; empty when it is one. */
 export function faults(v: unknown): string[] { const f: string[] = []; result(v, 'result', f); return f; }
