@@ -18,8 +18,8 @@ const fibreRe = fibreMeanRadius();
 /**
  * Oxygen of the gas in H II regions, 12 + log(O/H), on the scale of measured electron temperatures: for the lines and for
  * the young stars. The photoionisation grid's solar gas has 8.71 of it (Byler+2017, table 1). Level: from the mass, the
- * median of 153,452 galaxies seen through fibres (Curti+2020); Andrews & Martini 2013, direct, agree to .03 dex at 10^8
- * and 10^9 Msun. The dependence on star formation is left out: ours is below that sample's in small galaxies. Fall per
+ * median of 153,452 galaxies seen through fibres (Curti+2020); Andrews & Martini 2013, direct, agree to .05 dex from
+ * 10^9 Msun up and lie .1 lower at 10^8. The dependence on star formation is left out: ours is below that sample's in small galaxies. Fall per
  * effective radius: Mingozzi+2020, level inside half of one above 10^10.25 Msun, as there and in Belfiore+2017.
  */
 export function gasOxygen(g: GasProfiles, r: number) {
