@@ -258,7 +258,7 @@ export class ItemHost {
     };
   }
 
-  private draw(pass: GPURenderPassEncoder, x: Draw): void {
+  private record(pass: GPURenderPassEncoder, x: Draw): void {
     const { resident: r, made, corners } = x;
     // A piece's place in the pool is a whole number of pieces: that number is its instance.
     const first = r.piecesAt / r.pieceWords + x.first;
@@ -294,7 +294,7 @@ export class ItemHost {
         if (x.seen.entry.kind !== kind) continue;
         const n = cornersOf(x);
         if (inPass && inPass + n > PART_CORNERS) { pass.end(); pass = begin(true); pass.setPipeline(p); inPass = 0; }
-        this.draw(pass, x); inPass += n;
+        this.record(pass, x); inPass += n;
       }
     }
     pass.end();

@@ -75,8 +75,8 @@ it('has every dispatch and draw in the table of work, with what it grows by and 
   const table = JSON.parse(read('docs/gpu-work.json')) as { bounds: Record<string, string>; work: { file: string; pass: string; sites: number; grows: string; worst: string; bound: string }[] };
   const listed: Record<string, number> = {}, found: Record<string, number> = {};
   for (const w of table.work) { listed[w.file] = (listed[w.file] ?? 0) + w.sites; expect(table.bounds[w.bound], `${w.pass}: ${w.bound}`).toBeTruthy(); expect(w.grows && w.worst, w.pass).toBeTruthy(); }
-  for (const f of readdirSync(join(ROOT, 'src/photometric'), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts'))) {
-    const n = [...read(`src/photometric/${f}`).replace(/\/\/.*$/gm, '').matchAll(/\.(dispatchWorkgroups|dispatchWorkgroupsIndirect|draw|drawIndirect|drawIndexed)\(/g)].length; if (n) found[`src/photometric/${f}`] = n;
+  for (const dir of ['src/photometric', 'src/engine', 'src/kinds']) for (const f of readdirSync(join(ROOT, dir), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts'))) {
+    const n = [...read(`${dir}/${f}`).replace(/\/\/.*$/gm, '').matchAll(/\.(dispatchWorkgroups|dispatchWorkgroupsIndirect|draw|drawIndirect|drawIndexed)\(/g)].length; if (n) found[`${dir}/${f}`] = n;
   }
   expect(found, 'a dispatch or draw came or went: put it into docs/gpu-work.json with its bound').toEqual(listed);
 });
