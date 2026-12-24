@@ -1178,6 +1178,9 @@ export class DustVolume {
       const focal = obs?.[49] ?? 1000;
       const pix = 2 / Math.max(focal, 1e-6);
       this.vt.encode(enc, this.eye, this.ahead, this.corner(pix), this.velocity, pix, this.frameSeconds, this.vtCount, obs, cut && { brickMs: this.clock.brickMs, budget: SUBMIT_BUDGET_MS, cut: ms => cut('fill', ms, 0) });
+      // After the scene's tables and places are on their way to the card, which vt.encode sends.
+      if (this.shafts && this.vt.active && this.enabled)
+        this.shafts.encode(this.vt.sceneKey, this.vt.brightRegions(this.eye), this.vt.bindGroup()!, this.clock.msPerPixel, this.converge);
       this.vt.selectIr(enc, layer < 0 ? 0 : layer + 1);
       this.bindTable();
     }
@@ -1283,8 +1286,6 @@ export class DustVolume {
     defer = false,
   ): { deposited: boolean; marched: boolean } {
     if (!this.ksPipes) return { deposited: false, marched: false };
-    if (this.shafts && this.vt?.active && this.enabled)
-      this.shafts.encode(this.vt.sceneKey, this.vt.brightRegions(this.eye), this.vt.bindGroup()!, this.clock.msPerPixel, this.converge);
     const depKey = this.depositKey(activeSlots, layer);
     const marchKey = this.marchKey(depKey);
     // Supplementary layers and the display march after them share the
