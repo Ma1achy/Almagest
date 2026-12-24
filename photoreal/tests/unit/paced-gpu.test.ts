@@ -16,7 +16,7 @@ function page(o: { cost?: (p: any, a: any[]) => number; /** lost at this submiss
   class GPURenderPassEncoder { constructor(public ops: any[]) { } setPipeline() { } setVertexBuffer() { } draw() { this.ops.push(['draw']); } end() { } }
   class ComputePass { state: any = { groups: {} }; constructor(public ops: any[], public desc: any) { const t = desc?.timestampWrites; if (t?.querySet.guard) (ops as any).own = t; else if (t) ops.push(['ts', t]); }
     setPipeline(p: any) { this.state.pipe = p; } setBindGroup(i: number, ...a: any[]) { this.state.groups[i] = a; }
-    dispatchWorkgroups(...a: any[]) { this.ops.push(['dispatch', this.state.pipe, { ...this.state.groups }, a]); } end() { } }
+    dispatchWorkgroups(...a: any[]) { if (this.state.pipe?.d?.guard) return; this.ops.push(['dispatch', this.state.pipe, { ...this.state.groups }, a]); } end() { } }
   class Encoder { ops: any[] = []; beginComputePass(d: any) { return new ComputePass(this.ops, d); } beginRenderPass() { return new GPURenderPassEncoder(this.ops); } finish() { return this.ops; }
     clearBuffer() { } copyTextureToBuffer() { this.ops.push(['copy']); } copyBufferToBuffer(a: any, _: any, b: any) { if (a.stamps) b.stamps = a.stamps; else this.ops.push(['copy']); } resolveQuerySet(set: any, _: number, n: number, to: any) { to.stamps = set.guard.slice(0, n); } }
   class GPUQueue {
@@ -26,7 +26,7 @@ function page(o: { cost?: (p: any, a: any[]) => number; /** lost at this submiss
     async onSubmittedWorkDone() { now += busy; busy = 0; flying = 0; if (sent.length >= lose) await new Promise(() => { }); }
     writeBuffer(_b: any, _o: number, data: any) { done.push(['write', [...new Uint8Array(data)]]); } writeTexture() { }
   }
-  class GPUDevice { features = features; createQuerySet(d: any) { return { guard: new BigUint64Array(d.count) }; } queue = new GPUQueue(); lost = new Promise(r => { lost = r; }); addEventListener() { } createCommandEncoder() { return new Encoder(); } createShaderModule(d: any) { return { label: d.label }; } createComputePipeline(d: any) { compiling += o.compile ?? 0; return { d }; } createRenderPipeline(d: any) { compiling += o.compile ?? 0; return { d }; } async createComputePipelineAsync(d: any) { return { d }; } createBuffer(d: any) { return new GPUBuffer(d); } createTexture(d: any) { return new GPUTexture(d); } }
+  class GPUDevice { features = features; createQuerySet(d: any) { return { guard: new BigUint64Array(d.count) }; } queue = new GPUQueue(); lost = new Promise(r => { lost = r; }); addEventListener() { } createCommandEncoder() { return new Encoder(); } createShaderModule(d: any) { return { label: d.label }; } createComputePipeline(d: any) { if (!d.guard) compiling += o.compile ?? 0; return { d }; } createRenderPipeline(d: any) { compiling += o.compile ?? 0; return { d }; } async createComputePipelineAsync(d: any) { return { d }; } createBuffer(d: any) { return new GPUBuffer(d); } createTexture(d: any) { return new GPUTexture(d); } }
   class GPUAdapter { features = features; async requestDevice(desc: any) { asked.push(desc); const d = new GPUDevice(); devices.push(d); return d; } }
   class GPU { async requestAdapter() { return new GPUAdapter(); } }
   class GPUCanvasContext { canvas = { width: 8, height: 4, getContext: () => this }; configure() { } getCurrentTexture() { throw Error('the real canvas'); } }
@@ -227,7 +227,7 @@ describe('capture jobs on a shared graphics chip', () => {
 
   it("writes the chip's own times beside each piece, and decides the same whatever they say as long as nothing is over the limit on the wall", async () => {
     const { judge } = await import('../../tools/gpu-safe/guard.mjs' as string), clocks = ['right', 'absent', 'zero', 'backwards', 'mute'] as const;
-    const says = { right: /^chip began \d+\.\d, ended \d+\.\d: \d+\.\d ms of \d+\.\d on the wall$/, absent: /^no timestamp-query here$/, zero: /^stamp missing \(zero\)$/, backwards: /^stamps run backwards$/, mute: /^stamps not read: cannot map$/ };
+    const says = { right: /^chip began \d+\.\d, ended \d+\.\d: \d+\.\d ms of \d+\.\d on the wall$/, absent: /^no timestamp-query here$/, zero: /^stamp missing \(zero\)$/, backwards: /^stamps run backwards: begin /, mute: /^stamps not read: cannot map$/ };
     const draw = async (clock: typeof clocks[number], row: number) => { // two frames of a march and of other work, some rows dear, others' work before each
       const x = page({ clock, cost: (p, [y, n]) => p.other ? 7 : n * (y > 60 && y < 80 ? row + y / 100 : 0.3 + y / 1e4), others: 4 }), d = await x.open();
       for (let k = 0; k < 2; k++) { await march(x.g, d, 200, { label: 'a' }, 1, x); const e = d.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline({ other: true, label: 'work' }); p.dispatchWorkgroups(1, 1); p.end(); d.queue.submit([e.finish()]); await x.g.paced.idle(); }

@@ -134,6 +134,8 @@
     if (!dev.features?.has('timestamp-query')) { c.off = 'no timestamp-query here'; noClock(c.off); return c }
     try {
       c.set = dev.createQuerySet({ type: 'timestamp', count: 2 * PIECES }); c.from = dev.createBuffer({ size: 16 * PIECES, usage: 0x200 | 4 }); c.to = dev.createBuffer({ size: 16 * PIECES, usage: 8 | 1 })
+      // Of a pass without work the chip may write no stamp: those round a piece do next to nothing, but something.
+      c.idle = call(GPUDevice, 'createComputePipeline', dev, { guard: true, label: 'guard', layout: 'auto', compute: { module: call(GPUDevice, 'createShaderModule', dev, { label: 'guard', code: '@compute @workgroup_size(1) fn main() {}' }), entryPoint: 'main' } })
     } catch (e) { c.off = 'no clock: ' + e.message; noClock(c.off) }
     return c
   }
@@ -141,12 +143,13 @@
   function stamps(dev, units, rec) {
     const c = clockOf(dev), a = units[0], b = units[units.length - 1], own = u => u.kind === 'copy' || (u.pass?.desc ?? u.desc)?.timestampWrites
     if (c.off) { rec.says = c.off; return null }
-    c.list.push(rec); return { querySet: c.set, at: 2 * (c.list.length - 1), round: !!(own(a) || own(b)) }
+    c.list.push(rec); return { querySet: c.set, at: 2 * (c.list.length - 1), round: !!(own(a) || own(b)), idle: c.idle }
   }
   function stamped(c, rec, begin, end) {
     const before = c.end; if (end) c.end = end
     if (!begin || !end) rec.says = 'stamp missing (zero)'
-    else if (end < begin || begin < before) rec.says = 'stamps run backwards'
+    // A stamp of an earlier piece left in its place shows as a begin before that one's end; up to a millisecond may be rounding.
+    else if (end < begin || begin + 1000000n < before) rec.says = `stamps run backwards: begin ${Number(begin - (origin ?? 0n)) / 1e6}, end ${Number(end - (origin ?? 0n)) / 1e6}, the last one ended ${Number(before - (origin ?? 0n)) / 1e6} ms`
     else {
       origin ??= begin; const ms = x => Number(x) / 1e6
       Object.assign(rec, { begin: ms(begin - origin), end: ms(end - origin), ms: ms(end - begin) })
@@ -250,7 +253,7 @@
 
   // ---- marches
   const marches = new Map() // key -> weight -> { row: the dearest row ever, at: where, seen: the row pairs that have been timed }
-  let marchCount = 0
+  let marchCount = 0, grown = 0
   /** The time of a piece of a march, for each kernel in it. small: exactly the least number of rows and one kernel alone, as sent; no smaller piece can be made. */
   function noteMarch(m, list, ms, at, small) {
     let k = marched.get(m); if (!k) marched.set(m, k = new Map())
@@ -293,11 +296,24 @@
       if (m.seen.has(Math.floor(y / L))) while (n < room && m.seen.has(Math.floor((y + n) / L))) n = Math.min(room, n + L)
       await piece(y, n); y += n
     }
+    if (set.log && lists.size > 1 && (m.whole = (m.whole ?? 0) + 1) === 2 && grown++ < 3) await grow(q, dev, u)
     m.row *= 0.98 // a time that others made long is forgotten in the end
+  }
+  /**
+   * Log only: the same place of a march in pieces of twice the rows each time, a kernel a piece. A small piece lasts as long as its slowest ray and leaves
+   * most of the chip idle, so the cost of a whole march is what the large ones show. Each step is at most twice the last; it ends where that could pass the limit.
+   */
+  async function grow(q, dev, u) {
+    const { from, rows, draw } = u.march, mid = from + (rows >> 1)
+    for (let n = 2, worst = 0; n <= rows && 2.2 * worst < set.limit; n *= 2) {
+      const y = Math.max(from, Math.floor((mid - n / 2) / 2) * 2), list = [], p = new Pass(list, 'compute', { label: u.pass.label }); cutting = true; try { draw(p, y, Math.min(n, from + rows - y)); p.end() } finally { cutting = false }
+      worst = 0
+      for (const x of list) { const ms = await run(q, dev, [x], `grown ${n} rows from ${y}, ${pipeName(x.pipe)}`, true); await readClock(q, dev, set.stall); if (last.end > last.begin) globalThis.gpuPiece?.(`chip of grown ${n} rows from ${y}, ${pipeName(x.pipe)}`, +last.ms.toFixed(2), 0); worst = Math.max(worst, ms) }
+    }
   }
   function encode(dev, units, clock) {
     const enc = call(GPUDevice, 'createCommandEncoder', dev), final = units[units.length - 1]
-    const edge = w => { if (clock?.round) enc.beginComputePass({ timestampWrites: { querySet: clock.querySet, ...w } }).end() }
+    const edge = w => { if (!clock?.round) return; const p = enc.beginComputePass({ timestampWrites: { querySet: clock.querySet, ...w } }); p.setPipeline(clock.idle); p.dispatchWorkgroups(1); p.end() }
     const stamp = (first, end) => clock && !clock.round && (first || end) ? { querySet: clock.querySet, ...first && { beginningOfPassWriteIndex: clock.at }, ...end && { endOfPassWriteIndex: clock.at + 1 } } : undefined
     let pass = null, of = null; edge({ beginningOfPassWriteIndex: clock?.at })
     const close = () => { pass?.end(); pass = of = null }
@@ -330,7 +346,7 @@
   const owner = new WeakMap() // queue -> device
   wrap(GPUAdapter, 'requestDevice', async function (old, desc, ...a) {
     if (!desc?.requiredFeatures && this.features?.has('timestamp-query')) desc = { ...desc, requiredFeatures: ['timestamp-query'] } // a page with a list of its own keeps it
-    const d = await old.call(this, desc, ...a); owner.set(d.queue, d); return d
+    const d = await old.call(this, desc, ...a); owner.set(d.queue, d); clockOf(d); return d
   })
   wrap(GPUQueue, 'submit', function (_, list) { for (const c of list) add({ f: () => send(this, owner.get(this), c.units) }) })
   wrap(GPUQueue, 'writeBuffer', function (_, b, at, data, from, n) {
