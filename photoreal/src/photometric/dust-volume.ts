@@ -424,9 +424,9 @@ export class DustVolume {
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge',
     });
     const C = GPUShaderStage.COMPUTE;
-    const pipe = (code: string) => device.createComputePipeline({
+    const pipe = (code: string, label: string) => device.createComputePipeline({
       layout: 'auto',
-      compute: { module: device.createShaderModule({ code }), entryPoint: 'main' },
+      compute: { module: device.createShaderModule({ code, label }), entryPoint: 'main' },
     });
     const buf = (binding: number, type: GPUBufferBindingType): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type } });
     this.spectraLayout = device.createBindGroupLayout({ label: 'stellar spectra', entries: [
@@ -505,7 +505,7 @@ export class DustVolume {
     ] });
     this.bandLayout = device.createBindGroupLayout({ label: 'dust march band', entries: [buf(0, 'uniform')] });
     this.ksBandLayout = device.createBindGroupLayout({ label: 'dust march ks band', entries: [buf(0, 'uniform'), buf(1, 'storage')] });
-    this.spatialPipe = pipe(shaders.spatial);
+    this.spatialPipe = pipe(shaders.spatial, 'dust tent');
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
       const b = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // cfg: the field filter as a fraction of the step (an eighth on the

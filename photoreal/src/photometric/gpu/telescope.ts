@@ -184,7 +184,7 @@ export class TelescopePass {
     const moduleFor = (entry: string, packed: boolean) => {
       const key = entry + packed;
       let made = modules.get(key);
-      if (!made) modules.set(key, made = device.createShaderModule({ code: resolveWgslModule(entry, packed ? packedSources : sources) }));
+      if (!made) modules.set(key, made = device.createShaderModule({ label: `telescope ${entry}`, code: resolveWgslModule(entry, packed ? packedSources : sources) }));
       return made;
     };
     const module = moduleFor('telescope.wgsl', false);
@@ -210,7 +210,7 @@ export class TelescopePass {
     const fixed = stages.map(entryPoint =>
       ['rows3', 'finish3', 'columns', 'restrict2x', 'conv64Rgb', 'brightGather'].includes(entryPoint)
         ? undefined : pipeline({ layout, compute: { module, entryPoint } }));
-    const pyramidModule = device.createShaderModule({ code: pyramidShader });
+    const pyramidModule = device.createShaderModule({ label: 'telescope pyramid', code: pyramidShader });
     this.pyramidLayout = device.createBindGroupLayout({
       entries: Array.from({ length: 8 }, (_, binding) => ({
         binding,
@@ -234,6 +234,7 @@ export class TelescopePass {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     const brightModule = device.createShaderModule({
+      label: 'telescope bright',
       code: resolveWgslModule('telescope-bright.wgsl', {
         'telescope-bright.wgsl': brightShader,
         'splat-types.wgsl': splatTypes,
