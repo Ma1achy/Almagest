@@ -283,7 +283,7 @@ it('inverts the Poisson distribution at means from ten up without a jump between
 });
 
 it('gives a flying view the same noise when it is opened again from its picture', () => {
-  const p = PRESETS.milky_way!, obs = makeDefaultObs(), cam = PHYSICAL_CAMERA_PRESETS.ideal_space, bands = [.62, .54, .45];
+  const p = PRESETS.spiral, obs = makeDefaultObs(), cam = PHYSICAL_CAMERA_PRESETS.ideal_space, bands = [.62, .54, .45];
   // An eye that came from an orbit still carries that orbit's zoom.
   const eye = { ...defaultCamera(960, 600), zoom: .68, mode: 'fly' as const, flyPos: [.31, -.12, .04] as [number, number, number], flyQuat: [0, 0, 0, 1] as [number, number, number, number], flyBankRad: 0, fovYDeg: 47 };
   const again = restoreCamera(migrateCameraV1(eye, p, obs));
