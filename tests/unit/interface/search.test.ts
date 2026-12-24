@@ -1,14 +1,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { cameraEye } from '../../../src/core/camera';
 import { SUN_POSITION, galacticDirection } from '../../../src/photometric/milky-way';
-import { RADIATIVE_SPLAT_3D_FLOATS as N, Word, packHalf2x16AsU32 } from '../../../src/photometric/types';
 import { serveSearch, type FromSearch, type Port, type ToSearch } from '../../../src/search/worker';
 import { Universe } from '../../../src/session/universe';
 import { keyOf } from '../../../src/universe/sky';
 import { SearchPage, draw } from '../../../src/ui/search-page';
 import { fake, HOME_AT, KEPT } from '../universe-fake';
 import { Dots, GREEN } from '../../../src/ui/screen';
+import { heldStars } from './held-stars';
 import { png, rig } from './rig';
 
 /** The worker's side in the same thread, its answers a moment later. */
@@ -18,9 +17,7 @@ async function until(ok: () => boolean) { for (let i = 0; i < 200 && !ok(); i++)
 function begun(scene: string, w = 720, h = 450) {
   const r = rig(w, h, scene.startsWith('system') || scene === 'two-suns' ? 'spiral' : scene); r.m.attach(r.engine); r.m.search = new SearchPage(r.m, port);
   if (scene.startsWith('system') || scene === 'two-suns') { r.engine.loadScene(scene); r.run(20); } else {
-    r.engine.setMode('fly'); const eye = cameraEye(r.session.camera), back = r.engine.axes()[2], count = 60, b = new Float32Array(N * count), words = new Uint32Array(b.buffer);
-    for (let k = 0; k < count; k++) { const o = k * N; b.set([0, 1, 2].map(i => eye[i]! - back[i]! * (.02 + .004 * k) + Math.sin(k * 7 + i) * .003), o); b[o + Word.log_amp] = Math.log(Math.expm1(1e-6 * (1 + k % 5))); words[o + Word.spec01] = packHalf2x16AsU32(9.6, .1); words[o + Word.seed_id] = 1000 + k; }
-    Object.assign(r.session.renderer, { heldStars: function* () { yield b; } });
+    r.engine.setMode('fly'); const stars = heldStars(r); Object.assign(r.session.renderer, { heldStars: () => stars });
   }
   r.m.wake(); r.m.act('find'); return r;
 }

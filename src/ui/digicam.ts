@@ -262,6 +262,7 @@ export class Digicam {
     else if (id === 'bookmark') this.heard(this.shoot(true), 'Place not kept');
     else if (id === 'save') this.heard(this.savePicture(), 'Not saved');
     else if (id === 'several') this.several();
+    else if (id === 'jump') this.jump();
     else if (id === 'places' || id === 'find' || id === 'keys') this.toggle(id);
     else if (id === 'look') this.look();
     else if (id === 'measure') { this.wake(); this.page = null; this.looking = false; const c = e.session.camera; this.measure = this.measure ? null : { points: [], at: [c.width / 2, c.height / 2], kind: 1 }; this.sound(this.measure ? 'open' : 'back'); }
@@ -398,15 +399,17 @@ export class Digicam {
     const l = this.albumLines(), y = l.findIndex(x => x.at.includes(row)), to = l[y + d]; return y < 0 || !to ? null : to.at[Math.min(to.at.length - 1, l[y]!.at.indexOf(row))]!;
   }
   /** Back to where a picture was taken: a flight within the same scene, else the picture seen now fades into it. */
-  openPicture(p: SavedView) {
+  openPicture(p: SavedView, jump = false) {
     const e = this.engine!, go = () => {
       const before = e.unix(); this.dates?.leave();
-      if (!e.restore(p, true)) { this.dates?.been.shift(); this.sound('no'); this.tell('This place cannot be opened', 'amber'); return; }
+      if (!e.restore(p, !jump)) { this.dates?.been.shift(); this.sound('no'); this.tell('This place cannot be opened', 'amber'); return; }
       this.sound('ok'); this.page = null; this.back = []; this.mode = e.mode; this.ring = false; this.photos?.left(p, before);
       if (!p.system || Math.abs(e.unix() - before) < 60000) { if (!e.trip) this.tell('Back at ' + (p.name || e.name()), 'green'); } else this.told = null;
     };
     if (this.out.hold) this.out.hold(go); else go();
   }
+  /** To the open picture at once, without a flight: in its own time, or as the lit line says. */
+  private jump() { const p = this.page, x = this.pictureOf(), P = this.photos; if (!p || !x || !P || p.id !== 'picture' && p.id !== 'when') return this.sound('no'); this.openPicture(p.id === 'when' && p.row === 1 ? P.now(x) : x, true); }
   removePicture(p: Picture) { this.page?.chosen?.delete(p.id); this.pictures = this.pictures.filter(x => x.id !== p.id); this.deleted = p; this.out.dropPicture(p.id); this.sound('back'); this.tell('Removed'); this.clampRow(); }
 
   // ---------------------------------------------------------------- lists
