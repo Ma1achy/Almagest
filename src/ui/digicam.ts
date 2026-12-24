@@ -259,7 +259,7 @@ export class Digicam {
     else if (id === 'engine') { if (this.page?.id === 'engine') this.toggle('engine'); else menu('tool-numbers'); }
     else if (id === 'bench') menu('bench-' + this.out.benchmark?.suites[0]?.[0]);
     else if (id === 'views') menu(this.rows({ id: 'engine', tab: 0, row: 0, top: 0 }).find((_, i, all) => all[i - 1]?.id === 'head-views')?.id ?? '');
-    else if (id === 'report') void this.out.report?.().then(ok => { this.sound(ok ? 'ok' : 'no'); this.tell(ok ? 'Report copied' : 'Not copied', ok ? 'green' : 'amber'); });
+    else if (id === 'report') { const say = (ok: boolean) => { this.sound(ok ? 'ok' : 'no'); this.tell(ok ? 'Report copied' : 'Not copied', ok ? 'green' : 'amber'); }; this.out.report?.().then(say, () => say(false)); }
     else { const ok = this.out.record?.() ?? false; this.sound(ok ? 'ok' : 'no'); this.tell(ok ? 'Recording a minute' : 'Already recording', ok ? 'green' : 'amber'); }
   }
   /** Seven presses within four seconds on the version open the engine's menu, for hands without keys. */

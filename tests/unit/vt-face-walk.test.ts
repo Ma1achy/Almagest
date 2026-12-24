@@ -1,9 +1,10 @@
 // A walk past the faces, edges and corners of the octree: the shader's own vt_enter, run by the interpreter. That counts in double
 // precision, so what rounding does is tried on a model of the same lines that rounds after every step.
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
+import { MARCH_WGSL } from '../../src/photometric/volume/march-wgsl';
+import { SAMPLE_WGSL } from '../../src/photometric/volume/sample-wgsl';
 import { VtTwin, type V3 } from '../../src/photometric/volume/sample-twin';
 import { buildFixture } from './vt-fixture';
 
@@ -64,7 +65,7 @@ describe('a walk past the faces of the octree', () => {
     for (const { i } of square) expect(Math.abs(now[i]!.spans - was[i]!.spans)).toBeLessThanOrEqual(2);
   });
   it('is the step of every walk in the march', () => {
-    const src = ['dust-volume-march', 'volume/vt-sample'].map(f => readFileSync(new URL(`../../src/shaders/photometric/${f}.wgsl`, import.meta.url), 'utf8')).join('\n');
+    const src = `${MARCH_WGSL}\n${SAMPLE_WGSL}`;
     expect(src.match(/vt_enter\(/g)).toHaveLength(5); expect(src).not.toMatch(/vt_exit\(/); expect(src).not.toMatch(/vt_locate\([^;]*\btq\b/);
   });
 });
