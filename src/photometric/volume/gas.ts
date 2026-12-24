@@ -88,6 +88,9 @@ fn main(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) lane: 
   }
 }`;
 
+/** Bounds of one galaxy: 1024 radial rows over all mips, two vec4s each. */
+const BOUNDS_BYTES = 1024 * 32;
+
 export interface VtGasComponent { gas: AnalyticDiscGas; ctx: GalaxyStructureContext }
 
 const levelPipes = perDevice(async (device: GPUDevice) => {
@@ -105,77 +108,76 @@ export class VtGasMaps {
   /** Per layer: params, named clouds, radial grid, and the mid-plane's z range per radial row (min, max; local units). */
   /** kept: share of the drawn clouds' gas that the disc could give. */
   layers: { kept: number; params: Float32Array; hydrogen: Float32Array; clouds: Float32Array; rMin: number; lnSpan: number; midplane: Float32Array }[] = [];
-  private constructor(maps: GPUTexture, params: GPUBuffer) { this.maps = maps; this.params = params; }
+  private constructor(private device: GPUDevice, private n: number, cap: number, spanBounds: boolean) {
+    // rgba16float: one hardware trilinear sample per map in the sampler (ruling 1).
+    this.maps = device.createTexture({ label: 'vt gas maps', size: [n, n, 2 * cap], format: 'rgba16float', mipLevelCount: Math.log2(n) + 1,
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC });
+    this.params = device.createBuffer({ label: 'vt gas params', size: cap * GAS_PARAM_VEC4 * 16,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    if (spanBounds) this.bounds = device.createBuffer({ label: 'vt gas bounds', size: cap * BOUNDS_BYTES, usage: GPUBufferUsage.STORAGE });
+  }
 
   static async build(device: GPUDevice, comps: VtGasComponent[], n = GAS_MAP_R, spanBounds = true): Promise<VtGasMaps> {
     if (spanBounds && (n < 1 || n > 512 || (n & (n - 1)) !== 0)) throw Error('vt: span bounds need a power-of-two gas map up to 512');
-    const levels = Math.log2(n) + 1;
-    const layers = Math.max(1, comps.length);
-    // rgba16float: one hardware trilinear sample per map in the sampler (ruling 1).
-    const maps = device.createTexture({ label: 'vt gas maps', size: [n, n, 2 * layers], format: 'rgba16float', mipLevelCount: levels,
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC });
-    const params = device.createBuffer({ label: 'vt gas params', size: Math.max(1, comps.length) * GAS_PARAM_VEC4 * 16,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    const out = new VtGasMaps(maps, params);
-    const build = await createGasMapBuilder(device);
-    const { mip, copy } = await levelPipes(device);
-    const view = (l: number, a: number) => maps.createView({ dimension: '2d', baseMipLevel: l, mipLevelCount: 1, baseArrayLayer: a, arrayLayerCount: 1 });
-    for (const [layer, c] of comps.entries()) {
-      const prep = prepareGasMaps(c.gas, c.ctx, n, n, true);
-      const midplane = vtMidplaneRows(c.gas, c.ctx, prep.rows, n);
-      out.layers.push({ kept: prep.kept, params: prep.params, hydrogen: hydrogenPerDust(c.gas, prep.rMin, prep.lnSpan), clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan, midplane });
-      device.queue.writeBuffer(params, layer * GAS_PARAM_VEC4 * 16, prep.params);
-      const g = build(c.gas, c.ctx, n);
-      const uneven = c.ctx.uneven && { pipe: await unevenGasPipe(device), made: [unevenRows(c.ctx.uneven), Float32Array.from(prep.rows.flatMap(q => [q.r / c.gas.tables.kpcPerUnit, q.offset, 0, 0]))].map(data => {
-        const b = device.createBuffer({ label: 'uneven', size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-        device.queue.writeBuffer(b, 0, data);
-        return b;
-      }) };
-      const enc = device.createCommandEncoder();
-      if (uneven) {
-        const p = enc.beginComputePass();
-        p.setPipeline(uneven.pipe);
-        p.setBindGroup(0, device.createBindGroup({ layout: uneven.pipe.getBindGroupLayout(0), entries: [g.map.createView(), g.aux.createView(), view(0, 2 * layer), view(0, 2 * layer + 1),
-          ...uneven.made.map(buffer => ({ buffer }))].map((resource, binding) => ({ binding, resource })) }));
-        p.dispatchWorkgroups(n);
-        p.end();
-      } else for (const [a, src] of [[2 * layer, g.map], [2 * layer + 1, g.aux]] as const) {
-        const p = enc.beginComputePass();
-        p.setPipeline(copy);
-        p.setBindGroup(0, device.createBindGroup({ layout: copy.getBindGroupLayout(0), entries: [
-          { binding: 0, resource: src.createView() }, { binding: 1, resource: view(0, a) }] }));
-        p.dispatchWorkgroups(Math.ceil(n / 8), Math.ceil(n / 8));
-        p.end();
-      }
-      for (let l = 1; l < levels; l++) for (const a of [2 * layer, 2 * layer + 1]) {
-        const p = enc.beginComputePass();
-        p.setPipeline(mip);
-        p.setBindGroup(0, device.createBindGroup({ layout: mip.getBindGroupLayout(0), entries: [
-          { binding: 0, resource: view(l - 1, a) }, { binding: 1, resource: view(l, a) },
-        ] }));
-        const m = n >> l;
-        p.dispatchWorkgroups(Math.ceil(m / 8), Math.ceil(m / 8));
-        p.end();
-      }
-      device.queue.submit([enc.finish()]);
-      g.destroy();
-      uneven?.made.forEach(b => b.destroy());
-    }
-    if (spanBounds) {
-      out.bounds = device.createBuffer({ label: 'vt gas bounds', size: layers * 1024 * 32, usage: GPUBufferUsage.STORAGE });
-      const { bounds: pipe } = await levelPipes(device);
-      const enc = device.createCommandEncoder();
-      const pass = enc.beginComputePass({ label: 'vt gas bounds' });
-      pass.setPipeline(pipe);
-      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
-        { binding: 0, resource: maps.createView({ dimension: '2d-array' }) },
-        { binding: 1, resource: { buffer: out.bounds } },
-      ] }));
-      pass.dispatchWorkgroups(2 * n - 1, layers);
-      pass.end();
-      device.queue.submit([enc.finish()]);
-    }
+    const out = new VtGasMaps(device, n, Math.max(1, comps.length), spanBounds);
+    for (const [layer, c] of comps.entries()) await out.put(layer, c);
     return out;
+  }
+
+  /** Make one galaxy's maps, whole, in its own layers. No word of another layer is written. */
+  async put(layer: number, c: VtGasComponent): Promise<void> {
+    const { device, n, maps, params } = this, levels = Math.log2(n) + 1;
+    const build = await createGasMapBuilder(device), { mip, copy, bounds } = await levelPipes(device);
+    const view = (l: number, a: number) => maps.createView({ dimension: '2d', baseMipLevel: l, mipLevelCount: 1, baseArrayLayer: a, arrayLayerCount: 1 });
+    const prep = prepareGasMaps(c.gas, c.ctx, n, n, true);
+    const midplane = vtMidplaneRows(c.gas, c.ctx, prep.rows, n);
+    this.layers[layer] = { kept: prep.kept, params: prep.params, hydrogen: hydrogenPerDust(c.gas, prep.rMin, prep.lnSpan), clouds: prep.clouds, rMin: prep.rMin, lnSpan: prep.lnSpan, midplane };
+    device.queue.writeBuffer(params, layer * GAS_PARAM_VEC4 * 16, prep.params);
+    const g = build(c.gas, c.ctx, n);
+    const uneven = c.ctx.uneven && { pipe: await unevenGasPipe(device), made: [unevenRows(c.ctx.uneven), Float32Array.from(prep.rows.flatMap(q => [q.r / c.gas.tables.kpcPerUnit, q.offset, 0, 0]))].map(data => {
+      const b = device.createBuffer({ label: 'uneven', size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      device.queue.writeBuffer(b, 0, data);
+      return b;
+    }) };
+    const enc = device.createCommandEncoder();
+    if (uneven) {
+      const p = enc.beginComputePass();
+      p.setPipeline(uneven.pipe);
+      p.setBindGroup(0, device.createBindGroup({ layout: uneven.pipe.getBindGroupLayout(0), entries: [g.map.createView(), g.aux.createView(), view(0, 2 * layer), view(0, 2 * layer + 1),
+        ...uneven.made.map(buffer => ({ buffer }))].map((resource, binding) => ({ binding, resource })) }));
+      p.dispatchWorkgroups(n);
+      p.end();
+    } else for (const [a, src] of [[2 * layer, g.map], [2 * layer + 1, g.aux]] as const) {
+      const p = enc.beginComputePass();
+      p.setPipeline(copy);
+      p.setBindGroup(0, device.createBindGroup({ layout: copy.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: src.createView() }, { binding: 1, resource: view(0, a) }] }));
+      p.dispatchWorkgroups(Math.ceil(n / 8), Math.ceil(n / 8));
+      p.end();
+    }
+    for (let l = 1; l < levels; l++) for (const a of [2 * layer, 2 * layer + 1]) {
+      const p = enc.beginComputePass();
+      p.setPipeline(mip);
+      p.setBindGroup(0, device.createBindGroup({ layout: mip.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: view(l - 1, a) }, { binding: 1, resource: view(l, a) },
+      ] }));
+      const m = n >> l;
+      p.dispatchWorkgroups(Math.ceil(m / 8), Math.ceil(m / 8));
+      p.end();
+    }
+    if (this.bounds) {
+      const p = enc.beginComputePass({ label: 'vt gas bounds' });
+      p.setPipeline(bounds);
+      p.setBindGroup(0, device.createBindGroup({ layout: bounds.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: maps.createView({ dimension: '2d-array', baseArrayLayer: 2 * layer, arrayLayerCount: 2 }) },
+        { binding: 1, resource: { buffer: this.bounds, offset: layer * BOUNDS_BYTES, size: BOUNDS_BYTES } },
+      ] }));
+      p.dispatchWorkgroups(2 * n - 1, 1);
+      p.end();
+    }
+    device.queue.submit([enc.finish()]);
+    g.destroy();
+    uneven?.made.forEach(b => b.destroy());
   }
 
   /** Mid-plane z range of layer l over radii [r0, r1] (local units). */
