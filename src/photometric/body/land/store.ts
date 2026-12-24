@@ -1,5 +1,6 @@
 /** The grounds of all spheres on the graphics card: one store of pages, made by workers, and what turns substances into light. Layouts: body/land.wgsl. */
 import { retire } from '../../gpu/retired';
+import { noteFault, spawn } from '../../../core/spawn';
 import { PC_PER_KM, convert, convertVector } from '../../../core/frames';
 import { cameraFocalPx, cameraPlace, type CameraState, type FlightFrames } from '../../../core/camera';
 import { viewAxes, type Bands, type BodyFrame } from '../frame';
@@ -28,6 +29,8 @@ const SPARE = 0.08, TAKE_IN = 12, AHEAD = 2;
 const NOW = 0.7;
 /** How fast the width of texels may change in flight, a second (the logarithm's), and the share of late pages at which it widens. */
 const PACE = 1.5, LATE = 0.01, SLOWEST = 16, WIDER = 3;
+/** Times a page is asked for that fails. After that the coarser one stands for good. */
+const TRIES = 3;
 /** Floats of the shader's Lands: what all grounds share, then a LandBody for each. */
 const SUNS = 8, SOILS = 8, SOIL = 12, GLOW_AT = 4 + SOILS * SOIL, SHARED = GLOW_AT + SOILS * GLOWS * 4;
 const WATTS = 32, FACES = WATTS + SUNS * 4, CELLS_AT = FACES + 12, HEAT_AT = CELLS_AT + 3 * (DEEPEST + 1) * 4, BODY = HEAT_AT + ROWS * COLUMNS * SOILS;
@@ -35,12 +38,21 @@ const TILES = ['height', 'share', 'state', 'cover'] as const;
 const text = (n: PageName) => `${n.ball}/${n.face}/${n.level}/${n.i}/${n.j}`;
 
 /** Makes a page away from the frame and says so when it is done. */
-export interface PageMaker { ask(job: PageJob, done: (page: Page, ms: number) => void): void; stop(): void }
+export interface PageMaker { ask(job: PageJob, done: (page: Page, ms: number) => void, failed: (why: string) => void): void; stop(): void }
 function workerMaker(): PageMaker {
-  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), waits = new Map<number, (page: Page, ms: number) => void>();
-  let last = 0;
-  worker.onmessage = ({ data }: MessageEvent<{ id: number; page: Page; ms: number }>) => { const done = waits.get(data.id)!; waits.delete(data.id); done(data.page, data.ms); };
-  return { ask: (job, done) => { waits.set(++last, done); worker.postMessage({ id: last, job }); }, stop: () => worker.terminate() };
+  const waits = new Map<number, { done: (page: Page, ms: number) => void; failed: (why: string) => void }>();
+  let last = 0, worker: Worker | undefined;
+  // One that is gone gives back all it was asked for; the next asking starts another.
+  const lose = (why: string) => { worker?.terminate(); worker = undefined; const all = [...waits.values()]; waits.clear(); for (const w of all) w.failed(why); };
+  const start = () => {
+    const w = spawn('ground', () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), lose);
+    w.onmessage = ({ data }: MessageEvent<{ id: number; page: Page; ms: number } | { id: number; error: string }>) => {
+      const wait = waits.get(data.id); waits.delete(data.id);
+      if ('error' in data) wait?.failed(data.error); else wait?.done(data.page, data.ms);
+    };
+    return w;
+  };
+  return { ask: (job, done, failed) => { waits.set(++last, { done, failed }); try { (worker ??= start()).postMessage({ id: last, job }); } catch (e) { lose(String(e)); } }, stop: () => worker?.terminate() };
 }
 export interface LandOptions {
   /** Layers of the store, 900 pages and 66 MB each. With fewer, texels are wider where a picture reads more than fits. */
@@ -103,6 +115,13 @@ export class LandStore {
   private queue: PageName[] = [];
   /** Asked for: when. Made and not yet in the store. */
   private readonly asked = new Set<string>(); private given = 0;
+  /** How often a page failed. */
+  private readonly failed = new Map<string, number>();
+  /** It, or a coarser one that it stands on, has failed too often. */
+  private hopeless(name: PageName): boolean {
+    if (this.failed.size) for (let n = name; ; n = { ...n, level: n.level - 1, i: n.i >> 1, j: n.j >> 1 }) { if (this.failed.get(text(n))! >= TRIES) return true; if (!n.level) break; }
+    return false;
+  }
   /** Seconds from asking to having, lately. */
   private wait = 0.25;
   private early: { name: PageName; page: Page }[] = [];
@@ -142,7 +161,7 @@ export class LandStore {
       this.grounds.push({ sphere, key: keys[n]!, row, faces: 0, sum: new Float64Array(DRY.length), heat: null, heatKey: '', f32: new Float32Array(BODY), before: null });
     });
     // Asked for by a sphere that is gone, whose row another may have now.
-    this.queue = []; this.early = []; this.asked.clear();
+    this.queue = []; this.early = []; this.asked.clear(); this.failed.clear();
     const rows = Math.max(1, ...this.grounds.map(g => g.row + 1)), size = 4 * (SHARED + rows * BODY);
     if (this.data?.size !== size) {
       retire(this.device, this.data);
@@ -158,7 +177,9 @@ export class LandStore {
   row(id: string): number | undefined { const g = this.of(id); return g && g.faces === 6 ? g.row : undefined; }
 
   /** Everything the last picture read is here, and nothing still comes or goes. */
-  get ready() { return !this.grounds.length || !this.changed && !this.moving && !this.queue.length && !this.given && !this.early.length && this.grounds.every(g => g.faces === 6); }
+  get ready() { return !this.grounds.length || !this.changed && !this.moving && !this.queue.length && !this.given && !this.early.length && this.grounds.every(g => g.faces === 6 || this.bare(g)); }
+  /** One of its six faces cannot be made: it stays a plain sphere. */
+  private bare(g: Ground): boolean { return [0, 1, 2, 3, 4, 5].some(face => this.hopeless({ ball: g.row, face, level: 0, i: 0, j: 0 })); }
 
   /** For tools that wait for a finished picture. */
   private tell(): void { Object.assign(globalThis, { __landReady: this.ready, __landMade: this.made }); }
@@ -225,7 +246,9 @@ export class LandStore {
     for (const name of this.keep) { const slot = table.find(name); if (slot < 0) missing.push({ name, slot, when: 0 }); else table.want(slot, this.picture); }
     for (const { g, views: seen } of views) for (const r of choose(table, this.heightsOf(g), g.row, g.sphere.radiusM / 1e3, seen, this.texelPx, room - all, finestLevel(g.sphere.radiusM))) {
       all++;
-      if (r.slot < 0) missing.push(r); else table.want(r.slot, this.picture);
+      if (r.slot >= 0) table.want(r.slot, this.picture);
+      else if (this.hopeless(r.name)) continue;
+      else missing.push(r);
       if (r.when) continue;
       read++;
       if (r.slot >= 0 && table.shown(r.slot) >= 1) continue;
@@ -283,16 +306,26 @@ export class LandStore {
       const name = this.queue.shift()!, to = w, key = this.grounds.find(g => g.row === name.ball)!.key, clock = this.table.now, since = performance.now();
       to.given++; this.given++;
       this.asked.add(text(name));
+      const here = () => this.grounds.some(g => g.row === name.ball && g.key === key);
       to.maker.ask(this.job(name)!, (page, ms) => {
         to.given--; this.given--;
         this.made.workMs += ms;
-        if (this.grounds.some(g => g.row === name.ball && g.key === key)) {
-          this.asked.delete(text(name));
+        if (here()) {
+          this.asked.delete(text(name)); this.failed.delete(text(name));
           this.early.push({ name, page });
           this.made.longestMs = Math.max(this.made.longestMs, performance.now() - since);
           this.wait += 0.1 * (this.table.now - clock - this.wait);
         }
         this.next();
+        this.onPage();
+      }, why => {
+        to.given--; this.given--;
+        if (here()) {
+          const n = (this.failed.get(text(name)) ?? 0) + 1;
+          // The next picture asks for it again, or no more.
+          this.asked.delete(text(name)); this.failed.set(text(name), n); this.changed = true;
+          if (n >= TRIES) noteFault(`The page of ground ${text(name)} failed ${n} times; ${name.level ? 'the coarser one stands' : 'the ball is drawn without ground'}.`, why);
+        }
         this.onPage();
       });
     }
