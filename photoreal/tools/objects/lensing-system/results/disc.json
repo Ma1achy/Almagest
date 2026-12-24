@@ -1,0 +1,226 @@
+[
+ {
+  "disc": "part transparent",
+  "view_from_axis": 60,
+  "samples_per_crossing": 4,
+  "samples_per_ray": 11.1661376953125,
+  "rms": 0.03473466406322683,
+  "p99": 0.125753687299297
+ },
+ {
+  "disc": "part transparent",
+  "view_from_axis": 60,
+  "samples_per_crossing": 6,
+  "samples_per_ray": 15.2680908203125,
+  "rms": 0.01786835657621534,
+  "p99": 0.06556807079258639
+ },
+ {
+  "disc": "part transparent",
+  "view_from_axis": 60,
+  "samples_per_crossing": 8,
+  "samples_per_ray": 19.301318359375,
+  "rms": 0.011342721902564254,
+  "p99": 0.04214877412979273
+ },
+ {
+  "disc": "part transparent",
+  "view_from_axis": 60,
+  "samples_per_crossing": 12,
+  "samples_per_ray": 26.809130859375,
+  "rms": 0.006078136077129713,
+  "p99": 0.02289950138507661
+ },
+ {
+  "disc": "part transparent",
+  "view_from_axis": 60,
+  "samples_per_crossing": 16,
+  "samples_per_ray": 34.3659423828125,
+  "rms": 0.0038305612911434393,
+  "p99": 0.014780941847935377
+ },
+ {
+  "disc": "part transparent",
+  "view_from_axis": 60,
+  "samples_per_crossing": 24,
+  "samples_per_ray": 49.352294921875,
+  "rms": 0.0018468992133665518,
+  "p99": 0.007326844757485059
+ },
+ {
+  "disc": "part transparent",
+  "view_from_axis": 60,
+  "samples_per_crossing": 48,
+  "samples_per_ray": 94.4477783203125,
+  "rms": 0.0005163189468865248,
+  "p99": 0.002020943573186854
+ },
+ {
+  "disc": "part transparent",
+  "view_from_axis": 82,
+  "samples_per_crossing": 4,
+  "samples_per_ray": 9.8056884765625,
+  "rms": 0.06223744743120463,
+  "p99": 0.24204100188255834
+ },
+ {
+  "disc": "part transparent",
+  "view_from_axis": 82,
+  "samples_per_crossing": 6,
+  "samples_per_ray": 13.409619140625,
+  "rms": 0.032441853769716866,
+  "p99": 0.11847862825929403
+ },
+ {
+  "disc": "part transparent",
+  "view_from_axis": 82,
+  "samples_per_crossing": 8,
+  "samples_per_ray": 16.6622314453125,
+  "rms": 0.029990073151516448,
+  "p99": 0.11264934732207187
+ },
+ {
+  "disc": "part transparent",
+  "view_from_axis": 82,
+  "samples_per_crossing": 12,
+  "samples_per_ray": 23.3818359375,
+  "rms": 0.014317841813812083,
+  "p99": 0.05136940752579499
+ },
+ {
+  "disc": "part transparent",
+  "view_from_axis": 82,
+  "samples_per_crossing": 16,
+  "samples_per_ray": 29.9294677734375,
+  "rms": 0.009803527179693584,
+  "p99": 0.03780258443086804
+ },
+ {
+  "disc": "part transparent",
+  "view_from_axis": 82,
+  "samples_per_crossing": 24,
+  "samples_per_ray": 42.933837890625,
+  "rms": 0.005886063899939049,
+  "p99": 0.02372452571106959
+ },
+ {
+  "disc": "part transparent",
+  "view_from_axis": 82,
+  "samples_per_crossing": 48,
+  "samples_per_ray": 81.450830078125,
+  "rms": 0.0019590452383749287,
+  "p99": 0.007624946957373719
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 60,
+  "samples_per_crossing": 4,
+  "samples_per_ray": 12.1247802734375,
+  "rms": 0.06396297582133766,
+  "p99": 0.21024583662020893
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 60,
+  "samples_per_crossing": 6,
+  "samples_per_ray": 15.7607421875,
+  "rms": 0.029462388032359524,
+  "p99": 0.09723078188511572
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 60,
+  "samples_per_crossing": 8,
+  "samples_per_ray": 19.422412109375,
+  "rms": 0.016653716293509535,
+  "p99": 0.05137253071264573
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 60,
+  "samples_per_crossing": 12,
+  "samples_per_ray": 26.992578125,
+  "rms": 0.007813674603764887,
+  "p99": 0.02342511766717659
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 60,
+  "samples_per_crossing": 16,
+  "samples_per_ray": 34.4076904296875,
+  "rms": 0.004526663159498033,
+  "p99": 0.013729409081103204
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 60,
+  "samples_per_crossing": 24,
+  "samples_per_ray": 49.143505859375,
+  "rms": 0.0021463143079629167,
+  "p99": 0.006584174073443641
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 60,
+  "samples_per_crossing": 48,
+  "samples_per_ray": 94.4327880859375,
+  "rms": 0.000540843917491277,
+  "p99": 0.0018377547968707656
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 82,
+  "samples_per_crossing": 4,
+  "samples_per_ray": 10.9703857421875,
+  "rms": 0.22520039973023182,
+  "p99": 0.9839628908078808
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 82,
+  "samples_per_crossing": 6,
+  "samples_per_ray": 14.6074462890625,
+  "rms": 0.11114532543620324,
+  "p99": 0.5571882281207678
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 82,
+  "samples_per_crossing": 8,
+  "samples_per_ray": 17.78603515625,
+  "rms": 0.11700657411428106,
+  "p99": 0.5196978422925109
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 82,
+  "samples_per_crossing": 12,
+  "samples_per_ray": 24.4284423828125,
+  "rms": 0.06471377365998743,
+  "p99": 0.3122768161331183
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 82,
+  "samples_per_crossing": 16,
+  "samples_per_ray": 30.886865234375,
+  "rms": 0.0478572405932872,
+  "p99": 0.21630867832127718
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 82,
+  "samples_per_crossing": 24,
+  "samples_per_ray": 44.144873046875,
+  "rms": 0.02800421464768509,
+  "p99": 0.13088683956015448
+ },
+ {
+  "disc": "opaque",
+  "view_from_axis": 82,
+  "samples_per_crossing": 48,
+  "samples_per_ray": 84.3315673828125,
+  "rms": 0.009170809846023923,
+  "p99": 0.04174018679321823
+ }
+]
