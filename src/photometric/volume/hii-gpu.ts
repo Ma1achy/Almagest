@@ -9,8 +9,8 @@ import { DIG_HEIGHT_KPC, DIG_REACH_KPC, digKernel, TAU_PER_H } from '../physics/
 import { sceneDust, sceneField } from '../physics/gas/birthplace';
 import { HA_PER_PHOTON } from '../physics/gas/ionisation';
 import { C_II, holdBack, shellVolume, spitzer, type GasDensity } from '../physics/nebular/front';
-import { KMS_MYR, readTile, STIR_N, stirTile } from '../physics/nebular/stir';
-import { STIR_STRETCH } from './tiles';
+import { KMS_MYR, readTile, STIR_N } from '../physics/nebular/stir';
+import { stirNow } from './tiles';
 import { haPerMillionLsunR, NEBULA_LOG_AGE } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_HII_BUILD_WGSL } from './fill';
@@ -310,7 +310,7 @@ export class VtHii {
   private craftOf(r: Region) {
     return craftRegion({ q: r.c.q, ...frontAge(r.c), rMax: r.rMax, spread: r.spread, dustToGas: 10 ** r.c.logZ, seed: r.seed, key: r.c.key, massMsun: r.c.massMsun }, r.gas(), this.tile);
   }
-  private readonly tile = (() => { const t = stirTile(STIR_STRETCH); return (u: readonly number[]) => readTile(t, u.map(x => x + 0.5 / STIR_N)); })();
+  private readonly tile = (u: readonly number[]) => readTile(stirNow(), u.map(x => x + 0.5 / STIR_N));
 
   private build(enc: GPUCommandEncoder, group: GPUBindGroup, tables: GPUBuffer, r: Region, job: number, row: number) {
     const { c, cloud, pc } = r, s = r.slot!, n = s.n, Q = this.device.queue;
