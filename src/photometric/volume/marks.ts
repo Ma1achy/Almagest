@@ -1,5 +1,5 @@
 /**
- * Named places in the march, the sampler and the star map, where an optional part may stand (carried gas, uneven discs). Each is a comment line in
+ * Named places in the march, the sampler, the star map and the pass that places single stars, where an optional part may stand (carried gas, uneven discs). Each is a comment line in
  * the shader, so a scene without the part compiles the plain text. No part may look for a place by other text.
  *
  *   // #wraps NAME       the function on the next line gets the name INNER, and the part's module gives the one that everybody calls
@@ -17,6 +17,7 @@ export const MARKS = {
   ray_class: ['place', 'in ks_classify, before a ray\'s class is written: cls, n_hit (march/classify.wgsl)'],
   noise_fade: ['place', 'at the beginning of ks_fade: may return how far the noise shows (march/tiles.wgsl)'],
   star_map_disc: ['instead', 'in star_map: `disc`, the older stars\' surface at p; gid.z is the galaxy (stellar-source.wgsl)'],
+  star_seen: ['place', 'where a single star is seen: mu_v on the view\'s axes and emitted, its light, may be changed before it is put in a tile (tile-cull-count.wgsl)'],
 } as const satisfies Record<string, readonly ['wraps' | 'place' | 'instead', string]>;
 export type Mark = keyof typeof MARKS;
 

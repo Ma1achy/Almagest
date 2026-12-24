@@ -81,6 +81,7 @@ import flowWgsl from '../shaders/photometric/volume/flow.wgsl?raw';
 import carriedWgsl from '../shaders/photometric/volume/carried.wgsl?raw';
 import { FLOW_SLOTS, seededJets, type FlowSpec } from './volume/flow';
 import { withFlow } from './volume/flow-wgsl';
+import { bentStars, STAR_BEND_BINDING, STAR_BEND_BYTES } from './lens/stars';
 import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
 import { DustVolume } from './dust-volume';
 import splatLodWgsl from '../shaders/photometric/splat-lod.wgsl?raw';
@@ -1064,7 +1065,7 @@ export class RenderResources {
         entryPoint: 'main',
       },
     }, p => { this.cullCountPipe = p; this.cullPipes = [p]; });
-    this.cullReadsLines = false;
+    this.cullReadsLines = this.cullBends = false; this.starBendBuf = this.starBendRows = null;
 
     const prefixScatterMod = device.createShaderModule({
       label: 'tile prefix scatter',
@@ -1447,6 +1448,7 @@ export class RenderResources {
         { binding: 7, resource: { buffer: this.tileCountsBuf! } },
         { binding: 8, resource: { buffer: this.dustVolume.dustEmit! } },
         { binding: 9, resource: { buffer: this.camOpticsUniformBuf! } },
+        ...this.cullBends ? [{ binding: STAR_BEND_BINDING, resource: { buffer: this.starBendBuf! } }] : [],
       ],
     });
     this.dustVolume.bind(this.obsBuf!, this.volUniformBuf!, this.splatsBuf!, this.residualsBuf!, this.lodWeightsBuf!,
@@ -1799,7 +1801,7 @@ export class RenderResources {
     const points = !!this.currentData && !fixture && !(obs.presentMode === 1 && obs.shaderDebugMode);
     if (points) {
       const r = cameraRotationMatrix(camera), co = this.camOpticsF32;
-      this.nearGroups.update({ eye: cameraEye(camera), ahead: [-r[6]!, -r[7]!, -r[8]!], half: Math.atan(.5 * Math.hypot(camera.width, camera.height) / cameraFocalPx(camera)),
+      this.nearGroups.update({ eye: cameraEye(camera), ahead: [-r[6]!, -r[7]!, -r[8]!], half: Math.atan(.5 * Math.hypot(camera.width, camera.height) / cameraFocalPx(camera)) + (this.body.starBend?.past ?? 0),
         limit: pictureLimit(grid.solidAngleArcsec2, detectionLimit(co, Math.max(4, co[1]! ** 2 / grid.solidAngleArcsec2))) }, !this.deferOptics);
     }
     else this.nearGroups.pending = false;
@@ -1953,6 +1955,7 @@ export class RenderResources {
     const flight = flightFrames(scale, this.body.scene ? systemFrames(this.body.scene) : undefined), bands = { channels: channelBands(obs), z: bandRedshift(obs) };
     this.body.write(effCamera, flight, nearClip, grid.solidAngleArcsec2, bands, this.frameSeconds);
     if (this.items.write(effCamera, flight, bands, grid.solidAngleArcsec2 * (Math.PI / 648000) ** 2, this.frameSeconds)) this.invalidateBindGroups();
+    this.bendStars(params);
     f32.set(this.body.cfg, 76);
     // The march counts depth from the camera's numeric origin.
     this.body.at[2]! -= shift;
@@ -2442,12 +2445,44 @@ export class RenderResources {
     const lines = this.flowSpecs.length > 0;
     if (lines === this.cullReadsLines || !this.device) return;
     this.cullReadsLines = lines;
-    const code = resolveShaderImports(tileCullCountWgsl);
-    this.cullCountPipe = this.cullPipes[Number(lines)] ??= this.lease!.scope('Pipeline cullCountPipe', () => this.device!.createComputePipeline({
-      layout: 'auto', compute: { module: this.device!.createShaderModule({ code: lines ? withFlow(code) : code }), entryPoint: 'main' } }));
+    this.cullPipes[Number(lines)] ??= this.lease!.scope('Pipeline cullCountPipe', () => this.device!.createComputePipeline({
+      layout: 'auto', compute: { module: this.device!.createShaderModule({ code: this.cullCode(lines) }), entryPoint: 'main' } }));
+    this.takeCull(false);
+  }
+  private cullCode(lines: boolean) { const code = resolveShaderImports(tileCullCountWgsl); return lines ? withFlow(code) : code; }
+  /** The pass that places single stars: plain, with a hole that bends them, with stored flows, with both. */
+  private takeCull(bends: boolean): void {
+    const pipe = this.cullPipes[Number(this.cullReadsLines) + 2 * Number(bends)];
+    if (!pipe || pipe === this.cullCountPipe) return;
+    this.cullCountPipe = pipe; this.cullBends = bends;
     this.invalidateBindGroups();
     this.dustVolume.markInputsChanged();
   }
+  private cullBends = false;
+  private starBendBuf: GPUBuffer | null = null;
+  private starsSought = 0;
+  /** Behind a hole a star is put where it is seen (lens/stars.wgsl). The pass for that is made in the background when the first hole comes, and until then the stars stand where they are. */
+  private bendStars(params: ProceduralGalaxyParams): void {
+    const bend = this.body.starBend, device = this.device!, lines = this.cullReadsLines, at = Number(lines) + 2;
+    // Stars are sought for a picture before its hole is known. A wider edge than was sought is drawn again.
+    const past = bend?.past ?? 0;
+    if (past > this.starsSought * 1.02 + 1e-6) queueMicrotask(() => this.owner.onOpticsReady?.());
+    this.starsSought = past;
+    if (!bend) { this.takeCull(false); return; }
+    if (!(at in this.cullPipes)) {
+      this.cullPipes[at] = undefined;
+      const label = 'tile cull count, bent';
+      void computePipeline(device, label, { label, layout: 'auto', compute: { module: device.createShaderModule({ label, code: bentStars(this.cullCode(lines)) }), entryPoint: 'main' } }).then(pipe => {
+        if (this.device !== device) return;
+        this.cullPipes[at] = pipe; this.opticalFrame = null; this.owner.onOpticsReady?.();
+      }, (e: unknown) => console.error('Stars behind the black hole are drawn where they are, not where they are seen: the shader could not be made.', e));
+    }
+    this.starBendBuf ??= this.lease!.scope('Star bend', () => device.createBuffer({ label: 'star bend', size: STAR_BEND_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+    const unitsPerKm = PC_PER_KM / 1e3 / galaxyScale(params), was = this.starBendRows, now = bend.rays.uniform(bend.holeKm.map(x => x * unitsPerKm), bend.least);
+    if (!was || now.some((x, i) => x !== was[i])) { this.starBendRows = now; device.queue.writeBuffer(this.starBendBuf, 0, now); this.dustVolume.markInputsChanged(); }
+    this.takeCull(true);
+  }
+  private starBendRows: Float32Array | null = null;
   /** The camera with a near plane that does not cut the stored flow in front of it. */
   private nearFlows(camera: CameraState): CameraState {
     if (!this.flowSpecs.length) return camera;
@@ -2862,6 +2897,7 @@ export class RenderResources {
     const tAfterHier = performance.now();
 
     const baseStarEnd = macroAndLodSlots + this.currentBaseStarCount;
+    this.starfield.past = this.body.starBend?.past ?? 0;
     const sfStats = this.starfield.updateDynamicOctree(
       effCam,
       this.dynamicStarsCpu,
@@ -3938,7 +3974,8 @@ export class RenderResources {
     for (let warm = 0; warm < 3; warm++) {
       const { tasks } = this.hierarchy.update(camLocal, this.lodWeightsCpu, false);
       const baseStarEnd = macroAndLodSlots + this.currentBaseStarCount;
-      const sfStats = this.starfield.updateDynamicOctree(
+      this.starfield.past = this.body.starBend?.past ?? 0;
+    const sfStats = this.starfield.updateDynamicOctree(
         camLocal,
         this.dynamicStarsCpu,
         this.lodWeightsCpu,

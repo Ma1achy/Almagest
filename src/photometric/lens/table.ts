@@ -32,6 +32,8 @@ export class RayTable {
       return { turn, gain: Math.min(Math.sin(turn) / Math.max(Math.abs(Math.sin(to)), 1e-6) * slope, GAIN) };
     }) as [Image, Image];
   }
+  /** How far, at most, a star seen at `turn` or farther from the hole has been moved away from it, radians: to look that far past the picture's edge for stars. */
+  moved(turn: number, r = this.r0): number { const round = this.round(turn, r); return round === null ? Math.PI : Math.max(0, round + turn - Math.PI); }
   /** The uniform StarBend of stars.wgsl: `hole` from the eye on the pass's view axes, in its units; `least`: cosine of the angle beyond which nothing is bent by a pixel (bend.ts, bentTo). */
   uniform(hole: readonly number[], least: number): Float32Array<ArrayBuffer> {
     const out = new Float32Array(140);

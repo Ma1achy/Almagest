@@ -73,6 +73,8 @@ export class BodyPass {
   private made?: GPUComputePipeline;
   /** Optional parts (parts.ts), each made with the first scene that has it; the trace with a set of them is made in the background, and until then the largest set that is ready is drawn. */
   private readonly layers: (PartLayer | undefined)[] = []; private readonly sets = new Map<string, GPUComputePipeline | null>(); private drawn: PartLayer[] = [];
+  /** What bends the light of single stars in the picture last written. */
+  get starBend() { return this.scene ? this.drawn.map(l => l.starBend).find(b => b) ?? null : null; }
   private readonly view: GPUBuffer;
   /** Light sent out by heat, a layer for each lit sphere, and what each layer holds. */
   private warm!: GPUTexture; private warmOf: string[] = [];
