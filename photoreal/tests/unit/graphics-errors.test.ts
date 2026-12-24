@@ -68,7 +68,7 @@ class Small {
     d.queue.submit([enc.finish()]);
     this.owner.submitted(d.queue.onSubmittedWorkDone() as Promise<undefined>);
     Small.frames++; void a;
-    return { hierarchy: { spawnsThisFrame: 0 }, dustAccumulating: false };
+    return { hierarchy: { spawnsThisFrame: 0 }, starfield: { baseStarCount: 0 }, dustAccumulating: false };
   }
 }
 type Raf = (t: number) => void;
@@ -167,7 +167,7 @@ it('too little memory frees caches first, then makes less on the same device', a
   Small.shedding = ['pages', 'ground']; device().bufferRoom = 50;
   for (let i = 0; i < 2; i++) { session.markDirty(); await frame(1); }
   expect(gpu.reliefs).toBeGreaterThanOrEqual(1); expect(gpu.rebuilds).toBe(0);
-  await frame(2); device().bufferRoom = Infinity; await vi.advanceTimersByTimeAsync(5000); await frame(5);
+  await frame(1); expect(gpu.rebuilds).toBe(1); device().bufferRoom = Infinity; await vi.advanceTimersByTimeAsync(5000); await frame(5);
   expect(gpu.phase).toBe('ready');
   expect(gpu.telemetry.gpuTier).toBeLessThanOrEqual(1); expect(gpu.telemetry.recoveryCount).toBe(0);
   expect([devices.length, device().destroyed]).toEqual([1, 0]);

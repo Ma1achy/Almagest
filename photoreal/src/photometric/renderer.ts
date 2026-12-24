@@ -3191,7 +3191,7 @@ export class RenderResources {
     if (pieces) pieces.send(send); else send();
     this.pieces = null;
     freeRetired(this.device);
-    kept?.();
+    kept?.(sound);
     this.film?.pollMeter();
     const lease = this.lease!;
     const done = this.device.queue.onSubmittedWorkDone();
