@@ -17,7 +17,7 @@ it('only the current scene writes the shared buffers, whatever order builds fini
   const log: string[] = [];
   const finish: Record<string, () => void> = {};
   const host = Object.assign(Object.create(VtHost.prototype), {
-    scene: null, emptyKey: '', building: '', fills: 0, store: { clear: () => log.push('store cleared') },
+    scene: null, emptyKey: '', building: '', fills: 0, store: { show: () => log.push("store cleared") },
     destroyScene: (s: { key: string }) => log.push(`destroy ${s.key}`),
     build: ({ key }: { key: string }) => new Promise(done => {
       finish[key] = () => done({ key, commit: () => log.push(`commit ${key}`) });

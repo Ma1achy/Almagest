@@ -46,3 +46,36 @@ it('has no scene, and so no maps without a galaxy that somebody could read, wher
   await scene(withFrame(bare));
   expect(made.mock.calls.map(([d]) => d).find(d => d.label === 'vt gas maps')!.size).toEqual([512, 512, 2]);
 }, 60000);
+
+/** Every copy between textures and buffers of the gas maps, and every cell written, by layer. */
+function watch(device: GPUDevice) {
+  const copies: string[] = [], made: number[] = [], owner = new Map<unknown, string>();
+  const seen = new Proxy(device, { get: (t, k) => {
+    if (k === 'createTexture') return (d: GPUTextureDescriptor) => { const x = t.createTexture(d); if (d.label !== 'vt gas maps') return x; owner.set(x, `maps of ${(d.size as number[])[2]}`); const make = x.createView.bind(x); return Object.assign(x, { depthOrArrayLayers: (d.size as number[])[2], createView: (v: GPUTextureViewDescriptor) => { if (v.dimension === '2d') made.push(v.baseArrayLayer!); return make(v); } }); };
+    if (k === 'createCommandEncoder') return (d: GPUCommandEncoderDescriptor) => { const e = t.createCommandEncoder(d), copy = e.copyTextureToTexture.bind(e); return Object.assign(e, { copyTextureToTexture: (a: GPUTexelCopyTextureInfo, b: GPUTexelCopyTextureInfo, size: number[]) => { copies.push(`${owner.get(a.texture)} -> ${owner.get(b.texture)} level ${a.mipLevel} layer ${(a.origin as number[])[2]} -> ${(b.origin as number[])[2]} size ${size}`); copy(a, b, size); } }); };
+    return Reflect.get(t, k) as unknown;
+  } });
+  return { seen, copies, made };
+}
+
+it('keeps a galaxy that stays in its layer, copied and not made again, whatever its number in the list', async () => {
+  const { device } = madeUpGpu(), { seen, copies, made } = watch(device), ctx = buildGalaxyStructureContext(findScenario('milky_way')!.params, true), one = { gas: ctx.gas!, ctx };
+  const three = await VtGasMaps.build(seen, [one, one, one], N), kept = three.layers[2]; made.length = 0;
+  // Galaxies 0 and 1 go; 2 stays; a new one comes and takes layer 0: in the list it is number 1 now, and the one that stays number 0.
+  const next = await VtGasMaps.build(seen, [{ ...one, layer: 0 }], N, true, { maps: three, layers: [2] });
+  expect(next.layers[2]).toBe(kept); expect(next.layers[1]).toBeUndefined(); expect(new Set(made)).toEqual(new Set([0, 1]));
+  expect(copies).toEqual(Array.from({ length: Math.log2(N) + 1 }, (_, l) => `maps of 6 -> maps of 6 level ${l} layer 4 -> 4 size ${N >> l},${N >> l},2`));
+  await expect(VtGasMaps.build(seen, [{ ...one, layer: 2 }], N, true, { maps: three, layers: [2] })).rejects.toThrow('two galaxies in one layer');
+});
+
+it('says what the maps take up', async () => {
+  const { device } = madeUpGpu(), { seen } = watch(device), ctx = buildGalaxyStructureContext(findScenario('milky_way')!.params, true), one = { gas: ctx.gas!, ctx };
+  const a = (await VtGasMaps.build(seen, [one], 512)).bytes(), b = (await VtGasMaps.build(seen, [one, one, one], 512)).bytes();
+  expect(b).toBe(3 * a); expect(a).toBe(2 * 8 * (4 * 512 ** 2 - 1) / 3 + PARAMS + BOUNDS);
+});
+
+it('gives the maps shown back when others are shown, and not before', () => {
+  const { device } = madeUpGpu(), store = new VtStore(device, { dustSlots: 8 }), maps = () => ({ destroy: vi.fn() }) as unknown as VtGasMaps & { destroy: ReturnType<typeof vi.fn> }, a = maps(), b = maps();
+  store.show(a); store.pool.alloc('dust', false); store.show(a); expect(a.destroy).not.toHaveBeenCalled(); expect(store.pool.bytes().dustUsed).toBe(0);
+  store.show(b); expect(a.destroy).toHaveBeenCalledOnce(); expect(store.gas).toBe(b); store.show(null); expect(b.destroy).toHaveBeenCalledOnce(); store.destroy(); expect(b.destroy).toHaveBeenCalledOnce();
+});

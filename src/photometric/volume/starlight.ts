@@ -269,7 +269,7 @@ export class Starlight {
 
   /** Fill the tables of a scene version. Null when `stale` turns true: a newer version is wanted. Throws when the device is lost. */
   async fill(galaxies: { ctx: GalaxyStructureContext; place: VtPlace }[], catalogue: { splats: Float32Array; count: number } | undefined, gas: VtGasMaps, budget: StarlightBudget,
-    regions: StarlightRegion[], stale: () => boolean, loading = false): Promise<StarlightScene | null> {
+    regions: StarlightRegion[], stale: () => boolean, loading = false, gasAt: readonly number[] = galaxies.map((_, i) => i)): Promise<StarlightScene | null> {
     const target = loading ? LOADING_SLICE_MS : SLICE_MS;
     await this.answer(this.ready);
     const dev = this.device, n = galaxies.length, U = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
@@ -306,8 +306,7 @@ export class Starlight {
     const params = new Float32Array(32 + 192 + 16 + 4 + 4);
     params.set(share); params.set(relative, 32); params.set(ratio, 224);
     new Uint32Array(params.buffer)[240] = n;
-    // Each galaxy's gas lies in the layer of its number, as the maps of a scene are made.
-    new Uint32Array(params.buffer).set([0, 1, 2, 3], 244);
+    new Uint32Array(params.buffer).set(gasAt, 244);
     const clips = uniform('starlight clips', clip), sf = uniform('starlight fill', params);
     const dust = volume('starlight dust', BAKE, n), stars = volume('starlight stars', BAKE, n);
     const source = [0, 1].map(k => volume(`starlight source ${k}`, SF_DIM, 4 * n));
@@ -340,7 +339,8 @@ export class Starlight {
     };
     const job = (...x: [number, number, number, number]) => { const b = uniform('starlight job', Uint32Array.of(...x)); jobs.push(b); return { buffer: b }; };
     const abandon = () => { temporary(); moments.destroy(); return null; };
-    const clouds = gas.layers.slice(0, n).map(l => {
+    const clouds = gasAt.map(at => {
+      const l = gas.layers[at]!;
       const b = dev.createBuffer({ label: 'starlight clouds', size: Math.max(64, l.clouds.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       dev.queue.writeBuffer(b, 0, l.clouds as Float32Array<ArrayBuffer>);
       jobs.push(b);

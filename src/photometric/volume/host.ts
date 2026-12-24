@@ -161,7 +161,7 @@ export class VtHost {
       if (this.scene) this.destroyScene(this.scene);
       // Builds overlap and can finish out of order, and the previous scene
       // renders meanwhile: the shared buffers change with the swap, not before.
-      this.store.clear();
+      this.store.show(sc?.gas ?? null);
       sc?.commit();
       this.scene = sc;
       this.failed = null;
@@ -226,7 +226,9 @@ export class VtHost {
   }
 
   private destroyScene(sc: VtScene) {
-    sc.gas.destroy(); sc.fillData.destroy(); sc.light.destroy();
+    // The maps of a scene that was shown are the store's, which lets go of them when the next are shown.
+    if (sc.gas !== this.store.gas) sc.gas.destroy();
+    sc.fillData.destroy(); sc.light.destroy();
   }
 
   /**
@@ -297,8 +299,8 @@ export class VtHost {
     const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;
     if (dust.length) {
-      this.store.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: sc.fillData, gasMaps: sc.gas.maps,
-        gasBounds: sc.gas.bounds, wisp: this.wisp, wispSampler: this.wispSampler, nodes: this.nodes }, by);
+      this.store.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: sc.fillData, gasMaps: this.store.gas!.maps,
+        gasBounds: this.store.gas!.bounds, wisp: this.wisp, wispSampler: this.wispSampler, nodes: this.nodes }, by);
     }
     (globalThis as { __vtReady?: boolean }).__vtReady = this.settled;
     (globalThis as { __vtLight?: unknown }).__vtLight = this.starlightStats;
@@ -395,7 +397,7 @@ export class VtHost {
     if (held) return held;
     const bg = vtBindGroup(this.device, { layout: this.layout, systems: fill ? this.systems : this.viewSystems, nodes: this.nodes, prims: this.prims, tables: this.tables, comp: this.comp, frame: this.frame,
       stats: this.stats, neb: this.neb, nebFrame: this.nebFrame, dustIr: this.dustIr, sampler: this.sampler, gasSampler: this.gasSampler, lut: this.lut, library,
-      c1: sc ? this.store.pool.c1 : this.flatAtlas, gas: sc?.gas.maps ?? this.flatMaps, hii: this.hii.atlas, tiles: this.tiles.texture, shell: this.shells.atlas ?? this.flatMaps });
+      c1: sc ? this.store.pool.c1 : this.flatAtlas, gas: this.store.gas?.maps ?? this.flatMaps, hii: this.hii.atlas, tiles: this.tiles.texture, shell: this.shells.atlas ?? this.flatMaps });
     if (sc) sc[fill ? 'fillBg' : 'bg'] = bg;
     return bg;
   }
