@@ -1,3 +1,5 @@
+Reference: globe-full, low-orbit, jupiter-full, neptune-full, hot-full, titan, saturn-bands, sunset; falls short in its first pictures, not joined yet; missing: storm spirals, eddies and a spot on the giant, a haze line on the hazy moon, warm light at dusk, and clips of clouds, waves and a landing.
+
 
 ## Before the join (24 December 2026)
 

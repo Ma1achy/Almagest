@@ -10,6 +10,7 @@ import { orbit, family, momentAt, T_NOW } from '../../src/universe/members';
 import { hydrogen } from '../../src/universe/light';
 import scenes from '../../src/universe/scenes.json';
 import { hashCell, oneNoise } from '../../src/universe/noise';
+import { HOME as HOME_GALAXY } from '../../src/session/universe';
 import { Pool, type Post } from '../../src/universe/pool';
 import { serve } from '../../src/universe/worker';
 import { haloPath } from '../../src/photometric/census/galaxy';
@@ -169,6 +170,8 @@ describe('light on its way', () => {
     for (let c = 7.9; c > 0; c -= 0.4) { const h = hydrogen(0.6166, 8, c); expect(h).toBeLessThanOrEqual(last * 1.0001 + 0.2); last = h; }
   });
   it('keeps its named scenes: each galaxy is still there', () => {
+    // Home is the larger spiral of `group`: both move when the universe changes (tools/objects/universe/README.md).
+    expect(HOME_GALAXY).toEqual(scenes.find(s => s.name === 'group')!.at);
     const group = scenes.find(s => s.name === 'group')!, r = new Sky().recordNow(group.at as Address, co.ETA_NOW);
     expect(r.galaxy.kind).toBe(group.numbers.kind); expect(Math.log10(r.galaxy.stars)).toBeCloseTo(group.numbers.logStars as number, 1);
     expect(scenes.map(s => s.name)).toEqual(expect.arrayContaining(['cluster', 'compact-group', 'merger', 'wall', 'void', 'z2', 'z8', 'dark-ages', 'first-light', 'path']));

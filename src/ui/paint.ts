@@ -2,7 +2,7 @@
 import { ICONS, type Icon } from './dots';
 import type { ActionId } from '../controls/actions';
 import { AMBER, BLACK, DIM, FAINT, GREEN, GREY, WHITE, fit, ink, measure, type Box, type Dots } from './screen';
-import { MARKS, MODES, type Digicam, type Dir } from './digicam';
+import { MARKS, MEASURES, MODES, type Digicam, type Dir } from './digicam';
 import type { Engine } from './engine';
 import type { Row } from './rows';
 import * as say from './say';
@@ -39,14 +39,16 @@ export function paint(d: Dots, m: Digicam): Laid {
   if (e) {
     if (e.mapped) chart(d, m, e, f);
     else { if (m.settings.marks && (e.trip || m.mode === 'fly' || m.mode === 'walk' || m.mode === 'orbit' && e.system) && !m.page) marks(d, m, e, f); if (m.corners && !m.page) corners(d, e); }
-    if (m.measure) ruler(d, m, e, f);
+    if (m.measure) ruler(d, m, e, f, laid);
     if (m.awake && m.mode === 'camera' && !m.page && !m.measure && !e.mapped) finder(d, m, f, laid);
     if (m.awake && m.mode === 'light' && !m.page && !m.measure && !e.mapped) gauge(d, m, e, f, laid);
     if (m.awake && m.mode === 'time' && !m.page && !m.measure && !e.mapped && e.time().kind !== 'none') d.textEnd(e.time().text, f.edge, f.top, e.time().playing ? GREEN : WHITE);
-    if (m.looking) facts(d, e, f);
+    if (m.looking) facts(d, e, f, m.further);
   }
+  if (e && m.awake) chosen(d, m, e, laid);
   const begun = laid.zones.length;
-  if (m.fresh && m.awake && !m.page && !e?.mapped) fresh(d, m, f, laid);
+  if (m.fresh && m.awake && (!m.page || m.page.id === 'edit') && !e?.mapped) fresh(d, m, f, laid);
+  const shown = !e?.mapped && m.awake ? m.universe?.shown() : null; if (shown && f.H >= 330 && !f.narrow) universe(d, f, shown);
   const listed = laid.zones.length;
   if (m.page && (m.page.id === 'picture' || m.page.id === 'share')) {
     for (const [X, Y, a, b] of [[12, 12, 1, 1], [f.W - 13, 12, -1, 1], [12, f.H - 13, 1, -1], [f.W - 13, f.H - 13, -1, -1]] as const) { d.line(X, Y, X + 10 * a, Y, WHITE); d.line(X, Y, X, Y + 10 * b, WHITE); }
@@ -195,7 +197,12 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   // Values that stand alone begin at one line down the page. What is edited ends at its slider instead.
   const wide = (r: Row) => r.text && !r.head ? valueWidth(r) + (r.share !== undefined ? METER + 8 : 0) : 0, names = Math.max(0, ...rows.map(r => r.text ? measure(r.name) : 0));
   const column = p.id === 'edit' || p.id === 'body' ? null : f.right - Math.min(Math.max(0, ...rows.map(wide)), Math.max(most - names - 10, Math.round(most * .4)));
-  for (let i = p.top; i < Math.min(n, p.top + fits); i++) row(d, m, rows[i]!, i, top + (i - p.top) * ROW, end, left, f.right, z, column);
+  for (let i = p.top; i < Math.min(n, p.top + fits); i++) {
+    const r = rows[i]!, y = top + (i - p.top) * ROW;
+    row(d, m, r, i, y, r.chosen === undefined ? end : end - 15, left, f.right, z, column);
+    // A box to switch it.
+    if (r.chosen !== undefined) { const c = r.chosen ? GREEN : WHITE, x = f.right - 9; d.frame(x, y - 1, 9, 9, c); if (r.chosen) { d.line(x + 2, y + 3, x + 3, y + 5, c); d.line(x + 4, y + 4, x + 6, y + 1, c); } z.push({ id: 'box-' + r.id, label: r.name + (r.chosen ? ', off' : ', on'), x: x - 3, y: y - 5, w: 15, h: ROW - 1, on: r.chosen, act: () => { m.choose(i); m.press('set'); } }); }
+  }
 }
 /** One row of tabs. Where it stands, and how a wheel over it walks it. */
 function tabRow(d: Dots, tabs: string[], now: number, lit: boolean, y: number, id: string, f: Frame, most: number, z: Zone[], go: (by: number, to?: number) => void): Walked {
@@ -244,7 +251,7 @@ function row(d: Dots, m: Digicam, r: Row, i: number, y: number, end: number, lef
       else X += cap(d, k, X, y - 2, r.none ? AMBER : GREEN) + 2;
     }
   } else if (value) {
-    const now = r.was ? GREEN : colour, X = apart ? apart + (was ? measure(was) + 14 : 0) : end - measure(value);
+    const now = r.was && r.chosen !== false ? GREEN : colour, X = apart ? apart + (was ? measure(was) + 14 : 0) : end - measure(value);
     d.text(value, X, y, now);
     if (was) { d.text(was, X - 14 - measure(was), y, GREY); d.icon('tri-right', X - 9, y + 1, GREY); }
     if (!apart) x = X - 7 - (was ? measure(was) + 14 : 0);
@@ -279,6 +286,13 @@ function album(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: nu
       z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x, y, w, h, on: r.chosen ?? on, act: () => { const again = m.page!.row === i; m.choose(i); if (again || r.chosen !== undefined) m.press('set'); } });
     });
   });
+}
+/** Of the universe that is lit: its last picture, its name, the last place and how many pictures there are. */
+function universe(d: Dots, f: Frame, u: NonNullable<ReturnType<NonNullable<Digicam['universe']>['shown']>>) {
+  const x = 25, y = f.H - 76, w = 77, h = 48, X = u.small ? x + w + 5 : x, n = u.pictures;
+  if (u.small?.small) { d.insets.push({ image: u.small.small, x: x + 1, y: y + 1, w: w - 2, h: h - 2 }); d.frame(x, y, w, h, WHITE); }
+  d.text(fit(u.made.name, 150), X, y + 27, GREEN);
+  d.text(fit([u.last, n ? n + (n > 1 ? ' pictures' : ' picture') : ''].filter(Boolean).join(', '), 150), X, y + 39);
 }
 /** The picture just taken, small at the lower left with how its light is spread, its number and its time. */
 function fresh(d: Dots, m: Digicam, f: Frame, laid: Laid) {
@@ -353,7 +367,7 @@ export function umAt(h: number): number {
 }
 const RAINBOW = ['#8b0a0a', '#e8261b', '#ff7a1a', '#f7e01e', '#3fc53f', '#19b9d6', '#3560ff', '#6a2be0', '#3a0a70'].map(c => parseInt(c.slice(1), 16));
 function gauge(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid) {
-  const w = 20, h = Math.min(230, f.bottom - f.top - 14), x = f.right - w - 20, y = f.top, at = (v: number) => y + Math.round((1 - v) * (h - 1));
+  const w = 20, h = Math.min(230, f.bottom - f.top - 14), x = f.right - w - (f.narrow ? 34 : 6), y = f.top, at = (v: number) => y + Math.round((1 - v) * (h - 1));
   for (let j = 0; j < h; j++) {
     const v = 1 - j / (h - 1), t = (v - .45) / .17;
     if (t > -.15 && t < 1.15) {
@@ -363,21 +377,26 @@ function gauge(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid) {
     } else d.rect(x, y + j, w, 1, BLACK);
   }
   // Its wave grows shorter towards gamma rays.
-  let turn = 0;
-  for (let j = h - 1; j >= 0; j--) { turn += 4 * Math.PI / (56 * .15 ** ((h - 1 - j) / h)); d.dot(x + w / 2 + (w / 2 - 4) * Math.sin(turn), y + j, WHITE); }
+  let turn = 0, was = x + w / 2 + 3;
+  for (let j = h - 1; j >= 0; j--) {
+    turn += 4 * Math.PI / (56 * .15 ** ((h - 1 - j) / h));
+    // One unbroken line, in the right half: the left one is for the colours.
+    const now = Math.round(x + w / 2 + 3 + 4 * Math.sin(turn)); d.rect(Math.min(was, now), y + j, Math.abs(now - was) + 1, 1, WHITE); was = now;
+  }
   d.frame(x - 1, y - 1, w + 2, h + 2, WHITE);
   const film = e.session.obs.filmDevice && e.session.obs.filmDevice !== 'telescope', seen = e.channels();
-  // Which colour of the picture stands for which light.
-  if (!film) seen.forEach((c, i) => {
-    const colour = [RED, LEAF, BLUE][i]!, a = at(height(c.um * Math.exp(-c.width / 2))), b = at(height(c.um * Math.exp(c.width / 2)));
-    d.rect(x + w + 3 + i * 4, Math.min(a, b), 3, Math.max(2, Math.abs(b - a) + 1), colour);
-  });
-  const um = seen[1]!.um, needle = at(height(um));
-  if (!film) { d.rect(x - 5, needle, w + 7, 1, WHITE); d.icon('tri-right', x - 9, needle - 2); }
-  const name = say.region(um);
-  if (film) d.textEnd('Film', x - 14, needle - 3);
-  else { d.textEnd(name, x - 14, needle - 8); d.textEnd(say.wavelength(um), x - 14, needle + 3, GREY); }
-  for (const [v, t] of [[.98, 'Gamma'], [.02, 'Radio']] as const) if (Math.abs(at(v) - needle) > 22) d.textEnd(t, x - 5, at(v) - 3, DIM);
+  const um = seen[1]!.um, needle = at(height(um)), ends = seen.map(c => [c.um * Math.exp(-c.width / 2), c.um * Math.exp(c.width / 2)] as const);
+  d.textEnd(film ? 'Film' : say.region(um) + ' ' + say.wavelength(um), f.right, y - 20);
+  d.text('Gamma', x + w + 5, y + 1); d.text('Radio', x + w + 5, y + h - 8);
+  if (!film) {
+    // Inside, at the left: which colour of the picture stands for which light.
+    const from = Math.min(...ends.map(v => at(height(v[0])))), to = Math.max(...ends.map(v => at(height(v[1])))); d.rect(x, from - 1, 8, to - from + 3, BLACK);
+    seen.forEach((_, i) => { const a = at(height(ends[i]![0])), b = at(height(ends[i]![1])); d.rect(x + 1 + i * 2, Math.min(a, b), 2, Math.max(2, Math.abs(b - a) + 1), [RED, LEAF, BLUE][i]!); });
+    d.rect(x - 5, needle, w + 10, 1, WHITE); d.rect(x + w + 4, needle - 1, 1, 3, WHITE);
+    // The shortest and the longest light that is seen, clear of each other.
+    const least = Math.min(...ends.map(v => v[0])), most = Math.max(...ends.map(v => v[1])), a = Math.min(at(height(least)), needle - 8), b = Math.max(at(height(most)), needle + 8);
+    d.textEnd(say.wavelength(least), x - 9, a - 3); d.textEnd(say.wavelength(most), x - 9, b - 3);
+  }
   let last = -1;
   laid.zones.push({ id: 'gauge', label: 'Wavelength', x: x - 6, y, w: w + 22, h, act: () => {}, slide: (_x, v) => { const to = umAt(1 - v); if (Math.abs(1 - v - last) < .002) return; last = 1 - v; e.sweep(Math.log(to / e.session.obs.bandWavelengthsUm[1])); m.stirred(); } });
   e.missing().slice(0, 2).forEach((t, i) => d.textEnd(fit(t, f.right - 12), f.right, y + h + 6 + i * 11, AMBER));
@@ -414,8 +433,8 @@ function finder(d: Dots, m: Digicam, f: Frame, laid: Laid) {
 // ---------------------------------------------------------------- look and marks
 
 /** Name and the few facts, all beginning at one line. */
-function facts(d: Dots, e: Engine, f: Frame) {
-  const lines = [e.name(), ...e.facts()].map(t => fit(t, f.edge - 10)), x = Math.min(f.edge - Math.max(...lines.map(t => measure(t))), f.W - 165);
+function facts(d: Dots, e: Engine, f: Frame, further: boolean) {
+  const lines = [e.name(), ...e.facts(), ...(further ? e.further() : [])].map(t => fit(t, f.edge - 10)), x = Math.min(f.edge - Math.max(...lines.map(t => measure(t))), f.W - 165);
   lines.forEach((t, i) => d.text(t, Math.max(6, x), f.top + i * 12, i ? WHITE : GREEN));
 }
 const toDots = (d: Dots, e: Engine, p: readonly number[]): [number, number] => { const c = e.session.camera; return [p[0]! * d.w / c.width, p[1]! * d.h / c.height]; };
@@ -463,7 +482,7 @@ function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
 }
 /** The goal of a flight, or what lies ahead of the middle: green brackets, name, distance and how long at this pace. */
 function aimed(d: Dots, m: Digicam, e: Engine) {
-  if (!e.system || m.mode === 'walk') return;
+  if (!e.system || m.mode === 'walk' || m.aimed()) return;
   const near = e.targets().filter(t => t.at).map(t => ({ t, p: toDots(d, e, t.at!) })), goal = e.trip ? near.find(x => x.t.name === e.trip!.name) : near.filter(x => Math.hypot(x.p[0] - d.w / 2, x.p[1] - d.h / 2) < 40).sort((a, b) => Math.hypot(a.p[0] - d.w / 2, a.p[1] - d.h / 2) - Math.hypot(b.p[0] - d.w / 2, b.p[1] - d.h / 2))[0];
   if (!goal) return;
   const { t, p } = goal, s = Math.min(d.h * .4, Math.max(11, e.size(t.id) * d.h + 5)), pace = e.speed(), time = pace > 0 && !e.trip ? t.distance / pace : 0;
@@ -472,13 +491,23 @@ function aimed(d: Dots, m: Digicam, e: Engine) {
   brackets(d, p[0], p[1], s, s * .8, Math.min(7, s * .5));
   const y = p[1] + s * .8 + 6; d.text(t.name, p[0] - s, y, GREEN); d.text(say.length(t.distance) + (time > 0 && time < 1e7 ? '  ' + say.duration(time) : ''), p[0] - s, y + 12);
 }
+/** The ball chosen by a click: its brackets, name, distance, and Go. */
+function chosen(d: Dots, m: Digicam, e: Engine, laid: Laid) {
+  const t = m.aimed(); if (!t) return;
+  const [x, y] = toDots(d, e, t.at!), s = Math.min(d.h * .4, Math.max(11, e.size(t.id) * d.h + 5)), far = say.length(t.distance), w = Math.max(measure(t.name), measure(far)) + 4;
+  brackets(d, x, y, s, s * .8, Math.min(7, s * .5));
+  // Beside it, on the side where there is room.
+  const X = Math.round(x + s + 6 + w < d.w - 4 ? x + s + 6 : Math.max(4, x - s - 6 - w)), Y = Math.round(Math.min(d.h - 40, Math.max(4, y - s * .8)));
+  d.text(t.name, X, Y, GREEN); d.text(far, X, Y + 11); d.icon('tri-set', X, Y + 25, GREEN); d.text('Go', X + 8, Y + 23, GREEN);
+  const z: Zone = { id: 'aim-go', label: 'Go to ' + t.name, x: X - 3, y: Y + 18, w: measure('Go') + 14, h: 17, act: () => m.goAim() }; laid.zones.push(z); laid.areas.push(room(z));
+}
 /** [sky, sky at the rim, lines in it, ground, ground at the rim, lines in it]. The second set is the brighter ball. */
 const BALLS = [['#1b2730', '#131c23', '#8fa3ad', '#6b5442', '#4c3b2e', '#c9b39d'], ['#2c7bc8', '#1f5896', '#a1ccfa', '#865735', '#5e3b22', '#d2ad92']].map(s => s.map(c => ink(c)));
 /** Above the wheel, on its axis. Up is away from the ground, or from the galaxy's plane. Sizes and colours: D02-pages, P01 Flight c and g. */
 function ball(d: Dots, m: Digicam, e: Engine, f: Frame, r: readonly V3[], v: V3) {
   const R = 21.6, C = 22, x0 = f.cx, y0 = f.cy - (f.narrow ? 112 : 85), up = e.up(), pole: V3 = [0, 0, 1], [sky, skyRim, skyLine, ground, groundRim, groundLine] = BALLS[m.settings.marks - 2]! as [number, number, number, number, number, number];
   // The words of Look come down to here in a low window.
-  if (y0 - 38 < (m.looking ? f.top + 13 * (e.facts().length + 1) : 2)) return;
+  if (y0 - 38 < (m.looking ? f.top + 12 * (e.facts().length + (m.further ? e.further().length : 0) + 1) + 4 : 2)) return;
   let north = add(pole, up, -dot(pole, up)); north = len(north) > 1e-3 ? unit(north) : unit(cross(up, [1, 0, 0]));
   const east = cross(north, up), deg = 180 / Math.PI, near = (a: number, step: number, within: number) => Math.abs(((a % step) + step * 1.5) % step - step / 2) < within;
   for (let j = -C; j <= C; j++) for (let i = -C; i <= C; i++) {
@@ -496,13 +525,29 @@ function ball(d: Dots, m: Digicam, e: Engine, f: Frame, r: readonly V3[], v: V3)
   // On a phone the numbers beside the reticle come down to here.
   if (f.narrow) d.textEnd(said, x0 - 27, y0 - 3); else d.textMid(said, x0, y0 - 37);
 }
-function ruler(d: Dots, m: Digicam, e: Engine, f: Frame) {
+function ruler(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid) {
   const M = m.measure!, [x, y] = toDots(d, e, M.at), p = M.points.map(q => { const s = e.project(q); return s && toDots(d, e, s); });
   d.line(x - 8, y, x - 3, y, WHITE); d.line(x + 3, y, x + 8, y, WHITE); d.line(x, y - 8, x, y - 3, WHITE); d.line(x, y + 3, x, y + 8, WHITE);
-  for (const s of p) if (s) { d.rect(s[0] - 1, s[1] - 1, 3, 3, GREEN); }
-  if (p[0] && p[1]) { d.line(...p[0], ...p[1], GREEN); d.textMid(say.length(e.span(M.points[0]!, M.points[1]!)), (p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2 - 14, GREEN); }
-  e.sizes().forEach(([name, value], i) => { const Y = f.top + i * 14; if (Y > f.bottom - 10) return; const X = d.textEnd(value, f.right, Y); d.textEnd(name, X - 5, Y, GREY); });
-  scaleBar(d, e, 10, d.h - 24);
+  if (m.awake) {
+    d.textEnd(fit(e.name(), f.right - 10), f.right, f.top - 40);
+    tabRow(d, MEASURES, M.kind, false, f.top - 20, 'measure', f, Math.min(250, f.right - 8), laid.zones, (by, to) => m.measureBy(to ?? M.kind + by));
+  }
+  if (p[0] && p[1]) d.line(...p[0], ...p[1], GREEN);
+  // On the side that the line leans away from.
+  if (M.kind === 1 && p[0] && p[1]) d.text(say.length(e.span(M.points[0]!, M.points[1]!)), Math.round((p[0][0] + p[1][0]) / 2) + 6, Math.round((p[0][1] + p[1][1]) / 2) + ((p[1][0] - p[0][0]) * (p[1][1] - p[0][1]) > 0 ? -13 : 5), GREEN);
+  if (M.kind === 2 && p[0] && p[1] && p[2]) {
+    d.line(...p[1], ...p[2], GREEN);
+    // The angle is that of the places in space; the arc is where it stands in the picture.
+    const [a, b, c] = M.points as [V3, V3, V3], u = a.map((v, i) => v - b[i]!) as V3, w = c.map((v, i) => v - b[i]!) as V3, n = len(u) * len(w);
+    const from = Math.atan2(p[0][1] - p[1][1], p[0][0] - p[1][0]); let turn = Math.atan2(p[2][1] - p[1][1], p[2][0] - p[1][0]) - from; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    const R = Math.min(26, .6 * Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), .6 * Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1])), on = (k: number, r = R): [number, number] => [p[1]![0] + r * Math.cos(from + turn * k), p[1]![1] + r * Math.sin(from + turn * k)];
+    for (let k = 0; k < 12; k++) d.line(...on(k / 12), ...on((k + 1) / 12), GREEN);
+    if (n > 0) { const q = on(.5, Math.abs(turn) < 1 ? -14 : R + 13); d.textMid(say.value(Math.acos(Math.min(1, Math.max(-1, dot(u, w) / n))) * 180 / Math.PI) + '°', q[0], q[1] - 3, GREEN); }
+  }
+  for (const s of p) if (s) { d.rect(s[0] - 2, s[1] - 2, 5, 5, BLACK); d.frame(s[0] - 2, s[1] - 2, 5, 5, GREEN); }
+  if (!M.kind) e.sizes().forEach(([name, value], i) => { const Y = f.top + i * 14; if (Y > f.bottom - 10) return; const X = d.textEnd(value, f.right, Y); d.textEnd(name, X - 5, Y, GREY); });
+  // In a low window the bottom line comes this far to the left.
+  scaleBar(d, e, 10, d.h - (!f.narrow && d.h < 330 ? 48 : 24));
 }
 const NICE = [1, 2, 5];
 /** A round length no longer than `most` dots at the distance looked at. */
@@ -511,7 +556,7 @@ function scaleBar(d: Dots, e: Engine, x: number, y: number) {
   if (!(each > 0) || !Number.isFinite(each)) return;
   const LY = 9.4607304725808e15, u = each * 80 > .5 * LY ? LY : each * 80 > 3e10 ? 149597870700 : each * 80 > 1000 ? 1000 : 1, most = each * 80 / u, ten = 10 ** Math.floor(Math.log10(most)), n = [...NICE].reverse().find(k => k * ten <= most)! * ten, w = Math.round(n * u / each);
   d.rect(x, y + 4, w, 1, WHITE); d.rect(x, y, 1, 5, WHITE); d.rect(x + w, y, 1, 5, WHITE);
-  d.text(say.length(n * u), x + 1, y + 9);
+  d.text(say.length(n * u), x + w + 6, y - 1);
 }
 
 // ---------------------------------------------------------------- the map

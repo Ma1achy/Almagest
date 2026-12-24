@@ -16,7 +16,7 @@ import { VT_COMP_ROWS, VT_FRAME_BYTES, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS
 import { DIR_BLOCKS, DIR_ROWS } from './dust-ir';
 import type { FillPieces } from './fill';
 import { vtCellSize } from './lattice';
-import { VT_COLOUR_ROWS, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NODE_WORDS, VT_SHELL_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtFrameRows, VtSysRows, VtPrimKind } from './layout';
+import { VT_COLOUR_ROWS, VT_FRAME_ROWS, VT_NODE_WORDS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtFrameRows, VtSysRows, VtPrimKind } from './layout';
 import type { FlowScene } from './flow';
 import { fineCentre, type VtPrimSource } from './prims';
 import type { V3, VtEye } from './residency';
@@ -24,17 +24,17 @@ import { VtTree } from './tree';
 import { rayParts, unsound } from './sound';
 import { originIn, systemAnchor, viewSystems } from './origin';
 import { Starlight, eyeRows } from './starlight';
-import { HII_TABLE_ROWS, VtHii } from './hii-gpu';
+import { VtHii } from './hii-gpu';
 import { sumOn, VtSum, type SumRegion } from './hii-sum';
-import { PN_TABLE_ROWS, VtPn } from './pn-gpu';
+import { VtPn } from './pn-gpu';
 import { VtTiles } from './tiles';
 import { VtShells } from './remnant-gpu';
-import { SHELLS_MAX } from './remnants';
 import { type VtScene, type VtSceneInput, type GalaxyBands, type VtDebugNode, MAX_SYSTEMS, VT_PREDICT_S } from './scene';
 import { buildScene } from './scene-build';
 import { vtBindGroup, vtBindGroupLayout } from './group';
 import { debugTree, probe, readStats } from './scene-look';
 import { writeFrameRows, writeLuts, copyNebula, selectIr, type LutBuffers } from './frame-rows';
+import { eyeRow, PN_ROW, systemRow, TABLE_ROWS } from './table-rows';
 import { MAX_NODES, uploadNodes, packPrims, flowSystem } from './scene-upload';
 
 
@@ -92,7 +92,7 @@ export class VtHost {
     this.viewSystems = buf('vt systems (view)', 256 * 4, S | CD);
     this.nodes = buf('vt nodes', MAX_NODES * VT_NODE_WORDS * 4, S | CD | CS);
     this.prims = buf('vt prims', 96 * 4096, S | CD);
-    this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + MAX_SYSTEMS * (VT_SYSTEM_ROWS + VT_EYE_ROWS + VT_GAS_BLOCK_ROWS) + HII_TABLE_ROWS + VT_SHELL_ROWS * 2 * SHELLS_MAX + PN_TABLE_ROWS), S | CD | CS);
+    this.tables = buf('vt tables', 16 * TABLE_ROWS, S | CD | CS);
     // First in the queue: nothing of a galaxy shows without it.
     const marched = march(this.layout);
     this.hii = new VtHii(device, this.layout);
@@ -184,12 +184,12 @@ export class VtHost {
   }
   /** Writes a scene's rows into the buffers every scene shares. Only for the scene that is shown. */
     private write(scene: VtScene): void {
-      const { shells, pn, pnRow } = scene.shared, Q = this.device.queue;
+      const { shells, pn } = scene.shared, Q = this.device.queue;
       Q.writeBuffer(this.tables, 0, scene.tables as Float32Array<ArrayBuffer>);
       this.hii.setScene(scene.hii);
       this.sum.reset(); this.sumRegions = this.hii.sumRegions();
       this.shells.setScene(shells);
-      this.pn.setScene(pn, pnRow);
+      this.pn.setScene(pn, PN_ROW);
       Q.writeBuffer(this.systems, 0, scene.tree.systemBuffer() as Float32Array<ArrayBuffer>);
       Q.writeBuffer(this.stats, 0, new Uint32Array(VT_STATS_BYTES / 4));
       this.writeOrigin(scene);
@@ -214,7 +214,7 @@ export class VtHost {
     Q.writeBuffer(this.viewSystems, 0, viewSystems(sc.tree.systemBuffer().subarray(0, sc.places.length * VT_SYSTEM_FLOATS), sc.places, local, this.origin) as Float32Array<ArrayBuffer>);
     local.forEach((l, i) => {
       Q.writeBuffer(this.tables, VtFrameRows.byte(2 * i, 'places'), Float32Array.of(...l, 0, ...fineCentre(l)[0]!, 0));
-      const row = VT_FRAME_ROWS + VT_SYSTEM_ROWS * i;
+      const row = systemRow(i);
       const anchor = systemAnchor(sc.tables.subarray(4 * row, 4 * (row + VT_SYSTEM_ROWS)), l);
       Q.writeBuffer(this.tables, VtSysRows.byte(row, 'anchor'), anchor as Float32Array<ArrayBuffer>);
     });
@@ -275,7 +275,7 @@ export class VtHost {
       return sc.res.select(i,c,local,{frame});
     });
     this.upload(sc);
-    const at = sc.tree.systems.map(m => [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
+    const at = sc.tree.systems.map(m => [0, 1, 2].map(j => !m ? 0 : m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
     const maps = this.hii.encode(enc, this.bindGroup()!, this.tables, at, pix);
     this.fills += maps;
     // What is made here goes alone: each kind has a most a frame, and together with a march they would not fit.
@@ -303,6 +303,7 @@ export class VtHost {
   private objects(enc: GPUCommandEncoder, sc: VtScene, eye: V3, ahead: V3, half: number, pix: number) {
     const local = sc.frames.map(f => originIn(sc.frame, f, eye));
     const looks = sc.tree.systems.map((m, i) => {
+      if (!m) return { eye: local[i]!, ahead, half };
       const a = [0, 1, 2].map(j => m[j]! * ahead[0] + m[j + 4]! * ahead[1] + m[j + 8]! * ahead[2]), l = Math.hypot(...a);
       return { eye: local[i]!, ahead: a.map(x => x / l) as V3, half };
     });
@@ -328,8 +329,8 @@ export class VtHost {
   private upload(sc: VtScene) {
     const t = sc.tree, Q = this.device.queue;
     uploadNodes(Q, this.nodes, t);
-    if (sc.prims.length && (t.count !== sc.primsAt || this.flows.version !== this.flowsAt)) {
-      sc.primsAt = t.count;
+    if (sc.prims.length && (t.made !== sc.primsAt || this.flows.version !== this.flowsAt)) {
+      sc.primsAt = t.made;
       this.flowsAt = this.flows.version;
       const pr = packPrims(sc, this.flows.prims);
       if (pr.byteLength > this.prims.size) {
@@ -363,7 +364,7 @@ export class VtHost {
     // The eye in each galaxy's frame.
     sc.frames.forEach((f, i) => {
       const local = originIn(sc.frame, f, eye);
-      this.device.queue.writeBuffer(this.tables, 16 * (sc.eyeRow + i * VT_EYE_ROWS), eyeRows(local, sc.gasMass[i]) as Float32Array<ArrayBuffer>);
+      this.device.queue.writeBuffer(this.tables, 16 * eyeRow(i), eyeRows(local, sc.gasMass[i]) as Float32Array<ArrayBuffer>);
     });
     if (sc.bandsKey !== bands) {
       sc.bandsKey = bands;

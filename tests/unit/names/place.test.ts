@@ -45,8 +45,10 @@ describe('the core of a place', () => {
     expect(fromLayers(layersOf({ world: 1, scene: { galaxy: HOME }, moment: -5n, camera: cam }))!.record).toMatchObject({ scene: { galaxy: HOME }, moment: -5n });
   });
   it('with the first layer alone the place stands, and it says what is lost', () => {
-    const r: PlaceRecord = { world: 1, scene: { id: 'spiral', seed: 7 }, changed: true, moment: (12345n << 32n) + 99n, camera: { offset: [1, 2, 3], turn: turn(), fov: 12, mode: 'orbit', pivot: [0, 0, 0] } }, got = fromLayers({ core: layersOf(r).core })!;
-    expect(got.missing).toEqual(['lens', 'fraction', 'settings']); expect(got.record.moment).toBe(12345n << 32n); expect(got.record.camera.offset[2]).toBeCloseTo(3, 9); expect(fromLayers(layersOf({ ...r, world: 2 }))!.missing).toContain('world');
+    const r: PlaceRecord = { world: WORLD, scene: { id: 'spiral', seed: 7 }, changed: true, moment: (12345n << 32n) + 99n, camera: { offset: [1, 2, 3], turn: turn(), fov: 12, mode: 'orbit', pivot: [0, 0, 0] } }, got = fromLayers({ core: layersOf(r).core })!;
+    expect(got.missing).toEqual(['lens', 'fraction', 'settings']); expect(got.record.moment).toBe(12345n << 32n); expect(got.record.camera.offset[2]).toBeCloseTo(3, 9); expect(fromLayers(layersOf({ ...r, world: WORLD + 1 }))!.missing).toContain('world');
+    // A record from before the last change of the universe says so: its galaxy may be another one now.
+    expect(fromLayers(layersOf({ ...r, world: WORLD - 1 }))!.missing).toContain('world');
   });
   it('every scene of the engine has a key of its own', () => { expect(sceneKeys().size).toBe(new Set(ALL_SCENARIOS.map(s => s.id)).size); });
   it('refuses to write what it could not read', () => {
@@ -91,6 +93,18 @@ describe('the bytes are frozen', () => {
     ['on foot', 'core', foot, 'QVQAAAAAEBOfsE4EPwmIQAABbpR9EAAAfQ_wAAAAAAAAD6AAAAigs73i-pAIAAbB3RsAAB5URiAADKV9q1BNagmkGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQiAAAP____sAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAqSKOA'],
     ['on foot', 'whole', foot, 'QVQAAACQEBOfsE4EPwmIQAABbpR9EAAAfQ_wAAAAAAAAD6AAAAigs73i-pAIAAbB3RsAAB5URiAADKV9q1BNagmkGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQiAAAP____sAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWyIjc3RhdGU9YWJjIix7InNlZWQiOjEyLCJtYXNzIjoxLjI1LCJhZ2UiOjQuNSwibWV0YWxzIjotMC4wMiwiYXQiOlsxLjUsMCwwLjI1XX0sWzMxMjM0NTYuNSwtNTIxMjM0NS4yNSwxOTg3NjU0LjEyNV0sWzAuNSwtMC41LDAuNSwwLjVdLG51bGwsNDBdDzUJ_g'],
   ] as const)('%s, %s', (_, size, r, text) => { expect(toText(writePlace(r, size))).toBe(text); expect(readPlace(fromText(text)!)!.record.camera.about).toBeUndefined(); });
+  it('the seed of another universe comes back in both sizes and in a link; the usual one costs nothing and is never written', () => {
+    const now = state('barred');
+    for (const r of [orbit, foot]) for (const size of ['whole', 'core'] as const) {
+      expect(writePlace({ ...r, universe: 1 }, size)).toEqual(writePlace(r, size)); expect(readPlace(writePlace(r, size))!.record).not.toHaveProperty('universe');
+      for (const universe of [2, 77, 2 ** 31 - 1]) { const got = readPlace(writePlace({ ...r, universe }, size))!; expect(got.record.universe).toBe(universe); expect(toSaved(got.record, now).universe).toBe(universe); expect(got.record.moment).toBe(readPlace(writePlace(r, size))!.record.moment); }
+      for (const universe of [0, -1, 1.5, 2 ** 31, NaN]) expect(() => writePlace({ ...r, universe }, size)).toThrow('universe');
+    }
+    expect(readHash(placeHash({ ...orbit, universe: 5 }))!.record.universe).toBe(5);
+    const v = saved(state('spiral'), { universe: 9 }); expect(toSaved(readPlace(writePlace(fromSaved(v, 'spiral')!, 'whole'))!.record, now)).toEqual(v);
+    // The longest place there is still fits: a star's system, a body with a long name, a far moment.
+    for (let i = 0; i < 200; i++) { const s = star(), r: PlaceRecord = { world: WORLD, universe: 2 ** 31 - 1, scene: { id: 'milky_way', seed: 999999 }, system: s, moment: (1n << 94n) + 5n, camera: { frame: `system-${s.seed}/A12-c/ground`, offset: [to(7e6), to(7e6), to(7e6)], turn: turn(), fov: 5 + 60 * rnd(), mode: 'fly', walking: true, about: 'A12-c' } }; expect(fromLayers(layersOf(r))!.record.universe).toBe(2 ** 31 - 1); }
+  });
   it('the ball turned about comes back in both sizes, and is absent where there is none', () => {
     const now = state('barred');
     for (const size of ['whole', 'core'] as const) {

@@ -148,3 +148,12 @@ it('makes the arrows about the picture just taken, then gives them back', () => 
   m.act('back'); expect(m.page).toBeNull(); expect(m.duty().right[0]).toBe(plain);
   m.fresh = p; press('fresh'); expect(m.page).toMatchObject({ id: 'picture', slot: '2' });
 });
+it('lets the opened picture go however its page is left', () => {
+  const ways: [string, (g: ReturnType<typeof gallery>) => void][] = [['Esc', g => { g.m.act('back'); g.m.act('back'); }], ['Go', g => g.m.press('set')], ['another place', g => { g.engine.loadScene('two-suns'); g.m.act('fly'); }], ['rest', g => g.m.rest()],
+    ['removed', g => g.m.removePicture(g.m.pictures[0]!)], ['the map', g => g.m.act('map')], ['another page', g => g.m.act('settings')]];
+  for (const [name, leave] of ways) {
+    const g = gallery(), shown: (Blob | null)[] = []; g.m.out.show = f => { shown.push(f); };
+    g.m.press('set'); g.m.syncView(); g.m.syncView(); expect(shown, name).toHaveLength(1); expect(shown[0], name).toBeInstanceOf(Blob);
+    leave(g); g.m.syncView(); expect(shown.at(-1), name).toBeNull();
+  }
+});

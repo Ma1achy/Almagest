@@ -204,11 +204,12 @@ export function vtGasBlock(gasParams: Float32Array, hydrogen: Float32Array): Flo
  * f_data of vt-fill.wgsl: every system's fill rows, then its components
  * (VT_FILL_COMP_ROWS each), then the gas layers' GasMapParams. Row 0 of each
  * system gets (first comp row, comp count, -, first gas row) as u32 bits.
+ * `room`: galaxies of one component each to leave places for. A galaxy's rows then stay in place, whoever else is there.
  */
-export function vtFillData(systems: { rows: Float32Array; comps: Float32Array }[], gasLayers: Float32Array[]): Float32Array {
-  const nComp = systems.reduce((s, x) => s + x.comps.length / VT_FILL_COMP_FLOATS, 0);
-  const compRow0 = VT_FILL_ROWS * systems.length, gasRow0 = compRow0 + VT_FILL_COMP_ROWS * nComp;
-  const out = new Float32Array(4 * (gasRow0 + GAS_PARAM_VEC4 * Math.max(1, gasLayers.length)));
+export function vtFillData(systems: { rows: Float32Array; comps: Float32Array }[], gasLayers: Float32Array[], room = 0): Float32Array {
+  const nComp = Math.max(room, systems.reduce((s, x) => s + x.comps.length / VT_FILL_COMP_FLOATS, 0));
+  const compRow0 = VT_FILL_ROWS * Math.max(room, systems.length), gasRow0 = compRow0 + VT_FILL_COMP_ROWS * nComp;
+  const out = new Float32Array(4 * (gasRow0 + GAS_PARAM_VEC4 * Math.max(1, room, gasLayers.length)));
   const u = new Uint32Array(out.buffer);
   let row = compRow0;
   systems.forEach((x, k) => {

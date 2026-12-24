@@ -3,7 +3,8 @@ import { VT_FILL_COMP_FLOATS, vtFillComp, vtFillData, vtFillRows, vtGasBlock, vt
 import { VtFill } from './fill';
 import { VtGasMaps } from './gas';
 import { vtRootLevel } from './lattice';
-import { VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_SYSTEM_ROWS, VtPartRows, VtSysRows, VtPrimKind } from './layout';
+import { VtPartRows, VtSysRows, VtPrimKind } from './layout';
+import { eyeRow, gasRow, HII_ROW, SHELL_ROW, systemRow } from './table-rows';
 import { VtPool } from './pool';
 import { cavityPrim, cloudPrims, type VtPrimSource } from './prims';
 import { VtResidency, discContent, type V3, type VtContent } from './residency';
@@ -17,7 +18,7 @@ import { sceneFrame } from '../scene/frames';
 import { clusterPrims, placeCluster } from './cluster';
 import { Starlight, type StarlightRegion, mappedStars, starlightBudget } from './starlight';
 import { breath, inSlices } from '../slices';
-import { hiiSceneSteps, HII_TABLE_ROWS } from './hii-gpu';
+import { hiiSceneSteps } from './hii-gpu';
 import { pnGalaxy } from './pn-gpu';
 import { shellScene } from './remnant-gpu';
 import { reviveGas } from './revive';
@@ -27,6 +28,9 @@ import { type VtScene, type VtSceneInput, MAX_SYSTEMS, VT_CONTENT_CAP, VT_BUDGET
 /** Where the numbers of a galaxy's gas parameters stand; warm: rms height of warm HI in the first radial row. */
 const AT = { rMin: GasParams.float('geom', 'rMin'), lnSpan: GasParams.float('geom', 'lnSpan'), lifted: GasParams.float('misc', 'lifted'), warm: GasParams.float('profile') + 2,
   count: GasParams.float('clouds', 'count'), near: GasParams.float('clouds', 'near') } as const;
+
+/** Radius of a galaxy's halo of dust, scene units. */
+const HALO_R = 5;
 
 /** Union of the components' disc content in the system (world) frame, plus the halo ellipsoid. */
 function sceneContent(parts: { content: VtContent; R: number[]; s: number; c: V3 }[], halo: { c: V3; r: number; z: number } | null, cap: number): VtContent {
@@ -75,12 +79,11 @@ export async function buildScene(dev: GPUDevice, starlight: Starlight, inp: VtSc
 
   const vol = inp.vol, k = inp.kpcPerUnit;
   const ss = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
-  // The halo ellipsoid (dust-volume-common halo_extent), centred on u_vol ambient_cfg.
-  const haloR = Math.max(vol[35] ?? 0, 4.8), haloZ = 1.15 + 1.10 * ss((vol[39] ?? 0) / .04);
-  const haloC: V3 = [vol[36] ?? 0, vol[37] ?? 0, vol[38] ?? 0];
+  // The halo ellipsoid of a galaxy, about its own centre.
+  const haloZ = 1.15 + 1.10 * ss((vol[39] ?? 0) / .04), haloC: V3 = [0, 0, 0];
+  const single = gals.length === 1, haloR = single ? HALO_R : 4.8, top = single ? haloZ : 2.25;
   const comps = new Float32Array(VT_FILL_COMP_FLOATS * gals.length);
   const parts: { content: VtContent; R: number[]; s: number; c: V3 }[] = [];
-  let half = 0;
   gals.forEach((g, i) => {
     const c = g.place;
     vtFillComp(comps, i, { rotation: c.rotation, scale: c.scale, centre: c.centre, layer: i, primary: i === 0 });
@@ -93,24 +96,18 @@ export async function buildScene(dev: GPUDevice, starlight: Starlight, inp: VtSc
     parts.push({ R: c.rotation, s: c.scale, c: c.centre, content: discContent({
       rMin: P[AT.rMin]!, lnSpan: P[AT.lnSpan]!, nR: 512, nPhi: 512, rMax, heights: r => ({ warm: rowAt(r), lifted: P[AT.lifted]! }),
       haloZ: Math.max(8 * P[AT.lifted]!, 0.05), haloR: 0, midplane: (r0, r1) => gas.midplaneRange(i, r0, r1), coarse: -64 }) });
-    half = Math.max(half, Math.hypot(c.centre[0], c.centre[1]) + rMax * c.scale);
   });
-  half = Math.max(half, haloR + Math.hypot(haloC[0], haloC[1]));
-  const zHalf = Math.max(haloZ + Math.abs(haloC[2]), ...parts.map(p => Math.abs(p.c[2]) + 0.6 * p.s));
   const tree = new VtTree(), maxLevel = 10;
   const carried = CarriedBricks.of(gals.map(g => g.carried));
-  const eyeRow = VT_FRAME_ROWS + VT_SYSTEM_ROWS * gals.length;
-  const gasRow = eyeRow + VT_EYE_ROWS * gals.length;
-  const hiiRow = gasRow + VT_GAS_BLOCK_ROWS * gals.length;
   // Over a second of work for a large spiral: in slices.
-  const hii = await inSlices(hiiSceneSteps(gals.map((g, i) => ({ ctx: g.ctx, kept: gas.layers[i]!.kept })), hiiRow));
+  const hii = await inSlices(hiiSceneSteps(gals.map((g, i) => ({ ctx: g.ctx, kept: gas.layers[i]!.kept })), HII_ROW));
   await breath();
-  const shellRow = hiiRow + HII_TABLE_ROWS, shells = shellScene(gals.map(g => g.ctx), shellRow), pnRow = shellRow + shells.rows.length / 4;
+  const shells = shellScene(gals.map(g => g.ctx), SHELL_ROW);
   const pn = gals.map(g => pnGalaxy(g.ctx));
   await breath();
-  const tables = new Float32Array(4 * pnRow);
-  tables.set(shells.rows, 4 * shellRow);
-  tables.set(hii.rows, 4 * hiiRow);
+  const tables = new Float32Array(4 * SHELL_ROW + shells.rows.length);
+  tables.set(shells.rows, 4 * SHELL_ROW);
+  tables.set(hii.rows, 4 * HII_ROW);
   const prims: VtPrimSource[][] = [];
   const content: VtContent[] = [];
   const clusters = inp.catalogue ? clusterPrims(inp.catalogue.splats, inp.catalogue.count) : [];
@@ -120,30 +117,27 @@ export async function buildScene(dev: GPUDevice, starlight: Starlight, inp: VtSc
     const rotate = (v: number[]) => [0,1,2].map(j =>
       R[3*j]! * v[0]! + R[3*j+1]! * v[1]! + R[3*j+2]! * v[2]!) as V3;
     const transform = (v:V3) => rotate(v.map((x,j)=>(x-centre[j]!)/scale));
-    const single = gals.length === 1;
     const own = gals[i]!.carried;
-    const radius = Math.max(single ? half : Math.max(4.8,ctx.gas!.tables.maxR / ctx.gas!.tables.kpcPerUnit), ...own ? [...own.lo, ...own.hi].map(Math.abs) : []);
-    const height = own ? Math.max(single ? zHalf : 2.25, Math.abs(own.lo[2]), Math.abs(own.hi[2])) : single ? zHalf : 2.25;
-    const hc: V3 = single ? haloC : [0,0,0];
-    const hr = single ? haloR : 4.8;
+    const radius = Math.max(haloR, ctx.gas!.tables.maxR / ctx.gas!.tables.kpcPerUnit, ...own ? [...own.lo, ...own.hi].map(Math.abs) : []);
+    const height = Math.max(top, ...own ? [Math.abs(own.lo[2]), Math.abs(own.hi[2])] : []);
     const rootLevel = vtRootLevel(radius);
-    const tableRow = VT_FRAME_ROWS + VT_SYSTEM_ROWS*i;
+    const tableRow = systemRow(i);
     const layer = gas.layers[i]!;
     const comp = new Float32Array(VT_FILL_COMP_FLOATS);
     vtFillComp(comp,0,{rotation:identity, scale:1, centre:[0,0,0], layer:i, primary:true});
     const sysRows = vtSystemRows({ctx,ism:inp.ism,lutReady:true,gasParams:layer.params,localPerWorld:1/scale,
-      rootLevel,maxLevel,halo:{z:hc[2],height:.78,r:hr,zExt:inp.ism.softHaloEdge===false?-haloZ:haloZ}});
+      rootLevel,maxLevel,halo:{z:haloC[2],height:.78,r:haloR,zExt:inp.ism.softHaloEdge===false?-haloZ:haloZ}});
     if (own) comp[VtPartRows.float('geom', 'amplitude')] = own.left;
     if (ctx.gasFree) comp[VtPartRows.float('geom', 'amplitude')] = 0;
-    vtSystemComps(sysRows,comp,l=>gasRow+VT_GAS_BLOCK_ROWS*l);
+    vtSystemComps(sysRows,comp,gasRow);
     const lit=hii.light[i]!;
     VtSysRows.writeSome({ hii: { near: lit.near, reach: lit.reach/(1000*ctx.gas!.kpcPerUnit), light: lit.light } }, sysRows);
     tables.set(sysRows,4*tableRow);
-    tables.set(vtGasBlock(layer.params,layer.hydrogen),4*(gasRow+VT_GAS_BLOCK_ROWS*i));
+    tables.set(vtGasBlock(layer.params,layer.hydrogen),4*gasRow(i));
     tree.addSystem({rotation:R,scale,translation:transform([0,0,0]),aabbLo:[-radius,-radius,-height],
-      aabbHi:[radius,radius,height],rootLevel,maxLevel,kpcPerUnit:k,tableRow,eyeRow:eyeRow+i*VT_EYE_ROWS,...own && {key:carriedKey(i,own)}});
-    if (own) { hangBricks(tree, i, own, carried!.first[i]!, {c:hc,r:hr,z:haloZ}); content.push(carriedContent(own, {c:hc,r:hr,z:haloZ})); }
-    else content.push(ctx.gasFree ? sceneContent([],null,-1) : sceneContent([{content:parts[i]!.content,R:identity,c:[0,0,0],s:1}],{c:hc,r:hr,z:haloZ},single?VT_CONTENT_CAP:-1));
+      aabbHi:[radius,radius,height],rootLevel,maxLevel,kpcPerUnit:k,tableRow,eyeRow:eyeRow(i),...own && {key:carriedKey(i,own)}});
+    if (own) { hangBricks(tree, i, own, carried!.first[i]!, {c:haloC,r:haloR,z:haloZ}); content.push(carriedContent(own, {c:haloC,r:haloR,z:haloZ})); }
+    else content.push(ctx.gasFree ? sceneContent([],null,-1) : sceneContent([{content:parts[i]!.content,R:identity,c:[0,0,0],s:1}],{c:haloC,r:haloR,z:haloZ},single?VT_CONTENT_CAP:-1));
     const list:VtPrimSource[]=[];
     const solar = vtSolarLayer(ctx);
     if (solar && single) {
@@ -157,11 +151,11 @@ export async function buildScene(dev: GPUDevice, starlight: Starlight, inp: VtSc
     list.push(...hii.prims[i]!);
     list.push(...shells.prims.filter(q => q.params![3] === i));
     prims.push(list);
-    const rows=vtFillRows({ctx,ism:inp.ism,halo:{strength:vol[3]??0,centre:hc,agn:vol[39]??0,
-      cone:[vol[24]??0,vol[25]??0,vol[26]??1,vol[27]??1],bound:hr},wisp:{frequency:.34,on:true}});
+    const rows=vtFillRows({ctx,ism:inp.ism,halo:{strength:vol[3]??0,centre:haloC,agn:vol[39]??0,
+      cone:[vol[24]??0,vol[25]??0,vol[26]??1,vol[27]??1],bound:haloR},wisp:{frequency:.34,on:true}});
     return {rows,comps:comp};
   });
-  const packed = vtFillData(fills,gals.map((_,i)=>gas.layers[i]!.params));
+  const packed = vtFillData(fills,gals.map((_,i)=>gas.layers[i]!.params),MAX_SYSTEMS);
   const fillData = dev.createBuffer({label:'vt fill data',size:packed.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
   Q.writeBuffer(fillData,0,packed as Float32Array<ArrayBuffer>);
   const pool = new VtPool(dev, VT_BUDGET);
@@ -182,6 +176,6 @@ export async function buildScene(dev: GPUDevice, starlight: Starlight, inp: VtSc
   const frame = sceneFrame(k);
   const places = gals.map(g => g.place);
   const scene: VtScene = { key: inp.key, records: inp.catalogue?.splats, frame, places, tables, hii, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), tree, pool, res, fill, gas, content, prims, fixed: prims, fillData, kpcPerUnit: k, light,
-    gasMass: gals.map(g => gasMass(g.ctx.gas!)), eyeRow, bandsKey: '', tableKey: '', primsAt: -1, maxLevel, commit: () => write(scene), shared: { shells, pn, pnRow }, carried };
+    gasMass: gals.map(g => gasMass(g.ctx.gas!)), bandsKey: '', tableKey: '', primsAt: -1, maxLevel, commit: () => write(scene), shared: { shells, pn }, carried };
   return scene;
 }

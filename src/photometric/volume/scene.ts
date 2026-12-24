@@ -76,7 +76,7 @@ export interface VtScene {
   fillData: GPUBuffer; kpcPerUnit: number; light: StarlightScene;
   /** Gas mass of each galaxy, relative (its share of the dust where galaxies overlap). */
   gasMass: number[];
-  eyeRow: number; bandsKey: string; tableKey: string; primsAt: number; maxLevel: number;
+  bandsKey: string; tableKey: string; primsAt: number; maxLevel: number;
   /** The scene's frame, each galaxy's in it, and where they are placed. */
   frame: Frame; frames: Frame[]; places: VtPlace[]; tables: Float32Array;
   /** Group VT_GROUP for the march (origin-relative transforms) and for the fills (the tree's own). */
@@ -85,5 +85,5 @@ export interface VtScene {
   /** Writes this scene's rows into the buffers every scene shares. Only for the scene that is shown. */
   commit: () => void;
   /** What goes into the buffers that every scene shares, once this one is shown. */
-  shared: { shells: ReturnType<typeof shellScene>; pn: ReturnType<typeof pnGalaxy>[]; pnRow: number };
+  shared: { shells: ReturnType<typeof shellScene>; pn: ReturnType<typeof pnGalaxy>[] };
 }

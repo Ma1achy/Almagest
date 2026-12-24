@@ -1,5 +1,7 @@
 # port-stars-holes
 
+Reference: stars-look-3 kinds, dwarf, rgb; disc-volume-4 thin-v5, thin-v30, thin-v0, thin-v_in; not drawn by the engine on a graphics card, in pictures from the processor most hold and the supergiant and the hole from close in fall short; missing: chip pictures of all of them, and clips of a flare and of the disc in motion.
+
 Stars with a surface, black holes with their discs, bent light, jets of young stars. In work.
 
 ## Fixed places in the body trace

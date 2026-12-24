@@ -1,5 +1,7 @@
 # port-universe: the sky is the catalogue
 
+Reference: Hubble_press-after (deep field), galaxy-census-2 showcase and before_after; the painted deep field holds, the catalogue's own sky is not drawn by the engine; missing: a picture of the catalogue's sky and a flight between two galaxies as a clip.
+
 24 December 2026, from `foundation-next` 2d5abcd6. Pictures: branch `cloud/port-universe-images`. MEASURED: by the scripts named, on a 4-core server without a graphics card. COUNTED: from the lists or the code. **No frame rate was measured.**
 
 **In one paragraph.** With one switch the galaxies behind the scene are those of the seeded catalogue (`src/universe`), at their real places, and can be picked, linked and flown to. They go into the buffers of the painted deep field in its own format, so **no shader changed**. Near enough, the largest one becomes the scene: a full galaxy in the one march, made from its own record. The one left behind folds back into a row of the sky. One galaxy is full at a time.

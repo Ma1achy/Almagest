@@ -43,7 +43,9 @@ type Bricks = Map<number, Brick>;
 /** Nodes that hold the sum for `set`, with what reaches each. Breadth first over the scene's tree. */
 export function sumNodes(tree: VtTree, set: readonly SumRegion[], cells: (r: SumRegion) => number, pixel: (centre: V3, system: number) => number = () => 0, maxLevel = 16): Map<number, SumRegion[]> {
   const out = new Map<number, SumRegion[]>();
-  tree.roots.forEach(({ first, dims }, system) => {
+  tree.roots.forEach((root, system) => {
+    if (!root) return;
+    const { first, dims } = root;
     const own = set.filter(r => r.system === system);
     if (!own.length) return;
     const away = (c: V3, lo: V3, e: number) => Math.hypot(...c.map((x, a) => Math.max(lo[a]! - x, 0, x - lo[a]! - e)));
@@ -110,6 +112,19 @@ export class VtSum {
   reset() {
     this.free = Array.from({ length: SUM_SLOTS }, (_, i) => SUM_SLOTS - 1 - i);
     this.now = new Map(); this.next = null; this.set = []; this.coming = []; this.queue = []; this.below = new Set(); this.planned = ''; this.fade = 0; this.made = 0;
+  }
+
+  /** Let go of one galaxy, before the tree takes it out: its bricks are free again, and those of the others stay as they are, also in the middle of a hand-over. */
+  leave(tree: VtTree, system: number): void {
+    const gone = new Set<Brick>();
+    for (const n of tree.nodesOf(system)) {
+      for (const m of [this.now, this.next]) { const b = m?.get(n); if (b) { gone.add(b); m!.delete(n); } }
+      this.below.delete(n);
+    }
+    for (const b of gone) this.free.push(b.slot);
+    this.queue = this.queue.filter(([, b]) => !gone.has(b));
+    this.set = this.set.filter(r => r.system !== system); this.coming = this.coming.filter(r => r.system !== system);
+    this.planned = '';
   }
 
   private wanted(regions: readonly SumRegion[], px: (r: SumRegion) => number) {
