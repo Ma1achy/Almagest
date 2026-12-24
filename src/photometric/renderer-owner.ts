@@ -96,6 +96,10 @@ export class RendererOwner {
   set universe(sky: SkySource | null) { this.gpu.universe = sky; }
   sceneState(params: ProceduralGalaxyParams) { return this.resources?.sceneState(params) ?? 'none'; }
   get canPrepare() { return !!this.resources?.canPrepare; }
+  /** A star system will be wanted soon: its shaders are made meanwhile. */
+  prepareBodies() { void this.resources?.prepareBodies(); }
+  /** The points of the star field held now, a block of splats at a time: for picking a star. */
+  heldStars() { return this.resources?.heldStars() ?? []; }
   /** Layers of the store of ground pages, 1 to 4, 66 MB each: with fewer the ground is coarser where more is seen than fits. */
   get landLayers(): number | undefined { return this.gpu.landLayers; }
   set landLayers(layers: number | undefined) { this.gpu.landLayers = layers; }
@@ -244,7 +248,7 @@ export class RendererOwner {
     }
     const {faults} = gpu;
     // Asked for only after errors: what a pass that is out waits to see change, and what a stopped renderer does.
-    const scene = () => JSON.stringify([args[6] ?? args[0], args[2], gpu.bodies]);
+    const scene = () => JSON.stringify([args[6] ?? args[0], args[2], gpu.bodies], (_, v: unknown) => typeof v === 'bigint' ? String(v) : v);
     if (faults.changed(scene)) resources.forget();
     try {
       const telemetry = lease.scope('Display frame', () => resources.render(...args));
@@ -262,7 +266,7 @@ export class RendererOwner {
 
   /** False while an error of ours that no pass can be blamed for stands in the way of just this view. */
   mayDraw(params: ProceduralGalaxyParams, camera: CameraState, obs: ObsState): boolean {
-    return this.gpu.faults.mayDraw(() => JSON.stringify([params, camera, obs, this.gpu.bodies]));
+    return this.gpu.faults.mayDraw(() => JSON.stringify([params, camera, obs, this.gpu.bodies], (_, v: unknown) => typeof v === 'bigint' ? String(v) : v));
   }
 
   restartWorker() { this.current.prefetch?.restart(); }

@@ -2580,6 +2580,10 @@ export class RenderResources {
     this.filmSceneKey = undefined;
   }
 
+  /** Makes the star systems' shader before one is shown; a refusal is said when it is. */
+  prepareBodies(): Promise<void> { return this.body.compile().catch(() => {}); }
+  heldStars() { return this.starfield.held(); }
+
   getDebugOctreeBoxes(): readonly OctreeCellDebugBox[] {
     return this.starfield.getDebugOctreeBoxes();
   }

@@ -1,0 +1,56 @@
+/**
+ * The record of a star system: stars, planets, moons, rings, belts and comets as plain numbers. It is made once from a seed (make.ts),
+ * may be edited (edit.ts), and says where everything is at any moment (orbit.ts). Metres, kilograms, seconds, radians, kelvins.
+ * Axes are right-handed here, the system's plane square to z; place.ts turns them into the scene's, which are left-handed.
+ */
+export type V3 = [number, number, number];
+
+/** An ellipse for ever. The period follows from its size and the masses. `phase`: share of the orbit done at the clock's zero. */
+export interface Orbit { a: number; e: number; inc: number; node: number; peri: number; phase: number }
+export type Kind = 'star' | 'planet' | 'moon' | 'dwarf' | 'comet';
+/** What a body is made of outside; its light and colour follow from this (place.ts). */
+export type Make = 'star' | 'rock' | 'cloud' | 'sea' | 'ice' | 'neptune' | 'giant' | 'soot';
+export interface Ring { inner: number; outer: number; /** optical depth square to the ring */ depth: number; /** share of ice in its grains */ ice: number; seed: number }
+export interface Body {
+  id: string; name: string; kind: Kind; make: Make;
+  /** What it goes round: a body or a pair. The first star, and members of a pair, have none. */
+  about: string | null; orbit: Orbit | null;
+  mass: number; radius: number;
+  /** Of a star's surface; 0 for others. */
+  temperature: number;
+  /** Turning: seconds a turn, tilt of the pole against the pole of the orbit, direction of that tilt, turn at the clock's zero. Locked: one face to what it goes round. */
+  day: number; tilt: number; lean: number; turn: number; locked: boolean;
+  /** Mean over the orbit, K; pressure of its air, Pa. */
+  warmth: number; air: number;
+  ring?: Ring;
+}
+/** Two bodies or pairs going round their common middle. The second as seen from the first follows `orbit`. */
+export interface Pair { id: string; members: [string, string]; about: string | null; orbit: Orbit }
+export interface Belt { id: string; name: string; about: string; inner: number; outer: number; thick: number; inc: number; node: number; mass: number; ice: number }
+export interface Spec { seed: number; /** of the main star, suns */ mass: number; /** Gyr */ age: number; /** log10 of metals over the Sun's */ metals: number; stars?: number;
+  /** Light at 0.62 um over the Sun's, for a star seen in the galaxy before one goes there. */ light?: number }
+export interface StarSystem { spec: Spec; bodies: Body[]; pairs: Pair[]; belts: Belt[] }
+
+export const G = 6.6743e-11, AU = 149597870700, SUN_KG = 1.98847e30, SUN_M = 6.957e8, SUN_K = 5772, EARTH_KG = 5.9722e24, EARTH_M = 6.371e6, DAY = 86400, STEFAN = 5.670374419e-8;
+
+export const bodyOf = (s: StarSystem, id: string) => s.bodies.find(b => b.id === id);
+export const pairOf = (s: StarSystem, id: string) => s.pairs.find(p => p.id === id);
+/** Mass of a body or of both halves of a pair. */
+export function massOf(s: StarSystem, id: string): number {
+  const b = bodyOf(s, id);
+  if (b) return b.mass;
+  const p = pairOf(s, id);
+  return p ? massOf(s, p.members[0]) + massOf(s, p.members[1]) : 0;
+}
+/** Seconds of one round of a body, or of a pair's members round each other. */
+export function periodOf(s: StarSystem, id: string): number {
+  const b = bodyOf(s, id), p = pairOf(s, id);
+  if (b?.orbit && b.about) return kepler3(b.orbit.a, massOf(s, b.about) + b.mass);
+  return p ? kepler3(p.orbit.a, massOf(s, id)) : Infinity;
+}
+export const kepler3 = (a: number, mass: number) => 2 * Math.PI * Math.sqrt(a * a * a / (G * mass));
+export const luminosity = (b: Body) => 4 * Math.PI * b.radius * b.radius * STEFAN * b.temperature ** 4;
+export const stars = (s: StarSystem) => s.bodies.filter(b => b.kind === 'star');
+export const gravity = (b: Body) => G * b.mass / (b.radius * b.radius);
+/** Stars under a body or pair. */
+export const starsUnder = (s: StarSystem, id: string): Body[] => { const b = bodyOf(s, id); return b ? b.kind === 'star' ? [b] : [] : pairOf(s, id)?.members.flatMap(m => starsUnder(s, m)) ?? []; };

@@ -22,6 +22,18 @@ export interface BodyFrame {
   distanceM: number; extentM: number;
 }
 
+/** Share sent back at a wavelength, um, by a table of a sphere (scene.ts). */
+export function sentAt(table: NonNullable<Sphere['reflects']>, um: number): number {
+  const i = table.findIndex(p => p[0] >= um);
+  if (i <= 0) return table[i < 0 ? table.length - 1 : 0]![1];
+  const [a, b] = [table[i - 1]!, table[i]!];
+  return a[1] + (b[1] - a[1]) * (um - a[0]) / (b[0] - a[0]);
+}
+const sentIn = (table: NonNullable<Sphere['reflects']>, bands: Bands): V3 => each(c => {
+  const all = bands.channels[c]!.reduce((a, [, w]) => a + w, 0);
+  return all ? bands.channels[c]!.reduce((a, [um, w]) => a + w * sentAt(table, um / (1 + bands.z)), 0) / all : 0;
+});
+
 /** Can `cover` stand between a point of `body` and a point of `star`? A tube from one sphere to the other. */
 function between(body: Sphere, star: Sphere, cover: Sphere): boolean {
   const to = each(i => star.position[i]! - body.position[i]!), at = each(i => cover.position[i]! - body.position[i]!);
@@ -67,7 +79,7 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
     id[o + 11] = i;
     if (star) balls.set(each(c => own[c]! / (1 - u[c]! / 3)), o + 12);
     balls[o + 15] = Number(star);
-    balls.set(star ? u : mean?.mean ?? [sphere.albedo!, sphere.albedo!, sphere.albedo!], o + 16);
+    balls.set(star ? u : mean?.mean ?? (sphere.reflects ? sentIn(sphere.reflects, bands) : [sphere.albedo!, sphere.albedo!, sphere.albedo!]), o + 16);
     balls[o + 19] = mean ? mean.row + 1 : 0;
   });
 

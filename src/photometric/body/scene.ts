@@ -9,6 +9,7 @@ import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milk
 import { sceneFrame } from '../scene/frames';
 import { thinAir, type Air } from './air';
 import type { V3 } from './light';
+import type { Ring } from '../../universe/systems/record';
 import { finestLevel } from './land/cube';
 import { groundHeight, world, type Land } from './land/relief';
 
@@ -22,12 +23,16 @@ export interface Sphere {
   albedo?: number;
   /** Thermal inertia of a lit sphere without ground, J m-2 K-1 s-1/2; as the Moon's soil when absent. */
   inertia?: number;
+  /** Share of light sent back by wavelength (um), straight lines between; `albedo` then counts for its warmth only. */
+  reflects?: readonly (readonly [um: number, share: number])[];
   /** Its ground: made of real substances, whose light and heat replace `albedo`. */
   land?: Land;
   /** Its air, held by this gravity (m s-2). */
   air?: Air; gravity?: number;
+  /** Flat rings about its equator, with the temperature of their grains (ring.ts). */
+  ring?: Ring & { kelvin: number };
   /** Turning about `pole` (system axes) once in `periodS`. */
-  spin?: { pole: V3; periodS: number };
+  spin?: { pole: V3; periodS: number; /** Its own axes now, as rows on the system's: given where the clock alone does not say them (system.ts). */ axes?: number[]; /** Which way it turns about them: the sign of `Day.spin`. */ way?: 1 | -1 };
 }
 export interface BodyScene {
   frame: Frame;
@@ -36,6 +41,8 @@ export interface BodyScene {
   spheres: Sphere[];
   /** Sources whose disc is cut finely: the strongest in the bands in use. The others get few strips. */
   detailed: number;
+  /** Heat maps are made again only when a sun's light has changed by more than this share (warm.ts). Absent: at every watt. */
+  calm?: number;
 }
 
 export const AU_M = 149597870700;
@@ -69,6 +76,7 @@ function sphereFrame(scene: BodyScene, s: Sphere): Frame {
  * left-handed, so a turn that runs anticlockwise seen from above the pole has a negative angle in them. */
 function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
   const { pole, periodS } = s.spin ?? { pole: [0, 0, 1], periodS: Infinity }, t = -2 * Math.PI * phase(scene.time, rate(periodS));
+  if (s.spin?.axes) return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius), rotation: s.spin.axes });
   const [x, y, z] = pole.map(v => v / Math.hypot(...pole)) as V3, c = Math.cos(t), n = Math.sin(t), k = 1 - c;
   return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius),
     rotation: [c + k * x * x, k * x * y + n * z, k * x * z - n * y, k * x * y - n * z, c + k * y * y, k * y * z + n * x, k * x * z + n * y, k * y * z - n * x, c + k * z * z] });

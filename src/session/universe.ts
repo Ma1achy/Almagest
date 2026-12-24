@@ -20,6 +20,7 @@ import { ensureParamDefaults } from './defaults';
 export interface Host {
   readonly params: ProceduralGalaxyParams; readonly camera: CameraState; readonly obs: ObsState; qualityTier: ProceduralGalaxyParams['qualityTier'];
   markDirty(): void; markModelDirty(): void; setCameraMode(mode: 'orbit' | 'fly'): unknown;
+  /** The star system one is at, in the frame of the galaxy that is the scene. */ readonly starSystem?: { close(): void };
   readonly renderer: { universe: SkySource | null; canPrepare: boolean; sceneState(p: ProceduralGalaxyParams): 'none' | 'made' | 'shown'; prefetchScenario?(p: ProceduralGalaxyParams): void };
 }
 /** The same shape as `Where` of cloud/names-and-search: names, numbers and search take and give it. */
@@ -290,6 +291,7 @@ export class Universe implements SkySource {
     this.next = null;
     // What was changed by hand stays changed.
     if (JSON.stringify(params) !== JSON.stringify(this.stage.params)) this.edited();
+    this.host.starSystem?.close();
     this.empty = true; this.hidden = new Set();
     for (const k of Object.keys(params) as (keyof ProceduralGalaxyParams)[]) delete params[k];
     Object.assign(params, structuredClone(n.params));
