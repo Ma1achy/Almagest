@@ -582,7 +582,7 @@ export class VtHost {
       let at=0;
       for(const a of chunks){new Uint32Array(pr.buffer).set(new Uint32Array(a.buffer),at);at+=a.length;}
       if (pr.byteLength > this.prims.size) {
-        this.prims.destroy();
+        // Not destroyed: passes of this frame, encoded before the list grew, still read the old one. The browser frees it after them.
         this.prims = this.device.createBuffer({ label: 'vt prims', size: pr.byteLength,
           usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
         sc.bg = sc.fillBg = undefined;
