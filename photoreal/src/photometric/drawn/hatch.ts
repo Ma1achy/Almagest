@@ -22,17 +22,17 @@ export interface Skin {
   /** Wanted cover at a page point if this surface is what is seen there, else -1. */
   want(x: number, y: number, far: number): number;
 }
-export interface Pen { length: number; width: number; ink: Rgb; bite?: Bite; wobble?: number; /** Lines run out where the light takes over. */ step?: number; bend?: number; most?: number; from?: 'both' | 'start'; coming?: 'grow' | 'fade' | 'draw' }
+export interface Pen { length: number; width: number; ink: Rgb; bite?: Bite; wobble?: number; /** Lines run out where the light takes over. */ step?: number; bend?: number; most?: number; from?: 'both' | 'start'; coming?: 'grow' | 'fade' | 'draw'; /** Length and weight against the usual, by distance. */ size?(far: number): [number, number] }
 /** Ink area each way may carry before the next one starts: bare, one way, crossed, dense. */
 const FULL = .5, BARE = .035;
 export const share = (area: number, way: number, ways: number) => way === ways - 1 ? Math.max(0, area - way * FULL) : Math.min(FULL, Math.max(0, area - way * FULL));
 
 export function hatch(page: InkPage, view: View, skin: Skin, pen: Pen): number {
-  const L = pen.length, W = pen.width, mark = L * W * .82, n = skin.ways.length, step = pen.step ?? 3, top = areaFor(pen.most ?? .97), bend = Math.cos(pen.bend ?? .7); let drawn = 0;
+  const L = pen.length, W = pen.width, one = [1, 1] as const, size = (far: number) => pen.size?.(far) ?? one, n = skin.ways.length, step = pen.step ?? 3, top = areaFor(pen.most ?? .97), bend = Math.cos(pen.bend ?? .7); let drawn = 0;
   const area = (x: number, y: number, far: number, way: number) => { const c = skin.want(x, y, far); return c < 0 ? -1 : share(areaFor(c), way, n); };
   for (let way = 0; way < n; way++) for (const r of skin.roots) {
     const root = { ...r, id: r.id * 8 + way }, size2 = r.size * r.size, chart = (x: number) => Math.log(Math.max(x, 1e-30)) / Math.log(4);
-    const dens = (a: number, z: number, cos: number) => chart(a / mark * (view.focal / z * skin.scale) ** 2 * cos * size2);
+    const dens = (a: number, z: number, cos: number) => chart(a / (L * W * .82 * size(z)[0] * size(z)[1]) * (view.focal / z * skin.scale) ** 2 * cos * size2);
     const need = (u: number, v: number, size: number) => {
       // The cell as a ball: out if it lies wholly outside one side of the view; else as near as its nearest point can be.
       const p = skin.place(u + size / 2, v + size / 2), rad = size * skin.scale * .8, [x, y, z, far] = view.see(p), k = z / view.focal, X = Math.abs(x - view.w / 2) * Math.abs(k), Y = Math.abs(y - view.h / 2) * Math.abs(k), a = view.w / 2 + L, b = view.h / 2 + L;
@@ -43,15 +43,15 @@ export function hatch(page: InkPage, view: View, skin: Skin, pen: Pen): number {
       const p = skin.place(s.u, s.v), [x, y, z, far] = view.see(p); if (z <= 0 || x < 0 || y < 0 || x >= view.w || y >= view.h) return;
       const nrm = skin.normal(p), e: P3 = [(view.eye[0] - p[0]) / far, (view.eye[1] - p[1]) / far, (view.eye[2] - p[2]) / far], cos = nrm[0] * e[0] + nrm[1] * e[1] + nrm[2] * e[2]; if (cos <= .02) return;
       const a = area(x, y, far, way); if (a < BARE) return;
-      const amp = Math.min(1, (dens(a, z, cos) - s.born) / .3); if (amp <= 0) return;
-      const len = L * (.62 + .76 * unit(s.id, 7)) * (pen.coming === 'fade' ? 1 : pen.coming === 'draw' ? amp : Math.sqrt(amp)), side = (sign: number, reach: number) => { const q: number[] = []; let c = p, lx = x, ly = y, dx = 0, dy = 0, run = 0;
+      const amp = Math.min(1, (dens(a, z, cos) - s.born) / .3); if (amp <= 0) return; const [long, bold] = size(z);
+      const len = long * L * (.62 + .76 * unit(s.id, 7)) * (pen.coming === 'fade' ? 1 : pen.coming === 'draw' ? amp : Math.sqrt(amp)), side = (sign: number, reach: number) => { const q: number[] = []; let c = p, lx = x, ly = y, dx = 0, dy = 0, run = 0;
         while (run < reach) { const m = skin.normal(c), d = skin.ways[way]!(c, m), k = sign * step * far / view.focal * 1.0, next = skin.snap([c[0] + d[0] * k, c[1] + d[1] * k, c[2] + d[2] * k]), [nx, ny, nz, nf] = view.see(next); if (nz <= 0 || nx < 0 || ny < 0 || nx >= view.w || ny >= view.h) break;
           const l = Math.hypot(nx - lx, ny - ly); if (l < .05 * step) break; if (!q.length) { dx = (nx - lx) / l; dy = (ny - ly) / l; } else if (((nx - lx) * dx + (ny - ly) * dy) / l < bend) break;
           const b = area(nx, ny, nf, way); if (b < Math.max(BARE * .6, a * .18)) break; q.push(nx, ny); run += l; lx = nx; ly = ny; c = next; } return q; };
       const f = pen.from === 'start' ? 0 : unit(s.id, 8), back = f ? side(-1, len * f) : [], on = side(1, len * (1 - f)), path: number[] = []; for (let i = back.length - 2; i >= 0; i -= 2) path.push(back[i]!, back[i + 1]!); path.push(x, y, ...on);
       if (path.length < 4) return; drawn++;
       if (unit(s.id, 6) < .5) { const r: number[] = []; for (let i = path.length - 2; i >= 0; i -= 2) r.push(path[i]!, path[i + 1]!); path.splice(0, path.length, ...r); }
-      page.stroke(byHand(path, W * (.8 + .4 * unit(s.id, 9)) * (pen.coming === 'draw' || pen.coming === 'fade' ? 1 : .55 + .45 * amp), s.id, pen.wobble ?? 1), pen.ink, pen.coming === 'fade' ? amp : 1, pen.bite); });
+      page.stroke(byHand(path, bold * W * (.8 + .4 * unit(s.id, 9)) * (pen.coming === 'draw' || pen.coming === 'fade' ? 1 : .55 + .45 * amp), s.id, pen.wobble ?? 1), pen.ink, pen.coming === 'fade' ? amp : 1, pen.bite); });
   }
   return drawn;
 }

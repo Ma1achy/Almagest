@@ -26,13 +26,14 @@ export function ballSkin(b: Ball, ways: ((p: P3, n: P3) => P3)[], want: Skin['wa
 export const along = (axis: V) => (_: P3, n: P3): P3 => { const c = cross(axis, n); return len(c) < 1e-4 ? [1, 0, 0] : norm(c); };
 export const slanted = (axis: V, turn: number) => (_: P3, n: P3): P3 => { const a = along(axis)(_, n), b = cross(n, a); return norm(add(mul(a, Math.cos(turn)), b, Math.sin(turn))); };
 
+export const nightSun = norm([.3, -.6, -.5] as V);
 export interface LandScene { land: Land; trees: Tree[]; sun: V; clouds: { at: V; r: number; flat: number }[] }
 export function landscape(seed = 5): LandScene {
   const lake = (x: number, y: number) => Math.hypot((x + 60) / 300, (y - 330) / 210);
   const l = land(seed, 6000, (x, y) => { const q = lake(x, y) + .22 * fbm3(seed, x / 160, y / 160, 0, 3), base = 11 * smooth(.95, 2.6, q) - 9 * (1 - smooth(.6, 1.02, q)) + 1.6 * smooth(.98, 1.1, q), hills = 60 * smooth(500, 1400, y) * (.6 + fbm3(seed + 1, x / 420, y / 420, 0, 4)), r = 1 - Math.abs(fbm3(seed + 2, x / 900, y / 900, 0, 5)) * 1.9, far = 640 * smooth(1300, 2700, y + .25 * x) * Math.max(0, r) ** 1.6; return base + hills + far + 2.2 * fbm3(seed + 3, x / 28, y / 28, 0, 3) * smooth(1, 1.3, q); }, 1100);
   const trees: Tree[] = []; for (let i = 0; i < 900 && trees.length < 150; i++) { const x = (unit(name(seed, 1), i) - .5) * 1500, y = 55 + 1150 * unit(name(seed, 2), i) ** 1.6, z = l.at(x, y); if (z < 1.6 || Math.abs(x + 4) < 16 + .1 * y && y < 150) continue; if (noise3(3, x / 110, y / 110, 0) < -.05) continue; trees.push(tree(x, y, z - .3, 9 + 9 * unit(name(seed, 3), i), i)); }
   trees.push(tree(-31, 58, l.at(-31, 58) - .2, 21, 9001), tree(-43, 72, l.at(-43, 72) - .2, 16, 9002), tree(37, 88, l.at(37, 88) - .2, 15, 9003));
-  return { land: l, trees, sun: norm([.34, .92, .17]), clouds: [0, 1, 2, 3, 4, 5, 6].map(i => ({ at: [-1500 + i * 260 + 120 * unit(4, i), 4200, 900 + 130 * unit(5, i) + (i === 3 ? 90 : 0)] as V, r: 210 + 110 * unit(6, i), flat: .62 })) };
+  return { land: l, trees, sun: norm([.62, .75, .2]), clouds: [0, 1, 2, 3, 4, 5, 6].map(i => ({ at: [-1500 + i * 260 + 120 * unit(4, i), 4200, 900 + 130 * unit(5, i) + (i === 3 ? 90 : 0)] as V, r: 210 + 110 * unit(6, i), flat: .62 })) };
 }
 export const landEye = (w: number, h: number, dx = 0, dy = 0): Cam => ({ eye: [6 + dx, -20 + dy, 21], at: [6 + dx * .8, 330, 30], focal: w * .92, w, h });
 export function lookLand(s: LandScene, e: Eye3): Look {
@@ -46,7 +47,7 @@ export function lookLand(s: LandScene, e: Eye3): Look {
     const g = hitLand(s.land, o, d, 7000), [t, n, id] = hitTrees(o, d, g || 7000); let light = 0, far = 0, item = -1, nn: V = [0, 0, 1], direct = 0;
     if (id) { const p = add(o, d, t); direct = id > 0 ? lit(p, n) : 0; light = id > 0 ? .13 * (.32 + .3 * n[2] + 3.4 * direct + 1.1 * Math.max(0, dot(d, S)) ** 8 * .4) : .05; far = t; item = id > 0 ? 3 : 4; nn = n; }
     else if (g) { const p = add(o, d, g), h = s.land.at(p[0], p[1]); far = g; if (h <= .02) { item = 1; const wob = noise3(8, p[0] / 5, p[1] / 1.6, 0) * .05, r = norm([d[0] + wob, d[1], Math.abs(d[2]) + .03 + .5 * Math.abs(wob)]), f = .04 + .96 * (1 - Math.abs(d[2])) ** 5, q = deep ? shade([p[0], p[1], .05], r, false)[0] : sky(r); light = f * q + (1 - f) * .07; direct = 1; }
-      else { nn = s.land.slope(p[0], p[1]); direct = lit([p[0], p[1], h], nn); light = .3 * (.36 + .16 * nn[2] + 2.6 * direct); item = 2; } }
+      else { nn = s.land.slope(p[0], p[1]); direct = lit([p[0], p[1], h], nn); light = .3 * (.3 + .2 * nn[2] + 4.6 * direct); item = 2; } }
     else { light = sky(d); let c = 0; for (const u of s.clouds) { const h = hitClump(o, d, u); if (h) { const m = clumpNormal(add(o, d, h), u); c = 1; light = Math.max(.36 + .25 * m[2] + .5 * Math.max(0, dot(m, S)), 0) + .25 * Math.max(0, dot(d, S)) ** 6; nn = m; far = h; break; } } item = c ? 6 : -1; if (!c) far = 0; return [light, far, item, nn, 1]; }
     const haze = 1 - Math.exp(-far / 2600 * (1 + .6 * Math.max(0, dot(d, S)) ** 4)); return [light * (1 - haze) + haze * sky(norm([d[0], d[1], .03])) * .93, far, item, nn, direct]; };
   for (let y = 0; y < e.h; y++) for (let x = 0; x < e.w; x++) { const i = y * e.w + x, [l, t, it, n, d] = shade(o, e.ray(x + .5, y + .5), true); L.light[i] = enc(l * .92); L.dist[i] = t; L.item[i] = it; L.normal.set(n, 3 * i); L.direct[i] = d; }
