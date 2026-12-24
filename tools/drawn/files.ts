@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import type { Sheet } from '../../src/photometric/drawn/page';
 import type { Texture } from '../../src/photometric/drawn/paper';
 
-export const ROOT = join(process.cwd(), process.cwd().endsWith('photoreal') ? '..' : '.');
+export const ROOT = process.cwd();
 /** 8-bit PNG without interlace: values, channels. */
 export function readPng(path: string) {
   const b = readFileSync(path); let p = 8, w = 0, h = 0, ch = 0; const parts: Buffer[] = [];

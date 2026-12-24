@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
-import { stencils } from '../../src/photometric/film/halation';
+import { loadTable, stencils } from '../../src/photometric/film/halation';
 import { library } from '../../src/photometric/film/device';
 import { truncateTaps } from '../../src/photometric/film/halation-pass';
 import type { Medium } from '../../src/photometric/film/device';
 
-it('keeps the same strongest halation taps at every speed and each level sum', () => {
+it('keeps the same strongest halation taps at every speed and each level sum', async () => {
+  await loadTable('cinestill');
   const stock = library.find(m => (m as Medium).id === 'cinestill') as Medium;
   const record = 72;
   const speeds = [0, 1, 2].map(speed => stencils(stock, 11.9, undefined, undefined, speed, true).levels);

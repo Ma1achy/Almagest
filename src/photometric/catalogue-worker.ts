@@ -53,12 +53,17 @@ function dispatch<T>(worker: Worker, job: CompanionJob | StarJob) {
   });
 }
 
+/** How far it is, for the page. The quick version beside the whole one keeps quiet. */
+let said = 0;
+const onShare = self.name === 'sketch' ? undefined : (share: number) => { const now = performance.now(); if (now - said > 60) { said = now; self.postMessage({ share }); } };
+
 async function build(params: ProceduralGalaxyParams, reuse: boolean) {
   const worker = companion;
-  if (!worker || reuse || params.placements?.length) return { data: generateProceduralSplats(params) };
+  if (!worker || reuse || params.placements?.length) return { data: generateProceduralSplats(params, { onShare }) };
   if (!params.mergerActive) {
     let pending: Promise<Float32Array<ArrayBuffer> | null> | undefined;
     const data = generateProceduralSplats(params, {
+      onShare,
       onBirthsReady(ctx, resolved) {
         if (resolved <= 0 || params.enableCameraStars === false || params.scaffoldOnly ||
             params.subjectMode === 'star' || params.subjectMode === 'artefact') return;
@@ -142,7 +147,7 @@ if (self.name === childName) {
     self.postMessage(part, { transfer });
   };
 } else {
-  if (navigator.hardwareConcurrency >= 4) {
+  if (navigator.hardwareConcurrency >= 4 && self.name !== 'sketch') {
     try {
       companion = new Worker(self.location.href, { type: 'module', name: childName });
       companion.onerror = e => { e.preventDefault(); companion?.terminate(); companion = undefined; };

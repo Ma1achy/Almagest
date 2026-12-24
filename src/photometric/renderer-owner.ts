@@ -1,6 +1,7 @@
 import { GpuContext, Refused, viewport } from './gpu/context';
 import { LastPicture } from './gpu/last-picture';
 import type { BodyScene } from './body/scene';
+import type { SkySource } from '../universe/sky';
 import type { RenderResources } from './renderer';
 import { showStatus } from '../status-banner';
 import { makeDefaultObs } from '../session/defaults';
@@ -33,6 +34,8 @@ export class RendererOwner {
     this.gpu = new GpuContext(lease => {
       this.resources = new this.Resources(canvas, this.hierarchy, this.gpu, this.catalogue, lease, this.picture);
       this.resources.profiling = this.profiling;
+      // Its stars and gas take longest of all: begun while the shaders are made.
+      if (this.first && this.bounded(this.first) === this.first) this.resources.prepareEdit(this.first, 1, false);
       return this.resources.build(lease);
     }, () => {
       this.resources?.dispose();
@@ -88,6 +91,15 @@ export class RendererOwner {
     this.gpu.bodies = scene;
     this.resources?.showBodies(scene);
   }
+  /** The catalogue as the sky behind the scene, or null: the painted deep field. It outlives the device. */
+  get universe() { return this.gpu.universe; }
+  set universe(sky: SkySource | null) { this.gpu.universe = sky; }
+  sceneState(params: ProceduralGalaxyParams) { return this.resources?.sceneState(params) ?? 'none'; }
+  get canPrepare() { return !!this.resources?.canPrepare; }
+  /** A star system will be wanted soon: its shaders are made meanwhile. */
+  prepareBodies() { void this.resources?.prepareBodies(); }
+  /** The points of the star field held now, a block of splats at a time: for picking a star. */
+  heldStars() { return this.resources?.heldStars() ?? []; }
   /** Layers of the store of ground pages, 1 to 4, 66 MB each: with fewer the ground is coarser where more is seen than fits. */
   get landLayers(): number | undefined { return this.gpu.landLayers; }
   set landLayers(layers: number | undefined) { this.gpu.landLayers = layers; }
@@ -106,6 +118,7 @@ export class RendererOwner {
   marchReport(draw?: () => Promise<unknown>) { return this.current.marchReport(draw); }
   /** The next snapshot frame is the converged image (the brick tree's scene is built). */
   async complete() { await this.current.complete(); }
+  async filmFetched(obs: ObsState) { await this.current.filmFetched(obs); }
   /** The dust march is still adding frames to its running mean. */
   get dustAccumulating() { return !!this.resources?.dustAccumulating; }
   private async read<T>(run: (resources: RenderResources) => Promise<T>) {
@@ -206,6 +219,11 @@ export class RendererOwner {
     if (this.bounded(params) === params) this.current.prefetchScenario(params);
   }
 
+  /** The scene the session will ask for first. */
+  first?: ProceduralGalaxyParams;
+  /** What comes next is another scene, not an edit of this one. */
+  freshScene() { this.resources?.freshScene(); }
+
   prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean, ready?: () => void) {
     return this.bounded(params) === params ? this.current.prepareEdit(params, epoch, moving, ready) : params;
   }
@@ -230,7 +248,7 @@ export class RendererOwner {
     }
     const {faults} = gpu;
     // Asked for only after errors: what a pass that is out waits to see change, and what a stopped renderer does.
-    const scene = () => JSON.stringify([args[6] ?? args[0], args[2], gpu.bodies]);
+    const scene = () => JSON.stringify([args[6] ?? args[0], args[2], gpu.bodies], (_, v: unknown) => typeof v === 'bigint' ? String(v) : v);
     if (faults.changed(scene)) resources.forget();
     try {
       const telemetry = lease.scope('Display frame', () => resources.render(...args));
@@ -248,7 +266,7 @@ export class RendererOwner {
 
   /** False while an error of ours that no pass can be blamed for stands in the way of just this view. */
   mayDraw(params: ProceduralGalaxyParams, camera: CameraState, obs: ObsState): boolean {
-    return this.gpu.faults.mayDraw(() => JSON.stringify([params, camera, obs, this.gpu.bodies]));
+    return this.gpu.faults.mayDraw(() => JSON.stringify([params, camera, obs, this.gpu.bodies], (_, v: unknown) => typeof v === 'bigint' ? String(v) : v));
   }
 
   restartWorker() { this.current.prefetch?.restart(); }

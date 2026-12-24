@@ -18,7 +18,7 @@ import records from '../../shaders/photometric/scene-buffers.wgsl?raw';
 import { resolveWgslModule } from './wgsl-modules';
 import { computeCameraPixelScaleArcsec } from '../camera-optics';
 import type { OpticalGrid } from '../observe/psf';
-import { TelescopeWings } from './telescope-wings';
+import { TelescopeWings, wingsPipes } from './telescope-wings';
 import { buildTransferPlan, type TransferPlan } from './telescope-plan';
 import type { PyramidTransfer } from './telescope-pyramid';
 import { deviceMemoryBudget } from './memory-budget';
@@ -86,6 +86,9 @@ class TelescopePipes {
   readonly meterFor: (stage: Exclude<Metered, 'near2Meter'>, n: number, packed: boolean) => GPUComputePipeline;
   readonly deposit: () => GPUComputePipeline;
   readonly mergeDeposits: (packed: boolean) => GPUComputePipeline;
+  /** What `ask` asks for and is not made yet, and making it for a picture that waits. */
+  readonly missing: (ask: (set: TelescopePipes) => void) => [string, () => GPUComputePipelineDescriptor][];
+  readonly make: (list: [string, () => GPUComputePipelineDescriptor][]) => Promise<void>;
   /** Make what `ask` asks for in the background, one after another. */
   readonly warm: (ask: (set: TelescopePipes) => void) => Promise<void>;
 
@@ -104,16 +107,19 @@ class TelescopePipes {
       cache.set(key, pipe);
       return pipe;
     };
-    this.warm = async ask => {
-      const list = ahead = [];
+    this.missing = ask => {
+      const list = ahead = [] as [string, () => GPUComputePipelineDescriptor][];
       try { ask(this); } finally { ahead = null; }
-      for (const [key, plan] of list as [string, () => GPUComputePipelineDescriptor][]) {
-        if (cache.has(key)) continue;
-        const d = plan(), pipe = await computePipeline(device, `telescope ${d.compute.entryPoint}`, d);
-        // A frame may have needed it meanwhile and made its own.
-        if (!cache.has(key)) cache.set(key, pipe);
-      }
+      return list;
     };
+    const make = async ([key, plan]: [string, () => GPUComputePipelineDescriptor], urgent: boolean) => {
+      if (cache.has(key)) return;
+      const d = plan(), pipe = await computePipeline(device, `telescope ${d.compute.entryPoint}`, d, urgent);
+      // A frame may have needed it meanwhile and made its own.
+      if (!cache.has(key)) cache.set(key, pipe);
+    };
+    this.make = async list => { await Promise.all(new Map(list.map(x => [x[0], make(x, true)])).values()); };
+    this.warm = async ask => { for (const x of this.missing(ask)) await make(x, false); };
     const sources = {
       'telescope.wgsl': shader,
       'light-planes.wgsl': floatPlanes,
@@ -192,7 +198,7 @@ class TelescopePipes {
       ],
     });
     const brightLayout = device.createPipelineLayout({ bindGroupLayouts: [this.brightExtractLayout] });
-    this.brightExtract = once(() => pipeline({
+    this.brightExtract = () => get('bright', () => ({
       layout: brightLayout,
       compute: { module: brightModule(), entryPoint: 'extractBrightStars' },
     }));
@@ -236,15 +242,12 @@ class TelescopePipes {
     });
     const pointLayout = device.createPipelineLayout({ bindGroupLayouts: [this.pointLayout] });
     const pointPipeline = (entryPoint: string, packed = false) =>
-      pipeline({ layout: pointLayout, compute: { module: moduleFor('telescope.wgsl', packed), entryPoint } });
-    this.deposit = once(() => pointPipeline('deposit'));
-    const merges = [once(() => pointPipeline('mergeDeposits')), once(() => pointPipeline('mergeDeposits', true))];
-    this.mergeDeposits = packed => merges[Number(packed)]!();
+      get(`${entryPoint}:${packed}`, () => ({ layout: pointLayout, compute: { module: moduleFor('telescope.wgsl', packed), entryPoint } }));
+    this.deposit = () => pointPipeline('deposit');
+    this.mergeDeposits = packed => pointPipeline('mergeDeposits', packed);
   }
 }
 
-/** The ideal camera of the first picture needs these two and no more. */
-export const warmFirst = (device: GPUDevice) => TelescopePipes.of(device).warm(p => { p.meterFor('pinholeMeter', 0, true); p.stageFor('pinhole', 0, true); });
 /** What a real telescope draws a moving or still view with (telescope-plan.ts: a split or a single transform), before anybody picks one. */
 export const warmLater = (device: GPUDevice) => TelescopePipes.of(device).warm(p => {
   for (const stage of ['down2', 'up2'] as const) p.splitFor(stage, 0, true);
@@ -813,6 +816,33 @@ export class TelescopePass {
     this.family = family;
     this.kernelScale = kernelScale;
   }
+
+  /** Shaders of the prepared plan are being made. */
+  making = false;
+  /**
+   * Whether shaders of the prepared plan are still being made. They are asked for here, and onPlan calls when they are there: meanwhile the
+   * picture on screen stays, and no frame stalls. One that cannot be made is left to the frame, which says what is wrong with it.
+   */
+  hold(): boolean {
+    if (this.making) return true;
+    const { pipes } = this, list = pipes.missing(p => {
+      for (const job of this.jobs) {
+        const set = job.pipeSet ?? this.stages, { stage: metered, n = 0 } = this.meterStage ?? {};
+        for (const [stage] of job.calls) {
+          if (this.meterGroup && job.meterGroup && metered === stage + 'Meter') { if (metered === 'near2Meter') p.splitFor(metered, n, this.packed); else p.meterFor(metered, n, this.packed); }
+          else if (stage === 'down2' || stage === 'up2' || stage === 'near2' || stage === 'near2Meter') p.splitFor(stage, this.reach, this.packed);
+          else { if (stage === 'separate') p.stageFor('isolateRaster', set.n, set.packed); p.stageFor(stage, set.n, set.packed); }
+        }
+      }
+      if (this.pointGroup) { p.deposit(); p.mergeDeposits(this.packed); }
+      if (this.activePyramid) p.brightExtract();
+    }), wings = wingsPipes(this.device), wanted = this.wings && !this.layers && !wings.has(this.packed);
+    if (!list.length && !wanted || this.failed) return false;
+    this.making = true;
+    void Promise.all([pipes.make(list), wanted && wings.make(this.packed)]).catch(() => { this.failed = true; }).then(() => { this.making = false; this.onPlan?.(); });
+    return true;
+  }
+  private failed = false;
 
   /** A deferred plan is still being built. The session redraws on arrival. */
   get pending() {

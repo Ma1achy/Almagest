@@ -2,9 +2,24 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { armResponse, responseTable } from '../../src/photometric/physics/gas/arm-response';
+import { pack } from '../../src/photometric/physics/gas/arm-table';
+
+// The whole table, as the kernel wrote it.
+const whole = JSON.parse(readFileSync('tools/gas/roberts-table.json', 'utf8')) as { axes: number[][]; rows: number[][]; sha256: string; massError: number; unconverged: number; limited: number };
+
+it('carries the whole table in single precision, and small', () => {
+  const t = responseTable(), text = readFileSync('src/photometric/physics/data/roberts-table.txt', 'utf8');
+  expect(text).toBe(pack(whole.axes, whole.rows) + '\n');
+  expect(text.length).toBeLessThan(5.5e6);
+  expect(t.axes).toEqual(whole.axes);
+  let worst = 0;
+  whole.rows.forEach((row, i) => { if (t.peaks[i] !== row[2]) worst = Infinity; for (let j = 0; j < 64; j++) worst = Math.max(worst, Math.abs(t.profiles[64 * i + j]! / row[5 + j]! - 1)); });
+  console.log({ worst });
+  expect(worst).toBeLessThan(6.1e-8);
+});
 
 it('registers the HLL kernel and conserves the periodic column', () => {
-  const t = responseTable();
+  const t = whole;
   expect(t.sha256).toBe(createHash('sha256').update(readFileSync('tools/gas/roberts-table.ts'))
     .update(readFileSync('tools/gas/hll.cpp')).digest('hex'));
   expect(t.rows.length).toBe(24 * 12 * 3 * 3 * 6);
@@ -16,7 +31,7 @@ it('registers the HLL kernel and conserves the periodic column', () => {
 });
 
 it('recovers the weak-forcing linear solution away from resonance', () => {
-  const { axes, rows } = responseTable();
+  const { axes, rows } = whole;
   const w = axes[4]![0]!, mach = 8;
   const force = .02 * 2 * (w / Math.PI) ** 2;
   const expected = Math.abs(force / (1 - mach ** 2 + 2 * (w / (2 * Math.PI)) ** 2));
@@ -27,7 +42,7 @@ it('recovers the weak-forcing linear solution away from resonance', () => {
 });
 
 it.fails('audits forcing continuation and monotonicity without sorting measured contrasts', () => {
-  const t = responseTable();
+  const t = whole;
   let decreases = 0;
   for (const [i, row] of t.rows.entries())
     if (Math.floor(i / 54) % 12 && row[3]! < t.rows[i - 54]![3]!) decreases++;

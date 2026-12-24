@@ -8,6 +8,7 @@ import abiWgsl from '../../shaders/photometric/generated/abi.wgsl?raw';
 import constantsWgsl from '../../shaders/photometric/generated/constants.wgsl?raw';
 import type { PhysicalCameraConfig } from '../camera-optics';
 import { wingShare, wingsOf, type Wings } from '../observe/wings';
+import { computePipeline, perDevice } from './pipelines';
 import { resolveWgslModule } from './wgsl-modules';
 
 const RAYS_MAX = 12, CELL = 16, COARSE = 4, CELLS = 4096, GRID = 4;
@@ -19,9 +20,22 @@ export const wingsCode = (packed: boolean) => resolveWgslModule('telescope-wings
   'light-planes.wgsl': packed ? packedPlanes : floatPlanes, 'packed-light.wgsl': packedLight, 'splat-types.wgsl': splatTypes,
   'generated/abi.wgsl': abiWgsl, 'generated/constants.wgsl': constantsWgsl });
 
+/** The layout and the four shaders, one set a device and plane format. */
+export const wingsPipes = perDevice((device: GPUDevice) => {
+  const type = (b: number): GPUBufferBindingType => b === 0 || b === 7 ? 'uniform' : b < 5 ? 'storage' : 'read-only-storage';
+  const layout = device.createBindGroupLayout({ label: 'telescope wings', entries: Array.from({ length: 8 }, (_, binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: type(binding) } })) });
+  const made = new Map<boolean, GPUComputePipeline[]>(), plan = (packed: boolean) => {
+    const module = device.createShaderModule({ label: 'telescope wings', code: wingsCode(packed) }), over = device.createPipelineLayout({ bindGroupLayouts: [layout] });
+    return STAGES.map((entryPoint): GPUComputePipelineDescriptor => ({ label: 'telescope', layout: over, compute: { module, entryPoint } }));
+  };
+  return { layout, has: (packed: boolean) => made.has(packed),
+    now(packed: boolean) { let p = made.get(packed); if (!p) made.set(packed, p = plan(packed).map(d => device.createComputePipeline(d))); return p; },
+    async make(packed: boolean) { const p = await Promise.all(plan(packed).map(d => computePipeline(device, `telescope wings ${d.compute.entryPoint}`, d, true))); if (!made.has(packed)) made.set(packed, p); } };
+});
+
 export class TelescopeWings {
   private readonly layout: GPUBindGroupLayout;
-  private readonly pipes = new Map<boolean, GPUComputePipeline[]>();
+  private readonly shared: ReturnType<typeof wingsPipes>;
   private readonly params: GPUBuffer;
   private readonly list: GPUBuffer;
   private readonly glare: GPUBuffer;
@@ -31,8 +45,8 @@ export class TelescopeWings {
   share!: [number, number, number];
 
   constructor(private readonly device: GPUDevice, private readonly width: number, private readonly height: number, private readonly stride: number) {
-    const type = (b: number): GPUBufferBindingType => b === 0 || b === 7 ? 'uniform' : b < 5 ? 'storage' : 'read-only-storage';
-    this.layout = device.createBindGroupLayout({ label: 'telescope wings', entries: Array.from({ length: 8 }, (_, binding) => ({ binding, visibility: GPUShaderStage.COMPUTE, buffer: { type: type(binding) } })) });
+    this.shared = wingsPipes(device);
+    this.layout = this.shared.layout;
     this.params = device.createBuffer({ size: 4 * (20 + 12 * RAYS_MAX), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.list = device.createBuffer({ label: 'bright cells', size: 16 + 32 * CELLS, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.glare = device.createBuffer({ label: 'glare', size: 16 * Math.ceil(width / GRID) * Math.ceil(height / GRID), usage: GPUBufferUsage.STORAGE });
@@ -59,11 +73,7 @@ export class TelescopeWings {
 
   /** After the telescope's own passes, on its planes. `exposure` is the light meter's state. */
   encode(enc: GPUCommandEncoder, packed: boolean, scene: GPUBuffer, result: GPUBuffer, exposure: GPUBuffer, obs: GPUBuffer): void {
-    let pipes = this.pipes.get(packed);
-    if (!pipes) {
-      const module = this.device.createShaderModule({ label: 'telescope wings', code: wingsCode(packed) }), layout = this.device.createPipelineLayout({ bindGroupLayouts: [this.layout] });
-      this.pipes.set(packed, pipes = STAGES.map(entryPoint => this.device.createComputePipeline({ label: 'telescope', layout, compute: { module, entryPoint } })));
-    }
+    const pipes = this.shared.now(packed);
     enc.clearBuffer(this.list, 0, 16);
     const bind = this.device.createBindGroup({ layout: this.layout, entries: [this.params, scene, result, this.list, this.glare, this.corona!, exposure, obs].map((buffer, binding) => ({ binding, resource: { buffer } })) });
     const pass = enc.beginComputePass({ label: 'telescope wings' }), over = (n: number): [number, number] => [Math.ceil(this.width / n), Math.ceil(this.height / n)];

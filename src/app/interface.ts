@@ -6,8 +6,9 @@ import { Album, readPlace } from '../ui/album';
 import { downloadBlob } from '../ui/download';
 import type { EngineNews } from '../photometric/gpu/context';
 import { onNote } from '../status-banner';
+import { Files, seenBefore } from './files';
 
-export interface Interface { digicam: Digicam; glass: Glass; album: Album }
+export interface Interface { digicam: Digicam; glass: Glass; album: Album; files: Files }
 
 declare global { interface Window { /** For tools and tests. */ __interface?: Interface } }
 /** Plain words for the ways a start or a picture can fail. The full message stays in the console. */
@@ -19,7 +20,8 @@ export function faultWords(text: string): string {
   return text.replace(/^(Graphics unavailable|Renderer failed to start)[.:]\s*/, '').slice(0, 220);
 }
 
-export function startInterface(): Interface {
+/** `script`: the page's own, by which a visitor who was here before is known. */
+export function startInterface(script = ''): Interface {
   const root = document.getElementById('viewport-root')!, scene = document.getElementById('galaxy-canvas') as HTMLCanvasElement, album = new Album(), player = new Player();
   let store: Storage | undefined;
   try { store = localStorage; } catch { /* not allowed here */ }
@@ -48,7 +50,9 @@ export function startInterface(): Interface {
   addEventListener('drop', e => { if (e.dataTransfer?.files.length) { e.preventDefault(); void take(e.dataTransfer.files[0]); } });
   void album.all().then(list => { digicam.pictures = [...digicam.pictures, ...list]; digicam.touch(); glass.ask(); }, () => {});
   addEventListener('almagest:engine', e => {
-    const { state, text, act, label } = (e as CustomEvent<EngineNews>).detail;
+    const { state, text, act, label, progress } = (e as CustomEvent<EngineNews>).detail;
+    if (progress) { if (digicam.hear(progress)) glass.ask(); return; }
+    if (state === 'stopped') digicam.wait.stop();
     // While it starts or recovers there may be nothing to do but wait; a button is there when only a click can help.
     digicam.fault = act || state === 'stopped' ? { text: faultWords(text), ...(act ? { retry: act, label } : {}) } : null;
     if (state === 'starting') digicam.starting = 'Starting';
@@ -57,6 +61,8 @@ export function startInterface(): Interface {
   });
   // An error is told once in short; the whole of it stays in the console.
   onNote(n => { if (n.kind === 'error') { digicam.tell(n.text.slice(0, 90), 'amber', 6000); glass.ask(); } });
-  glass.draw();
-  return window.__interface = { digicam, glass, album };
+  const files = new Files();
+  if (files.list.length || script) digicam.wait.begin(seenBefore(script));
+  digicam.waited(); glass.draw();
+  return window.__interface = { digicam, glass, album, files };
 }

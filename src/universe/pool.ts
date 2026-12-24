@@ -29,7 +29,7 @@ export function join(parts: FarEntries[], low: boolean): FarEntries {
   return pickRows(all, rows);
 }
 
-type Remote = { [K in 'tile' | 'record' | 'pair' | 'mean' | 'density' | 'locate' | 'pick']: Catalogue[K] };
+type Remote = { [K in 'tile' | 'record' | 'pair' | 'mean' | 'density' | 'locate' | 'pick']: Catalogue[K] } & { save(): Promise<ArrayBuffer>; load(saved: ArrayBuffer): Promise<void> };
 export class Pool {
   private next = 1; private waiting = new Map<number, [(v: unknown) => void, (e: Error) => void]>();
   private readonly crew: Post[];
@@ -52,6 +52,8 @@ export class Pool {
   to(who: number): Remote {
     return new Proxy({} as Remote, { get: (_, method: string) => (...args: unknown[]) => this.ask(who, method, ...args) });
   }
+  /** How many workers there are: a search is split among them, so tiles kept by one are of use to the same one of as many. */
+  get size() { return this.crew.length; }
   close() { for (const w of this.crew) w.terminate?.(); }
 }
 export { addressRow, type Address };

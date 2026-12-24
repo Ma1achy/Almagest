@@ -4,6 +4,7 @@
  * stellar-spectra.wgsl). A gas disc has its own groups (physics/young-stars.ts);
  * other hosts lay down their catalogue rows.
  */
+import { atOnce } from '../slices';
 import { RADIATIVE_SPLAT_3D_FLOATS as STRIDE, SplatComponent, Word, metaArchetype, metaComponent } from '../generated/abi';
 import { VolumeKind } from '../types';
 import { KNOT_LIFE } from '../physics/galaxy-model';
@@ -74,10 +75,13 @@ function lay(map: Float32Array, of: number, first: number, nx: number, ny: numbe
  * On n x n texels over [-half, half]. `light` per unit area: two channels, knots and skirt. `tall`: four, that light times
  * height and times height squared for the knots, then the skirt (`stand` of physics/young-stars.ts; 0 without it).
  */
-export function youngFace(rows: Float32Array, n: number, half: number, stand?: Float32Array): { light: Float32Array<ArrayBuffer>; tall: Float32Array<ArrayBuffer> } {
+export interface YoungFace { light: Float32Array<ArrayBuffer>; tall: Float32Array<ArrayBuffer> }
+export const youngFace = (rows: Float32Array, n: number, half: number, stand?: Float32Array): YoungFace => atOnce(youngFaceSteps(rows, n, half, stand));
+export function* youngFaceSteps(rows: Float32Array, n: number, half: number, stand?: Float32Array): Generator<void, YoungFace> {
   // Six channels: light, light x height, light x height^2 of the knots, then of the skirt.
   const map = new Float32Array(6 * n * n), texel = 2 * half / n, m = n / 2, wide = new Float32Array(6 * m * m), w = [0, 0, 0];
   for (let i = 0; i < rows.length / 5; i++) {
+    if (!(i & 15)) yield;
     const o = 5 * i;
     // What is wide enough goes on a map of half the detail.
     const s = Math.max(rows[o + 2]! / texel, .7), z = s > 2.2 ? 2 : 1;
@@ -90,6 +94,7 @@ export function youngFace(rows: Float32Array, n: number, half: number, stand?: F
   }
   const light = new Float32Array(2 * n * n), tall = new Float32Array(4 * n * n);
   for (let j = 0, k = 0; j < n; j++) {
+    if (!(j & 15)) yield;
     const y = (j - .5) / 2, y0 = Math.floor(y), a = Math.max(y0, 0) * m, b = Math.min(y0 + 1, m - 1) * m, f = y - y0;
     for (let i = 0; i < n; i++, k++) {
       const x = (i - .5) / 2, x0 = Math.floor(x), c = Math.max(x0, 0), d = Math.min(x0 + 1, m - 1), g = x - x0;
