@@ -19,7 +19,7 @@ import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { tellProgress } from '../progress';
-import { spawn } from '../core/spawn';
+import { heard, spawn } from '../core/spawn';
 import { seenObs, galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { MAX_SYSTEMS, type VtDebugNode } from './volume/host';
 import { subjectOf } from './meter-subject';
@@ -3141,11 +3141,11 @@ export class RenderResources {
     const linear = renderPipeline(device, 'fs_main', { layout: 'auto', vertex: { module: this.skyShaderMod, entryPoint: 'vs_main' },
       fragment: { module: this.skyShaderMod, entryPoint: 'fs_main', targets: [{ format: 'rgba32float' }] } }, true).then(p => { this.skyLinearPipe ??= p; });
     // What cannot be made is left to the frame, which says what is wrong with it.
-    void Promise.all([linear, id && FilmPass.warmup(device, format, true), id && FilmPass.loadFilm(id)]).then(() => { this.gaveUp = undefined; }, () => { this.gaveUp = wants; }).then(() => {
+    heard(Promise.all([linear, id && FilmPass.warmup(device, format, true), id && FilmPass.loadFilm(id)]).then(() => { this.gaveUp = undefined; }, () => { this.gaveUp = wants; }).then(() => {
       if (this.device !== device) return;
       if (this.asked === wants) this.asked = undefined;
       this.renew();
-    });
+    }), 'The picture could not go on once the film was ready');
     return true;
   }
 
