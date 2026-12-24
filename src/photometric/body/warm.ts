@@ -1,11 +1,11 @@
 /** The heat of whole spheres by place: where their suns stand through a day, and what each place sends out in the bands. The Planck law and one spectrum a substance (Kirchhoff); land/heat.ts keeps the heat. */
 import { steps, type Moment } from '../../universe/clock';
 import { convertVector } from '../../core/frames';
-import { sentAt, type Bands } from './frame';
+import type { Bands } from './frame';
 import { COLUMNS, REGOLITH, ROWS, STEFAN, groundHeat, type Heater, type Soil } from './land/heat';
 import { cross, dot, unit } from './land/noise';
 import type { V3 } from './light';
-import { radiance, systemFrames, type BodyScene, type Sphere } from './scene';
+import { radiance, sentAt, systemFrames, type BodyScene, type Sphere } from './scene';
 
 /** Axes on the system's: the pole, the first sun's meridian on the equator, and the way from it to growing longitudes. `spin`: land/heat.ts. */
 export interface Day { pole: V3; noon: V3; side: V3; suns: Heater[]; spin: number }

@@ -85,8 +85,8 @@ fn rings_meet(d: vec3f, p: vec2f, len: f32, pixel: f32) {
     let at = b.dist / down * cross(R.pole, m);
     let r = length(at);
     if (r > R.outer || r < 1.0) { continue; }
-    let out = at / r;
-    let g = out - R.pole * dot(d, out) / down;
+    let outward = at / r;
+    let g = outward - R.pole * dot(d, outward) / down;
     let wide = t * pixel * length(g - d * dot(g, d)) / (R.outer - R.inner);
     let what = ring_at(k, (r - R.inner) / (R.outer - R.inner), wide);
     if (what.x <= 0.0) { continue; }

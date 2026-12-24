@@ -114,3 +114,11 @@ export function twoSuns(): BodyScene {
       spin: { pole: [0, 0, 1], periodS: 7.7e6 } },
   ] };
 }
+
+/** Share sent back at a wavelength, um, by a table of a sphere. */
+export function sentAt(table: NonNullable<Sphere['reflects']>, um: number): number {
+  const i = table.findIndex(p => p[0] >= um);
+  if (i <= 0) return table[i < 0 ? table.length - 1 : 0]![1];
+  const [a, b] = [table[i - 1]!, table[i]!];
+  return a[1] + (b[1] - a[1]) * (um - a[0]) / (b[0] - a[0]);
+}

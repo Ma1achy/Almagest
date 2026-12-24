@@ -4,9 +4,9 @@
  */
 import ringWgsl from '../../shaders/photometric/body/ring.wgsl?raw';
 import type { Ring } from '../../universe/systems/record';
-import { BALL_FLOATS, sentAt, type Bands, type BodyFrame } from './frame';
+import { BALL_FLOATS, type Bands, type BodyFrame } from './frame';
 import type { V3 } from './light';
-import { radiance, type Sphere } from './scene';
+import { radiance, sentAt, type Sphere } from './scene';
 
 /** Ringed planets drawn at once; texels across a ring, and rows of halved ones for smaller pictures of it. */
 export const RINGS = 3, ACROSS = 1024, LEVELS = 6;
