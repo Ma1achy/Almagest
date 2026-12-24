@@ -1,7 +1,8 @@
 // The catalogue behind workers. `pool.look(cone)` splits a search between them and joins the
 // parts; the answer is the same to the last bit for any number of workers.
 //
-//   const sky = new Pool(4, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
+//   const sky = new Pool(4, failed => spawn('universe', () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), failed));
+import { noteFault } from '../core/spawn';
 import { pickRows, addressRow, type Options } from './catalogue';
 import { ENTRY_BYTES, type Address, type Catalogue, type Clock, type Cone, type FarEntries, type Place } from './interface';
 
@@ -30,18 +31,37 @@ export function join(parts: FarEntries[], low: boolean): FarEntries {
 }
 
 type Remote = { [K in 'tile' | 'record' | 'pair' | 'mean' | 'density' | 'locate' | 'pick']: Catalogue[K] } & { save(): Promise<ArrayBuffer>; load(saved: ArrayBuffer): Promise<void> };
+/** Times that a worker is hired again. */
+const TRIES = 3;
 export class Pool {
-  private next = 1; private waiting = new Map<number, [(v: unknown) => void, (e: Error) => void]>();
+  private next = 1; private waiting = new Map<number, [(v: unknown) => void, (e: Error) => void, who: number]>();
+  /** Times that each of them failed; past TRIES it is not hired again, and what it is asked is refused. */
+  private readonly failures: number[]; private closed = false;
   private readonly crew: Post[];
-  constructor(n: number, make: () => Post, options: Options = {}) {
-    this.crew = Array.from({ length: n }, make);
-    for (const w of this.crew) {
-      w.onmessage = ({ data }) => { const p = this.waiting.get(data.id); this.waiting.delete(data.id); if (data.error) p?.[1](new Error(data.error)); else p?.[0](data.value); };
-      w.postMessage({ id: 0, method: 'open', args: [options] } satisfies Call);
-    }
+  /** `make` gives a worker, and calls `failed` when it died, did not start or gave an answer that cannot be read. */
+  constructor(n: number, private readonly make: (failed: (why: string) => void) => Post, private readonly options: Options = {}) {
+    this.failures = Array.from({ length: n }, () => 0);
+    this.crew = Array.from({ length: n }, (_, i) => this.hire(i));
+  }
+  private hire(i: number): Post {
+    const w = this.make(why => { if (this.crew[i] === w && !this.closed) this.lost(i, why); });
+    w.onmessage = ({ data }) => {
+      const p = this.waiting.get(data.id); this.waiting.delete(data.id);
+      if (!data.error) p?.[0](data.value); else if (p) p[1](new Error(data.error)); else noteFault('The catalogue of galaxies could not be opened', data.error);
+    };
+    w.postMessage({ id: 0, method: 'open', args: [this.options] } satisfies Call);
+    return w;
+  }
+  /** Its questions go back to who asked them; a new one takes its place. */
+  private lost(i: number, why: string): void {
+    for (const [id, [, no, who]] of [...this.waiting]) if (who === i) { this.waiting.delete(id); no(new Error(`A worker of the catalogue failed: ${why}`)); }
+    this.crew[i]!.terminate?.();
+    if (++this.failures[i]! <= TRIES) this.crew[i] = this.hire(i);
   }
   private ask<T>(i: number, method: string, ...args: unknown[]) {
-    return new Promise<T>((yes, no) => { const id = this.next++; this.waiting.set(id, [yes as (v: unknown) => void, no]); this.crew[i % this.crew.length]!.postMessage({ id, method, args } satisfies Call); });
+    const who = i % this.crew.length;
+    if (this.failures[who]! > TRIES) return Promise.reject<T>(new Error('A worker of the catalogue failed too often'));
+    return new Promise<T>((yes, no) => { const id = this.next++; this.waiting.set(id, [yes as (v: unknown) => void, no, who]); this.crew[who]!.postMessage({ id, method, args } satisfies Call); });
   }
   async look(c: Cone, max = Infinity): Promise<FarEntries> {
     const n = this.crew.length, e = join(await Promise.all(this.crew.map((_, i) => this.ask<FarEntries>(i, 'look', { ...c, share: [i, n] }))), c.cut.magnitude !== undefined);
@@ -54,6 +74,6 @@ export class Pool {
   }
   /** How many workers there are: a search is split among them, so tiles kept by one are of use to the same one of as many. */
   get size() { return this.crew.length; }
-  close() { for (const w of this.crew) w.terminate?.(); }
+  close() { this.closed = true; for (const w of this.crew) w.terminate?.(); }
 }
 export { addressRow, type Address };

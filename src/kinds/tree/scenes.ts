@@ -3,7 +3,7 @@ import { treeAt, type Part, type Tree } from './index';
 
 const oak = (n: number, at: readonly [number, number, number], stand: number, size = 1) => treeAt(n, onSite(0, at, 0).place, { species: 'oak', stand, g: 10 }, size, (0.37 * n + 0.2) % 1);
 export const scenes: readonly KindScene<Tree, Part>[] = [
-  { name: 'one oak', items: [oak(0, [0, 0, 0], 0)], eye: [-12, -30, 1.7], to: [0, 0, 8.5], fovDeg: 45, sun: { heightDeg: 35, azimuthDeg: 235 } },
+  { name: 'one oak', items: [oak(0, [0, 0, 0], 0)], eye: [8.25, -33, 1.7], to: [0, 0, 10.5], fovDeg: 48, sun: { heightDeg: 42, azimuthDeg: 215 }, like: ['living-ground-images/species/tree-oak'] },
   { name: 'by the trunk', items: [oak(0, [0, 0, 0], 0)], eye: [-1.8, -4, 1.6], to: [0, 0, 1.4], fovDeg: 50, sun: { heightDeg: 30, azimuthDeg: 230 } },
   { name: 'edge of a wood', items: Array.from({ length: 24 }, (_, i) => oak(i, [(i % 6 - 2.5) * 13 + 4 * Math.sin(5 * i), 60 + Math.floor(i / 6) * 14 + 4 * Math.cos(7 * i), 0], 1 + i % 3, 0.9 + 0.2 * ((i * 0.618) % 1))), eye: [0, 0, 1.7], to: [0, 70, 8], fovDeg: 50, sun: { heightDeg: 18, azimuthDeg: 250 } },
 ];

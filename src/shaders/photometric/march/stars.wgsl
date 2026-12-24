@@ -15,6 +15,7 @@ fn dv_moment(c: Light, t: f32) {
 // spheroids fade to zero on (stellar-volume.ts spheroidFit; the discs end well
 // inside). Returns the scale that makes it a sphere. A box would start
 // neighbouring rays at a face, and its edges would show in the outer light.
+// #wraps star_bound
 fn star_bound(i: u32) -> vec3f {
   return vec3f(1.0, 1.0, 1.0 / clamp(max(clips[i].halo.y, clips[i].bulge.y), 0.2, 1.0));
 }
@@ -44,6 +45,7 @@ fn star_emis(p: vec3f, fp: f32) -> Light {
 }
 // The eye as an offset from the camera origin: ahead of it by the axial shift (camera_eye_world_3d less the origin).
 fn dv_eye() -> vec3f { return u_acc.at.xyz + obs.screen_cfg.z * obs.cam_r2.xyz; }
+// #wraps star_local
 fn star_local(p: vec3f, fp: f32, world: vec3f) -> Light {
   let r = clips[stellar_sys].cfg.w;
   var surf = vec4f(0.0);
@@ -93,9 +95,9 @@ fn dv_band_depth(k: Light) -> DvBandDepth {
 // span nearly clear in every band is read as one smooth column, without the
 // gas's structure. That is sound where dust only absorbs, not where a clear band
 // draws the gas itself (21 cm, free-free, far-infrared dust). A view with such
-// a custom band (vt_tables[1].x = 1, host.ts writeFrame) is judged no clearer
+// a custom band (vt_tables[VT_FRAME_STEPS].x = 1, host.ts writeFrame) is judged no clearer
 // than V.
-fn dv_step_k(k: Light) -> f32 { return max(l_hi(k), vt_tables[1].x); }
+fn dv_step_k(k: Light) -> f32 { return max(l_hi(k), vt_tables[VT_FRAME_STEPS].x); }
 
 // Crossing levels recorded during the march, in tau_V: 24 from 0.002 to 22
 // (0.002 * 1.5^j). When a band is more opaque than dust makes it the first
@@ -143,6 +145,7 @@ fn occ_grow(tau: f32) -> f32 { return clamp(0.25 * exp(occ_k * tau), 1., 4.); }
 // The stellar grid voxel (xy) of the level holding p: the scale the
 // march steps at there (the levels grow away from the galaxy centre, as
 // the content does; finer detail is prefiltered to the step).
+// #wraps level_w
 fn dv_level_w(p:vec3f)->f32{
   var w=1e20;
   for(var i=0u;i<u32(clips[0].cfg.z);i++){

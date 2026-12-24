@@ -13,6 +13,15 @@
 // per direction at level 0, with the strands in it at coarser levels; beside it, for two sets of strands, the distance to the
 // nearest one (in mean radii, its sign changes across it) and its brightness.
 // Both maps lie in one atlas.
+// rows of SHELL: written by tools/rows/write.mjs, do not edit
+const SHELL_ROWS: u32 = 6u;
+const SHELL_RADII: u32 = 0u;  // mean, least, most, behind
+const SHELL_MAPS: u32 = 1u;  // shapeX, shapeY, lightX, lightY
+const SHELL_SIZE: u32 = 2u;  // light, slope, shape, strands
+const SHELL_LIGHT: u32 = 3u;  // hydrogen, o3, n2, s2
+const SHELL_FIELD: u32 = 4u;  // x, y, z, along
+const SHELL_PHASE: u32 = 5u;  // x, y, z, smooth
+// end of the rows of SHELL
 @group(1) @binding(26) var t_shell: texture_2d<f32>;
 
 // Places a side may look at; the last ones stretch to the end of the side.
@@ -49,8 +58,8 @@ fn rm_sheet(o: vec2f, n: f32, uv: vec2f, l: u32) -> vec4f {
   return textureSampleLevel(t_shell, s_vt, (rm_cell(o, n, l) + uv * f32(u32(n) >> l)) / vec2f(textureDimensions(t_shell)), 0.0);
 }
 fn rm_knot(row: u32, p: vec3f, px: f32) -> RmKnot {
-  let at = vt_tables[row + 1u];
-  let c = vt_tables[row + 2u];
+  let at = vt_tables[row + SHELL_MAPS];
+  let c = vt_tables[row + SHELL_SIZE];
   let R0 = vt_tables[row].x;
   let r = max(length(p), 1e-6);
   let d = p / r;
@@ -72,14 +81,14 @@ fn rm_knot(row: u32, p: vec3f, px: f32) -> RmKnot {
   return RmKnot(r - R - w, r, gone * gone + lost * lost);
 }
 fn rm_stir(row: u32, d: vec3f, top: f32) -> vec4f {
-  let field = vt_tables[row + 4u];
-  let q = (d + field.xyz * (dot(d, field.xyz) * (field.w - 1.0))) / (3.0 * top) + vt_tables[row + 5u].xyz;
+  let field = vt_tables[row + SHELL_FIELD];
+  let q = (d + field.xyz * (dot(d, field.xyz) * (field.w - 1.0))) / (3.0 * top) + vt_tables[row + SHELL_PHASE].xyz;
   return vt_stir(q, 0.0);
 }
 // Light per direction at p (hydrogen, [O III], [N II], [S II]) over the shell's mean, on a pixel that spreads over blur mean radii of the sheet.
 fn rm_light(row: u32, p: vec3f, px: f32, blur: f32) -> vec4f {
-  let at = vt_tables[row + 1u];
-  let c = vt_tables[row + 2u];
+  let at = vt_tables[row + SHELL_MAPS];
+  let c = vt_tables[row + SHELL_SIZE];
   let r = max(length(p), 1e-6);
   let uv = vt_oct(p / r);
   let lod = clamp(log2(max(px / r * c.x / 3.5449077, 1e-6)), 0.0, log2(c.x / 8.0));
@@ -132,7 +141,7 @@ fn rm_piece(o: ptr<function, RmSum>, e: RmSide, A: RmKnot, B: RmKnot, t0: f32, t
 fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc: vec3f, dl: vec3f, scale: f32, per: f32, ta: f32, tb: f32, show: f32) {
   if (tb <= ta) { return; }
   let g = vt_tables[row];
-  let c2 = vt_tables[row + 2u];
+  let c2 = vt_tables[row + SHELL_SIZE];
   // Closing in stops at the size of the finest folds: nearer than that it would count one of a fold's three crossings.
   let fold = 10.0 * 3.5449077 / c2.z * c2.y * g.x * 8.0;
   var t = ta;
@@ -177,7 +186,7 @@ fn rm_side(hits: ptr<function, VtMarchHits>, s: VtSpan, ray: VtRay, row: u32, oc
   // All of this light belongs to this span: keep the Gaussian inside it.
   let tc = ta + c;
   let sig = max(min(sd, 0.2 * min(tc - s.t0, s.t1 - tc)), 1e-7 * (s.t1 - s.t0));
-  vt_neb_put(hits, s, tc, 1.0 / sig, (o.sum * vt_tables[row + 3u]).yxzw * (show * 0.079577472 * per * per), 0.0);
+  vt_neb_put(hits, s, tc, 1.0 / sig, (o.sum * vt_tables[row + SHELL_LIGHT]).yxzw * (show * 0.079577472 * per * per), 0.0);
 }
 
 // Radius in pixels from which shells begin to show their maps: that of the largest one there was no room for (host.ts).
@@ -188,8 +197,8 @@ fn rm_reach2(q: VtPrim, fp: f32) -> f32 {
   let g = vt_tables[row];
   let r = g.x / q.params.y;
   var far = 1.1 * g.z / q.params.y + 3.0 * fp;
-  if (r <= 2.0 * rm_least() * fp || vt_tables[row + 2u].x == 0.0) { far = 5.5 * sqrt(r * r / 3.0 + 0.25 * fp * fp); }
-  if (vt_tables[row + 5u].w > 0.0) { far = max(far, 5.5 * sqrt(0.13 * r * r + 0.25 * fp * fp)); }
+  if (r <= 2.0 * rm_least() * fp || vt_tables[row + SHELL_SIZE].x == 0.0) { far = 5.5 * sqrt(r * r / 3.0 + 0.25 * fp * fp); }
+  if (vt_tables[row + SHELL_PHASE].w > 0.0) { far = max(far, 5.5 * sqrt(0.13 * r * r + 0.25 * fp * fp)); }
   let lim = min(far, q.params.z);
   return lim * lim;
 }
@@ -211,15 +220,15 @@ fn rm_shell(hits: ptr<function, VtMarchHits>, s: VtSpan, q: VtPrim, oc0: vec3f, 
   let nn = dot(near, near);
   let per = lw * pc;
   let px = (ray.fp0 + ray.fp_rate * max(ts, 0.0)) * per;
-  let c = vt_tables[row + 2u];
+  let c = vt_tables[row + SHELL_SIZE];
   let show = select(0.0, 1.0, c.x > 0.0) * smoothstep(rm_least(), 2.0 * rm_least(), g.x / max(px, 1e-9));
   let dd = nn / (pc * pc);
   let speed = length(dl0);
   // From afar, a Gaussian with the light and the size of the shell.
   if (show < 1.0) {
-    vt_neb_add(hits, s, ts, dd, (g.x * g.x / 3.0 + 0.25 * px * px) / (pc * pc), speed, (1.0 - show) * lw * lw * vt_tables[row + 3u].yxzw, 0.0);
+    vt_neb_add(hits, s, ts, dd, (g.x * g.x / 3.0 + 0.25 * px * px) / (pc * pc), speed, (1.0 - show) * lw * lw * vt_tables[row + SHELL_LIGHT].yxzw, 0.0);
   }
-  let smooth_light = vt_tables[row + 5u].w;
+  let smooth_light = vt_tables[row + SHELL_PHASE].w;
   if (smooth_light > 0.0) {
     vt_neb_add(hits, s, ts, dd, (0.13 * g.x * g.x + 0.25 * px * px) / (pc * pc), speed, vec4f(0.0), smooth_light * lw * lw);
   }

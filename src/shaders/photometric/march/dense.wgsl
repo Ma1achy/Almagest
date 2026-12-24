@@ -38,7 +38,7 @@ fn ks_dense1(
     m_enter(sys);
     let k_hi = dv_step_k(l_ext_most());
     let dust_on = obs.flux_cfg.w;
-    let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && vt_tables[1].y > 0.0);
+    let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && vt_tables[VT_FRAME_STEPS].y > 0.0);
     let inv_dlen = 1.0 / g.d_len;
     world_direction = g.dir;
     var t_cur = select(t_in, max(t_in, g.near + vt_nudge(g.near, reach)), t_in > g.near);
@@ -163,7 +163,7 @@ fn ks_denseN(
   let g = ks_ray_geom(gid);
   let k_hi = dv_step_k(l_ext_most());
   let dust_on = obs.flux_cfg.w;
-  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && vt_tables[1].y > 0.0);
+  let mask = VT_DUST | VT_GAMER | select(0u, VT_NEB, g.stars_on) | select(0u, VT_HI, g.stars_on && vt_tables[VT_FRAME_STEPS].y > 0.0);
   let inv_dlen = 1.0 / g.d_len;
   world_direction = g.dir;
   let ray = VtRay(g.eye, g.near, g.dir, 1e20, g.fp0, g.fp_rate, g.jit_x, 0.0);

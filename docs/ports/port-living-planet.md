@@ -1,3 +1,5 @@
+Reference: globe-full, low-orbit, jupiter-full, neptune-full, hot-full, titan, saturn-bands, sunset; falls short in its first pictures, not joined yet; missing: storm spirals, eddies and a spot on the giant, a haze line on the hazy moon, warm light at dusk, and clips of clouds, waves and a landing.
+
 # Living planet in the engine
 
 A planet with sea, weather, air and rivers, or a ball of gas with belts, drawn by the body pass from one record. It joins the fast sea and cloud shaders of `planet/`, which no engine file called before, to the one trace.

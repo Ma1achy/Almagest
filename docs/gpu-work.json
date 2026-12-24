@@ -66,6 +66,8 @@
     {"file": "src/engine/surface/host.ts", "sites": 0, "pass": "sun view (by the same two draws as things seen)", "grows": "corners of the things in each square, only when a square has changed", "worst": "3 squares of 1024 x 1024, 24 million corners in each", "bound": "pieces"},
     {"file": "src/engine/surface/host.ts", "sites": 1, "pass": "things seen: depth of the ground", "grows": "pixels", "worst": "8 strips of 3024 x 240, 4 samples a pixel", "bound": "strips"},
     {"file": "src/engine/surface/host.ts", "sites": 1, "pass": "things lit", "grows": "pixels that the things of each kind may touch x kinds x suns (8 at most) x surfaces in a pixel (4 at most)", "worst": "8 strips of 3024 x 240 for each kind in the picture", "bound": "strips"},
-    {"file": "src/engine/surface/host.ts", "sites": 1, "pass": "things joined with the spheres", "grows": "pixels", "worst": "8 strips of 3024 x 240", "bound": "strips"}
+    {"file": "src/engine/surface/host.ts", "sites": 1, "pass": "things joined with the spheres", "grows": "pixels", "worst": "8 strips of 3024 x 240", "bound": "strips"},
+    {"file": "src/engine/surface/points.ts", "sites": 1, "pass": "points lit", "grows": "things too small for a mesh x 96 places x suns (8 at most)", "worst": "4,096 points in one dispatch that is not divided; not measured on a chip yet, and no kind on the page has a point", "bound": "cap"},
+    {"file": "src/engine/surface/points.ts", "sites": 1, "pass": "points seen", "grows": "points x 16 pixels, again in every strip", "worst": "4,096 points in each of 8 strips, two targets", "bound": "cap"}
   ]
 }

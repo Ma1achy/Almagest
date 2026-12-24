@@ -19,7 +19,17 @@
 // the sampler. Within two cavity radii of the Sun the amplitudes blend to the
 // solar plane-parallel layer (density.ts solarLayer), as the live march did.
 
+// rows of VT_FILL: written by tools/rows/write.mjs, do not edit
 const VT_FILL_ROWS: u32 = 8u;
+const VT_FILL_HEAD: u32 = 0u;  // parts, count, oh, gas
+const VT_FILL_CAVITY: u32 = 1u;  // x, y, z, radius
+const VT_FILL_SOLAR: u32 = 2u;  // h2, cold, warm, lifted
+const VT_FILL_HALO: u32 = 3u;  // x, y, z, strength
+const VT_FILL_CONE: u32 = 4u;  // x, y, z, cos
+const VT_FILL_MISC: u32 = 5u;  // agn, bound, wisp, wispOn
+const VT_FILL_PLANE: u32 = 6u;  // z
+const VT_FILL_SPARE: u32 = 7u;  // 1 row
+// end of the rows of VT_FILL
 const VT_JOB_DUST: u32 = 0u;
 // Staging: per (job, atlas) one full brick of 256 B rows (18 x 18 rows), packed rgba16float.
 const VT_STAGE_ROW_BYTES: u32 = 256u;
@@ -31,13 +41,11 @@ const VT_ACC_JOB: u32 = 69984u;          // 5832 * 12
 struct VtFillJob { node: u32, slot: u32, kind: u32, system: u32 }
 // Storage budget: the device keeps default limits (8 storage buffers per
 // stage) and group 1 takes 3, so the fill's tables share one buffer, f_data:
-//   rows [0, 8 systems)       fill rows (VT_FILL_ROWS per system, below)
-//   then VT_FILL_COMP_ROWS per component (VtFillComp), then GAS_ROWS per gas layer (GasMapParams)
+//   VT_FILL_ROWS a system     fill rows (VT_FILL_ROWS per system, below)
+//   then VT_PART_ROWS per component (VtFillComp), then GAS_PARAM_ROWS per gas layer (GasMapParams)
 // and the per-job results live after the accumulator (VT_RESULT_BASE).
 const VT_FILL_BATCH: u32 = 128u;
 const VT_RESULT_BASE: u32 = 8957952u;    // VT_FILL_BATCH * VT_ACC_JOB
-const VT_FILL_COMP_ROWS: u32 = 6u;
-const VT_GAS_ROWS: u32 = 133u;           // gas-maps.ts GAS_PARAM_VEC4
 // One preimage source of a system (rigid or identity map): canonical point
 // q = canon_from_local * p; `len` canonical length per local length. A face-on
 // column (tau_V) is invariant under a rigid map, so `amp` is 1 there; it is
@@ -53,15 +61,7 @@ struct VtFillComp {
 @group(0) @binding(3) var<storage, read> f_data: array<vec4f>;
 @group(0) @binding(5) var t_gmap: texture_2d_array<f32>;                // rgba32float, mip chain
 @group(0) @binding(6) var<storage, read> f_bounds: array<vec4f>;       // gas.ts, pairs of radial extrema
-// Per-system fill rows (volume/fill-tables.ts VtFillRow), at f_data[8 system]:
-//   0 x first comp row (u32 bits), y comps (u32 bits), z total 12+log(O/H), w first gas row (u32 bits)
-//   1 cavity centre xyz (local), w in-plane radius (solar blend over [r, 2r]; 0 = off)
-//   2 solar layer amplitudes per phase (H2, cold, warm, lifted): kappa bounds only (the layer itself is on the cavity prim)
-//   3 halo centre xyz (local), w halo dust strength (u_vol cfg0.w)
-//   4 AGN cone axis xyz, w cos half angle
-//   5 x AGN strength, y halo bound (u_vol hii_if_tint.w), z wisp frequency (per local unit), w wisp on
-//   6 x solar layer plane z (local; the gas map's mid-plane at the Sun): kappa bounds only; yzw reserved
-//   7 reserved
+// What each row holds: volume/fill-tables.ts VtFillRows.
 @group(0) @binding(8) var t_wisp: texture_3d<f32>;
 @group(0) @binding(9) var s_wisp: sampler;
 @group(0) @binding(10) var<storage, read_write> f_acc: array<f32>;      // accumulators, then results (4 words per job)
@@ -112,9 +112,9 @@ fn vt_gas_fp(q: vec3f, fp: f32) -> VtGasFp {
 
 // dust-volume-deposit.wgsl halo_density without its ellipsoid cut, in local units, rows from f_rows.
 fn vt_fill_halo(p: vec3f, base: u32) -> f32 {
-  let c = f_data[base + 3u];
-  let cone_c = f_data[base + 4u];
-  let misc = f_data[base + 5u];
+  let c = f_data[base + VT_FILL_HALO];
+  let cone_c = f_data[base + VT_FILL_CONE];
+  let misc = f_data[base + VT_FILL_MISC];
   let d = p - c.xyz;
   let agn = misc.x;
   // Unbounded: the sampler applies the ellipsoid analytically (vt_halo_inside).
@@ -145,10 +145,10 @@ var<workgroup> wg_halo: array<atomic<u32>, 2>;  // f32 bits (non-negative): min/
 
 // Conservative per-node disc & halo bounds (reusing 6 idle VtNode words under VT_BOUNDED).
 fn vt_bound_disc(node: VtNode, cr: u32, dst: u32, halo_lo: f32, halo_hi: f32) -> u32 {
-  let info = bitcast<vec4u>(f_data[cr + 4u]);
+  let info = bitcast<vec4u>(f_data[cr + VT_PART_INFO]);
   if ((info.y & 1u) == 0u || any(f_data[cr].xyz != vec3f(1,0,0)) ||
       any(f_data[cr+1u].xyz != vec3f(0,1,0)) || any(f_data[cr+2u].xyz != vec3f(0,0,1)) ||
-      any(f_data[cr+3u].xyz != vec3f(0)) || any(f_data[cr+5u].xy != vec2f(1))) { return 0u; }
+      any(f_data[cr+3u].xyz != vec3f(0)) || any(f_data[cr + VT_PART_GEOM].xy != vec2f(1))) { return 0u; }
   if (!(halo_lo >= 0.0 && halo_hi >= halo_lo && halo_hi < 65000.0)) { return 0u; }
   let h_lo_pad = select(0.0, max(0.0, halo_lo * 0.998 - 1e-6), halo_lo > 0.0);
   let h_hi_pad = select(0.0, halo_hi * 1.002 + 1e-6, halo_hi > 0.0);
@@ -251,16 +251,16 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     f_acc[acc0 + t * VT_ACC_TEXEL + 9u] = 1.0;   // h multiplier
   }
   for (var ci = 0u; ci < ncomp; ci++) {
-    let cr = first + ci * VT_FILL_COMP_ROWS;
+    let cr = first + ci * VT_PART_ROWS;
     var comp: VtFillComp;
     comp.canon_from_local = mat4x3f(f_data[cr].xyz, f_data[cr + 1u].xyz, f_data[cr + 2u].xyz, f_data[cr + 3u].xyz);
-    comp.info = bitcast<vec4u>(f_data[cr + 4u]);
-    comp.geom = f_data[cr + 5u];
+    comp.info = bitcast<vec4u>(f_data[cr + VT_PART_INFO]);
+    comp.geom = f_data[cr + VT_PART_GEOM];
     g_layer = i32(comp.info.x);
-    let gr = gas0 + comp.info.x * VT_GAS_ROWS;
-    u_gas.geom = f_data[gr]; u_gas.bubble0 = f_data[gr + 1u]; u_gas.bubble1 = f_data[gr + 2u]; u_gas.misc = f_data[gr + 3u];
-    for (var q = 0u; q < 128u; q++) { u_gas.rows[q] = f_data[gr + 4u + q]; }
-    u_gas.clouds = f_data[gr + 132u];
+    let gr = gas0 + comp.info.x * GAS_PARAM_ROWS;
+    u_gas.geom = f_data[gr]; u_gas.bubble0 = f_data[gr + GAS_PARAM_BUBBLE0]; u_gas.bubble1 = f_data[gr + GAS_PARAM_BUBBLE1]; u_gas.misc = f_data[gr + GAS_PARAM_MISC];
+    for (var q = 0u; q < 128u; q++) { u_gas.rows[q] = f_data[gr + GAS_PARAM_PROFILE + q]; }
+    u_gas.clouds = f_data[gr + GAS_PARAM_CLOUDS];
     let primary = (comp.info.y & 1u) != 0u;
     let len = comp.geom.x;
     for (var t = li; t < count; t += 64u) {
@@ -276,8 +276,8 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     }
   }
   // Pass 2: solar blend, halo, composition; then the brick maxima.
-  let cav = f_data[base + 1u];
-  let sol = f_data[base + 2u];
+  let cav = f_data[base + VT_FILL_CAVITY];
+  let sol = f_data[base + VT_FILL_SOLAR];
   let oh = r0.z;
   for (var t = li; t < count; t += 64u) {
     let p = vt_fill_texel_pos(node, flat, t);
@@ -302,7 +302,7 @@ fn fill_dust(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) 
     let hs = vt_heights(p);
     let d = f_acc[b + 8u];
     let ls = blend * sol;
-    let dl = p.z - f_data[base + 6u].x;
+    let dl = p.z - f_data[base + VT_FILL_PLANE].x;
     let am = a * (1.0 - blend);
     let cm = clumped * (1.0 - blend);
     let peak = (am.x + cm) * vt_sech2(0.0, hs.h.x) + am.y * vt_sech2(0.0, hs.h.y) + am.z * vt_sech2(0.0, hs.h.z) + am.w * vt_expp(0.0, hs.h.w) + hb

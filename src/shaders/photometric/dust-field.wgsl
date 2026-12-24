@@ -364,6 +364,7 @@ fn dust_pair_drawn(rel: vec3f, footprint: vec2f, now: vec3f, inner: f32, stretch
 // map aux.x), `mid` above the plane z = 0: a change of warp then carries the
 // disc's structure with it. A named cloud takes the height above its own
 // centre, which moves with the midplane too.
+// #wraps dust_point
 fn dust_point(rel: vec3f, mid: f32) -> vec3f { return vec3f(rel.xy, rel.z - mid); }
 
 fn dust_field(rel: vec3f, footprint: f32) -> f32 {

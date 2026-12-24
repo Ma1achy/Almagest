@@ -5,6 +5,7 @@ import type { V3 } from './light';
 import type { TableRoom } from './tables';
 import type { BodyScene } from './scene';
 import type { SkyReader } from './hole/layer';
+import type { RayTable } from '../lens/table';
 
 /**
  * Optional parts of the body trace (rings, star surfaces, living worlds). The trace and its light name fixed places, each a line `// #place NAME`; a part
@@ -31,6 +32,9 @@ export const PLACES = {
 } as const;
 export type Place = keyof typeof PLACES;
 
+/** A hole that bends the light of single stars: from the eye on the view's axes (right, down, back), km; `least`, cosine of the angle from it past which nothing moves by a pixel;
+ * `past`, how far beyond the picture's edge a star can stand that is seen inside it, radians. */
+export interface StarBend { holeKm: readonly number[]; rays: RayTable; least: number; past: number }
 export interface TracePart {
   id: string;
   /** Functions and bindings, behind the trace. Names begin with the part's own word. Bindings of group 0: rings 17 and 18, stars 19, holes 20 to 22. Living worlds have groups 2 and 3. */
@@ -57,6 +61,8 @@ export interface PartLayer {
   readonly cutInto?: number;
   /** Something it draws with is still being made. */
   readonly waits?: boolean;
+  /** What moves the stars of this picture (lens/stars.wgsl); null: nothing by a pixel. */
+  readonly starBend?: StarBend | null;
   /** A sky to read by direction, for a part that bends rays. */
   sky?: SkyReader | null;
   destroy(): void;

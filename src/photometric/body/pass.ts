@@ -43,10 +43,10 @@ const PARTS: { wanted(scene: BodyScene): boolean; make(device: GPUDevice, ready:
   { wanted: LivingPass.wanted, make: (d, ready) => new LivingPass(d, ready) },
 ];
 
-/** The tables of a sphere's air for whoever else lights things in it. Null while they are not there: they are then made in slices, never here at once. */
-export function airFor(s: Sphere, bands: Bands, ground: V3): Float32Array<ArrayBuffer> | null {
+/** The tables of a sphere's air for whoever else lights things in it. Null while they are not there: they are then made in slices, never here at once, and `ready` is told; not where they cannot be made. */
+export function airFor(s: Sphere, bands: Bands, ground: V3, ready?: () => void): Float32Array<ArrayBuffer> | null {
   const kept = AIRS.peek(airKey(s, bands));
-  if (!kept) AIRS.soon(airKey(s, bands), airWork(s, bands)).catch((e: unknown) => noteFault(`The air of ${s.id} could not be laid out.`, e instanceof Error ? e.stack ?? e.message : String(e)));
+  if (!kept) AIRS.soon(airKey(s, bands), airWork(s, bands)).then(ready, (e: unknown) => noteFault(`The air of ${s.id} could not be laid out.`, e instanceof Error ? e.stack ?? e.message : String(e)));
   return kept ? airOver(kept, ground) : null;
 }
 
@@ -77,6 +77,8 @@ export class BodyPass {
   private made?: GPUComputePipeline;
   /** Optional parts (parts.ts), each made with the first scene that has it; the trace with a set of them is made in the background, and until then the largest set that is ready is drawn. */
   private readonly layers: (PartLayer | undefined)[] = []; private readonly sets = new Map<string, GPUComputePipeline | null>(); private drawn: PartLayer[] = [];
+  /** What bends the light of single stars in the picture last written. */
+  get starBend() { return this.scene ? this.drawn.map(l => l.starBend).find(b => b) ?? null : null; }
   private readonly view: GPUBuffer;
   /** Light sent out by heat, a layer for each lit sphere, and what each layer holds. */
   private readonly tables: BodyTables; private warmOf: string[] = [];

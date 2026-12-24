@@ -4,6 +4,7 @@
 // Stamps: each pass gets two. They are resolved in a command buffer of the tap's own, after the frame. A stamp may be missing, zero or
 // backwards (the specification allows it): such a pass is dropped and counted, never read as free. What begins and ends says is kept
 // raw; passes overlap on tile-based chips, and timeline.ts deals with that.
+import { heard } from '../core/spawn';
 import { textureBytes } from '../photometric/gpu/memory-tracker';
 import { belongs } from './modules';
 
@@ -96,7 +97,7 @@ export class Tap {
       for (const p of timed) { const k = this.slots.get(p)!; p.begin = t[2 * k]!; p.end = t[2 * k + 1]!; p.ok = p.begin > 0n && p.end >= p.begin; }
       seat.busy = false;
     }, () => { /* the device is gone: these passes stay without a time */ });
-    this.pending.add(done); void done.then(() => this.pending.delete(done));
+    this.pending.add(done); heard(done.then(() => this.pending.delete(done)), 'A reading of the passes\' times was not cleared');
   }
 
   // ---- the device

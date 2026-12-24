@@ -33,6 +33,8 @@ export function projectedFraction(camera: CameraState) {
 export const FIELD_CAP = 65536;
 // A moving camera reuses one wider list per LF bin while its frustum stays
 // inside: the half-widths widened by this share.
+/** What a single star keeps in the words that a point has no use for: its place in colour, what single precision left out of its position, and a mark (2) that it does. */
+const PointWord = { hot: Word.scale, rest: Word.quat, tag: Word.quat + 3 } as const;
 const REUSE_MARGIN = 0.15;
 const SUPERSET_CAP = 2 * FIELD_CAP;
 
@@ -45,9 +47,9 @@ function axes(s: Float32Array, o: number, floor: number) {
     y = s[q + 1]! * inv,
     z = s[q + 2]! * inv,
     w = s[q + 3]! * inv;
-  const a = Math.max(floor, s[o + 4]!),
-    b = Math.max(floor, s[o + 5]!),
-    c = Math.max(floor, s[o + 6]!);
+  const a = Math.max(floor, s[o + Word.scale]!),
+    b = Math.max(floor, s[o + Word.scale + 1]!),
+    c = Math.max(floor, s[o + Word.scale + 2]!);
   return [
     (1 - 2 * (y * y + z * z)) * a,
     2 * (x * y - z * w) * b,
@@ -150,12 +152,12 @@ function catalogue(data: StellarPackets, lf: ReturnType<typeof fieldLF>) {
     roots.push({
       association: {
         seed,
-        radiusPc: 4 * pc * Math.max(s[o + 4]!, s[o + 5]!, s[o + 6]!),
+        radiusPc: 4 * pc * Math.max(s[o + Word.scale]!, s[o + Word.scale + 1]!, s[o + Word.scale + 2]!),
         strength: 0.29 + 0.49 * smooth((9.7 - age) / 2),
       },
-      x: s[o]!,
-      y: s[o + 1]!,
-      z: s[o + 2]!,
+      x: s[o + Word.pos]!,
+      y: s[o + Word.pos + 1]!,
+      z: s[o + Word.pos + 2]!,
       spec,
       bins,
       axes: axes(s, o, MIN_VOLUME_SIGMA),
@@ -396,22 +398,22 @@ export class StellarField {
           const px = root.x + m[0]! * x + m[1]! * y + m[2]! * z;
           const py = root.y + m[3]! * x + m[4]! * y + m[5]! * z;
           const pz = root.z + m[6]! * x + m[7]! * y + m[8]! * z;
-          s[o] = px;
-          s[o + 1] = py;
-          s[o + 2] = pz;
+          s[o + Word.pos] = px;
+          s[o + Word.pos + 1] = py;
+          s[o + Word.pos + 2] = pz;
           // Points have no orientation. Preserve the sub-f32 position
           // in the unused quaternion with a non-unit tag.
-          s[o + 8] = px - s[o]!;
-          s[o + 9] = py - s[o + 1]!;
-          s[o + 10] = pz - s[o + 2]!;
+          s[o + PointWord.rest] = px - s[o + Word.pos]!;
+          s[o + PointWord.rest + 1] = py - s[o + Word.pos + 1]!;
+          s[o + PointWord.rest + 2] = pz - s[o + Word.pos + 2]!;
           u[o + Word.meta] = meta;
-          s[o + 4] = s[o + 5] = s[o + 6] = 0.0001;
-          s[o + 11] = 2;
+          s[o + Word.scale] = s[o + Word.scale + 1] = s[o + Word.scale + 2] = 0.0001;
+          s[o + PointWord.tag] = 2;
           const star = stellarSample(b, n, index, seed);
           s[o + Word.log_amp] = lum * star.weight;
           // Point records use the spare scale lane for the centred
           // spectral coordinate. Their PSF is wholly instrumental.
-          s[o + 4] = star.hot;
+          s[o + PointWord.hot] = star.hot;
           u[o + Word.spec01] = spec;
           u[o + Word.seed_id] = seed;
         },

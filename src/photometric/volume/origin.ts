@@ -5,7 +5,7 @@
  * reads them. Fills use the tree's own transforms, so no cached page
  * depends on where the camera was.
  */
-import { DUST_ANCHOR_ROWS, dustAnchor } from '../physics/dust/anchor';
+import { dustAnchor } from '../physics/dust/anchor';
 import { vtCellSize } from './lattice';
 import { VT_ANCHOR_ROWS, VT_SYSTEM_FLOATS, VtSysRow, VtSystemFloat } from './layout';
 import { at, childFrame, convert, type Frame, type Vec3 } from '../../core/frames';
@@ -48,13 +48,13 @@ export function systemAnchor(sysRows: Float32Array, local: Vec3): Float32Array {
   const row = (r: number, n = 1) => sysRows.subarray(4 * r, 4 * (r + n));
   const [winding, maxR] = row(VtSysRow.misc);
   const out = new Float32Array(4 * VT_ANCHOR_ROWS), bits = new Uint32Array(out.buffer);
-  out.set(dustAnchor(row(VtSysRow.field, 8), { knots: row(VtSysRow.shear, 4), winding: winding!, maxR: maxR! }, local));
+  out.set(dustAnchor(row(VtSysRow.fieldScale, 8), { knots: row(VtSysRow.shear, 4), winding: winding!, maxR: maxR! }, local));
   // The shader's lattice is f32(CLIPMAP_CELL) times powers of two.
-  const edge = Math.fround(vtCellSize(1)) * 2 ** (1 - VT_ANCHOR_LEVEL), b = 4 * DUST_ANCHOR_ROWS;
+  const edge = Math.fround(vtCellSize(1)) * 2 ** (1 - VT_ANCHOR_LEVEL), b = 4 * (VtSysRow.cell - VtSysRow.anchor), rest0 = 4 * (VtSysRow.cellRest - VtSysRow.anchor);
   local.forEach((x, i) => {
     const { cell, rest } = splitCell(x, edge);
     bits[b + i] = cell + CELL_BIAS;
-    out[b + 4 + i] = rest;
+    out[rest0 + i] = rest;
   });
   return out;
 }

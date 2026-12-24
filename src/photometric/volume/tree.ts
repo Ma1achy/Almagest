@@ -3,10 +3,11 @@
  * of each system and children stored contiguously, packed exactly as the
  * GPU reads them (layout.ts). The worker and the twin share it.
  */
+import { Ranges } from './ranges';
 import { unsound } from './sound';
 import { VT_LEVEL_BIAS, VT_LEVEL_MAX, vtCellSize } from './lattice';
 import {
-  VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_SYSTEM_FLOATS, VtNodeWord, VtSystemFloat,
+  VT_NO_PARENT, VT_NO_SLOT, VT_NODE_WORDS, VT_PRIM_FLOATS, VT_SYSTEM_FLOATS, VtNodeWord, VtPrimRows, VtSystemFloat,
   packLevelParent, packSlotWord,
 } from './layout';
 
@@ -30,16 +31,27 @@ export const floatBits = (x: number) => { f32[0] = x; return u32[0]!; };
 
 export class VtTree {
   nodes = new Uint32Array(VT_NODE_WORDS * 1024);
-  count = 0;
-  systems: Float32Array[] = [];
+  private runs = new Ranges();
+  /** Nodes in use, the holes of removed systems included. */
+  get count(): number { return this.runs.end; }
+  /** Nodes handed out so far: what is attached to nodes is stale once it grows. `count` does not show it, as holes are filled again. */
+  made = 0;
+  /** By number; a removed one leaves a hole that the next takes. */
+  systems: (Float32Array | null)[] = [];
   /** First root node and root grid dims per system. */
-  roots: { first: number; dims: [number, number, number]; lo: [number, number, number]; level: number }[] = [];
+  roots: ({ first: number; dims: [number, number, number]; lo: [number, number, number]; level: number } | null)[] = [];
 
   private grow(n: number) {
     if (n * VT_NODE_WORDS <= this.nodes.length) return;
     const next = new Uint32Array(Math.max(n * VT_NODE_WORDS, this.nodes.length * 2));
     next.set(this.nodes);
     this.nodes = next;
+  }
+  private take(n: number, least = 0): number {
+    const first = this.runs.take(n, least);
+    this.made += n;
+    this.grow(this.count);
+    return first;
   }
   private init(n: number, level: number, ix: number, iy: number, iz: number, parent: number) {
     const b = n * VT_NODE_WORDS;
@@ -50,28 +62,30 @@ export class VtTree {
     this.nodes[b + VtNodeWord.star] = packSlotWord(VT_NO_SLOT);
     this.nodes[b + VtNodeWord.scaleDust] = floatBits(1);
     this.nodes[b + VtNodeWord.scaleStar] = floatBits(1);
+    if (n < this.uploaded) this.renewed.add(n);
   }
 
-  /** Add a system with its dense root grid covering the AABB; returns its index. */
+  /** Add a system with its dense root grid covering the AABB, in the first free place; returns its number. */
   addSystem(d: VtSystemDesc): number {
     const bad = unsound({ rotation: d.rotation, 'scale and its inverse': [d.scale, 1 / d.scale], translation: d.translation,
       'low corner': d.aabbLo, 'high corner': d.aabbHi, 'kpc per unit': [d.kpcPerUnit] });
-    if (bad) throw new RangeError(`vt: galaxy ${this.systems.length} refused, its ${bad}`);
+    const hole = this.systems.indexOf(null), number = hole < 0 ? this.systems.length : hole;
+    if (bad) throw new RangeError(`vt: galaxy ${number} refused, its ${bad}`);
     const e = vtCellSize(d.rootLevel);
     const lo = d.aabbLo.map(x => Math.floor(x / e)) as [number, number, number];
     const hi = d.aabbHi.map(x => Math.ceil(x / e)) as [number, number, number];
     const dims = [0, 1, 2].map(i => Math.max(1, hi[i]! - lo[i]!)) as [number, number, number];
-    const first = this.count;
     // The whole numbers of a walk: a wrong root node, grid or level sends it round without an end.
     const whole = (x: number, lo: number, hi: number) => Number.isInteger(x) && x >= lo && x <= hi, I = 2 ** 31 - 1;
     const wrong = !whole(d.rootLevel, 1 - VT_LEVEL_BIAS, VT_LEVEL_MAX) ? `root level is ${d.rootLevel}`
       : !whole(d.maxLevel, 1 - VT_LEVEL_BIAS, VT_LEVEL_MAX) ? `finest level is ${d.maxLevel}`
       : ![0, 1, 2].every(i => d.aabbLo[i]! < d.aabbHi[i]! && whole(lo[i]!, -I, I) && whole(hi[i]!, -I, I)) ? `box is ${d.aabbLo.join(', ')} to ${d.aabbHi.join(', ')}`
-      : first + dims[0] * dims[1] * dims[2] >= VT_NO_PARENT ? `root grid is ${dims.join(' by ')} from node ${first}` : '';
-    if (wrong) throw new RangeError(`vt: galaxy ${this.systems.length} refused, its ${wrong}`);
-    this.grow(first + dims[0] * dims[1] * dims[2]);
+      : this.count + dims[0] * dims[1] * dims[2] >= VT_NO_PARENT ? `root grid is ${dims.join(' by ')} from node ${this.count}` : '';
+    if (wrong) throw new RangeError(`vt: galaxy ${number} refused, its ${wrong}`);
+    const first = this.take(dims[0] * dims[1] * dims[2]);
+    let at = first;
     for (let z = 0; z < dims[2]; z++) for (let y = 0; y < dims[1]; y++) for (let x = 0; x < dims[0]; x++) {
-      this.init(this.count++, d.rootLevel, lo[0] + x, lo[1] + y, lo[2] + z, VT_NO_PARENT);
+      this.init(at++, d.rootLevel, lo[0] + x, lo[1] + y, lo[2] + z, VT_NO_PARENT);
     }
     const s = new Float32Array(VT_SYSTEM_FLOATS);
     const R = d.rotation, k = 1 / d.scale;
@@ -93,10 +107,34 @@ export class VtTree {
     su.set([first, dims[0], dims[1], dims[2]], VtSystemFloat.root);
     si.set([lo[0], lo[1], lo[2], d.rootLevel], VtSystemFloat.rootLo);
     su.set([d.tableRow, d.eyeRow, 0, d.maxLevel + VT_LEVEL_BIAS], VtSystemFloat.tables);
-    su.set(d.key ?? [this.systems.length, 0, 0, 0], VtSystemFloat.key);
-    this.systems.push(s);
-    this.roots.push({ first, dims, lo, level: d.rootLevel });
-    return this.systems.length - 1;
+    su.set(d.key ?? [number, 0, 0, 0], VtSystemFloat.key);
+    this.systems[number] = s;
+    this.roots[number] = { first, dims, lo, level: d.rootLevel };
+    return number;
+  }
+
+  /** The runs of nodes a system holds: its root grid, and eight for each divided node, whether the dust or only the stored sum reads them. */
+  private *runsOf(system: number): Generator<{ first: number; n: number }> {
+    const r = this.roots[system];
+    if (!r) return;
+    const stack = [{ first: r.first, n: r.dims[0] * r.dims[1] * r.dims[2] }];
+    for (let s = stack.pop(); s; s = stack.pop()) {
+      yield s;
+      for (let n = s.first; n < s.first + s.n; n++) {
+        const c = this.word(n, VtNodeWord.child) || this.word(n, VtNodeWord.sumChild);
+        if (c) stack.push({ first: c, n: 8 });
+      }
+    }
+  }
+  *nodesOf(system: number): Generator<number> { for (const { first, n } of this.runsOf(system)) for (let i = 0; i < n; i++) yield first + i; }
+
+  /** Take a system out; its nodes go to whoever comes next. What others keep by node is released first (VtResidency.drop). */
+  removeSystem(system: number): void {
+    for (const { first, n } of [...this.runsOf(system)]) {
+      this.nodes.fill(0, first * VT_NODE_WORDS, (first + n) * VT_NODE_WORDS);
+      this.runs.give(first, n);
+    }
+    this.systems[system] = this.roots[system] = null;
   }
 
   /**
@@ -105,6 +143,8 @@ export class VtTree {
    * host uploads changed words, never whole records of filled nodes.
    */
   dirty = new Set<number>();
+  /** Nodes the GPU holds that now belong to another box: uploaded whole. */
+  renewed = new Set<number>();
   /** Nodes below this index exist on the GPU. */
   uploaded = 0;
   word(n: number, w: number) { return this.nodes[n * VT_NODE_WORDS + w]!; }
@@ -141,16 +181,16 @@ export class VtTree {
 
   private kids(n: number): number {
     if (this.word(n, VtNodeWord.sumChild)) return this.word(n, VtNodeWord.sumChild);
-    const first = this.count;
-    this.grow(first + 8);
+    // A child's number of 0 means none, here and in the shaders: only a root grid may begin with the first node.
+    const first = this.take(8, 1);
     const [x, y, z] = this.cell(n), l = this.level(n) + 1;
-    for (let o = 0; o < 8; o++) this.init(this.count++, l, 2 * x + (o & 1), 2 * y + ((o >> 1) & 1), 2 * z + ((o >> 2) & 1), n);
+    for (let o = 0; o < 8; o++) this.init(first + o, l, 2 * x + (o & 1), 2 * y + ((o >> 1) & 1), 2 * z + ((o >> 2) & 1), n);
     return first;
   }
 
   systemBuffer(): Float32Array {
     const out = new Float32Array(Math.max(1, this.systems.length) * VT_SYSTEM_FLOATS);
-    this.systems.forEach((s, i) => out.set(s, i * VT_SYSTEM_FLOATS));
+    this.systems.forEach((s, i) => { if (s) out.set(s, i * VT_SYSTEM_FLOATS); });
     return out;
   }
   nodeBuffer(): Uint32Array { return this.nodes.subarray(0, Math.max(1, this.count) * VT_NODE_WORDS); }
@@ -162,8 +202,8 @@ export function packPrim(out: Float32Array, i: number, p: {
 }) {
   const b = i * VT_PRIM_FLOATS;
   out.set(p.centre, b);
-  new Uint32Array(out.buffer, out.byteOffset)[b + 3] = p.kind >>> 0;
-  (p.rows ?? [[0, 0, 0], [0, 0, 0], [0, 0, 0]]).forEach((r, c) => out.set(r, b + 4 + 4 * c));
-  out.set(p.params ?? [0, 0, 0, 0], b + 16);
-  out.set(p.params2 ?? [0, 0, 0, 0], b + 20);
+  new Uint32Array(out.buffer, out.byteOffset)[b + VtPrimRows.float('centre', 'kind')] = p.kind >>> 0;
+  (p.rows ?? [[0, 0, 0], [0, 0, 0], [0, 0, 0]]).forEach((r, c) => out.set(r, b + VtPrimRows.float('frame') + 4 * c));
+  out.set(p.params ?? [0, 0, 0, 0], b + VtPrimRows.float('params'));
+  out.set(p.params2 ?? [0, 0, 0, 0], b + VtPrimRows.float('params2'));
 }

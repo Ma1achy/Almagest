@@ -7,6 +7,8 @@ import type { Seen } from './items';
 export const LIGHT_ERROR = 0.01;
 /** Radius in pixels under which a thing is left out. */
 export const LEAST_PX = 0.4;
+/** Radius in pixels between which the mesh of a thing that can be a point fades into it: over `point` there is only the mesh, under `mesh` only the point. */
+export const POINT_PX = { point: 3, mesh: 1.5 } as const;
 /** Most things in one picture; over it the farthest are left out, and counted. */
 export const MOST_ITEMS = 4096;
 
@@ -41,6 +43,8 @@ export function pick(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'h
   let small = 0;
   const kept: Seen[] = [];
   for (const s of all) {
+    // From there on it is a point of light (surface/points.ts).
+    if (s.entry.kind.point && s.entry.reachM * focalPx < POINT_PX.mesh * s.originM) continue;
     if (s.entry.reachM * focalPx < LEAST_PX * s.originM) { small++; continue; }
     if (inView(s, camera, focalPx)) kept.push(s);
   }

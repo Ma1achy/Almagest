@@ -24,25 +24,76 @@ const VT_BOUNDED: u32 = 0x4000000u;
 const VT_BOUND_FP: f32 = 0.5;
 const VT_NONE: u32 = 0xFFFFFFFFu;
 // Rows of vt_tables (volume/layout.ts).
+// rows of VT_FRAME: written by tools/rows/write.mjs, do not edit
 const VT_FRAME_ROWS: u32 = 14u;
-const VT_FRAME_REGIONS: u32 = 4u; // first row and count of the H II regions of every galaxy
-const VT_FRAME_PLACES: u32 = 5u;  // the camera origin in each galaxy, two rows that add up (vt_from_centre)
-const VT_FRAME_SHELLS: u32 = 13u; // x: pixels below which no shell has a map
-const VT_GAS_TABLE: i32 = 64;
-const VT_SYS_NEB: u32 = 16u;  // system row: smooth H II (log U, age yr), DIG (log U, age yr)
-const VT_SYS_GAS: u32 = 17u;  // first gas row
-const VT_SYS_COMP: u32 = 145u; // preimage components (VT_COMP_ROWS each, up to VT_MAX_COMP)
-const VT_SYS_BANDS: u32 = 169u; // what the picture's bands see of this galaxy, at its redshift (vt_band)
-const VT_SYS_COLOUR: u32 = 174u; // band light of the nebular line groups and of young stars (l_nebula)
-const VT_SYS_HII: u32 = 178u; // the galaxy's H II regions: near, reach, light (layout.ts)
-const VT_COMP_ROWS_SYS: u32 = 6u;
+const VT_FRAME_GAMER: u32 = 0u;  // all, one, two, three
+const VT_FRAME_STEPS: u32 = 1u;  // least, hydrogen
+const VT_FRAME_EXT_LEAST: u32 = 2u;  // r, g, b
+const VT_FRAME_EXT_MOST: u32 = 3u;  // r, g, b
+const VT_FRAME_REGIONS: u32 = 4u;  // first, seats, list, shares
+const VT_FRAME_PLACES: u32 = 5u;  // 8 rows
+const VT_FRAME_SHELLS: u32 = 13u;  // least
+// end of the rows of VT_FRAME
+// rows of VT_SYS: written by tools/rows/write.mjs, do not edit
+const VT_SYS_ROWS: u32 = 226u;
+const VT_SYS_FIELD_SCALE: u32 = 0u;  // 1 row
+const VT_SYS_FIELD_SHAPE: u32 = 1u;  // 1 row
+const VT_SYS_FIELD_PHASE: u32 = 2u;  // 1 row
+const VT_SYS_FIELD_AMP: u32 = 3u;  // 4 rows
+const VT_SYS_FIELD_GAMER: u32 = 7u;  // 1 row
+const VT_SYS_SHEAR: u32 = 8u;  // 4 rows
+const VT_SYS_MISC: u32 = 12u;  // winding, shearRadius, kpcPerUnit, localPerWorld
+const VT_SYS_GEOM: u32 = 13u;  // rMin, lnSpan, nR, lifted
+const VT_SYS_DIG: u32 = 14u;  // height, calmLoss, rootLevel, maxLevel
+const VT_SYS_HALO: u32 = 15u;  // radius, plane, height, extent
+const VT_SYS_NEB: u32 = 16u;  // hiiU, hiiAge, digU, digAge
+const VT_SYS_HEIGHTS: u32 = 17u;  // 128 rows
+const VT_SYS_COMP: u32 = 145u;  // 24 rows
+const VT_SYS_BANDS: u32 = 169u;  // 5 rows
+const VT_SYS_COLOUR: u32 = 174u;  // 4 rows
+const VT_SYS_HII: u32 = 178u;  // near, reach, light
+const VT_SYS_ANCHOR: u32 = 179u;  // 45 rows
+const VT_SYS_CELL: u32 = 224u;  // x, y, z
+const VT_SYS_CELL_REST: u32 = 225u;  // x, y, z
+// end of the rows of VT_SYS
+// rows of VT_PART: written by tools/rows/write.mjs, do not edit
+const VT_PART_ROWS: u32 = 6u;
+const VT_PART_FROM: u32 = 0u;  // 4 rows
+const VT_PART_INFO: u32 = 4u;  // layer, flags, block, count
+const VT_PART_GEOM: u32 = 5u;  // length, amplitude
+// end of the rows of VT_PART
+// rows of VT_BAND: written by tools/rows/write.mjs, do not edit
+const VT_BAND_ROWS: u32 = 5u;
+const VT_BAND_EXT: u32 = 0u;  // r, g, b, dust
+const VT_BAND_ALBEDO: u32 = 1u;  // r, g, b, more
+const VT_BAND_PHASE: u32 = 2u;  // r, g, b
+const VT_BAND_WARM: u32 = 3u;  // none, power, pah, on
+const VT_BAND_LINE: u32 = 4u;  // boost, r, g, b
+// end of the rows of VT_BAND
+// rows of GAS_BLOCK: written by tools/rows/write.mjs, do not edit
+const GAS_BLOCK_ROWS: u32 = 149u;
+const GAS_BLOCK_PARAMS: u32 = 0u;  // 133 rows
+const GAS_BLOCK_HYDROGEN: u32 = 133u;  // 16 rows
+// end of the rows of GAS_BLOCK
+// rows of GAS_PARAM: written by tools/rows/write.mjs, do not edit
+const GAS_PARAM_ROWS: u32 = 133u;
+const GAS_PARAM_GEOM: u32 = 0u;  // rMin, lnSpan, nR, nPhi
+const GAS_PARAM_BUBBLE0: u32 = 1u;  // x, y, z, radius
+const GAS_PARAM_BUBBLE1: u32 = 2u;  // north, south, shell, on
+const GAS_PARAM_MISC: u32 = 3u;  // lifted, driving, digHeight, digShare
+const GAS_PARAM_PROFILE: u32 = 4u;  // 128 rows
+const GAS_PARAM_CLOUDS: u32 = 132u;  // count, halpha, warm, near
+// end of the rows of GAS_PARAM
+// rows of VT_EYE: written by tools/rows/write.mjs, do not edit
+const VT_EYE_ROWS: u32 = 3u;
+const VT_EYE_AXIS: u32 = 0u;  // x, y, packing, far
+const VT_EYE_TOWARD: u32 = 1u;  // x, y, packing, gasMass
+const VT_EYE_EYE: u32 = 2u;  // x, y, z
+// end of the rows of VT_EYE
 const VT_MAX_COMP: u32 = 4u;
-const VT_SYS_ANCHOR: u32 = 179u; // the camera origin: DUST_ANCHOR_ROWS rows (dust-field.wgsl), then VT_SYS_CELL
-const VT_SYS_CELL: u32 = 224u;   // origin's lattice cell at VT_ANCHOR_LEVEL (biased ints), then the remainder
-const VT_ANCHOR_LEVEL: i32 = 20;
+const VT_GAS_TABLE: i32 = 64;   // radial rows of a galaxy's heights and variances
+const VT_ANCHOR_LEVEL: i32 = 20;   // of the lattice cell at VT_SYS_CELL
 const VT_CELL_BIAS: i32 = 0x40000000;
-const VT_GAS_BLOCK: u32 = 149u; // rows of one gas layer in vt_tables: its GasMapParams, then hydrogen per dust
-const VT_GAS_HI: u32 = 133u;    // first row of hydrogen per dust in a gas block (64 values)
 // One H II region (hii-march.wgsl says what its numbers are). Here, for gather.wgsl reads it in texts that have no march of regions.
 // rows of HII: written by tools/rows/write.mjs, do not edit
 const HII_ROWS: u32 = 12u;
@@ -70,14 +121,14 @@ struct VtSystem {
   root: vec4u,               // x first root node, yzw root grid dims
   root_lo: vec4i,            // lattice index of the root grid corner, w = root level
   tables: vec4u,             // x system table row, y first row of the eye's table (starlight-view.wgsl), z prim offset, w flags (x: content max level in bits 0..7)
-  key: vec4u,                // SystemId, overrideVersion, tQ, epoch
+  key: vec4u,                // layout.ts VtKey: its number; of its carried gas: whether the stars stay, reach (a float's bits), level + VT_LEVEL_BIAS (0: none)
 }
 struct VtNode {
   cell: vec4i,      // ix, iy, iz; w = (parent << 8) | (level + VT_LEVEL_BIAS)
   child: u32,       // first of 8 contiguous children (x fastest, then y, z); 0 = leaf
   dust: u32,        // slot word: 0..19 slot (VT_NO_SLOT = inherit), 20..21 sub, 22 flat, 23 resident, 24 empty, 25 refine
   star: u32,
-  spare: u32,
+  spare: u32,       // its brick of carried gas + 1 (carried.wgsl), 0: none
   prims: u32,       // first (20 bits) | count (12 bits) into vt_prims
   kappa: u32,       // pack2x16float(smooth kappa_V min, max) per local unit, incl. profile peaks
   emis: u32,        // pack2x16float(stellar band-luminosity density bound, max j_rec)

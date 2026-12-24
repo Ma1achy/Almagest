@@ -90,7 +90,7 @@ fn vt_sample_page(s: VtSpan, p: vec3f, fp: f32, mask: u32, page: VtNode, cached:
 
 // Extinction per world unit in the picture's three bands, of dust in galaxy sys.
 fn vt_kappa3(sys: u32, x: VtPhys) -> vec3f {
-  let f = vt_band(sys, 0u);
+  let f = vt_band(sys, VT_BAND_EXT);
   let total = x.kappa.x + x.kappa.y + x.kappa.z + x.kappa.w + x.kappa_clumped + x.kappa_halo;
   return total * f.xyz * f.w;
 }

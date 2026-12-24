@@ -1,3 +1,5 @@
+import { heard } from '../core/spawn';
+import { seedOf } from '../names/universe';
 import { UniverseClock } from '../universe/clock';
 import { isDisplaced, RING_LAST_MYR, RING_MYR } from '../photometric/scene/displaced';
 import { GROUP_MYR, isGroup } from '../photometric/scene/galaxy-spec';
@@ -142,6 +144,9 @@ const LIGHT_ARRIVES = 9;
 /** Stages of a merger that pass in a second of play. */
 const TIMELINE_PACE = 2.1;
 
+/** Why an opening ended that a later one took the place of. */
+const CALLED_OFF = 'Another universe was asked for';
+
 export class RendererSession {
   readonly params: ProceduralGalaxyParams;
   readonly camera: CameraState;
@@ -159,7 +164,9 @@ export class RendererSession {
 
   private dirtyNow = true;
   get dirty(): boolean { return this.dirtyNow; }
-  set dirty(on: boolean) { this.dirtyNow = on; if (on) this.onWake?.(); }
+  set dirty(on: boolean) { this.dirtyNow = on; if (on) { this.asked = true; this.onWake?.(); } }
+  /** A frame was asked for while another was being drawn: it must not be lost at the end of that one. */
+  private asked = false;
   /** The frame loop may have gone to sleep. */
   onWake?: () => void;
   continuousRender = false;
@@ -215,19 +222,56 @@ export class RendererSession {
   /** The scene's place among the galaxies of the catalogue (session/universe.ts), while `obs.universeSky` is on. */
   universe: import('./universe').Universe | null = null;
   private universeAsked = false;
+  /** Where the next universe that is opened begins (session/universe.ts); told when it is open, or why not. */
+  private beginning: { start: import('./universe').Start; done(why?: string): void } | null = null;
+  /** The opening under way: for which settings, and how to stop it. A later one always stops the earlier. */
+  private coming: { wish: string; stop(why: string): void } | null = null;
+  /** Settings for which no universe could be opened: they are not tried again at every frame. */
+  private refused = '';
+  /** What the settings name. */
+  private universeWish() { return `${seedOf(this.obs)} ${this.obs.universeAt ?? ''}`; }
+  /** Opens the universe that the settings name anew, in a galaxy of this kind. Settles when one is there. */
+  beginUniverse(start: import('./universe').Start): Promise<void> {
+    if (typeof Worker === 'undefined') return Promise.reject(new Error('No workers here'));
+    this.beginning?.done(CALLED_OFF); this.leaveUniverse(CALLED_OFF);
+    return new Promise((yes, no) => { this.beginning = { start, done: why => { if (why) no(new Error(why)); else yes(); } }; this.markDirty(); });
+  }
+  /** The next frame looks anew at what the settings name. */
+  private leaveUniverse(why: string) {
+    this.coming?.stop(why); this.universe?.close(); this.universe = null;
+    this.universeAsked = false; this.refused = '';
+  }
+  private openUniverse(): void {
+    const begin = this.beginning, wish = this.universeWish(); this.beginning = null;
+    let made: import('./universe').Universe | undefined, over = false;
+    const mine = this.coming = { wish, stop: (why: string) => { if (over) return; over = true; if (this.coming === mine) this.coming = null; made?.close(); begin?.done(why); } };
+    import('./universe').then(async ({ openUniverse }) => {
+      if (over) return;
+      const u = await openUniverse(this, this.obs.universeAt, begin?.start, x => { made = x; });
+      if (over) return;
+      over = true; this.coming = null; this.universe = u; begin?.done();
+    }).catch((e: unknown) => {
+      if (over) return;
+      over = true; this.coming = null;
+      // After a wish that failed, whatever the settings name by the next frame is opened; what they name by themselves is asked for once.
+      if (begin) { this.universeAsked = false; begin.done(e instanceof Error ? e.message : String(e)); this.markDirty(); }
+      else { this.refused = wish; console.error('The catalogue cannot be opened; the painted sky stays.', e); }
+    });
+  }
   /** Follows the switch. The code and its workers load with the first use. */
   private followUniverse(dt: number, fly: FlyInputState): void {
     const on = !!this.obs.universeSky && typeof Worker !== 'undefined';
-    if (on !== this.universeAsked) {
-      this.universeAsked = on;
-      if (!on) { this.universe?.close(); this.universe = null; delete this.obs.universeAt; }
-      else void import('./universe').then(async ({ openUniverse }) => {
-        const u = await openUniverse(this, this.obs.universeAt);
-        if (this.universeAsked && !this.universe) this.universe = u; else u.close();
-      }).catch((e: unknown) => console.error('The catalogue cannot be opened; the painted sky stays.', e));
+    if (!on) {
+      // Switched off before the opening began: whoever waits for it is told.
+      this.beginning?.done(CALLED_OFF); this.beginning = null;
+      if (this.universeAsked) { this.leaveUniverse(CALLED_OFF); delete this.obs.universeAt; }
+      return;
     }
+    // Undone, or another link, while one is on its way or after one was refused.
+    if (this.coming ? this.coming.wish !== this.universeWish() : this.refused && this.refused !== this.universeWish()) this.leaveUniverse(CALLED_OFF);
+    if (!this.universeAsked) { this.universeAsked = true; this.openUniverse(); }
     // A link or an undone step names another galaxy.
-    if (this.universe?.elsewhere()) { this.universe.close(); this.universe = null; this.universeAsked = false; return; }
+    if (this.universe?.elsewhere()) { this.leaveUniverse(CALLED_OFF); this.markDirty(); return; }
     this.universe?.tick(dt, fly);
   }
 
@@ -456,7 +500,7 @@ export class RendererSession {
       // Coalesce lens and film edits in this turn. Submit as soon as a
       // submission slot is available. The ordinary frame loop may get there first.
       this.instrumentEditPending = true;
-      queueMicrotask(async () => {
+      const draw = async () => {
         try {
           if (this.renderer.isGpuQueueSaturated(true)) await this.renderer.waitForGpuIdle();
           if (this.renderer.ready && this.dirty && !this.scriptedRafActive &&
@@ -466,7 +510,8 @@ export class RendererSession {
         } finally {
           this.instrumentEditPending = false;
         }
-      });
+      };
+      queueMicrotask(() => heard(draw(), 'A lens or film edit could not be drawn'));
     }
   }
 
@@ -680,6 +725,8 @@ export class RendererSession {
     if (this.renderer.mayDraw && !this.renderer.mayDraw(this.params, this.camera, this.obs)) return null;
     this.syncInstrument();
     const wantOverlay = anyVectorOverlayActive(this.debug);
+    // From here on this frame uses the state: whoever asks later asks for the next one.
+    this.asked = false;
     const scene = !snapshot && this.dirty && this.renderer.prepareEdit
       ? this.renderer.prepareEdit(this.params, this.paramsEpoch, this.interactiveScrub || this.timelinePlaying)
       : this.params;
@@ -747,7 +794,7 @@ export class RendererSession {
       tel.starfield,
       tel.activeSplatCount,
     );
-    this.dirty = scene !== this.params;
+    this.dirty = scene !== this.params || this.asked;
     this.refining =
       tel.hierarchy.spawnsThisFrame > 0 ||
       Boolean(tel.dustAccumulating);

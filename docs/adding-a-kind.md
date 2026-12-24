@@ -45,14 +45,18 @@ From coarse to fine. Each says what it gets wrong **at worst**: a length in metr
 - `size` of an item scales its groups, so that things of one form can share one list. Do the same to the corners in `_pose`.
 - `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them. When a job needs only a part of the record, or nothing of it, say so with `of`: then it is done once for all. The queue is shared by everybody: what is wrong by most pixels goes first.
 
+**From afar.** A thing under 0.4 pixels of radius is left out. If it must stay in sight (a ship, a station, an animal on a plain), give `point: r => ({ halfM, material })`: an ellipsoid with the thing's own half lengths and the mean material of its outside, `at` for its middle if that is not the origin, `filled` for the solid share of its outline. From 3 down to 1.5 pixels of `reachM` the mesh fades into a point of light, which then stays. It is lit as the mesh is; its phase follows from its shape, its turn and the suns. Limit: a flat body (30 x 3 x 22 m) seen nearly edge-on and against the light is up to twice too bright or too dark there, and its glint can flicker as it turns: a ring's plate, a sail or a mirror needs more than this.
+
 A job sees the record and nothing else: no clock, no chance outside the record's own seed. It must end, and say in `estimateMs` how long it takes.
 
 ## 5. The shader
 
+Parts that move against one another are **joints**: `joints: { count: r => n, at: (r, t, out) => ... }` in the kind fills eight numbers a part (`setJoint` in `src/engine/joints.ts`): from the place at rest to the place at that moment, of the record and the clock alone. In the shader `jointed(joint(it, i), p)` moves a place with one part, `skinned(it, p, n, parts, shares)` a skin over up to four. `reachM` and the groups' radii must hold every pose. A swaying plant or a turning wheel needs none of this: one number in the `time` block does.
+
 Two functions. They bind nothing and read `pool` only through the readers.
 
 ```wgsl
-// Corner v of a piece, in metres on the item's own axes. x, y, z as you like; `it.up` is straight up on them.
+// Corner v of a piece, in metres on the item's own axes. x, y, z as you like; `it.up` is straight up on them, `it.sun` towards the strongest sun.
 fn deer_pose(it: Head, piece: u32, v: u32) -> Vertex {
   let deer = deer_read(it.row);
   ...
@@ -89,13 +93,22 @@ const height = ctx.fields.at('land.height', { body: ctx.body.id, dir });
 
 An item's `place` is a frame's id (`cell.frame`), an offset in it and `standing(up, heading)` from `src/engine/stand.ts`, which puts the item's z upright. Things are made on right-handed axes; do not build a turn from the frame's axes by hand.
 
+**What moves** has a `way` in its place (`src/engine/way.ts`): a function of the clock, never a new item or a step a frame, so any moment can be jumped to.
+
+- `orbitWay(system, about, elements, flip, keeps)`: an ellipse round a body, by the same law and from the same equator as its moons. The frame is the body's own that does not turn with it (`<system>/<body>`). `keeps: 'world'` holds z away from the world and x along the way, `'push'` holds z along the way, `'stars'` keeps the stance.
+- `{ way: 'land', knots, at, periodS, phase }`: a closed round over the ground, x forward. The knots are metres on the thing's own axes at `offset`, at the height the ground has there (your `place` reads it). Two knots at one place: it stands there and turns. `onLand(way, t)` gives the kind's `time` its speed and heading, for the stride. The item belongs to its cell wherever it walks: keep the round well inside the layer's reach, and under a kilometre across.
+
 `cover` says how much of the ground lies under crowns, how high they are, and how much of the sky's light comes down: what a low plant wants to know, or a tree about its neighbours. `tree` owns it. It is a mean about the place, not one crown's shade.
 
 Until somebody owns a field it answers for a flat, dry, mild, grey world (`src/engine/fields/stubs.ts`), so you can begin before your neighbours exist. If your kind owns or changes a field, say so in `fields`; two owners, or fields that wait for one another in a ring, stop the start with the names.
 
 ## 7. Scenes and tests
 
-`scenes.ts`: at least one near, one at the distance where the levels change, one far. They stand on a level `site`, z up. With them your kind gets for nothing: its row is whole and the same twice; levels get better; every corner at every level is a number, inside `reachM`, with a normal of length 1; jobs give the same twice; placing does not depend on order.
+`scenes.ts`: at least one near, one at the distance where the levels change, one far. They stand on a level `site`, z up.
+
+Before you write them, choose the pictures your kind is to match: the best that exist of it, still or film, from the earlier makers. Name them in the scene (`like: ['name in the list']`) and repeat their view: the same eye, opening and height of the sun, so that both can lie side by side. A thing that moves is held beside a film. If there is no earlier picture of your kind, say so in your report and name a photograph of the real thing.
+
+With the scenes your kind gets for nothing: its row is whole and the same twice; levels get better; every corner at every level is a number, inside `reachM`, with a normal of length 1; jobs give the same twice; placing does not depend on order.
 
 ```sh
 npm run typecheck
@@ -107,7 +120,7 @@ Add your own tests for your own laws beside them (`tests/unit/kinds/<id>.test.ts
 
 ## 8. When it is finished
 
-The free tests pass. It draws at level 0 with nothing ready. Off leaves the picture identical. No colour, light, sky or noise of its own. A picture OLD (the offline maker) left and NEW (engine) right for each scene, and three bands shown or named as missing.
+The free tests pass. The engine's own picture of each scene, from the graphics chip, holds beside the picture it names in `like`: at the same kind of view nothing that was there is missing or worse. It draws at level 0 with nothing ready. Off leaves the picture identical. No colour, light, sky or noise of its own. That is judged by eye on a pair for each scene, OLD (the earlier picture) left and NEW (the engine) right, written on the picture, and three bands shown or named as missing.
 
 ## What the plants showed
 
@@ -128,4 +141,4 @@ Things come and go unseen by `arrived` (`kind.wgsl`): multiply the size of a pie
 - Drawing in the engine: the host stands (`src/engine/README.md`), near a star system only. Things put by hand: `renderer.things.put(cell, kind, items)`; kinds that fill the ground: `renderer.things.chosen = { deer: {} }`.
 - Shadows of things on one another: yes, from the strongest sun, 1 km about the eye. On the ground: only where the world has no air, until the ground's own shader asks for them.
 - Light through thin things: yes, evenly to all sides; the sun view still takes a leaf for opaque when it shades another.
-- Things that shine: not yet. Do not make up your own.
+- Things that shine: a place can have light of its own, `m.lamp = vec2f(kelvin, share)` in `_matter`, on top of what falls on it: a black body's light at that colour temperature, times a share. A lamp of 2,700 K gives 1.2e7 cd/m2 at a share of 1, so a lit room behind a window is about 1e-5 and a shaded lamp 1e-4 to 1e-3. It lights nothing round it yet: do not paint its glow on its neighbours.

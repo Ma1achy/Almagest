@@ -1,5 +1,7 @@
 # Port of the mends
 
+Reference: 11-gallery (from the Sun inward), sunwide-look-gallery, arm-look-gallery, face26, edge26; falls short, the engine once drew the dust better; missing: the dust's threads, the net above an arm, flecks and lane, and film on a galaxy, which gives an even grey.
+
 Branch cloud/port-mends, from foundation-next. Work in progress: parts without a section below are not begun.
 
 | # | part | state |

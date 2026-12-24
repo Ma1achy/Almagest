@@ -1,5 +1,7 @@
 # port-stars-holes
 
+Reference: stars-look-3 kinds, dwarf, rgb; disc-volume-4 thin-v5, thin-v30, thin-v0, thin-v_in; not drawn by the engine on a graphics card, in pictures from the processor most hold and the supergiant and the hole from close in fall short; missing: chip pictures of all of them, and clips of a flare and of the disc in motion.
+
 Stars with a surface, black holes with their discs, bent light, jets of young stars. In work.
 
 ## Fixed places in the body trace
@@ -63,13 +65,13 @@ Missing or wrong:
 - **In the picture** it stands at place `ball`, so planets and stars cover it or are covered. Below two pixels it is a point with the disc's far light, by angle.
 - **Hooks**: `PartLayer.encode`, `waits`, and `write` that returns true when it must be bound again; `Sphere.hole`; the hole's light in `frame.ts`; a hole does not hide the galaxy behind it (`pass.ts`).
 
-COUNTED at 1600 x 900 with the shader's own text: 1.03 to 1.08 rays a texel, 43 to 53 looks for gas, and where there is gas 38 reads at 30 degrees, 101 at 5 degrees, 30 from above. Steps twice as long read half as much and leave grain. The most: 1536 x 1536 texels, 4 rays each, 600 steps a ray, in 192 passes. Not timed.
+COUNTED at 1600 x 900 with the shader's own text: 1.03 to 1.08 rays a texel, 46 to 56 looks for gas, and where there is gas 66 reads at 30 degrees and 199 at 5 degrees. Steps twice as long across the threads read half as much, but then the light of a texel hangs by 7 to 8 % on where its steps begin, against 2 %. The most: 1536 x 1536 texels, 4 rays each, 12 on the shadow's edge, 600 steps a ray, in 192 passes. Not timed.
 
 `python3 tools/hole/draw.py OUT 1600 30 75 25.6` runs the engine's own layer with a device that only records, then its shaders on the processor: store, march and the read of the layer. `tools/hole/look.ts` draws the same by the core's march, without a store. Set beside the study at 5, 30 and 86 degrees: shadow, dark gap, thin ring, arcs, threads and the bright side agree; the outer rings are dimmer and browner than its film made them, since a black body is not deep red above some 1300 K.
 
 Missing or wrong:
 - The shaders have never been compiled on a graphics chip in this form.
-- The innermost thin ring is dotted: it is narrower than a texel and gets 4 rays at most. Faint grain is left at a low angle.
+- A faint dither is left, 2 % of the light, and the innermost thin ring is slightly beaded close up.
 - The sky behind stands straight until `BodyPass.sky` is given (below).
 - No spin and no charge. Opacity is the same in all bands, so X-ray, ultraviolet and radio pictures are wrong. No jets.
 - Wider than 1536 pixels the thin ring at the shadow's edge is soft.
@@ -91,12 +93,14 @@ Missing: a hole has no worlds or stars round it, and the galaxy's own centre has
 
 ## Bent sky
 
-`body/hole/sky.wgsl` and `SkyReader` in `layer.ts`. Off: the march is word for word the one without it. Whoever keeps the galaxy by direction sets `BodyPass.sky`: the text of `far_light(d)`, its five bindings (group 0, 14 to 18), a stamp that changes with what is in it, and `ask` for directions wanted. The march with the sky is made in the background; the one without goes on until then.
+`lens/sky.wgsl` and `SkyReader` in `layer.ts`. Off: the march is word for word the one without it. Whoever keeps the galaxy by direction sets `BodyPass.sky`: the text of `far_light(d)`, its five bindings (group 0, 14 to 18), a stamp that changes with what is in it, and `ask` for directions wanted. The march with the sky is made in the background; the one without goes on until then.
 
 - A ray that passes the hole reads the sky in the direction it comes from. The table holds the angle swept; read between its rows is the bend alone, so that a ray far from the hole is straight to a fraction of a pixel.
 - One rule for how far out: to the angle where the bend, 4 GM/c^2 over the distance passed at, is under a pixel. Near the hole that is the whole picture, far off a few pixels round it. There it takes the place of what is drawn straight.
 - Tests: bend against the weak field's law from .05 to 2 radians, smooth between rows. `draw.py ... 3 net` draws a net of 10 degrees behind the hole: the ring, the mirrored images inside it and straight lines far out are there. The bright stand-in sky is for that check alone: beside this disc the real night sky is all but black.
 
-Missing: single stars are not bent, and where the sky is bent they are hidden with all that is drawn straight; other galaxies behind likewise. The far sky's own text has not been put in yet, nor compared with the march in a ray without bend. Galaxies as lenses keep their own older map. No spin.
+Single stars: the law is there (`stars.wgsl`, twin `stars.ts`): one uniform and one function, `star_seen`, give a star's place and light behind the hole. Not joined: the pass that places stars must call it, and the star raster must cut stars by the gas alone where the sky is bent. Until then stars are hidden there, as all that is drawn straight; other galaxies behind likewise. Only the image on the star's own side is placed. Tests: a weak lens's two images and their light, the same directions as the bent sky, no light made or lost over the whole sky.
+
+Missing: The far sky's own text has not been put in yet, nor compared with the march in a ray without bend. Galaxies as lenses keep their own older map. No spin.
 
 One hue for a star as point and disc is not done: a point in the galaxy has no temperature, it has the spectrum of a population of its age and metals (`stellar-spectra.wgsl`). To mend it the galaxy's star code must give single stars their own.

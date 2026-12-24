@@ -1,3 +1,4 @@
+import { heard } from '../../core/spawn';
 import type { Lease } from './context';
 import { computePipeline } from './pipelines';
 import { ghostPupil } from '../observe/artefacts';
@@ -88,7 +89,9 @@ class TelescopePipes {
   readonly mergeDeposits: (packed: boolean) => GPUComputePipeline;
   /** What `ask` asks for and is not made yet, and making it for a picture that waits. */
   readonly missing: (ask: (set: TelescopePipes) => void) => [string, () => GPUComputePipelineDescriptor][];
+  /** One after another is tried; what the compiler refuses is kept in `broken`, with its words. */
   readonly make: (list: [string, () => GPUComputePipelineDescriptor][]) => Promise<void>;
+  readonly broken = new Map<string, string>();
   /** Make what `ask` asks for in the background, one after another. */
   readonly warm: (ask: (set: TelescopePipes) => void) => Promise<void>;
 
@@ -113,8 +116,10 @@ class TelescopePipes {
       return list;
     };
     const make = async ([key, plan]: [string, () => GPUComputePipelineDescriptor], urgent: boolean) => {
-      if (cache.has(key)) return;
-      const d = plan(), pipe = await computePipeline(device, `telescope ${d.compute.entryPoint}`, d, urgent);
+      if (cache.has(key) || this.broken.has(key)) return;
+      const d = plan(), pipe = await computePipeline(device, `telescope ${d.compute.entryPoint}`, d, urgent)
+        .catch((error: unknown) => { this.broken.set(key, error instanceof Error ? error.message : String(error)); return null; });
+      if (!pipe) return;
       // A frame may have needed it meanwhile and made its own.
       if (!cache.has(key)) cache.set(key, pipe);
     };
@@ -399,8 +404,8 @@ export class TelescopePass {
     this.packed = packed;
     this.input?.destroy();
     this.result?.destroy();
-    this.input = this.device.createBuffer({ size: pixels * (packed ? 4 : 16), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.STORAGE });
-    this.result = this.device.createBuffer({ size: pixels * (packed ? 4 : 16), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    this.input = this.device.createBuffer({ size: pixels * (packed ? 4 : 16), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC | GPUBufferUsage.STORAGE });
+    this.result = this.device.createBuffer({ size: pixels * (packed ? 4 : 16), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
     this.points = this.pointGroup = undefined;
   }
 
@@ -825,7 +830,7 @@ export class TelescopePass {
    */
   hold(): boolean {
     if (this.making) return true;
-    const { pipes } = this, list = pipes.missing(p => {
+    const { pipes } = this, needed = pipes.missing(p => {
       for (const job of this.jobs) {
         const set = job.pipeSet ?? this.stages, { stage: metered, n = 0 } = this.meterStage ?? {};
         for (const [stage] of job.calls) {
@@ -836,13 +841,32 @@ export class TelescopePass {
       }
       if (this.pointGroup) { p.deposit(); p.mergeDeposits(this.packed); }
       if (this.activePyramid) p.brightExtract();
-    }), wings = wingsPipes(this.device), wanted = this.wings && !this.layers && !wings.has(this.packed);
-    if (!list.length && !wanted || this.failed) return false;
+    }), list = needed.filter(([key]) => !pipes.broken.has(key)), refused = needed.find(([key]) => pipes.broken.has(key));
+    this.cannot = refused ? pipes.broken.get(refused[0])! : '';
+    if (this.cannot) this.onRefused?.(this.cannot);
+    const wings = wingsPipes(this.device), wanted = this.wings && !this.layers && !wings.has(this.packed);
+    if (!list.length && (!wanted || this.failed)) return false;
     this.making = true;
-    void Promise.all([pipes.make(list), wanted && wings.make(this.packed)]).catch(() => { this.failed = true; }).then(() => { this.making = false; this.onPlan?.(); });
+    // What the compiler refuses is kept with its words (`broken`), and the light goes on without the blur (`cannot`). The far wings are only left out.
+    heard(Promise.all([pipes.make(list), wanted && !this.failed && wings.make(this.packed)]).catch((e: unknown) => { this.failed = true; this.onRefused?.(e instanceof Error ? e.message : String(e)); })
+      .then(() => { this.making = false; this.onPlan?.(); }), 'The picture could not go on once the telescope\'s shaders were made');
     return true;
   }
   private failed = false;
+  /** Why the prepared plan cannot be drawn: the compiler's words on a shader it needs. Another plan may do without that shader. */
+  cannot = '';
+  /** Hears of every shader that could not be made. */
+  onRefused?: (why: string) => void;
+
+  /** Whether the input alone is the picture's light: not where several filters are laid over each other, nor with stars of a list of their own. */
+  get copies() { return this.layers === 0 && !this.pointGroup; }
+  /** The light as it came in, without the blur: straight copies, so that no shader can fail. The input's rows are padded, the result's are not. */
+  encodePlain(enc: GPUCommandEncoder) {
+    const cell = this.packed ? 4 : 16, { width, height, stride } = this;
+    this.metered = false;
+    if (width === stride) enc.copyBufferToBuffer(this.input, 0, this.result, 0, width * height * cell);
+    else for (let y = 0; y < height; y++) enc.copyBufferToBuffer(this.input, y * stride * cell, this.result, y * width * cell, width * cell);
+  }
 
   /** A deferred plan is still being built. The session redraws on arrival. */
   get pending() {

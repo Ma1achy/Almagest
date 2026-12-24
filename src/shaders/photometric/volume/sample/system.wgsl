@@ -11,10 +11,10 @@ fn vt_load(sys: u32) {
   vt_sys_row = r;
   // Field by field (the WGSL interpreter in the unit tests drops array-valued constructor args).
   u_dust_field.scale = vt_tables[r];
-  u_dust_field.shape = vt_tables[r + 1u];
-  u_dust_field.phase = vt_tables[r + 2u];
-  for (var k = 0u; k < 4u; k++) { u_dust_field.amp[k] = vt_tables[r + 3u + k]; }
-  u_dust_field.gamer = vt_tables[r + 7u];
+  u_dust_field.shape = vt_tables[r + VT_SYS_FIELD_SHAPE];
+  u_dust_field.phase = vt_tables[r + VT_SYS_FIELD_PHASE];
+  for (var k = 0u; k < 4u; k++) { u_dust_field.amp[k] = vt_tables[r + VT_SYS_FIELD_AMP + k]; }
+  u_dust_field.gamer = vt_tables[r + VT_SYS_FIELD_GAMER];
 }
 
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f {
@@ -79,6 +79,6 @@ fn vt_exp_cdf_diff(da: f32, db: f32, h: f32) -> f32 {
 fn vt_gas_row(u: f32, k: u32) -> vec4f {
   let x = clamp(u * f32(VT_GAS_TABLE) - 0.5, 0.0, f32(VT_GAS_TABLE - 1));
   let i = min(u32(floor(x)), u32(VT_GAS_TABLE - 2));
-  let r = vt_sys_row + VT_SYS_GAS;
+  let r = vt_sys_row + VT_SYS_HEIGHTS;
   return mix(vt_tables[r + 2u * i + k], vt_tables[r + 2u * (i + 1u) + k], x - f32(i));
 }

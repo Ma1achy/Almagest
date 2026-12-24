@@ -8,6 +8,9 @@ import type { Bands } from '../photometric/body/frame';
 import type { Moment } from '../universe/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from './fields/index';
 import type { Job } from './jobs';
+import type { Joints } from './joints';
+import type { MaterialRow } from './matter/types';
+import type { Way } from './way';
 import type { BlockValues, RowSpec, RowValues } from './rows';
 
 export type Quat = readonly [x: number, y: number, z: number, w: number];
@@ -20,6 +23,8 @@ export interface Place {
   offset: Vec3;
   /** How its own axes lie in the frame. Get it from `standing(up, heading)` (stand.ts), never from the frame's axes: they are left-handed and a thing's are not. */
   turn: Quat;
+  /** It moves: an ellipse, or a round over the land (way.ts). `offset` and `turn` are then what the way counts from. */
+  way?: Way;
 }
 
 /** The part of a frame that is filled at one go. On a ground: a face of the cube, 2^level cells to a side, `at` = face, column, row. Elsewhere a cube of `at`. */
@@ -62,6 +67,19 @@ export type SettingsOf<T extends SettingsSpec> = { [K in keyof T]: T[K]['default
 
 /** What a job hands back. `words` is for the kind's own shader functions (`it.made` is its first word), `index` draws from it. */
 export interface Made { index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer> }
+/** A thing from afar: an ellipsoid, lit as its mesh is. Area and phase follow from its shape, its turn, the suns and the eye. */
+export interface PointForm {
+  /** Half its length on each of its own axes, m. */
+  halfM: readonly [number, number, number];
+  /** Its middle on those axes, m; the thing's origin when left out. */
+  at?: readonly [number, number, number];
+  /** The mean of its whole outside. */
+  material: MaterialRow;
+  /** Share of the outline that is solid; 1 when left out. */
+  filled?: number;
+  /** Its lamps, spread over all of it: colour temperature, K, and mean share of a black body's light. */
+  lamp?: readonly [kelvin: number, share: number];
+}
 /** Work on the graphics card, before a level may be shown. */
 export interface Build<R> { estimateMs(r: R): number; encode(enc: GPUCommandEncoder, r: R): void }
 
@@ -106,6 +124,8 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   place?: { layers: readonly { cellM: number; reachM: number; /** Belongs to the ground's own surface until it stands there: that is told which cells are filled (light/carried.ts). */ carried?: true }[]; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>> };
   /** Radius round the item's origin that holds all it draws, m; never too small. */
   reachM(item: Item<R, P>): number;
+  /** What stands for it when it is too small to be seen as a thing: then it stays, as a point of light. Without this it is left out. */
+  point?(r: R): PointForm;
   /** Coarse to fine. Level 0 is always there: no job, no build. */
   levels: readonly Level<R>[];
 
@@ -114,6 +134,8 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   fixed(r: R): BlockValues<S, 'fixed'>;
   time?(r: R, t: Moment): BlockValues<S, 'time'>;
   band?(r: R, bands: Bands): BlockValues<S, 'band'>;
+  /** Parts that move against one another. Written for each picture the thing is drawn in or throws a shadow into; `reachM` and the groups' radii must hold every pose. */
+  joints?: Joints<R, Moment>;
   piece?: { row: RowSpec; values(p: P): Record<string, unknown> };
 
   /** Work off the page's thread (jobs.ts). */

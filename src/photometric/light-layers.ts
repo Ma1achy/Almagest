@@ -14,7 +14,7 @@ export const LAYER_SPECTRA_WORDS = 256;
 export const LAYER_NEBULA_WORDS = LAYER_SPECTRA_WORDS;
 export const LAYER_PEAK_WORDS = LAYER_NEBULA_WORDS + 64;
 
-const BLOCK = /\/\/ #light-layers begin\n[\s\S]*?\/\/ #light-layers end\n/g;
+const BLOCK = /\/\/ #light-layers begin (\w+)\n[\s\S]*?\/\/ #light-layers end\n/g;
 
 export function lightLayers(march: string, n: number): string {
   if (n < 2 || n > MAX_LIGHT_LAYERS) throw new RangeError(`A march carries 2 to ${MAX_LIGHT_LAYERS} filter layers, not ${n}`);
@@ -24,13 +24,13 @@ export function lightLayers(march: string, n: number): string {
   const bands = (i: number, at: string) =>
     `bitcast<vec3f>(vec3u(${word(i, at)}, ${word(i, `${at} + 1u`)}, ${word(i, `${at} + 2u`)}))`;
   const fold = (f: string, b: string) => each(i => `${b}(a[${i}])`).reduce((x, y) => `${f}(${x}, ${y})`);
-  const blocks = [
-    `alias Light = mat${n}x3f;
+  const blocks: Record<string, string> = {
+    amounts: `alias Light = mat${n}x3f;
 fn l_zero() -> Light { return ${light(() => 'vec3f(0.0)')}; }
 fn l_peak(i: u32) -> Light { return ${light(i => bands(i, 'i'))}; }
 fn l_mul(a: Light, b: Light) -> Light { return ${light(i => `a[${i}] * b[${i}]`)}; }
 `,
-    `fn l_each(a: vec3f) -> Light { return ${light(() => 'a')}; }
+    reads: `fn l_each(a: vec3f) -> Light { return ${light(() => 'a')}; }
 // The layers' tables are stacked in depth. sfe_uvw keeps half a texel off the faces.
 fn l_table(uvw: vec3f) -> Light {
   m_deep = textureSampleLevel(t_eye_light, s_lv, vec3f(uvw.xy, uvw.z / ${n}.0), 0.0).w;
@@ -67,12 +67,12 @@ fn l_store(at: vec2<i32>, shown: vec4f, light: Light) {
 ${each(i => `  textureStore(out_t, at, ${i}, vec4f(shown.x, light[${i}]));`).join('\n')}
 }
 `,
-  ];
-  let k = 0;
-  const out = march.replace(BLOCK, () => blocks[k++] ?? '')
+  };
+  const put = new Set<string>();
+  const out = march.replace(BLOCK, (_, name: string) => { if (put.has(name)) throw new Error(`The march has its block "${name}" of light layers twice`); put.add(name); return blocks[name] ?? ''; })
     .replace('var<storage, read> peak: array<u32, 256>;', `var<storage, read> peak: array<u32, ${LAYER_PEAK_WORDS * n}>;`)
     .replace('var out_t: texture_storage_2d<rgba32float, write>;', 'var out_t: texture_storage_2d_array<rgba32float, write>;');
-  if (k !== blocks.length || !out.includes('texture_storage_2d_array') || !out.includes(`u32, ${LAYER_PEAK_WORDS * n}>`))
+  if ([...put].sort().join() !== Object.keys(blocks).sort().join() || !out.includes('texture_storage_2d_array') || !out.includes(`u32, ${LAYER_PEAK_WORDS * n}>`))
     throw new Error('The march shader lost its light-layers markers');
   return out;
 }

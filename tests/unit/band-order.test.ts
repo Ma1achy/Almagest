@@ -15,7 +15,6 @@ import { sceneFrame } from '../../src/photometric/scene/frames';
 import { placedFrame } from '../../src/photometric/volume/origin';
 import { FlowLibrary, FlowScene } from '../../src/photometric/volume/flow';
 import { VtHost, type GalaxyBands } from '../../src/photometric/volume/host';
-import { VT_GAS_BLOCK_ROWS, VT_FRAME_ROWS, VT_SYSTEM_ROWS } from '../../src/photometric/volume/layout';
 import { VT_IDENTITY } from '../../src/photometric/volume/placement';
 import { starlightBudget, type Starlight } from '../../src/photometric/volume/starlight';
 import type { ObsState } from '../../src/photometric/types';
@@ -49,7 +48,7 @@ async function show(order: Name[], built = 0) {
     own.scene = { key: 'galaxy', light, bg: vt, frame, frames: [placedFrame(frame, VT_IDENTITY, 'scene/0')], tree: { roots: [0] }, content: [{}], gasMass: [1], kpcPerUnit: 4.6,
       // No star-forming regions of its own: their maps and light are not tested here.
       hii: { light: [], regions: [], prims: [], rows: new Float32Array(0), firstRow: 0, leaked: [] },
-      eyeRow: VT_FRAME_ROWS + VT_SYSTEM_ROWS + VT_GAS_BLOCK_ROWS, bandsKey: '', tableKey: '' };
+      bandsKey: '', tableKey: '' };
   };
   for (const [i, name] of order.entries()) {
     if (i === built) await arrive();

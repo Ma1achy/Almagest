@@ -3,7 +3,9 @@ import type { AnyKind } from '../engine/kind';
 import { fern } from './fern/index';
 import { laidBuilding } from './laid-building/index';
 import { looseStones } from './loose-stones/index';
+import { spaceShip } from './space-ship/index';
+import { spaceStation } from './space-station/index';
 import { tree } from './tree/index';
 import { template } from './template/index';
 
-export const KINDS: readonly AnyKind[] = [template, looseStones, laidBuilding, tree, fern];
+export const KINDS: readonly AnyKind[] = [template, looseStones, laidBuilding, tree, fern, spaceStation, spaceShip];
