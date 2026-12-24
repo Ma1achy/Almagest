@@ -261,7 +261,12 @@ export class RendererSession {
   /** Follows the switch. The code and its workers load with the first use. */
   private followUniverse(dt: number, fly: FlyInputState): void {
     const on = !!this.obs.universeSky && typeof Worker !== 'undefined';
-    if (!on) { if (this.universeAsked) { this.leaveUniverse(CALLED_OFF); delete this.obs.universeAt; } return; }
+    if (!on) {
+      // Switched off before the opening began: whoever waits for it is told.
+      this.beginning?.done(CALLED_OFF); this.beginning = null;
+      if (this.universeAsked) { this.leaveUniverse(CALLED_OFF); delete this.obs.universeAt; }
+      return;
+    }
     // Undone, or another link, while one is on its way or after one was refused.
     if (this.coming ? this.coming.wish !== this.universeWish() : this.refused && this.refused !== this.universeWish()) this.leaveUniverse(CALLED_OFF);
     if (!this.universeAsked) { this.universeAsked = true; this.openUniverse(); }

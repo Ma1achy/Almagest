@@ -45,6 +45,7 @@ export function paint(d: Dots, m: Digicam): Laid {
     if (m.awake && m.mode === 'time' && !m.page && !m.measure && !e.mapped && e.time().kind !== 'none') d.textEnd(e.time().text, f.edge, f.top, e.time().playing ? GREEN : WHITE);
     if (m.looking) facts(d, e, f, m.further);
   }
+  if (e && m.awake) chosen(d, m, e, laid);
   const begun = laid.zones.length;
   if (m.fresh && m.awake && (!m.page || m.page.id === 'edit') && !e?.mapped) fresh(d, m, f, laid);
   const shown = !e?.mapped && m.awake ? m.universe?.shown() : null; if (shown && f.H >= 330 && !f.narrow) universe(d, f, shown);
@@ -481,7 +482,7 @@ function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
 }
 /** The goal of a flight, or what lies ahead of the middle: green brackets, name, distance and how long at this pace. */
 function aimed(d: Dots, m: Digicam, e: Engine) {
-  if (!e.system || m.mode === 'walk') return;
+  if (!e.system || m.mode === 'walk' || m.aimed()) return;
   const near = e.targets().filter(t => t.at).map(t => ({ t, p: toDots(d, e, t.at!) })), goal = e.trip ? near.find(x => x.t.name === e.trip!.name) : near.filter(x => Math.hypot(x.p[0] - d.w / 2, x.p[1] - d.h / 2) < 40).sort((a, b) => Math.hypot(a.p[0] - d.w / 2, a.p[1] - d.h / 2) - Math.hypot(b.p[0] - d.w / 2, b.p[1] - d.h / 2))[0];
   if (!goal) return;
   const { t, p } = goal, s = Math.min(d.h * .4, Math.max(11, e.size(t.id) * d.h + 5)), pace = e.speed(), time = pace > 0 && !e.trip ? t.distance / pace : 0;
@@ -489,6 +490,16 @@ function aimed(d: Dots, m: Digicam, e: Engine) {
   if (s >= d.h * .4) return;
   brackets(d, p[0], p[1], s, s * .8, Math.min(7, s * .5));
   const y = p[1] + s * .8 + 6; d.text(t.name, p[0] - s, y, GREEN); d.text(say.length(t.distance) + (time > 0 && time < 1e7 ? '  ' + say.duration(time) : ''), p[0] - s, y + 12);
+}
+/** The ball chosen by a click: its brackets, name, distance, and Go. */
+function chosen(d: Dots, m: Digicam, e: Engine, laid: Laid) {
+  const t = m.aimed(); if (!t) return;
+  const [x, y] = toDots(d, e, t.at!), s = Math.min(d.h * .4, Math.max(11, e.size(t.id) * d.h + 5)), far = say.length(t.distance), w = Math.max(measure(t.name), measure(far)) + 4;
+  brackets(d, x, y, s, s * .8, Math.min(7, s * .5));
+  // Beside it, on the side where there is room.
+  const X = Math.round(x + s + 6 + w < d.w - 4 ? x + s + 6 : Math.max(4, x - s - 6 - w)), Y = Math.round(Math.min(d.h - 40, Math.max(4, y - s * .8)));
+  d.text(t.name, X, Y, GREEN); d.text(far, X, Y + 11); d.icon('tri-set', X, Y + 25, GREEN); d.text('Go', X + 8, Y + 23, GREEN);
+  const z: Zone = { id: 'aim-go', label: 'Go to ' + t.name, x: X - 3, y: Y + 18, w: measure('Go') + 14, h: 17, act: () => m.goAim() }; laid.zones.push(z); laid.areas.push(room(z));
 }
 /** [sky, sky at the rim, lines in it, ground, ground at the rim, lines in it]. The second set is the brighter ball. */
 const BALLS = [['#1b2730', '#131c23', '#8fa3ad', '#6b5442', '#4c3b2e', '#c9b39d'], ['#2c7bc8', '#1f5896', '#a1ccfa', '#865735', '#5e3b22', '#d2ad92']].map(s => s.map(c => ink(c)));
