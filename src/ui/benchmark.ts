@@ -152,6 +152,8 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
         },
         cancelled: () => cancelled,
         onProgress: p => {
+          // Started from a link or after a reload, the suite draws before the page's own first picture has come to rest.
+          if (p.run > 0 || /(flight|hold)$/.test(p.stage)) ui.reveal();
           if (!cancelled) show(`${Math.min(p.run + 1, p.runs)} of ${p.runs}, ${minutes(p.remainingMs)} left`, p.fraction, p.stage);
         },
       });

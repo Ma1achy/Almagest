@@ -62,7 +62,7 @@ describe('the benchmark on a page', () => {
   let store: Map<string, string>, reload: ReturnType<typeof vi.fn>, ui: any, hears: Record<string, () => void>, page: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   const wait = async (until: () => unknown, ms = 60000) => { for (let t = 0; t < ms && !until(); t += 50) await vi.advanceTimersByTimeAsync(50); expect(until()).toBeTruthy(); };
   const install = async (search = '') => {
-    vi.resetModules(); (globalThis as any).location.search = search; ui = {running: null, fault: null, touch() {}, wake() {}, tell(t: string) { ui.told = t; }}; // eslint-disable-line @typescript-eslint/no-explicit-any
+    vi.resetModules(); (globalThis as any).location.search = search; ui = {running: null, fault: null, shown: '', touch() {}, wake() {}, reveal() { ui.shown ||= ui.running?.stage ?? 'nothing'; }, tell(t: string) { ui.told = t; }}; // eslint-disable-line @typescript-eslint/no-explicit-any
     const {installBenchmark} = await import('../../src/ui/benchmark');
     return installBenchmark({renderer: page, backend: 'webgpu'} as never, {} as never, ui, () => {});
   };
@@ -76,6 +76,13 @@ describe('the benchmark on a page', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {}); vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+  it('lifts the dark screen of a page opened from a benchmark link once the first run moves', async () => {
+    await install('?benchmark=standard');
+    await wait(() => ui.running?.stage?.endsWith('loading')); expect(ui.shown).toBe('');
+    await wait(() => ui.shown, 400000);
+    expect(ui.running.text).toMatch(/^1 of /); expect(ui.running.stage).toMatch(/(flight|hold)$/);
+  });
 
   it('fails a run once, reloads once, and ends with words and a file when there is still no card', async () => {
     card.dies = 'sun/hst/dpr1';
