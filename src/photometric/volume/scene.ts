@@ -1,0 +1,89 @@
+/** What a scene of the brick tree is made from, and what it is once built (scene-build.ts). */
+import type { Frame } from '../../core/frames';
+import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
+import type { CarriedField } from './carried';
+import type { CarriedBricks } from './carried-gpu';
+import type { VtFill } from './fill';
+import type { VtIsm } from './fill-tables';
+import type { VtGasMaps } from './gas';
+import type { HiiScene } from './hii-gpu';
+import type { VtPlace } from './placement';
+import type { pnGalaxy } from './pn-gpu';
+import type { VtPool, VtPoolBudget } from './pool';
+import type { VtPrimSource } from './prims';
+import type { shellScene } from './remnant-gpu';
+import type { V3, VtContent, VtResidency } from './residency';
+import type { StarlightScene } from './starlight';
+import type { VtTree } from './tree';
+
+/**
+ * Content levels. The sampler reads the gas maps directly (ruling 2), so the
+ * bricks hold only the smooth halo, the nebular channels and the node bounds:
+ * coarse content measured as accurate as deep content on every spec
+ * sightline (abl-cap0-r5) with 15x fewer slots.
+ */
+export const VT_CONTENT_CAP = 0;
+/** Prefetch horizon (s) of the predicted eyes along the camera velocity (6.2). */
+export const VT_PREDICT_S = [0.25, 0.5, 1.0] as const;
+export const VT_BUDGET: VtPoolBudget = { dustSlots: 768 };
+export interface VtDebugNode { lo: V3; edge: number; level: number; missing: boolean }
+export interface VtGalaxy { ctx: GalaxyStructureContext; place: VtPlace; carried?: CarriedField }
+/** What the picture's three channels see of one galaxy, at its own redshift (renderer.ts galaxyBands). */
+export interface GalaxyBands {
+  /** Extinction over tau_V, single-scattering albedo and asymmetry. */
+  k: readonly number[]; albedo: readonly number[]; g: readonly number[];
+  /** 21 cm light of one hydrogen atom (spectra.ts hydrogenLineFlux). */
+  hydrogenLine: readonly number[];
+  /** The compiled band tables: the display's, then each supplementary filter's. */
+  tables: readonly Float32Array[];
+  /** For each of those, the colours of the nebular line groups and of young stars (spectra.ts nebularGroupLight). */
+  nebula: readonly Float32Array[];
+}
+/** Galaxies one scene holds. */
+export const MAX_SYSTEMS = 4;
+export interface VtSceneInput {
+  /** Changes whenever any input below changes (scene version). */
+  key: string;
+  galaxies: VtGalaxy[];
+  catalogue?: { splats: Float32Array; count: number };
+  /** kpc per world unit of the scene. */
+  kpcPerUnit: number;
+  /** The compiled VolumetricUniform (all floats). */
+  vol: Float32Array;
+  ism: VtIsm;
+}
+
+/**
+ * The volumetric uniform a tree is built from: with the dust's own strength
+ * (float 3) whatever the display's dust switch says. The switch acts per frame
+ * (writeFrame), so it never rebuilds the tree.
+ */
+export function vtSceneVolume(vol: Float32Array, dust: number): Float32Array {
+  const out = vol.slice();
+  out[3] = Math.max(dust, 0);
+  return out;
+}
+
+/** A scene in the tree: its galaxies, with all that the march and the fills read of them. */
+export interface VtScene {
+  key: string; hii: HiiScene;
+  tree: VtTree; pool: VtPool; res: VtResidency; fill: VtFill; gas: VtGasMaps;
+  content: VtContent[]; prims: VtPrimSource[][];
+  /** The prims that do not depend on the view; planetary nebulae join them (pn-gpu.ts). */
+  fixed: VtPrimSource[][];
+  /** The catalogue the cluster prims index. */
+  records?: Float32Array;
+  fillData: GPUBuffer; kpcPerUnit: number; light: StarlightScene;
+  /** Gas mass of each galaxy, relative (its share of the dust where galaxies overlap). */
+  gasMass: number[];
+  eyeRow: number; bandsKey: string; tableKey: string; primsAt: number; maxLevel: number;
+  /** The scene's frame, each galaxy's in it, and where they are placed. */
+  frame: Frame; frames: Frame[]; places: VtPlace[]; tables: Float32Array;
+  /** Group VT_GROUP for the march (origin-relative transforms) and for the fills (the tree's own). */
+  bg?: GPUBindGroup; fillBg?: GPUBindGroup;
+  carried: CarriedBricks | null;
+  /** Writes this scene's rows into the buffers every scene shares. Only for the scene that is shown. */
+  commit: () => void;
+  /** What goes into the buffers that every scene shares, once this one is shown. */
+  shared: { shells: ReturnType<typeof shellScene>; pn: ReturnType<typeof pnGalaxy>[]; pnRow: number };
+}
