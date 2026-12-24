@@ -300,6 +300,7 @@ fn forward(lane: u32, offset: u32) {
 
 // Stockham columns. Each lane carries eight values. A quartet combines
 // two binary stages, with the original twiddle and addition order.
+// Values are built with array<...>(...) written out: Safari refuses a list built through its alias.
 alias Quad = array<vec2f,4>;
 alias Octet = array<vec2f,8>;
 fn four(v: Quad, k: u32, inv: bool) -> Quad {
@@ -307,21 +308,21 @@ fn four(v: Quad, k: u32, inv: bool) -> Quad {
   let b = rotate(v[3],2u*k,inv);
   let c = rotate(v[1]+b,k,inv);
   let d = rotate(v[1]-b,k+N/4u,inv);
-  return Quad((v[0]+a)+c,(v[0]-a)+d,(v[0]+a)-c,(v[0]-a)-d);
+  return array<vec2f,4>((v[0]+a)+c,(v[0]-a)+d,(v[0]+a)-c,(v[0]-a)-d);
 }
 fn eight(v: Octet, k: u32, inv: bool) -> Octet {
-  let a = four(Quad(v[0],v[2],v[4],v[6]),2u*k,inv);
-  let b = four(Quad(v[1],v[3],v[5],v[7]),2u*k,inv);
+  let a = four(array<vec2f,4>(v[0],v[2],v[4],v[6]),2u*k,inv);
+  let b = four(array<vec2f,4>(v[1],v[3],v[5],v[7]),2u*k,inv);
   let x = rotate(b[0],k,inv);
   let y = rotate(b[1],k+N/8u,inv);
   let z = rotate(b[2],k+N/4u,inv);
   let w = rotate(b[3],k+3u*N/8u,inv);
-  return Octet(a[0]+x,a[1]+y,a[2]+z,a[3]+w,a[0]-x,a[1]-y,a[2]-z,a[3]-w);
+  return array<vec2f,8>(a[0]+x,a[1]+y,a[2]+z,a[3]+w,a[0]-x,a[1]-y,a[2]-z,a[3]-w);
 }
 fn beginColumn(i: u32, v: Octet, inv: bool) {
   if (N==256u) {
-    let a = four(Quad(v[0],v[2],v[4],v[6]),0u,inv);
-    let b = four(Quad(v[1],v[3],v[5],v[7]),0u,inv);
+    let a = four(array<vec2f,4>(v[0],v[2],v[4],v[6]),0u,inv);
+    let b = four(array<vec2f,4>(v[1],v[3],v[5],v[7]),0u,inv);
     for (var t=0u; t<4u; t++) {
       line[4u*i+t] = a[t];
       line[4u*i+t+N/2u] = b[t];

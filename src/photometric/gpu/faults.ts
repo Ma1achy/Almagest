@@ -5,11 +5,16 @@
  * 1. The first refusal of a frame turns on careful frames: every pass is sent alone, inside error scopes of its own. So the next
  *    refusal names its pass and costs that pass only.
  * 2. A pass that failed twice is left out until the scene or a setting changes, and then gets one more try.
+ *    Without it the picture is still true, or a stand-in takes its place, or there is no true picture (pass-graph.ts `without`): then the
+ *    last whole one stays and the page says so. A refused frame is covered by that one at once: passes sent after the refused one have
+ *    drawn from what an earlier frame left.
  * 3. An error that belongs to no pass, twice, stops the drawing until the view, scene or a setting changes.
  *
  * Every failure is said once in the console, with its full text. In normal running a frame costs nothing extra: no scope a pass, no
  * submission a pass.
  */
+
+import { lastWords, refusedPipelines } from './last-words';
 
 /** Clean frames after which a careful renderer goes back to one submission a frame. */
 export const CAREFUL_FRAMES = 60;
@@ -17,8 +22,8 @@ export const CAREFUL_FRAMES = 60;
 export const STRIKES = 2;
 /** A stopped renderer tries a changed view at most this often. */
 export const RETRY_MS = 500;
-/** Without one of these, where the view needs it, there is no picture at all: the display reads what the telescope leaves and nothing else. */
-const LAST = new Set(['telescope', 'compose-display', 'film']);
+/** These put the picture on the screen. What the others are missed for is said where they are declared (pass-graph.ts `without`). */
+const LAST = new Set(['compose-display', 'film']);
 /** Texts kept for reports. */
 const KEPT = 40;
 /** What belongs to no pass. */
@@ -71,7 +76,9 @@ export class Faults {
   }
 
   /** The device refused commands. Returns whether the next frame will differ from this one, so that it is worth drawing. */
-  refuse(where: string, message: string): boolean {
+  refuse(where: string, said: string): boolean {
+    // The compiler's own words, where the device now only says that something is invalid.
+    const message = [lastWords(said), ...(/invalid/i.test(said) ? refusedPipelines : [])].join('\n');
     this.refused++;
     const named = /^(?:Display frame, )?pass '(.+)'$/.exec(where)?.[1];
     // Some browsers put our label into the message; it is a hint for the reader, not a verdict: only a pass sent alone is judged.
@@ -108,6 +115,12 @@ export class Faults {
     return true;
   }
 
+  /** The frame had no true picture for want of this pass, and nothing was put on the screen: no more frames until the view, the scene or a setting changes. */
+  blank(pass: string): void {
+    const why = [...this.out].find(([p]) => p === pass || p === `${pass}, plain`)?.[1] ?? [...this.out.values()][0] ?? '';
+    this.stopped ||= `pass '${pass}' is left out${why ? `: ${why}` : ''}`;
+  }
+
   /** A frame came back without any error. */
   clean(): void { if (this.careful && !--this.careful) for (const p of [...this.strikes.keys()]) if (!this.out.has(p)) this.strikes.delete(p); }
 
@@ -120,7 +133,7 @@ export class Faults {
     if (key === this.outAt) return false;
     // One more failure is enough now, and it costs that pass alone.
     for (const p of this.out.keys()) this.strikes.set(p, STRIKES - 1);
-    if ([...LAST].some(p => this.out.has(p))) this.stopped = this.stoppedAt = '';
+    this.stopped = this.stoppedAt = '';
     this.out.clear(); this.outAt = '';
     this.careful = CAREFUL_FRAMES;
     return true;
@@ -136,7 +149,8 @@ export class Faults {
     if (view() === this.stoppedAt) return false;
     this.stopped = this.stoppedAt = '';
     this.strikes.set(FRAME, STRIKES - 1);
-    for (const p of LAST) if (this.out.delete(p)) { this.strikes.set(p, STRIKES - 1); this.careful = CAREFUL_FRAMES; }
+    // Another view may do without the pass; if not, one more refusal costs that pass alone.
+    for (const p of [...this.out.keys()]) { this.out.delete(p); this.strikes.set(p, STRIKES - 1); this.careful = CAREFUL_FRAMES; }
     return true;
   }
 

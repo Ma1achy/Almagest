@@ -1357,6 +1357,7 @@ export class RenderResources {
           size: 16 * (6 * 16384 + Math.ceil(width / 16) * Math.ceil(height / 16)) }); // field-tiles.wgsl: knots, then tiles
         this.telescope = new TelescopePass(this.device, width, height, this.lease,
           this.mobile ? () => this.tileEntriesBuf! : undefined);
+        this.telescope.onRefused = why => this.owner.faults.say(why);
         this.telescope.onPlan = () => {
           // A stationary, frozen-noise frame can otherwise take the detector
           // shortcut forever. Re-enter prepare to install the worker result
@@ -3050,6 +3051,7 @@ export class RenderResources {
       }
     }
     ctx.displayTarget = targetView;
+    ctx.lack = this.lack = { none: '' };
     let tsMask = 0;
     // The stars that came are kept, all else waits, and the canvas is not touched: the picture before stays on it.
     if (this.holding) tsMask = lodWarmupGraph.execute(enc, ctx);
@@ -3093,8 +3095,10 @@ export class RenderResources {
         backingFog: obs.filmBackingFog, pressureMarks: obs.filmPressureMarks, frameNumber: obs.filmFrameNumber,
         crop: obs.filmCrop ?? 1, frame: obs.detectorFrame ?? params.seed, exposure: obs.filmExposureIndex ?? (grainPerExposure(film,obs.filmGrainPerExposure) ? this.exposureSeed : 0),
       }, false, this.filmTimestamps(ctx.tsOn), Boolean(sceneChanged));
-      if (!ctx.guard) drawFilm();
+      if (this.lack.none) { /* No true light to expose the film with. */ }
+      else if (!ctx.guard) drawFilm();
       else if (!ctx.guard.skips('film')) ctx.guard.run('film', drawFilm);
+      else this.lack.none = 'film';
     } else if (supplements.length) {
       // Queue writes happen before submission. Encode the layer selector
       // between draws so each sees its own LUT and the same spawned stars.
@@ -3160,6 +3164,8 @@ export class RenderResources {
     };
   }
 
+  /** The pass for want of which this frame has no true picture. */
+  private lack = { none: '' };
   /** This frame draws nothing new: shaders it needs are being made. */
   private holding = false;
   /** The film, or the layers, whose shaders are being made. */
@@ -3361,12 +3367,12 @@ export class RenderResources {
     this.frameSeconds = Infinity;
     this.dustVolume.converge = false;
     this.deferOptics = false;
-    if (dark && !this.holding) {
+    if (dark && !this.holding && !this.lack.none) {
       const guard = this.frameCtx.guard, draw = () => this.encodeDarkMatter(enc, target(), params, camera, obs);
       if (darkOnly(obs) || !guard) draw();
       else if (!guard.skips('dark matter')) guard.run('dark matter', draw);
     }
-    if (byHand) { const guard = this.frameCtx.guard, draw = () => byHand.encode(enc, canvas(), camera, obs.drawn!, { balls: this.body.frame?.balls, between: this.frameCtx.between }); if (guard) guard.run('drawn', draw); else draw(); }
+    if (byHand && !this.lack.none) { const guard = this.frameCtx.guard, draw = () => byHand.encode(enc, canvas(), camera, obs.drawn!, { balls: this.body.frame?.balls, between: this.frameCtx.between }); if (guard) guard.run('drawn', draw); else draw(); }
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;
@@ -3374,7 +3380,7 @@ export class RenderResources {
       enc.copyBufferToBuffer(this.tsResolveBuf, 0, dstBuf, 0, TIMESTAMP_FRAME_BYTES);
     }
 
-    const whole = !this.holding && !this.dustAccumulating && !this.telescope?.pending && !stats.spawnsThisFrame, picture = this.keep;
+    const whole = !this.holding && !this.lack.none && !this.dustAccumulating && !this.telescope?.pending && !stats.spawnsThisFrame, picture = this.keep;
     // The shaders of other telescopes and of film cameras come after the first picture, behind what this view still needs.
     if (!this.holding && !this.restAsked && !snapshot) {
       this.restAsked = true;
@@ -3400,7 +3406,8 @@ export class RenderResources {
     clock.track(done, 'frame', clock.estimate('frame'), march.pixels, march.band, sound);
     const timedPixels = this.dustVolume.timedPixels;
     if (this.sketch && !this.holding && this.lastModelKey === this.sketch.key) this.sketch.shown = true;
-    this.owner.submitted(done, !this.holding);
+    this.owner.submitted(done, !this.holding && !this.lack.none);
+    if (this.lack.none) this.owner.noPicture(this.lack.none);
     void done.then(() => {
       if (lease.active) this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
     }, lease.fail);
@@ -3457,9 +3464,21 @@ export class RenderResources {
     return telemetry;
   }
 
+  /**
+   * The encoder of a frame that is one submit: kept light developed again, or dark matter alone. What the frame before left in the context would cut and
+   * send that frame's encoder, which is finished: whoever draws after it, as a drawn mode does, was then refused.
+   */
+  private shortFrame(): GPUCommandEncoder {
+    const device = this.device!, { enc, send } = splitEncoder(device, commands => device.queue.submit([commands])), ctx = this.frameCtx;
+    ctx.cut = ctx.between = undefined;
+    ctx.lack = this.lack = { none: '' };
+    ctx.guard = this.owner.faults.guard((label, run) => this.lease!.scope(label, run), send);
+    return enc;
+  }
+
   /** Dark matter alone: it neither shines nor blocks, so no other pass runs. */
   private encodeDarkFrame(): ReturnType<RenderResources['encodeSingleDisplayFrame']> {
-    const enc = this.device!.createCommandEncoder();
+    const enc = this.shortFrame();
     return { enc, tsMask: 0, activeSplatCount: 0,
       stats: { activeL0: 0, activeL1: 0, activeL2: 0, residentBlocks: 0, maxBlocks: this.hierarchy.maxBlocks, cacheHits: 0,
         cacheMisses: 0, spawnsThisFrame: 0, visibleBricks: 0, culledBricks: 0 },
@@ -3483,7 +3502,7 @@ export class RenderResources {
   private encodeDetectorFrame(previous: FrameTelemetry, target: () => GPUTextureView, timed: boolean, obs: ObsState) {
     const start = performance.now();
     let reweighted = false;
-    const enc = this.device!.createCommandEncoder();
+    const enc = this.shortFrame();
     const ctx = this.frameCtx;
     ctx.displayTarget = target;
     ctx.tsOn = timed;
@@ -4072,6 +4091,7 @@ export class RenderResources {
       ctx.fixtureReadback = { buffer: readBuf, bytes: w * h * 16 };
     }
     ctx.deferDust = true;
+    const lack = ctx.lack = { none: '' };
     this.dustVolume.converge = true;
     try {
       graph.execute(enc, ctx, { through: dustVolumePass.name });
@@ -4096,6 +4116,7 @@ export class RenderResources {
         group = this.lease!.scope('Dust march', () => this.dustVolume.encodeGroup(next));
       }
       this.lease!.scope('Readback frame', () => graph.execute(enc, ctx, { after: dustVolumePass.name }));
+      if (lack.none) throw new Error(`No measurement: pass '${lack.none}' is left out after an error`);
       dev.queue.submit([enc.finish()]);
       freeRetired(dev);
       clock.track(dev.queue.onSubmittedWorkDone(), 'frame', clock.estimate('frame'), group.pixels, group.band);

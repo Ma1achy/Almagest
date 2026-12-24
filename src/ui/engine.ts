@@ -22,6 +22,9 @@ import { showStatus } from '../status-banner';
 import { USUAL_UNIVERSE, isUniverse, seedOf, universeOf } from '../names/universe';
 import { FIRST, STARTING, Universes, fromFile, randomSeed, toFile } from './universes';
 import { UniversePage } from './universe-page';
+import { DatePage } from './date-page';
+import { ChangesPage } from './changes-page';
+import { chart } from './chart';
 import type { Digicam } from './digicam';
 import type { Start } from '../session/universe';
 import * as film from './film-parts';
@@ -703,6 +706,9 @@ export class Engine {
     else { const c = this.control('mTime'); if (c?.range) c.write!(Math.min(c.range[1], Math.max(c.range[0], Number(c.read!()) + d * .1))); }
     this.changed();
   }
+  /** The clock of the scene, and that of a kept view, as milliseconds since 1970. */
+  unix() { return toUnixMs(this.session.clock.now); }
+  unixOf(moment: string) { return toUnixMs(BigInt(moment)); }
   toDate(ms: number) { this.setMoment(fromUnixMs(ms)); this.changed(); }
 
   // ---------------------------------------------------------------- colours and exposure
@@ -722,6 +728,9 @@ export class Engine {
   /** The universes made on this device. They come with the engine, so that the first screen stays small. */
   shelf = new Universes();
   readonly universes = { first: FIRST, starting: STARTING, seedOf: universeOf, random: randomSeed, toFile, fromFile };
+  datePage(m: Digicam) { return new DatePage(m); }
+  /** Draws the map (chart.ts). */ readonly chart = chart;
+  changesPage(m: Digicam) { return new ChangesPage(m); }
   universePage(m: Digicam, store?: Pick<Storage, 'getItem' | 'setItem'>) { this.shelf = new Universes(store); return new UniversePage(m); }
   /** Seed of the universe one is in. */
   get universe(): number { return seedOf(this.session.obs); }

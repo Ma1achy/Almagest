@@ -113,6 +113,8 @@ export class LookPass {
   }
 
   get active() { return this.passes.length > 0; }
+  /** No look in this frame: its passes were left out. `write` brings it back. */
+  off() { this.device.queue.writeBuffer(this.uniform, 0, lookUniform(undefined, 0, 1)); this.last = ''; }
 
   encode(enc: GPUCommandEncoder, timestampWrites?: GPUComputePassTimestampWrites) {
     if (!this.passes.length) return;

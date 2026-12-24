@@ -227,7 +227,8 @@ export const FRAME_RESOURCES = {
 } as const satisfies Record<string, ResourceDecl>;
 
 type R = keyof typeof FRAME_RESOURCES;
-type FramePass = PassDecl<FrameContext> & { reads: readonly R[]; writes: readonly R[] };
+/** A pass of the frame must say what the picture is without it: one that says nothing does not compile. */
+type FramePass = PassDecl<FrameContext> & { reads: readonly R[]; writes: readonly R[]; without: NonNullable<PassDecl<FrameContext>['without']> };
 
 const blocks = (n: number): number => Math.ceil(Math.max(n, 1) / 64);
 
@@ -254,6 +255,7 @@ function compute(
 /** LOD child synthesis, one compute pass per child level (timestamp slots 0..4). */
 export const lodSpawnPass: FramePass = {
   name: 'lod-spawn',
+  without: 'none',
   reads: ['lodUniform', 'spawnQueue'],
   writes: ['splats'],
   enabled: (ctx) => ctx.lodDispatches.length > 0,
@@ -276,6 +278,7 @@ export const lodSpawnPass: FramePass = {
 /** Pass 1a: clear tile counts and cursors. */
 export const clearTilesPass: FramePass = {
   name: 'clear-tiles',
+  without: 'none',
   reads: ['obs'],
   writes: ['tileCounts', 'tileCursors'],
   timestampSlots: [5],
@@ -293,6 +296,7 @@ export const clearTilesPass: FramePass = {
 /** Pass 1d: ellipsoid setup, band LUT and tile counting. */
 export const cullCountPass: FramePass = {
   name: 'cull-count',
+  without: 'none',
   needs: ['clear-tiles'],
   reads: ['obs', 'splats', 'residuals', 'bandLut', 'lodWeights', 'camOptics'],
   writes: ['projPrims', 'tileBounds', 'tileCounts', 'dustEmit'],
@@ -304,6 +308,7 @@ export const cullCountPass: FramePass = {
 /** A star system's spheres and suns as one layer, before the march, which skips what they hide (slot 7). */
 export const bodyTracePass: FramePass = {
   name: 'body-trace',
+  without: 'none',
   reads: ['bodies'],
   writes: ['layer'],
   timestampSlots: [7],
@@ -314,6 +319,7 @@ export const bodyTracePass: FramePass = {
 /** What the things near the eye hide from the strongest sun, where that has changed (engine/light). Before all that lights ground or things. */
 export const sunViewPass: FramePass = {
   name: 'sun-view',
+  without: 'less',
   reads: ['bodies'],
   writes: ['sunView'],
   enabled: (ctx) => !!ctx.b.items?.shades,
@@ -323,6 +329,8 @@ export const sunViewPass: FramePass = {
 /** Things on and between the spheres, joined with their layer: seen, lit and joined strip by strip (engine/surface/host.ts). */
 export const itemsPass: FramePass = {
   name: 'items',
+  // Its things are joined to the spheres' layer, which stays as it is.
+  without: 'less',
   reads: ['bodies', 'sunView', 'layer'],
   writes: ['layer'],
   enabled: (ctx) => !!ctx.b.items?.on,
@@ -332,6 +340,7 @@ export const itemsPass: FramePass = {
 /** The dust and light between the eye and that system: a few rays (slot 8). */
 export const layerFrontPass: FramePass = {
   name: 'layer-front',
+  without: 'none',
   reads: ['obs', 'bodies', 'dustEmit', 'turb3d', 'dustVolume'],
   writes: ['layerFront'],
   timestampSlots: [8],
@@ -342,6 +351,7 @@ export const layerFrontPass: FramePass = {
 /** Pass 1d': dust clipmap deposit and resolve (slot 30), then the half-resolution dust march (slot 29). */
 export const dustVolumePass: FramePass = {
   name: 'dust-volume',
+  without: 'none',
   reads: ['obs', 'volUniform', 'splats', 'residuals', 'lodWeights', 'dustEmit', 'turb3d'],
   writes: ['dustVolume'],
   timestampSlots: [29, 30],
@@ -357,6 +367,8 @@ export const dustVolumePass: FramePass = {
 /** Pass 1e: Extract bright unresolved point stars from projPrims into pyramid brightList. */
 export const extractBrightStarsPass: FramePass = {
   name: 'extract-bright-stars',
+  // The stars stay in the raster.
+  without: 'less',
   needs: ['cull-count'],
   reads: ['obs', 'projPrims', 'tileBounds', 'dustVolume', 'autoExpState', 'layer'],
   writes: ['projPrims'],
@@ -364,6 +376,8 @@ export const extractBrightStarsPass: FramePass = {
     !!ctx.telescope?.activePyramid &&
     ctx.telescope.layerCount === 0 &&
     !ctx.filterRaster &&
+    // Only the telescope draws them again.
+    !ctx.telescope.cannot && !ctx.guard?.skips('telescope') &&
     !!ctx.b.brightExtractArgs,
   encode: (enc, ctx) => {
     const a = ctx.b.brightExtractArgs!;
@@ -384,6 +398,7 @@ export const extractBrightStarsPass: FramePass = {
 /** Pass 2: single-workgroup exclusive prefix sum across tiles. */
 export const prefixTilesPass: FramePass = {
   name: 'prefix-tiles',
+  without: 'none',
   needs: ['cull-count'],
   reads: ['obs', 'tileCounts'],
   writes: ['tileOffsets', 'spillDispatch'],
@@ -394,6 +409,7 @@ export const prefixTilesPass: FramePass = {
 /** Pass 3: atomic scatter into contiguous per-tile slices. */
 export const scatterTilesPass: FramePass = {
   name: 'scatter-tiles',
+  without: 'none',
   needs: ['prefix-tiles'],
   reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'projPrims', 'tileCounts'],
   writes: ['tileEntries', 'tileCursors', 'tileCounts'],
@@ -417,6 +433,7 @@ function dispatchBands(pass: GPUComputePassEncoder, ctx: FrameContext, groups: G
 /** Rank short lists directly, then use the prefix index for longer runs. */
 export const sortTilesPass: FramePass = {
   name: 'sort-tiles',
+  without: 'none',
   needs: ['scatter-tiles'],
   reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'tileEntries', 'spillDispatch'],
   writes: ['tileOffsets', 'tileEntries'],
@@ -436,6 +453,7 @@ export const sortTilesPass: FramePass = {
 /** Pass 5: 16x16 front-to-back f32 radiative integrator into the emission and transmittance buffers. */
 export const rasterTilesPass: FramePass = {
   name: 'raster-tiles',
+  without: 'none',
   // Unsorted lists have the same form and blend in the wrong order.
   needs: ['sort-tiles'],
   reads: [
@@ -468,6 +486,7 @@ export const rasterTilesPass: FramePass = {
 /** Pass 5e: 4x4 block log2-luminance histogram and current-frame metering, one compute pass. */
 export const autoExposurePass: FramePass = {
   name: 'auto-exposure',
+  without: 'none',
   reads: ['obs', 'autoExpUniform', 'telescopeFlux'],
   writes: ['autoExpHist', 'autoExpState'],
   timestampSlots: [18],
@@ -498,6 +517,7 @@ export const autoExposurePass: FramePass = {
 /** Far wings of light much brighter than white. The meter comes first: it does not see them, so they cannot make it swing. */
 export const wingsPass: FramePass = {
   name: 'telescope-wings',
+  without: 'less',
   reads: ['obs', 'telescopeFlux', 'autoExpState'],
   writes: ['telescopeFlux'],
   enabled: (ctx) => !!ctx.telescope?.hasWings && !!ctx.b.brightExtractArgs && !ctx.filterRaster,
@@ -507,6 +527,8 @@ export const wingsPass: FramePass = {
 /** Glare and local contrast of a developed look (timestamp slot 15). */
 export const lookPass: FramePass = {
   name: 'look',
+  // The same light, developed plainly.
+  without: { encode: (_, ctx) => ctx.b.look?.off() },
   reads: ['obs', 'telescopeFlux', 'autoExpState'],
   writes: ['look'],
   timestampSlots: [15],
@@ -529,6 +551,8 @@ const COMPOSE_READS: readonly R[] = [
 /** Pass 6: detector and tone mapping into the canvas (timestamp slot 16). */
 export const composeDisplayPass: FramePass = {
   name: 'compose-display',
+  without: 'none',
+  shows: true,
   reads: ['telescopeFlux', 'obs', 'skyExtra', 'camOptics', 'autoExpState'],
   writes: ['displayTarget'],
   timestampSlots: [16],
@@ -571,6 +595,7 @@ export const composeDisplayPass: FramePass = {
 /** Pass 6, linear variant: the same shader's linear entry into an rgba32float target. Untimed. */
 export const composeLinearPass: FramePass = {
   name: 'compose-linear',
+  without: 'none',
   reads: COMPOSE_READS,
   writes: ['linearTarget'],
   encode: (enc, ctx) => {
@@ -596,6 +621,7 @@ const scenePass: FramePass = {
   ...composeLinearPass,
   reads: [...COMPOSE_READS, 'telescopeFlux'],
   name: 'scene',
+  without: 'none',
   writes: ['sceneTarget'],
   enabled: (ctx) => !!ctx.telescope && !ctx.filterRaster,
   timestampSlots: [19],
@@ -604,6 +630,7 @@ const scenePass: FramePass = {
 /** The display scene: tiled field and scene radiance straight into the telescope input. */
 const sceneTilesPass: FramePass = {
   name: 'scene',
+  without: 'none',
   reads: [...COMPOSE_READS, 'tileCursors', 'dustVolume'],
   writes: ['sceneTarget'],
   enabled: (ctx) => !!ctx.telescope && !ctx.filterRaster,
@@ -630,6 +657,9 @@ const sceneTilesPass: FramePass = {
 
 export const telescopePass: FramePass = {
   name: 'telescope',
+  // The same light without the blur. With several filters its input holds only one of them.
+  without: { when: (ctx) => !!ctx.telescope?.copies && !ctx.filterRaster, encode: (enc, ctx) => ctx.telescope!.encodePlain(enc) },
+  unable: (ctx) => ctx.telescope?.cannot ?? '',
   reads: ['sceneTarget', 'fgEmission'],
   writes: ['telescopeFlux'],
   enabled: (ctx) => !!ctx.telescope,
@@ -668,6 +698,7 @@ const linearOutputPass: FramePass = {
 /** Copies the linear target into its mappable buffer (256-byte aligned rows). */
 export const linearReadbackPass: FramePass = {
   name: 'linear-readback',
+  without: 'none',
   reads: ['linearTarget'],
   writes: ['linearReadback'],
   encode: (enc, ctx) => {
@@ -684,6 +715,7 @@ export const linearReadbackPass: FramePass = {
 /** Copies the raw rasteriser emission buffer for the parity fixtures. */
 export const fixtureReadbackPass: FramePass = {
   name: 'fixture-readback',
+  without: 'none',
   reads: ['fgEmission'],
   writes: ['fixtureReadback'],
   encode: (enc, ctx) => {
@@ -745,7 +777,8 @@ export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.displa
 export const linearGraph = new PassGraph<FrameContext, LinearTapName>(
   'linear',
   FRAME_RESOURCES,
-  [...TELESCOPE_PASSES, scenePass, telescopePass, autoExposurePass, linearOutputPass, linearReadbackPass],
+  // Measured light is blurred as the telescope blurs it, or not handed out.
+  [...TELESCOPE_PASSES, scenePass, { ...telescopePass, without: 'none' }, autoExposurePass, linearOutputPass, linearReadbackPass],
   LINEAR_TAPS,
 );
 
