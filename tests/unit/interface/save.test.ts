@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { faultWords } from '../../../src/app/interface';
+import { travels } from '../../../src/ui/capture';
+import type { SavedView } from '../../../src/ui/engine';
 import { zip } from '../../../src/ui/zip';
 import { png, rig } from './rig';
 
@@ -51,9 +53,22 @@ it('chooses by finger, all, none, and Back leaves the choosing first', async () 
 });
 it('writes an archive that another program unpacks to the same files', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'almagest-zip-')), path = join(dir, 'a.zip');
-  writeFileSync(path, Buffer.from(await (await zip([1, 2].map(n => ({ name: `ä-${n}.png`, file: file(n), when: 1.7e12 })))).arrayBuffer()));
+  writeFileSync(path, Buffer.from(await (await zip([1, 2].map(n => ({ name: `ä-${n}.png`, file: file(n) })))).arrayBuffer()));
   execFileSync('python3', ['-I', '-c', 'import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\n[open(sys.argv[2]+"/"+str(i),"wb").write(z.read(n)) for i,n in enumerate(z.namelist())]\nassert z.namelist()==["\\u00e4-1.png","\\u00e4-2.png"]', path, dir]);
   for (const n of [1, 2]) expect([...readFileSync(join(dir, String(n - 1)))]).toEqual(await bytes(file(n)));
+});
+it('lets no name and no date of this device travel in a file', () => {
+  const { engine } = gallery(), v = engine.saved(), out = travels(v), { name, when, ...rest } = v;
+  expect(name).toBeTruthy(); expect(when).toBeGreaterThan(0); expect(out).toEqual(rest); expect(Object.keys(out)).not.toContain('name'); expect(JSON.stringify(out)).not.toContain(String(when));
+});
+it('opens a place that has no name, and one of before that has', () => {
+  for (const change of [travels, (v: SavedView) => v]) {
+    const { m, engine } = gallery(); engine.surprise(); const made = engine.name(), v = change(engine.saved()) as SavedView, later = gallery();
+    later.m.openPicture(v); expect(later.engine.name()).toBe(made); expect(later.m.told?.text).toBe('Back at ' + made); m.touch();
+  }
+});
+it('names the file of a picture that no album could keep without its date', async () => {
+  const { m, out } = gallery(); m.pictures[0] = { ...m.pictures[0]!, id: -3 }; m.act('save'); await settled(); expect(out[0]!.name).toBe('almagest-spiral-3.png');
 });
 it('tells a browser that lost the graphics card from one that never had WebGPU', () => {
   vi.stubGlobal('navigator', {}); expect(faultWords('Graphics unavailable. No graphics adapter available')).toMatch(/has no WebGPU/);
