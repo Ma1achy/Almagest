@@ -6,6 +6,7 @@ import { MARKS, MODES, type Digicam, type Dir } from './digicam';
 import type { Engine } from './engine';
 import type { Row } from './rows';
 import * as say from './say';
+import type { Bar } from './wait';
 import { add, cross, dot, len, unit, type V3 } from './travel';
 
 export interface Zone extends Box {
@@ -44,8 +45,8 @@ export function paint(d: Dots, m: Digicam): Laid {
   }
   if (m.page && !e?.mapped) list(d, m, f, laid);
   wheel(d, m, f, laid);
-  bottom(d, m, f, laid);
-  laid.said = [m.told?.text, ...m.state()].filter(Boolean).join(', ');
+  bottom(d, m, f, laid); const bar = m.wait.bar; if (bar) waiting(d, m, bar, f, laid);
+  laid.said = [m.told?.text, bar?.failed ? bar.failed.file + ' did not load' : bar?.word, ...m.state()].filter(Boolean).join(', ');
   d.finish();
   return laid;
 }
@@ -105,7 +106,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   };
   if (!m.awake) {
     if (m.told) { const t = m.told; d.textEnd(t.text, f.cx - 16, f.cy - 3, t.colour === 'green' ? GREEN : t.colour === 'amber' ? AMBER : WHITE); }
-    else if (!e && m.starting) d.textEnd(m.starting, f.cx - 16, f.cy - 3);
+    else if (!e && m.starting && !m.wait.bar) d.textEnd(m.starting, f.cx - 16, f.cy - 3);
     return;
   }
   if (m.question) bits.push(words(m.question, AMBER));
@@ -415,6 +416,19 @@ function fault(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   lines.forEach((t, i) => d.textEnd(fit(t, f.W - 20), x, y + i * 12, AMBER));
   if (m.fault!.retry) { const again = m.fault!.label ?? 'Try again', w = measure(again); d.rect(x - w - 4, f.H - 26, w + 8, 13, WHITE); d.text(again, x - w, f.H - 23, BLACK); laid.zones.push({ id: 'retry', label: again, x: x - w - 6, y: f.H - 30, w: w + 12, h: 20, act: () => m.fault?.retry?.() }); }
   laid.said = m.fault!.text;
+}
+/** How far something is that is waited for: beside the sign at rest, under the bottom line otherwise. */
+function waiting(d: Dots, m: Digicam, b: Bar, f: Frame, laid: Laid) {
+  const rest = !m.awake, left = !rest && f.narrow, w = b.small ? 40 : f.narrow ? 64 : 90, right = rest ? f.cx - 16 : f.cx - 66, y = rest ? f.cy - 3 + (m.told ? 14 : 0) : f.H - 14, x = left ? 8 : right - w;
+  if (b.failed) {
+    const again = measure('Retry'), most = left ? f.cx - 66 : right - again - 14, full = b.failed.file + ' did not load', text = measure(full) > most ? fit(b.failed.file + ' failed', most) : full, at = left ? 8 : right - again - 10 - measure(text), X = left ? 12 : right - again;
+    d.text(text, at, left ? y - 15 : y, AMBER); d.rect(X - 4, y - 3, again + 8, 13, WHITE); d.text('Retry', X, y, BLACK);
+    laid.zones.push({ id: 'retry-file', label: 'Retry', x: X - 6, y: y - 6, w: again + 12, h: 19, act: b.failed.retry }); return;
+  }
+  if (b.small) d.rect(x, y + 3, w, 2, DIM); else d.frame(x, y + 1, w, 6, WHITE);
+  if (b.small) d.rect(x, y + 3, Math.round(w * b.share), 2, GREEN); else d.rect(x + 2, y + 3, Math.round((w - 4) * b.share), 2, GREEN);
+  const said = b.word + (b.amount ? ' ' + b.amount : '');
+  if (left) d.text(fit(said, f.cx - 66), x, y - 11); else d.textEnd(fit(said, x - 12), x - 6, y);
 }
 function running(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const r = m.running!, w = Math.min(200, f.W - 20), x = f.W - 10 - w, y = f.H - 34;

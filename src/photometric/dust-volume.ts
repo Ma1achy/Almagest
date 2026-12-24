@@ -767,6 +767,8 @@ export class DustVolume {
   /** Something that was waited for is there. */
   onReady?: () => void;
   /** Not settled, but another frame would look like this one: the march has all its samples (or cannot run yet) and a scene is being built. */
+  /** What the march needs is not there yet: its shaders, or the scene it goes through. */
+  get making(): boolean { return !this.ksPipes || this.enabled && !!this.vt?.awaiting; }
   get waiting(): boolean { return !this.ksPipes || (!!this.vt?.awaiting && (!this.vt.active || !this.enabled || this.accFrames >= DV_ACC_FRAMES)); }
 
   /** Raster bindings 19..21. */

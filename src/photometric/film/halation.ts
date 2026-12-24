@@ -9,10 +9,13 @@ const file=(id:string)=>'../../../data/halation/'+id+'.json';
 const tables=new Map<string,Cache>();
 export const tableIds=Object.keys(files).map(f=>f.slice(file('').length-5,-5));
 export const hasTable=(id:string)=>tables.has(id);
+/** Fetches a table ahead of the import below, so that its coming can be counted. */
+export const ahead:{fetch?:(name:string)=>Promise<void>}={};
 export async function loadTable(id:string) {
   if (tables.has(id)) return;
   const get=files[file(id)];
   if (!get) throw Error('There is no scattering table of the film '+id);
+  await ahead.fetch?.('halation/'+id);
   tables.set(id,await get());
 }
 const decoded=new Map<string,Float64Array[][][]>();

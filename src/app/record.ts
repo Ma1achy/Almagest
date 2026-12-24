@@ -23,7 +23,7 @@ export function record(renderer: PhotometricGalaxyRenderer, seconds: number, off
   const { gpu } = renderer, t0 = performance.now(), now = () => Math.round(performance.now() - t0);
   const events: { at: number; what: string; text: string }[] = [], every: object[] = [], between: number[] = []; let left = 0, last = 0, drawn = gpu.frames, end = false;
   const note = (what: string, text: string) => { if (events.length < MOST) events.push({ at: now(), what, text: plain(text) }); else left++; };
-  const news = (e: Event) => { const { state, text } = (e as CustomEvent<EngineNews>).detail; note(`engine ${state}`, text); };
+  const news = (e: Event) => { const { state, text, progress } = (e as CustomEvent<EngineNews>).detail; if (!progress) note(`engine ${state}`, text); };
   const error = (e: ErrorEvent) => note('error', e.message), refused = (e: PromiseRejectionEvent) => note('unhandled', e.reason instanceof Error ? e.reason.message : String(e.reason));
   addEventListener(ENGINE_EVENT, news); addEventListener('error', error); addEventListener('unhandledrejection', refused);
   const real = { error: console.error, warn: console.warn };

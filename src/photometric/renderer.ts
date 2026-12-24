@@ -18,6 +18,7 @@ import { grainPerExposure } from './film/rig';
 import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
+import { tellProgress } from '../progress';
 import { seenObs, galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { MAX_SYSTEMS, type VtDebugNode } from './volume/host';
 import { subjectOf } from './meter-subject';
@@ -426,6 +427,8 @@ export interface FrameTelemetry {
   /** The dust march is still adding frames to its running mean. */
   /** Nothing was drawn: shaders are being made, and the picture before stays. */
   held?: boolean;
+  /** The whole scene is on the screen, dust and all, however much it still refines. */
+  stands?: boolean;
   /** It still accumulates, but drawing again would show the same: something is being made, and will call. */
   waiting?: boolean;
   dustAccumulating?: boolean;
@@ -2271,11 +2274,16 @@ export class RenderResources {
   private prepared?: PreparedScene;
 
   private pendingKey = '';
+  /** The visitor waits for the scene that is being made: not one made ahead, nor one of a drag. */
+  private awaited = false;
+  private tellMade(done: number) { if (this.awaited) tellProgress({ step: 'make', done, of: 1 }); if (done >= 1) this.awaited = false; }
   private startBuilder() {
     try {
       this.builder = new Worker(new URL('./catalogue-worker.ts', import.meta.url), {type:'module'});
-      this.builder.onmessage = (event: MessageEvent<PreparedScene>) => {
+      this.builder.onmessage = (event: MessageEvent<PreparedScene | { share: number }>) => {
+        if ('share' in event.data) { if (this.awaited) this.tellMade(event.data.share); return; }
         this.pendingSince = 0;
+        this.tellMade(1);
         this.prepared = event.data;
         const ready = this.editReady;
         this.editReady = undefined;
@@ -2326,7 +2334,7 @@ export class RenderResources {
       return params;
     }
     if (this.speculativeKey) {
-      if (this.speculativeKey === key) this.editReady = ready ?? this.editReady;
+      if (this.speculativeKey === key) { this.editReady = ready ?? this.editReady; if (this.pendingSince && !moving) { this.awaited = true; this.tellMade(0); } }
       else this.prepared = undefined;
       // What is wanted now goes before what may be wanted next. A speculative result must never become a scrub sample.
       if (this.speculativeKey !== key && this.pendingSince) this.restartBuilder();
@@ -2361,6 +2369,7 @@ export class RenderResources {
     }
     if (!moving && (this.fresh || !this.currentData)) this.startSketch(params, key);
     this.fresh = false;
+    if (!moving) { this.awaited = true; this.tellMade(0); }
     return sample ?? null;
   }
 
@@ -2380,6 +2389,7 @@ export class RenderResources {
   }
 
   private stopBuilder() {
+    this.tellMade(1);
     this.builder?.terminate();
     this.builder = undefined;
     this.speculativeKey = undefined;
@@ -3355,6 +3365,7 @@ export class RenderResources {
       gpuPasses: this.lastGpuPassTimings,
       dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)) || Boolean(obs.drawn && this.drawn?.waiting),
       held: this.holding,
+      stands: !this.holding && !(this.sketch && this.lastModelKey === this.sketch.key) && !this.dustVolume.making,
       // Marks being made by hand ask for the next frame themselves.
       waiting: this.holding || this.dustVolume.waiting && !this.nearGroups.pending && this.sky.share >= 1 && !stats.spawnsThisFrame && !(obs.drawn && this.drawn?.waiting),
       opticsPending: this.holding || this.telescope?.pending,
