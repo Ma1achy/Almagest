@@ -54,6 +54,8 @@ export function ridges(s: Setup, items: number[], jump: number, width: number) {
     for (const f of found) open.push({ y: f.y, far: f.far, path: [x, f.y] }); } open.forEach(end); }
 
 export function drawLand(s: Setup, S: LandScene, o: { lines?: boolean; way?: 'slope' | 'level' | 'slant' } = {}) {
+  // Land is drawn open: a pen says dark with half the ink a photograph would, and keeps black for a few places.
+  for (let i = 0; i < s.cover.length; i++) { const c = s.cover[i]!, it = s.look.item[i]!; s.cover[i] = s.mode.light ? c * .8 : it === 3 ? .82 * c ** 1.5 : it === 2 || it === 1 ? .92 * c ** 1.7 : c; }
   const l = S.land, flat: P3 = [0, 0, 1], up = (n: P3): P3 => { const h = Math.hypot(n[0], n[1]); return h < .015 ? [.9, .43, 0] : norm([n[0], n[1], -h * h / Math.max(n[2], .1)]); };
   const slope = (_: P3, n: P3) => up(n), level = (_: P3, n: P3): P3 => { const h = Math.hypot(n[0], n[1]); return h < .015 ? [1, 0, 0] : [-n[1] / h, n[0] / h, 0]; }, turn = (a: number) => (_: P3, n: P3): P3 => { const p = slope(_, n), q = cross(n, p); return norm(add(mul(p, Math.cos(a)), q, Math.sin(a))); };
   const cast = (_: P3, n: P3): P3 => { const d: V = [S.sun[0], S.sun[1], 0]; return norm(add(d, n, -dot(d, n))); };

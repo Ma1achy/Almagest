@@ -4,7 +4,7 @@ import { barTipRadius, evalSpiralKinematics, evalSpiralPotentialResponse, evalYo
 import { youngGroups } from '../../src/photometric/physics/young-stars';
 import { Word, metaArchetype, metaComponent } from '../../src/photometric/types';
 import { name, unit } from '../../src/photometric/drawn/chance';
-import { evenOrder, wovenOrder } from '../../src/photometric/drawn/order';
+import { evenOrder, reachOf, wovenOrder } from '../../src/photometric/drawn/order';
 
 export interface Eye { incl: number; az: number; dist: number; focal: number; w: number; h: number; look?: [number, number, number]; roll?: number }
 export const project = (e: Eye, x: number, y: number, z: number): [number, number, number, number] => {
@@ -40,9 +40,9 @@ function points(p: any, g: ReturnType<typeof generateProceduralSplats>, n: numbe
   const N = out.x.length; return { n: N, x: Float32Array.from(out.x), y: Float32Array.from(out.y), z: Float32Array.from(out.z), big: Float32Array.from(out.big), heat: Uint8Array.from(out.heat), id: Uint32Array.from(out.id) };
 }
 
-export function galaxy(preset: string, seed: number, n: number, order: 'woven' | 'even' | 'chance' = 'woven', over: object = {}): Galaxy {
-  const p = defaultParams({ ...(PRESETS as any)[preset], seed, ...over }), g = generateProceduralSplats(p), ctx = g.structureCtx, gas = ctx.gas, P = points(p, g, n, seed), rank = order === 'chance' ? Float32Array.from(P.id, i => unit(i, 77)) : wovenOrder(P.x, P.y, 5, seed);
-  if (order === 'even') rank.set(evenOrder(P.x, P.y, new Float32Array(P.n).fill(.03), seed));
+export function galaxy(preset: string, seed: number, n: number, order: 'woven' | 'even' | 'chance' = 'even', over: object = {}): Galaxy {
+  const p = defaultParams({ ...(PRESETS as any)[preset], seed, ...over }), g = generateProceduralSplats(p), ctx = g.structureCtx, gas = ctx.gas, P = points(p, g, n, seed), rank = order === 'chance' ? Float32Array.from(P.id, i => unit(i, 77)) : order === 'woven' ? wovenOrder(P.x, P.y, 5, seed) : new Float32Array(P.n);
+  if (order === 'even') rank.set(evenOrder(P.x, P.y, reachOf(P.x, P.y, 5, 400), seed));
   // The picture's own light: other points of the same records, so that marks and tone share no chance.
   return { anchors: { ...P, rank }, sky: points(p, g, 3 * n, seed + 1000), arms: p.arms, chi: ctx.winding, rTip: p.bar > .3 ? barTipRadius(ctx) : .22, rEnd: ctx.arms.map(a => a.rMax), bar: p.bar > .3 ? p.barLen : 0, barTurn: p.barAngleDeg * Math.PI / 180, dustPhase: (r: number) => evalSpiralKinematics(ctx, r).dustPhaseRad,
     tau: (x, y) => gas ? gas.tauFaceOn(Math.max(Math.hypot(x, y), .05), Math.atan2(y, x)) : 0,

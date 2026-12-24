@@ -1,4 +1,5 @@
 /** The processor's own pen: marks into an ink page. Twin of the drawn stage's raster. */
+import { edgeOf, type Blot } from './grow';
 import type { Stroke } from './hand';
 
 export type Rgb = readonly [number, number, number];
@@ -43,6 +44,13 @@ export class InkPage {
       if (a > 0 && bite) a = bite(a, i, j);
       if (a > .002) this.put(j * this.w + i, a, c);
     }
+  }
+
+  /** A grown dot: its edge is known by angle. */
+  blot(b: Blot, x: number, y: number, radius: number, turn: number, c: Rgb, alpha: number, bite?: Bite) {
+    const m = radius * 1.9 + 1; if (x < -m || y < -m || x > this.w + m || y > this.h + m || alpha <= 0) return; this.marks++;
+    for (let j = Math.max(0, Math.floor(y - m)); j <= Math.min(this.h - 1, Math.ceil(y + m)); j++) for (let i = Math.max(0, Math.floor(x - m)); i <= Math.min(this.w - 1, Math.ceil(x + m)); i++) {
+      const dx = i + .5 - x, dy = j + .5 - y, r = Math.hypot(dx, dy), e = r > .3 * radius ? edgeOf(b, Math.atan2(dy, dx) - turn) * radius : r + 1; let a = Math.min(1, Math.max(0, e - r + .5)) * Math.min(1, radius * 1.6) * alpha; if (a <= 0) continue; if (bite) a = bite(a, i, j); if (a > .002) this.put(j * this.w + i, a, c); }
   }
 
   /** A long scanned line laid along a path: the sheet's length along it, its height across. `width`: height of the cell in pixels at each point. */
