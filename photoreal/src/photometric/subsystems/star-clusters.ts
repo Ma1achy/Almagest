@@ -370,7 +370,8 @@ export function emitStarClustersSubsystem(
     // Relative birth masses of all slots, dead or alive: their sum is what one cycle of star formation makes.
     const births: number[] = [];
     let birthSum = 0;
-    const cycleMsun = ctx.gas?.tables ? ctx.gas.tables.mH2 / ctx.gas.tables.depletion * sfStr * ASSOCIATION_LIFE * 1e6 : 0;
+    // The gas sets it; the slider only hides young stars near 0, as in hii-nebulae.ts.
+    const cycleMsun = ctx.gas?.tables ? ctx.gas.tables.mH2 / ctx.gas.tables.depletion * smoothstep01(0, .05, sfStr) * ASSOCIATION_LIFE * 1e6 : 0;
 
     const dust = ctx.gas && typeof ctx.gas.sigma === 'function' ? sceneDust(ctx) : undefined;
     for (let i = 0; i < budgets.nObMax; i++) {
