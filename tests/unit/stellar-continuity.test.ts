@@ -3,7 +3,8 @@ import { ClusterFrame } from '../../src/photometric/subsystems/cluster-frame';
 import { defaultCamera } from '../../src/core/camera';
 import { VolumeKind } from '../../src/photometric/types';
 import { expect, it } from 'vitest';
-import { f16BitsToF32, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { f16BitsToF32, generateGalaxySplats, generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
+import { buildGalaxyScene } from '../../src/photometric/scene/galaxy-spec';
 import { GalaxyPotential } from '../../src/photometric/physics/potential';
 import { findScenario } from '../../src/photometric/presets';
 import { stellarLight } from '../../src/photometric/scene/populations';
@@ -26,8 +27,10 @@ const host = { ...PRESETS.spiral, bar: .58, barWidth: .34, armWidth: .14, kpcPer
   nuclearBar: .35, warpStrength: .32, gasFraction: .23, vary: .63, polarRing: .13,
   stellarMixing: .82, discBreakRadius: 2.45, discBreak: .2, warpAngleDeg: 25, ramAngleDeg: 135, polarTiltDeg: 84, ramPressure: .12, companions: .3, enableFractalDust: false, enableHiiNebulae: false };
 
-function catalogue(p: ProceduralGalaxyParams) {
-  const {splats: f} = generateProceduralSplats(p);
+/** The stars of one galaxy, without its gas: a ring or a wind would make a scene of several, each with a gas model of a second. */
+const alone = (p: ProceduralGalaxyParams) => generateGalaxySplats(p, undefined, { exactBudgetMode: false, starburstGain: 1, dustBudget: p.nDustEmit });
+function catalogue(p: ProceduralGalaxyParams, make: (p: ProceduralGalaxyParams) => { splats: Float32Array } = alone) {
+  const {splats: f} = make(p);
   const w = new Uint32Array(f.buffer, f.byteOffset, f.length);
   const points = new Map<number, number[]>();
   for (let i = 0; i < f.length; i += 16) {
@@ -82,6 +85,14 @@ it('recovers the assigned spheroid mass regardless of the other light pools', ()
     }
     expect(luminosity * 1e6 * stellarML(10, 0) / stellarBudget(p).stellarMass).toBeCloseTo(bulge, 5);
   }
+});
+
+it('gives a host with a polar ring the spheroid of its own mass, not of the ring\'s too', () => {
+  const p = { ...host, bulge: .04, enableCameraStars: false }, scene = buildGalaxyScene(p), own = scene.galaxies[0]!.spec.params;
+  expect(scene.galaxies).toHaveLength(2);
+  let luminosity = 0;
+  for (const [key, point] of catalogue(p, generateProceduralSplats)) if (Math.floor(key / 1e7) === SplatComponent.BULGE && key % 1e7 < 100000) luminosity += point[3]!;
+  expect(luminosity * 1e6 * stellarML(10, 0) / stellarBudget(own).stellarMass).toBeCloseTo(.04, 5);
 });
 
 it('crossfades adjacent periodic forces at half an arm', () => {
