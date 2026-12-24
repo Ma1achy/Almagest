@@ -42,7 +42,10 @@ export function paint(d: Dots, m: Digicam): Laid {
     if (m.measure) ruler(d, m, e, f, laid);
     if (m.awake && m.mode === 'camera' && !m.page && !m.measure && !e.mapped) finder(d, m, f, laid);
     if (m.awake && m.mode === 'light' && !m.page && !m.measure && !e.mapped) gauge(d, m, e, f, laid);
-    if (m.awake && m.mode === 'time' && !m.page && !m.measure && !e.mapped && e.time().kind !== 'none') d.textEnd(e.time().text, f.edge, f.top, e.time().playing ? GREEN : WHITE);
+    if (m.awake && m.mode === 'time' && !m.page && !m.measure && !e.mapped && e.time().kind !== 'none') {
+      const t = e.time(), w = measure(t.text); d.textEnd(t.text, f.edge, f.top, t.playing ? GREEN : WHITE);
+      if (t.kind === 'system') { const z: Zone = { id: 'date', label: 'Date', x: f.edge - w - 4, y: f.top - 5, w: w + 8, h: 17, act: () => m.open('date') }; laid.zones.push(z); laid.areas.push(room(z)); }
+    }
     if (m.looking) facts(d, e, f, m.further);
   }
   if (e && m.awake) chosen(d, m, e, laid);
@@ -176,7 +179,7 @@ const ROW = 18, METER = 38;
 function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const p = m.page!, rows = m.rows(), tabs = m.tabs(), z = laid.zones, most = Math.min(f.narrow ? f.W - 20 : 250, f.right - 8), left = f.right - most;
   // The settings, places and Find say what they are by themselves; a thing that is changed is named.
-  if (!['settings', 'places', 'find', 'picture', 'share'].includes(p.id)) d.textEnd(fit(m.title(), most), f.right, f.top - (tabs.length ? 40 : 21));
+  if (!['settings', 'places', 'find', 'picture', 'share', 'date'].includes(p.id)) d.textEnd(fit(m.title(), most), f.right, f.top - (tabs.length ? 40 : 21));
   const subs = m.subs(), bars: Walked[] = laid.bars = [];
   if (tabs.length) bars.push(tabRow(d, tabs, p.tab, p.row === (subs.length ? -2 : -1), f.top - 20, 'tab', f, most, z, (by, to) => m.tab(by, to)));
   let top = f.top;
