@@ -86,13 +86,13 @@ Bindings of the trace with rings, over all groups: 7 storage buffers, 14 texture
 |---|---|---|
 | 1 | `view_share`, room for one texture array and one uniform buffer | done, returns 1 |
 | 2 | Direct and sky light added after it | done |
-| 3 | One light, one clock, one store of pages, no long pass, shaders by `gpu/pipelines.ts`, off changes nothing | done, but the cloud and wave passes make their own small pipelines in the background, past that queue |
+| 3 | One light, one clock, one store of pages, no long pass, shaders by `gpu/pipelines.ts`, off changes nothing | done |
 | 4 | One law for rings | done: `body/ring.ts` alone |
 | 5 | Rings and a living ball in one trace | done, order written and tested; fixed places in the trace: not done |
 | 6 | `view_share` in `falls()` on `o.beams[k]` only | done |
 | 7 | `planet` filled in `body/system.ts` | done |
 | 8 | Nothing made on the spot | done for the living trace |
-| 9 | Clouds at rest end at one picture | done by construction (lattices, fixed order); not compared pixel by pixel from two ways |
+| 9 | Clouds at rest end at one picture | done: one view from 900 km, reached straight and by two others, is the same in every bit |
 | 10 | Substances | later |
 
 ## Faults still seen

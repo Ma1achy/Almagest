@@ -240,6 +240,21 @@ fn life_sea(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> vec3f {
   return o;
 }
 
+// The planes of the cloud may be coarser than the picture. Their distance belongs to the ray through the middle of their own pixel; what two rays side by side
+// share is the height of the cloud. So this pixel's own ray is brought to that height: else the ground beside it would seem to lie before the cloud.
+fn cloud_on_ray(b: Ball, eye: vec3f, d: vec3f, uv: vec2f, place: f32) -> f32 {
+  let there = normalize(vec3f((uv - 0.5) * view.size / view.focal, -1.0));
+  let r = length(eye + there * place);
+  let e = (b.dist - r) * (b.dist + r);
+  let c = dot(eye, d);
+  let q = c * c - e;
+  if (q <= 0.0) { return place; }
+  let root = sqrt(q);
+  // From above, down to it; from below, up to it.
+  let t = select(-e / (c + root), select(place, e / (-c + root), c < 0.0), e > 0.0);
+  return select(place, t, t > 0.0 && abs(t - place) < 0.5 * place);
+}
+
 struct Alive { light: vec3f, through: vec3f, dist: f32 }
 // The whole of a living ball on one ray.
 fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px: f32, pixel: f32) -> Alive {
@@ -255,9 +270,10 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
   var cloud = vec4f(0.0, 0.0, 0.0, 1.0);
   var place = 1e30;
   if (living.clouds != 0u) {
+    let across = vec2f(textureDimensions(t_cloud_place));
     let uv = (vec2f(id) + 0.5) / view.size;
-    cloud = textureSampleLevel(t_cloud, smooth_wrap, uv, 0.0);
-    if (cloud.a < 0.9999) { place = cloud_place(textureLoad(t_cloud_place, vec2u(uv * vec2f(textureDimensions(t_cloud_place))), 0).x); }
+    cloud = textureSampleLevel(t_cloud, smooth_wrap, clamp(uv, 0.5 / across, 1.0 - 0.5 / across), 0.0);
+    if (cloud.a < 0.9999) { let texel = floor(uv * across); place = cloud_on_ray(b, eye, d, (texel + 0.5) / across, cloud_place(textureLoad(t_cloud_place, vec2u(texel), 0).x)); }
   }
   var parts: array<vec4f, 2>;      // light and cover of what is met, near first
   var fars = vec2f(1e30);

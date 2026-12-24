@@ -85,7 +85,7 @@ export class LivingClouds {
         CloudPasses.create(this.device, cloudSources(), cloudAir(air(), R, ground), [...this.pages], block ??= billowBlock(), w, h, { ...cost.set, top }).then(x => {
           this.building = false;
           if (this.gone) { x.destroy(); return; }
-          this.passes?.destroy(); this.passes = x; this.key = key; this.airKey = airKey; this.stood = 0; this.n = 0; this.last = ''; this.fresh = true; this.again();
+          this.passes?.destroy(); this.passes = x; this.key = key; this.airKey = airKey; this.n = 0; this.last = ''; this.fresh = true; this.darken(); this.again();
         }, e => { this.building = false; this.failed = true; console.error('The clouds cannot be drawn.', e); });
       }
       if (!this.passes || key !== this.key) return false;
@@ -93,12 +93,18 @@ export class LivingClouds {
     if (airKey !== this.airKey) { this.airKey = airKey; this.passes.setAir(cloudAir(air(), R, ground)); this.stood = 0; }
     const now = JSON.stringify([v.at, v.altKm, v.right, v.fwd, v.focalPx, v.sun.map(x => Math.round(x * 2e4))]);
     if (now !== this.last) { this.still = false; this.stood = 0; } else this.still = true;
+    // Another light: every slice of shadow is to be renewed.
+    const sun = JSON.stringify(v.sun.map(x => Math.round(x * 2e4))); if (sun !== this.sunOf) { this.sunOf = sun; this.darken(); }
     this.last = now;
     this.view = v;
     const fresh = this.fresh; this.fresh = false;
     if (this.settling) this.again();
     return fresh || this.ready;
   }
+  private sunOf = '';
+  /** Frames until all shadows are of the pages and the sun of now: rays gathered before that would keep what was. */
+  private shading = 0;
+  private darken() { const s = COSTS[this.grade].set; this.shading = Math.ceil(s.lightSlices * CLOUD_PAGES / s.lightPerFrame); this.stood = 0; }
   private fresh = false; private still = false; private view: CloudView | null = null; private gone = false;
 
   private want(p: Planet, globe: Globe, radiusM: number, v: CloudView, side: number): void {
@@ -116,7 +122,7 @@ export class LivingClouds {
       this.job = false; this.hours = hours;
       pages.forEach((x, i) => { if (x) { this.pages[i] = x; this.pagesOf[i] = at[i]!; } });
       if (this.passes && this.passes.radius === R) this.passes.setPages(pages);
-      this.stood = 0; this.again();
+      this.darken(); this.again();
     });
   }
   private sideOf = 0; private finest = 0; private globeOf: Globe | null = null;
@@ -128,6 +134,7 @@ export class LivingClouds {
     if (this.still && this.stood === 1) { x.cut(); this.n = 0; }
     this.n++;
     x.frame(enc, cam, v.sun, this.n, this.still && this.stood > 1, false);
+    if (this.shading > 0) { this.shading--; return; }
     this.stood++;
   }
   /** Of the frame now being drawn. */
