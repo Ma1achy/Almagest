@@ -365,6 +365,8 @@ export interface ObsState extends DarkObs {
   deepFieldDensity?: number;
   /** The seeded catalogue instead of the painted deep field: its galaxies can be flown to (session/universe.ts). */
   universeSky?: boolean;
+  /** Seed of that universe (names/universe.ts); absent for the usual one. */
+  universeSeed?: number;
   /** Address of the catalogue's galaxy that the scene is, as text; absent for a scene that is no record. */
   universeAt?: string;
   /** Milky Way foreground stars, independent of the extragalactic field (default on). */
