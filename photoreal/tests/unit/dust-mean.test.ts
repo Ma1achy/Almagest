@@ -7,7 +7,9 @@ it('publishes the first tent directly and keeps the right layer across phases', 
   const dust = new DustVolume();
   const tex = (name: string) => ({ createView: () => name });
   const plane = (name: string) => [0, 1, 2].map(i => tex(name + i));
-  const half = plane('half'), mean = plane('mean');
+  // half and mean: layers of one array each (dust-volume.ts Plane).
+  const layers = (name: string) => [0, 1, 2].map(i => ({ texture: tex(name + 0), origin: [0, 0, i], view: name + i }));
+  const half = layers('half'), mean = layers('mean');
   const trace: string[] = [];
   const enc = {
     beginComputePass: () => ({
@@ -16,8 +18,9 @@ it('publishes the first tent directly and keeps the right layer across phases', 
         if (index === 0) trace.push(bg[12] ? bg[27] + '>' + bg[12] : bg[0] + '>' + bg[3]);
       },
     }),
-    copyTextureToTexture(src: { texture: ReturnType<typeof tex> }, dst: typeof src) {
-      trace.push(src.texture.createView() + '>' + dst.texture.createView());
+    copyTextureToTexture(src: { texture: ReturnType<typeof tex>; view?: string }, dst: typeof src) {
+      const named = (x: typeof src) => x.view ?? x.texture.createView();
+      trace.push(named(src) + '>' + named(dst));
     },
   };
   Object.assign(dust, {
@@ -25,6 +28,7 @@ it('publishes the first tent directly and keeps the right layer across phases', 
       Object.fromEntries(Array.from(entries, e => [e.binding, e.resource])) },
     spatialPipe: { getBindGroupLayout() {} }, vt: { bindGroup() {}, lightFrame() {}, eyeLight: tex('light') },
     half, mean, starMap: tex('star'), starLayers: tex('layers'), depth: tex('depth'),
+    regionTex: tex('regions'), regionLayout: {},
     accBufs: [{}, {}, {}], bandCount: 2, bandHeight: 2, halfW: 4, halfH: 4,
     bandBgs: [{}, {}], kept: new Map([[0, { tex: plane('saved') }]]),
   });

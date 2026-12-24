@@ -116,14 +116,23 @@ export class VtTwin {
   haloInside(pl: V3): number {
     const r = this.row(this.sysRow + 15);
     if (r[0] <= 0) return 1;
-    const q = [pl[0] / r[0], pl[1] / r[0], (pl[2] - r[1]) / Math.max(r[3], 1e-6)];
-    return q[0]! * q[0]! + q[1]! * q[1]! + q[2]! * q[2]! < 1 ? 1 : 0;
+    const q = [pl[0] / r[0], pl[1] / r[0], (pl[2] - r[1]) / Math.max(Math.abs(r[3]), 1e-6)], s = q[0]! * q[0]! + q[1]! * q[1]! + q[2]! * q[2]!;
+    return s >= 1 ? 0 : r[3] < 0 ? 1 : 1 - s ** 3;
+  }
+  /** vt_halo_fade: its mean over a part of a chord. */
+  haloFade(d: V3, chord: readonly [number, number], ta: number, tb: number): number {
+    const r = this.row(this.sysRow + 15);
+    if (r[0] <= 0 || r[3] < 0) return 1;
+    const half = Math.max(0.5 * (chord[1] - chord[0]), 1e-30), deep = Math.min(((d[0] / r[0]) ** 2 + (d[1] / r[0]) ** 2 + (d[2] / Math.max(r[3], 1e-6)) ** 2) * half * half, 1);
+    const mid = (0.5 * (ta + tb) - 0.5 * (chord[0] + chord[1])) / half;
+    return [[-0.8611363116, 0.1739274226], [-0.3399810436, 0.3260725774], [0.3399810436, 0.3260725774], [0.8611363116, 0.1739274226]]
+      .reduce((sum, [x, w]) => sum + w! * (1 - clamp(1 - deep * (1 - (mid + 0.5 * (tb - ta) / half * x!) ** 2), 0, 1) ** 3), 0);
   }
   /** vt_halo_chord: [a, b] of o + d t inside the halo ellipsoid. */
   haloChord(o: V3, d: V3): [number, number] {
     const r = this.row(this.sysRow + 15);
     if (r[0] <= 0) return [-1e30, 1e30];
-    const s = [1 / r[0], 1 / r[0], 1 / Math.max(r[3], 1e-6)];
+    const s = [1 / r[0], 1 / r[0], 1 / Math.max(Math.abs(r[3]), 1e-6)];
     const ro = [o[0] * s[0]!, o[1] * s[1]!, (o[2] - r[1]) * s[2]!], rd = [d[0] * s[0]!, d[1] * s[1]!, d[2] * s[2]!];
     const dot = (a: number[], b: number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
     const aa = Math.max(dot(rd, rd), 1e-30), bb = dot(ro, rd), disc = bb * bb - aa * (dot(ro, ro) - 1);
@@ -679,7 +688,7 @@ export class VtTwin {
         const za = at(ha)[2], zb = at(hb)[2], r = this.row(this.sysRow + 15);
         const th = mix(ha, hb, r[2] > 0 ? VtTwin.profileAt((za - r[1]) / r[2], (zb - r[1]) / r[2], ray.jitter) : ray.jitter);
         const n = this.locate(sys, s.node[k]!, at(th), Math.floor(this.vtLevel(fpl, sys)));
-        if (n !== VT_NONE) col[3] += this.fetchDust(n, at(th)) * this.haloMeanExp(za, zb) * (hb - ha) * Math.hypot(...dl);
+        if (n !== VT_NONE) col[3] += this.fetchDust(n, at(th)) * this.haloMeanExp(za, zb) * this.haloFade(dl, hc, ha, hb) * (hb - ha) * Math.hypot(...dl);
       }
     }
     return col;

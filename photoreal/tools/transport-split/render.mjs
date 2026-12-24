@@ -4,6 +4,7 @@ import { chromium } from 'playwright'
 import { createReadStream, createWriteStream, mkdtempSync, readFileSync as read, rmSync, writeFileSync } from 'node:fs'
 import { join, basename } from 'node:path'
 import { build, preview } from 'vite'
+import { freePort } from '../free-port.mjs'
 const OUT = process.env.FR_OUT, T = process.env.TMPDIR, root = process.cwd(), here = new URL('.', import.meta.url).pathname.replace(/%20/g, ' ')
 const [script, ...jobs] = process.argv.slice(2)
 const body = read(join(here, 'page.js'), 'utf8') + '\n' + read(join(here, script), 'utf8')
@@ -32,7 +33,7 @@ const cfg = { root, envDir: false, cacheDir: join(T, 'vite'), configLoader: 'run
   } }] }
 let server, browser, bad = 0
 try {
-  await build(cfg); server = await preview({ ...cfg, preview: { host: '127.0.0.1', port: 0 } })
+  await build(cfg); server = await preview({ ...cfg, preview: { host: '127.0.0.1', port: await freePort(), strictPort: true } })
   if (process.env.FR_DRY) { console.log('build ok'); process.exit(0) }
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
   for (const j of jobs) {

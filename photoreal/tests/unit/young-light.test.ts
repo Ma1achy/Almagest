@@ -2,9 +2,10 @@ import { expect, it } from 'vitest';
 import sed from '../../src/photometric/default_sed_v2.json';
 import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { ABSORBED_SHARE, absorbedRate, HA_PER_PHOTON } from '../../src/photometric/physics/gas/ionisation';
+import { ABSORBED_SHARE, absorbedRate, HA_PER_PHOTON, IONISING_PER_SFR } from '../../src/photometric/physics/gas/ionisation';
 import { galaxyInput, lightPerFormed, youngPlace } from '../../src/photometric/physics/galaxy-model';
 import { stellarLight } from '../../src/photometric/scene/populations';
+import { undrawnShares } from '../../src/photometric/volume/hii-clusters';
 import { haPerMillionLsunR } from '../../src/photometric/spectra';
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 
@@ -40,8 +41,12 @@ it('has the young light per mass of a published population', () => {
 it.each([['milky_way'], ['real_m31'], ['barred']])('gives %s the H alpha of its star formation rate', id => {
   const p = findScenario(id)!.params, ctx = generateProceduralSplats(p).structureCtx, gas = galaxyInput(p).phases!;
   // Kennicutt & Evans 2012: 1.86e41 erg/s per Msun/yr when hydrogen takes every ionising photon. Dust in the
-  // regions and escape from the galaxy take the rest (ABSORBED_SHARE).
-  expect(ctx.gas!.ionised!.ha / (gas.mH2 / gas.depletion) / 1.862e41).toBeCloseTo(ABSORBED_SHARE, 2);
+  // regions takes the rest, by the laws of nebular/leaks.ts: brighter regions lose more, so it hangs a little on the clusters drawn.
+  const sfr = gas.mH2 / gas.depletion, h = ctx.hii!, bright = h.clusters.reduce((a, c) => a + c.q, 0);
+  // Every photon the rate implies is paid out: drawn clusters, and the light of regions too small to draw for the rest.
+  expect((bright + h.smoothQ) / (IONISING_PER_SFR * sfr)).toBeCloseTo(1, 4); expect(h.q / (bright + h.smoothQ)).toBeCloseTo(1, 4);
+  expect(undrawnShares.used + undrawnShares.leaked).toBeCloseTo(ABSORBED_SHARE, 1);
+  expect(Math.abs(ctx.gas!.ionised!.ha / sfr / 1.862e41 / ABSORBED_SHARE - 1)).toBeLessThan(.1);
 });
 
 it.each([['milky_way', findScenario('milky_way')!.params], ['spiral', PRESETS.spiral]] as const)(

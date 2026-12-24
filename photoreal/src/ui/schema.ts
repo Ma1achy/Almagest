@@ -166,6 +166,7 @@ export function createSchema(session: RendererSession, actions: {
   p('liveEddies', 'Eddies by speed and density', {help: 'Dense walls, which the light crosses slowly, are torn further than thin sides.'});
   p('gatheredClouds', 'Clouds gathered from the disc', {help: 'Star-forming clouds are drawn together from the gas around them. Off, smooth clouds are added instead.'});
   o('enableDust', 'Dust extinction');
+  p('softHaloEdge', 'Thin dust fades out', {help: 'The thin dust around the disc fades towards its outer edge. Off, it ends at a sharp rim.'});
   p('dust', 'Dust optical depth', {range: [0, 1.6, .02]});
   p('knots', 'Star formation', {range: fraction});
   defaults = advanced;

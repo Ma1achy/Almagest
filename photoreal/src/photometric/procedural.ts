@@ -17,6 +17,8 @@ import { STREAM_PHOTO_FGSTARS } from '../rosse-core/streams';
 import { fromVotesPhotometricFull, type Gz2CatalogExtras } from './from-votes-photometric';
 import { collideDust, deformSplatRange, mapPoint, newMapSample } from './scene/deformation';
 import { buildGalaxyScene, sceneDustBudget } from './scene/galaxy-spec';
+import { impliedPhotons } from './physics/gas/ionisation';
+import { smoothstep01 } from './subsystems/galaxy-field';
 import { stellarLight, sfActivityOf } from './scene/populations';
 import { youngGroups } from './physics/young-stars';
 import { bolometricUvNirPerLr } from './spectra';
@@ -512,7 +514,8 @@ export function generateGalaxySplats(
   }
   withLight(ctx);
 
-  if (ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, { fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false });
+  if (ctx.gas?.tables?.mH2 && nHiiMax && capture) ctx.hii = hiiClusters(ctx.gas, sceneDust(ctx), capture.records, { fromDisc: ctx.params.gatheredClouds !== false, history: ctx.params.regionHistory !== false,
+    total: impliedPhotons(ctx.gas, smoothstep01(0, .05, sfActivity)) });
 
   if (ctx.gas?.tables?.mH2 && nHiiMax && capture && ctx.params.smallNebulae !== false) {
     ctx.remnants = remnants(ctx.gas, sceneDust(ctx), capture.records, discMean(ctx, ctx.gas));

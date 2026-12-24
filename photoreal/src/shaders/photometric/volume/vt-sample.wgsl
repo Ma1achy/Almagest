@@ -401,19 +401,34 @@ fn vt_halo_profile(sys: u32, pl: vec3f) -> f32 {
 
 // The halo's ellipsoid (system row 15: x in-plane semi-axis about the local
 // origin, y centre z, w vertical semi-axis; x = 0: no bound), applied
-// analytically: the bricks hold the halo unbounded, so its hard edge is never
-// resampled by coarse texels.
+// analytically: the bricks hold the halo unbounded, so its edge is never
+// resampled by coarse texels. The dust fades out towards it as 1 - q^6 (q: share of the way from the middle), or a lens of light
+// with a sharp rim stands round an edge-on disc. w below 0: cut hard there, as before.
 fn vt_halo_inside(sys: u32, pl: vec3f) -> f32 {
   let r = vt_tables[vt_systems[sys].tables.x + 15u];
   if (r.x <= 0.0) { return 1.0; }
-  let q = vec3f(pl.xy / r.x, (pl.z - r.y) / max(r.w, 1e-6));
-  return select(0.0, 1.0, dot(q, q) < 1.0);
+  let q = vec3f(pl.xy / r.x, (pl.z - r.y) / max(abs(r.w), 1e-6));
+  let s = dot(q, q);
+  return select(0.0, select(1.0 - s * s * s, 1.0, r.w < 0.0), s < 1.0);
+}
+// Mean of vt_halo_inside over the part [ta, tb] of a chord (vt_halo_chord) of the ray's direction d: exact, by four points.
+fn vt_halo_fade(sys: u32, d: vec3f, chord: vec2f, ta: f32, tb: f32) -> f32 {
+  let r = vt_tables[vt_systems[sys].tables.x + 15u];
+  if (r.x <= 0.0 || r.w < 0.0) { return 1.0; }
+  let half = max(0.5 * (chord.y - chord.x), 1e-30);
+  let rd = d * vec3f(1.0 / r.x, 1.0 / r.x, 1.0 / max(r.w, 1e-6)) * half;
+  // q^2 at the share u of the way from the chord's middle to its end: 1 there.
+  let deep = min(dot(rd, rd), 1.0);
+  let mid = (0.5 * (ta + tb) - 0.5 * (chord.x + chord.y)) / half;
+  let u = mid + 0.5 * (tb - ta) / half * vec4f(-0.8611363116, -0.3399810436, 0.3399810436, 0.8611363116);
+  let s = clamp(1.0 - deep * (1.0 - u * u), vec4f(0.0), vec4f(1.0));
+  return dot(1.0 - s * s * s, vec4f(0.1739274226, 0.3260725774, 0.3260725774, 0.1739274226));
 }
 // Parameter interval [a, b] of the local ray o + d t inside the halo ellipsoid (b <= a: none).
 fn vt_halo_chord(sys: u32, o: vec3f, d: vec3f) -> vec2f {
   let r = vt_tables[vt_systems[sys].tables.x + 15u];
   if (r.x <= 0.0) { return vec2f(-1e30, 1e30); }
-  let s = vec3f(1.0 / r.x, 1.0 / r.x, 1.0 / max(r.w, 1e-6));
+  let s = vec3f(1.0 / r.x, 1.0 / r.x, 1.0 / max(abs(r.w), 1e-6));
   let ro = (o - vec3f(0.0, 0.0, r.y)) * s;
   let rd = d * s;
   let aa = max(dot(rd, rd), 1e-30);
@@ -1554,7 +1569,7 @@ fn vt_sheet_column(s: VtSpan, ray: VtRay, ta: f32, tb: f32) -> vec4f {
       let th = mix(ha, hb, vt_halo_at(sys, za, zb, ray.jitter));
       let ph = ol + dl * th;
       let n = vt_locate(sys, s.node[k], ph, lv);
-      if (n != VT_NONE) { halo = vt_fetch_dust(n, ph) * vt_halo_mean_exp(sys, za, zb) * (hb - ha) * length(dl); }
+      if (n != VT_NONE) { halo = vt_fetch_dust(n, ph) * vt_halo_mean_exp(sys, za, zb) * vt_halo_fade(sys, dl, hc, ha, hb) * (hb - ha) * length(dl); }
       vt_col_halo(th, halo);
     }
     // The solar layer's share (plane-parallel; Simpson over the step, blend at the midpoint).
@@ -1593,7 +1608,7 @@ fn vt_sheet_column_dense1(sys: u32, snode: u32, ray_o: vec3f, ray_d: vec3f, fp0:
     let th = mix(ha, hb, vt_halo_at(sys, za, zb, jitter));
     let ph = ol + dl * th;
     let n = vt_locate(sys, snode, ph, lv);
-    if (n != VT_NONE) { vt_col_halo(th, vt_fetch_dust(n, ph) * vt_halo_mean_exp(sys, za, zb) * (hb - ha) * length(dl)); }
+    if (n != VT_NONE) { vt_col_halo(th, vt_fetch_dust(n, ph) * vt_halo_mean_exp(sys, za, zb) * vt_halo_fade(sys, dl, hc, ha, hb) * (hb - ha) * length(dl)); }
   }
   vt_col_disc(mix(ta, tb, dc.s), dc.tau.x + dc.tau.y + dc.tau.z + dc.tau.w);
   return vt_col.disc + vt_col.halo;
@@ -1688,7 +1703,7 @@ fn vt_block_column_dense(s: VtSpan, ray: VtRay, ta: f32, tb: f32, pure_halo: boo
           }
         }
       }
-      vt_col_halo(th, c1x * vt_halo_mean_exp(sys, za, zb) * (hb - ha) * dl_len);
+      vt_col_halo(th, c1x * vt_halo_mean_exp(sys, za, zb) * vt_halo_fade(sys, dl, hc, ha, hb) * (hb - ha) * dl_len);
     }
     if (pure_halo) { continue; }
     let dc = vt_disc_column(sys, ol + dl * ta, ol + dl * tb, len, fpl, ray.jitter);

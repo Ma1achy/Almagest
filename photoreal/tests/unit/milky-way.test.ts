@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { mappedStars } from '../../src/photometric/volume/starlight';
 import { cameraFocalPx, projectPoint3DToScreen, type CameraState } from '../../src/rosse-core/camera';
 import { MILKY_WAY, MILKY_WAY_KPC_PER_UNIT, SUN_POSITION, galacticDirection, sunPose } from '../../src/photometric/milky-way';
 import { findScenario } from '../../src/photometric/presets';
@@ -139,6 +140,14 @@ it('draws the far ultraviolet the star formation rate implies', () => {
     while (j < ages.length - 2 && ages[j + 1]! < age) j++;
     const f = (age - ages[j]!) / (ages[j + 1]! - ages[j]!);
     total += (a > 20 ? a : Math.log1p(Math.exp(a))) * ((1 - f) * uv[j]! + f * uv[j + 1]!);
+  }
+  // The clusters of regions with a map of their own are in no packet.
+  for (const c of mappedStars(g.structureCtx)) {
+    const age = Math.min(10.15, Math.max(6, c.logAge));
+    let j = 0;
+    while (j < ages.length - 2 && ages[j + 1]! < age) j++;
+    const f = (age - ages[j]!) / (ages[j + 1]! - ages[j]!);
+    total += c.light1e6LsunR * ((1 - f) * uv[j]! + f * uv[j + 1]!);
   }
   const wanted = p.starFormationRate! * 10 ** 43.35 / 3.828e33 * Math.LN2 / 1e6;
   console.log(`FUV ${total.toFixed(0)} of ${wanted.toFixed(0)} (1e6 L_sun)`);

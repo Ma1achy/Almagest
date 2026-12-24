@@ -140,7 +140,7 @@ export const VT_SYS_SIZES = {
   /** x DIG scale height, y loss of calm warm gas per young-star weight (gas-maps.ts CALM_LOSS), z root level, w content max level. */
   misc2: 1,
   /** Halo dust: x in-plane semi-axis of its ellipsoid about the local origin (0 = unbounded), y plane and centre z (local),
-   *  z scale height (local; 0 = no profile), w vertical semi-axis (vt_halo_inside, applied analytically). */
+   *  z scale height (local; 0 = no profile), w vertical semi-axis (vt_halo_inside, applied analytically; below 0: its edge is cut hard). */
   halo: 1,
   /** Nebular state of the smooth remainder: x log U, y age (yr) of the unresolved H II; z log U, w age (yr) of the DIG. */
   neb: 1,

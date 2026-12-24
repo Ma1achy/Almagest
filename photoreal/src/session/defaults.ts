@@ -74,6 +74,7 @@ export function ensureParamDefaults(p: ProceduralGalaxyParams): ProceduralGalaxy
   p.enableFractalDust ??= PARAMS.enableFractalDust;
   p.enableHiiNebulae ??= PARAMS.enableHiiNebulae;
   p.smallNebulae ??= true;
+  p.softHaloEdge ??= true;
   p.craftedGas ??= false;
   p.gatheredClouds ??= true;
   p.liveEddies ??= true;
