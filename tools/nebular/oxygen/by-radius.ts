@@ -1,0 +1,8 @@
+import { findScenario } from '../../../src/photometric/presets'; import { generateProceduralSplats } from '../../../src/photometric/procedural'; import * as M from '../../../src/photometric/physics/gas/metallicity'; import { lineMix } from '../../../src/photometric/volume/hii-clusters'; import { gridLogU } from '../../../src/photometric/physics/gas/nebula';
+const oh=(M as any).gasOxygen??M.oh12;
+for (const spec of process.argv.slice(2)) { const [id,mass]=spec.split('@'); const sc=findScenario(id!); if(!sc){console.log(id,'none');continue;} const params:any={...sc.params}; if(mass) params.intrinsicLum1e6LsunR=+mass;
+ const ctx=generateProceduralSplats(params).structureCtx!, g=ctx.gas!, k=g.kpcPerUnit, P=g.tables.profiles as any, m=P.masses, re=1.678*P.rd;
+ const c=ctx.hii!.clusters, mix=c.map(x=>lineMix(x) as any);
+ console.log(`${spec} logM ${Math.log10(m.stars).toFixed(2)} SFR ${(m.mH2/m.depletion).toFixed(2)} Re ${re.toFixed(2)} regions ${c.length} measured ${!!m.metallicity} O/H at 0,.5,1,1.5,2 Re ${[0,.5,1,1.5,2].map(x=>oh(P,x*re).toFixed(2)).join(' ')}`);
+ for (const [a,b] of [[0,.5],[.5,1],[1,1.5],[1.5,2],[2,9],[0,9]]) { let q=0,h=0,n=0,o=0,u=0,z=0,s=0,j=0; c.forEach((x,i)=>{const r=Math.hypot(x.centre[0],x.centre[1])*k/re; if(r<a!||r>=b!)return; j++; q+=x.q; n+=x.q*mix[i].n2; o+=x.q*mix[i].o3; s+=x.q*mix[i].s2; u+=x.q*mix[i].log10U; z+=x.q*x.logZ;});
+  if(q) console.log(`  ${a}-${b} Re n ${j} O/H ${(8.69+z/q).toFixed(2)} logU ${(u/q).toFixed(2)} N2/Ha ${(n/q).toFixed(3)} O3/Hb ${(2.86*o/q).toFixed(2)} S2/Ha ${(s/q).toFixed(2)} locus O3/Hb ${(10**(.61/(Math.log10(n/q)+.08)+1.1)).toFixed(2)}`); } }
