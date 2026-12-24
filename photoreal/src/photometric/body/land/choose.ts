@@ -9,8 +9,8 @@ import { cross, dot, unit } from './noise';
 import type { V3 } from '../light';
 import type { PageName, PageTable } from './table';
 
-/** Heights of the pages here, km over the ball's radius: by slot. */
-export interface Heights { low: Float32Array; high: Float32Array }
+/** Heights of the pages here, km over the ball's radius: by slot. And, where kept, their places (ask.ts patchOf). */
+export interface Heights { low: Float32Array; high: Float32Array; mid?: Float64Array; reach?: Float64Array }
 export const boundsKm = (p: Pick<Page, 'lowM' | 'highM'>) => ({ low: p.lowM / 1e3 - 1e-6, high: p.highM / 1e3 + 1e-6 });
 
 /** A page that is read, its slot or -1, and the first of the views that reads it. */
@@ -29,7 +29,8 @@ export function choose(table: PageTable, heights: Heights, ball: number, radiusK
       const { face, level, i, j } = name;
       // A page not made yet is as high and low as the nearest coarser one that is.
       if (from < 0 || level >= finest) continue;
-      const patch = { ...patchOf(radiusKm, face, level, i, j), low: heights.low[from]!, high: heights.high[from]! }, voxel = width(level + 1);
+      const m = 3 * slot, place = slot >= 0 && heights.mid && heights.reach ? { mid: [heights.mid[m]!, heights.mid[m + 1]!, heights.mid[m + 2]!] as V3, reach: heights.reach[slot]! } : patchOf(radiusKm, face, level, i, j);
+      const patch = { ...place, low: heights.low[from]!, high: heights.high[from]! }, voxel = width(level + 1);
       const first = views.findIndex((v, n) => n >= when && reads(v, radiusKm, floor, texelPx, patch, voxel));
       if (first < 0) continue;
       for (let q = 0; q < 4; q++) { const child = { ball, face, level: level + 1, i: 2 * i + (q & 1), j: 2 * j + (q >> 1) }, s = table.find(child); next.push({ name: child, slot: s, from: s < 0 ? from : s, when: first }); }

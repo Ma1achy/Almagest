@@ -30,6 +30,8 @@ export class PageTable {
   /** By slot: when it began to come (above 0) or to go (below 0), s; the shader's Head.since. */
   readonly since: Float32Array;
   private readonly free: number[] = [];
+  /** Pages that may go in this picture, the first to go last. */
+  private idle: { picture: number; slots: number[] } = { picture: -1, slots: [] };
   /** Entries and slots whose words on the graphics card are old. */
   readonly dirty = new Set<number>(); readonly turned = new Set<number>();
   used = 0;
@@ -94,7 +96,9 @@ export class PageTable {
     // Its coarser page must not leave to make room for it.
     if (up >= 0) this.want(up, picture);
     if (!this.free.length) {
-      const worst = this.leaves(picture)[0];
+      if (this.idle.picture !== picture) this.idle = { picture, slots: this.leaves(picture).reverse() };
+      let worst: number | undefined;
+      do worst = this.idle.slots.pop(); while (worst !== undefined && (this.kids[worst] || this.up[worst]! < 0 || this.wanted[worst]! >= picture));
       if (worst === undefined) return NONE;
       if (this.shown(worst) > 0) this.faults.taken++;
       this.drop(worst);

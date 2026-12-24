@@ -117,8 +117,8 @@ fn page_shown(s: PageSpot) -> f32 {
 fn read_page(t: texture_2d_array<f32>, s: PageSpot, node: vec2f) -> vec4f {
   return textureSampleLevel(t, land_smooth, (s.corner + node) / 2040.0, s.layer, 0.0);
 }
-// The level whose texel is as wide as this.
-fn land_level(width: f32) -> f32 { return clamp(log2(lands.bodies[ground].radius / (32.0 * max(width, 1e-9))), 0.0, f32(lands.bodies[ground].levels)); }
+// The level whose texel is as wide as this where a face's front is `front`: away from its middle texels grow smaller.
+fn land_level(width: f32, front: f32) -> f32 { return clamp(log2(lands.bodies[ground].radius * front * sqrt(front) / (32.0 * max(width, 1e-9))), 0.0, f32(lands.bodies[ground].levels)); }
 const LAND_UNDER = 6u;   // coarser pages looked through under one that is not all there: they may be new themselves
 fn height_on(f: FaceSpot, level: u32) -> f32 {
   var s = page_spot(f, level);
@@ -210,7 +210,7 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
     let off = ray_off(near_by, base, way, v, a);
     let f = face_spot(off);
     let px = max((q.far + v) * lands.bodies[ground].pixel, 1e-7);
-    let level = land_level(lands.bodies[ground].texel * px);
+    let level = land_level(lands.bodies[ground].texel * px, f.front);
     let s = page_spot(f, page_level);
     let high = pages.heads[s.page].high;
     let end = v + page_end(f, s, lands.bodies[ground].radius + a, way) + 0.25 * px;
@@ -248,8 +248,9 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
   // Steps ran out over the ground: the ray ends on level ground as high as here, or passes it where it is lowest.
   if (!found && i >= LAND_STEPS && v <= q.last) {
     let px = max((q.far + v) * lands.bodies[ground].pixel, 1e-7);
-    let level = land_level(lands.bodies[ground].texel * px);
-    let h = land_h(ray_off(near_by, base, way, v, path_height(q, v)), level);
+    let off = ray_off(near_by, base, way, v, path_height(q, v));
+    let level = land_level(lands.bodies[ground].texel * px, face_spot(off).front);
+    let h = land_h(off, level);
     let down = path_at(q, h, -1.0, 1e30);
     if (down < 1e30) { found = true; deep = 0.5 + thin; let y = max(down, v); hit = LandHit(0.0, q.base + d * y, h, level, ray_off(near_by, base, way, y, h), q.far + y); }
     else { let gap = max(path_height(q, max(lowest, v)) - h, 0.0) / px; if (gap < close) { close = gap; let y = max(lowest, v); hit = LandHit(0.0, q.base + d * y, h, level, ray_off(near_by, base, way, y, path_height(q, y)), q.far + y); } }
@@ -325,7 +326,8 @@ fn land_edge(p: vec3f, off: vec3f, h: f32, sun: vec3f, slope: vec3f, level: f32)
   let g = dot(slope, way);
   var top = g / sqrt(1.0 + g * g);
   let R = lands.bodies[ground].radius;
-  let texel = R / (32.0 * exp2(level));
+  let front = face_spot(off).front;
+  let texel = R * front * sqrt(front) / (32.0 * exp2(level));
   // First by steps that grow with the distance, on ground averaged as widely; then closely about the highest found.
   var best = 0.0;
   var D = texel;
@@ -334,7 +336,7 @@ fn land_edge(p: vec3f, off: vec3f, h: f32, sun: vec3f, slope: vec3f, level: f32)
     // As far as the highest ground could still stand above what is found.
     let a = D / R;
     if ((lands.bodies[ground].top - h) - (R + lands.bodies[ground].top) * 2.0 * sin(0.5 * a) * sin(0.5 * a) < top * D) { break; }
-    let e = edge_from(p, off, way, h, D, min(level, land_level(0.5 * (EDGE_GROWS - 1.0) * D)));
+    let e = edge_from(p, off, way, h, D, min(level, land_level(0.5 * (EDGE_GROWS - 1.0) * D, front)));
     if (e > top) { top = e; best = D; }
   }
   if (best > 0.0) {

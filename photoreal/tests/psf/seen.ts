@@ -7,8 +7,12 @@ export const GLARE = 4;
 /** Shares of the light in the pixels up to R from the source, row by row, for channel c. */
 export function seen(k: Kernel, w: Wings, R: number, c = 1): Float64Array {
   const n = 2 * R + 1, out = new Float64Array(n * n);
-  for (let y = -R, o = 0; y <= R; y++) for (let x = -R; x <= R; x++, o++)
-    out[o] = Math.max(Math.abs(x), Math.abs(y)) > k.radius ? wingAt(w, x, y, c) : k.flux[(y + k.radius) * (2 * k.radius + 1) + x + k.radius]!;
-  if (k.radius < R) out[(out.length - 1) / 2]! -= wingShare(w, k.radius, GLARE, c);
+  let far = wingShare(w, R, GLARE, c);
+  for (let y = -R, o = 0; y <= R; y++) for (let x = -R; x <= R; x++, o++) {
+    if (Math.max(Math.abs(x), Math.abs(y)) > k.radius) far += out[o] = wingAt(w, x, y, c);
+    else out[o] = k.flux[(y + k.radius) * (2 * k.radius + 1) + x + k.radius]!;
+  }
+  // Those past R too, so that kernels of all sizes are counted alike.
+  out[(out.length - 1) / 2]! -= far;
   return out;
 }

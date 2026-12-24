@@ -198,7 +198,7 @@ export async function compareEvenGround() {
       pass.destroy();
       return { light: got.cover.map((_, i) => rgb[i * step + 1]!), cover: got.cover };
     };
-    const got = await draw(true), want = await draw(false), top = Math.max(...want.light.filter((_, i) => want.cover[i]! > 0));
+    const got = await draw(true), want = await draw(false), top = want.light.reduce((a, v, i) => want.cover[i]! > 0 ? Math.max(a, v) : a, 0);
     let light = 0, cover = 0, sum = 0, all = 0;
     want.light.forEach((v, i) => { light = Math.max(light, Math.abs(got.light[i]! - v) / top); cover = Math.max(cover, Math.abs(got.cover[i]! - want.cover[i]!)); sum += got.cover[i]! - want.cover[i]!; all += want.cover[i]!; });
     rows.push({ pose, worstLightOfTop: light, worstCover: cover, areaError: sum / Math.max(all, 1) });
