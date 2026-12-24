@@ -17,7 +17,7 @@ import { VT_HII_BUILD_WGSL } from './fill';
 import type { SumRegion } from './hii-sum';
 import { CRAFT_BLOCK, CRAFT_MIN_MAP, craftRegion, type CraftedRegion } from './crafted-gpu';
 import { birthCloud, birthGas, CLOUD_N, CLUSTER_PC, clusterStars, discMean, frontAge, frontPast, frontReach, leakedPhotons, meanFront, lineMix, regionPast, RIM_MEAN, sourceSpread, type BirthCloud, type HiiCluster } from './hii-clusters';
-import { VT_FRAME_ROWS, VT_HII_ROWS, VT_SYSTEM_ROWS, VtPrimKind, VtSysRow } from './layout';
+import { HiiRows, VT_FRAME_ROWS, VT_HII_ROWS, VT_SYSTEM_ROWS, VtPrimKind, VtSysRow } from './layout';
 import { sumRecord, type RegionLight, type VtPrimSource } from './prims';
 
 type V3 = [number, number, number];
@@ -47,9 +47,10 @@ interface Slot { x: number; y: number; n: number; region: Region | null }
 
 
 
-const mixRow = (c: HiiCluster) => { const m = lineMix(c); return [m.high, m.low, m.edge, m.mean]; };
-/** [S II] over the reference region's, over its mean share; mean share of the [N II] zone. */
-const rimRow = (c: HiiCluster) => { const m = lineMix(c); return [m.rim / RIM_MEAN, m.meanLow, 0, 0]; };
+/** Row 6; `at`: the first row of its crafted gas (0: none). */
+const craftRow = (r: Region, at = 0) => ({ block: at, walls: at ? r.craft!.walls : 1, light: at ? r.craft!.light : 1, stars: r.stars + (r.c.around ?? 0) });
+const mapRow = (r: Region, s: Slot | null) => ({ x: s?.x ?? 0, y: s?.y ?? 0, size: s?.n ?? 0, core: r.core });
+const xyz = ([x, y, z]: V3) => ({ x, y, z });
 
 /** How much a region shows from an eye (its galaxy's local units): the root of its light times the area it covers there. */
 export function regionScore(r: Pick<Region, 'c' | 'radius' | 'pc'>, eye: V3) {
@@ -126,15 +127,23 @@ function hiiLight({ leaked, regions }: Pick<HiiScene, 'leaked' | 'regions'>): Hi
 }
 /** A region's rows before it has a map (hii-march.wgsl). */
 function regionRows(r: Region): Float32Array {
-  const rows = new Float32Array(4 * VT_HII_ROWS), q49 = r.c.q / 1e49, reach = 1.2 * r.rMax, g = r.c.gather, b = r.cloud, tau = TAU_PER_H * 10 ** r.c.logZ;
-  rows.set([r.radius, 0.7 * q49, ABSORBED, 0.85 * r.rMax]);
-  rows.set([0, 0, 0, r.core, ...b.at, b.sigma, b.peak * tau, tau, LINE, r.stars, ...b.giantAt, g ? g.pull : r.c.cloudPc], 4);
-  // From afar one column through the field holds the complex's whole gas.
-  rows.set(r.c.cloudGas ? [b.giantPeak * tau, b.wide, b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), reach] : [0, g && g.pull > 0 ? g.reach : 0, g?.pad ?? 0, reach], 20);
-  rows.set([0, 1, 1, r.stars + (r.c.around ?? 0), ...mixRow(r.c), ...r.c.centre, r.out, r.pc, r.system, r.halo, WALL_TAU * r.radius * tau], 24);
-  rows.set(rimRow(r.c), 44);
-  if (r.live) rows.set([r.c.eddy / (C_II / 1e5), r.c.eddy * KMS_MYR * Math.max(r.c.ageMyr, 0.02)], 42);
-  return rows;
+  const q49 = r.c.q / 1e49, within = 1.2 * r.rMax, g = r.c.gather, b = r.cloud, tau = TAU_PER_H * 10 ** r.c.logZ, m = lineMix(r.c);
+  return HiiRows.write({
+    front: { radius: r.radius, used: 0.7 * q49, absorbed: ABSORBED, widest: 0.85 * r.rMax },
+    map: mapRow(r, null),
+    cloud: { ...xyz(b.at), sigma: b.sigma },
+    light: { peak: b.peak * tau, tau, line: LINE, stars: r.stars },
+    giant: { ...xyz(b.giantAt), sigma: g ? g.pull : r.c.cloudPc },
+    // From afar one column through the field holds the complex's whole gas.
+    giantGas: r.c.cloudGas ? { peak: b.giantPeak * tau, radius: b.wide, through: b.giantPeak * tau * r.c.cloudGas / (2 * Math.PI * CLOUD_N * r.c.cloudPc ** 2), within }
+      : { peak: 0, radius: g && g.pull > 0 ? g.reach : 0, through: g?.pad ?? 0, within },
+    craft: craftRow(r),
+    lines: { high: m.high, low: m.low, edge: m.edge, mean: m.mean },
+    place: { ...xyz(r.c.centre), reach: r.out },
+    own: { pc: r.pc, system: r.system, halo: r.halo, wall: WALL_TAU * r.radius * tau },
+    sum: { held: 0, coming: 0, push: r.live ? r.c.eddy / (C_II / 1e5) : 0, drift: r.live ? r.c.eddy * KMS_MYR * Math.max(r.c.ageMyr, 0.02) : 0 },
+    rim: { sulphur: m.rim / RIM_MEAN, nitrogen: m.meanLow },
+  });
 }
 
 /** Hydrogen in a swept wall is a third of the front's radius times the cloud's 100 cm^-3, on the four fifths of the sky it covers. */
@@ -285,7 +294,7 @@ export class VtHii {
       if (px < s.px * (r.slot?.n === s.n ? 0.7 : 1) || !room.get(s.n)) continue;
       room.set(s.n, room.get(s.n)! - 1); want.set(r, s.n); break;
     }
-    const Q = this.device.queue, rowAt = (r: Region) => 16 * (sc.firstRow + VT_HII_ROWS * r.row);
+    const Q = this.device.queue, rowAt = (r: Region) => sc.firstRow + VT_HII_ROWS * r.row;
     const lost: Region[] = [];
     for (const s of this.slots) if (s.region && want.get(s.region) !== s.n) { lost.push(s.region); s.region.slot = null; s.region = null; }
     const jobs: Region[] = [];
@@ -298,7 +307,7 @@ export class VtHii {
       const s = this.slots.find(x => x.n === n && !x.region)!;
       s.region = r; r.slot = s; jobs.push(r); texels += n * n;
     }
-    for (const r of lost) if (!r.slot) Q.writeBuffer(tables, rowAt(r) + 16, Float32Array.of(0, 0, 0, r.core));
+    for (const r of lost) if (!r.slot) Q.writeBuffer(tables, HiiRows.byte(rowAt(r), 'map'), HiiRows.patch({ map: mapRow(r, null) }).data);
     if (!jobs.length) return 0;
     this.allocate();
     jobs.forEach((r, i) => this.build(enc, group, tables, r, i, rowAt(r)));
@@ -331,9 +340,9 @@ export class VtHii {
     // Crafted gas goes to the block of this atlas cell; the pair of distances is built after the map (crafted-build.wgsl).
     const craft = n >= CRAFT_MIN_MAP ? r.craft ?? null : null, at = craft ? this.scene!.firstRow + VT_HII_ROWS * VT_HII_MAX + CRAFT_BLOCK * this.slots.indexOf(s) : 0;
     if (craft) { for (let l = 0; l < levels; l++) F[l * JOB_BYTES / 4 + 25] = at; Q.writeBuffer(tables, 16 * at, craft.rows); }
-    Q.writeBuffer(tables, row + 96, Float32Array.of(at, craft?.walls ?? 1, craft?.light ?? 1, r.stars + (r.c.around ?? 0)));
+    Q.writeBuffer(tables, HiiRows.byte(row, 'craft'), HiiRows.patch({ craft: craftRow(r, at) }).data);
     Q.writeBuffer(this.jobs, job * block.byteLength, block);
-    Q.writeBuffer(tables, row + 16, Float32Array.of(s.x, s.y, n, r.core));
+    Q.writeBuffer(tables, HiiRows.byte(row, 'map'), HiiRows.patch({ map: mapRow(r, s) }).data);
     let p = enc.beginComputePass({ label: 'hii front map' });
     p.setBindGroup(1, group);
     const run = (name: (typeof ENTRIES)[number], x: number, y: number, level = 0) => {
@@ -359,7 +368,7 @@ export class VtHii {
       p.end();
       enc.copyBufferToTexture({ buffer: this.cells, bytesPerRow: 8 * width }, { texture: this.atlas, origin: [s.x, s.y, 2] }, [size[0]!, size[1]!, 1]);
     }
-    enc.copyBufferToBuffer(this.state, 0, tables, row, 16);
+    enc.copyBufferToBuffer(this.state, 0, tables, HiiRows.byte(row, 'front'), 16);
   }
 
   private maps = 0;
@@ -374,7 +383,7 @@ export class VtHii {
       return b.mapAsync(GPUMapMode.READ);
     }).then(() => {
       const f = new Float32Array(b.getMappedRange());
-      sc.regions.forEach(r => { const [map, i] = on.get(r)!; if (r.slot && map === r.map && i === r.row) { r.front = f[4 * VT_HII_ROWS * i!]!; r.far = f[4 * VT_HII_ROWS * i! + 3]!; r.known = r.map; } });
+      sc.regions.forEach(r => { const [map, i] = on.get(r)!; if (r.slot && map === r.map && i === r.row) { const at = 4 * VT_HII_ROWS * i!; r.front = f[at + HiiRows.float('front', 'radius')]!; r.far = f[at + HiiRows.float('front', 'widest')]!; r.known = r.map; } });
       this.measured = true; b.destroy();
     }, () => b.destroy());
   }

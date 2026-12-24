@@ -56,6 +56,14 @@ export class Table<S extends TableShape = TableShape> {
     for (const n of names) this.put(n, values[n], data, 4 * (this.at[n] - from), lost => { if (!told.has(lost)) { told.add(lost); console.error(lost); } });
     return { first, data };
   }
+  /** Some numbers of one row, in their order there, for a patch that must leave the others: where it goes and what. */
+  part<K extends keyof S & string>(row: number, name: K, values: { readonly [N in keyof RowOf<S[K]>]?: number }): { byte: number; data: Float32Array<ArrayBuffer> } {
+    const r = this.shape[name]!, all = typeof r === 'number' ? [] : r.map(plain), given = all.filter(n => n in values), first = all.indexOf(given[0]!);
+    if (!given.length || given.length < Object.keys(values).length || given.some((n, i) => all[first + i] !== n)) throw new Error(`${this.prefix}: '${Object.keys(values).join(', ')}' do not follow one another in row '${name}'`);
+    const whole = new Float32Array(4);
+    this.put(name, { ...Object.fromEntries(all.map(n => [n, 0])), ...values }, whole, 0, () => {});
+    return { byte: this.byte(row, name) + 4 * first, data: whole.slice(first, first + given.length) };
+  }
   private put(name: string, value: unknown, out: Float32Array, o: number, lost: (what: string) => void) {
     const r = this.shape[name]!;
     if (value === undefined) { lost(`${this.prefix}: no value for row '${name}'`); return; }
@@ -80,7 +88,7 @@ export class Table<S extends TableShape = TableShape> {
   }
 }
 
-const marks = (prefix: string) => [`// rows of ${prefix}: written by tools/rows.mjs, do not edit`, `// end of the rows of ${prefix}`] as const;
+const marks = (prefix: string) => [`// rows of ${prefix}: written by tools/rows/write.mjs, do not edit`, `// end of the rows of ${prefix}`] as const;
 /** `text` with the table's constants between its two marks. Each mark must stand there once. */
 export function withRows(text: string, table: Table): string {
   const [from, to] = marks(table.prefix), a = text.split(from), b = text.split(to);

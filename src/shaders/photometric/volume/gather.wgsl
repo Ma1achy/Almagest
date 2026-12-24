@@ -79,9 +79,9 @@ fn gk_begin(s: VtSpan, ray: VtRay) {
     let seat = vt_hii_seat(q);
     if (seat.share <= 0.0) { continue; }
     let row = seat.row;
-    let more = vt_tables[row + 5u];
+    let more = vt_tables[row + HII_GIANT_GAS];
     if (more.x > 0.0 || more.y <= 0.0) { continue; }
-    let at = vt_tables[row + 4u];
+    let at = vt_tables[row + HII_GIANT];
     let c = q.centre + at.xyz / q.params.y;
     let o = ol - c;
     let near = o + clamp(-dot(o, dl) / dd, s.t0, s.t1) * dl;
