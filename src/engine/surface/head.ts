@@ -24,6 +24,8 @@ export const HEAD = new RowLayout({ fixed: {
   mesh: 'u32',
   /** Share of its mesh that is shown: 1 but for far things on their way to being a point of light (points.ts). */
   shown: 'f32',
+  /** First word of its joints; 0 without any. */
+  joints: 'u32',
   /** First word of its first piece. */
   pieces: 'u32',
 } });

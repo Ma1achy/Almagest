@@ -45,11 +45,13 @@ From coarse to fine. Each says what it gets wrong **at worst**: a length in metr
 - `size` of an item scales its groups, so that things of one form can share one list. Do the same to the corners in `_pose`.
 - `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them. When a job needs only a part of the record, or nothing of it, say so with `of`: then it is done once for all. The queue is shared by everybody: what is wrong by most pixels goes first.
 
-**From afar.** A thing under 0.4 pixels of radius is left out. If it must stay in sight (a ship, a station, an animal on a plain), give `point: r => ({ halfM, material })`: an ellipsoid with the thing's own half lengths and the mean material of its outside, `at` for its middle if that is not the origin, `filled` for the solid share of its outline. From 3 down to 1.5 pixels of `reachM` the mesh fades into a point of light, which then stays. It is lit as the mesh is; its phase follows from its shape, its turn and the suns.
+**From afar.** A thing under 0.4 pixels of radius is left out. If it must stay in sight (a ship, a station, an animal on a plain), give `point: r => ({ halfM, material })`: an ellipsoid with the thing's own half lengths and the mean material of its outside, `at` for its middle if that is not the origin, `filled` for the solid share of its outline. From 3 down to 1.5 pixels of `reachM` the mesh fades into a point of light, which then stays. It is lit as the mesh is; its phase follows from its shape, its turn and the suns. Limit: a flat body (30 x 3 x 22 m) seen nearly edge-on and against the light is up to twice too bright or too dark there, and its glint can flicker as it turns: a ring's plate, a sail or a mirror needs more than this.
 
 A job sees the record and nothing else: no clock, no chance outside the record's own seed. It must end, and say in `estimateMs` how long it takes.
 
 ## 5. The shader
+
+Parts that move against one another are **joints**: `joints: { count: r => n, at: (r, t, out) => ... }` in the kind fills eight numbers a part (`setJoint` in `src/engine/joints.ts`): from the place at rest to the place at that moment, of the record and the clock alone. In the shader `jointed(joint(it, i), p)` moves a place with one part, `skinned(it, p, n, parts, shares)` a skin over up to four. `reachM` and the groups' radii must hold every pose. A swaying plant or a turning wheel needs none of this: one number in the `time` block does.
 
 Two functions. They bind nothing and read `pool` only through the readers.
 
@@ -90,6 +92,11 @@ const height = ctx.fields.at('land.height', { body: ctx.body.id, dir });
 ```
 
 An item's `place` is a frame's id (`cell.frame`), an offset in it and `standing(up, heading)` from `src/engine/stand.ts`, which puts the item's z upright. Things are made on right-handed axes; do not build a turn from the frame's axes by hand.
+
+**What moves** has a `way` in its place (`src/engine/way.ts`): a function of the clock, never a new item or a step a frame, so any moment can be jumped to.
+
+- `orbitWay(system, about, elements, flip, keeps)`: an ellipse round a body, by the same law and from the same equator as its moons. The frame is the body's own that does not turn with it (`<system>/<body>`). `keeps: 'world'` holds z away from the world and x along the way, `'push'` holds z along the way, `'stars'` keeps the stance.
+- `{ way: 'land', knots, at, periodS, phase }`: a closed round over the ground, x forward. The knots are metres on the thing's own axes at `offset`, at the height the ground has there (your `place` reads it). Two knots at one place: it stands there and turns. `onLand(way, t)` gives the kind's `time` its speed and heading, for the stride. The item belongs to its cell wherever it walks: keep the round well inside the layer's reach, and under a kilometre across.
 
 `cover` says how much of the ground lies under crowns, how high they are, and how much of the sky's light comes down: what a low plant wants to know, or a tree about its neighbours. `tree` owns it. It is a mean about the place, not one crown's shade.
 
