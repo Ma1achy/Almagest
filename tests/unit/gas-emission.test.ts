@@ -3,7 +3,7 @@ import { emitFractalDustSubsystem } from '../../src/photometric/subsystems/fract
 import { buildGalaxyStructureContext } from '../../src/photometric/subsystems/galaxy-field';
 import { SplatBufferWriter } from '../../src/photometric/subsystems/writer';
 import { MIN_VOLUME_SIGMA } from '../../src/photometric/physics/units';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { generateProceduralSplats, PRESETS, f16BitsToF32 } from '../../src/photometric/procedural';
 import { catalogueMetrics } from '../../src/photometric/dust-metrics';
 import { columnArea } from '../../src/photometric/physics/dust-budget';
@@ -71,6 +71,9 @@ it.each([PRESETS.spiral, PRESETS.edge_on, PRESETS.barred])('checks M26 and casca
   expect(outside).toBeLessThan(.01);
   expect(Math.abs(recovered - 1)).toBeLessThan(.02);
 });
+
+// These tests calculate for most of a minute without a pause. The runner waits 60 s for an answer from this thread: let it answer between them.
+afterEach(() => new Promise<void>(done => { setTimeout(done, 20); }));
 
 it('replays every packed dust and stellar byte', () => {
   const draw = () => Buffer.from(generateProceduralSplats(PRESETS.spiral).splats.buffer);

@@ -85,21 +85,21 @@ const LINE = HA_PER_PHOTON * 1e49 / haPerMillionLsunR(NEBULA_LOG_AGE, 0);
 
 /** Prims and first table rows of a galaxy's regions (system-local coordinates are the galaxy's own). */
 export const hiiScene = (galaxies: { ctx: GalaxyStructureContext; kept: number }[], firstRow: number): HiiScene => atOnce(hiiSceneSteps(galaxies, firstRow));
-export function* hiiSceneSteps(galaxies: { ctx: GalaxyStructureContext; kept: number }[], firstRow: number): Generator<void, HiiScene> {
-  const regions: Region[] = [], prims: VtPrimSource[][] = galaxies.map(() => []), all: Lit[] = [];
-  const every = galaxies.flatMap(g => g.ctx.gas ? g.ctx.hii?.clusters.map(c => c.q) ?? [] : []).sort((a, b) => b - a), faintest = every.length > VT_HII_ALL ? every[VT_HII_ALL - 1]! * (1 + 1e-12) : 0;
-  for (const [system, { ctx, kept }] of galaxies.entries()) {
-    if (!ctx.hii || !ctx.gas) continue;
-    const pc = 1000 * ctx.gas.kpcPerUnit, dust = sceneDust(ctx), field = sceneField(dust), mean = discMean(ctx, ctx.gas);
-    for (const c of ctx.hii.clusters) {
-      yield;
-      const lit: Lit = { c, system, pc, stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, rMax: frontReach(c), radius: spitzer(c.q, 100, c.ageMyr) };
-      all.push(lit);
-      if (c.q >= faintest) regions.push({ ...lit, cloud: birthCloud(c, pc, field, mean, kept), kept, out: 0, halo: 0, near: 0, scatters: 0, row: -1, share: 0, plane: dust.plane(c.centre[0], c.centre[1]), spread: sourceSpread(c, pc), slot: null, map: 0,
-        gas: () => birthGas(c, pc, field, mean, kept).density, seed: ctx.params.seed >>> 0, crafted: ctx.params.craftedGas === true, live: ctx.params.liveEddies !== false });
-    }
+/** The light of one galaxy's regions, worked out from that galaxy alone; hiiSceneSteps numbers them. */
+interface GalaxyRegions { all: Lit[]; /** Those bright enough to be drawn one by one, were it alone. */ regions: Region[]; leaked: number }
+function* galaxyRegions({ ctx, kept }: { ctx: GalaxyStructureContext; kept: number }, system: number): Generator<void, GalaxyRegions> {
+  const regions: Region[] = [], all: Lit[] = [];
+  if (!ctx.hii || !ctx.gas) return { all, regions, leaked: 0 };
+  const faintest = faintestDrawn(ctx.hii.clusters.map(c => c.q));
+  const pc = 1000 * ctx.gas.kpcPerUnit, dust = sceneDust(ctx), field = sceneField(dust), mean = discMean(ctx, ctx.gas);
+  for (const c of ctx.hii.clusters) {
+    yield;
+    const lit: Lit = { c, system, pc, stars: ctx.gas.ionised.mappedStars * c.massMsun / ctx.hii.mass, core: ctx.params.enableCameraStars === false ? 1 : 1 - clusterStars(c, ctx.params.seed >>> 0, pc).share, rMax: frontReach(c), radius: spitzer(c.q, 100, c.ageMyr) };
+    all.push(lit);
+    if (c.q >= faintest) regions.push({ ...lit, cloud: birthCloud(c, pc, field, mean, kept), kept, out: 0, halo: 0, near: 0, scatters: 0, row: -1, share: 0, plane: dust.plane(c.centre[0], c.centre[1]), spread: sourceSpread(c, pc), slot: null, map: 0,
+      gas: () => birthGas(c, pc, field, mean, kept).density, seed: ctx.params.seed >>> 0, crafted: ctx.params.craftedGas === true, live: ctx.params.liveEddies !== false });
   }
-  const reaches = lightReach(all), halos = yield* haloLight(all, reaches), at = new Map(all.map((r, i) => [r.c, i])), whole = new Set(regions.map(r => r.c));
+  const reaches = lightReach(all), halos = yield* haloLight(all, reaches), at = new Map(all.map((r, i) => [r.c, i]));
   for (const r of regions) {
     yield;
     const i = at.get(r.c)!; r.out = reaches[i]!; r.halo = halos[i]!;
@@ -107,14 +107,25 @@ export function* hiiSceneSteps(galaxies: { ctx: GalaxyStructureContext; kept: nu
     // Of the light scattered in the dust layer, 120 pc deep with a path of some 500 pc out of it, what falls within reach.
     r.scatters = (r.stars + (r.c.around ?? 0)) * Math.min(1, Math.max(0, 8 / 15 * r.out - hiiLit(r)) / 500);
   }
-  /** What a node's sum counts of a region (prims.ts). */
-  const summed = (r: Lit, own: boolean): RegionLight => {
-    const m = lineMix(r.c), g = r.c.gather, used = 0.7 * r.c.q / 1e49 * ABSORBED * LINE;
-    return { at: r.c.centre, light: [m.high * used, used, m.low * used, m.rim * used, r.stars * r.core], radius: r.radius / r.pc, core: CLUSTER_PC / r.pc, own,
-      from: Math.max(Math.min(r.rMax, 4 * r.radius) / 3, g ? 0.12 * g.reach : 0, r.c.cloudGas ? 1e30 : 0) / r.pc };
-  };
+  return { all, regions, leaked: all.reduce((a, r) => a + leakedPhotons(r.c), 0) };
+}
+/** The least light of a region that is drawn by itself: the brightest VT_HII_ALL are. */
+const faintestDrawn = (light: number[]) => light.length > VT_HII_ALL ? light.sort((a, b) => b - a)[VT_HII_ALL - 1]! * (1 + 1e-12) : 0;
+/** What a node's sum counts of a region (prims.ts). */
+function summed(r: Lit, own: boolean): RegionLight {
+  const m = lineMix(r.c), g = r.c.gather, used = 0.7 * r.c.q / 1e49 * ABSORBED * LINE;
+  return { at: r.c.centre, light: [m.high * used, used, m.low * used, m.rim * used, r.stars * r.core], radius: r.radius / r.pc, core: CLUSTER_PC / r.pc, own,
+    from: Math.max(Math.min(r.rMax, 4 * r.radius) / 3, g ? 0.12 * g.reach : 0, r.c.cloudGas ? 1e30 : 0) / r.pc };
+}
+
+export function* hiiSceneSteps(galaxies: { ctx: GalaxyStructureContext; kept: number }[], firstRow: number): Generator<void, HiiScene> {
+  const parts: GalaxyRegions[] = [];
+  for (const [system, g] of galaxies.entries()) parts.push(yield* galaxyRegions(g, system));
+  // Together they may be more than are drawn one by one: the faintest of all galaxies then go to the sums.
+  const prims: VtPrimSource[][] = galaxies.map(() => []), faintest = faintestDrawn(parts.flatMap(p => p.all.map(r => r.c.q)));
+  const regions = parts.flatMap(p => p.regions.filter(r => r.c.q >= faintest)), whole = new Set(regions.map(r => r.c));
   yield;
-  for (const r of all) if (!whole.has(r.c)) prims[r.system]!.push({ kind: VtPrimKind.HII, centre: r.c.centre, lo: r.c.centre, hi: r.c.centre, sum: summed(r, false) });
+  for (const { all } of parts) for (const r of all) if (!whole.has(r.c)) prims[r.system]!.push({ kind: VtPrimKind.HII, centre: r.c.centre, lo: r.c.centre, hi: r.c.centre, sum: summed(r, false) });
   for (const [i, r] of regions.entries()) {
     yield;
     const g = r.c.gather, c = r.c.centre, reach = 1.2 * r.rMax, e = (r.c.cloudGas || g ? Math.max(reach, Math.hypot(...r.cloud.giantAt) + r.cloud.wide + (g?.pad ?? 0)) : reach) / r.pc, sum = summed(r, true), one = sumRecord([sum], 0);
@@ -124,8 +135,7 @@ export function* hiiSceneSteps(galaxies: { ctx: GalaxyStructureContext; kept: nu
   // Seats by number until the eye is known; with no more regions than seats that never changes.
   const rows = new Float32Array(4 * VT_HII_ROWS * Math.min(regions.length, VT_HII_MAX));
   for (const [i, r] of regions.slice(0, VT_HII_MAX).entries()) { yield; r.row = i; r.share = regions.length > VT_HII_MAX ? 0 : 1; rows.set(regionRows(r), 4 * VT_HII_ROWS * i); }
-  const leaked = galaxies.map((_, system) => all.reduce((a, r) => r.system === system ? a + leakedPhotons(r.c) : a, 0));
-  const scene: HiiScene = { light: [], leaked, regions, prims, rows, firstRow };
+  const scene: HiiScene = { light: [], leaked: parts.map(p => p.leaked), regions, prims, rows, firstRow };
   scene.light = hiiLight(scene);
   return scene;
 }
