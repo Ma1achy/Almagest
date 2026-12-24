@@ -11,22 +11,24 @@ const code = readFileSync(new URL('../../tools/gpu-safe/paced.js', import.meta.u
 function page(o: { cost?: (p: any, a: any[]) => number; /** lost at this submission */ lose?: number; options?: object; /** ms that others hold the chip before each */ others?: number; /** ms a pipeline's compiling holds up what is sent next */ compile?: number; /** what the chip's own clock writes; 'mute': it cannot be read back */ clock?: 'right' | 'absent' | 'zero' | 'backwards' | 'equal' | 'mute' | 'slow' } = {}) {
   const { cost = () => 1, lose = Infinity, options = {}, clock = 'right' } = o, features = new Set(clock === 'absent' ? [] : ['timestamp-query']), asked: any[] = [];
   let now = 0, lost!: (i: object) => void, busy = 0, flying = 0, compiling = 0; const sent: { ms: number; ops: any[] }[] = [], said: string[] = [], done: any[] = [], devices: any[] = [];
-  class GPUBuffer { map = 'free'; stamps?: BigUint64Array; constructor(public desc: any) { } async mapAsync() { if (this.stamps) { if (clock === 'mute') throw Error('cannot map'); if (clock === 'slow') await new Promise(r => setTimeout(r, 1200)); return; } done.push(['map', this.desc.label]); } destroy() { done.push(['destroy', this.desc.label]); } getMappedRange() { return this.stamps?.buffer ?? new ArrayBuffer(this.desc.size); } unmap() { } }
+  class GPUBuffer { map = 'free'; stamps?: BigUint64Array; constructor(public desc: any) { if (desc.usage & 0x200 || desc.usage === 9 && desc.size === 512) this.stamps = new BigUint64Array(desc.size / 8); } async mapAsync() { if (this.stamps) { if (clock === 'mute') throw Error('cannot map'); if (clock === 'slow') await new Promise(r => setTimeout(r, 1200)); return; } done.push(['map', this.desc.label]); } destroy() { done.push(['destroy', this.desc.label]); } getMappedRange() { return this.stamps?.buffer ?? new ArrayBuffer(this.desc.size); } unmap() { } }
   class GPUTexture { constructor(public desc: any) { } get width() { return this.desc.size[0]; } get height() { return this.desc.size[1]; } destroy() { } createView() { return {}; } }
   class GPURenderPassEncoder { constructor(public ops: any[]) { } setPipeline() { } setVertexBuffer() { } draw() { this.ops.push(['draw']); } end() { } }
   class ComputePass { state: any = { groups: {} }; constructor(public ops: any[], public desc: any) { const t = desc?.timestampWrites; if (t?.querySet.guard) (ops as any).own = t; else if (t) ops.push(['ts', t]); }
     setPipeline(p: any) { this.state.pipe = p; } setBindGroup(i: number, ...a: any[]) { this.state.groups[i] = a; }
-    dispatchWorkgroups(...a: any[]) { if (this.state.pipe?.d?.guard) return; this.ops.push(['dispatch', this.state.pipe, { ...this.state.groups }, a]); } end() { } }
+    dispatchWorkgroups(...a: any[]) { this.ops.push(['dispatch', this.state.pipe, { ...this.state.groups }, a]); } end() { } }
   class Encoder { ops: any[] = []; beginComputePass(d: any) { return new ComputePass(this.ops, d); } beginRenderPass() { return new GPURenderPassEncoder(this.ops); } finish() { return this.ops; }
-    clearBuffer() { } copyTextureToBuffer() { this.ops.push(['copy']); } copyBufferToBuffer(a: any, _: any, b: any) { if (a.stamps) b.stamps = a.stamps; else this.ops.push(['copy']); } resolveQuerySet(set: any, _: number, n: number, to: any) { to.stamps = set.guard.slice(0, n); } }
+    clearBuffer() { } copyTextureToBuffer() { this.ops.push(['copy']); } after: (() => void)[] = (this.ops as any).after = [];
+    copyBufferToBuffer(a: any, from: number, b: any, to: number, n: number) { if (!a.stamps) { this.ops.push(['copy']); return; } this.after.push(() => { for (let k = 0; k < n / 8; k++) b.stamps[to / 8 + k] = a.stamps[from / 8 + k]; }); }
+    resolveQuerySet(set: any, first: number, n: number, to: any, at: number) { expect(at % 256).toBe(0); this.after.push(() => { for (let k = 0; k < n; k++) to.stamps[at / 8 + k] = set.guard[first + k]; }); } }
   class GPUQueue {
     submit(list: any[]) { flying++; expect(flying, 'two submissions at once').toBe(1); const ops = list.flat(), held = o.others ?? 0, mine = ops.reduce((s, x) => s + (x[0] === 'dispatch' ? cost(x[1], x[3]) : 0.1), 0), ms = held + mine; if (ops.length) sent.push({ ms, ops });
-      for (const { own: t } of list) if (t) { const from = BigInt(Math.round((5000 + now + held) * 1e6)), to = BigInt(Math.round((5000 + now + ms) * 1e6)); [t.querySet.guard[t.beginningOfPassWriteIndex], t.querySet.guard[t.endOfPassWriteIndex]] = clock === 'zero' ? [0n, 0n] : clock === 'equal' ? [from, from] : clock === 'backwards' ? [to, from] : [from, to]; } done.push(['submit', ops.length]); busy = ms + compiling; compiling = 0;
+      for (const { own: t } of list) if (t) { const from = BigInt(Math.round((5000 + now + held) * 1e6)), to = BigInt(Math.round((5000 + now + ms) * 1e6)); [t.querySet.guard[t.beginningOfPassWriteIndex], t.querySet.guard[t.endOfPassWriteIndex]] = clock === 'zero' ? [0n, 0n] : clock === 'equal' ? [from, from] : clock === 'backwards' ? [to, from] : [from, to]; } for (const l of list) for (const f of l.after ?? []) f(); done.push(['submit', ops.length]); busy = ms + compiling; compiling = 0;
       if (sent.length >= lose) { lost({ reason: 'unknown', message: 'Metal command buffer failed: Caused GPU Hang Error' }); } }
     async onSubmittedWorkDone() { now += busy; busy = 0; flying = 0; if (sent.length >= lose) await new Promise(() => { }); }
     writeBuffer(_b: any, _o: number, data: any) { done.push(['write', [...new Uint8Array(data)]]); } writeTexture() { }
   }
-  class GPUDevice { features = features; createQuerySet(d: any) { return { guard: new BigUint64Array(d.count) }; } queue = new GPUQueue(); lost = new Promise(r => { lost = r; }); addEventListener() { } createCommandEncoder() { return new Encoder(); } createShaderModule(d: any) { return { label: d.label }; } createComputePipeline(d: any) { if (!d.guard) compiling += o.compile ?? 0; return { d }; } createRenderPipeline(d: any) { compiling += o.compile ?? 0; return { d }; } async createComputePipelineAsync(d: any) { return { d }; } createBuffer(d: any) { return new GPUBuffer(d); } createTexture(d: any) { return new GPUTexture(d); } }
+  class GPUDevice { features = features; createQuerySet(d: any) { return { guard: new BigUint64Array(d.count) }; } queue = new GPUQueue(); lost = new Promise(r => { lost = r; }); addEventListener() { } createCommandEncoder() { return new Encoder(); } createShaderModule(d: any) { return { label: d.label }; } createComputePipeline(d: any) { compiling += o.compile ?? 0; return { d }; } createRenderPipeline(d: any) { compiling += o.compile ?? 0; return { d }; } async createComputePipelineAsync(d: any) { return { d }; } createBuffer(d: any) { return new GPUBuffer(d); } createTexture(d: any) { return new GPUTexture(d); } }
   class GPUAdapter { features = features; async requestDevice(desc: any) { asked.push(desc); const d = new GPUDevice(); devices.push(d); return d; } }
   class GPU { async requestAdapter() { return new GPUAdapter(); } }
   class GPUCanvasContext { canvas = { width: 8, height: 4, getContext: () => this }; configure() { } getCurrentTexture() { throw Error('the real canvas'); } }
@@ -130,6 +132,25 @@ describe('capture jobs on a shared graphics chip', () => {
   });
   it('waits for the stamps as long as for the work: a compile holds up both', async () => {
     const { g, sent, go } = beside({ compile: 5000, clock: 'slow' }); await go(); expect(g.paced.dead).toBe(''); expect(sent.length).toBe(20);
+  });
+  /** One pass beside which a pipeline is compiled for 5 s: with a clock of the page's own from its begin to its end, or only at its begin. */
+  const heldUp = async (whole: boolean, ms: number) => {
+    const p = page({ compile: 5000, cost: () => { d.createComputePipeline({ compute: { module: d.createShaderModule({ label: 'late' }), entryPoint: 'x' } }); return ms; } }), d: any = await p.open(), e = d.createCommandEncoder(), querySet = d.createQuerySet({ type: 'timestamp', count: 8 });
+    const q = e.beginComputePass({ label: 'cull', timestampWrites: { querySet, beginningOfPassWriteIndex: 5, ...whole && { endOfPassWriteIndex: 6 } } }); q.setPipeline({}); q.dispatchWorkgroups(1); q.end(); d.queue.submit([e.finish()]); await p.g.paced.idle(); return p;
+  };
+  it('reads the page\'s own clock where a pass has one, and does not send that pass again', async () => {
+    const a = await heldUp(true, 3); expect(a.g.paced.dead).toBe(''); expect(a.sent).toHaveLength(1); expect(a.said.find(x => x.startsWith('GPU STALL'))).toMatch(/cull: chip began .*: 3\.0 ms of 5003\.0 on the wall/); expect(a.g.paced.costs()[0][1]).toBeCloseTo(3, 3);
+    const b = await heldUp(true, 450); expect(b.g.paced.dead).toContain('a submission took 450 ms on the chip');
+    const c = await heldUp(false, 3); expect(c.g.paced.dead).toContain('a submission took 5003 ms'); expect(c.sent).toHaveLength(1);
+  });
+  it('puts copies with copies and passes with passes, so that every submission is stamped or may be sent again', async () => {
+    const { g, open, sent } = page({ cost: () => .1 }), d = await open(), a = {}, frame = async () => { const e = d.createCommandEncoder(); for (let k = 0; k < 2; k++) { for (let i = 0; i < 3; i++) { const p = e.beginComputePass(); p.setPipeline(a); p.dispatchWorkgroups(i); p.end(); } e.copyBufferToBuffer({}, 0, {}, 0, 4); e.copyBufferToBuffer({}, 0, {}, 0, 4); } d.queue.submit([e.finish()]); await g.paced.idle(); };
+    await frame(); expect(sent).toHaveLength(10); const from = sent.length; await frame(); expect(sent.slice(from).map(x => x.ops.map(o => o[0]).join())).toEqual(['dispatch,dispatch,dispatch', 'copy,copy', 'dispatch,dispatch,dispatch', 'copy,copy']);
+  });
+  it('sends a plain copy once more that ran beside a compile', async () => {
+    let k = 0, making = () => { }; const p = page({ get others() { if (++k === 2) { making(); return 700; } return 0; } }), d: any = await p.open(); making = () => d.createComputePipeline({ compute: { module: d.createShaderModule({ label: 'late' }), entryPoint: 'x' } });
+    const e = d.createCommandEncoder(); e.copyBufferToBuffer({}, 0, {}, 0, 4); d.queue.submit([e.finish()]); await p.g.paced.idle();
+    expect(p.g.paced.dead).toBe(''); expect(p.sent.map(x => x.ops[0][0])).toEqual(['copy', 'copy']); expect(p.said.filter(x => /^GPU STALL.*sent once more/.test(x))).toHaveLength(1);
   });
   it('ends the job when the wall shows more than 15 s, whatever the stamps say', async () => {
     const { g, sent, go } = beside({ compile: 16000 }); await expect(go()).rejects.toThrow('a submission took 16003 ms, limit 15000; 1 pipelines compiled meanwhile: late/x'); expect(sent.length).toBe(5); expect(g.paced.dead).toContain('16003');

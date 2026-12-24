@@ -133,17 +133,23 @@
     let c = clocks.get(dev); if (c) return c; clocks.set(dev, c = { list: [], off: '', end: 0n })
     if (!dev.features?.has('timestamp-query')) { c.off = 'no timestamp-query here'; noClock(c.off); return c }
     try {
-      c.set = dev.createQuerySet({ type: 'timestamp', count: 2 * PIECES }); c.from = dev.createBuffer({ size: 16 * PIECES, usage: 0x200 | 4 }); c.to = dev.createBuffer({ size: 16 * PIECES, usage: 8 | 1 })
-      // Of a pass without work the chip may write no stamp: those round a piece do next to nothing, but something.
-      c.idle = call(GPUDevice, 'createComputePipeline', dev, { guard: true, label: 'guard', layout: 'auto', compute: { module: call(GPUDevice, 'createShaderModule', dev, { label: 'guard', code: '@compute @workgroup_size(1) fn main() {}' }), entryPoint: 'main' } })
+      c.set = dev.createQuerySet({ type: 'timestamp', count: 2 * PIECES }); c.from = dev.createBuffer({ size: 16 * PIECES, usage: 0x200 | 4 }); c.to = dev.createBuffer({ size: 16 * PIECES, usage: 8 | 1 }); c.page = dev.createBuffer({ size: 512 * PIECES, usage: 0x200 | 4 })
     } catch (e) { c.off = 'no clock: ' + e.message; noClock(c.off) }
     return c
   }
-  /** Where the stamps of a piece go, or why it has none: they lie on its first and last pass. A copy has no clock and a pass room for one: then on an empty pass before and after (`round`). */
+  /**
+   * Where the stamps of a piece go, or why it has none: they lie on its first and last pass. A copy has no clock. A pass has room for one: where the page's own
+   * runs from the begin to the end of the piece, that is read. (A small pass before and after would not do: nothing ties it to the work, and the chip runs it out of order.)
+   */
+  const theirs = u => (u.pass?.desc ?? u.desc)?.timestampWrites
+  /** What may go together: copies (which can be sent again), one pass with a clock of the page (which is read), and all else (which is stamped). */
+  const sort = u => u.kind === 'copy' ? 'copy' : theirs(u) ? u.pass ?? u : ''
   function stamps(dev, units, rec) {
-    const c = clockOf(dev), a = units[0], b = units[units.length - 1], own = u => u.kind === 'copy' || (u.pass?.desc ?? u.desc)?.timestampWrites
+    const c = clockOf(dev), a = units[0], b = units[units.length - 1], t = theirs(a)
     if (c.off) { rec.says = c.off; return null }
-    c.list.push(rec); return { querySet: c.set, at: 2 * (c.list.length - 1), round: !!(own(a) || own(b)), idle: c.idle }
+    const whole = t && (a.kind === 'render' ? units.length === 1 : a.pass === b.pass && a.first && b.last) && t.beginningOfPassWriteIndex !== undefined && t.endOfPassWriteIndex !== undefined
+    if (!whole && (a.kind === 'copy' || b.kind === 'copy' || t || theirs(b))) { rec.says = 'not stamped: a copy, or part of a pass with a clock of the page'; return null }
+    c.list.push(rec); rec.page = whole; return { querySet: c.set, at: 2 * (c.list.length - 1), page: whole && t, to: c.page }
   }
   function stamped(c, rec, begin, end) {
     const before = c.end; if (end) c.end = end
@@ -162,6 +168,7 @@
     c.list = []
     try {
       const e = call(GPUDevice, 'createCommandEncoder', dev), n = list.length; e.resolveQuerySet(c.set, 0, 2 * n, c.from, 0); e.copyBufferToBuffer(c.from, 0, c.to, 0, 16 * n)
+      list.forEach((rec, i) => { if (rec.page) for (const k of [0, 1]) e.copyBufferToBuffer(c.page, 512 * i + 256 * k, c.to, 16 * i + 8 * k, 8) })
       call(GPUQueue, 'submit', q, [e.finish()]); await Promise.race([call(GPUQueue, 'onSubmittedWorkDone', q), halted])
       if (await soon(Promise.race([call(GPUBuffer, 'mapAsync', c.to, 1), halted]), patience) === Infinity) throw Error(`no answer in ${patience} ms`)
       const t = new BigUint64Array(c.to.getMappedRange().slice(0)); c.to.unmap()
@@ -192,10 +199,10 @@
   /**
    * One submission: its own time in ms. Under the limit that is the time on the wall less the waiting for others. Over it the chip's own
    * stamps decide where they can be read and end after they begin; what the wall shows beyond them is a stall, which is said and ends the
-   * job only over set.stall. Without stamps the wall decides, but a piece of a march (`repeats`: sent twice it draws the same) that shared
+   * job only over set.stall. Without stamps the wall decides, but a piece of a march or a copy (`repeats`: sent twice it writes the same) that shared
    * its time with a compile is sent once more first. Other work is not sent twice: it may add to what it has written.
    */
-  async function run(q, dev, units, what, repeats = false) {
+  async function run(q, dev, units, what, repeats = units.every(u => u.kind === 'copy')) {
     await settle(q, dev); await ping(q, dev); await settle(q, dev); alive()
     flying = what ?? [...new Set(units.map(nameOf))].slice(0, 4).join(', ')
     const beside = during = [...compiles.values()].reduce((s, c) => s.add(c.name), new Set()), rec = last = { wall: 0, says: 'stamps not read' }, clock = stamps(dev, units, rec), t0 = performance.now()
@@ -215,7 +222,7 @@
         if (all - ms > set.limit) { stats.stalls++; console.error(`GPU STALL ${new Date().toISOString()} ${set.job}, ${flying}: ${rec.says}${meanwhile}`) }
         if (ms > set.stop) stop(`a submission took ${ms.toFixed(0)} ms on the chip, limit ${set.stop}${meanwhile}`, 'limit')
       } else {
-        if (repeats && beside.size) { stats.stalls++; console.error(`GPU STALL ${new Date().toISOString()} ${set.job}, ${flying}: ${all.toFixed(0)} ms on the wall, ${rec.says}, sent once more${meanwhile}`); return run(q, dev, units, what) }
+        if (repeats && beside.size) { stats.stalls++; console.error(`GPU STALL ${new Date().toISOString()} ${set.job}, ${flying}: ${all.toFixed(0)} ms on the wall, ${rec.says}, sent once more${meanwhile}`); return run(q, dev, units, what, false) }
         // The waiting for others is in it. Theirs or ours? An empty submission, asked at once, tells what they take now.
         const usual = wait, now = await soon(ping(q, dev, true))
         if (all > set.stop) stop(`a submission took ${all.toFixed(0)} ms, waiting for others included; an empty one took ${Number.isFinite(now) ? now.toFixed(0) + ' ms' : 'over a second'} just after it, ${usual.toFixed(0)} ms as a rule${meanwhile}`, 'limit')
@@ -242,7 +249,7 @@
     for (let i = 0; i < list.length;) {
       if (list[i].march) { await march(q, dev, list[i]); i++; continue }
       const from = i++; let sum = timesOf(list[from]).worst
-      if (known(list[from])) while (i < list.length && !list[i].march && known(list[i]) && sum + timesOf(list[i]).worst <= GOAL) sum += timesOf(list[i++]).worst
+      if (known(list[from])) while (i < list.length && !list[i].march && sort(list[i]) === sort(list[from]) && known(list[i]) && sum + timesOf(list[i]).worst <= GOAL) sum += timesOf(list[i++]).worst
       const part = list.slice(from, i), ms = await run(q, dev, part)
       if (part.length === 1) {
         const t = timesOf(part[0]); t.own.set(part[0].place, ms); t.worst = Math.max(t.worst, ms); note(part[0].uncut ?? costName(part[0]), ms)
@@ -313,9 +320,8 @@
   }
   function encode(dev, units, clock) {
     const enc = call(GPUDevice, 'createCommandEncoder', dev), final = units[units.length - 1]
-    const edge = w => { if (!clock?.round) return; const p = enc.beginComputePass({ timestampWrites: { querySet: clock.querySet, ...w } }); p.setPipeline(clock.idle); p.dispatchWorkgroups(1); p.end() }
-    const stamp = (first, end) => clock && !clock.round && (first || end) ? { querySet: clock.querySet, ...first && { beginningOfPassWriteIndex: clock.at }, ...end && { endOfPassWriteIndex: clock.at + 1 } } : undefined
-    let pass = null, of = null; edge({ beginningOfPassWriteIndex: clock?.at })
+    const stamp = (first, end) => clock && !clock.page && (first || end) ? { querySet: clock.querySet, ...first && { beginningOfPassWriteIndex: clock.at }, ...end && { endOfPassWriteIndex: clock.at + 1 } } : undefined
+    let pass = null, of = null
     const close = () => { pass?.end(); pass = of = null }
     for (const u of units) {
       if (u.kind === 'compute') {
@@ -332,7 +338,10 @@
       } else if (u.kind === 'render') { close(); const s = stamp(u === units[0], u === final), r = enc.beginRenderPass(s ? { ...u.desc, timestampWrites: s } : u.desc); for (const [n, a] of u.ops) r[n](...a); r.end() }
       else { close(); enc[u.name](...u.a) }
     }
-    close(); edge({ endOfPassWriteIndex: clock?.at + 1 }); return enc.finish()
+    close()
+    // The page's own stamps are taken at once: the next frame writes over them.
+    if (clock?.page) [clock.page.beginningOfPassWriteIndex, clock.page.endOfPassWriteIndex].forEach((i, k) => enc.resolveQuerySet(clock.page.querySet, i, 1, clock.to, 256 * clock.at + 256 * k))
+    return enc.finish()
   }
   async function pump() {
     try {
