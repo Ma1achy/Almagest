@@ -37,7 +37,9 @@ fn on(s: u32, q: vec4f, k: f32) -> f32 { return mix(noise3(s, q.xyz * k), noise3
 fn on4(q: vec4f, k: f32, layer: f32) -> vec4f { let o = vec3f(7.3, 13.1, 3.7) * layer; return mix(quick(q.xyz * k + o), quick(q.xyz * k * 0.5 + o), q.w); }
 // The wash was laid by eye beside the pencil line, not into it.
 fn beside(p: vec2f) -> vec2f { return p + d.touch.w * d.touch.y * (vec2f(3.0, -2.0) + 5.0 * vec2f(noise3(61u, vec3f(p / (120.0 * d.touch.y), 0.0)), noise3(62u, vec3f(p / (120.0 * d.touch.y), 0.0)))); }
-fn dark(c: vec3f) -> vec3f { return max(vec3f(0.0), -log(max(vec3f(0.03), c) / PAPER)); }
+// Black has no hue: where there is no light the painter takes indigo.
+const NIGHT = vec3f(0.02, 0.032, 0.1);
+fn dark(c: vec3f) -> vec3f { return max(vec3f(0.0), -log(max(vec3f(0.018, 0.025, 0.03), NIGHT + (1.0 - NIGHT) * c) / PAPER)); }
 fn weigh(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.55, 0.15)); }
 
 @compute @workgroup_size(8, 8)
