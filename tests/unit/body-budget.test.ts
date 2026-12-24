@@ -10,7 +10,7 @@ afterEach(() => vi.unstubAllGlobals());
 const TEXTURES: Record<string, readonly string[]> = {
   trace: ['ball_warm', 'land_height', 'land_share', 'land_state', 'land_cover'],
   living: ['t_weather', 't_cloud', 't_cloud_place', 't_cloud_sun', 't_patch', 't_waves'],
-  star: [], rings: [], hole: ['hole_seen'],
+  star: [], rings: [], hole: ['hole_seen'], close: [],
 };
 const MOST = { textures: 12, storage: 7, uniforms: 10, written: 3, samplers: 6 };
 /** Bindings a layout made from this text has: those that some function reads. */

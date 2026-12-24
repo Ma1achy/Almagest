@@ -19,6 +19,11 @@ struct Living {
 @group(2) @binding(2) var t_weather: texture_2d_array<f32>;   // longitude by sine of latitude. 0: heaped, layered, high cloud, sea ice. 1: warmth over 400 K, rain over 8 m, wind over 40 m/s, -
 @group(2) @binding(4) var t_cloud: texture_2d<f32>;           // cloud of this pixel for a sun of one unit, without the air before it; w: what passes
 @group(2) @binding(5) var t_cloud_place: texture_2d<u32>;
+// Rows of substances (land/relief.ts listOf; tests/unit/body-rows.test.ts holds them to it).
+const SOIL_SANDSTONE = 1u;
+const SOIL_STAINED = 3u;
+const SOIL_LEAVES = 6u;
+const SOIL_SNOW = 7u;
 const LIFE_STEPS = 24u;
 const LIFE_SUNS = 4u;
 const PI_L = 3.14159265;
@@ -193,12 +198,12 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f) -> vec3f {
   let state = land_wet(hit.off, hit.level);
   let spread = min(0.5 * lie.spread + 0.5 * dot(lie.strewn, vec4f(1.0)), 0.6);
   // Leaves stand up and shade one another: rougher than bare ground.
-  let rough = min(spread + 0.35 * lie.soils[6], 0.8);
+  let rough = min(spread + 0.35 * lie.soils[SOIL_LEAVES], 0.8);
   var on = f.sky * 0.5 * (1.0 + dot(n, p));
   for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { on += f.beams[k] * land_law(n_view, f.ways[k], -d, rough); }
   // Soaked soil is darker: light goes round in the water between its grains (Lekner and Dorf 1988). Leaves and snow are not soil.
-  let soil = clamp(1.0 - lie.soils[6] - lie.soils[7], 0.0, 1.0);
-  let sent = max(lie.sent + lie.soils[1] * lie.sand * living.sand.rgb, vec3f(0.0)) * mix(vec3f(1.0), vec3f(0.45) + 0.5 * lie.sent, state.x * soil * 0.8);
+  let soil = clamp(1.0 - lie.soils[SOIL_LEAVES] - lie.soils[SOIL_SNOW], 0.0, 1.0);
+  let sent = max(lie.sent + lie.soils[SOIL_SANDSTONE] * lie.sand * living.sand.rgb, vec3f(0.0)) * mix(vec3f(1.0), vec3f(0.45) + 0.5 * lie.sent, state.x * soil * 0.8);
   let place = heat_place(n);
   let cool = living.wind.w * max(hit.h, 0.0);
   var glow = vec3f(0.0);
@@ -207,10 +212,10 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f) -> vec3f {
   let share = clamp(2.0 * state.y, 0.0, 1.0);
   if (share > 0.004) {
     let q = max(2.0 * state.y - 1.0, 0.0);
-    let cold = level_heat(place, 3u) - cool;
+    let cold = level_heat(place, SOIL_STAINED) - cool;
     let ice = smoothstep(living.murk.w - 2.0, living.murk.w - 9.0, cold);
     var w = water_light(b, hit.at, hit.at, d, f, hit.h, 60.0 * q * q + 0.6, lie.sent, 0.004, cold, 0.55, 0.0);
-    if (ice > 0.0) { w = mix(w, lands.soils[7].sent * 0.8 * on / PI_L + glow_at(7u, cold).rgb, ice); }
+    if (ice > 0.0) { w = mix(w, lands.soils[SOIL_SNOW].sent * 0.8 * on / PI_L + glow_at(SOIL_SNOW, cold).rgb, ice); }
     o = mix(o, w, share);
   }
   return o;
@@ -227,7 +232,7 @@ fn life_sea(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> vec3f {
     let off = p - lands.bodies[ground].under;
     let level = land_level(lands.bodies[ground].texel * max(far * lands.bodies[ground].pixel, 1e-7), face_spot(off).front);
     deep = max(-1e3 * land_h(off, level), 0.0);
-    if (deep < 60.0) { let lie = land_lie(off, level); bed = max(lie.sent + lie.soils[1] * lie.sand * living.sand.rgb, vec3f(0.0)); }
+    if (deep < 60.0) { let lie = land_lie(off, level); bed = max(lie.sent + lie.soils[SOIL_SANDSTONE] * lie.sand * living.sand.rgb, vec3f(0.0)); }
   }
   let kelvin = w1.x * 400.0;
   let blow = max(w1.z * 40.0, 1.0);
@@ -240,7 +245,7 @@ fn life_sea(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> vec3f {
     // Floes: snow on top, dark water in the leads between.
     var on = f.sky;
     for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { on += f.beams[k] * max(dot(at, f.ways[k]), 0.0); }
-    let snow = select(vec3f(0.7), lands.soils[7].sent, b.land > 0.5);
+    let snow = select(vec3f(0.7), lands.soils[SOIL_SNOW].sent, b.land > 0.5);
     o = mix(o, snow * 0.85 * on / PI_L + (1.0 - snow) * black(kelvin - 4.0), ice);
   }
   return o;
