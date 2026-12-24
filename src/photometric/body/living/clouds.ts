@@ -16,13 +16,13 @@ import type { V3 } from '../light';
 import type { Globe } from './globe';
 import type { LivingStore } from './living';
 import type { Planet } from './record';
-import { CLOUD_PAGES, SIDE, WEATHER_STEP_H, widthKm, type CloudJob } from './weather';
+import { CLOUD_PAGES, WEATHER_STEP_H, finestKm, widthKm, type CloudJob } from './weather';
 
 /** `clouds` of the record: this names all that bounds their cost. `scale`: planes over the picture; `settle`: still pictures until the view stands. */
 export const COSTS: Record<'cheap' | 'usual' | 'fine', { scale: number; side: number; settle: number; set: Settings }> = {
-  cheap: { scale: 1 / 3, side: SIDE / 2, settle: 32, set: { ...CHEAP, lightPerFrame: 4, part: true } },
-  usual: { scale: 1 / 2, side: SIDE, settle: 48, set: { ...DEFAULT, lightPerFrame: 6, part: true } },
-  fine: { scale: 1, side: SIDE, settle: 3, set: { ...DEFAULT, block: 1, quality: 1.2, lightPerFrame: 96, part: true } },
+  cheap: { scale: 1 / 3, side: 256, settle: 32, set: { ...CHEAP, lightPerFrame: 4, part: true } },
+  usual: { scale: 1 / 2, side: 384, settle: 48, set: { ...DEFAULT, lightPerFrame: 6, part: true } },
+  fine: { scale: 1, side: 512, settle: 3, set: { ...DEFAULT, block: 1, quality: 1.2, lightPerFrame: 96, part: true } },
 };
 const files = { 'common.wgsl': common, 'air-common.wgsl': airCommon, 'cloud-common.wgsl': cloudCommon, 'cloud-light.wgsl': cloudLight, 'cloud-march.wgsl': cloudMarch, 'cloud-resolve.wgsl': cloudResolve };
 export const cloudSources = (): Sources => ({ 'cloud-light': resolveWgslModule('cloud-light.wgsl', files), 'cloud-march': resolveWgslModule('cloud-march.wgsl', files), 'cloud-resolve': resolveWgslModule('cloud-resolve.wgsl', files), 'air-view': '', 'planet-frame': '' });
@@ -101,14 +101,14 @@ export class LivingClouds {
 
   private want(p: Planet, globe: Globe, radiusM: number, v: CloudView, side: number): void {
     if (this.job) return;
-    const hours = Math.floor(v.hours / WEATHER_STEP_H) * WEATHER_STEP_H, all = hours !== this.hours || this.sideOf !== side || this.globeOf !== globe, R = radiusM / 1e3;
+    const hours = Math.floor(v.hours / WEATHER_STEP_H) * WEATHER_STEP_H, all = hours !== this.hours || this.sideOf !== side || this.globeOf !== globe || finestKm(v.altKm, radiusM / 1e3, side) !== this.finest, R = radiusM / 1e3, finest = finestKm(v.altKm, R, side);
     const at = Array.from({ length: CLOUD_PAGES }, (_, i): V3 | null => {
-      const was = this.pagesOf[i], half_ = widthKm(i, R, side) * side / 2 / R, moved = was ? Math.hypot(...v.at.map((x, k) => x - was[k]!)) : Infinity;
+      const was = this.pagesOf[i], half_ = widthKm(i, R, side, finest) * side / 2 / R, moved = was ? Math.hypot(...v.at.map((x, k) => x - was[k]!)) : Infinity;
       return all || moved > (i === CLOUD_PAGES - 1 ? 0.08 : 0.22 * half_) ? [...v.at] : null;
     });
     if (!at.some(Boolean)) return;
-    this.job = true; this.sideOf = side; this.globeOf = globe;
-    const pages: CloudJob = { hours, side, at };
+    this.job = true; this.finest = finest; this.sideOf = side; this.globeOf = globe;
+    const pages: CloudJob = { hours, side, at, finest };
     void this.store.ask<{ pages: (PageData | null)[] }>({ planet: p, radiusM, pages }).then(({ pages }) => {
       this.job = false; this.hours = hours;
       pages.forEach((x, i) => { if (x) { this.pages[i] = x; this.pagesOf[i] = at[i]!; } });
@@ -116,7 +116,7 @@ export class LivingClouds {
       this.stood = 0; this.again();
     });
   }
-  private sideOf = 0; private globeOf: Globe | null = null;
+  private sideOf = 0; private finest = 0; private globeOf: Globe | null = null;
 
   encode(enc: GPUCommandEncoder, between?: () => void): void {
     const v = this.view, x = this.passes; if (!v || !x) return;

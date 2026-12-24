@@ -13,6 +13,7 @@ import { COLUMNS, LOOSE, ROCK, ROWS, STEFAN, groundHeat, type Soil } from './hea
 import { unit } from './noise';
 import { shareOf, type Page } from './page';
 import { livingHeat } from '../living/heat';
+import { DROWNED_KM, wetGround } from '../living/record';
 import { BOTTOM_M, DRY, TOP_M, listOf } from './relief';
 import { SUBSTANCES, reflectance, sentBack } from './spectra';
 import { BALLS, PageTable, type PageName } from './table';
@@ -212,7 +213,7 @@ export class LandStore {
     this.changed = false;
     let read = 0, all = 0, late = 0, coarser = 0;
     for (const name of this.keep) { const slot = table.find(name); if (slot < 0) missing.push({ name, slot, when: 0 }); else table.want(slot, this.picture); }
-    for (const { g, views: seen } of views) for (const r of choose(table, heights, g.row, g.sphere.radiusM / 1e3, seen, this.texelPx, room - all, finestLevel(g.sphere.radiusM))) {
+    for (const { g, views: seen } of views) for (const r of choose(table, wetGround(g.sphere.land!) ? { ...heights, drowned: DROWNED_KM } : heights, g.row, g.sphere.radiusM / 1e3, seen, this.texelPx, room - all, finestLevel(g.sphere.radiusM))) {
       all++;
       if (r.slot < 0) missing.push(r); else table.want(r.slot, this.picture);
       if (r.when) continue;

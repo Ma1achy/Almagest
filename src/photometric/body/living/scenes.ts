@@ -9,7 +9,7 @@ import { airOf, landOf, WORLDS, type Planet, type WorldName } from './record';
 /** The sphere of a planet: its ground and air follow from the record. */
 export function livingSphere(p: Planet, id: string, position: V3, radiusM: number): Sphere {
   const land = landOf(p), air = airOf(p);
-  return { id, position, radiusM, temperatureK: 0, albedo: p.giant ? 0.45 : 0.3, gravity: p.gravity, planet: p, spin: { pole: [0, Math.sin(p.tilt), Math.cos(p.tilt)], periodS: p.day }, ...(land ? { land } : {}), ...(air ? { air } : {}), ...(p.giant ? { inertia: 20000 } : {}) };
+  return { id, position, radiusM, temperatureK: 0, albedo: p.giant ? 0.45 : 0.3, gravity: p.gravity, planet: p, spin: { pole: [-Math.sin(p.tilt) * Math.sin(p.lean ?? 0), Math.sin(p.tilt) * Math.cos(p.lean ?? 0), Math.cos(p.tilt)], periodS: p.day }, ...(land ? { land } : {}), ...(air ? { air } : {}), ...(p.giant ? { inertia: 20000 } : {}) };
 }
 const SIZES: Record<WorldName, { radiusM: number; au: number }> = { wet: { radiusM: 6.2e6, au: 1 }, dry: { radiusM: 3.39e6, au: 1.5 }, thick: { radiusM: 7.4e6, au: 0.9 }, giant: { radiusM: 6.1e7, au: 4.6 } };
 export const WORLD_NAMES = Object.keys(WORLDS) as WorldName[];

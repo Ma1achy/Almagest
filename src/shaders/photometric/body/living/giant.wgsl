@@ -31,8 +31,8 @@ fn belts(p: vec3f, foot: f32) -> vec3f {
     a *= 0.62; f *= 2.15;
   }
   let edge = lat + 0.028 * wind_ * (0.5 + abs(shear)) + 0.006 * swirl(vec3f(p.z * 20.0, 0.0, 0.5), seed + 40u);
-  let rows = 0.62 * sin(jets * edge + 0.7) + 0.35 * sin(2.0 * jets * edge * 1.13 + f32(seed % 7u)) + 0.18 * swirl(vec3f(edge * 34.0, 0.5, 0.5), seed + 41u);
-  var dark = smoothstep(-0.35, 0.55, rows + 0.35 * wind_ * abs(shear)) * mix(1.0, 0.55, smoothstep(0.8, 1.3, abs(lat)));
+  let rows = 0.62 * sin(jets * edge + 0.7) + 0.42 * sin(2.0 * jets * edge * 1.13 + f32(seed % 7u)) + 0.42 * swirl(vec3f(edge * 21.0, 0.5, 0.5), seed + 41u) + 0.3 * swirl(vec3f(edge * 55.0, 0.5, 0.5), seed + 42u);
+  var dark = smoothstep(-0.7, 0.95, rows + 0.55 * wind_ * (0.3 + abs(shear))) * mix(1.0, 0.55, smoothstep(0.8, 1.3, abs(lat)));
   var red = 0.0;
   var high = 0.35 * wind_;
   // Ovals that roll between two winds: a few large ones, each at its own latitude, white or red.
@@ -64,7 +64,10 @@ fn giant_light(b: Ball, at: vec3f, d: vec3f, foot: f32) -> vec3f {
   let p = life_ground(at);
   let k = belts(p, foot);
   var back = mix(living.pale.rgb, living.dark.rgb, k.x);
-  back = mix(back, living.red.rgb, k.y) * (1.0 + 0.10 * k.z);
+  // Haze over the poles hides the belts and is greyer.
+  let polar = smoothstep(0.75, 0.98, abs(p.z));
+  back = mix(back, 0.72 * dot(back, vec3f(0.33)) * vec3f(0.92, 1.0, 1.08), 0.6 * polar);
+  back = mix(back, living.red.rgb, k.y) * (1.0 + 0.13 * k.z);
   let v = max(-dot(at, d), 0.02);
   // Deep haze and cloud darken to the edge more slowly than matt ground (Minnaert 1941); near the poles the haze is grey-blue.
   let m = 0.92;

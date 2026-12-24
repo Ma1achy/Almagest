@@ -22,6 +22,8 @@ export interface Planet {
   haze: number; hazeKind: 'salt' | 'dust' | 'tar';
   /** Seconds a turn, and the pole's tilt, rad. */
   day: number; tilt: number;
+  /** Direction of that tilt, rad: 0 square to the line to the sun when its year begins (even days and nights), a quarter turn: a pole towards the sun. */
+  lean?: number;
   /** A ball of gas without ground: bands and storms are its surface. */
   giant?: boolean;
   /** Switches of its parts, all on when absent. `clouds` also bounds their cost (clouds.ts). */
@@ -51,6 +53,9 @@ export function airOf(p: Planet): Air | undefined {
   if (p.giant || p.pressure < 50) return undefined;
   return { pressurePa: p.pressure, temperatureK: 0.88 * p.warmth, molarKg: molar(p.gases), rayleighM2: rayleigh(p.gases), dust: { depth: p.haze, ...HAZE[p.hazeKind] } };
 }
+/** Ground under more water than this, km over the zero of height, is not seen from above; and whether a ground has a sea at all. */
+export const DROWNED_KM = -0.06;
+export const wetGround = (l: Land) => !!l.planet && wet(l.planet);
 /** Ground that knows its planet. The cratered world of land/relief.ts is drawn where no water ever ran. */
 export const landOf = (p: Planet): Land | undefined => p.giant ? undefined : { seed: p.seed, gravity: p.gravity, oldestGyr: Math.min(3.9, p.age), ...(wet(p) || p.pressure > 2e4 ? { planet: p } : {}) };
 
@@ -69,6 +74,6 @@ export const WORLDS = {
   wet: { seed: 11, gravity: 9.6, age: 4.4, water: 0.68, warmth: 288, pressure: 101325, gases: { o2: 0.2, co2: 0.0004 }, haze: 0.1, hazeKind: 'salt', day: 86164, tilt: 0.4 },
   dry: { seed: 4, gravity: 3.71, age: 3.85, water: 0, warmth: 215, pressure: 700, gases: { co2: 0.96 }, haze: 0.4, hazeKind: 'dust', day: 88775, tilt: 0.44 },
   thick: { seed: 23, gravity: 12.5, age: 3, water: 0.35, warmth: 318, pressure: 6e5, gases: { co2: 0.55, ch4: 0.001 }, haze: 0.35, hazeKind: 'tar', day: 210000, tilt: 0.2 },
-  giant: { seed: 7, gravity: 11, age: 4.5, water: 0, warmth: 128, pressure: 1e5, gases: { h2: 0.86, he: 0.136, ch4: 0.003 }, haze: 0, hazeKind: 'tar', day: 38000, tilt: 0.45, giant: true },
+  giant: { seed: 7, gravity: 11, age: 4.5, water: 0, warmth: 128, pressure: 1e5, gases: { h2: 0.86, he: 0.136, ch4: 0.003 }, haze: 0, hazeKind: 'tar', day: 38000, tilt: 0.45, lean: 1.3, giant: true },
 } as const satisfies Record<string, Planet>;
 export type WorldName = keyof typeof WORLDS;

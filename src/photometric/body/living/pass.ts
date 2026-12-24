@@ -51,7 +51,7 @@ export class LivingPass {
     if (was !== this.showing || this.drawn !== this.clouds.passes) { this.bgs = []; this.drawn = this.clouds.passes; }
     s.write(scene, camera, frames, f, bands, this.showing, ball && p && s.globe && wet(p) && p.waves !== 'off' ? this.waves.update(p, s.globe, ball, scene, camera, frames) : null);
     if (this.waves.changed) { this.waves.changed = false; this.sea = undefined; }
-    Object.assign(globalThis, { __livingReady: !ball || !s.waiting && !(this.showing || p && wet(p) && p.clouds !== 'off' && ball.air) || !this.clouds.settling, __livingSeen: this.clouds.seen });
+    Object.assign(globalThis, { __livingReady: !this.waves.building && (!ball || !s.waiting && !(this.showing || p && wet(p) && p.clouds !== 'off' && ball.air) || !this.clouds.settling), __livingSeen: this.clouds.seen && !this.waves.building });
   }
   private drawn: unknown = null;
   /** Bound with the trace as its third group. */

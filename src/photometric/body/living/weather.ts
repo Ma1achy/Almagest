@@ -77,16 +77,18 @@ export function column(p: Planet, g: Globe, W: readonly Whirl[], d: V3, texelKm:
 }
 void lapse; void broad; void large;
 
-/** Pages of columns, finest first: width of a texel, km, and texels a side. The last sees half the globe. */
-export const SIDE = 256, WIDTHS_KM = [0.3, 1.4, 6.5] as const, CLOUD_PAGES = WIDTHS_KM.length + 1;
+/** Pages of columns, finest first. The last sees half the globe; the first has texels as fine as the height of the eye asks for. */
+export const CLOUD_PAGES = 4;
+/** Texel of the finest page, km, for an eye this high: in steps of two, so that it changes seldom. */
+export const finestKm = (altKm: number, radiusKm: number, side: number) => Math.min(0.3 * 2 ** Math.max(0, Math.floor(Math.log2(Math.max(altKm, 1e-3) * 6e-4 / 0.3) + 0.5)), radiusKm / side);
 /** hours: of the weather, a whole number of steps (WEATHER_STEP_H); at: the middle of each page on the ground's axes, or null to leave it as it is. */
-export interface CloudJob { hours: number; at: (V3 | null)[]; side: number }
+export interface CloudJob { hours: number; at: (V3 | null)[]; side: number; finest: number }
 export const WEATHER_STEP_H = 0.5;
-export const widthKm = (i: number, radiusKm: number, side: number) => i < WIDTHS_KM.length ? WIDTHS_KM[i]! * SIDE / side : 2 * radiusKm / side;
+export const widthKm = (i: number, radiusKm: number, side: number, finest: number) => { const last = 2 * radiusKm / side; return i === CLOUD_PAGES - 1 ? last : finest * (last / finest) ** (i / (CLOUD_PAGES - 1)); };
 export function cloudPages(p: Planet, g: Globe, radiusM: number, job: CloudJob): (PageData | null)[] {
   const R = radiusM / 1e3, W = whirls(p, g, job.hours), n = job.side, LAND = 2, pages = job.at.map((c, i) => {
     if (!c) return null;
-    const texel = widthKm(i, R, n), e = eastOf(c), m = cross(c, e), file = new ArrayBuffer(96 + n * n * 48 + LAND * LAND * 32), h = new Float64Array(file, 0, 12), a = new Float32Array(file, 96, n * n * 12);
+    const texel = widthKm(i, R, n, job.finest), e = eastOf(c), m = cross(c, e), file = new ArrayBuffer(96 + n * n * 48 + LAND * LAND * 32), h = new Float64Array(file, 0, 12), a = new Float32Array(file, 96, n * n * 12);
     h.set([...c, ...e, ...m, texel, n, LAND]);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
       const u = ((x + 0.5) / n - 0.5) * texel * n / R, v = ((y + 0.5) / n - 0.5) * texel * n / R, w = 1 - u * u - v * v;

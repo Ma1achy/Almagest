@@ -26,6 +26,8 @@ export class LivingWaves {
   /** Other textures than before: bind again. */
   changed = false;
   private render: SeaRender | null = null; private key = ''; private failed = false; private gone = false; private on = false; private time = 0; private wind?: Uint16Array<ArrayBuffer>; private windOf = '';
+  /** Asked for and not there yet. */
+  get building() { return !!this.key && !this.render && !this.failed && !this.gone; }
   private anchor: V3 | null = null; private last = NaN;
   private readonly table: GPUBuffer; private readonly blank: { buffer: GPUBuffer; one: GPUTexture; clamp: GPUSampler; tile: GPUSampler };
   constructor(private readonly device: GPUDevice, private readonly again: () => void) {

@@ -60,7 +60,7 @@ export class LivingStore {
     }
     return new Promise(done => { const id = ++this.last; this.waits.set(id, done as (d: unknown) => void); this.worker!.postMessage({ id, ...job }); });
   }
-  get waiting() { return !!this.ball && !this.globe; }
+  get waiting() { return !!this.ball && !this.ball.planet.giant && !this.globe; }
 
   /** The living planet of a scene is the one that is largest to the eye. */
   choose(f: BodyFrame): void {

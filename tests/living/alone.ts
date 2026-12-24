@@ -64,7 +64,7 @@ export async function draw(v: View) {
   const sr = (Math.PI / 648000) ** 2, white = um.map(x => radiance(S.temperatureK, x) * (S.radiusM / d) ** 2 * sr), rgb = new Float32Array(3 * w * h); let bad = 0;
   const light = unpackLight(Uint32Array.from({ length: w * h }, (_, i) => words[4 * i]!));
   for (let i = 0; i < w * h; i++) { for (let c = 0; c < 3; c++) { const x = light[4 * i + c]! / white[c]!; if (!Number.isFinite(x)) bad++; rgb[3 * i + c] = x; } }
-  return { rgb, w, h, ground, at, frames: n, compiled: Math.round(compiled), settled: Math.round(settled - compiled), traced: Math.round(traced - settled), bad, errors: errors.splice(0), au: AU_M };
+  return { rgb, w, h, ground, at, frames: n, pages: pass.land.made.pages, compiled: Math.round(compiled), settled: Math.round(settled - compiled), traced: Math.round(traced - settled), bad, errors: errors.splice(0), au: AU_M };
 }
 /** As a picture: exposed on its brighter parts, or by `stops` over a white wall in the sun; a plain film curve. */
 export async function png(v: View): Promise<{ b64: string; info: object }> {
