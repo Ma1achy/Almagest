@@ -60,7 +60,7 @@ export class Planet {
     set(0, [0, 0, cam.alt], R); set(4, loc(rt), s.top); set(8, loc(up), k * s.footprint); set(12, loc(fw), cam.alt); set(16, loc(star), this.air.top); f.set([this.w, this.h, this.cw, this.ch], 20); u.set([n, c % 4, c >> 2, this.pages.length], 24); f.set([...J, s.quality, s.block], 28);
     for (let i = 0; i < 3; i++) set(32 + i * 4, [E[i]!, N[i]!, Z[i]!], 0);
     const old = this.last ?? cam, [prt, pup, pfw] = lens(old), rel = lin([R + old.alt, old.at], [-R, Z]); set(44, loc(rel), 0); set(48, loc(prt), 0); set(52, loc(pup), 0); set(56, loc(pfw), 0);
-    const slices = s.lightSlices * this.pages.length, first = this.lit ? this.slice : 0, now = this.lit ? Math.min(s.lightPerFrame, slices - first) : slices; this.next = (first + now) % slices; f.set([s.lightSide, s.lightSlices, first, now], 60); f.set([this.last ? still ? 2 : 1 : 0, s.farSteps, s.shadowSteps, s.farFrom], 64);
+    const slices = s.lightSlices * this.pages.length, even = this.lit || !!s.part, first = even ? this.slice : 0, now = even ? Math.min(s.lightPerFrame, slices - first) : slices; this.next = (first + now) % slices; f.set([s.lightSide, s.lightSlices, first, now], 60); f.set([this.last ? still ? 2 : 1 : 0, s.farSteps, s.shadowSteps, s.farFrom], 64);
     this.pages.forEach((p, i) => { const o = 68 + i * 16, d = R; set(o, loc(p.e), dot(p.e, Z) * d); set(o + 4, loc(p.n), dot(p.n, Z) * d); set(o + 8, loc(p.c), dot(p.c, Z) * d); f.set([p.texel, p.texel * p.size / 2, i, 1], o + 12); });
     const oct = (o: number, l: number, shift: V3, seed: number) => { for (let i = 0; i < 3; i++) { const q = Z[i]! * R / l + shift[i]!, w = Math.floor(q); f[o + i] = q - w; I[o + 4 + i] = w; } f[o + 3] = 1 / l; I[o + 7] = seed; };
     for (let i = 0; i < 8; i++) oct(132 + i * 8, 16 * 3.4 / 2 ** i, [0.319 * i, 0.137 * i, 0.731 * i], 0);
@@ -80,7 +80,7 @@ export class Planet {
   history(n: number) { return { cloud: this.hist[n & 1]!, place: this.age[n & 1]! }; }
   /** Depth of cloud towards the star, a stack of slices a page. */
   get sunDepth() { return this.t.shade!; }
-  /** Other pages in the places of the old ones; all shadows are made again. */
+  /** Other pages in the places of the old ones; all shadows are made again, a few slices a frame. */
   setPages(pages: (PageData | null)[]) {
     const put = (t: GPUTexture, data: ArrayBufferView, layer: number, bytes: number, mipLevel = 0) => this.dev.queue.writeTexture({ texture: t, origin: [0, 0, layer], mipLevel }, data as GPUAllowSharedBufferSource, { bytesPerRow: (t.width >> mipLevel) * bytes }, [t.width >> mipLevel, t.height >> mipLevel]);
     pages.forEach((p, i) => { if (!p) return; this.pages[i] = p; put(this.t.heights!, p.heights, i, 8); put(this.t.ext!, p.ext, i, 8); put(this.t.kind!, p.kind, i, 4); });

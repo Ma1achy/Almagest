@@ -213,6 +213,8 @@ export class BodyPass {
     this.device.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
   }
 
+  /** Of a living planet: null where none was drawn yet. */
+  get living(): LivingPass | undefined { return this.life; }
   /** The passes before a living planet's trace alone: for tests that let its clouds settle. */
   encodeLife(enc: GPUCommandEncoder): void { this.alive?.encode(enc); }
   encode(enc: GPUCommandEncoder, timestampWrites?: GPUComputePassTimestampWrites, between?: () => void): void {

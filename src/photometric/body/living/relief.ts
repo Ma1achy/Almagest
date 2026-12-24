@@ -54,32 +54,37 @@ export function livingSheet(w: Living, face: number, level: number, x0: number, 
     lost.v = 0;
     // Ranges are cut deep and hills are low; the sea floor is smoother. All fade towards the shore, where the finest of it draws the coast.
     const land = smooth(-250, 500, base), high = up * mix(90, 2300 * range ** 1.3 + 260 * rough, land) * smooth(-3500, 200, base + 400) + 30;
-    let h = base + ridges(q, 52000, 0.55 * high, 0.86, texel, s + 600, 24) + 0.35 * high + fbm(q, 21000, 0.09 * high + 26, 0.8, texel, s + 640, 90) + fbm(q, 60, 0.28 * (0.3 + rough), 0.85, texel, s + 670, 0.02);
+    let h = base + ridges(q, 34000, 0.72 * high, 0.79, texel, s + 600, 14) + 0.35 * high + fbm(q, 21000, 0.09 * high + 26, 0.8, texel, s + 640, 90) + fbm(q, 60, 0.28 * (0.3 + rough), 0.85, texel, s + 670, 0.02);
+    // Hollows of low land near the shore may be lagoons; farther in, sand and mud have filled them.
+    if (h < 1 && base > 0) h = mix(h, 8 - 0.02 * h, smooth(0, 45, base));
     let water = 0, damp = 0;
     if (reaches.length || lakes.length) {
       // Rivers wind: the place is moved by waves of the sizes that bends have, and the straight reaches read there.
       let b = q;
       for (const [l, a, k] of [[31000, 3600, 0], [8300, 1300, 5], [2300, 380, 10], [610, 90, 15]] as const) { const c = shown(l, texel) * a; if (c > 0) b = add(b, [c * noise(q[0] / l, q[1] / l, q[2] / l, s + 700 + k), c * noise(q[0] / l, q[1] / l, q[2] / l, s + 701 + k), c * noise(q[0] / l, q[1] / l, q[2] / l, s + 702 + k)]); }
-      let bed = 0;
+      let bed = 0, closest = Infinity, bank = -Infinity;
+      // Where two waters cover a place the lower one has it: nothing hangs over it.
+      const pour = (code: number, z: number) => { if (water > 0 && z > bed + 3 || code < 0.02 || water > 0 && Math.abs(z - bed) <= 3 && code <= water) return; water = code; bed = z; };
       for (const e of reaches) {
         const v = add(b, scale(e.a, -1)), t = sat(dot(v, e.ab) / e.l2), far = len(add(v, scale(e.ab, -t))), flow = e.qa + (e.qb - e.qa) * t, W = half(flow), z = e.za + (e.zb - e.za) * t, off = far - W;
         if (off > VALLEY_M) continue;
         // The valley: a flat floor that floods made, then sides that steepen; and banks where the land lay below the river.
         const plain = 260 + 5 * W, side = Math.max(off - plain, 0) / 1500, floor = z + 1.6 + 0.0022 * Math.max(off, 0) + 190 * side ** 1.35;
         h = Math.min(h, floor + 0.12 * Math.max(Math.min(h - floor, 200), 0));
-        if (off < 2500) h = Math.max(h, z + 1.2 - 0.004 * Math.max(off, 0));
+        if (off < closest) { closest = off; bank = z + 1.2 - 0.004 * Math.max(off, 0) - 0.3 * Math.max(off - 350 - 2 * W, 0); }
         damp = Math.max(damp, sat(1 - Math.max(off, 0) / (300 + 6 * W)));
         // The share of a texel that the river takes; seen in whole texels, its depth.
         const share = sat((W - far) / texel + 0.5) * Math.min(1, 2 * W / texel);
-        if (share > 0) { const deep = depth(flow) * Math.max(1 - (far / W) ** 2, 0), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); if (code > water) { water = code; bed = z; } }
+        if (share > 0) { const deep = depth(flow) * Math.max(1 - (far / W) ** 2, 0), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, z); }
       }
       for (const e of lakes) {
         const v = add(b, scale(e.c, -1)), far = len(v), edge = e.r * (1 + 0.22 * noise(b[0] / e.r / 0.8, b[1] / e.r / 0.8, b[2] / e.r / 0.8, e.seed)), off = far - edge;
         if (off > 1.2 * e.r + 3000) continue;
-        if (off > 0) { h = Math.min(h, e.z + 2 + 0.05 * off + 3e-6 * off * off * 8); h = Math.max(h, e.z + 1.5 - 0.01 * Math.max(off - 0.4 * e.r, 0)); damp = Math.max(damp, sat(1 - off / 900)); }
+        if (off > 0) { h = Math.min(h, e.z + 2 + 0.05 * off + 6e-5 * off * off); if (off < closest) { closest = off; bank = e.z + 1.5 - 0.004 * off - 0.3 * Math.max(off - 0.15 * e.r - 200, 0); } damp = Math.max(damp, sat(1 - off / 900)); }
         const share = sat(0.5 - off / texel) * Math.min(1, 2 * edge / texel);
-        if (share > 0) { const deep = e.deep * (1 - (Math.min(far / edge, 1)) ** 2.5), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); if (code > water) { water = code; bed = e.z; } }
+        if (share > 0) { const deep = e.deep * (1 - (Math.min(far / edge, 1)) ** 2.5), code = share < 0.999 ? 0.5 * share : 0.5 + 0.5 * Math.sqrt(sat(deep / DEEP_M)); pour(code, e.z); }
       }
+      h = Math.max(h, bank);
       // Rivers end at the sea: what lies lower is its business.
       if (water > 0) { if (bed <= 0.5 && h < 0.5) water = 0; else h = mix(h, bed, Math.min(1, 2 * water)); }
     }
@@ -138,7 +143,7 @@ export function livingMatter(w: Living, d: V3, s: LivingSheet, i: number, rise: 
   const bare = left * rock * 0.85, kind = sat(0.5 + 0.7 * n(6, 808)); o[0]! += bare * kind * 0.8; o[5]! += bare * (1 - kind); o[1]! += bare * kind * 0.2; left -= bare;
   take(6, 0.93 * wood);
   // Grass shows its soil between; where it is dry it is straw, of the brightness of sand.
-  const g = left * grass; o[6]! += 0.62 * g * (1 - 0.6 * dry); o[1]! += 0.22 * g; o[3]! += g * (0.16 + 0.372 * dry); left -= g;
+  const g = left * Math.max(grass, wood), green = 0.84 * (1 - 0.72 * dry), straw = 0.55 * (1 - green); o[6]! += green * g; o[1]! += straw * g; o[3]! += (1 - green - straw) * g; left -= g;
   const sand = dry * sat(0.45 + 0.6 * n(11, 809) + 0.35 * fine(14000, 810)); o[1]! += left * (0.2 + 0.38 * sand); o[5]! += left * (0.05 + 0.12 * sand); o[2]! += left * 0.45 * dry * (1 - 0.6 * sand); left -= left * (0.25 + 0.5 * sand) + left * 0.45 * dry * (1 - 0.6 * sand); o[3]! += Math.max(left, 0) * 0.8; o[4]! += Math.max(left, 0) * 0.2;
   const all = o.reduce((a, b) => a + b, 0); for (let k = 0; k < o.length; k++) o[k]! /= all;
   out.loose = sat(1 - rock);

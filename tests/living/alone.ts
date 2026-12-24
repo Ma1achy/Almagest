@@ -1,5 +1,5 @@
 /** A living planet drawn by the engine's own body pass and nothing else (no galaxy, telescope or film): quick looks and numbers. Imported by a page served by vite (tools/living/alone.mjs). */
-import { defaultCamera, type CameraState } from '../../src/core/camera';
+import { cameraFocalPx, defaultCamera, type CameraState } from '../../src/core/camera';
 import { convertVector } from '../../src/core/frames';
 import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
 import { BodyPass } from '../../src/photometric/body/pass';
@@ -63,8 +63,10 @@ export async function draw(v: View) {
   // White: a matt wall that sends back all of the first sun's light; the view's pixels are of one arcsecond squared by the call above.
   const sr = (Math.PI / 648000) ** 2, white = um.map(x => radiance(S.temperatureK, x) * (S.radiusM / d) ** 2 * sr), rgb = new Float32Array(3 * w * h); let bad = 0;
   const light = unpackLight(Uint32Array.from({ length: w * h }, (_, i) => words[4 * i]!));
-  for (let i = 0; i < w * h; i++) { for (let c = 0; c < 3; c++) { const x = light[4 * i + c]! / white[c]!; if (!Number.isFinite(x)) bad++; rgb[3 * i + c] = x; } }
-  return { rgb, w, h, ground, at, frames: n, pages: pass.land.made.pages, levels: [...pass.land.table.byLevel].join(' '), compiled: Math.round(compiled), settled: Math.round(settled - compiled), traced: Math.round(traced - settled), bad, errors: errors.splice(0), au: AU_M };
+  // The pass gives light a pixel, and pixels off the middle see less of the sky.
+  const focal = cameraFocalPx(camera);
+  for (let i = 0; i < w * h; i++) { const wide = (1 + (((i % w) + 0.5 - w / 2) ** 2 + (Math.floor(i / w) + 0.5 - h / 2) ** 2) / focal ** 2) ** 1.5; for (let c = 0; c < 3; c++) { const x = light[4 * i + c]! / white[c]! * wide; if (!Number.isFinite(x)) bad++; rgb[3 * i + c] = x; } }
+  return { rgb, w, h, ground, at, frames: n, pages: pass.land.made.pages, levels: [...pass.land.table.byLevel].join(' '), compiled: Math.round(compiled), settled: Math.round(settled - compiled), traced: Math.round(traced - settled), bad, bytes: { clouds: pass.living?.clouds.passes?.bytes, waves: pass.living?.waves.bytes }, errors: errors.splice(0), au: AU_M };
 }
 /** As a picture: exposed on its brighter parts, or by `stops` over a white wall in the sun; a plain film curve. */
 export async function png(v: View): Promise<{ b64: string; info: object }> {

@@ -6,7 +6,8 @@ import { viewAxes, type Bands, type BodyFrame } from '../frame';
 import type { V3 } from '../light';
 import { radiance, type BodyScene, type Sphere } from '../scene';
 import { reflectAt, tops } from './giant';
-import { airWarmth, drops, soaks, takenAt } from './gas';
+import { reflectance } from '../land/spectra';
+import { airWarmth, depthAt, drops, soaks, takenAt } from './gas';
 import { lapse, type Globe } from './globe';
 import { molar, wet, type Planet } from './record';
 import { hold, held, keyOf } from './relief';
@@ -14,8 +15,10 @@ import { MAP, weatherMap } from './weather';
 import type { LifeJob } from './worker';
 
 const YEAR = 31536000n << 32n, DAY = 86400n << 32n, HOUR = 3600n << 32n;
-export const LIVING_BYTES = 16 * 18, TAB = 64, SUN_BYTES = 5 * 48;
+export const LIVING_BYTES = 16 * 19, TAB = 64, SUN_BYTES = 5 * 48;
 export type LivingBall = Sphere & { planet: Planet };
+/** Light sent back by pale sand of beaches and deserts, round numbers (PRIOR). */
+const QUARTZ = [[0.35, 0.08], [0.42, 0.13], [0.48, 0.19], [0.55, 0.27], [0.62, 0.34], [0.68, 0.38], [0.75, 0.41], [0.86, 0.45], [1.03, 0.5], [1.25, 0.54], [1.65, 0.58], [2.2, 0.55], [2.9, 0.08], [3.7, 0.2], [5, 0.09]] as const;
 export const isAlive = (s: Sphere): s is LivingBall => !!s.planet;
 
 const mean = (b: Bands, c: number, f: (um: number) => number) => { let s = 0, all = 0; for (const [um, w] of b.channels[c]!) { s += w * f(um / (1 + b.z)); all += w; } return all ? s / all : f(b.channels[c]![0]![0]); };
@@ -104,6 +107,7 @@ export class LivingStore {
       const ring = b.ringed, day = f.days.find(x => x.sphere === b)?.day, pole = day ? viewAxes(camera, frames, scene.frame).map(a => a[0] * day.pole[0] + a[1] * day.pole[1] + a[2] * day.pole[2]) : [0, 0, 1];
       u.set([...pole, b.radiusM / 1e3], 56);
       if (ring) u.set([ring.inner / b.radiusM, ring.outer / b.radiusM, ring.depth, 1], 60);
+      u.set(three(bands, um => depthAt(QUARTZ, um) - reflectance('sandstone', um)), 72);
       const key = JSON.stringify([p, bands, topM]);
       if (key !== this.tabOf) { this.tabOf = key; this.device.queue.writeTexture({ texture: this.tab }, tableOf(p, bands, topM), { bytesPerRow: TAB * 16 }, [TAB, 3]); }
       if (this.globe && this.weatherOf !== this.globe) { this.weatherOf = this.globe; this.device.queue.writeTexture({ texture: this.weather }, weatherMap(p, this.globe), { bytesPerRow: MAP[0] * 4, rowsPerImage: MAP[1] }, [MAP[0], MAP[1], 2]); }

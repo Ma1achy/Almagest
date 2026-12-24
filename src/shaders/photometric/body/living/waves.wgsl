@@ -6,8 +6,9 @@ var<private> waves_high: f32;   // m, of the surface over the mean sea
 fn waves_at(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32, blow: f32, deep: f32) -> vec4f {
   waves_high = 0.0;
   let shoal = smoothstep(0.0, 4.0, deep);
-  let break_ = smoothstep(2.6, 0.4, deep) * step(0.02, deep);
   let fp = max(1e3 * far * pixel, 0.002);
+  // Surf is some 40 m wide: a wider pixel has its share.
+  let break_ = smoothstep(2.6, 0.4, deep) * step(0.02, deep) * min(40.0 / fp, 1.0);
   if (living.waves == 0u || fp > 60.0) {
     waves_left = 0.003 + 0.00512 * blow;
     return vec4f(at, 0.3 * break_);

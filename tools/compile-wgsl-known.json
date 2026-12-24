@@ -1,5 +1,5 @@
 {
-  "photometric/planet/": "air, sea, clouds and ground of planets: only tools/objects/planet-speed makes them, until the body pass takes them",
+  "photometric/planet/": "foam, light and mesh of the sea, air table, lava and solid ground of planets: only tools/objects/planet-speed makes them. The body pass takes the clouds and the waves (body/living)",
   "photometric/dust-composition.wgsl": "no pipeline of the app takes it; tests only",
   "photometric/dust-field-probe.wgsl": "no code takes it",
   "photometric/body/ground.wgsl": "only tests/body takes it",

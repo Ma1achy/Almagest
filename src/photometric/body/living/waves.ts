@@ -35,6 +35,7 @@ export class LivingWaves {
     this.blank = { buffer: device.createBuffer({ size: 1024, usage: GPUBufferUsage.UNIFORM }), one: device.createTexture({ size: [1, 1, 2], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING }),
       clamp: device.createSampler({ minFilter: 'linear', magFilter: 'linear' }), tile: device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 }) };
   }
+  get bytes() { return this.render?.bytes ?? 0; }
   update(p: Planet, g: Globe, ball: Sphere, scene: BodyScene, camera: CameraState, frames: FlightFrames): { east: V3; north: V3; at: [number, number] } | null {
     this.on = false;
     const solid = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/${ball.id}`)!.ground, k = solid.unitPc / PC_PER_KM, eye = convert(cameraPlace(camera, frames), solid).offset.map(x => x * k) as V3, far = Math.hypot(...eye), at = eye.map(x => x / far) as V3, R = ball.radiusM / 1e3;

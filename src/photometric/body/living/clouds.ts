@@ -18,11 +18,12 @@ import type { LivingStore } from './living';
 import type { Planet } from './record';
 import { CLOUD_PAGES, WEATHER_STEP_H, finestKm, widthKm, type CloudJob } from './weather';
 
-/** `clouds` of the record: this names all that bounds their cost. `scale`: planes over the picture; `settle`: still pictures until the view stands. */
-export const COSTS: Record<'cheap' | 'usual' | 'fine', { scale: number; side: number; settle: number; set: Settings }> = {
+/** `clouds` of the record: this names all that bounds their cost, and no pass takes more than a sixteenth of its rays or a few slices of shadow a frame. `still` breaks that rule: every ray at once, for tools that draw one picture in software. `scale`: planes over the picture; `settle`: still pictures until the view stands. */
+export const COSTS: Record<'cheap' | 'usual' | 'fine' | 'still', { scale: number; side: number; settle: number; set: Settings }> = {
   cheap: { scale: 1 / 3, side: 256, settle: 32, set: { ...CHEAP, lightPerFrame: 4, part: true } },
   usual: { scale: 1 / 2, side: 384, settle: 48, set: { ...DEFAULT, lightPerFrame: 6, part: true } },
-  fine: { scale: 1, side: 512, settle: 3, set: { ...DEFAULT, block: 1, quality: 1.2, lightPerFrame: 96, part: true } },
+  fine: { scale: 1, side: 512, settle: 64, set: { ...DEFAULT, quality: 1.2, lightPerFrame: 6, part: true } },
+  still: { scale: 1, side: 512, settle: 3, set: { ...DEFAULT, block: 1, quality: 1.2, lightPerFrame: 96, part: true } },
 };
 const files = { 'common.wgsl': common, 'air-common.wgsl': airCommon, 'cloud-common.wgsl': cloudCommon, 'cloud-light.wgsl': cloudLight, 'cloud-march.wgsl': cloudMarch, 'cloud-resolve.wgsl': cloudResolve };
 export const cloudSources = (): Sources => ({ 'cloud-light': resolveWgslModule('cloud-light.wgsl', files), 'cloud-march': resolveWgslModule('cloud-march.wgsl', files), 'cloud-resolve': resolveWgslModule('cloud-resolve.wgsl', files), 'air-view': '', 'planet-frame': '' });
@@ -68,7 +69,7 @@ export class LivingClouds {
   get settling() { return !this.failed && (this.building || this.job || !this.passes || this.stood < COSTS[this.grade].settle); }
   /** Seen at least once with all its pages: enough for a quick look. */
   get seen() { return this.ready && !this.building && !this.job && this.stood > 0; }
-  get grade(): 'cheap' | 'usual' | 'fine' { const c = this.planet?.clouds; return c === 'cheap' || c === 'fine' ? c : 'usual'; }
+  get grade(): keyof typeof COSTS { const c = this.planet?.clouds; return c && c !== 'off' ? c : 'usual'; }
   get ready() { return !!this.passes && this.pages.length === CLOUD_PAGES; }
 
   /** Once a frame. True where the planes are new and must be bound again. */

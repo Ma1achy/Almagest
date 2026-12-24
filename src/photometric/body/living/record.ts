@@ -27,7 +27,7 @@ export interface Planet {
   /** A ball of gas without ground: bands and storms are its surface. */
   giant?: boolean;
   /** Switches of its parts, all on when absent. `clouds` also bounds their cost (clouds.ts). */
-  clouds?: 'off' | 'cheap' | 'usual' | 'fine'; waves?: 'off' | 'on'; rivers?: boolean;
+  clouds?: 'off' | 'cheap' | 'usual' | 'fine' | 'still'; waves?: 'off' | 'on'; rivers?: boolean;
 }
 
 /** Which vapour can be a sea and clouds: water, where it is neither frozen through nor boiling. */
