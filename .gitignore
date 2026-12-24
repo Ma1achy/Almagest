@@ -44,7 +44,7 @@ coverage/
 *.zip
 *.tar
 *.tar.gz
-# Rosse: generated output
+# Generated output
 tests/golden/actual/
 tests/golden/diff/
 test-results/
@@ -54,3 +54,8 @@ assets-built/
 
 # scratch space for local experiments (never committed)
 tmp-scratch/
+
+# The engine
+/node_modules
+# Linked dependencies are directories to Node but files to git.
+/node_modules

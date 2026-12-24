@@ -68,27 +68,37 @@ Pre-alpha. Separate pieces of work are being merged into one engine. Expect bugs
 | **Being merged** | nebulae; a first planet with a moon and two suns; black hole discs |
 | **Next** | water, air and clouds; plants and animals; star systems; ink and chalk; a new interface |
 
+## Layout
+
+| | |
+| --- | --- |
+| [`src`](src) | the engine's source; shaders are in `src/shaders` |
+| [`tests`](tests), [`tools`](tools) | tests, and tools for measuring, checking and offline studies |
+| [`data`](data), [`docs`](docs) | measured tables with their sources, and documentation |
+| [`site`](site) | the front page |
+| [`docs/readme`](docs/readme) | images of this readme |
+| [`assets/drawings`](assets/drawings) | scanned pen marks |
+
 ## Building
 
 You need Node 22 and a browser with WebGPU.
 
 ```sh
-cd photoreal
 npm ci
 npm run dev
 ```
 
-The engine is documented in [`photoreal/README.md`](photoreal/README.md).
+The engine is documented in [`docs/engine.md`](docs/engine.md).
 
 ## History
 
-Almagest started inside [Rosse](https://github.com/Ma1achy/Rosse), an engine that draws galaxies from scanned pen marks, and keeps its commit history. Rosse's files are still in the root of this repository until its drawing modes are ported.
+Almagest started inside [Rosse](https://github.com/Ma1achy/Rosse), an engine that draws galaxies from scanned pen marks, and keeps its commit history. Rosse itself stays in its own repository; its scanned drawings are kept here in `assets/drawings` for the ink and chalk modes.
 
 The name comes from Ptolemy's *Almagest*. The path in the title is one of his epicycles.
 
 ## Credits
 
-Built by Ma1achy. No licence has been chosen yet, so all rights are reserved ([`LICENSE`](LICENSE)). Third-party data keeps its own terms: stellar spectra use a modified subset of the [MaStar population models](https://doi.org/10.5281/zenodo.14807332) by Claudia Maraston et al. (2025), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Galaxy votes come from [Galaxy Zoo 2](https://data.galaxyzoo.org/), and reference images from SDSS. Other sources are named beside the data that uses them.
+Built by Malachy. No licence has been chosen yet, so all rights are reserved ([`LICENSE`](LICENSE)). Third-party data keeps its own terms: stellar spectra use a modified subset of the [MaStar population models](https://doi.org/10.5281/zenodo.14807332) by Claudia Maraston et al. (2025), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Galaxy votes come from [Galaxy Zoo 2](https://data.galaxyzoo.org/), and reference images from SDSS. Other sources are named beside the data that uses them.
 
 <p>
 <img src="docs/readme/footer.jpg" alt="A galaxy seen edge-on, a dark lane of dust across its bright centre." width="100%">

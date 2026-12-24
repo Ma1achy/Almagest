@@ -1,3 +1,5 @@
-# src/shaders
+# shaders
 
-WGSL, one concern per file. `common/` holds shared declarations, pulled into a shader with a line `// #import "common/rng.wgsl"` (paths relative to this folder). `compute/` holds compute passes, `render/` vertex and fragment stages. Every file must validate with naga once its imports are resolved: `npm run validate:wgsl`. See docs/adr/0002-stack-and-build.md.
+The WGSL of the renderer, all under `photometric`. Folders match those of [`src/photometric`](../photometric): `body`, `drawn`, `planet`, `volume`; `sky-and-lensing` holds the parts of the last scene passes, from lensing to display. `generated` is made by tools.
+
+A line `// #import name.wgsl` takes in another file. `npm run validate:wgsl` checks the syntax and reserved words; `node tools/compile-wgsl.mjs` compiles every pass in a browser.

@@ -1,31 +1,18 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["@webgpu/types", "vite/client", "node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": true,
-    "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "isolatedModules": true,
-    "resolveJsonModule": true,
-    "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "paths": { "@engine/*": ["./src/*"] }
   },
-  "include": [
-    "src",
-    "tests/unit",
-    "tests/gpu",
-    "tests/perf",
-    "tests/vectors",
-    "tests/golden/compare",
-    "tools/readme-assets/render.ts",
-    "vite.config.ts"
-  ]
+  "include": ["src", "tests", "tools/export-splat-scene.ts"]
 }

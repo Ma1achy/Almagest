@@ -1,0 +1,255 @@
+import { GpuContext, Refused, viewport } from './gpu/context';
+import { LastPicture } from './gpu/last-picture';
+import type { BodyScene } from './body/scene';
+import type { RenderResources } from './renderer';
+import { showStatus } from '../status-banner';
+import { makeDefaultObs } from '../session/defaults';
+import { SURVEY_PRESETS } from './spectra';
+import { channelBand } from './physics/spectrum/passband';
+import type { GeneratedSplatBuffers } from './procedural';
+import type { ObsState, ProceduralGalaxyParams } from './types';
+import { cameraViewKey, type CameraState } from '../core/camera';
+
+type Args<K extends keyof RenderResources> = RenderResources[K] extends (...args: infer A) => unknown ? A : never;
+
+// Keep viewer and inspector references stable. Everything reachable through
+// resources, including frame-graph bindings and pending maps, is disposable.
+/** A custom channel the physics covers (100 Hz to 1e20 eV). */
+function drawable(um: number, width?: number | null) {
+  try { channelBand(um, width); return true; } catch { return false; }
+}
+
+export class RendererOwner {
+  // Frozen detector noise belongs to the observation, across device generations.
+  private readonly catalogue: {key?: string; data?: GeneratedSplatBuffers; detectorFrame: number} = {detectorFrame: 0};
+  private resources?: RenderResources;
+  private readonly hierarchy: ReturnType<typeof RenderResources.createHierarchy>;
+  readonly gpu: GpuContext;
+  /** Stands in while nothing new can be shown. */
+  readonly picture: LastPicture;
+  private fallback = false;
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly Resources: typeof RenderResources) {
+    this.hierarchy = Resources.createHierarchy();
+    this.gpu = new GpuContext(lease => {
+      this.resources = new this.Resources(canvas, this.hierarchy, this.gpu, this.catalogue, lease, this.picture);
+      this.resources.profiling = this.profiling;
+      return this.resources.build(lease);
+    }, () => {
+      this.resources?.dispose();
+      this.resources = undefined;
+      this.picture.forget();
+    }, () => { /* The interface hears the event. */ }, message => showStatus(message, 'notice'));
+    const source = typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : null;
+    this.gpu.buildId = [typeof __ALMAGEST_VERSION__ === 'string' ? __ALMAGEST_VERSION__ : '', source?.mode === 'build' ? source.commit : 'dev'].join(' ');
+    this.gpu.picture = this.picture = new LastPicture(canvas);
+    // The page before this one left it, if it reloaded to get its device back.
+    this.picture.restore();
+    this.gpu.onPressure = () => this.resources?.shed() ?? null;
+    this.gpu.onForget = () => this.resources?.forget();
+    this.gpu.onGood = () => this.picture.drawn(this.shownView !== this.standsFor, this.whole);
+  }
+
+  /** The view last drawn, whether it was complete, and the view at the first frame under a stand-in. */
+  private shownView = ''; private whole = false; private standsFor = '';
+
+  async init(): Promise<'webgpu' | 'canvas2d-fallback'> {
+    if (!navigator.gpu) {
+      this.fallback = true;
+      this.resources = new this.Resources(this.canvas, this.hierarchy, this.gpu, this.catalogue);
+      return 'canvas2d-fallback';
+    }
+    await this.gpu.connect();
+    return 'webgpu';
+  }
+
+  // Timestamp queries cost a resolve, a copy and a map per frame. Only record
+  // them while something reads them: the perf panel, the benchmark or a tool.
+  private readonly profilers = new Set<string>();
+  get profiling() { return this.profilers.size > 0; }
+  setProfiling(reason: string, on: boolean) {
+    if (on) this.profilers.add(reason);
+    else this.profilers.delete(reason);
+    if (this.resources) this.resources.profiling = this.profiling;
+  }
+
+  get ready() { return !this.gpu.paused && ((this.fallback && this.gpu.phase === 'starting') || this.gpu.phase === 'ready'); }
+  get generation() { return this.gpu.generation; }
+  get device() { return this.gpu.lease?.device; }
+  get filmReading() { return this.resources?.filmReading; }
+  get telescope() { return this.resources?.telescope; }
+  get maxTilePairs() { return this.current.maxTilePairs; }
+  set maxTilePairs(value: number) { this.current.maxTilePairs = value; }
+  get submittedTimings() { return this.resources?.submittedTimings; }
+  get lastGpuPassTimings() { return this.resources?.lastGpuPassTimings; }
+  get splatBuffers() { return this.catalogue.data ?? null; }
+  /** The star system in the scene, or none (the default). It outlives the device. */
+  get bodies() { return this.gpu.bodies; }
+  set bodies(scene: BodyScene | null) {
+    this.gpu.bodies = scene;
+    this.resources?.showBodies(scene);
+  }
+  /** Layers of the store of ground pages, 1 to 4, 66 MB each: with fewer the ground is coarser where more is seen than fits. */
+  get landLayers(): number | undefined { return this.gpu.landLayers; }
+  set landLayers(layers: number | undefined) { this.gpu.landLayers = layers; }
+  /** How far exposure and display levels go towards the next frame's light (1: all the way). Readbacks always go all the way. */
+  set lightShare(share: number) { if (this.resources) this.resources.lightShare = share; }
+  /** Since the last frame, endless after a cut. */
+  set frameSeconds(seconds: number) { if (this.resources) this.resources.frameSeconds = seconds; }
+  getHierarchy() { return this.hierarchy; }
+  getDebugSnapshot() { return this.hierarchy.getDebugSnapshot(); }
+  getDebugOctreeBoxes() { return this.resources?.getDebugOctreeBoxes() ?? []; }
+  getDebugOctree(channel: 'dust' | 'gas' | 'ionised') { return this.resources?.getDebugOctree(channel) ?? { nodes: [], rootLevel: 0 }; }
+  probeOctree(eye: [number, number, number], dir: [number, number, number], pix: number) { return this.resources?.probeOctree(eye, dir, pix) ?? null; }
+  getStructureAnchors() { return this.resources?.getStructureAnchors() ?? []; }
+  isGpuQueueSaturated(edit = false) { return !this.ready || !!this.resources?.isGpuQueueSaturated(edit); }
+  async waitForGpuIdle() { await this.current.waitForGpuIdle(); }
+  marchReport(draw?: () => Promise<unknown>) { return this.current.marchReport(draw); }
+  /** The next snapshot frame is the converged image (the brick tree's scene is built). */
+  async complete() { await this.current.complete(); }
+  /** The dust march is still adding frames to its running mean. */
+  get dustAccumulating() { return !!this.resources?.dustAccumulating; }
+  private async read<T>(run: (resources: RenderResources) => Promise<T>) {
+    const lease = this.gpu.lease;
+    const resources = this.current;
+    if (!lease) return run(resources);
+    const refusals = lease.refusals;
+    try {
+      const result = await lease.scope('Readback', () => run(resources));
+      await lease.settled();
+      // What was read may be what lay there before.
+      if (lease.refusals !== refusals) throw new Refused('Readback', this.gpu.lastError);
+      return result;
+    } catch (error) {
+      // Work it had begun is lost, and later frames count on it.
+      if (lease.active && !(error instanceof RangeError)) resources.forget();
+      if (lease.active && error instanceof RangeError) {
+        if (/allocation|array buffer|typed array length/i.test(error.message)) lease.fail(error);
+        else this.gpu.notice(error.message);
+      }
+      throw error;
+    }
+  }
+  async readFilmTap() { return this.read(r=>r.readFilmTap()); }
+  async readTelescopeFlux(stride = 2) { return this.read(r=>r.readTelescopeFlux(stride)); }
+  async renderFilmPreview(...args: Args<'renderFilmPreview'>) {
+    args[0] = this.bounded(args[0]);
+    return this.read(r => r.renderFilmPreview(...args));
+  }
+  async readTileDiagnostics() { return this.read(r => r.readTileDiagnostics()); }
+  async readExposurePlan() { return this.read(r => r.readExposurePlan()); }
+  async readAutoExposureState() { return this.read(r => r.readAutoExposureState()); }
+  async renderFixtureLinearReadback(...args: Args<'renderFixtureLinearReadback'>) {
+    return this.read(r => r.renderFixtureLinearReadback(...args));
+  }
+  async renderSceneLinearReadback(...args: Args<'renderSceneLinearReadback'>) {
+    args[0] = this.bounded(args[0]);
+    args[2] = this.filters(args[2]);
+    return this.read(r => r.renderSceneLinearReadback(...args));
+  }
+  async benchmarkCameraSequence(...args: Args<'benchmarkCameraSequence'>) {
+    args[0] = this.bounded(args[0]);
+    args[2] = this.filters(args[2]);
+    return this.read(r => r.benchmarkCameraSequence(...args));
+  }
+
+  private get current() {
+    if (!this.resources || !this.ready) throw new DOMException('Graphics unavailable', 'AbortError');
+    return this.resources;
+  }
+
+  private filters(obs: ObsState) {
+    if ((obs.surveyPreset === 'custom_bands' || obs.surveyPreset === 'custom_lambda' ||
+        Object.hasOwn(SURVEY_PRESETS, obs.surveyPreset)) &&
+        obs.bandIds?.length === 3 && obs.bandWavelengthsUm?.length === 3 &&
+        obs.bandWavelengthsUm.every((n, c) => Number.isFinite(n) && n > 0 && (obs.surveyPreset !== 'custom_lambda' || drawable(n, obs.bandWidths?.[c])))) return obs;
+    this.gpu.notice('Invalid filter data. Using embedded survey filters.');
+    const {surveyPreset, bandIds, bandWavelengthsUm} = makeDefaultObs();
+    return {...obs, surveyPreset, bandIds, bandWavelengthsUm};
+  }
+
+  private displayScale = 1;
+  private requestedStars = 0;
+  private actualStars = 0;
+  private catalogueReduced = false;
+
+  get telemetry() {
+    return {
+      ...this.gpu.telemetry,
+      renderScale: this.displayScale,
+      requestedStars: this.requestedStars,
+      actualStars: this.actualStars,
+      catalogueReduced: this.catalogueReduced,
+    };
+  }
+
+  private bounded(requested: ProceduralGalaxyParams): ProceduralGalaxyParams {
+    const tier = this.gpu.lease?.tier ?? 0;
+    const cap = tier === 2 ? 1800 : tier ? 32000 : 200000;
+    const count = (n: number) => Math.min(cap, Math.max(0, Number.isFinite(n) ? n : 0));
+    const {nStellar, nDustEmit, nFgStars} = requested;
+    const limited = [nStellar, nDustEmit, nFgStars].some(n => count(n) !== n);
+    const actual = tier || limited ? {...requested, qualityTier: 'laptop_32k' as const,
+      nStellar: count(nStellar), nDustEmit: count(nDustEmit), nFgStars: count(nFgStars)} : requested;
+    // Record the inputs to procedural generation, independent of visible LOD counts.
+    if (limited && (!this.catalogueReduced || this.requestedStars !== nStellar ||
+        this.actualStars !== actual.nStellar)) {
+      this.gpu.downgrade(`Catalogue reduced: stars ${nStellar} → ${actual.nStellar}, ` +
+        `dust ${nDustEmit} → ${actual.nDustEmit}, foreground ${nFgStars} → ${actual.nFgStars}.`);
+    }
+    this.requestedStars = nStellar;
+    this.actualStars = actual.nStellar;
+    this.catalogueReduced = limited;
+    return actual;
+  }
+
+  prefetchScenario(params: ProceduralGalaxyParams) {
+    if (this.bounded(params) === params) this.current.prefetchScenario(params);
+  }
+
+  prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean, ready?: () => void) {
+    return this.bounded(params) === params ? this.current.prepareEdit(params, epoch, moving, ready) : params;
+  }
+
+  render(...args: Args<'render'>) {
+    const resources = this.current;
+    const lease = this.gpu.lease;
+    args[0] = this.bounded(args[0]);
+    args[2] = this.filters(args[2]);
+    if (!lease) return resources.render(...args);
+    const camera = args[1];
+    const gpu = this.gpu;
+    const size = viewport(camera.width, camera.height, lease.device.limits, lease.tier,
+      gpu.probeArea ? undefined : gpu.safeArea ?? undefined);
+    gpu.renderArea = size.width * size.height;
+    this.displayScale = Math.min(size.width / camera.width, size.height / camera.height);
+    if (size.width !== camera.width || size.height !== camera.height) {
+      if (!lease.tier) this.gpu.downgrade(gpu.safeArea && !gpu.probeArea && camera.width * camera.height > gpu.safeArea
+        ? 'Resolution reduced to the size this device held before its graphics were lost.'
+        : 'Resolution adjusted to fit the graphics device.');
+      args[1] = {...camera, ...size};
+    }
+    const {faults} = gpu;
+    // Asked for only after errors: what a pass that is out waits to see change, and what a stopped renderer does.
+    const scene = () => JSON.stringify([args[6] ?? args[0], args[2], gpu.bodies]);
+    if (faults.changed(scene)) resources.forget();
+    try {
+      const telemetry = lease.scope('Display frame', () => resources.render(...args));
+      if (this.picture.shown) {
+        this.shownView = cameraViewKey(args[1]);
+        this.standsFor ||= this.shownView;
+        this.whole = !telemetry.dustAccumulating && !telemetry.opticsPending && !telemetry.hierarchy.spawnsThisFrame;
+      } else this.standsFor = '';
+      return telemetry;
+    } catch (error) {
+      gpu.frameFailed(error);
+      throw error;
+    }
+  }
+
+  /** False while an error of ours that no pass can be blamed for stands in the way of just this view. */
+  mayDraw(params: ProceduralGalaxyParams, camera: CameraState, obs: ObsState): boolean {
+    return this.gpu.faults.mayDraw(() => JSON.stringify([params, camera, obs, this.gpu.bodies]));
+  }
+
+  restartWorker() { this.current.prefetch?.restart(); }
+}

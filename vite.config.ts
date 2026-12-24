@@ -1,27 +1,45 @@
-import { defineConfig } from 'vitest/config';
-import { wgslImports } from './tools/vite-wgsl.js';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { defineConfig } from 'vite';
 
-/**
- * Vite configuration.
- *
- * WGSL files are imported as strings (`import src from './x.wgsl'`), after the
- * `// #import "path.wgsl"` lines in them are resolved by the same resolver the CI
- * validator uses (see tools/wgsl-resolve.js and docs/adr/0002-stack-and-build.md).
- *
- * `assets-built/` (written by `npm run prepare-assets`) is the public directory: the page fetches
- * the packed atlases from it, and the build copies it into dist/.
- */
-export default defineConfig({
-  plugins: [wgslImports()],
-  build: { target: 'es2022' },
-  // the CPU engine's worker (src/fallback/worker.ts) is an ES module
-  worker: { format: 'es' },
-  publicDir: 'assets-built',
-  test: {
-    include: ['tests/unit/**/*.test.ts'],
-    // the merger and shell tests run v21's own simulators beside the engine's: seconds each, more under load
-    testTimeout: 120_000,
-    // wgsl_reflect's "main" is a CommonJS build inside a "type": "module" package; use its ES build.
-    alias: { wgsl_reflect: 'wgsl_reflect/wgsl_reflect.module.js' },
+function buildSource(): { commit: string | null; dirty: boolean | null } {
+  const git = (...args: string[]) => execFileSync('git', args, {
+    cwd: fileURLToPath(new URL('.', import.meta.url)),
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  }).trim();
+  try {
+    return { commit: git('rev-parse', 'HEAD'), dirty: git('status', '--porcelain').length > 0 };
+  } catch {
+    return { commit: null, dirty: null };
+  }
+}
+
+export default defineConfig(({ command }) => ({
+  // GitHub Pages serves the build under /<repo>/; CI sets PHOTOREAL_BASE.
+  base: process.env.PHOTOREAL_BASE ?? '/',
+  define: {
+    __ALMAGEST_VERSION__: JSON.stringify(
+      (JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as { version: string }).version,
+    ),
+    __ALMAGEST_BUILD_SOURCE__: JSON.stringify(
+      command === 'build' ? { mode: 'build', ...buildSource() } : { mode: 'development' },
+    ),
   },
-});
+  test: { testTimeout: 60000 },
+  server: {
+    port: 5178,
+  },
+  build: {
+    target: 'es2022',
+    sourcemap: true,
+    rollupOptions: {
+      // The app, and the headless entry the batch tools drive (one RendererSession, no UI).
+      input: {
+        main: fileURLToPath(new URL('index.html', import.meta.url)),
+        headless: fileURLToPath(new URL('headless.html', import.meta.url)),
+      },
+    },
+  },
+}));

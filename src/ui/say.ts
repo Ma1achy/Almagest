@@ -1,0 +1,48 @@
+/** Numbers and units as people read them. */
+export const LY_PC = 0.30660139378555;
+const LY_M = 9.4607304725808e15, AU_M = 149597870700;
+export const grouped = (n: number, digits = 0) => n.toLocaleString('en-GB', {maximumFractionDigits: digits});
+const three = (n: number) => { const a = Math.abs(n); return grouped(Number(n.toPrecision(3)), a >= 100 ? 0 : a >= 10 ? 1 : 2); };
+const large = (n: number) => n >= 1e12 ? three(n / 1e12) + ' trillion' : n >= 1e9 ? three(n / 1e9) + ' billion' : n >= 1e6 ? three(n / 1e6) + ' million' : three(n);
+export function length(m: number): string {
+  if (!Number.isFinite(m)) return '';
+  const a = Math.abs(m);
+  if (a < 1) return three(m * 100) + ' cm';
+  if (a < 1000) return three(m) + ' m';
+  if (a < 3e10) return large(m / 1000) + ' km';
+  if (a < .05 * LY_M) return three(m / AU_M) + ' AU';
+  return large(m / LY_M) + ' light years';
+}
+export const speed = (ms: number) => {
+  const c = Math.abs(ms) / 299792458;
+  return c > 2 ? large(c) + ' c' : c > .01 ? three(c) + ' c' : Math.abs(ms) >= 1000 ? three(ms / 1000) + ' km/s' : three(ms) + ' m/s';
+};
+export function duration(s: number): string {
+  const a = Math.abs(s);
+  return a < 1e-3 ? three(s * 1e6) + ' µs' : a < .3 ? '1/' + Math.round(1 / a) + ' s' : a < 120 ? three(s) + ' s' : a < 7200 ? three(s / 60) + ' min' : a < 172800 ? three(s / 3600) + ' h' : a < 6.3e7 ? three(s / 86400) + ' days' : large(s / 31557600) + ' years';
+}
+export function wavelength(um: number): string {
+  if (um < 1e-12) return (um * 1e9).toExponential(1) + ' fm';
+  if (um < 1e-6) return three(um * 1e9) + ' fm';
+  if (um < 1e-3) return three(um * 1e6) + ' pm';
+  if (um < 1) return three(um * 1e3) + ' nm';
+  if (um < 1000) return three(um) + ' µm';
+  if (um < 1e4) return three(um / 1e3) + ' mm';
+  if (um < 1e6) return three(um / 1e4) + ' cm';
+  return um < 1e9 ? three(um / 1e6) + ' m' : large(um / 1e9) + ' km';
+}
+export const REGIONS: readonly [name: string, longest: number][] = [['Gamma', 1e-5], ['X-ray', .01], ['Ultraviolet', .4], ['Visible', .7], ['Infrared', 25], ['Far infrared', 1000], ['Radio', Infinity]];
+export const region = (um: number) => REGIONS.find(r => um < r[1])![0];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export function date(ms: number, clock = true): string {
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return grouped(Math.round(1970 + ms / 31557600e3)) + ' AD';
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}` + (clock ? `, ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}` : '');
+}
+/** A value of a control, as short as its size allows. */
+export function value(v: number): string {
+  const a = Math.abs(v);
+  if (a !== 0 && (a < .001 || a >= 1e7)) return v.toExponential(2).replace('e+', 'e');
+  return a >= 1000 ? grouped(v) : String(Number(v.toPrecision(a >= 100 ? 4 : 3)));
+}

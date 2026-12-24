@@ -1,0 +1,218 @@
+{
+  "schema": "almagest-physics-v1",
+  "params": {
+    "f99UV": {
+      "value": {
+        "x0": 4.596,
+        "gamma": 0.99,
+        "c3": 3.23,
+        "c4": 0.41,
+        "c2": [
+          -0.824,
+          4.717
+        ],
+        "c1": [
+          2.03,
+          -3.007
+        ]
+      },
+      "unit": "E(x-V)/E(B-V), x in 1/um; c2 = c2[0] + c2[1] / R_V, c1 = c1[0] + c1[1] * c2",
+      "source": "Fitzpatrick 1999 PASP 111, 63 (astro-ph/9809387); checked against dust_extinction F99",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "f99Anchors": {
+      "value": [
+        [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.37736,
+          0.0,
+          0.08548,
+          0.0
+        ],
+        [
+          0.81967,
+          0.0,
+          0.26742,
+          0.0
+        ],
+        [
+          1.66667,
+          -0.426,
+          1.0044,
+          0.0
+        ],
+        [
+          1.82815,
+          -0.05,
+          1.0016,
+          0.0
+        ],
+        [
+          2.14133,
+          0.701,
+          1.0016,
+          0.0
+        ],
+        [
+          2.43309,
+          1.208,
+          1.0032,
+          -0.00033
+        ]
+      ],
+      "unit": "rows [x (1/um), a, b, c]: A/E(B-V) = a + b R_V + c R_V^2; the IR rows are 0.265 R_V/3.1 and 0.829 R_V/3.1; then the UV formula at 2700 and 2600 A",
+      "source": "Fitzpatrick 1999 Table 3 / dust_extinction F99 (the 4110 A anchor uses +1.208, correcting the published typo)",
+      "prov": "FT",
+      "gate": "hard"
+    },
+    "draineOptics": {
+      "value": {
+        "lambdaUm": [
+          0.15,
+          0.22,
+          0.3,
+          0.365,
+          0.44,
+          0.55,
+          0.65,
+          0.8,
+          1.25,
+          2.2
+        ],
+        "rV": [
+          3.1,
+          4.0,
+          5.5
+        ],
+        "albedo": [
+          [
+            0.41,
+            0.51,
+            0.61,
+            0.64,
+            0.67,
+            0.68,
+            0.67,
+            0.65,
+            0.57,
+            0.44
+          ],
+          [
+            0.39,
+            0.44,
+            0.6,
+            0.64,
+            0.69,
+            0.71,
+            0.72,
+            0.7,
+            0.62,
+            0.49
+          ],
+          [
+            0.41,
+            0.45,
+            0.62,
+            0.68,
+            0.73,
+            0.76,
+            0.77,
+            0.76,
+            0.67,
+            0.55
+          ]
+        ],
+        "g": [
+          [
+            0.66,
+            0.55,
+            0.56,
+            0.57,
+            0.57,
+            0.54,
+            0.5,
+            0.44,
+            0.28,
+            0.13
+          ],
+          [
+            0.71,
+            0.57,
+            0.56,
+            0.58,
+            0.58,
+            0.57,
+            0.54,
+            0.48,
+            0.32,
+            0.17
+          ],
+          [
+            0.76,
+            0.59,
+            0.58,
+            0.59,
+            0.61,
+            0.6,
+            0.57,
+            0.52,
+            0.36,
+            0.21
+          ]
+        ]
+      },
+      "unit": "single-scattering albedo and HG asymmetry g per wavelength (rows: R_V)",
+      "source": "Draine 2003 ApJ 598, 1017 (astro-ph/0304060) tables kext_albedo_WD_MW_{3.1_60,4.0A_40,5.5A_30}_D03; HG valid 0.4-1 um; values transcribed by the research pass (RESEARCH.md 6.4), not re-checked against the files",
+      "prov": "UNV",
+      "gate": "soft"
+    },
+    "rVDiffuse": {
+      "value": 3.1,
+      "unit": "1",
+      "source": "Renderer reference curve (k_ext baked at R_V 3.1); diffuse MW 3.32 +- 0.18 (Schlafly+2016 arXiv:1602.03928) in their convention",
+      "prov": "FT",
+      "gate": "soft"
+    },
+    "rVDense": {
+      "value": 5.5,
+      "unit": "1",
+      "source": "Grain growth in dense gas: WD01 R_V 5.5 law fits A_Ks >= 1 (Chapman+2009 arXiv:0809.1106); flattening in star-forming gas (Zhang & Green 2025 arXiv:2407.14594)",
+      "prov": "FT",
+      "gate": "soft"
+    },
+    "rVDensityLog10nH": {
+      "value": [
+        1.0,
+        3.5
+      ],
+      "unit": "log10 n_H / cm^-3, smoothstep from R_V diffuse to dense",
+      "source": "Calibrated so translucent CNM (n_H 30-100) gives R_V 3.3-3.9 and cores (A_Ks >= 1, n_H >~ 10^3) reach 5.5 (Chapman+2009 arXiv:0809.1106); diffuse spread 3.32 +- 0.18 (Schlafly+2016 arXiv:1602.03928). The density is the sample's filtered density, so the mean R_V of unresolved clumps is underestimated at large footprints. UNVERIFIED mapping; tune against Earth-view colour",
+      "prov": "UNV",
+      "gate": "soft"
+    },
+    "tauVPerKpcPerNH": {
+      "value": 1.506,
+      "unit": "tau_V per kpc per cm^-3 of H",
+      "source": "A_V/N_H = 5.3e-22 mag cm^2 (WD01 R_V 3.1, Draine 2003 tables): 5.3e-22 * 3.0857e21 / 1.0857",
+      "prov": "FT",
+      "gate": "soft"
+    },
+    "qPAH": {
+      "value": {
+        "high": 0.0355,
+        "low": 0.01,
+        "breakOH": 8.1
+      },
+      "unit": "PAH mass fraction above / below 12 + log(O/H) = breakOH",
+      "source": "Draine+2007 SINGS (astro-ph/0703213); destroyed in H II regions (Egorov+2023 arXiv:2212.09159) [held-out: sample includes held-out galaxies; not re-derived]",
+      "prov": "FT",
+      "gate": "soft"
+    }
+  }
+}
