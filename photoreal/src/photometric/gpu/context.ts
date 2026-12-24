@@ -149,6 +149,8 @@ export class Lease {
 export class GpuContext {
   generation = 0;
   bodies: BodyScene | null = null;
+  /** Layers of the store of ground pages, 1 to 4, 66 MB each; read when the first ground comes. */
+  landLayers?: number;
   /** A deferred telescope plan is ready. The session draws again. */
   onOpticsReady?: () => void;
   phase: Phase = 'starting';

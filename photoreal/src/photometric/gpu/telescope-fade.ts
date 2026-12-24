@@ -13,7 +13,10 @@ function widened(k: Kernel, radius: number, law: (x: number, y: number) => numbe
   let out = 0;
   for (let y = -radius; y <= radius; y++) for (let x = -radius; x <= radius; x++)
     if (Math.max(Math.abs(x), Math.abs(y)) > k.radius) out += flux[(y + radius) * n + x + radius] = law(x, y);
-  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) flux[(y + radius - k.radius) * n + x + radius - k.radius] = k.flux[y * m + x]! / own * (1 - out);
+  // Their light comes from the source's own pixel, as there: the first mixture then is the kernel alone, seen as before. A middle too faint for that gives evenly.
+  const middle = k.radius * (m + 1), even = k.flux[middle]! / own < 2 * out;
+  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) flux[(y + radius - k.radius) * n + x + radius - k.radius] = k.flux[y * m + x]! / own * (even ? 1 - out : 1);
+  if (!even) flux[radius * (n + 1)]! -= out;
   return { radius, flux };
 }
 

@@ -879,6 +879,7 @@ export class RenderResources {
       this.owner.onOpticsReady?.();
     }));
     this.body.scene = this.owner.bodies;
+    this.body.landLayers = this.owner.landLayers;
     const bakePipe = this.lease!.scope('Pipeline bakePipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {

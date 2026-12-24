@@ -5,29 +5,51 @@
 import { patchOf, reads, texelKm, type GroundView } from './ask';
 import type { Page } from './page';
 import { finestLevel } from './cube';
+import { cross, dot, unit } from './noise';
+import type { V3 } from '../light';
 import type { PageName, PageTable } from './table';
 
 /** Heights of the pages here, km over the ball's radius: by slot. */
 export interface Heights { low: Float32Array; high: Float32Array }
 export const boundsKm = (p: Pick<Page, 'lowM' | 'highM'>) => ({ low: p.lowM / 1e3 - 1e-6, high: p.highM / 1e3 + 1e-6 });
 
-export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, v: GroundView, texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3)): { name: PageName; slot: number }[] {
-  const out: { name: PageName; slot: number }[] = [], width = texelKm(radiusKm);
+/** A page that is read, its slot or -1, and the first of the views that reads it. */
+export interface Read { name: PageName; slot: number; when: number }
+
+/** `views`: the picture, then what is likely seen after it. At most `most` pages: what is seen last goes first, and of that the finest. */
+export function choose(table: PageTable, heights: Heights, ball: number, radiusKm: number, views: readonly GroundView[], texelPx: number, most: number, finest = finestLevel(radiusKm * 1e3)): Read[] {
+  const out: Read[] = [], width = texelKm(radiusKm);
   let floor = Infinity;
   for (let face = 0; face < 6; face++) { const s = table.find({ ball, face, level: 0, i: 0, j: 0 }); floor = Math.min(floor, s < 0 ? -30 : heights.low[s]!); }
-  // Level by level, so that what does not fit is the finest.
-  let row: { name: PageName; slot: number; from: number }[] = Array.from({ length: 6 }, (_, face) => { const name = { ball, face, level: 0, i: 0, j: 0 }, slot = table.find(name); return { name, slot, from: slot }; });
-  while (row.length && out.length + row.length <= most) {
+  let row: (Read & { from: number })[] = Array.from({ length: 6 }, (_, face) => { const name = { ball, face, level: 0, i: 0, j: 0 }, slot = table.find(name); return { name, slot, from: slot, when: 0 }; });
+  while (row.length && out.length < 4 * table.capacity) {
     const next: typeof row = [];
-    for (const { name, slot, from } of row) {
-      out.push({ name, slot });
+    for (const { name, slot, from, when } of row) {
+      out.push({ name, slot, when });
       const { face, level, i, j } = name;
       // A page not made yet is as high and low as the nearest coarser one that is.
       if (from < 0 || level >= finest) continue;
-      if (!reads(v, radiusKm, floor, texelPx, { ...patchOf(radiusKm, face, level, i, j), low: heights.low[from]!, high: heights.high[from]! }, width(level + 1))) continue;
-      for (let q = 0; q < 4; q++) { const child = { ball, face, level: level + 1, i: 2 * i + (q & 1), j: 2 * j + (q >> 1) }, s = table.find(child); next.push({ name: child, slot: s, from: s < 0 ? from : s }); }
+      const patch = { ...patchOf(radiusKm, face, level, i, j), low: heights.low[from]!, high: heights.high[from]! }, voxel = width(level + 1);
+      const first = views.findIndex((v, n) => n >= when && reads(v, radiusKm, floor, texelPx, patch, voxel));
+      if (first < 0) continue;
+      for (let q = 0; q < 4; q++) { const child = { ball, face, level: level + 1, i: 2 * i + (q & 1), j: 2 * j + (q >> 1) }, s = table.find(child); next.push({ name: child, slot: s, from: s < 0 ? from : s, when: first }); }
     }
     row = next;
   }
-  return out;
+  // A coarser page is never seen later than its finer ones, so none loses it here.
+  return out.length <= most ? out : out.sort((a, b) => a.when - b.when || a.name.level - b.name.level).slice(0, most);
+}
+
+const mixed = (a: V3, b: V3, k: number) => a.map((x, i) => x + (x - b[i]!) * k) as V3;
+/**
+ * Where the camera is likely to look from `seconds` later, from this frame and the one `dt` before it. Heights over the ground go on by the
+ * same ratio, as a pilot flies who slows towards the ground; the way along it and the turn of the camera go on evenly.
+ */
+export function onward(now: GroundView, before: GroundView, dt: number, seconds: number, groundKm: number): GroundView {
+  const k = Math.min(seconds / dt, 1e4), far = Math.hypot(...now.eye), was = Math.hypot(...before.eye), n = unit(now.eye), m = unit(before.eye);
+  const h = Math.max(far - groundKm, 1e-6), h0 = Math.max(was - groundKm, 1e-6), up = h * Math.exp(Math.min(Math.max(k * Math.log(h / h0), -4), 1));
+  const turned = Math.hypot(...n.map((x, i) => x - m[i]!)) * k, at = unit(mixed(n, m, turned > 1 ? k / turned : k)).map(x => x * (groundKm + up)) as V3;
+  const spin = Math.max(...now.axes.map((a, q) => Math.hypot(...a.map((x, i) => x - before.axes[q]![i]!)))) * k, s = spin > 1 ? k / spin : k;
+  const back = unit(mixed(now.axes[2], before.axes[2], s)), r = mixed(now.axes[0], before.axes[0], s), right = unit(r.map((x, i) => x - back[i]! * dot(r, back)) as V3);
+  return { ...now, eye: at, axes: [right, cross(back, right), back] };
 }

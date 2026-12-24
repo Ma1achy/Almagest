@@ -3,9 +3,15 @@ import { TEXEL_PX, fitted, type GroundView } from '../../src/photometric/body/la
 import { choose } from '../../src/photometric/body/land/choose';
 import { CELLS, DEEPEST, STORE, direction, faceOf, finestLevel, texelM } from '../../src/photometric/body/land/cube';
 import { cross, unit } from '../../src/photometric/body/land/noise';
-import { makePage } from '../../src/photometric/body/land/page';
+import { makePage, type Page } from '../../src/photometric/body/land/page';
 import { groundHeight, world } from '../../src/photometric/body/land/relief';
-import { cellsOf } from '../../src/photometric/body/land/store';
+import { LandStore, cellsOf } from '../../src/photometric/body/land/store';
+import { systemFrames, twoSuns } from '../../src/photometric/body/scene';
+import { MILKY_WAY_KPC_PER_UNIT } from '../../src/photometric/milky-way';
+import { flightFrames } from '../../src/photometric/scene/frames';
+import { defaultCamera } from '../../src/rosse-core/camera';
+import { place, sphere } from '../body/poses';
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { ENTRIES, FADE, PROBES, PageTable, hashName, nameWord, type PageName } from '../../src/photometric/body/land/table';
 import type { V3 } from '../../src/photometric/body/light';
 import landWgsl from '../../src/shaders/photometric/body/land.wgsl?raw';
@@ -92,7 +98,7 @@ function settled(t: PageTable, ball: number, R: number, v: GroundView, picture: 
   let px = TEXEL_PX, asked: ReturnType<typeof choose> = [];
   for (let k = 0; k < 60; k++) {
     picture.n++; t.now += 1;
-    asked = choose(t, heights, ball, R, v, px, room, finest);
+    asked = choose(t, heights, ball, R, [v], px, room, finest);
     for (const a of asked) if (a.slot >= 0) t.want(a.slot, picture.n);
     let came = 0;
     for (const a of asked) if (a.slot < 0 && t.take(a.name, picture.n) >= 0) came++;
@@ -119,24 +125,57 @@ it('holds what a picture reads at any depth in the same store, on a world and it
   for (const finest of [9, 12, 20, DEEPEST]) { const u = new PageTable(3600), s = settled(u, 0, MARS, eye(at, MARS, 1e-5, 0.1), { n: 0 }, finest); console.log('capped at level', finest, 'pages', s.asked.length, 'texels', s.px.toFixed(2)); }
 });
 
-it('never lacks a coarser page while it falls from orbit to the ground', () => {
-  const t = new PageTable(3600), heights = flat(3600), at: V3 = [0.31, -0.52, 0.79], R = MARS;
-  for (let face = 0; face < 6; face++) t.take({ ball: 0, face, level: 0, i: 0, j: 0 }, 0, true);
-  let most = 0, behind = 0;
-  // 60 s from 1,000 km to 1 cm at 60 pictures a second; eight pages a picture, a tenth of a second after they are asked for.
-  const under: PageName[][] = [];
-  for (let n = 1; n <= 3600; n++) {
-    const h = 1000 * 10 ** (-8 * n / 3600), asked = choose(t, heights, 0, R, eye(at, R, h, 0.4), 1.5, 3456);
-    for (const a of asked) if (a.slot >= 0) t.want(a.slot, n);
-    under.push(asked.filter(a => a.slot < 0).map(a => a.name).slice(0, 8));
-    for (const name of under[n - 7] ?? []) t.take(name, n);
-    t.now += 1 / 60; t.tend(n, 144);
-    behind = Math.max(behind, asked.filter(a => a.slot < 0).length); most = Math.max(most, t.used);
-    if (n % 600 === 0) sound(t);
+/** A graphics card that keeps nothing. */
+const card = () => {
+  Object.assign(globalThis, { GPUTextureUsage: { TEXTURE_BINDING: 4, COPY_DST: 2 }, GPUBufferUsage: { STORAGE: 128, COPY_DST: 8 } });
+  const none = () => {};
+  return { createTexture: ({ size: [width, height, depthOrArrayLayers] }: { size: number[] }) => ({ width, height, depthOrArrayLayers, destroy: none }), createBuffer: ({ size }: { size: number }) => ({ size, destroy: none }), createSampler: none,
+    queue: { writeTexture: none, writeBuffer: none } } as unknown as GPUDevice;
+};
+const nothing = STORE * STORE, plain: Page = { height: new Float32Array(2 * nothing), share: new Uint8Array(4 * nothing), state: new Uint8Array(4 * nothing), cover: new Uint8Array(4 * nothing), horizon: new Int8Array(0),
+  midM: 0, lowM: -1, highM: 1, steepest: 0.1, names: [0, 1, 2, 3, 4], rest: new Float32Array(8) };
+
+/** The real store on a descent, at 60 pictures a second, with makers that take `ms` a page: how much of the ground came late. */
+function descent(seconds: number, makers: number, ms: number, layers: number, along = 0) {
+  const scene = twoSuns(), k = MILKY_WAY_KPC_PER_UNIT, frames = flightFrames(k, systemFrames(scene)), W = sphere(scene, 'world'), n = unit([0.31, -0.52, 0.79]), east = unit(cross([0, 0, 1], n));
+  let now = 0;
+  const due: { at: number; run: () => void }[] = [], store = new LandStore(card(), [W], () => {}, { layers, makers, maker: () => {
+    let free = 0;
+    return { ask: (_, done) => { free = Math.max(free, now) + ms / 1e3; due.push({ at: free, run: () => done(plain, ms) }); }, stop: () => {} };
+  } });
+  const cam = defaultCamera(3024, 1890), top = 400e3, low = 2, steps = Math.round(seconds * 60);
+  const at = (t: number) => {
+    const h = top * (low / top) ** Math.min(t / seconds, 1), a = along * Math.min(t, seconds) / W.radiusM, u = n.map((x, i) => x * Math.cos(a) + east[i]! * Math.sin(a)) as V3, e = n.map((x, i) => east[i]! * Math.cos(a) - x * Math.sin(a)) as V3;
+    Object.assign(cam, defaultCamera(3024, 1890), place(scene, k, u.map((x, i) => W.position[i]! + x * (W.radiusM + h)) as V3, e.map((x, i) => x * Math.cos(0.4) - u[i]! * Math.sin(0.4)) as V3, u, 60));
+  };
+  const tick = (dt: number) => { now += dt; for (let i = 0; i < due.length;) if (due[i]!.at <= now) due.splice(i, 1)[0]!.run(); else i++; store.update(scene, cam, frames, dt); };
+  at(0); store.update(scene, cam, frames, Infinity);
+  for (let i = 0; i < 6000 && (!store.ready || i < 5); i++) tick(1 / 60);
+  expect(store.ready).toBe(true);
+  const start = store.made.pages;
+  let pictures = 0, late = 0, worst = 0, coarsest = 0, area = 0, widest = 0, cost = 0;
+  for (let i = 1; i <= steps; i++) {
+    at(i / 60);
+    const t = performance.now(); tick(1 / 60); cost += performance.now() - t;
+    const m = store.made;
+    if (m.late) pictures++;
+    late = Math.max(late, m.late); worst = Math.max(worst, m.late / m.read); area += m.late / m.read / steps; coarsest = Math.max(coarsest, m.coarser); widest = Math.max(widest, m.texelPx);
   }
-  console.log('fall: most held', most, 'most missing at once', behind, 'taken before they had gone', t.faults.taken);
-  expect(t.faults.taken).toBe(0);
-});
+  let after = 0; for (; after < 600 && store.made.late; after++) tick(1 / 60);
+  const made = store.made.pages - start;
+  sound(store.table);
+  store.destroy();
+  return { made, perSecond: made / seconds, pictures: pictures / steps, late, worst, area, coarsest, widest, after: after / 60, taken: store.table.faults.taken, ms: cost / steps };
+}
+
+it('says how much of the ground comes late on a descent from orbit to 2 m', () => {
+  for (const [seconds, makers, ms, layers, along] of [[60, 4, 50, 4, 0], [30, 4, 50, 4, 0], [30, 4, 50, 4, 300], [30, 4, 5, 4, 0], [30, 4, 5, 4, 300], [30, 4, 5, 2, 0], [30, 4, 5, 1, 0]] as const) {
+    const r = descent(seconds, makers, ms, layers, along), pc = (x: number) => `${(100 * x).toFixed(1)} %`;
+    console.log(`${seconds} s${along ? `, ${along} m/s along` : ''}, ${makers} makers of ${ms} ms, ${layers} layers: ${r.made} pages (${r.perSecond.toFixed(0)} a second); pictures with late pages ${pc(r.pictures)}, at most ${r.late} pages (${pc(r.worst)} of those read), mean ${pc(r.area)}, `
+      + `at worst ${r.coarsest} levels too coarse (texels ${(r.widest * 2 ** r.coarsest).toFixed(1)} px, not ${r.widest.toFixed(1)}); whole ${r.after.toFixed(1)} s after; taken early ${r.taken}; ${r.ms.toFixed(1)} ms a picture`);
+    expect(r.taken).toBe(0);
+  }
+}, 400000);
 
 /** face_spot and page_spot of land.wgsl in single precision, to the node on the face: whole page and rest. */
 function inSingle(cells: Float32Array, n: V3, off: V3, level: number) {
@@ -171,6 +210,41 @@ it('places a texel in single precision to a small part of itself wherever a pict
   expect([finestLevel(MARS * 1e3), finestLevel(1.7374e6), finestLevel(2e7)]).toEqual([25, 24, 25]);
   expect(faceOf(direction(3, 0.2, -0.4)).face).toBe(3);
 });
+
+it('finds in the shader\'s own text the page and the place on it that the store means', () => {
+  const t = new PageTable(3600), r = dice(8), h = 0.01, N = unit([0.31, -0.52, 0.79]), body = new Float32Array(388 + 21608);
+  settled(t, 0, MARS, eye(N, MARS, h, 0.1), { n: 0 });
+  const from = landWgsl.indexOf('struct Soil'), cut = (a: string, b: string) => { const i = landWgsl.indexOf(a); return landWgsl.slice(i, landWgsl.indexOf(b, i)); };
+  const code = `const LAND_TABLE = 16384u;\nconst LAND_PROBES = 16u;\nconst LAND_CELLS = 64.0;\nvar<private> ground: u32;\n${cut('struct Soil', '@group(0) @binding(10)').replace('array<LandBody>', 'array<LandBody, 1>').replace('array<Head>', 'array<Head, 3600>')}${cut('struct FaceSpot', '// The share of a page')}
+@group(1) @binding(0) var<storage, read> ask: array<vec4f>;
+@group(1) @binding(1) var<storage, read_write> found: array<vec4f>;
+@compute @workgroup_size(1) fn probe(@builtin(global_invocation_id) id: vec3u) {
+  ground = 0u;
+  let s = page_spot(face_spot(ask[id.x].xyz), u32(ask[id.x].w));
+  found[id.x] = vec4f(f32(s.page), s.node, f32(s.level));
+}`.replace('arrayLength(&pages.heads)', '3600u');
+  expect(from).toBeGreaterThan(0);
+  cellsOf(N, body.subarray(64, 388)); body.set([...N, h], 24); new Uint32Array(body.buffer)[22] = DEEPEST;
+  const lands = new Float32Array(2148 + body.length), pages = new Uint32Array(ENTRIES + 16 * 3600), ask: number[] = [], want: { slot: number; x: number; y: number }[] = [];
+  new Uint32Array(lands.buffer)[1] = ENTRIES - 1; lands.set(body, 2148);
+  pages.set(t.entries); for (const s of t.slots()) pages.set(t.names.subarray(3 * s, 3 * s + 3), ENTRIES + 16 * s + 12);
+  for (let n = 0; n < 300; n++) {
+    // From a centimetre away to the far side.
+    const e = unit(cross(N, unit([r() - 0.5, r() - 0.5, r() - 0.5]))), a = Math.min(3, 10 ** (-8.5 + 9 * r())), p = N.map((x, k) => x * Math.cos(a) + e[k]! * Math.sin(a)) as V3, off = N.map((x, k) => e[k]! * Math.sin(a) - x * 2 * Math.sin(a / 2) ** 2);
+    let level = Math.floor(r() * (DEEPEST + 1));
+    ask.push(...off, level);
+    const f = faceOf(p), at = (l: number, u: number) => Math.min(2 ** l - 1, Math.floor((u + 1) / 2 * 2 ** l));
+    while (t.find({ ball: 0, face: f.face, level, i: at(level, f.u), j: at(level, f.v) }) < 0) level--;
+    want.push({ slot: t.find({ ball: 0, face: f.face, level, i: at(level, f.u), j: at(level, f.v) }), x: CELLS * ((f.u + 1) / 2 * 2 ** level - at(level, f.u)), y: CELLS * ((f.v + 1) / 2 * 2 ** level - at(level, f.v)) });
+  }
+  const found = new Float32Array(4 * want.length);
+  new WgslExec(new WgslParser().parse(code)).dispatchWorkgroups('probe', want.length, { 0: { 8: lands, 9: pages }, 1: { 0: new Float32Array(ask), 1: found } });
+  let off = 0, other = 0;
+  want.forEach((w, n) => { if (found[4 * n] !== w.slot) other++; else off = Math.max(off, Math.abs(found[4 * n + 1]! - w.x), Math.abs(found[4 * n + 2]! - w.y)); });
+  console.log('shader text: other page', other, 'of', want.length, 'worst place', off.toPrecision(2), 'texels; pages of', new Set(want.map(w => t.nameOf(w.slot).level)).size, 'levels');
+  // A place within its rounding of a page's edge may be read from the neighbour, which has the same nodes there.
+  expect(other).toBeLessThan(4); expect(off).toBeLessThan(0.25);
+}, 60000);
 
 it('has the shader read the table as it is written', () => {
   const number = (name: string) => Number(new RegExp(`const ${name} = ([\\d.]+)u?;`).exec(landWgsl)![1]);

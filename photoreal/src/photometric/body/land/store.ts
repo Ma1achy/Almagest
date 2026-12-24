@@ -6,8 +6,8 @@ import { AU_M, radiance, type BodyScene, type Sphere } from '../scene';
 import type { V3 } from '../light';
 import { glowMap, shadeS } from '../warm';
 import { TEXEL_PX, fitted, type GroundView } from './ask';
-import { boundsKm, choose } from './choose';
-import { DEEPEST, STORE, finestLevel } from './cube';
+import { boundsKm, choose, onward, type Read } from './choose';
+import { DEEPEST, STORE, faceOf, finestLevel } from './cube';
 import { COLUMNS, LOOSE, ROCK, ROWS, STEFAN, groundHeat, type Soil } from './heat';
 import { unit } from './noise';
 import { shareOf, type Page } from './page';
@@ -18,6 +18,8 @@ import type { PageJob } from './worker';
 
 /** Pages a side of an atlas layer, and layers: 66 MB each. */
 const SIDE = 30, PER_LAYER = SIDE * SIDE, LAYERS = 4, HEAD_FLOATS = 16, GLOWS = 64, COLDEST = 20, HOTTEST = 2500;
+/** Seconds looked ahead: LOOK times what a page takes to come, within these bounds. */
+const LOOK = 2, SOONEST = 0.5, FARTHEST = 3;
 /** Slots kept empty ahead of need, pages put on the graphics card a frame, and pages a worker is given before it answers. */
 const SPARE = 0.04, TAKE_IN = 8, AHEAD = 2;
 /** Floats of the shader's Lands: what all grounds share, then a LandBody for each. */
@@ -26,11 +28,30 @@ const WATTS = 32, FACES = WATTS + SUNS * 4, CELLS_AT = FACES + 12, HEAT_AT = CEL
 const TILES = ['height', 'share', 'state', 'cover'] as const;
 const text = (n: PageName) => `${n.ball}/${n.face}/${n.level}/${n.i}/${n.j}`;
 
+/** Makes a page away from the frame and says so when it is done. */
+export interface PageMaker { ask(job: PageJob, done: (page: Page, ms: number) => void): void; stop(): void }
+function workerMaker(): PageMaker {
+  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), waits = new Map<number, (page: Page, ms: number) => void>();
+  let last = 0;
+  worker.onmessage = ({ data }: MessageEvent<{ id: number; page: Page; ms: number }>) => { const done = waits.get(data.id)!; waits.delete(data.id); done(data.page, data.ms); };
+  return { ask: (job, done) => { waits.set(++last, done); worker.postMessage({ id: last, job }); }, stop: () => worker.terminate() };
+}
+export interface LandOptions {
+  /** Layers of the store, 900 pages and 66 MB each. With fewer, texels are wider where a picture reads more than fits. */
+  layers?: number;
+  /** Makes the pages here and now, without workers: for tests. */
+  make?: (job: PageJob) => Page;
+  /** Another way to make pages, and how many at once: for tests. */
+  maker?: () => PageMaker; makers?: number;
+}
+
 /** One sphere's ground. `row` names it in the table and among the shader's bodies for as long as it is in the scene. */
 interface Ground {
   sphere: Sphere; key: string; row: number; faces: number; sum: Float64Array;
   /** Of level ground, K: a value for every place and soil. */
   heat: Float32Array | null; heatKey: string; f32: Float32Array<ArrayBuffer>;
+  /** Where it was looked at from in the frame before. */
+  before: GroundView | null;
 }
 
 /**
@@ -52,7 +73,9 @@ export function cellsOf(n: V3, into: Float32Array): void {
 
 export class LandStore {
   /** Pages made, their milliseconds in a worker, the longest wait from asking to showing, ms; pages read by the last picture, and at which width of texels. */
-  readonly made = { pages: 0, workMs: 0, longestMs: 0, read: 0, held: 0, deepest: 0, texelPx: TEXEL_PX };
+  readonly made = { pages: 0, workMs: 0, longestMs: 0, read: 0, held: 0, deepest: 0, texelPx: TEXEL_PX,
+    /** Of the last picture: pages it read that were not all there, and by how many levels the ground was too coarse at worst. */
+    late: 0, coarser: 0 };
   data!: GPUBuffer; readonly heads: GPUBuffer; readonly sampler: GPUSampler;
   readonly tiles: Record<typeof TILES[number], GPUTexture>;
   readonly table: PageTable;
@@ -66,16 +89,18 @@ export class LandStore {
   /** Of each page and all finer ones made on it, km: lowest and highest ground, steepest slope. */
   private readonly low: Float32Array; private readonly high: Float32Array; private readonly steep: Float32Array;
   private readonly head: Float32Array<ArrayBuffer>; private readonly bits: Uint32Array;
-  private readonly workers: { worker: Worker; given: number }[] = [];
-  private queue: { name: PageName; since: number }[] = [];
+  private readonly makers: { maker: PageMaker; given: number }[] = [];
+  private queue: PageName[] = [];
   /** Asked for: when. Made and not yet in the store. */
-  private readonly asked = new Map<string, number>(); private given = 0; private answers = 0;
+  private readonly asked = new Set<string>(); private given = 0;
+  /** Seconds from asking to having, lately. */
+  private wait = 0.25;
   private early: { name: PageName; page: Page }[] = [];
   private picture = 0; private viewKey = ''; private changed = true; private moving = false; private texelPx = TEXEL_PX;
 
   constructor(private readonly device: GPUDevice, spheres: readonly Sphere[], private readonly onPage: () => void,
-    /** Makes the pages here and now, without workers: for tests. */
-    private readonly make?: (job: PageJob) => Page, readonly layers = LAYERS) {
+    private readonly options: LandOptions = {}) {
+    const layers = Math.min(Math.max(Math.round(options.layers ?? LAYERS), 1), LAYERS);
     const any = spheres.length > 0, side = any ? SIDE * STORE : 1, room = any ? layers * PER_LAYER : 1;
     const texture = (label: string, format: GPUTextureFormat) => device.createTexture({ label: `ground ${label}`, format, size: [side, side, any ? layers : 1],
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
@@ -102,7 +127,7 @@ export class LandStore {
       if (old) { old.sphere = sphere; return; }
       let row = 0;
       while (this.grounds.some(g => g.row === row)) row++;
-      this.grounds.push({ sphere, key: keys[n]!, row, faces: 0, sum: new Float64Array(DRY.length), heat: null, heatKey: '', f32: new Float32Array(BODY) });
+      this.grounds.push({ sphere, key: keys[n]!, row, faces: 0, sum: new Float64Array(DRY.length), heat: null, heatKey: '', f32: new Float32Array(BODY), before: null });
     });
     // Asked for by a sphere that is gone, whose row another may have now.
     this.queue = []; this.early = []; this.asked.clear();
@@ -121,29 +146,32 @@ export class LandStore {
   row(id: string): number | undefined { const g = this.of(id); return g && g.faces === 6 ? g.row : undefined; }
 
   /** Everything the last picture read is here, and nothing still comes or goes. */
-  get ready() { return !this.grounds.length || !this.changed && !this.moving && !this.queue.length && this.given === this.answers && !this.early.length && this.grounds.every(g => g.faces === 6); }
+  get ready() { return !this.grounds.length || !this.changed && !this.moving && !this.queue.length && !this.given && !this.early.length && this.grounds.every(g => g.faces === 6); }
 
   /** For tools that wait for a finished picture. */
   private tell(): void { Object.assign(globalThis, { __landReady: this.ready, __landMade: this.made }); }
 
   /** Which pages the picture reads, what is missing, and what has come: once a frame. `seconds` since the last; endless after a cut. */
   private follow(scene: BodyScene, camera: CameraState, frames: FlightFrames, seconds: number): void {
-    const table = this.table, cut = seconds === Infinity;
+    const table = this.table, cut = seconds === Infinity, make = this.options.make;
     table.now += cut ? 1 : seconds;
     const views = this.grounds.map(g => {
       const ground = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/${g.sphere.id}`)!.ground, k = ground.unitPc / PC_PER_KM;
       const view: GroundView = { eye: convert(cameraPlace(camera, frames), ground).offset.map(x => x * k) as V3, axes: viewAxes(camera, frames, ground) as [V3, V3, V3],
-        focalPx: cameraFocalPx(camera), widthPx: camera.width, heightPx: camera.height };
-      return { g, view };
+        focalPx: cameraFocalPx(camera), widthPx: camera.width, heightPx: camera.height }, before = g.before;
+      g.before = view;
+      if (cut || !before || !(seconds > 0)) return { g, views: [view] };
+      const far = Math.min(Math.max(LOOK * this.wait, SOONEST), FARTHEST), under = g.sphere.radiusM / 1e3 + this.groundUnder(g, view.eye);
+      return { g, views: [view, ...[0.25, 0.5, 1].map(x => onward(view, before, seconds, x * far, under))] };
     });
-    const key = JSON.stringify([views.map(v => v.view), this.texelPx, this.keep.length]);
+    const key = JSON.stringify([views.map(v => v.views), this.texelPx, this.keep.length]);
     for (let turn = 0; ; turn++) {
       // With pages made here and now, all that a picture needs is made for it, a level a turn.
-      const came = this.takeIn(this.make || cut ? Infinity : TAKE_IN);
+      const came = this.takeIn(make || cut ? Infinity : TAKE_IN);
       if (key !== this.viewKey || this.changed || came) this.ask(views);
       this.viewKey = key;
-      if (!this.make || !this.queue.length && !this.changed || turn > 2 * DEEPEST) break;
-      for (const { name } of this.queue.splice(0)) this.early.push({ name, page: this.make(this.job(name)!) });
+      if (!make || !this.queue.length && !this.changed || turn > 2 * DEEPEST) break;
+      for (const name of this.queue.splice(0)) this.early.push({ name, page: make(this.job(name)!) });
     }
     if (cut) table.settle();
     this.moving = table.tend(this.picture, Math.ceil(SPARE * table.capacity));
@@ -155,56 +183,70 @@ export class LandStore {
     if (this.moving || this.early.length || this.changed) this.onPage();
   }
 
-  private ask(views: { g: Ground; view: GroundView }[]): void {
-    const table = this.table, room = table.capacity - Math.ceil(SPARE * table.capacity), missing: PageName[] = [];
+  /** Highest ground of the finest page here under a place, km over the sphere. */
+  private groundUnder(g: Ground, eye: V3): number {
+    const { face, u, v } = faceOf(eye);
+    let high = 0;
+    for (let level = 0; level <= DEEPEST; level++) {
+      const n = 2 ** level, s = this.table.find({ ball: g.row, face, level, i: Math.min(n - 1, Math.floor((u + 1) / 2 * n)), j: Math.min(n - 1, Math.floor((v + 1) / 2 * n)) });
+      if (s < 0) break;
+      high = this.high[s]!;
+    }
+    return high;
+  }
+
+  private ask(views: { g: Ground; views: GroundView[] }[]): void {
+    const table = this.table, room = table.capacity - Math.ceil(SPARE * table.capacity), missing: Read[] = [], heights = { low: this.low, high: this.high };
     this.picture++;
     this.changed = false;
-    let read = 0;
-    const heights = { low: this.low, high: this.high };
-    for (const name of this.keep) { const slot = table.find(name); if (slot < 0) missing.push(name); else table.want(slot, this.picture); }
-    for (const { g, view } of views) for (const { name, slot } of choose(table, heights, g.row, g.sphere.radiusM / 1e3, view, this.texelPx, room - read, finestLevel(g.sphere.radiusM))) {
+    let read = 0, all = 0, late = 0, coarser = 0;
+    for (const name of this.keep) { const slot = table.find(name); if (slot < 0) missing.push({ name, slot, when: 0 }); else table.want(slot, this.picture); }
+    for (const { g, views: seen } of views) for (const r of choose(table, heights, g.row, g.sphere.radiusM / 1e3, seen, this.texelPx, room - all, finestLevel(g.sphere.radiusM))) {
+      all++;
+      if (r.slot < 0) missing.push(r); else table.want(r.slot, this.picture);
+      if (r.when) continue;
       read++;
-      if (slot < 0) missing.push(name); else table.want(slot, this.picture);
+      if (r.slot >= 0 && table.shown(r.slot) >= 1) continue;
+      late++;
+      let up = r.name, levels = 0;
+      for (; up.level; levels++) { const s = table.find(up); if (s >= 0 && table.shown(s) >= 1) break; up = { ...up, level: up.level - 1, i: up.i >> 1, j: up.j >> 1 }; }
+      coarser = Math.max(coarser, levels);
     }
-    this.made.read = read;
+    Object.assign(this.made, { read, late, coarser });
     // More is read than fits, or there is room again: another width of texels, and one more picture.
     const px = fitted(this.texelPx, read, room);
     if (Math.abs(px / this.texelPx - 1) > 0.01) { this.texelPx = px; this.changed = true; }
-    const now = performance.now(), wanted = new Set(missing.map(text)), early = new Set(this.early.map(e => text(e.name)));
+    const wanted = new Set(missing.map(r => text(r.name))), early = new Set(this.early.map(e => text(e.name)));
     this.early = this.early.filter(e => wanted.has(text(e.name)));
-    this.queue = missing.filter(n => !early.has(text(n)) && !this.asked.has(text(n))).sort((a, b) => a.level - b.level).map(name => ({ name, since: now }));
+    // What this picture lacks first, then what is seen soonest; coarse pages before finer ones.
+    this.queue = missing.filter(r => !early.has(text(r.name)) && !this.asked.has(text(r.name))).sort((a, b) => a.when - b.when || a.name.level - b.name.level).map(r => r.name);
   }
   private job(name: PageName): PageJob | undefined {
     const g = this.grounds.find(x => x.row === name.ball);
     return g && { land: g.sphere.land!, radiusM: g.sphere.radiusM, face: name.face, level: name.level, i: name.i, j: name.j };
   }
   private next(): void {
-    if (this.make) return;
-    const count = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 4) - 3));
+    if (this.options.make) return;
+    const count = this.options.makers ?? Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 4) - 3));
     while (this.queue.length) {
-      let w = this.workers.find(x => x.given < AHEAD);
-      if (!w) {
-        if (this.workers.length >= count) return;
-        this.workers.push(w = { worker: new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), given: 0 });
-      }
-      const { name } = this.queue.shift()!, to = w, key = this.grounds.find(g => g.row === name.ball)!.key, since = performance.now(), id = this.given++;
-      to.given++;
-      this.asked.set(text(name), since);
-      const answer = ({ data }: MessageEvent<{ id: number; page: Page; ms: number }>) => {
-        if (data.id !== id) return;
-        to.worker.removeEventListener('message', answer);
-        to.given--; this.answers++;
-        this.made.workMs += data.ms;
+      let w = this.makers.find(x => x.given === 0) ?? this.makers.find(x => x.given < AHEAD);
+      if (this.makers.length < count && w?.given !== 0) this.makers.push(w = { maker: (this.options.maker ?? workerMaker)(), given: 0 });
+      if (!w) return;
+      const name = this.queue.shift()!, to = w, key = this.grounds.find(g => g.row === name.ball)!.key, clock = this.table.now, since = performance.now();
+      to.given++; this.given++;
+      this.asked.add(text(name));
+      to.maker.ask(this.job(name)!, (page, ms) => {
+        to.given--; this.given--;
+        this.made.workMs += ms;
         if (this.grounds.some(g => g.row === name.ball && g.key === key)) {
           this.asked.delete(text(name));
-          this.early.push({ name, page: data.page });
+          this.early.push({ name, page });
           this.made.longestMs = Math.max(this.made.longestMs, performance.now() - since);
+          this.wait += 0.1 * (this.table.now - clock - this.wait);
         }
         this.next();
         this.onPage();
-      };
-      to.worker.addEventListener('message', answer);
-      to.worker.postMessage({ id, job: this.job(name) });
+      });
     }
   }
 
@@ -328,7 +370,7 @@ export class LandStore {
   }
 
   destroy(): void {
-    for (const w of this.workers) w.worker.terminate();
+    for (const w of this.makers) w.maker.stop();
     for (const name of TILES) this.tiles[name].destroy();
     this.data.destroy(); this.heads.destroy();
   }

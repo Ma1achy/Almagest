@@ -8,7 +8,7 @@ import { cameraFocalPx, cameraRotationMatrix, type CameraState, type FlightFrame
 import { resolveWgslModule } from '../gpu/wgsl-modules';
 import { AIR_FLOATS, airTables } from './air';
 import { bodyFrame, starsFrom, type Bands, type BodyFrame } from './frame';
-import { LandStore } from './land/store';
+import { LandStore, type LandOptions } from './land/store';
 import type { PageName } from './land/table';
 import type { V3 } from './light';
 import type { BodyScene } from './scene';
@@ -43,7 +43,9 @@ export class BodyPass {
   /** Set by tests: pages of the ground kept besides those read. */
   keep: readonly PageName[] = [];
   /** Set by tests to make the pages here, without workers. */
-  makePage?: ConstructorParameters<typeof LandStore>[3];
+  makePage?: LandOptions['make'];
+  /** Layers of the store of ground pages: read when the first ground comes. */
+  landLayers?: number;
   private readonly pipe: GPUComputePipeline;
   private readonly view: GPUBuffer;
   /** Light sent out by heat, a layer for each lit sphere, and what each layer holds. */
@@ -91,7 +93,7 @@ export class BodyPass {
   private grounds(): void {
     const s = this.scene!, lands = s.spheres.filter(x => x.land), key = JSON.stringify(lands.map(x => [x.id, x.radiusM, x.land]));
     if (key !== this.landKey) {
-      if (lands.length && this.landKey.length < 3) { this.land.destroy(); this.land = new LandStore(this.device, lands, this.onLand, this.makePage); this.bg = null; }
+      if (lands.length && this.landKey.length < 3) { this.land.destroy(); this.land = new LandStore(this.device, lands, this.onLand, { make: this.makePage, layers: this.landLayers }); this.bg = null; }
       else this.land.scene(lands);
     } else if (s !== this.landOf) this.land.scene(lands);
     this.landKey = key; this.landOf = s;
