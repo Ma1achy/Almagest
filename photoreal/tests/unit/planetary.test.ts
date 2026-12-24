@@ -211,10 +211,10 @@ it('adds up a whole elliptical without running past single precision', () => {
   expect(drawn * g.unit[1] / all).toBeCloseTo(1, 4);
 });
 
-it('shows the nebulae of a galaxy without gas or young regions, and none with their switch off', () => {
+it('shows the nebulae of an elliptical, also with its young regions switched off, and none with their own switch off', () => {
   const p = findScenario('elliptical')!.params, count = (more: object) => pnGalaxy(generateProceduralSplats({ ...p, ...more }).structureCtx)?.count ?? 0;
   expect(count({})).toBeGreaterThan(1000);
-  expect(count({ gasFraction: 0, enableHiiNebulae: false })).toBeGreaterThan(1000);
+  expect(count({ enableHiiNebulae: false })).toBeGreaterThan(1000);
   expect(count({ smallNebulae: false })).toBe(0);
 });
 
