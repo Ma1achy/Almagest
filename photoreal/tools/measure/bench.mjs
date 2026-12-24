@@ -83,7 +83,7 @@ try {
   // ---- the order on the chip
   const key = [lane, scenes.map(s => s.id), moves, `${w}x${h}`, builds.map(b => b.id), about(PKG).commit, B ? other : ''].join(' | '), book = chip && process.env.GPU_STOP_FILE ? `${process.env.GPU_STOP_FILE}-stages` : null;
   const stages = book && existsSync(book) ? readFileSync(book, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
-  const slack = real ? 1 : 20, ten = stages.filter(x => x.key === key && x.stage === 'first-ten').at(-1); if (seen) { if (!ten) throw Error('not run: there are no first ten frames to have looked at'); const noted = { ...ten, seen: true, utc: new Date().toISOString() }; appendFileSync(book, JSON.stringify(noted) + '\n'); stages.push(noted); say('noted: the first ten were looked at'); }
+  const slack = real ? 1 : 100, ten = stages.filter(x => x.key === key && x.stage === 'first-ten').at(-1); if (seen) { if (!ten) throw Error('not run: there are no first ten frames to have looked at'); const noted = { ...ten, seen: true, utc: new Date().toISOString() }; appendFileSync(book, JSON.stringify(noted) + '\n'); stages.push(noted); say('noted: the first ten were looked at'); }
   const history = JSON.parse(existsSync(join(LAB, 'probes.json')) ? readFileSync(join(LAB, 'probes.json'), 'utf8') : '{}'), gpu = real ? gpuName() : 'software adapter', probes = []; let how = { pace: 'whole', stopMs: Infinity }, scale = 1, n = frames;
   if (chip) {
     if (!M.STAGES.includes(stage)) throw Error(`on the chip a run is one of ${M.STAGES.join(', ')}: --stage`);
