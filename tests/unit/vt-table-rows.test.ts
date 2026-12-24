@@ -1,9 +1,11 @@
 // The shared table: a galaxy's rows stay where they are, whoever else is in the scene.
 import { afterEach, expect, it, vi } from 'vitest';
+import { GAS_PARAM_VEC4 } from '../../src/photometric/physics/dust/gas-maps';
 import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
 import { FlowLibrary, FlowScene } from '../../src/photometric/volume/flow';
 import { HII_TABLE_ROWS } from '../../src/photometric/volume/hii-gpu';
+import { VT_FILL_COMP_FLOATS, VT_FILL_ROWS, vtFillData } from '../../src/photometric/volume/fill-tables';
 import { VtHost } from '../../src/photometric/volume/host';
 import { VT_EYE_ROWS, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_SHELL_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtPrimKind, VtSystemFloat } from '../../src/photometric/volume/layout';
 import { VT_IDENTITY } from '../../src/photometric/volume/placement';
@@ -20,6 +22,14 @@ it('gives every part its own rows, with none over', () => {
   const parts = [[0, VT_FRAME_ROWS], ...range(MAX_SYSTEMS).flatMap(i => [[systemRow(i), VT_SYSTEM_ROWS], [eyeRow(i), VT_EYE_ROWS], [gasRow(i), VT_GAS_BLOCK_ROWS]]),
     [HII_ROW, HII_TABLE_ROWS], [SHELL_ROW, VT_SHELL_ROWS * 2 * SHELLS_MAX], [PN_ROW, PN_TABLE_ROWS]].sort((a, b) => a[0]! - b[0]!);
   expect(parts.reduce((end, [first, n]) => { expect(first).toBe(end); return end + n!; }, 0)).toBe(TABLE_ROWS);
+});
+
+it('leaves the fill rows of a galaxy in place, too', () => {
+  const one = (x: number) => ({ rows: new Float32Array(4 * VT_FILL_ROWS).fill(x), comps: new Float32Array(VT_FILL_COMP_FLOATS).fill(x) }), gas = (x: number) => new Float32Array(4 * GAS_PARAM_VEC4).fill(x);
+  const a = vtFillData([one(1)], [gas(3)], MAX_SYSTEMS), b = vtFillData([one(1), one(2)], [gas(3), gas(4)], MAX_SYSTEMS), bits = (f: Float32Array) => new Uint32Array(f.buffer);
+  expect(b.length).toBe(a.length);
+  const mine = [...bits(a)].flatMap((x, i) => x ? [i] : []);
+  expect(mine.length).toBeGreaterThan(4 * GAS_PARAM_VEC4); expect(mine.map(i => bits(b)[i])).toEqual(mine.map(i => bits(a)[i]));
 });
 
 it('leaves the rows of a galaxy in place when another joins it', async () => {

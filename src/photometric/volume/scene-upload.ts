@@ -13,7 +13,9 @@ export function uploadNodes(Q: GPUQueue, nodes: GPUBuffer, t: VtTree): void {
     Q.writeBuffer(nodes, t.uploaded * VT_NODE_WORDS * 4, t.nodes as Uint32Array<ArrayBuffer>, t.uploaded * VT_NODE_WORDS, (t.count - t.uploaded) * VT_NODE_WORDS);
     t.uploaded = t.count;
   }
-  for (const i of t.dirty) Q.writeBuffer(nodes, 4 * i, t.nodes as Uint32Array<ArrayBuffer>, i, 1);
+  for (const n of t.renewed) Q.writeBuffer(nodes, 4 * n * VT_NODE_WORDS, t.nodes as Uint32Array<ArrayBuffer>, n * VT_NODE_WORDS, VT_NODE_WORDS);
+  for (const i of t.dirty) if (!t.renewed.has(Math.floor(i / VT_NODE_WORDS))) Q.writeBuffer(nodes, 4 * i, t.nodes as Uint32Array<ArrayBuffer>, i, 1);
+  t.renewed.clear();
   t.dirty.clear();
 }
 
@@ -31,6 +33,7 @@ export function packPrims(sc: VtScene, flows: readonly VtPrimSource[]): Float32A
 /** A stored flow belongs to the first galaxy whose box holds all of it (-1: none, and its light stays with its points). */
 export function flowSystem(sc: VtScene | null, f: VtPrimSource): number {
   return sc ? sc.tree.systems.slice(0, sc.content.length).findIndex(m => {
+    if (!m) return false;
     const q = flowBox(m, f);
     return q.lo.every((x, a) => x >= m[VtSystemFloat.aabbLo + a]!) && q.hi.every((x, a) => x <= m[VtSystemFloat.aabbHi + a]!);
   }) : -1;
