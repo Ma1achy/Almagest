@@ -34,7 +34,7 @@ export function paint(d: Dots, m: Digicam): Laid {
   if (m.hidden) { if (m.said) { const k = m.sign('hide'); cap(d, k, f.W - 34 - measure(k) + 5, f.H - 20); d.text('Show', f.W - 22, f.H - 18); } laid.zones.push({ id: 'show', label: 'Show the interface', x: f.W - 40, y: f.H - 28, w: 40, h: 28, act: () => m.act('hide') }); d.finish(); return laid; }
   if (e) {
     if (e.mapped) chart(d, m, e, f);
-    else { if (m.settings.marks && (m.awake || e.moving || m.mode === 'fly' || m.mode === 'walk') && m.mode !== 'camera' && !m.page) marks(d, m, e, f); if (m.corners) corners(d, e); }
+    else { if (m.settings.marks && (e.trip || m.mode === 'fly' || m.mode === 'walk' || m.mode === 'orbit' && e.system) && !m.page) marks(d, m, e, f); if (m.corners) corners(d, e); }
     if (m.measure) ruler(d, m, e, f);
     if (m.awake && m.mode === 'camera' && !m.page && !m.measure && !e.mapped) finder(d, m, f, laid);
     if (m.awake && m.mode === 'light' && !m.page && !m.measure && !e.mapped) gauge(d, m, e, f, laid);
@@ -80,13 +80,12 @@ function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   // Measure and Map stand outside the wheel.
   const out: [ActionId, Icon, string, boolean][] = [['map', 'map', 'Map', e.mapped], ['measure', 'measure', 'Measure', !!m.measure], ['find', 'find', 'Find', m.page?.id === 'find'], ['places', 'places', 'Places', m.page?.id === 'places']];
   const x = cx - 58;
-  if (m.ring || !m.quiet || e.mapped || m.measure) out.slice(0, f.narrow ? 2 : 4).forEach(([id, icon, name, on], i) => {
+  if (m.ring || !m.quiet || e.mapped || m.measure) out.slice(0, 2).forEach(([id, icon, name, on], i) => {
     const y = cy - 52 + i * 21;
-    if (i > 1 && y > cy - 14) return;
     if (on) { d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[icon], x - 7, y - 7, BLACK); } else d.icon(icon, x - 7, y - 7);
     z.push({ id: 'tool-' + id, label: name, x: x - 10, y: y - 10, w: 20, h: 20, on, act: () => m.act(id) });
   });
-  if (!f.narrow) for (const [i, [id, icon, name, on]] of out.slice(2).entries()) {
+  for (const [i, [id, icon, name, on]] of out.slice(2).entries()) {
     const y = cy - 52 + i * 21, X = x - 24;
     if (on) { d.rect(X - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[icon], X - 7, y - 7, BLACK); } else if (lit) d.icon(icon, X - 7, y - 7);
     z.push({ id: 'tool-' + id, label: name, x: X - 10, y: y - 10, w: 20, h: 20, on, act: () => m.act(id) });
@@ -300,7 +299,7 @@ function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
   d.ring(x, y, 5, WHITE); d.line(x - 16, y, x - 7, y, WHITE); d.line(x + 7, y, x + 16, y, WHITE);
   if (m.mode !== 'orbit' || e.trip) {
     d.textEnd(say.speed(e.speed()), x - 24, y - 3);
-    d.text(e.trip ? e.trip.name : high !== null && high < 1e8 ? say.length(high) : say.length(e.distance()), x + 25, y - 3);
+    d.text(fit(e.trip ? e.trip.name : say.length(high !== null && high < 1e8 ? high : e.distance()), x - 30), x + 25, y - 3);
   }
   const v = (c.flyVel ?? [0, 0, 0]) as V3;
   if (!e.trip && len(v) > 0 && !e.walking) { const u = unit(v), z = -dot(r[2], u); if (z > .2) { const k = e.focal() / c.height * d.h, px = x + dot(r[0], u) / z * k, py = y + dot(r[1], u) / z * k; d.ring(px, py, 3, GREEN); d.dot(px, py - 5, GREEN); d.dot(px - 5, py, GREEN); d.dot(px + 5, py, GREEN); } }
@@ -308,7 +307,7 @@ function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
 }
 /** Up is away from the ground, or from the galaxy's plane. */
 function ball(d: Dots, e: Engine, f: Frame, r: readonly V3[], v: V3) {
-  const R = 27, x0 = f.narrow ? 38 : Math.round(d.w / 2), y0 = d.h - 48, up = e.up(), pole: V3 = [0, 0, 1];
+  const R = 27, x0 = f.narrow ? 38 : Math.round(d.w / 2), y0 = f.narrow ? d.h - 48 : d.h - 72, up = e.up(), pole: V3 = [0, 0, 1];
   let north = add(pole, up, -dot(pole, up)); north = len(north) > 1e-3 ? unit(north) : unit(cross(up, [1, 0, 0]));
   const east = cross(up, north), was = (a: number, b: number, s: number) => Math.floor(a / s) !== Math.floor(b / s);
   const look = (x: number, y: number): [number, number] => { const X = x / R, Y = y / R, z = Math.sqrt(Math.max(0, 1 - X * X - Y * Y)), w = add(add(add([0, 0, 0], r[0]!, X), r[1]!, Y), r[2]!, -z); return [Math.asin(Math.min(1, Math.max(-1, dot(w, up)))) * 180 / Math.PI, Math.atan2(dot(w, east), dot(w, north)) * 180 / Math.PI]; };
@@ -371,7 +370,7 @@ function chart(d: Dots, m: Digicam, e: Engine, f: Frame) {
     scaleBar(d, e, 10, d.h - 24);
   }
   const p = m.mapPick;
-  if (p) { d.textEnd(p.name, f.right, f.top); d.textEnd(say.length(p.distance) + (p.at ? ' from you' : ' from here'), f.right, f.top + 13, GREY); }
+  if (p) { d.textEnd(p.name, f.right, f.top); d.textEnd(p.id && p.distance < .01 * e.sphere(p.id)!.radiusM ? 'Here' : say.length(p.distance) + ' from you', f.right, f.top + 13, GREY); }
 }
 
 // ---------------------------------------------------------------- faults and long runs

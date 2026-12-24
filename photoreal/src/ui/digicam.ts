@@ -502,7 +502,7 @@ export class Digicam {
     if (this.measure) { const m = this.measure, by = (x: number, y: number) => (again: boolean) => { const k = again ? 8 : 2, c = e.session.camera; m.at = [Math.min(c.width - 1, Math.max(0, m.at[0] + x * k)), Math.min(c.height - 1, Math.max(0, m.at[1] + y * k))]; this.touch(); };
       return { left: ['', by(-1, 0)], right: ['Move', by(1, 0)], up: ['', by(0, -1)], down: ['', by(0, 1)], set: [m.points.length % 2 ? 'To here' : 'From here', () => this.point(m.at)] }; }
     if (e.mapped) {
-      const t = e.targets(), at = t.findIndex(x => x.id === this.mapPick?.id), n = e.mapSteps().length, hop = (d: number) => t.length ? () => { const x = t[(at < 0 ? d > 0 ? 0 : t.length - 1 : at + d + t.length) % t.length]!; this.mapPick = { id: x.id, name: x.name, distance: x.distance }; this.sound('move'); this.touch(); } : null, pick = this.mapPick;
+      const t = e.targets(), at = t.findIndex(x => x.id === this.mapPick?.id), n = e.mapSteps().length, hop = (d: number) => t.length ? () => { const x = t[(at < 0 ? d > 0 ? 0 : t.length - 1 : at + d + t.length) % t.length]!; this.mapPick = { id: x.id, name: x.name, distance: e.fromYou(x.id) }; this.sound('move'); this.touch(); } : null, pick = this.mapPick;
       return { left: ['', hop(-1)], right: [t.length ? 'Next' : '', hop(1)], up: [n > 1 && e.mapStep < n - 1 ? e.mapSteps()[e.mapStep + 1]! : '', e.mapStep < n - 1 ? () => { e.toStep(e.mapStep + 1); this.mapPick = null; } : null, 'motor'], down: [n > 1 && e.mapStep ? e.mapSteps()[e.mapStep - 1]! : '', e.mapStep ? () => { e.toStep(e.mapStep - 1); this.mapPick = null; } : null, 'motor'],
         set: [pick ? 'Go' : '', pick ? () => this.goPick() : null, 'ok'] };
     }
@@ -534,7 +534,7 @@ export class Digicam {
     if (this.measure) { this.measure.at = at; if (!hit) return this.sound('no'); if (this.measure.points.length > 1) this.measure.points = []; this.measure.points.push(hit); this.sound('ok'); }
     else if (e.mapped) {
       const t = e.targets().find(x => x.at && Math.hypot(x.at[0] - at[0], x.at[1] - at[1]) < Math.max(24, e.size(x.id) * e.session.camera.height)), you = e.you();
-      if (t) this.mapPick = { id: t.id, name: t.name, distance: t.distance }; else if (!e.system && hit) this.mapPick = { at: hit, name: 'Here', distance: you ? e.span(you, hit) : 0 }; else this.mapPick = null;
+      if (t) this.mapPick = { id: t.id, name: t.name, distance: e.fromYou(t.id) }; else if (!e.system && hit) this.mapPick = { at: hit, name: 'Here', distance: you ? e.span(you, hit) : 0 }; else this.mapPick = null;
       this.sound(this.mapPick ? 'move' : 'back');
     }
     this.touch();

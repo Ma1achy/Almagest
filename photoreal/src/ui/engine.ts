@@ -166,6 +166,8 @@ export class Engine {
   focal() { const c = this.view(); return cameraFocalPx(c) * (c.digitalZoom ?? 1); }
   /** Away from the ground below, or from the galaxy's plane. */
   up(): V3 { const n = this.system && this.nearest(); return n && n.albedo !== undefined ? unit(add(this.here().offset as V3, n.position, -1)) : [0, 0, 1]; }
+  /** From how far a ball of this radius fills most of the picture, whatever the lens. */
+  private fit(radius: number, share = .74) { const c = this.view(), half = Math.atan(Math.min(c.width, c.height) / 2 / this.focal()); return Math.max(1.15 * radius, radius / Math.sin(share * half)); }
   /** m covered by a pixel at the distance of what is looked at. */
   perPixel(): number {
     const n = this.nearest(), about = this.mapped && this.system && this.mapStep ? len(this.here().offset as V3) : n && this.kind() !== 'Star system' && this.name() === NAMES[n.id] ? Math.max(this.over(n).height, this.mapped ? n.radiusM : 0) : 0;
@@ -272,15 +274,15 @@ export class Engine {
     const b = this.sphere(id);
     if (!b) return;
     const from = unit(add(this.here().offset as V3, b.position, -1)), sun = this.sphere('sun a')!, light = b.albedo === undefined ? from : unit(add(sun.position, b.position, -1));
-    const dir = unit(add(from, light, 1.2)), radii = b.albedo === undefined ? 6 : 3.2;
-    this.fly({ at: add(b.position, dir, radii * b.radiusM), rows: facing([-dir[0], -dir[1], -dir[2]], [0, 0, 1]) }, { centre: b.position, radius: b.radiusM }, NAMES[id] ?? id, () => { this.about = { id }; });
+    const dir = unit(add(from, light, 1.2)), far = this.fit(b.radiusM, b.albedo === undefined ? .4 : .6);
+    this.fly({ at: add(b.position, dir, far), rows: facing([-dir[0], -dir[1], -dir[2]], [0, 0, 1]) }, { centre: b.position, radius: b.radiusM }, NAMES[id] ?? id, () => { this.about = { id }; });
   }
   private scenePose(): Pose { if (this.session.camera.mode !== 'fly') enterFlyFromOrbit(this.session.camera); return { at: [...cameraEye(this.session.camera)] as V3, rows: this.rows() }; }
   private leave() {
     const n = this.nearest();
     if (!n) return;
     const unitM = this.metres(this.frames.scene), out = unit([.35, -.6, .75] as V3), centre = convert({ frame: this.frames.scene, cell: [0, 0, 0], offset: [0, 0, 0] }, this.stage).offset as V3;
-    const at = add(centre, out, 7 * unitM);
+    const at = add(centre, out, this.fit(3 * unitM));
     this.fly({ at, rows: facing(add(centre, at, -1), [0, 0, 1]) }, { centre: n.position, radius: n.radiusM }, 'Galaxy', () => { this.session.setBodies(null); this.session.camera.freeZeroGFly = false; this.session.setCameraMode('orbit'); });
   }
   /** Down to the ground below, or at `lat`, `lon` of the world. */
@@ -449,17 +451,17 @@ export class Engine {
     this.mapStep = Math.min(this.mapSteps().length - 1, Math.max(0, i));
     const s = this.system;
     if (!s) {
-      const at: V3 = [0, -3.4, 6.2], k = 1;
-      this.fly({ at: [at[0] * k, at[1] * k, at[2] * k], rows: facing([-at[0], -at[1], -at[2]], [0, 0, 1]) }, { centre: [0, 0, 0], radius: 0 }, 'Map', () => this.session.setCameraMode('orbit'), .01);
+      const at = add([0, 0, 0], unit([0, -.48, .88]), this.fit(3));
+      this.fly({ at, rows: facing([-at[0], -at[1], -at[2]], [0, 0, 1]) }, { centre: [0, 0, 0], radius: 0 }, 'Map', () => this.session.setCameraMode('orbit'), .01);
       return;
     }
     const b = this.mapStep ? null : this.standsBy();
     if (b) {
       const dir = unit(add(this.home ? this.homeAt() : this.here().offset as V3, b.position, -1));
-      this.fly({ at: add(b.position, dir, 3.4 * b.radiusM), rows: facing([-dir[0], -dir[1], -dir[2]], [0, 0, 1]) }, { centre: b.position, radius: b.radiusM }, 'Map', () => { this.about = { id: b.id }; });
+      this.fly({ at: add(b.position, dir, this.fit(b.radiusM)), rows: facing([-dir[0], -dir[1], -dir[2]], [0, 0, 1]) }, { centre: b.position, radius: b.radiusM }, 'Map', () => { this.about = { id: b.id }; });
       return;
     }
-    const w = this.standsBy(), mid = w.position, dir = unit([.25, -.55, .8] as V3), at = add(add([0, 0, 0], mid, .5), dir, 2.6 * len(mid));
+    const w = this.standsBy(), mid = w.position, dir = unit([.25, -.55, .8] as V3), at = add(add([0, 0, 0], mid, .5), dir, this.fit(1.1 * len(mid), .9));
     this.fly({ at, rows: facing(add(add([0, 0, 0], mid, .5), at, -1), [0, 0, 1]) }, { centre: w.position, radius: w.radiusM }, 'Map', () => { this.about = null; });
   }
   private homeAt(): V3 { return convert(cameraPlace(this.home!.camera, this.frames), this.stage).offset as V3; }
@@ -491,6 +493,8 @@ export class Engine {
   }
   /** Where the visitor stands while the eye is out: m of the system, or units of the scene. */
   you(): V3 | null { return this.home ? this.homeAt() : null; }
+  /** m from where the visitor stands to the edge of a ball. */
+  fromYou(id: string) { const b = this.sphere(id)!, y = this.you() ?? this.here().offset as V3; return Math.max(0, len(add(y, b.position, -1)) - b.radiusM); }
   closeMap() {
     const h = this.home;
     if (!h) { this.mapped = false; return; }
