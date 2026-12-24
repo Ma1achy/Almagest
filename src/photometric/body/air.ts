@@ -65,9 +65,11 @@ const ANGLE = Float64Array.from({ length: ANGLES }, (_, i) => Math.PI * (i / (AN
 /** Solid angle of the ring that stands for each angle. */
 const RING = ANGLE.map((_, i) => 2 * Math.PI * (Math.cos((ANGLE[Math.max(i - 1, 0)]! + ANGLE[i]!) / 2) - Math.cos((ANGLE[i]! + ANGLE[Math.min(i + 1, ANGLES - 1)]!) / 2)));
 
+/** Sizes of grain in the sum. A grain of one size throws rings of light and dark, at other angles for each colour: with 28 sizes they stayed (a fifth of the light), as green and red bands round the sun. With 400 they are under .5 %. */
+const SIZES = 400;
 /** Of grains of one gamma distribution: extinction and scattering for each unit of cross-section, and the share of the scattered light sent to each angle, per steradian. */
 export function grains(d: Air['dust'], um: number): { extinction: number; scatter: number; phase: Float64Array } {
-  const k = mixed(d.absorbs, um), phase = new Float64Array(ANGLES), a = d.radiusUm, b = d.variance, N = 28;
+  const k = mixed(d.absorbs, um), phase = new Float64Array(ANGLES), a = d.radiusUm, b = d.variance, N = SIZES;
   let ext = 0, sca = 0, area = 0;
   for (let i = 0; i < N; i++) {
     const r = a * 0.04 * 125 ** (i / (N - 1)), w = r ** ((1 - 3 * b) / b + 3) * Math.exp(-r / (a * b)), one = mie(2 * Math.PI * r / um, d.index, k, COS);
@@ -84,17 +86,20 @@ export const gasScaleM = (a: Air, gravity: number) => 8.314462618 * a.temperatur
 /** Density of dust over that at the ground: mixed with the gas, thinning out above (Conrath 1975, nu = 0.03). */
 export const dustAt = (h: number, scale: number) => Math.exp(-h / scale + 0.03 * (1 - Math.exp(Math.max(h, 0) / scale)));
 
-export function channelsOf(a: Air, gravity: number, bands: Bands): Channel[] {
+export const channelsOf = (a: Air, gravity: number, bands: Bands): Channel[] => atOnce(channelSteps(a, gravity, bands));
+function* channelSteps(a: Air, gravity: number, bands: Bands): Generator<void, Channel[]> {
   const H = gasScaleM(a, gravity), base = grains(a.dust, 0.55).extinction, n = a.pressurePa / (1.380649e-23 * a.temperatureK);
   let column = 0;
   for (let h = 50; h < 12 * H; h += 100) column += 100 * dustAt(h, H);
-  return bands.channels.map(list => {
+  const made: Channel[] = [];
+  for (const list of bands.channels) {
     const out: Channel = { gas: 0, dust: 0, scatter: 0, phase: new Float64Array(ANGLES), peak: 0 };
     let all = 0;
     for (const [seen, w] of list) {
       const um = seen / (1 + bands.z);
       all += w;
       if (um > LONGEST_UM || !(w > 0)) continue;
+      yield;
       const g = grains(a.dust, um), e = a.dust.depth / column / base;
       out.gas += w * n * a.rayleighM2 * (0.55 / um) ** 4.08; out.dust += w * e * g.extinction; out.scatter += w * e * g.scatter;
       g.phase.forEach((v, q) => { out.phase[q]! += w * e * g.scatter * v; });
@@ -102,8 +107,9 @@ export function channelsOf(a: Air, gravity: number, bands: Bands): Channel[] {
     if (out.scatter > 0) for (let q = 0; q < ANGLES; q++) out.phase[q]! /= out.scatter;
     if (all > 0) { out.gas /= all; out.dust /= all; out.scatter /= all; }
     out.peak = out.phase.reduce((s, v, q) => s + v * RING[q]! * (1.5 * COS[q]! ** 2 - 0.5), 0);
-    return out;
-  });
+    made.push(out);
+  }
+  return made;
 }
 
 /** Tables over height and the sun's height; sizes as in body/air.wgsl. */
@@ -125,7 +131,7 @@ export function airOver({ black, gain }: AirParts, ground: V3): Float32Array<Arr
 /** The buffer of body/air.wgsl; its first word, the sphere's row, is left out. Lengths in km. */
 export const airTables = (a: Air, radiusM: number, gravity: number, bands: Bands, ground: V3) => airOver(atOnce(airSteps(a, radiusM, gravity, bands)), ground);
 export function* airSteps(a: Air, radiusM: number, gravity: number, bands: Bands): Generator<void, AirParts> {
-  const gain = new Float32Array(AIR_FLOATS - LATERS), C = channelsOf(a, gravity, bands), H = gasScaleM(a, gravity) / 1e3, R = radiusM / 1e3, low = R + LOW_M / 1e3, top = TOP_SCALES * H, out = new Float32Array(AIR_FLOATS);
+  const gain = new Float32Array(AIR_FLOATS - LATERS), C = yield* channelSteps(a, gravity, bands), H = gasScaleM(a, gravity) / 1e3, R = radiusM / 1e3, low = R + LOW_M / 1e3, top = TOP_SCALES * H, out = new Float32Array(AIR_FLOATS);
   const per = (f: (c: Channel) => number) => C.map(c => 1e3 * f(c)), gas = per(c => c.gas), taken = per(c => c.dust - c.peak * c.scatter), sent = per(c => (1 - c.peak) * c.scatter);
   out.set([0, top, H, LOW_M / 1e3, ...gas, 0, ...per(c => c.dust), 0, ...per(c => c.scatter), 0, ...taken, 0]);
   yield;
