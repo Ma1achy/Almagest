@@ -46,3 +46,14 @@ The width of ground texels is being mended on `exp/seamless`, in `ask()` and `fo
 - It keeps bind groups 2 and 3. `BodyPass` has no hook for them yet, nor for its 32 strips: add both in one small block, and say so here.
 - `view_share` multiplies the direct light at `beam`, and in its own `falls()` on `o.beams[k]`.
 - Rings are a part too (`ringPart`); take out the copy (point 4). With rings and a living ball in one scene the shader is `living+rings`; `tests/unit/body-parts.test.ts` compiles every mix.
+
+## The ground carries the stones it does not show
+
+Nothing may pop. Loose stones are bodies near the eye (`src/kinds/loose-stones`); farther off, or while a patch is not there yet, the ground's own surface must carry them:
+
+- `broken`, 0 to 1, comes from the field `land.matter`, the number the placing reads (`src/engine/fields/near.ts`).
+- The share of ground under stones between d/2 and d wide is `share(d, k)` in `src/kinds/loose-stones/index.ts`, with k = 0.02 + 0.18 `broken`, times the setting `amount`, for d = 4, 2, 1, 0.5, 0.25 and 0.125 m.
+- For each width whose stones are not drawn as bodies, mix the rock into the ground by that share, colour and roughness: `matter_over(ground, rock, share)`. The bodies sink away between 0.48 and 1 of 450 d; the ground's share comes up over the same stretch.
+- Which cells are filled comes from the spine as a small list, so that stones and ground are never both missing or both there.
+
+The air: `airFor(sphere, bands, ground)` in `body/pass.ts` (from the spine) is the one way to the tables. `airNow` goes in there after `??`.
