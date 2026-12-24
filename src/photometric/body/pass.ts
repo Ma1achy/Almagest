@@ -19,7 +19,7 @@ import { Kept } from './kept';
 import { partsKey, readyFor, withParts, type PartLayer, type TracePart } from './parts';
 import { RingLayer } from './ring';
 import { StarLayer } from './star';
-import { HoleLayer } from './hole/layer';
+import { HoleLayer, type SkyReader } from './hole/layer';
 import { COLUMNS, ROWS } from './land/heat';
 
 export const bodyTraceCode = (parts: readonly TracePart[] = []) => withParts(resolveWgslModule('body/trace.wgsl', {
@@ -49,6 +49,8 @@ export class BodyPass {
   /** The system in the scene. Without one no pass runs, and every other pass draws as if this did not exist. */
   scene: BodyScene | null = null;
   frame: BodyFrame | null = null;
+  /** The galaxy by direction (volume/far-sky.ts), where it is kept: what bent rays read. */
+  sky: SkyReader | null = null;
   light!: GPUTexture; through!: GPUTexture; dist!: GPUTexture;
   /** One texel: dust column and light in front of the system (front.wgsl). */
   readonly front: GPUTexture;
@@ -197,7 +199,7 @@ export class BodyPass {
     this.writeAir(f, bands);
     this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
     this.writeWarm(f, bands);
-    for (const l of this.drawn) if (l.write(f, bands, this.scene)) this.bg = null;
+    for (const l of this.drawn) { if ('sky' in l) l.sky = this.sky; if (l.write(f, bands, this.scene)) this.bg = null; }
     data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
     this.bg ??= dev.createBindGroup({ layout: this.pipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: this.view } },
