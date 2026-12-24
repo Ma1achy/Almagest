@@ -1,3 +1,4 @@
+import { heard as said } from '../core/spawn';
 import { Fade } from './fade';
 import { installFaults } from './debug-faults';
 import type { Interface } from './interface';
@@ -130,10 +131,10 @@ export async function boot(ui: Interface): Promise<void> {
 
   // Each pass is timed only while its numbers are on screen, during the benchmark, or with ?profile=1.
   if (new URLSearchParams(location.search).get('profile') === '1') renderer.setProfiling('url', true);
-  if (new URLSearchParams(location.search).get('measure') === 'live') void import('../measure/live').then(({startLive}) => startLive(() => renderer.device));
+  if (new URLSearchParams(location.search).get('measure') === 'live') said(import('../measure/live').then(({startLive}) => startLive(() => renderer.device)), 'The live measurement did not start');
 
   const minute = new URLSearchParams(location.search).get('record');
-  if (minute !== null) void import('./record').then(({ record, offerFile }) => record(renderer, Math.min(600, Number(minute) || 60), offerFile));
+  if (minute !== null) said(import('./record').then(({ record, offerFile }) => record(renderer, Math.min(600, Number(minute) || 60), offerFile)), 'The recording did not start');
 
   let lastFrameTime = performance.now(), view = '', readAt = 0, reading = false;
   const readExposure = (now: number) => {

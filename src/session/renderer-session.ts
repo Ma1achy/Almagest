@@ -1,3 +1,4 @@
+import { heard } from '../core/spawn';
 import { UniverseClock } from '../universe/clock';
 import { isDisplaced, RING_LAST_MYR, RING_MYR } from '../photometric/scene/displaced';
 import { GROUP_MYR, isGroup } from '../photometric/scene/galaxy-spec';
@@ -451,7 +452,7 @@ export class RendererSession {
       // Coalesce lens and film edits in this turn. Submit as soon as a
       // submission slot is available. The ordinary frame loop may get there first.
       this.instrumentEditPending = true;
-      queueMicrotask(async () => {
+      const draw = async () => {
         try {
           if (this.renderer.isGpuQueueSaturated(true)) await this.renderer.waitForGpuIdle();
           if (this.renderer.ready && this.dirty && !this.scriptedRafActive &&
@@ -461,7 +462,8 @@ export class RendererSession {
         } finally {
           this.instrumentEditPending = false;
         }
-      });
+      };
+      queueMicrotask(() => heard(draw(), 'A lens or film edit could not be drawn'));
     }
   }
 

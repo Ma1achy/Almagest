@@ -1,17 +1,5 @@
 [
  {
-  "file": "src/app/boot.ts",
-  "text": "void import('../measure/live').then(({startLive}) => startLive(() => renderer.device));"
- },
- {
-  "file": "src/app/boot.ts",
-  "text": "void import('./record').then(({ record, offerFile }) => record(renderer, Math.min(600, Number(minute) || 60), offerFile));"
- },
- {
-  "file": "src/app/files.ts",
-  "text": "void r.body?.cancel();"
- },
- {
   "file": "src/app/interface.ts",
   "text": "void album.drop(id)"
  },
@@ -28,44 +16,12 @@
   "text": "void take(e.dataTransfer.files[0]);"
  },
  {
-  "file": "src/measure/page.ts",
-  "text": "void subject.device.lost.then(l => { if (l.reason !== 'destroyed') console.error(`the graphics device was lost: ${l.message}`); });"
- },
- {
-  "file": "src/measure/tap.ts",
-  "text": "void done.then(() => this.pending.delete(done));"
- },
- {
   "file": "src/photometric/dust-volume.ts",
   "text": "void this.compileFront();"
  },
  {
   "file": "src/photometric/dust-volume.ts",
   "text": "void dev.popErrorScope();"
- },
- {
-  "file": "src/photometric/gpu/context.ts",
-  "text": "void device.lost.then(info => { // Ours is let go first (release), so only a loss from outside arrives here. if (mine()) this.fail(new DeviceLoss(info.reason, info.message)); });"
- },
- {
-  "file": "src/photometric/gpu/context.ts",
-  "text": "void this.buildOn(lease);"
- },
- {
-  "file": "src/photometric/gpu/context.ts",
-  "text": "void this.buildOn(lease);"
- },
- {
-  "file": "src/photometric/gpu/context.ts",
-  "text": "void this.buildOn(this.take(device));"
- },
- {
-  "file": "src/photometric/gpu/telescope.ts",
-  "text": "void Promise.all([pipes.make(list), wanted && wings.make(this.packed)]).catch(() => { this.failed = true; }).then(() => { this.making = false; this.onPlan?.(); });"
- },
- {
-  "file": "src/photometric/renderer-owner.ts",
-  "text": "void this.resources?.prepareBodies();"
  },
  {
   "file": "src/photometric/renderer.ts",
@@ -76,36 +32,8 @@
   "text": "void Promise.all([linear, id && FilmPass.warmup(device, format, true), id && FilmPass.loadFilm(id)]).then(() => { this.gaveUp = undefined; }, () => { this.gaveUp = wants; }).then(() => { if (this.device !== device) return; if (this.asked === wants) this.asked = undefined; this.opticalFrame = null; this.owner.onOpticsReady?.(); });"
  },
  {
-  "file": "src/photometric/volume/flow.ts",
-  "text": "void this.library.want(s.piece);"
- },
- {
   "file": "src/photometric/volume/host.ts",
   "text": "void this.watch();"
- },
- {
-  "file": "src/session/renderer-session.ts",
-  "text": "async () => { try { if (this.renderer.isGpuQueueSaturated(true)) await this.renderer.waitForGpuIdle(); if (this.renderer.ready && this.dirty && !this.scriptedRafActive && !this.interactiveScrub && !this.timelinePlaying) this.frame(performance.now()); } catch (error) { this.renderer.gpu.frameFailed(error); } finally { this.instrumentEditPending = false; } }"
- },
- {
-  "file": "src/ui/benchmark.ts",
-  "text": "void request();"
- },
- {
-  "file": "src/ui/benchmark.ts",
-  "text": "void lock?.release().catch(() => {});"
- },
- {
-  "file": "src/ui/benchmark.ts",
-  "text": "void begin(saved.suite, saved, reason);"
- },
- {
-  "file": "src/ui/benchmark.ts",
-  "text": "void begin(flag)"
- },
- {
-  "file": "src/ui/benchmark.ts",
-  "text": "void begin(id)"
  },
  {
   "file": "src/ui/digicam.ts",
@@ -134,13 +62,5 @@
  {
   "file": "src/ui/engine.ts",
   "text": "void this.session.universe!.flyTo(far.where);"
- },
- {
-  "file": "src/ui/previews.ts",
-  "text": "void this.pump();"
- },
- {
-  "file": "src/ui/sounds.ts",
-  "text": "void ctx.resume();"
  }
 ]
