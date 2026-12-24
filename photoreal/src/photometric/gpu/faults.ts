@@ -52,8 +52,8 @@ export class Faults {
   /** A frame must be recorded whole: no short cut through what an earlier one left. */
   get active(): boolean { return this.careful > 0 || this.out.size > 0; }
 
-  /** Say something once. */
-  say(text: string): void { if (!this.said.has(text)) { this.said.add(text); this.tell(text); } }
+  /** Say something once; `what` tells it from other things where the text also holds a stack. */
+  say(text: string, what = text): void { if (!this.said.has(what)) { this.said.add(what); this.tell(text); } }
 
   /** Remember in which pass an error was thrown. */
   mark(error: unknown, pass: string): void { if (error && typeof error === 'object' && !this.threw.has(error)) this.threw.set(error, pass); }
@@ -65,7 +65,7 @@ export class Faults {
   /** The device refused commands. Returns whether the next frame will differ from this one, so that it is worth drawing. */
   refuse(where: string, message: string): boolean {
     this.refused++;
-    const named = /^pass '(.+)'$/.exec(where)?.[1];
+    const named = /^(?:Display frame, )?pass '(.+)'$/.exec(where)?.[1];
     // Some browsers put our label into the message; it is a hint for the reader, not a verdict: only a pass sent alone is judged.
     const hint = named ?? /PassEncoder "([^":]+)/.exec(message)?.[1];
     this.say(`The device refused ${named ? `pass '${named}'` : hint ? `the frame, at pass '${hint}'` : where || 'a command'}. ${message}`);
@@ -77,9 +77,11 @@ export class Faults {
   /** An exception ended the recording of a frame: the frame is given up. */
   throw(error: unknown): boolean {
     this.dropped++;
-    const pass = this.passOf(error), cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+    const pass = this.passOf(error);
+    // The error as it was thrown: the scopes and the pass graph add words of their own.
+    let cause = error; while (cause instanceof Error && cause.cause instanceof Error) cause = cause.cause;
     const message = error instanceof Error ? error.message : String(error);
-    this.say(`Error while drawing ${pass ? `pass '${pass}'` : 'a frame'}: ${message}\n${cause instanceof Error ? cause.stack ?? '' : ''}`);
+    this.say(`Error while drawing ${pass ? `pass '${pass}'` : 'a frame'}: ${message}\n${cause instanceof Error ? cause.stack ?? '' : ''}`, `${pass}: ${(cause instanceof Error ? cause.message : message).replace(/^pass '[^']*': /, '')}`);
     this.trouble();
     if (this.strike(pass ?? FRAME, message) && !pass && this.strikes.get(FRAME)! >= STRIKES) this.stopped = message;
     return !this.stopped;

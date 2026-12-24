@@ -41,7 +41,7 @@ export class LastPicture {
   }
 
   /** Record the copy into the frame's commands. The result is called after their submission. */
-  copy(device: GPUDevice, enc: GPUCommandEncoder, from: GPUTexture, space: Space, view: string, settled: boolean): (() => void) | null {
+  copy(device: GPUDevice, enc: GPUCommandEncoder, from: GPUTexture, space: Space, view: string, settled: boolean): ((good: () => Promise<boolean>) => void) | null {
     if (this.device !== device) { this.device = device; this.pipes.clear(); this.size = this.small = this.out = undefined; }
     const pipe = this.pipes.get(from.format);
     if (!pipe) {
@@ -69,12 +69,12 @@ export class LastPicture {
     p.draw(3); p.end();
     enc.copyTextureToBuffer({ texture: small }, { buffer: out, bytesPerRow: row }, [width, height]);
     this.busy = true;
-    return () => void out.mapAsync(GPUMapMode.READ).then(() => {
+    // `good`: nothing of that frame was refused. A frame goes in several submissions, and the last may pass where an earlier one did not.
+    return good => void out.mapAsync(GPUMapMode.READ).then(async () => {
       const src = new Uint8Array(out.getMappedRange()), data = new Uint8ClampedArray(width * height * 4);
       for (let y = 0; y < height; y++) data.set(src.subarray(y * row, y * row + width * 4), y * width * 4);
       out.unmap();
-      // A refused frame leaves the copy empty: that is no picture.
-      if (!data.some((v, i) => i % 4 !== 3 && v > 0)) return;
+      if (!await good() || !data.some((v, i) => i % 4 !== 3 && v > 0)) return;
       this.kept = { width, height, space, data };
       this.takenAt = this.now(); this.takenView = settled ? view : '';
     }).catch(() => { /* The device went meanwhile. */ }).finally(() => { this.busy = false; });

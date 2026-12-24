@@ -3126,6 +3126,7 @@ export class RenderResources {
     // The canvas is touched only by what draws on it: a frame given up before that leaves the old picture there.
     const context = this.context;
     let shown: GPUTexture | undefined, view_: GPUTextureView | undefined;
+    const frameLease = this.lease!, { refusals } = frameLease;
     const target = () => view_ ??= (shown = context.getCurrentTexture()).createView();
     // Every frame is the converged dust march (as a readback is) unless the
     // caller redraws until settled: the session refines over frames instead.
@@ -3170,7 +3171,7 @@ export class RenderResources {
     this.inFlightGpuFrames++;
     this.device.queue.submit([enc.finish()]);
     freeRetired(this.device);
-    kept?.();
+    kept?.(() => frameLease.settled().then(() => frameLease.refusals === refusals));
     this.film?.pollMeter();
     const lease = this.lease!;
     const done = this.device.queue.onSubmittedWorkDone();
