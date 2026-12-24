@@ -6,7 +6,7 @@ import os, sys
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
-F, scenes, media, turns = sys.argv[1:5]; name = lambda s, m, t: os.path.join(F, '%s-%s%s.png' % (s, m, '' if float(t) == 0 else '-t' + t)); P, R = 28, 9
+F, scenes, media, turns = sys.argv[1:5]; name = lambda s, m, t: os.path.join(F, 'f-%s-%s-%s.png' % (s, m, t)) if len(t) == 3 else os.path.join(F, '%s-%s%s.png' % (s, m, '' if float(t) == 0 else '-t' + t)); P, R = 28, 9
 def read(p): a = np.asarray(Image.open(p).convert('L'), np.float32) / 255; return nd.gaussian_filter(a, .6)
 def look(a, b):
     left, shift = [], []; B = {(fy, fx): nd.shift(b, (-fy / 2, -fx / 2), order=1) for fy in (0, 1) for fx in (0, 1)}
@@ -25,5 +25,5 @@ def look(a, b):
     return np.array(left), np.array(shift)
 print('%-8s %-12s %7s %8s %8s %6s' % ('scene', 'medium', 'patches', 'left over', 'moved px', 'lost'))
 for s in scenes.split(','):
-    for m in ['picture'] + media.split(','):
+    for m in ([] if len(turns.split(',')[0]) == 3 else ['picture']) + media.split(','):
         a, b = (read(name(s, m, t)) for t in turns.split(',')[:2]); l, d = look(a, b); print('%-8s %-12s %7d %8.2f %8.1f %5.0f %%' % (s, m, len(l), np.median(l) if len(l) else -1, np.median(d) if len(l) else 0, 100 * (l > .5).mean() if len(l) else 0), flush=True)
