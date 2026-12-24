@@ -89,6 +89,7 @@ export class Glass {
     if (next < Infinity) this.timer = window.setTimeout(() => this.ask(), Math.max(4, next));
     if (this.sizeKey !== m.settings.size) this.resize();
     this.drawn = m.rev;
+    m.syncView();
     this.laid = paint(this.dots, m);
     this.show(this.dots.span());
     this.place();

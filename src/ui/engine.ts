@@ -16,13 +16,14 @@ import { NO_FLY_INPUT, type RendererSession } from '../session/renderer-session'
 import { readSystem, type HeldStar, type SavedSystem } from '../session/star-system';
 import { bodyOf, luminosity, stars, type StarSystem } from '../universe/systems/record';
 import { values, type Value as BodyValue } from '../universe/systems/edit';
-import { fromUnixMs, moment, seconds, steps, ZERO_UNIX_MS } from '../universe/clock';
+import { fromUnixMs, moment, seconds, steps, toUnixMs, ZERO_UNIX_MS } from '../universe/clock';
 import { missingLight } from '../session/missing-light';
+import { showStatus } from '../status-banner';
 import * as film from './film-parts';
 import { Previews } from './previews';
 import { MODES } from '../photometric/drawn/paper';
 import type { Control, Value } from './schema';
-import type { ViewerHistory } from './history';
+import { readLink, type ViewerHistory } from './history';
 import * as say from './say';
 import { JETS, PLACES, type Place } from './places';
 import { seededJets } from '../photometric/volume/flow';
@@ -188,7 +189,7 @@ export class Engine {
     if (n && this.name() === this.called(n.id)) { out.push(say.length(this.over(n).height) + (n.albedo === undefined ? ' away' : ' up')); return out; }
     if (p.arms >= .5 && !p.mergerActive && p.subjectMode === undefined && this.kind().includes('piral')) out[0] += `, ${Math.round(p.arms)} arms`;
     out.push(say.length(this.distance()) + ' away');
-    if (this.kind() !== 'Star system') out.push('Seed ' + p.seed);
+    if (this.kind() !== 'Star system') out.unshift('Seed ' + p.seed);
     return out;
   }
   /** m/s. */
@@ -471,7 +472,7 @@ export class Engine {
     if (star) return this.goStar(star);
     // A galaxy of the sky, when the sky is the catalogue: the flight is the universe's own (session/universe.ts).
     const far = this.session.universe?.pick(px, py);
-    if (far) { void this.session.universe!.flyTo(far.where); this.changed(); return; }
+    if (far) { this.session.universe!.flyTo(far.where).catch((e: unknown) => { console.error(e); showStatus('That galaxy did not open'); }); this.changed(); return; }
     startGoToPoint3D(this.session.camera, screenPointToGalaxyTarget3D(this.view(), px, py, this.session.renderer.getStructureAnchors()));
     this.changed();
   }
@@ -717,6 +718,16 @@ export class Engine {
       Object.assign(c, last, { width, height });
       this.walking = walking; this.about = about;
     }, .01);
+  }
+  /** What a kept view says of itself, read from it and not from the scene that is open: lens, camera and seed. */
+  told(v: SavedView): [string, string][] {
+    const s = readLink(v.hash); if (!s) return [];
+    const out: [string, string][] = [], c = s.camera, film = s.obs.filmDevice && s.obs.filmDevice !== 'telescope', bands = [...new Set(s.obs.bandLabels ?? [])];
+    if (c.focalLength_mm) out.push(['Lens', say.grouped(Math.round(c.focalLength_mm)) + ' mm']);
+    if ((c.digitalZoom ?? 1) > 1.005) out.push(['Crop', say.value(c.digitalZoom!) + '×']);
+    out.push(['Light', film ? 'Film' : bands.length && !bands.every(b => / cones$/.test(b)) ? bands.slice(0, 3).join(', ') : 'Visible']);
+    out.push(v.system ? ['Moment', say.date(toUnixMs(BigInt(v.moment)))] : ['Seed', String(s.params.seed)]);
+    return out;
   }
   private place(v: Pick<SavedView, 'place' | 'walking'>) {
     if (this.record && typeof v.place?.frame === 'string') this.host.keep(v.place.frame.split('/')[1]);

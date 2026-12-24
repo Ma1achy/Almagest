@@ -89,7 +89,7 @@ export class Universe implements SkySource {
   /** Seconds the last question took, and the depth it went to. */
   last = { seconds: 0, magnitude: 0, count: 0 };
 
-  constructor(private readonly host: Host, make: () => Post, workers = 3) {
+  constructor(private readonly host: Host, make: (failed: (why: string) => void) => Post, workers = 3) {
     this.pool = new Pool(workers, make);
   }
   /** Puts the scene at a galaxy's place. With `at` the scene's parameters are that galaxy's own record (a link); else it is a guest there. */
@@ -378,7 +378,7 @@ export function guest(key: string, p: ProceduralGalaxyParams, r?: GalaxyRecord):
 /** A universe over the session's own workers. */
 export async function openUniverse(host: Host, at?: string): Promise<Universe> {
   const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
-  const u = new Universe(host, () => spawn('universe', () => new Worker(new URL('../universe/worker.ts', import.meta.url), { type: 'module' }), () => { /* Said by spawn(). */ }) as unknown as Post, Math.max(1, Math.min(4, cores - 2)));
+  const u = new Universe(host, failed => spawn('universe', () => new Worker(new URL('../universe/worker.ts', import.meta.url), { type: 'module' }), failed) as unknown as Post, Math.max(1, Math.min(4, cores - 2)));
   const source = typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : null;
   try { if (source?.mode === 'build' && source.commit) await u.remember(source.commit).catch(() => {}); await u.open(at); } catch (e) { u.close(); throw e; }
   return u;

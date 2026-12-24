@@ -52,6 +52,22 @@ for (const [size, width, height, touch] of [['desk', 1440, 900, false], ['phone'
       if (await page.evaluate(() => window.__interface.digicam.page?.id ?? null) !== page0) bad.push(`${size} ${name} ${tab ?? ''}: the drag pressed something`);
     }
   }
+  // A kept picture, opened: it fills the window under the interface, holds the scene still, and goes when it is closed.
+  await page.evaluate(async () => {
+    const { digicam: m } = window.__interface, c = document.createElement('canvas'); c.width = 960; c.height = 600;
+    const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 960, 600); g.addColorStop(0, '#124'); g.addColorStop(1, '#c84'); x.fillStyle = g; x.fillRect(0, 0, 960, 600);
+    const file = await new Promise(done => c.toBlob(done)); m.mode = 'orbit'; m.wake(); m.page = null;
+    m.pictures = [{ ...m.engine.saved(), id: 1, name: 'Test', when: Date.now(), file, small: c }]; m.act('places'); m.press('set');
+  });
+  await page.waitForFunction(() => { const i = document.querySelector('.shown'); return i && !i.hidden && i.complete && i.naturalWidth === 960; }, null, { timeout: 5000 }).catch(() => bad.push(`${size}: the opened picture is not shown`));
+  const box = await page.evaluate(() => { const r = document.querySelector('.shown').getBoundingClientRect(); return [r.width, r.height].join(); });
+  if (box !== [width, height].join()) bad.push(`${size}: the opened picture is ${box}`);
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `opened-${size}.png`) });
+  const still = await eye(); await drag('mouse', [width * .3, height * .6], [width * .5, height * .4]); if (touch) await drag('finger', [width * .3, height * .6], [width * .5, height * .4]);
+  if (await eye() !== still) bad.push(`${size}: a drag on the opened picture moved the scene behind it`);
+  if (await page.evaluate(() => window.__interface.digicam.page?.id) !== 'picture') bad.push(`${size}: a drag closed the picture`);
+  await page.keyboard.press('Escape'); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  if (!await page.evaluate(() => document.querySelector('.shown').hidden)) bad.push(`${size}: the picture stays after Back`);
   console.log(size, states.length, 'states'); await context.close();
 }
 await browser.close();

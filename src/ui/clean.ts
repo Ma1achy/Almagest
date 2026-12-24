@@ -10,8 +10,8 @@ function strip(x: unknown): boolean {
   for (const [k, v] of Object.entries(x)) if (LEAVES.has(k.toLowerCase()) && (typeof v === 'number' || typeof v === 'string')) { Reflect.deleteProperty(x, k); found = true; } else if (strip(v)) found = true;
   return found;
 }
-/** `sure`: nothing of it is left. Only the chunk with the place is written anew; all others go over byte for byte. */
-export async function clean(file: Blob): Promise<{ file: Blob; sure: boolean }> {
+/** `placeInside` false: the chunk with the place goes altogether. `sure`: nothing of it is left. Only the chunk with the place is written anew; all others go over byte for byte. */
+export async function clean(file: Blob, placeInside = true): Promise<{ file: Blob; sure: boolean }> {
   const as = { file, sure: false };
   try {
     const b = new Uint8Array(await file.arrayBuffer()), v = new DataView(b.buffer), parts: Uint8Array<ArrayBuffer>[] = [];
@@ -23,6 +23,7 @@ export async function clean(file: Blob): Promise<{ file: Blob; sure: boolean }> 
       if (next > b.length) return as;
       const text = i + 8 + PLACE_KEY.length + 5;
       if (v.getUint32(i + 4) === 0x69545874 && b[i + 8 + PLACE_KEY.length] === 0 && String.fromCharCode(...b.subarray(i + 8, i + 8 + PLACE_KEY.length)) === PLACE_KEY) {
+        if (!placeInside) { parts.push(b.slice(from, i)); from = i = next; continue; }
         // Compressed text was never written here; what looks so is not ours to read.
         if (text > next - 4 || b[text - 4]) return as;
         const said = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(text, next - 4))) as { place?: { name?: unknown } };
