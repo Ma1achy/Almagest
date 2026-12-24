@@ -185,10 +185,14 @@ export class VtPn {
   arrived(): Promise<void> { return new Promise(r => { this.heard.push(r); }); }
   private tell() { this.onMap?.(); for (const f of this.heard.splice(0)) f(); }
 
-  setScene(galaxies: (PnGalaxy | null)[], firstRow: number) {
+  /** `stays`: for each galaxy, its number in the scene before, where it is the same one: its nebulae keep their maps, also those still being made. Their rows are written with the next eye. */
+  setScene(galaxies: (PnGalaxy | null)[], firstRow: number, stays: readonly (number | undefined)[] = []) {
     if (galaxies.some(Boolean)) this.tiles.room([PN_ATLAS[0], NEBULAE_AT + PN_ATLAS[1], PN_ATLAS[2]]);
-    this.galaxies = galaxies; this.firstRow = firstRow; this.eyes = []; this.choice = galaxies.map(() => null); this.rowOf = galaxies.map(() => new Map()); this.waiting.clear();
-    for (const s of this.slots) { s.id = -1; s.map = null; }
+    this.galaxies = galaxies; this.firstRow = firstRow; this.eyes = []; this.choice = galaxies.map(() => null); this.rowOf = galaxies.map(() => new Map()); this.withGlobules = 0;
+    for (const s of this.slots) {
+      const now = s.id < 0 ? -1 : stays.indexOf(s.system);
+      if (now >= 0 && galaxies[now]) s.system = now; else { this.waiting.delete(s.asked); s.id = -1; s.map = null; }
+    }
   }
 
   /**

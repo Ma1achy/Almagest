@@ -181,12 +181,32 @@ export class VtShells {
       .then(p => { this.pipes = Object.fromEntries(ENTRIES.map((e, i) => [e, p[i]!])) as typeof this.pipes; });
   }
 
-  setScene(scene: ShellScene | null) {
+  /** `stays`, `tables` and `write` as VtHii.setScene has them: the shells of a galaxy that stays keep their maps, and what the card measured of them. */
+  setScene(scene: ShellScene | null, tables?: GPUBuffer, write: () => void = () => {}, stays: readonly (number | undefined)[] = []) {
+    const before = this.scene, held = new Map<string, { slot: Slot; from: number }>(), kept: { from: number; p: Placed; to: number }[] = [];
+    if (before && scene && tables) before.shells.forEach((p, i) => { if (p.slot) held.set(`${p.system}/${p.s.id}`, { slot: p.slot, from: before.firstRow + VT_SHELL_ROWS * i }); });
     this.scene = scene; this.built = 0; this.waiting = 0;
     if (scene?.shells.length) this.atlas ??= this.device.createTexture({ label: 'shell maps', size: [SHELL_ATLAS.width, SHELL_ATLAS.height], format: 'rgba16float',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     for (const s of this.slots) s.shell = null;
-    for (const p of scene?.shells ?? []) p.slot = null;
+    for (const [i, p] of (scene?.shells ?? []).entries()) {
+      const old = stays[p.system] === undefined ? undefined : held.get(`${stays[p.system]}/${p.s.id}`);
+      p.slot = old?.slot ?? null;
+      if (old) { old.slot.shell = p; kept.push({ from: old.from, p, to: scene!.firstRow + VT_SHELL_ROWS * i }); }
+    }
+    if (!kept.length) { write(); return; }
+    const d = this.device, Q = d.queue, aside = d.createBuffer({ label: 'shells kept', size: 32 * kept.length, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+    const copy = (each: (enc: GPUCommandEncoder, k: (typeof kept)[number], i: number) => void) => { const enc = d.createCommandEncoder({ label: 'shells kept' }); kept.forEach((k, i) => { each(enc, k, i); }); Q.submit([enc.finish()]); };
+    copy((enc, k, i) => { enc.copyBufferToBuffer(tables!, ShellRows.byte(k.from, 'radii'), aside, 32 * i, 16); enc.copyBufferToBuffer(tables!, ShellRows.byte(k.from, 'size', 'strands'), aside, 32 * i + 16, 4); });
+    write();
+    for (const { p, to } of kept) this.name(tables!, to, p);
+    copy((enc, k, i) => { enc.copyBufferToBuffer(aside, 32 * i, tables!, ShellRows.byte(k.to, 'radii'), 16); enc.copyBufferToBuffer(aside, 32 * i + 16, tables!, ShellRows.byte(k.to, 'size', 'strands'), 4); });
+    aside.destroy();
+  }
+  /** Where a shell's map lies, into its rows. */
+  private name(tables: GPUBuffer, row: number, { s, slot }: Placed) {
+    const { shape, light, n } = slot!;
+    this.device.queue.writeBuffer(tables, ShellRows.byte(row, 'maps'), ShellRows.patch({ maps: { shapeX: shape.x, shapeY: shape.y, lightX: light.x, lightY: light.y }, size: sizeRow(s, n) }).data);
   }
 
   private allocate() {
@@ -233,7 +253,7 @@ export class VtShells {
   private build(enc: GPUCommandEncoder, group: GPUBindGroup, tables: GPUBuffer, p: Placed, job: number, row: number) {
     const { s, pc } = p, slot = p.slot!, n = slot.n, Q = this.device.queue, base = job * JOB_BYTES * 88, passes = shellPasses(s.kind, n);
     Q.writeBuffer(this.jobs, base, shellJob(s, pc, p.system, n));
-    Q.writeBuffer(tables, ShellRows.byte(row, 'maps'), ShellRows.patch({ maps: { shapeX: slot.shape.x, shapeY: slot.shape.y, lightX: slot.light.x, lightY: slot.light.y }, size: sizeRow(s, n) }).data);
+    this.name(tables, row, p);
     const run = (list: ShellPass[]) => {
       const pass = enc.beginComputePass({ label: 'shell map' });
       pass.setBindGroup(1, group);
