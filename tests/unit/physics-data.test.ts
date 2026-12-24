@@ -4,7 +4,7 @@ import { params, sources } from '../../src/photometric/physics/data/params';
 it('keeps G2 priors traceable and flags assumptions as soft', () => {
   const keys = new Set<string>();
   for (const doc of sources) {
-    expect(doc.schema).toBe('rosse-physics-v1');
+    expect(doc.schema).toBe('almagest-physics-v1');
     for (const [key, p] of Object.entries(doc.params)) {
       expect(keys.has(key)).toBe(false);
       keys.add(key);

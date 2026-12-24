@@ -8,7 +8,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   use: {
-    baseURL: process.env.ROSSE_TEST_URL,
+    baseURL: process.env.ALMAGEST_TEST_URL,
   },
   projects: [
     {name:'Safari',testMatch:['safari.spec.ts']},

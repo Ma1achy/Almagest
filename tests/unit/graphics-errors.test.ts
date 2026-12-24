@@ -188,7 +188,7 @@ it('a true loss: new device, the last picture shown meanwhile, the scene untouch
   expect([session.camera, session.params, session.obs]).toEqual(before);
   expect(gpu.telemetry.gpuTier).toBe(0); expect(gpu.safeArea).toBeGreaterThan(0);
   for (let i = 0; i < GOOD_MS / 500 + 5; i++) { session.markDirty(); await frame(); await vi.advanceTimersByTimeAsync(500); }
-  expect(gpu.safeArea).toBeNull(); expect(JSON.parse(localStorage.getItem('rosse.gpu.heldArea')!)).toEqual({});
+  expect(gpu.safeArea).toBeNull(); expect(JSON.parse(localStorage.getItem('almagest.gpu.heldArea')!)).toEqual({});
 });
 
 it('a loss right after our own error, or in a hidden tab, is not laid on the machine', async () => {

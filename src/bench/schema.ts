@@ -9,7 +9,7 @@
 import type { Dist, PassBucket } from './stats';
 import { PASS_BUCKETS } from './stats';
 
-export const BENCH_SCHEMA = 'rosse.benchmark';
+export const BENCH_SCHEMA = 'almagest.benchmark';
 export const BENCH_SCHEMA_VERSION = 5;
 
 export interface BuildRecord {

@@ -1,7 +1,7 @@
 {
  "schema_version": "1.0",
  "generated": "2026-12-12",
- "description": "Instrument/filter registry for the Rosse photoreal renderer. Curves from SVO FPS; instrument values from cited handbooks/papers with per-value provenance.",
+ "description": "Instrument/filter registry for the Almagest renderer. Curves from SVO FPS; instrument values from cited handbooks/papers with per-value provenance.",
  "units": {
   "lambda_*_um": "micrometres. eff = Vega-weighted effective (SVO definition), mean = int(l T)/int(T), pivot = sqrt(int(l T)/int(T/l))",
   "fwhm_um": "micrometres (SVO FWHM of the curve)",

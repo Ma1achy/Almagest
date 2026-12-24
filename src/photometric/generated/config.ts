@@ -511,8 +511,8 @@ type ScenarioRecipe = Omit<GalaxyScenarioSpec, 'params'> & {
 export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
   {
     "id": "spiral",
-    "rosseName": "Grand design",
-    "family": "rosse_galaxies",
+    "originName": "Grand design",
+    "family": "galaxies",
     "label": "Grand design (M51-like)",
     "params": {
       "seed": 628,
@@ -533,8 +533,8 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
   },
   {
     "id": "barred",
-    "rosseName": "Barred spiral",
-    "family": "rosse_galaxies",
+    "originName": "Barred spiral",
+    "family": "galaxies",
     "label": "Barred spiral (bar-lane shocks)",
     "params": {
       "seed": 1300,
@@ -556,8 +556,8 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
   },
   {
     "id": "flocculent",
-    "rosseName": "Flocculent",
-    "family": "rosse_galaxies",
+    "originName": "Flocculent",
+    "family": "galaxies",
     "label": "Flocculent (NGC 4414)",
     "params": {
       "seed": 4414,
@@ -579,9 +579,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "preset": "flocculent"
   },
   {
-    "id": "rosse_hand_drawn_arms",
-    "rosseName": "Hand-drawn arms",
-    "family": "rosse_galaxies",
+    "id": "hand_drawn_arms",
+    "originName": "Hand-drawn arms",
+    "family": "galaxies",
     "label": "Hand-drawn arms (3-Arm Crisp Filament Spiral)",
     "params": {
       "seed": 5457,
@@ -604,9 +604,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_tightly_wound",
-    "rosseName": "Tightly wound",
-    "family": "rosse_galaxies",
+    "id": "tightly_wound",
+    "originName": "Tightly wound",
+    "family": "galaxies",
     "label": "Tightly wound (3-Arm Sa, 9° Pitch)",
     "params": {
       "seed": 488,
@@ -630,9 +630,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_loose_open_arms",
-    "rosseName": "Loose, open arms",
-    "family": "rosse_galaxies",
+    "id": "loose_open_arms",
+    "originName": "Loose, open arms",
+    "family": "galaxies",
     "label": "Loose, open arms (Late Sc/Sd, 36° Pitch)",
     "params": {
       "seed": 300,
@@ -656,9 +656,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_ringed",
-    "rosseName": "Ringed",
-    "family": "rosse_galaxies",
+    "id": "ringed",
+    "originName": "Ringed",
+    "family": "galaxies",
     "label": "Ringed (Inner + Outer R1/R2 OLR Rings)",
     "params": {
       "seed": 1291,
@@ -684,9 +684,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_disc_no_arms",
-    "rosseName": "Disc, no arms",
-    "family": "rosse_galaxies",
+    "id": "disc_no_arms",
+    "originName": "Disc, no arms",
+    "family": "galaxies",
     "label": "Disc, no arms (Smooth Lenticular S0)",
     "params": {
       "seed": 5866,
@@ -712,8 +712,8 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
   },
   {
     "id": "elliptical",
-    "rosseName": "Smooth, round",
-    "family": "rosse_galaxies",
+    "originName": "Smooth, round",
+    "family": "galaxies",
     "label": "Smooth, round (15-Shell MGE E0/E1 + GCs)",
     "params": {
       "seed": 87,
@@ -734,9 +734,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "elliptical"
   },
   {
-    "id": "rosse_cigar_shaped",
-    "rosseName": "Cigar-shaped",
-    "family": "rosse_galaxies",
+    "id": "cigar_shaped",
+    "originName": "Cigar-shaped",
+    "family": "galaxies",
     "label": "Cigar-shaped (Prolate E6/E7 Spindle)",
     "params": {
       "seed": 3115,
@@ -759,8 +759,8 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
   },
   {
     "id": "edge_on",
-    "rosseName": "Edge-on with dust",
-    "family": "rosse_galaxies",
+    "originName": "Edge-on with dust",
+    "family": "galaxies",
     "label": "Edge-on with dust (NGC 4565-like)",
     "params": {
       "seed": 891,
@@ -780,9 +780,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "preset": "edge_on"
   },
   {
-    "id": "rosse_merger_parallel_tails",
-    "rosseName": "Merger: parallel tails",
-    "family": "rosse_mergers",
+    "id": "merger_parallel_tails",
+    "originName": "Merger: parallel tails",
+    "family": "mergers",
     "label": "Merger: parallel tails (major merger, straight tidal tails)",
     "params": {
       "seed": 4676,
@@ -808,8 +808,8 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
   },
   {
     "id": "antennae_merger",
-    "rosseName": "Merger: long tails",
-    "family": "rosse_mergers",
+    "originName": "Merger: long tails",
+    "family": "mergers",
     "label": "Merger: long tails (Antennae NGC 4038/39)",
     "params": {
       "seed": 4038,
@@ -834,9 +834,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "merger"
   },
   {
-    "id": "rosse_merger_minor",
-    "rosseName": "Merger: minor, a stream",
-    "family": "rosse_mergers",
+    "id": "merger_minor",
+    "originName": "Merger: minor, a stream",
+    "family": "mergers",
     "label": "Merger: minor, a stream (1:6 Bound Satellite Bridge & Stream)",
     "params": {
       "seed": 5194,
@@ -861,9 +861,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "merger"
   },
   {
-    "id": "rosse_merger_spiral_elliptical",
-    "rosseName": "Merger: spiral meets elliptical",
-    "family": "rosse_mergers",
+    "id": "merger_spiral_elliptical",
+    "originName": "Merger: spiral meets elliptical",
+    "family": "mergers",
     "label": "Merger: spiral meets elliptical (Mixed Encounter)",
     "params": {
       "seed": 7252,
@@ -891,9 +891,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "merger"
   },
   {
-    "id": "rosse_merger_dry",
-    "rosseName": "Merger: dry (two ellipticals)",
-    "family": "rosse_mergers",
+    "id": "merger_dry",
+    "originName": "Merger: dry (two ellipticals)",
+    "family": "mergers",
     "label": "Merger: dry (Two Red Ellipticals, Zero Gas)",
     "params": {
       "seed": 6166,
@@ -921,9 +921,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "merger"
   },
   {
-    "id": "rosse_merger_polar",
-    "rosseName": "Merger: polar collision",
-    "family": "rosse_mergers",
+    "id": "merger_polar",
+    "originName": "Merger: polar collision",
+    "family": "mergers",
     "label": "Merger: polar collision (85° Orthogonal Plunge)",
     "params": {
       "seed": 2685,
@@ -949,9 +949,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "merger"
   },
   {
-    "id": "rosse_merger_three_arm",
-    "rosseName": "Merger: three-armed pair",
-    "family": "rosse_mergers",
+    "id": "merger_three_arm",
+    "originName": "Merger: three-armed pair",
+    "family": "mergers",
     "label": "Merger: three-armed pair (Barred + m=3 Pair)",
     "params": {
       "seed": 5426,
@@ -978,9 +978,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "merger"
   },
   {
-    "id": "rosse_merger_coalescing",
-    "rosseName": "Merger: coalescing",
-    "family": "rosse_mergers",
+    "id": "merger_coalescing",
+    "originName": "Merger: coalescing",
+    "family": "mergers",
     "label": "Merger: coalescing (NGC 7252 Remnant + Dual Tidal Loops)",
     "params": {
       "seed": 3921,
@@ -1005,9 +1005,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "merger"
   },
   {
-    "id": "rosse_sketches_torn_apart",
-    "rosseName": "Sketches, torn apart",
-    "family": "rosse_mergers",
+    "id": "sketches_torn_apart",
+    "originName": "Sketches, torn apart",
+    "family": "mergers",
     "label": "Sketches, torn apart (Violent Tidal Shredding)",
     "params": {
       "seed": 2207,
@@ -1034,8 +1034,8 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
   },
   {
     "id": "einstein_lens",
-    "rosseName": "Lens: Einstein ring",
-    "family": "rosse_lenses",
+    "originName": "Lens: Einstein ring",
+    "family": "lenses",
     "label": "Lens: Einstein ring (Cosmic Horseshoe / SLACS)",
     "params": {
       "seed": 757,
@@ -1065,9 +1065,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "elliptical"
   },
   {
-    "id": "rosse_lens_einstein_cross",
-    "rosseName": "Lens: Einstein cross (quasar)",
-    "family": "rosse_lenses",
+    "id": "lens_einstein_cross",
+    "originName": "Lens: Einstein cross (quasar)",
+    "family": "lenses",
     "label": "Lens: Einstein cross (Q2237+0305 Quasar + Fermat Delay)",
     "params": {
       "seed": 2237,
@@ -1098,9 +1098,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "elliptical"
   },
   {
-    "id": "rosse_lens_cluster",
-    "rosseName": "Lens: galaxy cluster",
-    "family": "rosse_lenses",
+    "id": "lens_cluster",
+    "originName": "Lens: galaxy cluster",
+    "family": "lenses",
     "label": "Lens: galaxy cluster (SMACS 0723 Multi-Halo Arcs)",
     "params": {
       "seed": 723,
@@ -1134,9 +1134,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "elliptical"
   },
   {
-    "id": "rosse_lens_double_ring",
-    "rosseName": "Lens: double Einstein ring",
-    "family": "rosse_lenses",
+    "id": "lens_double_ring",
+    "originName": "Lens: double Einstein ring",
+    "family": "lenses",
     "label": "Lens: double Einstein ring (SDSS J0946+1006)",
     "params": {
       "seed": 946,
@@ -1166,9 +1166,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "elliptical"
   },
   {
-    "id": "rosse_lens_giant_arc",
-    "rosseName": "Lens: giant arc",
-    "family": "rosse_lenses",
+    "id": "lens_giant_arc",
+    "originName": "Lens: giant arc",
+    "family": "lenses",
     "label": "Lens: giant arc (Cusp Caustic Tangential Arc)",
     "params": {
       "seed": 370,
@@ -1198,9 +1198,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "elliptical"
   },
   {
-    "id": "rosse_lens_quad",
-    "rosseName": "Lens: a quad",
-    "family": "rosse_lenses",
+    "id": "lens_quad",
+    "originName": "Lens: a quad",
+    "family": "lenses",
     "label": "Lens: a quad (4-Image Fold/Cusp Configuration)",
     "params": {
       "seed": 1115,
@@ -1231,9 +1231,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "elliptical"
   },
   {
-    "id": "rosse_sketch_lensed",
-    "rosseName": "A sketch, lensed",
-    "family": "rosse_lenses",
+    "id": "sketch_lensed",
+    "originName": "A sketch, lensed",
+    "family": "lenses",
     "label": "A sketch, lensed (Wide Grand-Design Spiral Lensed)",
     "params": {
       "seed": 1520,
@@ -1263,9 +1263,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "elliptical"
   },
   {
-    "id": "rosse_layered_star_beside",
-    "rosseName": "Layered: grand-design spiral",
-    "family": "rosse_layered",
+    "id": "layered_star_beside",
+    "originName": "Layered: grand-design spiral",
+    "family": "layered",
     "label": "Layered: grand-design spiral (NGC 1097)",
     "params": {
       "seed": 1097,
@@ -1285,9 +1285,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_layered_barred_trail",
-    "rosseName": "Layered: barred spiral, satellite trail",
-    "family": "rosse_layered",
+    "id": "layered_barred_trail",
+    "originName": "Layered: barred spiral, satellite trail",
+    "family": "layered",
     "label": "Layered: barred spiral, satellite trail",
     "params": {
       "seed": 1365,
@@ -1309,9 +1309,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_layered_edge_star",
-    "rosseName": "Layered: edge-on spiral",
-    "family": "rosse_layered",
+    "id": "layered_edge_star",
+    "originName": "Layered: edge-on spiral",
+    "family": "layered",
     "label": "Layered: edge-on spiral (NGC 4565)",
     "params": {
       "seed": 4565,
@@ -1331,9 +1331,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_layered_lensed_merger",
-    "rosseName": "Layered: lensed merger",
-    "family": "rosse_layered",
+    "id": "layered_lensed_merger",
+    "originName": "Layered: lensed merger",
+    "family": "layered",
     "label": "Layered: lensed merger (Bimodal Two-Halo Lens)",
     "params": {
       "seed": 2936,
@@ -1362,9 +1362,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "merger"
   },
   {
-    "id": "rosse_layered_ring_ghost",
-    "rosseName": "Layered: ringed galaxy, ghost reflection",
-    "family": "rosse_layered",
+    "id": "layered_ring_ghost",
+    "originName": "Layered: ringed galaxy, ghost reflection",
+    "family": "layered",
     "label": "Layered: ringed galaxy, ghost reflection",
     "params": {
       "seed": 4736,
@@ -1386,9 +1386,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_star_bright",
-    "rosseName": "Star: bright, with spikes",
-    "family": "rosse_stars_artefacts",
+    "id": "star_bright",
+    "originName": "Star: bright, with spikes",
+    "family": "stars_artefacts",
     "label": "Star: bright, with spikes (PSF + Pupil Rings + Bleed)",
     "params": {
       "seed": 101,
@@ -1409,9 +1409,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_star_faint",
-    "rosseName": "Star: faint",
-    "family": "rosse_stars_artefacts",
+    "id": "star_faint",
+    "originName": "Star: faint",
+    "family": "stars_artefacts",
     "label": "Star: faint (Unsaturated Field PSF Reference)",
     "params": {
       "seed": 102,
@@ -1432,9 +1432,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_artefact_trail",
-    "rosseName": "Artefact: satellite trail",
-    "family": "rosse_stars_artefacts",
+    "id": "artefact_trail",
+    "originName": "Artefact: satellite trail",
+    "family": "stars_artefacts",
     "label": "Artefact: satellite trail (LEO Glinting Streak)",
     "params": {
       "seed": 201,
@@ -1454,9 +1454,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_artefact_ghost",
-    "rosseName": "Artefact: ghost reflection",
-    "family": "rosse_stars_artefacts",
+    "id": "artefact_ghost",
+    "originName": "Artefact: ghost reflection",
+    "family": "stars_artefacts",
     "label": "Artefact: ghost reflection (Dichroic Pupil Annulus)",
     "params": {
       "seed": 202,
@@ -1476,9 +1476,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_artefact_cosmic",
-    "rosseName": "Artefact: cosmic rays",
-    "family": "rosse_stars_artefacts",
+    "id": "artefact_cosmic",
+    "originName": "Artefact: cosmic rays",
+    "family": "stars_artefacts",
     "label": "Artefact: cosmic rays (CCD Muon & Ion Tracks)",
     "params": {
       "seed": 203,
@@ -1498,9 +1498,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_deep_field",
-    "rosseName": "Deep field",
-    "family": "rosse_creative",
+    "id": "deep_field",
+    "originName": "Deep field",
+    "family": "creative",
     "label": "Deep field (cD Cluster Anchor + Rich 3D HUDF/JWST Field)",
     "params": {
       "seed": 10000,
@@ -1521,9 +1521,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "elliptical"
   },
   {
-    "id": "rosse_radio_jet",
-    "rosseName": "Radio jet",
-    "family": "rosse_creative",
+    "id": "radio_jet",
+    "originName": "Radio jet",
+    "family": "creative",
     "label": "Radio jet (M87 Relativistic Synchrotron Jet + Knots)",
     "params": {
       "seed": 4486,
@@ -1548,9 +1548,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "elliptical"
   },
   {
-    "id": "rosse_stellar_streams",
-    "rosseName": "Stellar streams",
-    "family": "rosse_creative",
+    "id": "stellar_streams",
+    "originName": "Stellar streams",
+    "family": "creative",
     "label": "Stellar streams (Dual 3D Küpper Tidal Halo Ribbons)",
     "params": {
       "seed": 5907,
@@ -1573,9 +1573,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "elliptical"
   },
   {
-    "id": "rosse_dusty_spiral",
-    "rosseName": "Dusty spiral",
-    "family": "rosse_creative",
+    "id": "dusty_spiral",
+    "originName": "Dusty spiral",
+    "family": "creative",
     "label": "Dusty spiral (NGC 253 / M64 Heavy Molecular Web)",
     "params": {
       "seed": 4826,
@@ -1596,9 +1596,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_hand_wobble",
-    "rosseName": "Hand wobble",
-    "family": "rosse_creative",
+    "id": "hand_wobble",
+    "originName": "Hand wobble",
+    "family": "creative",
     "label": "Hand wobble (Asymmetric m=1 Lopsided + Warped 3-Arm)",
     "params": {
       "seed": 1058,
@@ -1621,8 +1621,8 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
   },
   {
     "id": "tidal_shells",
-    "rosseName": "Shell galaxy",
-    "family": "rosse_creative",
+    "originName": "Shell galaxy",
+    "family": "creative",
     "label": "Shell galaxy (NGC 474 Phase-Wrapped Caustic Ladder)",
     "params": {
       "seed": 474,
@@ -1646,9 +1646,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "elliptical"
   },
   {
-    "id": "rosse_plates_slipped",
-    "rosseName": "Plates slipped",
-    "family": "rosse_creative",
+    "id": "plates_slipped",
+    "originName": "Plates slipped",
+    "family": "creative",
     "label": "Plates slipped (Tidal Tail + Companion Perturbation)",
     "params": {
       "seed": 3190,
@@ -1669,9 +1669,9 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
     "base": "galaxy"
   },
   {
-    "id": "rosse_stellar_populations",
-    "rosseName": "Stellar populations",
-    "family": "rosse_creative",
+    "id": "stellar_populations",
+    "originName": "Stellar populations",
+    "family": "creative",
     "label": "Stellar populations (Golden Bulge + Sapphire OB + Ruby H II)",
     "params": {
       "seed": 5457,
@@ -1829,17 +1829,17 @@ export const SCENARIO_RECIPES: readonly ScenarioRecipe[] = [
   }
 ];
 export const LEGACY_SCENARIO_NAMES: Readonly<Record<string, string>> = {
-  "rosse_layered_star_beside": "layered: spiral beside a bright star",
-  "rosse_layered_edge_star": "layered: edge-on, star on top"
+  "layered_star_beside": "layered: spiral beside a bright star",
+  "layered_edge_star": "layered: edge-on, star on top"
 };
 export const SCENARIO_ALIASES: Readonly<Record<string, string>> = {
   "centaurus_a": "tng_centaurus_a",
   "centaurus a": "tng_centaurus_a",
-  "lens: einstein cross": "rosse_lens_einstein_cross",
-  "lens: double ring": "rosse_lens_double_ring",
-  "lens: double einstein ring": "rosse_lens_double_ring",
-  "star: bright (spikes)": "rosse_star_bright",
-  "star: bright": "rosse_star_bright"
+  "lens: einstein cross": "lens_einstein_cross",
+  "lens: double ring": "lens_double_ring",
+  "lens: double einstein ring": "lens_double_ring",
+  "star: bright (spikes)": "star_bright",
+  "star: bright": "star_bright"
 };
 export const GZ2_PEAK_VOTE_ARCHETYPES: readonly Gz2ArchetypeRecord[] = [
   {

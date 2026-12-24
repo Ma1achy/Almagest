@@ -46,7 +46,7 @@ function fixture(options: FixtureOptions = {}) {
       if (gpu.unavailable) throw new Error('no adapter to describe');
       return structuredClone(device);
     },
-    build: () => ({app: 'rosse-photoreal', version: '0.1.0', commit: 'abc', dirty: false, mode: 'build', platform: 'web'}),
+    build: () => ({app: 'almagest', version: '0.1.0', commit: 'abc', dirty: false, mode: 'build', platform: 'web'}),
     view: () => ({width: 640, height: 400, dpr: 2}),
     memoryBudget: () => ({budgetBytes: options.budgetBytes ?? null, source: 'test', mobile: options.mobile ?? false, jsHeapLimitBytes: null,
       frameGpuBudgetMs: options.mobile ? 1500 : null}),

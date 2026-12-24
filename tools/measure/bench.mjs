@@ -64,7 +64,7 @@ async function make(root, name, more = []) {
   const dist = join(tmp, `dist-${name}`);
   // Names stay whole, so memory can be told by its owner. The guard's hook is in every build: a probe holds for one build only.
   await build({ root: HERE, configFile: false, envFile: false, logLevel: 'error', cacheDir: join(tmp, `vite-${name}`), publicDir: existsSync(join(root, 'public')) ? join(root, 'public') : false, plugins: [handMarch(), ...more],
-    resolve: { alias: [{ find: /^\/@measure\//, replacement: `${join(PKG, 'src/measure')}/` }, { find: /^@engine\//, replacement: `${realpathSync(join(root, 'src'))}/` }] }, define: { __ROSSE_VERSION__: JSON.stringify('measure'), __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'build', commit: null, dirty: null }) },
+    resolve: { alias: [{ find: /^\/@measure\//, replacement: `${join(PKG, 'src/measure')}/` }, { find: /^@engine\//, replacement: `${realpathSync(join(root, 'src'))}/` }] }, define: { __ALMAGEST_VERSION__: JSON.stringify('measure'), __ALMAGEST_BUILD_SOURCE__: JSON.stringify({ mode: 'build', commit: null, dirty: null }) },
     worker: { format: 'es' }, build: { target: 'es2022', outDir: dist, emptyOutDir: true, minify: false, rollupOptions: { input: join(HERE, 'page.html') } } });
   const server = createServer((q, a) => { const p = decodeURIComponent((q.url ?? '/').split('?')[0]), f = join(dist, p); if (!f.startsWith(dist) || !existsSync(f) || !extname(f)) { a.writeHead(p === '/favicon.ico' ? 204 : 404).end(); return; }
     // An isolated page has a finer clock.

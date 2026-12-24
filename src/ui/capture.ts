@@ -14,7 +14,7 @@ export function capture(session: RendererSession, canvas: HTMLCanvasElement, tel
     viewport: { width: out.width, height: out.height },
     ...snapshotViewportState({ version: 'galaxy-jepa-s0-v4', params, camera, obs }, null),
     selectedPresetId: session.activeScenario.id,
-    source: __ROSSE_BUILD_SOURCE__,
+    source: __ALMAGEST_BUILD_SOURCE__,
     place,
     render: { ...session.renderer.telemetry, backend: telemetry.backend, activeSplats: telemetry.activeSplatCount, cpuSubmitMs: telemetry.cpuMs, interactiveScrub: session.interactiveScrub },
   });

@@ -33,7 +33,7 @@ A frame refused as a whole takes with it what later frames count on: spawned pac
 
 ## For an interface
 
-One window event, `rosse:engine`, sent when the state or its sentence changes. `detail` is `EngineNews` (`gpu/context.ts`): `state` is `starting`, `running`, `recovering` or `stopped`; `text` is a short sentence, empty while running; `act` and `label` are there when only a click can help. `renderer.gpu.engine` holds the latest for listeners that come later.
+One window event, `almagest:engine`, sent when the state or its sentence changes. `detail` is `EngineNews` (`gpu/context.ts`): `state` is `starting`, `running`, `recovering` or `stopped`; `text` is a short sentence, empty while running; `act` and `label` are there when only a click can help. `renderer.gpu.engine` holds the latest for listeners that come later.
 
 ## In normal running
 

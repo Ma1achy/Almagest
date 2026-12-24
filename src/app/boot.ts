@@ -72,8 +72,8 @@ export async function boot(ui: Interface): Promise<void> {
   const { renderer, camera, debug: debugCfg } = session;
   window.__galaxyRenderer = renderer;
   installFaults(renderer);
-  addEventListener('rosse:dust-field-ready', () => session.markDirty());
-  addEventListener('rosse:vt-ready', () => session.markDirty());
+  addEventListener('almagest:dust-field-ready', () => session.markDirty());
+  addEventListener('almagest:vt-ready', () => session.markDirty());
 
   const engine = new Engine(session);
   const changed = () => engine.changed();

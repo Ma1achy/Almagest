@@ -41,7 +41,7 @@ export interface GalaxyViewerApi {
     }>;
     continuity: BenchmarkSequenceResult['continuity'];
   }>;
-  setPreset: (idOrRosseName: string | CorePresetId) => void;
+  setPreset: (idOrName: string | CorePresetId) => void;
   surpriseMe: () => void;
   setGuiVisible: (visible: boolean) => void;
   setParams: (patch: Partial<ProceduralGalaxyParams>) => void;

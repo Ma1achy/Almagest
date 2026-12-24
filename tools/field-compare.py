@@ -286,7 +286,7 @@ for name, n, bands, scale, psf, credit in [
                 name.upper()
                 + "   /   "
                 + ", ".join(b.split("_")[-1].upper() for b in bands),
-                "Rosse   /   F606W + F150W union",
+                "Almagest /   F606W + F150W union",
             ][i],
             font=font,
         )

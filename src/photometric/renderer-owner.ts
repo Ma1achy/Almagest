@@ -39,8 +39,8 @@ export class RendererOwner {
       this.resources = undefined;
       this.picture.forget();
     }, () => { /* The interface hears the event. */ }, message => showStatus(message, 'notice'));
-    const source = typeof __ROSSE_BUILD_SOURCE__ === 'object' ? __ROSSE_BUILD_SOURCE__ : null;
-    this.gpu.buildId = [typeof __ROSSE_VERSION__ === 'string' ? __ROSSE_VERSION__ : '', source?.mode === 'build' ? source.commit : 'dev'].join(' ');
+    const source = typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : null;
+    this.gpu.buildId = [typeof __ALMAGEST_VERSION__ === 'string' ? __ALMAGEST_VERSION__ : '', source?.mode === 'build' ? source.commit : 'dev'].join(' ');
     this.gpu.picture = this.picture = new LastPicture(canvas);
     // The page before this one left it, if it reloaded to get its device back.
     this.picture.restore();

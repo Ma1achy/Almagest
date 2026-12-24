@@ -111,7 +111,7 @@ def render(out, morphology=False, ir=False, review=False):
             spec.write_text(json.dumps(dict(stateMode='independent', viewportWidth=w,
                                             viewportHeight=h, jobs=group), indent=2))
             subprocess.run(['node', golden.BATCH_RENDERER, '--web-root', ROOT, spec,
-                            out / f'report{w}.json'], cwd=JEPA, check=True, env={**os.environ, 'VITE_ROSSE_CAPTURE': '1'})
+                            out / f'report{w}.json'], cwd=JEPA, check=True, env={**os.environ, 'VITE_ALMAGEST_CAPTURE': '1'})
 
 
 def plot(out):

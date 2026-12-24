@@ -76,7 +76,7 @@ const EXPECTED_STRUCT_SIZES = {
   ProjectedSplat2D: 64,
   ObsUniform: 320,
   VolumetricUniform: 1024,
-  RosseSample: 32,
+  InkSample: 32,
   VtNode: 80,
   VtSystem: 224,
   VtPrim: 96,

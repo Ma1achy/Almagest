@@ -8,8 +8,8 @@ import type { ProceduralGalaxyParams, QualityTierId } from '../src/photometric/t
 
 // Bump the generator contract when source-affecting model or identity semantics
 // changes even if the canonical request and its normalized numbers are unchanged.
-const RECIPE_VERSION = 'rosse.ob-root-catalogue/1';
-const GENERATOR_SEMANTICS = 'rosse.procedural-ob-optical-allocation/tracked-v1';
+const RECIPE_VERSION = 'almagest.ob-root-catalogue/1';
+const GENERATOR_SEMANTICS = 'almagest.procedural-ob-optical-allocation/tracked-v1';
 const SUPPORTED_PRESETS = ['spiral', 'barred', 'flocculent'] as const;
 type SupportedPresetId = typeof SUPPORTED_PRESETS[number];
 

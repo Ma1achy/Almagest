@@ -63,12 +63,12 @@ export interface Control extends Settings {
 }
 
 const families: Record<ScenarioFamilyId, string> = {
-  rosse_galaxies: 'Galaxies',
-  rosse_mergers: 'Galaxy mergers',
-  rosse_lenses: 'Gravitational lenses',
-  rosse_layered: 'Multi-plane scenes',
-  rosse_stars_artefacts: 'Stars & detector effects',
-  rosse_creative: 'Peculiar galaxies',
+  galaxies: 'Galaxies',
+  mergers: 'Galaxy mergers',
+  lenses: 'Gravitational lenses',
+  layered: 'Multi-plane scenes',
+  stars_artefacts: 'Stars & detector effects',
+  creative: 'Peculiar galaxies',
   tng50_benchmarks: 'IllustrisTNG references',
   gz2_archetypes: 'Galaxy Zoo morphologies',
 };

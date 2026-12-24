@@ -12,7 +12,7 @@ Status: the first slice is in the tree (section 8). Star systems, planets and di
 
 ## 1. Where precision was lost
 
-Line numbers are those of commit 59eb14f7. `kpcPerUnit` is 4.73 for the Milky Way and 4.00 for `rosse_tightly_wound`. "Error" is half a unit in the last place of an f32 on one axis at 8 kpc: 2.8e-4 pc (Milky Way) and 4.8e-4 pc (the other). It grows with distance from the galaxy's centre: about 1e-3 pc at 30 kpc, 0.03 pc at 1 Mpc, 30 pc at 1 Gpc. Pixels are for a 1000 px focal length; a longer lens multiplies them. The near plane sits at 0.6 to 0.9 pc today, so 1 pc is close range.
+Line numbers are those of commit 59eb14f7. `kpcPerUnit` is 4.73 for the Milky Way and 4.00 for `tightly_wound`. "Error" is half a unit in the last place of an f32 on one axis at 8 kpc: 2.8e-4 pc (Milky Way) and 4.8e-4 pc (the other). It grows with distance from the galaxy's centre: about 1e-3 pc at 30 kpc, 0.03 pc at 1 Mpc, 30 pc at 1 Gpc. Pixels are for a 1000 px focal length; a longer lens multiplies them. The near plane sits at 0.6 to 0.9 pc today, so 1 pc is close range.
 
 | Where | What is rounded | Error in pc at 8 kpc | Pixels at 1 pc | Pixels at 10 pc | Kind | Now |
 |---|---|---|---|---|---|---|

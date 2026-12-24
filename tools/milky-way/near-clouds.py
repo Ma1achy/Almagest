@@ -127,7 +127,7 @@ if __name__ == '__main__':
         v, e = np.linalg.eigh(S[q]); v, e = v[::-1], e[:, ::-1]
         rows.append([round(float(m[q]), 1), *np.round(c[q], 1).tolist(), *np.round(np.sqrt(v), 1).tolist(), *np.round(e[:, 0], 4).tolist(), *np.round(e[:, 1], 4).tolist()])
     print(json.dumps(dict(
-        schema='rosse-physics-v1',
+        schema='almagest-physics-v1',
         about='Dust clouds within 430 pc of the Sun that are not named complexes, as 3D Gaussians: tau_V pc^2, centre (pc from the Sun: toward the Galactic centre, toward l = 90, north), three sigmas (pc), unit major and second axis. They stand for the cold gas and most of the warm gas of the model near the Sun, which gas-maps.ts leaves out there with the same weight.',
         source='Edenhofer+2024 3D dust map, posterior mean, 69-422 pc (doi:10.5281/zenodo.10658339, CC BY 4.0), fitted by tools/milky-way/near-clouds.py. The map leaves out what lies within 69 pc.',
         fadePc=list(FADE), warmKept=FLOOR)).rstrip('}') + ',\n "parts": [\n  ' + ',\n  '.join(map(json.dumps, rows)) + '\n]}')

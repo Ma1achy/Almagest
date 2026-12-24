@@ -80,7 +80,7 @@ test('benchmark short suite survives a device the page cannot get back',async({p
   expect(kinds.indexOf('lost')).toBeLessThan(kinds.indexOf('reload'));
   expect(report.completed).toBe(true);
   expect(report.aborted).toBeNull();
-  expect(await page.evaluate(()=>sessionStorage.getItem('rosse.benchmark.checkpoint'))).toBeNull();
+  expect(await page.evaluate(()=>sessionStorage.getItem('almagest.benchmark.checkpoint'))).toBeNull();
   console.log(JSON.stringify({events:report.deviceEvents,runs:report.runs.map(r=>[r.id,r.status,r.reason])}));
 });
 

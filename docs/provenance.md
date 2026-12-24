@@ -15,14 +15,14 @@ Sixteen galaxies are kept for evaluation only. They must not be a source, a pres
 | `spiral` | 628 | Grand design (M51 / NGC 628) | `bulge`, `bulgeSize`, `sersicN` derived anew on 13 December; all others unchanged |
 | `barred` | 1300 | Barred spiral (NGC 1300 C1 Shocks) | the same three derived anew on 13 December; all others unchanged |
 | `edge_on` | 891 | Edge-on with dust (NGC 891 / 4565) | all unchanged |
-| `rosse_merger_parallel_tails` | 4676 | Merger: the Mice (NGC 4676 Straight Tails) | all unchanged |
+| `merger_parallel_tails` | 4676 | Merger: the Mice (NGC 4676 Straight Tails) | all unchanged |
 
 - 11 December, b46871bba: the first import, with these names. The research note in the same commit gives the pitch angle of NGC 628 as 17 degrees and of M51 as 14. The spiral preset has 17.5.
 - 12 December, 2b21005ba: the numbers move to `generated/config.ts`.
 - 13 December, 4307bb28d: three bulge values each of `spiral` and `barred` are derived anew, by the note in `tools/phase0/README.md` from NGC 4254 and NGC 7479.
 - 19 December, cc94642a7: the held-out names leave the labels and notes. Its message says "no shipped number changes here (the re-derivations follow separately)". For the presets they did not follow.
 
-Four more scenarios have the number of a held-out galaxy as their seed. Their first labels did not name it, and their origin has not been looked into: `rosse_hand_drawn_arms` and `rosse_stellar_populations` (5457), `rosse_layered_ring_ghost` (4736), `rosse_stellar_streams` (5907).
+Four more scenarios have the number of a held-out galaxy as their seed. Their first labels did not name it, and their origin has not been looked into: `hand_drawn_arms` and `stellar_populations` (5457), `layered_ring_ghost` (4736), `stellar_streams` (5907).
 
 ## The spiral preset is under everything
 
@@ -34,7 +34,7 @@ No physical value of these has a recorded source. Some labels name a galaxy or a
 
 - Presets: `flocculent`, `clumpy_vdi`, `edge_on`, `quenched_s0`, `elliptical`, `tidal_shells`, `antennae_merger`, `cartwheel_ring`, `polar_ring`, `jellyfish_rps`, `dwarf_irr`, `einstein_lens`, `ring12`.
 - Bases: `elliptical`, `merger`.
-- Scenarios, for the values they set themselves: `spiral`, `barred`, `flocculent`, `rosse_hand_drawn_arms`, `rosse_tightly_wound`, `rosse_loose_open_arms`, `rosse_ringed`, `rosse_disc_no_arms`, `elliptical`, `rosse_cigar_shaped`, `edge_on`, `rosse_merger_parallel_tails`, `antennae_merger`, `rosse_merger_minor`, `rosse_merger_spiral_elliptical`, `rosse_merger_dry`, `rosse_merger_polar`, `rosse_merger_three_arm`, `rosse_merger_coalescing`, `rosse_sketches_torn_apart`, `einstein_lens`, `rosse_lens_einstein_cross`, `rosse_lens_cluster`, `rosse_lens_double_ring`, `rosse_lens_giant_arc`, `rosse_lens_quad`, `rosse_sketch_lensed`, `rosse_layered_star_beside`, `rosse_layered_barred_trail`, `rosse_layered_edge_star`, `rosse_layered_lensed_merger`, `rosse_layered_ring_ghost`, `rosse_star_bright`, `rosse_star_faint`, `rosse_artefact_trail`, `rosse_artefact_ghost`, `rosse_artefact_cosmic`, `rosse_deep_field`, `rosse_radio_jet`, `rosse_stellar_streams`, `rosse_dusty_spiral`, `rosse_hand_wobble`, `tidal_shells`, `rosse_plates_slipped`, `rosse_stellar_populations`, `tng_centaurus_a`, `dwarf_irr`.
+- Scenarios, for the values they set themselves: `spiral`, `barred`, `flocculent`, `hand_drawn_arms`, `tightly_wound`, `loose_open_arms`, `ringed`, `disc_no_arms`, `elliptical`, `cigar_shaped`, `edge_on`, `merger_parallel_tails`, `antennae_merger`, `merger_minor`, `merger_spiral_elliptical`, `merger_dry`, `merger_polar`, `merger_three_arm`, `merger_coalescing`, `sketches_torn_apart`, `einstein_lens`, `lens_einstein_cross`, `lens_cluster`, `lens_double_ring`, `lens_giant_arc`, `lens_quad`, `sketch_lensed`, `layered_star_beside`, `layered_barred_trail`, `layered_edge_star`, `layered_lensed_merger`, `layered_ring_ghost`, `star_bright`, `star_faint`, `artefact_trail`, `artefact_ghost`, `artefact_cosmic`, `deep_field`, `radio_jet`, `stellar_streams`, `dusty_spiral`, `hand_wobble`, `tidal_shells`, `plates_slipped`, `stellar_populations`, `tng_centaurus_a`, `dwarf_irr`.
 
 In part: the presets `spiral` and `barred`, all but the three bulge values.
 

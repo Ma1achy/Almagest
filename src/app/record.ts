@@ -37,7 +37,7 @@ export function record(renderer: PhotometricGalaxyRenderer, seconds: number, off
   setTimeout(() => {
     end = true; clearInterval(clock); console.error = real.error; console.warn = real.warn;
     removeEventListener(ENGINE_EVENT, news); removeEventListener('error', error); removeEventListener('unhandledrejection', refused);
-    const source = typeof __ROSSE_BUILD_SOURCE__ === 'object' ? __ROSSE_BUILD_SOURCE__ : null;
+    const source = typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : null;
     offer(JSON.stringify({ kind: 'engine recording', version: 1, build: source, seconds, machine: machine(), frameMs: spread(between), events, eventsLeftOut: left, every: [...every, look()] }, null, 1), 'engine-recording.json');
   }, seconds * 1000);
 }

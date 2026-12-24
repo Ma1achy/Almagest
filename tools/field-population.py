@@ -222,7 +222,7 @@ def montage(groups):
     font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", 17)
     pen.text(
         (12, 14),
-        "Field     /     filters                     MAST             Rosse                     MAST             Rosse",
+        "Field     /     filters                     MAST             Almagest                  MAST             Almagest",
         font=font,
     )
     model = []

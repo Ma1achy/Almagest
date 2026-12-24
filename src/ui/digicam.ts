@@ -601,4 +601,4 @@ export const EDIT_TABS: readonly [string, (c: Control) => boolean][] = [
   ['Sky', c => c.section === 'Sky' || ['distanceMpc', 'redshiftZ'].includes(c.id)], ['Changes', () => false], ['Seeds', () => false],
 ];
 export const GEAR_TABS: readonly [string, string][] = [['Camera', ''], ['Exposure', 'Exposure'], ['Lens', 'Optics'], ['Colours', 'Filters'], ['Sensor', 'Medium'], ['Process', 'Processing'], ['Picture', 'Display']];
-const FAMILY: Record<string, string> = { rosse_galaxies: 'Galaxy', rosse_mergers: 'Merger', rosse_lenses: 'Lens', rosse_layered: 'Scene', rosse_stars_artefacts: 'Detector', rosse_creative: 'Peculiar', tng50_benchmarks: 'Simulation', gz2_archetypes: 'Type' };
+const FAMILY: Record<string, string> = { galaxies: 'Galaxy', mergers: 'Merger', lenses: 'Lens', layered: 'Scene', stars_artefacts: 'Detector', creative: 'Peculiar', tng50_benchmarks: 'Simulation', gz2_archetypes: 'Type' };

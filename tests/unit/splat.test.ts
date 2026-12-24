@@ -21,7 +21,7 @@ import {
 } from '../../src/core/camera';
 import { fbm3d, vnoise2d } from '../../src/core/noise';
 import { pcg4d, randF32 } from '../../src/core/rng';
-import { PhotoStream, ROSSE_RESERVED_STREAM_LIMIT } from '../../src/core/streams';
+import { PhotoStream, RESERVED_STREAM_LIMIT } from '../../src/core/streams';
 import {
   decodeStateFromHash,
   encodeStateToHash,
@@ -69,7 +69,7 @@ import {
 import {
   ALL_SCENARIOS,
   findScenario,
-  ROSSE_45_SCENARIOS,
+  ORIGIN_SCENARIOS,
 } from '../../src/photometric/presets';
 import { REAL_GALAXIES } from '../../src/photometric/real-galaxies';
 import { generateSurpriseGalaxy } from '../../src/photometric/surprise';
@@ -127,7 +127,7 @@ function makeTestObs(): ObsState {
 // Otherwise synchronous physics and Fourier tests together can starve IPC for over a minute.
 afterEach(() => new Promise<void>(resolve => setImmediate(resolve)));
 
-describe('Rosse-core & canonical binary contract', () => {
+describe('Core & canonical binary contract', () => {
   it('matches measured WGSL struct byte sizes (64 B / 64 B / 64 B)', () => {
     expect(RADIATIVE_SPLAT_3D_FLOATS * 4).toBe(64);
     expect(SPLAT_RESIDUAL_FLOATS * 4).toBe(64);
@@ -136,7 +136,7 @@ describe('Rosse-core & canonical binary contract', () => {
 
   it('keeps Rosse ink RNG streams 0..63 strictly reserved', () => {
     for (const id of Object.values(PhotoStream)) {
-      expect(id).toBeGreaterThanOrEqual(ROSSE_RESERVED_STREAM_LIMIT);
+      expect(id).toBeGreaterThanOrEqual(RESERVED_STREAM_LIMIT);
     }
   });
 
@@ -514,8 +514,8 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
   });
 
   it('resolves prefixes of renamed Layered scenarios to their original IDs', () => {
-    expect(findScenario('Layered: spiral beside').id).toBe('rosse_layered_star_beside');
-    expect(findScenario('Layered: edge-on, star').id).toBe('rosse_layered_edge_star');
+    expect(findScenario('Layered: spiral beside').id).toBe('layered_star_beside');
+    expect(findScenario('Layered: edge-on, star').id).toBe('layered_edge_star');
   });
 
   it('never inherits or adds an overlay in 200 Surprise draws', () => {
@@ -547,7 +547,7 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
         rngState: 118141886,
       },
       {
-        scenario: 'rosse_lens_giant_arc',
+        scenario: 'lens_giant_arc',
         seed: 16225,
         camera: { inclDeg: 88.15924436914521, azDeg: 26, paDeg: -41, zoom: 1.08 },
         artefact: 'none',
@@ -595,7 +595,7 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     });
 
   it('registers all 45 Rosse + 8 TNG50 + 10 GZ2 scenarios and the Milky Way (64 total), zero-floor deep field, calibrated lensing & KDK merger', () => {
-    expect(ROSSE_45_SCENARIOS.length).toBe(45);
+    expect(ORIGIN_SCENARIOS.length).toBe(45);
     expect(ALL_SCENARIOS.filter((s) => s.family === 'tng50_benchmarks').length).toBe(8);
     expect(ALL_SCENARIOS.filter((s) => s.family === 'gz2_archetypes').length).toBe(10);
     expect(ALL_SCENARIOS.filter((s) => s.id === 'milky_way').length).toBe(1);
@@ -638,7 +638,7 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
     expect(gSurprise.count).toBeGreaterThan(0);
 
     // Verify every single one of the 45 Rosse scenarios generates finite 64-byte splats!
-    for (const sc of ROSSE_45_SCENARIOS) {
+    for (const sc of ORIGIN_SCENARIOS) {
       const g = generateProceduralSplats({
         ...sc.params,
         nStellar: Math.min(sc.params.nStellar, 96),
@@ -1272,7 +1272,7 @@ describe('Iteration 16 merger dynamics: two-galaxy integration feeding per-proge
     expect(ant.apoRadii[1]!).toBeLessThan(0.55 * ant.apoRadii[0]!);
     expect(ant.unframedSep).toBeLessThan(0.20);
 
-    // Minor 1:6 satellite merger (`rosse_merger_minor`, q=0.18, mEcc=0.64) remains gravitationally bound with >=1 apocentre!
+    // Minor 1:6 satellite merger (`merger_minor`, q=0.18, mEcc=0.64) remains gravitationally bound with >=1 apocentre!
     const minorSc = findScenario('Merger: minor, a stream');
     const minorSt = evaluateDynamicalMerger({ ...minorSc.params, mTime: 10.0 });
     expect(minorSt.apoRadii.length).toBeGreaterThanOrEqual(1);
