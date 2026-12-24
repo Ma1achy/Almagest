@@ -100,6 +100,19 @@ So a near surface costs about 100 hash reads a pixel, a far one almost none; no 
 
 **Tiles** (`tiles.ts`) are the way out if near ground is too slow: grains and courses only, 8 bytes a texel, 128 x 128 texels, 256 tiles = 32 MB, at most 8 made a frame, the largest on the screen first. A tile is young matter; years go on after, so one serves every age. What is not ready is drawn from the row. **The host does not use them yet.** It must bind the store, collect the tiles in the picture, run `bakeCode()` and call `texel_matter` then `mat_aged`. The bookkeeping is tested, and the bake has run on software WebGPU: of six tiles 6 in 786 432 bytes differ from the twin by more than 2 of 255 (`matter.mjs check`).
 
+## On the ground
+
+Switched off by default: a land says `close: true` (body/land/relief.ts), and only then are its shader text and its buffer there (the part `close` of the trace, `body/land/close.ts`). Close by such a ground is made of these rows too (`ground.ts`, `body/ground-matter.wgsl`); there is no second way. The pages of the ground say, from the place's history, which soils lie there and how much of each; `groundRows` says how each is built on that world: its pull, its age, whether there is air to carry sand and rain to round stones.
+
+- Where a pixel is narrower than 0.6 m, soils lie in patches beside one another instead of being mixed, and each has its grains, crystals or beds. Level bedrock shows its joints, steep bedrock its beds. Pebbles finer than a hand lie over it, as many as the pages count.
+- Each soil's colour, openness and roughness are taken over the mean of its own row. So the mean of the ground stays what the pages give it, at every distance.
+- Heat and the horizon go by the slope of the pages. Only the light sees the grain.
+- Patterns are counted from cubes of 512 m, so that a place is exact to 0.03 mm. Where two cubes meet, stones are cut along a ragged line.
+- It changes the normal, not the height: a joint is shaded and has no depth, and a pebble throws no shadow.
+- Leaves have no row yet and stay plain.
+
+**Tiles are not switched on here.** They give the same picture faster, or not: that is not known. One picture at eye height would need some 150 to 200 tiles a soil at 1600 x 900 and 480 to 640 at 3024 x 1890 (counted for level ground), 128 KB each, and one more texture in the trace. Time the ground without them first.
+
 ## What the engine must build, most useful first
 
 1. **Time one full picture of near ground** on the real chip, then decide on tiles.

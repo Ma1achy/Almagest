@@ -22,6 +22,7 @@ import { RingLayer } from './ring';
 import { StarLayer } from './star';
 import { HoleLayer, type SkyReader } from './hole/layer';
 import { COLUMNS, ROWS } from './land/heat';
+import { CloseGround } from './land/close';
 
 export const bodyTraceCode = (parts: readonly TracePart[] = []) => withParts(resolveWgslModule('body/trace.wgsl', {
   'body/trace.wgsl': traceWgsl, 'body/light.wgsl': lightWgsl, 'body/air.wgsl': airWgsl, 'body/land.wgsl': landWgsl, 'packed-light.wgsl': packedLightWgsl,
@@ -37,6 +38,7 @@ const PARTS: { wanted(scene: BodyScene): boolean; make(device: GPUDevice, ready:
   { wanted: s => s.spheres.some(x => x.ring), make: d => new RingLayer(d) },
   { wanted: StarLayer.wanted, make: d => new StarLayer(d) },
   { wanted: HoleLayer.wanted, make: (d, ready) => new HoleLayer(d, ready) },
+  { wanted: CloseGround.wanted, make: d => new CloseGround(d) },
 ];
 
 /** The tables of a sphere's air for whoever else lights things in it. Null while they are not there: they are then made in slices, never here at once, and `ready` is told; not where they cannot be made. */
@@ -202,7 +204,7 @@ export class BodyPass {
     this.writeAir(f, bands);
     this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
     this.writeWarm(f, bands);
-    for (const l of this.drawn) { if ('sky' in l) l.sky = this.sky; if (l.write(f, bands, this.scene)) this.bg = null; }
+    for (const l of this.drawn) { if ('sky' in l) l.sky = this.sky; if (l instanceof CloseGround) l.land = this.land; if (l.write(f, bands, this.scene)) this.bg = null; }
     data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
     this.bg ??= dev.createBindGroup({ layout: this.pipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: this.view } },

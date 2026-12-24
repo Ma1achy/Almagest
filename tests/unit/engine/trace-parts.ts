@@ -3,6 +3,7 @@ import { bodyTraceCode } from '../../../src/photometric/body/pass';
 import type { TracePart } from '../../../src/photometric/body/parts';
 import { holePart } from '../../../src/photometric/body/hole/layer';
 import { ringPart } from '../../../src/photometric/body/ring';
+import { closePart } from '../../../src/photometric/body/land/close';
 import { starPart } from '../../../src/photometric/body/star';
 
 /** Stands for the living planet until its port hangs on the places: it uses every name that place promises. */
@@ -14,5 +15,5 @@ export const livingStandIn: TracePart = { id: 'living', module: '@group(2) @bind
   continue;
 }`,
   beam: 'beam *= living_stand_in.y * dot(hit.at, l.dir) * f32(k + body);' } };
-export const parts: readonly TracePart[] = [livingStandIn, starPart, ringPart, holePart];
+export const parts: readonly TracePart[] = [livingStandIn, starPart, ringPart, holePart, closePart];
 export const mixes = (): Record<string, string> => Object.fromEntries(Array.from({ length: 1 << parts.length }, (_, m) => { const on = parts.filter((_, i) => m >> i & 1); return [`trace${on.map(p => `-${p.id}`).join('')}`, bodyTraceCode(on)]; }));

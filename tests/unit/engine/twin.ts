@@ -8,7 +8,7 @@ import { MatterTable } from '../../../src/engine/matter/table';
 import { NONE, materialRow, type Cause, type Matter, type MaterialRow, type V3 } from '../../../src/engine/matter/types';
 
 /** The interpreter multiplies in doubles and loses low bits: the same product in halves, which it keeps. */
-const exact = (code: string) => { const out = code.replace('{ return a * b; }', '{ let lo = (a & 65535u) * (b & 65535u); let hi = ((a >> 16u) & 65535u) * (b & 65535u) + (a & 65535u) * ((b >> 16u) & 65535u); return lo + (hi & 65535u) * 65536u; }'); if (out === code) throw new Error('no mm to replace'); return out; };
+export const exact = (code: string) => { const out = code.replace('{ return a * b; }', '{ let lo = (a & 65535u) * (b & 65535u); let hi = ((a >> 16u) & 65535u) * (b & 65535u) + (a & 65535u) * ((b >> 16u) & 65535u); return lo + (hi & 65535u) * 65536u; }'); if (out === code) throw new Error('no mm to replace'); return out; };
 /** The interpreter keeps whole numbers in structs as 32-bit floats, in which 0xffffffff becomes 0: it gets a mark for "none" that a float can hold.
  * Runs `body` for every one of `n` rows of eight numbers in `given`; it fills `out[o ..]`. */
 export function run(words: Uint32Array, given: Float32Array, n: number, each: number, body: string): Float32Array {

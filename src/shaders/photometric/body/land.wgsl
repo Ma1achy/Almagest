@@ -260,13 +260,16 @@ fn land_hit(low: vec3f, d: vec3f, far: f32, power: f32, half2: f32, thin: f32) -
   return hit;
 }
 
-struct Lie { slope: vec3f, spread: f32, sent: vec3f, strewn: vec4f, soils: array<f32, 8> }
+// `slope`, `soils`: as the pages have them, for the shape of the ground and its heat. `high`: its height, km. What only the eye sees close by, where the part `close` is on (ground-matter.wgsl):
+// `grain`, to be added to the slope for the light alone; `sand`, by how much the second soil's own pattern changes its colour; `sent` and `spread` have it in them.
+struct Lie { slope: vec3f, spread: f32, sent: vec3f, high: f32, strewn: vec4f, soils: array<f32, 8>, grain: vec3f, sand: vec3f }
 fn lie_on(o: ptr<function, Lie>, f: FaceSpot, s: PageSpot, w: f32) {
   let here = read_page(land_height, s, s.node);
   let du = read_page(land_height, s, s.node + vec2f(0.5, 0.0)).x - read_page(land_height, s, s.node - vec2f(0.5, 0.0)).x;
   let dv = read_page(land_height, s, s.node + vec2f(0.0, 0.5)).x - read_page(land_height, s, s.node - vec2f(0.0, 0.5)).x;
   (*o).slope += w * 1e-3 * s.scale / (f.front * lands.bodies[ground].radius) * (du * (f.u - f.uv.x * f.w) + dv * (f.v - f.uv.y * f.w));
   (*o).spread += w * here.y;
+  (*o).high += w * (pages.heads[s.page].mid + 1e-3 * here.x);
   let share = read_page(land_share, s, s.node);
   let fifth = read_page(land_state, s, s.node).w;
   let rest = max(1.0 - fifth - dot(share, vec4f(1.0)), 0.0);
@@ -303,6 +306,8 @@ fn land_lie(off: vec3f, level: f32) -> Lie {
       s = page_spot(f, s.level - 1u);
     }
   }
+  o.sand = vec3f(1.0);
+  // #place lie
   return o;
 }
 
@@ -393,6 +398,7 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
   let lie = land_lie(hit.off, hit.level);
   let n = normalize(p - lie.slope);
   let n_view = to_view(n);
+  let n_seen = to_view(normalize(p - lie.slope - lie.grain));
   // Loose pieces too small to draw stand up as well: they roughen the ground they lie on.
   let spread = min(0.5 * lie.spread + 0.5 * dot(lie.strewn, vec4f(1.0)), 0.6);
   var lit = vec3f(0.0);
@@ -408,7 +414,7 @@ fn land_light(hit: LandHit, body: u32, d: vec3f) -> vec3f {
       lit += light_at(BodyPoint(body, hit.at, -1.0, hit.h), k).light * air_sky(hit.h, dot(p, sun)) * 0.5 * (1.0 + dot(n, p));
     }
     // #place beam
-    lit += l.light * beam * land_law(n_view, l.dir, -d, spread);
+    lit += l.light * beam * land_law(n_seen, l.dir, -d, spread);
     let whole = l.whole.y * lands.bodies[ground].watts[k].x;
     watts[k] = whole * vec2f(max(dot(n_view, l.dir), 0.0) * l.share.y, max(dot(n, sun), 0.0));
   }

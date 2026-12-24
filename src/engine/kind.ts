@@ -126,6 +126,8 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   reachM(item: Item<R, P>): number;
   /** What stands for it when it is too small to be seen as a thing: then it stays, as a point of light. Without this it is left out. */
   point?(r: R): PointForm;
+  /** Families of matter that its materials belong to (engine/matter/families), besides `plain`: only these are in its shaders. */
+  matter?: readonly string[];
   /** Coarse to fine. Level 0 is always there: no job, no build. */
   levels: readonly Level<R>[];
 
