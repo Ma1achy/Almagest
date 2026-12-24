@@ -9,6 +9,8 @@ export class Kept<T> {
     if (this.held.size > this.most) this.held.delete(this.held.keys().next().value!);
     return made;
   }
+  /** Only if it is there already. */
+  peek(key: string): T | undefined { return this.held.get(key); }
   /** Made here and now if it is not there. */
   get(key: string, work: () => Generator<void, T>): T { return this.put(key, this.held.get(key) ?? atOnce(work())); }
   /** Made in slices, for a get that comes later. */

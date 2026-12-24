@@ -4,9 +4,9 @@
  * and `layer` is the spheres' own.
  */
 import { cameraFocalPx, type CameraState, type FlightFrames } from '../../core/camera';
-import { AIR_FLOATS, airTables } from '../../photometric/body/air';
+import { AIR_FLOATS } from '../../photometric/body/air';
 import type { Bands, BodyFrame } from '../../photometric/body/frame';
-import type { BodyPass } from '../../photometric/body/pass';
+import { airFor, type BodyPass } from '../../photometric/body/pass';
 import type { BodyScene } from '../../photometric/body/scene';
 import { retire } from '../../photometric/gpu/retired';
 import { Builds } from '../builds';
@@ -135,7 +135,7 @@ export class ItemHost {
     this.casters = SQUARES.map((w, k) => sun && !this.o.leftOut('sun-view') ? within([...served].flatMap(([s, r]) => inSquare(inLight(s, sun, k), s.entry.reachM, w) ? chooser.of(s, r, () => ({ lengthM: w / TEXELS, light: 1 }), () => null) : []), cutOne) : []);
     this.waiting = chooser.waiting;
     this.jobsMade?.begin(...this.o.kinds);
-    Object.assign(this.state, { drawn: this.draws.length, casting: this.casters[2]!.length, waiting: this.waiting, noRoom: this.lacking, why: '' });
+    Object.assign(this.state, { drawn: this.draws.length, casting: new Set(this.casters.flat().map(d => d.seen)).size, waiting: this.waiting, noRoom: this.lacking, why: '' });
     const arriving = [...served.keys()].some(s => this.clock - s.entry.came < ARRIVE_S);
     this.settled(!this.waiting && !arriving && this.things.placer.idle && pipes.idle);
     if (arriving) this.o.onReady();
@@ -214,12 +214,16 @@ export class ItemHost {
     this.bind();
   }
 
-  /** The air's tables again, as the spheres have them (body/pass.ts writeAir): that buffer is not lent out. */
+  /** The air's tables as the spheres have them (body/pass.ts): that buffer is not lent out. */
   private writeAir(f: BodyFrame, bands: Bands, bandsKey: string): void {
     const d = this.device, row = f.order.findIndex(s => s.air), s = f.order[row], mean = s && this.body.land.mean(s.id, bands);
     const ground = (mean ?? [0, 1, 2].map(() => s?.albedo ?? 0)).map(x => Math.round(x * 50) / 50) as unknown as V3, key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, ground]) + bandsKey : 'none';
     this.air ??= d.createBuffer({ label: 'items, air', size: AIR_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    if (key !== this.airOf) { this.airOf = key; d.queue.writeBuffer(this.air, 0, s ? airTables(s.air!, s.radiusM, s.gravity!, bands, [...ground]) as Float32Array<ArrayBuffer> : new Float32Array(4)); }
+    if (key !== this.airOf) {
+      // The spheres were written before, in the same picture: their tables are there. If ever not, the last ones stay until they are.
+      const tables = s ? airFor(s, bands, [...ground]) : new Float32Array(4);
+      if (tables) { this.airOf = key; d.queue.writeBuffer(this.air, 0, tables); } else this.o.onReady();
+    }
     d.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
   }
 

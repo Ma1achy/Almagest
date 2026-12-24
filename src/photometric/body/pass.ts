@@ -29,6 +29,12 @@ const STRIPS = 8;
 const MARGIN_PX = 8;
 
 const AIRS = new Kept<AirParts>(6), airKey = (s: Sphere, bands: Bands) => JSON.stringify([s.air, s.radiusM, s.gravity, bands]);
+/** The tables of a sphere's air for whoever else lights things in it. Null while they are not there: they are then made in slices, never here at once. */
+export function airFor(s: Sphere, bands: Bands, ground: V3): Float32Array<ArrayBuffer> | null {
+  const kept = AIRS.peek(airKey(s, bands));
+  if (!kept) void AIRS.soon(airKey(s, bands), () => airSteps(s.air!, s.radiusM, s.gravity!, bands));
+  return kept ? airOver(kept, ground) : null;
+}
 
 export class BodyPass {
   /** The system in the scene. Without one no pass runs, and every other pass draws as if this did not exist. */
@@ -223,7 +229,7 @@ export class BodyPass {
   private writeAir(f: BodyFrame, bands: Bands): void {
     const row = f.order.findIndex(s => s.air), s = f.order[row], mean = s && this.land.mean(s.id, bands), ground = (mean ?? [0, 1, 2].map(() => s?.albedo ?? 0)).map(x => Math.round(x * 50) / 50) as V3;
     const key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, bands, ground]) : 'none';
-    if (key !== this.airOf) { this.airOf = key; this.device.queue.writeBuffer(this.air, 0, s ? airOver(AIRS.get(airKey(s, bands), () => airSteps(s.air!, s.radiusM, s.gravity!, bands)), ground) : new Float32Array(4)); }
+    if (key !== this.airOf) { this.airOf = key; this.device.queue.writeBuffer(this.air, 0, s ? airFor(s, bands, ground) ?? airOver(AIRS.get(airKey(s, bands), () => airSteps(s.air!, s.radiusM, s.gravity!, bands)), ground) : new Float32Array(4)); }
     this.device.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
   }
 
