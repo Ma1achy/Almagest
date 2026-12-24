@@ -59,4 +59,4 @@ export class SearchClient {
   }
 }
 const here = globalThis as unknown as { WorkerGlobalScope?: unknown; postMessage(m: unknown): void; onmessage: ((e: { data: ToSearch }) => void) | null };
-if (here.WorkerGlobalScope) { const answer = serveSearch(m => here.postMessage(m)); here.onmessage = e => void answer(e.data); }
+if (here.WorkerGlobalScope) { const answer = serveSearch(m => here.postMessage(m)); here.onmessage = e => { answer(e.data).catch((x: unknown) => here.postMessage({ id: (e.data as { id?: number } | null)?.id ?? 0, hits: [], done: true, error: x instanceof Error ? x.message : String(x) })); }; }

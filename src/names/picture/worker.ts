@@ -23,4 +23,6 @@ export async function answer(q: Ask, post: (m: Reply, t?: Transferable[]) => voi
   } catch (x) { post({ id: q.id, error: x instanceof Error ? x.message : 'It did not work' }); }
 }
 const here = globalThis as unknown as Scope;
-if (here.WorkerGlobalScope) here.onmessage = e => void answer(e.data, (m, t = []) => here.postMessage(m, t));
+if (here.WorkerGlobalScope) here.onmessage = e => {
+  answer(e.data, (m, t = []) => here.postMessage(m, t)).catch((x: unknown) => here.postMessage({ id: e.data?.id ?? 0, error: x instanceof Error ? x.message : 'It did not work' }, []));
+};
