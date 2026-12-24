@@ -582,8 +582,8 @@ describe('Stage S0 v4 Horizon-Stabilized Fly Camera, 15-Shell MGE, C1 Bar Join, 
   });
 
   it.each([
-    [false, 0.35, undefined, 1],
-    [true, 0, undefined, 1],
+    [false, 0.35, undefined, 0],
+    [true, 0, true, 1],
     [false, 0, true, 1],
     [true, 0.35, false, 0],
   ])('packs Milky Way stars independently of the deep field (enabled=%s, density=%s, stars=%s)',
