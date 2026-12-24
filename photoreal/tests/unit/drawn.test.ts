@@ -4,6 +4,9 @@ import { drawnScene, type DrawnScene } from '../../src/photometric/drawn/anchors
 import { drawPoints, toneError, type Ask, type Drawings, type Placed, type See } from '../../src/photometric/drawn/draw';
 import { Hand, edgeOf, type HandData } from '../../src/photometric/drawn/grow';
 import { seats } from '../../src/photometric/drawn/ground';
+import { COATS, WORDS, coatOf, oilRecords, oilShader } from '../../src/photometric/drawn/oil';
+import { LEAN, clean } from '../../src/photometric/drawn/paint';
+import { seated, type SeatView } from '../../src/photometric/drawn/seated';
 import { evenness, evenOrder, faces } from '../../src/photometric/drawn/order';
 import { InkPage } from '../../src/photometric/drawn/page';
 import { MODES } from '../../src/photometric/drawn/paper';
@@ -58,5 +61,18 @@ describe('off', () => {
     const lines = readFileSync(new URL('../../src/photometric/renderer.ts', import.meta.url), 'utf8').split('\n').filter(l => /(this|obs)\.drawn\b|private drawn|DrawnStage|byHand/.test(l) && !/^\s*(\/\/|import )/.test(l)).map(l => l.trim());
     expect(lines.filter(l => l.includes('new DrawnStage'))).toHaveLength(1); // made in one place, and only behind the setting
     for (const l of lines) expect(l, l).toMatch(/obs\.drawn && |if \(obs\.drawn\)|byHand \? .* : canvasView|byHand\?\.|this\.drawn\?\.destroy|private drawn\?/);
+  });
+});
+
+describe('oil', () => {
+  it('keeps who lies on whom, coat by coat, the same every time', () => { const a = oilRecords(scene.anchors, 51, 5000), u = new Uint32Array(a.buffer); expect(oilRecords(scene.anchors, 51, 5000)).toEqual(a); let last = 0; for (let i = 0; i < a.length; i += WORDS) { const c = u[i + 9]! & 3; expect(c).toBeGreaterThanOrEqual(last); expect(c).toBe(coatOf(u[i + 8]!)); last = c; } });
+  it('leans colours without moving their mean or lightness', () => { for (const c of [[.5, .5, .5], [.9, .7, .2], [.05, .1, .3], [1, 1, 1]]) { const four = [0, 1, 2, 3].map(l => clean(c, l, .09)); for (let k = 0; k < 3; k++) expect(four.reduce((s, v) => s + v[k]!, 0) / 4).toBeCloseTo(c[k]!, 6); } for (const l of LEAN) expect(.3 * l[0]! + .59 * l[1]! + .11 * l[2]!).toBeCloseTo(0, 6); });
+  it('gives the card the numbers of the study', () => { const code = oilShader(), row = (k: string) => new RegExp(`${k} = vec4f\\(([^)]*)\\)`).exec(code)![1]!.split(',').map(Number); expect(row('LONG')).toEqual(COATS.map(c => c.long)); expect(row('WIDE')).toEqual(COATS.map(c => c.wide)); expect(row('TIMES')).toEqual(COATS.map(c => c.times)); });
+  it('seats strokes on a ball by their size on the screen, and keeps them there', () => {
+    const view = (dist: number, turn = 0): SeatView => { const e = [dist * Math.sin(turn), -dist * Math.cos(turn), 0] as const, f = [-Math.sin(turn), Math.cos(turn), 0], r = [Math.cos(turn), Math.sin(turn), 0]; return { w: 800, h: 600, focal: 900, eye: e, see: p => { const d = [p[0] - e[0], p[1] - e[1], p[2] - e[2]] as const, z = d[0] * f[0]! + d[1] * f[1]!, s = 900 / Math.max(1e-6, z); return [400 + s * (d[0] * r[0]! + d[1] * r[1]!), 300 - s * d[2], z, Math.hypot(...d)]; } }; };
+    const face = (k: number, u: number, v: number) => { const q = [[1, u, v], [-1, v, u], [v, 1, u], [u, -1, v], [u, v, 1], [v, u, -1]][k]!, l = Math.hypot(...q); return [q[0]! / l, q[1]! / l, q[2]! / l] as const; }, ball = { roots: [0, 1, 2, 3, 4, 5].map(k => ({ u: 4 * k - 1, v: -1, size: 2, id: k })), place: (u: number, v: number) => { const k = Math.floor((u + 1) / 4); return face(k, u - 4 * k, v); }, normal: (p: readonly [number, number, number]) => p, scale: .72 };
+    const seats = (v: SeatView) => { const m = new Map<number, { at: readonly number[]; grown: number }>(); seated(v, ball, 1, 1 / 170, s => m.set(s.id, s)); return m; }, far = seats(view(6)), near = seats(view(3)), next = seats(view(6, Math.PI / 720));
+    expect(far.size).toBeGreaterThan(150); expect(near.size / far.size).toBeGreaterThan(2.5); expect(near.size / far.size).toBeLessThan(6);
+    let change = 0, all = 0; for (const id of new Set([...far.keys(), ...next.keys()])) { const a = far.get(id), b = next.get(id); if (a && b) expect(b.at).toEqual(a.at); change += Math.abs((a?.grown ?? 0) - (b?.grown ?? 0)); all += b?.grown ?? 0; } expect(change / all).toBeLessThan(.03); // a quarter of a degree
   });
 });

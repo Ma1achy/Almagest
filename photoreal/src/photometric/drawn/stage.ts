@@ -12,6 +12,7 @@ import type { ProceduralGalaxyParams } from '../types';
 import type { DrawnScene } from './anchors';
 import { dryFor } from './dry';
 import { Hand, type HandData } from './grow';
+import { OilPart, oilRecords } from './oil';
 import { MODES, toothOf, type ModeId } from './paper';
 import type { AnchorRequest } from './worker';
 
@@ -25,7 +26,7 @@ export function drawnUniform(camera: CameraState, s: DrawnSettings, w: number, h
   const out = new Float32Array(FLOATS), r = cameraRotationMatrix(camera), f = cameraFrame(camera), eye = cameraEye(camera), m = MODES[s.mode], dry = dryFor(s.mode), dpr = Math.max(1, h / 1000);
   out.set([r[0]!, r[1]!, r[2]!, .5 * w, r[3]!, r[4]!, r[5]!, .5 * h, r[6]!, r[7]!, r[8]!, f.shift, ...f.origin, cameraFocalPx(camera)]); out.set([w, h, DRAWN.cell * dpr, (s.pen ?? DRAWN.pen) * dpr], 16);
   new Uint32Array(out.buffer).set([Math.ceil(w / (DRAWN.cell * dpr)) + 1, Math.ceil(h / (DRAWN.cell * dpr)) + 1, anchors, Number(s.colour ?? m.colour)], 20);
-  out.set([Math.max(.5, Math.hypot(...eye)), s.own ?? DRAWN.own, camera.nearClip ?? .012, rows, ...m.ink, dry?.tooth ?? 0, ...m.field, Number(m.blend === 'soft-light'), m.grain, m.vignette, paper / (512 * dpr), s.wobble ?? DRAWN.wobble, dry?.most ?? 1, dry?.dust ?? 0, (dry?.rub ?? 0) * dpr, dry?.soft ?? 1, dry?.press ?? 1, 0, 0, 0], 24); m.inks.forEach((c, i) => out.set(c, 48 + 4 * i)); return out;
+  out.set([Math.max(.5, Math.hypot(...eye)), s.own ?? DRAWN.own, camera.nearClip ?? .012, rows, ...m.ink, dry?.tooth ?? 0, ...m.field, Number(m.blend === 'soft-light'), m.grain, m.vignette, paper / (512 * dpr), s.wobble ?? DRAWN.wobble, dry?.most ?? 1, dry?.dust ?? 0, (dry?.rub ?? 0) * dpr, dry?.soft ?? 1, dry?.press ?? 1, Math.min(w, h) / 560 * (s.pen ?? DRAWN.pen), 1, 0], 24); m.inks.forEach((c, i) => out.set(c, 48 + 4 * i)); return out;
 }
 
 /** The pen's lines as pieces the card can place: weight and sidestep along them come from the hand, in line widths. */
@@ -42,7 +43,7 @@ async function picture(url: string): Promise<ImageData> { const r = await fetch(
 export class DrawnStage {
   private readonly uniform: GPUBuffer; private readonly pipes: Record<'wanted' | 'offered' | 'cutoff', GPUComputePipeline>; private readonly dot: GPURenderPipeline; private readonly line: GPURenderPipeline; private page?: { format: GPUTextureFormat; pipe: GPURenderPipeline };
   private readonly linear: GPUSampler; private seen?: GPUTexture; private ink?: GPUTexture; private cells: GPUBuffer[] = []; private anchors?: GPUBuffer; private lines?: GPUBuffer; private blots?: GPUBuffer; private art?: { dots: GPUTexture; stars: GPUTexture; paper: GPUTexture; fill: number[]; hand: HandData; count: [number, number] };
-  private groups?: { cells: GPUBindGroup[]; dot: GPUBindGroup; line: GPUBindGroup; page: GPUBindGroup }; private worker?: Worker; private key = ''; private asked = ''; private count = 0; private segments = 0; private rows = 0; private gone = false; private failed = false;
+  private groups?: { cells: GPUBindGroup[]; dot: GPUBindGroup; line: GPUBindGroup; page: GPUBindGroup }; private oil?: OilPart; private scene?: DrawnScene; private worker?: Worker; private key = ''; private asked = ''; private count = 0; private segments = 0; private rows = 0; private gone = false; private failed = false;
 
   constructor(private readonly device: GPUDevice, private readonly base: string) {
     const mod = (f: 'cells' | 'marks' | 'page') => device.createShaderModule({ code: drawnShader(f), label: 'drawn ' + f }), c = mod('cells'), m = mod('marks'), pipe = (entryPoint: string) => device.createComputePipeline({ label: 'drawn ' + entryPoint, layout: 'auto', compute: { module: c, entryPoint } });
@@ -74,7 +75,7 @@ export class DrawnStage {
   /** Anchors onto the card. */
   take(key: string, scene: DrawnScene) {
     const a = scene.anchors, f = new Float32Array(new ArrayBuffer(32 * Math.max(1, a.n))), u = new Uint32Array(f.buffer); for (let i = 0; i < a.n; i++) { f.set([a.x[i]!, a.y[i]!, a.z[i]!, a.rank[i]!], 8 * i); u.set([a.id[i]!, (a.heat[i]! & 15) | (a.big[i] ? 16 : 0) | scene.face[i]! << 8 | scene.star[i]! << 18], 8 * i + 4); }
-    const l = lineRows(scene, new Hand(this.art!.hand), 160); this.anchors?.destroy(); this.lines?.destroy(); this.anchors = this.buffer('drawn anchors', f); this.lines = this.buffer('drawn lines', l); this.count = a.n; this.segments = l.length / 20; this.key = key; this.groups = undefined;
+    const l = lineRows(scene, new Hand(this.art!.hand), 160); this.anchors?.destroy(); this.lines?.destroy(); this.anchors = this.buffer('drawn anchors', f); this.lines = this.buffer('drawn lines', l); this.count = a.n; this.scene = scene; this.oil?.destroy(); this.oil = undefined; this.segments = l.length / 20; this.key = key; this.groups = undefined;
   }
 
   /** Where the picture goes instead of the canvas. */
@@ -93,10 +94,12 @@ export class DrawnStage {
   encode(enc: GPUCommandEncoder, target: GPUTextureView, format: GPUTextureFormat, camera: CameraState, s: DrawnSettings): void {
     const d = this.device, art = this.art!, w = this.seen!.width, h = this.seen!.height;
     if (this.page?.format !== format) { const module = d.createShaderModule({ code: drawnShader('page'), label: 'drawn page' }); this.page = { format, pipe: d.createRenderPipeline({ label: 'drawn page', layout: 'auto', vertex: { module, entryPoint: 'vs' }, fragment: { module, entryPoint: 'fs', targets: [{ format }] } }) }; this.groups = undefined; }
-    const u = drawnUniform(camera, s, w, h, this.count, this.rows, art.paper.width), n = new Uint32Array(u.buffer, 80, 3), nx = n[0]!, ny = n[1]!; d.queue.writeBuffer(this.uniform, 0, u); this.bind(nx * ny); const g = this.groups!, c = enc.beginComputePass({ label: 'drawn cells' });
+    const u = drawnUniform(camera, s, w, h, this.count, this.rows, art.paper.width), n = new Uint32Array(u.buffer, 80, 3), nx = n[0]!, ny = n[1]!; d.queue.writeBuffer(this.uniform, 0, u);
+    if (s.mode === 'oil') { if (!this.oil) { this.oil = new OilPart(d, this.uniform); this.oil.take(this.scene!.oil ?? oilRecords(this.scene!.anchors, 51)); } this.oil.encode(enc, this.seen!, target, format, nx, ny); return; }
+    this.bind(nx * ny); const g = this.groups!, c = enc.beginComputePass({ label: 'drawn cells' });
     [this.pipes.wanted, this.pipes.offered, this.pipes.cutoff].forEach((p, i) => { c.setPipeline(p); c.setBindGroup(0, g.cells[i]!); if (i === 1) c.dispatchWorkgroups(Math.ceil(this.count / 64)); else c.dispatchWorkgroups(Math.ceil(nx / 8), Math.ceil(ny / 8)); }); c.end();
     const m = enc.beginRenderPass({ label: 'drawn marks', colorAttachments: [{ view: this.ink!.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }); if (this.segments) { m.setPipeline(this.line); m.setBindGroup(0, g.line); m.draw(4, this.segments); } m.setPipeline(this.dot); m.setBindGroup(0, g.dot); m.draw(4, this.count); m.end();
     const p = enc.beginRenderPass({ label: 'drawn page', colorAttachments: [{ view: target, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] }); p.setPipeline(this.page.pipe); p.setBindGroup(0, g.page); p.draw(3); p.end();
   }
-  destroy() { this.gone = true; this.worker?.terminate(); for (const r of [this.uniform, this.seen, this.ink, this.anchors, this.lines, this.blots, this.art?.dots, this.art?.stars, this.art?.paper, ...this.cells]) r?.destroy(); }
+  destroy() { this.gone = true; this.oil?.destroy(); this.worker?.terminate(); for (const r of [this.uniform, this.seen, this.ink, this.anchors, this.lines, this.blots, this.art?.dots, this.art?.stars, this.art?.paper, ...this.cells]) r?.destroy(); }
 }

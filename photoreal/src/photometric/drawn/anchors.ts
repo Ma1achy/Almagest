@@ -34,7 +34,7 @@ export function points(p: ProceduralGalaxyParams, g: ReturnType<typeof generateP
 
 /** One line of the pen in space: m points, its place in the order (0 is always there), its weight, and whether it is an arm's ridge or its dust lane. */
 export interface Strand { at: Float32Array; id: number; order: number; weight: number; lane: boolean }
-export interface DrawnScene { anchors: Anchors; face: Uint16Array; star: Uint16Array; strands: Strand[] }
+export interface DrawnScene { anchors: Anchors; face: Uint16Array; star: Uint16Array; strands: Strand[]; /** Strokes of oil, ready for the card (oil.ts). */ oil?: Float32Array<ArrayBuffer> }
 
 /** Arms as a hand puts them down: one long line that is always there, others beside it that come where the arm is bright, and short ones along the dust lane. */
 export function strands(ctx: ReturnType<typeof generateProceduralSplats>['structureCtx']): Strand[] {

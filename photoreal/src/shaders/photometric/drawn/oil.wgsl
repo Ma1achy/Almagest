@@ -1,0 +1,81 @@
+// #import common.wgsl
+// Broken colour in oil: src/photometric/drawn/oil.ts. d.touch.y: size of a stroke's unit in pixels; d.touch.z: 1 for a night scene.
+struct Stroke { at: vec3f, rank: f32, along: vec3f, size: f32, id: u32, bits: u32, pad0: u32, pad1: u32 }
+struct Tone { mean: vec3f, light: f32, busy: vec4f }
+@group(0) @binding(0) var<uniform> d: Drawn;
+@group(0) @binding(1) var picture: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read> strokes: array<Stroke>;
+@group(0) @binding(3) var<storage, read_write> tone: array<Tone>;
+@group(0) @binding(4) var<storage, read_write> have: array<atomic<u32>>;
+@group(0) @binding(5) var<storage, read_write> cut: array<vec4f>;
+@group(0) @binding(6) var<storage, read> tones_in: array<Tone>;
+@group(0) @binding(7) var<storage, read> cut_in: array<vec4f>;
+@group(0) @binding(8) var paint: texture_2d<f32>;
+@group(0) @binding(9) var height: texture_2d<f32>;
+const LONG = vec4f(58.0, 27.0, 14.0, 18.0); const WIDE = vec4f(18.0, 8.0, 4.4, 5.6); const TIMES = vec4f(2.6, 1.35, 0.7, 0.3); const LEANS = vec4f(0.035, 0.07, 0.09, 0.05); const THICK = vec4f(0.06, 0.3, 0.45, 1.2);
+fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.59, 0.11)); }
+// Darks lifted a little: a painter's darkest dark is not black. Space is deeper than land.
+fn raised(c: vec3f) -> vec3f { let k = mix(vec3f(0.1, 0.105, 0.14), vec3f(0.05, 0.065, 0.15), d.touch.z); return k + (1.0 - k) * clamp(c, vec3f(0.0), vec3f(1.0)); }
+
+@compute @workgroup_size(8, 8)
+fn tones(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= d.grid.xy)) { return; }
+  let c = d.page.z; let mid = vec2f(id.xy) * c; let last = vec2i(d.page.xy) - 1; var near = vec3f(0.0); var far = vec3f(0.0); var sq = 0.0; var top = 0.0;
+  for (var j = -3; j <= 3; j++) { for (var i = -3; i <= 3; i++) { let s = textureLoad(picture, clamp(vec2i(mid + vec2f(f32(i), f32(j)) * c / 3.5), vec2i(0), last), 0).rgb; near += s; let l = luma(s); sq += l * l; top = max(top, l); far += textureLoad(picture, clamp(vec2i(mid + vec2f(f32(i), f32(j)) * c), vec2i(0), last), 0).rgb; } }
+  near /= 49.0; far /= 49.0; let l = luma(near); let stir = sqrt(max(0.0, sq / 49.0 - l * l)) * 0.5 + 0.5 * abs(l - luma(far)); var t: Tone; t.mean = near; t.light = l;
+  t.busy = min(vec4f(1.6), vec4f(1.0, 0.22 + 16.0 * stir, 24.0 * max(0.0, stir - 0.012), 9.0 * max(0.0, top - luma(far) - 0.06) * smoothstep(0.3, 0.7, top) + select(0.0, 0.25, l > 0.8)));
+  let o = id.y * d.grid.x + id.x; tone[o] = t; for (var k = 0u; k < 4u; k++) { atomicStore(&have[4u * o + k], 0u); }
+}
+struct Placed { xy: vec2f, along: vec2f, ok: bool }
+fn place(s: Stroke) -> Placed {
+  let turn = mat3x3f(d.r0.xyz, d.r1.xyz, d.r2.xyz); var p: Placed; p.ok = false;
+  if ((s.bits & 4u) != 0u) { let q = s.at * turn; let e = (s.at + 0.01 * s.along) * turn; if (q.z > -1e-3 || e.z > -1e-3) { return p; } p.xy = vec2f(d.r0.w, d.r1.w) + q.xy / -q.z * d.orig.w; p.along = e.xy / -e.z - q.xy / -q.z; p.ok = true; return p; }
+  let a = see(d, s.at); let b = see(d, s.at + s.along * 0.01 * a.depth); p.ok = a.ok && b.ok; p.xy = a.xy; p.along = b.xy - a.xy; return p;
+}
+fn coat_of(s: Stroke) -> u32 { return s.bits & 3u; }
+@compute @workgroup_size(64)
+fn offered(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= arrayLength(&strokes)) { return; } let s = strokes[id.x]; if (s.rank < 0.0) { return; } let p = place(s); if (!p.ok) { return; }
+  let g = p.xy / d.page.z; let c = vec2i(floor(g)); if (any(c < vec2i(0)) || any(c + 1 >= vec2i(d.grid.xy))) { return; }
+  let f = g - vec2f(c); let k = coat_of(s); let u = d.touch.y * s.size; let area = LONG[k] * WIDE[k] * u * u * 0.8; let o = 4u * (u32(c.y) * d.grid.x + u32(c.x)) + k; let w = 4u * d.grid.x;
+  atomicAdd(&have[o], u32(area * (1.0 - f.x) * (1.0 - f.y) * 16.0)); atomicAdd(&have[o + 4u], u32(area * f.x * (1.0 - f.y) * 16.0)); atomicAdd(&have[o + w], u32(area * (1.0 - f.x) * f.y * 16.0)); atomicAdd(&have[o + w + 4u], u32(area * f.x * f.y * 16.0));
+}
+@compute @workgroup_size(8, 8)
+fn cutoff(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= d.grid.xy)) { return; } var w = vec4f(0.0); var h = vec4f(0.0);
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) { let p = vec2i(id.xy) + vec2i(i, j); if (any(p < vec2i(0)) || any(p >= vec2i(d.grid.xy))) { continue; } let o = u32(p.y) * d.grid.x + u32(p.x); let k = f32((2 - abs(i)) * (2 - abs(j))); w += k * TIMES * tone[o].busy; h += k * vec4f(f32(atomicLoad(&have[4u * o])), f32(atomicLoad(&have[4u * o + 1u])), f32(atomicLoad(&have[4u * o + 2u])), f32(atomicLoad(&have[4u * o + 3u]))) / 16.0; } }
+  cut[id.y * d.grid.x + id.x] = w * d.page.z * d.page.z / max(h, vec4f(1e-6 * d.page.z * d.page.z));
+}
+struct Near { o: u32, f: vec2f }
+fn cell_at(p: vec2f) -> Near { let g = clamp(p / d.page.z, vec2f(0.0), vec2f(d.grid.xy) - 1.001); let c = vec2u(floor(g)); return Near(c.y * d.grid.x + c.x, g - vec2f(c)); }
+
+struct Dab { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) c: vec3f, @location(2) @interpolate(flat) half: vec2f, @location(3) @interpolate(flat) id: u32, @location(4) @interpolate(flat) hold: vec3f }
+@vertex fn vs_dab(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Dab {
+  var o: Dab; o.pos = vec4f(-2.0, -2.0, 0.0, 1.0); let s = strokes[i]; let p = place(s); if (!p.ok || any(p.xy < vec2f(-40.0)) || any(p.xy > d.page.xy + 40.0)) { return o; }
+  let k = coat_of(s); let n = cell_at(p.xy); let w = d.grid.x; let cuts = mix(mix(cut_in[n.o], cut_in[n.o + 1u], n.f.x), mix(cut_in[n.o + w], cut_in[n.o + w + 1u], n.f.x), n.f.y);
+  let light = mix(mix(tones_in[n.o].light, tones_in[n.o + 1u].light, n.f.x), mix(tones_in[n.o + w].light, tones_in[n.o + w + 1u].light, n.f.x), n.f.y); if ((s.bits & 4u) != 0u && k > 0u && light > 0.13 + 0.06 * unit(s.id, 42u)) { return o; }
+  let g = select(grown(s.rank, cuts[k], 0.25), -s.rank, s.rank < 0.0); if (g < 0.02) { return o; } let u = sqrt(g) * s.size * d.touch.y;
+  let long = LONG[k] * u * pow(select(2.2, 5.0, k == 3u), unit(s.id, 33u) - 0.5) * 0.5; let wide = WIDE[k] * u * pow(2.0, unit(s.id, 34u) - 0.5) * 0.5; if (wide < 0.4) { return o; }
+  // Its colour: the picture under it, softened by its own width, then leaned. The four leanings add up to nothing.
+  let last = vec2i(d.page.xy) - 1; let reach = select(3.0, 8.0, k == 0u) * d.touch.y; var c = textureLoad(picture, clamp(vec2i(p.xy), vec2i(0), last), 0).rgb; for (var q = 0; q < 8; q++) { let t = f32(q) * 2.4; c += textureLoad(picture, clamp(vec2i(p.xy + reach * sqrt((f32(q) + 0.5) / 8.0) * vec2f(cos(t), sin(t))), vec2i(0), last), 0).rgb; } c = raised(c / 9.0) * (1.0 + 0.16 * (unit(s.id, 37u) - 0.5));
+  let warm = vec3f(0.6, 0.1, -0.75) - luma(vec3f(0.6, 0.1, -0.75)); let rose = vec3f(0.5, -0.32, 0.4) - luma(vec3f(0.5, -0.32, 0.4)); let which = u32(unit(s.id, 35u) * 4.0); let lean = select(warm, rose, (which & 1u) == 1u) * select(1.0, -1.0, which >= 2u) * LEANS[k];
+  let room = min(min(min((1.0 - c.x) / max(abs(warm.x), abs(rose.x)), (1.0 - c.y) / max(abs(warm.y), abs(rose.y))), min((1.0 - c.z) / max(abs(warm.z), abs(rose.z)), c.x / max(abs(warm.x), abs(rose.x)))), min(c.y / max(abs(warm.y), abs(rose.y)), c.z / max(abs(warm.z), abs(rose.z)))) / LEANS[k]; o.c = clamp(c + lean * clamp(room, 0.0, 1.0), vec3f(0.0), vec3f(1.0));
+  let a = atan2(p.along.y, p.along.x) + 0.35 * (unit(s.id, 32u) - 0.5); let e = vec2f(cos(a), sin(a)); let q = (vec2f(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0) * (vec2f(long, wide) + 1.5); let xy = p.xy + e * q.x + vec2f(-e.y, e.x) * q.y;
+  o.uv = q; o.half = vec2f(long, wide); o.id = s.id; let dry = select(0.0, 0.3 + 0.3 * unit(s.id, 39u), k > 0u && unit(s.id, 38u) < 0.4); o.hold = vec3f(dry, THICK[k] * select(0.7 + 0.6 * unit(s.id, 41u), 0.35 + 1.1 * unit(s.id, 41u), k == 3u), (unit(s.id, 36u) - 0.5) * 0.5 / long);
+  let z = xy / d.page.xy * 2.0 - 1.0; o.pos = vec4f(z.x, -z.y, 0.0, 1.0); return o;
+}
+struct Laid { @location(0) colour: vec4f, @location(1) high: vec4f }
+@fragment fn fs_dab(o: Dab) -> Laid {
+  let L = o.half.x; let B = o.half.y; let u = o.uv.x; let v = o.uv.y - o.hold.z * u * u; let rows = max(3.0, round(2.0 * B / 1.5)); let row = u32(clamp(floor((v / B * 0.5 + 0.5) * rows), 0.0, 63.0)); let hair = unit(o.id, 200u + row); let hair2 = unit(o.id, 264u + row);
+  let round_ = sqrt(max(0.0, 1.0 - (v / (B + 0.5)) * (v / (B + 0.5)))); let head = -L * (0.72 + 0.28 * round_) + L * 0.1 * hair; let tail = L * (0.62 + 0.38 * round_) - L * 0.42 * hair2 * hair2; var a = clamp(min(min(u - head, tail - u), B - abs(v)) + 0.5, 0.0, 1.0); let t = clamp((u + L) / (2.0 * L), 0.0, 1.0);
+  if (o.hold.x > 0.0) { a *= clamp((unit(o.id, 330u + 11u * row + u32(max(0.0, u + L) / 2.6)) - o.hold.x * (0.25 + 0.9 * t)) / 0.22 + 0.5, 0.0, 1.0); } if (a <= 0.002) { discard; }
+  let ridge = 0.55 * exp(-pow((abs(v) - B * 0.82) / (0.2 * B + 0.4), 2.0)) + 0.5 * exp(-pow((u - tail) / (0.12 * L + 0.8), 2.0)); let body = (0.55 + 0.45 * (1.0 - t)) * (0.7 + 0.6 * hair); let c = o.c * (1.0 + 0.07 * (hair - 0.5));
+  return Laid(vec4f(c * a, a), vec4f((body + ridge) * min(1.6, 2.0 * B / 6.0) * o.hold.y * a, 0.0, 0.0, 0.8 * a));
+}
+@vertex fn vs_page(@builtin(vertex_index) v: u32) -> @builtin(position) vec4f { return vec4f(vec2f(f32((v << 1u) & 2u), f32(v & 2u)) * 2.0 - 1.0, 0.0, 1.0); }
+fn high_at(p: vec2i) -> f32 { let q = clamp(p, vec2i(0), vec2i(d.page.xy) - 1); let z = textureLoad(height, q, 0).r; return z + 0.16 * sin(f32(q.x) * 2.1) * sin(f32(q.y) * 2.1) * exp(-z * 2.4); }
+// Under the strokes the ground is stained with the picture's own masses. Light falls from the upper left over paint and cloth.
+@fragment fn fs_page(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let p = vec2i(pos.xy); let n = cell_at(pos.xy); let w = d.grid.x; let under = raised(mix(mix(tones_in[n.o].mean, tones_in[n.o + 1u].mean, n.f.x), mix(tones_in[n.o + w].mean, tones_in[n.o + w + 1u].mean, n.f.x), n.f.y)); let s = textureLoad(paint, p, 0); let c = under * (1.0 - s.a) + s.rgb;
+  let g = (high_at(p + vec2i(1, 0)) - high_at(p - vec2i(1, 0))) * 0.6 + (high_at(p + vec2i(0, 1)) - high_at(p - vec2i(0, 1))) * 0.8; let k = clamp(1.0 + 0.16 * g, 0.72, 1.3); return vec4f(min(c * k + 0.12 * max(0.0, k - 1.0), vec3f(1.0)), 1.0);
+}
