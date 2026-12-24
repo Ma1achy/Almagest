@@ -8,12 +8,12 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 # Struck out by the owner, or under the note "I don't like these" on sheet 18: kept in the archive, used nowhere. The notes themselves are writing, not marks.
-REFUSED = {'NR', 'PR'}; NOTES = {'EXTRA18'}
+REFUSED = {'NR', 'PR'}; NOTES = {'EXTRA18'}; FOLDS = {'D5835-1', 'D5835-14'}  # the last two are the fold of a doodle page
 O = sys.argv[1]; E8 = np.ones((3, 3), int); gone = {}; refused = []
 for f in sorted(glob.glob(os.path.join(O, 'records', 'sheet-*.json'))):
     j = json.load(open(f)); keep = []
     for m in j['marks']:
-        if m['id'].split('-')[0] in REFUSED | NOTES: refused.append(m['id']); os.remove(os.path.join(O, 'marks', m['id'] + '.png')); continue
+        if m['id'].split('-')[0] in REFUSED | NOTES or m['id'] in FOLDS: refused.append(m['id']); os.remove(os.path.join(O, 'marks', m['id'] + '.png')); continue
         k = m.get('px_per_pt') or 0
         if not k: keep.append(m); continue
         p = os.path.join(O, 'marks', m['id'] + '.png'); raw = np.asarray(Image.open(p)); d = raw.astype(np.float32) / 65535 * 2; lab, n = nd.label(d > .2, E8); bad = np.zeros(d.shape, bool); box = m.get('box')

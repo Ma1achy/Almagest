@@ -152,6 +152,14 @@ def sheet(D, out, k, L, parts):
         # Specks, and what is left of a printed letter or dash: it lies on print and is nowhere as deep as ink.
         if j and (m.sum() < 14 or near[o][m].mean() > .55 and np.percentile(d[o][m], 90) < .85 or near[o][m].mean() > .9 and m.sum() < 90 or near[o][m].mean() > .75 and tag[o][m].mean() > .9 and m.shape[0] < 8 * R): j = -1
         own.setdefault(j, []).append(i)
+    # Two drawings that touch are one piece of ink. If the piece leaves a box with nothing of its own, it is cut where the box begins.
+    held = {j: sum(int((lab[objs[i - 1]] == i).sum()) for i in v) for j, v in own.items()}; top = len(objs)
+    for i, o in enumerate(objs, 1):
+        if o is None: continue
+        m = lab[o] == i; c = np.bincount(which[o][m], minlength=len(boxes) + 1); c[0] = 0; first = int(c.argmax())
+        for j in np.nonzero(c > .25 * m.sum())[0]:
+            if j == first or held.get(j, 0) > .3 * c[j]: continue
+            _, y0, y1, x0, x1 = boxes[j - 1]; yy, xx = np.nonzero(m & (which[o] == j)); top += 1; lab[yy + o[0].start, xx + o[1].start] = top; own.setdefault(int(j), []).append(top)
     folder = os.path.join(out, 'marks'); os.makedirs(folder, exist_ok=True); recs = []; pad = int(PAD * R)
     for j, (name, y0, y1, x0, x1) in enumerate(boxes, 1):
         a, b, c, f = max(0, y0 - pad), min(shape[0], y1 + pad), max(0, x0 - pad), min(shape[1], x1 + pad); m = np.isin(lab[a:b, c:f], own.get(j, [])); near_ = nd.binary_dilation(m, EIGHT, 1) & (m | (lab[a:b, c:f] == 0)); cut = np.where(near_, ink[a:b, c:f], 0); runs = bool(m[:pad - 2].any() or m[-pad + 2:].any() or m[:, :pad - 2].any() or m[:, -pad + 2:].any()); p = parts.get(name, {})

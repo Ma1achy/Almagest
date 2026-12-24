@@ -52,3 +52,11 @@ describe('the graphics side reads the same numbers', () => {
   it('places anchors where the engine\'s camera does', () => { const cam: CameraState = { ...defaultCamera(900, 700), inclDeg: 50, azDeg: 33, paDeg: 12 }, u = drawnUniform(cam, { mode: 'ink' }, 900, 700, 10, 5, 512); for (const p of [[.4, -1.1, .05], [2, 1, -.2], [0, 0, 0]] as const) { const q = p.map((v, i) => v - u[12 + i]!), dot = (o: number) => u[o]! * q[0]! + u[o + 1]! * q[1]! + u[o + 2]! * q[2]!, depth = u[11]! - dot(8), s = u[15]! / depth, want = projectPoint3DToScreen(cam, p[0], p[1], p[2])!; expect(Math.abs(u[3]! + dot(0) * s - want[0])).toBeLessThan(.02); expect(Math.abs(u[7]! + dot(4) * s - want[1])).toBeLessThan(.02); } });
   it('packs rows the shader can walk', () => { const l = lineRows(scene, hand, 160), b = blotRows(data, [.5]); expect(l.length % 20).toBe(0); expect(l.length).toBeGreaterThan(20 * 71 * 10); expect(b.length).toBe(16 * data.dots.length + 12); expect(b[15]).toBeCloseTo(.5); for (const f of ['cells', 'marks', 'page'] as const) expect(drawnShader(f)).toContain('struct Drawn'); expect(DRAWN.layers).toBeLessThanOrEqual(256); });
 });
+
+describe('off', () => {
+  it('makes no stage and gives the renderer its canvas as before', () => {
+    const lines = readFileSync(new URL('../../src/photometric/renderer.ts', import.meta.url), 'utf8').split('\n').filter(l => /\bdrawn\b|DrawnStage|byHand/.test(l) && !/^\s*(\/\/|import )/.test(l)).map(l => l.trim());
+    expect(lines.filter(l => l.includes('new DrawnStage'))).toHaveLength(1); // made in one place, and only behind the setting
+    for (const l of lines) expect(l, l).toMatch(/obs\.drawn && |if \(obs\.drawn\)|byHand \? .* : canvasView|byHand\?\.|this\.drawn\?\.destroy|private drawn\?/);
+  });
+});
