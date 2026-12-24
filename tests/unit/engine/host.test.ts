@@ -1,56 +1,21 @@
 // The host of things (src/engine/surface): costs nothing when nothing stands anywhere, draws what stands, and puts a point where the spheres' trace would. On a device of bookkeeping; no graphics chip has run it.
 import { describe, expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
-import { cameraFocalPx, defaultCamera, type CameraState } from '../../../src/core/camera';
-import { convertVector } from '../../../src/core/frames';
-import { bodyFrame, viewAxes, type Bands } from '../../../src/photometric/body/frame';
-import { systemFrames, twoSuns } from '../../../src/photometric/body/scene';
-import { flightFrames } from '../../../src/photometric/scene/frames';
+import { cameraFocalPx } from '../../../src/core/camera';
+import { viewAxes } from '../../../src/photometric/body/frame';
 import { FramesNow, seen } from '../../../src/engine/items';
-import type { Cell, Item, Made } from '../../../src/engine/kind';
-import { Jobs, type Crew } from '../../../src/engine/jobs';
 import { boxOf, headOf, restKelvin, worldOf } from '../../../src/engine/surface/frame';
 import { HEAD } from '../../../src/engine/surface/head';
-import { ItemHost } from '../../../src/engine/surface/host';
 import { seeCode } from '../../../src/engine/surface/pipes';
 import { Pool, Room } from '../../../src/engine/surface/pool';
 import { inFrame, standing } from '../../../src/engine/stand';
 import { Things } from '../../../src/engine/things';
 import { newFields } from '../../../src/engine/fields/stubs';
-import { KINDS } from '../../../src/kinds/index';
 import { greyBall, template } from '../../../src/kinds/template/index';
-import { place } from '../../body/poses';
+import { device, host, later, stage } from './stage';
 
-for (const [name, flags] of Object.entries({ GPUBufferUsage: ['UNIFORM', 'COPY_DST', 'STORAGE', 'INDEX', 'COPY_SRC'], GPUTextureUsage: ['RENDER_ATTACHMENT', 'TEXTURE_BINDING', 'STORAGE_BINDING', 'COPY_DST'] })) { const had = (globalThis as any)[name]; if (!had || !had.COPY_DST) (globalThis as any)[name] = Object.fromEntries(flags.map((f, i) => [f, 1 << i])); }
-const BANDS: Bands = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]], z: 0 }, K = 10;
-
-/** Notes what is made and what is recorded. */
-function device() {
-  const log: string[] = [], made: string[] = [], thing = (d: any) => ({ label: d.label, size: d.size, width: d.size?.[0], height: d.size?.[1], destroy() {}, createView: () => ({}) });
-  const pass = (kind: string) => (d: any) => { log.push(`${kind} ${d.label}`); return { setPipeline: (p: any) => log.push(`use ${p.label}`), setBindGroup() {}, setViewport() {}, setScissorRect() {}, setIndexBuffer() {}, draw: (...a: number[]) => log.push(`draw ${a}`), drawIndexed: (...a: number[]) => log.push(`indexed ${a}`), dispatchWorkgroups: (...a: number[]) => log.push(`run ${a}`), end() {} }; };
-  const make = (d: any) => { made.push(d.label); return { ...thing(d), ...d }; }, late = async (d: any) => make(d);
-  const dev = { queue: { writeBuffer() {}, writeTexture() {} }, createBuffer: make, createTexture: make, createBindGroup: () => ({}), createSampler: () => ({}), createBindGroupLayout: make, createPipelineLayout: () => ({}), createShaderModule: make, createRenderPipelineAsync: late, createComputePipelineAsync: late } as unknown as GPUDevice;
-  return { dev, log, made, enc: { beginRenderPass: pass('see'), beginComputePass: pass('light'), clearBuffer() {} } as unknown as GPUCommandEncoder };
-}
-function stage(dist: number, size: [number, number] = [640, 400]) {
-  const scene = twoSuns(), frames = flightFrames(K, systemFrames(scene)), world = scene.spheres[2]!, ground = frames.solid![0]!.ground, up = [0.6, 0, 0.8] as const, R = world.radiusM + 100;
-  const cell: Cell = { frame: ground.id, level: 0, at: [0, 0, 0] }, ball = (n: number, off = 0, r = 1): Item<any> => ({ n, place: { frame: ground.id, offset: [up[0] * R, off, up[2] * R], turn: standing(up, .4) }, data: greyBall(r) });
-  const eyeG = [up[0] * R, -dist, up[2] * R] as [number, number, number], out = convertVector([0, 1, 0], ground, scene.frame), upS = convertVector([...up], ground, scene.frame), rel = convertVector(eyeG, ground, scene.frame), eye = rel.map((x, i) => x + world.position[i]!) as [number, number, number];
-  const camera = { ...defaultCamera(size[0], size[1]), focalLength_mm: undefined, ...place(scene, K, eye, out as never, upS as never, 40) } as CameraState;
-  const frame = bodyFrame(scene, camera, frames, BANDS);
-  return { scene, frames, camera, frame, cell, ball, ground };
-}
-const own = { width: 640, height: 400, createView: () => ({}) };
-function host(s: ReturnType<typeof stage>, crew?: Crew) {
-  const g = device(), things = new Things(), body = { scene: s.scene, frame: s.frame, light: { ...own }, through: { ...own }, dist: { ...own }, land: { mean: () => null } } as any;
-  let calls = 0;
-  const h = new ItemHost(g.dev, body, things, { kinds: KINDS, jobs: () => { calls++; return new Jobs(crew ?? { size: 1, run: async (_k, _j, d) => template.jobs!.fine!.run(d as never) as Made, stop() {} }); }, onReady: () => {}, leftOut: () => left });
-  let left = false;
-  return { ...g, h, things, body, crews: () => calls, leave: () => { left = true; }, write: (seconds?: number) => h.write(s.camera, s.frames, BANDS, 1e-9, seconds) };
-}
 /** The sun view's few bytes and its one texel, which the ground's shaders bind. */
 const SUN = ['sun view', 'sun square', 'sun square', 'sun square', 'sun depth'];
-const later = () => new Promise(r => setTimeout(r, 5));
 
 describe('without a thing', () => {
   it('nothing is made, nothing runs, and the layer is the spheres\' own', () => {
@@ -90,7 +55,7 @@ describe('a ball', () => {
   });
   it('of several meshes: a far level stands for all of it at once, near ones go group by group, and a mesh without a part is not drawn', async () => {
     const levels = [{ ...template.levels[0], corners: 30, whole: true, more: [{ corners: 0 }] }, { ...template.levels[1], corners: 300, more: [{ corners: 600 }] }, { error: () => ({ lengthM: 1e-9, light: 0 }), bytes: () => 0, corners: 900, more: [{ corners: 1200 }] }];
-    const of = { ...template, levels, jobs: {}, reachM: () => 5, piece: { row: { fixed: { a: 'f32' } }, values: () => ({ a: 0 }) } } as never, draw = async (dist: number) => { const s = stage(dist), t = host(s); t.things.put(s.cell, of, [{ ...s.ball(0), pieces: Array.from({ length: 5 }, () => greyBall(1)), groups: [{ count: 1, at: [0, 0, 0], reachM: 1, mesh: 0 }, { count: 2, at: [0, 0, 0], reachM: 1, mesh: 1 }, { count: 2, at: [0, 0, 1], reachM: 1, mesh: 1 }] }]); t.write(); await later(); t.write(); t.h.encode(t.enc); return new Set(t.log.filter(l => /^draw (30|300|600|900|1200),/.test(l)).map(l => l.split(',').slice(0, 2).join())); };
+    const of = { ...template, point: undefined, levels, jobs: {}, reachM: () => 5, piece: { row: { fixed: { a: 'f32' } }, values: () => ({ a: 0 }) } } as never, draw = async (dist: number) => { const s = stage(dist), t = host(s); t.things.put(s.cell, of, [{ ...s.ball(0), pieces: Array.from({ length: 5 }, () => greyBall(1)), groups: [{ count: 1, at: [0, 0, 0], reachM: 1, mesh: 0 }, { count: 2, at: [0, 0, 0], reachM: 1, mesh: 1 }, { count: 2, at: [0, 0, 1], reachM: 1, mesh: 1 }] }]); t.write(); await later(); t.write(); t.h.encode(t.enc); return new Set(t.log.filter(l => /^draw (30|300|600|900|1200),/.test(l)).map(l => l.split(',').slice(0, 2).join())); };
     expect([...await draw(3000)]).toEqual(['draw 30,1']); expect([...await draw(9)].sort()).toEqual(['draw 300,1', 'draw 600,4']);
   });
   it('gives the layer back when it goes, or when its pass was left out', async () => {

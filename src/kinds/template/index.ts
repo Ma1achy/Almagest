@@ -19,6 +19,7 @@ export const template = kind({
   id: 'template',
   under: ['body', 'system', 'galaxy'],
   reachM: item => item.data.radiusM * SWELL[0]!,
+  point: b => ({ halfM: [b.radiusM, b.radiusM, b.radiusM], material: b.material }),
   levels: [
     { ...level(0), corners: 60, bytes: () => 0 },
     { ...level(1), corners: 60 * FINE[1] ** 2, bytes: () => 0 },

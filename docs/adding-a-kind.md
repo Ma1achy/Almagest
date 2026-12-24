@@ -45,6 +45,8 @@ From coarse to fine. Each says what it gets wrong **at worst**: a length in metr
 - `size` of an item scales its groups, so that things of one form can share one list. Do the same to the corners in `_pose`.
 - `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them. When a job needs only a part of the record, or nothing of it, say so with `of`: then it is done once for all. The queue is shared by everybody: what is wrong by most pixels goes first.
 
+**From afar.** A thing under 0.4 pixels of radius is left out. If it must stay in sight (a ship, a station, an animal on a plain), give `point: r => ({ halfM, material })`: an ellipsoid with the thing's own half lengths and the mean material of its outside, `at` for its middle if that is not the origin, `filled` for the solid share of its outline. From 3 down to 1.5 pixels of `reachM` the mesh fades into a point of light, which then stays. It is lit as the mesh is; its phase follows from its shape, its turn and the suns.
+
 A job sees the record and nothing else: no clock, no chance outside the record's own seed. It must end, and say in `estimateMs` how long it takes.
 
 ## 5. The shader
@@ -95,7 +97,11 @@ Until somebody owns a field it answers for a flat, dry, mild, grey world (`src/e
 
 ## 7. Scenes and tests
 
-`scenes.ts`: at least one near, one at the distance where the levels change, one far. They stand on a level `site`, z up. With them your kind gets for nothing: its row is whole and the same twice; levels get better; every corner at every level is a number, inside `reachM`, with a normal of length 1; jobs give the same twice; placing does not depend on order.
+`scenes.ts`: at least one near, one at the distance where the levels change, one far. They stand on a level `site`, z up.
+
+Before you write them, choose the pictures your kind is to match: the best that exist of it, still or film, from the earlier makers. Name them in the scene (`like: ['name in the list']`) and repeat their view: the same eye, opening and height of the sun, so that both can lie side by side. A thing that moves is held beside a film. If there is no earlier picture of your kind, say so in your report and name a photograph of the real thing.
+
+With the scenes your kind gets for nothing: its row is whole and the same twice; levels get better; every corner at every level is a number, inside `reachM`, with a normal of length 1; jobs give the same twice; placing does not depend on order.
 
 ```sh
 npm run typecheck
@@ -107,7 +113,7 @@ Add your own tests for your own laws beside them (`tests/unit/kinds/<id>.test.ts
 
 ## 8. When it is finished
 
-The free tests pass. It draws at level 0 with nothing ready. Off leaves the picture identical. No colour, light, sky or noise of its own. A picture OLD (the offline maker) left and NEW (engine) right for each scene, and three bands shown or named as missing.
+The free tests pass. The engine's own picture of each scene, from the graphics chip, holds beside the picture it names in `like`: at the same kind of view nothing that was there is missing or worse. It draws at level 0 with nothing ready. Off leaves the picture identical. No colour, light, sky or noise of its own. That is judged by eye on a pair for each scene, OLD (the earlier picture) left and NEW (the engine) right, written on the picture, and three bands shown or named as missing.
 
 ## What the plants showed
 
