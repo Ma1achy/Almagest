@@ -139,16 +139,18 @@ def sheet(D, out, k, L, parts):
     # Print as density: how strong it came out, from printed places that carry no ink; ink over it is far deeper and stays as it is.
     inside = np.zeros(shape, bool)
     for _, x, y, w, h in S['boxes']: inside[int((PH - y - h - 3) * R):int((PH - y + 3) * R), int((x - 3) * R):int((x + w + 3) * R)] = True
-    thin = inside & (pr > .1); q = float(np.percentile(d[thin] / pr[thin], 35)) if thin.any() else 1.; over = nd.maximum_filter(pr, int(2 * 1.4 * R) | 1) * max(q, .5) * 1.25 + .06; near = nd.maximum_filter(pr, int(2 * .9 * R) | 1) > .04; e = np.where(near & (d <= np.minimum(1.25 * over, .72)), 0, d); e = np.where(near & (e > 0) & (d < .5), np.clip((d - .25) / .25, 0, 1) * d, e)
-    print_out = ~nd.binary_dilation(inside, EIGHT, int(PAD * R)) & ((nd.maximum_filter(pr, int(6 * R)) > .03) | (nd.maximum_filter(pr, int(26 * R)) > .45)); e[print_out] = 0; edge = int(16 * R); e[:edge] = e[-edge:] = 0; e[:, :edge] = e[:, -edge:] = 0; ink, lab, n = tidy(e, noise)
+    thin = inside & (pr > .1); bare = d[thin] / pr[thin]; q = float(np.clip(np.median(bare[d[thin] < .5]), .7, 1.2)) if thin.any() else 1.; over = nd.maximum_filter(pr, int(2 * 1.4 * R) | 1) * max(q, .5) * 1.25 + .06; near = nd.maximum_filter(pr, int(2 * .9 * R) | 1) > .04; e = np.where(near & (d <= np.minimum(1.25 * over, .72)), 0, d); e = np.where(near & (e > 0) & (d < .5), np.clip((d - .25) / .25, 0, 1) * d, e)
+    print_out = ~nd.binary_dilation(inside, EIGHT, int(PAD * R)) & ((nd.maximum_filter(pr, int(6 * R)) > .03) | (nd.maximum_filter(pr, int(44 * R)) > .45)); e[print_out] = 0; edge = int(16 * R); e[:edge] = e[-edge:] = 0; e[:, :edge] = e[:, -edge:] = 0; ink, lab, n = tidy(e, noise)
     # Whose ink: a mark goes whole to the box that holds most of it.
     objs = nd.find_objects(lab); own = {}; boxes = [(b[0], int((PH - b[2] - b[4]) * R), int((PH - b[2]) * R), int(b[1] * R), int((b[1] + b[3]) * R)) for b in S['boxes']]; which = np.zeros(shape, np.int16)
     for i, (_, y0, y1, x0, x1) in enumerate(boxes, 1): which[y0:y1, x0:x1] = i
+    tag = np.zeros(shape, bool)
+    for _, y0, y1, x0, x1 in boxes: tag[y0:y0 + int(11 * R), x0:x0 + int(32 * R)] = True
     for i, o in enumerate(objs, 1):
         if o is None: continue
         m = lab[o] == i; c = np.bincount(which[o][m], minlength=len(boxes) + 1); j = int(c[1:].argmax()) + 1 if c[1:].any() else 0
         # Specks, and what is left of a printed letter or dash: it lies on print and is nowhere as deep as ink.
-        if j and (m.sum() < 14 or near[o][m].mean() > .55 and np.percentile(d[o][m], 90) < .85 or near[o][m].mean() > .9 and m.sum() < 90): j = -1
+        if j and (m.sum() < 14 or near[o][m].mean() > .55 and np.percentile(d[o][m], 90) < .85 or near[o][m].mean() > .9 and m.sum() < 90 or near[o][m].mean() > .75 and tag[o][m].mean() > .9 and m.shape[0] < 8 * R): j = -1
         own.setdefault(j, []).append(i)
     folder = os.path.join(out, 'marks'); os.makedirs(folder, exist_ok=True); recs = []; pad = int(PAD * R)
     for j, (name, y0, y1, x0, x1) in enumerate(boxes, 1):

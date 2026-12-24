@@ -27,8 +27,8 @@ export function writePng(path: string, w: number, h: number, rgb: Uint8Array) {
   writeFileSync(path, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw, { level: 4 })), chunk('IEND', Buffer.alloc(0))]));
 }
 /** One of the owner's sheets, cut into cells with their own smaller copies. */
-export function sheet(name: string): Sheet & { meta: Record<string, any> } {
-  const dir = join(ROOT, 'assets/drawings/bitmap'), meta = JSON.parse(readFileSync(join(dir, name + '.json'), 'utf8')), png = readPng(join(dir, name + '.png'));
+export function sheet(name: string, folder = 'assets/drawings/bitmap'): Sheet & { meta: Record<string, any> } {
+  const dir = folder.startsWith('/') ? folder : join(ROOT, folder), meta = JSON.parse(readFileSync(join(dir, name + '.json'), 'utf8')), png = readPng(join(dir, name + '.png'));
   const cellW = meta.w ?? meta.cell, cellH = meta.h ?? meta.cell, cols = meta.cols ?? 1, n = meta.n as number, levels = [{ w: cellW, h: cellH, data: new Uint8Array(cellW * cellH * n) }];
   for (let i = 0; i < n; i++) for (let y = 0; y < cellH; y++) for (let x = 0; x < cellW; x++) levels[0]!.data[(i * cellH + y) * cellW + x] = png.data[png.ch * (((Math.floor(i / cols) * cellH + y) * png.w) + i % cols * cellW + x) + png.ch - 1]!;
   while (levels.at(-1)!.w > 2 && levels.at(-1)!.h > 2) { const p = levels.at(-1)!, w = p.w >> 1, h = p.h >> 1, data = new Uint8Array(w * h * n);

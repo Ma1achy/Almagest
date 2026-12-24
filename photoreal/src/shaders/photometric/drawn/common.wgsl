@@ -1,0 +1,28 @@
+// The drawn stage. Twin: src/photometric/drawn/draw.ts. Marks hang from anchors in the scene; the picture only says how many are kept.
+struct Drawn {
+  r0: vec4f, r1: vec4f, r2: vec4f,   // rows of the camera's turn; w: middle of the page x, y, and the shift along the axis
+  orig: vec4f,                       // the camera's own origin; w: focal length in pixels
+  page: vec4f,                       // width, height, cell in pixels, pen
+  grid: vec4u,                       // cells across and down, anchors, 1: every star in its own ink
+  hold: vec4f,                       // home distance, share of the owner's drawings, nearest depth, rows of grown dots
+  ink: vec4f,                        // key ink; w: tooth of the paper
+  field: vec4f,                      // paper; w: 0 multiply, 1 soft light
+  look: vec4f,                       // grain, vignette, texels of paper a pixel, wobble
+  inks: array<vec4f, 15>,
+}
+fn mix32(v: u32) -> u32 { var h = v; h = (h ^ (h >> 16u)) * 0x45d9f3bu; h = (h ^ (h >> 16u)) * 0x45d9f3bu; return h ^ (h >> 16u); }
+fn unit(n: u32, lane: u32) -> f32 { return (f32(mix32(n + lane * 0x9e3779b1u)) + 0.5) / 4294967296.0; }
+struct Seen { xy: vec2f, depth: f32, ok: bool }
+fn see(d: Drawn, p: vec3f) -> Seen {
+  let q = p - d.orig.xyz; let depth = d.r2.w - dot(d.r2.xyz, q); let ok = depth > d.hold.z; let s = d.orig.w / max(depth, 1e-9);
+  return Seen(vec2f(d.r0.w + dot(d.r0.xyz, q) * s, d.r1.w + dot(d.r1.xyz, q) * s), depth, ok);
+}
+struct Mark { form: u32, size: f32, ink: f32 }
+fn mark_of(d: Drawn, id: u32, big: bool, depth: f32) -> Mark {
+  let near = clamp(d.hold.x / depth, 0.75, 1.35); let v = unit(id, 30u); let u = unit(id, 20u); var m = Mark(0u, 2.1 + 2.3 * pow(u, 2.5), 0.8);
+  if ((big && v < 0.035) || v > 0.988) { m = Mark(2u, 11.0 + 9.0 * u * u, 0.16); } else if (big && v < 0.12) { m = Mark(1u, 7.0 + 6.0 * u, 0.4); }
+  m.size *= d.page.w * near; m.ink *= m.size * m.size; return m;
+}
+fn grown(rank: f32, cut: f32, soft: f32) -> f32 { return clamp((cut * (1.0 + soft / 2.0) - rank) / (soft * max(cut, 1e-6)), 0.0, 1.0); }
+// Place and rank; its number; bits 0-3 ink, 4 bright, 8-17 which dot of the owner's, 18-26 which star.
+struct Anchor { at: vec3f, rank: f32, id: u32, bits: u32, pad0: u32, pad1: u32 }

@@ -1,0 +1,53 @@
+/** What marks hang from: points and lines in the galaxy's own frame, made once from the engine's records and arm law. Nothing here looks at a picture. */
+import type { generateProceduralSplats } from '../procedural';
+import { youngGroups } from '../physics/young-stars';
+import { evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, barTipRadius, spiralArmAngleAtR } from '../subsystems/galaxy-field';
+import { Word, metaArchetype, metaComponent, type ProceduralGalaxyParams } from '../types';
+import { name, noise1, unit } from './chance';
+import { evenOrder, faces, reachOf } from './order';
+
+const gauss = (n: number, lane: number) => Math.sqrt(-2 * Math.log(unit(n, lane))) * Math.cos(2 * Math.PI * unit(n, lane + 1));
+/** Anchors: n points drawn from the records' light. `heat` 0 to 10 on the star ramp, 11 and up for nebulae. */
+export interface Anchors { n: number; x: Float32Array; y: Float32Array; z: Float32Array; rank: Float32Array; big: Float32Array; heat: Uint8Array; id: Uint32Array }
+export type Points = Omit<Anchors, 'n' | 'rank'> & { n: number };
+/** The records' light cut into n equal shares, one point to each. Old disc light is gathered by the engine's own arm response; young light sits on the engine's young groups. */
+export function points(p: ProceduralGalaxyParams, g: ReturnType<typeof generateProceduralSplats>, n: number, seed: number): Points {
+  const s = g.splats, w = new Uint32Array(s.buffer), ctx = g.structureCtx, L = new Float64Array(g.count), alone = !ctx.placedPopulations, young = alone ? youngGroups(ctx) : undefined; let sum = 0;
+  for (let i = 0; i < g.count; i++) { const o = i * 16, m = w[o + Word.meta]!, a = s[o + Word.log_amp]!, c = metaComponent(m); if (c === 7 || c === 10) continue; L[i] = (a > 20 ? a : Math.log1p(Math.exp(a))) * (metaArchetype(m) === 2 ? 3 : 1); sum += L[i]!; }
+  // A colour picture shows young light stronger than its share in red: 45 % of what is drawn, when the galaxy forms stars as ours.
+  // A placed or torn galaxy has no groups of its own frame: its records carry everything.
+  const nY = young ? Math.round(n * Math.min(.45, .45 * (p.knots ?? .5) / .4)) : 0, nO = n - nY, big = Math.ceil(nO * 1.9), out = { n: 0, x: [] as number[], y: [] as number[], z: [] as number[], big: [] as number[], heat: [] as number[], id: [] as number[] };
+  let i = 0, run = 0, k = 0, kept = 0; const arm = Math.min(1.6, 1.1 + 1.2 * (p.armStrength ?? .5));
+  for (let q = 0; q < big; q++) { const want = (q + .5) / big * sum; while (i < g.count - 1 && run + L[i]! < want) { run += L[i]!; i++; k = 0; }
+    const o = i * 16, id = name(w[o + Word.seed_id]!, i, k++, seed), m = w[o + Word.meta]!, comp = metaComponent(m), arch = metaArchetype(m), a = [gauss(id, 1) * s[o + 4]!, gauss(id, 3) * s[o + 5]!, gauss(id, 5) * s[o + 6]!], [x, y, z, t] = [s[o + 8]!, s[o + 9]!, s[o + 10]!, s[o + 11]!];
+    const c = [2 * (y * a[2]! - z * a[1]!), 2 * (z * a[0]! - x * a[2]!), 2 * (x * a[1]! - y * a[0]!)];
+    const X = s[o]! + a[0]! + t * c[0]! + y * c[2]! - z * c[1]!, Y = s[o + 1]! + a[1]! + t * c[1]! + z * c[0]! - x * c[2]!, Z = s[o + 2]! + a[2]! + t * c[2]! + x * c[1]! - y * c[0]!, r = Math.hypot(X, Y);
+    if (alone && comp === 4 && arch === 6) { const pull = (.28 + arm * evalSpiralPotentialResponse(ctx, r, Math.atan2(Y, X))) / (.28 + arm) * 1.5; if (unit(id, 15) > pull) continue; } else if (unit(id, 15) > .53) continue;
+    kept++; out.x.push(X); out.y.push(Y); out.z.push(Z); out.id.push(id); out.big.push(arch === 3 ? 1 : arch === 2 ? 2 : 0);
+    out.heat.push(arch === 2 ? 11 + Math.floor(3 * unit(id, 9)) : arch === 3 ? 8 + Math.floor(3 * unit(id, 9)) : Math.min(10, Math.max(0, Math.round((comp < 3 ? 2 : 3.2 + 1.5 * Math.min(r, 2.5)) + 3 * (unit(id, 9) - .5))))); }
+  if (young && nY) { const R = young.rows, m = R.length / 5; let i = 0, run = 0, k = 0; const l = (i: number) => .5 * (R[5 * i + 3]! + R[5 * i + 4]!);
+    for (let q = 0; q < nY; q++) { const want = (q + .5) / nY; while (i < m - 1 && run + l(i) < want) { run += l(i); i++; k = 0; } const id = name(i, 5, k++, seed), knot = R[5 * i + 3]! > 0;
+      out.x.push(R[5 * i]! + R[5 * i + 2]! * gauss(id, 1)); out.y.push(R[5 * i + 1]! + R[5 * i + 2]! * gauss(id, 3)); out.z.push(young.stars[2 * i + 1]!); out.id.push(id); out.big.push(knot ? 1 : 0); out.heat.push(knot && unit(id, 8) < .3 ? 11 + Math.floor(3 * unit(id, 9)) : 7 + Math.floor(4 * unit(id, 9))); } }
+  const N = out.x.length; return { n: N, x: Float32Array.from(out.x), y: Float32Array.from(out.y), z: Float32Array.from(out.z), big: Float32Array.from(out.big), heat: Uint8Array.from(out.heat), id: Uint32Array.from(out.id) };
+}
+
+
+/** One line of the pen in space: m points, its place in the order (0 is always there), its weight, and whether it is an arm's ridge or its dust lane. */
+export interface Strand { at: Float32Array; id: number; order: number; weight: number; lane: boolean }
+export interface DrawnScene { anchors: Anchors; face: Uint16Array; star: Uint16Array; strands: Strand[] }
+
+/** Arms as a hand puts them down: one long line that is always there, others beside it that come where the arm is bright, and short ones along the dust lane. */
+export function strands(ctx: ReturnType<typeof generateProceduralSplats>['structureCtx']): Strand[] {
+  const p = ctx.params, out: Strand[] = [], arms = ctx.placedPopulations || p.armStrength < .05 || p.flocc > .75 || p.irregularMode ? 0 : Math.min(p.arms, ctx.arms.length), M = 72;
+  for (let k = 0; k < arms; k++) { const r0 = p.bar > .3 ? barTipRadius(ctx) : .22, r1 = Math.min(ctx.arms[k]!.rMax, 2.7); if (r1 <= r0) continue;
+    const lay = (id: number, a: number, b: number, side: number, order: number, weight: number, lane: boolean) => { const at = new Float32Array(3 * M); for (let i = 0; i < M; i++) { const q = a + (b - a) * i / (M - 1), r = r0 * (r1 / r0) ** q, th = spiralArmAngleAtR(ctx, k, r) + (lane ? evalSpiralKinematics(ctx, r).dustPhaseRad : 0) + (side * .06 * (1 + .6 * q) + .02 * noise1(id, 5 * q)) / Math.max(r, .2), x = r * Math.cos(th), y = r * Math.sin(th); at.set([x, y, evalYoungMidplaneZ(ctx, r, Math.atan2(y, x), x, y)], 3 * i); } out.push({ at, id, order, weight, lane }); };
+    for (let f = 0; f < 11; f++) { const id = name(900 + k, f, 3), a = f ? unit(id, 3) * .62 : 0; lay(id, a, f ? Math.min(1, a + .22 + .38 * unit(id, 4)) : 1, f ? (unit(id, 1) + unit(id, 2) - 1) * 2.4 : 0, f / 11 * .6, f ? 1.1 + unit(id, 7) : 1.9, false); }
+    for (let f = 0; f < 9; f++) { const id = name(950 + k, f, 4), a = (f + .6 * unit(id, 3)) / 9 * .9; lay(id, a, Math.min(1, a + .05 + .06 * unit(id, 4)), (unit(id, 1) - .5) * .9, .25 + .4 * unit(id, 5), .8 + .4 * unit(id, 7), true); } }
+  return out;
+}
+
+export function drawnScene(g: ReturnType<typeof generateProceduralSplats>, n: number, small: number, starDrawings: number): DrawnScene {
+  const p = g.structureCtx.params, P = points(p, g, n, p.seed); let far = 1; for (let i = 0; i < P.n; i += 7) far = Math.max(far, Math.min(24, Math.hypot(P.x[i]!, P.y[i]!)));
+  const rank = evenOrder(P.x, P.y, reachOf(P.x, P.y, far, 400), p.seed), anchors = { ...P, rank };
+  return { anchors, face: faces(P.x, P.y, rank, .32, small, 9), star: faces(P.x, P.y, rank, .9, starDrawings, 10), strands: strands(g.structureCtx) };
+}

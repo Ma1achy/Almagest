@@ -32,6 +32,7 @@ import { RendererOwner } from './renderer-owner';
 import { exposureSeed, detectorUniforms, idealCamera } from './observe/detector';
 import { trailSigmaPx } from './observe/artefacts';
 import { FilmPass, type FilmTimestamps } from './film/pass';
+import { DrawnStage } from './drawn/stage';
 import { TelescopePass } from './gpu/telescope';
 import type { PointSourceBuffer } from './gpu/scene-buffers';
 import {
@@ -678,6 +679,7 @@ export class RenderResources {
   private readonly volCompiler = new VolumetricLightingCompiler();
   private readonly dustVolume = new DustVolume();
   private body!: BodyPass;
+  private drawn?: DrawnStage;
   /**
    * Resolves when the next snapshot frame can be the converged image: the
    * brick tree's scene is built. A snapshot frame then marches every
@@ -909,6 +911,7 @@ export class RenderResources {
   }
 
   dispose() {
+    this.drawn?.destroy();
     this.film?.destroy();
     this.telescope?.destroy();
     this.dustVolume.destroy();
@@ -3058,6 +3061,7 @@ export class RenderResources {
     progressive = false,
   ): FrameTelemetry {
     obs = seenObs(params, camera, obs);
+    if (obs.drawn) obs = { ...obs, preferHdrDisplay: false, displayGamut: 'srgb' };
     const t0 = performance.now();
     const w = Math.max(64, Math.floor(camera.width));
     const h = Math.max(64, Math.floor(camera.height));
@@ -3145,7 +3149,10 @@ export class RenderResources {
     // The canvas is touched only by what draws on it: a frame given up before that leaves the old picture there.
     const context = this.context;
     let shown: GPUTexture | undefined, view_: GPUTextureView | undefined;
-    const target = () => view_ ??= (shown = context.getCurrentTexture()).createView();
+    const canvas = () => view_ ??= (shown = context.getCurrentTexture()).createView();
+    // A drawn mode reads the finished picture and writes the canvas itself. Until it has its marks the picture is shown.
+    const byHand = obs.drawn && (this.drawn ??= new DrawnStage(this.device, import.meta.env.BASE_URL)).prepare(this.lastModelKey!, params) ? this.drawn : undefined;
+    const target = byHand ? () => byHand.picture(w, h, this.format) : canvas;
     // Every frame is the converged dust march (as a readback is) unless the
     // caller redraws until settled: the session refines over frames instead.
     this.dustVolume.converge = snapshot || !progressive;
@@ -3175,6 +3182,7 @@ export class RenderResources {
       if (darkOnly(obs) || !guard) draw();
       else if (!guard.skips('dark matter')) guard.run('dark matter', draw);
     }
+    byHand?.encode(enc, canvas(), this.format, camera, obs.drawn!);
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;
@@ -3241,7 +3249,7 @@ export class RenderResources {
       hasTimestampQuery: this.hasTimestampQuery,
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
-      dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)),
+      dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)) || Boolean(obs.drawn && this.drawn?.waiting),
       opticsPending: this.telescope?.pending,
       detectorOnly: Boolean(idle),
     };

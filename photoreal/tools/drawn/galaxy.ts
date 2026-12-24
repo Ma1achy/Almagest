@@ -4,6 +4,7 @@ import { barTipRadius, evalSpiralKinematics, evalSpiralPotentialResponse, evalYo
 import { youngGroups } from '../../src/photometric/physics/young-stars';
 import { Word, metaArchetype, metaComponent } from '../../src/photometric/types';
 import { name, unit } from '../../src/photometric/drawn/chance';
+import { points, type Anchors, type Points } from '../../src/photometric/drawn/anchors';
 import { evenOrder, reachOf, wovenOrder } from '../../src/photometric/drawn/order';
 
 export interface Eye { incl: number; az: number; dist: number; focal: number; w: number; h: number; look?: [number, number, number]; roll?: number }
@@ -13,32 +14,9 @@ export const project = (e: Eye, x: number, y: number, z: number): [number, numbe
   const cr = Math.cos(e.roll ?? 0), sr = Math.sin(e.roll ?? 0), a = u * cr - up * sr, b = u * sr + up * cr;
   return [e.w / 2 + a * s, e.h / 2 - b * s, d, s];
 };
-const gauss = (n: number, lane: number) => Math.sqrt(-2 * Math.log(unit(n, lane))) * Math.cos(2 * Math.PI * unit(n, lane + 1));
 
-/** Anchors: n points drawn from the records' light. `heat` 0 to 10 on the star ramp, 11 and up for nebulae. */
-export interface Anchors { n: number; x: Float32Array; y: Float32Array; z: Float32Array; rank: Float32Array; big: Float32Array; heat: Uint8Array; id: Uint32Array }
+export type { Anchors };
 export interface Galaxy { anchors: Anchors; sky: Points; chi: number; rTip: number; bar: number; barTurn: number; dustPhase(r: number): number; tau(x: number, y: number): number; dustZ(x: number, y: number): number; arm(k: number, r: number): number; arms: number; rEnd: number[] }
-
-type Points = Omit<Anchors, 'n' | 'rank'> & { n: number };
-/** The records' light cut into n equal shares, one point to each. Old disc light is gathered by the engine's own arm response; young light sits on the engine's young groups. */
-function points(p: any, g: ReturnType<typeof generateProceduralSplats>, n: number, seed: number): Points {
-  const s = g.splats, w = new Uint32Array(s.buffer), ctx = g.structureCtx, L = new Float64Array(g.count), young = youngGroups(ctx); let sum = 0;
-  for (let i = 0; i < g.count; i++) { const o = i * 16, m = w[o + Word.meta]!, a = s[o + Word.log_amp]!, c = metaComponent(m); if (c === 7 || c === 10) continue; L[i] = (a > 20 ? a : Math.log1p(Math.exp(a))) * (metaArchetype(m) === 2 ? 3 : 1); sum += L[i]!; }
-  // A colour picture shows young light stronger than its share in red: 45 % of what is drawn, when the galaxy forms stars as ours.
-  const nY = young ? Math.round(n * Math.min(.45, .45 * (p.knots ?? .5) / .4)) : 0, nO = n - nY, big = Math.ceil(nO * 1.9), out = { n: 0, x: [] as number[], y: [] as number[], z: [] as number[], big: [] as number[], heat: [] as number[], id: [] as number[] };
-  let i = 0, run = 0, k = 0, kept = 0; const arm = Math.min(1.6, 1.1 + 1.2 * (p.armStrength ?? .5));
-  for (let q = 0; q < big; q++) { const want = (q + .5) / big * sum; while (i < g.count - 1 && run + L[i]! < want) { run += L[i]!; i++; k = 0; }
-    const o = i * 16, id = name(w[o + Word.seed_id]!, i, k++, seed), m = w[o + Word.meta]!, comp = metaComponent(m), arch = metaArchetype(m), a = [gauss(id, 1) * s[o + 4]!, gauss(id, 3) * s[o + 5]!, gauss(id, 5) * s[o + 6]!], [x, y, z, t] = [s[o + 8]!, s[o + 9]!, s[o + 10]!, s[o + 11]!];
-    const c = [2 * (y * a[2]! - z * a[1]!), 2 * (z * a[0]! - x * a[2]!), 2 * (x * a[1]! - y * a[0]!)];
-    const X = s[o]! + a[0]! + t * c[0]! + y * c[2]! - z * c[1]!, Y = s[o + 1]! + a[1]! + t * c[1]! + z * c[0]! - x * c[2]!, Z = s[o + 2]! + a[2]! + t * c[2]! + x * c[1]! - y * c[0]!, r = Math.hypot(X, Y);
-    if (comp === 4 && arch === 6) { const pull = (.28 + arm * evalSpiralPotentialResponse(ctx, r, Math.atan2(Y, X))) / (.28 + arm) * 1.5; if (unit(id, 15) > pull) continue; } else if (unit(id, 15) > .53) continue;
-    kept++; out.x.push(X); out.y.push(Y); out.z.push(Z); out.id.push(id); out.big.push(arch === 3 ? 1 : arch === 2 ? 2 : 0);
-    out.heat.push(arch === 2 ? 11 + Math.floor(3 * unit(id, 9)) : arch === 3 ? 8 + Math.floor(3 * unit(id, 9)) : Math.min(10, Math.max(0, Math.round((comp < 3 ? 2 : 3.2 + 1.5 * Math.min(r, 2.5)) + 3 * (unit(id, 9) - .5))))); }
-  if (young && nY) { const R = young.rows, m = R.length / 5; let i = 0, run = 0, k = 0; const l = (i: number) => .5 * (R[5 * i + 3]! + R[5 * i + 4]!);
-    for (let q = 0; q < nY; q++) { const want = (q + .5) / nY; while (i < m - 1 && run + l(i) < want) { run += l(i); i++; k = 0; } const id = name(i, 5, k++, seed), knot = R[5 * i + 3]! > 0;
-      out.x.push(R[5 * i]! + R[5 * i + 2]! * gauss(id, 1)); out.y.push(R[5 * i + 1]! + R[5 * i + 2]! * gauss(id, 3)); out.z.push(young.stars[2 * i + 1]!); out.id.push(id); out.big.push(knot ? 1 : 0); out.heat.push(knot && unit(id, 8) < .3 ? 11 + Math.floor(3 * unit(id, 9)) : 7 + Math.floor(4 * unit(id, 9))); } }
-  const N = out.x.length; return { n: N, x: Float32Array.from(out.x), y: Float32Array.from(out.y), z: Float32Array.from(out.z), big: Float32Array.from(out.big), heat: Uint8Array.from(out.heat), id: Uint32Array.from(out.id) };
-}
 
 export function galaxy(preset: string, seed: number, n: number, order: 'woven' | 'even' | 'chance' = 'even', over: object = {}): Galaxy {
   const p = defaultParams({ ...(PRESETS as any)[preset], seed, ...over }), g = generateProceduralSplats(p), ctx = g.structureCtx, gas = ctx.gas, P = points(p, g, n, seed), rank = order === 'chance' ? Float32Array.from(P.id, i => unit(i, 77)) : order === 'woven' ? wovenOrder(P.x, P.y, 5, seed) : new Float32Array(P.n);

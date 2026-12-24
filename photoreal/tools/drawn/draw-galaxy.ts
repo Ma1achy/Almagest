@@ -3,13 +3,19 @@ import { Cells, coverOf, grown } from '../../src/photometric/drawn/tone';
 import { InkPage, type Sheet, type Rgb } from '../../src/photometric/drawn/page';
 import { MODES, biteOf, compose, toothOf, type Mode, type Texture } from '../../src/photometric/drawn/paper';
 import { name, noise1, unit } from '../../src/photometric/drawn/chance';
-import { byHand } from '../../src/photometric/drawn/hand';
+import { byHand, setHand } from '../../src/photometric/drawn/hand';
+import { Hand } from '../../src/photometric/drawn/grow';
+import { faces } from '../../src/photometric/drawn/order';
+import { existsSync, readFileSync } from 'node:fs';
 import { dustPlane, project, shown, type Eye, type Galaxy } from './galaxy';
 import { paper, sheet } from './files';
 
-export interface Kit { dots: ReturnType<typeof sheet>; knots: Sheet; stars: ReturnType<typeof sheet>; cores: ReturnType<typeof sheet>; strokes: ReturnType<typeof sheet>; tooth: Float32Array; tex: Texture; small: number[]; large: number[] }
-export function kit(): Kit { const dots = sheet('dots'), size = dots.meta.size as number[], all = size.map((s, i) => ({ s, i }));
-  return { dots, knots: sheet('knots'), stars: sheet('stars'), cores: sheet('cores'), strokes: sheet('strokes'), tooth: toothOf(512, 3), tex: paper(), small: all.filter(a => a.s < 15).map(a => a.i), large: all.filter(a => a.s >= 13).map(a => a.i) }; }
+export interface Kit { dots: ReturnType<typeof sheet>; knots: Sheet; stars: ReturnType<typeof sheet>; cores: ReturnType<typeof sheet>; strokes: ReturnType<typeof sheet>; tooth: Float32Array; tex: Texture; small: number[]; large: number[]; hand?: Hand; /** Share of marks that are the owner's own drawings; the rest are grown. */ own: number }
+/** With SHEETS and HAND set: the marks of the second reading of the scans, and the hand learned from them. */
+export function kit(): Kit { const N = process.env.SHEETS, own = +(process.env.OWN ?? .35), T = { tooth: toothOf(512, 3), tex: paper() };
+  if (N && existsSync(N + '/dots.json')) { const dots = sheet('dots', N), size = dots.meta.extent as number[], all = size.map((s, i) => ({ s, i })), hand = process.env.HAND ? new Hand(JSON.parse(readFileSync(process.env.HAND, 'utf8'))) : undefined; setHand(hand ?? null); dots.meta.size = size.map(s => s * 32 * 4 / 64); return { ...T, dots, knots: sheet('knots', N), stars: sheet('stars', N), cores: sheet('cores', N), strokes: sheet('strokes', N), small: all.filter(a => a.s < 6.5).map(a => a.i), large: all.filter(a => a.s >= 6.5).map(a => a.i), hand, own }; }
+  const dots = sheet('dots'), size = dots.meta.size as number[], all = size.map((s, i) => ({ s, i }));
+  return { dots, knots: sheet('knots'), stars: sheet('stars'), cores: sheet('cores'), strokes: sheet('strokes'), ...T, own: 1, small: all.filter(a => a.s < 15).map(a => a.i), large: all.filter(a => a.s >= 13).map(a => a.i) }; }
 
 export interface Ask { lines?: boolean; pen?: number; gain?: number; colour?: boolean; dotsOnly?: boolean }
 export function drawGalaxy(g: Galaxy, e: Eye, mode: Mode, K: Kit, ask: Ask = {}) {
@@ -24,6 +30,7 @@ export function drawGalaxy(g: Galaxy, e: Eye, mode: Mode, K: Kit, ask: Ask = {})
     S[i] = pen * near * (F[i] === 2 ? 11 + 9 * u * u : F[i] === 1 ? 7 + 6 * u : 2.1 + 2.3 * u ** 2.5);
     cells.offer(x, y, t * S[i]! ** 2 * (F[i] === 2 ? .16 : F[i] === 1 ? .4 : .8)); }
   cells.finish();
+  const face = faces(A.x, A.y, A.rank, .32, K.small.length, 9), star = faces(A.x, A.y, A.rank, .9, K.stars.count, 10);
   let kept = 0; const set = K.dots.meta.size as number[];
   const line = (at: (s: number) => [number, number, number] | null, n: number, draw: (q: number[], cut: number, d: number) => void) => { let q: number[] = [], c = 0, d = 0, m = 0; const go = () => { if (q.length > 7) draw(q, c / m, d / m); q = []; c = d = m = 0; };
     for (let i = 0; i <= n; i++) { const p = at(i / n); if (!p) { go(); continue; } const [x, y, z] = project(e, p[0], p[1], p[2]); if (z < 0) { go(); continue; } q.push(x, y); c += x > 0 && y > 0 && x < e.w && y < e.h ? L[Math.floor(y) * e.w + Math.floor(x)]! * dust.at(x, y, z) ** .5 : 0; d += z; m++; } go(); };
@@ -38,8 +45,9 @@ export function drawGalaxy(g: Galaxy, e: Eye, mode: Mode, K: Kit, ask: Ask = {})
             const set = f % 4 === 1 ? long : faint, row = set[Math.floor(unit(id, 6) * set.length)]!; let len = 0; for (let i = 1; i < n; i++) len += Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!); page.ribbon(K.strokes, row, { x, y, w, n }, 0, Math.max(1, Math.round(len / (h * 11))), mode.ink, amp, bite); }
           else page.stroke(byHand(q, pen * near * (f ? 1.1 + unit(id, 7) : 1.9) * Math.sqrt(amp), id, 1.6), mode.ink, 1, bite); }); } } }
   for (let i = 0; i < A.n; i++) { if (!S[i]) continue; const id = A.id[i]!, s = grown(A.rank[i]! / T[i]!, cells.at(X[i]!, Y[i]!)); if (!s) continue; kept++; const side = S[i]! * Math.sqrt(s);
-    if (F[i] === 2) { const a = (unit(id, 22) - .5) * .7, k = side * 1.15; page.stamp(K.stars, Math.floor(unit(id, 23) * K.stars.count), X[i]!, Y[i]!, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), col(A.heat[i]!), 1, bite); }
-    else { const pool = F[i] ? K.large : K.small, c = pool[Math.floor(unit(id, 21) * pool.length)]!, a = unit(id, 22) * 6.283, k = side * 32 / set[c]!; page.stamp(K.dots, c, X[i]!, Y[i]!, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), col(A.heat[i]!), 1, bite); } }
+    if (F[i] === 2) { const a = (unit(id, 22) - .5) * .7, k = side * 1.15; page.stamp(K.stars, star[i]!, X[i]!, Y[i]!, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), col(A.heat[i]!), 1, bite); }
+    else if (K.hand && unit(id, 40) > K.own) { const pt = F[i] ? 8 : 3.2 + 2 * unit(id, 41), b = K.hand.dot(pt, id); page.blot(b, X[i]!, Y[i]!, side * .5 * (b.size / pt), unit(id, 22) * 6.283, col(A.heat[i]!), 1, bite); }
+    else { const pool = F[i] ? K.large : K.small, c = F[i] ? pool[Math.floor(unit(id, 21) * pool.length)]! : K.small[face[i]!]!, a = unit(id, 22) * 6.283, k = side * 32 / set[c]!; page.stamp(K.dots, c, X[i]!, Y[i]!, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), col(A.heat[i]!), 1, bite); } }
   // The heart: one of the owner's core drawings, as large as the place where dots would run together anyway. It lies in the plane and turns with it.
   if (!ask.dotsOnly) { const [x, y, d] = project(e, 0, 0, 0); if (d > 0 && x > 0 && y > 0 && x < e.w && y < e.h) { const k = Math.min(3.4 * (g.bar ? .13 : .1) * e.focal / d, 150 * pen), ci = Math.max(.7, Math.abs(Math.cos(e.incl))), a = -e.az, q = K.cores.meta.style as string[], solid = [0, 7, 2, 11, 12, 16]; void q; const i = solid[name(g.anchors.id[0]!, 5) % solid.length]!, ca = Math.cos(a), sa = Math.sin(a); page.stamp(K.cores, i, x, y, k * ca, k * sa * ci, -k * sa, k * ca * ci, mode.colour || ask.colour ? mode.inks[1]! : mode.ink, 1, bite); } }
   return { page, L, cover, kept, X, Y };

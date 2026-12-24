@@ -53,3 +53,13 @@ const PERM = [0, 1, 2, 3].flatMap(a => [0, 1, 2, 3].filter(b => b !== a).flatMap
 export function evenness(x: number[], y: number[], w: number, h: number): number {
   let s = 0, n = 0; const edge = .6 * Math.sqrt(w * h / x.length); for (let i = 0; i < x.length; i++) { if (x[i]! < edge || y[i]! < edge || x[i]! > w - edge || y[i]! > h - edge) continue; let d = 1e9; for (let j = 0; j < x.length; j++) if (j !== i) d = Math.min(d, (x[i]! - x[j]!) ** 2 + (y[i]! - y[j]!) ** 2); s += Math.sqrt(d); n++; } return s / n / (.5 * Math.sqrt(w * h / x.length));
 }
+
+/**
+ * Which of `n` originals each point shows, so that none stands near itself: the plane is cut in squares, sixteen kinds in a 4 x 4 pattern, each kind with its own
+ * sixteenth of the originals, dealt in the points' order. The same drawing comes back three squares away at the nearest, or after n / 16 others in its square.
+ */
+export function faces(x: ArrayLike<number>, y: ArrayLike<number>, rank: ArrayLike<number>, square: number, n: number, seed: number): Uint16Array {
+  const m = x.length, out = new Uint16Array(m), by = Uint32Array.from({ length: m }, (_, i) => i).sort((a, b) => rank[a]! - rank[b]!), dealt = new Map<number, number>(), own = Math.floor(n / 16), deck = Uint16Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const j = Math.floor(unit(seed, i) * (i + 1)), t = deck[i]!; deck[i] = deck[j]!; deck[j] = t; }
+  for (const i of by) { const u = Math.floor(x[i]! / square), v = Math.floor(y[i]! / square), k = (u + 30000) * 60001 + v + 30000, c = dealt.get(k) ?? 0; dealt.set(k, c + 1); const kind = (u & 3) * 4 + (v & 3); out[i] = deck[kind * own + (c + Math.floor(unit(seed + 1, k % 1e9) * own)) % own]!; }
+  return out;
+}

@@ -1,4 +1,5 @@
 import { noise1, unit } from './chance';
+import type { Hand } from './grow';
 
 /**
  * How the owner's pen behaves, measured in the scans (docs/drawn-modes.md, part 7; tools/drawn/measure.py). Middle values; the
@@ -13,8 +14,13 @@ export const HAND = {
 
 export interface Stroke { x: Float32Array; y: Float32Array; w: Float32Array; n: number }
 
+let learned: Hand | null = null;
+/** From now on every line is grown from the learned hand; without one, from the middle values above. */
+export const setHand = (h: Hand | null) => { learned = h; };
+
 /** Gives a clean path the owner's weight and wander. Everything is read along the line's own length, in line widths from its start: `from` lets it begin later. */
 export function byHand(path: ArrayLike<number>, width: number, seed: number, wobble = 1, from = 0): Stroke {
+  if (learned && !from) return learned.stroke(path, width, seed, 'any', Math.min(wobble, 1.3));
   const n = path.length / 2, x = new Float32Array(n), y = new Float32Array(n), w = new Float32Array(n), s = new Float32Array(n);
   for (let i = 1; i < n; i++) s[i] = s[i - 1]! + Math.hypot(path[2 * i]! - path[2 * i - 2]!, path[2 * i + 1]! - path[2 * i - 1]!);
   const len = s[n - 1]! || 1, soft = Math.min(.35 * len, 6 * width);
