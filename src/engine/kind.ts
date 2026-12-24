@@ -9,6 +9,7 @@ import type { Moment } from '../universe/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from './fields/index';
 import type { Job } from './jobs';
 import type { MaterialRow } from './matter/types';
+import type { Way } from './way';
 import type { BlockValues, RowSpec, RowValues } from './rows';
 
 export type Quat = readonly [x: number, y: number, z: number, w: number];
@@ -21,6 +22,8 @@ export interface Place {
   offset: Vec3;
   /** How its own axes lie in the frame. Get it from `standing(up, heading)` (stand.ts), never from the frame's axes: they are left-handed and a thing's are not. */
   turn: Quat;
+  /** It moves: an ellipse, or a round over the land (way.ts). `offset` and `turn` are then what the way counts from. */
+  way?: Way;
 }
 
 /** The part of a frame that is filled at one go. On a ground: a face of the cube, 2^level cells to a side, `at` = face, column, row. Elsewhere a cube of `at`. */

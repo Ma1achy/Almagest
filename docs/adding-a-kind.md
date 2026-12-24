@@ -91,6 +91,11 @@ const height = ctx.fields.at('land.height', { body: ctx.body.id, dir });
 
 An item's `place` is a frame's id (`cell.frame`), an offset in it and `standing(up, heading)` from `src/engine/stand.ts`, which puts the item's z upright. Things are made on right-handed axes; do not build a turn from the frame's axes by hand.
 
+**What moves** has a `way` in its place (`src/engine/way.ts`): a function of the clock, never a new item or a step a frame, so any moment can be jumped to.
+
+- `orbitWay(system, about, elements, flip, keeps)`: an ellipse round a body, by the same law and from the same equator as its moons. The frame is the body's own that does not turn with it (`<system>/<body>`). `keeps: 'world'` holds z away from the world and x along the way, `'push'` holds z along the way, `'stars'` keeps the stance.
+- `{ way: 'land', knots, at, periodS, phase }`: a closed round over the ground, x forward. The knots are metres on the thing's own axes at `offset`, at the height the ground has there (your `place` reads it). Two knots at one place: it stands there and turns. `onLand(way, t)` gives the kind's `time` its speed and heading, for the stride. The item belongs to its cell wherever it walks: keep the round well inside the layer's reach, and under a kilometre across.
+
 `cover` says how much of the ground lies under crowns, how high they are, and how much of the sky's light comes down: what a low plant wants to know, or a tree about its neighbours. `tree` owns it. It is a mean about the place, not one crown's shade.
 
 Until somebody owns a field it answers for a flat, dry, mild, grey world (`src/engine/fields/stubs.ts`), so you can begin before your neighbours exist. If your kind owns or changes a field, say so in `fields`; two owners, or fields that wait for one another in a ring, stop the start with the names.

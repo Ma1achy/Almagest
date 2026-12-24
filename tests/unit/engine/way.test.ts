@@ -1,0 +1,74 @@
+// Places that move with the clock (src/engine/way.ts): the worlds' own law for an ellipse, and a closed round over land.
+import { describe, expect, it } from 'vitest';
+import { onLand, orbitWay, placeAt, type LandWay } from '../../../src/engine/way';
+import { FramesNow, seen } from '../../../src/engine/items';
+import { template, greyBall } from '../../../src/kinds/template/index';
+import { Things } from '../../../src/engine/things';
+import { outward, placed } from '../../../src/photometric/body/system';
+import { SECOND, steps } from '../../../src/universe/clock';
+import { makeSystem } from '../../../src/universe/systems/make';
+import { periodOf } from '../../../src/universe/systems/record';
+import { places } from '../../../src/universe/systems/orbit';
+import { sceneFrame } from '../../../src/photometric/scene/frames';
+import { childFrame } from '../../../src/core/frames';
+import { host, later, stage } from './stage';
+type V3 = readonly [number, number, number];
+const away = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const det = ([a, b, c]: [V3, V3, V3]) => a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+const FLAT = [0, 0, 0, 1] as const;
+
+describe('on an ellipse', () => {
+  const s = makeSystem({ seed: 11, mass: 1, age: 4.5, metals: 0 }), moon = s.bodies.find(b => b.kind === 'moon' && b.orbit!.e > 0)!, flip = outward(s);
+  it('goes the way a moon with the same elements goes, at any time', () => {
+    // A moon has a mass of its own, which shortens its year: that alone is taken over.
+    const w = { ...orbitWay(s, moon.about!, moon.orbit!, flip), periodS: periodOf(s, moon.id) };
+    for (const t of [0, 1e5, 3.3e7, -8e9, 1e17]) { const all = places(s, steps(t)), a = all.get(moon.id)!, b = all.get(moon.about!)!, want = flip(a.map((x, i) => x - b[i]!)), got = placeAt({ frame: 'x', offset: [0, 0, 0], turn: FLAT, way: w }, steps(t), 1).offset; expect(away(got, want) / moon.orbit!.a).toBeLessThan(1e-7); }
+  });
+  it('keeps its stance: one side to the world, or along its way, never mirrored', () => {
+    const o = { a: 7e6, e: .3, inc: .9, node: 2, peri: 1, phase: .2 };
+    for (const keeps of ['world', 'push', 'stars'] as const) {
+      const place = { frame: 'x', offset: [0, 0, 0] as [number, number, number], turn: FLAT, way: orbitWay(s, moon.about!, o, flip, keeps) }, first = placeAt(place, 0n, 1);
+      for (let i = 0; i < 40; i++) {
+        const t = steps(i * 211.7), now = placeAt(place, t, 1), next = placeAt(place, t + SECOND, 1), r = Math.hypot(...now.offset), up = now.offset.map(x => x / r) as unknown as V3, step = away(now.offset, next.offset), go = next.offset.map((x, k) => (x - now.offset[k]!) / step) as unknown as V3;
+        expect(det(now.own)).toBeCloseTo(-1, 9);
+        if (keeps === 'world') { expect(dot(now.own[2], up)).toBeCloseTo(1, 9); expect(dot(now.own[0], go)).toBeGreaterThan(.9); expect(Math.abs(dot(now.own[1], go))).toBeLessThan(1e-3); }
+        if (keeps === 'push') { expect(dot(now.own[2], go)).toBeCloseTo(1, 5); expect(dot(now.own[0], up)).toBeGreaterThan(.9); }
+        if (keeps === 'stars') expect(now.own).toEqual(first.own);
+      }
+    }
+  });
+  it('goes the same way round as the worlds do in the scene', () => {
+    const frame = childFrame(sceneFrame(10), { id: 'sys', kind: 'system', unitPc: 3.2407792894443648e-17, offset: [0, 0, 0], radius: 1e14 }), at = (t: bigint) => { const b = placed(s, frame, t, null, 99).spheres, p = (id: string) => b.find(x => x.id === id)?.position; return [p(moon.id), p(moon.about!)] as const; };
+    const [m, p] = at(0n); if (!m || !p) throw new Error('The moon is not among the few that are drawn: take another seed');
+    const w = orbitWay(s, moon.about!, moon.orbit!, flip), got = placeAt({ frame: 'x', offset: p, turn: FLAT, way: w }, 0n, 1).offset; expect(away(got, m) / moon.orbit!.a).toBeLessThan(1e-6);
+  });
+});
+
+describe('a round over land', () => {
+  const w: LandWay = { way: 'land', periodS: 100, phase: 0, knots: [[0, 0, 0], [10, 0, .5], [20, 5, 1], [20, 5, 1], [5, 20, 0]], at: [0, .15, .3, .6, .8] }, turnOf = (a: number, b: number) => Math.abs(a - b - 2 * Math.PI * Math.round((a - b) / (2 * Math.PI)));
+  it('passes each knot at its time, is where it was a round later, and stands where it is told to', () => {
+    w.knots.forEach((k, i) => expect(away(onLand(w, steps(w.at[i]! * 100) + 1n).at, k)).toBeLessThan(1e-6)); expect(onLand(w, steps(37))).toEqual(onLand(w, steps(37 + 100 * 1024)));
+    for (const t of [31, 45, 59]) expect(onLand(w, steps(t))).toMatchObject({ at: [20, 5, 1], speed: 0 });
+  });
+  it('never jumps, nor does the way it is headed; it goes where it is headed, at the speed it says', () => {
+    let last = onLand(w, 0n); for (let t = .02; t <= 100.02; t += .02) {
+      const now = onLand(w, steps(t)), gone = away(now.at, last.at); expect(gone).toBeLessThan(.05); expect(turnOf(now.heading, last.heading)).toBeLessThan(.05);
+      expect(Math.abs(gone / .02 - (now.speed + last.speed) / 2)).toBeLessThan(.02);
+      if (gone > .002) expect(turnOf(Math.atan2(now.at[1] - last.at[1], now.at[0] - last.at[0]), now.heading)).toBeLessThan(.05); last = now;
+    }
+  });
+  it('refuses what is no round', () => { for (const bad of [{ knots: [[0, 0, 0]], at: [0] }, { at: [0, .3, .2, .6, .8] }, { at: [.1, .15, .3, .6, .8] }, { knots: Array(5).fill([1, 1, 1]) }]) expect(() => onLand({ ...w, ...bad } as LandWay, 0n)).toThrow(RangeError); });
+});
+
+describe('in the picture', () => {
+  it('stands where its way is at the scene\'s moment, and things that do not move stay to the last bit', () => {
+    const s = stage(20), x = new Things(), still = s.ball(0), goes = { ...s.ball(1), place: { ...s.ball(1).place, way: { way: 'land', periodS: 10, phase: 0, knots: [[0, 0, 0], [4, 0, 0]], at: [0, .5] } as LandWay } }; x.index.put(s.cell, template, [still, goes]);
+    const at = (t: bigint) => [...x.index.all()].map(e => seen(e, new FramesNow(s.camera, s.frames, t))!), [a0, b0] = at(0n), [a5, b5] = at(steps(5));
+    expect(a5!.at).toEqual(a0!.at); expect(b0!.at).toEqual(a0!.at); expect(away(b5!.at, a0!.at)).toBeCloseTo(4, 4); expect(b5!.offset).not.toEqual(still.place.offset);
+  });
+  it('is shaded anew as it goes, and not while the clock stands', async () => {
+    const s = stage(8), t = host(s), ball = { ...s.ball(0), data: greyBall(1), place: { ...s.ball(0).place, way: { way: 'land', periodS: 10, phase: 0, knots: [[0, 0, 0], [1, 0, 0]], at: [0, .5] } as LandWay } };
+    t.things.put(s.cell, template, [ball]); t.write(); await later(); t.write(); await later(); t.write(); t.h.encodeSun(t.enc); t.write(); expect(t.h.shades).toBe(false);
+    s.scene.time = steps(1); t.write(); expect(t.h.shades).toBe(true);
+  });
+});

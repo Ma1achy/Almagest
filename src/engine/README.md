@@ -13,6 +13,7 @@ Parts shared by every kind of thing, as [`docs/modules.md`](../../docs/modules.m
 | `jobs`, `crew`, `builds` | one queue for work in workers, open to anybody with an id and a list of jobs, one for work on the graphics card; the largest error on the screen first |
 | `compose` | joins a kind's shader functions with what the engine gives them |
 | `things` | what stands in the world, apart from any device |
+| `way` | places that move with the clock: an ellipse by the worlds' own law, a round over the land |
 | `stand` | how a thing's right-handed axes lie in the scene's left-handed frames |
 | `surface/` | the host: chooses, keeps rows and meshes in one pool, sees with four samples a pixel in eight strips, lights, and joins with the spheres' layer |
 | `light/` | the sun view: what things near the eye hide from the strongest sun. `view_share` is the one call every shader that lights ground or things multiplies its direct light by |
