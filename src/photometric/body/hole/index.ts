@@ -1,0 +1,28 @@
+/**
+ * Disc of gas round a fed black hole: every bit of it a black body at its own temperature, seen on bent rays. From exp/hole-disc (offline form: cloud/disc-volume-4).
+ * The disc's numbers come from its Rust core (core/, hole-disc.wasm); src/shaders/photometric/body/hole/disc.wgsl is its gas; layer.ts draws it.
+ */
+import { DiscTables } from './core';
+import { lnStar } from './far';
+
+/** Lengths in GM/c^2. The inner edge is not stored: it follows from the spin. */
+export interface HoleDisc { massSun: number; spin: number; eddington: number; outerRg: number; depth: number; height: number; stress: number; cells: number; smallest: number; calm: number; torn: number; seed: number }
+const RG_M = 1476.625;
+export const gravityM = (massSun: number) => RG_M * massSun;
+/** The thin orange disc that was agreed on. Depth, height and lumps are chosen, not yet a law of the feeding rate. */
+export const thinDisc = (massSun: number, eddington: number, outerRg: number, seed: number): HoleDisc =>
+  ({ massSun, spin: 0, eddington, outerRg, depth: 0.4, height: 0.035, stress: 0.02, cells: 10, smallest: 0.2, calm: 1.75, torn: 1.55, seed });
+
+let wasm: Promise<ArrayBuffer> | null = null;
+/** Read when the first disc comes, never at the start. */
+const code = () => wasm ??= fetch(new URL('./hole-disc.wasm', import.meta.url)).then(r => { if (!r.ok) throw new Error(`The disc's core did not come: ${r.status}`); return r.arrayBuffer(); }).catch((e: unknown) => { wasm = null; throw e; });
+/** For a test or a worker that has the bytes already. */
+export const useCore = (bytes: ArrayBuffer) => { wasm = Promise.resolve(bytes); };
+export const makeTables = async (r: HoleDisc) => DiscTables.make(await code(), [r.massSun, r.eddington, r.spin, r.outerRg, r.depth, r.height, r.stress, r.cells, r.smallest, r.calm, r.torn, r.seed]);
+
+/** No gas beyond this, GM/c^2: the torn rim reaches past the outer radius. */
+export const reachRg = (r: HoleDisc) => 1.5 * r.outerRg;
+/** Kelvin that nothing in the disc passes as seen: the unit of its light in memory is made from it before anything is filled. */
+export const hottest = (r: HoleDisc) => Math.exp(lnStar(r) + 0.3);
+/** The shadow's edge, GM/c^2, without spin: the root of 27. */
+export const SHADOW_RG = Math.sqrt(27);

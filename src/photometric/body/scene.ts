@@ -10,6 +10,7 @@ import { sceneFrame } from '../scene/frames';
 import { thinAir, type Air } from './air';
 import type { V3 } from './light';
 import type { StarLook } from './star';
+import { gravityM, SHADOW_RG, thinDisc, type HoleDisc } from './hole/index';
 import type { Ring } from '../../universe/systems/record';
 import { finestLevel } from './land/cube';
 import { groundHeight, world, type Land } from './land/relief';
@@ -22,6 +23,8 @@ export interface Sphere {
   temperatureK: number;
   /** Of a star: what covers it, drawn where it is wide enough (star.ts). Without it a star is an even disc. */
   star?: StarLook;
+  /** Of a black hole with a disc of gas (hole/layer.ts). `axes`: the disc's own, right-handed as one sees them, as rows on the scene's axes; its pole last, and its gas turns from the first to the second. */
+  hole?: { disc: HoleDisc; axes: number[] };
   /** Share of light a lit sphere sends back, the same in all directions and bands. A sphere without it is a star. */
   albedo?: number;
   /** Thermal inertia of a lit sphere without ground, J m-2 K-1 s-1/2; as the Moon's soil when absent. */
@@ -65,6 +68,17 @@ export function radiance(temperatureK: number, um: number, z = 0): number {
  */
 export const limbDarkening = (teffK: number, um: number, z = 0): number =>
   1 - radiance(teffK * 0.5 ** 0.25, um, z) / radiance(teffK * 1.25 ** 0.25, um, z);
+
+/** The ball a fed hole is among the others: as wide as its shadow, as warm as makes up for all the disc sends out. */
+export function holeSphere(id: string, position: V3, disc: HoleDisc, axes: number[]): Sphere {
+  const radiusM = SHADOW_RG * gravityM(disc.massSun), watts = disc.eddington * 1.257e31 * disc.massSun;
+  return { id, position, radiusM, temperatureK: (watts / (4 * Math.PI * radiusM ** 2 * 5.670374e-8)) ** .25, hole: { disc, axes } };
+}
+/** A hole with its thin disc alone, the pole toward the galaxy's north. 4.5e10 suns: gas round so heavy a one is no warmer than a star's skin, so it glows orange. */
+export function fedHole(massSun = 4.5e10, eddington = 1e-4, seed = 1): BodyScene {
+  const disc = thinDisc(massSun, eddington, 26, seed), frame = childFrame(sceneFrame(MILKY_WAY_KPC_PER_UNIT), { id: 'fed-hole', kind: 'system', unitPc: PC_PER_KM / 1e3, offset: [0, 0, 0], radius: 1e4 * gravityM(massSun) });
+  return { frame, time: 0n, detailed: 2, spheres: [holeSphere('hole', [0, 0, 0], disc, [1, 0, 0, 0, -1, 0, 0, 0, 1])] };
+}
 
 /** Share sent back at a wavelength, um, by a table of a sphere. */
 export function sentAt(table: NonNullable<Sphere['reflects']>, um: number): number {

@@ -18,6 +18,7 @@ import { greyGlow } from './warm';
 import { partsKey, readyFor, withParts, type PartLayer, type TracePart } from './parts';
 import { RingLayer } from './ring';
 import { StarLayer } from './star';
+import { HoleLayer } from './hole/layer';
 import { COLUMNS, ROWS } from './land/heat';
 
 export const bodyTraceCode = (parts: readonly TracePart[] = []) => withParts(resolveWgslModule('body/trace.wgsl', {
@@ -29,9 +30,10 @@ const STRIPS = 8;
 /** Pixels kept round a covered disc where the march still runs: the raster and the tent read that far. */
 const MARGIN_PX = 8;
 
-const PARTS: { wanted(scene: BodyScene): boolean; make(device: GPUDevice): PartLayer }[] = [
+const PARTS: { wanted(scene: BodyScene): boolean; make(device: GPUDevice, ready: () => void): PartLayer }[] = [
   { wanted: s => s.spheres.some(x => x.ring), make: d => new RingLayer(d) },
   { wanted: StarLayer.wanted, make: d => new StarLayer(d) },
+  { wanted: HoleLayer.wanted, make: (d, ready) => new HoleLayer(d, ready) },
 ];
 
 export class BodyPass {
@@ -57,8 +59,8 @@ export class BodyPass {
   /** Layers of the store of ground pages: read when the first ground comes. */
   landLayers?: number;
   private made?: GPUComputePipeline;
-  /** Optional parts (parts.ts), made with the first scene that has any; the trace with a set of them is made in the background, and until then the largest set that is ready is drawn. */
-  private layers: PartLayer[] = []; private readonly sets = new Map<string, GPUComputePipeline | null>(); private drawn: PartLayer[] = [];
+  /** Optional parts (parts.ts), each made with the first scene that has it; the trace with a set of them is made in the background, and until then the largest set that is ready is drawn. */
+  private readonly layers: (PartLayer | undefined)[] = []; private readonly sets = new Map<string, GPUComputePipeline | null>(); private drawn: PartLayer[] = [];
   private readonly view: GPUBuffer;
   /** Light sent out by heat, a layer for each lit sphere, and what each layer holds. */
   private warm!: GPUTexture; private warmOf: string[] = [];
@@ -92,8 +94,7 @@ export class BodyPass {
 
   /** The parts this scene has, or as many of them as the traces made so far can draw. A shader that is refused is said once, and its parts stay away. */
   private choose(scene: BodyScene): void {
-    if (!this.layers.length && PARTS.some(P => P.wanted(scene))) this.layers = PARTS.map(P => P.make(this.device));
-    const wanted = this.layers.filter(l => l.wanted(scene)), parts = wanted.map(l => l.part), key = partsKey(parts), label = `body trace, ${key}`;
+    const wanted = PARTS.flatMap((P, i) => P.wanted(scene) ? [this.layers[i] ??= P.make(this.device, this.onLand)] : []), parts = wanted.map(l => l.part), key = partsKey(parts), label = `body trace, ${key}`;
     if (key && !this.sets.has(key)) {
       this.sets.set(key, null); this.waiting++;
       void computePipeline(this.device, label, { ...this.plan, label, compute: { module: this.device.createShaderModule({ code: bodyTraceCode(parts), label }), entryPoint: 'body_trace' } })
@@ -105,7 +106,7 @@ export class BodyPass {
   }
   /** Shaders of parts still being made: a tool that waits for a finished picture waits for them. */
   private waiting = 0;
-  get partsWaited(): boolean { return this.waiting > 0; }
+  get partsWaited(): boolean { return this.waiting > 0 || this.drawn.some(l => l.waits); }
 
   /** True when the planes were made again: every pass that reads them must bind again. */
   size(width: number, height: number): boolean {
@@ -174,7 +175,7 @@ export class BodyPass {
     this.writeAir(f, bands);
     this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
     this.writeWarm(f, bands);
-    for (const l of this.drawn) l.write(f, bands, this.scene);
+    for (const l of this.drawn) if (l.write(f, bands, this.scene)) this.bg = null;
     data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
     this.bg ??= dev.createBindGroup({ layout: this.pipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: this.view } },
@@ -189,10 +190,12 @@ export class BodyPass {
     const depth = -f.eyeKm[0]![2] * 1e3 / unitM;
     if (depth > 0) this.at.set([w / 2 - f.eyeKm[0]![0] / f.eyeKm[0]![2] * focal, h / 2 - f.eyeKm[0]![1] / f.eyeKm[0]![2] * focal, depth]);
     // The march can leave out what the largest two hide. Suns too: nothing shines through them.
+    // Not a hole: light comes round it.
     const r = cameraRotationMatrix(camera), wide = f.eyeKm.map((c, i) => {
       const d = Math.hypot(...c), margin = MARGIN_PX / focal;
       return { c, d, a: Math.asin(Math.min(f.order[i]!.radiusM / 1e3 / d, 1)) - margin };
-    }).filter(x => x.a > 0 && x.d * 1e3 < near * unitM).sort((x, y) => y.a - x.a);
+    })
+      .filter((x, i) => !f.order[i]!.hole && x.a > 0 && x.d * 1e3 < near * unitM).sort((x, y) => y.a - x.a);
     wide.slice(0, 2).forEach(({ c, d, a }, i) =>
       this.hidden.set([0, 1, 2].map(k => (r[k]! * c[0] + r[3 + k]! * c[1] + r[6 + k]! * c[2]) / d).concat(Math.cos(a)), 4 * i));
   }
@@ -221,6 +224,7 @@ export class BodyPass {
   }
 
   encode(enc: GPUCommandEncoder, timestampWrites?: GPUComputePassTimestampWrites, between?: () => void): void {
+    for (const l of this.drawn) l.encode?.(enc, between);
     const groups = Math.ceil(this.light.height / 8), count = Math.ceil(groups / this.stripGroups);
     for (let k = 0; k < count; k++) {
       if (k) between?.();
@@ -238,7 +242,7 @@ export class BodyPass {
   }
 
   destroy(): void {
-    this.land.destroy(); for (const l of this.layers) l.destroy();
+    this.land.destroy(); for (const l of this.layers) l?.destroy();
     for (const t of [this.light, this.through, this.dist, this.front, this.warm]) t?.destroy();
     for (const b of [this.view, this.air, ...this.strips.map(x => x.rows), ...this.buffers]) b.destroy();
   }

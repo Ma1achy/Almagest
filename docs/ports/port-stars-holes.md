@@ -11,7 +11,7 @@ Order along a ray, for each ball from the nearest on:
 | Place | What stands there |
 | --- | --- |
 | `begin` | once a ray, before the first ball |
-| `ball` | what lies in front of the ball: rings |
+| `ball` | what lies in front of the ball: rings; then a black hole with its disc, whole, which ends with `continue` |
 | `surface` | a ball drawn whole by a part, its clouds and air with it: a living world; ends with `continue` |
 | `over` | what lies over a plain ball and past its edge, after the trace's own air: a corona |
 | `leaving` | the light of a plain ball's surface: a star's |
@@ -50,3 +50,27 @@ Missing or wrong:
 - Supergiants have a sharp edge; the study marches a deep soft one. No molecules' lines, only their hue.
 - The same star has a black body's hue as a point in the galaxy, so its colour changes a little where the point becomes a disc.
 - Light of flares and the loss by spots do not reach planets.
+
+## Black hole with its disc
+
+`src/photometric/body/hole/` and `src/shaders/photometric/body/hole/`, from `exp/hole-disc` (its gas, tables and Rust core unchanged). A sphere with `hole { disc, axes }` is a hole; `fedHole()` in `scene.ts` is one alone. Without one nothing is made: no buffer, texture or shader (a test counts them).
+
+- **Numbers** come from the core (`core/`, `hole-disc.wasm`, 116 kB, read when the first hole comes): heat, density and height by radius, and the clocks, from mass, feeding rate, size and seed.
+- **Gas** is kept in a store of 512 x 512 x 32 cells and one coarser level, 21 MB. One of its 16 slices is made anew in each picture; after a jump in time all are.
+- **March** (`bent-host.wgsl`) along bent rays, hole without spin, from a table of paths made for the eye's distance in steps of 2 %. Each bit of gas is a black body at its own heat, shifted by its motion and the hole. No tint.
+- **Layer**: the march writes light, share let through and distance over the part of the picture that can hold gas, a texel a pixel up to 1536 (`MOST`, the one setting that bounds its cost), wider texels beyond. It is made in widths of 512, 1024 and 1536 and only grows. A pass has at most 16384 texels, and `between` is called after each. When nothing moved, nothing is marched.
+- **In the picture** it stands at place `ball`, so planets and stars cover it or are covered. Below two pixels it is a point with the disc's far light, by angle.
+- **Hooks**: `PartLayer.encode`, `waits`, and `write` that returns true when it must be bound again; `Sphere.hole`; the hole's light in `frame.ts`; a hole does not hide the galaxy behind it (`pass.ts`).
+
+COUNTED, a hole that fills a picture of 3024 x 1890: 1536 x 1536 texels, 1 to 4 rays each, at most 600 steps a ray, in 192 passes. Not timed.
+
+`tools/hole-look.ts` draws the disc by the core's own march, not by the shader, with the engine's camera. Set beside the study (`cloud/disc-volume-4`) at 5, 30 and 86 degrees: shadow, ring, arcs over and under and the bright side agree. The strands differ on purpose: the study was changed later to 10 large strands (`exp/disc-volume`), and the core follows that. Its colour is the light's own; the study's first film deepened the orange.
+
+Missing or wrong:
+- The shaders have never been compiled on a graphics chip in this form.
+- The sky behind is not bent yet: it stands unbent round the shadow, and the shadow hides it. Next: `far_light` of the far sky.
+- No spin and no charge. Opacity is the same in all bands, so X-ray, ultraviolet and radio pictures are wrong. No jets.
+- Wider than 1536 pixels the thin ring at the shadow's edge is soft.
+- A new table of paths takes 20 to 25 ms on the page's thread, at each 2 % of distance. The eye must stay outside 3 GM/c^2; nearer, the hole is an even ball.
+- Light on planets round a hole comes as from a ball, not from a flat disc.
+- No scene in the app opens a hole yet.

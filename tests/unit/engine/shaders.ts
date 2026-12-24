@@ -3,9 +3,11 @@ import { kindCode } from '../../../src/engine/compose';
 import { wgslName } from '../../../src/engine/kind';
 import { KINDS } from '../../../src/kinds/index';
 import { matterCode } from '../../../src/engine/matter/compose';
+import { fillCode, marchCode } from '../../../src/photometric/body/hole/layer';
 import { mixes } from './trace-parts';
 
 export const shaders = (): Record<string, string> => ({
+  'hole-gas': fillCode(), 'hole-march': marchCode(),
   // naga asks for a return after a loop that only ends by returning; the browsers' compilers do not (body/land.wgsl, page_spot).
   ...Object.fromEntries(Object.entries(mixes()).map(([name, code]) => [name, code.replace(/(fn page_spot\([\s\S]*?\n  \}\n)\}/, '$1  return PageSpot();\n}')])),
   matter: `${matterCode()}
