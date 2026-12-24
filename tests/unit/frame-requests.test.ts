@@ -72,11 +72,15 @@ it('waits for a standing view that still gathers, and keeps its last frame', () 
   const { s, r, turns } = session((_, n) => ({ dustAccumulating: n < 40 })); turns(5); const { now } = shutter(s, r, 2000);
   expect(r.drawn).toBe(40); expect(s.atRest(now + 16)).toBe(true); expect(turns(1000)).toBe(0);
 });
-it('takes a view that moves at once with all its light, leaves that frame standing, and settles again after the next movement', () => {
-  let left = 0; const { s, r, turns } = session(() => ({ dustAccumulating: left-- > 0 })); turns(5); left = 12;
-  const shots: boolean[] = [], render = (r as unknown as { render: (...a: unknown[]) => unknown }).render; Object.assign(r, { render: (...a: unknown[]) => { shots.push(!!a[8]); return render(...a); } });
-  s.markDirty(); const { frames } = shutter(s, r, 2000, () => s.markDirty()); expect(frames).toEqual([false]); expect(s.dirty).toBe(false); expect(shots).toEqual([true]);
-  left = 0; turns(1000); expect(s.atRest(1e6)).toBe(true); expect(turns(1000)).toBe(0); left = 12; s.markDirty(); expect(turns(1000)).toBeGreaterThan(10); expect(shots.slice(1).some(Boolean)).toBe(false); expect(s.atRest(1e6)).toBe(true);
+it('takes a view that moves at once, and settles it anew afterwards, also when it stops right there', () => {
+  // As the march does it: a mean of 12 frames, whole at once in a snapshot, and begun again only when it is told to.
+  let mean = 0, again = 0; const { s, r, turns } = session(() => ({ dustAccumulating: mean < 12 })), shots: boolean[] = [];
+  const render = (r as unknown as { render: (...a: unknown[]) => unknown }).render; Object.assign(r, { settleAnew: () => { mean = 0; again++; }, render: (...a: unknown[]) => { shots.push(!!a[8]); mean = a[8] ? 12 : mean + 1; return render(...a); } });
+  turns(100); expect(s.atRest(1e6)).toBe(true); shots.length = 0;
+  s.markDirty(); const { frames } = shutter(s, r, 2000, () => s.markDirty()); expect(frames).toEqual([false]); expect(shots).toEqual([true]); expect(again).toBe(1);
+  expect(turns(1000)).toBe(12); expect(shots.slice(1)).toEqual(Array(12).fill(false)); expect(s.atRest(1e6)).toBe(true);
+  // At rest again, the next picture leaves the mean alone.
+  shutter(s, r, 1e6); expect(again).toBe(1); expect(mean).toBe(13); expect(turns(1000)).toBe(0);
 });
 it('does not wait for ever for a view that never settles', () => {
   const { s, r, turns } = session(() => ({ dustAccumulating: true })); turns(5); const from = 2000, { now } = shutter(s, r, from); expect(now - from).toBeGreaterThanOrEqual(4000); expect(now - from).toBeLessThan(4100);
