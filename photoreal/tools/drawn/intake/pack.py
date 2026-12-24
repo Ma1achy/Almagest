@@ -25,6 +25,7 @@ def write(name, w, h, cols, cells, meta):
 def trimmed(m):
     d = ink(m); y, x = np.nonzero(d > .15)
     return graded(d[y.min():y.max() + 1, x.min():x.max() + 1]) if len(y) else None
+SCRIBBLES = {'CR-2', 'CR-3'}  # drawn beside the stars, but no stars
 dots, knots, stars = [], [], []
 for m in marks:
     k = m.get('px_per_pt') or 2.9; code = m['id'].split('-')[0]
@@ -35,9 +36,11 @@ for m in marks:
         if a < 14 or d[o][q].max() < .6: continue
         c = graded(np.where(nd.binary_dilation(q, E8, 1), d[o], 0)); yy, xx = np.nonzero(q); e = np.sqrt(np.linalg.eigvalsh(np.cov(np.vstack([xx, yy])) + np.eye(2) / 12)); full = a / (4 * np.pi * e[0] * e[1]); lines = [l for l in m['lines'] if l['length'] > 2.2 * np.median(l['width'])]
         rec = (c, m['id'], round(float(2 * np.sqrt(a / np.pi) / k), 2), round(s, 2))
+        if m['id'] in SCRIBBLES: continue
         if sky and 6 < s < 40 and full < .8: stars.append(rec)
         elif s < 15.5 and full > .84 and e[1] / e[0] < 2.6: dots.append(rec)
-        elif 3.5 < s < 24 and not sky: knots.append(rec)
+        elif 3.5 < s < 24 and not sky and full > .6:  # an open curl or hook alone on the page reads as a letter
+            knots.append(rec)
 rng = np.random.default_rng(3)
 def some(v, n):  # an even choice over size, no page favoured
     v = sorted(v, key=lambda r: r[3]); return v if len(v) <= n else [v[i] for i in np.unique(np.linspace(0, len(v) - 1, n).astype(int))]

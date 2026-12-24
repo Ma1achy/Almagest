@@ -16,7 +16,7 @@ fn wanted(@builtin(global_invocation_id) id: vec3u) {
     let p = vec2i(mid) + vec2i(i, j); if (any(p < vec2i(0)) || any(p >= vec2i(d.page.xy))) { continue; }
     let k = 1.0 - abs(vec2f(p) + 0.5 - mid) / c; if (any(k <= vec2f(0.0))) { continue; }
     let light = clamp(dot(textureLoad(picture, p, 0).rgb, vec3f(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-    sum += k.x * k.y * -log(1.0 - min(0.92 * light, 0.985));
+    sum += k.x * k.y * -log(1.0 - min(0.92 * pow(light, 0.8), 0.985));
   } }
   let o = id.y * d.grid.x + id.x; want[o] = sum; atomicStore(&have[o], 0u);
 }
@@ -26,7 +26,7 @@ fn offered(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= d.grid.z) { return; }
   let a = anchors[id.x]; let s = see(d, a.at); if (!s.ok || any(s.xy < vec2f(-20.0)) || any(s.xy > d.page.xy + 20.0)) { return; }
   let g = s.xy / d.page.z; let c = vec2i(floor(g)); if (any(c < vec2i(0)) || any(c + 1 >= vec2i(d.grid.xy))) { return; }
-  let f = g - vec2f(c); let m = mark_of(d, a.id, (a.bits & 16u) != 0u, s.depth); let o = u32(c.y) * d.grid.x + u32(c.x);
+  let f = g - vec2f(c); let m = mark_of(d, a.id, (a.bits & 16u) != 0u, s.depth, a.at.xy); let o = u32(c.y) * d.grid.x + u32(c.x);
   give(o, m.ink * (1.0 - f.x) * (1.0 - f.y)); give(o + 1u, m.ink * f.x * (1.0 - f.y)); give(o + d.grid.x, m.ink * (1.0 - f.x) * f.y); give(o + d.grid.x + 1u, m.ink * f.x * f.y);
 }
 // Both sides softened alike before they are divided, so that the cutoff does not follow the chance of a few anchors.

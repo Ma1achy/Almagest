@@ -20,8 +20,8 @@ fn see(d: Drawn, p: vec3f) -> Seen {
   return Seen(vec2f(d.r0.w + dot(d.r0.xyz, q) * s, d.r1.w + dot(d.r1.xyz, q) * s), depth, ok);
 }
 struct Mark { form: u32, size: f32, ink: f32 }
-fn mark_of(d: Drawn, id: u32, big: bool, depth: f32) -> Mark {
-  let near = clamp(d.hold.x / depth, 0.75, 1.35); let v = unit(id, 30u); let u = unit(id, 20u); var m = Mark(0u, 2.2 + 4.6 * pow(u, 4.0), 0.62);
+fn mark_of(d: Drawn, id: u32, big: bool, depth: f32, at: vec2f) -> Mark {
+  let near = clamp(d.hold.x / depth, 0.75, 1.35); let v = unit(id, 30u); let u = unit(id, 20u); var m = Mark(0u, (2.2 + 4.2 * pow(u, 2.2)) * (1.0 + 0.55 * smoothstep(1.0, 3.4, length(at))), 0.62);
   if ((big && v < 0.035) || v > 0.988) { m = Mark(2u, 11.0 + 9.0 * u * u, 0.16); } else if (big && v < 0.12) { m = Mark(1u, 7.0 + 6.0 * u, 0.32); }
   m.size *= d.page.w * near; m.ink *= m.size * m.size; return m;
 }

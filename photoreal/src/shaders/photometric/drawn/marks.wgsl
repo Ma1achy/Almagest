@@ -18,7 +18,7 @@ fn on_page(p: vec2f) -> vec4f { let q = p / d.page.xy * 2.0 - 1.0; return vec4f(
 struct Dot { @builtin(position) pos: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) c: vec3f, @location(2) @interpolate(flat) form: u32, @location(3) @interpolate(flat) layer: u32, @location(4) @interpolate(flat) pair: vec2u, @location(5) @interpolate(flat) shape: vec3f }
 @vertex fn vs_dot(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Dot {
   var o: Dot; o.pos = vec4f(-2.0, -2.0, 0.0, 1.0); let a = anchors[i]; let s = see(d, a.at); if (!s.ok || any(s.xy < vec2f(-20.0)) || any(s.xy > d.page.xy + 20.0)) { return o; }
-  let m = mark_of(d, a.id, (a.bits & 16u) != 0u, s.depth); let g = grown(a.rank, cut_at(s.xy), 0.25); if (g <= 0.0) { return o; }
+  let m = mark_of(d, a.id, (a.bits & 16u) != 0u, s.depth, a.at.xy); let g = grown(a.rank, cut_at(s.xy), 0.25); if (g <= 0.0) { return o; }
   let side = m.size * sqrt(g); o.c = select(d.ink.rgb, d.inks[a.bits & 15u].rgb, d.grid.w == 1u); let q = corner(v);
   if (m.form == 2u) {
     let t = (unit(a.id, 22u) - 0.5) * 0.7; let k = side * 1.15 / 2.0; o.form = 2u; o.layer = (a.bits >> 18u) & 511u; o.at = q * (1.0 + 1.0 / k) * 0.5 + 0.5; let e = q * (k + 1.0); o.pos = on_page(s.xy + vec2f(e.x * cos(t) - e.y * sin(t), e.x * sin(t) + e.y * cos(t))); return o;
