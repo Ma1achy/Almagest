@@ -141,4 +141,4 @@ Things come and go unseen by `arrived` (`kind.wgsl`): multiply the size of a pie
 - Drawing in the engine: the host stands (`src/engine/README.md`), near a star system only. Things put by hand: `renderer.things.put(cell, kind, items)`; kinds that fill the ground: `renderer.things.chosen = { deer: {} }`.
 - Shadows of things on one another: yes, from the strongest sun, 1 km about the eye. On the ground: only where the world has no air, until the ground's own shader asks for them.
 - Light through thin things: yes, evenly to all sides; the sun view still takes a leaf for opaque when it shades another.
-- Things that shine: not yet. Do not make up your own.
+- Things that shine: a place can have light of its own, `m.lamp = vec2f(kelvin, share)` in `_matter`, on top of what falls on it: a black body's light at that colour temperature, times a share. A lamp of 2,700 K gives 1.2e7 cd/m2 at a share of 1, so a lit room behind a window is about 1e-5 and a shaded lamp 1e-4 to 1e-3. It lights nothing round it yet: do not paint its glow on its neighbours.

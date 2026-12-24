@@ -64,5 +64,5 @@ fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
   let thrown = select(b.albedo, vec3f(0.0), b.star > 0.5) * select(ground + sky, ground, above > 0.0);
   sum += matter_sky(skin, sky * tilt + thrown * (1.0 - tilt) * dip * dip, out);
   if (any(skin.through > vec3f(0.0))) { sum += matter_sky_behind(skin, sky * (1.0 - tilt) + thrown * tilt * dip * dip, out); }
-  return sum + matter_warm(skin, select(it.kelvin, m.kelvin, m.kelvin > 0.0));
+  return sum + matter_warm(skin, select(it.kelvin, m.kelvin, m.kelvin > 0.0)) + matter_lamp(m);
 }

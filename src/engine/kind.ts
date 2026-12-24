@@ -77,6 +77,8 @@ export interface PointForm {
   material: MaterialRow;
   /** Share of the outline that is solid; 1 when left out. */
   filled?: number;
+  /** Its lamps, spread over all of it: colour temperature, K, and mean share of a black body's light. */
+  lamp?: readonly [kelvin: number, share: number];
 }
 /** Work on the graphics card, before a level may be shown. */
 export interface Build<R> { estimateMs(r: R): number; encode(enc: GPUCommandEncoder, r: R): void }

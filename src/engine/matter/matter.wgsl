@@ -17,6 +17,7 @@ struct Matter {
   film_um: f32,
   thick_m: f32,    // way through for light; 0: lets none through
   below: u32,      // material to show where this one is worn through, or NO_ROW
+  lamp: vec2f,     // light of its own, from what burns behind or in it: colour temperature, K, and share of a black body's light at that heat
 }
 // Near an edge, this piece's own number, cosine to straight up, share of its life that has gone.
 struct Cause { edge: f32, own: f32, up: f32, age: f32 }
@@ -93,7 +94,7 @@ fn thin_m(code: f32) -> f32 { return select(0.0, 1e-6 * exp((code * 255.0 - 1.0)
 
 // The bare material, before its family says how its pieces lie.
 fn matter_of(r: MaterialRow, n: vec3f) -> Matter {
-  return Matter(r.sub, r.share, n, r.rough, 0.0, 1.0, 1.0, 0.0, r.film, r.film_um, thin_m(r.ages.w), NO_ROW);
+  return Matter(r.sub, r.share, n, r.rough, 0.0, 1.0, 1.0, 0.0, r.film, r.film_um, thin_m(r.ages.w), NO_ROW, vec2f(0.0));
 }
 
 // Two matters side by side in one pixel, `top` on the share w of it: moss on bark, dust on stone, bare metal in worn paint. Twin: matterOver in bare.ts.
@@ -140,5 +141,6 @@ fn matter_over(under: Matter, top: Matter, w: f32) -> Matter {
   o.film_um = select(under.film_um, top.film_um, more);
   o.thick_m = select(under.thick_m, top.thick_m, more);
   o.below = select(under.below, top.below, more);
+  o.lamp = vec2f(select(under.lamp.x, top.lamp.x, w * top.lamp.y > (1.0 - w) * under.lamp.y), mix(under.lamp.y, top.lamp.y, w));
   return o;
 }

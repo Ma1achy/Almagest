@@ -80,6 +80,15 @@ describe('the shader', () => {
     expect(worst).toBeLessThan(1e-5);
   });
 
+  it('gives a lamp its share of a black body\'s light, and mixes lamps by weight; without one there is none', () => {
+    const table = new MatterTable(LIST), row = table.add(someRow()), T = 2700, lamps = [[0, 0], [T, 4e-4], [T, 0]] as const, given = new Float32Array(lamps.flatMap(l => [row, ...l, .25, 0, 0, 0, 0]));
+    const out = run(table.words(VISIBLE), given, 3, 8, `let g = given[2u * i]; var m = mat_at(u32(g.x), vec3f(0.0), vec3f(0.0, 0.0, 1.0), 0.01, Cause(0.0, 0.5, 1.0, 0.0)); var other = m; m.lamp = g.yz; let a = matter_lamp(m);
+      let q = matter_over(other, m, g.w); for (var k = 0u; k < 3u; k++) { out[o + k] = a[k]; } out[o + 4u] = q.lamp.x; out[o + 5u] = q.lamp.y;`);
+    lamps.forEach(([k, share], i) => {
+      VISIBLE.channels.forEach((c, b) => { const want = share * c.reduce((a, [um, w]) => a + w * radiance(k || 300, um), 0); expect(Math.abs(out[8 * i + b]! - want)).toBeLessThanOrEqual(2e-3 * want); });
+      const m = matterAt(table.materials[0]!, [0, 0, 0], [0, 0, 1], .01, NO_CAUSE), q = matterOver(m, { ...m, lamp: [k, share] }, .25).lamp; expect(out[8 * i + 4]).toBe(q[0]); expect(out[8 * i + 5]).toBeCloseTo(q[1], 9);
+    });
+  });
   it('gives the twin of the light', () => {
     const N = 600, table = new MatterTable(LIST), given = new Float32Array(N * 8), rows = Array.from({ length: N }, () => table.add(someRow())), n: V3 = [0, 0, 1], wet = rows.map(() => random());
     rows.forEach((row, i) => given.set([...way(), row, ...way(true), wet[i]!], 8 * i));

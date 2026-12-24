@@ -124,3 +124,6 @@ fn planck(ln_kelvin: f32) -> vec3f {
 }
 
 fn matter_warm(s: Skin, kelvin: f32) -> vec3f { return select(vec3f(0.0), s.warm * planck(log(max(kelvin, 1e-3))), kelvin > 0.0); }
+
+// Light of its own that is not its heat: a lamp, a lit room behind a pane, a jet. A shaded lamp of 2,700 K at 5,000 cd/m2 has a share of about 0.0004.
+fn matter_lamp(m: Matter) -> vec3f { return select(vec3f(0.0), m.lamp.y * planck(log(max(m.lamp.x, 1e-3))), m.lamp.x > 0.0 && m.lamp.y > 0.0); }

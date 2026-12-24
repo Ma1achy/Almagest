@@ -91,6 +91,8 @@ export interface Matter {
   thickM: number;
   /** Material to show where this one is worn through, or NONE. */
   below: number;
+  /** Light of its own: colour temperature, K, and share of a black body's light at that heat. */
+  lamp: [kelvin: number, share: number];
 }
 
 /** A way of lying: grains, courses, weave. Its shader function is `mat_<id>`, its twin the same law on the processor. */
