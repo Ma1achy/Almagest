@@ -234,7 +234,8 @@
     alive()
     if (ms > set.limit / 5 || clocks.get(dev).list.length === PIECES) await readClock(q, dev)
     // Under the limit too a dear piece counts at its own stamps: a wait taken for work would hold every later piece of its march to the least number of rows.
-    if (ms > set.limit / 5 && rec.end > rec.begin) ms = Math.min(ms, Math.max(0.05, rec.ms))
+    // Equal stamps, not before the last piece's end, are less than one step of the chip's clock. Over the limit on the wall they count as none.
+    if (ms > set.limit / 5 && (rec.end > rec.begin || all <= set.limit && rec.end === rec.begin && rec.end !== undefined)) ms = Math.min(ms, Math.max(0.1, rec.ms))
     if (set.log) globalThis.gpuPiece?.(flying, +ms.toFixed(2), beside.size)
     if (set.log && (ms > 15 || lists.size > 1 && / rows (6[4-9]|7\d) to .*ks_(prim|classify)$/.test(flying))) await counters(q, dev, flying)
     if (ms > set.limit) stats.over++
