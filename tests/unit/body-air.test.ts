@@ -27,6 +27,12 @@ describe('the air of a sphere', () => {
     expect(blue.phase[at(2)]! / red.phase[at(2)]!).toBeGreaterThan(1.3 * blue.phase[at(25)]! / red.phase[at(25)]!);
   });
 
+  it('has no coloured rings round the sun', () => {
+    // Away from the sun the colour of the light that dust throws changes slowly: from one angle to the next by less than an eye could tell.
+    const [red, green, blue] = [0.63, 0.53, 0.45].map(um => grains(thinAir.dust, um).phase) as [Float64Array, Float64Array, Float64Array], at = (deg: number) => Math.round(Math.sqrt(deg / 180) * (ANGLES - 1));
+    for (const other of [red, blue]) for (let q = at(15); q < at(130); q++) expect(Math.abs(Math.log(other[q + 1]! / green[q + 1]! / (other[q]! / green[q]!)))).toBeLessThan(0.02);
+  });
+
   it('keeps the light it is given', () => {
     const t = airTables(thinAir, 3.3895e6, 3.71, bands, [0.2, 0.15, 0.1]), C = channelsOf(thinAir, 3.71, bands), H = gasScaleM(thinAir, 3.71);
     expect(t).toHaveLength(AIR_FLOATS);
