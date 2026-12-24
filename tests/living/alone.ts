@@ -46,7 +46,8 @@ export async function draw(v: View): Promise<Drawn> {
   const dev = device, { scene, camera, ground, at } = viewOf(v, k, w, h);
   pass ??= new BodyPass(dev); pass.landLayers = 2;
   pass.makePage = q => { const n = JSON.stringify([q.land, q.radiusM]); let x = lands.get(n); if (!x) lands.set(n, x = world(q.land, q.radiusM)); return makePage(x, q.face, q.level, q.i, q.j); };
-  const compiled = await (async () => { await pass!.compile(); pass!.scene = scene; pass!.size(w, h); return performance.now() - t0; })();
+  // The trace with a planet's parts is made with the first scene that has them: without waiting, the picture is of a plain ball.
+  const compiled = await (async () => { await pass!.compile(); await pass!.prepare(scene); pass!.scene = scene; pass!.size(w, h); return performance.now() - t0; })();
   pass.scene = scene; pass.size(w, h);
   const um = v.um ?? [0.61, 0.547, 0.462], frames = flightFrames(k, systemFrames(scene)), bands = { channels: um.map(x => [[x, 1] as [number, number]]), z: 0 };
   let n = 0;

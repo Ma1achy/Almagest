@@ -64,7 +64,8 @@ fn middle(d: f32) -> f32 { let x = Q2 * d; return select(0.5 * d - x * d / 12.0,
   // ---- far: whole columns, each layer crossed in closed form; also what is left when the walk has used its steps
   if (t < t1 && tc * Q2 < 5.5 && (n >= limit || max(t * px, 0.004) >= edge)) {
     let left = t1 - t; let n2 = u32(P.tune.y); var m = 0u; let p0 = o + d * t; var za = height_of(p0);
-    let far_tx = max(P.pages[max(P.frame.w, 1u) - 1u].k.x, t * px); let cosv = abs(dot(up_at(o + d * (t + 0.5 * left)), d)); let run = left * sqrt(max(1.0 - cosv * cosv, 0.0)); let segs = clamp(ceil(run / far_tx), 1.0, f32(n2)); let ds = left / segs; let off = select(0.5, hz, segs > 1.5);
+    // steps as fine as the page there: with the coarsest page's a whole field of cloud was one box
+    let far_tx = max(column_at(p0, za).tx, t * px); let cosv = abs(dot(up_at(o + d * (t + 0.5 * left)), d)); let run = left * sqrt(max(1.0 - cosv * cosv, 0.0)); let segs = clamp(ceil(run / far_tx), 1.0, f32(n2)); let ds = left / segs; let off = select(0.5, hz, segs > 1.5);
     for (; m < u32(segs) && tc * Q2 < 5.5; m++) {
       let ta = t + ds * f32(m); let mid = o + d * (ta + ds * off); let zm = height_of(mid); let c = column_at(mid, zm); let zb = height_of(o + d * (ta + ds)); let lo = min(za, zb); let hi = max(za, zb); let dz = max(hi - lo, 1e-3); let down = zb < za; count(5u, 1u);
       let ov0 = max(c.b, vec3f(lo)); let ov1 = min(c.t, vec3f(hi)); let um = up_at(mid); let ms = dot(um, P.star.xyz);

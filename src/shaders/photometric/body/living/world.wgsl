@@ -132,8 +132,13 @@ fn water_light(b: Ball, up: vec3f, n: vec3f, d: vec3f, f: Fall, h: f32, deep: f3
   if (ru < 0.02) { r = normalize(r + up * (0.04 - ru)); }
   let eye = up * (b.radius + h);
   let sky = life_air(b, eye, r, 0.0, 1e30, 10u);
-  let cloud = cloud_mirror(eye, r, f);
-  var o = fr * mix(sky.light, cloud.rgb, cloud.a);
+  let cloud = cloud_mirror(b, eye, r, sd, f);
+  var o = fr * sky.light;
+  if (cloud.place < 1e29) {
+    // The air before the cloud lies over it; the light of the air behind passes it.
+    let ahead = life_air(b, eye, r, 0.0, cloud.place, 6u);
+    o = fr * (ahead.light + ahead.soft * cloud.light + cloud.veil * max(sky.light - ahead.light, vec3f(0.0)));
+  }
   // Water sends back what its body scatters, and what of the ground shows through it.
   let a = living.soak.rgb + silt * vec3f(0.06, 0.18, 0.5) * select(0.0, 1.0, living.soak.g < 2.0);
   let s = living.murk.rgb + silt * vec3f(0.16, 0.12, 0.07) * select(0.0, 1.0, living.soak.g < 2.0);
@@ -255,6 +260,49 @@ fn cloud_on_ray(b: Ball, eye: vec3f, d: vec3f, uv: vec2f, place: f32) -> f32 {
   return select(place, t, t > 0.0 && abs(t - place) < 0.5 * place);
 }
 
+// Cloud of one pixel as seen before a surface, from the four pixels of the planes round it. Each has a ray of its own: what it met beyond the surface is
+// not before it, and past the ball's edge the rays that ended on the ball say nothing of the sky. Without this the light over the horizon runs into the sea.
+struct Puffs { cloud: vec4f, place: f32 }
+var<private> puff_rays: array<vec4f, 4>;
+var<private> puff_places: array<f32, 4>;     // brought to this pixel's own ray
+var<private> puff_shares: array<f32, 4>;
+var<private> puff_ends: array<bool, 4>;      // the ray ended on the ball
+fn puffs_read(b: Ball, eye: vec3f, d: vec3f, id: vec2u) {
+  let across = vec2f(textureDimensions(t_cloud_place));
+  let q = (vec2f(id) + 0.5) / view.size * across - 0.5;
+  let low = floor(q);
+  let f = q - low;
+  for (var i = 0u; i < 4u; i++) {
+    let o = vec2f(f32(i & 1u), f32(i >> 1u));
+    let texel = clamp(low + o, vec2f(0.0), across - 1.0);
+    let uv = (texel + 0.5) / across;
+    let way = normalize(vec3f((uv - 0.5) * view.size / view.focal, -1.0));
+    let to = dot(eye, way);
+    puff_ends[i] = to < 0.0 && to * to > (b.dist - b.radius) * (b.dist + b.radius);
+    puff_rays[i] = textureLoad(t_cloud, vec2u(texel), 0);
+    puff_places[i] = cloud_on_ray(b, eye, d, uv, cloud_place(textureLoad(t_cloud_place, vec2u(texel), 0).x));
+    puff_shares[i] = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y);
+  }
+}
+// far: km to the surface; 1e29 and more: the open sky.
+fn puffs_before(far: f32) -> Puffs {
+  let sky = far > 1e29;
+  var sum = vec4f(0.0);
+  var all = 0.0;
+  var place = vec2f(0.0);
+  for (var i = 0u; i < 4u; i++) {
+    if (sky && puff_ends[i]) { continue; }
+    let w = puff_shares[i];
+    all += w;
+    if (puff_places[i] >= far) { sum.a += w; continue; }
+    let v = puff_rays[i];
+    sum += w * v;
+    place += w * max(1.0 - v.a, 0.0) * vec2f(puff_places[i], 1.0);
+  }
+  if (all < 1e-3 || place.y < 1e-6) { return Puffs(vec4f(0.0, 0.0, 0.0, 1.0), 1e30); }
+  return Puffs(sum / all, place.x / place.y);
+}
+
 struct Alive { light: vec3f, through: vec3f, dist: f32 }
 // The whole of a living ball on one ray.
 fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px: f32, pixel: f32) -> Alive {
@@ -267,14 +315,7 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
   var light = vec3f(0.0);
   var left = 1.0;
   var dist = 0.0;
-  var cloud = vec4f(0.0, 0.0, 0.0, 1.0);
-  var place = 1e30;
-  if (living.clouds != 0u) {
-    let across = vec2f(textureDimensions(t_cloud_place));
-    let uv = (vec2f(id) + 0.5) / view.size;
-    cloud = textureSampleLevel(t_cloud, smooth_wrap, clamp(uv, 0.5 / across, 1.0 - 0.5 / across), 0.0);
-    if (cloud.a < 0.9999) { let texel = floor(uv * across); place = cloud_on_ray(b, eye, d, (texel + 0.5) / across, cloud_place(textureLoad(t_cloud_place, vec2u(texel), 0).x)); }
-  }
+  if (living.clouds != 0u) { puffs_read(b, eye, d, id); }
   var parts: array<vec4f, 2>;      // light and cover of what is met, near first
   var fars = vec2f(1e30);
   if (living.kind == 1u) {
@@ -295,16 +336,6 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
   }
   // Air and cloud before each part, and past the ball.
   var shut = 1.0;
-  var ahead = Haze(vec3f(0.0), vec3f(1.0), vec3f(1.0));
-  let deck = place < 1e29;
-  if (deck) { ahead = life_air(b, eye, d, 0.0, place, LIFE_STEPS); }
-  let veil = pow(vec3f(clamp(cloud.a, 1e-5, 1.0)), living.veil.rgb);
-  var puff = vec3f(0.0);
-  if (deck) {
-    let h = length(eye + d * place) - b.radius;
-    // The march knows one depth and no loss: other bands take their own share of both.
-    puff = cloud.rgb * cloud_suns(b, eye + d * place) * (1.0 - veil) / max(1.0 - cloud.a, 1e-4) * living.spent.rgb + (1.0 - veil) * (1.0 - living.spent.rgb * 0.9) * exp(tab_at(1, high_x(h)));
-  }
   var through = vec3f(0.0);
   for (var i = 0u; i < 3u; i++) {
     let last = i == 2u;
@@ -313,10 +344,20 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
     let far = select(fars[min(i, 1u)], 1e30, last);
     let w = shut * part.a;
     shut *= 1.0 - part.a;
-    if (deck && place < far) {
-      let back = life_air(b, eye, d, place, far, LIFE_STEPS);
-      light += w * (ahead.light + ahead.soft * (puff + veil * (back.light + back.soft * part.rgb)));
-      if (last) { through += w * ahead.sharp * veil * back.sharp; }
+    var c_ = Puffs(vec4f(0.0, 0.0, 0.0, 1.0), 1e30);
+    if (living.clouds != 0u) { c_ = puffs_before(far); }
+    if (c_.cloud.a < 0.9999 && c_.place < far) {
+      let place = c_.place;
+      let cloud = c_.cloud;
+      let ahead = life_air(b, eye, d, 0.0, place, LIFE_STEPS);
+      let veil = pow(vec3f(clamp(cloud.a, 1e-5, 1.0)), living.veil.rgb);
+      let h = length(eye + d * place) - b.radius;
+      // The march knows one depth and no loss: other bands take their own share of both.
+      let puff = cloud.rgb * cloud_suns(b, eye + d * place) * (1.0 - veil) / max(1.0 - cloud.a, 1e-4) * living.spent.rgb + (1.0 - veil) * (1.0 - living.spent.rgb * 0.9) * exp(tab_at(1, high_x(h)));
+      // The air behind is what the whole way has less what lies before: a cloud that thins to nothing leaves the clear sky, with no line where it ends.
+      let haze = life_air(b, eye, d, 0.0, far, LIFE_STEPS);
+      light += w * (ahead.light + ahead.soft * puff + veil * (max(haze.light - ahead.light, vec3f(0.0)) + haze.soft * part.rgb));
+      if (last) { through += w * veil * haze.sharp; if (dist == 0.0) { dist = place; } }
     } else {
       let haze = life_air(b, eye, d, 0.0, far, LIFE_STEPS);
       light += w * (haze.light + haze.soft * part.rgb);
@@ -324,6 +365,5 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
     }
     if (dist == 0.0 && !last) { dist = far; }
   }
-  if (dist == 0.0 && deck) { dist = place; }
   return Alive(light, through, dist);
 }
