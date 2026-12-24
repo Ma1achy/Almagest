@@ -49,6 +49,19 @@ const rank = (p: TracePart) => { const i = (ORDER as readonly string[]).indexOf(
 /** The name of a set of parts. */
 export const partsKey = (parts: readonly TracePart[]) => [...parts].sort((a, b) => rank(a) - rank(b)).map(p => p.id).join('+');
 
+/**
+ * What to draw while the trace with all wanted parts is still being made: the largest set that is ready and holds nothing unwanted, so that what
+ * shows already stays. Of two as large, the one that has the earlier parts of ORDER.
+ */
+export function readyFor(wanted: readonly TracePart[], ready: (key: string) => boolean): TracePart[] {
+  let best: TracePart[] = [];
+  for (let m = 1; m < 1 << wanted.length; m++) {
+    const set = wanted.filter((_, i) => m >> i & 1), worth = (p: readonly TracePart[]) => p.reduce((a, x) => a + 64 - rank(x), 0);
+    if (worth(set) > worth(best) && ready(partsKey(set))) best = set;
+  }
+  return best;
+}
+
 const MARK = /^([ \t]*)\/\/ #place (\w+)\n/gm;
 /** The trace with these parts in it. */
 export function withParts(marked: string, parts: readonly TracePart[] = []): string {

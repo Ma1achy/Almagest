@@ -20,6 +20,8 @@ export interface BodyFrame {
   days: { sphere: Sphere; day: Day }[];
   /** Eye to the middle of the system and the radius holding all of it, m. */
   distanceM: number; extentM: number;
+  /** A direction of the system's axes on the view axes. */
+  view: (v: readonly number[]) => V3;
 }
 
 const sentIn = (table: NonNullable<Sphere['reflects']>, bands: Bands): V3 => each(c => {
@@ -99,7 +101,7 @@ export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightF
   const suns = stars.map(s => s.sphere), days = [...lit].sort((a, b) => a.id < b.id ? -1 : 1).map(sphere => ({ sphere, day: dayOf(scene, sphere, suns) }));
   days.forEach(({ sphere, day }, k) => balls.set([...view(day.pole), k, ...view(day.noon), 0, ...view(day.side), 0], order.indexOf(sphere) * BALL_FLOATS + 20));
   const centre = each(i => order.reduce((a, s) => a + s.position[i]! / n, 0));
-  return { order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover, days, sourceRow: stars.map(s => s.row),
+  return { view: v => view(v as V3), order, eyeKm: seen.map(s => each(i => s.rel[i]! / 1e3)), balls, sources, pairs, cover, days, sourceRow: stars.map(s => s.row),
     distanceM: Math.hypot(...fromEye(centre)),
     extentM: Math.max(...order.map(s => Math.hypot(...each(i => s.position[i]! - centre[i]!)) + s.radiusM)) };
 }

@@ -15,8 +15,9 @@ import type { PageName } from './land/table';
 import type { V3 } from './light';
 import type { BodyScene } from './scene';
 import { greyGlow } from './warm';
-import { partsKey, withParts, type PartLayer, type TracePart } from './parts';
+import { partsKey, readyFor, withParts, type PartLayer, type TracePart } from './parts';
 import { RingLayer } from './ring';
+import { StarLayer } from './star';
 import { COLUMNS, ROWS } from './land/heat';
 
 export const bodyTraceCode = (parts: readonly TracePart[] = []) => withParts(resolveWgslModule('body/trace.wgsl', {
@@ -30,6 +31,7 @@ const MARGIN_PX = 8;
 
 const PARTS: { wanted(scene: BodyScene): boolean; make(device: GPUDevice): PartLayer }[] = [
   { wanted: s => s.spheres.some(x => x.ring), make: d => new RingLayer(d) },
+  { wanted: StarLayer.wanted, make: d => new StarLayer(d) },
 ];
 
 export class BodyPass {
@@ -55,7 +57,7 @@ export class BodyPass {
   /** Layers of the store of ground pages: read when the first ground comes. */
   landLayers?: number;
   private made?: GPUComputePipeline;
-  /** Optional parts (parts.ts), made with the first scene that has any; the trace with a set of them is made in the background, and until then all is drawn without. */
+  /** Optional parts (parts.ts), made with the first scene that has any; the trace with a set of them is made in the background, and until then the largest set that is ready is drawn. */
   private layers: PartLayer[] = []; private readonly sets = new Map<string, GPUComputePipeline | null>(); private drawn: PartLayer[] = [];
   private readonly view: GPUBuffer;
   /** Light sent out by heat, a layer for each lit sphere, and what each layer holds. */
@@ -88,7 +90,7 @@ export class BodyPass {
     return this.making ??= computePipeline(this.device, 'body trace', this.plan).then(p => { this.made ??= p; }).finally(() => { this.making = undefined; });
   }
 
-  /** The parts this scene has, if the trace with all of them is here. A shader that is refused is said once, and its parts stay away. */
+  /** The parts this scene has, or as many of them as the traces made so far can draw. A shader that is refused is said once, and its parts stay away. */
   private choose(scene: BodyScene): void {
     if (!this.layers.length && PARTS.some(P => P.wanted(scene))) this.layers = PARTS.map(P => P.make(this.device));
     const wanted = this.layers.filter(l => l.wanted(scene)), parts = wanted.map(l => l.part), key = partsKey(parts), label = `body trace, ${key}`;
@@ -97,7 +99,7 @@ export class BodyPass {
       void computePipeline(this.device, label, { ...this.plan, label, compute: { module: this.device.createShaderModule({ code: bodyTraceCode(parts), label }), entryPoint: 'body_trace' } })
         .then(p => { this.sets.set(key, p); }, (e: unknown) => { console.error(`Cannot be drawn: ${key}.`, e); }).finally(() => { this.waiting--; this.onLand(); });
     }
-    const drawn = this.sets.get(key) ? wanted : [];
+    const now = readyFor(parts, k => !!this.sets.get(k)), drawn = wanted.filter(l => now.includes(l.part));
     if (partsKey(drawn.map(l => l.part)) === partsKey(this.drawn.map(l => l.part))) return;
     this.drawn = drawn; this.bg = null; for (const s of this.strips) s.bg = undefined;
   }

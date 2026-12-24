@@ -9,6 +9,7 @@ import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milk
 import { sceneFrame } from '../scene/frames';
 import { thinAir, type Air } from './air';
 import type { V3 } from './light';
+import type { StarLook } from './star';
 import type { Ring } from '../../universe/systems/record';
 import { finestLevel } from './land/cube';
 import { groundHeight, world, type Land } from './land/relief';
@@ -19,6 +20,8 @@ export interface Sphere {
   radiusM: number;
   /** Of a star. A lit sphere has a temperature at every place, from the light it takes (warm.ts). */
   temperatureK: number;
+  /** Of a star: what covers it, drawn where it is wide enough (star.ts). Without it a star is an even disc. */
+  star?: StarLook;
   /** Share of light a lit sphere sends back, the same in all directions and bands. A sphere without it is a star. */
   albedo?: number;
   /** Thermal inertia of a lit sphere without ground, J m-2 K-1 s-1/2; as the Moon's soil when absent. */
