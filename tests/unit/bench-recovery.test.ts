@@ -110,6 +110,15 @@ describe('the benchmark on a page', () => {
     expect(file.consoleErrors!.join()).toContain('D3D12 device removed');
   });
 
+  it('says that it broke off, offers what it measured, and can be started again', async () => {
+    const bench = await install(); let wakes = 0; ui.wake = () => { if (!wakes++) throw new Error('no picture to wake'); };
+    bench.run('standard'); await wait(() => ui.fault, 900000);
+    expect(ui.fault.text).toBe('The benchmark broke off. Its report can be saved.'); expect(ui.running).toBeNull();
+    expect((globalThis as any).__galaxyBenchmark.running).toBe(false); // eslint-disable-line @typescript-eslint/no-explicit-any
+    const n = files.length; ui.fault.retry(); expect(files).toHaveLength(n + 1); expect(validateReport(files.at(-1)!)).toEqual([]);
+    bench.run('standard'); await wait(() => ui.told?.startsWith('Done'), 900000);
+  });
+
   it('asks again with growing waits, and goes on without a reload when the card comes back', async () => {
     card.dies = 'arm/survey/dpr1'; card.comesBackAfter = 3; (await install()).run('standard');
     await wait(() => card.asked.length === 3, 400000);

@@ -1,13 +1,5 @@
 [
  {
-  "file": "src/app/boot.ts",
-  "text": "void import('../measure/live').then(({startLive}) => startLive(() => renderer.device));"
- },
- {
-  "file": "src/app/boot.ts",
-  "text": "void import('./record').then(({ record, offerFile }) => record(renderer, Math.min(600, Number(minute) || 60), offerFile));"
- },
- {
   "file": "src/app/interface.ts",
   "text": "void album.drop(id)"
  },
@@ -44,26 +36,6 @@
   "text": "void this.watch();"
  },
  {
-  "file": "src/ui/benchmark.ts",
-  "text": "void request();"
- },
- {
-  "file": "src/ui/benchmark.ts",
-  "text": "void lock?.release().catch(() => {});"
- },
- {
-  "file": "src/ui/benchmark.ts",
-  "text": "void begin(saved.suite, saved, reason);"
- },
- {
-  "file": "src/ui/benchmark.ts",
-  "text": "void begin(flag)"
- },
- {
-  "file": "src/ui/benchmark.ts",
-  "text": "void begin(id)"
- },
- {
   "file": "src/ui/digicam.ts",
   "text": "void this.shoot();"
  },
@@ -90,13 +62,5 @@
  {
   "file": "src/ui/engine.ts",
   "text": "void this.session.universe!.flyTo(far.where);"
- },
- {
-  "file": "src/ui/previews.ts",
-  "text": "void this.pump();"
- },
- {
-  "file": "src/ui/sounds.ts",
-  "text": "void ctx.resume();"
  }
 ]
