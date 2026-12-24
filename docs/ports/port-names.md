@@ -65,6 +65,8 @@ Marking or reading takes up to a second or so; looking through a picture without
 
 The layout of the mark is frozen by a test: a change makes every marked picture unreadable.
 
+The bytes of the place record are frozen by a test too, as written by 76ad8c710: albums and links hold them. `about`, the ball a view turns about, is handed back by `toSaved`; `restore()` passes over an id that the system does not have.
+
 ## Hooks
 
 None in shared files. For the interface: the search's `Look` needs the stars at hand (`renderer.heldStars()`, turned by `starAt` and `ofStar` as a click is now), and the place in the universe (`Universe`).
