@@ -20,7 +20,7 @@ export function withCarried(source: string, module: string): string {
   for (const [head, name] of RENAMED) once(`fn ${head}`, `fn ${name}${head.slice(head.indexOf('('))}`);
   // Every node that may hold carried gas is walked with samples: no closed form knows where it is.
   once('    span.kappa_max = kb.y * lw;\n', '    span.kappa_max = select(kb.y * lw, 1e30, cg_has(span.sys[0]));\n');
-  once('  ks_wg_cls[li] = cls;\n', '  ks_wg_cls[li] = select(0u, 4u, cls != 0u);\n');
+  once('  ks_wg_cls[li] = ks_pixel_bits(cls, n_hit);\n', '  ks_wg_cls[li] = ks_pixel_bits(select(0u, 4u, cls != 0u), n_hit);\n');
   // How far the noise shows was worked out for the disc at rest: keep all of it.
   once('  let l = min(occ_k * m_tau / KS_FAR_W, f32(KS_FADE - 1u));\n', '  if (KS_FADE > 0u) { return vec2f(1e30); }\n  let l = min(occ_k * m_tau / KS_FAR_W, f32(KS_FADE - 1u));\n');
   return `${out}\n${module}`;

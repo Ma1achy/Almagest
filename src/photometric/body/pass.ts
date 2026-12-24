@@ -199,7 +199,7 @@ export class BodyPass {
       const own = sphere.land ? this.land.glow(sphere.id, bands) : null, key = JSON.stringify([sphere.id, bands, own?.name ?? [day.suns, day.spin, sphere.albedo, sphere.inertia]]);
       if (key === this.warmOf[z]) return;
       this.warmOf[z] = key;
-      this.device.queue.writeTexture({ texture: this.warm, origin: [0, 0, z] }, own?.map() ?? greyGlow(sphere, day, suns, bands), { bytesPerRow: COLUMNS * 16 }, [COLUMNS, ROWS]);
+      this.device.queue.writeTexture({ texture: this.warm, origin: [0, 0, z] }, own?.map() ?? greyGlow(sphere, day, suns, bands, !!this.scene!.calm), { bytesPerRow: COLUMNS * 16 }, [COLUMNS, ROWS]);
     });
   }
 

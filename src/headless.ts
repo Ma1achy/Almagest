@@ -36,6 +36,8 @@ export interface HeadlessSessionApi {
   setBodies: (scene: BodyScene | null) => void;
   /** The scene's place in the catalogue's universe, while `obs.universeSky` is on. */
   universe: () => RendererSession['universe'];
+  /** Star systems from seeds and from the galaxy's own stars (session/star-system.ts). */
+  starSystem: RendererSession['starSystem'];
   /** Seconds a changed frame stands for, for films drawn slower than they play; undefined: the clock's. */
   frameSeconds: (seconds?: number) => void;
   /** Keep the exposure the meter chose for the picture shown, for comparisons: [seconds, f-number]. */
@@ -95,6 +97,7 @@ async function boot(): Promise<void> {
     setCamera: (patch) => session.setCamera(patch),
     setBodies: (scene) => session.setBodies(scene),
     universe: () => session.universe,
+    starSystem: session.starSystem,
     frameSeconds: (seconds) => { session.frameSeconds = seconds; },
     holdExposure: async () => {
       const [exposureTimeSec, fNumber, , iso, stackCount] = await session.renderer.readExposurePlan();

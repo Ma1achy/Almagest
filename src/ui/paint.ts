@@ -418,16 +418,16 @@ function fault(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   if (m.fault!.retry) { const again = m.fault!.label ?? 'Try again', w = measure(again); d.rect(x - w - 4, f.H - 26, w + 8, 13, WHITE); d.text(again, x - w, f.H - 23, BLACK); laid.zones.push({ id: 'retry', label: again, x: x - w - 6, y: f.H - 30, w: w + 12, h: 20, act: () => m.fault?.retry?.() }); }
   laid.said = m.fault!.text;
 }
-/** How far something is that is waited for: beside the sign at rest, under the bottom line otherwise. */
+/** How far the start is, or the file that failed: beside the sign at rest, under the bottom line otherwise. */
 function waiting(d: Dots, m: Digicam, b: Bar, f: Frame, laid: Laid) {
-  const rest = !m.awake, left = !rest && f.narrow, w = b.small ? 40 : f.narrow ? 64 : 90, right = rest ? f.cx - 16 : f.cx - 66, y = rest ? f.cy - 3 + (m.told ? 14 : 0) : f.H - 14, x = left ? 8 : right - w;
+  const rest = !m.awake, left = !rest && f.narrow, w = f.narrow ? 64 : 90, right = rest ? f.cx - 16 : f.cx - 66, y = rest ? f.cy - 3 + (m.told ? 14 : 0) : f.H - 14, x = left ? 8 : right - w;
   if (b.failed) {
     const again = measure('Retry'), most = left ? f.cx - 66 : right - again - 14, full = b.failed.file + ' did not load', text = measure(full) > most ? 'A file did not load' : full, at = left ? 8 : right - again - 10 - measure(text), X = left ? 12 : right - again;
     d.text(text, at, left ? y - 15 : y, AMBER); d.rect(X - 4, y - 3, again + 8, 13, WHITE); d.text('Retry', X, y, BLACK);
     laid.zones.push({ id: 'retry-file', label: 'Retry', x: X - 6, y: y - 6, w: again + 12, h: 19, act: b.failed.retry }); return;
   }
-  if (b.small) d.rect(x, y + 3, w, 2, DIM); else d.frame(x, y + 1, w, 6, WHITE);
-  if (b.small) d.rect(x, y + 3, Math.round(w * b.share), 2, GREEN); else d.rect(x + 2, y + 3, Math.round((w - 4) * b.share), 2, GREEN);
+  d.frame(x, y + 1, w, 6, WHITE);
+  d.rect(x + 2, y + 3, Math.round((w - 4) * b.share), 2, GREEN);
   const said = b.word + (b.amount ? ' ' + b.amount : '');
   if (left) d.text(fit(said, f.cx - 66), x, y - 11); else d.textEnd(fit(said, x - 12), x - 6, y);
 }
