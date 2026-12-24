@@ -13,7 +13,7 @@ import type { VtPrimSource } from './prims';
 import type { shellScene } from './remnant-gpu';
 import type { V3, VtContent, VtResidency } from './residency';
 import type { StarlightScene } from './starlight';
-import type { VtTree } from './tree';
+import type { VtSystemDesc, VtTree } from './tree';
 
 /**
  * Content levels. The sampler reads the gas maps directly (ruling 2), so the
@@ -63,9 +63,17 @@ export function vtSceneVolume(vol: Float32Array, dust: number): Float32Array {
   return out;
 }
 
+/** A galaxy for the tree: its box, and what is hung on its nodes once it is there. */
+export interface VtRooted { desc: VtSystemDesc; hang?: (tree: VtTree, system: number) => void }
+/** What the build makes: all of a scene but what it borrows. */
+export type VtBuilt = Omit<VtScene, 'tree' | 'res'>;
+
 /** A scene in the tree: its galaxies, with all that the march and the fills read of them. */
 export interface VtScene {
   key: string; hii: HiiScene;
+  /** Its galaxies as they come into the store's tree. */
+  systems: readonly VtRooted[];
+  /** Borrowed from the store, from the moment it is shown. */
   tree: VtTree; res: VtResidency; gas: VtGasMaps;
   content: VtContent[]; prims: VtPrimSource[][];
   /** The prims that do not depend on the view; planetary nebulae join them (pn-gpu.ts). */

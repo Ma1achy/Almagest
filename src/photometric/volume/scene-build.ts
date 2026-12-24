@@ -6,8 +6,7 @@ import { VtPartRows, VtSysRows, VtPrimKind } from './layout';
 import { eyeRow, gasRow, HII_ROW, SHELL_ROW, systemRow } from './table-rows';
 import type { VtStore } from './store';
 import { cavityPrim, cloudPrims, type VtPrimSource } from './prims';
-import { VtResidency, discContent, type V3, type VtContent } from './residency';
-import { VtTree } from './tree';
+import { discContent, type V3, type VtContent } from './residency';
 import { GasParams } from '../physics/dust/gas-rows';
 import { localCavity } from '../subsystems/local-ism';
 import { SUN_POSITION } from '../milky-way';
@@ -22,7 +21,7 @@ import { pnGalaxy } from './pn-gpu';
 import { shellScene } from './remnant-gpu';
 import { reviveGas } from './revive';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
-import { type VtScene, type VtSceneInput, MAX_SYSTEMS, VT_CONTENT_CAP } from './scene';
+import { type VtBuilt, type VtRooted, type VtScene, type VtSceneInput, MAX_SYSTEMS, VT_CONTENT_CAP } from './scene';
 
 /** Where the numbers of a galaxy's gas parameters stand; warm: rms height of warm HI in the first radial row. */
 const AT = { rMin: GasParams.float('geom', 'rMin'), lnSpan: GasParams.float('geom', 'lnSpan'), lifted: GasParams.float('misc', 'lifted'), warm: GasParams.float('profile') + 2,
@@ -67,7 +66,7 @@ function gasMass(gas: AnalyticDiscGas): number {
  * Builds a scene from its galaxies; nothing of it is seen, and no shared buffer written, before the host shows it. Null: no galaxy has gas, or another
  * scene was asked for meanwhile (`late`). `alone`: no scene is shown yet, so the light may take the whole chip. `write`: puts its rows into the shared buffers.
  */
-export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Starlight, inp: VtSceneInput, late: () => boolean, alone: () => boolean, write: (scene: VtScene) => void): Promise<VtScene | null> {
+export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Starlight, inp: VtSceneInput, late: () => boolean, alone: () => boolean, write: (scene: VtScene) => void): Promise<VtBuilt | null> {
   const found = inp.galaxies.filter(g => g.ctx.gas).slice(0, MAX_SYSTEMS);
   // Gas-free galaxies (no equilibrium gas profiles) have no dust source in the tree.
   if (!found.length) return null;
@@ -95,7 +94,7 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
       rMin: P[AT.rMin]!, lnSpan: P[AT.lnSpan]!, nR: 512, nPhi: 512, rMax, heights: r => ({ warm: rowAt(r), lifted: P[AT.lifted]! }),
       haloZ: Math.max(8 * P[AT.lifted]!, 0.05), haloR: 0, midplane: (r0, r1) => gas.midplaneRange(i, r0, r1), coarse: -64 }) });
   });
-  const tree = new VtTree(), maxLevel = 10;
+  const systems: VtRooted[] = [], maxLevel = 10;
   const carried = CarriedBricks.of(gals.map(g => g.carried));
   // Over a second of work for a large spiral: in slices.
   const hii = await inSlices(hiiSceneSteps(gals.map((g, i) => ({ ctx: g.ctx, kept: gas.layers[i]!.kept })), HII_ROW));
@@ -132,9 +131,10 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
     VtSysRows.writeSome({ hii: { near: lit.near, reach: lit.reach/(1000*ctx.gas!.kpcPerUnit), light: lit.light } }, sysRows);
     tables.set(sysRows,4*tableRow);
     tables.set(vtGasBlock(layer.params,layer.hydrogen),4*gasRow(i));
-    tree.addSystem({rotation:R,scale,translation:transform([0,0,0]),aabbLo:[-radius,-radius,-height],
-      aabbHi:[radius,radius,height],rootLevel,maxLevel,kpcPerUnit:k,tableRow,eyeRow:eyeRow(i),...own && {key:carriedKey(i,own)}});
-    if (own) { hangBricks(tree, i, own, carried!.first[i]!, {c:haloC,r:haloR,z:haloZ}); content.push(carriedContent(own, {c:haloC,r:haloR,z:haloZ})); }
+    const desc = {rotation:R,scale,translation:transform([0,0,0]),aabbLo:[-radius,-radius,-height] as V3,
+      aabbHi:[radius,radius,height] as V3,rootLevel,maxLevel,kpcPerUnit:k,tableRow,eyeRow:eyeRow(i),...own && {key:carriedKey(i,own)}};
+    systems.push({ desc, ...own && { hang: (tree, system) => { hangBricks(tree, system, own, carried!.first[i]!, {c:haloC,r:haloR,z:haloZ}); } } });
+    if (own) { content.push(carriedContent(own, {c:haloC,r:haloR,z:haloZ})); }
     else content.push(ctx.gasFree ? sceneContent([],null,-1) : sceneContent([{content:parts[i]!.content,R:identity,c:[0,0,0],s:1}],{c:haloC,r:haloR,z:haloZ},single?VT_CONTENT_CAP:-1));
     const list:VtPrimSource[]=[];
     const solar = vtSolarLayer(ctx);
@@ -154,7 +154,6 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
     return {rows,comps:comp};
   });
   const fillData = vtFillData(fills,gals.map((_,i)=>gas.layers[i]!.params),MAX_SYSTEMS);
-  const res = new VtResidency(tree, store.pool, maxLevel);
   await store.ready;
   // The stars' light through the mean dust, before the scene is shown.
   const regions: StarlightRegion[] = [], lit: VtPrimSource[] = [];
@@ -169,7 +168,7 @@ export async function buildScene(dev: GPUDevice, store: VtStore, starlight: Star
   light.glow.forEach((g, i) => { lit[i]!.params!.splice(2, 2, g.kappa, g.heat); lit[i]!.params2 = [regions[i]!.system, g.reach2, 0, 0]; });
   const frame = sceneFrame(k);
   const places = gals.map(g => g.place);
-  const scene: VtScene = { key: inp.key, records: inp.catalogue?.splats, frame, places, tables, hii, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), tree, res, gas, content, prims, fixed: prims, fillData, kpcPerUnit: k, light,
-    gasMass: gals.map(g => gasMass(g.ctx.gas!)), bandsKey: '', tableKey: '', primsAt: -1, maxLevel, commit: () => write(scene), shared: { shells, pn }, carried };
+  const scene: VtBuilt = { key: inp.key, records: inp.catalogue?.splats, frame, places, tables, hii, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), systems, gas, content, prims, fixed: prims, fillData, kpcPerUnit: k, light,
+    gasMass: gals.map(g => gasMass(g.ctx.gas!)), bandsKey: '', tableKey: '', primsAt: -1, maxLevel, commit: () => write(scene as VtScene), shared: { shells, pn }, carried };
   return scene;
 }

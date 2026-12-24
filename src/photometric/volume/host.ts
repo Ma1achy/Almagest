@@ -29,7 +29,7 @@ import { sumOn, VtSum, type SumRegion } from './hii-sum';
 import { VtPn } from './pn-gpu';
 import { VtTiles } from './tiles';
 import { VtShells } from './remnant-gpu';
-import { type VtScene, type VtSceneInput, type GalaxyBands, type VtDebugNode, MAX_SYSTEMS, VT_BUDGET, VT_PREDICT_S } from './scene';
+import { type VtBuilt, type VtScene, type VtSceneInput, type GalaxyBands, type VtDebugNode, MAX_SYSTEMS, VT_BUDGET, VT_PREDICT_S } from './scene';
 import { buildScene } from './scene-build';
 import { vtBindGroup, vtBindGroupLayout } from './group';
 import { debugTree, probe, readStats } from './scene-look';
@@ -158,12 +158,14 @@ export class VtHost {
     }
     this.built = this.build(inp).then(sc => {
       if (this.building !== inp.key) { if (sc) this.destroyScene(sc); return; }
-      if (this.scene) this.destroyScene(this.scene);
       // Builds overlap and can finish out of order, and the previous scene
       // renders meanwhile: the shared buffers change with the swap, not before.
-      this.store.show(sc?.gas ?? null);
-      sc?.commit();
-      this.scene = sc;
+      // A galaxy that the tree refuses ends it here, with the previous scene whole.
+      const old = this.scene; let shown: VtScene | null;
+      try { shown = this.store.show(sc); } catch (e) { if (sc) this.destroyScene(sc); throw e; }
+      old?.light.destroy();
+      shown?.commit();
+      this.scene = shown;
       this.failed = null;
       this.emptyKey = sc ? '' : inp.key;
       this.fills = 0;
@@ -183,7 +185,7 @@ export class VtHost {
     this.setScene(this.input);
   }
 
-  private async build(inp: VtSceneInput): Promise<VtScene | null> {
+  private async build(inp: VtSceneInput): Promise<VtBuilt | null> {
     await this.ready;
     return buildScene(this.device, this.store, this.starlight, inp, () => this.building !== inp.key, () => !this.scene, scene => this.write(scene));
   }
@@ -226,11 +228,8 @@ export class VtHost {
     });
   }
 
-  private destroyScene(sc: VtScene) {
-    // The maps of a scene that was shown are the store's, which lets go of them when the next are shown.
-    if (sc.gas !== this.store.gas) sc.gas.destroy();
-    sc.light.destroy();
-  }
+  /** One that was built and never shown. What a shown one borrowed is the store's. */
+  private destroyScene(sc: VtBuilt) { sc.gas.destroy(); sc.light.destroy(); }
 
   /**
    * What the picture's bands see of each galaxy (its band rows), and the frame rows: the bounds over all of them.
@@ -449,7 +448,7 @@ export class VtHost {
 
   destroy() {
     this.building = ''; this.input = null;
-    if (this.scene) this.destroyScene(this.scene);
+    this.scene?.light.destroy();
     this.store.destroy(); this.hii.destroy(); this.sum.destroy(); this.shells.destroy(); this.pn.destroy(); this.tiles.destroy();
     for (const b of [this.coloursAll, this.systems, this.viewSystems, this.nodes, this.prims, this.tables, this.comp, this.frame, this.stats, this.neb, this.nebFrame, this.dustIr, this.dustIrAll]) b.destroy();
   }

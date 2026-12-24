@@ -6,6 +6,8 @@ import { buildGalaxyStructureContext, type GalaxyStructureContext } from '../../
 import { VtGasMaps } from '../../src/photometric/volume/gas';
 import { buildScene } from '../../src/photometric/volume/scene-build';
 import { VT_IDENTITY } from '../../src/photometric/volume/placement';
+import type { VtBuilt } from '../../src/photometric/volume/scene';
+import type { VtSystemDesc } from '../../src/photometric/volume/tree';
 import { VtStore } from '../../src/photometric/volume/store';
 import type { Starlight } from '../../src/photometric/volume/starlight';
 import { withFrame } from '../../src/photometric/procedural';
@@ -74,8 +76,14 @@ it('says what the maps take up', async () => {
   expect(b).toBe(3 * a); expect(a).toBe(2 * 8 * (4 * 512 ** 2 - 1) / 3 + PARAMS + BOUNDS);
 });
 
-it('gives the maps shown back when others are shown, and not before', () => {
-  const { device } = madeUpGpu(), store = new VtStore(device, { dustSlots: 8 }), maps = () => ({ destroy: vi.fn() }) as unknown as VtGasMaps & { destroy: ReturnType<typeof vi.fn> }, a = maps(), b = maps();
-  store.show(a); store.pool.alloc('dust', false); store.show(a); expect(a.destroy).not.toHaveBeenCalled(); expect(store.pool.bytes().dustUsed).toBe(0);
-  store.show(b); expect(a.destroy).toHaveBeenCalledOnce(); expect(store.gas).toBe(b); store.show(null); expect(b.destroy).toHaveBeenCalledOnce(); store.destroy(); expect(b.destroy).toHaveBeenCalledOnce();
+it('gives back what a scene borrowed when another is shown, and leaves it whole when the other is refused', () => {
+  const { device } = madeUpGpu(), store = new VtStore(device, { dustSlots: 8 }), desc = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, translation: [0, 0, 0], aabbLo: [-2, -2, -1], aabbHi: [2, 2, 1], rootLevel: 0, maxLevel: 4, kpcPerUnit: 1, tableRow: 0, eyeRow: 0 } as VtSystemDesc;
+  const scene = (d = desc) => ({ gas: { destroy: vi.fn() }, maxLevel: 4, systems: [{ desc: d, hang: vi.fn() }] }) as unknown as VtBuilt & { gas: { destroy: ReturnType<typeof vi.fn> }; systems: { hang: ReturnType<typeof vi.fn> }[] }, a = scene(), b = scene();
+  const shown = store.show(a)!; expect(shown).toBe(a); expect(shown.tree).toBe(store.tree); expect(a.systems[0]!.hang).toHaveBeenCalledWith(store.tree, 0);
+  store.pool.alloc('dust', false); const tree = store.tree;
+  // A box that is not sound: nothing has changed.
+  expect(() => store.show(scene({ ...desc, aabbHi: [NaN, 2, 1] }))).toThrow(RangeError);
+  expect([store.tree, store.gas, store.pool.bytes().dustUsed]).toEqual([tree, a.gas, 1]); expect(a.gas.destroy).not.toHaveBeenCalled();
+  store.show(b); expect(a.gas.destroy).toHaveBeenCalledOnce(); expect(store.tree).not.toBe(tree); expect(store.pool.bytes().dustUsed).toBe(0);
+  store.show(null); expect(b.gas.destroy).toHaveBeenCalledOnce(); expect([store.tree, store.res, store.gas]).toEqual([null, null, null]); store.destroy(); expect(b.gas.destroy).toHaveBeenCalledOnce();
 });
