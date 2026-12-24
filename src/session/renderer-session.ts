@@ -156,7 +156,9 @@ export class RendererSession {
 
   private dirtyNow = true;
   get dirty(): boolean { return this.dirtyNow; }
-  set dirty(on: boolean) { this.dirtyNow = on; if (on) this.onWake?.(); }
+  set dirty(on: boolean) { this.dirtyNow = on; if (on) { this.asked = true; this.onWake?.(); } }
+  /** A frame was asked for while another was being drawn: it must not be lost at the end of that one. */
+  private asked = false;
   /** The frame loop may have gone to sleep. */
   onWake?: () => void;
   continuousRender = false;
@@ -668,6 +670,8 @@ export class RendererSession {
     if (this.renderer.mayDraw && !this.renderer.mayDraw(this.params, this.camera, this.obs)) return null;
     this.syncInstrument();
     const wantOverlay = anyVectorOverlayActive(this.debug);
+    // From here on this frame uses the state: whoever asks later asks for the next one.
+    this.asked = false;
     const scene = !snapshot && this.dirty && this.renderer.prepareEdit
       ? this.renderer.prepareEdit(this.params, this.paramsEpoch, this.interactiveScrub || this.timelinePlaying)
       : this.params;
@@ -735,7 +739,7 @@ export class RendererSession {
       tel.starfield,
       tel.activeSplatCount,
     );
-    this.dirty = scene !== this.params;
+    this.dirty = scene !== this.params || this.asked;
     this.refining =
       tel.hierarchy.spawnsThisFrame > 0 ||
       Boolean(tel.dustAccumulating);
