@@ -14,7 +14,7 @@ import { USUAL_UNIVERSE, seedOf } from '../names/universe';
 import { ETA_NOW } from '../universe/cosmology';
 import { KNOTS, type Address, type Cone, type FarEntries, type GalaxyRecord, type Place, type Vec3, type Wish } from '../universe/interface';
 import { Pool, type Post } from '../universe/pool';
-import { keep, recall } from '../universe/store';
+import { browserShelf, type Shelf } from '../engine/shelf';
 import { MOST_GALAXIES, THIN, axesOf, ballShare, between, firstLight, keyOf, meanWord, pickSpot, plainLight, project, readEntries, skyTable, spots, unresolved, type Counts, type Listing, type Seen, type SkySource, type Spot, type View } from '../universe/sky';
 import { ensureParamDefaults } from './defaults';
 
@@ -130,14 +130,16 @@ export class Universe implements SkySource {
   }
   /** Name of the build whose tiles may be kept in the browser; empty: none are. */
   private build = '';
-  async remember(build: string): Promise<void> {
-    this.build = build;
-    await Promise.all(Array.from({ length: this.pool.size }, async (_, i) => { const t = await recall(this.nameOf(i)); if (t) await this.pool.to(i).load(t); }));
+  private shelf?: Shelf;
+  async remember(build: string, shelf = browserShelf()): Promise<void> {
+    this.build = build; this.shelf = shelf;
+    await Promise.all(Array.from({ length: this.pool.size }, async (_, i) => { const t = await shelf?.take(this.nameOf(i)) as { tiles: Uint8Array<ArrayBuffer> } | undefined; if (t) await this.pool.to(i).load(t.tiles.buffer); }));
   }
-  private nameOf(i: number) { return `${this.build}/${this.seed}/${i} of ${this.pool.size}`; }
+  /** Another build may make other tiles: its name comes first. */
+  private nameOf(i: number) { return `${this.build}|universe|${this.seed}|${i} of ${this.pool.size}`; }
   private async keepTiles() {
-    if (!this.build) return;
-    for (let i = 0; i < this.pool.size && !this.stopped; i++) await keep(this.nameOf(i), await this.pool.to(i).save(), `${this.build}/${this.seed}/`);
+    if (!this.build || !this.shelf) return;
+    for (let i = 0; i < this.pool.size && !this.stopped; i++) this.shelf.give(this.nameOf(i), { tiles: new Uint8Array(await this.pool.to(i).save()) });
   }
   close(): void {
     this.stopped = true; this.voyage = null; this.next = null;

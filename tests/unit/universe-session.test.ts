@@ -7,6 +7,8 @@ import type { ProceduralGalaxyParams } from '../../src/photometric/types';
 import { fake, KEPT, record } from './universe-fake';
 import { between, keyOf } from '../../src/universe/sky';
 import type { Place } from '../../src/universe/interface';
+import { Shelf, type Room } from '../../src/engine/shelf';
+import type { Call } from '../../src/universe/pool';
 
 function host(): Host & { made: string[] } {
   const params = ensureParamDefaults(structuredClone(PRESETS.spiral) as ProceduralGalaxyParams), camera = { ...defaultCamera(640, 400), mode: 'fly' as const, flyPos: [0, -12, 5] as [number, number, number], flyQuat: mat3ToQuat([-1, 0, 0, 0, -5 / 13, -12 / 13, 0, -12 / 13, 5 / 13]), fovYDeg: 50 };
@@ -80,4 +82,14 @@ describe('the scene among the galaxies of the catalogue', () => {
     await expect(new Universe(host(), () => fake(), 1).open('9/1/2')).rejects.toThrow(RangeError);
     u.close();
   }, 60000);
+  it('finds its tiles again at the next visit, on the one shelf and under the name of the build', async () => {
+    const all = new Map<string, object>(), room: Room = { get: async n => all.get(n), put: async (n, made) => { all.set(n.name, made); }, touch: async () => {}, drop: async () => {}, notes: async () => [] };
+    const visit = async (build: string) => {
+      const asked: Call[] = [], shelf = new Shelf(room), u = new Universe(host(), () => { const p = fake(asked), post = p.postMessage.bind(p); return Object.assign(p, { postMessage(m: unknown) { const c = m as Call; if (c.method !== 'save') return post(m); asked.push(c); queueMicrotask(() => p.onmessage?.({ data: { id: c.id, value: Uint8Array.of(1, 2, 3).buffer } })); } }); }, 1);
+      await u.remember(build, shelf); await (u as unknown as { keepTiles(): Promise<void> }).keepTiles(); await shelf.settled(); u.close();
+      return asked.filter(c => c.method === 'load').map(c => [...new Uint8Array(c.args[0] as ArrayBuffer)]);
+    };
+    expect(await visit('one')).toEqual([]); expect(await visit('one')).toEqual([[1, 2, 3]]); expect(await visit('two')).toEqual([]);
+    expect([...all.keys()].map(k => k.split('|')[0])).toEqual(['one', 'two']);
+  });
 });

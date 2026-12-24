@@ -1,6 +1,7 @@
 /**
- * What took long to make, kept in the browser between visits. A job that says `keep` is looked up here before it is done; its name is the version of what makes it and
- * its record, so another version finds nothing old. A store that is full, refused or slow is no error to anyone: the work is then done again.
+ * What took long to make, kept in the browser between visits: the one store for it. A job that says `keep` is looked up here before it is done; its name is the version
+ * of what makes it and its record, so another version finds nothing old. A store that is full, refused or slow is no error to anyone: the work is then done again.
+ * Tested on a store in memory. `browserRoom`, which holds the browser's own database, has no test: none of ours runs in a browser yet.
  */
 export interface Note { name: string; bytes: number; /** When it was last wanted, ms. */ used: number }
 /** Where things lie. Any of these may fail. */
@@ -19,17 +20,26 @@ export class Shelf {
 
   /** What is kept under this name, or what `make` makes, which is then kept. */
   async through(name: string, make: () => Promise<object>): Promise<object> {
-    const had = await this.look(name);
-    if (had) { this.later(() => this.room.touch(name, this.now())); return had; }
-    const made = await make(), bytes = bytesOf(made);
-    // A copy, at once: whoever gets the work may give its arrays away.
-    if (!this.off && bytes <= this.most / 4) {
-      let copy: object | undefined;
-      // No memory for a copy: then it is not kept, but it is made all the same.
-      try { copy = structuredClone(made); } catch { /* handed back below */ }
-      if (copy) this.later(() => this.keep({ name, bytes, used: this.now() }, copy));
-    }
+    const had = await this.take(name);
+    if (had) return had;
+    const made = await make();
+    this.give(name, made);
     return made;
+  }
+  /** What is kept under this name, if anything. */
+  async take(name: string): Promise<object | undefined> {
+    const had = await this.look(name);
+    if (had) this.later(() => this.room.touch(name, this.now()));
+    return had;
+  }
+  /** Keeps it under this name, in the place of what was there. */
+  give(name: string, made: object): void {
+    const bytes = bytesOf(made);
+    if (this.off || bytes > this.most / 4) return;
+    // A copy, at once: whoever has the work may give its arrays away. No memory for one: then it is not kept.
+    let copy: object;
+    try { copy = structuredClone(made); } catch { return; }
+    this.later(() => this.keep({ name, bytes, used: this.now() }, copy));
   }
   /** Everything asked so far is written. */
   settled(): Promise<void> { return this.writing; }
@@ -56,9 +66,11 @@ export class Shelf {
   }
 }
 
-const BASE = 'almagest-forms', MADE = 'made', NOTES = 'notes';
-/** In the browser's own database. */
-export function browserRoom(): Room {
+const BASE = 'almagest-made', MADE = 'made', NOTES = 'notes';
+let own: Room | undefined;
+/** A shelf in the browser's own database; none where there is no such thing. Each has a queue of its own, all have one store and one limit. */
+export const browserShelf = (): Shelf | undefined => typeof indexedDB === 'undefined' ? undefined : new Shelf(own ??= browserRoom());
+function browserRoom(): Room {
   let opened: Promise<IDBDatabase> | undefined;
   const base = () => opened ??= new Promise<IDBDatabase>((yes, no) => {
     const ask = indexedDB.open(BASE, 1);
