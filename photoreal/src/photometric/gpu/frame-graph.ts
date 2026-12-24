@@ -123,6 +123,8 @@ export interface FrameContext extends TimedContext {
   fixtureReadback: { buffer: GPUBuffer; bytes: number } | null;
   /** Submit the commands encoded so far and continue in a new encoder (gpu/submit-budget.ts). */
   cut?: SubmitCut;
+  /** Submits what is encoded so far while the frame's passes each go alone. */
+  between?: () => void;
   /** The caller encodes the remaining march groups itself, waiting between submits. */
   deferDust?: boolean;
 }
@@ -299,7 +301,7 @@ export const bodyTracePass: FramePass = {
   writes: ['layer'],
   timestampSlots: [7],
   enabled: (ctx) => !!ctx.b.body.scene,
-  encode: (enc, ctx) => ctx.b.body.encode(enc, ctx.timestampWrites(7, ctx.tsOn)),
+  encode: (enc, ctx) => ctx.b.body.encode(enc, ctx.timestampWrites(7, ctx.tsOn), ctx.between),
 };
 
 /** The dust and light between the eye and that system: a few rays (slot 8). */

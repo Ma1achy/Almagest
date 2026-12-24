@@ -2500,7 +2500,7 @@ export class RenderResources {
     ctx.linearTarget = null;
     ctx.linearReadback = null;
     ctx.fixtureReadback = null;
-    ctx.cut = undefined;
+    ctx.cut = ctx.between = undefined;
     ctx.deferDust = false;
     return ctx;
   }
@@ -2809,6 +2809,11 @@ export class RenderResources {
     );
     ctx.telescope = telescope;
     ctx.cut = cut;
+    ctx.between = () => {
+      if (!clock.splitRest) return;
+      const march = this.dustVolume.takeFrameMarch();
+      cut('rest', clock.estimate('rest'), march.pixels, march.band);
+    };
     const pitch = this.camOpticsF32[24]!;
     if (!film && !dbg && obs.presentMode === 1 && pitch >= 2) {
       // Round outwards by one more cell than the GPU to allow for f32 division.

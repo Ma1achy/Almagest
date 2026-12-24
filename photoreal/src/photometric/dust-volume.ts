@@ -955,7 +955,7 @@ export class DustVolume {
     const keys = layers.map((layer, i) => {
       const depKey = this.depositKey(activeSlots, layer), key = this.marchKey(depKey);
       source(layer);
-      this.prepare(enc, layer, true, i === 0 ? depositTimestamps : undefined);
+      this.prepare(enc, layer, true, i === 0 ? depositTimestamps : undefined, cut);
       this.lastDeposit = depKey;
       // After prepare: a new scene brings its own table.
       const { set } = this.layersReady(layers.length)!, eye = this.vt!.eyeLight;
@@ -1061,7 +1061,7 @@ export class DustVolume {
 
   /** A layer's light: its spectra and light-group sources, then the tree's fills. Returns whether it deposited. */
   private prepare(enc: GPUCommandEncoder, layer: number, deposit: boolean,
-    depositTimestamps: GPUComputePassTimestampWrites | undefined): boolean {
+    depositTimestamps: GPUComputePassTimestampWrites | undefined, cut?: SubmitCut): boolean {
     // Disabled: the march writes an empty volume without reading the levels.
     const deposited = this.enabled && deposit;
     if (this.nearReach && this.nearDrawn.length) enc.copyBufferToBuffer(this.drawnBuf!, 512 * Math.min(layer + 1, this.nearDrawn.length - 1), this.starPeak!, 512, 512);
@@ -1099,7 +1099,7 @@ export class DustVolume {
       }
       const focal = obs?.[49] ?? 1000;
       const pix = 2 / Math.max(focal, 1e-6);
-      this.vt.encode(enc, this.eye, this.ahead, this.corner(pix), this.velocity, pix, this.frameSeconds, this.vtCount, obs);
+      this.vt.encode(enc, this.eye, this.ahead, this.corner(pix), this.velocity, pix, this.frameSeconds, this.vtCount, obs, cut && { brickMs: this.clock.brickMs, budget: SUBMIT_BUDGET_MS, cut: ms => cut('fill', ms, 0) });
       this.vt.selectIr(enc, layer < 0 ? 0 : layer + 1);
       this.bindTable();
     }
@@ -1218,7 +1218,7 @@ export class DustVolume {
     const march = deposit || shared || marchKey !== this.lastMarch;
     this.lastDeposit = keyed ? depKey : '';
     this.lastMarch = cacheable ? marchKey : '';
-    const deposited = this.prepare(enc, layer, deposit, depositTimestamps);
+    const deposited = this.prepare(enc, layer, deposit, depositTimestamps, cut);
     // A page holds light by direction and four depths, too coarse for a stored flow near the eye.
     if (this.pages && this.camera && this.enabled && cacheable && layer < 0 && !this.converge && !this.drawsFlows) {
       this.pages.discs = this.pendingScene?.galaxies.map(g => g.place) ?? [];

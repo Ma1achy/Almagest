@@ -47,12 +47,14 @@ export function bandRows(height: number, bands: number): number {
   return 2 * Math.ceil(Math.ceil(height / Math.max(1, bands)) / 2);
 }
 
-export type SubmitKind = 'deposit' | 'march' | 'frame' | 'page';
+export type SubmitKind = 'deposit' | 'march' | 'frame' | 'page' | 'fill' | 'rest';
 /** Kinds that go to the queue before the end of the frame. */
 export type CutKind = Exclude<SubmitKind, 'frame'>;
 /** Which row band of one march a submit carries (absent: whole marches). */
 export interface BandPart {first: boolean; last: boolean}
 
+/** Frames in a row under half the budget before their passes share a submit again. */
+const CALM = 8;
 /** Exact march samples the estimate keeps; it is their maximum. */
 const MARCH_SAMPLES = 4;
 
@@ -90,14 +92,30 @@ export class GpuClock {
   pageRays = 2;
   /** Estimated GPU ms of so many rays of a closure page. */
   pageMs(rays: number): number { return this.pageRays * this.marchMs(rays); }
+  /** GPU ms of a dust brick's fill; assumed until a submit was too long. */
+  brickMs = .5;
   /**
-   * Only a submit over the budget teaches the cost, and at most fourfold at once: a time holds the wait for its own delivery too, and
+   * A cost seen in one submit. Only one over the budget raises it, and at most fourfold at once: a time holds the wait for its own delivery too, and
    * learning from short ones would cut ever finer (as `track` says of bands). It falls again while full submits take under half of what was expected.
    */
-  private page(ms: number, estimateMs: number): void {
-    if (!(estimateMs > 0)) return;
-    if (ms > SUBMIT_BUDGET_MS && ms > estimateMs) this.pageRays *= Math.min(4, ms / estimateMs);
-    else if (estimateMs > .5 * SUBMIT_BUDGET_MS && ms < .5 * estimateMs) this.pageRays = Math.max(1, .8 * this.pageRays);
+  private learn(cost: number, least: number, ms: number, estimateMs: number): number {
+    if (!(estimateMs > 0)) return cost;
+    if (ms > SUBMIT_BUDGET_MS && ms > estimateMs) return cost * Math.min(4, ms / estimateMs);
+    return estimateMs > .5 * SUBMIT_BUDGET_MS && ms < .5 * estimateMs ? Math.max(least, .8 * cost) : cost;
+  }
+
+  /**
+   * The passes of a frame around the march (tiles, raster, sky, telescope, film) go one to a submit: from the start, when nobody knows what
+   * they take, and again once a frame's own submit was over the budget. They share one after `CALM` frames in half of it.
+   */
+  splitRest = true;
+  private restMs = 0;
+  private calm = 0;
+  private frameDone(ms: number): void {
+    const all = this.restMs + ms; this.restMs = 0;
+    if (!this.splitRest) { if (ms > SUBMIT_BUDGET_MS) { this.splitRest = true; this.calm = 0; } return; }
+    this.calm = all < .5 * SUBMIT_BUDGET_MS ? this.calm + 1 : 0;
+    if (this.calm >= CALM) this.splitRest = false;
   }
 
   /** Last measured GPU ms of a submit of this kind (0 before a measurement). */
@@ -125,7 +143,10 @@ export class GpuClock {
       const start = Math.max(submitted, this.lastDone);
       this.lastDone = t;
       this.inFlightMs = Math.max(0, this.inFlightMs - estimate);
-      if (kind === 'page') this.page(t - start, estimate);
+      if (kind === 'page') this.pageRays = this.learn(this.pageRays, 1, t - start, estimate);
+      else if (kind === 'fill') this.brickMs = this.learn(this.brickMs, .01, t - start, estimate);
+      else if (kind === 'rest') this.restMs += t - start;
+      else if (kind === 'frame') this.frameDone(t - start);
       // A mixed submit bounds a whole march by its whole time since
       // submission. One band's rows may cost less than the march's mean.
       if (kind !== 'march') return this.sample(kind, t - start, band ? 0 : marchPixels, t - submitted);

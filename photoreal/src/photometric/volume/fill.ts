@@ -47,6 +47,9 @@ export const VT_MARCH_WGSL = `${VT_SAMPLER_WGSL}\n${[frontSrc, sumSrc, hiiSrc, c
 
 const STAGE_BRICK_BYTES = 18 * 18 * 256;
 const ACC_JOB_BYTES = 5832 * 12 * 4;
+/** What a brick's fill is expected to take, the most a submit may, and what submits the commands so far. */
+export interface FillPieces { brickMs: number; budget: number; cut: (ms: number) => void }
+
 /** vt-fill.wgsl VT_FILL_BATCH: the per-job results follow the accumulators. */
 export const VT_FILL_BATCH = 128;
 
@@ -92,10 +95,13 @@ export class VtFill {
   }
 
   /** Encode fills for all jobs (batched). Jobs must be in queue order before any march that reads them. */
-  encode(enc: GPUCommandEncoder, jobs: VtFillJob[], inp: VtFillInputs) {
-    const d = this.device;
-    for (let s = 0; s < jobs.length; s += VT_FILL_BATCH) {
-      const batch = jobs.slice(s, s + VT_FILL_BATCH);
+  encode(enc: GPUCommandEncoder, jobs: VtFillJob[], inp: VtFillInputs, by?: FillPieces) {
+    const d = this.device, most = by ? Math.max(1, Math.min(VT_FILL_BATCH, Math.floor(by.budget / by.brickMs))) : VT_FILL_BATCH;
+    let spent = 0;
+    for (let s = 0; s < jobs.length; s += most) {
+      const batch = jobs.slice(s, s + most), ms = by ? batch.length * by.brickMs : 0;
+      if (spent && spent + ms > by!.budget) { by!.cut(spent); spent = 0; }
+      spent += ms;
       const data = new Uint32Array(4 * VT_FILL_BATCH);
       batch.forEach((j, i) => data.set([j.node, j.slot, j.kind, j.system], 4 * i));
       // Each batch needs its own job buffer contents at its point in the queue.
@@ -134,6 +140,8 @@ export class VtFill {
           { texture: this.pool.c1, origin: o }, [VT_STORED, VT_STORED, depth]);
       });
     }
+    // Not with a march after it.
+    if (by && spent > .25 * by.budget) by.cut(spent);
   }
 
   destroy() { for (const b of [this.jobs, this.staging, this.acc]) b.destroy(); }

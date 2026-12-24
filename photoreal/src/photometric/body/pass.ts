@@ -168,9 +168,10 @@ export class BodyPass {
     this.device.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
   }
 
-  encode(enc: GPUCommandEncoder, timestampWrites?: GPUComputePassTimestampWrites): void {
+  encode(enc: GPUCommandEncoder, timestampWrites?: GPUComputePassTimestampWrites, between?: () => void): void {
     const groups = Math.ceil(this.light.height / 8), count = Math.ceil(groups / this.stripGroups);
     for (let k = 0; k < count; k++) {
+      if (k) between?.();
       // The first strip's pass takes the time it starts, the last one's the time it ends.
       const from = k === 0 ? timestampWrites?.beginningOfPassWriteIndex : undefined, to = k === count - 1 ? timestampWrites?.endOfPassWriteIndex : undefined;
       const p = enc.beginComputePass({ label: 'body trace', timestampWrites: timestampWrites && (from !== undefined || to !== undefined)

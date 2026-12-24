@@ -40,6 +40,12 @@ it('learns a dearer page from a submit over the budget, and not from short ones'
   c.msPerPixel = 1e-4; const before = c.pageMs(1e5); for (let i = 0; i < 9; i++) await send(1e3, 5); expect(c.pageMs(1e5)).toBe(before);
   await send(5e5, 300); expect(c.pageMs(5e5)).toBeCloseTo(300, 6); for (let i = 0; i < 60; i++) await send(5e5, 20); expect(c.pageRays).toBeLessThan(1.3);
 });
+it('sends the passes of a frame one by one until they are known to be short, and again when they are not', async () => {
+  let t = 0; const c = new GpuClock(() => t), send = async (kind: 'rest' | 'frame', ms: number) => { let done!: () => void; c.track(new Promise<void>(r => { done = r; }), kind, 0); t += ms; done(); await null; await null; };
+  const frame = async (ms: number) => { if (c.splitRest) for (let i = 0; i < 9; i++) await send('rest', ms / 10); await send('frame', c.splitRest ? ms / 10 : ms); };
+  expect(c.splitRest).toBe(true); for (let i = 0; i < 20; i++) await frame(100); expect(c.splitRest).toBe(true);
+  for (let i = 0; i < 9; i++) await frame(20); expect(c.splitRest).toBe(false); await frame(300); expect(c.splitRest).toBe(true);
+});
 
 const shaders = readdirSync(join(ROOT, 'src/shaders'), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.wgsl'));
 it('knows every kernel that walks a ray of the dust', () => {
@@ -62,4 +68,14 @@ it('draws with those kernels only where a capture can cut them', () => {
   const dust = read('src/photometric/dust-volume.ts'), used = [...dust.matchAll(/setPipeline\(([^)]*(?:light|dense1|denseN|prim|main|marchPipe)[^)]*)\)/g)].map(m => { const before = dust.slice(0, m.index); return `${[...before.matchAll(/^ {2}(?:private )?(?:async )?(\w+)\([^;]*$/gm)].at(-1)?.[1]}: ${m[1]}`; });
   expect(used).toEqual(['mainMarch: pipes.main', 'ksMarch: kp.light', 'ksMarch: kp.dense1', 'ksMarch: kp.denseN', 'ksMarch: kp.prim'].sort((a, b) => used.indexOf(a) - used.indexOf(b)));
   const page = read('src/photometric/volume/closure.ts'); for (const p of ['buildPipe', 'nearPipe', 'fillPipe']) expect(page).not.toContain(`setPipeline(this.${p})`);
+});
+
+it('has every dispatch and draw in the table of work, with what it grows by and what bounds it', () => {
+  const table = JSON.parse(read('docs/gpu-work.json')) as { bounds: Record<string, string>; work: { file: string; pass: string; sites: number; grows: string; worst: string; bound: string }[] };
+  const listed: Record<string, number> = {}, found: Record<string, number> = {};
+  for (const w of table.work) { listed[w.file] = (listed[w.file] ?? 0) + w.sites; expect(table.bounds[w.bound], `${w.pass}: ${w.bound}`).toBeTruthy(); expect(w.grows && w.worst, w.pass).toBeTruthy(); }
+  for (const f of readdirSync(join(ROOT, 'src/photometric'), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts'))) {
+    const n = [...read(`src/photometric/${f}`).replace(/\/\/.*$/gm, '').matchAll(/\.(dispatchWorkgroups|dispatchWorkgroupsIndirect|draw|drawIndirect|drawIndexed)\(/g)].length; if (n) found[`src/photometric/${f}`] = n;
+  }
+  expect(found, 'a dispatch or draw came or went: put it into docs/gpu-work.json with its bound').toEqual(listed);
 });
