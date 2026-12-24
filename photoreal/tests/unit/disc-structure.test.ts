@@ -69,9 +69,12 @@ describe('kiloparsec structure of the gas disc', () => {
   });
 });
 
-it('gives the warm gas the contrast of its own turbulence, in the march and its twin', () => {
-  expect(VT_CALM).toBeCloseTo(CALM, 2);
-  expect(vtSampleSrc).toContain(`const VT_CALM: f32 = ${VT_CALM};`);
+// The one-sum noise was chosen on pictures in which the warm gas takes all of it. Its own turbulence would leave it CALM (.81) calm; the
+// two have not been compared on this noise.
+it('gives the warm gas all of the noise, in the march and its twin', () => {
+  expect(VT_CALM).toBe(0);
+  expect(CALM).toBeCloseTo(.81, 2);
+  expect(vtSampleSrc).toContain(`const VT_CALM: f32 = ${VT_CALM.toFixed(1)};`);
 });
 
 it.each([1, -1] as const)('draws bar lanes on the leading sides, into the nuclear ring, and none without a bar (winding %i)', winding => {

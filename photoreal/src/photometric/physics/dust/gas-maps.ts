@@ -51,6 +51,7 @@ const SOUND = { H2: .19, HIcold: .8, HIwarm: 7.2 } as const;
  * 6.1): isothermal turbulence has an rms of b M in both, so the contrast is
  * the ratio of their Mach numbers, taken at 0.6 R25 (0.13 to 0.22 over a disc).
  * The molecular gas is colder still (0.2 km/s), so it has none.
+ * Not used by the march now: VT_CALM is 0 with the one-sum noise, so CALM_LOSS has no effect either.
  */
 export const CALM = 1 - dispersionHI(.6) / SOUND.HIwarm / (p.sigmaCold / SOUND.HIcold);
 /**

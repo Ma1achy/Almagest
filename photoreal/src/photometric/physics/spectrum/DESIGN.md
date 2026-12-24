@@ -1005,6 +1005,9 @@ changes the medians by less than .01.
 
 ### Calm warm gas follows the large eddies
 
+This was the setting of the two-sum noise. With the one-sum noise the calm share is off (VT_CALM = 0): the pictures it was chosen on
+were drawn so. The two have not been compared on that noise.
+
 The warm atomic gas keeps a calm share (gas-maps.ts CALM). That share used to take
 the noise's mean, so at 60 to 240 pc the dust was much too even: seen from the Sun
 the plane was a flat belt. It now takes the first band of the noise alone (350 to
