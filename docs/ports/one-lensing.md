@@ -1,6 +1,6 @@
 # One lensing system
 
-Reference: none chosen yet; not judged; missing: the hole on the new module beside the hole before it (equal is expected); every lens scene, old beside new, once the finished picture's lens moves over.
+Reference: lensing-system 01-hole-in-front-of-galaxy, 04-two-holes, 05-cluster-and-dark-cluster, 06-galaxy-ring; not drawn by the engine, the Einstein ring falls short in its older form; missing: galaxies behind a hole, a scene with two holes, a picture of the cluster lens, and the hole before and after the module (equal is expected).
 
 `src/photometric/lens/` and `src/shaders/photometric/lens/`. Everything is lensed, anything with mass is a lens, the metric is a parameter.
 

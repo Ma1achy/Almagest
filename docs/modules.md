@@ -32,7 +32,7 @@ Status: 24 December 2026, design, no code changed. It fits `universe-architectur
 **When a port is done (24 December).** Not when its tests pass, but when the engine's own picture stands beside the best old one of this project, at the same view, seed, light and time, and holds; for what moves, a clip beside the clip.
 
 - A port may be joined when its code is sound and, switched off, it costs nothing and changes no pixel. It is switched on for visitors only when its verdict is "holds".
-- Each file in `docs/ports` has a line `Reference: name; verdict; missing: ...`. It names the reference by its file name, never by a path on somebody's machine. Verdicts: not judged, holds, falls short.
+- Each file in `docs/ports` has a line `Reference: name; verdict; missing: ...`. It names the reference by its file name, never by a path on somebody's machine. Verdicts: holds, falls short, not drawn by the engine.
 - Where a picture differs because the physics was mended (no tint, no film trick), the sheet says so. Where the engine once drew something better than now, that is a regression, and it is mended before new content.
 - What is matched are this project's own pictures. Names and designs stay our own.
 

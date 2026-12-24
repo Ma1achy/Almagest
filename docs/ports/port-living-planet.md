@@ -1,4 +1,4 @@
-Reference: none chosen yet; not judged; missing: not joined yet; wet, dry and thick worlds and the ringed giant beside the best old pictures; clouds, waves and a landing as clips beside the old clips.
+Reference: globe-full, low-orbit, jupiter-full, neptune-full, hot-full, titan, saturn-bands, sunset; falls short in its first pictures, not joined yet; missing: storm spirals, eddies and a spot on the giant, a haze line on the hazy moon, warm light at dusk, and clips of clouds, waves and a landing.
 
 
 ## Before the join (24 December 2026)

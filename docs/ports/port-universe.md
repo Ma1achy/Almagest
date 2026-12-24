@@ -1,6 +1,6 @@
 # port-universe: the sky is the catalogue
 
-Reference: none chosen yet; not judged; missing: the catalogue's sky beside the best old deep fields; a flight from one galaxy to the next as a clip.
+Reference: Hubble_press-after (deep field), galaxy-census-2 showcase and before_after; the painted deep field holds, the catalogue's own sky is not drawn by the engine; missing: a picture of the catalogue's sky and a flight between two galaxies as a clip.
 
 24 December 2026, from `foundation-next` 2d5abcd6. Pictures: branch `cloud/port-universe-images`. MEASURED: by the scripts named, on a 4-core server without a graphics card. COUNTED: from the lists or the code. **No frame rate was measured.**
 

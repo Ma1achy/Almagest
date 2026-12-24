@@ -1,6 +1,6 @@
 # port-galaxies: one gas for every galaxy, uneven discs, groups
 
-Reference: none chosen yet; not judged; missing: star systems of galaxies with carried gas, uneven discs, rings, jellyfish, mergers, ellipticals and lens galaxies beside the best old pictures of each; a clip of a merger beside the old clip.
+Reference: spiral-3024, barred-3024, ell-3024, s0-3024, antennae-look-gallery, mergers2/sheet-desktop; ellipticals hold in shape, the face-on spiral and the Antennae pair fall short, the rest is not drawn by the engine; missing: pictures of the bar, the lenticular, the four merger stages and a clip of one; rings, polar rings and jellyfish have no accepted old picture and are judged by themselves.
 
 24 December 2026, from `foundation-next` 6f6c9646, merged up to 2952a7db. Pictures: branch `cloud/port-galaxies-images`. MEASURED: by the scripts named, on a 4-core server without a graphics card. COUNTED: from the code. **No frame rate was measured, and no real graphics card has drawn any of this.**
 

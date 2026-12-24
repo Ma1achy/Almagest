@@ -1,6 +1,6 @@
 # port-names: names, search, and places in links and pictures
 
-Reference: none chosen yet; not judged; missing: nothing to match in a picture: names, search and places in links; the restored view beside the one that was kept.
+Reference: none, it draws nothing; missing: a place that is found again beside the picture that was kept of it.
 
 24 December 2026, from `unify-pub` 5eaccb66e. Sources: `cloud/names-and-search`, `cloud/share-links`, `cloud/picture-codes`. MEASURED: by the test or script named, on a busy M3 Pro. **Functions only: no page calls them yet.**
 

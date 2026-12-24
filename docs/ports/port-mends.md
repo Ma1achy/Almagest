@@ -1,6 +1,6 @@
 # Port of the mends
 
-Reference: none chosen yet; not judged; missing: ellipticals, lens galaxies, mergers and film with dust, before and after the mends of light; the palettes and views of the numbers have no old picture and are judged by themselves.
+Reference: 11-gallery (from the Sun inward), sunwide-look-gallery, arm-look-gallery, face26, edge26; falls short, the engine once drew the dust better; missing: the dust's threads, the net above an arm, flecks and lane, and film on a galaxy, which gives an even grey.
 
 Branch cloud/port-mends, from foundation-next. Work in progress: parts without a section below are not begun.
 
