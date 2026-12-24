@@ -122,6 +122,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
       if (text && deed) bits.push({ w: 8 + measure(text), draw: x => { d.icon(('tri-' + dir) as Icon, x, y + 1, m.lit === dir ? GREEN : WHITE); d.text(text, x + 8, y, m.lit === dir ? GREEN : WHITE); }, zone: { id: 'line-' + dir, label: text, act: () => m.press(dir) } });
     }
     if (m.listen?.clash || m.typing || m.page || m.measure || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
+    if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length) bits.push(key('save', 'Save file'));
     if (e?.mapped) bits.push(key('map', 'Back'));
     else if (e && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
     if (e && !m.page && !m.measure && m.hand !== 'touch') bits.push(key('keys', 'Keys'));

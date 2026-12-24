@@ -16,7 +16,7 @@ export const DEFAULTS: Bindings = {
   'pan:whole': row('', 'mouse:drag2 Shift&mouse:drag0', '', 'touch:drag2'),
   cruise: row('Period'), stop: row('KeyX', '', 'pad:4&pad:10'), level: row('KeyZ', '', 'pad:4&pad:11'), centre: row('', 'mouse:double', '', 'touch:double'), lock: row('Backquote'), pick: row('', 'mouse:0', '', 'touch:tap'),
   orbit: row('KeyO'), fly: row('KeyY'), walk: row('KeyG'), time: row('KeyT'), light: row('KeyL'), make: row('KeyN'), camera: row('KeyC'), settings: row('Comma', '', 'pad:9'), wheel: row('', '', 'pad:4'), 'ring:whole': row('', '', 'pad:4&pad:ls'),
-  shutter: row('Space', '', 'pad:7', 'touch:tap3'), places: row('KeyP', '', 'pad:4&pad:3'), find: row('Slash', '', 'pad:4&pad:0'), look: row('KeyI', '', 'pad:11'), measure: row('KeyJ', '', 'pad:4&pad:2'), map: row('KeyM', '', 'pad:4&pad:1'),
+  shutter: row('Space', '', 'pad:7', 'touch:tap3'), save: row('Shift&KeyS', '', 'pad:4&pad:5'), places: row('KeyP', '', 'pad:4&pad:3'), find: row('Slash', '', 'pad:4&pad:0'), look: row('KeyI', '', 'pad:11'), measure: row('KeyJ', '', 'pad:4&pad:2'), map: row('KeyM', '', 'pad:4&pad:1'),
   marks: row('KeyV', '', 'pad:4&pad:13'), keys: row('KeyK Shift&Slash', '', 'pad:4&pad:12', 'touch:tap2'), bookmark: row('KeyB', '', 'pad:4&pad:14'), new: row('KeyU', '', 'pad:4&pad:15'), link: row('Quote'), hide: row('KeyH', '', 'pad:8'),
   undo: row('Backspace Mod&KeyZ', '', 'pad:4&pad:6'), redo: row('Backslash Mod&KeyY', '', 'pad:4&pad:7'),
   'zoom:-': row('Minus', 'Alt&wheel:down'), 'zoom:+': row('Equal', 'Alt&wheel:up'), 'wave:-': row('BracketLeft', ''), 'wave:+': row('BracketRight', ''),

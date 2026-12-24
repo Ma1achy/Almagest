@@ -45,7 +45,7 @@ export interface Flight { seconds: number; at(u: number): Pose }
  * number of zeros. It looks at the ball on the way and lets go of that look at both ends.
  */
 export function flight(from: Pose, to: Pose, ball: { centre: V3; radius: number }, least = 0): Flight {
-  const a = add(from.at, ball.centre, -1), b = add(to.at, ball.centre, -1), ra = len(a), rb = len(b), tiny = Math.max(least, 1e-12 * Math.max(ra, rb, ball.radius)) || 1e-30;
+  const a = add(from.at, ball.centre, -1), b = add(to.at, ball.centre, -1), ra = len(a), rb = len(b), tiny = Math.max(least, 1e-9 * ball.radius) || 1e-30;
   const ha = Math.max(tiny, ra - ball.radius), hb = Math.max(tiny, rb - ball.radius), ua = ra ? unit(a) : unit(b), ub = rb ? unit(b) : ua;
   const angle = Math.acos(Math.min(1, Math.max(-1, dot(ua, ub)))), side = cross(ua, ub), axis = len(side) > 1e-9 ? unit(side) : unit(cross(ua, Math.abs(ua[2]) < .9 ? [0, 0, 1] : [1, 0, 0]));
   const seconds = Math.min(16, Math.max(1.6, 1.2 + .95 * Math.abs(Math.log10(hb / ha)) + 1.6 * angle / Math.PI));

@@ -45,6 +45,7 @@ const TABLE = [
   { id: 'wheel', label: 'Light the wheel', kind: 'press', in: ALL },
   { id: 'ring', label: 'Turn the wheel', kind: 'pair', in: ALL, ends: ['Wheel left', 'Wheel right', 'Wheel up', 'Wheel down'], raw: true },
   { id: 'shutter', label: 'Take picture', kind: 'press', in: ALL },
+  { id: 'save', label: 'Save picture file', kind: 'press', in: ALL },
   { id: 'places', label: 'Places', kind: 'press', in: ALL },
   { id: 'find', label: 'Find', kind: 'press', in: ALL },
   { id: 'look', label: 'Look', kind: 'press', in: ALL },

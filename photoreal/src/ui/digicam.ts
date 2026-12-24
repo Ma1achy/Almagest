@@ -195,6 +195,7 @@ export class Digicam {
     if (!e) { if (id === 'keys') this.toggle('keys'); return; }
     if (id === 'shutter') void this.shoot();
     else if (id === 'bookmark') void this.shoot(true);
+    else if (id === 'save') void this.savePicture();
     else if (id === 'places' || id === 'find' || id === 'keys') this.toggle(id);
     else if (id === 'look') this.look();
     else if (id === 'measure') { this.wake(); this.page = null; this.looking = false; const c = e.session.camera; this.measure = this.measure ? null : { points: [], at: [c.width / 2, c.height / 2] }; this.sound(this.measure ? 'open' : 'back'); }
@@ -247,6 +248,14 @@ export class Digicam {
       this.sound('saved'); this.tell(bookmark ? 'Place kept' : 'Picture kept', 'green');
     } catch { this.sound('no'); this.tell('No picture', 'amber'); }
     this.taking = false; this.touch();
+  }
+  /** The lit picture as a file, or the one just taken. */
+  async savePicture() {
+    let p = this.page?.id === 'places' && this.page.tab === 0 ? this.rows()[this.page.row]?.picture : undefined;
+    if (!p) { const before = this.pictures[0]; await this.shoot(); p = this.pictures[0] !== before ? this.pictures[0] : undefined; }
+    if (!p?.file) { this.sound('no'); return; }
+    this.out.download(p.file, `almagest-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'picture'}-${p.id > 0 ? p.id : p.when}.png`);
+    this.tell('File saved', 'green');
   }
   private eye(): V3 { const c = this.engine!.session.camera; return (c.mode === 'fly' && c.flyPos ? c.flyPos : c.panGal) as V3; }
   openPicture(p: SavedView) { if (this.engine!.restore(p)) { this.sound('ok'); this.page = null; this.back = []; this.mode = this.engine!.mode; this.tell(p.name, 'green'); } else { this.sound('no'); this.tell('This place cannot be opened', 'amber'); } }
@@ -573,7 +582,7 @@ const about = (): Row[] => [
   { id: 'about-1', name: 'Almagest' }, { id: 'about-2', name: 'Star spectra: MaStar population models', text: 'Maraston et al. 2025', apart: true }, { id: 'about-3', name: 'Licence', text: 'CC BY 4.0' },
   { id: 'about-link', name: 'Authors and changes', run: () => { globalThis.open?.('./mastar.txt', '_blank', 'noopener'); }, does: 'Open' },
 ];
-const NAMED = new Set<ActionId>(['orbit', 'fly', 'walk', 'time', 'light', 'make', 'camera', 'settings', 'shutter', 'places', 'look', 'measure', 'map', 'marks', 'keys', 'bookmark', 'new', 'link', 'hide', 'undo', 'redo', 'stop', 'level']);
+const NAMED = new Set<ActionId>(['orbit', 'fly', 'walk', 'time', 'light', 'make', 'camera', 'settings', 'shutter', 'places', 'look', 'measure', 'map', 'marks', 'keys', 'bookmark', 'save', 'new', 'link', 'hide', 'undo', 'redo', 'stop', 'level']);
 const NOT_HERE = new Set(['scenarioId', 'surprise', 'seed', 'reroll', 'mode', 'lock', 'g1b', 'g2', 'preferHdrDisplay', 'displayGamut']);
 export const EDIT_TABS: readonly [string, (c: Control) => boolean][] = [
   ['Shape', c => c.section === 'Structure'], ['Stars', c => c.section === 'Stars & populations' || ['gcSwarm', 'companions'].includes(c.id)], ['Gas', c => c.section === 'Dust & gas'],
