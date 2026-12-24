@@ -10,13 +10,14 @@
  * fills and the starlight on the dust (starlight.ts). Everything is encoded before
  * the march that reads it, so a content miss is a bug (gate 0).
  */
-import { VT_BINDINGS, VT_COMP_ROWS, VT_FRAME_BYTES, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VtStatsWord } from './bindings';
+import { VT_BINDINGS, VT_FLOW_BINDINGS, VT_COMP_ROWS, VT_FRAME_BYTES, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VtStatsWord } from './bindings';
 import { DIR_BLOCKS, DIR_ROWS, DUST_Q_PAH_DEFAULT, dustIrFluxScale, dustIrTable } from './dust-ir';
 import { VT_FILL_COMP_FLOATS, type VtIsm, vtFillComp, vtFillData, vtFillRows, vtGasBlock, vtSolarLayer, vtSystemComps, vtSystemRows } from './fill-tables';
 import { VtFill } from './fill';
 import { VtGasMaps } from './gas';
 import { vtCellSize, vtLevel, vtRootLevel } from './lattice';
-import { VT_COLOUR_ROWS, VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NODE_WORDS, VT_SYSTEM_ROWS, VtFrameRow, VtNodeWord, VtSysRow } from './layout';
+import { VT_COLOUR_ROWS, VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NODE_WORDS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtFrameRow, VtNodeWord, VtSysRow, VtSystemFloat } from './layout';
+import type { FlowScene } from './flow';
 import { VtPool, type VtPoolBudget } from './pool';
 import { attachPrims, cavityPrim, cloudPrims, type VtPrimSource } from './prims';
 import { VtResidency, discContent, type V3, type VtContent, type VtEye } from './residency';
@@ -93,6 +94,9 @@ export function vtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
     { binding: B.gas, visibility: C, texture: { viewDimension: '2d-array' } },
     { binding: B.hii, visibility: C, texture: { viewDimension: '2d-array' } },
     { binding: B.gasSampler, visibility: C, sampler: { type: 'filtering' } },
+    un(VT_FLOW_BINDINGS.flows), t3(VT_FLOW_BINDINGS.texture),
+    { binding: VT_FLOW_BINDINGS.map, visibility: C, texture: { viewDimension: '3d', sampleType: 'uint' } },
+    { binding: VT_FLOW_BINDINGS.sampler, visibility: C, sampler: { type: 'filtering' } },
   ] });
 }
 
@@ -179,7 +183,12 @@ export class VtHost {
   /** Called when a scene finishes building (the viewer redraws). */
   onReady?: () => void;
 
-  constructor(private device: GPUDevice, private lut: GPUTexture, private wisp: GPUTextureView, private wispSampler: GPUSampler) {
+  /** Which stored flows the nodes and the bind group hold (FlowScene.version, FlowLibrary.version). */
+  private flowsAt = -1;
+  private libraryAt = -1;
+
+  constructor(private device: GPUDevice, private lut: GPUTexture, private wisp: GPUTextureView, private wispSampler: GPUSampler, private flows: FlowScene) {
+    flows.holds = f => this.flowSystem(f) >= 0;
     const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, U = GPUBufferUsage.UNIFORM, CS = GPUBufferUsage.COPY_SRC;
     const buf = (label: string, size: number, usage: number) => device.createBuffer({ label, size, usage });
     this.layout = vtBindGroupLayout(device);
@@ -222,7 +231,7 @@ export class VtHost {
   /** Built and lit: what a converged capture waits for. */
   get settled(): boolean { return this.active && this.building === this.sceneKey && !this.sum.busy && !this.hii.waiting; }
   /** Changes whenever what the march reads changes (scene, filled bricks). */
-  get version(): string { return `${this.sceneKey}|${this.fills}`; }
+  get version(): string { return `${this.sceneKey}|${this.fills}${this.flows.active ? `|${this.flows.version}` : ''}`; }
 
   /** Start building a scene version (asynchronous: the gas maps); the previous one renders until it is ready. */
   setScene(inp: VtSceneInput): void {
@@ -381,7 +390,7 @@ export class VtHost {
     this.misplaced = unsound(Object.fromEntries(sc.places.flatMap((p, i) => [
       [`place of galaxy ${i} from the camera`, p.centre.map((c, k) => c - this.origin[k]!)], [`camera in the frame of galaxy ${i}`, local[i]!]])));
     if (this.misplaced) return;
-    Q.writeBuffer(this.viewSystems, 0, viewSystems(sc.tree.systemBuffer(), sc.places, local, this.origin) as Float32Array<ArrayBuffer>);
+    Q.writeBuffer(this.viewSystems, 0, viewSystems(sc.tree.systemBuffer().subarray(0, sc.places.length * VT_SYSTEM_FLOATS), sc.places, local, this.origin) as Float32Array<ArrayBuffer>);
     local.forEach((l, i) => {
       const row = VT_FRAME_ROWS + VT_SYSTEM_ROWS * i;
       const anchor = systemAnchor(sc.tables.subarray(4 * row, 4 * (row + VT_SYSTEM_ROWS)), l);
@@ -398,7 +407,7 @@ export class VtHost {
    * `light` holds the multiple-scattering factor and boost.
    */
   writeFrame(galaxies: readonly GalaxyBands[], dustOn: number, light: { fMs: number; boost: number }, stepK = 0) {
-    const Q = this.device.queue, sc = this.scene, n = sc?.tree.roots.length ?? 0;
+    const Q = this.device.queue, sc = this.scene, n = sc?.content.length ?? 0;
     const seen = Array.from({ length: Math.max(n, 1) }, (_, i) => galaxies[Math.min(i, galaxies.length - 1)]!);
     const r = this.tableRows, over = (f: (...x: number[]) => number) => [0, 1, 2].map((c) => f(...seen.map((g) => g.k[c]!)));
     r.fill(0);
@@ -466,7 +475,7 @@ export class VtHost {
     const sc = this.scene;
     const f = new Uint32Array(12), ff = new Float32Array(f.buffer);
     ff[4] = pix; ff[5] = 1e-7;
-    f[8] = 1; f[9] = this.frameIndex; f[10] = sc?.tree.roots.length ?? 0; f[11] = flagsCount ? 0x80000000 : 0;
+    f[8] = 1; f[9] = this.frameIndex; f[10] = sc?.content.length ?? 0; f[11] = flagsCount ? 0x80000000 : 0;
     // A camera that is nowhere sees no galaxies: rays from it have no end.
     const bad = this.lost ?? this.misplaced ?? unsound({ eye, 'camera velocity': velocity, 'pixel size': [pix], ...(obs && rayParts(obs)) });
     if (bad) { f[10] = 0; ff[4] = 1; }
@@ -514,10 +523,11 @@ export class VtHost {
     }
     for (const i of t.dirty) Q.writeBuffer(this.nodes, 4 * i, t.nodes as Uint32Array<ArrayBuffer>, i, 1);
     t.dirty.clear();
-    if (sc.prims.length && t.count !== sc.primsAt) {
+    if (sc.prims.length && (t.count !== sc.primsAt || this.flows.version !== this.flowsAt)) {
       sc.primsAt = t.count;
+      this.flowsAt = this.flows.version;
       let offset=0;
-      const chunks=sc.prims.map((ps,i)=>{const a=attachPrims(t,i,ps,offset);offset+=a.length/24;return a;});
+      const chunks=sc.prims.map((ps,i)=>{const a=attachPrims(t,i,[...ps,...this.flows.prims.filter(f=>this.flowSystem(f)===i).map(f=>this.flowBox(t.systems[i]!,f))],offset);offset+=a.length/24;return a;});
       const pr=new Float32Array(offset*24);
       let at=0;
       for(const a of chunks){new Uint32Array(pr.buffer).set(new Uint32Array(a.buffer),at);at+=a.length;}
@@ -532,6 +542,28 @@ export class VtHost {
       for (const i of t.dirty) Q.writeBuffer(this.nodes, 4 * i, t.nodes as Uint32Array<ArrayBuffer>, i, 1);
       t.dirty.clear();
     }
+  }
+
+  /** A stored flow belongs to the first galaxy whose box holds all of it (-1: none, and its light stays with its points). */
+  private flowSystem(f: VtPrimSource): number {
+    return this.scene ? this.scene.tree.systems.slice(0, this.scene.content.length).findIndex(m => {
+      const q = this.flowBox(m, f);
+      return q.lo.every((x, a) => x >= m[VtSystemFloat.aabbLo + a]!) && q.hi.every((x, a) => x <= m[VtSystemFloat.aabbHi + a]!);
+    }) : -1;
+  }
+  /** Its bounding box in a system's frame. */
+  private flowBox(m: Float32Array, f: VtPrimSource): VtPrimSource {
+    const L = VtSystemFloat.localFromView, place = (p: V3) => [0, 1, 2].map(j => m[L + j]! * p[0] + m[L + j + 4]! * p[1] + m[L + j + 8]! * p[2] + m[L + j + 12]!) as V3;
+    const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < 8; k++) {
+      // Single precision places the box in the tree: allow for its rounding.
+      place([0, 1, 2].map(a => (k >> a & 1 ? f.hi : f.lo)[a]!) as V3).forEach((x, a) => {
+        const e = 1e-6 * (1 + Math.abs(x));
+        lo[a] = Math.min(lo[a]!, x - e);
+        hi[a] = Math.max(hi[a]!, x + e);
+      });
+    }
+    return { ...f, centre: place(f.centre), lo, hi };
   }
 
   /**
@@ -565,7 +597,10 @@ export class VtHost {
 
   /** Group VT_GROUP for this scene (or the empty tree before the first build). `fill`: points in the scene frame, not relative to the camera origin. */
   bindGroup(fill = false): GPUBindGroup | null {
-    const sc = this.scene, held = fill ? sc?.fillBg : sc?.bg;
+    const sc = this.scene, library = this.flows.library, F = VT_FLOW_BINDINGS;
+    // A piece that arrives brings a new texture: both groups of the scene must be made again.
+    if (this.libraryAt !== library.version) { this.libraryAt = library.version; if (sc) sc.bg = sc.fillBg = undefined; }
+    const held = fill ? sc?.fillBg : sc?.bg;
     if (held) return held;
     const B = VT_BINDINGS, v3 = (t: GPUTexture) => t.createView({ dimension: '3d' });
     const atlas = sc ? sc.pool : null;
@@ -582,6 +617,8 @@ export class VtHost {
       { binding: B.gasSampler, resource: this.gasSampler },
       { binding: B.hii, resource: this.hii.atlas.createView({ dimension: '2d-array' }) }, { binding: B.stir, resource: this.hii.stir.createView({ dimension: '3d' }) },
       { binding: B.sum, resource: v3(this.sum.atlas) },
+      { binding: F.flows, resource: { buffer: library.uniforms } }, { binding: F.texture, resource: v3(library.texture) },
+      { binding: F.map, resource: v3(library.map) }, { binding: F.sampler, resource: library.sampler },
     ] });
     if (sc) sc[fill ? 'fillBg' : 'bg'] = bg;
     return bg;
@@ -595,7 +632,7 @@ export class VtHost {
   /** Why galaxies are missing from the picture, if they are: an empty sky may not pass for a view. */
   get trouble(): string | null { return this.refused ?? this.failed; }
   /** Galaxies the march reads. */
-  get galaxies(): number { return this.refused ? 0 : this.scene?.tree.roots.length ?? 0; }
+  get galaxies(): number { return this.refused ? 0 : this.scene?.content.length ?? 0; }
   private cut = 0;
   private watching = false;
   /** Rays the march gave up on are a fault somewhere before it. They are said aloud, now and then. */
@@ -622,6 +659,9 @@ export class VtHost {
     return { ...words, cpuMissed: this.missed };
   }
   resetStats() { this.cut = 0; this.device.queue.writeBuffer(this.stats, 0, new Uint32Array(VT_STATS_BYTES / 4)); if (this.scene) this.scene.res.missed = 0; }
+
+  /** The scene's one tree, open to contents the march does not read (the dark matter view's clumps). None before it is built or without gas. */
+  get sceneTree(): VtTree | undefined { return this.scene?.tree; }
 
   /**
    * The tree for the diagnostics overlay: every node holding content in

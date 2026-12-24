@@ -61,7 +61,7 @@ export const VtSystemFloat = {
 /** VtPrim: 96 B, 24 floats. */
 export const VT_PRIM_FLOATS = 24;
 export const VT_PRIM_BYTES = 96;
-export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5 } as const;
+export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5, FLOW: 6 } as const;
 /**
  * Float offsets of the VtPrim slots per kind (BRICKS 4.5). rows[c] sits at
  * 4 + 4c (xyz), params at 16, params2 at 20. Lengths are local units.
@@ -74,6 +74,8 @@ export const VtPrimKind = { CLOUD: 1, CAVITY: 2, HII: 3, CLUSTER: 4, SUM: 5 } as
  * CLUSTER (compact association with H II):
  *   rows[0..2] principal axes divided by their Gaussian sigma
  *   params  1/(2 pi sx sy sz), catalogue SED index, -, -
+ * FLOW (stored flow, volume/flow.ts): params x = its record in the vt_flows uniform. The
+ *   record holds the box's own frame; the prim only says which nodes it touches.
  * Readers go through these names, never raw offsets.
  */
 export const VtPrimSlot = {
@@ -112,7 +114,7 @@ export const VT_HII_ROWS = 12;
 
 export const VT_BAND_ROWS = 5;
 export const VT_COLOUR_ROWS = 4;
-export const VT_ANCHOR_ROWS = 65;
+export const VT_ANCHOR_ROWS = 47;
 export const VT_MAX_COMP = 4;
 export const VT_COMP_ROWS_SYS = 6;
 /** System block, from VtSystem.tables.x. */

@@ -6,6 +6,7 @@
 // #import ./stellar-field.wgsl
 // #import ./volume/vt-sample.wgsl
 // #import ./dust-reads.wgsl
+// #flow-module
 
 // Half-resolution front-to-back march. Dust, gas, scattered light and dust
 // IR are read through the VolumeSampler (volume/vt-sample.wgsl, group 1):
@@ -808,6 +809,7 @@ fn m_aim(xp: vec2f, jitter: f32) {
   m_jit = jitter;
   let d_v = vec3<f32>((xp.x - obs.cam_r0.w) / focal, (xp.y - obs.cam_r1.w) / focal, -1.0);
   m_dlen = length(d_v);
+  // #flow fl_d = d_v.xy;
   m_dir = vec3<f32>(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
   let o_v = vec3<f32>(d_v.xy * obs.screen_cfg.z, 0.0);
   m_eye = u_acc.at.xyz + vec3<f32>(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
@@ -871,6 +873,7 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
         let len = span.t1 - span.t0;
         vt_prims_march(span, ray, &mhits);
         gk_begin(span, ray);
+        // #flow fl_span(span);
         let np = mhits.n;
         let page = vt_nodes[span.node[0]];
         let owner = page.dust & VT_SLOT_MASK;
@@ -888,6 +891,10 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
             var glow = l_zero();
             if (stars_on) { glow = m_glow(&mhits, tb, 1.0); }
             let light = dv_col_light(stars_on);
+            // #flow if (fl_n > 0u) {
+            // #flow   if (stars_on && m_cursor < min(tb, m_far)) { m_emis += star_gap(eye, dir, d_len, m_cursor, min(tb, m_far), m_tau, m_jit); m_cursor = min(tb, m_far); }
+            // #flow   if (fl_run_m(ta, tb, c * dust_on, light + glow, span_fp(ray, ta), d_len, stars_on, dust_on, k_term, term_tau)) { break; }
+            // #flow } else
             if (c > 0.0 || l_any(light)) {
               m_interval(ta, tb, c * dust_on, light + glow, dv_col_t(select(ta, 0.5 * (ta + tb), DV_SEGMENTED)), false, 1.0);
             } else if (l_any(glow)) {
@@ -964,6 +971,9 @@ fn m_march(xp: vec2f, r0: f32, r1: f32) -> u32 {
           }
           if (stars_on) { stars = j_star; add = (stars + dv_gas_light(ms.neb, tm)) * step_w + m_glow(&mhits, t + dt, vt_wisp); }
           if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_step_light(tm) * (kd * step_w); }
+          // #flow if (fl_n > 0u) {
+          // #flow   if (fl_run_m(t, t + dt, kd * step_w * dust_on, add, fp, d_len, stars_on, dust_on, k_term, term_tau)) { break; }
+          // #flow } else
           if (kd > 0.0 || stars_on) {
             var detail = 1.0;
             if (DV_SEGMENTED) { detail = 1.0 - min(1.0, dv_lum(l_show(stars)) * step_w / max(dv_lum(l_show(add)), 1e-30)); }
@@ -1184,6 +1194,7 @@ fn ks_ray_geom_basic(gid: vec2<u32>) -> KsGeom {
   let yp = f32(gid.y) * 2.0 + 2.0 * jit.z;
   let d_v = vec3f((xp - obs.cam_r0.w) / focal, (yp - obs.cam_r1.w) / focal, -1.0);
   let d_len = length(d_v);
+  // #flow fl_d = d_v.xy;
   let dir = vec3f(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
   let shift = obs.screen_cfg.z;
   let o_v = vec3f(d_v.xy * shift, 0.0);
@@ -1240,6 +1251,7 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0:
   for (var i = 0u; i < pr.y; i++) {
     let q = vt_prims_buf[pr.x + i];
     let kind = q.kind_flags & 0xFFu;
+    // #flow if (kind == VT_PRIM_FLOW) { if (fl_crosses(u32(q.params.x), t0, t1)) { return true; } continue; }
     if (kind == VT_PRIM_CAVITY) {
       let r = 2.0 * q.params.x + max(q.params.w, 0.0);
       let oc = ol.xy - q.centre.xy;
@@ -1287,7 +1299,7 @@ fn ks_node_hits_prim(node_idx: u32, ol: vec3f, dl: vec3f, t0: f32, t1: f32, fp0:
     let ts = -dot(u0, v) / vv;
     let wq = u0 + ts * v;
     // A cloud is a screen at closest approach; a cluster shines along its chord.
-    let qq = dot(wq, wq);
+    let qq = dot(wq, wq) * select(1.0, vt_glow_soft(m, (fp0 + fp_rate * max(ts, 0.0)) * lw), kind == VT_PRIM_CLUSTER);
     if (qq > 30.0) { continue; }
     let reach = select(0.0, sqrt(30.0 - qq) / sqrt(vv), kind == VT_PRIM_CLUSTER);
     if (ts + reach >= t0 && ts - reach < t1) { return true; }
@@ -2495,6 +2507,7 @@ fn ks_prim(
     m_enter(span.sys[0]);
     let len = span.t1 - span.t0;
     vt_prims_march(span, ray, &mhits);
+    // #flow fl_span(span);
     gk_begin(span, ray);
     let nh = select(0u, hii_begin(span, ray), g.stars_on || dust_on > 0.0);
     let np = mhits.n;
@@ -2511,6 +2524,11 @@ fn ks_prim(
       var glow = l_zero();
       if (g.stars_on) { glow = m_glow(&mhits, span.t1, 1.0); }
       let light = dv_col_light(g.stars_on);
+      // #flow if (fl_n > 0u) {
+      // #flow   if (m_cursor < min(span.t1, m_far)) { m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, min(span.t1, m_far), m_tau, g.jit_x); m_cursor = min(span.t1, m_far); }
+      // #flow   if (fl_run(wg_id.x, li, span.t0, span.t1, c * dust_on, light + glow, g, dust_on)) { break; }
+      // #flow   continue;
+      // #flow }
       if (c > 0.0 || l_any(light)) {
         if (m_cursor < min(span.t1, m_far)) {
           m_emis += star_gap(g.eye, g.dir, g.d_len, m_cursor, min(span.t1, m_far), m_tau, g.jit_x);
@@ -2598,6 +2616,9 @@ fn ks_prim(
         add = starlight + j_gas * step_w + m_glow(&mhits, t + dt, vt_wisp) + near.add + near.sca * min(dust_on, 1.0);
       }
       if (kd > 0.0 && (dust_on > 0.0 || obs.counts_pad.z == 2u)) { add += dv_step_light(tm) * (kd * step_w); }
+      // #flow if (fl_n > 0u) {
+      // #flow   if (fl_run(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, g, dust_on)) { break; }
+      // #flow } else
       if (kd > 0.0 || g.stars_on) {
         ks_interval(wg_id.x, li, t, t + dt, kd * step_w * dust_on, add, tm);
         if (g.k_term * m_tau > g.term_tau) { break; }

@@ -55,8 +55,8 @@ export function vtDustField(ctx: GalaxyStructureContext, ism: VtIsm, lutReady: b
   // Planck/Edenhofer high-pass gradients: structure about 9% flatter than wide.
   fp.vertical = 1 / Math.sqrt(.846);
   if (external) fp.strength *= 1.4;
-  // The largest eddies (350 pc at 7 km/s) live 49 Myr, 3.7 turnovers of the layer at the Sun, and are
-  // half that old on average: 1.85 times the strain of one turnover (1.3 of the host's backtrace).
+  // The strain of one turnover of the layer's largest eddies, as in the one-sum noise this field was judged with. Eddies of
+  // 350 pc at 7 km/s live 49 Myr, 3.7 turnovers at the Sun, which would give 2.4.
   fp.shear = 1.3;
   if (ctx.gas) {
     const g = ctx.gas.tables.profiles;

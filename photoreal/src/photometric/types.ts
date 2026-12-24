@@ -6,6 +6,7 @@ import {
   withLevel, withArchetype, withFamily, withFrame,
 } from './generated/abi';
 
+import type { DarkObs } from './observe/dark-matter-look';
 export * from './generated/abi';
 
 // Internal volume quadrature records share the 64-byte upload stride with
@@ -102,6 +103,8 @@ export interface DebugOverlayConfig {
 }
 
 export interface ProceduralGalaxyParams {
+  /** Halo behind the rotation curve (physics/potential.ts). Unset keeps the Hernquist halo. */
+  haloModel?: 'hernquist' | 'contracted';
   /** Physical scene scale, R_d / 0.55 (kpc). */
   kpcPerUnit?: number;
   /**
@@ -109,6 +112,10 @@ export interface ProceduralGalaxyParams {
    * (subsystems/local-ism.ts). The Milky Way scene sets 1.
    */
   localIsm?: number;
+  /** Stored flows placed in the scene (volume/flow.ts). They do not change the galaxy's catalogue. */
+  flows?: import('./volume/flow').FlowSpec[];
+  /** This many young-star jets, each in one of the galaxy's young clusters, from the seed. */
+  jets?: number;
   seed: number;
   nStellar: number;
   nDustEmit: number;
@@ -206,6 +213,8 @@ export interface ProceduralGalaxyParams {
   starFormationRate?: number;
   /** Measured gas-phase 12 + log(O/H) profile: [centre, dex/kpc] (direct method); overrides the mass-metallicity relation. */
   gasOH?: readonly [number, number];
+  /** Starlight by age, from a known history (physics/star-ages.ts gives the layout). Carried, not yet read: the scene's stars come from star-history.ts. */
+  ages?: readonly number[];
   /** Outer disc 3D integral-sign S-warp amplitude in [0, 1.5] h_R. */
   warpStrength?: number;
   /** Azimuthal line of nodes of outer disc warp (deg). */
@@ -312,7 +321,7 @@ export interface ProceduralGalaxyParams {
   starSubjectBright?: number;
 }
 
-export interface ObsState {
+export interface ObsState extends DarkObs {
   surveyPreset: SurveyPresetId;
   bandIds: [string, string, string];
   bandWavelengthsUm: [number, number, number];
@@ -337,6 +346,9 @@ export interface ObsState {
   displayGainMult?: number;
   /** Meter a view with a star system in it for the galaxy, and let its suns and sunlit ground burn out. */
   exposeForGalaxy?: boolean;
+  /** Three changes to every picture, each on unless set to false, so that before and after can be compared one at a time: exposure and
+   *  display levels follow the light over time; the meter goes by area, so small bright things count less; wide wings round light far above white. */
+  exposureGlide?: boolean; meterByArea?: boolean; farWings?: boolean;
   /** Optional rest-frame narrowband H-alpha line weight blended into R. */
   halphaNarrowbandWeight?: number;
   /** GPU false-colour shader inspection mode (0 = normal photometric). */

@@ -15,7 +15,7 @@ const P: DustFieldParams = defaultDustFieldParams(4.737963903587083);
 const G = GAMER_DEFAULTS;
 
 // The LUT is a texture; the interpreter cannot sample one. This stub returns
-// the clamped coordinate, so gamer_phi = exp(u) checks the mapping exactly.
+// the clamped coordinate, so gamer_ln_phi = u checks the mapping exactly.
 const STUB_WGSL = `fn dust_tile(u: vec3f, lod: f32) -> vec4f { return vec4f(u, 0.0); }`;
 
 function runWgsl(body: (i: number) => string, n: number) {
@@ -45,9 +45,9 @@ describe('GAMER dust field', () => {
   // not implement (its products overflow to doubles); hash, noise and
   // gamer_sum parity is checked on a real GPU by tests/dust-gamer.spec.ts.
 
-  test('gamer_phi reads the LUT at the CPU coordinate', () => {
+  test('gamer_ln_phi reads the LUT at the CPU coordinate', () => {
     const cases: [number, number, number][] = [[0, 0.5, 0], [0.7, 0.1, 1], [3.2, 0.9, 2], [12, 0.3, 3], [0.05, 0.002, 0]];
-    const gpu = runWgsl(i => { const c = cases[i]!; return `result[${2 * i}] = log(gamer_phi(vec2f(${c[0]}, ${c[1]}), ${c[2]}u));`; }, cases.length);
+    const gpu = runWgsl(i => { const c = cases[i]!; return `result[${2 * i}] = gamer_ln_phi(vec2f(${c[0]}, ${c[1]}), ${c[2]}u);`; }, cases.length);
     cases.forEach((c, i) => {
       const [u] = gamerLutCoord({ zr: c[0], su: c[1] }, c[2]);
       const lo = 0.5 / LUT_N;

@@ -36,7 +36,7 @@ export function installLook(o:ObsState, look:LookId) {
 
 export type Device = {name:string} & (
   | {film:FilmId}
-  | {survey:SurveyPresetId; press?:boolean; ideal?:boolean; cinematic?:boolean; look?:LookId; view?:ObsState['viewSurveyMode']; instrument?:ObsState['cameraPreset']}
+  | {survey:SurveyPresetId; press?:boolean; ideal?:boolean; cinematic?:boolean; look?:LookId; dark?:boolean; view?:ObsState['viewSurveyMode']; instrument?:ObsState['cameraPreset']}
 );
 export const library: readonly Device[] = [
   {name:'Hubble ACS', survey:'hst_true_halpha'},
@@ -45,6 +45,8 @@ export const library: readonly Device[] = [
   {name:'Ideal space camera', survey:'hst_true_halpha', ideal:true},
   {name:'Cinematic', survey:'hst_true_halpha', ideal:true, cinematic:true},
   ...(Object.keys(LOOKS) as LookId[]).map(look=>({name:LOOKS[look].name, survey:'hst_true_halpha', ideal:true, look} as const)),
+  // The same frame with its dark matter laid under the light. The mix and range are ordinary controls.
+  {name:'Dark matter', survey:'hst_true_halpha', ideal:true, dark:true},
   ...releases,
   {name:'Canon AE-1 · Portra 400', film:'portra'},
   {name:'Canon AE-1 · CineStill 800T', film:'cinestill'},
@@ -160,7 +162,7 @@ export function currentGraph(o:ObsState):Graph {
   const forced=view && view!=='mode_a';
   const cinematic=o.tonemapMode==='cinematic_asinh';
   const preset=releaseFor(o) ?? library.find(d=>'survey' in d && !d.press && d.survey===survey && !forced &&
-    (d.ideal ? camera.presetId==='ideal_space' && !!d.cinematic===cinematic && d.look===(cinematic ? undefined : o.look) : !o.cameraPreset && !o.telescopeOptics));
+    (d.ideal ? camera.presetId==='ideal_space' && !!d.cinematic===cinematic && !!d.dark===!!(o.darkMatter && !o.look && !cinematic) && d.look===(cinematic ? undefined : o.look) : !o.cameraPreset && !o.telescopeOptics));
   if (preset) return graph(preset,o.directRadiance);
   // Hardware with no survey recipe uses registered custom bands. Recover
   // its identity on restore, until the user edits a channel.
@@ -207,6 +209,7 @@ export function compile(g:Graph) {
     o.autoExposure=false;
     o.meteringMode='matrix';
     if (o.tonemapMode==='cinematic_asinh') o.tonemapMode=undefined;
+    for (const k of ['darkMatter','darkMatterMix','darkMatterRange','darkMatterQuantity','darkMatterPlace','darkMatterClumps','darkMatterGas','darkMatterLegend','darkMatterExposure'] as const) delete o[k];
     delete o.pressProcessing;
     delete o.look;
     delete o.showAtRest;
@@ -265,6 +268,8 @@ export function compile(g:Graph) {
       if (d.ideal || d.instrument==='ideal_space') {
         const filters={bandIds:o.bandIds, bandLabels:o.bandLabels, bandWavelengthsUm:o.bandWavelengthsUm};
         if (d.look) installLook(o,d.look); else installIdeal(o);
+        // A meter would lift the empty sky round a small galaxy to grey.
+        if (d.dark) Object.assign(o,{darkMatter:true, darkMatterExposure:true});
         if (!d.ideal) Object.assign(o,filters);
         session.customBands=[...o.bandIds];
         if (d.cinematic) {

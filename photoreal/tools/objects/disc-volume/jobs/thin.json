@@ -1,0 +1,127 @@
+[
+ {
+  "name": "thin-v5",
+  "view": {
+   "dist": 60,
+   "inc": 85,
+   "fov": 48
+  },
+  "state": "thin",
+  "w": 1600,
+  "ss": 2,
+  "strips": 9,
+  "scene": {
+   "light": false,
+   "band": "eye",
+   "nr": 128,
+   "npn": 512,
+   "nq": 48
+  },
+  "shoot": {
+   "step": 1.2,
+   "dtau": 0.6,
+   "leap": true
+  },
+  "edge": 5
+ },
+ {
+  "name": "thin-v30",
+  "view": {
+   "dist": 75,
+   "inc": 60,
+   "fov": 44
+  },
+  "state": "thin",
+  "w": 1600,
+  "ss": 2,
+  "strips": 9,
+  "scene": {
+   "light": false,
+   "band": "eye",
+   "nr": 128,
+   "npn": 512,
+   "nq": 48
+  },
+  "shoot": {
+   "step": 1.2,
+   "dtau": 0.6,
+   "leap": true
+  },
+  "edge": 5
+ },
+ {
+  "name": "thin-v0",
+  "view": {
+   "dist": 75,
+   "inc": 4,
+   "fov": 46
+  },
+  "state": "thin",
+  "w": 1600,
+  "ss": 2,
+  "strips": 9,
+  "scene": {
+   "light": false,
+   "band": "eye",
+   "nr": 128,
+   "npn": 512,
+   "nq": 48
+  },
+  "shoot": {
+   "step": 1.2,
+   "dtau": 0.6,
+   "leap": true
+  },
+  "edge": 5
+ },
+ {
+  "name": "thin-v_in",
+  "view": {
+   "dist": 8.5,
+   "inc": 80,
+   "fov": 95
+  },
+  "state": "thin",
+  "w": 1600,
+  "ss": 2,
+  "strips": 9,
+  "scene": {
+   "light": false,
+   "band": "eye",
+   "nr": 128,
+   "npn": 512,
+   "nq": 48
+  },
+  "shoot": {
+   "step": 1.2,
+   "dtau": 0.6,
+   "leap": true
+  },
+  "edge": 5
+ },
+ {
+  "name": "thin-v_far",
+  "view": {
+   "dist": 900,
+   "inc": 72,
+   "fov": 24
+  },
+  "state": "thin",
+  "w": 1600,
+  "ss": 2,
+  "strips": 9,
+  "scene": {
+   "light": false,
+   "band": "eye",
+   "nr": 128,
+   "npn": 512,
+   "nq": 48
+  },
+  "shoot": {
+   "step": 1.2,
+   "dtau": 0.6,
+   "leap": true
+  },
+  "edge": 5
+ }
+]

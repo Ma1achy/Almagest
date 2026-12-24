@@ -4,6 +4,7 @@ import { params } from './data/params';
 import { SCENE_RD, GAS_RD_RATIO, G, kpcPerUnit, MYR_PER_KPC_PER_KMS } from './units';
 import { abundanceMatch, concentration, flattening, Halo, spin, spiralHaloMass } from './halo';
 import { bar, Bulge, Disc, spiral } from './disc';
+import { galaxyHalo, haloDensity, haloPotential, haloSpeedSquared, enclosedOf, type GalaxyHalo } from './dark-matter';
 
 export interface GalaxyInput {
   stellarMass: number; // includes the bulge, after the caller's M/L conversion
@@ -17,6 +18,9 @@ export interface GalaxyInput {
   m200?: number;
   c200?: number;
   q?: number;
+  /** 'contracted': the halo of the dark matter view (physics/dark-matter.ts), with its full outer mass, a flattened
+   * density and the pull of stars and gas. Default: the Hernquist halo with a flattened potential. */
+  haloModel?: 'hernquist' | 'contracted';
   lambda?: number;
   barLengthRd?: number;
   barStrength?: number;
@@ -34,6 +38,39 @@ export interface GalaxyInput {
 // Michikoshi & Kokubo (2018), swing amplification for a shearing disc.
 export function swingTanPitch(gamma: number): number {
   return 2 * Math.sqrt(4 - 2 * gamma) / (7 * gamma);
+}
+
+/** The dark matter view's halo as the galaxy's own. Sizes still come from the NFW inputs. */
+export class ContractedHalo extends Halo {
+  readonly dark: GalaxyHalo;
+
+  constructor(m200: number, c200: number, baryons: (r: number) => number) {
+    super(m200, c200);
+    this.dark = galaxyHalo(m200, c200, baryons);
+  }
+
+  override potential(r: number, z = 0) { return haloPotential(this.dark, r, z); }
+  override density(r: number) { return haloDensity(this.dark, r); }
+  override enclosedMass(r: number) { return enclosedOf(this.dark.terms, r); }
+  override circularSpeed(r: number) { return Math.sqrt(Math.max(0, haloSpeedSquared(this.dark, r))); }
+  /** Isotropic Jeans solution of the spherical average, by quadrature in ln r. */
+  override sigma(r: number) {
+    if (r === 0) return 0;
+    const step = .05, rho = (x: number) => this.dark.terms.reduce((a, t) => a+t.w/(Math.PI*(t.s*t.s+x*x)**2), 0);
+    let sum = 0;
+    for (let i = 0; i <= 240; i++) {
+      const x = r*Math.exp(i*step);
+      sum += (i === 0 || i === 240 ? 1 : i%2 ? 4 : 2)*rho(x)*G*enclosedOf(this.dark.terms, x)/x;
+    }
+    return Math.sqrt(sum*step/3/rho(r));
+  }
+  /** Omega^2, -d Omega^2/d ln R and the vertical frequency squared, tied by Poisson's equation. */
+  plane(r: number) {
+    const w = haloSpeedSquared(this.dark, r)/(r*r), h = 1e-3;
+    const at = (x: number) => haloSpeedSquared(this.dark, x)/(x*x);
+    const slope = -(at(r*Math.exp(h))-at(r*Math.exp(-h)))/(2*h);
+    return { w, slope, vertical: 4*Math.PI*G*haloDensity(this.dark, r)-2*w+slope };
+  }
 }
 
 const N = 256;
@@ -123,6 +160,12 @@ export class GalaxyPotential {
       this.gas = new Disc(joint.masses.mH2, g.lH2, 'gas');
       this.atomic = new Disc(joint.masses.mHI, g.rHIeff, 'gas');
     }
+    if (input.haloModel === 'contracted') {
+      const discs = joint ? [[this.stars.mass, rd], [this.gas.mass, this.profiles!.lH2], [this.atomic!.mass, this.profiles!.rHIeff]]
+        : [[this.stars.mass, rd], [this.gas.mass, GAS_RD_RATIO*rd]];
+      this.halo = new ContractedHalo(m200, c200, r => this.bulge.enclosedMass(r)+
+        discs.reduce((m, [mass, l]) => m+mass!*(1-(1+r/l!)*Math.exp(-r/l!)), 0));
+    }
     this.fill();
     this.barLength = barLengthRd * rd;
     const cr = (input.barCrRatio ?? 1.2) * this.barLength;
@@ -172,7 +215,8 @@ export class GalaxyPotential {
 
   private fill(): void {
     const t = this.table;
-    const spheres = [this.halo, this.bulge];
+    const own = this.halo instanceof ContractedHalo ? this.halo : undefined;
+    const spheres = own ? [this.bulge] : [this.halo, this.bulge];
     const discs = [this.stars, this.gas];
     if (this.atomic) discs.push(this.atomic);
     for (let i = 0; i < N; i++) {
@@ -185,6 +229,12 @@ export class GalaxyPotential {
         w += f;
         slope += f * (1 + 2 * r / (r + a));
         vertical += f / (q * q);
+      }
+      if (own) {
+        const p = own.plane(r);
+        w += p.w;
+        slope += p.slope;
+        vertical += p.vertical;
       }
       t.nuZSph[i] = Math.sqrt(vertical);
       for (const { terms, b } of discs) {

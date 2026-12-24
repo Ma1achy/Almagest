@@ -54,9 +54,9 @@ const NEAR_W = 16u;
 const NEAR_H = 8u;
 const NEAR_CELLS_W = NEAR_W/2u+2u;
 const NEAR_CELLS = NEAR_CELLS_W*(NEAR_H/2u+2u);
-// The core reaches this many pixels: two, or none for a wide PSF.
+// The core reaches this many pixels: two or three, or none for a wide PSF.
 override REACH: u32 = 2u;
-var<workgroup> pixelsIn: array<vec3f,(NEAR_W+4u)*(NEAR_H+4u)>;
+var<workgroup> pixelsIn: array<vec3f,(NEAR_W+6u)*(NEAR_H+6u)>;
 var<workgroup> cells: array<vec3f,NEAR_CELLS>;
 
 // Core plus wing for one group of pixels. Leaves the image in `seen`.
@@ -87,6 +87,15 @@ fn nearPixels(id: vec2u, at: vec2u, g: vec2u, lane: u32) {
     light += cfg.core[4].xyz*(pixelsIn[c-v-1u]+pixelsIn[c-v+1u]+pixelsIn[c+v-1u]+pixelsIn[c+v+1u]+
       pixelsIn[c-w-2u]+pixelsIn[c-w+2u]+pixelsIn[c+w-2u]+pixelsIn[c+w+2u]);
     light += cfg.core[5].xyz*(pixelsIn[c-v-2u]+pixelsIn[c-v+2u]+pixelsIn[c+v-2u]+pixelsIn[c+v+2u]);
+  }
+  if (REACH>2u) {
+    let v = 2u*w; let u = 3u*w;
+    light += cfg.core[6].xyz*(pixelsIn[c-3u]+pixelsIn[c+3u]+pixelsIn[c-u]+pixelsIn[c+u]);
+    light += cfg.core[7].xyz*(pixelsIn[c-u-1u]+pixelsIn[c-u+1u]+pixelsIn[c+u-1u]+pixelsIn[c+u+1u]+
+      pixelsIn[c-w-3u]+pixelsIn[c-w+3u]+pixelsIn[c+w-3u]+pixelsIn[c+w+3u]);
+    light += cfg.core[8].xyz*(pixelsIn[c-u-2u]+pixelsIn[c-u+2u]+pixelsIn[c+u-2u]+pixelsIn[c+u+2u]+
+      pixelsIn[c-v-3u]+pixelsIn[c-v+3u]+pixelsIn[c+v-3u]+pixelsIn[c+v+3u]);
+    light += cfg.core[9].xyz*(pixelsIn[c-u-3u]+pixelsIn[c-u+3u]+pixelsIn[c+u-3u]+pixelsIn[c+u+3u]);
   }
   light = max(light,vec3f(0));
   seen[lane] = light;

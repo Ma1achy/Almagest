@@ -1,0 +1,1 @@
+{"name": "turn", "view": "hero", "frames": 120, "dt": 9, "w": 960, "ss": 1, "scene": {"nr": 160, "npn": 640, "nq": 64}, "shoot": {"step": 0.5, "dtau": 0.5, "leap": true}, "ev": 2.6}

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as psf from '../../src/photometric/observe/psf';
 import { cellKernel, seeingLevels, splitSharpKernel } from '../../src/photometric/gpu/telescope-split';
-import { PHYSICAL_CAMERA_PRESETS } from '../../src/photometric/generated/config';
+import { PHYSICAL_CAMERA_PRESETS, SURVEY_PRESETS } from '../../src/photometric/generated/config';
 import * as plans from '../../src/photometric/gpu/telescope-plan';
 import { type Kernel } from '../../src/photometric/observe/psf';
 import { TELESCOPE_PRESETS } from '../../src/photometric/observe/telescope';
@@ -144,15 +144,16 @@ describe('approximate live telescope plans', () => {
     expect(centre(t!) / centre(k) - 1).toBeGreaterThan(0);
   });
 
-  it('splits a sharp PSF into 5x5 taps and half-size cells', () => {
-    // The Ideal camera face-on: an Airy core of 1.3 pixels on 36 pixels of rings.
-    const grid = { camera: PHYSICAL_CAMERA_PRESETS.ideal_space, pixelScaleArcsec: .0437, survey: { bandIds: [], wavelengthsUm: [.6, .6, .6] } };
+  // The Ideal camera face-on: an Airy core of 1.3 pixels on 36 pixels of rings. Then a longer lens: 3 to 4 pixels.
+  it.each([[2, .0437, .6, .001], [3, .014, .6266, .012]])('splits a sharp PSF into native taps out to %i and half-size cells', (reach, pixelScaleArcsec, um, most) => {
+    const grid = { camera: { ...PHYSICAL_CAMERA_PRESETS.ideal_space, ...(reach > 2 && { apertureDiameterM: 2.4 }) }, pixelScaleArcsec, survey: { bandIds: [], wavelengthsUm: [um, um, um] } };
     const k = trimWings(psf.telescopeKernels(grid as unknown as psf.OpticalGrid, 100))[0]!;
-    const split = splitSharpKernel(k);
+    const split = splitSharpKernel(k, reach);
+    if (reach > 2) expect(splitSharpKernel(k).error).toBeGreaterThan(plans.SPLIT_TOLERANCE);
     expect(split.error).toBeLessThan(plans.SPLIT_TOLERANCE);
     const orbit = (y: number, x: number) => {
       const [a, b] = [Math.abs(y), Math.abs(x)].sort();
-      return split.core[[[0, 0], [0, 1], [1, 1], [0, 2], [1, 2], [2, 2]].findIndex(o => o[0] === a && o[1] === b)] ?? 0;
+      return split.core[[[0, 0], [0, 1], [1, 1], [0, 2], [1, 2], [2, 2], [0, 3], [1, 3], [2, 3], [3, 3]].findIndex(o => o[0] === a && o[1] === b)] ?? 0;
     };
     const peak = taken(k, 0, 0), r = k.radius + 4;
     for (const [sy, sx] of [[200, 200], [200, 201], [201, 201]] as const) {
@@ -164,7 +165,7 @@ describe('approximate live telescope plans', () => {
       }
       // No star changes brightness with its position on the cells.
       expect(flux).toBeCloseTo(sum(k.flux), 3);
-      expect(worst / peak).toBeLessThan(.001);
+      expect(worst / peak).toBeLessThan(most);
     }
   });
 
@@ -191,9 +192,9 @@ describe('approximate live telescope plans', () => {
   });
 
   it('chooses the grid from the delivered width', () => {
-    const at = (camera: keyof typeof PHYSICAL_CAMERA_PRESETS, pixelScaleArcsec: number) => plans.buildTransferPlan({
-      camera: PHYSICAL_CAMERA_PRESETS[camera], pixelScaleArcsec, survey: { bandIds: [], wavelengthsUm: [.62, .62, .62] },
-    } as unknown as psf.OpticalGrid, 1512, 945, {}, undefined, true, true);
+    const at = (camera: keyof typeof PHYSICAL_CAMERA_PRESETS, pixelScaleArcsec: number, more = {}) => plans.buildTransferPlan({
+      camera: { ...PHYSICAL_CAMERA_PRESETS[camera], ...more }, pixelScaleArcsec, survey: { bandIds: [], wavelengthsUm: [.62, .62, .62] },
+    } as unknown as psf.OpticalGrid, 1512, 945, {}, undefined, true, !Object.keys(more).length);
     // SDSS seeing on the default face-on framing spans 30 pixels.
     const wide = at('sdss_2p5m', .0442);
     expect(wide.split).toMatchObject({ levels: 2, cores: [] });
@@ -202,5 +203,33 @@ describe('approximate live telescope plans', () => {
     const sharp = at('ideal_space', .0442).split!;
     expect(sharp.levels).toBe(1);
     expect(sharp.cores[0]).toHaveLength(6);
+    // From a longer lens on, between the two: 7x7 taps, never one transform of the whole frame.
+    for (const scale of [.0156, .014, .0124, .011]) expect(at('ideal_space', scale, { apertureDiameterM: 2.4 }).split?.cores[0]).toHaveLength(10);
   });
 });
+
+const numbers = (p: plans.TransferPlan) => [...p.entries.flatMap(e => [e.sums, ...e.groups.map(g => g.packed)]), ...p.wing ? [p.wing.transfer] : [], p.pinhole.flat(), p.split?.cores.flat(2) ?? []];
+const finite = (p: plans.TransferPlan) => numbers(p).every(a => Array.prototype.every.call(a, Number.isFinite));
+
+it('holds only finite numbers in the plan drawn while the optics are computed, for every camera and scale', () => {
+  for (const camera of Object.values(PHYSICAL_CAMERA_PRESETS)) for (const pixelScaleArcsec of [0.05, 1, 5, 20, 54.7, 200])
+    expect(finite(plans.buildTransferPlan({ camera, survey: SURVEY_PRESETS.alexa65_rgb, pixelScaleArcsec }, 400, 256, {}, undefined, true, true)), `${camera.presetId} ${pixelScaleArcsec}`).toBe(true);
+}, 60_000);
+
+// A lens of a few cm in front of a wide field: diffraction and seeing are lost inside a pixel.
+it('keeps the light of a PSF inside one pixel', () => {
+  for (const id of ['alexa65', 'amateur_cmos', 'hst_acs'] as const) for (const draft of [true, false]) {
+    const p = plans.buildTransferPlan({ camera: PHYSICAL_CAMERA_PRESETS[id], survey: SURVEY_PRESETS.alexa65_rgb, pixelScaleArcsec: 54.7 }, 400, 256, {}, undefined, true, draft);
+    expect(finite(p)).toBe(true);
+    const centre = p.split ? p.split.cores[0]![0]! : [0, 1, 2].map(c => 1 - 4 * (p.pinhole[0]![2 * c]! + p.pinhole[0]![2 * c + 1]!));
+    for (const v of centre) expect(v).toBeGreaterThan(0.94);
+  }
+}, 60_000);
+
+it('sends as much light past every distance when only the middle of a wide kernel has fine cells for the seeing', () => {
+  // At 30" a pixel the whole kernel has fine cells, at 10" only its middle, 24 pixels wide each way. Three pixels of one are one of the other.
+  const past = (px: number, m: number[]) => { const k = psf.bandKernel(PHYSICAL_CAMERA_PRESETS.alexa65, 0.55, px, 3023, 0.45, false, 0.63), n = 2 * k.radius + 1;
+    return m.map(m => k.flux.reduce((a, v, i) => a + (Math.max(Math.abs(i % n - k.radius), Math.abs(Math.floor(i / n) - k.radius)) > m ? v : 0), 0)); };
+  const at = [1, 3, 5, 7, 8, 10, 14], fine = past(10, at.map(m => 3 * m + 1));
+  past(30, at).forEach((x, i) => expect(Math.abs(fine[i]! / x - 1), `past ${at[i]} pixels of 30"`).toBeLessThan(0.02));
+}, 60000);

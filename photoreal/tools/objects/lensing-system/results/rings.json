@@ -1,0 +1,30 @@
+[
+ {
+  "camera_r": 15,
+  "fov": 70,
+  "shadow": 0.2975069444444444,
+  "second_and_higher": 0.1428611111111111,
+  "third_and_higher": 0.004145833333333333
+ },
+ {
+  "camera_r": 30,
+  "fov": 60,
+  "shadow": 0.10861111111111112,
+  "second_and_higher": 0.04636805555555556,
+  "third_and_higher": 0.001375
+ },
+ {
+  "camera_r": 100,
+  "fov": 60,
+  "shadow": 0.010027777777777778,
+  "second_and_higher": 0.004083333333333333,
+  "third_and_higher": 8.333333333333333e-05
+ },
+ {
+  "camera_r": 1000,
+  "fov": 10,
+  "shadow": 0.004402777777777778,
+  "second_and_higher": 0.0018472222222222223,
+  "third_and_higher": 8.333333333333333e-05
+ }
+]

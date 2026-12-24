@@ -268,15 +268,15 @@ export function neighbours(seed: number) {
   return members;
 }
 
-export const localBytes = 16 * (1 + 3 * 34);
+export const localBytes = 16 * (1 + 3 * 64);
 export function localTable(
   seed: number,
   scale: number,
   z: number,
   ids: readonly string[],
   waves: readonly number[],
+  members: ReturnType<typeof neighbours> = neighbours(seed),
 ) {
-  const members = neighbours(seed);
   const data = new Float32Array(localBytes / 4);
   data.set([members.length, scale, z, localBytes / 16]);
   members.forEach((m, i) => {

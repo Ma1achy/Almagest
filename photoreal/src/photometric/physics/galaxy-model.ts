@@ -201,6 +201,9 @@ export function historyOf(p: ProceduralGalaxyParams): StarHistory {
 
 /** Bar strength 0 to 1, as the scene's wBar. */
 const barWeight = (bar: number) => { const x = Math.min(1, Math.max(0, bar / .65)); return x * x * (3 - 2 * x); };
+/** Total M200 and concentration before contraction: 1.0e12 suns lies in the measured range 0.5 to 1.6e12
+ * (review 2608.10189); c = 9.4 from Cautun et al. 2020, 1911.04557. */
+export const MILKY_WAY_HALO = { m200: 1e12, c200: 9.4 } as const;
 
 export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD): GalaxyInput {
   const { stellarMass, bulgeFraction, activity } = stellarBudget(p);
@@ -216,6 +219,9 @@ export function galaxyInput(p: ProceduralGalaxyParams, physical = USE_GAS_FIELD)
   return {
     ...(physical ? { physical, phases: phases ?? undefined, anchor: p.kpcPerUnit } : {}),
     stellarMass, bulgeFraction, seed, m200, molecularRing: (p.molecularRing ?? 0) > 0,
+    ...(p.haloModel ? { haloModel: p.haloModel } : {}),
+    // The corrected halo of the Milky Way takes the measured mass, not a draw from its stars.
+    ...(p.haloModel === 'contracted' && (p.molecularRing ?? 0) > 0 ? MILKY_WAY_HALO : {}),
     haloPrior: bulgeFraction > 0.5 ? 'moster' : 'spiral',
     gasMass: phases ? phases.mHI + phases.mH2 : stellarMass * (p.gasFraction == null
       ? (1 - bulgeFraction) * .25 * activity : p.gasFraction / Math.max(.05, 1 - p.gasFraction)),

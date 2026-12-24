@@ -31,7 +31,7 @@ export type TransferPlan = {
   // Live ACS uses the same transform size and scratch for both scales.
   wing?: { decimate: number; radius: number; fullRadius: number; transfer: Float32Array<ArrayBuffer> };
   // The transfer below acts on cells of 2^levels pixels, reached by tent
-  // filters, and adds to a native 5x5 core if `cores` has one (telescope-split.ts).
+  // filters, and adds to a native 5x5 or 7x7 core if `cores` has one (telescope-split.ts).
   split?: { levels: number; cores: number[][][] };
   // Multi-resolution anti-aliased pyramid for wide kernels (replaces wide partitioned FFT).
   pyramid?: PyramidTransfer;
@@ -218,15 +218,19 @@ const unit = (k: Kernel): Kernel => {
   return { radius: k.radius, flux: k.flux.map(v => v / sum) };
 };
 
+/** What to draw with until the plan is there: Gaussians of the delivered width (true), or kernels made another way (telescope-fade.ts). */
+export type KernelMaker = (grid: OpticalGrid, reach: number) => Kernel[];
+type Draft = boolean | KernelMaker;
+
 // A PSF many pixels wide is computed and applied on cells of two or more
 // pixels. Otherwise these are its native kernels.
-function splitPlan(grid: OpticalGrid, width: number, height: number, pupils: Map<string, Float32Array> | undefined, draft: boolean):
+function splitPlan(grid: OpticalGrid, width: number, height: number, pupils: Map<string, Float32Array> | undefined, draft: Draft):
   { kernels: Kernel[]; split?: TransferPlan['split'] } {
   const { camera, survey, supplements = [] } = grid;
   const scale = grid.pixelScaleArcsec ?? computeCameraPixelScaleArcsec(camera);
   const waves = [...supplements.flatMap(f => f.wavelengths), ...survey.wavelengthsUm].filter(Boolean);
   const narrowest = Math.min(...waves.map(um => deliveredFwhm(bandCamera(camera, survey.id, um), um))) / scale;
-  const build = draft ? draftKernels : (g: OpticalGrid, reach: number) => telescopeKernels(g, reach, pupils);
+  const build = typeof draft === 'function' ? draft : draft ? draftKernels : (g: OpticalGrid, reach: number) => telescopeKernels(g, reach, pupils);
   const levels = seeingLevels(narrowest);
   if (levels) {
     const cell = 2 ** levels;
@@ -239,13 +243,17 @@ function splitPlan(grid: OpticalGrid, width: number, height: number, pupils: Map
   return { kernels: build(grid, Math.max(width, height) - 1) };
 }
 
-// The sharp case: 5x5 native taps over cells of two pixels, if that describes
-// every band.
+// The sharp case: 5x5 native taps over cells of two pixels, or 7x7, if that
+// describes every band.
 function splitSharp(kernels: Kernel[]) {
   if (kernels[0]!.radius > 480) return;
-  const parts = new Map(unique(kernels).map(k => [k, splitSharpKernel(k)]));
-  const all = kernels.map(k => parts.get(k)!);
-  if (all.some(p => p.error > SPLIT_TOLERANCE)) return;
+  const split = (reach: number) => {
+    const parts = new Map(unique(kernels).map(k => [k, splitSharpKernel(k, reach)]));
+    const all = kernels.map(k => parts.get(k)!);
+    return all.some(p => p.error > SPLIT_TOLERANCE) ? undefined : all;
+  };
+  const all = split(2) ?? split(3);
+  if (!all) return;
   // Per layer and symmetry orbit, the weights of the three bands.
   const cores = Array.from({ length: kernels.length / 3 }, (_, layer) =>
     all[0]!.core.map((_, orbit) => [0, 1, 2].map(c => all[3 * layer + c]!.core[orbit]!)));
@@ -253,7 +261,7 @@ function splitSharp(kernels: Kernel[]) {
 }
 
 export function buildTransferPlan(grid: OpticalGrid, width: number, height: number,
-  _limits: TransferLimits, pupils?: Map<string, Float32Array>, approximate = false, draft = false): TransferPlan {
+  _limits: TransferLimits, pupils?: Map<string, Float32Array>, approximate = false, draft: Draft = false): TransferPlan {
   const { camera } = grid;
   const layers = grid.supplements?.length ?? 0;
   const first: ReturnType<typeof splitPlan> = grid.bypass ? { kernels: [] }
@@ -265,7 +273,10 @@ export function buildTransferPlan(grid: OpticalGrid, width: number, height: numb
   // The ideal 3x3 transfer is exact and cheap: never approximate it.
   if (approximate && !split && kernels.length && kernels[0]!.radius > 1) {
     kernels = trimWings(kernels);
-    const sharp = splitSharp(kernels);
+    // A PSF inside one pixel has no wing to put on cells: it takes the direct pass.
+    const inside = !kernels[0]!.radius;
+    if (inside) kernels = kernels.map(({ flux }) => ({ radius: 1, flux: Float64Array.of(0, 0, 0, 0, flux[0]!, 0, 0, 0, 0) }));
+    const sharp = !inside && splitSharp(kernels);
     if (sharp) ({ split, kernels } = sharp);
   }
   if (split) {

@@ -1,5 +1,5 @@
 // GAMER dust structure (Groeneboom & Dahle 2014, ApJ 783, 138, eq. 3).
-// GPU twin: dust-field.wgsl (gamer_noise, gamer_sum, gamer_phi). Keep in step.
+// GPU twin: dust-field.wgsl (gamer_noise, gamer_sum, gamer_ln_phi). Keep in step.
 //
 //   s(x)   = sum_k a_k P(R_k f_k x + o_k)                          (fractal sum, 16 octaves)
 //   a_k    = f_k^-nu above the break (f_k < fBreak), continuing as f^-nuSmall below it
@@ -25,7 +25,7 @@
 
 import { randF32 } from '../../../rosse-core/rng';
 import { STREAM_PHOTO_DUST } from '../../../rosse-core/streams';
-import { eddyFrame, eddyShear, type DustFieldParams, type ShearFn } from './field';
+import { dustFrame, type DustFieldParams, type ShearFn } from './field';
 
 // ---------------------------------------------------------------- octave table
 // 16 octaves from the top period (0.35 kpc) reach ~0.01 pc at lacunarity 2,
@@ -85,8 +85,8 @@ export interface GamerParams {
   topNu: number; topAlpha: number; topFloor: number;
 }
 // Against Planck's dust column of Ophiuchus (GNILC, 140 pc), rms of ln column
-// at 1-2, 2-4 and 4-8 pc 0.09 0.11 0.14: these give 0.10 0.14 0.15 through a
-// 25 pc deep cloud, one sum a band gave 0.06 0.09 0.12.
+// at 1-2, 2-4 and 4-8 pc 0.09 0.11 0.14: one sum a band gives 0.06 0.09 0.12
+// through a 25 pc deep cloud.
 export const GAMER_DEFAULTS: GamerParams = { nu: 1, nuSmall: 1, fBreak: 1e9, alpha: 2, floor: 0.1, decay: 0.7, topNu: 1, topAlpha: 2, topFloor: .1 };
 /** Filament power of band b. */
 export const gamerBandAlpha = (g: GamerParams, b: number) => b ? g.alpha * g.decay ** b : g.topAlpha;
@@ -94,7 +94,7 @@ export const gamerBandAlpha = (g: GamerParams, b: number) => b ? g.alpha * g.dec
 export const gamerBandFloor = (g: GamerParams, b: number) => b ? g.floor : g.topFloor;
 /** One band's own transform. */
 export const gamerBandOf = (g: GamerParams, b: number): GamerParams => ({ ...g, alpha: gamerBandAlpha(g, b), floor: gamerBandFloor(g, b) });
-/** The octaves of a band that make each of its two sums. Both hold one of the two finest, so `gamerDrive` never empties one. */
+/** The octaves of a band that make each of its sums: one sum of all four. */
 export const GAMER_PAIR: readonly (readonly number[])[] = [[0, 1, 2, 3]];
 /** Octaves per GAMER band; GAMER_K / GAMER_BAND bands multiply. */
 export const GAMER_BAND = 4;
@@ -184,58 +184,39 @@ export function gamerDrive(band: number, r: number, [full, core]: readonly [numb
 
 /** Amplitude an octave keeps in a read that stands for a path, as a power of 1 + path / period (dust-field.wgsl GAMER_PATH). */
 export const GAMER_PATH = -.1;
-/** How far a band's sums move the finer bands, in its periods, and the squeeze the filter allows for (dust-field.wgsl). */
-export const GAMER_WARP = 0, GAMER_SQUEEZE = 1;
-/** zr: length of the pair of resolved sums; su: rms of their unresolved standard deviations. */
+/** Gas a cloud has drawn in (gas/gather.ts): `at`, where it is now; inner, the width that parts eddies that came with it
+ * from those made since; stretch, lengths there over lengths here. Footprints are then sizes at `at`. GamerHere in dust-field.wgsl. */
+export interface Drawn { at: readonly [number, number, number]; inner: number; stretch: number }
+/** Two places' noise as one of the same variance: `came`, the first one's share; apart, their squared distance in periods. */
+export const gamerBoth = (x: number, y: number, came: number, apart: number) =>
+  (Math.sqrt(came) * x + Math.sqrt(1 - came) * y) / Math.sqrt(1 + 2 * Math.exp(-6.6 * apart) * Math.sqrt(came * (1 - came)));
+/** zr: size of the resolved sum; su: rms of the unresolved rest. Both over the band's own rms. */
 export interface GamerSample { zr: number; su: number }
 
 /**
  * Resolved standardised sum z_r and unresolved standard deviation sigma_u at
  * a world point for a footprint (scene units). A partially resolved octave
  * contributes w a P to z_r and (1 - w^2) a^2 rms^2 to the unresolved variance.
- * `warp`: the footprint whose sums place the finer bands (dust_pair shares the finer read's).
  */
-export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn, warp = footprint): GamerSample[] {
-  const { f, band } = gamerSpectrum(g, p.ratio);
-  const twist = eddyShear(p, world, shear);
-  // The coarser strands' shift, added in each octave's own frame.
-  let x = 0, y = 0, zq = 0;
-  const out: GamerSample[] = [];
-  for (let b = 0; b < GAMER_BANDS; b++) {
-    let square = 0, share = 0;
-    const shift: number[] = [];
-    for (const pair of GAMER_PAIR) {
-      let sum = 0, unresolved = 0, driven = 0, moved = 0;
-      for (const j of pair) {
-        const k = b * GAMER_BAND + j;
-        // One global anisotropy (p.vertical, inside dustFrame), as in GAMER.
-        const { q, stretch } = eddyFrame(p, world, twist, f[k]!);
-        const squeeze = Math.max(stretch, p.vertical) * (b ? GAMER_SQUEEZE : 1) / p.topPeriod;
-        const path = (1 + (p.depth ?? 0) / p.topPeriod * f[k]!) ** GAMER_PATH;
-        const w = gamerResolve(footprint * squeeze * f[k]!) * path, m = gamerResolve(warp * squeeze * f[k]!) * path;
-        const ak = band[k]! * gamerDrive(b, Math.hypot(world[0], world[1]), p.drive ?? [0, 0], f[k]!);
-        driven += ak * ak;
-        unresolved += (1 - w * w) * ak * ak;
-        if (w <= 0 && m <= 0) continue;
-        const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!;
-        const px = (q[0] / p.topPeriod + x) * f[k]!, py = (q[1] / p.topPeriod + y) * f[k]!, pz = (q[2] / p.topPeriod + zq) * f[k]!;
-        const n = ak * gamerNoise(
-          R[0]! * px + R[1]! * py + R[2]! * pz + 17 * o[0]! + 31 * p.phase[0]!,
-          R[3]! * px + R[4]! * py + R[5]! * pz + 17 * o[1]! + 31 * p.phase[1]!,
-          R[6]! * px + R[7]! * py + R[8]! * pz + 17 * o[2]! + 31 * p.phase[2]!);
-        sum += w * n;
-        moved += m * n;
-      }
-      square += sum * sum / driven;
-      share += unresolved / driven / GAMER_PAIR.length;
-      shift.push(moved / Math.sqrt(driven) / GAMER_OCTAVE_RMS * (b === 0 && p.depth ? 0 : GAMER_WARP) / f[b * GAMER_BAND]!);
+export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn, drawn?: Drawn): GamerSample[] {
+  const { f, band } = gamerSpectrum(g, p.ratio), { q, stretch } = dustFrame(p, world, shear);
+  const here = drawn && drawn.inner > 0 ? drawn : undefined, now = here ? dustFrame(p, here.at, shear).q : q, radius = Math.hypot(world[0], world[1]);
+  return Array.from({ length: GAMER_BANDS }, (_, b) => {
+    let sum = 0, unresolved = 0, driven = 0;
+    for (let k = b * GAMER_BAND; k < (b + 1) * GAMER_BAND; k++) {
+      const scale = f[k]! / p.topPeriod, came = here ? gamerResolve(here.inner * stretch * scale) : 1;
+      const w = gamerResolve(footprint * stretch * scale * (here ? 1 + came * (here.stretch - 1) : 1)) * (1 + (p.depth ?? 0) * scale) ** GAMER_PATH;
+      const ak = band[k]! * gamerDrive(b, radius, p.drive ?? [0, 0], f[k]!);
+      driven += ak * ak;
+      unresolved += (1 - w * w) * ak * ak;
+      if (w <= 0) continue;
+      const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!;
+      const noise = (q: readonly [number, number, number]) => gamerNoise(...[0, 1, 2].map(i =>
+        (R[3 * i]! * q[0] + R[3 * i + 1]! * q[1] + R[3 * i + 2]! * q[2]) * scale + 17 * o[i]! + 31 * p.phase[i]!) as [number, number, number]);
+      sum += w * ak * (came >= 1 ? noise(q) : came <= 0 ? noise(now) : gamerBoth(noise(q), noise(now), came, q.reduce((s, v, i) => s + ((v - now[i]!) * scale) ** 2, 0)));
     }
-    x += .36 * shift[0]! + .8 * (shift[1] ?? 0);
-    y += .48 * shift[0]! - .6 * (shift[1] ?? 0);
-    zq += .8 * shift[0]!;
-    out.push({ zr: Math.sqrt(square) / GAMER_OCTAVE_RMS, su: Math.min(1, Math.sqrt(share)) });
-  }
-  return out;
+    return { zr: Math.abs(sum) / Math.sqrt(driven) / GAMER_OCTAVE_RMS, su: Math.min(1, Math.sqrt(unresolved / driven)) };
+  });
 }
 
 // ---------------------------------------------------------------- transform and LUT
@@ -462,7 +443,7 @@ export function f16Round(x: number) {
   const q = 2 ** (e - 10);
   return Math.round(x / q) * q;
 }
-/** The shader's read of one LUT row (dust-field.wgsl gamer_phi, on a row): linear in u over the n texels. */
+/** The shader's read of one LUT row (dust-field.wgsl gamer_ln_phi, on a row): linear in u over the n texels. */
 export function gamerLutRowRead(row: ArrayLike<number>, zr: number, n = LUT_N) {
   const u = Math.sqrt(Math.min(Math.abs(zr), LUT_ZMAX) / LUT_ZMAX);
   const x = Math.min(n - 1, Math.max(0, u * n - 0.5)), i = Math.min(n - 2, Math.floor(x));

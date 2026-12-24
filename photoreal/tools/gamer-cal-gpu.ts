@@ -83,7 +83,7 @@ struct Cal { a: vec4f, b: vec4f, c: vec4f }
 @group(0) @binding(3) var<storage, read_write> col: array<f32>;
 fn dust_shear(r: f32, dr: f32) -> vec2f { return dust_log_spiral_shear(r); }
 // Anchored at the galaxy centre: points are galaxy coordinates.
-fn dust_anchor(i: u32) -> vec4f { return select(vec4f(0.0), vec4f(1.0, 0.0, 0.0, 0.0), i == 1u); }
+fn dust_anchor(i: u32) -> vec4f { return select(vec4f(0.0), vec4f(1.0, 0.0, 0.0, 0.0), i == 11u); }
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
 ${FNS}
 // cal.a: (alpha, floor, pix, sub); cal.b: (x0, y0, zslice z, zweight); cal.c: (n, footprint, cascade, d)
@@ -111,7 +111,7 @@ struct Cal { a: vec4f, b: vec4f, c: vec4f }
 @group(0) @binding(3) var<storage, read_write> col: array<f32>;
 fn dust_shear(r: f32, dr: f32) -> vec2f { return dust_log_spiral_shear(r); }
 // Anchored at the galaxy centre: points are galaxy coordinates.
-fn dust_anchor(i: u32) -> vec4f { return select(vec4f(0.0), vec4f(1.0, 0.0, 0.0, 0.0), i == 1u); }
+fn dust_anchor(i: u32) -> vec4f { return select(vec4f(0.0), vec4f(1.0, 0.0, 0.0, 0.0), i == 11u); }
 fn dust_tile(uvw: vec3f, lod: f32) -> vec4f { return vec4f(0.0); }
 ${FNS}
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) gid: vec3u) {

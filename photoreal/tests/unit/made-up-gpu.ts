@@ -56,6 +56,10 @@ export function madeUpGpu(cost: (s: Slice) => number = () => 0) {
       const each = ArrayBuffer.isView(data) ? (data as any).BYTES_PER_ELEMENT ?? 1 : 1, whole = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
       (b.thing.bytes ??= new Uint8Array(b.thing.size)).set(whole.subarray(first * each, count === undefined ? undefined : (first + count) * each), at);
     },
+    writeTexture(to: any, data: any) {
+      const bytes = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
+      to.texture.thing.made.set(`texels ${to.mipLevel ?? 0} ${to.origin ?? ''}`, sha(bytes));
+    },
     submit(lists: { run(): void }[]) { if (dead) throw new Error('sent to a lost device'); for (const l of lists) l.run(); },
     // Some browsers never answer once the device is lost: this one does not.
     onSubmittedWorkDone: () => dead ? new Promise<void>(() => {}) : Promise.resolve().then(() => { now = Math.max(now, busy); }),

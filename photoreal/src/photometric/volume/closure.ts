@@ -30,6 +30,7 @@ const SHORT = 16;
 const WHOLE = 16;            // submits a page marched at once is spread over: one long submit can cost the device
 const STILL = 16;            // frames a held camera takes to prepare its page
 const FIRST = 0.75;          // of a page's life, for which the first page of a move is marched
+const SPARE = 8;             // texels a page holds past where the motion is predicted to need it: a zoom drifts from its prediction by some of these
 const STRIP = 5;             // the strip holds one row in so many (framePlan never gives the lead more)
 // Estimated work of a row pair, in ms on an M3 Pro (only the ratios count): fitted to 40 bands of rows each of four views
 // timed by GPU stamps (tools/closure-cache/rows.js; correlation .97 edge on, .85 triple, .62 close, .35 face on, where rows differ little).
@@ -395,9 +396,9 @@ export class ClosurePages {
       let b = fit(1);
       if (b.every(Number.isFinite)) {
         const reach = Math.max((this.pw / 2 - b[0]) / this.pw, (b[2] - this.pw / 2) / this.pw, (this.ph / 2 - b[1]) / this.ph, (b[3] - this.ph / 2) / this.ph);
-        scale = Math.max(0.85, Math.min(1, (0.5 - 5 / this.ph) / reach));
+        scale = Math.max(0.85, Math.min(1, (0.5 - (5 + SPARE) / this.ph) / reach));
         if (scale < 1) b = fit(scale);
-        need = [Math.max(0, Math.floor(b[0]) - 3), Math.max(0, Math.floor(b[1]) - 3), Math.min(this.pw, Math.ceil(b[2]) + 4), Math.min(this.ph, Math.ceil(b[3]) + 4)];
+        need = [Math.max(0, Math.floor(b[0]) - 3 - SPARE), Math.max(0, Math.floor(b[1]) - 3 - SPARE), Math.min(this.pw, Math.ceil(b[2]) + 4 + SPARE), Math.min(this.ph, Math.ceil(b[3]) + 4 + SPARE)];
       }
     }
     const o = obs.slice(), m = 2 * this.options.margin;
@@ -508,17 +509,20 @@ export class ClosurePages {
       const b = this.back;
       // Abandon a page whose camera the motion no longer passes.
       if (b.camera && closureAge(b.camera, ahead(b.rows.length - b.done), o, this.axes) > 1) b.camera = null;
+      // Or one that would come too late: planned at rest or for a slower move, while the page shown runs out of rays.
+      if (b.camera) { const left = b.rows.length - b.done; if (left > SHORT / 2 && 1.5 * Math.max(SHORT / 2, this.lasts(ahead, left)) < left) b.camera = null; }
       if (!b.camera) {
         // A page is shown while the next is marched, `span` frames: its camera is the one in the middle of them.
         const span = Math.round(Math.min(o.maxFrames, Math.max(o.minFrames, 1 / Math.max(speed, 1e-9))));
         // The first page of a move takes less long: the one shown meanwhile was not made for it.
         // And no longer than the one shown will last: past that a whole page is marched at once.
-        const total = buildFrames(this.moving ? span : Math.round(FIRST * span), this.front.camera!, ahead, o, this.axes);
+        const fresh = buildFrames(this.moving ? span : Math.round(FIRST * span), this.front.camera!, ahead, o, this.axes);
+        const total = Math.min(fresh, Math.max(SHORT / 2, this.lasts(ahead, fresh)));
         // Its first frames leave the page before it readable to fade from.
         const lead = distant(camera) && total >= 8 ? Math.min(MAX_LEAD, Math.round(total / 8)) : 0;
         const points = Math.min(o.maxPoints, Math.max(1, Math.round((total - lead) * o.share)));
         // Shown from its last frame.
-        this.start(b, ahead(total - 1 + span / 2), key, points, total, obs, [ahead(total - 1), ahead(total - 1 + span / 2), ahead(total + span)], lead, total > 1 && total - lead < SHORT);
+        this.start(b, ahead(total - 1 + span / 2), key, points, total, obs, speed ? [ahead(total - 1), ahead(total - 1 + span / 2), ahead(total + span)] : [], lead, total > 1 && total - lead < SHORT);
         this.stats.points = points; this.stats.slices = total;
       }
       const swap = b.done + 1 === b.rows.length;
@@ -570,7 +574,9 @@ export class ClosurePages {
 
   /** A held camera has a page of its own, so the next move starts without a whole march. */
   ready(camera: CameraState, key: string): boolean {
-    return !usable(camera, this.options) || (this.front.key === key && !!this.front.camera && closureAge(this.front.camera, camera, this.options, this.axes) < 0.05);
+    // A page made for a move holds only what that move needed: the next one may go another way.
+    const f = this.front, whole = f.need[0]! <= 0 && f.need[1]! <= 0 && f.need[2]! >= this.pw && f.need[3]! >= this.ph;
+    return !usable(camera, this.options) || (f.key === key && !!f.camera && whole && closureAge(f.camera, camera, this.options, this.axes) < 0.05);
   }
   /** March a slice of the held camera's page, once its own mean is whole. */
   still(enc: GPUCommandEncoder, camera: CameraState, obs: Float32Array, key: string, vt: GPUBindGroup): void {
@@ -599,6 +605,12 @@ export class ClosurePages {
       out[0] = Math.min(out[0], u); out[1] = Math.min(out[1], v); out[2] = Math.max(out[2], u); out[3] = Math.max(out[3], v);
     }
     return out;
+  }
+  /** Frames of a motion, up to `most`, before the page shown lacks rays. */
+  private lasts(ahead: (n: number) => CameraState, most: number): number {
+    let n = 0;
+    while (n < most && this.covers(ahead(n + 1))) n++;
+    return n;
   }
   /** The front page holds every ray of this camera (the corners decide: both maps are projective). */
   private covers(camera: CameraState): boolean {

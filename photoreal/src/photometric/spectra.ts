@@ -32,6 +32,7 @@ import sedTableRaw from './default_sed_v2.json';
 import type { DiffractionSpikeMode, ObsState, ProceduralGalaxyParams, SurveyPresetId } from './types';
 import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
+import { FLOW_SPECTRA } from './physics/gas/flow-spectra';
 import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, nebularTemperature, gridLogU, stromgrenLogU } from './physics/gas/nebula';
 import { lineFilterWeight } from './physics/gas/lines';
 import { coneBands } from './physics/cones';
@@ -448,6 +449,11 @@ function scrubberBandTables(
   redshiftZ: number,
   relBandwidth = 0.14,
 ): { sc: number[][]; sn: number[][]; dd: number[][]; dp: number[][]; glow: number; kExt: number } {
+  return integrateSed(scrubberWeights(lamObsUm, redshiftZ, relBandwidth), attenuationKLambda(lamObsUm / (1 + redshiftZ)));
+}
+
+/** Rest-frame grid weights (sum 1) of the synthetic filter at an observed wavelength. */
+function scrubberWeights(lamObsUm: number, redshiftZ: number, relBandwidth = 0.14): Float64Array {
   const lamRest = SED_TABLE.scrubber.wavelength_um;
   const sigma = Math.max(relBandwidth * lamObsUm, 0.008);
   const w = new Float64Array(lamRest.length);
@@ -471,8 +477,7 @@ function scrubberBandTables(
   } else {
     for (let l = 0; l < w.length; l++) w[l] = (w[l] ?? 0) / wSum;
   }
-
-  return integrateSed(w, attenuationKLambda(lamObsUm / (1 + redshiftZ)));
+  return w;
 }
 
 /** The rest-frame filter of a custom channel at any wavelength, or null where a registered filter or film layer sets it. */
@@ -864,6 +869,47 @@ export function compileLineTapLut(obs: ObsState): CompiledBandLut {
   }
   compiled.kExt = LINE_TAP_LINES.map((line) => attenuationKLambda(lineRestUm(line))) as [number, number, number];
   return compiled;
+}
+
+/**
+ * The line packets of stored flows (volume/flow.ts) in every band table: for each of the
+ * four tables (the display's own, then displaySupplements in order), every spectrum of
+ * FLOW_SPECTRA and each of its three groups, one vec4: the band flux of 1e6 L_sun of that group. The same filters, redshift and flux scale as
+ * the stellar tables; it follows them in the band buffer (tile-cull-count.wgsl line_flux).
+ */
+const FLOW_KINDS = Object.values(FLOW_SPECTRA);
+export const FLOW_LINE_VEC4S = 4 * 3 * FLOW_KINDS.length;
+export function flowLineRows(obs: ObsState, tap = false): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(new ArrayBuffer(FLOW_LINE_VEC4S * 16));
+  // A group's L_nu weight per 1e6 L_sun, over the table's unit (1e6 L_sun,r in L_nu).
+  const unit = observedFluxScale(obs.distanceMpc, obs.redshiftZ) * 3.828e33 / (solarLnu * 2.99792458e14);
+  const z = bandRedshift(obs);
+  type Weight = (restUm: number) => number;
+  const put = (table: number, c: number, weight: Weight) => FLOW_KINDS.forEach((groups, n) => groups.forEach((lines, k) => {
+    out[4 * (3 * (FLOW_KINDS.length * table + n) + k) + c] = unit * lines.reduce((s, [um, share]) => s + share * um * weight(um), 0);
+  }));
+  const synthetic = (um: number): Weight => gridLineWeight(scrubberWeights(um, z));
+  const filter = (id: string, c: number): Weight => bands.has(id) ? um => lineFilterWeight(id, um, z) : synthetic(obs.bandWavelengthsUm[c] ?? .55);
+  if (tap) {
+    // Line taps: channel c is one Balmer line as a top-hat one unit of ln(lambda) wide.
+    LINE_TAP_LINES.forEach((line, c) => put(0, c, um => Math.abs(um - lineRestUm(line)) < 5e-4 ? 1 : 0));
+    return out;
+  }
+  const display = obs.presentMode === 1;
+  const preset = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' ? SURVEY_PRESETS[obs.surveyPreset] : null;
+  const stock = display && obs.filmDevice && obs.filmDevice !== 'telescope' ? filmDevice(obs.filmDevice).stock : undefined;
+  const ha = display && !stock && preset?.halphaBandId ? obs.halphaNarrowbandWeight ?? preset.halphaNarrowbandWeight ?? 0 : 0;
+  // The display's extra exposure of H-alpha and [N II] (displayLine).
+  const extra: Weight = um => um > .654 && um < .659 ? ha * (preset?.halphaBandId === 'hst.acs.f658n' ? .433927 / .0050488 : lineFilterWeight(preset!.halphaBandId!, um, z)) : 0;
+  for (let c = 0; c < 3; c++) {
+    const mix = display && !stock ? preset?.channelMix?.[c] : undefined;
+    const own: Weight = mix?.length ? um => mix.reduce((s, t) => s + t.weight * filter(t.bandId, c)(um), 0) :
+      stock ? gridLineWeight(layerBasis(stock, c, SED_TABLE.scrubber.wavelength_um, z).weights) :
+      obs.surveyPreset !== 'custom_lambda' ? filter(obs.bandIds[c] ?? '', c) : synthetic(obs.bandWavelengthsUm[c] ?? .55);
+    put(0, c, um => own(um) + (ha > 0 && NARROWBAND_DISPLAY[c] ? NARROWBAND_DISPLAY[c]! * extra(um) : 0));
+  }
+  if (display && !stock) preset?.channelMix?.forEach((terms, c) => terms.slice(1, 4).forEach((t, i) => put(i + 1, c, um => t.weight * filter(t.bandId, c)(um))));
+  return out;
 }
 
 /** Observed wavelengths of the line-tap channels, for albedo, g and the march. */

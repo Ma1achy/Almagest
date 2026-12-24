@@ -33,7 +33,7 @@ import {
 } from '../../src/photometric/gpu/frame-graph';
 import * as psf from '../../src/photometric/observe/psf';
 import { TelescopePass } from '../../src/photometric/gpu/telescope';
-import { buildTransferPlan } from '../../src/photometric/gpu/telescope-plan';
+import { buildTransferPlan, type KernelMaker } from '../../src/photometric/gpu/telescope-plan';
 import type { OpticalGrid } from '../../src/photometric/observe/psf';
 
 // The synchronous FFT cases can occupy a worker for over a minute.
@@ -826,7 +826,7 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     createBindGroup: () => ({}),
     queue: { writeBuffer: vi.fn() },
   } as unknown as GPUDevice;
-  type Message = { key: string; grid: OpticalGrid; width: number; height: number; limits: object };
+  type Message = { key: string; grid: OpticalGrid; width: number; height: number; limits: object; first?: boolean };
   const posts: Message[] = [];
   let worker: { onmessage: (event: { data: unknown }) => void } | undefined;
   vi.stubGlobal('GPUBufferUsage', {})
@@ -849,8 +849,28 @@ it('draws with the previous plan while a worker builds the next scale', () => {
     expect(build).not.toHaveBeenCalled();
     expect(pass.pending).toBe(true);
     const first = posts.shift()!;
+    // Steps come before the whole. Each is put in once, a frame each, though the whole is there by then.
+    expect(first.first).toBe(true);
+    const reach24: KernelMaker = (g, reach) => psf.telescopeKernels(g, Math.min(24, reach)), step = () => worker!.onmessage({ data: { key: first.key, first: true, plan: buildTransferPlan(first.grid, first.width, first.height, first.limits, undefined, true, reach24) } });
+    step();
+    expect(ready).toHaveBeenCalledTimes(1);
+    build.mockClear();
+    const jobs = () => (pass as unknown as { jobs: unknown[] }).jobs, gaussians = jobs();
+    pass.prepare(at(.5), undefined, false, true);
+    const middle = jobs();
+    expect(middle).not.toBe(gaussians);
+    pass.prepare(at(.5), undefined, false, true);
+    expect(jobs()).toBe(middle);
+    expect(pass.pending).toBe(true);
+    expect(posts).toHaveLength(0);
+    expect(build).not.toHaveBeenCalled();
+    step();
+    ready.mockClear();
     worker!.onmessage({ data: { key: first.key, plan: buildTransferPlan(first.grid, first.width, first.height, first.limits) } });
     expect(ready).toHaveBeenCalledTimes(1);
+    pass.prepare(at(.5), undefined, false, true);
+    expect(jobs()).not.toBe(middle);
+    expect(pass.pending).toBe(true);
     pass.prepare(at(.5), undefined, false, true);
     expect(pass.pending).toBe(false);
     ready.mockClear();

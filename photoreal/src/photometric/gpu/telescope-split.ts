@@ -10,7 +10,7 @@ import type { Kernel } from '../observe/psf';
 // and `up` is the matching linear interpolation, so both carry the response
 // u(f) = (3 cos(pi f) + cos(3 pi f)) / 4 and flux is conserved exactly.
 export type SplitKernel = {
-  /** Weights of the 5x5 core's symmetry orbits: centre, side, corner, (2,0), (2,1), (2,2). */
+  /** Weights of the core's symmetry orbits: centre, side, corner, (2,0), (2,1), (2,2), and for 7x7 taps (3,0) to (3,3). */
   core: number[];
   /** The wing on cells of two pixels. It sums to the kernel's flux less the core's. */
   coarse: Kernel;
@@ -18,13 +18,14 @@ export type SplitKernel = {
   error: number;
 };
 
-const ORBITS = [[0, 0], [0, 1], [1, 1], [0, 2], [1, 2], [2, 2]] as const;
+const ORBITS = [[0, 0], [0, 1], [1, 1], [0, 2], [1, 2], [2, 2], [0, 3], [1, 3], [2, 3], [3, 3]] as const;
+const orbits = (reach: number) => ORBITS.filter(([, b]) => b <= reach);
 type Basis = { n: number; pass: Float64Array; norm: Float64Array; taps: Float64Array[]; reduced: Float64Array[]; gram: number[][] };
-const bases = new Map<number, Basis>();
+const bases = new Map<string, Basis>();
 
 // Everything that does not depend on the kernel. Spectra are real and even.
-function basis(n: number): Basis {
-  const known = bases.get(n);
+function basis(n: number, reach: number): Basis {
+  const key = `${n}:${reach}`, known = bases.get(key);
   if (known) return known;
   const m = n / 2, cos = Float64Array.from({ length: n }, (_, k) => Math.cos(2 * Math.PI * k / n));
   const u = Float64Array.from({ length: n }, (_, k) => {
@@ -38,7 +39,7 @@ function basis(n: number): Basis {
       pass[y * n + x] = v;
       norm[(y % m) * m + x % m]! += v;
     }
-  const taps = ORBITS.map(([a, b]) => {
+  const taps = orbits(reach).map(([a, b]) => {
     const t = new Float64Array(n * n);
     for (let y = 0; y < n; y++)
       for (let x = 0; x < n; x++) {
@@ -50,7 +51,7 @@ function basis(n: number): Basis {
   const out: Basis = { n, pass, norm, taps, reduced: [], gram: [] };
   out.reduced = taps.map(t => reduce(out, t));
   out.gram = taps.map((a, i) => taps.map((b, j) => dot(a, b) - dot(out.reduced[i]!, out.reduced[j]!)));
-  bases.set(n, out);
+  bases.set(key, out);
   return out;
 }
 
@@ -87,14 +88,15 @@ function solve(gram: number[][], rhs: number[]) {
 /**
  * Least squares over every frequency pair the cell grid mixes, so the error is
  * the mean over all source positions. For a given core the best wing is known in
- * closed form per frequency, which leaves a 6x6 system for the core. A 3x3 core
- * would do for the default camera's error, but its wing goes negative on the
+ * closed form per frequency, which leaves a small system for the core. `reach` is
+ * its half-width: 2, or 3 for a PSF some 3 to 5 pixels wide, too wide for 5x5 taps
+ * and too narrow for cells alone. A 3x3 core would do for the default camera's error, but its wing goes negative on the
  * faint rings, which shows around the brightest stars.
  * The core is even in x and y. The wing carries any asymmetry it can resolve.
  */
-export function splitSharpKernel(kernel: Kernel): SplitKernel {
+export function splitSharpKernel(kernel: Kernel, reach = 2): SplitKernel {
   const r = kernel.radius, side = 2 * r + 1, n = Math.max(128, 2 ** Math.ceil(Math.log2(2.5 * r + 16)));
-  const b = basis(n), m = n / 2;
+  const b = basis(n, reach), m = n / 2;
   const re = new Float64Array(n * n), im = new Float64Array(n * n);
   for (let y = -r; y <= r; y++)
     for (let x = -r; x <= r; x++) re[((y + n) % n) * n + (x + n) % n] = kernel.flux[(y + r) * side + x + r]!;
@@ -114,7 +116,7 @@ export function splitSharpKernel(kernel: Kernel): SplitKernel {
     for (let x = -radius; x <= radius; x++) flux[(y + radius) * w + x + radius] = wing[((y + m) % m) * m + (x + m) % m]!;
   // Cropping loses a trace of the wing. Keep the total flux exact.
   const total = kernel.flux.reduce((a, v) => a + v, 0);
-  const inCore = core[0]! + 4 * (core[1]! + core[2]! + core[3]! + core[5]!) + 8 * core[4]!;
+  const inCore = orbits(reach).reduce((sum, [a, b], i) => sum + (b === 0 ? 1 : a === 0 || a === b ? 4 : 8) * core[i]!, 0);
   const gain = (total - inCore) / flux.reduce((a, v) => a + v, 0);
   for (let i = 0; i < flux.length; i++) flux[i]! *= gain;
   return { core, coarse: { radius, flux }, error: Math.sqrt(Math.max(0, residual) / energy) };

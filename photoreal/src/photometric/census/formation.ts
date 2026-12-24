@@ -8,7 +8,8 @@
 // Places: the youngest sit in clumps on the inner edge of the arms with the gas they
 // ionise; the next have drifted on by the difference between the turning of the disc
 // and of the pattern; from 100 Myr the drift is wound up and only a broad wake is left.
-import { AGE_EDGES, AGE_GROUPS, galaxy, LAW, newLitPast, TIMES, type Ask, type Galaxy, type Past } from './galaxy';
+import { AGE_EDGES, AGE_GROUPS, galaxy, growthSpeed, haloPath, LAW, newLitPast, TIMES, type Ask, type Galaxy, type Past } from './galaxy';
+import { redshiftAt } from './cosmos';
 import { NB } from './starlight';
 
 /** Rigid turning of the arms: they keep step with the disc at this many scale lengths. PRIOR: the Sun's distance over the Milky Way's scale length. */
@@ -30,7 +31,14 @@ export interface Formation {
   /** Spheroid: r light (Lsun), log10 age, metals. */ spheroid: { light: number; logAge: number; metals: number };
   /** Light of each group in the disc, all radii, by band: AGE_GROUPS rows of NB. */ disc: Float64Array;
   /** Hydrogen-ionising share: r light under 10 Myr over all. */ ionising: number;
+  /** The groups as one exponential each: r light (Lsun), log10 age, metals at the centre and per kpc, scale length (kpc). */
+  layers: { light: number; logAge: number; metals: number; slope: number; scale: number }[];
   at(R: number): Group[];
+}
+/** The past of a record made from the closed growth law: asked again by its own name. Trees of your own: call `formation`. */
+export function recall(g: Galaxy): Formation {
+  const z = g.satellite ? redshiftAt(g.infall) : g.z;
+  return formation({ name: g.name, path: haloPath(g.halo, z, growthSpeed(g.name)), t: g.t, infall: g.satellite ? g.infall : undefined, host: g.host });
 }
 
 /** Light of the four groups, and where they lie. */
@@ -74,8 +82,15 @@ export function arrange(g: Galaxy, past: Past): Formation {
   for (const p of parts) for (const [d, L] of p) { sum += L!; sumR += L! * Math.log(d!); }
   const stretch = sum ? g.discScale / Math.exp(sumR / sum) : 1;
   const Rd = g.discScale, inner = g.bar ? g.barLength : 0.4 * Rd, corotation = g.bar ? Math.max(1.2 * g.barLength, 0.8 * COROTATION * Rd) : COROTATION * Rd;
+  const slopeOf = (i: number) => 1.15 * g.gradient * [1, 1, 0.8, 0.45][i]!;
+  const layers = parts.map((p, i) => {
+    let L = 0, a = 0, m = 0, h = 0;
+    for (const [d, l, age, fe] of p) { L += l!; a += l! * age!; m += l! * fe!; h += l! * Math.log(d! * stretch); }
+    const scale = L ? Math.exp(h / L) : Rd;
+    return { light: L, logAge: L ? a / L : [6.6, 7.5, 8.6, 9.7][i]!, metals: (L ? m / L : 0) - slopeOf(i) * 1.678 * Rd, slope: slopeOf(i), scale };
+  });
   return {
-    galaxy: g, disc, ionising: g.byAge[r]! / g.light.r,
+    galaxy: g, disc, layers, ionising: g.byAge[r]! / g.light.r,
     spheroid: { light: ball, logAge: ball ? ballAge / ball : 10, metals: ball ? ballIron / ball : 0 },
     at(R) {
       const turn = g.speed * KPC_PER_KMS_GYR * (1 / Math.max(R, inner) - 1 / corotation), half = Math.PI / Math.max(1, g.arms);
@@ -83,7 +98,7 @@ export function arrange(g: Galaxy, past: Past): Formation {
         let light = 0, age = 0, fe = 0;
         for (const [d, L, a, m] of p) { const h = d! * stretch, w = L! * Math.exp(-R / h) / (2 * Math.PI * h * h); light += w; age += w * a!; fe += w * m!; }
         // older stars have wandered, so their gradient is flatter
-        const slope = 1.15 * g.gradient * (R - 1.678 * Rd) * [1, 1, 0.8, 0.45][i]!;
+        const slope = slopeOf(i) * (R - 1.678 * Rd);
         const wander = Math.min(half, 0.10 + Math.abs(turn) * TYPICAL[i]! * 0.6);
         return {
           light, logAge: light ? age / light : 9, metals: Math.max(-1.5, Math.min(0.4, (light ? fe / light : 0) + slope)), clumped: CLUMPED[i]!,
