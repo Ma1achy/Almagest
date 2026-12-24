@@ -89,13 +89,13 @@ describe('a black hole with a disc', () => {
   });
   it('asks for its core again after 1, 4 and 16 seconds, and then gives up', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {}); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    // The broken core is refused in real time, off the clock that is moved by hand.
+    // The broken core is refused in real time, off the clock that is moved by hand: a wait may begin up to 100 ms before or after, so the looks keep away from its end.
     const move = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r)); };
     try {
       Object.assign(globalThis, { GPUBufferUsage: {}, GPUTextureUsage: {} }); const thing = () => ({ destroy() {}, createView: () => ({}), getBindGroupLayout: () => ({}), getCompilationInfo: async () => ({ messages: [] }) }), f = seen(30, 75); let asked = 0;
       const device = { queue: { writeBuffer() {} }, createBuffer: thing, createTexture: thing, createSampler: thing, createShaderModule: thing, createComputePipelineAsync: async () => thing() } as unknown as GPUDevice, layer: HoleLayer = new HoleLayer(device, () => { asked++; layer.write(f, bands, scene); });
       useCore(new ArrayBuffer(4)); layer.write(f, bands, scene); await move(10); expect(layer.waits).toBe(true); expect(said).not.toHaveBeenCalled();
-      for (const s of [1, 4]) { const was = asked; await move(1000 * s - 100); expect(asked).toBe(was); await move(200); expect(asked).toBeGreaterThan(was); expect(said).not.toHaveBeenCalled(); }
+      for (const s of [1, 4]) { const was = asked; await move(1000 * s - 300); expect(asked).toBe(was); await move(400); expect(asked).toBeGreaterThan(was); expect(said).not.toHaveBeenCalled(); }
       await move(16100); expect(said).toHaveBeenCalledTimes(1); expect(layer.waits).toBe(false); layer.destroy();
     } finally { vi.useRealTimers(); said.mockRestore(); useCore(core); }
   });
