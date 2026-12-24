@@ -40,6 +40,12 @@ export function viewAxes(camera: CameraState, frames: FlightFrames, to: Frame): 
   });
 }
 
+/** Eye to a point of the system, km on the picture's axes, as bodyFrame works it out. */
+export function fromEye(scene: BodyScene, camera: CameraState, frames: FlightFrames): (p: V3) => V3 {
+  const at = cameraPlace(camera, frames), home = sameFrame(commonFrame(at.frame, scene.frame), scene.frame) ? at.frame : scene.frame, eye = convert(at, home).offset, axes = viewAxes(camera, frames, home);
+  return p => { const q = convert({ frame: scene.frame, cell: [0, 0, 0], offset: p }, home).offset, v = each(i => (q[i]! - eye[i]!) / 1e3); return each(k => axes[k]![0] * v[0] + axes[k]![1] * v[1] + axes[k]![2] * v[2]); };
+}
+
 /** `means`: for spheres with ground, the share of light the whole of it sends back in each channel, and its row among the grounds (land/store.ts). */
 export function bodyFrame(scene: BodyScene, camera: CameraState, frames: FlightFrames, bands: Bands, means: ReadonlyMap<string, { mean: V3; row: number }> = new Map()): BodyFrame {
   // In the camera's own frame near a sphere: the system's metres are too coarse there (0.03 mm at 2 AU).

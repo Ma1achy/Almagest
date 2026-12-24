@@ -45,6 +45,7 @@ try {
       }, { j, w, h, cam: j.look ? look(j.look) : j.camera }); };
       await page.evaluate(j => { const g = window.__galaxySession;
         if (j.preset || j.params) g.setScene({ preset: j.preset, params: j.params });
+        if (j.before) (0, eval)('g => {' + j.before + '}')(g);
         if (j.survey || j.obs) g.setInstrument({ surveyPreset: j.survey, obs: { ...j.obs } }); }, j);
       // One small picture asks for the scene; no more until it stands, since they would share the processor with its making.
       await set(256, 160);

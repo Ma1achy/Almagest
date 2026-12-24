@@ -9,6 +9,7 @@ import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milk
 import { sceneFrame } from '../scene/frames';
 import { thinAir, type Air } from './air';
 import type { V3 } from './light';
+import type { SystemDust } from './zodiac';
 import { finestLevel } from './land/cube';
 import { groundHeight, world, type Land } from './land/relief';
 
@@ -36,6 +37,8 @@ export interface BodyScene {
   spheres: Sphere[];
   /** Sources whose disc is cut finely: the strongest in the bands in use. The others get few strips. */
   detailed: number;
+  /** Dust between the planets, a record for each star that has any (zodiac.ts). */
+  dust?: SystemDust[];
 }
 
 export const AU_M = 149597870700;

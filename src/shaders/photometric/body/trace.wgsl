@@ -169,6 +169,9 @@ fn body_trace(@builtin(global_invocation_id) place: vec3u) {
     if (dist == 0.0) { dist = b.power / (b.dist * ct + half); }
     through *= 1.0 - c;
   }
+  // #dust let free = clamp(dot(through, vec3f(1.0 / 3.0)), 0.0, 1.0);
+  // #dust if (free > 0.0) { light += free * zodi_light(d, 1e30); }
+  // #dust if (free < 1.0) { light += (1.0 - free) * zodi_light(d, select(1e30, dist, dist > 0.0)); }
   if (dist == 0.0 && any(through < vec3f(1.0))) { dist = balls[0].dist; }   // air alone
   textureStore(layer_light, id.xy, vec4u(pack_light(light * view.omega / (len * len * len)), 0u, 0u, 0u));
   textureStore(layer_through, id.xy, vec4f(through, 1.0 - dot(through, vec3f(1.0 / 3.0))));
