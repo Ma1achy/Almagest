@@ -205,6 +205,8 @@ export interface ProceduralGalaxyParams {
   bpPseudobulge?: number;
   /** Local Bubble around the Sun (0 none, 1 measured size); Milky Way only. */
   localBubble?: number;
+  /** The thin dust around a galaxy fades out towards the end of its box. On unless false (cut hard there). */
+  softHaloEdge?: boolean;
   /** Time since the bar formed, Gyr (default 8, the Milky Way's): how far it has emptied its gas. */
   barAgeGyr?: number;
   /** Milky Way molecular profile: CMZ, inner deficit and 4-6 kpc ring (Heyer & Dame 2015), not an exponential. */

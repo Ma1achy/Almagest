@@ -331,7 +331,7 @@ export class VtHost {
       const comp = new Float32Array(VT_FILL_COMP_FLOATS);
       vtFillComp(comp,0,{rotation:identity, scale:1, centre:[0,0,0], layer:i, primary:true});
       const sysRows = vtSystemRows({ctx,ism:inp.ism,lutReady:true,gasParams:layer.params,localPerWorld:1/scale,
-        rootLevel,maxLevel,halo:{z:hc[2],height:.78,r:hr,zExt:haloZ}});
+        rootLevel,maxLevel,halo:{z:hc[2],height:.78,r:hr,zExt:inp.ism.softHaloEdge===false?-haloZ:haloZ}});
       vtSystemComps(sysRows,comp,l=>gasRow+VT_GAS_BLOCK_ROWS*l);
       const own=hii.light[i]!;
       sysRows.set([own.near, own.reach/(1000*ctx.gas!.kpcPerUnit), own.light], 4*VtSysRow.hii);
