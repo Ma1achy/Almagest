@@ -1,5 +1,5 @@
 /** Find: what is near, galaxies, planets and what was visited, and whatever a word or a question leads to. It comes with the engine. */
-import { spawn } from '../core/spawn';
+import { heard, spawn } from '../core/spawn';
 import type { Hit } from '../search/find';
 import { SearchClient, type Port } from '../search/worker';
 import { ACTIONS, type ActionId } from '../controls/actions';
@@ -48,10 +48,10 @@ export class SearchPage {
     if (this.asked === text) return;
     this.asked = text; this.hits = []; this.note = '';
     if (!text || !this.client) { this.client?.stop(); return; }
-    void (async () => {
+    heard((async () => {
       try { for await (const x of this.client!.ask(text, { max: most })) { if (this.asked !== text) return; if ('note' in x) this.note = x.note; else { this.hits.push(x); const p = this.m.page; if (this.hits.length === 1 && p === this.page && p!.row < 0 && !this.m.rows().length) p!.row = 0; } this.m.touch(); } }
       catch (e) { console.error(e); if (this.asked === text) { this.note = 'Search failed'; this.m.touch(); } }
-    })();
+    })(), 'The search could not go on');
   }
 
   // ---------------------------------------------------------------- lines
