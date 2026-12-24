@@ -81,7 +81,7 @@ export class Digicam {
   /** Counts every change: nothing is drawn while it stands still. */ rev = 0;
   lit: Dir | null = null;
   /** Flies on without a key held. */ cruise = false;
-  /** What the visitor waits for. */ readonly wait: Wait;
+  /** The start, and files that fail. */ readonly wait: Wait;
   exposure = '';
   engine: Engine | null = null;
   private ends: Record<string, number> = {};

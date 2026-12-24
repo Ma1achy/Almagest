@@ -28,17 +28,13 @@ export async function boot(ui: Interface): Promise<void> {
   const {digicam, glass} = ui;
   tellProgress({ step: 'load', done: 1, of: 1 });
   ahead.fetch = (name, quiet) => ui.files.named(name, quiet);
-  // Until the first true picture every shader counts; later only those a picture is held for.
-  let held: { made: number; of: number } | null = null, standing = false;
-  shaders.hear = () => {
-    if (!standing) tellProgress({ step: 'prepare', done: shaders.made, of: shaders.asked });
-    else if (held) tellProgress({ step: 'prepare', done: Math.min(held.of, shaders.made - held.made), of: held.of });
-  };
+  // The bar is for the start alone. After the first true picture nothing tells of a wait: the picture before stays until the next is there.
+  let standing = false;
+  shaders.hear = () => tellProgress({ step: 'prepare', done: shaders.made, of: shaders.asked });
   const heard = (tel: { held?: boolean; stands?: boolean }) => {
-    if (!standing && tel.stands) { standing = true; digicam.wait.stands(); digicam.waited(); digicam.touch(); glass.ask(); }
-    if (!standing) return;
-    if (tel.held && !held && shaders.asked > shaders.made) { held = { made: shaders.made, of: shaders.asked - shaders.made }; shaders.hear!(); }
-    else if (!tel.held && held) { const { of } = held; held = null; tellProgress({ step: 'prepare', done: of, of }); }
+    if (!standing && tel.stands) { standing = true; shaders.hear = undefined; digicam.wait.stands(); digicam.waited(); digicam.touch(); glass.ask(); }
+    // A file that failed for a film no longer in the camera is nobody's concern.
+    if (standing && !tel.held && digicam.wait.forget()) { digicam.touch(); glass.ask(); }
   };
   const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
   const overlayCanvas = document.getElementById('debug-overlay') as HTMLCanvasElement;
