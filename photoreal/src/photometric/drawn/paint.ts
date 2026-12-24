@@ -1,0 +1,50 @@
+/**
+ * Wet media. Both read the finished picture's colour, so every wavelength view paints as it shows; what holds still is hung on the scene.
+ * Wash: transparent layers over bare paper, light to dark. The edge of a layer is a line of equal darkness of the scene, shaken by noise that belongs to the thing.
+ * Dab: opaque strokes of one clean colour on ranked anchors; neighbours lean warm, cool, green and rose in turn and their mean is the scene's own colour.
+ */
+import { noise3, unit } from './chance';
+import type { InkPage } from './page';
+
+/** Encoded sRGB, 0 to 1, three a pixel. */
+export interface Picture { w: number; h: number; rgb: Float32Array }
+export type Place = (x: number, y: number) => readonly [number, number, number];
+
+export function blurred(a: Float32Array, w: number, h: number, ch: number, r: number, rounds = 2): Float32Array {
+  let q = a; for (let k = 0; k < rounds; k++) for (const across of [true, false]) { const out = new Float32Array(q.length), N = across ? w : h, M = across ? h : w, st = ch * (across ? 1 : w), ln = ch * (across ? w : 1); for (let j = 0; j < M; j++) for (let c = 0; c < ch; c++) { const at = (i: number) => q[j * ln + Math.min(N - 1, Math.max(0, i)) * st + c]!; let v = 0; for (let i = -r; i <= r; i++) v += at(i); for (let i = 0; i < N; i++) { out[j * ln + i * st + c] = v / (2 * r + 1); v += at(i + r + 1) - at(i - r); } } q = out; } return q; }
+
+export interface WashAsk { /** Darkness (absorbance) at which each layer begins. */ steps?: number[]; /** Pixels the light is softened by first, and how far colours run into each other. */ soft?: number; run?: number; /** 0 to 1: grain in the hollows, darker rims, share of rims lost in wet paper. */ grain?: number; rim?: number; wet?: number; /** How far the wash stops short of the sheet's edge. */ margin?: number; /** Paper kept bare: stars under masking fluid. */ bare?: Float32Array; strength?: number }
+const PAPER = [.965, .955, .93] as const;
+export function wash(p: Picture, place: Place, tooth: Float32Array, size: number, ask: WashAsk = {}): Float32Array {
+  const { w, h } = p, steps = ask.steps ?? [.1, .34, .72, 1.25, 1.95], soft = blurred(p.rgb, w, h, 3, ask.soft ?? 4), wide = blurred(p.rgb, w, h, 3, ask.run ?? 14), n = w * h, D = new Float32Array(n), hue = new Float32Array(3 * n), dark = (a: Float32Array, i: number, c: number) => Math.max(0, -Math.log(Math.max(.03, a[3 * i + c]!) / PAPER[c]!));
+  const mask = new Float32Array(n), m = ask.margin ?? .035 * h; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, edge = Math.min(x, y, w - 1 - x, h - 1 - y); mask[i] = Math.min(1, Math.max(0, (edge - m * (1 + .9 * noise3(71, x / 60, y / 60, 0) + .35 * noise3(72, x / 11, y / 11, 0))) / 1.6 + .5)); }
+  for (let i = 0; i < n; i++) { const d = (.3 * dark(soft, i, 0) + .55 * dark(soft, i, 1) + .15 * dark(soft, i, 2)) * (ask.strength ?? 1), v = [0, 1, 2].map(c => dark(wide, i, c) * .55 + dark(soft, i, c) * .45), s = .3 * v[0]! + .55 * v[1]! + .15 * v[2]! || 1; for (let c = 0; c < 3; c++) hue[3 * i + c] = s > .02 ? v[c]! / s : 1; const q = place(i % w, Math.floor(i / w)); D[i] = d * (1 + .2 * noise3(73, q[0] * 2.1, q[1] * 2.1, q[2] * 2.1) + .1 * noise3(74, q[0] * 7, q[1] * 7, q[2] * 7)); }
+  const out = new Float32Array(3 * n), deep = new Float32Array(n);
+  steps.forEach((t, k) => { const next = steps[k + 1] ?? t + .9, amount = k ? (next - t) * .62 + (t - steps[k - 1]!) * .38 : (steps[1]! + t) / 2;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (D[i]! < t * .55) continue; const gx = D[y * w + Math.min(w - 1, x + 1)]! - D[y * w + Math.max(0, x - 1)]!, gy = D[Math.min(h - 1, y + 1) * w + x]! - D[Math.max(0, y - 1) * w + x]!, g = Math.hypot(gx, gy) / 2, q = place(x, y), wet = Math.min(1, Math.max(0, (noise3(75 + k, q[0] * 1.6, q[1] * 1.6, q[2] * 1.6) + 2 * (ask.wet ?? .35) - .8) * 3));
+      const px = (D[i]! - t) / Math.max(g, .0035 * t + .0008), grit = tooth[(y % size) * size + x % size]!, dry = noise3(85 + k, q[0] * 3.1, q[1] * 3.1, q[2] * 3.1) > .32 ? (grit - .5) * 9 : (grit - .5) * 1.2, a = Math.min(1, Math.max(0, (px + dry) / (1.4 + 22 * wet) + .5)); if (!a) continue;
+      const rim = (ask.rim ?? .5) * (1 - wet) * Math.exp(-Math.max(0, px) / 3.2), bloom = .3 * noise3(95 + k, q[0] * 2.6, q[1] * 2.6, q[2] * 2.6) + .14 * noise3(96 + k, q[0] * 9, q[1] * 9, q[2] * 9); deep[i]! += amount * a * (1 + rim + bloom); } });
+  for (let i = 0; i < n; i++) { const x = i % w, y = Math.floor(i / w), grit = tooth[(y % size) * size + x % size]!, v = Math.min(3.1, deep[i]!) * mask[i]! * (1 + (ask.grain ?? .3) * (1 - 2 * grit) * Math.min(1, deep[i]! * 1.4)), b = ask.bare?.[i] ?? 0; for (let c = 0; c < 3; c++) out[3 * i + c] = PAPER[c]! * (1 - .018 * grit) * Math.exp(-v * hue[3 * i + c]! * (1 - b)); }
+  return out;
+}
+
+export interface Dab { x: number; y: number; dir: number; long: number; wide: number; id: number; /** 0 to 3: which way its colour leans. */ lean: number; /** Order of painting. */ over: number; /** Its own colour, if the picture under it belongs to something else. */ rgb?: readonly [number, number, number]; bend?: number }
+/** Four leanings that add up to nothing, each without change of lightness: warm, cool, rose, green. */
+const lift = (r: number, g: number, b: number) => { const l = .3 * r + .59 * g + .11 * b; return [r - l, g - l, b - l] as const; }, WARM = lift(.6, .1, -.75), ROSE = lift(.5, -.32, .4);
+export const LEAN = [WARM, ROSE, WARM.map(v => -v), ROSE.map(v => -v)] as readonly (readonly number[])[];
+export interface Canvas { w: number; h: number; rgb: Float32Array; high: Float32Array; put: number }
+export const canvas = (w: number, h: number, ground: readonly [number, number, number]): Canvas => { const rgb = new Float32Array(3 * w * h); for (let i = 0; i < 3 * w * h; i++) rgb[i] = ground[i % 3]!; return { w, h, rgb, high: new Float32Array(w * h), put: 0 }; };
+/** The finished colour of a dab: mean of the picture under it, leaned. The lean is cut to the room the colour has, equally for all four, so that the mean stays. */
+export function clean(c: readonly number[], lean: number, amount: number): [number, number, number] { let room = 1; for (const L of LEAN) for (let k = 0; k < 3; k++) { const d = L[k]! * amount; if (d > 0) room = Math.min(room, (1 - c[k]!) / d); else if (d < 0) room = Math.min(room, c[k]! / -d); } const L = LEAN[lean & 3]!; return [0, 1, 2].map(k => c[k]! + L[k]! * amount * Math.max(0, room)) as [number, number, number]; }
+export function dab(q: Canvas, d: Dab, c: readonly number[], load = 1) {
+  const L = d.long / 2, B = d.wide / 2, ca = Math.cos(d.dir), sa = Math.sin(d.dir), R = Math.hypot(L, B) + 2, k = (d.bend ?? 0) / Math.max(L, 1), rows = Math.max(3, Math.round(d.wide / 1.5)); q.put++; if (B < .4) return;
+  for (let y = Math.max(0, Math.floor(d.y - R)); y <= Math.min(q.h - 1, Math.ceil(d.y + R)); y++) for (let x = Math.max(0, Math.floor(d.x - R)); x <= Math.min(q.w - 1, Math.ceil(d.x + R)); x++) {
+    const dx = x + .5 - d.x, dy = y + .5 - d.y, u = dx * ca + dy * sa, v = -dx * sa + dy * ca - k * u * u; if (Math.abs(v) > B + 1 || Math.abs(u) > L + 1) continue;
+    // Each hair ends in its own place; the brush lands blunt and lifts ragged.
+    const row = Math.floor((v / B * .5 + .5) * rows), hair = unit(d.id, 200 + row), hair2 = unit(d.id, 240 + row), round = Math.sqrt(Math.max(0, 1 - (v / (B + .5)) ** 2)), head = -L * (.72 + .28 * round) + L * .1 * hair, tail = L * (.62 + .38 * round) - L * .42 * hair2 * hair2, a = Math.min(1, Math.max(0, Math.min(u - head + .5, tail - u + .5, B - Math.abs(v) + .5))) * load; if (a <= 0) continue;
+    const i = y * q.w + x, t = (u + L) / (2 * L), body = (.55 + .45 * (1 - t)) * (.7 + .6 * hair), ridge = .55 * Math.exp(-(((Math.abs(v) - B * .82) / (.2 * B + .4)) ** 2)) + .5 * Math.exp(-(((u - tail) / (.12 * L + .8)) ** 2)), tint = 1 + .07 * (hair - .5); for (let ch = 0; ch < 3; ch++) q.rgb[3 * i + ch] = q.rgb[3 * i + ch]! * (1 - a) + c[ch]! * tint * a; q.high[i] = q.high[i]! * (1 - .8 * a) + (body + ridge) * Math.min(1.6, B / 3) * a; } }
+/** Light from the upper left over paint and cloth. */
+export function lit(q: Canvas, relief = .16): Float32Array { const { w, h, high } = q, out = new Float32Array(3 * w * h), H = (x: number, y: number) => { const X = Math.min(w - 1, Math.max(0, x)), Y = Math.min(h - 1, Math.max(0, y)), z = high[Y * w + X]!; return z + .32 * Math.sin(X * 2.1) * Math.sin(Y * 2.1) * Math.exp(-z * 1.1); }; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const g = (H(x + 1, y) - H(x - 1, y)) * .6 + (H(x, y + 1) - H(x, y - 1)) * .8, s = Math.min(1.3, Math.max(.72, 1 + relief * g)); for (let c = 0; c < 3; c++) out[3 * (y * w + x) + c] = Math.min(1, q.rgb[3 * (y * w + x) + c]! * s + (s > 1 ? .12 * (s - 1) : 0)); } return out; }
+
+/** Drawing over paint, and out to eight bits. */
+export function over(a: Float32Array, page?: InkPage): Uint8Array { const out = new Uint8Array(a.length); for (let i = 0; i < a.length / 3; i++) { const k = page ? 1 - page.ink[4 * i + 3]! : 1; for (let c = 0; c < 3; c++) out[3 * i + c] = Math.round(255 * Math.min(1, Math.max(0, a[3 * i + c]! * k + (page ? page.ink[4 * i + c]! : 0)))); } return out; }

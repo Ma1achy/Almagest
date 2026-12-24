@@ -5,6 +5,7 @@ import { MODES, biteOf, compose, toothOf, type Mode, type Texture } from '../../
 import { name, noise1, unit } from '../../src/photometric/drawn/chance';
 import { byHand, setHand } from '../../src/photometric/drawn/hand';
 import { Hand } from '../../src/photometric/drawn/grow';
+import { broad, dryFor, settle, side as sideStroke } from '../../src/photometric/drawn/dry';
 import { faces } from '../../src/photometric/drawn/order';
 import { existsSync, readFileSync } from 'node:fs';
 import { dustPlane, project, shown, type Eye, type Galaxy } from './galaxy';
@@ -19,8 +20,8 @@ export function kit(): Kit { const N = process.env.SHEETS, own = +(process.env.O
 
 export interface Ask { lines?: boolean; pen?: number; gain?: number; colour?: boolean; dotsOnly?: boolean }
 export function drawGalaxy(g: Galaxy, e: Eye, mode: Mode, K: Kit, ask: Ask = {}) {
-  const pen = ask.pen ?? 1, dust = dustPlane(g, e), L = shown(g, e, dust, ask.gain ?? 2.4), page = new InkPage(e.w, e.h), cells = new Cells(e.w, e.h, 12), A = g.anchors, cover = L.map(v => coverOf(v, true));
-  const bite = mode.tooth ? biteOf(K.tooth, 512, mode.tooth) : undefined, col = (h: number): Rgb => mode.colour || ask.colour ? mode.inks[h]! : mode.ink;
+  const dry = ask.dotsOnly ? undefined : dryFor(mode.id), pen = (ask.pen ?? 1) * (mode.id === 'chalk' ? 1.35 : 1), dust = dustPlane(g, e), L = shown(g, e, dust, ask.gain ?? 2.4), page = new InkPage(e.w, e.h), cells = new Cells(e.w, e.h, 12), A = g.anchors, cover = L.map(v => coverOf(v, true));
+  const bite = mode.tooth && !dry ? biteOf(K.tooth, 512, mode.tooth) : undefined, col = (h: number): Rgb => mode.colour || ask.colour ? mode.inks[h]! : mode.ink;
   cells.wantFrom(cover);
   const X = new Float32Array(A.n), Y = new Float32Array(A.n), T = new Float32Array(A.n), S = new Float32Array(A.n), F = new Uint8Array(A.n);
   for (let i = 0; i < A.n; i++) { const [x, y, d] = project(e, A.x[i]!, A.y[i]!, A.z[i]!); X[i] = x; Y[i] = y; if (d < 0 || x < -20 || y < -20 || x > e.w + 20 || y > e.h + 20) continue;
@@ -42,15 +43,19 @@ export function drawGalaxy(g: Galaxy, e: Eye, mode: Mode, K: Kit, ask: Ask = {})
       for (let f = 0; f < 11; f++) { const id = name(900 + k, f, 3), side = (unit(id, 1) + unit(id, 2) - 1) * 2.4, a = f < 1 ? 0 : unit(id, 3) * .62, b = Math.min(1, a + (f < 1 ? 1 : .22 + .38 * unit(id, 4)));
         const at = (s: number): [number, number, number] => { const q = a + (b - a) * s, r = r0 * (r1 / r0) ** q, th = g.arm(k, r) + (side * W * (1 + .6 * q) + .02 * noise1(id, 5 * q)) / Math.max(r, .2) ; return [r * Math.cos(th), r * Math.sin(th), g.dustZ(r * Math.cos(th), r * Math.sin(th))]; };
         line(at, 90, (q, c, d) => { const amp = grown(f / 11 * .6, c, .5); if (!amp) return; kept++; const near = Math.min(1.3, e.dist / d);
+          if (dry && f) { sideStroke(page, broad(K.hand ?? null, q, pen * near * (13 + 12 * unit(id, 5)), id), .42 * Math.sqrt(amp), col(8), id); return; }
           if (f % 2 === 1) { const h = pen * near * (26 + 16 * unit(id, 5)), n = q.length / 2, w = new Float32Array(n).fill(h), x = new Float32Array(n), y = new Float32Array(n); for (let i = 0; i < n; i++) { x[i] = q[2 * i]!; y[i] = q[2 * i + 1]!; }
             const set = f % 4 === 1 ? long : faint, row = set[Math.floor(unit(id, 6) * set.length)]!; let len = 0; for (let i = 1; i < n; i++) len += Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!); page.ribbon(K.strokes, row, { x, y, w, n }, 0, Math.max(1, Math.round(len / (h * 11))), mode.ink, amp, bite); }
           else page.stroke(byHand(q, pen * near * (f ? 1.1 + unit(id, 7) : 1.9) * Math.sqrt(amp), id, 1.6), mode.ink, 1, bite); }); } } }
+  // Dry media lay the glow of the disc first, with the side of the stick, along the way things go round.
+  if (dry) for (let k = 0; k < 130; k++) { const id = name(1300, k), r = .12 + 2.1 * unit(id, 1) ** 1.35, a0 = 6.283 * unit(id, 2), wide = .45 + .7 * unit(id, 3), at = (s: number): [number, number, number] => [r * Math.cos(a0 + wide * s), r * Math.sin(a0 + wide * s), 0]; line(at, 50, (q, c, d) => { const amp = Math.min(1, Math.max(0, (c * 1.15 - .12 - .75 * unit(id, 4)) / .25)); if (!amp) return; sideStroke(page, broad(K.hand ?? null, q, pen * Math.min(1.3, e.dist / d) * (12 + 14 * unit(id, 5)), id), .34 * Math.sqrt(amp), mode.id === 'pencil' ? col(3) : mode.ink, id); }); }
   for (let i = 0; i < A.n; i++) { if (!S[i]) continue; const id = A.id[i]!, s = grown(A.rank[i]! / T[i]!, cells.at(X[i]!, Y[i]!)); if (!s) continue; kept++; const side = S[i]! * Math.sqrt(s); sizes.push([i, side * side]); if (X[i]! < 12 || Y[i]! < 12 || X[i]! > e.w - 12 || Y[i]! > e.h - 12) fresh.add(i);
     if (F[i] === 2) { const a = (unit(id, 22) - .5) * .7, k = side * 1.15; page.stamp(K.stars, star[i]!, X[i]!, Y[i]!, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), col(A.heat[i]!), 1, bite); }
     else if (K.hand && unit(id, 40) > K.own) { const pt = F[i] ? 8 : 3.2 + 2 * unit(id, 41), b = K.hand.dot(pt, id); page.blot(b, X[i]!, Y[i]!, side * .5 * (b.size / pt), unit(id, 22) * 6.283, col(A.heat[i]!), 1, bite); }
     else { const pool = F[i] ? K.large : K.small, c = F[i] ? pool[Math.floor(unit(id, 21) * pool.length)]! : K.small[face[i]!]!, a = unit(id, 22) * 6.283, k = side * 32 / set[c]!; page.stamp(K.dots, c, X[i]!, Y[i]!, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), col(A.heat[i]!), 1, bite); } }
   // The heart: one of the owner's core drawings, as large as the place where dots would run together anyway. It lies in the plane and turns with it.
-  if (!ask.dotsOnly) { const [x, y, d] = project(e, 0, 0, 0); if (d > 0 && x > 0 && y > 0 && x < e.w && y < e.h) { const k = Math.min(3.4 * (g.bar ? .13 : .1) * e.focal / d, 150 * pen), ci = Math.max(.7, Math.abs(Math.cos(e.incl))), a = -e.az, q = K.cores.meta.style as string[], ids = K.cores.meta.src as string[], solid = ['K1-1', 'K1-6', 'K2-1', 'K2-7', 'K2-8', 'K1-10'].map(k => ids.indexOf(k)).filter(k => k >= 0); void q; const i = solid[name(g.anchors.id[0]!, 5) % solid.length]!, ca = Math.cos(a), sa = Math.sin(a); page.stamp(K.cores, i, x, y, k * ca, k * sa * ci, -k * sa, k * ca * ci, mode.colour || ask.colour ? mode.inks[1]! : mode.ink, 1, bite); } }
+  if (!ask.dotsOnly) { const [x, y, d] = project(e, 0, 0, 0); if (d > 0 && x > 0 && y > 0 && x < e.w && y < e.h) { const k = Math.min(3.4 * (g.bar ? .13 : .1) * e.focal / d, 150 * pen), ci = Math.max(.7, Math.abs(Math.cos(e.incl))), a = -e.az, q = K.cores.meta.style as string[], ids = K.cores.meta.src as string[], solid = ['K1-1', 'K1-6', 'K2-1', 'K2-7', 'K2-8', 'K1-10'].map(k => ids.indexOf(k)).filter(k => k >= 0); void q; const i = solid[name(g.anchors.id[0]!, 5) % solid.length]!, ca = Math.cos(a), sa = Math.sin(a); page.stamp(K.cores, i, x, y, k * ca, k * sa * ci, -k * sa, k * ca * ci, mode.colour || ask.colour ? mode.inks[mode.id === 'pencil' ? 3 : 1]! : mode.ink, 1, bite); } }
+  if (dry) settle(page, K.tooth, 512, dry);
   return { page, L, cover, kept, X, Y, sizes, fresh };
 }
 export function toneError(page: InkPage, cover: Float32Array, box = 24) { let se = 0, n = 0; for (let y = 0; y + box <= page.h; y += box) for (let x = 0; x + box <= page.w; x += box) { let d = 0; for (let v = 0; v < box; v++) for (let u = 0; u < box; u++) { const o = (y + v) * page.w + x + u; d += page.ink[4 * o + 3]! - cover[o]!; } se += (d / box ** 2) ** 2; n++; } return Math.sqrt(se / n); }

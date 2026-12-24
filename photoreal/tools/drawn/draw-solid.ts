@@ -3,6 +3,7 @@ import { biteOf, type Mode } from '../../src/photometric/drawn/paper';
 import { coverOf, MOST } from '../../src/photometric/drawn/tone';
 import { hatch, outline, type P3, type Pen, type Skin } from '../../src/photometric/drawn/hatch';
 import { byHand } from '../../src/photometric/drawn/hand';
+import { broad, dryFor, settle, side } from '../../src/photometric/drawn/dry';
 import { name, noise3, unit } from '../../src/photometric/drawn/chance';
 import { add, cross, dot, len, mul, norm, smooth, clumpNormal, type Eye3, type Look, type V, type Ball, type Clump } from './solid';
 import { along, ballSkin, slanted, POLE, RING, type LandScene, type PlanetScene } from './scenes';
@@ -13,7 +14,7 @@ export function calm(a: Float32Array, w: number, h: number, item: Int32Array, r 
 export interface Setup { page: InkPage; mode: Mode; K: Kit; look: Look; eye: Eye3; cover: Float32Array; bite?: Bite; ink: Rgb; pen: number }
 /** Wanted cover for a lit thing: shade is ink on paper; on dark paper the light is. */
 export function setup(look: Look, eye: Eye3, mode: Mode, K: Kit, pen = 1, inkIsLight = mode.light): Setup {
-  const s = calm(look.light, look.w, look.h, look.item); return { page: new InkPage(look.w, look.h), mode, K, look, eye, pen, ink: mode.ink, bite: mode.tooth ? biteOf(K.tooth, 512, mode.tooth) : undefined, cover: s.map(v => { const c = coverOf(v, inkIsLight) / MOST; return MOST * smooth(0, 1, c) * .35 + .65 * MOST * c; }) }; }
+  const s = calm(look.light, look.w, look.h, look.item); return { page: new InkPage(look.w, look.h), mode, K, look, eye, pen, ink: mode.ink, bite: mode.tooth && !dryFor(mode.id) ? biteOf(K.tooth, 512, mode.tooth) : undefined, cover: s.map(v => { const c = coverOf(v, inkIsLight) / MOST; return MOST * smooth(0, 1, c) * .35 + .65 * MOST * c; }) }; }
 const visible = (s: Setup, items: number[]) => (x: number, y: number, far: number) => { const i = Math.floor(y) * s.look.w + Math.floor(x), d = s.look.dist[i]!; return items.includes(s.look.item[i]!) && Math.abs(d - far) < .03 * far + .02 ? s.cover[i]! : -1; };
 
 export function limb(s: Setup, b: Ball, sun: V, width = 1.7, eats = true) {
@@ -22,11 +23,21 @@ export function limb(s: Setup, b: Ball, sun: V, width = 1.7, eats = true) {
   for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI, m = add(mul(up, Math.cos(a)), side, Math.sin(a)), p = add(c, m, r), [x, y, , far] = s.eye.see(p); const q = s.look, X = Math.floor(x - 2 * (dot(m, s.eye.r))), Y = Math.floor(y + 2 * dot(m, s.eye.u)), j = Y * q.w + X, ok = X >= 0 && Y >= 0 && X < q.w && Y < q.h && (q.item[j] === b.item || q.item[j] === -1) && !(q.item[j] !== b.item && q.dist[j]! > 0 && q.dist[j]! < far * .98); path.push(x, y); const l = dot(m, sun); w.push(ok ? (eats ? (s.mode.light ? .35 + .5 * Math.max(0, l) : .8 - .75 * smooth(.25, .95, l)) : .6) : 0); }
   outline(s.page, path, i => w[i]!, width * s.pen, s.ink, b.item * 77, s.bite, 2.2);
 }
+/** Dry media take pressure, and the paper has the last word: call `finish` after the last mark. */
+export const dryOf = (s: Setup) => dryFor(s.mode.id);
+export const finish = (s: Setup) => { const d = dryOf(s); if (d) settle(s.page, s.K.tooth, 512, d); return s; };
+export const stick = (s: Setup, press: number, ink = s.ink) => (path: number[], width: number, seed: number, k: number) => side(s.page, broad(s.K.hand ?? null, path, width, seed), press * Math.sqrt(k), ink, seed);
+/** Wanted cover above a floor: what is darker stays as it is. */
+const lifted = (s: Setup, items: number[], floor: number, gain: number) => { const v = visible(s, items); return (x: number, y: number, far: number) => { const c = v(x, y, far); return c < 0 ? -1 : Math.min(.9, Math.max(0, (c / MOST - floor) / (1 - floor)) * gain); }; };
 export type Way = 'parallels' | 'sun' | 'slant' | 'curve';
 export function drawPlanet(s: Setup, P: PlanetScene, way: Way = 'parallels', opt: Partial<Pen> = {}) {
   const pen: Pen = { length: 46 * s.pen, width: 1.55 * s.pen, ink: s.ink, bite: s.bite, ...opt }, r = s.eye.r, u = s.eye.u;
   const ways = { parallels: [along(POLE), slanted(POLE, 1.05), slanted(POLE, -.9)], sun: [along(P.sun), slanted(P.sun, 1.1), slanted(P.sun, -.9)], slant: [(_: P3, n: P3) => { const d = norm(add(mul(r, .8), u, .6)); return norm(add(d, n, -dot(d, n))); }, (_: P3, n: P3) => { const d = norm(add(mul(r, .8), u, -.6)); return norm(add(d, n, -dot(d, n))); }], curve: [slanted(P.sun, Math.PI / 2), along(P.sun), slanted(POLE, .7)] }[way];
-  for (const b of [P.ball, P.moon]) hatch(s.page, s.eye, ballSkin(b, ways as any, visible(s, [b.item])), b.item === 3 ? { ...pen, length: pen.length * .4 } : pen);
+  // Chalk: first the side of the stick over what is lit, then the point for the brightest and the edges. Shadow is the board.
+  if (s.mode.id === 'pencil') { for (const b of [P.ball, P.moon]) for (const warm of [true, false]) { const small = b.item === 3, w = (small ? 6 : 13) * s.pen, v = visible(s, [b.item]); hatch(s.page, s.eye, ballSkin(b, [warm ? along(POLE) : slanted(POLE, 1.05)] as any, (x, y, far) => { const c = v(x, y, far); if (c < 0) return -1; const k = c / MOST; return warm ? .5 * smooth(.12, .5, k) * (1 - .5 * smooth(.6, .95, k)) : .8 * smooth(.5, .95, k); }), { ...pen, length: w * 7, width: w, lay: stick(s, .42, s.mode.inks[warm ? 3 : 8]!), covers: .62, step: 5 }); } pen.width *= .85; }
+  else if (dryOf(s)) for (const b of [P.ball, P.moon]) { const small = b.item === 3, w = (small ? 7 : 19) * s.pen; hatch(s.page, s.eye, ballSkin(b, ways.slice(0, 1) as any, lifted(s, [b.item], .16, 1.15)), { ...pen, length: w * 6, width: w, lay: stick(s, .5), covers: .62, step: 5 }); }
+  const point = s.mode.id === 'pencil' ? (items: number[]) => { const v = visible(s, items); return (x: number, y: number, far: number) => { const c = v(x, y, far); return c < 0 ? -1 : .55 * smooth(.45, 1, c / MOST); }; } : dryOf(s) ? (items: number[]) => lifted(s, items, .62, 1.1) : (items: number[]) => visible(s, items); if (s.mode.id === 'chalk') { pen.width *= 1.7; pen.length *= 1.25; }
+  for (const b of [P.ball, P.moon]) hatch(s.page, s.eye, ballSkin(b, ways as any, point([b.item])), b.item === 3 ? { ...pen, length: pen.length * .4 } : pen);
   if (P.ringed) ring(s, P); limb(s, P.ball, P.sun, 1.9); limb(s, P.moon, P.sun, 1.4);
 }
 /** Rings: long lines along the orbits, at radii of their own; broken by planet and shadow. */
@@ -37,7 +48,7 @@ function ring(s: Setup, P: PlanetScene) { const a = norm(cross(POLE, [1, 0, 0]))
 export function stars(s: Setup, count = 900, seed = 41, fade = (_x: number, _y: number) => 1) { const set = s.K.dots.meta.size as number[]; for (let i = 0; i < count; i++) { const id = name(seed, i), z = 2 * unit(id, 1) - 1, a = 6.283 * unit(id, 2), q = Math.sqrt(1 - z * z), d: V = [q * Math.cos(a), q * Math.sin(a), z]; const [x, y, zz] = s.eye.see(add(s.eye.eye, d, 1e4)); if (zz <= 0 || x < 4 || y < 4 || x >= s.look.w - 4 || y >= s.look.h - 4) continue; const j = Math.floor(y) * s.look.w + Math.floor(x); if (s.look.dist[j]! > 0) continue; const m = unit(id, 3), k = Math.min(1, Math.max(0, (fade(x, y) * 1.25 - unit(id, 7)) / .25)); if (!k) continue;
   if (m > .975) { const e = (15 + 16 * unit(id, 4)) * s.pen * k; s.page.stamp(s.K.stars, Math.floor(unit(id, 5) * s.K.stars.count), x, y, e, 0, 0, e, s.ink, 1, s.bite); } else { const pool = m > .9 ? s.K.large : s.K.small, c = pool[Math.floor(unit(id, 5) * pool.length)]!, e = (m > .9 ? 5.5 : 2 + 2 * m) * s.pen * k * 32 / set[c]!, t = unit(id, 6) * 6.283; s.page.stamp(s.K.dots, c, x, y, e * Math.cos(t), e * Math.sin(t), -e * Math.sin(t), e * Math.cos(t), s.ink, 1, s.bite); } } }
 
-const clumpSkin = (c: Clump, id: number, ways: Skin['ways'], want: Skin['want']): Skin => { const nrm = (p: P3): P3 => clumpNormal(p, c); return { roots: [0, 1, 2, 3].map(i => ({ u: i * Math.PI / 2, v: 0, size: Math.PI / 2, id: id * 8 + i })), place: (u, v) => { const z = -1 + 2 * v / (Math.PI / 2), q = Math.sqrt(Math.max(0, 1 - z * z)); return [c.at[0] + c.r * q * Math.cos(u), c.at[1] + c.r * q * Math.sin(u), c.at[2] + c.r * c.flat * z]; }, normal: nrm, snap: p => { const d: V = [p[0] - c.at[0], p[1] - c.at[1], (p[2] - c.at[2]) / c.flat], l = len(d); return [c.at[0] + d[0] / l * c.r, c.at[1] + d[1] / l * c.r, c.at[2] + d[2] / l * c.r * c.flat]; }, scale: c.r * 1.05, nearest: Math.max(1, .02 * c.r), ways, want }; };
+export const clumpSkin = (c: Clump, id: number, ways: Skin['ways'], want: Skin['want']): Skin => { const nrm = (p: P3): P3 => clumpNormal(p, c); return { roots: [0, 1, 2, 3].map(i => ({ u: i * Math.PI / 2, v: 0, size: Math.PI / 2, id: id * 8 + i })), place: (u, v) => { const z = -1 + 2 * v / (Math.PI / 2), q = Math.sqrt(Math.max(0, 1 - z * z)); return [c.at[0] + c.r * q * Math.cos(u), c.at[1] + c.r * q * Math.sin(u), c.at[2] + c.r * c.flat * z]; }, normal: nrm, snap: p => { const d: V = [p[0] - c.at[0], p[1] - c.at[1], (p[2] - c.at[2]) / c.flat], l = len(d); return [c.at[0] + d[0] / l * c.r, c.at[1] + d[1] / l * c.r, c.at[2] + d[2] / l * c.r * c.flat]; }, scale: c.r * 1.05, nearest: Math.max(1, .02 * c.r), ways, want }; };
 /** Small bows round a leaf mass or cloud, where its surface turns away. Bows hang from fixed points of the mass; how many follows its size on the page. */
 function scallops(s: Setup, c: Clump, id: number, item: number, bow: number, width: number, seen: number) {
   const [cx, cy, z, far] = s.eye.see(c.at); if (z <= 0) return; const R = c.r * s.eye.focal / z, n = Math.ceil(6.283 * R / bow * 2.4), view = norm(add(s.eye.eye, c.at, -1)); void cx; void cy;

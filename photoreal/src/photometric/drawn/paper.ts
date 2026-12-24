@@ -4,9 +4,11 @@ import type { Bite, InkPage, Rgb } from './page';
 const hex = (h: string): Rgb => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 /** Star temperature from dust-red to periwinkle (0 to 10), then nebula rose, crimson, lilac and teal (11 to 14). */
 const PENCILS: Rgb[] = [[.5, .18, .14], [.62, .26, .12], [.68, .38, .1], [.66, .46, .12], [.58, .48, .14], [.52, .47, .22], [.34, .32, .27], [.28, .36, .44], [.18, .36, .58], [.1, .3, .62], [.26, .26, .6], [.7, .18, .4], [.74, .1, .3], [.48, .26, .58], [.12, .46, .44]];
+/** Three pencils that say how old the light is: ochre for old stars, blue for young ones, rose for glowing gas. */
+const AGES: Rgb[] = Array.from({ length: 15 }, (_, i) => i >= 11 ? [.72, .26, .38] : i >= 7 ? [.17, .33, .58] : [.66, .43, .16]);
 const PASTELS: Rgb[] = [[.8, .45, .4], [.9, .55, .4], [.94, .66, .4], [.94, .76, .45], [.93, .84, .55], [.93, .9, .7], [.92, .91, .84], [.84, .9, .95], [.7, .83, .96], [.6, .76, .97], [.66, .68, .95], [.95, .62, .74], [.93, .52, .66], [.8, .66, .92], [.6, .86, .82]];
 
-export type ModeId = 'ink' | 'chalk' | 'observer' | 'white-ink' | 'pencil';
+export type ModeId = 'ink' | 'chalk' | 'observer' | 'white-ink' | 'pencil' | 'graphite';
 export interface Mode {
   id: ModeId; field: Rgb; blend: 'multiply' | 'soft-light'; grain: number; vignette: number;
   ink: Rgb; inks: readonly Rgb[]; colour: boolean;
@@ -22,7 +24,8 @@ export const MODES: Record<ModeId, Mode> = {
   chalk: { id: 'chalk', field: hex('#262b28'), blend: 'soft-light', grain: 1, vignette: .35, ink: [.925, .894, .824], inks: PASTELS, colour: false, light: true, tooth: .75, washes: 0 },
   observer: { id: 'observer', field: hex('#e9dcc0'), blend: 'multiply', grain: 1, vignette: .12, ink: hex('#3b2a1c'), inks: PENCILS, colour: false, light: false, tooth: 0, washes: 3 },
   'white-ink': { id: 'white-ink', field: hex('#17171a'), blend: 'multiply', grain: .5, vignette: 0, ink: [.95, .95, .93], inks: PASTELS, colour: false, light: true, tooth: 0, washes: 0 },
-  pencil: { id: 'pencil', field: hex('#efe8d9'), blend: 'multiply', grain: .8, vignette: 0, ink: hex('#3a3734'), inks: PENCILS, colour: true, light: false, tooth: .5, washes: 0 },
+  pencil: { id: 'pencil', field: hex('#efe8d9'), blend: 'multiply', grain: .8, vignette: 0, ink: hex('#3a3734'), inks: AGES, colour: true, light: false, tooth: .5, washes: 0 },
+  graphite: { id: 'graphite', field: hex('#f3f0e8'), blend: 'multiply', grain: .5, vignette: 0, ink: hex('#34353a'), inks: AGES, colour: false, light: false, tooth: .8, washes: 0 },
 };
 
 export interface Texture { w: number; h: number; rgb: Uint8Array }
