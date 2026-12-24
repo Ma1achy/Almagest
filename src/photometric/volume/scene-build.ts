@@ -155,7 +155,7 @@ export async function buildScene(dev: GPUDevice, starlight: Starlight, inp: VtSc
       cone:[vol[24]??0,vol[25]??0,vol[26]??1,vol[27]??1],bound:haloR},wisp:{frequency:.34,on:true}});
     return {rows,comps:comp};
   });
-  const packed = vtFillData(fills,gals.map((_,i)=>gas.layers[i]!.params));
+  const packed = vtFillData(fills,gals.map((_,i)=>gas.layers[i]!.params),MAX_SYSTEMS);
   const fillData = dev.createBuffer({label:'vt fill data',size:packed.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
   Q.writeBuffer(fillData,0,packed as Float32Array<ArrayBuffer>);
   const pool = new VtPool(dev, VT_BUDGET);
