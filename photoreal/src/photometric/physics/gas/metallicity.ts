@@ -15,23 +15,37 @@ function fibreMeanRadius() {
 }
 const fibreRe = fibreMeanRadius();
 
-export function oh12(g: GasProfiles, r: number) {
-  // A measured gas-phase profile (direct-method H II regions, the scale
-  // the Pilyugin & Thuan 2005 calibration reproduces to ~0.1 dex, Kewley &
-  // Ellison 2008 sec. A) replaces the mass-metallicity prior.
-  const o = g.masses.metallicity;
-  if (o) return o.centre + o.slopePerKpc * Math.min(1.2 * g.r25, r);
-  const logM = Math.log10(g.masses.stars);
-  // Match the Pilyugin & Thuan calibration used for the G/D fit.
-  // Kewley & Ellison 2008 Table 2. Avoid extrapolating
-  // the SDSS cubic into the dwarf regime.
-  const m = Math.max(9, Math.min(11.5, logM));
-  const atFibre = 41.9463 + m * (-10.3253 + m * (1.04371 - .0347747 * m));
-  // Extrapolate the fitted gradient into the optical transition zone.
-  // The flattening radius is a soft model choice.
-  return atFibre + Math.min(0, logM - 9) * (0.5 / 1.5) +
-    interpolate(p.gradient, logM) * (Math.min(1.2 * g.r25, r) / (p.reOverRd * g.rd) - fibreRe);
+/**
+ * Oxygen of the gas in H II regions, 12 + log(O/H), on the scale of measured electron temperatures: for the lines and for
+ * the young stars. The photoionisation grid's solar gas has 8.71 of it (Byler+2017, table 1). Level: from the mass, the
+ * median of 153,452 galaxies seen through fibres (Curti+2020); Andrews & Martini 2013, direct, agree to .03 dex at 10^8
+ * and 10^9 Msun. The dependence on star formation is left out: ours is below that sample's in small galaxies. Fall per
+ * effective radius: Mingozzi+2020, level inside half of one above 10^10.25 Msun, as there and in Belfiore+2017.
+ */
+export function gasOxygen(g: GasProfiles, r: number) {
+  const o = g.masses.metallicity, end = Math.min(1.2 * g.r25, r);
+  if (o) return o.centre + o.slopePerKpc * end;
+  const logM = Math.log10(g.masses.stars), re = end / (p.reOverRd * g.rd), [top, turn, slope, bend] = p.oxygenOfMass as [number, number, number, number];
+  return top - slope / bend * Math.log10(1 + 10 ** (bend * (turn - logM))) +
+    interpolate(p.oxygenGradient, logM) * ((logM > 10.25 ? Math.max(0.5, re) : re) - fibreRe);
 }
+
+/**
+ * The same oxygen as the dust law reads it. Remy-Ruyer et al. (2014) fitted dust to gas against oxygen by the method of
+ * Pilyugin & Thuan (2005), whose level is up to .4 dex lower for the same galaxies: the method differs, not the gas. The
+ * two medians against mass of SDSS galaxies (Curti+2020; Kewley & Ellison 2008, table 2) give the change of scale [D].
+ * It holds for the mean only: Kewley & Ellison found no safe one for single spectra.
+ */
+export function onDustScale(oh: number) {
+  const [top, turn, slope, bend] = p.oxygenOfMass as [number, number, number, number];
+  const logM = turn - Math.log10(Math.max(1e-9, 10 ** (Math.max(0, top - oh) * bend / slope) - 1)) / bend;
+  // Their cubic is level from 10^11 on; none of it is read below 10^9.
+  const m = Math.max(9, Math.min(11, logM));
+  return 41.9463 + m * (-10.3253 + m * (1.04371 - .0347747 * m)) + Math.min(0, logM - 9) * (0.5 / 1.5);
+}
+
+/** 12 + log(O/H) for the dust laws. A measured profile stands as it is: the enriched dust law is anchored on the Milky Way's (neutralOH). */
+export const oh12 = (g: GasProfiles, r: number) => g.masses.metallicity ? gasOxygen(g, r) : onDustScale(gasOxygen(g, r));
 
 // The dust is the solid phase of the shared composition (physics/abundances.ts):
 // Jenkins depletion of the local elements in median diffuse gas, with slower

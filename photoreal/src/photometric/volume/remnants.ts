@@ -7,7 +7,7 @@ import { sceneField, type SceneDust } from '../physics/gas/birthplace';
 import { random } from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { params as gasParams } from '../physics/data/params';
-import { oh12 } from '../physics/gas/metallicity';
+import { gasOxygen } from '../physics/gas/metallicity';
 import { blastRadius, CC_FROM, CC_PER_MSUN, CC_UNTIL, HA_PER_HB, HA_PER_PHOTON, IA_PER_CC, opticalUntil, OUTSIDE, pulsarRadius, WR_PER_SFR, WR_RINGS } from '../physics/nebular/remnant';
 import { carryFront, FEW, sectorLight, type Surroundings } from '../physics/nebular/surroundings';
 import type { ObRootDonor } from '../subsystems/star-clusters';
@@ -69,7 +69,7 @@ export function remnants(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly
   const times = (v: V3, s: number) => v.map(x => x * s) as V3;
   const plain = (centre: V3): Surroundings => ({ layer: { z: centre[2] / pc, height: 120 }, grain: 1 });
   // Nitrogen rises faster than oxygen where stars have made both: N/O with O/H to about 1.5 in all [P].
-  const nitrogenAt = (p: V3) => 10 ** (1.5 * Math.max(-0.5, Math.min(0.35, oh12(gas.tables.profiles, Math.hypot(p[0], p[1]) * gas.kpcPerUnit) - gasParams.solarOH)));
+  const nitrogenAt = (p: V3) => 10 ** (1.5 * Math.max(-0.5, Math.min(0.35, gasOxygen(gas.tables.profiles, Math.hypot(p[0], p[1]) * gas.kpcPerUnit) - gasParams.solarOH)));
   const base = (key: number, centre: V3) => ({ centre, key, object: key, field: unit(seed, key, 40), axis: unit(seed, key, 42), stretch: 0, around: plain(centre),
     along: 0.18 + 0.5 * random(seed, key, 44), slope: 0.035 + 0.05 * random(seed, key, 45), synchrotron: 0, o3: 0, n2: 0, s2: 0, nitrogen: nitrogenAt(centre) });
 
