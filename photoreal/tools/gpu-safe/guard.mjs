@@ -36,14 +36,14 @@ const ran = (probes, scale, name) => probes.some(x => x.scale === scale && (!nam
  * For a kernel none was timed of, the rule of four holds. `state` (guardPage's): passes are recorded.
  */
 export function judge(costs, scale, { limit = 100, state } = {}) {
-  const all = costs.map(([name, ms, m]) => m?.small === undefined ? { name: m ? `${name}, ${m.at}` : name, ms, grows: 4 } : { name: `${name}, ${m.smallAt}`, ms: m.small, grows: 2 })
-  const most = (list, f) => list.length ? list.reduce((a, b) => f(b) > f(a) ? b : a) : null, marches = costs.filter(c => c[2]), small = most(marches.filter(c => c[2].small !== undefined), c => c[2].small), big = most(marches, c => c[1])
-  if (big) console.log(`probe at ${scale}: dearest march piece '${big[0]}' ${big[2].at}, ${big[1].toFixed(1)} ms; dearest smallest one ${small ? `'${small[0]}' ${small[2].smallAt}, ${small[2].small.toFixed(1)} ms` : 'not timed'}`)
+  const all = costs.map(([name, ms, m]) => m?.small === undefined ? { name: m?.at ? `${name}, ${m.at}` : name, ms, grows: 4, chip: m?.chip } : { name: `${name}, ${m.smallAt}`, ms: m.small, grows: 2, chip: m.smallChip })
+  const most = (list, f) => list.length ? list.reduce((a, b) => f(b) > f(a) ? b : a) : null, marches = costs.filter(c => c[2]?.at), clock = c => c?.says ? ` (${c.says})` : '', small = most(marches.filter(c => c[2].small !== undefined), c => c[2].small), big = most(marches, c => c[1])
+  if (big) console.log(`probe at ${scale}: dearest march piece '${big[0]}' ${big[2].at}, ${big[1].toFixed(1)} ms${clock(big[2].chip)}; dearest smallest one ${small ? `'${small[0]}' ${small[2].smallAt}, ${small[2].small.toFixed(1)} ms${clock(small[2].smallChip)}` : 'not timed'}`)
   for (const [name] of marches.filter(c => c[2].small === undefined)) console.log(`probe at ${scale}: '${name}' was never timed in a smallest piece`)
-  const { name, ms, grows } = most(all, x => x.ms * x.grows) ?? { name: '', ms: 0, grows: 4 }
-  console.log(`probe at ${scale}: nearest the limit '${name}' ${ms.toFixed(1)} ms`)
-  if (grows * ms > limit) throw Error(`GPU PROBE REFUSED: '${name}' took ${ms.toFixed(1)} ms at ${scale} of the size, so about ${(grows * ms).toFixed(0)} ms at ${2 * scale}`)
-  state?.probed(scale, name, ms, costs.filter(([n]) => n.startsWith('uncut ')).map(([n]) => n.slice(6)))
+  const { name, ms, grows, chip } = most(all, x => x.ms * x.grows) ?? { name: '', ms: 0, grows: 4 }
+  console.log(`probe at ${scale}: nearest the limit '${name}' ${ms.toFixed(1)} ms${clock(chip)}`)
+  if (grows * ms > limit) throw Error(`GPU PROBE REFUSED: '${name}' took ${ms.toFixed(1)} ms at ${scale} of the size, so about ${(grows * ms).toFixed(0)} ms at ${2 * scale}${clock(chip)}`)
+  state?.probed(scale, name, ms, costs.filter(([n]) => n.startsWith('uncut ')).map(([n]) => n.slice(6)), chip)
 }
 /** Both sizes in one page: draw(scale) draws the picture to the end, costs() gives what judge() needs. */
 export async function probe(draw, costs, options = {}) { for (const scale of [0.25, 0.5]) { await costs(); await draw(scale); judge(await costs(), scale, options) } }
@@ -67,24 +67,24 @@ export async function guardPage(page, { pace = true, limit = 100, stop = 400, la
   let end; const stopped = new Promise((_, no) => { end = no }); stopped.catch(() => { })
   let finished = false
   const state = { why: '', stopped, race: p => Promise.race([p, stopped]), key,
-    probed(scale, name, ms, uncut) { if (!probing) throw Error('not a probe'); if (scale === 0.5 && !ran(passed(key), 0.25)) throw Error('half size before a quarter'); appendFileSync(probes(), JSON.stringify({ key, scale, dearest: name, ms: +ms.toFixed(1), uncut, utc: new Date().toISOString() }) + '\n') },
+    probed(scale, name, ms, uncut, chip) { if (!probing) throw Error('not a probe'); if (scale === 0.5 && !ran(passed(key), 0.25)) throw Error('half size before a quarter'); appendFileSync(probes(), JSON.stringify({ key, scale, dearest: name, ms: +ms.toFixed(1), chip, uncut, utc: new Date().toISOString() }) + '\n') },
     /** At the end of what the page does: what was sent. Throws where the scene's march did not come through the hook. */
     async finish() {
       finished = true; if (!pace) return null
-      const s = await page.evaluate(() => globalThis.paced?.stats); if (march && !s?.marches) throw Error('GPU FAILED: no march came through paced.march, though the scene has one'); return s
+      const s = await page.evaluate(async () => { const p = globalThis.paced; await Promise.race([p?.idle?.(), new Promise(r => setTimeout(r, 1000))]); return p?.stats }); if (march && !s?.marches) throw Error('GPU FAILED: no march came through paced.march, though the scene has one'); return s
     } }
   process.once('exit', () => { if (!finished && !state.why) { console.log(`GPU FAILED: ${job} ended without finish(), so nobody knows whether its march was cut`); process.exitCode ||= 1 } })
-  const halt = ({ kind, why, pass = 'not known' }) => {
+  const halt = ({ kind, why, pass = 'not known', chip }) => {
     if (state.why) return; state.why = why; const utc = new Date().toISOString()
-    const line = JSON.stringify({ utc, lane, pose: job, pass, reason: why }) + '\n'
+    const line = JSON.stringify({ utc, lane, pose: job, pass, reason: why, chip }) + '\n'
     if (kind === 'lost') appendFileSync(process.env.GPU_STOP_FILE, line); if (jobFile()) appendFileSync(jobFile(), line)
-    console.log(`GPU STOP ${utc} ${lane} ${job}, ${pass}: ${why}`); end(Error('GPU STOP ' + why)); leave()
+    console.log(`GPU STOP ${utc} ${lane} ${job}, ${pass}: ${why}${chip ? `; ${chip}` : ''}`); end(Error('GPU STOP ' + why)); leave()
   }
   const told = s => { let x; try { x = JSON.parse(s) } catch { x = { kind: 'fault', why: s } } halt(x) }
   await page.exposeFunction('gpuStop', told)
   // The page says it on its console too, which arrives first; the browser or the app may be the only ones left to say it.
   page.on('console', m => { const s = m.text()
-    if (/^GPU (LOST|PING)/.test(s)) console.log(s); else if (s.startsWith('GPU STOP ')) told(s.slice(9)); else if (LOST.test(s)) halt({ kind: 'lost', why: s }) })
+    if (/^GPU (LOST|PING|CLOCK)/.test(s)) console.log(s); else if (s.startsWith('GPU STOP ')) told(s.slice(9)); else if (LOST.test(s)) halt({ kind: 'lost', why: s }) })
   page.on('crash', () => halt({ kind: 'lost', why: 'the page crashed' }))
   await page.addInitScript({ content: `globalThis.GPU_PACED = ${JSON.stringify({ pace, limit, stop, job, allow })};\n${code}` })
   return state
