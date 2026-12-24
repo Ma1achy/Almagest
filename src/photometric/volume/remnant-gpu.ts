@@ -6,6 +6,7 @@ import { computePipeline } from '../gpu/pipelines';
 import { haPerMillionLsunR, nebulaGroupRatio, NEBULA_LOG_AGE } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_SHELL_BUILD_WGSL } from './fill';
+import { Table } from '../../engine/table';
 import { ShellRows, VT_SHELL_ROWS, VtPrimKind } from './layout';
 import { fineCentre, type VtPrimSource } from './prims';
 import { aroundRows, paces } from '../physics/nebular/surroundings';
@@ -43,7 +44,12 @@ export const shellSteps = (n: number) => n >= 256 ? 72 : 40;
 export const shellFront = (n: number) => n >= 256 ? 128 : 64;
 /** Map texels built in one frame: one map of 512, four of 256 or sixteen smaller ones. */
 const BUILD_TEXELS = 512 * 512;
-const JOB_BYTES = 256, JOB_USED = 256;
+/** RbJob (remnant-build.wgsl): the uniform of one step of a map. */
+export const ShellJobRows = new Table('RB_JOB', {
+  centre: ['x', 'y', 'z', 'pc'], axis: ['x', 'y', 'z', 'stretch'], field: ['x', 'y', 'z', 'along'], phase: ['x', 'y', 'z', 'slope'],
+  size: ['radius', 'soft', 'cover', 'speed'], what: ['kind:u32', 'n:u32', 'system:u32', 'step:u32'], map: ['level:u32', 'shape:u32', 'steps:u32', 'front:u32'], around: 9,
+} as const);
+const JOB_BYTES = 16 * ShellJobRows.rows, JOB_USED = JOB_BYTES;
 
 interface Placed { s: Shell; system: number; pc: number; slot: Slot | null }
 interface Slot { shape: { x: number; y: number }; light: { x: number; y: number }; n: number; shell: Placed | null }
@@ -130,18 +136,20 @@ export function shellPasses(kind: number, n: number): { shape: ShellPass[]; ligh
 }
 const isFront = (kind: number) => kind !== ShellKind.EJECTA && kind !== ShellKind.THREADS && kind !== ShellKind.BOW;
 
+const xyz = (v: readonly number[]) => ({ x: v[0]!, y: v[1]!, z: v[2]! });
 /** The uniform blocks of one build: one per step, then one per map level. */
 export function shellJob(s: Shell, pc: number, system: number, n: number) {
   const N = shapeSize(n), steps = shellSteps(n), blocks = steps + Math.log2(N / 8) + 1;
   const front = !isFront(s.kind) ? null : paces(s.around, s.radiusPc, steps, s.stretch, s.axis);
   // Speeds on the map are over the plain gas's; the law's is the mean over all directions.
   const speed = front ? s.speed / (front.v.reduce((a, x) => a + x, 0) / front.v.length) : s.speed;
-  const block = new ArrayBuffer(JOB_BYTES * blocks), F = new Float32Array(block), U = new Uint32Array(block);
+  const block = new ArrayBuffer(JOB_BYTES * blocks), F = new Float32Array(block), [px, py, pz] = phase(s.key);
   for (let b = 0; b < blocks; b++) {
-    const o = b * JOB_BYTES / 4;
-    F.set([...s.centre, pc, ...s.axis, s.stretch, ...s.field, s.along, ...phase(s.key), s.slope, s.radiusPc, s.soft, s.kind === ShellKind.OLD ? s.nitrogen : s.cover, speed], o);
-    U.set([s.kind, n, system, Math.min(b, steps), Math.max(0, b - steps), N, steps, shellFront(n)], o + 20);
-    F.set(aroundRows(s.around, s.n, front?.paces[b] ?? 0), o + 28);
+    const o = b * ShellJobRows.rows;
+    ShellJobRows.writeSome({ centre: { ...xyz(s.centre), pc }, axis: { ...xyz(s.axis), stretch: s.stretch }, field: { ...xyz(s.field), along: s.along }, phase: { x: px!, y: py!, z: pz!, slope: s.slope },
+      size: { radius: s.radiusPc, soft: s.soft, cover: s.kind === ShellKind.OLD ? s.nitrogen : s.cover, speed }, what: { kind: s.kind, n, system, step: Math.min(b, steps) },
+      map: { level: Math.max(0, b - steps), shape: N, steps, front: shellFront(n) } }, F, o);
+    F.set(aroundRows(s.around, s.n, front?.paces[b] ?? 0), 4 * o + ShellJobRows.float('around'));
   }
   return block;
 }

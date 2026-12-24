@@ -14,10 +14,23 @@ import { localCavity } from '../subsystems/local-ism';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_MAX_COMP, VT_SYSTEM_ROWS, VtGasBlock, VtPartRows, VtSysRow, VtSysRows } from './layout';
 import { GasParams } from '../physics/dust/gas-rows';
+import { Table } from '../../engine/table';
 
-/** Fill rows per system (vt-fill.wgsl VT_FILL_ROWS). */
-export const VT_FILL_ROWS = 8;
-export const VtFillRow = { comps: 0, cavity: 1, solar: 2, halo: 3, cone: 4, misc: 5, solarPlane: 6 } as const;
+/** One galaxy's rows for the fill, in f_data of vt-fill.wgsl. */
+export const VtFillRows = new Table('VT_FILL', {
+  /** First row of its preimage parts, how many, total 12 + log(O/H), first row of the gas parameters. */
+  head: ['parts:u32', 'count:u32', 'oh', 'gas:u32'],
+  /** Local cavity: centre (local), radius in the plane (the solar blend is over one to two of them; 0 = off). */
+  cavity: ['x', 'y', 'z', 'radius'],
+  /** Amplitudes of the solar layer by phase: bounds only, the layer itself is on the cavity prim. */
+  solar: ['h2', 'cold', 'warm', 'lifted'],
+  /** Halo: centre (local), its dust (u_vol cfg0.w); the nucleus' cone, cos of its half angle; its strength, bound of the halo (u_vol hii_if_tint.w), wisps per local unit, on. */
+  halo: ['x', 'y', 'z', 'strength'], cone: ['x', 'y', 'z', 'cos'], misc: ['agn', 'bound', 'wisp', 'wispOn'],
+  /** Height of the solar layer's plane (local). */
+  plane: ['z'],
+  spare: 1,
+} as const);
+export const VT_FILL_ROWS = VtFillRows.rows;
 /** One preimage source (VtPartRows; VtFillComp in vt-fill.wgsl). */
 export const VT_FILL_COMP_ROWS = VtPartRows.rows, VT_FILL_COMP_FLOATS = 4 * VT_FILL_COMP_ROWS;
 
@@ -134,21 +147,18 @@ export function vtSolarLayer(ctx: GalaxyStructureContext): { amp: number[]; plan
 /** Fill rows of one system (VT_FILL_ROWS vec4 rows). */
 export function vtFillRows(i: VtFillRowInput): Float32Array {
   const rows = new Float32Array(4 * VT_FILL_ROWS);
-  rows[2] = i.ohTotal ?? 8.69;
+  VtFillRows.writeSome({ head: { parts: 0, count: 0, oh: i.ohTotal ?? 8.69, gas: 0 } }, rows);
   const gas = i.ctx.gas;
   const k = gas?.tables.kpcPerUnit ?? 1;
   if (gas?.solarLayer && (i.ctx.params.localBubble ?? 0) > 0) {
     // Solar blend: the live march's local plane-parallel layer within two
     // cavity radii, as amplitudes (A P(0)/h = the layer's mid-plane density).
     const cav = localCavity(k, i.ism.localIsm ?? 0, i.ism.localBubble);
-    rows.set([cav[0]!, cav[1]!, cav[2]!, cav[3]!], 4 * VtFillRow.cavity);
     const l = vtSolarLayer(i.ctx)!;
-    rows.set(l.amp, 4 * VtFillRow.solar);
-    rows[4 * VtFillRow.solarPlane] = l.plane;
+    VtFillRows.writeSome({ cavity: { x: cav[0]!, y: cav[1]!, z: cav[2]!, radius: cav[3]! }, solar: { h2: l.amp[0]!, cold: l.amp[1]!, warm: l.amp[2]!, lifted: l.amp[3]! }, plane: { z: l.plane } }, rows);
   }
-  rows.set([...i.halo.centre, i.halo.strength], 4 * VtFillRow.halo);
-  rows.set(i.halo.cone, 4 * VtFillRow.cone);
-  rows.set([i.halo.agn, i.halo.bound, i.wisp.frequency, i.wisp.on ? 1 : 0], 4 * VtFillRow.misc);
+  const [x, y, z] = i.halo.centre, [ax, ay, az, cos] = i.halo.cone;
+  VtFillRows.writeSome({ halo: { x, y, z, strength: i.halo.strength }, cone: { x: ax, y: ay, z: az, cos }, misc: { agn: i.halo.agn, bound: i.halo.bound, wisp: i.wisp.frequency, wispOn: i.wisp.on ? 1 : 0 } }, rows);
   void solarLayer;
   return rows;
 }
@@ -203,7 +213,8 @@ export function vtFillData(systems: { rows: Float32Array; comps: Float32Array }[
   let row = compRow0;
   systems.forEach((x, k) => {
     out.set(x.rows, 4 * VT_FILL_ROWS * k);
-    u[4 * VT_FILL_ROWS * k] = row; u[4 * VT_FILL_ROWS * k + 1] = x.comps.length / VT_FILL_COMP_FLOATS; u[4 * VT_FILL_ROWS * k + 3] = gasRow0;
+    const head = 4 * VT_FILL_ROWS * k;
+    u[head + VtFillRows.float('head', 'parts')] = row; u[head + VtFillRows.float('head', 'count')] = x.comps.length / VT_FILL_COMP_FLOATS; u[head + VtFillRows.float('head', 'gas')] = gasRow0;
     out.set(x.comps, 4 * row);
     row += x.comps.length / 4;
   });

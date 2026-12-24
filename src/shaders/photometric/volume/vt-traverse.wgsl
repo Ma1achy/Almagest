@@ -121,14 +121,14 @@ struct VtSystem {
   root: vec4u,               // x first root node, yzw root grid dims
   root_lo: vec4i,            // lattice index of the root grid corner, w = root level
   tables: vec4u,             // x system table row, y first row of the eye's table (starlight-view.wgsl), z prim offset, w flags (x: content max level in bits 0..7)
-  key: vec4u,                // SystemId, overrideVersion, tQ, epoch
+  key: vec4u,                // layout.ts VtKey: its number; of its carried gas: whether the stars stay, reach (a float's bits), level + VT_LEVEL_BIAS (0: none)
 }
 struct VtNode {
   cell: vec4i,      // ix, iy, iz; w = (parent << 8) | (level + VT_LEVEL_BIAS)
   child: u32,       // first of 8 contiguous children (x fastest, then y, z); 0 = leaf
   dust: u32,        // slot word: 0..19 slot (VT_NO_SLOT = inherit), 20..21 sub, 22 flat, 23 resident, 24 empty, 25 refine
   star: u32,
-  spare: u32,
+  spare: u32,       // its brick of carried gas + 1 (carried.wgsl), 0: none
   prims: u32,       // first (20 bits) | count (12 bits) into vt_prims
   kappa: u32,       // pack2x16float(smooth kappa_V min, max) per local unit, incl. profile peaks
   emis: u32,        // pack2x16float(stellar band-luminosity density bound, max j_rec)

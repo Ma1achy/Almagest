@@ -1,7 +1,7 @@
 /** Carried gas (carried.ts) in the scene's octree and in the texture of small 3d tiles (carried.wgsl reads both). */
 import { CARRY_GRID, CARRY_STORED, type CarriedField } from './carried';
 import { VT_LEVEL_BIAS } from './lattice';
-import { packSlotWord, VT_NO_SLOT, VtNodeWord } from './layout';
+import { packSlotWord, VT_NO_SLOT, VtKey, VtNodeWord } from './layout';
 import type { V3, VtContent } from './residency';
 import { SUM_AT, type VtTiles } from './tiles';
 import { floatBits, type VtTree } from './tree';
@@ -37,8 +37,12 @@ export function carriedContent(f: CarriedField, halo: HaloBound): VtContent {
 }
 
 /** VtSystem.key of a galaxy with carried gas: how far it reaches from the core, and the level of its bricks. */
-export const carriedKey = (system: number, f: CarriedField): [number, number, number, number] =>
-  [system, f.starsStay ? 1 : 0, floatBits(Math.hypot(...[0, 1, 2].map(k => Math.max(Math.abs(f.lo[k]!), Math.abs(f.hi[k]!))))), f.level + VT_LEVEL_BIAS];
+export function carriedKey(system: number, f: CarriedField): [number, number, number, number] {
+  const key: [number, number, number, number] = [0, 0, 0, 0];
+  key[VtKey.system] = system; key[VtKey.starsStay] = f.starsStay ? 1 : 0; key[VtKey.level] = f.level + VT_LEVEL_BIAS;
+  key[VtKey.reach] = floatBits(Math.hypot(...[0, 1, 2].map(k => Math.max(Math.abs(f.lo[k]!), Math.abs(f.hi[k]!)))));
+  return key;
+}
 
 /** Split the galaxy's nodes down to its bricks and write each brick's place into its node. */
 export function hangBricks(tree: VtTree, system: number, f: CarriedField, first: number, halo: HaloBound): void {
@@ -52,7 +56,7 @@ export function hangBricks(tree: VtTree, system: number, f: CarriedField, first:
       if (!inHalo(halo, lo, edge)) tree.setWord(n, VtNodeWord.dust, packSlotWord(VT_NO_SLOT, { empty: true }));
       return;
     }
-    if (level === f.level) { tree.setWord(n, VtNodeWord.spare, 1 + first + at.get(key)!); return; }
+    if (level === f.level) { tree.setWord(n, VtNodeWord.carried, 1 + first + at.get(key)!); return; }
     const c = tree.split(n);
     for (let o = 0; o < 8; o++) visit(c + o);
   };
