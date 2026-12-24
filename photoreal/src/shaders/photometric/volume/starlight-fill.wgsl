@@ -11,7 +11,7 @@
 @group(0) @binding(0) var<uniform> clips: array<DustClip, 4>;
 @group(0) @binding(1) var<storage, read> peak: array<u32>;   // declared for stellar-field.wgsl; unread
 @group(0) @binding(2) var<uniform> sf: SfFill;
-@group(0) @binding(3) var<uniform> job: vec4u;               // first cell, receiver galaxy, scattering order, _; bake: first ring, galaxy, _, clouds
+@group(0) @binding(3) var<uniform> job: vec4u;               // first cell, receiver galaxy, scattering order, _; bake: first ring, galaxy, first azimuth, clouds
 @group(0) @binding(4) var<storage, read> gas_rows: array<vec4f>;
 @group(0) @binding(5) var t_gas: texture_2d_array<f32>;
 @group(0) @binding(6) var s_wrap_v: sampler;                 // x clamps, y repeats
@@ -89,8 +89,8 @@ fn cloud_mean(p: vec3f, away: vec2f, cell: vec3f) -> f32 {
 // (density.ts dustPhases), and the four age groups' light.
 @compute @workgroup_size(8, 8)
 fn bake(@builtin(global_invocation_id) id: vec3u) {
-  let g = vec3u(id.x, id.y + job.x, job.y);
-  if (g.y >= u32(SFB.y)) { return; }
+  let g = vec3u(id.x + job.z, id.y + job.x, job.y);
+  if (g.x >= u32(SFB.x) || g.y >= u32(SFB.y)) { return; }
   let sys = g.z;
   stellar_sys = sys;
   let r = SFB_R0 * exp(SFB_LN * (f32(g.y) + 0.5) / SFB.y);
