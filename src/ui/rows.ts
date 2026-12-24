@@ -1,0 +1,75 @@
+/** A list's lines, and how one of the engine's controls becomes a line. */
+import type { Control, Value } from './schema';
+import type { SavedView } from './engine';
+import * as say from './say';
+
+export interface Row {
+  id: string; name: string; text?: string;
+  /** Where it stands in its range, 0 to 1. */ share?: number;
+  /** Chosen, in use. */ lit?: boolean;
+  /** Cannot be changed now. */ held?: boolean;
+  /** Stands apart from the line before. */ apart?: boolean;
+  step?: (d: number, again?: boolean) => void;
+  set?: (share: number, again?: boolean) => void;
+  run?: () => void; /** What the middle does, one word. */ does?: string;
+  type?: (text: string) => boolean; typed?: string;
+  remove?: () => void;
+  picture?: Picture;
+  /** A small picture, asked for each time the line is drawn. */ image?: () => CanvasImageSource | undefined;
+}
+export interface Picture extends SavedView { id: number; /** A small drawing of it, and the file. */ small?: CanvasImageSource; file?: Blob; bookmark?: boolean; /** In units of the scene or m of the system, with what scene that is. */ at?: [number, number, number]; scene?: string }
+
+type Span = [number, number, number];
+const log = (c: Control, [a, b]: Span) => !!c.logarithmic && a > 0 && b > 0;
+export const shareOf = (c: Control, v: number, r: Span) => Math.min(1, Math.max(0, log(c, r) ? Math.log(Math.max(v, r[0]) / r[0]) / Math.log(r[1] / r[0]) : (v - r[0]) / (r[1] - r[0] || 1)));
+export function fromShare(c: Control, s: number, r: Span) {
+  const v = log(c, r) ? r[0] * (r[1] / r[0]) ** s : r[0] + s * (r[1] - r[0]);
+  return snap(v, r, log(c, r));
+}
+function snap(v: number, [a, b, step]: Span, ratio: boolean) {
+  const q = ratio && step < v * .02 ? Number(v.toPrecision(3)) : a + Math.round((v - a) / step) * step;
+  return Math.min(b, Math.max(a, Number(q.toPrecision(12))));
+}
+export function stepped(c: Control, v: number, d: number, r: Span) {
+  if (log(c, r)) { const n = snap(v * 10 ** (d / Math.max(10, 60 / Math.log10(r[1] / r[0]))), r, true); return n === v ? Math.min(r[1], Math.max(r[0], v + d * r[2])) : n; }
+  const by = Math.max(r[2], Math.round((r[1] - r[0]) / 40 / r[2]) * r[2]);
+  return snap(v + d * by, r, false);
+}
+const optionsOf = (c: Control): [string, Value][] => c.deviceOptions ? c.deviceOptions().map(o => [o, o]) : Object.entries(c.options ?? {});
+export const wordFor = (c: Control, v: Value): string => c.optionLabel?.(v) ?? optionsOf(c).find(([, x]) => x === v)?.[0] ?? String(v);
+export function textOf(c: Control, v: Value = c.read!()): string {
+  if (typeof v === 'boolean' && !c.options) return v ? 'On' : 'Off';
+  if (c.options || c.deviceOptions) return wordFor(c, v);
+  if (typeof v !== 'number') return String(v);
+  if (c.id === 'log10LambdaUm' || c.id.startsWith('lambda')) return say.wavelength(v);
+  return say.value(v) + (c.unit ? (/^[°×″%]/.test(c.unit) ? '' : ' ') + c.unit : '');
+}
+export interface Edits { /** Writes a value; `again`: part of the same turn, one step of undo. */ write(c: Control, v: Value, again: boolean): void; act(c: Control): void; choose(c: Control): void }
+
+export function rowOf(c: Control, e: Edits): Row {
+  if (c.action && !c.read) return { id: c.id, name: c.caption?.() ?? c.label, run: () => e.act(c), does: 'Do' };
+  const v = c.read!(), held = c.lockedWhen?.() ?? false, row: Row = { id: c.id, name: c.label, text: textOf(c, v), held };
+  if (held) return row;
+  if (c.options || c.deviceOptions) {
+    const all = optionsOf(c), at = all.findIndex(([, x]) => x === v);
+    row.step = d => { const n = all[(Math.max(0, at) + d + all.length) % all.length]; if (n) e.write(c, n[1], false); };
+    row.run = () => e.choose(c); row.does = 'List';
+  } else if (typeof v === 'boolean') {
+    row.step = () => e.write(c, !v, false); row.run = () => e.write(c, !v, false); row.does = v ? 'Off' : 'On';
+  } else if (typeof v === 'number' && c.range) {
+    const r = c.deviceRange?.() ?? c.range;
+    row.share = shareOf(c, v, r);
+    row.step = (d, again) => e.write(c, stepped(c, Number(c.read!()), d, r), !!again);
+    row.set = (s, again) => e.write(c, fromShare(c, s, r), !!again);
+    row.typed = String(Number(v.toPrecision(8)));
+    row.type = text => {
+      const n = Number(text.replace(',', '.').replace(/[^\d.eE+−-]/g, '').replace('−', '-'));
+      if (!text.trim() || !Number.isFinite(n)) return false;
+      const open = c.openRange?.();
+      e.write(c, open ? Math.max(r[0] > 0 ? Number.MIN_VALUE : -Infinity, n) : Math.min(r[1], Math.max(r[0], n)), false);
+      return true;
+    };
+  }
+  return row;
+}
+export const choicesOf = (c: Control, e: Edits, done: () => void): Row[] => optionsOf(c).map(([name, v]) => ({ id: 'choice-' + name, name, lit: c.read!() === v, run: () => { e.write(c, v, false); done(); }, does: 'Choose' }));

@@ -1,0 +1,5 @@
+Copyright Contributors to the ACES Project.
+Copyright Contributors to the OpenColorIO Project.
+Almagest modifications: sampled ACES 2 Output Transforms, packed interpolation
+masks and gamut tables, and a WGSL adaptation of the forward transform.
+See LICENSE and OCIO-LICENSE in this directory.

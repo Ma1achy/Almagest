@@ -1,0 +1,13 @@
+Stellar Population Models Based on the Milky Way Interstellar
+Medium-Corrected MaStar Stellar Library, version 1.0.0 (2025)
+Claudia Maraston, Daniel Thomas, Kate Rubin, Kyle Westfall, Renbin Yan,
+J. Christopher Howk, Erick Aguirre, Kaelee Parker and David Law
+https://doi.org/10.5281/zenodo.14807332
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Almagest uses a modified subset of MaStar_SSP_v2.7.fits.gz. The cleaned
+spectra were converted to relative flux per unit frequency, normalised
+in SDSS r, binned, interpolated and joined to FSPS for evolved stars.
+See also Rubin et al. (2025), ApJ 981, 31
+https://doi.org/10.3847/1538-4357/ad8eb6

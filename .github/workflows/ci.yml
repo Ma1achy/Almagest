@@ -16,16 +16,13 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: photoreal
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: photoreal/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
@@ -49,20 +46,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: photoreal/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci
-        working-directory: photoreal
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npx vite build
-        working-directory: photoreal
         env:
           PHOTOREAL_BASE: /Almagest/engine/
       # The front page at the top; the engine beside it, started only by a press.
       - run: |
           cp -r site page
           cp -r docs/readme page/readme
-          cp -r photoreal/dist page/engine
+          cp -r dist page/engine
           find page/engine -name '*.map' -delete
       - uses: actions/upload-pages-artifact@v3
         with:

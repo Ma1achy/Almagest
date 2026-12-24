@@ -1,0 +1,9 @@
+/** Lines of equal brightness, after E. P. Mason (1839): marching squares over a smooth picture, joined into paths. */
+export function levels(a: Float32Array, w: number, h: number, at: number, step = 4): number[][] {
+  const nx = Math.floor((w - 1) / step), ny = Math.floor((h - 1) / step), v = (i: number, j: number) => a[Math.min(h - 1, j * step) * w + Math.min(w - 1, i * step)]! - at, next = new Map<number, [number, number][]>(), key = (e: number, i: number, j: number) => (j * (nx + 2) + i) * 2 + e, place = new Map<number, [number, number]>();
+  const cut = (e: number, i: number, j: number): number => { const k = key(e, i, j); if (!place.has(k)) { const p = v(i, j), q = e ? v(i, j + 1) : v(i + 1, j), f = p / (p - q); place.set(k, e ? [i * step, (j + f) * step] : [(i + f) * step, j * step]); } return k; }, join = (p: number, q: number) => { for (const [s, t] of [[p, q], [q, p]] as const) (next.get(s) ?? next.set(s, []).get(s)!).push([t, 0]); };
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const c = [v(i, j) > 0, v(i + 1, j) > 0, v(i + 1, j + 1) > 0, v(i, j + 1) > 0], e: number[] = []; if (c[0] !== c[1]) e.push(cut(0, i, j)); if (c[1] !== c[2]) e.push(cut(1, i + 1, j)); if (c[2] !== c[3]) e.push(cut(0, i, j + 1)); if (c[3] !== c[0]) e.push(cut(1, i, j)); for (let k = 0; k + 1 < e.length; k += 2) join(e[k]!, e[k + 1]!); }
+  const out: number[][] = [], used = new Set<number>(), walk = (s: number) => { const p: number[] = []; let k: number | undefined = s; while (k !== undefined && !used.has(k)) { used.add(k); p.push(...place.get(k)!); k = next.get(k)?.find(([t]) => !used.has(t))?.[0]; } if (k === undefined && p.length > 8 && next.get(s)!.length > 1) p.push(p[0]!, p[1]!); return p; };
+  for (const [k, n] of next) if (n.length === 1 && !used.has(k)) out.push(walk(k)); for (const k of next.keys()) if (!used.has(k)) out.push(walk(k));
+  return out.filter(p => p.length >= 12);
+}

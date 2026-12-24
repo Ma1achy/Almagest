@@ -1,0 +1,30 @@
+{
+  "name": "almagest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Procedural, physically based WebGPU galaxy renderer: point-source stars, one volumetric march for gas, dust and diffuse light, and a physical telescope, detector and film model calibrated to real data.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "validate:wgsl": "node tools/validate-wgsl.mjs",
+    "compile:wgsl": "node tools/compile-wgsl.mjs",
+    "test:unit": "vitest run tests/unit",
+    "test:parity": "playwright test",
+    "perf": "node tools/perf/run.mjs",
+    "perf:gate": "node tools/perf/run.mjs --gate",
+    "perf:observe": "node tools/perf/observe.mjs",
+    "generate:instruments": "node tools/generate-instruments.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "@webgpu/types": "^0.1.60",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.9",
+    "wgsl_reflect": "^1.3.4"
+  }
+}

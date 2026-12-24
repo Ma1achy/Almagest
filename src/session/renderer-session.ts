@@ -1,0 +1,800 @@
+import { UniverseClock } from '../universe/clock';
+import { MergerTimeline, STAGE_SECONDS } from '../photometric/sim/merger-time';
+import { filmDevice } from '../photometric/film/device';
+import { setFocalLength, optics } from '../core/optical-zoom';
+import { installIdeal, installLook } from '../graph/observe';
+import { DEFAULT_LOOK } from '../graph/looks';
+import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from '../photometric/physics/galaxy-model';
+import { bindCamera, instrumentFor, placeTarget } from '../core/camera-state';
+import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
+import { flightFrames } from '../photometric/scene/frames';
+import { systemFrames, type BodyScene } from '../photometric/body/scene';
+import { galaxyScale, renderGrid } from '../photometric/scene/units';
+import { INITIAL_SCENARIO } from '../photometric/generated/config';
+// One renderer session: the GPU device and renderer, plus the scene, camera and instrument state
+// they draw and the frame cadence that draws it. It touches no DOM beyond its canvas, so the app
+// (main.ts, the lil-gui shell) and the headless entry (headless.ts, the batch tools) are both thin
+// clients of it. docs/RENDERER_ARCHITECTURE.md (f) in Galaxy-JEPA; migration step J1.
+//
+// J1 moved this logic out of main.ts verbatim. Behaviour is pinned by the golden harness, so
+// anything here that looks wrong is reported, not fixed.
+
+import {
+  defaultCamera,
+  enterFlyFromOrbit,
+  cameraViewKey,
+  enterOrbitFromFly,
+  jumped,
+  ride,
+  stepFlyCamera,
+  type CameraControlMode,
+  type CameraGeometryPolicy,
+  type CameraState,
+  type FlyInputState,
+} from '../core/camera';
+import { anyVectorOverlayActive } from '../photometric/debug-overlay';
+import { FramePerformanceMonitor } from '../photometric/perf-monitor';
+import { ALL_SCENARIOS, findScenario, type GalaxyScenarioSpec } from '../photometric/presets';
+import { type CorePresetId } from '../photometric/procedural';
+import {
+  PhotometricGalaxyRenderer,
+  type FrameTelemetry,
+  type LinearSceneStage,
+} from '../photometric/renderer';
+import { parseSceneConditioning } from '../photometric/scene-conditioning';
+import {
+  isDynamicalMergerEnabled,
+  MERGER_DEFAULT_MTIME,
+} from '../photometric/sim/merger-sim';
+import { REGISTERED_BANDS, SURVEY_PRESETS } from '../photometric/spectra';
+import { CENTRE_UM, channelBand, wavelengthLabel } from '../photometric/physics/spectrum/passband';
+import { tierBudgets } from '../photometric/subsystems/galaxy-field';
+import type {
+  DebugOverlayConfig,
+  ObsState,
+  ProceduralGalaxyParams,
+  QualityTierId,
+  SurveyPresetId,
+} from '../photometric/types';
+import {
+  continuousWavelengthTriplet,
+  ensureParamDefaults,
+  makeDefaultDebugConfig,
+  makeDefaultObs,
+} from './defaults';
+
+/** One channel of `observeBands`. */
+export interface ChannelChoice { um: number; width?: number | null }
+
+export type BackendKind = Awaited<ReturnType<PhotometricGalaxyRenderer['init']>>;
+
+/** The three state objects a session draws. The session keeps their identity for its lifetime. */
+export interface SessionState {
+  params: ProceduralGalaxyParams;
+  camera: CameraState;
+  obs: ObsState;
+}
+
+export interface LinearReadbackOptions {
+  width?: number;
+  height?: number;
+  bandIds?: [string, string, string];
+  bandWavelengthsUm?: [number, number, number];
+  stage?: LinearSceneStage;
+  geometryPolicy?: CameraGeometryPolicy;
+  /** Angular size of one readback pixel, when the caller has fixed it by its framing. */
+  pixelScaleArcsec?: number;
+}
+
+export interface ReadbackUnits {
+  fluxUnit: 'nMgy/px' | 'dimensionless';
+  pixelScaleArcsec: number;
+  pixelScaleBasis: 'caller-declared' | 'camera';
+}
+
+export interface LinearReadback extends ReadbackUnits {
+  planar: Float32Array;
+  width: number;
+  height: number;
+  stage: LinearSceneStage;
+}
+
+/** Fly input with no keys held and no pointer motion. */
+export const NO_FLY_INPUT: Readonly<FlyInputState> = Object.freeze({
+  forward: 0,
+  right: 0,
+  up: 0,
+  roll: 0,
+  yawDeltaRad: 0,
+  pitchDeltaRad: 0,
+});
+
+/** The app's first frame: a scenario (the initial one by default), the default instrument and
+ * the scenario's camera at the given size. A scenario with an in-situ pose starts there. */
+export function defaultSessionState(width: number, height: number, scenarioId: string = INITIAL_SCENARIO): SessionState {
+  const scenario = findScenario(scenarioId);
+  const obs=makeDefaultObs();
+  installLook(obs, DEFAULT_LOOK);
+  Object.assign(obs, scenario.obsPatch);
+  return {
+    params: ensureParamDefaults(structuredClone(scenario.params)),
+    camera: {
+      ...defaultCamera(width, height),
+      inclDeg: scenario.camera.inclDeg,
+      azDeg: scenario.camera.azDeg,
+      paDeg: scenario.camera.paDeg,
+      zoom: 0.68,
+      ...structuredClone(scenario.camera.pose),
+    },
+    obs,
+  };
+}
+
+/** Exposure and display levels go two thirds of the way to a new light in this time, or slower where the picture would step (auto-exposure-hist.wgsl). */
+const LIGHT_SECONDS = .45;
+/** All of the display's range at that pace. */
+const LIGHT_ARRIVES = 9;
+
+/** Stages of a merger that pass in a second of play. */
+const TIMELINE_PACE = 2.1;
+
+export class RendererSession {
+  readonly params: ProceduralGalaxyParams;
+  readonly camera: CameraState;
+  readonly obs: ObsState;
+  readonly debug: DebugOverlayConfig = makeDefaultDebugConfig();
+  readonly perfMonitor = new FramePerformanceMonitor(240);
+
+  activeScenario: GalaxyScenarioSpec = findScenario(INITIAL_SCENARIO);
+  /** Earth-foreground sky layers and observer distance the loaded scenario set for itself; a saved link sets none. */
+  private scenarioSky: Partial<Pick<ObsState, 'enableForegroundStars' | 'cirrusStrength' | 'distanceMpc' | 'redshiftZ'>> = {};
+  /** The tier a scenario change keeps; params.qualityTier can be patched apart from it. */
+  qualityTier: QualityTierId;
+  /** Red, green and blue channel band ids that the 'custom_bands' filter set uses. */
+  customBands: [string, string, string];
+
+  private dirtyNow = true;
+  get dirty(): boolean { return this.dirtyNow; }
+  set dirty(on: boolean) { this.dirtyNow = on; if (on) this.onWake?.(); }
+  /** The frame loop may have gone to sleep. */
+  onWake?: () => void;
+  continuousRender = false;
+  /** A scripted sequence or readback owns the renderer; the frame loop stands aside. */
+  scriptedRafActive = false;
+  paramsEpoch = 1;
+  interactiveScrub = false;
+  timelinePlaying = false;
+  /** The universe's time (docs/clock.md). Only a playing timeline moves it yet. */
+  readonly clock = new UniverseClock();
+  readonly merger = new MergerTimeline();
+  lastTelemetry: FrameTelemetry | null = null;
+  private bootTimes?: {firstFrameMs: number | null; settledMs: number | null};
+  private adaptUntil = 0;
+  private lastOpticalView?: string;
+  private lastPattern?: ObsState['meteringMode'];
+  private lastDevelopment?: number;
+  private lastTemperature?: number;
+  private refining = false;
+  private scrubSettleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private constructor(
+    readonly renderer: PhotometricGalaxyRenderer,
+    readonly backend: BackendKind,
+    initial: SessionState,
+    scenarioId?: string,
+  ) {
+    if (scenarioId) this.useScenario(findScenario(scenarioId));
+    this.params = initial.params;
+    this.camera = initial.camera;
+    this.obs = initial.obs;
+    if (!this.camera.deviceId) bindCamera(this.camera,this.params,this.obs);
+    this.qualityTier = (this.params.qualityTier ?? 'desktop_96k') as QualityTierId;
+    this.customBands = [this.obs.bandIds[0], this.obs.bandIds[1], this.obs.bandIds[2]];
+    renderer.gpu.onOpticsReady = () => this.markDirty();
+  }
+
+  /** `scenarioId` names the scenario `initial` was built from; omit it for a saved link. */
+  static async create(
+    canvas: HTMLCanvasElement,
+    initial: (renderer: PhotometricGalaxyRenderer) => SessionState,
+    scenarioId?: string,
+  ): Promise<RendererSession> {
+    const renderer = new PhotometricGalaxyRenderer(canvas);
+    const state = initial(renderer);
+    renderer.first = state.params;
+    const backend = await renderer.init();
+    renderer.first = undefined;
+    return new RendererSession(renderer, backend, state, scenarioId);
+  }
+
+  /** Put a star system in the scene, or take it out. */
+  setBodies(scene: BodyScene | null): void {
+    this.renderer.bodies = scene;
+    this.system = scene ? systemFrames(scene) : undefined;
+    ride(this.camera, this.flightFrames());
+    this.markDirty();
+  }
+  private system?: ReturnType<typeof systemFrames>;
+  flightFrames() { return flightFrames(galaxyScale(this.params), this.system); }
+
+  private useScenario(scenario: GalaxyScenarioSpec): void {
+    this.activeScenario = scenario;
+    const {enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ} = scenario.obsPatch ?? {};
+    this.scenarioSky = Object.fromEntries(Object.entries({enableForegroundStars, cirrusStrength, distanceMpc, redshiftZ})
+      .filter(([, value]) => value !== undefined));
+  }
+
+  // ------------------------------------------------------------------ dirty tracking
+
+  markDirty(): void {
+    this.dirty = true;
+  }
+
+  private requestCatalogue(): void {
+    // Coalesce all changes in this input event, without waiting an
+    // extra display interval to start generation. frame() owns commits.
+    const epoch = this.paramsEpoch;
+    if (!this.lastTelemetry || !this.renderer.prepareEdit) return;
+    queueMicrotask(() => {
+      if (this.renderer.ready && this.dirty && epoch === this.paramsEpoch && !this.interactiveScrub && !this.timelinePlaying)
+        this.renderer.prepareEdit(this.params, epoch, false, () => {
+          // An isolated edit need not wait another display interval after
+          // generation. Input, scripted captures and GPU backpressure still win.
+          if (this.renderer.ready && this.dirty && epoch === this.paramsEpoch &&
+              !this.scriptedRafActive && !this.interactiveScrub && !this.timelinePlaying)
+            this.frame(performance.now());
+        });
+    });
+  }
+
+  markModelDirty(): void {
+    if (this.scrubSettleTimer !== null) {
+      clearTimeout(this.scrubSettleTimer);
+      this.scrubSettleTimer = null;
+    }
+    this.interactiveScrub = false;
+    this.paramsEpoch++;
+    this.dirty = true;
+    this.requestCatalogue();
+  }
+
+  markScrubDirty(): void {
+    this.interactiveScrub = true;
+    this.paramsEpoch++;
+    this.dirty = true;
+    this.requestCatalogue();
+    if (this.scrubSettleTimer !== null) {
+      clearTimeout(this.scrubSettleTimer);
+    }
+    this.scrubSettleTimer = setTimeout(() => {
+      this.scrubSettleTimer = null;
+      this.interactiveScrub = false;
+      this.paramsEpoch++;
+      this.dirty = true;
+    }, 90);
+  }
+
+  // ------------------------------------------------------------------ scene
+
+  applyQualityTier(tier: QualityTierId): void {
+    this.qualityTier = tier;
+    this.params.qualityTier = tier;
+    const b = tierBudgets(tier);
+    this.params.nStellar = b.nStellarMacro;
+    this.params.nDustEmit = this.params.dust > 0.01 ? b.nDustMacro : 0;
+    this.markModelDirty();
+  }
+
+  /** Replace the scene with a scenario: its params (at the current tier), framing and obs patch. */
+  applyScenarioSpec(
+    specParams: ProceduralGalaxyParams,
+    specCam: GalaxyScenarioSpec['camera'],
+    specObsPatch?: Partial<ObsState>,
+    scenarioId?: string,
+  ): void {
+    const { params, camera, obs } = this;
+    this.timelinePlaying = false;
+    // A scenario that is itself the Milky Way turns off the Earth-foreground
+    // sky layers, and a real galaxy sets its measured distance. The next
+    // scenario gets the defaults back unless it sets them too.
+    const sky = makeDefaultObs();
+    for (const key of Object.keys(this.scenarioSky) as (keyof typeof this.scenarioSky)[]) {
+      if (specObsPatch?.[key] === undefined) Object.assign(obs, {[key]: sky[key]});
+    }
+    this.scenarioSky = {};
+    this.renderer.freshScene?.();
+    if (scenarioId) {
+      this.useScenario(findScenario(scenarioId));
+    }
+    const currentTier = this.qualityTier;
+    const nextParams = ensureParamDefaults(structuredClone(specParams));
+    for (const k of Object.keys(params) as (keyof ProceduralGalaxyParams)[]) {
+      delete params[k];
+    }
+    Object.assign(params, nextParams);
+    this.applyQualityTier(currentTier);
+
+    camera.mode = 'orbit';
+    camera.inclDeg = specCam.inclDeg;
+    camera.azDeg = specCam.azDeg;
+    camera.paDeg = specCam.paDeg;
+    camera.zoom = specCam.zoom;
+    camera.orbitDistance = undefined;
+    camera.digitalZoom = 1;
+    camera.panGal = [0, 0, 0];
+    // An in-situ observer replaces the framing above. Reset camera returns to it.
+    Object.assign(camera, structuredClone(specCam.pose));
+
+    // Reset transient overlay/lens overrides cleanly while preserving user's active survey & sky toggle
+    obs.enableLensing = false;
+    obs.lensMode = 'single';
+    obs.lensLock = true;
+    obs.artefactMode = 'none';
+    obs.ccdBleed = 0.0;
+    if (specObsPatch) {
+      this.setObs(specObsPatch);
+    }
+    bindCamera(camera,params,obs);
+    this.markDirty();
+  }
+
+  applyPreset(idOrName: string | CorePresetId): void {
+    const sc = findScenario(idOrName);
+    this.applyScenarioSpec(sc.params, sc.camera, sc.obsPatch, sc.id);
+  }
+
+  setParams(patch: Partial<ProceduralGalaxyParams>): void {
+    const before = galaxyScale(this.params);
+    Object.assign(this.params, patch);
+    if (USE_GALAXY_POTENTIAL && patch.pitchDeg !== undefined && patch.pitchOffsetDeg === undefined) {
+      this.params.pitchOffsetDeg = absolutePitchOffset(this.params);
+    }
+    const ratio = galaxyScale(this.params)/before;
+    if (this.camera.orbitDistance) {
+      this.camera.orbitDistance /= ratio;
+      this.camera.zoom *= ratio;
+    } else if (ratio!==1 && this.camera.flyPos) {
+      this.camera.flyPos=this.camera.flyPos.map(x=>x/ratio) as typeof this.camera.flyPos;
+    }
+    this.markModelDirty();
+  }
+
+  /** Apply a scene-conditioning record; returns whether it changed any param. */
+  applySceneConditioning(input: unknown): boolean {
+    const patch = parseSceneConditioning(input);
+    const keys = Object.keys(patch) as Array<keyof typeof patch>;
+    if (!keys.some(key => patch[key] !== this.params[key]) &&
+        !(USE_GALAXY_POTENTIAL && patch.pitchDeg !== undefined &&
+          absolutePitchOffset(this.params) !== this.params.pitchOffsetDeg)) return false;
+    this.setParams(patch);
+    return true;
+  }
+
+  /** Has a merger or a time-delay lens, so the dynamical epoch slider means something. */
+  hasTimeline(): boolean {
+    return (
+      isDynamicalMergerEnabled(this.params) ||
+      (Boolean(this.obs.enableLensing) && this.obs.lensMode === 'quasar_cross')
+    );
+  }
+
+  // ------------------------------------------------------------------ instrument
+
+  // Commit the physical camera together with the graph, even when the GPU
+  // queue is full and the next frame will be coalesced.
+  syncInstrument(): void {
+    if (this.camera.deviceId !== instrumentFor(this.obs).presetId) bindCamera(this.camera,this.params,this.obs);
+  }
+
+  setObs(patch: Partial<ObsState>): void {
+    if (patch.focalLengthM !== undefined && !(Number.isFinite(patch.focalLengthM*1000) && patch.focalLengthM>0))
+      throw new RangeError('Invalid focal length');
+    if (patch.apertureDiameterM !== undefined && !(Number.isFinite(patch.apertureDiameterM) && patch.apertureDiameterM>0))
+      throw new RangeError('Invalid pupil diameter');
+    // A look and its bands belong together, whoever sets it.
+    if (!patch.bandIds && patch.look && patch.look !== this.obs.look) installLook(this.obs, patch.look);
+    else if (!patch.bandIds && 'look' in patch && !patch.look && this.obs.look) installIdeal(this.obs);
+    Object.assign(this.obs, patch);
+    if (patch.redshiftZ !== undefined || patch.distanceMpc !== undefined) {
+      if (patch.redshiftZ === undefined) this.obs.redshiftZ = 0;
+      if (this.obs.redshiftZ) this.obs.distanceMpc = luminosityDistanceMpc(this.obs.redshiftZ);
+      placeTarget(this.camera,this.params,this.obs);
+    }
+    this.syncInstrument();
+    if (patch.unlockOptics === false) {
+      this.obs.apertureDiameterM = undefined;
+      const id = this.obs.filmDevice;
+      if (id && id !== 'telescope') this.obs.filmAperture = filmDevice(id).lens.fRange![0];
+    }
+    if (patch.focalLengthM !== undefined || patch.unlockOptics === false || patch.zoomLens !== undefined) {
+      const lens = optics(this.camera,this.obs);
+      setFocalLength(this.camera,this.obs,patch.focalLengthM !== undefined ? patch.focalLengthM*1000 : lens.focal);
+    }
+    this.markDirty();
+    const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
+    const lens = patch.focalLengthM !== undefined || patch.apertureDiameterM !== undefined;
+    if (this.lastTelemetry && (film || lens) && !this.instrumentEditPending && this.renderer.ready) {
+      // Coalesce lens and film edits in this turn. Submit as soon as a
+      // submission slot is available. The ordinary frame loop may get there first.
+      this.instrumentEditPending = true;
+      queueMicrotask(async () => {
+        try {
+          if (this.renderer.isGpuQueueSaturated(true)) await this.renderer.waitForGpuIdle();
+          if (this.renderer.ready && this.dirty && !this.scriptedRafActive &&
+              !this.interactiveScrub && !this.timelinePlaying) this.frame(performance.now());
+        } catch (error) {
+          this.renderer.gpu.frameFailed(error);
+        } finally {
+          this.instrumentEditPending = false;
+        }
+      });
+    }
+  }
+
+  private instrumentEditPending = false;
+
+  applySurveyPreset(pid: SurveyPresetId): void {
+    const obs = this.obs;
+    delete obs.pressProcessing;
+    delete obs.look;
+    delete obs.showAtRest;
+    obs.surveyPreset = pid;
+    delete obs.gainEPerAdu;
+    delete obs.surveyReplay;
+    if (pid !== 'custom_lambda' && pid !== 'custom_bands') {
+      const s = SURVEY_PRESETS[pid];
+      obs.bandIds = [...s.bandIds] as [string, string, string];
+      obs.bandWavelengthsUm = [...s.wavelengthsUm] as [number, number, number];
+      obs.bandLabels = [...s.bandLabels] as [string, string, string];
+      obs.halphaNarrowbandWeight = s.halphaNarrowbandWeight ?? 0;
+      obs.luptonQ = s.luptonQ ?? 6.2;
+      // Switching survey automatically adopts that survey's exact physical camera, pupil diffraction spikes & detector defaults!
+      obs.meteringMode = 'matrix';
+      obs.cameraPreset = undefined;
+      obs.exposureProgram = 'Auto';
+      obs.autoExposure = false;
+      obs.surveyStretch = true;
+      obs.iso = undefined;
+      if (pid==='alexa65_rgb') {
+        obs.exposureProgram='Auto';
+        obs.iso=800;
+        obs.surveyStretch=undefined;
+        obs.autoExposure=false;
+      }
+      obs.apertureDiameterM = undefined;
+      obs.focalLengthM = undefined;
+      obs.exposureTimeSec = undefined;
+      obs.stackCount = s.stackCount;
+      obs.fullWellElectrons = undefined;
+      obs.readNoiseElectrons = undefined;
+      obs.skyMagArcsec2 = undefined;
+      if (s.defaultSpikeMode) {
+        obs.spikeMode = s.defaultSpikeMode;
+      }
+      this.customBands = [s.bandIds[0], s.bandIds[1], s.bandIds[2]];
+    } else if (pid === 'custom_bands') {
+      obs.halphaNarrowbandWeight = 0;
+      const findB = (id: string) =>
+        REGISTERED_BANDS.find((b) => b.id === id) ?? REGISTERED_BANDS[4]!;
+      const br = findB(this.customBands[0]);
+      const bg = findB(this.customBands[1]);
+      const bb = findB(this.customBands[2]);
+      obs.bandIds = [br.id, bg.id, bb.id];
+      obs.bandWavelengthsUm = [
+        br.effectiveWavelengthUm,
+        bg.effectiveWavelengthUm,
+        bb.effectiveWavelengthUm,
+      ];
+      obs.bandLabels = [
+        `${br.id} (${br.effectiveWavelengthUm.toFixed(2)} µm)`,
+        `${bg.id} (${bg.effectiveWavelengthUm.toFixed(2)} µm)`,
+        `${bb.id} (${bb.effectiveWavelengthUm.toFixed(2)} µm)`,
+      ];
+    }
+    this.markDirty();
+  }
+
+  /** Observe three neighbouring bands about `centerUm`, held inside the spectrum's physical ends (`CENTRE_UM`); returns the centre used. */
+  applyContinuousWavelength(centerUm: number): number {
+    const centre = Math.min(Math.max(centerUm, CENTRE_UM[0]), CENTRE_UM[1]);
+    this.observeBands(continuousWavelengthTriplet(centre).map((um) => ({ um })) as [ChannelChoice, ChannelChoice, ChannelChoice]);
+    return centre;
+  }
+
+  /**
+   * Observe any three channels: a centre (um) and a width in ln(wavelength)
+   * each, from 100 Hz radio to 1e20 eV gamma rays, in any mix. Without a
+   * width the filter is the default 14 % Gaussian. Throws outside that range.
+   */
+  observeBands(channels: readonly [ChannelChoice, ChannelChoice, ChannelChoice]): void {
+    for (const { um, width } of channels) channelBand(um, width);
+    const obs = this.obs;
+    obs.surveyPreset = 'custom_lambda';
+    obs.halphaNarrowbandWeight = 0;
+    obs.bandIds = ['custom_r', 'custom_g', 'custom_b'];
+    obs.bandWavelengthsUm = channels.map((c) => c.um) as [number, number, number];
+    obs.bandWidths = channels.some((c) => c.width != null) ? channels.map((c) => c.width ?? null) as ObsState['bandWidths'] : undefined;
+    obs.bandLabels = channels.map((c) => wavelengthLabel(c.um)) as [string, string, string];
+    this.markDirty();
+  }
+
+  // ------------------------------------------------------------------ camera
+
+  setCamera(patch: Partial<CameraState>): void {
+    if (patch.mode) this.setCameraMode(patch.mode);
+    if (patch.zoom !== undefined || 'persp' in patch) this.camera.orbitDistance = undefined;
+    const {focalLength_mm,...rest} = patch;
+    Object.assign(this.camera, rest);
+    if (patch.zoom !== undefined || patch.fovYDeg !== undefined || 'persp' in patch ||
+        patch.baseScale256 !== undefined || patch.orbitDistance !== undefined) bindCamera(this.camera,this.params,this.obs);
+    if (focalLength_mm !== undefined) {
+      // CameraState stores the detector-side length, including relay optics.
+      const {relay}=optics(this.camera,this.obs);
+      setFocalLength(this.camera,this.obs,focalLength_mm/relay);
+    }
+    this.markDirty();
+  }
+
+  /** Switch orbit/fly keeping the view; returns false when already in that mode. */
+  setCameraMode(targetMode: CameraControlMode): boolean {
+    const cur = this.camera.mode ?? 'orbit';
+    if (cur === targetMode) return false;
+    if (targetMode === 'fly') {
+      enterFlyFromOrbit(this.camera);
+    } else {
+      enterOrbitFromFly(this.camera);
+    }
+    this.markDirty();
+    return true;
+  }
+
+  // ------------------------------------------------------------------ frame loop
+
+  /**
+   * Advance time-dependent state by one display frame: the merger timeline when it plays, and
+   * the fly camera under `fly` input. Returns whether the timeline moved.
+   */
+  advance(dtSec: number, fly: FlyInputState): boolean {
+    const params = this.params;
+    let timelineMoved = false;
+    if (this.timelinePlaying) {
+      const from = this.clock.now;
+      this.clock.pass(dtSec, TIMELINE_PACE * STAGE_SECONDS);
+      params.mTime = this.merger.play(from, this.clock.now, params.mTime ?? MERGER_DEFAULT_MTIME);
+      timelineMoved = true;
+      if (isDynamicalMergerEnabled(params)) {
+        this.markScrubDirty();
+      } else {
+        this.dirty = true;
+      }
+    }
+
+    if (this.camera.mode === 'fly') {
+      const moved = stepFlyCamera(this.camera, fly, dtSec, this.renderer.getStructureAnchors(),
+        this.flightFrames());
+      if (moved) this.dirty = true;
+    }
+    return timelineMoved;
+  }
+
+  /**
+   * Render one display frame if anything changed. Returns its telemetry, or null when nothing was
+   * drawn (clean, or the GPU queue is saturated and the frame is coalesced onto the next one).
+   */
+  /** Seconds a changed frame stands for, instead of the clock's: a film whose frames take longer to draw. */
+  frameSeconds?: number;
+  private lastDrawn = 0;
+  private lightLeft = 0;
+  private lightKey = '';
+  private lightCut = false;
+  private lightCamera?: CameraState;
+
+  /**
+   * How far this frame's exposure and display levels go towards its light. All the way at rest and after a cut: a new place, instrument or
+   * scene, and as long as its content still refines unless the camera flies on.
+   */
+  private lightShare(now: number, snapshot: boolean): number {
+    const seconds = this.frameSeconds === undefined ? Math.min(.1, Math.max(0, now - this.lastDrawn) / 1000) : this.dirty ? this.frameSeconds : 0;
+    this.lastDrawn = now;
+    const key = JSON.stringify([this.obs, this.activeScenario?.id, !!this.renderer.bodies]), from = this.lightCamera;
+    const cut = snapshot || key !== this.lightKey || !from || jumped(from, this.camera, this.flightFrames()) ||
+      (this.lightCut && this.refining && cameraViewKey(from) === cameraViewKey(this.camera));
+    this.lightKey = key;
+    this.lightCut = cut;
+    this.lightCamera = structuredClone(this.camera);
+    this.renderer.frameSeconds = cut ? Infinity : seconds;
+    this.lightLeft = cut || this.frameSeconds !== undefined ? 0 : this.dirty || this.moreToCome ? LIGHT_ARRIVES : this.lightLeft - seconds;
+    return cut || (this.frameSeconds === undefined && this.lightLeft <= 0) ? 1 : 1 - Math.exp(-seconds / LIGHT_SECONDS);
+  }
+
+  /** The next frame brings something this one had not. */
+  private get moreToCome(): boolean { return this.refining && !this.lastTelemetry?.waiting; }
+
+  /** frame(now) would draw: something changed, content is still refining, or exposure is adapting. */
+  wantsFrame(now: number): boolean {
+    // It waits for shaders: they call when they are made.
+    if (this.lastTelemetry?.held && !this.dirty) return false;
+    const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
+    const adapting = film && this.obs.filmAutomatic && this.obs.presentMode===1 && now<this.adaptUntil;
+    return Boolean(this.dirty || this.moreToCome || this.continuousRender || adapting || this.lightLeft > 0);
+  }
+
+  frame(now: number, snapshot = false): FrameTelemetry | null {
+    const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
+    const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
+    if (!(this.wantsFrame(now) || snapshot)) {
+      this.perfMonitor.notifyIdleTick();
+      return null;
+    }
+    // Backpressure guard: if >= 2 GPU command buffers are already in flight in Dawn/Metal,
+    // coalesce input onto the next rAF instead of blocking on CAMetalLayer 3-drawable swapchain exhaustion!
+    if (this.renderer.isGpuQueueSaturated(this.dirty)) return null;
+    if (this.renderer.mayDraw && !this.renderer.mayDraw(this.params, this.camera, this.obs)) return null;
+    this.syncInstrument();
+    const wantOverlay = anyVectorOverlayActive(this.debug);
+    const scene = !snapshot && this.dirty && this.renderer.prepareEdit
+      ? this.renderer.prepareEdit(this.params, this.paramsEpoch, this.interactiveScrub || this.timelinePlaying)
+      : this.params;
+    if (!scene) return null;
+    // Reweighting a meter or developing a negative again uses the same
+    // optical samples. Compare the other inputs as edits may coalesce.
+    // The renderer separately checks ownership of the submitted buffers.
+    const canReuse = !snapshot && !this.refining && !this.continuousRender && scene === this.params;
+    let detectorOnly = canReuse && !this.dirty;
+    if (!detectorOnly) {
+      const {meteringMode, filmDevelopmentMin, filmTemperatureC, ...optics} = this.obs;
+      const view = !snapshot && (film || metering) && scene === this.params
+        ? JSON.stringify([this.paramsEpoch, this.camera, optics, this.debug])
+        : undefined;
+      const patternChanged = meteringMode !== this.lastPattern;
+      const developmentChanged = film && (filmDevelopmentMin !== this.lastDevelopment || filmTemperatureC !== this.lastTemperature);
+      detectorOnly = canReuse && !!view && view === this.lastOpticalView && !!(patternChanged || developmentChanged);
+      // Processing the same negative does not restart metering. Preserve
+      // any existing adaptation window if the camera moved recently.
+      if (film && this.dirty && (!detectorOnly || patternChanged)) {
+        this.adaptUntil = now + .85*5000;
+      }
+      this.lastOpticalView = view;
+      this.lastPattern = meteringMode;
+      this.lastDevelopment = filmDevelopmentMin;
+      this.lastTemperature = filmTemperatureC;
+    }
+    const share = this.lightShare(now, snapshot);
+    this.renderer.lightShare = this.obs.exposureGlide === false ? 1 : share;
+    const tel = this.renderer.render(
+      scene,
+      this.camera,
+      this.obs,
+      wantOverlay,
+      Boolean(this.debug.showCriticalCaustics),
+      this.interactiveScrub,
+      scene === this.params ? this.paramsEpoch : undefined,
+      undefined,
+      snapshot,
+      detectorOnly ? this.lastTelemetry : null,
+      // The session redraws while the dust march refines (telemetry
+      // dustAccumulating), so it may show the first frame of the mean.
+      !snapshot,
+    );
+    // Once at startup, use the interval after the first submission to
+    // prepare the next gallery entry at the actual session quality.
+    if (!this.lastTelemetry && !snapshot && this.renderer.prefetchScenario) {
+      const next = ALL_SCENARIOS[ALL_SCENARIOS.indexOf(this.activeScenario) + 1];
+      if (next && next.family === this.activeScenario.family) {
+        const params = ensureParamDefaults(structuredClone(next.params));
+        const tier = tierBudgets(this.qualityTier);
+        params.qualityTier = this.qualityTier;
+        params.nStellar = tier.nStellarMacro;
+        params.nDustEmit = params.dust > .01 ? tier.nDustMacro : 0;
+        this.renderer.prefetchScenario(params);
+      }
+    }
+    this.lastTelemetry = tel;
+    this.perfMonitor.recordRenderedRafFrame(
+      now,
+      Boolean(tel.hasTimestampQuery),
+      tel.cpuStages,
+      tel.gpuPasses,
+      tel.hierarchy,
+      tel.starfield,
+      tel.activeSplatCount,
+    );
+    this.dirty = scene !== this.params;
+    this.refining =
+      tel.hierarchy.spawnsThisFrame > 0 ||
+      Boolean(tel.dustAccumulating);
+    // The exposure's jump to a new instrument belongs to the first frame that shows it.
+    if (tel.held) this.lightKey = '';
+    if (!tel.held) this.boot.firstFrameMs ??= performance.now();
+    if (!this.refining && !this.dirty) this.boot.settledMs ??= performance.now();
+    return tel;
+  }
+
+  /** Milliseconds from navigation start to the first submitted frame and to the first converged one. */
+  get boot(): {firstFrameMs: number | null; settledMs: number | null} {
+    return this.bootTimes ??= {firstFrameMs: null, settledMs: null};
+  }
+
+  /** The last frame left work to refine over the next frames (LOD spawns, dust mean, star fade-in). */
+  get isRefining(): boolean {
+    return this.refining;
+  }
+
+  get telemetry() {
+    // Readback or device loss can change quality after the last display submission.
+    // Preserve submission identity. Polling the viewer twice must not
+    // signal a new frame while an edit is still waiting for the GPU.
+    return this.lastTelemetry && Object.assign(this.lastTelemetry, this.renderer.telemetry);
+  }
+
+  // ------------------------------------------------------------------ readback
+
+  /** Render the current view offscreen into a planar (3, H, W) linear image at `stage`. */
+  async readback(options?: LinearReadbackOptions): Promise<LinearReadback> {
+
+    const prevScripted = this.scriptedRafActive;
+    this.scriptedRafActive = true;
+    try {
+      const width = Math.max(32, Math.floor(options?.width ?? this.camera.width));
+      const height = Math.max(32, Math.floor(options?.height ?? this.camera.height));
+      const camSnap = { ...this.camera, width, height };
+      const obsSnap: ObsState = {
+        ...this.obs,
+        ...(options?.bandIds ? { bandIds: options.bandIds, surveyPreset: 'custom_bands' } : {}),
+        ...(options?.bandWavelengthsUm ? { bandWavelengthsUm: options.bandWavelengthsUm } : {}),
+      };
+      const grid = renderGrid(this.params, camSnap, obsSnap);
+      const units = readbackUnits(options, grid.pixelScaleArcsec);
+      if (options?.pixelScaleArcsec !== undefined) {
+        const ratio = grid.pixelScaleArcsec / units.pixelScaleArcsec;
+        camSnap.zoom *= ratio;
+        if (camSnap.sensorShortMm) camSnap.sensorShortMm /= ratio;
+        camSnap.fovYDeg = 360 / Math.PI * Math.atan(height * units.pixelScaleArcsec * Math.PI / 1296000);
+      }
+      const planar = await this.renderer.renderSceneLinearReadback(
+        this.params, camSnap, obsSnap, options?.stage, options?.geometryPolicy,
+      );
+      if (options?.stage === 'tauV' || options?.stage === 'tauVColumn') units.fluxUnit = 'dimensionless';
+      return { planar, width, height, stage: options?.stage ?? 'scene', ...units };
+    } finally {
+      this.scriptedRafActive = prevScripted;
+      this.markDirty();
+    }
+  }
+}
+
+export function readbackUnits(options?: Pick<LinearReadbackOptions, 'pixelScaleArcsec'>, derived?: number): ReadbackUnits {
+  const declared = options?.pixelScaleArcsec ?? derived;
+  if (!(typeof declared === 'number' && Number.isFinite(declared) && declared > 0)) {
+    throw new RangeError(`pixelScaleArcsec must be a positive number, got ${String(declared)}`);
+  }
+  return { fluxUnit: 'nMgy/px', pixelScaleArcsec: declared, pixelScaleBasis: options?.pixelScaleArcsec == null ? 'camera' : 'caller-declared' };
+}
+
+/** A readback as page.evaluate can return it: shape, base64 planar float32, stage and units. */
+export interface EncodedReadback extends ReadbackUnits {
+  shape: [number, number, number];
+  b64: string;
+  stage: LinearSceneStage;
+}
+
+export function encodeReadback(r: LinearReadback): EncodedReadback {
+  return {
+    shape: [r.stage === 'tauV' ? 1 : 3, r.height, r.width],
+    b64: planarToBase64(r.planar),
+    stage: r.stage,
+    fluxUnit: r.fluxUnit,
+    pixelScaleArcsec: r.pixelScaleArcsec,
+    pixelScaleBasis: r.pixelScaleBasis,
+  };
+}
+
+function planarToBase64(planar: Float32Array): string {
+  const bytes = new Uint8Array(planar.buffer, planar.byteOffset, planar.byteLength);
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
