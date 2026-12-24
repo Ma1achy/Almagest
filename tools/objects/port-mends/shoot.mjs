@@ -1,6 +1,6 @@
 // Pictures of the real engine in the software WebGPU browser.
 //   node tools/objects/port-mends/shoot.mjs jobs.json OUT [name ...]
-// jobs: [{ name, preset?, params?, obs?, survey?, camera?, look?: { from, at, up, fov }, width, height, eval? }]; `eval` is run in the page with the
+// jobs: [{ name, preset?, params?, obs?, survey?, camera?, look?: { from, at, up, fov }, aim?, width, height, eval? }]; `eval` is run in the page with the
 // session API as `g` after the picture, and its value is written as NAME.json. ALMAGEST_PKG: another checkout to draw. PHASES: samples in a
 // still picture's mean (16 in the engine; 4 judge a shape and take a quarter of the time).
 import fs from 'node:fs';
@@ -53,6 +53,8 @@ try {
       await page.evaluate(() => window.__galaxySession.picture());
       for (let k = 0; k < 600 && !await stands(); k++) await page.waitForTimeout(500);
       if (process.env.VERBOSE) console.log(j.name, 'scene stands', ((Date.now() - start) / 1000).toFixed(0), 's');
+      // aim: JS giving { from, at, up?, fov? } once the scene stands, for a camera beside something it holds.
+      if (j.aim) { j.look = await page.evaluate(`(() => { const g = window.__galaxySession, vt = g.renderer.resources.dustVolume.vt; return (${j.aim}); })()`); if (process.env.VERBOSE) console.log(j.name, JSON.stringify(j.look)); }
       await set(width, height);
       await page.evaluate(async n => { for (let i = 0; i < n; i++) await window.__galaxySession.picture(); }, j.frames ?? 2);
       const data = await page.evaluate(async () => { const c = document.getElementById('galaxy-canvas'), p = await __offscreen.readOffscreen(c), d = document.createElement('canvas'); d.width = p.width; d.height = p.height; d.getContext('2d').putImageData(new ImageData(p.data, p.width, p.height), 0, 0); return d.toDataURL('image/png').split(',')[1]; });

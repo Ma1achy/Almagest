@@ -54,7 +54,7 @@ export class DustShafts {
     const C = GPUShaderStage.COMPUTE, side = SHAFT_SIDE + 2;
     this.slots = Array.from({ length: count }, () => ({ of: null, rows: 0 }));
     this.map = device.createTexture({ label: 'dust shafts', dimension: '3d', format: 'rgba16float', size: [side, side, count * SHAFT_RADII],
-      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     const uniform = (label: string, size: number) => device.createBuffer({ label, size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.seats = uniform('dust shaft seats', 16384);
     this.jobs = uniform('dust shaft pieces', 256 * PIECES);
@@ -120,6 +120,22 @@ export class DustShafts {
     p.setPipeline(this.pipes.light);
     p.setBindGroup(2, this.readGroup);
     return true;
+  }
+  /** Depths by radius over all directions of each source that is ready: mean, least and most (for tests and tools). */
+  async depths(): Promise<{ mean: number[]; least: number[]; most: number[] }[]> {
+    const side = SHAFT_SIDE + 2, row = 256 * Math.ceil(8 * side / 256), layers = this.count * SHAFT_RADII, dev = this.device;
+    const b = dev.createBuffer({ size: row * side * layers, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = dev.createCommandEncoder();
+    enc.copyTextureToBuffer({ texture: this.map }, { buffer: b, bytesPerRow: row, rowsPerImage: side }, [side, side, layers]);
+    dev.queue.submit([enc.finish()]);
+    await b.mapAsync(GPUMapMode.READ);
+    const h = new Uint16Array(b.getMappedRange()), of = (v: number) => (v >> 10 & 31 ? 2 ** ((v >> 10 & 31) - 15) * (1 + (v & 1023) / 1024) : (v & 1023) / 2 ** 24);
+    const out = this.slots.flatMap((s, k) => s.of && s.rows >= side ? [Array.from({ length: SHAFT_RADII }, (_, r) => {
+      const all: number[] = [];
+      for (let y = 1; y <= SHAFT_SIDE; y++) for (let x = 1; x <= SHAFT_SIDE; x++) all.push(of(h[((k * SHAFT_RADII + r) * side + y) * row / 2 + 4 * x]!));
+      return [all.reduce((a, c) => a + c, 0) / all.length, Math.min(...all), Math.max(...all)];
+    })] : []).map(r => ({ mean: r.map(x => x[0]!), least: r.map(x => x[1]!), most: r.map(x => x[2]!) }));
+    b.destroy();
+    return out;
   }
   destroy(): void { this.map.destroy(); this.seats.destroy(); this.jobs.destroy(); }
 }
