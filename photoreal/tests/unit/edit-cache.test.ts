@@ -2,7 +2,7 @@ import { catalogueKey, RenderResources } from '../../src/photometric/renderer';
 import { expect, it } from 'vitest';
 import { EditCache } from '../../src/photometric/scene/edit-cache';
 import { generateProceduralSplats, PRESETS } from '../../src/photometric/procedural';
-import { CameraStarfieldRefiner, generateBaseStars } from '../../src/photometric/subsystems/camera-starfield';
+import { CameraStarfieldRefiner, generateBaseStars, regionStars } from '../../src/photometric/subsystems/camera-starfield';
 
 it('evicts by bytes and recency, including when replacing entries', () => {
   const cache = new EditCache<number>(10, 2);
@@ -44,7 +44,9 @@ it('replays the isolated base catalogue from the pre-dust worker snapshot', () =
   const serial = new CameraStarfieldRefiner(false, 0, 0)
     .setModel('base', data.structureCtx, data.resolvedStarLum1e6LsunR).baseStars;
   expect(serial.length).toBeGreaterThan(0);
-  expect(Buffer.from(serial.buffer).equals(Buffer.from(parallel!.buffer))).toBe(true);
+  // The stars of nebulae follow once the gas is known.
+  expect(Buffer.from(serial.buffer, 0, parallel!.byteLength).equals(Buffer.from(parallel!.buffer))).toBe(true);
+  expect(serial.length - parallel!.length).toBe(regionStars(data.structureCtx).buf.length);
 });
 
 it('notifies a history hit once, outside the input stack, without dispatching', async () => {

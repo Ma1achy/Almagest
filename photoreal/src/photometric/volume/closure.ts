@@ -13,6 +13,7 @@
  * `near` of the page's eye is marched every frame and only the rest is read.
  */
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
+import { DV_HII_READS, DV_READS } from './reads';
 
 const PLANES = 4;            // depth segments (dust-closure.wgsl CL_K)
 const POINTS = 32;           // jitter points in the uniform
@@ -226,6 +227,8 @@ interface Page {
   scale: number;
   obs: GPUBuffer; acc: GPUBuffer; u: GPUBuffer;
   seg: GPUTexture; dist: GPUTexture;
+  /** Its cells of the H II regions' light, and the pass's bindings. */
+  cells: GPUTexture; regions: GPUBindGroup | null;
   /** Marches into its texels, and into the strip; made by `bind` for the scene's table of the dust's own light. */
   buildBg: GPUBindGroup | null; stripBg: GPUBindGroup | null; bind: (table: GPUTexture) => void;
   buildU: GPUBindGroup; readBg: GPUBindGroup; fillU: GPUBindGroup;
@@ -241,6 +244,13 @@ export interface ClosureHost {
   marchLayout: GPUBindGroupLayout; vtLayout: GPUBindGroupLayout;
   /** Makes the table of the dust's own light (starlight-view.wgsl) for this camera's eye, unless it holds it. */
   light: (pass: GPUComputePassEncoder, camera: CameraState) => void;
+  /** The H II regions' light on the dust round them (region_froxel): cells for a picture of w x h, the pass's bindings for a page's camera, and
+   *  the pass. Without a group: the live camera's own cells. */
+  regions: {
+    grid: (w: number, h: number) => { texture: GPUTexture; tile: number };
+    group: (obs: GPUBuffer, acc: GPUBuffer, table: GPUTexture, cells: GPUTexture) => GPUBindGroup;
+    fill: (pass: GPUComputePassEncoder, group?: GPUBindGroup, cells?: GPUTexture) => void;
+  };
   halton: (i: number, b: number) => number;
 }
 export interface ClosureScene {
@@ -259,7 +269,7 @@ export function closurePipes(dev: GPUDevice, host: ClosureHost) {
   const smp = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: V, sampler: { type: 'filtering' } });
   const out = (binding: number, format: GPUTextureFormat): GPUBindGroupLayoutEntry => ({ binding, visibility: V, storageTexture: { access: 'write-only', format, viewDimension: '2d-array' } });
   const buildL = dev.createBindGroupLayout({ label: 'closure build', entries: [buf(0, 'uniform'), buf(1, 'uniform'), buf(6, 'read-only-storage'), smp(9), buf(10, 'read-only-storage'),
-    out(12, 'r32float'), out(30, 'rgba16float'), tex(20, '2d-array'), tex(33, '2d-array'), smp(21), buf(26, 'uniform'), buf(31, 'uniform'), tex(32, '3d')] });
+    out(12, 'r32float'), out(30, 'rgba16float'), tex(20, '2d-array'), tex(33, '2d-array'), smp(21), buf(26, 'uniform'), buf(31, 'uniform'), tex(32, '3d'), tex(34, '3d')] });
   const uL = dev.createBindGroupLayout({ label: 'closure page', entries: [buf(2, 'uniform')] });
   const module = dev.createShaderModule({ code: host.code, label: 'closure march' });
   const constants = { DV_SEGMENTED: 1 };
@@ -315,8 +325,9 @@ export class ClosurePages {
     this.stripU = uniform(U_FLOATS * 4);
     this.stripGroup = dev.createBindGroup({ layout: uL, entries: [{ binding: 2, resource: { buffer: this.stripU } }] });
     const page = (): Page => {
-      const obs = uniform(320), acc = uniform(80), u = uniform(U_FLOATS * 4);
-      dev.queue.writeBuffer(acc, 0, Float32Array.of(0, 0, 0, 1, 0.12, 1, 0, 0));
+      const obs = uniform(320), acc = uniform(96), cells = host.regions.grid(this.pw, this.ph), u = uniform(U_FLOATS * 4);
+      dev.queue.writeBuffer(acc, 0, Float32Array.of(0, 0, 0, 1, 0.12, 1, ...DV_READS));
+      dev.queue.writeBuffer(acc, 80, Float32Array.of(cells.tile, ...DV_HII_READS));
       const seg = dev.createTexture({ label: 'closure light', size: [this.pw, this.ph, PLANES], format: 'rgba16float', usage: usage | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
       const dist = dev.createTexture({ label: 'closure depth', size: [this.pw, this.ph, PLANES], format: 'r32float', usage: usage | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
       const bg = (l: GPUBindGroupLayout, e: [number, GPUBindingResource][]) => dev.createBindGroup({ layout: l, entries: e.map(([binding, resource]) => ({ binding, resource })) });
@@ -325,10 +336,10 @@ export class ClosurePages {
         ...out.map((t, i): [number, GPUBindingResource] => [4 + i, t.createView()]), ...old.map((t, i): [number, GPUBindingResource] => [9 + i, t.createView()])]);
       const group2 = bg(uL, [[2, { buffer: u }]]);
       const build = (table: GPUTexture, d: GPUTexture, s: GPUTexture) => bg(buildL, [[0, { buffer: obs }], [1, { buffer: scene.clip }], [6, { buffer: scene.emit }], [9, scene.sampler], [10, { buffer: scene.peak }],
-        [12, d.createView(arr)], [30, s.createView(arr)], [20, scene.starMap.createView()], [33, scene.starLayers.createView()], [21, scene.mapSampler], [26, { buffer: acc }], [31, { buffer: scene.blue }], [32, table.createView()]]);
+        [12, d.createView(arr)], [30, s.createView(arr)], [20, scene.starMap.createView()], [33, scene.starLayers.createView()], [21, scene.mapSampler], [26, { buffer: acc }], [31, { buffer: scene.blue }], [32, table.createView()], [34, cells.texture.createView()]]);
       const p: Page = {
-        camera: null, key: '', points: 0, tent: false, rows: [], pairs: 1, done: 0, lead: 0, need: [0, 0, 0, 0], plane: [0, 0, 1], cuts: CUTS, scale: 1, obs, acc, u, seg, dist,
-        buildBg: null, stripBg: null, bind: (table) => { p.buildBg = build(table, dist, seg); p.stripBg = build(table, this.strip.dist, this.strip.seg); },
+        camera: null, key: '', points: 0, tent: false, rows: [], pairs: 1, done: 0, lead: 0, need: [0, 0, 0, 0], plane: [0, 0, 1], cuts: CUTS, scale: 1, obs, acc, u, seg, dist, cells: cells.texture, regions: null,
+        buildBg: null, stripBg: null, bind: (table) => { p.regions = host.regions.group(obs, acc, table, cells.texture); p.buildBg = build(table, dist, seg); p.stripBg = build(table, this.strip.dist, this.strip.seg); },
         buildU: group2, fillU: group2,
         readBg: read(this.shown, scene.oldPlanes), oldBg: read(scene.oldPlanes, this.shown),
       };
@@ -336,8 +347,10 @@ export class ClosurePages {
     };
     this.front = page(); this.back = page();
     this.light = host.light;
+    this.fillRegions = host.regions.fill;
   }
   private readonly light: ClosureHost['light'];
+  private readonly fillRegions: ClosureHost['regions']['fill'];
   private readonly strip: { seg: GPUTexture; dist: GPUTexture };
   private readonly stripU: GPUBuffer;
   private readonly stripGroup: GPUBindGroup;
@@ -348,7 +361,7 @@ export class ClosurePages {
   destroy(): void {
     for (const t of [...this.shown, this.strip.seg, this.strip.dist]) t.destroy();
     this.stripU.destroy();
-    for (const p of [this.front, this.back]) { for (const t of [p.seg, p.dist]) t.destroy(); for (const b of [p.obs, p.acc, p.u]) b.destroy(); }
+    for (const p of [this.front, this.back]) { for (const t of [p.seg, p.dist, p.cells]) t.destroy(); for (const b of [p.obs, p.acc, p.u]) b.destroy(); }
   }
   /** Bytes of the pages and planes. */
   get bytes(): number { return PLANES * this.pw * (2 * this.ph + this.strip.seg.height) * 12 + 3 * this.w * this.h * 16; }
@@ -415,6 +428,8 @@ export class ClosurePages {
     const n = p.rows[i]! - (p.rows[i - 1] ?? 0);
     if (!n) return;
     this.light(pass, p.camera!);
+    // Every slice of a page reads the cells its first one filled.
+    if (i === 0 || !(p.rows[i - 1] ?? 0)) this.fillRegions(pass, p.regions!, p.cells);
     pass.setBindGroup(0, strip ? p.stripBg : p.buildBg); pass.setBindGroup(1, vt); pass.setBindGroup(2, strip ? this.stripGroup : p.buildU);
     pass.setPipeline(this.buildPipe);
     pass.dispatchWorkgroups(Math.ceil(this.pw / 16), n);
@@ -531,6 +546,8 @@ export class ClosurePages {
       }
     }
     const inside = !distant(this.front.camera!), fills = !this.covers(camera);
+    // Rays marched for this camera read its own cells.
+    if (inside || fills) this.fillRegions(pass);
     if (inside) {
       // Near dust is lit for this eye. A distant one's direction to the dust hardly differs from its page's.
       this.light(pass, camera);

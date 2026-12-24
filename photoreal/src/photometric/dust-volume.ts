@@ -17,9 +17,10 @@ import { LAYER_MAP, starLayerFace } from './physics/stellar-layers';
 import { stellarPattern, NEAR_ROWS, STELLAR_PATTERN_FLOATS } from './stellar-volume';
 import type { GalaxyStructureContext } from './subsystems/galaxy-field';
 import { GpuClock, bandRows, marchGroups, marchPlan, type BandPart, type SubmitCut } from './gpu/submit-budget';
-import { lightLayers, LAYER_PEAK_WORDS, MAX_LIGHT_LAYERS } from './light-layers';
+import { lightLayers, LAYER_PEAK_WORDS, LAYER_NEBULA_WORDS, LAYER_SPECTRA_WORDS, MAX_LIGHT_LAYERS } from './light-layers';
 import { VtHost, type GalaxyBands, type VtSceneInput } from './volume/host';
 import { CLOSURE_DEFAULTS, closureOptions, ClosurePages, closurePipes, usable, type ClosurePipes } from './volume/closure';
+import { DV_HII_READS, DV_READS } from './volume/reads';
 
 export const DV_N = 128;
 export const DV_NZ = 64;
@@ -91,7 +92,7 @@ type MarchKernels = Record<keyof typeof KERNELS, GPUComputePipeline>;
 interface LayerSet {
   key: string;
   /** Packet emission, band spectra with opacities, and the dust's own light of every layer. */
-  emit: GPUBuffer; peak: GPUBuffer; table: GPUTexture;
+  emit: GPUBuffer; peak: GPUBuffer; table: GPUTexture; regions: GPUTexture;
   /** tau and emission per layer. */
   out: GPUTexture;
   bg: GPUBindGroup | null;
@@ -113,11 +114,6 @@ export const SPECTRA_SLICES = 32;
  * pixel block, rotated per texel by blue noise; then the march holds.
  */
 export const DV_ACC_FRAMES = 16;
-/**
- * Share of the picture a dust read may carry, and most reads a step (dust-volume-march.wgsl dv_reads). One read a step until the films
- * are judged; [.03, 64] is the candidate: twice the reads, and the plane's light within 3 % instead of 16 % too bright.
- */
-export const DV_READS = [.03, 1] as const;
 /**
  * Still frames before the running mean starts. A drag that updates the
  * camera every second or third display frame then shows frame 0 every
@@ -249,6 +245,15 @@ export class DustVolume {
   private hiddenKey = '0,0,0,0,0,0,0,0';
   /** The eye's starlight table must be made before the next march dispatch (the camera, bands or tree may have changed). */
   private lightDirty = true;
+  /**
+   * The H II regions' light on the dust round them (dust-volume-march.wgsl region_froxel): `cells` across the picture, `slices` in log
+   * distance; `tile`: half-resolution texels a cell.
+   */
+  regionCells = { cells: 48, slices: 128, tile: 16 };
+  private regionTex: GPUTexture | null = null;
+  private regionLayout: GPUBindGroupLayout | null = null;
+  private regionPipe: GPUComputePipeline | null = null;
+  private regionBg: GPUBindGroup | null = null;
   /** The table the march bind groups hold. */
   private lightBound: GPUTexture | null = null;
   /** Counts deposits: the populations' band light changed. */
@@ -487,16 +492,20 @@ export class DustVolume {
       buf(26, 'uniform'),
       tex(27, 'unfilterable-float', '2d'), tex(28, 'unfilterable-float', '2d'), tex(29, 'unfilterable-float', '2d'),
       store(30), buf(31, 'uniform'),
-      tex(32, 'float', '3d'),
+      tex(32, 'float', '3d'), tex(34, 'float', '3d'),
     ];
     this.marchLayout = device.createBindGroupLayout({ label: 'dust march', entries: marchEntries });
     this.layersLayout = device.createBindGroupLayout({ label: 'dust march, layers', entries: marchEntries.map(e => e.binding === 14
       ? { ...e, storageTexture: { ...e.storageTexture!, viewDimension: '2d-array' } } : e) });
+    this.regionLayout = device.createBindGroupLayout({ label: 'region froxel', entries: [
+      buf(0, 'uniform'), buf(10, 'read-only-storage'), buf(26, 'uniform'), { binding: 9, visibility: C, sampler: { type: 'filtering' } }, tex(32, 'float', '3d'),
+      { binding: 35, visibility: C, storageTexture: { access: 'write-only', format: 'rgba16float', viewDimension: '3d' } },
+    ] });
     this.bandLayout = device.createBindGroupLayout({ label: 'dust march band', entries: [buf(0, 'uniform')] });
     this.ksBandLayout = device.createBindGroupLayout({ label: 'dust march ks band', entries: [buf(0, 'uniform'), buf(1, 'storage')] });
     this.spatialPipe = pipe(shaders.spatial);
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
-      const b = device.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      const b = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // cfg: the field filter as a fraction of the step (an eighth on the
       // resolved first frame, a thirty-third on averaged frames); step scale 1;
       // how often a step's dust is read.
@@ -601,6 +610,11 @@ export class DustVolume {
     this.depth?.destroy();
     this.depth = this.device!.createTexture({ size: [w, h, 1], format: 'rgba32float',
       usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
+    this.regionTex?.destroy();
+    const cells = this.regionGrid(w, h);
+    this.regionTex = cells.texture;
+    this.regionCells.tile = cells.tile;
+    for (const b of this.accBufs) this.device!.queue.writeBuffer(b, 80, Float32Array.of(cells.tile, ...DV_HII_READS));
     this.halfW = w;
     this.halfH = h;
     this.ensureKsBuffers(w, h);
@@ -649,6 +663,7 @@ export class DustVolume {
     for (const k of this.kept.values()) k.key = '';
     this.fresh.clear();
     if (this.layerSet) this.layerSet.bg = null;
+    this.regionBg = null;
     this.spectraBg = null;
     this.marchBgs = [];
     this.tentBg = null;
@@ -690,6 +705,8 @@ export class DustVolume {
         layout: ksLayout,
         compute: { module, entryPoint },
       });
+      this.regionPipe = dev.createComputePipeline({ label: 'region froxel',
+        layout: dev.createPipelineLayout({ bindGroupLayouts: [this.regionLayout!, this.vt.layout] }), compute: { module, entryPoint: 'region_froxel' } });
       const prepMod = dev.createShaderModule({ code: KS_PREP_WGSL, label: 'ks prep' });
       const prepLayout = dev.createBindGroupLayout({ label: 'ks prep', entries: [
         { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'storage' } },
@@ -706,7 +723,9 @@ export class DustVolume {
       this.pages?.destroy();
       this.paged = false;
       const host = { code: this.closureCode.march, readCode: this.closureCode.read, marchLayout: this.marchLayout!, vtLayout: this.vt.layout, halton,
-        light: (p: GPUComputePassEncoder, camera: CameraState) => this.lightTable(p, camera) };
+        light: (p: GPUComputePassEncoder, camera: CameraState) => this.lightTable(p, camera),
+        regions: { grid: (w: number, h: number) => this.regionGrid(w, h), group: (obs: GPUBuffer, acc: GPUBuffer, table: GPUTexture, cells: GPUTexture) => this.regionGroup(obs, acc, table, cells),
+          fill: (p: GPUComputePassEncoder, group?: GPUBindGroup, cells?: GPUTexture) => this.fillRegions(p, group ?? this.regionBg!, cells ?? this.regionTex!) } };
       this.pages = new ClosurePages(dev, this.halfW, this.halfH, host,
         { clip: this.clipBuf, emit: this.dustEmit!, sampler: this.sampler!, peak: this.starPeak!, starMap: this.starMap!, starLayers: this.starLayers!, mapSampler: this.mapSampler!, blue: this.blue!, nearPlanes: this.mean, oldPlanes: this.half }, this.closurePipes ??= closurePipes(dev, host), this.closure);
     }
@@ -733,6 +752,7 @@ export class DustVolume {
     this.lightDirty = true;
     const table = this.lightBound = this.vt!.eyeLight;
     if (this.layerSet) this.layerSet.bg = null;
+    this.regionBg = this.regionGroup(this.obsBuffer!, this.accBufs[0]!, table, this.regionTex!);
     this.front = null;
     this.marchBgs = this.accBufs.map((acc, phase) => {
       const [out, prev] = phase < 2 ? [this.mean, this.half] : [this.half, this.mean];
@@ -792,13 +812,34 @@ export class DustVolume {
       { binding: 31, resource: { buffer: this.blue! } },
       { binding: 30, resource: this.depth!.createView() },
       { binding: 32, resource: table.createView() },
+      { binding: 34, resource: (table === this.layerSet?.table ? this.layerSet.regions : this.regionTex!).createView() },
     ] });
+  }
+
+  /** Cells for the regions' light over a picture of w x h half-resolution texels, and how many texels each is across. */
+  regionGrid(w: number, h: number): { texture: GPUTexture; tile: number } {
+    const tile = Math.max(1, Math.ceil(w / this.regionCells.cells));
+    return { tile, texture: this.device!.createTexture({ label: 'region froxel', dimension: '3d', format: 'rgba16float', size: [Math.ceil(w / tile), Math.ceil(h / tile), this.regionCells.slices],
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC }) };
+  }
+  /** The pass's bindings for one camera (obs) and its cells (acc.cell). */
+  private regionGroup(obs: GPUBuffer, acc: GPUBuffer, table: GPUTexture, cells: GPUTexture): GPUBindGroup {
+    return this.device!.createBindGroup({ layout: this.regionLayout!, entries: [{ binding: 0, resource: { buffer: obs } }, { binding: 10, resource: { buffer: this.starPeak! } },
+      { binding: 26, resource: { buffer: acc } }, { binding: 9, resource: this.sampler! }, { binding: 32, resource: table.createView() }, { binding: 35, resource: cells.createView() }] });
+  }
+  /** Fill the cells, once a camera and set of bands, after the starlight table of the same eye. Nothing where no galaxy has regions. */
+  private fillRegions(p: GPUComputePassEncoder, group: GPUBindGroup, cells: GPUTexture): void {
+    if (!this.regionPipe || !this.vt!.regions) return;
+    p.setPipeline(this.regionPipe);
+    p.setBindGroup(0, group);
+    p.setBindGroup(1, this.vt!.bindGroup()!);
+    p.dispatchWorkgroups(Math.ceil(cells.width / 8), Math.ceil(cells.height / 8), cells.depthOrArrayLayers);
   }
 
   private freeLayerSet(): void {
     const s = this.layerSet;
     if (!s) return;
-    s.emit.destroy(); s.peak.destroy(); s.table.destroy(); s.out.destroy();
+    s.emit.destroy(); s.peak.destroy(); s.table.destroy(); s.regions.destroy(); s.out.destroy();
     this.layerSet = null;
   }
 
@@ -830,6 +871,8 @@ export class DustVolume {
         peak: dev.createBuffer({ label: 'layer spectra', size: n * LAYER_PEAK_WORDS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }),
         table: dev.createTexture({ label: 'layer starlight on dust', dimension: '3d', format: 'rgba16float',
           size: [eye.width, eye.height, n * eye.depthOrArrayLayers], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }),
+        regions: dev.createTexture({ label: 'layer region froxels', dimension: '3d', format: 'rgba16float',
+          size: [this.regionTex!.width, this.regionTex!.height, n * this.regionTex!.depthOrArrayLayers], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }),
         out: dev.createTexture({ label: 'layer light', format: 'rgba32float', size: [this.halfW, this.halfH, n],
           usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC }),
       };
@@ -875,8 +918,12 @@ export class DustVolume {
       p.end();
       enc.copyTextureToTexture({ texture: eye }, { texture: set.table, origin: [0, 0, i * eye.depthOrArrayLayers] },
         [eye.width, eye.height, eye.depthOrArrayLayers]);
+      const cells = this.regionTex!;
+      enc.copyTextureToTexture({ texture: cells }, { texture: set.regions, origin: [0, 0, i * cells.depthOrArrayLayers] }, [cells.width, cells.height, cells.depthOrArrayLayers]);
       if (activeSlots) enc.copyBufferToBuffer(this.dustEmit!, 0, set.emit, i * this.emitCap * 32, activeSlots * 32);
-      enc.copyBufferToBuffer(this.starPeak!, 0, set.peak, 4 * i * LAYER_PEAK_WORDS, 4 * LAYER_PEAK_WORDS);
+      const words = 4 * i * LAYER_PEAK_WORDS;
+      enc.copyBufferToBuffer(this.starPeak!, 0, set.peak, words, 4 * LAYER_SPECTRA_WORDS);
+      this.vt!.copyNebula(enc, layer < 0 ? 0 : layer + 1, set.peak, words + 4 * LAYER_NEBULA_WORDS);
       return key;
     });
     const { set, pipes } = this.layersReady(layers.length)!;
@@ -1021,7 +1068,10 @@ export class DustVolume {
   private lightTable(p: GPUComputePassEncoder, camera?: CameraState): void {
     // A page's light holds while it is marched, whatever this frame's own camera deposits.
     if (camera) this.vt!.lightFrame(p, this.starPeak!, `page|${this.closureKey}`, cameraEye(camera));
-    else this.vt!.lightFrame(p, this.starPeak!, `${this.deposits}|${this.marchKeyIn}`, this.eye);
+    else {
+      this.vt!.lightFrame(p, this.starPeak!, `${this.deposits}|${this.marchKeyIn}`, this.eye);
+      this.fillRegions(p, this.regionBg!, this.regionTex!);
+    }
   }
 
   /** The march's bind groups again when a new scene brings its own starlight table. */

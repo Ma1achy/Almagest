@@ -415,7 +415,9 @@ fn digGather(@builtin(global_invocation_id) id: vec3u) {
       total += w;
     }
   }
-  dig[id.x * m + id.y] = sum / total * digRing(id.x, m, n).y * rows[id.x * b].emission.x;
+  // The second half holds what each region leaks, until digSpread fills it.
+  let c = id.x * m + id.y;
+  dig[c] = sum / total * digRing(id.x, m, n).y * rows[id.x * b].emission.x + dig[m * m + c];
 }
 @compute @workgroup_size(8, 8)
 fn digSpread(@builtin(global_invocation_id) id: vec3u) {

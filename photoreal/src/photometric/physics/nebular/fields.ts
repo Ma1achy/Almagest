@@ -2,8 +2,8 @@ import grid from '../data/nebular-lines.json';
 import sedTable from '../../default_sed_v2.json';
 import dustIr from '../data/dust-ir.json';
 import { ELEMENTS, MASS, composition, depletionStrength, type Element } from '../abundances';
-import { alphaB, bandMean, caseBPerPhoton, lineFilterWeight } from '../gas/lines';
-import { continuumOverHa, electronTemperature, nebularLines, nebularRestUm, stromgrenLogU } from '../gas/nebula';
+import { bandMean, caseBPerPhoton, lineFilterWeight } from '../gas/lines';
+import { continuumOverHa, gridLogU, nebularLines, nebularRestUm, stromgrenLogU } from '../gas/nebula';
 
 // Field contracts for the brick volume (BRICKS.md sections 4-5, 7): the
 // shared composition and the nebular state as functions of position-local
@@ -114,8 +114,8 @@ export type NebSystem = [hiiLogU: number, hiiAgeYr: number, digLogU: number, dig
 /** Q-weighted mean log U of a set of regions (Q s^-1, n_e cm^-3): the smooth remainder's state. */
 export function meanLogU(regions: { q: number; neCm3: number }[]) {
   let s = 0, w = 0;
-  for (const r of regions) if (r.q > 0) { s += r.q * stromgrenLogU(r.q, r.neCm3); w += r.q; }
-  return w > 0 ? s / w : stromgrenLogU(1e50, 10);
+  for (const r of regions) if (r.q > 0) { s += r.q * gridLogU(stromgrenLogU(r.q, r.neCm3)); w += r.q; }
+  return w > 0 ? s / w : gridLogU(stromgrenLogU(1e50, 10));
 }
 
 /**
@@ -201,7 +201,8 @@ export function nebEmit3(table: Float32Array, units: number, neb: [number, numbe
  *   ~0.3 (Inoue 2001 [recall]);
  * - escape: leaving the galaxy, a few per cent in local discs [recall];
  * - dig: of the photons H absorbs, the share outside H II regions; the DIG
- *   carries ~0.4 of disc Hα (Oey et al. 2007, SINGG [recall]).
+ *   carries ~0.4 of disc Hα in M31 (Walterbos & Braun 1994 [recall]) and
+ *   M33 (Hoopes & Walterbos 2000 [recall]).
  * (1 - 0.3)(1 - 0.05) = 0.665 of Q recombines: Hα/SFR is 0.665 of KE12's
  * all-absorbed value by construction (the G9 consistency gate).
  */
@@ -216,50 +217,6 @@ export function recombinationFromQ(q: number, teK = 1e4, neCm3 = 100) {
   const absorbed = q * (1 - ION_FATE.dustInHii) * (1 - ION_FATE.escape);
   const perPhoton = caseBPerPhoton('Ha', teK, neCm3);
   return { hii: absorbed * (1 - ION_FATE.dig) * perPhoton, dig: absorbed * ION_FATE.dig * perPhoton };
-}
-
-/**
- * Clusters above this Q become H II shell prims; the rest stay in the smooth
- * Q (POPULATIONS.md 3.5). About one O7 V star (Martins et al. 2005 [recall]).
- */
-export const HII_PRIM_MIN_Q = 1e49;
-
-// ----------------------------------------------------------- H II shells
-
-export interface HiiShell {
-  /** Inner (wind cavity) and outer ionised radii, pc. */
-  rInPc: number; rOutPc: number;
-  q: number; neCm3: number; teK: number; oh: number; ageYr: number; logU: number;
-  /** Hα volume emissivity in the shell, erg s^-1 cm^-3. */
-  jHa: number;
-}
-
-const PC_CM = 3.085677581e18;
-
-/**
- * An H II region as an analytic shell prim (BRICKS.md 4.5): the ionised gas
- * fills the volume a Strömgren sphere would, outside the wind-blown cavity
- * (Weaver et al. 1977 similarity, R ~ (L/rho)^0.2 t^0.6, as hii-nebulae.ts),
- * so total recombinations equal Q at any cavity size. Uniform n_e in the
- * shell; T_e from the gas-phase O/H of ionised gas.
- */
-export function hiiShell(q: number, neCm3: number, oh: number, ageYr: number, gasOHIonised: number): HiiShell {
-  const teK = electronTemperature(gasOHIonised);
-  const alpha = alphaB(teK, neCm3);
-  const rS = Math.cbrt(3 * q / (4 * Math.PI * alpha * neCm3 * neCm3)) / PC_CM;
-  const rIn = 28 * (q / 1e49 / neCm3) ** 0.2 * (ageYr / 1e6) ** 0.6;
-  const rOut = Math.cbrt(rIn ** 3 + rS ** 3);
-  // U at the ionisation front of the shell: Q / (4 pi R_out^2 n c).
-  const logU = Math.log10(q / (4 * Math.PI * (rOut * PC_CM) ** 2 * neCm3 * 2.99792458e10));
-  const jHa = caseBPerPhoton('Ha', teK, neCm3) * alpha * neCm3 * neCm3;
-  return { rInPc: rIn, rOutPc: rOut, q, neCm3, teK, oh, ageYr, logU, jHa };
-}
-
-/** Chord length (pc) through the shell at impact parameter b (pc). */
-export function shellChord(s: Pick<HiiShell, 'rInPc' | 'rOutPc'>, bPc: number) {
-  const outer = Math.sqrt(Math.max(s.rOutPc ** 2 - bPc * bPc, 0));
-  const inner = Math.sqrt(Math.max(s.rInPc ** 2 - bPc * bPc, 0));
-  return 2 * (outer - inner);
 }
 
 // ------------------------------------------------------ dust IR emission (S4)

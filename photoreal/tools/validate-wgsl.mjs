@@ -68,7 +68,7 @@ const EXPECTED_STRUCT_SIZES = {
   ObsUniform: 320,
   VolumetricUniform: 1024,
   RosseSample: 32,
-  VtNode: 64,
+  VtNode: 80,
   VtSystem: 224,
   VtPrim: 96,
   VtFrame: 48,

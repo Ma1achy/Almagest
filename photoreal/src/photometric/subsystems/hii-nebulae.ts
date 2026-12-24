@@ -44,10 +44,14 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   const bubbles: GalaxyStructureContext['superbubbles'] = [];
   // The gas sets the rate. The slider only hides the regions near 0, as it does their stars (scene/populations.ts).
   const rate = absorbedRate(gas, smoothstep01(0, .05, activity));
+  // Regions with a map of their own (ctx.hii) give their own light; the packets keep the share too small for one.
+  const unmapped = ctx.hii ? ctx.hii.smoothQ / Math.max(ctx.hii.q, 1) : 1;
+  // ... and so do the stars of their clusters, which are far smaller than a packet.
+  const loose = 1 - (ctx.hii?.massShare ?? 0);
+  const ledger = gas.ionised = { photons: 0, diffuse: 0, ha: 0, hb: 0, hydrogen: 0, mapped: 0, mappedStars: 0 };
   const reynolds = gas.tables.profiles.ring !== undefined;
   // The regions within 1 kpc of the Sun are the measured ones; a drawn one there would count twice.
   const measured = reynolds ? Math.min(1, gas.frame.params.localIsm ?? 0) : 0;
-  const ledger = gas.ionised = { photons: 0, diffuse: 0, ha: 0, hb: 0, hydrogen: 0 };
   for (const donor of donors) {
     if (donor.id.candidateIndex >= ranks || sites.length >= count) break;
     if (donor.logAgeYr >= 6 + Math.log10(12)) continue;
@@ -74,6 +78,24 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   const wim = regions.reduce((a, r) => a + (r.diffuse ? r.share : 0), 0);
   const local = regions.reduce((a, r) => a + (r.diffuse ? 0 : r.share), 0);
   let lineBudget = 0;
+  // Photons that escape the mapped regions ionise the diffuse gas; the total stays with the star-formation rate.
+  const diffuseOf = (age: number) => reynolds ? DIG_FRACTION : .10 + .25 * smoothstep01(1, 6, age);
+  const ages = (age: number) => Math.log10(1 + 2 * Math.tanh((age - 1) / 2)) + 6;
+  const budget = { photons: 0, regions: 0, diffuse: 0, away: 0, stay: 0 };
+  for (const [i, s] of sites.entries()) {
+    const share = s.weight / photons, away = diffuseOf(s.ageMyr), line = light * share * nebularFraction(rate * share, light * share, ages(s.ageMyr), s.logZ);
+    // A site with one packet has nowhere to send them.
+    const alone = Math.floor(limit / parents) + Number(i < limit % parents) < 2;
+    budget.photons += alone ? 0 : share * (1 - away) * (1 - unmapped);
+    budget.regions += alone ? 0 : line * (1 - away) * (1 - unmapped);
+    budget.diffuse += alone ? 0 : line * away;
+    budget.away += alone ? 0 : share * away;
+    budget.stay += alone ? 0 : share * (1 - away);
+  }
+  const inRegions = budget.photons > 0 ? Math.min(1 + .9 * budget.diffuse / budget.regions, ctx.hii!.usedQ / rate / budget.photons) : 1;
+  // What dust takes inside the regions lights no gas anywhere: the diffuse layer gets only what leaves them.
+  const inDiffuse = ctx.hii && budget.away > 0 ? ctx.hii.diffuseQ / rate / budget.away : 1;
+  const inSmooth = ctx.hii && budget.away > 0 ? ctx.hii.smoothUsed / rate / Math.max(budget.stay, 1e-30) : unmapped;
   function record(q: number, density: number, diffuse: boolean) {
     const line = recombination(q, density);
     ledger.photons += q;
@@ -92,11 +114,11 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
     // A complex forms stars over the lifetime of the expanding shell.
     // Its emitting skin samples recent births. Keep the donor clock
     // for drift, survival, wind radius and the cleared population.
-    const logAge = Math.log10(1 + 2 * Math.tanh((s.ageMyr - 1) / 2)) + 6;
+    const logAge = ages(s.ageMyr);
     const lum = light * share;
     const fNeb = nebularFraction(rate * share, lum, logAge, s.logZ);
     lineBudget += lum * fNeb;
-    const diffuse = reynolds ? DIG_FRACTION : .10 + .25 * smoothstep01(1, 6, s.ageMyr);
+    const diffuse = diffuseOf(s.ageMyr);
     // Complex spacing follows the mean gas density. Individual compact
     // fronts form in denser clumps within it, with fixed scatter per rank.
     const radius = stromgrenPc(s.q * (1 - diffuse), s.density);
@@ -129,8 +151,12 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // Escaping ionising photons carry no coeval stars into the DIG.
       const stars = parts === 1 ? 1 : dig ? 0 : parts < 4 ? compact :
         j === 2 ? cleared : (1 - cleared) * compact / (1 - tertiary);
-      const lineLight = fNeb * fraction;
-      const packetLight = lineLight + (1 - fNeb) * stars;
+      const lineLight = fNeb * fraction * (dig ? inDiffuse : inSmooth);
+      const packetLight = lineLight + (1 - fNeb) * stars * loose;
+      const kept = parts === 1 ? 1 : inRegions;
+      if (!dig) ledger.mapped += lum * fNeb * fraction * (1 - unmapped) * kept;
+      // The stars' own light: that of their lines is not taken out of it.
+      ledger.mappedStars += lum * stars * (1 - loose);
       const q = rate * share * fraction;
       const scatter = randF32(ctx.params.seed, STREAM_PHOTO_KNOTS, 50000 + s.id, j + 8);
       // A porous primary front spans lower effective densities than
@@ -138,7 +164,7 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
       // solution, keeping the photon allocation independent of density.
       const clump = 2 ** ((j === 1 ? -.25 : -1.25) + 3.4 * scatter);
       const density = dig ? .2 : s.density * clump;
-      record(q, density, dig);
+      record(q * (dig ? inDiffuse : inSmooth + (1 - unmapped) * kept), density, dig);
       // A parent represents a complex, not one Strömgren sphere.
       // Place neighbouring ionisation fronts a few diameters apart
       // along the local arm. Cap the scale at a giant complex and
@@ -180,8 +206,9 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
           z: s.z + rise / pc + slope * dx, sx, sy, sz: dig ? (reynolds ? diffuseSigma : 85) / pc : spread / stretch,
           qx: orientation[0], qy: orientation[1], qz: orientation[2], qw: orientation[3],
           lum1e6Lsun: lum * packetLight / packets, u0: !dig && j === 2 ? 6 + Math.log10(s.ageMyr + lag) : logAge, u1: s.logZ,
-          // As for dust, detail >= 2 tags gas-backed compact radii.
-          tauV0: 0, microDetail: dig ? .1 : 2.85, dustOrNeb: packetLight ? lineLight / packetLight : 0,
+          // As for dust, detail >= 2 tags gas-backed compact radii. Where regions have maps, what is left
+          // belongs to no visible object: it joins the smooth young layer.
+          tauV0: 0, microDetail: dig || ctx.hii ? .1 : 2.85, dustOrNeb: packetLight ? lineLight / packetLight : 0,
           clsId: 2, component: SplatComponent.CLUMP, archetype: SplatArchetype.HII_NEBULA,
           isDustExtinction: false, seedId: 50000 + 4 * s.id + j + 4 * ranks * k,
         });
@@ -191,13 +218,13 @@ function emitIonisedGas(writer: SplatBufferWriter, ctx: GalaxyStructureContext, 
   // Move line light only. Continuum, donor ages and the mechanical
   // feedback catalogue stay with the parent associations.
   for (const [i, r] of regions.entries()) {
-    const q = r.share * rate;
+    const share = r.share * (r.diffuse ? inDiffuse : 1), q = share * rate;
     const volume = (Math.sqrt(2 * Math.PI) * r.sigma * pc * PC_CM) ** 3;
     const density = r.diffuse ? .2 : Math.sqrt(q / (ALPHA_B * volume));
     record(q, density, r.diffuse);
     writer.emit({
       x: r.x, y: r.y, z: r.z, sx: r.sigma, sy: r.sigma, sz: r.vertical,
-      qx: 0, qy: 0, qz: 0, qw: 1, lum1e6Lsun: lineBudget * r.share,
+      qx: 0, qy: 0, qz: 0, qw: 1, lum1e6Lsun: lineBudget * share,
       // These smooth recombination kernels use the emissivity grid. The march
       // integrates them through dust without applying the neutral cavity.
       u0: 6.3, u1: 0, tauV0: 0, microDetail: 0, dustOrNeb: 1,

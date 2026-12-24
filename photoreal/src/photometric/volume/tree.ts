@@ -125,11 +125,26 @@ export class VtTree {
   split(n: number): number {
     const existing = this.word(n, VtNodeWord.child);
     if (existing) return existing;
+    const first = this.kids(n);
+    this.setWord(n, VtNodeWord.child, first);
+    return first;
+  }
+
+  /** The children as the stored sum alone reads them: there, but unseen by the dust until it splits the node too. */
+  splitSum(n: number): number {
+    const existing = this.word(n, VtNodeWord.child) || this.word(n, VtNodeWord.sumChild);
+    if (existing) return existing;
+    const first = this.kids(n);
+    this.setWord(n, VtNodeWord.sumChild, first);
+    return first;
+  }
+
+  private kids(n: number): number {
+    if (this.word(n, VtNodeWord.sumChild)) return this.word(n, VtNodeWord.sumChild);
     const first = this.count;
     this.grow(first + 8);
     const [x, y, z] = this.cell(n), l = this.level(n) + 1;
     for (let o = 0; o < 8; o++) this.init(this.count++, l, 2 * x + (o & 1), 2 * y + ((o >> 1) & 1), 2 * z + ((o >> 2) & 1), n);
-    this.setWord(n, VtNodeWord.child, first);
     return first;
   }
 

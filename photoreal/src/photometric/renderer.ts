@@ -19,7 +19,7 @@ import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { seenObs, galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { MAX_SYSTEMS, type VtDebugNode } from './volume/host';
 import { VT_IDENTITY } from './volume/placement';
-import { VT_SAMPLER_WGSL } from './volume/fill';
+import { VT_MARCH_WGSL } from './volume/fill';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
 import { type GpuContext, type Lease, sanitiseSplats } from './gpu/context';
@@ -51,10 +51,10 @@ import dustKnotsWgsl from '../shaders/photometric/dust-knots.wgsl?raw';
 import dustVolumeCommonWgsl from '../shaders/photometric/dust-volume-common.wgsl?raw';
 import dustVolumeJitterWgsl from '../shaders/photometric/dust-volume-jitter.wgsl?raw';
 import dustVolumeIntegrateWgsl from '../shaders/photometric/dust-volume-integrate.wgsl?raw';
-import dustReadsWgsl from '../shaders/photometric/dust-reads.wgsl?raw';
 import stellarFieldWgsl from '../shaders/photometric/stellar-field.wgsl?raw';
 import stellarSpectraWgsl from '../shaders/photometric/stellar-spectra.wgsl?raw';
 import stellarSourceWgsl from '../shaders/photometric/stellar-source.wgsl?raw';
+import dustReadsWgsl from '../shaders/photometric/dust-reads.wgsl?raw';
 import dustVolumeMarchWgsl from '../shaders/photometric/dust-volume-march.wgsl?raw';
 import dustVolumeSpatialWgsl from '../shaders/photometric/dust-volume-spatial.wgsl?raw';
 import dustClosureWgsl from '../shaders/photometric/dust-closure.wgsl?raw';
@@ -136,7 +136,7 @@ import {
   galaxyRedshifts,
   observationAt,
   idealSpectralView,
-  compileLineTapLut,
+  compileLineTapLut, nebularGroupLight, youngLight,
   displayStretch,
   transportKey,
   lineTapWavelengthsUm,
@@ -170,6 +170,7 @@ import {
   VolumetricLightingCompiler,
 } from './volumetric-lighting';
 
+/** A pass's shader with every file it imports. A new import needs its entry here (renderer-shaders.test.ts). */
 export function resolveShaderImports(src: string): string {
   return resolveWgslModule('entry.wgsl', {
     ...SKY_AND_LENSING_SOURCES,
@@ -178,11 +179,11 @@ export function resolveShaderImports(src: string): string {
     'meter-bins.wgsl': meterBinsWgsl,
     'tile-sort.wgsl': tileSortWgsl,
     'dust-volume-common.wgsl': dustVolumeCommonWgsl,
+    'dust-reads.wgsl': dustReadsWgsl,
     'dust-volume-jitter.wgsl': dustVolumeJitterWgsl,
     'dust-knots.wgsl': dustKnotsWgsl,
     'dust-closure.wgsl': dustClosureWgsl,
     'dust-volume-integrate.wgsl': dustVolumeIntegrateWgsl,
-    'dust-reads.wgsl': dustReadsWgsl,
     'stellar-field.wgsl': stellarFieldWgsl,
     'dust-field.wgsl': dustFieldWgsl,
     '../../rosse-core/rng.wgsl': rngWgsl,
@@ -890,7 +891,7 @@ export class RenderResources {
       spectra: resolveShaderImports(stellarSpectraWgsl),
       source: resolveShaderImports(stellarSourceWgsl),
       // The VolumeSampler library is inlined (dust-field.wgsl through the resolver).
-      march: resolveShaderImports(dustVolumeMarchWgsl.replace('// #import ./volume/vt-sample.wgsl', `// #import ./dust-field.wgsl\n${VT_SAMPLER_WGSL}`)),
+      march: resolveShaderImports(dustVolumeMarchWgsl.replace('// #import ./volume/vt-sample.wgsl', `// #import ./dust-field.wgsl\n${VT_MARCH_WGSL}`)),
       spatial: dustVolumeSpatialWgsl,
       closureMarch: resolveShaderImports(dustClosureMarchWgsl),
       closureRead: resolveShaderImports(dustClosureReadWgsl),
@@ -1541,7 +1542,13 @@ export class RenderResources {
         if (tables.length > 4) throw new RangeError('Too many simultaneous display filters');
         for (const table of tables) this.owner.sanitise(table);
         const { albedo, g } = bandScattering(o);
-        return { lut, supplements, bands: { k: lut.kExt, albedo, g, hydrogenLine: lineOnly ? [0, 0, 0] : hydrogenLineFlux(o), tables } };
+        // A filter layer's own table has no split by ion: all its line light counts as hydrogen's.
+        const nebula = tables.map((table, i) => {
+          if (!i && !lineOnly && fixture !== 'raw') return nebularGroupLight(o);
+          const { gas, stars } = youngLight(table);
+          return Float32Array.of(0, 0, 0, 0, ...gas, 0, 0, 0, 0, 0, ...stars, 0);
+        });
+        return { lut, supplements, bands: { k: lut.kExt, albedo, g, hydrogenLine: lineOnly ? [0, 0, 0] : hydrogenLineFlux(o), tables, nebula } };
       };
       // One set a redshift; the first galaxy's also serves the passes that know only one (the points, the sky and the stretch).
       const sets = new Map<number, ReturnType<typeof compile>>();

@@ -4,7 +4,7 @@
 import { VT_SAMPLER_WGSL } from '/src/photometric/volume/fill.ts';
 import field from '/src/shaders/photometric/dust-field.wgsl?raw';
 import { VT_BINDINGS, VT_FRAME_BYTES, VT_STATS_BYTES, VtStatsWord } from '/src/photometric/volume/bindings.ts';
-import { VtSystemFloat } from '/src/photometric/volume/layout.ts';
+import { VT_NODE_WORDS, VtSystemFloat } from '/src/photometric/volume/layout.ts';
 import { vtRootLevel } from '/src/photometric/volume/lattice.ts';
 import { VtTree } from '/src/photometric/volume/tree.ts';
 
@@ -68,7 +68,7 @@ export async function rayWalk() {
     'walk at a place that is not a number': { at: NaN },
     'walk at minus infinity': { at: -Infinity },
   };
-  const nodes = buf(tree.nodes.subarray(0, tree.count * 16), S), rows = [];
+  const nodes = buf(tree.nodes.subarray(0, tree.count * VT_NODE_WORDS), S), rows = [];
   for (const [name, c] of Object.entries(cases)) {
     const sys = tree.systemBuffer().slice(), q = { ...across, ...c };
     c.spoil?.(sys);

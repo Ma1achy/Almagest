@@ -9,8 +9,10 @@
  */
 /** WGSL matrices have at most four columns. */
 export const MAX_LIGHT_LAYERS = 4;
-/** Words of `peak` a layer owns: its band spectra (32 a galaxy), then what the near stars take from them (128, subsystems/near-field.ts drawnShares). */
-export const LAYER_PEAK_WORDS = 256;
+/** Words of `peak` a layer owns: its band spectra (32 a galaxy), what the near stars take from them (128, subsystems/near-field.ts drawnShares), then the colours of the regions of each galaxy (l_nebula, 16 a galaxy). */
+export const LAYER_SPECTRA_WORDS = 256;
+export const LAYER_NEBULA_WORDS = LAYER_SPECTRA_WORDS;
+export const LAYER_PEAK_WORDS = LAYER_NEBULA_WORDS + 64;
 
 const BLOCK = /\/\/ #light-layers begin\n[\s\S]*?\/\/ #light-layers end\n/g;
 
@@ -38,10 +40,21 @@ fn l_table(uvw: vec3f) -> Light {
 fn l_dust_ir(p_abs: f32, power: f32, q_pah: f32) -> Light {
   return ${light(i => `dust_ir_block(m_sys, ${i === n - 1 ? 1 : i + 2}u, p_abs, power, q_pah)`)};
 }
+// Regions' light on the dust near them; the clamp keeps each layer off its neighbour in depth.
+fn l_froxel(uvw: vec3f) -> Light {
+  let edge = ${(0.5 * n).toFixed(1)} / f32(textureDimensions(t_froxel).z);
+  let w = clamp(uvw.z, edge, 1.0 - edge);
+  ${each(i => `let f${i} = textureSampleLevel(t_froxel, s_lv, vec3f(uvw.xy, (w + ${i}.0) / ${n}.0), 0.0);`).join(' ')}
+  dv_ion = f0.w;
+  return ${light(i => `f${i}.xyz`)};
+}
 fn l_cluster(tag: u32) -> Light {
   let stride = arrayLength(&cluster_sed) / ${n}u;
   return ${light(i => `cluster_sed[${i}u * stride + 2u * tag].xyz`)};
 }
+fn l_nebula(i: u32) -> Light { return ${light(i => bands(i, `${LAYER_NEBULA_WORDS}u + 16u * m_sys + 4u * i`))}; }
+fn l_rim() -> Light { return ${light(i => `bitcast<vec3f>(vec3u(${[3, 7, 11].map(w => word(i, `${LAYER_NEBULA_WORDS + w}u + 16u * m_sys`)).join(', ')}))`)}; }
+fn l_mix(a: Light, b: Light, u: f32) -> Light { return ${light(i => `mix(a[${i}], b[${i}], u)`)}; }
 fn l_any(a: Light) -> bool { return ${each(i => `any(a[${i}] != vec3f(0.0))`).join(' || ')}; }
 fn l_lo(a: Light) -> f32 { return ${fold('min', 'b_lo')}; }
 fn l_hi(a: Light) -> f32 { return ${fold('max', 'b_hi')}; }

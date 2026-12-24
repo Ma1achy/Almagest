@@ -32,3 +32,9 @@ export function vtPlace(map: DeformationMap | null): VtPlace {
   return { rotation: T(t.rot), scale: t.frameScale * t.simPerCanonical, tidal: true,
     centre: [0, 1, 2].map(k => (t.coreSim[k]! - t.frameCentre[k]!) * t.frameScale) as [number, number, number] };
 }
+
+/** A galaxy's frame in the tree: local = rotation * p / scale + translation. The dust pattern lives in that frame. */
+export function vtPose({ rotation, scale, centre }: VtPlace) {
+  const translation = [0, 1, 2].map(j => -(rotation[3 * j]! * centre[0] + rotation[3 * j + 1]! * centre[1] + rotation[3 * j + 2]! * centre[2]) / scale);
+  return { rotation, scale, translation: translation as [number, number, number] };
+}

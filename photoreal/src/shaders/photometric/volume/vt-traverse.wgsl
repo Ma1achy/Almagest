@@ -24,16 +24,19 @@ const VT_BOUNDED: u32 = 0x4000000u;
 const VT_BOUND_FP: f32 = 0.5;
 const VT_NONE: u32 = 0xFFFFFFFFu;
 // Rows of vt_tables (volume/layout.ts).
-const VT_FRAME_ROWS: u32 = 4u;
+const VT_FRAME_ROWS: u32 = 5u;
+const VT_FRAME_REGIONS: u32 = 4u; // first row and count of the H II regions of every galaxy
 const VT_GAS_TABLE: i32 = 64;
 const VT_SYS_NEB: u32 = 16u;  // system row: smooth H II (log U, age yr), DIG (log U, age yr)
 const VT_SYS_GAS: u32 = 17u;  // first gas row
 const VT_SYS_COMP: u32 = 145u; // preimage components (VT_COMP_ROWS each, up to VT_MAX_COMP)
 const VT_SYS_BANDS: u32 = 169u; // what the picture's bands see of this galaxy, at its redshift (vt_band)
+const VT_SYS_COLOUR: u32 = 174u; // band light of the nebular line groups and of young stars (l_nebula)
+const VT_SYS_HII: u32 = 178u; // the galaxy's H II regions: near, reach, light (layout.ts)
 const VT_COMP_ROWS_SYS: u32 = 6u;
 const VT_MAX_COMP: u32 = 4u;
-const VT_SYS_ANCHOR: u32 = 174u; // the camera origin: DUST_ANCHOR_ROWS rows (dust-field.wgsl), then VT_SYS_CELL
-const VT_SYS_CELL: u32 = 237u;   // origin's lattice cell at VT_ANCHOR_LEVEL (biased ints), then the remainder
+const VT_SYS_ANCHOR: u32 = 179u; // the camera origin: DUST_ANCHOR_ROWS rows (dust-field.wgsl), then VT_SYS_CELL
+const VT_SYS_CELL: u32 = 242u;   // origin's lattice cell at VT_ANCHOR_LEVEL (biased ints), then the remainder
 const VT_ANCHOR_LEVEL: i32 = 20;
 const VT_CELL_BIAS: i32 = 0x40000000;
 const VT_GAS_BLOCK: u32 = 149u; // rows of one gas layer in vt_tables: its GasMapParams, then hydrogen per dust
@@ -65,6 +68,8 @@ struct VtNode {
   scale_star: f32,
   stats: u32,
   stars: u32,
+  sum: vec4u,       // stored sum of the regions (hii-sum.wgsl): slot + 1 in use, slot + 1 of the next set, first child
+                    // that only the sum reads, bit 0: a node below holds one
 }
 struct VtPrim {
   centre: vec3f, kind_flags: u32,  // kind in bits 0..7 (layout.ts VtPrimKind)

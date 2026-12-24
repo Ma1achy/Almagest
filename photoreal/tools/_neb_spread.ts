@@ -1,0 +1,8 @@
+// How the ionising light of merged regions is spread round the brightest cluster.
+const P='/src/photometric/';const {findScenario}=await import(P+'presets') as any;const {generateProceduralSplats}=await import(P+'procedural');const hc=await import(P+'volume/hii-clusters') as any,{clusterQ,spitzer}=await import(P+'physics/nebular/front') as any;
+let PC=1;const row=(x:any)=>{const own=x.massMsun-x.others.reduce((a:number,o:any)=>a+o.massMsun,0),all=[[x,own],...x.others.map((o:any)=>[o,o.massMsun])].map(([o,m]:any)=>({q:clusterQ(m,o.ageMyr),d:Math.hypot(...o.centre.map((y:number,i:number)=>y-x.centre[i]))*PC})).sort((a,b)=>a.d-b.d),Q=all.reduce((a,o)=>a+o.q,0);let s=0,h=0;for(const o of all){s+=o.q;if(s<=Q/2)h=o.d;else{h=o.d;break;}}
+return {n:all.length,own:all[0]!.q/Q,top:Math.max(...all.map(o=>o.q))/Q,rms:hc.sourceSpread(x,PC),mean:all.reduce((a,o)=>a+o.q*o.d,0)/Q,half:h,max:Math.max(...all.map(o=>o.d))};};
+for(const G of [undefined,[2,2],[2,0],[1.5,0],[1.2,0]]){(globalThis as any).__merge=G;const c=generateProceduralSplats({...findScenario('milky_way')!.params}).structureCtx;PC=1000*c.gas!.kpcPerUnit;const L=c.hii!.clusters,R=L.map(row);
+const q=(k:string)=>R.map((r:any)=>r[k]).sort((a:number,b:number)=>a-b),f=(k:string)=>[.5,.9,.99].map(p=>q(k)[Math.floor(p*R.length)].toFixed(2)).join('/');
+const by=new Map<string,number>();for(const x of L){const k=x.id.split('.')[0]!;by.set(k,(by.get(k)??0)+1);}
+console.log(String(G).padEnd(10),'regions',L.length,'n',f('n'),'own',f('own'),'rms',f('rms'),'max',f('max'),'most in one complex',Math.max(...by.values()),'smooth share',(c.hii!.smoothQ/c.hii!.q).toFixed(3),'used',(c.hii!.usedQ/c.hii!.q).toFixed(3),'diffuse',(c.hii!.diffuseQ/c.hii!.q).toFixed(3));}

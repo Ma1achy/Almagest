@@ -32,7 +32,7 @@ import sedTableRaw from './default_sed_v2.json';
 import type { DiffractionSpikeMode, ObsState, ProceduralGalaxyParams, SurveyPresetId } from './types';
 import { caseBPerPhoton, lineRestUm } from './physics/gas/lines';
 import { bandGrainOptics, grainK, grainOptics, type BandOptics } from './physics/dust/grain';
-import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, nebularTemperature, stromgrenLogU } from './physics/gas/nebula';
+import { NEBULAR_LINES, continuumOverHa, nebularLines, nebularRestUm, nebularTemperature, gridLogU, stromgrenLogU } from './physics/gas/nebula';
 import { lineFilterWeight } from './physics/gas/lines';
 import { coneBands } from './physics/cones';
 import { params as gasParams } from './physics/data/params';
@@ -280,7 +280,7 @@ export function observedFluxScale(distanceMpc: number, redshiftZ: number): numbe
 // observed wavelength. The nebular continuum stays the SSP table's smooth part.
 // Records carry no ionisation parameter yet: the table uses the Strömgren U
 // of a typical rendered region (Q = 1e50 s^-1, n = 10 cm^-3).
-const NEB_LOG_U = stromgrenLogU(1e50, 10);
+const NEB_LOG_U = gridLogU(stromgrenLogU(1e50, 10));
 // FSPS adds nebular emission up to 2e7 yr.
 const NEB_MAX_LOG_AGE = Math.log10(2e7);
 const HA_E = (() => {
@@ -332,14 +332,48 @@ const LINE_SHARE = raw.grids.log10_z_solar.map((logZ, iz) => raw.grids.log10_age
   return [...lines, ...more, [HE_I_UM, HE_I_SHARE[iz]![ia]!] as const];
 }));
 
+// Lines by the zone of an ionised region they come from; everything else is hydrogen-like.
+const HIGH_ION = /^(OIII|NeIII|HeI)/, LOW_ION = /^(OII|NII)\d/, RIM_ION = /^(OI|SII)\d/;
+type NebularGroup = 'high' | 'low' | 'rim' | 'none' | null;
+/** Set only inside nebularGroupLight: the lines nebularTable counts (null: all, with the continuum). */
+let nebularGroup: NebularGroup = null;
+// LINE_SHARE's order: the grid's lines, two more of hydrogen, helium at 1.083 um.
+const inGroup = [...NEBULAR_LINES.map(n => HIGH_ION.test(n) ? 'high' : LOW_ION.test(n) ? 'low' : RIM_ION.test(n) ? 'rim' : 'mid'), 'mid', 'mid', 'high'];
+
+/**
+ * Band light per 1e6 Lsun r of young gas at log age 6.3 and solar metals: the high-ion lines, hydrogen with the
+ * nebular continuum, [N II] and [O II], then the stars; [S II] and [O I], which come from the last of the light, are the
+ * fourth numbers of the first three rows. The gas rows add up to the table the packets use.
+ */
+export function nebularGroupLight(obs: ObsState): Float32Array {
+  const rowOf = (group: NebularGroup) => {
+    nebularGroup = group;
+    try { return youngLight(compileBandLut(obs).lut); } finally { nebularGroup = null; }
+  };
+  const all = rowOf(null), none = rowOf('none'), high = rowOf('high'), low = rowOf('low'), rim = rowOf('rim');
+  const out = new Float32Array(16);
+  for (let c = 0; c < 3; c++) {
+    const h = high.gas[c]! - none.gas[c]!, l = low.gas[c]! - none.gas[c]!, r = rim.gas[c]! - none.gas[c]!;
+    out[c] = h; out[4 + c] = all.gas[c]! - h - l - r; out[4 * c + 3] = r; out[8 + c] = l; out[12 + c] = all.stars[c]!;
+  }
+  return out;
+}
+export const NEBULA_LOG_AGE = 6.3;
+/** Gas and star rows of a compiled band table at NEBULA_LOG_AGE and solar metals. */
+export function youngLight(lut: Float32Array) {
+  const at = (offset: number, c: number) => stellarGrid(NEBULA_LOG_AGE, 0, 0, SED_TABLE.grids.log10_z_solar.map((_, z) =>
+    SED_TABLE.grids.log10_age_yr.map((_a, a) => lut[4 * (offset + z * BAND_LUT_N_AGE + a) + c]!)));
+  return { stars: [0, 1, 2].map(c => at(BAND_LUT_HEADER_VEC4S, c)), gas: [0, 1, 2].map(c => at(BAND_LUT_HEADER_VEC4S + BAND_LUT_N_STAR, c)) };
+}
+
 function nebularTable(lineWeight: (restUm: number) => number, contWeights: Float64Array) {
   return LINE_SHARE.map((row, iz) => row.map((lines, ia) => {
     let cont = 0;
     const spec = NEB_CONT[iz]![ia]!;
     for (let l = 0; l < contWeights.length; l++) cont += spec[l]! * contWeights[l]!;
     let line = 0;
-    for (const [um, share] of lines) line += share * lineWeight(um);
-    return (raw.grids.log10_age_yr[ia]! <= NEB_MAX_LOG_AGE ? cont : 0) + (HA_E[iz]?.[ia] ?? 0) * line;
+    lines.forEach(([um, share], i) => { if (!nebularGroup || inGroup[i] === nebularGroup) line += share * lineWeight(um); });
+    return (!nebularGroup && raw.grids.log10_age_yr[ia]! <= NEB_MAX_LOG_AGE ? cont : 0) + (HA_E[iz]?.[ia] ?? 0) * line;
   }));
 }
 

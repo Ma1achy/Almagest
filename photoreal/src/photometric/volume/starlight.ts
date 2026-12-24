@@ -79,7 +79,14 @@ export interface StarlightBudget {
  * The scene's own starlight from its catalogue, population by population as
  * stellar-spectra.wgsl sums it, with the dust's absorption over each spectrum.
  */
-export function starlightBudget(splats: Float32Array, count: number, galaxies: number): StarlightBudget {
+/** Stars that stand for themselves and are in no packet: those of the H II regions with a map (hii-clusters.ts). */
+export interface MappedStars { logAge: number; logZ: number; light1e6LsunR: number }
+export function mappedStars(ctx: GalaxyStructureContext): MappedStars[] {
+  const hii = ctx.hii, all = ctx.gas?.ionised?.mappedStars ?? 0;
+  return hii && all > 0 && hii.mass > 0 ? hii.clusters.map(c => ({ logAge: 6 + Math.log10(1 + c.ageMyr), logZ: c.logZ, light1e6LsunR: all * c.massMsun / hii.mass })) : [];
+}
+/** `mapped`: by galaxy. They light the dust like the stars of compact regions whose own surroundings take nothing: region_froxel moves that part. */
+export function starlightBudget(splats: Float32Array, count: number, galaxies: number, mapped: readonly MappedStars[][] = []): StarlightBudget {
   const ages = sed.grids.log10_age_yr, zs = sed.grids.log10_z_solar, lam = sed.scrubber.wavelength_um as number[];
   const words = new Uint32Array(splats.buffer, splats.byteOffset, splats.length);
   // Light by galaxy, population (8: compact regions) and node of the spectral table.
@@ -116,6 +123,13 @@ export function starlightBudget(splats: Float32Array, count: number, galaxies: n
     };
     add(pop, lr);
   }
+  mapped.slice(0, galaxies).forEach((stars, s) => {
+    for (const c of stars) {
+      const [ia, fa] = axis(ages, c.logAge), [iz, fz] = axis(zs, c.logZ), t = light[s]![8]!, a = iz * ages.length + ia, b = a + ages.length, l = c.light1e6LsunR;
+      t[a]! += l * (1 - fa) * (1 - fz); t[a + 1]! += l * fa * (1 - fz);
+      t[b]! += l * (1 - fa) * fz; t[b + 1]! += l * fa * fz;
+    }
+  });
   // Per spectral node: light, and light times the dust's absorption shared between the opacities.
   const bins = lam.map((l, i) => {
     if (l > 10) return null;
