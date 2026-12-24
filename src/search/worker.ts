@@ -1,0 +1,62 @@
+// Search off the main thread. One question at a time: a new one stops the last.
+import { openCatalogue } from '../universe/catalogue';
+import type { Where } from '../names/where';
+import { Finder, type AskOptions, type Hit, type Look, type SceneEntry, type Told } from './find';
+
+export type ToSearch = { do: 'open'; seed?: number } | { do: 'scenes'; list: SceneEntry[] } | { do: 'move'; to: Look } | { do: 'ask'; id: number; text: string; options?: Omit<AskOptions, 'signal'> } | { do: 'stop' } | { do: 'about'; id: number; where: Where };
+/** `done`: no more for this question. */
+export type FromSearch = { id: number; hits: (Hit | Told)[]; done: boolean; error?: string };
+
+export function serveSearch(post: (m: FromSearch) => void) {
+  let finder = new Finder(null), stop: AbortController | undefined;
+  return async (m: ToSearch) => {
+    const id = 'id' in m ? m.id : 0;
+    try {
+      switch (m.do) {
+        case 'open': finder = new Finder(openCatalogue({ seed: m.seed }), m.seed); return;
+        case 'scenes': finder.setScenes(m.list); return;
+        case 'move': finder.move(m.to); return;
+        case 'stop': stop?.abort(); return;
+        case 'about': { const h = finder.about(m.where); post({ id, hits: h ? [h] : [], done: true }); return; }
+        case 'ask': {
+          stop?.abort();
+          const mine = stop = new AbortController();
+          for await (const h of finder.ask(m.text, { ...m.options, signal: mine.signal })) { if (mine.signal.aborted) break; post({ id, hits: [h], done: false }); }
+          post({ id, hits: [], done: true });
+        }
+      }
+    } catch (e) { post({ id, hits: [], done: true, error: e instanceof Error ? e.message : String(e) }); }
+  };
+}
+export interface Port { postMessage(m: unknown): void; onmessage: ((e: { data: FromSearch }) => void) | null; terminate?(): void }
+/** The page's side: `for await (const hit of client.ask('ringed planet'))`. Asking again ends the question before. */
+export class SearchClient {
+  private next = 1; private now: { id: number; push(m: FromSearch): void } | undefined; private waits = new Map<number, (h: Hit | null) => void>();
+  constructor(private readonly port: Port, seed = 1) {
+    port.onmessage = ({ data }) => { const w = this.waits.get(data.id); if (w) { this.waits.delete(data.id); w((data.hits[0] as Hit | undefined) ?? null); } else if (this.now?.id === data.id) this.now.push(data); };
+    this.send({ do: 'open', seed });
+  }
+  private send(m: ToSearch) { this.port.postMessage(m); }
+  scenes(list: SceneEntry[]) { this.send({ do: 'scenes', list }); }
+  move(to: Look) { this.send({ do: 'move', to }); }
+  about(where: Where) { return new Promise<Hit | null>(yes => { const id = this.next++; this.waits.set(id, yes); this.send({ do: 'about', id, where }); }); }
+  stop() { this.send({ do: 'stop' }); this.now?.push({ id: this.now.id, hits: [], done: true }); }
+  close() { this.stop(); this.port.terminate?.(); }
+  async *ask(text: string, options?: Omit<AskOptions, 'signal'>): AsyncGenerator<Hit | Told> {
+    this.now?.push({ id: this.now.id, hits: [], done: true });
+    const id = this.next++, queue: FromSearch[] = []; let wake: (() => void) | undefined;
+    this.now = { id, push: m => { queue.push(m); wake?.(); } };
+    this.send({ do: 'ask', id, text, options });
+    try {
+      for (;;) {
+        while (!queue.length) await new Promise<void>(r => { wake = r; });
+        const m = queue.shift()!;
+        yield* m.hits;
+        if (m.error) throw new Error(m.error);
+        if (m.done) return;
+      }
+    } finally { if (this.now?.id === id) { this.now = undefined; this.send({ do: 'stop' }); } }
+  }
+}
+const here = globalThis as unknown as { WorkerGlobalScope?: unknown; postMessage(m: unknown): void; onmessage: ((e: { data: ToSearch }) => void) | null };
+if (here.WorkerGlobalScope) { const answer = serveSearch(m => here.postMessage(m)); here.onmessage = e => { answer(e.data).catch((x: unknown) => here.postMessage({ id: (e.data as { id?: number } | null)?.id ?? 0, hits: [], done: true, error: x instanceof Error ? x.message : String(x) })); }; }

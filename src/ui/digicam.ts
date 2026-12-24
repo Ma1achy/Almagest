@@ -490,7 +490,8 @@ export class Digicam {
     const e = this.engine!, now = e.record ? 'system' : e.system ? 'two-suns' : e.session.activeScenario.id, open = (id: string, name: string) => { this.sound('ok'); e.loadScene(id); this.mode = e.mode; this.page = null; this.back = []; this.tell(name, 'green'); };
     const star: Row = { id: 'scene-two-suns', name: 'Two suns', text: 'Star system', lit: now === 'two-suns', run: () => open('two-suns', 'Two suns'), does: 'Go' };
     const n = e.record?.spec.seed ?? e.session.params.seed, own: Row = { id: 'scene-system', name: 'Star system', text: 'Seed ' + n, lit: now === 'system', run: () => open('system:' + n, 'Star system'), does: 'Go', step: d => open('system:' + Math.max(1, (e.record ? n : 0) + d), 'Star system') };
-    return [star, own, ...e.scenes.map((s, i): Row => ({ id: 'scene-' + s.id, name: e.nameOf(s), text: FAMILY[s.family], lit: now === s.id, run: () => open(s.id, e.nameOf(s)), does: 'Go', apart: !i }))];
+    const places = e.places.map((p): Row => ({ id: 'scene-' + p.id, name: p.name, text: p.kind, run: () => open(p.id, p.name), does: 'Go' }));
+    return [star, own, ...places, ...e.scenes.map((s, i): Row => ({ id: 'scene-' + s.id, name: e.nameOf(s), text: FAMILY[s.family], lit: now === s.id, run: () => open(s.id, e.nameOf(s)), does: 'Go', apart: !i }))];
   }
   /** Where a name, a word or a place on the ground leads. */
   found(q: string): Row[] {

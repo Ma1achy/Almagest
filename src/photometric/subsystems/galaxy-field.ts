@@ -2,11 +2,14 @@ import type { HiiPopulation } from '../volume/hii-clusters';
 import type { RemnantPopulation } from '../volume/remnants';
 import { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { MILKY_WAY } from '../milky-way';
+import { unevenArms, unevenParams, unevenTable, type UnevenTable } from '../physics/gas/uneven';
+import { verticalAt } from '../physics/gas/vertical';
 import { galaxyInput, USE_D1_DUST, USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from '../physics/galaxy-model';
 import { GalaxyPotential, sampleTable } from '../physics/potential';
 import { MYR_PER_KPC_PER_KMS, SCENE_RD } from '../physics/units';
 import { TIERS } from '../generated/config';
 import defaults from '../procedural_defaults.json';
+import { smoothstep01 } from '../physics/smooth';
 import { randF32 } from '../../core/rng';
 import { STREAM_PHOTO_DUST, STREAM_PHOTO_VARIATION } from '../../core/streams';
 import localPlane from '../physics/data/local-plane.json';
@@ -114,10 +117,7 @@ export const BAR_HOOK_U = defaults.bar_and_rings.bar_hook_u;
 export const BAR_TIP_R = Math.hypot(1.0, BAR_TIP_Y);
 export const BAR_TIP_PHASE = Math.atan(BAR_TIP_Y);
 
-export function smoothstep01(e0: number, e1: number, x: number): number {
-  const t = Math.min(Math.max((x - e0) / Math.max(e1 - e0, 1e-6), 0.0), 1.0);
-  return t * t * (3.0 - 2.0 * t);
-}
+export { smoothstep01 };
 
 /** Quartic bar-tip hook lateral offset at u = |x|/bLen in units of bLen (Rosse ADR 0129). */
 export function barHook(u: number): number {
@@ -154,6 +154,10 @@ export function barWindingCpu(pRad: number, u: number, wBar = 1.0): number {
 export interface GalaxyStructureContext {
   /** Population sites already transported by independent progenitor maps. */
   placedPopulations?: boolean;
+  /** The galaxy has no gas: its tables only give the octree a frame and scales, and nothing is read from them (procedural.ts withFrame). */
+  gasFree?: boolean;
+  /** What makes this disc uneven (physics/gas/uneven.ts); absent where it is even. */
+  uneven?: UnevenTable | null;
   // The LOD worker has its own URL. Carry the scene's dust choice with it.
   readonly useDustColumn: boolean;
   gas: AnalyticDiscGas | null;
@@ -295,7 +299,8 @@ export function quatFromTangentAndNormal(
   return [qx / qn, qy / qn, qz / qn, qw / qn];
 }
 
-export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isolated = true, patternOnly = false): GalaxyStructureContext {
+export function buildGalaxyStructureContext(given: ProceduralGalaxyParams, isolated = true, patternOnly = false): GalaxyStructureContext {
+  const params = unevenParams(given);
   const seed = params.seed >>> 0;
   const armsEff = params.unrestricted
     ? Math.max(0, Math.ceil(params.arms))
@@ -375,6 +380,8 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
     arms.push({ pitchMult: pm, amp: amp * smoothstep01(k,k+1,params.arms),
       phase, rMax, wiggleAmp, wiggleFreq, wigglePhase, wave, beat });
   }
+
+  unevenArms(params, arms);
 
   // Quasi-periodic Poisson-clustered Kim & Ostriker (2002, 2006) magneto-Jeans sheared feathers (30-55 deg to arm!)
   const rBarMin = 0.18 * (1.0 - wBar) + wBar * (rBarTipFull + 0.04);
@@ -598,6 +605,8 @@ export function buildGalaxyStructureContext(params: ProceduralGalaxyParams, isol
   if (ctxObj.equilibriumGas && model.profiles) {
     ctxObj.superbubbles = [];
     ctxObj.gas = new AnalyticDiscGas(model, model.profiles, ctxObj);
+    const uneven = unevenTable(ctxObj, kpc => verticalAt(ctxObj.gas!.tables.vertical, kpc).H2.rms / 1000, spiralArmAngleAtR);
+    if (uneven) ctxObj.uneven = uneven;
   }
   return ctxObj;
 }

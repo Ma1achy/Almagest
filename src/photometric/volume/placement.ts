@@ -3,9 +3,9 @@
  * affine map the sampler pulls world points back through (vt_gas_direct,
  * VtFillComp). Plain data, so it survives the catalogue worker's message.
  *
- * Rigid placements are exact. A tidal map is reduced to its rigid core
- * (the progenitor's centre, orientation and scale): an interim until the
- * tetrahedral preimager lands, so tidal tails carry no gas or dust yet.
+ * Rigid placements are exact. A tidal map gives its rigid core (the
+ * progenitor's centre, orientation and scale): the frame its carried gas is
+ * told in (carried.ts).
  */
 import type { DeformationMap } from '../scene/deformation';
 
@@ -22,6 +22,8 @@ export const VT_IDENTITY: VtPlace = { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], sca
 
 export function vtPlace(map: DeformationMap | null): VtPlace {
   if (!map) return VT_IDENTITY;
+  const given = (map as { place?: VtPlace }).place;
+  if (given) return given;
   const m = map as unknown as { origin?: number[]; rot?: ArrayLike<number>; m?: {
     coreSim: number[]; frameCentre: number[]; frameScale: number; simPerCanonical: number; rot: ArrayLike<number> } };
   const T = (R: ArrayLike<number>) => [R[0]!, R[3]!, R[6]!, R[1]!, R[4]!, R[7]!, R[2]!, R[5]!, R[8]!];

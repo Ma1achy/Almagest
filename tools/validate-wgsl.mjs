@@ -2,8 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WgslReflect, WgslScanner } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { transformSync } from 'esbuild';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Not every Node loads TypeScript by itself. This file imports nothing, so it can be translated alone.
+const { withCarried } = await import('data:text/javascript,' + encodeURIComponent(transformSync(
+  fs.readFileSync(path.resolve(__dirname, '../src/photometric/volume/carried-wgsl.ts'), 'utf8'), { loader: 'ts' }).code));
 const shadersRoot = path.resolve(__dirname, '../src/shaders');
 const words = JSON.parse(fs.readFileSync(new URL('./wgsl-words.json', import.meta.url), 'utf8'));
 const reserved = new Set([...words.reserved, ...words.legacy]);
@@ -137,6 +141,12 @@ for (const f of files) {
       reflectWhole(spliced);
       if (native) modules.push({ label: `${rel} with a stored flow`, code: spliced });
       console.log(`OK  ${rel} with a stored flow`);
+      // And as a scene with carried gas compiles it (volume/carried-wgsl.ts).
+      if (!rel.endsWith('dust-volume-march.wgsl')) continue;
+      const carried = withCarried(code, resolveImports(path.join(shadersRoot, 'photometric/volume/carried.wgsl')));
+      reflectWhole(carried);
+      if (native) modules.push({ label: `${rel} with carried gas`, code: carried });
+      console.log(`OK  ${rel} with carried gas`);
     }
   } catch (err) {
     failed++;

@@ -1,0 +1,204 @@
+/**
+ * A black hole with its disc, marched along bent rays into a layer of its own over the part of the picture where gas can be: a texel a pixel as long as that part is
+ * no wider than MOST, with up to RAYS_MOST rays each (hole/bent-host.wgsl). MOST is the one setting that bounds its cost. The body trace reads the layer at the hole's place among the balls (place
+ * `ball`, before the trace could take a small hole with a wide disc for a point), so what is nearer covers it and it covers what is behind. Nothing here is made before the first hole comes; until the layer is ready the hole is an even
+ * ball with the disc's far light.
+ */
+import { computePipeline } from '../../gpu/pipelines';
+import { retire } from '../../gpu/retired';
+import { seconds, type Moment } from '../../../universe/clock';
+import discWgsl from '../../../shaders/photometric/body/hole/disc.wgsl?raw';
+import fillWgsl from '../../../shaders/photometric/body/hole/fill.wgsl?raw';
+import hostWgsl from '../../../shaders/photometric/body/hole/bent-host.wgsl?raw';
+import kindWgsl from '../../../shaders/photometric/body/hole/kind.wgsl?raw';
+import lensWgsl from '../../../shaders/photometric/body/hole/lens.wgsl?raw';
+import lookWgsl from '../../../shaders/photometric/body/hole/look.wgsl?raw';
+import type { Bands, BodyFrame } from '../frame';
+import type { V3 } from '../light';
+import type { PartLayer, TracePart } from '../parts';
+import { radiance, type BodyScene } from '../scene';
+import type { DiscTables } from './core';
+import { gravityM, hottest, makeTables, reachRg, type HoleDisc } from './index';
+import { paths } from './paths';
+import { HEAD, ROW, rowsWgsl } from './rows';
+
+/** Widths the layer is made in. The last is the most: a disc wider in the picture than that has wider texels. */
+export const SIDES = [512, 1024, 1536] as const, MOST = SIDES[2];
+/** The least width that holds so many pixels, and never less than the one there is: coming and going does not make it again and again. */
+export const sideFor = (pixels: number, now = 0): number => Math.max(now, SIDES.find(s => s >= pixels) ?? MOST);
+/** Cells of the stored gas: round the disc, outward, up; and its slices, of which one is made anew in each picture. */
+export const CELLS = [512, 1024, 32] as const, SLICES = 32;
+/** Rows of the layer in a pass: the wider, the fewer, so that none has more than 16384 texels. */
+export const rowsFor = (side: number) => Math.floor(16384 / side / 4) * 4;
+const HEATS = 2048, HEAT_FROM = 300, HEAT_SPAN = 1e6, PATHS = 256;
+export const fillCode = () => `${kindWgsl}\n${rowsWgsl}\n${discWgsl}\n${fillWgsl}`;
+export const marchCode = () => `${kindWgsl}\n${rowsWgsl}\n${discWgsl}\n${lensWgsl}\n${hostWgsl}`;
+export const holePart: TracePart = { id: 'hole', module: lookWgsl, at: { ball: `if (hole.ready > 0.5 && f32(b.id) == hole.ball) {
+  let seen = hole_look(id.xy);
+  light += through * seen.light;
+  if (dist == 0.0 && seen.through < 0.98) { dist = select(b.dist, seen.dist, seen.dist > 0.0); }
+  through *= seen.through;
+  continue;
+}` } };
+
+/** The eye and the picture's axes on the disc's own (right-handed), lengths in GM/c^2. `axes`: the disc's own as rows on the view's: right, down, back. */
+export function eyeOf(centreKm: readonly number[], axes: readonly V3[], rgKm: number): { eye: V3; right: V3; up: V3; fwd: V3 } {
+  // Right, up and back are right-handed in what one sees; the view's own axes, with down in the middle, are not.
+  const e = axes.map(a => [a[0], -a[1], a[2]] as V3), on = (v: readonly number[]) => e.map(a => a[0] * v[0]! + a[1] * v[1]! + a[2] * v[2]!) as V3;
+  return { eye: on([-centreKm[0]! / rgKm, centreKm[1]! / rgKm, -centreKm[2]! / rgKm]), right: on([1, 0, 0]), up: on([0, 1, 0]), fwd: on([0, 0, -1]) };
+}
+/** The distance the table of paths is made for, in steps of 2 %. Angles from the hole are changed by the rest, so that the disc grows without steps. */
+export const tableDistance = (r: number) => Math.exp(Math.round(Math.log(r) / .02) * .02);
+/** The part of the picture that can hold gas, pixels: a square about the hole, cut by the picture. Null: none of it. */
+export function window(centreKm: readonly number[], reachKm: number, focal: number, width: number, height: number): { x: number; y: number; w: number; h: number } | null {
+  const [x, y, z] = centreKm as V3, d = Math.hypot(x, y, z), all = { x: 0, y: 0, w: width, h: height };
+  // Beside or inside the gas: the whole picture. Else a tenth more than its size, for the far side that bent light lifts.
+  const half = d > 1.05 * reachKm ? 1.1 * reachKm / Math.sqrt(d * d - reachKm * reachKm) : Infinity;
+  if (half > 2) return all;
+  if (z > -.05 * d) return z > half * d ? null : all;
+  // Off the middle of the flat picture things are drawn out.
+  const r = half * focal * (d / -z) ** 2, cx = width / 2 - x / z * focal, cy = height / 2 - y / z * focal, x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r)), x1 = Math.min(width, Math.ceil(cx + r)), y1 = Math.min(height, Math.ceil(cy + r));
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+/** The way forward when the eye stands `k` times as far: its angle from the hole shrinks as the hole does. */
+export function turned(fwd: V3, eye: V3, k: number): V3 {
+  const l = Math.hypot(...eye), to = eye.map(x => -x / l) as V3, c = fwd[0] * to[0] + fwd[1] * to[1] + fwd[2] * to[2], side = fwd.map((x, i) => x - c * to[i]!) as V3, s = Math.hypot(...side);
+  if (s < 1e-9 || c <= 0) return fwd;
+  const a = Math.atan2(s, c) / k;
+  return to.map((x, i) => Math.cos(a) * x + Math.sin(a) * side[i]! / s) as V3;
+}
+const sum = (bands: Bands, c: number, T: number) => bands.channels[c]!.reduce((a, [um, w]) => a + w * radiance(T, um, bands.z), 0);
+/** ln of black body light by ln of temperature, 300 K to 3e8 K, nMgy per steradian. */
+export function planckRows(bands: Bands): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(4 * HEATS);
+  for (let i = 0; i < HEATS; i++) for (let c = 0; c < 3; c++) out[4 * i + c] = Math.log(Math.max(sum(bands, c, HEAT_FROM * HEAT_SPAN ** (i / (HEATS - 1))), 1e-37));
+  return out;
+}
+/** Bytes of a row of cells in the buffer a slice is made in. */
+const stride = (level: number) => Math.ceil((CELLS[0] >> level) * 2 / 256) * 256;
+
+interface Made { key: string; tables: DiscTables; rows: GPUBuffer; /** When each slice was made; null: never. */ at: (Moment | null)[] }
+type Bound = GPUBuffer | GPUTextureView | GPUSampler;
+export class HoleLayer implements PartLayer {
+  readonly part = holePart;
+  private readonly head: GPUBuffer; private readonly ages: GPUBuffer; private readonly heats: GPUBuffer; private readonly table: GPUBuffer; private readonly swept: GPUBuffer;
+  private seen!: GPUTexture; private at!: GPUTexture; private side = 0; private readonly strips: GPUBuffer[] = [];
+  private store?: GPUTexture[]; private staging?: GPUBuffer[]; private sampler?: GPUSampler;
+  private fill?: GPUComputePipeline; private march?: GPUComputePipeline; private asked = false; private failed = false;
+  private made: Made | null = null; private making = ''; private bandsOf = ''; private tableOf = 0; private next = 0; private shown = '';
+  /** What encode() is to do for this picture. `rows` 0: the layer is still right. */
+  private jobs: { slices: number[]; rows: number; width: number; view: Float32Array<ArrayBuffer> } | null = null;
+
+  constructor(private readonly device: GPUDevice, private readonly ready: () => void) {
+    const S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, buf = (label: string, size: number, usage = S) => device.createBuffer({ label, size, usage });
+    this.head = buf('hole', 48, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST); this.ages = buf('hole slice ages', 4 * SLICES); this.heats = buf('hole heats', 16 * HEATS); this.table = buf('hole paths', 16 * PATHS * PATHS); this.swept = buf('hole path lengths', 4 * PATHS);
+    this.layer(SIDES[0]);
+  }
+  /** The old one lives until the picture in the making is sent, and the new one is marched whole in that same picture, before the trace reads it. */
+  private layer(side: number): boolean {
+    if (side === this.side) return false;
+    retire(this.device, this.seen, this.at); this.side = side; this.shown = '';
+    const make = (label: string, format: GPUTextureFormat) => this.device.createTexture({ label, format, size: [side, side], usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+    this.seen = make('hole light', 'rgba16float'); this.at = make('hole distance', 'r32float');
+    return true;
+  }
+  static wanted(scene: BodyScene) { return scene.spheres.some(s => s.hole); }
+  wanted(scene: BodyScene) { return HoleLayer.wanted(scene); }
+  /** Still being made. */
+  get waits() { return !this.failed && (!!this.making || this.asked && !this.march); }
+  entries(): GPUBindGroupEntry[] { return [{ binding: 20, resource: { buffer: this.head } }, { binding: 21, resource: this.seen.createView() }, { binding: 22, resource: this.at.createView() }]; }
+
+  private fail(what: string, e: unknown): void { this.failed = true; console.error(`The black hole's disc cannot be drawn: ${what}.`, e); this.ready(); }
+  private ask(): void {
+    if (this.asked) return;
+    this.asked = true;
+    const d = this.device, make = (label: string, code: string, entryPoint: string) => computePipeline(d, label, { label, layout: 'auto', compute: { module: d.createShaderModule({ label, code }), entryPoint } });
+    void Promise.all([make('hole gas', fillCode(), 'store_fill'), make('hole march', marchCode(), 'bent')]).then(([f, m]) => { this.fill = f; this.march = m; this.ready(); }, (e: unknown) => this.fail('its shaders', e));
+  }
+  private tables(disc: HoleDisc): string {
+    const key = JSON.stringify(disc);
+    if (this.made?.key === key || this.making === key || this.failed) return key;
+    this.making = key;
+    void makeTables(disc).then(tables => {
+      if (this.making !== key) { tables.free(); return; }
+      this.making = '';
+      const rows = this.device.createBuffer({ label: 'hole rows', size: 16 * ROW.all, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }), o = tables.rows();
+      o[HEAD.indexOf('contrast')] = 1; this.device.queue.writeBuffer(rows, 0, o as Float32Array<ArrayBuffer>);
+      if (this.made) { this.made.tables.free(); retire(this.device, this.made.rows); }
+      this.made = { key, tables, rows, at: Array.from({ length: SLICES }, () => null) }; this.ready();
+    }, (e: unknown) => { this.making = ''; this.fail('its numbers', e); });
+    return key;
+  }
+  private room(): void {
+    if (this.store) return;
+    const d = this.device, [X, Y, Z] = CELLS;
+    this.store = [0, 1].map(l => d.createTexture({ label: `hole gas ${l}`, dimension: '3d', format: 'r16float', size: [X >> l, Y >> l, Z], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }));
+    this.staging = [0, 1].map(l => d.createBuffer({ label: `hole slice ${l}`, size: stride(l) * (Y >> l) / SLICES * Z, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }));
+    this.sampler = d.createSampler({ addressModeU: 'repeat', magFilter: 'linear', minFilter: 'linear' });
+  }
+
+  write(f: BodyFrame, bands: Bands, scene: BodyScene): boolean {
+    this.jobs = null;
+    const q = this.device.queue, row = f.order.findIndex(s => s.hole), hole = f.order[row]?.hole, out = new Float32Array(12), none = () => { q.writeBuffer(this.head, 0, out); return false; };
+    if (!hole) return none();
+    this.ask();
+    const disc = hole.disc, key = this.tables(disc), made = this.made;
+    if (made?.key !== key || !this.fill || !this.march) return none();
+    const rgKm = gravityM(disc.massSun) / 1e3, centre = f.eyeKm[row]!, r = Math.hypot(...centre) / rgKm, w = window(centre, reachRg(disc) * rgKm, f.focal, f.width, f.height);
+    // Smaller than this it is a point with the disc's far light. The table of paths does not hold for an eye as near the horizon as 3.
+    if (!w || r < 3 || reachRg(disc) / r * f.focal < 2) return none();
+    this.room();
+    const bandKey = JSON.stringify(bands);
+    if (bandKey !== this.bandsOf) { this.bandsOf = bandKey; q.writeBuffer(this.heats, 0, planckRows(bands)); }
+    const r0 = tableDistance(r), k = r0 / r;
+    if (r0 !== this.tableOf) { this.tableOf = r0; const p = paths(r0, PATHS, PATHS / 2); q.writeBuffer(this.table, 0, p.table as Float32Array<ArrayBuffer>); q.writeBuffer(this.swept, 0, p.all as Float32Array<ArrayBuffer>); }
+    q.writeBuffer(made.rows, 16 * ROW.clocks, made.tables.clocks(scene.time) as Float32Array<ArrayBuffer>);
+    // Slices farther from this moment than the shortest life of a patch near the inner edge are all made now; else one a picture, in turn.
+    const age = (i: number) => made.at[i] === null ? Infinity : seconds(scene.time - made.at[i]!) / made.tables.unitS, slices = Array.from({ length: SLICES }, (_, i) => i).filter(i => Math.abs(age(i)) > 21);
+    if (!slices.length && age(this.next) !== 0) { slices.push(this.next); this.next = (this.next + 1) % SLICES; }
+    for (const i of slices) made.at[i] = scene.time;
+    q.writeBuffer(this.ages, 0, Float32Array.from({ length: SLICES }, (_, i) => age(i)));
+
+    const fresh = this.layer(sideFor(Math.max(w.w, w.h), this.side)), side = this.side, texel = Math.max(1, w.w / side, w.h / side), wide = Math.min(side, Math.ceil(w.w / texel)), high = Math.min(side, Math.ceil(w.h / texel)), e = eyeOf(centre, [0, 1, 2].map(i => f.view(hole.axes.slice(3 * i, 3 * i + 3))), rgKm);
+    // The unit of the light in memory: a power of two over the hottest it can send.
+    const units = [0, 1, 2].map(c => 2 ** (Math.ceil(Math.log2(Math.max(sum(bands, c, hottest(disc)), 1e-30))) - 15)), v = new Float32Array(28), u = new Uint32Array(v.buffer);
+    v.set([...e.eye.map(x => x * k), wide, ...e.right, high, ...e.up, texel / f.focal / k, ...turned(e.fwd, e.eye, k), reachRg(disc), .35, .15]);
+    // Rays a texel: 0, by how far apart they land. The finest that shows: a quarter of GM/c^2, the bright inner edge and the thin ring.
+    v.set([...units, 0], 20); v[25] = .25; v[26] = (w.x + wide * texel / 2 - f.width / 2) / texel; v[27] = -(w.y + high * texel / 2 - f.height / 2) / texel; u[18] = 0; u[24] = 0;
+    out.set([...units, row, w.x, w.y, texel, rgKm / k, wide, high, 1]); q.writeBuffer(this.head, 0, out);
+    // Nothing moved: the layer is still right.
+    const now = `${key} ${bandKey} ${scene.time} ${v.join()}`;
+    this.jobs = { slices, rows: now === this.shown && !slices.length ? 0 : high, width: wide, view: v }; this.shown = now;
+    return fresh;
+  }
+  /** New slices of gas and the march, before the trace that reads them. */
+  encode(enc: GPUCommandEncoder, between?: () => void): void {
+    const j = this.jobs, made = this.made, d = this.device, [X, Y, Z] = CELLS, ROWS = rowsFor(this.side);
+    if (!j || !made || !this.fill || !this.march) return;
+    const run = (p: GPUComputePipeline, label: string, bound: Record<number, Bound>, groups: [number, number, number]) => {
+      const c = enc.beginComputePass({ label }); c.setPipeline(p);
+      c.setBindGroup(0, d.createBindGroup({ layout: p.getBindGroupLayout(0), entries: Object.entries(bound).map(([b, r]) => ({ binding: Number(b), resource: r instanceof GPUBuffer ? { buffer: r } : r })) }));
+      c.dispatchWorkgroups(...groups); c.end();
+    };
+    for (const s of j.slices) {
+      for (const l of [0, 1]) {
+        const y = (Y >> l) / SLICES, words = d.createBuffer({ label: 'hole fill', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+        d.queue.writeBuffer(words, 0, new Uint32Array([X >> l, Y >> l, Z, y, 0, s * y, stride(l) / 4, 0])); retire(d, words);
+        run(this.fill, 'hole gas', { 0: made.rows, 8: words, 9: this.staging![l]! }, [Math.ceil((X >> l) / 8), Math.ceil(y / 4), Z / 4]);
+        enc.copyBufferToTexture({ buffer: this.staging![l]!, bytesPerRow: stride(l), rowsPerImage: y }, { texture: this.store![l]!, origin: [0, s * y, 0] }, [X >> l, y, Z]);
+      }
+      between?.();
+    }
+    for (let y = 0; y < j.rows; y += ROWS) {
+      const strip = this.strips[y / ROWS] ??= d.createBuffer({ label: 'hole strip', size: j.view.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), v = j.view.slice();
+      new Uint32Array(v.buffer)[19] = y; d.queue.writeBuffer(strip, 0, v);
+      run(this.march, 'hole march', { 0: made.rows, 1: this.store![0]!.createView(), 2: this.store![1]!.createView(), 3: this.sampler!, 4: this.table, 5: this.swept, 6: strip, 7: this.seen.createView(), 10: this.heats, 11: this.ages, 12: this.at.createView() },
+        [Math.ceil(j.width / 8), Math.ceil(Math.min(ROWS, j.rows - y) / 4), 1]);
+      between?.();
+    }
+  }
+  destroy(): void {
+    this.made?.tables.free();
+    for (const x of [this.head, this.ages, this.heats, this.table, this.swept, this.seen, this.at, ...this.strips, ...this.store ?? [], ...this.staging ?? [], ...this.made ? [this.made.rows] : []]) x.destroy();
+  }
+}

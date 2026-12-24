@@ -4,7 +4,7 @@ import { computePipeline, perDevice } from '../../gpu/pipelines';
 import source from '../../../shaders/photometric/gas-maps.wgsl?raw';
 import { params as p } from '../data/params';
 import { ARM_SHARE, armPatterns, barCalm, barFront, barSense, coldNormalisation, ringParameters, type AnalyticDiscGas } from '../gas/gas-field';
-import { LOG_SIGMA } from '../gas/disc-structure';
+import { logSigma } from '../gas/disc-structure';
 import { leroyPressure } from '../gas/pressure';
 import { MYR_PER_KPC_PER_KMS } from '../units';
 import { evalYoungMidplaneZ, LOCAL_DISC_KPC, smoothstep01, type GalaxyStructureContext } from '../../subsystems/galaxy-field';
@@ -15,7 +15,7 @@ const turn = Math.PI * 2;
 function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: number) {
   const { rows, ...header } = prepareGasMaps(gas, ctx, n, n, true);
   const { bar, profiles: g } = gas.tables, model = gas.model;
-  const patterns = armPatterns(ctx);
+  const patterns = armPatterns(ctx), spread = logSigma(ctx);
   const data: number[] = [], list: number[] = [];
   if (bar) for (const d of bar.density) list.push(d);
   const waves = list.length;
@@ -73,7 +73,7 @@ function descriptors(gas: AnalyticDiscGas, ctx: GalaxyStructureContext, n: numbe
       warp > 1e-4 ? warp * dr * dr / (1 + (ctx.warpLimit ?? .45) * dr * dr) : 0, ctx.warpAngleRad, waves, ctx.corrugation.waves.length,
       smoothstep01(.7, 3, r) * ctx.corrugation.amplitudePc / (1000 * ctx.units.kpcPerUnit), heights, DIG_REACH_KPC, header.lnSpan,
       wander, structure.twist, structure.sun, cell,
-      ...structure.offset, barCalm(c, sceneR) * LOG_SIGMA.HI, barCalm(c, sceneR) * LOG_SIGMA.H2,
+      ...structure.offset, barCalm(c, sceneR) * spread.HI, barCalm(c, sceneR) * spread.H2,
       holes.share, holes.reach, laneA.width, ARM_SHARE,
       laneB.centre, laneB.width, laneA.front / laneA.width, laneB.front / laneB.width,
     );

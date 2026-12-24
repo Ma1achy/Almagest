@@ -34,8 +34,8 @@ fn ring_at(k: u32, x: f32, wide: f32) -> vec3f {
 }
 
 // A sun's light on the ball as the rings let it through.
-fn light_at(p: BodyPoint, src: u32) -> Lit {
-  var l = light_bare(p, src);
+fn rings_shade(p: BodyPoint, bare: Lit) -> Lit {
+  var l = bare;
   for (var k = 0u; k < rings.count; k++) {
     let R = rings.list[k];
     if (balls[R.ball].id != p.body || all(l.light == vec3f(0.0))) { continue; }

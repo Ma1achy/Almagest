@@ -19,6 +19,7 @@ import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { tellProgress } from '../progress';
+import { spawn } from '../core/spawn';
 import { seenObs, galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { MAX_SYSTEMS, type VtDebugNode } from './volume/host';
 import { subjectOf } from './meter-subject';
@@ -77,6 +78,7 @@ import { KINDS } from '../kinds/index';
 import { systemFrames, type BodyScene } from './body/scene';
 import { flightFrames } from './scene/frames';
 import flowWgsl from '../shaders/photometric/volume/flow.wgsl?raw';
+import carriedWgsl from '../shaders/photometric/volume/carried.wgsl?raw';
 import { FLOW_SLOTS, seededJets, type FlowSpec } from './volume/flow';
 import { withFlow } from './volume/flow-wgsl';
 import dustFieldWgsl from '../shaders/photometric/dust-field.wgsl?raw';
@@ -1023,7 +1025,7 @@ export class RenderResources {
       closureMarch: resolveShaderImports(dustClosureMarchWgsl),
       closureRead: resolveShaderImports(dustClosureReadWgsl),
       front: layerFrontWgsl,
-      flow: flowWgsl,
+      flow: flowWgsl, carried: carriedWgsl,
     })));
     this.body = this.lease!.scope('Bodies', () => new BodyPass(device, () => {
       // New ground: the same view must be drawn again.
@@ -1951,7 +1953,7 @@ export class RenderResources {
     f32[67] = Math.min(2, Math.hypot(.5, guiding));
     const flight = flightFrames(scale, this.body.scene ? systemFrames(this.body.scene) : undefined), bands = { channels: channelBands(obs), z: bandRedshift(obs) };
     this.body.write(effCamera, flight, nearClip, grid.solidAngleArcsec2, bands, this.frameSeconds);
-    if (this.items.write(effCamera, flight, bands, grid.solidAngleArcsec2 * (Math.PI / 648000) ** 2)) this.invalidateBindGroups();
+    if (this.items.write(effCamera, flight, bands, grid.solidAngleArcsec2 * (Math.PI / 648000) ** 2, this.frameSeconds)) this.invalidateBindGroups();
     f32.set(this.body.cfg, 76);
     // The march counts depth from the camera's numeric origin.
     this.body.at[2]! -= shift;
@@ -2315,7 +2317,7 @@ export class RenderResources {
   private tellMade(done: number) { if (this.awaited) tellProgress({ step: 'make', done, of: 1 }); if (done >= 1) this.awaited = false; }
   private startBuilder() {
     try {
-      this.builder = new Worker(new URL('./catalogue-worker.ts', import.meta.url), {type:'module'});
+      this.builder = spawn('catalogue', () => new Worker(new URL('./catalogue-worker.ts', import.meta.url), {type:'module'}), () => this.stopBuilder());
       this.builder.onmessage = (event: MessageEvent<PreparedScene | { share: number }>) => {
         if ('share' in event.data) { if (this.awaited) this.tellMade(event.data.share); return; }
         this.pendingSince = 0;
@@ -2325,8 +2327,6 @@ export class RenderResources {
         this.editReady = undefined;
         ready?.();
       };
-      this.builder.onerror = event => { event.preventDefault(); this.stopBuilder(); };
-      this.builder.onmessageerror = () => this.stopBuilder();
     } catch { this.stopBuilder(); }
   }
 
@@ -2342,7 +2342,7 @@ export class RenderResources {
     if ((navigator.hardwareConcurrency ?? 4) < 4 || !params.enableHiiNebulae && params.enableHiiNebulae !== undefined) return;
     const quick = { ...params, enableHiiNebulae: false, smallNebulae: false };
     try {
-      const worker = this.sketcher = new Worker(new URL('./catalogue-worker.ts', import.meta.url), { type: 'module', name: SKETCH_WORKER });
+      const worker = this.sketcher = spawn('quick catalogue', () => new Worker(new URL('./catalogue-worker.ts', import.meta.url), { type: 'module', name: SKETCH_WORKER }), () => worker.terminate());
       worker.onmessage = (event: MessageEvent<PreparedScene>) => {
         worker.terminate();
         if (this.sketcher !== worker) return;
@@ -2351,7 +2351,6 @@ export class RenderResources {
         this.sketch = { ...event.data, of };
         this.owner.onOpticsReady?.();
       };
-      worker.onerror = event => { event.preventDefault(); worker.terminate(); };
       worker.postMessage({ key: catalogueKey(quick), params: quick, reuseStars: false });
     } catch { /* The whole scene comes all the same. */ }
   }
@@ -3932,6 +3931,7 @@ export class RenderResources {
       await Promise.all([this.dustVolume.flows.ready(), this.dustVolume.prepareFlows()]);
       this.lease!.check();
     }
+    await this.dustVolume.prepareCarried();
     const camLocal = this.nearFlows(resolveCameraGeometry({ ...camera, width: w, height: h }, geometryPolicy, data.structureCtx.anchors));
     const { tilesX, tilesY, numTiles, halfW, halfH } = this.ensureViewportBuffers(w, h);
     const macroAndLodSlots = data.count + this.hierarchy.childPoolCapacity;

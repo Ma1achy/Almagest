@@ -99,6 +99,8 @@ export interface BenchEngine<Pose = unknown> {
   edit(kind: 'model' | 'detector', apply: boolean): void;
   frame(now: number): EngineFrame;
   setProfiling(on: boolean): void;
+  /** Ask the browser for a graphics device once more. False while the app itself still asks: that is no new try. */
+  askAgain?(): boolean;
   readonly timestampQuery: boolean;
   memory(): {liveBytes: number; peakBytes: number} | null;
   resetPeak(): void;
@@ -162,6 +164,9 @@ export interface BenchCheckpoint {
   /** Errors and warnings of the console before the reload. */
   consoleErrors?: string[];
 }
+
+/** Waits before the browser is asked for a graphics device again, ms: one that restarts its graphics process has none for a while. */
+export const ASK_AGAIN_MS: readonly number[] = [1000, 2000, 4000, 8000];
 
 /** Lines of the console kept for the report. */
 export const CONSOLE_LINES = 30;
@@ -274,7 +279,7 @@ export class BenchmarkRunner {
   private get suite() { return this.options.suite; }
 
   private check() {
-    if (this.options.cancelled?.()) throw new Cancelled('Cancelled');
+    if (this.abandoned || this.options.cancelled?.()) throw new Cancelled('Cancelled');
   }
 
   private async tick(): Promise<number> {
@@ -317,9 +322,14 @@ export class BenchmarkRunner {
     this.watchGpu();
     const wait = this.options.recoveryWaitMs ?? 20000;
     const start = this.host.now();
+    let asked = 0, since = start;
     while (!this.engine.gpuStatus().ok) {
-      // WebKit never answers again on this page: give up at once so the page can reload.
-      const gone = this.engine.gpuStatus().unavailable;
+      let gone = this.engine.gpuStatus().unavailable;
+      // Refused: ask again after ever longer waits. Only then does a new page help (WebKit never answers this one again).
+      if (gone && this.engine.askAgain && asked < ASK_AGAIN_MS.length) {
+        gone = false;
+        if (this.host.now() - since > ASK_AGAIN_MS[asked]!) { if (this.engine.askAgain()) { asked++; since = this.host.now(); } }
+      } else if (gone && asked && this.host.now() - since < ASK_AGAIN_MS[0]!) gone = false;
       if (gone || this.host.now() - start > wait) {
         const reason = gone ? 'the browser refuses a new graphics adapter on this page'
           : this.engine.gpuStatus().reason ?? 'Graphics device unavailable';
@@ -714,6 +724,38 @@ export class BenchmarkRunner {
   private device: DeviceRecord | null = null;
   private quality: QualityRecord | null = null;
   private overheadRecord: OverheadRecord | null = null;
+  /** What gives the page back as it was; null before the start and once that is done. */
+  private restore: (() => void) | null = null;
+  /** Index in `runs` of the last run that drew to its end: a loss that shows before the next one draws is its doing. */
+  private drawn: number | null = null;
+  private abandoned = false;
+
+  /** The device went after a run's last picture, before anything else was drawn: that run is the one to name. Whether there was one. */
+  private blame(): boolean {
+    const i = this.drawn, run = i === null ? undefined : this.runs[i];
+    if (!this.lostReason || !run) return false;
+    const reason = this.lostReason, size = run.actual ?? run.requested;
+    this.drawn = null;
+    this.lostReason = null;
+    this.runs[i!] = {...run, status: 'failed', reason: `device lost: ${reason} (just after its last picture)`, actual: size,
+      limit: {kind: 'deviceLost', estimateBytes: null, budgetBytes: this.host.memoryBudget().budgetBytes, peakBytes: run.peakTrackedBytes, detail: reason}};
+    this.errors.push(`${run.id}: ${reason}`);
+    this.losses.push({optics: run.optics, area: size.width * size.height});
+    this.flightIntervals.delete(run.id);
+    this.options.onCheckpoint?.(this.checkpoint(this.runs.length, this.runs, this.createdAt));
+    return true;
+  }
+
+  /** Gives the page back, once. */
+  private giveBack() {
+    const restore = this.restore;
+    this.restore = null;
+    try {
+      restore?.();
+    } catch (error) {
+      this.errors.push(`restore: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
 
   private consoleErrors() {
     return [...this.options.resume?.consoleErrors ?? [], ...this.options.consoleErrors?.() ?? []].slice(-CONSOLE_LINES);
@@ -743,6 +785,7 @@ export class BenchmarkRunner {
       this.event('resumed', 'continued after a page reload');
     }
     const state = engine.begin();
+    this.restore = () => { engine.setProfiling(false); engine.end(state); };
     this.quality = engine.quality();
     // Read the device now: after a loss there may be no adapter to describe, and after a reload without one the record of before stands.
     const seen = host.device();
@@ -795,7 +838,9 @@ export class BenchmarkRunner {
       let skipReason: string | null = null;
       for (this.runIndex = (resume?.nextRun ?? 0) + (killed ? 1 : 0); this.runIndex < this.plan.length; this.runIndex++) {
         const run = this.plan[this.runIndex]!;
-        this.runId = run.id;
+        // A loss seen only now came from the run before; what is planned next depends on it.
+        this.watchGpu();
+        this.blame();
         const counts = truncate(engine.poseCounts(run.scene), suite);
         const runMs = RUN_SETUP_MS + (counts.flight + counts.hold + counts.reverse) * 1000 / POSE_RATE_HZ;
         if (this.options.cancelled?.()) {
@@ -838,7 +883,9 @@ export class BenchmarkRunner {
         try {
           await this.awaitDevice();
           if (!engine.ok()) throw new Error('Graphics device unavailable');
+          if (this.blame()) { this.runIndex--; continue; }
           this.lostReason = null;
+          this.runId = run.id;
           this.inRun = true;
           this.options.onRunStart?.(run.id);
           const start = host.now();
@@ -889,6 +936,7 @@ export class BenchmarkRunner {
             continue;
           }
           if (error instanceof DeviceUnavailable) {
+            this.blame();
             aborted = `No graphics device: ${error.message}`;
             this.errors.push(`${run.id}: ${aborted}`);
             break;
@@ -897,6 +945,8 @@ export class BenchmarkRunner {
           this.errors.push(`${run.id}: ${message}`);
           const lost = error instanceof DeviceLost;
           if (lost) {
+            this.lostReason = null;
+            this.drawn = null;
             this.losses.push({optics: run.optics.id, area: size.width * size.height});
             this.flightIntervals.delete(run.id);
           }
@@ -923,6 +973,7 @@ export class BenchmarkRunner {
           continue;
         }
         runs.push(record);
+        this.drawn = runs.length - 1;
         this.estimateDone += runMs;
         this.options.onCheckpoint?.(this.checkpoint(this.runIndex + 1, runs, createdAt));
       }
@@ -943,18 +994,20 @@ export class BenchmarkRunner {
     } finally {
       this.inRun = false;
       await this.drain();
-      try {
-        engine.setProfiling(false);
-        engine.end(state);
-      } catch (error) {
-        this.errors.push(`restore: ${error instanceof Error ? error.message : String(error)}`);
-      }
+      this.giveBack();
     }
     return this.report(cancelled, aborted);
   }
 
-  /** What there is so far, for a stop that cannot wait for the runner: a graphics device may never answer again. */
-  partial(): BenchmarkReport { return this.report(true, null); }
+  /**
+   * Ends now with what there is, for a stop that cannot wait: a graphics device may never answer again. The page is given
+   * back at once. Should the device answer later, the runner finds itself abandoned and changes nothing more.
+   */
+  abandon(): BenchmarkReport {
+    this.abandoned = true;
+    this.giveBack();
+    return this.report(true, null);
+  }
 
   private report(cancelled: boolean, aborted: string | null): BenchmarkReport {
     const {host, engine, suite} = this;

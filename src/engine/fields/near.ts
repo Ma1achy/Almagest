@@ -1,0 +1,48 @@
+/** The shared fields of one piece of ground, with the present ground as owner of what no kind owns yet. The same in a worker, where things are placed, and on the page. */
+import { CELLS, faceOf } from '../../photometric/body/land/cube';
+import { groundHeight, sheet, world, type Land, type Sheet, type World } from '../../photometric/body/land/relief';
+import type { AnyKind, Cell } from '../kind';
+import type { Fields } from './index';
+import { materialRow, type V3 } from '../matter/types';
+import { substance } from '../matter/substances';
+import { newFields } from './stubs';
+
+/** What the present ground says of a place: metres over the sphere, and broken rock, 0 to 1. */
+export interface GroundNow { height(d: V3): number; broken(d: V3): number }
+/** The solid rock of the present ground's worlds. Its loose cover is known to the ground's own shader only. */
+const ROCK = materialRow({ sub: [substance('basalt'), 0xffffffff, 0xffffffff, 0xffffffff], rough: 0.5 });
+export const LEVEL_GROUND: GroundNow = { height: () => 0, broken: () => 0.3 };
+
+/** `on`: the kinds switched on; those that own or change a field are asked. */
+export function fieldsWith(on: readonly AnyKind[], ground: GroundNow): Fields {
+  const f = newFields(), owned = new Set(on.flatMap(k => k.fields?.owns?.map(o => o.field) ?? []));
+  if (!owned.has('land.height')) f.own({ id: 'present ground', field: 'land.height', value: p => ground.height(p.dir) });
+  if (!owned.has('land.matter')) f.own({ id: 'present ground', field: 'land.matter', value: p => ({ material: ROCK, wet: 0, broken: ground.broken(p.dir) }) });
+  for (const k of on) { for (const o of k.fields?.owns ?? []) f.own(o); for (const c of k.fields?.changes ?? []) f.change(c); }
+  return f.seal();
+}
+
+/** The last few worlds of this thread: making one takes a while. */
+const worlds = new Map<string, World>();
+function worldFor(land: Land, radiusM: number): World {
+  const key = JSON.stringify([land, radiusM]), w = worlds.get(key) ?? world(land, radiusM);
+  worlds.delete(key); worlds.set(key, w);
+  if (worlds.size > 4) worlds.delete(worlds.keys().next().value!);
+  return w;
+}
+/**
+ * The ground of one cell from a sheet of 65 x 65 places, straight between them: some 40 times as quick as asking place by place. Between two of them, a 64th of the
+ * cell apart, small bumps are missed: sink what stands there a little. Places outside the cell are worked out one by one.
+ */
+export function groundOfCell(land: Land | undefined, radiusM: number, cell: Cell): GroundNow {
+  if (!land) return LEVEL_GROUND;
+  const w = worldFor(land, radiusM), [face, i, j] = cell.at, nodes = CELLS / 2 * 2 ** cell.level, side = CELLS + 1;
+  let s: Sheet | null = null, outside: ((d: [number, number, number]) => number) | null = null;
+  const read = (d: V3, from: (s: Sheet) => ArrayLike<number>): number | null => {
+    const at = faceOf([...d]), x = (at.u + 1) * nodes - CELLS * i, y = (at.v + 1) * nodes - CELLS * j;
+    if (at.face !== face || x < -1e-6 || y < -1e-6 || x > CELLS + 1e-6 || y > CELLS + 1e-6) return null;
+    const v = from(s ??= sheet(w, face, cell.level, CELLS * i, CELLS * j, side, side)), a = Math.min(CELLS - 1, Math.max(0, Math.floor(x))), b = Math.min(CELLS - 1, Math.max(0, Math.floor(y))), p = x - a, q = y - b, o = b * side + a;
+    return (v[o]! * (1 - p) + v[o + 1]! * p) * (1 - q) + (v[o + side]! * (1 - p) + v[o + side + 1]! * p) * q;
+  };
+  return { height: d => read(d, x => x.h) ?? (outside ??= groundHeight(w, cell.level))([...d]), broken: d => read(d, x => x.rubble) ?? 0 };
+}

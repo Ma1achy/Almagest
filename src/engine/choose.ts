@@ -10,14 +10,18 @@ export const LEAST_PX = 0.4;
 /** Most things in one picture; over it the farthest are left out, and counted. */
 export const MOST_ITEMS = 4096;
 
-/** The coarsest level whose error is under `e` pixels and `e` hundredths of its light; the finest if none is. */
-export function wanted(levels: readonly Level<any>[], data: unknown, distM: number, focalPx: number, e: number): number {
-  const i = levels.findIndex(l => { const x = l.error(data); return x.lengthM * focalPx < e * distM && x.light <= LIGHT_ERROR * e; });
+/** How far a level may be off here: a length, m, and a share of its light. */
+export interface LevelChoice { lengthM: number; light: number }
+/** An error of `e` pixels at this distance. */
+export const inPixels = (distM: number, focalPx: number, e: number): LevelChoice => ({ lengthM: e * distM / focalPx, light: LIGHT_ERROR * e });
+/** The coarsest level that is off by less; the finest if none is. */
+export function wanted(levels: readonly Level<any>[], data: unknown, off: LevelChoice): number {
+  const i = levels.findIndex(l => { const x = l.error(data); return x.lengthM < off.lengthM && x.light <= off.light; });
   return i < 0 ? levels.length - 1 : i;
 }
 /** That level, or the finest ready one below it. Level 0 is always ready. */
-export function choose(kind: AnyKind, data: unknown, distM: number, focalPx: number, e: number, ready: (level: number) => boolean): { want: number; draw: number } {
-  const want = wanted(kind.levels, data, distM, focalPx, e);
+export function choose(kind: AnyKind, data: unknown, off: LevelChoice, ready: (level: number) => boolean): { want: number; draw: number } {
+  const want = wanted(kind.levels, data, off);
   let draw = want;
   while (draw > 0 && !ready(draw)) draw--;
   return { want, draw };

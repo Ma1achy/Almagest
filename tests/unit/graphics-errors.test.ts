@@ -243,6 +243,25 @@ it('a refused adapter: one reload, then a sentence and a button, never a loop', 
   b.gpu.engine.act!(); expect(reload).toHaveBeenLastCalledWith(true);
 });
 
+it('asks again when told to, four times refused, without a reload of its own', async () => {
+  const { frame, gpu, device, requestAdapter } = await start(); await frame(2);
+  // While the benchmark runs the page answers no (app/boot.ts), whatever is refused.
+  const hook = vi.fn((asked?: boolean) => !!asked), reload = vi.fn(); gpu.onAdapterGone = hook; vi.stubGlobal('location', { reload });
+  requestAdapter.mockResolvedValue(null); device().lose({ reason: 'unknown', message: 'gone' });
+  await vi.advanceTimersByTimeAsync(100); expect(gpu.askAgain()).toBe(false); // it still asks by itself: that is no new try
+  await vi.advanceTimersByTimeAsync(10000); expect(gpu.phase).toBe('failed');
+  for (const wait of [1000, 2000, 4000, 8000]) {
+    const before = requestAdapter.mock.calls.length; await vi.advanceTimersByTimeAsync(wait); expect(requestAdapter.mock.calls.length).toBe(before);
+    expect(gpu.askAgain()).toBe(true); await vi.advanceTimersByTimeAsync(5000);
+    expect(requestAdapter.mock.calls.length).toBeGreaterThan(before); expect(gpu.phase).toBe('failed');
+  }
+  expect(reload).not.toHaveBeenCalled(); expect(hook.mock.results.every(r => r.value === false)).toBe(true);
+  // The browser relents: the next try brings the picture back on this page.
+  requestAdapter.mockResolvedValue({ limits: new Device().limits, features: new Set(), info: {}, requestDevice: async () => new Device() });
+  expect(gpu.askAgain()).toBe(true); await vi.advanceTimersByTimeAsync(1000); expect(gpu.phase).toBe('ready'); expect(gpu.askAgain()).toBe(false);
+  vi.stubGlobal('location', undefined);
+});
+
 it('slow building is not a lost connection', async () => {
   const { devices } = world(); page();
   const gpu = new GpuContext(() => new Promise(r => setTimeout(r, 40000)), () => {}, () => {}, () => {});

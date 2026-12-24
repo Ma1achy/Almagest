@@ -5,6 +5,7 @@
  */
 import { AU, DAY, EARTH_KG, EARTH_M, SUN_KG, SUN_M, bodyOf, pairOf, periodOf, massOf, starsUnder, luminosity, type Body, type StarSystem } from './record';
 import { balance } from './bodies';
+import { settleHole } from './hole';
 
 export type Edits = Record<string, number | string>;
 export interface Value { path: string; name: string; unit: string; /** as shown: the record's number over `scale` */ value: number | string; scale: number; range?: [number, number]; /** Steps by ratios. */ log?: boolean }
@@ -13,12 +14,14 @@ const DEG = Math.PI / 180, MAKES = ['rock', 'ice', 'sea', 'cloud', 'neptune', 'g
 type Rule = [name: string, unit: string, scale: number, lo: number, hi: number, log?: boolean];
 const ORBIT: Record<string, Rule> = { 'orbit.a': ['Distance', 'AU', AU, 1e-5, 2e4, true], 'orbit.e': ['Ovalness', '', 1, 0, .99], 'orbit.inc': ['Tilt of the orbit', '°', DEG, 0, 180], 'orbit.node': ['Crossing point', '°', DEG, 0, 360], 'orbit.peri': ['Nearest point', '°', DEG, 0, 360], 'orbit.phase': ['Place at zero hour', 'turns', 1, 0, 1] };
 const STAR: Record<string, Rule> = { mass: ['Mass', 'Suns', SUN_KG, .05, 100, true], radius: ['Radius', 'Suns', SUN_M, .005, 2000, true], temperature: ['Surface', 'K', 1, 1500, 60000, true] };
+const HOLE: Record<string, Rule> = { mass: ['Mass', 'Suns', SUN_KG, 3, 1e11, true], 'fed.eddington': ['Feeding rate', '% of the limit', .01, 1e-4, 1, true] };
 const BALL: Record<string, Rule> = { mass: ['Mass', 'Earths', EARTH_KG, 1e-14, 5000, true], radius: ['Radius', 'Earths', EARTH_M, 1e-5, 25, true], air: ['Air', 'bar', 1e5, 0, 1e3] };
 const TURNING: Record<string, Rule> = { day: ['Turns in', 'hours', 3600, .5, 1e5, true], tilt: ['Tilt of the pole', '°', DEG, 0, 180], lean: ['Direction of that tilt', '°', DEG, 0, 360] };
 const RING: Record<string, Rule> = { 'ring.inner': ['Ring from', 'radii', 0, 1.02, 50], 'ring.outer': ['Ring to', 'radii', 0, 1.05, 60], 'ring.depth': ['Ring depth', '', 1, 0, 10], 'ring.ice': ['Ice in the ring', '', 1, 0, 1] };
 const WORDS = new Set(['name', 'make', 'locked']);
 
 function rules(b: Body): Record<string, Rule> {
+  if (b.make === 'hole') return { ...HOLE, tilt: TURNING.tilt!, lean: TURNING.lean! };
   const out = { ...(b.kind === 'star' ? STAR : BALL), ...(b.orbit ? ORBIT : {}), ...TURNING };
   if (b.kind === 'planet' || b.kind === 'dwarf') for (const [k, r] of Object.entries(RING)) out[k] = r[2] ? r : [r[0], r[1], b.radius, r[3], r[4]];
   return out;
@@ -63,13 +66,14 @@ export function edited(from: StarSystem, edits: Edits): StarSystem {
     if (last === 'day') of.locked = false;
   }
   for (const b of s.bodies) {
+    if (b.fed) settleHole(b);
     if (!b.orbit || !b.about) continue;
     if (b.ring && b.ring.outer <= b.ring.inner) b.ring.outer = 1.01 * b.ring.inner;
     if (b.locked) b.day = periodOf(s, b.id);
     let up: Body = b;
     for (let k = 0; k < 8 && up.about && bodyOf(s, up.about) && bodyOf(s, up.about)!.kind !== 'star'; k++) up = bodyOf(s, up.about)!;
     if (paths.some(p => /\.(orbit\.a|orbit\.e|temperature|radius|make)$/.test(p))) {
-      const back = { giant: .34, neptune: .3, cloud: .65, sea: .29, ice: .5, rock: .15, soot: .04, star: 0 }[b.make];
+      const back = { giant: .34, neptune: .3, cloud: .65, sea: .29, ice: .5, rock: .15, soot: .04, star: 0, hole: 0 }[b.make];
       b.warmth = Number(balance(starsUnder(s, up.about!).reduce((a, x) => a + luminosity(x), 0) / 3.828e26, up.orbit!.a / AU, back, up.orbit!.e).toPrecision(4));
     }
   }

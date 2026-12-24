@@ -22,7 +22,7 @@ export interface Deer { heightM: number; coat: MaterialRow; ... }
 
 Plain numbers with their units in the name: everything the thing depends on, and nothing that follows from it. The same record always gives the same thing. Things about time (which leg is where) are not in the record: they follow from the record and the clock.
 
-An **item** is one record at one place. Many small things are one item with **pieces** (`piece: { row, values }`): a patch of stones, a flock. Pieces are placed in metres from the item's origin, in 32 bits: keep a patch under a kilometre across, and under 65535 pieces. An item of its own is right for what one could walk up to and name.
+An **item** is one record at one place. Many small things are one item with **pieces** (`piece: { row, values }`): a patch of stones, a flock. Pieces are placed in metres from the item's origin, in 32 bits: keep a patch under a kilometre across, and under 65535 pieces. Give a patch `groups`, runs of pieces that lie together: each gets a level by its own distance, so that a stone at your feet does not make the whole patch dear. An item of its own is right for what one could walk up to and name.
 
 ## 3. The row
 
@@ -40,7 +40,10 @@ From coarse to fine. Each says what it gets wrong **at worst**: a length in metr
 
 - **Level 0 needs nothing.** No job, no build, no page. It is what is drawn the moment the thing appears. A plain body with the right size, stance, material and brightness.
 - `corners`: how many the shader is asked for, for each piece, three to a triangle.
-- `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them. The queue is shared by everybody: what is wrong by most pixels goes first.
+- `more: [...]`: further meshes of the same thing, as wood and leaves of a tree. A group of pieces says with `mesh` which one draws it; in the shader it is `it.mesh`. A mesh that has no part in a level has `corners: 0` there.
+- `whole: true` on the first levels: they are chosen for the thing as one, by its nearest point. So a far form can take the place of all groups at once.
+- `size` of an item scales its groups, so that things of one form can share one list. Do the same to the corners in `_pose`.
+- `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them. When a job needs only a part of the record, or nothing of it, say so with `of`: then it is done once for all. The queue is shared by everybody: what is wrong by most pixels goes first.
 
 A job sees the record and nothing else: no clock, no chance outside the record's own seed. It must end, and say in `estimateMs` how long it takes.
 
@@ -63,25 +66,30 @@ fn deer_matter(it: Head, h: Hit, fp: f32) -> Matter {
 ```
 
 - With pieces, `deer_piece_read(piece)` gives the piece's row.
-- `it` (`src/engine/surface/head.ts`): `level`, `made`, `up`, `wind` (what moves past it, m/s), `kelvin`.
+- `it` (`src/engine/surface/head.ts`): `level`, `made` (in `_pose` only), `pieces` (piece i is at `it.pieces + i * PIECE_WORDS`), `up`, `wind` (what moves past it, m/s), `kelvin`.
 - Give `mat_at` the point where it was **at rest**, or the pattern swims over a thing that moves or turns. Use `uv` or `part` to find it again.
+- **Mixing.** `mat_mixed(rows, weights, p, n, fp, cause)`: up to four materials at a point by their weights, as moss on bark, dust on stone, bare metal in worn paint. `matter_over(under, top, share)` lays one finished `Matter` over another. Never write into `share` yourself.
+- **Thin things** let light through: leaf, petal, fin, cloth, wing. Give the material its thickness, `thickM`, and use a substance that has `lossPerM` and `scatterPerM`; the light comes out behind by itself. `m.thick_m` may be changed at a point (a wing's veins).
 - `part` (16 bits), `edge` and `own` (8 bits each) are carried from `Vertex` to `Hit` for you: which part of the thing, how near a worn edge, this piece's own number.
 - **Never a colour, never a light.** A material names substances; the light, its shadows and the heat are the engine's. No kind may branch on a family of materials. If you need a substance or a family, add it at the end of the lists in `src/engine/matter/`, with its source.
+- `arrived(it, middle, across, reach, own)` is the size of a piece from 0 to 1: it sinks away towards the end of its reach, and grows in when its cell was filled late, the largest on the screen first. Without it things pop.
 - `ball_corner` gives a round body for level 0; its twin for jobs is `src/engine/surface/ball.ts`.
 
 ## 6. Placing
 
 ```ts
-place: { cellM: 200, reachM: 3000, *items(ctx, cell) { ... } }
+place: { layers: [{ cellM: 200, reachM: 3000 }], *items(ctx, cell) { ... } }
 ```
 
-The engine asks for the cells round the eye. Causes come only from `ctx`: the seed, the settings, the world, the **shared fields**, and `ctx.chance(n, question)`. Never ask another kind, `Math.random` or the time of day. A field:
+The engine asks for the cells round the eye, in a worker. Things of very different sizes go in layers of their own, small things in small cells near by: see `loose-stones`. Causes come only from `ctx`: the seed, the settings, the world, the **shared fields**, and `ctx.chance(n, question)`. Never ask another kind, `Math.random` or the time of day. A field:
 
 ```ts
 const height = ctx.fields.at('land.height', { body: ctx.body.id, dir });
 ```
 
 An item's `place` is a frame's id (`cell.frame`), an offset in it and `standing(up, heading)` from `src/engine/stand.ts`, which puts the item's z upright. Things are made on right-handed axes; do not build a turn from the frame's axes by hand.
+
+`cover` says how much of the ground lies under crowns, how high they are, and how much of the sky's light comes down: what a low plant wants to know, or a tree about its neighbours. `tree` owns it. It is a mean about the place, not one crown's shade.
 
 Until somebody owns a field it answers for a flat, dry, mild, grey world (`src/engine/fields/stubs.ts`), so you can begin before your neighbours exist. If your kind owns or changes a field, say so in `fields`; two owners, or fields that wait for one another in a ring, stop the start with the names.
 
@@ -101,9 +109,23 @@ Add your own tests for your own laws beside them (`tests/unit/kinds/<id>.test.ts
 
 The free tests pass. It draws at level 0 with nothing ready. Off leaves the picture identical. No colour, light, sky or noise of its own. A picture OLD (the offline maker) left and NEW (engine) right for each scene, and three bands shown or named as missing.
 
+## What the plants showed
+
+`tree` and `fern` were added by this page as a test of it (24 December). Two folders, one line each in the two lists, and the free tests passed without a change to the host, the pool or the queues. What the engine or this page did not give:
+
+- **Engine files touched for the plants:** `matter/substances.ts` (six rows at the end, as section 5 says) and `matter/pigment.ts` (new: a leaf's spectrum from its pigments).
+- **Code shared by kinds** has no place in this page. It lies in `src/flora/`; a kind may import from there, never from another kind.
+- **Small meshes put many times in a thing** (shoots in a crown) have no form of their own. `src/flora/pack.ts` does it in the job's words, so that all trees of one form share it.
+- **`error` is a length.** Leaves gathered into larger ones are not off by a length. The tree's far levels are held to what they cover and how open they lie (its tests); its near ones are chosen by cost and say so.
+
+Four things were too small and are now part of the interface (sections 4 to 6): several meshes a thing, mixing at a point, light through thin things, and the field `cover`.
+
+Things come and go unseen by `arrived` (`kind.wgsl`): multiply the size of a piece by it.
+
 ## What works today
 
 - Kinds, rows, levels, jobs as pure functions, matter, fields with stubs, the free tests: yes.
 - Drawing in the engine: the host stands (`src/engine/README.md`), near a star system only. Things put by hand: `renderer.things.put(cell, kind, items)`; kinds that fill the ground: `renderer.things.chosen = { deer: {} }`.
 - Shadows of things on one another: yes, from the strongest sun, 1 km about the eye. On the ground: only where the world has no air, until the ground's own shader asks for them.
-- Light through thin things (`thick_m`), and things that shine: not yet. Do not make up your own.
+- Light through thin things: yes, evenly to all sides; the sun view still takes a leaf for opaque when it shades another.
+- Things that shine: not yet. Do not make up your own.

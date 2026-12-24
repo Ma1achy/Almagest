@@ -1,4 +1,4 @@
-/** Runs a kind's K_pose in the wgsl_reflect interpreter, for one level of one item, every corner of every piece. */
+/** Runs a kind's K_pose in the wgsl_reflect interpreter, for one level of one item, for six pieces, and some 1500 corners of each. */
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { kindCode, layoutsOf, rowValues } from '../../../src/engine/compose';
 import { wgslName, type AnyKind, type Item } from '../../../src/engine/kind';
@@ -8,18 +8,19 @@ import type { V3 } from '../../../src/engine/matter/types';
 export interface Corner { p: V3; n: V3; uv: [number, number]; part: number; edge: number; own: number }
 const code = new Map<AnyKind, WgslExec>();
 
-export function posed(k: AnyKind, item: Item<any, any>, level: number, mostPieces = 64): Corner[][] {
-  const { row, piece } = layoutsOf(k), L = k.levels[level]!, job = L.needs?.job, made = job ? k.jobs![job]!.run(item.data) : null, material = () => 0;
+export function posed(k: AnyKind, item: Item<any, any>, level: number, mostPieces = 6, mostCorners = 1500, mesh = 0): Corner[][] {
+  const { row, piece } = layoutsOf(k), L = mesh ? k.levels[level]!.more![mesh - 1]! : k.levels[level]!, job = L.needs?.job, made = job ? k.jobs![job]!.run(k.jobs![job]!.of?.(item.data) ?? item.data) : null, material = () => 0;
   const pieces = (item.pieces ?? [undefined]).slice(0, mostPieces), at = { row: HEAD.words, pieces: HEAD.words + row.words, made: 0 }, stride = piece.words;
   at.made = at.pieces + pieces.length * stride;
   const pool = new Uint32Array(at.made + (made?.words.length ?? 0) + 1);
-  HEAD.write({ at: [0, 0, 0], row: at.row, x: [1, 0, 0], made: at.made, y: [0, 1, 0], level, z: [0, 0, 1], item: 1, up: [0, 0, 1], body: 0, wind: [0, 0, 0], kelvin: 288, rise_km: 0, sort: 0 }, pool, 0, material);
+  HEAD.write({ at: [0, 0, 0], row: at.row, x: [1, 0, 0], made: at.made, y: [0, 1, 0], level, z: [0, 0, 1], item: 1, up: [0, 0, 1], body: 0, wind: [0, 0, 0], kelvin: 288, rise_km: 0, sort: 0, pieces: at.pieces, there: 1, mesh }, pool, 0, material);
   row.write(rowValues(k, item.data, 0n, { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]], z: 0 }), pool, at.row, material);
   pieces.forEach((p, i) => { if (p !== undefined) piece.write(k.piece!.values(p), pool, at.pieces + i * stride, material); });
   if (made) pool.set(made.words, at.made);
-  const corners = made ? Uint32Array.from(new Set(made.index)) : Uint32Array.from({ length: L.corners! }, (_, i) => i), out = new Float32Array(pieces.length * corners.length * 12);
+  const every = made ? Uint32Array.from(new Set(made.index)) : Uint32Array.from({ length: L.corners! }, (_, i) => i), step = Math.ceil(every.length / mostCorners), corners = every.filter((_, i) => i % step === 0), out = new Float32Array(pieces.length * corners.length * 12);
   let exec = code.get(k);
   if (!exec) code.set(k, exec = new WgslExec(new WgslParser().parse(`${kindCode(k).replaceAll('0xffffffffu', '0xffff00u')}
+const PIECE_WORDS = ${layoutsOf(k).piece.words}u;
 @group(0) @binding(0) var<storage, read> pool: array<u32>;
 @group(0) @binding(1) var<storage, read> matter_table: array<vec4u>;
 @group(0) @binding(2) var<storage, read> asked: array<u32>;

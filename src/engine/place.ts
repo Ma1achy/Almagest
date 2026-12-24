@@ -1,14 +1,17 @@
-/** Fills the ground round the eye: which cells of which kind are wanted, and the kinds' `place` for those that are new, a little a frame. */
+/** Fills the ground round the eye: which cells of which kind are wanted, and the kinds' `place` for those that are new, in the workers. */
 import type { Vec3 } from '../core/frames';
 import { randF32 } from '../core/rng';
 import { direction, faceOf } from '../photometric/body/land/cube';
+import type { Land } from '../photometric/body/land/relief';
 import type { Fields } from './fields/index';
+import { fieldsWith, groundOfCell } from './fields/near';
 import type { ItemIndex } from './items';
-import type { AnyKind, Cell, PlaceContext, SettingsSpec } from './kind';
+import { jobKey, type JobSource, type Jobs } from './jobs';
+import { cellKey, type AnyKind, type Cell, type Item, type PlaceContext, type SettingsSpec } from './kind';
 import type { V3 } from './matter/types';
 
 /** A world whose ground the eye is near. `eyeM`: from its middle, on the axes that turn with the ground. */
-export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3 }
+export interface NearGround { body: string; frame: string; radiusM: number; gravity: number; seed: number; eyeM: Vec3; /** What its relief is made from; none: level ground. */ land?: Land }
 
 /** Cells are so many to a side of a face that one is about as wide as asked in the middle of a face. */
 export const cellLevel = (radiusM: number, cellM: number): number => Math.min(24, Math.max(0, Math.round(Math.log2(2 * radiusM / cellM))));
@@ -46,46 +49,69 @@ export const settingsOf = (k: AnyKind, chosen: Readonly<Record<string, unknown>>
 export function placeContext(k: AnyKind, cell: Cell, g: NearGround, fields: Fields, settings: Readonly<Record<string, unknown>>): PlaceContext<any> {
   const name = [...k.id].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261), [face, i, j] = cell.at;
   // Cell, thing and question each have their own word; the kind's name goes into the seed.
-  const seed = (Math.imul(g.seed, 2654435761) ^ name) >>> 0, where = randWord(seed, face * 32 + cell.level, i, j);
+  const seed = (Math.imul(g.seed, 2654435761) ^ name) >>> 0, where = randWord(seed, (cell.layer ?? 0) * 256 + face * 32 + cell.level, i, j);
   return { seed, settings, body: { id: g.body, radiusM: g.radiusM, gravity: g.gravity }, fields, chance: (n, question) => randF32(where, 4096 + question, n, face) };
 }
 const randWord = (a: number, b: number, c: number, d: number) => Math.floor(randF32(a, b, c, d) * 2 ** 24);
 
-export class Placer {
-  private held = new Map<string, { kind: AnyKind; cell: Cell }>();
-  private key = '';
-  private todo: { kind: AnyKind; cell: Cell; g: NearGround }[] = [];
-  constructor(private readonly index: ItemIndex, private readonly now: () => number = () => performance.now()) {}
+/** One cell to be filled: all that a worker must know. */
+export interface PlaceAsk { kind: string; cell: Cell; ground: NearGround; settings: Readonly<Record<string, unknown>>; /** Ids of the kinds switched on, whose fields count. */ on: readonly string[] }
+export interface Placed { items: Item<any, any>[] }
 
-  /** `kinds`: those switched on. `budgetMs`: at most this long, but one cell at least. True: something was placed or taken away. */
-  update(kinds: readonly AnyKind[], grounds: readonly NearGround[], fields: Fields, settings: (k: AnyKind) => Readonly<Record<string, unknown>>, budgetMs: number): boolean {
+/** The work of placing, as a source of the one queue. The list of kinds is handed in: the engine names none. */
+export const placing = (kinds: readonly AnyKind[]): JobSource => ({ id: 'place', jobs: { cell: { estimateMs: 100, run: (a: PlaceAsk): Placed => {
+  const kind = kinds.find(k => k.id === a.kind)!, fields = fieldsWith(kinds.filter(k => a.on.includes(k.id)), groundOfCell(a.ground.land, a.ground.radiusM, a.cell));
+  return { items: [...kind.place!.items(placeContext(kind, a.cell, a.ground, fields, a.settings), a.cell)] };
+} } } });
+
+interface Held { kind: AnyKind; cell: Cell; ask: PlaceAsk; there: boolean; /** 0 at the eye, 1 at the end of its layer's reach. */ far: number }
+/** Before anything that is not seen yet, behind what is wrong by many pixels: a cell near the eye counts as this many pixels of error. */
+const CELL_PX = 6;
+/** Most cells kept at once; over it the farthest of each layer wait. */
+const MOST_CELLS = 3000;
+
+export class Placer {
+  private held = new Map<string, Held>();
+  private key = ''; private rest = '';
+  private waiting = 0;
+  constructor(private readonly index: ItemIndex) {}
+
+  /** `kinds`: those switched on. `source`: from `placing`. `clock`: the host's, s: what is put now comes in from here on. True: something was placed or taken away. */
+  update(kinds: readonly AnyKind[], grounds: readonly NearGround[], settings: (k: AnyKind) => Readonly<Record<string, unknown>>, jobs: () => Jobs, source: JobSource, clock = -Infinity): boolean {
+    const placed = kinds.filter(k => k.place), on = kinds.map(k => k.id);
+    if (!placed.length && !this.held.size) return false;
     let changed = false;
-    const placed = kinds.filter(k => k.place), key = JSON.stringify([placed.map(k => [k.id, settings(k)]), grounds.map(g => {
-      // Asked again when the eye has gone a tenth of the narrowest cell.
-      const least = Math.min(...placed.map(k => k.place!.cellM), 1e9) / 10;
-      return [g.frame, g.seed, ...g.eyeM.map(x => Math.round(x / least))];
-    })]);
+    const least = Math.min(...placed.flatMap(k => k.place!.layers.map(l => l.cellM)), 1e9) / 10, whole = JSON.stringify([placed.map(k => [k.id, settings(k)]), on, grounds.map(g => [g.frame, g.seed, g.land])]);
+    // Asked again when the eye has gone a tenth of the narrowest cell.
+    const key = `${whole}${JSON.stringify(grounds.map(g => g.eyeM.map(x => Math.round(x / least))))}`;
     if (key !== this.key) {
-      const rest = JSON.stringify([placed.map(k => [k.id, settings(k)]), grounds.map(g => [g.frame, g.seed])]), want = new Map<string, { kind: AnyKind; cell: Cell; g: NearGround }>();
-      if (rest !== this.rest) { for (const h of this.held.values()) this.index.drop(h.cell, h.kind); changed = this.held.size > 0; this.held.clear(); this.rest = rest; }
-      for (const kind of placed) for (const g of grounds) for (const cell of cellsRound(g, kind.place!.cellM, kind.place!.reachM)) want.set(`${kind.id}|${g.frame}|${cell.level}|${cell.at.join()}`, { kind, cell, g });
-      for (const [name, h] of this.held) if (!want.has(name)) { this.index.drop(h.cell, h.kind); this.held.delete(name); changed = true; }
-      this.todo = [...want].filter(([name]) => !this.held.has(name)).map(([, w]) => w);
-      this.key = key;
+      if (whole !== this.rest) { for (const h of this.held.values()) this.index.drop(h.cell, h.kind); changed = this.held.size > 0; this.held.clear(); this.rest = whole; }
+      const want = new Map<string, Held>();
+      for (const kind of placed) for (const g of grounds) kind.place!.layers.forEach((l, layer) => cellsRound(g, l.cellM, l.reachM).forEach((c, i, all) => {
+        const cell: Cell = { ...c, layer }, name = `${kind.id}|${cellKey(cell)}`, had = this.held.get(name);
+        // The eye's own place is no part of the answer: without it the same cell is the same question from everywhere.
+        want.set(name, { kind, cell, there: had?.there ?? false, far: i / all.length, ask: had?.ask ?? { kind: kind.id, cell, ground: { ...g, eyeM: [0, 0, 0] }, settings: settings(kind), on } });
+      }));
+      const list = [...want].sort((a, b) => a[1].far - b[1].far || (a[0] < b[0] ? -1 : 1)).slice(0, MOST_CELLS), next = new Map(list);
+      for (const [name, h] of this.held) if (!next.has(name) && h.there) { this.index.drop(h.cell, h.kind); changed = true; }
+      this.held = next; this.key = key;
     }
-    const until = this.now() + budgetMs;
-    let any = false;
-    while (this.todo.length && (!any || this.now() < until)) {
-      const { kind, cell, g } = this.todo.shift()!;
-      any = changed = true;
-      this.held.set(`${kind.id}|${g.frame}|${cell.level}|${cell.at.join()}`, { kind, cell });
-      try { this.index.put(cell, kind, [...kind.place!.items(placeContext(kind, cell, g, fields, settings(kind)), cell)]); } catch (e) {
-        // One bad cell must not take the picture with it.
-        console.error(`'${kind.id}' could not fill cell ${cell.at.join()} of ${g.body}`, e); this.index.put(cell, kind, []);
-      }
+    const open = [...this.held.values()].filter(h => !h.there);
+    this.waiting = 0;
+    if (!open.length) return changed;
+    const queue = jobs(), came = new Map(queue.take<Placed>(source, Infinity).map(d => [d.key, d.made]));
+    for (const h of open) {
+      const name = jobKey(source, 'cell', h.ask), made = came.get(name), failed = queue.hopeless(name);
+      if (!made && !failed) { queue.ask(source, 'cell', h.ask, CELL_PX * (1 - 0.9 * h.far)); this.waiting++; continue; }
+      h.there = changed = true;
+      // A cell that failed stays empty: one bad cell must not take the picture with it.
+      this.index.put(h.cell, h.kind, made?.items ?? [], clock);
     }
+    queue.begin(source);
     return changed;
   }
-  private rest = '';
-  get idle(): boolean { return !this.todo.length; }
+  /** The filled cells of one layer of a kind on one ground. */
+  filled(kind: AnyKind, layer: number, frame: string): Cell[] { return [...this.held.values()].filter(h => h.there && h.kind === kind && h.cell.layer === layer && h.cell.frame === frame).map(h => h.cell); }
+  /** Every cell that is wanted has its things. */
+  get idle(): boolean { return !this.waiting; }
 }

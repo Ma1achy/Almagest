@@ -217,6 +217,8 @@ export interface ProceduralGalaxyParams {
   warpStrength?: number;
   /** Azimuthal line of nodes of outer disc warp (deg). */
   warpAngleDeg?: number;
+  /** How far the disc departs from the even pattern of its type (physics/gas/uneven.ts): 0 none, 1 like measured discs, 2 doubled. */
+  uneven?: number;
   /** m=1 azimuthal lopsidedness amplitude in [0, 0.7]. */
   lopsidedM1?: number;
   /** TNG50 kinetic-AGN inside-out star-formation quenching radius in h_R (0 = unquenched). */
@@ -239,6 +241,8 @@ export interface ProceduralGalaxyParams {
   mergerMassRatio?: number;
   /** Expanding collisional ring (Cartwheel) strength in [0, 1]. */
   collisionalRing?: number;
+  /** Myr since a galaxy went through the disc and sent out the ring (scene/displaced.ts RING_MYR when absent). */
+  encounterMyr?: number;
   /** Orthogonal polar-ring gas/stellar disc (Smirnov+23) strength in [0, 1]. */
   polarRing?: number;
   /** Polar ring tilt relative to host midplane (deg, typically ~86°). */
@@ -281,6 +285,10 @@ export interface ProceduralGalaxyParams {
   // --- Dynamical Two-Galaxy KDK Merger Physics (ported from Rosse src/sim/merger.ts) ---
   /** Enable full two-galaxy dynamical KDK merger simulation (overrides static companion when > 0). */
   mergerActive?: boolean;
+  /** Galaxies under each other's gravity, 3 or 4 (sim/group-sim.ts); fewer is none. The scene's own galaxy is the heaviest. */
+  groupMembers?: number;
+  /** Myr since the group was set going, 0 to 3000. */
+  groupTimeMyr?: number;
   /** Static group, including the primary. Equal shares of the catalogue and luminosity. */
   placements?: { centre: [number, number, number]; angleDeg: number; scale: number; /** The observation's when absent. */ redshiftZ?: number }[];
   /** Dynamical merger stage in [-1.5, 6.0] (-1 = first approach, 0.9 = parallel tails, 2.6 = Long Tails, 4.5 = Coalescing). */

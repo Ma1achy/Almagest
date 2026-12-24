@@ -136,7 +136,7 @@ Use the [G0](G0.md) Python environment and working directory. Set the
 switch before building, then keep the package untouched during capture.
 
 ```sh
-J=$HOME/Documents/Galaxy-JEPA/.worktrees/s0-splats
+J=$GALAXY_JEPA/.worktrees/s0-splats
 D='$LAB/galaxy-splat-scratch/g1b'
 export TMPDIR='$LAB/tmp'
 "$J/.venv/bin/python" -IB tools/dust/metrics.py "$D/repeat" --morphology
