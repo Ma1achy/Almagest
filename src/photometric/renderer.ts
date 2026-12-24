@@ -2466,7 +2466,7 @@ export class RenderResources {
     const bend = this.body.starBend, device = this.device!, lines = this.cullReadsLines, at = Number(lines) + 2;
     // Stars are sought for a picture before its hole is known. A wider edge than was sought is drawn again.
     const past = bend?.past ?? 0;
-    if (past > this.starsSought * 1.02 + 1e-6) queueMicrotask(() => this.owner.onOpticsReady?.());
+    if (past > this.starsSought * 1.02 + 1e-6) this.renew();
     this.starsSought = past;
     if (!bend) { this.takeCull(false); return; }
     if (!(at in this.cullPipes)) {
@@ -2474,7 +2474,7 @@ export class RenderResources {
       const label = 'tile cull count, bent';
       void computePipeline(device, label, { label, layout: 'auto', compute: { module: device.createShaderModule({ label, code: bentStars(this.cullCode(lines)) }), entryPoint: 'main' } }).then(pipe => {
         if (this.device !== device) return;
-        this.cullPipes[at] = pipe; this.opticalFrame = null; this.owner.onOpticsReady?.();
+        this.cullPipes[at] = pipe; this.renew();
       }, (e: unknown) => console.error('Stars behind the black hole are drawn where they are, not where they are seen: the shader could not be made.', e));
     }
     this.starBendBuf ??= this.lease!.scope('Star bend', () => device.createBuffer({ label: 'star bend', size: STAR_BEND_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
@@ -3975,7 +3975,7 @@ export class RenderResources {
       const { tasks } = this.hierarchy.update(camLocal, this.lodWeightsCpu, false);
       const baseStarEnd = macroAndLodSlots + this.currentBaseStarCount;
       this.starfield.past = this.body.starBend?.past ?? 0;
-    const sfStats = this.starfield.updateDynamicOctree(
+      const sfStats = this.starfield.updateDynamicOctree(
         camLocal,
         this.dynamicStarsCpu,
         this.lodWeightsCpu,
