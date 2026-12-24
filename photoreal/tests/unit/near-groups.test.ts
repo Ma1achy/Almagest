@@ -11,7 +11,8 @@ import { makeDefaultObs } from '../../src/session/defaults';
 const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
 // These tests hold the thread for a minute; vitest gives up on a worker that does not answer in between.
-afterEach(() => new Promise<void>((done) => { setTimeout(done); }));
+const breathe = () => new Promise<void>((done) => { setTimeout(done); });
+afterEach(breathe);
 
 it('gives the points the light the field gives up, from any place', () => {
   const ctx = generateProceduralSplats(SCENARIO_BY_ID.get('milky_way')!.params).structureCtx, k = keep();
@@ -134,11 +135,12 @@ it('has the measured starlight near the Sun', () => {
   expect(Math.abs((older[0]! + older[1]! + young) / .054 - 1)).toBeLessThan(.2);   // twice the error
 }, 60000);
 
-it('draws the older stars the field gives up, at three limits', () => {
+it('draws the older stars the field gives up, at three limits', async () => {
   const input = field(), kpc = input.kpcPerUnit, none = { ...input, rows: new Float32Array(0) };
   for (const limit of [8, 8.5, 9]) {
     let sum = 0, want = 0, bright = 0, stars = 0, ms = 0, over = 0, draws = 0;
     for (let e = 0; e < 8; e++) {
+      await breathe();
       // The luck of a few giants averages out over places and seeds.
       const a = e * Math.PI / 4, eye = [1.7346 * Math.cos(a), 1.7346 * Math.sin(a), .01 * (e % 3)], near = new NearStars({ ...none, field: { ...none.field!, seed: 100 + e } }), t = performance.now();
       const { records: r, count, limit: held } = near.list(wholeSky(eye, limit));
@@ -203,13 +205,14 @@ it('shows the same star from anywhere, and lets none pop', () => {
   expect(pictureLimit(4.76 ** 2, 1e-20)).toBeCloseTo(wholeSky(sun).limit + 5, 5);
 }, 120000);
 
-it('takes from the glow what the points bring, band by band', () => {
+it('takes from the glow what the points bring, band by band', async () => {
   const none = { ...field(), rows: new Float32Array(0) }, limit = 8.5;
   const luts = ([[.36, .44, .55], [.62, .75, .88], [1.2, 1.6, 2.2]] as const).map(um => compileBandLut({ ...makeDefaultObs(), surveyPreset: 'custom_lambda', bandIds: ['custom_r', 'custom_g', 'custom_b'], bandWavelengthsUm: [...um] } as never));
   // The rule itself; what its 16 rows make of it is tested above.
   const rows = Array.from({ length: 45 }, (_, i) => ((i + .5) / 45) ** 2 * 2);
   const points = luts.map(() => [0, 0, 0]), spread = luts.map(() => [0, 0, 0]), glow = luts.map(() => [0, 0, 0]), whole = luts.map(({ lut }) => none.field!.kinds.map(k => { const w = [0, 0, 0]; for (let i = 0; i < k.length; i += 2) bandLight(lut, k[i]!, k[i + 1]!).forEach((v, c) => { w[c]! += 2 * v / k.length; }); return w; }));
   for (let e = 0; e < 24; e++) {
+    await breathe();
     const a = e * Math.PI / 12, eye = [1.7346 * Math.cos(a), 1.7346 * Math.sin(a), .01 * (e % 3)], near = new NearStars({ ...none, field: { ...none.field!, seed: 200 + e } }), { records: r, count, limit: held } = near.list(wholeSky(eye, limit)), w = new Uint32Array(r.buffer);
     const shares = luts.map(({ lut, kExt }) => drawnShares(none.field!.kinds, lut, kExt, rows.map(d => [faintest(d, held), 1 - smooth((d / 2 - .75) / .25)] as const)));
     for (let i = 0; i < count * STRIDE; i += STRIDE) {
