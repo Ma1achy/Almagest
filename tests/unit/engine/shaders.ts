@@ -4,7 +4,8 @@ import { groundCode, joinCode, lightCode, seeCode, shadeCode } from '../../../sr
 import { matterCode } from '../../../src/engine/matter/compose';
 import holeStarsWgsl from '../../../src/shaders/photometric/lens/stars.wgsl?raw';
 import cullWgsl from '../../../src/shaders/photometric/tile-cull-count.wgsl?raw';
-import splatTypesWgsl from '../../../src/shaders/photometric/splat-types.wgsl?raw';
+import { resolveShaderImports } from '../../../src/photometric/renderer';
+import { withFlow } from '../../../src/photometric/volume/flow-wgsl';
 import { bentStars } from '../../../src/photometric/lens/stars';
 import { skyStandIn } from './sky-stand-in';
 import { fillCode, marchCode } from '../../../src/photometric/body/hole/layer';
@@ -12,7 +13,7 @@ import { mixes } from './trace-parts';
 
 export const shaders = (): Record<string, string> => ({
   'hole-gas': fillCode(), 'hole-march': marchCode(), 'hole-march-sky': marchCode(skyStandIn), 'hole-stars': `@group(0) @binding(0) var<uniform> star_bend: StarBend;\n@group(0) @binding(1) var<storage, read_write> stars: array<vec4f>;\n${holeStarsWgsl}\n@compute @workgroup_size(1) fn place(@builtin(global_invocation_id) g: vec3u) { let s = star_seen(stars[g.x].xyz); stars[g.x] = vec4f(s.at, s.gain); }`,
-  'stars-placed-bent': bentStars(cullWgsl).replace('// #import ./splat-types.wgsl', splatTypesWgsl),
+  'stars-placed': resolveShaderImports(cullWgsl), 'stars-placed-bent': bentStars(resolveShaderImports(cullWgsl)), 'stars-placed-bent-flows': bentStars(withFlow(resolveShaderImports(cullWgsl))),
   // naga asks for a return after a loop that only ends by returning; the browsers' compilers do not (body/land.wgsl, page_spot).
   ...Object.fromEntries(Object.entries(mixes()).map(([name, code]) => [name, code.replace(/(fn page_spot\([\s\S]*?\n  \}\n)\}/, '$1  return PageSpot();\n}')])),
   matter: `${matterCode()}
