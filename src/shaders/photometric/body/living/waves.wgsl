@@ -1,6 +1,7 @@
 // The sea's surface where a ray meets it: the drawn waves of planet/sea-fft.wgsl, read as sea-read.wgsl reads them, and the slopes too fine for the
 // pixel as a spread (Cox and Munk 1954, and the spectrum's own). Before the tiles are there, all slopes are that spread.
 var<private> waves_left: f32;   // spread of the slopes that are not drawn, both ways together
+const WAVE_STEPS = 9u;
 var<private> waves_high: f32;   // m, of the surface over the mean sea
 fn waves_at(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32, blow: f32, deep: f32) -> vec4f {
   waves_high = 0.0;
@@ -17,12 +18,25 @@ fn waves_at(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32, blow: f32, deep:
   var x = vec2f(dot(d, e_view), dot(d, n_view)) * far * 1e3 + vec2f(living.east.w, living.north.w);
   let flat_ = vec2f(dot(d, e_view), dot(d, n_view));
   let run = normalize(select(flat_, vec2f(1.0, 0.0), dot(flat_, flat_) < 1e-10));
-  // Near the eye the surface stands up: the ray is moved to where it meets it, by steps that close in.
+  // Near the eye the surface stands up: the ray is walked from the height of the crests down to that of the troughs, and meets the first wave it goes under.
   if (far < 1.5) {
-    let slant = min(length(flat_) / max(-low, 0.05), 12.0);
-    var by = 0.0;
-    for (var i = 0u; i < 4u; i++) { let h = moved(x - run * by, fp).x * shoal; by = mix(by, h * slant, 0.7); waves_high = h; }
-    x -= run * clamp(by, -0.6 * far * 1e3, 0.6 * far * 1e3);
+    let tall = clamp(0.012 * blow * blow, 0.05, 6.0) * mix(0.3, 1.0, shoal);
+    let fall = max(-low, 0.004);
+    let side = length(flat_) / fall;           // metres along for a metre down
+    let most = min(tall, 1e3 * far * fall * 0.98);   // the eye may stand among the crests
+    var z0 = most;
+    var gap0 = most - moved(x - run * side * most, fp).x * shoal;
+    var at_z = select(most, -tall, gap0 > 0.0);
+    if (gap0 > 0.0) {
+      for (var i = 1u; i <= WAVE_STEPS; i++) {
+        let z1 = mix(most, -tall, f32(i) / f32(WAVE_STEPS));
+        let gap1 = z1 - moved(x - run * side * z1, fp).x * shoal;
+        if (gap1 <= 0.0) { at_z = mix(z0, z1, gap0 / max(gap0 - gap1, 1e-6)); break; }
+        z0 = z1; gap0 = gap1;
+      }
+    }
+    waves_high = at_z;
+    x -= run * side * at_z;
   }
   let long = min(fp / max(-low, 0.06), 14.0 * fp);
   let o = slopes(x, fp, long, run, false);
