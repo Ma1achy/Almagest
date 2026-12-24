@@ -203,6 +203,17 @@ export class VtTwin {
     }
     return t;
   }
+  /** vt_enter: the node the walk goes on in from tq, and where the ray leaves it. */
+  enter(s: number, start: number, o: V3, d: V3, tq: number, level: number): [number, number] {
+    let p = o.map((x, i) => x + d[i]! * tq) as V3, n = this.locate(s, start, p, level), leave = tq;
+    for (let i = 0; i < 6 && n !== VT_NONE; i++) {
+      const e = VtTwin.edge(this.level(n)), lo = this.boxLo(n), t = d.map((x, a) => Math.abs(x) < 1e-30 ? 1e30 : ((x > 0 ? lo[a]! + e : lo[a]!) - o[a]!) / x), near = tq + 1e-3 * e / Math.max(Math.hypot(...d), 1e-30);
+      leave = Math.min(...t); if (leave > near) break;
+      p = p.map((x, a) => t[a]! > near ? x : d[a]! > 0 ? lo[a]! + e + (Math.abs(lo[a]!) + e) * 5e-7 : lo[a]! - (Math.abs(lo[a]!) + e) * 5e-7) as V3;
+      n = this.locate(s, n, p, level);
+    }
+    return [n, leave];
+  }
   slab(s: number, o: V3, d: V3): [number, number] {
     const ol = this.toLocal(s, o), dl = this.dirToLocal(s, d);
     let a = -Infinity, b = Infinity;
@@ -471,12 +482,11 @@ export class VtTwin {
         const s = c.inst[k]!;
         const ol = this.toLocal(s, c.ray.o), dl = this.dirToLocal(s, c.ray.d);
         if (c.node[k] === VT_NONE || t >= c.tExit[k]!) {
-          const pl = ol.map((x, i) => x + dl[i]! * tq) as V3;
           const lev = Math.floor(this.vtLevel(fp * this.localPerWorld(s), s));
-          const n = this.locate(s, c.node[k]!, pl, lev);
+          const [n, leave] = this.enter(s, c.node[k]!, ol, dl, tq, lev);
           c.node[k] = n;
           c.tExit[k] = n === VT_NONE ? Math.min(c.tOut[k]!, tq + VtTwin.edge(this.rootLevel(s)) / Math.max(Math.hypot(...dl), 1e-30))
-            : Math.min(this.exit(n, ol, dl), c.tOut[k]!);
+            : Math.min(leave, c.tOut[k]!);
         }
         t1 = Math.min(t1, c.tExit[k]!);
         const n = c.node[k]!;

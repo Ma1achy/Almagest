@@ -238,6 +238,37 @@ fn vt_exit(n: VtNode, o: vec3f, d: vec3f) -> f32 {
   return min(t.x, min(t.y, t.z));
 }
 
+// The node a walk goes on in from tq, and where the ray leaves it. A node holds its lower faces and not its upper ones (vt_contains). A ray
+// close to a face moves so little sideways that rounding can place it in the node it has just left. It would leave that node where it is,
+// again and again, a nudge at a time, and every such sliver of a span reads the node's lists. So a node that ends within VT_SLIVER of its
+// edge from here is passed over: the ray goes on in the one across each face it has reached, and that one's span has the sliver too.
+const VT_SLIVER: f32 = 1e-3;
+struct VtEntry { node: u32, t_exit: f32 }
+fn vt_enter(sys: u32, start: u32, o: vec3f, d: vec3f, tq: f32, level: i32) -> VtEntry {
+  var p = o + d * tq;
+  var n = vt_locate(sys, start, p, level);
+  var leave = tq;
+  let parallel = abs(d) < vec3f(1e-30);
+  let inv = 1.0 / select(d, vec3f(1.0), parallel);
+  let upward = d > vec3f(0.0);
+  for (var i = 0u; i < 6u; i++) {
+    if (n == VT_NONE) { break; }
+    let node = vt_nodes[n];
+    let e = vt_edge(vt_node_level(node));
+    let lo = vec3f(node.cell.xyz) * e;
+    let t = select((select(lo, lo + e, upward) - o) * inv, vec3f(1e30), parallel);
+    leave = min(t.x, min(t.y, t.z));
+    let near = tq + VT_SLIVER * e / max(length(d), 1e-30);
+    if (leave > near) { break; }
+    // Across the face by more than its own rounding: an edge of 1.6 is no exact number here, and lo + e of one node and lo of the next one
+    // can differ.
+    let past = (abs(lo) + e) * 5e-7;
+    p = select(p, select(lo - past, lo + e + past, upward), t <= vec3f(near));
+    n = vt_locate(sys, n, p, level);
+  }
+  return VtEntry(n, leave);
+}
+
 // AABB entry and exit of a system along a camera-relative ray.
 fn vt_slab(sys: u32, o: vec3f, d: vec3f) -> vec2f {
   let s = vt_systems[sys];

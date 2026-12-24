@@ -1824,14 +1824,14 @@ fn ks_classify_multi(g: KsGeom, k_hi: f32, dust_on: f32) -> u32 {
       let ol = vt_to_local(sys, ray.o);
       let dl = vt_dir_to_local(sys, ray.d);
       if (node[k] == VT_NONE || t >= t_exit[k]) {
-        let pl = ol + dl * tq;
         let lev = i32(floor(vt_level(fp * vt_local_per_world(sys), sys)));
-        let n = vt_locate(sys, node[k], pl, lev);
+        let at = vt_enter(sys, node[k], ol, dl, tq, lev);
+        let n = at.node;
         node[k] = n;
         if (n == VT_NONE) {
           t_exit[k] = min(t_out[k], tq + vt_edge(vt_systems[sys].root_lo.w) / max(length(dl), 1e-30));
         } else {
-          t_exit[k] = min(vt_exit(vt_nodes[n], ol, dl), t_out[k]);
+          t_exit[k] = min(at.t_exit, t_out[k]);
         }
       }
       t1 = min(t1, t_exit[k]);
@@ -1948,12 +1948,13 @@ fn ks_classify(
               let tq = t + vt_nudge(t, reach);
               let fp = g.fp0 + g.fp_rate * tq;
               let lev = i32(floor(vt_level(fp * lw, hit_sys)));
-              c_node = vt_locate(hit_sys, c_node, ol + dl * tq, lev);
+              let at = vt_enter(hit_sys, c_node, ol, dl, tq, lev);
+              c_node = at.node;
               var t_ex: f32;
               if (c_node == VT_NONE) {
                 t_ex = min(hit_b, tq + vt_edge(vt_systems[hit_sys].root_lo.w) / dl_len);
               } else {
-                t_ex = min(vt_exit(vt_nodes[c_node], ol, dl), hit_b);
+                t_ex = min(at.t_exit, hit_b);
               }
               let t1 = max(t_ex, tq);
               if (c_node != VT_NONE) {
@@ -2009,10 +2010,11 @@ const KS_TAIL_ROWS: u32 = 4u;
 fn ks_tail_node(sys: u32, at: ptr<function, u32>, ol: vec3f, dl: vec3f, g: KsGeom, t: f32, t_out: f32, reach: f32) -> f32 {
   let tq = t + vt_nudge(t, reach);
   let lev = i32(floor(vt_level((g.fp0 + g.fp_rate * tq) * vt_local_per_world(sys), sys)));
-  let n = vt_locate(sys, *at, ol + dl * tq, lev);
+  let next = vt_enter(sys, *at, ol, dl, tq, lev);
+  let n = next.node;
   *at = n;
   if (n == VT_NONE) { return max(min(t_out, tq + vt_edge(vt_systems[sys].root_lo.w) / max(length(dl), 1e-30)), tq); }
-  return max(min(vt_exit(vt_nodes[n], ol, dl), t_out), tq);
+  return max(min(next.t_exit, t_out), tq);
 }
 @compute @workgroup_size(8, 4, 1)
 fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -2270,12 +2272,13 @@ fn ks_dense1(
       let tq = t_cur + vt_nudge(t_cur, reach);
       let fp_q = g.fp0 + g.fp_rate * tq;
       let lev = i32(floor(vt_level(fp_q * lw, sys)));
-      c_node = vt_locate(sys, c_node, ol + dl * tq, lev);
+      let at = vt_enter(sys, c_node, ol, dl, tq, lev);
+      c_node = at.node;
       var t_ex: f32;
       if (c_node == VT_NONE) {
         t_ex = min(t_out, tq + vt_edge(vt_systems[sys].root_lo.w) / dl_len);
       } else {
-        t_ex = min(vt_exit(vt_nodes[c_node], ol, dl), t_out);
+        t_ex = min(at.t_exit, t_out);
       }
       let s_t0 = t_cur;
       let s_t1 = max(t_ex, tq);
