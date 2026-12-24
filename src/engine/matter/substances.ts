@@ -1,15 +1,24 @@
 /** Every substance of the engine, once. A row number is a place in this list: add at the end, never reorder. */
 import { reflectance } from '../../photometric/body/land/spectra';
-import { slab, type Pigment } from './pigment';
+import { absorb, type Pigment } from './pigment';
 import type { Substance } from './types';
 
 const UM = [0.35, 0.42, 0.48, 0.55, 0.62, 0.68, 0.75, 0.86, 1.03, 1.25, 1.65, 2.2, 5];
 /** Three numbers in the visible, as the building tools had them, the red one held on to 2.2 um; beyond 8 um few such things send anything back. */
 const three = (red: number, green: number, blue: number) => ({ um: [0.38, 0.46, 0.55, 0.61, 2.2, 8], sent: [0.8 * blue, blue, green, red, red, 0.06] }), BUILDINGS = 'architecture/matter.ts (cloud/architecture 3b760193d): typed in as a likely value, not measured.';
 
-/** A leaf by its pigments up to 0.75 um; beyond, where pigments take nothing, cell walls send light back and water takes it (typed from memory of leaf spectra). */
-const VIS = Array.from({ length: 19 }, (_, i) => 0.39 + 0.02 * i), leaf = (p: Pigment) => ({ um: [...VIS, 0.8, 1.3, 1.45, 1.65, 1.94, 2.2, 2.7, 8], sent: [...VIS.map(um => slab(p, 1000 * um)[0] + 0.012), 0.47, 0.44, 0.2, 0.31, 0.08, 0.16, 0.04, 0.03] });
-const LEAVES = 'engine/matter/pigment.ts up to 0.75 um; beyond it typed from memory. What goes through a leaf is not drawn yet.', PLANTS = 'living-ground/species.ts (cloud/living-places adea8756b): typed in as a likely value, not measured.';
+/** A leaf is this thick, m; its pigments are given for the area of one. */
+export const LEAF_M = 2e-4;
+/**
+ * A leaf by its pigments up to 0.75 um; beyond, where pigments take nothing, water does (typed from memory of leaf spectra). Loss and scatter say what one leaf of LEAF_M
+ * sends back and lets through; `sent` is a pile of them, as moss is or a heap.
+ */
+const LEAF_UM = [...Array.from({ length: 19 }, (_, i) => 0.39 + 0.02 * i), 0.8, 1.3, 1.45, 1.65, 1.94, 2.2, 2.7, 8], WATER = [0.01, 0.03, 0.75, 0.3, 2.2, 0.95, 6, 9];
+const leaf = (p: Pigment) => {
+  const S = p.body ?? 0.6, K = LEAF_UM.map((um, i) => um < 0.76 ? absorb(p, 1000 * um) * 2.85 : WATER[i - 19]!);
+  return { um: LEAF_UM, sent: K.map(k => { const a = 1 + k / S; return a - Math.sqrt(a * a - 1); }), lossPerM: K.map(k => k / LEAF_M), scatterPerM: S / LEAF_M };
+};
+const LEAVES = 'engine/matter/pigment.ts up to 0.75 um; beyond it the water in it, typed from memory.', PLANTS = 'living-ground/species.ts (cloud/living-places adea8756b): typed in as a likely value, not measured.';
 export const SUBSTANCES: readonly Substance[] = [
   { id: 'grey', um: [0.1], sent: [0.2], index: 1.5, inertia: 1000, source: 'Made up: one even grey for things without a material yet.', measured: false },
   { id: 'basalt', um: UM, sent: UM.map(um => reflectance('basalt', um)), index: 1.6, inertia: 2000, source: 'body/land/spectra.ts, whose numbers were typed from memory.', measured: false },
