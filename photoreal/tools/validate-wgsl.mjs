@@ -146,15 +146,8 @@ for (const f of files) {
 
 if (native && modules.length) {
   const { chromium } = await import('@playwright/test');
-  // ROSSE_CHROMIUM: a Chromium to use with software WebGPU, on a machine without a graphics card.
-  const software = process.env.ROSSE_CHROMIUM;
-  const browser = await chromium.launch({
-    ...(software ? { executablePath: software } : { channel: 'chrome' }),
-    headless: true,
-    timeout: 30_000,
-    args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist',
-      ...(software ? ['--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-vulkan=swiftshader'] : [])],
-  });
+  const { softBrowser } = await import('./soft-browser.mjs');
+  const browser = await softBrowser(chromium);
   let deadline;
   try {
     const page = await browser.newPage();

@@ -8,9 +8,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { softBrowser } from './soft-browser.mjs';
 import { createServer } from 'vite';
 import { freePort } from './free-port.mjs';
-import { softBrowser } from './soft-browser.mjs';
 import { wgslSkeleton } from './wgsl-skeleton.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');

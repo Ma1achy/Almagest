@@ -59,7 +59,7 @@ export function account(frames: readonly FrameRecord[], costs: readonly number[]
   const order = (a: ProfileLine, b: ProfileLine) => b.span.p50 * Math.min(1, b.perFrame) - a.span.p50 * Math.min(1, a.perFrame), mids = (f: (c: Cover) => number) => median(covers.map(f)), sum = (f: (r: FrameRecord) => number) => round(frames.reduce((s, r) => s + f(r), 0) / Math.max(1, frames.length), 2);
   const frameMs = costs.length ? median(costs) : NaN;
   return {
-    account: covers.length ? { frameMs: Number.isFinite(frameMs) ? round(frameMs) : round(mids(c => c.span)), coveredMs: round(mids(c => c.covered)), overlapMs: round(mids(c => c.overlap)), gapMs: round(mids(c => c.gap)), unaccountedMs: round(Math.max(0, (Number.isFinite(frameMs) ? frameMs : mids(c => c.span)) - mids(c => c.covered))) } : null,
+    account: covers.length ? { frameMs: Number.isFinite(frameMs) ? round(frameMs) : round(mids(c => c.span)), coveredMs: round(mids(c => c.covered)), overlapMs: round(mids(c => c.overlap)), gapMs: round(mids(c => c.gap)), unaccountedMs: round((Number.isFinite(frameMs) ? frameMs : mids(c => c.span)) - mids(c => c.covered)) } : null,
     passes: [...byPass].map(([n, t]) => line(n, t.module, t)).sort(order), modules: [...byModule].map(([n, t]) => line(n, n, t)).sort(order), timeline,
     cpu: { frame: spread(cpuMs) as Spread | null, uploads: spread(frames.map(f => f.uploadMs)), submits: spread(frames.map(f => f.submitMs)) },
     bursts: [...bursts.values()].map(b => ({ ...b, cpuMs: round(b.cpuMs), gpuMs: round(b.gpuMs) })).sort((a, b) => b.gpuMs + b.cpuMs - a.gpuMs - a.cpuMs),
