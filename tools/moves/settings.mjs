@@ -84,7 +84,7 @@ for (const f of [F, HDR]) p.pipelines(f);
   // Rings, a star's surface, a black hole: alone and together.
   ...Object.fromEntries([['ring'], ['star'], ['hole'], ['ring', 'star'], ['ring', 'star', 'hole']].map(parts => [`worlds with ${parts.join(', ')}`, async t => {
     const { BodyPass } = await t.load('photometric/body/pass.ts'), p = new BodyPass(t.device());
-    p.choose({ spheres: [Object.fromEntries(parts.map(k => [k, {}]))] }); if (!p.sets.size) throw Error('No part was asked for');
+    p.choose({ spheres: [Object.fromEntries(parts.map(k => [k, {}]))] }); if (!p.sets.size) throw Error('No part was asked for'); for (const l of p.layers) l?.ask?.();
   }])),
   'things on worlds': async t => {
     const { Pipes } = await t.load('engine/surface/pipes.ts'), { KINDS } = await t.load('kinds/index.ts'), p = new Pipes(t.device(), () => {});
