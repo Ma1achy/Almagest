@@ -15,7 +15,7 @@
 - **Growing in seconds.** The skin began as a fine net and was pulled tight for 130 rounds. Now a coarse one is pulled tight for 30 and each finer level splits it and goes on from there. A hind of 63 000 points took 24.4 s at once; one of 75 000 points now takes 4.0 s, and lies within 6.2 mm of the other at 99.9 % of its points (`core/examples/levels.rs`; one core, native; wasm takes about 1.6 times as long). A level moves the points of the one before by 0.3 mm in the middle and 2.3 mm at 99 %.
 - **Thin legs.** Nets coarser than five times the record's cell lost the shanks (`core/examples/legs.rs`): that is now the coarsest.
 - **Feeding.** The found gaits had no way to put the head down. The neck now goes down until the mouth is at the ground.
-- **A round.** A job works out 52 s of feeding, walking and looking about, 12 poses a second, that ends where it began. An animal reads it by the clock, each from its own moment.
+- **A round.** A job works out 52 s of feeding, walking and looking about, 12 poses a second, that ends where it began. `round.ts` takes it apart: where the animal goes is the way of its place (`engine/way.ts`), at the height of the ground under each half second of its walk; the clip keeps the body on that way. Both together are the builder's motion to 1 mm. The bones stay in the job's work and are read in the shader by the clock: `Kind.joints` would work out the same 60 or so bones for every animal in every picture on the page's side.
 - **Kept between visits.** `src/engine/shelf.ts` keeps finished work of any job that says `keep`, 256 MB at most, what was wanted longest ago goes first; a full, refused or slow store only means that the work is done again.
 
 ## Faults carried over
@@ -24,7 +24,7 @@
 - Left and right flesh of the red deer differ by 6 mm at one place (`both_sides_mirror` fails in the makers' own tests).
 - Eyes are dark balls without lids that shut or an iris; ears stand on the skin; no whiskers, lashes or wet nose. The coat records have them.
 - One clip a form: animals of one form do the same things at other times. Running, lying down, drinking and looking at one another are not there.
-- Feet stand on a plane laid through the ground under the round, not on each bump. That, and a way across the land, wait for joints and places given by the clock.
+- The body follows the height of the ground, but it stays square to one plane, and its feet are not set on each bump.
 - How much pigment a coat shows, where herds live and how many there are, are our numbers.
 
 ## Between the levels (measured, 8 sides)

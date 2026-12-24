@@ -11,7 +11,8 @@ import { inFrame, standing } from '../../engine/stand';
 import type { Fine, Who } from '../../fauna/core';
 import { BUILDER, CLIP_S } from '../../fauna/core';
 import faunaWgsl from '../../fauna/fauna.wgsl?raw';
-import { skin, tufts, type Living } from '../../fauna/mesh';
+import { skin, tufts } from '../../fauna/mesh';
+import { roundFor, wayOf, type Living } from '../../fauna/round';
 import { phase, rate } from '../../universe/clock';
 import deerWgsl from './deer.wgsl?raw';
 
@@ -20,8 +21,8 @@ export interface Deer { form: Living; size: number; own: number; ahead: number; 
 /** Skin or tufts: which follows from the group's mesh. */
 export interface Part { number: number }
 
-/** Farthest one is drawn, m; the farthest that any goes from the middle of its round with its own length, and the height that holds it, m. */
-const SEEN = 900, ROUND = 3.6 + 1.7, HIGH = 1.1;
+/** Farthest one is drawn, m; how far it reaches from the middle of its trunk with neck and antlers, and how high that is, m. */
+const SEEN = 900, LONG = 1.8, HIGH = 1.1, REACH = Math.hypot(LONG, HIGH + 0.7);
 export const FORMS: Readonly<Record<'hind' | 'old-hind' | 'stag' | 'calf', Partial<Who>>> = { hind: { seed: 7 }, 'old-hind': { seed: 14, cond: -0.3 }, stag: { seed: 8, male: 1, rut: 0.6 }, calf: { seed: 5, age: 0.35 } };
 export type FormId = keyof typeof FORMS;
 const shared = new Map<string, Living>();
@@ -33,18 +34,19 @@ export function living(id: FormId, winter: boolean, gravity: number): Living {
   shared.set(key, made); return made;
 }
 const PIECES: Part[] = [{ number: 0 }, { number: 1 }];
-export function deerAt(n: number, place: Item<Deer>['place'], form: Living, size: number, own: number, ahead: number): Item<Deer, Part> {
-  const ball = { at: [0, 0, HIGH] as const, reachM: Math.hypot(ROUND, HIGH + 0.7), count: 1 };
-  return { n, place, data: { form, size, own, ahead, seenM: SEEN }, pieces: PIECES, groups: [{ ...ball, mesh: 0 }, { ...ball, mesh: 1 }], size };
+export function deerAt(n: number, place: Item<Deer>['place'], form: Living, size: number, own: number, ahead: number, lift?: (x: number, y: number) => number): Item<Deer, Part> {
+  const ball = { at: [0, 0, HIGH] as const, reachM: REACH, count: 1 };
+  // Its place goes round with it, over the ground as it lies.
+  return { n, place: { ...place, way: wayOf(roundFor(form).path, size, ahead, lift) }, data: { form, size, own, ahead, seenM: SEEN }, pieces: PIECES, groups: [{ ...ball, mesh: 0 }, { ...ball, mesh: 1 }], size };
 }
 
 const of = (id: string, rough: number): MaterialRow => materialRow({ sub: [substance(id), NONE, NONE, NONE], rough });
 const MATTER = { pale: of('pale hair', 0.6), red: of('red hair', 0.55), dark: of('dark hair', 0.5), hide: of('dark hide', 0.3), horn: of('horn', 0.35), antler: of('antler', 0.6), eye: of('dark hide', 0.03), white: of('dark hide', 0.05) };
 /**
- * How far a level may be off, m. The first is where the animal stands in its round, which only the jobs know: nobody is meant to see it but for the moment until they are done.
+ * How far a level may be off, m. The first is a trunk alone, without neck and legs: it stands there until a job is done.
  * The others are measured against a skin grown fine at once (core/examples/levels.rs): 99.9 % of it lies nearer, but for the cubes of the first. The fifth has the skin of the fourth and the tufts of the coat on it.
  */
-const OFF = [3.5, 0.045, 0.02, 0.009, 0.006, 0.0025] as const;
+const OFF = [1.3, 0.045, 0.02, 0.009, 0.006, 0.0025] as const;
 const FINE: readonly (Fine & { cell: number })[] = [{ fine: 5, splits: 0, tufts: 0, cell: 0.028 }, { fine: 5, splits: 0, tufts: 0, cell: 0 }, { fine: 3, splits: 0, tufts: 20000, cell: 0 }, { fine: 3, splits: 1, tufts: 0, cell: 0 }];
 const MS = [2000, 2000, 5000, 9000];
 /** How well deer do at a mean warmth, C, and under trees: they keep to the edge of woods. */
@@ -74,11 +76,13 @@ export const redDeer = kind({
         const h = [by(d, 0), by(-d, 0), by(0, d), by(0, -d)].map(height), sx = (h[0]! - h[1]!) / (2 * d), sy = (h[2]! - h[3]!) / (2 * d);
         if (Math.hypot(sx, sy) > 0.35) continue;
         const up = dir.map((c, i) => c - e[i]! * sx - n[i]! * sy), l = Math.hypot(...up), foot = (h[0]! + h[1]! + h[2]! + h[3]!) / 4, id: FormId = k === 1 && ctx.chance(0, 4) < 0.35 ? 'stag' : ctx.chance(k, 3) < 0.2 ? 'calf' : ctx.chance(k, 3) < 0.55 ? 'old-hind' : 'hind';
-        yield deerAt(k, { frame: cell.frame, offset: [dir[0] * foot, dir[1] * foot, dir[2] * foot], turn: standing([up[0]! / l, up[1]! / l, up[2]! / l], 2 * Math.PI * ctx.chance(k, 4)) }, living(id, mean < 3, body.gravity), 0.94 + 0.12 * ctx.chance(k, 5), ctx.chance(k, 6), ctx.chance(k, 7));
+        const offset: [number, number, number] = [dir[0] * foot, dir[1] * foot, dir[2] * foot], turn = standing([up[0]! / l, up[1]! / l, up[2]! / l], 2 * Math.PI * ctx.chance(k, 4));
+        const lift = (x: number, y: number) => { const p = inFrame(turn, [x, y, 0]).map((c, i) => c + offset[i]!), r = Math.hypot(...p); return height([p[0]! / r, p[1]! / r, p[2]! / r]) - r; };
+        yield deerAt(k, { frame: cell.frame, offset, turn }, living(id, mean < 3, body.gravity), 0.94 + 0.12 * ctx.chance(k, 5), ctx.chance(k, 6), ctx.chance(k, 7), lift);
       }
     },
   },
-  reachM: ({ data: d }) => d.size * (HIGH + Math.hypot(ROUND, HIGH + 0.7)),
+  reachM: ({ data: d }) => d.size * (HIGH + REACH),
   levels: OFF.map((lengthM, l) => ({
     error: () => ({ lengthM, light: 0.01 }), bytes: () => [0, 1e6, 1.2e6, 2.8e6, 6e6, 1.1e7][l]!, ...l < 4 && { whole: true as const },
     ...l ? { needs: { job: `skin${l < 4 ? l : l - 1}` } } : { corners: 60 }, more: [l > 3 ? { needs: { job: 'tufts' } } : { corners: 0 }],

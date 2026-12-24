@@ -42,7 +42,7 @@ export const form = (w: Who, f: Fine): Form => once(JSON.stringify(['form', w, f
 export const clip = (w: Who, gravity: number, day: number, hz: number): Clip => once(JSON.stringify(['clip', w, gravity, day, hz]), () => asked((c, list) => {
   c.clip(...who(w), gravity, day, hz); const n = list(1); return { words: list(0), frames: n[0]!, bones: n[1]!, reachM: new Float32Array(n.buffer)[2]! };
 }));
-/** Version of what grows a form: hashes of fauna.wasm, which holds the records, and of mesh.ts with fur.ts. A test fails when they change and this does not. */
-export const BUILDER = 'c250eb89-3e026dfe';
+/** Version of what grows a form: hashes of fauna.wasm, which holds the records, and of mesh.ts, fur.ts and round.ts. A test fails when they change and this does not. */
+export const BUILDER = 'c250eb89-6dd9d439';
 /** Seconds of a clip. Twin: SECONDS in core/src/clip.rs. */
 export const CLIP_S = 52;

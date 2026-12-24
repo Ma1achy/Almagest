@@ -8,14 +8,17 @@ import { cellLevel } from '../../../src/engine/place';
 import { onSite } from '../../../src/engine/scene';
 import { BUILDER, clip } from '../../../src/fauna/core';
 import { coatWord, sentByHair } from '../../../src/fauna/fur';
-import { redDeer, someDeer } from '../../../src/kinds/red-deer/index';
+import { roundFor, wayOf } from '../../../src/fauna/round';
+import { onLand } from '../../../src/engine/way';
+import { steps } from '../../../src/universe/clock';
+import { living, redDeer, someDeer } from '../../../src/kinds/red-deer/index';
 import { posed } from '../engine/pose';
 
 const place = onSite(0, [0, 0, 0], 0).place, wasm = readFileSync(new URL('../../../src/fauna/fauna.wasm', import.meta.url));
 describe('a red deer', () => {
   it('is grown by the builder that its kept forms are named after, which tells nobody\'s home', () => {
     const own = (n: string) => readFileSync(new URL(`../../../src/fauna/${n}`, import.meta.url)), hash = (...b: Uint8Array[]) => { const h = createHash('sha256'); for (const x of b) h.update(x); return h.digest('hex').slice(0, 8); };
-    expect(BUILDER, 'What grows a form has changed: write this into BUILDER (src/fauna/core.ts)').toBe(`${hash(wasm)}-${hash(own('mesh.ts'), own('fur.ts'))}`);
+    expect(BUILDER, 'What grows a form has changed: write this into BUILDER (src/fauna/core.ts)').toBe(`${hash(wasm)}-${hash(own('mesh.ts'), own('fur.ts'), own('round.ts'))}`);
     expect(wasm.toString('latin1')).not.toMatch(/\/(Users|home)\/|[A-Z]:\\Users/);
   });
   it('stands on the ground and inside its reach all through its round', () => {
@@ -24,6 +27,17 @@ describe('a red deer', () => {
       const z = c.map(x => x.p[2]), g = item.groups![0]!, far = Math.max(...c.map(x => Math.hypot(...x.p.map((v, i) => v - g.at[i]!)))); expect(Math.min(...z), `${id} ${k}`).toBeGreaterThan(-0.03); expect(Math.min(...z), `${id} ${k}`).toBeLessThan(0.03); expect(far).toBeLessThan(g.reachM);
     }
   }, 300_000);
+  it('goes its round as the builder made it: its way over the ground and its clip together', () => {
+    for (const id of ['hind', 'stag', 'calf'] as const) {
+      const a = living(id, false, 9.81), old = clip(a.who, a.gravity, a.day, 12), { path, clip: now } = roundFor(a), w = wayOf(path, 1, 0), x = new Float32Array(old.words.buffer), y = new Float32Array(now.words.buffer);
+      const half = (v: number) => (v << 16 >> 16) / 32767, turn = (words: Uint32Array, o: number) => [half(words[o]!), half(words[o]! >>> 16), half(words[o + 1]!), half(words[o + 1]! >>> 16)] as const, on = ([i, j, k, r]: readonly number[], v: readonly number[]) => { const c = [2 * (j! * v[2]! - k! * v[1]!), 2 * (k! * v[0]! - i! * v[2]!), 2 * (i! * v[1]! - j! * v[0]!)]; return [v[0]! + r! * c[0]! + j! * c[2]! - k! * c[1]!, v[1]! + r! * c[1]! + k! * c[0]! - i! * c[2]!, v[2]! + r! * c[2]! + i! * c[1]! - j! * c[0]!]; };
+      let far = 0; for (let i = 0; i < old.frames; i += 7) { const { at, heading } = onLand(w, steps(i * 52 / old.frames)), co = Math.cos(heading), si = Math.sin(heading);
+        for (let b = 0; b < old.bones; b += 3) for (const p of [[0, 0, 0], [.6, .1, 1.2]]) { const o = (i * old.bones + b) * 5, u = on(turn(old.words, o), p).map((v, k) => v + x[o + 2 + k]!), q = on(turn(now.words, o), p).map((v, k) => v + y[o + 2 + k]!), z = [at[0] + co * q[0]! - si * q[1]!, at[1] + si * q[0]! + co * q[1]!, at[2] + q[2]!]; far = Math.max(far, Math.hypot(...u.map((v, k) => v - z[k]!))); } }
+      expect(far, id).toBeLessThan(1e-3);
+      // Beside its way it only sways.
+      for (let i = 0; i < now.frames; i++) expect(Math.hypot(y[i * now.bones * 5 + 2]!, y[i * now.bones * 5 + 3]!), id).toBeLessThan(.12);
+    }
+  });
   it('is somewhere else a moment later, and back where it was after a round', () => {
     const c = clip(someDeer(1, place, 'hind', 0).data.form.who, 9.81, 7, 12), f = new Float32Array(c.words.buffer), root = (i: number) => [0, 1, 2].map(k => f[(i % c.frames) * c.bones * 5 + 2 + k]!), gone = (a: number, b: number) => Math.hypot(...root(a).map((x, i) => x - root(b)[i]!));
     expect(c.frames).toBe(624); expect(gone(0, c.frames - 1)).toBeLessThan(0.02); expect(Math.max(...Array.from({ length: c.frames }, (_, i) => gone(0, i)))).toBeGreaterThan(1.5);
