@@ -12,6 +12,10 @@ export const ink = (hex: string, opacity = 1): number => {
 export const WHITE = ink('#ffffff'), GREEN = ink('#7dff6a'), AMBER = ink('#ffc94a'), GREY = ink('#c3cbc8'), DIM = ink('#8f9a98'), BLACK = ink('#0b1013');
 /** Round every lit dot, so that white reads on white. */
 const EDGE = ink('#0b1013', .72);
+/** Lines that must not catch the eye. */
+export const FAINT = ink('#c3cbc8', .55);
+/** On paper the same picture is put down in dark ink. */
+const ON_PAPER = new Map([[WHITE, ink('#14181a')], [BLACK, ink('#f6f0e2')], [GREY, ink('#3a4245')], [DIM, ink('#6a7173')], [GREEN, ink('#17701a')], [AMBER, ink('#94500a')], [EDGE, ink('#f6f0e2', .8)], [FAINT, ink('#3a4245', .5)]]);
 
 const PLAIN: Record<string, string> = {'’': "'", '‘': "'", '“': '"', '”': '"', '″': '"', '′': "'", '–': '-', '—': '-', '−': '−', 'ƒ': 'f', '…': '.', 'μ': 'µ', '•': '·', '⌥': '', '⌘': '', '↗': '', '₀': '0', '₁': '1', '₂': '2', '⊙': ''};
 /** Every sign a text is made of; what the face does not have is shown by its nearest relative. */
@@ -45,6 +49,7 @@ export interface Inset extends Box { image: CanvasImageSource }
 export class Dots {
   data: Uint32Array<ArrayBuffer>;
   insets: Inset[] = [];
+  /** The scene is drawn on something pale. */ pale = false;
   /** First and last lit dot of each row. */
   private from: Int32Array;
   private to: Int32Array;
@@ -148,6 +153,7 @@ export class Dots {
       edge(y, y);
       if (y < h - 1) edge(y + 1, y);
     }
+    if (this.pale) { const s = this.span(); if (s) for (let i = s[0] * w; i < s[1] * w; i++) if (data[i]) data[i] = ON_PAPER.get(data[i]!) ?? data[i]!; }
   }
   /** Rows that hold anything, with their edge: [first, one past the last], or null. */
   span(): [number, number] | null {
