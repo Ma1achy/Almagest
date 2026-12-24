@@ -1,3 +1,5 @@
+Reference: none chosen yet; not judged; missing: not joined yet; wet, dry and thick worlds and the ringed giant beside the best old pictures; clouds, waves and a landing as clips beside the old clips.
+
 
 ## Before the join (24 December 2026)
 

@@ -1,5 +1,7 @@
 # port-stars-holes
 
+Reference: none chosen yet; not judged; missing: the star's surface, the flaring red dwarf and the hole from 5, 30 and 80 degrees beside the best old pictures; the disc in motion and a flare as clips.
+
 Stars with a surface, black holes with their discs, bent light, jets of young stars. In work.
 
 ## Fixed places in the body trace

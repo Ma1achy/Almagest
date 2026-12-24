@@ -29,6 +29,13 @@ Status: 24 December 2026, design, no code changed. It fits `universe-architectur
 - **The volume's host**, `volume/host.ts`, keeps the life of the scene. Its types are in `scene.ts`, building it in `scene-build.ts`, the bind group in `group.ts`, the rows of a frame in `frame-rows.ts`, uploads in `scene-upload.ts`, tree view and counters in `scene-look.ts`, all in `src/photometric/volume/`.
 - Next to be split: `dust-volume.ts` (H5). A port that changes it does well to hand that part over soon.
 
+**When a port is done (24 December).** Not when its tests pass, but when the engine's own picture stands beside the best old one of this project, at the same view, seed, light and time, and holds; for what moves, a clip beside the clip.
+
+- A port may be joined when its code is sound and, switched off, it costs nothing and changes no pixel. It is switched on for visitors only when its verdict is "holds".
+- Each file in `docs/ports` has a line `Reference: name; verdict; missing: ...`. It names the reference by its file name, never by a path on somebody's machine. Verdicts: not judged, holds, falls short.
+- Where a picture differs because the physics was mended (no tint, no film trick), the sheet says so. Where the engine once drew something better than now, that is a regression, and it is mended before new content.
+- What is matched are this project's own pictures. Names and designs stay our own.
+
 ## 1. The module shape
 
 **In one paragraph.** A *kind* (nebula, ocean, herd) is one folder and one line in a list. It turns causes into plain *records*, says how big its error is at each level, and gives a few shader functions with fixed names. It never owns a loop over pixels and **never adds a binding to one**. Four *hosts* own the loops: **surface, volume, points, light**. The engine writes the glue between hosts and kinds, so nobody edits a hot file to add a kind.

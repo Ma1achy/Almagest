@@ -1,5 +1,7 @@
 # Star systems in the engine
 
+Reference: none chosen yet; not judged; missing: two suns, rings and a system from a seed beside the best old pictures; a flight between two worlds as a clip.
+
 Every star has a system: suns, planets, moons, rings, belts and comets on Kepler orbits, made from a seed when one sets out for it, right at any date, and open to change. It is drawn by the body pass that was there; nothing here is a second renderer.
 
 ## What it does

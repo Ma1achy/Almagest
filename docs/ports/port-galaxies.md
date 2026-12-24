@@ -1,5 +1,7 @@
 # port-galaxies: one gas for every galaxy, uneven discs, groups
 
+Reference: none chosen yet; not judged; missing: star systems of galaxies with carried gas, uneven discs, rings, jellyfish, mergers, ellipticals and lens galaxies beside the best old pictures of each; a clip of a merger beside the old clip.
+
 24 December 2026, from `foundation-next` 6f6c9646, merged up to 2952a7db. Pictures: branch `cloud/port-galaxies-images`. MEASURED: by the scripts named, on a 4-core server without a graphics card. COUNTED: from the code. **No frame rate was measured, and no real graphics card has drawn any of this.**
 
 **In one paragraph.** A merger's tails and bridges, the ring of a Cartwheel, a polar ring and the wake of a jellyfish now carry gas, dust, young stars and glowing gas in the one march. There is one mechanism for all of them. A galaxy is made at rest as always, and a map says where its disc has gone. Parcels of the disc go forward through that map once and leave, on bricks of the one octree, the place they came from. The march then reads the galaxy's own gas maps, layers and star map at that place. Beside it: discs that are uneven in measured amounts, and three or four galaxies under gravity.

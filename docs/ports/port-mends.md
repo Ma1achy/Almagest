@@ -1,5 +1,7 @@
 # Port of the mends
 
+Reference: none chosen yet; not judged; missing: ellipticals, lens galaxies, mergers and film with dust, before and after the mends of light; the palettes and views of the numbers have no old picture and are judged by themselves.
+
 Branch cloud/port-mends, from foundation-next. Work in progress: parts without a section below are not begun.
 
 | # | part | state |

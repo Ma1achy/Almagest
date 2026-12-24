@@ -1,5 +1,7 @@
 # One lensing system
 
+Reference: none chosen yet; not judged; missing: the hole on the new module beside the hole before it (equal is expected); every lens scene, old beside new, once the finished picture's lens moves over.
+
 `src/photometric/lens/` and `src/shaders/photometric/lens/`. Everything is lensed, anything with mass is a lens, the metric is a parameter.
 
 **Face:** `bend.ts`. In: masses, each at a place, by profile (`fields.ts`, `mass.ts`) or metric. `from(d)`: where the light seen in a direction comes from, or null where it falls in. `bend(d)`: the same with magnification. `images(at)`: how a thing behind is seen, each image with its light and its delay. Several masses are passed one after the other.
