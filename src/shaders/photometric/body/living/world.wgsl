@@ -11,11 +11,12 @@ struct Living {
   gusts: vec4f, spare: vec4f,   // wind of the waves below the eye, m/s: steady, gusty; its way on their plane
   east: vec4f, north: vec4f,    // of the plane the waves are worked out in (view axes); w: the eye's place on it, m
   sand: vec4f,                  // what quartz sand sends back over the dry world's red sandstone, whose row it has
+  // Three rows, 64 wide: 0 light taken by gas a km, by root of the height; 1 log of a black body's light at that height; 2 the same by warmth, 100 to 420 K. Here and not in a buffer of their own: the trace has few to give (tests/unit/body-budget.test.ts).
+  tabs: array<vec4f, 192>,
 }
 @group(2) @binding(0) var<uniform> living: Living;
 @group(2) @binding(1) var smooth_wrap: sampler;               // round the globe, not over the poles
 @group(2) @binding(2) var t_weather: texture_2d_array<f32>;   // longitude by sine of latitude. 0: heaped, layered, high cloud, sea ice. 1: warmth over 400 K, rain over 8 m, wind over 40 m/s, -
-@group(2) @binding(3) var<uniform> tabs: array<vec4f, 192>;     // three rows, 64 wide: 0 light taken by gas a km, by root of the height; 1 log of a black body's light at that height; 2 the same by warmth, 100 to 420 K
 @group(2) @binding(4) var t_cloud: texture_2d<f32>;           // cloud of this pixel for a sun of one unit, without the air before it; w: what passes
 @group(2) @binding(5) var t_cloud_place: texture_2d<u32>;
 const LIFE_STEPS = 24u;
@@ -24,7 +25,7 @@ const PI_L = 3.14159265;
 
 fn life_ground(v: vec3f) -> vec3f { return living.axes[0].xyz * v.x + living.axes[1].xyz * v.y + living.axes[2].xyz * v.z; }
 fn life_view(v: vec3f) -> vec3f { return vec3f(dot(living.axes[0].xyz, v), dot(living.axes[1].xyz, v), dot(living.axes[2].xyz, v)); }
-fn tab_at(row: i32, x: f32) -> vec3f { let q = clamp(x, 0.0, 1.0) * 62.999; let i = i32(q); return mix(tabs[64 * row + i].rgb, tabs[64 * row + i + 1].rgb, q - f32(i)); }
+fn tab_at(row: i32, x: f32) -> vec3f { let q = clamp(x, 0.0, 1.0) * 62.999; let i = i32(q); return mix(living.tabs[64 * row + i].rgb, living.tabs[64 * row + i + 1].rgb, q - f32(i)); }
 fn black(kelvin: f32) -> vec3f { return exp(tab_at(2, (kelvin - 100.0) / 320.0)); }
 fn high_x(h: f32) -> f32 { return sqrt(max(h, 0.0) / living.veil.w); }
 fn weather(p: vec3f, layer: i32) -> vec4f { return textureSampleLevel(t_weather, smooth_wrap, vec2f(atan2(p.y, p.x) / (2.0 * PI_L) + 0.5, 0.5 + 0.5 * p.z), layer, 0.0); }

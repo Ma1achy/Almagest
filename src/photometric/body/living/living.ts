@@ -18,7 +18,8 @@ import type { LifeJob } from './worker';
 import type { WavePlane } from './waves';
 
 const YEAR = 31536000n << 32n, DAY = 86400n << 32n, HOUR = 3600n << 32n;
-export const LIVING_BYTES = 16 * 19, TAB = 64, SUN_BYTES = 5 * 48;
+/** `living` of world.wgsl: the planet, then its tables. */
+export const PLANET_BYTES = 16 * 19, TAB = 64, LIVING_BYTES = PLANET_BYTES + TAB * 3 * 16, SUN_BYTES = 5 * 48;
 export type LivingBall = Sphere & { planet: Planet };
 /** Light sent back by pale sand of beaches and deserts, round numbers (PRIOR). */
 const QUARTZ = [[0.35, 0.08], [0.42, 0.13], [0.48, 0.19], [0.55, 0.27], [0.62, 0.34], [0.68, 0.38], [0.75, 0.41], [0.86, 0.45], [1.03, 0.5], [1.25, 0.54], [1.65, 0.58], [2.2, 0.55], [2.9, 0.08], [3.7, 0.2], [5, 0.09]] as const;
@@ -43,19 +44,18 @@ export function tableOf(p: Planet, bands: Bands, topM: number): Float32Array<Arr
 /** The weather map that came with each slow map from the worker: a tenth of a second of work. */
 const maps = new WeakMap<Globe, Uint8Array<ArrayBuffer>>();
 export class LivingStore {
-  readonly uniform: GPUBuffer; readonly suns: GPUBuffer; readonly weather: GPUTexture; readonly tab: GPUBuffer; readonly wrap: GPUSampler;
+  readonly uniform: GPUBuffer; readonly suns: GPUBuffer; readonly weather: GPUTexture; readonly wrap: GPUSampler;
   readonly blank: { cloud: GPUTexture; place: GPUTexture; sun: GPUTexture };
   /** The planet in the picture and its slow map, once that is made. */
   ball: LivingBall | null = null; globe: Globe | null = null;
   private asked = ''; private tabOf = ''; private weatherOf: Globe | null = null; private worker: Worker | null = null; private waits = new Map<number, { done: (d: unknown) => void; lost: (e: Error) => void }>(); private last = 0;
-  readonly data = new Float32Array(LIVING_BYTES / 4);
+  readonly data = new Float32Array(PLANET_BYTES / 4);
 
   constructor(private readonly device: GPUDevice, private readonly onMap: () => void) {
     const T = GPUTextureUsage.TEXTURE_BINDING, D = GPUTextureUsage.COPY_DST, U = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
     this.uniform = device.createBuffer({ label: 'living', size: LIVING_BYTES, usage: U });
     this.suns = device.createBuffer({ label: 'living suns', size: SUN_BYTES, usage: U });
     this.weather = device.createTexture({ label: 'weather map', size: [MAP[0], MAP[1], 2], format: 'rgba8unorm', usage: T | D });
-    this.tab = device.createBuffer({ label: 'living tables', size: TAB * 3 * 16, usage: U });
     this.wrap = device.createSampler({ addressModeU: 'repeat', magFilter: 'linear', minFilter: 'linear' });
     this.blank = { cloud: device.createTexture({ size: [1, 1], format: 'rgba16float', usage: T }), place: device.createTexture({ size: [1, 1], format: 'r32uint', usage: T }), sun: device.createTexture({ size: [1, 1, 1], dimension: '3d', format: 'rgba8unorm', usage: T }) };
   }
@@ -111,14 +111,14 @@ export class LivingStore {
       }
       u.set(three(bands, um => depthAt(QUARTZ, um) - reflectance('sandstone', um)), 72);
       const key = JSON.stringify([p, bands, topM]);
-      if (key !== this.tabOf) { this.tabOf = key; this.device.queue.writeBuffer(this.tab, 0, tableOf(p, bands, topM)); }
+      if (key !== this.tabOf) { this.tabOf = key; this.device.queue.writeBuffer(this.uniform, PLANET_BYTES, tableOf(p, bands, topM)); }
       if (this.globe && this.weatherOf !== this.globe) { this.weatherOf = this.globe; this.device.queue.writeTexture({ texture: this.weather }, maps.get(this.globe) ?? weatherMap(p, this.globe), { bytesPerRow: MAP[0] * 4, rowsPerImage: MAP[1] }, [MAP[0], MAP[1], 2]); }
     }
     this.device.queue.writeBuffer(this.uniform, 0, u);
   }
   destroy(): void {
     this.worker?.terminate(); this.worker = null; this.waits.clear();
-    for (const t of [this.weather, this.tab, ...Object.values(this.blank)]) t.destroy();
+    for (const t of [this.weather, ...Object.values(this.blank)]) t.destroy();
     this.uniform.destroy(); this.suns.destroy();
   }
 }

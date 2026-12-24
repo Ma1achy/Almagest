@@ -65,7 +65,7 @@ export class LivingPass implements PartLayer {
   private group(pipe: GPUComputePipeline): GPUBindGroup {
     const s = this.store, k = this.showing ? this.clouds.number & 1 : 0, planes = this.showing ? this.clouds.passes!.history(this.clouds.number) : s.blank, sun = this.showing ? this.clouds.passes!.sunDepth : s.blank.sun;
     return this.bgs[k] ??= this.device.createBindGroup({ label: 'living', layout: pipe.getBindGroupLayout(2), entries: [
-      { binding: 0, resource: { buffer: s.uniform } }, { binding: 1, resource: s.wrap }, { binding: 2, resource: s.weather.createView({ dimension: '2d-array' }) }, { binding: 3, resource: { buffer: s.tab } },
+      { binding: 0, resource: { buffer: s.uniform } }, { binding: 1, resource: s.wrap }, { binding: 2, resource: s.weather.createView({ dimension: '2d-array' }) },
       { binding: 4, resource: planes.cloud.createView() }, { binding: 5, resource: planes.place.createView() }, { binding: 6, resource: sun.createView() }, { binding: 7, resource: { buffer: s.suns } },
     ] });
   }
