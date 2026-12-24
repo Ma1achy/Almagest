@@ -85,6 +85,11 @@ export class HoleLayer implements PartLayer {
   private seen!: GPUTexture; private at!: GPUTexture; private side = 0; private readonly strips: GPUBuffer[] = [];
   private store?: GPUTexture[]; private staging?: GPUBuffer[]; private sampler?: GPUSampler;
   private fill?: GPUComputePipeline; private march?: GPUComputePipeline; private asked = false; private failed = false;
+  /** Slices of another moment are still in the picture, and the clock stands. */
+  private uneven = false; private last: Moment | null = null;
+  /** When each slice of the gas was made: for tests. */
+  get moments(): readonly (Moment | null)[] { return this.made?.at ?? []; }
+  private tries = 0;
   private made: Made | null = null; private making = ''; private bandsOf = ''; private tableOf = 0; private next = 0; private shown = '';
   /** What encode() is to do for this picture. `rows` 0: the layer is still right. */
   private jobs: { slices: number[]; rows: number; width: number; view: Float32Array<ArrayBuffer> } | null = null;
@@ -105,7 +110,7 @@ export class HoleLayer implements PartLayer {
   static wanted(scene: BodyScene) { return scene.spheres.some(s => s.hole); }
   wanted(scene: BodyScene) { return HoleLayer.wanted(scene); }
   /** Still being made. */
-  get waits() { return !this.failed && (!!this.making || this.asked && !this.march); }
+  get waits() { return !this.failed && (this.uneven || !!this.making || this.asked && !this.march); }
   entries(): GPUBindGroupEntry[] { return [{ binding: 20, resource: { buffer: this.head } }, { binding: 21, resource: this.seen.createView() }, { binding: 22, resource: this.at.createView() }]; }
 
   private fail(what: string, e: unknown): void { this.failed = true; console.error(`The black hole's disc cannot be drawn: ${what}.`, e); this.ready(); }
@@ -126,7 +131,12 @@ export class HoleLayer implements PartLayer {
       o[HEAD.indexOf('contrast')] = 1; this.device.queue.writeBuffer(rows, 0, o as Float32Array<ArrayBuffer>);
       if (this.made) { this.made.tables.free(); retire(this.device, this.made.rows); }
       this.made = { key, tables, rows, at: Array.from({ length: SLICES }, () => null) }; this.ready();
-    }, (e: unknown) => { this.making = ''; this.fail('its numbers', e); });
+      this.tries = 0;
+    }, (e: unknown) => {
+      // The core may not have come over the net: again after 1, 4 and 16 seconds.
+      if (this.tries < 3) setTimeout(() => { if (this.making === key && !this.gone) { this.making = ''; this.ready(); } }, 1000 * 4 ** this.tries++);
+      else if (this.making === key) { this.making = ''; this.fail('its numbers', e); }
+    });
     return key;
   }
   private room(): void {
@@ -155,8 +165,12 @@ export class HoleLayer implements PartLayer {
     q.writeBuffer(made.rows, 16 * ROW.clocks, made.tables.clocks(scene.time) as Float32Array<ArrayBuffer>);
     // Slices farther from this moment than the shortest life of a patch near the inner edge are all made now; else one a picture, in turn.
     const age = (i: number) => made.at[i] === null ? Infinity : seconds(scene.time - made.at[i]!) / made.tables.unitS, slices = Array.from({ length: SLICES }, (_, i) => i).filter(i => Math.abs(age(i)) > 21);
-    if (!slices.length && age(this.next) !== 0) { slices.push(this.next); this.next = (this.next + 1) % SLICES; }
+    if (!slices.length) { const old = Array.from({ length: SLICES }, (_, i) => (this.next + i) % SLICES).find(i => age(i) !== 0); if (old !== undefined) { slices.push(old); this.next = (old + 1) % SLICES; } }
     for (const i of slices) made.at[i] = scene.time;
+    // With the clock stopped it draws on until all gas is of this moment: one moment is one picture, however it was reached.
+    const mixed = made.at.some(t => t !== scene.time); this.uneven = mixed && scene.time === this.last; this.last = scene.time;
+    // After this picture, not in the middle of it.
+    if (mixed) queueMicrotask(this.ready);
     q.writeBuffer(this.ages, 0, Float32Array.from({ length: SLICES }, (_, i) => age(i)));
 
     const fresh = this.layer(sideFor(Math.max(w.w, w.h), this.side)), side = this.side, texel = Math.max(1, w.w / side, w.h / side), wide = Math.min(side, Math.ceil(w.w / texel)), high = Math.min(side, Math.ceil(w.h / texel)), e = eyeOf(centre, [0, 1, 2].map(i => f.view(hole.axes.slice(3 * i, 3 * i + 3))), rgKm);
@@ -197,7 +211,9 @@ export class HoleLayer implements PartLayer {
       between?.();
     }
   }
+  private gone = false;
   destroy(): void {
+    this.gone = true;
     this.made?.tables.free();
     for (const x of [this.head, this.ages, this.heats, this.table, this.swept, this.seen, this.at, ...this.strips, ...this.store ?? [], ...this.staging ?? [], ...this.made ? [this.made.rows] : []]) x.destroy();
   }

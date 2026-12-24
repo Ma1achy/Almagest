@@ -76,5 +76,15 @@ describe('a black hole with a disc', () => {
     angles.forEach((a, i) => { const q = face(a) / wide / sum[i]!; expect(q, `${a}`).toBeGreaterThan(.75); expect(q).toBeLessThan(1.33); expect(face(-a) / face(a)).toBeCloseTo(1, 6); });
     expect(face(89) / wide / farAt(hole.disc, bands, 1)[1]).toBeCloseTo(1, 1); expect(reachRg(thinDisc(1e8, 1e-4, 26, 1))).toBe(39);
   });
+  it('shows one moment as one picture: with the clock stopped it draws on until all gas is of that moment', async () => {
+    const lay = async (way: bigint[]) => {
+      Object.assign(globalThis, { GPUBufferUsage: {}, GPUTextureUsage: {} }); let asked = 0; const thing = () => ({ destroy() {}, createView: () => ({}), getBindGroupLayout: () => ({}), getCompilationInfo: async () => ({ messages: [] }) });
+      const device = { queue: { writeBuffer() {} }, createBuffer: thing, createTexture: thing, createSampler: thing, createShaderModule: thing, createComputePipelineAsync: async () => thing() } as unknown as GPUDevice, layer = new HoleLayer(device, () => { asked++; }), f = seen(30, 75), at = (t: bigint) => layer.write(f, bands, { ...scene, time: t });
+      at(way[0]!); for (let i = 0; i < 200 && layer.waits; i++) await new Promise(r => setTimeout(r, 10));
+      for (const t of way) at(t); const end = way.at(-1)!; let more = 0; for (; more < 100; more++) { asked = 0; at(end); await Promise.resolve(); if (!asked) break; expect(layer.waits).toBe(true); }
+      expect(layer.waits).toBe(false); layer.destroy(); return { at: layer.moments, more };
+    };
+    const hour = 3600n * SECOND, a = await lay([0n, hour, 2n * hour, 50n * hour]), b = await lay([50n * hour]); expect(a.at.every(t => t === 50n * hour)).toBe(true); expect(a.at).toEqual(b.at); expect(a.more).toBeLessThanOrEqual(33); expect(a.more).toBeGreaterThan(3);
+  });
 });
 it('ships a core without the path of anyone\'s home folder', () => { expect(readFileSync(new URL('../../src/photometric/body/hole/hole-disc.wasm', import.meta.url), 'latin1')).not.toMatch(/\/(Users|home)\/|[A-Z]:\\Users/); });
