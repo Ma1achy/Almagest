@@ -15,6 +15,7 @@ import { defects, type Defect } from '../photometric/film/parameters';
 import type { RendererSession } from '../session/renderer-session';
 import { onTurningGround, type CameraControlMode } from '../core/camera';
 import { MERGER_DEFAULT_MTIME, MERGER_MAX_MTIME } from '../photometric/sim/merger-sim';
+import { RING_MYR } from '../photometric/scene/displaced';
 import { ALL_SCENARIOS, findScenario, type ScenarioFamilyId } from '../photometric/presets';
 import { REGISTERED_BANDS } from '../photometric/spectra';
 import { PHYSICAL_CAMERA_PRESETS, resolveCameraPresetForState } from '../photometric/camera-optics';
@@ -213,6 +214,12 @@ export function createSchema(session: RendererSession, actions: {
     session.setParams({mTime: MERGER_DEFAULT_MTIME});
   }});
 
+  const group = () => (params.groupMembers ?? 0) >= 3;
+  p('groupMembers', 'Group', {visibleWhen: () => !params.mergerActive, options: {None: 0, 'Three galaxies': 3, 'Four galaxies': 4},
+    read: () => params.groupMembers ?? 0, write: value => { session.setParams({groupMembers: Number(value)}); },
+    help: 'Several galaxies under gravity. The seed sets their orbits.'});
+  p('groupTimeMyr', 'Group age', {range: [0, 3000, 10], unit: 'Myr', visibleWhen: group, read: () => params.groupTimeMyr ?? 600});
+
   section = 'Features';
   defaults = {group: 'Nucleus & jets', range: fraction};
   p('agnStrength', 'Active nucleus', {help: 'Brightness of the active galactic nucleus (AGN) and its twin cones.'});
@@ -223,6 +230,8 @@ export function createSchema(session: RendererSession, actions: {
   p('ring', 'Resonance rings', {help: 'Inner and outer R1/R2 rings at orbital resonances.'});
   p('polarRing', 'Polar ring');
   p('collisionalRing', 'Collision ring', {help: 'Expanding ring like the Cartwheel galaxy.'});
+  p('encounterMyr', 'Ring age', {range: [0, 500, 5], unit: 'Myr', help: 'Time since a galaxy went through the disc.',
+    visibleWhen: () => (params.collisionalRing ?? 0) > 0, read: () => params.encounterMyr ?? RING_MYR});
   defaults.group = 'Streams, shells & satellites';
   p('streamStrength', 'Tidal streams', {help: 'Streams of stripped stars with Küpper overdensities.'});
   p('tidalShells', 'Shells');
@@ -230,6 +239,8 @@ export function createSchema(session: RendererSession, actions: {
   p('companions', 'Dwarf satellites', {range: [0, 1, .05]});
   p('gcSwarm', 'Globular clusters');
   defaults.group = 'Environment';
+  p('uneven', 'Uneven disc', {range: [0, 2, .05], read: () => params.uneven ?? 0,
+    help: 'Arms of their own strength, width and pitch, gaps and forks, a lopsided or warped disc. 1 is like measured galaxies.'});
   p('warpStrength', 'Disc warp', {range: [0, 1.2, .02]});
   p('ramPressure', 'Ram pressure', {help: 'Strips gas into a tail as in jellyfish galaxies.'});
 
