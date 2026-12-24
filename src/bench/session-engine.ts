@@ -188,6 +188,8 @@ export class SessionEngine implements BenchEngine<CameraState> {
     };
   }
 
+  askAgain() { this.session.renderer.gpu.askAgain(); }
+
   setProfiling(on: boolean) {
     this.session.renderer.setProfiling('benchmark', on);
   }

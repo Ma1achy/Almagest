@@ -2,7 +2,7 @@
 // interface but its bar, can be stopped at any time and hands over its
 // report as a file. Everything stays on this device.
 
-import { BenchmarkRunner, CONSOLE_LINES, resumeFrom, type BenchCheckpoint } from '../bench/runner';
+import { ASK_AGAIN_MS, BenchmarkRunner, CONSOLE_LINES, resumeFrom, type BenchCheckpoint } from '../bench/runner';
 import { BrowserHost } from '../bench/browser-host';
 import { SessionEngine } from '../bench/session-engine';
 import { SUITES, findSuite, restrictSuite } from '../bench/scenarios';
@@ -212,10 +212,13 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     // Let the fresh page connect its device first, so startup is not logged as a loss.
     const start = performance.now();
     show('Going on after a reload', 0);
+    let asked = 0, since = start;
     const ready = () => {
+      const now = performance.now();
+      if (session.renderer.gpu.phase === 'failed' && asked < ASK_AGAIN_MS.length && now - since > ASK_AGAIN_MS[asked]!) { asked++; since = now; engine.askAgain(); }
       if (session.renderer.ready || cancelled) void begin(saved.suite, saved, reason);
       // Drawing on without a device would only end in the next reload.
-      else if (session.renderer.gpu.phase === 'failed' || performance.now() - start > DEVICE_MS) void begin(saved.suite, saved, gaveUp(navigator.userAgent));
+      else if (now - start > DEVICE_MS) void begin(saved.suite, saved, gaveUp(navigator.userAgent));
       else requestAnimationFrame(ready);
     };
     requestAnimationFrame(ready);

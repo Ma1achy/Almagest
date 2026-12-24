@@ -6,7 +6,7 @@ import { BenchmarkRunner, type BenchCheckpoint, type BenchEngine, type BenchHost
 const files: BenchmarkReport[] = [];
 vi.mock('../../src/ui/download', () => ({downloadBlob: (data: string) => { files.push(JSON.parse(data)); }}));
 /** What the page has: a graphics device or none, and a card that dies in one run. */
-const card = {ok: true, dies: '', hangs: false};
+const card = {ok: true, dies: '', hangs: false, asked: [] as number[], comesBackAfter: Infinity, late: false};
 let drawing = '';
 vi.mock('../../src/bench/browser-host', () => ({BrowserHost: class { constructor() { return host; } }}));
 vi.mock('../../src/bench/session-engine', () => ({SessionEngine: class { constructor() { return engine; } }}));
@@ -29,8 +29,9 @@ const engine = {
   begin: () => 0, end: () => { done.push('end'); }, loadScene: s => { done.push('scene'); scene = s.id; asked = true; return null; }, setOptics: o => { optics = o.id; asked = true; }, setCanvas: (w, h) => { done.push('canvas'); area = w * h; asked = true; },
   actualSize: () => ({width: 640, height: 400}), path: () => [{pose: 0, phase: 'flight'}, {pose: 1, phase: 'hold'}], poseCounts: () => ({flight: 1, hold: 1, reverse: 0}),
   setPose: () => { done.push('pose'); asked = true; }, edit: () => { asked = true; }, setProfiling: () => {}, memory: () => null, resetPeak: () => {},
-  frame: () => { drawing = `${scene}/${optics}/${area > 640 * 400 ? 'native' : 'dpr1'}`; if (drawing === card.dies) card.ok = false; const rendered = asked && card.ok; if (rendered) asked = false;
+  frame: () => { drawing = `${scene}/${optics}/${area > 640 * 400 ? 'native' : 'dpr1'}`; if (drawing === card.dies && !card.late) card.ok = false; const rendered = asked && card.ok; if (rendered) asked = false;
     return {wanted: rendered, rendered, detectorOnly: false, cpuMs: 1, renderCpuMs: 1, activeSplats: null, refining: false, ...rendered && {done: Promise.resolve()}}; },
+  askAgain: () => { card.asked.push(performance.now()); if (card.asked.length >= card.comesBackAfter) { card.ok = true; card.dies = ''; } },
   quality: () => ({qualityTier: null, settings: {}}), boot: () => ({firstFrameMs: null, settledMs: null}),
 } as BenchEngine<number>;
 
@@ -68,7 +69,7 @@ describe('the benchmark on a page', () => {
     return installBenchmark({renderer: page, backend: 'webgpu'} as never, {} as never, ui, () => {});
   };
   beforeEach(() => {
-    vi.useFakeTimers(); files.length = 0; done.length = 0; held = []; Object.assign(card, {ok: true, dies: '', hangs: false}); store = new Map(); reload = vi.fn(); hears = {};
+    vi.useFakeTimers(); files.length = 0; done.length = 0; held = []; Object.assign(card, {ok: true, dies: '', hangs: false, asked: [], comesBackAfter: Infinity, late: false}); store = new Map(); reload = vi.fn(); hears = {};
     page = {get ready() { return card.ok; }, gpu: {get phase() { return card.ok ? 'ready' : 'starting'; }}};
     vi.stubGlobal('window', globalThis); vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => setTimeout(() => f(performance.now()), 16));
     vi.stubGlobal('sessionStorage', {getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k)});
@@ -105,6 +106,26 @@ describe('the benchmark on a page', () => {
     expect(file.runs[20]!.reason).toMatch(/device lost/);
     expect(file.device.adapter?.architecture).toBe('turing');
     expect(file.consoleErrors!.join()).toContain('D3D12 device removed');
+  });
+
+  it('asks again with growing waits, and goes on without a reload when the card comes back', async () => {
+    card.dies = 'arm/survey/dpr1'; card.comesBackAfter = 3; (await install()).run('standard');
+    await wait(() => card.asked.length === 3, 400000);
+    const [a, b, c] = card.asked as [number, number, number]; expect(c - b).toBeGreaterThan(1.8 * (b - a));
+    await wait(() => files.length, 900000);
+    expect(reload).not.toHaveBeenCalled(); expect(files[0]!.completed).toBe(true);
+    expect(files[0]!.runs.filter(r => r.reason?.startsWith('device lost')).map(r => r.id)).toEqual(['arm/survey/dpr1']);
+  });
+
+  it('names the run that killed the card, not the one that was next', async () => {
+    // The loss shows only when the run is on record: it is found before the next one draws.
+    card.dies = 'triple/survey/native'; card.late = true; const keep = (globalThis as any).sessionStorage.setItem; // eslint-disable-line @typescript-eslint/no-explicit-any
+    (globalThis as any).sessionStorage.setItem = (k: string, v: string) => { keep(k, v); if (k.endsWith('checkpoint') && (JSON.parse(v) as BenchCheckpoint).runs.at(-1)?.id === card.dies) card.ok = false; }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    (await install()).run('standard'); await wait(() => reload.mock.calls.length, 900000);
+    const kept = JSON.parse(store.get('almagest.benchmark.checkpoint')!) as BenchCheckpoint;
+    expect(kept.nextRun).toBe(20);
+    expect(kept.runs[19]).toMatchObject({id: 'triple/survey/native', status: 'failed'}); expect(kept.runs[19]!.reason).toMatch(/device lost/);
+    expect(kept.deviceEvents.find(e => e.kind === 'lost')!.run).toBe('triple/survey/native');
   });
 
   it('stops while it waits for a card after a reload', async () => {

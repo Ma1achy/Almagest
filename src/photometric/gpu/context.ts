@@ -353,6 +353,14 @@ export class GpuContext {
     await Promise.race([run, patience]);
   }
 
+  /** Asks once more for a device after this page has given up asking. Without a device only. */
+  askAgain() {
+    if (this.phase !== 'failed' || this.lease) return;
+    this.failures = 0;
+    this.phase = 'reconnecting';
+    if (!this.paused) void this.connect();
+  }
+
   private reload() { if (!this.onAdapterGone?.(true)) globalThis.location?.reload(); }
 
   private async acquire(current: () => boolean): Promise<Lease | undefined> {
