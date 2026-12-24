@@ -1,6 +1,6 @@
-import type { GalaxyPotential } from '../potential';
-import type { Disc } from '../disc';
-import { G } from '../units';
+import type { GalaxyPotential } from '../physics/potential';
+import type { Disc } from '../physics/disc';
+import { G } from '../physics/units';
 import { bend, empty, hernquist, nfw, nfwParameters, pointMass, positive, sis, type Lens, type Vec } from './fields';
 import { integrate } from './quadrature';
 

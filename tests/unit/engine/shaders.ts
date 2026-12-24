@@ -2,7 +2,7 @@
 import { KINDS } from '../../../src/kinds/index';
 import { groundCode, joinCode, lightCode, seeCode, shadeCode } from '../../../src/engine/surface/pipes';
 import { matterCode } from '../../../src/engine/matter/compose';
-import holeStarsWgsl from '../../../src/shaders/photometric/body/hole/stars.wgsl?raw';
+import holeStarsWgsl from '../../../src/shaders/photometric/lens/stars.wgsl?raw';
 import { skyStandIn } from './sky-stand-in';
 import { fillCode, marchCode } from '../../../src/photometric/body/hole/layer';
 import { mixes } from './trace-parts';

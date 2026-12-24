@@ -1,5 +1,5 @@
-import { G } from '../units';
-import type { Halo } from '../halo';
+import { G } from '../physics/units';
+import type { Halo } from '../physics/halo';
 
 // Physical tangent plane: kpc, Msun, km/s. Subtract the outward bend on a backward ray.
 export const C = 299792.458;

@@ -1,0 +1,23 @@
+# One lensing system
+
+`src/photometric/lens/` and `src/shaders/photometric/lens/`. Everything is lensed, anything with mass is a lens, the metric is a parameter.
+
+**Face:** `bend.ts`. In: masses, each at a place, by profile (`fields.ts`, `mass.ts`) or metric. `from(d)`: where the light seen in a direction comes from, or null where it falls in. `bend(d)`: the same with magnification. `images(at)`: how a thing behind is seen, each image with its light and its delay. Several masses are passed one after the other.
+
+**One rule:** the cheap map keeps the first term of the bend. Where the first term it leaves out, 15 pi / 4 (GM/c^2 / b)^2, is over `SHARE` (.25) of a pixel, the exact ray is taken: within 172 GM/c^2 for a pixel of 4e-4 radians. Beyond `bentTo` the whole bend is under a pixel.
+
+| File | What |
+| --- | --- |
+| `paths.ts`, `paths.wgsl` | table of exact rays round a still hole for one eye |
+| `table.ts` | the table read on the page's side: one twin of the shaders |
+| `sky.wgsl`, `stars.wgsl` | the sky and single stars behind a hole |
+| `fields.ts`, `mass.ts`, `planes.ts`, `compact.ts`, `quadrature.ts` | masses in physical units, planes at cosmic distances, scattering and shadow |
+
+**Who uses it now:** the hole's layer, for its rays, its table and the directions it asks the far sky for. Its shader text and tables are the same as before the move.
+
+**Not yet**
+- The finished picture's lens (`sky-and-lensing/lens-model.wgsl`, `lensing.ts`) still has its own law and a strength set by hand. After H6 it goes. Then lens scenes get what makes lensing strong in nature: a massive elliptical or a cluster at a real distance, a source far behind it nearly in line, a field of arcseconds to a minute; a slider changes the mass or the distances and says so.
+- Single stars, after H1's star step. Galaxies behind galaxies, when the march is a service that is asked for tiles: a bent direction enters in `pixel_ray` (`march/ray.wgsl`) and nowhere else.
+- Turning and charged holes have a place in the record and are refused. Masses stand still: one that moves is out by about its speed over that of light.
+- Delays only for compact things. A wide mass is a thin sheet: wrong for an eye inside it.
+- `images` starts on both sides of each mass; a wide uneven lens may have images that it does not find.

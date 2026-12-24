@@ -91,7 +91,7 @@ Missing: a hole has no worlds or stars round it, and the galaxy's own centre has
 
 ## Bent sky
 
-`body/hole/sky.wgsl` and `SkyReader` in `layer.ts`. Off: the march is word for word the one without it. Whoever keeps the galaxy by direction sets `BodyPass.sky`: the text of `far_light(d)`, its five bindings (group 0, 14 to 18), a stamp that changes with what is in it, and `ask` for directions wanted. The march with the sky is made in the background; the one without goes on until then.
+`lens/sky.wgsl` and `SkyReader` in `layer.ts`. Off: the march is word for word the one without it. Whoever keeps the galaxy by direction sets `BodyPass.sky`: the text of `far_light(d)`, its five bindings (group 0, 14 to 18), a stamp that changes with what is in it, and `ask` for directions wanted. The march with the sky is made in the background; the one without goes on until then.
 
 - A ray that passes the hole reads the sky in the direction it comes from. The table holds the angle swept; read between its rows is the bend alone, so that a ray far from the hole is straight to a fraction of a pixel.
 - One rule for how far out: to the angle where the bend, 4 GM/c^2 over the distance passed at, is under a pixel. Near the hole that is the whole picture, far off a few pixels round it. There it takes the place of what is drawn straight.

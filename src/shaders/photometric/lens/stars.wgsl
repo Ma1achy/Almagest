@@ -1,5 +1,5 @@
 // Where a single star behind a hole is seen, and how bright: from the table that bends the sky (sky.wgsl; paths.ts, `all`). For the pass that places stars, which has no storage
-// buffer left: all it needs is one uniform of 560 bytes, at a binding that pass gives it, `var<uniform> star_bend: StarBend`. Written by starBend in body/hole/stars.ts, whose
+// buffer left: all it needs is one uniform of 560 bytes, at a binding that pass gives it, `var<uniform> star_bend: StarBend`. Written by RayTable.uniform (src/photometric/lens/table.ts), whose
 // `images` is the twin. Only the image on the star's own side is placed; the other one, inside the ring and mostly fainter, needs a second record and is left out.
 struct StarBend {
   hole: vec3f,    // from the eye, the pass's own view axes and units
