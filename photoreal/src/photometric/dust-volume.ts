@@ -266,6 +266,8 @@ export class DustVolume {
   private obsNow: Float32Array | null = null;
   private volNow: Float32Array | null = null;
   private pendingScene: VtSceneInput | null = null;
+  /** The time the eye's speed is taken from. A replay hands in one that steps by the frame. */
+  clockMs: () => number = () => performance.now();
   /** Telemetry runs: count spans, samples and step caps (VT_FLAG_COUNT). */
   vtCount = false;
   /** Pages a moving distant camera reads instead of marching. With `on` false the planes and the march are as without them. */
@@ -955,7 +957,7 @@ export class DustVolume {
     this.origin = origin;
     this.vt?.setOrigin(origin);
     // Residency prefetches along the camera's velocity (BRICKS 6.2).
-    const now = performance.now() / 1000;
+    const now = this.clockMs() / 1000;
     if (this.eyeAt >= 0 && now > this.eyeAt) {
       const dt = Math.max(now - this.eyeAt, 1 / 240);
       this.velocity = [0, 1, 2].map(k => (eye[k]! - this.eye[k]!) / dt) as [number, number, number];
