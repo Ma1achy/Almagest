@@ -1,4 +1,5 @@
 /** What the trace reads of the one living planet in the picture: its record in the bands of the moment, its weather, and the planes of the cloud and wave passes. */
+import { Table } from '../../../engine/table';
 import type { CameraState, FlightFrames } from '../../../core/camera';
 import { noteFault, spawn } from '../../../core/spawn';
 import { seconds } from '../../../universe/clock';
@@ -18,10 +19,17 @@ import type { LifeJob } from './worker';
 import type { WavePlane } from './waves';
 
 const YEAR = 31536000n << 32n, DAY = 86400n << 32n, HOUR = 3600n << 32n;
-export const LIVING_BYTES = 16 * 19, TAB = 64, SUN_BYTES = 5 * 48;
+/** Struct Living of body/living/world.wgsl; what each number is stands there. */
+export const LivingRows = new Table('LIVING', {
+  head: ['body:u32', 'giant:u32', 'clouds:u32', 'waves:u32'], axes: 3, soak: ['r', 'g', 'b', 'bends'], murk: ['r', 'g', 'b', 'freezes'], veil: ['r', 'g', 'b', 'top'], spent: ['r', 'g', 'b', 'gravity'],
+  wind: ['radius', 'sky', 'warmth', 'lapse'], seconds: ['weather', 'waves'], band: ['seed', 'none', 'none2', 'gone'], pale: ['r', 'g', 'b', 'warmth'], dark: ['r', 'g', 'b'], red: ['r', 'g', 'b'],
+  gusts: ['steady', 'gusty', 'x', 'y'], spare: 1, east: ['x', 'y', 'z', 'at'], north: ['x', 'y', 'z', 'at'], sand: ['r', 'g', 'b'],
+} as const);
+export const LIVING_BYTES = 16 * LivingRows.rows, TAB = 64, SUN_BYTES = 5 * 48;
 export type LivingBall = Sphere & { planet: Planet };
 /** Light sent back by pale sand of beaches and deserts, round numbers (PRIOR). */
 const QUARTZ = [[0.35, 0.08], [0.42, 0.13], [0.48, 0.19], [0.55, 0.27], [0.62, 0.34], [0.68, 0.38], [0.75, 0.41], [0.86, 0.45], [1.03, 0.5], [1.25, 0.54], [1.65, 0.58], [2.2, 0.55], [2.9, 0.08], [3.7, 0.2], [5, 0.09]] as const;
+const xyz = (v: ArrayLike<number>) => ({ x: v[0]!, y: v[1]!, z: v[2]! }), rgb = (v: ArrayLike<number>) => ({ r: v[0]!, g: v[1]!, b: v[2]! });
 export const isAlive = (s: Sphere): s is LivingBall => !!s.planet;
 
 const mean = (b: Bands, c: number, f: (um: number) => number) => { let s = 0, all = 0; for (const [um, w] of b.channels[c]!) { s += w * f(um / (1 + b.z)); all += w; } return all ? s / all : f(b.channels[c]![0]![0]); };
@@ -85,31 +93,29 @@ export class LivingStore {
   }
 
   write(scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, bands: Bands, clouds: boolean, waves: WavePlane | null): void {
-    const b = this.ball, u = this.data, words = new Uint32Array(u.buffer);
-    u.fill(0); words[0] = 0xffffffff;
+    const b = this.ball, u = this.data, put = (v: Parameters<typeof LivingRows.writeSome>[0]) => { LivingRows.writeSome(v, u); };
+    u.fill(0); put({ head: { body: 0xffffffff, giant: 0, clouds: 0, waves: 0 } });
     if (b) {
       const p = b.planet, row = f.order.indexOf(b), solid = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/${b.id}`)!.ground, topM = p.pressure > 0 ? 8 * gasScaleM(b.air ?? { temperatureK: p.warmth, molarKg: molar(p.gases) } as never, p.gravity) : 1e4;
-      words.set([row, Number(!!p.giant), Number(clouds), Number(!!waves)]);
-      if (waves) { u.set([...waves.east, waves.at[0], ...waves.north, waves.at[1]], 64); u.set(waves.wind, 56); }
-      viewAxes(camera, frames, solid).forEach((a, k) => u.set(a, 4 + 4 * k));
+      put({ head: { body: row, giant: Number(!!p.giant), clouds: Number(clouds), waves: Number(!!waves) } });
+      if (waves) { put({ east: { ...xyz(waves.east), at: waves.at[0]! }, north: { ...xyz(waves.north), at: waves.at[1]! } }); u.set(waves.wind, LivingRows.float('gusts')); }
+      viewAxes(camera, frames, solid).forEach((a, k) => u.set(a, LivingRows.float('axes') + 4 * k));
       const sea = wet(p), a = passes(bands, soaks, 2);
       // Bits of life and air in clear sea: a few hundredths a metre at the blue end; what is sent back goes with the inverse of the wavelength.
       const back = three(bands, um => um < 20 ? 0.0019 * (0.5 / um) ** 4.3 + 0.0012 * (0.55 / um) : 0), alive = three(bands, um => um < 3 ? 0.022 * Math.exp(-(((um - 0.44) / 0.07) ** 2)) + 0.008 : 0);
-      u.set([...a.map((x, c) => x + alive[c]!), sea ? mean(bands, 1, um => um > 1000 ? 1.34 + 5 * Math.min(1, Math.log10(um / 1000)) : 1.34) : 0], 16);
-      u.set([...back, 271.3], 20);
+      put({ soak: { ...rgb(a.map((x, c) => x + alive[c]!)), bends: sea ? mean(bands, 1, um => um > 1000 ? 1.34 + 5 * Math.min(1, Math.log10(um / 1000)) : 1.34) : 0 }, murk: { ...rgb(back), freezes: 271.3 } });
       const d = [0, 1, 2].map(c => ({ depth: mean(bands, c, um => drops(um).depth), keeps: mean(bands, c, um => drops(um).keeps) }));
-      u.set([...d.map(x => Math.max(x.depth, 1e-6)), topM / 1e3], 24);
-      u.set([...d.map(x => Math.max(x.keeps, 0)), p.gravity / 9.81], 28);
-      u.set([b.radiusM / 1e3, Number(!sea || p.clouds === 'off'), p.warmth, 1e3 * lapse(p)], 32);
+      put({ veil: { ...rgb(d.map(x => Math.max(x.depth, 1e-6))), top: topM / 1e3 }, spent: { ...rgb(d.map(x => Math.max(x.keeps, 0))), gravity: p.gravity / 9.81 },
+        wind: { radius: b.radiusM / 1e3, sky: Number(!sea || p.clouds === 'off'), warmth: p.warmth, lapse: 1e3 * lapse(p) } });
       const t = scene.time;
-      u.set([seconds((t % DAY + DAY) % DAY), seconds((t % HOUR + HOUR) % HOUR), 0, 0], 36);
+      put({ seconds: { weather: seconds((t % DAY + DAY) % DAY), waves: seconds((t % HOUR + HOUR) % HOUR) } });
       if (p.giant) {
         // Round once in some 60 days against the inside; the pattern is taken as born on the clock's day, so that it stays wound as much as real ones look.
-        u.set([p.seed % 1024, 0, 0, 2 + 0.6 * Math.sin(2 * Math.PI * seconds(((t % YEAR) + YEAR) % YEAR) / 31536000)], 40);
-        const top = tops(p); for (const [k, tint] of [top.pale, top.dark, top.red].entries()) u.set(three(bands, um => reflectAt(tint, um)), 44 + 4 * k);
-        u[47] = p.warmth;
+        const top = tops(p), sent = (tint: typeof top.pale) => rgb(three(bands, um => reflectAt(tint, um)));
+        put({ band: { seed: p.seed % 1024, none: 0, none2: 0, gone: 2 + 0.6 * Math.sin(2 * Math.PI * seconds(((t % YEAR) + YEAR) % YEAR) / 31536000) },
+          pale: { ...sent(top.pale), warmth: p.warmth }, dark: sent(top.dark), red: sent(top.red) });
       }
-      u.set(three(bands, um => depthAt(QUARTZ, um) - reflectance('sandstone', um)), 72);
+      put({ sand: rgb(three(bands, um => depthAt(QUARTZ, um) - reflectance('sandstone', um))) });
       const key = JSON.stringify([p, bands, topM]);
       if (key !== this.tabOf) { this.tabOf = key; this.device.queue.writeBuffer(this.tab, 0, tableOf(p, bands, topM)); }
       if (this.globe && this.weatherOf !== this.globe) { this.weatherOf = this.globe; this.device.queue.writeTexture({ texture: this.weather }, maps.get(this.globe) ?? weatherMap(p, this.globe), { bytesPerRow: MAP[0] * 4, rowsPerImage: MAP[1] }, [MAP[0], MAP[1], 2]); }
