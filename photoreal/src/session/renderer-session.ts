@@ -114,7 +114,7 @@ export const NO_FLY_INPUT: Readonly<FlyInputState> = Object.freeze({
 export function defaultSessionState(width: number, height: number, scenarioId: string = INITIAL_SCENARIO): SessionState {
   const scenario = findScenario(scenarioId);
   const obs=makeDefaultObs();
-  if (DEFAULT_LOOK) installLook(obs, DEFAULT_LOOK); else installIdeal(obs);
+  installLook(obs, DEFAULT_LOOK);
   Object.assign(obs, scenario.obsPatch);
   return {
     params: ensureParamDefaults(structuredClone(scenario.params)),

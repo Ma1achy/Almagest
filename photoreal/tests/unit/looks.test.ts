@@ -93,8 +93,8 @@ describe('developed looks', () => {
     expect(new Set(library.map(d => d.name)).size).toBe(library.length);
   });
 
-  it('do not change the shipped default', () => {
-    expect(DEFAULT_LOOK).toBeUndefined();
-    expect(defaultSessionState(800, 500).obs.look).toBeUndefined();
+  it('open a fresh session with the gallery look', () => {
+    expect(DEFAULT_LOOK).toBe('gallery');
+    expect(defaultSessionState(800, 500).obs.look).toBe('gallery');
   });
 });

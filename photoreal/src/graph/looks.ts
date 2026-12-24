@@ -50,8 +50,8 @@ export const LOOKS = {
 } as const satisfies Record<string, Look>;
 export type LookId = keyof typeof LOOKS;
 
-/** The look a fresh session opens with. `undefined` keeps the Ideal camera. */
-export const DEFAULT_LOOK: LookId | undefined = undefined;
+/** The look a fresh session opens with. The Ideal camera stays a choice. */
+export const DEFAULT_LOOK: LookId = 'gallery';
 
 /** The look in force. A film body or a tone curve chosen by hand replaces it. */
 export function lookFor(o: ObsState): Look | undefined {
