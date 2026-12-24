@@ -1,7 +1,8 @@
 // The picture must not depend on which bands were shown before it, nor on whether they came before the scene was built.
 // On a made-up device that keeps account of everything a pass could read: whatever was shown first, the light on the
-// dust and all the march reads of the bands are made from the same numbers. (It draws nothing: the shaders themselves
-// are compared by a drawn picture.)
+// dust and all the march reads of the bands are made from the same numbers. It draws nothing, and it calls VtHost
+// itself: the keys by which DustVolume and the renderer keep a deposit, a layer or a table are not tested here. Only
+// drawn pictures of the same bands after different ones test those.
 import { afterEach, expect, it, vi } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
@@ -54,7 +55,9 @@ async function show(order: Name[], built = 0) {
     dev.queue.writeBuffer(peak, 0, Float32Array.from({ length: 256 }, (_, j) => b.k[j % 3]! * (1 + j)));
     const enc = dev.createCommandEncoder();
     host.setLuts([b], name);
-    // Rows of extra filters stay behind when a picture without any follows. Nothing reads them then, so they must not count.
+    // Rows of extra filters (blocks 1 to 4 of vt_dust_ir) stay behind when a picture without any follows, and must not count:
+    // only the march for several filters reads them (light-layers.ts l_dust_ir), and the renderer runs that one only for a look
+    // that has extra filters, whose setLuts writes every row it reads. Everything else reads block 0.
     if (b.tables.length === 1) dev.queue.writeBuffer(own.dustIr, 16 * DIR_ROWS, new Float32Array(4 * DIR_ROWS * (DIR_BLOCKS - 1)));
     host.writeFrame([b], 1, { fMs: .5, boost: 1 });
     host.selectIr(enc, 0);
