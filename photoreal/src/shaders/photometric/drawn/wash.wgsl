@@ -62,7 +62,7 @@ fn tooth_at(p: vec2i) -> f32 { let n = vec2i(textureDimensions(paper)); return t
   // Tape keeps the rim of the paper clean. Points come in three steps: a tinted speck, a pale one, and for the brightest the paper itself.
   let rim_at = min(min(pos.x, pos.y), min(d.page.x - pos.x, d.page.y - pos.y)); let margin = select(0.035, 0.06, pencil) * d.page.y; let mask = clamp((rim_at - margin * (1.0 + 0.012 * noise3(70u, vec3f(pos.xy / (9.0 * d.touch.y), 0.0)))) / 2.4 + 0.5 + 0.3 * (grit - 0.5), 0.0, 1.0);
   let own = textureLoad(source, p, 0); let extra = weigh(own.rgb) * (own.a - 1.0); let tint = smoothstep(0.05, 0.1, extra); let pale = smoothstep(0.24, 0.31, extra); let bare = smoothstep(0.55, 0.64, extra); let lifted = 0.34 * tint + 0.34 * pale + 0.32 * bare; let star = mix(vec3f(1.0), own.rgb / max(max(own.r, own.g), max(own.b, 1e-4)), 0.55 * tint * (1.0 - bare));
-  let fine = tooth_at(2 * p); let load = min(3.1, deep) * mask * (1.0 + 0.13 * (1.0 - 2.0 * fine) * clamp((deep - 0.45) * 0.9, 0.0, 1.0)); var c = PAPER * (1.0 - 0.018 * fine) * exp(-load * hue * (1.0 - lifted)) * star;
+  let fine = tooth_at(2 * p); let load = min(3.1, deep) * mask * (1.0 + 0.13 * (1.0 - 2.0 * fine) * clamp((deep - 0.45) * 0.9, 0.0, 1.0)); var c = PAPER * (1.0 - 0.018 * fine) * exp(-load * hue * (1.0 - lifted)) * mix(vec3f(1.0), star, mask);
   if (pencil) { let i = textureLoad(lines, p, 0); let l = dot(c, vec3f(0.3, 0.59, 0.11)); let white = clamp((0.46 - l) / 0.14, 0.0, 1.0); c = c * (1.0 - i.a) + mix(i.rgb, vec3f(0.86) * i.a, white); } // on dark washes the line is a white pencil's
   return vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), 1.0);
 }
