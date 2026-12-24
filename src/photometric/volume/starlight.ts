@@ -303,9 +303,11 @@ export class Starlight {
         relative.set([...row, off], 4 * (12 * r + 3 * s + i));
       }
     }
-    const params = new Float32Array(32 + 192 + 16 + 4);
+    const params = new Float32Array(32 + 192 + 16 + 4 + 4);
     params.set(share); params.set(relative, 32); params.set(ratio, 224);
     new Uint32Array(params.buffer)[240] = n;
+    // Each galaxy's gas lies in the layer of its number, as the maps of a scene are made.
+    new Uint32Array(params.buffer).set([0, 1, 2, 3], 244);
     const clips = uniform('starlight clips', clip), sf = uniform('starlight fill', params);
     const dust = volume('starlight dust', BAKE, n), stars = volume('starlight stars', BAKE, n);
     const source = [0, 1].map(k => volume(`starlight source ${k}`, SF_DIM, 4 * n));
