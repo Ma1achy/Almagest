@@ -26,6 +26,8 @@ function seaText(): string {
   let c = put(seaCommonWgsl, '@group(0)', '@group(3)'), r = seaReadWgsl;
   c = put(c, 'var<storage, read> tab: array<f32>', `var<uniform> tab: array<vec4f, ${WIND_ROWS}>`);
   c = put(c, 'mix(tab[o], tab[o + 1u], x - f32(i))', 'mix(tab[o >> 2u][o & 3u], tab[(o + 1u) >> 2u][(o + 1u) & 3u], x - f32(i))');
+  // One wind for the plane below the eye: it comes in the planet's own numbers, and the wind's texture is not bound.
+  c = put(c, 'fn wind_at(', 'fn wind_of_pages(') + '\nfn wind_at(x: vec2f) -> Wind { return Wind(living.gusts.x, living.gusts.y, 0.0, living.gusts.zw); }';
   for (let k = 3; k >= 0; k--) r = put(r, `@group(1) @binding(${k})`, `@group(3) @binding(${5 + k})`);
   return `${c}\n${r}`;
 }

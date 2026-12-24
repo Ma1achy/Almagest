@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BEFORE, livingTrace } from '../../../src/photometric/body/living/compose';
 import { bodyTraceCode } from '../../../src/photometric/body/pass';
+import { withRings } from '../../../src/photometric/body/ring';
 import { depthAt, drops, soaks, takenAt } from '../../../src/photometric/body/living/gas';
 import { WORLDS } from '../../../src/photometric/body/living/record';
 import { DRY, listOf } from '../../../src/photometric/body/land/relief';
@@ -13,11 +14,19 @@ describe('the trace of a living planet', () => {
     expect(alive.startsWith(plain.slice(0, at))).toBe(true); expect(alive).toContain(plain.slice(at));
   });
   it('fails aloud where the trace has no such place', () => expect(() => livingTrace('fn main() {}')).toThrow());
-  it('stays within what every device has: 8 storage buffers, 16 textures, 12 uniform buffers, 4 storage textures', () => {
-    const t = livingTrace(bodyTraceCode()), n = (r: RegExp) => [...t.matchAll(r)].length;
-    expect(n(/var<storage/g)).toBeLessThanOrEqual(8); expect(n(/:\s*texture_(2d|3d|cube|2d_array)</g)).toBeGreaterThan(5);
-    expect(n(/@binding\(\d+\) var \w+: texture_(2d|3d|2d_array)</g)).toBeLessThanOrEqual(16); expect(n(/var<uniform>/g)).toBeLessThanOrEqual(12); expect(n(/texture_storage/g)).toBeLessThanOrEqual(4);
+  it('takes rings first and the living ball after them, and both are whole', () => {
+    const plain = bodyTraceCode(), both = livingTrace(withRings(plain));
+    expect(both).toContain('rings_meet(d, p, len, pixel);'); expect(both).toContain('fn light_bare('); expect(both.split('fn light_at(')).toHaveLength(2); expect(both.split('let alive = life(')).toHaveLength(2);
+    // The other order puts rings into the living text too, and refuses.
+    expect(() => withRings(livingTrace(plain))).toThrow();
   });
+  it('leaves room in what every device has, with rings: two textures and a uniform buffer for the maps of shadows', () => {
+    const t = livingTrace(withRings(bodyTraceCode())), n = (r: RegExp) => [...t.matchAll(r)].length;
+    // The wind's texture and its sampler stand in the text and are not read: a layout made from the shader leaves them out.
+    expect(t).toContain('fn wind_of_pages('); expect(t.split('wind_of_pages(')).toHaveLength(2);
+    expect(n(/var<storage/g)).toBeLessThanOrEqual(8); expect(n(/@binding\(\d+\) var \w+: texture_(2d|3d|2d_array)</g) - 1).toBeLessThanOrEqual(14); expect(n(/var<uniform>/g)).toBeLessThanOrEqual(11); expect(n(/texture_storage/g)).toBeLessThanOrEqual(3);
+  });
+  it('asks one function for shadows of things, on direct light alone', () => { const t = livingTrace(bodyTraceCode()); expect(t.split('view_share(')).toHaveLength(3); expect(t).toMatch(/o\.beams\[k\] \*= view_share\(/); expect(t).toMatch(/fn view_share\(p: vec3f, n: vec3f, src: u32\) -> f32/); });
   it('leaves the rows of dry ground as they were', () => expect(listOf({ seed: 1, gravity: 1, oldestGyr: 1 })).toBe(DRY));
 });
 

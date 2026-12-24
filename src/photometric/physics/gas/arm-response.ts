@@ -1,21 +1,14 @@
-import source from '../data/roberts-table.json?raw';
-
-export interface ResponseTable {
-  axes: number[][];
-  rows: number[][];
-  sha256: string;
-  massError: number;
-  unconverged: number;
-  limited: number;
-}
+import source from '../data/roberts-table.txt?raw';
+import { type ResponseTable, unpack } from './arm-table';
 
 let cache: ResponseTable | undefined;
-export const responseTable = () => cache ??= JSON.parse(source) as ResponseTable;
+/** The page and three workers each carry this table, so it is kept small (arm-table.ts). */
+export const responseTable = () => cache ??= unpack(source);
 
 // Interpolate on the physical grid. Register each peak before mixing
 // profiles so a shock crossing phase zero does not split into two lanes.
 export function armResponse(mach: number, qs: number, gamma: number, sin: number, omega: number, arms: number) {
-  const { axes, rows } = responseTable();
+  const { axes, peaks, profiles } = responseTable();
   const args = [Math.abs(mach), qs * arms / 2, gamma, sin, omega];
   const coords = axes.map((axis, k) => {
     const v = Math.max(axis[0]!, Math.min(axis.at(-1)!, args[k]!));
@@ -34,14 +27,11 @@ export function armResponse(mach: number, qs: number, gamma: number, sin: number
       w *= bit ? t : 1 - t;
     }
     if (!w) continue;
-    // Rows store crossing error, integral, peak, contrast, attained
-    // forcing fraction, then 64 phase averages. Limited continuation
-    // rows are diagnostics for the disabled candidate, not a new prior.
-    const row = rows[index]!, peak = row[2]!;
+    const peak = peaks[index]!, at = 64 * index;
     const angle = 2 * Math.PI * (peak + .5) / 64;
     re += w * Math.cos(angle);
     im += w * Math.sin(angle);
-    for (let j = 0; j < 64; ++j) profile[j]! += row[5 + ((j + peak) % 64)]! * w;
+    for (let j = 0; j < 64; ++j) profile[j]! += profiles[at + ((j + peak) % 64)]! * w;
   }
   const mean = profile.reduce((s, x) => s + x) / 64;
   for (let j = 0; j < 64; ++j) profile[j]! /= mean;

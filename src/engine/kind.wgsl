@@ -1,0 +1,44 @@
+// What every kind's shader functions are given and hand back (kind.ts). Lengths in metres, vectors on the item's own axes unless it says otherwise.
+// The head of an item, written by the engine each frame, is generated from HEAD in surface/head.ts.
+
+// A corner of a triangle. `part`, `edge` and `own` come back in Hit: what the kind wants to know of the piece when it is lit.
+struct Vertex {
+  p: vec3f, n: vec3f, uv: vec2f,
+  part: u32,   // 16 bits: which piece or part of the thing; the same at all three corners
+  edge: f32,   // 0 to 1: how near an edge that can wear
+  own: f32,    // 0 to 1: this piece's own number
+}
+struct Hit { p: vec3f, n: vec3f, uv: vec2f, part: u32, edge: f32, own: f32 }
+
+fn turned(v: vec3f, q: vec4f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
+
+// A ball of 20 n x n triangles, unit radius: corner v. Twin and lists: surface/ball.ts.
+const BALL_A = 0.525731112;
+const BALL_B = 0.850650808;
+const BALL_POINTS = array<vec3f, 12>(
+  vec3f(-BALL_A, BALL_B, 0.0), vec3f(BALL_A, BALL_B, 0.0), vec3f(-BALL_A, -BALL_B, 0.0), vec3f(BALL_A, -BALL_B, 0.0),
+  vec3f(0.0, -BALL_A, BALL_B), vec3f(0.0, BALL_A, BALL_B), vec3f(0.0, -BALL_A, -BALL_B), vec3f(0.0, BALL_A, -BALL_B),
+  vec3f(BALL_B, 0.0, -BALL_A), vec3f(BALL_B, 0.0, BALL_A), vec3f(-BALL_B, 0.0, -BALL_A), vec3f(-BALL_B, 0.0, BALL_A));
+const BALL_FACES = array<vec3u, 20>(
+  vec3u(0u, 11u, 5u), vec3u(0u, 5u, 1u), vec3u(0u, 1u, 7u), vec3u(0u, 7u, 10u), vec3u(0u, 10u, 11u),
+  vec3u(1u, 5u, 9u), vec3u(5u, 11u, 4u), vec3u(11u, 10u, 2u), vec3u(10u, 7u, 6u), vec3u(7u, 1u, 8u),
+  vec3u(3u, 9u, 4u), vec3u(3u, 4u, 2u), vec3u(3u, 2u, 6u), vec3u(3u, 6u, 8u), vec3u(3u, 8u, 9u),
+  vec3u(4u, 9u, 5u), vec3u(2u, 4u, 11u), vec3u(6u, 2u, 10u), vec3u(8u, 6u, 7u), vec3u(9u, 8u, 1u));
+
+fn ball_corner(v: u32, n: u32) -> vec3f {
+  var points = BALL_POINTS;
+  var faces = BALL_FACES;
+  let triangle = v / 3u;
+  let face = faces[min(triangle / (n * n), 19u)];
+  let t = triangle % (n * n);
+  // Rows of triangles from the first corner on: row r has 2 r + 1 of them, by turns upright and turned over.
+  let r = u32(sqrt(f32(t) + 0.5));
+  let k = t - r * r;
+  let c = v % 3u;
+  var i = r;
+  var j = k / 2u;
+  if ((k & 1u) == 0u) { i += min(c, 1u); j += select(0u, 1u, c == 2u); }
+  else { i += select(0u, 1u, c == 1u); j += min(c, 1u); }
+  let a = points[face.x];
+  return normalize(a + ((points[face.y] - a) * f32(i - j) + (points[face.z] - a) * f32(j)) / f32(n));
+}

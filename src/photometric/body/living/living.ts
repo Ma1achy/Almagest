@@ -13,6 +13,7 @@ import { molar, wet, type Planet } from './record';
 import { hold, held, keyOf } from './relief';
 import { MAP, weatherMap } from './weather';
 import type { LifeJob } from './worker';
+import type { WavePlane } from './waves';
 
 const YEAR = 31536000n << 32n, DAY = 86400n << 32n, HOUR = 3600n << 32n;
 export const LIVING_BYTES = 16 * 19, TAB = 64, SUN_BYTES = 5 * 48;
@@ -38,7 +39,7 @@ export function tableOf(p: Planet, bands: Bands, topM: number): Float32Array<Arr
 }
 
 export class LivingStore {
-  readonly uniform: GPUBuffer; readonly suns: GPUBuffer; readonly weather: GPUTexture; readonly tab: GPUTexture; readonly wrap: GPUSampler;
+  readonly uniform: GPUBuffer; readonly suns: GPUBuffer; readonly weather: GPUTexture; readonly tab: GPUBuffer; readonly wrap: GPUSampler;
   readonly blank: { cloud: GPUTexture; place: GPUTexture; sun: GPUTexture };
   /** The planet in the picture and its slow map, once that is made. */
   ball: LivingBall | null = null; globe: Globe | null = null;
@@ -50,7 +51,7 @@ export class LivingStore {
     this.uniform = device.createBuffer({ label: 'living', size: LIVING_BYTES, usage: U });
     this.suns = device.createBuffer({ label: 'living suns', size: SUN_BYTES, usage: U });
     this.weather = device.createTexture({ label: 'weather map', size: [MAP[0], MAP[1], 2], format: 'rgba8unorm', usage: T | D });
-    this.tab = device.createTexture({ label: 'living tables', size: [TAB, 3], format: 'rgba32float', usage: T | D });
+    this.tab = device.createBuffer({ label: 'living tables', size: TAB * 3 * 16, usage: U });
     this.wrap = device.createSampler({ addressModeU: 'repeat', magFilter: 'linear', minFilter: 'linear' });
     this.blank = { cloud: device.createTexture({ size: [1, 1], format: 'rgba16float', usage: T }), place: device.createTexture({ size: [1, 1], format: 'r32uint', usage: T }), sun: device.createTexture({ size: [1, 1, 1], dimension: '3d', format: 'rgba8unorm', usage: T }) };
   }
@@ -79,13 +80,13 @@ export class LivingStore {
     void this.ask<{ globe: Globe }>({ planet, radiusM }).then(({ globe }) => { hold(k, globe); if (this.asked === k) { this.globe = globe; this.onMap(); } });
   }
 
-  write(scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, bands: Bands, clouds: boolean, waves: { east: V3; north: V3; at: [number, number] } | null): void {
+  write(scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, bands: Bands, clouds: boolean, waves: WavePlane | null): void {
     const b = this.ball, u = this.data, words = new Uint32Array(u.buffer);
     u.fill(0); words[0] = 0xffffffff;
     if (b) {
       const p = b.planet, row = f.order.indexOf(b), solid = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/${b.id}`)!.ground, topM = p.pressure > 0 ? 8 * gasScaleM(b.air ?? { temperatureK: p.warmth, molarKg: molar(p.gases) } as never, p.gravity) : 1e4;
       words.set([row, Number(!!p.giant), Number(clouds), Number(!!waves)]);
-      if (waves) u.set([...waves.east, waves.at[0], ...waves.north, waves.at[1]], 64);
+      if (waves) { u.set([...waves.east, waves.at[0], ...waves.north, waves.at[1]], 64); u.set(waves.wind, 56); }
       viewAxes(camera, frames, solid).forEach((a, k) => u.set(a, 4 + 4 * k));
       const sea = wet(p), a = passes(bands, soaks, 2);
       // Bits of life and air in clear sea: a few hundredths a metre at the blue end; what is sent back goes with the inverse of the wavelength.
@@ -104,12 +105,9 @@ export class LivingStore {
         const top = tops(p); for (const [k, tint] of [top.pale, top.dark, top.red].entries()) u.set(three(bands, um => reflectAt(tint, um)), 44 + 4 * k);
         u[47] = p.warmth;
       }
-      const ring = b.ringed, day = f.days.find(x => x.sphere === b)?.day, pole = day ? viewAxes(camera, frames, scene.frame).map(a => a[0] * day.pole[0] + a[1] * day.pole[1] + a[2] * day.pole[2]) : [0, 0, 1];
-      u.set([...pole, b.radiusM / 1e3], 56);
-      if (ring) u.set([ring.inner / b.radiusM, ring.outer / b.radiusM, ring.depth, 1], 60);
       u.set(three(bands, um => depthAt(QUARTZ, um) - reflectance('sandstone', um)), 72);
       const key = JSON.stringify([p, bands, topM]);
-      if (key !== this.tabOf) { this.tabOf = key; this.device.queue.writeTexture({ texture: this.tab }, tableOf(p, bands, topM), { bytesPerRow: TAB * 16 }, [TAB, 3]); }
+      if (key !== this.tabOf) { this.tabOf = key; this.device.queue.writeBuffer(this.tab, 0, tableOf(p, bands, topM)); }
       if (this.globe && this.weatherOf !== this.globe) { this.weatherOf = this.globe; this.device.queue.writeTexture({ texture: this.weather }, weatherMap(p, this.globe), { bytesPerRow: MAP[0] * 4, rowsPerImage: MAP[1] }, [MAP[0], MAP[1], 2]); }
     }
     this.device.queue.writeBuffer(this.uniform, 0, u);

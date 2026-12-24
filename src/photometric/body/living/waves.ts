@@ -22,6 +22,9 @@ const HOUR = 3600n << 32n;
 /** Waves are drawn below this height, km: from higher up none is as wide as a pixel. */
 const HIGHEST_KM = 60, STEP_KM = 6;
 
+/** The plane the waves are worked out in: its ways (view axes), the eye's place on it (m), and the wind there: steady and gusty strength (m/s), and its way. */
+export interface WavePlane { east: V3; north: V3; at: [number, number]; wind: [number, number, number, number] }
+
 export class LivingWaves {
   /** Other textures than before: bind again. */
   changed = false;
@@ -29,14 +32,14 @@ export class LivingWaves {
   /** Asked for and not there yet. */
   get building() { return !!this.key && !this.render && !this.failed && !this.gone; }
   private anchor: V3 | null = null; private last = NaN;
-  private readonly table: GPUBuffer; private readonly blank: { buffer: GPUBuffer; one: GPUTexture; clamp: GPUSampler; tile: GPUSampler };
+  private readonly table: GPUBuffer; private readonly blank: { buffer: GPUBuffer; one: GPUTexture; tile: GPUSampler };
   constructor(private readonly device: GPUDevice, private readonly again: () => void) {
     this.table = device.createBuffer({ label: 'sea by wind', size: WIND_ROWS * 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.blank = { buffer: device.createBuffer({ size: 1024, usage: GPUBufferUsage.UNIFORM }), one: device.createTexture({ size: [1, 1, 2], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING }),
-      clamp: device.createSampler({ minFilter: 'linear', magFilter: 'linear' }), tile: device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 }) };
+      tile: device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 }) };
   }
   get bytes() { return this.render?.bytes ?? 0; }
-  update(p: Planet, g: Globe, ball: Sphere, scene: BodyScene, camera: CameraState, frames: FlightFrames): { east: V3; north: V3; at: [number, number] } | null {
+  update(p: Planet, g: Globe, ball: Sphere, scene: BodyScene, camera: CameraState, frames: FlightFrames): WavePlane | null {
     this.on = false;
     const solid = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/${ball.id}`)!.ground, k = solid.unitPc / PC_PER_KM, eye = convert(cameraPlace(camera, frames), solid).offset.map(x => x * k) as V3, far = Math.hypot(...eye), at = eye.map(x => x / far) as V3, R = ball.radiusM / 1e3;
     if (far - R > HIGHEST_KM) return null;
@@ -52,22 +55,22 @@ export class LivingWaves {
       }, e => { this.failed = true; console.error('The waves cannot be drawn.', e); });
     }
     if (!this.render || this.failed) return null;
-    // The plane stays where it is until the eye has gone some way, so that waves keep their places.
-    if (!this.anchor || Math.hypot(...at.map((x, i) => x - this.anchor![i]!)) * R > STEP_KM) this.anchor = at;
+    // The plane touches the sea at the nearest point of a lattice, so waves keep their places, and the same place always has the same ones.
+    this.anchor = unit(at.map(x => Math.round(x * R / STEP_KM) * STEP_KM / R) as V3);
     const e = eastOf(this.anchor), n = cross(this.anchor, e), to = at.map((x, i) => (x - this.anchor![i]!) * R * 1e3) as V3, U = Math.max(1.25 * Math.hypot(readAt(g.east, A, at), readAt(g.north, A, at)) + 2, 2), w = [Math.round(2 * U) / 2, Math.round(4 * readAt(g.east, A, this.anchor)) / 4, Math.round(4 * readAt(g.north, A, this.anchor)) / 4] as const, name = JSON.stringify([w, this.anchor]);
     if (name !== this.windOf) { this.windOf = name; this.wind = windPage(...w); }
     const axes = viewAxes(camera, frames, solid), up = at, flat = (v: V3) => { const a = dot(v, up); return unit(v.map((x, i) => x - a * up[i]!) as V3); }, view = (v: V3) => axes.map(a => dot(a, v)) as V3;
     this.time = seconds((scene.time % HOUR + HOUR) % HOUR); this.on = true;
-    return { east: view(flat(e)), north: view(flat(n)), at: [dot(to, e), dot(to, n)] };
+    return { east: view(flat(e)), north: view(flat(n)), at: [dot(to, e), dot(to, n)], wind: [w[0], 1.15 * w[0], w[1] / (Math.hypot(w[1], w[2]) || 1), w[2] / (Math.hypot(w[1], w[2]) || 1)] };
   }
   encode(enc: GPUCommandEncoder): void {
     if (!this.on || !this.render || this.time === this.last && !this.wind) return;
     this.render.waves(enc, this.time, this.wind); this.wind = undefined; this.last = this.time;
   }
-  /** As sea-common.wgsl and sea-read.wgsl have them, in the trace's fourth group. */
+  /** As sea-common.wgsl and sea-read.wgsl have them, in the trace's fourth group; the wind's texture and its sampler are not read there (compose.ts). */
   entries(): GPUBindGroupEntry[] {
-    const t = this.render?.tiles, b = this.blank, view = (x: GPUTexture) => x.createView({ dimension: '2d-array' }), a = [t?.wind, t?.patch, t?.move, t?.slope, t?.spread].map(x => view(x ?? b.one));
-    return [{ binding: 0, resource: { buffer: t?.uniform ?? b.buffer } }, { binding: 1, resource: b.clamp }, { binding: 2, resource: b.tile }, { binding: 3, resource: a[0]! }, { binding: 4, resource: { buffer: this.table } }, ...a.slice(1).map((resource, i) => ({ binding: 5 + i, resource }))];
+    const t = this.render?.tiles, b = this.blank, view = (x: GPUTexture) => x.createView({ dimension: '2d-array' }), a = [t?.patch, t?.move, t?.slope, t?.spread].map(x => view(x ?? b.one));
+    return [{ binding: 0, resource: { buffer: t?.uniform ?? b.buffer } }, { binding: 2, resource: b.tile }, { binding: 4, resource: { buffer: this.table } }, ...a.map((resource, i) => ({ binding: 5 + i, resource }))];
   }
   destroy(): void { this.gone = true; this.render?.destroy(); this.render = null; this.table.destroy(); this.blank.buffer.destroy(); this.blank.one.destroy(); }
 }

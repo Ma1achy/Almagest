@@ -76,7 +76,7 @@ fn giant_light(b: Ball, at: vec3f, d: vec3f, foot: f32) -> vec3f {
     let l = light_at(BodyPoint(b.id, at, 0.0, 0.0), i);
     let c = max(dot(at, l.dir), 0.0);
     if (c <= 0.0) { continue; }
-    o += l.light * ring_pass(at * b.radius, l.dir) * pow(c, m) * pow(v, m - 1.0) * back / PI_L;
+    o += l.light * pow(c, m) * pow(v, m - 1.0) * back / PI_L;
   }
   // Belts are holes in the upper cloud: warmer light from below.
   return o + (1.0 - back) * black(living.pale.w + 7.0 * k.x - 3.0 * k.z);

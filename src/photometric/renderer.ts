@@ -18,12 +18,14 @@ import { grainPerExposure } from './film/rig';
 import { filmCamera } from './film/camera';
 import { gasShader } from './physics/gas/shader';
 import { USE_GAS_FIELD, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
+import { tellProgress } from '../progress';
 import { seenObs, galaxyScale, displayAreaRatio, renderGrid } from './scene/units';
 import { MAX_SYSTEMS, type VtDebugNode } from './volume/host';
 import { subjectOf } from './meter-subject';
 import { PC_PER_KM } from '../core/frames';
 import { VT_IDENTITY } from './volume/placement';
 import { VT_MARCH_WGSL } from './volume/fill';
+import { vtSceneVolume } from './volume/host';
 import { configureOutput, wantsExtended, loadDisplayLut, type DisplayGamut, type CanvasOutput } from './gpu/display';
 import { Prefetch } from './prefetch';
 import { type GpuContext, type Lease, sanitiseSplats } from './gpu/context';
@@ -34,7 +36,7 @@ import { exposureSeed, detectorUniforms, idealCamera } from './observe/detector'
 import { trailSigmaPx } from './observe/artefacts';
 import { FilmPass, type FilmTimestamps } from './film/pass';
 import { DrawnStage } from './drawn/stage';
-import { TelescopePass, warmFirst, warmLater } from './gpu/telescope';
+import { TelescopePass, warmLater } from './gpu/telescope';
 import type { PointSourceBuffer } from './gpu/scene-buffers';
 import {
   TURB_3D_RES,
@@ -424,6 +426,10 @@ export interface FrameTelemetry {
   cpuStages?: CpuStageTimingsMs;
   gpuPasses?: GpuPassTimingsMs | null;
   /** The dust march is still adding frames to its running mean. */
+  /** Nothing was drawn: shaders are being made, and the picture before stays. */
+  held?: boolean;
+  /** The whole scene is on the screen, dust and all, however much it still refines. */
+  stands?: boolean;
   /** It still accumulates, but drawing again would show the same: something is being made, and will call. */
   waiting?: boolean;
   dustAccumulating?: boolean;
@@ -492,6 +498,10 @@ function orderedFields<T extends object>(params: T) {
   return Object.fromEntries(keys.map(key => [key, params[key]]));
 }
 
+/** A worker that has not answered for so long hangs. */
+const BUILDER_PATIENCE_MS = 60_000;
+/** catalogue-worker.ts: this one has no helper of its own. */
+const SKETCH_WORKER = 'sketch';
 export function catalogueKey(params: ProceduralGalaxyParams) {
   // Stored flows are placed over the finished galaxy.
   const { flows: _flows, jets: _jets, ...galaxy } = params;
@@ -697,6 +707,8 @@ export class RenderResources {
   }
   /** The frame's compiled volumetric uniform (dust volume cache key). */
   private dustVolumeVol: Float32Array | null = null;
+  /** For frames that cannot wait on screen for it: what the page must fetch for this film is here. */
+  async filmFetched(obs: ObsState): Promise<void> { if (obs.filmDevice && obs.filmDevice !== 'telescope') await FilmPass.loadFilm(obs.filmDevice); }
   // The first also builds star lists. Together they share the cell lattice.
   private readonly workers: Prefetch[] = [];
   get prefetch(): Prefetch | undefined { return this.workers[0]; }
@@ -835,20 +847,7 @@ export class RenderResources {
     this.spawnTasksWords = new Uint32Array(Math.max(1024, this.hierarchy.maxSpawnsPerFrame) * 4);
     // The worker has its own URL. Non-default experiment flags must
     // stay on the path which loaded the page's galaxy model.
-    if (lease && !lease.tier && USE_GAS_FIELD && !USE_GALAXY_POTENTIAL && typeof Worker !== 'undefined') {
-      try {
-        this.builder = new Worker(new URL('./catalogue-worker.ts', import.meta.url), {type:'module'});
-        this.builder.onmessage = (event: MessageEvent<PreparedScene>) => {
-          this.pendingSince = 0;
-          this.prepared = event.data;
-          const ready = this.editReady;
-          this.editReady = undefined;
-          ready?.();
-        };
-        this.builder.onerror = event => { event.preventDefault(); this.stopBuilder(); };
-        this.builder.onmessageerror = () => this.stopBuilder();
-      } catch { this.stopBuilder(); }
-    }
+    if (lease && !lease.tier && USE_GAS_FIELD && !USE_GALAXY_POTENTIAL && typeof Worker !== 'undefined') this.startBuilder();
     if (lease && !lease.tier && typeof Worker !== 'undefined') {
       const cores = navigator.hardwareConcurrency ?? 4;
       for (let i = 0; i < (cores > 4 ? 2 : 1); i++) this.workers.push(new Prefetch(msg => {
@@ -926,6 +925,7 @@ export class RenderResources {
     this.previewFilm?.destroy();
     for (const worker of this.workers) worker.stop();
     this.builder?.terminate();
+    this.sketcher?.terminate();
     this.nearGroups.destroy();
     try { this.context?.unconfigure(); } catch { /* A reset may already have detached the drawable. */ }
     this.hierarchy.clearCache();
@@ -1125,7 +1125,8 @@ export class RenderResources {
     };
     show('skyDisplayPipe cells', 'fs_cells', p => { this.displayCells = p; });
     show('skyDisplayPipe', 'fs_display', p => { this.skyDisplayPipe = p; });
-    made.push(warmFirst(device));
+    // The default look, as a rule.
+    made.push(this.lookPass.ready());
 
     this.obsBuf = device.createBuffer({
       size: this.obsBytes.byteLength,
@@ -1711,6 +1712,9 @@ export class RenderResources {
       lensSky.extraUniformF32[12] = bands[1];
       lensSky.extraUniformF32.set(bands, 16);
     }
+    // The catalogue as the sky (universe/sky.ts, docs/ports/port-universe.md): its own lists in the same buffers.
+    const universe = obs.enableDeepField !== false && !fixture ? this.owner.universe : null;
+    if (universe) { lensSky.extraUniformF32[13] = universe.density; lensSky.extraUniformF32[24] = 0; }
     const fieldIds = obs.surveyPreset === 'custom_lambda' ? [] : obs.bandIds;
     const fieldWaves = Array.from(lensSky.extraUniformF32.slice(16, 19));
     const scale = galaxyScale(params);
@@ -1725,14 +1729,25 @@ export class RenderResources {
     }
     // With the dark matter view on, the sky also shows the galaxies of its surroundings.
     const around = obs.darkMatter ? `${obs.darkMatterPlace ?? 'field'}/${darkSettings(obs).web}` : '';
-    const localKey = [params.seed, scale, obs.redshiftZ, fieldKey, around].join('/');
+    const localKey = [params.seed, scale, obs.redshiftZ, fieldKey, around, ...(universe ? ['catalogue'] : [])].join('/');
     if (this.localKey !== localKey) {
       this.device.queue.writeBuffer(this.fieldBuffer, fieldBytes,
         localTable(params.seed, scale, obs.redshiftZ, fieldIds, fieldWaves,
-          around ? surroundingGalaxies(params.seed>>>0, obs.darkMatterPlace, darkSettings(obs).web) : undefined));
+          universe ? [] : around ? surroundingGalaxies(params.seed>>>0, obs.darkMatterPlace, darkSettings(obs).web) : undefined));
       this.localKey = localKey;
     }
-    if (obs.enableDeepField !== false) {
+    if (universe) {
+      this.sky = { at: null, travel: 0, share: 1 };
+      const sky = universe.sky({ width: camera.width, height: camera.height, focal: focalPx, rotation: rCam, position, unitKpc: scale * (1 + obs.redshiftZ) }, fieldWaves, (fieldBytes + localBytes) / 16);
+      if (this.fieldMeans.set !== sky.mean.join()) {
+        this.device.queue.writeBuffer(this.fieldBuffer, 48, Float32Array.from(sky.mean));
+        this.fieldMeans.set = sky.mean.join();
+      }
+      if (this.coneKey !== sky.key) {
+        this.device.queue.writeBuffer(this.fieldBuffer, fieldBytes + localBytes, sky.data);
+        this.coneKey = sky.key;
+      }
+    } else if (obs.enableDeepField !== false) {
       const eye = position.map(v=>v*scale*.001*(1+obs.redshiftZ));
       const density = Math.min(2.5, Math.max(0,obs.deepFieldDensity ?? .35))/.35;
       const {width,height} = camera;
@@ -1771,7 +1786,7 @@ export class RenderResources {
     lensSky.extraUniformF32[26] = Number(this.tileField);
     // Channels where the background galaxies and stars have no model: hide
     // them there instead of holding their last known colour.
-    lensSky.extraUniformF32[34] = obs.surveyPreset !== 'custom_lambda' ? 0 :
+    lensSky.extraUniformF32[34] = obs.surveyPreset !== 'custom_lambda' || universe ? 0 :
       fieldWaves.reduce((m, um, c) => m + (um < SKY_MODEL_UM[0] || um > SKY_MODEL_UM[1] ? 1 << c : 0), 0);
     this.device.queue.writeBuffer(this.skyExtraBuf, 0, lensSky.extraUniformF32);
 
@@ -1809,12 +1824,13 @@ export class RenderResources {
       // The brick tree's scene: what its build reads (gas per galaxy, the
       // halo floats, the ISM), not the lighting sliders.
       const data = this.currentData;
-      const halo = [3, 24, 25, 26, 27, 35, 36, 37, 38, 39].map(i => volBytes[i]);
+      const vol = vtSceneVolume(volBytes, params.dust);
+      const halo = [3, 24, 25, 26, 27, 35, 36, 37, 38, 39].map(i => vol[i]);
       this.dustVolume.setScene({
         key: `${this.lastModelKey}|${halo}|${params.alfvenMach},${params.drivingB},${params.localIsm},${params.localBubble},${params.softHaloEdge}`,
         catalogue: data,
         galaxies: data.galaxies ?? [{ ctx: data.structureCtx, place: VT_IDENTITY }],
-        kpcPerUnit: galaxyScale(params), vol: volBytes, ism: params,
+        kpcPerUnit: galaxyScale(params), vol, ism: params,
       });
       this.dustVolume.writeUniforms(this.device.queue, effCamera,
         new Float32Array(volBytes.buffer, volBytes.byteOffset, 24), true, this.currentData.structureCtx);
@@ -1901,6 +1917,10 @@ export class RenderResources {
       void this.dustVolume.prepareFlows();
       activeSlots += flows.upload(this.device.queue, this.splatsBuf!, this.lodWeightsBuf!, this.lodWeightsCpu, activeSlots, effCamera);
     }
+    const between = !!universe?.empty;
+    if (between !== this.betweenGalaxies) { this.betweenGalaxies = between; this.dustVolume.markInputsChanged(); }
+    // Between galaxies nothing of the scene is drawn: no ray is marched and no point.
+    if (between) activeSlots = 0;
     u32[60] = activeSlots >>> 0;
     u32[61] = params.seed >>> 0;
     u32[62] = obs.presentMode >>> 0;
@@ -1931,7 +1951,7 @@ export class RenderResources {
     f32.set(this.body.cfg, 76);
     // The march counts depth from the camera's numeric origin.
     this.body.at[2]! -= shift;
-    this.dustVolume.setHidden(this.body.hidden);
+    this.dustVolume.setHidden(between ? Float32Array.of(-1e6 * rCam[6]!, -1e6 * rCam[7]!, -1e6 * rCam[8]!, 1e-3, 0, 0, 0, 0) : this.body.hidden);
     this.owner.sanitise(f32.subarray(0, 60));
     this.owner.sanitise(f32.subarray(64));
     this.device.queue.writeBuffer(this.obsBuf, 0, this.obsBytes);
@@ -2147,6 +2167,10 @@ export class RenderResources {
     obs = seenObs(params, camera, obs);
     const dev = this.device;
     if (!dev || !obs.filmDevice || obs.filmDevice === 'telescope') throw Error('No film preview');
+    await this.filmFetched(obs);
+    // Its shaders are made in the background: on the spot they would hold the page up.
+    if (!FilmPass.ready(dev, 'rgba8unorm', obs.filmDevice)) await FilmPass.warmup(dev, 'rgba8unorm', true);
+    this.lease!.check();
     const width = Math.max(64, Math.floor(camera.width)), height = Math.max(64, Math.floor(camera.height));
     const row = Math.ceil(width*4/256)*256;
     const texture = dev.createTexture({size:[width,height], format:'rgba8unorm',
@@ -2254,6 +2278,16 @@ export class RenderResources {
     return out;
   }
 
+  private betweenGalaxies = false;
+  /** Nothing of a scene with these parameters is still to be made before it can be shown: 'made' its catalogue, 'shown' its volumes too. */
+  sceneState(params: ProceduralGalaxyParams): 'none' | 'made' | 'shown' {
+    const key = catalogueKey(params);
+    if (key === this.lastModelKey) return !this.dustVolume.vt || (!this.dustVolume.vt.awaiting && this.dustVolume.vt.sceneKey.startsWith(key)) ? 'shown' : 'made';
+    return this.prepared?.key === key || this.history.get(key) ? 'made' : 'none';
+  }
+  /** Whether a scene can be made in the background at all. */
+  get canPrepare() { return !!this.builder && navigator.hardwareConcurrency >= 4; }
+
   private builder?: Worker;
   private speculativeKey?: string;
   prefetchScenario(params: ProceduralGalaxyParams) {
@@ -2262,6 +2296,7 @@ export class RenderResources {
     if (key === this.lastModelKey || this.history.get(key)) return;
     this.speculativeKey = key;
     this.pendingSince = performance.now();
+    this.pendingKey = key;
     try { this.builder.postMessage({key, params, reuseStars: false}); }
     catch { this.stopBuilder(); }
   }
@@ -2270,12 +2305,59 @@ export class RenderResources {
   private pendingSince = 0;
   private prepared?: PreparedScene;
 
+  private pendingKey = '';
+  /** The visitor waits for the scene that is being made: not one made ahead, nor one of a drag. */
+  private awaited = false;
+  private tellMade(done: number) { if (this.awaited) tellProgress({ step: 'make', done, of: 1 }); if (done >= 1) this.awaited = false; }
+  private startBuilder() {
+    try {
+      this.builder = new Worker(new URL('./catalogue-worker.ts', import.meta.url), {type:'module'});
+      this.builder.onmessage = (event: MessageEvent<PreparedScene | { share: number }>) => {
+        if ('share' in event.data) { if (this.awaited) this.tellMade(event.data.share); return; }
+        this.pendingSince = 0;
+        this.tellMade(1);
+        this.prepared = event.data;
+        const ready = this.editReady;
+        this.editReady = undefined;
+        ready?.();
+      };
+      this.builder.onerror = event => { event.preventDefault(); this.stopBuilder(); };
+      this.builder.onmessageerror = () => this.stopBuilder();
+    } catch { this.stopBuilder(); }
+  }
+
+  /** The next scene is another one, not an edit of this: a quick version of it may be shown first. */
+  freshScene(): void { this.fresh = true; }
+  private fresh = false;
+  /** A new scene without its star-forming regions and old remnants, which take two thirds of the time to place. */
+  private sketch?: PreparedScene & { of: string; shown?: boolean };
+  private sketcher?: Worker;
+  private startSketch(params: ProceduralGalaxyParams, of: string) {
+    this.sketcher?.terminate();
+    this.sketch = this.sketcher = undefined;
+    if ((navigator.hardwareConcurrency ?? 4) < 4 || !params.enableHiiNebulae && params.enableHiiNebulae !== undefined) return;
+    const quick = { ...params, enableHiiNebulae: false, smallNebulae: false };
+    try {
+      const worker = this.sketcher = new Worker(new URL('./catalogue-worker.ts', import.meta.url), { type: 'module', name: SKETCH_WORKER });
+      worker.onmessage = (event: MessageEvent<PreparedScene>) => {
+        worker.terminate();
+        if (this.sketcher !== worker) return;
+        this.sketcher = undefined;
+        if (this.pendingKey !== of || !this.pendingSince) return;
+        this.sketch = { ...event.data, of };
+        this.owner.onOpticsReady?.();
+      };
+      worker.onerror = event => { event.preventDefault(); worker.terminate(); };
+      worker.postMessage({ key: catalogueKey(quick), params: quick, reuseStars: false });
+    } catch { /* The whole scene comes all the same. */ }
+  }
+
   // One job in flight, no backlog. While it runs the event loop continues
   // to accept edits. Readbacks and explicit renders always run synchronously.
   prepareEdit(params: ProceduralGalaxyParams, epoch: number, moving: boolean, ready?: () => void) {
     if (!this.builder || this.lastParamsEpoch === epoch) return params;
     const key = catalogueKey(params);
-    if (key === this.lastModelKey || this.history.get(key)) {
+    if (key === this.lastModelKey || this.history.get(key) || this.catalogue?.key === key) {
       if (!this.speculativeKey) this.prepared = undefined;
       // A history hit can submit as soon as the input event finishes,
       // just like a worker reply. The session rechecks the epoch, scrub
@@ -2283,22 +2365,23 @@ export class RenderResources {
       if (ready && key !== this.lastModelKey) queueMicrotask(ready);
       return params;
     }
-    // A speculative result must never become a scrub sample. During
-    // a miss let the synchronous emitter take priority over prefetch.
     if (this.speculativeKey) {
-      if (this.pendingSince) {
-        if (this.speculativeKey !== key) return params;
-        this.editReady = ready ?? this.editReady;
-      } else {
-        if (this.speculativeKey !== key) this.prepared = undefined;
-        this.speculativeKey = undefined;
-      }
+      if (this.speculativeKey === key) { this.editReady = ready ?? this.editReady; if (this.pendingSince && !moving) { this.awaited = true; this.tellMade(0); } }
+      else this.prepared = undefined;
+      // What is wanted now goes before what may be wanted next. A speculative result must never become a scrub sample.
+      if (this.speculativeKey !== key && this.pendingSince) this.restartBuilder();
+      this.speculativeKey = undefined;
     }
     if (this.prepared?.key === key) return params;
     if (this.pendingSince) {
-      if (performance.now() - this.pendingSince < 2000) return null;
-      this.stopBuilder();
-      return params;
+      // A galaxy takes several seconds: the picture before stays, the page stays alive. Never make it here as well.
+      if (this.pendingKey === key || moving) {
+        if (performance.now() - this.pendingSince < BUILDER_PATIENCE_MS) return this.quickScene(key);
+        this.stopBuilder();
+        return params;
+      }
+      this.restartBuilder();
+      if (!this.builder) return params;
     }
     // During a drag or playback, display a completed sample while the
     // next one generates. Once released, accept only the requested scene.
@@ -2306,6 +2389,7 @@ export class RenderResources {
     if (!sample) this.prepared = undefined;
     this.editReady = ready;
     this.pendingSince = performance.now();
+    this.pendingKey = key;
     try {
       const prior = this.currentData?.structureCtx;
       const independent = !!prior?.gas && prior.useDustColumn && prior.wEllip <= .02;
@@ -2315,10 +2399,29 @@ export class RenderResources {
       this.stopBuilder();
       return params;
     }
+    if (!moving && (this.fresh || !this.currentData)) this.startSketch(params, key);
+    this.fresh = false;
+    if (!moving) { this.awaited = true; this.tellMade(0); }
     return sample ?? null;
   }
 
+  /** The quick version of the scene that is being made, until it has been on screen; then nothing new until the whole one is there. */
+  private quickScene(key: string): ProceduralGalaxyParams | null {
+    const s = this.sketch;
+    if (s?.of !== key || s.shown || this.asked || this.telescope?.making) return null;
+    return JSON.parse(s.key) as ProceduralGalaxyParams;
+  }
+
+  /** Its job is no longer wanted, and a worker cannot be told so. */
+  private restartBuilder() {
+    this.builder?.terminate();
+    this.pendingSince = 0;
+    this.editReady = undefined;
+    this.startBuilder();
+  }
+
   private stopBuilder() {
+    this.tellMade(1);
     this.builder?.terminate();
     this.builder = undefined;
     this.speculativeKey = undefined;
@@ -2380,8 +2483,9 @@ export class RenderResources {
 
     // The CPU catalogue survives a reset. GPU residency and LOD weights
     // must still be rebuilt, even on a catalogue hit.
-    const prepared = this.prepared?.key === key ? this.prepared : undefined;
-    if (!this.speculativeKey || prepared) this.prepared = undefined;
+    const quick = this.sketch?.key === key ? this.sketch : undefined;
+    const prepared = this.prepared?.key === key ? this.prepared : quick;
+    if (!quick) { if (!this.speculativeKey || prepared) this.prepared = undefined; this.sketch = undefined; }
     let data = this.catalogue.key === key ? this.catalogue.data : this.history.get(key);
     if (!data) {
       // The session mutates its controls in place. A retained context
@@ -2466,8 +2570,8 @@ export class RenderResources {
   private bodiesAsked?: Promise<void>;
   /** A first system shows once its shader is compiled; until then the galaxy is drawn without it. */
   showBodies(scene: BodyScene | null): void {
-    if (scene && !this.body.compiled(scene)) {
-      this.bodiesAsked = this.body.compile(scene).then(() => {
+    if (scene && !this.body.compiled) {
+      this.bodiesAsked = this.body.compile().then(() => {
         if (!this.device || this.owner.bodies !== scene) return;
         this.showBodies(scene);
         this.owner.onOpticsReady?.();
@@ -2478,6 +2582,10 @@ export class RenderResources {
     this.opticalFrame = null;
     this.filmSceneKey = undefined;
   }
+
+  /** Makes the star systems' shader before one is shown; a refusal is said when it is. */
+  prepareBodies(): Promise<void> { return this.body.compile().catch(() => {}); }
+  heldStars() { return this.starfield.held(); }
 
   getDebugOctreeBoxes(): readonly OctreeCellDebugBox[] {
     return this.starfield.getDebugOctreeBoxes();
@@ -2856,6 +2964,7 @@ export class RenderResources {
     this.setPlaneFormat();
     this.ensureEmission(!film && !supplements.length);
     this.ensureBindGroups();
+    this.holding = this.deferOptics && this.waitsForShaders(film, supplements.length > 0);
     // Dust march groups over the submit budget go to the queue as they are encoded.
     const clock = this.dustVolume.clock;
     const lease = this.lease!, { faults } = this.owner, pieces = this.pieces = new FramePieces((label, run) => lease.scope(label, run), () => faults.careful > 0 || !!this.previewFormat);
@@ -2903,7 +3012,9 @@ export class RenderResources {
     }
     ctx.displayTarget = targetView;
     let tsMask = 0;
-    if (film) {
+    // The stars that came are kept, all else waits, and the canvas is not touched: the picture before stays on it.
+    if (this.holding) tsMask = lodWarmupGraph.execute(enc, ctx);
+    else if (film) {
       ctx.runAutoExposure = false;
       // The spectral basis uses the device. Framing and shutter are
       // already applied to effCam and exposureTimeSec above. Remaining
@@ -3010,6 +3121,32 @@ export class RenderResources {
     };
   }
 
+  /** This frame draws nothing new: shaders it needs are being made. */
+  private holding = false;
+  /** The film, or the layers, whose shaders are being made. */
+  private asked?: string;
+  /** What could not be made: tried again when something else is wanted. */
+  private gaveUp?: string;
+  private waitsForShaders(film: ObsState['filmDevice'], layers: boolean): boolean {
+    if (!film && this.telescope!.hold()) return true;
+    const device = this.device!, { format } = this;
+    const id = film && film !== 'telescope' ? film : undefined, wants = id ?? 'layers';
+    // Another view does not wait for what this one no longer needs: a film's table may never come.
+    if (this.asked === wants && (id || layers)) return true;
+    if (this.gaveUp === wants || !(id ? !FilmPass.ready(device, format, id) || !this.skyLinearPipe : layers && !this.skyLinearPipe)) return false;
+    this.asked = wants;
+    const linear = renderPipeline(device, 'fs_main', { layout: 'auto', vertex: { module: this.skyShaderMod, entryPoint: 'vs_main' },
+      fragment: { module: this.skyShaderMod, entryPoint: 'fs_main', targets: [{ format: 'rgba32float' }] } }, true).then(p => { this.skyLinearPipe ??= p; });
+    // What cannot be made is left to the frame, which says what is wrong with it.
+    void Promise.all([linear, id && FilmPass.warmup(device, format, true), id && FilmPass.loadFilm(id)]).then(() => { this.gaveUp = undefined; }, () => { this.gaveUp = wants; }).then(() => {
+      if (this.device !== device) return;
+      if (this.asked === wants) this.asked = undefined;
+      this.opticalFrame = null;
+      this.owner.onOpticsReady?.();
+    });
+    return true;
+  }
+
   private createDisplayPipeline(device: GPUDevice) {
     this.displayCells = this.lease!.scope('Pipeline skyDisplayPipe cells', () => device.createRenderPipeline({
       layout: 'auto',
@@ -3084,6 +3221,7 @@ export class RenderResources {
     this.pieces = null;
     this.dustVolume.frameSeconds = snapshot ? Infinity : this.frameSeconds;
     this.rebuildModelIfNeeded(params, paramsEpoch);
+    if (this.modelRebuilds === 1 && !this.opticalFrame) { try { performance.mark('engine: stars and gas made'); } catch { /* No timeline here. */ } }
     const data = this.currentData!;
 
     if (
@@ -3149,6 +3287,7 @@ export class RenderResources {
     const prior = this.opticalFrame;
     const repeat = prior && view && view === this.opticalView && !prior.dustAccumulating &&
       prior.modelRebuilds === this.modelRebuilds && !prior.hierarchy.spawnsThisFrame;
+    this.holding = false;
     const idle = !this.owner.faults.active && prior && (previousOptics === prior || repeat) && (!scan || this.film) &&
       !obs.motionBlurStrength && !obs.shaderDebugMode &&
       obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
@@ -3183,7 +3322,7 @@ export class RenderResources {
     this.frameSeconds = Infinity;
     this.dustVolume.converge = false;
     this.deferOptics = false;
-    if (dark) {
+    if (dark && !this.holding) {
       const guard = this.frameCtx.guard, draw = () => this.encodeDarkMatter(enc, target(), params, camera, obs);
       if (darkOnly(obs) || !guard) draw();
       else if (!guard.skips('dark matter')) guard.run('dark matter', draw);
@@ -3196,9 +3335,9 @@ export class RenderResources {
       enc.copyBufferToBuffer(this.tsResolveBuf, 0, dstBuf, 0, TIMESTAMP_FRAME_BYTES);
     }
 
-    const whole = !this.dustAccumulating && !this.telescope?.pending && !stats.spawnsThisFrame, picture = this.keep;
-    // Nobody waits for the shaders of real telescopes and film cameras: they come after the first whole picture.
-    if (whole && !this.restAsked && !snapshot) {
+    const whole = !this.holding && !this.dustAccumulating && !this.telescope?.pending && !stats.spawnsThisFrame, picture = this.keep;
+    // The shaders of other telescopes and of film cameras come after the first picture, behind what this view still needs.
+    if (!this.holding && !this.restAsked && !snapshot) {
       this.restAsked = true;
       const { device, format } = this;
       // Whatever fails here is made again, and judged, by the first frame that needs it.
@@ -3221,7 +3360,8 @@ export class RenderResources {
     const march = this.dustVolume.takeFrameMarch();
     clock.track(done, 'frame', clock.estimate('frame'), march.pixels, march.band, sound);
     const timedPixels = this.dustVolume.timedPixels;
-    this.owner.submitted(done);
+    if (this.sketch && !this.holding && this.lastModelKey === this.sketch.key) this.sketch.shown = true;
+    this.owner.submitted(done, !this.holding);
     void done.then(() => {
       if (lease.active) this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
     }, lease.fail);
@@ -3263,13 +3403,16 @@ export class RenderResources {
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
       dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)) || Boolean(obs.drawn && this.drawn?.waiting),
+      held: this.holding,
+      stands: !this.holding && !(this.sketch && this.lastModelKey === this.sketch.key) && !this.dustVolume.making,
       // Marks being made by hand ask for the next frame themselves.
-      waiting: this.dustVolume.waiting && !this.nearGroups.pending && this.sky.share >= 1 && !stats.spawnsThisFrame && !(obs.drawn && this.drawn?.waiting),
-      opticsPending: this.telescope?.pending,
+      waiting: this.holding || this.dustVolume.waiting && !this.nearGroups.pending && this.sky.share >= 1 && !stats.spawnsThisFrame && !(obs.drawn && this.drawn?.waiting),
+      opticsPending: this.holding || this.telescope?.pending,
       detectorOnly: Boolean(idle),
     };
     // A frame of dark matter alone leaves no optical image to develop again.
     if (dark && darkOnly(obs)) { this.opticalView = ''; this.opticalFrame = null; return telemetry; }
+    if (this.holding) { this.opticalView = ''; this.opticalFrame = null; return telemetry; }
     this.opticalView = view;
     this.opticalFrame = telemetry;
     return telemetry;
@@ -3366,6 +3509,8 @@ export class RenderResources {
       throw new Error('benchmarkCameraSequence requires at least 1 CameraState');
     }
 
+    await this.filmFetched(obs);
+    this.lease!.check();
     const dev = this.device;
     if (cameras.length > Math.min(100000, dev.limits.maxBufferSize / TIMESTAMP_STRIDE_BYTES)) {
       throw new RangeError('Camera sequence exceeds the benchmark readback budget');
@@ -3754,6 +3899,8 @@ export class RenderResources {
     }
 
     if (this.bodiesAsked) { await this.bodiesAsked; this.lease!.check(); }
+    await this.filmFetched(obs);
+    this.lease!.check();
     const w = Math.max(32, Math.floor(camera.width));
     const h = Math.max(32, Math.floor(camera.height));
     const linearSceneObs: ObsState = {

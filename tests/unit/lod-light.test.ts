@@ -1,9 +1,13 @@
 import { expect, it } from 'vitest';
+import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
+import abi from '../../src/shaders/photometric/generated/abi.wgsl?raw';
+import types from '../../src/shaders/photometric/splat-types.wgsl?raw';
+import spectraSrc from '../../src/shaders/photometric/stellar-spectra.wgsl?raw';
 import { ALL_SCENARIOS } from '../../src/photometric/presets';
 import { sunPose } from '../../src/photometric/milky-way';
 import { FourArySplatHierarchy } from '../../src/photometric/lod-cache';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { RADIATIVE_SPLAT_3D_FLOATS as F, Word, SplatArchetype, metaArchetype } from '../../src/photometric/generated/abi';
+import { RADIATIVE_SPLAT_3D_FLOATS as F, Word, SplatArchetype, metaArchetype, metaComponent } from '../../src/photometric/generated/abi';
 import type { CameraState } from '../../src/core/camera';
 
 // The march paints the whole galaxy with spectra summed over the weighted
@@ -39,5 +43,45 @@ it('keeps the light of catalogue records outside the view', () => {
     const { stats } = h.update(camera(sunPose(l, 0, 40)), weights);
     if (l === 180) expect(stats.culledBricks).toBeGreaterThan(50);
     expect(total(i => weights[i]!) / all).toBeCloseTo(1, 6);
+  }
+});
+
+// stellar-spectra.wgsl population() and its system test, run as shipped.
+const spectra = new WgslExec(new WgslParser().parse(`
+${spectraSrc.match(/fn population\(sp: RadiativeSplat3D\)[\s\S]*?\n}/)![0]
+  .replace('clips[0].spheroid.w > 0.', 'false').replace(/meta_component\(sp\.meta_word\)/, 'sp.component')
+  .replace(/meta_archetype\(sp\.meta_word\)/, 'sp.archetype').replace(/population_member\(sp\.meta_word\)/, 'false')}
+struct RadiativeSplat3D { component: u32, archetype: u32, seed_id: u32, pad: u32 }
+${abi.match(/const COMPONENT_\w+: u32 = \d+u;/g)!.join('\n')}
+${types.match(/const VOLUME_\w+ = \d+u;/g)!.join('\n')}
+@group(0) @binding(0) var<storage, read_write> data: array<vec4u>;
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) g: vec3u) {
+  let d = data[g.x];
+  data[g.x].w = population(RadiativeSplat3D(d.x, d.y, d.z, 0u));
+}`));
+
+it('keeps every refined record in its parent population and galaxy', () => {
+  for (const id of ['elliptical', 'einstein_lens', 'lens_cluster']) {
+    const { data, h, weights } = catalogue(id);
+    for (let k = 0; k < 8; k++) h.update(camera({ zoom: 1 + 1e-6 * k }), weights);
+    const pool = (h as unknown as { cpuChildPool: Float32Array }).cpuChildPool;
+    const sum = (n: number, buf: Float32Array, w: (i: number) => number, into: Map<string, number>) => {
+      const u = new Uint32Array(buf.buffer, buf.byteOffset), at: number[] = [];
+      for (let i = 0; i < n; i++) if (w(i) > 0) at.push(i);
+      const rows = new Uint32Array(4 * at.length);
+      at.forEach((i, k) => rows.set([metaComponent(u[i * F + Word.meta]!), metaArchetype(u[i * F + Word.meta]!), u[i * F + Word.seed_id]!, 0], 4 * k));
+      if (at.length) spectra.dispatchWorkgroups('main', at.length, { 0: [rows] });
+      at.forEach((i, k) => {
+        const key = `${rows[4 * k + 3]}/${rows[4 * k + 2]! >>> 24}`;
+        into.set(key, (into.get(key) ?? 0) + w(i) * lum(buf[i * F + Word.log_amp]!));
+      });
+    };
+    const roots = new Map<string, number>(), refined = new Map<string, number>();
+    sum(data.count, data.splats, () => 1, roots);
+    sum(data.count, data.splats, i => weights[i]!, refined);
+    sum(h.childPoolCapacity, pool, i => weights[data.count + i]!, refined);
+    expect(weights.subarray(data.count).some(w => w > 0)).toBe(true);
+    expect([...refined.keys()].sort()).toEqual([...roots.keys()].sort());
+    for (const [key, l] of roots) expect(refined.get(key)! / l, `${id} ${key}`).toBeCloseTo(1, 4);
   }
 });

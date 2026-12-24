@@ -13,6 +13,7 @@ import { CHEAP, DEFAULT, Planet as CloudPasses, type Camera, type Settings, type
 import { MEAN, PHASE, SUN, airless, billowBlock, half, type AirData, type PageData } from '../../planet/data';
 import { DEPTH, DEPTHS, LATER, LATERS, SKIES, SKY, grains, ANGLES } from '../air';
 import type { V3 } from '../light';
+import { unit } from '../land/noise';
 import type { Globe } from './globe';
 import type { LivingStore } from './living';
 import type { Planet } from './record';
@@ -103,9 +104,10 @@ export class LivingClouds {
   private want(p: Planet, globe: Globe, radiusM: number, v: CloudView, side: number): void {
     if (this.job) return;
     const hours = Math.floor(v.hours / WEATHER_STEP_H) * WEATHER_STEP_H, all = hours !== this.hours || this.sideOf !== side || this.globeOf !== globe || finestKm(v.altKm, radiusM / 1e3, side) !== this.finest, R = radiusM / 1e3, finest = finestKm(v.altKm, R, side);
+    // A page's middle is the nearest point of a lattice of its own: it hangs on where the eye is and not on how it came there.
     const at = Array.from({ length: CLOUD_PAGES }, (_, i): V3 | null => {
-      const was = this.pagesOf[i], half_ = widthKm(i, R, side, finest) * side / 2 / R, moved = was ? Math.hypot(...v.at.map((x, k) => x - was[k]!)) : Infinity;
-      return all || moved > (i === CLOUD_PAGES - 1 ? 0.08 : 0.22 * half_) ? [...v.at] : null;
+      const was = this.pagesOf[i], step = i === CLOUD_PAGES - 1 ? 0.08 : 0.25 * widthKm(i, R, side, finest) * side / 2 / R, c = unit(v.at.map(x => Math.round(x / step) * step) as V3);
+      return all || !was || c.some((x, k) => x !== was[k]) ? c : null;
     });
     if (!at.some(Boolean)) return;
     this.job = true; this.finest = finest; this.sideOf = side; this.globeOf = globe;
@@ -119,12 +121,13 @@ export class LivingClouds {
   }
   private sideOf = 0; private finest = 0; private globeOf: Globe | null = null;
 
-  encode(enc: GPUCommandEncoder, between?: () => void): void {
+  encode(enc: GPUCommandEncoder): void {
     const v = this.view, x = this.passes; if (!v || !x) return;
-    void between;
     const cam: Camera = { at: v.at, alt: v.altKm, fwd: v.fwd, up: v.up, axes: [v.right, v.up], fov: 2 * Math.atan(v.width / 2 / v.focalPx) };
+    // A view that stands is gathered from nothing, in one order: what it ends as hangs on place and time only.
+    if (this.still && this.stood === 1) { x.cut(); this.n = 0; }
     this.n++;
-    x.frame(enc, cam, v.sun, this.n, this.still && this.stood > 0, false);
+    x.frame(enc, cam, v.sun, this.n, this.still && this.stood > 1, false);
     this.stood++;
   }
   /** Of the frame now being drawn. */

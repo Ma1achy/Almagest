@@ -1,5 +1,6 @@
 import { metaArchetype, RADIATIVE_SPLAT_3D_FLOATS, SplatArchetype, Word } from '../generated/abi';
 import { VtPrimKind } from './layout';
+import type { VtPlace } from './placement';
 import type { VtPrimSource } from './prims';
 
 /** Compact complexes from emitIonisedGas. Their packet is the coeval
@@ -35,4 +36,16 @@ export function clusterPrims(records: Float32Array, count: number): VtPrimSource
       hi: [centre[0]+extent[0]!, centre[1]+extent[1]!, centre[2]+extent[2]!] });
   }
   return out;
+}
+
+/** A cluster prim in the local frame of its placed galaxy: local = R (world - centre) / scale. */
+export function placeCluster(q: VtPrimSource, place: Pick<VtPlace, 'rotation' | 'scale' | 'centre'>): VtPrimSource {
+  const { rotation: R, scale, centre } = place;
+  const rotate = (v: number[]) => [0, 1, 2].map(j => R[3*j]! * v[0]! + R[3*j+1]! * v[1]! + R[3*j+2]! * v[2]!) as [number, number, number];
+  const c = rotate(q.centre.map((x, j) => (x - centre[j]!) / scale));
+  const e = Math.hypot(...q.hi.map((x, a) => x - q.centre[a]!)) / scale;
+  // The norm is a density: per world volume it was, per local volume it is.
+  return { ...q, centre: c, rows: q.rows!.map(r => rotate(r).map(x => x * scale)),
+    params: [q.params![0]! * scale ** 3, q.params![1]!, 0, 0],
+    lo: c.map(x => x - e) as [number, number, number], hi: c.map(x => x + e) as [number, number, number] };
 }

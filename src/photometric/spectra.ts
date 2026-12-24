@@ -223,11 +223,25 @@ export function attenuationKLambda(lamUm: number, rV = 3.1): number {
   return grainK(lamUm, rV);
 }
 
+let filmOptics: { key: string; value: [BandOptics, BandOptics, BandOptics] } | undefined;
+/** Per emulsion layer, at the wavelength compileBandLut takes its extinction from (called every frame). */
+function filmGrainOptics(id: Parameters<typeof filmDevice>[0], redshiftZ: number) {
+  const key = `${id}|${redshiftZ}`;
+  if (filmOptics?.key !== key) {
+    const { stock } = filmDevice(id);
+    filmOptics = { key, value: [0, 1, 2].map(c =>
+      grainOptics(layerBasis(stock, c, SED_TABLE.scrubber.wavelength_um, redshiftZ).restUm)) as [BandOptics, BandOptics, BandOptics] };
+  }
+  return filmOptics.value;
+}
+
 /**
  * Grain optics per transport channel: over the filter's throughput when the
  * channel is one registered filter, else at the given rest wavelengths.
  */
 export function channelGrainOptics(obs: ObsState, restUm: readonly [number, number, number]): [BandOptics, BandOptics, BandOptics] {
+  // Film records with its emulsion layers, whatever survey it replaced.
+  if (obs.presentMode === 1 && obs.filmDevice && obs.filmDevice !== 'telescope') return filmGrainOptics(obs.filmDevice, obs.redshiftZ);
   const preset = obs.surveyPreset !== 'custom_lambda' && obs.surveyPreset !== 'custom_bands' ? SURVEY_PRESETS[obs.surveyPreset] : null;
   const mixed = obs.presentMode === 1 && !!preset?.channelMix;
   return restUm.map((lam, c) => {

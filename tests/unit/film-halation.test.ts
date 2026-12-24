@@ -1,7 +1,18 @@
 import {it,expect} from 'vitest';
 import {filmDevice,library,type FilmId,type Medium} from '../../src/photometric/film/device';
 import {bands,gate,cameraGate,edgeSlope,coating,reflectance,support,transport} from '../../src/photometric/film/halation-mc';
-import {projectKernels,stencils} from '../../src/photometric/film/halation';
+import {hasTable,loadTable,projectKernels,stencils,tableIds} from '../../src/photometric/film/halation';
+
+it('fetches no table before its film is used, and says so when one is missing',async()=>{
+  expect(tableIds.length).toBeGreaterThan(70);
+  expect(tableIds.filter(hasTable)).toEqual([]);
+  expect(()=>projectKernels(filmDevice('portra').stock)).toThrow('not loaded');
+  await loadTable('portra');
+  expect(tableIds.filter(hasTable)).toEqual(['portra']);
+  projectKernels(filmDevice('portra').stock);
+  await expect(loadTable('nothing')).rejects.toThrow('no scattering table');
+  await Promise.all(tableIds.map(loadTable));
+});
 
 const stock=filmDevice('cinestill').stock;
 const sum=(a:Float64Array)=>a.reduce((s,x)=>s+x,0);

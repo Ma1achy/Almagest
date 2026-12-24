@@ -65,7 +65,7 @@ export interface BodyLike { make: string; mass: number; radius: number; warmth: 
 export function fromBody(b: BodyLike, seed: number, ageGyr: number): Planet {
   const gravity = 6.6743e-11 * b.mass / (b.radius * b.radius), giant = b.make === 'giant' || b.make === 'neptune', cold = b.warmth < 150, sea = b.make === 'sea';
   const gases: Gases = giant ? { h2: 0.86, he: 0.136, ch4: 0.003 } : cold ? { ch4: 0.03 } : sea ? { o2: 0.2, co2: 0.0004 } : { co2: 0.95 };
-  return { seed, gravity, age: ageGyr, water: sea ? 0.7 : 0, warmth: b.warmth, pressure: b.air, gases, haze: giant ? 0 : cold ? 3 : sea ? 0.12 : 0.4 * Math.min(1, b.air / 700),
+  return { seed, gravity, age: ageGyr, water: sea ? 0.5 + 0.42 * ((seed * 0.61803398875) % 1) : 0, warmth: b.warmth, pressure: b.air, gases, haze: giant ? 0 : cold ? 3 : sea ? 0.12 : 0.4 * Math.min(1, b.air / 700),
     hazeKind: cold ? 'tar' : sea ? 'salt' : 'dust', day: Math.abs(b.day), tilt: b.tilt, ...(giant ? { giant: true } : {}) };
 }
 

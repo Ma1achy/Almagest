@@ -33,10 +33,11 @@ import { originIn, placedFrame, systemAnchor, viewSystems } from './origin';
 import type { Frame } from '../../core/frames';
 import { sceneFrame } from '../scene/frames';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
-import { clusterPrims } from './cluster';
+import { clusterPrims, placeCluster } from './cluster';
 import { VtPrimKind } from './layout';
 import { Starlight, type StarlightRegion, type StarlightScene, eyeRows, mappedStars, starlightBudget } from './starlight';
-import { hiiFrameRow, hiiScene, HII_TABLE_ROWS, VtHii, type HiiScene } from './hii-gpu';
+import { breath, inSlices } from '../slices';
+import { hiiFrameRow, hiiSceneSteps, HII_TABLE_ROWS, VtHii, type HiiScene } from './hii-gpu';
 import { sumOn, VtSum, type SumRegion } from './hii-sum';
 import { pnGalaxy, PN_TABLE_ROWS, VtPn } from './pn-gpu';
 import { VtTiles } from './tiles';
@@ -82,6 +83,17 @@ export interface VtSceneInput {
   /** The compiled VolumetricUniform (all floats). */
   vol: Float32Array;
   ism: VtIsm;
+}
+
+/**
+ * The volumetric uniform a tree is built from: with the dust's own strength
+ * (float 3) whatever the display's dust switch says. The switch acts per frame
+ * (writeFrame), so it never rebuilds the tree.
+ */
+export function vtSceneVolume(vol: Float32Array, dust: number): Float32Array {
+  const out = vol.slice();
+  out[3] = Math.max(dust, 0);
+  return out;
 }
 
 /** Explicit layout of group VT_GROUP. */
@@ -143,6 +155,8 @@ interface VtScene {
   content: VtContent[]; prims: VtPrimSource[][];
   /** The prims that do not depend on the view; planetary nebulae join them (pn-gpu.ts). */
   fixed: VtPrimSource[][];
+  /** The catalogue the cluster prims index. */
+  records?: Float32Array;
   fillData: GPUBuffer; kpcPerUnit: number; light: StarlightScene;
   /** Gas mass of each galaxy, relative (its share of the dust where galaxies overlap). */
   gasMass: number[];
@@ -259,6 +273,16 @@ export class VtHost {
     if (inp.key === this.building) return;
     this.building = inp.key;
     this.input = inp;
+    // Cluster prims name catalogue records, whose light the march reads from
+    // the current catalogue's packets. Until the new tree is ready the old
+    // prims would shine with other records' light: leave them out.
+    const old = this.scene;
+    if (old && old.records !== inp.catalogue?.splats) {
+      const others = (l: VtPrimSource[]) => l.filter(p => p.kind !== VtPrimKind.CLUSTER);
+      old.prims = old.prims.map(others);
+      old.fixed = old.fixed.map(others);
+      old.primsAt = -1;
+    }
     this.built = this.build(inp).then(sc => {
       if (this.building !== inp.key) { if (sc) this.destroyScene(sc); return; }
       if (this.scene) this.destroyScene(this.scene);
@@ -292,6 +316,7 @@ export class VtHost {
     // Gas-free galaxies (no equilibrium gas profiles) have no dust source in the tree.
     if (!found.length) return null;
     const gals = found.map(g => ({ ...g, ctx: reviveGas(g.ctx) }));
+    await breath();
     const gas = await VtGasMaps.build(dev, gals.map(g => ({ gas: g.ctx.gas!, ctx: g.ctx })), 512);
 
     const vol = inp.vol, k = inp.kpcPerUnit;
@@ -322,9 +347,12 @@ export class VtHost {
     const eyeRow = VT_FRAME_ROWS + VT_SYSTEM_ROWS * gals.length;
     const gasRow = eyeRow + VT_EYE_ROWS * gals.length;
     const hiiRow = gasRow + VT_GAS_BLOCK_ROWS * gals.length;
-    const hii = hiiScene(gals.map((g, i) => ({ ctx: g.ctx, kept: gas.layers[i]!.kept })), hiiRow);
+    // Over a second of work for a large spiral: in slices.
+    const hii = await inSlices(hiiSceneSteps(gals.map((g, i) => ({ ctx: g.ctx, kept: gas.layers[i]!.kept })), hiiRow));
+    await breath();
     const shellRow = hiiRow + HII_TABLE_ROWS, shells = shellScene(gals.map(g => g.ctx), shellRow), pnRow = shellRow + shells.rows.length / 4;
     const pn = gals.map(g => pnGalaxy(g.ctx));
+    await breath();
     const tables = new Float32Array(4 * pnRow);
     tables.set(shells.rows, 4 * shellRow);
     tables.set(hii.rows, 4 * hiiRow);
@@ -365,11 +393,7 @@ export class VtHost {
         list.push(...cloudPrims(layer.clouds,layer.params[4*(GAS_PARAM_VEC4-1)]!,cav?[...SUN_POSITION] as V3:null,layer.params[4*GAS_PARAM_VEC4-1]!));
       }
       for(const q of clusters){
-        const c=transform(q.centre);
-        if(Math.min(gals.length-1,q.params![2]!)!==i)continue;
-        const e=Math.hypot(...q.hi.map((x,a)=>x-q.centre[a]!))/scale;
-        list.push({...q,centre:c,rows:q.rows!.map(r=>rotate(r).map(x=>x*scale)),params:[q.params![0]!*scale*scale,q.params![1]!,0,0],
-          lo:c.map(x=>x-e) as V3,hi:c.map(x=>x+e) as V3});
+        if(Math.min(gals.length-1,q.params![2]!)===i)list.push(placeCluster(q,place));
       }
       list.push(...hii.prims[i]!);
       list.push(...shells.prims.filter(q => q.params![3] === i));
@@ -408,7 +432,7 @@ export class VtHost {
     };
     const frame = sceneFrame(k);
     const places = gals.map(g => g.place);
-    const scene: VtScene = { key: inp.key, frame, places, tables, hii, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), tree, pool, res, fill, gas, content, prims, fixed: prims, fillData, kpcPerUnit: k, light,
+    const scene: VtScene = { key: inp.key, records: inp.catalogue?.splats, frame, places, tables, hii, frames: places.map((p, i) => placedFrame(frame, p, `scene/${i}`)), tree, pool, res, fill, gas, content, prims, fixed: prims, fillData, kpcPerUnit: k, light,
       gasMass: gals.map(g => gasMass(g.ctx.gas!)), eyeRow, bandsKey: '', tableKey: '', primsAt: -1, maxLevel, commit };
     return scene;
   }

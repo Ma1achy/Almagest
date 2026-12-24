@@ -18,7 +18,7 @@ import records from '../../shaders/photometric/scene-buffers.wgsl?raw';
 import { resolveWgslModule } from './wgsl-modules';
 import { computeCameraPixelScaleArcsec } from '../camera-optics';
 import type { OpticalGrid } from '../observe/psf';
-import { TelescopeWings } from './telescope-wings';
+import { TelescopeWings, wingsPipes } from './telescope-wings';
 import { buildTransferPlan, type TransferPlan } from './telescope-plan';
 import type { PyramidTransfer } from './telescope-pyramid';
 import { deviceMemoryBudget } from './memory-budget';
@@ -86,6 +86,9 @@ class TelescopePipes {
   readonly meterFor: (stage: Exclude<Metered, 'near2Meter'>, n: number, packed: boolean) => GPUComputePipeline;
   readonly deposit: () => GPUComputePipeline;
   readonly mergeDeposits: (packed: boolean) => GPUComputePipeline;
+  /** What `ask` asks for and is not made yet, and making it for a picture that waits. */
+  readonly missing: (ask: (set: TelescopePipes) => void) => [string, () => GPUComputePipelineDescriptor][];
+  readonly make: (list: [string, () => GPUComputePipelineDescriptor][]) => Promise<void>;
   /** Make what `ask` asks for in the background, one after another. */
   readonly warm: (ask: (set: TelescopePipes) => void) => Promise<void>;
 
@@ -104,16 +107,19 @@ class TelescopePipes {
       cache.set(key, pipe);
       return pipe;
     };
-    this.warm = async ask => {
-      const list = ahead = [];
+    this.missing = ask => {
+      const list = ahead = [] as [string, () => GPUComputePipelineDescriptor][];
       try { ask(this); } finally { ahead = null; }
-      for (const [key, plan] of list as [string, () => GPUComputePipelineDescriptor][]) {
-        if (cache.has(key)) continue;
-        const d = plan(), pipe = await computePipeline(device, `telescope ${d.compute.entryPoint}`, d);
-        // A frame may have needed it meanwhile and made its own.
-        if (!cache.has(key)) cache.set(key, pipe);
-      }
+      return list;
     };
+    const make = async ([key, plan]: [string, () => GPUComputePipelineDescriptor], urgent: boolean) => {
+      if (cache.has(key)) return;
+      const d = plan(), pipe = await computePipeline(device, `telescope ${d.compute.entryPoint}`, d, urgent);
+      // A frame may have needed it meanwhile and made its own.
+      if (!cache.has(key)) cache.set(key, pipe);
+    };
+    this.make = async list => { await Promise.all(new Map(list.map(x => [x[0], make(x, true)])).values()); };
+    this.warm = async ask => { for (const x of this.missing(ask)) await make(x, false); };
     const sources = {
       'telescope.wgsl': shader,
       'light-planes.wgsl': floatPlanes,
@@ -192,7 +198,7 @@ class TelescopePipes {
       ],
     });
     const brightLayout = device.createPipelineLayout({ bindGroupLayouts: [this.brightExtractLayout] });
-    this.brightExtract = once(() => pipeline({
+    this.brightExtract = () => get('bright', () => ({
       layout: brightLayout,
       compute: { module: brightModule(), entryPoint: 'extractBrightStars' },
     }));
@@ -236,15 +242,12 @@ class TelescopePipes {
     });
     const pointLayout = device.createPipelineLayout({ bindGroupLayouts: [this.pointLayout] });
     const pointPipeline = (entryPoint: string, packed = false) =>
-      pipeline({ layout: pointLayout, compute: { module: moduleFor('telescope.wgsl', packed), entryPoint } });
-    this.deposit = once(() => pointPipeline('deposit'));
-    const merges = [once(() => pointPipeline('mergeDeposits')), once(() => pointPipeline('mergeDeposits', true))];
-    this.mergeDeposits = packed => merges[Number(packed)]!();
+      get(`${entryPoint}:${packed}`, () => ({ layout: pointLayout, compute: { module: moduleFor('telescope.wgsl', packed), entryPoint } }));
+    this.deposit = () => pointPipeline('deposit');
+    this.mergeDeposits = packed => pointPipeline('mergeDeposits', packed);
   }
 }
 
-/** The ideal camera of the first picture needs these two and no more. */
-export const warmFirst = (device: GPUDevice) => TelescopePipes.of(device).warm(p => { p.meterFor('pinholeMeter', 0, true); p.stageFor('pinhole', 0, true); });
 /** What a real telescope draws a moving or still view with (telescope-plan.ts: a split or a single transform), before anybody picks one. */
 export const warmLater = (device: GPUDevice) => TelescopePipes.of(device).warm(p => {
   for (const stage of ['down2', 'up2'] as const) p.splitFor(stage, 0, true);
@@ -552,7 +555,8 @@ export class TelescopePass {
     const kept = new Map<string, GPUBuffer>();
     const work = (role: string, size: number, fill?: () => Float32Array<ArrayBuffer>) => {
       const key = role + ':' + size;
-      let buffer = this.pool.get(key);
+      // Layers of one plan run in turn and share their planes.
+      let buffer = kept.get(key) ?? this.pool.get(key);
       if (!buffer) {
         buffer = create(size);
         if (fill) device.queue.writeBuffer(buffer, 0, fill());
@@ -814,6 +818,33 @@ export class TelescopePass {
     this.kernelScale = kernelScale;
   }
 
+  /** Shaders of the prepared plan are being made. */
+  making = false;
+  /**
+   * Whether shaders of the prepared plan are still being made. They are asked for here, and onPlan calls when they are there: meanwhile the
+   * picture on screen stays, and no frame stalls. One that cannot be made is left to the frame, which says what is wrong with it.
+   */
+  hold(): boolean {
+    if (this.making) return true;
+    const { pipes } = this, list = pipes.missing(p => {
+      for (const job of this.jobs) {
+        const set = job.pipeSet ?? this.stages, { stage: metered, n = 0 } = this.meterStage ?? {};
+        for (const [stage] of job.calls) {
+          if (this.meterGroup && job.meterGroup && metered === stage + 'Meter') { if (metered === 'near2Meter') p.splitFor(metered, n, this.packed); else p.meterFor(metered, n, this.packed); }
+          else if (stage === 'down2' || stage === 'up2' || stage === 'near2' || stage === 'near2Meter') p.splitFor(stage, this.reach, this.packed);
+          else { if (stage === 'separate') p.stageFor('isolateRaster', set.n, set.packed); p.stageFor(stage, set.n, set.packed); }
+        }
+      }
+      if (this.pointGroup) { p.deposit(); p.mergeDeposits(this.packed); }
+      if (this.activePyramid) p.brightExtract();
+    }), wings = wingsPipes(this.device), wanted = this.wings && !this.layers && !wings.has(this.packed);
+    if (!list.length && !wanted || this.failed) return false;
+    this.making = true;
+    void Promise.all([pipes.make(list), wanted && wings.make(this.packed)]).catch(() => { this.failed = true; }).then(() => { this.making = false; this.onPlan?.(); });
+    return true;
+  }
+  private failed = false;
+
   /** A deferred plan is still being built. The session redraws on arrival. */
   get pending() {
     return this.wanted !== undefined && this.wanted !== this.key;
@@ -1059,12 +1090,15 @@ export class TelescopePass {
       const { levels, rcCoarsest, useStockhamCoarsest, coreRadii, hfRadius, sumsRadius, sumsStride, interiorMassAA } = pyr;
       const otfBufs = pyr.otfs64.map((a) => upload(a));
       const sumsBuf = upload(pyr.sumsAA);
-      const exactKBuf = upload(pyr.exactKernel);
-      if (isPrimary) {
+      // Bright stars leave the raster only without filter layers
+      // (extractBrightStarsPass), and nothing else reads the exact kernel.
+      const gather = isPrimary && !this.layers;
+      const exactKBuf = gather ? upload(pyr.exactKernel) : dummy;
+      if (gather) {
         this.pyrSumsExactBuf = upload(pyr.sumsExact);
         this.pyrEnvKBuf = upload(pyr.envK);
       }
-      const sumsFlag = sumsStride > 1 ? 32 : 0;
+      const sumsFlag = Math.log2(sumsStride) << 5;
 
       // Allocate padded coarse planes for levels 1..levels-1 (1/2x, 1/4x, 1/8x, optional 1/16x).
       const dims: { w: number; h: number; s: number; pad: number; cIn: GPUBuffer; cOut: GPUBuffer }[] = [
@@ -1127,17 +1161,17 @@ export class TelescopePass {
         });
       }
 
-      // 2. Coarsest level convolution (either 512 Stockham FFT or conv64Rgb)
+      // 2. Coarsest level convolution (a 512 or 1024 Stockham FFT, or conv64Rgb)
       let stockhamJob: { group: GPUBindGroup; offset: number; calls: Call[]; pipeSet: StageSet } | undefined;
       const top = levels - 1;
       if (levels >= 2 && useStockhamCoarsest && pyr.stockhamOtf) {
         const cTop = dims[top]!;
-        const nC = 512;
+        const nC = pyr.stockhamN;
         const stepC = nC - 2 * rcCoarsest;
         const tilesXC = Math.ceil(cTop.w / stepC);
         const totalC = tilesXC * Math.ceil(cTop.h / stepC);
         const bytesC = (nC / 2 + 1) * nC * 8;
-        const scratchC = work('pyr_scratch512', totalC * 3 * bytesC);
+        const scratchC = work('pyr_scratch', totalC * 3 * bytesC);
         const rootsC = work('roots', nC * 4, () =>
           Float32Array.from({ length: nC }, (_, i) => {
             const angle = (-2 * Math.PI * Math.floor(i / 2)) / nC;
@@ -1192,7 +1226,7 @@ export class TelescopePass {
       }
 
       // 4. Dedicated high-occupancy bright-star exact-kernel gather on primary native level
-      if (isPrimary) {
+      if (gather) {
         addPyr('brightGather', Math.ceil(width / 32), Math.ceil(height / 32), this.input, this.result, otfBufs[0]!, dummy, {
           srcW: width, srcH: height, dstW: width, dstH: height,
           srcStride: this.stride, dstStride: width, padCells: 0, coarsePadCells: 0,

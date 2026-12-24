@@ -15,18 +15,33 @@ import { wet } from './record';
 
 export class LivingPass {
   readonly store: LivingStore;
-  private made?: GPUComputePipeline;
+  /** The trace with a living ball in it, without rings and with them: asked for in the background, and null when refused. */
+  private readonly made: (GPUComputePipeline | null | undefined)[] = [undefined, undefined]; private now = 0;
+  /** This frame uses another pipeline than the last: everything is bound again. */
+  turned = false;
   readonly clouds: LivingClouds; readonly waves: LivingWaves; private sea?: GPUBindGroup;
   /** Group 2 of the trace, by the parity of the clouds' frame. */
   private bgs: (GPUBindGroup | undefined)[] = []; private showing = false;
-  constructor(private readonly device: GPUDevice, private readonly code: () => string, onMap: () => void) { this.store = new LivingStore(device, onMap); this.clouds = new LivingClouds(device, this.store, onMap); this.waves = new LivingWaves(device, onMap); }
+  constructor(private readonly device: GPUDevice, private readonly code: (rings: boolean) => string, private readonly again: () => void) { this.store = new LivingStore(device, again); this.clouds = new LivingClouds(device, this.store, again); this.waves = new LivingWaves(device, again); }
 
-  private get plan(): GPUComputePipelineDescriptor {
-    return { label: 'body trace, living', layout: 'auto', compute: { module: this.device.createShaderModule({ code: this.code(), label: 'body trace, living' }), entryPoint: 'body_trace' } };
+  /** Whether it can be drawn now, with the scene's rings or, until that shader is there, without them. Nothing is ever made on the spot. */
+  ask(rings: boolean): boolean {
+    const want = Number(rings), label = `body trace, living${rings ? ', rings' : ''}`;
+    if (this.made[want] === undefined) {
+      this.made[want] = null; this.making++;
+      void computePipeline(this.device, label, { label, layout: 'auto', compute: { module: this.device.createShaderModule({ code: this.code(rings), label }), entryPoint: 'body_trace' } })
+        .then(p => { this.made[want] = p; }, (e: unknown) => console.error('A living planet cannot be drawn.', e)).finally(() => { this.making--; this.again(); });
+    }
+    Object.assign(globalThis, { __livingReady: false });
+    const k = this.made[want] ? want : this.made[1 - want] ? 1 - want : -1;
+    this.turned = k >= 0 && k !== this.now;
+    if (this.turned) { this.now = k; this.bgs = []; this.sea = undefined; }
+    if (k < 0 && !this.making) Object.assign(globalThis, { __livingReady: true });
+    return k >= 0;
   }
-  get pipe(): GPUComputePipeline { return this.made ??= this.device.createComputePipeline(this.plan); }
-  get compiled() { return !!this.made; }
-  async compile(): Promise<void> { if (!this.made) { const p = await computePipeline(this.device, 'body trace, living', this.plan); this.made ??= p; } }
+  private making = 0;
+  get rings() { return this.now === 1; }
+  get pipe(): GPUComputePipeline { return this.made[this.now]!; }
 
   /** Share of light the whole planet sends back, with its sea and clouds: what it has as a point, and what lights its air from below. `ground`: of its land. */
   static mean(s: Sphere, ground: V3): V3 {
@@ -51,19 +66,19 @@ export class LivingPass {
     if (was !== this.showing || this.drawn !== this.clouds.passes) { this.bgs = []; this.drawn = this.clouds.passes; }
     s.write(scene, camera, frames, f, bands, this.showing, ball && p && s.globe && wet(p) && p.waves !== 'off' ? this.waves.update(p, s.globe, ball, scene, camera, frames) : null);
     if (this.waves.changed) { this.waves.changed = false; this.sea = undefined; }
-    Object.assign(globalThis, { __livingReady: !this.waves.building && (!ball || !s.waiting && !(this.showing || p && wet(p) && p.clouds !== 'off' && ball.air) || !this.clouds.settling), __livingSeen: this.clouds.seen && !this.waves.building });
+    Object.assign(globalThis, { __livingReady: !this.making && !this.waves.building && (!ball || !s.waiting && !(this.showing || p && wet(p) && p.clouds !== 'off' && ball.air) || !this.clouds.settling), __livingSeen: this.clouds.seen && !this.waves.building });
   }
   private drawn: unknown = null;
   /** Bound with the trace as its third group. */
   get group(): GPUBindGroup {
     const s = this.store, k = this.showing ? this.clouds.number & 1 : 0, planes = this.showing ? this.clouds.passes!.history(this.clouds.number) : s.blank, sun = this.showing ? this.clouds.passes!.sunDepth : s.blank.sun;
     return this.bgs[k] ??= this.device.createBindGroup({ label: 'living', layout: this.pipe.getBindGroupLayout(2), entries: [
-      { binding: 0, resource: { buffer: s.uniform } }, { binding: 1, resource: s.wrap }, { binding: 2, resource: s.weather.createView({ dimension: '2d-array' }) }, { binding: 3, resource: s.tab.createView() },
+      { binding: 0, resource: { buffer: s.uniform } }, { binding: 1, resource: s.wrap }, { binding: 2, resource: s.weather.createView({ dimension: '2d-array' }) }, { binding: 3, resource: { buffer: s.tab } },
       { binding: 4, resource: planes.cloud.createView() }, { binding: 5, resource: planes.place.createView() }, { binding: 6, resource: sun.createView() }, { binding: 7, resource: { buffer: s.suns } },
     ] });
   }
   /** And as its fourth. */
   get seaGroup(): GPUBindGroup { return this.sea ??= this.device.createBindGroup({ label: 'living sea', layout: this.pipe.getBindGroupLayout(3), entries: this.waves.entries() }); }
-  encode(enc: GPUCommandEncoder, between?: () => void): void { this.waves.encode(enc); if (this.showing) this.clouds.encode(enc, between); }
+  encode(enc: GPUCommandEncoder): void { this.waves.encode(enc); if (this.showing) this.clouds.encode(enc); }
   destroy(): void { this.waves.destroy(); this.clouds.destroy(); this.store.destroy(); }
 }

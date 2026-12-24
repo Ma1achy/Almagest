@@ -17,6 +17,7 @@ import type { BodyScene } from './scene';
 import { greyGlow } from './warm';
 import { LivingPass } from './living/pass';
 import { livingTrace } from './living/compose';
+import { RingLayer, withRings } from './ring';
 import { COLUMNS, ROWS } from './land/heat';
 
 export const bodyTraceCode = () => resolveWgslModule('body/trace.wgsl', {
@@ -53,8 +54,10 @@ export class BodyPass {
   /** Layers of the store of ground pages: read when the first ground comes. */
   landLayers?: number;
   private made?: GPUComputePipeline;
-  /** Everything of a living planet: made with the first and only then. */
-  private life?: LivingPass;
+  /** The trace with rings in it, made in the background at the first ring; until then planets are drawn without theirs. */
+  private ringed?: GPUComputePipeline | null; private rings?: RingLayer; private drawsRings = false;
+  /** Everything of a living planet: made with the first and only then. Until its shader is there the ball is drawn as it was without. */
+  private life?: LivingPass; private alive = false;
   private readonly view: GPUBuffer;
   /** Light sent out by heat, a layer for each lit sphere, and what each layer holds. */
   private warm!: GPUTexture; private warmOf: string[] = [];
@@ -74,18 +77,49 @@ export class BodyPass {
     this.size(1, 1);
   }
 
-  /** Whether the scene has a planet with sea, weather or belts: its trace is another pipeline. */
-  private static alive(scene: BodyScene | null) { return !!scene?.spheres.some(s => s.planet); }
   private get plan(): GPUComputePipelineDescriptor {
     return { label: 'body trace', layout: 'auto', compute: { module: this.device.createShaderModule({ code: bodyTraceCode(), label: 'body trace' }), entryPoint: 'body_trace' } };
   }
   /** Compiled at the first system, not before. compile() does it in the background; who draws without having waited pays for it there. */
-  private get pipe(): GPUComputePipeline { return this.alive?.pipe ?? (this.made ??= this.device.createComputePipeline(this.plan)); }
-  private get alive(): LivingPass | undefined { return BodyPass.alive(this.scene) ? this.life ??= new LivingPass(this.device, () => livingTrace(bodyTraceCode()), this.onLand) : undefined; }
-  compiled(scene: BodyScene): boolean { return BodyPass.alive(scene) ? !!this.life?.compiled : !!this.made; }
-  async compile(scene: BodyScene): Promise<void> {
-    if (BodyPass.alive(scene)) return (this.life ??= new LivingPass(this.device, () => livingTrace(bodyTraceCode()), this.onLand)).compile();
-    if (!this.made) { const p = await computePipeline(this.device, 'body trace', this.plan); this.made ??= p; } }
+  private get pipe(): GPUComputePipeline { return this.alive ? this.life!.pipe : this.drawsRings ? this.ringed! : this.made ??= this.device.createComputePipeline(this.plan); }
+  get compiled(): boolean { return !!this.made; }
+  private making?: Promise<void>;
+  compile(): Promise<void> {
+    if (this.made) return Promise.resolve();
+    return this.making ??= computePipeline(this.device, 'body trace', this.plan).then(p => { this.made ??= p; }).finally(() => { this.making = undefined; });
+  }
+
+  /** Are there rings to draw, and is their shader here? A shader that is refused is said once, and rings stay away. */
+  private withRings(scene: BodyScene): boolean {
+    if (!scene.spheres.some(s => s.ring)) return false;
+    if (this.ringed === undefined) {
+      this.ringed = null;
+      void computePipeline(this.device, 'body trace, rings', { ...this.plan, label: 'body trace, rings', compute: { module: this.device.createShaderModule({ code: withRings(bodyTraceCode()), label: 'body trace, rings' }), entryPoint: 'body_trace' } })
+        .then(p => { this.ringed = p; this.ringsWaited = false; this.onLand(); }, (e: unknown) => { this.ringsWaited = false; console.error('Rings cannot be drawn.', e); });
+      this.ringsWaited = true;
+    }
+    return !!this.ringed;
+  }
+  /** The rings' shader is still being made: a tool that waits for a finished picture waits for it. */
+  ringsWaited = false;
+
+  /** Whether a planet with sea, weather or belts can be drawn now. Its trace holds the rings too where the scene has any. */
+  private living(scene: BodyScene): boolean {
+    if (!scene.spheres.some(s => s.planet)) return false;
+    return (this.life ??= new LivingPass(this.device, rings => livingTrace(rings ? withRings(bodyTraceCode()) : bodyTraceCode()), this.onLand)).ask(scene.spheres.some(s => s.ring));
+  }
+  /** For tests and tools. */
+  get livingPass(): LivingPass | undefined { return this.life; }
+  /** As many strips as the pixels need. */
+  private suit(): void {
+    const count = this.alive ? LIVING_STRIPS : STRIPS;
+    if (this.strips.length === count) return;
+    for (const s of this.strips.splice(count)) s.rows.destroy();
+    while (this.strips.length < count) this.strips.push(this.strip());
+    this.layStrips();
+  }
+  private strip() { return { rows: this.device.createBuffer({ label: 'body strip', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }) }; }
+  private layStrips(): void { this.strips.forEach((s, k) => this.device.queue.writeBuffer(s.rows, 0, new Uint32Array([0, 8 * k * this.stripGroups, 0, 0]))); }
 
   /** True when the planes were made again: every pass that reads them must bind again. */
   size(width: number, height: number): boolean {
@@ -118,18 +152,6 @@ export class BodyPass {
 
   /** Rows of 8 pixels in a strip. */
   private get stripGroups() { return Math.ceil(this.light.height / 8 / this.strips.length); }
-  /** Another pipeline, and as many strips as its pixels need, where a living planet comes or goes. */
-  private suit(): void {
-    const alive = !!this.alive, count = alive ? LIVING_STRIPS : STRIPS;
-    if (this.wasAlive !== alive) { this.wasAlive = alive; this.bg = null; for (const s of this.strips) s.bg = undefined; }
-    if (this.strips.length === count) return;
-    for (const s of this.strips.splice(count)) s.rows.destroy();
-    while (this.strips.length < count) this.strips.push(this.strip());
-    this.layStrips();
-  }
-  private wasAlive = false;
-  private strip() { return { rows: this.device.createBuffer({ label: 'body strip', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }) }; }
-  private layStrips(): void { this.strips.forEach((s, k) => this.device.queue.writeBuffer(s.rows, 0, new Uint32Array([0, 8 * k * this.stripGroups, 0, 0]))); }
 
   /** The store for the spheres that have ground. It is made with the first and stays. */
   private grounds(): void {
@@ -148,10 +170,12 @@ export class BodyPass {
     this.cfg.fill(0); this.at.fill(0); this.hidden.fill(0);
     this.frame = null;
     if (!this.scene) return;
-    this.suit();
+    const alive = this.living(this.scene), drawsRings = alive ? this.life!.rings : this.withRings(this.scene), turned = alive !== this.alive;
+    this.alive = alive; this.suit();
+    if (turned || drawsRings !== this.drawsRings || alive && this.life!.turned) { this.drawsRings = drawsRings; this.bg = null; for (const s of this.strips) s.bg = undefined; }
     this.grounds();
     this.land.update(this.scene, camera, frames, seconds);
-    const means = new Map(this.scene.spheres.flatMap(x => { const mean = this.land.mean(x.id, bands); return mean ? [[x.id, { mean: LivingPass.mean(x, mean), row: this.land.row(x.id)! }] as const] : []; }));
+    const means = new Map(this.scene.spheres.flatMap(x => { const mean = this.land.mean(x.id, bands); return mean ? [[x.id, { mean: alive ? LivingPass.mean(x, mean) : mean, row: this.land.row(x.id)! }] as const] : []; }));
     const dev = this.device, f = this.frame = bodyFrame(this.scene, camera, frames, bands, means);
     const focal = cameraFocalPx(camera), unitM = frames.scene.unitPc * M_PER_PC, w = camera.width, h = camera.height;
     const view = new Float32Array([w, h, focal, solidAngleArcsec2 * SR_PER_ARCSEC2, 0, 0, 0, 0]);
@@ -163,12 +187,13 @@ export class BodyPass {
       this.buffers = data.map(d => dev.createBuffer({ size: d.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
       this.bg = null;
     }
-    const life = this.alive;
+    const life = alive ? this.life! : null;
     life?.store.choose(f);
     this.writeAir(f, bands);
     life?.write(this.scene, camera, frames, f, bands, () => this.airNow, this.airOf, this.airGround);
     this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
     this.writeWarm(f, bands);
+    if (drawsRings) (this.rings ??= new RingLayer(dev)).write(f, bands);
     data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
     this.bg ??= dev.createBindGroup({ layout: this.pipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: this.view } },
@@ -177,6 +202,7 @@ export class BodyPass {
       ...[this.light, this.through, this.dist].map((t, i) => ({ binding: 5 + i, resource: t.createView() })),
       { binding: 8, resource: { buffer: this.land.data } }, { binding: 9, resource: { buffer: this.land.heads } }, { binding: 10, resource: this.land.sampler }, { binding: 15, resource: { buffer: this.air } },
       ...[this.land.tiles.height, this.land.tiles.share, this.land.tiles.state, this.land.tiles.cover].map((t, i) => ({ binding: 11 + i, resource: t.createView({ dimension: '2d-array' }) })),
+      ...drawsRings ? [{ binding: 17, resource: { buffer: this.rings!.data } }, { binding: 18, resource: this.rings!.texture.createView() }] : [],
     ] });
     this.cfg.set([1, 1e3 / unitM, starsFrom(f, near * unitM) / unitM]);
     const depth = -f.eyeKm[0]![2] * 1e3 / unitM;
@@ -201,25 +227,23 @@ export class BodyPass {
       const own = sphere.land ? this.land.glow(sphere.id, bands) : null, key = JSON.stringify([sphere.id, bands, own?.name ?? [day.suns, day.spin, sphere.albedo, sphere.inertia]]);
       if (key === this.warmOf[z]) return;
       this.warmOf[z] = key;
-      this.device.queue.writeTexture({ texture: this.warm, origin: [0, 0, z] }, own?.map() ?? greyGlow(sphere, day, suns, bands), { bytesPerRow: COLUMNS * 16 }, [COLUMNS, ROWS]);
+      this.device.queue.writeTexture({ texture: this.warm, origin: [0, 0, z] }, own?.map() ?? greyGlow(sphere, day, suns, bands, !!this.scene!.calm), { bytesPerRow: COLUMNS * 16 }, [COLUMNS, ROWS]);
     });
   }
 
   /** Its tables are made again only when the air, the bands or the colour of the ground change. */
   private writeAir(f: BodyFrame, bands: Bands): void {
-    const ball = this.alive?.store.ball, row = ball ? ball.air ? f.order.indexOf(ball) : -1 : f.order.findIndex(s => s.air), s = f.order[row], bare = s && this.land.mean(s.id, bands), mean = bare && LivingPass.mean(s, bare), ground = (mean ?? [0, 1, 2].map(() => s?.albedo ?? 0)).map(x => Math.round(x * 50) / 50) as V3;
-    const longest = s?.planet ? 1e7 : undefined, key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, bands, ground, ...longest ? [longest] : []]) : 'none';
+    const ball = this.alive ? this.life!.store.ball : null, row = ball ? ball.air ? f.order.indexOf(ball) : -1 : f.order.findIndex(s => s.air), s = f.order[row], bare = s && this.land.mean(s.id, bands), mean = ball && bare ? LivingPass.mean(ball, bare) : bare, ground = (mean ?? [0, 1, 2].map(() => s?.albedo ?? 0)).map(x => Math.round(x * 50) / 50) as V3;
+    const longest = ball ? 1e7 : undefined, key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, bands, ground, ...longest ? [longest] : []]) : 'none';
     if (key !== this.airOf) { this.airOf = key; this.airGround = ground; this.device.queue.writeBuffer(this.air, 0, this.airNow = s ? airTables(s.air!, s.radiusM, s.gravity!, bands, ground, longest) as Float32Array<ArrayBuffer> : new Float32Array(4)); }
     this.device.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
   }
 
-  /** Of a living planet: null where none was drawn yet. */
-  get living(): LivingPass | undefined { return this.life; }
   /** The passes before a living planet's trace alone: for tests that let its clouds settle. */
-  encodeLife(enc: GPUCommandEncoder): void { this.alive?.encode(enc); }
+  encodeLife(enc: GPUCommandEncoder): void { if (this.alive) this.life!.encode(enc); }
   encode(enc: GPUCommandEncoder, timestampWrites?: GPUComputePassTimestampWrites, between?: () => void): void {
-    const life = this.alive;
-    life?.encode(enc, between);
+    const life = this.alive ? this.life! : null;
+    life?.encode(enc);
     const groups = Math.ceil(this.light.height / 8), count = Math.ceil(groups / this.stripGroups);
     for (let k = 0; k < count; k++) {
       if (k || life) between?.();
@@ -228,7 +252,7 @@ export class BodyPass {
       const p = enc.beginComputePass({ label: 'body trace', timestampWrites: timestampWrites && (from !== undefined || to !== undefined)
         ? { querySet: timestampWrites.querySet, beginningOfPassWriteIndex: from, endOfPassWriteIndex: to } : undefined });
       p.setPipeline(this.pipe);
-      p.setBindGroup(0, this.bg!);
+      p.setBindGroup(0, this.bg!); 
       if (life) { p.setBindGroup(2, life.group); p.setBindGroup(3, life.seaGroup); }
       const strip = this.strips[k]!;
       p.setBindGroup(1, strip.bg ??= this.device.createBindGroup({ layout: this.pipe.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: strip.rows } }] }));
@@ -238,8 +262,7 @@ export class BodyPass {
   }
 
   destroy(): void {
-    this.life?.destroy();
-    this.land.destroy();
+    this.land.destroy(); this.rings?.destroy(); this.life?.destroy();
     for (const t of [this.light, this.through, this.dist, this.front, this.warm]) t?.destroy();
     for (const b of [this.view, this.air, ...this.strips.map(x => x.rows), ...this.buffers]) b.destroy();
   }

@@ -43,13 +43,13 @@ export async function draw(v: View) {
   const dev = device, { scene, camera, ground, at } = viewOf(v, k, w, h);
   pass ??= new BodyPass(dev); pass.landLayers = 2;
   pass.makePage = q => { const n = JSON.stringify([q.land, q.radiusM]); let x = lands.get(n); if (!x) lands.set(n, x = world(q.land, q.radiusM)); return makePage(x, q.face, q.level, q.i, q.j); };
-  await pass.compile(scene); const compiled = performance.now() - t0;
+  const compiled = await (async () => { await pass!.compile(); pass!.scene = scene; pass!.size(w, h); return performance.now() - t0; })();
   pass.scene = scene; pass.size(w, h);
   const um = v.um ?? [0.61, 0.547, 0.462], frames = flightFrames(k, systemFrames(scene)), bands = { channels: um.map(x => [[x, 1] as [number, number]]), z: 0 };
   let n = 0;
   const seen = globalThis as { __livingReady?: boolean; __livingSeen?: boolean };
   for (let until = 0; ; n++) {
-    pass.write(camera, frames, 1e9, 1, bands); until ||= performance.now() + 60000;
+    pass.write(camera, frames, 1e9, 1, bands); until ||= performance.now() + 100000;
     if (seen.__livingReady === false && !(seen.__livingSeen && !v.fine) && performance.now() < until) { const e = dev.createCommandEncoder(); pass.encodeLife(e); dev.queue.submit([e.finish()]); await dev.queue.onSubmittedWorkDone(); await new Promise(r => setTimeout(r, 30)); continue; }
     break;
   }
@@ -66,7 +66,7 @@ export async function draw(v: View) {
   // The pass gives light a pixel, and pixels off the middle see less of the sky.
   const focal = cameraFocalPx(camera);
   for (let i = 0; i < w * h; i++) { const wide = (1 + (((i % w) + 0.5 - w / 2) ** 2 + (Math.floor(i / w) + 0.5 - h / 2) ** 2) / focal ** 2) ** 1.5; for (let c = 0; c < 3; c++) { const x = light[4 * i + c]! / white[c]! * wide; if (!Number.isFinite(x)) bad++; rgb[3 * i + c] = x; } }
-  return { rgb, w, h, ground, at, frames: n, pages: pass.land.made.pages, levels: [...pass.land.table.byLevel].join(' '), compiled: Math.round(compiled), settled: Math.round(settled - compiled), traced: Math.round(traced - settled), bad, bytes: { clouds: pass.living?.clouds.passes?.bytes, waves: pass.living?.waves.bytes }, errors: errors.splice(0), au: AU_M };
+  return { rgb, w, h, ground, at, frames: n, pages: pass.land.made.pages, levels: [...pass.land.table.byLevel].join(' '), compiled: Math.round(compiled), settled: Math.round(settled - compiled), traced: Math.round(traced - settled), bad, bytes: { clouds: pass.livingPass?.clouds.passes?.bytes, waves: pass.livingPass?.waves.bytes }, errors: errors.splice(0), au: AU_M };
 }
 /** As a picture: exposed on its brighter parts, or by `stops` over a white wall in the sun; a plain film curve. */
 export async function png(v: View): Promise<{ b64: string; info: object }> {

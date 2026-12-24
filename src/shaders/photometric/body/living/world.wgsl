@@ -8,14 +8,14 @@ struct Living {
   wind: vec4f, seconds: vec4f,  // m/s: strong wind of the seas; -; mean warmth; - . seconds of its weather, of its waves (each within a day)
   band: vec4f,                  // giant: seed, -, -, radians that its fastest wind has gone round
   pale: vec4f, dark: vec4f, red: vec4f,   // giant: light sent back by zones, belts and red storms; w of the first: warmth of its tops, K
-  ring: vec4f, ringer: vec4f,   // pole (view axes), and inner and outer edge over its radius, depth, on
+  gusts: vec4f, spare: vec4f,   // wind of the waves below the eye, m/s: steady, gusty; its way on their plane
   east: vec4f, north: vec4f,    // of the plane the waves are worked out in (view axes); w: the eye's place on it, m
   sand: vec4f,                  // what quartz sand sends back over the dry world's red sandstone, whose row it has
 }
 @group(2) @binding(0) var<uniform> living: Living;
 @group(2) @binding(1) var smooth_wrap: sampler;               // round the globe, not over the poles
 @group(2) @binding(2) var t_weather: texture_2d_array<f32>;   // longitude by sine of latitude. 0: heaped, layered, high cloud, sea ice. 1: warmth over 400 K, rain over 8 m, wind over 40 m/s, -
-@group(2) @binding(3) var t_tab: texture_2d<f32>;             // 64 wide: 0 light taken by gas a km, by root of the height; 1 log of a black body's light at that height; 2 the same by warmth, 100 to 420 K
+@group(2) @binding(3) var<uniform> tabs: array<vec4f, 192>;     // three rows, 64 wide: 0 light taken by gas a km, by root of the height; 1 log of a black body's light at that height; 2 the same by warmth, 100 to 420 K
 @group(2) @binding(4) var t_cloud: texture_2d<f32>;           // cloud of this pixel for a sun of one unit, without the air before it; w: what passes
 @group(2) @binding(5) var t_cloud_place: texture_2d<u32>;
 const LIFE_STEPS = 24u;
@@ -24,7 +24,7 @@ const PI_L = 3.14159265;
 
 fn life_ground(v: vec3f) -> vec3f { return living.axes[0].xyz * v.x + living.axes[1].xyz * v.y + living.axes[2].xyz * v.z; }
 fn life_view(v: vec3f) -> vec3f { return vec3f(dot(living.axes[0].xyz, v), dot(living.axes[1].xyz, v), dot(living.axes[2].xyz, v)); }
-fn tab_at(row: i32, x: f32) -> vec3f { let q = clamp(x, 0.0, 1.0) * 62.999; let i = i32(q); return mix(textureLoad(t_tab, vec2i(i, row), 0).rgb, textureLoad(t_tab, vec2i(i + 1, row), 0).rgb, q - f32(i)); }
+fn tab_at(row: i32, x: f32) -> vec3f { let q = clamp(x, 0.0, 1.0) * 62.999; let i = i32(q); return mix(tabs[64 * row + i].rgb, tabs[64 * row + i + 1].rgb, q - f32(i)); }
 fn black(kelvin: f32) -> vec3f { return exp(tab_at(2, (kelvin - 100.0) / 320.0)); }
 fn high_x(h: f32) -> f32 { return sqrt(max(h, 0.0) / living.veil.w); }
 fn weather(p: vec3f, layer: i32) -> vec4f { return textureSampleLevel(t_weather, smooth_wrap, vec2f(atan2(p.y, p.x) / (2.0 * PI_L) + 0.5, 0.5 + 0.5 * p.z), layer, 0.0); }
@@ -84,9 +84,13 @@ fn life_down(h: f32, mu: f32) -> vec3f {
   return exp(-sum / c);
 }
 
+// The share of a source's direct light that reaches a place past stones, trees and houses. p: metres from the eye, n: normal, both on the view's axes; src: its row in
+// `sources`. All of it, until src/engine/light/view.wgsl brings the maps that say otherwise: that file then takes this function's place.
+fn view_share(p: vec3f, n: vec3f, src: u32) -> f32 { return 1.0; }
+
 struct Fall { beams: array<vec3f, 4>, ways: array<vec3f, 4>, sky: vec3f }   // sunlight on a face turned to it, and the light of the whole sky on level ground
 // Light at a place `up` (unit, view axes) at height h; edge: sine of the height of the ground's edge for each sun.
-fn falls(b: Ball, up: vec3f, h: f32, edge: vec4f) -> Fall {
+fn falls(b: Ball, up: vec3f, h: f32, edge: vec4f, n: vec3f) -> Fall {
   var o: Fall;
   let p = up * (b.radius + h);
   for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) {
@@ -102,6 +106,8 @@ fn falls(b: Ball, up: vec3f, h: f32, edge: vec4f) -> Fall {
       // Under cloud the beam comes down spread out; what a cloud sends back up is lost here.
       o.sky += free * gone * (air_sky(h, mu) * mix(1.0, c.y, 0.75) + beam * max(mu, 0.0) * max(c.y - c.x, 0.0));
     } else { o.beams[k] = l.light; }
+    // Things in the way darken the direct light alone; the sky's is added after, and elsewhere.
+    o.beams[k] *= view_share(1e3 * (p + b.dir * b.dist), n, k);
   }
   // The warmth of air and cloud comes down as well.
   let own = tab_at(0, high_x(h + 0.4)) * 2.0;
@@ -177,7 +183,7 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f) -> vec3f {
   let n_view = to_view(n);
   var edge = vec4f(0.0);
   for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { edge[k] = land_edge(p, hit.off, hit.h, to_ground(sun_way(BodyPoint(b.id, hit.at, 0.0, hit.h), k)), lie.slope, hit.level); }
-  let f = falls(b, hit.at, hit.h, edge);
+  let f = falls(b, hit.at, hit.h, edge, n_view);
   let state = land_wet(hit.off, hit.level);
   let spread = min(0.5 * lie.spread + 0.5 * dot(lie.strewn, vec4f(1.0)), 0.6);
   // Leaves stand up and shade one another: rougher than bare ground.
@@ -208,7 +214,7 @@ fn life_sea(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> vec3f {
   let p = life_ground(at);
   let w1 = weather(p, 1);
   let ice = weather(p, 0).w;
-  let f = falls(b, at, 0.0, vec4f(0.0));
+  let f = falls(b, at, 0.0, vec4f(0.0), at);
   var deep = 3000.0;
   var bed = vec3f(0.2);
   if (b.land > 0.5) {
