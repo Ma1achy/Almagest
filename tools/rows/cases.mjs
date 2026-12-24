@@ -94,4 +94,20 @@ export const cases = {
       await stage(`${what}: maps there`, { globules: pn.globuleRows(g.ids[globules], [3, 0.2, 0.1], 1e-3) ?? new Float32Array(1) });
     }
   },
+
+  /** Single stars of a view, bit for bit: light, spectrum and seed are what a star's system is made from. */
+  async stars({ load, device, stage }) {
+    const { generateProceduralSplats } = await load('photometric/procedural.ts'), { defaultSessionState } = await load('session/renderer-session.ts');
+    const { StellarField } = await load('photometric/scene/stellar-footprint.ts'), { resolvedStarFracOf } = await load('photometric/scene/populations.ts');
+    for (const name of ['spiral', 'barred']) {
+      const { camera, params } = defaultSessionState(384, 320, name), data = generateProceduralSplats(params), reserved = resolvedStarFracOf(params, data.structureCtx);
+      Object.assign(camera, { orbitDistance: 20912.27, panGal: [0.95, 0.42, 0], inclDeg: 22, azDeg: 18, paDeg: 0, sensorShortMm: 6.4, framingCrop: 1 });
+      for (const focal of [1.3e4, 1.3e7, 1.3e9]) {
+        camera.focalLength_mm = focal;
+        const stars = device.createBuffer({ label: `stars, ${name}, ${focal}`, size: 65536 * 64, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC }), weights = new Float32Array(65536);
+        const n = new StellarField().upload(device, stars, 0, weights, data, camera, reserved);
+        await stage(`${name}, ${focal} mm: ${n} stars`, { weights });
+      }
+    }
+  },
 };
