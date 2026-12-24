@@ -1,0 +1,67 @@
+/** Workers for jobs.ts. Each holds two jobs, so that it need not wait for the page between them; one that hangs is stopped and replaced. */
+import { arraysOf, type Crew, type JobSource } from './jobs';
+
+export interface CrewCall { id: number; source: string; job: string; data: unknown }
+export type CrewReply = { id: number; made: object } | { id: number; error: string };
+interface Call { source: string; job: string; data: unknown; estimateMs: number; yes: (made: object) => void; no: (e: Error) => void }
+interface Hand { worker: Worker; calls: Map<number, Call>; timer?: ReturnType<typeof setTimeout> }
+
+const EACH = 2;
+/** Longer than this, or than twenty times its own estimate, and a job is taken for hung. */
+const LONGEST_MS = 20000;
+
+export function workerCrew(make: () => Worker, hands = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 4) - 3))): Crew {
+  const all: Hand[] = [];
+  let next = 1;
+  const lose = (h: Hand, why: string) => {
+    clearTimeout(h.timer); h.worker.terminate();
+    const at = all.indexOf(h); if (at >= 0) all.splice(at, 1);
+    const [first, ...rest] = h.calls.values();
+    h.calls.clear();
+    first?.no(new Error(why));
+    // The one behind it did nothing wrong: another worker takes it.
+    for (const c of rest) give(c);
+  };
+  // The one being worked on is the oldest; the other waits its turn.
+  const watch = (h: Hand) => {
+    clearTimeout(h.timer);
+    const c = h.calls.values().next().value;
+    if (c) { const ms = Math.max(LONGEST_MS, 20 * c.estimateMs); h.timer = setTimeout(() => lose(h, `no answer after ${ms} ms`), ms); }
+  };
+  const start = (): Hand => {
+    const h: Hand = { worker: make(), calls: new Map() };
+    h.worker.onmessage = ({ data: r }: MessageEvent<CrewReply>) => {
+      const c = h.calls.get(r.id);
+      h.calls.delete(r.id); watch(h);
+      if ('made' in r) c?.yes(r.made); else c?.no(new Error(r.error));
+    };
+    h.worker.onerror = e => lose(h, e.message || 'the worker did not start');
+    all.push(h);
+    return h;
+  };
+  const give = (c: Call) => {
+    try {
+      const h = all.find(x => !x.calls.size) ?? (all.length < hands ? start() : all.reduce((a, b) => b.calls.size < a.calls.size ? b : a)), id = next++;
+      h.calls.set(id, c);
+      if (h.calls.size === 1) watch(h);
+      h.worker.postMessage({ id, source: c.source, job: c.job, data: c.data } satisfies CrewCall);
+    } catch (e) { c.no(e instanceof Error ? e : new Error(String(e))); }
+  };
+  return {
+    size: hands * EACH,
+    run: (source, job, data, estimateMs) => new Promise((yes, no) => give({ source, job, data, estimateMs, yes, no })),
+    stop: () => { for (const h of all.splice(0)) { clearTimeout(h.timer); h.worker.terminate(); } },
+  };
+}
+
+/** The worker's side. The list of sources is handed in: the engine names none. */
+export function answer(sources: readonly JobSource[]): (call: CrewCall) => { reply: CrewReply; move: Transferable[] } {
+  return ({ id, source, job, data }) => {
+    try {
+      const work = sources.find(k => k.id === source)?.jobs?.[job];
+      if (!work) throw new Error(`No job '${job}' of '${source}'`);
+      const made = work.run(data);
+      return { reply: { id, made }, move: arraysOf(made) };
+    } catch (e) { return { reply: { id, error: e instanceof Error ? e.stack ?? e.message : String(e) }, move: [] }; }
+  };
+}

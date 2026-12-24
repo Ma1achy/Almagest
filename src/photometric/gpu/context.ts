@@ -4,6 +4,7 @@ import { TARGET_MAX_TILE_PAIRS, TURB_3D_RES } from '../generated/config';
 import type { BodyScene } from '../body/scene';
 import { GpuMemoryTracker } from './memory-tracker';
 import { deviceSignature, forgetUnsafe, markUnsafe, safeArea } from './recovery';
+import { Things } from '../../engine/things';
 import { Faults } from './faults';
 import { deviceMemoryBudget } from './memory-budget';
 
@@ -193,6 +194,8 @@ const ANSWER_MS = 15_000, GIVE_UP_MS = 60_000;
 export class GpuContext {
   generation = 0;
   bodies: BodyScene | null = null;
+  /** What stands on its worlds (engine/things.ts). */
+  readonly things = new Things();
   /** What stands in for the painted deep field, or nothing (universe/sky.ts). */
   universe: import('../../universe/sky').SkySource | null = null;
   /** Layers of the store of ground pages, 1 to 4, 66 MB each; read when the first ground comes. */

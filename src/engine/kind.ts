@@ -7,6 +7,7 @@ import type { FrameKind, Vec3 } from '../core/frames';
 import type { Bands } from '../photometric/body/frame';
 import type { Moment } from '../universe/clock';
 import type { ChangeOf, FieldId, Fields, OwnerOf } from './fields/index';
+import type { Job } from './jobs';
 import type { BlockValues, RowSpec, RowValues } from './rows';
 
 export type Quat = readonly [x: number, y: number, z: number, w: number];
@@ -17,7 +18,7 @@ export interface Place {
   frame: string;
   /** In that frame's unit, in double precision. */
   offset: Vec3;
-  /** Turns the item's own axes onto the frame's. */
+  /** How its own axes lie in the frame. Get it from `standing(up, heading)` (stand.ts), never from the frame's axes: they are left-handed and a thing's are not. */
   turn: Quat;
 }
 
@@ -55,8 +56,6 @@ export type SettingsOf<T extends SettingsSpec> = { [K in keyof T]: T[K]['default
 
 /** What a job hands back. `words` is for the kind's own shader functions (`it.made` is its first word), `index` draws from it. */
 export interface Made { index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer> }
-/** Work off the page's thread. `run` sees the record only, so the answer can be kept by record. Must end by itself. */
-export interface Job<R> { estimateMs: number; run(r: R): Made }
 /** Work on the graphics card, before a level may be shown. */
 export interface Build<R> { estimateMs(r: R): number; encode(enc: GPUCommandEncoder, r: R): void }
 
@@ -101,7 +100,8 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
   band?(r: R, bands: Bands): BlockValues<S, 'band'>;
   piece?: { row: RowSpec; values(p: P): Record<string, unknown> };
 
-  jobs?: Readonly<Record<string, Job<R>>>;
+  /** Work off the page's thread (jobs.ts). */
+  jobs?: Readonly<Record<string, Job<R, Made>>>;
   builds?: Readonly<Record<string, Build<R>>>;
   /** Shared fields it reads when it places, owns, or changes (engine/fields). */
   fields?: { reads?: readonly FieldId[]; owns?: readonly OwnerOf[]; changes?: readonly ChangeOf[] };

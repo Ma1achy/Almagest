@@ -23,3 +23,13 @@ The planet's air and heat are now computed in slices on `foundation-unify`. The 
 - `planet` belongs in `heatKey`, and the living heat in `heatOf` (`body/land/store.ts`), so a kept answer is never one of another planet.
 - `prepare(scene)` in `body/pass.ts` must also call the living pass's `compile(scene)`, so nothing is compiled in the first picture.
 - One mean colour for a whole planet: `LivingPass.mean` and the plain sphere must read the same value, or the planet changes colour where one takes over from the other.
+
+## Shadows of things: the final form
+
+`fn view_share(p: vec3f, n: vec3f, src: u32) -> f32` as in point 1; `p` is in metres. The text comes from `sunViewCode()` in `src/engine/surface/pipes.ts`. The shader that takes it in declares, at bindings of its own:
+
+- `var<uniform> sun_view: SunView;`
+- `var sun_depth: texture_depth_2d_array;`
+- `var sun_near: sampler_comparison;`
+
+The resources are `SunView.uniform`, `.depth` and `.sampler` (`src/engine/light/sun.ts`). `depth` is another texture after the first shadow: bind again when it changes. Multiply direct light only, never the sky's. Once the ground asks for its share itself, the join stops darkening bare ground (`bare` in `src/engine/surface/host.ts`); both at once would count the shadow twice.

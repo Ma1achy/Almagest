@@ -8,9 +8,33 @@ Parts shared by every kind of thing, as [`docs/modules.md`](../../docs/modules.m
 | `kind` | what a kind is, in TypeScript and WGSL. How to add one: [`docs/adding-a-kind.md`](../../docs/adding-a-kind.md) |
 | `rows` | from one declaration: how a record is written into the shared pool, and read here and in the shader |
 | `fields/` | what kinds must agree on (height of the ground, water, climate, air): one owner each, changes in a fixed order |
+| `items`, `choose` | what exists near by, where it is from the eye, and which level of it is drawn: no memory, so the way there cannot be seen |
+| `place` | fills the ground round the eye, cell by cell |
+| `jobs`, `crew`, `builds` | one queue for work in workers, open to anybody with an id and a list of jobs, one for work on the graphics card; the largest error on the screen first |
 | `compose` | joins a kind's shader functions with what the engine gives them |
+| `things` | what stands in the world, apart from any device |
+| `stand` | how a thing's right-handed axes lie in the scene's left-handed frames |
+| `surface/` | the host: chooses, keeps rows and meshes in one pool, sees with four samples a pixel in eight strips, lights, and joins with the spheres' layer |
+| `light/` | the sun view: what things near the eye hide from the strongest sun. `view_share` is the one call every shader that lights ground or things multiplies its direct light by |
+| `scene` | scenes of kinds, for tests and tools |
 | `matter/` | what surfaces are made of, and the one law for the light that leaves them |
 
 `matter/`: a **substance** (`substances.ts`) is a set of spectra with a source; a **material** (`row.ts`, 64 bytes) names up to four substances and a **family** (`families/`), the law by which they lie. `table.ts` puts both and the black body into the one buffer that `matter.wgsl` reads. Numbers of families and substances are places in their lists: add at the end. A film's index and its thickness are read; light through a thin thing (`thick_m`) and the material `below` are carried but not drawn yet.
 
 Check the joined shader texts with `node tools/kinds/naga.mjs` (needs `naga`).
+
+## The host in one picture
+
+After the spheres are traced (`body/pass.ts`), for each of eight strips of the picture:
+
+1. **See.** The depth of the ground where it covers a pixel whole, then one draw a thing: a corner comes from the kind's `K_pose`. Kept a sample: thing, part, edge, own number, normal, uv, depth. Four samples a pixel, 80 bytes, for one strip only (58 MB at 3024 x 1890).
+2. **Light.** One compute shader a kind, over the rectangle its things may touch. Samples of one surface are lit once. Suns, their eclipses and the air come from the spheres' own shaders (`body/light.wgsl`, `body/air.wgsl`).
+3. **Join.** What the things hide is taken out of the spheres' light, their own light put in, into three planes of the same formats. The galaxy's passes read those in place of the spheres'.
+
+With nothing in the picture there are no planes, no shaders, no passes, and the bind groups name the spheres' own planes.
+
+Before the spheres are traced, the **sun view** is brought up to date (`light/`): three squares about the eye, 32 m, 256 m and 2 km wide, 1024 texels each (12 MB). A square lies still on the ground's axes and is drawn again only when the eye has gone a sixteenth of its width, the sun half a thousandth of a radian, or a thing in it is another. The blur is the sun's own width times the way to what stands in it.
+
+On ground without air the join darkens the spheres' light by itself, as for level ground; with air, or in bands where heat is seen, the ground's own shader must call `view_share`, and until it does a thing casts no shadow there.
+
+Not there yet: the ground's own shadow on things (a stone in the shade of a hill is lit), shadows of any but the strongest sun, light through thin things, a light list away from star systems, and the ink and chalk modes, which draw the spheres only.
