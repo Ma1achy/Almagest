@@ -24,7 +24,9 @@ import { youngGroups } from './physics/young-stars';
 import { bolometricUvNirPerLr } from './spectra';
 import { emitDiffuseStellarSubsystem } from './subsystems/diffuse-stellar';
 import { emitFractalDustSubsystem } from './subsystems/fractal-dust';
-import { vtPlace, type VtPlace } from './volume/placement';
+import { VT_IDENTITY, vtPlace, type VtPlace } from './volume/placement';
+import { CARRY_MOST, carriedGas, type CarriedField } from './volume/carried';
+import { youngSources } from './volume/young-map';
 import { lightByAge } from './physics/stellar-ages';
 import {
   buildGalaxyStructureContext,
@@ -85,7 +87,9 @@ export interface GeneratedSplatBuffers {
   count: number;
   structureCtx: GalaxyStructureContext;
   /** A composed scene's galaxies and where each sits (the brick tree's components). */
-  galaxies?: { ctx: GalaxyStructureContext; place: VtPlace }[];
+  galaxies?: { ctx: GalaxyStructureContext; place: VtPlace; carried?: CarriedField }[];
+  /** Placed parts a tide has torn: that gas and those stars, laid down where they are now (volume/carried.ts). */
+  carried?: { ctx: GalaxyStructureContext; field: CarriedField };
   resolvedStarLum1e6LsunR: number;
   /** Line light and starlight handed from packets to the regions that have front maps (structureCtx.hii). */
   mappedLineLum1e6LsunR: number;
@@ -193,9 +197,14 @@ export function emitPlacedGalaxy(params: ProceduralGalaxyParams,
   settings: GalaxyEmitOverrides, options?: ProceduralGenerationOptions) {
   const part = generateGalaxySplats(params, options, settings);
   if (!map) return part;
+  // Interacting specs emit without an equilibrium; the tree gets the progenitor's own disc, and what the tide made of it.
+  const place = vtPlace(map), own = map.kind === 'tidal' ? withLight(part.structureCtx.gas ? part.structureCtx : buildGalaxyStructureContext(params, true)) : undefined;
+  const field = own && carriedGas(own, map, place, CARRY_MOST >> 1);
+  // The young stars' map goes with the disc, so it is made before they are moved.
+  if (own && field) own.young ??= youngSources(part.splats, part.count, 0, 1, VT_IDENTITY);
   const flowDisturbance = new Float32Array(part.count);
   deformSplatRange(part.splats, new Uint32Array(part.splats.buffer), 0, part.count, map, flowDisturbance);
-  return { ...part, flowDisturbance };
+  return { ...part, flowDisturbance, ...own && field && { carried: { ctx: own, field } } };
 }
 
 export function assembleScene(
@@ -263,7 +272,8 @@ export function assembleScene(
     // placement. Interacting specs emit without an equilibrium (their packets
     // carried the scene's dust); the tree gets the progenitor's own disc.
     galaxies: scene.galaxies.map((g, i) => {
-      const own = parts[i]!.structureCtx;
+      const own = parts[i]!.structureCtx, torn = parts[i]!.carried;
+      if (torn) return { ctx: torn.ctx, place: vtPlace(g.map), carried: torn.field };
       return { ctx: withLight(own.gas ? own : buildGalaxyStructureContext(g.spec.params, true)), place: vtPlace(g.map) };
     }),
     resolvedStarLum1e6LsunR: resolved,

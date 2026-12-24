@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WgslReflect, WgslScanner } from 'wgsl_reflect/wgsl_reflect.module.js';
+import { withCarried } from '../src/photometric/volume/carried-wgsl.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const shadersRoot = path.resolve(__dirname, '../src/shaders');
@@ -137,6 +138,11 @@ for (const f of files) {
       reflectWhole(spliced);
       if (native) modules.push({ label: `${rel} with a stored flow`, code: spliced });
       console.log(`OK  ${rel} with a stored flow`);
+      // And as a scene with carried gas compiles it (volume/carried-wgsl.ts).
+      const carried = withCarried(code, resolveImports(path.join(shadersRoot, 'photometric/volume/carried.wgsl')));
+      reflectWhole(carried);
+      if (native) modules.push({ label: `${rel} with carried gas`, code: carried });
+      console.log(`OK  ${rel} with carried gas`);
     }
   } catch (err) {
     failed++;
