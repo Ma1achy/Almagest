@@ -13,10 +13,12 @@ export interface Ask { mode: Mode; pen: number; colour: boolean; /** Share of th
 export type See = (x: number, y: number, z: number) => [x: number, y: number, depth: number, scale: number] | null;
 export interface Placed { index: number; x: number; y: number; size: number; form: 'dot' | 'knot' | 'star'; made: boolean }
 
+/** The owner's dots are longer than round: at the same length they hold 0.72 of a disc's ink. Grown ones are drawn as much smaller, so nobody finds them by weight. */
+export const SLIM = .85;
 /** Pixels across for a mark, from its own number: the same at every distance but for a small share of nearness. */
 export function markOf(id: number, big: number, near: number, pen: number): { form: 0 | 1 | 2; size: number; ink: number } {
   const v = unit(id, 30), u = unit(id, 20), form = big && v < .035 || v > .988 ? 2 : big && v < .12 ? 1 : 0;
-  const size = pen * near * (form === 2 ? 11 + 9 * u * u : form === 1 ? 7 + 6 * u : 2.1 + 2.3 * u ** 2.5); return { form, size, ink: size * size * (form === 2 ? .16 : form === 1 ? .4 : .8) };
+  const size = pen * near * (form === 2 ? 11 + 9 * u * u : form === 1 ? 7 + 6 * u : 2.1 + 2.3 * u ** 2.5); return { form, size, ink: size * size * (form === 2 ? .16 : form === 1 ? .32 : .62) };
 }
 export const nearness = (home: number, depth: number) => Math.min(1.35, Math.max(.75, home / depth));
 
@@ -30,7 +32,7 @@ export function drawPoints(page: InkPage, see: See, home: number, scene: DrawnSc
     for (let i = 0; i < s.at.length; i += 3) { const p = see(s.at[i]!, s.at[i + 1]!, s.at[i + 2]!); if (!p) { go(); continue; } q.push(p[0], p[1]); depth += p[2]; n++; if (p[0] >= 0 && p[1] >= 0 && p[0] < w && p[1] < h) light += shown[Math.floor(p[1]) * w + Math.floor(p[0])]!; } go(); }
   for (let i = 0; i < A.n; i++) { const p = at[i]; if (!p) continue; const [x, y, m] = p, g = grown(A.rank[i]!, cells.at(x, y)); if (!g) continue; const id = A.id[i]!, side = m.size * Math.sqrt(g), c = ink(A.heat[i]!), made = m.form !== 2 && !!D.hand && unit(id, 40) > ask.own; placed.push({ index: i, x, y, size: side, form: (['dot', 'knot', 'star'] as const)[m.form], made });
     if (m.form === 2) { const a = (unit(id, 22) - .5) * .7, k = side * 1.15; page.stamp(D.stars, scene.star[i]!, x, y, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), c, 1); }
-    else if (made) { const pt = m.form ? 8 : 3.2 + 2 * unit(id, 41), b = D.hand!.dot(pt, id); page.blot(b, x, y, side * .5 * (b.size / pt), unit(id, 22) * 6.283185, c, 1); }
+    else if (made) { const pt = m.form ? 8 : 3.2 + 2 * unit(id, 41), b = D.hand!.dot(pt, id); page.blot(b, x, y, side * .5 * SLIM * (b.size / pt), unit(id, 22) * 6.283185, c, 1); }
     else { const f = scene.face[i]!, a = unit(id, 22) * 6.283185, k = side / D.dots.fill[f]!; page.stamp(D.dots, f, x, y, k * Math.cos(a), k * Math.sin(a), -k * Math.sin(a), k * Math.cos(a), c, 1); } }
   const dry = dryFor(ask.mode.id); if (dry && tooth) settle(page, tooth, Math.sqrt(tooth.length), dry);
   return { placed, cover };

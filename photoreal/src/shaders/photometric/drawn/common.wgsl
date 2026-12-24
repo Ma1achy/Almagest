@@ -21,8 +21,8 @@ fn see(d: Drawn, p: vec3f) -> Seen {
 }
 struct Mark { form: u32, size: f32, ink: f32 }
 fn mark_of(d: Drawn, id: u32, big: bool, depth: f32) -> Mark {
-  let near = clamp(d.hold.x / depth, 0.75, 1.35); let v = unit(id, 30u); let u = unit(id, 20u); var m = Mark(0u, 2.1 + 2.3 * pow(u, 2.5), 0.8);
-  if ((big && v < 0.035) || v > 0.988) { m = Mark(2u, 11.0 + 9.0 * u * u, 0.16); } else if (big && v < 0.12) { m = Mark(1u, 7.0 + 6.0 * u, 0.4); }
+  let near = clamp(d.hold.x / depth, 0.75, 1.35); let v = unit(id, 30u); let u = unit(id, 20u); var m = Mark(0u, 2.1 + 2.3 * pow(u, 2.5), 0.62);
+  if ((big && v < 0.035) || v > 0.988) { m = Mark(2u, 11.0 + 9.0 * u * u, 0.16); } else if (big && v < 0.12) { m = Mark(1u, 7.0 + 6.0 * u, 0.32); }
   m.size *= d.page.w * near; m.ink *= m.size * m.size; return m;
 }
 fn grown(rank: f32, cut: f32, soft: f32) -> f32 { return clamp((cut * (1.0 + soft / 2.0) - rank) / (soft * max(cut, 1e-6)), 0.0, 1.0); }

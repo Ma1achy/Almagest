@@ -27,7 +27,7 @@ struct Dot { @builtin(position) pos: vec4f, @location(0) at: vec2f, @location(1)
   if (unit(a.id, 40u) > d.hold.y) {
     let rows = u32(d.hold.w); let pt = select(3.2 + 2.0 * unit(a.id, 41u), 8.0, m.form == 1u); var lo = 0u; var hi = rows; loop { if (lo >= hi) { break; } let c = (lo + hi) / 2u; if (blots[4u * c + 3u].z < pt) { lo = c + 1u; } else { hi = c; } }
     let wide = min(80.0, f32(rows) / 3.0); let one = u32(clamp(f32(lo) + round((unit(a.id, 51u) - 0.5) * wide), 0.0, f32(rows - 1u))); let two = u32(clamp(f32(lo) + round((unit(a.id, 52u) - 0.5) * wide), 0.0, f32(rows - 1u))); let b = 0.3 * unit(a.id, 53u);
-    let size = mix(blots[4u * one + 3u].z, blots[4u * two + 3u].z, b); let radius = side * 0.5 * size / pt; let reach = radius * 1.9 + 1.0;
+    let size = mix(blots[4u * one + 3u].z, blots[4u * two + 3u].z, b); let radius = side * 0.425 * size / pt; let reach = radius * 1.9 + 1.0;
     o.form = 1u; o.pair = vec2u(one, two); o.shape = vec3f(b, radius, t); o.at = q * reach; o.pos = on_page(s.xy + o.at); return o;
   }
   let face = (a.bits >> 8u) & 1023u; let k = side / blots[4u * face + 3u].w / 2.0; o.form = 0u; o.layer = face; o.at = q * (1.0 + 1.0 / k) * 0.5 + 0.5; let e = q * (k + 1.0); o.pos = on_page(s.xy + vec2f(e.x * cos(t) - e.y * sin(t), e.x * sin(t) + e.y * cos(t))); return o;
