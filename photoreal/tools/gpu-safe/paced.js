@@ -171,6 +171,14 @@
   const nameOf = u => u.pass?.label || u.key?.label || made.get(u.pipe) || (typeof u.key === 'string' ? u.key : 'unnamed')
   /** Waits until what was compiled before is over, so that it is not counted as time on the chip. */
   async function settle(q, dev) { for (let now; (now = [...compiles].filter(([, c]) => !c.background)).length;) { await ping(q, dev, true, false); for (const [id] of now) compiles.delete(id); alive() } }
+  // Log only (set.log): the march's own counters (buffer 'vt stats') after a dear piece, as they grew since they were last read.
+  const books = new Map(); if (set.log) wrap(GPUDevice, 'createBuffer', function (old, d) { const b = old.call(this, d); if (d.label === 'vt stats') books.set(this, { b, size: d.size, was: null, to: null }); return b })
+  async function counters(q, dev, what) {
+    const k = books.get(dev); if (!k) return
+    k.to ??= call(GPUDevice, 'createBuffer', dev, { size: k.size, usage: 9 }); const e = call(GPUDevice, 'createCommandEncoder', dev); e.copyBufferToBuffer(k.b, 0, k.to, 0, k.size); call(GPUQueue, 'submit', q, [e.finish()])
+    await Promise.race([call(GPUBuffer, 'mapAsync', k.to, 1), halted]); const now = [...new Uint32Array(k.to.getMappedRange())]; k.to.unmap()
+    globalThis.gpuPiece?.(`counters ${what}: ${now.map((x, i) => x - (k.was?.[i] ?? 0)).join()}`, 0, 0); k.was = now
+  }
   /** One submission: its own time, less the waiting for others. `what` is said should it be the last. */
   async function run(q, dev, units, what) {
     await settle(q, dev); await ping(q, dev); await settle(q, dev); alive()
@@ -190,6 +198,7 @@
     // Over the limit: was it the others' work that took the time? Asked again at once.
     const ms = Math.max(0.05, all - (all > set.limit ? Math.max(wait, await ping(q, dev, true)) : wait))
     if (set.log) globalThis.gpuPiece?.(flying, +ms.toFixed(2), beside.size)
+    if (set.log && ms > 15) await counters(q, dev, flying)
     if (ms > set.limit) stats.over++
     if (ms > set.limit / 5 || clocks.get(dev).list.length === PIECES) await readClock(q, dev) // the piece is over and has its time
     alive(); return ms
@@ -239,7 +248,7 @@
       let ms = 0, most = 0
       if (timed) noteMarch(m, list, ms = most = await run(q, dev, list, what), `rows ${y} to ${y + n} with ${list.length} kernels`, false)
       else for (const x of list) {
-        const t = await run(q, dev, [x], `${what}, ${pipeName(x.pipe)}`); ms += t; most = Math.max(most, t)
+        const t = await run(q, dev, [x], `${what}, ${pipeName(x.pipe)}`); if (set.log && t > 15 && t <= set.limit) await run(q, dev, [x], `${what} again, ${pipeName(x.pipe)}`); ms += t; most = Math.max(most, t)
         noteMarch(m, [x], t, `rows ${y} to ${y + n} alone`, n === L) // a last strip of one row is half of one
       }
       if (ms / n > m.row) { m.row = ms / n; m.at = y }
