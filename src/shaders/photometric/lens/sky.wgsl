@@ -1,6 +1,6 @@
-// The sky behind a hole, read in the direction in which each bent ray leaves. In the march only while there is a sky to read by direction (layer.ts, SkyReader),
+// The sky behind a hole, read in the direction in which each bent ray leaves. In the march only while there is a sky to read by direction (body/hole/layer.ts, SkyReader),
 // which brings `far_light(d)`: light a steradian from a direction on the scene's axes. No single stars are in it.
-struct Bent { x: vec3f, k: f32, y: vec3f, pad0: f32, z: vec3f, pad1: f32 }   // the disc's axes on the scene's; k: angles from the hole over those of the table's eye (layer.ts, turned)
+struct Bent { x: vec3f, k: f32, y: vec3f, pad0: f32, z: vec3f, pad1: f32 }   // the disc's axes on the scene's; k: angles from the hole over those of the table's eye (body/hole/layer.ts, turned)
 @group(0) @binding(13) var<uniform> bent_sky: Bent;
 // angle from the hole of the table's row, 0 to PATH_HALF - 1, among the paths that pass
 fn sky_turn(k: f32, e: f32) -> f32 { return e + (3.14159265 - e) * (exp(PATH_CROWD * k / f32(PATH_HALF - 1u)) - 1.0) / (exp(PATH_CROWD) - 1.0); }

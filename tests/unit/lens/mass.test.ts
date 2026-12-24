@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest';
-import { galaxyInput } from '../../src/photometric/physics/galaxy-model';
-import { GalaxyPotential } from '../../src/photometric/physics/potential';
-import { G } from '../../src/photometric/physics/units';
-import { bend, hernquist, nfw, nfwParameters, type Vec } from '../../src/photometric/physics/lensing/fields';
-import { clusterMass, composite, galaxyMass, projectedDisc } from '../../src/photometric/physics/lensing/mass';
-import { local, sigmaCritical, trace } from '../../src/photometric/physics/lensing/planes';
-import { PRESETS } from '../../src/photometric/generated/config';
-import { galaxyScale } from '../../src/photometric/scene/units';
+import { galaxyInput } from '../../../src/photometric/physics/galaxy-model';
+import { GalaxyPotential } from '../../../src/photometric/physics/potential';
+import { G } from '../../../src/photometric/physics/units';
+import { bend, hernquist, nfw, nfwParameters, type Vec } from '../../../src/photometric/lens/fields';
+import { clusterMass, composite, galaxyMass, projectedDisc } from '../../../src/photometric/lens/mass';
+import { local, sigmaCritical, trace } from '../../../src/photometric/lens/planes';
+import { PRESETS } from '../../../src/photometric/generated/config';
+import { galaxyScale } from '../../../src/photometric/scene/units';
 
 const params = { ...PRESETS.barred, kpcPerUnit: 6, gasFraction: .2 };
 const model = new GalaxyPotential(galaxyInput(params));

@@ -1,4 +1,4 @@
-import { luminosityDistanceMpc } from '../../scene/cosmology';
+import { luminosityDistanceMpc } from '../scene/cosmology';
 import { bend, C, positive, type Lens, type Matrix, type Vec } from './fields';
 
 export interface Depth {

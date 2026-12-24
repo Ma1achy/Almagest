@@ -10,8 +10,10 @@ import { BodyPass } from '../../src/photometric/body/pass';
 import { gravityM, hottest, makeTables, reachRg, SHADOW_RG, thinDisc, useCore } from '../../src/photometric/body/hole/index';
 import type { DiscTables } from '../../src/photometric/body/hole/core';
 import { farAt } from '../../src/photometric/body/hole/far';
-import { paths } from '../../src/photometric/body/hole/paths';
-import { bentTo, eyeOf, HoleLayer, leaves, MOST, planckRows, rowsFor, SIDES, sideFor, tableDistance, turned, window as part } from '../../src/photometric/body/hole/layer';
+import { paths } from '../../src/photometric/lens/paths';
+import { bentTo } from '../../src/photometric/lens/bend';
+import { RayTable } from '../../src/photometric/lens/table';
+import { eyeOf, HoleLayer, MOST, planckRows, rowsFor, SIDES, sideFor, tableDistance, turned, window as part } from '../../src/photometric/body/hole/layer';
 import { HEAD, ROW } from '../../src/photometric/body/hole/rows';
 import type { V3 } from '../../src/photometric/body/light';
 import { place, unit } from '../body/poses';
@@ -79,9 +81,9 @@ describe('a black hole with a disc', () => {
     expect(face(89) / wide / farAt(hole.disc, bands, 1)[1]).toBeCloseTo(1, 1); expect(reachRg(thinDisc(1e8, 1e-4, 26, 1))).toBe(39);
   });
   it('says where a bent ray comes from: straight on far from the hole, 4 GM/c^2 over the distance aside nearer, and nothing for one that falls in', () => {
-    const r = 1000, all = Float32Array.from(paths(r, 256, 128).all); expect(leaves(all, r, .001)).toBeNull();
+    const r = 1000, all = new RayTable(Float32Array.from(paths(r, 256, 128).all), r); expect(all.round(.001)).toBeNull();
     // From the eye's place round the hole to where the ray goes: a straight one goes to pi less its angle.
-    const bend = (turn: number) => leaves(all, r, turn)! - (Math.PI - turn);
+    const bend = (turn: number) => all.round(turn)! - (Math.PI - turn);
     for (const turn of [.05, .1, .3, 1, 2]) { const b = r * Math.sin(turn), weak = 2 * (1 + Math.cos(turn)) / b; expect(bend(turn) / weak, `${turn}`).toBeGreaterThan(.93); expect(bend(turn) / weak).toBeLessThan(1.2); }
     // Between rows of the table it stays smooth to a tenth of a pixel of 3e-4.
     for (let t = .3; t < 2.5; t += .013) { const m = bend(t), h = .004; expect(Math.abs(m - (bend(t - h) + bend(t + h)) / 2)).toBeLessThan(3e-5 + 3 * h * h * m); }
