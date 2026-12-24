@@ -103,7 +103,7 @@ export class Glass {
     if (this.m.settings.effect) bytes = this.old(a, b);
     this.ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes.buffer), w, h), 0, 0, 0, a, w, b - a);
     this.ctx.imageSmoothingEnabled = true;
-    for (const i of insets) this.ctx.drawImage(i.image, i.x, i.y, i.w, i.h);
+    for (const i of insets) { const s = i.image as HTMLCanvasElement, p = i.part ?? 1; if (p < 1) { const h = Math.round(i.h * p); if (h) this.ctx.drawImage(s, 0, 0, s.width, s.height * h / i.h, i.x, i.y, i.w, h); } else this.ctx.drawImage(s, i.x, i.y, i.w, i.h); }
     this.before = span;
   }
   private worn = new Uint32Array(0);

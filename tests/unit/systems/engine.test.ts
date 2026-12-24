@@ -13,7 +13,7 @@ describe('a system of its own in the engine', () => {
     const { engine, session, run } = rig();
     engine.loadScene('system:7'); expect(engine.record!.spec.seed).toBe(7); expect(engine.system!.spheres.length).toBeLessThanOrEqual(MOST_EVER);
     const moon = engine.record!.bodies.find(b => b.kind === 'moon') ?? engine.record!.bodies.find(b => b.kind === 'planet')!;
-    engine.go(moon.id); run(20); expect(engine.name()).toBe(moon.name); expect(engine.targets().length).toBe(engine.record!.bodies.length);
+    engine.go(moon.id); run(20); expect(engine.name()).toBe(engine.targets().find(t => t.id === moon.id)!.name); expect(engine.targets().length).toBe(engine.record!.bodies.length);
     engine.go('galaxy'); run(20); expect(engine.system).toBeNull(); expect(session.renderer.bodies).toBeNull(); expect(session.starSystem.system).toBeNull();
   });
   it('gives every star of the galaxy its own, and arrives there', () => {

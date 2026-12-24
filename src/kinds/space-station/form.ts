@@ -6,7 +6,7 @@ import type { Made } from '../../engine/kind';
 import type { V3 } from '../../engine/matter/types';
 import { cells, plate } from '../../craft/budget';
 import { arm, box, cooler, coolerLong, dish, hull, rail, tank, visitor, wing, wingLong } from '../../craft/parts';
-import { assembled, body, madeAt, type Part } from '../../craft/pieces';
+import { assembled, body, madeAt, type Part, type Piece } from '../../craft/pieces';
 import { Chance, HERE, Solid, TAU, add, at, cross, face, moved, on, round, spun, times, unit, type Frame3 } from '../../craft/solid';
 import { K } from '../../craft/stuff';
 
@@ -21,8 +21,8 @@ export interface Station {
   cellShare: number; coolerK: number;
   /** Widest piece that could be brought up, m. */
   pieceM: number;
-  /** How far the wings are turned about the beam: 0, their cells look along the flight; a quarter turn, away from the world. */
-  wingsRad: number;
+  /** How far the wings are turned about the beam: 0, their cells look along the flight; a quarter turn, away from the world. 'sun': they turn to it. */
+  wingsRad: number | 'sun';
 }
 /** Half the beam, breadth of a wing and of a cooler, m. */
 const HALF = 26, WING = 7.4, COOLER = 3.5;
@@ -32,7 +32,8 @@ const X: V3 = [1, 0, 0], Y: V3 = [0, 1, 0], Z: V3 = [0, 0, 1], along = (p: V3): 
 /** Radius of the hulls, and the height of their middles. */
 const hang = (s: Station) => { const r = s.pieceM / 2; return { r, z: -1.6 - r }; };
 function wingFrames(s: Station): Frame3[] {
-  const y: V3 = [0, Math.cos(s.wingsRad), Math.sin(s.wingsRad)], out = cross(X, y);
+  // Those that follow the sun are built as at 0 and turned in the shader.
+  const a = s.wingsRad === 'sun' ? 0 : s.wingsRad, y: V3 = [0, Math.cos(a), Math.sin(a)], out = cross(X, y);
   return [-HALF - 1.5, HALF + 1.5].flatMap(x => [-1, 1].map(sg => { const z = times(out, sg); return { x: cross(y, z), y, z, p: add([x, 0, 0], z, 2) }; }));
 }
 const coolerFrames = (): Frame3[] => [-13, 13].flatMap(x => [-1.95, 1.95].map(y => face([x, y, 1.9], Z, Y)));
@@ -41,16 +42,19 @@ export const MESHES = ['beam', 'wing', 'cooler', 'hulls', 'visitors'] as const;
 /** Its pieces, each group with the ball that holds it; the plain bodies come first. */
 export function parts(s: Station) {
   const a = areas(s), l = wingLong(a.cellsM2 / 4, WING), c = coolerLong(a.plateM2 / 4, COOLER), { r, z } = hang(s), wings = wingFrames(s), coolers = coolerFrames();
+  const follows = s.wingsRad === 'sun', turning = (p: Piece): Piece => follows ? { ...p, turns: true } : p;
   const drum = (t: Frame3, r: number, long: number) => body(moved(t, [0, 0, long / 2]), [2 * r, 2 * r, long], K.blanket, true);
   const far = [
     body(at([0, 0, 0]), [2 * HALF, 1.2, 1.2], K.alu), drum(along([0, -15, z]), 0.93 * r, 27), drum(across([r + 0.75, 9.4, z]), r, 10.6), drum(across([-r - 0.75, 9.4, z], -1), r, 7),
     body(at([0, 14.5 + 1.9, z]), [3.4, 6.5, 3.4], K.white), body(at([0, -18.8, z]), [2.7, 5, 2.7], K.blanket),
-    ...wings.map(t => body(moved(t, [0, 0, 1.38 + l / 2]), [WING, 0.02, l], K.cell)), ...coolers.map(t => body(moved(t, [0, 0, c / 2]), [COOLER, 0.04, c], K.cooler)),
+    ...wings.map(t => turning(body(moved(t, [0, 0, 1.38 + l / 2]), [WING, 0.02, l], K.cell))), ...coolers.map(t => body(moved(t, [0, 0, c / 2]), [COOLER, 0.04, c], K.cooler)),
   ];
   // Wings hold a bar and stays past their cells; coolers lean out by their folds.
   const wingR = Math.hypot(l / 2 + 1.9, WING / 2 + 0.2), coolR = Math.hypot(c / 2 + 0.5, COOLER / 2 + 0.4), one = (mesh: number, t: Frame3, mid: V3, reachM: number): Part => ({ mesh, at: on(t, mid), reachM, pieces: [madeAt(t)] });
   const near: Part[] = [
-    { mesh: 1, at: [0, 0, 0], reachM: Math.hypot(HALF + 3.2, 3), pieces: [madeAt(HERE)] }, ...wings.map(t => one(2, t, [0, 0, l / 2 + 0.6], wingR)), ...coolers.map(t => one(3, t, [0, 0, c / 2], coolR)),
+    { mesh: 1, at: [0, 0, 0], reachM: Math.hypot(HALF + 3.2, 3), pieces: [madeAt(HERE)] }, 
+    // A wing that turns is held at every angle: a ball about its place on the beam.
+    ...wings.map((t): Part => follows ? { mesh: 2, at: [t.p[0], 0, 0], reachM: Math.hypot(2 + l / 2 + 0.6, 0) + wingR, pieces: [turning(madeAt(t))] } : one(2, t, [0, 0, l / 2 + 0.6], wingR)), ...coolers.map(t => one(3, t, [0, 0, c / 2], coolR)),
     { mesh: 4, at: [0, -1.4, z - 0.8], reachM: 1.2 * r + 18.5, pieces: [madeAt(HERE)] }, { mesh: 5, at: [0, -1.5, z], reachM: 24.5, pieces: [madeAt(HERE)] },
   ];
   return assembled([{ mesh: 0, at: [0, 0, 0], reachM: Math.max(...near.map(p => Math.hypot(...p.at) + p.reachM)), pieces: far }, ...near]);

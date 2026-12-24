@@ -1,15 +1,24 @@
 /** Runs a kind's K_pose in the wgsl_reflect interpreter, for one level of one item, for six pieces, and some 1500 corners of each. */
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { kindCode, layoutsOf, rowValues } from '../../../src/engine/compose';
-import { wgslName, type AnyKind, type Item } from '../../../src/engine/kind';
+import { jobKey } from '../../../src/engine/jobs';
+import { wgslName, type AnyKind, type Item, type Made } from '../../../src/engine/kind';
 import { HEAD } from '../../../src/engine/surface/head';
 import type { V3 } from '../../../src/engine/matter/types';
 
 export interface Corner { p: V3; n: V3; uv: [number, number]; part: number; edge: number; own: number }
 const code = new Map<AnyKind, WgslExec>();
 
+/** What a job makes of a record is always the same (free.test.ts): the last few are kept, for some take seconds. */
+const done = new Map<string, Made>();
+function worked(k: AnyKind, job: string, data: unknown): Made {
+  const j = k.jobs![job]!, of = j.of?.(data) ?? data, key = jobKey(k, job, of), made = done.get(key) ?? j.run(of);
+  done.delete(key); done.set(key, made); if (done.size > 12) done.delete(done.keys().next().value!);
+  return made;
+}
+
 export function posed(k: AnyKind, item: Item<any, any>, level: number, mostPieces = 6, mostCorners = 1500, mesh = 0, t = 0n): Corner[][] {
-  const { row, piece } = layoutsOf(k), L = mesh ? k.levels[level]!.more![mesh - 1]! : k.levels[level]!, job = L.needs?.job, made = job ? k.jobs![job]!.run(k.jobs![job]!.of?.(item.data) ?? item.data) : null, material = () => 0;
+  const { row, piece } = layoutsOf(k), L = mesh ? k.levels[level]!.more![mesh - 1]! : k.levels[level]!, job = L.needs?.job, made = job ? worked(k, job, item.data) : null, material = () => 0;
   const pieces = (item.pieces ?? [undefined]).slice(0, mostPieces), at = { row: HEAD.words, pieces: HEAD.words + row.words, made: 0 }, stride = piece.words;
   at.made = at.pieces + pieces.length * stride;
   const joints = k.joints?.count(item.data) ?? 0, jointsAt = joints ? at.made + (made?.words.length ?? 0) : 0;

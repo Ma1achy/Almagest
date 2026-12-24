@@ -252,10 +252,43 @@ export class VtHii {
       .then(p => { this.pipes = Object.fromEntries(ENTRIES.map((e, i) => [e, p[i]!])) as typeof this.pipes; });
   }
 
-  setScene(scene: HiiScene | null) {
-    this.scene = scene; this.built = 0; this.from = '';
+  /**
+   * `stays`: for each galaxy of the new scene, its number in the scene before, where it is the same galaxy. Its regions keep their maps, which lie in
+   * an atlas that outlives the scene. `tables` holds the old rows until `write` puts the new ones there; what the card itself found of a front, and the
+   * rows that name its map, are brought across.
+   */
+  setScene(scene: HiiScene | null, tables?: GPUBuffer, write: () => void = () => {}, stays: readonly (number | undefined)[] = []) {
+    const before = this.scene, held = new Map<string, Region>(), kept: { from: number; r: Region }[] = [];
+    if (before && scene && tables) for (const r of before.regions) if (r.slot && r.row >= 0) held.set(`${r.system}/${r.c.id}`, r);
     for (const s of this.slots) s.region = null;
+    if (held.size) for (const r of scene!.regions) {
+      const old = stays[r.system] === undefined ? undefined : held.get(`${stays[r.system]}/${r.c.id}`);
+      if (!old) continue;
+      kept.push({ from: before!.firstRow + VT_HII_ROWS * old.row, r });
+      r.slot = old.slot; r.slot!.region = r; r.map = old.map; r.known = old.known; r.front = old.front; r.far = old.far; r.craft = old.craft;
+    }
+    this.scene = scene; this.built = 0; this.from = '';
+    if (!kept.length) { write(); return; }
+    // With more regions than seats, those were given by number, before the eye is known: one that has a map takes the seat of one that has none.
+    const late = kept.filter(k => k.r.row < 0), spare = late.length ? scene!.regions.filter(r => r.row >= 0 && !r.slot) : [];
+    for (const { r } of late) { const out = spare.pop()!; r.row = out.row; r.share = out.share; out.row = -1; out.share = 0; }
+    const d = this.device, Q = d.queue, aside = d.createBuffer({ label: 'hii fronts kept', size: 16 * kept.length, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+    const copy = (each: (enc: GPUCommandEncoder, k: (typeof kept)[number], i: number) => void) => { const enc = d.createCommandEncoder({ label: 'hii fronts kept' }); kept.forEach((k, i) => { each(enc, k, i); }); Q.submit([enc.finish()]); };
+    copy((enc, k, i) => { enc.copyBufferToBuffer(tables!, HiiRows.byte(k.from, 'front'), aside, 16 * i, 16); });
+    write();
+    for (const { r } of late) Q.writeBuffer(tables!, 16 * this.rowAt(r), regionRows(r) as Float32Array<ArrayBuffer>);
+    copy((enc, { r }, i) => { enc.copyBufferToBuffer(aside, 16 * i, tables!, HiiRows.byte(this.rowAt(r), 'front'), 16); });
+    for (const { r } of kept) {
+      const at = r.craft && r.slot!.n >= CRAFT_MIN_MAP ? this.craftAt(r.slot!) : 0;
+      if (at) Q.writeBuffer(tables!, 16 * at, r.craft!.rows);
+      Q.writeBuffer(tables!, HiiRows.byte(this.rowAt(r), 'craft'), HiiRows.patch({ craft: craftRow(r, at) }).data);
+      Q.writeBuffer(tables!, HiiRows.byte(this.rowAt(r), 'map'), HiiRows.patch({ map: mapRow(r, r.slot) }).data);
+    }
+    aside.destroy();
   }
+  private rowAt(r: Region) { return this.scene!.firstRow + VT_HII_ROWS * r.row; }
+  /** First row of the crafted gas of this atlas cell. */
+  private craftAt(s: Slot) { return this.scene!.firstRow + VT_HII_ROWS * VT_HII_MAX + CRAFT_BLOCK * this.slots.indexOf(s); }
 
   private allocate() {
     if (this.work) return;
@@ -351,7 +384,7 @@ export class VtHii {
     const block = new ArrayBuffer(JOB_BYTES * 8), F = new Float32Array(block);
     const past = c.pressure === undefined ? null : regionPast(c), before = past && frontPast(c, past);
     // Crafted gas goes to the block of this atlas cell; the pair of distances is built after the map (crafted-build.wgsl).
-    const craft = n >= CRAFT_MIN_MAP ? r.craft ?? null : null, at = craft ? this.scene!.firstRow + VT_HII_ROWS * VT_HII_MAX + CRAFT_BLOCK * this.slots.indexOf(s) : 0;
+    const craft = n >= CRAFT_MIN_MAP ? r.craft ?? null : null, at = craft ? this.craftAt(s) : 0;
     for (let l = 0; l < levels; l++) {
       const o = l * HiiJobRows.rows, run = (name: 'gathers' | 'light' | 'blast', v: ArrayLike<number>, from = 0) => F.set(v, 4 * o + HiiJobRows.float(name) + from);
       HiiJobRows.writeSome({

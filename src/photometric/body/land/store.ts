@@ -79,6 +79,8 @@ interface Ground {
   heat: Float32Array | null; heatKey: string; f32: Float32Array<ArrayBuffer>;
   /** Where it was looked at from in the frame before. */
   before: GroundView | null;
+  /** The eye from its middle, a unit vector, and over the sphere, m. */
+  eye?: { n: V3; highM: number };
 }
 
 /**
@@ -441,6 +443,11 @@ export class LandStore {
     this.device.queue.writeBuffer(this.data, 0, d, 0, fresh ? SHARED : GLOW_AT);
     for (const g of this.grounds) this.body(g, scene, camera, frames, f, suns, pixelAngle);
   }
+  /** The ground the eye is lowest over, and the eye from that world's middle: where a grain could be seen. */
+  get under(): { sphere: Sphere; row: number; n: V3; highM: number } | null {
+    const g = this.grounds.reduce<Ground | null>((a, x) => x.eye && (!a || x.eye.highM < a.eye!.highM) ? x : a, null);
+    return g?.eye ? { sphere: g.sphere, row: g.row, ...g.eye } : null;
+  }
 
   private body(g: Ground, scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, suns: Sphere[], pixelAngle: number): void {
     const s = g.sphere, d = g.f32, ground = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/${s.id}`)!.ground, on = (v: V3) => unit(convertVector(v, scene.frame, ground) as V3);
@@ -451,6 +458,7 @@ export class LandStore {
     d.set([BOTTOM_M / 1e3, pixelAngle, 0, shadeS(s)], 20);
     new Uint32Array(d.buffer)[22] = Math.min(finestLevel(s.radiusM), Math.max(0, this.made.deepest));
     const n = eye.map(x => x / far) as V3;
+    g.eye = { n, highM: far * 1e3 - s.radiusM };
     d.set([...n, far - s.radiusM / 1e3, this.texelPx], 24);
     suns.slice(0, SUNS).forEach((x, q) => { d[WATTS + 4 * q] = STEFAN * x.temperatureK ** 4 * (x.radiusM / AU_M) ** 2 / Math.max(f.sources[8 * q + 1]!, 1e-30); });
     cellsOf(n, d.subarray(FACES, HEAT_AT));

@@ -12,6 +12,8 @@ import { FEEL, LIMITS, PLACE, Profile, type Feel } from '../controls/profile';
 import type { Engine, SavedView } from './engine';
 import type { UniversePage } from './universe-page';
 import type { DatePage } from './date-page';
+import type { SearchPage } from './search-page';
+import type { PicturesPage } from './pictures-page';
 import type { ChangesPage } from './changes-page';
 import { clean } from './clean';
 import { zip } from './zip';
@@ -33,7 +35,7 @@ export type Dir = 'left' | 'right' | 'up' | 'down' | 'set';
 /** What one of the five does: [word in the bottom line, or none; the deed, or refused; its sound]. */
 export type Duty = [string, ((again: boolean) => void) | null, SoundId?];
 export const MEASURES = ['Sizes', 'Distance', 'Angle'];
-export type PageId = 'edit' | 'gear' | 'settings' | 'colours' | 'places' | 'find' | 'keys' | 'choice' | 'parts' | 'devices' | 'path' | 'stage' | 'bodies' | 'body' | 'engine' | 'picture' | 'share' | 'universe' | 'made' | 'date';
+export type PageId = 'edit' | 'gear' | 'settings' | 'colours' | 'places' | 'find' | 'keys' | 'choice' | 'parts' | 'devices' | 'path' | 'stage' | 'bodies' | 'body' | 'engine' | 'picture' | 'share' | 'universe' | 'made' | 'date' | 'strip' | 'when';
 /** `row`: the lit line; -1 the row of tabs next to the lines, -2 the one above it. */
 export interface Page { id: PageId; tab: number; /** In the second row of tabs. */ sub?: number; row: number; top: number; more?: boolean; q?: string; control?: string; slot?: string; /** Several pictures are being chosen: these, by id. */ chosen?: Set<number> }
 export const MARKS = ['None', 'Reticle', 'Nav ball', 'Blue nav ball'] as const;
@@ -98,6 +100,9 @@ export class Digicam {
   /** Name and facts of what is looked at. */ looking = false; /** All of them. */ further = false;
   /** The list of changes under Edit; it comes with the engine. */ changes: ChangesPage | null = null;
   /** The date, and where one was before (date-page.ts); it comes with the engine. */ dates: DatePage | null = null;
+  /** The strip, the way back to a picture, a dropped one (pictures-page.ts); it comes with the engine. */ photos: PicturesPage | null = null;
+  /** How much of the picture just taken has come in, by lines. */ freshPart = 1;
+  /** Find (search-page.ts); it comes with the engine. */ search: SearchPage | null = null;
   /** Id of the ball chosen in the scene by a click. */ aim: string | null = null;
   corners = false;
   mapPick: { id?: string; at?: V3; name: string; distance: number } | null = null;
@@ -140,7 +145,7 @@ export class Digicam {
   sign(id: string): string { const b = hintFor(this.profile.all(id), this.hand === 'touch' ? 'keys' : this.hand); return b ? words(b, this.layout, this.family) : ''; }
   private keepHands() { try { this.out.store?.setItem(PLACE, this.profile.file()); } catch { /* for this visit */ } this.touch(); }
   feel(patch: Partial<Feel>) { Object.assign(this.profile.feel, patch); this.profile.version++; this.keepHands(); }
-  attach(engine: Engine) { this.engine = engine; this.dates = engine.datePage(this); this.changes = engine.changesPage(this); if (UNIVERSES) this.universe = engine.universePage(this, this.out.store); this.starting = null; engine.onChange = () => this.touch(); engine.previews.live = () => this.pictured || this.page?.id === 'path'; this.mode = engine.mode; this.touch(); }
+  attach(engine: Engine) { this.engine = engine; this.dates = engine.datePage(this); this.changes = engine.changesPage(this); this.search = engine.searchPage(this); this.photos = engine.picturesPage(this); if (UNIVERSES) this.universe = engine.universePage(this, this.out.store); this.starting = null; engine.onChange = () => this.touch(); engine.previews.live = () => this.pictured || this.page?.id === 'path'; this.mode = engine.mode; this.touch(); }
   /** How far the start is. True when that is seen. */
   hear(p: Progress): boolean { const before = this.wait.bar; this.wait.hear(p); if (!before && !this.wait.bar) return false; this.touch(); return true; }
   /** The page opens: one dark screen with the mark and the bar, and nothing answers yet. */
@@ -164,7 +169,7 @@ export class Digicam {
   private never(name: string) { delete this.ends[name]; this.jobs.delete(name); }
   /** Runs what is due; returns ms until the next, or Infinity. */
   tick(): number {
-    const t = this.now();
+    const t = this.now(); this.photos?.tick();
     for (const [name, at] of Object.entries(this.ends)) {
       if (at <= t) { const job = this.jobs.get(name); this.never(name); job?.(); this.touch(); }
     }
@@ -178,7 +183,7 @@ export class Digicam {
     this.later('quiet', 6000 * f, () => { if (this.awake && !this.busy) this.quiet = true; });
     this.later('fade', 10000 * f, () => { if (this.awake && !this.busy) this.rest(); });
   }
-  private get busy() { return !!(this.typing || this.listen || this.page || this.measure || this.engine?.mapped || this.engine?.trip); }
+  private get busy() { return !!(this.photos?.dropped || this.typing || this.listen || this.page || this.measure || this.engine?.mapped || this.engine?.trip); }
   ringUp() { if (!this.ring) this.touch(); this.ring = true; this.later('ring', 2600 * (this.settings.fade || 1), () => { this.ring = false; }); }
   wake() { if (this.opening) return; this.stirred(); if (this.hidden) this.hidden = false; if (!this.awake) { this.awake = true; this.ringUp(); } this.touch(); }
   rest() { this.awake = false; this.aim = null; this.ring = false; this.page = null; this.back = []; this.typing = null; this.listen = null; this.hands.grab = undefined; this.measure = null; this.looking = false; this.touch(); }
@@ -194,6 +199,7 @@ export class Digicam {
     if (onTop && this.page) this.back.push(this.page); else this.back = [];
     this.page = { id, tab: 0, row: 0, top: 0, ...more };
     this.typing = null; this.listen = null; this.hands.grab = undefined; this.measure = null; this.looking = false;
+    if (id === 'find' || id === 'strip' || id === 'when') this.ring = false;
     this.clampRow(); this.sound('open'); this.touch();
   }
   private toAlbum(x: Picture) { this.page = null; this.back = []; this.open('places'); this.page!.row = Math.max(0, this.pictures.indexOf(x)); this.touch(); }
@@ -202,7 +208,8 @@ export class Digicam {
   /** One step back. False when there was none. */
   esc(): boolean {
     this.stirred();
-    if (this.typing) this.typing = null;
+    if (this.photos?.dropped) this.photos.shut();
+    else if (this.typing) this.typing = null;
     else if (this.listen) this.quit(); else if (this.learn) this.learn = null;
     else if (this.page?.chosen) delete this.page.chosen;
     else if (this.page) this.page = this.back.pop() ?? null;
@@ -328,10 +335,12 @@ export class Digicam {
       const { file, view, eye } = await e.take(), p: Picture = { ...view, id: 0, file, bookmark, at: view.system ? undefined : eye, scene: e.session.activeScenario.id + '/' + e.session.params.seed };
       p.id = await this.out.keepPicture(p);
       this.pictures = [p, ...this.pictures];
-      this.sound('saved'); this.tell(bookmark ? 'Place kept' : 'Picture kept', 'green'); this.fresh = p; this.later('fresh', 7000, () => { this.fresh = null; });
+      this.sound('saved'); this.tell(bookmark ? 'Place kept' : 'Picture kept', 'green'); this.fresh = p; this.freshPart = 0; this.unroll(); this.later('fresh', 7000, () => { this.fresh = null; });
     } catch { this.sound('no'); this.tell('No picture', 'amber'); }
     this.taking = false; this.touch();
   }
+  /** The picture just taken comes in line by line. */
+  private unroll() { this.freshPart = Math.min(1, this.freshPart + 1 / 16); if (this.freshPart < 1) this.later('line', 40, () => this.unroll()); }
   /** Files go out with their place inside, without name and date (clean.ts); the album keeps its own as they are: the lit picture, the chosen ones as one archive, or, away from the pictures, the one just taken. */
   async savePicture() {
     const page = this.page, among = page?.id === 'places' && page.tab === 0, open = page?.id === 'picture' || page?.id === 'share' ? this.pictureOf(page) : undefined;
@@ -365,7 +374,7 @@ export class Digicam {
   /** The next kept picture, or the one before, while one is open. */
   private leaf(d: number) { const p = this.page!, i = this.pictures.findIndex(x => x.id === Number(p.slot)), to = this.pictures[i + d]; if (to) { p.slot = String(to.id); this.sound('move'); this.touch(); } else this.sound('no'); }
   /** What lies over the scene follows the page: called with every drawing. */
-  syncView() { const p = this.page?.id === 'picture' || this.page?.id === 'share' ? this.pictureOf() ?? null : null; if (p !== this.viewed) { this.viewed = p; this.out.show?.(p?.file ?? null); } }
+  syncView() { const p = this.page?.id === 'picture' || this.page?.id === 'share' || this.page?.id === 'when' ? this.pictureOf() ?? null : null; if (p !== this.viewed) { this.viewed = p; this.out.show?.(p?.file ?? null); } }
   private pictureRows(p: Picture): Row[] {
     const line = (name: string, text: string): Row => ({ id: 'of-' + name.toLowerCase(), name, text });
     return [line('Place', p.name), line('Taken', say.date(p.when)), ...this.engine!.told(p).map(([a, b]) => line(a, b))];
@@ -391,9 +400,10 @@ export class Digicam {
   /** Back to where a picture was taken: a flight within the same scene, else the picture seen now fades into it. */
   openPicture(p: SavedView) {
     const e = this.engine!, go = () => {
-      this.dates?.leave();
+      const before = e.unix(); this.dates?.leave();
       if (!e.restore(p, true)) { this.dates?.been.shift(); this.sound('no'); this.tell('This place cannot be opened', 'amber'); return; }
-      this.sound('ok'); this.page = null; this.back = []; this.mode = e.mode; this.tell('Back at ' + (p.name || e.name()), 'green');
+      this.sound('ok'); this.page = null; this.back = []; this.mode = e.mode; this.ring = false; this.photos?.left(p, before);
+      if (!p.system || Math.abs(e.unix() - before) < 60000) { if (!e.trip) this.tell('Back at ' + (p.name || e.name()), 'green'); } else this.told = null;
     };
     if (this.out.hold) this.out.hold(go); else go();
   }
@@ -418,6 +428,7 @@ export class Digicam {
     if (p.id === 'places') return ['Pictures', 'Scenes', 'Views'];
     if (p.id === 'universe') return this.universe?.tabs() ?? [];
     if (p.id === 'date') return ['Date', 'Before'];
+    if (p.id === 'find') return this.search?.tabs ?? [];
     if (p.id === 'devices') return ['Looks', 'Telescopes', 'Film', 'Other'];
     return [];
   }
@@ -428,7 +439,7 @@ export class Digicam {
   title(p = this.page): string {
     if (!p) return '';
     if (p.id === 'choice') return this.engine?.control(p.control!)?.label ?? '';
-    return { edit: this.engine?.name() ?? '', gear: this.engine ? this.engine!.film.deviceInUse(this.engine.session) : '', settings: 'Settings', colours: 'Colours', path: 'Signal path', stage: p.slot ?? '', bodies: 'This system', body: this.engine?.targets().find(t => t.id === p.slot)?.name ?? '', places: 'Places', find: 'Find', keys: 'Keys', engine: 'Engine', date: '', universe: this.universe?.title() ?? '', made: this.universe?.title() ?? '', picture: '', share: '', parts: this.engine!.film.SLOTS.find(s => s[0] === p.slot)?.[1] ?? '', devices: 'Camera' }[p.id];
+    return { edit: this.engine?.name() ?? '', gear: this.engine ? this.engine!.film.deviceInUse(this.engine.session) : '', settings: 'Settings', colours: 'Colours', path: 'Signal path', stage: p.slot ?? '', bodies: 'This system', body: this.engine?.targets().find(t => t.id === p.slot)?.name ?? '', places: 'Places', find: 'Find', keys: 'Keys', engine: 'Engine', date: '', universe: this.universe?.title() ?? '', made: this.universe?.title() ?? '', picture: '', share: '', strip: '', when: '', parts: this.engine!.film.SLOTS.find(s => s[0] === p.slot)?.[1] ?? '', devices: 'Camera' }[p.id];
   }
   /** The page is laid out as pictures side by side. */
   get pictured() { const p = this.page; return !!p && !!this.engine && (p.id === 'places' && p.tab === 0 || p.id === 'parts' && p.slot === 'stock' || p.id === 'devices' && this.tabs()[p.tab] === 'Film'); }
@@ -469,6 +480,8 @@ export class Digicam {
     if (p.id === 'engine') return this.engineRows();
     if (p.id === 'universe' || p.id === 'made') return this.universe?.rows() ?? [];
     if (p.id === 'date') return this.dates?.rows() ?? [];
+    if (p.id === 'strip') return this.pictures.map((x): Row => ({ id: 'strip-' + x.id, name: x.name, text: say.date(x.when, false), picture: x, run: () => this.view(x), does: 'Open' }));
+    if (p.id === 'when') { const x = this.pictureOf(p); return x && this.photos ? this.photos.whenRows(x) : []; }
     if (p.id === 'picture' || p.id === 'share') { const x = this.pictureOf(p); return !x || !e ? [] : p.id === 'picture' ? this.pictureRows(x) : this.shareRows(x); }
     if (!e) return [];
     const S = e.session;
@@ -512,7 +525,7 @@ export class Digicam {
   }
   private onFilm(id: Parameters<Engine['previews']['film']>[0]) { return () => this.engine!.previews.film(id); }
   private passBy(past: boolean) { const e = this.engine!; e.history.edit(() => e.film.passBy(e.session, past)); e.changed(); this.sound('ok'); }
-  private pathRow(): Row { return { id: 'path', name: 'Signal path', run: () => this.open('path', {}, true), does: 'Open' }; }
+  pathRow(): Row { return { id: 'path', name: 'Signal path', run: () => this.open('path', {}, true), does: 'Open' }; }
   private from(ids: string[]): Row[] { const e = this.engine; return e ? ids.map(i => e.control(i)).filter((c): c is Control => !!c && (c.visibleWhen?.() ?? true)).map(c => rowOf(c, this.edits)) : []; }
   private section(test: (c: Control) => boolean, all = false): Row[] { return this.engine!.controls.filter(c => test(c) && (all || !NOT_HERE.has(c.id)) && (c.visibleWhen?.() ?? true)).map(c => rowOf(c, this.edits)); }
   private deviceRow(): Row { const S = this.engine!.session; return { id: 'device', name: 'Camera', text: this.engine!.film.deviceInUse(S), run: () => this.open('devices', { tab: Math.max(0, ['Looks', 'Telescopes', 'Film', 'Other'].indexOf(this.engine!.film.devices(S).find(d => d.inUse)?.group ?? 'Looks')) }, true), does: 'List', step: d => this.nextDevice(d) }; }
@@ -544,7 +557,7 @@ export class Digicam {
   }
   private targetRow(t: { id: string; name: string; kind: string; distance: number }): Row { return { id: 'go-' + t.id, name: t.name, text: say.length(t.distance), run: () => this.goTo(t.id, t.name), does: 'Go' }; }
   goTo(id: string, name: string) { this.page = null; this.back = []; this.sound('ok'); this.engine!.go(id); this.tell(name); if (this.settings.marks === 0 && !this.settings.marksSet) this.change({ marks: 1, marksSet: true }); }
-  private sceneRows(): Row[] {
+  sceneRows(): Row[] {
     const e = this.engine!, now = e.record ? 'system' : e.system ? e.system.frame.id : e.session.activeScenario.id, open = (id: string, name: string) => { this.sound('ok'); e.loadScene(id); this.mode = e.mode; this.page = null; this.back = []; this.tell(name, 'green'); };
     const stars = e.systems.map((s): Row => ({ id: 'scene-' + s.id, name: s.name, text: 'Star system', lit: now === s.id, run: () => open(s.id, s.name), does: 'Go' }));
     const n = e.record?.spec.seed ?? e.session.params.seed, own: Row = { id: 'scene-system', name: 'Star system', text: 'Seed ' + n, lit: now === 'system', run: () => open('system:' + n, 'Star system'), does: 'Go', step: d => open('system:' + Math.max(1, (e.record ? n : 0) + d), 'Star system') };
@@ -552,31 +565,7 @@ export class Digicam {
     return [...(this.universe ? [this.universe.entry()] : []), ...stars, own, ...places, ...e.scenes.map((s, i): Row => ({ id: 'scene-' + s.id, name: e.nameOf(s), text: FAMILY[s.family], lit: now === s.id, run: () => open(s.id, e.nameOf(s)), does: 'Go', apart: !i }))];
   }
   /** Where a name, a word or a place on the ground leads. */
-  found(q: string): Row[] {
-    const e = this.engine!, text = q.trim().toLowerCase(), near = e.targets().map(t => this.targetRow(t));
-    if (!text) return near.length ? near : this.sceneRows().slice(0, 9);
-    const out: Row[] = [], spot = /^(-?\d+(?:\.\d+)?)\s*°?\s*([ns])?[ ,]+(-?\d+(?:\.\d+)?)\s*°?\s*([ew])?(?:[ ,]+(\d+(?:\.\d+)?)\s*(k?m)?)?$/.exec(text);
-    if (spot && e.system) {
-      const lat = Number(spot[1]) * (spot[2] === 's' ? -1 : 1), lon = Number(spot[3]) * (spot[4] === 'w' ? -1 : 1), up = Math.max(1.7, Number(spot[5] ?? 0) * (spot[6] === 'km' ? 1000 : 1));
-      if (Math.abs(lat) <= 90 && Math.abs(lon) <= 360) out.push({ id: 'spot', name: `${say.value(Math.abs(lat))}° ${lat < 0 ? 'S' : 'N'}, ${say.value(Math.abs(lon))}° ${lon < 0 ? 'W' : 'E'}`, text: say.length(up) + ' up', run: () => { this.page = null; this.sound('ok'); e.land(lat, lon, up); }, does: 'Go' });
-    }
-    const when = Date.parse(q.trim() + ' UTC');
-    if (e.system && /\d{4}/.test(text) && Number.isFinite(when)) out.push({ id: 'date', name: say.date(when), text: 'Time', run: () => { this.page = null; this.sound('ok'); this.dates?.leave(); e.toDate(when); }, does: 'Go' });
-    const seed = /^(?:seed |galaxy )?(\d{1,6})$/.exec(text);
-    if (seed && Number(seed[1]) > 0) out.push({ id: 'seed-found', name: 'Galaxy ' + Number(seed[1]), text: 'Seed', run: () => { this.page = null; this.sound('ok'); e.setSeed(Number(seed[1])); }, does: 'Go' });
-    const score = (r: string) => { const n = r.toLowerCase(); return n.startsWith(text) ? 0 : n.split(/[\s·,(]+/).some(w => w.startsWith(text)) ? 1 : text.split(/\s+/).every(w => n.includes(w)) ? 2 : 9; };
-    const pool: Row[] = [...near, ...(e.system ? [] : [{ id: 'go-world', name: 'World', text: 'Star system', run: () => this.goTo('world', 'World'), does: 'Go' }]),
-      ...this.sceneRows().map(r => ({ ...r, apart: false })), ...this.pictures.map((x): Row => ({ id: 'picture-' + x.id, name: x.name, text: say.date(x.when, false), run: () => this.openPicture(x), does: 'Go' })),
-      ...ACTIONS.filter(a => NAMED.has(a.id)).map((a): Row => ({ id: 'do-' + a.id, name: a.label, text: this.sign(a.id), run: () => { this.page = null; this.act(a.id); }, does: 'Do' })),
-      this.pathRow(),
-      ...this.engine!.film.devices(e.session).map((d): Row => ({ id: 'device-' + d.name, name: d.name, text: 'Camera', run: () => { this.sound('ok'); e.history.edit(() => this.engine!.film.useDevice(e.session, d.device)); e.changed(); this.page = null; }, does: 'Use' })),
-      ...e.controls.filter(c => c.visibleWhen?.() ?? true)
-        // What only a developer needs stays behind its own keys.
-        .filter(c => c.id !== 'scenarioId' && (c.tab !== 'analysis' || ['qualityTier', 'systemBodies'].includes(c.id))).map((c): Row => ({ ...rowOf(c, this.edits) }))];
-    const seen = new Set(out.map(r => r.id));
-    for (const r of pool.map(r => ({ r, s: Math.min(score(r.name), score(r.text ?? '') + 3) })).filter(x => x.s < 9 ).sort((a, b) => a.s - b.s)) if (!seen.has(r.r.id) && out.length < 60) { seen.add(r.r.id); out.push(r.r); }
-    return out;
-  }
+  found(q: string): Row[] { return this.search?.typed(q) ?? []; }
   /** One kind of hand: what holds for all of them, how it feels, what each action answers to. */
   private handRows(device: 'keys' | 'pad' | 'touch', head: (name: string) => Row): Row[] {
     const P = this.profile, F = P.feel, sign = (b?: Binding) => b ? words(b, this.layout, this.family) : 'None', name = (s: Slot) => s.end === 'whole' ? s.action.label : s.label;
@@ -692,14 +681,22 @@ export class Digicam {
 
   // ---------------------------------------------------------------- the five
 
+  /** What the five do now. For a while after one came back to another time, Right leads to now; the others keep what they do, unsaid. */
   duty(): Record<Dir, Duty> {
+    const d = this.deeds(), P = this.photos;
+    if (!P?.arrived || this.fault || this.page || this.measure || P.dropped || !this.engine || this.engine.mapped || this.engine.trip) return d;
+    const still = ([, ...deed]: Duty): Duty => ['', ...deed]; return { left: still(d.left), up: still(d.up), down: still(d.down), set: still(d.set), right: ['Now', () => P.toNow()] };
+  }
+  private deeds(): Record<Dir, Duty> {
     const none: Duty = ['', null], e = this.engine, all = { left: none, right: none, up: none, down: none, set: none } as Record<Dir, Duty>;
     if (this.fault) return this.fault.retry ? { ...all, set: [this.fault.label ?? 'Try again', () => this.fault!.retry!(), 'ok'] } : all;
+    if (this.photos?.dropped) return { ...all, set: this.photos.dropped.found ? ['Go', () => this.photos!.go(), 'ok'] : none };
     const p = this.page;
     if (p) {
+      if (p.id === 'strip') { const x = this.pictures[p.row]; return !x ? all : { left: ['', p.row > 0 ? () => this.move(-1) : null], right: ['Next', p.row < this.pictures.length - 1 ? () => this.move(1) : null], up: ['All', () => this.toAlbum(x)], down: none, set: ['Open', () => this.view(x)] }; }
       if (p.id === 'picture') {
         const x = this.pictureOf(), i = this.pictures.findIndex(q => q === x);
-        return !x ? all : { left: ['', i > 0 ? () => this.leaf(-1) : null], right: ['Next', i < this.pictures.length - 1 ? () => this.leaf(1) : null], up: ['Share', () => this.open('share', { slot: p.slot }, true)], down: ['Album', () => this.toAlbum(x)], set: ['Go', () => this.openPicture(x), 'ok'] };
+        return !x ? all : { left: ['', i > 0 ? () => this.leaf(-1) : null], right: ['Next', i < this.pictures.length - 1 ? () => this.leaf(1) : null], up: ['Share', () => this.open('share', { slot: p.slot }, true)], down: ['Album', () => this.toAlbum(x)], set: ['Go', () => this.photos?.otherTime(x) ? this.open('when', { slot: p.slot, row: 0 }, true) : this.openPicture(x), 'ok'] };
       }
       const rows = this.rows(), r = rows[p.row], pics = this.pictured && rows.length > 0, cols = 3;
       // On a row of tabs: left and right walk it to its ends, down and the middle go on.
@@ -713,9 +710,11 @@ export class Digicam {
         return { left: ['', i > 0 ? to(flat[i - 1]!) : null], right: ['Next', i < flat.length - 1 ? to(flat[i + 1]!) : null], up: ['', up !== null ? to(up) : to(-1)], down: ['', down !== null ? to(down) : null], set: [r?.does ?? 'Open', () => this.runRow(r), 'ok'] };
       }
       if (pics) return { left: ['', p.row > 0 ? () => this.move(-1) : null], right: ['Next', p.row < rows.length - 1 ? () => this.move(1) : null], up: ['', () => { if (p.row < cols) { if (this.tabs().length) { p.row = -1; this.touch(); } else this.sound('no'); } else this.move(-cols); }], down: ['', p.row + cols < rows.length ? () => this.move(cols) : null], set: [r?.does ?? 'Go', () => this.runRow(r), 'ok'] };
+      // In Find the ways to the side go to another tab, wherever one is; a setting that was found is turned.
+      const side = (d: number): Duty => p.id === 'find' && !p.q && !r?.step ? [d > 0 ? 'Next tab' : '', this.tabs()[p.tab + d] ? () => this.tab(d) : null] : [r?.share !== undefined ? d > 0 ? 'More' : 'Less' : r?.step && d > 0 ? 'Change' : '', r?.step ? again => r.step!(d, again) : null, 'detent'];
       return {
-        up: ['', this.beyond(p.row, -1) !== null || this.levels() ? () => this.move(-1) : null], down: ['Next', this.beyond(p.row, 1) !== null ? () => this.move(1) : null],
-        left: [r?.share !== undefined ? 'Less' : '', r?.step ? again => r.step!(-1, again) : null, 'detent'], right: [r?.share !== undefined ? 'More' : r?.step ? 'Change' : '', r?.step ? again => r.step!(1, again) : null, 'detent'],
+        up: ['', this.beyond(p.row, -1) !== null || this.levels() ? () => this.move(-1) : null], down: [p.id === 'when' ? 'Choose' : 'Next', this.beyond(p.row, 1) !== null ? () => this.move(1) : null],
+        left: side(-1), right: side(1),
         set: [r?.run ? r.does ?? 'Do' : r?.type ? this.typing ? 'Set' : 'Type' : '', r && (r.run || r.type) ? () => this.typing ? this.enter() : this.runRow(r) : null],
       };
     }
@@ -724,7 +723,7 @@ export class Digicam {
       return { left: ['', by(-1, 0)], right: ['Move', by(1, 0)], up: ['', by(0, -1)], down: ['', by(0, 1)], set: ['Set point', () => this.point(m.at)] }; }
     if (e.mapped) {
       const t = e.targets(), at = t.findIndex(x => x.id === this.mapPick?.id), n = e.mapSteps().length, hop = (d: number) => t.length ? () => { const x = t[(at < 0 ? d > 0 ? 0 : t.length - 1 : at + d + t.length) % t.length]!; this.mapPick = { id: x.id, name: x.name, distance: e.fromYou(x.id) }; this.sound('move'); this.touch(); } : null, pick = this.mapPick;
-      return { left: ['', hop(-1)], right: [t.length ? 'Next' : '', hop(1)], up: [n > 1 && e.mapStep < n - 1 ? e.mapSteps()[e.mapStep + 1]! : '', e.mapStep < n - 1 ? () => { e.toStep(e.mapStep + 1); this.mapPick = null; } : null, 'motor'], down: [n > 1 && e.mapStep ? e.mapSteps()[e.mapStep - 1]! : '', e.mapStep ? () => { e.toStep(e.mapStep - 1); this.mapPick = null; } : null, 'motor'],
+      return { left: ['', hop(-1)], right: [t.length ? 'Next' : '', hop(1)], up: [e.mapStep ? 'In' : '', e.mapStep ? () => { e.toStep(e.mapStep - 1); this.mapPick = null; } : null, 'motor'], down: [e.mapStep < n - 1 ? 'Out' : '', e.mapStep < n - 1 ? () => { e.toStep(e.mapStep + 1); this.mapPick = null; } : null, 'motor'],
         set: [pick ? 'Go' : '', pick ? () => this.goPick() : null, 'ok'] };
     }
     if (e.trip) return { ...all, set: ['Stop', () => e.halt(), 'detent'] };
@@ -740,7 +739,7 @@ export class Digicam {
     if (m === 'light') return { up: ['Shorter', () => e.sweep(-.12), 'gauge'], down: ['Longer', () => e.sweep(.12), 'gauge'], left: ['', () => this.nextDevice(-1), 'detent'], right: ['Next look', () => this.nextDevice(1), 'detent'], set: ['Colours', () => this.open('colours')] };
     if (m === 'make') return { ...all, set: ['Values', () => this.open('edit')] };
     // Just after a picture the arrows are about it; the middle takes the next.
-    if (m === 'camera' && this.fresh) { const x = this.fresh; return { left: none, right: ['Share', () => { this.view(x, false); this.open('share', { slot: String(x.id) }, true); }], up: ['Open', () => this.view(x, false)], down: ['Album', () => { this.fresh = null; this.toAlbum(x); }], set: ['Next picture', () => this.heard(this.shoot(), 'No picture')] }; }
+    if (m === 'camera' && this.fresh) { const x = this.fresh; return { left: none, right: ['Share', () => { this.view(x, false); this.open('share', { slot: String(x.id) }, true); }], up: ['Open', () => this.view(x, false)], down: ['Album', () => { this.fresh = null; this.open('strip', { row: Math.max(0, this.pictures.indexOf(x)) }); }], set: ['Next picture', () => this.heard(this.shoot(), 'No picture')] }; }
     if (m === 'camera') { const rows = this.quick(), r = rows[this.camRow % rows.length]!, go = (d: number) => () => { this.camRow = (this.camRow + d + rows.length) % rows.length; this.sound('move'); this.touch(); }; return { up: ['', go(-1)], down: ['Next', go(1)], left: [r.share !== undefined ? 'Less' : '', r.step ? a => r.step!(-1, a) : null, 'detent'], right: [r.share !== undefined ? 'More' : 'Change', r.step ? a => r.step!(1, a) : null, 'detent'], set: [r.id === 'all' ? 'Open' : 'Picture', () => r.id === 'all' ? this.open('gear') : this.heard(this.shoot(), 'No picture')] }; }
     return all;
   }
@@ -818,10 +817,13 @@ export class Digicam {
     const e = this.engine;
     if (this.fault) return ['', ''];
     if (!e) return [this.wait.bar ? '' : this.starting ?? '', ''];
-    if (e.trip) return [e.trip.name, say.speed(e.speed())];
-    if (e.mapped) return ['Map', e.mapSteps()[e.mapStep]!];
+    const P = this.photos; if (P?.dropped) return ['', ''];
+    if (e.trip) return P?.going ? [P.going.picture.system ? say.brief(e.unix()) : e.trip.name, ''] : [e.trip.name, say.speed(e.speed())];
+    if (e.mapped) return [e.mapName(), ''];
     if (this.measure) return ['Measure', ''];
+    if (P?.arrived && !this.page) return [say.brief(e.unix()), ''];
     if (this.page) {
+      if (this.page.id === 'strip' || this.page.id === 'when') return [(this.page.id === 'when' ? this.pictureOf() : this.pictures[this.page.row])?.name ?? '', ''];
       const p = this.page, x = p.id === 'picture' || p.id === 'share' ? this.pictureOf() : p.id === 'places' && p.tab === 0 ? this.rows()[p.row]?.picture : undefined;
       return [p.chosen ? p.chosen.size + ' chosen' : x ? String(Math.abs(x.id)).padStart(3, '0') : '', x && !p.chosen ? x.name : ''];
     }
@@ -842,7 +844,6 @@ const about = (version: () => void): Row[] => [
   { id: 'about-1', name: 'Almagest', text: buildName(), run: version, does: '' }, { id: 'about-2', name: 'Star spectra: MaStar', text: 'Maraston et al. 2025', apart: true }, { id: 'about-3', name: 'Licence', text: 'CC BY 4.0' },
   { id: 'about-link', name: 'Authors and changes', run: () => { globalThis.open?.('./mastar.txt', '_blank', 'noopener'); }, does: 'Open' },
 ];
-const NAMED = new Set<ActionId>(['orbit', 'fly', 'walk', 'time', 'light', 'make', 'camera', 'settings', 'shutter', 'places', 'look', 'measure', 'map', 'marks', 'keys', 'bookmark', 'save', 'new', 'link', 'hide', 'undo', 'redo', 'stop', 'level']);
 const NOT_HERE = new Set(['scenarioId', 'surprise', 'seed', 'reroll', 'mode', 'lock', 'freeZeroGFly', 'preferHdrDisplay', 'displayGamut']);
 export const EDIT_TABS: readonly [string, (c: Control) => boolean][] = [
   ['Shape', c => c.section === 'Structure'], ['Stars', c => c.section === 'Stars & populations' || ['gcSwarm', 'companions'].includes(c.id)], ['Gas', c => c.section === 'Dust & gas'],

@@ -14,7 +14,7 @@ import { USUAL_UNIVERSE, seedOf } from '../names/universe';
 import { ETA_NOW } from '../universe/cosmology';
 import { KNOTS, type Address, type Cone, type FarEntries, type GalaxyRecord, type Place, type Vec3, type Wish } from '../universe/interface';
 import { Pool, type Post } from '../universe/pool';
-import { keep, recall } from '../universe/store';
+import { browserShelf, type Shelf } from '../engine/shelf';
 import { MOST_GALAXIES, THIN, axesOf, ballShare, between, firstLight, keyOf, meanWord, pickSpot, plainLight, project, readEntries, skyTable, spots, unresolved, type Counts, type Listing, type Seen, type SkySource, type Spot, type View } from '../universe/sky';
 import { ensureParamDefaults } from './defaults';
 
@@ -130,14 +130,16 @@ export class Universe implements SkySource {
   }
   /** Name of the build whose tiles may be kept in the browser; empty: none are. */
   private build = '';
-  async remember(build: string): Promise<void> {
-    this.build = build;
-    await Promise.all(Array.from({ length: this.pool.size }, async (_, i) => { const t = await recall(this.nameOf(i)); if (t) await this.pool.to(i).load(t); }));
+  private shelf?: Shelf;
+  async remember(build: string, shelf = browserShelf()): Promise<void> {
+    this.build = build; this.shelf = shelf;
+    await Promise.all(Array.from({ length: this.pool.size }, async (_, i) => { const t = await shelf?.take(this.nameOf(i)) as { tiles: Uint8Array<ArrayBuffer> } | undefined; if (t) await this.pool.to(i).load(t.tiles.buffer); }));
   }
-  private nameOf(i: number) { return `${this.build}/${this.seed}/${i} of ${this.pool.size}`; }
+  /** Another build may make other tiles: its name comes first. */
+  private nameOf(i: number) { return `${this.build}|universe|${this.seed}|${i} of ${this.pool.size}`; }
   private async keepTiles() {
-    if (!this.build) return;
-    for (let i = 0; i < this.pool.size && !this.stopped; i++) await keep(this.nameOf(i), await this.pool.to(i).save(), `${this.build}/${this.seed}/`);
+    if (!this.build || !this.shelf) return;
+    for (let i = 0; i < this.pool.size && !this.stopped; i++) this.shelf.give(this.nameOf(i), { tiles: new Uint8Array(await this.pool.to(i).save()) });
   }
   close(): void {
     this.stopped = true; this.voyage = null; this.next = null;
@@ -349,16 +351,18 @@ export class Universe implements SkySource {
   record(where: Where): Promise<GalaxyRecord> { return this.pool.to(0).record(where.galaxy, ETA_NOW); }
   get travelling() { return !!this.voyage; }
   halt() { this.voyage = null; }
-  /** Flies to a galaxy, wherever it is, and stops before it. `share`: how much of the way is behind already; 1 is there at once. */
-  async flyTo(where: Where, share = 0): Promise<void> {
+  /** Flies to a galaxy, wherever it is, and stops before it. `share`: how much of the way is behind already; 1 is there at once.
+   *  Where the lens shows it large enough from here there is no way to go: then the direction to it, on the scene's axes. */
+  async flyTo(where: Where, share = 0): Promise<Vec3 | null> {
     const r = await this.record(where);
-    if (this.stopped) return;
+    if (this.stopped) return null;
     const g = r.galaxy as Galaxy, from = this.eye(), c = this.host.camera, d = Math.hypot(...between(from, r.place)), size = Math.max(1.678 * g.discScale * (1 - g.bulge), g.bulgeRadius) / 1000;
     // Its half-light radius then fills a seventh of the picture's height.
     const stop = Math.max(5 * size, size * cameraFocalPx(c) / (0.15 * c.height)), near = Math.max(0.005, Math.min(d, Math.hypot(...between(this.stage.place, from))));
-    if (!(d > stop)) return;
+    if (!(d > stop)) { const way = between(from, r.place); return this.stage.axes.map(a => dot(way, a)) as Vec3; }
     this.voyage = { from, to: r.place, near, stop, rows: this.rows(), u: share, seconds: Math.min(24, 4 + 1.6 * Math.log10(1 + (d / near) * (d / stop))), key: keyOf(where.galaxy) };
     this.host.markDirty();
+    return null;
   }
   private sail(dt: number) {
     const v = this.voyage!;

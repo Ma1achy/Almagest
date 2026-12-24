@@ -186,7 +186,7 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f) -> vec3f {
   let p = to_ground(hit.at);
   let lie = land_lie(hit.off, hit.level);
   let n = normalize(p - lie.slope);
-  let n_view = to_view(n);
+  let n_view = to_view(normalize(p - lie.slope - lie.grain));
   var edge = vec4f(0.0);
   for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { edge[k] = land_edge(p, hit.off, hit.h, to_ground(sun_way(BodyPoint(b.id, hit.at, 0.0, hit.h), k)), lie.slope, hit.level); }
   let f = falls(b, hit.at, hit.h, edge, n_view);
@@ -198,7 +198,7 @@ fn life_land(b: Ball, hit: LandHit, d: vec3f) -> vec3f {
   for (var k = 0u; k < min(view.sources, LIFE_SUNS); k++) { on += f.beams[k] * land_law(n_view, f.ways[k], -d, rough); }
   // Soaked soil is darker: light goes round in the water between its grains (Lekner and Dorf 1988). Leaves and snow are not soil.
   let soil = clamp(1.0 - lie.soils[6] - lie.soils[7], 0.0, 1.0);
-  let sent = max(lie.sent + lie.soils[1] * living.sand.rgb, vec3f(0.0)) * mix(vec3f(1.0), vec3f(0.45) + 0.5 * lie.sent, state.x * soil * 0.8);
+  let sent = max(lie.sent + lie.soils[1] * lie.sand * living.sand.rgb, vec3f(0.0)) * mix(vec3f(1.0), vec3f(0.45) + 0.5 * lie.sent, state.x * soil * 0.8);
   let place = heat_place(n);
   let cool = living.wind.w * max(hit.h, 0.0);
   var glow = vec3f(0.0);
@@ -227,7 +227,7 @@ fn life_sea(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32) -> vec3f {
     let off = p - lands.bodies[ground].under;
     let level = land_level(lands.bodies[ground].texel * max(far * lands.bodies[ground].pixel, 1e-7), face_spot(off).front);
     deep = max(-1e3 * land_h(off, level), 0.0);
-    if (deep < 60.0) { let lie = land_lie(off, level); bed = lie.sent + lie.soils[1] * living.sand.rgb; }
+    if (deep < 60.0) { let lie = land_lie(off, level); bed = max(lie.sent + lie.soils[1] * lie.sand * living.sand.rgb, vec3f(0.0)); }
   }
   let kelvin = w1.x * 400.0;
   let blow = max(w1.z * 40.0, 1.0);

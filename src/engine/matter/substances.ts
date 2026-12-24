@@ -6,6 +6,7 @@
  */
 import { SUBSTANCES as LAND, reflectance } from '../../photometric/body/land/spectra';
 import { absorb, type Pigment } from './pigment';
+import { hairSubstance } from './hair';
 import type { Substance } from './types';
 
 const UM = [0.35, 0.42, 0.48, 0.55, 0.62, 0.68, 0.75, 0.86, 1.03, 1.25, 1.65, 2.2, 5];
@@ -24,6 +25,7 @@ const leaf = (p: Pigment) => {
   return { um: LEAF_UM, sent: K.map(k => { const a = 1 + k / S; return a - Math.sqrt(a * a - 1); }), lossPerM: K.map(k => k / LEAF_M), scatterPerM: S / LEAF_M };
 };
 const LEAVES = 'engine/matter/pigment.ts up to 0.75 um; beyond it the water in it, typed from memory.', PLANTS = 'living-ground/species.ts (cloud/living-places adea8756b): typed in as a likely value, not measured.';
+const HAIR = 'engine/matter/hair.ts: absorption by pigment typed from memory, its strength in a coat ours.', BEASTS = 'animals-2/coats/red-deer.coat (cloud/animals-2 540087f4c): typed in as a likely value in the visible, beyond it from memory of wet tissue.';
 const CRAFT_UM = [0.35, 0.47, 0.55, 0.64, 0.85, 1.65, 2.2, 10.6], CRAFT = 'space-builders/src/mats.rs (cloud/space-stations 1352827d9): round values typed from memory.';
 const METAL_UM = [0.35, 0.45, 0.55, 0.65, 0.85, 1.65, 2.2, 10.6], METALS = 'Complex index, typed from memory of the usual tables.';
 // Of rock, earth, ice and what people lay and paint.
@@ -116,6 +118,13 @@ export const SUBSTANCES: readonly Substance[] = [
   one('salt', CLOSE, [.68, .77, .80, .81, .82, .80, .74, .68, .10], 1.54, 1500, { scatterPerM: 800 }),
   one('dry mud', PRIOR, [.12, .19, .27, .34, .41, .47, .48, .40, .05], 1.55, 700),
   one('green paint', PRIOR, [.03, .045, .085, .050, .20, .30, .28, .22, .09], 1.5, 700),
+  // Of animals (src/fauna).
+  { id: 'pale hair', ...hairSubstance('pale'), index: 1.55, inertia: 150, source: HAIR, measured: false },
+  { id: 'red hair', ...hairSubstance('red'), index: 1.55, inertia: 150, source: HAIR, measured: false },
+  { id: 'dark hair', ...hairSubstance('dark'), index: 1.55, inertia: 150, source: HAIR, measured: false },
+  { id: 'dark hide', um: [0.46, 0.55, 0.64, 1.2, 1.9, 8], sent: [0.02, 0.021, 0.024, 0.25, 0.05, 0.04], index: 1.42, inertia: 1100, source: BEASTS, measured: false },
+  { id: 'horn', um: [0.46, 0.55, 0.64, 1.2, 1.9, 8], sent: [0.032, 0.038, 0.045, 0.3, 0.1, 0.05], index: 1.54, inertia: 700, source: BEASTS, measured: false },
+  { id: 'antler', um: [0.46, 0.55, 0.64, 1.2, 1.9, 8], sent: [0.058, 0.105, 0.17, 0.4, 0.15, 0.05], index: 1.55, inertia: 900, source: BEASTS, measured: false },
 ];
 
 const rows = new Map(SUBSTANCES.map((s, i) => [s.id, i]));

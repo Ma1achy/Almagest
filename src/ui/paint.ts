@@ -46,6 +46,7 @@ export function paint(d: Dots, m: Digicam): Laid {
       const t = e.time(), w = measure(t.text); d.textEnd(t.text, f.edge, f.top, t.playing ? GREEN : WHITE);
       if (t.kind === 'system') { const z: Zone = { id: 'date', label: 'Date', x: f.edge - w - 4, y: f.top - 5, w: w + 8, h: 17, act: () => m.open('date') }; laid.zones.push(z); laid.areas.push(room(z)); }
     }
+    if (m.page?.id === 'find' && !e.mapped) m.search!.mark(d, e, f);
     if (m.looking) facts(d, e, f, m.further);
   }
   if (e && m.awake) chosen(d, m, e, laid);
@@ -53,17 +54,18 @@ export function paint(d: Dots, m: Digicam): Laid {
   if (m.fresh && m.awake && (!m.page || m.page.id === 'edit') && !e?.mapped) fresh(d, m, f, laid);
   const shown = !e?.mapped && m.awake ? m.universe?.shown() : null; if (shown && f.H >= 330 && !f.narrow) universe(d, f, shown);
   const listed = laid.zones.length;
-  if (m.page && (m.page.id === 'picture' || m.page.id === 'share')) {
+  if (m.page && ['picture', 'share', 'when'].includes(m.page.id)) {
     for (const [X, Y, a, b] of [[12, 12, 1, 1], [f.W - 13, 12, -1, 1], [12, f.H - 13, 1, -1], [f.W - 13, f.H - 13, -1, -1]] as const) { d.line(X, Y, X + 10 * a, Y, WHITE); d.line(X, Y, X, Y + 10 * b, WHITE); }
     // The sign that the place is inside.
-    if (m.placeInside) { d.frame(25, 23, 13, 13, GREEN); d.rect(30, 25, 3, 1, GREEN); d.rect(29, 26, 5, 3, GREEN); d.rect(31, 27, 1, 1, BLACK); d.rect(30, 29, 3, 2, GREEN); d.rect(31, 31, 1, 2, GREEN); }
+    if (m.placeInside && m.page.id !== 'when') { d.frame(25, 23, 13, 13, GREEN); d.rect(30, 25, 3, 1, GREEN); d.rect(29, 26, 5, 3, GREEN); d.rect(31, 27, 1, 1, BLACK); d.rect(30, 29, 3, 2, GREEN); d.rect(31, 31, 1, 2, GREEN); }
   }
-  if (m.page && !e?.mapped) {
+  if (m.page && m.page.id !== 'strip' && !e?.mapped) {
     list(d, m, f, laid);
     // From the title to the last line, as wide as the lines may get.
     const own = laid.zones.slice(listed), { x, w } = laid.list!, end = Math.max(f.top + 12, ...own.map(z => z.y + z.h));
     laid.areas.push(room({ x, y: f.top - 44, w, h: end - f.top + 44 }), ...own.filter(z => z.x < x).map(room));
   } else if (begun) laid.areas.push(room(round(laid.zones.slice(0, begun))));
+  if (e) m.photos?.draw(d, e, f, laid);
   const wheels = laid.zones.length;
   wheel(d, m, f, laid); laid.areas.push(room(round(laid.zones.slice(wheels))));
   bottom(d, m, f, laid); const bar = m.wait.bar; if (bar?.failed) missed(d, m, bar.failed, f, laid);
@@ -97,8 +99,8 @@ const room = (b: Box): Box => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 1
 function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const { cx, cy } = f, at = Math.max(0, MODES.findIndex(x => x[0] === m.mode)), z = laid.zones;
   if (!m.awake) { d.icon('orbit', cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 18, y: cy - 18, w: 36, h: 36, act: () => m.wake() }); return; }
-  // Over an opened picture only the present mode stays.
-  const opened = !m.ring && (m.page?.id === 'picture' || m.page?.id === 'share'), lit = m.ring || !m.quiet && !opened, e = m.engine;
+  // Over an opened picture, in the map and in Find only the present mode stays.
+  const opened = !m.ring && (['picture', 'share', 'when', 'strip', 'find'].includes(m.page?.id ?? '') || !!m.photos?.alone || !!m.engine?.mapped && !m.page), lit = m.ring || !m.quiet && !opened, e = m.engine;
   MODES.forEach(([id, name], i) => {
     const k = (i - at + 8) % 8, a = (k / 8) * 2 * Math.PI, x = Math.round(cx + RING * Math.sin(a)), y = Math.round(cy - RING * Math.cos(a)), on = !k;
     const off = !e && id !== 'settings' || id === 'walk' && !!e && !e.system || id === 'time' && !!e && e.time().kind === 'none';
@@ -108,21 +110,21 @@ function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   });
   const duty = m.duty();
   for (const [dir, x, y, name] of [['left', -19, 0, 'Left'], ['right', 19, 0, 'Right'], ['up', 0, -19, 'Up'], ['down', 0, 19, 'Down'], ['set', 0, 0, 'Middle']] as const) {
-    const can = !!duty[dir][1], c = m.lit === dir ? GREEN : can ? WHITE : FAINT;
+    const can = !!duty[dir][1], c = m.lit === dir || dir === 'set' && can && /^(Go|Turn|Find|Make|Retry)$/.test(duty.set[0]) ? GREEN : can ? WHITE : FAINT;
     if (dir === 'set') d.icon('tri-set', cx - 2, cy - 2, c); else d.icon(('arm-' + dir) as Icon, cx + x - 4, cy + y - 4, c);
     z.push({ id: 'pad-' + dir, label: duty[dir][0] || name, x: cx + x - 9, y: cy + y - 9, w: 18, h: 18, act: () => m.press(dir) });
   }
-  if (!e || opened) return;
+  if (!e || opened && !e.mapped) return;
   // Measure and Map stand outside the wheel.
   const out: [ActionId, Icon, string, boolean][] = [['map', 'map', 'Map', e.mapped], ['measure', 'measure', 'Measure', !!m.measure], ['find', 'find', 'Find', m.page?.id === 'find'], ['places', 'places', 'Places', m.page?.id === 'places']];
   const x = cx - 58;
-  if (m.ring || !m.quiet || e.mapped || m.measure) out.slice(0, 2).forEach(([id, icon, name, on], i) => {
+  if (m.ring || !m.quiet || e.mapped || m.measure) out.slice(0, opened ? 1 : 2).forEach(([id, icon, name, on], i) => {
     const y = cy - 48 + i * 24;
     if (on) { d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[icon], x - 7, y - 7, BLACK); } else d.icon(icon, x - 7, y - 7);
     z.push({ id: 'tool-' + id, label: name, x: x - 10, y: y - 10, w: 20, h: 20, on, act: () => m.act(id) });
   });
   // Find and Places stand on the bottom line, which has no room for them on a phone.
-  if (f.narrow) for (const [i, [id, icon, name, on]] of out.slice(2).entries()) {
+  if (f.narrow && !opened) for (const [i, [id, icon, name, on]] of out.slice(2).entries()) {
     const y = cy - 48 + i * 24, X = x - 24;
     if (on) { d.rect(X - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[icon], X - 7, y - 7, BLACK); } else if (lit) d.icon(icon, X - 7, y - 7);
     z.push({ id: 'tool-' + id, label: name, x: X - 10, y: y - 10, w: 20, h: 20, on, act: () => m.act(id) });
@@ -151,18 +153,20 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     if (a) bits.push(words(a, GREEN));
     if (b) bits.push(words(b, e?.trip || e?.mapped ? WHITE : GREY));
   }
+  const alone = !!m.photos?.alone;
   if (!m.quiet && !m.told) {
     const duty = m.duty();
-    for (const dir of ['left', 'right', 'up', 'down', 'set'] as Dir[]) {
+    // What was dropped has its Go beside it, and on the way there is only the moment one goes to.
+    if (!(alone && (m.photos!.dropped || m.photos!.going))) for (const dir of ['left', 'right', 'up', 'down', 'set'] as Dir[]) {
       const [text, deed] = duty[dir];
       if (text && deed) bits.push({ w: 8 + measure(text), draw: x => { d.icon(('tri-' + dir) as Icon, x, y + 1, m.lit === dir ? GREEN : WHITE); d.text(text, x + 8, y, m.lit === dir ? GREEN : WHITE); }, zone: { id: 'line-' + dir, label: text, act: () => m.press(dir) } });
     }
-    if (m.listen?.clash || m.typing || m.page || m.measure || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
+    if (m.listen?.clash || m.typing || m.page && (!['find', 'strip', 'when'].includes(m.page.id) || m.hand === 'touch') || m.photos?.dropped && m.hand === 'touch' || m.measure || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
     if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length || m.page?.id === 'picture') { const c = m.page.chosen; bits.push(key('save', 'Save')); if (m.page.id === 'places') bits.push(key('several', !c ? 'Choose' : c.size < m.pictures.length ? 'All' : 'None')); }
     if (e?.mapped) bits.push(key('map', 'Back'));
-    else if (e && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
-    if (e && !m.page && !m.measure && !f.narrow) bits.push(key('places', 'Places'), key('find', 'Find'));
-    if (e && !m.page && !m.measure && m.hand !== 'touch') bits.push(key('keys', 'Keys'));
+    else if (e && !alone && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
+    if (e && !alone && !m.page && !m.measure && !e.mapped && !f.narrow) bits.push(key('places', 'Places'), key('find', 'Find'));
+    if (e && !alone && !m.page && !m.measure && !e.mapped && m.hand !== 'touch') bits.push(key('keys', 'Keys'));
   }
   const gap = 9, most = edge - 6;
   let total = bits.reduce((w, b) => w + b.w + gap, -gap);
@@ -179,9 +183,9 @@ const ROW = 18, METER = 38;
 function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const p = m.page!, rows = m.rows(), tabs = m.tabs(), z = laid.zones, most = Math.min(f.narrow ? f.W - 20 : 250, f.right - 8), left = f.right - most;
   // The settings, places and Find say what they are by themselves; a thing that is changed is named.
-  if (!['settings', 'places', 'find', 'picture', 'share', 'date'].includes(p.id)) d.textEnd(fit(m.title(), most), f.right, f.top - (tabs.length ? 40 : 21));
+  if (!['settings', 'places', 'find', 'picture', 'share', 'date', 'when'].includes(p.id)) d.textEnd(fit(m.title(), most), f.right, f.top - (tabs.length ? 40 : 21));
   const subs = m.subs(), bars: Walked[] = laid.bars = [];
-  if (tabs.length) bars.push(tabRow(d, tabs, p.tab, p.row === (subs.length ? -2 : -1), f.top - 20, 'tab', f, most, z, (by, to) => m.tab(by, to)));
+  if (tabs.length) bars.push(tabRow(d, tabs, p.tab, p.row === (subs.length ? -2 : -1), f.top - 20, 'tab', f, most, z, (by, to) => m.tab(by, to), p.id === 'find' && !!p.q));
   let top = f.top;
   if (subs.length) { bars.push(tabRow(d, subs, p.sub ?? 0, p.row === -1, top, 'sub', f, most, z, (by, to) => m.sub(by, to))); top += 20; }
   if (p.id === 'find') { field(d, f, top, most, p.q ?? '', 'Name, place, seed or setting', z, 'find-field', () => {}); top += 24; }
@@ -202,13 +206,14 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const column = p.id === 'edit' || p.id === 'body' ? null : f.right - Math.min(Math.max(0, ...rows.map(wide)), Math.max(most - names - 10, Math.round(most * .4)));
   for (let i = p.top; i < Math.min(n, p.top + fits); i++) {
     const r = rows[i]!, y = top + (i - p.top) * ROW;
+    if (r.sign || r.spot) { m.search!.line(d, r, i, y, left, f, z); continue; }
     row(d, m, r, i, y, r.chosen === undefined ? end : end - 15, left, f.right, z, column);
     // A box to switch it.
     if (r.chosen !== undefined) { const c = r.chosen ? GREEN : WHITE, x = f.right - 9; d.frame(x, y - 1, 9, 9, c); if (r.chosen) { d.line(x + 2, y + 3, x + 3, y + 5, c); d.line(x + 4, y + 4, x + 6, y + 1, c); } z.push({ id: 'box-' + r.id, label: r.name + (r.chosen ? ', off' : ', on'), x: x - 3, y: y - 5, w: 15, h: ROW - 1, on: r.chosen, act: () => { m.choose(i); m.press('set'); } }); }
   }
 }
 /** One row of tabs. Where it stands, and how a wheel over it walks it. */
-function tabRow(d: Dots, tabs: string[], now: number, lit: boolean, y: number, id: string, f: Frame, most: number, z: Zone[], go: (by: number, to?: number) => void): Walked {
+function tabRow(d: Dots, tabs: string[], now: number, lit: boolean, y: number, id: string, f: Frame, most: number, z: Zone[], go: (by: number, to?: number) => void, none = false): Walked {
   const gap = 11, w = tabs.map(t => measure(t));
   // As many as fit, the present one among them.
   let a = now, b = now, total = w[a]!;
@@ -218,20 +223,19 @@ function tabRow(d: Dots, tabs: string[], now: number, lit: boolean, y: number, i
   if (a > 0) { d.icon('tri-left', x - 10, y + 1, GREY); z.push({ id: id + 's-back', label: 'Tab before', x: x - 18, y: y - 5, w: 14, h: 17, act: () => go(-1) }); }
   for (let i = a; i <= b; i++) {
     const on = i === now;
-    if (on && lit) { d.rect(x - 3, y - 2, w[i]! + 6, 12, WHITE); d.text(tabs[i]!, x, y, BLACK); } else { d.text(tabs[i]!, x, y); if (on) d.rect(x - 1, y + 10, w[i]! + 2, 1, WHITE); }
+    if (on && lit) { d.rect(x - 3, y - 2, w[i]! + 6, 12, WHITE); d.text(tabs[i]!, x, y, BLACK); } else { d.text(tabs[i]!, x, y); if (on && !none) d.rect(x - 1, y + 10, w[i]! + 2, 1, WHITE); }
     z.push({ id: id + '-' + tabs[i], label: tabs[i]!, x: x - 4, y: y - 5, w: w[i]! + 8, h: 17, on, act: () => go(0, i) });
     x += w[i]! + gap;
   }
   return { x: f.right - most, y: y - 6, w: most + 8, h: 18, walk: by => { if (now + by >= 0 && now + by < tabs.length) go(by); } };
 }
 function field(d: Dots, f: Frame, y: number, most: number, text: string, hint: string, z: Zone[], id: string, act: () => void) {
-  const w = Math.min(most, 170), x = f.right - w;
+  const w = Math.min(most, 170, Math.max(112, measure(text) + 12)), x = f.right - w;
   d.rect(x, y + 11, w, 1, WHITE);
   let shown = text;
   while (measure(shown) > w - 14) shown = shown.slice(1);
   const end = text ? d.text(shown, x + 2, y) : x + 2;
-  d.rect(end + 1, y - 1, 1, 10, GREEN);
-  if (!text) d.text(fit(hint, w - 10), x + 7, y, DIM);
+  d.rect(end + 2, y - 1, 4, 9, GREEN);
   z.push({ id, label: 'Find', x, y: y - 5, w, h: 18, act, field: { text, hint } });
 }
 function row(d: Dots, m: Digicam, r: Row, i: number, y: number, end: number, left: number, right: number, z: Zone[], column: number | null) {
@@ -301,7 +305,7 @@ function universe(d: Dots, f: Frame, u: NonNullable<ReturnType<NonNullable<Digic
 function fresh(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const p = m.fresh!, x = f.narrow ? 8 : 25, y = (f.narrow ? f.bottom - 4 : f.H - (f.H < 330 ? 38 : 28)) - 48, w = 77, h = 48, X = x + w + 5;
   if (y < 20) return;
-  if (p.small) d.insets.push({ image: p.small, x: x + 1, y: y + 1, w: w - 2, h: h - 2 });
+  if (p.small) d.insets.push({ image: p.small, x: x + 1, y: y + 1, w: w - 2, h: h - 2, part: m.freshPart });
   d.frame(x, y, w, h, WHITE);
   // On a narrow screen the ball stands where the curve would.
   if (!f.narrow) p.light?.forEach((v, i) => { const n = Math.round(v * 28); if (n) d.rect(X + i * 2, y + 34 - n, 2, n, WHITE); });
@@ -557,7 +561,7 @@ function ruler(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid) {
 }
 const NICE = [1, 2, 5];
 /** A round length no longer than `most` dots at the distance looked at. */
-export function scaleBar(d: Dots, e: Engine, x: number, y: number) {
+function scaleBar(d: Dots, e: Engine, x: number, y: number) {
   const each = e.perPixel() * e.session.camera.height / d.h;
   if (!(each > 0) || !Number.isFinite(each)) return;
   const LY = 9.4607304725808e15, u = each * 80 > .5 * LY ? LY : each * 80 > 3e10 ? 149597870700 : each * 80 > 1000 ? 1000 : 1, most = each * 80 / u, ten = 10 ** Math.floor(Math.log10(most)), n = [...NICE].reverse().find(k => k * ten <= most)! * ten, w = Math.round(n * u / each);
@@ -572,7 +576,7 @@ export function dotted(d: Dots, way: readonly ([number, number] | null)[], c: nu
   let left = 0;
   for (let i = 1; i < way.length; i++) {
     const a = way[i - 1], b = way[i]; if (!a || !b) { left = 0; continue; }
-    const n = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(n < 8 * d.w)) { left = 0; continue; }
+    const n = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(n < d.w)) { left = 0; continue; }
     for (; left < n; left += every) { const x = a[0] + (b[0] - a[0]) * left / n, y = a[1] + (b[1] - a[1]) * left / n; if (x >= 0 && y >= 0 && x < d.w && y < d.h) d.dot(x, y, c); }
     left -= n;
   }

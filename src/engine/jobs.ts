@@ -3,8 +3,10 @@
  * screen goes first. What is made is kept by its record: the same stone asked for twice is made once.
  */
 
+import type { Shelf } from './shelf';
+
 /** One sort of work. `run` sees the record only, and must end by itself. What it hands back is a plain object; its typed arrays are moved, not copied. */
-export interface Job<R = any, M extends object = object> { estimateMs: number; run(r: R): M }
+export interface Job<R = any, M extends object = object> { estimateMs: number; run(r: R): M; /** Long work, to be kept between visits (shelf.ts): the version of what makes it. */ keep?: string }
 /** Whoever has work done: a kind, or the ground. The workers find it by its id in their own list (src/kinds/worker.ts). */
 export interface JobSource { id: string; jobs?: Readonly<Record<string, Job>> }
 /** Who does the work: the browser's workers (crew.ts), or a test. `size`: how many jobs it takes at once. */
@@ -37,7 +39,7 @@ export class Jobs {
   private readonly hear = new Set<() => void>();
   readonly count = { made: 0, failed: 0 };
 
-  constructor(private readonly crew: Crew, private readonly say: (text: string, error: unknown) => void = (t, e) => console.error(t, e)) {}
+  constructor(private readonly crew: Crew, private readonly say: (text: string, error: unknown) => void = (t, e) => console.error(t, e), private readonly shelf?: Shelf) {}
 
   /** Calls `f` whenever something has come. Returns how to stop that. */
   onDone(f: () => void): () => void { this.hear.add(f); return () => { this.hear.delete(f); }; }
@@ -62,7 +64,8 @@ export class Jobs {
       const w = this.list.splice(this.turn(), 1)[0]!, id = w.source.id;
       this.running.set(w.key, id);
       const end = () => { this.running.delete(w.key); this.next(); for (const f of this.hear) f(); };
-      this.crew.run(id, w.job, w.data, w.source.jobs![w.job]!.estimateMs).then(made => {
+      const { estimateMs, keep } = w.source.jobs![w.job]!, run = () => this.crew.run(id, w.job, w.data, estimateMs);
+      (keep && this.shelf ? this.shelf.through(`${keep}|${w.key}`, run) : run()).then(made => {
         this.done.set(id, [...this.done.get(id) ?? [], { key: w.key, made }]); this.count.made++;
         end();
       }, (error: unknown) => {
