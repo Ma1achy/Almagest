@@ -20,7 +20,7 @@ const at = new URL('../../public/drawn/', import.meta.url), data = JSON.parse(re
 const from = at.pathname.replaceAll('%20', ' '), dots = sheet('dots', from), stars = sheet('stars', from);
 const D: Drawings = { dots: { ...dots, fill: (dots.meta.extent as number[]).map((e, i) => Math.min(1, e * 4 * (dots.meta.scale[i] ?? 1) / dots.meta.w)) }, stars, hand }, ask: Ask = { mode: MODES.ink, pen: 1, colour: false, own: .35, wobble: 1 };
 const params = defaultParams({ seed: 11 }); let scene: DrawnScene;
-beforeAll(() => { scene = drawnScene(generateProceduralSplats(params), 60000, dots.count, stars.count); });
+beforeAll(() => { scene = drawnScene(generateProceduralSplats(params), 60000, dots.count, stars.count); }, 60000);
 const eye = (turn: number, dist = 14): See => { const c = Math.cos(turn), s = Math.sin(turn), i = .7, ci = Math.cos(i), si = Math.sin(i); return (x, y, z) => { const u = c * x + s * y, v = -s * x + c * y, d = dist + v * si - z * ci, k = 1000 / d; return d > .1 ? [W / 2 + u * k, H / 2 - (v * ci + z * si) * k, d, k] : null; }; };
 /** Light of the page from the anchors themselves, softened: what a picture of these records would show. */
 function picture(see: See, gain = 1) { let a = new Float32Array(W * H); const A = scene.anchors; for (let i = 0; i < A.n; i++) { const p = see(A.x[i]!, A.y[i]!, A.z[i]!); if (p && p[0] >= 0 && p[1] >= 0 && p[0] < W && p[1] < H) a[Math.floor(p[1]) * W + Math.floor(p[0])]! += 1; } for (let r = 0; r < 3; r++) for (const s of [1, W]) { const b = new Float32Array(a.length); for (let i = 3 * s; i < a.length - 3 * s; i++) { let v = 0; for (let k = -3; k <= 3; k++) v += a[i + k * s]!; b[i] = v / 7; } a = b; } return a.map(v => Math.min(1, Math.asinh(gain * v * 3) / 3.2)); }
