@@ -28,7 +28,11 @@ export const DEEP_M = 60;
 
 const F = 5, COARSE = 8;   // land, range, roughness, warmth, rain
 const cubic = (t: number) => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
-function fields(w: Living, d: V3, o: Float64Array, i: number): void { const l = large(w.planet, d); o[i] = l.land; o[i + 1] = l.range; o[i + 2] = l.rough; o[i + 3] = readAt(w.globe.warmth, A, d); o[i + 4] = readAt(w.globe.rain, A, d); }
+function fields(w: Living, d: V3, o: Float64Array, i: number): void {
+  // Rain is read a little beside the place, by waves of some 300 km: the straight sides of the coarse map's cells do not show.
+  const l = large(w.planet, d), s = w.planet.seed + 540, n = (k: number) => 0.014 * noise(d[0] * 21, d[1] * 21, d[2] * 21, s + k) + 0.007 * noise(d[0] * 55, d[1] * 55, d[2] * 55, s + 3 + k), beside = unit([d[0] + n(0), d[1] + n(1), d[2] + n(2)]);
+  o[i] = l.land; o[i + 1] = l.range; o[i + 2] = l.rough; o[i + 3] = readAt(w.globe.warmth, A, d); o[i + 4] = readAt(w.globe.rain, A, beside);
+}
 
 interface Reach { a: V3; ab: V3; l2: number; za: number; zb: number; qa: number; qb: number }
 interface Lake { c: V3; r: number; z: number; deep: number; seed: number }

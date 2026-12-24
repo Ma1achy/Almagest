@@ -53,7 +53,8 @@ export function column(p: Planet, g: Globe, W: readonly Whirl[], d: V3, texelKm:
     const x = dot(d, w.e), y = dot(d, w.n), r = Math.hypot(x, y) / w.wide;
     if (r > 3.2 || dot(d, w.at) < 0) continue;
     const a = w.turn * Math.exp(-r * r * 0.7) / (0.35 + r), ca = Math.cos(a), sa = Math.sin(a), back: V3 = unit(add(scale(w.at, dot(d, w.at)), add(scale(w.e, ca * x - sa * y), scale(w.n, sa * x + ca * y))));
-    q = back;
+    // Whirls that overlap add their turning, and at its rim each fades to none: no cut in the cloud.
+    const fade = smooth(3.2, 2.4, r); q = unit(add(q, scale(add(back, scale(d, -1)), fade)));
     // Arms: a comma of cloud that winds out from the middle.
     const phi = Math.atan2(y, x) * Math.sign(-w.turn), arm = Math.cos(phi - 2.2 * Math.log(r + 0.12) - 1.2), core = Math.exp(-((r / (w.eye ? 0.7 : 0.55)) ** 2));
     deep = Math.max(deep, w.eye ? smooth(0.05, 0.12, r) * (core + 0.7 * smooth(0.1, 0.8, arm) * Math.exp(-((r / 1.3) ** 2))) : core * 0.8 + smooth(0.05, 0.75, arm) * Math.exp(-(((r - 0.8) / 0.75) ** 2)));
