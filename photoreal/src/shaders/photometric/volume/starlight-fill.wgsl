@@ -208,7 +208,7 @@ fn gather(@builtin(global_invocation_id) id: vec3u) {
   for (var i = 0u; i < nd.x; i++) {
     for (var j = 0u; j < nd.y; j++) {
       let dir = sf_dir(i, j, nd, toward);
-      var light: array<vec4f, 4>;
+      var light = array<vec4f, 4>(); // given its value: see tests/unit/loop-variables.test.ts
       var tau = 0.0;
       // Steps in proportion to the distance from here; for the stars also to
       // that from the centre of the galaxy, whose bulge is a cusp.
