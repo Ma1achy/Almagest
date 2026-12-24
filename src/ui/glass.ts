@@ -79,6 +79,8 @@ export class Glass {
     this.sizeKey = this.m.settings.size;
     this.m.touch(); this.ask();
   }
+  /** The window in dots, and points a dot is wide. */
+  grid() { return { W: this.dots.w, H: this.dots.h, each: this.each }; }
   private sizeKey = 0;
   private before: [number, number] | null = null;
   draw() {

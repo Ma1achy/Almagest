@@ -636,15 +636,13 @@ export function createSchema(session: RendererSession, actions: {
     write: value => session.applyQualityTier(value as typeof session.qualityTier)});
   add('systemBodies', 'Bodies of a star system', {range: [4, 32, 1], visibleWhen: () => !!session.starSystem?.system,
     read: () => session.starSystem.most, write: value => session.starSystem.setMost(Number(value))});
-  let developer = new URLSearchParams(globalThis.location?.search).get('dev') === '1';
-  add('developer', 'Developer tools', {transient: true, kind: 'diagnostic', read: () => developer, write: value => { developer = !!value; }});
   section = 'Diagnostics';
-  defaults = {kind: 'diagnostic', visibleWhen: () => developer, requires: 'developer'};
+  defaults = {kind: 'diagnostic'};
   o('shaderDebugMode', 'Shader view', {options: {Photometric: 0, 'Dust depth': 1, Transmission: 2, 'Level of detail': 3, Scattering: 6},
     write: value => { debug.shaderDebugMode = obs.shaderDebugMode = value as typeof debug.shaderDebugMode; }});
   d('showOctree', 'Octree');
   d('octreeChannel', 'Octree channel', {options: {Dust: 'dust', Gas: 'gas', 'Ionised gas': 'ionised', Stars: 'stars'},
-    visibleWhen: () => developer && debug.showOctree});
+    visibleWhen: () => debug.showOctree});
   d('showAxesAndDustBox', 'Galactic axes');
   return controls;
 }

@@ -3,8 +3,8 @@ import type { Progress, Step } from '../progress';
 
 const WORDS: Record<Step, string> = { load: 'Loading', make: 'Making the galaxy', prepare: 'Preparing' };
 const FIRST = ['load', 'make', 'prepare'] as const;
-/** Seconds each part of a start takes, and shaders the first picture needs, until this browser has measured its own. */
-const USUAL = { load: 4, make: 7.5, prepare: 5, shaders: 40 };
+/** Seconds each part of a start takes (`rest`: from the first whole picture until it stands still), and shaders the first picture needs, until this browser has measured its own. */
+const USUAL = { load: 4, make: 7.5, prepare: 5, rest: 3, shaders: 40 };
 type Measured = typeof USUAL;
 const KEY = 'almagest.start', ALMOST = .97;
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -12,7 +12,8 @@ export interface Bar { /** For a screen reader. */ word: string; share: number; 
 
 export class Wait {
   private steps = new Map<Step, Progress>();
-  /** begun: until the picture stands. full: until the screen has opened. */ private at: 'none' | 'begun' | 'full' = 'none';
+  /** begun: until the picture stands. rest: until it stands still. full: while the screen opens. */ private at: 'none' | 'begun' | 'rest' | 'full' = 'none';
+  private stood = 0; private measured?: Measured;
   /** A file that failed after the start. */ private late: Progress['failed'];
   private high = 0;
   private usual: Measured = USUAL; private began: Partial<Record<Step, number>> = {}; private ended: Partial<Record<Step, number>> = {};
@@ -36,9 +37,15 @@ export class Wait {
   /** The first whole picture is drawn behind the screen. */
   stands() {
     if (this.at !== 'begun') return;
-    const t = this.now(), took = (a = t, b = t) => Math.max(0, b - a) / 1000, m = { load: took(this.began.load, this.ended.load), make: took(this.began.make, this.ended.make), prepare: took(this.ended.load, t), shaders: this.steps.get('prepare')!.of };
+    const t = this.now(), took = (a = t, b = t) => Math.max(0, b - a) / 1000, m = { load: took(this.began.load, this.ended.load), make: took(this.began.make, this.ended.make), prepare: took(this.ended.load, t), rest: this.usual.rest, shaders: this.steps.get('prepare')!.of };
     try { this.store?.setItem(KEY, JSON.stringify(m)); } catch { /* next time as usual */ }
+    this.measured = m; this.stood = t; this.at = 'rest';
+  }
+  /** It stands still, and the screen begins to open: only now is the bar full. */
+  opens() {
+    if (this.at !== 'rest') return;
     this.at = 'full';
+    if (this.measured) { this.measured.rest = Math.max(0, this.now() - this.stood) / 1000; try { this.store?.setItem(KEY, JSON.stringify(this.measured)); } catch { /* next time as usual */ } }
   }
   /** The file that failed is not needed any more. True when that was still said. */
   forget() { const was = !!this.late; this.late = undefined; return was; }
@@ -46,7 +53,7 @@ export class Wait {
   stop() { this.at = 'none'; this.steps.clear(); this.late = undefined; }
   private part(p: Progress) { const of = p.step === 'prepare' ? Math.max(p.of, this.usual.shaders) : p.of; return of > 0 ? Math.min(1, Math.max(0, p.done / of)) : 1; }
   private reached() {
-    const all = [...this.steps.values()], sum = all.reduce((n, p) => n + this.usual[p.step], 0) || 1;
+    const all = [...this.steps.values()], sum = all.reduce((n, p) => n + this.usual[p.step], this.usual.rest) || 1;
     return Math.min(ALMOST, all.reduce((n, p) => n + this.usual[p.step] * this.part(p), 0) / sum);
   }
   /** What is drawn now, or nothing. */
@@ -54,6 +61,8 @@ export class Wait {
     if (this.late) return { word: '', share: 0, failed: this.late };
     if (this.at === 'none') return null;
     const all = [...this.steps.values()], failed = all.find(p => p.failed)?.failed, p = failed ? undefined : all.find(p => p.done < p.of);
+    // How far a picture is from rest nobody can say: this last part goes by the time it took before, ever more slowly, and never to the end.
+    if (this.at === 'rest') return { word: WORDS.prepare, share: this.high + (ALMOST - this.high) * (1 - Math.exp(-(this.now() - this.stood) / 1000 / Math.max(.5, this.usual.rest))) };
     return this.at === 'full' ? { word: WORDS.prepare, share: 1 } : { word: WORDS[p?.step ?? 'prepare'], share: this.high, failed };
   }
 }
