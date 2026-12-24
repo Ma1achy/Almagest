@@ -9,6 +9,7 @@ import { bindCamera, instrumentFor, placeTarget } from '../core/camera-state';
 import { luminosityDistanceMpc } from '../photometric/scene/cosmology';
 import { flightFrames } from '../photometric/scene/frames';
 import { systemFrames, type BodyScene } from '../photometric/body/scene';
+import { StarSystemHost } from './star-system';
 import { galaxyScale, renderGrid } from '../photometric/scene/units';
 import { INITIAL_SCENARIO } from '../photometric/generated/config';
 // One renderer session: the GPU device and renderer, plus the scene, camera and instrument state
@@ -207,6 +208,34 @@ export class RendererSession {
     return new RendererSession(renderer, backend, state, scenarioId);
   }
 
+  /** The scene's place among the galaxies of the catalogue (session/universe.ts), while `obs.universeSky` is on. */
+  universe: import('./universe').Universe | null = null;
+  private universeAsked = false;
+  /** Follows the switch. The code and its workers load with the first use. */
+  private followUniverse(dt: number, fly: FlyInputState): void {
+    const on = !!this.obs.universeSky && typeof Worker !== 'undefined';
+    if (on !== this.universeAsked) {
+      this.universeAsked = on;
+      if (!on) { this.universe?.close(); this.universe = null; delete this.obs.universeAt; }
+      else void import('./universe').then(async ({ openUniverse }) => {
+        const u = await openUniverse(this, this.obs.universeAt);
+        if (this.universeAsked && !this.universe) this.universe = u; else u.close();
+      }).catch((e: unknown) => console.error('The catalogue cannot be opened; the painted sky stays.', e));
+    }
+    // A link or an undone step names another galaxy.
+    if (this.universe?.elsewhere()) { this.universe.close(); this.universe = null; this.universeAsked = false; return; }
+    this.universe?.tick(dt, fly);
+  }
+
+  /** A system made from a seed or a star of the galaxy (star-system.ts); none until one is opened. */
+  readonly starSystem = new StarSystemHost(this);
+  /** Its bodies in the frames of the camera; in the picture only when `shown`. */
+  showSystem(scene: BodyScene, shown: boolean): void {
+    this.renderer.bodies = shown ? scene : null;
+    this.system = systemFrames(scene);
+    ride(this.camera, this.flightFrames());
+    this.markDirty();
+  }
   /** Put a star system in the scene, or take it out. */
   setBodies(scene: BodyScene | null): void {
     this.renderer.bodies = scene;
@@ -335,6 +364,7 @@ export class RendererSession {
       this.setObs(specObsPatch);
     }
     bindCamera(camera,params,obs);
+    this.universe?.edited();
     this.markDirty();
   }
 
@@ -570,10 +600,15 @@ export class RendererSession {
     }
 
     if (this.camera.mode === 'fly') {
+      // Between galaxies the way to the nearest sets the pace.
+      const pace = this.universe?.pace() ?? 1, speed = this.camera.flySpeed;
+      if (pace > 1) this.camera.flySpeed = (speed ?? 1.8) * pace;
       const moved = stepFlyCamera(this.camera, fly, dtSec, this.renderer.getStructureAnchors(),
         this.flightFrames());
+      if (pace > 1) this.camera.flySpeed = speed;
       if (moved) this.dirty = true;
     }
+    this.followUniverse(dtSec, fly);
     return timelineMoved;
   }
 
@@ -596,7 +631,7 @@ export class RendererSession {
   private lightShare(now: number, snapshot: boolean): number {
     const seconds = this.frameSeconds === undefined ? Math.min(.1, Math.max(0, now - this.lastDrawn) / 1000) : this.dirty ? this.frameSeconds : 0;
     this.lastDrawn = now;
-    const key = JSON.stringify([this.obs, this.activeScenario?.id, !!this.renderer.bodies]), from = this.lightCamera;
+    const key = JSON.stringify([this.obs, this.activeScenario?.id, !!this.renderer.bodies && !this.starSystem?.system]), from = this.lightCamera;
     const cut = snapshot || key !== this.lightKey || !from || jumped(from, this.camera, this.flightFrames()) ||
       (this.lightCut && this.refining && cameraViewKey(from) === cameraViewKey(this.camera));
     this.lightKey = key;
@@ -620,6 +655,7 @@ export class RendererSession {
   }
 
   frame(now: number, snapshot = false): FrameTelemetry | null {
+    if (this.starSystem?.system && (this.dirty || snapshot)) this.starSystem.update();
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
     const metering = film ? this.obs.filmAutomatic : this.obs.exposureProgram && this.obs.exposureProgram!=='M';
     if (!(this.wantsFrame(now) || snapshot)) {

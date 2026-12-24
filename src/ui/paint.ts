@@ -1,11 +1,12 @@
 /** Draws the interface into its field of dots and lists what can be pressed, where. Everything in dots; the same for tests and browsers. */
 import { ICONS, type Icon } from './dots';
 import type { ActionId } from '../controls/actions';
-import { AMBER, BLACK, DIM, GREEN, GREY, WHITE, fit, ink, measure, type Box, type Dots } from './screen';
+import { AMBER, BLACK, DIM, FAINT, GREEN, GREY, WHITE, fit, ink, measure, type Box, type Dots } from './screen';
 import { MARKS, MODES, type Digicam, type Dir } from './digicam';
 import type { Engine } from './engine';
 import type { Row } from './rows';
 import * as say from './say';
+import type { Bar } from './wait';
 import { add, cross, dot, len, unit, type V3 } from './travel';
 
 export interface Zone extends Box {
@@ -16,34 +17,36 @@ export interface Zone extends Box {
   /** Turned by the wheel of a mouse. */ list?: boolean;
 }
 export interface Laid { zones: Zone[]; list: Box | null; /** What a screen reader is told. */ said: string }
-const FAINT = ink('#c3cbc8', .55), RED = ink('#ff5a4a'), LEAF = ink('#4fe06a'), BLUE = ink('#5a9cff');
+const RED = ink('#ff5a4a'), LEAF = ink('#4fe06a'), BLUE = ink('#5a9cff');
 
 const RING = 40;
-export interface Frame { W: number; H: number; cx: number; cy: number; right: number; top: number; bottom: number; narrow: boolean }
+export interface Frame { W: number; H: number; cx: number; cy: number; /** Where lists end at the right. */ right: number; /** Where short words at the top do. */ edge: number; top: number; bottom: number; narrow: boolean }
 export function frameOf(W: number, H: number): Frame {
   const narrow = W < 330, low = H < 330, side = narrow ? 52 : 56;
-  return { W, H, cx: W - side, cy: H - (low ? 52 : 56), right: W - (narrow ? 10 : 45), top: low ? 42 : narrow ? 60 : Math.min(102, Math.round(H * .22)), bottom: H - (low ? 14 : 118), narrow };
+  const beside = low && !narrow, edge = W - (narrow ? 10 : 45);
+  // Too low for lists above the wheel: they stand to the left of it and its four signs.
+  return { W, H, cx: W - side, cy: H - (low ? 52 : 56), right: beside ? W - side - 108 : edge, edge, top: low ? 46 : narrow ? 60 : Math.min(102, Math.round(H * .22)), bottom: H - (beside ? 38 : narrow ? 136 : 118), narrow };
 }
 
 export function paint(d: Dots, m: Digicam): Laid {
-  d.clear();
+  d.clear(); d.pale = !!m.engine?.pale;
   const laid: Laid = { zones: [], list: null, said: '' }, f = frameOf(d.w, d.h), e = m.engine;
   if (m.running) { running(d, m, f, laid); d.finish(); return laid; }
   if (m.fault) { fault(d, m, f, laid); d.finish(); return laid; }
   if (m.hidden) { if (m.said) { const k = m.sign('hide'); cap(d, k, f.W - 34 - measure(k) + 5, f.H - 20); d.text('Show', f.W - 22, f.H - 18); } laid.zones.push({ id: 'show', label: 'Show the interface', x: f.W - 40, y: f.H - 28, w: 40, h: 28, act: () => m.act('hide') }); d.finish(); return laid; }
   if (e) {
     if (e.mapped) chart(d, m, e, f);
-    else { if (m.settings.marks && (e.trip || m.mode === 'fly' || m.mode === 'walk' || m.mode === 'orbit' && e.system) && !m.page) marks(d, m, e, f); if (m.corners) corners(d, e); }
+    else { if (m.settings.marks && (e.trip || m.mode === 'fly' || m.mode === 'walk' || m.mode === 'orbit' && e.system) && !m.page) marks(d, m, e, f); if (m.corners && !m.page) corners(d, e); }
     if (m.measure) ruler(d, m, e, f);
     if (m.awake && m.mode === 'camera' && !m.page && !m.measure && !e.mapped) finder(d, m, f, laid);
     if (m.awake && m.mode === 'light' && !m.page && !m.measure && !e.mapped) gauge(d, m, e, f, laid);
-    if (m.awake && m.mode === 'time' && !m.page && !m.measure && !e.mapped && e.time().kind !== 'none') d.textEnd(e.time().text, f.right, f.top, e.time().playing ? GREEN : WHITE);
+    if (m.awake && m.mode === 'time' && !m.page && !m.measure && !e.mapped && e.time().kind !== 'none') d.textEnd(e.time().text, f.edge, f.top, e.time().playing ? GREEN : WHITE);
     if (m.looking) facts(d, e, f);
   }
   if (m.page && !e?.mapped) list(d, m, f, laid);
   wheel(d, m, f, laid);
-  bottom(d, m, f, laid);
-  laid.said = [m.told?.text, ...m.state()].filter(Boolean).join(', ');
+  bottom(d, m, f, laid); const bar = m.wait.bar; if (bar) waiting(d, m, bar, f, laid);
+  laid.said = [m.told?.text, bar?.failed ? bar.failed.file + ' did not load' : bar?.word, ...m.state()].filter(Boolean).join(', ');
   d.finish();
   return laid;
 }
@@ -103,7 +106,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   };
   if (!m.awake) {
     if (m.told) { const t = m.told; d.textEnd(t.text, f.cx - 16, f.cy - 3, t.colour === 'green' ? GREEN : t.colour === 'amber' ? AMBER : WHITE); }
-    else if (!e && m.starting) d.textEnd(m.starting, f.cx - 16, f.cy - 3);
+    else if (!e && m.starting && !m.wait.bar) d.textEnd(m.starting, f.cx - 16, f.cy - 3);
     return;
   }
   if (m.question) bits.push(words(m.question, AMBER));
@@ -220,7 +223,7 @@ function gallery(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: 
 
 /** The stages one under the other, a picture of the light after each, and the line it goes along. */
 function path(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: number, z: Zone[]) {
-  const p = m.page!, h = 28, w = 40, X = f.right - w - 12, fits = Math.max(1, Math.floor((foot - top) / h)), left = Math.max(8, X - 150), mid = X + w / 2;
+  const p = m.page!, h = Math.min(28, Math.max(18, Math.floor((foot - top) / rows.length))), two = h >= 26, w = Math.round((h - 4) * 5 / 3), X = f.right - w - 12, fits = Math.max(1, Math.floor((foot - top) / h)), left = Math.max(8, X - 150), mid = X + w / 2;
   if (p.row < p.top) p.top = p.row; if (p.row >= p.top + fits) p.top = p.row - fits + 1;
   p.top = Math.min(Math.max(0, p.top), Math.max(0, rows.length - fits));
   const at = (i: number) => top + (i - p.top) * h, shown = (i: number) => i >= p.top && i < p.top + fits, past = rows.findIndex(r => r.held);
@@ -230,18 +233,20 @@ function path(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: num
     d.frame(X, y, w, h - 4, on ? WHITE : r.held ? DIM : FAINT);
     if (on) d.frame(X - 2, y - 2, w + 4, h, WHITE);
     if (i && i !== past && i - 1 !== past) d.rect(mid, y - 4, 1, 4, GREEN);
-    if (r.name.length) { const nw = measure(r.name); if (on) { d.rect(X - 10 - nw, y + 1, nw + 6, 12, WHITE); d.text(r.name, X - 7 - nw, y + 3, BLACK); } else d.textEnd(r.name, X - 7, y + 3, c); }
-    if (r.text) d.textEnd(fit(r.text, X - 7 - left), X - 7, y + 14, r.held ? DIM : GREY);
+    // Name over value, or beside it where there is less room.
+    const Y = y + (two ? 3 : Math.floor((h - 12) / 2)), nw = measure(r.name), value = r.text ? fit(r.text, X - 7 - left - (two ? 0 : nw + 8)) : '', end = X - 7 - (two || !value ? 0 : measure(value) + 6);
+    if (on) { d.rect(end - nw - 3, Y - 2, nw + 6, 12, WHITE); d.text(r.name, end - nw, Y, BLACK); } else d.textEnd(r.name, end, Y, c);
+    if (value) d.textEnd(value, X - 7, two ? y + 14 : Y, r.held ? DIM : GREY);
     z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x: left, y: y - 1, w: X + w - left, h: h - 1, on: on, act: () => { const again = m.page!.row === i; m.choose(i); if (again) m.press('set'); } });
   }
   // Past what bends it: round the outside, from the one before to the one after.
   if (past > 0 && shown(past - 1) && shown(past)) {
-    const x = X + w + 6, a = at(past - 1) + 12, b = shown(past + 1) ? at(past + 1) + 12 : at(past) + h - 4;
+    const x = X + w + 6, half = Math.floor((h - 4) / 2), a = at(past - 1) + half, b = shown(past + 1) ? at(past + 1) + half : at(past) + h - 4;
     d.rect(X + w, a, 7, 1, GREEN); d.rect(x, a, 1, b - a + 1, GREEN); if (shown(past + 1)) d.rect(X + w, b, 7, 1, GREEN);
   }
   // The one line that can be laid otherwise is taken hold of beside its stage.
   const i = rows.findIndex(r => r.id === 'step-Propagation');
-  if (i >= 0 && shown(i)) { const y = at(i) + 9; if (past < 0) { d.rect(X + w + 4, y, 5, 5, DIM); d.rect(X + w + 5, y + 1, 3, 3, BLACK); } z.push({ id: 'pass-by', label: past < 0 ? 'Lead the light past the lens' : 'Lead the light through the lens', x: X + w + 1, y: y - 8, w: 12, h: 22, act: () => { m.choose(i); rows[i]!.remove!(); } }); }
+  if (i >= 0 && shown(i)) { const y = at(i) + Math.floor((h - 9) / 2); if (past < 0) { d.rect(X + w + 4, y, 5, 5, DIM); d.rect(X + w + 5, y + 1, 3, 3, BLACK); } z.push({ id: 'pass-by', label: past < 0 ? 'Lead the light past the lens' : 'Lead the light through the lens', x: X + w + 1, y: at(i), w: 12, h: h - 1, act: () => { m.choose(i); rows[i]!.remove!(); } }); }
 }
 
 // ---------------------------------------------------------------- light
@@ -292,7 +297,8 @@ function gauge(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid) {
 
 function finder(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const x = Math.round(f.W * .12), y = Math.round(f.H * .14), w = f.W - 2 * x, h = f.H - 2 * y, c = m.taking ? GREEN : WHITE;
-  if (!f.narrow) for (const [X, Y, a, b] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1]] as const) { d.line(X, Y, X + 14 * a, Y, c); d.line(X, Y, X, Y + 14 * b, c); }
+  // A low window has no room for its corners beside the words.
+  if (!f.narrow && f.right === f.edge) for (const [X, Y, a, b] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1]] as const) { d.line(X, Y, X + 14 * a, Y, c); d.line(X, Y, X, Y + 14 * b, c); }
   const rows = m.quick(), top = f.top, meters = rows.some(r => r.share !== undefined), end = meters ? f.right - METER - 8 : f.right, left = Math.max(8, f.right - 230);
   rows.forEach((r, i) => {
     const Y = top + i * ROW, on = i === m.quickRow;
@@ -316,7 +322,7 @@ function finder(d: Dots, m: Digicam, f: Frame, laid: Laid) {
 
 function facts(d: Dots, e: Engine, f: Frame) {
   const lines = [e.name(), ...e.facts()];
-  lines.forEach((t, i) => d.textEnd(fit(t, f.right - 10), f.right, f.top + i * 13, i ? GREY : WHITE));
+  lines.forEach((t, i) => d.textEnd(fit(t, f.edge - 10), f.edge, f.top + i * 13, i ? GREY : WHITE));
 }
 const toDots = (d: Dots, e: Engine, p: readonly number[]): [number, number] => { const c = e.session.camera; return [p[0]! * d.w / c.width, p[1]! * d.h / c.height]; };
 function corners(d: Dots, e: Engine) {
@@ -399,7 +405,7 @@ function chart(d: Dots, m: Digicam, e: Engine, f: Frame) {
     scaleBar(d, e, 10, d.h - 24);
   }
   const p = m.mapPick;
-  if (p) { d.textEnd(p.name, f.right, f.top); d.textEnd(p.id && p.distance < .01 * e.sphere(p.id)!.radiusM ? 'Here' : say.length(p.distance) + ' from you', f.right, f.top + 13, GREY); }
+  if (p) { d.textEnd(p.name, f.edge, f.top); d.textEnd(p.id && p.distance < .01 * e.sphere(p.id)!.radiusM ? 'Here' : say.length(p.distance) + ' from you', f.edge, f.top + 13, GREY); }
 }
 
 // ---------------------------------------------------------------- faults and long runs
@@ -411,6 +417,19 @@ function fault(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   lines.forEach((t, i) => d.textEnd(fit(t, f.W - 20), x, y + i * 12, AMBER));
   if (m.fault!.retry) { const again = m.fault!.label ?? 'Try again', w = measure(again); d.rect(x - w - 4, f.H - 26, w + 8, 13, WHITE); d.text(again, x - w, f.H - 23, BLACK); laid.zones.push({ id: 'retry', label: again, x: x - w - 6, y: f.H - 30, w: w + 12, h: 20, act: () => m.fault?.retry?.() }); }
   laid.said = m.fault!.text;
+}
+/** How far something is that is waited for: beside the sign at rest, under the bottom line otherwise. */
+function waiting(d: Dots, m: Digicam, b: Bar, f: Frame, laid: Laid) {
+  const rest = !m.awake, left = !rest && f.narrow, w = b.small ? 40 : f.narrow ? 64 : 90, right = rest ? f.cx - 16 : f.cx - 66, y = rest ? f.cy - 3 + (m.told ? 14 : 0) : f.H - 14, x = left ? 8 : right - w;
+  if (b.failed) {
+    const again = measure('Retry'), most = left ? f.cx - 66 : right - again - 14, full = b.failed.file + ' did not load', text = measure(full) > most ? 'A file did not load' : full, at = left ? 8 : right - again - 10 - measure(text), X = left ? 12 : right - again;
+    d.text(text, at, left ? y - 15 : y, AMBER); d.rect(X - 4, y - 3, again + 8, 13, WHITE); d.text('Retry', X, y, BLACK);
+    laid.zones.push({ id: 'retry-file', label: 'Retry', x: X - 6, y: y - 6, w: again + 12, h: 19, act: b.failed.retry }); return;
+  }
+  if (b.small) d.rect(x, y + 3, w, 2, DIM); else d.frame(x, y + 1, w, 6, WHITE);
+  if (b.small) d.rect(x, y + 3, Math.round(w * b.share), 2, GREEN); else d.rect(x + 2, y + 3, Math.round((w - 4) * b.share), 2, GREEN);
+  const said = b.word + (b.amount ? ' ' + b.amount : '');
+  if (left) d.text(fit(said, f.cx - 66), x, y - 11); else d.textEnd(fit(said, x - 12), x - 6, y);
 }
 function running(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const r = m.running!, w = Math.min(200, f.W - 20), x = f.W - 10 - w, y = f.H - 34;

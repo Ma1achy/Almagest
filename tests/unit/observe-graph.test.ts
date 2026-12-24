@@ -1,5 +1,6 @@
 import {filmDevice} from '../../src/photometric/film/device';
 import {choices} from '../../src/ui/device-picker';
+import {createSchema} from '../../src/ui/schema';
 import {cameraEye,cameraFocalPx,cameraFrame,cameraScalePx,enterFlyFromOrbit} from '../../src/core/camera';
 import {bindCamera,migrateCameraV1,restoreCamera} from '../../src/core/camera-state';
 import {hardware} from '../../src/graph/hardware';
@@ -133,7 +134,7 @@ it('frames the field and resets the creative look when leaving Cinematic',()=>{
 
 it('assigns the 42 inventory controls once and omits merged and retired widgets',()=>{
   const ids=graph(library[0]!).nodes.flatMap(n=>n.controls);
-  const added=['unlockOptics','zoomLens','gainEPerAdu','compactBackground','enableForegroundStars','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
+  const added=['unlockOptics','zoomLens','gainEPerAdu','compactBackground','universeSky','enableForegroundStars','iso','focalLength_mm','fullWellElectrons','readNoiseElectrons','halphaNarrowbandWeight'];
   const moved=ids.filter(id=>!added.includes(id));
   expect(moved).toHaveLength(42);
   expect(new Set(moved).size).toBe(42);
@@ -264,4 +265,13 @@ it('offers a visit angle only on rotator-equipped devices',()=>{
   expect(controls('hsc_gri')).toContain('rotatorDeg');
   expect(controls('kids_gri')).toContain('rotatorDeg');
   expect(controls('hst_acs_bvi')).not.toContain('rotatorDeg');
+});
+
+it('has a place for every control: the page builds its panel at once and stops at one without',()=>{
+  // The engine behind the panel is a stand-in that answers everything with itself.
+  const anything:any=new Proxy(()=>anything,{get:(_,k)=>k===Symbol.toPrimitive?()=>0:k===Symbol.iterator?function*(){}:anything});
+  const controls=createSchema(Object.assign(session(),{renderer:anything}),anything);
+  const drawn=controls.find(c=>c.id==='drawn');
+  expect(drawn?.section).toBe('Display');
+  expect(controls.filter(c=>!c.section).map(c=>c.id)).toEqual([]);
 });

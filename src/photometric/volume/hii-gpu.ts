@@ -48,8 +48,8 @@ interface Slot { x: number; y: number; n: number; region: Region | null }
 
 
 const mixRow = (c: HiiCluster) => { const m = lineMix(c); return [m.high, m.low, m.edge, m.mean]; };
-/** [S II] over the reference region's, over its mean share; mean share of the [N II] zone; ionised density (cm^-3) those stand for; that of clumps too fine to see over the march's own. */
-const rimRow = (c: HiiCluster) => { const m = lineMix(c); return [m.rim / RIM_MEAN, m.meanLow, m.n, m.unseen]; };
+/** [S II] over the reference region's, over its mean share; mean share of the [N II] zone. */
+const rimRow = (c: HiiCluster) => { const m = lineMix(c); return [m.rim / RIM_MEAN, m.meanLow, 0, 0]; };
 
 /** How much a region shows from an eye (its galaxy's local units): the root of its light times the area it covers there. */
 export function regionScore(r: Pick<Region, 'c' | 'radius' | 'pc'>, eye: V3) {
@@ -97,7 +97,7 @@ export function* hiiSceneSteps(galaxies: { ctx: GalaxyStructureContext; kept: nu
   /** What a node's sum counts of a region (prims.ts). */
   const summed = (r: Lit, own: boolean): RegionLight => {
     const m = lineMix(r.c), g = r.c.gather, used = 0.7 * r.c.q / 1e49 * ABSORBED * LINE;
-    return { at: r.c.centre, light: [m.high * used, used, m.edge * used, m.rim * used, r.stars * r.core], radius: r.radius / r.pc, core: CLUSTER_PC / r.pc, own,
+    return { at: r.c.centre, light: [m.high * used, used, m.low * used, m.rim * used, r.stars * r.core], radius: r.radius / r.pc, core: CLUSTER_PC / r.pc, own,
       from: Math.max(Math.min(r.rMax, 4 * r.radius) / 3, g ? 0.12 * g.reach : 0, r.c.cloudGas ? 1e30 : 0) / r.pc };
   };
   yield;

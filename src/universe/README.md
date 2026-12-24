@@ -5,4 +5,6 @@
 - `det.ts`: exp, log, sin and cos with the same bits on every machine.
 - `kernels.wasm.ts` is built by `tools/objects/universe/build-kernels.mjs`; do not edit it.
 
-The engine uses the clock today. The catalogue is tested but not yet drawn. Design: [`docs/universe-architecture.md`](../../docs/universe-architecture.md).
+- `sky.ts`, `store.ts`: the catalogue as rows of the engine's sky, and its tiles kept in the browser ([`docs/ports/port-universe.md`](../../docs/ports/port-universe.md)).
+
+The engine uses the clock always, the catalogue with the switch `universeSky`. Design: [`docs/universe-catalogue.md`](../../docs/universe-catalogue.md).

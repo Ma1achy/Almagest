@@ -1,0 +1,20 @@
+/** The head of an item: what the engine tells the shader about it each frame. A kind reads it as `it`. */
+import { RowLayout } from '../rows';
+
+export const HEAD = new RowLayout({ fixed: {
+  /** Its origin from the eye, m, on the view's axes (right, down the picture, back). */
+  at: 'vec3f',
+  /** First word of the kind's own row: K_read(it.row). */
+  row: 'u32',
+  /** The item's axes on the view's. */
+  x: 'vec3f', made: 'u32',
+  y: 'vec3f', level: 'u32',
+  z: 'vec3f', item: 'u32',
+  /** Straight up, on the item's axes. `body`: the world it stands on, a row of the spheres. */
+  up: 'vec3f', body: 'u32',
+  /** What moves past it, m/s on the item's axes (field `medium`), and how warm it is, K. */
+  wind: 'vec3f', kelvin: 'f32',
+  /** Height of its origin over the sphere, km; radius that holds it, m. */
+  rise_km: 'f32', reach: 'f32',
+} });
+export const headCode = () => HEAD.wgsl('head', 'Head');

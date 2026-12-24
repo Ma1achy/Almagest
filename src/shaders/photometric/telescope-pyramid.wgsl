@@ -18,7 +18,7 @@ struct PyramidParams {
   coarsePadCells: i32,
   fullRadius: u32,
   coreRadius: u32,
-  flags: u32,          // bit0: hasProlong, bit1: accumulate, bit2: clampPos, bit3: copyAlpha, bit4: hasBrightGather
+  flags: u32,          // bit0: hasProlong, bit1: accumulate, bit2: clampPos, bit3: copyAlpha, bit4: hasBrightGather, bits5-6: log2 of the mass table's wing stride
   hfRadius: u32,
   coarseSize: vec2<u32>,
   coarseStride: u32,
@@ -66,21 +66,28 @@ fn prefixAt(p: vec2<u32>, ch: u32, side: u32) -> f32 {
   return sumsTable[(ch * side + p.y) * side + p.x];
 }
 
+// The mass tables keep whole pixels within SUMS_CORE of the kernel's centre and
+// cells of 2^shift pixels beyond (telescope-pyramid.ts buildSumsTable). Node of
+// the boundary below kernel offset b; in the wings, the next one toward the core.
+const SUMS_CORE: i32 = 64;
+fn massNode(b: i32, r: i32, shift: u32) -> i32 {
+  var n = b + r;
+  if (shift > 0u && b < -SUMS_CORE) { n = r - SUMS_CORE - ((-SUMS_CORE - b) >> shift); }
+  if (shift > 0u && b > SUMS_CORE + 1) { n = r + SUMS_CORE + 1 + ((b - SUMS_CORE - 1) >> shift); }
+  return clamp(n, 0, 2 * r + 1);
+}
+
 fn edgeMass3(idx: vec2<i32>) -> vec3<f32> {
   let r = i32(cfg.fullRadius);
-  let stride2 = (cfg.flags & 32u) != 0u;
-  let sx = select(idx.x, idx.x >> 1, stride2);
-  let sy = select(idx.y, idx.y >> 1, stride2);
-  let w = select(i32(cfg.srcSize.x), (i32(cfg.srcSize.x) + 1) >> 1, stride2);
-  let h = select(i32(cfg.srcSize.y), (i32(cfg.srcSize.y) + 1) >> 1, stride2);
+  let shift = (cfg.flags >> 5u) & 3u;
+  let end = vec2<i32>(cfg.srcSize) - idx;
+  let lo = vec2<u32>(vec2<i32>(massNode(-idx.x, r, shift), massNode(-idx.y, r, shift)));
+  let hi = vec2<u32>(vec2<i32>(massNode(end.x, r, shift), massNode(end.y, r, shift)));
+  let side = 2u * cfg.fullRadius + 2u;
   // Fast path: interior pixels receive the full kernel mass with zero table reads.
-  if (sx >= r && sx < w - r && sy >= r && sy < h - r) {
+  if (all(lo == vec2<u32>(0u)) && all(hi == vec2<u32>(side - 1u))) {
     return cfg.interiorMass.xyz;
   }
-  let side = 2u * cfg.fullRadius + 2u;
-  let sp = vec2<i32>(sx, sy);
-  let lo = vec2<u32>(max(vec2<i32>(0), vec2<i32>(r) - sp));
-  let hi = vec2<u32>(min(vec2<i32>(2 * r + 1), vec2<i32>(w, h) + vec2<i32>(r) - sp));
   var m = vec3<f32>(0.0f);
   for (var c = 0u; c < 3u; c = c + 1u) {
     let diff = prefixAt(lo, c, side) - prefixAt(vec2<u32>(lo.x, hi.y), c, side);

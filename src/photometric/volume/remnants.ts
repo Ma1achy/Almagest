@@ -59,7 +59,7 @@ const unit = (seed: number, i: number, l: number): V3 => {
 /** Whole number whose mean is x, from one random number. */
 const count = (x: number, u: number) => Math.floor(x) + (u < x - Math.floor(x) ? 1 : 0);
 
-export function remnants(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], mean: SceneMean): RemnantPopulation {
+export function remnants(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly ObRootDonor[], mean: SceneMean, onShare?: (share: number) => void): RemnantPopulation {
   const seed = (gas.frame.params.seed ^ 0x5e4a) >>> 0, pc = 1 / (1000 * gas.kpcPerUnit), shells: Shell[] = [];
   const field = sceneField(dust), out: RemnantPopulation = { shells, ccRate: 0, iaRate: 0, optical: 0, hidden: 0, windBubbles: 0, photons: 0 };
   // Gas around a blast: the disc's mean, part of it the smooth warm gas that fills the space between the clouds (0.3 [A]),
@@ -158,7 +158,9 @@ export function remnants(gas: AnalyticDiscGas, dust: SceneDust, donors: readonly
 
   // Core collapse, in the clusters whose stars of 8-100 Msun are dying now.
   const blown: { at: V3; radius: number }[] = [];
+  let done = 0;
   for (const d of donors) {
+    onShare?.(done++ / donors.length);
     const slot = 65537 * d.id.candidateIndex + 257 * (d.id.generation ?? 0);
     if (d.ageMyr >= CC_FROM && d.ageMyr < CC_UNTIL) {
       const rate = CC_PER_MSUN * d.birthMsun / ((CC_UNTIL - CC_FROM) * 1e3);   // per kyr

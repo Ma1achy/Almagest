@@ -5,6 +5,7 @@ import type { ProceduralGalaxyParams } from '../types';
 import { GalaxyPotential, type GalaxyInput } from './potential';
 import { abundanceMatch, spiralHaloMass } from './halo';
 import { SCENE_RD } from './units';
+import { starAges } from './star-ages';
 
 /** Gyr since the Milky Way's bar formed, 8 +- 1 (Sanders+2024 arXiv:2311.00035); taken for bars with no measured age. */
 export const BAR_AGE = 8;
@@ -172,7 +173,7 @@ export function lightOfMass(p: ProceduralGalaxyParams, stellarMass: number) {
 const budgets = new Map<string, ReturnType<typeof solveBudget>>();
 /** Stellar mass and light shares of a scene from its r light: the inverse of `lightOfMass`. */
 export function stellarBudget(p: ProceduralGalaxyParams) {
-  const key = [p.intrinsicLum1e6LsunR, p.bulge, p.knots, p.gasFraction, p.molecularFraction, p.starFormationRate, p.quenchRadius, p.seed].join();
+  const key = [p.intrinsicLum1e6LsunR, p.bulge, p.knots, p.gasFraction, p.molecularFraction, p.starFormationRate, p.quenchRadius, p.seed, ...(p.ages ?? [])].join();
   let found = budgets.get(key);
   if (!found) {
     if (budgets.size > 64) budgets.clear();
@@ -181,6 +182,13 @@ export function stellarBudget(p: ProceduralGalaxyParams) {
   return found;
 }
 function solveBudget(p: ProceduralGalaxyParams) {
+  // A galaxy with a known history (the census's record) brings its mass and the ages of its light with it.
+  const known = p.intrinsicLum1e6LsunR > 0 && starAges(p);
+  if (known) {
+    const bulgeFraction = Math.max(0, Math.min(1, p.bulge)), light = p.intrinsicLum1e6LsunR * 1e6, stellarMass = known.massPerLight * light;
+    const bulgeLight = Math.min(.999, known.spheroid.share), recentLight = Math.min(1 - bulgeLight, known.layers.slice(0, 3).reduce((t, l) => t + l.share, 0));
+    return { stellarMass, bulgeFraction, bulgeLight, recentLight, activity: lightOfMass(p, stellarMass).activity, discML: (1 - bulgeFraction) * stellarMass / ((1 - bulgeLight) * light) };
+  }
   // Dark calibration scenes still need a finite coordinate frame.
   const target = p.intrinsicLum1e6LsunR * 1e6;
   let stellarMass = Math.max(1, 1.5 * target), at = lightOfMass(p, stellarMass);

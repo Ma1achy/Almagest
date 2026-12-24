@@ -15,14 +15,17 @@ export interface PyramidTransfer {
   coreRadii: number[];
   /** Packed 64x64 OTFs (3 * 33 * 64 * 2 floats) per conv64Rgb level. */
   otfs64: Float32Array<ArrayBuffer>[];
-  /** Optional 512x512 Stockham OTF (3 * 257 * 512 * 2 floats) for coarsest level when rcCoarsest > 20. */
+  /** Size N of the coarsest level's Stockham FFT: 512 or 1024. */
+  stockhamN: number;
+  /** Optional N x N Stockham OTF (3 * (N/2 + 1) * N * 2 floats) for coarsest level when rcCoarsest > 20. */
   stockhamOtf?: Float32Array<ArrayBuffer>;
   /** Exact inside-frame mass table for K_AA (3 * (2*sumsRadius + 2)^2 floats). */
   sumsAA: Float32Array<ArrayBuffer>;
   /** Exact inside-frame mass table for untrimmed K (3 * (2*sumsRadius + 2)^2 floats). */
   sumsExact: Float32Array<ArrayBuffer>;
-  /** 1 for R <= 1150; 2 for R > 1150 so sums buffers stay well below 128 MiB. */
+  /** Pixels per cell beyond SUMS_CORE: 1 for R <= 1150, then 2, 4 or 8 so the tables stay well below 128 MiB. */
   sumsStride: number;
+  /** Cells each side of the central one: SUMS_CORE + ceil((R - SUMS_CORE) / sumsStride). */
   sumsRadius: number;
   /** Full interior mass of K_AA per band (used for fast interior bypass in shader). */
   interiorMassAA: [number, number, number];
@@ -37,6 +40,17 @@ export interface PyramidTransfer {
 
 const MAX_HF_RADIUS = 1600; // 3 * (2*1600+1)^2 * 4 = 122.96 MB < 128 MiB default WebGPU limit
 const MAX_FULL_SUMS_RADIUS = 1150; // 3 * (2*1150+2)^2 * 4 = 63.6 MB < 128 MiB
+/** Coarser tables keep whole pixels this far from the kernel's centre (SUMS_CORE in the shaders). */
+export const SUMS_CORE = 64;
+/** The coarsest level's FFT: 512 leaves too few new samples a tile for the kernels of a 4K frame. */
+const stockhamSize = (rc: number) => (rc > 128 ? 1024 : 512);
+
+/** Pixels per cell of the mass tables' wings: the table stays under 75 MB at any radius up to 8K. */
+export function sumsStrideFor(R: number): number {
+  let s = 1;
+  while (s === 1 ? R > MAX_FULL_SUMS_RADIUS : s < 8 && SUMS_CORE + Math.ceil((R - SUMS_CORE) / s) > 1250) s *= 2;
+  return s;
+}
 
 function conv1dVec(a: Float64Array, b: Float64Array): Float64Array {
   const out = new Float64Array(a.length + b.length - 1);
@@ -333,8 +347,7 @@ function packOtf64(bands: Float64Array[], r: number): Float32Array<ArrayBuffer> 
  * Pack 3 bands of a coarse kernel (rc < 256) into the 3 x 257 x 512 Stockham OTF layout
  * expected by `telescope.wgsl` (`rows3` / `columns` / `finish3` at N = 512).
  */
-function packStockham512(bands: Float64Array[], rc: number): Float32Array<ArrayBuffer> {
-  const n = 512;
+function packStockham(bands: Float64Array[], rc: number, n: number): Float32Array<ArrayBuffer> {
   const area = (n / 2 + 1) * n * 2;
   const out = new Float32Array(3 * area);
   const side = 2 * rc + 1;
@@ -354,14 +367,22 @@ function packStockham512(bands: Float64Array[], rc: number): Float32Array<ArrayB
   return out;
 }
 
-/** Build a 3-band 2D summed-area table, optionally binned by `stride = 2` when R > 1150. */
-function buildSumsTable(bands: Float64Array[], R: number, stride: number): {
+/**
+ * Build a 3-band 2D summed-area table. With `stride` > 1 each axis keeps whole
+ * pixels within SUMS_CORE of the centre, where one kernel column holds up to a
+ * quarter of the light, and bins the wings. The shaders' massNode is the inverse.
+ */
+export function buildSumsTable(bands: Float64Array[], R: number, stride: number): {
   sums: Float32Array<ArrayBuffer>;
   sumsRadius: number;
   interiorMass: [number, number, number];
 } {
   const side = 2 * R + 1;
-  const sumsRadius = stride === 1 ? R : Math.ceil(R / stride);
+  const sumsRadius = stride === 1 ? R : SUMS_CORE + Math.ceil((R - SUMS_CORE) / stride);
+  const cell = (o: number) => stride === 1 ? o + R
+    : o < -SUMS_CORE ? sumsRadius - SUMS_CORE - 1 - Math.floor((-SUMS_CORE - 1 - o) / stride)
+    : o > SUMS_CORE ? sumsRadius + SUMS_CORE + 1 + Math.floor((o - SUMS_CORE - 1) / stride)
+    : o + sumsRadius;
   const sSide = 2 * sumsRadius + 1;
   const ps = sSide + 1;
   const sums = new Float32Array(3 * ps * ps);
@@ -372,11 +393,10 @@ function buildSumsTable(bands: Float64Array[], R: number, stride: number): {
     const grid = stride === 1 ? k : new Float64Array(sSide * sSide);
     if (stride > 1) {
       for (let y = -R; y <= R; y++) {
-        const cy = Math.floor((y + sumsRadius * stride) / stride);
+        const cy = cell(y);
         const kRow = (y + R) * side;
         for (let x = -R; x <= R; x++) {
-          const cx = Math.floor((x + sumsRadius * stride) / stride);
-          grid[cy * sSide + cx]! += k[kRow + x + R]!;
+          grid[cy * sSide + cell(x)]! += k[kRow + x + R]!;
         }
       }
     }
@@ -530,11 +550,12 @@ export function buildPyramidTransfer(kernels: Kernel[]): PyramidTransfer {
       coreRadii.push(Math.max(16, rc16));
     }
   }
+  const stockhamN = stockhamSize(rcCoarsest);
   const stockhamOtf = useStockhamCoarsest
-    ? packStockham512(levels === 5 ? k16Bands : k8Bands, rcCoarsest)
+    ? packStockham(levels === 5 ? k16Bands : k8Bands, rcCoarsest, stockhamN)
     : undefined;
 
-  const sumsStride = R > MAX_FULL_SUMS_RADIUS ? 2 : 1;
+  const sumsStride = sumsStrideFor(R);
   const aaSums = buildSumsTable(kaaBands, R, sumsStride);
   const exSums = buildSumsTable(exactBands, R, sumsStride);
 
@@ -583,6 +604,7 @@ export function buildPyramidTransfer(kernels: Kernel[]): PyramidTransfer {
     useStockhamCoarsest,
     coreRadii,
     otfs64,
+    stockhamN,
     stockhamOtf,
     sumsAA: aaSums.sums,
     sumsExact: exSums.sums,

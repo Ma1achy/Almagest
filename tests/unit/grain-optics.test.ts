@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { bandGrainOptics, grainAlbedo, grainG, grainK } from '../../src/photometric/physics/dust/grain';
 import { f99Relative } from '../../src/photometric/physics/dust/composition';
-import { attenuationKLambda } from '../../src/photometric/spectra';
+import { SURVEY_PRESETS, attenuationKLambda, channelGrainOptics, compileBandLut } from '../../src/photometric/spectra';
 import { caseBEmissivity, lineRestUm } from '../../src/photometric/physics/gas/lines';
 import { recombination } from '../../src/photometric/physics/gas/ionisation';
+import { makeDefaultObs } from '../../src/session/defaults';
+import type { ObsState } from '../../src/photometric/types';
 
 // The grain model (WD01/D03) against the measured Milky Way average curve
 // (Fitzpatrick 1999, R_V = 3.1), per band, for a flat f_nu source.
@@ -53,6 +55,20 @@ describe('grain-model optics', () => {
     expect(grainG(0.9)).toBeLessThan(grainG(0.45));
     // The old toy curve dipped the albedo at 2175 A; the grain model does not.
     expect(grainAlbedo(0.2175)).toBeGreaterThan(0.4);
+  });
+
+  it('scatters film light with the grains\' optics at the emulsion layers', () => {
+    // The survey selected before the film keeps its bands in the state.
+    const obs = (surveyPreset: 'jwst_miri' | 'galex_uv', filmDevice?: string) => ({ ...makeDefaultObs(), surveyPreset,
+      bandIds: [...SURVEY_PRESETS[surveyPreset].bandIds] as [string, string, string], filmDevice }) as ObsState;
+    const film = channelGrainOptics(obs('jwst_miri', 'trix'), [21, 11, 7.7]);
+    expect(film).toEqual(channelGrainOptics(obs('galex_uv', 'trix'), [.23, .2, .15]));
+    const { kExt } = compileBandLut(obs('jwst_miri', 'trix'));
+    film.forEach((o, c) => {
+      expect(o.k).toBeCloseTo(kExt[c]!, 6);
+      expect(o.albedo).toBeGreaterThan(.6);
+    });
+    expect(channelGrainOptics(obs('jwst_miri'), [21, 11, 7.7])[0].albedo).toBeLessThan(.05);
   });
 
   it('reddens the Balmer decrement through a foreground screen at the lines own k', () => {

@@ -15,6 +15,8 @@ A galaxy takes 6 to 9 s of processor time, all of it in a worker. The page's own
 
 The script itself is part of the wait. Two tables were most of it: the gas response of spiral arms (11 MB of text, in the page and in three workers) is packed to 2.8 MB (`physics/gas/arm-table.ts`), and the scattering tables of the films (4.8 MB) are fetched one by one when a film is chosen. The page's largest script went from 8.9 to 2.0 MB as sent. Look at the sizes `vite build` prints before adding data to `src`.
 
+One bar shows how far all of this is, from the first moment of the page (`ui/wait.ts`). It counts the bytes of the engine's files as they come (`app/files.ts`; the build writes the list and the sizes into the page, `tools/page/file-list.ts`), the share of the galaxy the worker has made, and the shaders that are there of those asked for. Each part has the share of the bar that its time had at the last visit in this browser; at a first visit 4, 7.5 and 5 s, estimates of which only the middle one is measured. It never runs back. A page out of the browser's store shows it only after half a second. Later waits over half a second, for a film's table, another galaxy, the ground of a planet or shaders a picture is held for, have a smaller one. A file that fails is asked for three times, then named, with Retry.
+
 Shaders belong to the device, not to the scene: a new galaxy uses those of the one before.
 
 A still, finished view is looked at once a second. While a scene is being built and nothing else changes, the picture is not drawn again; the end of the build asks for it.
