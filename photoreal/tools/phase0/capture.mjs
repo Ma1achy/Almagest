@@ -3,6 +3,7 @@ import { createServer } from 'vite';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { freePort } from '../free-port.mjs';
+import { openBrowser } from '../soft-browser.mjs';
 
 const [root, tmp] = process.argv.slice(2);
 const jobs = JSON.parse(readFileSync(join(tmp, 'jobs.json')));
@@ -14,10 +15,7 @@ const server = await createServer({
 let browser;
 try {
   await server.listen();
-  browser = await chromium.launch({channel:'chrome', args:[
-    '--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist',
-    '--disable-crash-reporter', '--disk-cache-dir='+join(tmp,'chrome-cache'),
-  ]});
+  browser = await openBrowser(chromium, { args: ['--disk-cache-dir='+join(tmp,'chrome-cache')] });
   for (const mode of process.argv.includes('--on-only') ? [1] : [0,1]) {
     const page = await browser.newPage({viewport:{width:384,height:384}});
     page.on('pageerror', e => console.error(e.message));

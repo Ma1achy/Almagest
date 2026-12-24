@@ -3,11 +3,12 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import path from 'node:path';
+import { softBrowser } from '../../soft-browser.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const twin = JSON.parse(execFileSync(process.execPath, [path.join(import.meta.dirname, 'run.mjs'), 'twin.ts'], { encoding: 'utf8', maxBuffer: 1 << 28 }));
 const server = createServer((_, r) => r.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html>')).listen(0, '127.0.0.1');
 await new Promise(ok => server.once('listening', ok));
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/opt/pw-browsers/chromium', args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--use-vulkan=swiftshader'] });
+const browser = await softBrowser(chromium);
 try {
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${server.address().port}/`);

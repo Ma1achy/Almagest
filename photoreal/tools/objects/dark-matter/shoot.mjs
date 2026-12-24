@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { buildAndServe } from '../../perf/lib.mjs';
+import { softBrowser } from '../../soft-browser.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const [file, out, ...only] = process.argv.slice(2);
@@ -31,8 +32,7 @@ async function dev() {
   return { url: `http://127.0.0.1:${server.httpServer.address().port}/`, close: () => server.close() };
 }
 const site = await (bench ? dev() : buildAndServe());
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM ?? '/opt/pw-browsers/chromium', args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-gpu-watchdog',
-  '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader', '--use-vulkan=swiftshader'] });
+const browser = await softBrowser(chromium);
 try {
   let page, open = '';
   for (const v of views) {

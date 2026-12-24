@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { softBrowser } from '../soft-browser.mjs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { build, preview } from 'vite'
 import { freePort } from '../free-port.mjs';
@@ -6,7 +7,7 @@ const T = process.env.TMPDIR
 for (const [name, root] of Object.entries(JSON.parse(process.argv[2]))) {
   const dist = mkdtempSync(T + '/dist-'), cfg = { root, envDir: false, cacheDir: T + '/vite-' + name, configLoader: 'runner', logLevel: 'error', build: { outDir: dist, sourcemap: false } }
   await build(cfg); const s = await preview({ ...cfg, preview: { host: '127.0.0.1', port: await freePort(), strictPort: true } })
-  const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--use-webgpu-adapter=swiftshader', '--use-gl=angle', '--use-angle=swiftshader'] })
+  const b = await softBrowser(chromium, { args: ['--use-gl=angle', '--use-angle=swiftshader'] })
   const p = await b.newPage({ viewport: { width: 320, height: 200 }, deviceScaleFactor: 1 }), bad = []
   p.on('console', m => { if (m.type() === 'error' || /wgsl|shader|valid/i.test(m.text())) bad.push(m.text().slice(0, 400)) }); p.on('pageerror', e => bad.push(e.message.slice(0, 400)))
   await p.addInitScript(() => { window.__n = [0, 0, 0]; const P = GPUDevice.prototype, f = P.createShaderModule

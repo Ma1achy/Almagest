@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FIELD, jobs } from './jobs.mjs';
 import { freePort } from '../free-port.mjs';
+import { openBrowser } from '../soft-browser.mjs';
 
 const [out, ...only] = process.argv.slice(2);
 if (!out) throw Error('usage: capture.mjs OUTPUT_DIR [ids]');
@@ -22,9 +23,7 @@ const server = await createServer({
 let browser;
 try {
   await server.listen();
-  browser = await chromium.launch({ channel: 'chrome', args: [
-    '--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist', '--disable-crash-reporter',
-  ] });
+  browser = await openBrowser(chromium);
   const page = await browser.newPage({ viewport: { width: 384, height: 384 } });
   page.on('pageerror', (e) => console.error(e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.error(m.text().slice(0, 400)); });

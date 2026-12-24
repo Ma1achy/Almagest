@@ -22,24 +22,26 @@ export interface Ask {
   want: 'numbers' | 'compare' | 'counters' | 'pictures';
   framesInABlock: number; restMs: number;
 }
-export function mayRun(a: Ask): { pace: Pace; stopMs: number } {
+/** `slack` widens the time limits for a rehearsal on the processor; it is 1 on a chip. */
+export function mayRun(a: Ask, slack = 1): { pace: Pace; stopMs: number } {
+  const pieceMs = LIMITS.pieceMs * slack, frameMs = LIMITS.frameMs * slack, stopMs = LIMITS.stopMs * slack;
   const no = (why: string): never => { throw Error(`not run: ${why}`); };
   const whole = a.stage === 'first-ten' || a.stage === 'run', have = (s: Stage) => a.before.filter(r => r.key === a.key && r.stage === s).at(-1);
   for (const s of STAGES.slice(0, STAGES.indexOf(a.stage))) if (!have(s)) no(`stage '${s}' is not on record for ${a.key}`);
   if (!whole) {
     const last = have(a.stage === 'half' ? 'quarter' : 'half');
     // Four times the pixels, at most four times the time.
-    if (a.stage !== 'quarter' && last && 4 * last.dearestPieceMs > LIMITS.pieceMs) no(`a piece took ${last.dearestPieceMs} ms at the size before, so up to ${4 * last.dearestPieceMs} ms here; limit ${LIMITS.pieceMs}`);
-    return { pace: 'paced', stopMs: LIMITS.stopMs };
+    if (a.stage !== 'quarter' && last && 4 * last.dearestPieceMs > pieceMs) no(`a piece took ${last.dearestPieceMs} ms at the size before, so up to ${4 * last.dearestPieceMs} ms here; limit ${pieceMs}`);
+    return { pace: 'paced', stopMs };
   }
   if (a.agreed !== a.key) no(`whole frames are not agreed for ${a.key}`);
   const full = have('full')!;
-  if (full.dearestPieceMs > LIMITS.pieceMs) no(`a piece took ${full.dearestPieceMs} ms, limit ${LIMITS.pieceMs}`);
-  if (full.frameMs > LIMITS.frameMs) no(`the pieces of a frame took ${full.frameMs} ms together, limit ${LIMITS.frameMs}`);
+  if (full.dearestPieceMs > pieceMs) no(`a piece took ${full.dearestPieceMs} ms, limit ${pieceMs}`);
+  if (full.frameMs > frameMs) no(`the pieces of a frame took ${full.frameMs} ms together, limit ${frameMs}`);
   if (a.stage === 'run' && !have('first-ten')!.seen) no('nobody has looked at the first ten frames yet');
   if (a.stage === 'run' && a.chip !== 'clean') {
     if (a.want === 'numbers') no(`the chip is ${a.chip}: absolute times wait for a free chip`);
     if (a.framesInABlock > LIMITS.sharedFrames || a.restMs < LIMITS.sharedRestMs) no(`on a shared chip a block has at most ${LIMITS.sharedFrames} frames and a rest of ${LIMITS.sharedRestMs} ms`);
   }
-  return { pace: 'whole', stopMs: LIMITS.stopMs };
+  return { pace: 'whole', stopMs };
 }

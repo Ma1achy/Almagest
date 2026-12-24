@@ -5,13 +5,14 @@ import {createServer} from 'vite';
 import {join} from 'node:path';
 import {writeFileSync} from 'node:fs';
 import { freePort } from './free-port.mjs';
+import { openBrowser } from './soft-browser.mjs';
 
 const out=process.argv[2];
 const server=await createServer({server:{host:'127.0.0.1',port: await freePort(), strictPort: true,hmr:false}});
 await server.listen();
 let browser;
 try {
-  browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-webgpu','--use-angle=metal','--ignore-gpu-blocklist']});
+  browser=await openBrowser(chromium);
   const page=await browser.newPage();
   page.setDefaultTimeout(180000);
   page.on('pageerror',console.error);

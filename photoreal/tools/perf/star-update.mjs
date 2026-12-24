@@ -2,10 +2,9 @@
 // visible update includes edit handling, queue completion and a paint opportunity.
 import {chromium} from '@playwright/test';
 import {strict as assert} from 'node:assert';
+import { openBrowser } from '../soft-browser.mjs';
 
-const browser = await chromium.launch({
-  channel: 'chrome', args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist'],
-});
+const browser = await openBrowser(chromium);
 try {
   const page = await browser.newPage({viewport: {width: 1280, height: 800}});
   // Per-pass GPU timestamps are recorded only on request.

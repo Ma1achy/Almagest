@@ -8,31 +8,32 @@ import { describe, expect, it } from 'vitest';
 const code = readFileSync(new URL('../../tools/gpu-safe/paced.js', import.meta.url), 'utf8');
 
 /** A page with a made-up graphics chip. cost: ms of a dispatch, from its pipeline and what it was told to do. */
-function page(o: { cost?: (p: any, a: any[]) => number; /** lost at this submission */ lose?: number; options?: object; /** ms that others hold the chip before each */ others?: number; /** ms a pipeline's compiling holds up what is sent next */ compile?: number } = {}) {
-  const { cost = () => 1, lose = Infinity, options = {} } = o;
+function page(o: { cost?: (p: any, a: any[]) => number; /** lost at this submission */ lose?: number; options?: object; /** ms that others hold the chip before each */ others?: number; /** ms a pipeline's compiling holds up what is sent next */ compile?: number; /** what the chip's own clock writes; 'mute': it cannot be read back */ clock?: 'right' | 'absent' | 'zero' | 'backwards' | 'mute' } = {}) {
+  const { cost = () => 1, lose = Infinity, options = {}, clock = 'right' } = o, features = new Set(clock === 'absent' ? [] : ['timestamp-query']), asked: any[] = [];
   let now = 0, lost!: (i: object) => void, busy = 0, flying = 0, compiling = 0; const sent: { ms: number; ops: any[] }[] = [], said: string[] = [], done: any[] = [], devices: any[] = [];
-  class GPUBuffer { map = 'free'; constructor(public desc: any) { } async mapAsync() { done.push(['map', this.desc.label]); } destroy() { done.push(['destroy', this.desc.label]); } getMappedRange() { return new ArrayBuffer(this.desc.size); } unmap() { } }
+  class GPUBuffer { map = 'free'; stamps?: BigUint64Array; constructor(public desc: any) { } async mapAsync() { if (this.stamps) { if (clock === 'mute') throw Error('cannot map'); return; } done.push(['map', this.desc.label]); } destroy() { done.push(['destroy', this.desc.label]); } getMappedRange() { return this.stamps?.buffer ?? new ArrayBuffer(this.desc.size); } unmap() { } }
   class GPUTexture { constructor(public desc: any) { } get width() { return this.desc.size[0]; } get height() { return this.desc.size[1]; } destroy() { } createView() { return {}; } }
   class GPURenderPassEncoder { constructor(public ops: any[]) { } setPipeline() { } setVertexBuffer() { } draw() { this.ops.push(['draw']); } end() { } }
-  class ComputePass { state: any = { groups: {} }; constructor(public ops: any[], public desc: any) { if (desc?.timestampWrites) ops.push(['ts', desc.timestampWrites]); }
+  class ComputePass { state: any = { groups: {} }; constructor(public ops: any[], public desc: any) { const t = desc?.timestampWrites; if (t?.querySet.guard) (ops as any).own = t; else if (t) ops.push(['ts', t]); }
     setPipeline(p: any) { this.state.pipe = p; } setBindGroup(i: number, ...a: any[]) { this.state.groups[i] = a; }
     dispatchWorkgroups(...a: any[]) { this.ops.push(['dispatch', this.state.pipe, { ...this.state.groups }, a]); } end() { } }
   class Encoder { ops: any[] = []; beginComputePass(d: any) { return new ComputePass(this.ops, d); } beginRenderPass() { return new GPURenderPassEncoder(this.ops); } finish() { return this.ops; }
-    clearBuffer() { } copyTextureToBuffer() { this.ops.push(['copy']); } copyBufferToBuffer() { this.ops.push(['copy']); } }
+    clearBuffer() { } copyTextureToBuffer() { this.ops.push(['copy']); } copyBufferToBuffer(a: any, _: any, b: any) { if (a.stamps) b.stamps = a.stamps; else this.ops.push(['copy']); } resolveQuerySet(set: any, _: number, n: number, to: any) { to.stamps = set.guard.slice(0, n); } }
   class GPUQueue {
-    submit(list: any[]) { flying++; expect(flying, 'two submissions at once').toBe(1); const ops = list.flat(), ms = (o.others ?? 0) + ops.reduce((s, x) => s + (x[0] === 'dispatch' ? cost(x[1], x[3]) : 0.1), 0); if (ops.length) sent.push({ ms, ops }); done.push(['submit', ops.length]); busy = ms + compiling; compiling = 0;
+    submit(list: any[]) { flying++; expect(flying, 'two submissions at once').toBe(1); const ops = list.flat(), held = o.others ?? 0, mine = ops.reduce((s, x) => s + (x[0] === 'dispatch' ? cost(x[1], x[3]) : 0.1), 0), ms = held + mine; if (ops.length) sent.push({ ms, ops });
+      for (const { own: t } of list) if (t) { const from = BigInt(Math.round((5000 + now + held) * 1e6)), to = BigInt(Math.round((5000 + now + ms) * 1e6)); [t.querySet.guard[t.beginningOfPassWriteIndex], t.querySet.guard[t.endOfPassWriteIndex]] = clock === 'zero' ? [0n, 0n] : clock === 'backwards' ? [to, from] : [from, to]; } done.push(['submit', ops.length]); busy = ms + compiling; compiling = 0;
       if (sent.length >= lose) { lost({ reason: 'unknown', message: 'Metal command buffer failed: Caused GPU Hang Error' }); } }
     async onSubmittedWorkDone() { now += busy; busy = 0; flying = 0; if (sent.length >= lose) await new Promise(() => { }); }
     writeBuffer(_b: any, _o: number, data: any) { done.push(['write', [...new Uint8Array(data)]]); } writeTexture() { }
   }
-  class GPUDevice { queue = new GPUQueue(); lost = new Promise(r => { lost = r; }); addEventListener() { } createCommandEncoder() { return new Encoder(); } createShaderModule(d: any) { return { label: d.label }; } createComputePipeline(d: any) { compiling += o.compile ?? 0; return { d }; } createRenderPipeline(d: any) { compiling += o.compile ?? 0; return { d }; } async createComputePipelineAsync(d: any) { return { d }; } createBuffer(d: any) { return new GPUBuffer(d); } createTexture(d: any) { return new GPUTexture(d); } }
-  class GPUAdapter { async requestDevice() { const d = new GPUDevice(); devices.push(d); return d; } }
+  class GPUDevice { features = features; createQuerySet(d: any) { return { guard: new BigUint64Array(d.count) }; } queue = new GPUQueue(); lost = new Promise(r => { lost = r; }); addEventListener() { } createCommandEncoder() { return new Encoder(); } createShaderModule(d: any) { return { label: d.label }; } createComputePipeline(d: any) { compiling += o.compile ?? 0; return { d }; } createRenderPipeline(d: any) { compiling += o.compile ?? 0; return { d }; } async createComputePipelineAsync(d: any) { return { d }; } createBuffer(d: any) { return new GPUBuffer(d); } createTexture(d: any) { return new GPUTexture(d); } }
+  class GPUAdapter { features = features; async requestDevice(desc: any) { asked.push(desc); const d = new GPUDevice(); devices.push(d); return d; } }
   class GPU { async requestAdapter() { return new GPUAdapter(); } }
   class GPUCanvasContext { canvas = { width: 8, height: 4, getContext: () => this }; configure() { } getCurrentTexture() { throw Error('the real canvas'); } }
   const g: any = createContext({ GPU, GPUAdapter, GPUDevice, GPUQueue, GPUBuffer, GPUTexture, GPURenderPassEncoder, GPUCanvasContext, GPU_PACED: options, performance: { now: () => now }, console: { error: (s: string) => said.push(s) }, gpuStop: (s: string) => said.push('told: ' + s) });
   runInContext(code, g);
   const open = async () => { const a = await new g.GPU().requestAdapter(), d = await a.requestDevice(); return d; };
-  return { g, open, sent, said, done, devices };
+  return { g, open, sent, said, done, devices, asked };
 }
 /** One march of `rows` rows, handed over the way page.js does. */
 const march = (g: any, d: any, rows: number, pipe: any, weight = 1, key = pipe) => {
@@ -102,7 +103,7 @@ describe('capture jobs on a shared graphics chip', () => {
     await go(pipe('dust march', 'ks_classify')); await go(kernel, true); await go(late, true); expect(g.paced.stats.marches).toBe(2); expect(g.paced.dead).toBe('');
     const cl = page({ options: { allow: ['closure march/cl_near'] } }), f = await cl.open(), page2 = (entryPoint: string) => f.createComputePipeline({ compute: { module: f.createShaderModule({ label: 'closure march' }), entryPoint } });
     const near = page2('cl_near'), twice = async (p: any) => { const e = f.createCommandEncoder(), q = e.beginComputePass(); for (let i = 0; i < 3; i++) { q.setPipeline(p); q.dispatchWorkgroups(1); } q.end(); f.queue.submit([e.finish()]); await cl.g.paced.idle(); };
-    await twice(near); await twice(near); expect(cl.sent.length).toBe(6); expect(cl.g.paced.costs()).toEqual([['uncut closure march/cl_near', 1]]); // alone each time
+    await twice(near); await twice(near); expect(cl.sent.length).toBe(6); expect(cl.g.paced.costs().map((c: any) => c.slice(0, 2))).toEqual([['uncut closure march/cl_near', 1]]); // alone each time
     await expect(twice(page2('cl_fill'))).rejects.toThrow('closure march/cl_fill'); expect(cl.sent.length).toBe(6);
     const at = sent.length; expect(() => go(late)).toThrow('not handed over'); expect(sent.length).toBe(at); expect(g.paced.dead).toContain('dust march, 6 layers/ks_light');
   });
@@ -196,13 +197,46 @@ describe('capture jobs on a shared graphics chip', () => {
     // A kernel not seen in its smallest piece: four times, whatever the others show. A large piece of one that was seen may pass.
     const seen = ['march 1, a', 53.9, { at: 'rows 0 to 128 with 2 kernels', small: 3, smallAt: 'rows 0 to 2 alone' }], never = ['march 1, b', 53.9, { at: 'rows 0 to 128 with 2 kernels' }];
     expect(says([seen])).toBe('may start'); expect(says([seen, never])).toMatch(/'march 1, b, rows 0 to 128 with 2 kernels' .* about 216 ms/); expect(says([['dust march', 30]])).toContain('about 120 ms');
+    // A last strip of one row is half a smallest piece: a kernel timed only there keeps the rule of four.
+    { const { g, open } = page({ cost: sum(() => 30) }), d = await open(); await march(g, d, 1, { label: 'a' }); const [c] = g.paced.costs(); expect(c.slice(0, 2)).toEqual(['march 1, a', 30]); expect(c[2].small).toBeUndefined(); expect(says([c])).toContain('about 120 ms');
+      await march(g, d, 3, { label: 'b' }); expect(g.paced.costs().find((x: any) => x[0].endsWith(' b'))[2]).toMatchObject({ small: 60, smallAt: 'rows 0 to 2 alone' }); }
     const g = await drawn(0.3); g.paced.costs(true); expect(g.paced.costs()).toEqual([]);
+  });
+
+  it("writes the chip's own times beside each piece, and decides the same whatever they say", async () => {
+    const { judge } = await import('../../tools/gpu-safe/guard.mjs' as string), clocks = ['right', 'absent', 'zero', 'backwards', 'mute'] as const;
+    const says = { right: /^chip began \d+\.\d, ended \d+\.\d: \d+\.\d ms of \d+\.\d on the wall$/, absent: /^no timestamp-query here$/, zero: /^stamp missing \(zero\)$/, backwards: /^stamps run backwards$/, mute: /^stamps not read: cannot map$/ };
+    const draw = async (clock: typeof clocks[number], row: number) => { // two frames of a march and of other work, some rows dear, others' work before each
+      const x = page({ clock, cost: (p, [y, n]) => p.other ? 7 : n * (y > 60 && y < 80 ? row + y / 100 : 0.3 + y / 1e4), others: 4 }), d = await x.open();
+      for (let k = 0; k < 2; k++) { await march(x.g, d, 200, { label: 'a' }, 1, x); const e = d.createCommandEncoder(), p = e.beginComputePass(); p.setPipeline({ other: true, label: 'work' }); p.dispatchWorkgroups(1, 1); p.end(); d.queue.submit([e.finish()]); await x.g.paced.idle(); }
+      const costs = x.g.paced.costs(); return { ...x, costs, verdict: (() => { try { judge(costs, 0.25); return 'may start'; } catch (e) { return (e as Error).message.replace(/ \([^()]*(\(zero\))?\)$/, ''); } })() };
+    };
+    for (const row of [12, 30]) {
+      const right = await draw('right', row); expect(right.verdict).toMatch(row === 12 ? /^may start$/ : /PROBE REFUSED: 'march 1, a, rows \d+ to \d+ alone' took 61\.6 ms/); expect(right.said).toEqual([]);
+      for (const clock of clocks) {
+        const x = await draw(clock, row); expect(x.verdict, clock).toBe(right.verdict); expect(x.sent, clock).toEqual(right.sent); expect(x.g.paced.dead).toBe('');
+        const plain = (costs: any) => costs.map(([name, ms, c]: any) => [name, ms.toFixed(6), c.at, c.small?.toFixed(6), c.smallAt]); expect(plain(x.costs), clock).toEqual(plain(right.costs));
+        for (const [, , c] of x.costs) { expect(c.chip.says).toMatch(says[clock]); if (c.small !== undefined) expect(c.smallChip.says).toMatch(says[clock]); expect(c.chip.begin === undefined).toBe(clock !== 'right'); }
+        expect(x.said.map(s => s.replace(/^GPU CLOCK : /, '')), clock).toEqual(clock === 'absent' ? ['no timestamp-query here; pieces have only their time on the wall'] : clock === 'mute' ? ['stamps not read: cannot map; pieces have only their time on the wall'] : []); // once
+        expect(x.asked[0]?.requiredFeatures).toEqual(clock === 'absent' ? undefined : ['timestamp-query']);
+      }
+      const small = right.costs.find((c: any) => c[2].small)[2]; expect(small.small).toBeGreaterThan(2 * row); expect(small.smallChip.ms).toBeCloseTo(small.small, 3); expect(small.smallChip.wall).toBeCloseTo(small.small + 4, 3); expect(small.smallChip.end - small.smallChip.begin).toBeCloseTo(small.small, 3);
+    }
+    // Others hold the chip for 290 ms before one piece of 3 ms, and not after it: the job stops as before, and the stop says what the chip took.
+    for (const clock of clocks) {
+      let k = 0; const { g, open, sent, said } = page({ clock, cost: () => 3, get others() { return ++k === 5 ? 290 : 0; } }), d = await open(); await expect(march(g, d, 40, {})).rejects.toThrow('cannot be cut took 293 ms'); expect(sent.length).toBe(4);
+      const told = JSON.parse(said.find(s => s.startsWith('told: '))!.slice(6)); expect(told).toMatchObject({ kind: 'limit', pass: 'dust march rows 6 to 8, unnamed' }); expect(told.chip).toMatch(says[clock]); if (clock === 'right') expect(told.chip).toMatch(/: 3\.0 ms of 293\.0 on the wall$/);
+    }
+    // A page that names its features itself keeps its list.
+    { const { g, asked } = page(); await (await new g.GPU().requestAdapter()).requestDevice({ requiredFeatures: [] }); expect(asked[0].requiredFeatures).toEqual([]); }
+    // A submission over the stop time says it too.
+    { let k = 0; const { g, open, said } = page({ cost: () => 3, get others() { return ++k === 5 ? 500 : 0; } }), d = await open(); await expect(march(g, d, 40, {})).rejects.toThrow('a submission took 503 ms'); expect(JSON.parse(said.find(s => s.startsWith('told: '))!.slice(6)).chip).toMatch(/: 3\.0 ms of 503\.0 on the wall$/); }
   });
 
   it('ends the process and its browser at once', async () => {
     const guard = new URL('../../tools/gpu-safe/guard.mjs', import.meta.url).href, dir = mkdtempSync(join(tmpdir(), 'stop-'));
-    const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { chromium } from 'playwright'; import { guardPage } from ${JSON.stringify(guard)};
-      const b = await chromium.launch({ channel: 'chrome', args: ['--disable-gpu', '--user-agent=' + ${JSON.stringify(dir)}] }), p = await b.newPage(); await guardPage(p, { pace: false, lane: 'test', job: 'blank', build: 'none', probing: true }); await p.goto('about:blank');
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { chromium } from 'playwright'; import { guardPage } from ${JSON.stringify(guard)}; import { softBrowser } from ${JSON.stringify(new URL('../../tools/soft-browser.mjs', import.meta.url).href)};
+      const b = await softBrowser(chromium, { args: ['--user-agent=' + ${JSON.stringify(dir)}] }), p = await b.newPage(); await guardPage(p, { pace: false, lane: 'test', job: 'blank', build: 'none', probing: true }); await p.goto('about:blank');
       console.log('at ' + Date.now()); await p.evaluate(() => { console.error('Graphics device lost (unknown): Caused GPU Hang Error'); return new Promise(() => {}) }); console.log('went on')`],
       { cwd: new URL('../..', import.meta.url), env: { ...process.env, GPU_WHOLE_FRAMES: '1', GPU_STOP_FILE: join(dir, 'stopped') }, encoding: 'utf8', timeout: 60000 }), took = Date.now() - Number(/at (\d+)/.exec(r.stdout)?.[1]);
     expect(r.status, r.stderr).toBe(86); expect(r.stdout).not.toContain('went on'); expect(took).toBeLessThan(1000);
@@ -241,12 +275,13 @@ describe('capture jobs on a shared graphics chip', () => {
 
   it('refuses a pose, a build or a commit without a probe at a quarter and at half of its size', () => {
     const env = { GPU_STOP_FILE: join(mkdtempSync(join(tmpdir(), 'stop-')), 'stop') }, whole = (opt: object = {}, e: Record<string, string> = env) => { const r = job(e, '', opt); return r.status ? /GPU REFUSED: ([^|]*)/.exec(r.stderr)?.[1] ?? r.stderr : 'ran'; };
-    const drawn = (scale: number, ms: number, opt = {}) => { const r = job(env, '', { probing: scale, ...opt }, `(await import(${JSON.stringify(guardUrl)})).judge([['march 1', 90, { at: 'rows 0 to 90', small: 9, smallAt: 'rows 0 to 2' }], ['trace', ${ms}]], ${scale}, { state: s }); await s.finish()`); return r.status ? r.stderr : 'passed'; };
+    const drawn = (scale: number, ms: number, opt = {}) => { const r = job(env, '', { probing: scale, ...opt }, `(await import(${JSON.stringify(guardUrl)})).judge([['march 1', 90, { at: 'rows 0 to 90', small: 9, smallAt: 'rows 0 to 2', smallChip: { wall: 60, begin: 5, end: 7, ms: 2, says: 'two of sixty' } }], ['trace', ${ms}]], ${scale}, { state: s }); await s.finish()`); return r.status ? r.stderr : 'passed'; };
     expect(whole()).toContain('no probe at 0.25 and 0.5');
     expect(drawn(0.5, 1)).toContain('no probe at 0.25'); // half before a quarter
     expect(drawn(0.25, 40)).toContain('GPU PROBE REFUSED'); expect(whole()).toContain('0.25 and 0.5'); // a failed probe is no probe
     expect(drawn(0.25, 1)).toBe('passed'); expect(whole()).toContain('no probe at 0.5');
     expect(drawn(0.5, 4)).toBe('passed'); expect(whole()).toBe('ran');
+    { const last = JSON.parse(readFileSync(env.GPU_STOP_FILE + '-probes', 'utf8').trim().split('\n').pop()!); expect(last).toMatchObject({ dearest: 'march 1, rows 0 to 2', ms: 9, chip: { wall: 60, begin: 5, end: 7, ms: 2 } }); }
     expect(whole({ job: 'arm' })).toContain('no probe'); expect(whole({ build: 'b2' })).toContain('no probe'); expect(whole({ lane: 'b' })).toContain('no probe'); expect(whole({ build: '' })).toContain('are needed');
     // A march that is not cut may run where it is named, and only if both probes had it.
     const allow = ['closure march/cl_near'], o = { job: 'outside', allow }, near = (scale: number, more: string) => job(env, '', { probing: scale, ...o }, `(await import(${JSON.stringify(guardUrl)})).judge([['trace', 1]${more}], ${scale}, { state: s }); await s.finish()`).status, is = ", ['uncut closure march/cl_near', 2]";
@@ -266,7 +301,7 @@ describe('capture jobs on a shared graphics chip', () => {
       const slow = await open(); expect(slow.script).toContain('"job":"disc still"'); slow.heard.console({ text: () => 'an ordinary error' }); expect(slow.left).toBe(0);
       const x = await open(), wait = x.state.race(new Promise(() => { }));
       // Too long a piece ends this job, and the others may go on.
-      slow.heard.console({ text: () => 'GPU STOP ' + JSON.stringify({ kind: 'limit', why: 'took 150 ms', pass: 'trace' }) }); expect(slow.left).toBe(1); expect(existsSync(file)).toBe(false); expect(readFileSync(jobFile, 'utf8')).toContain('took 150 ms');
+      slow.heard.console({ text: () => 'GPU STOP ' + JSON.stringify({ kind: 'limit', why: 'took 150 ms', pass: 'trace', chip: 'chip began 1.0, ended 4.0: 3.0 ms of 150.0 on the wall' }) }); expect(JSON.parse(readFileSync(jobFile, 'utf8')).chip).toContain('3.0 ms of 150.0'); expect(slow.left).toBe(1); expect(existsSync(file)).toBe(false); expect(readFileSync(jobFile, 'utf8')).toContain('took 150 ms');
       x.heard.console({ text: () => 'GPU STOP ' + JSON.stringify({ kind: 'lost', why: 'device lost (unknown): Caused GPU Hang Error', pass: 'dust march rows 400 to 402, denseN' }) }); x.heard.console({ text: () => 'Graphics device lost' }); x.tell('again');
       await expect(wait).rejects.toThrow('GPU STOP'); expect(x.left).toBe(1);
       const lines = readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l)); expect(lines).toHaveLength(1);

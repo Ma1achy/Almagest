@@ -44,7 +44,7 @@ export interface ProfileLine { name: string; module: string; /** Spread over fra
 export interface Burst { cause: string; count: number; frames: number; cpuMs: number; gpuMs: number; bytes: number }
 export interface Profile {
   scene: string; move: string; size: Size; frames: number;
-  /** Median ms of a frame: what passes cover, what two or more cover at once, gaps between them, and the rest of the frame no stamp accounts for. */
+  /** Median ms of a frame: what passes cover, what two or more cover at once, gaps between them, and the rest of the frame no stamp accounts for; that is below zero where two frames in flight overlap on the chip. */
   account: { frameMs: number; coveredMs: number; overlapMs: number; gapMs: number; unaccountedMs: number } | null;
   passes: ProfileLine[]; modules: ProfileLine[]; timeline: Bar[]; cpu: Record<string, Spread | null>; bursts: Burst[]; counters: Record<string, number>;
   /** Frames with stamps, and stamps thrown away (backwards, zero, no room). */ stamped: number; dropped: number;

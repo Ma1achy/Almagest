@@ -3,11 +3,12 @@
 // at both viewports. Report raw host times, not the assumed phone factor.
 import { chromium } from 'playwright';
 import { buildAndServe } from './lib.mjs';
+import { openBrowser } from '../soft-browser.mjs';
 
 const urls = process.argv.slice(2);
 const server = urls.length ? null : await buildAndServe();
 if (server) urls.push(server.url);
-const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-webgpu'] });
+const browser = await openBrowser(chromium);
 try {
   for (const mobile of [false, true]) {
     const pages = [];

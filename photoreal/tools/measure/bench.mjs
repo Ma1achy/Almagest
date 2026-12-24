@@ -7,9 +7,10 @@
 //
 // --size 3024x1890  --frames N  --groups 8  --rest 400  --seed 1  --out DIR  --subject engine|toy  --root DIR (the build under test)
 //
-// It draws with the processor unless --chip is given: that says nothing about speed, and all about whether this works. On the chip
+// It draws with the processor unless --chip is given (tools/soft-browser.mjs): that says nothing about speed, and all about whether this works. On the chip
 // each run is a stage of the order in src/measure/chip.ts: --stage quarter, half, full, first-ten, run, with --lane NAME; whole
 // frames need GPU_WHOLE_FRAMES set to the key the refusal prints, and --seen records that somebody looked at the first ten.
+// A stage ends after 5 minutes, a run after 10, whatever it is doing (tools/measure/limit.mjs); --limit MINUTES makes that shorter.
 // --rehearse goes through the same order and the same guard with the processor in place of the chip.
 import { build as bundle } from 'esbuild';
 import { execFileSync } from 'node:child_process';
@@ -20,10 +21,12 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
 import { build } from 'vite';
-import { buildId, guardPage, judge, STOPPED } from '../gpu-safe/guard.mjs';
+import { buildId, guardPage, judge, mayStart, STOPPED } from '../gpu-safe/guard.mjs';
 import { handMarch } from '../gpu-safe/hook.mjs';
 import { heatHook } from './heat-hook.mjs';
 import { html, text } from './report.mjs';
+import { chipBrowser, findShell, softBrowser } from '../soft-browser.mjs';
+import { minutesFor, outerLimit } from './limit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), PKG = resolve(HERE, '../..'), LAB = process.env.LAB ? join(process.env.LAB, 'measure') : join(os.tmpdir(), 'measure'), t0 = Date.now();
 const args = process.argv.slice(2), command = args.shift(), flag = n => { const i = args.indexOf(n); return i >= 0 && !!args.splice(i, 1); }, opt = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args.splice(i, 2)[1]; };
@@ -36,13 +39,13 @@ const write = (dir, r) => { mkdirSync(dir, { recursive: true }); const name = jo
 if (command === 'report') {
   for (const f of args) console.log(write(dirname(resolve(f)), M.read(readFileSync(f, 'utf8'))).t); rmSync(tmp, { recursive: true }); process.exit(0);
 }
-if (!['run', 'compare'].includes(command)) { console.error(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 16).join('\n')); process.exit(2); }
+if (!['run', 'compare'].includes(command)) { console.error(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 17).join('\n')); process.exit(2); }
 
 // ---------------------------------------------------------------- what is asked
 const rehearse = flag('--rehearse'), real = flag('--chip'), chip = real || rehearse; if (real && rehearse) throw Error('--chip or --rehearse'); const subject = opt('--subject', 'engine'), scenes = M.find(opt('--scenes', 'inside,face,several').split(',')), moves = opt('--moves', 'fast').split(','), [w, h] = opt('--size', chip ? '3024x1890' : '320x200').split('x').map(Number);
 const frames = +opt('--frames', 0) || undefined, groups = +opt('--groups', 8), rest = +opt('--rest', chip ? 1000 : 50), seed = +opt('--seed', 1), rootA = resolve(opt('--root', PKG)), other = opt('--b', null), drive = opt('--drive', 'free');
 const wantPictures = flag('--pictures'), wantProfile = flag('--profile'), wantHeat = flag('--heat'), stage = opt('--stage', null), lane = opt('--lane', process.env.GPU_LANE ?? ''), out = resolve(opt('--out', join(LAB, new Date().toISOString().replace(/[:.]/g, '-'))));
-const minutes = +opt('--minutes', 9), seen = flag('--seen'), keep = opt('--keep', null)?.split(',').map(Number), swaps = opt('--switches', wantProfile ? 'all' : ''), sizes = opt('--sizes', wantProfile ? '0.5,0.7,1' : '');
+const minutes = +opt('--minutes', 9), seen = flag('--seen'), limitMinutes = +opt('--limit', 0) || undefined, keep = opt('--keep', null)?.split(',').map(Number), swaps = opt('--switches', wantProfile ? 'all' : ''), sizes = opt('--sizes', wantProfile ? '0.5,0.7,1' : '');
 if (args.length) throw Error(`not understood: ${args.join(' ')}`); for (const m of moves) if (!M.MOVES[m]) throw Error(`no move '${m}'; there are ${Object.keys(M.MOVES).join(', ')}`);
 const B = other && (([k, v]) => ({ kind: k, value: v }))([other.slice(0, other.indexOf('=')), other.slice(other.indexOf('=') + 1)]); if (command === 'compare' && !['root', 'set', 'off', 'drop'].includes(B?.kind)) throw Error('compare needs --b root=DIR, set=JSON, off=NAME or drop=MODULE');
 const rootB = B?.kind === 'root' ? resolve(B.value) : rootA;
@@ -69,29 +72,28 @@ async function make(root, name, more = []) {
   await new Promise((yes, no) => server.once('error', no).listen(0, '127.0.0.1', yes)); servers.push(server); return { name, root, url: `http://127.0.0.1:${server.address().port}/page.html`, id: buildId(dist), ...about(root) };
 }
 const quiet = ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--disable-crash-reporter'];
-let browser, code = 0; const notes = [];
+let browser, code = 0, callOff = () => {}; const notes = [];
 const close = async () => { await browser?.close().catch(() => {}); for (const s of servers) s.close(); rmSync(tmp, { recursive: true, force: true }); };
 for (const s of ['SIGINT', 'SIGTERM', 'SIGALRM']) process.on(s, () => { void close().finally(() => process.exit(143)); });
 
 try {
   const before = real ? await useBefore() : null, load0 = os.loadavg()[0];
+  findShell(); if (real) mayStart(); // refused before the build, not after it
   say(`build ${subject}`); const builds = [await make(rootA, 'a')]; if (rootB !== rootA) builds.push(await make(rootB, 'b'));
-  browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...quiet, ...(real ? ['--ignore-gpu-blocklist'] : ['--disable-gpu', '--use-webgpu-adapter=swiftshader', '--disable-gpu-watchdog'])] });
-
-  // Before anything else is sent: which adapter is this? A run meant for the processor never touches the chip.
-  { const p = await browser.newPage(); await p.route('http://localhost/', r => r.fulfill({ contentType: 'text/html', body: '<body/>' })); await p.goto('http://localhost/');
-    const i = await p.evaluate(async () => { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' }); return a && `${a.info.vendor} ${a.info.architecture} ${a.info.device} ${a.info.description}`; }); await p.close(); say('adapter:', i);
-    if (!i) throw Error('no graphics adapter'); if (/swiftshader|llvmpipe|warp|basic render/i.test(i) === real) throw Error(real ? `asked for the chip, got '${i}'` : `asked for the software adapter, got '${i}': nothing was sent`); }
-
   // ---- the order on the chip
   const key = [lane, scenes.map(s => s.id), moves, `${w}x${h}`, builds.map(b => b.id), about(PKG).commit, B ? other : ''].join(' | '), book = chip && process.env.GPU_STOP_FILE ? `${process.env.GPU_STOP_FILE}-stages` : null;
-  const stages = book && existsSync(book) ? readFileSync(book, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []; if (seen) { appendFileSync(book, JSON.stringify({ ...stages.filter(s => s.key === key && s.stage === 'first-ten').at(-1), seen: true }) + '\n'); say('noted: the first ten were looked at'); }
+  const stages = book && existsSync(book) ? readFileSync(book, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+  const slack = real ? 1 : 100, ten = stages.filter(x => x.key === key && x.stage === 'first-ten').at(-1); if (seen) { if (!ten) throw Error('not run: there are no first ten frames to have looked at'); const noted = { ...ten, seen: true, utc: new Date().toISOString() }; appendFileSync(book, JSON.stringify(noted) + '\n'); stages.push(noted); say('noted: the first ten were looked at'); }
   const history = JSON.parse(existsSync(join(LAB, 'probes.json')) ? readFileSync(join(LAB, 'probes.json'), 'utf8') : '{}'), gpu = real ? gpuName() : 'software adapter', probes = []; let how = { pace: 'whole', stopMs: Infinity }, scale = 1, n = frames;
   if (chip) {
     if (!M.STAGES.includes(stage)) throw Error(`on the chip a run is one of ${M.STAGES.join(', ')}: --stage`);
-    how = M.mayRun({ stage, key, before: seen ? [...stages, { ...stages.filter(s => s.key === key && s.stage === 'first-ten').at(-1), seen: true }] : stages, agreed: process.env.GPU_WHOLE_FRAMES ?? null, chip: before !== null && before <= 15 ? 'clean' : 'contended', want: command === 'compare' ? 'compare' : 'numbers', framesInABlock: frames ?? 60, restMs: rest });
+    how = M.mayRun({ stage, key, before: stages, agreed: process.env.GPU_WHOLE_FRAMES ?? null, chip: before !== null && before <= 15 ? 'clean' : 'contended', want: command === 'compare' ? 'compare' : 'numbers', framesInABlock: frames ?? 60, restMs: rest }, slack);
     scale = M.SCALE[stage]; if (stage === 'first-ten') n = 10;
   }
+  // Nothing opens the chip before the order above has let the stage through. Both launchers look at the adapter and refuse the wrong kind.
+  if (chip) callOff = outerLimit(minutesFor(stage, limitMinutes), { close });
+  browser = await (real ? chipBrowser : softBrowser)(chromium, { args: quiet });
+
   const W = Math.round(w * scale), H = Math.round(h * scale), errors = [], states = [];
   async function open(b, tap) {
     const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 }); page.setDefaultTimeout(0);
@@ -99,7 +101,7 @@ try {
     await page.exposeFunction('measureSave', (name, s) => { const f = join(out, name); if (!f.startsWith(out)) throw Error('outside'); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, Buffer.from(s, 'base64')); });
     // The processor needs longer to start than the app gives a graphics chip (tools/compile-wgsl.mjs does the same).
     if (!real) await page.addInitScript(() => { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 ? 9e5 : ms, ...a); });
-    if (chip) { const state = await guardPage(page, { pace: how.pace === 'paced', limit: M.LIMITS.pieceMs, stop: how.stopMs, lane, job: key, build: b.id, probing: stage === 'quarter' ? .25 : stage === 'half' ? .5 : false, march: subject === 'engine' }); states.push(state); }
+    if (chip) { const state = await guardPage(page, { pace: how.pace === 'paced', limit: M.LIMITS.pieceMs * slack, stop: how.stopMs, lane, job: key, build: b.id, probing: stage === 'quarter' ? .25 : stage === 'half' ? .5 : false, march: subject === 'engine' }); states.push(state); }
     await page.goto(b.url); await page.waitForFunction(() => window.measureOpen); await page.evaluate(async o => { await window.measureOpen(o); }, { subject, width: W, height: H, tap, offscreen: !real && how.pace !== 'paced' }); return page;
   }
   say(`open at ${W} x ${H}`); const a = await open(builds[0], wantProfile || B?.kind === 'drop'), info = await a.evaluate(() => measure.about()), pages = { A: a, B: builds[1] ? await open(builds[1], wantProfile) : a };
@@ -129,7 +131,7 @@ try {
     for (const m of moves) try {
       if (how.pace === 'paced') { // no frame times exist here: pieces, counters and pictures
         const t = await a.evaluate(async v => { await measure.settle(120000); const t = performance.now(); await measure.block({ ...v, frames: 1, drive: 'free', inFlight: 1 }); await paced.idle(); return performance.now() - t; }, { move: m, frames: 1 }), costs = await a.evaluate(() => paced.costs(true)), dearest = Math.max(0, ...costs.map(c => c[1])); say(`${s.id}/${m}: a frame in pieces ${t.toFixed(0)} ms, dearest piece ${dearest.toFixed(1)} ms`);
-        if (scale < 1) judge(costs, scale, { state: states[0] }); appendFileSync(book, JSON.stringify({ stage, key, dearestPieceMs: M.round(dearest, 1), frameMs: M.round(t, 0), utc: new Date().toISOString() }) + '\n'); notes.push(`${s.id}/${m}, ${stage}: a frame in pieces ${t.toFixed(0)} ms, dearest piece ${dearest.toFixed(1)} ms`);
+        if (scale < 1) judge(costs, scale, { limit: M.LIMITS.pieceMs * slack, state: states[0] }); appendFileSync(book, JSON.stringify({ stage, key, dearestPieceMs: M.round(dearest, 1), frameMs: M.round(t, 0), utc: new Date().toISOString() }) + '\n'); notes.push(`${s.id}/${m}, ${stage}: a frame in pieces ${t.toFixed(0)} ms, dearest piece ${dearest.toFixed(1)} ms`);
         runs.push(record(s, m, null, null, null, { drive: 'replay', load: loaded, counters: await a.evaluate(() => measure.counters()), memory: await a.evaluate(() => measure.memory()), quality: wantPictures ? await a.evaluate(([m, d, o]) => measure.pictures(m, d, o), [m, `${s.id}/a`, { frames, keep }]) : null })); continue;
       }
       if (command === 'compare') {
@@ -140,8 +142,8 @@ try {
       say(`${s.id}/${m}`); if (wantProfile) await a.evaluate(() => measure.listen('none')); const raw = await drawOne(a, { move: m, restMs: rest }); await probe(); const r = record(s, m, null, null, raw, { load: loaded, memory: await a.evaluate(() => measure.memory()) }); runs.push(r);
       if (wantPictures) { say('  pictures'); r.quality = await a.evaluate(([m, d, o]) => measure.pictures(m, d, o), [m, `${s.id}/a`, { frames, keep }]); }
       if (!wantProfile) continue;
-      say('  profile'); await a.evaluate(() => measure.listen('stamps')); r.counters = await a.evaluate(() => measure.counters()); const p = await a.evaluate(([m, v]) => measure.profile(m, v), [m, { frames, costs: raw.cost }]); r.uploads = { perFrame: M.spread(p.uploads), by: p.by }; r.raw.upload = p.uploads;
-      const split = await a.evaluate(([m, v]) => measure.profile(m, v), [m, { frames: Math.min(frames ?? 60, 20), split: true }]); await a.evaluate(() => measure.listen('count'));
+      say('  profile'); await a.evaluate(() => measure.listen('stamps')); r.counters = await a.evaluate(() => measure.counters()); const p = await a.evaluate(([m, v]) => measure.profile(m, v), [m, { frames, stopMs: Number.isFinite(how.stopMs) ? how.stopMs : undefined }]); r.uploads = { perFrame: M.spread(p.uploads), by: p.by }; r.raw.upload = p.uploads;
+      const split = await a.evaluate(([m, v]) => measure.profile(m, v), [m, { frames: Math.min(frames ?? 60, 20), split: true, stopMs: Number.isFinite(how.stopMs) ? how.stopMs : undefined }]); await a.evaluate(() => measure.listen('count'));
       const prof = { scene: s.id, move: m, size: { width: W, height: H }, frames: raw.cost.length, account: p.account, passes: [...p.passes, ...split.passes.filter(l => !p.passes.some(q => q.name === l.name)).map(l => ({ ...l, name: `alone: ${l.name}` }))], modules: p.modules, timeline: p.timeline, cpu: p.cpu, bursts: [...started.map(b => ({ ...b, cause: `${b.cause}, at the start` })), ...p.bursts], counters: { ...p.counters, ...r.counters }, stamped: p.stamped, dropped: p.dropped, stampNs: p.stampNs, switches: [], sizes: [], perMegapixelMs: null, fixedMs: null, heat: null }; profiles.push(prof);
       const names = await a.evaluate(() => measure.switches()), off = swaps === 'all' ? names.map(x => ['off', x.name]) : swaps.split(',').filter(Boolean).map(x => names.some(y => y.name === x) ? ['off', x] : ['drop', x]); if (swaps === 'all') for (const q of p.modules.slice(0, 6)) if (q.name !== 'other') off.push(['drop', q.name]);
       for (const [kind, value] of off) { if (left() < 60000) { notes.push(`${s.id}/${m}: no time left to turn off ${value}`); continue; } say(`  without ${value}`); arm = 'A'; const v = await versus(s, m, { kind, value }, M.LEAST_GROUPS, { frames: Math.min(n ?? 60, 30) }), B = v.raws.filter(x => x.t.arm === 'B').flatMap(x => M.finite(x.raw.cost)); prof.switches.push({ name: value, how: kind === 'off' ? 'setting' : 'dropped passes', frameMs: B.length ? M.round(M.median(B)) : null, verdict: v.result.typical }); }
@@ -161,5 +163,5 @@ try {
     machine: { gpu: gpu ?? info.description ?? info.architecture, adapter: real ? 'hardware' : 'software', vendor: info.vendor, architecture: info.architecture, os: `${os.platform()} ${os.release()}`, browser: browser.version(), cores: info.cores, load: [M.round(load0, 1), M.round(os.loadavg()[0], 1)], dpr: info.dpr, refreshHz: info.refreshHz === null ? null : M.round(info.refreshHz, 1), features: info.features },
     clock: { pageMs: M.round(info.stepMs, 4), stampNs: profiles.find(p => p.stampNs)?.stampNs ?? null }, builds: builds.map(b => ({ name: b.name, commit: b.commit, dirty: b.dirty })), chip: { ...c, useBefore: before }, runs, compares, profiles, overhead, notes: [...notes, ...new Set(errors)] };
   const f = M.faults(result); if (f.length) { code = 1; say('the result does not keep to its own form:', f.slice(0, 8)); } const o = write(out, result); console.log(o.t); say(`written: ${o.name}`);
-} catch (e) { code = /not run|REFUSED|STOP/.test(e.message) ? STOPPED : 1; console.error(e.message); if (code === 1) console.error(e.stack); } finally { await close(); }
+} catch (e) { code = /not run|REFUSED|STOP/.test(e.message) ? STOPPED : 1; console.error(e.message); if (code === 1) console.error(e.stack); } finally { await close(); callOff(); }
 process.exit(code);

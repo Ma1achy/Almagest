@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '../free-port.mjs';
+import { openBrowser } from '../soft-browser.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = process.argv[2];
@@ -49,8 +50,7 @@ const measured = spdDir ? Object.fromEntries(Object.entries(SPD_FILES).map(([k, 
 const server = await createServer({configFile: false, envFile: false, root: arg('--root') ?? join(here, '..', '..'),
   server: {host: '127.0.0.1', port: await freePort(), strictPort: true}});
 await server.listen();
-const browser = await chromium.launch({channel: 'chrome',
-  args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist']});
+const browser = await openBrowser(chromium);
 try {
   const page = await browser.newPage();
   page.on('console', msg => console.log(msg.text().slice(0, 300)));

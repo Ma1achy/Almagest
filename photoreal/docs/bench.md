@@ -60,7 +60,9 @@ node tools/measure/bench.mjs compare --scenes inside --moves fast --b root=OTHER
 node tools/measure/bench.mjs report RESULT.json                                             the report once more
 ```
 
-`LAB` names the folder for results and for the best probe of each machine. Without `--chip` the processor draws: a test of the instrument and of pictures, never of speed. `--rehearse` takes the order and the guard of a chip run through the processor. In the engine, `?measure=live` shows a line of numbers with a button that saves 120 frames.
+`LAB` names the folder for results and for the best probe of each machine. **Every browser**, on the chip too, starts through `tools/soft-browser.mjs`: Playwright's plain headless build. On the chip each stage has an outer limit (5 minutes, the run 10; `--limit` shortens it). Software runs have the chip refused by macOS and a real adapter in the log ending the run. The installed Chrome is not used: on 24 December 2026 it opened the real chip by itself three minutes after a start with `--disable-gpu`, through its on-device AI library.
+
+Without `--chip` the processor draws: a test of the instrument and of pictures, never of speed. The real engine has not been measured yet, in software or on a chip: in software it was ready after 143 s and had not settled its first scene 368 s later, at 128 x 80, when the time ran out. Everything above is shown on the stand-in and on made-up devices. `--rehearse` takes the order and the guard of a chip run through the processor. In the engine, `?measure=live` shows a line of numbers with a button that saves 120 frames.
 
 `--subject toy` measures a stand-in with planted faults (a march of known steps, a trail of known strength, a page every tenth frame): what is planted must come out.
 
@@ -73,7 +75,7 @@ node tools/measure/bench.mjs report RESULT.json                                 
 One small commit each, "Hook 1" to "Hook 5" on `exp/bench-2`; the instrument works without them.
 
 1. `app/boot.ts`: loads `measure/live` when the address asks for it.
-2. `dust-volume.ts`: the streaming velocity reads a clock that can be handed in.
+2. Dropped: the session now takes `frameSeconds`, and the runs hand in 1/60 s.
 3. `submit-budget.ts`: passes keep their names after a submission is cut.
 4. Labels on the shader modules that had none.
 5. `VtStats` counts march steps.

@@ -8,9 +8,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { createServer } from 'vite';
-import { freePort } from './free-port.mjs';
 import { softBrowser } from './soft-browser.mjs';
+import { createServer, transformWithEsbuild } from 'vite';
+import { freePort } from './free-port.mjs';
 import { wgslSkeleton } from './wgsl-skeleton.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,6 +24,9 @@ const regions = existsSync(join(root, 'src/shaders/photometric/volume/hii-build.
 try {
   const page = await browser.newPage({ viewport: { width: 96, height: 64 } });
   await page.addInitScript(`globalThis.__skeleton = ${wgslSkeleton.toString()};`);
+  // Without a chip the first frame shown on a canvas loses the device: the frame goes into a texture of its own, as in bench runs.
+  const own = 'src/measure/offscreen.ts', { code } = await transformWithEsbuild(readFileSync(join(root, own), 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
+  await page.addInitScript(`${code}\n__offscreen.drawOffscreen();`);
   await page.addInitScript((full) => {
     const skeleton = globalThis.__skeleton;
     // Software start-up outlasts the app's 15 s connection deadline.
@@ -72,8 +75,11 @@ try {
   // An error thrown inside a frame leaves the scene unbuilt with no word on the console.
   page.on('pageerror', e => said.add(`page: ${e.stack ?? e.message}`.slice(0, 900)));
   if (process.env.VERBOSE) { page.on('console', m => console.log('[page]', m.type(), m.text().slice(0, 300))); page.on('pageerror', e => console.log('[error]', e.message.slice(0, 300))); }
-  await page.goto(`${server.resolvedUrls.local[0]}headless.html?closure=1`);
-  await page.waitForFunction(() => window.__galaxySession, null, { timeout: 120000 });
+  await page.goto(`${server.resolvedUrls.local[0]}headless.html?closure=1`, { timeout: 300000 });
+  // The first start makes the whole scene and most pipelines: minutes on a busy machine without a graphics chip.
+  await page.waitForFunction(() => window.__galaxySession, null, { timeout: 900000 }).catch(async (e) => {
+    throw Error(`The engine did not start: ${JSON.stringify(await page.evaluate(() => ({ modules: globalThis.__wgsl?.size, pipelines: globalThis.__gpuRan, errors: globalThis.__gpuErrors })))} ${e.message}`);
+  });
   // Views that ask for further modules: a developed look, film, more bands, a merger, the raw camera.
   const states = [{}, { obs: { presentMode: 1, look: 'signature' } }, { obs: { look: undefined, filmDevice: 'portra_lab' } }, { obs: { filmDevice: 'telescope' }, survey: 'hst_true_halpha' }, { preset: 'antennae_merger' }];
   // Inside the disc, beside a young region: the front maps and everything else that waits for a built scene. The region is the
@@ -115,6 +121,8 @@ try {
     });
     if (s.system) await page.waitForFunction(() => globalThis.__gpuRan.layer, null, { timeout: 240000, polling: 500 }).catch(() => { failed++; console.error('The star system never ran.'); });
     for (let quiet = 0; quiet < 6;) { await page.waitForTimeout(500); const n = await page.evaluate(() => globalThis.__wgsl.size); quiet = n === last ? quiet + 1 : 0; last = n; }
+    const gone = await page.evaluate(() => globalThis.__gpuErrors.find(e => e.startsWith('device lost')));
+    if (gone) throw Error(`NO VERDICT: the device went before the shaders were read. ${gone}`);
     for (const e of [...await page.evaluate(() => globalThis.__gpuErrors), ...said]) if (!told.has(e)) { told.add(e); console.log(`so far: ${e.slice(0, 600)}`); }
     console.log(`${Math.round((Date.now() - began) / 1000)} s: ${JSON.stringify({ ...s, camera: undefined })}`);
   }

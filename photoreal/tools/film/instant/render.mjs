@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { acquireLock } from '../../perf/lib.mjs';
 import { freePort } from '../../free-port.mjs';
+import { openBrowser } from '../../soft-browser.mjs';
 
 const [jobPath, out] = process.argv.slice(2);
 if (!jobPath || !out) throw Error('usage: render.mjs job.json outdir');
@@ -22,8 +23,7 @@ const lock = process.env.GALAXY_GPU_LOCK ? await acquireLock(resolve(process.env
 const server = await createServer({configFile: false, envFile: false, logLevel: 'error',
   server: {host: '127.0.0.1', port: await freePort(), strictPort: true}});
 await server.listen();
-const browser = await chromium.launch({channel: 'chrome',
-  args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--ignore-gpu-blocklist']});
+const browser = await openBrowser(chromium);
 try {
   const page = await browser.newPage();
   page.on('console', msg => console.log(msg.text().slice(0, 400)));
