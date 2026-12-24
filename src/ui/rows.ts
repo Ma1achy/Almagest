@@ -6,6 +6,8 @@ import * as say from './say';
 export interface Row {
   id: string; name: string; text?: string;
   /** Where it stands in its range, 0 to 1. */ share?: number;
+  /** What it was before it was changed, and where that stood in its range. */ was?: { text: string; share?: number };
+  /** The text is these keys, drawn as caps. `none`: a key was taken away here. `wait`: the next one pressed is taken. */ caps?: string[]; none?: boolean; wait?: boolean;
   /** Chosen, in use. */ lit?: boolean;
   /** Cannot be changed now. */ held?: boolean;
   /** Only a word over the lines below it. */ head?: boolean;
@@ -46,12 +48,14 @@ export function textOf(c: Control, v: Value = c.read!()): string {
   if (c.id === 'log10LambdaUm' || c.id.startsWith('lambda')) return say.wavelength(v);
   return say.value(v) + (c.unit ? (/^[°×″%]/.test(c.unit) ? '' : ' ') + c.unit : '');
 }
-export interface Edits { /** Writes a value; `again`: part of the same turn, one step of undo. */ write(c: Control, v: Value, again: boolean): void; act(c: Control): void; choose(c: Control): void }
+export interface Edits { /** Writes a value; `again`: part of the same turn, one step of undo. */ write(c: Control, v: Value, again: boolean): void; act(c: Control): void; choose(c: Control): void; /** The value the seed gave, where it was changed. */ was?(c: Control): Value | undefined }
 
 export function rowOf(c: Control, e: Edits): Row {
   if (c.action && !c.read) return { id: c.id, name: c.caption?.() ?? c.label, run: () => e.act(c), does: 'Do' };
   const v = c.read!(), held = c.lockedWhen?.() ?? false, row: Row = { id: c.id, name: c.label, text: textOf(c, v), held };
   if (held) return row;
+  const was = e.was?.(c);
+  if (was !== undefined && was !== v) row.was = { text: textOf(c, was), ...(typeof was === 'number' && c.range ? { share: shareOf(c, was, c.deviceRange?.() ?? c.range) } : {}) };
   if (c.options || c.deviceOptions) {
     const all = optionsOf(c), at = all.findIndex(([, x]) => x === v);
     row.step = d => { const n = all[(Math.max(0, at) + d + all.length) % all.length]; if (n) e.write(c, n[1], false); };

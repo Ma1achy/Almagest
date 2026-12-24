@@ -60,12 +60,20 @@ export function paint(d: Dots, m: Digicam): Laid {
   return laid;
 }
 
-/** A key in its box; returns its width. */
-function cap(d: Dots, name: string, x: number, y: number, c = WHITE): number {
+/** A key in its outline; returns its width. */
+function cap(d: Dots, name: string, x: number, y: number, c = GREEN): number {
   const w = measure(name) + 6;
-  d.rect(x, y, w, 11, c); d.text(name, x + 3, y + 2, BLACK);
-  d.data[y * d.w + x] = d.data[y * d.w + x + w - 1] = d.data[(y + 10) * d.w + x] = d.data[(y + 10) * d.w + x + w - 1] = 0;
+  d.rect(x + 1, y + 1, w - 2, 9, BLACK); d.frame(x, y, w, 11, c); d.text(name, x + 3, y + 2, c);
   return w;
+}
+/** How wide a line's value is drawn. */
+const valueWidth = (r: Row) => r.caps?.length ? r.caps.reduce((w, k) => w + measure(k) + 8, -2) : measure(r.text ?? '');
+/** Ten squares and a mark; hollow where the value stood before it was changed. */
+function meter(d: Dots, x: number, y: number, share: number, held: boolean, was?: number) {
+  const at = (s: number) => x + Math.round(s * (METER - 4));
+  for (let k = 0; k < METER; k += 4) d.rect(x + k, y + 5, 2, 2, held ? DIM : WHITE);
+  if (was !== undefined) { d.rect(at(was) - 1, y, 5, 7, BLACK); d.frame(at(was), y, 4, 7, WHITE); }
+  d.rect(at(share), y, 3, 7, held ? DIM : was !== undefined ? GREEN : WHITE);
 }
 
 // ---------------------------------------------------------------- the wheel
@@ -81,7 +89,7 @@ function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   MODES.forEach(([id, name], i) => {
     const k = (i - at + 8) % 8, a = (k / 8) * 2 * Math.PI, x = Math.round(cx + RING * Math.sin(a)), y = Math.round(cy - RING * Math.cos(a)), on = !k;
     const off = !e && id !== 'settings' || id === 'walk' && !!e && !e.system || id === 'time' && !!e && e.time().kind === 'none';
-    if (on) { d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[id], x - 7, y - 7, BLACK); d.icon('tri-down', x - 2, y - 14); }
+    if (on) { const shown: Icon = m.page?.id === 'find' ? 'find' : m.measure ? 'measure' : id; d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[shown], x - 7, y - 7, BLACK); d.icon('tri-down', x - 2, y - 14); }
     else if (lit) d.icon(id, x - 7, y - 7, off ? FAINT : WHITE);
     z.push({ id: 'mode-' + id, label: name, x: x - 11, y: y - 11, w: 22, h: 22, on, act: () => m.turn(id) });
   });
@@ -96,12 +104,13 @@ function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const out: [ActionId, Icon, string, boolean][] = [['map', 'map', 'Map', e.mapped], ['measure', 'measure', 'Measure', !!m.measure], ['find', 'find', 'Find', m.page?.id === 'find'], ['places', 'places', 'Places', m.page?.id === 'places']];
   const x = cx - 58;
   if (m.ring || !m.quiet || e.mapped || m.measure) out.slice(0, 2).forEach(([id, icon, name, on], i) => {
-    const y = cy - 52 + i * 21;
+    const y = cy - 48 + i * 24;
     if (on) { d.rect(x - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[icon], x - 7, y - 7, BLACK); } else d.icon(icon, x - 7, y - 7);
     z.push({ id: 'tool-' + id, label: name, x: x - 10, y: y - 10, w: 20, h: 20, on, act: () => m.act(id) });
   });
-  for (const [i, [id, icon, name, on]] of out.slice(2).entries()) {
-    const y = cy - 52 + i * 21, X = x - 24;
+  // Find and Places stand on the bottom line, which has no room for them on a phone.
+  if (f.narrow) for (const [i, [id, icon, name, on]] of out.slice(2).entries()) {
+    const y = cy - 48 + i * 24, X = x - 24;
     if (on) { d.rect(X - 8, y - 8, 17, 17, WHITE); d.rows(ICONS[icon], X - 7, y - 7, BLACK); } else if (lit) d.icon(icon, X - 7, y - 7);
     z.push({ id: 'tool-' + id, label: name, x: X - 10, y: y - 10, w: 20, h: 20, on, act: () => m.act(id) });
   }
@@ -139,6 +148,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length) { const c = m.page.chosen; bits.push(key('save', 'Save'), key('several', !c ? 'Choose' : c.size < m.pictures.length ? 'All' : 'None')); }
     if (e?.mapped) bits.push(key('map', 'Back'));
     else if (e && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
+    if (e && !m.page && !m.measure && !f.narrow) bits.push(key('places', 'Places'), key('find', 'Find'));
     if (e && !m.page && !m.measure && m.hand !== 'touch') bits.push(key('keys', 'Keys'));
   }
   const gap = 9, most = edge - 6;
@@ -152,10 +162,11 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
 
 // ---------------------------------------------------------------- lists
 
-const ROW = 18, METER = 42;
+const ROW = 18, METER = 38;
 function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const p = m.page!, rows = m.rows(), tabs = m.tabs(), z = laid.zones, most = Math.min(f.narrow ? f.W - 20 : 250, f.right - 8), left = f.right - most;
-  d.textEnd(fit(m.title(), most), f.right, f.top - (tabs.length ? 40 : 21));
+  // The settings, places and Find say what they are by themselves; a thing that is changed is named.
+  if (!['settings', 'places', 'find'].includes(p.id)) d.textEnd(fit(m.title(), most), f.right, f.top - (tabs.length ? 40 : 21));
   const subs = m.subs(), bars: Walked[] = laid.bars = [];
   if (tabs.length) bars.push(tabRow(d, tabs, p.tab, p.row === (subs.length ? -2 : -1), f.top - 20, 'tab', f, most, z, (by, to) => m.tab(by, to)));
   let top = f.top;
@@ -172,7 +183,10 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const meters = rows.some(r => r.share !== undefined), end = meters ? f.right - METER - 8 : f.right;
   if (p.top > 0) d.icon('tri-up', f.right + 5, top + 1, GREY);
   if (p.top + fits < n) d.icon('tri-down', f.right + 5, top + (fits - 1) * ROW + 2, GREY);
-  for (let i = p.top; i < Math.min(n, p.top + fits); i++) row(d, m, rows[i]!, i, top + (i - p.top) * ROW, end, left, f.right, z);
+  // Values that stand alone begin at one line down the page. What is edited ends at its slider instead.
+  const wide = (r: Row) => r.text && !r.head ? valueWidth(r) + (r.share !== undefined ? METER + 8 : 0) : 0, names = Math.max(0, ...rows.map(r => r.text ? measure(r.name) : 0));
+  const column = p.id === 'edit' || p.id === 'body' ? null : f.right - Math.min(Math.max(0, ...rows.map(wide)), Math.max(most - names - 10, Math.round(most * .4)));
+  for (let i = p.top; i < Math.min(n, p.top + fits); i++) row(d, m, rows[i]!, i, top + (i - p.top) * ROW, end, left, f.right, z, column);
 }
 /** One row of tabs. Where it stands, and how a wheel over it walks it. */
 function tabRow(d: Dots, tabs: string[], now: number, lit: boolean, y: number, id: string, f: Frame, most: number, z: Zone[], go: (by: number, to?: number) => void): Walked {
@@ -201,25 +215,37 @@ function field(d: Dots, f: Frame, y: number, most: number, text: string, hint: s
   if (!text) d.text(fit(hint, w - 10), x + 7, y, DIM);
   z.push({ id, label: 'Find', x, y: y - 5, w, h: 18, act, field: { text, hint } });
 }
-function row(d: Dots, m: Digicam, r: Row, i: number, y: number, end: number, left: number, right: number, z: Zone[]) {
-  if (r.head) { d.textEnd(fit(r.name, end - left), end, y + 2, DIM); return; }
+function row(d: Dots, m: Digicam, r: Row, i: number, y: number, end: number, left: number, right: number, z: Zone[], column: number | null) {
+  const apart = column !== null && column > left + 20 ? column : null;
+  if (r.head) { d.textEnd(fit(r.name, end - left), apart ? apart - 7 : end, y + 2, DIM); return; }
   const p = m.page!, on = i === p.row, typing = m.typing?.id === r.id ? m.typing : null, colour = r.held ? DIM : r.lit ? GREEN : WHITE;
-  const room = end - left, value = typing ? '' : r.text ? fit(r.text, Math.round(room * .62)) : '', vw = value ? measure(value) + 6 : 0;
-  let x = end;
+  const stop = r.share !== undefined ? right - METER - 8 : apart ? right : end, was = r.was && !typing ? r.was.text : '', room = (apart ? stop - apart : Math.round((end - left) * .62)) - (was ? measure(was) + 14 : 0), value = typing || !r.text ? '' : fit(r.text, room);
+  // Where the name ends. Lines that only do something stand at the right edge.
+  let x = apart ? r.text || typing ? apart - 7 : right : end;
   if (typing) {
-    const w = 60; let shown = typing.text;
+    const w = 60, X = apart ?? end - w; let shown = typing.text;
     while (measure(shown) > w - 6) shown = shown.slice(1);
-    d.rect(end - w, y + 9, w, 1, GREEN); const at = d.text(shown, end - w + 1, y); d.rect(at + 1, y - 1, 1, 10, GREEN); x = end - w - 6;
-    z.push({ id: 'type-' + r.id, label: r.name, x: end - w, y: y - 5, w, h: 17, act: () => {}, field: { text: typing.text, hint: '' } });
-  } else if (value) { d.textEnd(value, end, y, colour === WHITE ? GREY : colour); x = end - vw; }
+    d.rect(X, y + 9, w, 1, GREEN); const at = d.text(shown, X + 1, y); d.rect(at + 1, y - 1, 1, 10, GREEN); if (!apart) x = X - 6;
+    z.push({ id: 'type-' + r.id, label: r.name, x: X, y: y - 5, w, h: 17, act: () => {}, field: { text: typing.text, hint: '' } });
+  } else if (value && r.caps?.length) {
+    let X = apart ?? end - valueWidth(r); if (!apart) x = X - 7;
+    for (const k of r.caps) {
+      if (r.wait) { d.rect(X, y - 2, measure(k) + 6, 11, GREEN); d.text(k, X + 3, y, BLACK); X += measure(k) + 8; }
+      else if (k === 'None' && !r.none) { d.text(k, X, y, DIM); X += measure(k) + 8; }
+      else X += cap(d, k, X, y - 2, r.none ? AMBER : GREEN) + 2;
+    }
+  } else if (value) {
+    const now = r.was ? GREEN : colour, X = apart ? apart + (was ? measure(was) + 14 : 0) : end - measure(value);
+    d.text(value, X, y, now);
+    if (was) { d.text(was, X - 14 - measure(was), y, GREY); d.icon('tri-right', X - 9, y + 1, GREY); }
+    if (!apart) x = X - 7 - (was ? measure(was) + 14 : 0);
+  }
   const name = fit(r.name, x - left), w = measure(name);
   if (on) { d.rect(x - w - 3, y - 2, w + 6, 12, WHITE); d.text(name, x - w, y, BLACK); } else d.text(name, x - w, y, colour);
-  z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x: x - w - 4, y: y - 5, w: end - x + w + 8, h: ROW - 1, on: r.lit, act: () => { const again = m.page!.row === i; m.choose(i); if (r.run && (!r.step || again)) m.press('set'); else if (again && r.type) m.press('set'); } });
+  z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x: x - w - 4, y: y - 5, w: Math.max(stop, x) - x + w + 8, h: ROW - 1, on: r.lit, act: () => { const again = m.page!.row === i; m.choose(i); if (r.run && (!r.step || again)) m.press('set'); else if (again && r.type) m.press('set'); } });
   if (r.share !== undefined) {
-    const X = right - METER, at = Math.round(r.share * (METER - 5));
-    for (let k = 0; k < METER; k += 5) d.rect(X + k + 1, y + 6, 2, 1, r.held ? DIM : GREY);
-    d.rect(X + at, y + 1, 5, 6, r.held ? DIM : on ? WHITE : WHITE);
-    if (r.set) z.push({ id: 'meter-' + r.id, label: r.name + ' from least to most', x: X - 2, y: y - 5, w: METER + 4, h: ROW - 1, act: () => {}, slide: (sx, _y, again) => { m.choose(i); r.set!(Math.min(1, Math.max(0, (sx * (METER + 4) - 4) / (METER - 5))), again); m.stirred(); } });
+    meter(d, right - METER, y, r.share, !!r.held, r.was?.share);
+    if (r.set) z.push({ id: 'meter-' + r.id, label: r.name + ' from least to most', x: right - METER - 2, y: y - 5, w: METER + 4, h: ROW - 1, act: () => {}, slide: (sx, _y, again) => { m.choose(i); r.set!(Math.min(1, Math.max(0, (sx * (METER + 4) - 4) / (METER - 4))), again); m.stirred(); } });
   }
 }
 function gallery(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: number, z: Zone[]) {
@@ -324,15 +350,14 @@ function finder(d: Dots, m: Digicam, f: Frame, laid: Laid) {
     const Y = top + i * ROW, on = i === m.quickRow;
     if (Y > f.bottom - 12) return;
     let X = end;
-    if (r.text) { const t = fit(r.text, 120); d.textEnd(t, end, Y, GREY); X = end - measure(t) - 6; }
+    if (r.text) { const t = fit(r.text, 120); d.textEnd(t, end, Y); X = end - measure(t) - 6; }
     const name = fit(r.name, X - left), nw = measure(name);
     if (on) { d.rect(X - nw - 3, Y - 2, nw + 6, 12, WHITE); d.text(name, X - nw, Y, BLACK); } else d.text(name, X - nw, Y);
     laid.zones.push({ id: 'quick-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x: X - nw - 4, y: Y - 5, w: end - X + nw + 8, h: ROW - 1, act: () => { const again = m.quickRow === i; m.chooseQuick(i); if (r.id === 'all' || again && r.run) r.run!(); } });
     if (r.share !== undefined) {
       const Z = f.right - METER;
-      for (let k = 0; k < METER; k += 5) d.rect(Z + k + 1, Y + 6, 2, 1, GREY);
-      d.rect(Z + Math.round(r.share * (METER - 5)), Y + 1, 5, 6, WHITE);
-      if (r.set) laid.zones.push({ id: 'meter-' + r.id, label: r.name + ' from least to most', x: Z - 2, y: Y - 5, w: METER + 4, h: ROW - 1, act: () => {}, slide: (sx, _y, again) => { m.chooseQuick(i); r.set!(Math.min(1, Math.max(0, (sx * (METER + 4) - 4) / (METER - 5))), again); m.stirred(); } });
+      meter(d, Z, Y, r.share, false);
+      if (r.set) laid.zones.push({ id: 'meter-' + r.id, label: r.name + ' from least to most', x: Z - 2, y: Y - 5, w: METER + 4, h: ROW - 1, act: () => {}, slide: (sx, _y, again) => { m.chooseQuick(i); r.set!(Math.min(1, Math.max(0, (sx * (METER + 4) - 4) / (METER - 4))), again); m.stirred(); } });
     }
   });
   if (m.exposure && !f.narrow) d.text(m.exposure, x + 6, y + h - 14, m.taking ? GREEN : WHITE);
