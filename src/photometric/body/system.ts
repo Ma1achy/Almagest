@@ -5,11 +5,13 @@
 import { childFrame, PC_PER_KM, type Frame } from '../../core/frames';
 import type { Moment } from '../../universe/clock';
 import { places, turnOf } from '../../universe/systems/orbit';
-import { gravity, luminosity, type Body, type StarSystem, type V3 } from '../../universe/systems/record';
+import { gravity, luminosity, SUN_KG, type Body, type StarSystem, type V3 } from '../../universe/systems/record';
 import { acos, Chance } from '../../universe/systems/chance';
 import { thinAir, type Air } from './air';
 import type { Land } from './land/relief';
-import { AU_M, sentAt, type BodyScene, type Sphere } from './scene';
+import { AU_M, holeSphere, sentAt, type BodyScene, type Sphere } from './scene';
+import { DISC_RG } from '../../universe/systems/hole';
+import { thinDisc } from './hole/index';
 
 /** Bodies drawn at once: the one setting that bounds what a star system costs a picture. */
 export const MOST = 16, MOST_EVER = 32;
@@ -66,7 +68,7 @@ function airOf(b: Body): Air | undefined {
 
 /** The frame of a system that stands at a place of the scene (its units), on the scene's axes. */
 export function systemFrame(s: StarSystem, scene: Frame, offset: V3, id = `system-${s.spec.seed}`): Frame {
-  return childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(200 * AU_M, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0))) });
+  return childFrame(scene, { id, kind: 'system', unitPc: PC_PER_KM / 1e3, offset, radius: Math.max(200 * AU_M, ...[...s.bodies, ...s.pairs].map(b => 3 * (b.orbit?.a ?? 0)), ...s.bodies.map(b => b.fed ? 200 * b.radius : 0)) });
 }
 
 const len = (v: readonly number[]) => Math.sqrt(v[0]! * v[0]! + v[1]! * v[1]! + v[2]! * v[2]!);
@@ -83,6 +85,7 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null
     .filter(x => x.b.make === 'rock' && x.b.radius > 2.5e5 && x.d < LAND_RADII * x.b.radius).slice(0, LANDS).map(x => x.b)), airy = near.find(x => rest.includes(x) && x.d < 3 * LAND_RADII * x.b.radius && airOf(x.b))?.b;
   const spheres: Sphere[] = suns.map(b => {
     const [x, y, z] = turnOf(s, b, time).map(flip) as [V3, V3, V3];
+    if (b.fed) return holeSphere(b.id, pos(b.id), thinDisc(b.mass / SUN_KG, b.fed.eddington, DISC_RG, s.spec.seed % 65536), [...x, -y[0], -y[1], -y[2], ...z]);
     return { id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature,
       star: { seed: (s.spec.seed ^ Math.imul(b.id.charCodeAt(0), 0x9e3779b1)) >>> 0, gravity: gravity(b), day: Math.abs(b.day), axes: [...x, -y[0], -y[1], -y[2], ...z] } };
   });

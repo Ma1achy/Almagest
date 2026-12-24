@@ -1,6 +1,7 @@
 /** Every mix of the body trace's optional parts, for the parser (tools/kinds/naga.mjs) and for tests/unit/body-parts.test.ts. */
 import { bodyTraceCode } from '../../../src/photometric/body/pass';
 import type { TracePart } from '../../../src/photometric/body/parts';
+import { holePart } from '../../../src/photometric/body/hole/layer';
 import { ringPart } from '../../../src/photometric/body/ring';
 import { starPart } from '../../../src/photometric/body/star';
 
@@ -13,5 +14,5 @@ export const livingStandIn: TracePart = { id: 'living', module: '@group(2) @bind
   continue;
 }`,
   beam: 'beam *= living_stand_in.y * dot(hit.at, l.dir) * f32(k + body);' } };
-export const parts: readonly TracePart[] = [livingStandIn, starPart, ringPart];
+export const parts: readonly TracePart[] = [livingStandIn, starPart, ringPart, holePart];
 export const mixes = (): Record<string, string> => Object.fromEntries(Array.from({ length: 1 << parts.length }, (_, m) => { const on = parts.filter((_, i) => m >> i & 1); return [`trace${on.map(p => `-${p.id}`).join('')}`, bodyTraceCode(on)]; }));

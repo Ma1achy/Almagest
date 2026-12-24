@@ -40,6 +40,7 @@
     {"file": "src/photometric/film/pass.ts", "sites": 6, "pass": "film", "grows": "pixels", "worst": "3024 x 1890 for each kernel, all in one pass", "bound": "alone"},
     {"file": "src/photometric/film/halation-pass.ts", "sites": 1, "pass": "halation", "grows": "pixels", "worst": "levels of 3024 x 1890", "bound": "alone"},
     {"file": "src/photometric/body/pass.ts", "sites": 1, "pass": "body trace", "grows": "pixels x spheres (at most 32), rings (at most 3) x suns, and the surface of the two widest stars (up to 192 poles a pixel)", "worst": "3024 x 1890 in 8 strips, a submit each; a star that fills the picture is not timed yet", "bound": "alone"},
+    {"file": "src/photometric/body/hole/layer.ts", "sites": 1, "pass": "hole gas, hole march", "grows": "slices of gas (32) and texels of the layer", "worst": "32 slices in the first picture of a hole, then one a picture; 16384 texels a pass, a cut after each; the first picture is not timed yet", "bound": "cap"},
     {"file": "src/photometric/physics/dust/gas-compute.ts", "sites": 1, "pass": "gas maps", "grows": "gas rings, spurs and clouds of a galaxy", "worst": "512 x 512 x rings, one submit a galaxy", "bound": "load"},
     {"file": "src/photometric/volume/hii-sum.ts", "sites": 1, "pass": "hii sum", "grows": "bricks", "worst": "24 bricks of 40 regions a frame", "bound": "cap"},
     {"file": "src/photometric/volume/hii-gpu.ts", "sites": 1, "pass": "hii front map", "grows": "texels of maps", "worst": "4 x 128 x 128 texels and one crafted region a frame", "bound": "cap"},

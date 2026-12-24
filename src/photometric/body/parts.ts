@@ -6,7 +6,7 @@ import type { BodyScene } from './scene';
  * says what stands there. Without parts those lines are taken out and the text is what it was before there were any. No part may replace other text of the trace.
  *
  * What is drawn first along a ray, from the eye outward, for each ball from the nearest on:
- *   1. `ball`     what lies in front of the ball and belongs to no ball's own outline: rings
+ *   1. `ball`     what lies in front of the ball and belongs to no ball's own outline: rings. Then a black hole with its disc, whole; it ends with `continue`
  *   2. `surface`  a ball drawn whole by a part, its air and clouds with it: a living world. It ends with `continue`
  *   3. `over`     what lies over a plain ball and past its edge, after the trace's own air: a corona
  *   4. `leaving`  light of a plain ball's surface: a star's
@@ -16,7 +16,7 @@ import type { BodyScene } from './scene';
  */
 export const PLACES = {
   begin: 'd, p, len, pixel; light, through, dist may be changed',
-  ball: 'as begin, and b, i',
+  ball: 'as begin, and b, i, id; may continue',
   surface: 'as ball, and id, cos_t, sin_t, r_px, narrow, inside; may continue',
   over: 'as surface, and airy, eye',
   leaving: 'in leaving(b, normal, mu): may return the radiance',
@@ -28,7 +28,7 @@ export type Place = keyof typeof PLACES;
 
 export interface TracePart {
   id: string;
-  /** Functions and bindings, behind the trace. Names begin with the part's own word. Bindings of group 0: rings 17 and 18, stars 19 to 21. Living worlds have groups 2 and 3. */
+  /** Functions and bindings, behind the trace. Names begin with the part's own word. Bindings of group 0: rings 17 and 18, stars 19, holes 20 to 22. Living worlds have groups 2 and 3. */
   module: string;
   /** Lines for a place. Where two parts stand in one place, they do so in the order of ORDER. */
   at: Partial<Record<Place, string>>;
@@ -37,14 +37,17 @@ export interface TracePart {
 export interface PartLayer {
   readonly part: TracePart;
   wanted(scene: BodyScene): boolean;
-  /** Before each picture that draws it. */
-  write(f: BodyFrame, bands: Bands, scene: BodyScene): void;
-  /** The same objects for as long as the layer lives: bound once. */
+  /** Before each picture that draws it. True: its entries are others than before and must be bound again. */
+  write(f: BodyFrame, bands: Bands, scene: BodyScene): boolean | void;
   entries(): GPUBindGroupEntry[];
+  /** Passes of its own before the trace; `between` lets the work sent so far go. */
+  encode?(enc: GPUCommandEncoder, between?: () => void): void;
+  /** Something it draws with is still being made. */
+  readonly waits?: boolean;
   destroy(): void;
 }
 /** The one order of parts, whatever the order they are asked in. */
-export const ORDER = ['living', 'star', 'rings'] as const;
+export const ORDER = ['living', 'star', 'rings', 'hole'] as const;
 const rank = (p: TracePart) => { const i = (ORDER as readonly string[]).indexOf(p.id); if (i < 0) throw new Error(`The body trace knows no part "${p.id}"`); return i; };
 /** The name of a set of parts. */
 export const partsKey = (parts: readonly TracePart[]) => [...parts].sort((a, b) => rank(a) - rank(b)).map(p => p.id).join('+');

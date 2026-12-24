@@ -1,0 +1,58 @@
+// March of the disc along bent rays into a layer of its own, which the body trace then puts before or behind the balls (hole/look.wgsl).
+struct View { eye: vec3f, w: f32, right: vec3f, h: f32, up: vec3f, pixel: f32, fwd: vec3f, reach: f32, step: f32, depth: f32, row: u32, first: u32, unit: vec3f, rays: f32, frame: u32, finest: f32, aside: vec2f }     // rays: a pixel; 0: by how far apart they land. finest: that of the kind. aside: of the middle of the picture, pixels. unit: of the light in memory, a power of two a channel, fixed by record and band
+@group(0) @binding(6) var<uniform> view: View;
+@group(0) @binding(7) var seen: texture_storage_2d<rgba16float, write>;   // light over its unit, share let through
+@group(0) @binding(12) var seen_at: texture_storage_2d<r32float, write>;   // distance of the light, GM/c^2; 0: none
+const RAYS_MOST = 4.0;   // a texel: with the layer's size it bounds what a layer costs (body/hole/layer.ts)
+fn light_put(l: vec3f, unit: vec3f) -> vec3f { return min(l / unit, vec3f(65504.0)); }
+fn rand(p: vec2u) -> f32 { var h = p.x * 374761393u + p.y * 668265263u; h = (h ^ (h >> 13u)) * 1274126177u; return f32((h ^ (h >> 16u)) & 0xffffu) / 65536.0; }
+struct Ray1 { light: vec3f, through: f32, reads: f32, looks: f32, at: f32, cap: f32, need: f32, toward: f32 }
+// how many rays a pixel needs where this one meets the medium: one for each `finest` of ground, in each direction; the first ray finds it, the kind and the lens say it
+fn needs(path: Path, phi: f32) -> f32 { let s = max(ray_spread(path, phi, view.pixel) / view.finest, vec2f(1.0)); return s.x * s.y; }
+fn one(id: vec2u, d: vec3f) -> Ray1 {
+  let path = ray_path(view.eye, d); var need = 1.0; var I = vec3f(0.0); var T = 1.0; var phi = 0.0; var reads = 0.0; var looks = 0.0; var at = 0.0; var most = 0.0; var len = 0.05; var inside = false; var was: Medium; var here: Way; var cap = 1.0;
+  for (var it = 0; it < 600; it++) {
+    if (phi >= path.all || T < 1e-3) { cap = 0.0; break; }
+    if (!inside) {                                                       // empty so far: the longest piece in which there can be no gas
+      let to = min(phi + len, path.all); let a = ray_at(path, phi); let b = ray_at(path, to); let bow = 0.5 * (to - phi) * (to - phi) * max(length(a.p), length(b.p)) * 0.5; looks += 1.0;
+      if (length(a.p) > view.reach && length(b.p) > view.reach && len < 0.3 && dot(a.d, a.p) * dot(b.d, b.p) > 0.0) { phi = to; len = min(len * 2.0, 0.3); continue; }
+      if (hole_disc_most(view.row, 0.5 * (a.p + b.p), 0.5 * abs(a.p - b.p) + bow).x <= 0.0) { phi = to; len = min(len * 2.0, 0.3); continue; }
+      if (len > 0.004) { len *= 0.5; continue; } inside = true; here = a; was = hole_disc_at(view.row, a, view.pixel * (a.delay + path.r0)); reads += 1.0; if (T > 0.01) { need = max(need, needs(path, phi)); }
+    }
+    let r = length(here.p); let ds = here.rate; let fp = view.pixel * max(here.delay + path.r0, 0.0); var s = view.step * hole_disc_stride(view.row, here, fp) / ds; if (was.ext.x > 0.0) { s = min(s, 2.0 * view.depth / (was.ext.x * ds)); }
+    if (reads < 1.5) { s *= 0.1 + 0.9 * rand(id); } let to = min(phi + max(s, 1e-5), path.all); let next = ray_at(path, to); let m = hole_disc_at(view.row, next, view.pixel * (next.delay + path.r0)); reads += 1.0;
+    let ds1 = next.rate; let dt = 0.5 * (was.ext.x * ds + m.ext.x * ds1) * (to - phi);
+    if (dt > 1e-6) { let ca = was.glow / max(was.ext, vec3f(1e-20)); let cb = m.glow / max(m.ext, vec3f(1e-20)); let E = exp(-dt); let z = select((1.0 - E) / dt, 1.0 - 0.5 * dt, dt < 0.02);
+      let add = T * (select(ca, cb, was.ext.x <= 0.0) * (z - E) + select(cb, ca, m.ext.x <= 0.0) * (1.0 - z)); I += add; T *= E; if (add.y > most) { most = add.y; at = next.delay + path.r0; } }
+    if (was.ext.x <= 0.0 && m.ext.x <= 0.0 && hole_disc_most(view.row, next.p, vec3f(0.02 * r)).x <= 0.0) { inside = false; len = 0.01; } phi = to; was = m; here = next;
+  }
+  if (path.falls) { T = 0.0; }                                            // nothing shines through the hole
+  return Ray1(I, T, reads, looks, at, cap, need, path.row);
+}
+fn look(at: vec2f) -> vec3f { return normalize(view.fwd + view.pixel * (at.x * view.right + at.y * view.up)); }
+@compute @workgroup_size(8, 4)
+fn bent(@builtin(global_invocation_id) g: vec3u) {
+  let id = vec2u(g.x, g.y + view.first); if (id.x >= u32(view.w) || id.y >= u32(view.h)) { return; }
+  let mid = vec2f(f32(id.x) + 0.5 - 0.5 * view.w, 0.5 * view.h - f32(id.y) - 0.5) + view.aside; let salt = view.frame * vec2u(7919u, 104729u);
+  let first = one(id + salt, look(mid)); var o = first; let need = select(view.rays, first.need, view.rays <= 0.0);
+  // any number of rays from 1 up, not whole ones only: the last counts by what is left over, so nothing steps while a disc comes nearer
+  let count = clamp(need, 1.0, RAYS_MOST); let n = u32(ceil(count));
+  if (need <= 16.0) {
+    o.light /= count; o.through /= count;
+    for (var k = 1u; k < n; k++) {
+      let part = min(count - f32(k), 1.0) / count; let at = fract(vec2f(0.5) + f32(k) * vec2f(0.7548776662466927, 0.5698402909980532)) - 0.5;      // spread evenly however many there are (Roberts 2018)
+      let a = one(id + vec2u(k * 193u, k * 389u) + salt, look(mid + at)); o.light += part * a.light; o.through += part * a.through; o.reads += a.reads; o.looks += a.looks; o.cap = max(o.cap, a.cap);
+    }
+  } else {
+    // a pixel that holds whole images of the disc, each thinner than the last: rays even in where they land, each counted by the share of the pixel it stands for
+    let p = ray_path(view.eye, look(mid)); let out = normalize(look(mid) - dot(look(mid), -p.e1) * -p.e1); let a0 = acos(clamp(dot(look(mid), -p.e1), -1.0, 1.0)); let lo = path_place(p, a0 - 0.5 * view.pixel); let hi = path_place(p, a0 + 0.5 * view.pixel);
+    o.light = vec3f(0.0); o.through = 0.0; var all = 0.0;
+    for (var k = 0u; k < u32(RAYS_MOST); k++) {
+      let at = path_angle(p, mix(lo, hi, (f32(k) + rand(id + salt + vec2u(k, 77u))) / RAYS_MOST)); let side = (fract(0.5 + f32(k) * 0.6180339887) - 0.5) * view.pixel;
+      let a = one(id + vec2u(k * 193u, k * 389u) + salt, normalize(-p.e1 * cos(at.x) + sin(at.x) * out + side * cross(p.e1, out))); o.light += at.y * a.light; o.through += at.y * a.through; all += at.y; o.reads += a.reads; o.looks += a.looks; o.cap = max(o.cap, a.cap);
+    }
+    o.light /= all; o.through /= all;
+  }
+  textureStore(seen, id, vec4f(light_put(o.light, view.unit), o.through));
+  textureStore(seen_at, id, vec4f(max(o.at, 0.0), 0.0, 0.0, 0.0));
+}
