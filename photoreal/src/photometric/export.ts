@@ -115,7 +115,7 @@ export async function embedViewportMetadata(png: Blob, json: string): Promise<Bl
     throw new Error('Viewport PNG has no terminal IEND chunk');
   }
 
-  const data = new TextEncoder().encode('Rosse viewport\0\0\0\0\0' + json);
+  const data = new TextEncoder().encode('Almagest viewport\0\0\0\0\0' + json);
   const chunk = new Uint8Array(data.length + 12);
   const view = new DataView(chunk.buffer);
   view.setUint32(0, data.length);

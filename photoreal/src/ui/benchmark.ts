@@ -210,7 +210,7 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     if (o) add('Profiling cost', `${fixed(o.delta.cpuP50Ms, 2)} ms CPU · ${fixed(o.delta.submitToDoneP50Ms, 2)} ms to completion`);
     if (report.interrupted) add('Note', 'The page was hidden during the run; timings are not representative.');
     if (report.errors.length) add('Errors', String(report.errors.length));
-    const name = `rosse-benchmark-${report.suite}-${report.createdAt.slice(0, 19).replace(/[:T]/g, '-')}.json`;
+    const name = `almagest-benchmark-${report.suite}-${report.createdAt.slice(0, 19).replace(/[:T]/g, '-')}.json`;
     const download = button('Download JSON', () =>
       downloadBlob(JSON.stringify(report, null, 1), name, 'application/json'), 'benchmark-download');
     body.append(dl, download, button('Run again', () => setup(report.suite)));

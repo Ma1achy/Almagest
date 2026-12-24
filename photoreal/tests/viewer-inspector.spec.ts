@@ -83,7 +83,7 @@ test('organises settings, searches hidden controls and preserves viewer actions'
   await expect(controls.getByRole('button', { name: 'Close settings' })).toBeFocused();
 
   await controls.getByRole('button', { name: 'Galaxy', exact: true }).click();
-  await preset.selectOption({ label: 'Rosse · Merger: long tails (Antennae NGC 4038/39)' });
+  await preset.selectOption({ label: 'Merger: long tails (Antennae NGC 4038/39)' });
   expect(await page.evaluate(() => window.__galaxyViewer!.getState().params.seed)).toBe(4038);
   await expect(page.locator('#timeline-bar')).toBeVisible();
   const timeline = controls.getByRole('slider', {name: 'Time', exact: true});
@@ -160,7 +160,7 @@ test('downloads the rendered viewport with its scene and observation settings', 
     expect(end).toBeLessThanOrEqual(png.length);
     if (png.toString('ascii', offset + 4, offset + 8) === 'iTXt') {
       const text = png.toString('utf8', offset + 8, end - 4);
-      const header = 'Rosse viewport\0\0\0\0\0';
+      const header = 'Almagest viewport\0\0\0\0\0';
       if (text.startsWith(header)) metadata = JSON.parse(text.slice(header.length));
     }
     offset = end;
@@ -255,7 +255,7 @@ test('edits, undoes and shares a scene with conditional settings', async ({page}
   await page.waitForFunction(() => !!window.__galaxyViewer);
   const field = (id: string) => page.locator('#field-' + id);
   const tab = (id: string) => page.locator('[data-panel=' + id + ']').click();
-  await field('scenarioId').selectOption({label: 'Rosse · Merger: long tails (Antennae NGC 4038/39)'});
+  await field('scenarioId').selectOption({label: 'Merger: long tails (Antennae NGC 4038/39)'});
   await field('mTime').fill('6');
   await page.locator('#undo').click();
   await expect(field('mTime')).not.toHaveValue('6');

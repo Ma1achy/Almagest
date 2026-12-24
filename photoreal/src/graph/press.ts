@@ -43,8 +43,8 @@ export function releaseFor(o: ObsState) {
 export const presentation = [
   {name:'Per-filter asinh', citation:'Rector et al. 2007 §2', controls:['displayGainMult']},
   {name:'Chromatic ordering', citation:'Rector et al. 2007 §3', controls:[]},
-  {name:'HDR shoulder + local contrast', citation:'Rosse · adapted from Lupton et al. 2004', controls:['pressShoulder','pressDetail']},
-  {name:'Saturation + gamut fit', citation:'Rosse · release fit', controls:['pressSaturation']},
+  {name:'HDR shoulder + local contrast', citation:'Adapted from Lupton et al. 2004', controls:['pressShoulder','pressDetail']},
+  {name:'Saturation + gamut fit', citation:'Our own fit', controls:['pressSaturation']},
 ] as const;
 
 export function presentationSettings(o: ObsState) {

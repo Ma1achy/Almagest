@@ -223,7 +223,7 @@ export class GpuContext {
 
   downgrade(message: string) {
     // The batch renderer collects console warnings, including after its last telemetry poll.
-    console.warn('[Rosse GPU]', message);
+    console.warn('[Almagest GPU]', message);
     this.notice(message);
   }
 
@@ -356,8 +356,8 @@ export class GpuContext {
       (error instanceof TypeError || error instanceof ReferenceError || message.startsWith('Display frame failed'));
     const again = ours && message === this.frameError;
     if (ours) this.frameError = message;
-    if (!ours) console.warn('[Rosse GPU]', `Recovery #${this.recoveryCount}: ${message}`);
-    else if (!again) console.error('[Rosse GPU]', `Error in the frame: ${message}`, error instanceof Error ? (error.cause as Error | undefined)?.stack ?? error.stack ?? '' : '');
+    if (!ours) console.warn('[Almagest GPU]', `Recovery #${this.recoveryCount}: ${message}`);
+    else if (!again) console.error('[Almagest GPU]', `Error in the frame: ${message}`, error instanceof Error ? (error.cause as Error | undefined)?.stack ?? error.stack ?? '' : '');
     this.release();
     if (++this.failures > 3 || again) {
       this.phase = 'failed';
