@@ -493,9 +493,9 @@ export class VtHost {
    * Residency and fills for this frame (encoded before the march). `eye` is
    * the display eye (world), `ahead` and `half` where it looks and the angle to
    * the frame's corners, `velocity` world units per second, `pix` the
-   * footprint per unit distance.
+   * footprint per unit distance, `sinceS` seconds since the last frame (Infinity: none).
    */
-  encode(enc: GPUCommandEncoder, eye: V3, ahead: V3, half: number, velocity: V3, pix: number, flagsCount = false, obs: ArrayLike<number> | null = null) {
+  encode(enc: GPUCommandEncoder, eye: V3, ahead: V3, half: number, velocity: V3, pix: number, sinceS: number, flagsCount = false, obs: ArrayLike<number> | null = null) {
     const sc = this.scene;
     const f = new Uint32Array(12), ff = new Float32Array(f.buffer);
     ff[4] = pix; ff[5] = 1e-7;
@@ -524,7 +524,7 @@ export class VtHost {
     if (this.hii.measured) { this.hii.measured = false; this.sumRegions = this.hii.sumRegions(); }
     if (this.sum.encode(enc, this.bindGroup()!, sc.tree, this.tables, sumOn() ? this.sumRegions : [],
       (centre, system) => pix * Math.hypot(...at[system]!.map((x, a) => x - centre[a]!)),
-      r => r.front / r.pc / Math.max(pix * Math.hypot(...at[r.system]!.map((x, a) => x - r.centre[a]!)), 1e-12), performance.now())) this.fills++;
+      r => r.front / r.pc / Math.max(pix * Math.hypot(...at[r.system]!.map((x, a) => x - r.centre[a]!)), 1e-12), velocity.some(Boolean) ? sinceS : Infinity)) this.fills++;
     this.objects(enc, sc, eye, ahead, half, pix);
     ff[6] = this.sum.fade;
     this.device.queue.writeBuffer(this.frame, 0, f);

@@ -84,7 +84,6 @@ export class VtSum {
   private set: SumRegion[] = [];
   private coming: SumRegion[] = [];
   private queue: [number, Brick][] = [];
-  private fadeFrom = 0;
   private below = new Set<number>();
   /** What the last plan was made for: planning walks the tree, so only when this changes. */
   private planned = '';
@@ -149,10 +148,10 @@ export class VtSum {
 
   /**
    * One frame: plan a new set if this one no longer fits the view, make some of its bricks, or fade to it.
-   * `px`: a region's mean front in pixels from here. Words are set on the CPU tree; the host uploads them after this.
+   * `px`: a region's mean front in pixels from here; `sinceS`: seconds since the last frame, Infinity for a camera at rest. Words are set on the CPU tree; the host uploads them after this.
    * True when what the march draws has changed.
    */
-  encode(enc: GPUCommandEncoder, group: GPUBindGroup, tree: VtTree, tables: GPUBuffer, regions: readonly SumRegion[], pixel: (centre: V3, system: number) => number, px: (r: SumRegion) => number, timeMs: number): boolean {
+  encode(enc: GPUCommandEncoder, group: GPUBindGroup, tree: VtTree, tables: GPUBuffer, regions: readonly SumRegion[], pixel: (centre: V3, system: number) => number, px: (r: SumRegion) => number, sinceS: number): boolean {
     const maps = new Map(regions.map(r => [r.row, r.map]));
     // A map that changed under a set in the making starts it over.
     if (this.next && this.fade === 0 && this.coming.some(r => maps.get(r.row) !== r.map)) this.drop();
@@ -175,10 +174,11 @@ export class VtSum {
       for (const n of this.now.keys()) if (!this.next.has(n)) tree.setWord(n, VtNodeWord.sumNext, 0);
       for (const [n, b] of this.next) tree.setWord(n, VtNodeWord.sumNext, b.slot + 1);
       this.words(tree); this.mark(tables, regions);
-      this.fadeFrom = timeMs; this.fade = 1e-3;
-      return true;
+      this.fade = 1e-3;
+      // A camera at rest gets the new set at once.
+      if (sinceS < Infinity) return true;
     }
-    this.fade = Math.min(1, Math.max(1e-3, (timeMs - this.fadeFrom) / 1000 / FADE_S));
+    this.fade = Math.min(1, this.fade + sinceS / FADE_S);
     if (this.fade < 1) return true;
     // Hand over: the next set is the one in use.
     for (const [n, b] of this.now) if (this.next.get(n) !== b) this.free.push(b.slot);

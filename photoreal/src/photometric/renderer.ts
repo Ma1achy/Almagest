@@ -2994,6 +2994,7 @@ export class RenderResources {
       obs = {...obs, exposureProgram: 'M', exposureTimeSec: darkShutter(kpc), stackCount: 1};
     }
 
+    this.dustVolume.frameSeconds = snapshot ? Infinity : this.frameSeconds;
     this.rebuildModelIfNeeded(params, paramsEpoch);
     const data = this.currentData!;
 
