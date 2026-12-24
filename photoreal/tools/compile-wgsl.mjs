@@ -122,6 +122,11 @@ try {
   await other.route('**/empty.html', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
   await other.goto(server.resolvedUrls.local[0] + 'empty.html');
   const walks = await other.evaluate(() => import('/tools/ray-walk.js').then(m => m.rayWalk())).catch(e => ({ errors: [String(e)], rows: [] }));
+  // Modules outside src/shaders that no pipeline takes yet: compiled whole by themselves.
+  const alone = await other.evaluate(async files => { const dev = await (await navigator.gpu.requestAdapter()).requestDevice(), out = [];
+    for (const f of files) { const { default: code } = await import(`${f}?raw`); const info = await dev.createShaderModule({ code }).getCompilationInfo(); out.push([f, info.messages.filter(m => m.type === 'error').map(m => `${m.lineNum}: ${m.message}`)]); }
+    dev.destroy(); return out; }, ['/src/engine/dist.wgsl']).catch(e => [['modules by themselves', [String(e)]]]);
+  for (const [f, errors] of alone) { if (errors.length) { failed++; console.error(`FAILED ${f}\n  ${errors.slice(0, 8).join('\n  ')}`); } else console.log(`ok     ${f} by itself`); }
   await other.close();
   for (const e of walks.errors) { failed++; console.error(`FAILED ray walk: ${e.slice(0, 900)}`); }
   for (const r of walks.rows) {

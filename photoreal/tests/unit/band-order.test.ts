@@ -6,7 +6,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { findScenario } from '../../src/photometric/presets';
 import { generateProceduralSplats } from '../../src/photometric/procedural';
-import { bandScattering, compileBandLut, displaySupplements, hydrogenLineFlux } from '../../src/photometric/spectra';
+import { bandScattering, compileBandLut, displaySupplements, hydrogenLineFlux, nebularGroupLight } from '../../src/photometric/spectra';
 import { makeDefaultObs } from '../../src/session/defaults';
 import { GAS_PARAM_VEC4 } from '../../src/photometric/physics/dust/gas-maps';
 import { DIR_BLOCKS, DIR_ROWS } from '../../src/photometric/volume/dust-ir';
@@ -25,7 +25,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 const g = generateProceduralSplats(findScenario('milky_way')!.params), budget = starlightBudget(g.splats, g.count, 1);
 const bands = (over: Partial<ObsState>): GalaxyBands => {
   const obs = { ...makeDefaultObs(), presentMode: 1, ...over } as ObsState, lut = compileBandLut(obs), { albedo, g } = bandScattering(obs);
-  return { k: lut.kExt, albedo, g, hydrogenLine: hydrogenLineFlux(obs), tables: [lut.lut, ...displaySupplements(obs).map(l => l.lut)] };
+  return { k: lut.kExt, albedo, g, hydrogenLine: hydrogenLineFlux(obs), tables: [lut.lut, ...displaySupplements(obs).map(l => l.lut)], nebula: [nebularGroupLight(obs)] };
 };
 const custom = (um: [number, number, number]) => bands({ surveyPreset: 'custom_lambda', bandWavelengthsUm: um });
 const shown = { visible: custom([.65, .55, .45]), infrared: custom([2.2, 1.6, 1.2]), far: custom([250, 160, 70]), press: bands({ surveyPreset: 'phangs_jwst' }) };
