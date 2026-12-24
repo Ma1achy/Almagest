@@ -16,7 +16,7 @@ import { VT_FILL_COMP_FLOATS, type VtIsm, vtFillComp, vtFillData, vtFillRows, vt
 import { VtFill } from './fill';
 import { VtGasMaps } from './gas';
 import { vtCellSize, vtLevel, vtRootLevel } from './lattice';
-import { VT_COLOUR_ROWS, VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NODE_WORDS, VT_SYSTEM_ROWS, VtFrameRow, VtNodeWord, VtSysRow } from './layout';
+import { VT_COLOUR_ROWS, VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NODE_WORDS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtFrameRow, VtNodeWord, VtSysRow } from './layout';
 import { VtPool, type VtPoolBudget } from './pool';
 import { attachPrims, cavityPrim, cloudPrims, type VtPrimSource } from './prims';
 import { VtResidency, discContent, type V3, type VtContent, type VtEye } from './residency';
@@ -381,7 +381,7 @@ export class VtHost {
     this.misplaced = unsound(Object.fromEntries(sc.places.flatMap((p, i) => [
       [`place of galaxy ${i} from the camera`, p.centre.map((c, k) => c - this.origin[k]!)], [`camera in the frame of galaxy ${i}`, local[i]!]])));
     if (this.misplaced) return;
-    Q.writeBuffer(this.viewSystems, 0, viewSystems(sc.tree.systemBuffer(), sc.places, local, this.origin) as Float32Array<ArrayBuffer>);
+    Q.writeBuffer(this.viewSystems, 0, viewSystems(sc.tree.systemBuffer().subarray(0, sc.places.length * VT_SYSTEM_FLOATS), sc.places, local, this.origin) as Float32Array<ArrayBuffer>);
     local.forEach((l, i) => {
       const row = VT_FRAME_ROWS + VT_SYSTEM_ROWS * i;
       const anchor = systemAnchor(sc.tables.subarray(4 * row, 4 * (row + VT_SYSTEM_ROWS)), l);
@@ -398,7 +398,7 @@ export class VtHost {
    * `light` holds the multiple-scattering factor and boost.
    */
   writeFrame(galaxies: readonly GalaxyBands[], dustOn: number, light: { fMs: number; boost: number }, stepK = 0) {
-    const Q = this.device.queue, sc = this.scene, n = sc?.tree.roots.length ?? 0;
+    const Q = this.device.queue, sc = this.scene, n = sc?.content.length ?? 0;
     const seen = Array.from({ length: Math.max(n, 1) }, (_, i) => galaxies[Math.min(i, galaxies.length - 1)]!);
     const r = this.tableRows, over = (f: (...x: number[]) => number) => [0, 1, 2].map((c) => f(...seen.map((g) => g.k[c]!)));
     r.fill(0);
@@ -466,7 +466,7 @@ export class VtHost {
     const sc = this.scene;
     const f = new Uint32Array(12), ff = new Float32Array(f.buffer);
     ff[4] = pix; ff[5] = 1e-7;
-    f[8] = 1; f[9] = this.frameIndex; f[10] = sc?.tree.roots.length ?? 0; f[11] = flagsCount ? 0x80000000 : 0;
+    f[8] = 1; f[9] = this.frameIndex; f[10] = sc?.content.length ?? 0; f[11] = flagsCount ? 0x80000000 : 0;
     // A camera that is nowhere sees no galaxies: rays from it have no end.
     const bad = this.lost ?? this.misplaced ?? unsound({ eye, 'camera velocity': velocity, 'pixel size': [pix], ...(obs && rayParts(obs)) });
     if (bad) { f[10] = 0; ff[4] = 1; }
@@ -595,7 +595,7 @@ export class VtHost {
   /** Why galaxies are missing from the picture, if they are: an empty sky may not pass for a view. */
   get trouble(): string | null { return this.refused ?? this.failed; }
   /** Galaxies the march reads. */
-  get galaxies(): number { return this.refused ? 0 : this.scene?.tree.roots.length ?? 0; }
+  get galaxies(): number { return this.refused ? 0 : this.scene?.content.length ?? 0; }
   private cut = 0;
   private watching = false;
   /** Rays the march gave up on are a fault somewhere before it. They are said aloud, now and then. */
@@ -622,6 +622,9 @@ export class VtHost {
     return { ...words, cpuMissed: this.missed };
   }
   resetStats() { this.cut = 0; this.device.queue.writeBuffer(this.stats, 0, new Uint32Array(VT_STATS_BYTES / 4)); if (this.scene) this.scene.res.missed = 0; }
+
+  /** The scene's one tree, open to contents the march does not read (the dark matter view's clumps). None before it is built or without gas. */
+  get sceneTree(): VtTree | undefined { return this.scene?.tree; }
 
   /**
    * The tree for the diagnostics overlay: every node holding content in

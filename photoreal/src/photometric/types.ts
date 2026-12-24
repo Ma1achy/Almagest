@@ -6,6 +6,7 @@ import {
   withLevel, withArchetype, withFamily, withFrame,
 } from './generated/abi';
 
+import type { DarkObs } from './observe/dark-matter-look';
 export * from './generated/abi';
 
 // Internal volume quadrature records share the 64-byte upload stride with
@@ -102,6 +103,8 @@ export interface DebugOverlayConfig {
 }
 
 export interface ProceduralGalaxyParams {
+  /** Halo behind the rotation curve (physics/potential.ts). Unset keeps the Hernquist halo. */
+  haloModel?: 'hernquist' | 'contracted';
   /** Physical scene scale, R_d / 0.55 (kpc). */
   kpcPerUnit?: number;
   /**
@@ -312,7 +315,7 @@ export interface ProceduralGalaxyParams {
   starSubjectBright?: number;
 }
 
-export interface ObsState {
+export interface ObsState extends DarkObs {
   surveyPreset: SurveyPresetId;
   bandIds: [string, string, string];
   bandWavelengthsUm: [number, number, number];
