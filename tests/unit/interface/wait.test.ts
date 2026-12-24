@@ -33,7 +33,10 @@ describe('the bar of the first visit', () => {
       for (let i = 0; i <= 10; i++) { w.hear({ step: 'prepare', done: i, of: 4 + i * 5 }); w.hear({ step: 'make', done: i / 10, of: 1 }); look(); await vi.advanceTimersByTimeAsync(300); }
       expect(w.bar!.share).toBeLessThan(1); expect([...words]).toEqual(['Loading', 'Making the galaxy', 'Preparing']);
       expect(seen.every((s, i) => !i || s >= seen[i - 1]!)).toBe(true);
-      w.stands(); expect(w.bar!.share).toBe(1); w.stop(); expect(w.bar).toBe(null);
+      // The picture stands but has not come to rest: the bar goes on, and is not full however long that takes.
+      const before = w.bar!.share; w.stands(); expect(w.bar!.share).toBeCloseTo(before, 6); let last = before;
+      for (let i = 0; i < 20; i++) { await vi.advanceTimersByTimeAsync(800); const now = w.bar!.share; expect(now).toBeGreaterThan(last); expect(now).toBeLessThan(.99); last = now; }
+      w.opens(); expect(w.bar!.share).toBe(1); w.stop(); expect(w.bar).toBe(null);
     } finally { vi.useRealTimers(); }
   });
   it('tells which file failed, and Retry goes on from what is there', async () => {
@@ -73,7 +76,7 @@ describe('the first screen', () => {
   it('is the same with files that are here already: the bar begins where they leave it', () => {
     let t = 0; const s = store(), one = new Wait(() => t, s); one.begin();
     t = 1000; one.hear({ step: 'load', done: 1, of: 1 }); one.hear({ step: 'make', done: 0, of: 1 }); t = 7000; one.hear({ step: 'make', done: 1, of: 1 }); one.hear({ step: 'prepare', done: 50, of: 50 }); t = 8000; one.stands();
-    const w = new Wait(() => t, s); w.begin(true); t += 20; w.hear({ step: 'load', done: 1, of: 1 }); expect(w.bar!.word).toBe('Making the galaxy'); expect(w.bar!.share).toBeCloseTo(1 / 14, 2);
+    const w = new Wait(() => t, s); w.begin(true); t += 20; w.hear({ step: 'load', done: 1, of: 1 }); expect(w.bar!.word).toBe('Making the galaxy'); expect(w.bar!.share).toBeCloseTo(1 / 17, 2);
   });
   it('names a file that fails, with Retry', () => { const { m, draw } = at(); let n = 0; m.begin(); m.hear({ step: 'load', done: 0, of: 1, failed: { file: 'boot.js', retry: () => { n++; } } }); const z = draw(); z.zones.find(x => x.id === 'retry-file')!.act(); expect(n).toBe(1); expect(z.said).toContain('boot.js did not load'); });
 });
