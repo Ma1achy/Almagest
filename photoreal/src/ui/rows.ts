@@ -15,6 +15,7 @@ export interface Row {
   type?: (text: string) => boolean; typed?: string;
   remove?: () => void;
   picture?: Picture;
+  /** A small picture, asked for each time the line is drawn. */ image?: () => CanvasImageSource | undefined;
 }
 export interface Picture extends SavedView { id: number; /** A small drawing of it, and the file. */ small?: CanvasImageSource; file?: Blob; bookmark?: boolean; /** In units of the scene or m of the system, with what scene that is. */ at?: [number, number, number]; scene?: string }
 

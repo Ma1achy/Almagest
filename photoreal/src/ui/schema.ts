@@ -161,6 +161,7 @@ export function createSchema(session: RendererSession, actions: {
   p('enableFractalDust', 'Dust structure');
   p('enableHiiNebulae', 'Emission nebulae');
   p('smallNebulae', 'Remnants and small nebulae');
+  p('jets', 'Jets of young stars', {range: [0, 32, 1], read: () => params.jets ?? 0, help: 'Solved flows, each in one of the young clusters.'});
   p('craftedGas', 'Crafted pillars and globules', {help: 'Adds shaped dark pieces to the star-forming regions. Off, they show only what the dust itself gives.'});
   p('regionHistory', 'Regions remember their past', {help: 'Past starlight, supernovae, venting and outside pressure shape each region. Off, only the light of today does.'});
   p('liveEddies', 'Eddies by speed and density', {help: 'Dense walls, which the light crosses slowly, are torn further than thin sides.'});

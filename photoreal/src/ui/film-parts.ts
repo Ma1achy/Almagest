@@ -1,6 +1,9 @@
 /** Cameras, lenses, films and prints: what fits what, and putting it in. */
 import { prepareFilmStock } from '../photometric/film/parameters';
-import { compile, currentGraph, graph, library, type Device } from '../graph/observe';
+import { compile, currentGraph, graph, library, type Device, type Stage, type Tap } from '../graph/observe';
+import { lookFor } from '../graph/looks';
+import { releaseFor } from '../graph/press';
+import { optics } from '../rosse-core/optical-zoom';
 import { imaxFilms } from '../../data/devices/imax';
 import { filmDevice, trackedSeconds, type FilmId } from '../photometric/film/device';
 import { catalogue, filmName, item, rigId, rigOf, swap, type Slot } from '../photometric/film/rig';
@@ -50,6 +53,32 @@ export function devices(s: RendererSession): { device: Device; name: string; gro
     inUse: d.name === now.name || ('film' in d && 'film' in now && d.film === now.film) }));
 }
 export function useDevice(s: RendererSession, d: Device) { if ('film' in d) useFilm(s, d.film); else compile(graph(d)).install(s); }
+
+// ---------------------------------------------------------------- the way of the light
+
+export interface Step { id: Stage; tap: Tap; text: string; /** The light goes past it. */ past: boolean; controls: string[]; /** Lines that only tell. */ facts: [string, string][] }
+/** Light from the scene to the picture, stage by stage. */
+export function steps(s: RendererSession): Step[] {
+  const o = s.obs, g = currentGraph(o), f = 'film' in g.device ? filmDevice(g.device.film) : null, hw = instrumentFor(o), lens = optics(s.camera, o), release = releaseFor(o), n = (v: number) => String(Number(v.toPrecision(3)));
+  const text: Record<Stage, string> = {
+    Scene: s.renderer.bodies ? 'Star system' : o.enableDeepField ? 'Galaxy, deep field' : 'Galaxy',
+    Propagation: o.directRadiance ? 'Passed by' : o.enableLensing ? 'Lens' : 'Free space',
+    Optics: f ? `${n(lens.focal)} mm, f/${f.reflection ? 8 : n(o.filmAperture ?? 1.8)}` : hw.lens && o.exposureProgram && !o.apertureDiameterM ? `${n(lens.focal)} mm` : hw.presetId === 'ideal_space' && o.exposureProgram && !o.apertureDiameterM ? 'Free pupil' : n(o.apertureDiameterM ?? hw.apertureDiameterM) + ' m',
+    Filters: f ? 'Emulsion' : lookFor(o) ? 'Eye' : o.bandIds.map(id => id.split('.').at(-1)).join(' '),
+    Exposure: f ? o.filmAutomatic ?? true ? 'Metered' : n(o.filmSeconds ?? 1 / 60) + ' s' : o.exposureProgram && o.exposureProgram !== 'M' ? PROGRAMS[o.exposureProgram] : `${o.stackCount ?? hw.stackCount} × ${n(o.exposureTimeSec ?? hw.exposureTimeSec)} s`,
+    Medium: f ? f.stock.id.replace(/_/g, ' ') : hw.detectorType.toUpperCase(),
+    Processing: release ? 'Press' : f ? f.reflection ? 'Dye transfer' : 'Negative' : o.halphaNarrowbandWeight ? 'Colours and Hα' : 'Colours',
+    Display: release ? 'Standard range' : f ? 'Film reader' : lookFor(o)?.name ?? (o.tonemapMode === 'cinematic_asinh' ? 'Cinematic' : o.tonemapMode?.replace(/_/g, ' ') ?? (hw.presetId === 'ideal_space' ? 'Ideal' : 'Lupton')),
+  };
+  return g.nodes.map(p => ({ id: p.id, tap: p.tap, text: text[p.id], past: p.id === 'Propagation' && !!o.directRadiance, controls: p.controls as string[],
+    facts: [...(p.id === 'Medium' && f ? [['Speed', 'ISO ' + f.stock.params.iso] as [string, string]] : []), ...(release && p.presentation ? p.presentation.map(x => [x.name, ''] as [string, string]) : [])] }));
+}
+/** The one line of the graph that can be laid otherwise: light through what bends it, or straight to the optics. */
+export function passBy(s: RendererSession, past: boolean) {
+  const g = currentGraph(s.obs);
+  g.nodes.find(n => n.id === 'Optics')!.source = past ? 'Scene' : 'Propagation';
+  compile(g).route(s.obs);
+}
 
 // ---------------------------------------------------------------- how it exposes
 
