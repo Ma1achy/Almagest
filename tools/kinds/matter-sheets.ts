@@ -4,7 +4,11 @@ import { material } from '../../src/engine/matter/endless';
 import { substance } from '../../src/engine/matter/substances';
 import { KINDS, type KindOfMatter } from '../../src/engine/matter/kinds';
 import { MatterTable } from '../../src/engine/matter/table';
-import type { MaterialRow } from '../../src/engine/matter/types';
+import { TILE, bakeCode, packTexel, texelM } from '../../src/engine/matter/tiles';
+import { flatOf } from '../../src/engine/matter/laws';
+import { FAMILIES } from '../../src/engine/matter/families/index';
+import { packMaterial, unpackMaterial } from '../../src/engine/matter/row';
+import type { MaterialRow, V3 } from '../../src/engine/matter/types';
 import { LOOKS, SHADER, apart, points } from '../../tests/unit/engine/twin';
 
 export const EYE = { channels: [[[.61, 1]], [[.55, 1]], [[.465, 1]]] as [number, number][][], z: 0 };
@@ -17,6 +21,24 @@ export function check(n: number) {
     table: table.words(EYE), given, size: n * LOOKS, groups: Math.ceil(n / 64), judge: (out: Float32Array) => apart(table, given, out) };
 }
 
+/** Six tiles made by the bake, and how many of their bytes are more than 2 of 255 from the twin's. */
+export function bake() {
+  const table = new MatterTable(), asks = [[KINDS.shingle(1), 0, 0, 0, 0], [KINDS.shingle(1), 0, 2, -1, 3], [KINDS.brick(1), 1, 1, 2, -2], [KINDS.brick(1), 2, 3, 0, 5], [KINDS['laid stone'](4), 2, 2, -3, 1], [KINDS['rubble wall'](2), 1, 4, 1, 1]] as const;
+  const words = new Uint32Array(8 * asks.length), ints = new Int32Array(words.buffer), floats = new Float32Array(words.buffer);
+  asks.forEach(([r, side, level, x, y], i) => { words.set([table.add(r), i, side], 8 * i); ints.set([x, y], 8 * i + 4); floats[8 * i + 6] = texelM(level); });
+  return { code: bakeCode(), table: table.words(EYE), given: words, size: 2 * TILE * TILE * asks.length, groups: TILE / 8, layers: asks.length, judge: (out: Uint32Array) => {
+    let far = 0;
+    asks.forEach(([row, side, level, x, y], i) => {
+      const r = unpackMaterial(packMaterial(row)), n: V3 = side === 1 ? [1, 0, 0] : side === 2 ? [0, 1, 0] : [0, 0, 1];
+      for (let k = 0; k < TILE * TILE; k++) {
+        const u = (x * TILE + k % TILE + .5) * texelM(level), v = (y * TILE + Math.floor(k / TILE) + .5) * texelM(level), p: V3 = side === 1 ? [0, u, v] : side === 2 ? [u, 0, v] : [u, v, 0], at = flatOf(p, n);
+        const m = FAMILIES[r.family]!.twin(r, p, n, texelM(level), { edge: 0, own: .5, up: n[2], age: 0 }), dot = (a: V3) => a[0] * m.n[0] + a[1] * m.n[1] + a[2] * m.n[2], want = packTexel(m, dot(at.u), dot(at.v));
+        for (let w = 0; w < 2; w++) for (let b = 0; b < 32; b += 8) if (Math.abs((want[w]! >>> b & 255) - (out[2 * (i * TILE * TILE + k) + w]! >>> b & 255)) > 2) far++;
+      }
+    });
+    return { far, of: 8 * TILE * TILE * asks.length };
+  } };
+}
 export interface Panel { label: string; row: MaterialRow; wide: number; wall: boolean; age: number; edge?: number; wet?: number; soft?: boolean; at?: readonly [number, number] }
 /** How wide a piece of each kind is shown, m, and whether it stands. */
 export const SHOWN: Record<KindOfMatter, readonly [number, boolean, number]> = { shingle: [.9, false, .3], scree: [4, false, .5], 'seabed sand': [1.2, false, .3], soil: [.5, false, .4], granite: [.35, true, .3], snow: [1.5, false, .1], limestone: [1.6, true, .5], sandstone: [1.8, true, .4], ice: [2.5, false, .2],

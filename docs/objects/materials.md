@@ -98,7 +98,7 @@ So a near surface costs about 100 hash reads a pixel, a far one almost none; no 
 
 **Memory:** 64 bytes a material, 64 a substance, 4 KB for the black body: under 10 KB for all of this.
 
-**Tiles** (`tiles.ts`) are the way out if near ground is too slow: grains and courses only, 8 bytes a texel, 128 x 128 texels, 256 tiles = 32 MB, at most 8 made a frame, the largest on the screen first. A tile is young matter; years go on after, so one serves every age. What is not ready is drawn from the row. **The host does not use them yet.** It must bind the store, collect the tiles in the picture, run `bakeCode()` and call `texel_matter` then `mat_aged`. The shader text is valid and the bookkeeping is tested; the bake itself has not been run.
+**Tiles** (`tiles.ts`) are the way out if near ground is too slow: grains and courses only, 8 bytes a texel, 128 x 128 texels, 256 tiles = 32 MB, at most 8 made a frame, the largest on the screen first. A tile is young matter; years go on after, so one serves every age. What is not ready is drawn from the row. **The host does not use them yet.** It must bind the store, collect the tiles in the picture, run `bakeCode()` and call `texel_matter` then `mat_aged`. The bookkeeping is tested, and the bake has run on software WebGPU: of six tiles 6 in 786 432 bytes differ from the twin by more than 2 of 255 (`matter.mjs check`).
 
 ## What the engine must build, most useful first
 
