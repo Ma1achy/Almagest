@@ -90,7 +90,7 @@ try {
           const scene = b.twoSuns(), k = u.galaxyScale(s.state().params);
           for (const sphere of scene.spheres) Object.assign(sphere, j.spheres?.[sphere.id]);
           if (j.detailed !== undefined) scene.detailed = j.detailed;
-          if (j.hour) scene.timeS = 3600 * j.hour;
+          if (j.hour) scene.time = (await import('/src/universe/clock.ts')).steps(3600 * j.hour);
           if (j.bodies !== false) s.setBodies(scene);
           if (j.pose) s.setCamera(m.poses(scene, k)[j.pose]);
           else { const c = structuredClone(s.state().camera); m.distant(c, scene, k, ...j.far); s.setCamera(c); }

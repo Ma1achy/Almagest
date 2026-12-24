@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { phase, rate, seconds, steps, turns, UniverseClock, window } from '../../src/universe/clock';
+import { phase, rate, SECOND, steps, turns, UniverseClock, window } from '../../src/universe/clock';
 import { MOMENTS, sameMoment } from './same-moment';
 import { findScenario } from '../../src/photometric/presets';
 import { evaluateMergerCores } from '../../src/photometric/sim/merger-sim';
@@ -15,7 +15,13 @@ describe('the same moment is the same, however it was reached', () => {
   });
   it('a star system: the frames of its bodies and their ground', () => {
     const scene = twoSuns();
-    sameMoment(() => ({ at: t => systemFrames({ ...scene, timeS: seconds(t) }).solid.map(s => s.frame) }), 1 / 60, 60);
+    sameMoment(() => ({ at: t => systemFrames({ ...scene, time: t }).solid.map(s => s.frame) }), 1 / 60, 60);
+  });
+  it('turns the ground as finely a billion years off as today', () => {
+    const scene = twoSuns(), world = scene.spheres.find(s => s.id === 'world')!, turn = (time: bigint) => systemFrames({ ...scene, time }).solid.find(s => s.frame.id.endsWith('/world'))!.ground.rotation!;
+    const moved = (t: bigint) => { const a = turn(t), b = turn(t + SECOND / 60n); return Math.hypot(...a.map((x, i) => x - b[i]!)) / Math.SQRT2; };
+    // One frame's turn, in radians.
+    for (const t of MOMENTS) expect(moved(t) / (2 * Math.PI / 60 / world.spin!.periodS)).toBeCloseTo(1, 4);
   });
 });
 

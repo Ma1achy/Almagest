@@ -405,6 +405,7 @@ interface Orbit { aM: number; e: number; inc: number; node: number; peri: number
 function pose(tree: Node, at: Address, tick: bigint, part: number): Pose;        // place, speed, spin. No memory, no steps
 ```
 
+- **Time in code that exists:** `BodyScene.time` is a moment of the universe's clock (`src/universe/clock.ts`, 2^-32 s in a bigint), not seconds. What repeats asks `phase(time, rate(periodS))`, what lives and dies `window(time, length, offset)`; a difference of two moments may become `seconds()`. No moment goes to a double, into JSON (use `written`) or to a shader: shaders get phases.
 - **Rails.** Every star, planet and moon runs on a fixed ellipse in its parent's frame. Place, speed and spin are pure functions of time. Nothing is integrated, nothing drifts, nothing can become unstable. Slow changes of orbits (the generator's Laplace-Lagrange sums) stay out of the engine.
 - **Nesting.** A planet goes round the middle of everything inside its orbit; a moon and its planet form a pair first; double and triple stars likewise. Rings and belts hang from a node.
 - **Rules act once, when the system is made:** spacing of 8 mutual Hill radii, the check with the largest eccentricity, Holman and Wiegert for planets round one star or both (both codes carry it: compare the numbers, keep one), Mardling and Aarseth for triples, a share of the Hill radius for moons. Stars are drawn first, planets inside what they allow. Outside the range of a fit, the place is refused.
