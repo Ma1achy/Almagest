@@ -4,7 +4,7 @@ import * as clouds from '../physics/gas/clouds';
 import type { AnalyticDiscGas } from '../physics/gas/gas-field';
 import { birthplace, sceneDust } from '../physics/gas/birthplace';
 import { ASSOCIATION_LIFE, lightPerFormed, youngPlace } from '../physics/galaxy-model';
-import { gasOxygen } from '../physics/gas/metallicity';
+import { oh12 } from '../physics/gas/metallicity';
 import { freeMyr, T_ASSEMBLE } from '../physics/nebular/front';
 import { randF32 } from '../../core/rng';
 import { STREAM_PHOTO_KNOTS } from '../../core/streams';
@@ -425,7 +425,7 @@ export function emitStarClustersSubsystem(
         // Every site stands for the same molecular mass, and stars form in proportion to it (one depletion time), as the
         // gas maps' young light does. The bar's shear is applied below, for every host.
         w = birthFactor(ctx, radius, x, y) / barShear(ctx, Math.hypot(x, y));
-        logZ = gasOxygen(gas.tables.profiles, r) - 8.69;
+        logZ = oh12(gas.tables.profiles, r) - 8.69;
         obTang = downstream + chi * (Math.PI / 2 - Math.atan(ctx.tanPitch));
       } else if (wEllDusty > 1e-3 && uRole < wEllDusty) {
         // Centaurus A (NGC 5128) Warped Minor-Axis Young Blue OB Cluster Strings!

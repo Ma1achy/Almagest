@@ -698,7 +698,7 @@ describe('Stage S0 v5 Zero-Deadzone C1 Slider Continuity, Merger Isolation, 2nd-
 
     // 2. H II luminosity never falls across the entire [0..1] sweep (the gas sets the rate, so it can level off) with NO jump across 0.12 -> 0.14 -> 0.16!
     for (let i = 1; i < samples.length; i++) {
-      expect(samples[i]!.hiiLum).toBeGreaterThan(samples[i - 1]!.hiiLum * (1 - 2e-5));   // level, to the rounding of the packets (1.02e-5 at the oxygen of 24 December)
+      expect(samples[i]!.hiiLum).toBeGreaterThan(samples[i - 1]!.hiiLum * (1 - 1e-5));   // level, to the rounding of the packets
     }
     // No cliff: across the former step the light changes by less than a tenth of itself.
     for (const i of [4, 5]) expect(samples[i]!.hiiLum / samples[i - 1]!.hiiLum).toBeLessThan(1.1);

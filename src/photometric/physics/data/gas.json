@@ -250,36 +250,36 @@
       "prov": "FT",
       "gate": "hard"
     },
-    "oxygenOfMass": {
-      "value": [
-        8.793,
-        10.02,
-        0.28,
-        1.2
-      ],
-      "unit": "dex, log Msun, 1, 1",
-      "source": "Curti+2020 arXiv:1910.00597, eq. 2 and table 2: 12 + log(O/H) = 8.793 - .28/1.2 log10(1 + (M / 10^10.02)^-1.2), electron-temperature scale, 153,452 SDSS galaxies",
-      "prov": "Abs",
-      "gate": "hard"
-    },
-    "oxygenGradient": {
+    "gradient": {
       "value": [
         [
           9,
-          -0.06
+          0
         ],
         [
-          10.25,
-          -0.1
-        ],
-        [
-          11,
-          -0.04
+          10.5,
+          -0.14
         ]
       ],
       "unit": "dex/Re",
-      "source": "Mingozzi+2020 arXiv:2002.05744, 1795 MaNGA galaxies, .5-2 Re, their own fit to all lines (IZI); .05 steeper at 10.25 with two older calibrations",
+      "source": "Belfiore+2017 arXiv:1703.03813",
       "prov": "Abs",
+      "gate": "hard"
+    },
+    "mzr": {
+      "value": [
+        [
+          9,
+          -0.5
+        ],
+        [
+          10.5,
+          0
+        ]
+      ],
+      "unit": "dex",
+      "source": "G2 placeholder relative to solar; Belfiore+2017 arXiv:1703.03813 gradient only",
+      "prov": "UNV",
       "gate": "soft"
     },
     "solarOH": {

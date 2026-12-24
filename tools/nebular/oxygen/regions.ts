@@ -1,4 +1,0 @@
-import { findScenario } from '../../../src/photometric/presets'; import { generateProceduralSplats } from '../../../src/photometric/procedural'; import { lineMix } from '../../../src/photometric/volume/hii-clusters';
-for (const spec of process.argv.slice(2)) { const [id,l]=spec.split('@'), p:any={...findScenario(id!).params}; if(l) p.intrinsicLum1e6LsunR=+l; const c=generateProceduralSplats(p).structureCtx!.hii!.clusters, m=c.map(x=>lineMix(x) as any);
- const med=(f:(i:number)=>number)=>{const v=c.map((_,i)=>f(i)).sort((a,b)=>a-b);return v[v.length>>1]!;}, b=c.reduce((a,x,i)=>x.q>c[a]!.q?i:a,0), s=(n:string,f:(g:(i:number)=>number)=>number)=>console.log(spec,n,'O/H',f(i=>8.69+c[i]!.logZ).toFixed(2),'OIII/Hb',f(i=>2.86*m[i].o3).toFixed(2),'NII/Ha',f(i=>m[i].n2).toFixed(3),'logU',f(i=>m[i].log10U).toFixed(2),'age',f(i=>c[i]!.ageMyr).toFixed(2));
- s('strongest',g=>g(b)); s('median',med); if(id==='spiral'&&!l) s('index753',g=>g(753)); }
