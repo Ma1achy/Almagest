@@ -468,6 +468,8 @@ export function createSchema(session: RendererSession, actions: {
   const stretched = () => finished() && !presentationSettings(obs);
   o('presentMode', 'Output', {options:{'Finished image':1,'Linear foreground':0,'Linear scene':2},
     help:'Linear views bypass the display stretch.'});
+  o('drawn', 'Drawn by hand', {visibleWhen: finished, options: {Off: 'off', Ink: 'ink', Chalkboard: 'chalk', 'Sepia plate': 'observer', 'White ink': 'white-ink', Pencil: 'graphite', 'Coloured pencil': 'pencil', Watercolour: 'watercolour', 'Pencil and watercolour': 'wash', Oil: 'oil'},
+    read: () => obs.drawn?.mode ?? 'off', write: v => { obs.drawn = v === 'off' ? undefined : { ...obs.drawn, mode: v as NonNullable<typeof obs.drawn>['mode'] }; }});
   o('autoExposure', 'Display stretch', {visibleWhen:()=>stretched() && !obs.exposureProgram,help:'Adjust brightness without changing the shutter.',segmented: true, options: {Auto: true, Manual: false},
     read: () => !!obs.autoExposure});
   // One metering pattern for every automatic exposure, film bodies included.

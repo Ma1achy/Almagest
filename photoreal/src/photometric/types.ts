@@ -504,6 +504,8 @@ export interface ObsState extends DarkObs {
   displayGamut?: 'srgb' | 'display-p3';
   /** Developed look (src/graph/looks.ts) that replaces the camera's own tone curve. */
   look?: LookId;
+  /** Put the picture down by hand, on paper or a board (drawn/stage.ts). Off when unset. */
+  drawn?: import('./drawn/stage').DrawnSettings;
   /** With a look: colour the scene's galaxies as if at rest with the viewer, as they are for anyone near them.
    *  Background galaxies, brightness and scale keep the true redshift. */
   showAtRest?: boolean;
