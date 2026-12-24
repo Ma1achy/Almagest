@@ -1,4 +1,5 @@
 // A small universe that answers like the workers of pool.ts, at once: four galaxies of the census at places given by hand.
+import { HOME } from '../../src/session/universe';
 import { readFileSync } from 'node:fs';
 import { galaxy } from '../../src/photometric/census/galaxy';
 import { pathOf } from '../../src/photometric/census/population';
@@ -11,7 +12,7 @@ import { keyOf } from '../../src/universe/sky';
 
 const eight = JSON.parse(readFileSync('tools/objects/galaxy-census/eight.json', 'utf8')) as { what: string; hi: number; lo: number; halo: number; z: number; t: number; infall: number | null }[];
 export interface Kept { at: Address; what: string; /** Mpc from home. */ place: Vec3 }
-export const HOME_AT: Address = { level: 10, cell: [107, 334, 77], path: [0] };
+export const HOME_AT: Address = HOME;
 export const KEPT: Kept[] = [
   { at: HOME_AT, what: 'spiral', place: [0, 0, 0] },
   { at: { level: 9, cell: [50, 160, 40], path: [1] }, what: 'edge', place: [0.2, 0.7, -0.3] },

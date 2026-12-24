@@ -13,6 +13,7 @@ TypeScript tools run through esbuild (it comes with vite):
 | `bounds.ts` | The brightest galaxy by halo mass and redshift: `src/universe/bounds.json` |
 | `stray.ts` | How far haloes stray from the boxes foretold for them |
 | `scenes.ts`, `join.py` | Finds the named scenes; puts them in `src/universe/scenes.json` |
+| `find.mjs` | Both for all scenes, after a change of the universe: says which moved, and the new `HOME` |
 | `slice.ts`, `slices.py` | All galaxies of a slab; draws it |
 | `view.ts`, `film.ts`, `paint.ts`, `develop.py`, `label.py` | Stills and flights, with `sprite.ts` as the light profile |
 | `counts.ts`, `check_people.py`, `check_clustering.py`, `plots.py` | Checks against published numbers |

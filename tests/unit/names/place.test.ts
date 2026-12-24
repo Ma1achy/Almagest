@@ -45,8 +45,10 @@ describe('the core of a place', () => {
     expect(fromLayers(layersOf({ world: 1, scene: { galaxy: HOME }, moment: -5n, camera: cam }))!.record).toMatchObject({ scene: { galaxy: HOME }, moment: -5n });
   });
   it('with the first layer alone the place stands, and it says what is lost', () => {
-    const r: PlaceRecord = { world: 1, scene: { id: 'spiral', seed: 7 }, changed: true, moment: (12345n << 32n) + 99n, camera: { offset: [1, 2, 3], turn: turn(), fov: 12, mode: 'orbit', pivot: [0, 0, 0] } }, got = fromLayers({ core: layersOf(r).core })!;
-    expect(got.missing).toEqual(['lens', 'fraction', 'settings']); expect(got.record.moment).toBe(12345n << 32n); expect(got.record.camera.offset[2]).toBeCloseTo(3, 9); expect(fromLayers(layersOf({ ...r, world: 2 }))!.missing).toContain('world');
+    const r: PlaceRecord = { world: WORLD, scene: { id: 'spiral', seed: 7 }, changed: true, moment: (12345n << 32n) + 99n, camera: { offset: [1, 2, 3], turn: turn(), fov: 12, mode: 'orbit', pivot: [0, 0, 0] } }, got = fromLayers({ core: layersOf(r).core })!;
+    expect(got.missing).toEqual(['lens', 'fraction', 'settings']); expect(got.record.moment).toBe(12345n << 32n); expect(got.record.camera.offset[2]).toBeCloseTo(3, 9); expect(fromLayers(layersOf({ ...r, world: WORLD + 1 }))!.missing).toContain('world');
+    // A record from before the last change of the universe says so: its galaxy may be another one now.
+    expect(fromLayers(layersOf({ ...r, world: WORLD - 1 }))!.missing).toContain('world');
   });
   it('every scene of the engine has a key of its own', () => { expect(sceneKeys().size).toBe(new Set(ALL_SCENARIOS.map(s => s.id)).size); });
   it('refuses to write what it could not read', () => {
