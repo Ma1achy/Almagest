@@ -20,7 +20,7 @@ it('shares its numbers between the host and the shaders', () => {
   expect(list(STARLIGHT_PASS_WGSL, 'const SF_POP_GROUP')).toEqual([...SF_POP_GROUP]);
   expect(Number(STARLIGHT_PASS_WGSL.match(/const SF_LAYERS: u32 = (\d+)u/)![1])).toBe(SF_LAYERS);
   expect(Number(STARLIGHT_PASS_WGSL.match(/const SF_WORDS: u32 = (\d+)u/)![1])).toBe(SF_WORDS);
-  expect(Number(STARLIGHT_FILL_WGSL.match(/const SF_GAS_ROWS: u32 = (\d+)u/)![1])).toBe(GAS_PARAM_VEC4);
+  expect(Number(STARLIGHT_FILL_WGSL.match(/const GAS_PARAM_ROWS: u32 = (\d+)u/)![1])).toBe(GAS_PARAM_VEC4);
   const k = list(STARLIGHT_FILL_WGSL, 'const SF_K'), albedo = list(STARLIGHT_FILL_WGSL, 'const SF_ALBEDO');
   // Each opacity's albedo is the grain model's where the dust has that opacity.
   k.forEach((x, i) => {

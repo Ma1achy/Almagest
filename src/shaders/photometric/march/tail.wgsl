@@ -31,7 +31,7 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
   var sw = array<f32, 5>(g.near, g.near, g.near, g.near, g.near);
   // Column views and scenes with more systems than the sums below hold keep all noise.
   // So do views that draw the gas itself: its light follows the noise and is not counted here.
-  if (obs.counts_pad.z == 2u || ns > 4u || vt_tables[1].x > 0.0) { sw = array<f32, 5>(1e30, 1e30, 1e30, 1e30, 1e30); }
+  if (obs.counts_pad.z == 2u || ns > 4u || vt_tables[VT_FRAME_STEPS].x > 0.0) { sw = array<f32, 5>(1e30, 1e30, 1e30, 1e30, 1e30); }
   let eps = KS_FAR_EPS / f32(max(ns, 1u));
   let dust = max(obs.flux_cfg.w, 0.0) * g.d_len;
   var light = l_zero();
@@ -70,7 +70,7 @@ fn ks_tail(@builtin(global_invocation_id) id: vec3<u32>) {
             let kind = q.kind_flags & 0xFFu;
             var seat = HiiSeat(0u, 0.0);
             if (kind == VT_PRIM_HII) { seat = vt_hii_seat(q); }
-            if (seat.share > 0.0 && vt_tables[seat.row + 1u].z > 0.0) {
+            if (seat.share > 0.0 && vt_tables[seat.row + HII_MAP].z > 0.0) {
               // A mapped region keeps the noise that shaped it.
               let oc3 = ol - q.centre;
               let a3 = max(dot(dl, dl), 1e-30);

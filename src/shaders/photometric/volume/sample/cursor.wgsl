@@ -85,6 +85,7 @@ fn vt_next(c: ptr<function, VtCursor>, see_empty: bool) -> VtSpan {
     let cv = unpack2x16float(n0.curv);
     span.kappa_min = kb.x * lw;
     span.kappa_max = kb.y * lw;
+    // #place node_bound
     span.emis_max = unpack2x16float(n0.emis).x;
     span.step_dust = cv.x / lw;
     span.step_star = cv.y / lw;

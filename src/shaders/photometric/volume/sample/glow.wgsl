@@ -5,11 +5,11 @@
 fn vt_hi_gain(pl: vec3f) -> vec2f {
   let cr = vt_sys_row + VT_SYS_COMP;
   let q = mat4x3f(vt_tables[cr].xyz, vt_tables[cr + 1u].xyz, vt_tables[cr + 2u].xyz, vt_tables[cr + 3u].xyz) * vec4f(pl, 1.0);
-  let gb = bitcast<vec4u>(vt_tables[cr + 4u]).z;
+  let gb = bitcast<vec4u>(vt_tables[cr + VT_PART_INFO]).z;
   let u = log(max(length(q.xy), 1e-9) / vt_tables[gb].x) / vt_tables[gb].y;
   let x = clamp(u * f32(VT_GAS_TABLE) - 0.5, 0.0, f32(VT_GAS_TABLE - 1));
   let i = min(u32(floor(x)), u32(VT_GAS_TABLE - 2));
-  let r = gb + VT_GAS_HI;
+  let r = gb + GAS_BLOCK_HYDROGEN;
   let v = mix(vt_tables[r + i / 4u][i % 4u], vt_tables[r + (i + 1u) / 4u][(i + 1u) % 4u], x - f32(i));
   return vec2f(v, v * vt_tables[r - 1u].z);
 }
@@ -180,16 +180,16 @@ fn vt_hii_glow(hits: ptr<function, VtMarchHits>, s: VtSpan, sys: u32, q: VtPrim,
   let soft = 0.25 * fp * fp;
   let core = VT_YOUNG_PC / q.params.y;
   let speed = sqrt(vv);
-  vt_glow_add(hits, s, ts, dd, core * core + soft, speed, vt_tables[row + 3u].w * vt_tables[row + 1u].w * lw * lw, VT_GLOW_YOUNG);
+  vt_glow_add(hits, s, ts, dd, core * core + soft, speed, vt_tables[row + HII_LIGHT].w * vt_tables[row + HII_MAP].w * lw * lw, VT_GLOW_YOUNG);
   let rl = g.x / q.params.y;
-  let cell = vt_tables[row + 1u];
+  let cell = vt_tables[row + HII_MAP];
   let show = seat.share * select(0.0, 1.0, cell.z > 0.0) * smoothstep(3.0, 6.0, rl / max(fp, 1e-30));
   // What its map found gives way to its summed light as the region gives up its rows.
-  let body = mix(vec2f(q.params2.x, q.params2.w), vec2f(0.2 * rl * rl, vt_tables[row + 3u].z * g.y * g.z), seat.share);
+  let body = mix(vec2f(q.params2.x, q.params2.w), vec2f(0.2 * rl * rl, vt_tables[row + HII_LIGHT].z * g.y * g.z), seat.share);
   vt_glow_add(hits, s, ts, dd, body.x + soft, speed, (1.0 - show) * body.y * lw * lw, VT_GLOW_HII + row);
-  let cloud = vt_tables[row + 5u];
+  let cloud = vt_tables[row + HII_GIANT_GAS];
   if (cloud.x <= 0.0 || show >= 1.0) { return; }
-  let giant = vt_tables[row + 4u] / q.params.y;
+  let giant = vt_tables[row + HII_GIANT] / q.params.y;
   let og = oc - giant.xyz;
   let tg = -dot(og, dl) / vv;
   if (tg < s.t0 || tg >= s.t1) { return; }
@@ -289,7 +289,7 @@ fn vt_prims_march(s: VtSpan, ray: VtRay, hits: ptr<function, VtMarchHits>) {
       let coarse = max(fine, min(2.0 * s_big, q.params.y));
       let col = mean * vt_cloud_detail(vt_dir_to_local(sys, ray.o) + at * dl, dl / sqrt(vv), q.centre.z, vec2f(fine, coarse), mean);
       var hydrogen = 0.0;
-      if (q.params.z > 0.0 && vt_tables[1].y > 0.0) { hydrogen = col * q.params.z * vt_hi_gain(pl).x; }
+      if (q.params.z > 0.0 && vt_tables[VT_FRAME_STEPS].y > 0.0) { hydrogen = col * q.params.z * vt_hi_gain(pl).x; }
       vt_hit_add(hits, at, col, hydrogen);
     }
   }

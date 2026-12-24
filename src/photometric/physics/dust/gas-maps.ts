@@ -8,6 +8,7 @@ import { params as p } from '../data/params';
 import { armPatterns, localBubble, radialPair, ringWeights, type AnalyticDiscGas } from '../gas/gas-field';
 import { HOLE_TWIST, STRUCTURE_TWIST } from '../gas/disc-structure';
 import { KAPPA_D } from '../gas/metallicity';
+import { GAS_TABLE, GasParams } from './gas-rows';
 import { MSUN, M_H, PC, TAU_V_PER_H } from '../spectrum/domain';
 import { leakedPhotons } from '../nebular/leaks';
 import { atomicColumn, molecularColumn } from '../gas/profiles';
@@ -18,10 +19,9 @@ import { evalYoungMidplaneZ, type GalaxyStructureContext } from '../../subsystem
 
 export const GAS_MAP_R = 512;
 export const GAS_MAP_PHI = 512;
-/** Radial rows of the per-phase height and Mach table (uniform). */
-export const GAS_TABLE = 64;
-/** vec4s in the GasMapParams uniform: geometry, bubble x2, mach, height and Mach-variance rows, then the cloud count. */
-export const GAS_PARAM_VEC4 = 4 + 2 * GAS_TABLE + 1;
+export { GAS_TABLE };
+/** vec4s in the GasMapParams uniform (gas-rows.ts). */
+export const GAS_PARAM_VEC4 = GasParams.rows;
 /** vec4 rows per named cloud (named-clouds.ts). */
 export const CLOUD_ROWS = 4;
 /** Phases, in map channel order. */
@@ -249,31 +249,31 @@ export function prepareGasMaps(gas: AnalyticDiscGas, ctx: GalaxyStructureContext
   // Where a row had less clumped dust than its clouds, shrink them all.
   const kept = wanted > removed ? removed / wanted : 1;
   for (const c of clouds) c.mass *= kept;
-  const params = new Float32Array(4 * GAS_PARAM_VEC4);
   // The clouds measured round the Sun hold what the map leaves out there (rasterRows), so they take nothing from the rings.
   const near = named && (ctx.params.localBubble ?? 0) > 0 ? nearClouds(k) : [];
   const components = [...clouds.flatMap(cloudComponents), ...near];
-  params[4 * GAS_PARAM_VEC4 - 1] = near.length;
-  params[4 * (GAS_PARAM_VEC4 - 1)] = components.length;
-  // H-alpha (10^41 erg/s) of the whole disc's star formation: multiplies the two unit-integral weights.
-  params[4 * (GAS_PARAM_VEC4 - 1) + 1] = HALPHA_PER_SFR / HALPHA_UNIT * sfrTotal;
-  params[4 * (GAS_PARAM_VEC4 - 1) + 2] = 1 / p.warmDust;
-  params.set([rMinKpc / k, lnSpan, nR, nPhi], 0);
-  const bubble = localBubble(ctx, k);
-  if (bubble) params.set([...bubble.centre, bubble.radius, bubble.north, bubble.south, bubble.shell, 1], 4);
-  params.set([t.epHeight / k, p.drivingB, DIG_HEIGHT_KPC / k, DIG_FRACTION], 12);
+  const bubble = localBubble(ctx, k), profile = new Float32Array(8 * GAS_TABLE);
   // Radial rows at the map's log radii: rms heights (scene units)
   // and per-phase log-density variance.
   for (let row = 0; row < GAS_TABLE; row++) {
     const r = rMinKpc * Math.exp(lnSpan * (row + .5) / GAS_TABLE);
     const v = verticalAt(t.vertical, r), u25 = r / g.r25;
     const chill = Math.min(1, p.sigmaCold / dispersionHI(u25));
-    const o = 4 * (4 + 2 * row);
-    params.set([v.H2.rms / 1000 / k, chill * v.HI.rms / 1000 / k, v.HI.rms / 1000 / k, shift[row]!], o);
+    const o = 8 * row;
+    profile.set([v.H2.rms / 1000 / k, chill * v.HI.rms / 1000 / k, v.HI.rms / 1000 / k, shift[row]!], o);
     const mach = (s: number, c: number) => Math.sqrt(3) * s / c;
-    params.set([logVariance(mach(dispersionH2(u25, g), SOUND.H2)), logVariance(mach(p.sigmaCold, SOUND.HIcold)),
+    profile.set([logVariance(mach(dispersionH2(u25, g), SOUND.H2)), logVariance(mach(p.sigmaCold, SOUND.HIcold)),
       logVariance(mach(dispersionHI(u25), SOUND.HIwarm)), logVariance(1)], o + 4);
   }
+  const params = GasParams.write({
+    geom: { rMin: rMinKpc / k, lnSpan, nR, nPhi },
+    bubble0: bubble ? { x: bubble.centre[0]!, y: bubble.centre[1]!, z: bubble.centre[2]!, radius: bubble.radius } : { x: 0, y: 0, z: 0, radius: 0 },
+    bubble1: bubble ? { north: bubble.north, south: bubble.south, shell: bubble.shell, on: 1 } : { north: 0, south: 0, shell: 0, on: 0 },
+    misc: { lifted: t.epHeight / k, driving: p.drivingB, digHeight: DIG_HEIGHT_KPC / k, digShare: DIG_FRACTION },
+    profile,
+    // halpha (10^41 erg/s): of the whole disc's star formation; multiplies the two unit-integral weights.
+    clouds: { count: components.length, halpha: HALPHA_PER_SFR / HALPHA_UNIT * sfrTotal, warm: 1 / p.warmDust, near: near.length },
+  });
   return { rows, params, clouds: packClouds(components), rMin: rMinKpc / k, lnSpan, kept, leaks };
 }
 

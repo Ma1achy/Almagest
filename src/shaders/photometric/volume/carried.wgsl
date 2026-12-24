@@ -62,7 +62,7 @@ fn vt_gas_direct_with_heights(sys: u32, pl: vec3f, fpl: f32) -> VtGasAndHeights 
   g.gd.dig *= share * cg_births(c.thin);
   // Loose gas is given as a density: as much warm gas in the layer's own law as makes it here.
   if (c.gas > 0.0) {
-    let amp = vt_tables[vt_sys_row + VT_SYS_COMP + 5u].y;
+    let amp = vt_tables[vt_sys_row + VT_SYS_COMP + VT_PART_GEOM].y;
     g.gd.d = clamp(g.gd.d, -12.0 * g.hs.h.z, 12.0 * g.hs.h.z);
     g.gd.a.z += amp * c.gas / vt_sech2(g.gd.d, g.hs.h.z);
   }

@@ -12,15 +12,14 @@ import { params as gasPriors } from '../physics/data/params';
 import { columnSigma, fieldStretch } from '../physics/gas/turbulence';
 import { localCavity } from '../subsystems/local-ism';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
-import { VT_COMP_ROWS_SYS, VT_GAS_BLOCK_ROWS, VT_MAX_COMP, VT_SYSTEM_ROWS, VtSysRow } from './layout';
+import { VT_MAX_COMP, VT_SYSTEM_ROWS, VtGasBlock, VtPartRows, VtSysRow, VtSysRows } from './layout';
+import { GasParams } from '../physics/dust/gas-rows';
 
 /** Fill rows per system (vt-fill.wgsl VT_FILL_ROWS). */
 export const VT_FILL_ROWS = 8;
 export const VtFillRow = { comps: 0, cavity: 1, solar: 2, halo: 3, cone: 4, misc: 5, solarPlane: 6 } as const;
-/** vt-fill.wgsl VT_FILL_COMP_ROWS. */
-export const VT_FILL_COMP_ROWS = 6;
-/** VtFillComp: mat4x3f (16 floats) + info vec4u + geom vec4f = 24 floats. */
-export const VT_FILL_COMP_FLOATS = 24;
+/** One preimage source (VtPartRows; VtFillComp in vt-fill.wgsl). */
+export const VT_FILL_COMP_ROWS = VtPartRows.rows, VT_FILL_COMP_FLOATS = 4 * VT_FILL_COMP_ROWS;
 
 export interface VtIsm { alfvenMach?: number; drivingB?: number; localIsm?: number; localBubble?: number; softHaloEdge?: boolean }
 
@@ -32,7 +31,7 @@ export interface VtIsm { alfvenMach?: number; drivingB?: number; localIsm?: numb
 const EDDY_PER_HEIGHT = 3.7;
 /** Radius (scene units) at which the layer is high enough for the largest eddies, and their size at the centre over that, from the height a third of the way out. */
 export function eddyDrive(g: Float32Array, topPeriod: number): [number, number] {
-  const size = (i: number) => g[4 * (4 + 2 * i)]! * EDDY_PER_HEIGHT / topPeriod, radius = (i: number) => g[0]! * Math.exp(g[1]! * (i + .5) / GAS_TABLE);
+  const size = (i: number) => g[GasParams.float('profile') + 8 * i]! * EDDY_PER_HEIGHT / topPeriod, radius = (i: number) => g[GasParams.float('geom', 'rMin')]! * Math.exp(g[GasParams.float('geom', 'lnSpan')]! * (i + .5) / GAS_TABLE);
   let k = 0;
   while (k < GAS_TABLE - 1 && size(k) < 1) k++;
   let j = k;
@@ -88,23 +87,24 @@ export interface VtSystemTableInput {
 
 /** x the young-star weight of the gas map (unit integral over the disc, scene units): the exponent of gas-maps.ts CALM_LOSS. */
 export const calmLoss = (g: Float32Array, k: number) =>
-  CALM_LOSS * g[4 * (GAS_PARAM_VEC4 - 1) + 1]! * HALPHA_UNIT / HALPHA_PER_SFR / (SFR_SUN * 1e-3 * k * k);
+  CALM_LOSS * g[GasParams.float('clouds', 'halpha')]! * HALPHA_UNIT / HALPHA_PER_SFR / (SFR_SUN * 1e-3 * k * k);
 
 /** The system block of vt_tables (VT_SYSTEM_ROWS vec4 rows). */
 export function vtSystemRows(i: VtSystemTableInput): Float32Array {
   const rows = new Float32Array(4 * VT_SYSTEM_ROWS);
   const k = i.ctx.gas?.tables.kpcPerUnit ?? 1;
-  rows.set(vtDustField(i.ctx, i.ism, i.lutReady, i.gasParams), 4 * VtSysRow.field);
+  // The field's eight rows, fieldScale to fieldGamer, are DustFieldParams as it stands.
+  rows.set(vtDustField(i.ctx, i.ism, i.lutReady, i.gasParams), 4 * VtSysRow.fieldScale);
   const shear = i.ctx.gas?.tables.shear;
   if (shear) rows.set(shear.turn.slice(0, 16), 4 * VtSysRow.shear);
-  rows.set([i.ctx.winding, shear ? shear.maxR / k : 1, k, i.localPerWorld], 4 * VtSysRow.misc);
-  const g = i.gasParams;
-  // GasMapParams: geom, bubble0, bubble1, misc, rows[2 * GAS_TABLE], clouds.
-  rows.set([g[0]!, g[1]!, g[2]!, g[12]!], 4 * VtSysRow.gas);
-  rows.set([g[14]!, calmLoss(g, k), i.rootLevel, i.maxLevel], 4 * VtSysRow.misc2);
-  rows.set(g.subarray(16, 16 + 8 * GAS_TABLE), 4 * VtSysRow.gasRows);
-  if (i.halo) rows.set([i.halo.r ?? 0, i.halo.z, i.halo.height, i.halo.zExt ?? 0], 4 * VtSysRow.halo);
-  return rows;
+  const g = i.gasParams, F = GasParams.float('profile');
+  return VtSysRows.writeSome({
+    misc: { winding: i.ctx.winding, shearRadius: shear ? shear.maxR / k : 1, kpcPerUnit: k, localPerWorld: i.localPerWorld },
+    geom: { rMin: g[GasParams.float('geom', 'rMin')]!, lnSpan: g[GasParams.float('geom', 'lnSpan')]!, nR: g[GasParams.float('geom', 'nR')]!, lifted: g[GasParams.float('misc', 'lifted')]! },
+    dig: { height: g[GasParams.float('misc', 'digHeight')]!, calmLoss: calmLoss(g, k), rootLevel: i.rootLevel, maxLevel: i.maxLevel },
+    heights: g.subarray(F, F + 8 * GAS_TABLE),
+    ...i.halo && { halo: { radius: i.halo.r ?? 0, plane: i.halo.z, height: i.halo.height, extent: i.halo.zExt ?? 0 } },
+  }, rows);
 }
 
 export interface VtFillRowInput {
@@ -156,22 +156,19 @@ export function vtFillRows(i: VtFillRowInput): Float32Array {
 /** One rigid (or identity) preimage source: canonical = R (local - centre) / s. */
 export function vtFillComp(out: Float32Array, i: number, c: { rotation: number[]; scale: number; centre: [number, number, number];
   layer: number; primary: boolean }) {
-  const b = i * VT_FILL_COMP_FLOATS;
-  const R = c.rotation, k = 1 / c.scale;
+  const R = c.rotation, k = 1 / c.scale, from = new Float32Array(16);
   // mat4x3f columns: column j = R[:, j] / s; translation = -R centre / s.
-  for (let j = 0; j < 3; j++) for (let r = 0; r < 3; r++) out[b + 4 * j + r] = R[3 * r + j]! * k;
+  for (let j = 0; j < 3; j++) for (let r = 0; r < 3; r++) from[4 * j + r] = R[3 * r + j]! * k;
   for (let r = 0; r < 3; r++) {
     let v = 0;
     for (let j = 0; j < 3; j++) v -= R[3 * r + j]! * c.centre[j]! * k;
-    out[b + 12 + r] = v;
+    from[12 + r] = v;
   }
-  const u = new Uint32Array(out.buffer, out.byteOffset);
-  u[b + 16] = c.layer; u[b + 17] = c.primary ? 1 : 0;
-  out[b + 20] = k; out[b + 21] = 1;
+  VtPartRows.write({ from, info: { layer: c.layer, flags: c.primary ? 1 : 0, block: 0, count: 0 }, geom: { length: k, amplitude: 1 } }, out, i * VtPartRows.rows);
 }
 
 /**
- * The components into a system block (VtSysRow.comps; the sampler's
+ * The components into a system block (VtSysRow.comp; the sampler's
  * vt_gas_direct): the fill's VtFillComp packing with info.z = the absolute
  * vt_tables row of the component's gas block, and the count on component 0.
  */
@@ -181,19 +178,16 @@ export function vtSystemComps(sysRows: Float32Array, comps: Float32Array, gasBlo
   const u = new Uint32Array(sysRows.buffer, sysRows.byteOffset, sysRows.length);
   const cu = new Uint32Array(comps.buffer, comps.byteOffset, comps.length);
   for (let c = 0; c < n; c++) {
-    const b = 4 * (VtSysRow.comps + VT_COMP_ROWS_SYS * c);
+    const b = 4 * (VtSysRow.comp + VtPartRows.rows * c);
     u.set(cu.subarray(c * VT_FILL_COMP_FLOATS, (c + 1) * VT_FILL_COMP_FLOATS), b);
-    u[b + 18] = gasBlockRow(cu[c * VT_FILL_COMP_FLOATS + 16]!);
-    u[b + 19] = c === 0 ? n : 0;
+    u[b + VtPartRows.float('info', 'block')] = gasBlockRow(cu[c * VT_FILL_COMP_FLOATS + VtPartRows.float('info', 'layer')]!);
+    u[b + VtPartRows.float('info', 'count')] = c === 0 ? n : 0;
   }
 }
 
 /** One gas layer's block of vt_tables (VT_GAS_BLOCK_ROWS rows): its GasMapParams, then hydrogen per dust. */
 export function vtGasBlock(gasParams: Float32Array, hydrogen: Float32Array): Float32Array {
-  const out = new Float32Array(4 * VT_GAS_BLOCK_ROWS);
-  out.set(gasParams.subarray(0, 4 * GAS_PARAM_VEC4));
-  out.set(hydrogen, 4 * GAS_PARAM_VEC4);
-  return out;
+  return VtGasBlock.write({ params: gasParams.subarray(0, 4 * GAS_PARAM_VEC4), hydrogen });
 }
 
 /**

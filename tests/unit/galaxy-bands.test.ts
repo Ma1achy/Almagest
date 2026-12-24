@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MARCH_WGSL as march } from '../../src/photometric/volume/march-wgsl';
 import field from '../../src/shaders/photometric/stellar-field.wgsl?raw';
 import { compileBandLut, galaxyRedshifts, observationAt } from '../../src/photometric/spectra';
-import { VT_FRAME_ROWS, VT_SYSTEM_ROWS, VtSysRow } from '../../src/photometric/volume/layout';
+import { VT_FRAME_ROWS, VT_SYSTEM_ROWS, VtBandRows, VtSysRow, VtSysRows } from '../../src/photometric/volume/layout';
 import { LUT_FLUX } from '../../src/photometric/generated/config';
 import { makeDefaultObs } from '../../src/session/defaults';
 
@@ -24,7 +24,9 @@ describe('each galaxy is seen through the picture\'s bands at its own redshift',
     k.forEach((x, s) => { tables.set([...x, 1], 4 * (VT_FRAME_ROWS + VT_SYSTEM_ROWS * s + VtSysRow.bands)); bits.set(gas[s]!, 32 * s); });
     const code = `
       alias Light = vec3f;
-      const VT_SYS_BANDS: u32 = ${VtSysRow.bands}u; const DV_CROSS: u32 = 24u;
+      ${VtSysRows.wgsl()}
+      ${VtBandRows.wgsl()}
+       const DV_CROSS: u32 = 24u;
       @group(0) @binding(0) var<storage, read> vt_tables: array<vec4f>;
       @group(0) @binding(1) var<storage, read> peak: array<u32>;
       @group(0) @binding(2) var<storage, read_write> result: array<vec4f>;

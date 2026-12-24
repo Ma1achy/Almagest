@@ -55,12 +55,10 @@ fn dv_region(t: f32) {
 const DV_NEAR: u32 = 256u;
 var<workgroup> dv_near_n: atomic<u32>;
 var<workgroup> dv_near_row: array<u32, 256>;
-struct DvRay { eye: vec3f, dir: vec3f, d_len: f32 }
-fn dv_cell_ray(xy: vec2f) -> DvRay {
-  let d_v = vec3f((2.0 * xy * u_acc.cell.x - vec2f(obs.cam_r0.w, obs.cam_r1.w)) / obs.reserved0.y, -1.0);
-  let o_v = vec3f(d_v.xy * obs.screen_cfg.z, 0.0);
-  return DvRay(u_acc.at.xyz + vec3f(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v)),
-    vec3f(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v)), length(d_v));
+fn dv_cell_ray(xy: vec2f) -> PixelRay {
+  var ray = pixel_ray(2.0 * xy * u_acc.cell.x);
+  ray.eye = u_acc.at.xyz + ray.eye;
+  return ray;
 }
 @compute @workgroup_size(8, 8, 1)
 fn region_froxel(@builtin(global_invocation_id) g: vec3<u32>, @builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) li: u32) {
@@ -79,9 +77,9 @@ fn region_froxel(@builtin(global_invocation_id) g: vec3<u32>, @builtin(workgroup
     for (var i = li; i < u32(regions.y); i += 64u) {
       if (vt_hii_share(i) <= 0.0) { continue; }
       let row = u32(regions.x) + HII_ROWS * i;
-      let c = vt_tables[row + 8u];
-      let sys = u32(vt_tables[row + 9u].y);
-      if (length(vt_to_local(sys, at) - c.xyz) < c.w / vt_tables[row + 9u].x + size * vt_local_per_world(sys)) {
+      let c = vt_tables[row + HII_PLACE];
+      let sys = u32(vt_tables[row + HII_OWN].y);
+      if (length(vt_to_local(sys, at) - c.xyz) < c.w / vt_tables[row + HII_OWN].x + size * vt_local_per_world(sys)) {
         let k = atomicAdd(&dv_near_n, 1u);
         if (k < DV_NEAR) { dv_near_row[k] = row; }
       }
@@ -126,14 +124,14 @@ fn region_froxel(@builtin(global_invocation_id) g: vec3<u32>, @builtin(workgroup
     }
     given = min(vt_tables[own_row + VT_SYS_COLOUR + 3u].xyz * owned.z / max(all, vec3f(1e-30)), vec3f(0.5)) * fine;
     // The table's light also holds the dust's own heat, which stays: in the infrared, where dust scatters next to nothing, all of it.
-    given *= smoothstep(vec3f(0.012), vec3f(0.04), vt_band(s, 0u).xyz * vt_band(s, 1u).xyz);
+    given *= smoothstep(vec3f(0.012), vec3f(0.04), vt_band(s, VT_BAND_EXT).xyz * vt_band(s, VT_BAND_ALBEDO).xyz);
   }
   var near = vec3f(0.0);
   var halo = 0.0;
   for (var i = 0u; i < count; i++) {
     let row = dv_near_row[i];
-    let c = vt_tables[row + 8u];
-    let own = vt_tables[row + 9u];
+    let c = vt_tables[row + HII_PLACE];
+    let own = vt_tables[row + HII_OWN];
     let sys = u32(own.y);
     let o = vt_to_local(sys, ray.eye - dir * shift);
     let d = vt_dir_to_local(sys, dir) * own.x;
@@ -145,8 +143,8 @@ fn region_froxel(@builtin(global_invocation_id) g: vec3<u32>, @builtin(workgroup
     let per_world = length(d) / d_len;
     let v = hii_shine(row, sys, (o - c.xyz) * own.x + a * d, d, a0 - a, a1 - a, half, dust[sys] / per_world,
       vt_tables[row].x / max(far * 2.0 / obs.reserved0.y, 1e-9), per_world);
-    let ext = vt_band(sys, 0u);
-    near += v.xyz * ext.xyz * (fade * ext.w) * vt_band(sys, 1u).xyz;
+    let ext = vt_band(sys, VT_BAND_EXT);
+    near += v.xyz * ext.xyz * (fade * ext.w) * vt_band(sys, VT_BAND_ALBEDO).xyz;
     halo += fade * v.w;
   }
   m_eye = ray.eye;
@@ -165,10 +163,10 @@ fn dv_region_glow(g: VtMarchGlow, x0: f32, x1: f32) -> Light {
   if (b <= a) { return l_zero(); }
   // Integral of light / (4 pi r^2) along the chord, less its value at the edge.
   let path = (atan(b / g.side) - atan(a / g.side)) / g.side - (b - a) * g.inv;
-  let dust = vt_band(m_sys, 0u);
+  let dust = vt_band(m_sys, VT_BAND_EXT);
   let col = g.amp * path * dust.w;
-  let alb = vt_band(m_sys, 1u);
-  let ir = vt_band(m_sys, 3u);
+  let alb = vt_band(m_sys, VT_BAND_ALBEDO);
+  let ir = vt_band(m_sys, VT_BAND_WARM);
   var j = l_mul(l_each(dust.xyz * alb.xyz * alb.w * (g.near * col)), l_cluster(g.tag));
   if (ir.w > 0.0) { j += l_dust_ir(ir.y * g.heat / (g.side * g.side), g.heat * col, ir.z); }
   return j;

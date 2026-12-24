@@ -115,19 +115,20 @@ fn m_glow(hits: ptr<function, VtMarchHits>, t1: f32, wisp: f32) -> Light {
 // distance to the nearest sheet when the ray is far from every one, over
 // the rate the ray crosses it (per unit t). Returns t units.
 const DV_STEP_V: f32 = 0.35;
+// #wraps sheet_step
 fn m_sheet_step(sys: u32, pl: vec3f, dl: vec3f, fpl: f32) -> f32 {
   let r0 = vt_systems[sys].tables.x + VT_SYS_COMP;
-  let nc = min(bitcast<u32>(vt_tables[r0 + 4u].w), VT_MAX_COMP);
+  let nc = min(bitcast<u32>(vt_tables[r0 + VT_PART_INFO].w), VT_MAX_COMP);
   let hs = vt_heights(pl);
   let h = min(hs.h.x, min(hs.h.y, hs.h.z));
   var step = 1e30;
   for (var c = 0u; c < nc; c++) {
-    let cr = r0 + c * VT_COMP_ROWS_SYS;
+    let cr = r0 + c * VT_PART_ROWS;
     let m = mat4x3f(vt_tables[cr].xyz, vt_tables[cr + 1u].xyz, vt_tables[cr + 2u].xyz, vt_tables[cr + 3u].xyz);
     let q = m * vec4f(pl, 1.0);
     let dq = m * vec4f(dl, 0.0);
-    let info = bitcast<vec4u>(vt_tables[cr + 4u]);
-    let geo = vt_tables[cr + 5u];
+    let info = bitcast<vec4u>(vt_tables[cr + VT_PART_INFO]);
+    let geo = vt_tables[cr + VT_PART_GEOM];
     let geom = vt_tables[info.z];
     let r = max(length(q.xy), 1e-9);
     let u = log(r / geom.x) / geom.y;
@@ -154,14 +155,12 @@ const DV_NO_DISC: f32 = 1e-9;
 // The ray through full-resolution position xp (its samples at m_jit of each step).
 fn m_aim(xp: vec2f, jitter: f32) {
   dv_froxel_aim(xp);
-  let focal = obs.reserved0.y;
   m_jit = jitter;
-  let d_v = vec3<f32>((xp.x - obs.cam_r0.w) / focal, (xp.y - obs.cam_r1.w) / focal, -1.0);
-  m_dlen = length(d_v);
-  // #flow fl_d = d_v.xy;
-  m_dir = vec3<f32>(dot(obs.inv_cam_r0.xyz, d_v), dot(obs.inv_cam_r1.xyz, d_v), dot(obs.inv_cam_r2.xyz, d_v));
-  let o_v = vec3<f32>(d_v.xy * obs.screen_cfg.z, 0.0);
-  m_eye = u_acc.at.xyz + vec3<f32>(dot(obs.inv_cam_r0.xyz, o_v), dot(obs.inv_cam_r1.xyz, o_v), dot(obs.inv_cam_r2.xyz, o_v));
+  let ray = pixel_ray(xp);
+  m_dlen = ray.d_len;
+  // #flow fl_d = ray.slope;
+  m_dir = ray.dir;
+  m_eye = u_acc.at.xyz + ray.eye;
   m_k = 0u;
   dv_cross_begin();
   m_threshold = dv_cross_level(0u);

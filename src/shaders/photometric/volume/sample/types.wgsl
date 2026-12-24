@@ -44,10 +44,10 @@ struct HiiSeat { row: u32, share: f32 }
 fn vt_hii_seat(q: VtPrim) -> HiiSeat {
   let all = vt_tables[VT_FRAME_REGIONS];
   let i = u32(q.params.x);
-  if (all.z <= 0.0) { return HiiSeat(u32(all.x) + 12u * i, 1.0); }
+  if (all.z <= 0.0) { return HiiSeat(u32(all.x) + HII_ROWS * i, 1.0); }
   let row = u32(vt_tables[u32(all.z) + i / 4u][i % 4u]);
   if (row == 0u) { return HiiSeat(0u, 0.0); }
-  return HiiSeat(row, vt_hii_share((row - u32(all.x)) / 12u));
+  return HiiSeat(row, vt_hii_share((row - u32(all.x)) / HII_ROWS));
 }
 fn vt_hii_share(seat: u32) -> f32 {
   let all = vt_tables[VT_FRAME_REGIONS];

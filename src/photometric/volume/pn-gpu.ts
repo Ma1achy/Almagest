@@ -7,7 +7,8 @@ import { nebulaUnit } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { planetaryNebulae, PN_FLOATS } from '../physics/planetary/population';
 import { drawNebula, globules, GLOBULES_MAX } from '../physics/planetary/shape';
-import { VT_PN_ROWS, VtPrimKind } from './layout';
+import { Table } from '../../engine/table';
+import { PnRows, VT_PN_ROWS, VtPrimKind } from './layout';
 import { PN_COARSE, type PnTexels } from './pn-map';
 import { fineCentre, type VtPrimSource } from './prims';
 import { NEBULAE_AT, type VtTiles } from './tiles';
@@ -31,7 +32,11 @@ export const coarseAt = (i: number) => [162 + 34 * i, 0, 40] as const;
 
 /** The sky grid of one nebula's globules: PN_CELLS squared cells and a list of PN_LISTED places (pn-march.wgsl). */
 const CELLS = 40, LISTED = 6144;
-export const PN_GLOBULE_ROWS = 2 + CELLS * CELLS / 4 + LISTED / 4 + 3 * GLOBULES_MAX;
+/** One globule: place (outer radii), radius of its head; axis its tail lies along, its length; light and form. */
+export const KnotRows = new Table('PN_KNOT', { place: ['x', 'y', 'z', 'size'], tail: ['x', 'y', 'z', 'long'], look: ['light', 'stretch', 'bend', 'seed'] } as const);
+/** All of them: the two axes of the grid on the sky with the share of light they give and the grid's half width, its cells, the list, the globules. */
+export const GlobuleRows = new Table('PN_GLOBS', { first: ['x', 'y', 'z', 'share'], second: ['x', 'y', 'z', 'half'], cells: CELLS * CELLS / 4, list: LISTED / 4, knots: KnotRows.rows * GLOBULES_MAX } as const);
+export const PN_GLOBULE_ROWS = GlobuleRows.rows;
 /** Rows all nebulae need: their own, then the globules. */
 export const PN_TABLE_ROWS = VT_PN_ROWS * PN_MAX + PN_GLOBULE_ROWS;
 /** Radius in pixels of the smallest nebula whose globules are drawn one by one. */
@@ -40,6 +45,7 @@ const GLOBULES_FROM = 90;
  * The globules of nebula `id` as the march reads them, for an eye at `eye` (from the nebula's centre, in its outer radii) and
  * a pixel of `pix` per unit distance. Those too small to be resolved stay in the nebula's own light, and join it gradually.
  */
+const xyz = (v: readonly number[]) => ({ x: v[0]!, y: v[1]!, z: v[2]! });
 let held: { id: number } & ReturnType<typeof globules> = { id: -1, list: [], share: 0 };
 export function globuleRows(id: number, eye: V3, pix: number): Float32Array | null {
   if (held.id !== id) held = { id, ...globules(drawNebula(id)) };
@@ -47,13 +53,14 @@ export function globuleRows(id: number, eye: V3, pix: number): Float32Array | nu
   if (!list.length) return null;
   const dot = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!, unit = (a: number[]) => { const l = Math.hypot(...a) || 1; return a.map(x => x / l) as V3; };
   const f = unit(eye.map(x => -x)), a = unit(Math.abs(f[2]) < 0.9 ? [f[1], -f[0], 0] : [0, f[2], -f[1]]), b: V3 = [f[1] * a[2] - f[2] * a[1], f[2] * a[0] - f[0] * a[2], f[0] * a[1] - f[1] * a[0]];
-  const half = 1.6, cells: number[][] = Array.from({ length: CELLS * CELLS }, () => []), base = 4 * (2 + CELLS * CELLS / 4 + LISTED / 4);
+  const half = 1.6, cells: number[][] = Array.from({ length: CELLS * CELLS }, () => []);
   let drawn = 0;
   list.forEach((g, k) => {
     const to = g.at.map((x, i) => x - eye[i]!), dist = Math.hypot(...to), px = pix * dist, seen = Math.min(1, Math.max(0, (g.size / px - 0.7) / 0.8));
     if (!seen) return;
     drawn += seen * g.light;
-    out.set([...g.at, g.size, ...g.tail, g.long, share * seen * g.light, g.stretch, g.bend, g.seed], base + 12 * k);
+    KnotRows.writeSome({ place: { ...xyz(g.at), size: g.size }, tail: { ...xyz(g.tail), long: g.long }, look: { light: share * seen * g.light, stretch: g.stretch, bend: g.bend, seed: g.seed } },
+      out, GlobuleRows.at.knots + KnotRows.rows * k);
     // Where the ray through it passes nearest the star, and through the end of its tail.
     const place = (p: number[]) => { const w = unit(p.map((x, i) => x - eye[i]!)), d = dot(p, w), n = p.map((x, i) => x - w[i]! * d); return [dot(n, a), dot(n, b)] as const; };
     const [x0, y0] = place([...g.at]), [x1, y1] = place(g.at.map((x, i) => x + g.tail[i]! * g.long)), room = 3 * g.size + 2 * px;
@@ -66,12 +73,13 @@ export function globuleRows(id: number, eye: V3, pix: number): Float32Array | nu
     for (const c of mine) if (cells[c]!.length < 15) cells[c]!.push(k);
   });
   if (!drawn) return null;
-  out.set([...a, share * drawn, ...b, half]);
+  GlobuleRows.writeSome({ first: { ...xyz(a), share: share * drawn }, second: { ...xyz(b), half } }, out);
+  const cell0 = GlobuleRows.float('cells'), list0 = GlobuleRows.float('list');
   let at = 0;
   cells.forEach((c, i) => {
     const n = Math.min(c.length, LISTED - at);
-    out[8 + i] = 16 * at + n;
-    for (let k = 0; k < n; k++) out[8 + CELLS * CELLS + at++] = c[k]!;
+    out[cell0 + i] = 16 * at + n;
+    for (let k = 0; k < n; k++) out[list0 + at++] = c[k]!;
   });
   return out;
 }
@@ -128,11 +136,13 @@ export function choosePn(g: PnGalaxy, eye: V3, singles: number, groups: number):
   return { singles: order.slice(0, kept), groups: out };
 }
 
+const NO_MAP = { x: 0, y: 0, n: 0, m: 0 } as const;
 /** Table rows and prims of a choice. Light in units of the gas rows' strongest lines, the star in 1e6 Lsun. */
 export function pnPrims(g: PnGalaxy, choice: PnChoice, firstRow: number): { rows: Float32Array; prims: VtPrimSource[] } {
   const n = choice.singles.length, m = choice.groups.length / 8, rows = new Float32Array(4 * VT_PN_ROWS * (n + m)), prims: VtPrimSource[] = [];
   const put = (k: number, c: V3, light: ArrayLike<number>, at: number, rms: number, outer: number, reach: number) => {
-    rows.set([light[at]! / g.unit[0], light[at + 1]! / g.unit[1], light[at + 2]! / g.unit[2], light[at + 3]! * 1e-6, 0, 0, 0, 0, outer, rms, outer, 0], 4 * VT_PN_ROWS * k);
+    PnRows.writeSome({ light: { high: light[at]! / g.unit[0], hydrogen: light[at + 1]! / g.unit[1], low: light[at + 2]! / g.unit[2], star: light[at + 3]! * 1e-6 }, map: NO_MAP,
+      size: { grid: outer, rms, outer, globules: 0 } }, rows, VT_PN_ROWS * k);
     const e = reach / g.pc;
     // Blurred over a pixel its light reaches 2.74 of them; a node is at least 16 across where it is read.
     prims.push({ kind: VtPrimKind.PN, centre: c, rows: fineCentre(c), params: [firstRow + VT_PN_ROWS * k, g.pc, e, 0], pad: 2.74 / 16, lo: c.map(x => x - e) as V3, hi: c.map(x => x + e) as V3 });
@@ -210,15 +220,20 @@ export class VtPn {
     });
   }
 
+  /** Its map and sizes, without the globules, which are another's to write. */
+  private place(tables: GPUBuffer, row: number, map: { x: number; y: number; n: number; m: number }, size: { grid: number; rms: number; outer: number }) {
+    this.device.queue.writeBuffer(tables, PnRows.byte(row, 'map'), PnRows.patch({ map }).data);
+    const p = PnRows.part(row, 'size', size); this.device.queue.writeBuffer(tables, p.byte, p.data);
+  }
   private link(tables: GPUBuffer, s: Slot) {
     const row = this.rowOf[s.system]!.get(s.id), t = s.map!;
-    if (row !== undefined) this.device.queue.writeBuffer(tables, 16 * (row + 1), Float32Array.of(s.x, s.y, t.n, t.m, t.rOutPc, t.rmsPc, this.galaxies[s.system]!.data[s.id * PN_FLOATS + 3]!));
+    if (row !== undefined) this.place(tables, row, { x: s.x, y: s.y, n: t.n, m: t.m }, { grid: t.rOutPc, rms: t.rmsPc, outer: this.galaxies[s.system]!.data[s.id * PN_FLOATS + 3]! });
   }
   private unlink(tables: GPUBuffer, s: Slot) {
     const row = s.id < 0 ? undefined : this.rowOf[s.system]?.get(s.id);
     // Another map of the same nebula, coarser or finer, may have taken over.
     const other = this.slots.find(q => q !== s && q.id === s.id && q.system === s.system && q.map);
-    if (other) this.link(tables, other); else if (row !== undefined) { const r = this.galaxies[s.system]!.data[s.id * PN_FLOATS + 3]!; this.device.queue.writeBuffer(tables, 16 * (row + 1), Float32Array.of(0, 0, 0, 0, r, RMS * r, r)); }
+    if (other) this.link(tables, other); else if (row !== undefined) { const r = this.galaxies[s.system]!.data[s.id * PN_FLOATS + 3]!; this.place(tables, row, NO_MAP, { grid: r, rms: RMS * r, outer: r }); }
     s.id = -1; s.map = null; this.waiting.delete(s.asked);
   }
 
@@ -263,9 +278,9 @@ export class VtPn {
       const rows = globuleRows(g.ids[top.id]!, eyes[top.system]!.map((x, a) => (x - g.data[o + a]!) / r) as V3, pix);
       if (rows) { row = this.rowOf[top.system]!.get(top.id) ?? 0; Q.writeBuffer(tables, 16 * first, rows as Float32Array<ArrayBuffer>); }
     }
-    if (this.withGlobules && this.withGlobules !== row) Q.writeBuffer(tables, 16 * (this.withGlobules + 2) + 12, new Float32Array(1));
+    if (this.withGlobules && this.withGlobules !== row) Q.writeBuffer(tables, PnRows.byte(this.withGlobules, 'size', 'globules'), new Float32Array(1));
     // Written every time: choose() lays the rows out anew.
-    if (row) Q.writeBuffer(tables, 16 * (row + 2) + 12, Float32Array.of(first));
+    if (row) Q.writeBuffer(tables, PnRows.byte(row, 'size', 'globules'), Float32Array.of(first));
     this.withGlobules = row;
   }
 
