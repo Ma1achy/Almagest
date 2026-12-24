@@ -1,6 +1,7 @@
 // Views of the engine with the catalogue as its sky, in the software browser.
 //   node tools/universe/sky-view.mjs OUTPUT_DIR SHOTS.json [--root CHECKOUT] [--size 640x400] [--seconds 900]
 // SHOTS: [{ name, scene?, obs?, camera?, universe?: true, depth?, fly?: ADDRESS, still?, steps? }]. One page for all; each shot changes what it names.
+// --sky empties the long marches, whose compiling takes a software browser ten minutes: stars and sky only, for a look at the sky.
 // Writes NAME.png and NAME.json (state, counts of the sky's lists, seconds). Prints what the page says is wrong.
 import { chromium } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,8 +10,10 @@ import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
 import { freePort } from '../free-port.mjs';
 import { softBrowser } from '../soft-browser.mjs';
+import { wgslSkeleton } from '../wgsl-skeleton.mjs';
 
-const args = process.argv.slice(2), option = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args.splice(i, 2)[1]; };
+const args = process.argv.slice(2), bare = args.includes('--sky'); if (bare) args.splice(args.indexOf('--sky'), 1);
+const option = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args.splice(i, 2)[1]; };
 const root = resolve(option('--root', '.')), [width, height] = option('--size', '640x400').split('x').map(Number), most = 1000 * +option('--seconds', 900);
 const [out, list] = args, shots = JSON.parse(readFileSync(list, 'utf8')), t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(0) + ' s';
 mkdirSync(out, { recursive: true });
@@ -25,6 +28,17 @@ page.setDefaultTimeout(most);
 await page.addInitScript(() => { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 || ms === 60000 ? 9e5 : ms, ...a); });
 page.on('pageerror', e => console.log('page error', e.message.slice(0, 600)));
 page.on('console', m => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) console.log(m.type(), m.text().slice(0, 600)); });
+if (bare) {
+  await page.addInitScript(`globalThis.__skeleton = ${wgslSkeleton.toString()};`);
+  await page.addInitScript(() => {
+    const D = GPUDevice.prototype, make = D.createShaderModule, sources = new WeakMap();
+    D.createShaderModule = function (d) { const m = make.call(this, d); sources.set(m, d.code); return m; };
+    for (const name of ['createComputePipeline', 'createComputePipelineAsync']) { const real = D[name]; D[name] = function (d) {
+      const source = sources.get(d.compute.module), entry = d.compute.entryPoint ?? /@compute[\s\S]*?fn\s+(\w+)/.exec(source ?? '')?.[1], s = source && d.layout !== 'auto' ? globalThis.__skeleton(source, entry) : null;
+      if (s && s.calls > 6000) d = { label: d.label, layout: d.layout, compute: { ...d.compute, module: make.call(this, { code: s.code }), entryPoint: entry, constants: undefined } };
+      return real.call(this, d); }; }
+  });
+}
 let failed = 0;
 try {
   await page.goto(`${server.resolvedUrls.local[0]}headless.html?scenario=${shots[0].scene ?? 'spiral'}`);
