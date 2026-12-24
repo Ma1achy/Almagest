@@ -273,7 +273,7 @@ export class Engine {
     if (this.session.camera.mode !== 'fly') this.session.setCameraMode('fly');
     this.about = null; this.walking = false; this.playing = false;
     this.trip = { way: flight(from, to, ball, least), u: 0, frame: this.stage, name, speed: 0, end };
-    this.onChange();
+    this.changed();
   }
   /** Flies to a ball of the star system, or out of it to the galaxy. */
   go(id: string) {

@@ -43,12 +43,14 @@ async function small(p: Picture) {
 /** The place a PNG was taken, or null. Never more than text and numbers: `restore` checks them. */
 export async function readPlace(file: Blob): Promise<SavedView | null> {
   if (file.size > 2 ** 27) return null;
-  const b = new Uint8Array(await file.arrayBuffer()), v = new DataView(b.buffer), name = 'Rosse viewport';
+  const b = new Uint8Array(await file.arrayBuffer()), v = new DataView(b.buffer);
   if (b.length < 20 || v.getUint32(0) !== 0x89504e47) return null;
   for (let i = 8; i + 12 <= b.length;) {
     const n = v.getUint32(i), kind = String.fromCharCode(...b.subarray(i + 4, i + 8));
     if (i + 12 + n > b.length) return null;
-    if (kind === 'iTXt' && String.fromCharCode(...b.subarray(i + 8, i + 8 + name.length)) === name) {
+    // Older pictures carry the older name.
+    const name = kind === 'iTXt' && ['Almagest viewport', 'Rosse viewport'].find(name => String.fromCharCode(...b.subarray(i + 8, i + 8 + name.length)) === name);
+    if (name) {
       try {
         const said = JSON.parse(new TextDecoder().decode(b.subarray(i + 8 + name.length + 5, i + 8 + n))) as { place?: SavedView; scene?: PersistentGalaxyState };
         if (typeof said.place?.hash === 'string') return { ...said.place, name: String(said.place.name ?? '').slice(0, 60) };

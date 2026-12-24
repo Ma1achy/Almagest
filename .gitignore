@@ -44,7 +44,7 @@ coverage/
 *.zip
 *.tar
 *.tar.gz
-# Rosse: generated output
+# Generated output
 tests/golden/actual/
 tests/golden/diff/
 test-results/

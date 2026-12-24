@@ -104,7 +104,8 @@ export class Digicam {
   private keepHands() { try { this.out.store?.setItem(PLACE, this.profile.file()); } catch { /* for this visit */ } this.touch(); }
   feel(patch: Partial<Feel>) { Object.assign(this.profile.feel, patch); this.profile.version++; this.keepHands(); }
   attach(engine: Engine) { this.engine = engine; this.starting = null; engine.onChange = () => this.touch(); this.mode = engine.mode; this.touch(); }
-  touch() { this.rev++; }
+  touch() { this.rev++; this.onTouch?.(); }
+  /** Something changed that is on the screen. */ onTouch?: () => void;
   private keepSettings() { try { this.out.store?.setItem('almagest.settings', JSON.stringify(this.settings)); } catch { /* for this visit */ } this.touch(); }
   change(patch: Partial<Settings>) { Object.assign(this.settings, patch); this.keepSettings(); }
 

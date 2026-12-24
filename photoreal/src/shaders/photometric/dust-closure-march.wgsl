@@ -3,6 +3,8 @@
 // (dust-closure.wgsl).
 // #import ./dust-closure.wgsl
 @group(2) @binding(2) var<uniform> cl: ClosureU;
+// x: row pairs before this dispatch. A march goes in as many dispatches as its length asks for (closure.ts pieces).
+@group(2) @binding(3) var<uniform> cl_piece: vec4u;
 @group(0) @binding(12) var cl_out_dist: texture_storage_2d_array<r32float, write>;
 @group(0) @binding(30) var cl_out_seg: texture_storage_2d_array<rgba16float, write>;
 
@@ -69,7 +71,8 @@ fn cl_mean(gid: vec2u, first: u32, n: u32, origin: vec3f, part: u32) {
 // Row pairs of a page (closure.ts framePlan), for the page's own camera (obs): a stride coprime to their number
 // spreads each frame's over its height. In the strip they lie in marching order.
 @compute @workgroup_size(16, 2, 1)
-fn cl_build(@builtin(global_invocation_id) id: vec3u) {
+fn cl_build(@builtin(global_invocation_id) at: vec3u) {
+  let id = vec2u(at.x, at.y + 2u * cl_piece.x);
   let q = cl.grid.x + id.y / 2u;
   if (q >= cl.grid.y) { return; }
   let gid = vec2u(id.x, 2u * (u32(cl.need.y) / 2u + (q * cl.grid.z) % cl.grid.y) + (id.y & 1u));
@@ -84,12 +87,13 @@ fn cl_build(@builtin(global_invocation_id) id: vec3u) {
 
 // March the rays entering the frame, which the page does not hold, for this frame's camera (obs).
 @compute @workgroup_size(16, 2, 1)
-fn cl_fill(@builtin(global_invocation_id) id: vec3u) {
-  if (any(id.xy >= textureDimensions(out_t))) { return; }
-  let ray = cl_ray(cl.now, vec2f(id.xy));
+fn cl_fill(@builtin(global_invocation_id) at: vec3u) {
+  let id = vec2u(at.x, at.y + 2u * cl_piece.x);
+  if (any(id >= textureDimensions(out_t))) { return; }
+  let ray = cl_ray(cl.now, vec2f(id));
   if (cl_covered(ray.o, ray.d)) { return; }
   let origin = -cl.now.at.xyz;
-  cl_mean(id.xy, 0u, select(2u, 1u, cl.cuts.w > 0.0), origin, 0u);
+  cl_mean(id, 0u, select(2u, 1u, cl.cuts.w > 0.0), origin, 0u);
   var E = vec3f(0.0);
   var tr = vec3f(1.0);
   for (var k = 0u; k < CL_K; k++) {
@@ -101,17 +105,18 @@ fn cl_fill(@builtin(global_invocation_id) id: vec3u) {
   }
   let K = cl_knots();
   let dl = length(ray.d);
-  textureStore(out_a, id.xy, vec4f(K[0], K[1], K[2], K[3]));
-  textureStore(out_b, id.xy, vec4f(K[4], K[5], K[6], K[7]));
-  textureStore(out_t, id.xy, vec4f(cl_od[0] + cl_od[1] + cl_od[2] + cl_od[3], E * obs.flux_cfg.y / (dl * dl * dl)));
+  textureStore(out_a, id, vec4f(K[0], K[1], K[2], K[3]));
+  textureStore(out_b, id, vec4f(K[4], K[5], K[6], K[7]));
+  textureStore(out_t, id, vec4f(cl_od[0] + cl_od[1] + cl_od[2] + cl_od[3], E * obs.flux_cfg.y / (dl * dl * dl)));
 }
 
 // Inside a galaxy: the part nearer than a page, for this frame's camera (obs).
 @compute @workgroup_size(16, 2, 1)
-fn cl_near(@builtin(global_invocation_id) id: vec3u) {
-  if (any(id.xy >= textureDimensions(out_t))) { return; }
+fn cl_near(@builtin(global_invocation_id) at: vec3u) {
+  let id = vec2u(at.x, at.y + 2u * cl_piece.x);
+  if (any(id >= textureDimensions(out_t))) { return; }
   let origin = -cl.now.at.xyz;
-  cl_mean(id.xy, 0u, 1u, origin, 2u);
-  textureStore(out_a, id.xy, vec4f(cl_E[0], cl_od[0]));
-  textureStore(out_b, id.xy, vec4f(cl_dist[0], 0.0, 0.0, 0.0));
+  cl_mean(id, 0u, 1u, origin, 2u);
+  textureStore(out_a, id, vec4f(cl_E[0], cl_od[0]));
+  textureStore(out_b, id, vec4f(cl_dist[0], 0.0, 0.0, 0.0));
 }

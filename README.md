@@ -68,6 +68,17 @@ Pre-alpha. Separate pieces of work are being merged into one engine. Expect bugs
 | **Being merged** | nebulae; a first planet with a moon and two suns; black hole discs |
 | **Next** | water, air and clouds; plants and animals; star systems; ink and chalk; a new interface |
 
+## Layout
+
+| | |
+| --- | --- |
+| [`photoreal/src`](photoreal/src) | the engine's source; shaders are in `photoreal/src/shaders` |
+| [`photoreal/tests`](photoreal/tests), [`photoreal/tools`](photoreal/tools) | tests, and tools for measuring, checking and offline studies |
+| [`photoreal/data`](photoreal/data), [`photoreal/docs`](photoreal/docs) | measured tables with their sources, and documentation |
+| [`site`](site) | the front page |
+| [`docs/readme`](docs/readme) | images of this readme |
+| [`assets/drawings`](assets/drawings) | scanned pen marks |
+
 ## Building
 
 You need Node 22 and a browser with WebGPU.
@@ -82,7 +93,7 @@ The engine is documented in [`photoreal/README.md`](photoreal/README.md).
 
 ## History
 
-Almagest started inside [Rosse](https://github.com/Ma1achy/Rosse), an engine that draws galaxies from scanned pen marks, and keeps its commit history. Rosse's files are still in the root of this repository until its drawing modes are ported.
+Almagest started inside [Rosse](https://github.com/Ma1achy/Rosse), an engine that draws galaxies from scanned pen marks, and keeps its commit history. Rosse itself stays in its own repository; its scanned drawings are kept here in `assets/drawings` for the ink and chalk modes.
 
 The name comes from Ptolemy's *Almagest*. The path in the title is one of his epicycles.
 

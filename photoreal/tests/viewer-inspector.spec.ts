@@ -23,7 +23,7 @@ test('keeps the rendered viewport with its scene and observation settings', asyn
     expect(end).toBeLessThanOrEqual(png.length);
     if (png.toString('ascii', offset + 4, offset + 8) === 'iTXt') {
       const text = png.toString('utf8', offset + 8, end - 4);
-      const header = 'Rosse viewport\0\0\0\0\0';
+      const header = 'Almagest viewport\0\0\0\0\0';
       if (text.startsWith(header)) metadata = JSON.parse(text.slice(header.length));
     }
     offset = end;

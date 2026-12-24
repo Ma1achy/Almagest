@@ -14,7 +14,7 @@ import { retire } from '../gpu/retired';
 import { VT_BINDINGS, VT_FLOW_BINDINGS, VT_COMP_ROWS, VT_FRAME_BYTES, VT_NEB_FRAME_BYTES, VT_NEB_ROWS, VT_STATS_BYTES, VtStatsWord } from './bindings';
 import { DIR_BLOCKS, DIR_ROWS, DUST_Q_PAH_DEFAULT, dustIrFluxScale, dustIrTable } from './dust-ir';
 import { VT_FILL_COMP_FLOATS, type VtIsm, vtFillComp, vtFillData, vtFillRows, vtGasBlock, vtSolarLayer, vtSystemComps, vtSystemRows } from './fill-tables';
-import { VtFill } from './fill';
+import { VtFill, type FillPieces } from './fill';
 import { VtGasMaps } from './gas';
 import { vtCellSize, vtLevel, vtRootLevel } from './lattice';
 import { VT_COLOUR_ROWS, VT_EMPTY, VT_FRAME_ROWS, VT_GAS_BLOCK_ROWS, VT_EYE_ROWS, VT_NODE_WORDS, VT_SHELL_ROWS, VT_SYSTEM_FLOATS, VT_SYSTEM_ROWS, VtFrameRow, VtNodeWord, VtSysRow, VtSystemFloat } from './layout';
@@ -200,7 +200,7 @@ export class VtHost {
   private flowsAt = -1;
   private libraryAt = -1;
 
-  constructor(private device: GPUDevice, private lut: GPUTexture, private wisp: GPUTextureView, private wispSampler: GPUSampler, private flows: FlowScene) {
+  constructor(private device: GPUDevice, private lut: GPUTexture, private wisp: GPUTextureView, private wispSampler: GPUSampler, private flows: FlowScene, march: (layout: GPUBindGroupLayout) => Promise<void> = async () => {}) {
     flows.holds = f => this.flowSystem(f) >= 0;
     const S = GPUBufferUsage.STORAGE, CD = GPUBufferUsage.COPY_DST, U = GPUBufferUsage.UNIFORM, CS = GPUBufferUsage.COPY_SRC;
     const buf = (label: string, size: number, usage: number) => device.createBuffer({ label, size, usage });
@@ -210,6 +210,8 @@ export class VtHost {
     this.nodes = buf('vt nodes', MAX_NODES * VT_NODE_WORDS * 4, S | CD | CS);
     this.prims = buf('vt prims', 96 * 4096, S | CD);
     this.tables = buf('vt tables', 16 * (VT_FRAME_ROWS + MAX_SYSTEMS * (VT_SYSTEM_ROWS + VT_EYE_ROWS + VT_GAS_BLOCK_ROWS) + HII_TABLE_ROWS + VT_SHELL_ROWS * 2 * SHELLS_MAX + PN_TABLE_ROWS), S | CD | CS);
+    // First in the queue: nothing of a galaxy shows without it.
+    const marched = march(this.layout);
     this.hii = new VtHii(device, this.layout);
     this.tiles = new VtTiles(device);
     this.sum = new VtSum(device, this.layout, this.tiles);
@@ -229,7 +231,7 @@ export class VtHost {
     this.flatMaps = device.createTexture({ size: [1, 1, 2], format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING });
     this.flatAtlas = device.createTexture({ size: [1, 1, 1], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
     this.starlight = new Starlight(device, this.layout);
-    this.ready = Promise.all([this.starlight.ready, this.hii.ready, this.sum.ready, this.shells.ready]).then(() => undefined);
+    this.ready = Promise.all([marched, this.starlight.ready, this.hii.ready, this.sum.ready, this.shells.ready]).then(() => undefined);
   }
 
   private built: Promise<void> = Promise.resolve();
@@ -244,6 +246,8 @@ export class VtHost {
 
   /** The scene is built and its pinned set filled: the march reads the tree. */
   get active(): boolean { return this.scene !== null || this.emptyKey !== ''; }
+  /** A scene is being built, or could not be: drawing again shows nothing new until onReady. */
+  get awaiting(): boolean { return this.building !== this.sceneKey; }
   get sceneKey(): string { return this.scene?.key ?? this.emptyKey; }
   /** Built and lit: what a converged capture waits for. */
   get settled(): boolean { return this.active && this.building === this.sceneKey && !this.sum.busy && !this.hii.waiting && !this.shells.waiting && !this.pn.pending; }
@@ -508,7 +512,7 @@ export class VtHost {
    * the frame's corners, `velocity` world units per second, `pix` the
    * footprint per unit distance, `sinceS` seconds since the last frame (Infinity: none).
    */
-  encode(enc: GPUCommandEncoder, eye: V3, ahead: V3, half: number, velocity: V3, pix: number, sinceS: number, flagsCount = false, obs: ArrayLike<number> | null = null) {
+  encode(enc: GPUCommandEncoder, eye: V3, ahead: V3, half: number, velocity: V3, pix: number, sinceS: number, flagsCount = false, obs: ArrayLike<number> | null = null, by?: FillPieces) {
     const sc = this.scene;
     const f = new Uint32Array(12), ff = new Float32Array(f.buffer);
     ff[4] = pix; ff[5] = 1e-7;
@@ -534,18 +538,22 @@ export class VtHost {
     const at = sc.tree.systems.map(m => [0, 1, 2].map(j => m[j]! * eye[0] + m[j + 4]! * eye[1] + m[j + 8]! * eye[2] + m[j + 12]!) as V3);
     const maps = this.hii.encode(enc, this.bindGroup()!, this.tables, at, pix);
     this.fills += maps;
+    // What is made here goes alone: each kind has a most a frame, and together with a march they would not fit.
+    if (maps) by?.cut(0);
     if (this.hii.measured) { this.hii.measured = false; this.sumRegions = this.hii.sumRegions(); }
     if (this.sum.encode(enc, this.bindGroup()!, sc.tree, this.tables, sumOn() ? this.sumRegions : [],
       (centre, system) => pix * Math.hypot(...at[system]!.map((x, a) => x - centre[a]!)),
       r => r.front / r.pc / Math.max(pix * Math.hypot(...at[r.system]!.map((x, a) => x - r.centre[a]!)), 1e-12), velocity.some(Boolean) ? sinceS : Infinity)) this.fills++;
+    const shells = this.shells.built;
     this.objects(enc, sc, eye, ahead, half, pix);
+    if (this.shells.built > shells) by?.cut(0);
     ff[6] = this.sum.fade;
     this.device.queue.writeBuffer(this.frame, 0, f);
     const dust = jobs.filter(j => j.kind === 0);
     this.fills += dust.length;
     if (dust.length) {
       sc.fill.encode(enc, dust, { systems: this.systems, tables: this.tables, data: sc.fillData, gasMaps: sc.gas.maps,
-        gasBounds: sc.gas.bounds, wisp: this.wisp, wispSampler: this.wispSampler, nodes: this.nodes });
+        gasBounds: sc.gas.bounds, wisp: this.wisp, wispSampler: this.wispSampler, nodes: this.nodes }, by);
     }
     (globalThis as { __vtReady?: boolean }).__vtReady = this.settled;
     (globalThis as { __vtLight?: unknown }).__vtLight = this.starlightStats;

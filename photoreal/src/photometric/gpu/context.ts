@@ -4,6 +4,7 @@ import type { BodyScene } from '../body/scene';
 import { GpuMemoryTracker } from './memory-tracker';
 import { deviceSignature, forgetUnsafe, markUnsafe, safeArea } from './recovery';
 import { Faults } from './faults';
+import { deviceMemoryBudget } from './memory-budget';
 
 export type Status = (message: string, act?: () => void, label?: string) => void;
 /**
@@ -289,7 +290,7 @@ export class GpuContext {
 
   downgrade(message: string) {
     // The batch renderer collects console warnings, including after its last telemetry poll.
-    console.warn('[Rosse GPU]', message);
+    console.warn('[Almagest GPU]', message);
     this.notice(message);
   }
 
@@ -391,6 +392,7 @@ export class GpuContext {
   }
 
   private take(device: GPUDevice): Lease {
+    this.lean = false;
     const lease = this.lease = new Lease(device, this.pressure, error => { if (this.lease === lease) this.fail(error); });
     this.frames = 0;
     return lease;
@@ -420,7 +422,7 @@ export class GpuContext {
     this.faults.reset();
     this.phase = 'starting';
     this.tell('recovering', 'Setting the graphics up again.');
-    console.warn('[Rosse GPU]', `Set up again on the same device: ${why}`);
+    console.warn('[Almagest GPU]', `Set up again on the same device: ${why}`);
     const lease = this.take(device), wait = 250 * 2 ** Math.max(0, this.failures - 1);
     this.onChange();
     if (!this.failures) void this.buildOn(lease);
@@ -474,8 +476,8 @@ export class GpuContext {
     const building = this.phase === 'starting', { where } = error;
     if (building) return this.faults.say(error.message);
     const again = this.faults.refuse(where, error.detail);
-    // One submission held the whole frame, so all of it is missing: also what later frames count on.
-    // A pass sent alone may have been counted as done too (bricks, maps).
+    // Refused whole or in one of its pieces, the frame counts as missing: also what later frames count on, such as bricks and maps
+    // marked as made. A pass sent alone may have marked some too.
     if (/^(Display frame|Readback|pass ')/.test(where)) this.onForget?.();
     if (where.startsWith('Display frame')) this.picture?.show();
     this.sayStopped();
@@ -493,7 +495,7 @@ export class GpuContext {
     this.reliefs++;
     const gone = this.phase === 'ready' ? this.onPressure?.() : null;
     if (gone) {
-      console.warn('[Rosse GPU]', `${message}. Freed: ${gone}.`);
+      console.warn('[Almagest GPU]', `${message}. Freed: ${gone}.`);
       this.onChange();
       return;
     }
@@ -515,7 +517,7 @@ export class GpuContext {
   /** No device came. */
   private unconnected(message: string) {
     this.recoveryCount++;
-    console.warn('[Rosse GPU]', `Recovery #${this.recoveryCount}: ${message}`);
+    console.warn('[Almagest GPU]', `Recovery #${this.recoveryCount}: ${message}`);
     this.release(true);
     if (++this.failures > ATTEMPTS) {
       return this.adapterGone
@@ -529,7 +531,7 @@ export class GpuContext {
   private lost(loss: DeviceLoss) {
     this.lastLoss = loss.message;
     this.recoveryCount++;
-    console.warn('[Rosse GPU]', `Recovery #${this.recoveryCount}: ${loss.message}`);
+    console.warn('[Almagest GPU]', `Recovery #${this.recoveryCount}: ${loss.message}`);
     const now = performance.now(), ours = now - this.faults.lastAt < OUR_FAULT_MS;
     // Unexplained, while drawing, and not after an error of ours: the work may have been too much for this machine.
     if (loss.reason !== 'destroyed' && !ours && !this.paused && this.renderArea > 0 && this.signature) {
@@ -586,9 +588,25 @@ export class GpuContext {
     }, error => { if (lease.active) lease.fail(error); });
   }
 
+  /** Before the machine runs short (a phone ends the page, a card with 8 GB starts to swap): the same steps as after a refusal, one a frame, then no more. */
+  private watchMemory() {
+    const held = this.memory?.liveBytes ?? 0;
+    if (held <= this.mostBytes || this.lean) return;
+    const gone = this.onPressure?.();
+    if (!gone) { this.lean = true; return; }
+    this.reliefs++;
+    console.warn('[Almagest GPU]', `${Math.round(held / 1e6)} MB are held, more than the ${Math.round(this.mostBytes / 1e6)} MB meant for this machine. Freed: ${gone}.`);
+    this.onChange();
+  }
+  /** Tracked bytes the engine means to stay under: three quarters of the machine's budget (memory-budget.ts). */
+  mostBytes = .75 * deviceMemoryBudget().budgetBytes;
+  /** Nothing is left to free on these resources. */
+  private lean = false;
+
   /** Time in which frames came back well; pauses do not count. */
   private good() {
     const now = performance.now();
+    this.watchMemory();
     if (this.goodAt) this.goodMs += Math.min(1000, now - this.goodAt);
     this.goodAt = now;
     if (this.goodMs < GOOD_MS) return;

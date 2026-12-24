@@ -124,6 +124,9 @@ export async function boot(ui: Interface): Promise<void> {
   if (new URLSearchParams(location.search).get('profile') === '1') renderer.setProfiling('url', true);
   if (new URLSearchParams(location.search).get('measure') === 'live') void import('../measure/live').then(({startLive}) => startLive(() => renderer.device));
 
+  const minute = new URLSearchParams(location.search).get('record');
+  if (minute !== null) void import('./record').then(({ record, offerFile }) => record(renderer, Math.min(600, Number(minute) || 60), offerFile));
+
   let lastFrameTime = performance.now(), view = '', readAt = 0, reading = false, timed = false, numbers = 0;
   const readExposure = (now: number) => {
     // The exposure is read back only while the camera is in the hand.
@@ -146,8 +149,8 @@ export async function boot(ui: Interface): Promise<void> {
     if (tel) {
       renderDebugOverlay(overlayCanvas, camera, debugCfg, renderer.getDebugSnapshot(), 4.5, 0.6, octreeDebug());
       if (engine.wantsPicture) engine.captured(capture(session, canvas, tel, engine.saved()));
-      readExposure(now);
     }
+    readExposure(now);
     const page = digicam.page?.id === 'settings' && digicam.page.tab === 4;
     if (page !== timed) { timed = page; renderer.setProfiling('overlay', page); }
     if (page && now - numbers > 500) { numbers = now; digicam.touch(); }

@@ -45,7 +45,7 @@ export class Faults {
   /** The pass being recorded, for errors thrown out of it. */
   private threw = new WeakMap<object, string>();
 
-  constructor(private readonly tell: (text: string) => void = text => console.error('[Rosse GPU]', text),
+  constructor(private readonly tell: (text: string) => void = text => console.error('[Almagest GPU]', text),
     private readonly now: () => number = () => performance.now()) {}
 
   get passesOut(): string[] { return [...this.out.keys()]; }

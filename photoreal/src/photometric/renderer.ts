@@ -1,4 +1,5 @@
 import { freeRetired, retire } from './gpu/retired';
+import { computePipeline, renderPipeline } from './gpu/pipelines';
 import { ClusterFrame, detectionLimit } from './subsystems/cluster-frame';
 import { NEAR_CAP, NearGroups, pictureLimit } from './subsystems/near-groups';
 import { PopulationWeights } from './scene/stellar-partition';
@@ -32,7 +33,7 @@ import { RendererOwner } from './renderer-owner';
 import { exposureSeed, detectorUniforms, idealCamera } from './observe/detector';
 import { trailSigmaPx } from './observe/artefacts';
 import { FilmPass, type FilmTimestamps } from './film/pass';
-import { TelescopePass } from './gpu/telescope';
+import { TelescopePass, warmFirst, warmLater } from './gpu/telescope';
 import type { PointSourceBuffer } from './gpu/scene-buffers';
 import {
   TURB_3D_RES,
@@ -162,7 +163,8 @@ import {
   type OctreeCellDebugBox,
 } from './subsystems/camera-starfield';
 import { tierBudgets } from './subsystems/galaxy-field';
-import { SUBMIT_BUDGET_MS, splitEncoder } from './gpu/submit-budget';
+import { FramePieces } from './gpu/pieces';
+import { SUBMIT_BUDGET_MS, splitEncoder, type SubmitCut } from './gpu/submit-budget';
 import { deviceMemoryBudget, heapPressured } from './gpu/memory-budget';
 import { observingSite } from './observe/budget';
 import { displayLevels, lookLevel, meterWeights, PRESS_STRETCH } from './observe/tone';
@@ -420,6 +422,8 @@ export interface FrameTelemetry {
   cpuStages?: CpuStageTimingsMs;
   gpuPasses?: GpuPassTimingsMs | null;
   /** The dust march is still adding frames to its running mean. */
+  /** It still accumulates, but drawing again would show the same: something is being made, and will call. */
+  waiting?: boolean;
   dustAccumulating?: boolean;
   /** The picture has the temporary optics; the exact ones are being computed. */
   opticsPending?: boolean;
@@ -551,8 +555,10 @@ export class RenderResources {
   private film?: FilmPass;
   get filmReading() { return this.film?.reading; }
   telescope?: TelescopePass;
-  private opticsPipe!: GPURenderPipeline;
-  private opticsBg!: GPUBindGroup;
+  private opticsPipe?: GPURenderPipeline;
+  private opticsBg: GPUBindGroup | null = null;
+  private opticsEntries: GPUBindGroupEntry[] = [];
+  private linearEntries: GPUBindGroupEntry[] = [];
   private opticalCamera!: PhysicalCameraConfig;
 
 
@@ -683,7 +689,8 @@ export class RenderResources {
    * accumulated frame and fills every brick it reads (save PNG awaits this).
    */
   async complete(): Promise<void> {
-    await this.dustVolume.whenBuilt();
+    await this.bodiesAsked;
+    await this.dustVolume.whenBuilt(!!this.body?.scene);
   }
   /** The frame's compiled volumetric uniform (dust volume cache key). */
   private dustVolumeVol: Float32Array | null = null;
@@ -711,8 +718,9 @@ export class RenderResources {
     const volume = this.dustVolume;
     if (draw) {
       volume.vt?.resetStats();
+      const counted = volume.vtCount;
       volume.vtCount = true;
-      try { await draw(); await this.waitForGpuIdle(); } finally { volume.vtCount = false; }
+      try { await draw(); await this.waitForGpuIdle(); } finally { volume.vtCount = counted; }
     }
     return volume.vt ? { ...await volume.vt.readStats(), trouble: volume.vt.trouble, galaxies: volume.vt.galaxies } : null;
   }
@@ -727,7 +735,7 @@ export class RenderResources {
   private modelRebuilds = 0;
   private inFlightGpuFrames = 0;
   // Pass-graph context, reused across frames; its bindings are refreshed before each execution.
-  private readonly frameBindings = {} as FrameBindings;
+  private readonly frameBindings = this.lateBindings();
   private readonly frameCtx: FrameContext = createFrameContext(
     this.frameBindings,
     (slot, enabled) => this.tsWritesForSlot(slot, enabled),
@@ -863,6 +871,14 @@ export class RenderResources {
     this.invalidateBindGroups();
   }
 
+  /** The pieces of the frame being recorded; none for the detector's and the dark matter frames, which go whole. */
+  private pieces: FramePieces | null = null;
+  /** Whether nothing was refused from now on, asked once the work is done. */
+  private frameSound(lease: Lease) {
+    const { refusals } = lease;
+    return () => lease.settled().then(() => lease.refusals === refusals, () => false);
+  }
+
   /** Free memory without touching the picture's quality, dearest leisure first. Returns what went; null: nothing is left but quality. */
   shed(): string | null {
     while (this.shedding < 3) {
@@ -941,14 +957,19 @@ export class RenderResources {
       loadDisplayLut(lease.device, 'srgb', lease, false),
       loadDisplayLut(lease.device, 'display-p3', lease, false),
     ]);
+    let made: Promise<unknown>[] = [];
     lease.scope('Graphics initialisation', () => {
       this.displayLuts = {srgb, 'display-p3': p3};
-      this.buildResources(lease);
+      made = this.buildResources(lease);
     });
+    // What every picture needs, a few at a time. The rest is made when something asks for it.
+    await Promise.all(made);
+    lease.check();
   }
 
-  private buildResources(lease: Lease) {
-    const {device} = lease;
+  private buildResources(lease: Lease): Promise<unknown>[] {
+    const {device} = lease, made: Promise<unknown>[] = [];
+    const compute = (name: string, d: GPUComputePipelineDescriptor, set: (p: GPUComputePipeline) => void) => { made.push(computePipeline(device, name, d).then(p => { if (lease.active) set(p); })); };
     this.device = device;
     this.hasFloat32Blendable = device.features.has('float32-blendable');
     this.hasTimestampQuery = device.features.has('timestamp-query');
@@ -977,7 +998,7 @@ export class RenderResources {
       addressModeV: 'repeat',
       addressModeW: 'repeat',
     });
-    this.lease!.scope('Dust volume', () => this.dustVolume.init(device, {
+    made.push(...this.lease!.scope('Dust volume', () => this.dustVolume.init(device, {
       spectra: resolveShaderImports(stellarSpectraWgsl),
       source: resolveShaderImports(stellarSourceWgsl),
       // The VolumeSampler library is inlined (dust-field.wgsl through the resolver).
@@ -987,142 +1008,120 @@ export class RenderResources {
       closureRead: resolveShaderImports(dustClosureReadWgsl),
       front: layerFrontWgsl,
       flow: flowWgsl,
-    }));
+    })));
     this.body = this.lease!.scope('Bodies', () => new BodyPass(device, () => {
       // New ground: the same view must be drawn again.
       this.opticalFrame = null;
       this.owner.onOpticsReady?.();
     }));
-    this.body.scene = this.owner.bodies;
+    this.dustVolume.onReady = () => this.owner.onOpticsReady?.();
     this.body.landLayers = this.owner.landLayers;
-    const bakePipe = this.lease!.scope('Pipeline bakePipe', () => device.createComputePipeline({
-      layout: 'auto',
-      compute: {
-        module: device.createShaderModule({ label: 'bake turbulence', code: bakeTurbulence3dWgsl }),
-        entryPoint: 'main',
-      },
+    this.showBodies(this.owner.bodies);
+    compute('bakePipe', { layout: 'auto', compute: { module: device.createShaderModule({ label: 'bake turbulence', code: bakeTurbulence3dWgsl }), entryPoint: 'main' } }, pipe => lease.scope('Bake turbulence', () => {
+      const enc = device.createCommandEncoder(), pass = enc.beginComputePass(), n = TURB_3D_RES / 4;
+      pass.setPipeline(pipe);
+      pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: this.turb3dView! }] }));
+      pass.dispatchWorkgroups(n, n, n);
+      pass.end();
+      device.queue.submit([enc.finish()]);
     }));
-    const bakeEnc = device.createCommandEncoder();
-    const bakePass = bakeEnc.beginComputePass();
-    bakePass.setPipeline(bakePipe);
-    bakePass.setBindGroup(
-      0,
-      device.createBindGroup({
-        layout: bakePipe.getBindGroupLayout(0),
-        entries: [{ binding: 0, resource: this.turb3dView }],
-      }),
-    );
-    const wg3d = TURB_3D_RES / 4;
-    bakePass.dispatchWorkgroups(wg3d, wg3d, wg3d);
-    bakePass.end();
-    device.queue.submit([bakeEnc.finish()]);
 
-
-    this.lodPipe = this.lease!.scope('Pipeline lodPipe', () => device.createComputePipeline({
+    compute('lodPipe', {
       layout: 'auto',
       compute: {
         module: device.createShaderModule({ label: 'lod spawn', code: resolveShaderImports(splatLodWgsl) }),
         entryPoint: 'main',
       },
-    }));
+    }, p => { this.lodPipe = p; });
 
-    this.cullCountPipe = this.lease!.scope('Pipeline cullCountPipe', () => device.createComputePipeline({
+    compute('cullCountPipe', {
       layout: 'auto',
       compute: {
         module: device.createShaderModule({ label: 'tile cull count', code: resolveShaderImports(tileCullCountWgsl) }),
         entryPoint: 'main',
       },
-    }));
-    this.cullPipes = [this.cullCountPipe];
+    }, p => { this.cullCountPipe = p; this.cullPipes = [p]; });
     this.cullReadsLines = false;
 
     const prefixScatterMod = device.createShaderModule({
       label: 'tile prefix scatter',
       code: resolveShaderImports(tilePrefixScatterWgsl),
     });
-    this.clearTilesPipe = this.lease!.scope('Pipeline clearTilesPipe', () => device.createComputePipeline({
+    compute('clearTilesPipe', {
       layout: 'auto',
       compute: { module: prefixScatterMod, entryPoint: 'clear_tiles' },
-    }));
-    this.prefixTilesPipe = this.lease!.scope('Pipeline prefixTilesPipe', () => device.createComputePipeline({
+    }, p => { this.clearTilesPipe = p; });
+    compute('prefixTilesPipe', {
       layout: 'auto',
       compute: { module: prefixScatterMod, entryPoint: 'prefix_sum_tiles' },
-    }));
-    this.scatterTilesPipe = this.lease!.scope('Pipeline scatterTilesPipe', () => device.createComputePipeline({
+    }, p => { this.prefixTilesPipe = p; });
+    compute('scatterTilesPipe', {
       layout: 'auto',
       compute: { module: prefixScatterMod, entryPoint: 'scatter_tiles' },
-    }));
+    }, p => { this.scatterTilesPipe = p; });
 
     const tiles = device.createShaderModule({ label: 'tile raster', code: resolveShaderImports(tileRadiativeRasterWgsl) });
-    this.shortSortPipe = this.lease!.scope('Pipeline shortSortPipe', () => device.createComputePipeline({
+    compute('shortSortPipe', {
       layout: 'auto', compute: { module: tiles, entryPoint: 'sort_short' },
-    }));
-    this.sortTilesPipe = this.lease!.scope('Pipeline sortTilesPipe', () => device.createComputePipeline({
+    }, p => { this.shortSortPipe = p; });
+    compute('sortTilesPipe', {
       layout: 'auto',
       compute: { module: tiles, entryPoint: 'sort_tiles',
         constants: this.owner.compactSort ? {RUN_SIZE: SPILL_RUN_SIZE} : undefined },
-    }));
-    this.rasterTilesPipe = this.lease!.scope('Pipeline rasterTilesPipe', () => device.createComputePipeline({
+    }, p => { this.sortTilesPipe = p; });
+    compute('rasterTilesPipe', {
       layout: 'auto',
       compute: { module: tiles, entryPoint: 'main' },
-    }));
+    }, p => { this.rasterTilesPipe = p; });
     // WebKit (Safari 26-27, macOS and iOS) cannot specialise one shader module with two
     // values of the same override: after sort_tiles takes RUN_SIZE's default, a spill pipeline
     // from the same module fails with "createComputePipeline failed". A separate module avoids it.
     const spillTiles = device.createShaderModule({ label: 'tile spill', code: resolveShaderImports(tileRadiativeRasterWgsl) });
-    this.spillPipe = this.lease!.scope('Pipeline spillPipe', () => device.createComputePipeline({
+    compute('spillPipe', {
       layout: 'auto',
       compute: { module: spillTiles, entryPoint: 'spill_tiles', constants: { RUN_SIZE: this.owner.compactSort ? SPILL_RUN_SIZE / 2 : SPILL_RUN_SIZE } },
-    }));
+    }, p => { this.spillPipe = p; });
 
     const autoExpMod = device.createShaderModule({
       label: 'auto exposure',
       code: resolveShaderImports(autoExposureHistWgsl),
     });
-    this.autoExpHistPipe = this.lease!.scope('Pipeline autoExpHistPipe', () => device.createComputePipeline({
+    compute('autoExpHistPipe', {
       layout: 'auto',
       compute: { module: autoExpMod, entryPoint: 'build_lum_histogram' },
-    }));
-    this.autoExpAdaptPipe = this.lease!.scope('Pipeline autoExpAdaptPipe', () => device.createComputePipeline({
+    }, p => { this.autoExpHistPipe = p; });
+    compute('autoExpAdaptPipe', {
       layout: 'auto',
       compute: { module: autoExpMod, entryPoint: 'adapt_auto_exposure' },
-    }));
+    }, p => { this.autoExpAdaptPipe = p; });
 
     const skyMod = device.createShaderModule({ label: 'sky display', code: skyAndLensingShaderCode() });
     const sceneMod = device.createShaderModule({ label: 'scene tiles', code: resolveShaderImports(sceneTiles) });
-    this.sceneTilesPipe = this.lease!.scope('Pipeline scene tiles', () => device.createComputePipeline({
+    compute('scene tiles', {
       layout: 'auto', compute: { module: sceneMod, entryPoint: 'scene_tiles' },
-    }));
-    this.fieldKnotsPipe = this.lease!.scope('Pipeline field knots', () => device.createComputePipeline({
+    }, p => { this.sceneTilesPipe = p; });
+    compute('field knots', {
       layout: 'auto', compute: { module: sceneMod, entryPoint: 'field_knots' },
-    }));
-    this.fieldTestsPipe = this.lease!.scope('Pipeline field tests', () => device.createComputePipeline({
+    }, p => { this.fieldKnotsPipe = p; });
+    compute('field tests', {
       layout: 'auto', compute: { module: sceneMod, entryPoint: 'field_tests' },
-    }));
-    this.skyCellsPipe = this.lease!.scope('Pipeline sky cells', () => device.createComputePipeline({
+    }, p => { this.fieldTestsPipe = p; });
+    compute('sky cells', {
       layout: 'auto', compute: { module: sceneMod, entryPoint: 'sky_cells_pass' },
-    }));
+    }, p => { this.skyCellsPipe = p; });
     this.skyCellsSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
-    this.exposeCells = this.lease!.scope('Pipeline detector cells', () => device.createComputePipeline({
+    compute('detector cells', {
       layout: 'auto', compute: {module: skyMod, entryPoint: 'expose_cells'},
-    }));
+    }, p => { this.exposeCells = p; });
     this.skyShaderMod = skyMod;
-    this.lookPass = this.lease!.scope('Pipeline look', () => new LookPass(device, resolveShaderImports(lookPassWgsl)));
-    this.createDisplayPipeline(device);
-    // Compile off the first film frame. Device loss discards the cache,
-    // and the scoped synchronous path handles failures on actual use.
-    void FilmPass.warmup(device,this.format).catch(()=>{});
-    this.skyLinearPipe = this.lease!.scope('Pipeline skyLinearPipe', () => device.createRenderPipeline({
-      layout: 'auto',
-      vertex: { module: skyMod, entryPoint: 'vs_main' },
-      fragment: { module: skyMod, entryPoint: 'fs_main', targets: [{ format: 'rgba32float' }] },
-    }));
-
-    this.opticsPipe = this.lease!.scope('Pipeline opticsPipe', () => device.createRenderPipeline({
-      layout: 'auto',
-      vertex: { module: skyMod, entryPoint: 'vs_main' },
-      fragment: { module: skyMod, entryPoint: 'fs_display', targets: [{ format: 'rgba32float' }] },
-    }));
+    this.lookPass = new LookPass(device, () => resolveShaderImports(lookPassWgsl));
+    const show = (name: string, entryPoint: string, set: (p: GPURenderPipeline) => void) => {
+      made.push(renderPipeline(device, name, { layout: 'auto', vertex: { module: skyMod, entryPoint: 'vs_main' }, fragment: { module: skyMod, entryPoint, targets: [{ format: this.format }] } })
+        .then(p => { if (lease.active) set(p); }));
+    };
+    show('skyDisplayPipe cells', 'fs_cells', p => { this.displayCells = p; });
+    show('skyDisplayPipe', 'fs_display', p => { this.skyDisplayPipe = p; });
+    made.push(warmFirst(device));
 
     this.obsBuf = device.createBuffer({
       size: this.obsBytes.byteLength,
@@ -1209,6 +1208,7 @@ export class RenderResources {
     }
 
     this.invalidateBindGroups();
+    return made;
   }
 
   private ensureSplatBuffers(totalSlots: number): void {
@@ -1549,10 +1549,8 @@ export class RenderResources {
 
     const outputEntries = this.outputEntries();
     const lookEntries = this.lookEntries = this.lookPass.bind(this.obsBuf!, this.telescope!.result, this.autoExpStateBuf!);
-    this.opticsBg = dev.createBindGroup({
-      layout: this.opticsPipe.getBindGroupLayout(0),
-      entries: [...outputEntries, ...lookEntries, ...this.displayLuts[this.gamut]],
-    });
+    this.opticsEntries = [...outputEntries, ...lookEntries, ...this.displayLuts[this.gamut]];
+    this.opticsBg = null;
     this.skyDisplayBg = dev.createBindGroup({
       layout: this.skyDisplayPipe!.getBindGroupLayout(0),
       entries: [...outputEntries, ...lookEntries, ...this.displayLuts[this.gamut]],
@@ -1567,10 +1565,8 @@ export class RenderResources {
     this.displayBundle = bundle.finish();
 
     this.cellWrite = this.cellRead = undefined;
-    this.skyLinearBg = dev.createBindGroup({
-      layout: this.skyLinearPipe!.getBindGroupLayout(0),
-      entries: skyEntries.filter(({ binding }) => binding !== 14),
-    });
+    this.linearEntries = skyEntries.filter(({ binding }) => binding !== 14);
+    this.skyLinearBg = null;
     this.sceneTilesBg = dev.createBindGroup({
       layout: this.sceneTilesPipe.getBindGroupLayout(0),
       entries: [...skyEntries.filter(({ binding }) => binding !== 14),
@@ -2138,6 +2134,7 @@ export class RenderResources {
 
   // Sample rows on demand so a thumbnail never maps a full film frame.
   private previewFilm?: FilmPass;
+  private restAsked = false;
   private previewFormat?: GPUTextureFormat;
   // An sRGB thumbnail of this view through another film rig. A separate
   // small film pass keeps the viewer's meter state; the next viewer frame
@@ -2462,7 +2459,17 @@ export class RenderResources {
     );
   }
 
+  private bodiesAsked?: Promise<void>;
+  /** A first system shows once its shader is compiled; until then the galaxy is drawn without it. */
   showBodies(scene: BodyScene | null): void {
+    if (scene && !this.body.compiled) {
+      this.bodiesAsked = this.body.compile().then(() => {
+        if (!this.device || this.owner.bodies !== scene) return;
+        this.showBodies(scene);
+        this.owner.onOpticsReady?.();
+      }, (e: unknown) => console.error('The star system cannot be drawn.', e));
+      return;
+    }
     this.body.scene = scene;
     this.opticalFrame = null;
     this.filmSceneKey = undefined;
@@ -2551,10 +2558,21 @@ export class RenderResources {
     ctx.linearTarget = null;
     ctx.linearReadback = null;
     ctx.fixtureReadback = null;
-    ctx.guard = undefined;
-    ctx.cut = undefined;
+    ctx.guard = ctx.cut = ctx.between = undefined;
     ctx.deferDust = false;
     return ctx;
+  }
+
+  /** What only film, filter layers and readbacks draw with: made when a pass reads it. */
+  private lateBindings(): FrameBindings {
+    const pipe = (entryPoint: string) => this.lease!.scope(`Pipeline ${entryPoint}`, () => this.device!.createRenderPipeline({ layout: 'auto',
+      vertex: { module: this.skyShaderMod, entryPoint: 'vs_main' }, fragment: { module: this.skyShaderMod, entryPoint, targets: [{ format: 'rgba32float' }] } }));
+    const group = (p: GPURenderPipeline, entries: GPUBindGroupEntry[]) => this.device!.createBindGroup({ layout: p.getBindGroupLayout(0), entries });
+    const linear = () => this.skyLinearPipe ??= pipe('fs_main'), optics = () => this.opticsPipe ??= pipe('fs_display');
+    return Object.defineProperties({}, {
+      skyLinearPipe: { get: linear }, skyLinearBg: { get: () => this.skyLinearBg ??= group(linear(), this.linearEntries) },
+      opticsPipe: { get: optics }, opticsBg: { get: () => this.opticsBg ??= group(optics(), this.opticsEntries) },
+    }) as FrameBindings;
   }
 
   private resolveFrameBindings(): void {
@@ -2584,8 +2602,6 @@ export class RenderResources {
     b.autoExpHistBg = this.autoExpHistBg!;
     b.autoExpAdaptPipe = this.autoExpAdaptPipe!;
     b.autoExpAdaptBg = this.autoExpAdaptBg!;
-    b.opticsPipe = this.opticsPipe;
-    b.opticsBg = this.opticsBg;
     b.cells = undefined;
     b.look = this.lookPass;
     b.displayBundle = this.displayBundle;
@@ -2599,8 +2615,6 @@ export class RenderResources {
     b.fieldKnotsBg = this.fieldKnotsBg;
     b.fieldTestsPipe = this.fieldTestsPipe;
     b.fieldTestsBg = this.fieldTestsBg;
-    b.skyLinearPipe = this.skyLinearPipe!;
-    b.skyLinearBg = this.skyLinearBg!;
     b.fgEmissionBuf = this.fgEmissionBuf!;
     b.brightExtractArgs =
       this.obsBuf && this.projPrimsBuf && this.tileBoundsBuf && this.autoExpStateBuf
@@ -2840,10 +2854,13 @@ export class RenderResources {
     this.ensureBindGroups();
     // Dust march groups over the submit budget go to the queue as they are encoded.
     const clock = this.dustVolume.clock;
-    const {enc, cut, send} = splitEncoder(dev, (cmd, kind, ms, pixels, band) => {
+    const lease = this.lease!, { faults } = this.owner, pieces = this.pieces = new FramePieces((label, run) => lease.scope(label, run), () => faults.careful > 0 || !!this.previewFormat);
+    const sound = this.frameSound(lease);
+    const {enc, cut: cutPiece, send} = splitEncoder(dev, (cmd, kind, ms, pixels, band) => {
       dev.queue.submit([cmd]);
-      clock.track(dev.queue.onSubmittedWorkDone(), kind, ms, pixels, band);
+      clock.track(dev.queue.onSubmittedWorkDone(), kind, ms, pixels, band, sound);
     });
+    const cut: SubmitCut = (...piece) => pieces.send(() => cutPiece(...piece));
     this.stageLodSpawn(tasks, params.seed, data.count);
     const tAfterLodCpu = performance.now();
 
@@ -2861,7 +2878,13 @@ export class RenderResources {
     );
     ctx.telescope = telescope;
     ctx.cut = cut;
-    const lease = this.lease!, guard = ctx.guard = this.owner.faults.guard((label, run) => lease.scope(label, run), send);
+    const guard = ctx.guard = pieces.noting(faults.guard((label, run) => lease.scope(label, run), send));
+    // A careful frame sends each pass alone already, inside the pass's scope.
+    ctx.between = () => {
+      if (!clock.splitRest || faults.careful) return;
+      const march = this.dustVolume.takeFrameMarch();
+      cut('rest', clock.estimate('rest'), march.pixels, march.band);
+    };
     const pitch = this.camOpticsF32[24]!;
     if (!film && !dbg && obs.presentMode === 1 && pitch >= 2) {
       // Round outwards by one more cell than the GPU to allow for f32 division.
@@ -3053,6 +3076,7 @@ export class RenderResources {
       obs = {...obs, exposureProgram: 'M', exposureTimeSec: darkShutter(kpc), stackCount: 1};
     }
 
+    this.pieces = null;
     this.dustVolume.frameSeconds = snapshot ? Infinity : this.frameSeconds;
     this.rebuildModelIfNeeded(params, paramsEpoch);
     const data = this.currentData!;
@@ -3126,7 +3150,6 @@ export class RenderResources {
     // The canvas is touched only by what draws on it: a frame given up before that leaves the old picture there.
     const context = this.context;
     let shown: GPUTexture | undefined, view_: GPUTextureView | undefined;
-    const frameLease = this.lease!, { refusals } = frameLease;
     const target = () => view_ ??= (shown = context.getCurrentTexture()).createView();
     // Every frame is the converged dust march (as a readback is) unless the
     // caller redraws until settled: the session refines over frames instead.
@@ -3165,19 +3188,29 @@ export class RenderResources {
     }
 
     const whole = !this.dustAccumulating && !this.telescope?.pending && !stats.spawnsThisFrame, picture = this.keep;
+    // Nobody waits for the shaders of real telescopes and film cameras: they come after the first whole picture.
+    if (whole && !this.restAsked && !snapshot) {
+      this.restAsked = true;
+      const { device, format } = this;
+      // Whatever fails here is made again, and judged, by the first frame that needs it.
+      void warmLater(device).then(() => { if (this.device === device) return FilmPass.warmup(device, format); }).catch(() => {});
+    }
     const viewNow = picture && shown && this.encoding !== 'pq' && !this.profiling && !this.owner.probeArea ? cameraViewKey(camera) + paramsEpoch : '';
     const kept = viewNow && picture!.wants(viewNow, whole) ? picture!.copy(this.device, enc, shown!, this.gamut, viewNow, whole) : null;
 
     this.inFlightGpuFrames++;
-    this.device.queue.submit([enc.finish()]);
+    const { queue } = this.device, sound = this.frameSound(this.lease!), send = () => queue.submit([enc.finish()]);
+    const pieces = this.pieces as FramePieces | null;
+    if (pieces) pieces.send(send); else send();
+    this.pieces = null;
     freeRetired(this.device);
-    kept?.(() => frameLease.settled().then(() => frameLease.refusals === refusals));
+    kept?.(sound);
     this.film?.pollMeter();
     const lease = this.lease!;
     const done = this.device.queue.onSubmittedWorkDone();
     const clock = this.dustVolume.clock;
     const march = this.dustVolume.takeFrameMarch();
-    clock.track(done, 'frame', clock.estimate('frame'), march.pixels, march.band);
+    clock.track(done, 'frame', clock.estimate('frame'), march.pixels, march.band, sound);
     const timedPixels = this.dustVolume.timedPixels;
     this.owner.submitted(done);
     void done.then(() => {
@@ -3221,6 +3254,7 @@ export class RenderResources {
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
       dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)),
+      waiting: this.dustVolume.waiting && !this.nearGroups.pending && this.sky.share >= 1 && !stats.spawnsThisFrame,
       opticsPending: this.telescope?.pending,
       detectorOnly: Boolean(idle),
     };
@@ -3571,7 +3605,7 @@ export class RenderResources {
     if (fix.rasterMode !== undefined && fix.rasterMode !== 'physical' && fix.rasterMode !== 'stellar') {
       throw new RangeError(`Unsupported fixture raster mode: ${fix.rasterMode}`);
     }
-    if (!this.device || !this.cullCountPipe || !this.rasterTilesPipe || !this.skyLinearPipe) {
+    if (!this.device || !this.cullCountPipe || !this.rasterTilesPipe) {
       throw new Error('WebGPU device not initialised for linear parity readback');
     }
     this.lastModelKey = '';
@@ -3704,12 +3738,12 @@ export class RenderResources {
       !this.device ||
       !this.lodPipe ||
       !this.cullCountPipe ||
-      !this.rasterTilesPipe ||
-      !this.skyLinearPipe
+      !this.rasterTilesPipe
     ) {
       throw new Error('WebGPU device not initialised for full-scene linear readback');
     }
 
+    if (this.bodiesAsked) { await this.bodiesAsked; this.lease!.check(); }
     const w = Math.max(32, Math.floor(camera.width));
     const h = Math.max(32, Math.floor(camera.height));
     const linearSceneObs: ObsState = {
@@ -3783,7 +3817,7 @@ export class RenderResources {
     this.ensureBindGroups();
     // The brick tree builds a new scene asynchronously (its gas maps): a
     // capture marches the scene it was asked for.
-    await this.dustVolume.whenBuilt();
+    await this.dustVolume.whenBuilt(!!this.body.scene);
     this.lease!.check();
     // Only now is it known which stored flows the tree can hold.
     const flows = this.dustVolume.flows;
