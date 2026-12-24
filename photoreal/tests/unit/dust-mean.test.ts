@@ -30,7 +30,7 @@ it('publishes the first tent directly and keeps the right layer across phases', 
     half, mean, starMap: tex('star'), starLayers: tex('layers'), depth: tex('depth'),
     regionTex: tex('regions'), regionLayout: {},
     accBufs: [{}, {}, {}], bandCount: 2, bandHeight: 2, halfW: 4, halfH: 4,
-    bandBgs: [{}, {}], kept: new Map([[0, { tex: plane('saved') }]]),
+    bandBgs: { get: () => ({}) }, kept: new Map([[0, { tex: plane('saved') }]]),
   });
   const b = {} as GPUBuffer;
   dust.bind(b, b, b, b, b, {} as GPUTextureView, {} as GPUSampler);

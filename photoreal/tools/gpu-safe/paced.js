@@ -137,12 +137,11 @@
     } catch (e) { c.off = 'no clock: ' + e.message; noClock(c.off) }
     return c
   }
-  /** Where the stamps of a piece go, or why it has none: they lie on its first and last pass, and a pass has room for one clock. */
+  /** Where the stamps of a piece go, or why it has none: they lie on its first and last pass. A copy has no clock and a pass room for one: then on an empty pass before and after (`round`). */
   function stamps(dev, units, rec) {
     const c = clockOf(dev), a = units[0], b = units[units.length - 1], own = u => u.kind === 'copy' || (u.pass?.desc ?? u.desc)?.timestampWrites
     if (c.off) { rec.says = c.off; return null }
-    if (own(a) || own(b)) { rec.says = 'not stamped: a copy, or a pass with a clock of the page'; return null }
-    c.list.push(rec); return { querySet: c.set, at: 2 * (c.list.length - 1) }
+    c.list.push(rec); return { querySet: c.set, at: 2 * (c.list.length - 1), round: !!(own(a) || own(b)) }
   }
   function stamped(c, rec, begin, end) {
     const before = c.end; if (end) c.end = end
@@ -298,8 +297,9 @@
   }
   function encode(dev, units, clock) {
     const enc = call(GPUDevice, 'createCommandEncoder', dev), final = units[units.length - 1]
-    const stamp = (first, end) => clock && (first || end) ? { querySet: clock.querySet, ...first && { beginningOfPassWriteIndex: clock.at }, ...end && { endOfPassWriteIndex: clock.at + 1 } } : undefined
-    let pass = null, of = null
+    const edge = w => { if (clock?.round) enc.beginComputePass({ timestampWrites: { querySet: clock.querySet, ...w } }).end() }
+    const stamp = (first, end) => clock && !clock.round && (first || end) ? { querySet: clock.querySet, ...first && { beginningOfPassWriteIndex: clock.at }, ...end && { endOfPassWriteIndex: clock.at + 1 } } : undefined
+    let pass = null, of = null; edge({ beginningOfPassWriteIndex: clock?.at })
     const close = () => { pass?.end(); pass = of = null }
     for (const u of units) {
       if (u.kind === 'compute') {
@@ -316,7 +316,7 @@
       } else if (u.kind === 'render') { close(); const s = stamp(u === units[0], u === final), r = enc.beginRenderPass(s ? { ...u.desc, timestampWrites: s } : u.desc); for (const [n, a] of u.ops) r[n](...a); r.end() }
       else { close(); enc[u.name](...u.a) }
     }
-    close(); return enc.finish()
+    close(); edge({ endOfPassWriteIndex: clock?.at + 1 }); return enc.finish()
   }
   async function pump() {
     try {
