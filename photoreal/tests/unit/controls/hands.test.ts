@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIONS, SLOTS, type Context } from '../../../src/controls/actions';
-import { DEVICES, binding, deviceOf, nature, text, type Device } from '../../../src/controls/inputs';
+import { DEVICES, binding, deviceOf, nature, text } from '../../../src/controls/inputs';
 import { DT, Hands, STEP_MS, axis, pair, stick, type Event, type Said } from '../../../src/controls/hands';
 import { Profile } from '../../../src/controls/profile';
 
