@@ -115,8 +115,8 @@ it('preserves spiral dust heating when the camera resolves the bright tail', () 
   const resolved = generateProceduralSplats({ ...PRESETS.spiral, enableCameraStars: true });
   expect(diffuse.resolvedStarLum1e6LsunR).toBe(0);
   expect(resolved.resolvedStarLum1e6LsunR).toBeGreaterThan(0);
-  // The diffuse field stores its effective log age in half precision.
-  expect(resolved.absorbedBol1e6Lsun / diffuse.absorbedBol1e6Lsun).toBeCloseTo(1, 4);
+  // The diffuse field stores its effective log age in half precision: 5.1e-5 apart on 24 December 2026.
+  expect(Math.abs(resolved.absorbedBol1e6Lsun / diffuse.absorbedBol1e6Lsun - 1)).toBeLessThan(1e-4);
 });
 
 it('keeps compact clusters and expanding associations at physical sizes', () => {

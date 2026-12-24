@@ -221,6 +221,9 @@ export async function boot(): Promise<void> {
   syncProfiling();
   if (new URLSearchParams(location.search).get('measure') === 'live') void import('../measure/live').then(({startLive}) => startLive(() => renderer.device));
 
+  const minute = new URLSearchParams(location.search).get('record');
+  if (minute !== null) void import('./record').then(({ record, offerFile }) => record(renderer, Math.min(600, Number(minute) || 60), offerFile));
+
   let lastFrameTime = performance.now();
   const tick = (now: number): void => {
     if (session.scriptedRafActive) {

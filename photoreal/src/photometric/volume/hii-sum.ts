@@ -7,6 +7,7 @@
  * made beside the old one over some frames; only when it is whole does the picture fade from one to the other, all
  * nodes and the regions still on the march's list at once, so nothing jumps and nothing is counted twice.
  */
+import { computePipeline } from '../gpu/pipelines';
 import { VT_HII_SUM_WGSL } from './fill';
 import { vtVoxel } from './lattice';
 import { VtNodeWord } from './layout';
@@ -98,7 +99,7 @@ export class VtSum {
     const C = GPUShaderStage.COMPUTE;
     this.layout = device.createBindGroupLayout({ label: 'hii sum', entries: [0, 1, 2].map(binding => ({ binding, visibility: C, buffer: { type: binding < 2 ? 'read-only-storage' as const : 'storage' as const } })) });
     const module = device.createShaderModule({ code: VT_HII_SUM_WGSL, label: 'hii-sum' });
-    this.ready = device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.layout, group] }), compute: { module, entryPoint: 'hs_fill' } })
+    this.ready = computePipeline(device, 'sum of regions', { layout: device.createPipelineLayout({ bindGroupLayouts: [this.layout, group] }), compute: { module, entryPoint: 'hs_fill' } })
       .then(p => { this.pipe = p; });
   }
 

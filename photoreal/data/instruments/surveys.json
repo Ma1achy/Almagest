@@ -98,7 +98,7 @@
           }
         ]
       ],
-      "description": "Rosse five-band mix inspired by PHANGS-JWST",
+      "description": "Five-band mix inspired by PHANGS-JWST",
       "camera": "jwst_nircam"
     },
     "sdss_opt": {
@@ -184,7 +184,7 @@
           }
         ]
       ],
-      "description": "Rosse MIRI dust composite",
+      "description": "MIRI dust composite",
       "camera": "jwst_miri"
     },
     "galex_uv": {

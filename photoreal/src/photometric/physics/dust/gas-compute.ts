@@ -1,5 +1,6 @@
 // GPU rasteriser for the dust-density.wgsl host contract. Only radial
 // solves and sparse descriptors cross the bus. No readback in production.
+import { computePipeline } from '../../gpu/pipelines';
 import source from '../../../shaders/photometric/gas-maps.wgsl?raw';
 import { params as p } from '../data/params';
 import { ARM_SHARE, armPatterns, barCalm, barFront, barSense, coldNormalisation, ringParameters, type AnalyticDiscGas } from '../gas/gas-field';
@@ -136,7 +137,7 @@ export function createGasMapProducer(device: GPUDevice) {
  * textures immediately bindable by subsequent march commands. */
 export async function createGasMapBuilder(device: GPUDevice) {
   const module = device.createShaderModule({ code: source, label: 'Gas map rasteriser' });
-  const pipeline = (entryPoint: string) => device.createComputePipelineAsync({
+  const pipeline = (entryPoint: string) => computePipeline(device, `gas ${entryPoint}`, {
     layout: 'auto', compute: { module, entryPoint }, label: entryPoint,
   });
   const [rings, digGather, digSpread, finish] = await Promise.all([pipeline('rings'), pipeline('digGather'), pipeline('digSpread'), pipeline('finish')]);

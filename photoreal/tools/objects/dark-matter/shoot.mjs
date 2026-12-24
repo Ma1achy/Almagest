@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { buildAndServe } from '../../perf/lib.mjs';
 import { softBrowser } from '../../soft-browser.mjs';
+import { freePort } from '../../free-port.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const [file, out, ...only] = process.argv.slice(2);
@@ -27,7 +28,7 @@ export function lookAt(eye, at, up = [0, 0, 1]) {
 const bench = !!process.env.BENCH;
 async function dev() {
   const { createServer } = await import('vite');
-  const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
+  const server = await createServer({ server: { host: '127.0.0.1', port: await freePort(), strictPort: true }, logLevel: 'error' });
   await server.listen();
   return { url: `http://127.0.0.1:${server.httpServer.address().port}/`, close: () => server.close() };
 }

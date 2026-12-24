@@ -4,6 +4,7 @@
  * rgba16float bricks into their atlas slots. The tree's bind group (group 1)
  * is the sampler's own, so the fill reads the same system tables.
  */
+import { computePipeline } from '../gpu/pipelines';
 import fillSrc from '../../shaders/photometric/volume/vt-fill.wgsl?raw';
 import sampleSrc from '../../shaders/photometric/volume/vt-sample.wgsl?raw';
 import frontSrc from '../../shaders/photometric/volume/hii-front.wgsl?raw';
@@ -87,9 +88,9 @@ export class VtFill {
     this.bgl1 = device.createBindGroupLayout({ label: 'vt fill g1', entries: [ro(0), ro(1), ro(3)] });
     this.bglApply = device.createBindGroupLayout({ label: 'vt apply g0', entries: [ro(0), rw(10), rw(11)] });
     this.ready = Promise.all([
-      device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.bgl0, this.bgl1] }),
+      computePipeline(device, 'brick fill', { layout: device.createPipelineLayout({ bindGroupLayouts: [this.bgl0, this.bgl1] }),
         compute: { module, entryPoint: 'fill_dust' }, label: 'vt fill_dust' }),
-      device.createComputePipelineAsync({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.bglApply] }),
+      computePipeline(device, 'brick fill', { layout: device.createPipelineLayout({ bindGroupLayouts: [this.bglApply] }),
         compute: { module, entryPoint: 'vt_node_apply' }, label: 'vt node_apply' }),
     ]).then(([f, a]) => { this.fillPipe = f; this.applyPipe = a; });
   }

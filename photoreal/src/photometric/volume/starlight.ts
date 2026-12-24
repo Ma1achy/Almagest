@@ -13,6 +13,7 @@
  * drawn out by a tide is its rigid core here, and a new placement is a new
  * scene version, filled again.
  */
+import { computePipeline } from '../gpu/pipelines';
 import fillSrc from '../../shaders/photometric/volume/starlight-fill.wgsl?raw';
 import passSrc from '../../shaders/photometric/volume/starlight.wgsl?raw';
 import tableSrc from '../../shaders/photometric/volume/starlight-table.wgsl?raw';
@@ -252,7 +253,7 @@ export class Starlight {
       { binding: 1, visibility: C, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: C, buffer: { type: 'uniform' } },
       { binding: 3, visibility: C, storageTexture: { access: 'write-only', format: 'rgba16float', viewDimension: '3d' } }] });
     const make = (module: GPUShaderModule, entryPoint: string, layout: GPUPipelineLayout | 'auto' = 'auto') =>
-      device.createComputePipelineAsync({ label: `starlight ${entryPoint}`, layout, compute: { module, entryPoint } });
+      computePipeline(device, `starlight ${entryPoint}`, { label: `starlight ${entryPoint}`, layout, compute: { module, entryPoint } });
     this.ready = Promise.all([make(fill, 'bake'), make(fill, 'gather'), make(fill, 'dust_at'),
       make(pass, 'to_bands', device.createPipelineLayout({ bindGroupLayouts: [bands, vtLayout] })),
       make(pass, 'toward_eye', device.createPipelineLayout({ bindGroupLayouts: [own, vtLayout] })),

@@ -1,3 +1,4 @@
+import { computePipeline, renderPipeline } from '../gpu/pipelines';
 import {deviceMemoryBudget} from '../gpu/memory-budget';
 import {HalationPass} from './halation-pass';
 import {controlOptics} from './halation';
@@ -133,11 +134,11 @@ export class FilmPass {
       HalationPass.warmup(device),
       ...Array.from(cache.descriptors, async ([name,desc])=>{
         if (cache.compute.has(name)) return;
-        const pipe = await device.createComputePipelineAsync(desc);
+        const pipe = await computePipeline(device, `film ${name}`, desc);
         // Keep existing bind groups compatible if first draw won the race.
         if (!cache.compute.has(name)) cache.compute.set(name,pipe);
       }),
-      device.createRenderPipelineAsync(cache.scan(format)).then(pipe=>{
+      renderPipeline(device, 'film scan', cache.scan(format)).then(pipe=>{
         if (!cache.displays.has(format)) cache.displays.set(format,pipe);
       }),
     ]);

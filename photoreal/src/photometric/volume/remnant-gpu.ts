@@ -2,6 +2,7 @@
  * Remnants, pulsar nebulae and wind bubbles in the live march: their prims and table rows, and the GPU build of their
  * maps (remnant-build.wgsl) into two atlases, one of shapes and one of light: big on screen gets maps, the biggest the finest.
  */
+import { computePipeline } from '../gpu/pipelines';
 import { haPerMillionLsunR, nebulaGroupRatio, NEBULA_LOG_AGE } from '../spectra';
 import type { GalaxyStructureContext } from '../subsystems/galaxy-field';
 import { VT_SHELL_BUILD_WGSL } from './fill';
@@ -166,7 +167,7 @@ export class VtShells {
       ...[1, 2, 3].map(binding => ({ binding, visibility: C, buffer: { type: 'storage' as const } }))] });
     const module = device.createShaderModule({ code: VT_SHELL_BUILD_WGSL, label: 'remnant-build' });
     const layout = device.createPipelineLayout({ bindGroupLayouts: [this.layout, group] });
-    this.ready = Promise.all(ENTRIES.map(entryPoint => device.createComputePipelineAsync({ layout, compute: { module, entryPoint } })))
+    this.ready = Promise.all(ENTRIES.map(entryPoint => computePipeline(device, `shells ${entryPoint}`, { layout, compute: { module, entryPoint } })))
       .then(p => { this.pipes = Object.fromEntries(ENTRIES.map((e, i) => [e, p[i]!])) as typeof this.pipes; });
   }
 

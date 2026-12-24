@@ -1,3 +1,4 @@
+import { computePipeline } from '../gpu/pipelines';
 import {edgeSlope} from './halation-mc';
 import code from '../../shaders/photometric/halation.wgsl?raw';
 import {stencils,type HalationOptions,type Spectrum} from './halation';
@@ -69,7 +70,7 @@ export class HalationPass {
   static async warmup(device:GPUDevice) {
     if (this.cache.has(device)) return;
     const module=device.createShaderModule({code,label:'Film transport'});
-    const pipeline=(entryPoint:string)=>device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}});
+    const pipeline=(entryPoint:string)=>computePipeline(device,`film ${entryPoint}`,{layout:'auto',compute:{module,entryPoint}});
     const [reduce,convolve,layered]=await Promise.all([pipeline('reduceField'),pipeline('convolve'),pipeline('convolveLayers')]);
     if (!this.cache.has(device)) this.cache.set(device,{reduce,convolve,layered});
   }
