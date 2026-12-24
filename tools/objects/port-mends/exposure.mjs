@@ -35,28 +35,29 @@ try {
   await page.addInitScript(`${code}\nglobalThis.__offscreen = __offscreen; __offscreen.drawOffscreen();
     { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 ? 9e5 : ms, ...a); }
     window.requestAnimationFrame = () => 0;`);
-  // One sample a picture: levels are asked for, not smoothness.
-  await page.route('**/dust-volume.ts*', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(/DV_ACC_FRAMES = 16/, 'DV_ACC_FRAMES = 1') }); });
+  // One sample a picture and coarse cells for the regions' light: levels are asked for, not smoothness.
+  await page.route('**/dust-volume.ts*', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(/DV_ACC_FRAMES = 16/, 'DV_ACC_FRAMES = 1').replace(/cells: 48, slices: 128/, 'cells: 16, slices: 32') }); });
   await page.goto(`${server.resolvedUrls.local[0]}headless.html`);
   await page.waitForFunction(() => window.__galaxySession, null, { polling: 200 });
   const names = await page.evaluate(async () => {
-    const [S, O, P, C] = await Promise.all(['/src/session/renderer-session.ts', '/src/graph/observe.ts', '/src/photometric/spectra.ts', '/src/photometric/camera-optics.ts'].map(x => import(x)));
+    const [S, O, P, C, F] = await Promise.all(['/src/session/renderer-session.ts', '/src/graph/observe.ts', '/src/photometric/spectra.ts', '/src/photometric/camera-optics.ts', '/src/photometric/film/device.ts'].map(x => import(x)));
     const real = S.RendererSession.prototype.setCamera;
     S.RendererSession.prototype.setCamera = function (...a) { window.__s = this; return real.apply(this, a); };
     window.__galaxySession.setCamera({});
-    const all = [...O.library.map(d => [`device: ${d.name}`, d]), ...Object.keys(P.SURVEY_PRESETS).map(s => [`survey: ${s}`, { name: s, survey: s }]),
+    const all = [...O.library.map(d => [`device: ${d.name}`, d]), ...O.library.filter(d => d.film).map(d => [`open shutter: ${d.name}`, { ...d, open: true }]), ...Object.keys(P.SURVEY_PRESETS).map(s => [`survey: ${s}`, { name: s, survey: s }]),
       ...Object.keys(C.PHYSICAL_CAMERA_PRESETS).map(c => [`camera: ${c}`, { name: c, survey: 'custom_bands', instrument: c }])];
     window.__devices = new Map(all);
-    window.__install = d => O.compile(O.graph(d)).install(window.__s);
+    // Film on its own meter keeps to its body's shutter; 'open shutter' is the interface's 'As the survey did'.
+    window.__install = d => { O.compile(O.graph(d)).install(window.__s); if (d.open) Object.assign(window.__s.obs, { filmAutomatic: false, filmProgram: undefined, filmTracking: true, filmSeconds: F.trackedSeconds(d.film), stackCount: 1, surveyReplay: true }); };
     return all.map(a => a[0]);
   });
-  const say = () => page.evaluate(() => { const vt = window.__galaxySession.renderer.resources?.dustVolume.vt; return !!vt && !vt.awaiting; });
+  const say = () => page.evaluate(() => { const vt = window.__galaxySession.renderer.resources?.dustVolume.vt; return !!vt?.scene && !vt.awaiting; });
   for (const id of which === 'all' ? Object.keys(SCENES) : which.split(',')) {
     const sc = SCENES[id], file = path.join(out, `${id}.json`), rows = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
     await page.evaluate(p => window.__galaxySession.setScene({ preset: p }), sc.preset);
     await page.setViewportSize({ width: W, height: H });
     await page.evaluate(({ W, H }) => { window.__galaxySession.setCamera({ width: W, height: H }); return window.__galaxySession.picture(); }, { W, H });
-    for (let k = 0; k < 1200 && !await say(); k++) await page.waitForTimeout(500);
+    for (let k = 0; k < 7200 && !await say(); k++) { if (k % 40 === 39) await page.evaluate(() => window.__galaxySession.picture()); await page.waitForTimeout(500); }
     const spot = sc.look ?? await page.evaluate(([d, h]) => { const vt = window.__galaxySession.renderer.resources.dustVolume.vt, r = [...vt.scene.hii.regions].sort((a, b) => b.stars - a.stars)[0], c = r.c.centre, l = Math.hypot(c[0], c[1]);
       return { from: [c[0] + d / r.pc * c[1] / l, c[1] - d / r.pc * c[0] / l, c[2] + h / r.pc], at: c, up: [0, 0, 1], fov: 60 }; }, sc.aim);
     for (const name of names.filter(n => n.includes(part))) {

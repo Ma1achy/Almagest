@@ -49,9 +49,9 @@ try {
         if (j.survey || j.obs) g.setInstrument({ surveyPreset: j.survey, obs: { ...j.obs } }); }, j);
       // One small picture asks for the scene; no more until it stands, since they would share the processor with its making.
       await set(256, 160);
-      const stands = () => page.evaluate(() => { const vt = window.__galaxySession.renderer.resources?.dustVolume.vt; return !!vt && !vt.awaiting; });
-      await page.evaluate(() => window.__galaxySession.picture());
-      for (let k = 0; k < 600 && !await stands(); k++) await page.waitForTimeout(500);
+      const stands = () => page.evaluate(() => { const vt = window.__galaxySession.renderer.resources?.dustVolume.vt; return !!vt?.scene && !vt.awaiting; });
+      // Asked once more now and then: while shaders are made a frame is given up and asks for nothing.
+      for (let k = 0; k < 7200 && !await stands(); k++) { if (k % 40 === 0) await page.evaluate(() => window.__galaxySession.picture()); await page.waitForTimeout(500); }
       if (process.env.VERBOSE) console.log(j.name, 'scene stands', ((Date.now() - start) / 1000).toFixed(0), 's');
       // aim: JS giving { from, at, up?, fov? } or a camera's own fields once the scene stands, for a camera beside something it holds.
       if (j.aim) { j.look = await page.evaluate(`(async () => { const g = window.__galaxySession, vt = g.renderer.resources.dustVolume.vt; return (${j.aim}); })()`); if (process.env.VERBOSE) console.log(j.name, JSON.stringify(j.look)); }
