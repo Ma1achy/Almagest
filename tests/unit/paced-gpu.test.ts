@@ -178,6 +178,10 @@ describe('capture jobs on a shared graphics chip', () => {
     row = 1; const b = page({ cost: () => 150, others: 700 }), f = await b.open(); await expect(march(b.g, f, 40, {})).rejects.toThrow('cannot be cut took 150 ms'); expect(b.sent.length).toBe(1);
   });
 
+  it('goes on in large pieces after a piece that only waited: over a fifth of the limit it counts at its own stamps', async () => {
+    const run = async (clock: 'right' | 'absent' | 'equal' | 'zero' | 'backwards') => { let k = 0; const { g, open, sent } = page({ clock, cost: sum(() => .01), get others() { return ++k === 9 ? 70 : 0; } }), d = await open(), pipe = {}; for (let i = 0; i < 2; i++) await march(g, d, 200, pipe); const from = sent.length; await march(g, d, 200, pipe); expect(g.paced.dead).toBe(''); expect(rowsOf(sent.slice(from))).toEqual(all(200)); return sent.length - from; };
+    expect(await run('right')).toBeLessThan(6); expect(await run('equal')).toBeLessThan(6); for (const none of ['absent', 'zero', 'backwards'] as const) expect(await run(none)).toBeGreaterThan(50); // as before
+  });
   it('does not blame the page for the time that others hold the chip', async () => {
     const chip = { cost: () => 3, others: 5 }, { g, open, sent, said } = page(chip), d = await open();
     await march(g, d, 40, {}); chip.others = 180; await march(g, d, 40, {}); expect(sent.length).toBeGreaterThan(20); expect(said.filter(x => !x.startsWith('GPU STALL'))).toEqual([]); expect(g.paced.stats.over).toBe(0);
