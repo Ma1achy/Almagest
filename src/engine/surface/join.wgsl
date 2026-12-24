@@ -1,6 +1,7 @@
 // Join: the spheres' three planes with the light of the things put in, and what they hide taken out (light.wgsl made that light).
-// Where nothing stands the spheres' words go through untouched. Follows on packed-light, body/light, light/view-struct and light/view.
-struct Eye { size: vec2f, focal: f32, near: f32, top: f32, height: f32, pad0: f32, pad1: f32 }
+// Where nothing stands the spheres' words go through untouched. Follows on packed-light, body/light, light/view-struct, light/view and
+// one of two texts that give `thing_shown` and `points_on`: no-points.wgsl, or points-join.wgsl when something is so far that it is a point.
+struct Eye { size: vec2f, focal: f32, near: f32, top: f32, height: f32, white: f32, pad1: f32 }
 @group(1) @binding(0) var<uniform> eye: Eye;
 @group(1) @binding(1) var body_light: texture_2d<u32>;
 @group(1) @binding(2) var body_through: texture_2d<f32>;
@@ -45,27 +46,30 @@ fn ground_keeps(p: vec3f) -> f32 {
   var count = 0.0;
   var depth = 0.0;
   for (var s = 0; s < 4; s++) {
-    if (textureLoad(seen_what, vec2i(id.xy), s).x == 0u) { continue; }
-    count += 0.25;
+    let what = textureLoad(seen_what, vec2i(id.xy), s).x;
+    if (what == 0u) { continue; }
+    count += 0.25 * thing_shown(what);
     depth = max(depth, textureLoad(seen_depth, vec2i(id.xy), s));
   }
   let ray = vec3f((vec2f(q) + 0.5 - 0.5 * eye.size) / eye.focal, -1.0);
   var keeps = 1.0;
   // Only where the ground covers the pixel whole: over the edge there is no one place.
   if (count < 1.0 && far > 0.0 && far < 4.0 && all(passes.rgb <= vec3f(0.0))) { keeps = ground_keeps(normalize(ray) * far * 1000.0); }
-  if (count == 0.0) {
+  let point = points_on(vec2i(id.xy), eye.white);
+  if (count == 0.0 && point.hides <= 0.0) {
     textureStore(layer_light, q, vec4u(select(pack_light(unpack_light(word) * keeps), word, keeps >= 1.0), 0u, 0u, 0u));
     textureStore(layer_through, q, passes);
     textureStore(layer_dist, q, vec4f(far, 0.0, 0.0, 0.0));
     return;
   }
   let t = eye.near / max(depth, 1e-37) * length(ray) / 1000.0;
-  let nearer = far <= 0.0 || t < far;
-  let left = passes.rgb * (1.0 - count);
+  let nearer = count > 0.0 && (far <= 0.0 || t < far);
+  let left = passes.rgb * max(1.0 - count - point.hides, 0.0);
   let own = strip_light[id.y * u32(eye.size.x) + q.x];
-  var light = unpack_light(word) * keeps * select(1.0, 1.0 - count, nearer);
-  if (own != 0u) { light += unpack_light(own); }
+  var light = unpack_light(word) * keeps * max(select(1.0, 1.0 - count, nearer) - point.before, 0.0);
+  if (own != 0u) { light += unpack_light(own) * max(1.0 - point.over, 0.0); }
+  light += point.light;
   textureStore(layer_light, q, vec4u(pack_light(light), 0u, 0u, 0u));
   textureStore(layer_through, q, vec4f(left, 1.0 - dot(left, vec3f(1.0 / 3.0))));
-  textureStore(layer_dist, q, vec4f(select(far, t, nearer), 0.0, 0.0, 0.0));
+  textureStore(layer_dist, q, vec4f(select(select(far, point.km, far <= 0.0), t, nearer), 0.0, 0.0, 0.0));
 }

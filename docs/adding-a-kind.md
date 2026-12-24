@@ -45,6 +45,8 @@ From coarse to fine. Each says what it gets wrong **at worst**: a length in metr
 - `size` of an item scales its groups, so that things of one form can share one list. Do the same to the corners in `_pose`.
 - `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them. When a job needs only a part of the record, or nothing of it, say so with `of`: then it is done once for all. The queue is shared by everybody: what is wrong by most pixels goes first.
 
+**From afar.** A thing under 0.4 pixels of radius is left out. If it must stay in sight (a ship, a station, an animal on a plain), give `point: r => ({ halfM, material })`: an ellipsoid with the thing's own half lengths and the mean material of its outside, `at` for its middle if that is not the origin, `filled` for the solid share of its outline. From 3 down to 1.5 pixels of `reachM` the mesh fades into a point of light, which then stays. It is lit as the mesh is; its phase follows from its shape, its turn and the suns.
+
 A job sees the record and nothing else: no clock, no chance outside the record's own seed. It must end, and say in `estimateMs` how long it takes.
 
 ## 5. The shader

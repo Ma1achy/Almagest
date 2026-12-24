@@ -29,6 +29,7 @@ After the spheres are traced (`body/pass.ts`), for each of eight strips of the p
 
 1. **See.** The depth of the ground where it covers a pixel whole, then one draw a thing, or one a level where its groups of pieces need several: a corner comes from the kind's `K_pose`. Kept a sample: thing, part, edge, own number, normal, uv, depth. Four samples a pixel, 80 bytes, for one strip only (58 MB at 3024 x 1890).
 2. **Light.** One compute shader a kind, over the rectangle its things may touch. Samples of one surface are lit once. Suns, their eclipses and the air come from the spheres' own shaders (`body/light.wgsl`, `body/air.wgsl`).
+   **Points.** What has become too small for its mesh and has `Kind.point` (`points.ts`): lit once a picture by the same `item_light`, then spread over 4 x 4 pixels in each strip and added up in half floats, with the share of the pixel it covers. Made only when there is one.
 3. **Join.** What the things hide is taken out of the spheres' light, their own light put in, into three planes of the same formats. The galaxy's passes read those in place of the spheres'.
 
 With nothing in the picture there are no planes, no shaders, no passes, and the bind groups name the spheres' own planes.

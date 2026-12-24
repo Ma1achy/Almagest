@@ -13,7 +13,7 @@ export function posed(k: AnyKind, item: Item<any, any>, level: number, mostPiece
   const pieces = (item.pieces ?? [undefined]).slice(0, mostPieces), at = { row: HEAD.words, pieces: HEAD.words + row.words, made: 0 }, stride = piece.words;
   at.made = at.pieces + pieces.length * stride;
   const pool = new Uint32Array(at.made + (made?.words.length ?? 0) + 1);
-  HEAD.write({ at: [0, 0, 0], row: at.row, x: [1, 0, 0], made: at.made, y: [0, 1, 0], level, z: [0, 0, 1], item: 1, up: [0, 0, 1], body: 0, wind: [0, 0, 0], kelvin: 288, rise_km: 0, sort: 0, pieces: at.pieces, there: 1, mesh }, pool, 0, material);
+  HEAD.write({ at: [0, 0, 0], row: at.row, x: [1, 0, 0], made: at.made, y: [0, 1, 0], level, z: [0, 0, 1], item: 1, up: [0, 0, 1], body: 0, shown: 1, wind: [0, 0, 0], kelvin: 288, rise_km: 0, sort: 0, pieces: at.pieces, there: 1, mesh }, pool, 0, material);
   row.write(rowValues(k, item.data, 0n, { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]], z: 0 }), pool, at.row, material);
   pieces.forEach((p, i) => { if (p !== undefined) piece.write(k.piece!.values(p), pool, at.pieces + i * stride, material); });
   if (made) pool.set(made.words, at.made);

@@ -89,6 +89,7 @@ for (const f of [F, HDR]) p.pipelines(f);
   'things on worlds': async t => {
     const { Pipes } = await t.load('engine/surface/pipes.ts'), { KINDS } = await t.load('kinds/index.ts'), p = new Pipes(t.device(), () => {});
     for (const k of KINDS) p.of(k);
+    void p.points;   // asked for, so made
   },
   'drawn by hand': async t => {
     const d = t.device(), x = () => t.thing(), at = f => t.load(`photometric/drawn/${f}.ts`);
