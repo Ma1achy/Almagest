@@ -119,6 +119,8 @@ fn mat_sawn(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   // Where this board lay in its trunk, m from the heart.
   let heart = vec2f((mr(id, 1) - 0.5) * 2.4 * h, (0.15 + 1.3 * mr(id, 2)) * h);
   var late = 0.225;
+  let years = r.ages.y * sqrt(clamp(c.age, 0.0, 1.0));
+  var ridge = 0.0;
   var knot = clamp(r.own[5], 0.0, 0.5);
   let fk = shows(r.own[6], fp);
   let own = vec3f(f32(id & 1023u) * 0.37, 0.0, 0.0);
@@ -132,6 +134,7 @@ fn mat_sawn(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
     let t = d / ring;
     let phase = t - floor(t);
     late = mix(late, smoothstep(0.55, 0.95, phase) * (1.0 - smoothstep(0.95, 1.0, phase)), f);
+    ridge = 0.5 * years * f * sin(6.2831853 * phase) * sign(-slant.x);
   }
   let wood = mix(mix(slot(r, 0u), slot(r, 1u), late), slot(r, 2u), knot);
   m.share = mix(wood, slot(r, 3u), gap);
@@ -139,14 +142,14 @@ fn mat_sawn(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   let ff = shows(fibre, fp);
   var g = vec2f(0.0);
   if (ff > 0.0) { g.y = wave3(vec3f(q.x / (30.0 * fibre), q.y / fibre, 0.0) + own, r.seed + 3u).y * r.own[4] * ff; }
-  g.y += 2.0 * r.own[2] * (mr(id, 4) - 0.5) * fh;
+  g.y += ridge + 2.0 * r.own[2] * (mr(id, 4) - 0.5) * fh;
   let s = select(g, g.yx, stands);
   let b = bumps(p, r.relief, 0.3, fp, r.seed + 9u);
   m.n = bend(n, b.xyz + (at.u * s.x + at.v * s.y) * (1.0 - gap));
-  m.rough = lose(r.rough, b.w + (1.0 - ff * ff) * 0.59 * r.own[4] * r.own[4] + (1.0 - fh * fh) * 0.333 * r.own[2] * r.own[2]);
+  m.rough = lose(r.rough, b.w + (1.0 - ff * ff) * 0.59 * r.own[4] * r.own[4] + (1.0 - fh * fh) * 0.333 * r.own[2] * r.own[2] + 0.125 * years * years * (1.0 - f * f));
   m.shade = 1.0 + r.own[1] * (2.0 * mr(id, 3) - 1.0) * fh * (1.0 - gap);
   // Weather takes the soft early wood first: late wood stands proud.
-  let sunk = 0.45 * r.ages.y * clamp(c.age, 0.0, 1.0) * (1.0 - late);
+  let sunk = 0.45 * years * (1.0 - late);
   m.open = (1.0 - 0.85 * gap) * (1.0 - sunk);
   m.shade *= 1.0 - 0.5 * sunk;
   return m;
@@ -156,14 +159,15 @@ fn mat_sawn(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
     const m = matterOf(r, n), at = flatOf(p, n), stands = r.form === 1, q = stands ? [at.q[1], at.q[0]] as const : at.q, l = Math.max(r.piece.length, 1e-2), h = Math.max(r.piece.height, 1e-3), joint = Math.min(Math.max(r.piece.joint, 0), 0.3 * h), fh = seen(h, fp), ring = Math.max(own(r, 0), 2e-4);
     const j = Math.floor(q[1] / h), x = q[0] / l + mr(mh(j, 5, 0, r.seed), 0), i = Math.floor(x), id = mh(i, j, 2, r.seed), y = q[1] - j * h, ends = Math.min(x - i, 1 - x + i) * l;
     const gap = mix(Math.min(1, joint / h), Math.max(lineOf(Math.min(y, h - y), joint, fp), lineOf(ends, joint, fp)), fh), self = (id & 1023) * 0.37;
-    let late = 0.225, knot = Math.min(Math.max(own(r, 5), 0), 0.5);
+    const years = r.answers.time * Math.sqrt(Math.min(Math.max(c.age, 0), 1));
+    let ridge = 0, late = 0.225, knot = Math.min(Math.max(own(r, 5), 0), 0.5);
     if (seen(own(r, 6), fp) > 0 && knot > 0) knot = patches([q[0] * 0.6 + self, q[1], 0], own(r, 6), knot, fp, r.seed + 4);
     const hx = (mr(id, 1) - 0.5) * 2.4 * h - y + 0.5 * h, hy = (0.15 + 1.3 * mr(id, 2)) * h, f = seen(ring * Math.min(Math.hypot(hx, hy) / Math.max(Math.abs(hx), 1e-5), 12), fp);
     if (f > 0) {
       const sway = wave3([q[0] * 1.4 + self, q[1] * 6, 0], r.seed + 1)[3], d = Math.hypot(hx, hy) + sway * 0.012 + knot * own(r, 6) * 0.5, phase = d / ring - Math.floor(d / ring);
-      late = mix(late, ease(0.55, 0.95, phase) * (1 - ease(0.95, 1, phase)), f);
+      late = mix(late, ease(0.55, 0.95, phase) * (1 - ease(0.95, 1, phase)), f); ridge = 0.5 * years * f * Math.sin(6.2831853 * phase) * Math.sign(-hx);
     }
-    const fibre = Math.max(own(r, 3), 1e-4), ff = seen(fibre, fp), across = (ff > 0 ? wave3([q[0] / (30 * fibre) + self, q[1] / fibre, 0], r.seed + 3)[1] * own(r, 4) * ff : 0) + 2 * own(r, 2) * (mr(id, 4) - 0.5) * fh, b = bumps(p, r.reliefM, 0.3, fp, r.seed + 9), sunk = 0.45 * r.answers.time * Math.min(Math.max(c.age, 0), 1) * (1 - late);
-    return { ...m, share: mix4(mix4(mix4(slot(r, 0), slot(r, 1), late), slot(r, 2), knot), slot(r, 3), gap), n: bend(n, add([b[0], b[1], b[2]], stands ? at.u : at.v, across * (1 - gap))), rough: lose(r.rough, b[3] + (1 - ff * ff) * 0.59 * own(r, 4) ** 2 + (1 - fh * fh) * 0.333 * own(r, 2) ** 2), shade: (1 + own(r, 1) * (2 * mr(id, 3) - 1) * fh * (1 - gap)) * (1 - 0.5 * sunk), open: (1 - 0.85 * gap) * (1 - sunk) };
+    const fibre = Math.max(own(r, 3), 1e-4), ff = seen(fibre, fp), across = (ff > 0 ? wave3([q[0] / (30 * fibre) + self, q[1] / fibre, 0], r.seed + 3)[1] * own(r, 4) * ff : 0) + ridge + 2 * own(r, 2) * (mr(id, 4) - 0.5) * fh, b = bumps(p, r.reliefM, 0.3, fp, r.seed + 9), sunk = 0.45 * years * (1 - late);
+    return { ...m, share: mix4(mix4(mix4(slot(r, 0), slot(r, 1), late), slot(r, 2), knot), slot(r, 3), gap), n: bend(n, add([b[0], b[1], b[2]], stands ? at.u : at.v, across * (1 - gap))), rough: lose(r.rough, b[3] + (1 - ff * ff) * 0.59 * own(r, 4) ** 2 + (1 - fh * fh) * 0.333 * own(r, 2) ** 2 + 0.125 * years * years * (1 - f * f)), shade: (1 + own(r, 1) * (2 * mr(id, 3) - 1) * fh * (1 - gap)) * (1 - 0.5 * sunk), open: (1 - 0.85 * gap) * (1 - sunk) };
   },
 };

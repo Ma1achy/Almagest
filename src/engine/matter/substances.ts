@@ -69,6 +69,16 @@ export const SUBSTANCES: readonly Substance[] = [
   one('leaf tissue', CRAFT, [.030, .034, .100, .042, .46, .43, .27, .11, .03], 1.45, 600, { scatterPerM: 12000, lossPerM: [9000, 9000, 2600, 7000, 60, 200, 900, 3000, 50000] }),
   one('leaf vein', PRIOR, [.07, .14, .25, .19, .48, .44, .28, .13, .03], 1.45, 700, { scatterPerM: 9000 }),
   one('dead leaf', PRIOR, [.035, .055, .115, .21, .42, .52, .45, .30, .05], 1.5, 300),
+  // Added for the second list of kinds.
+  one('slate', PRIOR, [.060, .070, .078, .080, .09, .11, .13, .12, .08], 1.6, 2000),
+  one('cement', PRIOR, [.16, .24, .29, .32, .35, .37, .36, .30, .06], 1.55, 1400),
+  one('bitumen', PRIOR, [.030, .034, .038, .043, .055, .07, .08, .075, .05], 1.6, 900),
+  one('white glaze', PRIOR, [.40, .68, .75, .77, .78, .76, .72, .60, .08], 1.52, 1500),
+  one('blue glaze', PRIOR, [.12, .30, .13, .05, .30, .30, .28, .22, .08], 1.52, 1500),
+  one('black glazed silica', CRAFT, [.035, .036, .037, .038, .045, .055, .065, .08, .12], 1.5, 60),
+  one('salt', CLOSE, [.68, .77, .80, .81, .82, .80, .74, .68, .10], 1.54, 1500, { scatterPerM: 800 }),
+  one('dry mud', PRIOR, [.12, .19, .27, .34, .41, .47, .48, .40, .05], 1.55, 700),
+  one('green paint', PRIOR, [.03, .045, .085, .050, .20, .30, .28, .22, .09], 1.5, 700),
 ];
 
 const rows = new Map(SUBSTANCES.map((s, i) => [s.id, i]));

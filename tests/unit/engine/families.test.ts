@@ -14,7 +14,7 @@ let state = 11;
 const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
 const EYE: Bands = { channels: [[[.61, 1]], [[.55, 1]], [[.465, 1]]], z: 0 };
 const names = Object.keys(KINDS) as KindOfMatter[], row = (k: KindOfMatter, seed = 1) => unpackMaterial(packMaterial(KINDS[k](seed)));
-const steep = new Set<KindOfMatter>(['laid stone', 'brick', 'plaster', 'painted hull', 'planks', 'limestone', 'sandstone', 'granite']);
+const lying = new Set<KindOfMatter>(['shingle', 'scree', 'seabed sand', 'soil', 'snow', 'ice', 'leaf', 'gravel', 'dune sand', 'lava rubble', 'asphalt', 'salt crust', 'dry mud', 'old snow', 'blue ice', 'cobbles', 'dark floor']), steep = new Set(names.filter(k => !lying.has(k)));
 /** Means over a square `wide` m across, N x N looks with pixels of fp: light sent back, how open, and the whole spread of slope. */
 function means(r: MaterialRow, wall: boolean, fp: number, wide: number, N: number, c: Cause) {
   const out = [0, 0, 0, 0, 0], n: V3 = wall ? [0, 1, 0] : [0, 0, 1];
@@ -37,10 +37,12 @@ describe('the laws', () => {
   it('give a line its true share of a pixel', () => { for (const [wide, fp] of [[.01, .1], [.1, .01], [.05, .05]] as const) { let s = 0; for (let i = 0; i < 20000; i++) s += L.lineOf(Math.abs((i + .5) / 20000 - .5), wide, fp) / 20000; expect(s).toBeCloseTo(wide, 4); } });
 });
 
+/** Their patterns are large: a wide look to have enough of them. */
+const WIDE = new Set<KindOfMatter>(['ice', 'blue ice', 'salt crust', 'concrete', 'ashlar']);
 describe.each(names)('%s', k => {
   it('keeps its light, its shade and its roughness from 0.1 mm to 30 m a pixel', () => {
     for (const age of [0, .7]) {
-      const c: Cause = { edge: 0, own: .5, up: steep.has(k) ? 0 : 1, age }, wide = k === 'leaf' ? .08 : k === 'ice' ? 80 : 12, r = row(k), far = means(r, steep.has(k), 30, wide, 60, c);
+      const c: Cause = { edge: 0, own: .5, up: steep.has(k) ? 0 : 1, age }, wide = k === 'leaf' ? .08 : WIDE.has(k) ? 80 : 12, r = row(k), far = means(r, steep.has(k), 30, wide, 60, c);
       for (const fp of [1e-4, 3e-3, .03, .3]) {
         const near = means(r, steep.has(k), fp, wide, 60, c);
         for (let i = 0; i < 3; i++) expect(Math.abs(near[i]! - far[i]!) / Math.max(far[i]!, .04), `age ${age}, ${fp} m, channel ${i}: ${near[i]} for ${far[i]}`).toBeLessThan(.08);

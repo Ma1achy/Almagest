@@ -13,14 +13,16 @@ import { NONE, NO_ANSWERS, materialRow, type MaterialRow, type PlaceFacts } from
 const isWater = (row: number) => /snow|ice/.test(SUBSTANCES[row]?.id ?? '');
 
 export function material(seed: number, place: PlaceFacts): MaterialRow {
-  const id = mh(seed | 0, seed / 4294967296 | 0, 0, 901);
+  // The place is part of the address: the same seed elsewhere is another material.
+  const here = place.ground.reduce((h, g) => mh(h, g, 0, 900), mh(Math.round(place.kelvin), Math.round(20 * place.rainMm), Math.round(10 * place.gravity), 900));
+  const id = mh(seed | 0, seed / 4294967296 | 0, here, 901);
   let k = 0;
   const u = () => mr(id, k++), from = (a: number, b: number) => a * (b / a) ** u(), some = (a: number, b: number) => a + (b - a) * u();
   const wet = Math.min(place.rainMm / 3, 1), frozen = place.kelvin < 271, low = Math.min(Math.max(9.81 / Math.max(place.gravity, 0.1), 0.4), 6) ** 0.3;
   const rocks = place.ground.filter(s => s < SUBSTANCES.length && !SUBSTANCES[s]!.metal && !isWater(s)), ground = rocks.length ? rocks : [substance('basalt')];
   const pick = () => ground[Math.min(Math.floor(u() ** 1.6 * ground.length), ground.length - 1)]!;
   /** Up to n substances of the place, the first the most. */
-  const mix = (n: number): { sub: number[]; share: number[] } => { const sub = [...new Set(Array.from({ length: n }, pick))]; return { sub, share: sub.map((_, i) => some(0.4, 1) / (1 + i)) }; };
+  const mix = (n: number): { sub: number[]; share: number[] } => { const sub = [pick()]; for (let i = 0; i < 4 * n && sub.length < Math.min(n, ground.length); i++) { const s = pick(); if (!sub.includes(s)) sub.push(s); } return { sub, share: sub.map((_, i) => some(0.4, 1) / (1 + 0.5 * i)) }; };
   // Lichen wants rain and mild air; dust wants neither.
   const life = !frozen && place.kelvin < 315 && wet > 0.1 && u() < 0.7, film = life ? (['grey lichen', 'orange lichen', 'moss'] as const)[Math.floor(u() * (wet > 0.6 ? 3 : 2))]! : 'dirt';
   const coat = life ? { film: substance(film), filmUm: film === 'moss' ? 4000 : 400, flags: GROWS, answers: { ...NO_ANSWERS, life: some(0.1, 0.6) } } : { film: substance(film), filmUm: 80, flags: 0, answers: { ...NO_ANSWERS, wind: some(0.05, 0.4) * (1 - 0.7 * wet) } };
@@ -35,7 +37,7 @@ export function material(seed: number, place: PlaceFacts): MaterialRow {
       : row('ice', { sub: [substance('clear ice'), substance('bubbly ice'), substance('old snow')], share: [1, 0, 0] }, { rough: from(0.05, 0.2), reliefM: from(0.003, 0.012), own: [some(0.1, 0.9), from(0.1, 1.5), from(0.2, 1.5), from(0.001, 0.005), some(0, 0.5), from(0.2, 1), from(0.3, 1.5), from(0.1, 2)] });
   }
   if (x < 0.62 - 0.1 * wet) {
-    const size = from(4e-4, 0.02);
+    const size = from(1.2e-3, 0.02);
     return row('crystal', mix(4), { rough: some(0.35, 0.75), reliefM: from(0.006, 0.02), piece: { length: size, height: 0, depth: 0, joint: 0 }, own: [u() < 0.4 ? some(0.02, 0.25) : 0, size * from(2.5, 8), some(0.05, 0.25), some(0.03, 0.15), from(0.2, 1.2)] });
   }
   if (x < 0.62 + 0.15 * wet) return row('layered', mix(4), { rough: some(0.6, 0.9), reliefM: from(0.006, 0.016), piece: { length: 0, height: from(0.02, 0.7), depth: 0, joint: 0 }, own: [u() ** 2 * 0.8, some(0, 6.28), from(0.004, 0.04), some(0.05, 0.25), from(0.003, 0.08), from(0.006, 0.06), some(0, 0.2), from(0.15, 0.6), some(0.1, 0.6)] });
