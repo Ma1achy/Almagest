@@ -261,6 +261,8 @@ export class Engine {
     out.push(['View', angle(wide(c.width)) + ' × ' + angle(wide(c.height))], ['A pixel', angle(1 / f * 180 / Math.PI)], ['Across it', say.length(this.perPixel())]);
     return out;
   }
+  /** Every ball of the system, in an order that stays while they move. */
+  ids(): string[] { return this.system ? (this.host?.balls() ?? this.system.spheres).map(b => b.id) : []; }
   targets(): Target[] {
     const s = this.system;
     if (!s) return [];
