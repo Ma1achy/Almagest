@@ -474,9 +474,10 @@ export class GpuContext {
     const building = this.phase === 'starting', { where } = error;
     if (building) return this.faults.say(error.message);
     const again = this.faults.refuse(where, error.detail);
-    // One submission held the whole frame, so all of it is missing: also what later frames count on.
-    if (where === 'Display frame' || where.startsWith('Readback')) this.onForget?.();
-    if (where === 'Display frame') this.picture?.show();
+    // Refused in whole or in one of its pieces, the frame counts as missing: also what later frames count on, such as bricks marked as filled.
+    const frame = where.startsWith('Display frame');
+    if (frame || where.startsWith('pass ') || where.startsWith('Readback')) this.onForget?.();
+    if (frame) this.picture?.show();
     this.sayStopped();
     if (again) this.onChange();
   }

@@ -71,6 +71,8 @@ export interface TimedContext {
   readonly tsOn: boolean;
   /** Leaves out passes that failed, and names the one that fails (faults.ts). */
   readonly guard?: PassGuard;
+  /** Called between two passes: the caller may submit what is encoded so far (gpu/submit-budget.ts splitEncoder). */
+  readonly between?: () => void;
 }
 
 export class PassGraph<C extends TimedContext, T extends string = string> {
@@ -100,7 +102,7 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
   execute(enc: GPUCommandEncoder, ctx: C, range?: { after?: string; through?: string }): number {
     let tsMask = 0;
     named(enc);
-    let on = !range?.after;
+    let on = !range?.after, encoded = false;
     for (const pass of this.passes) {
       if (!on) {
         on = pass.name === range!.after;
@@ -110,6 +112,8 @@ export class PassGraph<C extends TimedContext, T extends string = string> {
         if (pass.name === range?.through) break;
         continue;
       }
+      if (encoded) ctx.between?.();
+      encoded = true;
       // The name goes into what goes wrong: by the label into the device's own message, by the text into a thrown one.
       naming.set(enc, pass.name);
       let bits: ReturnType<typeof pass.encode>;

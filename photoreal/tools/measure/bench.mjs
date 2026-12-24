@@ -10,7 +10,7 @@
 // It draws with the processor unless --chip is given (tools/soft-browser.mjs): that says nothing about speed, and all about whether this works. On the chip
 // each run is a stage of the order in src/measure/chip.ts: --stage quarter, half, full, first-ten, run, with --lane NAME; whole
 // frames need GPU_WHOLE_FRAMES set to the key the refusal prints, and --seen records that somebody looked at the first ten.
-// A stage ends after 5 minutes, a run after 10, whatever it is doing (tools/measure/limit.mjs); --limit MINUTES makes that shorter.
+// A stage ends after 5 minutes, a run after 10, whatever it is doing (tools/measure/limit.mjs); --limit MINUTES makes that shorter (a rehearsal: 60 minutes, or what is asked).
 // --rehearse goes through the same order and the same guard with the processor in place of the chip.
 import { build as bundle } from 'esbuild';
 import { execFileSync } from 'node:child_process';
@@ -91,7 +91,7 @@ try {
     scale = M.SCALE[stage]; if (stage === 'first-ten') n = 10;
   }
   // Nothing opens the chip before the order above has let the stage through. Both launchers look at the adapter and refuse the wrong kind.
-  if (chip) callOff = outerLimit(minutesFor(stage, limitMinutes), { close });
+  if (chip) callOff = outerLimit(real ? minutesFor(stage, limitMinutes) : limitMinutes ?? 60, { close }); // the processor takes minutes for what the chip does in seconds
   browser = await (real ? chipBrowser : softBrowser)(chromium, { args: quiet });
 
   const W = Math.round(w * scale), H = Math.round(h * scale), errors = [], states = [];

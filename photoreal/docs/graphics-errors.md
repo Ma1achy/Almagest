@@ -36,4 +36,4 @@ One window event, `rosse:engine`, sent when the state or its sentence changes. `
 
 ## In normal running
 
-One submission a frame as before; no scope a pass. New is a copy of the finished picture, at most 1600 pixels wide, when the view has settled or every 8 s while it changes; it goes with the frame's own commands and is read back without waiting.
+A frame goes in as many submissions as the budget asks for (`gpu/submit-budget.ts`). A piece that holds one pass is finished and sent in an error scope of its own (`gpu/pieces.ts`), so its refusal names the pass; the whole frame counts as missing even so, and the clock learns nothing from it. The pieces after a refused one still run: until the browser reports the refusal, and the last picture covers the canvas, that frame can be seen without the pass. A frame in one submission has no scope a pass. New is a copy of the finished picture, at most 1600 pixels wide, when the view has settled or every 8 s while it changes; it goes with the frame's own commands and is read back without waiting.

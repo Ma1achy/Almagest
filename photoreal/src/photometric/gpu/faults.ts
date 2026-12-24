@@ -65,7 +65,7 @@ export class Faults {
   /** The device refused commands. Returns whether the next frame will differ from this one, so that it is worth drawing. */
   refuse(where: string, message: string): boolean {
     this.refused++;
-    const named = /^pass '(.+)'$/.exec(where)?.[1];
+    const named = /^(?:Display frame, )?pass '(.+)'$/.exec(where)?.[1];
     // Some browsers put our label into the message; it is a hint for the reader, not a verdict: only a pass sent alone is judged.
     const hint = named ?? /PassEncoder "([^":]+)/.exec(message)?.[1];
     this.say(`The device refused ${named ? `pass '${named}'` : hint ? `the frame, at pass '${hint}'` : where || 'a command'}. ${message}`);

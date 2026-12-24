@@ -162,7 +162,8 @@ import {
   type OctreeCellDebugBox,
 } from './subsystems/camera-starfield';
 import { tierBudgets } from './subsystems/galaxy-field';
-import { SUBMIT_BUDGET_MS, splitEncoder } from './gpu/submit-budget';
+import { FramePieces } from './gpu/pieces';
+import { SUBMIT_BUDGET_MS, splitEncoder, type SubmitCut } from './gpu/submit-budget';
 import { deviceMemoryBudget, heapPressured } from './gpu/memory-budget';
 import { observingSite } from './observe/budget';
 import { displayLevels, lookLevel, meterWeights, PRESS_STRETCH } from './observe/tone';
@@ -861,6 +862,14 @@ export class RenderResources {
     this.filmSceneKey = undefined;
     this.opticalView = '';
     this.invalidateBindGroups();
+  }
+
+  /** The pieces of the frame being recorded; none for the detector's and the dark matter frames, which go whole. */
+  private pieces: FramePieces | null = null;
+  /** Whether nothing was refused from now on, asked once the work is done. */
+  private frameSound(lease: Lease) {
+    const { refusals } = lease;
+    return () => lease.settled().then(() => lease.refusals === refusals, () => false);
   }
 
   /** Free memory without touching the picture's quality, dearest leisure first. Returns what went; null: nothing is left but quality. */
@@ -2551,8 +2560,7 @@ export class RenderResources {
     ctx.linearTarget = null;
     ctx.linearReadback = null;
     ctx.fixtureReadback = null;
-    ctx.guard = undefined;
-    ctx.cut = undefined;
+    ctx.guard = ctx.cut = ctx.between = undefined;
     ctx.deferDust = false;
     return ctx;
   }
@@ -2840,10 +2848,13 @@ export class RenderResources {
     this.ensureBindGroups();
     // Dust march groups over the submit budget go to the queue as they are encoded.
     const clock = this.dustVolume.clock;
-    const {enc, cut, send} = splitEncoder(dev, (cmd, kind, ms, pixels, band) => {
+    const lease = this.lease!, { faults } = this.owner, pieces = this.pieces = new FramePieces((label, run) => lease.scope(label, run), () => faults.careful > 0 || !!this.previewFormat);
+    const sound = this.frameSound(lease);
+    const {enc, cut: cutPiece, send} = splitEncoder(dev, (cmd, kind, ms, pixels, band) => {
       dev.queue.submit([cmd]);
-      clock.track(dev.queue.onSubmittedWorkDone(), kind, ms, pixels, band);
+      clock.track(dev.queue.onSubmittedWorkDone(), kind, ms, pixels, band, sound);
     });
+    const cut: SubmitCut = (...piece) => pieces.send(() => cutPiece(...piece));
     this.stageLodSpawn(tasks, params.seed, data.count);
     const tAfterLodCpu = performance.now();
 
@@ -2861,7 +2872,13 @@ export class RenderResources {
     );
     ctx.telescope = telescope;
     ctx.cut = cut;
-    const lease = this.lease!, guard = ctx.guard = this.owner.faults.guard((label, run) => lease.scope(label, run), send);
+    const guard = ctx.guard = pieces.noting(faults.guard((label, run) => lease.scope(label, run), send));
+    // A careful frame sends each pass alone already, inside the pass's scope.
+    ctx.between = () => {
+      if (!clock.splitRest || faults.careful) return;
+      const march = this.dustVolume.takeFrameMarch();
+      cut('rest', clock.estimate('rest'), march.pixels, march.band);
+    };
     const pitch = this.camOpticsF32[24]!;
     if (!film && !dbg && obs.presentMode === 1 && pitch >= 2) {
       // Round outwards by one more cell than the GPU to allow for f32 division.
@@ -3053,6 +3070,7 @@ export class RenderResources {
       obs = {...obs, exposureProgram: 'M', exposureTimeSec: darkShutter(kpc), stackCount: 1};
     }
 
+    this.pieces = null;
     this.dustVolume.frameSeconds = snapshot ? Infinity : this.frameSeconds;
     this.rebuildModelIfNeeded(params, paramsEpoch);
     const data = this.currentData!;
@@ -3168,7 +3186,10 @@ export class RenderResources {
     const kept = viewNow && picture!.wants(viewNow, whole) ? picture!.copy(this.device, enc, shown!, this.gamut, viewNow, whole) : null;
 
     this.inFlightGpuFrames++;
-    this.device.queue.submit([enc.finish()]);
+    const { queue } = this.device, sound = this.frameSound(this.lease!), send = () => queue.submit([enc.finish()]);
+    const pieces = this.pieces as FramePieces | null;
+    if (pieces) pieces.send(send); else send();
+    this.pieces = null;
     freeRetired(this.device);
     kept?.();
     this.film?.pollMeter();
@@ -3176,7 +3197,7 @@ export class RenderResources {
     const done = this.device.queue.onSubmittedWorkDone();
     const clock = this.dustVolume.clock;
     const march = this.dustVolume.takeFrameMarch();
-    clock.track(done, 'frame', clock.estimate('frame'), march.pixels, march.band);
+    clock.track(done, 'frame', clock.estimate('frame'), march.pixels, march.band, sound);
     const timedPixels = this.dustVolume.timedPixels;
     this.owner.submitted(done);
     void done.then(() => {

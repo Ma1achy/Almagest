@@ -47,10 +47,14 @@ export function bandRows(height: number, bands: number): number {
   return 2 * Math.ceil(Math.ceil(height / Math.max(1, bands)) / 2);
 }
 
-export type SubmitKind = 'deposit' | 'march' | 'frame';
+export type SubmitKind = 'deposit' | 'march' | 'frame' | 'page' | 'fill' | 'rest';
+/** Kinds that go to the queue before the end of the frame. */
+export type CutKind = Exclude<SubmitKind, 'frame'>;
 /** Which row band of one march a submit carries (absent: whole marches). */
 export interface BandPart {first: boolean; last: boolean}
 
+/** Frames in a row under half the budget before their passes share a submit again. */
+const CALM = 8;
 /** Exact march samples the estimate keeps; it is their maximum. */
 const MARCH_SAMPLES = 4;
 
@@ -84,6 +88,36 @@ export class GpuClock {
     return this.msPerPixel * pixels;
   }
 
+  /** What a ray of a closure page costs, in rays of the march: it splits at the joins and is not sorted by work. Assumed until a submit was too long. */
+  pageRays = 2;
+  /** Estimated GPU ms of so many rays of a closure page. */
+  pageMs(rays: number): number { return this.pageRays * this.marchMs(rays); }
+  /** GPU ms of a dust brick's fill; assumed until a submit was too long. */
+  brickMs = .5;
+  /**
+   * A cost seen in one submit. Only one over the budget raises it, and at most fourfold at once: a time holds the wait for its own delivery too, and
+   * learning from short ones would cut ever finer (as `track` says of bands). It falls again while full submits take under half of what was expected.
+   */
+  private learn(cost: number, least: number, ms: number, estimateMs: number): number {
+    if (!(estimateMs > 0)) return cost;
+    if (ms > SUBMIT_BUDGET_MS && ms > estimateMs) return cost * Math.min(4, ms / estimateMs);
+    return estimateMs > .5 * SUBMIT_BUDGET_MS && ms < .5 * estimateMs ? Math.max(least, .8 * cost) : cost;
+  }
+
+  /**
+   * The passes of a frame around the march (tiles, raster, sky, telescope, film) go one to a submit: from the start, when nobody knows what
+   * they take, and again once a frame's own submit was over the budget. They share one after `CALM` frames in half of it.
+   */
+  splitRest = true;
+  private restMs = 0;
+  private calm = 0;
+  private frameDone(ms: number): void {
+    const all = this.restMs + ms; this.restMs = 0;
+    if (!this.splitRest) { if (ms > SUBMIT_BUDGET_MS) { this.splitRest = true; this.calm = 0; } return; }
+    this.calm = all < .5 * SUBMIT_BUDGET_MS ? this.calm + 1 : 0;
+    if (this.calm >= CALM) this.splitRest = false;
+  }
+
   /** Last measured GPU ms of a submit of this kind (0 before a measurement). */
   estimate(kind: SubmitKind): number {
     return this.ms[kind] ?? 0;
@@ -99,8 +133,10 @@ export class GpuClock {
    * the first takes all their time: per band, that cost would be spread over
    * fewer pixels the more bands there are, so the estimate would ask for more
    * bands still (measured: 2 bands to 95 on one desktop march of 220 ms).
+   *
+   * `sound` says later whether the device took the submit's frame: a refused one comes back at once, and would look cheap.
    */
-  track(done: Promise<unknown>, kind: SubmitKind, estimateMs: number, marchPixels = 0, band?: BandPart): void {
+  track(done: Promise<unknown>, kind: SubmitKind, estimateMs: number, marchPixels = 0, band?: BandPart, sound?: () => Promise<boolean>): void {
     const submitted = this.now();
     const estimate = Math.max(0, estimateMs);
     this.inFlightMs += estimate;
@@ -109,17 +145,31 @@ export class GpuClock {
       const start = Math.max(submitted, this.lastDone);
       this.lastDone = t;
       this.inFlightMs = Math.max(0, this.inFlightMs - estimate);
-      // A mixed submit bounds a whole march by its whole time since
-      // submission. One band's rows may cost less than the march's mean.
-      if (kind !== 'march') return this.sample(kind, t - start, band ? 0 : marchPixels, t - submitted);
-      if (!band) return this.sample(kind, t - start, marchPixels);
-      if (band.first) this.span = {start, pixels: 0};
-      const span = this.span;
-      if (span) span.pixels += marchPixels;
-      if (!band.last || !span) return this.sample(kind, t - start);
-      this.span = null;
-      this.sample(kind, t - start, span.pixels, t - span.start);
+      if (!sound) return this.account(kind, submitted, start, t, estimate, marchPixels, band);
+      return sound().then(ok => {
+        if (ok) return this.account(kind, submitted, start, t, estimate, marchPixels, band);
+        this.span = null; this.calm = 0;
+        if (kind === 'frame') this.restMs = 0;
+      });
     }, () => { this.inFlightMs = Math.max(0, this.inFlightMs - estimate); });
+  }
+
+  /** What a submit that the device took says about costs. */
+  private account(kind: SubmitKind, submitted: number, start: number, t: number, estimate: number, marchPixels: number, band?: BandPart): void {
+    if (kind === 'page') this.pageRays = this.learn(this.pageRays, 1, t - start, estimate);
+    else if (kind === 'fill') this.brickMs = this.learn(this.brickMs, .01, t - start, estimate);
+    else if (kind === 'rest') this.restMs += t - start;
+    else if (kind === 'frame') this.frameDone(t - start);
+    // A mixed submit bounds a whole march by its whole time since
+    // submission. One band's rows may cost less than the march's mean.
+    if (kind !== 'march') return this.sample(kind, t - start, band ? 0 : marchPixels, t - submitted);
+    if (!band) return this.sample(kind, t - start, marchPixels);
+    if (band.first) this.span = {start, pixels: 0};
+    const span = this.span;
+    if (span) span.pixels += marchPixels;
+    if (!band.last || !span) return this.sample(kind, t - start);
+    this.span = null;
+    this.sample(kind, t - start, span.pixels, t - span.start);
   }
 
   /** A timestamp-query measurement of one whole march. */
@@ -163,7 +213,7 @@ export class GpuClock {
 }
 
 /** Submit the commands encoded so far: what they hold, for the clock. */
-export type SubmitCut = (kind: 'deposit' | 'march', estimateMs: number, marchPixels: number, band?: BandPart) => void;
+export type SubmitCut = (kind: CutKind, estimateMs: number, marchPixels: number, band?: BandPart) => void;
 
 /**
  * A command encoder whose commands so far can be submitted mid-frame. The
@@ -172,7 +222,7 @@ export type SubmitCut = (kind: 'deposit' | 'march', estimateMs: number, marchPix
  */
 export function splitEncoder(
   device: GPUDevice,
-  submit: (commands: GPUCommandBuffer, kind: 'deposit' | 'march', estimateMs: number, marchPixels: number, band?: BandPart) => void,
+  submit: (commands: GPUCommandBuffer, kind: CutKind, estimateMs: number, marchPixels: number, band?: BandPart) => void,
 ): {enc: GPUCommandEncoder; cut: SubmitCut; send: () => void} {
   let inner = device.createCommandEncoder();
   // What is set on the encoder (pass-graph.ts names the passes so) stays on it after a cut. Its methods look for the encoder when they are called.
