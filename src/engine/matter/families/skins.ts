@@ -1,5 +1,5 @@
 /** Thin on top of something: a coat that is put on and comes off, bare metal, a leaf. */
-import { add, bend, bumps, cells2, cells3, flatOf, lineOf, lose, matterOf, mh, mix, mix4, mixRough, mr, mul, own, patches, seen, slot, sum4, wave3 } from '../laws';
+import { add, bend, bumps, cells2, cells3, flatOf, lineOf, lose, matterOf, mh, mix, mix4, mixRough, mr, mul, own, patches, patchesOf, seen, slot, sum4, wave3 } from '../laws';
 import type { Family, V3 } from '../types';
 
 const sat = (x: number) => Math.min(Math.max(x, 0), 1);
@@ -50,8 +50,12 @@ fn mat_coat(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   }
   let gone = clamp(r.own[0] * age * (0.5 + c.own) + r.ages.x * worn * age, 0.0, 1.0);
   let flake = max(r.own[1], 1e-3);
-  let off = patches(p, flake, gone, fp, r.seed);
-  let bare = patches(p, flake, 0.65 * gone, fp, r.seed);
+  // Where a coat ends it has an edge, and shade under it.
+  let rim = patches_of(p, flake, gone, 0.03, fp, r.seed);
+  let off = rim.w;
+  let bare = patches(p, flake, 0.88 * gone, fp, r.seed);
+  g -= rim.xyz * 1.4;
+  let edge = length(rim.xyz);
   let turned = slot(r, 2u) + (slot(r, 3u) - slot(r, 2u)) * clamp(r.answers.y * age * 1.5, 0.0, 1.0);
   m.share = slot(r, 0u) * (1.0 - off) + slot(r, 1u) * (off - min(bare, off)) + turned * min(bare, off);
   let far = r.own[3];
@@ -60,13 +64,13 @@ fn mat_coat(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
     let wide = r.own[4] * sqrt(age);
     let f = shows(far, fp);
     crack = min(1.0, 2.8 * wide / far);
-    if (f > 0.0) { let k = cells3(p / far + 0.1 * wave3(p * (4.0 / far), r.seed + 8u).xyz, r.seed + 7u); crack = mix(crack, line_of(k.edge * far, wide * 2.0 * mr(k.id, 1), fp), f); }
+    if (f > 0.0) { let k = cells3(p / far + 0.05 * wave3(p * (2.0 / far), r.seed + 8u).xyz, r.seed + 7u); crack = mix(crack, line_of(k.edge * far, wide * 2.0 * mr(k.id, 1), fp), f); }
   }
   let b = bumps(p, r.relief, max(r.own[2], 1e-3), fp, r.seed + 9u);
   m.n = bend(n, b.xyz + g * (1.0 - gap));
   m.rough = lose(mix_rough(r.rough, 0.75, off), b.w + lost);
   m.shade = grey;
-  m.open = (1.0 - 0.7 * gap) * (1.0 - 0.8 * crack);
+  m.open = (1.0 - 0.7 * gap) * (1.0 - 0.8 * crack) * (1.0 - 0.35 * edge);
   return m;
 }
 `,
@@ -87,13 +91,13 @@ fn mat_coat(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
       }
       lost += (1 - f * f) * 0.667 * own(r, 6) ** 2;
     }
-    const gone = sat(own(r, 0) * age * (0.5 + c.own) + r.answers.touch * worn * age), flake = Math.max(own(r, 1), 1e-3), off = patches(p, flake, gone, fp, r.seed), bare = Math.min(patches(p, flake, 0.65 * gone, fp, r.seed), off), far = own(r, 3);
+    const gone = sat(own(r, 0) * age * (0.5 + c.own) + r.answers.touch * worn * age), flake = Math.max(own(r, 1), 1e-3), rim = patchesOf(p, flake, gone, 0.03, fp, r.seed), off = rim[3], bare = Math.min(patches(p, flake, 0.88 * gone, fp, r.seed), off), far = own(r, 3);
     if (far > 0 && age > 0) {
       const wide = own(r, 4) * Math.sqrt(age), f = seen(far, fp); crack = Math.min(1, 2.8 * wide / far);
-      if (f > 0) { const w = wave3(mul(p, 4 / far), r.seed + 8), k = cells3(p.map((x, i) => x / far + 0.1 * w[i]!) as unknown as V3, r.seed + 7); crack = mix(crack, lineOf(k.edge * far, wide * 2 * mr(k.id, 1), fp), f); }
+      if (f > 0) { const w = wave3(mul(p, 2 / far), r.seed + 8), k = cells3(p.map((x, i) => x / far + 0.05 * w[i]!) as unknown as V3, r.seed + 7); crack = mix(crack, lineOf(k.edge * far, wide * 2 * mr(k.id, 1), fp), f); }
     }
     const b = bumps(p, r.reliefM, Math.max(own(r, 2), 1e-3), fp, r.seed + 9);
-    return { ...m, share: sum4(sum4(mul4(slot(r, 0), 1 - off), slot(r, 1), off - bare), mix4(slot(r, 2), slot(r, 3), sat(r.answers.water * age * 1.5)), bare), n: bend(n, add([b[0], b[1], b[2]], g, 1 - gap)), rough: lose(mixRough(r.rough, 0.75, off), b[3] + lost), shade, open: (1 - 0.7 * gap) * (1 - 0.8 * crack) };
+    return { ...m, share: sum4(sum4(mul4(slot(r, 0), 1 - off), slot(r, 1), off - bare), mix4(slot(r, 2), slot(r, 3), sat(r.answers.water * age * 1.5)), bare), n: bend(n, add([b[0], b[1], b[2]], add(g, [rim[0], rim[1], rim[2]], -1.4), 1 - gap)), rough: lose(mixRough(r.rough, 0.75, off), b[3] + lost), shade, open: (1 - 0.7 * gap) * (1 - 0.8 * crack) * (1 - 0.35 * Math.hypot(rim[0], rim[1], rim[2])) };
   },
 };
 const mul4 = (a: [number, number, number, number], k: number) => a.map(x => x * k) as typeof a;

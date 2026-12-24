@@ -66,7 +66,7 @@ fn bumps(p: vec3f, high: f32, big: f32, fp: f32, s: u32) -> vec4f {
   return out;
 }
 
-struct Cell { id: u32, edge: f32, to: vec3f }   // of the nearest middle: its number, how far its border is, the way to it (of cells3 on the askew grid); in cells
+struct Cell { id: u32, edge: f32, to: vec3f, id2: u32, to2: vec3f }   // of the nearest middle: its number, how far its border is, the way to it (of cells3 on the askew grid); id2, to2: the next nearest; in cells
 fn cells2(p: vec2f, s: u32) -> Cell {
   let i = floor(p);
   var a = vec3f(9.0);
@@ -74,13 +74,14 @@ fn cells2(p: vec2f, s: u32) -> Cell {
   var da = 99.0;
   var db = 99.0;
   var id = 0u;
+  var other = 0u;
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
     let h = mh(i32(i.x) + x, i32(i.y) + y, 0, s);
     let to = vec3f(i + vec2f(f32(x), f32(y)) + 0.1 + 0.8 * vec2f(f32(h & 4095u), f32((h >> 12u) & 4095u)) / 4096.0 - p, 0.0);
     let d = dot(to, to);
-    if (d < da) { db = da; b = a; da = d; a = to; id = h; } else if (d < db) { db = d; b = to; }
+    if (d < da) { db = da; b = a; other = id; da = d; a = to; id = h; } else if (d < db) { db = d; b = to; other = h; }
   } }
-  return Cell(id, 0.5 * (db - da) / max(length(b - a), 1e-4), a);
+  return Cell(id, 0.5 * (db - da) / max(length(b - a), 1e-4), a, other, b);
 }
 // Eight middles, each within 0.3 of the centre of its cell.
 fn cells3(at: vec3f, s: u32) -> Cell {
@@ -91,26 +92,30 @@ fn cells3(at: vec3f, s: u32) -> Cell {
   var da = 99.0;
   var db = 99.0;
   var id = 0u;
+  var other = 0u;
   for (var k = 0; k < 8; k++) {
     let o = vec3f(f32(k & 1), f32((k >> 1u) & 1), f32((k >> 2u) & 1));
     let h = mh(i32(i.x + o.x), i32(i.y + o.y), i32(i.z + o.z), s);
     let to = i + o + 0.2 + 0.6 * vec3f(f32(h & 255u), f32((h >> 8u) & 255u), f32((h >> 16u) & 255u)) / 255.0 - p;
     let d = dot(to, to);
-    if (d < da) { db = da; b = a; da = d; a = to; id = h; } else if (d < db) { db = d; b = to; }
+    if (d < da) { db = da; b = a; other = id; da = d; a = to; id = h; } else if (d < db) { db = d; b = to; other = h; }
   }
-  return Cell(id, 0.5 * (db - da) / max(length(b - a), 1e-4), a);
+  return Cell(id, 0.5 * (db - da) / max(length(b - a), 1e-4), a, other, b);
 }
 
 // Patches that cover \`share\` of a thing, about \`size\` across, with ragged borders; how much of this pixel they cover.
-fn patches(p: vec3f, size: f32, share: f32, fp: f32, s: u32) -> f32 {
+fn patches(p: vec3f, size: f32, share: f32, fp: f32, s: u32) -> f32 { return patches_of(p, size, share, 0.03, fp, s).w; }
+// soft: how wide their border is, 0.03 for a broken edge, 0.3 for a cloud. xyz: the way in at the border, as long as 1 on it and 0 elsewhere.
+fn patches_of(p: vec3f, size: f32, share: f32, soft: f32, fp: f32, s: u32) -> vec4f {
   let q = clamp(share, 0.0, 1.0);
   let f = shows(size, fp);
-  if (q < 0.004 || q > 0.996 || f <= 0.0) { return q; }
+  if (q < 0.004 || q > 0.996 || f <= 0.0) { return vec4f(0.0, 0.0, 0.0, q); }
   let l = max(size, 1e-5);
-  let v = 0.62 * wave3(p / l, s).w + 0.27 * wave3(p * (3.1 / l), s + 1u).w + 0.11 * wave3(p * (9.7 / l), s + 2u).w;
+  let v = 0.62 * wave3(p / l, s) + vec4f(0.837, 0.837, 0.837, 0.27) * wave3(p * (3.1 / l), s + 1u) + vec4f(1.067, 1.067, 1.067, 0.11) * wave3(p * (9.7 / l), s + 2u);
   let t = 0.172 * log((1.0 - q) / q);
-  let w = 0.03 + 0.6 * fp / l;
-  return mix(q, smoothstep(t - w, t + w, v), f);
+  let w = soft + 0.6 * fp / l;
+  let c = smoothstep(t - w, t + w, v.w);
+  return vec4f(v.xyz * (4.0 * c * (1.0 - c) * f * (0.03 / w) / max(length(v.xyz), 1e-4)), mix(q, c, f));
 }
 
 // A face laid flat along the axis it looks along most: level faces by x and y, walls by their level way and z. Courses lie level.
@@ -195,11 +200,11 @@ export function bumps(p: V3, high: number, big: number, fp: number, s: number): 
   return out;
 }
 
-export interface Cell { id: number; edge: number; to: V3 }
+export interface Cell { id: number; edge: number; to: V3; id2: number; to2: V3 }
 function nearest(all: { id: number; to: V3 }[]): Cell {
-  let a: V3 = [9, 9, 9], b: V3 = a, da = 99, db = 99, id = 0;
-  for (const c of all) { const d = dot(c.to, c.to); if (d < da) { db = da; b = a; da = d; a = c.to; id = c.id; } else if (d < db) { db = d; b = c.to; } }
-  return { id, edge: 0.5 * (db - da) / Math.max(Math.hypot(...add(b, a, -1)), 1e-4), to: a };
+  let a: V3 = [9, 9, 9], b: V3 = a, da = 99, db = 99, id = 0, id2 = 0;
+  for (const c of all) { const d = dot(c.to, c.to); if (d < da) { db = da; b = a; id2 = id; da = d; a = c.to; id = c.id; } else if (d < db) { db = d; b = c.to; id2 = c.id; } }
+  return { id, edge: 0.5 * (db - da) / Math.max(Math.hypot(...add(b, a, -1)), 1e-4), to: a, id2, to2: b };
 }
 export function cells2(x: number, y: number, s: number): Cell {
   const ix = F(x), iy = F(y), all: { id: number; to: V3 }[] = [];
@@ -216,11 +221,13 @@ export function cells3(at: V3, s: number): Cell {
 }
 /** Spread of the patch noise as a logistic law has it: threshold = this x ln((1 - share) / share). Measured in the tests. */
 export const PATCH_SPREAD = 0.172;
-export function patches(p: V3, size: number, share: number, fp: number, s: number): number {
+export const patches = (p: V3, size: number, share: number, fp: number, s: number): number => patchesOf(p, size, share, 0.03, fp, s)[3];
+export function patchesOf(p: V3, size: number, share: number, soft: number, fp: number, s: number): V4 {
   const q = sat(share), f = seen(size, fp), l = Math.max(size, 1e-5);
-  if (q < 0.004 || q > 0.996 || f <= 0) return q;
-  const v = 0.62 * wave3(mul(p, 1 / l), s)[3] + 0.27 * wave3(mul(p, 3.1 / l), s + 1)[3] + 0.11 * wave3(mul(p, 9.7 / l), s + 2)[3], t = PATCH_SPREAD * Math.log((1 - q) / q), w = 0.03 + 0.6 * fp / l;
-  return mix(q, ease(t - w, t + w, v), f);
+  if (q < 0.004 || q > 0.996 || f <= 0) return [0, 0, 0, q];
+  const a = wave3(mul(p, 1 / l), s), b = wave3(mul(p, 3.1 / l), s + 1), d = wave3(mul(p, 9.7 / l), s + 2), g = [0, 1, 2].map(i => 0.62 * a[i]! + 0.837 * b[i]! + 1.067 * d[i]!) as unknown as V3;
+  const v = 0.62 * a[3] + 0.27 * b[3] + 0.11 * d[3], t = PATCH_SPREAD * Math.log((1 - q) / q), w = soft + 0.6 * fp / l, c = ease(t - w, t + w, v);
+  return [...mul(g, 4 * c * (1 - c) * f * (0.03 / w) / Math.max(Math.hypot(...g), 1e-4)), mix(q, c, f)];
 }
 export interface Flat { q: [number, number]; u: V3; v: V3 }
 export function flatOf(p: V3, n: V3): Flat {

@@ -6,6 +6,18 @@ export const grains: Family = {
   id: 'grains',
   numbers: ['next size over this', 'round 0 to 1', 'share of places with a piece', 'spread of shade', 'ripple length m', 'ripple height m', 'longest bump m'],
   wgsl: /* wgsl */`
+// A piece whose middle lies at \`to\`: how far the point is from it, how far it reaches that way, and the way out.
+fn stone_at(id: u32, to2: vec2f, round: f32) -> vec4f {
+  let turn = 6.2831853 * mr(id, 0);
+  let t = vec2f(cos(turn), sin(turn));
+  // Longer one way, of the same area.
+  let to = vec2f(dot(to2, t) * 0.86, dot(to2, vec2f(-t.y, t.x)) * 1.163);
+  let d = length(to);
+  let side = 1.2566371;
+  let a = atan2(to.y, to.x) + 3.1415927;
+  let sharp = 1.149 * 0.809017 / cos(a - side * floor(a / side) - 0.5 * side);
+  return vec4f(d, (0.3 + 0.18 * mr(id, 1)) * mix(sharp, 1.0, round), (t * to.x * 0.86 + vec2f(-t.y, t.x) * to.y * 1.163) / max(d, 1e-4));
+}
 fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   var m = matter_of(r, n);
   let at = flat_of(p, n);
@@ -24,27 +36,26 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
   var s = whole;
   for (var i = 0u; i < 3u; i++) {
     let f = shows(s, fp);
-    var cover = 0.448 * many;
+    var cover = 0.456 * many;
     var made = mean;
     var grey = 1.0;
     var free = 0.83;
     var slope = vec3f(0.0);
-    var hides = 1.0 - 0.17 * many;
+    var hides = 1.0 - 0.2 * many;
     if (f > 0.0) {
       let k = cells2(at.q / s + f32(i) * 7.7, r.seed + i);
-      let id = k.id;
-      let turn = 6.2831853 * mr(id, 0);
-      let t = vec2f(cos(turn), sin(turn));
-      // Longer one way, of the same area.
-      let to = vec2f(dot(k.to.xy, t) * 0.86, dot(k.to.xy, vec2f(-t.y, t.x)) * 1.163);
-      let d = length(to);
-      let side = 1.2566371;
-      let a = atan2(to.y, to.x) + 3.1415927;
-      let sharp = 1.149 * 0.809017 / cos(a - side * floor(a / side) - 0.5 * side);
-      let reach = (0.3 + 0.18 * mr(id, 1)) * mix(sharp, 1.0, round);
+      // Of the two nearest pieces that reach here the one that lies higher is seen, whole: no piece is cut by its neighbour.
+      let one = stone_at(k.id, k.to.xy, round);
+      let two = stone_at(k.id2, k.to2.xy, round);
+      let reaches = two.x < two.y && mr(k.id2, 2) < many;
+      let second = reaches && (one.x >= one.y || mr(k.id, 2) >= many || mr(k.id2, 7) > mr(k.id, 7));
+      let id = select(k.id, k.id2, second);
+      let a = select(one, two, second);
+      let d = a.x;
+      let reach = a.y;
       let there = select(0.0, 1.0, mr(id, 2) < many);
       let x = min(d / reach, 1.0);
-      let out = (t * to.x * 0.86 + vec2f(-t.y, t.x) * to.y * 1.163) / max(d, 1e-4);
+      let out = a.zw;
       let tilt = 1.6 * thick * (vec2f(mr(id, 3), mr(id, 4)) - 0.5);
       let rise = out * (thick * mix(2.0 * smoothstep(0.72, 0.9, x), x / reach, round)) + tilt * (1.0 - round);
       slope = (at.u * rise.x + at.v * rise.y) * f;
@@ -75,7 +86,7 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
     let steep = 3.1415927 * r.own[5] / r.own[4];
     let f = shows(r.own[4], fp);
     if (f > 0.0) {
-      let a = 6.2831853 * (at.q.x / r.own[4] + 0.9 * wave3(vec3f(at.q / (5.0 * r.own[4]), 0.0), r.seed + 20u).w);
+      let a = 6.2831853 * (at.q.x / r.own[4] + 0.9 * wave3(vec3f(at.q / (5.0 * r.own[4]), 0.0), r.seed + 20u).w + 0.35 * wave3(vec3f(at.q / (1.7 * r.own[4]), 0.0), r.seed + 21u).w);
       g += at.u * (steep * f * (cos(a) + 0.35 * cos(2.0 * a)) * left);
     }
     lost += (1.0 - f * f) * 0.56 * steep * steep;
@@ -93,14 +104,13 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
     let share: V4 = [0, 0, 0, 0], g: V3 = [0, 0, 0], lost = 0, shade = 0, open = 0, left = 1, under = 1, s = whole;
     for (let i = 0; i < 3; i++) {
       const f = seen(s, fp);
-      let cover = 0.448 * many, made = mean, grey = 1, free = 0.83, slope: V3 = [0, 0, 0], hides = 1 - 0.17 * many;
+      let cover = 0.456 * many, made = mean, grey = 1, free = 0.83, slope: V3 = [0, 0, 0], hides = 1 - 0.2 * many;
       if (f > 0) {
-        const k = cells2(at.q[0] / s + i * 7.7, at.q[1] / s + i * 7.7, r.seed + i), turn = 6.2831853 * mr(k.id, 0), t = [Math.cos(turn), Math.sin(turn)] as const;
-        const x0 = (k.to[0] * t[0] + k.to[1] * t[1]) * 0.86, y0 = (k.to[1] * t[0] - k.to[0] * t[1]) * 1.163, d = Math.hypot(x0, y0), side = 1.2566371, a = Math.atan2(y0, x0) + 3.1415927;
-        const sharp = 1.149 * 0.809017 / Math.cos(a - side * Math.floor(a / side) - 0.5 * side), reach = (0.3 + 0.18 * mr(k.id, 1)) * mix(sharp, 1, round), there = +(mr(k.id, 2) < many), x = Math.min(d / reach, 1), e = Math.max(d, 1e-4);
-        const by = thick * mix(2 * ease(0.72, 0.9, x), x / reach, round), rise = [0, 1].map(j => (j ? t[1] * x0 * 0.86 + t[0] * y0 * 1.163 : t[0] * x0 * 0.86 - t[1] * y0 * 1.163) / e * by + 1.6 * thick * (mr(k.id, 3 + j) - 0.5) * (1 - round));
+        const k = cells2(at.q[0] / s + i * 7.7, at.q[1] / s + i * 7.7, r.seed + i), one = stoneAt(k.id, k.to, round), two = stoneAt(k.id2, k.to2, round);
+        const second = two.d < two.reach && mr(k.id2, 2) < many && (one.d >= one.reach || mr(k.id, 2) >= many || mr(k.id2, 7) > mr(k.id, 7)), id = second ? k.id2 : k.id, { d, reach, out } = second ? two : one, there = +(mr(id, 2) < many), x = Math.min(d / reach, 1);
+        const by = thick * mix(2 * ease(0.72, 0.9, x), x / reach, round), rise = [0, 1].map(j => out[j]! * by + 1.6 * thick * (mr(id, 3 + j) - 0.5) * (1 - round));
         slope = add(mul(at.u, rise[0]! * f), at.v, rise[1]! * f);
-        cover = mix(cover, there * pastLine((reach - d) * s, fp), f); made = oneOf(r.share, 3, mr(k.id, 5), f); grey = 1 + own(r, 3) * (2 * mr(k.id, 6) - 1) * f;
+        cover = mix(cover, there * pastLine((reach - d) * s, fp), f); made = oneOf(r.share, 3, mr(id, 5), f); grey = 1 + own(r, 3) * (2 * mr(id, 6) - 1) * f;
         free = mix(free, 1 - 0.5 * x ** 4, f); hides = mix(hides, 1 - 0.6 * there * Math.exp(-Math.max(d - reach, 0) * 8), f);
       }
       const w = left * cover;
@@ -112,9 +122,14 @@ fn mat_grains(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, c: Cause) -> Matter {
     lost += b[3]; g = add(g, [b[0], b[1], b[2]]);
     if (long > 0 && own(r, 5) > 0) {
       const steep = 3.1415927 * own(r, 5) / long, f = seen(long, fp);
-      if (f > 0) { const a = 6.2831853 * (at.q[0] / long + 0.9 * wave3([at.q[0] / (5 * long), at.q[1] / (5 * long), 0], r.seed + 20)[3]); g = add(g, at.u, steep * f * (Math.cos(a) + 0.35 * Math.cos(2 * a)) * left); }
+      if (f > 0) { const a = 6.2831853 * (at.q[0] / long + 0.9 * wave3([at.q[0] / (5 * long), at.q[1] / (5 * long), 0], r.seed + 20)[3] + 0.35 * wave3([at.q[0] / (1.7 * long), at.q[1] / (1.7 * long), 0], r.seed + 21)[3]); g = add(g, at.u, steep * f * (Math.cos(a) + 0.35 * Math.cos(2 * a)) * left); }
       lost += (1 - f * f) * 0.56 * steep * steep;
     }
     return { ...m, share, n: bend(n, g), rough: lose(r.rough, lost), shade, open };
   },
 };
+
+function stoneAt(id: number, to: V3, round: number): { d: number; reach: number; out: [number, number] } {
+  const turn = 6.2831853 * mr(id, 0), c = Math.cos(turn), s = Math.sin(turn), x = (to[0] * c + to[1] * s) * 0.86, y = (to[1] * c - to[0] * s) * 1.163, d = Math.hypot(x, y), side = 1.2566371, a = Math.atan2(y, x) + 3.1415927, e = Math.max(d, 1e-4);
+  return { d, reach: (0.3 + 0.18 * mr(id, 1)) * mix(1.149 * 0.809017 / Math.cos(a - side * Math.floor(a / side) - 0.5 * side), 1, round), out: [(c * x * 0.86 - s * y * 1.163) / e, (s * x * 0.86 + c * y * 1.163) / e] };
+}
