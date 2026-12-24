@@ -8,11 +8,12 @@ import { AIR_FLOATS } from '../../photometric/body/air';
 import type { Bands, BodyFrame } from '../../photometric/body/frame';
 import { airFor, type BodyPass } from '../../photometric/body/pass';
 import type { BodyScene } from '../../photometric/body/scene';
+import { mapNote, waitsForMap } from '../../photometric/body/living/relief';
 import { retire } from '../../photometric/gpu/retired';
 import { Builds } from '../builds';
 import { MOST_ITEMS, inPixels, pick } from '../choose';
 import type { Fields } from '../fields/index';
-import { LEVEL_GROUND, fieldsWith } from '../fields/near';
+import { GROUND_MAP, LEVEL_GROUND, fieldsWith } from '../fields/near';
 import { FramesNow, seen, type Seen } from '../items';
 import type { JobSource, Jobs } from '../jobs';
 import type { AnyKind, Made } from '../kind';
@@ -177,6 +178,11 @@ export class ItemHost {
     const grounds = scene.spheres.flatMap((b): NearGround[] => {
       const frame = groundOf(scene, b.id), at = now.in(frame);
       if (!at || b.albedo === undefined || Math.hypot(...at.eye) * at.metres > b.radiusM + most + 3e4) return [];
+      if (b.land?.planet) {
+        // Nothing is placed on ground that is not known; its map goes to the workers once.
+        if (waitsForMap(b.land, b.radiusM)) return [];
+        const note = mapNote(b.land, b.radiusM); if (note) this.jobs.know(GROUND_MAP, note.map, note);
+      }
       return [{ body: b.id, frame, radiusM: b.radiusM, gravity: b.gravity ?? 0, seed: b.land?.seed ?? 1, land: b.land, eyeM: at.eye.map(x => x * at.metres) as [number, number, number] }];
     });
     this.things.placer.update(on, grounds, k => settingsOf(k, this.things.chosen[k.id]), () => this.jobs, this.places, this.clock);

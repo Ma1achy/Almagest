@@ -17,7 +17,7 @@ import type { Ring } from '../../universe/systems/record';
 import { finestLevel } from './land/cube';
 import { groundHeight, world, type Land } from './land/relief';
 import type { Planet } from './living/record';
-import { held } from './living/relief';
+import { waitsForMap } from './living/relief';
 
 export interface Sphere {
   id: string;
@@ -105,13 +105,14 @@ function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
 }
 
 const heights = new WeakMap<Land, (d: V3) => number>();
-const heightOf = (land: Land, radiusM: number): (d: V3) => number => land.planet && !held(land.planet, radiusM) && typeof Worker !== 'undefined' ? () => 0 : heights.get(land) ?? heights.set(land, groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
+const heightOf = (land: Land, radiusM: number): (d: V3) => number => heights.get(land) ?? heights.set(land, groundHeight(world(land, radiusM), finestLevel(radiusM))).get(land)!;
 
 /** Every frame a camera may enter in this system now, and its solid spheres. */
 export function systemFrames(scene: BodyScene): Required<Pick<FlightFrames, 'known' | 'solid'>> {
   const solid = scene.spheres.filter(s => s.albedo !== undefined).map(s => {
     const frame = sphereFrame(scene, s);
-    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, height: s.land && heightOf(s.land, s.radiusM) };
+    const waits = !!s.land && waitsForMap(s.land, s.radiusM);
+    return { frame, ground: groundFrame(scene, s, frame), radius: s.radiusM, ...waits ? { waits } : { height: s.land && heightOf(s.land, s.radiusM) } };
   });
   return { known: [scene.frame, ...solid.flatMap(s => [s.frame, s.ground])], solid };
 }

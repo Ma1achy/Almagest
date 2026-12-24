@@ -16,6 +16,7 @@ import { Kept } from '../kept';
 import { unit } from './noise';
 import { shareOf, type Page } from './page';
 import { livingHeat } from '../living/heat';
+import { mapNote, waitsForMap } from '../living/relief';
 import { DROWNED_KM, wetGround, type Planet } from '../living/record';
 import { BOTTOM_M, DRY, TOP_M, listOf } from './relief';
 import { SUBSTANCES, reflectance, sentBack } from './spectra';
@@ -44,9 +45,9 @@ const text = (n: PageName) => `${n.ball}/${n.face}/${n.level}/${n.i}/${n.j}`;
 export interface PageMaker { ask(job: PageJob, done: (page: Page, ms: number) => void, failed: (why: string) => void): void; stop(): void }
 function workerMaker(): PageMaker {
   const waits = new Map<number, { done: (page: Page, ms: number) => void; failed: (why: string) => void }>();
-  let last = 0, worker: Worker | undefined;
+  let last = 0, worker: Worker | undefined, told: string[] = [];
   // One that is gone gives back all it was asked for; the next asking starts another.
-  const lose = (why: string) => { worker?.terminate(); worker = undefined; const all = [...waits.values()]; waits.clear(); for (const w of all) w.failed(why); };
+  const lose = (why: string) => { worker?.terminate(); worker = undefined; told = []; const all = [...waits.values()]; waits.clear(); for (const w of all) w.failed(why); };
   const start = () => {
     const w = spawn('ground', () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }), lose);
     w.onmessage = ({ data }: MessageEvent<{ id: number; page: Page; ms: number } | { id: number; error: string }>) => {
@@ -55,7 +56,12 @@ function workerMaker(): PageMaker {
     };
     return w;
   };
-  return { ask: (job, done, failed) => { waits.set(++last, { done, failed }); try { (worker ??= start()).postMessage({ id: last, job }); } catch (e) { lose(String(e)); } }, stop: () => worker?.terminate() };
+  return { ask: (job, done, failed) => { waits.set(++last, { done, failed }); try {
+    const w = worker ??= start(), note = mapNote(job.land, job.radiusM);
+    // A living planet's map was made once, by its own worker. One of ground keeps the last two, as here.
+    if (note && note.map !== told.at(-1)) { if (!told.includes(note.map)) w.postMessage(note); told = [...told.filter(x => x !== note.map), note.map].slice(-2); }
+    w.postMessage({ id: last, job });
+  } catch (e) { lose(String(e)); } }, stop: () => worker?.terminate() };
 }
 export interface LandOptions {
   /** Layers of the store, 900 pages and 66 MB each. With fewer, texels are wider where a picture reads more than fits. */
@@ -247,7 +253,10 @@ export class LandStore {
     }
     let read = 0, all = 0, late = 0, coarser = 0;
     for (const name of this.keep) { const slot = table.find(name); if (slot < 0) missing.push({ name, slot, when: 0 }); else table.want(slot, this.picture); }
-    for (const { g, views: seen } of views) for (const r of choose(table, this.heightsOf(g), g.row, g.sphere.radiusM / 1e3, seen, this.texelPx, room - all, finestLevel(g.sphere.radiusM))) {
+    // Its map is still being made: its pages are asked for when it is there, and until then the ball is drawn without ground.
+    const known = this.options.make ? views : views.filter(v => !waitsForMap(v.g.sphere.land!, v.g.sphere.radiusM));
+    if (known.length < views.length) this.changed = true;
+    for (const { g, views: seen } of known) for (const r of choose(table, this.heightsOf(g), g.row, g.sphere.radiusM / 1e3, seen, this.texelPx, room - all, finestLevel(g.sphere.radiusM))) {
       all++;
       if (r.slot >= 0) table.want(r.slot, this.picture);
       else if (this.hopeless(r.name)) continue;

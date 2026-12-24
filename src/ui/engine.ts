@@ -251,7 +251,7 @@ export class Engine {
 
   // ---------------------------------------------------------------- scenes
 
-  private leaveAll() { this.toJet = false; this.glide = this.yaw = this.pitch = 0; this.trip = null; this.walking = false; this.about = null; this.playing = false; this.mapped = false; this.home = null; }
+  private leaveAll() { this.toJet = false; this.landing = null; this.glide = this.yaw = this.pitch = 0; this.trip = null; this.walking = false; this.about = null; this.playing = false; this.mapped = false; this.home = null; }
   loadScene(id: string) {
     const own = /^system:(\d{1,15})$/.exec(id), place = PLACES.find(p => p.id === id), now = id === JETS.id ? JETS.galaxy : systemOf(id) || own || place ? MILKY_WAY_SCENARIO_ID : id;
     this.history.edit(() => {
@@ -335,6 +335,7 @@ export class Engine {
   }
   /** Stops a flight, or whatever still glides. */
   halt() {
+    this.landing = null;
     if (this.trip) { this.trip = null; this.changed(); }
     const c = this.session.camera;
     c.flyVel = [0, 0, 0]; c.goToFlight = null;
@@ -342,7 +343,7 @@ export class Engine {
   private fly(to: Pose, ball: { centre: V3; radius: number }, name: string, end?: () => void, least?: number) {
     const from = this.pose();
     if (this.session.camera.mode !== 'fly') this.session.setCameraMode('fly');
-    this.about = null; this.walking = false; this.playing = false;
+    this.about = null; this.walking = false; this.playing = false; this.landing = null;
     this.trip = { way: flight(from, to, ball, least), u: 0, frame: this.stage, name, speed: 0, end };
     this.changed();
   }
@@ -401,6 +402,7 @@ export class Engine {
     if (!this.system) this.go('world');
     const near = this.near(), s = near?.s ?? this.sphere(this.world)!, solid = this.solid(s.id), f = this.stage;
     if (!solid) return;
+    if (solid.waits && height < 3e4) { this.land(lat, lon, 3e4); this.landing = [lat, lon, height]; return; }
     const sun = unit(add(this.sunOf(s.position).position, s.position, -1));
     let up: V3;
     if (lat !== undefined && lon !== undefined) { const a = lat * Math.PI / 180, o = lon * Math.PI / 180; up = unit(convertVector([Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)], solid.ground, f) as V3); }
@@ -411,6 +413,8 @@ export class Engine {
     const flat = add(sun, up, -dot(sun, up)), ahead = len(flat) > .05 ? turned(unit(flat), up, 1.1) : unit(cross(up, [0, 0, 1]));
     this.fly({ at: add(s.position, up, s.radiusM + stands + height), rows: facing(add(ahead, up, -.06), up) }, { centre: s.position, radius: s.radiusM + stands }, 'Ground', () => { this.walking = height < 10; }, height);
   }
+  /** Where to land as soon as the heights there are known: until then one comes down to 30 km. */
+  private landing: [lat: number | undefined, lon: number | undefined, height: number] | null = null;
   walk() {
     const n = this.near();
     if (!n || n.height > 4) return this.land();
@@ -504,7 +508,8 @@ export class Engine {
   private step(dt: number, i: FlyInputState, fast: boolean) {
     const n = this.near();
     if (!n) { this.walking = false; return; }
-    const solid = this.solid(n.s.id)!, r = this.rows(), level = (v: V3) => unit(add(v, n.up, -dot(v, n.up)));
+    const solid = this.solid(n.s.id)!; if (solid.waits) return;
+    const r = this.rows(), level = (v: V3) => unit(add(v, n.up, -dot(v, n.up)));
     const go = add(add([0, 0, 0], level([-r[2][0], -r[2][1], -r[2][2]]), i.forward), level(r[0]), i.right), pace = fast ? RUN : PACE;
     this.stride = len(go) > 1e-6 ? pace : 0;
     if (!this.stride && Math.abs(n.height - EYES) < .002) return;
@@ -515,6 +520,7 @@ export class Engine {
   /** One frame of moving. `keys`: what is held, -1 to 1. */
   tick(dt: number, keys: FlyInputState, fast = false): FlyInputState {
     if (this.toJet) this.besideJet();
+    if (this.landing && !this.trip && !this.solid((this.near()?.s ?? this.sphere(this.world))?.id ?? '')?.waits) this.land(...this.landing);
     const c = this.session.camera, held = Math.abs(keys.forward) + Math.abs(keys.right) + Math.abs(keys.up) + Math.abs(keys.roll) > 1e-4;
     if (this.trip) {
       if (held && !this.mapped) this.halt();

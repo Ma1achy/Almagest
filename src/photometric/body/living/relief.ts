@@ -21,6 +21,15 @@ export function globeOf(p: Planet, radiusM: number): Globe {
 export const keyOf = (p: Planet, radiusM: number) => JSON.stringify([radiusM, p.seed, p.gravity, p.water, p.warmth, p.pressure, p.gases, p.day, p.tilt, p.giant, p.rivers]);
 export function hold(k: string, g: Globe): void { made.delete(k); made.set(k, g); if (made.size > 2) made.delete(made.keys().next().value!); }
 export const held = (p: Planet, radiusM: number): Globe | undefined => made.get(keyOf(p, radiusM));
+const without = new Set<string>();
+/** Its map cannot be made: nobody need wait for it. */
+export const giveUp = (k: string) => { without.add(k); };
+/** On the page: this ground's map is still being made, once, by the living planet's worker (living.ts). Its heights are not known until then. */
+export const waitsForMap = (land: { planet?: Planet }, radiusM: number) => !!land.planet && !land.planet.giant && typeof Worker !== 'undefined' && !held(land.planet, radiusM) && !without.has(keyOf(land.planet, radiusM));
+/** The map for a worker that makes something on this ground, under its name: handed over once, before its first job there (takeMap). */
+export interface MapNote { map: string; globe: Globe }
+export function mapNote(land: { planet?: Planet }, radiusM: number): MapNote | null { const globe = land.planet && held(land.planet, radiusM); return globe ? { map: keyOf(land.planet!, radiusM), globe } : null; }
+export const takeMap = (n: MapNote) => hold(n.map, n.globe);
 
 /** Beyond the sheet of land/relief.ts: share of the surface under fresh water and its depth in one number (0 to 0.5: share; to 1: depth, root of it over 60 m), warmth at sea level, rain. */
 export interface LivingSheet extends Sheet { water: Float32Array; warm: Float32Array; rain: Float32Array; damp: Float32Array }

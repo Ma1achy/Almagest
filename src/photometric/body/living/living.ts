@@ -12,7 +12,7 @@ import { reflectance } from '../land/spectra';
 import { airWarmth, depthAt, drops, soaks, takenAt } from './gas';
 import { lapse, type Globe } from './globe';
 import { molar, wet, type Planet } from './record';
-import { hold, held, keyOf } from './relief';
+import { giveUp, hold, held, keyOf } from './relief';
 import { MAP, weatherMap } from './weather';
 import type { LifeJob } from './worker';
 import type { WavePlane } from './waves';
@@ -81,7 +81,7 @@ export class LivingStore {
     if (this.asked === k) return;
     this.asked = k; this.globe = null;
     if (planet.giant) return;
-    this.ask<{ globe: Globe; weather: Uint8Array<ArrayBuffer> }>({ planet, radiusM }).then(({ globe, weather }) => { maps.set(globe, weather); hold(k, globe); if (this.asked === k) { this.globe = globe; this.onMap(); } }).catch((e: unknown) => { this.refused = k; noteFault('The living planet has no map; it is drawn without sea and weather.', String(e)); });
+    this.ask<{ globe: Globe; weather: Uint8Array<ArrayBuffer> }>({ planet, radiusM }).then(({ globe, weather }) => { maps.set(globe, weather); hold(k, globe); if (this.asked === k) { this.globe = globe; this.onMap(); } }).catch((e: unknown) => { this.refused = k; giveUp(k); this.onMap(); noteFault('The living planet has no map; it is drawn without sea and weather.', String(e)); });
   }
 
   write(scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, bands: Bands, clouds: boolean, waves: WavePlane | null): void {

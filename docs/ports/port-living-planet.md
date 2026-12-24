@@ -10,7 +10,7 @@ A planet with sea, weather, air and rivers, or a ball of gas with belts, drawn b
 
 | Follows from the record | File | How |
 |---|---|---|
-| Slow map: sea share, ranges, warmth, wind, rain, cloud cover, rivers, lakes | `globe.ts` | On the processor, once, 1.4 s here. Vapour is carried with the wind for 60 half days; rain after Bretherton 2004; a flood from the sea inward finds every river's way (Barnes 2014) |
+| Slow map: sea share, ranges, warmth, wind, rain, cloud cover, rivers, lakes | `globe.ts` | In the living worker, once, 1.4 s here; the workers of ground and of placing are handed it (`MapNote`). Vapour is carried with the wind for 60 half days; rain after Bretherton 2004; a flood from the sea inward finds every river's way (Barnes 2014) |
 | Pages of ground | `relief.ts` | Same sheets, pages and store as the dry world. Valleys, rivers, lakes, beaches, snow line, leaves by warmth and rain |
 | Weather map and cloud columns | `weather.ts` | In a worker, a state for every half hour of the clock. A moment is the mix of the two states about it by the clock's share (`planet/cloud-blend.wgsl`): nothing of an earlier picture is needed |
 | Cloud passes | `clouds.ts` | `planet/cloud-light`, `cloud-march`, `cloud-resolve` |
@@ -120,7 +120,7 @@ Small tables of parts share one texture with the heat of spheres (`body/tables.t
 - **Sea:** surf also breaks in sheltered shallows. An eye under water sees nothing right.
 - **Rivers** bend, but have no deltas, and their levels step where the coarse map and the fine ground disagree.
 - **Close ground** is smooth: no stones, no plants.
-- **On arrival** a ball changes from its plain colour to its living one when its shader and its map are there. Until the map is there the ground's height for walking is 0.
+- **On arrival** a ball changes from its plain colour to its living one when its shader and its map are there. Until the map is there its heights count as not known: a landing goes down to 30 km and on when the map comes, nobody walks, and no page of ground and no stone is asked for.
 - **Typed from memory (PRIOR):** gas bands, water's and sand's and leaves' reflectance, colours of giants. Good to a factor of two in the bands, no better.
 - Its own warmth on an airless or thin-aired world (`dry`) is the simple climate, not the heat law of `land/heat.ts`.
 
