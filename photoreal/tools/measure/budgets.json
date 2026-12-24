@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "size": { "width": 3024, "height": 1890 },
+  "machines": {
+    "Apple M3 Pro": {
+      "*": { "p95Ms": 16.67, "p99Ms": 16.67, "missShare60": 0.01, "detail": 0.95, "ghost": 0.1 }
+    }
+  }
+}

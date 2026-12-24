@@ -1,3 +1,5 @@
+import { UniverseClock } from '../universe/clock';
+import { MergerTimeline, STAGE_SECONDS } from '../photometric/sim/merger-time';
 import { filmDevice } from '../photometric/film/device';
 import { setFocalLength, optics } from '../rosse-core/optical-zoom';
 import { installIdeal, installLook } from '../graph/observe';
@@ -43,7 +45,6 @@ import { parseSceneConditioning } from '../photometric/scene-conditioning';
 import {
   isDynamicalMergerEnabled,
   MERGER_DEFAULT_MTIME,
-  MERGER_MAX_MTIME,
 } from '../photometric/sim/merger-sim';
 import { REGISTERED_BANDS, SURVEY_PRESETS } from '../photometric/spectra';
 import { CENTRE_UM, channelBand, wavelengthLabel } from '../photometric/physics/spectrum/passband';
@@ -134,6 +135,9 @@ const LIGHT_SECONDS = .45;
 /** All of the display's range at that pace. */
 const LIGHT_ARRIVES = 9;
 
+/** Stages of a merger that pass in a second of play. */
+const TIMELINE_PACE = 2.1;
+
 export class RendererSession {
   readonly params: ProceduralGalaxyParams;
   readonly camera: CameraState;
@@ -156,6 +160,9 @@ export class RendererSession {
   paramsEpoch = 1;
   interactiveScrub = false;
   timelinePlaying = false;
+  /** The universe's time (docs/clock.md). Only a playing timeline moves it yet. */
+  readonly clock = new UniverseClock();
+  readonly merger = new MergerTimeline();
   lastTelemetry: FrameTelemetry | null = null;
   private bootTimes?: {firstFrameMs: number | null; settledMs: number | null};
   private adaptUntil = 0;
@@ -543,9 +550,9 @@ export class RendererSession {
     const params = this.params;
     let timelineMoved = false;
     if (this.timelinePlaying) {
-      let nextT = (params.mTime ?? MERGER_DEFAULT_MTIME) + dtSec * 2.1;
-      if (nextT > MERGER_MAX_MTIME) nextT = 0.0;
-      params.mTime = Number(nextT.toFixed(3));
+      const from = this.clock.now;
+      this.clock.pass(dtSec, TIMELINE_PACE * STAGE_SECONDS);
+      params.mTime = this.merger.play(from, this.clock.now, params.mTime ?? MERGER_DEFAULT_MTIME);
       timelineMoved = true;
       if (isDynamicalMergerEnabled(params)) {
         this.markScrubDirty();

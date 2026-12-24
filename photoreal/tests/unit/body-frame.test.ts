@@ -1,3 +1,4 @@
+import { steps } from '../../src/universe/clock';
 import { describe, expect, it } from 'vitest';
 import { cameraPlace, cameraRotationMatrix, defaultCamera, flyBy, jumped, ride, stepFlyCamera, type CameraState } from '../../src/rosse-core/camera';
 import { MILKY_WAY_KPC_PER_UNIT as K } from '../../src/photometric/milky-way';
@@ -119,13 +120,13 @@ describe('a star system in a frame', () => {
   it('carries a camera on the ground of a turning planet', () => {
     const t = twoSuns(), c = camera(poses(t, K).ground!), was = bodyFrame(t, c, F(t), bands), W = sphere(t, 'world');
     expect(cameraPlace(c, F(t)).frame.id).toBe('two-suns/world/ground');
-    t.timeS = W.spin!.periodS / 4;
+    t.time = steps(W.spin!.periodS / 4);
     ride(c, F(t));
     const now = bodyFrame(t, c, F(t), bands), a = was.eyeKm[row(was, 'world')]!, b = now.eyeKm[row(now, 'world')]!;
     // The ground keeps its place in the picture to a micrometre; the suns have moved.
     expect(Math.hypot(...a.map((x, i) => x - b[i]!))).toBeLessThan(1e-9);
     expect(Math.hypot(...was.eyeKm[row(was, 'sun a')]!.map((x, i) => x - now.eyeKm[row(now, 'sun a')]![i]!))).toBeGreaterThan(1e8);
-    t.timeS = W.spin!.periodS;
+    t.time = steps(W.spin!.periodS);
     ride(c, F(t));
     expect(Math.max(...cameraRotationMatrix(c).map((x, i) => Math.abs(x - cameraRotationMatrix(camera(poses(twoSuns(), K).ground!))[i]!)))).toBeLessThan(1e-9);
   });

@@ -946,7 +946,7 @@ export class RenderResources {
     const bakePipe = this.lease!.scope('Pipeline bakePipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
-        module: device.createShaderModule({ code: bakeTurbulence3dWgsl }),
+        module: device.createShaderModule({ label: 'bake turbulence', code: bakeTurbulence3dWgsl }),
         entryPoint: 'main',
       },
     }));
@@ -969,7 +969,7 @@ export class RenderResources {
     this.lodPipe = this.lease!.scope('Pipeline lodPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
-        module: device.createShaderModule({ code: resolveShaderImports(splatLodWgsl) }),
+        module: device.createShaderModule({ label: 'lod spawn', code: resolveShaderImports(splatLodWgsl) }),
         entryPoint: 'main',
       },
     }));
@@ -977,7 +977,7 @@ export class RenderResources {
     this.cullCountPipe = this.lease!.scope('Pipeline cullCountPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: {
-        module: device.createShaderModule({ code: resolveShaderImports(tileCullCountWgsl) }),
+        module: device.createShaderModule({ label: 'tile cull count', code: resolveShaderImports(tileCullCountWgsl) }),
         entryPoint: 'main',
       },
     }));
@@ -985,6 +985,7 @@ export class RenderResources {
     this.cullReadsLines = false;
 
     const prefixScatterMod = device.createShaderModule({
+      label: 'tile prefix scatter',
       code: resolveShaderImports(tilePrefixScatterWgsl),
     });
     this.clearTilesPipe = this.lease!.scope('Pipeline clearTilesPipe', () => device.createComputePipeline({
@@ -1000,7 +1001,7 @@ export class RenderResources {
       compute: { module: prefixScatterMod, entryPoint: 'scatter_tiles' },
     }));
 
-    const tiles = device.createShaderModule({ code: resolveShaderImports(tileRadiativeRasterWgsl) });
+    const tiles = device.createShaderModule({ label: 'tile raster', code: resolveShaderImports(tileRadiativeRasterWgsl) });
     this.shortSortPipe = this.lease!.scope('Pipeline shortSortPipe', () => device.createComputePipeline({
       layout: 'auto', compute: { module: tiles, entryPoint: 'sort_short' },
     }));
@@ -1016,13 +1017,14 @@ export class RenderResources {
     // WebKit (Safari 26-27, macOS and iOS) cannot specialise one shader module with two
     // values of the same override: after sort_tiles takes RUN_SIZE's default, a spill pipeline
     // from the same module fails with "createComputePipeline failed". A separate module avoids it.
-    const spillTiles = device.createShaderModule({ code: resolveShaderImports(tileRadiativeRasterWgsl) });
+    const spillTiles = device.createShaderModule({ label: 'tile spill', code: resolveShaderImports(tileRadiativeRasterWgsl) });
     this.spillPipe = this.lease!.scope('Pipeline spillPipe', () => device.createComputePipeline({
       layout: 'auto',
       compute: { module: spillTiles, entryPoint: 'spill_tiles', constants: { RUN_SIZE: this.owner.compactSort ? SPILL_RUN_SIZE / 2 : SPILL_RUN_SIZE } },
     }));
 
     const autoExpMod = device.createShaderModule({
+      label: 'auto exposure',
       code: resolveShaderImports(autoExposureHistWgsl),
     });
     this.autoExpHistPipe = this.lease!.scope('Pipeline autoExpHistPipe', () => device.createComputePipeline({
@@ -1034,8 +1036,8 @@ export class RenderResources {
       compute: { module: autoExpMod, entryPoint: 'adapt_auto_exposure' },
     }));
 
-    const skyMod = device.createShaderModule({ code: skyAndLensingShaderCode() });
-    const sceneMod = device.createShaderModule({ code: resolveShaderImports(sceneTiles) });
+    const skyMod = device.createShaderModule({ label: 'sky display', code: skyAndLensingShaderCode() });
+    const sceneMod = device.createShaderModule({ label: 'scene tiles', code: resolveShaderImports(sceneTiles) });
     this.sceneTilesPipe = this.lease!.scope('Pipeline scene tiles', () => device.createComputePipeline({
       layout: 'auto', compute: { module: sceneMod, entryPoint: 'scene_tiles' },
     }));
@@ -2994,6 +2996,7 @@ export class RenderResources {
       obs = {...obs, exposureProgram: 'M', exposureTimeSec: darkShutter(kpc), stackCount: 1};
     }
 
+    this.dustVolume.frameSeconds = snapshot ? Infinity : this.frameSeconds;
     this.rebuildModelIfNeeded(params, paramsEpoch);
     const data = this.currentData!;
 

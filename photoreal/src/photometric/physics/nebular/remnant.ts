@@ -38,6 +38,8 @@ export function opticalUntil(n: number, E = 1) {
 /** H-beta of a cooling shock into gas of density n at v km/s, erg/s/cm^2 (Dopita & Sutherland 1996). */
 export const shockHbeta = (v: number, n: number) => (7.44e-6 * (v / 100) ** 2.41 + (v > 150 ? 9.86e-6 * (v / 100) ** 2.28 : 0)) * n;
 export const HA_PER_HB = 3;
+/** H-alpha of recombining gas for an ionising photon it takes, erg: 0.45 photons of 3.03e-12 erg, case B at 10^4 K. */
+export const HA_PER_PHOTON = 1.37e-12;
 /** [O III] 5007 over H-beta: none below about 80 km/s, about 5 once the shock ionises O+ (100-200 km/s) [A]. */
 export const shockO3 = (v: number) => { const x = Math.min(1, Math.max(0, (v - 80) / 40)); return 5 * x * x * (3 - 2 * x); };
 /** H-alpha of a shock too fast to cool: one photon per five to ten neutral atoms (Heng 2010), 3.03e-12 erg each. */

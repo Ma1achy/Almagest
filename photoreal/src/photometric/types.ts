@@ -184,6 +184,8 @@ export interface ProceduralGalaxyParams {
   enableDiffuseStellar?: boolean;
   enableFractalDust?: boolean;
   enableHiiNebulae?: boolean;
+  /** Remnants, wind shells and planetary nebulae, each drawn as itself (volume/remnants.ts, volume/pn-gpu.ts). On unless false. */
+  smallNebulae?: boolean;
   /** Crafted pillars, globules and lanes in star-forming regions, on top of what the dust gives by itself (physics/nebular/crafted.ts). */
   craftedGas?: boolean;
   /** Star-forming clouds drawn together from the disc's own gas (physics/gas/gather.ts); off: smooth birth clouds added to it. */

@@ -175,12 +175,15 @@ export function splitEncoder(
   submit: (commands: GPUCommandBuffer, kind: 'deposit' | 'march', estimateMs: number, marchPixels: number, band?: BandPart) => void,
 ): {enc: GPUCommandEncoder; cut: SubmitCut} {
   let inner = device.createCommandEncoder();
+  // What is set on the encoder (pass-graph.ts names the passes so) stays on it after a cut. Its methods look for the encoder when they are called.
+  const own = new Map<PropertyKey, unknown>();
   const enc = new Proxy({} as GPUCommandEncoder, {
     get: (_, key) => {
+      if (own.has(key)) return own.get(key);
       const value: unknown = Reflect.get(inner, key, inner);
-      return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(inner) : value;
+      return typeof value === 'function' ? (...args: unknown[]) => (Reflect.get(inner, key, inner) as (...args: unknown[]) => unknown).apply(inner, args) : value;
     },
-    set: (_, key, value) => Reflect.set(inner, key, value, inner),
+    set: (_, key, value) => { own.set(key, value); return true; },
   });
   return {enc, cut: (kind, estimateMs, marchPixels, band) => {
     const commands = inner.finish();

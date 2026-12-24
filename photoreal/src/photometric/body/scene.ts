@@ -2,6 +2,7 @@
  * A star system: spheres that shine and spheres that are lit (docs/planet-architecture.md, step 1). Positions are metres in
  * the system's own frame, on scene axes, in double precision. Colours are not stored: every band's light comes from a temperature.
  */
+import { phase, rate, type Moment } from '../../universe/clock';
 import { PC_PER_KM, childFrame, type Frame } from '../../rosse-core/frames';
 import type { FlightFrames } from '../../rosse-core/camera';
 import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milky-way';
@@ -30,8 +31,8 @@ export interface Sphere {
 }
 export interface BodyScene {
   frame: Frame;
-  /** The moment shown. After a change the camera must `ride` to it (rosse-core/camera.ts). */
-  timeS: number;
+  /** The moment shown, on the universe's clock: what repeats asks for its phase, never for seconds in a double. After a change the camera must `ride` to it (rosse-core/camera.ts). */
+  time: Moment;
   spheres: Sphere[];
   /** Sources whose disc is cut finely: the strongest in the bands in use. The others get few strips. */
   detailed: number;
@@ -67,7 +68,7 @@ function sphereFrame(scene: BodyScene, s: Sphere): Frame {
 /** The frame inside it that turns with the sphere: the ground stands still there. Scene axes are
  * left-handed, so a turn that runs anticlockwise seen from above the pole has a negative angle in them. */
 function groundFrame(scene: BodyScene, s: Sphere, own: Frame): Frame {
-  const { pole, periodS } = s.spin ?? { pole: [0, 0, 1], periodS: Infinity }, t = -2 * Math.PI * (scene.timeS / periodS % 1);
+  const { pole, periodS } = s.spin ?? { pole: [0, 0, 1], periodS: Infinity }, t = -2 * Math.PI * phase(scene.time, rate(periodS));
   const [x, y, z] = pole.map(v => v / Math.hypot(...pole)) as V3, c = Math.cos(t), n = Math.sin(t), k = 1 - c;
   return childFrame(own, { id: `${own.id}/ground`, kind: 'body', unitPc: own.unitPc, radius: Math.min(GROUND * s.radiusM, own.radius),
     rotation: [c + k * x * x, k * x * y + n * z, k * x * z - n * y, k * x * y - n * z, c + k * y * y, k * y * z + n * x, k * x * z + n * y, k * y * z - n * x, c + k * z * z] });
@@ -95,7 +96,7 @@ export function twoSuns(): BodyScene {
   const world: V3 = [1.7 * AU_M, 0, 0], a: V3 = [0.09 * AU_M, 0.1 * AU_M, 0], b: V3 = [-0.18 * AU_M, -0.2 * AU_M, 0];
   // On the line to the first sun: its shadow falls on the world.
   const to = a.map((x, i) => x - world[i]!), d = Math.hypot(...to);
-  return { frame, detailed: 2, timeS: 0, spheres: [
+  return { frame, detailed: 2, time: 0n, spheres: [
     { id: 'sun a', position: a, radiusM: 1.2 * SUN_RADIUS_M, temperatureK: 6500 },
     { id: 'sun b', position: b, radiusM: 1.9 * SUN_RADIUS_M, temperatureK: 4300 },
     { id: 'world', position: world, radiusM: 3.3895e6, temperatureK: 0, albedo: 0.2, air: thinAir, gravity: 3.71,

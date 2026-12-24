@@ -277,7 +277,7 @@ export class DustVolume {
   /** The camera origin the march's points are relative to (cameraFrame). */
   private origin: [number, number, number] = [0, 0, 0];
   private velocity: [number, number, number] = [0, 0, 0];
-  private eyeAt = -1;
+  private seen = false;
   private obsNow: Float32Array | null = null;
   private volNow: Float32Array | null = null;
   private pendingScene: VtSceneInput | null = null;
@@ -331,6 +331,8 @@ export class DustVolume {
   /** A per-filter (uncached) march ran since the last cached one. */
   private filtered = false;
   private halfW = 0;
+  /** Since the last frame, endless for a picture that follows none (renderer.ts frameSeconds). */
+  frameSeconds = Infinity;
   private ahead: [number, number, number] = [0, 0, -1];
   /** Angle from the middle of the frame to its corners, for `pix` between two march pixels. */
   private corner(pix: number) { return Math.atan(0.5 * pix * Math.hypot(this.halfW, this.halfH)); }
@@ -441,9 +443,9 @@ export class DustVolume {
       addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge',
     });
     const C = GPUShaderStage.COMPUTE;
-    const pipe = (code: string) => device.createComputePipeline({
+    const pipe = (code: string, label: string) => device.createComputePipeline({
       layout: 'auto',
-      compute: { module: device.createShaderModule({ code }), entryPoint: 'main' },
+      compute: { module: device.createShaderModule({ code, label }), entryPoint: 'main' },
     });
     const buf = (binding: number, type: GPUBufferBindingType): GPUBindGroupLayoutEntry => ({ binding, visibility: C, buffer: { type } });
     this.spectraLayout = device.createBindGroupLayout({ label: 'stellar spectra', entries: [
@@ -524,7 +526,7 @@ export class DustVolume {
     ] });
     this.bandLayout = device.createBindGroupLayout({ label: 'dust march band', entries: [buf(0, 'uniform')] });
     this.ksBandLayout = device.createBindGroupLayout({ label: 'dust march ks band', entries: [buf(0, 'uniform'), buf(1, 'storage')] });
-    this.spatialPipe = pipe(shaders.spatial);
+    this.spatialPipe = pipe(shaders.spatial, 'dust tent');
     for (let j = 0; j < DV_ACC_FRAMES; j++) {
       const b = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       // cfg: the field filter as a fraction of the step (an eighth on the
@@ -998,15 +1000,12 @@ export class DustVolume {
     this.origin = origin;
     this.vt?.setOrigin(origin);
     // Residency prefetches along the camera's velocity (BRICKS 6.2).
-    const now = performance.now() / 1000;
-    if (this.eyeAt >= 0 && now > this.eyeAt) {
-      const dt = Math.max(now - this.eyeAt, 1 / 240);
-      this.velocity = [0, 1, 2].map(k => (eye[k]! - this.eye[k]!) / dt) as [number, number, number];
-    }
+    const dt = Math.max(this.frameSeconds, 1 / 240);
+    this.velocity = this.seen ? [0, 1, 2].map(k => (eye[k]! - this.eye[k]!) / dt) as [number, number, number] : [0, 0, 0];
     this.eye = [eye[0], eye[1], eye[2]];
     const r = cameraRotationMatrix(camera);
     this.ahead = [-r[6]!, -r[7]!, -r[8]!];
-    this.eyeAt = now;
+    this.seen = true;
     const u = this.clipF32;
     const galE = 1 / Math.max(vol[15] ?? 0.2, 1e-6);
     const e0 = 2 ** Math.ceil(Math.log2(galE * 1.05)) / 2 ** (DV_LEVELS - 1);
@@ -1099,7 +1098,7 @@ export class DustVolume {
       }
       const focal = obs?.[49] ?? 1000;
       const pix = 2 / Math.max(focal, 1e-6);
-      this.vt.encode(enc, this.eye, this.ahead, this.corner(pix), this.velocity, pix, this.vtCount, obs);
+      this.vt.encode(enc, this.eye, this.ahead, this.corner(pix), this.velocity, pix, this.frameSeconds, this.vtCount, obs);
       this.vt.selectIr(enc, layer < 0 ? 0 : layer + 1);
       this.bindTable();
     }

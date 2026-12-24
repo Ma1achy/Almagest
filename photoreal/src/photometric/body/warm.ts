@@ -1,4 +1,5 @@
 /** The heat of whole spheres by place: where their suns stand through a day, and what each place sends out in the bands. The Planck law and one spectrum a substance (Kirchhoff); land/heat.ts keeps the heat. */
+import { steps, type Moment } from '../../universe/clock';
 import { convertVector } from '../../rosse-core/frames';
 import type { Bands } from './frame';
 import { COLUMNS, REGOLITH, ROWS, STEFAN, groundHeat, type Heater, type Soil } from './land/heat';
@@ -16,8 +17,8 @@ export function dayOf(scene: BodyScene, s: Sphere, suns: readonly Sphere[]): Day
   // Which way the ground turns: where the place that has noon has gone a thousandth of a day later.
   let spin = 2 * Math.PI / 1e9;
   if (s.spin) {
-    const ground = (timeS: number) => systemFrames({ ...scene, timeS }).solid.find(x => x.frame.id === `${scene.frame.id}/${s.id}`)!.ground;
-    const moved = convertVector(convertVector(noon, scene.frame, ground(scene.timeS)), ground(scene.timeS + 1e-3 * s.spin.periodS), scene.frame) as V3;
+    const ground = (time: Moment) => systemFrames({ ...scene, time }).solid.find(x => x.frame.id === `${scene.frame.id}/${s.id}`)!.ground;
+    const moved = convertVector(convertVector(noon, scene.frame, ground(scene.time)), ground(scene.time + steps(1e-3 * s.spin.periodS)), scene.frame) as V3;
     spin = Math.sign(dot(moved, side)) * 2 * Math.PI / s.spin.periodS;
   }
   return { pole, noon, side, spin, suns: suns.map((x, k) => {

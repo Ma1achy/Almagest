@@ -1,4 +1,5 @@
 /** Cameras for the built-in star system: in the browser (tools/body/capture.mjs) and in the unit tests. */
+import { filmMoment } from '../../src/universe/clock';
 import { aimCamera, cameraPlace, flyBy, mat3ToQuat, ride, type CameraState, type FlightFrames } from '../../src/rosse-core/camera';
 import { convert, convertVector, settle, type Frame, type FramePosition } from '../../src/rosse-core/frames';
 import { flightFrames } from '../../src/photometric/scene/frames';
@@ -81,7 +82,7 @@ export function flight(scene: BodyScene, k: number, up: V3, legs: number, fps: n
   const at = (offset: V3): FramePosition => ({ frame: ground(), cell: [0, 0, 0], offset });
   const fly = (cam: CameraState, i: number) => {
     const from = i ? convert(at(planned(i - 1)), cameraPlace(cam, frames).frame).offset : null;
-    scene.timeS = i / fps;
+    scene.time = filmMoment(0n, i, 1 / fps);
     frames = flightFrames(k, systemFrames(scene));
     if (!from) {
       cam.flyPos = [...convert(at(planned(0)), frames.scene).offset];
