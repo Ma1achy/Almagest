@@ -15,8 +15,8 @@ export const shareOf = (ink: number) => .06 + .045 * ink;
 export const inkOf = (s: Setup) => { let a = 0; const q = s.page.ink; for (let i = 3; i < q.length; i += 4) a += q[i]!; return a / (q.length / 4); };
 
 /** Draws until the ink on the page is what was asked for. Edges cost what they cost; shade is what gives way. */
-export function drawLand(make: () => Setup, S: LandScene, ink: number = AMOUNT.middle): Setup & { spent: number } {
-  const goal = shareOf(ink); let gain = 1, s = make(); for (let k = 0; k < 4; k++) { s = make(); once(s, S, gain, ink); const spent = inkOf(s); if (Math.abs(spent / goal - 1) < .08 || k === 3) return { ...finish(s), spent }; gain = Math.min(2.5, Math.max(.15, gain * (goal / spent) ** 1.3)); } return { ...s, spent: inkOf(s) };
+export function drawLand(make: () => Setup, S: LandScene, ink: number = AMOUNT.middle, held?: number): Setup & { spent: number; gain: number } {
+  let gain = held ?? 1, s = make(); const goal = shareOf(ink) * s.page.press; if (held) { once(s, S, gain, ink); return { ...finish(s), spent: goal, gain }; } /* in motion the shade must not breathe */ for (let k = 0; k < 4; k++) { s = make(); once(s, S, gain, ink); const spent = inkOf(s); if (Math.abs(spent / goal - 1) < .08 || k === 3) return { ...finish(s), spent, gain }; gain = Math.min(2.5, Math.max(.15, gain * (goal / spent) ** 1.3)); } return { ...s, spent: inkOf(s), gain };
 }
 
 function once(s: Setup, S: LandScene, gain: number, grade: number) {
