@@ -346,6 +346,9 @@ export interface ObsState extends DarkObs {
   displayGainMult?: number;
   /** Meter a view with a star system in it for the galaxy, and let its suns and sunlit ground burn out. */
   exposeForGalaxy?: boolean;
+  /** Three changes to every picture, each on unless set to false, so that before and after can be compared one at a time: exposure and
+   *  display levels follow the light over time; the meter goes by area, so small bright things count less; wide wings round light far above white. */
+  exposureGlide?: boolean; meterByArea?: boolean; farWings?: boolean;
   /** Optional rest-frame narrowband H-alpha line weight blended into R. */
   halphaNarrowbandWeight?: number;
   /** GPU false-colour shader inspection mode (0 = normal photometric). */

@@ -23,7 +23,7 @@ function widened(k: Kernel, radius: number, law: (x: number, y: number) => numbe
 export function mixed(from: KernelMaker, to: KernelMaker, share: number): KernelMaker {
   return (grid, reach) => {
     const a = from(grid, reach), b = to(grid, reach), radius = Math.max(a[0]!.radius, b[0]!.radius);
-    const laws = grid.camera.virtualCamera || grid.supplements?.length ? undefined : wingsOf(grid.camera, grid.survey.wavelengthsUm, grid.pixelScaleArcsec!);
+    const laws = grid.farWings === false || grid.camera.virtualCamera || grid.supplements?.length ? undefined : wingsOf(grid.camera, grid.survey.wavelengthsUm, grid.pixelScaleArcsec!);
     return a.map((k, c) => {
       const law = (x: number, y: number) => laws ? wingAt(laws, x, y, c) : 0, p = widened(k, radius, law).flux, q = widened(b[c]!, radius, law).flux;
       return { radius, flux: p.map((v, i) => v + share * (q[i]! - v)) };

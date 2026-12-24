@@ -329,8 +329,10 @@ fn read_light() {
     // continuously as the frame changes.
     // By area, not by the brightest pixel: `field` is the brightest light that fills a thirtieth of the picture. A sun, a star or a
     // disc smaller than that counts as no more than 3 stops over it, so the land and the galaxy about it keep their say.
-    let field = reading_at(29./30.);
-    let highlight = min(reading_at(.995), field+3.);
+    // times[1].w = 1: by the brightest light and the plain mean instead (obs.meterByArea false), to compare.
+    let plain = u_ae.times[1].w > .5;
+    let field = select(reading_at(29./30.), -1000., plain);
+    let highlight = select(min(reading_at(.995), field+3.), reading_at(.995), plain);
     // Light 12 to 16 stops below the field is black in any picture that shows it, so it has no say: the sky behind a sunlit planet.
     var total = 0.0;
     for (var i=1u; i<AUTO_EXPOSURE_HIST_BINS; i++) { total += seen_beside(i,field); }

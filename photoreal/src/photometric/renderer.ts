@@ -2016,7 +2016,7 @@ export class RenderResources {
       const stackLimit = lens ? limits.maxStack : (area>1 || inSpace) ? 64 : 1;
       ae[23] = program==='Auto' ? stackLimit : 1;
       ae[19] = 0;
-      ae.set([...lens?.exposureIndexRange ?? [100,102400],0,0,0,0,0,0],28);
+      ae.set([...lens?.exposureIndexRange ?? [100,102400],0,0,0,0,0,Number(obs.meterByArea === false)],28);
     }
     if (survey && aeOn) {
       // 7 and 8 use a fixed detector gain. The last state word holds
@@ -2719,6 +2719,7 @@ export class RenderResources {
       {
         supplements,
         bypass: !!dbg || obs.presentMode !== 1,
+        farWings: obs.farWings,
         pixelScaleArcsec: renderGrid(params, effCam, obs).pixelScaleArcsec,
         camera:
           dbg || obs.presentMode !== 1 ? PHYSICAL_CAMERA_PRESETS.ideal_space : this.opticalCamera,
@@ -3682,6 +3683,7 @@ export class RenderResources {
       this.telescope!.prepare(
         {
           pixelScaleArcsec: renderGrid(params, camLocal, obs).pixelScaleArcsec,
+          farWings: obs.farWings,
           camera: this.opticalCamera,
           survey: { id: obs.surveyPreset, bandIds: obs.bandIds, wavelengthsUm: resolveBandWavelengthsUm(linearSceneObs) },
         },

@@ -637,7 +637,7 @@ export class RendererSession {
       this.lastDevelopment = filmDevelopmentMin;
       this.lastTemperature = filmTemperatureC;
     }
-    this.renderer.lightShare = this.lightShare(now, snapshot);
+    this.renderer.lightShare = this.lightShare(now, snapshot || this.obs.exposureGlide === false);
     const tel = this.renderer.render(
       scene,
       this.camera,

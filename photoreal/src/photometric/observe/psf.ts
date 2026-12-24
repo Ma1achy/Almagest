@@ -686,6 +686,8 @@ export type OpticalGrid = Pick<TelescopePreset, 'camera'> & {
   bypass?: boolean;
   /** A monochromatic primary exposure, using the same optics as a line layer. */
   monochromatic?: boolean;
+  /** false: no wide wings round light far above white. */
+  farWings?: boolean;
   pixelScaleArcsec?: number;
   survey: Pick<TelescopePreset['survey'], 'bandIds' | 'wavelengthsUm'> & {id?: import('../types').SurveyPresetId};
   supplements?: readonly { wavelengths: readonly number[]; narrow: boolean }[];

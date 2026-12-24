@@ -20,7 +20,7 @@ struct AutoExposureUniform {
   sky: vec4f,      // xyz background well fractions/s, w stack limit
   timing: vec4f,   // frame interval, read overhead, preferred duration, reads
   // Survey programs: a menu of up to eight frame times (zero = unused).
-  // Photographic programs: times.xy is the lens body's exposure index range.
+  // Photographic programs: times[0].xy is the lens body's exposure index range, times[1].w = 1 meters by the brightest light.
   times: array<vec4f, 2>,
   // Display levels for every program: x = black quantile, y = white
   // quantile, z = white margin (white level / quantile level), w = weight

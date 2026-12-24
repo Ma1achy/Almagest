@@ -435,7 +435,7 @@ export class TelescopePass {
     const kernelScale = deferred ? 2 ** (Math.round(Math.log2(scale) * 64) / 64) : scale;
     const optics = [
       ghost,
-      grid.bypass, grid.monochromatic,
+      grid.bypass, grid.monochromatic, grid.farWings,
       camera.presetId, grid.survey.id,
       camera.aureoleCorePx,
       camera.aureoleEnergyFrac,
@@ -496,7 +496,7 @@ export class TelescopePass {
     if (!draft) this.wanted = undefined;
     this.key = '';
     // A virtual camera has no wings by design, and supplementary filters leave no plane with all the light.
-    if (grid.bypass || camera.virtualCamera || grid.supplements?.length) {
+    if (grid.bypass || grid.farWings === false || camera.virtualCamera || grid.supplements?.length) {
       this.wings?.destroy();
       this.wings = undefined;
     } else {
