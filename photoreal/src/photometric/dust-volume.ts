@@ -283,7 +283,7 @@ export class DustVolume {
   private volNow: Float32Array | null = null;
   private pendingScene: VtSceneInput | null = null;
   /** Telemetry runs: count spans, samples and step caps (VT_FLAG_COUNT). */
-  vtCount = false;
+  vtCount = typeof location !== 'undefined' && new URLSearchParams(location.search).get('vtCount') === '1';
   /** Pages a moving distant camera reads instead of marching. With `on` false the planes and the march are as without them. */
   closure = { ...CLOSURE_DEFAULTS, ...closureQuery() };
   private pages: ClosurePages | null = null;

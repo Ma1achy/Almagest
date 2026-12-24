@@ -173,10 +173,18 @@
   async function settle(q, dev) { for (let now; (now = [...compiles].filter(([, c]) => !c.background)).length;) { await ping(q, dev, true, false); for (const [id] of now) compiles.delete(id); alive() } }
   // Log only (set.log): the march's own counters (buffer 'vt stats') after a dear piece, as they grew since they were last read.
   const books = new Map(); if (set.log) wrap(GPUDevice, 'createBuffer', function (old, d) { const b = old.call(this, d); if (d.label === 'vt stats') books.set(this, { b, size: d.size, was: null, to: null }); return b })
+  /** Said of the tree as it is written: how many prims of each kind lie in its lists, and how long the longest lists are. */
+  const NODE = 20, lists = new Map(); let longest = ''
+  function heardWrite(b, at, copy) {
+    if (b.label === 'vt prims' && copy.byteLength >= 96) { const u = new Uint32Array(copy), n = {}; for (let i = 3; i < u.length; i += 24) n[u[i] & 255] = (n[u[i] & 255] ?? 0) + 1; globalThis.gpuPiece?.(`prims in lists by kind: ${JSON.stringify(n)}`, 0, 0) }
+    if (b.label !== 'vt nodes') return
+    const u = new Uint32Array(copy), first = at / 4; for (let i = 0; i < u.length; i++) if ((first + i) % NODE === 8) lists.set((first + i - 8) / NODE, u[i] >>> 20)
+  }
   async function counters(q, dev, what) {
     const k = books.get(dev); if (!k) return
     k.to ??= call(GPUDevice, 'createBuffer', dev, { size: k.size, usage: 9 }); const e = call(GPUDevice, 'createCommandEncoder', dev); e.copyBufferToBuffer(k.b, 0, k.to, 0, k.size); call(GPUQueue, 'submit', q, [e.finish()])
     await Promise.race([call(GPUBuffer, 'mapAsync', k.to, 1), halted]); const now = [...new Uint32Array(k.to.getMappedRange())]; k.to.unmap()
+    const top = [...lists.values()].sort((x, y) => y - x).slice(0, 12).join(); if (top !== longest) globalThis.gpuPiece?.(`longest lists: ${longest = top}, of ${lists.size} nodes`, 0, 0)
     globalThis.gpuPiece?.(`counters ${what}: ${now.map((x, i) => x - (k.was?.[i] ?? 0)).join()}`, 0, 0); k.was = now
   }
   /** One submission: its own time, less the waiting for others. `what` is said should it be the last. */
@@ -198,7 +206,7 @@
     // Over the limit: was it the others' work that took the time? Asked again at once.
     const ms = Math.max(0.05, all - (all > set.limit ? Math.max(wait, await ping(q, dev, true)) : wait))
     if (set.log) globalThis.gpuPiece?.(flying, +ms.toFixed(2), beside.size)
-    if (set.log && ms > 15) await counters(q, dev, flying)
+    if (set.log && (ms > 15 || lists.size > 1 && / rows (6[4-9]|7\d) to .*ks_(prim|classify)$/.test(flying))) await counters(q, dev, flying)
     if (ms > set.limit) stats.over++
     if (ms > set.limit / 5 || clocks.get(dev).list.length === PIECES) await readClock(q, dev) // the piece is over and has its time
     alive(); return ms
@@ -312,6 +320,7 @@
   wrap(GPUQueue, 'writeBuffer', function (_, b, at, data, from, n) {
     const view = ArrayBuffer.isView(data), size = view ? data.BYTES_PER_ELEMENT ?? 1 : 1, o = (from ?? 0) * size, all = data.byteLength - o
     const start = (view ? data.byteOffset : 0) + o, copy = (view ? data.buffer : data).slice(start, start + (n === undefined ? all : n * size))
+    if (set.log) heardWrite(b, at, copy)
     if (cutting) call(GPUQueue, 'writeBuffer', this, b, at, copy) // a march being cut: all that came before it is done
     else add({ f: () => call(GPUQueue, 'writeBuffer', this, b, at, copy) })
   })
