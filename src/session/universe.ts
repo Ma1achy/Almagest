@@ -31,8 +31,10 @@ export const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'ir
 export const FULL_PX = 14, FOLD = 0.6;
 /** Where scenes that are no record stand unless told: the larger spiral of the scene `group` (universe/scenes.json). */
 export const HOME: Address = { level: 10, cell: [107, 334, 77], path: [0] };
-/** First and last depth asked for, observed r magnitude. Each step shows more; the list's own limit is MOST_GALAXIES. */
+/** Least and last depth asked for, observed r magnitude. Each step shows more; the list's own limit is MOST_GALAXIES. */
 const SHALLOW = 11, DEEPEST = 24;
+/** Depth that shows about twenty galaxies in a cone of this half angle: 55 a square degree to 17.77 (docs/universe-catalogue.md, counts), 10^0.6 more each magnitude. */
+export const firstDepth = (half: number) => Math.max(SHALLOW, Math.min(20, Math.round(17.77 + Math.log10(20 / (55 * 20626.5 * (1 - Math.cos(half)))) / 0.6)));
 /** A question that took longer than this (s) is the last: the next step would take several times as long. */
 const PATIENCE = 60;
 /** Farthest place asked for, Mpc: redshift 10. */
@@ -186,9 +188,11 @@ export class Universe implements SkySource {
     // Turned out of what was asked for, or gone so far that nearer galaxies must have come up.
     const near = old ? Math.min(...this.galaxies().slice(0, 200).map(s => Math.hypot(...between(moved(this.listing!.from, s.at), at)))) : 0;
     const stale = !old || Math.acos(Math.min(1, dot(axis, old.axis))) + half > old.half || Math.hypot(...between(old.from, at)) > Math.max(0.3 * near, 0.02);
-    if (!stale && this.depth > DEEPEST) return;
-    if (stale && old && this.depth > SHALLOW) this.depth = Math.max(SHALLOW, this.last.magnitude);
-    const magnitude = this.depth, wide = Math.min(Math.PI, half * 1.5 + 0.03), t0 = performance.now();
+    if (!stale && this.depth > DEEPEST && Math.abs(Math.log(Math.min(Math.PI, half * 1.5 + 0.002) / old.half)) < 0.3) return;
+    const wide = Math.min(Math.PI, half * 1.5 + 0.002), first = firstDepth(wide), t0 = performance.now();
+    // Another width of field starts anew; the same one keeps the depth it had.
+    if (!old || Math.abs(Math.log(wide / old.half)) > 0.3) this.depth = first; else if (stale) this.depth = Math.max(first, this.last.magnitude);
+    const magnitude = this.depth;
     const cone: Cone = { etaNow: ETA_NOW, s: 1, origin: at, apex: at, axis, cosHalf: Math.cos(wide), chi: [0, FAR], cut: { magnitude } };
     this.asking = true;
     this.pool.look(cone, MOST_GALAXIES).then(async e => {
@@ -292,15 +296,15 @@ export class Universe implements SkySource {
   record(where: Where): Promise<GalaxyRecord> { return this.pool.to(0).record(where.galaxy, ETA_NOW); }
   get travelling() { return !!this.voyage; }
   halt() { this.voyage = null; }
-  /** Flies to a galaxy, wherever it is, and stops before it. */
-  async flyTo(where: Where): Promise<void> {
+  /** Flies to a galaxy, wherever it is, and stops before it. `share`: how much of the way is behind already; 1 is there at once. */
+  async flyTo(where: Where, share = 0): Promise<void> {
     const r = await this.record(where);
     if (this.stopped) return;
     const g = r.galaxy as Galaxy, from = this.eye(), c = this.host.camera, d = Math.hypot(...between(from, r.place)), size = Math.max(1.678 * g.discScale * (1 - g.bulge), g.bulgeRadius) / 1000;
     // Its half-light radius then fills a seventh of the picture's height.
     const stop = Math.max(5 * size, size * cameraFocalPx(c) / (0.15 * c.height)), near = Math.max(0.005, Math.min(d, Math.hypot(...between(this.stage.place, from))));
     if (!(d > stop)) return;
-    this.voyage = { from, to: r.place, near, stop, rows: this.rows(), u: 0, seconds: Math.min(24, 4 + 1.6 * Math.log10(1 + (d / near) * (d / stop))), key: keyOf(where.galaxy) };
+    this.voyage = { from, to: r.place, near, stop, rows: this.rows(), u: share, seconds: Math.min(24, 4 + 1.6 * Math.log10(1 + (d / near) * (d / stop))), key: keyOf(where.galaxy) };
     this.host.markDirty();
   }
   private sail(dt: number) {

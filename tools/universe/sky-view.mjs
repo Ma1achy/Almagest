@@ -1,6 +1,6 @@
 // Views of the engine with the catalogue as its sky, in the software browser.
 //   node tools/universe/sky-view.mjs OUTPUT_DIR SHOTS.json [--root CHECKOUT] [--size 640x400] [--seconds 900]
-// SHOTS: [{ name, scene?, obs?, camera?, universe?: true, depth?, fly?: ADDRESS, still?, steps? }]. One page for all; each shot changes what it names.
+// SHOTS: [{ name, scene?, obs?, camera?, universe?: true, depth?, fly?: ADDRESS, share? }]. One page for all; each shot changes what it names.
 // --sky empties the long marches, whose compiling takes a software browser ten minutes: stars and sky only, for a look at the sky.
 // Writes NAME.png and NAME.json (state, counts of the sky's lists, seconds). Prints what the page says is wrong.
 import { chromium } from '@playwright/test';
@@ -40,6 +40,8 @@ if (bare) {
   });
 }
 let failed = 0;
+// Every half minute, what the page is at.
+const watch = setInterval(() => page.evaluate(() => { const g = window.__galaxySession, t = g?.telemetry(), u = g?.universe?.(); return g && { vt: globalThis.__vtReady, dust: globalThis.__dustFieldReady, adding: t?.dustAccumulating, waiting: t?.waiting, drawn: !!t, sky: u && [u.last.magnitude, u.last.count, u.empty, u.stage?.key] }; }).then(x => console.log(at(), JSON.stringify(x))).catch(() => {}), 30000);
 try {
   await page.goto(`${server.resolvedUrls.local[0]}headless.html?scenario=${shots[0].scene ?? 'spiral'}`);
   await page.waitForFunction(() => window.__galaxySession, null, { polling: 500 });
@@ -55,15 +57,15 @@ try {
     }, s);
     if (s.universe) {
       await page.waitForFunction(depth => { const u = window.__galaxySession.universe(); return u && (u.last.magnitude >= depth || u.trouble || u.depth === Infinity); }, s.depth ?? 12, { polling: 500 });
-      if (s.fly) await page.evaluate(async key => { const u = window.__galaxySession.universe(); await u.flyTo({ galaxy: (([level, x, y, z, ...path]) => ({ level, cell: [x, y, z], path }))(key.split('/').map(Number)) }); }, s.fly);
+      if (s.fly) await page.evaluate(async ([key, share]) => { const u = window.__galaxySession.universe(); await u.flyTo({ galaxy: (([level, x, y, z, ...path]) => ({ level, cell: [x, y, z], path }))(key.split('/').map(Number)) }, share); }, [s.fly, s.share ?? 1]);
       if (s.fly) await page.waitForFunction(() => !window.__galaxySession.universe().travelling, null, { polling: 500 });
     }
     await page.waitForTimeout(800);
-    await page.waitForFunction(() => {
-      const g = window.__galaxySession, ok = globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && g.telemetry()?.dustAccumulating === false, now = performance.now();
+    await page.waitForFunction(bare => {
+      const g = window.__galaxySession, ok = g.telemetry() && (bare || (globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && g.telemetry().dustAccumulating === false)), now = performance.now();
       if (!ok) globalThis.__since = 0; else globalThis.__since ||= now;
       return ok && now - globalThis.__since > 1500;
-    }, null, { polling: 500 });
+    }, bare, { polling: 500 });
     const png = await page.evaluate(async () => {
       await window.__galaxySession.picture();
       const { width, height, data } = await globalThis.__read(document.getElementById('galaxy-canvas')), c = new OffscreenCanvas(width, height);
@@ -76,5 +78,5 @@ try {
     writeFileSync(join(out, s.name + '.json'), JSON.stringify(state, null, 1));
     console.log(s.name, at(), JSON.stringify(state.sky && { ...state.sky, targets: state.sky.targets.slice(0, 5).map(t => [t.key, t.kind, +t.size.toFixed(2), +t.distance.toFixed(3)]) }));
   } catch (e) { failed++; console.log(s.name, 'FAILED', at(), e.message.slice(0, 600)); }
-} finally { await browser.close(); await server.close(); }
+} finally { clearInterval(watch); await browser.close(); await server.close(); }
 process.exit(failed ? 1 : 0);
