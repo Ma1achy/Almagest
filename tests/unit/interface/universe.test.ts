@@ -1,0 +1,67 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { FIRST, Universes, fromFile, randomSeed, readMade, toFile } from '../../../src/ui/universes';
+import { isUniverse, universeOf } from '../../../src/names/universe';
+import { UNIVERSES } from '../../../src/ui/digicam';
+import { rig } from './rig';
+
+/** The page with an engine whose universes are there at once, or fail. */
+function begun(answer: () => Promise<void> = () => Promise.resolve()) {
+  const r = rig(720, 450), asked: [number, string][] = []; r.m.attach(r.engine);
+  // The switch of the page is off for visitors; here it is entered by hand.
+  r.m.universe = r.engine.universePage(r.m, r.m.out.store);
+  Object.assign(r.session, { beginUniverse: (start: string) => { asked.push([r.engine.universe, start]); return answer(); } });
+  r.m.wake(); r.m.open('universe'); const row = (id: string) => r.m.rows().find(x => x.id === id)!;
+  return { ...r, asked, row };
+}
+const settled = () => new Promise(done => setTimeout(done, 10));
+afterEach(() => vi.restoreAllMocks());
+
+it('makes a universe from words, and the same words are the same universe for everybody', async () => {
+  const { m, engine, row, asked } = begun(); expect(m.tabs()).toEqual(['New', 'Saved 1']);
+  expect(row('universe-seed').type!('Rainy  Tuesday')).toBe(true); expect(m.universe!.draft!.seed).toBe(819124411); expect(universeOf('rainy tuesday')).toBe(819124411);
+  row('name').type!('Autumn'); row('start-in').step!(1); row('create').run!(); expect(m.universe!.making).toBe(true); expect(m.told?.text).toBe('Making Autumn'); await settled();
+  expect(asked).toEqual([[819124411, 'barred']]); expect(engine.shelf.list.map(u => [u.name, u.seed, u.start])).toEqual([['Autumn', 819124411, 'barred']]);
+  expect(engine.universe).toBe(819124411); expect(engine.saved().universe).toBe(819124411); expect(m.universe!.making).toBe(false);
+  expect(JSON.stringify(engine.shelf.list)).not.toMatch(/tuesday/i);
+});
+it('says the range for a number that is no universe', () => {
+  const { m, row } = begun(), was = m.universe!.draft?.seed ?? (m.rows(), m.universe!.draft!.seed);
+  for (const t of ['0', '-4', '2147483648']) { expect(row('universe-seed').type!(t)).toBe(false); expect(m.told?.text).toBe('From 1 to 2,147,483,647, or words'); } expect(m.universe!.draft!.seed).toBe(was);
+  for (let i = 0; i < 200; i++) expect(isUniverse(randomSeed())).toBe(true);
+});
+it('stays where it was when a universe cannot be made', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { m, engine, row } = begun(() => Promise.reject(new Error('Nothing like that within reach'))), was = engine.saved().hash;
+  m.rows(); row('create').run!(); await settled(); expect(engine.saved().hash).toBe(was); expect(engine.universe).toBe(1); expect(engine.shelf.list).toEqual([]); expect(m.told).toMatchObject({ colour: 'amber' });
+});
+it('comes back to the last place of a saved universe, and pictures lead into theirs', async () => {
+  const { m, engine, row, asked } = begun(); m.rows(); m.universe!.draft!.seed = 20713; row('create').run!(); await settled(); m.universe!.stamp(); const kept = engine.saved();
+  m.open('made', { slot: '0' }); row('enter').run!(); await settled(); expect(engine.universe).toBe(1); expect(asked).toHaveLength(2);
+  m.open('made', { slot: '1' }); row('enter').run!(); await settled(); expect(engine.universe).toBe(20713); expect(asked).toHaveLength(2);
+  engine.begin(1, 'spiral'); expect(engine.restore(kept)).toBe(true); expect(engine.universe).toBe(20713);
+});
+it('asks before it deletes, and leaves the pictures of a copy with the same seed', async () => {
+  const { m, engine, row } = begun(), dropped: number[] = []; m.out.dropPicture = id => { dropped.push(id); };
+  const a = engine.shelf.add({ name: 'A', seed: 7, start: 'spiral' }), v = engine.saved(); m.pictures = [{ ...v, id: 1, universe: 7 }, { ...v, id: 2 }];
+  m.open('universe', { tab: 1 }); m.open('made', { slot: String(a.id) }, true); row('copy-made').run!(); const copy = Number(m.page!.slot); expect(copy).not.toBe(a.id);
+  row('delete-made').run!(); expect(row('delete-made').text).toBe('Sure?'); row('delete-made').run!(); expect(dropped).toEqual([]); expect(engine.shelf.list.map(u => u.id)).toEqual([a.id]);
+  m.open('made', { slot: String(a.id) }); row('delete-made').run!(); expect(row('delete-made').text).toBe('With 1 picture?'); row('delete-made').run!(); expect(dropped).toEqual([1]); expect(m.pictures.map(p => p.id)).toEqual([2]);
+  m.open('made', { slot: String(FIRST.id) }); expect(m.rows().map(r => r.id)).toEqual(['enter', 'copy-made', 'made-file']);
+});
+it('goes through a file without date and name of the place, and takes nothing that is no universe', () => {
+  const { m, engine } = begun(), made = engine.shelf.add({ name: 'Long night', seed: 99, start: 'void', last: { ...engine.saved(), name: 'My garden', when: 1.7e12 } }), json = toFile(made);
+  expect(json).not.toMatch(/garden|1700000000000|"when"/); expect(fromFile(json)).toMatchObject({ name: 'Long night', seed: 99, start: 'void', last: { hash: made.last!.hash } });
+  for (const bad of ['', '{}', '[1]', 'null', '{"almagest":"universe","name":"x","seed":0}', '{"almagest":"universe","seed":5}']) { expect(fromFile(bad)).toBeNull(); expect(m.universe!.take(bad)).toBe(false); }
+  expect(m.universe!.take(json)).toBe(true); expect(m.page).toMatchObject({ id: 'made' }); expect(engine.shelf.list).toHaveLength(2);
+});
+it('keeps its shelf, and reads a broken one as far as it can', () => {
+  const kept = new Map<string, string>(), store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } }, u = new Universes(store); u.add({ name: 'A', seed: 5, start: 'cluster' });
+  expect(new Universes(store).list).toEqual(u.list); kept.set('almagest.universes', '[{"name":"B","seed":6,"start":"nowhere"},{"seed":-1},7]'); expect(new Universes(store).list).toEqual([{ id: 1, name: 'B', seed: 6, start: 'spiral' }]);
+  kept.set('almagest.universes', '{'); expect(new Universes(store).list).toEqual([]); expect(readMade({ name: 'x', seed: 2 ** 31 })).toBeNull();
+});
+it('leads nowhere when the page is left out', () => {
+  const { m, engine } = begun(); expect(m.found('universe').some(r => r.id === 'universe')).toBe(true); m.open('places', { tab: 1 }); expect(m.rows()[0]!.id).toBe('universe');
+  m.universe = null; m.touch(); expect(m.rows().some(r => r.id === 'universe')).toBe(false); expect(m.found('universe').some(r => r.id === 'universe')).toBe(false);
+  m.open('universe'); expect(m.rows()).toEqual([]); expect(engine.shelf.list).toEqual([]);
+});
+it('is there for visitors only when the switch says so', () => { const { m, engine } = rig(720, 450); m.attach(engine); expect(!!m.universe).toBe(UNIVERSES); });

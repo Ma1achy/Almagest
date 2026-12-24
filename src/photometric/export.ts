@@ -4,6 +4,7 @@ import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-mode
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from '../core/camera-state';
 import { luminosityDistanceMpc } from './scene/cosmology';
 import { galaxyScale } from './scene/units';
+import { USUAL_UNIVERSE, isUniverse } from '../names/universe';
 import type { CameraState, GoToFlightState } from '../core/camera';
 import type {
   DebugOverlayConfig,
@@ -44,7 +45,7 @@ const observationFields = [
   'exposureScale', 'enableDust', 'presentMode', 'viewSurveyMode', 'telescopeOptics',
   'provenanceFilter', 'dustStepsPerSlab', 'displayGainMult', 'halphaNarrowbandWeight', 'shaderDebugMode',
   'darkMatter', 'darkMatterMix', 'darkMatterRange', 'darkMatterQuantity', 'darkMatterPlace', 'darkMatterClumps', 'darkMatterGas', 'darkMatterLegend', 'darkMatterExposure',
-  'enableDeepField', 'deepFieldDensity', 'universeSky', 'universeAt', 'enableForegroundStars', 'spikeMode',
+  'enableDeepField', 'deepFieldDensity', 'universeSky', 'universeSeed', 'universeAt', 'enableForegroundStars', 'spikeMode',
   'enableLensing', 'einsteinRadius', 'lensAxisRatioQ', 'lensCoreRadius', 'lensPaDeg', 'shearGamma',
   'shearPhiDeg', 'enableLensedSource', 'sourceOffsetX', 'sourceOffsetY', 'sourceScale', 'sourceRedshiftZ',
   'lensMode', 'lensLock', 'cirrusStrength', 'artefactMode', 'ccdBleed', 'luptonQ', 'pressProcessing', 'compactBackground',
@@ -196,6 +197,8 @@ export function decodeStateFromHash(hash: string): PersistentGalaxyState | null 
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const parsed = parseGalaxyState(new TextDecoder().decode(bytes));
+    // A link is a stranger's: what is no seed of a universe names the usual one, which is never written.
+    if (parsed?.obs && (!isUniverse(parsed.obs.universeSeed) || parsed.obs.universeSeed === USUAL_UNIVERSE)) delete parsed.obs.universeSeed;
     return parsed?.version === 'galaxy-jepa-s0-v2' ||
       parsed?.version === 'galaxy-jepa-s0-v3' ||
       parsed?.version === 'galaxy-jepa-s0-v4' ||

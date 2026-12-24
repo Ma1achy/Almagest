@@ -47,6 +47,7 @@ export function paint(d: Dots, m: Digicam): Laid {
   }
   const begun = laid.zones.length;
   if (m.fresh && m.awake && (!m.page || m.page.id === 'edit') && !e?.mapped) fresh(d, m, f, laid);
+  const shown = !e?.mapped && m.awake ? m.universe?.shown() : null; if (shown && f.H >= 330 && !f.narrow) universe(d, f, shown);
   const listed = laid.zones.length;
   if (m.page && (m.page.id === 'picture' || m.page.id === 'share')) {
     for (const [X, Y, a, b] of [[12, 12, 1, 1], [f.W - 13, 12, -1, 1], [12, f.H - 13, 1, -1], [f.W - 13, f.H - 13, -1, -1]] as const) { d.line(X, Y, X + 10 * a, Y, WHITE); d.line(X, Y, X, Y + 10 * b, WHITE); }
@@ -284,6 +285,13 @@ function album(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: nu
       z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x, y, w, h, on: r.chosen ?? on, act: () => { const again = m.page!.row === i; m.choose(i); if (again || r.chosen !== undefined) m.press('set'); } });
     });
   });
+}
+/** Of the universe that is lit: its last picture, its name, the last place and how many pictures there are. */
+function universe(d: Dots, f: Frame, u: NonNullable<ReturnType<NonNullable<Digicam['universe']>['shown']>>) {
+  const x = 25, y = f.H - 76, w = 77, h = 48, X = u.small ? x + w + 5 : x, n = u.pictures;
+  if (u.small?.small) { d.insets.push({ image: u.small.small, x: x + 1, y: y + 1, w: w - 2, h: h - 2 }); d.frame(x, y, w, h, WHITE); }
+  d.text(fit(u.made.name, 150), X, y + 27, GREEN);
+  d.text(fit([u.last, n ? n + (n > 1 ? ' pictures' : ' picture') : ''].filter(Boolean).join(', '), 150), X, y + 39);
 }
 /** The picture just taken, small at the lower left with how its light is spread, its number and its time. */
 function fresh(d: Dots, m: Digicam, f: Frame, laid: Laid) {

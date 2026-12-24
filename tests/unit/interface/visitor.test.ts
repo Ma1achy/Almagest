@@ -69,6 +69,8 @@ it.runIf(!!process.env.SHEETS)('draws its states', () => {
     m.act('map'); g.run(20); shot('map-world'); engine.toStep(1); g.run(20); shot('map-system'); m.press('right'); shot('map-pick'); m.act('map'); g.run(20);
     const view = engine.saved(); m.pictures = Array.from({ length: 11 }, (_, i) => ({ ...view, id: 11 - i, name: ['Spiral', 'Two suns', 'Ice world'][i % 3]!, when: 1.7e12 + i * 2e7, light: Array.from({ length: 24 }, (_, k) => Math.exp(-k / 6)) }));
     m.page = null; m.mode = 'orbit'; m.wake(); m.fresh = m.pictures[0]!; shot('fresh'); m.act('camera'); shot('taken'); m.mode = 'orbit'; m.fresh = null; m.act('places'); shot('album'); m.page!.sub = 1; shot('album-day'); m.view(m.pictures[1]!); shot('picture'); m.press('up'); shot('share'); m.page = null;
+    m.universe ??= engine.universePage(m); engine.shelf.add({ name: 'Long night', seed: 819124411, start: 'spiral', last: { ...view, name: 'Two suns' } }); engine.shelf.add({ name: 'Winter', seed: 20713, start: 'void' }); m.pictures = m.pictures.map((p, i) => i < 3 ? { ...p, universe: 819124411 } : p); m.universe!.draft = { name: 'Winter', seed: 20713, words: '', start: 'spiral' };
+    m.open('universe'); m.move(1); shot('universe-new'); m.tab(0, 1); m.press('down'); m.press('down'); shot('universe-saved'); m.press('set'); m.move(4); m.press('set'); shot('universe-one'); m.page = null;
     m.fault = { text: 'This browser has no WebGPU. Safari 26, Chrome or Edge can show this.', retry() {} }; shot('fault');
   }
 }, 300000);

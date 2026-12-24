@@ -29,7 +29,7 @@ export function startInterface(script = ''): Interface {
   let store: Storage | undefined;
   try { store = localStorage; } catch { /* not allowed here */ }
   const pick = document.createElement('input');
-  pick.type = 'file'; pick.accept = 'image/png'; pick.hidden = true; pick.ariaLabel = 'Open a picture'; root.append(pick);
+  pick.type = 'file'; pick.accept = 'image/png,application/json,.json'; pick.hidden = true; pick.ariaLabel = 'Open a file'; root.append(pick);
   // A kept picture that is opened fills the window, under the interface; the scene goes on behind it.
   const shown = document.createElement('img'); shown.className = 'shown'; shown.alt = ''; shown.draggable = false; shown.hidden = true;
   const digicam: Digicam = new Digicam({
@@ -57,12 +57,14 @@ export function startInterface(script = ''): Interface {
   const glass = new Glass(root, scene, digicam);
   const take = async (file: File | undefined) => {
     if (!file) return;
+    if (/\.json$/i.test(file.name) || file.type === 'application/json') { if (file.size > 2 ** 22 || !digicam.universe?.take(await file.text())) digicam.tell('No universe in this file', 'amber'); glass.ask(); return; }
     const place = await readPlace(file).catch((e: unknown) => { console.error(e); return null; });
     if (place && digicam.engine) digicam.openPicture(place); else digicam.tell(place ? 'Not ready yet' : 'No place in this picture', 'amber');
     glass.ask();
   };
   const open = (file: File | undefined) => { take(file).catch((e: unknown) => { console.error(e); digicam.tell('That picture did not open', 'amber'); glass.ask(); }); };
   pick.onchange = () => { open(pick.files?.[0]); pick.value = ''; };
+  addEventListener('pagehide', () => digicam.universe?.stamp());
   addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); if (digicam.told?.text !== 'Drop it here') { digicam.wake(); digicam.tell('Drop it here', 'green'); glass.ask(); } } });
   addEventListener('drop', e => { if (e.dataTransfer?.files.length) { e.preventDefault(); open(e.dataTransfer.files[0]); } });
   void album.all().then(list => { digicam.pictures = [...digicam.pictures, ...list]; digicam.touch(); glass.ask(); }, (e: unknown) => { console.error(e); digicam.tell('The kept pictures did not open', 'amber', 6000); glass.ask(); });
