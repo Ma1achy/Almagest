@@ -83,6 +83,7 @@ it('a careful frame sends each pass once, alone', async () => {
   const { frame, broken, device, gpu } = await world(); await frame(); broken.add('look');
   await frame(); await frame();
   expect(gpu.faults.passesOut).toEqual(['look']);
+  expect(await frame()).toContain('fill');  // the refusal had the bricks forgotten: they are filled once more
   expect(await frame()).toEqual(['cull', 'march', 'compose-display']); expect(device.ran.filter(p => p.length)).toHaveLength(3);
 });
 
