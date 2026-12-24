@@ -3,12 +3,17 @@ export class Ranges {
   private free: { first: number; n: number }[] = [];
   end = 0;
 
-  take(n: number): number {
-    const i = this.free.findIndex(f => f.n >= n);
-    if (i < 0) return (this.end += n) - n;
-    const f = this.free[i]!, first = f.first;
-    f.first += n; f.n -= n;
-    if (!f.n) this.free.splice(i, 1);
+  /** A run of `n` that begins at `least` or later. */
+  take(n: number, least = 0): number {
+    const i = this.free.findIndex(f => f.first + f.n - Math.max(f.first, least) >= n);
+    if (i < 0) {
+      const first = Math.max(this.end, least), skipped = first - this.end, from = this.end;
+      this.end = first + n;
+      this.give(from, skipped);
+      return first;
+    }
+    const f = this.free[i]!, first = Math.max(f.first, least), after = f.first + f.n - first - n, before = first - f.first;
+    this.free.splice(i, 1, ...before ? [{ first: f.first, n: before }] : [], ...after ? [{ first: first + n, n: after }] : []);
     return first;
   }
 

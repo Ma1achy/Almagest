@@ -26,6 +26,8 @@ it('hands runs out again, joined with their neighbours', () => {
   expect([a, b, c, r.end]).toEqual([0, 8, 16, 24]);
   r.give(a, 8); r.give(b, 8);
   expect(r.take(12)).toBe(0); expect(r.take(4)).toBe(12); expect(r.take(1)).toBe(24); expect(r.end).toBe(25);
+  const s = new Ranges(); s.take(16); s.give(0, 16);
+  expect([s.take(8, 1), s.take(1), s.take(7), s.take(4, 30), s.take(5)]).toEqual([1, 0, 9, 30, 16]);
 });
 
 it('gives the nodes and bricks of a removed galaxy to the next, and leaves the others as they are', () => {
@@ -50,4 +52,23 @@ it('gives the nodes and bricks of a removed galaxy to the next, and leaves the o
   uploadNodes(gpu.queue, null!, tree);
   for (const n of [...nodesOf(again), ...kept]) expect([...gpu.words.subarray(n * VT_NODE_WORDS, (n + 1) * VT_NODE_WORDS)]).toEqual(words([n])[0]);
   expect(tree.renewed.size + tree.dirty.size).toBe(0);
+});
+
+it('never gives a dividing node the first node for a child: 0 means none', () => {
+  const tree = new VtTree(), { pool, held } = bricks(), res = new VtResidency(tree, pool, 6);
+  const see = (i: number, pix: number, frame: number) => res.select(i, all, [{ eye: [.3, .2, .1], pix }], { frame });
+  const a = tree.addSystem(box(2)), b = tree.addSystem(box(3));
+  see(a, .1, 1); see(b, .1, 1);
+  const first = [...tree.nodesOf(b)].length, freed = [...tree.nodesOf(a)].length;
+  res.drop(a); tree.removeSystem(a);
+  // The other galaxy divides while the place is free.
+  const count = tree.count; see(b, .02, 2);
+  const nodes = [...tree.nodesOf(b)], divided = nodes.filter(n => tree.word(n, VtNodeWord.child));
+  expect(nodes.length).toBeGreaterThan(first); expect(nodes).not.toContain(0); expect(new Set(nodes).size).toBe(nodes.length);
+  // Every node with a brick is found, and each but the roots has a parent that names it.
+  expect(nodes.filter(n => res.slotOf(n)).length).toBe(held.size);
+  for (const n of divided) for (let o = 0; o < 8; o++) expect(tree.word(tree.word(n, VtNodeWord.child) + o, VtNodeWord.levelParent) >>> 8).toBe(n);
+  // Seen again from the same place, nothing is divided anew; and the free run was used, but for its first node.
+  const made = tree.made; see(b, .02, 3); expect(tree.made).toBe(made);
+  expect(tree.count - count).toBeLessThan(nodes.length - first); expect(freed).toBeGreaterThan(8);
 });

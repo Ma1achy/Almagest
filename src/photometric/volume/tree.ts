@@ -47,8 +47,8 @@ export class VtTree {
     next.set(this.nodes);
     this.nodes = next;
   }
-  private take(n: number): number {
-    const first = this.runs.take(n);
+  private take(n: number, least = 0): number {
+    const first = this.runs.take(n, least);
     this.made += n;
     this.grow(this.count);
     return first;
@@ -181,7 +181,8 @@ export class VtTree {
 
   private kids(n: number): number {
     if (this.word(n, VtNodeWord.sumChild)) return this.word(n, VtNodeWord.sumChild);
-    const first = this.take(8);
+    // A child's number of 0 means none, here and in the shaders: only a root grid may begin with the first node.
+    const first = this.take(8, 1);
     const [x, y, z] = this.cell(n), l = this.level(n) + 1;
     for (let o = 0; o < 8; o++) this.init(first + o, l, 2 * x + (o & 1), 2 * y + ((o >> 1) & 1), 2 * z + ((o >> 2) & 1), n);
     return first;
