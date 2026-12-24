@@ -18,7 +18,7 @@ export const SLIM = .85;
 /** Pixels across for a mark, from its own number: the same at every distance but for a small share of nearness. */
 export function markOf(id: number, big: number, near: number, pen: number): { form: 0 | 1 | 2; size: number; ink: number } {
   const v = unit(id, 30), u = unit(id, 20), form = big && v < .035 || v > .988 ? 2 : big && v < .12 ? 1 : 0;
-  const size = pen * near * (form === 2 ? 11 + 9 * u * u : form === 1 ? 7 + 6 * u : 2.1 + 2.3 * u ** 2.5); return { form, size, ink: size * size * (form === 2 ? .16 : form === 1 ? .32 : .62) };
+  const size = pen * near * (form === 2 ? 11 + 9 * u * u : form === 1 ? 7 + 6 * u : 2.2 + 4.6 * u ** 4); return { form, size, ink: size * size * (form === 2 ? .16 : form === 1 ? .32 : .62) };
 }
 export const nearness = (home: number, depth: number) => Math.min(1.35, Math.max(.75, home / depth));
 
