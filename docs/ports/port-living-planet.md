@@ -54,6 +54,7 @@ Nothing may pop. Loose stones are bodies near the eye (`src/kinds/loose-stones`)
 - `broken`, 0 to 1, comes from the field `land.matter`, the number the placing reads (`src/engine/fields/near.ts`).
 - The share of ground under stones between d/2 and d wide is `share(d, k)` in `src/kinds/loose-stones/index.ts`, with k = 0.02 + 0.18 `broken`, times the setting `amount`, for d = 4, 2, 1, 0.5, 0.25 and 0.125 m.
 - For each width whose stones are not drawn as bodies, mix the rock into the ground by that share, colour and roughness: `matter_over(ground, rock, share)`. The bodies sink away between 0.48 and 1 of 450 d; the ground's share comes up over the same stretch.
-- Which cells are filled comes from the spine as a small list, so that stones and ground are never both missing or both there.
+- Which cells are filled says `carried_there(layer: u32, face: u32, uv: vec2f) -> bool` in `src/engine/light/view.wgsl`: layer 0 is stones of 4 m, each further one half as wide, 5 the last; `face` and `uv` (-1 to 1) of the cube as in `land/cube.ts`. True: the bodies stand there, and the ground carries nothing of that width within their reach. It turns true when a cell is filled; its stones then grow in over 0.8 s, and the ground's share must go down over the same time. False also on another face of the cube than the eye's, and where stones are switched off.
+- It lies in the sun view's own uniform, so there is no new binding. That buffer is 976 bytes, and `SunView` has a last member `carried`: a shader that writes the struct by hand needs it too.
 
 The air: `airFor(sphere, bands, ground)` in `body/pass.ts` (from the spine) is the one way to the tables. `airNow` goes in there after `??`.
