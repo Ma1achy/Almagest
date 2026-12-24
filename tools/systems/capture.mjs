@@ -1,14 +1,16 @@
 // Star systems from seeds in the real engine, without a page: SOFT=1 node tools/systems/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, seed, spec? (mass, age, metals, stars), edits? (as in the link), most?, days? (of the clock), at? (id of a body), radii? (from its middle), side? (degrees from its sun's direction),
 //   up? (degrees over its orbit), fov?, look? (id of another body to look at), from? (m on the system's axes, with look), obs?, wait? (s for land), read? (an expression for the line printed)}.
+// The galaxy's march takes many minutes to compile in software: unless WHOLE=1 its long shaders get an empty body, so the sky shows stars but no glow or dust.
 // All jobs share one page, so the shaders are made once. Prints a JSON line a job.
 import { chromium } from '@playwright/test';
-import { createServer } from 'vite';
+import { createServer, transformWithEsbuild } from 'vite';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '../free-port.mjs';
 import { handMarch } from '../gpu-safe/hook.mjs';
+import { wgslSkeleton } from '../wgsl-skeleton.mjs';
 import { openBrowser } from '../soft-browser.mjs';
 
 const [out, jobFile, size = '640x400'] = process.argv.slice(2), [width, height] = size.split('x').map(Number);
@@ -23,11 +25,20 @@ try {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   page.on('pageerror', e => { bad++; console.error('page', e.message); });
   page.on('console', m => { if (['error', 'warning'].includes(m.type()) && !m.text().includes('404')) { if (m.type() === 'error') bad++; console.error(m.text().slice(0, 1500)); } });
+  // Without a chip the first frame on a canvas loses the device: it goes into a texture (src/measure/offscreen.ts).
+  const own = fileURLToPath(new URL('../../src/measure/offscreen.ts', import.meta.url)), { code } = await transformWithEsbuild(readFileSync(own, 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
+  await page.addInitScript(`${code}\nglobalThis.__offscreen = __offscreen; __offscreen.drawOffscreen();`);
+  if (process.env.WHOLE !== '1') await page.addInitScript(`(() => { const skeleton = ${wgslSkeleton.toString()}, D = GPUDevice.prototype, make = D.createShaderModule, sources = new WeakMap();
+    D.createShaderModule = function (d) { const m = make.call(this, d); sources.set(m, d.code); return m; };
+    for (const name of ['createComputePipeline', 'createComputePipelineAsync']) { const real = D[name]; D[name] = function (d) {
+      const source = sources.get(d.compute.module), entry = d.compute.entryPoint ?? /@compute[\\s\\S]*?fn\\s+(\\w+)/.exec(source)?.[1], s = d.layout !== 'auto' || /^starlight|^layer front/.test(d.label ?? '') ? skeleton(source, entry) : null;
+      if (s && s.calls > 6000 && !/^body trace/.test(d.label ?? '')) { (globalThis.__empty ??= []).push(d.label + ' ' + entry); d = { label: d.label, layout: d.layout, compute: { ...d.compute, module: make.call(this, { code: s.code }), entryPoint: entry } }; }
+      return real.call(this, d); }; } })()`);
   await page.addInitScript(() => { const wait = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 ? 1e6 : ms, ...a); });
   await page.goto(server.resolvedUrls.local[0] + 'headless.html?submitBudgetMs=50&scenario=milky_way', { timeout: 120000 });
   await page.waitForFunction(() => window.__galaxySession, null, { timeout: 180000 });
   const ready = () => page.waitForFunction(() => { const s = window.__galaxySession, t = s.telemetry(), now = performance.now();
-    const ok = (!globalThis.__scene || s.renderer.bodyReady !== false) && globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && globalThis.__landReady !== false && t?.dustAccumulating === false && !t.opticsPending;
+    const ok = !s.renderer.resources?.body?.ringsWaited && globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && globalThis.__landReady !== false && t?.dustAccumulating === false && !t.opticsPending;
     if (!ok) globalThis.__since = 0; else globalThis.__since ||= now; return ok && now - globalThis.__since > 1500; }, null, { timeout: 400000, polling: 250 });
   for (const job of JSON.parse(readFileSync(jobFile, 'utf8'))) {
     const t0 = Date.now(); let note = '';
@@ -52,7 +63,7 @@ try {
         return { bodies: scene.spheres.length, land: scene.spheres.filter(x => x.land).map(x => x.id), of: sys.bodies.length };
       }, job);
       await ready().catch(() => { note = 'not ready'; });
-      writeFileSync(join(out, `${job.id}.png`), Buffer.from(await page.evaluate(() => window.__galaxySession.picture()), 'base64'));
+      writeFileSync(join(out, `${job.id}.png`), Buffer.from(await page.evaluate(async () => { await window.__galaxySession.picture(); const p = await globalThis.__offscreen.readOffscreen(document.getElementById('galaxy-canvas')), to = new OffscreenCanvas(p.width, p.height); to.getContext('2d').putImageData(new ImageData(p.data, p.width, p.height), 0, 0); const b = new Uint8Array(await (await to.convertToBlob({ type: 'image/png' })).arrayBuffer()); let t = ''; for (let i = 0; i < b.length; i += 8192) t += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(t); }), 'base64'));
       console.log(JSON.stringify({ id: job.id, ...info, note, s: Math.round((Date.now() - t0) / 1000), ...job.read && { read: await page.evaluate(job.read) } }));
     } catch (e) { bad++; console.log(job.id, 'FAILED', e.message.slice(0, 1500)); }
   }

@@ -9,6 +9,7 @@ import { galacticDirection, SUN_POSITION, MILKY_WAY_KPC_PER_UNIT } from '../milk
 import { sceneFrame } from '../scene/frames';
 import { thinAir, type Air } from './air';
 import type { V3 } from './light';
+import type { Ring } from '../../universe/systems/record';
 import { finestLevel } from './land/cube';
 import { groundHeight, world, type Land } from './land/relief';
 
@@ -28,6 +29,8 @@ export interface Sphere {
   land?: Land;
   /** Its air, held by this gravity (m s-2). */
   air?: Air; gravity?: number;
+  /** Flat rings about its equator, with the temperature of their grains (ring.ts). */
+  ring?: Ring & { kelvin: number };
   /** Turning about `pole` (system axes) once in `periodS`. */
   spin?: { pole: V3; periodS: number; /** Its own axes now, as rows on the system's: given where the clock alone does not say them (system.ts). */ axes?: number[]; /** Which way it turns about them: the sign of `Day.spin`. */ way?: 1 | -1 };
 }

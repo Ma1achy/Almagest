@@ -67,7 +67,7 @@ export function systemFrame(s: StarSystem, scene: Frame, offset: V3, id = `syste
 
 const len = (v: readonly number[]) => Math.sqrt(v[0]! * v[0]! + v[1]! * v[1]! + v[2]! * v[2]!);
 /** What is in the picture at `time` for an eye at `eye` (m on the system's axes; none: by their own light alone). */
-export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null, most = MOST): BodyScene {
+export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null, most = MOST, kept?: string): BodyScene {
   const where = places(s, time), suns = s.bodies.filter(b => b.kind === 'star'), pos = (id: string) => flip(where.get(id)!);
   const far = (b: Body) => { const p = pos(b.id); return eye ? len([p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]]) : AU_M; };
   const all = s.bodies.filter(b => b.kind !== 'star').map(b => {
@@ -75,7 +75,7 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null
     return { b, d, size: b.radius / d, light: lit * (b.radius / d) ** 2 };
   }).sort((x, y) => Number(y.size > .01) - Number(x.size > .01) || y.light - x.light || (x.b.id < y.b.id ? -1 : 1));
   // The ball that is nearest by its own size is never left out: the camera may stand in its frame.
-  const near = [...all].sort((x, y) => y.size - x.size), rest = [...near.slice(0, 1), ...all.filter(x => x !== near[0])].slice(0, Math.max(1, Math.min(most, MOST_EVER) - suns.length)), landed = new Set(near.filter(x => rest.includes(x))
+  const near = [...all].sort((x, y) => y.size - x.size), first = near.filter((x, i) => !i || x.b.id === kept), rest = [...first, ...all.filter(x => !first.includes(x))].slice(0, Math.max(1, Math.min(most, MOST_EVER) - suns.length)), landed = new Set(near.filter(x => rest.includes(x))
     .filter(x => x.b.make === 'rock' && x.b.radius > 2.5e5 && x.d < LAND_RADII * x.b.radius).slice(0, LANDS).map(x => x.b)), airy = near.find(x => rest.includes(x) && x.d < 3 * LAND_RADII * x.b.radius && airOf(x.b))?.b;
   const spheres: Sphere[] = suns.map(b => ({ id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: b.temperature }));
   for (const { b } of rest) {
@@ -84,6 +84,7 @@ export function placed(s: StarSystem, frame: Frame, time: Moment, eye: V3 | null
     spheres.push({ id: b.id, position: pos(b.id), radiusM: b.radius, temperatureK: 0, albedo: Number(bond(table).toFixed(3)), reflects: table, gravity: gravity(b),
       spin: { pole: z, periodS: Math.abs(b.day), axes: [...x, -y[0], -y[1], -y[2], ...z], way: b.day < 0 ? 1 : -1 },
       ...(b.make === 'giant' || b.make === 'neptune' || b.make === 'cloud' ? { inertia: 20000 } : b.make === 'sea' ? { inertia: 8000 } : {}),
+      ...(b.ring && b.ring.depth > 1e-5 ? { ring: { ...b.ring, kelvin: Math.max(b.warmth, 20) } } : {}),
       ...(landed.has(b) ? { land: landOf(s, b) } : {}), ...(airy === b ? { air: airOf(b)! } : {}) });
   }
   return { frame, time, spheres, detailed: 2, calm: .04 };

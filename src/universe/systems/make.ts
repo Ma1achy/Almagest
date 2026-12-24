@@ -93,7 +93,7 @@ function plan(c: Chance, m: number, metals: number): Seedling[] {
 /** Calms, then thins out, until all lanes last: the ends given, neighbours by stable.ts. */
 function settle<T extends { mass: number; orbit: Orbit }>(all: T[], host: number, lo: number, hi: number, least: number): T[] {
   let left = all.filter(p => p.orbit.a > 1.05 * lo && p.orbit.a < .95 * hi);
-  for (const p of left) p.orbit.e = Math.max(0, Math.min(p.orbit.e, 1 - lo / p.orbit.a, hi / p.orbit.a - 1));
+  for (const p of left) p.orbit.e = Math.max(0, Math.min(p.orbit.e, .99 * (1 - lo / p.orbit.a), .99 * (hi / p.orbit.a - 1)));
   for (let go = 0; go < 400; go++) {
     const i = crowded(left, host, least);
     if (i < 0) return left;

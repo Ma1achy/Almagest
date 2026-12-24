@@ -1436,6 +1436,12 @@ export class CameraStarfieldRefiner {
     }
   }
 
+  /** The stars held now: the galaxy's brightest, then the cells round the camera. */
+  *held(): Generator<Float32Array> {
+    yield this.baseStarsBuf;
+    for (const cell of this.cellCache.values()) if (cell.block.length) yield cell.block;
+  }
+
   getDebugOctreeBoxes(): readonly OctreeCellDebugBox[] {
     return this.lastDebugBoxes;
   }
