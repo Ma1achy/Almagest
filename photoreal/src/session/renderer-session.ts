@@ -608,6 +608,8 @@ export class RendererSession {
 
   /** frame(now) would draw: something changed, content is still refining, or exposure is adapting. */
   wantsFrame(now: number): boolean {
+    // It waits for shaders: they call when they are made.
+    if (this.lastTelemetry?.held && !this.dirty) return false;
     const film = this.obs.filmDevice && this.obs.filmDevice !== 'telescope';
     const adapting = film && this.obs.filmAutomatic && this.obs.presentMode===1 && now<this.adaptUntil;
     return Boolean(this.dirty || this.moreToCome || this.continuousRender || adapting || this.lightLeft > 0);
@@ -697,7 +699,9 @@ export class RendererSession {
     this.refining =
       tel.hierarchy.spawnsThisFrame > 0 ||
       Boolean(tel.dustAccumulating);
-    this.boot.firstFrameMs ??= performance.now();
+    // The exposure's jump to a new instrument belongs to the first frame that shows it.
+    if (tel.held) this.lightKey = '';
+    if (!tel.held) this.boot.firstFrameMs ??= performance.now();
     if (!this.refining && !this.dirty) this.boot.settledMs ??= performance.now();
     return tel;
   }

@@ -33,7 +33,7 @@ import { RendererOwner } from './renderer-owner';
 import { exposureSeed, detectorUniforms, idealCamera } from './observe/detector';
 import { trailSigmaPx } from './observe/artefacts';
 import { FilmPass, type FilmTimestamps } from './film/pass';
-import { TelescopePass, warmFirst, warmLater } from './gpu/telescope';
+import { TelescopePass, warmLater } from './gpu/telescope';
 import type { PointSourceBuffer } from './gpu/scene-buffers';
 import {
   TURB_3D_RES,
@@ -422,6 +422,8 @@ export interface FrameTelemetry {
   cpuStages?: CpuStageTimingsMs;
   gpuPasses?: GpuPassTimingsMs | null;
   /** The dust march is still adding frames to its running mean. */
+  /** Nothing was drawn: shaders are being made, and the picture before stays. */
+  held?: boolean;
   /** It still accumulates, but drawing again would show the same: something is being made, and will call. */
   waiting?: boolean;
   dustAccumulating?: boolean;
@@ -1121,7 +1123,8 @@ export class RenderResources {
     };
     show('skyDisplayPipe cells', 'fs_cells', p => { this.displayCells = p; });
     show('skyDisplayPipe', 'fs_display', p => { this.skyDisplayPipe = p; });
-    made.push(warmFirst(device));
+    // The default look, as a rule.
+    made.push(this.lookPass.ready());
 
     this.obsBuf = device.createBuffer({
       size: this.obsBytes.byteLength,
@@ -2852,6 +2855,7 @@ export class RenderResources {
     this.setPlaneFormat();
     this.ensureEmission(!film && !supplements.length);
     this.ensureBindGroups();
+    this.holding = this.deferOptics && this.waitsForShaders(!!film, supplements.length > 0);
     // Dust march groups over the submit budget go to the queue as they are encoded.
     const clock = this.dustVolume.clock;
     const lease = this.lease!, { faults } = this.owner, pieces = this.pieces = new FramePieces((label, run) => lease.scope(label, run), () => faults.careful > 0 || !!this.previewFormat);
@@ -2899,7 +2903,9 @@ export class RenderResources {
     }
     ctx.displayTarget = targetView;
     let tsMask = 0;
-    if (film) {
+    // The stars that came are kept, all else waits, and the canvas is not touched: the picture before stays on it.
+    if (this.holding) tsMask = lodWarmupGraph.execute(enc, ctx);
+    else if (film) {
       ctx.runAutoExposure = false;
       // The spectral basis uses the device. Framing and shutter are
       // already applied to effCam and exposureTimeSec above. Remaining
@@ -3006,6 +3012,26 @@ export class RenderResources {
     };
   }
 
+  /** This frame draws nothing new: shaders it needs are being made. */
+  private holding = false;
+  private asked = false; private gaveUp = false;
+  private waitsForShaders(film: boolean, layers: boolean): boolean {
+    if (!film && this.telescope!.hold()) return true;
+    if (this.asked) return true;
+    const device = this.device!, { format } = this;
+    if (this.gaveUp || !(film ? !FilmPass.ready(device, format) || !this.skyLinearPipe : layers && !this.skyLinearPipe)) return false;
+    this.asked = true;
+    const linear = renderPipeline(device, 'fs_main', { layout: 'auto', vertex: { module: this.skyShaderMod, entryPoint: 'vs_main' },
+      fragment: { module: this.skyShaderMod, entryPoint: 'fs_main', targets: [{ format: 'rgba32float' }] } }, true).then(p => { this.skyLinearPipe ??= p; });
+    // What cannot be made is left to the frame, which says what is wrong with it.
+    void Promise.all([linear, film && FilmPass.warmup(device, format, true)]).catch(() => { this.gaveUp = true; }).then(() => {
+      if (this.device !== device) return;
+      this.asked = false; this.opticalFrame = null;
+      this.owner.onOpticsReady?.();
+    });
+    return true;
+  }
+
   private createDisplayPipeline(device: GPUDevice) {
     this.displayCells = this.lease!.scope('Pipeline skyDisplayPipe cells', () => device.createRenderPipeline({
       layout: 'auto',
@@ -3079,6 +3105,7 @@ export class RenderResources {
     this.pieces = null;
     this.dustVolume.frameSeconds = snapshot ? Infinity : this.frameSeconds;
     this.rebuildModelIfNeeded(params, paramsEpoch);
+    if (this.modelRebuilds === 1 && !this.opticalFrame) { try { performance.mark('engine: stars and gas made'); } catch { /* No timeline here. */ } }
     const data = this.currentData!;
 
     if (
@@ -3144,6 +3171,7 @@ export class RenderResources {
     const prior = this.opticalFrame;
     const repeat = prior && view && view === this.opticalView && !prior.dustAccumulating &&
       prior.modelRebuilds === this.modelRebuilds && !prior.hierarchy.spawnsThisFrame;
+    this.holding = false;
     const idle = !this.owner.faults.active && prior && (previousOptics === prior || repeat) && (!scan || this.film) &&
       !obs.motionBlurStrength && !obs.shaderDebugMode &&
       obs.presentMode === 1 && this.frameCtx.width === w && this.frameCtx.height === h;
@@ -3175,7 +3203,7 @@ export class RenderResources {
     this.frameSeconds = Infinity;
     this.dustVolume.converge = false;
     this.deferOptics = false;
-    if (dark) {
+    if (dark && !this.holding) {
       const guard = this.frameCtx.guard, draw = () => this.encodeDarkMatter(enc, target(), params, camera, obs);
       if (darkOnly(obs) || !guard) draw();
       else if (!guard.skips('dark matter')) guard.run('dark matter', draw);
@@ -3187,9 +3215,9 @@ export class RenderResources {
       enc.copyBufferToBuffer(this.tsResolveBuf, 0, dstBuf, 0, TIMESTAMP_FRAME_BYTES);
     }
 
-    const whole = !this.dustAccumulating && !this.telescope?.pending && !stats.spawnsThisFrame, picture = this.keep;
-    // Nobody waits for the shaders of real telescopes and film cameras: they come after the first whole picture.
-    if (whole && !this.restAsked && !snapshot) {
+    const whole = !this.holding && !this.dustAccumulating && !this.telescope?.pending && !stats.spawnsThisFrame, picture = this.keep;
+    // The shaders of other telescopes and of film cameras come after the first picture, behind what this view still needs.
+    if (!this.holding && !this.restAsked && !snapshot) {
       this.restAsked = true;
       const { device, format } = this;
       // Whatever fails here is made again, and judged, by the first frame that needs it.
@@ -3212,7 +3240,7 @@ export class RenderResources {
     const march = this.dustVolume.takeFrameMarch();
     clock.track(done, 'frame', clock.estimate('frame'), march.pixels, march.band, sound);
     const timedPixels = this.dustVolume.timedPixels;
-    this.owner.submitted(done);
+    this.owner.submitted(done, !this.holding);
     void done.then(() => {
       if (lease.active) this.inFlightGpuFrames = Math.max(0, this.inFlightGpuFrames - 1);
     }, lease.fail);
@@ -3254,12 +3282,14 @@ export class RenderResources {
       cpuStages,
       gpuPasses: this.lastGpuPassTimings,
       dustAccumulating: this.dustAccumulating && !(dark && darkOnly(obs)),
-      waiting: this.dustVolume.waiting && !this.nearGroups.pending && this.sky.share >= 1 && !stats.spawnsThisFrame,
-      opticsPending: this.telescope?.pending,
+      held: this.holding,
+      waiting: this.holding || this.dustVolume.waiting && !this.nearGroups.pending && this.sky.share >= 1 && !stats.spawnsThisFrame,
+      opticsPending: this.holding || this.telescope?.pending,
       detectorOnly: Boolean(idle),
     };
     // A frame of dark matter alone leaves no optical image to develop again.
     if (dark && darkOnly(obs)) { this.opticalView = ''; this.opticalFrame = null; return telemetry; }
+    if (this.holding) { this.opticalView = ''; this.opticalFrame = null; return telemetry; }
     this.opticalView = view;
     this.opticalFrame = telemetry;
     return telemetry;

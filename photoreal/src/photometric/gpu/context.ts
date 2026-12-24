@@ -170,6 +170,9 @@ export class Lease {
   }
 }
 
+/** Where the start's time goes, for ?record, tools and the browser's own timeline. */
+const mark = (what: string) => { try { performance.mark(`engine: ${what}`); } catch { /* No timeline here. */ } };
+
 /** Clean drawing after which a loss is forgotten: the smaller area it taught, and the count of attempts. */
 export const GOOD_MS = 10 * 60_000;
 /** A loss this soon after an error of our own says nothing about the machine. */
@@ -363,6 +366,7 @@ export class GpuContext {
     }
     if (!adapter) throw new Error('No graphics adapter available');
     if (this.fault === 'limits') throw new Error('Graphics limit maxComputeWorkgroupStorageSize');
+    mark('adapter');
     const {descriptor} = devicePlan(adapter, this.pressure);
     if (this.reducedFeatures) descriptor.requiredFeatures = [];
     const device = await adapter.requestDevice(descriptor).catch(error => {
@@ -370,6 +374,7 @@ export class GpuContext {
       throw error;
     });
     if (!current()) { device.destroy(); return; }
+    mark('device');
     this.devices++;
     this.memory = new GpuMemoryTracker(device);
     this.adapter = adapter;
@@ -406,6 +411,7 @@ export class GpuContext {
       await lease.settled();
       if (this.lease !== lease) return;
       this.phase = 'ready';
+      mark('built');
       if (this.reducedFeatures) this.downgrade('Optional GPU features disabled after device request failed.');
       if (lease.tier) this.downgrade(`${this.reason || 'Graphics limits'} — reduced splat budget, tile cache and resolution (level ${lease.tier}).`);
       this.onChange();
@@ -574,11 +580,12 @@ export class GpuContext {
     this.onChange();
   }
 
-  submitted(done: Promise<void>) {
+  /** `shown` false: the frame drew no picture (it waits for shaders), so it does not count as one. */
+  submitted(done: Promise<void>, shown = true) {
     const lease = this.lease!, refusals = lease.refusals;
     void done.then(() => lease.settled()).then(() => {
-      if (!lease.active) return;
-      this.frames++;
+      if (!lease.active || !shown) return;
+      if (!this.frames++) mark('first picture');
       this.failures = 0;
       if (lease.refusals !== refusals) return;
       this.faults.clean();

@@ -51,7 +51,7 @@ function world() {
 /** A renderer with four passes on that device; `broken` and `throwing` name the bad ones. */
 class Small {
   static createHierarchy() { return {}; }
-  static broken = new Set<string>(); static throwing = new Set<string>(); static frames = 0; static made = 0; static forgot = 0; static shedding: string[] = []; static outside = ''; static waiting = false;
+  static broken = new Set<string>(); static throwing = new Set<string>(); static frames = 0; static made = 0; static forgot = 0; static shedding: string[] = []; static outside = ''; static waiting = false; static held = false;
   drawn = 0;
   constructor(_c: unknown, _h: unknown, private owner: GpuContext, _k: unknown, private lease: Lease) { Small.made++; }
   build() {} dispose() {} forget() { Small.forgot++; } shed() { return Small.shedding.shift() ?? null; }
@@ -66,9 +66,9 @@ class Small {
     d.createBuffer({ size: 100, usage: 0 });
     this.graph.execute(enc, { tsOn: false, guard: this.owner.faults.guard((l, r) => this.lease.scope(l, r), send) });
     d.queue.submit([enc.finish()]);
-    this.owner.submitted(d.queue.onSubmittedWorkDone() as Promise<undefined>);
+    this.owner.submitted(d.queue.onSubmittedWorkDone() as Promise<undefined>, !Small.held);
     Small.frames++; void a;
-    return { hierarchy: { spawnsThisFrame: 0 }, starfield: { baseStarCount: 0 }, dustAccumulating: Small.waiting, waiting: Small.waiting };
+    return { hierarchy: { spawnsThisFrame: 0 }, starfield: { baseStarCount: 0 }, dustAccumulating: Small.waiting, waiting: Small.waiting || Small.held, held: Small.held };
   }
 }
 type Raf = (t: number) => void;
@@ -98,7 +98,7 @@ beforeEach(() => {
   vi.useFakeTimers(); vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.stubGlobal('GPUOutOfMemoryError', class extends Error {});
   const kept = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
-  Object.assign(Small, { broken: new Set(), throwing: new Set(), frames: 0, made: 0, forgot: 0, shedding: [], outside: '', waiting: false });
+  Object.assign(Small, { broken: new Set(), throwing: new Set(), frames: 0, made: 0, forgot: 0, shedding: [], outside: '', waiting: false, held: false });
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -276,4 +276,11 @@ it('stays under the memory meant for the machine: one step a frame, on the same 
   for (let i = 0; i < 6; i++) { session.markDirty(); await frame(); }
   expect(gpu.reliefs).toBe(2); expect(Small.shedding).toEqual([]);
   expect([devices.length, device().destroyed, Small.made, gpu.telemetry.gpuTier]).toEqual([1, 0, 1, 0]);
+});
+
+it('a frame that waits for its shaders is no picture, and is not drawn again until they call', async () => {
+  const { frame, session, gpu } = await start(); await frame(2); const shown = gpu.frames;
+  Small.held = true; session.setCamera({ azDeg: 5 }); await frame(1); const n = Small.frames; await frame(60);
+  expect(Small.frames).toBe(n); expect(gpu.frames).toBe(shown);
+  Small.held = false; gpu.onOpticsReady!(); await frame(1); expect([Small.frames, gpu.frames]).toEqual([n + 1, shown + 1]);
 });

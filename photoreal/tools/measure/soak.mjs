@@ -8,6 +8,8 @@
 // out, tracked graphics memory, script memory. It fails when a device was made twice, anything was refused, or the engine stands still
 // at the end.
 //
+// --trace FILE: a processor profile of the page's main thread from the first byte on, 90 s, with a list of what held it over 50 ms.
+//
 // --errors: a refused pass, an exception in a pass, too little memory and a lost device are mixed in. Then it fails when a device was
 // made for anything but the losses, or the engine is not running at the end.
 //
@@ -27,8 +29,20 @@ import { handMarch } from '../gpu-safe/hook.mjs';
 import { outerLimit } from './limit.mjs';
 import { chipBrowser, softBrowser } from '../soft-browser.mjs';
 
+/** Long stretches of the main thread, each with the functions that filled it (own files only, outermost first), from a processor profile. */
+function explain({ nodes, samples, timeDeltas, startTime }, tasks) {
+  const by = new Map(nodes.map(n => [n.id, n])), up = new Map(); for (const n of nodes) for (const c of n.children ?? []) up.set(c, n.id);
+  const name = n => `${n.callFrame.functionName || '(anonymous)'} ${n.callFrame.url.split('?')[0].split('/').slice(-2).join('/')}:${n.callFrame.lineNumber + 1}`, idle = n => ['(idle)', '(program)', '(root)'].includes(n.callFrame.functionName);
+  let t = 0, run = null; const runs = [], self = new Map(), total = new Map();
+  samples.forEach((id, i) => { const d = timeDeltas[i] / 1000, n = by.get(id); t += d; if (idle(n)) { if (run && t - run.last > 5) { runs.push(run); run = null; } return; }
+    run ??= { from: t - d, last: t, of: new Map() }; run.last = t; self.set(name(n), (self.get(name(n)) ?? 0) + d); const seen = new Set(); for (let k = id; k; k = up.get(k)) { const m = by.get(k); if (idle(m)) break; const w = name(m); if (seen.has(w)) continue; seen.add(w); run.of.set(w, (run.of.get(w) ?? 0) + d); total.set(w, (total.get(w) ?? 0) + d); } });
+  if (run) runs.push(run); const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([w, ms]) => `    ${ms.toFixed(0).padStart(6)} ms  ${w}`).join('\n');
+  return ['busy stretches of the main thread over 50 ms, longest first (time from the start of the profile)', ...runs.filter(r => r.last - r.from > 50).sort((a, b) => (b.last - b.from) - (a.last - a.from)).slice(0, 14).map(r => `  at ${(r.from / 1000).toFixed(2)} s, ${(r.last - r.from).toFixed(0)} ms\n${top(r.of, 7)}`),
+    'most time in itself', top(self, 25), 'most time with what it calls', top(total, 40), 'single calls to the graphics over 20 ms (page time)', ...tasks.filter(x => x[2]).sort((a, b) => b[1] - a[1]).slice(0, 25).map(x => `    ${x[1].toFixed(0).padStart(6)} ms  at ${(x[0] / 1000).toFixed(2)} s  ${x[2]}`)].join('\n');
+}
+
 const args = process.argv.slice(2), flag = n => { const i = args.indexOf(n); return i >= 0 && !!args.splice(i, 1); }, opt = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args.splice(i, 2)[1]; };
-const here = resolve(dirname(fileURLToPath(import.meta.url)), '../..'), root = resolve(opt('--root', here)), chip = flag('--chip'), errors = flag('--errors'), minutes = Math.min(+opt('--minutes', chip ? 3 : 20), chip ? 4 : Infinity), seed = +opt('--seed', 1), out = opt('--out', null);
+const here = resolve(dirname(fileURLToPath(import.meta.url)), '../..'), root = resolve(opt('--root', here)), chip = flag('--chip'), errors = flag('--errors'), minutes = Math.min(+opt('--minutes', chip ? 3 : 20), chip ? 4 : Infinity), seed = +opt('--seed', 1), out = opt('--out', null), trace = opt('--trace', null);
 const [W, H] = opt('--size', chip ? '756x472' : '160x96').split('x').map(Number); if (args.length) throw Error(`not understood: ${args.join(' ')}`);
 if (chip && W * H > 756 * 473) throw Error('on the chip a quarter of the size, 756x472, is the most'); if (chip) mayStart();
 let x = seed >>> 0 || 1; const random = () => ((x = Math.imul(x ^ x >>> 15, 0x2c1b3c6d) + 0x9e3779b9 >>> 0) / 2 ** 32), pick = list => list[Math.floor(random() * list.length)];
@@ -51,6 +65,13 @@ try {
     const E = GPUCommandEncoder.prototype, begin = E.beginComputePass;
     E.beginComputePass = function (d) { const s = globalThis.__spoil, l = d?.label ?? ''; if (s.throw && l.startsWith(s.throw)) throw TypeError('spoilt on purpose'); const p = begin.call(this, d); if (s.refuse && l.startsWith(s.refuse)) p.dispatchWorkgroups(1); return p; };
   });
+  let endTrace = async () => {};
+  if (trace) {
+    const cdp = await page.context().newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); await cdp.send('Profiler.start'); const from = Date.now();
+    await page.addInitScript(() => { globalThis.__tasks = []; new PerformanceObserver(l => { for (const e of l.getEntries()) globalThis.__tasks.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true });
+      for (const [P, n] of [[GPUDevice, 'createComputePipeline'], [GPUDevice, 'createRenderPipeline'], [GPUDevice, 'createShaderModule'], [GPUQueue, 'submit'], [GPUQueue, 'writeBuffer'], [GPUQueue, 'writeTexture']]) { const f = P.prototype[n]; P.prototype[n] = function (...a) { const t = performance.now(), r = f.apply(this, a), d = performance.now() - t; if (d > 20) globalThis.__tasks.push([t, d, `${n} ${a[0]?.label ?? ''} ${a[0]?.compute?.entryPoint ?? ''}`]); return r; }; } });
+    let over = false; endTrace = async () => { if (over) return; over = true; const { profile } = await cdp.send('Profiler.stop'), tasks = await page.evaluate(() => globalThis.__tasks); writeFileSync(trace, JSON.stringify({ profile, tasks, from, seconds: (Date.now() - from) / 1000 })); console.log(explain(profile, tasks)); };
+  }
   const t0 = Date.now(), at = () => Math.round((Date.now() - t0) / 100) / 10;
   await page.goto(`${server.resolvedUrls.local[0]}headless.html`); await page.waitForFunction(() => window.__galaxySession);
   const read = () => page.evaluate(() => { const g = window.__galaxySession.renderer.gpu, f = g.faults, m = g.memory?.snapshot(); return { frames: g.frames, state: g.engine?.state ?? g.phase, text: g.engine?.text ?? '', phase: g.phase, tier: g.lease?.tier ?? null, area: g.safeArea, devices: g.devices ?? null, generation: g.generation, rebuilds: g.rebuilds ?? 0, reliefs: g.reliefs ?? 0, refused: f?.refused ?? 0, dropped: f?.dropped ?? 0, out: f?.passesOut ?? [], gpuMB: Math.round((m?.liveBytes ?? 0) / 1e6), peakMB: Math.round((m?.peakBytes ?? 0) / 1e6), heapMB: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1e6) }; });
@@ -58,6 +79,8 @@ try {
   if (out) writeFileSync(out, '');
   const frames = async (n, limitMs) => { const from = (await read()).frames, end = Date.now() + limitMs; while (Date.now() < end) { const r = await read(); if (r.frames < from || r.frames >= from + n) return true; await page.evaluate(() => window.__galaxySession.renderer.gpu.onOpticsReady?.()); await page.waitForTimeout(chip ? 50 : 300); } return false; };
   const slow = chip ? 60000 : 900000, most = chip ? .5 : 1; if (!await frames(1, chip ? 120000 : slow)) throw Error('no first frame'); let losses = 0; await note('first frame');
+  // Loading single files from vite is part of these times and not of the published page's: count from the last script.
+  console.log('start, ms from the opening of the page:', JSON.stringify(await page.evaluate(() => ({ 'last script loaded': Math.round(Math.max(...performance.getEntriesByType('resource').filter(r => /\.(m?js|ts)(\?|$)/.test(r.name) && r.startTime < (performance.getEntriesByName('engine: adapter')[0]?.startTime ?? 1e9)).map(r => r.responseEnd))), ...Object.fromEntries(performance.getEntriesByType('mark').filter(m => m.name.startsWith('engine: ')).map(m => [m.name.slice(8), Math.round(m.startTime)])) }))));
   const set = s => page.evaluate(s => { const g = window.__galaxySession; if (s.scene) g.setScene(s.scene); if (s.camera) g.setCamera(s.camera); if (s.obs) g.setInstrument({ obs: s.obs }); }, s);
   const steps = {
     turn: () => set({ camera: { azDeg: random() * 360, inclDeg: random() * 90 } }), zoom: () => set({ camera: { zoom: .2 * 40 ** random() } }),
@@ -77,11 +100,12 @@ try {
   };
   const kinds = [...Object.entries(steps), ...(errors ? Object.entries(spoilt).filter(([n]) => !chip || n !== 'refuse') : [])], end = Math.min(Date.now() + minutes * 60000, chip ? began + 4.2 * 60000 : Infinity); let round = [], before = await read();
   while (Date.now() < end) {
+    if (trace && Date.now() - t0 > 90000) await endTrace();
     if (!round.length) round = [...kinds].sort(() => random() - .5); const [name, go] = round.pop(); await go(); const moved = await frames(3, slow), r = await note(name);
     if (!moved) { bad.push(`no frame came after '${name}'`); break; }
     if (!errors && r.said.length) bad.push(`'${name}': ${r.said[0]}`);
   }
-  const r = await note('end'); await guard?.finish();
+  await endTrace(); const r = await note('end'); await guard?.finish();
   if (r.phase !== 'ready' || r.state !== 'running') bad.push(`the engine is ${r.state}: ${r.text}`);
   if (r.devices !== null && r.devices !== before.devices + losses) bad.push(`${r.devices - before.devices} devices were made for ${losses} losses`);
   if (!errors && (r.refused || r.dropped || r.rebuilds)) bad.push(`refused ${r.refused}, dropped ${r.dropped}, rebuilt ${r.rebuilds}`);

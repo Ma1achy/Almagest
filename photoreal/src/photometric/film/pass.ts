@@ -128,17 +128,23 @@ export class FilmPass {
     }
   }
 
-  static async warmup(device: GPUDevice, format: GPUTextureFormat) {
+  /** Whether a frame can be developed without compiling anything on the spot. */
+  static ready(device: GPUDevice, format: GPUTextureFormat): boolean {
+    const cache = pipelineCache.get(device);
+    return !!cache && cache.displays.has(format) && cache.compute.size >= cache.descriptors.size && HalationPass.ready(device);
+  }
+
+  static async warmup(device: GPUDevice, format: GPUTextureFormat, urgent = false) {
     const cache = filmPipelines(device);
     await Promise.all([
-      HalationPass.warmup(device),
+      HalationPass.warmup(device, urgent),
       ...Array.from(cache.descriptors, async ([name,desc])=>{
         if (cache.compute.has(name)) return;
-        const pipe = await computePipeline(device, `film ${name}`, desc);
+        const pipe = await computePipeline(device, `film ${name}`, desc, urgent);
         // Keep existing bind groups compatible if first draw won the race.
         if (!cache.compute.has(name)) cache.compute.set(name,pipe);
       }),
-      renderPipeline(device, 'film scan', cache.scan(format)).then(pipe=>{
+      renderPipeline(device, 'film scan', cache.scan(format), urgent).then(pipe=>{
         if (!cache.displays.has(format)) cache.displays.set(format,pipe);
       }),
     ]);
