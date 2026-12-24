@@ -6,18 +6,18 @@
 // A march is cut when it is sent, not when it is recorded: `paced.march` is told how to draw some rows of it. Rows never
 // timed go two at a time, one kernel a submission.
 // The first lost device ends the job for good, and so does a piece over the limit that cannot be made smaller.
-// The chip's own begin and end of each piece are written beside its time where the browser has timestamp-query. They are there to be read by
-// people: only the time on the wall decides, whatever they say. Between them may lie what others drew, so the piece's own time is at most what they span.
+// The chip's own begin and end of each piece are written beside its time where the browser has timestamp-query. Between them may
+// lie what others drew, so the piece's own time is at most what they span. A piece over the limit on the wall is judged by them (see run below).
 //
-// GPU_PACED = { pace: true, limit: 100 ms a submission, stop: 400 ms ends the job, job: its name, log: true tells gpuPiece(what, ms, pipelines compiled meanwhile) of each piece } before this script, all optional.
+// GPU_PACED = { pace: true, limit: 100 ms a submission, stop: 400 ms ends the job, stall: 15000 ms on the wall ends it too, job: its name, log: true tells gpuPiece(what, ms, pipelines compiled meanwhile) of each piece } before this script, all optional.
 (() => {
-  const set = Object.assign({ pace: true, limit: 100, stop: 400, least: 2, most: 128, job: '',
+  const set = Object.assign({ pace: true, limit: 100, stop: 400, stall: 15000, least: 2, most: 128, job: '',
     // Pipelines that march a picture, as module label / entry point: only paced.march may draw with them.
     // `allow`: names of those that may go uncut in this job, exactly. Each goes alone, and its times are kept apart ('uncut ...').
     marches: '^dust march(, \\d+ layers)?/(main|ks_(light|dense1|denseN|prim))$|^closure march/cl_\\w+$', allow: [] }, globalThis.GPU_PACED)
   const MARCH = new RegExp(set.marches)
   const GOAL = set.limit * 0.1 // of what is put together: it may become ten times dearer from one frame to the next and still keep to the limit
-  const stats = { sent: 0, units: 0, longest: 0, over: 0, again: 0, marches: 0 }
+  const stats = { sent: 0, units: 0, longest: 0, over: 0, again: 0, stalls: 0, marches: 0 }
   let dead = '', flying = '', last = null // last: the clock record of the piece in `flying`
   const real = {}, wrap = (C, name, f) => { const old = C.prototype[name]; real[C.name + '.' + name] = old; C.prototype[name] = function (...a) { return f.call(this, old, ...a) } }
   const call = (C, name, on, ...a) => real[C.name + '.' + name].apply(on, a)
@@ -187,25 +187,41 @@
     const top = [...lists.values()].sort((x, y) => y - x).slice(0, 12).join(); if (top !== longest) globalThis.gpuPiece?.(`longest lists: ${longest = top}, of ${lists.size} nodes`, 0, 0)
     globalThis.gpuPiece?.(`counters ${what}: ${now.map((x, i) => x - (k.was?.[i] ?? 0)).join()}`, 0, 0); k.was = now
   }
-  /** One submission: its own time, less the waiting for others. `what` is said should it be the last. */
-  async function run(q, dev, units, what) {
+  /**
+   * One submission: its own time in ms. Under the limit that is the time on the wall less the waiting for others. Over it the chip's own
+   * stamps decide where they can be read and end after they begin; what the wall shows beyond them is a stall, which is said and ends the
+   * job only over set.stall. Without stamps the wall decides, but a piece of a march (`repeats`: sent twice it draws the same) that shared
+   * its time with a compile is sent once more first. Other work is not sent twice: it may add to what it has written.
+   */
+  async function run(q, dev, units, what, repeats = false) {
     await settle(q, dev); await ping(q, dev); await settle(q, dev); alive()
     flying = what ?? [...new Set(units.map(nameOf))].slice(0, 4).join(', ')
     const beside = during = [...compiles.values()].reduce((s, c) => s.add(c.name), new Set()), rec = last = { wall: 0, says: 'stamps not read' }, clock = stamps(dev, units, rec), t0 = performance.now()
     call(GPUQueue, 'submit', q, [encode(dev, units, clock)])
-    try { await Promise.race([call(GPUQueue, 'onSubmittedWorkDone', q), halted]) } finally { during = null }
-    const all = rec.wall = performance.now() - t0
+    const late = globalThis.setTimeout?.(() => stop(`a submission is not back after ${set.stall} ms`, 'limit'), set.stall)
+    try { await Promise.race([call(GPUQueue, 'onSubmittedWorkDone', q), halted]) } finally { during = null; globalThis.clearTimeout?.(late) }
+    const all = rec.wall = performance.now() - t0, meanwhile = beside.size ? `; ${beside.size} pipelines compiled meanwhile: ${[...beside].join(', ')}` : ''
     stats.sent++; stats.units += units.length; stats.longest = Math.max(stats.longest, all)
     alive()
-    if (set.log && all > set.stop) globalThis.gpuPiece?.(flying, +all.toFixed(2), beside.size)
-    if (all > set.stop) { // The waiting for others is in it. Theirs or ours? An empty submission, asked at once, tells what they take now.
-      const usual = wait, now = await soon(ping(q, dev, true)); await soon(readClock(q, dev))
-      stop(`a submission took ${all.toFixed(0)} ms, waiting for others included; an empty one took ${Number.isFinite(now) ? now.toFixed(0) + ' ms' : 'over a second'} just after it, ${usual.toFixed(0)} ms as a rule${beside.size ? `; ${beside.size} pipelines compiled meanwhile: ${[...beside].join(', ')}` : ''}`, 'limit')
-    }
+    if (all > set.stall) stop(`a submission took ${all.toFixed(0)} ms, limit ${set.stall}${meanwhile}`, 'limit')
     alive()
-    // Over the limit: was it the others' work that took the time? Asked again at once.
-    const ms = Math.max(0.05, all - (all > set.limit ? Math.max(wait, await ping(q, dev, true)) : wait))
+    let ms = Math.max(0.05, all - wait)
+    if (all > set.limit) {
+      await soon(readClock(q, dev)); alive()
+      if (rec.end > rec.begin) {
+        ms = rec.ms
+        if (all - ms > set.limit) { stats.stalls++; console.error(`GPU STALL ${new Date().toISOString()} ${set.job}, ${flying}: ${rec.says}${meanwhile}`) }
+        if (ms > set.stop) stop(`a submission took ${ms.toFixed(0)} ms on the chip, limit ${set.stop}${meanwhile}`, 'limit')
+      } else {
+        if (repeats && beside.size) { stats.stalls++; console.error(`GPU STALL ${new Date().toISOString()} ${set.job}, ${flying}: ${all.toFixed(0)} ms on the wall, ${rec.says}, sent once more${meanwhile}`); return run(q, dev, units, what) }
+        // The waiting for others is in it. Theirs or ours? An empty submission, asked at once, tells what they take now.
+        const usual = wait, now = await soon(ping(q, dev, true))
+        if (all > set.stop) stop(`a submission took ${all.toFixed(0)} ms, waiting for others included; an empty one took ${Number.isFinite(now) ? now.toFixed(0) + ' ms' : 'over a second'} just after it, ${usual.toFixed(0)} ms as a rule${meanwhile}`, 'limit')
+        ms = Math.max(0.05, all - Math.max(wait, Number.isFinite(now) ? now : 0))
+      }
+    }
     if (set.log) globalThis.gpuPiece?.(flying, +ms.toFixed(2), beside.size)
+    alive()
     if (set.log && (ms > 15 || lists.size > 1 && / rows (6[4-9]|7\d) to .*ks_(prim|classify)$/.test(flying))) await counters(q, dev, flying)
     if (ms > set.limit) stats.over++
     if (ms > set.limit / 5 || clocks.get(dev).list.length === PIECES) await readClock(q, dev) // the piece is over and has its time
@@ -254,9 +270,9 @@
       const what = `${u.pass.label || 'march'} rows ${y} to ${y + n}${weight === 1 ? '' : `, steps 1/${weight}`}`, pairs = Array.from({ length: Math.ceil(n / L) }, (_, i) => Math.floor(y / L) + i)
       const guess = m.row * n, timed = guess <= GOAL && pairs.every(k => m.seen.has(k)) // the kernels of dear rows are not put together either
       let ms = 0, most = 0
-      if (timed) noteMarch(m, list, ms = most = await run(q, dev, list, what), `rows ${y} to ${y + n} with ${list.length} kernels`, false)
+      if (timed) noteMarch(m, list, ms = most = await run(q, dev, list, what, true), `rows ${y} to ${y + n} with ${list.length} kernels`, false)
       else for (const x of list) {
-        const t = await run(q, dev, [x], `${what}, ${pipeName(x.pipe)}`); if (set.log && t > 15 && t <= set.limit) await run(q, dev, [x], `${what} again, ${pipeName(x.pipe)}`); ms += t; most = Math.max(most, t)
+        const t = await run(q, dev, [x], `${what}, ${pipeName(x.pipe)}`, true); if (set.log && t > 15 && t <= set.limit) await run(q, dev, [x], `${what} again, ${pipeName(x.pipe)}`); ms += t; most = Math.max(most, t)
         noteMarch(m, [x], t, `rows ${y} to ${y + n} alone`, n === L) // a last strip of one row is half of one
       }
       if (ms / n > m.row) { m.row = ms / n; m.at = y }
