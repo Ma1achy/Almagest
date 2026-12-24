@@ -19,7 +19,9 @@ export class Files {
   /** What the engine cannot start without. */
   first() { return this.load(this.list.filter(f => f[3])); }
   /** One more, by its name in the source: a film's table. */
-  named(name: string) { return this.load(this.list.filter(f => f[4] === name)); }
+  named(name: string, quiet = false) { const files = this.list.filter(f => f[4] === name); return quiet ? this.quietly(files) : this.load(files); }
+  /** Fetched without a word; what fails is left to whoever asks next. */
+  private async quietly(files: readonly Listed[]) { for (const f of files) if (!this.whole.has(f[0])) { await this.read(this.base + f[0], () => {}); this.whole.set(f[0], Promise.resolve()); } }
 
   async load(files: readonly Listed[]): Promise<void> {
     if (!files.length) return;

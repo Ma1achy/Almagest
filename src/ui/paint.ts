@@ -25,7 +25,7 @@ export function frameOf(W: number, H: number): Frame {
   const narrow = W < 330, low = H < 330, side = narrow ? 52 : 56;
   const beside = low && !narrow, edge = W - (narrow ? 10 : 45);
   // Too low for lists above the wheel: they stand to the left of it and its four signs.
-  return { W, H, cx: W - side, cy: H - (low ? 52 : 56), right: beside ? W - side - 108 : edge, edge, top: low ? 42 : narrow ? 60 : Math.min(102, Math.round(H * .22)), bottom: H - (beside ? 38 : narrow ? 136 : 118), narrow };
+  return { W, H, cx: W - side, cy: H - (low ? 52 : 56), right: beside ? W - side - 108 : edge, edge, top: low ? 46 : narrow ? 60 : Math.min(102, Math.round(H * .22)), bottom: H - (beside ? 38 : narrow ? 136 : 118), narrow };
 }
 
 export function paint(d: Dots, m: Digicam): Laid {
@@ -297,7 +297,8 @@ function gauge(d: Dots, m: Digicam, e: Engine, f: Frame, laid: Laid) {
 
 function finder(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const x = Math.round(f.W * .12), y = Math.round(f.H * .14), w = f.W - 2 * x, h = f.H - 2 * y, c = m.taking ? GREEN : WHITE;
-  if (!f.narrow) for (const [X, Y, a, b] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1]] as const) { d.line(X, Y, X + 14 * a, Y, c); d.line(X, Y, X, Y + 14 * b, c); }
+  // A low window has no room for its corners beside the words.
+  if (!f.narrow && f.right === f.edge) for (const [X, Y, a, b] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1]] as const) { d.line(X, Y, X + 14 * a, Y, c); d.line(X, Y, X, Y + 14 * b, c); }
   const rows = m.quick(), top = f.top, meters = rows.some(r => r.share !== undefined), end = meters ? f.right - METER - 8 : f.right, left = Math.max(8, f.right - 230);
   rows.forEach((r, i) => {
     const Y = top + i * ROW, on = i === m.quickRow;
@@ -421,7 +422,7 @@ function fault(d: Dots, m: Digicam, f: Frame, laid: Laid) {
 function waiting(d: Dots, m: Digicam, b: Bar, f: Frame, laid: Laid) {
   const rest = !m.awake, left = !rest && f.narrow, w = b.small ? 40 : f.narrow ? 64 : 90, right = rest ? f.cx - 16 : f.cx - 66, y = rest ? f.cy - 3 + (m.told ? 14 : 0) : f.H - 14, x = left ? 8 : right - w;
   if (b.failed) {
-    const again = measure('Retry'), most = left ? f.cx - 66 : right - again - 14, full = b.failed.file + ' did not load', text = measure(full) > most ? fit(b.failed.file + ' failed', most) : full, at = left ? 8 : right - again - 10 - measure(text), X = left ? 12 : right - again;
+    const again = measure('Retry'), most = left ? f.cx - 66 : right - again - 14, full = b.failed.file + ' did not load', text = measure(full) > most ? 'A file did not load' : full, at = left ? 8 : right - again - 10 - measure(text), X = left ? 12 : right - again;
     d.text(text, at, left ? y - 15 : y, AMBER); d.rect(X - 4, y - 3, again + 8, 13, WHITE); d.text('Retry', X, y, BLACK);
     laid.zones.push({ id: 'retry-file', label: 'Retry', x: X - 6, y: y - 6, w: again + 12, h: 19, act: b.failed.retry }); return;
   }

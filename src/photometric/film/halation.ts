@@ -9,13 +9,22 @@ const file=(id:string)=>'../../../data/halation/'+id+'.json';
 const tables=new Map<string,Cache>();
 export const tableIds=Object.keys(files).map(f=>f.slice(file('').length-5,-5));
 export const hasTable=(id:string)=>tables.has(id);
+const coming=new Map<string,Promise<void>>();
 /** Fetches a table ahead of the import below, so that its coming can be counted. */
-export const ahead:{fetch?:(name:string)=>Promise<void>}={};
-export async function loadTable(id:string) {
+export const ahead:{fetch?:(name:string,quiet:boolean)=>Promise<void>}={};
+export const loadTable=(id:string)=>fetchTable(id,false);
+/** Nobody waits for it, so no bar shows it and nobody is asked when it fails. */
+export async function loadTableQuietly(id:string) {
+  if (tables.has(id)) return;
+  const now=coming.get(id) ?? fetchTable(id,true).finally(()=>coming.delete(id));
+  coming.set(id,now);
+  return now;
+}
+async function fetchTable(id:string,quiet:boolean) {
   if (tables.has(id)) return;
   const get=files[file(id)];
   if (!get) throw Error('There is no scattering table of the film '+id);
-  await ahead.fetch?.('halation/'+id);
+  await ahead.fetch?.('halation/'+id,quiet);
   tables.set(id,await get());
 }
 const decoded=new Map<string,Float64Array[][][]>();

@@ -48,6 +48,8 @@ it('keeps every list clear of the wheel, its signs and the bottom line', () => {
     };
     for (const id of ['edit', 'gear', 'settings', 'colours', 'path', 'keys', 'find', 'places'] as const) { m.open(id, id === 'places' ? { tab: 1 } : {}); clear(id); m.page!.row = m.rows().length - 1; clear(id + ', last'); }
     m.open('devices', { tab: 2 }); clear('films');
+    // Nothing is cut by the edge.
+    expect([...g.dots.data.subarray(0, 2 * w)].every(c => c === 0), `the top row at ${w} by ${h}`).toBe(true);
     m.act('light'); clear('light'); m.act('camera'); clear('camera');
   }
 });

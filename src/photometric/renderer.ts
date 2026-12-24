@@ -2148,6 +2148,8 @@ export class RenderResources {
     const dev = this.device;
     if (!dev || !obs.filmDevice || obs.filmDevice === 'telescope') throw Error('No film preview');
     await this.filmFetched(obs);
+    // Its shaders are made in the background: on the spot they would hold the page up.
+    if (!FilmPass.ready(dev, 'rgba8unorm', obs.filmDevice)) await FilmPass.warmup(dev, 'rgba8unorm', true);
     this.lease!.check();
     const width = Math.max(64, Math.floor(camera.width)), height = Math.max(64, Math.floor(camera.height));
     const row = Math.ceil(width*4/256)*256;
