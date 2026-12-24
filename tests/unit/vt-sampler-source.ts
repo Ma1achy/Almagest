@@ -3,7 +3,7 @@ import field from '../../src/shaders/photometric/dust-field.wgsl?raw';
 import traverse from '../../src/shaders/photometric/volume/vt-traverse.wgsl?raw';
 import neb from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
 import dustIr from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
-import sample from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
+import { SAMPLE_WGSL as sample } from '../../src/photometric/volume/sample-wgsl';
 import type { V3 } from '../../src/photometric/volume/sample-twin';
 import { GAS_TEXEL_WGSL } from './vt-fixture';
 

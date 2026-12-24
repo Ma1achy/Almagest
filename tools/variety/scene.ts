@@ -7,7 +7,7 @@ import traverseSrc from '../../src/shaders/photometric/volume/vt-traverse.wgsl?r
 import nebSrc from '../../src/shaders/photometric/volume/vt-neb.wgsl?raw';
 import dustIrSrc from '../../src/shaders/photometric/volume/dust-ir.wgsl?raw';
 import gatherSrc from '../../src/shaders/photometric/volume/gather.wgsl?raw';
-import sampleSrc from '../../src/shaders/photometric/volume/vt-sample.wgsl?raw';
+import { SAMPLE_WGSL as sampleSrc } from '../../src/photometric/volume/sample-wgsl';
 import pnSrc from '../../src/shaders/photometric/volume/pn-march.wgsl?raw';
 import marchSrc from '../../src/shaders/photometric/volume/remnant-march.wgsl?raw';
 import probeSrc from './probe.wgsl?raw';
