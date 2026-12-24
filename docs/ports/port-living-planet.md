@@ -22,24 +22,24 @@ A planet with sea, weather, air and rivers, or a ball of gas with belts, drawn b
 
 ## The switch
 
-- A sphere with `planet` is alive (`Sphere.planet`, `body/scene.ts`). Scene list: *Wet world*, *Dry world*, *Thick air*, *Ringed giant* (ids `wet-world` and so on).
+- A sphere with `planet` is alive (`Sphere.planet`, `body/scene.ts`). In any star system the ball one is at wakes, if it is a liquid sea, a rock under thick air or a ball of gas (`body/system.ts`, `lives`). Scene list: *Wet world*, *Dry world*, *Thick air*, *Ringed giant* (ids `wet-world` and so on).
 - **`Planet.clouds` is the one setting that bounds the cost:** `off`, `cheap`, `usual`, `fine`. `COSTS` in `clouds.ts` names all it changes. `still` marches every ray at once and is for tools only.
 - `waves: 'off'` and `rivers: false` switch those parts.
 
-**Off costs nothing.** `node tools/living/same.mjs OTHER_CHECKOUT` draws the built-in system with both checkouts: 365 calls to the device, every shader, buffer, texture and write the same in the same order, and every pixel the same, in visible and in thermal bands. The living trace is another pipeline: the text of `trace.wgsl` with one `if` put in (`compose.ts`).
+**Off costs nothing.** `node tools/living/same.mjs OTHER_CHECKOUT` draws the built-in system with both checkouts: 365 calls to the device, every shader, buffer, texture and write the same in the same order, and every pixel the same, in visible and in thermal bands. The living trace is another pipeline: the text of `trace.wgsl` with one `if` put in (`compose.ts`). **Order of the optional parts: rings first, the living ball after** (`livingTrace(withRings(trace))`); the other way refuses, and a test says so. It is made in the background; until then the ball is drawn as without.
 
 ## Hooks in shared files
 
 | File | Change |
 |---|---|
-| `body/scene.ts` | `Sphere.planet`, `Sphere.ringed`; height of living ground is 0 until its map is there |
-| `body/pass.ts` | Picks the pipeline; third and fourth bind group; 32 strips in place of 8 with a living planet; `compiled(scene)`, `compile(scene)` |
+| `body/scene.ts` | `Sphere.planet`; height of living ground is 0 until its map is there |
+| `body/pass.ts` | Picks the pipeline; third and fourth bind group; 32 strips in place of 8 with a living planet |
+| `body/system.ts` | `lives()`: `planet`, `land` and `air` of the ball one is at, from its record |
 | `body/air.ts` | `airTables(..., longest)` |
 | `body/land/relief.ts`, `page.ts` | Hand over to `living/relief.ts`; `listOf()`; wetness and fresh water in the two state channels that were 0 |
 | `body/land/store.ts`, `choose.ts` | Two more rows of substances on living ground; its own warmth; no fine pages under deep sea |
 | `body/land/spectra.ts` | `leaves`, `snow` |
 | `planet/planet.ts`, `planet/sea.ts` | `part`: only the passes used here |
-| `renderer.ts` | Two words in `showBodies` |
 | `ui/engine.ts`, `ui/digicam.ts` | The scene list reads `SYSTEMS` |
 | `tools/compile-wgsl.mjs`, `compile-wgsl-known.json` | One more state, over a living sea |
 
@@ -58,5 +58,45 @@ COUNTED from the code, not timed.
 | Trace, over the plain one | Air: up to 48 steps, 24 without cloud before it. Sea: 10 more for the mirrored sky, 24 reads of slopes, and nearer than 1.5 km a walk of 10 steps |
 | Submissions | Trace in 32 strips |
 
-Bindings of the trace, over all groups: 7 storage buffers, 15 textures, 6 uniform buffers, 3 storage textures. **One texture is left of the portable 16.**
+Bindings of the trace with rings, over all groups: 7 storage buffers, 14 textures of the portable 16, 8 uniform buffers of 12, 3 storage textures of 4. The two textures left are for the maps of shadows.
 
+**Shadows of things.** `view_share(p, n, src)` in `world.wgsl` returns 1 until `src/engine/light/view.wgsl` takes its place. It darkens `o.beams[k]` in `falls()` and nothing else; the sky's light is added after.
+
+**A picture at rest** hangs on place and time only: cloud pages and the plane of the waves lie on lattices, and a view that stands is gathered anew in a fixed order. The price: the clouds soften for a quarter of a second when the eye stops.
+
+
+**Memory** at that size with `usual`, from the sizes in the code: cloud history 34 MB, cloud shadow 25 MB, cloud pages 12 MB, lumps 8 MB, waves 7 MB, weather map 1 MB: some 87 MB. Ground pages use the store that was there.
+
+## Checks
+
+| Check | Result |
+|---|---|
+| Slopes of the sea against Cox and Munk 1954 at 5, 9 and 14 m/s | within a third |
+| Share of sea against the record | within 4 % of the globe |
+| Rivers | none runs up; none stands on a wall |
+| Light tables of the clouds | red at the horizon, none below it |
+| Column of the wet world's air | clear in the visible, at 2.2 um, 10.8 um and 3 cm; shut at 2.7, 6.3 and 15 um and in the far infrared |
+| Pages under a deep sea | a view from 4 m over it: 58 pages, 1,656 before |
+
+`node tools/living/alone.mjs OUT jobs.json` draws the body pass alone in seconds; `tools/living/capture.mjs` the whole engine in minutes.
+
+## Faults still seen
+
+- **The air is dear.** Up to 58 steps of some 14 reads on every pixel. The fast table of `planet/air-view.wgsl` is not joined; it should be, before anyone times this.
+- **Clouds:** the sides of a heap are flat where a page's texel ends, and small heaps at the horizon stand in rows. Weather goes on in half-hour steps and jumps from one to the next. Only the first sun lights them; others add by a factor.
+- **Climate has no seasons:** the tilt turns the light, not the warmth.
+- **Thick air** is worked out with one scattering and an even rest, which is too dark and too clear. Pressing of gases on each other is missing, so its heat view beyond 5 um is wrong.
+- **Sea:** surf also breaks in sheltered shallows. An eye under water sees nothing right.
+- **Rivers** bend, but have no deltas, and their levels step where the coarse map and the fine ground disagree.
+- **Close ground** is smooth: no stones, no plants.
+- **On arrival** a ball changes from its plain colour to its living one when its shader and its map are there. Until the map is there the ground's height for walking is 0.
+- **Typed from memory (PRIOR):** gas bands, water's and sand's and leaves' reflectance, colours of giants. Good to a factor of two in the bands, no better.
+- Its own warmth on an airless or thin-aired world (`dry`) is the simple climate, not the heat law of `land/heat.ts`.
+
+## Next
+
+1. Air from a table; then the first timing on a card.
+2. `cloud/whole-weather` into `column()`; blend two moments of weather; rain shafts and wet ground after rain.
+3. `cloud/living-coast` into `waves.wgsl`; deltas.
+4. Gas, water and sand into the shared substances (`src/engine/matter`).
+5. Seasons in `globe.ts`.

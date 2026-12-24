@@ -11,7 +11,7 @@ fn waves_at(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32, blow: f32, deep:
   let break_ = smoothstep(2.6, 0.4, deep) * step(0.02, deep) * min(40.0 / fp, 1.0);
   if (living.waves == 0u || fp > 60.0) {
     waves_left = 0.003 + 0.00512 * blow;
-    return vec4f(at, 0.3 * break_);
+    return vec4f(at, 0.18 * break_);
   }
   let low = dot(at, d);
   let e_view = living.east.xyz;
@@ -47,6 +47,9 @@ fn waves_at(b: Ball, at: vec3f, d: vec3f, far: f32, pixel: f32, blow: f32, deep:
   // Foam where the surface folds, as much as there is of it at this wind; and the surf.
   let fold = -(o.st.x + o.st.y);
   let crest = smoothstep(0.30, 0.62, fold) * smoothstep(5.0, 13.0, blow) * smoothstep(3.0, 0.6, fp);
-  let line = 0.5 + 0.5 * sin(deep * 7.0 - 0.9 * living.seconds.y + 2.0 * noise2(x / 23.0, 91u));
-  return vec4f(n, clamp(crest + break_ * (0.25 + 0.7 * line * line) * (0.7 + 0.4 * noise2(x / 1.7, 92u)), 0.0, 0.95));
+  // Lines of breakers that run up the shore; a pixel wider than they are has their mean.
+  let part = smoothstep(5.0, 1.0, fp);
+  let line = 0.5 + 0.5 * part * sin(deep * 7.0 - 0.9 * living.seconds.y + 2.0 * noise2(x / 23.0, 91u));
+  let surf = 0.08 + 0.6 * line * line;
+  return vec4f(n, clamp(crest + break_ * surf * (0.7 + 0.4 * smoothstep(1.7, 0.4, fp) * noise2(x / 1.7, 92u)), 0.0, 0.95));
 }

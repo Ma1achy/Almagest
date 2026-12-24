@@ -66,7 +66,10 @@ export async function draw(v: View) {
   // The pass gives light a pixel, and pixels off the middle see less of the sky.
   const focal = cameraFocalPx(camera);
   for (let i = 0; i < w * h; i++) { const wide = (1 + (((i % w) + 0.5 - w / 2) ** 2 + (Math.floor(i / w) + 0.5 - h / 2) ** 2) / focal ** 2) ** 1.5; for (let c = 0; c < 3; c++) { const x = light[4 * i + c]! / white[c]! * wide; if (!Number.isFinite(x)) bad++; rgb[3 * i + c] = x; } }
-  return { rgb, w, h, ground, at, frames: n, pages: pass.land.made.pages, levels: [...pass.land.table.byLevel].join(' '), compiled: Math.round(compiled), settled: Math.round(settled - compiled), traced: Math.round(traced - settled), bad, bytes: { clouds: pass.livingPass?.clouds.passes?.bytes, waves: pass.livingPass?.waves.bytes }, errors: errors.splice(0), au: AU_M };
+  // Where a picture is heat: the warmth of a black body as bright as each pixel of the middle channel, K, at the 2nd, 25th, 50th, 75th and 98th hundredth of the pixels with light.
+  const T = um[1]! > 3 ? Array.from({ length: w * h }, (_, i) => rgb[3 * i + 1]! * white[1]! / sr).filter(x => x > 0).map(L => { let a = 3, b = 2000; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (radiance(m, um[1]!) < L) a = m; else b = m; } return a; }).sort((a, b) => a - b) : [];
+  const kelvin = T.length ? [0.02, 0.25, 0.5, 0.75, 0.98].map(q => Math.round(T[Math.floor(q * T.length)]!)) : undefined;
+  return { rgb, w, h, ground, at, kelvin, frames: n, pages: pass.land.made.pages, levels: [...pass.land.table.byLevel].join(' '), compiled: Math.round(compiled), settled: Math.round(settled - compiled), traced: Math.round(traced - settled), bad, bytes: { clouds: pass.livingPass?.clouds.passes?.bytes, waves: pass.livingPass?.waves.bytes }, errors: errors.splice(0), au: AU_M };
 }
 /** As a picture: exposed on its brighter parts, or by `stops` over a white wall in the sun; a plain film curve. */
 export async function png(v: View): Promise<{ b64: string; info: object }> {
