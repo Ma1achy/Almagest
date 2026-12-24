@@ -34,7 +34,7 @@ export const RATES = [1, 60, 600, 3600, 21600, 86400] as const;
 
 export interface Target { id: string; name: string; kind: string; /** m */ distance: number; /** Dots of the camera's picture, or null out of sight. */ at: [number, number] | null }
 export interface Taken { file: Blob; view: SavedView; eye: V3 }
-export interface SavedView { hash: string; system?: 'two-suns' | SavedSystem; moment: string; place?: { frame: string; offset: V3 }; walking?: boolean; name: string; when: number }
+export interface SavedView { hash: string; system?: 'two-suns' | SavedSystem; moment: string; place?: { frame: string; offset: V3 }; walking?: boolean; /** Id of the ball turned about. */ about?: string; name: string; when: number }
 export interface Time { kind: 'none' | 'system' | 'merger'; text: string; playing: boolean; rate: string }
 
 const NAMES: Record<string, string> = { 'sun a': 'Sun A', 'sun b': 'Sun B', world: 'World', moon: 'Moon' };
@@ -642,7 +642,7 @@ export class Engine {
   private savedSystem(): 'two-suns' | SavedSystem { return this.host?.saved ?? 'two-suns'; }
   saved(name = this.name()): SavedView {
     const p = this.system ? cameraPlace(this.session.camera, this.frames) : null;
-    return { hash: this.history.hash(), moment: String(this.session.clock.now), name, when: Date.now(), ...(this.system ? { system: this.savedSystem(), place: { frame: p!.frame.id, offset: [...p!.offset] as V3 }, walking: this.walking } : {}) };
+    return { hash: this.history.hash(), moment: String(this.session.clock.now), name, when: Date.now(), ...(this.system ? { system: this.savedSystem(), place: { frame: p!.frame.id, offset: [...p!.offset] as V3 }, walking: this.walking, ...(this.about ? { about: this.about.id } : {}) } : {}) };
   }
   /** What must be the same for a flight from here to there: the scene, the system in it and the lens. */
   private stand() { const s = this.session; return JSON.stringify([s.activeScenario.id, s.params, this.system ? this.savedSystem() : null, (this.focal() / s.camera.height).toPrecision(2)]); }
@@ -656,7 +656,8 @@ export class Engine {
     this.session.clock.now = moment(BigInt(v.moment ?? '0'));
     this.openSystem(v.system);
     this.place(v);
-    this.made = v.name === sceneName(this.session.activeScenario) || !/^Galaxy \d+$/.test(v.name ?? '') ? null : v.name;
+    if (typeof v.about === 'string' && !this.walking && this.sphere(v.about)) this.about = { id: v.about };
+    this.made = v.name === sceneName(this.session.activeScenario) || v.name && !/^Galaxy \d+$/.test(v.name) ? null : v.name || (this.session.params.seed === this.session.activeScenario.params.seed ? null : 'Galaxy ' + this.session.params.seed);
     const c = this.session.camera;
     c.flyVel = [0, 0, 0]; c.goToFlight = null;
     if (here && here.stand === this.stand()) this.flyBack(here.pose, v.name);

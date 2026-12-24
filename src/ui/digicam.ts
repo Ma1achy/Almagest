@@ -280,7 +280,7 @@ export class Digicam {
     const page = this.page, among = page?.id === 'places' && page.tab === 0;
     let list = !among ? [] : page.chosen ? this.pictures.filter(p => page.chosen!.has(p.id)) : [this.rows()[page.row]?.picture];
     if (!among) { const before = this.pictures[0]; await this.shoot(); if (this.pictures[0] !== before) list = [this.pictures[0]]; }
-    const files = list.flatMap(p => p?.file ? [{ name: fileName(p), file: p.file, when: p.when }] : []);
+    const files = list.flatMap(p => p?.file ? [{ name: fileName(p), file: p.file }] : []);
     if (!files.length) { this.sound('no'); if (page?.chosen) this.tell('None chosen'); return; }
     try {
       if (files.length === 1) this.out.download(files[0]!.file, files[0]!.name);
@@ -302,7 +302,7 @@ export class Digicam {
   openPicture(p: SavedView) {
     const e = this.engine!, go = () => {
       if (!e.restore(p, true)) { this.sound('no'); this.tell('This place cannot be opened', 'amber'); return; }
-      this.sound('ok'); this.page = null; this.back = []; this.mode = e.mode; this.tell('Back at ' + p.name, 'green');
+      this.sound('ok'); this.page = null; this.back = []; this.mode = e.mode; this.tell('Back at ' + (p.name || e.name()), 'green');
     };
     if (this.out.hold) this.out.hold(go); else go();
   }
@@ -698,7 +698,7 @@ export class Digicam {
   }
 }
 
-const fileName = (p: Picture) => `almagest-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'picture'}-${p.id > 0 ? p.id : p.when}.png`;
+const fileName = (p: Picture) => `almagest-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'picture'}-${Math.abs(p.id)}.png`;
 
 const about = (): Row[] => [
   { id: 'about-1', name: 'Almagest', text: buildName() }, { id: 'about-2', name: 'Star spectra: MaStar', text: 'Maraston et al. 2025', apart: true }, { id: 'about-3', name: 'Licence', text: 'CC BY 4.0' },
