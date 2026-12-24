@@ -14,6 +14,7 @@ import type { LookPass } from './look';
 import { type RasterVariantTap, type SessionLinearTap, STAGE_TAPS } from '../observe/stages';
 import { PassGraph, type PassDecl, type ResourceDecl, type TimedContext } from './pass-graph';
 import type { DustVolume } from '../dust-volume';
+import type { ItemHost } from '../../engine/surface/host';
 import type { BodyPass } from '../body/pass';
 import type { SubmitCut } from './submit-budget';
 import type { PassGuard } from './faults';
@@ -30,6 +31,7 @@ export interface FrameBindings {
   cullBg: GPUBindGroup;
   dustVolume: DustVolume;
   body: BodyPass;
+  items: ItemHost;
   prefixTilesPipe: GPUComputePipeline;
   prefixBg: GPUBindGroup;
   scatterTilesPipe: GPUComputePipeline;
@@ -209,6 +211,7 @@ export const FRAME_RESOURCES = {
   // A star system in front of the galaxy: written and read only while the scene holds one.
   bodies: upload(),
   layer: persistent('texture'),
+  sunView: persistent('texture'),
   layerFront: persistent('texture'),
   fgEmission: pass(),
   fgTrans: pass(),
@@ -290,6 +293,7 @@ export const clearTilesPass: FramePass = {
 /** Pass 1d: ellipsoid setup, band LUT and tile counting. */
 export const cullCountPass: FramePass = {
   name: 'cull-count',
+  needs: ['clear-tiles'],
   reads: ['obs', 'splats', 'residuals', 'bandLut', 'lodWeights', 'camOptics'],
   writes: ['projPrims', 'tileBounds', 'tileCounts', 'dustEmit'],
   timestampSlots: [6],
@@ -305,6 +309,24 @@ export const bodyTracePass: FramePass = {
   timestampSlots: [7],
   enabled: (ctx) => !!ctx.b.body.scene,
   encode: (enc, ctx) => ctx.b.body.encode(enc, ctx.timestampWrites(7, ctx.tsOn), ctx.between),
+};
+
+/** What the things near the eye hide from the strongest sun, where that has changed (engine/light). Before all that lights ground or things. */
+export const sunViewPass: FramePass = {
+  name: 'sun-view',
+  reads: ['bodies'],
+  writes: ['sunView'],
+  enabled: (ctx) => !!ctx.b.items?.shades,
+  encode: (enc, ctx) => ctx.b.items.encodeSun(enc, ctx.between),
+};
+
+/** Things on and between the spheres, joined with their layer: seen, lit and joined strip by strip (engine/surface/host.ts). */
+export const itemsPass: FramePass = {
+  name: 'items',
+  reads: ['bodies', 'sunView', 'layer'],
+  writes: ['layer'],
+  enabled: (ctx) => !!ctx.b.items?.on,
+  encode: (enc, ctx) => ctx.b.items.encode(enc, ctx.between),
 };
 
 /** The dust and light between the eye and that system: a few rays (slot 8). */
@@ -335,6 +357,7 @@ export const dustVolumePass: FramePass = {
 /** Pass 1e: Extract bright unresolved point stars from projPrims into pyramid brightList. */
 export const extractBrightStarsPass: FramePass = {
   name: 'extract-bright-stars',
+  needs: ['cull-count'],
   reads: ['obs', 'projPrims', 'tileBounds', 'dustVolume', 'autoExpState', 'layer'],
   writes: ['projPrims'],
   enabled: (ctx) =>
@@ -361,6 +384,7 @@ export const extractBrightStarsPass: FramePass = {
 /** Pass 2: single-workgroup exclusive prefix sum across tiles. */
 export const prefixTilesPass: FramePass = {
   name: 'prefix-tiles',
+  needs: ['cull-count'],
   reads: ['obs', 'tileCounts'],
   writes: ['tileOffsets', 'spillDispatch'],
   timestampSlots: [9],
@@ -370,6 +394,7 @@ export const prefixTilesPass: FramePass = {
 /** Pass 3: atomic scatter into contiguous per-tile slices. */
 export const scatterTilesPass: FramePass = {
   name: 'scatter-tiles',
+  needs: ['prefix-tiles'],
   reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'projPrims', 'tileCounts'],
   writes: ['tileEntries', 'tileCursors', 'tileCounts'],
   timestampSlots: [10],
@@ -392,6 +417,7 @@ function dispatchBands(pass: GPUComputePassEncoder, ctx: FrameContext, groups: G
 /** Rank short lists directly, then use the prefix index for longer runs. */
 export const sortTilesPass: FramePass = {
   name: 'sort-tiles',
+  needs: ['scatter-tiles'],
   reads: ['obs', 'tileBounds', 'tileOffsets', 'tileCursors', 'tileEntries', 'spillDispatch'],
   writes: ['tileOffsets', 'tileEntries'],
   timestampSlots: [11],
@@ -410,6 +436,8 @@ export const sortTilesPass: FramePass = {
 /** Pass 5: 16x16 front-to-back f32 radiative integrator into the emission and transmittance buffers. */
 export const rasterTilesPass: FramePass = {
   name: 'raster-tiles',
+  // Unsorted lists have the same form and blend in the wrong order.
+  needs: ['sort-tiles'],
   reads: [
     'obs',
     'projPrims',
@@ -668,7 +696,9 @@ export const fixtureReadbackPass: FramePass = {
 export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
   clearTilesPass,
   cullCountPass,
+  sunViewPass,
   bodyTracePass,
+  itemsPass,
   dustVolumePass,
   layerFrontPass,
   prefixTilesPass,
@@ -707,7 +737,8 @@ export const displayGraph = new PassGraph<FrameContext, typeof STAGE_TAPS.displa
     // The scene already sits in the telescope input: no copy.
     { ...telescopePass, encode: (enc, ctx) => ctx.telescope!.encode(enc, ctx.timestampWrites(13, ctx.tsOn),
       ctx.filterLayer, ctx.filterRaster, true, ctx.runAutoExposure) },
-    autoExposurePass, wingsPass, lookPass, composeDisplayPass],
+    // All four take the telescope's image for this frame's; the wings add to it.
+    ...[autoExposurePass, wingsPass, lookPass, composeDisplayPass].map(p => ({ ...p, needs: ['telescope'] }))],
   { display: { resource: 'displayTarget' } },
 );
 

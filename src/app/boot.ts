@@ -7,7 +7,6 @@ import { NO_FLY_INPUT, RendererSession, defaultSessionState } from '../session/r
 import { cameraViewKey, defaultCamera } from '../core/camera';
 import { instrumentFor } from '../core/camera-state';
 import { renderDebugOverlay, screenRay, type OctreeDebug } from '../photometric/debug-overlay';
-import { exportSplatsToDotSplat, exportSplatsToPly } from '../photometric/export';
 import { INITIAL_SCENARIO } from '../photometric/generated/config';
 import { allowReload, keepState, takeState } from '../photometric/gpu/recovery';
 import { installViewerApi } from './viewer-api';
@@ -16,7 +15,6 @@ import { capture } from '../ui/capture';
 import { tellProgress } from '../progress';
 import { shaders } from '../photometric/gpu/pipelines';
 import { ahead } from '../photometric/film/halation';
-import { downloadBlob } from '../ui/download';
 import { Engine } from '../ui/engine';
 import { onFilm } from '../ui/film-parts';
 import { besideLink, createHistory, readLink } from '../ui/history';
@@ -109,14 +107,6 @@ export async function boot(ui: Interface): Promise<void> {
   const beside = besideLink(opened);
   if (fromHash && beside) engine.putExtra(beside as ReturnType<Engine['extra']>);
 
-  Object.assign(digicam.out, {
-    exportScene(format: 'ply' | 'splat') {
-      const data = renderer.splatBuffers;
-      if (!data) return false;
-      downloadBlob((format === 'ply' ? exportSplatsToPly : exportSplatsToDotSplat)(data.splats, data.count), `almagest-${session.params.seed}.${format}`, 'application/octet-stream');
-      return true;
-    },
-  });
   const setGuiVisible = (visible: boolean) => { if (digicam.hidden === visible) digicam.act('hide'); glass.ask(); };
   installViewerApi(session, digicam, {syncModeUi: changed, applyPreset: id => engine.loadScene(id), runSurprise: () => engine.surprise(), setAllGuiVisible: setGuiVisible, switchCameraMode: mode => engine.setMode(mode)});
   digicam.out.benchmark = installBenchmark(session, canvas, digicam, () => glass.ask(), () => keepState(history.hash()));

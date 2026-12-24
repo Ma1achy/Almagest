@@ -649,7 +649,6 @@ export function createSchema(session: RendererSession, actions: {
     visibleWhen: () => developer && debug.showOctree});
   d('showHierarchyTree', 'Hierarchy tree');
   d('showMortonBricks', 'Morton bricks');
-  d('showSplatEllipses', 'Splat ellipses');
   d('showAxesAndDustBox', 'Galactic axes');
   const hierarchy = session.renderer.getHierarchy();
   const setDepth = (v: Value) => hierarchy.setRuntimeConfig({maxLevel: Number(v)});

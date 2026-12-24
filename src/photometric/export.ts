@@ -3,10 +3,8 @@ import { graphLink, restoreGraph } from '../graph/link';
 import { absolutePitchOffset, USE_GALAXY_POTENTIAL } from './physics/galaxy-model';
 import { migrateCameraV1, restoreCamera, type CameraStateV2 } from '../core/camera-state';
 import { luminosityDistanceMpc } from './scene/cosmology';
-import { Word } from './generated/abi';
 import type { CameraState, GoToFlightState } from '../core/camera';
 import {
-  RADIATIVE_SPLAT_3D_FLOATS,
   type DebugOverlayConfig,
   type ObsState,
   type PersistentGalaxyState,
@@ -66,7 +64,7 @@ const flightFields = [
 
 const overlayFields = [
   'shaderDebugMode', 'showAxesAndDustBox', 'showOctree', 'octreeChannel', 'showMortonBricks', 'showHierarchyTree',
-  'showSplatEllipses', 'ellipseColorBy', 'maxEllipses', 'ellipseSigma', 'showFlyReticle',
+  'showFlyReticle',
   'showCriticalCaustics',
 ] as const satisfies readonly (keyof DebugOverlayConfig)[];
 
@@ -192,99 +190,4 @@ export function decodeStateFromHash(hash: string): PersistentGalaxyState | null 
   } catch {
     return null;
   }
-}
-
-/**
- * Export standard binary little-endian 3DGS `.ply` file (compatible with Blender / SuperSplat).
- */
-export function exportSplatsToPly(splats: Float32Array, count: number): Uint8Array<ArrayBuffer> {
-  const header = [
-    'ply',
-    'format binary_little_endian 1.0',
-    `element vertex ${count}`,
-    'property float x',
-    'property float y',
-    'property float z',
-    'property float f_dc_0',
-    'property float f_dc_1',
-    'property float f_dc_2',
-    'property float opacity',
-    'property float scale_0',
-    'property float scale_1',
-    'property float scale_2',
-    'property float rot_0',
-    'property float rot_1',
-    'property float rot_2',
-    'property float rot_3',
-    'end_header\n',
-  ].join('\n');
-
-  const headerBytes = new TextEncoder().encode(header);
-  const floatsPerVertex = 14;
-  const bodyBytes = count * floatsPerVertex * 4;
-  const out = new Uint8Array(new ArrayBuffer(headerBytes.length + bodyBytes));
-  out.set(headerBytes, 0);
-  const view = new DataView(out.buffer, headerBytes.length);
-
-  for (let i = 0; i < count; i++) {
-    const s = i * RADIATIVE_SPLAT_3D_FLOATS;
-    const off = i * floatsPerVertex * 4;
-    const x = splats[s + Word.pos] ?? 0;
-    const y = splats[s + Word.pos + 1] ?? 0;
-    const z = splats[s + Word.pos + 2] ?? 0;
-    const sx = Math.log(Math.max(splats[s + Word.scale] ?? 0.05, 1e-4));
-    const sy = Math.log(Math.max(splats[s + Word.scale + 1] ?? 0.05, 1e-4));
-    const sz = Math.log(Math.max(splats[s + Word.scale + 2] ?? 0.05, 1e-4));
-    const qx = splats[s + Word.quat] ?? 0;
-    const qy = splats[s + Word.quat + 1] ?? 0;
-    const qz = splats[s + Word.quat + 2] ?? 0;
-    const qw = splats[s + Word.quat + 3] ?? 1;
-    const logAmp = splats[s + Word.log_amp] ?? 0;
-    const lum = Math.min(Math.max(logAmp > 20 ? logAmp : Math.log1p(Math.exp(logAmp)), 0.01), 50);
-    const dc = (Math.min(lum * 0.08, 1.0) - 0.5) / 0.28209479;
-
-    view.setFloat32(off + 0, x, true);
-    view.setFloat32(off + 4, y, true);
-    view.setFloat32(off + 8, z, true);
-    view.setFloat32(off + 12, dc, true);
-    view.setFloat32(off + 16, dc, true);
-    view.setFloat32(off + 20, dc, true);
-    view.setFloat32(off + 24, 0.5, true);
-    view.setFloat32(off + 28, sx, true);
-    view.setFloat32(off + 32, sy, true);
-    view.setFloat32(off + 36, sz, true);
-    view.setFloat32(off + 40, qw, true);
-    view.setFloat32(off + 44, qx, true);
-    view.setFloat32(off + 48, qy, true);
-    view.setFloat32(off + 52, qz, true);
-  }
-  return out;
-}
-
-/**
- * Export compact 32-byte-per-splat `.splat` format.
- */
-export function exportSplatsToDotSplat(splats: Float32Array, count: number): Uint8Array<ArrayBuffer> {
-  const bytesPerSplat = 32;
-  const out = new Uint8Array(new ArrayBuffer(count * bytesPerSplat));
-  const dv = new DataView(out.buffer);
-  for (let i = 0; i < count; i++) {
-    const s = i * RADIATIVE_SPLAT_3D_FLOATS;
-    const o = i * bytesPerSplat;
-    dv.setFloat32(o + 0, splats[s + Word.pos] ?? 0, true);
-    dv.setFloat32(o + 4, splats[s + Word.pos + 1] ?? 0, true);
-    dv.setFloat32(o + 8, splats[s + Word.pos + 2] ?? 0, true);
-    dv.setFloat32(o + 12, splats[s + Word.scale] ?? 0.05, true);
-    dv.setFloat32(o + 16, splats[s + Word.scale + 1] ?? 0.05, true);
-    dv.setFloat32(o + 20, splats[s + Word.scale + 2] ?? 0.05, true);
-    out[o + 24] = 220;
-    out[o + 25] = 210;
-    out[o + 26] = 240;
-    out[o + 27] = 160;
-    out[o + 28] = Math.round(((splats[s + Word.quat + 3] ?? 1) * 0.5 + 0.5) * 255);
-    out[o + 29] = Math.round(((splats[s + Word.quat] ?? 0) * 0.5 + 0.5) * 255);
-    out[o + 30] = Math.round(((splats[s + Word.quat + 1] ?? 0) * 0.5 + 0.5) * 255);
-    out[o + 31] = Math.round(((splats[s + Word.quat + 2] ?? 0) * 0.5 + 0.5) * 255);
-  }
-  return out;
 }

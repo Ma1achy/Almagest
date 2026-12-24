@@ -74,20 +74,20 @@ const ridge = (n: number) => (RIDGE.mean - Math.abs(n + RIDGE.off)) * (STRUCTURE
 /**
  * `shift`: displacement normal to the arm in units of its rms; `log`: unit
  * normal log density. `cell` is the reader's cell in kpc: octaves with fewer
- * than two cells a period are left out.
+ * than two cells a period are left out. Without `shifted` the displacement, half the work, is left at 0.
  */
-export function structureAt(s: DiscStructure, r: number, phi: number, cell: number) {
+export function structureAt(s: DiscStructure, r: number, phi: number, cell: number, shifted = true) {
   const angle = phi + s.twist * Math.log(r), x = r * Math.cos(angle), y = r * Math.sin(angle);
   let shift = 0, log = 0, kept = 0;
-  for (const [k, period] of STRUCTURE_PERIODS.entries()) {
-    const w = gamerResolve(.5 * cell * Math.hypot(1, STRUCTURE_TWIST) / period);
+  for (let k = 0; k < STRUCTURE_PERIODS.length; k++) {
+    const period = STRUCTURE_PERIODS[k]!, w = gamerResolve(.5 * cell * Math.hypot(1, STRUCTURE_TWIST) / period);
     if (!w) continue;
     const px = x / period + s.offset[0] + 17 * k, py = y / period + s.offset[1] + 29 * k;
     // Patches wider than the orbit are only a gradient; the rest take their share of the spread.
     const within = step(.4, 1, r / period) * LOG_GAIN[k]!;
     kept += within * within;
     log += w * within * ridge(gamerNoise(px, py, k + .5));
-    shift += w * SHIFT_GAIN[k]! * gamerNoise(px, py, k + 16.5);
+    if (shifted) shift += w * SHIFT_GAIN[k]! * gamerNoise(px, py, k + 16.5);
   }
   log *= LOG_TOTAL / Math.sqrt(kept || 1);
   const d2 = r * r + MILKY_WAY.r0Kpc ** 2 - 2 * r * MILKY_WAY.r0Kpc * Math.cos(phi);

@@ -25,8 +25,6 @@ import { PhotoStream, RESERVED_STREAM_LIMIT } from '../../src/core/streams';
 import {
   decodeStateFromHash,
   encodeStateToHash,
-  exportSplatsToDotSplat,
-  exportSplatsToPly,
 } from '../../src/photometric/export';
 import {
   AUTO_EXPOSURE_HIST_BINS,
@@ -300,7 +298,7 @@ describe('L0 -> L2 4-Ary Splat Hierarchy (Uint32Array open-addressing + pin-safe
     expect(revisit.stats.cacheHits).toBeGreaterThan(100);
   });
 
-  it('round-trips v2 URL hash state and writes valid .ply and .splat binaries', () => {
+  it('round-trips v2 URL hash state', () => {
     const state: PersistentGalaxyState = {
       version: 'galaxy-jepa-s0-v2',
       params: defaultParams({ nStellar: 64, nDustEmit: 16, nFgStars: 2 }),
@@ -316,12 +314,6 @@ describe('L0 -> L2 4-Ary Splat Hierarchy (Uint32Array open-addressing + pin-safe
     expect(decoded!.obs.distanceMpc).toBeCloseTo(103.69175158, 6);
     const starless = decodeStateFromHash(encodeStateToHash({ ...state, obs: { ...state.obs, enableForegroundStars: false } }));
     expect(starless!.obs.enableForegroundStars).toBe(false);
-
-    const gen = generateProceduralSplats(state.params);
-    const ply = exportSplatsToPly(gen.splats, gen.count);
-    expect(new TextDecoder().decode(ply.slice(0, 32))).toContain('ply\nformat binary_little_endian');
-    const dotSplat = exportSplatsToDotSplat(gen.splats, gen.count);
-    expect(dotSplat.byteLength).toBe(gen.count * 32);
   });
 });
 

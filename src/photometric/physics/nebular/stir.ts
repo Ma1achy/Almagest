@@ -14,6 +14,7 @@ import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_DUST } from '../../../core/streams';
 import { G } from '../units';
 import { C_II } from './front';
+import { atOnce } from '../../slices';
 
 export const STIR_N = 64;
 /** Longest eddies per tile period. */
@@ -57,7 +58,8 @@ export const boundEddy = (column: number) => Math.sqrt(3 * 2 * Math.PI * G * 100
  * Displacement (in L) after the largest strain: xyz per cell. A smaller strain takes its share of it, along the straight
  * line: that is 0.025 L rms from the followed path at a strain of 1/16 and 0.033 L at 1/8 [M], and it folds less than the whole.
  */
-export function stirFlow(tile: Float32Array, n = STIR_N): Float32Array {
+export const stirFlow = (tile: Float32Array, n = STIR_N): Float32Array => atOnce(stirFlowSteps(tile, n));
+export function* stirFlowSteps(tile: Float32Array, n = STIR_N): Generator<void, Float32Array> {
   const N = n ** 3, m = n - 1, at = new Float64Array(3 * N), v = new Float64Array(3), step = 0.03125, cells = n / STIR_CYCLES;
   const read = (x: number, y: number, z: number) => {
     const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), a = x - i, b = y - j, c = z - k;
@@ -68,6 +70,7 @@ export function stirFlow(tile: Float32Array, n = STIR_N): Float32Array {
     }
   };
   for (let done = 0; done < EDDY_MOST - 1e-9; done += step) for (let i = 0; i < N; i++) {
+      if (!(i & 8191)) yield;
       const x = i % n, y = Math.floor(i / n) % n, z = Math.floor(i / n / n), o = 3 * i;
       read(x + at[o]!, y + at[o + 1]!, z + at[o + 2]!);
       const h = 0.5 * step * cells;
@@ -80,19 +83,24 @@ export function stirFlow(tile: Float32Array, n = STIR_N): Float32Array {
 export const clumpSigma = (L: number, b = 0.4) => Math.sqrt(Math.log1p((b * LARSON / C_II * Math.sqrt(L)) ** 2));
 
 /** Tile with the magnetic field along x; `stretch` >= 1 lengthens structure that way. */
-export function stirTile(stretch: number, n = STIR_N): Float32Array {
+export const stirTile = (stretch: number, n = STIR_N): Float32Array => atOnce(stirTileSteps(stretch, n));
+export function* stirTileSteps(stretch: number, n = STIR_N): Generator<void, Float32Array> {
   const N = n ** 3, out = new Float32Array(4 * N);
   const wave = (i: number) => i <= n / 2 ? i : i - n;
-  const noise = [0, 1, 2, 3].map(c => {
+  const noise: { re: Float64Array; im: Float64Array }[] = [];
+  for (let c = 0; c < 4; c++) {
     const re = new Float64Array(N), im = new Float64Array(N);
     for (let i = 0; i < N; i++) {
+      if (!(i & 16383)) yield;
       re[i] = Math.sqrt(-2 * Math.log(1 - randF32(0x57112, STREAM_PHOTO_DUST, i, 2 * c))) * Math.cos(2 * Math.PI * randF32(0x57112, STREAM_PHOTO_DUST, i, 2 * c + 1));
     }
     fft3(re, im, n, false);
-    return { re, im };
-  });
+    yield;
+    noise.push({ re, im });
+  }
   const spec = [0, 1, 2, 3].map(() => ({ re: new Float64Array(N), im: new Float64Array(N) }));
   for (let i = 0; i < N; i++) {
+    if (!(i & 16383)) yield;
     const k = [wave(i % n), wave(Math.floor(i / n) % n), wave(Math.floor(i / n / n))];
     const k2 = k[0]! ** 2 + k[1]! ** 2 + k[2]! ** 2;
     // Leave two cells per cycle of margin for trilinear reads.
@@ -109,12 +117,13 @@ export function stirTile(stretch: number, n = STIR_N): Float32Array {
     spec[3]!.re[i] = b * noise[3]!.re[i]!; spec[3]!.im[i] = b * noise[3]!.im[i]!;
   }
   let push = 0;
-  spec.forEach((s, c) => {
+  for (const [c, s] of spec.entries()) {
     fft3(s.re, s.im, n, true);
+    yield;
     let v = 0;
     for (let i = 0; i < N; i++) v += s.re[i]! ** 2 / N;
     if (c < 3) push += v; else for (let i = 0; i < N; i++) out[4 * i + 3] = s.re[i]! / Math.sqrt(v);
-  });
+  }
   for (let c = 0; c < 3; c++) for (let i = 0; i < N; i++) out[4 * i + c] = spec[c]!.re[i]! / Math.sqrt(push);
   return out;
 }

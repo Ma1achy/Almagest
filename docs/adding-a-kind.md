@@ -40,7 +40,7 @@ From coarse to fine. Each says what it gets wrong **at worst**: a length in metr
 
 - **Level 0 needs nothing.** No job, no build, no page. It is what is drawn the moment the thing appears. A plain body with the right size, stance, material and brightness.
 - `corners`: how many the shader is asked for, for each piece, three to a triangle.
-- `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them.
+- `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them. The queue is shared by everybody: what is wrong by most pixels goes first.
 
 A job sees the record and nothing else: no clock, no chance outside the record's own seed. It must end, and say in `estimateMs` how long it takes.
 
@@ -81,6 +81,8 @@ The engine asks for the cells round the eye. Causes come only from `ctx`: the se
 const height = ctx.fields.at('land.height', { body: ctx.body.id, dir });
 ```
 
+An item's `place` is a frame's id (`cell.frame`), an offset in it and `standing(up, heading)` from `src/engine/stand.ts`, which puts the item's z upright. Things are made on right-handed axes; do not build a turn from the frame's axes by hand.
+
 Until somebody owns a field it answers for a flat, dry, mild, grey world (`src/engine/fields/stubs.ts`), so you can begin before your neighbours exist. If your kind owns or changes a field, say so in `fields`; two owners, or fields that wait for one another in a ring, stop the start with the names.
 
 ## 7. Scenes and tests
@@ -102,6 +104,6 @@ The free tests pass. It draws at level 0 with nothing ready. Off leaves the pict
 ## What works today
 
 - Kinds, rows, levels, jobs as pure functions, matter, fields with stubs, the free tests: yes.
-- Drawing in the engine: not yet. Host, queues and placing round the eye come next (commits C and D).
-- Shadows of things on one another and on the ground: not yet (commit E).
+- Drawing in the engine: the host stands (`src/engine/README.md`), near a star system only. Things put by hand: `renderer.things.put(cell, kind, items)`; kinds that fill the ground: `renderer.things.chosen = { deer: {} }`.
+- Shadows of things on one another: yes, from the strongest sun, 1 km about the eye. On the ground: only where the world has no air, until the ground's own shader asks for them.
 - Light through thin things (`thick_m`), and things that shine: not yet. Do not make up your own.

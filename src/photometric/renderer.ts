@@ -70,6 +70,10 @@ import dustClosureMarchWgsl from '../shaders/photometric/dust-closure-march.wgsl
 import dustClosureReadWgsl from '../shaders/photometric/dust-closure-read.wgsl?raw';
 import layerFrontWgsl from '../shaders/photometric/body/front.wgsl?raw';
 import { BodyPass } from './body/pass';
+import { workerCrew } from '../engine/crew';
+import { Jobs } from '../engine/jobs';
+import { ItemHost } from '../engine/surface/host';
+import { KINDS } from '../kinds/index';
 import { systemFrames, type BodyScene } from './body/scene';
 import { flightFrames } from './scene/frames';
 import flowWgsl from '../shaders/photometric/volume/flow.wgsl?raw';
@@ -636,11 +640,9 @@ export class RenderResources {
   private tileEntriesBuf: GPUBuffer | null = null;
   private allocatedTiles = 0;
 
-  private separateEmission: GPUBuffer | null = null;
+  private fgEmissionBuf: GPUBuffer | null = null;
   private boundResult?: GPUBuffer;
-  private get fgEmissionBuf() { return this.separateEmission ?? this.telescope!.result; }
   private fgTransBuf: GPUBuffer | null = null;
-  private allocatedPixels = 0;
 
   // Cached persistent GPUBindGroups
   private lodPassBgs: (GPUBindGroup | null)[] = [null, null, null, null, null];
@@ -695,6 +697,10 @@ export class RenderResources {
   private readonly volCompiler = new VolumetricLightingCompiler();
   private readonly dustVolume = new DustVolume();
   private body!: BodyPass;
+  private items!: ItemHost;
+  private jobsMade?: Jobs;
+  /** The one queue of work for the engine's workers (engine/jobs.ts); its workers start with the first job. */
+  private get jobs(): Jobs { return this.jobsMade ??= new Jobs(workerCrew(() => new Worker(new URL('../kinds/worker.ts', import.meta.url), { type: 'module' }))); }
   private drawn?: DrawnStage;
   /**
    * Resolves when the next snapshot frame can be the converged image: the
@@ -868,6 +874,7 @@ export class RenderResources {
   forget(): void {
     this.hierarchy.clearCache();
     this.dustVolume.forget();
+    this.items?.forget();
     this.filmSceneKey = undefined;
     this.opticalView = '';
     this.invalidateBindGroups();
@@ -907,10 +914,13 @@ export class RenderResources {
   private remake(): void {
     this.telescope?.destroy();
     this.telescope = undefined;
-    this.allocatedTiles = this.allocatedPixels = this.allocatedSplatSlots = 0;
+    this.fgEmissionBuf?.destroy();
+    this.fgEmissionBuf = null;
+    this.allocatedTiles = this.allocatedSplatSlots = 0;
     this.lastModelKey = ''; this.lastParamsEpoch = -1;
     this.dustVolume.remake();
     this.body.remake();
+    this.items.remake();
     retire(this.device!, this.cellPlane);
     this.cellPlane = undefined;
     this.forget();
@@ -921,6 +931,8 @@ export class RenderResources {
     this.film?.destroy();
     this.telescope?.destroy();
     this.dustVolume.destroy();
+    this.items?.destroy();
+    this.jobsMade?.stop();
     this.body?.destroy();
     this.previewFilm?.destroy();
     for (const worker of this.workers) worker.stop();
@@ -1020,6 +1032,11 @@ export class RenderResources {
     }));
     this.dustVolume.onReady = () => this.owner.onOpticsReady?.();
     this.body.landLayers = this.owner.landLayers;
+    this.items = new ItemHost(device, this.body, this.owner.things, {
+      kinds: KINDS, jobs: () => this.jobs,
+      onReady: () => { this.opticalFrame = null; this.owner.onOpticsReady?.(); }, leftOut: pass => this.owner.faults.passesOut.includes(pass),
+    });
+    this.owner.things.onChange = () => { this.opticalFrame = null; this.owner.onOpticsReady?.(); };
     this.showBodies(this.owner.bodies);
     compute('bakePipe', { layout: 'auto', compute: { module: device.createShaderModule({ label: 'bake turbulence', code: bakeTurbulence3dWgsl }), entryPoint: 'main' } }, pipe => lease.scope('Bake turbulence', () => {
       const enc = device.createCommandEncoder(), pass = enc.beginComputePass(), n = TURB_3D_RES / 4;
@@ -1265,27 +1282,13 @@ export class RenderResources {
     this.invalidateBindGroups();
   }
 
-  // In a single-layer display the raster dies as soon as the scene
-  // reaches input. The PSF can overwrite it with the output. Filters
-  // accumulate across rasters and film uses both planes simultaneously.
-  private ensureEmission(share: boolean) {
-    const padded = Math.ceil(this.telescope!.width / 16) * 16 * this.telescope!.height;
-    if (share) {
-      if (!this.separateEmission) return;
-      this.separateEmission.destroy();
-      this.separateEmission = null;
-      this.allocatedPixels = 0;
-    } else {
-      const cap = Math.max(padded,65536);
-      if (this.separateEmission && this.allocatedPixels >= cap &&
-          (!this.mobile || this.allocatedPixels <= 2*cap)) return;
-      this.separateEmission?.destroy();
-      this.separateEmission = this.device!.createBuffer({
-        size: cap * 16,
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
-      });
-      this.allocatedPixels = cap;
-    }
+  // The raster's light and dust column a pixel: two words on frames whose planes are packed, else four floats (always for a readback). A buffer of its own, also where the raster
+  // is dead before the telescope writes: the display cannot tell these words from an image, so they must never lie where it looks for one.
+  private ensureEmission(packed: boolean) {
+    const { width, height } = this.telescope!, size = Math.max(Math.ceil(width / 16) * 16 * height, 65536) * (packed ? 8 : 16);
+    if (this.fgEmissionBuf?.size === size) return;
+    this.fgEmissionBuf?.destroy();
+    this.fgEmissionBuf = this.device!.createBuffer({ label: 'raster', size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     this.invalidateBindGroups();
   }
 
@@ -1508,8 +1511,8 @@ export class RenderResources {
       { binding: 6, resource: { buffer: this.fgTransBuf! } },
       { binding: 8, resource: { buffer: this.tileCountsBuf! } },
       ...this.dustVolume.rasterEntries(),
-      { binding: 22, resource: this.body.through.createView() },
-      { binding: 23, resource: this.body.dist.createView() },
+      { binding: 22, resource: this.items.layer.through.createView() },
+      { binding: 23, resource: this.items.layer.dist.createView() },
     ];
     this.rasterBg = bindBands(this.rasterTilesPipe!, rasterEntries);
     this.spillBg = dev.createBindGroup({
@@ -1547,8 +1550,8 @@ export class RenderResources {
       { binding: 12, resource: { buffer: this.telescope!.result } },
       { binding: 14, resource: { buffer: this.autoExpStateBuf! } },
       { binding: 15, resource: { buffer: this.camOpticsUniformBuf! } },
-      { binding: 27, resource: this.body.light.createView() },
-      { binding: 28, resource: this.body.through.createView() },
+      { binding: 27, resource: this.items.layer.light.createView() },
+      { binding: 28, resource: this.items.layer.through.createView() },
       { binding: 29, resource: this.body.front.createView() },
     ];
 
@@ -1946,8 +1949,9 @@ export class RenderResources {
     f32[75] = Number(allowTiles && virtual && obs.presentMode === 1 && !dbgMode &&
       this.camOpticsF32[8] === 0 && this.camOpticsF32[9] === 0);
     f32[67] = Math.min(2, Math.hypot(.5, guiding));
-    this.body.write(effCamera, flightFrames(scale, this.body.scene ? systemFrames(this.body.scene) : undefined), nearClip, grid.solidAngleArcsec2,
-      { channels: channelBands(obs), z: bandRedshift(obs) }, this.frameSeconds);
+    const flight = flightFrames(scale, this.body.scene ? systemFrames(this.body.scene) : undefined), bands = { channels: channelBands(obs), z: bandRedshift(obs) };
+    this.body.write(effCamera, flight, nearClip, grid.solidAngleArcsec2, bands, this.frameSeconds);
+    if (this.items.write(effCamera, flight, bands, grid.solidAngleArcsec2 * (Math.PI / 648000) ** 2)) this.invalidateBindGroups();
     f32.set(this.body.cfg, 76);
     // The march counts depth from the camera's numeric origin.
     this.body.at[2]! -= shift;
@@ -2568,10 +2572,10 @@ export class RenderResources {
   }
 
   private bodiesAsked?: Promise<void>;
-  /** A first system shows once its shader is compiled; until then the galaxy is drawn without it. */
+  /** A first system shows once its shader and tables are made; until then the galaxy is drawn without it. */
   showBodies(scene: BodyScene | null): void {
     if (scene && !this.body.compiled) {
-      this.bodiesAsked = this.body.compile().then(() => {
+      this.bodiesAsked = this.body.prepare(scene).then(() => {
         if (!this.device || this.owner.bodies !== scene) return;
         this.showBodies(scene);
         this.owner.onOpticsReady?.();
@@ -2697,6 +2701,7 @@ export class RenderResources {
     b.cullBg = this.cullBg!;
     b.dustVolume = this.dustVolume;
     b.body = this.body;
+    b.items = this.items;
     b.prefixTilesPipe = this.prefixTilesPipe!;
     b.prefixBg = this.prefixBg!;
     b.scatterTilesPipe = this.scatterTilesPipe!;
@@ -2735,7 +2740,7 @@ export class RenderResources {
             projPrimsBuf: this.projPrimsBuf,
             tileBoundsBuf: this.tileBoundsBuf,
             autoExpStateBuf: this.autoExpStateBuf,
-            layerViews: [this.body.through.createView(), this.body.dist.createView()],
+            layerViews: [this.items.layer.through.createView(), this.items.layer.dist.createView()],
           }
         : undefined;
   }
@@ -2962,7 +2967,7 @@ export class RenderResources {
       this.deferOptics && !collectDebug && !reference,
     );
     this.setPlaneFormat();
-    this.ensureEmission(!film && !supplements.length);
+    this.ensureEmission(this.telescope!.packed);
     this.ensureBindGroups();
     this.holding = this.deferOptics && this.waitsForShaders(film, supplements.length > 0);
     // Dust march groups over the submit budget go to the queue as they are encoded.

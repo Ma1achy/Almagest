@@ -93,10 +93,6 @@ export interface DebugOverlayConfig {
   octreeChannel: OctreeChannel;
   showMortonBricks: boolean;
   showHierarchyTree: boolean;
-  showSplatEllipses: boolean;
-  ellipseColorBy: 'component' | 'hierarchy';
-  maxEllipses: number;
-  ellipseSigma: number;
   /** Retired: the flight reticle is no longer drawn. Kept so generated configs still type-check. */
   showFlyReticle: boolean;
   showCriticalCaustics?: boolean;
