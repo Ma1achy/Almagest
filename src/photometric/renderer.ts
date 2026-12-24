@@ -672,6 +672,10 @@ export class RenderResources {
   private readonly obsU32 = new Uint32Array(this.obsBytes);
   private opticalView = '';
   private opticalFrame: FrameTelemetry | null = null;
+  /** Something came while a frame was being drawn: its light is not kept as finished. */
+  private renewed = false;
+  /** The light must be drawn anew, whoever finds out and whenever: also in the middle of a frame, for the next one. */
+  private readonly renew = () => { this.renewed = true; this.opticalFrame = null; this.owner.onOpticsReady?.(); };
   private filmSceneKey?: string;
   private readonly camOpticsF32 = new Float32Array(64);
   private readonly autoExpUniF32 = new Float32Array(52);
@@ -1027,18 +1031,14 @@ export class RenderResources {
       front: layerFrontWgsl,
       flow: flowWgsl, carried: carriedWgsl,
     })));
-    this.body = this.lease!.scope('Bodies', () => new BodyPass(device, () => {
-      // New ground: the same view must be drawn again.
-      this.opticalFrame = null;
-      this.owner.onOpticsReady?.();
-    }));
-    this.dustVolume.onReady = () => this.owner.onOpticsReady?.();
+    this.body = this.lease!.scope('Bodies', () => new BodyPass(device, this.renew));
+    this.dustVolume.onReady = this.renew;
     this.body.landLayers = this.owner.landLayers;
     this.items = new ItemHost(device, this.body, this.owner.things, {
       kinds: KINDS, jobs: () => this.jobs,
-      onReady: () => { this.opticalFrame = null; this.owner.onOpticsReady?.(); }, leftOut: pass => this.owner.faults.passesOut.includes(pass),
+      onReady: this.renew, leftOut: pass => this.owner.faults.passesOut.includes(pass),
     });
-    this.owner.things.onChange = () => { this.opticalFrame = null; this.owner.onOpticsReady?.(); };
+    this.owner.things.onChange = this.renew;
     this.showBodies(this.owner.bodies);
     compute('bakePipe', { layout: 'auto', compute: { module: device.createShaderModule({ label: 'bake turbulence', code: bakeTurbulence3dWgsl }), entryPoint: 'main' } }, pipe => lease.scope('Bake turbulence', () => {
       const enc = device.createCommandEncoder(), pass = enc.beginComputePass(), n = TURB_3D_RES / 4;
@@ -1360,8 +1360,7 @@ export class RenderResources {
           // A stationary, frozen-noise frame can otherwise take the detector
           // shortcut forever. Re-enter prepare to install the worker result
           // (or build synchronously after a worker failure).
-          this.opticalFrame = null;
-          this.owner.onOpticsReady?.();
+          this.renew();
         };
         changed = true;
       }
@@ -3145,8 +3144,7 @@ export class RenderResources {
     void Promise.all([linear, id && FilmPass.warmup(device, format, true), id && FilmPass.loadFilm(id)]).then(() => { this.gaveUp = undefined; }, () => { this.gaveUp = wants; }).then(() => {
       if (this.device !== device) return;
       if (this.asked === wants) this.asked = undefined;
-      this.opticalFrame = null;
-      this.owner.onOpticsReady?.();
+      this.renew();
     });
     return true;
   }
@@ -3207,6 +3205,7 @@ export class RenderResources {
     previousOptics: FrameTelemetry | null = null,
     progressive = false,
   ): FrameTelemetry {
+    this.renewed = false;
     obs = seenObs(params, camera, obs);
     if (obs.drawn) obs = { ...obs, preferHdrDisplay: false, displayGamut: 'srgb' };
     const t0 = performance.now();
@@ -3418,7 +3417,7 @@ export class RenderResources {
     if (dark && darkOnly(obs)) { this.opticalView = ''; this.opticalFrame = null; return telemetry; }
     if (this.holding) { this.opticalView = ''; this.opticalFrame = null; return telemetry; }
     this.opticalView = view;
-    this.opticalFrame = telemetry;
+    this.opticalFrame = this.renewed ? null : telemetry;
     return telemetry;
   }
 

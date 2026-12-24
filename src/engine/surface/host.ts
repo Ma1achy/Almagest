@@ -231,8 +231,8 @@ export class ItemHost {
     this.air ??= d.createBuffer({ label: 'items, air', size: AIR_FLOATS * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     if (key !== this.airOf) {
       // The spheres were written before, in the same picture: their tables are there. If ever not, the last ones stay until they are.
-      const tables = s ? airFor(s, bands, [...ground]) : new Float32Array(4);
-      if (tables) { this.airOf = key; d.queue.writeBuffer(this.air, 0, tables); } else this.o.onReady();
+      const tables = s ? airFor(s, bands, [...ground], this.o.onReady) : new Float32Array(4);
+      if (tables) { this.airOf = key; d.queue.writeBuffer(this.air, 0, tables); }
     }
     d.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
   }
