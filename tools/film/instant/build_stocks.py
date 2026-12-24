@@ -1,6 +1,6 @@
 """Generate data/parts/instant.json stocks from datasheet curves and fits.
 
-python3 -I tools/film/instant/build_stocks.py "$LAB/refs/film/instant-research/curves.json" [--write]
+python3 -I tools/film/instant/build_stocks.py CURVES.json [--write]
 
 CURVES.json: research digitisation (not committed; provenance per entry is
 copied into each stock's source). Everything here is data for the one
@@ -25,7 +25,7 @@ FIT = json.loads((Path(__file__).parent / 'fit.json').read_text()) if (Path(__fi
 # Proxies for spectral sensitivity where the sheet's own was not digitised.
 SPECTRAL_COLOUR = CAT['instax_mini']['logSensitivity']
 SPECTRAL_MONO = CAT['sx70_bw']['logSensitivity']
-RESEARCH = ' Research notes and digitised curves: $LAB/refs/film/instant-research/.'
+RESEARCH = ' Research notes and digitised curves are kept outside the repository.'
 NOISE = {'rms': [13, 12, 14], 'halo': [0, 0, 0], 'mtf50': [28, 30, 26]}
 
 # Chemistry families: CHEMISTRY.md §4.9 (refs/film/instant/CHEMISTRY.md).
