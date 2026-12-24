@@ -19,6 +19,11 @@ import { values, type Value as BodyValue } from '../universe/systems/edit';
 import { fromUnixMs, moment, seconds, steps, toUnixMs, ZERO_UNIX_MS } from '../universe/clock';
 import { missingLight } from '../session/missing-light';
 import { showStatus } from '../status-banner';
+import { USUAL_UNIVERSE, isUniverse, seedOf, universeOf } from '../names/universe';
+import { FIRST, STARTING, Universes, fromFile, randomSeed, toFile } from './universes';
+import { UniversePage } from './universe-page';
+import type { Digicam } from './digicam';
+import type { Start } from '../session/universe';
 import * as film from './film-parts';
 import { Previews } from './previews';
 import { MODES } from '../photometric/drawn/paper';
@@ -39,7 +44,7 @@ export const RATES = [1, 60, 600, 3600, 21600, 86400] as const;
 
 export interface Target { id: string; name: string; kind: string; /** m */ distance: number; /** Dots of the camera's picture, or null out of sight. */ at: [number, number] | null }
 export interface Taken { file: Blob; view: SavedView; eye: V3 }
-export interface SavedView { hash: string; system?: 'two-suns' | SavedSystem; moment: string; place?: { frame: string; offset: V3 }; walking?: boolean; /** Id of the ball turned about. */ about?: string; name: string; when: number }
+export interface SavedView { hash: string; /** Seed of its universe, where that is not the usual one. */ universe?: number; system?: 'two-suns' | SavedSystem; moment: string; place?: { frame: string; offset: V3 }; walking?: boolean; /** Id of the ball turned about. */ about?: string; name: string; when: number }
 export interface Time { kind: 'none' | 'system' | 'merger'; text: string; playing: boolean; rate: string }
 
 const NAMES: Record<string, string> = { 'sun a': 'Sun A', 'sun b': 'Sun B', world: 'World', moon: 'Moon' };
@@ -711,10 +716,28 @@ export class Engine {
   private savedSystem(): 'two-suns' | SavedSystem { return this.host?.saved ?? 'two-suns'; }
   saved(name = this.name()): SavedView {
     const p = this.system ? cameraPlace(this.session.camera, this.frames) : null;
-    return { hash: this.history.hash(), moment: String(this.session.clock.now), name, when: Date.now(), ...(this.system ? { system: this.savedSystem(), place: { frame: p!.frame.id, offset: [...p!.offset] as V3 }, walking: this.walking, ...(this.about ? { about: this.about.id } : {}) } : {}) };
+    const u = this.universe;
+    return { hash: this.history.hash(), ...(u !== USUAL_UNIVERSE ? { universe: u } : {}), moment: String(this.session.clock.now), name, when: Date.now(), ...(this.system ? { system: this.savedSystem(), place: { frame: p!.frame.id, offset: [...p!.offset] as V3 }, walking: this.walking, ...(this.about ? { about: this.about.id } : {}) } : {}) };
+  }
+  /** The universes made on this device. They come with the engine, so that the first screen stays small. */
+  shelf = new Universes();
+  readonly universes = { first: FIRST, starting: STARTING, seedOf: universeOf, random: randomSeed, toFile, fromFile };
+  universePage(m: Digicam, store?: Pick<Storage, 'getItem' | 'setItem'>) { this.shelf = new Universes(store); return new UniversePage(m); }
+  /** Seed of the universe one is in. */
+  get universe(): number { return seedOf(this.session.obs); }
+  /** Goes into a universe made from this seed, to a galaxy of that kind. One step of undo. */
+  begin(seed: number, start: Start): Promise<void> {
+    const { obs } = this.session;
+    this.history.edit(() => {
+      this.leaveAll(); this.noSystem(); this.made = null;
+      obs.enableDeepField = obs.universeSky = true; delete obs.universeAt;
+      if (seed === USUAL_UNIVERSE) delete obs.universeSeed; else obs.universeSeed = seed;
+    });
+    this.changed();
+    return this.session.beginUniverse(start).then(() => { this.changed(); });
   }
   /** What must be the same for a flight from here to there: the scene, the system in it and the lens. */
-  private stand() { const s = this.session; return JSON.stringify([s.activeScenario.id, s.params, this.system ? this.savedSystem() : null, (this.focal() / s.camera.height).toPrecision(2)]); }
+  private stand() { const s = this.session; return JSON.stringify([this.universe, s.obs.universeAt, s.activeScenario.id, s.params, this.system ? this.savedSystem() : null, (this.focal() / s.camera.height).toPrecision(2)]); }
   /** Puts back all of a kept view, standing still. `fly`: from here through the scene, where that can be done. */
   restore(v: SavedView, fly = false): boolean {
     if (typeof v?.hash !== 'string' || !/^-?\d{1,30}$/.test(String(v.moment ?? '0'))) return false;
@@ -722,6 +745,7 @@ export class Engine {
     const here = fly && !this.trip ? { stand: this.stand(), pose: this.pose() } : null;
     this.leaveAll();
     if (!this.history.open(v.hash)) return false;
+    if (isUniverse(v.universe) && v.universe !== USUAL_UNIVERSE) this.session.obs.universeSeed = v.universe;
     this.session.clock.now = moment(BigInt(v.moment ?? '0'));
     this.openSystem(v.system);
     this.place(v);
