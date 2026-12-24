@@ -197,9 +197,11 @@ A mark is pressure, not colour. Pressures add up on the page, and at the end the
 
 ### 6.2 Washes
 
-Transparent layers over bare paper, light to dark, at most five. The edge of a layer is a line of equal darkness of the scene, shaken by noise that belongs to the thing, so it moves with the thing. Rims darken where dry, vanish where wet; pigment settles in the hollows; stars are paper left bare. With pencil, the wash is laid a few pixels beside the line, and at night the pencil draws lines only: its stipple stands for light in ink, and would darken what the wash leaves light.
+Transparent layers over bare paper, light to dark. The edge of a layer is a line of equal darkness of the scene, shaken by noise that belongs to the thing, so it moves with the thing. Rims darken where dry, vanish where wet; pigment settles in the hollows; darks drift between indigo and violet. Stars come in three steps: a tinted speck, a pale one, and bare paper for the brightest.
 
-**On the card** (`washes.ts`, `wash.wgsl`): the picture is softened at half and at quarter size (10 small passes), its darkness is worked out once a pixel together with the noise of the galaxy's plane (8 bytes a pixel), and one full-screen pass lays up to five layers. The recipe is the study's, but it is not a pixel twin: softening is done at a lower size and grain comes from a small lattice. Noise lies on the plane z = 0 of the galaxy, so inside a disc, and on planets and land, it has no true place yet.
+**On the card** (`washes.ts`, `wash.wgsl`): softening at half and quarter size, darkness once a pixel together with noise hung on the galaxy's plane (8 bytes a pixel), and one full-screen pass of up to seven layers. Not a pixel twin of the study. The last layer must not end at the night's own darkness: its edge then draws a net over the whole sky.
+
+**The key** (`key.ts`, `key.wgsl`): every drawn mode works from the same prepared picture. Faint light is lifted, black becomes indigo, arms and lanes are set off against their surroundings (power 4.5, at most 2.6 times), and points far above what is round them are taken out and kept beside the picture.
 
 **Chalk's side strokes in the stage:** 130 arcs round the disc and one along each fine arm line, as ribbons in space; pressure follows the picture's light at the stroke's middle. The processor twin draws them too.
 
@@ -232,17 +234,30 @@ So a dab leans less where nothing happens, and in busy places a third or more of
 
 ### 6.4 Oil in the engine
 
-One more mode of the same stage (`oil.ts`, `oil.wgsl`). A stroke is a **record** made once: place, way it runs, rank, size, number, coat; 48 bytes. The galaxy's anchors and 90,000 places of the sky give 250,000 records (12 MB, sorted in the worker, so that who lies on whom never changes). The picture gives only colour and how many are kept.
+One more mode of the same stage (`oil.ts`, `oil.wgsl`). A stroke is a **record** made once: place, way it runs, rank, size, number, coat; 48 bytes, sorted in the worker by coat and rank, so that who lies on whom never changes. Strokes turn to run along light where light has a clear way (an arm, a lane), take their colour along their own length and never across, and are smaller and more where there is form. The sky's strokes are seats for this view only. Small far things get one dab each, of their own size, way and colour (`things.wgsl`).
 
-**Solid things** give seats (`seated.ts`): as many as a coat needs at each distance, by size on the screen, coarse ones among the fine. Tested on a ball: per quarter degree less than 3 % of the strokes come or go, the rest stay on their stone. **Not wired:** a solid thing needs `seen_what` and `seen_dist` (4a) to know what hides it, so planets and land wait for H7.
-
-| Cost at 1920 x 1080 | |
+| Cost | |
 |---|---|
-| Strokes drawn | 3,600 to 7,200 (counted, four study scenes) |
-| Overdraw, whole boxes | 5.5 to 6.8 layers (counted), into `rgba16float` and `r16float` |
-| Records looked at | 250,000 twice, once to count and once to place (counted) |
-| Memory | 12 MB records, 21 MB paint and height (counted from the formats) |
-| Time | **not known**: the stage has not yet run on any adapter |
+| Records looked at | 168,253 for the spiral, at any size of the page: they do not grow with pixels. A compute pass tests each once and lists those that will be seen; only these reach the vertex stage |
+| Strokes painted | not known yet for this version: the last count, 3,600 to 7,200 with 5.5 to 6.8 layers, is older |
+| Memory at 3024 x 1890 | 8 MB records, 57 MB paint and height, 46 MB key (from the formats) |
+| Time | **not known**: no run on a chip yet |
+
+### 6.5 Pencil illustrations, and watercolour on top
+
+"Pencil" is the drawing alone, "Pencil and watercolour" the same drawing with colour over it (`pencil.ts`, `pencil.wgsl`). Light is bare paper: shade is drawn, not light.
+
+- **Lead.** Strokes are ribbons that add up in one channel. Pressure swells and lifts along each; a light touch catches only the peaks of the paper; a rubbed tone fills the hollows. No stroke lies on itself.
+- **Hatching.** Seats on the disc's plane (three layers, each at one angle to the way things turn), on the sky (two), and on spheres near by (three, round the pole and across it). As many as the page has room for; the picture's shade decides which are kept, and a stroke fades where it runs into light, so arms stay clean.
+- **Outlines.** An arm is about 80 strokes, none the whole of it. A sphere's limb is 24 strokes that belong to the outline, plus four light circles that found it.
+- **Small marks.** Each far thing the picture shows is drawn from how it looks: dot, ring, cross, wound arms, or a lens from its edge.
+- **Colour.** Four thin washes: the thing's own hue, its shade, what glows, and a loose one behind that fades out to paper. Each is shifted off the drawing by a few units and leaves dry places.
+
+**Outline rule** (the owner's): the shape comes first. Strokes at an outline lie along it as it is seen in this frame, and nothing sticks out by more than about a third of a stroke's width. A little wobble is good, saw teeth are not.
+
+**Not there:** the engine has no black hole yet, so the hole's rings wait. Strokes of a farther ball are not hidden by a nearer one. Ridges and trunks have no outlines. **No picture of this version has been seen**: it type checks, its shaders are read by our checker, and a test device checks what each pass binds (`drawn-stage.test.ts`).
+
+What each pass costs at most stands in `gpu-work-drawn.json`, in the form of `gpu-work.json`.
 
 ## 7. The hand, measured
 

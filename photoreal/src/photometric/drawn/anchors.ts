@@ -5,6 +5,7 @@ import { evalSpiralKinematics, evalSpiralPotentialResponse, evalYoungMidplaneZ, 
 import { Word, metaArchetype, metaComponent, type ProceduralGalaxyParams } from '../types';
 import { name, noise1, unit } from './chance';
 import { evenOrder, faces, reachOf } from './order';
+import { pencilPaths } from './pencil';
 
 const gauss = (n: number, lane: number) => Math.sqrt(-2 * Math.log(unit(n, lane))) * Math.cos(2 * Math.PI * unit(n, lane + 1));
 /** Anchors: n points drawn from the records' light. `heat` 0 to 10 on the star ramp, 11 and up for nebulae. */
@@ -34,7 +35,7 @@ export function points(p: ProceduralGalaxyParams, g: ReturnType<typeof generateP
 
 /** One line of the pen in space: m points, its place in the order (0 is always there), its weight, and whether it is an arm's ridge or its dust lane. */
 export interface Strand { at: Float32Array; id: number; order: number; weight: number; lane: boolean; /** Fills the heart or the bar: left out where lines stand for light. */ mass?: boolean }
-export interface DrawnScene { anchors: Anchors; face: Uint16Array; star: Uint16Array; strands: Strand[]; /** The side of the stick, for dry media: `weight` is its width in pixels. */ sides: Strand[]; /** Strokes of oil, ready for the card (oil.ts). */ oil?: import('./oil').OilRecords }
+export interface DrawnScene { anchors: Anchors; face: Uint16Array; star: Uint16Array; strands: Strand[]; /** The side of the stick, for dry media: `weight` is its width in pixels. */ sides: Strand[]; /** Strokes of oil, ready for the card (oil.ts). */ oil?: import('./oil').OilRecords; /** Strokes of a pencil illustration (pencil.ts). */ pencil?: import('./pencil').PencilPaths }
 
 /** Arms as a hand puts them down: one long line that is always there, others beside it that come where the arm is bright, and short ones along the dust lane. */
 export function strands(ctx: ReturnType<typeof generateProceduralSplats>['structureCtx']): Strand[] {
@@ -67,5 +68,5 @@ export function drawnScene(g: ReturnType<typeof generateProceduralSplats>, n: nu
   const p = g.structureCtx.params, P = points(p, g, n, p.seed); let far = 1; for (let i = 0; i < P.n; i += 7) far = Math.max(far, Math.min(24, Math.hypot(P.x[i]!, P.y[i]!)));
   const rank = evenOrder(P.x, P.y, reachOf(P.x, P.y, far, 400), p.seed), anchors = { ...P, rank };
   const lines = strands(g.structureCtx).sort((a, b) => Number(a.mass ?? false) - Number(b.mass ?? false));
-  return { anchors, sides: sides(g.structureCtx, lines), face: faces(P.x, P.y, rank, .32, small, 9), star: faces(P.x, P.y, rank, .9, starDrawings, 10), strands: lines };
+  return { anchors, sides: sides(g.structureCtx, lines), face: faces(P.x, P.y, rank, .32, small, 9), star: faces(P.x, P.y, rank, .9, starDrawings, 10), strands: lines, pencil: pencilPaths(g.structureCtx) };
 }

@@ -9,7 +9,7 @@ struct Drawn {
   field: vec4f,                      // paper; w: 0 multiply, 1 soft light
   look: vec4f,                       // grain, vignette, texels of paper a pixel, wobble
   dry: vec4f,                        // most a dry medium covers, loose dust, how far it is rubbed; w: how gradually the tooth takes it
-  touch: vec4f,                      // pressure of one mark; size of a stroke's unit in pixels; 1 for space, 2: three pencils that follow the light; 1 with pencil lines under a wash
+  touch: vec4f,                      // pressure of one mark; size of a stroke's unit in pixels; 1 for space, 2: three pencils that follow the light; pixels a unit of a pencil illustration
   inks: array<vec4f, 15>,
 }
 fn mix32(v: u32) -> u32 { var h = v; h = (h ^ (h >> 16u)) * 0x45d9f3bu; h = (h ^ (h >> 16u)) * 0x45d9f3bu; return h ^ (h >> 16u); }
@@ -30,3 +30,5 @@ fn keyed_light(c: vec3f) -> f32 { return clamp((dot(c, vec3f(0.2126, 0.7152, 0.0
 fn grown(rank: f32, cut: f32, soft: f32) -> f32 { return clamp((cut * (1.0 + soft / 2.0) - rank) / (soft * max(cut, 1e-6)), 0.0, 1.0); }
 // Place and rank; its number; bits 0-3 ink, 4 bright, 8-17 which dot of the owner's, 18-26 which star.
 struct Anchor { at: vec3f, rank: f32, id: u32, bits: u32, pad0: u32, pad1: u32 }
+// A small thing far away: where, which way it lies, half its length and width, its colour, and how far it stands above its surroundings.
+struct Thing { xy: vec2f, along: vec2f, half: vec2f, pad: vec2f, c: vec4f }

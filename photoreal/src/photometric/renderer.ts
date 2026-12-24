@@ -3151,7 +3151,7 @@ export class RenderResources {
     let shown: GPUTexture | undefined, view_: GPUTextureView | undefined;
     const canvas = () => view_ ??= (shown = context.getCurrentTexture()).createView();
     // A drawn mode reads the finished picture and writes the canvas itself. Until it has its marks the picture is shown.
-    const byHand = obs.drawn && (this.drawn ??= new DrawnStage(this.device, import.meta.env.BASE_URL)).prepare(this.lastModelKey!, params) ? this.drawn : undefined;
+    const byHand = obs.drawn && !this.owner.faults.passesOut.includes('drawn') && (this.drawn ??= new DrawnStage(this.device, import.meta.env.BASE_URL)).prepare(this.lastModelKey!, params) ? this.drawn : undefined;
     const target = byHand ? () => byHand.picture(w, h, this.format) : canvas;
     // Every frame is the converged dust march (as a readback is) unless the
     // caller redraws until settled: the session refines over frames instead.
@@ -3182,7 +3182,7 @@ export class RenderResources {
       if (darkOnly(obs) || !guard) draw();
       else if (!guard.skips('dark matter')) guard.run('dark matter', draw);
     }
-    byHand?.encode(enc, canvas(), this.format, camera, obs.drawn!);
+    if (byHand) { const guard = this.frameCtx.guard, draw = () => byHand.encode(enc, canvas(), this.format, camera, obs.drawn!, { balls: this.body.frame?.balls }); if (guard) guard.run('drawn', draw); else draw(); }
 
     if (ringSlot >= 0 && tsMask !== 0 && this.tsQuerySet && this.tsResolveBuf) {
       const dstBuf = this.tsRingReadBufs[ringSlot]!;

@@ -14,12 +14,15 @@ import { cellOf, penOf } from './draw';
 import { dryFor } from './dry';
 import { Hand, type HandData } from './grow';
 import { KeyPart, Softener } from './key';
-import { WashPart } from './washes';
+import { BALL_FLOATS } from '../body/frame';
+import { PencilPart, nearBalls, unitOf } from './pencil';
+import { ThingsPart } from './things';
+import { WashPart, lattice } from './washes';
 import { OilPart, oilRecords, skyRecords } from './oil';
 import { MODES, toothOf, type ModeId } from './paper';
 import type { AnchorRequest } from './worker';
 
-export interface DrawnSettings { mode: ModeId; pen?: number; colour?: boolean; /** Share of the owner's own dots; the rest are grown from the learned hand. */ own?: number; wobble?: number }
+export interface DrawnSettings { mode: ModeId; pen?: number; colour?: boolean; /** Share of the owner's own dots; the rest are grown from the learned hand. */ own?: number; wobble?: number; /** Pencil and watercolour: one of the two alone, to judge it. */ only?: 'pencil' | 'colour' }
 export const DRAWN = { pen: 1, own: .35, wobble: 1, anchors: 160000, layers: 256, stars: 160 } as const;
 export const drawnShader = (file: 'cells' | 'marks' | 'page') => resolveWgslModule(file + '.wgsl', { 'common.wgsl': common, 'cells.wgsl': cellsWgsl, 'marks.wgsl': marksWgsl, 'page.wgsl': pageWgsl });
 const FLOATS = 48 + 60;
@@ -29,7 +32,7 @@ export function drawnUniform(camera: CameraState, s: DrawnSettings, w: number, h
   const out = new Float32Array(FLOATS), r = cameraRotationMatrix(camera), f = cameraFrame(camera), eye = cameraEye(camera), m = MODES[s.mode], dry = dryFor(s.mode), dpr = Math.max(1, h / 1000), pen = (s.pen ?? DRAWN.pen) * penOf(h), cell = cellOf(penOf(h));
   out.set([r[0]!, r[1]!, r[2]!, .5 * w, r[3]!, r[4]!, r[5]!, .5 * h, r[6]!, r[7]!, r[8]!, f.shift, ...f.origin, cameraFocalPx(camera)]); out.set([w, h, cell, pen], 16);
   new Uint32Array(out.buffer).set([Math.ceil(w / cell) + 1, Math.ceil(h / cell) + 1, anchors, Number(s.colour ?? m.colour)], 20);
-  out.set([Math.max(.5, Math.hypot(...eye)), s.own ?? DRAWN.own, camera.nearClip ?? .012, rows, ...m.ink, dry?.tooth ?? 0, ...m.field, Number(m.blend === 'soft-light'), m.grain, m.vignette, paper / (512 * dpr), s.wobble ?? DRAWN.wobble, dry?.most ?? 1, dry?.dust ?? 0, (dry?.rub ?? 0) * penOf(h), dry?.soft ?? 1, s.mode === 'wash' ? .75 : dry?.press ?? 1, Math.min(w, h) / 560 * (s.pen ?? DRAWN.pen), s.mode === 'pencil' ? 2 : 1, Number(s.mode === 'wash')], 24); m.inks.forEach((c, i) => out.set(c, 48 + 4 * i)); return out;
+  out.set([Math.max(.5, Math.hypot(...eye)), s.own ?? DRAWN.own, camera.nearClip ?? .012, rows, ...m.ink, dry?.tooth ?? 0, ...m.field, Number(m.blend === 'soft-light'), m.grain, m.vignette, paper / (512 * dpr), s.wobble ?? DRAWN.wobble, dry?.most ?? 1, dry?.dust ?? 0, (dry?.rub ?? 0) * penOf(h), dry?.soft ?? 1, dry?.press ?? 1, Math.min(w, h) / 560 * (s.pen ?? DRAWN.pen), s.mode === 'pencil' ? 2 : 1, unitOf(w, h, s.pen)], 24); m.inks.forEach((c, i) => out.set(c, 48 + 4 * i)); return out;
 }
 
 /** The pen's lines as pieces the card can place: weight and sidestep along them come from the hand, in line widths. */
@@ -49,15 +52,21 @@ export function blotRows(data: HandData, fill: number[]): Float32Array<ArrayBuff
 async function picture(url: string): Promise<ImageData> { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = new OffscreenCanvas(b.width, b.height).getContext('2d', { willReadFrequently: true })!; c.drawImage(b, 0, 0); return c.getImageData(0, 0, b.width, b.height); }
 
 export class DrawnStage {
-  private readonly uniform: GPUBuffer; private readonly pipes: Record<'wanted' | 'offered' | 'cutoff', GPUComputePipeline>; private readonly dot: GPURenderPipeline; private readonly line: GPURenderPipeline; private readonly band: GPURenderPipeline; private page?: { format: GPUTextureFormat; pipe: GPURenderPipeline };
+  private readonly uniform: GPUBuffer; private marks?: { wanted: GPUComputePipeline; offered: GPUComputePipeline; cutoff: GPUComputePipeline; dot: GPURenderPipeline; line: GPURenderPipeline; band: GPURenderPipeline }; private page?: { format: GPUTextureFormat; pipe: GPURenderPipeline };
   private readonly linear: GPUSampler; private seen?: GPUTexture; private ink?: GPUTexture; private cells: GPUBuffer[] = []; private anchors?: GPUBuffer; private lines?: GPUBuffer; private blots?: GPUBuffer; private art?: { dots: GPUTexture; stars: GPUTexture; paper: GPUTexture; fill: number[]; hand: HandData; count: [number, number] };
-  private groups?: { cells: GPUBindGroup[]; dot: GPUBindGroup; line: GPUBindGroup; page: GPUBindGroup }; private oil?: OilPart; private wash?: WashPart; private softener?: Softener; private keyed?: KeyPart; private bands?: GPUBuffer; private bandCount = 0; private bandGroup?: GPUBindGroup; private bare = 0; private scene?: DrawnScene; private worker?: Worker; private key = ''; private asked = ''; private count = 0; private segments = 0; private rows = 0; private gone = false; private failed = false;
+  private groups?: { cells: GPUBindGroup[]; dot: GPUBindGroup; line: GPUBindGroup; page: GPUBindGroup }; private oil?: OilPart; private wash?: WashPart; private pencil?: PencilPart; private things?: ThingsPart; private lattice?: GPUTexture; private softener?: Softener; private keyed?: KeyPart; private bands?: GPUBuffer; private bandCount = 0; private bandGroup?: GPUBindGroup; private scene?: DrawnScene; private worker?: Worker; private key = ''; private asked = ''; private count = 0; private segments = 0; private rows = 0; private gone = false; private failed = false;
 
   constructor(private readonly device: GPUDevice, private readonly base: string) {
+    this.uniform = device.createBuffer({ label: 'drawn', size: 4 * FLOATS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.linear = device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear' });
+    this.load().catch(e => { this.failed = true; console.warn('Drawn modes: drawings failed to load.', e); });
+  }
+
+  /** Pipelines of the modes made of marks: ink, chalk, coloured pencil and their kin. Oil, washes and pencil illustrations have their own. */
+  private get pipes() {
+    if (this.marks) return this.marks; const device = this.device;
     const mod = (f: 'cells' | 'marks' | 'page') => device.createShaderModule({ code: drawnShader(f), label: 'drawn ' + f }), c = mod('cells'), m = mod('marks'), pipe = (entryPoint: string) => device.createComputePipeline({ label: 'drawn ' + entryPoint, layout: 'auto', compute: { module: c, entryPoint } });
-    this.uniform = device.createBuffer({ label: 'drawn', size: 4 * FLOATS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.pipes = { wanted: pipe('wanted'), offered: pipe('offered'), cutoff: pipe('cutoff') }; this.linear = device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'linear' });
     const draw = (vs: string, fs: string, op: GPUBlendOperation) => { const part: GPUBlendComponent = op === 'max' ? { operation: 'max', srcFactor: 'one', dstFactor: 'one' } : { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }; return device.createRenderPipeline({ label: 'drawn ' + vs, layout: 'auto', vertex: { module: m, entryPoint: vs }, fragment: { module: m, entryPoint: fs, targets: [{ format: 'rgba16float', blend: { color: part, alpha: part } }] }, primitive: { topology: 'triangle-strip' } }); };
-    this.line = draw('vs_line', 'fs_line', 'max'); this.dot = draw('vs_dot', 'fs_dot', 'add'); this.band = draw('vs_band', 'fs_band', 'add'); this.load().catch(e => { this.failed = true; console.warn('Drawn modes: drawings failed to load.', e); });
+    return this.marks = { wanted: pipe('wanted'), offered: pipe('offered'), cutoff: pipe('cutoff'), line: draw('vs_line', 'fs_line', 'max'), dot: draw('vs_dot', 'fs_dot', 'add'), band: draw('vs_band', 'fs_band', 'add') };
   }
 
   private async load() {
@@ -83,7 +92,7 @@ export class DrawnStage {
   /** Anchors onto the card. */
   take(key: string, scene: DrawnScene) {
     const a = scene.anchors, f = new Float32Array(new ArrayBuffer(32 * Math.max(1, a.n))), u = new Uint32Array(f.buffer); for (let i = 0; i < a.n; i++) { f.set([a.x[i]!, a.y[i]!, a.z[i]!, a.rank[i]!], 8 * i); u.set([a.id[i]!, (a.heat[i]! & 15) | (a.big[i] ? 16 : 0) | scene.face[i]! << 8 | scene.star[i]! << 18], 8 * i + 4); }
-    const l = lineRows(scene, new Hand(this.art!.hand), 160); this.anchors?.destroy(); this.lines?.destroy(); this.anchors = this.buffer('drawn anchors', f); this.lines = this.buffer('drawn lines', l); this.count = a.n; this.scene = scene; this.oil?.destroy(); this.oil = undefined; this.segments = l.length / 24; this.bare = scene.strands.reduce((n, s) => n + (s.mass ? 0 : s.at.length / 3 - 1), 0); const b = sideRows(scene.sides); this.bands?.destroy(); this.bands = this.buffer('drawn sides', b); this.bandCount = b.length / 24; this.bandGroup = undefined; this.key = key; this.groups = undefined;
+    const l = lineRows(scene, new Hand(this.art!.hand), 160); this.anchors?.destroy(); this.lines?.destroy(); this.anchors = this.buffer('drawn anchors', f); this.lines = this.buffer('drawn lines', l); this.count = a.n; this.scene = scene; this.oil?.destroy(); this.oil = undefined; if (this.pencil && scene.pencil) this.pencil.take(scene.pencil); this.segments = l.length / 24; const b = sideRows(scene.sides); this.bands?.destroy(); this.bands = this.buffer('drawn sides', b); this.bandCount = b.length / 24; this.bandGroup = undefined; this.key = key; this.groups = undefined;
   }
 
   /** Where the picture goes instead of the canvas. */
@@ -94,27 +103,28 @@ export class DrawnStage {
 
   /** The picture keyed for paper (key.wgsl): every medium works from it. */
   private forPaint(enc: GPUCommandEncoder) { this.softener ??= new Softener(this.device); return (this.keyed ??= new KeyPart(this.device, this.softener)).encode(enc, this.seen!); }
-  private lay(enc: GPUCommandEncoder, seen: GPUTexture, target: GPUTextureView, format: GPUTextureFormat) { (this.wash ??= new WashPart(this.device, this.uniform, this.art!.paper, this.softener!)).encode(enc, seen, this.ink!, target, format); }
+  private small(enc: GPUCommandEncoder, seen: GPUTexture, unitPx: number) { const t = this.things ??= new ThingsPart(this.device, this.uniform); return [t.encode(enc, seen, unitPx), t.count] as const; }
+  private get cube() { return this.lattice ??= lattice(this.device); }
 
   private bind(cells: number, seen: GPUTexture) {
     if (this.groups) return; const d = this.device, a = this.art!, b = (binding: number, buffer: GPUBuffer) => ({ binding, resource: { buffer } }), t = (binding: number, x: GPUTexture, dimension?: GPUTextureViewDimension) => ({ binding, resource: x.createView(dimension && { dimension }) }); for (const c of this.cells) c.destroy(); this.cells = [0, 1, 2].map(i => d.createBuffer({ label: 'drawn cells ' + i, size: 4 * cells, usage: GPUBufferUsage.STORAGE }));
     const g = (p: GPUComputePipeline | GPURenderPipeline, entries: GPUBindGroupEntry[]) => d.createBindGroup({ layout: p.getBindGroupLayout(0), entries }), [want, have, cut] = this.cells as [GPUBuffer, GPUBuffer, GPUBuffer], u = b(0, this.uniform);
-    this.groups = { cells: [g(this.pipes.wanted, [u, t(1, seen), b(3, want), b(4, have)]), g(this.pipes.offered, [u, b(2, this.anchors!), b(4, have)]), g(this.pipes.cutoff, [u, b(3, want), b(4, have), b(5, cut)])], dot: g(this.dot, [u, b(1, this.anchors!), b(2, cut), b(3, this.blots!), t(4, a.dots, '2d-array'), t(5, a.stars, '2d-array'), t(8, seen), { binding: 6, resource: this.linear }]), line: g(this.line, [u, b(2, cut), b(7, this.lines!)]), page: g(this.page!.pipe, [u, t(1, this.ink!), t(2, a.paper)]) };
+    this.groups = { cells: [g(this.pipes.wanted, [u, t(1, seen), b(3, want), b(4, have)]), g(this.pipes.offered, [u, b(2, this.anchors!), b(4, have)]), g(this.pipes.cutoff, [u, b(3, want), b(4, have), b(5, cut)])], dot: g(this.pipes.dot, [u, b(1, this.anchors!), b(2, cut), b(3, this.blots!), t(4, a.dots, '2d-array'), t(5, a.stars, '2d-array'), t(8, seen), { binding: 6, resource: this.linear }]), line: g(this.pipes.line, [u, b(2, cut), b(7, this.lines!)]), page: g(this.page!.pipe, [u, t(1, this.ink!), t(2, a.paper)]) };
   }
 
   /** Reads the picture, puts the marks down and lays them on paper into `target`. Only after `prepare` said yes and `picture` was drawn into. */
-  encode(enc: GPUCommandEncoder, target: GPUTextureView, format: GPUTextureFormat, camera: CameraState, s: DrawnSettings): void {
+  encode(enc: GPUCommandEncoder, target: GPUTextureView, format: GPUTextureFormat, camera: CameraState, s: DrawnSettings, more: { /** Spheres near by: the body pass's table (body/frame.ts). */ balls?: Float32Array; /** Submits what is encoded so far, while a frame's passes go one by one. */ between?: () => void } = {}): void {
     const d = this.device, art = this.art!, w = this.seen!.width, h = this.seen!.height;
     if (this.page?.format !== format) { const module = d.createShaderModule({ code: drawnShader('page'), label: 'drawn page' }); this.page = { format, pipe: d.createRenderPipeline({ label: 'drawn page', layout: 'auto', vertex: { module, entryPoint: 'vs' }, fragment: { module, entryPoint: 'fs', targets: [{ format }] } }) }; this.groups = undefined; }
     const u = drawnUniform(camera, s, w, h, this.count, this.rows, art.paper.width), n = new Uint32Array(u.buffer, 80, 3), nx = n[0]!, ny = n[1]!; d.queue.writeBuffer(this.uniform, 0, u);
-    if (s.mode === 'oil') { if (!this.oil) { this.oil = new OilPart(d, this.uniform); this.oil.take(this.scene!.oil ?? oilRecords(this.scene!.anchors)); } this.oil.encode(enc, this.forPaint(enc), target, format, nx, ny, skyRecords([...u.subarray(0, 3), ...u.subarray(4, 7), ...u.subarray(8, 11)], u[15]!, u[3]!, u[7]!, w, h, u[45]!), u[45]!); return; }
-    if (s.mode === 'watercolour') { this.lay(enc, this.forPaint(enc), target, format); return; }
-    const seen = this.forPaint(enc); this.bind(nx * ny, seen); const pencil = s.mode === 'wash', stick = !pencil && !!dryFor(s.mode) && this.bandCount > 0;
-    if (stick) this.bandGroup ??= d.createBindGroup({ layout: this.band.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.uniform } }, { binding: 7, resource: { buffer: this.bands! } }, { binding: 8, resource: seen.createView() }] }); const g = this.groups!, c = enc.beginComputePass({ label: 'drawn cells' });
+    if (s.mode === 'oil') { if (!this.oil) { this.oil = new OilPart(d, this.uniform); this.oil.take(this.scene!.oil ?? oilRecords(this.scene!.anchors)); } this.oil.encode(enc, this.forPaint(enc), target, format, nx, ny, skyRecords([...u.subarray(0, 3), ...u.subarray(4, 7), ...u.subarray(8, 11)], u[15]!, u[3]!, u[7]!, w, h, u[45]!), ...this.small(enc, this.forPaint(enc), u[45]!)); return; }
+    if (s.mode === 'watercolour') { const seen = this.forPaint(enc); (this.wash ??= new WashPart(d, this.uniform, art.paper, this.cube, this.softener!)).encode(enc, seen, target, format); return; }
+    if (s.mode === 'graphite' || s.mode === 'wash') { const seen = this.forPaint(enc), [things, squares] = this.small(enc, seen, u[45]!); more.between?.(); if (!this.pencil) { this.pencil = new PencilPart(d, this.uniform, art.paper, this.cube, this.softener!); this.pencil.take(this.scene!.pencil!); } this.pencil.encode(enc, seen, this.keyed!, things, squares, u, u[47]!, target, format, s.mode === 'graphite' ? 'pencil' : s.only ?? 'both', nearBalls(more.balls, BALL_FLOATS, u, h), more.between); return; }
+    const seen = this.forPaint(enc); this.bind(nx * ny, seen); const stick = !!dryFor(s.mode) && this.bandCount > 0;
+    if (stick) this.bandGroup ??= d.createBindGroup({ layout: this.pipes.band.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.uniform } }, { binding: 7, resource: { buffer: this.bands! } }, { binding: 8, resource: seen.createView() }] }); const g = this.groups!, c = enc.beginComputePass({ label: 'drawn cells' });
     [this.pipes.wanted, this.pipes.offered, this.pipes.cutoff].forEach((p, i) => { c.setPipeline(p); c.setBindGroup(0, g.cells[i]!); if (i === 1) c.dispatchWorkgroups(Math.ceil(this.count / 64)); else c.dispatchWorkgroups(Math.ceil(nx / 8), Math.ceil(ny / 8)); }); c.end();
-    const m = enc.beginRenderPass({ label: 'drawn marks', colorAttachments: [{ view: this.ink!.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }); if (stick) { m.setPipeline(this.band); m.setBindGroup(0, this.bandGroup!); m.draw(4, this.bandCount); } const segments = pencil ? this.bare : this.segments; if (segments) { m.setPipeline(this.line); m.setBindGroup(0, g.line); m.draw(4, segments); } if (!pencil) { m.setPipeline(this.dot); m.setBindGroup(0, g.dot); m.draw(4, this.count); } m.end();
-    if (pencil) { this.lay(enc, seen, target, format); return; }
+    const m = enc.beginRenderPass({ label: 'drawn marks', colorAttachments: [{ view: this.ink!.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] }); if (stick) { m.setPipeline(this.pipes.band); m.setBindGroup(0, this.bandGroup!); m.draw(4, this.bandCount); } if (this.segments) { m.setPipeline(this.pipes.line); m.setBindGroup(0, g.line); m.draw(4, this.segments); } m.setPipeline(this.pipes.dot); m.setBindGroup(0, g.dot); m.draw(4, this.count); m.end();
     const p = enc.beginRenderPass({ label: 'drawn page', colorAttachments: [{ view: target, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] }); p.setPipeline(this.page.pipe); p.setBindGroup(0, g.page); p.draw(3); p.end();
   }
-  destroy() { this.gone = true; this.oil?.destroy(); this.wash?.destroy(); this.keyed?.destroy(); this.bands?.destroy(); this.worker?.terminate(); for (const r of [this.uniform, this.seen, this.ink, this.anchors, this.lines, this.blots, this.art?.dots, this.art?.stars, this.art?.paper, ...this.cells]) r?.destroy(); }
+  destroy() { this.gone = true; this.oil?.destroy(); this.pencil?.destroy(); this.things?.destroy(); this.lattice?.destroy(); this.wash?.destroy(); this.keyed?.destroy(); this.bands?.destroy(); this.worker?.terminate(); for (const r of [this.uniform, this.seen, this.ink, this.anchors, this.lines, this.blots, this.art?.dots, this.art?.stars, this.art?.paper, ...this.cells]) r?.destroy(); }
 }

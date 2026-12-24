@@ -21,11 +21,11 @@ export const run = (enc: GPUCommandEncoder, label: string, passes: readonly Pass
 export type { Pass };
 
 export class KeyPart {
-  private readonly pipe: GPUComputePipeline; private readonly linear: GPUSampler; private made: (GPUTexture | GPUBuffer)[] = []; private passes: Pass[] = []; private last?: GPUTexture; private out?: GPUTexture;
+  private readonly pipe: GPUComputePipeline; private readonly linear: GPUSampler; private made: (GPUTexture | GPUBuffer)[] = []; private passes: Pass[] = []; private last?: GPUTexture; private out?: GPUTexture; /** The plain picture softened: a little, at half its size, and over an arm's surroundings, at a quarter. */ near?: GPUTexture; around?: GPUTexture;
   constructor(private readonly device: GPUDevice, private readonly softener: Softener) { this.pipe = device.createComputePipeline({ label: 'key', layout: 'auto', compute: { module: softener.module, entryPoint: 'key' } }); this.linear = device.createSampler({ minFilter: 'linear', magFilter: 'linear' }); }
   /** Where the keyed picture will be: the same texture until the picture changes its size. */
   encode(enc: GPUCommandEncoder, seen: GPUTexture): GPUTexture {
-    if (this.last !== seen) { this.destroy(); this.last = seen; const near = this.softener.soft(seen, 'key near', 2, NEAR, this.passes, this.made), far = this.softener.soft(seen, 'key around', 4, AROUND, this.passes, this.made), out = this.out = this.device.createTexture({ label: 'drawn key', size: [seen.width, seen.height], format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }); this.made.push(out);
+    if (this.last !== seen) { this.destroy(); this.last = seen; const near = this.near = this.softener.soft(seen, 'key near', 2, NEAR, this.passes, this.made), far = this.around = this.softener.soft(seen, 'key around', 4, AROUND, this.passes, this.made), out = this.out = this.device.createTexture({ label: 'drawn key', size: [seen.width, seen.height], format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }); this.made.push(out);
       this.passes.push({ pipe: this.pipe, x: Math.ceil(out.width / 8), y: Math.ceil(out.height / 8), group: this.device.createBindGroup({ layout: this.pipe.getBindGroupLayout(0), entries: [[1, seen], [2, out], [4, near], [5, far]].map(([binding, t]) => ({ binding: binding as number, resource: (t as GPUTexture).createView() } as GPUBindGroupEntry)).concat({ binding: 6, resource: this.linear }) }) }); }
     run(enc, 'drawn key', this.passes); return this.out!;
   }

@@ -14,7 +14,6 @@ struct Tone { mean: vec3f, light: f32, busy: vec4f, way: vec4f }  // way: twice 
 @group(0) @binding(9) var height: texture_2d<f32>;
 struct Part { start: u32, count: u32, listed: u32, pad: u32 }  // listed: 1 if `list` says which of them are to be seen
 struct Block { bits: array<u32, 8>, n: u32 }  // of 256 records: which are to be seen; how many, then how many before them
-struct Thing { xy: vec2f, along: vec2f, half: vec2f, pad: vec2f, c: vec4f }
 struct Counted { start: vec4u, count: vec4u, first: vec4u }
 @group(0) @binding(10) var<uniform> part: Part;
 @group(0) @binding(11) var<uniform> counted: Counted;  // of each coat only the first ranks are counted
@@ -22,7 +21,6 @@ struct Counted { start: vec4u, count: vec4u, first: vec4u }
 @group(0) @binding(13) var<storage, read_write> draws: array<vec4u, 4>;
 @group(0) @binding(14) var<storage, read_write> list: array<u32>;
 @group(0) @binding(15) var<storage, read> list_in: array<u32>;
-@group(0) @binding(16) var<storage, read_write> things: array<Thing>;
 @group(0) @binding(17) var<storage, read> things_in: array<Thing>;
 const LONG = vec4f(58.0, 27.0, 14.0, 18.0); const WIDE = vec4f(18.0, 8.0, 4.4, 5.6); const TIMES = vec4f(2.6, 1.35, 0.7, 0.3); const LEANS = vec4f(0.035, 0.07, 0.09, 0.05); const THICK = vec4f(0.06, 0.3, 0.45, 1.2);
 fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.59, 0.11)); }
@@ -93,18 +91,6 @@ fn write_list(@builtin(workgroup_id) g: vec3u, @builtin(local_invocation_index) 
   var n = blocks[g.x].n + countOneBits(mine & ((1u << (l % 32u)) - 1u)); for (var k = 0u; k < l / 32u; k++) { n += countOneBits(blocks[g.x].bits[k]); } list[counted.start[b.x] + n] = counted.start[b.x] + b.y * 256u + l;
 }
 
-// Small things far away: one dab each, of its own size, way and colour. The page is looked through in squares; of neighbours only the brightest counts.
-fn extra_at(p: vec2i) -> f32 { let c = textureLoad(picture, clamp(p, vec2i(0), vec2i(d.page.xy) - 1), 0); return luma(c.rgb) * (c.a - 1.0); }
-@compute @workgroup_size(8, 8)
-fn find(@builtin(global_invocation_id) id: vec3u) {
-  let side = 10.0 * d.touch.y; let across = vec2u(ceil(d.page.xy / side)); if (any(id.xy >= across)) { return; } let o = id.y * across.x + id.x; things[o] = Thing(vec2f(0.0), vec2f(1.0, 0.0), vec2f(0.0), vec2f(0.0), vec4f(0.0));
-  let a = vec2i(vec2f(id.xy) * side); let b = min(vec2i(vec2f(id.xy + 1u) * side), vec2i(d.page.xy)); var top = 0.03; var at = vec2i(-1); for (var y = a.y; y < b.y; y++) { for (var x = a.x; x < b.x; x++) { let e = extra_at(vec2i(x, y)); if (e > top) { top = e; at = vec2i(x, y); } } } if (at.x < 0) { return; }
-  let r = i32(side * 0.8); for (var y = -r; y <= r; y++) { for (var x = -r; x <= r; x++) { let e = extra_at(at + vec2i(x, y)); if (e > top || (e == top && (y < 0 || (y == 0 && x < 0)))) { return; } } }
-  var m = 0.0; var mid = vec2f(0.0); var sq = vec3f(0.0); var c = vec3f(0.0); for (var y = -r; y <= r; y++) { for (var x = -r; x <= r; x++) { let e = extra_at(at + vec2i(x, y)); if (e < 0.25 * top) { continue; } let q = vec2f(f32(x), f32(y)); let own = textureLoad(picture, clamp(at + vec2i(x, y), vec2i(0), vec2i(d.page.xy) - 1), 0); m += e; mid += e * q; sq += e * vec3f(q.x * q.x, q.y * q.y, q.x * q.y); c += e * min(own.rgb * own.a, vec3f(1.0)); } }
-  mid /= m; sq = sq / m - vec3f(mid.x * mid.x, mid.y * mid.y, mid.x * mid.y); let h = 0.5 * (sq.x + sq.y); let k = sqrt(max(0.0, 0.25 * (sq.x - sq.y) * (sq.x - sq.y) + sq.z * sq.z)); let t = 0.5 * atan2(2.0 * sq.z, sq.x - sq.y); let come = sqrt(smoothstep(0.03, 0.1, top)); let least = 1.3 * d.touch.y;
-  things[o] = Thing(vec2f(at) + 0.5 + mid, vec2f(cos(t), sin(t)), max(vec2f(least), 2.1 * sqrt(vec2f(h + k, max(0.0, h - k)))) * come, vec2f(0.0), vec4f(raised(c / m), 1.0));
-}
-
 struct Dab { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) c: vec3f, @location(2) @interpolate(flat) half: vec2f, @location(3) @interpolate(flat) id: u32, @location(4) @interpolate(flat) hold: vec3f }
 @vertex fn vs_dab(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Dab {
   var o: Dab; o.pos = vec4f(-2.0, -2.0, 0.0, 1.0); var which_one = part.start + i; if (part.listed == 1u) { which_one = list_in[which_one]; } let s = strokes[which_one]; let p = place(s); if (!p.ok || off_page(p.xy)) { return o; }
@@ -121,7 +107,7 @@ struct Dab { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1)
   let z = xy / d.page.xy * 2.0 - 1.0; o.pos = vec4f(z.x, -z.y, 0.0, 1.0); return o;
 }
 @vertex fn vs_thing(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Dab {
-  var o: Dab; o.pos = vec4f(-2.0, -2.0, 0.0, 1.0); let t = things_in[i]; if (t.half.x < 0.6) { return o; } let q = (vec2f(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0) * (t.half + 1.5); let xy = t.xy + t.along * q.x + vec2f(-t.along.y, t.along.x) * q.y; o.uv = q; o.half = t.half; o.id = 77u; o.c = t.c.rgb; o.hold = vec3f(0.0, 0.5, 0.0); let z = xy / d.page.xy * 2.0 - 1.0; o.pos = vec4f(z.x, -z.y, 0.0, 1.0); return o;
+  var o: Dab; o.pos = vec4f(-2.0, -2.0, 0.0, 1.0); let t = things_in[i]; if (t.half.x < 0.6) { return o; } let q = (vec2f(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0) * (t.half + 1.5); let xy = t.xy + t.along * q.x + vec2f(-t.along.y, t.along.x) * q.y; o.uv = q; o.half = t.half; o.id = 77u; o.c = raised(t.c.rgb); o.hold = vec3f(0.0, 0.5, 0.0); let z = xy / d.page.xy * 2.0 - 1.0; o.pos = vec4f(z.x, -z.y, 0.0, 1.0); return o;
 }
 struct Laid { @location(0) colour: vec4f, @location(1) high: vec4f }
 @fragment fn fs_dab(o: Dab) -> Laid {
