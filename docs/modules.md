@@ -386,7 +386,7 @@ Only after the engine merges of the checkpoint, and before any port except the p
 
 | Step | Move | Proof |
 |---|---|---|
-| **H1 Named rows** | `volume/layout.ts`, `vt_tables`, regions' rows and band rows are declared once (`RowSpec`, blocks `fixed`, `time`, `band`); offsets and WGSL readers are generated. First, because hand-numbered rows are where merges break silently | Same bytes in the buffers |
+| **H1 Named rows** | `volume/layout.ts`, `vt_tables`, regions' rows and band rows are declared once (`RowSpec`, blocks `fixed`, `time`, `band`); names, offsets and the shader's row constants are generated; shaders read `table[row + NAME].x`, and a reader function comes only where a row is packed. First, because hand-numbered rows are where merges break silently | Same bytes in the buffers |
 | **H2 Pure moves** | `vt-sample.wgsl` (1457 lines) into traverse, bricks, gas maps, prims, columns, bounds; `dust-volume-march.wgsl` (2323) into light cells, segments, classify, dense, tail, regions | Function by function the joined text is unchanged (small script to write); every entry compiles (`tools/compile-wgsl.mjs`) |
 | **H3 Slots** | `volume/host.ts` (660) into slot builder, frame uniforms, pool client. Bands and unit per system. **This is U1, and `scratch/universe-u1` 289c51b0a already gives each galaxy its own slot:** bring that over | Pictures within one 8-bit step |
 | **H4 Glue, first kind** | `compose-wgsl.ts` with nebula as the only plugged kind, through `K_at`, `K_most`, `K_stride`, `K_over`; then remnants, planetary nebulae, crafted gas, jets | Same pictures; compile time and frame time not worse than 5 % |
