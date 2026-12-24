@@ -57,7 +57,7 @@ fn m_interval(p2: f32, p3: f32, p4: f32, p5: vec3f, p6: f32, p7: bool, p8: f32) 
 fn map_at(p: vec3i) -> vec4u { let c = abs(vec3f(p) * 8.0 + 4.0 - 32.0); return vec4u(select(0u, 17u, max(c.x, max(c.y, c.z)) > 27.0)); }
 fn field(uvw: vec3f) -> vec4f { let q = (uvw * 64.0 - 32.0) / 6.0; let v = 1.0 - 0.5 * dot(q, q) / (2.302585 * ${decades}.0); return max(vec4f(v, v, v, v), vec4f(0.0)); }
 `;
-    let code = flow.replace(/^@group\(1\) @binding\(24\).*$/m, 'var<private> vt_flows: array<VtFlow, 32>;').replace(/^@group\(1\).*$/gm, '')
+    let code = flow.replace(new RegExp(`^@group\\(1\\) @binding\\(${VT_FLOW_BINDINGS.flows}\\).*$`, 'm'), 'var<private> vt_flows: array<VtFlow, 32>;').replace(/^@group\(1\).*$/gm, '')
       .replace(/atomicAdd\(&vt_stats\.overlap_drop, 1u\); /, '').replace(/textureLoad\(t_flow_map, ([^;]+), 0\)\.x/, 'map_at($1).x')
       .replace(/textureSampleLevel\(t_flow, s_flow, ([^;]+), lod\[i\]\)/, 'field($1)').replace('vec3f(textureDimensions(t_flow))', 'vec3f(64.0)');
     // The interpreter lets a callee's parameters overwrite the caller's: give the step its own names.
@@ -66,7 +66,7 @@ fn field(uvw: vec3f) -> vec4f { let q = (uvw * 64.0 - 32.0) / 6.0; let v = 1.0 -
     code = `${stub}${code}
 @compute @workgroup_size(1) fn main() {
   u_acc.cfg = vec4f(0.0, 1.0, 0.0, 0.0);
-  vt_prims_buf[0].kind_flags = 5u;
+  vt_prims_buf[0].kind_flags = ${VtPrimKind.FLOW}u;
   vt_flows[0].c0 = rec[0]; vt_flows[0].bx = rec[1]; vt_flows[0].by = rec[2]; vt_flows[0].bz = rec[3]; vt_flows[0].at = rec[4]; vt_flows[0].light = rec[5]; vt_flows[0].code = rec[6];
   fl_d = vec2f(${slope[0]}, ${slope[1]});
   var s: VtSpan; s.t0 = 0.0; s.t1 = 20.0; s.n = 1u;
