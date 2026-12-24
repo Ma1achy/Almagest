@@ -12,6 +12,7 @@ const AGAIN_MS = [500, 2000], SILENT_MS = 20_000, EVERY_MS = 80, MB = 1e6;
 const plain = (file: string) => file.split('/').pop()!.replace(/-[\w-]{8}(?=\.\w+$)/, '');
 
 export class Files {
+  /** Failed ones that wait for a word. */ private stuck = new Map<string, () => void>();
   /** Those that are here to the last byte. */ private whole = new Map<string, Promise<void>>();
   constructor(readonly list: readonly Listed[] = listed(), private readonly base = import.meta.env?.BASE_URL ?? '/', private readonly tell: (p: Progress) => void = tellProgress,
     private readonly get: typeof fetch = (...a) => fetch(...a), private readonly wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms))) {}
@@ -34,6 +35,8 @@ export class Files {
       this.tell({ step: 'load', done: sent, of: all, megabytes: [sent / MB, all / MB], ...(failed ? { failed } : {}) });
     };
     say(true);
+    // Asked for once more: that is the word.
+    for (const f of files) this.stuck.get(f[0])?.();
     await Promise.all(files.map(f => {
       let one = this.whole.get(f[0]);
       if (!one) this.whole.set(f[0], one = this.one(f, n => { got.set(f[0], n); say(); }, retry => say(true, { file: plain(f[0]), retry })));
@@ -47,7 +50,7 @@ export class Files {
       try { return await this.read(this.base + file, count); } catch (error) {
         console.warn('File', file, error);
         count(0);
-        if (n % 3 < AGAIN_MS.length) await this.wait(AGAIN_MS[n % 3]!); else await new Promise<void>(go => ask(go));
+        if (n % 3 < AGAIN_MS.length) await this.wait(AGAIN_MS[n % 3]!); else await new Promise<void>(go => { const on = () => { this.stuck.delete(file); go(); }; this.stuck.set(file, on); ask(on); });
       }
     }
   }

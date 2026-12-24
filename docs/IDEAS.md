@@ -88,6 +88,6 @@
 
 ## When things go wrong
 
-- [x] One bar for every wait, true amounts only; small for later waits; a file that fails is named and asked for again
+- [x] One bar for the start alone, true amounts only; later waits are not shown, the picture before stays; a file that fails is named and asked for again
 - [x] The interface is there before the engine and stays without it; one sentence and one button
 - [x] Starting, starting again, stopped: from the engine's own event

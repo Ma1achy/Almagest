@@ -3120,22 +3120,25 @@ export class RenderResources {
 
   /** This frame draws nothing new: shaders it needs are being made. */
   private holding = false;
-  private asked = false;
+  /** The film, or the layers, whose shaders are being made. */
+  private asked?: string;
   /** What could not be made: tried again when something else is wanted. */
   private gaveUp?: string;
   private waitsForShaders(film: ObsState['filmDevice'], layers: boolean): boolean {
     if (!film && this.telescope!.hold()) return true;
-    if (this.asked) return true;
     const device = this.device!, { format } = this;
     const id = film && film !== 'telescope' ? film : undefined, wants = id ?? 'layers';
+    // Another view does not wait for what this one no longer needs: a film's table may never come.
+    if (this.asked === wants && (id || layers)) return true;
     if (this.gaveUp === wants || !(id ? !FilmPass.ready(device, format, id) || !this.skyLinearPipe : layers && !this.skyLinearPipe)) return false;
-    this.asked = true;
+    this.asked = wants;
     const linear = renderPipeline(device, 'fs_main', { layout: 'auto', vertex: { module: this.skyShaderMod, entryPoint: 'vs_main' },
       fragment: { module: this.skyShaderMod, entryPoint: 'fs_main', targets: [{ format: 'rgba32float' }] } }, true).then(p => { this.skyLinearPipe ??= p; });
     // What cannot be made is left to the frame, which says what is wrong with it.
     void Promise.all([linear, id && FilmPass.warmup(device, format, true), id && FilmPass.loadFilm(id)]).then(() => { this.gaveUp = undefined; }, () => { this.gaveUp = wants; }).then(() => {
       if (this.device !== device) return;
-      this.asked = false; this.opticalFrame = null;
+      if (this.asked === wants) this.asked = undefined;
+      this.opticalFrame = null;
       this.owner.onOpticsReady?.();
     });
     return true;
