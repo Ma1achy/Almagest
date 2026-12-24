@@ -14,7 +14,7 @@ import { ALL_SCENARIOS, type GalaxyScenarioSpec } from '../photometric/presets';
 import { generateSurpriseGalaxy } from '../photometric/surprise';
 import { NO_FLY_INPUT, type RendererSession } from '../session/renderer-session';
 import { readSystem, type HeldStar, type SavedSystem } from '../session/star-system';
-import { bodyOf, luminosity, stars, type StarSystem } from '../universe/systems/record';
+import { bodyOf, luminosity, periodOf, stars, SUN_KG, type StarSystem } from '../universe/systems/record';
 import { values, type Value as BodyValue } from '../universe/systems/edit';
 import { fromUnixMs, moment, seconds, steps, toUnixMs, ZERO_UNIX_MS } from '../universe/clock';
 import { missingLight } from '../session/missing-light';
@@ -190,6 +190,30 @@ export class Engine {
     if (p.arms >= .5 && !p.mergerActive && p.subjectMode === undefined && this.kind().includes('piral')) out[0] += `, ${Math.round(p.arms)} arms`;
     out.push(say.length(this.distance()) + ' away');
     if (this.kind() !== 'Star system') out.unshift('Seed ' + p.seed);
+    return out;
+  }
+  /** What else is known of it: only what its record or its values hold. */
+  further(): string[] {
+    const n = this.nearest(), r = this.record, p = this.session.params, out: string[] = [], years = (gyr: number) => gyr >= 1 ? say.value(gyr) + ' billion years' : say.value(gyr * 1000) + ' million years';
+    if (n && this.name() === this.called(n.id)) {
+      const b = r && bodyOf(r, n.id);
+      out.push(say.length(2 * n.radiusM) + ' across');
+      if (n.gravity && n.albedo !== undefined) out.push(say.value(n.gravity / 9.80665) + ' g');
+      if (n.albedo === undefined && n.temperatureK) out.push(say.grouped(Math.round(n.temperatureK)) + ' K');
+      if (!b || !r) return out;
+      if (b.kind === 'star') out.push(say.value(b.mass / SUN_KG) + ' suns');
+      else {
+        if (b.warmth > 0) out.push(Math.round(b.warmth - 273.15) + ' °C');
+        out.push(b.air > 0 ? 'Air ' + (b.air >= 100 ? say.value(b.air / 1e5) + ' bar' : say.value(b.air) + ' Pa') : 'No air');
+        if (b.day) out.push('Day ' + say.duration(b.day));
+        const year = periodOf(r, b.id); if (Number.isFinite(year)) out.push((b.kind === 'moon' ? 'Round in ' : 'Year ') + say.duration(year));
+      }
+      if (r.spec.age > 0) out.push(years(r.spec.age));
+    } else if (this.system && r) {
+      const count = (k: string, one: string, more: string) => { const c = r.bodies.filter(b => b.kind === k).length; if (c) out.push(c + ' ' + (c > 1 ? more : one)); };
+      count('star', 'star', 'stars'); count('planet', 'planet', 'planets'); count('moon', 'moon', 'moons');
+      if (r.spec.age > 0) out.push(years(r.spec.age));
+    } else if (!this.system && p.gasFraction !== undefined) out.push('Gas ' + say.value(p.gasFraction * 100) + ' %');
     return out;
   }
   /** m/s. */

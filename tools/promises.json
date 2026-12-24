@@ -1,13 +1,5 @@
 [
  {
-  "file": "src/app/interface.ts",
-  "text": "void take(pick.files?.[0]);"
- },
- {
-  "file": "src/app/interface.ts",
-  "text": "void take(e.dataTransfer.files[0]);"
- },
- {
   "file": "src/photometric/dust-volume.ts",
   "text": "void this.compileFront();"
  },
