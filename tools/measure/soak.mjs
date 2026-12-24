@@ -53,7 +53,7 @@ const close = async () => { await browser.close().catch(() => {}); await server.
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H } }), said = []; page.setDefaultTimeout(0);
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|^GPU (PING|STALL|CLOCK) /.test(m.text())) said.push(m.text().slice(0, 1500)); }); page.on('pageerror', e => said.push(`page: ${e.stack ?? e.message}`.slice(0, 1500)));
-  const guard = chip ? await guardPage(page, { job: `soak ${W}x${H} seed ${seed}${errors ? ' errors' : ''}`, build: buildId(join(root, 'src')), probing: .25, end: () => { void close().finally(() => process.exit(STOPPED)); } }) : null;
+  const guard = chip ? await guardPage(page, { job: `soak ${W}x${H} seed ${seed}${errors ? ' errors' : ''}`, build: buildId(join(root, 'src')), probing: .25, own: errors, end: () => { void close().finally(() => process.exit(STOPPED)); } }) : null;
   if (!chip) {
     // Without a chip the first frame shown on a canvas loses the device, and starting takes minutes.
     const own = 'src/measure/offscreen.ts', { code } = await transformWithEsbuild(readFileSync(join(here, own), 'utf8'), own, { format: 'iife', globalName: '__offscreen', sourcemap: false });
@@ -63,8 +63,10 @@ try {
   // A pass is known by the label the pass graph gives it. `__spoil` breaks the ones that begin with it.
   await page.addInitScript(() => {
     globalThis.__spoil = { refuse: null, throw: null };
-    const E = GPUCommandEncoder.prototype, begin = E.beginComputePass;
-    E.beginComputePass = function (d) { const s = globalThis.__spoil, l = d?.label ?? ''; if (s.throw && l.startsWith(s.throw)) throw TypeError('spoilt on purpose'); const p = begin.call(this, d); if (s.refuse && l.startsWith(s.refuse)) p.dispatchWorkgroups(1); return p; };
+    const spoilt = (begin, on, d) => { const s = globalThis.__spoil, l = d?.label ?? ''; if (s.throw && l.startsWith(s.throw)) throw TypeError('spoilt on purpose'); const p = begin.call(on, d); if (s.refuse && l.startsWith(s.refuse)) p.dispatchWorkgroups(1); return p; };
+    // Paced, the page gets an encoder of the guard's, which later sends its commands through a real one: only the page's is broken.
+    if (globalThis.paced?.on) { const D = GPUDevice.prototype, make = D.createCommandEncoder; D.createCommandEncoder = function (d) { const e = make.call(this, d), begin = e.beginComputePass; e.beginComputePass = d => spoilt(begin, e, d); return e; }; }
+    else { const E = GPUCommandEncoder.prototype, begin = E.beginComputePass; E.beginComputePass = function (d) { return spoilt(begin, this, d); }; }
   });
   let endTrace = async () => {};
   if (trace) {
