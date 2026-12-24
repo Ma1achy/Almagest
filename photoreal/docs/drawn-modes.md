@@ -187,12 +187,12 @@ R = read in the main parts. P = partly read. S = search summary or abstract only
 | 1 | Johansen, surface-stable fractal dithering: shader text | P | dot layers nest in powers of two; the finest quarter fades; spacing from the smaller stretch |
 | 2 | the same, its questions page | R | squashed dots, clumps at shallow angles, dots need 2 px: so draw whole marks at anchors, not a cut pattern |
 | 3 | Pranckevicius, the same on a small device | R | what each step costs; stretch may be found once a patch |
-| 4 | Pope on Obra Dinn (translated copy) | R | page shift and sphere hold only for turning; double size cures moire |
+| 4 | Pope on Obra Dinn (translated copy) | R | page shift and sphere hold only for turning; drawing at double size removes most moire |
 | 5 | Praun et al., Real-Time Hatching | R | the **nesting rule**; pick the best of many trial strokes; cross only in darks |
 | 6 | Webb et al., Fine Tone Control | S | tone by number of strokes, not by grey |
 | 7 | Winkenbach and Salesin 1994, 1996 | S | density held against perspective |
 | 8 | Salisbury et al., interactive pen and ink | P | strokes in order of importance; a stroke is tone and texture at once; outlines only for hard things |
-| 9 | Hertzmann and Zorin, smooth surfaces | R | bare, single, crossed, dense; bare rim at overlaps; stop a hatch when it bends too far |
+| 9 | Hertzmann and Zorin, smooth surfaces | P | bare, single, crossed, dense; bare rim at overlaps; stop a hatch when it bends too far |
 | 10 | Judd et al., apparent ridges | P | lines where the seen bend peaks; every line kind needs a threshold |
 | 11 | Cole et al., how well line drawings show shape | P | good lines come within 5 degrees of shading on half the shapes and fail on smooth blobs: lines alone cannot carry a galaxy or cloud |
 | 12 | DeCarlo et al., suggestive contours | S | trial in S4 |
@@ -203,10 +203,10 @@ R = read in the main parts. P = partly read. S = search summary or abstract only
 | 17 | Kass and Pesare, coherent noise | S | noise carried by motion; needs past frames |
 | 18 | Kopf et al., recursive Wang tiles | S | even dots in an order that zooms without end |
 | 19 | Szecsi et al., recursive tonal maps | S | nesting that repeats itself |
-| 20 | Meier, painterly rendering | R | strokes as particles on things, looks read from pictures: the base of part 2 |
+| 20 | Meier, painterly rendering | P | strokes as particles on things, looks read from pictures: the base of part 2 |
 | 21 | Lu et al., stippled volumes | S | dots from volume strength and gradient |
-| 22 | Deussen and Strothotte, trees | R | leaf outlines only where depth jumps; far trees grow simple by themselves |
-| 23 | Coconu et al., landscapes | R | leaves gathered into masses with their own direction |
+| 22 | Deussen and Strothotte, trees | P | leaf outlines only where depth jumps; far trees grow simple by themselves |
+| 23 | Coconu et al., landscapes | P | leaves gathered into masses with their own direction |
 | 24 | Curtis et al., watercolour | P | darker rims by flow to the edge; grains settle in the paper's hollows |
 | 25 | Rudolf et al., wax crayon | P | paper as height; contact by pressure |
 | 26 | Whited et al., Paperman | R | carry the paper grain with the thing, plus a separate "boil" amount |
