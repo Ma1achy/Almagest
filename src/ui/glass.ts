@@ -122,9 +122,10 @@ export class Glass {
 
   private place() {
     const { areas } = this.laid, s = this.each;
-    while (this.ground.childElementCount > areas.length) this.ground.lastElementChild!.remove();
+    while (this.ground.children.length > areas.length) this.ground.children[areas.length]!.remove();
     areas.forEach((a, i) => {
-      const e = (this.ground.children[i] ?? this.ground.appendChild(this.catcher())) as HTMLElement, css = `left:${a.x * s}px;top:${a.y * s}px;width:${a.w * s}px;height:${a.h * s}px`;
+      if (!this.ground.children[i]) this.ground.append(this.catcher());
+      const e = this.ground.children[i] as HTMLElement, css = `left:${a.x * s}px;top:${a.y * s}px;width:${a.w * s}px;height:${a.h * s}px`;
       if (e.dataset.at !== css) { e.dataset.at = css; e.style.cssText = css; }
     });
     const seen = new Set<string>();

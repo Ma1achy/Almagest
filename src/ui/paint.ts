@@ -380,7 +380,9 @@ function ball(d: Dots, m: Digicam, e: Engine, f: Frame, r: readonly V3[], v: V3)
   for (const x of [-10, 4]) d.rect(x0 + x, y0 - 1, 7, 3, BLACK);
   d.rect(x0 - 1, y0 - 1, 3, 3, BLACK); d.rect(x0 - 9, y0, 5, 1, WHITE); d.rect(x0 + 5, y0, 5, 1, WHITE); d.dot(x0, y0, WHITE);
   if (len(v) > 0) { const u = unit(v), z = -dot(r[2]!, u); if (z > 0) d.ring(x0 + dot(r[0]!, u) * (R - 3), y0 + dot(r[1]!, u) * (R - 3), 3, GREEN); }
-  d.textMid(m.mode === 'orbit' && !e.trip ? 'Orbit' : (Math.round(Math.atan2(-dot(r[2]!, east), -dot(r[2]!, north)) * deg) + 360) % 360 + '°', x0, y0 - 37);
+  const said = m.mode === 'orbit' && !e.trip ? 'Orbit' : (Math.round(Math.atan2(-dot(r[2]!, east), -dot(r[2]!, north)) * deg) + 360) % 360 + '°';
+  // On a phone the numbers beside the reticle come down to here.
+  if (f.narrow) d.textEnd(said, x0 - 27, y0 - 3); else d.textMid(said, x0, y0 - 37);
 }
 function ruler(d: Dots, m: Digicam, e: Engine, f: Frame) {
   const M = m.measure!, [x, y] = toDots(d, e, M.at), p = M.points.map(q => { const s = e.project(q); return s && toDots(d, e, s); });
