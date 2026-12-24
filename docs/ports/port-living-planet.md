@@ -114,7 +114,7 @@ Small tables of parts share one texture with the heat of spheres (`body/tables.t
 ## Faults still seen
 
 - **The air is dear.** Up to 58 steps of some 14 reads on every pixel. The fast table of `planet/air-view.wgsl` is not joined; it should be, before anyone times this.
-- **Clouds:** the sides of a heap are flat where a page's texel ends, and small heaps at the horizon stand in rows. Between two states of the weather the mix is 6 to 8 % off the true one half way (rms of what clouds hide). A clock so fast that the worker cannot follow (four pages of a state take some 1.4 s) still shows steps. The winds of the sea and the weather map are means and do not change with the hour. Only the first sun lights them; others add by a factor.
+- **Clouds:** the sides of a heap are flat where a page's texel ends, and small heaps at the horizon stand in rows. Between two states of the weather the mix is 6 to 8 % off the true one half way (rms of what clouds hide). A running clock mixes states farther apart the faster it goes (`STRIDES`, `strideFor` in `weather.ts`): the half hours up to ten minutes a second, three hours at an hour a second, four days at a day a second. Clouds then fade more than they move; when the clock stops, the half hours take over. The winds of the sea and the weather map are means and do not change with the hour. Only the first sun lights them; others add by a factor.
 - **Climate has no seasons:** the tilt turns the light, not the warmth.
 - **Thick air** is worked out with one scattering and an even rest, which is too dark and too clear. Pressing of gases on each other is missing, so its heat view beyond 5 um is wrong.
 - **Sea:** surf also breaks in sheltered shallows. An eye under water sees nothing right.
@@ -123,6 +123,22 @@ Small tables of parts share one texture with the heat of spheres (`body/tables.t
 - **On arrival** a ball changes from its plain colour to its living one when its shader and its map are there. Until the map is there its heights count as not known: a landing goes down to 30 km and on when the map comes, nobody walks, and no page of ground and no stone is asked for.
 - **Typed from memory (PRIOR):** gas bands, water's and sand's and leaves' reflectance, colours of giants. Good to a factor of two in the bands, no better.
 - Its own warmth on an airless or thin-aired world (`dry`) is the simple climate, not the heat law of `land/heat.ts`.
+
+## Clouds do not travel yet
+
+Measured on 24 December 2026 (rms error of what clouds hide, half way between two states, against the true weather of that moment): carrying each state along the drift of its storms before mixing.
+
+| Texel of the page | Mixed where it is | Carried |
+|---|---|---|
+| 1 km | 8.1 % | 43 % |
+| 3 km | 8.6 % | 33 % |
+| 6 km | 8.0 % | 24 % |
+| 10 km | 6.7 % | 13 % |
+| 15 km | 6.4 % | 8.2 % (half the way: 5.1 %) |
+| 22 km | 6.2 % | 4.3 % |
+| 32 km | 6.5 % | 2.5 % |
+
+Not kept: the middle of the picture has finer pages than 15 km up to some 22,600 km height, and there it is worse. The cause is in `column()`: storms drift 15 to 44 km a step, but the noise that makes single clouds is fixed to the ground, so storms slide over lumps that stand still. To let clouds travel, that noise has to be carried by the wind too, as a function of the clock (for instance two sets carried for a limited time and changed over in turn). Then carrying before the mix is right at every width.
 
 ## Next
 

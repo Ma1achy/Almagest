@@ -225,7 +225,7 @@ export class BodyPass {
     const air = this.writeAir(f, bands);
     this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
     this.writeWarm(f, bands);
-    for (const l of this.drawn) { if ('sky' in l) l.sky = this.sky; if (l.write(f, bands, this.scene, { camera, frames }, air, l.part.tables ? this.tables.room(l.part.id) : undefined)) this.bg = null; }
+    for (const l of this.drawn) { if ('sky' in l) l.sky = this.sky; if (l.write(f, bands, this.scene, { camera, frames, seconds }, air, l.part.tables ? this.tables.room(l.part.id) : undefined)) this.bg = null; }
     data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
     this.bg ??= dev.createBindGroup({ layout: this.pipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: this.view } },

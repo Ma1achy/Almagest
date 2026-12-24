@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { COSTS, LivingClouds, type CloudView } from '../../../src/photometric/body/living/clouds';
 import { WORLDS } from '../../../src/photometric/body/living/record';
-import { WEATHER_STEP_H, type CloudJob } from '../../../src/photometric/body/living/weather';
+import { STRIDES, WEATHER_STEP_H, strideFor, type CloudJob } from '../../../src/photometric/body/living/weather';
 import { AIR_FLOATS } from '../../../src/photometric/body/air';
 import { Planet as Passes } from '../../../src/photometric/planet/planet';
 
@@ -50,3 +50,23 @@ it('the weather passes from one state to the next without a jump: at the step th
   }
   expect(crossed).toBe(1); expect(asked.flat().filter(s => s === 13)).toHaveLength(4); expect(asked.flat().filter(s => s === 15)).toHaveLength(4);
 }, 30000);
+it('a fast clock mixes states farther apart, so that two are always there; when it stands it is the half hours again', async () => {
+  // Hours a second at the clock's own rates (ui/engine.ts, RATES): real time, a minute, ten minutes, an hour, six hours, a day.
+  expect([1, 60, 600, 3600, 21600, 86400].map(r => strideFor(r / 3600))).toEqual([1, 1, 1, 6, 48, 192]);
+  expect(strideFor(-6)).toBe(strideFor(6)); expect(strideFor(0)).toBe(1); expect(strideFor(1e9)).toBe(STRIDES.at(-1));
+  // Six hours a second with a worker that takes 0.3 s for a job: the share runs on, never held at an end.
+  const { seen, clouds, frame } = stand(300), dt = 1 / 60, at = (h: number): CloudView => ({ ...view(40, 900, h), seconds: dt });
+  for (let i = 0; i < 400 && !clouds.ready; i++) await frame(at(20), 4);
+  let held = 0, n = 0, hours = 20, last = performance.now(); const t0 = last;
+  while (performance.now() - t0 < 6000) {
+    // Frame times as a page counts them: a little off the clock's own.
+    const now = performance.now(), seconds = (now - last) / 1000 * (n % 2 ? 1.15 : .85); last = now; if (!(seconds > 0)) continue;
+    hours = 20 + 6 * (now - t0) / 1000; const was = hours; await frame({ ...view(40, 900, hours), seconds }, 12);
+    if (performance.now() - t0 < 2500) continue;
+    const [a, b] = seen.states.map(s => (s[0] as { step: number }).step) as [number, number]; n++;
+    if (Math.abs((a + seen.share * (b - a)) * WEATHER_STEP_H - was) > 1e-6) held++;
+  }
+  expect(n).toBeGreaterThan(50); expect(held / n).toBeLessThan(.02);
+  for (let i = 0; i < 1500 && (i < 3 || clouds.settling); i++) await frame(at(hours), 1);
+  expect(clouds.settling).toBe(false); expect(seen.states.map(s => (s[0] as { step: number }).step)).toEqual([Math.floor(hours * 2), Math.floor(hours * 2) + 1]);
+}, 60000);

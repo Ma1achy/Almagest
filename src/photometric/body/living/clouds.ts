@@ -19,7 +19,7 @@ import { unit } from '../land/noise';
 import type { Globe } from './globe';
 import type { LivingStore } from './living';
 import type { Planet } from './record';
-import { CLOUD_PAGES, WEATHER_STEP_H, finestKm, widthKm } from './weather';
+import { CLOUD_PAGES, WEATHER_STEP_H, finestKm, strideFor, widthKm } from './weather';
 
 /** `clouds` of the record: this names all that bounds their cost, and no pass takes more than a sixteenth of its rays or a few slices of shadow a frame. `still` breaks that rule: every ray at once, for tools that draw one picture in software. `scale`: planes over the picture; `settle`: still pictures until the view stands. */
 export const COSTS: Record<'cheap' | 'usual' | 'fine' | 'still', { scale: number; side: number; settle: number; set: Settings }> = {
@@ -62,7 +62,7 @@ let phase: Float64Array | null = null;
 const dropPhase = () => phase ??= grains({ depth: 1, radiusUm: 9, variance: 0.12, index: 1.333, absorbs: [[0.3, 1e-8], [1, 1e-8]] }, 0.55).phase.map(x => 4 * Math.PI * x);
 
 const cellKey = (place: { at: readonly V3[]; finest: number; side: number }, step: number, page: number) => JSON.stringify([step, page, page < 0 ? place.at : place.at[page], place.finest, place.side]);
-export interface CloudView { at: V3; altKm: number; right: V3; up: V3; fwd: V3; focalPx: number; width: number; height: number; /** Ground axes, unit. */ sun: V3; hours: number }
+export interface CloudView { at: V3; altKm: number; right: V3; up: V3; fwd: V3; focalPx: number; width: number; height: number; /** Ground axes, unit. */ sun: V3; hours: number; /** Seconds since the last picture: with the hours, the clock's speed. */ seconds?: number }
 export class LivingClouds {
   passes: CloudPasses | null = null;
   private building = false; private key = ''; private airKey = ''; private pages: PageData[] = []; private job = false; private n = 0; private stood = 0; private last = ''; private asked = '';
@@ -70,7 +70,7 @@ export class LivingClouds {
   constructor(private readonly device: GPUDevice, private readonly store: LivingStore, private readonly again: () => void) {}
 
   /** Still something to come: pages, shadows, or rays of a view that stands. */
-  get settling() { return !this.failed && (this.building || this.job || !this.shown || this.steps < this.shown.step || this.steps > this.shown.step + 1 || !this.passes || this.stood < COSTS[this.grade].settle); }
+  get settling() { return !this.failed && (this.building || this.job || !this.shown || this.shown.stride !== this.stride || this.steps < this.shown.step || this.steps > this.shown.step + this.shown.stride || !this.passes || this.stood < COSTS[this.grade].settle); }
   /** Seen at least once with all its pages: enough for a quick look. */
   get seen() { return this.ready && !this.building && !this.job && this.stood > 0; }
   get grade(): keyof typeof COSTS { const c = this.planet?.clouds; return c && c !== 'off' ? c : 'usual'; }
@@ -115,35 +115,40 @@ export class LivingClouds {
   private fresh = false; private still = false; private view: CloudView | null = null; private gone = false;
 
   /** Pages by what they are of: state of the weather, page, place. Two states side by side make a moment. */
-  private cells = new Map<string, PageData>(); private shown: { key: string; step: number } | null = null; private steps = 0;
+  private cells = new Map<string, PageData>(); private shown: { key: string; step: number; stride: number } | null = null; private steps = NaN; private stride = 1; private speed = 0;
   /** Where the pages lie for an eye: the nearest points of lattices of their own, so that they hang on where it is and not on how it came there. */
   private lie(R: number, v: CloudView, side: number): { at: V3[]; finest: number; side: number } {
     const finest = finestKm(v.altKm, R, side);
     return { finest, side, at: Array.from({ length: CLOUD_PAGES }, (_, i) => { const step = i === CLOUD_PAGES - 1 ? 0.08 : 0.25 * widthKm(i, R, side, finest) * side / 2 / R; return unit(v.at.map(x => Math.round(x / step) * step) as V3); }) };
   }
   /** The two states about a moment, once all their pages are there. */
-  private show(place: ReturnType<LivingClouds['lie']>, step: number, R: number): boolean {
-    const key = cellKey(place, step, -1); if (this.shown?.key === key) return true;
-    const both = [step, step + 1].map(k => place.at.map((_, i) => this.cells.get(cellKey(place, k, i)))) as [PageData[], PageData[]];
+  private show(place: ReturnType<LivingClouds['lie']>, step: number, stride: number, R: number): boolean {
+    const key = stride + cellKey(place, step, -1); if (this.shown?.key === key) return true;
+    const both = [step, step + stride].map(k => place.at.map((_, i) => this.cells.get(cellKey(place, k, i)))) as [PageData[], PageData[]];
     if (both.some(b => b.some(x => !x))) return false;
     // What no ray may skip: where cloud is in either state.
     this.pages = both[0].map((a, i) => { const b = both[1][i]!; return { ...a, lo: a.lo.map((x, q) => Math.min(x, b.lo[q]!)), hi: a.hi.map((x, q) => Math.max(x, b.hi[q]!)) }; }); skipMaps(this.pages, R);
-    this.states = both; this.shown = { key, step };
+    this.states = both; this.shown = { key, step, stride };
     if (this.passes && this.passes.radius === R && this.passes.pageSide === place.side) this.passes.setStates(this.pages, both);
     this.darken(); this.again();
     return true;
   }
   private states: [PageData[], PageData[]] | null = null;
   /** How far the clock is from the first of the two states to the second. */
-  private get share() { return this.shown ? Math.min(Math.max(this.steps - this.shown.step, 0), 1) : 0; }
+  private get share() { return this.shown ? Math.min(Math.max((this.steps - this.shown.step) / this.shown.stride, 0), 1) : 0; }
 
   private want(p: Planet, globe: Globe, radiusM: number, v: CloudView, side: number): void {
-    const R = radiusM / 1e3, place = this.lie(R, v, side), was = this.steps, step = Math.floor(this.steps = v.hours / WEATHER_STEP_H);
+    const R = radiusM / 1e3, place = this.lie(R, v, side), was = this.steps;
+    this.steps = v.hours / WEATHER_STEP_H;
+    const gone = this.steps - was, on = Number.isFinite(gone) && gone !== 0 && v.seconds !== undefined && v.seconds > 0 && Number.isFinite(v.seconds);
+    // Evened out over some pictures, whose times are never quite even. A clock that stands mixes the half hours, whatever ran before: a moment is one picture.
+    const now = on ? gone * WEATHER_STEP_H / v.seconds! : 0; this.speed = on && this.speed ? this.speed + (now - this.speed) * 0.1 : now;
+    const stride = this.stride = strideFor(this.speed), step = Math.floor(this.steps / stride) * stride;
     if (globe !== this.globeOf) { this.globeOf = globe; this.cells.clear(); this.shown = null; }
-    const there = this.show(place, step, R);
+    const there = this.show(place, step, stride, R);
     if (this.job) return;
-    // While the clock goes on, the state after next is made ahead: at the step it is there.
-    const states = there && this.steps > was ? [step, step + 1, step + 2] : [step, step + 1], wanted = states.flatMap(k => place.at.map((_, i) => ({ step: k, page: i, key: cellKey(place, k, i) })));
+    // While the clock goes on, the state after next is made ahead, or the one before where it runs back: at the step it is there.
+    const states = [step, step + stride, ...there && gone > 0 ? [step + 2 * stride] : there && gone < 0 ? [step - stride] : []], wanted = states.flatMap(k => place.at.map((_, i) => ({ step: k, page: i, key: cellKey(place, k, i) })));
     const keep = new Set(wanted.map(c => c.key)); for (const k of this.cells.keys()) if (!keep.has(k)) this.cells.delete(k);
     const missing = wanted.filter(c => !this.cells.has(c.key));
     if (!missing.length) return;
@@ -153,7 +158,7 @@ export class LivingClouds {
       if (globe !== this.globeOf) return;
       missing.forEach((c, i) => this.cells.set(c.key, pages[i]!));
       // Shown even where the clock has run on in the meantime: a fast clock would else never see any.
-      this.show(place, step, R); this.again();
+      this.show(place, step, stride, R); this.again();
     // `job` stays set: a worker that fails once is not asked again in every picture. The clouds stay as they are.
     }).catch((e: unknown) => { this.failed = true; noteFault('The clouds of the living planet could not be laid out.', String(e)); });
   }

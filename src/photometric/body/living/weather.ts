@@ -85,6 +85,12 @@ export const finestKm = (altKm: number, radiusKm: number, side: number) => Math.
 /** `cells`: which pages of which states of the weather, a whole number of steps (WEATHER_STEP_H); at: the middle of each page on the ground's axes. */
 export interface CloudJob { cells: { step: number; page: number }[]; at: V3[]; side: number; finest: number }
 export const WEATHER_STEP_H = 0.5;
+/** How many steps apart the two states lie that a running clock mixes: half an hour, an hour, three, twelve, a day, four days. */
+export const STRIDES = [1, 2, 6, 24, 48, 192] as const;
+/** Seconds the worker may take for the four pages of a state, on a slow machine. */
+const STATE_S = 2.5;
+/** By the clock's speed alone, hours a second: so far apart that the next state is made before it is needed. At rest and at the usual speeds the half hours. */
+export const strideFor = (speed: number) => STRIDES.find(n => n * WEATHER_STEP_H >= Math.abs(speed) * STATE_S) ?? STRIDES.at(-1)!;
 export const widthKm = (i: number, radiusKm: number, side: number, finest: number) => { const last = 2 * radiusKm / side; return i === CLOUD_PAGES - 1 ? last : finest * (last / finest) ** (i / (CLOUD_PAGES - 1)); };
 /** Without skip maps: they hang on all pages of a moment (skipMaps in planet/data.ts). */
 export function cloudPages(p: Planet, g: Globe, radiusM: number, job: CloudJob): PageData[] {

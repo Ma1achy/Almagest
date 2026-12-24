@@ -47,7 +47,7 @@ export interface PartLayer {
   readonly part: TracePart;
   wanted(scene: BodyScene): boolean;
   /** Before each picture that draws it. True: its entries are others than before and must be bound again. */
-  write(f: BodyFrame, bands: Bands, scene: BodyScene, from: { camera: CameraState; frames: FlightFrames }, air: AirNow, room?: TableRoom): boolean | void;
+  write(f: BodyFrame, bands: Bands, scene: BodyScene, from: { camera: CameraState; frames: FlightFrames; /** Since the last picture, endless after a cut. */ seconds?: number }, air: AirNow, room?: TableRoom): boolean | void;
   entries(): GPUBindGroupEntry[];
   /** Passes of its own before the trace; `between` lets the work sent so far go. */
   encode?(enc: GPUCommandEncoder, between?: () => void): void;
