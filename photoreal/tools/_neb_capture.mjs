@@ -3,6 +3,7 @@
 // A job: {id, preset?, params?, camera?, survey?, obs?, bands?: [{um, width?} x3], width?, height?, dpr?, root? (another checkout)}.
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+import { freePort } from './free-port.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +20,7 @@ async function serve(root) {
   const server = await createServer({
     root, configFile: false, envFile: false, cacheDir: join(out, '.vite', String(servers.size)),
     plugins: [ownMarch()], define: { __ROSSE_BUILD_SOURCE__: JSON.stringify({ mode: 'development' }) },
-    server: { host: '127.0.0.1', port: 0, hmr: false, fs: { strict: false } }, logLevel: 'error',
+    server: { host: '127.0.0.1', port: await freePort(), strictPort: true, hmr: false, fs: { strict: false } }, logLevel: 'error',
   });
   servers.set(root, server);
   await server.listen();
