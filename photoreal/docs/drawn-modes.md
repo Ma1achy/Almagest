@@ -184,8 +184,8 @@ Hatching every surface made nothing the subject. Now light is bare paper, and in
 | **White ink** | black card | gel pen: solid, few sizes, no wash; also what observers use today (30) |
 | **Pencil** | white | graphite: half pressure, layers add up, never black, soft grain, a little rubbed dust |
 | **Coloured pencil** | cream | three colours that mean something: ochre for old stars and sunlit ground, blue for young stars and shade, rose for glowing gas |
-| **Watercolour** (study) | white, bare at the rim | 6.2 |
-| **Pencil and watercolour** (study) | white | 6.2 |
+| **Watercolour** | white, taped rim | 6.2; in the stage |
+| **Pencil and watercolour** | white | 6.2; in the stage |
 | **Oil** | primed cloth | broken colour in four coats, 6.3; in the stage for galaxies, 6.4 |
 | Engraved (trial) | white | parallel lines that swell with tone |
 
@@ -198,6 +198,10 @@ A mark is pressure, not colour. Pressures add up on the page, and at the end the
 ### 6.2 Washes
 
 Transparent layers over bare paper, light to dark, at most five. The edge of a layer is a line of equal darkness of the scene, shaken by noise that belongs to the thing, so it moves with the thing. Rims darken where dry, vanish where wet; pigment settles in the hollows; stars are paper left bare. With pencil, the wash is laid a few pixels beside the line, and at night the pencil draws lines only: its stipple stands for light in ink, and would darken what the wash leaves light.
+
+**On the card** (`washes.ts`, `wash.wgsl`): the picture is softened at half and at quarter size (10 small passes), its darkness is worked out once a pixel together with the noise of the galaxy's plane (8 bytes a pixel), and one full-screen pass lays up to five layers. The recipe is the study's, but it is not a pixel twin: softening is done at a lower size and grain comes from a small lattice. Noise lies on the plane z = 0 of the galaxy, so inside a disc, and on planets and land, it has no true place yet.
+
+**Chalk's side strokes in the stage:** 130 arcs round the disc and one along each fine arm line, as ribbons in space; pressure follows the picture's light at the stroke's middle. The processor twin draws them too.
 
 ### 6.3 Dabs
 
