@@ -640,11 +640,9 @@ export class RenderResources {
   private tileEntriesBuf: GPUBuffer | null = null;
   private allocatedTiles = 0;
 
-  private separateEmission: GPUBuffer | null = null;
+  private fgEmissionBuf: GPUBuffer | null = null;
   private boundResult?: GPUBuffer;
-  private get fgEmissionBuf() { return this.separateEmission ?? this.telescope!.result; }
   private fgTransBuf: GPUBuffer | null = null;
-  private allocatedPixels = 0;
 
   // Cached persistent GPUBindGroups
   private lodPassBgs: (GPUBindGroup | null)[] = [null, null, null, null, null];
@@ -916,7 +914,9 @@ export class RenderResources {
   private remake(): void {
     this.telescope?.destroy();
     this.telescope = undefined;
-    this.allocatedTiles = this.allocatedPixels = this.allocatedSplatSlots = 0;
+    this.fgEmissionBuf?.destroy();
+    this.fgEmissionBuf = null;
+    this.allocatedTiles = this.allocatedSplatSlots = 0;
     this.lastModelKey = ''; this.lastParamsEpoch = -1;
     this.dustVolume.remake();
     this.body.remake();
@@ -1282,27 +1282,13 @@ export class RenderResources {
     this.invalidateBindGroups();
   }
 
-  // In a single-layer display the raster dies as soon as the scene
-  // reaches input. The PSF can overwrite it with the output. Filters
-  // accumulate across rasters and film uses both planes simultaneously.
-  private ensureEmission(share: boolean) {
-    const padded = Math.ceil(this.telescope!.width / 16) * 16 * this.telescope!.height;
-    if (share) {
-      if (!this.separateEmission) return;
-      this.separateEmission.destroy();
-      this.separateEmission = null;
-      this.allocatedPixels = 0;
-    } else {
-      const cap = Math.max(padded,65536);
-      if (this.separateEmission && this.allocatedPixels >= cap &&
-          (!this.mobile || this.allocatedPixels <= 2*cap)) return;
-      this.separateEmission?.destroy();
-      this.separateEmission = this.device!.createBuffer({
-        size: cap * 16,
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
-      });
-      this.allocatedPixels = cap;
-    }
+  // The raster's light and dust column a pixel: two words on frames whose planes are packed, else four floats (always for a readback). A buffer of its own, also where the raster
+  // is dead before the telescope writes: the display cannot tell these words from an image, so they must never lie where it looks for one.
+  private ensureEmission(packed: boolean) {
+    const { width, height } = this.telescope!, size = Math.max(Math.ceil(width / 16) * 16 * height, 65536) * (packed ? 8 : 16);
+    if (this.fgEmissionBuf?.size === size) return;
+    this.fgEmissionBuf?.destroy();
+    this.fgEmissionBuf = this.device!.createBuffer({ label: 'raster', size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
     this.invalidateBindGroups();
   }
 
@@ -2981,7 +2967,7 @@ export class RenderResources {
       this.deferOptics && !collectDebug && !reference,
     );
     this.setPlaneFormat();
-    this.ensureEmission(!film && !supplements.length);
+    this.ensureEmission(this.telescope!.packed);
     this.ensureBindGroups();
     this.holding = this.deferOptics && this.waitsForShaders(film, supplements.length > 0);
     // Dust march groups over the submit budget go to the queue as they are encoded.

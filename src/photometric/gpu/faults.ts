@@ -17,8 +17,10 @@ export const CAREFUL_FRAMES = 60;
 export const STRIKES = 2;
 /** A stopped renderer tries a changed view at most this often. */
 export const RETRY_MS = 500;
-/** Without the one of these that draws the view there is no picture at all. */
-const LAST = new Set(['compose-display', 'film']);
+/** Without one of these, where the view needs it, there is no picture at all: the display reads what the telescope leaves and nothing else. */
+const LAST = new Set(['telescope', 'compose-display', 'film']);
+/** Texts kept for reports. */
+const KEPT = 40;
 /** What belongs to no pass. */
 const FRAME = 'the frame';
 
@@ -51,11 +53,15 @@ export class Faults {
     private readonly now: () => number = () => performance.now()) {}
 
   get passesOut(): string[] { return [...this.out.keys()]; }
+  /** Why each pass is left out, in the device's own words. */
+  get reasons(): Record<string, string> { return Object.fromEntries(this.out); }
+  /** What was said, first to last: for reports, long after the console is gone. */
+  readonly log: string[] = [];
   /** A frame must be recorded whole: no short cut through what an earlier one left. */
   get active(): boolean { return this.careful > 0 || this.out.size > 0; }
 
   /** Say something once; `what` tells it from other things where the text also holds a stack. */
-  say(text: string, what = text): void { if (!this.said.has(what)) { this.said.add(what); this.tell(text); } }
+  say(text: string, what = text): void { if (!this.said.has(what)) { this.said.add(what); if (this.log.length < KEPT) this.log.push(text); this.tell(text); } }
 
   /** Remember in which pass an error was thrown. */
   mark(error: unknown, pass: string): void { if (error && typeof error === 'object' && !this.threw.has(error)) this.threw.set(error, pass); }
