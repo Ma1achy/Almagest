@@ -8,14 +8,15 @@ import lightWgsl from '../../shaders/photometric/body/light.wgsl?raw';
 import packedLightWgsl from '../../shaders/photometric/packed-light.wgsl?raw';
 import { cameraFocalPx, cameraRotationMatrix, type CameraState, type FlightFrames } from '../../core/camera';
 import { resolveWgslModule } from '../gpu/wgsl-modules';
-import { AIR_FLOATS, airTables } from './air';
+import { AIR_FLOATS, airOver, airSteps, type AirParts } from './air';
 import { zodiTable, zodiWgsl } from './zodiac';
-import { bodyFrame, fromEye, starsFrom, viewAxes, type Bands, type BodyFrame } from './frame';
-import { LandStore, type LandOptions } from './land/store';
+import { bodyFrame, fromEye, lighting, starsFrom, viewAxes, type Bands, type BodyFrame } from './frame';
+import { heatSoon, LandStore, type LandOptions } from './land/store';
 import type { PageName } from './land/table';
 import type { V3 } from './light';
-import type { BodyScene } from './scene';
-import { greyGlow } from './warm';
+import type { BodyScene, Sphere } from './scene';
+import { greyGlow, greySoon } from './warm';
+import { Kept } from './kept';
 import { RingLayer, withRings } from './ring';
 import { COLUMNS, ROWS } from './land/heat';
 
@@ -24,11 +25,14 @@ export const bodyTraceCode = (dust = false) => { const code = resolveWgslModule(
   'body/trace.wgsl': dust ? traceWgsl.replace(/^( *)\/\/ #dust /gm, '$1') : traceWgsl.replace(/^ *\/\/ #dust .*\n/gm, ''),
   'body/light.wgsl': lightWgsl, 'body/air.wgsl': airWgsl, 'body/land.wgsl': landWgsl, 'packed-light.wgsl': packedLightWgsl,
 }); return dust ? `${code}\n${zodiWgsl()}` : code; };
+const hasDust = (s: BodyScene | null) => !!s?.dust?.some(d => d.level > 0);
 const M_PER_PC = 3.0856775814913673e16, SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
 /** Strips the picture is traced in, a pass each, so that no single one holds the graphics card for long. */
 const STRIPS = 8;
 /** Pixels kept round a covered disc where the march still runs: the raster and the tent read that far. */
 const MARGIN_PX = 8;
+
+const AIRS = new Kept<AirParts>(6), airKey = (s: Sphere, bands: Bands) => JSON.stringify([s.air, s.radiusM, s.gravity, bands]);
 
 export class BodyPass {
   /** The system in the scene. Without one no pass runs, and every other pass draws as if this did not exist. */
@@ -56,7 +60,7 @@ export class BodyPass {
   private made: (GPUComputePipeline | undefined)[] = [];
   /** That dust's table (zodiac.ts). */
   private dust?: GPUBuffer;
-  private get dusty(): boolean { return !!this.scene?.dust?.some(d => d.level > 0); }
+  private get dusty(): boolean { return hasDust(this.scene); }
   /** The trace with rings in it, made in the background at the first ring; until then planets are drawn without theirs. */
   private ringed: (GPUComputePipeline | null | undefined)[] = []; private rings?: RingLayer; private drawsRings = false;
   private readonly view: GPUBuffer;
@@ -86,8 +90,21 @@ export class BodyPass {
   private get pipe(): GPUComputePipeline { const d = Number(this.dusty); return this.drawsRings ? this.ringed[d]! : this.made[d] ??= this.device.createComputePipeline(this.plan(!!d)); }
   get compiled(): boolean { return !!this.made[Number(this.dusty)]; }
   private making: (Promise<void> | undefined)[] = [];
-  compile(): Promise<void> {
-    const d = Number(this.dusty);
+  /** Shader and tables of a first system, in the background: the frame that shows it finds them there. */
+  async prepare(scene: BodyScene): Promise<void> {
+    const bands = this.bands, tables = async () => {
+      if (!bands) return;
+      for (const s of scene.spheres) if (s.air) await AIRS.soon(airKey(s, bands), () => airSteps(s.air!, s.radiusM, s.gravity!, bands));
+      const { suns, days } = lighting(scene, bands);
+      // A ground is drawn as a plain sphere until its pages come.
+      for (const { sphere, day } of days) { if (!scene.calm) await greySoon(sphere, day, suns); if (sphere.land) await heatSoon(day, suns); }
+    };
+    await Promise.all([this.compile(scene), tables()]);
+  }
+  /** The bands of the last picture. */
+  private bands?: Bands;
+  compile(scene: BodyScene | null = this.scene): Promise<void> {
+    const d = Number(hasDust(scene));
     if (this.made[d]) return Promise.resolve();
     return this.making[d] ??= computePipeline(this.device, 'body trace', this.plan(!!d)).then(p => { this.made[d] ??= p; }).finally(() => { this.making[d] = undefined; });
   }
@@ -155,7 +172,7 @@ export class BodyPass {
   /** `near`: the star field's usual start, scene units. `seconds` since the last frame, endless after a cut. */
   write(camera: CameraState, frames: FlightFrames, near: number, solidAngleArcsec2: number, bands: Bands, seconds = Infinity): void {
     this.cfg.fill(0); this.at.fill(0); this.hidden.fill(0);
-    this.frame = null;
+    this.frame = null; this.bands = bands;
     if (!this.scene) return;
     const drawsRings = this.withRings(this.scene);
     if (drawsRings !== this.drawsRings) { this.drawsRings = drawsRings; this.bg = null; for (const s of this.strips) s.bg = undefined; }
@@ -220,11 +237,11 @@ export class BodyPass {
     });
   }
 
-  /** Its tables are made again only when the air, the bands or the colour of the ground change. */
+  /** Its tables are made again only when the air or the bands change; the ground's colour is added to them. */
   private writeAir(f: BodyFrame, bands: Bands): void {
     const row = f.order.findIndex(s => s.air), s = f.order[row], mean = s && this.land.mean(s.id, bands), ground = (mean ?? [0, 1, 2].map(() => s?.albedo ?? 0)).map(x => Math.round(x * 50) / 50) as V3;
     const key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, bands, ground]) : 'none';
-    if (key !== this.airOf) { this.airOf = key; this.device.queue.writeBuffer(this.air, 0, s ? airTables(s.air!, s.radiusM, s.gravity!, bands, ground) as Float32Array<ArrayBuffer> : new Float32Array(4)); }
+    if (key !== this.airOf) { this.airOf = key; this.device.queue.writeBuffer(this.air, 0, s ? airOver(AIRS.get(airKey(s, bands), () => airSteps(s.air!, s.radiusM, s.gravity!, bands)), ground) : new Float32Array(4)); }
     this.device.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
   }
 

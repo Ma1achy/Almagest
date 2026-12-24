@@ -2,9 +2,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ENGINE_EVENT, GOOD_MS, GpuContext, MemoryPressure, type EngineNews, type Lease } from '../../src/photometric/gpu/context';
 import { PassGraph, type TimedContext } from '../../src/photometric/gpu/pass-graph';
+import { displayGraph } from '../../src/photometric/gpu/frame-graph';
 import { splitEncoder } from '../../src/photometric/gpu/submit-budget';
 import { RendererOwner } from '../../src/photometric/renderer-owner';
-import type { RenderResources } from '../../src/photometric/renderer';
+import { RenderResources as RealResources, type RenderResources } from '../../src/photometric/renderer';
 import { defaultSessionState, RendererSession } from '../../src/session/renderer-session';
 import { runFrameLoop } from '../../src/session/frame-loop';
 import { safeArea } from '../../src/photometric/gpu/recovery';
@@ -134,6 +135,30 @@ it('an error in our own frame costs that frame, the second one that pass', async
   expect(last(device())).toContain('compose-display');
   expect([devices.length, device().destroyed, Small.made]).toEqual([1, 0, 1]);
   expect(vi.mocked(console.error).mock.calls.filter(c => /pass 'look'.*sigma/s.test(String(c[1])))).toHaveLength(1);
+});
+
+it('a setting changed right after the failure brings the pass back, before any frame without it', async () => {
+  const { frame, gpu, session, device } = await start();
+  await frame(2);
+  Small.throwing.add('look'); session.markDirty();
+  for (let i = 0; i < 20 && !gpu.faults.passesOut.length; i++) await frame();
+  expect(gpu.faults.passesOut).toEqual(['look']);
+  Small.throwing.clear(); session.setObs({ exposureScale: 3 });
+  await frame(3);
+  expect(gpu.faults.passesOut).toEqual([]);
+  expect(last(device())).toContain('look');
+});
+
+it('a view changed right after the drawing stopped is drawn', async () => {
+  const { frame, gpu, session } = await start();
+  await frame(2);
+  Small.outside = 'no such galaxy'; session.markDirty();
+  for (let i = 0; i < 20 && !gpu.faults.stopped; i++) await frame();
+  expect(gpu.faults.stopped).not.toBe('');
+  Small.outside = ''; session.setCamera({ azDeg: 40 });
+  await frame(60);
+  expect(gpu.faults.stopped).toBe('');
+  expect(gpu.engine.state).toBe('running');
 });
 
 it('an error outside every pass stops the drawing for that view only, without spinning', async () => {
@@ -283,4 +308,49 @@ it('a frame that waits for its shaders is no picture, and is not drawn again unt
   Small.held = true; session.setCamera({ azDeg: 5 }); await frame(1); const n = Small.frames; await frame(60);
   expect(Small.frames).toBe(n); expect(gpu.frames).toBe(shown);
   Small.held = false; gpu.onOpticsReady!(); await frame(1); expect([Small.frames, gpu.frames]).toEqual([n + 1, shown + 1]);
+});
+
+it('the telescope refused twice: the raster is never shown for a picture, the last one stays, and the page says why', async () => {
+  // The real order and needs of the display's passes over a device that refuses the telescope's commands.
+  const passes = displayGraph.passes, names = passes.map(p => p.name), real = Small.prototype.render;
+  const graph = new PassGraph<TimedContext>('display', {}, passes.map(({ name, needs }) => ({ name, needs, reads: [], writes: [], encode: (enc: GPUCommandEncoder) => {
+    const p = enc.beginComputePass() as never as Pass; if (Small.broken.has(name)) p.wrong(); p.end();
+  } })), {});
+  vi.spyOn(Small.prototype, 'render').mockImplementation(function (this: Small, ...a: unknown[]) { this.graph = graph; return real.apply(this, a); });
+  const { frame, gpu, session, device, devices } = await start();
+  await frame(3);
+  expect(device().submitted.at(-1)).toEqual(names);
+  Small.broken.add('telescope'); session.markDirty();
+  await frame(4);
+  const taken = () => device().submitted.flat().filter(p => p === 'compose-display').length, before = taken();
+  for (let i = 0; i < 6; i++) { session.camera.paDeg += 1; session.markDirty(); await frame(); }
+  // The careful frames that find the pass out may still draw: what the telescope left last. After them nothing is taken for a picture.
+  expect(taken()).toBe(before);
+  expect(gpu.faults.reasons).toEqual({ telescope: expect.stringContaining('a binding of another size') });
+  expect(gpu.engine).toMatchObject({ state: 'stopped', text: expect.stringContaining('a binding of another size') });
+  expect(gpu.faults.log.some(t => /pass 'telescope'.*a binding of another size/s.test(t))).toBe(true);
+  expect(devices.length).toBe(1);
+  Small.broken.clear(); session.setParams({ seed: 6 });
+  await frame(40);
+  expect(taken()).toBeGreaterThan(before); expect(gpu.faults.passesOut).toEqual([]); expect(gpu.engine.state).toBe('running');
+});
+
+it('what reads or adds to the telescope\'s image is left out with it, and an unsorted list is not drawn', () => {
+  const run = (out: string[]) => { const done: string[] = []; new PassGraph<TimedContext>('display', {}, displayGraph.passes.map(({ name, needs }) => ({ name, needs, reads: [], writes: [], encode: () => { done.push(name); } })), {})
+    .execute({} as GPUCommandEncoder, { tsOn: false, guard: { skips: p => out.includes(p), run: (_, f) => f() } }); return displayGraph.passes.map(p => p.name).filter(n => !done.includes(n)); };
+  expect(run([])).toEqual([]);
+  expect(run(['telescope'])).toEqual(['telescope', 'auto-exposure', 'telescope-wings', 'look', 'compose-display']);
+  expect(run(['sort-tiles'])).toEqual(['sort-tiles', 'raster-tiles']);
+  expect(run(['dust-volume'])).toEqual(['dust-volume']);
+});
+
+it('the raster has a buffer of its own in every form, never the one the display reads', () => {
+  vi.stubGlobal('GPUBufferUsage', { STORAGE: 128, COPY_SRC: 4 });
+  const made: { size: number }[] = [], result = { size: 0 }, self = { telescope: { width: 3024, height: 1720, packed: true, result }, fgEmissionBuf: null as { size: number } | null, separateEmission: null,
+    device: { createBuffer: (d: { size: number }) => { const b = { size: d.size, destroy() {} }; made.push(b); return b; } }, invalidateBindGroups() {} };
+  const ensure = (RealResources.prototype as never as { ensureEmission(packed: boolean): void }).ensureEmission;
+  const pixels = 3024 * 1720;
+  ensure.call(self, true); expect(self.fgEmissionBuf).toBe(made[0]); expect(made[0]!.size).toBe(8 * pixels);
+  ensure.call(self, true); expect(made).toHaveLength(1);
+  ensure.call(self, false); expect(self.fgEmissionBuf!.size).toBe(16 * pixels); expect(self.fgEmissionBuf).not.toBe(result);
 });

@@ -1,0 +1,45 @@
+/** Which level of a thing is drawn. It follows from place, size and what is ready, and from nothing before: no memory, so no path can be seen in the picture. */
+import type { CameraState } from '../core/camera';
+import type { AnyKind, Level } from './kind';
+import type { Seen } from './items';
+
+/** A share of its light that a level may get wrong for each pixel of error allowed. */
+export const LIGHT_ERROR = 0.01;
+/** Radius in pixels under which a thing is left out. */
+export const LEAST_PX = 0.4;
+/** Most things in one picture; over it the farthest are left out, and counted. */
+export const MOST_ITEMS = 4096;
+
+/** The coarsest level whose error is under `e` pixels and `e` hundredths of its light; the finest if none is. */
+export function wanted(levels: readonly Level<any>[], data: unknown, distM: number, focalPx: number, e: number): number {
+  const i = levels.findIndex(l => { const x = l.error(data); return x.lengthM * focalPx < e * distM && x.light <= LIGHT_ERROR * e; });
+  return i < 0 ? levels.length - 1 : i;
+}
+/** That level, or the finest ready one below it. Level 0 is always ready. */
+export function choose(kind: AnyKind, data: unknown, distM: number, focalPx: number, e: number, ready: (level: number) => boolean): { want: number; draw: number } {
+  const want = wanted(kind.levels, data, distM, focalPx, e);
+  let draw = want;
+  while (draw > 0 && !ready(draw)) draw--;
+  return { want, draw };
+}
+
+/** Can the ball round it be in the picture? Behind the eye and past the sides it is not. */
+export function inView(s: Seen, camera: Pick<CameraState, 'width' | 'height'>, focalPx: number): boolean {
+  const r = s.entry.reachM, [x, y, z] = s.at;
+  if (s.originM <= r) return true;
+  if (z > r) return false;
+  const w = 0.5 * camera.width / focalPx, h = 0.5 * camera.height / focalPx;
+  return (Math.abs(x) + w * z) / Math.hypot(1, w) < r && (Math.abs(y) + h * z) / Math.hypot(1, h) < r;
+}
+
+/** What goes into the picture: large enough, in view, the nearest first up to the cap. Same outcome for any order of `all`. */
+export function pick(all: Iterable<Seen>, camera: Pick<CameraState, 'width' | 'height'>, focalPx: number, most = MOST_ITEMS): { items: Seen[]; small: number; over: number } {
+  let small = 0;
+  const kept: Seen[] = [];
+  for (const s of all) {
+    if (s.entry.reachM * focalPx < LEAST_PX * s.originM) { small++; continue; }
+    if (inView(s, camera, focalPx)) kept.push(s);
+  }
+  kept.sort((a, b) => a.distM - b.distM || a.originM - b.originM || (a.entry.key < b.entry.key ? -1 : 1));
+  return { items: kept.slice(0, most), small, over: Math.max(0, kept.length - most) };
+}

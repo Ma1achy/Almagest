@@ -2,7 +2,8 @@
 // interface but its bar, can be stopped at any time and hands over its
 // report as a file. Everything stays on this device.
 
-import { resumeFrom, runBenchmark, type BenchCheckpoint } from '../bench/runner';
+import { gaveUp } from './say';
+import { BenchmarkRunner, CONSOLE_LINES, resumeFrom, type BenchCheckpoint } from '../bench/runner';
 import { BrowserHost } from '../bench/browser-host';
 import { SessionEngine } from '../bench/session-engine';
 import { SUITES, findSuite, restrictSuite } from '../bench/scenarios';
@@ -28,6 +29,10 @@ const CHECKPOINT_KEY = 'almagest.benchmark.checkpoint';
 const STARTED_KEY = 'almagest.benchmark.started';
 // One per optics mode lost, plus a second chance for the survey gate runs.
 const MAX_RELOADS = 6;
+// A fresh page has this long to get a graphics device before the suite ends.
+const DEVICE_MS = 20000;
+// A stop waits this long for the runner to end by itself: a lost device may never answer.
+const STOP_MS = 6000;
 
 function saveCheckpoint(checkpoint: BenchCheckpoint) {
   const store = (c: BenchCheckpoint) => sessionStorage.setItem(CHECKPOINT_KEY, JSON.stringify(c));
@@ -96,26 +101,53 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
   const engine = new SessionEngine(session, canvas);
   const state: {report: BenchmarkReport | null; running: boolean; engine: SessionEngine} = {report: null, running: false, engine};
   window.__galaxyBenchmark = state;
-  let cancelled = false;
-  const show = (text: string, share: number, stage?: string) => { ui.running = {text, share, stage, stop: () => { cancelled = true; ui.running!.text = 'Stopping'; ui.touch(); }}; ui.touch(); draw(); };
+  let cancelled = false, stopped = () => {};
+  // The last words of the console go into the report: they often name the fault.
+  const said: string[] = [];
+  for (const kind of ['error', 'warn'] as const) {
+    const print = console[kind];
+    console[kind] = (...words: unknown[]) => {
+      said.push(`${new Date().toISOString()} ${kind}: ${words.map(w => w instanceof Error ? w.stack ?? w.message : String(w)).join(' ').slice(0, 600)}`);
+      if (said.length > CONSOLE_LINES) said.shift();
+      print.apply(console, words);
+    };
+  }
+  const save = (report: BenchmarkReport) => downloadBlob(JSON.stringify(report, null, 1), `almagest-benchmark-${report.suite}-${report.createdAt.slice(0, 19).replace(/[:T]/g, '-')}.json`, 'application/json');
+  /** Stands in place of the engine's own message while there is no device. */
+  let ended: Digicam['fault'] = null;
+  addEventListener('almagest:engine', () => { if (!ended) return; if (session.renderer.ready) ended = null; else { ui.fault = ended; ui.touch(); draw(); } });
+  /** Works whatever the suite is doing, also while it waits for a device, and forgets the saved state at once. */
+  const stop = () => {
+    if (cancelled) return;
+    cancelled = true;
+    clearCheckpoint();
+    if (ui.running) ui.running.text = 'Stopping';
+    ui.touch(); draw();
+    setTimeout(() => stopped(), STOP_MS);
+  };
+  const show = (text: string, share: number, stage?: string) => { ui.running = {text, share, stage, stop}; ui.touch(); draw(); };
 
   async function begin(suiteId: string, resume?: BenchCheckpoint, abortReason?: string) {
     if (state.running) return;
     const suite = suiteFor(suiteId);
     let checkpoint = resume;
-    cancelled = false;
+    if (!resume) cancelled = false;
+    ended = null;
     state.running = true;
     show(resume ? 'Going on after a reload' : 'Benchmark', 0);
     if (!resume) clearCheckpoint();
     const screen = await holdScreen();
+    let report: BenchmarkReport;
     try {
-      state.report = await runBenchmark(new BrowserHost(session.renderer, session.backend), engine, {
+      const runner = new BenchmarkRunner(new BrowserHost(session.renderer, session.backend), engine, {
         suite,
         resume,
         abortReason,
         recoveryWaitMs: Number(new URLSearchParams(location.search).get('benchRecoveryMs')) || undefined,
-        onCheckpoint: c => { checkpoint = c; saveCheckpoint(c); },
+        consoleErrors: () => said,
+        onCheckpoint: c => { checkpoint = c; if (!cancelled) saveCheckpoint(c); },
         onRunStart: id => {
+          if (cancelled) return;
           try { sessionStorage.setItem(STARTED_KEY, JSON.stringify({createdAt: checkpoint?.createdAt ?? null, run: id})); } catch { /* not resumable */ }
         },
         cancelled: () => cancelled,
@@ -123,6 +155,8 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
           if (!cancelled) show(`${Math.min(p.run + 1, p.runs)} of ${p.runs}, ${minutes(p.remainingMs)} left`, p.fraction, p.stage);
         },
       });
+      const forced = new Promise<BenchmarkReport>(resolve => { stopped = () => resolve(runner.partial()); });
+      report = state.report = await Promise.race([runner.run(), forced]);
     } finally {
       screen.release();
       state.running = false;
@@ -130,19 +164,25 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
       ui.touch();
       draw();
     }
-    const next = resumeFrom(state.report, checkpoint);
+    stopped = () => {};
+    const next = cancelled ? null : resumeFrom(report, checkpoint);
     if (next && next.reloads <= MAX_RELOADS && !abortReason) {
       // This page cannot get a graphics device back; a fresh page usually can.
       next.deviceEvents.push({t: state.report.durationMs, at: new Date().toISOString(), run: null, kind: 'reload',
-        reason: state.report.aborted});
+        reason: report.aborted});
       saveCheckpoint(next);
       keepView();
       location.reload();
       return;
     }
     clearCheckpoint();
-    const report = state.report;
-    downloadBlob(JSON.stringify(report, null, 1), `almagest-benchmark-${report.suite}-${report.createdAt.slice(0, 19).replace(/[:T]/g, '-')}.json`, 'application/json');
+    if (abortReason && !cancelled) {
+      // Nothing can be drawn: the message stays, with the file to take along before the browser is closed.
+      ui.fault = ended = {text: abortReason, label: 'Save report', retry: () => save(report)};
+      ui.touch(); draw();
+      return;
+    }
+    save(report);
     ui.wake();
     ui.tell(`${report.cancelled ? 'Stopped' : 'Done'}: ${report.summary.ok} of ${report.summary.runs}, file saved`, report.completed ? 'green' : 'amber', 8000);
     draw();
@@ -166,8 +206,11 @@ export function installBenchmark(session: RendererSession, canvas: HTMLCanvasEle
     const reason = saved.reloads > MAX_RELOADS ? `stopped after ${saved.reloads} page reloads` : undefined;
     // Let the fresh page connect its device first, so startup is not logged as a loss.
     const start = performance.now();
+    show('Going on after a reload', 0);
     const ready = () => {
-      if (session.renderer.ready || performance.now() - start > 20000) void begin(saved.suite, saved, reason);
+      if (session.renderer.ready || cancelled) void begin(saved.suite, saved, reason);
+      // Drawing on without a device would only end in the next reload.
+      else if (session.renderer.gpu.phase === 'failed' || performance.now() - start > DEVICE_MS) void begin(saved.suite, saved, gaveUp(navigator.userAgent));
       else requestAnimationFrame(ready);
     };
     requestAnimationFrame(ready);

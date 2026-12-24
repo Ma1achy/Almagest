@@ -31,7 +31,7 @@ export function record(renderer: PhotometricGalaxyRenderer, seconds: number, off
   // A frame counts when the device has given one back since the last tick; a still view gives none and is not a slow one.
   const tick = (t: number) => { if (end) return; if (gpu.frames !== drawn) { if (last && gpu.frames > drawn && t - last < 10_000) between.push(t - last); last = t; drawn = gpu.frames; } else if (t - last > 1000) last = 0; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
-  const look = () => { const f = gpu.faults, m = gpu.memory?.snapshot(); return { at: now(), frames: gpu.frames, state: gpu.engine.state, devices: gpu.devices, rebuilds: gpu.rebuilds, reliefs: gpu.reliefs, refused: f.refused, dropped: f.dropped, passesOut: f.passesOut,
+  const look = () => { const f = gpu.faults, m = gpu.memory?.snapshot(); return { at: now(), frames: gpu.frames, state: gpu.engine.state, devices: gpu.devices, rebuilds: gpu.rebuilds, reliefs: gpu.reliefs, refused: f.refused, dropped: f.dropped, passesOut: f.passesOut, reasons: f.reasons, stopped: f.stopped,
     tier: gpu.lease?.tier ?? null, area: gpu.renderArea, gpuBytes: m?.liveBytes ?? null, peakBytes: m?.peakBytes ?? null, passes: renderer.lastGpuPassTimings ?? null }; };
   const clock = setInterval(() => every.push(look()), 5000);
   const machine = () => { const { adapter } = gpu, i = adapter?.info; return { browser: navigator.userAgent, cores: navigator.hardwareConcurrency ?? null, screen: [screen.width, screen.height, devicePixelRatio],
@@ -40,7 +40,7 @@ export function record(renderer: PhotometricGalaxyRenderer, seconds: number, off
     end = true; clearInterval(clock); console.error = real.error; console.warn = real.warn;
     removeEventListener(ENGINE_EVENT, news); removeEventListener('error', error); removeEventListener('unhandledrejection', refused);
     const source = typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : null;
-    offer(JSON.stringify({ kind: 'engine recording', version: 1, build: source, seconds, machine: machine(), start: startTimes(), frameMs: spread(between), events, eventsLeftOut: left, every: [...every, look()] }, null, 1), 'engine-recording.json');
+    offer(JSON.stringify({ kind: 'engine recording', version: 1, build: source, seconds, machine: machine(), start: startTimes(), frameMs: spread(between), events, eventsLeftOut: left, faults: gpu.faults.log, every: [...every, look()] }, null, 1), 'engine-recording.json');
   }, seconds * 1000);
 }
 

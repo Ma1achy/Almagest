@@ -21,40 +21,82 @@ export const SOUNDS = {
 } satisfies Record<string, Sound>;
 export type SoundId = keyof typeof SOUNDS;
 
+/** What a sound belongs to; each has a volume of its own. */
+export const KINDS = { interface: 'Interface', craft: 'Engine and ship', weather: 'Wind and water', animals: 'Animals', music: 'Music of the data', voices: 'Voices' } as const;
+export type Kind = keyof typeof KINDS;
+/** The kinds that sound today. The others are named so that they find their place; they are not shown. */
+export const SOUNDING: readonly Kind[] = ['interface'];
+export const OUTPUTS = ['Stereo', 'Mono', 'Headphones'] as const;
+export interface SoundSettings {
+  on: boolean; volume: number;
+  /** Two speakers, one, or headphones: then the browser's own head model tells directions, height and behind too. */ output: 0 | 1 | 2;
+  /** The small beeper beside the clicks. */ beeps: boolean;
+  kinds: Partial<Record<Kind, [on: boolean, volume: number]>>;
+}
+export const SILENT: SoundSettings = { on: false, volume: .6, output: 0, beeps: true, kinds: {} };
+export const ofKind = (s: SoundSettings, k: Kind): [on: boolean, volume: number] => s.kinds[k] ?? [true, 1];
+/** Kept settings, whatever they hold, as settings. */
+export function soundSettings(x: unknown): SoundSettings {
+  const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, share = (v: unknown, usual: number) => typeof v === 'number' && v >= 0 && v <= 1 ? v : usual, kinds: SoundSettings['kinds'] = {};
+  for (const k of Object.keys(KINDS) as Kind[]) { const v = (o.kinds as Record<string, unknown> | undefined)?.[k]; if (Array.isArray(v)) kinds[k] = [v[0] !== false, share(v[1], 1)]; }
+  return { on: o.on === true, volume: share(o.volume, SILENT.volume), output: o.output === 1 || o.output === 2 ? o.output : 0, beeps: o.beeps !== false, kinds };
+}
+/** How loud a kind is, 0 to 1; the ear hears steps of the slider as even. */
+export const level = (s: SoundSettings, k: Kind) => { const [on, v] = ofKind(s, k); return s.on && on ? (s.volume * v) ** 2 : 0; };
+
+/** The way out of everything that sounds: one volume for each kind, then the output. */
+class Stage {
+  readonly ctx = new AudioContext();
+  readonly hiss: AudioBuffer;
+  private master = this.ctx.createGain(); private groups = new Map<Kind, GainNode>();
+  constructor() {
+    this.master.gain.value = 1.6; this.master.channelInterpretation = 'speakers'; this.master.connect(this.ctx.destination);
+    this.hiss = this.ctx.createBuffer(1, Math.round(this.ctx.sampleRate / 2), this.ctx.sampleRate);
+    const d = this.hiss.getChannelData(0); let s = 9173;
+    for (let i = 0; i < d.length; i++) { s = s * 16807 % 2147483647; d[i] = s / 1073741823.5 - 1; }
+  }
+  /** Where a sound of this kind goes in; `at`: where it comes from, m to the right, up and towards the listener's back. */
+  into(set: SoundSettings, kind: Kind, at?: readonly [number, number, number]): AudioNode {
+    let g = this.groups.get(kind);
+    if (!g) { g = this.ctx.createGain(); g.connect(this.master); this.groups.set(kind, g); }
+    g.gain.value = level(set, kind);
+    // One speaker: both channels are added before they go out.
+    this.master.channelCountMode = set.output === 1 ? 'explicit' : 'max'; this.master.channelCount = set.output === 1 ? 1 : 2;
+    if (!at || set.output === 1) return g;
+    const p = this.ctx.createPanner(); p.panningModel = set.output === 2 ? 'HRTF' : 'equalpower'; p.distanceModel = 'linear'; p.rolloffFactor = 0;
+    p.positionX.value = at[0]; p.positionY.value = at[1]; p.positionZ.value = at[2]; p.connect(g);
+    return p;
+  }
+}
+/** The wheel is at the lower right of the screen. */
+const WHEEL = [.45, -.25, -1] as const;
+
 export class Player {
-  private ctx?: AudioContext;
-  private out?: GainNode;
-  private hiss?: AudioBuffer;
+  private stage?: Stage;
   private last = new Map<string, number>();
-  play(id: SoundId, which: 0 | 1 | 2, volume: number) {
+  play(id: SoundId, set: SoundSettings) {
     const q: Sound = SOUNDS[id];
-    if (!which || (which === 1 && q.group !== 'body') || document.hidden) return;
+    if (!level(set, 'interface') || !set.beeps && q.group !== 'body' || document.hidden) return;
     try {
       const now = performance.now();
       if (now - (this.last.get(id) ?? -1e9) < q.thin) return;
       this.last.set(id, now);
-      if (!this.ctx) {
-        this.ctx = new AudioContext(); this.out = this.ctx.createGain(); this.out.connect(this.ctx.destination);
-        this.hiss = this.ctx.createBuffer(1, Math.round(this.ctx.sampleRate / 2), this.ctx.sampleRate);
-        const d = this.hiss.getChannelData(0); let s = 9173;
-        for (let i = 0; i < d.length; i++) { s = s * 16807 % 2147483647; d[i] = s / 1073741823.5 - 1; }
-      }
-      const ctx = this.ctx, r = () => 1 + (Math.random() * 2 - 1) * q.vary;
+      const stage = this.stage ??= new Stage(), { ctx } = stage, r = () => 1 + (Math.random() * 2 - 1) * q.vary;
       if (ctx.state === 'suspended') void ctx.resume();
-      this.out!.gain.value = volume * volume * 1.6;
-      for (const l of q.layers) this.layer(ctx, l, ctx.currentTime + .004, r(), r());
-    } catch { this.ctx = undefined; /* no sound here */ }
+      const out = stage.into(set, 'interface', WHEEL);
+      for (const l of q.layers) this.layer(ctx, l, ctx.currentTime + .004, r(), r(), out);
+    } catch { this.stage = undefined; /* no sound here */ }
   }
-  private layer(ctx: AudioContext, l: Layer, at: number, pitch: number, level: number) {
+  private layer(ctx: AudioContext, l: Layer, at: number, pitch: number, level: number, out: AudioNode) {
     const t = at + l.at / 1000, end = t + l.len / 1000, g = ctx.createGain();
     let src: AudioBufferSourceNode | OscillatorNode, last: AudioNode;
-    if (l.kind === 'noise') { src = ctx.createBufferSource(); src.buffer = this.hiss!; src.loop = true; }
+    if (l.kind === 'noise') { src = ctx.createBufferSource(); src.buffer = this.stage!.hiss; src.loop = true; }
     else { src = ctx.createOscillator(); src.type = l.kind; src.frequency.setValueAtTime(l.from! * pitch, t); src.frequency.exponentialRampToValueAtTime(l.to! * pitch, end); }
     last = src;
     if (l.filter) { const f = ctx.createBiquadFilter(); f.type = l.filter[0]; f.frequency.value = Math.min(12000, l.filter[1] * pitch); f.Q.value = l.filter[2]; last.connect(f); last = f; }
     const rise = (l.soft ?? .6) / 1000, v = Math.max(1e-4, l.level * level);
     g.gain.setValueAtTime(1e-4, t); g.gain.linearRampToValueAtTime(v, t + rise);
     if (l.soft) { g.gain.setValueAtTime(v, Math.max(t + rise, end - l.soft / 1000)); g.gain.linearRampToValueAtTime(1e-4, end); } else g.gain.exponentialRampToValueAtTime(1e-4, end);
-    last.connect(g); g.connect(this.out!); src.start(t); src.stop(end + .005);
+    last.connect(g); g.connect(out); src.start(t); src.stop(end + .005);
   }
 }

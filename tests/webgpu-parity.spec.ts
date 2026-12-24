@@ -419,7 +419,6 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
       shaderDebugMode: 0,
       showAxesAndDustBox: true,
       showOctree: true,
-      showHierarchyTree: true,
       showFlyReticle: true,
     });
   });
@@ -434,9 +433,6 @@ test('Dev Viewer supports smooth Orbit, 32x SpaceEngine octree zoom without dark
       shaderDebugMode: 0,
       showAxesAndDustBox: false,
       showOctree: false,
-      showMortonBricks: false,
-      showHierarchyTree: false,
-      showSplatEllipses: false,
       showFlyReticle: false,
       showCriticalCaustics: false,
     });

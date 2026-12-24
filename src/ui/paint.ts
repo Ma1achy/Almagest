@@ -16,7 +16,8 @@ export interface Zone extends Box {
   /** A field to type in. */ field?: { text: string; hint: string };
   /** Turned by the wheel of a mouse. */ list?: boolean;
 }
-export interface Laid { zones: Zone[]; list: Box | null; /** What a screen reader is told. */ said: string }
+interface Walked extends Box { walk: (by: number) => void }
+export interface Laid { /** Rows of tabs. */ bars?: Walked[]; /** Where the interface stands: what a hand begins here is never the scene's. */ areas: Box[]; zones: Zone[]; list: Box | null; /** What a screen reader is told. */ said: string }
 const RED = ink('#ff5a4a'), LEAF = ink('#4fe06a'), BLUE = ink('#5a9cff');
 
 const RING = 40;
@@ -30,7 +31,8 @@ export function frameOf(W: number, H: number): Frame {
 
 export function paint(d: Dots, m: Digicam): Laid {
   d.clear(); d.pale = !!m.engine?.pale;
-  const laid: Laid = { zones: [], list: null, said: '' }, f = frameOf(d.w, d.h), e = m.engine;
+  const laid: Laid = { zones: [], areas: [], list: null, said: '' }, f = frameOf(d.w, d.h), e = m.engine;
+  if (m.opening && !m.fault) { opens(d, m, laid); d.finish(); return laid; }
   if (m.running) { running(d, m, f, laid); d.finish(); return laid; }
   if (m.fault) { fault(d, m, f, laid); d.finish(); return laid; }
   if (m.hidden) { if (m.said) { const k = m.sign('hide'); cap(d, k, f.W - 34 - measure(k) + 5, f.H - 20); d.text('Show', f.W - 22, f.H - 18); } laid.zones.push({ id: 'show', label: 'Show the interface', x: f.W - 40, y: f.H - 28, w: 40, h: 28, act: () => m.act('hide') }); d.finish(); return laid; }
@@ -43,10 +45,17 @@ export function paint(d: Dots, m: Digicam): Laid {
     if (m.awake && m.mode === 'time' && !m.page && !m.measure && !e.mapped && e.time().kind !== 'none') d.textEnd(e.time().text, f.edge, f.top, e.time().playing ? GREEN : WHITE);
     if (m.looking) facts(d, e, f);
   }
-  if (m.page && !e?.mapped) list(d, m, f, laid);
-  wheel(d, m, f, laid);
-  bottom(d, m, f, laid); const bar = m.wait.bar; if (bar) waiting(d, m, bar, f, laid);
-  laid.said = [m.told?.text, bar?.failed ? bar.failed.file + ' did not load' : bar?.word, ...m.state()].filter(Boolean).join(', ');
+  const begun = laid.zones.length;
+  if (m.page && !e?.mapped) {
+    list(d, m, f, laid);
+    // From the title to the last line, as wide as the lines may get.
+    const own = laid.zones.slice(begun), { x, w } = laid.list!, end = Math.max(f.top + 12, ...own.map(z => z.y + z.h));
+    laid.areas.push(room({ x, y: f.top - 44, w, h: end - f.top + 44 }), ...own.filter(z => z.x < x).map(room));
+  } else if (begun) laid.areas.push(room(round(laid.zones)));
+  const wheels = laid.zones.length;
+  wheel(d, m, f, laid); laid.areas.push(room(round(laid.zones.slice(wheels))));
+  bottom(d, m, f, laid); const bar = m.wait.bar; if (bar?.failed) missed(d, m, bar.failed, f, laid);
+  laid.said = [m.told?.text, bar?.failed && bar.failed.file + ' did not load', ...m.state()].filter(Boolean).join(', ');
   d.finish();
   return laid;
 }
@@ -61,9 +70,13 @@ function cap(d: Dots, name: string, x: number, y: number, c = WHITE): number {
 
 // ---------------------------------------------------------------- the wheel
 
+/** Round all of these. */
+function round(l: readonly Box[]): Box { const x = Math.min(...l.map(b => b.x)), y = Math.min(...l.map(b => b.y)); return { x, y, w: Math.max(...l.map(b => b.x + b.w)) - x, h: Math.max(...l.map(b => b.y + b.h)) - y }; }
+/** With the margin a hand needs. */
+const room = (b: Box): Box => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 });
 function wheel(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const { cx, cy } = f, at = Math.max(0, MODES.findIndex(x => x[0] === m.mode)), z = laid.zones;
-  if (!m.awake) { d.icon(m.mode, cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 18, y: cy - 18, w: 36, h: 36, act: () => m.wake() }); return; }
+  if (!m.awake) { d.icon('orbit', cx - 7, cy - 7); z.push({ id: 'wake', label: 'Open the interface', x: cx - 18, y: cy - 18, w: 36, h: 36, act: () => m.wake() }); return; }
   const lit = m.ring || !m.quiet, e = m.engine;
   MODES.forEach(([id, name], i) => {
     const k = (i - at + 8) % 8, a = (k / 8) * 2 * Math.PI, x = Math.round(cx + RING * Math.sin(a)), y = Math.round(cy - RING * Math.cos(a)), on = !k;
@@ -123,7 +136,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
       if (text && deed) bits.push({ w: 8 + measure(text), draw: x => { d.icon(('tri-' + dir) as Icon, x, y + 1, m.lit === dir ? GREEN : WHITE); d.text(text, x + 8, y, m.lit === dir ? GREEN : WHITE); }, zone: { id: 'line-' + dir, label: text, act: () => m.press(dir) } });
     }
     if (m.listen?.clash || m.typing || m.page || m.measure || m.looking) bits.push(key('stop', m.listen || m.typing ? 'Cancel' : 'Back', m.sign('back')));
-    if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length) bits.push(key('save', 'Save file'));
+    if (m.page?.id === 'places' && m.page.tab === 0 && m.page.row >= 0 && m.pictures.length) { const c = m.page.chosen; bits.push(key('save', 'Save'), key('several', !c ? 'Choose' : c.size < m.pictures.length ? 'All' : 'None')); }
     if (e?.mapped) bits.push(key('map', 'Back'));
     else if (e && !m.page && !m.measure && (m.mode === 'fly' || m.mode === 'walk' || e.trip)) bits.push(key('marks', MARKS[m.settings.marks] === 'None' ? 'Marks' : MARKS[m.settings.marks]));
     if (e && !m.page && !m.measure && m.hand !== 'touch') bits.push(key('keys', 'Keys'));
@@ -133,6 +146,7 @@ function bottom(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   // The least needed go first: from the end, but never the state and the way back.
   while (total > most && bits.length > 1) { const i = bits.length > 3 && m.page ? bits.length - 2 : bits.length - 1; total -= bits[i]!.w + gap; bits.splice(i, 1); }
   let x = Math.max(4, edge - total);
+  if (bits.length) laid.areas.push(room({ x, y: y - 5, w: total, h: 17 }));
   for (const b of bits) { b.draw(x); if (b.zone) laid.zones.push({ ...b.zone, x: x - 3, y: y - 5, w: b.w + 6, h: 17 }); x += b.w + gap; }
 }
 
@@ -142,8 +156,10 @@ const ROW = 18, METER = 42;
 function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const p = m.page!, rows = m.rows(), tabs = m.tabs(), z = laid.zones, most = Math.min(f.narrow ? f.W - 20 : 250, f.right - 8), left = f.right - most;
   d.textEnd(fit(m.title(), most), f.right, f.top - (tabs.length ? 40 : 21));
-  if (tabs.length) tabRow(d, m, tabs, f, most, z);
+  const subs = m.subs(), bars: Walked[] = laid.bars = [];
+  if (tabs.length) bars.push(tabRow(d, tabs, p.tab, p.row === (subs.length ? -2 : -1), f.top - 20, 'tab', f, most, z, (by, to) => m.tab(by, to)));
   let top = f.top;
+  if (subs.length) { bars.push(tabRow(d, subs, p.sub ?? 0, p.row === -1, top, 'sub', f, most, z, (by, to) => m.sub(by, to))); top += 20; }
   if (p.id === 'find') { field(d, f, top, most, p.q ?? '', 'Name, place, seed or setting', z, 'find-field', () => {}); top += 24; }
   const foot = f.bottom;
   laid.list = { x: left - 4, y: top - 6, w: most + 8, h: foot - top };
@@ -158,20 +174,22 @@ function list(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   if (p.top + fits < n) d.icon('tri-down', f.right + 5, top + (fits - 1) * ROW + 2, GREY);
   for (let i = p.top; i < Math.min(n, p.top + fits); i++) row(d, m, rows[i]!, i, top + (i - p.top) * ROW, end, left, f.right, z);
 }
-function tabRow(d: Dots, m: Digicam, tabs: string[], f: Frame, most: number, z: Zone[]) {
-  const p = m.page!, y = f.top - 20, gap = 11, w = tabs.map(t => measure(t));
+/** One row of tabs. Where it stands, and how a wheel over it walks it. */
+function tabRow(d: Dots, tabs: string[], now: number, lit: boolean, y: number, id: string, f: Frame, most: number, z: Zone[], go: (by: number, to?: number) => void): Walked {
+  const gap = 11, w = tabs.map(t => measure(t));
   // As many as fit, the present one among them.
-  let a = p.tab, b = p.tab, total = w[a]!;
+  let a = now, b = now, total = w[a]!;
   for (;;) { const r = b + 1 < tabs.length ? w[b + 1]! + gap : Infinity, l = a > 0 ? w[a - 1]! + gap : Infinity; if (r <= l && total + r <= most - 20) { b++; total += r; } else if (l < Infinity && total + l <= most - 20) { a--; total += l; } else if (r < Infinity && total + r <= most - 20) { b++; total += r; } else break; }
   let x = f.right - total - (b < tabs.length - 1 ? 8 : 0);
-  if (b < tabs.length - 1) { d.icon('tri-right', f.right - 4, y + 1, GREY); z.push({ id: 'tabs-on', label: 'Next tab', x: f.right - 8, y: y - 5, w: 16, h: 17, act: () => m.tab(1) }); }
-  if (a > 0) { d.icon('tri-left', x - 10, y + 1, GREY); z.push({ id: 'tabs-back', label: 'Tab before', x: x - 18, y: y - 5, w: 14, h: 17, act: () => m.tab(-1) }); }
+  if (b < tabs.length - 1) { d.icon('tri-right', f.right - 4, y + 1, GREY); z.push({ id: id + 's-on', label: 'Next tab', x: f.right - 8, y: y - 5, w: 16, h: 17, act: () => go(1) }); }
+  if (a > 0) { d.icon('tri-left', x - 10, y + 1, GREY); z.push({ id: id + 's-back', label: 'Tab before', x: x - 18, y: y - 5, w: 14, h: 17, act: () => go(-1) }); }
   for (let i = a; i <= b; i++) {
-    const on = i === p.tab;
-    if (on && p.row < 0) { d.rect(x - 3, y - 2, w[i]! + 6, 12, WHITE); d.text(tabs[i]!, x, y, BLACK); } else { d.text(tabs[i]!, x, y); if (on) d.rect(x - 1, y + 10, w[i]! + 2, 1, WHITE); }
-    z.push({ id: 'tab-' + tabs[i], label: tabs[i]!, x: x - 4, y: y - 5, w: w[i]! + 8, h: 17, on, act: () => m.tab(0, i) });
+    const on = i === now;
+    if (on && lit) { d.rect(x - 3, y - 2, w[i]! + 6, 12, WHITE); d.text(tabs[i]!, x, y, BLACK); } else { d.text(tabs[i]!, x, y); if (on) d.rect(x - 1, y + 10, w[i]! + 2, 1, WHITE); }
+    z.push({ id: id + '-' + tabs[i], label: tabs[i]!, x: x - 4, y: y - 5, w: w[i]! + 8, h: 17, on, act: () => go(0, i) });
     x += w[i]! + gap;
   }
+  return { x: f.right - most, y: y - 6, w: most + 8, h: 18, walk: by => { if (now + by >= 0 && now + by < tabs.length) go(by); } };
 }
 function field(d: Dots, f: Frame, y: number, most: number, text: string, hint: string, z: Zone[], id: string, act: () => void) {
   const w = Math.min(most, 170), x = f.right - w;
@@ -184,6 +202,7 @@ function field(d: Dots, f: Frame, y: number, most: number, text: string, hint: s
   z.push({ id, label: 'Find', x, y: y - 5, w, h: 18, act, field: { text, hint } });
 }
 function row(d: Dots, m: Digicam, r: Row, i: number, y: number, end: number, left: number, right: number, z: Zone[]) {
+  if (r.head) { d.textEnd(fit(r.name, end - left), end, y + 2, DIM); return; }
   const p = m.page!, on = i === p.row, typing = m.typing?.id === r.id ? m.typing : null, colour = r.held ? DIM : r.lit ? GREEN : WHITE;
   const room = end - left, value = typing ? '' : r.text ? fit(r.text, Math.round(room * .62)) : '', vw = value ? measure(value) + 6 : 0;
   let x = end;
@@ -212,8 +231,9 @@ function gallery(d: Dots, m: Digicam, rows: Row[], f: Frame, top: number, foot: 
     if (image) d.insets.push({ image, x: x + 1, y: y + 1, w: w - 2, h: h - 2 });
     d.frame(x, y, w, h, r.lit ? GREEN : on ? WHITE : FAINT);
     if (on) d.frame(x - 2, y - 2, w + 4, h + 4, WHITE);
+    if (r.chosen !== undefined) { d.rect(x + 3, y + 3, 9, 9, BLACK); d.frame(x + 3, y + 3, 9, 9, WHITE); if (r.chosen) d.rect(x + 5, y + 5, 5, 5, WHITE); }
     if (r.picture?.bookmark) d.rect(x + w - 9, y + 3, 5, 5, GREEN);
-    z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x, y, w, h, on, act: () => { const again = m.page!.row === i; m.choose(i); if (again) m.press('set'); } });
+    z.push({ id: 'row-' + r.id, label: r.name + (r.text ? ', ' + r.text : ''), x, y, w, h, on: r.chosen ?? on, act: () => { const again = m.page!.row === i; m.choose(i); if (again || r.chosen !== undefined) m.press('set'); } });
   });
   const r = rows[p.row];
   if (r) d.textEnd(fit(r.name + (r.text ? ' ' + r.text : ''), f.right - 8), f.right, Math.min(foot - 10, top + Math.min(fits, Math.ceil(rows.length / cols) - p.top) * (h + gap) + 2));
@@ -338,24 +358,31 @@ function marks(d: Dots, m: Digicam, e: Engine, f: Frame) {
   }
   const v = (c.flyVel ?? [0, 0, 0]) as V3;
   if (!e.trip && len(v) > 0 && !e.walking) { const u = unit(v), z = -dot(r[2], u); if (z > .2) { const k = e.focal() / c.height * d.h, px = x + dot(r[0], u) / z * k, py = y + dot(r[1], u) / z * k; d.ring(px, py, 3, GREEN); d.dot(px, py - 5, GREEN); d.dot(px - 5, py, GREEN); d.dot(px + 5, py, GREEN); } }
-  if (m.settings.marks === 2) ball(d, e, f, r, v);
+  if (m.settings.marks >= 2) ball(d, m, e, f, r, v);
 }
-/** Up is away from the ground, or from the galaxy's plane. */
-function ball(d: Dots, e: Engine, f: Frame, r: readonly V3[], v: V3) {
-  const R = 27, x0 = f.narrow ? 38 : Math.round(d.w / 2), y0 = f.narrow ? d.h - 48 : d.h - 72, up = e.up(), pole: V3 = [0, 0, 1];
+/** [sky, sky at the rim, lines in it, ground, ground at the rim, lines in it]. The second set is the brighter ball. */
+const BALLS = [['#1b2730', '#131c23', '#8fa3ad', '#6b5442', '#4c3b2e', '#c9b39d'], ['#2c7bc8', '#1f5896', '#a1ccfa', '#865735', '#5e3b22', '#d2ad92']].map(s => s.map(c => ink(c)));
+/** Above the wheel, on its axis. Up is away from the ground, or from the galaxy's plane. Sizes and colours: D02-pages, P01 Flight c and g. */
+function ball(d: Dots, m: Digicam, e: Engine, f: Frame, r: readonly V3[], v: V3) {
+  const R = 21.6, C = 22, x0 = f.cx, y0 = f.cy - (f.narrow ? 112 : 85), up = e.up(), pole: V3 = [0, 0, 1], [sky, skyRim, skyLine, ground, groundRim, groundLine] = BALLS[m.settings.marks - 2]! as [number, number, number, number, number, number];
+  // The words of Look come down to here in a low window.
+  if (y0 - 38 < (m.looking ? f.top + 13 * (e.facts().length + 1) : 2)) return;
   let north = add(pole, up, -dot(pole, up)); north = len(north) > 1e-3 ? unit(north) : unit(cross(up, [1, 0, 0]));
-  const east = cross(up, north), was = (a: number, b: number, s: number) => Math.floor(a / s) !== Math.floor(b / s);
-  const look = (x: number, y: number): [number, number] => { const X = x / R, Y = y / R, z = Math.sqrt(Math.max(0, 1 - X * X - Y * Y)), w = add(add(add([0, 0, 0], r[0]!, X), r[1]!, Y), r[2]!, -z); return [Math.asin(Math.min(1, Math.max(-1, dot(w, up)))) * 180 / Math.PI, Math.atan2(dot(w, east), dot(w, north)) * 180 / Math.PI]; };
-  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
-    const q = x * x + y * y;
-    if (q > R * R) continue;
-    const [a, o] = look(x, y), [a1, o1] = look(x + 1, y), [a2, o2] = look(x, y + 1), level = was(a, a1, 180) || Math.sign(a) !== Math.sign(a1) || Math.sign(a) !== Math.sign(a2);
-    const line = was(a, a1, 30) || was(a, a2, 30) || Math.abs(a) < 80 && (was(o, o1, 45) || was(o, o2, 45));
-    d.dot(x0 + x, y0 + y, q > (R - 1) ** 2 || level ? WHITE : line ? DIM : a < 0 && (x + y) % 2 === 0 ? FAINT : BLACK);
+  const east = cross(north, up), deg = 180 / Math.PI, near = (a: number, step: number, within: number) => Math.abs(((a % step) + step * 1.5) % step - step / 2) < within;
+  for (let j = -C; j <= C; j++) for (let i = -C; i <= C; i++) {
+    const X = i / R, Y = j / R, q = X * X + Y * Y;
+    if (q > 1.06) continue;
+    if (q > .955) { d.dot(x0 + i, y0 + j, WHITE); continue; }
+    const w = add(add(add([0, 0, 0], r[0]!, X), r[1]!, Y), r[2]!, -Math.sqrt(1 - q)), a = Math.asin(Math.min(1, Math.max(-1, dot(w, up)))) * deg, o = Math.atan2(dot(w, east), dot(w, north)) * deg, flat = Math.cos(a / deg);
+    const line = near(o, 90, 1.7 / Math.max(flat, .25)) && Math.abs(a) < 74 || near(a, 30, 1.6) && Math.abs(a) > 10 && near(o, 30, 8 / Math.max(flat, .3));
+    d.dot(x0 + i, y0 + j, Math.abs(a) < 1.8 ? WHITE : line ? a > 0 ? skyLine : groundLine : a > 0 ? q > .62 ? skyRim : sky : q > .62 ? groundRim : ground);
   }
-  for (const [t, w] of [['N', north], ['E', east], ['S', add([0, 0, 0], north, -1)], ['W', add([0, 0, 0], east, -1)]] as const) if (-dot(r[2]!, w) > .35) d.textMid(t, x0 + dot(r[0]!, w) * R, y0 + dot(r[1]!, w) * R - 3, t === 'N' ? AMBER : WHITE);
-  d.rect(x0 - 11, y0, 7, 1, GREEN); d.rect(x0 + 5, y0, 7, 1, GREEN); d.dot(x0, y0, GREEN);
-  if (len(v) > 0) { const u = unit(v), z = -dot(r[2]!, u); if (z > 0) d.ring(x0 + dot(r[0]!, u) * R, y0 + dot(r[1]!, u) * R, 2, GREEN); }
+  for (const x of [-10, 4]) d.rect(x0 + x, y0 - 1, 7, 3, BLACK);
+  d.rect(x0 - 1, y0 - 1, 3, 3, BLACK); d.rect(x0 - 9, y0, 5, 1, WHITE); d.rect(x0 + 5, y0, 5, 1, WHITE); d.dot(x0, y0, WHITE);
+  if (len(v) > 0) { const u = unit(v), z = -dot(r[2]!, u); if (z > 0) d.ring(x0 + dot(r[0]!, u) * (R - 3), y0 + dot(r[1]!, u) * (R - 3), 3, GREEN); }
+  const said = m.mode === 'orbit' && !e.trip ? 'Orbit' : (Math.round(Math.atan2(-dot(r[2]!, east), -dot(r[2]!, north)) * deg) + 360) % 360 + '°';
+  // On a phone the numbers beside the reticle come down to here.
+  if (f.narrow) d.textEnd(said, x0 - 27, y0 - 3); else d.textMid(said, x0, y0 - 37);
 }
 function ruler(d: Dots, m: Digicam, e: Engine, f: Frame) {
   const M = m.measure!, [x, y] = toDots(d, e, M.at), p = M.points.map(q => { const s = e.project(q); return s && toDots(d, e, s); });
@@ -418,18 +445,23 @@ function fault(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   if (m.fault!.retry) { const again = m.fault!.label ?? 'Try again', w = measure(again); d.rect(x - w - 4, f.H - 26, w + 8, 13, WHITE); d.text(again, x - w, f.H - 23, BLACK); laid.zones.push({ id: 'retry', label: again, x: x - w - 6, y: f.H - 30, w: w + 12, h: 20, act: () => m.fault?.retry?.() }); }
   laid.said = m.fault!.text;
 }
-/** How far the start is, or the file that failed: beside the sign at rest, under the bottom line otherwise. */
-function waiting(d: Dots, m: Digicam, b: Bar, f: Frame, laid: Laid) {
-  const rest = !m.awake, left = !rest && f.narrow, w = f.narrow ? 64 : 90, right = rest ? f.cx - 16 : f.cx - 66, y = rest ? f.cy - 3 + (m.told ? 14 : 0) : f.H - 14, x = left ? 8 : right - w;
-  if (b.failed) {
-    const again = measure('Retry'), most = left ? f.cx - 66 : right - again - 14, full = b.failed.file + ' did not load', text = measure(full) > most ? 'A file did not load' : full, at = left ? 8 : right - again - 10 - measure(text), X = left ? 12 : right - again;
-    d.text(text, at, left ? y - 15 : y, AMBER); d.rect(X - 4, y - 3, again + 8, 13, WHITE); d.text('Retry', X, y, BLACK);
-    laid.zones.push({ id: 'retry-file', label: 'Retry', x: X - 6, y: y - 6, w: again + 12, h: 19, act: b.failed.retry }); return;
-  }
-  d.frame(x, y + 1, w, 6, WHITE);
-  d.rect(x + 2, y + 3, Math.round((w - 4) * b.share), 2, GREEN);
-  const said = b.word + (b.amount ? ' ' + b.amount : '');
-  if (left) d.text(fit(said, f.cx - 66), x, y - 11); else d.textEnd(fit(said, x - 12), x - 6, y);
+/** The first screen: the mark and the bar, nothing else. A file that fails has a word and a button under them. */
+function opens(d: Dots, m: Digicam, laid: Laid) {
+  const b = m.wait.bar, w = 90, x = Math.round((d.w - w) / 2), y = Math.round(d.h / 2);
+  d.icon('orbit', Math.round(d.w / 2) - 7, y - 22);
+  d.frame(x, y + 4, w, 6, WHITE); d.rect(x + 2, y + 6, Math.round((w - 4) * (b?.share ?? 0)), 2, GREEN);
+  laid.said = b?.failed ? b.failed.file + ' did not load' : b?.word ?? '';
+  if (!b?.failed) return;
+  const full = b.failed.file + ' did not load', text = measure(full) > d.w - 16 ? 'A file did not load' : full, again = measure('Retry'), X = Math.round((d.w - again) / 2);
+  d.textMid(text, d.w / 2, y + 22, AMBER); d.rect(X - 4, y + 35, again + 8, 13, WHITE); d.text('Retry', X, y + 38, BLACK);
+  laid.zones.push({ id: 'retry-file', label: 'Retry', x: X - 6, y: y + 32, w: again + 12, h: 19, act: b.failed.retry });
+}
+/** A file that failed after the start: beside the sign at rest, under the bottom line otherwise. */
+function missed(d: Dots, m: Digicam, failed: NonNullable<Bar['failed']>, f: Frame, laid: Laid) {
+  const rest = !m.awake, left = !rest && f.narrow, right = rest ? f.cx - 16 : f.cx - 66, y = rest ? f.cy - 3 + (m.told ? 14 : 0) : f.H - 14, again = measure('Retry');
+  const full = failed.file + ' did not load', text = measure(full) > (left ? f.cx - 66 : right - again - 14) ? 'A file did not load' : full, at = left ? 8 : right - again - 10 - measure(text), X = left ? 12 : right - again;
+  d.text(text, at, left ? y - 15 : y, AMBER); d.rect(X - 4, y - 3, again + 8, 13, WHITE); d.text('Retry', X, y, BLACK);
+  laid.zones.push({ id: 'retry-file', label: 'Retry', x: X - 6, y: y - 6, w: again + 12, h: 19, act: failed.retry });
 }
 function running(d: Dots, m: Digicam, f: Frame, laid: Laid) {
   const r = m.running!, w = Math.min(200, f.W - 20), x = f.W - 10 - w, y = f.H - 34;

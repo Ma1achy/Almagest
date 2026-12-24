@@ -8,15 +8,17 @@ import { Hands } from '../controls/hands';
 import { Layout, hintFor, words } from '../controls/names';
 import { Capture } from '../controls/capture';
 import { type Family, type Learn } from '../controls/pads';
-import { LIMITS, PLACE, Profile, type Feel } from '../controls/profile';
+import { FEEL, LIMITS, PLACE, Profile, type Feel } from '../controls/profile';
 import type { Engine, SavedView } from './engine';
+import { zip } from './zip';
 // The engine and all that comes with it is loaded after the interface: only its types here.
 import { choicesOf, rowOf, textOf, type Edits, type Picture, type Row } from './rows';
 import type { Control } from './schema';
-import type { SoundId } from './sounds';
+import { KINDS, OUTPUTS, SILENT, SOUNDING, ofKind, soundSettings, type SoundId, type SoundSettings } from './sounds';
 import * as say from './say';
 import { Wait } from './wait';
 import type { Progress } from '../progress';
+import { buildName } from '../status-banner';
 import type { V3 } from './travel';
 
 export type Mode = 'orbit' | 'fly' | 'walk' | 'time' | 'light' | 'make' | 'camera' | 'settings';
@@ -25,14 +27,19 @@ export type Dir = 'left' | 'right' | 'up' | 'down' | 'set';
 /** What one of the five does: [word in the bottom line, or none; the deed, or refused; its sound]. */
 export type Duty = [string, ((again: boolean) => void) | null, SoundId?];
 export type PageId = 'edit' | 'gear' | 'settings' | 'colours' | 'places' | 'find' | 'keys' | 'choice' | 'parts' | 'devices' | 'path' | 'stage' | 'bodies' | 'body';
-export interface Page { id: PageId; tab: number; row: number; top: number; more?: boolean; q?: string; control?: string; slot?: string }
-export const MARKS = ['None', 'Reticle', 'Nav ball'] as const;
+/** `row`: the lit line; -1 the row of tabs next to the lines, -2 the one above it. */
+export interface Page { id: PageId; tab: number; /** In the second row of tabs. */ sub?: number; row: number; top: number; more?: boolean; q?: string; control?: string; slot?: string; /** Several pictures are being chosen: these, by id. */ chosen?: Set<number> }
+export const MARKS = ['None', 'Reticle', 'Nav ball', 'Blue nav ball'] as const;
 export const EFFECTS = ['Off', 'Light', 'Strong'] as const;
-const SOUND = ['Off', 'Buttons', 'All'] as const;
+/** Dots drawn for each point of the window; 0: as many as the screen has. */
+export const RESOLUTIONS = [['50 %', .5], ['75 %', .75], ['100 %', 1], ['Full', 0]] as const;
+export const RATES = [['Screen', 0], ['60', 60], ['30', 30]] as const;
 const FADE = [['Sooner', .5], ['Normal', 1], ['Later', 2.5], ['Never', 0]] as const;
 
-export interface Settings { marks: 0 | 1 | 2; marksSet: boolean; effect: 0 | 1 | 2; sound: 0 | 1 | 2; volume: number; fade: number; size: number }
-const USUAL: Settings = { marks: 0, marksSet: false, effect: 1, sound: 0, volume: .6, fade: 1, size: 0 };
+export interface Settings { marks: 0 | 1 | 2 | 3; marksSet: boolean; effect: 0 | 1 | 2; audio: SoundSettings; fade: number; size: number; resolution: number; frames: number }
+const USUAL: Settings = { marks: 0, marksSet: false, effect: 1, audio: SILENT, fade: 1, size: 0, resolution: 1, frames: 0 };
+/** Longest wait for a whole picture to come to rest, and the fade into it. */
+const REST_MS = 12_000, FADE_MS = 900;
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 /** What the browser does for the interface. */
@@ -41,10 +48,12 @@ export interface Outside {
   sound(id: SoundId): void;
   copy(text: string): Promise<boolean>;
   download(blob: Blob, name: string): void;
+  /** Keeps the picture on the screen, does this, and lets the kept one fade into what comes. */ hold?(then: () => void): void;
   openFile(): void;
   keepPicture(p: Picture): Promise<number>;
   dropPicture(id: number): void;
-  exportScene(format: 'ply' | 'splat'): boolean;
+  /** Lifts the dark screen: softly, or takes it away. */ unveil?(softly: boolean): void;
+  /** The size of the picture was changed. */ resized?(): void;
   benchmark?: { suites: [string, string][]; run(id: string): void };
   lockPointer(): void;
   learnPad?(): void;
@@ -81,6 +90,7 @@ export class Digicam {
   /** Counts every change: nothing is drawn while it stands still. */ rev = 0;
   lit: Dir | null = null;
   /** Flies on without a key held. */ cruise = false;
+  /** The page is still behind its dark screen. */ opening: 'shut' | 'fading' | null = null;
   /** The start, and files that fail. */ readonly wait: Wait;
   exposure = '';
   engine: Engine | null = null;
@@ -96,7 +106,7 @@ export class Digicam {
     this.hands = new Hands(Profile.read(kept).profile, () => this.context());
     this.hands.onDevice = () => this.touch();
     this.layout.onChange = () => this.touch();
-    try { const s = JSON.parse(out.store?.getItem('almagest.settings') ?? '{}') as Partial<Settings>; for (const k of Object.keys(USUAL) as (keyof Settings)[]) if (typeof s?.[k] === typeof USUAL[k]) Object.assign(this.settings, { [k]: s[k] }); } catch { /* the usual ones */ }
+    try { const s = JSON.parse(out.store?.getItem('almagest.settings') ?? '{}') as Partial<Settings>; for (const k of Object.keys(USUAL) as (keyof Settings)[]) if (typeof s?.[k] === typeof USUAL[k]) Object.assign(this.settings, { [k]: s[k] }); this.settings.audio = soundSettings(this.settings.audio); } catch { /* the usual ones */ }
   }
   get profile() { return this.hands.profile; }
   /** Where the hand is, for the table of actions. */
@@ -108,10 +118,16 @@ export class Digicam {
   private keepHands() { try { this.out.store?.setItem(PLACE, this.profile.file()); } catch { /* for this visit */ } this.touch(); }
   feel(patch: Partial<Feel>) { Object.assign(this.profile.feel, patch); this.profile.version++; this.keepHands(); }
   attach(engine: Engine) { this.engine = engine; this.starting = null; engine.onChange = () => this.touch(); engine.previews.live = () => this.pictured || this.page?.id === 'path'; this.mode = engine.mode; this.touch(); }
-  /** How far something is. True when that is seen. */
-  hear(p: Progress): boolean { const before = this.wait.bar; this.wait.hear(p); this.waited(); if (!before && !this.wait.bar) return false; this.touch(); return true; }
-  /** The bar comes, and goes, by itself. */
-  waited() { const ms = this.wait.next; if (ms < Infinity) this.later('wait', ms, () => this.waited()); }
+  /** How far the start is. True when that is seen. */
+  hear(p: Progress): boolean { const before = this.wait.bar; this.wait.hear(p); if (!before && !this.wait.bar) return false; this.touch(); return true; }
+  /** The page opens: one dark screen with the mark and the bar, and nothing answers yet. */
+  begin(stored = false) { this.opening = 'shut'; this.wait.begin(stored); this.touch(); }
+  /** The first whole picture stands. It opens once that has come to rest, or after a while on a slow machine. */
+  stands() { if (this.opening !== 'shut') { this.wait.stop(); return; } this.wait.stands(); this.later('open', REST_MS, () => this.reveal()); this.touch(); }
+  /** One soft fade into the picture. */
+  reveal() { if (this.opening !== 'shut') return; this.never('open'); this.opening = 'fading'; this.out.unveil?.(true); this.later('opened', FADE_MS, () => this.opened()); this.touch(); }
+  /** At once, without a picture: something went wrong and says so. */
+  opened() { if (!this.opening) return; this.never('open'); this.never('opened'); this.opening = null; this.wait.stop(); this.out.unveil?.(false); this.touch(); }
   touch() { this.rev++; this.onTouch?.(); }
   /** Something changed that is on the screen. */ onTouch?: () => void;
   private keepSettings() { try { this.out.store?.setItem('almagest.settings', JSON.stringify(this.settings)); } catch { /* for this visit */ } this.touch(); }
@@ -141,7 +157,7 @@ export class Digicam {
   }
   private get busy() { return !!(this.typing || this.listen || this.page || this.measure || this.engine?.mapped || this.engine?.trip); }
   ringUp() { if (!this.ring) this.touch(); this.ring = true; this.later('ring', 2600 * (this.settings.fade || 1), () => { this.ring = false; }); }
-  wake() { this.stirred(); if (this.hidden) this.hidden = false; if (!this.awake) { this.awake = true; this.ringUp(); } this.touch(); }
+  wake() { if (this.opening) return; this.stirred(); if (this.hidden) this.hidden = false; if (!this.awake) { this.awake = true; this.ringUp(); } this.touch(); }
   rest() { this.awake = false; this.ring = false; this.page = null; this.back = []; this.typing = null; this.listen = null; this.hands.grab = undefined; this.measure = null; this.looking = false; this.touch(); }
   tell(text: string, colour: 'white' | 'green' | 'amber' = 'white', ms = 2600) { this.told = { text, colour }; this.later('told', ms, () => { this.told = null; }); this.touch(); }
   private sound(id: SoundId) { this.out.sound(id); }
@@ -160,6 +176,7 @@ export class Digicam {
     this.stirred();
     if (this.typing) this.typing = null;
     else if (this.listen) this.quit(); else if (this.learn) this.learn = null;
+    else if (this.page?.chosen) delete this.page.chosen;
     else if (this.page) this.page = this.back.pop() ?? null;
     else if (this.measure) this.measure = null;
     else if (this.engine?.mapped) { this.engine.closeMap(); this.mapPick = null; }
@@ -188,6 +205,7 @@ export class Digicam {
 
   /** One thing is asked for by name. `again`: it is still held. */
   act(id: ActionId, again = false) {
+    if (this.opening) return;
     const e = this.engine;
     this.stirred();
     if (this.running) { if (id === 'back') this.running.stop(); return; }
@@ -204,11 +222,12 @@ export class Digicam {
     if (id === 'shutter') void this.shoot();
     else if (id === 'bookmark') void this.shoot(true);
     else if (id === 'save') void this.savePicture();
+    else if (id === 'several') this.several();
     else if (id === 'places' || id === 'find' || id === 'keys') this.toggle(id);
     else if (id === 'look') this.look();
     else if (id === 'measure') { this.wake(); this.page = null; this.looking = false; const c = e.session.camera; this.measure = this.measure ? null : { points: [], at: [c.width / 2, c.height / 2] }; this.sound(this.measure ? 'open' : 'back'); }
     else if (id === 'map') this.map();
-    else if (id === 'marks') { const marks = (this.settings.marks + 1) % 3 as 0 | 1 | 2; this.change({ marks, marksSet: true }); this.wake(); this.sound('ok'); this.tell('Marks: ' + MARKS[marks]); }
+    else if (id === 'marks') { const marks = (this.settings.marks + 1) % MARKS.length as 0 | 1 | 2 | 3; this.change({ marks, marksSet: true }); this.wake(); this.sound('ok'); this.tell('Marks: ' + MARKS[marks]); }
     else if (id === 'new') { this.sound('ok'); e.surprise(); this.tell(e.name()); }
     else if (id === 'link') void this.copyLink();
     else if (id === 'undo') this.undo();
@@ -248,26 +267,46 @@ export class Digicam {
     const e = this.engine!;
     if (this.taking || e.mapped) { this.sound('no'); return; }
     this.taking = true; this.sound(bookmark ? 'ok' : 'shutter'); this.touch();
-    const view = e.saved();
     try {
-      const file = await e.take(), p: Picture = { ...view, id: 0, file, bookmark, at: e.system ? undefined : [...this.eye()], scene: e.session.activeScenario.id + '/' + e.session.params.seed };
+      const { file, view, eye } = await e.take(), p: Picture = { ...view, id: 0, file, bookmark, at: view.system ? undefined : eye, scene: e.session.activeScenario.id + '/' + e.session.params.seed };
       p.id = await this.out.keepPicture(p);
       this.pictures = [p, ...this.pictures];
       this.sound('saved'); this.tell(bookmark ? 'Place kept' : 'Picture kept', 'green');
     } catch { this.sound('no'); this.tell('No picture', 'amber'); }
     this.taking = false; this.touch();
   }
-  /** The lit picture as a file, or the one just taken. */
+  /** Files go out as they were kept, with their place inside: the lit picture, the chosen ones as one archive, or, away from the pictures, the one just taken. */
   async savePicture() {
-    let p = this.page?.id === 'places' && this.page.tab === 0 ? this.rows()[this.page.row]?.picture : undefined;
-    if (!p) { const before = this.pictures[0]; await this.shoot(); p = this.pictures[0] !== before ? this.pictures[0] : undefined; }
-    if (!p?.file) { this.sound('no'); return; }
-    this.out.download(p.file, `almagest-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'picture'}-${p.id > 0 ? p.id : p.when}.png`);
-    this.tell('File saved', 'green');
+    const page = this.page, among = page?.id === 'places' && page.tab === 0;
+    let list = !among ? [] : page.chosen ? this.pictures.filter(p => page.chosen!.has(p.id)) : [this.rows()[page.row]?.picture];
+    if (!among) { const before = this.pictures[0]; await this.shoot(); if (this.pictures[0] !== before) list = [this.pictures[0]]; }
+    const files = list.flatMap(p => p?.file ? [{ name: fileName(p), file: p.file, when: p.when }] : []);
+    if (!files.length) { this.sound('no'); if (page?.chosen) this.tell('None chosen'); return; }
+    try {
+      if (files.length === 1) this.out.download(files[0]!.file, files[0]!.name);
+      else { this.tell('Saving ' + files.length, 'white', 60000); this.out.download(await zip(files), `almagest-pictures-${files.length}.zip`); }
+    } catch { this.sound('no'); this.tell('Not saved', 'amber'); return; }
+    if (page) { delete page.chosen; this.touch(); }
+    this.sound('ok'); this.tell(files.length > 1 ? files.length + ' saved' : 'Saved', 'green');
   }
-  private eye(): V3 { const c = this.engine!.session.camera; return (c.mode === 'fly' && c.flyPos ? c.flyPos : c.panGal) as V3; }
-  openPicture(p: SavedView) { if (this.engine!.restore(p)) { this.sound('ok'); this.page = null; this.back = []; this.mode = this.engine!.mode; this.tell(p.name, 'green'); } else { this.sound('no'); this.tell('This place cannot be opened', 'amber'); } }
-  removePicture(p: Picture) { this.pictures = this.pictures.filter(x => x.id !== p.id); this.deleted = p; this.out.dropPicture(p.id); this.sound('back'); this.tell('Removed'); this.clampRow(); }
+  /** Begins to choose several pictures; again takes all of them, or none. */
+  several() {
+    const p = this.page;
+    if (p?.id !== 'places' || p.tab !== 0 || !this.pictures.length) return this.sound('no');
+    if (!p.chosen) { const lit = this.rows()[p.row]?.picture; p.chosen = new Set(lit ? [lit.id] : []); if (p.row < 0) p.row = 0; }
+    else p.chosen = new Set(p.chosen.size < this.pictures.length ? this.pictures.map(x => x.id) : []);
+    this.sound('ok'); this.touch();
+  }
+  private mark(id: number) { const c = this.page!.chosen!; if (!c.delete(id)) c.add(id); }
+  /** Back to where a picture was taken: a flight within the same scene, else the picture seen now fades into it. */
+  openPicture(p: SavedView) {
+    const e = this.engine!, go = () => {
+      if (!e.restore(p, true)) { this.sound('no'); this.tell('This place cannot be opened', 'amber'); return; }
+      this.sound('ok'); this.page = null; this.back = []; this.mode = e.mode; this.tell('Back at ' + p.name, 'green');
+    };
+    if (this.out.hold) this.out.hold(go); else go();
+  }
+  removePicture(p: Picture) { this.page?.chosen?.delete(p.id); this.pictures = this.pictures.filter(x => x.id !== p.id); this.deleted = p; this.out.dropPicture(p.id); this.sound('back'); this.tell('Removed'); this.clampRow(); }
 
   // ---------------------------------------------------------------- lists
 
@@ -283,11 +322,15 @@ export class Digicam {
     if (!p) return [];
     if (p.id === 'edit') return EDIT_TABS.map(t => t[0]);
     if (p.id === 'gear') return GEAR_TABS.map(t => t[0]);
-    if (p.id === 'settings') return ['Screen', 'Keys', 'Pad', 'Sound', 'Engine', 'Keep', 'About'];
+    if (p.id === 'settings') return ['Controls', 'Video', 'Audio', 'Engine', 'About'];
     if (p.id === 'places') return ['Pictures', 'Scenes', 'Views'];
     if (p.id === 'devices') return ['Looks', 'Telescopes', 'Film', 'Other'];
     return [];
   }
+  /** The second row of tabs. */
+  subs(p = this.page): string[] { return p?.id === 'settings' && this.tabs(p)[p.tab] === 'Controls' ? ['Keyboard', 'Gamepad', 'Touch'] : []; }
+  /** Rows of tabs over the lines. */
+  private levels(p = this.page) { return this.tabs(p).length ? this.subs(p).length ? 2 : 1 : 0; }
   title(p = this.page): string {
     if (!p) return '';
     if (p.id === 'choice') return this.engine?.control(p.control!)?.label ?? '';
@@ -299,7 +342,7 @@ export class Digicam {
   rows(p = this.page): Row[] {
     if (!p) return [];
     // Lists of parts and scenes are long: made once for each change.
-    const key = [this.rev, p.id, p.tab, p.more, p.q, p.control, p.slot, this.engine?.session.paramsEpoch].join('/');
+    const key = [this.rev, p.id, p.tab, p.sub, p.more, p.q, p.control, p.slot, this.engine?.session.paramsEpoch].join('/');
     if (this.held?.key !== key) this.held = { key, rows: this.make(p) };
     return this.held.rows;
   }
@@ -308,32 +351,37 @@ export class Digicam {
     if (p.id === 'keys') return this.keyRows();
     if (p.id === 'settings') {
       const pick = (id: string, name: string, words: readonly string[], at: number, put: (i: number) => void): Row => ({ id, name, text: words[at], step: d => put((at + d + words.length) % words.length), run: () => put((at + 1) % words.length), does: 'Next' });
-      if (p.tab === 0) return [
-        pick('marks', 'Marks', MARKS, s.marks, i => this.change({ marks: i as 0, marksSet: true })),
-        pick('effect', 'Screen effect', EFFECTS, s.effect, i => this.change({ effect: i as 0 })),
+      const tab = this.tabs(p)[p.tab], head = (name: string): Row => ({ id: 'head-' + name, name, head: true }), flip = (id: string, name: string, on: boolean, put: (on: boolean) => void): Row => ({ id, name, text: on ? 'On' : 'Off', step: () => put(!on), run: () => put(!on), does: on ? 'Off' : 'On' });
+      const share = (id: string, name: string, v: number, put: (v: number) => void): Row => ({ id, name, text: Math.round(v * 100) + ' %', share: v, step: d => put(Math.min(1, Math.max(0, Math.round(v * 10 + d) / 10))), set: x => put(Math.round(x * 20) / 20) });
+      if (tab === 'Controls') return this.handRows((['keys', 'pad', 'touch'] as const)[p.sub ?? 0]!, head);
+      if (tab === 'Video') return [
+        head('Picture'),
+        pick('resolution', 'Resolution', RESOLUTIONS.map(r => r[0]), Math.max(0, RESOLUTIONS.findIndex(r => r[1] === s.resolution)), i => { this.change({ resolution: RESOLUTIONS[i]![1] }); this.out.resized?.(); }),
+        pick('frames', 'Most frames a second', RATES.map(r => r[0]), Math.max(0, RATES.findIndex(r => r[1] === s.frames)), i => this.change({ frames: RATES[i]![1] })),
+        ...this.from(['qualityTier', 'preferHdrDisplay', 'displayGamut', 'exposureGlide', 'systemBodies']),
+        head('Interface'),
         pick('size', 'Size', ['Normal', 'Large', 'Larger'], s.size, i => this.change({ size: i })),
+        pick('effect', 'Screen effect', EFFECTS, s.effect, i => this.change({ effect: i as 0 })),
         pick('fade', 'Fades', FADE.map(f => f[0]), Math.max(0, FADE.findIndex(f => f[1] === s.fade)), i => { this.change({ fade: FADE[i]![1] }); this.stirred(); }),
-        ...this.from(['preferHdrDisplay', 'displayGamut', 'exposureGlide']),
+        pick('marks', 'Marks', MARKS, s.marks, i => this.change({ marks: i as 0, marksSet: true })),
       ];
-      if (p.tab === 1 || p.tab === 2) return this.bindRows(p.tab === 1 ? 'keys' : 'pad');
-      if (p.tab === 3) return [pick('sound', 'Sound', SOUND, s.sound, i => { this.change({ sound: i as 0 }); if (i === 2) this.sound('start'); }),
-        { id: 'volume', name: 'Volume', text: Math.round(s.volume * 100) + ' %', share: s.volume, step: d => this.change({ volume: Math.min(1, Math.max(0, Math.round(s.volume * 10 + d) / 10)) }), set: v => this.change({ volume: Math.round(v * 20) / 20 }) }];
-      if (!e) return p.tab === 6 ? about() : [];
-      if (p.tab === 4) { const t = e.session.perfMonitor.getSnapshot(); return [
-        ...this.section(c => c.tab === 'analysis', true),
-        { id: 'fps', name: 'Frames', text: t.sampleCount ? `${t.fpsMean.toFixed(0)} a second, ${t.rafP50Ms.toFixed(0)} ms` : 'None yet', apart: true },
+      if (tab === 'Audio') {
+        const a = s.audio, put = (patch: Partial<SoundSettings>) => { this.change({ audio: { ...a, ...patch } }); this.sound('ok'); };
+        return [flip('sound', 'Sound', a.on, on => put({ on })), share('volume', 'Volume', a.volume, volume => put({ volume })), pick('output', 'Output', OUTPUTS, a.output, i => put({ output: i as 0 })),
+          ...SOUNDING.flatMap(k => { const [on, v] = ofKind(a, k); return [head(KINDS[k]), flip('sound-' + k, 'On', on, x => put({ kinds: { ...a.kinds, [k]: [x, v] } })), share('volume-' + k, 'Volume', v, x => put({ kinds: { ...a.kinds, [k]: [on, x] } })), ...(k === 'interface' ? [flip('beeps', 'Beeps', a.beeps, beeps => put({ beeps }))] : [])]; })];
+      }
+      if (tab === 'About') return about();
+      if (!e) return [];
+      const t = e.session.perfMonitor.getSnapshot();
+      return [
+        ...(this.out.benchmark ? [head('Benchmark'), ...this.out.benchmark.suites.map(([id, name]): Row => ({ id: 'bench-' + id, name, run: () => this.out.benchmark!.run(id), does: 'Run' }))] : []),
+        head('Now'),
+        { id: 'fps', name: 'Frames', text: t.sampleCount ? `${t.fpsMean.toFixed(0)} a second, ${t.rafP50Ms.toFixed(0)} ms` : 'None yet' },
         { id: 'gpu', name: 'Graphics', text: t.hasGpuTimestamps ? `${t.gpuSpanP50Ms.toFixed(1)} ms` : 'Not timed' },
         { id: 'cpu', name: 'Processor', text: `${t.cpuP50Ms.toFixed(1)} ms, ${t.longFramesOver50_0} long` },
-        ...(this.out.benchmark?.suites ?? []).map(([id, name], i): Row => ({ id: 'bench-' + id, name: 'Benchmark: ' + name, run: () => this.out.benchmark!.run(id), does: 'Run', apart: !i })),
-      ]; }
-      if (p.tab === 5) return [
-        { id: 'link', name: 'Copy link', run: () => void this.copyLink(), does: 'Copy' },
-        { id: 'file', name: 'Open a picture', run: () => this.out.openFile(), does: 'Open' },
-        { id: 'ply', name: 'Export PLY', run: () => { if (!this.out.exportScene('ply')) this.tell('Nothing to export', 'amber'); }, does: 'Export' },
-        { id: 'splat', name: 'Export SPLAT', run: () => { if (!this.out.exportScene('splat')) this.tell('Nothing to export', 'amber'); }, does: 'Export' },
-        ...this.from(['g1b', 'g2']),
+        head('Developer'),
+        ...this.section(c => c.tab === 'analysis' && !['qualityTier', 'systemBodies'].includes(c.id), true),
       ];
-      return about();
     }
     if (!e) return [];
     const S = e.session;
@@ -359,7 +407,7 @@ export class Digicam {
     }
     if (p.id === 'gear') {
       const [name, section] = GEAR_TABS[p.tab]!, rows: Row[] = [];
-      if (name === 'Camera') rows.push(this.deviceRow(), this.programRow(), ...this.partRows(), this.pathRow());
+      if (name === 'Camera') rows.push(this.deviceRow(), this.programRow(), ...this.partRows(), this.pathRow(), { id: 'pictures', name: 'Pictures', text: String(this.pictures.length), run: () => this.open('places', {}, true), does: 'Open' });
       if (name === 'Exposure') rows.push(this.programRow());
       if (name === 'Camera') return [...rows, ...this.from(['focalLength_mm', 'digitalZoom', 'motionBlurStrength'])];
       return [...rows, ...this.section(c => c.tab === 'observation' && c.section === section)];
@@ -369,9 +417,9 @@ export class Digicam {
     if (p.id === 'body') return this.bodyRows(p.slot!);
     if (p.id === 'colours') return [this.deviceRow(), ...this.section(c => c.tab === 'observation' && c.section === 'Filters')];
     if (p.id === 'places') {
-      if (p.tab === 0) return this.pictures.map(x => ({ id: 'picture-' + x.id, name: x.name, text: say.date(x.when), picture: x, run: () => this.openPicture(x), does: 'Go', remove: () => this.removePicture(x) }));
+      if (p.tab === 0) return this.pictures.map(x => ({ id: 'picture-' + x.id, name: x.name, text: say.date(x.when), picture: x, ...(p.chosen ? { chosen: p.chosen.has(x.id), run: () => this.mark(x.id), does: p.chosen.has(x.id) ? 'Leave out' : 'Choose' } : { run: () => this.openPicture(x), does: 'Go' }), remove: () => this.removePicture(x) }));
       if (p.tab === 1) return this.sceneRows();
-      return [...e.targets().map(t => this.targetRow(t)), ...(e.system ? [{ id: 'galaxy', name: 'Galaxy', text: 'Leave', run: () => this.goTo('galaxy', 'Galaxy'), does: 'Go' }] : []), ...(e.record ? [{ id: 'bodies', name: 'Change this system', run: () => this.open('bodies', {}, true), does: 'Open' }] : []), ...this.starRow(), ...this.section(c => c.tab === 'navigation' && c.section === 'Viewpoints'), ...this.section(c => c.tab === 'navigation' && c.section === 'Camera')];
+      return [{ id: 'link', name: 'Copy link to here', run: () => void this.copyLink(), does: 'Copy' }, { id: 'file', name: 'Open a picture file', run: () => this.out.openFile(), does: 'Open' }, ...e.targets().map(t => this.targetRow(t)), ...(e.system ? [{ id: 'galaxy', name: 'Galaxy', text: 'Leave', run: () => this.goTo('galaxy', 'Galaxy'), does: 'Go' }] : []), ...(e.record ? [{ id: 'bodies', name: 'Change this system', run: () => this.open('bodies', {}, true), does: 'Open' }] : []), ...this.starRow(), ...this.section(c => c.tab === 'navigation' && c.section === 'Viewpoints'), ...this.section(c => c.tab === 'navigation' && c.section === 'Camera')];
     }
     if (p.id === 'find') return this.found(p.q ?? '');
     return [];
@@ -440,26 +488,37 @@ export class Digicam {
     for (const r of pool.map(r => ({ r, s: Math.min(score(r.name), score(r.text ?? '') + 3) })).filter(x => x.s < 9 ).sort((a, b) => a.s - b.s)) if (!seen.has(r.r.id) && out.length < 60) { seen.add(r.r.id); out.push(r.r); }
     return out;
   }
-  private bindRows(device: 'keys' | 'pad'): Row[] {
-    const P = this.profile, shown = SLOTS.filter(s => device === 'keys' ? s.end !== 'whole' && s.action.id !== 'ring' && (P.list(s.id, 'keys').length || P.changed(s.id, 'keys') || s.action.id === 'turn') : (s.end === 'whole' || s.action.kind !== 'pair') && (P.list(s.id, 'pad').length || P.changed(s.id, 'pad') || s.end !== 'whole' && !['pick', 'centre'].includes(s.action.id)));
-    const name = (s: Slot) => s.end === 'whole' ? s.action.label : s.label, sign = (b?: Binding) => b ? words(b, this.layout, this.family) : 'None';
+  /** One kind of hand: what holds for all of them, how it feels, what each action answers to. */
+  private handRows(device: 'keys' | 'pad' | 'touch', head: (name: string) => Row): Row[] {
+    const P = this.profile, F = P.feel, sign = (b?: Binding) => b ? words(b, this.layout, this.family) : 'None', name = (s: Slot) => s.end === 'whole' ? s.action.label : s.label;
+    const number = (key: 'mouseTurn' | 'padTurn' | 'touchTurn' | 'dead' | 'curve' | 'doubleMs' | 'keyTurn', label: string, unit: '×' | '%' | 'ms' = '×'): Row => {
+      const [a, b, step] = LIMITS[key]!, put = (v: number) => this.feel({ [key]: Math.min(b, Math.max(a, Number((Math.round(v / step) * step).toFixed(3)))) });
+      return { id: key, name: label, text: unit === '%' ? Math.round(F[key] * 100) + ' %' : unit === 'ms' ? F[key] + ' ms' : say.value(F[key]) + '×', share: (F[key] - a) / (b - a), step: d => put(F[key] + d * step), set: v => put(a + v * (b - a)) };
+    };
+    const flip = (key: 'mouseInvertX' | 'mouseInvertY' | 'padInvertX' | 'padInvertY', label: string): Row => ({ id: key, name: label, text: F[key] ? 'On' : 'Off', step: () => this.feel({ [key]: !F[key] }), run: () => this.feel({ [key]: !F[key] }), does: F[key] ? 'Off' : 'On' });
+    const shown = SLOTS.filter(s => device === 'touch' ? P.list(s.id, 'touch').length : device === 'keys' ? s.end !== 'whole' && s.action.id !== 'ring' && (P.list(s.id, 'keys').length || P.changed(s.id, 'keys') || s.action.id === 'turn')
+      : (s.end === 'whole' || s.action.kind !== 'pair') && (P.list(s.id, 'pad').length || P.changed(s.id, 'pad') || s.end !== 'whole' && !['pick', 'centre'].includes(s.action.id)));
     let last = -1;
     const list = shown.map(s => ({ s, g: groupOf(s.action) })).sort((a, b) => a.g - b.g).map(({ s, g }): Row => {
-      const l = this.listen?.slot === s.id && this.listen.device === device ? this.listen : null, first = g !== last; last = g;
+      const l = this.listen?.slot === s.id && this.listen.device === device ? this.listen : null, first = g !== last, now = P.all(s.id).find(b => deviceOf(b.input) === device); last = g;
+      // Gestures of the fingers are fixed.
+      if (device === 'touch') return { id: 'bind-' + s.id, name: name(s), text: sign(now), apart: first };
       return { id: 'bind-' + s.id, name: name(s), apart: first, lit: P.changed(s.id, device), does: l?.clash ? 'Swap' : 'Change',
-        text: l?.clash ? `${sign(l.clash.binding)} is ${l.clash.with}` : l ? device === 'pad' ? 'Press a button' : 'Press a key' : sign(P.all(s.id).find(b => deviceOf(b.input) === device)),
+        text: l?.clash ? `${sign(l.clash.binding)} is ${l.clash.with}` : l ? device === 'pad' ? 'Press a button' : 'Press a key' : sign(now),
         remove: () => { P.reset(s.id, device); this.keepHands(); this.sound('back'); },
         run: () => { if (l?.clash) { P.swap(s.id, l.clash.binding); this.keepHands(); this.quit(); this.sound('ok'); } else this.await(s, device); this.touch(); } };
     });
-    const F = P.feel, number = (key: 'mouseTurn' | 'padTurn' | 'touchTurn' | 'dead' | 'curve', label: string, percent = false): Row => {
-      const [a, b, step] = LIMITS[key]!, put = (v: number) => this.feel({ [key]: Math.min(b, Math.max(a, Number((Math.round(v / step) * step).toFixed(3)))) });
-      return { id: key, name: label, text: percent ? Math.round(F[key] * 100) + ' %' : say.value(F[key]) + '×', share: (F[key] - a) / (b - a), step: d => put(F[key] + d * step), set: v => put(a + v * (b - a)) };
-    };
-    const flip = (key: 'mouseInvertY' | 'padInvertY'): Row => ({ id: key, name: 'Invert up and down', text: F[key] ? 'On' : 'Off', step: () => this.feel({ [key]: !F[key] }), run: () => this.feel({ [key]: !F[key] }), does: F[key] ? 'Off' : 'On' });
-    const stay: Row = { id: 'stay', name: 'Faster stays on', text: F.toggle.fast ? 'On' : 'Off', step: () => this.feel({ toggle: { fast: !F.toggle.fast } }), run: () => this.feel({ toggle: { fast: !F.toggle.fast } }), does: F.toggle.fast ? 'Off' : 'On' };
-    const extra: Row[] = device === 'pad' ? [...(this.strange || this.learn ? [{ id: 'learn', name: 'Set up controller', run: () => this.out.learnPad?.(), does: 'Begin' }] : []), number('padTurn', 'Turning speed'), number('dead', 'Dead zone', true), number('curve', 'Gentle middle'), flip('padInvertY')] : [number('mouseTurn', 'Turning speed'), number('touchTurn', 'Turning by touch'), flip('mouseInvertY'), stay];
-    extra[0]!.apart = true;
-    return [...list, ...extra, { id: 'reset', name: 'Reset all', run: () => { P.resetAll(); this.keepHands(); this.sound('ok'); this.tell('Reset'); }, does: 'Reset' }];
+    const stays = (id: ActionId, label: string): Row => ({ id: 'stay-' + id, name: label, text: F.toggle[id] ? 'Pressed' : 'Held', step: () => this.feel({ toggle: { ...F.toggle, [id]: !F.toggle[id] } }), run: () => this.feel({ toggle: { ...F.toggle, [id]: !F.toggle[id] } }), does: F.toggle[id] ? 'Held' : 'Pressed' });
+    const feel: Row[] = device === 'pad' ? [...(this.strange || this.learn ? [{ id: 'learn', name: 'Set up gamepad', run: () => this.out.learnPad?.(), does: 'Begin' }] : []), number('padTurn', 'Turning speed'), number('dead', 'Dead zone', '%'), number('curve', 'Gentle middle'), flip('padInvertX', 'Invert left and right'), flip('padInvertY', 'Invert up and down')]
+      : device === 'touch' ? [number('touchTurn', 'Turning speed')] : [number('mouseTurn', 'Turning speed'), number('keyTurn', 'Turning speed by keys'), flip('mouseInvertX', 'Invert left and right'), flip('mouseInvertY', 'Invert up and down')];
+    const all = { keys: 'Keyboard', pad: 'Gamepad', touch: 'Touch' }[device];
+    return [
+      head('All'), ...this.from(['freeZeroGFly']), stays('fast', 'Faster'), number('doubleMs', 'Double press within', 'ms'),
+      head(device === 'keys' ? 'Mouse' : all), ...feel,
+      head(device === 'keys' ? 'Keys' : device === 'pad' ? 'Buttons' : 'Gestures'), ...list,
+      ...(device === 'touch' ? [] : [{ id: 'reset', name: `Reset ${all.toLowerCase()}`, run: () => { for (const s of SLOTS) { P.reset(s.id, device); if (device === 'keys') P.reset(s.id, 'mouse'); } this.feel(device === 'pad' ? { padTurn: FEEL.padTurn, dead: FEEL.dead, curve: FEEL.curve, padInvertX: false, padInvertY: false } : { mouseTurn: FEEL.mouseTurn, keyTurn: FEEL.keyTurn, mouseInvertX: false, mouseInvertY: false }); this.sound('ok'); this.tell('Reset'); }, does: 'Reset' }]),
+      { id: 'reset-all', name: 'Reset all controls', run: () => { P.resetAll(); this.keepHands(); this.sound('ok'); this.tell('Reset'); }, does: 'Reset' },
+    ];
   }
   /** The next key or button is for this line. */
   private await(s: Slot, device: Device) {
@@ -489,23 +548,40 @@ export class Digicam {
     const p = this.page;
     if (!p) return;
     this.held = null;
-    const n = this.rows(p).length;
-    p.row = Math.min(p.row, n - 1);
-    if (p.row < 0) p.row = this.tabs(p).length && !n ? -1 : 0;
+    p.sub = Math.min(p.sub ?? 0, Math.max(0, this.subs(p).length - 1));
+    const rows = this.rows(p), up = this.levels(p);
+    p.row = Math.min(p.row, rows.length - 1);
+    if (p.row < 0) p.row = up ? Math.max(p.row, -up) : 0;
+    if (rows[p.row]?.head) p.row = this.beyond(p.row, 1) ?? p.row;
   }
+  /** The next line that way that can be lit. */
+  private beyond(from: number, d: number): number | null { const rows = this.rows(); let i = from + d; while (rows[i]?.head) i += d; return rows[i] ? i : null; }
+  /** Another tab of the first row, from anywhere. Who is on the row stays on it; who is among the lines begins at the first. */
   tab(d: number, to?: number) {
     const p = this.page, n = this.tabs().length;
     if (!p || !n) return;
-    p.tab = to ?? (p.tab + d + n) % n; p.top = 0; p.row = Math.min(p.row, 0); p.more = false; this.typing = null; this.listen = null;
-    this.clampRow(); this.sound('move'); this.touch();
+    const over = p.row < 0 || to !== undefined;
+    p.tab = to ?? (p.tab + d + n) % n; p.sub = 0; p.more = false; delete p.chosen; this.fresh(over ? -this.levels() : 0);
   }
+  /** Another tab of the second row. */
+  sub(d: number, to?: number) {
+    const p = this.page!, n = this.subs().length;
+    if (!n) return;
+    const over = p.row < 0 || to !== undefined;
+    p.sub = to ?? ((p.sub ?? 0) + d + n) % n; this.fresh(over ? -1 : 0);
+  }
+  private fresh(row: number) { const p = this.page!; p.top = 0; p.row = row; this.typing = null; this.listen = null; this.clampRow(); this.sound('move'); this.touch(); }
   move(d: number) {
-    const p = this.page!, n = this.rows().length, least = this.tabs().length ? -1 : 0;
-    const to = Math.min(n - 1, Math.max(least, p.row + d));
+    const p = this.page!, up = this.levels();
+    let to = p.row;
+    for (let i = 0; i < Math.abs(d); i++) {
+      if (to < 0) to = d < 0 ? Math.max(-up, to - 1) : to < -1 ? to + 1 : this.beyond(-1, 1) ?? to;
+      else to = this.beyond(to, Math.sign(d)) ?? (d < 0 && up ? -1 : to);
+    }
     if (to === p.row) return this.sound('no');
     p.row = to; this.typing = null; this.listen = null; this.sound('move'); this.touch();
   }
-  choose(i: number) { const p = this.page!; if (p.row !== i) { p.row = i; this.typing = null; this.listen = null; this.touch(); } }
+  choose(i: number) { const p = this.page!; if (p.row !== i && !this.rows()[i]?.head) { p.row = i; this.typing = null; this.listen = null; this.touch(); } }
   scroll(d: number) { const p = this.page; if (p) this.move(d); }
   runRow(r = this.rows()[this.page!.row]) {
     if (!r) return;
@@ -530,10 +606,14 @@ export class Digicam {
     const p = this.page;
     if (p) {
       const rows = this.rows(), r = rows[p.row], pics = this.pictured && rows.length > 0, cols = 3;
-      if (p.row < 0) return { left: ['', () => this.tab(-1)], right: ['Next', () => this.tab(1)], up: none, down: ['Down', rows.length ? () => this.move(1) : null], set: none };
+      // On a row of tabs: left and right walk it to its ends, down and the middle go on.
+      if (p.row < 0) {
+        const first = p.row === -this.levels(), at = first ? p.tab : p.sub ?? 0, n = (first ? this.tabs() : this.subs()).length, go = (d: number) => first ? () => this.tab(d) : () => this.sub(d), on = p.row < -1 || this.beyond(-1, 1) !== null ? () => this.move(1) : null;
+        return { left: ['', at > 0 ? go(-1) : null], right: ['Next', at < n - 1 ? go(1) : null], up: ['', first ? null : () => this.move(-1)], down: ['Down', on], set: ['', on] };
+      }
       if (pics) return { left: ['', p.row > 0 ? () => this.move(-1) : null], right: ['Next', p.row < rows.length - 1 ? () => this.move(1) : null], up: ['', () => { if (p.row < cols) { if (this.tabs().length) { p.row = -1; this.touch(); } else this.sound('no'); } else this.move(-cols); }], down: ['', p.row + cols < rows.length ? () => this.move(cols) : null], set: [r?.does ?? 'Go', () => this.runRow(r), 'ok'] };
       return {
-        up: ['', p.row > (this.tabs().length ? -1 : 0) ? () => this.move(-1) : null], down: ['Next', p.row < rows.length - 1 ? () => this.move(1) : null],
+        up: ['', this.beyond(p.row, -1) !== null || this.levels() ? () => this.move(-1) : null], down: ['Next', this.beyond(p.row, 1) !== null ? () => this.move(1) : null],
         left: [r?.share !== undefined ? 'Less' : '', r?.step ? again => r.step!(-1, again) : null, 'detent'], right: [r?.share !== undefined ? 'More' : r?.step ? 'Change' : '', r?.step ? again => r.step!(1, again) : null, 'detent'],
         set: [r?.run ? r.does ?? 'Do' : r?.type ? this.typing ? 'Set' : 'Type' : '', r && (r.run || r.type) ? () => this.typing ? this.enter() : this.runRow(r) : null],
       };
@@ -592,7 +672,7 @@ export class Digicam {
 
   /** A plain click or tap on the scene: chooses in the map and when measuring, wakes, or closes what is open. */
   pick(at: [number, number]) {
-    if (this.running || this.fault) return;
+    if (this.running || this.fault || this.opening) return;
     if (this.measure || this.engine?.mapped) this.point(at); else if (!this.awake || this.hidden) this.wake(); else if (this.page || this.looking) this.esc(); else { const far = this.engine?.skyAt(...at); if (far) this.tell(far); this.stirred(); }
   }
   /** Digits go into the number that is lit. */
@@ -608,7 +688,7 @@ export class Digicam {
     if (e.trip) return [e.trip.name, say.speed(e.speed())];
     if (e.mapped) return ['Map', e.mapSteps()[e.mapStep]!];
     if (this.measure) return ['Measure', ''];
-    if (this.page) return ['', ''];
+    if (this.page) return [this.page.chosen ? this.page.chosen.size + ' chosen' : '', ''];
     if (this.mode === 'fly') return ['Fly', e.moving ? say.speed(e.speed()) : say.value(e.session.camera.flySpeed ?? 1.8) + '×'];
     if (this.mode === 'walk') return ['Walk', ''];
     if (this.mode === 'time') { const t = e.time(); return ['Time', t.kind === 'none' ? 'Nothing moves here' : t.kind === 'system' ? t.rate : t.text]; }
@@ -618,12 +698,14 @@ export class Digicam {
   }
 }
 
+const fileName = (p: Picture) => `almagest-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'picture'}-${p.id > 0 ? p.id : p.when}.png`;
+
 const about = (): Row[] => [
-  { id: 'about-1', name: 'Almagest' }, { id: 'about-2', name: 'Star spectra: MaStar population models', text: 'Maraston et al. 2025', apart: true }, { id: 'about-3', name: 'Licence', text: 'CC BY 4.0' },
+  { id: 'about-1', name: 'Almagest', text: buildName() }, { id: 'about-2', name: 'Star spectra: MaStar', text: 'Maraston et al. 2025', apart: true }, { id: 'about-3', name: 'Licence', text: 'CC BY 4.0' },
   { id: 'about-link', name: 'Authors and changes', run: () => { globalThis.open?.('./mastar.txt', '_blank', 'noopener'); }, does: 'Open' },
 ];
 const NAMED = new Set<ActionId>(['orbit', 'fly', 'walk', 'time', 'light', 'make', 'camera', 'settings', 'shutter', 'places', 'look', 'measure', 'map', 'marks', 'keys', 'bookmark', 'save', 'new', 'link', 'hide', 'undo', 'redo', 'stop', 'level']);
-const NOT_HERE = new Set(['scenarioId', 'surprise', 'seed', 'reroll', 'mode', 'lock', 'g1b', 'g2', 'preferHdrDisplay', 'displayGamut']);
+const NOT_HERE = new Set(['scenarioId', 'surprise', 'seed', 'reroll', 'mode', 'lock', 'freeZeroGFly', 'preferHdrDisplay', 'displayGamut']);
 export const EDIT_TABS: readonly [string, (c: Control) => boolean][] = [
   ['Shape', c => c.section === 'Structure'], ['Stars', c => c.section === 'Stars & populations' || ['gcSwarm', 'companions'].includes(c.id)], ['Gas', c => c.section === 'Dust & gas'],
   ['Features', c => c.section === 'Features' && !['gcSwarm', 'companions'].includes(c.id)], ['Merger', c => c.section === 'Merger'], ['Lens', c => c.section === 'Lensing'], ['Dark matter', c => c.section === 'Dark matter'], ['Numbers', c => c.section === 'Numbers'],

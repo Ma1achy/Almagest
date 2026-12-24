@@ -8,7 +8,8 @@ import { loadTableQuietly } from '../photometric/film/halation';
 import type { Tap } from '../graph/observe';
 import type { RendererSession } from '../session/renderer-session';
 
-const SHOWN = 'tap display';
+/** A frame may take many seconds on a slow chip. */
+const SHOWN = 'tap display', SHOWN_MS = 30_000;
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** Everything a picture depends on. */
 const view = (s: RendererSession) => JSON.stringify([s.camera, s.obs, s.params.seed, s.paramsEpoch, String(s.clock.now)]);
@@ -24,12 +25,15 @@ export class Previews {
   private taps = new Map<Tap, { key: string; image: HTMLCanvasElement }>();
   /** What the last drawing of the list asked for, and when. */
   private asked = new Map<string, number>();
+  /** The finished view is wanted as soon as it is drawn. */ private waits?: (shown: HTMLCanvasElement) => void;
   /** Not tried again for the same view. */ private failed = new Set<string>();
   private running = false;
   /** It makes pictures now: the viewer, at rest, does not refine its own in between. Whatever the visitor does goes first. */ busy = false;
   private quiet = 0;
   constructor(private session: RendererSession, private made: () => void) {}
 
+  /** The viewer has just drawn, in this very frame. */
+  drawn(shown: HTMLCanvasElement) { this.waits?.(shown); }
   /** The scene on this film. An older picture stands in until the new one is there. */
   film(id: FilmId) { return this.get('film ' + id, this.films.get(id)); }
   /** The light after a stage. */
@@ -63,7 +67,7 @@ export class Previews {
           // The finished view is drawn as always, and comes last: it puts right what the reads before it used.
           drew = name !== SHOWN;
           // Changed meanwhile: the next drawing asks again.
-          if (image && key === keyOf(this.session, name)) { store.set(id, { key, image }); this.made(); } else if (!image) this.failed.add(name + key);
+          if (image && key === keyOf(this.session, name)) { store.set(id, { key, image }); this.made(); } else if (!image && name !== SHOWN) this.failed.add(name + key);
         } catch (error) {
           if ((error as Error)?.name === 'AbortError') continue;
           if (this.failed.size > 200) this.failed.clear();
@@ -96,12 +100,11 @@ export class Previews {
   }
   private async after(tap: Tap) {
     const s = this.session, { camera, obs } = s, height = 64, width = Math.max(64, Math.min(160, Math.round(height * camera.width / camera.height))), c = canvas(width, height), x = c.getContext('2d')!;
-    if (tap === 'display') return this.alone(async () => {
-      await s.renderer.waitForGpuIdle();
-      // The drawable is gone once it is shown: copied in the same frame.
-      return new Promise<HTMLCanvasElement | null>(done => requestAnimationFrame(function draw(now: number, left = 30) {
-        try { s.markDirty(); if (!s.frame(now)) return left ? void requestAnimationFrame(n => draw(n, left - 1)) : done(null); x.drawImage(document.querySelector<HTMLCanvasElement>('#galaxy-canvas')!, 0, 0, width, height); done(c); } catch { done(null); }
-      }));
+    // The viewer's own next picture: read elsewhere, the drawable is empty again.
+    if (tap === 'display') return new Promise<HTMLCanvasElement | null>(done => {
+      const late = setTimeout(() => { this.waits = undefined; done(null); }, SHOWN_MS);
+      this.waits = shown => { clearTimeout(late); this.waits = undefined; x.drawImage(shown, 0, 0, width, height); done(c); };
+      s.markDirty();
     });
     const img = x.createImageData(width, height), stock = obs.filmDevice && obs.filmDevice !== 'telescope' ? obs.filmDevice : null;
     if (tap === 'density') {

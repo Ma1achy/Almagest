@@ -92,12 +92,6 @@ export interface DebugOverlayConfig {
   showOctree: boolean;
   /** Which content the octree view shows. Stars: the starfield cells until the stars move into the tree (S3). */
   octreeChannel: OctreeChannel;
-  showMortonBricks: boolean;
-  showHierarchyTree: boolean;
-  showSplatEllipses: boolean;
-  ellipseColorBy: 'component' | 'hierarchy';
-  maxEllipses: number;
-  ellipseSigma: number;
   /** Retired: the flight reticle is no longer drawn. Kept so generated configs still type-check. */
   showFlyReticle: boolean;
   showCriticalCaustics?: boolean;

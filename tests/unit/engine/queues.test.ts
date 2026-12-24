@@ -1,0 +1,139 @@
+// Choice, list, jobs, builds and placing (src/engine): the same picture whatever came first.
+import { describe, expect, it } from 'vitest';
+import { childFrame, universeFrame } from '../../../src/core/frames';
+import { Builds } from '../../../src/engine/builds';
+import { choose, inView, pick, wanted } from '../../../src/engine/choose';
+import { newFields } from '../../../src/engine/fields/stubs';
+import { ItemIndex, type Entry, type Seen } from '../../../src/engine/items';
+import { Jobs, jobKey, madeBytes, type Crew } from '../../../src/engine/jobs';
+import { answer, workerCrew, type CrewCall, type CrewReply } from '../../../src/engine/crew';
+import { cellKey, kind, type AnyKind, type Cell, type Item, type Made } from '../../../src/engine/kind';
+import { Placer, cellMiddle, cellsRound, inCell, type NearGround } from '../../../src/engine/place';
+import { greyBall, template } from '../../../src/kinds/template/index';
+
+let state = 5;
+const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
+const shuffled = <T>(a: readonly T[]) => [...a].map(x => [random(), x] as const).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+const cell = (i: number): Cell => ({ frame: 'g', level: 3, at: [0, i, 0] }), ball = (n: number, r = 1): Item<any> => ({ n, place: { frame: 'g', offset: [0, 0, 0], turn: [0, 0, 0, 1] }, data: greyBall(r) });
+const view = { width: 1000, height: 800 }, at = (entry: Entry, p: [number, number, number]): Seen => ({ entry, at: p, axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], own: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], originM: Math.hypot(...p), distM: Math.max(0, Math.hypot(...p) - entry.reachM) });
+
+describe('the list', () => {
+  it('has the same order from any order of arrival', () => {
+    const cells = Array.from({ length: 30 }, (_, i) => cell(i)), names = () => { const x = new ItemIndex(); for (const c of shuffled(cells)) x.put(c, template, shuffled([ball(0), ball(1), ball(2)])); return [...x.all()].map(e => e.key); };
+    const a = names(); expect(a).toHaveLength(90); expect(names()).toEqual(a); expect(names()).toEqual(a);
+  });
+  it('refuses two things of one number, and one without a size', () => {
+    expect(() => new ItemIndex().put(cell(0), template, [ball(1), ball(1)])).toThrow('numbered 1'); expect(() => new ItemIndex().put(cell(0), template, [ball(1, NaN)])).toThrow('no radius');
+  });
+  it('drops one kind of a cell or all', () => { const x = new ItemIndex(), other = { ...template, id: 'other' } as AnyKind; x.put(cell(0), template, [ball(0)]); x.put(cell(0), other, [ball(0)]); x.drop(cell(0), other); expect(x.size).toBe(1); x.drop(cell(0)); expect(x.size).toBe(0); });
+});
+
+describe('the choice', () => {
+  it('is the coarsest level under a pixel, and never one that is not there', () => {
+    const d = greyBall(1), want = (m: number) => wanted(template.levels, d, m, 1000, 1);
+    expect([want(1), want(12), want(200)]).toEqual([2, 1, 0]);
+    expect(choose(template, d, 1, 1000, 1, () => false)).toEqual({ want: 2, draw: 0 }); expect(choose(template, d, 1, 1000, 1, l => l < 2)).toEqual({ want: 2, draw: 1 }); expect(choose(template, d, 0, 1000, 1, () => true).draw).toBe(2);
+  });
+  it('gives the same picture from any order, with the farthest left out over the cap', () => {
+    const x = new ItemIndex(); x.put(cell(0), template, Array.from({ length: 300 }, (_, i) => ball(i, .5 + random())));
+    const all = [...x.all()].map(e => at(e, [(random() - .5) * 200, (random() - .5) * 200, -random() * 300])), a = pick(all, view, 900, 50), b = pick(shuffled(all), view, 900, 50);
+    expect(b.items.map(s => s.entry.key)).toEqual(a.items.map(s => s.entry.key)); expect(a.items).toHaveLength(50); expect(a.over).toBeGreaterThan(0); expect(a.over).toBe(pick(all, view, 900, 1e9).items.length - 50);
+  });
+  it('leaves out only what cannot be in the picture', () => {
+    const x = new ItemIndex(); x.put(cell(0), template, [ball(0, 2)]); const e = [...x.all()][0]!;
+    for (let i = 0; i < 3000; i++) {
+      const p: [number, number, number] = [(random() - .5) * 40, (random() - .5) * 40, (random() - .8) * 30], s = at(e, p); let any = false;
+      for (let k = 0; k < 60 && !any; k++) { const z = 2 * random() - 1, a = 6.283 * random(), r = Math.sqrt(1 - z * z) * e.reachM, q = [p[0] + r * Math.cos(a), p[1] + r * Math.sin(a), p[2] + z * e.reachM]; any = q[2]! < 0 && Math.abs(q[0]! / q[2]!) * 900 < 500 && Math.abs(q[1]! / q[2]!) * 900 < 400; }
+      if (any) expect(inView(s, view, 900)).toBe(true);
+    }
+    expect(inView(at(e, [0, 0, 50]), view, 900)).toBe(false);
+  });
+});
+
+const later = () => new Promise(r => setTimeout(r, 1));
+const made = (n: number): Made => ({ index: new Uint32Array(3), words: new Uint32Array(n) });
+describe('the queue of jobs', () => {
+  const crewOf = (size: number) => { const open: { key: string; yes: (m: Made) => void; no: (e: Error) => void }[] = [], crew: Crew = { size, stop: () => {}, run: (k, j, d) => new Promise((yes, no) => open.push({ key: `${k}|${j}|${JSON.stringify(d)}`, yes, no })) }; return { crew, open }; };
+  it('begins the largest error first, forgets what is no longer wanted, and makes a thing once', async () => {
+    const { crew, open } = crewOf(1), jobs = new Jobs(crew); jobs.ask(template, 'fine', 1, 5); jobs.ask(template, 'fine', 2, 9); jobs.ask(template, 'fine', 2, 1); jobs.begin(template);
+    expect(open.map(o => o.key)).toEqual([jobKey(template, 'fine', 2)]); expect(jobs.idle(template)).toBe(false);
+    // The next frame wants only what is under way: the other wish is gone before a worker is free.
+    jobs.ask(template, 'fine', 2, 9); jobs.begin(template); open[0]!.yes(made(4)); await Promise.resolve(); await Promise.resolve(); jobs.ask(template, 'fine', 2, 9); jobs.begin(template); expect(open).toHaveLength(1); expect(jobs.take(template, 1).map(t => t.key)).toEqual([jobKey(template, 'fine', 2)]); expect(jobs.idle(template)).toBe(true);
+  });
+  it('hands over by name and by bytes, whoever was first', async () => {
+    for (const size of [1, 4]) {
+      const { crew, open } = crewOf(size), jobs = new Jobs(crew), got: string[] = [];
+      for (let round = 0; round < 8; round++) { [1, 2, 3, 4].forEach(d => { if (!got.includes(jobKey(template, 'fine', d))) jobs.ask(template, 'fine', d, d); }); jobs.begin(template); for (const o of shuffled(open.splice(0))) o.yes(made(10)); await new Promise(r => setTimeout(r)); got.push(...jobs.take(template, size === 1 ? 1e9 : 60).map(t => t.key)); }
+      expect([...got].sort()).toEqual([1, 2, 3, 4].map(d => jobKey(template, 'fine', d)));
+    }
+  });
+  it('does not ask twice for what failed', async () => {
+    const { crew, open } = crewOf(2), said: string[] = [], jobs = new Jobs(crew, t => said.push(t)), key = jobs.ask(template, 'fine', 1, 1); jobs.begin(template); open[0]!.no(new Error('x')); await new Promise(r => setTimeout(r));
+    expect(jobs.hopeless(key)).toBe(true); expect(said[0]).toContain("'fine' for 'template'"); jobs.ask(template, 'fine', 1, 1); jobs.begin(template); expect(open).toHaveLength(1);
+  });
+  it('is answered on the other side, with a reason when it cannot be', () => {
+    const run = answer([template]), r = run({ id: 7, source: 'template', job: 'fine', data: greyBall(1) }); expect(r.reply.id).toBe(7); expect('made' in r.reply && (r.reply.made as Made).index.length).toBe(15360); expect(r.move).toHaveLength(2);
+    expect(run({ id: 8, source: 'none', job: 'fine', data: 0 }).reply).toHaveProperty('error');
+  });
+});
+
+describe('one queue for several askers', () => {
+  const ground = { id: 'ground', jobs: { page: { estimateMs: 5, run: () => ({}) } } }, page = (n: number) => ({ height: new Float32Array(n), share: new Uint8Array(4), steepest: 3 });
+  it('hands each its own, counts and moves any typed arrays, and puts what is seen before what will be', async () => {
+    const begun: string[] = [], yes: ((m: object) => void)[] = [], jobs = new Jobs({ size: 1, stop() {}, run: (s, j, d) => { begun.push(`${s} ${j} ${d}`); return new Promise(r => yes.push(r)); } });
+    jobs.ask(ground, 'page', 1, .3); jobs.ask(ground, 'page', 2, .6); jobs.ask(template, 'fine', 3, 4); jobs.begin(ground, template); expect(begun).toEqual(['template fine 3']);
+    // The next begins when one ends, not at the next frame.
+    yes[0]!(made(2)); await later(); expect(begun).toEqual(['template fine 3', 'ground page 2']); yes[1]!(page(10)); await later(); expect(begun).toHaveLength(3);
+    expect(jobs.take(ground, 1e9).map(d => madeBytes(d.made))).toEqual([44]); expect(jobs.take(ground, 1e9)).toEqual([]); expect(jobs.take(template, 1e9)).toHaveLength(1);
+    expect(answer([{ id: 'ground', jobs: { page: { estimateMs: 1, run: page } } }])({ id: 1, source: 'ground', job: 'page', data: 3 }).move).toHaveLength(2);
+  });
+  it('leaves the wishes of one alone when another asks anew', async () => {
+    const begun: string[] = [], yes: ((m: object) => void)[] = [], jobs = new Jobs({ size: 1, stop() {}, run: (s, j, d) => { begun.push(`${s} ${j} ${d}`); return new Promise(r => yes.push(r)); } });
+    jobs.ask(ground, 'page', 1, 9); jobs.ask(ground, 'page', 2, 1); jobs.begin(ground); jobs.ask(template, 'fine', 3, .5); jobs.begin(template); yes[0]!({}); await later(); yes[1]!({}); await later(); expect(begun).toEqual(['ground page 1', 'ground page 2', 'template fine 3']); expect(jobs.idle(template)).toBe(false); yes[2]!({}); await later(); jobs.take(template, 1); expect(jobs.idle(template)).toBe(true);
+  });
+});
+
+describe('workers', () => {
+  const crewWith = () => { const made: { sent: CrewCall[]; gone: boolean; onmessage?: (e: { data: CrewReply }) => void; onerror?: (e: { message: string }) => void }[] = [], crew = workerCrew(() => { const w = { sent: [] as CrewCall[], gone: false, postMessage(m: CrewCall) { w.sent.push(m); }, terminate() { w.gone = true; } }; made.push(w as never); return w as unknown as Worker; }, 2); return { crew, made }; };
+  it('hold two jobs each, and a lost one gives its second job to another', async () => {
+    const { crew, made: w } = crewWith(), out: string[] = []; expect(crew.size).toBe(4);
+    for (let i = 0; i < 4; i++) crew.run('s', 'j', i, 1).then(m => out.push(`${i} ${(m as { v: number }).v}`), (e: Error) => out.push(`${i} ${e.message}`));
+    expect(w.map(x => x.sent.map(m => m.data))).toEqual([[0, 2], [1, 3]]); w[0]!.onerror!({ message: 'broken' }); await later(); expect(out).toEqual(['0 broken']); expect(w[0]!.gone).toBe(true); expect(w[2]!.sent.map(m => m.data)).toEqual([2]);
+    for (const x of [w[1]!, w[2]!]) for (const m of x.sent) x.onmessage!({ data: { id: m.id, made: { v: 10 } } }); await later(); expect(out.sort()).toEqual(['0 broken', '1 10', '2 10', '3 10']); crew.stop(); expect(w.every(x => x.gone)).toBe(true);
+  });
+});
+
+describe('the queue of builds', () => {
+  it('spends its time on the largest error, one at least, and refuses a long one', () => {
+    const ran: number[] = [], said: string[] = [], k = kind({ ...template, builds: { b: { estimateMs: (r: any) => r.ms, encode: (_: GPUCommandEncoder, r: any) => { ran.push(r.ms); } } } } as any) as AnyKind, b = new Builds(t => said.push(t));
+    const ask = () => [10, 20, 30].map((ms, i) => b.ask(k, 'b', { ms }, i)); let keys = ask(); b.ask(k, 'b', { ms: 500 }, 99);
+    b.run(null!, 5); expect(ran).toEqual([30]); expect(said[0]).toContain('500 ms'); expect(keys.map(x => b.ready(x))).toEqual([false, false, true]); keys = ask(); b.run(null!, 100); expect(ran).toEqual([30, 20, 10]); b.forget(); expect(b.ready(keys[0]!)).toBe(false);
+  });
+});
+
+describe('placing', () => {
+  const R = 6e6, ground = (dir: [number, number, number], h = 2): NearGround => { const l = Math.hypot(...dir); return { body: 'a', frame: 'a/ground', radiusM: R, gravity: 9.8, seed: 1, eyeM: dir.map(x => x / l * (R + h)) as [number, number, number] }; };
+  it('finds every cell near the eye, over edges and corners of the cube too', () => {
+    for (const dir of [[0, 0, 1], [1, 1, 0.00001], [1, 1, 1], [.3, -.8, .5]] as [number, number, number][]) {
+      const g = ground(dir), cells = cellsRound(g, 200, 1500), names = new Set(cells.map(cellKey)), level = cells[0]!.level, n = 2 ** level; expect(names.size).toBe(cells.length); /* At a corner a cell has a fifth of the area of one in the middle: some 1200 fit. */ expect(cells.length).toBeLessThan(1500);
+      for (let i = 0; i < 400; i++) {
+        const p = g.eyeM.map(x => x + (random() - .5) * 1700) as [number, number, number], m = p.map(Math.abs), a = m.indexOf(Math.max(...m)), face = 2 * a + Number(p[a]! < 0), u = p[(a + 1) % 3]! / m[a]!, v = p[(a + 2) % 3]! / m[a]!;
+        expect(names.has(cellKey({ frame: g.frame, level, at: [face, Math.floor((u + 1) / 2 * n), Math.floor((v + 1) / 2 * n)] }))).toBe(true);
+      }
+    }
+    expect(cellsRound(ground([0, 0, 1], 5000), 200, 1500)).toEqual([]);
+  });
+  it('keeps what is placed in a cell inside it', () => { const c = cellsRound(ground([1, 1, 1]), 200, 500)[0]!, m = cellMiddle(c, R); for (let i = 0; i < 50; i++) expect(Math.hypot(...inCell(c, random(), random()).map((x, k) => (x - m.dir[k]!) * R))).toBeLessThanOrEqual(m.reachM * 1.000001); });
+  it('holds the same things by whichever way the eye came', () => {
+    const k = kind({ ...template, place: { cellM: 200, reachM: 900, *items(ctx: any, c: Cell) { const n = Math.floor(ctx.chance(0, 0) * 4); for (let i = 0; i < n; i++) yield { n: i, place: { frame: c.frame, offset: inCell(c, ctx.chance(i, 1), ctx.chance(i, 2)).map(x => x * R) as any, turn: [0, 0, 0, 1] as const }, data: greyBall(.1 + ctx.chance(i, 3)) }; } } } as any) as AnyKind;
+    const end = ground([.3, -.8, .5]), walk = (way: NearGround[], ms: number) => { const x = new ItemIndex(), p = new Placer(x, () => ms); for (const g of way) p.update([k], [g], newFields().seal(), () => ({}), 1); for (let i = 0; i < 1000 && !p.idle; i++) p.update([k], [end], newFields().seal(), () => ({}), 0); expect(p.idle).toBe(true); return JSON.stringify([...x.all()].map(e => [e.key, e.item])); };
+    const near = (s: number) => ({ ...end, eyeM: end.eyeM.map((x, i) => x + (i === 0 ? s : 0)) as [number, number, number] }), direct = walk([end], 0); expect(direct.length).toBeGreaterThan(1000);
+    expect(walk([near(-900), near(-500), near(-100), end], 0)).toBe(direct); expect(walk([ground([1, 0, 0]), near(700), end], 5)).toBe(direct);
+  });
+  it('goes on when a kind fails', () => {
+    const k = kind({ ...template, place: { cellM: 200, reachM: 300, items: () => { throw new Error('no'); } } } as any) as AnyKind, x = new ItemIndex(), p = new Placer(x), was = console.error; let said = 0; console.error = () => { said++; };
+    try { for (let i = 0; i < 100 && (i === 0 || !p.idle); i++) p.update([k], [ground([0, 0, 1])], newFields().seal(), () => ({}), 1e9); } finally { console.error = was; } expect(said).toBeGreaterThan(0); expect(p.idle).toBe(true); expect(x.size).toBe(0);
+  });
+});
+
+it('a frame of cells is no place for a thing', () => { const u = universeFrame(); expect(childFrame(u, { id: 's', kind: 'system', unitPc: 1 }).cellSize).toBe(0); expect(u.cellSize).toBeGreaterThan(0); });

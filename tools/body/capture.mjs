@@ -1,6 +1,7 @@
 // The star system in the live renderer, through the headless session:
 //   node tools/body/capture.mjs OUTPUT_DIR jobs.json
 // A job: {id, pose? (tests/body/poses.ts), far? [direction, pc, radii], sun? [l, b], view? (a camera), bodies? (false: none), spheres? {id: patch}, hour? (of the scene), coarse? (only the pages of the whole globe), query? (of the page's address),
+//   thing? {kind, scene, over? (parts of the scene, other ones), lift? (m above the ground), gone? (put and taken away again)}: a scene of src/kinds on that world,
 //   init? (a script put in the page before its own), read? (an expression, for the line printed), poll? (one printed every 5 s from the start),
 //   Every picture is first drawn at a quarter and half its width, each in a page of its own; the job is refused if a pass would hold the card for over 100 ms at the next size (../gpu-safe).
 //   A timed job (time) is not: the same view must have been drawn by another job before it.
@@ -40,7 +41,7 @@ async function serve(root) {
   return servers.get(root).resolvedUrls.local[0];
 }
 const ready = (page) => page.waitForFunction(() => {
-  const ok = globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && globalThis.__landReady !== false && window.__galaxySession.telemetry()?.dustAccumulating === false && !window.__galaxySession.telemetry().opticsPending, now = performance.now();
+  const ok = globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && globalThis.__landReady !== false && globalThis.__itemsReady !== false && window.__galaxySession.telemetry()?.dustAccumulating === false && !window.__galaxySession.telemetry().opticsPending, now = performance.now();
   if (!ok) globalThis.__readySince = 0; else globalThis.__readySince ||= now;
   return ok && now - globalThis.__readySince > 1500;
 }, null, { timeout: 300000, polling: 250 }).catch(() => console.log('not ready'));
@@ -84,14 +85,19 @@ try {
         if (j.params) s.setScene({ params: j.params });
         s.setInstrument({ obs: { freezeDetectorNoise: true, ...j.obs } });
         let info = null;
-        if (j.pose || j.far) {
+        if (j.pose || j.far || j.thing) {
           const [m, b, u] = await Promise.all(['/tests/body/poses.ts', '/src/photometric/body/scene.ts', '/src/photometric/scene/units.ts'].map((x) => import(x)));
           const scene = b.twoSuns(), k = u.galaxyScale(s.state().params);
           for (const sphere of scene.spheres) Object.assign(sphere, j.spheres?.[sphere.id]);
           if (j.detailed !== undefined) scene.detailed = j.detailed;
           if (j.hour) scene.time = (await import('/src/universe/clock.ts')).steps(3600 * j.hour);
           if (j.bodies !== false) s.setBodies(scene);
-          if (j.pose) s.setCamera(m.poses(scene, k)[j.pose]);
+          if (j.thing) {
+            const [t, l, c] = await Promise.all(['/tools/kinds/site.ts', '/src/kinds/index.ts', '/src/kinds/scenes.ts'].map((x) => import(x))), kind = l.KINDS.find((x) => x.id === j.thing.kind);
+            const shown = { ...c.SCENES[j.thing.kind].find((x) => x.name === j.thing.scene), ...j.thing.over };
+            s.setCamera(t.onWorld(scene, k, kind, shown, s.renderer.things, 'world', j.thing.lift));
+            if (j.thing.gone) s.renderer.things.drop({ frame: `${scene.frame.id}/world/ground`, level: 0, at: [0, 0, 0] });
+          } else if (j.pose) s.setCamera(m.poses(scene, k)[j.pose]);
           else { const c = structuredClone(s.state().camera); m.distant(c, scene, k, ...j.far); s.setCamera(c); }
           window.__scene = scene; info = s.state().camera.fovYDeg;
         }
