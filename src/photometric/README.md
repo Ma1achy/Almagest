@@ -16,7 +16,7 @@ Scenes, physics and the renderer. [`docs/engine.md`](../../docs/engine.md) follo
 | `body` | star systems: suns, planets, ground, thin air |
 | `planet` | thick air, clouds, sea and height pages; used by tools, not yet by the engine |
 | `census` | a population of galaxies from haloes and their histories |
-| `generated` | made by tools; `integrity.json` holds the hashes |
+| `generated` | tables made by tools, with their hashes in `integrity.json`; `config.ts`, the engine's settings, is edited by hand |
 
 Files at the top:
 
