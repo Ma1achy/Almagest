@@ -26,6 +26,7 @@
 import { randF32 } from '../../../core/rng';
 import { STREAM_PHOTO_DUST } from '../../../core/streams';
 import { dustFrame, type DustFieldParams, type ShearFn } from './field';
+import baked from '../data/gamer-mean.json';
 
 // ---------------------------------------------------------------- octave table
 // 16 octaves from the top period (0.35 kpc) reach ~0.01 pc at lacunarity 2,
@@ -199,7 +200,7 @@ export interface GamerSample { zr: number; su: number }
  * contributes w a P to z_r and (1 - w^2) a^2 rms^2 to the unresolved variance.
  */
 export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [number, number, number], footprint: number, shear?: ShearFn, drawn?: Drawn): GamerSample[] {
-  const { f, band } = gamerSpectrum(g, p.ratio), { q, stretch } = dustFrame(p, world, shear);
+  const { f, band } = keptFor(g, p.ratio).spectrum, { q, stretch } = dustFrame(p, world, shear);
   const here = drawn && drawn.inner > 0 ? drawn : undefined, now = here ? dustFrame(p, here.at, shear).q : q, radius = Math.hypot(world[0], world[1]);
   return Array.from({ length: GAMER_BANDS }, (_, b) => {
     let sum = 0, unresolved = 0, driven = 0;
@@ -211,8 +212,8 @@ export function gamerSum(p: DustFieldParams, g: GamerParams, world: readonly [nu
       unresolved += (1 - w * w) * ak * ak;
       if (w <= 0) continue;
       const R = GAMER_ROTATIONS[k]!, o = GAMER_OFFSETS[k]!;
-      const noise = (q: readonly [number, number, number]) => gamerNoise(...[0, 1, 2].map(i =>
-        (R[3 * i]! * q[0] + R[3 * i + 1]! * q[1] + R[3 * i + 2]! * q[2]) * scale + 17 * o[i]! + 31 * p.phase[i]!) as [number, number, number]);
+      const along = (q: readonly [number, number, number], i: number) => (R[3 * i]! * q[0] + R[3 * i + 1]! * q[1] + R[3 * i + 2]! * q[2]) * scale + 17 * o[i]! + 31 * p.phase[i]!;
+      const noise = (q: readonly [number, number, number]) => gamerNoise(along(q, 0), along(q, 1), along(q, 2));
       sum += w * ak * (came >= 1 ? noise(q) : came <= 0 ? noise(now) : gamerBoth(noise(q), noise(now), came, q.reduce((s, v, i) => s + ((v - now[i]!) * scale) ** 2, 0)));
     }
     return { zr: Math.abs(sum) / Math.sqrt(driven) / GAMER_OCTAVE_RMS, su: Math.min(1, Math.sqrt(unresolved / driven)) };
@@ -259,9 +260,21 @@ export const NR = 601, RG = ZG / (NR - 1) ** 2;
 // Rows include both ends: sigma_u = 0 (the bare transform) and 1 (nothing resolved: exactly 1).
 const rowSigma = (j: number, n = LUT_N) => j / (n - 1);
 
-/** ln G on the |z_r| grid for every LUT row. */
-function gamerRows(g: GamerParams, n = LUT_N) {
-  return Array.from({ length: n }, (_, j) => Float64Array.from({ length: NR }, (_, i) => Math.log(gamerG(i * i * RG, rowSigma(j, n), g))));
+/** ln G on the |z_r| grid for one LUT row: gamerG, with what does not depend on r worked out once. */
+export function gamerRow(g: GamerParams, su: number) {
+  if (su < 1e-4) return Float64Array.from({ length: NR }, (_, i) => Math.log(gamerT(i * i * RG, g)));
+  const amount: number[] = [], sharp: number[] = [], a = g.alpha / 2, dt = .2; let unit = 0;
+  for (let t = -20; t < Math.log(40) - 2 * Math.log(g.floor); t += dt) {
+    const s = Math.exp(t), w = Math.exp(a * t - s * g.floor * g.floor), wide = 1 / (1 + 2 * s * su * su);
+    unit += w; amount.push(w * wide ** (GAMER_PAIR.length / 2)); sharp.push(s * wide);
+  }
+  const top = g.floor ** -g.alpha, m = amount.length;
+  return Float64Array.from({ length: NR }, (_, i) => {
+    const r = i * i * RG, r2 = r * r; let sum = 0;
+    // `sharp` only rises: past here the rest is nothing.
+    for (let k = 0; k < m; k++) { const x = sharp[k]! * r2; if (x > 745) break; sum += amount[k]! * Math.exp(-x); }
+    return Math.log(sum / unit * top);
+  });
 }
 const gridAt = (row: Float64Array, r: number) => {
   const x = Math.min(NR - 1, Math.sqrt(Math.abs(r) / RG)), i = Math.min(NR - 2, Math.floor(x));
@@ -392,35 +405,55 @@ function gamerResolvedMass(g: Pick<GamerParams, 'nu' | 'nuSmall' | 'fBreak' | 't
   });
 }
 
-/** Filter table for one parameter set and band: rows of ln G, the distribution of |z_r| per row and the means M. */
-export interface GamerTable { rows: Float64Array[]; mean: Float64Array; mass: Float64Array[] }
-const tables = new Map<string, GamerTable>();
+/** Filter table for one parameter set and band. Each part is made when first read: rows of ln G, the distribution of
+ * |z_r| per row (0.3 s a band) and ln of the means M. */
+export class GamerTable {
+  private rows: (Float64Array | undefined)[] = [];
+  private means?: Float64Array;
+  constructor(private g: GamerParams, private ratio: number, private band: number) {}
+  row(j: number) { return this.rows[j] ??= gamerRow(this.g, rowSigma(j)); }
+  get mass() {
+    const { g, ratio, band } = this, key = `${g.nu}|${g.nuSmall}|${g.fBreak}|${g.topNu}|${ratio}|${band}`;
+    let mass = massCache.get(key);
+    if (!mass) massCache.set(key, mass = gamerResolvedMass(g, ratio, band, LUT_N));
+    return mass;
+  }
+  /** M of every row, measured: 4 million reads of the noise. */
+  measured() { return this.mass.map((mass, j) => this.row(j).reduce((s, v, i) => s + mass[i]! * Math.exp(v), 0)); }
+  /** The calibrated parameters' own come with the page (gamer-mean.json, tools/gamer-lut.ts). */
+  get lnMean() { return this.means ??= Float64Array.from(gamerMeanKey(this.g, this.ratio) === baked.of[this.band] ? baked.mean[this.band]! : this.measured(), Math.log); }
+}
+export const gamerMeanKey = (g: GamerParams, ratio: number) => [g.nu, g.nuSmall, g.fBreak, g.topNu, g.alpha, g.floor, ratio].join('|');
 const massCache = new Map<string, Float64Array[]>();
+const tables = new Map<string, GamerTable>();
 /** g: one band's own transform (gamerBandOf). */
 export function gamerTable(g: GamerParams, ratio = 2, band = 0): GamerTable {
-  const dk = `${g.nu}|${g.nuSmall}|${g.fBreak}|${g.topNu}|${ratio}|${band}`, key = `${dk}|${g.alpha}|${g.floor}`;
-  const hit = tables.get(key);
-  if (hit) return hit;
-  let mass = massCache.get(dk);
-  if (!mass) { mass = gamerResolvedMass(g, ratio, band, LUT_N); massCache.set(dk, mass); }
-  const rows = gamerRows(g);
-  const mean = Float64Array.from(rows, (row, j) => row.reduce((s, v, i) => s + mass![j]![i]! * Math.exp(v), 0));
-  const t = { rows, mean, mass };
-  tables.set(key, t);
+  const key = `${gamerMeanKey(g, ratio)}|${band}`;
+  let t = tables.get(key);
+  if (!t) tables.set(key, t = new GamerTable(g, ratio, band));
   return t;
 }
 
 /** ln(G / M) at (z_r, sigma_u), bilinear over LUT rows: the CPU twin of the LUT read. */
-export function gamerLogPhi(s: GamerSample, g: GamerParams, ratio = 2, band = 0) {
-  const t = gamerTable(g, ratio, band), n = t.rows.length;
-  const y = Math.min(n - 1, Math.max(0, s.su * (n - 1))), j = Math.min(n - 2, Math.floor(y)), f = y - j;
-  const a = gridAt(t.rows[j]!, s.zr) - Math.log(t.mean[j]!), b = gridAt(t.rows[j + 1]!, s.zr) - Math.log(t.mean[j + 1]!);
+export const gamerLogPhi = (s: GamerSample, g: GamerParams, ratio = 2, band = 0) => lnPhi(gamerTable(g, ratio, band), s);
+function lnPhi(t: GamerTable, s: GamerSample) {
+  const n = LUT_N, y = Math.min(n - 1, Math.max(0, s.su * (n - 1))), j = Math.min(n - 2, Math.floor(y)), f = y - j, ln = t.lnMean;
+  const a = gridAt(t.row(j), s.zr) - ln[j]!, b = gridAt(t.row(j + 1), s.zr) - ln[j + 1]!;
   return a + f * (b - a);
 }
 
+/** What a read needs of the parameters, kept for the last ones asked: thousands of reads come in a row. */
+let kept: { g: GamerParams; of: string; ratio: number; spectrum: ReturnType<typeof gamerSpectrum>; tables: GamerTable[] } | undefined;
+function keptFor(g: GamerParams, ratio: number) {
+  if (kept?.g === g && kept.ratio === ratio && (g === GAMER_DEFAULTS || kept.of === JSON.stringify(g))) return kept;
+  return kept = { g, of: JSON.stringify(g), ratio, spectrum: gamerSpectrum(g, ratio), tables: Array.from({ length: GAMER_BANDS }, (_, b) => gamerTable(gamerBandOf(g, b), ratio, b)) };
+}
+
 /** Unit-mean filtered density at a sample. */
-export const gamerPhi = (s: GamerSample | GamerSample[], g: GamerParams, ratio = 2) =>
-  Math.exp((Array.isArray(s) ? s : [s]).reduce((t, x, b) => t + gamerLogPhi(x, gamerBandOf(g, b), ratio, b), 0));
+export function gamerPhi(s: GamerSample | GamerSample[], g: GamerParams, ratio = 2) {
+  const { tables } = keptFor(g, ratio);
+  return Math.exp(Array.isArray(s) ? s.reduce((t, x, b) => t + lnPhi(tables[b]!, x), 0) : lnPhi(tables[0]!, s));
+}
 
 /** Gaussian-closure normaliser E[T(|z|)], z two N(0, 1) (reference only: the field uses the measured means). */
 export const gamerMean = (g: GamerParams) => gamerG(0, 1, g);
@@ -463,7 +496,7 @@ export function gamerLut(g: GamerParams, ratio = 2, n = LUT_N, na = LUT_NA) {
       const row = new Float64Array(n);
       for (let i = 0; i < n; i++) {
         const u = (i + 0.5) / n, zr = LUT_ZMAX * u * u;
-        row[i] = f16Round(gridAt(t.rows[j]!, zr) - Math.log(t.mean[j]!));
+        row[i] = f16Round(gridAt(t.row(j), zr) - t.lnMean[j]!);
       }
       // The last row (nothing resolved) is exactly 0 already.
       for (let it = 0; it < 3 && j < n - 1; it++) {

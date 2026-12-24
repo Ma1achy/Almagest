@@ -3,6 +3,8 @@
  * back (one dimension, a day repeated until it settles). What a substance takes of a star's light and what it sends out both follow
  * from its one spectrum (Kirchhoff). Slopes and shadows are added where the ground is drawn.
  */
+import { atOnce } from '../../slices';
+
 export const STEFAN = 5.670374e-8;
 /** Rows from pole to pole, columns round the planet from the first sun's meridian, both ends included. */
 export const ROWS = 37, COLUMNS = 73;
@@ -13,15 +15,19 @@ export const REGOLITH = 55;
 /** A sun as the ground has it: sine of its latitude, its longitude from the first one's, W m-2 on a face turned to it. */
 export interface Heater { sinLatitude: number; longitude: number; watts: number }
 /** Ground of one kind: the share of each sun's heat it takes, and of a black body's heat it sends out at a temperature. */
-export interface Soil { inertia: number; takes: readonly number[]; emits: (kelvin: number) => number }
+export interface Soil { inertia: number; takes: readonly number[]; emits: (kelvin: number) => number; sends?: Float64Array }
+const HOT = 3000;
+/** Heat sent out, W m-2, at every kelvin: a table, for it is asked for millions of times. A soil may bring its own. */
+export const sendsOf = (emits: Soil['emits']) => Float64Array.from({ length: HOT + 2 }, (_, k) => emits(Math.max(k, 5)) * STEFAN * k ** 4);
 
 const LAYERS = 20, STEP = 0.2, TIMES = 360, DAYS = 24;
 /** A temperature for every row, column and soil. `spin`: rad/s, positive when longitudes to the east come later to noon. */
-export function groundHeat(suns: readonly Heater[], spin: number, soils: readonly Soil[]): Float32Array {
-  const S = soils.length, out = new Float32Array(ROWS * COLUMNS * S), taken = new Float64Array(TIMES), T = new Float64Array(LAYERS), next = new Float64Array(LAYERS), dt = 2 * Math.PI / TIMES;
-  // Heat sent out, W m-2, and its slope, at every kelvin: a table, for it is asked for millions of times.
-  const HOT = 3000, sent = soils.map(s => Float64Array.from({ length: HOT + 2 }, (_, k) => s.emits(Math.max(k, 5)) * STEFAN * k ** 4));
-  for (let r = 0; r < ROWS; r++) soils.forEach((soil, kind) => {
+export const groundHeat = (suns: readonly Heater[], spin: number, soils: readonly Soil[]): Float32Array => atOnce(groundHeatSteps(suns, spin, soils));
+export function* groundHeatSteps(suns: readonly Heater[], spin: number, soils: readonly Soil[]): Generator<void, Float32Array> {
+  const S = soils.length, out = new Float32Array(ROWS * COLUMNS * S), taken = new Float64Array(TIMES), T = new Float64Array(LAYERS), dt = 2 * Math.PI / TIMES;
+  const sent = soils.map(s => s.sends ?? sendsOf(s.emits)), half = 0.5 * dt / STEP ** 2;
+  for (let r = 0; r < ROWS; r++) for (const [kind, soil] of soils.entries()) {
+    yield;
     const lat = (r / (ROWS - 1) - 0.5) * Math.PI, sin = Math.sin(lat), cos = Math.cos(lat), W = sent[kind]!;
     let mean = 0;
     for (let i = 0; i < TIMES; i++) {
@@ -41,14 +47,16 @@ export function groundHeat(suns: readonly Heater[], spin: number, soils: readonl
         const k = Math.min(Math.floor(top), HOT), rise = W[k + 1]! - W[k]!, f = W[k]! + rise * (top - k) + lead * (top - T[0]!) * 2 - taken[i]!;
         top = Math.min(Math.max(top - f / (rise + 2 * lead), 5), HOT);
       }
-      for (let k = 0; k < LAYERS; k++) next[k] = T[k]! + 0.5 * dt / STEP ** 2 * ((k ? T[k - 1]! - T[k]! : 2 * (top - T[0]!)) + (k < LAYERS - 1 ? T[k + 1]! - T[k]! : 0));
-      T.set(next);
+      // What a layer gives the one below is taken before either changes.
+      let here = T[0]!, above = 2 * (top - here);
+      for (let k = 0; k < LAYERS - 1; k++) { const below = T[k + 1]!; T[k] = here + half * (above + (below - here)); above = here - below; here = below; }
+      T[LAYERS - 1] = here + half * above;
       if (day === DAYS - 1 && i % (TIMES / (COLUMNS - 1)) === 0) {
         const c = Math.round((spin < 0 ? TIMES - i : i) / (TIMES / (COLUMNS - 1))) % (COLUMNS - 1);
         out[(r * COLUMNS + c) * S + kind] = top;
         if (c === 0) out[(r * COLUMNS + COLUMNS - 1) * S + kind] = top;
       }
     }
-  });
+  }
   return out;
 }

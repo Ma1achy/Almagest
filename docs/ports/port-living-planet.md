@@ -14,3 +14,12 @@ Read at 15bb01cad (first living trace, cloud passes; not yet seen drawn). Before
 8. `get pipe()` still makes the pipeline on the spot when nothing is compiled, which freezes the page for seconds. Draw the ball as before until `compiled`.
 9. The clouds gather over frames. At rest they must end at one picture that hangs on place and time only, not on the way there or on the number of frames.
 10. The tables of water, gas and drops move into the shared substances (`src/engine/matter`) later; add no colour by hand until then.
+
+## Where it meets the sliced air and heat
+
+The planet's air and heat are now computed in slices on `foundation-unify`. The living planet has to use the same steps:
+
+- `longest` belongs in `airSteps` and in `airKey` (`body/air.ts`); `airNow` stays what `airOver` returns.
+- `planet` belongs in `heatKey`, and the living heat in `heatOf` (`body/land/store.ts`), so a kept answer is never one of another planet.
+- `prepare(scene)` in `body/pass.ts` must also call the living pass's `compile(scene)`, so nothing is compiled in the first picture.
+- One mean colour for a whole planet: `LivingPass.mean` and the plain sphere must read the same value, or the planet changes colour where one takes over from the other.
