@@ -46,11 +46,11 @@ fn bent(@builtin(global_invocation_id) g: vec3u) {
     }
   } else {
     // a pixel that holds whole images of the disc, each thinner than the last: rays even in where they land, each counted by the share of the pixel it stands for
-    let p = ray_path(view.eye, look(mid)); let out = normalize(look(mid) - dot(look(mid), -p.e1) * -p.e1); let a0 = acos(clamp(dot(look(mid), -p.e1), -1.0, 1.0)); let lo = path_place(p, a0 - 0.5 * view.pixel); let hi = path_place(p, a0 + 0.5 * view.pixel);
+    let p = ray_path(view.eye, look(mid)); let away = normalize(look(mid) - dot(look(mid), -p.e1) * -p.e1); let a0 = acos(clamp(dot(look(mid), -p.e1), -1.0, 1.0)); let lo = path_place(p, a0 - 0.5 * view.pixel); let hi = path_place(p, a0 + 0.5 * view.pixel);
     o.light = vec3f(0.0); o.through = 0.0; var all = 0.0;
     for (var k = 0u; k < u32(RAYS_MOST); k++) {
       let at = path_angle(p, mix(lo, hi, (f32(k) + rand(id + salt + vec2u(k, 77u))) / RAYS_MOST)); let side = (fract(0.5 + f32(k) * 0.6180339887) - 0.5) * view.pixel;
-      let a = one(id + vec2u(k * 193u, k * 389u) + salt, normalize(-p.e1 * cos(at.x) + sin(at.x) * out + side * cross(p.e1, out))); o.light += at.y * a.light; o.through += at.y * a.through; all += at.y; o.reads += a.reads; o.looks += a.looks; o.cap = max(o.cap, a.cap);
+      let a = one(id + vec2u(k * 193u, k * 389u) + salt, normalize(-p.e1 * cos(at.x) + sin(at.x) * away + side * cross(p.e1, away))); o.light += at.y * a.light; o.through += at.y * a.through; all += at.y; o.reads += a.reads; o.looks += a.looks; o.cap = max(o.cap, a.cap);
     }
     o.light /= all; o.through /= all;
   }
