@@ -57,5 +57,5 @@ it('writes an archive that another program unpacks to the same files', async () 
 });
 it('tells a browser that lost the graphics card from one that never had WebGPU', () => {
   vi.stubGlobal('navigator', {}); expect(faultWords('Graphics unavailable. No graphics adapter available')).toMatch(/has no WebGPU/);
-  vi.stubGlobal('navigator', { gpu: {} }); expect(faultWords('Graphics unavailable. No graphics adapter available')).toMatch(/stopped using the graphics card.*open it again/);
+  vi.stubGlobal('navigator', { gpu: {} }); expect(faultWords('Graphics unavailable. No graphics adapter available')).toMatch(/given up the graphics card.*open it again/);
 });
