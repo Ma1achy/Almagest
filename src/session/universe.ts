@@ -33,7 +33,7 @@ export const KINDS = ['spiral', 'barred spiral', 'lenticular', 'elliptical', 'ir
 /** Half-light radius on the picture, pixels at 1000 high, at which a galaxy is drawn in full, and the share of it at which it folds back. */
 export const FULL_PX = 14, FOLD = 0.6;
 /** Where scenes that are no record stand unless told: the larger spiral of the scene `group` (universe/scenes.json). */
-export const HOME: Address = { level: 10, cell: [107, 334, 77], path: [0] };
+export const HOME: Address = { level: 10, cell: [273, 448, 247], path: [0] };
 /** Least and last depth asked for, observed r magnitude. Each step shows more; the list's own limit is MOST_GALAXIES. */
 const SHALLOW = 11, DEEPEST = 24;
 /** Depth that shows about twenty galaxies in a cone of this half angle: 55 a square degree to 17.77 (docs/universe-catalogue.md, counts), 10^0.6 more each magnitude. */
