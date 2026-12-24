@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+import { fileList } from './tools/page/file-list';
 
 function buildSource(): { commit: string | null; dirty: boolean | null } {
   const git = (...args: string[]) => execFileSync('git', args, {
@@ -19,6 +20,7 @@ function buildSource(): { commit: string | null; dirty: boolean | null } {
 export default defineConfig(({ command }) => ({
   // GitHub Pages serves the build under /<repo>/; CI sets PHOTOREAL_BASE.
   base: process.env.PHOTOREAL_BASE ?? '/',
+  plugins: [fileList()],
   define: {
     __ALMAGEST_VERSION__: JSON.stringify(
       (JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as { version: string }).version,

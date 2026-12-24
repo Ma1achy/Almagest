@@ -13,6 +13,9 @@ import { allowReload, keepState, takeState } from '../photometric/gpu/recovery';
 import { installViewerApi } from './viewer-api';
 import { installBenchmark } from '../ui/benchmark';
 import { capture } from '../ui/capture';
+import { tellProgress } from '../progress';
+import { shaders } from '../photometric/gpu/pipelines';
+import { ahead } from '../photometric/film/halation';
 import { downloadBlob } from '../ui/download';
 import { Engine } from '../ui/engine';
 import { onFilm } from '../ui/film-parts';
@@ -23,6 +26,20 @@ import { createSchema } from '../ui/schema';
 /** Starts the engine and joins the interface to it. */
 export async function boot(ui: Interface): Promise<void> {
   const {digicam, glass} = ui;
+  tellProgress({ step: 'load', done: 1, of: 1 });
+  ahead.fetch = name => ui.files.named(name);
+  // Until the first true picture every shader counts; later only those a picture is held for.
+  let held: { made: number; of: number } | null = null, standing = false;
+  shaders.hear = () => {
+    if (!standing) tellProgress({ step: 'prepare', done: shaders.made, of: shaders.asked });
+    else if (held) tellProgress({ step: 'prepare', done: Math.min(held.of, shaders.made - held.made), of: held.of });
+  };
+  const heard = (tel: { held?: boolean; stands?: boolean }) => {
+    if (!standing && tel.stands) { standing = true; digicam.wait.stands(); digicam.waited(); digicam.touch(); glass.ask(); }
+    if (!standing) return;
+    if (tel.held && !held && shaders.asked > shaders.made) { held = { made: shaders.made, of: shaders.asked - shaders.made }; shaders.hear!(); }
+    else if (!tel.held && held) { const { of } = held; held = null; tellProgress({ step: 'prepare', done: of, of }); }
+  };
   const canvas = document.getElementById('galaxy-canvas') as HTMLCanvasElement;
   const overlayCanvas = document.getElementById('debug-overlay') as HTMLCanvasElement;
   // The octree view's cursor (camera pixels), for its content / footprint level readout.
@@ -147,9 +164,12 @@ export async function boot(ui: Interface): Promise<void> {
     if (session.advance(dtSec, digicam.running ? NO_FLY_INPUT : engine.tick(dtSec, keys, fast))) digicam.touch();
     const tel = session.frame(now, engine.wantsPicture);
     if (tel) {
+      heard(tel);
       renderDebugOverlay(overlayCanvas, camera, debugCfg, renderer.getDebugSnapshot(), 4.5, 0.6, octreeDebug());
       if (engine.wantsPicture) engine.captured(capture(session, canvas, tel, engine.saved()));
     }
+    // At rest with nothing on its way: this is the picture, whatever the engine calls it.
+    else if (!standing && session.lastTelemetry && !session.lastTelemetry.held && !session.lastTelemetry.waiting && !session.wantsFrame(now)) heard({ stands: true });
     readExposure(now);
     const page = digicam.page?.id === 'settings' && digicam.page.tab === 4;
     if (page !== timed) { timed = page; renderer.setProfiling('overlay', page); }

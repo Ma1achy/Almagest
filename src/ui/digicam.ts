@@ -15,6 +15,8 @@ import { choicesOf, rowOf, textOf, type Edits, type Picture, type Row } from './
 import type { Control } from './schema';
 import type { SoundId } from './sounds';
 import * as say from './say';
+import { Wait } from './wait';
+import type { Progress } from '../progress';
 import type { V3 } from './travel';
 
 export type Mode = 'orbit' | 'fly' | 'walk' | 'time' | 'light' | 'make' | 'camera' | 'settings';
@@ -79,6 +81,7 @@ export class Digicam {
   /** Counts every change: nothing is drawn while it stands still. */ rev = 0;
   lit: Dir | null = null;
   /** Flies on without a key held. */ cruise = false;
+  /** What the visitor waits for. */ readonly wait: Wait;
   exposure = '';
   engine: Engine | null = null;
   private ends: Record<string, number> = {};
@@ -89,6 +92,7 @@ export class Digicam {
   constructor(readonly out: Outside, readonly now: () => number = () => performance.now()) {
     let kept: string | null = null;
     try { kept = out.store?.getItem(PLACE) ?? null; } catch { /* the usual keys */ }
+    this.wait = new Wait(this.now, out.store);
     this.hands = new Hands(Profile.read(kept).profile, () => this.context());
     this.hands.onDevice = () => this.touch();
     this.layout.onChange = () => this.touch();
@@ -104,6 +108,10 @@ export class Digicam {
   private keepHands() { try { this.out.store?.setItem(PLACE, this.profile.file()); } catch { /* for this visit */ } this.touch(); }
   feel(patch: Partial<Feel>) { Object.assign(this.profile.feel, patch); this.profile.version++; this.keepHands(); }
   attach(engine: Engine) { this.engine = engine; this.starting = null; engine.onChange = () => this.touch(); engine.previews.live = () => this.pictured || this.page?.id === 'path'; this.mode = engine.mode; this.touch(); }
+  /** How far something is. True when that is seen. */
+  hear(p: Progress): boolean { const before = this.wait.bar; this.wait.hear(p); this.waited(); if (!before && !this.wait.bar) return false; this.touch(); return true; }
+  /** The bar comes, and goes, by itself. */
+  waited() { const ms = this.wait.next; if (ms < Infinity) this.later('wait', ms, () => this.waited()); }
   touch() { this.rev++; this.onTouch?.(); }
   /** Something changed that is on the screen. */ onTouch?: () => void;
   private keepSettings() { try { this.out.store?.setItem('almagest.settings', JSON.stringify(this.settings)); } catch { /* for this visit */ } this.touch(); }
@@ -117,11 +125,11 @@ export class Digicam {
   private never(name: string) { delete this.ends[name]; this.jobs.delete(name); }
   /** Runs what is due; returns ms until the next, or Infinity. */
   tick(): number {
-    const t = this.now(); let next = Infinity;
+    const t = this.now();
     for (const [name, at] of Object.entries(this.ends)) {
-      if (at <= t) { const job = this.jobs.get(name); this.never(name); job?.(); this.touch(); } else next = Math.min(next, at - t);
+      if (at <= t) { const job = this.jobs.get(name); this.never(name); job?.(); this.touch(); }
     }
-    return next;
+    return Math.min(Infinity, ...Object.values(this.ends).map(at => Math.max(1, at - t)));
   }
   /** Any input: what has faded comes back, and the wait starts anew. */
   stirred() {
@@ -575,7 +583,7 @@ export class Digicam {
   state(): [string, string] {
     const e = this.engine;
     if (this.fault) return ['', ''];
-    if (!e) return [this.starting ?? '', ''];
+    if (!e) return [this.wait.bar ? '' : this.starting ?? '', ''];
     if (e.trip) return [e.trip.name, say.speed(e.speed())];
     if (e.mapped) return ['Map', e.mapSteps()[e.mapStep]!];
     if (this.measure) return ['Measure', ''];

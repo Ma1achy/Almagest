@@ -1,3 +1,4 @@
+import type { Progress } from '../../progress';
 import { RADIATIVE_SPLAT_3D_FLOATS, Word } from '../generated/abi';
 import { TARGET_MAX_TILE_PAIRS, TURB_3D_RES } from '../generated/config';
 import type { BodyScene } from '../body/scene';
@@ -12,7 +13,7 @@ export type Status = (message: string, act?: () => void, label?: string) => void
  * changes, and kept in `GpuContext.engine` for who comes later. `act` is there when only a click can help; `label` names it.
  */
 export type EngineState = 'starting' | 'running' | 'recovering' | 'stopped';
-export interface EngineNews { state: EngineState; text: string; act?: () => void; label?: string }
+export interface EngineNews { state: EngineState; text: string; act?: () => void; label?: string; /** Only how far something is; the state is as it was. */ progress?: Progress }
 export const ENGINE_EVENT = 'almagest:engine';
 export type Phase = 'starting' | 'ready' | 'reconnecting' | 'failed' | 'closed';
 export type Fault = 'unknown' | 'destroy' | 'adapter' | 'fallback' | 'limits' | 'pipeline' |

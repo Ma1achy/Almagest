@@ -3,6 +3,8 @@
  * submission waited 7.5 s behind the thirty or so that the start used to ask for in one go. One queue a device, first come, first made.
  */
 const AT_ONCE = 2;
+/** Asked for and there, on this page. */
+export const shaders: { asked: number; made: number; hear?: () => void } = { asked: 0, made: 0 };
 
 class Maker {
   private waiting: (() => void)[] = [];
@@ -10,10 +12,11 @@ class Maker {
   constructor(private readonly device: GPUDevice) {}
   /** `urgent`: a picture waits for it. It goes beside the others, not behind them. */
   async run<T>(label: string, make: (device: GPUDevice) => Promise<T>, urgent = false): Promise<T> {
+    shaders.asked++; shaders.hear?.();
     if (urgent) this.busy++; else if (this.busy >= AT_ONCE) await new Promise<void>(go => this.waiting.push(go)); else this.busy++;
     try { return await make(this.device); } catch (error) {
       throw new Error(`Pipeline ${label} failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
-    } finally { const next = this.busy <= AT_ONCE ? this.waiting.shift() : undefined; if (next) next(); else this.busy--; }
+    } finally { shaders.made++; shaders.hear?.(); const next = this.busy <= AT_ONCE ? this.waiting.shift() : undefined; if (next) next(); else this.busy--; }
   }
 }
 const makers = new WeakMap<GPUDevice, Maker>();

@@ -1,4 +1,5 @@
 /** The grounds of all spheres on the graphics card: one store of pages, made by workers, and what turns substances into light. Layouts: body/land.wgsl. */
+import { tellProgress } from '../../../progress';
 import { retire } from '../../gpu/retired';
 import { PC_PER_KM, convert, convertVector } from '../../../core/frames';
 import { cameraFocalPx, cameraPlace, type CameraState, type FlightFrames } from '../../../core/camera';
@@ -159,7 +160,12 @@ export class LandStore {
   get ready() { return !this.grounds.length || !this.changed && !this.moving && !this.queue.length && !this.given && !this.early.length && this.grounds.every(g => g.faces === 6); }
 
   /** For tools that wait for a finished picture. */
-  private tell(): void { Object.assign(globalThis, { __landReady: this.ready, __landMade: this.made }); }
+  private tell(): void {
+    Object.assign(globalThis, { __landReady: this.ready, __landMade: this.made });
+    const of = 6 * this.grounds.length || 1, done = this.grounds.length ? this.grounds.reduce((n, g) => n + g.faces, 0) : 1;
+    if (done / of !== this.said) { this.said = done / of; tellProgress({ step: 'ground', done, of }); }
+  }
+  private said = 1;
 
   /** Which pages the picture reads, what is missing, and what has come: once a frame. `seconds` since the last; endless after a cut. */
   private follow(scene: BodyScene, camera: CameraState, frames: FlightFrames, seconds: number): void {
