@@ -8,7 +8,7 @@ import type { MaterialRowOf } from '../rows';
 import { HEAD } from './head';
 import { Pool } from './pool';
 
-export interface Resident { entry: Entry; slot: number; rowAt: number; piecesAt: number; pieces: number; pieceWords: number; bands: string; moment: Moment; last: number }
+export interface Resident { entry: Entry; slot: number; rowAt: number; piecesAt: number; pieces: number; pieceWords: number; bands: string; moment: Moment; last: number; /** Another number each time a thing is brought in. */ serial: number }
 export interface MadeAt { words: number; wordsAt: number; index: number; indexAt: number; last: number }
 
 /** Pictures a thing is kept for that nobody draws. */
@@ -18,7 +18,7 @@ export class Residents {
   private readonly items = new Map<string, Resident>();
   private readonly made = new Map<string, MadeAt>();
   private readonly slots: number[] = [];
-  private picture = 0;
+  private picture = 0; private serial = 0;
   readonly pool: Pool;
 
   constructor(device: GPUDevice, most: number, private readonly materialRow: MaterialRowOf) { this.pool = new Pool(device, most * HEAD.words); for (let i = most - 1; i >= 0; i--) this.slots.push(i); }
@@ -44,7 +44,7 @@ export class Residents {
         this.slots.push(slot);
         return this.squeeze() ? this.item(entry, t, bands, bandsKey) : null;
       }
-      r = { entry, slot, rowAt, piecesAt, pieces, pieceWords: piece.words, bands: bandsKey, moment: t, last: this.picture };
+      r = { entry, slot, rowAt, piecesAt, pieces, pieceWords: piece.words, bands: bandsKey, moment: t, last: this.picture, serial: ++this.serial };
       row.write(rowValues(k, data, t, bands), words.words, rowAt, this.materialRow);
       words.touch(rowAt, row.words);
       for (let i = 0; i < pieces; i++) {

@@ -40,7 +40,7 @@ From coarse to fine. Each says what it gets wrong **at worst**: a length in metr
 
 - **Level 0 needs nothing.** No job, no build, no page. It is what is drawn the moment the thing appears. A plain body with the right size, stance, material and brightness.
 - `corners`: how many the shader is asked for, for each piece, three to a triangle.
-- `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them.
+- `needs: { job: 'name' }`: a mesh made off the page's thread. `jobs.name.run(record)` gives `index` and `words`; the words are yours, `it.made` is the first of them. The queue is shared by everybody: what is wrong by most pixels goes first.
 
 A job sees the record and nothing else: no clock, no chance outside the record's own seed. It must end, and say in `estimateMs` how long it takes.
 
@@ -105,5 +105,5 @@ The free tests pass. It draws at level 0 with nothing ready. Off leaves the pict
 
 - Kinds, rows, levels, jobs as pure functions, matter, fields with stubs, the free tests: yes.
 - Drawing in the engine: the host stands (`src/engine/README.md`), near a star system only. Things put by hand: `renderer.things.put(cell, kind, items)`; kinds that fill the ground: `renderer.things.chosen = { deer: {} }`.
-- Shadows of things on one another and on the ground: not yet (commit E).
+- Shadows of things on one another: yes, from the strongest sun, 1 km about the eye. On the ground: only where the world has no air, until the ground's own shader asks for them.
 - Light through thin things (`thick_m`), and things that shine: not yet. Do not make up your own.

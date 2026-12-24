@@ -5,8 +5,8 @@ import { Builds } from '../../../src/engine/builds';
 import { choose, inView, pick, wanted } from '../../../src/engine/choose';
 import { newFields } from '../../../src/engine/fields/stubs';
 import { ItemIndex, type Entry, type Seen } from '../../../src/engine/items';
-import { Jobs, jobKey, type Crew } from '../../../src/engine/jobs';
-import { answer } from '../../../src/engine/crew';
+import { Jobs, jobKey, madeBytes, type Crew } from '../../../src/engine/jobs';
+import { answer, workerCrew, type CrewCall, type CrewReply } from '../../../src/engine/crew';
 import { cellKey, kind, type AnyKind, type Cell, type Item, type Made } from '../../../src/engine/kind';
 import { Placer, cellMiddle, cellsRound, inCell, type NearGround } from '../../../src/engine/place';
 import { greyBall, template } from '../../../src/kinds/template/index';
@@ -50,28 +50,56 @@ describe('the choice', () => {
   });
 });
 
+const later = () => new Promise(r => setTimeout(r, 1));
 const made = (n: number): Made => ({ index: new Uint32Array(3), words: new Uint32Array(n) });
 describe('the queue of jobs', () => {
   const crewOf = (size: number) => { const open: { key: string; yes: (m: Made) => void; no: (e: Error) => void }[] = [], crew: Crew = { size, stop: () => {}, run: (k, j, d) => new Promise((yes, no) => open.push({ key: `${k}|${j}|${JSON.stringify(d)}`, yes, no })) }; return { crew, open }; };
   it('begins the largest error first, forgets what is no longer wanted, and makes a thing once', async () => {
-    const { crew, open } = crewOf(1), jobs = new Jobs(crew); jobs.ask(template, 'fine', 1, 5); jobs.ask(template, 'fine', 2, 9); jobs.ask(template, 'fine', 2, 1); jobs.begin();
-    expect(open.map(o => o.key)).toEqual([jobKey(template, 'fine', 2)]); expect(jobs.idle).toBe(false);
-    open[0]!.yes(made(4)); await Promise.resolve(); await Promise.resolve(); jobs.ask(template, 'fine', 2, 9); jobs.begin(); expect(open).toHaveLength(1); expect(jobs.take(1).map(t => t.key)).toEqual([jobKey(template, 'fine', 2)]); expect(jobs.idle).toBe(true);
+    const { crew, open } = crewOf(1), jobs = new Jobs(crew); jobs.ask(template, 'fine', 1, 5); jobs.ask(template, 'fine', 2, 9); jobs.ask(template, 'fine', 2, 1); jobs.begin(template);
+    expect(open.map(o => o.key)).toEqual([jobKey(template, 'fine', 2)]); expect(jobs.idle(template)).toBe(false);
+    // The next frame wants only what is under way: the other wish is gone before a worker is free.
+    jobs.ask(template, 'fine', 2, 9); jobs.begin(template); open[0]!.yes(made(4)); await Promise.resolve(); await Promise.resolve(); jobs.ask(template, 'fine', 2, 9); jobs.begin(template); expect(open).toHaveLength(1); expect(jobs.take(template, 1).map(t => t.key)).toEqual([jobKey(template, 'fine', 2)]); expect(jobs.idle(template)).toBe(true);
   });
   it('hands over by name and by bytes, whoever was first', async () => {
     for (const size of [1, 4]) {
       const { crew, open } = crewOf(size), jobs = new Jobs(crew), got: string[] = [];
-      for (let round = 0; round < 8; round++) { [1, 2, 3, 4].forEach(d => { if (!got.includes(jobKey(template, 'fine', d))) jobs.ask(template, 'fine', d, d); }); jobs.begin(); for (const o of shuffled(open.splice(0))) o.yes(made(10)); await new Promise(r => setTimeout(r)); got.push(...jobs.take(size === 1 ? 1e9 : 60).map(t => t.key)); }
+      for (let round = 0; round < 8; round++) { [1, 2, 3, 4].forEach(d => { if (!got.includes(jobKey(template, 'fine', d))) jobs.ask(template, 'fine', d, d); }); jobs.begin(template); for (const o of shuffled(open.splice(0))) o.yes(made(10)); await new Promise(r => setTimeout(r)); got.push(...jobs.take(template, size === 1 ? 1e9 : 60).map(t => t.key)); }
       expect([...got].sort()).toEqual([1, 2, 3, 4].map(d => jobKey(template, 'fine', d)));
     }
   });
   it('does not ask twice for what failed', async () => {
-    const { crew, open } = crewOf(2), said: string[] = [], jobs = new Jobs(crew, () => {}, t => said.push(t)), key = jobs.ask(template, 'fine', 1, 1); jobs.begin(); open[0]!.no(new Error('x')); await new Promise(r => setTimeout(r));
-    expect(jobs.hopeless(key)).toBe(true); expect(said[0]).toContain("'fine' for 'template'"); jobs.ask(template, 'fine', 1, 1); jobs.begin(); expect(open).toHaveLength(1);
+    const { crew, open } = crewOf(2), said: string[] = [], jobs = new Jobs(crew, t => said.push(t)), key = jobs.ask(template, 'fine', 1, 1); jobs.begin(template); open[0]!.no(new Error('x')); await new Promise(r => setTimeout(r));
+    expect(jobs.hopeless(key)).toBe(true); expect(said[0]).toContain("'fine' for 'template'"); jobs.ask(template, 'fine', 1, 1); jobs.begin(template); expect(open).toHaveLength(1);
   });
   it('is answered on the other side, with a reason when it cannot be', () => {
-    const run = answer([template]), r = run({ kind: 'template', job: 'fine', data: greyBall(1) }); expect('made' in r.reply && r.reply.made.index.length).toBe(15360); expect(r.move).toHaveLength(2);
-    expect(run({ kind: 'none', job: 'fine', data: 0 }).reply).toHaveProperty('error');
+    const run = answer([template]), r = run({ id: 7, source: 'template', job: 'fine', data: greyBall(1) }); expect(r.reply.id).toBe(7); expect('made' in r.reply && (r.reply.made as Made).index.length).toBe(15360); expect(r.move).toHaveLength(2);
+    expect(run({ id: 8, source: 'none', job: 'fine', data: 0 }).reply).toHaveProperty('error');
+  });
+});
+
+describe('one queue for several askers', () => {
+  const ground = { id: 'ground', jobs: { page: { estimateMs: 5, run: () => ({}) } } }, page = (n: number) => ({ height: new Float32Array(n), share: new Uint8Array(4), steepest: 3 });
+  it('hands each its own, counts and moves any typed arrays, and puts what is seen before what will be', async () => {
+    const begun: string[] = [], yes: ((m: object) => void)[] = [], jobs = new Jobs({ size: 1, stop() {}, run: (s, j, d) => { begun.push(`${s} ${j} ${d}`); return new Promise(r => yes.push(r)); } });
+    jobs.ask(ground, 'page', 1, .3); jobs.ask(ground, 'page', 2, .6); jobs.ask(template, 'fine', 3, 4); jobs.begin(ground, template); expect(begun).toEqual(['template fine 3']);
+    // The next begins when one ends, not at the next frame.
+    yes[0]!(made(2)); await later(); expect(begun).toEqual(['template fine 3', 'ground page 2']); yes[1]!(page(10)); await later(); expect(begun).toHaveLength(3);
+    expect(jobs.take(ground, 1e9).map(d => madeBytes(d.made))).toEqual([44]); expect(jobs.take(ground, 1e9)).toEqual([]); expect(jobs.take(template, 1e9)).toHaveLength(1);
+    expect(answer([{ id: 'ground', jobs: { page: { estimateMs: 1, run: page } } }])({ id: 1, source: 'ground', job: 'page', data: 3 }).move).toHaveLength(2);
+  });
+  it('leaves the wishes of one alone when another asks anew', async () => {
+    const begun: string[] = [], yes: ((m: object) => void)[] = [], jobs = new Jobs({ size: 1, stop() {}, run: (s, j, d) => { begun.push(`${s} ${j} ${d}`); return new Promise(r => yes.push(r)); } });
+    jobs.ask(ground, 'page', 1, 9); jobs.ask(ground, 'page', 2, 1); jobs.begin(ground); jobs.ask(template, 'fine', 3, .5); jobs.begin(template); yes[0]!({}); await later(); yes[1]!({}); await later(); expect(begun).toEqual(['ground page 1', 'ground page 2', 'template fine 3']); expect(jobs.idle(template)).toBe(false); yes[2]!({}); await later(); jobs.take(template, 1); expect(jobs.idle(template)).toBe(true);
+  });
+});
+
+describe('workers', () => {
+  const crewWith = () => { const made: { sent: CrewCall[]; gone: boolean; onmessage?: (e: { data: CrewReply }) => void; onerror?: (e: { message: string }) => void }[] = [], crew = workerCrew(() => { const w = { sent: [] as CrewCall[], gone: false, postMessage(m: CrewCall) { w.sent.push(m); }, terminate() { w.gone = true; } }; made.push(w as never); return w as unknown as Worker; }, 2); return { crew, made }; };
+  it('hold two jobs each, and a lost one gives its second job to another', async () => {
+    const { crew, made: w } = crewWith(), out: string[] = []; expect(crew.size).toBe(4);
+    for (let i = 0; i < 4; i++) crew.run('s', 'j', i, 1).then(m => out.push(`${i} ${(m as { v: number }).v}`), (e: Error) => out.push(`${i} ${e.message}`));
+    expect(w.map(x => x.sent.map(m => m.data))).toEqual([[0, 2], [1, 3]]); w[0]!.onerror!({ message: 'broken' }); await later(); expect(out).toEqual(['0 broken']); expect(w[0]!.gone).toBe(true); expect(w[2]!.sent.map(m => m.data)).toEqual([2]);
+    for (const x of [w[1]!, w[2]!]) for (const m of x.sent) x.onmessage!({ data: { id: m.id, made: { v: 10 } } }); await later(); expect(out.sort()).toEqual(['0 broken', '1 10', '2 10', '3 10']); crew.stop(); expect(w.every(x => x.gone)).toBe(true);
   });
 });
 

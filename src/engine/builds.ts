@@ -1,5 +1,5 @@
 /** Work on the graphics card before a level may be shown: one queue for every kind, a fixed amount of time a frame, largest error on the screen first. */
-import { recordText } from './jobs';
+import { jobKey } from './jobs';
 import type { AnyKind } from './kind';
 
 /** No single build may take longer: a system may take the card away from who holds it. */
@@ -13,7 +13,7 @@ export class Builds {
   constructor(private readonly say: (text: string) => void = t => console.error(t)) {}
 
   ask(kind: AnyKind, build: string, data: unknown, priority: number): string {
-    const key = `${kind.id}|${build}|${recordText(data)}`;
+    const key = jobKey(kind, build, data);
     if (this.made.has(key) || this.refused.has(key)) return key;
     const ms = kind.builds![build]!.estimateMs(data);
     if (!(ms <= LONGEST_BUILD_MS)) { this.refused.add(key); this.say(`The build '${build}' of '${kind.id}' wants ${ms} ms at once; ${LONGEST_BUILD_MS} is the most. Cut it into parts.`); return key; }

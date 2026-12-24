@@ -70,6 +70,7 @@ import dustClosureReadWgsl from '../shaders/photometric/dust-closure-read.wgsl?r
 import layerFrontWgsl from '../shaders/photometric/body/front.wgsl?raw';
 import { BodyPass } from './body/pass';
 import { workerCrew } from '../engine/crew';
+import { Jobs } from '../engine/jobs';
 import { ItemHost } from '../engine/surface/host';
 import { KINDS } from '../kinds/index';
 import { systemFrames, type BodyScene } from './body/scene';
@@ -698,6 +699,9 @@ export class RenderResources {
   private readonly dustVolume = new DustVolume();
   private body!: BodyPass;
   private items!: ItemHost;
+  private jobsMade?: Jobs;
+  /** The one queue of work for the engine's workers (engine/jobs.ts); its workers start with the first job. */
+  private get jobs(): Jobs { return this.jobsMade ??= new Jobs(workerCrew(() => new Worker(new URL('../kinds/worker.ts', import.meta.url), { type: 'module' }))); }
   private drawn?: DrawnStage;
   /**
    * Resolves when the next snapshot frame can be the converged image: the
@@ -871,6 +875,7 @@ export class RenderResources {
   forget(): void {
     this.hierarchy.clearCache();
     this.dustVolume.forget();
+    this.items?.forget();
     this.filmSceneKey = undefined;
     this.opticalView = '';
     this.invalidateBindGroups();
@@ -926,6 +931,7 @@ export class RenderResources {
     this.telescope?.destroy();
     this.dustVolume.destroy();
     this.items?.destroy();
+    this.jobsMade?.stop();
     this.body?.destroy();
     this.previewFilm?.destroy();
     for (const worker of this.workers) worker.stop();
@@ -1026,8 +1032,8 @@ export class RenderResources {
     this.dustVolume.onReady = () => this.owner.onOpticsReady?.();
     this.body.landLayers = this.owner.landLayers;
     this.items = new ItemHost(device, this.body, this.owner.things, {
-      kinds: KINDS, crew: () => workerCrew(() => new Worker(new URL('../kinds/worker.ts', import.meta.url), { type: 'module' })),
-      onReady: () => { this.opticalFrame = null; this.owner.onOpticsReady?.(); }, leftOut: () => this.owner.faults.passesOut.includes('items'),
+      kinds: KINDS, jobs: () => this.jobs,
+      onReady: () => { this.opticalFrame = null; this.owner.onOpticsReady?.(); }, leftOut: pass => this.owner.faults.passesOut.includes(pass),
     });
     this.owner.things.onChange = () => { this.opticalFrame = null; this.owner.onOpticsReady?.(); };
     this.showBodies(this.owner.bodies);

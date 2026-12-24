@@ -1,6 +1,6 @@
 /** Every shader text the engine puts together, whole, for tools/kinds/naga.mjs. */
 import { KINDS } from '../../../src/kinds/index';
-import { groundCode, joinCode, lightCode, seeCode } from '../../../src/engine/surface/pipes';
+import { groundCode, joinCode, lightCode, seeCode, shadeCode } from '../../../src/engine/surface/pipes';
 import { matterCode } from '../../../src/engine/matter/compose';
 
 export const shaders = (): Record<string, string> => ({
@@ -13,5 +13,5 @@ export const shaders = (): Record<string, string> => ({
   seen[0] = vec4f(matter_sun(s, vec3f(0.0, 0.0, 1.0), 0.005, vec3f(0.0, 0.0, 1.0)) + matter_sky(s, vec3f(1.0), vec3f(0.0, 0.0, 1.0)) + matter_warm(s, 300.0), 1.0);
 }`,
   ground: groundCode(), join: joinCode(),
-  ...Object.fromEntries(KINDS.flatMap(k => [[`see-${k.id}`, seeCode(k)], [`light-${k.id}`, lightCode(k)]])),
+  ...Object.fromEntries(KINDS.flatMap(k => [[`see-${k.id}`, seeCode(k)], [`light-${k.id}`, lightCode(k)], [`shade-${k.id}`, shadeCode(k)]])),
 });

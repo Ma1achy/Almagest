@@ -211,6 +211,7 @@ export const FRAME_RESOURCES = {
   // A star system in front of the galaxy: written and read only while the scene holds one.
   bodies: upload(),
   layer: persistent('texture'),
+  sunView: persistent('texture'),
   layerFront: persistent('texture'),
   fgEmission: pass(),
   fgTrans: pass(),
@@ -309,10 +310,19 @@ export const bodyTracePass: FramePass = {
   encode: (enc, ctx) => ctx.b.body.encode(enc, ctx.timestampWrites(7, ctx.tsOn), ctx.between),
 };
 
+/** What the things near the eye hide from the strongest sun, where that has changed (engine/light). Before all that lights ground or things. */
+export const sunViewPass: FramePass = {
+  name: 'sun-view',
+  reads: ['bodies'],
+  writes: ['sunView'],
+  enabled: (ctx) => !!ctx.b.items?.shades,
+  encode: (enc, ctx) => ctx.b.items.encodeSun(enc, ctx.between),
+};
+
 /** Things on and between the spheres, joined with their layer: seen, lit and joined strip by strip (engine/surface/host.ts). */
 export const itemsPass: FramePass = {
   name: 'items',
-  reads: ['bodies', 'layer'],
+  reads: ['bodies', 'sunView', 'layer'],
   writes: ['layer'],
   enabled: (ctx) => !!ctx.b.items?.on,
   encode: (enc, ctx) => ctx.b.items.encode(enc, ctx.between),
@@ -676,6 +686,7 @@ export const fixtureReadbackPass: FramePass = {
 export const TILE_RADIATIVE_PASSES: readonly FramePass[] = [
   clearTilesPass,
   cullCountPass,
+  sunViewPass,
   bodyTracePass,
   itemsPass,
   dustVolumePass,

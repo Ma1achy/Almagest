@@ -1,5 +1,5 @@
 // Matter and light: what the things of one kind send to the eye, added to the light of the strip, which join.wgsl takes over. One pipeline a kind; pixels of others are left at once.
-// Follows on packed-light, body/light, body/air and a kind's text. K_matter is put in by host.ts.
+// Follows on packed-light, body/light, body/air, light/view-struct, light/view and a kind's text. K_matter is put in by host.ts.
 
 struct View { size: vec2f, focal: f32, omega: f32, balls: u32, sources: u32, near: f32, pad: f32 }
 struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, pad: vec2u }   // pixels looked at, the strip's first row, the kind
@@ -12,6 +12,9 @@ struct Part { at: vec2u, top: u32, sort: u32, size: vec2u, pad: vec2u }   // pix
 @group(0) @binding(10) var seen_what: texture_multisampled_2d<u32>;
 @group(0) @binding(11) var seen_form: texture_multisampled_2d<u32>;
 @group(0) @binding(12) var seen_depth: texture_depth_multisampled_2d;
+@group(0) @binding(13) var<uniform> sun_view: SunView;
+@group(0) @binding(14) var sun_depth: texture_depth_2d_array;
+@group(0) @binding(16) var sun_near: sampler_comparison;
 @group(1) @binding(0) var<uniform> part: Part;
 
 fn unfolded(q: vec2f) -> vec3f {
@@ -45,7 +48,8 @@ fn item_light(it: Head, m: Matter, p: vec3f, h: f32, d: vec3f) -> vec3f {
       sky += l.whole * air_sky(h, rise);
     }
     ground += direct * max(rise, 0.0);
-    sum += direct * matter_sun(skin, l.dir, l.width, out);
+    let lit = matter_sun(skin, l.dir, l.width, out);
+    if (any(lit * direct > vec3f(0.0))) { sum += direct * lit * view_share(p * 1000.0, skin.n, k); }
   }
   let tilt = 0.5 + 0.5 * dot(skin.n, up);
   let thrown = select(b.albedo, vec3f(0.0), b.star > 0.5) * (ground + sky);

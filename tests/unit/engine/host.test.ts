@@ -8,7 +8,7 @@ import { systemFrames, twoSuns } from '../../../src/photometric/body/scene';
 import { flightFrames } from '../../../src/photometric/scene/frames';
 import { FramesNow, seen } from '../../../src/engine/items';
 import type { Cell, Item, Made } from '../../../src/engine/kind';
-import type { Crew } from '../../../src/engine/jobs';
+import { Jobs, type Crew } from '../../../src/engine/jobs';
 import { boxOf, headOf, restKelvin, worldOf } from '../../../src/engine/surface/frame';
 import { HEAD } from '../../../src/engine/surface/head';
 import { ItemHost } from '../../../src/engine/surface/host';
@@ -29,7 +29,7 @@ function device() {
   const log: string[] = [], made: string[] = [], thing = (d: any) => ({ label: d.label, size: d.size, width: d.size?.[0], height: d.size?.[1], destroy() {}, createView: () => ({}) });
   const pass = (kind: string) => (d: any) => { log.push(`${kind} ${d.label}`); return { setPipeline: (p: any) => log.push(`use ${p.label}`), setBindGroup() {}, setViewport() {}, setScissorRect() {}, setIndexBuffer() {}, draw: (...a: number[]) => log.push(`draw ${a}`), drawIndexed: (...a: number[]) => log.push(`indexed ${a}`), dispatchWorkgroups: (...a: number[]) => log.push(`run ${a}`), end() {} }; };
   const make = (d: any) => { made.push(d.label); return { ...thing(d), ...d }; }, late = async (d: any) => make(d);
-  const dev = { queue: { writeBuffer() {}, writeTexture() {} }, createBuffer: make, createTexture: make, createBindGroup: () => ({}), createBindGroupLayout: make, createPipelineLayout: () => ({}), createShaderModule: make, createRenderPipelineAsync: late, createComputePipelineAsync: late } as unknown as GPUDevice;
+  const dev = { queue: { writeBuffer() {}, writeTexture() {} }, createBuffer: make, createTexture: make, createBindGroup: () => ({}), createSampler: () => ({}), createBindGroupLayout: make, createPipelineLayout: () => ({}), createShaderModule: make, createRenderPipelineAsync: late, createComputePipelineAsync: late } as unknown as GPUDevice;
   return { dev, log, made, enc: { beginRenderPass: pass('see'), beginComputePass: pass('light'), clearBuffer() {} } as unknown as GPUCommandEncoder };
 }
 function stage(dist: number, size: [number, number] = [640, 400]) {
@@ -44,7 +44,7 @@ const own = { width: 640, height: 400, createView: () => ({}) };
 function host(s: ReturnType<typeof stage>, crew?: Crew) {
   const g = device(), things = new Things(), body = { scene: s.scene, frame: s.frame, light: { ...own }, through: { ...own }, dist: { ...own }, land: { mean: () => null } } as any;
   let calls = 0;
-  const h = new ItemHost(g.dev, body, things, { kinds: KINDS, crew: () => { calls++; return crew ?? { size: 1, run: async (_k, _j, d) => template.jobs!.fine!.run(d as never) as Made, stop() {} }; }, onReady: () => {}, leftOut: () => left });
+  const h = new ItemHost(g.dev, body, things, { kinds: KINDS, jobs: () => { calls++; return new Jobs(crew ?? { size: 1, run: async (_k, _j, d) => template.jobs!.fine!.run(d as never) as Made, stop() {} }); }, onReady: () => {}, leftOut: () => left });
   let left = false;
   return { ...g, h, things, body, crews: () => calls, leave: () => { left = true; }, write: () => h.write(s.camera, s.frames, BANDS, 1e-9) };
 }
@@ -63,7 +63,7 @@ describe('a ball', () => {
     expect(t.write()).toBe(false); expect(t.h.ready).toBe(false); expect(t.h.layer).toBe(t.body); await later();
     expect(t.write()).toBe(true); expect(t.h.layer).not.toBe(t.body); t.h.encode(t.enc); expect(t.log.some(l => l.startsWith('draw 960,1,'))).toBe(true); expect(t.h.ready).toBe(false);
     await later(); t.write(); t.log.length = 0; t.h.encode(t.enc); expect(t.log.some(l => l.startsWith('indexed 15360,1,'))).toBe(true); expect(t.h.ready).toBe(true); expect(t.h.state).toMatchObject({ drawn: 1, waiting: 0, noRoom: 0, why: '' });
-    expect(t.log.filter(l => l === 'see things seen')).toHaveLength(8); expect(t.write()).toBe(false);
+    expect(t.log.filter(l => l === 'see things seen')).toHaveLength(8); expect(t.h.state.casting).toBe(1); expect(t.write()).toBe(false);
   });
   it('gives the layer back when it goes, or when its pass was left out', async () => {
     const s = stage(30), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.write(); await later(); t.write(); expect(t.h.on).toBe(true); t.leave(); expect(t.write()).toBe(true); expect(t.h.layer).toBe(t.body);
