@@ -123,7 +123,7 @@ try {
     if (s.system) await page.waitForFunction(() => globalThis.__gpuRan.layer, null, { timeout: 240000, polling: 500 }).catch(() => { failed++; console.error('The star system never ran.'); });
     // A view counts once it was drawn (twice: the first picture may still be of the view before) and has asked for its own shaders.
     // A settled view stands still, so the engine is told to draw again.
-    await page.waitForFunction(({ before, asks }) => { const g = window.__galaxySession, n = g.renderer.gpu.frames, open = n < before + 2 || asks.some(a => !globalThis.__asked.has(a)); if (open) g.markDirty(); return !open && !globalThis.__gpuRan.pending; }, { before, asks: s.asks ?? [] }, { timeout: 800000, polling: 1000 }).catch(async () => {
+    await page.waitForFunction(({ before, asks }) => { const g = window.__galaxySession, n = g.renderer.gpu.frames, open = n < before + 2 || asks.some(a => !globalThis.__asked.has(a)); if (open) g.renderer.gpu.onOpticsReady(); return !open && !globalThis.__gpuRan.pending; }, { before, asks: s.asks ?? [] }, { timeout: 800000, polling: 1000 }).catch(async () => {
       failed++; const [n, pending, left] = await page.evaluate(asks => [window.__galaxySession.renderer.gpu.frames, globalThis.__gpuRan.pending, asks.filter(a => !globalThis.__asked.has(a))], s.asks ?? []);
       console.error(`NOT SHOWN ${JSON.stringify({ ...s, camera: undefined })}: ${n - before} pictures, ${pending} pipelines still being made, never asked for: ${left.join(', ') || 'none'}`); });
     for (let quiet = 0; quiet < 6;) { await page.waitForTimeout(500); const n = await page.evaluate(() => globalThis.__wgsl.size); quiet = n === last ? quiet + 1 : 0; last = n; }
