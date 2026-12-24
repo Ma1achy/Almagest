@@ -1,10 +1,11 @@
 /** Ferns on cool damp ground, in groups: one thing is a patch of them. */
 import { kind, type Item, type PieceGroup, type Quat } from '../../engine/kind';
 import { NONE, materialRow, type MaterialRow, type V3 } from '../../engine/matter/types';
-import { substance } from '../../engine/matter/substances';
+import { LEAF_M, substance } from '../../engine/matter/substances';
 import { cellMiddle, inCell } from '../../engine/place';
 import { inFrame, standing } from '../../engine/stand';
 import floraWgsl from '../../flora/flora.wgsl?raw';
+import { smooth } from '../../flora/kit';
 import { suits } from '../../flora/species';
 import { FERNS, REACH, library } from './frond';
 import fernWgsl from './fern.wgsl?raw';
@@ -16,7 +17,7 @@ export interface Fern { at: V3; turn: Quat; size: number; form: number; own: num
 const CELL = 24, SEEN = 60, ROOM = 0.7, BLOCKS = 6;
 const NICHE = { T: 11, dT: 8, wet: 0.65, dw: 0.25, shade: 0.8 };
 const of = (id: string, rough: number): MaterialRow => materialRow({ sub: [substance(id), NONE, NONE, NONE], rough });
-const BLADE = of('fern leaf', 0.45), STALK = of('oak bark', 0.5), LIBRARY_KEY = {};
+const BLADE = { ...of('fern leaf', 0.45), thickM: LEAF_M }, STALK = of('oak bark', 0.5), LIBRARY_KEY = {};
 
 /** One patch from its ferns, in blocks of neighbours. */
 export function patch(n: number, place: Item<Patch>['place'], blocks: readonly (readonly Fern[])[]): Item<Patch, Fern> | null {
@@ -38,7 +39,9 @@ export const fern = kind({
     *items(ctx, cell) {
       const body = ctx.body;
       if (!body) return;
-      const middle = cellMiddle(cell, body.radiusM).dir, height = (dir: V3) => ctx.fields.at('land.height', { body: body.id, dir }), fit = suits(NICHE, ctx.fields.at('climate', { body: body.id, dir: middle })) * ctx.settings.amount;
+      const middle = cellMiddle(cell, body.radiusM).dir, height = (dir: V3) => ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }), here = { body: body.id, dir: middle, radiusM: body.radiusM };
+      // They keep to the shade of trees, and stand thinly in the open.
+      const fit = suits(NICHE, ctx.fields.at('climate', here)) * ctx.settings.amount * (0.15 + 0.85 * smooth(1, 0.55, ctx.fields.at('cover', here).light));
       if (fit < 0.02) return;
       const base = body.radiusM + height(middle), turn = standing(middle), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, origin: V3 = [middle[0] * base, middle[1] * base, middle[2] * base];
       const n = BLOCKS * Math.round(CELL / ROOM / BLOCKS), side = n / BLOCKS, blocks: Fern[][] = Array.from({ length: BLOCKS * BLOCKS }, () => []);
@@ -48,7 +51,7 @@ export const fern = kind({
         const k = j * n + i, u = (i + ctx.chance(k, 1)) / n, v = (j + ctx.chance(k, 2)) / n;
         if (ctx.chance(k, 0) >= fit * Math.min(1, Math.max(0, 3 * lumps(u, v) - 1.3))) continue;
         const dir = inCell(cell, u, v);
-        if (ctx.fields.at('water.level', { body: body.id, dir }) !== null) continue;
+        if (ctx.fields.at('water.level', { body: body.id, dir, radiusM: body.radiusM }) !== null) continue;
         const r = body.radiusM + height(dir) - 0.02, d: V3 = [dir[0] * r - origin[0], dir[1] * r - origin[1], dir[2] * r - origin[2]], a = Math.PI * ctx.chance(k, 3);
         blocks[Math.floor(j / side) * BLOCKS + Math.floor(i / side)]!.push({ at: axes.map(x => d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) as unknown as V3, turn: [0, 0, Math.sin(a), Math.cos(a)], size: 0.6 + 0.6 * ctx.chance(k, 4), form: Math.floor(FERNS * ctx.chance(k, 5)), own: ctx.chance(k, 6) });
       }
@@ -68,6 +71,6 @@ export const fern = kind({
   fixed: (p: Patch) => ({ seen: p.seenM, blade: BLADE, stalk: STALK }),
   piece: { row: { fixed: { at: 'vec3f', turn: 'quat', size: 'f32', form: 'u32' } }, values: (f: Fern) => ({ at: f.at, turn: f.turn, size: f.size, form: f.form | Math.round(f.own * 255) << 8 }) },
   jobs: { broad: { estimateMs: 10, of: () => LIBRARY_KEY, run: () => library(2) }, blades: { estimateMs: 30, of: () => LIBRARY_KEY, run: () => library(1) }, lobes: { estimateMs: 100, of: () => LIBRARY_KEY, run: () => library(0) } },
-  fields: { reads: ['land.height', 'water.level', 'climate'] },
+  fields: { reads: ['land.height', 'water.level', 'climate', 'cover'] },
   gpu: { wgsl: `${floraWgsl}\n${fernWgsl}` },
 });

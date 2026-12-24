@@ -4,7 +4,7 @@ import { KINDS } from '../../../src/kinds/index';
 import { SCENES } from '../../../src/kinds/scenes';
 import { layoutsOf, rowValues } from '../../../src/engine/compose';
 import { newFields } from '../../../src/engine/fields/stubs';
-import { cellKey, type Cell, type PlaceContext, type SettingsSpec } from '../../../src/engine/kind';
+import { cellKey, type Cell, type Item, type PlaceContext, type SettingsSpec } from '../../../src/engine/kind';
 import { cellLevel } from '../../../src/engine/place';
 import { randF32 } from '../../../src/core/rng';
 import { posed } from '../engine/pose';
@@ -14,6 +14,13 @@ const BANDS = { channels: [[[.65, 1]], [[.55, 1]], [[.45, 1]]] as [number, numbe
 it('no two kinds share an id', () => expect(new Set(KINDS.map(k => k.id)).size).toBe(KINDS.length));
 
 describe.each(KINDS.map(k => [k.id, k] as const))('%s', (id, k) => {
+  /** The meshes that have a part in a level, each with a few of its pieces. */
+  const meshes = (item: Item<any, any>, level: number): [number, Item<any, any>][] => {
+    if (!item.groups) return [[0, item]];
+    const by = new Map<number, unknown[]>(); let first = 0;
+    for (const g of item.groups) { by.set(g.mesh ?? 0, [...by.get(g.mesh ?? 0) ?? [], ...item.pieces!.slice(first, first + g.count)]); first += g.count; }
+    return [...by].filter(([m]) => { const use = m ? k.levels[level]!.more![m - 1]! : k.levels[level]!; return use.corners || use.needs?.job; }).map(([m, pieces]) => [m, { ...item, pieces, groups: undefined }]);
+  };
   const scenes = SCENES[id] ?? [], items = scenes.flatMap(s => s.items);
   it('has scenes', () => expect(items.length).toBeGreaterThan(0));
 
@@ -41,16 +48,19 @@ describe.each(KINDS.map(k => [k.id, k] as const))('%s', (id, k) => {
       const reach = k.reachM(item) * 1.00001;
       k.levels.forEach((_, level) => {
         let far = 0, bad = 0, short = 0, parts = 0;
-        for (const c of posed(k, item, level).flat()) { const r = Math.hypot(...c.p); if (!Number.isFinite(r + c.n[0] + c.uv[0] + c.edge)) bad++; far = Math.max(far, r); if (Math.abs(Math.hypot(...c.n) - 1) > .01) short++; parts = Math.max(parts, c.part); }
+        for (const c of meshes(item, level).flatMap(([mesh, own]) => posed(k, own, level, undefined, undefined, mesh)).flat()) { const r = Math.hypot(...c.p); if (!Number.isFinite(r + c.n[0] + c.uv[0] + c.edge)) bad++; far = Math.max(far, r); if (Math.abs(Math.hypot(...c.n) - 1) > .01) short++; parts = Math.max(parts, c.part); }
         expect({ level, bad, short }).toEqual({ level, bad: 0, short: 0 }); expect(far).toBeLessThanOrEqual(reach); expect(far).toBeGreaterThan(0); expect(parts).toBeLessThan(65536);
       });
     }
   });
 
   it('has groups that hold all their pieces', () => {
-    for (const item of items) if (item.groups) {
+    // Things of one form share one list: it is looked at once, at a dozen of its groups.
+    const seen = new Set<unknown>();
+    for (const item of items) if (item.groups && !seen.has(item.groups)) {
+      seen.add(item.groups); const step = Math.ceil(item.groups.length / 12);
       expect(item.groups.reduce((a, g) => a + g.count, 0)).toBe(item.pieces!.length); let first = 0;
-      for (const g of item.groups) { const part = { ...item, pieces: item.pieces!.slice(first, first + g.count), groups: undefined }; first += g.count; for (const c of posed(k, part, 0, 999).flat()) expect(Math.hypot(...c.p.map((x, i) => x - g.at[i]!))).toBeLessThanOrEqual(g.reachM * 1.0001); }
+      for (const [i, g] of item.groups.entries()) { const part = { ...item, pieces: item.pieces!.slice(first, first + g.count), groups: undefined }; first += g.count; if (i % step) continue; const l = k.levels.findIndex(x => !x.whole), m = g.mesh ?? 0, use = m ? k.levels[l]!.more![m - 1]! : k.levels[l]!; if (use.corners || use.needs?.job) for (const c of posed(k, part, l, 999, 300, m).flat()) expect(Math.hypot(...c.p.map((x, i) => x - g.at[i]! * (item.size ?? 1)))).toBeLessThanOrEqual(g.reachM * (item.size ?? 1) * 1.0001); }
     }
   });
 

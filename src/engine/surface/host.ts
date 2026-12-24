@@ -18,8 +18,9 @@ import type { JobSource, Jobs } from '../jobs';
 import type { AnyKind, Made } from '../kind';
 import { MatterTable } from '../matter/table';
 import type { V3 } from '../matter/types';
-import { placing, settingsOf, type NearGround } from '../place';
+import { cellLevel, placing, settingsOf, type NearGround } from '../place';
 import type { Things } from '../things';
+import { carriedWords } from '../light/carried';
 import { inLight, sunNow, SunView, type SunNow } from '../light/sun';
 import { SQUARES, TEXELS, inSquare } from '../light/view';
 import { Chooser, NEAR_M, PART_CORNERS, cornersOf, levelKey, within, type Draw } from './draws';
@@ -84,7 +85,7 @@ export class ItemHost {
     this.draws = []; this.casters = [[], [], []]; this.lights = [];
     const wants = !this.things.none;
     this.on = wants && this.prepare(camera, flight, bands, solidAngle);
-    if (!this.on) this.sun.off();
+    if (!this.on) { this.sun.off(); this.sun.carry(null); }
     if (!wants) { this.state.why = ''; this.settled(true); }
     return this.layer.light !== was;
   }
@@ -105,7 +106,7 @@ export class ItemHost {
     if (this.o.leftOut('items')) return no('The pass that draws things was left out after an error.');
     const now = new FramesNow(camera, flight), focal = cameraFocalPx(camera);
     const fields = this.fieldsNow();
-    this.fill(scene, now);
+    const near = this.fill(scene, now);
     const all = [...this.around(now)], picked = pick(all, camera, focal), sun = this.sunLast = sunNow(scene, f, now, this.sunLast);
     // What stands beside the picture or behind the eye may still throw its shadow into it.
     const inPicture = new Set(picked.items), beside = sun ? all.filter(s => !inPicture.has(s) && SQUARES.some((w, k) => inSquare(inLight(s, sun, k), s.entry.reachM, w))).slice(0, MOST_ITEMS - picked.items.length) : [];
@@ -150,6 +151,7 @@ export class ItemHost {
       this.planes = new Planes(this.device, this.body.light.width, this.body.light.height);
     }
     this.upload(camera, focal, solidAngle, f, bands, bandsKey, sorts);
+    this.sun.carry(this.carried(near));
     return true;
   }
 
@@ -171,7 +173,7 @@ export class ItemHost {
     this.fieldsOf = key;
     return this.fields = fieldsWith(on, LEVEL_GROUND);
   }
-  private fill(scene: BodyScene, now: FramesNow): void {
+  private fill(scene: BodyScene, now: FramesNow): NearGround | null {
     const on = this.o.kinds.filter(k => this.things.chosen[k.id]), most = Math.max(0, ...on.flatMap(k => k.place?.layers.map(l => l.reachM) ?? []));
     const grounds = scene.spheres.flatMap((b): NearGround[] => {
       const frame = groundOf(scene, b.id), at = now.in(frame);
@@ -179,6 +181,14 @@ export class ItemHost {
       return [{ body: b.id, frame, radiusM: b.radiusM, gravity: b.gravity ?? 0, seed: b.land?.seed ?? 1, land: b.land, eyeM: at.eye.map(x => x * at.metres) as [number, number, number] }];
     });
     this.things.placer.update(on, grounds, k => settingsOf(k, this.things.chosen[k.id]), () => this.jobs, this.places, this.clock);
+    // The lowest over its ground: the world whose surface may have to carry what is not there yet.
+    const over = (g: NearGround) => Math.hypot(...g.eyeM) - g.radiusM;
+    return grounds.reduce<NearGround | null>((a, g) => !a || over(g) < over(a) ? g : a, null);
+  }
+  /** For the ground's shader: the cells that need nothing from it any more. */
+  private carried(g: NearGround | null): Uint32Array<ArrayBuffer> | null {
+    const layers = g ? this.o.kinds.flatMap(k => this.things.chosen[k.id] ? (k.place?.layers ?? []).flatMap((l, i) => l.carried ? [{ level: cellLevel(g.radiusM, l.cellM), cells: this.things.placer.filled(k, i, g.frame) }] : []) : []) : [];
+    return g && layers.length ? carriedWords(layers, g.eyeM) : null;
   }
 
   private upload(camera: CameraState, focal: number, solidAngle: number, f: BodyFrame, bands: Bands, bandsKey: string, sorts: Map<string, number>): void {

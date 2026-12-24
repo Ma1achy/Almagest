@@ -55,24 +55,24 @@ export const looseStones = kind({
   under: ['body'],
   settings: { amount: { default: 1, range: [0, 3], help: 'Stones on the ground, times what the place would have.' } },
   place: {
-    layers: WIDTHS.map(w => ({ cellM: CELL * w, reachM: SEEN * w })),
+    layers: WIDTHS.map(w => ({ cellM: CELL * w, reachM: SEEN * w, carried: true as const })),
     *items(ctx, cell) {
       const body = ctx.body, d = WIDTHS[cell.layer ?? 0]!;
       if (!body) return;
-      const middle = cellMiddle(cell, body.radiusM).dir, height = (dir: V3) => ctx.fields.at('land.height', { body: body.id, dir }), base = body.radiusM + height(middle);
+      const middle = cellMiddle(cell, body.radiusM).dir, height = (dir: V3) => ctx.fields.at('land.height', { body: body.id, dir, radiusM: body.radiusM }), base = body.radiusM + height(middle);
       const turn = standing(middle), axes = [inFrame(turn, [1, 0, 0]), inFrame(turn, [0, 1, 0]), inFrame(turn, [0, 0, 1])] as const, origin: V3 = [middle[0] * base, middle[1] * base, middle[2] * base];
       const on = (dir: V3, h: number): V3 => { const r = body.radiusM + h, v = minus([dir[0] * r, dir[1] * r, dir[2] * r], origin); return [dot(v, axes[0]), dot(v, axes[1]), dot(v, axes[2])]; };
       const wide = (u: number, v: number) => Math.hypot(...minus(inCell(cell, u, v), middle)) * 2 * body.radiusM, width = [wide(1, 0.5), wide(0.5, 1)] as const;
       const side = width.map(w => Math.max(1, Math.round(w / (LATTICE * d * BLOCKS)))) as [number, number], [nu, nv] = [side[0] * BLOCKS, side[1] * BLOCKS];
       const blocks: Stone[][] = [], foot = 0.26 * d;
       for (let bj = 0; bj < BLOCKS; bj++) for (let bi = 0; bi < BLOCKS; bi++) {
-        const block: Stone[] = [], there = inCell(cell, (bi + 0.5) / BLOCKS, (bj + 0.5) / BLOCKS), k = covered(ctx.fields.at('land.matter', { body: body.id, dir: there }).broken) * ctx.settings.amount;
+        const block: Stone[] = [], there = inCell(cell, (bi + 0.5) / BLOCKS, (bj + 0.5) / BLOCKS), k = covered(ctx.fields.at('land.matter', { body: body.id, dir: there, radiusM: body.radiusM }).broken) * ctx.settings.amount;
         const chance = share(d, Math.min(k, 0.5)) * LATTICE * LATTICE / AREA;
         for (let j = bj * side[1]; j < (bj + 1) * side[1]; j++) for (let i = bi * side[0]; i < (bi + 1) * side[0]; i++) {
           const n = j * nu + i;
           if (ctx.chance(n, 0) >= chance) continue;
           const u = (i + ctx.chance(n, 1)) / nu, v = (j + ctx.chance(n, 2)) / nv, dir = inCell(cell, u, v), h = height(dir), sizeM = d * (0.5 + 0.5 * ctx.chance(n, 3));
-          if (ctx.fields.at('water.level', { body: body.id, dir }) !== null) continue;
+          if (ctx.fields.at('water.level', { body: body.id, dir, radiusM: body.radiusM }) !== null) continue;
           // It lies as the ground slopes under it, a little out of true, with its lowest third in the ground: the drawn ground may be coarser than this one.
           const eu = 0.5 / nu, ev = 0.5 / nv, p = on(dir, h), a = on(inCell(cell, u + eu, v), height(inCell(cell, u + eu, v))), b = on(inCell(cell, u, v + ev), height(inCell(cell, u, v + ev))), x = minus(a, p), y = minus(b, p);
           const c: V3 = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], s = Math.sign(c[2]) / Math.hypot(...c), lean = (q: number) => 0.24 * (ctx.chance(n, q) - 0.5);
@@ -81,7 +81,7 @@ export const looseStones = kind({
         }
         blocks.push(block);
       }
-      const item = patch(0, { frame: cell.frame, offset: [...origin], turn }, d, ctx.fields.at('land.matter', { body: body.id, dir: middle }).material, blocks);
+      const item = patch(0, { frame: cell.frame, offset: [...origin], turn }, d, ctx.fields.at('land.matter', { body: body.id, dir: middle, radiusM: body.radiusM }).material, blocks);
       if (item) yield item;
     },
   },

@@ -103,7 +103,7 @@ export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P 
    * Causes in, records out. Runs in a worker. Each layer is a lattice of cells about as wide as `cellM`, filled as far as `reachM` from the eye: small things in small
    * cells near by, large ones in large cells far out. `cell.layer` says which one is asked for.
    */
-  place?: { layers: readonly { cellM: number; reachM: number }[]; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>> };
+  place?: { layers: readonly { cellM: number; reachM: number; /** Belongs to the ground's own surface until it stands there: that is told which cells are filled (light/carried.ts). */ carried?: true }[]; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>> };
   /** Radius round the item's origin that holds all it draws, m; never too small. */
   reachM(item: Item<R, P>): number;
   /** Coarse to fine. Level 0 is always there: no job, no build. */

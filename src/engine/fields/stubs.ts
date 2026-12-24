@@ -13,6 +13,6 @@ export const STUBS: { readonly [F in FieldId]: Owner<F> } = {
   'water.flow': { id: 'stub', field: 'water.flow', value: () => STILL },
   'climate': { id: 'stub', field: 'climate', value: () => YEAR },
   'medium': { id: 'stub', field: 'medium', value: () => ({ density: 1.2, velocity: STILL, kelvin: 288 }) },
-  'cover': { id: 'stub', field: 'cover', value: () => ({ share: 0, heightM: 0 }) },
+  'cover': { id: 'stub', field: 'cover', value: () => ({ share: 0, heightM: 0, light: 1 }) },
 };
 export const newFields = () => new Fields(STUBS);

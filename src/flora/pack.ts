@@ -35,6 +35,7 @@ export function bunches(forms: readonly { mesh: Mesh; four: (i: number) => reado
   words.set([most, each, listAt, cornerAt, putAt, puts.length], 0);
   let first = 0;
   lists.forEach((l, k) => { for (let i = 0; i < most; i++) words[listAt + k * most + i] = first + (l[i] ?? l[0]!); words.set(made[k]!, cornerAt + first * CORNER); first += made[k]!.length / CORNER; });
-  puts.forEach((p, i) => { if (!p) return; const o = putAt + i * PUT; f.set(p.at, o); words[o + 3] = packNormal(p.along); words[o + 4] = packNormal(p.up); words[o + 5] = (Math.round(Math.min(p.size / 4, 1) * 65535) | p.variant % forms.length << 16 | Math.round(p.tone * 15) << 24 | Math.round(p.lit * 15) << 28) >>> 0; });
+  // An empty place lies where the one before it does, so that a bunch stays inside its own bounds.
+  puts.forEach((p, i) => { const o = putAt + i * PUT; if (!p) { if (i) f.copyWithin(o, o - PUT, o - PUT + 3); return; } f.set(p.at, o); words[o + 3] = packNormal(p.along); words[o + 4] = packNormal(p.up); words[o + 5] = (Math.round(Math.min(p.size / 4, 1) * 65535) | p.variant % forms.length << 16 | Math.round(p.tone * 15) << 24 | Math.round(p.lit * 15) << 28) >>> 0; });
   return { index: Uint32Array.from({ length: each * most }, (_, i) => i), words };
 }

@@ -88,6 +88,11 @@ describe('a ball', () => {
     // As the placer does it: with the host's clock, which stands at some 0.8 s now.
     t.things.index.put({ ...s.cell, level: 1 }, template, [s.ball(1, 3)], .75); let n = 0; do { t.write(1 / 60); n++; } while (!t.h.ready && n < 200); expect(n).toBeGreaterThan(20); expect(n).toBeLessThan(70);
   });
+  it('of several meshes: a far level stands for all of it at once, near ones go group by group, and a mesh without a part is not drawn', async () => {
+    const levels = [{ ...template.levels[0], corners: 30, whole: true, more: [{ corners: 0 }] }, { ...template.levels[1], corners: 300, more: [{ corners: 600 }] }, { error: () => ({ lengthM: 1e-9, light: 0 }), bytes: () => 0, corners: 900, more: [{ corners: 1200 }] }];
+    const of = { ...template, levels, jobs: {}, reachM: () => 5, piece: { row: { fixed: { a: 'f32' } }, values: () => ({ a: 0 }) } } as never, draw = async (dist: number) => { const s = stage(dist), t = host(s); t.things.put(s.cell, of, [{ ...s.ball(0), pieces: Array.from({ length: 5 }, () => greyBall(1)), groups: [{ count: 1, at: [0, 0, 0], reachM: 1, mesh: 0 }, { count: 2, at: [0, 0, 0], reachM: 1, mesh: 1 }, { count: 2, at: [0, 0, 1], reachM: 1, mesh: 1 }] }]); t.write(); await later(); t.write(); t.h.encode(t.enc); return new Set(t.log.filter(l => /^draw (30|300|600|900|1200),/.test(l)).map(l => l.split(',').slice(0, 2).join())); };
+    expect([...await draw(3000)]).toEqual(['draw 30,1']); expect([...await draw(9)].sort()).toEqual(['draw 300,1', 'draw 600,4']);
+  });
   it('gives the layer back when it goes, or when its pass was left out', async () => {
     const s = stage(30), t = host(s); t.things.put(s.cell, template, [s.ball(0)]); t.write(); await later(); t.write(); expect(t.h.on).toBe(true); t.leave(); expect(t.write()).toBe(true); expect(t.h.layer).toBe(t.body);
     const u = host(s); u.things.put(s.cell, template, [s.ball(0)]); u.write(); await later(); u.write(); u.things.drop(s.cell); expect(u.write()).toBe(true); expect([u.h.on, u.h.ready]).toEqual([false, true]);

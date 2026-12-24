@@ -110,6 +110,8 @@ export class Placer {
     queue.begin(source);
     return changed;
   }
+  /** The filled cells of one layer of a kind on one ground. */
+  filled(kind: AnyKind, layer: number, frame: string): Cell[] { return [...this.held.values()].filter(h => h.there && h.kind === kind && h.cell.layer === layer && h.cell.frame === frame).map(h => h.cell); }
   /** Every cell that is wanted has its things. */
   get idle(): boolean { return !this.waiting; }
 }
