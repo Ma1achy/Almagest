@@ -1,5 +1,5 @@
 // Real pointer events on every page of the interface: what begins on it never moves the scene, what begins on the scene stays the scene's.
-// node tools/interface/pointer.mjs   (software browser, no graphics; through the queue for the processor)
+// node tools/interface/pointer.mjs   (software browser, no graphics; through the queue for the processor). ONLY='phone measure' takes one page
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ const { outputFiles } = await build({ entryPoints: ['tests/pointer/page.ts'], bu
   plugins: [{ name: 'raw', setup(b) { b.onResolve({ filter: /\?/ }, a => ({ path: join(a.resolveDir, a.path), namespace: 'raw' })); b.onLoad({ filter: /.*/, namespace: 'raw' }, a => /\?raw$/.test(a.path) ? { contents: readFileSync(a.path.slice(0, -4), 'utf8'), loader: 'text' } : { contents: 'export default ""', loader: 'js' }); b.onResolve({ filter: /^node:/ }, a => ({ path: a.path, namespace: 'node' })); b.onLoad({ filter: /.*/, namespace: 'node' }, () => ({ contents: 'export const deflateSync = x => x;', loader: 'js' })); } }] });
 const html = `<!doctype html><style>html,body{margin:0;height:100%}#viewport-root{position:absolute;inset:0}#galaxy-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}${readFileSync('src/style.css', 'utf8')}</style><div id="viewport-root"><canvas id="galaxy-canvas"></canvas></div><script type="module" src="/page.js"></script>`;
 const browser = await softBrowser(chromium), bad = [], faults = [];
-let tried = 0;
+let tried = 0, left = 0;
 for (const [size, width, height, touch] of [['desk', 1440, 900, false], ['phone', 390, 844, true]]) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch }), page = await context.newPage(), cdp = await context.newCDPSession(page);
   page.on('pageerror', e => faults.push(`${size}: ${e.stack?.split('\n').slice(0, 4).join(' | ') ?? e.message}`));
@@ -23,9 +23,11 @@ for (const [size, width, height, touch] of [['desk', 1440, 900, false], ['phone'
     else { const say = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] }); await say('touchStart', [x, y]); for (let i = 1; i <= 5; i++) await say('touchMove', [x + (X - x) * i / 5, y + (Y - y) * i / 5]); await say('touchEnd'); }
     await rest();
   };
-  const states = await page.evaluate(() => { const m = window.__interface.digicam, out = [['rest', null], ...['orbit', 'fly', 'light', 'time', 'camera'].map(x => [x, null])]; for (const p of ['settings', 'make', 'places', 'find', 'keys']) { m.act(p); for (let i = 0; i < Math.max(1, m.tabs().length); i++) out.push([p, i]); m.page = null; } m.act('orbit'); return out; });
+  const free = (x, y) => page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id === 'galaxy-canvas', [x, y]);
+  const states = await page.evaluate(() => { const m = window.__interface.digicam, out = [['rest', null], ...['orbit', 'fly', 'light', 'time', 'camera', 'measure'].map(x => [x, null])]; for (const p of ['settings', 'make', 'places', 'find', 'keys']) { m.act(p); for (let i = 0; i < Math.max(1, m.tabs().length); i++) out.push([p, i]); m.page = null; } m.act('orbit'); return out; });
   for (const [name, tab] of states) {
-    const open = () => page.evaluate(([name, tab]) => { const { digicam: m, glass } = window.__interface; m.page = null; m.hidden = false; m.typing = null; if (name === 'rest') { m.act('orbit'); m.rest(); } else { m.wake(); m.turn('orbit'); if (name !== 'orbit') m.act(name); if (m.page && tab !== null) m.tab(0, tab); } glass.draw(); }, [name, tab]).then(rest);
+    if (process.env.ONLY && process.env.ONLY !== `${size} ${name}`) continue;
+    const open = () => page.evaluate(([name, tab]) => { const { digicam: m, glass } = window.__interface; m.page = null; m.measure = null; m.hidden = false; m.typing = null; if (name === 'rest') { m.act('orbit'); m.rest(); } else { m.wake(); m.turn('orbit'); if (name !== 'orbit') m.act(name); if (m.page && tab !== null) m.tab(0, tab); } glass.draw(); }, [name, tab]).then(rest);
     await open();
     const boxes = await page.evaluate(() => [...document.querySelectorAll('#catch > *')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
     if (!boxes.length) bad.push(`${size} ${name} ${tab ?? ''}: nothing catches`);
@@ -35,10 +37,12 @@ for (const [size, width, height, touch] of [['desk', 1440, 900, false], ['phone'
       // A slider's own drag may set a value that moves the eye: that is what it is for.
       if (await page.evaluate(([x, y]) => /^(meter|gauge|pad|mode|row|quick|line)-?/.test(document.elementFromPoint(x, y)?.dataset?.id ?? ''), [x, y])) continue;
       for (const hand of touch ? ['mouse', 'finger'] : ['mouse']) {
+        // The bottom line is shorter for a finger than for keys: what it has left is the scene's again.
+        if (await free(x, y)) { left++; continue; }
         const was = await eye(); tried++; await drag(hand, [x, y], [width * .3, height * .35]);
         if (await eye() !== was) bad.push(`${size} ${name} ${tab ?? ''} area ${k} at ${u},${v}: a ${hand}'s drag moved the scene`);
       }
-      await open(); const was = await eye(); await page.mouse.move(x, y); await page.mouse.wheel(0, 240); await rest(); if (await eye() !== was) bad.push(`${size} ${name} ${tab ?? ''} area ${k} at ${u},${v}: the wheel moved the scene`);
+      await open(); const was = await eye(); await page.mouse.move(x, y); if (await free(x, y)) { left++; continue; } await page.mouse.wheel(0, 240); await rest(); if (await eye() !== was) bad.push(`${size} ${name} ${tab ?? ''} area ${k} at ${u},${v}: the wheel moved the scene`);
     }
     // The scene's own: begun on it, over the interface, and let go there.
     await open();
@@ -71,5 +75,5 @@ for (const [size, width, height, touch] of [['desk', 1440, 900, false], ['phone'
   console.log(size, states.length, 'states'); await context.close();
 }
 await browser.close();
-console.log(`${tried} drags on the interface`); for (const x of [...faults, ...bad]) console.log('FAULT', x);
+console.log(`${tried} drags on the interface, ${left} points that it had left`); for (const x of [...faults, ...bad]) console.log('FAULT', x);
 process.exit(bad.length || faults.length ? 1 : 0);
