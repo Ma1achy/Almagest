@@ -6,14 +6,16 @@ import { lawsWgsl } from './laws';
 import { FAMILIES } from './families/index';
 import { NONE, type Cause, type Family, type Matter, type MaterialRow, type V3 } from './types';
 
-export function matterCode(families: readonly Family[] = FAMILIES): string {
+/** `only`: ids of the families a shader can meet; a row of another is drawn as the first, plain. Their numbers stay. */
+export function matterCode(families: readonly Family[] = FAMILIES, only?: ReadonlySet<string>): string {
+  const takes = (f: Family, i: number) => !i || !only || only.has(f.id);
   return `${matterWgsl}
 ${lawsWgsl}
-${families.map(f => f.wgsl.trim()).join('\n')}
+${families.filter(takes).map(f => f.wgsl.trim()).join('\n')}
 ${ageWgsl}
 fn mat_young(r: MaterialRow, p: vec3f, n: vec3f, fp: f32, cause: Cause) -> Matter {
   switch r.family {
-${families.map((f, i) => i ? `    case ${i}u: { return mat_${f.id}(r, p, n, fp, cause); }` : '').filter(Boolean).join('\n')}
+${families.map((f, i) => i && takes(f, i) ? `    case ${i}u: { return mat_${f.id}(r, p, n, fp, cause); }` : '').filter(Boolean).join('\n')}
     default: { return mat_${families[0]!.id}(r, p, n, fp, cause); }
   }
 }

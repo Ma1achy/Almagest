@@ -4,6 +4,7 @@ import { computePipeline } from '../gpu/pipelines';
 import { retire } from '../gpu/retired';
 import traceWgsl from '../../shaders/photometric/body/trace.wgsl?raw';
 import airWgsl from '../../shaders/photometric/body/air.wgsl?raw';
+import groundMatterWgsl from '../../shaders/photometric/body/ground-matter.wgsl?raw';
 import landWgsl from '../../shaders/photometric/body/land.wgsl?raw';
 import lightWgsl from '../../shaders/photometric/body/light.wgsl?raw';
 import packedLightWgsl from '../../shaders/photometric/packed-light.wgsl?raw';
@@ -22,9 +23,10 @@ import { RingLayer } from './ring';
 import { StarLayer } from './star';
 import { HoleLayer, type SkyReader } from './hole/layer';
 import { COLUMNS, ROWS } from './land/heat';
+import { groundMatterCode } from '../../engine/matter/ground';
 
 export const bodyTraceCode = (parts: readonly TracePart[] = []) => withParts(resolveWgslModule('body/trace.wgsl', {
-  'body/trace.wgsl': traceWgsl, 'body/light.wgsl': lightWgsl, 'body/air.wgsl': airWgsl, 'body/land.wgsl': landWgsl, 'packed-light.wgsl': packedLightWgsl,
+  'body/trace.wgsl': traceWgsl, 'body/light.wgsl': lightWgsl, 'body/air.wgsl': airWgsl, 'body/land.wgsl': landWgsl, 'body/ground-matter.wgsl': groundMatterCode(groundMatterWgsl), 'packed-light.wgsl': packedLightWgsl,
 }), parts);
 const M_PER_PC = 3.0856775814913673e16, SR_PER_ARCSEC2 = (Math.PI / 648000) ** 2;
 /** Strips the picture is traced in, a pass each, so that no single one holds the graphics card for long. */
@@ -209,7 +211,7 @@ export class BodyPass {
       { binding: 16, resource: this.warm.createView({ dimension: '2d-array' }) },
       ...this.buffers.map((buffer, i) => ({ binding: 1 + i, resource: { buffer } })),
       ...[this.light, this.through, this.dist].map((t, i) => ({ binding: 5 + i, resource: t.createView() })),
-      { binding: 8, resource: { buffer: this.land.data } }, { binding: 9, resource: { buffer: this.land.heads } }, { binding: 10, resource: this.land.sampler }, { binding: 15, resource: { buffer: this.air } },
+      { binding: 8, resource: { buffer: this.land.data } }, { binding: 9, resource: { buffer: this.land.heads } }, { binding: 10, resource: this.land.sampler }, { binding: 23, resource: { buffer: this.land.near } }, { binding: 15, resource: { buffer: this.air } },
       ...[this.land.tiles.height, this.land.tiles.share, this.land.tiles.state, this.land.tiles.cover].map((t, i) => ({ binding: 11 + i, resource: t.createView({ dimension: '2d-array' }) })),
       ...this.drawn.flatMap(l => l.entries()),
     ] });

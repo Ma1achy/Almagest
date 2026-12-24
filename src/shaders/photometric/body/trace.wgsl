@@ -2,6 +2,7 @@
 // #import ./light.wgsl
 // #import ./air.wgsl
 // #import ./land.wgsl
+// #import ./ground-matter.wgsl
 
 // The spheres of a star system, suns included, as one layer in front of the galaxy: its light, the share of what is
 // behind that passes, and its distance (docs/planet-architecture.md 2.11).

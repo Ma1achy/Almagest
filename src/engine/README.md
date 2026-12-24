@@ -21,6 +21,8 @@ Parts shared by every kind of thing, as [`docs/modules.md`](../../docs/modules.m
 | `scene` | scenes of kinds, for tests and tools |
 | `matter/` | what surfaces are made of, and the one law for the light that leaves them |
 
+The ground close by is made of the same materials: `matter/ground.ts` and `body/ground-matter.wgsl` ([`docs/objects/materials.md`](../../docs/objects/materials.md)).
+
 `matter/`: a **substance** (`substances.ts`) is a set of spectra with a source; a **material** (`row.ts`, 64 bytes) names up to four substances and a **family** (`families/`), the law by which they lie. `table.ts` puts both and the black body into the one buffer that `matter.wgsl` reads. Numbers of families and substances are places in their lists: add at the end. The named materials are in `kinds.ts`, the maker of others from seed and place in `endless.ts`, what years do in `age.ts`. How to add a kind or a family, costs and faults: [`docs/objects/materials.md`](../../docs/objects/materials.md). A film's index and its thickness are read; light through a thin thing (`thick_m`) and the material `below` are carried but not drawn yet.
 
 Check the joined shader texts with `node tools/kinds/naga.mjs` (needs `naga`), and look at materials with `node tools/kinds/matter.mjs <folder> side`.
