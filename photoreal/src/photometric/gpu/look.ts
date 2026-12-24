@@ -20,7 +20,7 @@ export function lookUniform(look: Look | undefined, height: number, peak: number
 export class LookPass {
   readonly uniform: GPUBuffer;
   readonly sampler: GPUSampler;
-  private readonly pipes: Record<'first' | 'down' | 'up', GPUComputePipeline>;
+  private pipes?: Record<'first' | 'down' | 'up', GPUComputePipeline>;
   private readonly steps: GPUBuffer;
   private readonly blank: GPUTexture;
   private blur?: GPUTexture;
@@ -30,10 +30,7 @@ export class LookPass {
   private weights = '';
   private last = '';
 
-  constructor(private readonly device: GPUDevice, code: string) {
-    const module = device.createShaderModule({ code, label: 'look' });
-    const pipe = (entryPoint: string) => device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint } });
-    this.pipes = { first: pipe('first'), down: pipe('down'), up: pipe('up') };
+  constructor(private readonly device: GPUDevice, private readonly code: () => string) {
     this.uniform = device.createBuffer({ size: 4*LOOK_FLOATS, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.steps = device.createBuffer({ size: 256*16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.sampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear', mipmapFilter: 'nearest' });
@@ -68,11 +65,19 @@ export class LookPass {
     return true;
   }
 
+  /** With the first look. */
+  private compile() {
+    const module = this.device.createShaderModule({ code: this.code(), label: 'look' });
+    const pipe = (entryPoint: string) => this.device.createComputePipeline({ layout: 'auto', compute: { module, entryPoint } });
+    return { first: pipe('first'), down: pipe('down'), up: pipe('up') };
+  }
+
   /** Bind groups follow the telescope's buffers, so rebuild them with the display's. */
   bind(obs: GPUBuffer, flux: GPUBuffer, meter: GPUBuffer): GPUBindGroupEntry[] {
-    const { blur, sum, pipes } = this;
+    const { blur, sum } = this;
     this.passes = [];
     if (blur && sum) {
+      const pipes = this.pipes ??= this.compile();
       const mip = (t: GPUTexture, baseMipLevel: number, mipLevelCount = 1) => t.createView({ baseMipLevel, mipLevelCount });
       const add = (pipe: GPUComputePipeline, t: GPUTexture, level: number, entries: GPUBindGroupEntry[]) => this.passes.push({
         pipe, group: this.device.createBindGroup({ layout: pipe.getBindGroupLayout(0),

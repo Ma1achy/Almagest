@@ -12,6 +12,7 @@
  * Inside a galaxy near dust outruns any page, so the part of each ray within
  * `near` of the page's eye is marched every frame and only the rest is read.
  */
+import { computePipeline } from '../gpu/pipelines';
 import { cameraFocalPx, cameraFrame, cameraRotationMatrix, type CameraState } from '../../rosse-core/camera';
 import { DV_HII_READS, DV_READS } from './reads';
 
@@ -240,10 +241,8 @@ interface Page {
 /** What the reader needs of a page. */
 type Shown = Pick<Page, 'camera' | 'need' | 'scale' | 'points' | 'tent' | 'plane' | 'cuts'>;
 /** What the march host lends: its scene bindings and pipelines. */
+export interface ClosureCode { code: string; readCode: string; marchLayout: GPUBindGroupLayout; vtLayout: GPUBindGroupLayout }
 export interface ClosureHost {
-  code: string;
-  readCode: string;
-  marchLayout: GPUBindGroupLayout; vtLayout: GPUBindGroupLayout;
   /** Makes the table of the dust's own light (starlight-view.wgsl) for this camera's eye, unless it holds it. */
   light: (pass: GPUComputePassEncoder, camera: CameraState) => void;
   /** The H II regions' light on the dust round them (region_froxel): cells for a picture of w x h, the pass's bindings for a page's camera, and
@@ -263,8 +262,8 @@ export interface ClosureScene {
   oldPlanes: GPUTextureView[];
 }
 
-export type ClosurePipes = ReturnType<typeof closurePipes>;
-export function closurePipes(dev: GPUDevice, host: ClosureHost) {
+export type ClosurePipes = Awaited<ReturnType<typeof closurePipes>>;
+export async function closurePipes(dev: GPUDevice, host: ClosureCode) {
   const V = GPUShaderStage.COMPUTE;
   const buf = (binding: number, type: GPUBufferBindingType): GPUBindGroupLayoutEntry => ({ binding, visibility: V, buffer: { type } });
   const tex = (binding: number, viewDimension: GPUTextureViewDimension): GPUBindGroupLayoutEntry => ({ binding, visibility: V, texture: { sampleType: 'float', viewDimension } });
@@ -276,10 +275,9 @@ export function closurePipes(dev: GPUDevice, host: ClosureHost) {
   const module = dev.createShaderModule({ code: host.code, label: 'closure march' });
   const constants = { DV_SEGMENTED: 1 };
   const layout = (g: GPUBindGroupLayout) => dev.createPipelineLayout({ bindGroupLayouts: [g, host.vtLayout, uL] });
-  const buildPipe = dev.createComputePipeline({ layout: layout(buildL), compute: { module, entryPoint: 'cl_build', constants } });
-  const fillPipe = dev.createComputePipeline({ layout: layout(host.marchLayout), compute: { module, entryPoint: 'cl_fill', constants } });
-  const nearPipe = dev.createComputePipeline({ layout: layout(host.marchLayout), compute: { module, entryPoint: 'cl_near', constants } });
-  const readPipe = dev.createComputePipeline({ layout: 'auto', compute: { module: dev.createShaderModule({ code: host.readCode, label: 'closure read' }), entryPoint: 'main' } });
+  const make = (entryPoint: string, g: GPUBindGroupLayout) => computePipeline(dev, entryPoint, { layout: layout(g), compute: { module, entryPoint, constants } });
+  const [buildPipe, fillPipe, nearPipe, readPipe] = await Promise.all([make('cl_build', buildL), make('cl_fill', host.marchLayout), make('cl_near', host.marchLayout),
+    computePipeline(dev, 'closure read', { layout: 'auto', compute: { module: dev.createShaderModule({ code: host.readCode, label: 'closure read' }), entryPoint: 'main' } })]);
   return { buildL, uL, buildPipe, fillPipe, nearPipe, readPipe };
 }
 

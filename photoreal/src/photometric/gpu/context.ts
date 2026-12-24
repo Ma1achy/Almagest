@@ -4,6 +4,7 @@ import type { BodyScene } from '../body/scene';
 import { GpuMemoryTracker } from './memory-tracker';
 import { deviceSignature, forgetUnsafe, markUnsafe, safeArea } from './recovery';
 import { Faults } from './faults';
+import { deviceMemoryBudget } from './memory-budget';
 
 export type Status = (message: string, act?: () => void, label?: string) => void;
 /**
@@ -391,6 +392,7 @@ export class GpuContext {
   }
 
   private take(device: GPUDevice): Lease {
+    this.lean = false;
     const lease = this.lease = new Lease(device, this.pressure, error => { if (this.lease === lease) this.fail(error); });
     this.frames = 0;
     return lease;
@@ -586,9 +588,25 @@ export class GpuContext {
     }, error => { if (lease.active) lease.fail(error); });
   }
 
+  /** Before the machine runs short (a phone ends the page, a card with 8 GB starts to swap): the same steps as after a refusal, one a frame, then no more. */
+  private watchMemory() {
+    const held = this.memory?.liveBytes ?? 0;
+    if (held <= this.mostBytes || this.lean) return;
+    const gone = this.onPressure?.();
+    if (!gone) { this.lean = true; return; }
+    this.reliefs++;
+    console.warn('[Rosse GPU]', `${Math.round(held / 1e6)} MB are held, more than the ${Math.round(this.mostBytes / 1e6)} MB meant for this machine. Freed: ${gone}.`);
+    this.onChange();
+  }
+  /** Tracked bytes the engine means to stay under: three quarters of the machine's budget (memory-budget.ts). */
+  mostBytes = .75 * deviceMemoryBudget().budgetBytes;
+  /** Nothing is left to free on these resources. */
+  private lean = false;
+
   /** Time in which frames came back well; pauses do not count. */
   private good() {
     const now = performance.now();
+    this.watchMemory();
     if (this.goodAt) this.goodMs += Math.min(1000, now - this.goodAt);
     this.goodAt = now;
     if (this.goodMs < GOOD_MS) return;

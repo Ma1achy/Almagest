@@ -94,10 +94,15 @@ export function installCameraControls(session: RendererSession, canvas: HTMLCanv
     }
   };
 
+  // Every size has planes of its own. While the window is being dragged the picture is stretched; the last size is drawn.
+  let settling: ReturnType<typeof setTimeout> | undefined;
   window.addEventListener('resize', () => {
-    camera.width = Math.max(256, window.innerWidth);
-    camera.height = Math.max(256, window.innerHeight);
-    markDirty();
+    clearTimeout(settling);
+    settling = setTimeout(() => {
+      camera.width = Math.max(256, window.innerWidth);
+      camera.height = Math.max(256, window.innerHeight);
+      markDirty();
+    }, 120);
   });
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());

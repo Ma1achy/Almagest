@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { CLOSURE_DEFAULTS, ClosurePages, closurePipes, type ClosureHost, type ClosureScene } from '../../src/photometric/volume/closure';
+import { CLOSURE_DEFAULTS, ClosurePages, type ClosurePipes, type ClosureHost, type ClosureScene } from '../../src/photometric/volume/closure';
 import { defaultCamera } from '../../src/rosse-core/camera';
 
 Object.assign(globalThis, { GPUTextureUsage: { STORAGE_BINDING: 8, TEXTURE_BINDING: 4, COPY_DST: 2, COPY_SRC: 1 }, GPUBufferUsage: { UNIFORM: 64, COPY_DST: 8, STORAGE: 128 }, GPUShaderStage: { COMPUTE: 4 } });
@@ -7,9 +7,9 @@ Object.assign(globalThis, { GPUTextureUsage: { STORAGE_BINDING: 8, TEXTURE_BINDI
 const gpu: any = new Proxy(function () {}, { get: (_, k) => k === 'width' ? 95 : k === 'height' ? 60 : k === 'depthOrArrayLayers' ? 128 : k === Symbol.toPrimitive ? () => 0 : gpu, apply: () => gpu });
 
 const make = () => {
-  const host = { code: '', readCode: '', marchLayout: gpu, vtLayout: gpu, light() {},
+  const host = { light() {},
     regions: { grid: () => ({ texture: gpu, tile: 16 }), group: gpu, fill() {} }, halton: () => .5 } as ClosureHost;
-  const pages = new ClosurePages(gpu, 1512, 945, host, { ...gpu, clip: gpu, nearPlanes: [gpu, gpu], oldPlanes: [gpu, gpu, gpu], froxelTile: 16, froxelSlices: 128, starMap: gpu } as ClosureScene, closurePipes(gpu, host), CLOSURE_DEFAULTS);
+  const pages = new ClosurePages(gpu, 1512, 945, host, { ...gpu, clip: gpu, nearPlanes: [gpu, gpu], oldPlanes: [gpu, gpu, gpu], froxelTile: 16, froxelSlices: 128, starMap: gpu } as ClosureScene, gpu as ClosurePipes, CLOSURE_DEFAULTS);
   pages.discs = [{ rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], scale: 1, centre: [0, 0, 0] }]; return pages;
 };
 const obs = new Float32Array(76), view = (inclDeg: number, turn: number, zoom: number) => (n: number) => { const c = { ...defaultCamera(3024, 1890), inclDeg }; c.azDeg += turn * n; c.zoom *= .85 * (1 + zoom * n); return c; };
