@@ -5,5 +5,5 @@ const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math
 /** Stars in three steps, as in wash.wgsl (there the faint ones are tinted too). */
 const bare = extra.map(e => .34 * smooth(.05, .1, e) + .34 * smooth(.24, .31, e) + .32 * smooth(.55, .64, e));
 const place = (x: number, y: number) => [(x - s.w / 2) / 85, (s.h / 2 - y) / 60, 0] as const, steps = [.1, .25, .45, .72, 1.1, 1.6, 2.2], go = (name: string, p: Picture, ask: WashAsk) => writePng(`${out}/${name}.png`, s.w, s.h, over(wash(p, place, K.tooth, 512, { soft: 3, steps, ...ask })));
-go('a', key, { wet: .66, colour: 1.35, rim: .45, bare }); go('b', key, { wet: .6, colour: 1.35, rim: .5, bare, steps: [.12, .5, 1.05, 1.7], strength: .62, margin: .06 * s.h });
+go('a', key, { wet: .66, colour: 1.35, rim: .45, bare }); go('b', key, { wet: .6, colour: 1.35, rim: .5, bare, steps: [.12, .45, .9, 1.35], strength: .62, margin: .06 * s.h });
 writePng(`${out}/base.png`, s.w, s.h, over(key.rgb));
