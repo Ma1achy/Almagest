@@ -3,7 +3,9 @@ import type { FrameTelemetry } from '../photometric/renderer';
 import { embedViewportMetadata, snapshotViewportState } from '../photometric/export';
 import type { SavedView } from './engine';
 
-/** The picture as it stands on the canvas now, as a PNG that says where, when and how it was taken. Call it in the turn that drew it. */
+/** What of a place goes into a file. Its name and the date on this device stay in the album. */
+export function travels({ name: _name, when: _when, ...place }: SavedView): Omit<SavedView, 'name' | 'when'> { void _name; void _when; return place; }
+/** The picture as it stands on the canvas now, as a PNG that says from where, at which moment of the scene and how it was taken. Call it in the turn that drew it. */
 export function capture(session: RendererSession, canvas: HTMLCanvasElement, telemetry: FrameTelemetry, place: SavedView): () => Promise<Blob> {
   const {params, camera, obs} = session, out = document.createElement('canvas');
   out.width = canvas.width;
@@ -15,7 +17,7 @@ export function capture(session: RendererSession, canvas: HTMLCanvasElement, tel
     ...snapshotViewportState({ version: 'galaxy-jepa-s0-v4', params, camera, obs }, null),
     selectedPresetId: session.activeScenario.id,
     source: __ALMAGEST_BUILD_SOURCE__,
-    place,
+    place: travels(place),
     render: { ...session.renderer.telemetry, backend: telemetry.backend, activeSplats: telemetry.activeSplatCount, cpuSubmitMs: telemetry.cpuMs, interactiveScrub: session.interactiveScrub },
   });
   return () => new Promise<Blob>((done, fail) => out.toBlob(png => {

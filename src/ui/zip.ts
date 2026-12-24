@@ -1,18 +1,17 @@
-/** Several files as one plain ZIP archive. They are stored as they are: pictures do not get smaller. */
+/** Several files as one plain ZIP archive. They are stored as they are: pictures do not get smaller. No dates of this device: all say 1 January 1980. */
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => { for (let i = 0; i < 8; i++) n = (n >>> 1) ^ (n & 1 ? 0xedb88320 : 0); return n; });
 function sum(b: Uint8Array): number { let c = ~0; for (const v of b) c = (c >>> 8) ^ TABLE[(c ^ v) & 255]!; return ~c >>> 0; }
 
-export interface Packed { name: string; file: Blob; when: number }
+export interface Packed { name: string; file: Blob }
 /** The files are read one after another, so only one lies in memory at a time. */
 export async function zip(files: readonly Packed[]): Promise<Blob> {
   const parts: BlobPart[] = [], index: BlobPart[] = [];
   let at = 0, listed = 0;
   for (const f of files) {
-    const name = new TextEncoder().encode(f.name), size = f.file.size, crc = sum(new Uint8Array(await f.file.arrayBuffer())), t = new Date(f.when);
+    const name = new TextEncoder().encode(f.name), size = f.file.size, crc = sum(new Uint8Array(await f.file.arrayBuffer()));
     // Both headers share these 26 bytes: version, flags (names in UTF-8), method 0, time, date, checksum, both sizes, name, no extra field.
     const same = (v: DataView, o: number) => {
-      v.setUint16(o, 20, true); v.setUint16(o + 2, 0x800, true); v.setUint16(o + 6, t.getHours() << 11 | t.getMinutes() << 5 | t.getSeconds() >> 1, true);
-      v.setUint16(o + 8, Math.max(0, t.getFullYear() - 1980) << 9 | t.getMonth() + 1 << 5 | t.getDate(), true);
+      v.setUint16(o, 20, true); v.setUint16(o + 2, 0x800, true); v.setUint16(o + 8, 1 << 5 | 1, true);
       v.setUint32(o + 10, crc, true); v.setUint32(o + 14, size, true); v.setUint32(o + 18, size, true); v.setUint16(o + 22, name.length, true);
     };
     const head = new DataView(new ArrayBuffer(30)), entry = new DataView(new ArrayBuffer(46));

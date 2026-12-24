@@ -657,7 +657,7 @@ export class Engine {
     this.openSystem(v.system);
     this.place(v);
     if (typeof v.about === 'string' && !this.walking && this.sphere(v.about)) this.about = { id: v.about };
-    this.made = v.name === sceneName(this.session.activeScenario) || !/^Galaxy \d+$/.test(v.name ?? '') ? null : v.name;
+    this.made = v.name === sceneName(this.session.activeScenario) || v.name && !/^Galaxy \d+$/.test(v.name) ? null : v.name || (this.session.params.seed === this.session.activeScenario.params.seed ? null : 'Galaxy ' + this.session.params.seed);
     const c = this.session.camera;
     c.flyVel = [0, 0, 0]; c.goToFlight = null;
     if (here && here.stand === this.stand()) this.flyBack(here.pose, v.name);
