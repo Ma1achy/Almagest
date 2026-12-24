@@ -72,9 +72,9 @@ Pre-alpha. Separate pieces of work are being merged into one engine. Expect bugs
 
 | | |
 | --- | --- |
-| [`photoreal/src`](photoreal/src) | the engine's source; shaders are in `photoreal/src/shaders` |
-| [`photoreal/tests`](photoreal/tests), [`photoreal/tools`](photoreal/tools) | tests, and tools for measuring, checking and offline studies |
-| [`photoreal/data`](photoreal/data), [`photoreal/docs`](photoreal/docs) | measured tables with their sources, and documentation |
+| [`src`](src) | the engine's source; shaders are in `src/shaders` |
+| [`tests`](tests), [`tools`](tools) | tests, and tools for measuring, checking and offline studies |
+| [`data`](data), [`docs`](docs) | measured tables with their sources, and documentation |
 | [`site`](site) | the front page |
 | [`docs/readme`](docs/readme) | images of this readme |
 | [`assets/drawings`](assets/drawings) | scanned pen marks |
@@ -84,12 +84,11 @@ Pre-alpha. Separate pieces of work are being merged into one engine. Expect bugs
 You need Node 22 and a browser with WebGPU.
 
 ```sh
-cd photoreal
 npm ci
 npm run dev
 ```
 
-The engine is documented in [`photoreal/README.md`](photoreal/README.md).
+The engine is documented in [`docs/engine.md`](docs/engine.md).
 
 ## History
 
