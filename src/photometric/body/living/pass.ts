@@ -4,14 +4,21 @@ import type { CameraState, FlightFrames } from '../../../core/camera';
 import type { Bands, BodyFrame } from '../frame';
 import type { V3 } from '../light';
 import type { BodyScene, Sphere } from '../scene';
+import { convert, convertVector, PC_PER_KM } from '../../../core/frames';
+import { cameraFocalPx, cameraPlace } from '../../../core/camera';
+import { seconds } from '../../../universe/clock';
+import { viewAxes } from '../frame';
+import { LivingClouds } from './clouds';
 import { LivingStore, isAlive } from './living';
 import { wet } from './record';
 
 export class LivingPass {
   readonly store: LivingStore;
   private made?: GPUComputePipeline;
-  private bg: GPUBindGroup | null = null;
-  constructor(private readonly device: GPUDevice, private readonly code: () => string, onMap: () => void) { this.store = new LivingStore(device, onMap); }
+  readonly clouds: LivingClouds;
+  /** Group 2 of the trace, by the parity of the clouds' frame. */
+  private bgs: (GPUBindGroup | undefined)[] = []; private showing = false;
+  constructor(private readonly device: GPUDevice, private readonly code: () => string, onMap: () => void) { this.store = new LivingStore(device, onMap); this.clouds = new LivingClouds(device, this.store, onMap); }
 
   private get plan(): GPUComputePipelineDescriptor {
     return { label: 'body trace, living', layout: 'auto', compute: { module: this.device.createShaderModule({ code: this.code(), label: 'body trace, living' }), entryPoint: 'body_trace' } };
@@ -27,17 +34,32 @@ export class LivingPass {
     return ground.map(g => (1 - cloud) * ((1 - sea) * g + sea * 0.06) + cloud * 0.55) as V3;
   }
 
-  write(scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, bands: Bands): void {
-    this.store.write(scene, camera, frames, f, bands, false, false);
+  write(scene: BodyScene, camera: CameraState, frames: FlightFrames, f: BodyFrame, bands: Bands, air: () => Float32Array, airKey: string, ground: V3): void {
+    const s = this.store, ball = s.ball, p = ball?.planet, was = this.showing;
+    this.showing = false;
+    if (ball && p && s.globe && wet(p) && p.clouds !== 'off' && ball.air) {
+      const solid = frames.solid!.find(x => x.frame.id === `${scene.frame.id}/${ball.id}`)!.ground, k = solid.unitPc / PC_PER_KM, eye = convert(cameraPlace(camera, frames), solid).offset.map(x => x * k) as V3, far = Math.hypot(...eye), axes = viewAxes(camera, frames, solid);
+      const star = f.order[f.sourceRow[0]!]!, to = convertVector(star.position.map((x, i) => x - ball.position[i]!) as V3, scene.frame, solid), l = Math.hypot(...to), minus = (v: V3) => v.map(x => -x) as V3;
+      // Clouds count for nothing where the planet is a few pixels wide.
+      if (ball.radiusM / 1e3 / far * cameraFocalPx(camera) > 6) {
+        if (this.clouds.update(p, s.globe, ball.radiusM, { at: eye.map(x => x / far) as V3, altKm: far - ball.radiusM / 1e3, right: axes[0]!, up: minus(axes[1]!), fwd: minus(axes[2]!), focalPx: cameraFocalPx(camera), width: camera.width, height: camera.height, sun: to.map(x => x / l) as V3, hours: seconds(scene.time) / 3600 }, air, airKey, ground)) this.showing = true;
+        this.showing = this.clouds.ready && !!this.clouds.passes;
+        if (this.showing) this.device.queue.writeBuffer(s.suns, 0, this.clouds.suns(axes));
+      }
+    }
+    if (was !== this.showing || this.drawn !== this.clouds.passes) { this.bgs = []; this.drawn = this.clouds.passes; }
+    s.write(scene, camera, frames, f, bands, this.showing, false);
+    Object.assign(globalThis, { __livingReady: !ball || !s.waiting && !(this.showing || p && wet(p) && p.clouds !== 'off' && ball.air) || !this.clouds.settling });
   }
+  private drawn: unknown = null;
   /** Bound with the trace as its third group. */
   get group(): GPUBindGroup {
-    const s = this.store;
-    return this.bg ??= this.device.createBindGroup({ label: 'living', layout: this.pipe.getBindGroupLayout(2), entries: [
+    const s = this.store, k = this.showing ? this.clouds.number & 1 : 0, planes = this.showing ? this.clouds.passes!.history(this.clouds.number) : s.blank, sun = this.showing ? this.clouds.passes!.sunDepth : s.blank.sun;
+    return this.bgs[k] ??= this.device.createBindGroup({ label: 'living', layout: this.pipe.getBindGroupLayout(2), entries: [
       { binding: 0, resource: { buffer: s.uniform } }, { binding: 1, resource: s.wrap }, { binding: 2, resource: s.weather.createView({ dimension: '2d-array' }) }, { binding: 3, resource: s.tab.createView() },
-      { binding: 4, resource: s.blank.cloud.createView() }, { binding: 5, resource: s.blank.place.createView() }, { binding: 6, resource: s.blank.sun.createView() }, { binding: 7, resource: { buffer: s.suns } },
+      { binding: 4, resource: planes.cloud.createView() }, { binding: 5, resource: planes.place.createView() }, { binding: 6, resource: sun.createView() }, { binding: 7, resource: { buffer: s.suns } },
     ] });
   }
-  encode(enc: GPUCommandEncoder, between?: () => void): void { void enc; void between; }
-  destroy(): void { this.store.destroy(); }
+  encode(enc: GPUCommandEncoder, between?: () => void): void { if (this.showing) this.clouds.encode(enc, between); }
+  destroy(): void { this.clouds.destroy(); this.store.destroy(); }
 }

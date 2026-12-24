@@ -245,7 +245,11 @@ fn life(b: Ball, id: vec2u, d: vec3f, cos_t: f32, half2: f32, inside: f32, r_px:
   var dist = 0.0;
   var cloud = vec4f(0.0, 0.0, 0.0, 1.0);
   var place = 1e30;
-  if (living.clouds != 0u) { cloud = textureLoad(t_cloud, id, 0); if (cloud.a < 0.9999) { place = cloud_place(textureLoad(t_cloud_place, id, 0).x); } }
+  if (living.clouds != 0u) {
+    let uv = (vec2f(id) + 0.5) / view.size;
+    cloud = textureSampleLevel(t_cloud, smooth_wrap, uv, 0.0);
+    if (cloud.a < 0.9999) { place = cloud_place(textureLoad(t_cloud_place, vec2u(uv * vec2f(textureDimensions(t_cloud_place))), 0).x); }
+  }
   var parts: array<vec4f, 2>;      // light and cover of what is met, near first
   var fars = vec2f(1e30);
   if (living.kind == 1u) {

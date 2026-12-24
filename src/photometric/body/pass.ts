@@ -59,7 +59,7 @@ export class BodyPass {
   /** Light sent out by heat, a layer for each lit sphere, and what each layer holds. */
   private warm!: GPUTexture; private warmOf: string[] = [];
   private readonly air: GPUBuffer;
-  private airOf = '';
+  private airOf = ''; private airNow = new Float32Array(4); private airGround: V3 = [0, 0, 0];
   private buffers: GPUBuffer[] = [];
   private bg: GPUBindGroup | null = null;
   private readonly strips: { rows: GPUBuffer; bg?: GPUBindGroup }[];
@@ -166,7 +166,7 @@ export class BodyPass {
     const life = this.alive;
     life?.store.choose(f);
     this.writeAir(f, bands);
-    life?.write(this.scene, camera, frames, f, bands);
+    life?.write(this.scene, camera, frames, f, bands, () => this.airNow, this.airOf, this.airGround);
     this.land.write(this.scene, camera, frames, f, bands, 1 / focal);
     this.writeWarm(f, bands);
     data.forEach((d, i) => dev.queue.writeBuffer(this.buffers[i]!, 0, d.buffer as ArrayBuffer));
@@ -209,7 +209,7 @@ export class BodyPass {
   private writeAir(f: BodyFrame, bands: Bands): void {
     const ball = this.alive?.store.ball, row = ball ? ball.air ? f.order.indexOf(ball) : -1 : f.order.findIndex(s => s.air), s = f.order[row], bare = s && this.land.mean(s.id, bands), mean = bare && LivingPass.mean(s, bare), ground = (mean ?? [0, 1, 2].map(() => s?.albedo ?? 0)).map(x => Math.round(x * 50) / 50) as V3;
     const longest = s?.planet ? 1e7 : undefined, key = s ? JSON.stringify([s.air, s.radiusM, s.gravity, bands, ground, ...longest ? [longest] : []]) : 'none';
-    if (key !== this.airOf) { this.airOf = key; this.device.queue.writeBuffer(this.air, 0, s ? airTables(s.air!, s.radiusM, s.gravity!, bands, ground, longest) as Float32Array<ArrayBuffer> : new Float32Array(4)); }
+    if (key !== this.airOf) { this.airOf = key; this.airGround = ground; this.device.queue.writeBuffer(this.air, 0, this.airNow = s ? airTables(s.air!, s.radiusM, s.gravity!, bands, ground, longest) as Float32Array<ArrayBuffer> : new Float32Array(4)); }
     this.device.queue.writeBuffer(this.air, 0, new Uint32Array([Math.max(row, 0)]));
   }
 
