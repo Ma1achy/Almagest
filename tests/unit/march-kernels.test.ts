@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { WgslExec, WgslParser } from 'wgsl_reflect/wgsl_reflect.module.js';
 import { DustVolume } from '../../src/photometric/dust-volume';
-import march from '../../src/shaders/photometric/dust-volume-march.wgsl?raw';
+import { MARCH_WGSL as march } from '../../src/photometric/volume/march-wgsl';
 
 it('sends a dense tile where any ray crosses two systems to the kernel that walks them all', () => {
   const fn = (name: string) => march.match(new RegExp(`fn ${name}\\([\\s\\S]*?\\n?}\\n`))![0];
