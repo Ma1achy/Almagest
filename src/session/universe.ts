@@ -12,6 +12,7 @@ import type { ObsState, ProceduralGalaxyParams } from '../photometric/types';
 import { ETA_NOW } from '../universe/cosmology';
 import { KNOTS, type Address, type Cone, type FarEntries, type GalaxyRecord, type Place, type Vec3 } from '../universe/interface';
 import { Pool, type Post } from '../universe/pool';
+import { keep, recall } from '../universe/store';
 import { MOST_GALAXIES, THIN, axesOf, ballShare, between, firstLight, keyOf, meanWord, pickSpot, plainLight, project, readEntries, skyTable, spots, unresolved, type Counts, type Listing, type Seen, type SkySource, type Spot, type View } from '../universe/sky';
 import { ensureParamDefaults } from './defaults';
 
@@ -99,6 +100,17 @@ export class Universe implements SkySource {
     this.hidden = new Set([key]);
     this.host.renderer.universe = this;
     this.version++; this.host.markDirty();
+  }
+  /** Name of the build whose tiles may be kept in the browser; empty: none are. */
+  private build = '';
+  async remember(build: string): Promise<void> {
+    this.build = build;
+    await Promise.all(Array.from({ length: this.pool.size }, async (_, i) => { const t = await recall(this.nameOf(i)); if (t) await this.pool.to(i).load(t); }));
+  }
+  private nameOf(i: number) { return `${this.build}/${i} of ${this.pool.size}`; }
+  private async keepTiles() {
+    if (!this.build) return;
+    for (let i = 0; i < this.pool.size && !this.stopped; i++) await keep(this.nameOf(i), await this.pool.to(i).save(), this.build);
   }
   close(): void {
     this.stopped = true; this.voyage = null; this.next = null;
@@ -214,6 +226,7 @@ export class Universe implements SkySource {
       this.asked = { from: at, axis, half: wide };
       this.take(e, at);
       if (e.count * 2.5 > MOST_GALAXIES || seconds > PATIENCE) this.depth = Infinity; else this.depth = magnitude + 1;
+      if (seconds > 5) void this.keepTiles().catch(() => {});
       const mean = await this.pool.to(0).mean({ magnitude });
       if (this.stopped) return;
       this.means = { mean, magnitude }; this.version++; this.host.markDirty();
@@ -362,6 +375,7 @@ export function guest(key: string, p: ProceduralGalaxyParams, r?: GalaxyRecord):
 export async function openUniverse(host: Host, at?: string): Promise<Universe> {
   const cores = globalThis.navigator?.hardwareConcurrency ?? 4;
   const u = new Universe(host, () => new Worker(new URL('../universe/worker.ts', import.meta.url), { type: 'module' }) as unknown as Post, Math.max(1, Math.min(4, cores - 2)));
-  try { await u.open(at); } catch (e) { u.close(); throw e; }
+  const source = typeof __ALMAGEST_BUILD_SOURCE__ === 'object' ? __ALMAGEST_BUILD_SOURCE__ : null;
+  try { if (source?.mode === 'build' && source.commit) await u.remember(source.commit).catch(() => {}); await u.open(at); } catch (e) { u.close(); throw e; }
   return u;
 }

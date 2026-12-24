@@ -1,6 +1,6 @@
 // Views of the engine with the catalogue as its sky, in the software browser.
 //   node tools/universe/sky-view.mjs OUTPUT_DIR SHOTS.json [--root CHECKOUT] [--size 640x400] [--seconds 900]
-// SHOTS: [{ name, scene?, obs?, camera?, universe?: true, depth?, fly?: ADDRESS, share? }]. One page for all; each shot changes what it names.
+// SHOTS: [{ name, scene?, obs?, camera?, universe?: true, depth?, fly?: ADDRESS, share?, row? }]. One page for all; each shot changes what it names.
 // --sky empties the long marches, whose compiling takes a software browser ten minutes: stars and sky only, for a look at the sky.
 // Writes NAME.png and NAME.json (state, counts of the sky's lists, seconds). Prints what the page says is wrong.
 import { chromium } from '@playwright/test';
@@ -60,6 +60,8 @@ try {
       if (s.fly) await page.evaluate(async ([key, share]) => { const u = window.__galaxySession.universe(); await u.flyTo({ galaxy: (([level, x, y, z, ...path]) => ({ level, cell: [x, y, z], path }))(key.split('/').map(Number)) }, share); }, [s.fly, s.share ?? 1]);
       if (s.fly) await page.waitForFunction(() => !window.__galaxySession.universe().travelling, null, { polling: 500 });
     }
+    // The scene's galaxy as its row of the sky, or in full again: the two sides of a hand-over from one place.
+    if (s.row !== undefined) await page.evaluate(on => { const u = window.__galaxySession.universe(); if (on) { u.handOver = () => {}; u.fold(); } else delete u.handOver; }, s.row);
     await page.waitForTimeout(800);
     await page.waitForFunction(bare => {
       const g = window.__galaxySession, ok = g.telemetry() && (bare || (globalThis.__vtReady !== false && globalThis.__dustFieldReady !== false && g.telemetry().dustAccumulating === false)), now = performance.now();
