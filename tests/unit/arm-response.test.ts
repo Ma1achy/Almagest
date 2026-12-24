@@ -7,15 +7,15 @@ import { pack } from '../../src/photometric/physics/gas/arm-table';
 // The whole table, as the kernel wrote it.
 const whole = JSON.parse(readFileSync('tools/gas/roberts-table.json', 'utf8')) as { axes: number[][]; rows: number[][]; sha256: string; massError: number; unconverged: number; limited: number };
 
-it('carries the whole table to one part in ten thousand, and small', () => {
+it('carries the whole table in single precision, and small', () => {
   const t = responseTable(), text = readFileSync('src/photometric/physics/data/roberts-table.txt', 'utf8');
   expect(text).toBe(pack(whole.axes, whole.rows) + '\n');
-  expect(text.length).toBeLessThan(3e6);
+  expect(text.length).toBeLessThan(5.5e6);
   expect(t.axes).toEqual(whole.axes);
   let worst = 0;
   whole.rows.forEach((row, i) => { if (t.peaks[i] !== row[2]) worst = Infinity; for (let j = 0; j < 64; j++) worst = Math.max(worst, Math.abs(t.profiles[64 * i + j]! / row[5 + j]! - 1)); });
   console.log({ worst });
-  expect(worst).toBeLessThan(1e-4);
+  expect(worst).toBeLessThan(6.1e-8);
 });
 
 it('registers the HLL kernel and conserves the periodic column', () => {
