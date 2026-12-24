@@ -1,0 +1,133 @@
+/**
+ * A kind: one sort of thing (a stone, a house, a deer), as one folder in src/kinds and one line in its list. It turns causes into plain records, says how
+ * wrong each of its levels is, and gives a few shader functions. The engine chooses the level, asks for the work, draws, lights and joins.
+ * docs/adding-a-kind.md walks through one; docs/modules.md has the reasons.
+ */
+import type { FrameKind, Vec3 } from '../core/frames';
+import type { Bands } from '../photometric/body/frame';
+import type { Moment } from '../universe/clock';
+import type { ChangeOf, FieldId, Fields, OwnerOf } from './fields/index';
+import type { BlockValues, RowSpec, RowValues } from './rows';
+
+export type Quat = readonly [x: number, y: number, z: number, w: number];
+
+/** Where something is: in a frame that is named, not held, for a turning ground is a new frame at every moment. */
+export interface Place {
+  /** Id of a frame (core/frames.ts): the ground of a world, a star system, a galaxy. */
+  frame: string;
+  /** In that frame's unit, in double precision. */
+  offset: Vec3;
+  /** Turns the item's own axes onto the frame's. */
+  turn: Quat;
+}
+
+/** The part of a frame that is filled at one go. On a ground: a face of the cube, 2^level cells to a side, `at` = face, column, row. Elsewhere a cube of `at`. */
+export interface Cell { frame: string; level: number; at: readonly [number, number, number] }
+/** Order and name of cells: never by arrival. */
+export const cellKey = (c: Cell): string => `${c.frame}|${c.level}|${c.at.join()}`;
+
+/**
+ * One thing, or a patch of many small ones. An item is a patch, not a stone: its pieces are placed in 32-bit metres from the patch's own origin, so keep
+ * a patch under a kilometre across.
+ */
+export interface Item<R, P = never> {
+  /** Its number in the cell: the same thing has the same number, always. */
+  n: number;
+  place: Place;
+  data: R;
+  pieces?: readonly P[];
+}
+
+/** What a kind may know when it places its things. Same facts, same items: in any order, on any machine. */
+export interface PlaceContext<S = unknown> {
+  seed: number;
+  settings: S;
+  /** The world whose ground this is; absent between worlds. */
+  body?: { id: string; radiusM: number; gravity: number };
+  fields: Fields;
+  /** 0 to 1, for this cell, this thing and this question, always the same. */
+  chance(n: number, question: number): number;
+}
+
+export interface Setting { default: number | boolean | string; range?: readonly [number, number]; choices?: readonly string[]; unit?: string; help: string }
+export type SettingsSpec = Readonly<Record<string, Setting>>;
+export type SettingsOf<T extends SettingsSpec> = { [K in keyof T]: T[K]['default'] extends boolean ? boolean : T[K]['default'] extends number ? number : string };
+
+/** What a job hands back. `words` is for the kind's own shader functions (`it.made` is its first word), `index` draws from it. */
+export interface Made { index: Uint32Array<ArrayBuffer>; words: Uint32Array<ArrayBuffer> }
+/** Work off the page's thread. `run` sees the record only, so the answer can be kept by record. Must end by itself. */
+export interface Job<R> { estimateMs: number; run(r: R): Made }
+/** Work on the graphics card, before a level may be shown. */
+export interface Build<R> { estimateMs(r: R): number; encode(enc: GPUCommandEncoder, r: R): void }
+
+export interface Level<R> {
+  /** What this level gets wrong at worst: a length, and a share of the thing's light. */
+  error(r: R): { lengthM: number; light: number };
+  /** Memory on the graphics card, bytes. */
+  bytes(r: R): number;
+  /** Corners drawn for each piece when no job makes them: K_pose is asked for 0 .. corners - 1, three to a triangle. */
+  corners?: number;
+  /** Made before this level may be shown. Until then a coarser one draws. */
+  needs?: { job?: string; build?: string };
+}
+
+/**
+ * Shader functions, with the kind's id in front (`-` becomes `_`; here K). They bind nothing. src/engine/kind.wgsl has the types.
+ *   fn K_pose(it: Head, piece: u32, v: u32) -> Vertex       // a corner, in the item's axes and metres
+ *   fn K_matter(it: Head, h: Hit, fp: f32) -> Matter        // what is there: only through mat_at
+ * Given: K_read(it.row) and K_piece_read(piece), made from the two rows below.
+ */
+export interface GpuPart { wgsl: string }
+
+export interface Kind<S extends RowSpec = RowSpec, R extends object = object, P extends object = object, T extends SettingsSpec = SettingsSpec> {
+  id: string;
+  /** Frames it may hang from. */
+  under: readonly FrameKind[];
+  settings?: T;
+  /** Off by default, and may not write a shared field while off. */
+  imagined?: true;
+
+  /** Causes in, records out. */
+  place?: { cellM: number; reachM: number; items(ctx: PlaceContext<SettingsOf<T>>, cell: Cell): Iterable<Item<R, P>> };
+  /** Radius round the item's origin that holds all it draws, m; never too small. */
+  reachM(item: Item<R, P>): number;
+  /** Coarse to fine. Level 0 is always there: no job, no build. */
+  levels: readonly Level<R>[];
+
+  row: S;
+  /** The fixed block; time and band blocks only where the row has them. */
+  fixed(r: R): BlockValues<S, 'fixed'>;
+  time?(r: R, t: Moment): BlockValues<S, 'time'>;
+  band?(r: R, bands: Bands): BlockValues<S, 'band'>;
+  piece?: { row: RowSpec; values(p: P): Record<string, unknown> };
+
+  jobs?: Readonly<Record<string, Job<R>>>;
+  builds?: Readonly<Record<string, Build<R>>>;
+  /** Shared fields it reads when it places, owns, or changes (engine/fields). */
+  fields?: { reads?: readonly FieldId[]; owns?: readonly OwnerOf[]; changes?: readonly ChangeOf[] };
+  gpu: GpuPart;
+}
+
+export type AnyKind = Kind<any, any, any, any>;
+
+/** Checks a kind and lets TypeScript work out its types from what is written. */
+export function kind<S extends RowSpec, R extends object, P extends object = never, T extends SettingsSpec = Record<never, never>>(k: Kind<S, R, P, T>): Kind<S, R, P, T> {
+  const wrong = (why: string): never => { throw new Error(`Kind '${k.id}': ${why}`); };
+  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(k.id)) wrong('an id has small letters and figures, joined by -');
+  const first = k.levels[0] ?? wrong('it has no level');
+  if (first.needs) wrong('level 0 may need nothing: it is what is drawn while everything else is being made');
+  k.levels.forEach((l, i) => {
+    if (!l.needs?.job && !((l.corners ?? 0) >= 3 && l.corners! % 3 === 0)) wrong(`level ${i} has neither a job nor corners, three to a triangle`);
+    if (l.needs?.job && !k.jobs?.[l.needs.job]) wrong(`level ${i} needs the job '${l.needs.job}', which it does not have`);
+    if (l.needs?.build && !k.builds?.[l.needs.build]) wrong(`level ${i} needs the build '${l.needs.build}', which it does not have`);
+  });
+  if (k.row.time && !k.time) wrong('its row has a time block and nobody fills it');
+  if (k.row.band && !k.band) wrong('its row has a band block and nobody fills it');
+  const name = wgslName(k.id);
+  for (const f of ['pose', 'matter']) if (!new RegExp(`\\bfn\\s+${name}_${f}\\s*\\(`).test(k.gpu.wgsl)) wrong(`its shader text has no function ${name}_${f}`);
+  if (/@(group|binding)\b/.test(k.gpu.wgsl)) wrong('its shader text binds something; a kind binds nothing');
+  return k;
+}
+
+export const wgslName = (id: string): string => id.replaceAll('-', '_');
+export type { RowSpec, RowValues };
