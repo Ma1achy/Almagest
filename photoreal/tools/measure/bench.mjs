@@ -5,7 +5,7 @@
 //   node tools/measure/bench.mjs compare  --scenes inside --moves fast  --b root=../other/photoreal | set='{"dust":0}' | off=dust | drop=telescope
 //   node tools/measure/bench.mjs report   RESULT.json ...
 //
-// --size 3024x1890  --frames N  --groups 8  --rest 400  --seed 1  --out DIR  --subject engine|toy  --root DIR (the build under test)
+// --size 3024x1890  --frames N  --groups 8  --rest 400  --seed 1  --out DIR  --subject engine|toy  --root DIR (the build under test)  --query 'submitBudgetMs=2' (address options of that build)
 //
 // It draws with the processor unless --chip is given (tools/soft-browser.mjs): that says nothing about speed, and all about whether this works. On the chip
 // each run is a stage of the order in src/measure/chip.ts: --stage quarter, half, full, first-ten, run, with --lane NAME; whole
@@ -45,7 +45,7 @@ if (!['run', 'compare'].includes(command)) { console.error(readFileSync(fileURLT
 const rehearse = flag('--rehearse'), real = flag('--chip'), chip = real || rehearse; if (real && rehearse) throw Error('--chip or --rehearse'); const subject = opt('--subject', 'engine'), scenes = M.find(opt('--scenes', 'inside,face,several').split(',')), moves = opt('--moves', 'fast').split(','), [w, h] = opt('--size', chip ? '3024x1890' : '320x200').split('x').map(Number);
 const frames = +opt('--frames', 0) || undefined, groups = +opt('--groups', 8), rest = +opt('--rest', chip ? 1000 : 50), seed = +opt('--seed', 1), rootA = resolve(opt('--root', PKG)), other = opt('--b', null), drive = opt('--drive', 'free');
 const wantPictures = flag('--pictures'), wantProfile = flag('--profile'), wantHeat = flag('--heat'), stage = opt('--stage', null), lane = opt('--lane', process.env.GPU_LANE ?? ''), out = resolve(opt('--out', join(LAB, new Date().toISOString().replace(/[:.]/g, '-'))));
-const minutes = +opt('--minutes', 9), seen = flag('--seen'), limitMinutes = +opt('--limit', 0) || undefined, keep = opt('--keep', null)?.split(',').map(Number), swaps = opt('--switches', wantProfile ? 'all' : ''), sizes = opt('--sizes', wantProfile ? '0.5,0.7,1' : '');
+const query = opt('--query', ''), minutes = +opt('--minutes', 9), seen = flag('--seen'), limitMinutes = +opt('--limit', 0) || undefined, keep = opt('--keep', null)?.split(',').map(Number), swaps = opt('--switches', wantProfile ? 'all' : ''), sizes = opt('--sizes', wantProfile ? '0.5,0.7,1' : '');
 if (args.length) throw Error(`not understood: ${args.join(' ')}`); for (const m of moves) if (!M.MOVES[m]) throw Error(`no move '${m}'; there are ${Object.keys(M.MOVES).join(', ')}`);
 const B = other && (([k, v]) => ({ kind: k, value: v }))([other.slice(0, other.indexOf('=')), other.slice(other.indexOf('=') + 1)]); if (command === 'compare' && !['root', 'set', 'off', 'drop'].includes(B?.kind)) throw Error('compare needs --b root=DIR, set=JSON, off=NAME or drop=MODULE');
 const rootB = B?.kind === 'root' ? resolve(B.value) : rootA;
@@ -100,9 +100,9 @@ try {
     page.on('pageerror', e => errors.push(e.message.slice(0, 500))); page.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) { errors.push(m.text().slice(0, 500)); say('page:', m.text().slice(0, 300)); } });
     await page.exposeFunction('measureSave', (name, s) => { const f = join(out, name); if (!f.startsWith(out)) throw Error('outside'); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, Buffer.from(s, 'base64')); });
     // The processor needs longer to start than the app gives a graphics chip (tools/compile-wgsl.mjs does the same).
-    if (!real) await page.addInitScript(() => { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 ? 9e5 : ms, ...a); });
+    if (!real) await page.addInitScript(() => { const wait = window.setTimeout; window.setTimeout = (f, ms, ...a) => wait(f, ms === 15000 ? 36e5 : ms, ...a); });
     if (chip) { const state = await guardPage(page, { pace: how.pace === 'paced', limit: M.LIMITS.pieceMs * slack, stop: how.stopMs, lane, job: key, build: b.id, probing: stage === 'quarter' ? .25 : stage === 'half' ? .5 : false, march: subject === 'engine' }); states.push(state); }
-    await page.goto(b.url); await page.waitForFunction(() => window.measureOpen); await page.evaluate(async o => { await window.measureOpen(o); }, { subject, width: W, height: H, tap, offscreen: !real && how.pace !== 'paced' }); return page;
+    await page.goto(b.url + (b.name === 'a' && query ? '?' + query : '')); await page.waitForFunction(() => window.measureOpen); await page.evaluate(async o => { await window.measureOpen(o); }, { subject, width: W, height: H, tap, offscreen: !real && how.pace !== 'paced' }); return page;
   }
   say(`open at ${W} x ${H}`); const a = await open(builds[0], wantProfile || B?.kind === 'drop'), info = await a.evaluate(() => measure.about()), pages = { A: a, B: builds[1] ? await open(builds[1], wantProfile) : a };
   const started = wantProfile ? await a.evaluate(() => measure.started()) : [];
